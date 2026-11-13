@@ -48,6 +48,40 @@ Vincoli: test prima del codice; schemi di validazione nel pacchetto condiviso; n
 Verifica: typecheck, build, test e test sul database; riporta l'esito reale e ogni scelta fatta da solo.
 ```
 
+### Prompt 2 — L'interfaccia di contratti, abbonamenti, F24 e scadenzario
+
+Origine: attività ricavata dal passo 3 dell'ordine di sviluppo in `CLAUDE.md` e da `docs/design/stile-dashboard.md`.
+Eseguito da un agente con il modello Opus 5.5.
+
+```text
+Costruisci le pagine di contratti, abbonamenti, F24 e scadenzario.
+
+Contesto: l'API esiste ed è provata; le pagine di clienti, fornitori e CRM sono il modello da seguire per moduli,
+errori, componenti e invio dei dati. Leggi `CLAUDE.md` e il documento di stile prima di iniziare.
+
+Decisioni già prese:
+- Lo scadenzario è la pagina più importante: a colpo d'occhio si vede cosa è scaduto, cosa scade presto e cosa è
+  aperto. Lo stato lo calcola l'API, l'interfaccia lo mostra.
+- Da ogni scadenza si arriva al record che l'ha generata.
+- Chiudere una scadenza richiede un'evidenza; pagare un F24 richiede data e quietanza. Le azioni che non si possono
+  annullare chiedono conferma.
+- Le scadenze derivate non si modificano dallo scadenzario: si modifica il record di origine.
+- Nessun dato inventato; l'interfaccia non contiene logica di dominio.
+
+Cosa fare:
+1. Scadenzario: viste (aperte, in scadenza, scadute, chiuse), filtro per tipo, scadenze manuali, chiusura con
+   evidenza.
+2. Contratti: elenco, scheda con abbonamenti e scadenze collegate, inserimento, modifica, passaggi di stato.
+3. Abbonamenti: venduti e acquistati, con rinnovo, sospensione, ripresa e disdetta.
+4. F24: elenco, inserimento, registrazione del pagamento, annullamento.
+5. Pagina iniziale: scheda delle scadenze con dati veri e, nel calendario, i giorni con una scadenza.
+
+Vincoli: non cambiare l'API; schermi stretti; accessibile da tastiera.
+
+Verifica: typecheck, build, test; poi un percorso dal vivo su un database di prova: contratto attivo con data di
+fine, abbonamento acquistato rinnovato, F24 inserito e pagato, scadenza manuale chiusa.
+```
+
 ## Scaletta
 
 Da scrivere a puntata conclusa.

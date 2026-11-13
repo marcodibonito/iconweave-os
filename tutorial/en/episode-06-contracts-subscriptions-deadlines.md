@@ -47,6 +47,39 @@ Constraints: tests before code; validation schemas in the shared package; do not
 Verification: typecheck, build, tests and database tests; report the real outcome and every choice made on your own.
 ```
 
+### Prompt 2 — The interface for contracts, subscriptions, F24 and the schedule
+
+Origin: task derived from step 3 of the development order in `CLAUDE.md` and from `docs/design/stile-dashboard.md`.
+Run by an agent on the Opus 5.5 model.
+
+```text
+Build the pages for contracts, subscriptions, F24 tax payments and the deadline schedule.
+
+Context: the API exists and is tested; the customers, suppliers and CRM pages are the model to follow for forms,
+errors, components and data submission. Read `CLAUDE.md` and the style document before starting.
+
+Decisions already made:
+- The schedule is the most important page: at a glance you see what is overdue, what is due soon and what is open.
+  The state is computed by the API; the interface shows it.
+- From every deadline you can reach the record that generated it.
+- Closing a deadline requires evidence; paying an F24 requires date and receipt. Actions that cannot be undone ask
+  for confirmation.
+- Derived deadlines are not edited from the schedule: you edit the source record.
+- No made-up data; the interface holds no domain logic.
+
+What to do:
+1. Schedule: views (open, due soon, overdue, closed), filter by kind, manual deadlines, closing with evidence.
+2. Contracts: list, page with linked subscriptions and deadlines, create, edit, status transitions.
+3. Subscriptions: sold and purchased, with renew, suspend, resume and cancel.
+4. F24: list, create, record the payment, cancel.
+5. Home page: deadlines card with real data and, in the calendar, the days that have a deadline.
+
+Constraints: do not change the API; narrow screens; keyboard accessible.
+
+Verification: typecheck, build, tests; then a live walk-through on a test database: active contract with an end
+date, purchased subscription renewed, F24 entered and paid, manual deadline closed.
+```
+
 ## Outline
 
 To be written when the episode is complete.
