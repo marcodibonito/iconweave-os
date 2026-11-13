@@ -6,6 +6,7 @@ export { schema };
 // Operatori di Drizzle riesportati: API e worker usano la stessa versione del pacchetto database.
 export { and, asc, count, desc, eq, gt, gte, ilike, inArray, isNull, lt, lte, max, ne, or, sql, type SQL } from 'drizzle-orm';
 export type { AnyPgColumn } from 'drizzle-orm/pg-core';
+export * from './commissions.js';
 export * from './derived-deadlines.js';
 export * from './import-runs.js';
 export { seedOwner, SYSTEM_AGENTS, type OwnerSeed, type OwnerSeedResult } from './seed.js';

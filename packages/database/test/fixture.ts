@@ -97,25 +97,55 @@ export async function seedGraph(sql: postgres.Sql, name: string): Promise<Graph>
     contract_id: g.contracts,
     amount: '1',
   });
+  await insert('commissions.contract', 'commissions', {
+    ...commission,
+    kind: 'accrual',
+    contract_id: g.contracts,
+    amount: '1',
+    status: 'payable',
+    payable_declared_by: g.users,
+    payable_declared_at: new Date(),
+  });
+  await insert('invoices.credit_note', 'invoices', {
+    ...invoice,
+    direction: 'issued',
+    document_type: 'credit_note',
+    fic_document_id: 'NC-1',
+    client_id: g.clients,
+  });
+  await insert('commission_credit_note_reviews', 'commission_credit_note_reviews', {
+    ...o,
+    credit_note_id: g['invoices.credit_note'],
+    client_id: g.clients,
+  });
   await insert('commissions.reversal', 'commissions', {
     ...commission,
     kind: 'reversal',
     reverses_id: g['commissions.accrual'],
+    credit_note_review_id: g.commission_credit_note_reviews,
     amount: '-1',
   });
-  await insert('commission_payments', 'commission_payments', {
-    ...o,
-    supplier_id: g.suppliers,
-    paid_on: '2026-11-10',
-    amount: '1',
-    supplier_invoice_id: g['invoices.received'],
-    invoice_payment_id: g.invoice_payments,
-    proof_ref: 'prova-1',
-    confirmed_by: g.users,
-  });
   await sql`
-    insert into commission_payment_items (organization_id, payment_id, commission_id, amount)
-    values (${org}, ${g.commission_payments ?? null}, ${g['commissions.accrual'] ?? null}, 1)`;
+    update commission_credit_note_reviews set status = 'reversed', closed_at = now(), closed_by = ${g.users ?? null}
+    where id = ${g.commission_credit_note_reviews ?? null}`;
+  // pagamento e righe coperte nella stessa transazione: la somma si controlla alla fine
+  await sql.begin(async (tx) => {
+    const [payment] = await tx`
+      insert into commission_payments ${tx({
+        ...o,
+        supplier_id: g.suppliers,
+        paid_on: '2026-11-10',
+        amount: '1',
+        supplier_invoice_id: g['invoices.received'],
+        invoice_payment_id: g.invoice_payments,
+        proof_ref: 'prova-1',
+        confirmed_by: g.users,
+      })} returning id`;
+    g.commission_payments = payment?.id as string;
+    await tx`
+      insert into commission_payment_items (organization_id, payment_id, commission_id, amount)
+      values (${org}, ${g.commission_payments ?? null}, ${g['commissions.accrual'] ?? null}, 1)`;
+  });
   await insert('deadlines', 'deadlines', {
     ...o,
     kind: 'manual',

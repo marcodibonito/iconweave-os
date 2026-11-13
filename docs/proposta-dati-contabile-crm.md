@@ -27,6 +27,28 @@ La migrazione `0004_scadenze_generate.sql` ha poi cambiato lo scadenzario: l'ind
 errore; in più tabella e identificativo di origine vanno indicati insieme, una scadenza manuale non ha origine e
 l'evidenza di chiusura non può essere vuota.
 
+La migrazione `0009_provvigioni.sql` ha reso utilizzabili le tabelle della sezione 6:
+
+- **Accordi**: percentuale tra 0 (escluso) e 100, importo fisso positivo, `valid_to` non prima di `valid_from`, un
+  accordo `ended` ha `valid_to`. Due accordi dello stesso agente sullo stesso oggetto e con la stessa base non si
+  sovrappongono nel tempo (vincolo di esclusione, estensione `btree_gist`). Un accordo chiuso non cambia più; dopo la
+  prima riga di provvigione si può modificare solo la data di fine. Nessuna cancellazione.
+- **Esami delle note di credito** (`commission_credit_note_reviews`, tabella nuova): uno per nota di credito emessa,
+  nato `open` sulla nota di credito dello stesso cliente, chiuso una sola volta come `reversed` o `no_effect` (con
+  motivo obbligatorio), da un utente.
+- **Righe di provvigione**: nuove colonne `credit_note_review_id` (ogni storno nasce da un esame), `anomaly_code` e
+  `anomaly_since` (fatto di origine invalidato: solo segnalazione), `payable_declared_by` e `payable_declared_at`
+  (liquidabilità dichiarata a mano sul valore del contratto). Maturazioni positive, storni negativi, origine coerente
+  con il tipo; una sola maturazione per accordo e contratto; l'indice `commissions_reversal_uq` lascia il posto a uno
+  storno per esame e riga, così una riga si può stornare più volte entro il residuo. Importi e origine non cambiano;
+  transizioni ammesse solo `accrued → payable`, `payable → accrued` (senza pagamenti) e `payable → paid`. Nessuna
+  cancellazione.
+- **Pagamenti**: prova non vuota, pagamenti e voci in sola aggiunta, somma delle voci uguale all'importo controllata
+  a fine transazione (vincolo differito). `invoice_payment_id` resta inutilizzato.
+
+Maturato, pagato e residuo non sono una vista: li sommano le interrogazioni dell'API e del ricalcolo
+(`packages/database/src/commissions.ts`) dalle righe e dalle voci di pagamento.
+
 Fanno fede le migrazioni in `packages/database/drizzle/`.
 
 ## 1. Regole comuni a tutte le tabelle

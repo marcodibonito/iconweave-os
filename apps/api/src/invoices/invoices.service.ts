@@ -13,6 +13,7 @@ import type {
 import { and, asc, count, desc, eq, gte, lte, schema, sql } from '@iconweave/database';
 import type { OwnerContext } from '../auth/auth.service.js';
 import { CLOCK, type Clock } from '../auth/clock.js';
+import { CommissionsService } from '../commissions/commissions.service.js';
 import { DomainError, invalidReference, notFound } from '../common/domain-error.js';
 import { type Executor, iso, isoOrNull, isUuid, textSearch } from '../common/persistence.js';
 import { DatabaseService } from '../database/database.service.js';
@@ -102,6 +103,7 @@ export class InvoicesService {
     @Inject(DatabaseService) private readonly database: DatabaseService,
     @Inject(CLOCK) private readonly clock: Clock,
     @Inject(DeadlinesService) private readonly deadlines: DeadlinesService,
+    @Inject(CommissionsService) private readonly commissions: CommissionsService,
   ) {}
 
   private get db() {
@@ -249,6 +251,8 @@ export class InvoicesService {
         set.subscriptionId = patch.subscriptionId;
       }
       await tx.update(invoices).set(set).where(and(eq(invoices.organizationId, owner.organizationId), eq(invoices.id, id)));
+      // il collegamento decide l'ambito delle provvigioni: ricalcolo nella stessa transazione
+      await this.commissions.recalculateIn(tx, owner);
       return this.detail(tx, owner, await this.find(tx, owner, id));
     });
   }

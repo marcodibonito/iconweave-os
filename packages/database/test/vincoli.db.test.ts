@@ -59,12 +59,12 @@ async function newIssuedInvoice(client: string, total: string): Promise<string> 
 }
 
 describe('schema', () => {
-  it('le migrazioni creano 27 tabelle e la vista dei saldi', async () => {
+  it('le migrazioni creano 28 tabelle e la vista dei saldi', async () => {
     const rows = await sql`
       select table_type, count(*)::int as n from information_schema.tables
       where table_schema = 'public' group by table_type order by table_type`;
     expect(rows.map((r) => [r.table_type, r.n])).toEqual([
-      ['BASE TABLE', 27],
+      ['BASE TABLE', 28],
       ['VIEW', 1],
     ]);
   });
@@ -185,9 +185,24 @@ describe('provvigioni', () => {
 
   it('lo stesso pagamento con la stessa prova si registra una volta sola', async () => {
     const agent = await newSupplier('sales_agent');
-    const pay = () => sql`
-      insert into commission_payments (organization_id, supplier_id, paid_on, amount, proof_ref, confirmed_by)
-      values (${org}, ${agent}, '2026-11-10', 100, 'bonifico-123', ${user})`;
+    const client = await newClient();
+    const [{ id: agreement }] = await sql`
+      insert into commission_agreements (organization_id, supplier_id, scope, client_id, base, rate_percent, valid_from)
+      values (${org}, ${agent}, 'client_invoices', ${client}, 'invoiced', 10, '2026-01-01') returning id`;
+    const [{ id: commission }] = await sql`
+      insert into commissions (organization_id, agreement_id, supplier_id, kind, invoice_id, base_amount, amount, accrued_on, status)
+      values (${org}, ${agreement}, ${agent}, 'accrual', ${await newIssuedInvoice(client, '1000.00')}, 1000, 200, '2026-11-01', 'payable')
+      returning id`;
+    // pagamento e righe coperte insieme (migrazione 0009: la somma delle righe è l'importo)
+    const pay = () =>
+      sql.begin(async (tx) => {
+        const [payment] = await tx`
+          insert into commission_payments (organization_id, supplier_id, paid_on, amount, proof_ref, confirmed_by)
+          values (${org}, ${agent}, '2026-11-10', 100, 'bonifico-123', ${user}) returning id`;
+        await tx`
+          insert into commission_payment_items (organization_id, payment_id, commission_id, amount)
+          values (${org}, ${payment?.id ?? null}, ${commission}, 100)`;
+      });
     await pay();
     await expect(pay()).rejects.toThrow(/duplicate key/);
   });

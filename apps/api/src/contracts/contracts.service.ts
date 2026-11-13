@@ -16,6 +16,7 @@ import { and, asc, count, desc, eq, schema } from '@iconweave/database';
 import type { OwnerContext } from '../auth/auth.service.js';
 import { CLOCK, type Clock } from '../auth/clock.js';
 import { ClientsService } from '../clients/clients.service.js';
+import { CommissionsService } from '../commissions/commissions.service.js';
 import { DomainError, invalidReference, notFound } from '../common/domain-error.js';
 import { type Executor, iso, isUuid, textSearch } from '../common/persistence.js';
 import { DatabaseService } from '../database/database.service.js';
@@ -84,6 +85,7 @@ export class ContractsService {
     @Inject(CLOCK) private readonly clock: Clock,
     @Inject(ClientsService) private readonly clients: ClientsService,
     @Inject(DeadlinesService) private readonly deadlines: DeadlinesService,
+    @Inject(CommissionsService) private readonly commissions: CommissionsService,
   ) {}
 
   private get db() {
@@ -196,6 +198,8 @@ export class ContractsService {
         .returning();
       if (!row) throw notFound(CONTRACT_NOT_FOUND);
       await this.syncDeadline(tx, owner, row, now);
+      // valore, firma o stato cambiati: le provvigioni sul contratto si ricalcolano nella stessa transazione
+      await this.commissions.recalculateIn(tx, owner);
       return toContractResponse(row);
     });
   }
@@ -226,6 +230,7 @@ export class ContractsService {
         .returning();
       if (!row) throw notFound(CONTRACT_NOT_FOUND);
       await this.syncDeadline(tx, owner, row, now);
+      await this.commissions.recalculateIn(tx, owner);
       return toContractResponse(row);
     });
   }

@@ -9,10 +9,12 @@ import {
   type ImportWarning,
 } from '@iconweave/contracts';
 import { invoicePaymentDeadline } from '@iconweave/core';
+import { Logger } from '@nestjs/common';
 import {
   and,
   asc,
   closeDerivedDeadlines,
+  type CommissionRecalcResult,
   type Database,
   eq,
   gte,
@@ -21,6 +23,7 @@ import {
   lt,
   or,
   schema,
+  recalculateCommissionsFor,
   sql,
   syncDerivedDeadline,
 } from '@iconweave/database';
@@ -126,6 +129,10 @@ export interface FicImporterOptions {
   pageSize?: number;
   /** Tetto alle pagine per lettura. */
   maxPages?: number;
+  /** Ricalcolo delle provvigioni a fine importazione (predefinito quello di `@iconweave/database`). */
+  recalculateCommissions?: (db: Database, organizationId: string, now: string) => Promise<CommissionRecalcResult>;
+  /** Dove finiscono gli avvisi del worker (predefinito il logger di NestJS). */
+  logger?: Pick<Logger, 'warn' | 'log'>;
 }
 
 interface RunState {
@@ -153,8 +160,10 @@ export class FicImporter {
   private readonly maxAttempts: number;
   private readonly pageSize: number;
   private readonly maxPages: number;
+  private readonly logger: Pick<Logger, 'warn' | 'log'>;
 
   constructor(private readonly options: FicImporterOptions) {
+    this.logger = options.logger ?? new Logger('Importazione');
     this.db = options.db;
     this.gateway = options.gateway;
     this.clock = options.clock ?? { now: () => new Date() };
@@ -180,9 +189,12 @@ export class FicImporter {
       const state: RunState = { counts: emptyCounts(), warnings: new WarningList() };
       try {
         await this.execute(run, state);
+        await this.recalculateCommissions(run);
         await this.finish(run, state, { status: 'completed' });
       } catch (error) {
         if (!(error instanceof ImportLost)) {
+          // anche un'importazione interrotta può aver scritto documenti: le provvigioni si allineano comunque
+          await this.recalculateCommissions(run);
           const abort =
             error instanceof ImportAbort ? error : new ImportAbort('INTERNAL', MESSAGES.INTERNAL);
           await this.finish(run, state, {
@@ -199,6 +211,28 @@ export class FicImporter {
     }
     const [row] = await this.db.select().from(importRuns).where(ofRun(job.organizationId, job.runId)).limit(1);
     return row ?? null;
+  }
+
+  /**
+   * Ricalcolo delle provvigioni dell'azienda sui dati appena importati. Non fa mai fallire né ripetere l'importazione:
+   * un errore resta un avviso nel log del worker (solo il tipo, mai il testo, che potrebbe contenere dati) e il
+   * ricalcolo si rifà alla prossima importazione o a richiesta (`POST /commissions/recalculate`).
+   */
+  private async recalculateCommissions(run: ImportRunRow): Promise<void> {
+    const recalculate = this.options.recalculateCommissions ?? recalculateCommissionsFor;
+    try {
+      const result = await recalculate(this.db, run.organizationId, this.now());
+      this.logger.log(
+        `Provvigioni ricalcolate dopo l'importazione ${run.id}: ${result.created} righe nuove, ` +
+          `${result.madePayable} liquidabili, ${result.anomaliesFlagged} anomalie, ${result.reviewsOpened} esami aperti, ` +
+          `${result.notices.length} segnalazioni`,
+      );
+    } catch (error) {
+      this.logger.warn(
+        `Avviso: provvigioni non ricalcolate dopo l'importazione ${run.id} (${error instanceof Error ? error.name : 'errore'}). ` +
+          'Ripeti il ricalcolo dalle provvigioni.',
+      );
+    }
   }
 
   /**

@@ -37,6 +37,18 @@ const uniqueConstraints: Record<string, { field: string; message: string }> = {
   },
   contracts_organization_id_code_key: { field: 'code', message: 'Esiste già un contratto con questo codice.' },
   leads_source_uq: { field: 'sourceRef', message: 'Esiste già un lead con questa origine e questo riferimento.' },
+  commission_payments_organization_id_proof_ref_key: {
+    field: 'proofRef',
+    message: 'Esiste già un pagamento registrato con questa prova.',
+  },
+  commission_credit_note_reviews_credit_note_uq: {
+    field: 'creditNoteId',
+    message: 'La nota di credito ha già un esame.',
+  },
+  commissions_reversal_review_uq: {
+    field: 'reversals',
+    message: 'La riga è già stornata da questo esame.',
+  },
   proposals_opportunity_id_version_key: {
     field: 'version',
     message: 'Un\'altra versione dell\'offerta è stata appena creata: riprova.',
@@ -57,6 +69,15 @@ export function translateDatabaseError(error: unknown): DomainError | null {
         ? new DomainError('DUPLICATE', known.message, known.field)
         : new DomainError('DUPLICATE', 'Esiste già un record con questi dati.');
     }
+    case '23P01':
+      // vincolo di esclusione: oggi solo gli accordi provvigionali identici sovrapposti
+      return pg.constraint_name === 'commission_agreements_overlap_ex'
+        ? new DomainError(
+            'DUPLICATE',
+            'Esiste già un accordo identico (stesso agente, ambito, oggetto e base) con una validità che si sovrappone.',
+            'validFrom',
+          )
+        : new DomainError('DUPLICATE', 'Esiste già un record che si sovrappone a questi dati.');
     case '23503':
       return new DomainError('REFERENCE_INVALID', 'Il record collegato non esiste.');
     case '23514':

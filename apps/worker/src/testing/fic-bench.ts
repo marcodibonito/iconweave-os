@@ -111,6 +111,8 @@ export function importerFor(
     sleep: async (ms) => {
       sleeps.push(ms);
     },
+    // nelle prove il log del worker resta muto; chi vuole controllarlo passa il suo
+    logger: { log: () => undefined, warn: () => undefined },
     ...options,
   });
   return { service, importer, sleeps, gateway };
