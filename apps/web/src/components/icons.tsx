@@ -4,11 +4,13 @@ import type { ReactNode, SVGProps } from 'react';
 
 type IconProps = Omit<SVGProps<SVGSVGElement>, 'children'> & { size?: number };
 
+// `size` è in pixel del riferimento: diventa rem, così l'icona segue il fattore di scala di globals.css.
 function Svg({ size = 22, children, ...rest }: IconProps & { children: ReactNode }) {
+  const length = `${size / 16}rem`;
   return (
     <svg
-      width={size}
-      height={size}
+      width={length}
+      height={length}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
