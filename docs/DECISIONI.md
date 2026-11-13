@@ -269,6 +269,15 @@ solo `id` e `threadId` (al massimo 500 per pagina, filtri `q` e `labelIds`); i d
 `gmail.readonly` è un permesso "restricted"; limite di 6.000 unità al minuto per utente (elenco 5, messaggio 20,
 allegato 20); il token di aggiornamento smette di valere dopo sei mesi senza uso o al cambio della password.
 
+Limiti noti alla consegna del passo 7 (migrazione 0010), da riprendere con il proprietario:
+
+- Il riconoscimento dell'F24 è scritto su PDF di prova: va tarato su un modello reale del commercialista. Finché non
+  lo è, le bozze possono arrivare da compilare.
+- Un messaggio del commercialista è anche un candidato lead, se il mittente non è tra i fornitori: basta registrarlo
+  in anagrafica. L'elenco dei mittenti autorizzati per gli F24 non è realizzato.
+- La forma della ricerca di Gmail per gli F24 (`subject:` e `filename:`) è un'assunzione non verificata.
+- La libreria `pdfjs-dist` è l'unica dipendenza nuova; l'analisi del PDF gira in un processo isolato.
+
 ## Stato al 12 novembre 2026
 
 - **Sviluppo ripartito da zero** (decisione del 12/11/2026): non esiste ancora codice del nuovo progetto. Nessuno

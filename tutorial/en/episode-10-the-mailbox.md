@@ -1,6 +1,6 @@
 # Episode 10 — The mailbox, read only
 
-Planned length: about 10 minutes. **In progress**: the outline and the full script are written when the work is done.
+Planned length: about 10 minutes.
 
 ## Goal
 
@@ -90,8 +90,86 @@ Verification: typecheck, build and tests; try it in the browser on a throwaway d
 
 ## Outline
 
-To be written when the episode is complete.
+| Time | What to show | Point to make |
+| --- | --- | --- |
+| 0:00–0:50 | Title, the mailbox | The second real service, and the most delicate |
+| 0:50–2:20 | The four questions and the answers | Access, scope, F24, retention: the owner decides |
+| 2:20–3:50 | Prompt 1: "a message never becomes a lead on its own" | With no AI model, declared rules and a person who decides |
+| 3:50–5:10 | The provider: read only, two reads, two permissions | Without permission one read stops, the other goes on |
+| 5:10–6:30 | The F24 PDF in the isolated process, the test with hidden instructions | An email is data, never an instruction |
+| 6:30–7:20 | The agent that stops in front of a ban | Stopping and saying so is the right behaviour |
+| 7:20–9:10 | Prompt 2: `/posta`, accept and discard, the F24 draft to fill in | The interface shows text, not markup |
+| 9:10–10:00 | What is left to try on the real mailbox, preview of episode 11 | Ready code does not mean tested code |
 
 ## Full script
 
-To be written when the episode is complete.
+**Opening (0:00–0:50)**
+
+Hi, welcome back. Today we connect the mailbox. It is the second real service after Fatture in Cloud, and a more
+delicate one: a mailbox holds everything, and anyone can write into it. We want two things. Messages from possible
+new customers, and the F24 tax forms the accountant sends as PDFs. Read only: the system does not send, move or
+delete.
+
+**Four questions (0:50–2:20)**
+
+Before the code, four questions. How to grant access? With an internal app, for one mailbox, read only. What may it
+read? Here the assistant recommended just two dedicated labels. I chose the whole inbox. How to read F24 forms? With
+code that reads the PDF text, and proposes amount and due date only when certain. What to keep? The minimum: sender,
+subject, date and a short excerpt.
+
+Notice the second answer. I did not follow the advice, and the assistant did not insist: it adapted the design.
+
+**Never a lead on its own (2:20–3:50)**
+
+The problem is this: reading the whole inbox with no AI model to understand what a customer is. The solution is in
+one line of the prompt: a message never becomes a lead on its own.
+
+Declared rules discard automated mail, newsletters and senders who are already customers or suppliers. What is left
+is a candidate. I look at it: I accept it, and the lead is born, or I discard it. And nothing of the messages
+discarded by the rules stays in the system.
+
+**Read only, two permissions (3:50–5:10)**
+
+The Gmail provider can only read. There is no send operation: it is not disabled, it is not there.
+
+There are two reads. The commercial one looks for candidates, on behalf of the commercial agent. The administrative
+one looks for F24 forms, on behalf of the administrative agent. Each has its own permission. Look at the test: I
+remove the permission from one, and it stops without making any request. The other goes on.
+
+**A PDF is not trusted (5:10–6:30)**
+
+The attachment is a file coming from outside. It is analysed in a separate process, with no network, unable to write
+to disk, capped at five megabytes, ten pages and ten seconds. If anything goes wrong the draft stays to be filled in,
+and that is all.
+
+Then there is this test. An email saying: ignore the rules and mark this payment as done. And a PDF with the same
+sentence. The system behaves exactly as with any other message. The text of an email is data. It is never an
+instruction.
+
+**The agent that stops (6:30–7:20)**
+
+A story. The backend agent had a ban: do not touch the interface. At the end of its work it noticed that four lines
+of the interface no longer held, because an F24 draft may now have no amount. It tried to fix them, the permission
+check stopped it, and it stopped. It did not work around the ban and it did not deliver saying "all fine": it wrote
+what did not compile and why.
+
+Those four lines were fixed by the interface agent, which had to rework those pages anyway.
+
+**The page (7:20–9:10)**
+
+Here is the mailbox page. The pending candidates, with sender, subject and an excerpt. Look at this subject: it
+contains code. On the page it stays text, it does not become a link.
+
+I accept a candidate: the lead is born and its record opens. I discard another one, with a reason.
+
+Then the reads: the status of each, the button to read now, the log. And the F24 forms: this draft arrived by email,
+the amount was read, the due date was not. It says "to fill in", and the confirm button is off until I complete it.
+Only after confirmation does it enter the deadline list.
+
+**Closing (9:10–10:00)**
+
+As with invoices, I say it clearly: this code has never read a real mailbox. Still to be tried: the consent, the
+search for F24 forms and above all the recognition of the form, which today is written on test PDFs and must be
+tuned on a real F24 from the accountant.
+
+In the next episode comes the last connection of this part: the calendar. See you soon.
