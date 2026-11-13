@@ -15,9 +15,12 @@ lascia **aperte** (D01 e D03–D08, sezione 35; D02 è decisa): scegli soluzioni
 mancante.
 Vale lo stesso per i punti aperti **C01–C10** dell'area Contabile (sezione 36, più sotto).
 
-**Stato del codice**: lo sviluppo riparte da zero (decisione del proprietario, 12/11/2026) e del codice precedente
-non si riutilizza nulla. In questo repository non c'è ancora codice: struttura, nomi dei pacchetti e flussi indicati
-qui sotto sono il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
+**Stato del codice**: lo sviluppo è ripartito da zero (decisione del proprietario, 12/11/2026). Esistono le tre
+applicazioni minime (`apps/api`, `apps/worker`, `apps/web`) con NestJS 12.4, Next.js 16.4, TypeScript 7.0 e
+Vitest 5.1; non c'è ancora il database né alcun pacchetto in `packages/`. Tutto il resto indicato qui sotto è il
+piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
+`apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
+scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.
 
 ## Tutorial: regola di lavoro permanente
 
@@ -114,8 +117,19 @@ Si parte dall'area Contabile, non dal Governor. Ogni passo lascia qualcosa di ut
 
 ## Comandi
 
-Non ci sono ancora comandi. Quando nasce il codice vanno elencati qui: installazione, avvio di web, api e worker,
-migrazioni, test e typecheck.
+```bash
+pnpm install
+cp .env.example .env     # porte e indirizzo dell'API; nessun segreto
+pnpm dev:api             # API NestJS, porta API_PORT (predefinita 3001) → GET /api/v1/health
+pnpm dev:worker          # worker senza server HTTP
+pnpm dev:web             # interfaccia Next.js, porta PORT (predefinita 3000)
+pnpm build               # compila le tre applicazioni
+pnpm typecheck           # controllo dei tipi
+pnpm test                # Vitest
+```
+
+Migrazioni e comandi del database arriveranno con il database. Se le porte 3000 o 3001 sono occupate da altri
+programmi, cambiale in `.env` invece di chiuderli.
 
 CI: GitHub Actions (D02) su ogni PR e su `main`, con typecheck, test e test su PostgreSQL reale. Senza protezione dei
 branch la CI non blocca il merge: controllarla prima di ogni merge.
