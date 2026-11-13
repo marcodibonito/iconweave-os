@@ -1,6 +1,6 @@
 # Puntata 3 — L'accesso del proprietario
 
-Durata prevista: circa 10 minuti. **In lavorazione**: scaletta e testo completo si scrivono a lavoro finito.
+Durata prevista: circa 10 minuti.
 
 ## Obiettivo
 
@@ -51,8 +51,82 @@ Risultato atteso: senza i due fattori non si entra; con i due fattori si entra, 
 
 ## Scaletta
 
-Da scrivere a puntata conclusa.
+| Tempo | Cosa mostrare | Punto da dire |
+| --- | --- | --- |
+| 0:00–1:00 | Il database della puntata 2, aperto a chiunque | Oggi decidiamo chi può entrare |
+| 1:00–2:30 | Due ruoli: chi decide e chi scrive il codice | Un modello per l'analisi, un agente per la programmazione |
+| 2:30–4:30 | Il prompt: la parte "decisioni già prese" | Le scelte di sicurezza non si delegano |
+| 4:30–6:00 | Le tabelle di sessione e la pagina di accesso | Due fattori, sessione in attesa, sessione attiva |
+| 6:00–7:30 | Il percorso completo, da fuori a dentro e di nuovo fuori | Senza i due fattori non si entra |
+| 7:30–8:30 | La scelta dell'agente sul blocco degli accessi | Un agente può correggere una decisione, se lo dice |
+| 8:30–9:30 | La revisione: verifiche rifatte e difetti introdotti apposta | Non fidarsi sulla parola |
+| 9:30–10:00 | Riepilogo e anticipo della puntata 4 | Fondamenta finite: arrivano clienti e CRM |
 
 ## Testo completo
 
-Da scrivere a puntata conclusa.
+**Apertura (0:00–1:00)**
+
+Bentornato. Nella scorsa puntata abbiamo creato il database con le tabelle di contabilità e clienti. C'è un problema:
+chiunque raggiunga l'applicazione potrebbe leggerle. Oggi costruiamo l'accesso del proprietario, e lo facciamo in un
+modo nuovo.
+
+**Due ruoli (1:00–2:30)**
+
+Da questa puntata il lavoro è diviso in due. Un modello fa l'analisi: legge i documenti, prende le decisioni di
+progetto e scrive il prompt. Un agente, con un altro modello, scrive il codice e i test. Poi il primo ricontrolla
+quello che il secondo ha consegnato.
+
+È la stessa divisione che c'è in un gruppo di lavoro: chi progetta, chi realizza, chi rivede. E vale la stessa
+regola: nessuno approva da solo il proprio lavoro.
+
+**Le decisioni già prese (2:30–4:30)**
+
+Guarda il prompt. La parte più lunga non è "cosa fare": è "decisioni già prese, da non rimettere in discussione".
+
+Due fattori, sempre: un token segreto e un codice dall'app di autenticazione. Sessioni sul server: nel cookie c'è un
+valore casuale, nel database solo la sua impronta. Il primo fattore apre una sessione in attesa che non autorizza
+nulla. Ogni codice vale una volta. Cinque errori bloccano la sessione, dieci fermano ogni accesso. E se i segreti non
+sono configurati, l'accesso è chiuso, non aperto.
+
+Perché scriverle io? Perché sulla sicurezza un agente lasciato libero sceglie la strada più comune, non
+necessariamente quella giusta per te. Le decisioni le prendi prima, e l'agente le realizza.
+
+C'è anche un vincolo importante: il comando che genera i segreti reali l'agente lo scrive ma non lo esegue. Lo lancio
+io, nel mio terminale. I segreti non passano mai dalla conversazione.
+
+**Cosa è stato costruito (4:30–6:00)**
+
+Ecco il risultato. Una nuova migrazione aggiunge tre tabelle: le sessioni, l'ultimo codice usato e il registro degli
+errori. L'API ha quattro indirizzi: accesso, verifica del codice, uscita e stato della sessione. E c'è una protezione
+riutilizzabile: da oggi basta applicarla a un indirizzo per riservarlo al proprietario.
+
+L'interfaccia ha una pagina di accesso in due passi. Non decide nulla: chiede all'API.
+
+**Il percorso completo (6:00–7:30)**
+
+Proviamolo. Senza sessione, la pagina riservata risponde "non autorizzato". Inserisco il token: la sessione è in
+attesa, e la pagina riservata risponde ancora "non autorizzato". Questo è il punto: metà dell'accesso non vale nulla.
+
+Inserisco il codice: ora la sessione è attiva e il valore nel cookie è cambiato. La pagina mostra il mio nome. Esco:
+la sessione è revocata sul server, e anche conservando il vecchio cookie non si rientra.
+
+**Una scelta dell'agente (7:30–8:30)**
+
+Nel resoconto l'agente segnala una scelta che ha fatto da solo. Io avevo scritto: dieci errori fermano ogni accesso.
+Lui ha contato solo i codici sbagliati, non i token sbagliati. Il motivo: altrimenti chiunque, con dieci richieste a
+caso, potrebbe chiudere fuori il proprietario. Ha ragione, e l'ha detto invece di farlo in silenzio. È il
+comportamento che voglio: discostarsi è ammesso, nasconderlo no.
+
+**La revisione (8:30–9:30)**
+
+L'agente dice che tutto funziona. Non basta. Ho rieseguito io le verifiche: controllo dei tipi, compilazione,
+quarantuno test senza database e cinquantacinque sul database vero. Ho letto il servizio di accesso riga per riga.
+
+C'è un dettaglio che mi piace: per controllare che i test servano davvero, l'agente ha introdotto apposta due
+difetti. Ha tolto il controllo sul codice già usato: un test è fallito. Ha tolto il cambio del valore nel cookie:
+ne sono falliti quattro. Poi ha rimesso tutto a posto. Un test che non fallisce mai non protegge niente.
+
+**Chiusura (9:30–10:00)**
+
+Le fondamenta sono finite: tre applicazioni, un database, un accesso a due fattori. Nella prossima puntata
+cominciamo a usare tutto questo: clienti, fornitori e trattative. A presto.

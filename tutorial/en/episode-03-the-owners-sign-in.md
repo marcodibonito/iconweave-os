@@ -1,6 +1,6 @@
 # Episode 3 — The owner's sign-in
 
-Planned length: about 10 minutes. **In progress**: the outline and the full script are written when the work is done.
+Planned length: about 10 minutes.
 
 ## Goal
 
@@ -51,8 +51,82 @@ Expected result: without both factors nobody gets in; with both factors you get 
 
 ## Outline
 
-To be written when the episode is complete.
+| Time | What to show | Point to make |
+| --- | --- | --- |
+| 0:00–1:00 | The database from episode 2, open to anyone | Today we decide who may get in |
+| 1:00–2:30 | Two roles: who decides and who writes the code | One model for analysis, an agent for programming |
+| 2:30–4:30 | The prompt: the "decisions already made" part | Security choices are not delegated |
+| 4:30–6:00 | The session tables and the sign-in page | Two factors, pending session, active session |
+| 6:00–7:30 | The full path, from outside to inside and out again | Without both factors nobody gets in |
+| 7:30–8:30 | The agent's choice about the sign-in lockout | An agent may correct a decision, if it says so |
+| 8:30–9:30 | The review: checks re-run and defects introduced on purpose | Do not take its word for it |
+| 9:30–10:00 | Recap and preview of episode 4 | Foundations done: customers and CRM come next |
 
 ## Full script
 
-To be written when the episode is complete.
+**Opening (0:00–1:00)**
+
+Welcome back. In the last episode we created the database with the accounting and customer tables. There is a
+problem: anyone who reaches the application could read them. Today we build the owner's sign-in, and we do it in a
+new way.
+
+**Two roles (1:00–2:30)**
+
+From this episode on, the work is split in two. One model does the analysis: it reads the documents, makes the design
+decisions and writes the prompt. An agent, on a different model, writes the code and the tests. Then the first one
+checks what the second one delivered.
+
+It is the same split you find in a team: someone designs, someone builds, someone reviews. And the same rule holds:
+nobody approves their own work alone.
+
+**The decisions already made (2:30–4:30)**
+
+Look at the prompt. The longest part is not "what to do": it is "decisions already made, not to be reopened".
+
+Two factors, always: a secret token and a code from the authenticator app. Server-side sessions: the cookie holds a
+random value, the database only its fingerprint. The first factor opens a pending session that authorizes nothing.
+Each code is valid once. Five errors lock the session, ten stop every sign-in. And if the secrets are not configured,
+sign-in is closed, not open.
+
+Why do I write them myself? Because on security an agent left free picks the most common road, not necessarily the
+right one for you. You make the decisions first, and the agent builds them.
+
+There is also an important constraint: the agent writes the command that generates the real secrets but does not run
+it. I run it, in my own terminal. The secrets never pass through the conversation.
+
+**What was built (4:30–6:00)**
+
+Here is the result. A new migration adds three tables: the sessions, the last code used and the error log. The API
+has four routes: sign-in, code verification, sign-out and session status. And there is a reusable guard: from today,
+applying it to a route is enough to reserve it for the owner.
+
+The interface has a two-step sign-in page. It decides nothing: it asks the API.
+
+**The full path (6:00–7:30)**
+
+Let us try it. With no session, the restricted page answers "unauthorized". I enter the token: the session is
+pending, and the restricted page still answers "unauthorized". That is the point: half a sign-in is worth nothing.
+
+I enter the code: now the session is active and the value in the cookie has changed. The page shows my name. I sign
+out: the session is revoked on the server, and even keeping the old cookie there is no way back in.
+
+**A choice by the agent (7:30–8:30)**
+
+In its report the agent flags a choice it made on its own. I had written: ten errors stop every sign-in. It counted
+only wrong codes, not wrong tokens. The reason: otherwise anyone, with ten random requests, could lock the owner out.
+It is right, and it said so instead of doing it silently. That is the behavior I want: deviating is allowed, hiding
+it is not.
+
+**The review (8:30–9:30)**
+
+The agent says everything works. That is not enough. I re-ran the checks myself: type check, build, forty-one tests
+without a database and fifty-five on the real database. I read the sign-in service line by line.
+
+There is a detail I like: to check that the tests are really useful, the agent introduced two defects on purpose. It
+removed the check on an already used code: one test failed. It removed the change of the cookie value: four failed.
+Then it put everything back. A test that never fails protects nothing.
+
+**Closing (9:30–10:00)**
+
+The foundations are done: three applications, a database, a two-factor sign-in. In the next episode we start using
+all of this: customers, suppliers and deals. See you soon.
