@@ -1,0 +1,20 @@
+# PostgreSQL locale per lo sviluppo. Credenziali di sviluppo, non di produzione.
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: iconweave
+      POSTGRES_PASSWORD: iconweave
+      POSTGRES_DB: iconweave
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - iconweave_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U iconweave -d iconweave"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  iconweave_pgdata:
