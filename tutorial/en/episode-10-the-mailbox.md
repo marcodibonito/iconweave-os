@@ -59,6 +59,35 @@ and what remains to be tried on the real mailbox.
 Verification: typecheck, build, tests and database tests, with the real outcome.
 ```
 
+### Prompt 2 — The mailbox page and the F24 drafts
+
+Origin: task derived from step 7 of the development order in `CLAUDE.md` and from `docs/design/stile-dashboard.md`,
+plus a gap that surfaced when Prompt 1 was delivered. Carried out by an agent running the Opus 5.5 model.
+
+```text
+Build the Mailbox section of the interface and adapt the F24 pages to drafts that arrived by email.
+
+Context: the API exposes the mailbox reads, the connection status, the lead candidates and the F24 drafts, which may
+have no amount or due date. The F24 pages assume they are there: today type checking fails on four lines. That is
+the first thing to fix.
+
+What to do:
+1. F24 pages: a draft with no amount or due date is shown as "to fill in", is completed from the form and can be
+   confirmed only when complete. It shows that it comes from an email and from which attachment.
+2. `/posta`: the pending candidates, with sender, subject, date and excerpt as plain text; accepting, which creates
+   the lead and leads to its record, and discarding with an optional reason. Accepted and discarded ones stay
+   available.
+3. Reads: a button to read now, the log with outcome and counts, the connection status for each of the two reads:
+   credentials not configured, permission not granted with a link to the agents page, ready.
+4. Home and menu: a Mailbox entry, the number of pending candidates and of F24 drafts to confirm.
+
+Constraints: the text of a message is data: it is shown as text, never as markup or a live link; no invented data;
+never a credential value nor the mailbox address; Italian texts; no new library; do not touch the API, the worker or
+the database: if something is missing, report it.
+
+Verification: typecheck, build and tests; try it in the browser on a throwaway database, with the fake mail service.
+```
+
 ## Outline
 
 To be written when the episode is complete.

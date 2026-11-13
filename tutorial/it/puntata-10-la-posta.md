@@ -60,6 +60,34 @@ che resta da provare sulla casella vera.
 Verifica: typecheck, build, test e test sul database, con l'esito reale.
 ```
 
+### Prompt 2 — La pagina della posta e le bozze di F24
+
+Origine: attività ricavata dal passo 7 dell'ordine di sviluppo in `CLAUDE.md` e da `docs/design/stile-dashboard.md`,
+più una mancanza emersa alla consegna del Prompt 1. Eseguito da un agente con il modello Opus 5.5.
+
+```text
+Costruisci la sezione Posta dell'interfaccia e adatta le pagine degli F24 alle bozze arrivate per email.
+
+Contesto: l'API espone le letture della posta, lo stato del collegamento, i candidati lead e le bozze di F24, che
+possono non avere importo o scadenza. Le pagine degli F24 danno per scontato che ci siano: oggi il controllo dei tipi
+fallisce su quattro righe. È la prima cosa da sistemare.
+
+Cosa fare:
+1. Pagine F24: una bozza senza importo o scadenza si mostra come "da compilare", si completa dal modulo e si conferma
+   solo quando è completa. Si vede che arriva da un'email e da quale allegato.
+2. `/posta`: i candidati in attesa, con mittente, oggetto, data ed estratto come testo semplice; accettazione, che
+   crea il lead e porta alla sua scheda, e scarto con motivo facoltativo. Accettati e scartati restano consultabili.
+3. Letture: pulsante per leggere ora, registro con esito e conteggi, stato del collegamento per ognuna delle due
+   letture: credenziali non configurate, permesso non concesso con rimando alla pagina degli agenti, pronto.
+4. Home e menu: voce Posta, numero dei candidati in attesa e delle bozze di F24 da confermare.
+
+Vincoli: il testo di un messaggio è un dato: si mostra come testo, mai come markup o collegamento attivo; nessun
+dato inventato; mai un valore delle credenziali né l'indirizzo della casella; testi in italiano; nessuna libreria
+nuova; non toccare API, worker né database: se manca qualcosa, segnalalo.
+
+Verifica: typecheck, build e test; prova nel browser su un database usa e getta, con il servizio di posta finto.
+```
+
 ## Scaletta
 
 Da scrivere a puntata conclusa.
