@@ -21,7 +21,7 @@ import { type Executor, iso, isoOrNull, isUuid, textSearch } from '../common/per
 import { DatabaseService } from '../database/database.service.js';
 import { DEFAULT_NOTICE_DAYS, deadlineState, noticeFrom, romeDate } from './rules.js';
 
-const { clients, contracts, deadlines, subscriptions, suppliers, taxPayments } = schema;
+const { clients, contracts, deadlines, invoicePayments, invoices, subscriptions, suppliers, taxPayments } = schema;
 
 type DeadlineRow = typeof deadlines.$inferSelect;
 
@@ -385,6 +385,41 @@ export class DeadlinesService {
           counterparty: null,
           amount: t.amount,
           currency: t.currency,
+        });
+      }
+    }
+
+    // Rate delle fatture importate da Fatture in Cloud: la fattura e la controparte.
+    const paymentIds = ids('invoice_payments');
+    if (paymentIds.length) {
+      const found = await executor
+        .select({
+          id: invoicePayments.id,
+          status: invoicePayments.status,
+          removedAt: invoicePayments.removedAt,
+          amount: invoicePayments.amount,
+          currency: invoicePayments.currency,
+          number: invoices.number,
+          direction: invoices.direction,
+          client: clients.name,
+          supplier: suppliers.name,
+        })
+        .from(invoicePayments)
+        .innerJoin(
+          invoices,
+          and(eq(invoices.id, invoicePayments.invoiceId), eq(invoices.organizationId, invoicePayments.organizationId)),
+        )
+        .leftJoin(clients, and(eq(clients.id, invoices.clientId), eq(clients.organizationId, invoices.organizationId)))
+        .leftJoin(suppliers, and(eq(suppliers.id, invoices.supplierId), eq(suppliers.organizationId, invoices.organizationId)))
+        .where(and(eq(invoicePayments.organizationId, owner.organizationId), inArray(invoicePayments.id, paymentIds)));
+      for (const p of found) {
+        put('invoice_payments', {
+          id: p.id,
+          label: `${p.direction === 'issued' ? 'Fattura emessa' : 'Fattura ricevuta'} ${p.number}`,
+          status: p.removedAt ? 'removed' : p.status,
+          counterparty: p.client ?? p.supplier,
+          amount: p.amount,
+          currency: p.currency,
         });
       }
     }

@@ -7,6 +7,8 @@ import { DeadlinesModule } from './deadlines/deadlines.module.js';
 import { GovernanceModule } from './governance/governance.module.js';
 import { HealthController } from './health/health.controller.js';
 import { HealthService } from './health/health.service.js';
+import { ImportsModule } from './imports/imports.module.js';
+import { InvoicesModule } from './invoices/invoices.module.js';
 import { LeadsModule } from './leads/leads.module.js';
 import { MeController } from './me/me.controller.js';
 import { OpportunitiesModule } from './opportunities/opportunities.module.js';
@@ -32,6 +34,8 @@ export class AppModule {
         SubscriptionsModule,
         TaxPaymentsModule,
         GovernanceModule,
+        ImportsModule,
+        InvoicesModule,
       ],
       controllers: [HealthController, AuthController, MeController],
       providers: [HealthService],

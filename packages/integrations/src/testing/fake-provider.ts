@@ -18,7 +18,7 @@ import {
  */
 export type FakeBehaviour =
   | { kind: 'succeed'; result?: JsonValue; costCents?: number; delayMs?: number }
-  | { kind: 'fail_certain'; message?: string }
+  | { kind: 'fail_certain'; message?: string; code?: string; retryAfterSeconds?: number }
   | { kind: 'throw_after_effect' }
   | { kind: 'throw_before_effect' }
   | { kind: 'hang'; effect: boolean };
@@ -125,7 +125,9 @@ export class FakeProvider implements ToolProvider {
         return respond(isRead ? null : this.produce(request), behaviour);
       }
       case 'fail_certain':
-        throw new ProviderError('REJECTED', behaviour.message ?? 'Richiesta rifiutata dal servizio', true);
+        throw new ProviderError(behaviour.code ?? 'REJECTED', behaviour.message ?? 'Richiesta rifiutata dal servizio', true, {
+          retryAfterSeconds: behaviour.retryAfterSeconds ?? null,
+        });
       case 'throw_after_effect':
         if (!isRead) this.produce(request);
         throw new Error('Connessione interrotta dopo l\'invio');

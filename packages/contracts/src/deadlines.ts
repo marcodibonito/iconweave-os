@@ -6,8 +6,9 @@ import { dateSchema, listQueryShape, requiredText } from './common.js';
 // ---------------------------------------------------------------------------------------------------------------
 
 /**
- * Tipi di scadenza. Oggi nascono dai record solo `contract_renewal`, `subscription_renewal` e `f24`, più le
- * `manual`; gli altri arriveranno con fatture e provvigioni. Elenco e chiusura valgono per tutti.
+ * Tipi di scadenza. Oggi nascono dai record `contract_renewal`, `subscription_renewal`, `f24` e, dalle rate importate
+ * da Fatture in Cloud, `invoice_collection` e `supplier_payment`, più le `manual`; gli altri arriveranno con le
+ * provvigioni. Elenco e chiusura valgono per tutti.
  */
 export const DEADLINE_KINDS = [
   'contract_renewal',

@@ -6,12 +6,13 @@ import {
   DEFAULT_NOTICE_DAYS,
   deadlineState,
   firstRenewal,
+  invoicePaymentDeadline,
   nextRenewal,
   noticeFrom,
   romeDate,
   subscriptionDeadline,
   taxPaymentDeadline,
-} from './rules.js';
+} from '../src/index.js';
 
 // Regole dello scadenzario: funzioni pure, stessi dati ⇒ stesso risultato.
 
@@ -94,7 +95,14 @@ describe('scadenze derivate dai record', () => {
   const contract = { code: 'C-1', title: 'Manutenzione', endsOn: '2027-06-30', renewalNoticeDays: null };
 
   it('preavvisi predefiniti in un solo punto', () => {
-    expect(DEFAULT_NOTICE_DAYS).toEqual({ contract: 30, subscription: 30, f24: 7, manual: 7 });
+    expect(DEFAULT_NOTICE_DAYS).toEqual({
+      contract: 30,
+      subscription: 30,
+      f24: 7,
+      manual: 7,
+      invoice_collection: 7,
+      supplier_payment: 7,
+    });
   });
 
   it('contratto: alla data di fine, se attivo o sospeso', () => {
@@ -139,5 +147,51 @@ describe('scadenze derivate dai record', () => {
     for (const status of ['draft', 'paid', 'cancelled'] as const) {
       expect(taxPaymentDeadline({ ...tax, status })).toBeNull();
     }
+  });
+});
+
+describe('scadenze delle rate di fattura', () => {
+  const base = { direction: 'issued' as const, documentType: 'invoice' as const, number: '12/A', counterparty: 'Rossi Srl' };
+  const payment = { status: 'not_paid' as const, dueDate: '2026-12-31', paidOn: null, removed: false };
+
+  it('rata da pagare di una fattura emessa ⇒ incasso alla data della rata, preavviso 7 giorni', () => {
+    expect(invoicePaymentDeadline({ ...base, payment })).toEqual({
+      action: 'open',
+      kind: 'invoice_collection',
+      target: { dueOn: '2026-12-31', noticeDays: 7, title: 'Incasso fattura 12/A · Rossi Srl' },
+    });
+  });
+
+  it('rata da pagare di una fattura ricevuta ⇒ pagamento al fornitore', () => {
+    expect(invoicePaymentDeadline({ ...base, direction: 'received', payment })).toEqual({
+      action: 'open',
+      kind: 'supplier_payment',
+      target: { dueOn: '2026-12-31', noticeDays: 7, title: 'Pagamento fattura 12/A · Rossi Srl' },
+    });
+  });
+
+  it('rata pagata ⇒ chiusura con la data del pagamento come evidenza', () => {
+    expect(invoicePaymentDeadline({ ...base, payment: { ...payment, status: 'paid', paidOn: '2026-12-20' } })).toEqual({
+      action: 'close',
+      kind: 'invoice_collection',
+      evidence: 'Pagata in Fatture in Cloud il 2026-12-20',
+    });
+  });
+
+  it('rata stornata, rimossa o senza data, nota di credito ⇒ nessuna scadenza aperta', () => {
+    const cancel = { action: 'cancel', kind: 'invoice_collection' };
+    expect(invoicePaymentDeadline({ ...base, payment: { ...payment, status: 'reversed' } })).toEqual(cancel);
+    expect(invoicePaymentDeadline({ ...base, payment: { ...payment, removed: true } })).toEqual(cancel);
+    expect(invoicePaymentDeadline({ ...base, payment: { ...payment, dueDate: null } })).toEqual(cancel);
+    expect(invoicePaymentDeadline({ ...base, documentType: 'credit_note', payment })).toEqual(cancel);
+    // una rata pagata ma rimossa non chiude nulla: si annulla
+    expect(
+      invoicePaymentDeadline({ ...base, payment: { ...payment, status: 'paid', paidOn: '2026-12-20', removed: true } }),
+    ).toEqual(cancel);
+  });
+
+  it('il titolo resta entro 200 caratteri anche con nomi lunghi', () => {
+    const plan = invoicePaymentDeadline({ ...base, counterparty: 'x'.repeat(500), payment });
+    expect(plan.action === 'open' && plan.target.title.length).toBe(200);
   });
 });
