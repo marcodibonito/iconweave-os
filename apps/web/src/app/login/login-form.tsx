@@ -1,29 +1,9 @@
 'use client';
 
 import { type FormEvent, useState } from 'react';
+import { postAuth } from '../../lib/auth-request';
 
 type Step = 'token' | 'code';
-
-interface ApiError {
-  code?: string;
-  message?: string;
-}
-
-/** Invia all'API (tramite /api di Next.js) e restituisce l'errore da mostrare, se c'è. */
-async function post(path: string, body: unknown): Promise<{ ok: true } | { ok: false; error: ApiError }> {
-  try {
-    const response = await fetch(`/api/v1/auth/${path}`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(body),
-    });
-    if (response.ok) return { ok: true };
-    const error = (await response.json().catch(() => ({}))) as ApiError;
-    return { ok: false, error };
-  } catch {
-    return { ok: false, error: { message: 'API non raggiungibile.' } };
-  }
-}
 
 export function LoginForm({ initialStep }: { initialStep: Step }) {
   const [step, setStep] = useState<Step>(initialStep);
@@ -36,7 +16,7 @@ export function LoginForm({ initialStep }: { initialStep: Step }) {
     const token = String(new FormData(form).get('token') ?? '');
     setPending(true);
     setError(null);
-    const result = await post('login', { token });
+    const result = await postAuth('login', { token });
     setPending(false);
     form.reset();
     if (result.ok) setStep('code');
@@ -49,7 +29,7 @@ export function LoginForm({ initialStep }: { initialStep: Step }) {
     const code = String(new FormData(form).get('code') ?? '').replace(/\s/g, '');
     setPending(true);
     setError(null);
-    const result = await post('verify', { code });
+    const result = await postAuth('verify', { code });
     if (result.ok) {
       window.location.replace('/');
       return;

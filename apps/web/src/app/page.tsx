@@ -1,10 +1,12 @@
 import { requireOwner } from '../lib/session';
 import { LogoutButton } from './logout-button';
+import { ServiceUnavailable } from './service-unavailable';
 
 export const dynamic = 'force-dynamic';
 
 export default async function HomePage() {
   const owner = await requireOwner();
+  if (!owner) return <ServiceUnavailable retryHref="/" />;
   return (
     <main>
       <header className="top">

@@ -1,27 +1,16 @@
 import { cache } from 'react';
 import { redirect } from 'next/navigation';
 import { apiWithSession } from './api';
+import { type Owner, readOwner, readSessionStatus, type SessionState } from './session-state';
 
-export type SessionStatus = 'none' | 'pending' | 'active';
+export type { Owner, SessionState } from './session-state';
 
-export interface Owner {
-  email: string;
-  fullName: string;
-  organization: string;
-}
+/** Stato della sessione secondo l'API (una sola chiamata per richiesta); "unreachable" se l'API non risponde. */
+export const getSessionStatus = cache((): Promise<SessionState> => readSessionStatus(() => apiWithSession('/auth/session')));
 
-/** Stato della sessione secondo l'API (una sola chiamata per richiesta). */
-export const getSessionStatus = cache(async (): Promise<SessionStatus> => {
-  const response = await apiWithSession('/auth/session');
-  if (!response.ok) return 'none';
-  const body = (await response.json()) as { status?: SessionStatus };
-  return body.status ?? 'none';
-});
-
-/** Il proprietario entrato; chi non ha una sessione attiva va a /login. */
-export const requireOwner = cache(async (): Promise<Owner> => {
-  const response = await apiWithSession('/me');
-  if (response.status === 401) redirect('/login');
-  if (!response.ok) throw new Error(`API non disponibile (risposta ${response.status})`);
-  return (await response.json()) as Owner;
+/** Il proprietario entrato; chi non ha una sessione attiva va a /login; `null` se l'API non risponde. */
+export const requireOwner = cache(async (): Promise<Owner | null> => {
+  const state = await readOwner(() => apiWithSession('/me'));
+  if (state.kind === 'signed-out') redirect('/login');
+  return state.kind === 'owner' ? state.owner : null;
 });
