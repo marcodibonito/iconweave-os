@@ -36,6 +36,6 @@ Il prompt ottimizzato si scrive **prima** di eseguire l'operazione, non dopo. La
 | 6 | Contratti, abbonamenti e scadenze | [it](it/puntata-06-contratti-abbonamenti-scadenze.md) | [en](en/episode-06-contracts-subscriptions-deadlines.md) | Scritta |
 | 7 | Il Governor e il Tool Gateway | [it](it/puntata-07-governor-e-tool-gateway.md) | [en](en/episode-07-governor-and-tool-gateway.md) | Scritta |
 | 8 | Il primo collegamento reale: Fatture in Cloud | [it](it/puntata-08-fatture-in-cloud.md) | [en](en/episode-08-fatture-in-cloud.md) | Scritta |
-| 9 | Le provvigioni degli agenti | [it](it/puntata-09-le-provvigioni.md) | [en](en/episode-09-commissions.md) | In lavorazione |
+| 9 | Le provvigioni degli agenti | [it](it/puntata-09-le-provvigioni.md) | [en](en/episode-09-commissions.md) | Scritta |
 
 L'elenco delle puntate successive segue l'ordine dei passi di sviluppo e si aggiorna man mano.

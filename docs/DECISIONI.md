@@ -236,6 +236,17 @@ Già nei tracciati: il momento di maturazione si sceglie accordo per accordo (va
 incassato). Restano aperti in C03 i canoni ricorrenti oltre la validità dell'accordo e in C10 cadenza, soglia minima,
 documento dell'agente e trattamento fiscale: per questo il sistema non genera scadenze di pagamento delle provvigioni.
 
+Scelte tecniche della realizzazione (migrazione 0009), da confermare con il proprietario:
+
+- Un accordo non si modifica dopo la prima riga di maturato, tranne la fine della validità; accordi uguali non si
+  sovrappongono nel tempo.
+- Uno storno è ammesso anche su una riga già pagata: il residuo diventa negativo, cioè una somma che l'agente deve
+  restituire.
+- Un pagamento registrato non si annulla né si corregge.
+- Le azioni sulle provvigioni non entrano in `audit_events`, che oggi accetta solo eventi di governo: chi ha
+  confermato resta sul record (`confirmed_by`, `closed_by`, `payable_declared_by`). Da decidere se estendere l'audit.
+- Se il ricalcolo dopo un'importazione fallisce, resta solo un avviso nel log del worker.
+
 ## Stato al 12 novembre 2026
 
 - **Sviluppo ripartito da zero** (decisione del 12/11/2026): non esiste ancora codice del nuovo progetto. Nessuno

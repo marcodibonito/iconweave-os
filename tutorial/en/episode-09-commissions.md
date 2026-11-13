@@ -1,6 +1,6 @@
 # Episode 9 — The agents' commissions
 
-Planned length: about 10 minutes. **In progress**: the outline and the full script are written when the work is done.
+Planned length: about 10 minutes.
 
 ## Goal
 
@@ -102,8 +102,91 @@ one.
 
 ## Outline
 
-To be written when the episode is complete.
+| Time | What to show | Point to make |
+| --- | --- | --- |
+| 0:00–0:50 | Title, the empty commission tables | Human agents, not AI agents |
+| 0:50–2:10 | The three questions and the answers | Domain rules are decided by the owner, before the code |
+| 2:10–3:40 | Prompt 1, the "decisions already made" | Without an agreement nothing accrues |
+| 3:40–5:10 | The pure rules: whole cents, two instalments, the remainder | The computation is tested with no database |
+| 5:10–6:20 | The recalculation after an import | Accrued, then payable once the invoice is settled |
+| 6:20–7:20 | Prompt 2: the test that failed now and then | Re-run the tests, do not trust the report |
+| 7:20–9:10 | Prompt 3: `/provvigioni`, agreements, a credit note review, a recorded payment | The system records, it does not pay |
+| 9:10–10:00 | What stays open, preview of episode 10 | Payment deadlines and audit |
 
 ## Full script
 
-To be written when the episode is complete.
+**Opening (0:00–0:50)**
+
+Hi, welcome back. Today we talk about commissions. Mind the words: this project has AI agents and sales agents. The
+latter are people. In the system they live among suppliers, not among AI agents, and they hold no permission. In
+some cases they earn a commission, on a contract or on a customer's invoices. We need to know how much has accrued,
+how much can be paid and how much has been paid.
+
+**Three questions before the code (0:50–2:10)**
+
+The tables had existed since the second episode, but no rule was written. Before starting an agent, the assistant
+asked me three questions. On which amount is the percentage computed? On the taxable amount, never on VAT. When does
+a commission become payable? When the customer has settled the invoice. And if a credit note arrives? The system
+proposes the reversal and I confirm.
+
+Three lines, but they change the whole computation. And they are not technical choices: that is why the assistant
+did not make them.
+
+**Without an agreement nothing accrues (2:10–3:40)**
+
+The first prompt starts here. An agreement says who the agent is, what it applies to, meaning a contract, a
+subscription or all invoices of a customer, and when it accrues: on the contract value, on invoicing or on
+collection. Then a percentage or a fixed amount, and a validity period.
+
+Look at the constraints the agent put in the database. Two identical agreements cannot overlap in time. And after
+the first commission an agreement can no longer be changed: you end it and open a new one. So a row that has already
+accrued never changes meaning.
+
+**The computation, with no database (3:40–5:10)**
+
+The rules live in a single file, with no database and no framework. Amounts are whole cents: no floating point, no
+surprise rounding.
+
+Look at this case. An invoice of 1,000 euros plus VAT, paid in two instalments. The commission is on collection.
+Each instalment carries its share of the taxable amount, and the last one takes the remainder, so the sum never
+exceeds 1,000 euros. It is the kind of case you write in ten lines in a test and discover months later in
+production.
+
+**The recalculation (5:10–6:20)**
+
+After every import from Fatture in Cloud a recalculation runs. Here the invoice is issued but not paid: the
+commission has accrued. I mark the collection, run the import again: the same row becomes payable. I run the
+recalculation a third time: nothing changes. Repeatable, like the import.
+
+And if a collection is undone later? The system does not reverse on its own. It flags the row as an anomaly and
+shows it to me.
+
+**The test that failed now and then (6:20–7:20)**
+
+Here is an episode worth the whole video. The agent delivered saying: all tests pass. The assistant re-ran them, as
+it always does, and one failed. Two payments made on the same day came back in random order: sometimes the test
+passed, sometimes not.
+
+The second prompt does not say "fix the test". It says: fix the cause, check all the other lists, and run the tests
+three times in a row. Two more lists with the same defect came out.
+
+**The page (7:20–9:10)**
+
+The third prompt builds the page. At the top the summary per agent: accrued, payable, paid, reversed, open balance.
+Below, the rows, each with a link to the invoice or contract it comes from.
+
+I create an agreement: the fields change with the scope and the measure. Then I open "To review": there is a credit
+note. I pick the row, reverse 10 euros, confirm. The reversal is a linked negative row; the original stays as it
+was.
+
+Finally I record a payment. Agent, date, amount, the proof, and the rows it covers. Read the sentence on the record:
+the system has paid nothing. I made the transfer myself, outside. The system records it afterwards. And if I reverse
+a row that was already paid, the balance turns negative: an amount the agent must give back.
+
+**Closing (9:10–10:00)**
+
+Two things stay open, and I say so. The system creates no deadlines for paying commissions, because I have not yet
+decided how often I pay and above which threshold. And actions on commissions do not yet land in the audit log: who
+confirmed what is written on the single record.
+
+In the next episode we connect the mailbox, read only. See you soon.

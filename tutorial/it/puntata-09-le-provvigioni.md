@@ -1,6 +1,6 @@
 # Puntata 9 — Le provvigioni degli agenti
 
-Durata prevista: circa 10 minuti. **In lavorazione**: scaletta e testo completo si scrivono a lavoro finito.
+Durata prevista: circa 10 minuti.
 
 ## Obiettivo
 
@@ -100,8 +100,87 @@ Verifica: typecheck, build e test; prova nel browser su un database usa e getta,
 
 ## Scaletta
 
-Da scrivere a puntata conclusa.
+| Tempo | Cosa mostrare | Punto da dire |
+| --- | --- | --- |
+| 0:00–0:50 | Titolo, le tabelle delle provvigioni vuote | Agenti umani, non agenti AI |
+| 0:50–2:10 | Le tre domande e le risposte | Le regole di dominio le decide il proprietario, prima del codice |
+| 2:10–3:40 | Prompt 1, le "decisioni già prese" | Senza accordo non matura nulla |
+| 3:40–5:10 | Le regole pure: centesimi interi, due rate, il resto | Il calcolo si prova senza database |
+| 5:10–6:20 | Il ricalcolo dopo un'importazione | Maturata, poi liquidabile quando la fattura è saldata |
+| 6:20–7:20 | Prompt 2: la prova che falliva ogni tanto | Rieseguire le prove, non fidarsi del resoconto |
+| 7:20–9:10 | Prompt 3: `/provvigioni`, accordi, esame di una nota di credito, pagamento registrato | Il sistema registra, non paga |
+| 9:10–10:00 | Cosa resta aperto, anticipo della puntata 10 | Scadenze dei pagamenti e audit |
 
 ## Testo completo
 
-Da scrivere a puntata conclusa.
+**Apertura (0:00–0:50)**
+
+Ciao, bentornato. Oggi parliamo di provvigioni. Attenzione alle parole: in questo progetto ci sono agenti AI e agenti
+di vendita. Questi ultimi sono persone. Nel sistema stanno tra i fornitori, non tra gli agenti AI, e non hanno
+nessun permesso. In alcuni casi maturano una provvigione, su un contratto o sulle fatture di un cliente. Dobbiamo
+sapere quanto è maturato, quanto si può pagare e quanto è stato pagato.
+
+**Tre domande prima del codice (0:50–2:10)**
+
+Le tabelle esistevano dalla seconda puntata, ma nessuna regola era scritta. Prima di far partire un agente,
+l'assistente mi ha fatto tre domande. Su quale importo si calcola la percentuale? Sull'imponibile, mai sull'IVA.
+Quando una provvigione diventa pagabile? Quando il cliente ha saldato la fattura. E se arriva una nota di credito?
+Il sistema propone lo storno e io confermo.
+
+Sono tre righe, ma cambiano tutto il calcolo. E non sono scelte tecniche: per questo non le ha prese l'assistente.
+
+**Senza accordo non matura nulla (2:10–3:40)**
+
+Il primo prompt parte da qui. Un accordo dice chi è l'agente, su cosa vale, cioè un contratto, un abbonamento o
+tutte le fatture di un cliente, e quando matura: sul valore del contratto, sul fatturato o sull'incassato. Poi una
+percentuale oppure un importo fisso, e un periodo di validità.
+
+Guarda i vincoli che l'agente ha messo nel database. Due accordi uguali non possono sovrapporsi nel tempo. E dopo la
+prima provvigione un accordo non si modifica più: si chiude e se ne apre uno nuovo. Così una riga già maturata non
+cambia mai significato.
+
+**Il calcolo, senza database (3:40–5:10)**
+
+Le regole stanno in un file solo, senza database e senza framework. Gli importi sono centesimi interi: nessuna
+virgola mobile, nessun arrotondamento a sorpresa.
+
+Guarda questo caso. Una fattura da 1.000 euro più IVA, pagata in due rate. La provvigione è sull'incassato. Ogni
+rata porta la sua quota di imponibile, e l'ultima prende il resto, così la somma non supera mai i 1.000 euro. È il
+genere di caso che in una prova si scrive in dieci righe e in produzione si scopre dopo mesi.
+
+**Il ricalcolo (5:10–6:20)**
+
+Dopo ogni importazione da Fatture in Cloud parte un ricalcolo. Qui la fattura è emessa ma non pagata: la provvigione
+è maturata. Segno l'incasso, rifaccio l'importazione: la stessa riga diventa liquidabile. Rifaccio il ricalcolo una
+terza volta: non cambia nulla. Ripetibile, come l'importazione.
+
+E se un incasso viene annullato dopo? Il sistema non storna da solo. Segna la riga come anomalia e me la mostra.
+
+**La prova che falliva ogni tanto (6:20–7:20)**
+
+Qui c'è un episodio che vale la puntata. L'agente ha consegnato dicendo: tutte le prove passano. L'assistente le ha
+rieseguite, come fa sempre, e una è fallita. Due pagamenti dello stesso giorno tornavano in ordine casuale: a volte
+la prova passava, a volte no.
+
+Il secondo prompt non dice "sistema la prova". Dice: correggi la causa, controlla tutti gli altri elenchi, e fai
+girare le prove tre volte di fila. Ne sono usciti altri due elenchi con lo stesso difetto.
+
+**La pagina (7:20–9:10)**
+
+Il terzo prompt costruisce la pagina. In alto il riepilogo per agente: maturato, liquidabile, pagato, stornato,
+residuo. Sotto, le righe, ognuna con il rimando alla fattura o al contratto da cui nasce.
+
+Creo un accordo: i campi cambiano secondo l'ambito e la misura. Poi apro "Da esaminare": c'è una nota di credito.
+Scelgo la riga, storno 10 euro, confermo. Lo storno è una riga negativa collegata; l'originale resta com'era.
+
+Infine registro un pagamento. Agente, data, importo, la prova, e le righe che copre. Leggi la frase sulla scheda: il
+sistema non ha pagato nulla. Il bonifico l'ho fatto io, fuori. Il sistema lo registra dopo. E se storno una riga già
+pagata, il residuo diventa negativo: una somma che l'agente deve restituire.
+
+**Chiusura (9:10–10:00)**
+
+Due cose restano aperte, e le dico. Il sistema non crea scadenze per pagare le provvigioni, perché non ho ancora
+deciso ogni quanto pago e sopra quale soglia. E le azioni sulle provvigioni non finiscono ancora nel registro di
+audit: chi ha confermato cosa è scritto sul singolo record.
+
+Nella prossima puntata colleghiamo la posta, in sola lettura. A presto.
