@@ -1,8 +1,12 @@
 import 'reflect-metadata';
-import { NestFactory } from '@nestjs/core';
-import { AppModule } from './app.module.js';
+import { createApp } from './app.js';
 
-const app = await NestFactory.create(AppModule);
-app.setGlobalPrefix('api/v1');
+const databaseUrl = process.env.DATABASE_URL;
+if (!databaseUrl) {
+  console.error('Manca DATABASE_URL (vedi .env.example): API non avviata.');
+  process.exit(1);
+}
+
+const app = await createApp({ databaseUrl, env: process.env });
 app.enableShutdownHooks();
 await app.listen(Number(process.env.API_PORT ?? 3001));
