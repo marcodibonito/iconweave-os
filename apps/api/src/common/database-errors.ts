@@ -26,6 +26,11 @@ export function findPostgresError(error: unknown): PostgresErrorLike | null {
 const uniqueConstraints: Record<string, { field: string; message: string }> = {
   clients_vat_uq: { field: 'vatNumber', message: 'Esiste già un cliente con questa partita IVA.' },
   clients_fic_uq: { field: 'ficClientId', message: 'Esiste già un cliente con questo identificativo Fatture in Cloud.' },
+  suppliers_vat_uq: { field: 'vatNumber', message: 'Esiste già un fornitore con questa partita IVA.' },
+  client_contacts_primary_uq: {
+    field: 'isPrimary',
+    message: 'Il cliente ha già un referente principale: riprova.',
+  },
   suppliers_fic_uq: {
     field: 'ficSupplierId',
     message: 'Esiste già un fornitore con questo identificativo Fatture in Cloud.',

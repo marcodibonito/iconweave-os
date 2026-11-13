@@ -16,7 +16,7 @@
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "migrate": "drizzle-kit migrate",
-    "pull": "drizzle-kit pull --config drizzle.pull.config.ts && rm -rf src/generated/meta src/generated/*.sql && node scripts/fix-generated-imports.mjs",
+    "pull": "drizzle-kit pull --config drizzle.pull.config.ts && rm -rf src/generated/meta src/generated/*.sql && node scripts/fix-generated.mjs",
     "seed": "node --env-file-if-exists=../../.env dist/seed-cli.js",
     "test:db": "vitest run"
   },

@@ -55,6 +55,16 @@ describe('fornitori', () => {
     expect(reply.body).toMatchObject({ code: 'DUPLICATE', field: 'ficSupplierId' });
   });
 
+  it('partita IVA doppia nella stessa azienda ⇒ 409 con il campo; in un\'altra azienda è ammessa', async () => {
+    const reply = await api<ErrorResponse>('/suppliers', {
+      body: { kind: 'supplier', name: 'Doppione', vatNumber: '12345678903' },
+    });
+    expect(reply.status).toBe(409);
+    expect(reply.body).toMatchObject({ code: 'DUPLICATE', field: 'vatNumber' });
+    expect(reply.body.message).toMatch(/fornitore con questa partita IVA/);
+    await createSupplier({ kind: 'supplier', name: 'Stessa IVA in B', vatNumber: '12345678903' }, h.sessionB);
+  });
+
   it('elenco con ricerca, filtri, paginazione e totale', async () => {
     for (let i = 1; i <= 3; i++) await createSupplier({ kind: 'sales_agent', name: `Agente ${i}` });
     await createSupplier({ kind: 'sales_agent', name: 'Agente di B' }, h.sessionB);

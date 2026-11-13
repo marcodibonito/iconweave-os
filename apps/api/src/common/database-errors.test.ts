@@ -11,6 +11,10 @@ describe('traduzione degli errori del database', () => {
     expect(error).toMatchObject({ code: 'DUPLICATE', status: 409, field: 'vatNumber' });
     expect(error?.message).toMatch(/partita IVA/);
     expect(translateDatabaseError(wrapped('23505', 'leads_source_uq'))?.field).toBe('sourceRef');
+    const supplier = translateDatabaseError(wrapped('23505', 'suppliers_vat_uq'));
+    expect(supplier).toMatchObject({ field: 'vatNumber' });
+    expect(supplier?.message).toMatch(/fornitore/);
+    expect(translateDatabaseError(wrapped('23505', 'client_contacts_primary_uq'))?.field).toBe('isPrimary');
   });
 
   it('doppione su un vincolo non censito ⇒ 409 senza campo', () => {

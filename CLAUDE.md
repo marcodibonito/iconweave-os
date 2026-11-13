@@ -19,7 +19,10 @@ Vale lo stesso per i punti aperti **C01–C10** dell'area Contabile (sezione 36,
 applicazioni minime (`apps/api`, `apps/worker`, `apps/web`) con NestJS 12.4, Next.js 16.4, TypeScript 7.0 e
 Vitest 5.1, e il pacchetto `packages/database` (Drizzle 0.45, PostgreSQL 16), compilato in `dist` e usato da API e
 worker, con 21 tabelle e una vista: contabilità, CRM e scadenze, più sessioni, ultimo passo TOTP e registro degli errori
-dell'accesso. Esiste l'accesso del proprietario con due fattori (token più TOTP, sessioni sul server, cookie
+dell'accesso. La migrazione 0003 porta nel database l'isolamento tra aziende (chiavi esterne composte
+`(organization_id, <colonna>)` su ogni riferimento tra record, anche verso `users`), un solo referente principale per
+cliente, la coerenza degli stati di lead e trattative e la partita IVA unica anche per i fornitori; lo schema
+tipizzato non genera più le relazioni di Drizzle, che con le chiavi composte uscivano sbagliate. Esiste l'accesso del proprietario con due fattori (token più TOTP, sessioni sul server, cookie
 `iw_session`): `POST /api/v1/auth/login`, `/auth/verify`, `/auth/logout`, `GET /api/v1/auth/session`, la guardia
 `OwnerSessionGuard` e `GET /api/v1/me`. Sotto la stessa guardia l'API gestisce a mano anagrafiche e CRM, un modulo
 NestJS per area: `clients` (con i referenti), `suppliers` (fornitori e agenti umani di vendita), `leads` (con scarto e
@@ -31,7 +34,7 @@ segreti) e, se l'API non risponde, mostra "Servizio non raggiungibile" invece di
 dell'immagine di riferimento: variabili e componenti condivisi in `apps/web/src/components/` e `globals.css`,
 struttura con barra laterale, intestazione e barra in basso, sezioni Calendario, Scadenze, Clienti, Fatture e
 Impostazioni con stato vuoto "In arrivo", e la pagina `/anteprima-stile` (solo in sviluppo, dati dimostrativi) per
-confrontare lo stile con il riferimento. Prove: 135 senza database (contratti 36, API 45, interfaccia 54), 117 su PostgreSQL reale. Tutto il resto indicato qui
+confrontare lo stile con il riferimento. Prove: 135 senza database (contratti 36, API 45, interfaccia 54), 171 su PostgreSQL reale. Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.
