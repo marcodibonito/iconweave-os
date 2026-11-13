@@ -1,18 +1,18 @@
 import { LiveHeader } from '../components/live-header';
 import { Motto } from '../components/motto';
 import { DashboardShell } from '../components/shell';
-import { EuroIcon, ShieldIcon } from '../components/icons';
-import { Card, EmptyState, IconTile, Pill } from '../components/ui';
+import { ShieldIcon } from '../components/icons';
+import { Card, IconTile, Pill } from '../components/ui';
 import { firstName } from '../lib/greeting';
 import { requireOwner } from '../lib/session';
 import { LogoutButton } from './logout-button';
-import { CalendarCard, ClientsCard, CrmCard, DeadlinesCard } from './home-cards';
+import { CalendarCard, ClientsCard, CrmCard, DeadlinesCard, InvoicesCard } from './home-cards';
 import { ServiceUnavailable } from './service-unavailable';
 
 export const dynamic = 'force-dynamic';
 
 // Solo dati veri: il proprietario e l'azienda vengono dall'API, ora e data dall'orologio.
-// Le parti non ancora costruite mostrano uno stato vuoto, mai numeri di esempio.
+// Le schede senza dati mostrano uno stato vuoto, mai numeri di esempio.
 export default async function HomePage() {
   const owner = await requireOwner();
   if (!owner) return <ServiceUnavailable retryHref="/" />;
@@ -31,11 +31,7 @@ export default async function HomePage() {
 
         <ClientsCard className="span-5" />
 
-        <Card title="Fatture e pagamenti" className="span-7">
-          <EmptyState icon={<EuroIcon size={26} />} title="Nessuna fattura">
-            Fatture, rate e pagamenti saranno letti da Fatture in Cloud, in sola lettura.
-          </EmptyState>
-        </Card>
+        <InvoicesCard className="span-7" />
 
         <Card title="Accesso" className="span-5" action={<Pill tone="success">Attivo</Pill>}>
           <div className="owner" data-testid="owner">

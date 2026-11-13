@@ -1,8 +1,10 @@
-// Schede della Home con dati veri dell'API: calendario con le scadenze, scadenze, clienti e CRM. Senza dati, stato vuoto con l'azione per iniziare;
+// Schede della Home con dati veri dell'API: calendario con le scadenze, scadenze, clienti, CRM e fatture. Senza dati, stato vuoto con l'azione per iniziare;
 // API non raggiungibile, il messaggio dentro la scheda (il resto della Home resta visibile).
 import {
   type ClientResponse,
   type DeadlineResponse,
+  type FicConnectionResponse,
+  type InvoiceResponse,
   type LeadResponse,
   type ListResponse,
   MAX_LIMIT,
@@ -10,7 +12,8 @@ import {
 } from '@iconweave/contracts';
 import Link from 'next/link';
 import { DeadlineItem, DeadlineList } from '../components/deadlines';
-import { ClientsIcon, DeadlineIcon, FunnelIcon } from '../components/icons';
+import { ClientsIcon, DeadlineIcon, EuroIcon, FunnelIcon } from '../components/icons';
+import { MissingPill, PaymentStatusPill } from '../components/invoices';
 import { MiniCalendar } from '../components/mini-calendar';
 import { ButtonLink, Card, EmptyState, IconTile, ItemRow, List, Pill, StatTiles } from '../components/ui';
 import { deadlineDayMarks } from '../lib/accounting-labels';
@@ -19,7 +22,8 @@ import { apiGet } from '../lib/api-data';
 import { isoDate, shiftMonth, zonedParts } from '../lib/calendar';
 import { dayHref } from '../lib/deadline-params';
 import { CLIENT_KIND, LEAD_STATUS, leadTitle, OPPORTUNITY_STAGE } from '../lib/crm-labels';
-import { countLabel, formatDateTime, formatOptionalAmount } from '../lib/format';
+import { countLabel, formatAmount, formatDate, formatDateTime, formatOptionalAmount } from '../lib/format';
+import { connectionHeadline, counterpartyOf, DOCUMENT_TYPE, IMPORT_STATUS } from '../lib/invoice-labels';
 import { clientNames } from '../lib/lookups';
 import { UNREACHABLE_MESSAGE } from '../lib/unreachable';
 
@@ -269,6 +273,112 @@ export async function CalendarCard({ className }: { className: string }) {
       {result.kind === 'ok' && result.data.total > result.data.items.length && (
         <p className="card-note">Segnate le prime {result.data.items.length} scadenze del periodo.</p>
       )}
+    </Card>
+  );
+}
+
+/**
+ * Fatture lette da Fatture in Cloud: quante fatture (non note di credito) restano da incassare o da pagare, secondo lo
+ * stato calcolato dall'API, e gli ultimi documenti. Senza documenti importati, stato vuoto con lo stato del collegamento.
+ */
+export async function InvoicesCard({ className }: { className: string }) {
+  const count = (query: string) => apiGet<ListResponse<InvoiceResponse>>(`/invoices?${query}&limit=1`);
+  const [all, issuedUnpaid, issuedPartial, receivedUnpaid, receivedPartial, recent, connection] = await Promise.all([
+    apiGet<ListResponse<InvoiceResponse>>('/invoices?limit=1'),
+    count('direction=issued&documentType=invoice&paymentStatus=unpaid'),
+    count('direction=issued&documentType=invoice&paymentStatus=partial'),
+    count('direction=received&documentType=invoice&paymentStatus=unpaid'),
+    count('direction=received&documentType=invoice&paymentStatus=partial'),
+    apiGet<ListResponse<InvoiceResponse>>(`/invoices?limit=${SHOWN}`),
+    apiGet<FicConnectionResponse>('/imports/fatture-in-cloud/connection'),
+  ]);
+  const title = 'Fatture e pagamenti';
+  const action = <ButtonLink href="/fatture" size="sm">Apri le fatture</ButtonLink>;
+  if (
+    all.kind !== 'ok' ||
+    issuedUnpaid.kind !== 'ok' ||
+    issuedPartial.kind !== 'ok' ||
+    receivedUnpaid.kind !== 'ok' ||
+    receivedPartial.kind !== 'ok' ||
+    recent.kind !== 'ok'
+  ) {
+    return (
+      <Card title={title} className={className}>
+        <Unreachable />
+      </Card>
+    );
+  }
+  const lastRun = connection.kind === 'ok' ? connection.data.lastRun : null;
+  const lastImport = lastRun ? (
+    <p className="card-note">
+      Ultima importazione: {formatDateTime(lastRun.requestedAt)} · {IMPORT_STATUS[lastRun.status].label.toLowerCase()}.
+    </p>
+  ) : null;
+  if (all.data.total === 0) {
+    const headline = connection.kind === 'ok' ? connectionHeadline(connection.data) : null;
+    return (
+      <Card title={title} className={className} action={headline ? <Pill tone={headline.tone}>{headline.label}</Pill> : undefined}>
+        <EmptyState icon={<EuroIcon size={26} />} title="Nessuna fattura importata">
+          Fatture, rate e pagamenti si leggono da Fatture in Cloud, in sola lettura, con un&apos;importazione.
+        </EmptyState>
+        {lastImport}
+        <div className="ui-empty-actions">
+          <ButtonLink href="/fatture/importazioni" variant="primary">
+            Vai alle importazioni
+          </ButtonLink>
+        </div>
+      </Card>
+    );
+  }
+  const toCollect = issuedUnpaid.data.total + issuedPartial.data.total;
+  const toPay = receivedUnpaid.data.total + receivedPartial.data.total;
+  return (
+    <Card title={title} className={className} action={action}>
+      <dl className="ui-stats">
+        <div>
+          <dt>Emesse da incassare</dt>
+          <dd>
+            <Link href="/fatture?tipo=invoice">{toCollect}</Link>
+          </dd>
+        </div>
+        <div>
+          <dt>Ricevute da pagare</dt>
+          <dd>
+            <Link href="/fatture?verso=received&tipo=invoice">{toPay}</Link>
+          </dd>
+        </div>
+      </dl>
+      <p className="card-note">
+        Fatture non pagate o pagate in parte, note di credito escluse
+        {issuedPartial.data.total + receivedPartial.data.total > 0
+          ? ` (${countLabel(issuedPartial.data.total + receivedPartial.data.total, 'pagata in parte', 'pagate in parte')})`
+          : ''}
+        .
+      </p>
+      <List label="Ultimi documenti">
+        {recent.data.items.map((invoice) => {
+          const party = counterpartyOf(invoice);
+          return (
+            <ItemRow
+              key={invoice.id}
+              title={`${DOCUMENT_TYPE[invoice.documentType].label} ${invoice.number}`}
+              detail={
+                <Link href={`/fatture/${invoice.id}`}>
+                  {formatDate(invoice.issueDate)}
+                  {party ? ` · ${party.name}` : ''} · {formatAmount(invoice.totalAmount, invoice.currency)}
+                </Link>
+              }
+              trailing={
+                <span className="inv-tags">
+                  <MissingPill since={invoice.missingSince} />
+                  <PaymentStatusPill invoice={invoice} />
+                </span>
+              }
+            />
+          );
+        })}
+      </List>
+      {lastImport}
     </Card>
   );
 }

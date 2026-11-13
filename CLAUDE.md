@@ -43,7 +43,7 @@ L'interfaccia legge dal `.env` della radice solo `PORT` e `API_URL` (mai i
 segreti) e, se l'API non risponde, mostra "Servizio non raggiungibile" invece di un errore. L'interfaccia ha lo stile
 dell'immagine di riferimento: variabili e componenti condivisi in `apps/web/src/components/` e `globals.css`,
 struttura con barra laterale (voci in tre gruppi: Giornata, Anagrafiche e vendite, Amministrazione), intestazione e
-barra in basso, sezioni Calendario e Fatture con stato vuoto "In arrivo", e la pagina `/anteprima-stile` (solo in sviluppo, dati dimostrativi) per confrontare lo
+barra in basso, sezione Calendario con stato vuoto "In arrivo", e la pagina `/anteprima-stile` (solo in sviluppo, dati dimostrativi) per confrontare lo
 stile con il riferimento. Anagrafiche e CRM hanno le loro pagine: `/clienti` (elenco con ricerca, filtro e pagine,
 scheda con referenti e trattative, inserimento e modifica), `/fornitori` (con gli agenti di vendita distinti) e
 `/crm` (lead: qualifica, scarto con motivo, conversione; trattative: offerte a versioni, stato dell'offerta secondo
@@ -95,8 +95,13 @@ ritenuta d'acconto e split payment saldati risultano pagati: stato dal numero di
 (`due_amount`, `dueAmount` nell'API) calcolato e mai salvato, note di credito con la stessa regola e senza compensazioni. API:
 `POST /imports/fatture-in-cloud` (accoda nella stessa transazione della riga), `GET /imports`, `GET /imports/{id}`,
 `GET /imports/fatture-in-cloud/connection`, `GET /invoices`, `GET /invoices/{id}`, `PATCH /invoices/{id}` (solo il
-collegamento a contratto o abbonamento). L'interfaccia non mostra ancora fatture e importazioni.
-Prove: 388 senza database (core 34, governor 57, contratti 48, integrations 23, API 45, worker 4, interfaccia 177),
+collegamento a contratto o abbonamento). L'interfaccia ha `/fatture` (emesse e ricevute, ricerca per numero, filtri per
+stato di pagamento e tipo, pagine; note di credito con etichetta neutra, documenti non più presenti segnalati),
+`/fatture/{id}` (documento, saldo dall'API, rate valide e rate rimosse o stornate, scadenze generate, collegamento a
+contratto o abbonamento) e `/fatture/importazioni` (stato onesto del collegamento, "Importa ora" spento mentre
+un'importazione è attiva, aggiornamento automatico con `router.refresh`, registro e dettaglio con conteggi e avvisi);
+la Home ha la scheda delle fatture con dati veri.
+Prove: 412 senza database (core 34, governor 57, contratti 48, integrations 23, API 45, worker 4, interfaccia 201),
 384 su PostgreSQL reale (database 137, integrations 42, API 172, worker 33). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di

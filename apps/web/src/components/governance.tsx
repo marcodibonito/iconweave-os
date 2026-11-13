@@ -269,9 +269,10 @@ export function HonestStatus() {
   return (
     <ul className="gov-honest">
       <li>
-        <strong>Nessun servizio esterno è collegato.</strong> Il Tool Gateway non ha ancora fornitori registrati: Fatture in
-        Cloud, Gmail, Google Calendar e Telegram non ricevono né inviano nulla. Un permesso concesso qui vale per quando il
-        collegamento ci sarà.
+        <strong>Un solo servizio esterno, in sola lettura.</strong> Il worker legge fatture e rate da Fatture in Cloud tramite
+        il Tool Gateway, solo con la chiave nel suo .env e il permesso dell&apos;agente cfo: lo stato è in{' '}
+        <Link href="/fatture/importazioni">Fatture · Importazioni</Link>. Gmail, Google Calendar e Telegram non ricevono né
+        inviano nulla: un permesso concesso per loro vale per quando il collegamento ci sarà.
       </li>
       <li>
         <strong>Le azioni L2 oggi non possono partire.</strong> Manca il motore delle approvazioni: il Governor risponde

@@ -1287,3 +1287,29 @@ a.cal-day.cal-today:hover { background: var(--accent-hover); }
   .shell-content > .grid > :is(.span-3, .span-4, .span-5, .span-7) { grid-column: span 4; }
   .shell-content > .grid > .span-6 { grid-column: span 6; }
 }
+
+/* ——— Fatture lette da Fatture in Cloud ——— */
+
+/* Etichette accanto al numero del documento (tipo, documento non più presente) */
+.inv-tags { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); }
+/* Importi e date delle note di credito: visibili, senza l'aspetto di un credito o di un debito */
+.inv-muted { color: var(--text-2); }
+/* Rate rimosse o stornate: fuori dal saldo */
+.inv-void { color: var(--text-3); text-decoration: line-through; }
+.inv-excluded { margin-top: var(--space-5); padding-top: var(--space-4); border-top: 1px solid var(--divider); }
+
+/* Stato del collegamento */
+.inv-connection { display: grid; gap: var(--space-3); }
+.inv-connection-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: 0; color: var(--text-2); font-size: var(--text-note); }
+.inv-issues { display: grid; gap: var(--space-3); margin: 0; padding-left: 1.125rem; font-size: var(--text-note); }
+.inv-issues p { margin: 0; }
+.inv-issues .card-note { margin-top: var(--space-1); }
+.inv-issue-details { margin: var(--space-1) 0 0; padding-left: 1rem; color: var(--text-2); }
+.inv-import-form { display: contents; }
+
+/* Conteggi dell'importazione */
+.inv-counts { display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: var(--space-2); margin: 0; }
+.inv-counts div { display: grid; gap: 2px; padding: var(--space-2) var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface-soft); }
+.inv-counts dt { color: var(--text-2); font-size: var(--text-sm); }
+.inv-counts dd { margin: 0; font-size: 1.375rem; font-weight: 300; font-variant-numeric: tabular-nums; }
+.inv-counts .inv-count-zero dd { color: var(--text-3); }

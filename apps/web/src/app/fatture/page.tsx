@@ -1,15 +1,208 @@
-import { ComingSoonPage } from '../../components/coming-soon';
+import {
+  type FicConnectionResponse,
+  INVOICE_DOCUMENT_TYPES,
+  INVOICE_PAYMENT_STATUSES,
+  type InvoiceDirection,
+  type InvoiceResponse,
+  type ListResponse,
+} from '@iconweave/contracts';
+import Link from 'next/link';
+import { ConnectionStatus, DocumentTypePill, ImportsLink, InvoiceTabs, MissingPill, PaymentStatusPill } from '../../components/invoices';
+import { InvoiceIcon } from '../../components/icons';
+import { ButtonLink, Card, type Column, DataTable, EmptyState, FilterLinks, Notice, PageHeader, Pagination, Pill, SearchBar } from '../../components/ui';
+import { WorkPage } from '../../components/work-page';
+import { apiGet } from '../../lib/api-data';
+import { formatAmount, formatDate, formatDateTime } from '../../lib/format';
+import {
+  connectionIssues,
+  counterpartyOf,
+  CREDIT_NOTE_NOTE,
+  DOCUMENT_TYPE,
+  IMPORT_STATUS,
+  paymentStatusFilterLabel,
+} from '../../lib/invoice-labels';
+import { apiListQuery, type FilterSpec, listHref, type ListParams, pageSummary, readListParams, type SearchParams } from '../../lib/list-params';
+import { requireOwner } from '../../lib/session';
+import { ServiceUnavailable } from '../service-unavailable';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Fatture · Iconweave OS' };
 
-export default function Page() {
+const BASE = '/fatture';
+/** Vista: emesse (predefinita, fuori dall'indirizzo) o ricevute; filtri che l'API offre: stato di pagamento e tipo. */
+const FILTERS: readonly FilterSpec[] = [
+  { param: 'verso', apiParam: 'direction', values: ['received'] },
+  { param: 'stato', apiParam: 'paymentStatus', values: INVOICE_PAYMENT_STATUSES },
+  { param: 'tipo', apiParam: 'documentType', values: INVOICE_DOCUMENT_TYPES },
+];
+
+export default async function InvoicesPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
+  const owner = await requireOwner();
+  if (!owner) return <ServiceUnavailable retryHref={BASE} />;
+  const params = readListParams(await searchParams, FILTERS);
+  const direction: InvoiceDirection = params.filters.verso === 'received' ? 'received' : 'issued';
+  const query = apiListQuery(params, FILTERS);
+  const [result, connection] = await Promise.all([
+    apiGet<ListResponse<InvoiceResponse>>(`/invoices${query}${direction === 'issued' ? '&direction=issued' : ''}`),
+    apiGet<FicConnectionResponse>('/imports/fatture-in-cloud/connection'),
+  ]);
+  if (result.kind === 'unreachable' || result.kind === 'not-found') return <ServiceUnavailable retryHref={BASE} />;
+  const status = params.filters.stato;
+  const type = params.filters.tipo;
+  const filtered = Boolean(params.q || status || type);
+  const keep: Record<string, string> = {};
+  if (params.filters.verso) keep.verso = params.filters.verso;
+  if (status) keep.stato = status;
+  if (type) keep.tipo = type;
+  const lastRun = connection.kind === 'ok' ? connection.data.lastRun : null;
+  const issues = connection.kind === 'ok' ? connectionIssues(connection.data) : [];
+
   return (
-    <ComingSoonPage
+    <WorkPage
       section="fatture"
-      title="Fatture"
-      retryHref="/fatture"
-      description="Nessuna fattura: fatture e pagamenti saranno letti da Fatture in Cloud, in sola lettura."
-    />
+      header={
+        <PageHeader
+          eyebrow="Amministrazione · lette da Fatture in Cloud"
+          title="Fatture"
+          meta={
+            <>
+              <InvoiceTabs active={direction} />
+              {lastRun && (
+                <span>
+                  Ultima importazione: {formatDateTime(lastRun.requestedAt)} · {IMPORT_STATUS[lastRun.status].label.toLowerCase()}
+                </span>
+              )}
+            </>
+          }
+          actions={<ImportsLink label="Importazioni" />}
+        />
+      }
+    >
+      {connection.kind === 'ok' && issues.length > 0 && (
+        <Card title="Collegamento a Fatture in Cloud" action={<ImportsLink label="Dettagli" />}>
+          <ConnectionStatus connection={connection.data} compact />
+        </Card>
+      )}
+      <Card>
+        <div className="ui-toolbar">
+          <SearchBar action={BASE} label="Cerca tra le fatture" placeholder="Numero del documento" value={params.q} keep={keep} />
+          <FilterLinks
+            label="Filtra per stato di pagamento"
+            items={[
+              { label: 'Tutte', href: listHref(BASE, params, { filters: { stato: undefined } }), active: !status },
+              ...INVOICE_PAYMENT_STATUSES.map((value) => ({
+                label: paymentStatusFilterLabel(direction, value),
+                href: listHref(BASE, params, { filters: { stato: value } }),
+                active: status === value,
+              })),
+            ]}
+          />
+          <FilterLinks
+            label="Filtra per tipo di documento"
+            items={[
+              { label: 'Tutti i tipi', href: listHref(BASE, params, { filters: { tipo: undefined } }), active: !type },
+              ...INVOICE_DOCUMENT_TYPES.map((value) => ({
+                label: DOCUMENT_TYPE[value].filter,
+                href: listHref(BASE, params, { filters: { tipo: value } }),
+                active: type === value,
+              })),
+            ]}
+          />
+        </div>
+        {result.kind === 'error' ? (
+          <Notice tone="error">{result.message}</Notice>
+        ) : result.data.items.length === 0 ? (
+          filtered ? (
+            <EmptyState icon={<InvoiceIcon size={26} />} title="Nessun documento trovato">
+              Nessun documento corrisponde alla ricerca o ai filtri scelti. La ricerca guarda il numero del documento.
+            </EmptyState>
+          ) : (
+            <>
+              <EmptyState icon={<InvoiceIcon size={26} />} title={direction === 'issued' ? 'Nessuna fattura emessa importata' : 'Nessuna fattura ricevuta importata'}>
+                Fatture e note di credito si leggono da Fatture in Cloud, in sola lettura, con un&apos;importazione. Qui compare
+                solo ciò che un&apos;importazione ha letto davvero.
+              </EmptyState>
+              <div className="ui-empty-actions">
+                <ButtonLink href="/fatture/importazioni" variant="primary">
+                  Vai alle importazioni
+                </ButtonLink>
+              </div>
+            </>
+          )
+        ) : (
+          <ListBody data={result.data} params={params} direction={direction} />
+        )}
+      </Card>
+    </WorkPage>
+  );
+}
+
+function ListBody({ data, params, direction }: { data: ListResponse<InvoiceResponse>; params: ListParams; direction: InvoiceDirection }) {
+  const hasCreditNotes = data.items.some((invoice) => invoice.documentType === 'credit_note');
+  const columns: ReadonlyArray<Column<InvoiceResponse>> = [
+    {
+      header: 'Documento',
+      primary: true,
+      cell: (invoice) => (
+        <span className="ui-cell-stack">
+          <Link href={`/fatture/${encodeURIComponent(invoice.id)}`} className="ui-row-link">
+            {DOCUMENT_TYPE[invoice.documentType].label} {invoice.number}
+          </Link>
+          <span className="inv-tags">
+            <DocumentTypePill type={invoice.documentType} />
+            <MissingPill since={invoice.missingSince} />
+          </span>
+        </span>
+      ),
+    },
+    { header: 'Data', cell: (invoice) => formatDate(invoice.issueDate) },
+    {
+      header: direction === 'issued' ? 'Cliente' : 'Fornitore',
+      cell: (invoice) => {
+        const party = counterpartyOf(invoice);
+        if (!party) return '—';
+        // Anagrafica creata dall'importazione: segnalata nella scheda della fattura, qui solo nel suggerimento.
+        return (
+          <Link href={party.href} title={party.createdByImport ? "Anagrafica creata dall'importazione: da controllare" : undefined}>
+            {party.name}
+          </Link>
+        );
+      },
+    },
+    { header: 'Totale', numeric: true, cell: (invoice) => formatAmount(invoice.totalAmount, invoice.currency) },
+    { header: 'Dovuto', numeric: true, cell: (invoice) => formatAmount(invoice.dueAmount, invoice.currency) },
+    {
+      header: 'Residuo',
+      numeric: true,
+      cell: (invoice) => (
+        <span className={invoice.documentType === 'credit_note' ? 'inv-muted' : undefined}>{formatAmount(invoice.openAmount, invoice.currency)}</span>
+      ),
+    },
+    { header: 'Stato', cell: (invoice) => <PaymentStatusPill invoice={invoice} /> },
+    {
+      header: 'Prossima scadenza',
+      cell: (invoice) =>
+        invoice.documentType === 'credit_note' ? <span className="inv-muted">{formatDate(invoice.nextDueDate)}</span> : formatDate(invoice.nextDueDate),
+    },
+  ];
+  const summary = pageSummary(data.total, params.page, data.items.length);
+  return (
+    <>
+      <DataTable caption={direction === 'issued' ? 'Fatture emesse' : 'Fatture ricevute'} rows={data.items} columns={columns} rowKey={(invoice) => invoice.id} />
+      <Pagination
+        {...summary}
+        prevHref={summary.page > 1 ? listHref(BASE, params, { page: summary.page - 1 }) : null}
+        nextHref={summary.page < summary.pages ? listHref(BASE, params, { page: summary.page + 1 }) : null}
+      />
+      <p className="card-note">
+        Dovuto: somma delle rate valide (il totale se non ce ne sono). Residuo: rate valide ancora da {direction === 'issued' ? 'incassare' : 'pagare'}.
+        Stato e importi li calcola il sistema dalle rate lette da Fatture in Cloud.
+      </p>
+      {hasCreditNotes && (
+        <p className="card-note">
+          <Pill tone="high">Nota di credito</Pill> {CREDIT_NOTE_NOTE}
+        </p>
+      )}
+    </>
   );
 }
