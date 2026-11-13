@@ -48,6 +48,70 @@ Verifica: typecheck, build, test e test sul database; riporta l'esito reale e ci
 vero.
 ```
 
+### Prompt 2 — Lo stato di pagamento si calcola dalle rate
+
+Origine: difetto segnalato dall'agente alla consegna del Prompt 1 e deciso in revisione. Eseguito da un agente con il
+modello Opus 5.5.
+
+```text
+Correggi il calcolo dello stato di pagamento delle fatture: deve nascere dalle rate, non dal totale del documento.
+
+Contesto: la vista `invoice_balances` confronta il pagato con il totale lordo della fattura. Con la ritenuta
+d'acconto o lo split payment il cliente paga meno del lordo, per legge: quelle fatture resterebbero "parziali" per
+sempre, anche a saldo avvenuto. Le rate che arrivano da Fatture in Cloud dicono invece quanto va davvero incassato o
+pagato.
+
+Regola decisa (rate valide = non rimosse e non stornate):
+- pagato = somma delle rate pagate; residuo = somma delle rate non pagate;
+- "pagata" se c'è almeno una rata pagata e nessun residuo;
+- "parziale" se c'è almeno una rata pagata e resta un residuo;
+- "non pagata" negli altri casi;
+- senza nessuna rata valida la fattura è "non pagata" e il residuo è il totale del documento;
+- la vista espone anche il dovuto (somma delle rate valide, oppure il totale se non ce ne sono).
+
+Cosa fare:
+1. Una migrazione nuova che ridefinisce la vista. Non modificare le migrazioni già scritte.
+2. Rigenera lo schema tipizzato e adegua API e contratti che leggono la vista.
+3. Prove, scritte prima: fattura con ritenuta saldata, split payment saldato, due rate di cui una pagata, rata
+   stornata, rata rimossa, fattura senza rate, importi con i centesimi.
+
+Vincoli: codice deterministico, importi esatti, nessuna cancellazione. Le note di credito restano fuori: non
+compensarle con le fatture, segnala soltanto come si comportano con la regola nuova.
+
+Verifica: typecheck, build, test e test sul database, con l'esito reale.
+```
+
+### Prompt 3 — La pagina delle fatture e delle importazioni
+
+Origine: attività ricavata dal passo 5 dell'ordine di sviluppo in `CLAUDE.md` e da `docs/design/stile-dashboard.md`.
+Eseguito da un agente con il modello Opus 5.5.
+
+```text
+Costruisci la sezione Fatture dell'interfaccia: oggi mostra "In arrivo", deve mostrare ciò che l'importazione ha letto.
+
+Contesto: l'API espone fatture, rate, saldo calcolato, importazioni e stato del collegamento. L'interfaccia non
+contiene logica di dominio: chiede all'API e mostra. Stile e componenti condivisi esistono già; le altre pagine
+(scadenze, contratti) sono il modello da seguire.
+
+Cosa fare:
+1. `/fatture`: due viste, emesse e ricevute, con ricerca, filtro per stato di pagamento e pagine. Per ogni fattura:
+   numero, data, controparte, totale, dovuto, residuo, stato, prossima scadenza.
+2. Scheda della fattura: dati del documento, rate con stato e date, saldo, collegamento a un contratto o a un
+   abbonamento (l'unica modifica ammessa), rimando alle scadenze generate e alla scheda di cliente o fornitore.
+3. Importazioni: pulsante "Importa ora", elenco delle importazioni con esito, conteggi ed errori, dettaglio di una
+   importazione. Mentre un'importazione è in corso il pulsante è spento e lo stato si aggiorna.
+4. Stato del collegamento, detto in modo onesto: chiave non configurata, permesso non concesso (con rimando alla
+   pagina degli agenti in Impostazioni), pronto. Mai un valore della chiave, nemmeno in parte.
+5. Home: la scheda delle fatture con dati veri, se ce ne sono.
+
+Vincoli: nessun dato inventato; stato di pagamento sempre dall'API, mai ricalcolato; documenti non più presenti nel
+servizio segnalati, non nascosti; importi mostrati come arrivano, senza arrotondare; testi in italiano; nessuna
+libreria nuova; non toccare API, worker né database: se manca qualcosa, segnalalo.
+
+Verifica: typecheck, build e test; poi prova nel browser con API e interfaccia su porte libere e dati di prova
+caricati nel database di sviluppo solo se li togli alla fine. Riporta l'esito reale.
+```
+
 ## Scaletta
 
 Da scrivere a puntata conclusa.
