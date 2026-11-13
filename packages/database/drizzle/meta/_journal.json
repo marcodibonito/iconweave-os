@@ -57,6 +57,13 @@
       "when": 1794588471135,
       "tag": "0007_anagrafiche_importate",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1794589878592,
+      "tag": "0008_saldi_dalle_rate",
+      "breakpoints": true
     }
   ]
 }

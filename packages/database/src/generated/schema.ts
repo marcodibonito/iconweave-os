@@ -999,9 +999,10 @@ export const invoiceBalances = pgView("invoice_balances", {	invoiceId: uuid("inv
 	organizationId: uuid("organization_id"),
 	direction: text(),
 	totalAmount: numeric("total_amount", { precision: 14, scale:  2 }),
-	paidAmount: numeric("paid_amount"),
-	openAmount: numeric("open_amount"),
+	dueAmount: numeric("due_amount", { precision: 14, scale:  2 }),
+	paidAmount: numeric("paid_amount", { precision: 14, scale:  2 }),
+	openAmount: numeric("open_amount", { precision: 14, scale:  2 }),
 	lastPaidOn: date("last_paid_on"),
 	nextDueDate: date("next_due_date"),
 	paymentStatus: text("payment_status"),
-}).as(sql`SELECT i.id AS invoice_id, i.organization_id, i.direction, i.total_amount, COALESCE(sum(p.amount) FILTER (WHERE p.status = 'paid'::text), 0::numeric) AS paid_amount, i.total_amount - COALESCE(sum(p.amount) FILTER (WHERE p.status = 'paid'::text), 0::numeric) AS open_amount, max(p.paid_on) FILTER (WHERE p.status = 'paid'::text) AS last_paid_on, min(p.due_date) FILTER (WHERE p.status = 'not_paid'::text) AS next_due_date, CASE WHEN COALESCE(sum(p.amount) FILTER (WHERE p.status = 'paid'::text), 0::numeric) = 0::numeric THEN 'unpaid'::text WHEN COALESCE(sum(p.amount) FILTER (WHERE p.status = 'paid'::text), 0::numeric) < i.total_amount THEN 'partial'::text ELSE 'paid'::text END AS payment_status FROM invoices i LEFT JOIN invoice_payments p ON p.invoice_id = i.id AND p.removed_at IS NULL GROUP BY i.id`);
+}).as(sql`SELECT i.id AS invoice_id, i.organization_id, i.direction, i.total_amount, CASE WHEN count(p.id) = 0 THEN i.total_amount ELSE sum(p.amount) END::numeric(14,2) AS due_amount, COALESCE(sum(p.amount) FILTER (WHERE p.status = 'paid'::text), 0::numeric)::numeric(14,2) AS paid_amount, CASE WHEN count(p.id) = 0 THEN i.total_amount ELSE COALESCE(sum(p.amount) FILTER (WHERE p.status = 'not_paid'::text), 0::numeric) END::numeric(14,2) AS open_amount, max(p.paid_on) FILTER (WHERE p.status = 'paid'::text) AS last_paid_on, min(p.due_date) FILTER (WHERE p.status = 'not_paid'::text) AS next_due_date, CASE WHEN count(p.id) FILTER (WHERE p.status = 'paid'::text) > 0 AND count(p.id) FILTER (WHERE p.status = 'not_paid'::text) = 0 THEN 'paid'::text WHEN count(p.id) FILTER (WHERE p.status = 'paid'::text) > 0 AND count(p.id) FILTER (WHERE p.status = 'not_paid'::text) > 0 THEN 'partial'::text ELSE 'unpaid'::text END AS payment_status FROM invoices i LEFT JOIN invoice_payments p ON p.organization_id = i.organization_id AND p.invoice_id = i.id AND p.removed_at IS NULL AND p.status <> 'reversed'::text GROUP BY i.id`);

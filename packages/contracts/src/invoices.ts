@@ -77,8 +77,14 @@ export interface InvoiceResponse {
   currency: string;
   /** Ultima scadenza tra le rate. */
   dueDate: string | null;
+  /** Dovuto: somma delle rate valide (non rimosse, non stornate); il totale se non ce ne sono. Con ritenuta
+   * d'acconto o split payment è minore del totale. */
+  dueAmount: string;
+  /** Somma delle rate valide pagate. */
   paidAmount: string;
+  /** Somma delle rate valide da pagare; il totale se non ci sono rate valide. */
   openAmount: string;
+  /** Dal numero di rate valide: paid se pagate tutte (almeno una), partial se alcune, altrimenti unpaid. */
   paymentStatus: InvoicePaymentStatus;
   nextDueDate: string | null;
   lastPaidOn: string | null;

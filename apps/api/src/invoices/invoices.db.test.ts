@@ -92,6 +92,8 @@ describe('elenco e dettaglio', () => {
     const row = reply.body.items.find((i) => i.id === issued);
     expect(row).toMatchObject({
       number: '12/A',
+      totalAmount: '122.00',
+      dueAmount: '122.00',
       paidAmount: '61.00',
       openAmount: '61.00',
       paymentStatus: 'partial',
@@ -101,7 +103,19 @@ describe('elenco e dettaglio', () => {
       supplier: null,
       missingSince: null,
     });
-    expect(reply.body.items.find((i) => i.id === received)).toMatchObject({ paidAmount: '0.00', paymentStatus: 'unpaid' });
+    expect(reply.body.items.find((i) => i.id === received)).toMatchObject({
+      dueAmount: '61.00',
+      paidAmount: '0.00',
+      openAmount: '61.00',
+      paymentStatus: 'unpaid',
+    });
+    // Nota di credito senza rate: dovuto e residuo pari al totale, importi positivi, nessuna compensazione.
+    expect(reply.body.items.find((i) => i.id === creditNote)).toMatchObject({
+      dueAmount: '122.00',
+      paidAmount: '0.00',
+      openAmount: '122.00',
+      paymentStatus: 'unpaid',
+    });
   });
 
   it('filtri: verso, tipo, stato di pagamento, cliente, fornitore, date, numero; pagine', async () => {

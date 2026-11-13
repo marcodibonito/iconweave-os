@@ -89,12 +89,15 @@ mancante», nessuna richiesta), attesa `Retry-After` con tetto e tentativi, un d
 controparti per identificativo FIC poi per partita IVA (mai per nome), scadenze `invoice_collection` e
 `supplier_payment` dalle rate (preavviso 7 giorni), pianificazione giornaliera spegnibile. La migrazione 0006
 aggiunge `import_runs` (una sola in corso per azienda), identificativi remoti per verso, nessuna cancellazione di
-fatture e rate; la 0007 segna clienti e fornitori creati dall'importazione (`import_run_id`): 27 tabelle. API:
+fatture e rate; la 0007 segna clienti e fornitori creati dall'importazione (`import_run_id`): 27 tabelle; la 0008
+ricalcola la vista `invoice_balances` dalle sole rate valide (non rimosse, non stornate), non dal totale lordo, così
+ritenuta d'acconto e split payment saldati risultano pagati: stato dal numero di rate pagate e da pagare, dovuto
+(`due_amount`, `dueAmount` nell'API) calcolato e mai salvato, note di credito con la stessa regola e senza compensazioni. API:
 `POST /imports/fatture-in-cloud` (accoda nella stessa transazione della riga), `GET /imports`, `GET /imports/{id}`,
 `GET /imports/fatture-in-cloud/connection`, `GET /invoices`, `GET /invoices/{id}`, `PATCH /invoices/{id}` (solo il
 collegamento a contratto o abbonamento). L'interfaccia non mostra ancora fatture e importazioni.
 Prove: 388 senza database (core 34, governor 57, contratti 48, integrations 23, API 45, worker 4, interfaccia 177),
-366 su PostgreSQL reale (database 122, integrations 42, API 169, worker 33). Tutto il resto indicato qui
+384 su PostgreSQL reale (database 137, integrations 42, API 172, worker 33). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

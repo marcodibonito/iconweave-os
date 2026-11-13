@@ -25,6 +25,7 @@ const INVOICE_NOT_FOUND = 'Fattura non trovata.';
 /** Colonne della fattura con saldo (vista `invoice_balances`) e controparte. */
 const invoiceColumns = {
   invoice: invoices,
+  dueAmount: sql<string>`(${invoiceBalances.dueAmount})::numeric(14,2)::text`,
   paidAmount: sql<string>`(${invoiceBalances.paidAmount})::numeric(14,2)::text`,
   openAmount: sql<string>`(${invoiceBalances.openAmount})::numeric(14,2)::text`,
   paymentStatus: invoiceBalances.paymentStatus,
@@ -40,6 +41,7 @@ const invoiceColumns = {
 
 type InvoiceRow = {
   invoice: typeof invoices.$inferSelect;
+  dueAmount: string;
   paidAmount: string;
   openAmount: string;
   paymentStatus: string | null;
@@ -75,6 +77,7 @@ function toInvoiceResponse(row: InvoiceRow): InvoiceResponse {
     totalAmount: invoice.totalAmount,
     currency: invoice.currency,
     dueDate: invoice.dueDate,
+    dueAmount: row.dueAmount,
     paidAmount: row.paidAmount,
     openAmount: row.openAmount,
     paymentStatus: (row.paymentStatus ?? 'unpaid') as InvoicePaymentStatus,
