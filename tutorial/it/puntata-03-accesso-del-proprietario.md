@@ -49,6 +49,36 @@ Riporta l'esito reale di ogni comando e ogni scelta che hai dovuto fare da solo.
 Risultato atteso: senza i due fattori non si entra; con i due fattori si entra, si resta dentro e si esce.
 ```
 
+### Prompt 2 — Correzione dopo la prima prova del proprietario
+
+Origine: errore visto dal proprietario avviando l'interfaccia (pagina di accesso in errore 500). Eseguito da un
+agente con il modello Opus 5.5.
+
+```text
+Correggi due difetti emersi alla prima prova reale dell'interfaccia.
+
+Cosa è successo: `pnpm dev:web` è partito sulla porta 3002 perché la 3000 era occupata; la pagina `/login` ha
+risposto 500 con "fetch failed". L'API non era avviata e la porta 3001, quella predefinita, è occupata da un altro
+programma che chiude la connessione.
+
+Difetti:
+1. L'interfaccia non legge il file `.env` della radice, a differenza di API e worker: `API_URL` e `PORT` impostati lì
+   non hanno effetto.
+2. Se l'API non è raggiungibile, le pagine vanno in errore 500 invece di dirlo.
+
+Cosa fare:
+1. Fai leggere all'interfaccia il `.env` della radice, in sviluppo e all'avvio in produzione.
+2. Quando l'API non risponde, `/login` e la pagina iniziale mostrano un messaggio chiaro in italiano ("servizio non
+   raggiungibile") e nessuna pagina va in errore 500. Chi non è entrato non deve mai vedere contenuti riservati.
+3. Aggiungi un test per ciascun difetto, visto fallire prima della correzione.
+
+Vincoli: non leggere né stampare i valori segreti di `.env`; non chiudere i programmi che occupano le porte 3000 e
+3001; non cambiare la logica di accesso.
+
+Verifica: typecheck, build, test e test sul database; poi avvia la sola interfaccia senza API e mostra che `/login`
+risponde senza errore 500.
+```
+
 ## Scaletta
 
 | Tempo | Cosa mostrare | Punto da dire |

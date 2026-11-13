@@ -49,6 +49,36 @@ Report the real outcome of every command and every choice you had to make on you
 Expected result: without both factors nobody gets in; with both factors you get in, stay in and sign out.
 ```
 
+### Prompt 2 — Fix after the owner's first try
+
+Origin: error seen by the owner when starting the interface (sign-in page failing with a 500). Run by an agent on the
+Opus 5.5 model.
+
+```text
+Fix two defects that surfaced on the first real try of the interface.
+
+What happened: `pnpm dev:web` started on port 3002 because 3000 was in use; the `/login` page answered 500 with
+"fetch failed". The API was not running and port 3001, the default, is used by another program that closes the
+connection.
+
+Defects:
+1. The interface does not read the root `.env` file, unlike API and worker: `API_URL` and `PORT` set there have no
+   effect.
+2. If the API is unreachable, pages fail with a 500 instead of saying so.
+
+What to do:
+1. Make the interface read the root `.env`, in development and when started in production.
+2. When the API does not answer, `/login` and the home page show a clear message in Italian ("service unreachable")
+   and no page fails with a 500. Whoever is not signed in must never see restricted content.
+3. Add a test for each defect, seen failing before the fix.
+
+Constraints: do not read or print the secret values in `.env`; do not close the programs using ports 3000 and 3001;
+do not change the sign-in logic.
+
+Verification: typecheck, build, tests and database tests; then start the interface alone, without the API, and show
+that `/login` answers without a 500.
+```
+
 ## Outline
 
 | Time | What to show | Point to make |
