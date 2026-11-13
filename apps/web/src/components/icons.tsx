@@ -205,3 +205,11 @@ export const CommissionIcon = (props: IconProps) => (
     <path d="M13.3 18.9 18.6 16a1.6 1.6 0 0 1 2 2.4l-5.4 3.1H9.7L6.5 20H3" />
   </Svg>
 );
+
+/** Posta: busta chiusa. */
+export const MailIcon = (props: IconProps) => (
+  <Svg {...props}>
+    <rect x="3" y="5.5" width="18" height="13" rx="2.5" />
+    <path d="m4 7.5 8 6 8-6" />
+  </Svg>
+);

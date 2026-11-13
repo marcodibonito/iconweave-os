@@ -42,12 +42,27 @@ describe('registro delle operazioni', () => {
       'fic.received_invoices.list': 'L0 read',
       'fic.payments.list': 'L0 read',
       'mail.messages.list': 'L0 read',
+      'mail.attachment.get': 'L0 read',
       'calendar.events.list': 'L0 read',
       'calendar.event.create': 'L1 effect',
       'mail.message.send': 'L2 effect',
       'telegram.notification.send': 'L0 effect',
       'payment.transfer.execute': 'L3 effect',
       'sdi.invoice.issue': 'L3 effect',
+    });
+  });
+
+  it('la posta si legge e basta: invio solo L2, nessun comando generico', () => {
+    const mail = OPERATIONS.filter((o) => o.provider === 'gmail');
+    expect(mail.map((o) => [o.type, o.baseLevel, o.effect])).toEqual([
+      ['mail.messages.list', 'L0', 'read'],
+      ['mail.attachment.get', 'L0', 'read'],
+      ['mail.message.send', 'L2', 'effect'],
+    ]);
+    expect(findOperation('mail.attachment.get')).toMatchObject({
+      requiredFields: ['mailbox', 'messageId', 'attachmentId'],
+      resourceField: 'mailbox',
+      escalations: [],
     });
   });
 

@@ -247,6 +247,37 @@ Scelte tecniche della realizzazione (migrazione 0009), da confermare con il prop
   confermato resta sul record (`confirmed_by`, `closed_by`, `payable_declared_by`). Da decidere se estendere l'audit.
 - Se il ricalcolo dopo un'importazione fallisce, resta solo un avviso nel log del worker.
 
+## Posta in sola lettura (13 novembre 2026)
+
+Decisioni del proprietario per il passo 7:
+
+- **Accesso**: app OAuth interna al Workspace, consenso del proprietario, una sola casella, permesso di sola lettura
+  (`gmail.readonly`). Le credenziali stanno in `.env` (scelta provvisoria per D04) e le legge solo il worker.
+- **Perimetro**: il sistema legge tutta la posta in arrivo, non solo etichette dedicate.
+- **F24**: importo e scadenza si leggono dal testo del PDF con codice deterministico, solo se certi; altrimenti la
+  bozza resta da compilare. Conferma sempre il proprietario.
+- **Conservazione**: il minimo (mittente, oggetto, data, identificativo, breve estratto); l'allegato non si salva,
+  restano impronta e rimando al messaggio. D07 (fonti e conservazione) resta aperta per il resto.
+
+Conseguenze tecniche, da confermare con il proprietario: senza un modello AI scelto (D03) un messaggio non diventa
+mai un lead da solo; regole dichiarate scartano la posta automatica e i mittenti già noti, il resto è un candidato che
+il proprietario accetta o scarta. Due letture distinte: l'agente commerciale per i candidati lead, quello
+amministrativo per gli F24, ognuno con la propria capability.
+
+Verifica sulla documentazione di Gmail (13/11/2026, non provata sulla casella vera): `users.messages.list` restituisce
+solo `id` e `threadId` (al massimo 500 per pagina, filtri `q` e `labelIds`); i dettagli richiedono `messages.get`;
+`gmail.readonly` è un permesso "restricted"; limite di 6.000 unità al minuto per utente (elenco 5, messaggio 20,
+allegato 20); il token di aggiornamento smette di valere dopo sei mesi senza uso o al cambio della password.
+
+Limiti noti alla consegna del passo 7 (migrazione 0010), da riprendere con il proprietario:
+
+- Il riconoscimento dell'F24 è scritto su PDF di prova: va tarato su un modello reale del commercialista. Finché non
+  lo è, le bozze possono arrivare da compilare.
+- Un messaggio del commercialista è anche un candidato lead, se il mittente non è tra i fornitori: basta registrarlo
+  in anagrafica. L'elenco dei mittenti autorizzati per gli F24 non è realizzato.
+- La forma della ricerca di Gmail per gli F24 (`subject:` e `filename:`) è un'assunzione non verificata.
+- La libreria `pdfjs-dist` è l'unica dipendenza nuova; l'analisi del PDF gira in un processo isolato.
+
 ## Stato al 12 novembre 2026
 
 - **Sviluppo ripartito da zero** (decisione del 12/11/2026): non esiste ancora codice del nuovo progetto. Nessuno

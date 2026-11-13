@@ -26,7 +26,7 @@ const { leads } = schema;
 
 type LeadRow = typeof leads.$inferSelect;
 
-function toLeadResponse(row: LeadRow): LeadResponse {
+export function toLeadResponse(row: LeadRow): LeadResponse {
   return {
     id: row.id,
     source: row.source as LeadSource,

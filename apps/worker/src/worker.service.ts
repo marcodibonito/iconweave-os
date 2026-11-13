@@ -2,11 +2,14 @@ import { randomBytes } from 'node:crypto';
 import { hostname } from 'node:os';
 import { Inject, Injectable, Logger, type OnApplicationBootstrap, type OnApplicationShutdown } from '@nestjs/common';
 import { createDatabase, type Database, sql } from '@iconweave/database';
-import { FattureInCloudProvider, ToolGateway } from '@iconweave/integrations';
+import { FattureInCloudProvider, GmailProvider, ToolGateway } from '@iconweave/integrations';
 import { PgBoss } from 'pg-boss';
 import { type FicWorkerConfig, readFicConfig } from './fic/config.js';
 import { FicImporter } from './fic/importer.js';
 import { startFicWorkers } from './fic/queue.js';
+import { type MailWorkerConfig, readMailConfig } from './mail/config.js';
+import { MailImporter } from './mail/importer.js';
+import { startMailWorkers } from './mail/queue.js';
 
 export const WORKER_OPTIONS = Symbol('WORKER_OPTIONS');
 
@@ -19,8 +22,9 @@ export interface WorkerOptions {
 }
 
 /**
- * Worker senza server HTTP: coda pg-boss delle importazioni da Fatture in Cloud (e pianificazione giornaliera).
- * Le credenziali di Fatture in Cloud le legge solo lui, e le passa solo al fornitore dentro il Tool Gateway.
+ * Worker senza server HTTP: code pg-boss delle importazioni da Fatture in Cloud e della lettura della posta (con le
+ * pianificazioni giornaliere). Le credenziali di Fatture in Cloud e di Gmail le legge solo lui, e le passa solo ai
+ * fornitori dentro il Tool Gateway.
  */
 @Injectable()
 export class WorkerService implements OnApplicationBootstrap, OnApplicationShutdown {
@@ -32,7 +36,9 @@ export class WorkerService implements OnApplicationBootstrap, OnApplicationShutd
   constructor(@Inject(WORKER_OPTIONS) private readonly options: WorkerOptions) {}
 
   async onApplicationBootstrap(): Promise<void> {
-    const config: FicWorkerConfig = readFicConfig(this.options.env ?? process.env);
+    const env = this.options.env ?? process.env;
+    const config: FicWorkerConfig = readFicConfig(env);
+    const mailConfig: MailWorkerConfig = readMailConfig(env);
     // Collegamento al database all'avvio: se fallisce, il worker non parte.
     this.connection = createDatabase(this.options.databaseUrl, { max: 4 });
     try {
@@ -48,12 +54,25 @@ export class WorkerService implements OnApplicationBootstrap, OnApplicationShutd
       credentials: config.credentials,
       ...(this.options.fetch ? { fetch: this.options.fetch } : {}),
     });
-    const gateway = new ToolGateway({ db, providers: [provider], executorId: this.executorId });
+    const gmail = new GmailProvider({
+      credentials: mailConfig.credentials,
+      ...(this.options.fetch ? { fetch: this.options.fetch } : {}),
+    });
+    // Una lettura di Gmail legge fino a 50 messaggi con richieste da 10 s ciascuna: 60 s di tempo per azione.
+    const gateway = new ToolGateway({ db, providers: [provider, gmail], executorId: this.executorId, timeoutMs: 60_000 });
     const importer = new FicImporter({ db, gateway, importFrom: config.importFrom, executorId: this.executorId });
+    const mailImporter = new MailImporter({
+      db,
+      gateway,
+      importFrom: mailConfig.importFrom,
+      mailbox: mailConfig.credentials?.mailbox ?? null,
+      executorId: this.executorId,
+      logger: this.logger,
+    });
 
     const boss = new PgBoss({
       connectionString: this.options.databaseUrl,
-      schedule: config.schedule !== null,
+      schedule: config.schedule !== null || mailConfig.schedule !== null,
       supervise: true,
       migrate: true,
     });
@@ -62,9 +81,13 @@ export class WorkerService implements OnApplicationBootstrap, OnApplicationShutd
     await boss.start();
     this.boss = boss;
     await importer.closeAbandoned(null);
+    await mailImporter.closeAbandoned(null);
     await startFicWorkers({ boss, db, importer, schedule: config.schedule, logger: this.logger });
+    await startMailWorkers({ boss, db, importer: mailImporter, schedule: mailConfig.schedule, logger: this.logger });
+    // Solo «configurato / non configurato»: mai i valori.
     this.logger.log(
-      `Worker avviato: database e coda collegati; Fatture in Cloud ${provider.configured ? 'configurato' : 'non configurato (FIC_ACCESS_TOKEN o FIC_COMPANY_ID mancanti)'}`,
+      `Worker avviato: database e coda collegati; Fatture in Cloud ${provider.configured ? 'configurato' : 'non configurato (FIC_ACCESS_TOKEN o FIC_COMPANY_ID mancanti)'}; ` +
+        `posta ${gmail.configured ? 'configurata' : 'non configurata (manca una delle variabili GMAIL_*)'}`,
     );
   }
 

@@ -212,6 +212,43 @@ describe('F24', () => {
     expect((await detail(discarded)).deadlines).toEqual([]);
   });
 
+  it('bozza da email senza importo o scadenza: la conferma si rifiuta finché non si completano; filtro per origine', async () => {
+    const [row] = await h.db
+      .insert(schema.taxPayments)
+      .values({
+        organizationId: h.organizationA,
+        title: 'Bozza incompleta da email',
+        referenceYear: 2026,
+        dueOn: null,
+        amount: null,
+        source: 'email',
+        sourceRef: `msg-${crypto.randomUUID()}`,
+        documentRef: 'F24.pdf',
+      })
+      .returning();
+    const id = row!.id;
+    expect((await detail(id))).toMatchObject({ amount: null, dueOn: null, status: 'draft', deadlines: [] });
+    const missingAmount = await post(id, 'confirm');
+    expect(missingAmount.status).toBe(422);
+    expect(missingAmount.body).toMatchObject({ code: 'DATA_INVALID', field: 'amount' });
+    expect((await patch(id, { amount: '42.10' })).body.amount).toBe('42.10');
+    const missingDue = await post(id, 'confirm');
+    expect(missingDue.status).toBe(422);
+    expect(missingDue.body).toMatchObject({ code: 'DATA_INVALID', field: 'dueOn' });
+    expect((await detail(id)).status).toBe('draft');
+    expect((await patch(id, { dueOn: '2026-12-16' })).body.dueOn).toBe('2026-12-16');
+    expect((await detail(id)).deadlines).toEqual([]);
+    expect((await post(id, 'confirm')).body).toMatchObject({ status: 'to_pay', amount: '42.10', dueOn: '2026-12-16' });
+    expect(await deadlines(id)).toEqual([['2026-12-16', 'open']]);
+
+    const fromEmail = await api<ListResponse<TaxPaymentResponse>>('/tax-payments?source=email&limit=100');
+    expect(fromEmail.body.items.every((t) => t.source === 'email')).toBe(true);
+    expect(fromEmail.body.items.map((t) => t.id)).toContain(id);
+    const drafts = await api<ListResponse<TaxPaymentResponse>>('/tax-payments?source=email&status=draft&limit=100');
+    expect(drafts.body.items.map((t) => t.id)).not.toContain(id);
+    expect((await api('/tax-payments?source=posta')).status).toBe(400);
+  });
+
   it('elenco con filtri per stato e anno, paginazione', async () => {
     await create({ title: 'Elenco 2025', referenceYear: 2025 });
     const paid = await create({ title: 'Elenco pagato' });

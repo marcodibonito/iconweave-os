@@ -49,6 +49,28 @@ La migrazione `0009_provvigioni.sql` ha reso utilizzabili le tabelle della sezio
 Maturato, pagato e residuo non sono una vista: li sommano le interrogazioni dell'API e del ricalcolo
 (`packages/database/src/commissions.ts`) dalle righe e dalle voci di pagamento.
 
+La migrazione `0010_posta.sql` ha preparato la lettura della posta in sola lettura (passo 7):
+
+- **F24 in bozza senza importo o scadenza**: `tax_payments.due_on` e `amount` accettano il vuoto, ma solo in `draft`
+  (`tax_payments_complete_ck`): una bozza da email porta importo e scadenza solo se letti con certezza dal PDF, il
+  proprietario li completa e la conferma li richiede. Una bozza non genera scadenze. Per un PDF non scaricato
+  (troppo grande o senza contenuto a parte) manca l'impronta: i doppioni li impedisce
+  `tax_payments_email_document_uq` (azienda, messaggio, nome del file); con l'impronta resta `tax_payments_source_uq`.
+  Del PDF restano solo impronta SHA-256, nome del file e identificativo del messaggio, mai il contenuto.
+- **Registro delle letture** (`mail_runs`, tabella nuova, distinta da `import_runs`): una riga per lettura e per scopo
+  (`leads` dell'agente `cmo`, `f24` dell'agente `cfo`), con finestra, limite superiore e cursore (tetto per
+  esecuzione), conteggi e avvisi; una sola in corso per azienda e scopo; nasce in coda, transizioni imposte da
+  trigger, nessuna cancellazione.
+- **Candidati lead** (`mail_lead_candidates`, tabella nuova): mittente (nome e indirizzo), oggetto, data, identificativi
+  del messaggio e della conversazione, estratto di al massimo 200 caratteri in testo semplice, senza caratteri di
+  controllo; nessun corpo, nessun allegato. Uno per messaggio e azienda; nasce `pending` e cambia una volta sola, con
+  la decisione del proprietario: `accepted` (con il lead nato nella stessa transazione) o `discarded` (motivo
+  facoltativo). I dati del messaggio non cambiano; nessuna cancellazione. Dei messaggi scartati dalle regole non resta
+  nulla, se non il conteggio nel registro.
+
+Rispetto alla sezione 7, i «mittenti autorizzati» per gli F24 non sono ancora stati realizzati: la lettura considera
+ogni messaggio in arrivo con un PDF «f24», e la protezione resta la conferma del proprietario.
+
 Fanno fede le migrazioni in `packages/database/drizzle/`.
 
 ## 1. Regole comuni a tutte le tabelle

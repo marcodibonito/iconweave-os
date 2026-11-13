@@ -234,9 +234,19 @@ function taxPaymentData(form: FormData) {
     dueOn: text(form, 'dueOn'),
     amount: amount(form, 'amount'),
     ...(currency === undefined ? {} : { currency }),
-    documentRef: text(form, 'documentRef'),
+    // Un F24 arrivato per email non mostra il campo: il nome del PDF resta quello letto dalla posta.
+    ...(form.has('documentRef') ? { documentRef: text(form, 'documentRef') } : {}),
     note: text(form, 'note'),
   };
+}
+
+/**
+ * Completamento di una bozza arrivata per email: importo e scadenza si possono lasciare vuoti (restano da compilare,
+ * e la conferma li chiederà); scritti, passano dallo stesso controllo degli altri F24.
+ */
+function taxPaymentDraftData(form: FormData) {
+  const { dueOn, amount: value, ...rest } = taxPaymentData(form);
+  return { ...rest, ...(dueOn.trim() === '' ? {} : { dueOn }), ...(value === '' ? {} : { amount: value }) };
 }
 
 export const taxPaymentCreateSpec: FormSpec<TaxPaymentCreateInput> = {
@@ -249,6 +259,12 @@ export const taxPaymentUpdateSpec: FormSpec<TaxPaymentUpdateInput> = {
   fields: TAX_PAYMENT_FIELDS,
   schema: taxPaymentUpdateSchema,
   read: taxPaymentData,
+};
+
+export const taxPaymentDraftUpdateSpec: FormSpec<TaxPaymentUpdateInput> = {
+  fields: TAX_PAYMENT_FIELDS,
+  schema: taxPaymentUpdateSchema,
+  read: taxPaymentDraftData,
 };
 
 /** Pagamento già eseguito dal proprietario: data e quietanza. */
@@ -297,6 +313,7 @@ export const ACCOUNTING_FORM_SPECS = {
   subscriptionCancel: subscriptionCancelSpec,
   taxPaymentCreate: taxPaymentCreateSpec,
   taxPaymentUpdate: taxPaymentUpdateSpec,
+  taxPaymentDraftUpdate: taxPaymentDraftUpdateSpec,
   taxPaymentPay: taxPaymentPaySpec,
   deadlineCreate: deadlineCreateSpec,
   deadlineUpdate: deadlineUpdateSpec,

@@ -173,9 +173,10 @@ export function subscriptionDeadline(subscription: {
 export function taxPaymentDeadline(taxPayment: {
   status: TaxPaymentStatus;
   title: string;
-  dueOn: string;
+  /** Null solo in bozza (F24 letto dalla posta senza una scadenza certa). */
+  dueOn: string | null;
 }): DeadlineTarget | null {
-  if (taxPayment.status !== 'to_pay') return null;
+  if (taxPayment.status !== 'to_pay' || taxPayment.dueOn === null) return null;
   return { dueOn: taxPayment.dueOn, noticeDays: DEFAULT_NOTICE_DAYS.f24, title: `F24 · ${taxPayment.title}` };
 }
 

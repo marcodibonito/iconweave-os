@@ -6,6 +6,7 @@
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "start": "node --env-file-if-exists=../../.env dist/main.js",
+    "mail:setup": "node dist/cli/mail-setup-main.js",
     "dev": "pnpm build && (tsc -p tsconfig.build.json --watch --preserveWatchOutput & node --env-file-if-exists=../../.env --watch dist/main.js)",
     "test:db": "vitest run",
     "test": "vitest run --config vitest.unit.config.ts"

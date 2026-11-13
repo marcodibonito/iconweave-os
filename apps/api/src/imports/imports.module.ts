@@ -7,5 +7,6 @@ import { QueueService } from './queue.service.js';
 @Module({
   controllers: [ImportsController],
   providers: [ImportsService, QueueService],
+  exports: [QueueService],
 })
 export class ImportsModule {}

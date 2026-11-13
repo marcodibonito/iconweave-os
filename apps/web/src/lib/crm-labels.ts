@@ -158,6 +158,7 @@ const OUTCOMES: Record<string, string> = {
   creato: 'Inserimento completato.',
   salvato: 'Modifiche salvate.',
   convertito: 'Lead convertito.',
+  'da-posta': 'Lead creato dal messaggio di posta: controlla i dati e qualificalo.',
   rinnovato: 'Rinnovo registrato: la scadenza corrente è chiusa con l\'evidenza e la successiva è aperta.',
   pagato: 'Pagamento registrato: la scadenza dell\'F24 è chiusa con la quietanza come evidenza.',
 };

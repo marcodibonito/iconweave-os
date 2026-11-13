@@ -135,8 +135,36 @@ documento dell'agente facoltativo e righe liquidabili coperte; il sistema regist
 stringhe decimali dell'API, mai ricalcolati; la somma delle righe nei moduli è solo un aiuto in centesimi esatti. Voce
 «Provvigioni» nel gruppo Amministrazione, scheda in Home con dati veri, scheda dell'agente in `/fornitori/{id}` con
 accordi e maturato.
-Prove: 506 senza database (core 76, governor 57, contratti 55, integrations 23, API 47, worker 4, interfaccia 244),
-432 su PostgreSQL reale (database 163, integrations 42, API 190, worker 37). Tutto il resto indicato qui
+Posta in sola lettura (passo 7; codice pronto, mai provato sulla casella vera):
+`GmailProvider` in `packages/integrations/src/gmail/` esegue solo `mail.messages.list` e `mail.attachment.get` (L0,
+lettura; `mail.message.send` resta nel registro e non è realizzato): app OAuth interna, una casella, `gmail.readonly`,
+rinnovo del token in memoria, verifica della casella col profilo, conto delle unità con attesa, timeout, solo i campi
+usati (`fields`, intestazioni scelte; il corpo mai). Nel payload la casella è l'alias `mail:casella-configurata`;
+`GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, `GMAIL_REFRESH_TOKEN`, `GMAIL_MAILBOX` li legge solo il worker. Due letture
+distinte, ognuna con agente e capability: `leads` (`cmo`, posta in arrivo; le regole pure di
+`packages/core/src/mail-rules.ts` scartano posta automatica, etichette escluse, la casella e il suo dominio, mittenti
+noti tra clienti, referenti e fornitori; gli altri diventano candidati `pending`) e `f24` (`cfo`, messaggi con un PDF
+«f24»: bozza `draft` con importo e scadenza solo se letti con certezza, PDF analizzato da `pdfjs-dist` in un processo
+figlio con il modello dei permessi di Node, senza rete né scrittura, con tetti a 5 MB, 10 pagine, 10 s). Worker
+(`apps/worker/src/mail/`): lavoro pg-boss `{organizationId, runId}`, finestra da `MAIL_IMPORT_FROM` poi incrementale con
+sovrapposizione di un giorno, tetto di 500 messaggi con ripresa dal cursore, ripetibile, pianificazione giornaliera
+spegnibile. La migrazione 0010 aggiunge `mail_runs` e `mail_lead_candidates` (30 tabelle) e rende `due_on` e `amount`
+di `tax_payments` vuoti solo in bozza. API: `POST /mail/imports` (accoda nella stessa transazione della riga),
+`GET /mail/imports`, `GET /mail/imports/{id}`, `GET /mail/connection`, `GET /mail/candidates`,
+`GET /mail/candidates/{id}`, `POST /mail/candidates/{id}/accept` (lead con origine `email` nella stessa transazione,
+doppione 409), `POST /mail/candidates/{id}/discard`; `GET /tax-payments?source=email`, e `POST /tax-payments/{id}/confirm`
+rifiuta (422) una bozza senza importo o scadenza. `pnpm mail:setup` fa il consenso (loopback 127.0.0.1, PKCE).
+Interfaccia della posta: voce «Posta» nel gruppo Giornata (conteggi veri sulle icone di Posta e F24: candidati in
+attesa, bozze da confermare), `/posta` (candidati in attesa, accettati e scartati con esito e rimando al lead; scheda con
+accettazione che crea il lead e apre `/crm/lead/{id}`, scarto con motivo), `/posta/letture` («Leggi ora» spento mentre
+una lettura è attiva, aggiornamento automatico, stato di ciascuna lettura con le operazioni e la risorsa da concedere,
+registro e dettaglio con conteggi e avvisi in parole), scheda in Home. Mittente, oggetto ed estratto sono testo
+semplice (`components/mail-text.tsx`, provato con markup e indirizzi web). Le pagine `/f24` trattano la bozza da email:
+«da compilare» se mancano importo o scadenza, completamento dalla modifica, conferma solo se completa (422 accanto al
+dato), filtro per origine, provenienza (data di lettura, allegato, impronta abbreviata, messaggio), nessun pagamento
+su una bozza.
+Prove: 596 senza database (core 96, governor 57, contratti 63, integrations 49, API 47, worker 14, interfaccia 270),
+476 su PostgreSQL reale (database 179, integrations 42, API 200, worker 55). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.
@@ -260,8 +288,10 @@ pnpm db:seed             # crea azienda e proprietario (OWNER_EMAIL) se mancano;
 pnpm owner:setup         # genera token e segreto TOTP se mancano, li scrive in .env (600) e li mostra una volta;
                          # da eseguire solo nel proprio terminale; --mostra rivede quelli esistenti
 pnpm dev:api             # API NestJS, porta API_PORT (predefinita 3001) → GET /api/v1/health
-pnpm dev:worker          # worker senza server HTTP: coda pg-boss delle importazioni e pianificazione giornaliera;
-                         # Fatture in Cloud solo con FIC_ACCESS_TOKEN e FIC_COMPANY_ID nel .env (vedi .env.example)
+pnpm mail:setup          # consenso OAuth della casella (sola lettura): scrive GMAIL_REFRESH_TOKEN in .env (600) senza
+                         # mostrarlo; da eseguire solo nel proprio terminale, dopo aver creato l'app (vedi .env.example)
+pnpm dev:worker          # worker senza server HTTP: code pg-boss di importazioni e posta, pianificazioni giornaliere;
+                         # Fatture in Cloud solo con FIC_ACCESS_TOKEN e FIC_COMPANY_ID, posta solo con le GMAIL_*
 pnpm dev:web             # interfaccia Next.js, porta PORT (predefinita 3000) → /login
 pnpm build               # compila pacchetti e applicazioni (prima i pacchetti, in ordine di dipendenza)
 pnpm typecheck           # compila i pacchetti, poi controlla i tipi

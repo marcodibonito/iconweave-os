@@ -52,6 +52,8 @@ describe('catalogo delle operazioni', () => {
 
   it('nome leggibile, con il tipo come ripiego', () => {
     expect(operationLabel('fic.issued_invoices.list')).toBe('Lettura delle fatture emesse');
+    expect(operationLabel('mail.messages.list')).toBe('Lettura della posta');
+    expect(operationLabel('mail.attachment.get')).toBe('Lettura di un allegato della posta');
     expect(operationLabel('ignota.cosa.fai')).toBe('ignota.cosa.fai');
     expect(operationLabel(null)).toBe('—');
   });

@@ -163,6 +163,17 @@ export async function seedGraph(sql: postgres.Sql, name: string): Promise<Graph>
     source: 'manual',
     confirmed_by: g.users,
   });
+  await insert('mail_runs', 'mail_runs', { ...o, purpose: 'leads', trigger: 'manual', requested_by: g.users });
+  await insert('mail_lead_candidates', 'mail_lead_candidates', {
+    ...o,
+    run_id: g.mail_runs,
+    message_id: `m${randomBytes(4).toString('hex')}`,
+    thread_id: 't1',
+    sender_address: 'mittente@example.test',
+    received_at: new Date(),
+  });
+  await sql`update mail_lead_candidates set status = 'accepted', lead_id = ${g.leads ?? null}, decided_by = ${g.users ?? null},
+    decided_at = now() where id = ${g.mail_lead_candidates ?? null}`;
   await insert('owner_sessions', 'owner_sessions', {
     ...o,
     user_id: g.users,

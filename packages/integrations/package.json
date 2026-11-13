@@ -22,7 +22,8 @@
     "@iconweave/contracts": "workspace:*",
     "@iconweave/core": "workspace:*",
     "@iconweave/database": "workspace:*",
-    "@iconweave/governor": "workspace:*"
+    "@iconweave/governor": "workspace:*",
+    "pdfjs-dist": "6.5.438"
   },
   "devDependencies": {
     "@types/node": "^26.6.6",

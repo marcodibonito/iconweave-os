@@ -1,4 +1,4 @@
-import { type ListResponse, TAX_PAYMENT_STATUSES, type TaxPaymentResponse } from '@iconweave/contracts';
+import { type ListResponse, TAX_PAYMENT_SOURCES, TAX_PAYMENT_STATUSES, type TaxPaymentResponse } from '@iconweave/contracts';
 import Link from 'next/link';
 import { PlusIcon, TaxIcon } from '../../components/icons';
 import {
@@ -16,9 +16,15 @@ import {
 } from '../../components/ui';
 import { WorkPage } from '../../components/work-page';
 import { apiGet } from '../../lib/api-data';
-import { referenceLabel, TAX_PAYMENT_STATUS, TAX_PAYMENT_STATUS_FILTER } from '../../lib/accounting-labels';
+import {
+  referenceLabel,
+  TAX_PAYMENT_SOURCE_FILTER,
+  TAX_PAYMENT_STATUS_FILTER,
+  taxPaymentGaps,
+  taxPaymentStatusLabel,
+} from '../../lib/accounting-labels';
 import { zonedParts } from '../../lib/calendar';
-import { formatAmount, formatDate } from '../../lib/format';
+import { countLabel, formatAmount, formatDate } from '../../lib/format';
 import { apiListQuery, type FilterSpec, listHref, type ListParams, pageSummary, readListParams, type SearchParams } from '../../lib/list-params';
 import { requireOwner } from '../../lib/session';
 import { ServiceUnavailable } from '../service-unavailable';
@@ -32,23 +38,30 @@ const YEARS = Array.from({ length: 101 }, (_, index) => String(2000 + index));
 const FILTERS: readonly FilterSpec[] = [
   { param: 'stato', apiParam: 'status', values: TAX_PAYMENT_STATUSES },
   { param: 'anno', apiParam: 'referenceYear', values: YEARS },
+  { param: 'origine', apiParam: 'source', values: TAX_PAYMENT_SOURCES },
 ];
 
 export default async function TaxPaymentsPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const owner = await requireOwner();
   if (!owner) return <ServiceUnavailable retryHref={BASE} />;
   const params = readListParams(await searchParams, FILTERS);
-  const result = await apiGet<ListResponse<TaxPaymentResponse>>(`/tax-payments${apiListQuery(params, FILTERS)}`);
+  const [result, drafts] = await Promise.all([
+    apiGet<ListResponse<TaxPaymentResponse>>(`/tax-payments${apiListQuery(params, FILTERS)}`),
+    apiGet<ListResponse<TaxPaymentResponse>>('/tax-payments?status=draft&limit=1'),
+  ]);
   if (result.kind === 'unreachable' || result.kind === 'not-found') return <ServiceUnavailable retryHref={BASE} />;
   const status = params.filters.stato;
   const year = params.filters.anno;
+  const source = params.filters.origine;
+  const draftCount = drafts.kind === 'ok' ? drafts.data.total : 0;
   const thisYear = zonedParts(new Date()).year;
   const shownYears = [thisYear + 1, thisYear, thisYear - 1, thisYear - 2].map(String);
   if (year && !shownYears.includes(year)) shownYears.push(year);
-  const filtered = Boolean(params.q || status || year);
+  const filtered = Boolean(params.q || status || year || source);
   const keep: Record<string, string> = {};
   if (status) keep.stato = status;
   if (year) keep.anno = year;
+  if (source) keep.origine = source;
 
   return (
     <WorkPage
@@ -66,6 +79,13 @@ export default async function TaxPaymentsPage({ searchParams }: { searchParams: 
         />
       }
     >
+      {draftCount > 0 && status !== 'draft' && (
+        <Notice tone="info">
+          {countLabel(draftCount, 'bozza da confermare', 'bozze da confermare')}, preparate dalla lettura della posta: controllale sul PDF
+          originale.{' '}
+          <Link href={listHref(BASE, { q: '', page: 1, filters: {} }, { filters: { stato: 'draft' } })}>Mostra le bozze</Link>
+        </Notice>
+      )}
       <Card>
         <div className="ui-toolbar">
           <SearchBar action={BASE} label="Cerca tra gli F24" placeholder="Titolo" value={params.q} keep={keep} />
@@ -87,6 +107,17 @@ export default async function TaxPaymentsPage({ searchParams }: { searchParams: 
               ...shownYears.map((value) => ({ label: value, href: listHref(BASE, params, { filters: { anno: value } }), active: year === value })),
             ]}
           />
+          <FilterLinks
+            label="Filtra per origine"
+            items={[
+              { label: 'Ogni origine', href: listHref(BASE, params, { filters: { origine: undefined } }), active: !source },
+              ...TAX_PAYMENT_SOURCES.map((value) => ({
+                label: TAX_PAYMENT_SOURCE_FILTER[value],
+                href: listHref(BASE, params, { filters: { origine: value } }),
+                active: source === value,
+              })),
+            ]}
+          />
         </div>
         {result.kind === 'error' ? (
           <Notice tone="error">{result.message}</Notice>
@@ -98,7 +129,8 @@ export default async function TaxPaymentsPage({ searchParams }: { searchParams: 
           ) : (
             <>
               <EmptyState icon={<TaxIcon size={26} />} title="Nessun F24">
-                Inserisci l&apos;F24 che ti manda il commercialista: la sua scadenza entra nello scadenzario.
+                Inserisci l&apos;F24 che ti manda il commercialista: la sua scadenza entra nello scadenzario. Gli F24 arrivati per email
+                compaiono qui come bozze dopo una lettura della posta.
               </EmptyState>
               <div className="ui-empty-actions">
                 <ButtonLink href="/f24/nuovo" variant="primary">
@@ -115,21 +147,33 @@ export default async function TaxPaymentsPage({ searchParams }: { searchParams: 
   );
 }
 
+/** Dato mancante di una bozza: lo si dice, non lo si nasconde con un trattino. */
+const toFill = <Pill tone="warning">Da compilare</Pill>;
+
 const columns: ReadonlyArray<Column<TaxPaymentResponse>> = [
   {
     header: 'F24',
     primary: true,
     cell: (t) => (
-      <Link href={`/f24/${t.id}`} className="ui-row-link">
-        {t.title}
-      </Link>
+      <span className="ui-cell-stack">
+        <Link href={`/f24/${t.id}`} className="ui-row-link">
+          {t.title}
+        </Link>
+        {t.source === 'email' && <span className="ui-item-detail ui-break mail-text">Da email · {t.documentRef ?? 'allegato senza nome'}</span>}
+      </span>
     ),
   },
   { header: 'Riferimento', cell: (t) => referenceLabel(t.referenceYear, t.referencePeriod) },
-  { header: 'Scadenza', cell: (t) => formatDate(t.dueOn) },
-  { header: 'Importo', numeric: true, cell: (t) => formatAmount(t.amount, t.currency) },
+  { header: 'Scadenza', cell: (t) => (t.dueOn === null && taxPaymentGaps(t).length > 0 ? toFill : formatDate(t.dueOn)) },
+  { header: 'Importo', numeric: true, cell: (t) => (t.amount === null ? toFill : formatAmount(t.amount, t.currency)) },
   { header: 'Pagato il', cell: (t) => formatDate(t.paidOn) },
-  { header: 'Stato', cell: (t) => <Pill tone={TAX_PAYMENT_STATUS[t.status].tone}>{TAX_PAYMENT_STATUS[t.status].label}</Pill> },
+  {
+    header: 'Stato',
+    cell: (t) => {
+      const label = taxPaymentStatusLabel(t);
+      return <Pill tone={label.tone}>{label.label}</Pill>;
+    },
+  },
 ];
 
 function ListBody({ data, params }: { data: ListResponse<TaxPaymentResponse>; params: ListParams }) {

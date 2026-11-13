@@ -20,6 +20,7 @@
     "db:pull": "pnpm --filter @iconweave/database pull",
     "db:seed": "pnpm build:packages && pnpm --filter @iconweave/database seed",
     "owner:setup": "pnpm build:packages && pnpm --filter @iconweave/api build && pnpm --filter @iconweave/api owner:setup",
+    "mail:setup": "pnpm build:packages && pnpm --filter @iconweave/worker build && pnpm --filter @iconweave/worker mail:setup",
     "test:db": "pnpm build:packages && pnpm -r --if-present test:db"
   }
 }
