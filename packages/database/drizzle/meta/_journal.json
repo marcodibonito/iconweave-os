@@ -64,6 +64,13 @@
       "when": 1794589878592,
       "tag": "0008_saldi_dalle_rate",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1794599686579,
+      "tag": "0009_provvigioni",
+      "breakpoints": true
     }
   ]
 }

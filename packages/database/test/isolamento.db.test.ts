@@ -19,6 +19,20 @@ beforeAll(async () => {
   b = await seedGraph(sql, 'Azienda B');
   // versione diversa da quella di B: il vincolo (opportunity_id, version) non interferisce con la prova
   await sql`update proposals set version = 2 where id = ${a.proposals ?? null}`;
+  // Le provvigioni non si modificano liberamente (trigger della 0009: accordi con righe fissi, importi e origine
+  // fissi, pagamenti in sola aggiunta, esami chiusi finali; provati in provvigioni.db.test.ts). Qui si prova solo la
+  // chiave esterna composta: i trigger scritti da noi si spengono in questo database usa e getta; restano attivi
+  // quelli interni delle chiavi esterne.
+  const guarded = [
+    'commission_agreements',
+    'commissions',
+    'commission_payments',
+    'commission_payment_items',
+    'commission_credit_note_reviews',
+  ];
+  for (const table of guarded) {
+    await sql`alter table ${sql(table)} disable trigger user`;
+  }
 });
 
 afterAll(async () => {
@@ -61,6 +75,11 @@ const references: Array<[string, string, string, string]> = [
   ['commissions', 'commissions.accrual', 'contract_id', 'contracts'],
   // la riga di B che non è ancora stornata: lo storno unico per riga non interferisce
   ['commissions', 'commissions.reversal', 'reverses_id', 'commissions.reversal'],
+  ['commissions', 'commissions.reversal', 'credit_note_review_id', 'commission_credit_note_reviews'],
+  ['commissions', 'commissions.contract', 'payable_declared_by', 'users'],
+  ['commission_credit_note_reviews', 'commission_credit_note_reviews', 'credit_note_id', 'invoices.credit_note'],
+  ['commission_credit_note_reviews', 'commission_credit_note_reviews', 'client_id', 'clients'],
+  ['commission_credit_note_reviews', 'commission_credit_note_reviews', 'closed_by', 'users'],
   ['commission_payments', 'commission_payments', 'supplier_id', 'suppliers'],
   ['commission_payments', 'commission_payments', 'supplier_invoice_id', 'invoices.received'],
   ['commission_payments', 'commission_payments', 'invoice_payment_id', 'invoice_payments'],

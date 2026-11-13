@@ -207,6 +207,8 @@ export interface FilterField {
   /** Prima voce: nessun filtro. */
   allLabel: string;
   options: ReadonlyArray<{ value: string; label: string }>;
+  /** `date`: campo data al posto dell'elenco (vuoto = nessun filtro; `allLabel` e `options` non servono). */
+  type?: 'select' | 'date';
 }
 
 /**
@@ -235,14 +237,18 @@ export function FilterForm({
           <label className="ui-label" htmlFor={`filtro-${action}-${field.name}`}>
             {field.label}
           </label>
-          <select id={`filtro-${action}-${field.name}`} name={field.name} defaultValue={field.value} className="ui-input ui-select">
-            <option value="">{field.allLabel}</option>
-            {field.options.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
+          {field.type === 'date' ? (
+            <input id={`filtro-${action}-${field.name}`} name={field.name} type="date" defaultValue={field.value} className="ui-input" />
+          ) : (
+            <select id={`filtro-${action}-${field.name}`} name={field.name} defaultValue={field.value} className="ui-input ui-select">
+              <option value="">{field.allLabel}</option>
+              {field.options.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          )}
         </div>
       ))}
       {Object.entries(keep).map(([name, value]) => (

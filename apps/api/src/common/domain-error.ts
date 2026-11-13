@@ -1,11 +1,17 @@
-/** Errori di dominio delle anagrafiche e del CRM. Il codice decide la risposta HTTP. */
+import type { CommissionRuleCode } from '@iconweave/core';
+
+/**
+ * Errori di dominio. Il codice decide la risposta HTTP. Le violazioni delle regole delle provvigioni
+ * (`CommissionRuleError` di `@iconweave/core`) arrivano con il loro codice.
+ */
 export type DomainErrorCode =
   | 'NOT_FOUND'
   | 'DUPLICATE'
   | 'REFERENCE_INVALID'
   | 'DATA_INVALID'
   | 'STATE_CONFLICT'
-  | 'PROPOSAL_STATUS_RESERVED';
+  | 'PROPOSAL_STATUS_RESERVED'
+  | CommissionRuleCode;
 
 const statusByCode: Record<DomainErrorCode, number> = {
   NOT_FOUND: 404,
@@ -14,6 +20,20 @@ const statusByCode: Record<DomainErrorCode, number> = {
   DATA_INVALID: 422,
   STATE_CONFLICT: 409,
   PROPOSAL_STATUS_RESERVED: 422,
+  AMOUNT_INVALID: 422,
+  RATE_INVALID: 422,
+  MEASURE_INVALID: 422,
+  REVERSALS_EMPTY: 422,
+  COMMISSION_REPEATED: 422,
+  COMMISSION_NOT_REVERSIBLE: 422,
+  REVERSAL_EXCEEDS_RESIDUAL: 422,
+  PAYMENT_ITEMS_EMPTY: 422,
+  // la riga c'è ma, nel suo stato, non si paga: conflitto di stato
+  COMMISSION_NOT_PAYABLE: 409,
+  COMMISSION_OTHER_AGENT: 422,
+  CURRENCY_MISMATCH: 422,
+  PAYMENT_EXCEEDS_RESIDUAL: 422,
+  PAYMENT_TOTAL_MISMATCH: 422,
 };
 
 export class DomainError extends Error {

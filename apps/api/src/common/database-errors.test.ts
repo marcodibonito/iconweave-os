@@ -20,6 +20,19 @@ describe('traduzione degli errori del database', () => {
     expect(contract?.message).toMatch(/codice/);
   });
 
+  it('provvigioni: prova duplicata e accordi sovrapposti ⇒ 409 con il campo', () => {
+    expect(translateDatabaseError(wrapped('23505', 'commission_payments_organization_id_proof_ref_key'))).toMatchObject({
+      status: 409,
+      field: 'proofRef',
+    });
+    expect(translateDatabaseError(wrapped('23P01', 'commission_agreements_overlap_ex'))).toMatchObject({
+      code: 'DUPLICATE',
+      status: 409,
+      field: 'validFrom',
+    });
+    expect(translateDatabaseError(wrapped('23P01', 'altro_ex'))).toMatchObject({ status: 409, field: undefined });
+  });
+
   it('doppione su un vincolo non censito ⇒ 409 senza campo', () => {
     expect(translateDatabaseError(wrapped('23505', 'altro_uq'))).toMatchObject({ status: 409, field: undefined });
   });

@@ -1,6 +1,7 @@
 import { type DynamicModule, Module } from '@nestjs/common';
 import { AuthController } from './auth/auth.controller.js';
 import { ClientsModule } from './clients/clients.module.js';
+import { CommissionsModule } from './commissions/commissions.module.js';
 import { ContractsModule } from './contracts/contracts.module.js';
 import { CoreModule, type CoreOptions } from './core.module.js';
 import { DeadlinesModule } from './deadlines/deadlines.module.js';
@@ -36,6 +37,7 @@ export class AppModule {
         GovernanceModule,
         ImportsModule,
         InvoicesModule,
+        CommissionsModule,
       ],
       controllers: [HealthController, AuthController, MeController],
       providers: [HealthService],

@@ -4,6 +4,7 @@ import type { ComponentType, ReactNode } from 'react';
 import {
   CalendarIcon,
   ClientsIcon,
+  CommissionIcon,
   ContractIcon,
   DeadlineIcon,
   FunnelIcon,
@@ -29,6 +30,7 @@ export type Section =
   | 'abbonamenti'
   | 'f24'
   | 'fatture'
+  | 'provvigioni'
   | 'impostazioni';
 
 interface NavItem {
@@ -42,7 +44,7 @@ interface NavItem {
  * Voci principali in tre gruppi, separati da una linea sottile nella barra laterale:
  * - la giornata: Home, Scadenze (la pagina aperta più spesso), Calendario;
  * - le persone con cui si lavora: Clienti, Fornitori, CRM;
- * - i documenti che impegnano l'azienda: Contratti, Abbonamenti, F24, Fatture.
+ * - i documenti che impegnano l'azienda: Contratti, Abbonamenti, F24, Fatture, Provvigioni degli agenti di vendita.
  */
 export const NAV_GROUPS: ReadonlyArray<{ label: string; items: readonly NavItem[] }> = [
   {
@@ -68,6 +70,7 @@ export const NAV_GROUPS: ReadonlyArray<{ label: string; items: readonly NavItem[
       { key: 'abbonamenti', href: '/abbonamenti', label: 'Abbonamenti', Icon: RepeatIcon },
       { key: 'f24', href: '/f24', label: 'F24', Icon: TaxIcon },
       { key: 'fatture', href: '/fatture', label: 'Fatture', Icon: InvoiceIcon },
+      { key: 'provvigioni', href: '/provvigioni', label: 'Provvigioni', Icon: CommissionIcon },
     ],
   },
 ];

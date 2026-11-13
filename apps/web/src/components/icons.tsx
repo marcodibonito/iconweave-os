@@ -195,3 +195,13 @@ export const TaxIcon = (props: IconProps) => (
     <circle cx="14.2" cy="14" r="1" />
   </Svg>
 );
+
+/** Provvigioni: mano che riceve una moneta. */
+export const CommissionIcon = (props: IconProps) => (
+  <Svg {...props}>
+    <circle cx="15" cy="7.5" r="3.5" />
+    <path d="M15 6v3" />
+    <path d="M3 14.5h3.5l3.2 1.6h3.6a1.4 1.4 0 0 1 0 2.8H9.5" />
+    <path d="M13.3 18.9 18.6 16a1.6 1.6 0 0 1 2 2.4l-5.4 3.1H9.7L6.5 20H3" />
+  </Svg>
+);

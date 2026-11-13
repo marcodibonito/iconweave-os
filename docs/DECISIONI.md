@@ -222,6 +222,31 @@ Conseguenze e punti lasciati aperti:
   "non pagate" per il loro totale. L'interfaccia le distingue; la compensazione resta da decidere.
 - Rate in valuta diversa da quella del documento si sommano senza conversione: da affrontare se capita.
 
+## Provvigioni: regole di calcolo (13 novembre 2026)
+
+Decisioni del proprietario, che chiudono in parte C03:
+
+- **Base di calcolo**: la percentuale si applica all'imponibile del documento, mai all'IVA.
+- **Liquidabilità**: una provvigione maturata all'emissione della fattura diventa pagabile all'agente solo quando la
+  fattura è saldata per intero.
+- **Storni**: davanti a una nota di credito il sistema propone l'esame e il proprietario conferma lo storno, totale o
+  parziale. Nessuno storno automatico: Fatture in Cloud non indica sempre la fattura a cui la nota si riferisce.
+
+Già nei tracciati: il momento di maturazione si sceglie accordo per accordo (valore del contratto, fatturato,
+incassato). Restano aperti in C03 i canoni ricorrenti oltre la validità dell'accordo e in C10 cadenza, soglia minima,
+documento dell'agente e trattamento fiscale: per questo il sistema non genera scadenze di pagamento delle provvigioni.
+
+Scelte tecniche della realizzazione (migrazione 0009), da confermare con il proprietario:
+
+- Un accordo non si modifica dopo la prima riga di maturato, tranne la fine della validità; accordi uguali non si
+  sovrappongono nel tempo.
+- Uno storno è ammesso anche su una riga già pagata: il residuo diventa negativo, cioè una somma che l'agente deve
+  restituire.
+- Un pagamento registrato non si annulla né si corregge.
+- Le azioni sulle provvigioni non entrano in `audit_events`, che oggi accetta solo eventi di governo: chi ha
+  confermato resta sul record (`confirmed_by`, `closed_by`, `payable_declared_by`). Da decidere se estendere l'audit.
+- Se il ricalcolo dopo un'importazione fallisce, resta solo un avviso nel log del worker.
+
 ## Stato al 12 novembre 2026
 
 - **Sviluppo ripartito da zero** (decisione del 12/11/2026): non esiste ancora codice del nuovo progetto. Nessuno
