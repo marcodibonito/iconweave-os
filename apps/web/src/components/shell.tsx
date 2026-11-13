@@ -14,6 +14,7 @@ import {
   SupplierIcon,
   TaxIcon,
 } from './icons';
+import { EmergencyStopNotice } from './governance';
 import { TodayTile } from './live-header';
 import { IconTile, type Tone } from './ui';
 
@@ -124,10 +125,15 @@ interface ShellProps {
   sidebarFooter?: ReactNode;
   /** Avviso sopra l'intestazione (per esempio "Dati dimostrativi"). */
   banner?: ReactNode;
+  /**
+   * Fascia dell'arresto di emergenza, letta dall'API a ogni caricamento: c'è in ogni pagina riservata. Si toglie solo
+   * nell'anteprima dello stile, che non chiama l'API.
+   */
+  stopNotice?: boolean;
   children: ReactNode;
 }
 
-export function DashboardShell({ active, header, sidebarFooter, banner, children }: ShellProps) {
+export function DashboardShell({ active, header, sidebarFooter, banner, stopNotice = true, children }: ShellProps) {
   return (
     <div className="shell">
       <a className="skip-link" href="#contenuto">
@@ -160,6 +166,7 @@ export function DashboardShell({ active, header, sidebarFooter, banner, children
         </nav>
       </aside>
       <div className="shell-main">
+        {stopNotice && <EmergencyStopNotice />}
         {banner}
         {header}
         <main id="contenuto" className="shell-content">

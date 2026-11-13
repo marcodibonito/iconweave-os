@@ -239,6 +239,10 @@ button, input, select, textarea { font: inherit; }
 .ui-button-ghost { background: transparent; color: var(--text-2); }
 .ui-button-ghost:hover:not(:disabled) { color: var(--text); background: var(--surface-soft); }
 
+/* Solo per l'arresto di emergenza: rosso pieno, testo bianco (contrasto oltre 4,5:1) */
+.ui-button-danger { background: #be123c; color: #fff; box-shadow: 0 0.5rem 1.5rem -0.375rem rgba(225, 29, 72, 0.6); }
+.ui-button-danger:hover:not(:disabled) { background: #9f1239; }
+
 .ui-button:disabled { opacity: 0.5; cursor: not-allowed; box-shadow: none; }
 .ui-button[aria-busy='true'], .ui-button:disabled:is([type='submit']) { cursor: wait; }
 
@@ -1168,6 +1172,110 @@ a.cal-day.cal-today:hover { background: var(--accent-hover); }
   .ui-input { font-size: max(16px, 1rem); }
 }
 
+/* ——— Governo delle azioni (Impostazioni) ——— */
+
+.span-6 { grid-column: span 6; }
+@media (max-width: 1099px) { .span-6 { grid-column: 1 / -1; } }
+
+/* Schede delle cinque parti: vanno a capo invece di far scorrere la pagina */
+.gov-tabs { display: flex; flex-wrap: wrap; justify-self: start; max-width: 100%; border-radius: var(--radius-md); }
+
+/* Fascia dell'arresto di emergenza, in ogni pagina */
+.gov-stop-banner {
+  position: sticky;
+  top: var(--space-3);
+  z-index: 6;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  margin-bottom: var(--space-4);
+  padding: 0.75rem var(--space-4);
+  border: 2px solid #fb7185;
+  border-radius: var(--radius-md);
+  background: rgba(60, 8, 22, 0.9);
+  color: #ffe4e6;
+  font-size: var(--text-note);
+  -webkit-backdrop-filter: blur(1rem);
+  backdrop-filter: blur(1rem);
+}
+.gov-stop-badge {
+  padding: 2px 0.625rem;
+  border-radius: var(--radius-pill);
+  background: #fb7185;
+  color: #2a0510;
+  font-size: var(--text-sm);
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+.gov-stop-text { flex: 1 1 18rem; min-width: 0; overflow-wrap: anywhere; }
+.gov-stop-unknown { margin-bottom: var(--space-4); color: var(--amber); font-size: var(--text-note); }
+
+/* Riquadro dell'arresto */
+.gov-stop { display: grid; gap: var(--space-4); }
+.gov-stop-state { display: flex; align-items: center; gap: var(--space-3); }
+.gov-stop-title { font-size: 1.0625rem; font-weight: 600; }
+.gov-stop-explain { display: grid; gap: var(--space-2); color: var(--text-2); font-size: var(--text-note); max-width: var(--line-max); }
+.gov-stop-explain strong { color: var(--text); }
+.gov-uncertain { padding: var(--space-3) var(--space-4); border: 1px solid var(--border-strong); border-radius: var(--radius-md); font-size: var(--text-note); color: var(--text-2); }
+.gov-uncertain-on { border-color: #fb7185; color: #ffe4e6; background: rgba(251, 113, 133, 0.08); }
+
+/* Stato onesto */
+.gov-honest { display: grid; gap: var(--space-3); margin: 0; padding-left: 1.125rem; color: var(--text-2); font-size: var(--text-note); }
+.gov-honest strong { color: var(--text); }
+
+/* Agenti e permessi */
+.gov-agent-meta { margin-bottom: var(--space-3); color: var(--text-2); font-size: var(--text-note); }
+.gov-caps { display: grid; gap: var(--space-3); }
+.gov-cap { padding: var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface-soft); min-width: 0; }
+.gov-cap-off { border-style: dashed; }
+.gov-cap-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); margin-bottom: var(--space-3); }
+.gov-cap-title { font-size: 1rem; font-weight: 600; }
+.gov-cap-pills { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.gov-cap-base { color: var(--text-3); font-size: var(--text-sm); }
+.gov-empty { color: var(--text-2); font-size: var(--text-note); }
+.gov-values { display: grid; gap: 2px; margin: 0; padding-left: 1.125rem; }
+
+/* Codici tecnici accanto alle parole */
+.gov-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: var(--text-sm);
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.gov-rule, .gov-operation, .gov-when, .gov-reason { display: grid; gap: 2px; min-width: 0; }
+.gov-operation-provider, .gov-when-kind, .gov-reason-detail { color: var(--text-3); font-size: var(--text-sm); }
+.gov-level { display: inline-flex; }
+
+/* Filtri come modulo GET */
+.gov-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: var(--space-3); align-items: end; }
+.gov-filters-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+
+/* Registro: azioni da chiarire in evidenza */
+.gov-attention { border-color: rgba(251, 113, 133, 0.45); }
+.gov-count { color: var(--text-2); font-size: var(--text-note); }
+.gov-explain { display: grid; gap: var(--space-2); margin: 0 0 var(--space-3); }
+.gov-explain > div { display: grid; grid-template-columns: minmax(9rem, auto) 1fr; gap: var(--space-3); align-items: start; }
+.gov-explain dd { margin: 0; color: var(--text-2); font-size: var(--text-note); }
+@media (max-width: 759px) { .gov-explain > div { grid-template-columns: minmax(0, 1fr); gap: var(--space-1); } }
+
+/* Dati grezzi */
+.gov-json {
+  margin: 0;
+  max-height: 24rem;
+  overflow: auto;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: rgba(0, 0, 0, 0.25);
+  color: var(--text-2);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: var(--text-sm);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 /* ——— Larghezze massime di lettura, dentro la pagina a larghezza piena ——— */
 .card-note, .ui-notice, .ui-form-note { max-width: var(--line-max); }
 /* Moduli (nuovo, modifica) e schede di dettaglio non si stirano sugli schermi larghi */
@@ -1177,4 +1285,5 @@ a.cal-day.cal-today:hover { background: var(--accent-hover); }
 /* ——— Schermi molto larghi: la griglia della dashboard passa a tre colonne ——— */
 @media (min-width: 1800px) {
   .shell-content > .grid > :is(.span-3, .span-4, .span-5, .span-7) { grid-column: span 4; }
+  .shell-content > .grid > .span-6 { grid-column: span 6; }
 }

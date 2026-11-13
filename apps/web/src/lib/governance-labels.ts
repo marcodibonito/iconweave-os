@@ -1,0 +1,271 @@
+// Governo delle azioni visto dall'interfaccia: nomi in italiano di operazioni, livelli, esiti, regole del Governor,
+// stati del registro delle azioni e tipi di evento dell'audit. Qui non si decide nulla: le regole stanno nel
+// Governor (packages/governor) e le decide l'API; l'interfaccia sceglie solo come mostrarle.
+// Provato in governance-labels.test.ts (che confronta anche il catalogo con quello di packages/core).
+import type {
+  AuditKind,
+  DecisionOutcome,
+  GrantableLevel,
+  LedgerStatus,
+  PolicyVersionResponse,
+  RiskLevel,
+} from '@iconweave/contracts';
+import { GRANTABLE_LEVELS, RISK_LEVELS } from '@iconweave/contracts';
+import type { Label } from './crm-labels';
+
+// ——— Operazioni ———
+
+/**
+ * Operazione del registro, come si mostra. Copia del catalogo di packages/core/src/operations.ts (l'API non lo
+ * espone): tipo, fornitore e livello di base devono coincidere, lo verifica governance-labels.test.ts.
+ */
+export interface OperationInfo {
+  type: string;
+  /** Nome leggibile. */
+  label: string;
+  /** Sistema esterno che la esegue. */
+  provider: string;
+  baseLevel: RiskLevel;
+  effect: 'read' | 'effect';
+  /** Che cosa indica la risorsa (calendario, casella, azienda su Fatture in Cloud), se l'operazione ne ha una. */
+  resource?: string;
+  /** L'operazione ha destinatari esterni. */
+  recipients?: boolean;
+  /** Condizione che alza il livello, detta in parole. */
+  escalation?: string;
+}
+
+export const OPERATIONS: readonly OperationInfo[] = [
+  {
+    type: 'fic.issued_invoices.list',
+    label: 'Lettura delle fatture emesse',
+    provider: 'Fatture in Cloud',
+    baseLevel: 'L0',
+    effect: 'read',
+    resource: 'azienda su Fatture in Cloud',
+    escalation: 'oltre 100 documenti diventa L1 (esportazione massiva)',
+  },
+  {
+    type: 'fic.received_invoices.list',
+    label: 'Lettura delle fatture ricevute',
+    provider: 'Fatture in Cloud',
+    baseLevel: 'L0',
+    effect: 'read',
+    resource: 'azienda su Fatture in Cloud',
+    escalation: 'oltre 100 documenti diventa L1 (esportazione massiva)',
+  },
+  {
+    type: 'fic.payments.list',
+    label: 'Lettura di rate e pagamenti',
+    provider: 'Fatture in Cloud',
+    baseLevel: 'L0',
+    effect: 'read',
+    resource: 'azienda su Fatture in Cloud',
+    escalation: 'oltre 100 documenti diventa L1 (esportazione massiva)',
+  },
+  {
+    type: 'mail.messages.list',
+    label: 'Lettura della posta',
+    provider: 'Gmail',
+    baseLevel: 'L0',
+    effect: 'read',
+    resource: 'casella di posta',
+    escalation: 'oltre 100 messaggi diventa L1 (esportazione massiva)',
+  },
+  {
+    type: 'calendar.events.list',
+    label: 'Lettura del calendario',
+    provider: 'Google Calendar',
+    baseLevel: 'L0',
+    effect: 'read',
+    resource: 'calendario',
+  },
+  {
+    type: 'calendar.event.create',
+    label: 'Creazione di un evento di calendario',
+    provider: 'Google Calendar',
+    baseLevel: 'L1',
+    effect: 'effect',
+    resource: 'calendario',
+    recipients: true,
+    escalation: 'con invitati diventa L2 (comunicazione in uscita)',
+  },
+  {
+    type: 'mail.message.send',
+    label: 'Invio di una email',
+    provider: 'Gmail',
+    baseLevel: 'L2',
+    effect: 'effect',
+    resource: 'casella di posta',
+    recipients: true,
+  },
+  {
+    type: 'telegram.notification.send',
+    label: 'Notifica Telegram al proprietario',
+    provider: 'Telegram',
+    baseLevel: 'L0',
+    effect: 'effect',
+  },
+  {
+    type: 'payment.transfer.execute',
+    label: 'Pagamento a un beneficiario',
+    provider: 'Banca',
+    baseLevel: 'L3',
+    effect: 'effect',
+  },
+  {
+    type: 'sdi.invoice.issue',
+    label: 'Emissione di una fattura verso SDI',
+    provider: 'Fatture in Cloud',
+    baseLevel: 'L3',
+    effect: 'effect',
+  },
+];
+
+const byType = new Map(OPERATIONS.map((operation) => [operation.type, operation]));
+
+export const findOperationInfo = (type: string): OperationInfo | undefined => byType.get(type);
+
+/** Nome leggibile di un'operazione; un tipo che il catalogo non conosce si mostra così com'è. */
+export const operationLabel = (type: string | null): string => (type === null ? '—' : (byType.get(type)?.label ?? type));
+
+/** Operazioni che si possono concedere a un agente: tutte tranne le L3, che restano del proprietario. */
+export const GRANTABLE_OPERATIONS: readonly OperationInfo[] = OPERATIONS.filter((operation) => operation.baseLevel !== 'L3');
+
+/** Operazioni L3: riservate al proprietario, mai concedibili. */
+export const RESERVED_OPERATIONS: readonly OperationInfo[] = OPERATIONS.filter((operation) => operation.baseLevel === 'L3');
+
+/**
+ * Livelli che si possono concedere per un'operazione: da quello di base fino a L2. Mai L3; mai sotto il livello di
+ * base (il Governor rifiuterebbe la policy). Operazione sconosciuta o L3 ⇒ nessuno.
+ */
+export function grantableLevelsFor(type: string): GrantableLevel[] {
+  const operation = byType.get(type);
+  if (!operation || operation.baseLevel === 'L3') return [];
+  const base = RISK_LEVELS.indexOf(operation.baseLevel);
+  return GRANTABLE_LEVELS.filter((level) => RISK_LEVELS.indexOf(level) >= base);
+}
+
+// ——— Livelli ———
+
+export const LEVEL: Record<RiskLevel, Label & { name: string; text: string }> = {
+  L0: { label: 'L0', name: 'Autonomo', tone: 'low', text: 'parte senza chiedere' },
+  L1: { label: 'L1', name: 'Delegato', tone: 'medium', text: 'parte entro i limiti concessi' },
+  L2: { label: 'L2', name: 'Consenso', tone: 'high', text: 'serve il consenso del proprietario sul contenuto esatto' },
+  L3: { label: 'L3', name: 'Riservato', tone: 'danger', text: 'lo esegue solo il proprietario, mai un agente' },
+};
+
+/** "L1 · Delegato". */
+export const levelText = (level: RiskLevel): string => `${level} · ${LEVEL[level].name}`;
+
+// ——— Esiti del Governor ———
+
+export const OUTCOME: Record<DecisionOutcome, Label> = {
+  ALLOW: { label: 'Consentita', tone: 'success' },
+  REQUIRE_APPROVAL: { label: 'Serve il consenso', tone: 'warning' },
+  DENY: { label: 'Negata', tone: 'danger' },
+};
+
+// ——— Regole ———
+
+/**
+ * Codici delle regole (Governor e modifiche della policy) in frasi comprensibili. Il codice resta visibile accanto
+ * alla frase: è quello registrato nell'audit.
+ */
+export const RULE_TEXT: Record<string, string> = {
+  // Decisioni del Governor, nell'ordine in cui le controlla
+  EMERGENCY_STOP: "L'arresto di emergenza era attivo: passa solo la notifica Telegram al proprietario.",
+  OPERATION_UNKNOWN: "L'operazione non è nel registro delle operazioni dichiarate.",
+  ATTRIBUTE_MISSING: "Mancava un dato obbligatorio dell'azione: senza, la richiesta è bloccata.",
+  ATTRIBUTE_INVALID: "Un dato dell'azione non era valido.",
+  LEVEL_L3_RESERVED: 'Operazione di livello L3: la esegue solo il proprietario, mai un agente.',
+  AGENT_UNKNOWN: "L'agente non è registrato.",
+  AGENT_INACTIVE: "L'agente non è attivo.",
+  POLICY_INVALID: 'La policy vigente non era valida: in quel caso il Governor nega tutto.',
+  CAPABILITY_MISSING: "L'agente non ha il permesso per questa operazione.",
+  CAPABILITY_SUSPENDED: "Il permesso dell'agente per questa operazione era sospeso.",
+  CAPABILITY_EXPIRED: "Il permesso dell'agente per questa operazione era scaduto.",
+  CAPABILITY_LEVEL_EXCEEDED: "Il livello dell'azione superava quello concesso dal permesso.",
+  CAPABILITY_RESOURCE_NOT_ALLOWED: 'La risorsa (calendario, casella, azienda) non era tra quelle ammesse dal permesso.',
+  CAPABILITY_RECIPIENT_NOT_ALLOWED: 'Un destinatario non era tra quelli ammessi dal permesso.',
+  CAPABILITY_COST_EXCEEDED: 'Il costo dichiarato superava il tetto del permesso.',
+  ALLOWED: "Consentita: l'agente aveva il permesso e l'azione rientrava nei limiti.",
+  APPROVAL_REQUIRED: 'Operazione L2: serve il consenso del proprietario sul contenuto esatto.',
+  // Modifiche della policy rifiutate
+  POLICY_VERSION_CONFLICT: "Un'altra modifica della policy era arrivata prima: la modifica è stata pensata su una versione superata.",
+  POLICY_REASON_REQUIRED: 'Mancava la motivazione: ogni modifica della policy la richiede.',
+  POLICY_EVIDENCE_REQUIRED: 'Mancavano le evidenze: concedere o riattivare un permesso le richiede.',
+  POLICY_LOOSENING_FORBIDDEN: 'Un agente può solo restringere la policy: allentarla spetta al proprietario.',
+  POLICY_NO_CHANGE: 'La modifica non cambiava nulla nella policy.',
+  L3_NOT_GRANTABLE: 'Le operazioni L3 non si concedono mai agli agenti.',
+  CAPABILITY_NOT_FOUND: 'Il permesso indicato non esiste.',
+};
+
+/** Frase di una regola; un codice che l'interfaccia non conosce si dice per quello che è. */
+export const ruleText = (code: string | null): string | null =>
+  code === null ? null : (RULE_TEXT[code] ?? 'Regola senza descrizione nell\'interfaccia: vedi il codice.');
+
+/** Codici delle regole che un rifiuto può riportare nell'audit, per il filtro. */
+export const DENY_RULE_CODES: readonly string[] = Object.keys(RULE_TEXT).filter(
+  (code) => code !== 'ALLOWED' && code !== 'APPROVAL_REQUIRED',
+);
+
+// ——— Audit ———
+
+export const AUDIT_KIND: Record<AuditKind, string> = {
+  governor_decision: 'Decisione del Governor',
+  action_result: "Esito di un'azione",
+  reconciliation: 'Riconciliazione',
+  policy_changed: 'Policy modificata',
+  policy_change_rejected: 'Modifica della policy rifiutata',
+  emergency_stop_activated: 'Arresto di emergenza attivato',
+  emergency_stop_released: 'Arresto di emergenza tolto',
+};
+
+export const ACTOR_KIND: Record<'owner' | 'agent' | 'system', string> = {
+  owner: 'Proprietario',
+  agent: 'Agente',
+  system: 'Sistema',
+};
+
+// ——— Registro delle azioni ———
+
+export const LEDGER_STATUS: Record<LedgerStatus, Label & { text: string }> = {
+  PENDING: { label: 'In coda', tone: 'neutral', text: 'Prenotata, non ancora partita.' },
+  EXECUTING: { label: 'In corso', tone: 'medium', text: 'La chiamata al servizio esterno è partita e non ha ancora risposto.' },
+  COMPLETED: { label: 'Completata', tone: 'success', text: 'Il servizio esterno ha confermato l\'esito.' },
+  FAILED: { label: 'Fallita', tone: 'neutral', text: 'Il servizio esterno ha risposto con un errore: l\'effetto non c\'è stato.' },
+  UNKNOWN: {
+    label: 'Esito incerto',
+    tone: 'danger',
+    text: "La chiamata è partita ma non si sa se l'effetto è avvenuto (per esempio la rete è caduta prima della risposta). I nuovi tentativi automatici sono bloccati finché non si riconcilia con una prova.",
+  },
+  RECONCILING: {
+    label: 'In riconciliazione',
+    tone: 'orange',
+    text: "Si sta verificando presso il servizio esterno se l'effetto è avvenuto. Fino all'esito resta bloccata.",
+  },
+  CANCELLED: { label: 'Annullata', tone: 'neutral', text: 'Fermata prima di partire (per esempio dall\'arresto di emergenza).' },
+};
+
+/** Stati da chiarire, mostrati in cima al registro. */
+export const ATTENTION_STATUSES: readonly LedgerStatus[] = ['UNKNOWN', 'RECONCILING'];
+
+// ——— Policy ———
+
+export const CHANGE_KIND: Record<PolicyVersionResponse['changeKind'], Label> = {
+  loosening: { label: 'Allentamento', tone: 'warning' },
+  restriction: { label: 'Restrizione', tone: 'success' },
+};
+
+/** Autore di una versione della policy. */
+export function policyAuthor(version: Pick<PolicyVersionResponse, 'actorKind' | 'actorAgentKey'>): string {
+  return version.actorKind === 'owner' ? 'Proprietario' : `Agente ${version.actorAgentKey ?? 'sconosciuto'}`;
+}
+
+// ——— Importi ———
+
+/** Centesimi in euro, in formato italiano: 150 → "1,50 €". */
+export function centsText(cents: number): string {
+  return new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR', useGrouping: 'always' }).format(cents / 100);
+}

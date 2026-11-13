@@ -1,0 +1,116 @@
+import { AUDIT_KINDS, DECISION_OUTCOMES, LEDGER_STATUSES, RISK_LEVELS } from '@iconweave/contracts';
+import { describe, expect, it } from 'vitest';
+// Solo nella prova: il catalogo vero delle operazioni, per controllare che la copia dell'interfaccia non si sposti.
+// L'interfaccia non dipende da @iconweave/core (l'API non espone il catalogo: limite segnalato).
+import { OPERATIONS as CORE_OPERATIONS } from '../../../../packages/core/src/operations.js';
+import { RULE_CODES } from '../../../../packages/governor/src/evaluate.js';
+import {
+  AUDIT_KIND,
+  centsText,
+  CHANGE_KIND,
+  findOperationInfo,
+  GRANTABLE_OPERATIONS,
+  grantableLevelsFor,
+  LEDGER_STATUS,
+  LEVEL,
+  levelText,
+  OPERATIONS,
+  OUTCOME,
+  operationLabel,
+  policyAuthor,
+  RESERVED_OPERATIONS,
+  RULE_TEXT,
+  ruleText,
+} from './governance-labels';
+
+const PROVIDER_NAMES: Record<string, string> = {
+  'fatture-in-cloud': 'Fatture in Cloud',
+  gmail: 'Gmail',
+  'google-calendar': 'Google Calendar',
+  telegram: 'Telegram',
+  bank: 'Banca',
+};
+
+describe('catalogo delle operazioni', () => {
+  it('coincide con il registro di packages/core: stessi tipi, livelli di base, effetti e fornitori', () => {
+    expect(OPERATIONS.map((o) => o.type)).toEqual(CORE_OPERATIONS.map((o) => o.type));
+    for (const core of CORE_OPERATIONS) {
+      const info = findOperationInfo(core.type);
+      expect(info?.baseLevel, core.type).toBe(core.baseLevel);
+      expect(info?.effect, core.type).toBe(core.effect);
+      expect(info?.provider, core.type).toBe(PROVIDER_NAMES[core.provider]);
+      expect(Boolean(info?.resource), core.type).toBe(core.resourceField !== undefined);
+      expect(Boolean(info?.recipients), core.type).toBe(core.recipientsField !== undefined);
+      expect(Boolean(info?.escalation), core.type).toBe(core.escalations.length > 0);
+    }
+  });
+
+  it('le operazioni L3 non sono mai tra quelle concedibili', () => {
+    expect(GRANTABLE_OPERATIONS.some((o) => o.baseLevel === 'L3')).toBe(false);
+    expect(RESERVED_OPERATIONS.map((o) => o.type)).toEqual(['payment.transfer.execute', 'sdi.invoice.issue']);
+  });
+
+  it('nome leggibile, con il tipo come ripiego', () => {
+    expect(operationLabel('fic.issued_invoices.list')).toBe('Lettura delle fatture emesse');
+    expect(operationLabel('ignota.cosa.fai')).toBe('ignota.cosa.fai');
+    expect(operationLabel(null)).toBe('—');
+  });
+});
+
+describe('livelli concedibili', () => {
+  it('dal livello di base fino a L2, mai L3', () => {
+    expect(grantableLevelsFor('fic.issued_invoices.list')).toEqual(['L0', 'L1', 'L2']);
+    expect(grantableLevelsFor('calendar.event.create')).toEqual(['L1', 'L2']);
+    expect(grantableLevelsFor('mail.message.send')).toEqual(['L2']);
+    expect(grantableLevelsFor('payment.transfer.execute')).toEqual([]);
+    expect(grantableLevelsFor('sconosciuta.op')).toEqual([]);
+  });
+
+  it('ogni livello ha nome e spiegazione', () => {
+    for (const level of RISK_LEVELS) expect(LEVEL[level].text).not.toBe('');
+    expect(levelText('L2')).toBe('L2 · Consenso');
+  });
+});
+
+describe('regole del Governor in parole', () => {
+  it('ogni codice del Governor ha una frase', () => {
+    for (const code of RULE_CODES) expect(RULE_TEXT[code], code).toBeTruthy();
+  });
+
+  it('i codici delle modifiche della policy hanno una frase', () => {
+    for (const code of ['POLICY_VERSION_CONFLICT', 'POLICY_EVIDENCE_REQUIRED', 'POLICY_LOOSENING_FORBIDDEN', 'L3_NOT_GRANTABLE']) {
+      expect(RULE_TEXT[code], code).toBeTruthy();
+    }
+  });
+
+  it('frase del codice; codice sconosciuto detto per quello che è; nessun codice ⇒ null', () => {
+    expect(ruleText('CAPABILITY_MISSING')).toBe("L'agente non ha il permesso per questa operazione.");
+    expect(ruleText('NUOVA_REGOLA')).toMatch(/vedi il codice/);
+    expect(ruleText(null)).toBeNull();
+  });
+});
+
+describe('etichette', () => {
+  it('ogni tipo di evento, esito e stato del registro ha un nome', () => {
+    for (const kind of AUDIT_KINDS) expect(AUDIT_KIND[kind]).toBeTruthy();
+    for (const outcome of DECISION_OUTCOMES) expect(OUTCOME[outcome].label).toBeTruthy();
+    for (const status of LEDGER_STATUSES) expect(LEDGER_STATUS[status].text).toBeTruthy();
+  });
+
+  it('esito incerto e riconciliazione hanno un colore di attenzione, oltre al testo', () => {
+    expect(LEDGER_STATUS.UNKNOWN.tone).toBe('danger');
+    expect(LEDGER_STATUS.RECONCILING.tone).toBe('orange');
+  });
+
+  it('tipo di modifica e autore della policy', () => {
+    expect(CHANGE_KIND.loosening.label).toBe('Allentamento');
+    expect(CHANGE_KIND.restriction.label).toBe('Restrizione');
+    expect(policyAuthor({ actorKind: 'owner', actorAgentKey: null })).toBe('Proprietario');
+    expect(policyAuthor({ actorKind: 'agent', actorAgentKey: 'cfo' })).toBe('Agente cfo');
+  });
+
+  it('centesimi in euro', () => {
+    expect(centsText(0)).toBe('0,00 €');
+    expect(centsText(125050)).toBe('1.250,50 €');
+  });
+});

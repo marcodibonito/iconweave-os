@@ -1,0 +1,154 @@
+import { AUDIT_KINDS, type AuditEventResponse, DECISION_OUTCOMES, type ListResponse } from '@iconweave/contracts';
+import Link from 'next/link';
+import { FilterForm, type FilterField, LevelPill, OperationName, OutcomePill, RuleText } from '../../../components/governance';
+import { NoteIcon } from '../../../components/icons';
+import { ButtonLink, Card, type Column, DataTable, EmptyState, Notice, Pagination } from '../../../components/ui';
+import { apiGet } from '../../../lib/api-data';
+import { countLabel, formatDateTime } from '../../../lib/format';
+import { getAgents } from '../../../lib/governance-data';
+import { auditApiQuery, hasFilters, readAuditParams } from '../../../lib/governance-params';
+import { ACTOR_KIND, AUDIT_KIND, DENY_RULE_CODES, OPERATIONS, OUTCOME } from '../../../lib/governance-labels';
+import { listHref, type ListParams, pageSummary, type SearchParams } from '../../../lib/list-params';
+import { requireOwner } from '../../../lib/session';
+import { ServiceUnavailable } from '../../service-unavailable';
+import { SettingsFrame } from '../settings-frame';
+
+export const dynamic = 'force-dynamic';
+export const metadata = { title: 'Audit · Iconweave OS' };
+
+const BASE = '/impostazioni/audit';
+
+export default async function AuditPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
+  const owner = await requireOwner();
+  if (!owner) return <ServiceUnavailable retryHref={BASE} />;
+  const params = readAuditParams(await searchParams);
+  const [result, agents] = await Promise.all([apiGet<ListResponse<AuditEventResponse>>(`/audit-events${auditApiQuery(params)}`), getAgents()]);
+  if (result.kind === 'unreachable' || result.kind === 'not-found' || agents.kind === 'unreachable') {
+    return <ServiceUnavailable retryHref={BASE} />;
+  }
+  const filtered = hasFilters(params);
+  const agentKeys = agents.kind === 'ok' ? agents.data.items.map((agent) => agent.key) : [];
+  const fields: FilterField[] = [
+    { name: 'tipo', label: 'Evento', allLabel: 'Tutti gli eventi', value: params.filters.tipo ?? '', options: AUDIT_KINDS.map((kind) => ({ value: kind, label: AUDIT_KIND[kind] })) },
+    { name: 'esito', label: 'Esito', allLabel: 'Tutti gli esiti', value: params.filters.esito ?? '', options: DECISION_OUTCOMES.map((outcome) => ({ value: outcome, label: OUTCOME[outcome].label })) },
+    {
+      name: 'regola',
+      label: 'Regola',
+      allLabel: 'Tutte le regole',
+      value: params.filters.regola ?? '',
+      options: [...DENY_RULE_CODES, 'ALLOWED', 'APPROVAL_REQUIRED'].map((code) => ({ value: code, label: code })),
+    },
+    {
+      name: 'agente',
+      label: 'Agente',
+      allLabel: 'Tutti gli agenti',
+      value: params.filters.agente ?? '',
+      options: [...new Set([...agentKeys, ...(params.filters.agente ? [params.filters.agente] : [])])].map((key) => ({ value: key, label: key })),
+    },
+    { name: 'operazione', label: 'Operazione', allLabel: 'Tutte le operazioni', value: params.filters.operazione ?? '', options: OPERATIONS.map((o) => ({ value: o.type, label: o.label })) },
+  ];
+
+  return (
+    <SettingsFrame
+      tab="audit"
+      title="Audit"
+      meta={result.kind === 'ok' ? <span>{countLabel(result.data.total, 'evento', 'eventi')}{filtered ? ' con i filtri scelti' : ''}</span> : undefined}
+    >
+      <Notice tone="info">
+        Sola lettura e sola aggiunta: decisioni del Governor, esiti delle azioni, modifiche della policy (anche quelle rifiutate)
+        e arresti di emergenza, dal più recente. Per ogni rifiuto c&apos;è la regola in parole e il suo codice.
+      </Notice>
+      <Card>
+        <div className="ui-toolbar">
+          <FilterForm
+            action={BASE}
+            fields={fields}
+            resetHref={BASE}
+            active={filtered}
+            label="Filtri dell'audit"
+            keep={params.filters.azione ? { azione: params.filters.azione } : {}}
+          />
+          {params.filters.azione && (
+            <p className="ui-page-meta">
+              <span>
+                Solo gli eventi dell&apos;azione <Link href={`/impostazioni/registro/${params.filters.azione}`}>{params.filters.azione}</Link>
+              </span>
+              <ButtonLink href={listHref(BASE, params, { filters: { azione: undefined } })} size="sm" variant="ghost">
+                Togli il filtro per azione
+              </ButtonLink>
+            </p>
+          )}
+        </div>
+        {result.kind === 'error' ? (
+          <Notice tone="error">{result.message}</Notice>
+        ) : result.data.items.length === 0 ? (
+          <EmptyState icon={<NoteIcon size={26} />} title={filtered ? 'Nessun evento con questi filtri' : 'Nessun evento'}>
+            {filtered ? 'Prova a togliere qualche filtro.' : 'Gli eventi compaiono qui man mano che il sistema e tu agite.'}
+          </EmptyState>
+        ) : (
+          <AuditTable data={result.data} params={params} />
+        )}
+      </Card>
+    </SettingsFrame>
+  );
+}
+
+/** Dettagli registrati che servono a capire l'evento, in parole (il resto resta nel database). */
+function eventDetails(event: AuditEventResponse) {
+  const details = event.details;
+  const parts: string[] = [];
+  if (event.policyVersion !== null) parts.push(`Policy v${event.policyVersion}`);
+  if (Array.isArray(details.changes)) {
+    const changes = details.changes.filter((change): change is string => typeof change === 'string');
+    if (changes.length > 0) parts.push(changes.join('; '));
+  }
+  if (typeof details.uncertainActions === 'number') parts.push(countLabel(details.uncertainActions, 'azione incerta', 'azioni incerte'));
+  if (typeof details.status === 'string') parts.push(`Stato ${details.status}`);
+  return parts.join(' · ');
+}
+
+const COLUMNS: ReadonlyArray<Column<AuditEventResponse>> = [
+  {
+    header: 'Quando',
+    primary: true,
+    cell: (event) => (
+      <span className="gov-when">
+        <span>{formatDateTime(event.createdAt)}</span>
+        <span className="gov-when-kind">{AUDIT_KIND[event.kind] ?? event.kind}</span>
+      </span>
+    ),
+  },
+  { header: 'Esito', cell: (event) => (event.outcome ? <OutcomePill outcome={event.outcome} /> : '—') },
+  {
+    header: 'Chi',
+    cell: (event) => (event.agentKey ? `${ACTOR_KIND[event.actorKind] ?? event.actorKind} ${event.agentKey}` : (ACTOR_KIND[event.actorKind] ?? event.actorKind)),
+  },
+  { header: 'Operazione', cell: (event) => <OperationName type={event.operationType} /> },
+  { header: 'Livello', cell: (event) => (event.riskLevel ? <LevelPill level={event.riskLevel} /> : '—') },
+  { header: 'Regola', cell: (event) => <RuleText code={event.ruleCode} /> },
+  {
+    header: 'Motivo e dettagli',
+    cell: (event) => (
+      <span className="gov-reason">
+        {event.reason && <span>{event.reason}</span>}
+        {eventDetails(event) && <span className="gov-reason-detail">{eventDetails(event)}</span>}
+        {event.ledgerId && <Link href={`/impostazioni/registro/${event.ledgerId}`}>Azione nel registro</Link>}
+        {!event.reason && !eventDetails(event) && !event.ledgerId && '—'}
+      </span>
+    ),
+  },
+];
+
+function AuditTable({ data, params }: { data: ListResponse<AuditEventResponse>; params: ListParams }) {
+  const summary = pageSummary(data.total, params.page, data.items.length);
+  return (
+    <>
+      <DataTable rows={data.items} columns={COLUMNS} rowKey={(event) => event.id} caption="Eventi dell'audit, dal più recente" />
+      <Pagination
+        {...summary}
+        prevHref={summary.page > 1 ? listHref(BASE, params, { page: summary.page - 1 }) : null}
+        nextHref={summary.page < summary.pages ? listHref(BASE, params, { page: summary.page + 1 }) : null}
+      />
+    </>
+  );
+}

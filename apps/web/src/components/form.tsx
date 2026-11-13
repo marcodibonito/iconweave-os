@@ -37,6 +37,8 @@ export interface ConfirmText {
   title: string;
   message: string;
   confirmLabel: string;
+  /** Conferma di un'azione grave (arresto di emergenza): pulsante rosso. */
+  danger?: boolean;
 }
 
 interface ActionFormProps {
@@ -139,7 +141,7 @@ export function ActionForm({ action, spec, confirm, label, initialState = IDLE, 
                 <button type="button" className="ui-button ui-button-secondary" onClick={() => confirmRef.current?.close()}>
                   Annulla
                 </button>
-                <button type="button" className="ui-button ui-button-primary" onClick={onConfirm}>
+                <button type="button" className={cx('ui-button', confirm.danger ? 'ui-button-danger' : 'ui-button-primary')} onClick={onConfirm}>
                   {confirm.confirmLabel}
                 </button>
               </div>
@@ -412,7 +414,7 @@ export function SubmitButton({
 }: {
   children: ReactNode;
   pendingLabel?: string;
-  variant?: 'primary' | 'secondary' | 'ghost';
+  variant?: 'primary' | 'secondary' | 'ghost' | 'danger';
   size?: 'md' | 'sm';
 }) {
   const { pending } = useContext(FormContext);
@@ -450,7 +452,7 @@ export function DialogButton({
   label: string;
   title: string;
   description?: string;
-  variant?: 'primary' | 'secondary' | 'ghost';
+  variant?: 'primary' | 'secondary' | 'ghost' | 'danger';
   size?: 'md' | 'sm';
   children: ReactNode;
 }) {
