@@ -1,0 +1,62 @@
+// Letture e scritture verso l'API dal server di Next.js (pagine e Server Actions), con il cookie del browser.
+// Regole: 401 ⇒ ritorno a /login; rete, timeout o risposta che non viene dall'API ⇒ "non raggiungibile",
+// mai un'eccezione e mai una pagina d'errore 500.
+import { redirect } from 'next/navigation';
+import { apiWithSession } from './api';
+import { type ApiErrorOptions, type FormState, fromApiError, unreachableState } from './form-state';
+
+export type ApiRead<T> =
+  | { kind: 'ok'; data: T }
+  | { kind: 'not-found' }
+  | { kind: 'unreachable' }
+  | { kind: 'error'; message: string };
+
+async function readJson(response: Response): Promise<unknown> {
+  try {
+    return await response.json();
+  } catch {
+    return undefined;
+  }
+}
+
+/** Lettura per una pagina. Il corpo è quello dei contratti: l'API è nostra e la sua risposta fa fede. */
+export async function apiGet<T>(path: string): Promise<ApiRead<T>> {
+  let response: Response;
+  try {
+    response = await apiWithSession(path);
+  } catch {
+    return { kind: 'unreachable' };
+  }
+  if (response.status === 401) redirect('/login');
+  const body = await readJson(response);
+  if (response.ok && body !== undefined) return { kind: 'ok', data: body as T };
+  if (response.status === 404 && body !== undefined) return { kind: 'not-found' };
+  const message = typeof body === 'object' && body !== null && 'message' in body && typeof body.message === 'string' ? body.message : null;
+  if (message === null || response.status >= 500) return { kind: 'unreachable' };
+  return { kind: 'error', message };
+}
+
+export type ApiWrite<T> = { ok: true; data: T } | { ok: false; state: FormState };
+
+/** Scrittura da una Server Action: errore dell'API ⇒ stato del modulo con gli errori di campo. */
+export async function apiSend<T>(
+  path: string,
+  method: 'POST' | 'PATCH',
+  body: unknown,
+  options: ApiErrorOptions,
+): Promise<ApiWrite<T>> {
+  let response: Response;
+  try {
+    response = await apiWithSession(path, {
+      method,
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+  } catch {
+    return { ok: false, state: unreachableState() };
+  }
+  if (response.status === 401) redirect('/login');
+  const data = await readJson(response);
+  if (response.ok && data !== undefined) return { ok: true, data: data as T };
+  return { ok: false, state: fromApiError(response.status, data, options) };
+}

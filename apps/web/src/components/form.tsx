@@ -1,0 +1,515 @@
+'use client';
+
+// Moduli condivisi: invio a una Server Action, controllo preventivo con lo schema dei contratti, errori accanto
+// ai campi e in cima al modulo, conferma per le azioni che non si annullano, finestre di dialogo.
+// Lo stile sta in globals.css (classi "ui-"). Nessuna regola di dominio qui.
+import {
+  createContext,
+  type FormEvent,
+  type ReactNode,
+  useContext,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  useTransition,
+} from 'react';
+import { FORM_SPECS, type FormSpecName, prepare } from '../lib/crm-forms';
+import { type FormState, IDLE } from '../lib/form-state';
+import { UNREACHABLE_MESSAGE } from '../lib/unreachable';
+
+const cx = (...names: Array<string | false | undefined>): string => names.filter(Boolean).join(' ');
+
+interface FormContextValue {
+  state: FormState;
+  pending: boolean;
+}
+
+const FormContext = createContext<FormContextValue>({ state: IDLE, pending: false });
+
+/** Finestra di dialogo che contiene il modulo: si chiude dopo un invio riuscito. */
+const DialogContext = createContext<{ close: () => void } | null>(null);
+
+export type ServerFormAction = (form: FormData) => Promise<FormState | undefined>;
+
+export interface ConfirmText {
+  title: string;
+  message: string;
+  confirmLabel: string;
+}
+
+interface ActionFormProps {
+  action: ServerFormAction;
+  /** Modulo dei contratti con cui controllare i campi prima dell'invio. */
+  spec?: FormSpecName;
+  /** Chiede conferma prima di inviare (azioni che non si annullano). */
+  confirm?: ConfirmText;
+  /** Etichetta accessibile del modulo. */
+  label?: string;
+  /** Stato iniziale (per la pagina di anteprima dello stile). */
+  initialState?: FormState;
+  className?: string;
+  children: ReactNode;
+}
+
+/**
+ * Modulo inviato a una Server Action. Prima dell'invio controlla i campi con lo schema dei contratti (se indicato);
+ * dopo, mostra gli errori dell'API. Con un errore il fuoco va al primo campo da correggere, oppure al messaggio
+ * in cima; i valori scritti restano (il modulo non si svuota).
+ */
+export function ActionForm({ action, spec, confirm, label, initialState = IDLE, className, children }: ActionFormProps) {
+  const [state, setState] = useState<FormState>(initialState);
+  const [pending, startTransition] = useTransition();
+  const formRef = useRef<HTMLFormElement>(null);
+  const confirmRef = useRef<HTMLDialogElement>(null);
+  const waiting = useRef<FormData | null>(null);
+  const dialog = useContext(DialogContext);
+  const [attempt, setAttempt] = useState(0);
+  const titleId = useId();
+
+  // Dopo un errore: fuoco sul primo campo da correggere, altrimenti sul messaggio in cima.
+  useEffect(() => {
+    if (attempt === 0 || state.status !== 'error' || !formRef.current) return;
+    const target =
+      formRef.current.querySelector<HTMLElement>('[aria-invalid="true"]') ??
+      formRef.current.querySelector<HTMLElement>('.ui-form-error');
+    target?.focus();
+  }, [state, attempt]);
+
+  function run(data: FormData) {
+    startTransition(async () => {
+      let next: FormState;
+      try {
+        next = (await action(data)) ?? IDLE;
+      } catch (error) {
+        // Il reindirizzamento di Next.js (redirect) non arriva qui; un guasto di rete sì.
+        if (error instanceof Error && 'digest' in error) throw error;
+        next = { status: 'error', formError: UNREACHABLE_MESSAGE, fieldErrors: {} };
+      }
+      setState(next);
+      setAttempt((value) => value + 1);
+      if (next.status === 'success') {
+        formRef.current?.reset();
+        dialog?.close();
+      }
+    });
+  }
+
+  function onSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (pending) return;
+    const data = new FormData(event.currentTarget);
+    if (spec) {
+      const checked = prepare<unknown>(FORM_SPECS[spec], data);
+      if (!checked.ok) {
+        setState(checked.state);
+        setAttempt((value) => value + 1);
+        return;
+      }
+    }
+    if (confirm) {
+      waiting.current = data;
+      confirmRef.current?.showModal();
+      return;
+    }
+    run(data);
+  }
+
+  function onConfirm() {
+    confirmRef.current?.close();
+    const data = waiting.current;
+    waiting.current = null;
+    if (data) run(data);
+  }
+
+  return (
+    <FormContext.Provider value={{ state, pending }}>
+      <form ref={formRef} className={cx('ui-form', className)} onSubmit={onSubmit} aria-label={label} aria-busy={pending} noValidate>
+        <FormMessages />
+        {children}
+        {confirm && (
+          <dialog ref={confirmRef} className="ui-dialog" aria-labelledby={titleId}>
+            <div className="ui-dialog-body">
+              <h2 id={titleId} className="ui-dialog-title">
+                {confirm.title}
+              </h2>
+              <p className="ui-dialog-text">{confirm.message}</p>
+              <div className="ui-dialog-actions">
+                <button type="button" className="ui-button ui-button-secondary" onClick={() => confirmRef.current?.close()}>
+                  Annulla
+                </button>
+                <button type="button" className="ui-button ui-button-primary" onClick={onConfirm}>
+                  {confirm.confirmLabel}
+                </button>
+              </div>
+            </div>
+          </dialog>
+        )}
+      </form>
+    </FormContext.Provider>
+  );
+}
+
+/** Errore generale in cima al modulo, oppure conferma dopo un invio riuscito. */
+function FormMessages() {
+  const { state } = useContext(FormContext);
+  const fieldCount = Object.keys(state.fieldErrors).length;
+  if (state.status === 'success' && state.message) {
+    return (
+      <p className="ui-form-success" role="status">
+        {state.message}
+      </p>
+    );
+  }
+  if (state.status !== 'error') return null;
+  if (!state.formError) {
+    // Solo errori di campo: un riepilogo annunciato, i dettagli accanto ai campi.
+    return (
+      <p className="sr-only" role="alert">
+        {fieldCount === 1 ? 'Un campo da correggere.' : `${fieldCount} campi da correggere.`}
+      </p>
+    );
+  }
+  return (
+    <div className="ui-form-error" role="alert" tabIndex={-1}>
+      <p>{state.formError}</p>
+      {state.formErrorDetails && (
+        <ul>
+          {state.formErrorDetails.map((detail) => (
+            <li key={detail}>{detail}</li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+// ——— Campi ———
+
+interface FieldBase {
+  name: string;
+  label: string;
+  /** Suggerimento sotto il campo. */
+  hint?: string;
+  required?: boolean;
+  /** Occupa tutta la larghezza della griglia del modulo. */
+  wide?: boolean;
+}
+
+function useField(name: string) {
+  const { state } = useContext(FormContext);
+  const id = useId();
+  const error = state.fieldErrors[name];
+  return { id, error, hintId: `${id}-hint`, errorId: `${id}-error` };
+}
+
+function describedBy(hint: string | undefined, hintId: string, error: string | undefined, errorId: string): string | undefined {
+  const ids = [hint ? hintId : '', error ? errorId : ''].filter(Boolean).join(' ');
+  return ids || undefined;
+}
+
+function FieldFrame({
+  id,
+  label,
+  required,
+  hint,
+  hintId,
+  error,
+  errorId,
+  wide,
+  children,
+}: {
+  id: string;
+  label: string;
+  required: boolean | undefined;
+  hint: string | undefined;
+  hintId: string;
+  error: string | undefined;
+  errorId: string;
+  wide: boolean | undefined;
+  children: ReactNode;
+}) {
+  return (
+    <div className={cx('ui-field', wide && 'ui-field-wide')}>
+      <label htmlFor={id} className="ui-label">
+        {label}
+        {required && (
+          <span className="ui-required" aria-hidden="true">
+            {' '}
+            *
+          </span>
+        )}
+      </label>
+      {children}
+      {hint && (
+        <p id={hintId} className="ui-hint">
+          {hint}
+        </p>
+      )}
+      {error && (
+        <p id={errorId} className="ui-field-error">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+interface TextFieldProps extends FieldBase {
+  type?: 'text' | 'email' | 'tel' | 'date' | 'datetime-local' | 'search';
+  defaultValue?: string | null;
+  autoComplete?: string;
+  inputMode?: 'text' | 'numeric' | 'decimal' | 'email' | 'tel';
+  placeholder?: string;
+  maxLength?: number;
+  autoFocus?: boolean;
+}
+
+export function TextField({ name, label, hint, required, wide, type = 'text', defaultValue, ...rest }: TextFieldProps) {
+  const { id, error, hintId, errorId } = useField(name);
+  return (
+    <FieldFrame id={id} label={label} required={required} hint={hint} hintId={hintId} error={error} errorId={errorId} wide={wide}>
+      <input
+        id={id}
+        name={name}
+        type={type}
+        className="ui-input"
+        defaultValue={defaultValue ?? ''}
+        aria-required={required || undefined}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={describedBy(hint, hintId, error, errorId)}
+        {...rest}
+      />
+    </FieldFrame>
+  );
+}
+
+export function TextAreaField({
+  name,
+  label,
+  hint,
+  required,
+  wide = true,
+  defaultValue,
+  rows = 4,
+  maxLength,
+}: FieldBase & { defaultValue?: string | null; rows?: number; maxLength?: number }) {
+  const { id, error, hintId, errorId } = useField(name);
+  return (
+    <FieldFrame id={id} label={label} required={required} hint={hint} hintId={hintId} error={error} errorId={errorId} wide={wide}>
+      <textarea
+        id={id}
+        name={name}
+        rows={rows}
+        maxLength={maxLength}
+        className="ui-input ui-textarea"
+        defaultValue={defaultValue ?? ''}
+        aria-required={required || undefined}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={describedBy(hint, hintId, error, errorId)}
+      />
+    </FieldFrame>
+  );
+}
+
+export interface Option {
+  value: string;
+  label: string;
+}
+
+export function SelectField({
+  name,
+  label,
+  hint,
+  required,
+  wide,
+  options,
+  defaultValue,
+  placeholder,
+}: FieldBase & { options: readonly Option[]; defaultValue?: string | null; placeholder?: string }) {
+  const { id, error, hintId, errorId } = useField(name);
+  return (
+    <FieldFrame id={id} label={label} required={required} hint={hint} hintId={hintId} error={error} errorId={errorId} wide={wide}>
+      <select
+        id={id}
+        name={name}
+        className="ui-input ui-select"
+        defaultValue={defaultValue ?? ''}
+        aria-required={required || undefined}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={describedBy(hint, hintId, error, errorId)}
+      >
+        {placeholder !== undefined && <option value="">{placeholder}</option>}
+        {options.map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.label}
+          </option>
+        ))}
+      </select>
+    </FieldFrame>
+  );
+}
+
+export function CheckboxField({
+  name,
+  label,
+  hint,
+  defaultChecked,
+  onChange,
+}: {
+  name: string;
+  label: string;
+  hint?: string;
+  defaultChecked?: boolean;
+  onChange?: (checked: boolean) => void;
+}) {
+  const { id, error, hintId, errorId } = useField(name);
+  return (
+    <div className="ui-field ui-field-wide">
+      <span className="ui-checkbox">
+        <input
+          id={id}
+          name={name}
+          type="checkbox"
+          defaultChecked={defaultChecked}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={describedBy(hint, hintId, error, errorId)}
+          onChange={onChange ? (event) => onChange(event.currentTarget.checked) : undefined}
+        />
+        <label htmlFor={id}>{label}</label>
+      </span>
+      {hint && (
+        <p id={hintId} className="ui-hint">
+          {hint}
+        </p>
+      )}
+      {error && (
+        <p id={errorId} className="ui-field-error">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** Gruppo di campi con un titolo (per esempio "Dati fiscali"). */
+export function FieldGroup({ legend, children }: { legend: string; children: ReactNode }) {
+  return (
+    <fieldset className="ui-fieldset">
+      <legend className="ui-legend">{legend}</legend>
+      <div className="ui-form-grid">{children}</div>
+    </fieldset>
+  );
+}
+
+/** Pulsante d'invio: disattivato e con il testo di attesa mentre la richiesta è in corso. */
+export function SubmitButton({
+  children,
+  pendingLabel = 'Salvataggio…',
+  variant = 'primary',
+  size = 'md',
+}: {
+  children: ReactNode;
+  pendingLabel?: string;
+  variant?: 'primary' | 'secondary' | 'ghost';
+  size?: 'md' | 'sm';
+}) {
+  const { pending } = useContext(FormContext);
+  return (
+    <button
+      type="submit"
+      className={cx('ui-button', `ui-button-${variant}`, size === 'sm' && 'ui-button-sm')}
+      disabled={pending}
+      aria-busy={pending || undefined}
+    >
+      {pending ? pendingLabel : children}
+    </button>
+  );
+}
+
+/** Riga dei pulsanti in fondo al modulo. */
+export function FormActions({ children }: { children: ReactNode }) {
+  return <div className="ui-form-actions">{children}</div>;
+}
+
+// ——— Finestra di dialogo ———
+
+/**
+ * Pulsante che apre una finestra di dialogo modale (elemento <dialog>: fuoco trattenuto, Esc per chiudere).
+ * Un modulo dentro la finestra la chiude da sé dopo un invio riuscito.
+ */
+export function DialogButton({
+  label,
+  title,
+  description,
+  variant = 'secondary',
+  size = 'sm',
+  children,
+}: {
+  label: string;
+  title: string;
+  description?: string;
+  variant?: 'primary' | 'secondary' | 'ghost';
+  size?: 'md' | 'sm';
+  children: ReactNode;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+  const textId = useId();
+  // Il contenuto si monta a ogni apertura: il modulo riparte pulito, senza errori vecchi.
+  const [open, setOpen] = useState(false);
+  const [round, setRound] = useState(0);
+
+  function show() {
+    setRound((value) => value + 1);
+    setOpen(true);
+    ref.current?.showModal();
+  }
+
+  function close() {
+    ref.current?.close();
+  }
+
+  return (
+    <>
+      <button type="button" className={cx('ui-button', `ui-button-${variant}`, size === 'sm' && 'ui-button-sm')} onClick={show} aria-haspopup="dialog">
+        {label}
+      </button>
+      <dialog
+        ref={ref}
+        className="ui-dialog"
+        aria-labelledby={titleId}
+        aria-describedby={description ? textId : undefined}
+        onClose={() => setOpen(false)}
+      >
+        <div className="ui-dialog-body">
+          <div className="ui-dialog-head">
+            <h2 id={titleId} className="ui-dialog-title">
+              {title}
+            </h2>
+            <button type="button" className="ui-icon-button" onClick={close} aria-label="Chiudi">
+              <span aria-hidden="true">×</span>
+            </button>
+          </div>
+          {description && (
+            <p id={textId} className="ui-dialog-text">
+              {description}
+            </p>
+          )}
+          <DialogContext.Provider value={{ close }}>{open && <div key={round}>{children}</div>}</DialogContext.Provider>
+        </div>
+      </dialog>
+    </>
+  );
+}
+
+/** Pulsante "Annulla" che chiude la finestra di dialogo in cui si trova. */
+export function DialogCancel({ children = 'Annulla' }: { children?: ReactNode }) {
+  const dialog = useContext(DialogContext);
+  if (!dialog) return null;
+  return (
+    <button type="button" className="ui-button ui-button-secondary" onClick={dialog.close}>
+      {children}
+    </button>
+  );
+}

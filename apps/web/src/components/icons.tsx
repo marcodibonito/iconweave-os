@@ -140,3 +140,27 @@ export const ClockIcon = (props: IconProps) => (
     <path d="M12 7.5V12l3 2" />
   </Svg>
 );
+
+/** Fornitori: un pacco. */
+export const SupplierIcon = (props: IconProps) => (
+  <Svg {...props}>
+    <path d="M12 3.5 19.5 7.5v9L12 20.5l-7.5-4v-9z" />
+    <path d="M4.5 7.5 12 11.5l7.5-4M12 11.5v9M8.2 5.5l7.5 4" />
+  </Svg>
+);
+
+/** CRM: imbuto delle trattative. */
+export const FunnelIcon = (props: IconProps) => (
+  <Svg {...props}>
+    <path d="M4 5h16l-6 7.5V19l-4 1.5v-8z" />
+  </Svg>
+);
+
+/** Agente di vendita: un tesserino. */
+export const BadgeIcon = (props: IconProps) => (
+  <Svg {...props}>
+    <rect x="5" y="3.5" width="14" height="17" rx="2.5" />
+    <circle cx="12" cy="10" r="2.6" />
+    <path d="M8.2 17c.6-1.9 2-2.9 3.8-2.9s3.2 1 3.8 2.9M10 3.5v2h4v-2" />
+  </Svg>
+);

@@ -32,9 +32,15 @@ risposte stanno in `packages/contracts`, compilato in `dist` come `packages/data
 `/login` in due passi e la pagina iniziale protetta. Il worker si collega al database, senza coda. L'interfaccia legge dal `.env` della radice solo `PORT` e `API_URL` (mai i
 segreti) e, se l'API non risponde, mostra "Servizio non raggiungibile" invece di un errore. L'interfaccia ha lo stile
 dell'immagine di riferimento: variabili e componenti condivisi in `apps/web/src/components/` e `globals.css`,
-struttura con barra laterale, intestazione e barra in basso, sezioni Calendario, Scadenze, Clienti, Fatture e
-Impostazioni con stato vuoto "In arrivo", e la pagina `/anteprima-stile` (solo in sviluppo, dati dimostrativi) per
-confrontare lo stile con il riferimento. Prove: 135 senza database (contratti 36, API 45, interfaccia 54), 171 su PostgreSQL reale. Tutto il resto indicato qui
+struttura con barra laterale, intestazione e barra in basso, sezioni Calendario, Scadenze, Fatture e Impostazioni
+con stato vuoto "In arrivo", e la pagina `/anteprima-stile` (solo in sviluppo, dati dimostrativi) per confrontare lo
+stile con il riferimento. Anagrafiche e CRM hanno le loro pagine: `/clienti` (elenco con ricerca, filtro e pagine,
+scheda con referenti e trattative, inserimento e modifica), `/fornitori` (con gli agenti di vendita distinti) e
+`/crm` (lead: qualifica, scarto con motivo, conversione; trattative: offerte a versioni, stato dell'offerta secondo
+`PROPOSAL_TRANSITIONS`, chiusura vinta o persa); la Home mostra clienti e CRM con dati veri. I moduli inviano con
+Server Actions che chiamano l'API inoltrando il cookie, dopo il controllo con gli schemi di `@iconweave/contracts`;
+gli errori dell'API con `field` compaiono accanto al campo, le azioni che non si annullano chiedono conferma.
+Prove: 183 senza database (contratti 36, API 45, interfaccia 102), 171 su PostgreSQL reale. Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

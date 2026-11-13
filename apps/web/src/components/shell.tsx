@@ -5,14 +5,16 @@ import {
   CalendarIcon,
   ClientsIcon,
   DeadlineIcon,
+  FunnelIcon,
   HomeIcon,
   InvoiceIcon,
   SettingsIcon,
+  SupplierIcon,
 } from './icons';
 import { TodayTile } from './live-header';
 import { IconTile, type Tone } from './ui';
 
-export type Section = 'home' | 'calendario' | 'scadenze' | 'clienti' | 'fatture' | 'impostazioni';
+export type Section = 'home' | 'calendario' | 'scadenze' | 'clienti' | 'fornitori' | 'crm' | 'fatture' | 'impostazioni';
 
 interface NavItem {
   key: Section;
@@ -27,6 +29,8 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { key: 'calendario', href: '/calendario', label: 'Calendario', Icon: CalendarIcon },
   { key: 'scadenze', href: '/scadenze', label: 'Scadenze', Icon: DeadlineIcon },
   { key: 'clienti', href: '/clienti', label: 'Clienti', Icon: ClientsIcon },
+  { key: 'fornitori', href: '/fornitori', label: 'Fornitori', Icon: SupplierIcon },
+  { key: 'crm', href: '/crm', label: 'CRM', Icon: FunnelIcon },
   { key: 'fatture', href: '/fatture', label: 'Fatture', Icon: InvoiceIcon },
 ];
 
@@ -47,13 +51,17 @@ function NavLink({ item, active }: { item: NavItem; active: boolean }) {
   );
 }
 
-/** Scorciatoie della barra in basso: riquadri colorati come nel riferimento. */
+/**
+ * Scorciatoie della barra in basso: riquadri colorati come nel riferimento. Sono cinque, non tutte le voci:
+ * con otto riquadri la barra non sta in uno schermo di 380 px. Restano quelle d'uso quotidiano (Home, Clienti,
+ * CRM, Calendario, Scadenze); Fornitori, Fatture e Impostazioni sono nella barra laterale.
+ */
 const DOCK: ReadonlyArray<{ href: string; label: string; tone: Tone; icon: ReactNode }> = [
   { href: '/', label: 'Home', tone: 'blue', icon: <HomeIcon size={26} /> },
   { href: '/clienti', label: 'Clienti', tone: 'violet', icon: <ClientsIcon size={26} /> },
+  { href: '/crm', label: 'CRM', tone: 'pink', icon: <FunnelIcon size={26} /> },
   { href: '/calendario', label: 'Calendario', tone: 'blue', icon: <TodayTile /> },
   { href: '/scadenze', label: 'Scadenze', tone: 'orange', icon: <DeadlineIcon size={26} /> },
-  { href: '/fatture', label: 'Fatture', tone: 'green', icon: <InvoiceIcon size={26} /> },
 ];
 
 function Dock() {

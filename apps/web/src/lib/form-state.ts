@@ -1,0 +1,110 @@
+// Esito dell'invio di un modulo e traduzione degli errori (dello schema o dell'API) in errori di campo.
+// Logica pura, senza Next.js: provata in form-state.test.ts.
+import { UNREACHABLE_MESSAGE } from './unreachable';
+
+/** Stato di un modulo dopo un invio. `fieldErrors` usa i nomi dei campi del modulo (per esempio "client.vatNumber"). */
+export interface FormState {
+  status: 'idle' | 'error' | 'success';
+  /** Errore generale, mostrato in cima al modulo. */
+  formError?: string;
+  /** Dettagli dell'errore generale (per esempio i problemi elencati dall'API). */
+  formErrorDetails?: string[];
+  fieldErrors: Record<string, string>;
+  /** Messaggio di conferma dopo un invio riuscito. */
+  message?: string;
+}
+
+export const IDLE: FormState = { status: 'idle', fieldErrors: {} };
+
+export const success = (message?: string): FormState =>
+  message === undefined ? { status: 'success', fieldErrors: {} } : { status: 'success', fieldErrors: {}, message };
+
+export const formError = (message: string, details?: string[]): FormState =>
+  details && details.length > 0
+    ? { status: 'error', formError: message, formErrorDetails: details, fieldErrors: {} }
+    : { status: 'error', formError: message, fieldErrors: {} };
+
+/** Errore imprevisto dell'API (500 senza codice): mai la pagina d'errore di Next.js. */
+export const UNEXPECTED_MESSAGE = "L'API ha risposto con un errore imprevisto: riprova. Se si ripete, controlla i log dell'API.";
+
+export const unreachableState = (): FormState => formError(UNREACHABLE_MESSAGE);
+
+/** Un problema di validazione come lo descrive Zod (basta la forma: l'interfaccia non dipende da Zod). */
+export interface SchemaIssue {
+  readonly path: ReadonlyArray<PropertyKey>;
+  readonly message: string;
+}
+
+/**
+ * Problemi dello schema dei contratti ⇒ errori di campo. Il percorso diventa il nome del campo ("client.vatNumber");
+ * un problema senza percorso, o su un campo che il modulo non mostra, va in cima al modulo.
+ * Per ogni campo resta il primo messaggio.
+ */
+export function fromSchemaIssues(issues: ReadonlyArray<SchemaIssue>, fields: readonly string[]): FormState {
+  const fieldErrors: Record<string, string> = {};
+  const general: string[] = [];
+  for (const issue of issues) {
+    const name = issue.path.map(String).join('.');
+    if (name && fields.includes(name)) {
+      if (!(name in fieldErrors)) fieldErrors[name] = issue.message;
+    } else if (!general.includes(issue.message)) {
+      general.push(issue.message);
+    }
+  }
+  const state: FormState = { status: 'error', fieldErrors };
+  if (general.length === 1) state.formError = general[0];
+  if (general.length > 1) {
+    state.formError = 'Controlla i dati del modulo.';
+    state.formErrorDetails = general;
+  }
+  return state;
+}
+
+/** Corpo d'errore dell'API (`ErrorResponse` dei contratti), letto senza fidarsi della forma. */
+interface ApiErrorBody {
+  message: string;
+  code?: string;
+  field?: string;
+  issues?: string[];
+}
+
+function readErrorBody(body: unknown): ApiErrorBody | null {
+  if (typeof body !== 'object' || body === null) return null;
+  const record = body as Record<string, unknown>;
+  if (typeof record.message !== 'string') return null;
+  const result: ApiErrorBody = { message: record.message };
+  if (typeof record.code === 'string') result.code = record.code;
+  if (typeof record.field === 'string') result.field = record.field;
+  if (Array.isArray(record.issues)) result.issues = record.issues.filter((issue): issue is string => typeof issue === 'string');
+  return result;
+}
+
+export interface ApiErrorOptions {
+  /** Campi del modulo: un errore su un campo che non c'è va in cima al modulo. */
+  fields: readonly string[];
+  /** Nome del campo del modulo che corrisponde al campo indicato dall'API (per esempio "vatNumber" → "client.vatNumber"). */
+  mapField?: (field: string) => string;
+}
+
+/**
+ * Risposta d'errore dell'API ⇒ stato del modulo.
+ * - con `field` noto al modulo: errore accanto al campo;
+ * - 400 di validazione: messaggio in cima con l'elenco dei problemi (l'API non indica il campo);
+ * - corpo che non viene dall'API: "Servizio non raggiungibile" (il proxy o la rete hanno fallito);
+ * - 5xx senza codice: errore imprevisto, con un messaggio in italiano;
+ * - altrimenti il messaggio dell'API in cima al modulo.
+ */
+export function fromApiError(status: number, body: unknown, options: ApiErrorOptions): FormState {
+  const error = readErrorBody(body);
+  if (!error) return unreachableState();
+  // Errore imprevisto dell'API (il messaggio predefinito di NestJS è in inglese e senza codice).
+  if (status >= 500 && !error.code) return formError(UNEXPECTED_MESSAGE);
+  if (error.field) {
+    const name = options.mapField ? options.mapField(error.field) : error.field;
+    if (options.fields.includes(name)) return { status: 'error', fieldErrors: { [name]: error.message } };
+  }
+  if (error.code === 'REQUEST_INVALID' && error.issues && error.issues.length > 0) {
+    return formError(error.message, error.issues);
+  }
+  return formError(error.message);
+}

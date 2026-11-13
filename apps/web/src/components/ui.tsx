@@ -209,3 +209,236 @@ export function Segmented({ items, active, label }: { items: readonly string[]; 
     </div>
   );
 }
+
+// ——— Intestazione di pagina ———
+
+/**
+ * Intestazione delle pagine di lavoro (elenchi, schede, moduli): ritorno alla sezione, titolo, riga di dettaglio,
+ * etichette e azioni. Al posto del saluto con l'ora, che resta nella Home.
+ */
+export function PageHeader({
+  title,
+  eyebrow,
+  back,
+  meta,
+  actions,
+}: {
+  title: string;
+  /** Sezione o tipo, sopra il titolo. */
+  eyebrow?: string;
+  back?: { href: string; label: string };
+  /** Riga sotto il titolo: etichette, dati brevi. */
+  meta?: ReactNode;
+  actions?: ReactNode;
+}) {
+  return (
+    <header className="ui-page-head">
+      <div className="ui-page-title-block">
+        {back !== undefined && (
+          <Link href={back.href} className="ui-back">
+            <span aria-hidden="true">←</span> {back.label}
+          </Link>
+        )}
+        {eyebrow !== undefined && <p className="ui-eyebrow">{eyebrow}</p>}
+        <h1 className="ui-page-title">{title}</h1>
+        {meta !== undefined && <div className="ui-page-meta">{meta}</div>}
+      </div>
+      {actions !== undefined && <div className="ui-page-actions">{actions}</div>}
+    </header>
+  );
+}
+
+// ——— Avvisi ———
+
+/** Avviso nella pagina: conferma di un'operazione riuscita, oppure errore. */
+export function Notice({ tone = 'success', children }: { tone?: 'success' | 'error' | 'info'; children: ReactNode }) {
+  return (
+    <p className={cx('ui-notice', `ui-notice-${tone}`)} role={tone === 'error' ? 'alert' : 'status'}>
+      {children}
+    </p>
+  );
+}
+
+// ——— Tabella ———
+
+export interface Column<Row> {
+  header: string;
+  cell: (row: Row) => ReactNode;
+  /** Colonna principale: sugli schermi stretti diventa il titolo della riga. */
+  primary?: boolean;
+  /** Allineata a destra (importi). */
+  numeric?: boolean;
+}
+
+/**
+ * Tabella di dati. Sugli schermi stretti ogni riga diventa una scheda con le etichette delle colonne:
+ * la pagina non scorre in orizzontale.
+ */
+export function DataTable<Row>({
+  rows,
+  columns,
+  rowKey,
+  caption,
+}: {
+  rows: readonly Row[];
+  columns: ReadonlyArray<Column<Row>>;
+  rowKey: (row: Row) => string;
+  caption: string;
+}) {
+  return (
+    <div className="ui-table-wrap">
+      <table className="ui-table">
+        <caption className="sr-only">{caption}</caption>
+        <thead>
+          <tr>
+            {columns.map((column) => (
+              <th key={column.header} scope="col" className={cx(column.numeric && 'ui-num')}>
+                {column.header}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={rowKey(row)}>
+              {columns.map((column) =>
+                column.primary ? (
+                  <th key={column.header} scope="row" className="ui-cell-primary">
+                    {column.cell(row)}
+                  </th>
+                ) : (
+                  <td key={column.header} data-label={column.header} className={cx(column.numeric && 'ui-num')}>
+                    {column.cell(row)}
+                  </td>
+                ),
+              )}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+// ——— Paginazione ———
+
+/** Righe mostrate e collegamenti alla pagina precedente e successiva. */
+export function Pagination({
+  from,
+  to,
+  total,
+  page,
+  pages,
+  prevHref,
+  nextHref,
+}: {
+  from: number;
+  to: number;
+  total: number;
+  page: number;
+  pages: number;
+  prevHref: string | null;
+  nextHref: string | null;
+}) {
+  const number = (value: number) => new Intl.NumberFormat('it-IT', { useGrouping: 'always' }).format(value);
+  return (
+    <nav className="ui-pagination" aria-label="Pagine">
+      <p className="ui-pagination-text">
+        {total === 0 ? 'Nessun risultato' : `${number(from)}–${number(to)} di ${number(total)}`}
+        {pages > 1 && <span className="ui-pagination-page"> · pagina {page} di {pages}</span>}
+      </p>
+      <div className="ui-pagination-links">
+        {prevHref ? (
+          <Link href={prevHref} className={buttonClass('secondary', 'sm')} rel="prev">
+            ← Precedente
+          </Link>
+        ) : (
+          <span className={cx(buttonClass('secondary', 'sm'), 'ui-disabled')} aria-disabled="true">
+            ← Precedente
+          </span>
+        )}
+        {nextHref ? (
+          <Link href={nextHref} className={buttonClass('secondary', 'sm')} rel="next">
+            Successiva →
+          </Link>
+        ) : (
+          <span className={cx(buttonClass('secondary', 'sm'), 'ui-disabled')} aria-disabled="true">
+            Successiva →
+          </span>
+        )}
+      </div>
+    </nav>
+  );
+}
+
+// ——— Filtri e ricerca ———
+
+/** Filtri a pillola come collegamenti: il filtro attivo è segnato con aria-current. */
+export function FilterLinks({ label, items }: { label: string; items: ReadonlyArray<{ label: string; href: string; active: boolean }> }) {
+  return (
+    <nav className="ui-segmented" aria-label={label}>
+      {items.map((item) => (
+        <Link key={item.label} href={item.href} className="ui-segment" aria-current={item.active ? 'page' : undefined}>
+          {item.label}
+        </Link>
+      ))}
+    </nav>
+  );
+}
+
+/**
+ * Ricerca testuale: modulo GET semplice (funziona anche senza JavaScript). I filtri attivi restano come campi
+ * nascosti; una nuova ricerca riparte dalla prima pagina.
+ */
+export function SearchBar({
+  action,
+  label,
+  placeholder,
+  value,
+  keep = {},
+}: {
+  action: string;
+  label: string;
+  placeholder?: string;
+  value: string;
+  keep?: Record<string, string>;
+}) {
+  return (
+    <form className="ui-search" action={action} method="get" role="search">
+      <label className="sr-only" htmlFor={`cerca-${action}`}>
+        {label}
+      </label>
+      <input
+        id={`cerca-${action}`}
+        className="ui-input"
+        type="search"
+        name="q"
+        defaultValue={value}
+        placeholder={placeholder}
+        maxLength={200}
+      />
+      {Object.entries(keep).map(([name, keepValue]) => (
+        <input key={name} type="hidden" name={name} value={keepValue} />
+      ))}
+      <button type="submit" className={buttonClass('secondary')}>
+        Cerca
+      </button>
+    </form>
+  );
+}
+
+// ——— Dati di una scheda ———
+
+/** Elenco di dati "etichetta: valore"; i valori mancanti si mostrano come "—". */
+export function DataList({ items }: { items: ReadonlyArray<{ label: string; value: ReactNode }> }) {
+  return (
+    <dl className="ui-dl">
+      {items.map((item) => (
+        <div key={item.label} className="ui-dl-row">
+          <dt>{item.label}</dt>
+          <dd>{item.value === null || item.value === undefined || item.value === '' ? '—' : item.value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
