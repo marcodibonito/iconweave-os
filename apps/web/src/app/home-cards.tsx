@@ -1,10 +1,23 @@
-// Schede della Home con dati veri dell'API: clienti e CRM. Senza dati, stato vuoto con l'azione per iniziare;
+// Schede della Home con dati veri dell'API: calendario con le scadenze, scadenze, clienti e CRM. Senza dati, stato vuoto con l'azione per iniziare;
 // API non raggiungibile, il messaggio dentro la scheda (il resto della Home resta visibile).
-import type { ClientResponse, LeadResponse, ListResponse, OpportunityResponse } from '@iconweave/contracts';
+import {
+  type ClientResponse,
+  type DeadlineResponse,
+  type LeadResponse,
+  type ListResponse,
+  MAX_LIMIT,
+  type OpportunityResponse,
+} from '@iconweave/contracts';
 import Link from 'next/link';
-import { ClientsIcon, FunnelIcon } from '../components/icons';
-import { ButtonLink, Card, EmptyState, IconTile, ItemRow, List, Pill } from '../components/ui';
+import { DeadlineItem, DeadlineList } from '../components/deadlines';
+import { ClientsIcon, DeadlineIcon, FunnelIcon } from '../components/icons';
+import { MiniCalendar } from '../components/mini-calendar';
+import { ButtonLink, Card, EmptyState, IconTile, ItemRow, List, Pill, StatTiles } from '../components/ui';
+import { deadlineDayMarks } from '../lib/accounting-labels';
+import { deadlineSummary } from '../lib/accounting-lookups';
 import { apiGet } from '../lib/api-data';
+import { isoDate, shiftMonth, zonedParts } from '../lib/calendar';
+import { dayHref } from '../lib/deadline-params';
 import { CLIENT_KIND, LEAD_STATUS, leadTitle, OPPORTUNITY_STAGE } from '../lib/crm-labels';
 import { countLabel, formatDateTime, formatOptionalAmount } from '../lib/format';
 import { clientNames } from '../lib/lookups';
@@ -169,6 +182,93 @@ export async function CrmCard({ className }: { className: string }) {
           )}
         </section>
       </div>
+    </Card>
+  );
+}
+
+/** Scadenze: conteggi dell'API e le prossime aperte (le scadute per prime, perché l'API ordina per data). */
+export async function DeadlinesCard({ className }: { className: string }) {
+  const [summary, next] = await Promise.all([
+    deadlineSummary(),
+    apiGet<ListResponse<DeadlineResponse>>(`/deadlines?view=open&limit=${SHOWN}`),
+  ]);
+  const action = <ButtonLink href="/scadenze" size="sm">Apri lo scadenzario</ButtonLink>;
+  if (summary.kind !== 'ok' || next.kind !== 'ok') {
+    return (
+      <Card title="Scadenze" className={className}>
+        <Unreachable />
+      </Card>
+    );
+  }
+  const { counts, today } = summary.data;
+  const open = counts.overdue + counts.due_soon + counts.open;
+  if (open === 0) {
+    return (
+      <Card title="Scadenze" className={className} action={action}>
+        <EmptyState icon={<DeadlineIcon size={26} />} title="Nessuna scadenza aperta">
+          Le scadenze nascono da contratti, abbonamenti e F24, oppure le inserisci a mano nello scadenzario.
+        </EmptyState>
+        <div className="ui-empty-actions">
+          <ButtonLink href="/scadenze" variant="primary">
+            Vai allo scadenzario
+          </ButtonLink>
+        </div>
+      </Card>
+    );
+  }
+  return (
+    <Card title="Scadenze" className={className} action={action}>
+      <StatTiles
+        label="Conteggi dello scadenzario"
+        items={[
+          { label: 'Scadute', value: counts.overdue, href: '/scadenze?vista=overdue', tone: 'danger' },
+          { label: 'In scadenza', value: counts.due_soon, href: '/scadenze?vista=due_soon', tone: 'orange' },
+          { label: 'Aperte', value: open, href: '/scadenze', tone: 'neutral' },
+        ]}
+      />
+      <DeadlineList label="Prossime scadenze">
+        {next.data.items.map((deadline) => (
+          <DeadlineItem key={deadline.id} deadline={deadline} today={today} />
+        ))}
+      </DeadlineList>
+      {next.data.total > next.data.items.length && (
+        <p className="card-note">
+          Le prime {next.data.items.length} di {countLabel(next.data.total, 'scadenza aperta', 'scadenze aperte')}, dalla più vecchia.
+        </p>
+      )}
+    </Card>
+  );
+}
+
+/**
+ * Calendario del mese con i giorni che hanno almeno una scadenza aperta, cliccabili verso lo scadenzario di quel
+ * giorno. Si leggono le aperte dal mese precedente a due mesi avanti (al massimo 100: l'API non ne dà di più).
+ */
+export async function CalendarCard({ className }: { className: string }) {
+  const today = zonedParts(new Date());
+  const from = shiftMonth(today.year, today.month, -1);
+  const to = shiftMonth(today.year, today.month, 3);
+  const fromIso = isoDate({ ...from, day: 1 });
+  const toIso = new Date(Date.UTC(to.year, to.month - 1, 0)).toISOString().slice(0, 10);
+  const result = await apiGet<ListResponse<DeadlineResponse>>(`/deadlines?view=open&from=${fromIso}&to=${toIso}&limit=${MAX_LIMIT}`);
+  const marks = result.kind === 'ok' ? deadlineDayMarks(result.data.items, dayHref) : [];
+  return (
+    <Card title="Calendario" className={className}>
+      <MiniCalendar marks={marks} />
+      {result.kind !== 'ok' ? (
+        <p className="card-note">Scadenze non disponibili: servizio non raggiungibile.</p>
+      ) : marks.length > 0 ? (
+        <p className="cal-legend">
+          <span><i className="cal-legend-overdue" /> Scaduta</span>
+          <span><i className="cal-legend-due" /> In scadenza</span>
+          <span><i /> Aperta</span>
+        </p>
+      ) : (
+        <p className="card-note">Nessuna scadenza aperta in questi mesi. Gli eventi del calendario si collegheranno più avanti.</p>
+      )}
+      {result.kind === 'ok' && result.data.total > result.data.items.length && (
+        <p className="card-note">Segnate le prime {result.data.items.length} scadenze del periodo.</p>
+      )}
     </Card>
   );
 }

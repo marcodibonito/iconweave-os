@@ -14,7 +14,8 @@ import {
   useState,
   useTransition,
 } from 'react';
-import { FORM_SPECS, type FormSpecName, prepare } from '../lib/crm-forms';
+import { prepare } from '../lib/crm-forms';
+import { FORM_SPECS, type FormSpecName } from '../lib/form-specs';
 import { type FormState, IDLE } from '../lib/form-state';
 import { UNREACHABLE_MESSAGE } from '../lib/unreachable';
 

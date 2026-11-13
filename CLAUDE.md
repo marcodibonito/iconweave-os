@@ -28,8 +28,7 @@ tipizzato non genera più le relazioni di Drizzle, che con le chiavi composte us
 NestJS per area: `clients` (con i referenti), `suppliers` (fornitori e agenti umani di vendita), `leads` (con scarto e
 conversione in transazione), `opportunities` (con chiusura e offerte a versioni); l'azienda viene sempre dalla
 sessione, nessun `DELETE`, i doppioni rispondono 409 e i riferimenti inesistenti 422. Con la stessa impostazione
-l'API registra contratti, abbonamenti e F24 inseriti a mano e tiene lo scadenzario (solo API, l'interfaccia non c'è
-ancora): `contracts` (stati e transizioni in `CONTRACT_TRANSITIONS`), `subscriptions` (venduti e acquistati, con
+l'API registra contratti, abbonamenti e F24 inseriti a mano e tiene lo scadenzario: `contracts` (stati e transizioni in `CONTRACT_TRANSITIONS`), `subscriptions` (venduti e acquistati, con
 rinnovo, sospensione, ripresa e disdetta), `tax-payments` (F24 manuali, pagamento con quietanza, annullamento,
 conferma della bozza) e `deadlines` (viste, riepilogo per stato calcolato, scadenze manuali, chiusura con evidenza).
 Le scadenze di contratti, abbonamenti e F24 nascono dal record nella stessa transazione, con regole pure in
@@ -41,15 +40,20 @@ risposte stanno in `packages/contracts`, compilato in `dist` come `packages/data
 `/login` in due passi e la pagina iniziale protetta. Il worker si collega al database, senza coda. L'interfaccia legge dal `.env` della radice solo `PORT` e `API_URL` (mai i
 segreti) e, se l'API non risponde, mostra "Servizio non raggiungibile" invece di un errore. L'interfaccia ha lo stile
 dell'immagine di riferimento: variabili e componenti condivisi in `apps/web/src/components/` e `globals.css`,
-struttura con barra laterale, intestazione e barra in basso, sezioni Calendario, Scadenze, Fatture e Impostazioni
-con stato vuoto "In arrivo", e la pagina `/anteprima-stile` (solo in sviluppo, dati dimostrativi) per confrontare lo
+struttura con barra laterale (voci in tre gruppi: Giornata, Anagrafiche e vendite, Amministrazione), intestazione e
+barra in basso, sezioni Calendario, Fatture e Impostazioni con stato vuoto "In arrivo", e la pagina `/anteprima-stile` (solo in sviluppo, dati dimostrativi) per confrontare lo
 stile con il riferimento. Anagrafiche e CRM hanno le loro pagine: `/clienti` (elenco con ricerca, filtro e pagine,
 scheda con referenti e trattative, inserimento e modifica), `/fornitori` (con gli agenti di vendita distinti) e
 `/crm` (lead: qualifica, scarto con motivo, conversione; trattative: offerte a versioni, stato dell'offerta secondo
-`PROPOSAL_TRANSITIONS`, chiusura vinta o persa); la Home mostra clienti e CRM con dati veri. I moduli inviano con
+`PROPOSAL_TRANSITIONS`, chiusura vinta o persa). Contabilità e scadenze hanno le loro pagine: `/scadenze`
+(conteggi dal riepilogo, viste, filtro per tipo e per giorno, chiusura con evidenza, scadenze manuali), `/contratti`
+(cambi di stato secondo `CONTRACT_TRANSITIONS`), `/abbonamenti` (venduti e acquistati; rinnovo con evidenza,
+sospensione, ripresa, disdetta) e `/f24` (pagamento registrato con data e quietanza, annullamento); stato delle
+scadenze sempre dall'API, ogni scadenza porta al record d'origine. La Home mostra clienti, CRM e scadenze con dati veri
+e il calendario segna i giorni con scadenze aperte, con link allo scadenzario. I moduli inviano con
 Server Actions che chiamano l'API inoltrando il cookie, dopo il controllo con gli schemi di `@iconweave/contracts`;
 gli errori dell'API con `field` compaiono accanto al campo, le azioni che non si annullano chiedono conferma.
-Prove: 197 senza database (contratti 36, API 59, interfaccia 102), 226 su PostgreSQL reale (database 89, API 135,
+Prove: 238 senza database (contratti 36, API 59, interfaccia 143), 226 su PostgreSQL reale (database 89, API 135,
 worker 2). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di

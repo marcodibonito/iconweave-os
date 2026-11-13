@@ -1,4 +1,4 @@
-import type { ClientDetailResponse, ContactResponse, ListResponse, OpportunityResponse } from '@iconweave/contracts';
+import type { ClientDetailResponse, ContactResponse, ContractResponse, ListResponse, OpportunityResponse } from '@iconweave/contracts';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import {
@@ -10,10 +10,11 @@ import {
   SubmitButton,
   TextField,
 } from '../../../components/form';
-import { ClientsIcon, FunnelIcon, PlusIcon } from '../../../components/icons';
+import { ClientsIcon, ContractIcon, FunnelIcon, PlusIcon } from '../../../components/icons';
 import { ButtonLink, Card, type Column, DataList, DataTable, EmptyState, Notice, PageHeader, Pill } from '../../../components/ui';
 import { WorkPage } from '../../../components/work-page';
 import { type ApiRead, apiGet } from '../../../lib/api-data';
+import { CONTRACT_STATUS } from '../../../lib/accounting-labels';
 import { CLIENT_KIND, CLIENT_STATUS, OPPORTUNITY_STAGE, outcomeMessage } from '../../../lib/crm-labels';
 import { formatDate, formatDay, formatOptionalAmount } from '../../../lib/format';
 import type { SearchParams } from '../../../lib/list-params';
@@ -32,9 +33,10 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
   const href = `/clienti/${encodeURIComponent(id)}`;
   const owner = await requireOwner();
   if (!owner) return <ServiceUnavailable retryHref={href} />;
-  const [result, opportunities] = await Promise.all([
+  const [result, opportunities, contracts] = await Promise.all([
     apiGet<ClientDetailResponse>(`/clients/${encodeURIComponent(id)}`),
     apiGet<ListResponse<OpportunityResponse>>(`/opportunities?clientId=${encodeURIComponent(id)}&limit=${OPPORTUNITY_LIMIT}`),
+    apiGet<ListResponse<ContractResponse>>(`/contracts?clientId=${encodeURIComponent(id)}&limit=${OPPORTUNITY_LIMIT}`),
   ]);
   if (result.kind === 'not-found') notFound();
   if (result.kind !== 'ok') return <ServiceUnavailable retryHref={href} />;
@@ -122,6 +124,20 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
           }
         >
           <ClientOpportunities result={opportunities} />
+        </Card>
+
+        <Card
+          title="Contratti"
+          className="span-12"
+          action={
+            client.status === 'active' ? (
+              <ButtonLink href={`/contratti/nuovo?cliente=${encodeURIComponent(client.id)}`} size="sm">
+                <PlusIcon size={16} /> Nuovo contratto
+              </ButtonLink>
+            ) : undefined
+          }
+        >
+          <ClientContracts result={contracts} active={client.status === 'active'} />
         </Card>
       </div>
     </WorkPage>
@@ -222,6 +238,41 @@ function ClientOpportunities({ result }: { result: ApiRead<ListResponse<Opportun
       {result.data.total > result.data.items.length && (
         <p className="card-note">
           Mostrate le {result.data.items.length} più recenti di {result.data.total}.
+        </p>
+      )}
+    </>
+  );
+}
+
+function ClientContracts({ result, active }: { result: ApiRead<ListResponse<ContractResponse>>; active: boolean }) {
+  if (result.kind !== 'ok') return <Notice tone="error">Contratti non disponibili: {result.kind === 'error' ? result.message : 'servizio non raggiungibile.'}</Notice>;
+  if (result.data.items.length === 0) {
+    return (
+      <EmptyState icon={<ContractIcon size={26} />} title="Nessun contratto">
+        {active ? 'Registra il contratto del cliente: con la data di fine, la scadenza entra nello scadenzario.' : 'Solo un cliente attivo riceve contratti nuovi.'}
+      </EmptyState>
+    );
+  }
+  const columns: ReadonlyArray<Column<ContractResponse>> = [
+    {
+      header: 'Contratto',
+      primary: true,
+      cell: (contract) => (
+        <Link href={`/contratti/${contract.id}`} className="ui-row-link">
+          {contract.code} — {contract.title}
+        </Link>
+      ),
+    },
+    { header: 'Stato', cell: (c) => <Pill tone={CONTRACT_STATUS[c.status].tone}>{CONTRACT_STATUS[c.status].label}</Pill> },
+    { header: 'Fine', cell: (c) => formatDate(c.endsOn) },
+    { header: 'Importo', numeric: true, cell: (c) => formatOptionalAmount(c.totalAmount, c.currency) },
+  ];
+  return (
+    <>
+      <DataTable caption="Contratti del cliente" rows={result.data.items} columns={columns} rowKey={(c) => c.id} />
+      {result.data.total > result.data.items.length && (
+        <p className="card-note">
+          Mostrati {result.data.items.length} di {result.data.total}: <Link href="/contratti">tutti i contratti</Link>.
         </p>
       )}
     </>

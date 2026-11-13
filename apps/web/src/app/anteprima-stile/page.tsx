@@ -4,7 +4,7 @@
 // e non chiama l'API: nessun dato vero compare qui.
 import { notFound } from 'next/navigation';
 import { LiveHeader } from '../../components/live-header';
-import { MiniCalendar } from '../../components/mini-calendar';
+import { type DayMark, MiniCalendar } from '../../components/mini-calendar';
 import { Motto } from '../../components/motto';
 import { DashboardShell } from '../../components/shell';
 import {
@@ -32,6 +32,7 @@ import {
   type Tone,
 } from '../../components/ui';
 import { isoDate, zonedParts } from '../../lib/calendar';
+import { AccountingPreview } from './accounting-preview';
 import { CrmPreview } from './crm-preview';
 
 export const dynamic = 'force-dynamic';
@@ -78,7 +79,11 @@ export default function StylePreviewPage() {
 
   // Due giorni segnati nel calendario, relativi a oggi: solo dimostrativi.
   const today = zonedParts(new Date());
-  const marked = [isoDate({ ...today, day: Math.min(today.day + 2, 28) }), isoDate({ ...today, day: Math.max(today.day - 6, 1) })];
+  const marks: DayMark[] = [
+    { iso: isoDate({ ...today, day: Math.min(today.day + 2, 28) }), tone: 'due', label: '1 scadenza in scadenza (demo)' },
+    { iso: isoDate({ ...today, day: Math.max(today.day - 6, 1) }), tone: 'overdue', label: '1 scadenza scaduta (demo)' },
+    { iso: isoDate({ ...today, day: Math.min(today.day + 12, 28) }), tone: 'open', label: '1 scadenza aperta (demo)' },
+  ];
 
   return (
     <DashboardShell
@@ -98,7 +103,7 @@ export default function StylePreviewPage() {
     >
       <div className="grid">
         <Card title="Calendario" className="span-5">
-          <MiniCalendar marked={marked} />
+          <MiniCalendar marks={marks} />
         </Card>
 
         <Card title="Agenda di oggi" className="span-4">
@@ -292,6 +297,7 @@ export default function StylePreviewPage() {
           </table>
           </div>
         </Card>
+        <AccountingPreview />
         <CrmPreview />
       </div>
     </DashboardShell>

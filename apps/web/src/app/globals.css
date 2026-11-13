@@ -168,6 +168,7 @@ button, input, select, textarea { font: inherit; }
 .ui-card-head {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   justify-content: space-between;
   gap: var(--space-3);
   margin-bottom: var(--space-4);
@@ -270,6 +271,8 @@ button, input, select, textarea { font: inherit; }
 .ui-pill-warning { --pill: var(--amber); }
 .ui-pill-accent { --pill: #b39dff; }
 .ui-pill-neutral { --pill: var(--text-2); }
+.ui-pill-orange { --pill: #fb923c; }
+.ui-pill-danger { --pill: #fb7185; }
 
 /* Riquadro icona */
 .ui-icon-tile {
@@ -939,6 +942,88 @@ form[aria-busy='true'] { cursor: progress; }
 .auth-card .ui-button { width: 100%; }
 .auth-card .ui-link-button { width: auto; }
 
+/* Riquadri dei conteggi (scadenzario, Home) */
+.ui-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); }
+.ui-tile {
+  --tile: var(--text-2);
+  position: relative;
+  display: grid;
+  gap: 2px;
+  padding: var(--space-4) var(--space-4) var(--space-4) var(--space-5);
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--tile) 12%, transparent), var(--surface-soft) 65%);
+  color: var(--text);
+  text-decoration: none;
+  transition: border-color var(--transition), background-color var(--transition);
+}
+.ui-tile::before { content: ''; position: absolute; inset: 0 auto 0 0; width: 4px; background: var(--tile); }
+.ui-tile:hover { border-color: color-mix(in srgb, var(--tile) 55%, transparent); }
+.ui-tile[aria-current='page'] { border-color: var(--tile); box-shadow: 0 0 0 1px var(--tile) inset; }
+.ui-tile-danger { --tile: #fb7185; }
+.ui-tile-orange { --tile: #fb923c; }
+.ui-tile-success { --tile: var(--green); }
+.ui-tile-neutral { --tile: #a78bfa; }
+.ui-tile-zero { --tile: var(--text-3); }
+.ui-tile-value { font-size: 34px; font-weight: 300; line-height: 1.1; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.ui-tile-label { color: var(--text); font-size: 14px; font-weight: 500; }
+.ui-tile-detail { color: var(--text-2); font-size: var(--text-sm); }
+
+/* Scadenze: data a riquadro, giorni mancanti, stato */
+.dl-list { margin-top: var(--space-2); }
+.dl-item { align-items: flex-start; gap: var(--space-4); padding: var(--space-3) 0; }
+.dl-date {
+  --state: var(--text-3);
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 54px;
+  padding: 6px 0;
+  border: 1px solid color-mix(in srgb, var(--state) 50%, transparent);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--state) 10%, transparent);
+  line-height: 1.1;
+}
+.dl-date-overdue { --state: #fb7185; }
+.dl-date-due_soon { --state: #fb923c; }
+.dl-date-open { --state: #a78bfa; }
+.dl-date-closed { --state: var(--green); }
+.dl-date-day { font-size: 22px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.dl-date-month { color: var(--text-2); font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; }
+.dl-meta { display: flex; flex-wrap: wrap; gap: 2px var(--space-3); color: var(--text-2); font-size: 14px; }
+.dl-when-overdue { color: #fda4af; font-weight: 500; }
+.dl-when-due_soon { color: #fdba74; font-weight: 500; }
+.dl-kind { display: inline-flex; align-items: center; gap: 6px; }
+.dl-evidence { color: var(--text-3); font-size: var(--text-sm); overflow-wrap: anywhere; }
+.dl-side { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-2); margin-left: auto; }
+.dl-cancelled .ui-item-title { color: var(--text-2); text-decoration: line-through; text-decoration-color: var(--text-3); }
+.dl-group-title { margin-top: var(--space-4); color: var(--text-2); font-size: var(--text-sm); font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
+
+/* Calendario: giorni con scadenze aperte, cliccabili */
+a.cal-day { color: inherit; text-decoration: none; }
+a.cal-day:hover { background: var(--surface-hover); }
+a.cal-day.cal-today:hover { background: var(--accent-hover); }
+.cal-marked.cal-due::after { background: #fb923c; }
+.cal-marked.cal-overdue::after { background: #fb7185; }
+.cal-legend { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); margin-top: var(--space-2); color: var(--text-2); font-size: var(--text-sm); }
+.cal-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.cal-legend i { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--accent-text); }
+.cal-legend i.cal-legend-due { background: #fb923c; }
+.cal-legend i.cal-legend-overdue { background: #fb7185; }
+
+/* Barra laterale a gruppi */
+.sidebar-groups { display: flex; flex-direction: column; }
+.sidebar-group { gap: 8px; }
+.sidebar-group .nav-link { width: 50px; height: 50px; }
+.sidebar-group + .sidebar-group { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--divider); }
+.sidebar { gap: 28px; }
+.sidebar-panel { gap: var(--space-4); overflow-y: auto; scrollbar-width: none; }
+
+/* Importo comunicato dal commercialista */
+.ui-amount { font-size: 30px; font-weight: 300; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
+.ui-source-note { color: var(--text-2); font-size: 14px; }
+
 /* ——— Schermi medi ——— */
 @media (max-width: 1099px) {
   .grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
@@ -1009,4 +1094,17 @@ form[aria-busy='true'] { cursor: progress; }
   .ui-table td::before { content: attr(data-label); color: var(--text-3); font-size: var(--text-sm); }
   .ui-table .ui-num { text-align: left; }
   .ui-table td .ui-pill { justify-self: start; }
+
+  .ui-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); }
+  .ui-tile { padding: var(--space-3) var(--space-2) var(--space-3) var(--space-4); }
+  .ui-tile-value { font-size: 26px; }
+  .ui-tile-label { font-size: var(--text-sm); }
+  .ui-tile-detail { display: none; }
+  .dl-item { flex-wrap: wrap; gap: var(--space-3); }
+  .dl-item .ui-item-text { flex: 1 1 calc(100% - 70px); }
+  .dl-side { width: 100%; justify-content: flex-start; padding-left: 66px; }
+  .sidebar-groups { flex-direction: row; }
+  .sidebar-group { gap: 2px; }
+  .sidebar-group .nav-link { width: 40px; height: 40px; }
+  .sidebar-group + .sidebar-group { margin-top: 0; padding-top: 0; border-top: 0; margin-left: 4px; padding-left: 4px; border-left: 1px solid var(--divider); }
 }

@@ -1,13 +1,12 @@
 import { LiveHeader } from '../components/live-header';
-import { MiniCalendar } from '../components/mini-calendar';
 import { Motto } from '../components/motto';
 import { DashboardShell } from '../components/shell';
-import { DeadlineIcon, EuroIcon, ShieldIcon } from '../components/icons';
+import { EuroIcon, ShieldIcon } from '../components/icons';
 import { Card, EmptyState, IconTile, Pill } from '../components/ui';
 import { firstName } from '../lib/greeting';
 import { requireOwner } from '../lib/session';
 import { LogoutButton } from './logout-button';
-import { ClientsCard, CrmCard } from './home-cards';
+import { CalendarCard, ClientsCard, CrmCard, DeadlinesCard } from './home-cards';
 import { ServiceUnavailable } from './service-unavailable';
 
 export const dynamic = 'force-dynamic';
@@ -24,18 +23,21 @@ export default async function HomePage() {
       sidebarFooter={<LogoutButton />}
     >
       <div className="grid">
-        <Card title="Calendario" className="span-5">
-          <MiniCalendar />
-          <p className="card-note">Nessun evento: il calendario si collegherà più avanti.</p>
-        </Card>
+        <CalendarCard className="span-5" />
 
-        <Card title="Scadenze" className="span-4">
-          <EmptyState icon={<DeadlineIcon size={26} />} title="Nessuna scadenza">
-            La sezione arriverà con lo scadenzario, insieme a contratti, abbonamenti e F24.
+        <DeadlinesCard className="span-7" />
+
+        <CrmCard className="span-7" />
+
+        <ClientsCard className="span-5" />
+
+        <Card title="Fatture e pagamenti" className="span-7">
+          <EmptyState icon={<EuroIcon size={26} />} title="Nessuna fattura">
+            Fatture, rate e pagamenti saranno letti da Fatture in Cloud, in sola lettura.
           </EmptyState>
         </Card>
 
-        <Card title="Accesso" className="span-3" action={<Pill tone="success">Attivo</Pill>}>
+        <Card title="Accesso" className="span-5" action={<Pill tone="success">Attivo</Pill>}>
           <div className="owner" data-testid="owner">
             <IconTile tone="violet" size="lg">
               <ShieldIcon size={26} />
@@ -45,16 +47,6 @@ export default async function HomePage() {
             <p className="owner-detail">{owner.organization}</p>
             <p className="owner-note">Accesso eseguito con due fattori.</p>
           </div>
-        </Card>
-
-        <CrmCard className="span-7" />
-
-        <ClientsCard className="span-5" />
-
-        <Card title="Fatture e pagamenti" className="span-12">
-          <EmptyState icon={<EuroIcon size={26} />} title="Nessuna fattura">
-            Fatture, rate e pagamenti saranno letti da Fatture in Cloud, in sola lettura.
-          </EmptyState>
         </Card>
       </div>
     </DashboardShell>

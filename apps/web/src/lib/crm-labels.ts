@@ -17,7 +17,7 @@ import {
 } from '@iconweave/contracts';
 
 /** Colori delle etichette a pillola (vedi `Pill` in components/ui.tsx). */
-export type LabelTone = 'high' | 'medium' | 'low' | 'success' | 'warning' | 'neutral' | 'accent';
+export type LabelTone = 'high' | 'medium' | 'low' | 'success' | 'warning' | 'neutral' | 'accent' | 'orange' | 'danger';
 
 export interface Label {
   label: string;
@@ -158,6 +158,8 @@ const OUTCOMES: Record<string, string> = {
   creato: 'Inserimento completato.',
   salvato: 'Modifiche salvate.',
   convertito: 'Lead convertito.',
+  rinnovato: 'Rinnovo registrato: la scadenza corrente è chiusa con l\'evidenza e la successiva è aperta.',
+  pagato: 'Pagamento registrato: la scadenza dell\'F24 è chiusa con la quietanza come evidenza.',
 };
 
 /** Messaggio di conferma per il parametro `?esito=` lasciato da una Server Action; `null` se sconosciuto. */
