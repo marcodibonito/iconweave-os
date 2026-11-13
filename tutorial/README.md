@@ -1,0 +1,35 @@
+# Tutorial: come nasce Iconweave OS
+
+Materiale per una serie di video YouTube che racconta lo sviluppo del progetto, passo dopo passo.
+Ogni puntata dura circa dieci minuti e raggruppa più prompt.
+
+## Come è organizzata
+
+```
+tutorial/
+├── it/   puntate in italiano
+└── en/   le stesse puntate in inglese
+```
+
+Ogni puntata è un file con quattro parti:
+
+1. **Obiettivo**: cosa esiste alla fine della puntata che prima non c'era.
+2. **Prompt ottimizzati**: i prompt usati, riscritti in forma chiara e riutilizzabile. Per ognuno è indicata
+   l'origine: una richiesta del proprietario, oppure un'attività ricavata dai documenti in `docs/`.
+3. **Scaletta**: i punti da toccare, con i tempi indicativi.
+4. **Testo completo**: il parlato da leggere.
+
+## Regola di lavoro
+
+Il prompt ottimizzato si scrive **prima** di eseguire l'operazione, non dopo. La regola completa è in `CLAUDE.md`.
+
+## Puntate
+
+| N. | Titolo | Italiano | Inglese | Stato |
+| --- | --- | --- | --- | --- |
+| 1 | Il repository, le regole e la struttura | [it](it/puntata-01-repository-e-struttura.md) | [en](en/episode-01-repository-and-structure.md) | Scritta |
+| 2 | Le tre applicazioni: Next.js, NestJS e worker | — | — | Da fare |
+| 3 | Il database e le tabelle di contabilità e CRM | — | — | Da fare |
+| 4 | L'accesso del proprietario | — | — | Da fare |
+
+L'elenco delle puntate successive segue l'ordine dei passi di sviluppo e si aggiorna man mano.

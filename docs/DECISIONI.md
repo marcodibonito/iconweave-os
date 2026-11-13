@@ -1,0 +1,200 @@
+# Registro delle decisioni (contesto per chi lavora sul repo)
+
+Sintesi di ciò che il proprietario ha deciso con Claude fra il 7 e il 12 novembre 2026.
+Specifica di riferimento: **baseline v3.2** (`docs/progetto-baseline-v3.2.md`, documento ufficiale), adottata
+il 10 novembre 2026; prevale sulla v3.1 (storica, non più nel repository). Regole operative in `CLAUDE.md`.
+
+Le decisioni D1–D20 sono state prese prima dello Sprint 1 sulla base della v3.1. La colonna "Stato v3.2" dice se
+restano valide, se cambiano o se tornano aperte. In caso di conflitto prevale la v3.2.
+
+## Decisioni pre-Sprint 1 e loro stato
+
+| #   | Decisione (v3.1)                                                                                                             | Stato v3.2                                                                                                                                                                                                                                                                 |
+| --- | ---------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| D1  | Il software si chiama **Iconweave OS**; l'azienda è Ideaware Srls                                                            | Confermata (colore `#95c11f`)                                                                                                                                                                                                                                     |
+| D2  | Fattibile, ma non "a zero costi e zero umani": il proprietario resta decisore L3 e approva gli L2                            | Confermata                                                                                                                                                                                                                                                                 |
+| D3  | Stack: TypeScript, Next.js full-stack + worker Node, PostgreSQL + Drizzle, pg-boss, Zod, Docker                              | **Cambiata il 12/11/2026**: frontend Next.js e backend NestJS distinti (vedi "Ripartenza e stack"); PostgreSQL, Drizzle, pg-boss e Zod restano base progettuale; versioni da congelare nello Sprint 0                                                                                                                                                                                                  |
+| D4  | Esclusi per l'MVP: NestJS, Temporal, Kubernetes, Redis, MinIO, microservizi                                                  | **Cambiata in parte il 12/11/2026**: NestJS non è più escluso, è il backend scelto. Per il resto confermata ed estesa: anche pgvector e multi-tenant completo solo con esigenza misurata                                                                                                                                                                       |
+| D5  | Ideaware **non** è una software house Laravel: nessun vincolo PHP/Laravel Cloud                                              | Confermata                                                                                                                                                                                                                                                                 |
+| D6  | Host: **Hostinger**, Host A KVM 4 (web/worker/Postgres/Vaultwarden) + Host B KVM 2 (sandbox)                                 | **Cambiata**: Hostinger confermato come fornitore esistente; due VPS e sizing sono una *proposta* da verificare con capacity planning (D05); Vaultwarden non è il secret manager dei worker                                                                       |
+| D7  | Posta: **Google Workspace Business Starter** da creare, gruppo `agenti@`                                                     | **Cambiata**: si usa il Workspace *già in uso*; account, alias e gruppi da censire; `agenti@`/`info@` solo se esistenti o approvati; nessuna modifica MX                                                                                                         |
+| D8  | Notifiche: **Telegram**; consenso: **solo dashboard** con deep link firmato                                                  | Confermata                                                                                                                                                                                                     |
+| D9  | Governor deterministico con matrice L0–L3; L3 = contratti, pagamenti, SDI, PEC, "no" ai clienti, downgrade policy            | Confermata; L3 include anche adempimenti fiscali e policy di sicurezza                                                                                                                                                                                           |
+| D10 | Il Governor governa l'idempotenza, il Gateway la applica, `UNKNOWN` blocca i retry                                  | Confermata e precisata: stessa chiave + hash diverso ⇒ conflitto; uscita da `UNKNOWN` solo con prova; `UNKNOWN` > 24 h ⇒ escalation                                                                                                                                        |
+| D11 | Limiti: 3 iniziative/giorno, 2 R&D, 5 decisioni/giorno, cap **400 €/mese**; downgrade sempre umano                           | **Cambiata in parte**: i numeri sono parametri *proposti* da approvare (S0 04/S0 05); 400 €/mese per tre mesi, pubblicità esclusa, proposto e non approvato. Downgrade umano confermato                                                                          |
+| D12 | CEO con autonomia A→B→C→D; parte in **A**                                                                                    | Confermata: concessa per capability, legata ai gate, non al calendario                                                                                                                                                                                           |
+| D13 | Ruoli permanenti + specialisti **effimeri**                                                                                  | Confermata; "permanente" = responsabilità nel registro, non processo sempre acceso                                                                                                                                                                                         |
+| D14 | Lead ≠ commessa ≠ iniziativa                                                                                                 | Confermata (sezione 16)                                                                                                                                                                                                                                                    |
+| D15 | Memoria: stato in Postgres; episodica `agent_runs` + Langfuse; semantica pgvector; working memory con budget token | **Cambiata in parte**: Postgres autorevole e `agent_runs` confermati; conoscenza documentale da **Obsidian vault via Knowledge Gateway**; pgvector rinviato finché corpus e qualità non lo giustificano. Langfuse: non citato dalla v3.2, da rivalutare |
+| D16 | Realtime: LISTEN/NOTIFY → SSE                                                                                      | Compatibile; la v3.2 aggiunge la transactional outbox con deduplica dei consumer                                                                                                                                                                                           |
+| D18 | Roadmap: Sprint 0 + 12 settimane; milestone settimana 6; Go/No-Go settimana 12; T01–T16, G1–G5                               | Confermata; i test del nuovo codice usano direttamente il catalogo T01–T16 della v3.2                                                                                                                               |
+| D19 | Budget a regime 320–740 €/mese; cap 400 €/mese                                                                               | **Cambiata**: valori storici della v3.1, non verificati né sommabili come tali; da riconciliare (valute, promo/rinnovi, IVA, crediti) prima dell'approvazione                                                                                                              |
+| D20 | Segreti solo in `.env`/secret manager; Vaultwarden non adatto al M2M → valutare SOPS/age o Infisical                         | Confermata come problema; scelta aperta (D04), da chiudere prima di dare token produttivi ai worker                                                                                                                                                               |
+
+## Decisioni aperte (v3.2, sezione 35)
+
+| ID | Decisione | Responsabile | Quando |
+|---|---|---|---|
+| D01 | Repository pilota e servizio commerciale vendibile | Proprietario | Sprint 0 |
+| D02 | Git/CI e protezioni dei branch | Proprietario | **Decisa il 10/11/2026**: GitHub, per ora **senza protezione** dei branch (piano gratuito, repo privato); CI con **GitHub Actions**. Da rivalutare: la protezione prima che un agente apra PR |
+| D03 | Provider LLM e coding agent (Claude è candidato, non scelto: benchmark su almeno due) | Proprietario | Prima dell'uso produttivo del ruolo |
+| D04 | Secret manager M2M | Responsabile tecnico umano | Prima dei token reali |
+| D05 | Due VPS, piano e regione | Proprietario | Prima delle sandbox reali |
+| D06 | Budget e deleghe | Proprietario | Prima del consumo autonomo |
+| D07 | Fonti, scope e retention (vault Obsidian, Drive, Workspace, Fatture) | Owner dati / proprietario | Prima dell'ingestione |
+| D08 | Soglie KPI, campioni e ore disponibili | Proprietario | Sprint 0, revisione ai gate |
+
+Nota sulla numerazione: "D1–D20" (sopra) sono le decisioni storiche di questo registro; "D01–D08" sono gli ID
+aperti della v3.2.
+
+## Cosa è stato scartato e perché
+
+- Analisi esterne "Ideaware OS v1/v2/fusion/v2.1" e una prima "Iconweave OS v3.0/v3.2": convergenti, ma con
+  regressioni (decisioni riaperte, budget allargato, residui Azure DevOps, Sprint 0 sovradimensionato). La baseline
+  v3.2 del 9 novembre è stata invece **adottata** dal proprietario il 10 novembre 2026.
+
+## Domande ancora aperte (da chiudere con il proprietario)
+
+Le vecchie domande 1–3 (Workspace esistente, Obsidian, Fatture in Cloud) sono chiuse dalla v3.2: tutti e tre
+sono strumenti già in uso, da censire nello Sprint 0 (S0 01, S0 06). Restano:
+
+1. Quando passare il CEO da grado A a B: la v3.2 lo lega al gate G2 (obiettivo settimana 6).
+2. Langfuse self-hosted per la memoria episodica: resta nel piano?
+
+Chiuse dalla ripartenza del 12/11/2026: il nuovo codice usa l'endpoint `/decision` previsto dalla v3.2 (sezione 15)
+e numera i test direttamente sul catalogo T01–T16.
+
+## Decisioni dello Sprint 0
+
+- **D02 (10/11/2026, proprietario)**: Git resta **GitHub**; per ora **nessuna protezione dei branch** (non disponibile
+  sul piano gratuito per i repository privati, e non si acquista GitHub Pro). Conseguenze:
+  - "mai push diretto su `main`" resta una regola di disciplina per chi sviluppa;
+  - per gli agenti la regola va resa tecnica nel nostro codice: il futuro `GitHubProvider` deve rifiutare ogni push o
+    merge su `main` e lavorare solo su branch e PR, con test che lo provino (regola 10). Il merge resta del proprietario;
+  - CI decisa il 10/11/2026: **GitHub Actions** (typecheck, test, `test:db` su Postgres 16, Node 22) su ogni PR e su
+    `main`; non blocca il merge (niente protezione), va guardata prima di ogni merge;
+  - da rivalutare: la protezione quando il Coding Agent aprirà le prime PR.
+
+## Area Contabile (v3.2, sezione 36)
+
+Il 12 novembre 2026 il proprietario ha chiesto di aggiungere alla baseline l'area **Contabile** con nove voci:
+Clienti, Contratti, Servizi in abbonamento, Fatture emesse, Fatture ricevute, Provvigioni (agenti umani), CRM,
+Scadenze, Calendario (le ultime due chieste in un secondo momento, lo stesso giorno).
+La sezione 36 della baseline (`docs/progetto-baseline-v3.2.md`) resta in stato *Proposto*; in caso di conflitto
+prevalgono le sezioni 1–35.
+
+- **Decisa (12/11/2026, proprietario)**: contratti, servizi in abbonamento e provvigioni **nascono in Iconweave OS**.
+  Il Core è la loro unica fonte autorevole: nessuna importazione da altri strumenti, nessuna seconda copia.
+  Le fatture emesse e ricevute restano lette da Fatture in Cloud. Conseguenza: per queste tre voci la dashboard deve
+  permettere inserimento e modifica, con audit.
+- **Indicazione del proprietario (12/11/2026)**: gli agenti umani sono **una sorta di fornitori**; solo in alcuni
+  casi hanno una provvigione, su contratti o su fatture; vanno gestiti il **maturato** e i relativi **pagamenti**.
+  Traduzione proposta nella sezione 36: agente registrato tra i fornitori con ruolo "agente di vendita"; accordo
+  provvigionale (senza accordo non matura nulla); una riga di maturato per ogni fatto che genera provvigione, con
+  stati maturata, liquidabile, pagata, stornata; pagamenti registrati con prova, anche parziali; residuo sempre
+  ricostruito dalle righe; storni come righe collegate, mai cancellazioni. Il pagamento lo dispone solo il
+  proprietario (L3); il sistema lo registra dopo, con conferma umana.
+- **Indicazione del proprietario (13/11/2026)**: vanno gestiti anche i **pagamenti sulle fatture**, cioè gli incassi
+  dei clienti sulle fatture emesse e i pagamenti fatti ai fornitori sulle fatture ricevute. Proposta di tracciato in
+  `docs/proposta-dati-contabile-crm.md`: una riga per rata, con stato di pagamento calcolato.
+  **Deciso lo stesso giorno**: i pagamenti si leggono da Fatture in Cloud, in sola lettura come le fatture; il sistema
+  non li registra a mano e non li esegue (disporre un pagamento resta L3).
+- **Indicazione del proprietario (13/11/2026)**: nello scadenzario vanno inseriti anche gli **F24 da pagare**.
+  Proposta nel documento dei tracciati: un record per F24 con importo comunicato (mai calcolato dal sistema),
+  scadenza, modello allegato e quietanza; pagarlo resta L3. Si inseriscono a mano oppure, come avviene di solito,
+  arrivano per email dal commercialista: in quel caso il CFO AI prepara una bozza che il proprietario conferma.
+- **Indicazione del proprietario (13/11/2026)**: i servizi in abbonamento sono anche quelli **acquistati dai
+  fornitori** (per esempio Fatture in Cloud, annuale), non solo quelli venduti ai clienti. Nella proposta dei
+  tracciati stanno nella stessa tabella, distinti dal verso; il rinnovo genera una scadenza in entrambi i casi.
+- **Proposto, non deciso**: i nomi delle entità nuove (`contracts`, `subscriptions`, `suppliers`,
+  `commission_agreements`, `commissions`, `commission_payments`) e i livelli delle operazioni (lettura L0, bozze
+  L0–L1, invii L2; contratti, SDI e pagamenti, provvigioni comprese, L3). Gli agenti umani di vendita non stanno nel
+  registro degli agenti AI.
+- **Proposto, non deciso (scadenze e calendario)**: scadenzario unico nel Core (entità `deadlines`), generato con
+  regole deterministiche da contratti, abbonamenti, fatture e provvigioni, più inserimento manuale; Google Calendar
+  del Workspace esistente come vista, con le scadenze come eventi derivati (fa fede il Core). La v3.2 prevedeva solo
+  la lettura del calendario (sezione 22): la scrittura è nuova. Livelli proposti: scadenzario, lettura e avvisi al
+  proprietario L0; eventi senza invitati L1 con delega specifica; eventi con invitati esterni L2.
+
+Punti aperti dell'area (responsabile: proprietario):
+
+| ID | Punto | Cosa va deciso |
+|---|---|---|
+| C01 | Rapporto con Finance | Contabile sostituisce la sezione Finance della dashboard, la contiene o le si affianca |
+| C02 | Inserimento dei dati | Chi crea e modifica contratti, abbonamenti e regole di provvigione: solo il proprietario, o anche gli agenti come bozze da confermare |
+| C03 | Regole di provvigione | Quando matura (firma del contratto, emissione o incasso della fattura), base di calcolo, percentuali, durata, canoni ricorrenti, storni |
+| C04 | Agenti umani | Se stanno in un'unica anagrafica fornitori (proposta), quali dati li riguardano e cosa possono vedere |
+| C05 | Abbonamenti e fatturazione ricorrente | Se alla scadenza si genera una bozza di fattura (l'emissione resta umana) |
+| C06 | Perimetro e calendario | Se l'area entra nell'MVP e quando; primo aggancio coerente: settimane 7–8 con il CFO AI |
+| C07 | Origine e sincronizzazione delle scadenze | Se lo scadenzario nasce nel Core (proposta) e se la sincronizzazione va solo dal Core al calendario o anche nel verso opposto; quali calendari |
+| C08 | Delega sugli eventi di calendario | Se e quali agenti possono creare eventi senza invitati con delega L1, o se ogni scrittura resta L2 |
+| C09 | Preavvisi e responsabili | Quanti giorni prima avvisare per ciascun tipo di scadenza e chi ne è responsabile |
+| C10 | Pagamento delle provvigioni | Cadenza, eventuale soglia minima, documento richiesto all'agente, trattamento fiscale e previdenziale (con il commercialista) |
+
+Gli ID "C01–C10" sono distinti dai "D01–D08" della sezione 35, che restano invariati.
+
+## Ripartenza e stack (12 novembre 2026)
+
+Decisioni del proprietario:
+
+- **Si riparte da zero**: del codice dello Sprint 1 non si riutilizza nulla.
+- **Stack**: TypeScript confermato; **frontend Next.js** e **backend NestJS** come applicazioni distinte. NestJS esce
+  dall'elenco delle tecnologie escluse.
+- **Python valutato e scartato**: con il frontend in Next.js, un backend TypeScript permette un solo linguaggio, con
+  tipi e schemi di validazione condivisi tra interfaccia, API e worker; il cuore del prodotto è un gestionale con
+  regole rigide e i modelli AI si usano tramite le API dei fornitori; una sola catena di strumenti da mantenere. Se
+  servirà una libreria che esiste solo in Python, la si isola in un servizio a parte dietro il Tool Gateway.
+- **Per ora una sola azienda**; la **destinazione finale è un SaaS** per più aziende. Il multi-tenant completo resta
+  fuori dal pilota.
+- **Il resto della baseline non cambia**: Governor deterministico, livelli L0–L3, consenso dalla dashboard, ledger,
+  gradi di autonomia del CEO, area Contabile.
+
+Proposte dell'autore, non decise:
+
+- PostgreSQL con Drizzle, pg-boss, Zod e Vitest restano; la coda più diffusa in NestJS richiede Redis, che è escluso.
+- Tre applicazioni in un solo repository: `apps/web` (Next.js, solo interfaccia), `apps/api` (NestJS) e
+  `apps/worker` come secondo punto d'ingresso dello stesso backend.
+- Governor, approvazioni e ledger come codice indipendente dal framework, provabile senza avviarlo.
+- `organization_id` su ogni tabella fin dal primo giorno, anche con una sola azienda.
+- I requisiti emersi dal lavoro precedente restano validi e vanno realizzati di nuovo: policy versionata nel database,
+  capability per agente e operazione, MFA del proprietario con sessioni lato server, identità del proprietario nel
+  database.
+
+Verifica fatta il 12/11/2026 sulla documentazione ufficiale e sulle note di rilascio di NestJS 12 (non ancora provata
+sul codice):
+
+- **ESM**: i pacchetti di NestJS 12 sono distribuiti come moduli ESM; un nuovo progetto può nascere in ESM. Serve
+  Node.js 20.19+ oppure 22.12+.
+- **Zod**: la validazione con schemi Zod è nativa (Standard Schema): lo schema si passa a `@Body()`, `@Query()` e
+  `@Param()` e si registra `StandardSchemaValidationPipe`. Un'applicazione usa questo oppure `ValidationPipe`, non
+  entrambi. Non serve una libreria aggiuntiva.
+- **Test**: Vitest è lo strumento predefinito per i progetti ESM.
+- **Struttura**: la documentazione ufficiale ha una guida per Next.js e NestJS nello stesso repository, con
+  `apps/api`, `apps/web` e un pacchetto di schemi Zod condivisi: è la struttura proposta qui.
+- **Worker**: un'applicazione NestJS senza server HTTP (`NestFactory.createApplicationContext`) è un uso previsto,
+  indicato per script e lavori pianificati.
+
+Resta da valutare nello Sprint 0: NestJS 12 è una versione recente, quindi va controllato che le librerie che
+useremo la supportino già; pg-boss non ha un modulo ufficiale per NestJS e va incapsulato in un modulo nostro.
+
+Cosa servirà per il SaaS, non in programma ora: isolamento dei dati tra clienti, più utenti per cliente con ruoli,
+una base documentale dentro il prodotto al posto del vault Obsidian, credenziali separate per cliente, isolamento
+delle sandbox tra clienti, hosting da rivalutare, fatturazione del servizio e contratti privacy verso i clienti.
+
+## Stato al 12 novembre 2026
+
+- **Sviluppo ripartito da zero** (decisione del 12/11/2026): non esiste ancora codice del nuovo progetto. Nessuno
+  sprint è completato, nessun test del catalogo T01–T16 è stato eseguito sul nuovo codice e il gate G1 è da superare.
+- **Sprint 0 in corso**: decisa D02 (GitHub, CI GitHub Actions); inventario di GitHub e Hostinger fatto in parte.
+  Aperte D01, D03–D08, con il budget ancora da approvare.
+- **Nessun agente collegato**, nessuna capability concessa, CEO in A, nessuna integrazione reale, nessun budget
+  approvato.
+
+### Lavoro precedente, non riutilizzato
+
+Lo Sprint 1 era stato chiuso su un primo codice (Next.js full-stack e worker Node): Governor e Approval Engine, revoca
+del consenso, fault injection T04–T07 anche su Postgres reale, riconciliazione manuale con prova, MFA del
+proprietario, policy versionata nel database, capability per agente e operazione, audit del rifiuto atomico, identità
+del proprietario nel database; 118 test senza database più le prove su Postgres. Il gate G1 era stato chiuso con "Go
+con limitazioni" il 12/11/2026 (`docs/gate/G1-verbale.md`). Quel codice non viene riutilizzato: resta l'esperienza, e
+il verbale vale come documento storico.

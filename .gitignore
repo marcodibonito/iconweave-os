@@ -1,0 +1,19 @@
+# dipendenze e build
+node_modules/
+dist/
+.next/
+out/
+coverage/
+*.tsbuildinfo
+
+# ambiente e segreti: mai nel repository
+.env
+.env.*
+!.env.example
+
+# file locali
+.DS_Store
+.claude/settings.local.json
+.idea/
+.vscode/
+*.log
