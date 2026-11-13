@@ -1,6 +1,6 @@
 # Episode 8 — The first real connection: Fatture in Cloud
 
-Planned length: about 10 minutes. **In progress**: the outline and the full script are written when the work is done.
+Planned length: about 10 minutes.
 
 ## Goal
 
@@ -137,8 +137,90 @@ Verification: typecheck, build, tests and database tests, with the real outcome.
 
 ## Outline
 
-To be written when the episode is complete.
+| Time | What to show | Point to make |
+| --- | --- | --- |
+| 0:00–0:50 | Title, Invoices page with "Coming soon" | The first real service: read only |
+| 0:50–2:10 | Prompt 1, the "decisions already made" | First read the documentation, then decide, then write |
+| 2:10–3:40 | The provider and the Tool Gateway, the test with no permission | Without permission no request leaves |
+| 3:40–5:00 | The queued job, two imports in a row | Repeatable: no duplicates, nothing is deleted |
+| 5:00–6:30 | Prompt 2, the invoice with withholding tax | The defect found by the agent and the instalment rule |
+| 6:30–8:10 | Prompt 3: `/fatture`, detail, imports, connection status | The interface shows, it does not compute |
+| 8:10–9:10 | Prompt 4: from the deadline to the invoice | Whoever builds the page finds the gaps in the API |
+| 9:10–10:00 | What is left to do on the real account, preview of episode 9 | Ready code does not mean tested code |
 
 ## Full script
 
-To be written when the episode is complete.
+**Opening (0:00–0:50)**
+
+Hi, welcome back. Until today we entered all the data by hand. In this episode the system connects to a real service
+for the first time: Fatture in Cloud, where issued and received invoices live. Read only: the system looks, it does
+not write. And it is the first real test for the Governor and the Tool Gateway from the last episode.
+
+**Decisions first (0:50–2:10)**
+
+Look at how the first prompt is built. Before writing it, the assistant read the service documentation and reported
+what it exposes: every invoice carries its instalments, with amount, due date, status and payment date. Only then
+did we write the prompt, and its longest part is not "what to do": it is "decisions already made". Read only. Every
+call goes through the Tool Gateway. Only the worker reads the key. Running an import again creates no duplicates.
+Amounts are exact decimals. No test calls the real service.
+
+An agent writes the code; the decisions stay upstream, in writing.
+
+**The provider and the permission (2:10–3:40)**
+
+The provider is the piece that talks to Fatture in Cloud. It can do only two operations: list issued documents and
+list received ones. There is no generic command, and it does not read fields we do not need: no IBAN.
+
+Every page of results is an action by the administrative agent, evaluated by the Governor. Look at this test: the
+agent has no permission. The import stops, records "missing permission" and no request leaves for the service. Only
+the owner grants the permission, from the Settings page.
+
+**A repeatable job (3:40–5:00)**
+
+The import is a queued job. It may run twice, because a queue does not guarantee otherwise. So it must give the same
+result. I run the import twice: the second run changes nothing. Each document is compared with a fingerprint of the
+one already stored.
+
+And nothing is deleted. An instalment that disappears from the service is marked as removed. A document that is no
+longer there is marked as no longer present. Unpaid instalments, instead, generate a deadline on their own: a
+collection for issued invoices, a payment for received ones.
+
+**The withholding tax defect (5:00–6:30)**
+
+On delivery the agent reported a problem I had not asked it to look for. The payment status compared the amount paid
+with the invoice total. But with withholding tax the customer pays less than the total, by law. This 1,220 euro
+invoice, with one paid instalment of 1,020, would have stayed "partial" forever.
+
+The agent proposed a new column. I chose differently: the status is computed from the instalments. At least one paid
+instalment and none open: paid. One paid and one open: partial. The second prompt is this rule, with the test cases
+written before the code.
+
+**The page (6:30–8:10)**
+
+The third prompt builds the page. Two views, issued and received. For each document: total, amount due, open amount
+and status. When the amount due and the total differ, the page shows both and does not try to explain why.
+
+Credit notes have their own label and do not look like money to collect. In the detail, removed instalments stay
+visible, struck through. The only thing you can change is the link to a contract or a subscription.
+
+Then the imports: the "Import now" button, the log with outcome and counts, and the connection status stated
+honestly. Key not configured, permission not granted, ready. The key never appears.
+
+**From the deadline to the invoice (8:10–9:10)**
+
+While building the page, the second agent found three gaps in the API. The most important: a deadline born from an
+instalment did not lead to the invoice. We had a rule, every deadline leads to the record it comes from, and here it
+did not hold. The fourth prompt restores it, and along the way fixes the title of credit notes and the search by
+name.
+
+It is a good reason to have the interface built by a different agent from the one that wrote the API: it looks at
+the work with fresh eyes.
+
+**Closing (9:10–10:00)**
+
+One thing must be said clearly: this code has never talked to the real account. Every test uses a fake service that
+answers the way the documentation describes. For the first real import three steps of mine are missing: creating a
+read-only key, writing it into the settings file from my own terminal, and granting the permission to the agent.
+Then a short time window, to look at what comes in.
+
+In the next episode we move on to commissions. See you soon.

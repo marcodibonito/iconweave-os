@@ -35,6 +35,6 @@ Il prompt ottimizzato si scrive **prima** di eseguire l'operazione, non dopo. La
 | 5 | Clienti, fornitori e CRM | [it](it/puntata-05-clienti-fornitori-crm.md) | [en](en/episode-05-customers-suppliers-crm.md) | Scritta |
 | 6 | Contratti, abbonamenti e scadenze | [it](it/puntata-06-contratti-abbonamenti-scadenze.md) | [en](en/episode-06-contracts-subscriptions-deadlines.md) | Scritta |
 | 7 | Il Governor e il Tool Gateway | [it](it/puntata-07-governor-e-tool-gateway.md) | [en](en/episode-07-governor-and-tool-gateway.md) | Scritta |
-| 8 | Il primo collegamento reale: Fatture in Cloud | [it](it/puntata-08-fatture-in-cloud.md) | [en](en/episode-08-fatture-in-cloud.md) | In lavorazione |
+| 8 | Il primo collegamento reale: Fatture in Cloud | [it](it/puntata-08-fatture-in-cloud.md) | [en](en/episode-08-fatture-in-cloud.md) | Scritta |
 
 L'elenco delle puntate successive segue l'ordine dei passi di sviluppo e si aggiorna man mano.

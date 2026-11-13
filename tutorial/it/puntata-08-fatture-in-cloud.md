@@ -1,6 +1,6 @@
 # Puntata 8 — Il primo collegamento reale: Fatture in Cloud
 
-Durata prevista: circa 10 minuti. **In lavorazione**: scaletta e testo completo si scrivono a lavoro finito.
+Durata prevista: circa 10 minuti.
 
 ## Obiettivo
 
@@ -138,8 +138,89 @@ Verifica: typecheck, build, test e test sul database, con l'esito reale.
 
 ## Scaletta
 
-Da scrivere a puntata conclusa.
+| Tempo | Cosa mostrare | Punto da dire |
+| --- | --- | --- |
+| 0:00–0:50 | Titolo, pagina Fatture con "In arrivo" | Il primo servizio vero: solo lettura |
+| 0:50–2:10 | Prompt 1, le "decisioni già prese" | Prima si legge la documentazione, poi si decide, poi si scrive |
+| 2:10–3:40 | Il fornitore e il Tool Gateway, la prova senza permesso | Senza permesso non parte nessuna richiesta |
+| 3:40–5:00 | Il lavoro in coda, due importazioni di fila | Ripetibile: nessun doppione, niente si cancella |
+| 5:00–6:30 | Prompt 2, la fattura con ritenuta | Il difetto trovato dall'agente e la regola delle rate |
+| 6:30–8:10 | Prompt 3: `/fatture`, scheda, importazioni, stato del collegamento | L'interfaccia mostra, non calcola |
+| 8:10–9:10 | Prompt 4: dalla scadenza alla fattura | Chi costruisce la pagina trova i buchi dell'API |
+| 9:10–10:00 | Cosa resta da fare sull'account vero, anticipo della puntata 9 | Codice pronto non vuol dire provato |
 
 ## Testo completo
 
-Da scrivere a puntata conclusa.
+**Apertura (0:00–0:50)**
+
+Ciao, bentornato. Fino a oggi tutti i dati li abbiamo inseriti a mano. In questa puntata il sistema si collega per la
+prima volta a un servizio vero: Fatture in Cloud, dove stanno le fatture emesse e ricevute. Solo in lettura: il
+sistema guarda, non scrive. Ed è il primo banco di prova per il Governor e il Tool Gateway della puntata scorsa.
+
+**Prima le decisioni (0:50–2:10)**
+
+Guarda com'è fatto il primo prompt. Prima di scriverlo l'assistente ha letto la documentazione del servizio e mi ha
+riferito cosa espone: ogni fattura porta le sue rate, con importo, scadenza, stato e data di pagamento. Solo dopo
+abbiamo scritto il prompt, e la parte più lunga non è "cosa fare": è "decisioni già prese". Sola lettura. Ogni
+chiamata passa dal Tool Gateway. La chiave la legge solo il worker. Rifare un'importazione non crea doppioni. Gli
+importi sono decimali esatti. Nessuna prova chiama il servizio vero.
+
+Chi scrive il codice è un agente; le decisioni restano a monte, scritte.
+
+**Il fornitore e il permesso (2:10–3:40)**
+
+Il fornitore è il pezzo che parla con Fatture in Cloud. Sa fare due sole operazioni: elencare i documenti emessi ed
+elencare quelli ricevuti. Non c'è un comando generico, e non legge campi che non servono: niente IBAN.
+
+Ogni pagina di risultati è un'azione dell'agente amministrativo, valutata dal Governor. Guarda questa prova: l'agente
+non ha il permesso. L'importazione si ferma, scrive "permesso mancante" e non parte nessuna richiesta verso il
+servizio. Il permesso lo concede solo il proprietario, dalla pagina Impostazioni.
+
+**Un lavoro ripetibile (3:40–5:00)**
+
+L'importazione è un lavoro in coda. Può essere eseguito due volte, perché una coda non garantisce il contrario.
+Quindi deve dare lo stesso risultato. Lancio l'importazione due volte: la seconda non cambia nulla. Ogni documento
+viene confrontato con un'impronta di quello già salvato.
+
+E niente si cancella. Una rata sparita dal servizio viene segnata come rimossa. Un documento che non c'è più viene
+segnato come non più presente. Le rate non pagate, invece, generano da sole una scadenza: di incasso per le fatture
+emesse, di pagamento per quelle ricevute.
+
+**Il difetto della ritenuta (5:00–6:30)**
+
+Alla consegna l'agente ha segnalato un problema che non gli avevo chiesto di cercare. Lo stato di pagamento
+confrontava il pagato con il totale della fattura. Ma con la ritenuta d'acconto il cliente paga meno del totale, per
+legge. Questa fattura da 1.220 euro, con una rata da 1.020 pagata, sarebbe rimasta "parziale" per sempre.
+
+L'agente proponeva una colonna nuova. Io ho scelto diversamente: lo stato si calcola dalle rate. Almeno una rata
+pagata e nessuna aperta: pagata. Una pagata e una aperta: parziale. Il secondo prompt è questa regola, con i casi di
+prova scritti prima del codice.
+
+**La pagina (6:30–8:10)**
+
+Il terzo prompt costruisce la pagina. Due viste, emesse e ricevute. Per ogni documento: totale, dovuto, residuo e
+stato. Quando dovuto e totale sono diversi la pagina li mostra entrambi e non prova a spiegare perché.
+
+Le note di credito hanno un'etichetta loro e non sembrano un credito da incassare. Nella scheda le rate rimosse
+restano visibili, barrate. L'unica cosa che si può modificare è il collegamento a un contratto o a un abbonamento.
+
+E poi le importazioni: il pulsante "Importa ora", il registro con esito e conteggi, e lo stato del collegamento detto
+in modo onesto. Chiave non configurata, permesso non concesso, pronto. La chiave non compare mai.
+
+**Dalla scadenza alla fattura (8:10–9:10)**
+
+Costruendo la pagina, il secondo agente ha trovato tre buchi nell'API. Il più importante: una scadenza nata da una
+rata non portava alla fattura. Avevamo una regola, ogni scadenza porta al record da cui nasce, e qui non valeva. Il
+quarto prompt la ripristina, e intanto corregge il titolo delle note di credito e la ricerca per nome.
+
+È un buon motivo per far costruire l'interfaccia a un agente diverso da quello che ha scritto l'API: guarda il lavoro
+con occhi nuovi.
+
+**Chiusura (9:10–10:00)**
+
+Una cosa va detta chiaramente: questo codice non ha mai parlato con l'account vero. Tutte le prove usano un servizio
+finto che risponde come la documentazione descrive. Per la prima importazione reale mancano tre passi miei: creare
+una chiave di sola lettura, scriverla nel file delle impostazioni dal mio terminale e concedere il permesso
+all'agente. Poi una finestra breve, per guardare cosa arriva.
+
+Nella prossima puntata passiamo alle provvigioni. A presto.
