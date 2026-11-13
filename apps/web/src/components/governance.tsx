@@ -1,0 +1,290 @@
+// Componenti del governo delle azioni: schede di Impostazioni, fascia dell'arresto di emergenza, livelli, esiti,
+// regole in parole, permessi di un agente, filtri di audit e registro. Solo aspetto: le regole le applica l'API.
+// Lo stile sta in globals.css (classi "gov-"). Tutti compaiono anche in /anteprima-stile con dati dimostrativi.
+import type {
+  CapabilityResponse,
+  DecisionOutcome,
+  EmergencyStopResponse,
+  LedgerStatus,
+  RiskLevel,
+} from '@iconweave/contracts';
+import Link from 'next/link';
+import type { ReactNode } from 'react';
+import { countLabel, formatDateTime } from '../lib/format';
+import { getEmergencyStop } from '../lib/governance-data';
+import {
+  centsText,
+  findOperationInfo,
+  LEDGER_STATUS,
+  LEVEL,
+  operationLabel,
+  OUTCOME,
+  ruleText,
+} from '../lib/governance-labels';
+import { buttonClass, DataList, Pill } from './ui';
+
+// ——— Schede di Impostazioni ———
+
+export type GovernanceTab = 'arresto' | 'agenti' | 'policy' | 'audit' | 'registro';
+
+/**
+ * Le cinque parti del governo, ognuna con il suo indirizzo: filtri e pagine restano nell'indirizzo e ogni pagina legge
+ * solo i dati che mostra. L'arresto di emergenza è la prima, perché è l'azione più importante.
+ */
+export const GOVERNANCE_TABS: ReadonlyArray<{ key: GovernanceTab; href: string; label: string }> = [
+  { key: 'arresto', href: '/impostazioni', label: 'Arresto e stato' },
+  { key: 'agenti', href: '/impostazioni/agenti', label: 'Agenti e permessi' },
+  { key: 'policy', href: '/impostazioni/policy', label: 'Storia della policy' },
+  { key: 'audit', href: '/impostazioni/audit', label: 'Audit' },
+  { key: 'registro', href: '/impostazioni/registro', label: 'Registro delle azioni' },
+];
+
+export function GovernanceTabs({ active }: { active: GovernanceTab }) {
+  return (
+    <nav className="ui-tabs gov-tabs" aria-label="Parti delle impostazioni">
+      {GOVERNANCE_TABS.map((tab) => (
+        <Link key={tab.key} href={tab.href} className="ui-tab" aria-current={tab.key === active ? 'page' : undefined}>
+          {tab.label}
+        </Link>
+      ))}
+    </nav>
+  );
+}
+
+// ——— Arresto di emergenza ———
+
+/** Fascia ben visibile quando l'arresto è attivo. Il testo dice lo stato: il colore non è l'unico segnale. */
+export function EmergencyStopBanner({ state, href = '/impostazioni' }: { state: EmergencyStopResponse; href?: string }) {
+  return (
+    <section className="gov-stop-banner" aria-label="Arresto di emergenza">
+      <strong className="gov-stop-badge">Arresto di emergenza attivo</strong>
+      <span className="gov-stop-text">
+        Il Governor nega ogni nuova azione degli agenti, tranne la notifica Telegram al proprietario.
+        {state.changedAt && <> Attivo dal {formatDateTime(state.changedAt)}.</>}
+        {state.lastChangeReason && <> Motivo: {state.lastChangeReason}</>}
+        {state.uncertainActions > 0 && (
+          <> · {countLabel(state.uncertainActions, 'azione', 'azioni')} con esito incerto da riconciliare.</>
+        )}
+      </span>
+      <Link href={href} className={buttonClass('secondary', 'sm')}>
+        Vai a Impostazioni
+      </Link>
+    </section>
+  );
+}
+
+/**
+ * Lettura dello stato dall'API e fascia, in ogni pagina della dashboard. Se lo stato non si legge lo si dice:
+ * meglio un avviso che una fascia mancante per sbaglio.
+ */
+export async function EmergencyStopNotice() {
+  const result = await getEmergencyStop();
+  if (result.kind === 'ok') return result.data.active ? <EmergencyStopBanner state={result.data} /> : null;
+  return (
+    <p className="gov-stop-unknown" role="status">
+      Stato dell&apos;arresto di emergenza non disponibile: {result.kind === 'error' ? result.message : 'servizio non raggiungibile.'}{' '}
+      <Link href="/impostazioni">Controlla in Impostazioni</Link>
+    </p>
+  );
+}
+
+// ——— Livelli, esiti, stati ———
+
+export function LevelPill({ level }: { level: RiskLevel }) {
+  return (
+    <span className="gov-level" title={`${LEVEL[level].name}: ${LEVEL[level].text}`}>
+      <Pill tone={LEVEL[level].tone}>
+        {level} · {LEVEL[level].name}
+      </Pill>
+    </span>
+  );
+}
+
+export function OutcomePill({ outcome }: { outcome: DecisionOutcome }) {
+  return <Pill tone={OUTCOME[outcome].tone}>{OUTCOME[outcome].label}</Pill>;
+}
+
+export function LedgerStatusPill({ status }: { status: LedgerStatus }) {
+  return <Pill tone={LEDGER_STATUS[status].tone}>{LEDGER_STATUS[status].label}</Pill>;
+}
+
+/** Regola in parole, con il codice registrato nell'audit accanto. */
+export function RuleText({ code }: { code: string | null }) {
+  if (code === null) return <>—</>;
+  return (
+    <span className="gov-rule">
+      <span>{ruleText(code)}</span>
+      <code className="gov-code">{code}</code>
+    </span>
+  );
+}
+
+/** Nome leggibile dell'operazione con il tipo tecnico sotto. */
+export function OperationName({ type }: { type: string | null }) {
+  if (type === null) return <>—</>;
+  const info = findOperationInfo(type);
+  return (
+    <span className="gov-operation">
+      <span>{operationLabel(type)}</span>
+      <code className="gov-code">{type}</code>
+      {info && <span className="gov-operation-provider">{info.provider}</span>}
+    </span>
+  );
+}
+
+// ——— Permesso di un agente ———
+
+const listText = (values: string[] | null, none: string): ReactNode =>
+  values === null ? none : values.length === 0 ? 'Nessuno' : (
+    <ul className="gov-values">
+      {values.map((value) => (
+        <li key={value}>
+          <code className="gov-code">{value}</code>
+        </li>
+      ))}
+    </ul>
+  );
+
+/**
+ * Un permesso (capability) della policy vigente: operazione, livello massimo, risorse e destinatari ammessi, tetto di
+ * costo, scadenza, sospensione. `now` serve solo a dire se la scadenza è passata (lo decide comunque il Governor).
+ */
+export function CapabilityView({ capability, now, actions }: { capability: CapabilityResponse; now: Date; actions?: ReactNode }) {
+  const info = findOperationInfo(capability.operationType);
+  const expired = capability.expiresAt !== null && Date.parse(capability.expiresAt) <= now.getTime();
+  return (
+    <article className={capability.suspension || expired ? 'gov-cap gov-cap-off' : 'gov-cap'}>
+      <header className="gov-cap-head">
+        <h3 className="gov-cap-title">{operationLabel(capability.operationType)}</h3>
+        <div className="gov-cap-pills">
+          {info && <span className="gov-cap-base">Livello di base {info.baseLevel}</span>}
+          {capability.suspension ? (
+            <Pill tone="orange">Sospeso</Pill>
+          ) : expired ? (
+            <Pill tone="neutral">Scaduto</Pill>
+          ) : (
+            <Pill tone="success">In vigore</Pill>
+          )}
+        </div>
+      </header>
+      <DataList
+        items={[
+          { label: 'Operazione', value: <OperationName type={capability.operationType} /> },
+          { label: 'Livello massimo', value: <LevelPill level={capability.maxLevel} /> },
+          { label: 'Risorse ammesse', value: info?.resource === undefined ? 'Non si applica' : listText(capability.allowedResources, `Tutte (${info.resource})`) },
+          { label: 'Destinatari ammessi', value: info?.recipients ? listText(capability.allowedRecipients, 'Tutti') : 'Non si applica' },
+          { label: 'Tetto di costo', value: `${centsText(capability.maxCostCentsPerAction)} per azione` },
+          { label: 'Scadenza', value: capability.expiresAt === null ? 'Nessuna' : `${formatDateTime(capability.expiresAt)}${expired ? ' (passata)' : ''}` },
+          {
+            label: 'Sospensione',
+            value: capability.suspension ? `Dal ${formatDateTime(capability.suspension.at)}: ${capability.suspension.reason}` : 'No',
+          },
+        ]}
+      />
+      {actions !== undefined && <div className="ui-button-row">{actions}</div>}
+    </article>
+  );
+}
+
+// ——— Dati grezzi ———
+
+/** Contenuto JSON (payload, risultato, prova) così com'è registrato, leggibile e senza scorrere la pagina. */
+export function JsonBlock({ value, label }: { value: unknown; label: string }) {
+  if (value === null || value === undefined) return <>—</>;
+  return (
+    <pre className="gov-json" aria-label={label} tabIndex={0}>
+      {JSON.stringify(value, null, 2)}
+    </pre>
+  );
+}
+
+// ——— Filtri ———
+
+export interface FilterField {
+  name: string;
+  label: string;
+  value: string;
+  /** Prima voce: nessun filtro. */
+  allLabel: string;
+  options: ReadonlyArray<{ value: string; label: string }>;
+}
+
+/**
+ * Filtri come modulo GET semplice (funziona anche senza JavaScript): ogni scelta è un elenco con la sua etichetta.
+ * Un nuovo filtro riparte dalla prima pagina; `keep` conserva parametri che il modulo non mostra.
+ */
+export function FilterForm({
+  action,
+  fields,
+  resetHref,
+  active,
+  label,
+  keep = {},
+}: {
+  action: string;
+  fields: readonly FilterField[];
+  resetHref: string;
+  active: boolean;
+  label: string;
+  keep?: Record<string, string>;
+}) {
+  return (
+    <form className="gov-filters" action={action} method="get" aria-label={label}>
+      {fields.map((field) => (
+        <div key={field.name} className="ui-field">
+          <label className="ui-label" htmlFor={`filtro-${action}-${field.name}`}>
+            {field.label}
+          </label>
+          <select id={`filtro-${action}-${field.name}`} name={field.name} defaultValue={field.value} className="ui-input ui-select">
+            <option value="">{field.allLabel}</option>
+            {field.options.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </div>
+      ))}
+      {Object.entries(keep).map(([name, value]) => (
+        <input key={name} type="hidden" name={name} value={value} />
+      ))}
+      <div className="gov-filters-actions">
+        <button type="submit" className={buttonClass('secondary')}>
+          Filtra
+        </button>
+        {active && (
+          <Link href={resetHref} className={buttonClass('ghost')}>
+            Togli i filtri
+          </Link>
+        )}
+      </div>
+    </form>
+  );
+}
+
+// ——— Onestà sullo stato ———
+
+/** Che cosa il sistema oggi non fa ancora. Niente pulsanti per funzioni che non esistono. */
+export function HonestStatus() {
+  return (
+    <ul className="gov-honest">
+      <li>
+        <strong>Nessun servizio esterno è collegato.</strong> Il Tool Gateway non ha ancora fornitori registrati: Fatture in
+        Cloud, Gmail, Google Calendar e Telegram non ricevono né inviano nulla. Un permesso concesso qui vale per quando il
+        collegamento ci sarà.
+      </li>
+      <li>
+        <strong>Le azioni L2 oggi non possono partire.</strong> Manca il motore delle approvazioni: il Governor risponde
+        «serve il consenso» e l&apos;azione resta ferma, perché non esiste ancora il modo di dare il consenso dalla dashboard.
+      </li>
+      <li>
+        <strong>La riconciliazione manuale non è ancora disponibile.</strong> Un&apos;azione con esito incerto resta bloccata,
+        senza nuovi tentativi automatici, finché non arriverà la riconciliazione con prova.
+      </li>
+      <li>
+        <strong>Le operazioni L3 restano al proprietario.</strong> Pagamenti ed emissione di fatture verso SDI non si
+        concedono mai a un agente.
+      </li>
+    </ul>
+  );
+}

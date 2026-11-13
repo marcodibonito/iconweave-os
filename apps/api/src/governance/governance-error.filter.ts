@@ -1,0 +1,35 @@
+import { type ArgumentsHost, Catch, type ExceptionFilter } from '@nestjs/common';
+import { GovernanceError, type GovernanceErrorCode } from '@iconweave/integrations';
+
+interface JsonResponse {
+  status(code: number): { json(body: unknown): unknown };
+}
+
+const statusByCode: Partial<Record<GovernanceErrorCode, number>> = {
+  POLICY_VERSION_CONFLICT: 409,
+  EMERGENCY_STOP_ALREADY_ACTIVE: 409,
+  EMERGENCY_STOP_NOT_ACTIVE: 409,
+  POLICY_LOOSENING_FORBIDDEN: 403,
+  CAPABILITY_NOT_FOUND: 404,
+  LEDGER_NOT_FOUND: 404,
+  AUDIT_WRITE_FAILED: 500,
+  PROVIDER_NOT_REGISTERED: 500,
+  PROVIDER_INVALID: 500,
+  CONFIG_INVALID: 500,
+};
+
+/**
+ * Errori del governo delle azioni ⇒ risposta con codice e messaggio in italiano.
+ * Conflitto di versione 409, dati incoerenti con le regole della policy 422.
+ */
+@Catch(GovernanceError)
+export class GovernanceErrorFilter implements ExceptionFilter {
+  catch(error: GovernanceError, host: ArgumentsHost): void {
+    const status = statusByCode[error.code] ?? 422;
+    host
+      .switchToHttp()
+      .getResponse<JsonResponse>()
+      .status(status)
+      .json({ statusCode: status, code: error.code, message: error.message });
+  }
+}

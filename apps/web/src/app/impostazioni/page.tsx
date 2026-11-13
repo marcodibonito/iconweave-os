@@ -1,15 +1,153 @@
-import { ComingSoonPage } from '../../components/coming-soon';
+import type { EmergencyStopResponse } from '@iconweave/contracts';
+import Link from 'next/link';
+import { ActionForm, FormActions, SubmitButton, TextAreaField } from '../../components/form';
+import { HonestStatus } from '../../components/governance';
+import { ShieldIcon } from '../../components/icons';
+import { Card, DataList, IconTile, Notice, Pill } from '../../components/ui';
+import { countLabel, formatDateTime } from '../../lib/format';
+import { getAgents, getEmergencyStop, getPolicy } from '../../lib/governance-data';
+import { requireOwner } from '../../lib/session';
+import { ServiceUnavailable } from '../service-unavailable';
+import { activateEmergencyStop, resumeEmergencyStop } from './actions';
+import { SettingsFrame } from './settings-frame';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Impostazioni · Iconweave OS' };
 
-export default function Page() {
+const BASE = '/impostazioni';
+
+export default async function SettingsPage() {
+  const owner = await requireOwner();
+  if (!owner) return <ServiceUnavailable retryHref={BASE} />;
+  const [stop, policy, agents] = await Promise.all([getEmergencyStop(), getPolicy(), getAgents()]);
+  if (stop.kind === 'unreachable' || policy.kind === 'unreachable' || agents.kind === 'unreachable') {
+    return <ServiceUnavailable retryHref={BASE} />;
+  }
+  const capabilities = policy.kind === 'ok' ? policy.data.capabilities : [];
+  const suspended = capabilities.filter((capability) => capability.suspension !== null).length;
+
   return (
-    <ComingSoonPage
-      section="impostazioni"
-      title="Impostazioni"
-      retryHref="/impostazioni"
-      description="Le impostazioni dell'account e dell'azienda arriveranno più avanti."
-    />
+    <SettingsFrame tab="arresto" title="Impostazioni" meta={policy.kind === 'ok' ? <span>Policy alla versione {policy.data.version}</span> : undefined}>
+      <div className="grid">
+        <Card title="Arresto di emergenza" className="span-7 gov-stop-card" action={stop.kind === 'ok' ? <StopPill active={stop.data.active} /> : undefined}>
+          {stop.kind === 'ok' ? <EmergencyStop state={stop.data} /> : <Notice tone="error">{stop.kind === 'error' ? stop.message : 'Stato non disponibile.'}</Notice>}
+        </Card>
+
+        <Card title="Che cosa il sistema non fa ancora" className="span-5">
+          <HonestStatus />
+        </Card>
+
+        <Card title="Riepilogo" className="span-12">
+          {policy.kind === 'ok' && agents.kind === 'ok' ? (
+            <DataList
+              items={[
+                { label: 'Versione della policy', value: policy.data.version === 0 ? '0 (nessuna versione salvata)' : String(policy.data.version) },
+                {
+                  label: 'Permessi concessi',
+                  value: capabilities.length === 0 ? 'Nessuno: nessun agente può fare nulla' : `${capabilities.length}, di cui ${suspended} sospesi`,
+                },
+                {
+                  label: 'Agenti registrati',
+                  value: `${agents.data.items.length} (${agents.data.items.filter((agent) => agent.active).length} attivi)`,
+                },
+              ]}
+            />
+          ) : (
+            <Notice tone="error">
+              {policy.kind === 'error' ? policy.message : agents.kind === 'error' ? agents.message : 'Riepilogo non disponibile.'}
+            </Notice>
+          )}
+        </Card>
+      </div>
+    </SettingsFrame>
+  );
+}
+
+function StopPill({ active }: { active: boolean }) {
+  return active ? <Pill tone="danger">Attivo</Pill> : <Pill tone="success">Non attivo</Pill>;
+}
+
+function EmergencyStop({ state }: { state: EmergencyStopResponse }) {
+  return (
+    <div className="gov-stop">
+      <div className="gov-stop-state">
+        <IconTile tone={state.active ? 'pink' : 'green'} size="lg">
+          <ShieldIcon size={26} />
+        </IconTile>
+        <p className="gov-stop-title">
+          {state.active ? 'Arresto attivo: ogni nuova azione degli agenti è negata.' : 'Il sistema funziona secondo la policy.'}
+        </p>
+      </div>
+      <div className="gov-stop-explain">
+        <p>
+          <strong>Che cosa fa.</strong> Da quel momento il Governor nega ogni nuova azione degli agenti, comprese le letture; passa
+          solo la notifica Telegram al proprietario.
+        </p>
+        <p>
+          <strong>Che cosa non fa.</strong> Non annulla ciò che è già partito: le chiamate in volo restano nel registro delle
+          azioni e vanno riconciliate. Non si toglie da solo: la ripresa la decidi tu, con un motivo.
+        </p>
+      </div>
+      {state.changedAt && (
+        <DataList
+          items={[
+            { label: state.active ? 'Attivato il' : 'Ultima modifica', value: formatDateTime(state.changedAt) },
+            { label: 'Motivo', value: state.lastChangeReason },
+          ]}
+        />
+      )}
+      {state.active ? (
+        <>
+          <p className={state.uncertainActions > 0 ? 'gov-uncertain gov-uncertain-on' : 'gov-uncertain'}>
+            {state.uncertainActions === 0 ? (
+              'Nessuna azione con esito incerto: niente da riconciliare prima della ripresa.'
+            ) : (
+              <>
+                <strong>{countLabel(state.uncertainActions, 'azione', 'azioni')} con esito incerto</strong> (in corso, incerte o in
+                riconciliazione): la ripresa non le chiarisce. <Link href="/impostazioni/registro">Guardale nel registro</Link>.
+              </>
+            )}
+          </p>
+          <ActionForm
+            action={resumeEmergencyStop}
+            spec="emergencyStop"
+            label="Riprendi dopo l'arresto di emergenza"
+            confirm={{
+              title: 'Riprendere?',
+              message:
+                state.uncertainActions > 0
+                  ? `Il Governor torna ad applicare la policy. ${countLabel(state.uncertainActions, 'azione resta', 'azioni restano')} con esito incerto da riconciliare.`
+                  : 'Il Governor torna ad applicare la policy: le azioni consentite dai permessi potranno partire di nuovo.',
+              confirmLabel: 'Riprendi',
+            }}
+          >
+            <TextAreaField name="reason" label="Motivo della ripresa" required rows={2} maxLength={1000} hint="Finisce nell'audit." />
+            <FormActions>
+              <SubmitButton pendingLabel="Attendi…">Riprendi</SubmitButton>
+            </FormActions>
+          </ActionForm>
+        </>
+      ) : (
+        <ActionForm
+          action={activateEmergencyStop}
+          spec="emergencyStop"
+          label="Arresto di emergenza"
+          confirm={{
+            title: 'Arrestare tutto?',
+            message:
+              'Il Governor negherà ogni nuova azione degli agenti, tranne la notifica Telegram. Ciò che è già partito non si annulla e andrà riconciliato. Per ripartire servirà la tua ripresa, con un motivo.',
+            confirmLabel: 'Arresta tutto',
+            danger: true,
+          }}
+        >
+          <TextAreaField name="reason" label="Motivo dell'arresto" required rows={2} maxLength={1000} hint="Finisce nell'audit." />
+          <FormActions>
+            <SubmitButton variant="danger" pendingLabel="Arresto in corso…">
+              Arresta tutto
+            </SubmitButton>
+          </FormActions>
+        </ActionForm>
+      )}
+    </div>
   );
 }

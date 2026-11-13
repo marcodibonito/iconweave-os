@@ -41,7 +41,7 @@ risposte stanno in `packages/contracts`, compilato in `dist` come `packages/data
 segreti) e, se l'API non risponde, mostra "Servizio non raggiungibile" invece di un errore. L'interfaccia ha lo stile
 dell'immagine di riferimento: variabili e componenti condivisi in `apps/web/src/components/` e `globals.css`,
 struttura con barra laterale (voci in tre gruppi: Giornata, Anagrafiche e vendite, Amministrazione), intestazione e
-barra in basso, sezioni Calendario, Fatture e Impostazioni con stato vuoto "In arrivo", e la pagina `/anteprima-stile` (solo in sviluppo, dati dimostrativi) per confrontare lo
+barra in basso, sezioni Calendario e Fatture con stato vuoto "In arrivo", e la pagina `/anteprima-stile` (solo in sviluppo, dati dimostrativi) per confrontare lo
 stile con il riferimento. Anagrafiche e CRM hanno le loro pagine: `/clienti` (elenco con ricerca, filtro e pagine,
 scheda con referenti e trattative, inserimento e modifica), `/fornitori` (con gli agenti di vendita distinti) e
 `/crm` (lead: qualifica, scarto con motivo, conversione; trattative: offerte a versioni, stato dell'offerta secondo
@@ -53,8 +53,30 @@ scadenze sempre dall'API, ogni scadenza porta al record d'origine. La Home mostr
 e il calendario segna i giorni con scadenze aperte, con link allo scadenzario. I moduli inviano con
 Server Actions che chiamano l'API inoltrando il cookie, dopo il controllo con gli schemi di `@iconweave/contracts`;
 gli errori dell'API con `field` compaiono accanto al campo, le azioni che non si annullano chiedono conferma.
-Prove: 238 senza database (contratti 36, API 59, interfaccia 143), 226 su PostgreSQL reale (database 89, API 135,
-worker 2). Tutto il resto indicato qui
+Governo delle azioni (passo 4 dell'ordine di sviluppo, versione minima, nessun servizio esterno collegato):
+`packages/core` (livelli L0–L3, registro delle operazioni `OPERATIONS` con livello di base, lettura o effetto, campi
+obbligatori e condizioni che alzano il livello; JSON canonico, hash del payload, chiave di idempotenza) e
+`packages/governor` (`evaluate`, puro e deterministico, con i codici di regola in `RULE_CODES`; policy a versioni con
+capability, classificazione allentamento/restrizione e `planPolicyChange`), entrambi senza framework né database.
+`packages/integrations` ha `ToolProvider`, `ToolGateway` (Governor con la policy riletta dal database, audit,
+prenotazione nel ledger, reclamo atomico con lease e nuova valutazione, chiamata senza transazioni aperte, esito
+incerto in `UNKNOWN`, `reconcile` con prova, `expireLeases`), `changePolicy` (compare-and-set, solo restrizioni per gli
+agenti), `setEmergencyStop` e, in `@iconweave/integrations/testing`, il `FakeProvider`. La migrazione 0005 aggiunge
+`agents` (attori di sistema `cfo`, `cmo`, `notifier`, senza capability), `policy_versions` (sola aggiunta),
+`organization_controls` (arresto per azienda), `external_action_ledger` (transizioni ammesse imposte nel database, L3
+mai, L2 solo con `approval_id`) e `audit_events` (sola aggiunta): 26 tabelle. Indirizzi del proprietario:
+`GET|POST /company/emergency-stop`, `POST /company/emergency-stop/resume`, `GET /policy`, `GET /policy/versions`,
+`POST /policy/changes`, `GET /agents`, `GET /audit-events`, `GET /ledger`, `GET /ledger/{id}`. Mancano il motore delle
+approvazioni (L2 resta sempre `REQUIRE_APPROVAL`, mai eseguito), la riconciliazione manuale del proprietario e la coda.
+`/impostazioni` è la pagina di governo, in cinque sottopagine: arresto di emergenza con motivo e conferma, stato onesto
+di ciò che manca (`/impostazioni`), agenti e permessi con concessione, sospensione, riattivazione e revoca su
+`expectedVersion` (`/agenti`), storia della policy (`/policy`), audit con filtri e regole del Governor in parole
+(`/audit`), registro delle azioni con `UNKNOWN`/`RECONCILING` in cima e scheda di dettaglio (`/registro`); in ogni
+pagina riservata una fascia segnala l'arresto attivo, letto dall'API a ogni caricamento. Il catalogo delle operazioni
+dell'interfaccia (`apps/web/src/lib/governance-labels.ts`) è una copia di `OPERATIONS`, controllata da un test, perché
+l'API non lo espone. La CI è in `.github/workflows/ci.yml`.
+Prove: 348 senza database (core 15, governor 57, contratti 40, API 59, interfaccia 177), 306 su PostgreSQL reale
+(database 109, integrations 41, API 154, worker 2). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.
@@ -180,11 +202,11 @@ pnpm owner:setup         # genera token e segreto TOTP se mancano, li scrive in 
 pnpm dev:api             # API NestJS, porta API_PORT (predefinita 3001) → GET /api/v1/health
 pnpm dev:worker          # worker senza server HTTP, collegato al database
 pnpm dev:web             # interfaccia Next.js, porta PORT (predefinita 3000) → /login
-pnpm build               # compila pacchetti e applicazioni (prima packages/database)
-pnpm typecheck           # compila packages/database, poi controlla i tipi
-pnpm test                # Vitest, senza database
+pnpm build               # compila pacchetti e applicazioni (prima i pacchetti, in ordine di dipendenza)
+pnpm typecheck           # compila i pacchetti, poi controlla i tipi
+pnpm test                # Vitest, senza database (core e governor compresi)
 pnpm db:pull             # rigenera lo schema tipizzato dal database, dopo una migrazione
-pnpm test:db             # prove su PostgreSQL reale (database, API, worker): database usa e getta
+pnpm test:db             # prove su PostgreSQL reale (database, integrations, API, worker): database usa e getta
 ```
 
 Database: l'SQL delle migrazioni (`packages/database/drizzle/*.sql`) è la fonte autorevole dello schema. Una modifica

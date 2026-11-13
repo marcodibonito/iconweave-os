@@ -36,7 +36,8 @@ export async function apiGet<T>(path: string): Promise<ApiRead<T>> {
   return { kind: 'error', message };
 }
 
-export type ApiWrite<T> = { ok: true; data: T } | { ok: false; state: FormState };
+/** Esito di una scrittura; in caso d'errore anche lo stato HTTP e il codice dell'API, se c'è. */
+export type ApiWrite<T> = { ok: true; data: T } | { ok: false; state: FormState; status?: number; code?: string };
 
 /** Scrittura da una Server Action: errore dell'API ⇒ stato del modulo con gli errori di campo. */
 export async function apiSend<T>(
@@ -58,5 +59,8 @@ export async function apiSend<T>(
   if (response.status === 401) redirect('/login');
   const data = await readJson(response);
   if (response.ok && data !== undefined) return { ok: true, data: data as T };
-  return { ok: false, state: fromApiError(response.status, data, options) };
+  const code =
+    typeof data === 'object' && data !== null && 'code' in data && typeof data.code === 'string' ? data.code : undefined;
+  const state = fromApiError(response.status, data, options);
+  return code === undefined ? { ok: false, state, status: response.status } : { ok: false, state, status: response.status, code };
 }

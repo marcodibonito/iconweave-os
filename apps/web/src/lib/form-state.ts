@@ -84,11 +84,14 @@ export interface ApiErrorOptions {
   fields: readonly string[];
   /** Nome del campo del modulo che corrisponde al campo indicato dall'API (per esempio "vatNumber" → "client.vatNumber"). */
   mapField?: (field: string) => string;
+  /** Codici d'errore dell'API senza `field` che riguardano un campo del modulo (per esempio le evidenze mancanti). */
+  codeFields?: Readonly<Record<string, string>>;
 }
 
 /**
  * Risposta d'errore dell'API ⇒ stato del modulo.
  * - con `field` noto al modulo: errore accanto al campo;
+ * - con un codice che `codeFields` lega a un campo del modulo: errore accanto a quel campo;
  * - 400 di validazione: messaggio in cima con l'elenco dei problemi (l'API non indica il campo);
  * - corpo che non viene dall'API: "Servizio non raggiungibile" (il proxy o la rete hanno fallito);
  * - 5xx senza codice: errore imprevisto, con un messaggio in italiano;
@@ -103,6 +106,8 @@ export function fromApiError(status: number, body: unknown, options: ApiErrorOpt
     const name = options.mapField ? options.mapField(error.field) : error.field;
     if (options.fields.includes(name)) return { status: 'error', fieldErrors: { [name]: error.message } };
   }
+  const codeField = error.code ? options.codeFields?.[error.code] : undefined;
+  if (codeField && options.fields.includes(codeField)) return { status: 'error', fieldErrors: { [codeField]: error.message } };
   if (error.code === 'REQUEST_INVALID' && error.issues && error.issues.length > 0) {
     return formError(error.message, error.issues);
   }

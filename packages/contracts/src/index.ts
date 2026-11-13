@@ -9,3 +9,4 @@ export * from './deadlines.js';
 export * from './contracts.js';
 export * from './subscriptions.js';
 export * from './tax-payments.js';
+export * from './governance.js';

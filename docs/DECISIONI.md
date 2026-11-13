@@ -181,6 +181,24 @@ Cosa servirà per il SaaS, non in programma ora: isolamento dei dati tra clienti
 una base documentale dentro il prodotto al posto del vault Obsidian, credenziali separate per cliente, isolamento
 delle sandbox tra clienti, hosting da rivalutare, fatturazione del servizio e contratti privacy verso i clienti.
 
+## Governor e Tool Gateway (13 novembre 2026)
+
+Realizzati in versione minima, con fornitori simulati e nessun servizio reale collegato (passo 4 dell'ordine di
+sviluppo). Scelte di progetto fissate in revisione:
+
+- Governor puro in `packages/governor`; livelli, registro delle operazioni e hash canonico in `packages/core`.
+- Le capability stanno nella policy a versioni (`policy_versions`, sola aggiunta), non in una tabella
+  `agent_capabilities`; l'arresto di emergenza sta in `organization_controls`. La sezione 9 della baseline usa ancora
+  i nomi `policy_rules` e `agent_capabilities`: fa fede il codice.
+- Solo le operazioni con effetto passano dal ledger; le letture sono valutate e registrate nell'audit.
+- Attori di sistema nel registro degli agenti: `cfo`, `cmo`, `notifier`. Nessuno ha capability finché il
+  proprietario non le concede.
+
+Mancano rispetto alla baseline, da costruire prima di qualsiasi azione L2 o effetto reale: motore delle approvazioni,
+riconciliazione manuale del proprietario, escalation degli esiti incerti oltre 24 ore, coda e worker, budget e limiti
+giornalieri, revoca dei token all'arresto. Proposto e non deciso: la soglia di 100 documenti oltre la quale una
+lettura sale a L1.
+
 ## Stato al 12 novembre 2026
 
 - **Sviluppo ripartito da zero** (decisione del 12/11/2026): non esiste ancora codice del nuovo progetto. Nessuno

@@ -35,7 +35,8 @@ export function Card({ title, action, className, children }: CardProps) {
 
 // ——— Pulsanti ———
 
-export type ButtonVariant = 'primary' | 'secondary' | 'ghost';
+/** `danger`: solo per l'arresto di emergenza, l'azione più grave. */
+export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
 export type ButtonSize = 'md' | 'sm';
 
 /** Classi di un pulsante, anche per elementi che non sono <button> (collegamenti). */

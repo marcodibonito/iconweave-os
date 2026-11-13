@@ -1,0 +1,167 @@
+import type { RiskLevel } from './levels.js';
+
+/**
+ * Condizione che alza il livello di un'operazione. Il livello può solo salire, mai scendere.
+ * - `recipients_present`: ci sono destinatari esterni (il campo dei destinatari non è vuoto);
+ * - `number_above`: un campo numerico del payload supera la soglia (per esempio un'esportazione massiva).
+ */
+export type Escalation =
+  | { readonly when: 'recipients_present'; readonly level: RiskLevel; readonly reason: string }
+  | {
+      readonly when: 'number_above';
+      readonly field: string;
+      readonly threshold: number;
+      readonly level: RiskLevel;
+      readonly reason: string;
+    };
+
+/** Lettura (nessun effetto esterno, niente ledger) o effetto (passa dal ledger). */
+export type OperationEffect = 'read' | 'effect';
+
+export interface OperationDefinition {
+  /** Tipo dell'operazione: `<sistema>.<oggetto>.<verbo>`. */
+  readonly type: string;
+  /** Fornitore che la esegue (destinazione effettiva). */
+  readonly provider: string;
+  readonly description: string;
+  readonly baseLevel: RiskLevel;
+  readonly effect: OperationEffect;
+  /** Campi obbligatori del payload: assenti, nulli, testo vuoto o lista vuota ⇒ richiesta bloccata. */
+  readonly requiredFields: readonly string[];
+  /** Campo del payload che identifica la risorsa (calendario, casella, azienda su Fatture in Cloud). */
+  readonly resourceField?: string;
+  /** Campo del payload con i destinatari esterni (lista di indirizzi). */
+  readonly recipientsField?: string;
+  readonly escalations: readonly Escalation[];
+  /** Ammessa anche con l'arresto di emergenza attivo: solo la notifica Telegram. */
+  readonly allowedDuringEmergencyStop?: boolean;
+}
+
+const deepFreeze = <T>(value: T): T => {
+  if (value && typeof value === 'object') {
+    for (const inner of Object.values(value)) deepFreeze(inner);
+    Object.freeze(value);
+  }
+  return value;
+};
+
+const EXPORT_LIMIT = 100;
+const massiveExport: Escalation = {
+  when: 'number_above',
+  field: 'limit',
+  threshold: EXPORT_LIMIT,
+  level: 'L1',
+  reason: `Lettura di oltre ${EXPORT_LIMIT} documenti: esportazione massiva`,
+};
+
+/**
+ * Registro delle operazioni. Ciò che non è qui non esiste: il Governor lo nega.
+ * Nessuna di queste operazioni è ancora collegata a un servizio reale. Nessun comando generico.
+ */
+export const OPERATIONS: readonly OperationDefinition[] = deepFreeze([
+  {
+    type: 'fic.issued_invoices.list',
+    provider: 'fatture-in-cloud',
+    description: 'Lettura delle fatture emesse da Fatture in Cloud',
+    baseLevel: 'L0',
+    effect: 'read',
+    requiredFields: ['companyId'],
+    resourceField: 'companyId',
+    escalations: [massiveExport],
+  },
+  {
+    type: 'fic.received_invoices.list',
+    provider: 'fatture-in-cloud',
+    description: 'Lettura delle fatture ricevute da Fatture in Cloud',
+    baseLevel: 'L0',
+    effect: 'read',
+    requiredFields: ['companyId'],
+    resourceField: 'companyId',
+    escalations: [massiveExport],
+  },
+  {
+    type: 'fic.payments.list',
+    provider: 'fatture-in-cloud',
+    description: 'Lettura di rate e pagamenti da Fatture in Cloud',
+    baseLevel: 'L0',
+    effect: 'read',
+    requiredFields: ['companyId'],
+    resourceField: 'companyId',
+    escalations: [massiveExport],
+  },
+  {
+    type: 'mail.messages.list',
+    provider: 'gmail',
+    description: 'Lettura dei messaggi di una casella di posta',
+    baseLevel: 'L0',
+    effect: 'read',
+    requiredFields: ['mailbox'],
+    resourceField: 'mailbox',
+    escalations: [massiveExport],
+  },
+  {
+    type: 'calendar.events.list',
+    provider: 'google-calendar',
+    description: 'Lettura degli eventi di un calendario',
+    baseLevel: 'L0',
+    effect: 'read',
+    requiredFields: ['calendarId', 'from', 'to'],
+    resourceField: 'calendarId',
+    escalations: [],
+  },
+  {
+    type: 'calendar.event.create',
+    provider: 'google-calendar',
+    description: 'Creazione di un evento di calendario; con invitati è una comunicazione in uscita',
+    baseLevel: 'L1',
+    effect: 'effect',
+    requiredFields: ['calendarId', 'title', 'start', 'end'],
+    resourceField: 'calendarId',
+    recipientsField: 'attendees',
+    escalations: [{ when: 'recipients_present', level: 'L2', reason: 'Evento con invitati: comunicazione in uscita' }],
+  },
+  {
+    type: 'mail.message.send',
+    provider: 'gmail',
+    description: 'Invio di una email',
+    baseLevel: 'L2',
+    effect: 'effect',
+    requiredFields: ['mailbox', 'to', 'subject', 'body'],
+    resourceField: 'mailbox',
+    recipientsField: 'to',
+    escalations: [],
+  },
+  {
+    type: 'telegram.notification.send',
+    provider: 'telegram',
+    description: 'Notifica Telegram al proprietario: solo avviso con link, nessun effetto di consenso',
+    baseLevel: 'L0',
+    effect: 'effect',
+    requiredFields: ['text'],
+    escalations: [],
+    allowedDuringEmergencyStop: true,
+  },
+  {
+    type: 'payment.transfer.execute',
+    provider: 'bank',
+    description: 'Pagamento a un beneficiario: riservato al proprietario',
+    baseLevel: 'L3',
+    effect: 'effect',
+    requiredFields: ['beneficiary', 'amount'],
+    escalations: [],
+  },
+  {
+    type: 'sdi.invoice.issue',
+    provider: 'fatture-in-cloud',
+    description: 'Emissione di una fattura verso SDI: riservata al proprietario',
+    baseLevel: 'L3',
+    effect: 'effect',
+    requiredFields: ['invoiceId'],
+    escalations: [],
+  },
+] satisfies OperationDefinition[]);
+
+const byType = new Map(OPERATIONS.map((operation) => [operation.type, operation]));
+
+/** L'operazione dichiarata con questo tipo, oppure undefined. */
+export const findOperation = (type: string): OperationDefinition | undefined => byType.get(type);

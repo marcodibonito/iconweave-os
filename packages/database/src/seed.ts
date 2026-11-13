@@ -1,12 +1,22 @@
 import { eq } from 'drizzle-orm';
 import type { Database } from './index.js';
-import { organizations, users } from './generated/schema.js';
+import { agents, organizations, users } from './generated/schema.js';
 
 export interface OwnerSeed {
   organizationName: string;
   email: string;
   fullName: string;
 }
+
+/**
+ * Attori di sistema dei prossimi passi (nessun agente AI reale). Nascono attivi e senza capability: le concede solo il
+ * proprietario. Gli stessi li inserisce la migrazione 0005 nelle aziende già esistenti.
+ */
+export const SYSTEM_AGENTS = [
+  { key: 'cfo', name: 'CFO AI (attore di sistema)' },
+  { key: 'cmo', name: 'CMO AI (attore di sistema)' },
+  { key: 'notifier', name: 'Notifiche di sistema' },
+] as const;
 
 export interface OwnerSeedResult {
   organizationId: string;
@@ -15,7 +25,7 @@ export interface OwnerSeedResult {
 }
 
 /**
- * Crea l'azienda e il proprietario se mancano. Idempotente: se l'utente con quell'email esiste già,
+ * Crea l'azienda, il proprietario e gli attori di sistema se mancano. Idempotente: se l'utente con quell'email esiste già,
  * non cambia nulla. Un lock consultivo evita doppioni se due seed partono insieme.
  */
 export async function seedOwner(db: Database, input: OwnerSeed): Promise<OwnerSeedResult> {
@@ -38,6 +48,11 @@ export async function seedOwner(db: Database, input: OwnerSeed): Promise<OwnerSe
       .values({ organizationId: organization.id, email, fullName: input.fullName })
       .returning();
     if (!user) throw new Error('Impossibile creare il proprietario');
+    const organizationId = organization.id;
+    await tx
+      .insert(agents)
+      .values(SYSTEM_AGENTS.map((agent) => ({ organizationId, key: agent.key, name: agent.name })))
+      .onConflictDoNothing();
     return { organizationId: organization.id, userId: user.id, created: true };
   });
 }
