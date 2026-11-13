@@ -45,6 +45,32 @@ Vincoli: test prima del codice; nessuna dipendenza nuova se non indispensabile; 
 Verifica: typecheck, build, test e test sul database; riporta l'esito reale e ogni scelta fatta da solo.
 ```
 
+### Prompt 2 — Rafforzare lo schema sui punti segnalati dall'agente
+
+Origine: problemi dello schema segnalati dall'agente nel resoconto del prompt 1; decisione presa in revisione.
+Eseguito dallo stesso agente (Opus 5.5).
+
+```text
+Nel resoconto hai segnalato cinque regole che oggi garantisce solo l'API e non il database. Portale nel database con
+una migrazione nuova.
+
+Decisione: le regole che proteggono i dati stanno nel database, perché valgono per chiunque scriva, oggi e in
+futuro. Le tabelle sono ancora quasi vuote: farlo ora costa poco, farlo dopo costa molto.
+
+Cosa fare:
+1. Isolamento tra aziende: un record non deve poter puntare a un record di un'altra azienda. Applicalo a tutte le
+   tabelle di contabilità, CRM, scadenze e accesso.
+2. Un solo referente principale per cliente.
+3. Un lead convertito ha sempre il cliente; un lead scartato ha sempre il motivo; una trattativa persa ha sempre il
+   motivo.
+4. La partita IVA di un fornitore è unica dentro l'azienda, come per i clienti.
+
+Vincoli: la migrazione deve applicarsi anche a un database che contiene già dati validi; un test per ogni vincolo,
+visto fallire prima; rigenera lo schema tipizzato; le prove esistenti devono continuare a passare.
+
+Verifica: typecheck, build, test e test sul database; riporta l'esito reale.
+```
+
 ## Scaletta
 
 Da scrivere a puntata conclusa.

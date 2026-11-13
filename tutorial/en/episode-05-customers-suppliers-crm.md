@@ -45,6 +45,32 @@ Constraints: tests before code; no new dependency unless essential; do not touch
 Verification: typecheck, build, tests and database tests; report the real outcome and every choice made on your own.
 ```
 
+### Prompt 2 — Hardening the schema on the points the agent flagged
+
+Origin: schema problems flagged by the agent in its report on prompt 1; decision made in review. Run by the same
+agent (Opus 5.5).
+
+```text
+In your report you flagged five rules that today only the API enforces, not the database. Move them into the
+database with a new migration.
+
+Decision: the rules that protect the data live in the database, because they hold for whoever writes, today and in
+the future. The tables are still almost empty: doing it now is cheap, doing it later is expensive.
+
+What to do:
+1. Isolation between organizations: a record must not be able to point to a record of another organization. Apply it
+   to all the accounting, CRM, deadline and sign-in tables.
+2. A single primary contact per customer.
+3. A converted lead always has the customer; a discarded lead always has the reason; a lost deal always has the
+   reason.
+4. A supplier's VAT number is unique within the organization, as for customers.
+
+Constraints: the migration must also apply to a database that already holds valid data; one test per constraint,
+seen failing first; regenerate the typed schema; existing tests must keep passing.
+
+Verification: typecheck, build, tests and database tests; report the real outcome.
+```
+
 ## Outline
 
 To be written when the episode is complete.
