@@ -116,6 +116,11 @@ export interface DeadlineOrigin {
   counterparty: string | null;
   amount: string | null;
   currency: string | null;
+  /**
+   * Solo per le rate delle fatture importate (`invoice_payments`, dove `id` è la rata): la fattura a cui la rata
+   * appartiene, della stessa azienda, per portare alla sua scheda. Assente per le altre origini.
+   */
+  invoiceId?: string;
 }
 
 export interface DeadlineResponse {

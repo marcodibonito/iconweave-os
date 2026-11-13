@@ -193,6 +193,41 @@ describe('documenti che cambiano', () => {
     expect((await deadlinesOf(org)).map((d) => d.status)).toEqual(['closed']);
   });
 
+  it('titolo cambiato dalla regola: l’aperta lo riprende senza doppioni, la chiusa resta chiusa e non si tocca', async () => {
+    const { org, user } = await company();
+    const setup = importerFor(bench);
+    setup.service.put('issued', issuedDocument({ id: 1 }));
+    setup.service.put('received', receivedDocument({ id: 9 }));
+    await importOnce(org, user, setup);
+    setup.service.put('received', receivedDocument({ id: 9, payments: [{ amount: 61, due_date: '2026-11-30', status: 'paid', paid_date: '2026-11-20' }] }));
+    await importOnce(org, user, setup);
+    // Come se i titoli fossero stati scritti da una regola precedente
+    await bench.db.update(deadlines).set({ title: 'Titolo di una regola precedente' }).where(eq(deadlines.organizationId, org));
+    const byKind = async () => (await deadlinesOf(org)).sort((a, b) => a.kind.localeCompare(b.kind));
+    const before = await byKind();
+    expect(before.map((d) => [d.kind, d.status])).toEqual([
+      ['invoice_collection', 'open'],
+      ['supplier_payment', 'closed'],
+    ]);
+    // Documenti cambiati (non le rate): l'importazione rigenera le scadenze
+    setup.service.put('issued', issuedDocument({ id: 1, amount_net: 99, amount_vat: 23 }));
+    setup.service.put(
+      'received',
+      receivedDocument({ id: 9, amount_net: 49, amount_vat: 12, payments: [{ amount: 61, due_date: '2026-11-30', status: 'paid', paid_date: '2026-11-20' }] }),
+    );
+    const run = await importOnce(org, user, setup);
+    expect(run).toMatchObject({ documentsUpdated: 2, deadlinesCreated: 0, deadlinesClosed: 0, deadlinesCancelled: 0 });
+    const after = await byKind();
+    expect(after.map((d) => d.id)).toEqual(before.map((d) => d.id));
+    expect(after.map((d) => [d.status, d.title])).toEqual([
+      ['open', 'Incasso fattura 1/A · Rossi Srl'],
+      ['closed', 'Titolo di una regola precedente'],
+    ]);
+    // Ripetuta identica: nulla cambia
+    await importOnce(org, user, setup);
+    expect(JSON.stringify(await byKind())).toBe(JSON.stringify(after));
+  });
+
   it('rata che sparisce (removed_at, scadenza annullata) e ricompare (di nuovo valida, scadenza aperta)', async () => {
     const { org, user } = await company();
     const setup = importerFor(bench);

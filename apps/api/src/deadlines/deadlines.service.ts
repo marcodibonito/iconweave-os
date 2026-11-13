@@ -19,7 +19,7 @@ import { CLOCK, type Clock } from '../auth/clock.js';
 import { DomainError, notFound } from '../common/domain-error.js';
 import { type Executor, iso, isoOrNull, isUuid, textSearch } from '../common/persistence.js';
 import { DatabaseService } from '../database/database.service.js';
-import { DEFAULT_NOTICE_DAYS, deadlineState, noticeFrom, romeDate } from './rules.js';
+import { DEFAULT_NOTICE_DAYS, deadlineState, invoiceDocumentLabel, noticeFrom, romeDate } from './rules.js';
 
 const { clients, contracts, deadlines, invoicePayments, invoices, subscriptions, suppliers, taxPayments } = schema;
 
@@ -399,8 +399,10 @@ export class DeadlinesService {
           removedAt: invoicePayments.removedAt,
           amount: invoicePayments.amount,
           currency: invoicePayments.currency,
+          invoiceId: invoices.id,
           number: invoices.number,
           direction: invoices.direction,
+          documentType: invoices.documentType,
           client: clients.name,
           supplier: suppliers.name,
         })
@@ -415,11 +417,17 @@ export class DeadlinesService {
       for (const p of found) {
         put('invoice_payments', {
           id: p.id,
-          label: `${p.direction === 'issued' ? 'Fattura emessa' : 'Fattura ricevuta'} ${p.number}`,
+          label: invoiceDocumentLabel(
+            p.direction === 'issued' ? 'issued' : 'received',
+            p.documentType === 'credit_note' ? 'credit_note' : 'invoice',
+            p.number,
+          ),
           status: p.removedAt ? 'removed' : p.status,
           counterparty: p.client ?? p.supplier,
           amount: p.amount,
           currency: p.currency,
+          // La fattura della rata: letta con la stessa condizione sull'azienda (join su organization_id).
+          invoiceId: p.invoiceId,
         });
       }
     }

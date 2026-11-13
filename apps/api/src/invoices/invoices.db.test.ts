@@ -78,6 +78,25 @@ beforeAll(async () => {
     originTable: 'invoice_payments',
     originId: openPayment,
   });
+  // Nota di credito: una rata rimossa (fuori dal saldo) con una scadenza, per vedere il nome del documento nell'origine.
+  const creditNotePayment = await payment(creditNote, { dueDate: '2026-12-15', removedAt: '2026-11-12T00:00:00Z' });
+  await db.insert(schema.deadlines).values({
+    organizationId: org,
+    kind: 'invoice_collection',
+    title: 'Nota di credito emessa 3/NC · Rossi Srl',
+    dueOn: '2026-12-15',
+    originTable: 'invoice_payments',
+    originId: creditNotePayment,
+  });
+  // Azienda B: una scadenza che indica come origine la rata dell'azienda A. Non deve vederne né fattura né dati.
+  await db.insert(schema.deadlines).values({
+    organizationId: h.organizationB,
+    kind: 'invoice_collection',
+    title: 'Origine di un’altra azienda',
+    dueOn: '2026-12-31',
+    originTable: 'invoice_payments',
+    originId: openPayment,
+  });
 });
 
 afterAll(async () => {
@@ -128,6 +147,11 @@ describe('elenco e dettaglio', () => {
     expect((await ids(`clientId=${client}`)).length).toBe(2);
     expect(await ids('from=2026-10-01&to=2026-10-31')).toEqual([received]);
     expect(await ids('q=nc')).toEqual([creditNote]);
+    // anche per nome della controparte: cliente per le emesse, fornitore per le ricevute
+    expect((await ids('q=rossi')).sort()).toEqual([issued, creditNote].sort());
+    expect(await ids('q=hosting')).toEqual([received]);
+    expect(await ids('q=hosting&direction=issued')).toEqual([]);
+    expect((await api<ListResponse<InvoiceResponse>>('/invoices?q=rossi')).body.total).toBe(2);
     expect(await ids('limit=1&offset=0')).toEqual([issued]);
     expect((await api('/invoices?from=2026-12-01&to=2026-01-01')).status).toBe(400);
     expect((await api('/invoices?paymentStatus=forse')).status).toBe(400);
@@ -146,7 +170,13 @@ describe('elenco e dettaglio', () => {
       expect.objectContaining({
         kind: 'invoice_collection',
         dueOn: '2026-12-31',
-        origin: expect.objectContaining({ table: 'invoice_payments', found: true, label: 'Fattura emessa 12/A', counterparty: 'Rossi Srl' }),
+        origin: expect.objectContaining({
+          table: 'invoice_payments',
+          found: true,
+          label: 'Fattura emessa 12/A',
+          counterparty: 'Rossi Srl',
+          invoiceId: issued,
+        }),
       }),
     ]);
     expect(reply.body.payments.find((p) => p.id === paidPayment)?.deadlines).toEqual([]);
@@ -155,11 +185,40 @@ describe('elenco e dettaglio', () => {
 
   it('scadenzario: l’origine della scadenza è la rata della fattura', async () => {
     const reply = await api<ListResponse<{ origin: { label: string | null; found: boolean } | null }>>('/deadlines');
-    expect(reply.body.items.map((d) => d.origin)).toContainEqual(expect.objectContaining({ found: true, label: 'Fattura emessa 12/A' }));
+    expect(reply.body.items.map((d) => d.origin)).toContainEqual(
+      expect.objectContaining({ found: true, label: 'Fattura emessa 12/A', invoiceId: issued }),
+    );
+  });
+
+  it('scadenzario: la rata di una nota di credito porta il nome «Nota di credito», non «Fattura»', async () => {
+    const reply = await api<ListResponse<{ origin: { label: string | null; invoiceId?: string } | null }>>('/deadlines?view=all');
+    expect(reply.body.items.map((d) => d.origin)).toContainEqual(
+      expect.objectContaining({ label: 'Nota di credito emessa 3/NC', invoiceId: creditNote }),
+    );
+  });
+
+  it('scadenzario: le altre origini non hanno la fattura', async () => {
+    const reply = await api<ListResponse<{ origin: { table: string; invoiceId?: string } | null }>>('/deadlines?view=all');
+    for (const origin of reply.body.items.map((d) => d.origin)) {
+      if (origin && origin.table !== 'invoice_payments') expect(origin).not.toHaveProperty('invoiceId');
+    }
+  });
+
+  it('altra azienda: una scadenza che indica la rata di un’altra azienda non ne riceve fattura né dati', async () => {
+    const reply = await api<ListResponse<{ title: string; origin: Record<string, unknown> | null }>>('/deadlines?view=all', {
+      session: h.sessionB,
+    });
+    const foreign = reply.body.items.find((d) => d.title === 'Origine di un’altra azienda');
+    expect(foreign?.origin).toMatchObject({ table: 'invoice_payments', id: openPayment, found: false, label: null, counterparty: null });
+    expect(foreign?.origin).not.toHaveProperty('invoiceId');
+    // e l'azienda A non vede la scadenza dell'azienda B
+    const own = await api<ListResponse<{ title: string }>>('/deadlines?view=all');
+    expect(own.body.items.map((d) => d.title)).not.toContain('Origine di un’altra azienda');
   });
 
   it('altra azienda: non vede né modifica', async () => {
     expect((await api<ListResponse<InvoiceResponse>>('/invoices', { session: h.sessionB })).body.total).toBe(0);
+    expect((await api<ListResponse<InvoiceResponse>>('/invoices?q=rossi', { session: h.sessionB })).body.total).toBe(0);
     expect((await api(`/invoices/${issued}`, { session: h.sessionB })).status).toBe(404);
     expect((await api(`/invoices/${issued}`, { method: 'PATCH', body: { contractId: null }, session: h.sessionB })).status).toBe(404);
     expect((await api(`/invoices/${missingId()}`)).status).toBe(404);

@@ -127,12 +127,15 @@ export class InvoicesService {
       query.supplierId ? eq(invoices.supplierId, query.supplierId) : undefined,
       query.from ? gte(invoices.issueDate, query.from) : undefined,
       query.to ? lte(invoices.issueDate, query.to) : undefined,
-      textSearch(query.q, [invoices.number]),
+      // Numero del documento o nome della controparte (cliente per le emesse, fornitore per le ricevute).
+      textSearch(query.q, [invoices.number, clients.name, suppliers.name]),
     );
     const [total] = await this.db
       .select({ n: count() })
       .from(invoices)
       .innerJoin(invoiceBalances, eq(invoiceBalances.invoiceId, invoices.id))
+      .leftJoin(clients, and(eq(clients.id, invoices.clientId), eq(clients.organizationId, invoices.organizationId)))
+      .leftJoin(suppliers, and(eq(suppliers.id, invoices.supplierId), eq(suppliers.organizationId, invoices.organizationId)))
       .where(where);
     const rows = await this.select(this.db)
       .where(where)

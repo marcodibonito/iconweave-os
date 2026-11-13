@@ -85,7 +85,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
       )}
       <Card>
         <div className="ui-toolbar">
-          <SearchBar action={BASE} label="Cerca tra le fatture" placeholder="Numero del documento" value={params.q} keep={keep} />
+          <SearchBar action={BASE} label="Cerca tra le fatture" placeholder="Numero, cliente o fornitore" value={params.q} keep={keep} />
           <FilterLinks
             label="Filtra per stato di pagamento"
             items={[
@@ -114,7 +114,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
         ) : result.data.items.length === 0 ? (
           filtered ? (
             <EmptyState icon={<InvoiceIcon size={26} />} title="Nessun documento trovato">
-              Nessun documento corrisponde alla ricerca o ai filtri scelti. La ricerca guarda il numero del documento.
+              Nessun documento corrisponde alla ricerca o ai filtri scelti. La ricerca guarda il numero del documento e il nome del cliente o del fornitore.
             </EmptyState>
           ) : (
             <>

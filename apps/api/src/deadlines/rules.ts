@@ -10,6 +10,7 @@ export {
   type DeadlineTarget,
   deadlineState,
   firstRenewal,
+  invoiceDocumentLabel,
   nextRenewal,
   noticeFrom,
   PERIOD_MONTHS,

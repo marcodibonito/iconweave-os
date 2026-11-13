@@ -51,7 +51,8 @@ scheda con referenti e trattative, inserimento e modifica), `/fornitori` (con gl
 (conteggi dal riepilogo, viste, filtro per tipo e per giorno, chiusura con evidenza, scadenze manuali), `/contratti`
 (cambi di stato secondo `CONTRACT_TRANSITIONS`), `/abbonamenti` (venduti e acquistati; rinnovo con evidenza,
 sospensione, ripresa, disdetta) e `/f24` (pagamento registrato con data e quietanza, annullamento); stato delle
-scadenze sempre dall'API, ogni scadenza porta al record d'origine. La Home mostra clienti, CRM e scadenze con dati veri
+scadenze sempre dall'API, ogni scadenza porta al record d'origine (quelle delle rate alla scheda della fattura, con
+`invoiceId` nell'origine letto nella stessa azienda). La Home mostra clienti, CRM e scadenze con dati veri
 e il calendario segna i giorni con scadenze aperte, con link allo scadenzario. I moduli inviano con
 Server Actions che chiamano l'API inoltrando il cookie, dopo il controllo con gli schemi di `@iconweave/contracts`;
 gli errori dell'API con `field` compaiono accanto al campo, le azioni che non si annullano chiedono conferma.
@@ -95,14 +96,17 @@ ritenuta d'acconto e split payment saldati risultano pagati: stato dal numero di
 (`due_amount`, `dueAmount` nell'API) calcolato e mai salvato, note di credito con la stessa regola e senza compensazioni. API:
 `POST /imports/fatture-in-cloud` (accoda nella stessa transazione della riga), `GET /imports`, `GET /imports/{id}`,
 `GET /imports/fatture-in-cloud/connection`, `GET /invoices`, `GET /invoices/{id}`, `PATCH /invoices/{id}` (solo il
-collegamento a contratto o abbonamento). L'interfaccia ha `/fatture` (emesse e ricevute, ricerca per numero, filtri per
+collegamento a contratto o abbonamento); `q` cerca per numero e per nome della controparte. Le scadenze delle rate di
+una nota di credito si chiamerebbero «Nota di credito emessa/ricevuta N» (regola difensiva: oggi le note di credito non
+aprono scadenze); i titoli delle fatture restano quelli di sempre. L'interfaccia ha `/fatture` (emesse e ricevute,
+ricerca per numero o controparte, filtri per
 stato di pagamento e tipo, pagine; note di credito con etichetta neutra, documenti non più presenti segnalati),
 `/fatture/{id}` (documento, saldo dall'API, rate valide e rate rimosse o stornate, scadenze generate, collegamento a
 contratto o abbonamento) e `/fatture/importazioni` (stato onesto del collegamento, "Importa ora" spento mentre
 un'importazione è attiva, aggiornamento automatico con `router.refresh`, registro e dettaglio con conteggi e avvisi);
 la Home ha la scheda delle fatture con dati veri.
-Prove: 412 senza database (core 34, governor 57, contratti 48, integrations 23, API 45, worker 4, interfaccia 201),
-384 su PostgreSQL reale (database 137, integrations 42, API 172, worker 33). Tutto il resto indicato qui
+Prove: 415 senza database (core 36, governor 57, contratti 48, integrations 23, API 45, worker 4, interfaccia 202),
+388 su PostgreSQL reale (database 137, integrations 42, API 175, worker 34). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

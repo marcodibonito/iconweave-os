@@ -206,6 +206,30 @@ export type InvoicePaymentDeadlinePlan =
 
 const TITLE_MAX = 200;
 
+/** Nome del documento importato: «Fattura emessa 12/A», «Nota di credito ricevuta NC-12». */
+export function invoiceDocumentLabel(
+  direction: InvoicePaymentForDeadline['direction'],
+  documentType: InvoicePaymentForDeadline['documentType'],
+  number: string,
+): string {
+  const verb = direction === 'issued' ? 'emessa' : 'ricevuta';
+  return `${documentType === 'credit_note' ? 'Nota di credito' : 'Fattura'} ${verb} ${number}`;
+}
+
+/**
+ * Titolo della scadenza di una rata. Per le fatture resta «Incasso fattura N · cliente» / «Pagamento fattura N ·
+ * fornitore» (lo stesso di sempre: l'importazione ripetuta non riscrive i titoli esistenti). Per una nota di credito
+ * non dice «fattura»: «Nota di credito emessa N · cliente». Oggi le note di credito non aprono scadenze (vedi
+ * `invoicePaymentDeadline`): la regola vale se un giorno lo faranno.
+ */
+export function invoiceDeadlineTitle(input: Pick<InvoicePaymentForDeadline, 'direction' | 'documentType' | 'number' | 'counterparty'>): string {
+  const head =
+    input.documentType === 'credit_note'
+      ? invoiceDocumentLabel(input.direction, input.documentType, input.number)
+      : `${input.direction === 'issued' ? 'Incasso' : 'Pagamento'} fattura ${input.number}`;
+  return `${head} · ${input.counterparty}`.slice(0, TITLE_MAX);
+}
+
 /**
  * Scadenza di una rata importata: `invoice_collection` per le fatture emesse, `supplier_payment` per le ricevute.
  * Rata da pagare con data ⇒ aperta alla data della rata; pagata ⇒ chiusa con «Pagata in Fatture in Cloud il <data>»;
@@ -223,14 +247,9 @@ export function invoicePaymentDeadline(input: InvoicePaymentForDeadline): Invoic
       : { action: 'cancel', kind };
   }
   if (!payment.dueDate) return { action: 'cancel', kind };
-  const label = input.direction === 'issued' ? 'Incasso' : 'Pagamento';
   return {
     action: 'open',
     kind,
-    target: {
-      dueOn: payment.dueDate,
-      noticeDays: DEFAULT_NOTICE_DAYS[kind],
-      title: `${label} fattura ${input.number} · ${input.counterparty}`.slice(0, TITLE_MAX),
-    },
+    target: { dueOn: payment.dueDate, noticeDays: DEFAULT_NOTICE_DAYS[kind], title: invoiceDeadlineTitle(input) },
   };
 }

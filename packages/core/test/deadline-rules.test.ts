@@ -6,6 +6,8 @@ import {
   DEFAULT_NOTICE_DAYS,
   deadlineState,
   firstRenewal,
+  invoiceDeadlineTitle,
+  invoiceDocumentLabel,
   invoicePaymentDeadline,
   nextRenewal,
   noticeFrom,
@@ -188,6 +190,23 @@ describe('scadenze delle rate di fattura', () => {
     expect(
       invoicePaymentDeadline({ ...base, payment: { ...payment, status: 'paid', paidOn: '2026-12-20', removed: true } }),
     ).toEqual(cancel);
+  });
+
+  it('nome del documento: fattura o nota di credito, emessa o ricevuta', () => {
+    expect(invoiceDocumentLabel('issued', 'invoice', '12/A')).toBe('Fattura emessa 12/A');
+    expect(invoiceDocumentLabel('received', 'invoice', 'R-9')).toBe('Fattura ricevuta R-9');
+    expect(invoiceDocumentLabel('issued', 'credit_note', '3/NC')).toBe('Nota di credito emessa 3/NC');
+    expect(invoiceDocumentLabel('received', 'credit_note', 'NC-12')).toBe('Nota di credito ricevuta NC-12');
+  });
+
+  it('titolo: per le fatture resta quello di sempre (ripetibilità), per le note di credito non dice «fattura»', () => {
+    expect(invoiceDeadlineTitle(base)).toBe('Incasso fattura 12/A · Rossi Srl');
+    expect(invoiceDeadlineTitle({ ...base, direction: 'received' })).toBe('Pagamento fattura 12/A · Rossi Srl');
+    expect(invoiceDeadlineTitle({ ...base, documentType: 'credit_note', number: '3/NC' })).toBe('Nota di credito emessa 3/NC · Rossi Srl');
+    expect(invoiceDeadlineTitle({ ...base, direction: 'received', documentType: 'credit_note', number: 'NC-12' })).toBe(
+      'Nota di credito ricevuta NC-12 · Rossi Srl',
+    );
+    expect(invoiceDeadlineTitle({ ...base, documentType: 'credit_note', counterparty: 'x'.repeat(500) }).length).toBe(200);
   });
 
   it('il titolo resta entro 200 caratteri anche con nomi lunghi', () => {
