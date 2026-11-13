@@ -41,6 +41,30 @@ Verification: typecheck, build and tests; then compare the preview page with the
 Expected result: side by side, the preview and the image are recognizable as the same interface.
 ```
 
+### Prompt 2 — Full width, sidebar on the left, everything 15% smaller
+
+Origin: request from the owner after using the pages ("the style must be full width, the sidebar must sit on the
+left, resize everything by 15%"). Run by an agent on the Opus 5.5 model.
+
+```text
+Adjust the dashboard structure in three points, without changing colors, components or features.
+
+What to change:
+1. Full width: the content takes the whole window width, with no centered column and empty side margins.
+2. Sidebar on the left: anchored to the left edge of the window, full height, fixed while the content scrolls.
+3. Everything 15% smaller: fonts, spacing, radii, icons and cards reduced proportionally, by acting on the shared
+   variables and not page by page.
+
+Constraints:
+- Smaller text stays readable: no text below 12 px and unchanged contrast.
+- On very wide screens text lines do not become unreadable: cards lay out on more columns.
+- On narrow screens everything stays usable, with no horizontal scrolling.
+- The sign-in page stays a centered card.
+
+Verification: typecheck, build and tests; then compare before and after on the preview page at 1440, 1100 and
+380 px.
+```
+
 ## Outline
 
 | Time | What to show | Point to make |

@@ -43,6 +43,16 @@ I valori sono ricavati a occhio dall'immagine: vanno affinati confrontando il ri
   serve, un'azione in alto a destra.
 - **Barra in basso** al centro, a pillola, con icone grandi per le scorciatoie.
 
+## Ritocchi decisi dal proprietario (13 novembre 2026)
+
+Dopo aver usato le pagine, tre differenze volute rispetto all'immagine:
+
+- **Larghezza piena**: il contenuto occupa tutta la finestra, senza colonna centrata.
+- **Barra laterale ancorata a sinistra**, per tutta l'altezza, ferma mentre il contenuto scorre.
+- **Tutto più piccolo del 15%** rispetto alle misure ricavate dall'immagine: caratteri, spazi, raggi, icone.
+
+Dove queste regole e l'immagine divergono, valgono queste regole.
+
 ## Tipografia
 
 Carattere geometrico senza grazie (nel riferimento simile a Plus Jakarta Sans). Titoli delle schede 18–20 px, peso

@@ -42,6 +42,31 @@ Verifica: typecheck, build e test; poi confronta la pagina di anteprima con l'im
 Risultato atteso: accostate, l'anteprima e l'immagine si riconoscono come la stessa interfaccia.
 ```
 
+### Prompt 2 — Larghezza piena, barra laterale a sinistra, tutto più piccolo del 15%
+
+Origine: richiesta del proprietario dopo aver usato le pagine ("lo stile deve essere a tutta larghezza, la barra
+laterale deve stare a sinistra, ridimensiona tutto di un 15%"). Eseguito da un agente con il modello Opus 5.5.
+
+```text
+Ritocca la struttura della dashboard in tre punti, senza cambiare colori, componenti o funzioni.
+
+Cosa cambiare:
+1. Larghezza piena: il contenuto occupa tutta la larghezza della finestra, senza una colonna centrata con margini
+   vuoti ai lati.
+2. Barra laterale a sinistra: ancorata al bordo sinistro della finestra, per tutta l'altezza, ferma mentre il
+   contenuto scorre.
+3. Tutto più piccolo del 15%: caratteri, spazi, raggi, icone e schede ridotti in proporzione, intervenendo sulle
+   variabili condivise e non pagina per pagina.
+
+Vincoli:
+- Il testo più piccolo resta leggibile: nessun testo sotto i 12 px e contrasto invariato.
+- Su schermi molto larghi le righe di testo non diventano illeggibili: le schede si dispongono su più colonne.
+- Su schermi stretti resta tutto utilizzabile, senza scorrimento orizzontale.
+- La pagina di accesso resta una scheda centrata.
+
+Verifica: typecheck, build e test; poi confronta prima e dopo sulla pagina di anteprima a 1440, 1100 e 380 px.
+```
+
 ## Scaletta
 
 | Tempo | Cosa mostrare | Punto da dire |
