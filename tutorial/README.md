@@ -28,7 +28,7 @@ Il prompt ottimizzato si scrive **prima** di eseguire l'operazione, non dopo. La
 
 | N. | Titolo | Italiano | Inglese | Stato |
 | --- | --- | --- | --- | --- |
-| 1 | Le fondamenta: struttura e applicazioni | [it](it/puntata-01-le-fondamenta.md) | [en](en/episode-01-the-foundations.md) | In lavorazione |
+| 1 | Le fondamenta: struttura e applicazioni | [it](it/puntata-01-le-fondamenta.md) | [en](en/episode-01-the-foundations.md) | Scritta |
 | 2 | Il database e le tabelle di contabilità e CRM | — | — | Da fare |
 | 3 | L'accesso del proprietario | — | — | Da fare |
 
