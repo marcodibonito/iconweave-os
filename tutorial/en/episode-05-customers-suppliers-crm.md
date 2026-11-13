@@ -71,6 +71,39 @@ seen failing first; regenerate the typed schema; existing tests must keep passin
 Verification: typecheck, build, tests and database tests; report the real outcome.
 ```
 
+### Prompt 3 — The interface for customers, suppliers and CRM
+
+Origin: task derived from step 2 of the development order in `CLAUDE.md` and from `docs/design/stile-dashboard.md`.
+Run by an agent on the Opus 5.5 model.
+
+```text
+Build the pages to browse and enter customers, contacts, suppliers, leads, deals and proposals.
+
+Context: the API exists and is tested; validation schemas are in `packages/contracts`; the style and the shared
+components are in `apps/web/src/components/`. Read `CLAUDE.md` and the style document before starting.
+
+Decisions already made:
+- The interface holds no domain logic: it asks the API and shows. Validation rules are those of the shared package,
+  not rewritten.
+- Use the existing components and style variables; if a new component is needed, it joins the shared ones.
+- No made-up data. An empty list shows an empty state with the action to add the first item.
+- API errors are shown next to the field they refer to, in Italian.
+- No deletions: the actions are deactivate, discard, close, as in the API.
+
+What to do:
+1. Customers: list with search and filter, customer page with contacts, create and edit.
+2. Suppliers: list, page, create and edit, with the "sales agent" type.
+3. CRM: leads (create, qualify, discard with a reason, convert into a customer) and deals (create, versioned
+   proposals, close as won or lost).
+4. Update the navigation and, on the home page, the customers card with real data.
+5. Tests for the logic that can be isolated.
+
+Constraints: do not change the API; it must work on narrow screens; keyboard accessible.
+
+Verification: typecheck, build, tests and database tests; then, with API and interface running on a test database
+with test secrets, walk through a full case: new lead, conversion into a customer, deal, proposal, closing.
+```
+
 ## Outline
 
 To be written when the episode is complete.

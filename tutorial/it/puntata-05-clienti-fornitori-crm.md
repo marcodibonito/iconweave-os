@@ -71,6 +71,39 @@ visto fallire prima; rigenera lo schema tipizzato; le prove esistenti devono con
 Verifica: typecheck, build, test e test sul database; riporta l'esito reale.
 ```
 
+### Prompt 3 — L'interfaccia di clienti, fornitori e CRM
+
+Origine: attività ricavata dal passo 2 dell'ordine di sviluppo in `CLAUDE.md` e da `docs/design/stile-dashboard.md`.
+Eseguito da un agente con il modello Opus 5.5.
+
+```text
+Costruisci le pagine per consultare e inserire clienti, referenti, fornitori, lead, trattative e offerte.
+
+Contesto: l'API esiste ed è provata; gli schemi di validazione sono in `packages/contracts`; lo stile e i componenti
+condivisi sono in `apps/web/src/components/`. Leggi `CLAUDE.md` e il documento di stile prima di iniziare.
+
+Decisioni già prese:
+- L'interfaccia non contiene logica di dominio: chiede all'API e mostra. Le regole di validazione sono quelle del
+  pacchetto condiviso, non riscritte.
+- Si usano i componenti e le variabili di stile esistenti; se serve un componente nuovo, entra tra quelli condivisi.
+- Nessun dato inventato. Un elenco vuoto mostra uno stato vuoto con l'azione per aggiungere il primo elemento.
+- Gli errori dell'API si mostrano accanto al campo a cui si riferiscono, in italiano.
+- Niente cancellazioni: le azioni sono disattivare, scartare, chiudere, come nell'API.
+
+Cosa fare:
+1. Clienti: elenco con ricerca e filtro, scheda del cliente con i referenti, inserimento e modifica.
+2. Fornitori: elenco, scheda, inserimento e modifica, con il tipo "agente di vendita".
+3. CRM: lead (inserimento, qualifica, scarto con motivo, conversione in cliente) e trattative (inserimento, offerte a
+   versioni, chiusura come vinta o persa).
+4. Aggiorna la navigazione e, nella pagina iniziale, la scheda dei clienti con dati veri.
+5. Test per la logica isolabile.
+
+Vincoli: non cambiare l'API; deve funzionare su schermi stretti; accessibile da tastiera.
+
+Verifica: typecheck, build, test e test sul database; poi, con API e interfaccia avviate su un database di prova e
+segreti di prova, percorri un caso completo: nuovo lead, conversione in cliente, trattativa, offerta, chiusura.
+```
+
 ## Scaletta
 
 Da scrivere a puntata conclusa.
