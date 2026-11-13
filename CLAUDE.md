@@ -181,7 +181,9 @@ sostituendo solo i confini esterni e mai il dominio. I test usano gli ID del cat
 - Tipi: TypeScript in modalità strict, niente `any`. Nel codice precedente erano attivi anche
   `exactOptionalPropertyTypes` e `noUncheckedIndexedAccess`: riattivarli se compatibili con NestJS.
 - Errori di dominio come classi con `code`.
-- UI: italiano, sobria, dark; nessuna libreria UI finché non serve.
+- UI: italiano. Lo stile della dashboard è quello dell'immagine `docs/design/riferimento-dashboard.webp` (decisione
+  del proprietario, 13/11/2026), descritto in `docs/design/stile-dashboard.md`: scuro, viola, schede
+  semitrasparenti. Nessuna libreria UI finché non serve; nessun dato inventato nelle schede.
 
 ## Roadmap (Sprint 0 + 12 settimane, baseline v3.2 sezioni 29–31)
 
