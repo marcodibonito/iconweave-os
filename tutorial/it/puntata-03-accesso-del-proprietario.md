@@ -156,6 +156,20 @@ C'è un dettaglio che mi piace: per controllare che i test servano davvero, l'ag
 difetti. Ha tolto il controllo sul codice già usato: un test è fallito. Ha tolto il cambio del valore nel cookie:
 ne sono falliti quattro. Poi ha rimesso tutto a posto. Un test che non fallisce mai non protegge niente.
 
+**Dopo la prima prova vera (aggiunta)**
+
+C'è un seguito che vale la pena raccontare. Il proprietario ha avviato l'interfaccia per conto suo, e la pagina di
+accesso è andata in errore. Le verifiche erano passate tutte, ma erano state fatte con API e interfaccia avviate
+insieme. Nessuno aveva provato l'interfaccia da sola.
+
+Il secondo prompt descrive quello che è successo, non quello che si vorrebbe: quale comando, quale errore, quale
+porta. I difetti erano due: l'interfaccia non leggeva il file di configurazione, e senza API andava in errore invece
+di dirlo. Ora mostra "servizio non raggiungibile".
+
+In revisione è emerso un terzo punto. Per leggere la configurazione, l'interfaccia caricava tutto il file, segreti
+compresi. Non uscivano da lì, ma non le servivano. Ora legge solo due valori: la porta e l'indirizzo dell'API.
+Dare a ogni parte solo ciò che le serve è una regola che torna in tutto il progetto.
+
 **Chiusura (9:30–10:00)**
 
 Le fondamenta sono finite: tre applicazioni, un database, un accesso a due fattori. Nella prossima puntata

@@ -22,7 +22,9 @@ worker, con 21 tabelle e una vista: contabilità, CRM e scadenze, più sessioni,
 dell'accesso. Esiste l'accesso del proprietario con due fattori (token più TOTP, sessioni sul server, cookie
 `iw_session`): `POST /api/v1/auth/login`, `/auth/verify`, `/auth/logout`, `GET /api/v1/auth/session`, la guardia
 `OwnerSessionGuard` e `GET /api/v1/me`; l'interfaccia ha `/login` in due passi e la pagina iniziale protetta. Il worker
-si collega al database, senza coda. Prove: 41 senza database, 55 su PostgreSQL reale. Tutto il resto indicato qui
+si collega al database, senza coda. L'interfaccia legge dal `.env` della radice solo `PORT` e `API_URL` (mai i
+segreti) e, se l'API non risponde, mostra "Servizio non raggiungibile" invece di un errore. Prove: 73 senza
+database (API 41, interfaccia 32), 55 su PostgreSQL reale. Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

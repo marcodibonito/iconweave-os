@@ -156,6 +156,20 @@ There is a detail I like: to check that the tests are really useful, the agent i
 removed the check on an already used code: one test failed. It removed the change of the cookie value: four failed.
 Then it put everything back. A test that never fails protects nothing.
 
+**After the first real try (added)**
+
+There is a follow-up worth telling. The owner started the interface on his own, and the sign-in page failed. All the
+checks had passed, but they had been run with API and interface started together. Nobody had tried the interface
+alone.
+
+The second prompt describes what happened, not what one would like: which command, which error, which port. There
+were two defects: the interface did not read the configuration file, and without the API it failed instead of saying
+so. Now it shows "service unreachable".
+
+A third point came up in review. To read the configuration, the interface loaded the whole file, secrets included.
+They did not leak from there, but it did not need them. Now it reads only two values: the port and the API address.
+Giving each part only what it needs is a rule that comes back throughout the project.
+
 **Closing (9:30–10:00)**
 
 The foundations are done: three applications, a database, a two-factor sign-in. In the next episode we start using
