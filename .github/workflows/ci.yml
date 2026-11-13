@@ -1,0 +1,82 @@
+# CI di Iconweave OS (decisione D02): controllo dei tipi, compilazione, test e test su PostgreSQL reale,
+# su ogni pull request e su ogni push su main. Nessun rilascio, nessuna pubblicazione, nessun segreto.
+# Senza protezione dei branch la CI non blocca il merge: va guardata prima di ogni merge.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# Minimo privilegio: il flusso legge il codice e basta.
+permissions:
+  contents: read
+
+# Un nuovo push sullo stesso ramo (o sulla stessa PR) annulla l'esecuzione superata.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verifica:
+    name: Typecheck, build, test e test su PostgreSQL
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+
+    services:
+      # PostgreSQL 16 usa e getta, come quello di sviluppo (docker-compose.yml). Credenziali di prova, non segreti:
+      # il servizio vive solo per la durata dell'esecuzione e i test creano e cancellano i propri database.
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: iconweave
+          POSTGRES_PASSWORD: iconweave
+          POSTGRES_DB: iconweave
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U iconweave -d iconweave"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
+
+    env:
+      # Letto da `createTestDatabase` (packages/database/src/testing.ts) e dalle prove sui vincoli: database di
+      # amministrazione su cui creare quelli usa e getta. Nessun .env in CI: API e worker non partono, si provano i test.
+      TEST_DATABASE_URL: postgres://iconweave:iconweave@localhost:5432/iconweave
+      DATABASE_URL: postgres://iconweave:iconweave@localhost:5432/iconweave
+      NEXT_TELEMETRY_DISABLED: '1'
+
+    steps:
+      # Azioni fissate al commit della versione indicata nel commento.
+      - name: Codice
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Versione di pnpm presa da "packageManager" nel package.json della radice.
+      - name: pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      # Versione di Node presa da .nvmrc; cache dello store di pnpm legata al lockfile.
+      - name: Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Dipendenze (lockfile bloccato)
+        run: pnpm install --frozen-lockfile
+
+      - name: Controllo dei tipi
+        run: pnpm typecheck
+
+      # La compilazione dell'interfaccia scarica il carattere Plus Jakarta Sans da Google (next/font/google).
+      - name: Compilazione
+        run: pnpm build
+
+      - name: Test
+        run: pnpm test
+
+      - name: Test su PostgreSQL reale
+        run: pnpm test:db
