@@ -1,4 +1,4 @@
-import { pgTable, uuid, text, timestamp, foreignKey, unique, uniqueIndex, check, char, boolean, numeric, date, integer, index, primaryKey, pgView } from "drizzle-orm/pg-core"
+import { pgTable, uuid, text, timestamp, foreignKey, unique, uniqueIndex, check, char, boolean, numeric, date, integer, index, bigint, primaryKey, pgView } from "drizzle-orm/pg-core"
 import { sql } from "drizzle-orm"
 
 
@@ -616,6 +616,85 @@ export const taxPayments = pgTable("tax_payments", {
 	check("tax_payments_status_check", sql`status = ANY (ARRAY['draft'::text, 'to_pay'::text, 'paid'::text, 'cancelled'::text])`),
 	check("tax_payments_check", sql`(status <> 'paid'::text) OR ((paid_on IS NOT NULL) AND (receipt_ref IS NOT NULL) AND (confirmed_by IS NOT NULL))`),
 	check("tax_payments_check1", sql`(source <> 'email'::text) OR (source_ref IS NOT NULL)`),
+]);
+
+export const ownerSessions = pgTable("owner_sessions", {
+	id: uuid().defaultRandom().primaryKey().notNull(),
+	organizationId: uuid("organization_id").notNull(),
+	userId: uuid("user_id").notNull(),
+	tokenHash: text("token_hash").notNull(),
+	status: text().default('pending').notNull(),
+	failedAttempts: integer("failed_attempts").default(0).notNull(),
+	expiresAt: timestamp("expires_at", { withTimezone: true, mode: 'string' }).notNull(),
+	verifiedAt: timestamp("verified_at", { withTimezone: true, mode: 'string' }),
+	revokedAt: timestamp("revoked_at", { withTimezone: true, mode: 'string' }),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+}, (table) => [
+	index("owner_sessions_user_idx").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.userId.asc().nullsLast().op("uuid_ops")),
+	foreignKey({
+			columns: [table.organizationId],
+			foreignColumns: [organizations.id],
+			name: "owner_sessions_organization_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.userId],
+			foreignColumns: [users.id],
+			name: "owner_sessions_user_id_fkey"
+		}),
+	unique("owner_sessions_token_hash_uq").on(table.tokenHash),
+	check("owner_sessions_status_check", sql`status = ANY (ARRAY['pending'::text, 'active'::text, 'locked'::text, 'revoked'::text])`),
+	check("owner_sessions_token_hash_ck", sql`token_hash ~ '^[0-9a-f]{64}$'::text`),
+	check("owner_sessions_attempts_ck", sql`(failed_attempts >= 0) AND (failed_attempts <= 5)`),
+	check("owner_sessions_locked_ck", sql`(status = 'revoked'::text) OR ((status = 'locked'::text) = (failed_attempts = 5))`),
+	check("owner_sessions_active_ck", sql`(status <> 'active'::text) OR (verified_at IS NOT NULL)`),
+	check("owner_sessions_revoked_ck", sql`(status = 'revoked'::text) = (revoked_at IS NOT NULL)`),
+	check("owner_sessions_expiry_ck", sql`expires_at > created_at`),
+]);
+
+export const ownerTotpState = pgTable("owner_totp_state", {
+	userId: uuid("user_id").primaryKey().notNull(),
+	organizationId: uuid("organization_id").notNull(),
+	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
+	lastUsedStep: bigint("last_used_step", { mode: "number" }).notNull(),
+	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+}, (table) => [
+	foreignKey({
+			columns: [table.userId],
+			foreignColumns: [users.id],
+			name: "owner_totp_state_user_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId],
+			foreignColumns: [organizations.id],
+			name: "owner_totp_state_organization_id_fkey"
+		}),
+	check("owner_totp_state_last_used_step_check", sql`last_used_step >= 0`),
+]);
+
+export const ownerLoginFailures = pgTable("owner_login_failures", {
+	id: uuid().defaultRandom().primaryKey().notNull(),
+	organizationId: uuid("organization_id").notNull(),
+	userId: uuid("user_id").notNull(),
+	sessionId: uuid("session_id").notNull(),
+	occurredAt: timestamp("occurred_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+}, (table) => [
+	index("owner_login_failures_recent_idx").using("btree", table.organizationId.asc().nullsLast().op("timestamptz_ops"), table.occurredAt.asc().nullsLast().op("timestamptz_ops")),
+	foreignKey({
+			columns: [table.organizationId],
+			foreignColumns: [organizations.id],
+			name: "owner_login_failures_organization_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.userId],
+			foreignColumns: [users.id],
+			name: "owner_login_failures_user_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.sessionId],
+			foreignColumns: [ownerSessions.id],
+			name: "owner_login_failures_session_id_fkey"
+		}),
 ]);
 
 export const commissionPaymentItems = pgTable("commission_payment_items", {

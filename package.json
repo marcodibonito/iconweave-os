@@ -8,15 +8,18 @@
   },
   "scripts": {
     "build": "pnpm -r build",
-    "typecheck": "pnpm -r typecheck",
-    "test": "pnpm -r --if-present test",
-    "dev:api": "pnpm --filter @iconweave/api dev",
-    "dev:worker": "pnpm --filter @iconweave/worker dev",
+    "build:packages": "pnpm --filter \"./packages/*\" build",
+    "typecheck": "pnpm build:packages && pnpm -r typecheck",
+    "test": "pnpm build:packages && pnpm -r --if-present test",
+    "dev:api": "pnpm build:packages && pnpm --filter @iconweave/api dev",
+    "dev:worker": "pnpm build:packages && pnpm --filter @iconweave/worker dev",
     "dev:web": "pnpm --filter @iconweave/web dev",
     "db:up": "docker compose up -d postgres",
     "db:down": "docker compose down",
     "db:migrate": "pnpm --filter @iconweave/database migrate",
     "db:pull": "pnpm --filter @iconweave/database pull",
-    "test:db": "pnpm --filter @iconweave/database test:db"
+    "db:seed": "pnpm build:packages && pnpm --filter @iconweave/database seed",
+    "owner:setup": "pnpm build:packages && pnpm --filter @iconweave/api build && pnpm --filter @iconweave/api owner:setup",
+    "test:db": "pnpm build:packages && pnpm -r --if-present test:db"
   }
 }

@@ -15,6 +15,13 @@
       "when": 1794564702550,
       "tag": "0001_contabile_crm",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1794566053354,
+      "tag": "0002_accesso_proprietario",
+      "breakpoints": true
     }
   ]
 }

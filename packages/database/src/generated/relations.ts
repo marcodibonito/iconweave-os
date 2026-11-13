@@ -1,5 +1,5 @@
 import { relations } from "drizzle-orm/relations";
-import { organizations, users, suppliers, clients, clientContacts, leads, opportunities, proposals, contracts, subscriptions, invoices, invoicePayments, commissionAgreements, commissions, commissionPayments, deadlines, taxPayments, commissionPaymentItems } from "./schema";
+import { organizations, users, suppliers, clients, clientContacts, leads, opportunities, proposals, contracts, subscriptions, invoices, invoicePayments, commissionAgreements, commissions, commissionPayments, deadlines, taxPayments, ownerSessions, ownerTotpState, ownerLoginFailures, commissionPaymentItems } from "./schema.js";
 
 export const usersRelations = relations(users, ({one, many}) => ({
 	organization: one(organizations, {
@@ -14,6 +14,9 @@ export const usersRelations = relations(users, ({one, many}) => ({
 		relationName: "deadlines_closedBy_users_id"
 	}),
 	taxPayments: many(taxPayments),
+	ownerSessions: many(ownerSessions),
+	ownerTotpStates: many(ownerTotpState),
+	ownerLoginFailures: many(ownerLoginFailures),
 }));
 
 export const organizationsRelations = relations(organizations, ({many}) => ({
@@ -33,6 +36,9 @@ export const organizationsRelations = relations(organizations, ({many}) => ({
 	commissionPayments: many(commissionPayments),
 	deadlines: many(deadlines),
 	taxPayments: many(taxPayments),
+	ownerSessions: many(ownerSessions),
+	ownerTotpStates: many(ownerTotpState),
+	ownerLoginFailures: many(ownerLoginFailures),
 }));
 
 export const suppliersRelations = relations(suppliers, ({one, many}) => ({
@@ -305,6 +311,44 @@ export const taxPaymentsRelations = relations(taxPayments, ({one}) => ({
 	user: one(users, {
 		fields: [taxPayments.confirmedBy],
 		references: [users.id]
+	}),
+}));
+
+export const ownerSessionsRelations = relations(ownerSessions, ({one, many}) => ({
+	organization: one(organizations, {
+		fields: [ownerSessions.organizationId],
+		references: [organizations.id]
+	}),
+	user: one(users, {
+		fields: [ownerSessions.userId],
+		references: [users.id]
+	}),
+	ownerLoginFailures: many(ownerLoginFailures),
+}));
+
+export const ownerTotpStateRelations = relations(ownerTotpState, ({one}) => ({
+	user: one(users, {
+		fields: [ownerTotpState.userId],
+		references: [users.id]
+	}),
+	organization: one(organizations, {
+		fields: [ownerTotpState.organizationId],
+		references: [organizations.id]
+	}),
+}));
+
+export const ownerLoginFailuresRelations = relations(ownerLoginFailures, ({one}) => ({
+	organization: one(organizations, {
+		fields: [ownerLoginFailures.organizationId],
+		references: [organizations.id]
+	}),
+	user: one(users, {
+		fields: [ownerLoginFailures.userId],
+		references: [users.id]
+	}),
+	ownerSession: one(ownerSessions, {
+		fields: [ownerLoginFailures.sessionId],
+		references: [ownerSessions.id]
 	}),
 }));
 
