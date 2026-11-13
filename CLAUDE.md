@@ -17,7 +17,8 @@ Vale lo stesso per i punti aperti **C01–C10** dell'area Contabile (sezione 36,
 
 **Stato del codice**: lo sviluppo è ripartito da zero (decisione del proprietario, 12/11/2026). Esistono le tre
 applicazioni minime (`apps/api`, `apps/worker`, `apps/web`) con NestJS 12.4, Next.js 16.4, TypeScript 7.0 e
-Vitest 5.1; non c'è ancora il database né alcun pacchetto in `packages/`. Tutto il resto indicato qui sotto è il
+Vitest 5.1, e il pacchetto `packages/database` (Drizzle 0.45, PostgreSQL 16) con 18 tabelle e una vista per
+contabilità, CRM e scadenze, coperte da 18 test sui vincoli. API e worker non usano ancora il database. Tutto il resto indicato qui sotto è il
 piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.
@@ -125,10 +126,16 @@ pnpm dev:worker          # worker senza server HTTP
 pnpm dev:web             # interfaccia Next.js, porta PORT (predefinita 3000)
 pnpm build               # compila le tre applicazioni
 pnpm typecheck           # controllo dei tipi
-pnpm test                # Vitest
+pnpm test                # Vitest, senza database
+pnpm db:up               # PostgreSQL 16 locale (Docker), porta POSTGRES_PORT
+pnpm db:migrate          # applica le migrazioni in packages/database/drizzle
+pnpm db:pull             # rigenera lo schema tipizzato dal database, dopo una migrazione
+pnpm test:db             # prove su PostgreSQL reale: crea e cancella un database usa e getta
 ```
 
-Migrazioni e comandi del database arriveranno con il database. Se le porte 3000 o 3001 sono occupate da altri
+Database: l'SQL delle migrazioni (`packages/database/drizzle/*.sql`) è la fonte autorevole dello schema. Una modifica
+allo schema è una migrazione nuova (`drizzle-kit generate --custom`), poi `pnpm db:migrate` e `pnpm db:pull`; non si
+modifica a mano `src/generated/`. Ogni vincolo nuovo ha un test in `packages/database/test/`. Se le porte 3000 o 3001 sono occupate da altri
 programmi, cambiale in `.env` invece di chiuderli.
 
 CI: GitHub Actions (D02) su ogni PR e su `main`, con typecheck, test e test su PostgreSQL reale. Senza protezione dei
@@ -187,7 +194,7 @@ la revoca del consenso e la gestione delle versioni della policy: i loro endpoin
 ## Area Contabile (baseline v3.2, sezione 36)
 
 Voluta dal proprietario il 12/11/2026. È in stato *Proposto* e, in caso di conflitto, prevalgono le sezioni 1–35. **È la prima parte da sviluppare** (decisione del proprietario, 13/11/2026): contabilità, CRM, scadenze, fatture e pagamenti, con i collegamenti a email, Fatture in Cloud e calendario.
-Tracciati proposti in `docs/proposta-dati-contabile-crm.md`.
+Tracciati in `docs/proposta-dati-contabile-crm.md`, realizzati in `packages/database` il 13/11/2026.
 
 Nove voci: Clienti, Contratti, Servizi in abbonamento, Fatture emesse, Fatture ricevute, Provvigioni (agenti umani),
 CRM, Scadenze, Calendario.

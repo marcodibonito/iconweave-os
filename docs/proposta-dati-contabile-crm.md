@@ -1,6 +1,8 @@
 # Proposta: tracciati PostgreSQL e schemi Markdown per Contabile, CRM e scadenzario
 
-Stato: **proposta dell'autore, 13 novembre 2026**. Nulla è deciso finché il proprietario non approva.
+Stato: **realizzata il 13 novembre 2026** in `packages/database`, su indicazione del proprietario di avviare lo
+sviluppo. L'SQL di questo documento è stato eseguito senza modifiche, cambiando solo l'ordine delle tabelle. Da qui
+in poi fanno fede le migrazioni; le scelte elencate nella sezione 9 restano rivedibili.
 Riferimenti: baseline v3.2, sezioni 9, 10, 20 e 36; punti aperti C01–C10 in `docs/DECISIONI.md`.
 
 Copre le voci 1–8 dell'area Contabile: clienti, contratti, servizi in abbonamento, fatture emesse e ricevute,
