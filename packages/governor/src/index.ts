@@ -1,0 +1,4 @@
+// Company Governor: decisioni deterministiche sulle azioni e regole della policy a versioni.
+// Codice puro: nessuna dipendenza da NestJS, database, rete o LLM.
+export * from './evaluate.js';
+export * from './policy.js';

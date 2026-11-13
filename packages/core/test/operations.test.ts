@@ -1,0 +1,66 @@
+import { describe, expect, it } from 'vitest';
+import { compareLevels, findOperation, maxLevel, OPERATIONS, RISK_LEVELS } from '../src/index.js';
+
+describe('livelli di rischio', () => {
+  it('sono ordinati da L0 a L3', () => {
+    expect(RISK_LEVELS).toEqual(['L0', 'L1', 'L2', 'L3']);
+    expect(compareLevels('L0', 'L1')).toBeLessThan(0);
+    expect(compareLevels('L3', 'L2')).toBeGreaterThan(0);
+    expect(compareLevels('L2', 'L2')).toBe(0);
+    expect(maxLevel('L1', 'L2')).toBe('L2');
+    expect(maxLevel('L3', 'L0')).toBe('L3');
+  });
+});
+
+describe('registro delle operazioni', () => {
+  it('ogni tipo è dichiarato una volta sola', () => {
+    const types = OPERATIONS.map((operation) => operation.type);
+    expect(new Set(types).size).toBe(types.length);
+  });
+
+  it('un tipo non dichiarato non esiste', () => {
+    expect(findOperation('shell.execute_any_command')).toBeUndefined();
+    expect(findOperation('toString')).toBeUndefined();
+    expect(findOperation('__proto__')).toBeUndefined();
+  });
+
+  it('risorsa e destinatari sono campi obbligatori o dichiarati del payload', () => {
+    for (const operation of OPERATIONS) {
+      if (operation.resourceField) expect(operation.requiredFields).toContain(operation.resourceField);
+      for (const escalation of operation.escalations) {
+        if (escalation.when === 'recipients_present') expect(operation.recipientsField).toBeDefined();
+        // il livello può solo salire
+        expect(compareLevels(escalation.level, operation.baseLevel)).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it('contiene le operazioni dei prossimi passi con livello ed effetto', () => {
+    const summary = Object.fromEntries(OPERATIONS.map((o) => [o.type, `${o.baseLevel} ${o.effect}`]));
+    expect(summary).toEqual({
+      'fic.issued_invoices.list': 'L0 read',
+      'fic.received_invoices.list': 'L0 read',
+      'fic.payments.list': 'L0 read',
+      'mail.messages.list': 'L0 read',
+      'calendar.events.list': 'L0 read',
+      'calendar.event.create': 'L1 effect',
+      'mail.message.send': 'L2 effect',
+      'telegram.notification.send': 'L0 effect',
+      'payment.transfer.execute': 'L3 effect',
+      'sdi.invoice.issue': 'L3 effect',
+    });
+  });
+
+  it("solo la notifica Telegram è ammessa durante l'arresto di emergenza", () => {
+    expect(OPERATIONS.filter((o) => o.allowedDuringEmergencyStop).map((o) => o.type)).toEqual([
+      'telegram.notification.send',
+    ]);
+  });
+
+  it('il registro non si modifica a runtime', () => {
+    const operation = findOperation('mail.message.send');
+    expect(Object.isFrozen(OPERATIONS)).toBe(true);
+    expect(Object.isFrozen(operation)).toBe(true);
+    expect(Object.isFrozen(operation?.requiredFields)).toBe(true);
+  });
+});
