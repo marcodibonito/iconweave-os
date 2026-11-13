@@ -79,6 +79,7 @@ export class TaxPaymentsService {
       eq(taxPayments.organizationId, owner.organizationId),
       query.status ? eq(taxPayments.status, query.status) : undefined,
       query.referenceYear !== undefined ? eq(taxPayments.referenceYear, query.referenceYear) : undefined,
+      query.source ? eq(taxPayments.source, query.source) : undefined,
       textSearch(query.q, [taxPayments.title]),
     );
     const [totalRow] = await this.db.select({ n: count() }).from(taxPayments).where(where);
@@ -188,12 +189,22 @@ export class TaxPaymentsService {
     });
   }
 
-  /** Conferma di una bozza (preparata dal futuro flusso da email): diventa da pagare ed entra nello scadenzario. */
+  /**
+   * Conferma di una bozza (preparata dalla lettura della posta): diventa da pagare ed entra nello scadenzario. Importo
+   * e scadenza li decide il proprietario: se la bozza non li ha (non letti con certezza dal PDF), la conferma si rifiuta
+   * finché non li completa con la modifica.
+   */
   async confirm(owner: OwnerContext, id: string): Promise<TaxPaymentResponse> {
     return this.db.transaction(async (tx) => {
       const taxPayment = await this.find(tx, owner, id, true);
       if (taxPayment.status !== 'draft') {
         throw new DomainError('STATE_CONFLICT', `L'F24 non è una bozza (${taxPayment.status}): non c'è nulla da confermare.`);
+      }
+      if (taxPayment.amount === null) {
+        throw new DomainError('DATA_INVALID', "Manca l'importo: completalo dal modello F24 prima di confermare.", 'amount');
+      }
+      if (taxPayment.dueOn === null) {
+        throw new DomainError('DATA_INVALID', 'Manca la scadenza: completala dal modello F24 prima di confermare.', 'dueOn');
       }
       return this.write(tx, owner, taxPayment, { status: 'to_pay' });
     });

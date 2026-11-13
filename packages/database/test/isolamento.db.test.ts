@@ -29,6 +29,8 @@ beforeAll(async () => {
     'commission_payments',
     'commission_payment_items',
     'commission_credit_note_reviews',
+    'mail_runs',
+    'mail_lead_candidates',
   ];
   for (const table of guarded) {
     await sql`alter table ${sql(table)} disable trigger user`;
@@ -88,6 +90,10 @@ const references: Array<[string, string, string, string]> = [
   ['deadlines', 'deadlines', 'closed_by', 'users'],
   ['tax_payments', 'tax_payments', 'confirmed_by', 'users'],
   ['owner_sessions', 'owner_sessions', 'user_id', 'users'],
+  ['mail_runs', 'mail_runs', 'requested_by', 'users'],
+  ['mail_lead_candidates', 'mail_lead_candidates', 'run_id', 'mail_runs'],
+  ['mail_lead_candidates', 'mail_lead_candidates', 'lead_id', 'leads'],
+  ['mail_lead_candidates', 'mail_lead_candidates', 'decided_by', 'users'],
 ];
 
 describe('riferimenti tra aziende', () => {

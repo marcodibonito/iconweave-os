@@ -73,6 +73,14 @@ export const OPERATIONS: readonly OperationInfo[] = [
     escalation: 'oltre 100 messaggi diventa L1 (esportazione massiva)',
   },
   {
+    type: 'mail.attachment.get',
+    label: 'Lettura di un allegato della posta',
+    provider: 'Gmail',
+    baseLevel: 'L0',
+    effect: 'read',
+    resource: 'casella di posta',
+  },
+  {
     type: 'calendar.events.list',
     label: 'Lettura del calendario',
     provider: 'Google Calendar',

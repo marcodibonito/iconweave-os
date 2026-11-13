@@ -9,6 +9,7 @@ export type { AnyPgColumn } from 'drizzle-orm/pg-core';
 export * from './commissions.js';
 export * from './derived-deadlines.js';
 export * from './import-runs.js';
+export * from './mail-runs.js';
 export { seedOwner, SYSTEM_AGENTS, type OwnerSeed, type OwnerSeedResult } from './seed.js';
 
 /** Apre una connessione al database con lo schema tipizzato. Chi la apre la chiude con `close()`. */

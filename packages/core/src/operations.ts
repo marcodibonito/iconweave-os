@@ -56,7 +56,8 @@ const massiveExport: Escalation = {
 
 /**
  * Registro delle operazioni. Ciò che non è qui non esiste: il Governor lo nega.
- * Collegate a un servizio reale: le letture di Fatture in Cloud (fatture emesse e ricevute). Nessun comando generico.
+ * Collegate a un servizio reale: le letture di Fatture in Cloud (fatture emesse e ricevute) e di Gmail (messaggi e
+ * allegati, in sola lettura). Nessun comando generico.
  */
 export const OPERATIONS: readonly OperationDefinition[] = deepFreeze([
   {
@@ -101,6 +102,16 @@ export const OPERATIONS: readonly OperationDefinition[] = deepFreeze([
     requiredFields: ['mailbox'],
     resourceField: 'mailbox',
     escalations: [massiveExport],
+  },
+  {
+    type: 'mail.attachment.get',
+    provider: 'gmail',
+    description: 'Lettura di un allegato di un messaggio (per esempio il PDF di un F24): un solo documento',
+    baseLevel: 'L0',
+    effect: 'read',
+    requiredFields: ['mailbox', 'messageId', 'attachmentId'],
+    resourceField: 'mailbox',
+    escalations: [],
   },
   {
     type: 'calendar.events.list',

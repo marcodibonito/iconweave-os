@@ -1,9 +1,16 @@
 import { Inject, Injectable, Logger, type OnApplicationShutdown } from '@nestjs/common';
-import { FIC_IMPORT_QUEUE, FIC_IMPORT_QUEUE_OPTIONS } from '@iconweave/contracts';
+import { FIC_IMPORT_QUEUE, FIC_IMPORT_QUEUE_OPTIONS, MAIL_IMPORT_QUEUE, MAIL_IMPORT_QUEUE_OPTIONS } from '@iconweave/contracts';
 import { sql } from '@iconweave/database';
 import { fromDrizzle, PgBoss } from 'pg-boss';
 import type { Transaction } from '../common/persistence.js';
 import { DATABASE_URL } from '../database/database.service.js';
+
+/** Code in cui l'API accoda, con le loro opzioni (le stesse che usa il worker). */
+const QUEUES = {
+  [FIC_IMPORT_QUEUE]: FIC_IMPORT_QUEUE_OPTIONS,
+  [MAIL_IMPORT_QUEUE]: MAIL_IMPORT_QUEUE_OPTIONS,
+} as const;
+export type QueueName = keyof typeof QUEUES;
 
 /**
  * Coda dei lavori (pg-boss) vista dall'API: solo accodare, mai eseguire. Si avvia alla prima richiesta, senza
@@ -22,7 +29,9 @@ export class QueueService implements OnApplicationShutdown {
       // Solo il tipo dell'errore: il testo potrebbe contenere l'indirizzo del database.
       boss.on('error', (error: unknown) => this.logger.error(`Errore ${error instanceof Error ? error.name : 'sconosciuto'}`));
       await boss.start();
-      if (!(await boss.getQueue(FIC_IMPORT_QUEUE))) await boss.createQueue(FIC_IMPORT_QUEUE, { ...FIC_IMPORT_QUEUE_OPTIONS });
+      for (const [name, options] of Object.entries(QUEUES)) {
+        if (!(await boss.getQueue(name))) await boss.createQueue(name, { ...options });
+      }
       return boss;
     })().catch((error: unknown) => {
       this.boss = null;
@@ -32,11 +41,11 @@ export class QueueService implements OnApplicationShutdown {
   }
 
   /** Avvia la coda (una volta sola), prima di aprire la transazione che accoda. */
-  async ready(): Promise<(tx: Transaction, job: { organizationId: string; runId: string }) => Promise<void>> {
+  async ready(queue: QueueName = FIC_IMPORT_QUEUE): Promise<(tx: Transaction, job: { organizationId: string; runId: string }) => Promise<void>> {
     const boss = await this.start();
     // Accoda nella transazione che scrive la riga del registro: o entrambe o nessuna.
     return async (tx, job) => {
-      await boss.send(FIC_IMPORT_QUEUE, job, { db: fromDrizzle(tx, sql) });
+      await boss.send(queue, job, { db: fromDrizzle(tx, sql) });
     };
   }
 

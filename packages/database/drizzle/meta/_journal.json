@@ -71,6 +71,13 @@
       "when": 1794599686579,
       "tag": "0009_provvigioni",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1794605501276,
+      "tag": "0010_posta",
+      "breakpoints": true
     }
   ]
 }

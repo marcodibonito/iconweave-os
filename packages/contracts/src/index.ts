@@ -13,3 +13,4 @@ export * from './governance.js';
 export * from './imports.js';
 export * from './invoices.js';
 export * from './commissions.js';
+export * from './mail.js';

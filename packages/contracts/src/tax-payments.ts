@@ -17,7 +17,9 @@ import type { DeadlineResponse } from './deadlines.js';
 // ---------------------------------------------------------------------------------------------------------------
 
 /**
- * - `draft`: bozza preparata dal futuro flusso da email; non genera scadenze. Questa API non la crea, la conferma;
+ * - `draft`: bozza preparata dalla lettura della posta (`source = email`); non genera scadenze. Importo e scadenza ci
+ *   sono solo se letti con certezza dal PDF: si completano con la modifica, e la conferma li richiede entrambi. Questa
+ *   API non crea bozze, le completa e le conferma;
  * - `to_pay`: da pagare, con la scadenza `f24` nello scadenzario (inserimento manuale o bozza confermata);
  * - `paid`: pagato dal proprietario fuori dal sistema (L3), registrato con data e quietanza;
  * - `cancelled`: annullato (per esempio sostituito da un modello corretto). Pagato e annullato sono finali.
@@ -77,6 +79,7 @@ export const taxPaymentListQuerySchema = z.strictObject({
     .regex(/^\d{4}$/, 'Anno di riferimento: 4 cifre')
     .transform(Number)
     .optional(),
+  source: z.enum(TAX_PAYMENT_SOURCES, 'Origine non valida: manual o email').optional(),
 });
 
 export type TaxPaymentCreate = z.output<typeof taxPaymentCreateSchema>;
@@ -93,8 +96,10 @@ export interface TaxPaymentResponse {
   title: string;
   referenceYear: number;
   referencePeriod: string | null;
-  dueOn: string;
-  amount: string;
+  /** Null solo in bozza: da compilare prima della conferma. */
+  dueOn: string | null;
+  /** Null solo in bozza: da compilare prima della conferma. */
+  amount: string | null;
   currency: string;
   documentRef: string | null;
   documentChecksum: string | null;
