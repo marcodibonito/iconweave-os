@@ -16,6 +16,12 @@ importers:
       '@iconweave/database':
         specifier: workspace:*
         version: link:../../packages/database
+      '@iconweave/governor':
+        specifier: workspace:*
+        version: link:../../packages/governor
+      '@iconweave/integrations':
+        specifier: workspace:*
+        version: link:../../packages/integrations
       '@nestjs/common':
         specifier: ^12.0.0
         version: 12.4.2(reflect-metadata@0.2.2)(rxjs@7.8.2)

@@ -4,6 +4,7 @@ import { ClientsModule } from './clients/clients.module.js';
 import { ContractsModule } from './contracts/contracts.module.js';
 import { CoreModule, type CoreOptions } from './core.module.js';
 import { DeadlinesModule } from './deadlines/deadlines.module.js';
+import { GovernanceModule } from './governance/governance.module.js';
 import { HealthController } from './health/health.controller.js';
 import { HealthService } from './health/health.service.js';
 import { LeadsModule } from './leads/leads.module.js';
@@ -30,6 +31,7 @@ export class AppModule {
         ContractsModule,
         SubscriptionsModule,
         TaxPaymentsModule,
+        GovernanceModule,
       ],
       controllers: [HealthController, AuthController, MeController],
       providers: [HealthService],
