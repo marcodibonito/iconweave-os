@@ -1,0 +1,34 @@
+import { describe, expect, it } from 'vitest';
+import { translateDatabaseError } from './database-errors.js';
+
+// L'errore di PostgreSQL arriva dentro quello di Drizzle (`cause`): la traduzione lo cerca nella catena.
+const wrapped = (code: string, constraint?: string) =>
+  new Error('query fallita', { cause: Object.assign(new Error('pg'), { code, constraint_name: constraint }) });
+
+describe('traduzione degli errori del database', () => {
+  it('doppione noto ⇒ 409 con il campo', () => {
+    const error = translateDatabaseError(wrapped('23505', 'clients_vat_uq'));
+    expect(error).toMatchObject({ code: 'DUPLICATE', status: 409, field: 'vatNumber' });
+    expect(error?.message).toMatch(/partita IVA/);
+    expect(translateDatabaseError(wrapped('23505', 'leads_source_uq'))?.field).toBe('sourceRef');
+    const supplier = translateDatabaseError(wrapped('23505', 'suppliers_vat_uq'));
+    expect(supplier).toMatchObject({ field: 'vatNumber' });
+    expect(supplier?.message).toMatch(/fornitore/);
+    expect(translateDatabaseError(wrapped('23505', 'client_contacts_primary_uq'))?.field).toBe('isPrimary');
+  });
+
+  it('doppione su un vincolo non censito ⇒ 409 senza campo', () => {
+    expect(translateDatabaseError(wrapped('23505', 'altro_uq'))).toMatchObject({ status: 409, field: undefined });
+  });
+
+  it('riferimento inesistente ⇒ 422; vincolo di coerenza ⇒ 422', () => {
+    expect(translateDatabaseError(wrapped('23503'))).toMatchObject({ code: 'REFERENCE_INVALID', status: 422 });
+    expect(translateDatabaseError(wrapped('23514'))).toMatchObject({ code: 'DATA_INVALID', status: 422 });
+  });
+
+  it('gli altri errori non si traducono', () => {
+    expect(translateDatabaseError(wrapped('40001'))).toBeNull();
+    expect(translateDatabaseError(new Error('rete'))).toBeNull();
+    expect(translateDatabaseError(null)).toBeNull();
+  });
+});

@@ -1,0 +1,102 @@
+import 'reflect-metadata';
+import { createHash, randomBytes } from 'node:crypto';
+import type { INestApplication } from '@nestjs/common';
+import { createDatabase, type Database, schema, seedOwner } from '@iconweave/database';
+import { createTestDatabase, type TestDatabase } from '@iconweave/database/testing';
+import { createApp } from '../app.js';
+import { base32Encode } from '../auth/totp.js';
+
+// Banco di prova delle anagrafiche e del CRM: PostgreSQL reale (database usa e getta), API via HTTP,
+// due aziende con una sessione attiva ciascuna, inserita direttamente nel database.
+// Escluso dalla compilazione (tsconfig.build.json): serve solo alle prove.
+
+export interface Reply<T = Record<string, unknown>> {
+  status: number;
+  body: T;
+}
+
+export type Api = <T = Record<string, unknown>>(
+  path: string,
+  options?: { method?: string; body?: unknown; session?: string | null },
+) => Promise<Reply<T>>;
+
+export interface Harness {
+  db: Database;
+  /** Chiamata come proprietario dell'azienda A (predefinita) o con la sessione indicata (`null` = senza). */
+  api: Api;
+  sessionA: string;
+  sessionB: string;
+  organizationA: string;
+  organizationB: string;
+  close(): Promise<void>;
+}
+
+export const NOW = '2026-11-13T08:00:00.000Z';
+
+async function activeSession(db: Database, organizationId: string, userId: string): Promise<string> {
+  const token = randomBytes(32).toString('base64url');
+  await db.insert(schema.ownerSessions).values({
+    organizationId,
+    userId,
+    tokenHash: createHash('sha256').update(token).digest('hex'),
+    status: 'active',
+    verifiedAt: NOW,
+    expiresAt: '2026-11-13T20:00:00.000Z',
+    createdAt: NOW,
+    updatedAt: NOW,
+  });
+  return token;
+}
+
+export async function startHarness(): Promise<Harness> {
+  const testDb: TestDatabase = await createTestDatabase();
+  const { db, close: closeDb } = createDatabase(testDb.url, { max: 2 });
+  const a = await seedOwner(db, { organizationName: 'Azienda A', email: 'a@example.test', fullName: 'Proprietario A' });
+  const b = await seedOwner(db, { organizationName: 'Azienda B', email: 'b@example.test', fullName: 'Proprietario B' });
+  const sessionA = await activeSession(db, a.organizationId, a.userId);
+  const sessionB = await activeSession(db, b.organizationId, b.userId);
+
+  const app: INestApplication = await createApp({
+    databaseUrl: testDb.url,
+    env: {
+      OWNER_API_TOKEN: randomBytes(32).toString('base64url'),
+      OWNER_TOTP_SECRET: base32Encode(randomBytes(20)),
+      OWNER_EMAIL: 'a@example.test',
+    },
+    clock: { now: () => new Date(NOW) },
+    logger: false,
+  });
+  await app.listen(0, '127.0.0.1');
+  const baseUrl = (await app.getUrl()).replace('[::1]', '127.0.0.1');
+
+  const api: Api = async (path, options = {}) => {
+    const headers: Record<string, string> = {};
+    if (options.body !== undefined) headers['content-type'] = 'application/json';
+    const session = options.session === undefined ? sessionA : options.session;
+    if (session !== null) headers.cookie = `iw_session=${session}`;
+    const response = await fetch(`${baseUrl}/api/v1${path}`, {
+      method: options.method ?? (options.body === undefined ? 'GET' : 'POST'),
+      headers,
+      ...(options.body === undefined ? {} : { body: JSON.stringify(options.body) }),
+    });
+    const text = await response.text();
+    return { status: response.status, body: (text ? JSON.parse(text) : {}) as never };
+  };
+
+  return {
+    db,
+    api,
+    sessionA,
+    sessionB,
+    organizationA: a.organizationId,
+    organizationB: b.organizationId,
+    close: async () => {
+      await app.close();
+      await closeDb();
+      await testDb.drop();
+    },
+  };
+}
+
+/** Identificativo valido che non esiste. */
+export const missingId = () => crypto.randomUUID();

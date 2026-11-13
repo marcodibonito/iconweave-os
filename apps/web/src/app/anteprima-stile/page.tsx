@@ -32,6 +32,7 @@ import {
   type Tone,
 } from '../../components/ui';
 import { isoDate, zonedParts } from '../../lib/calendar';
+import { CrmPreview } from './crm-preview';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Anteprima dello stile · Iconweave OS', robots: { index: false } };
@@ -291,6 +292,7 @@ export default function StylePreviewPage() {
           </table>
           </div>
         </Card>
+        <CrmPreview />
       </div>
     </DashboardShell>
   );

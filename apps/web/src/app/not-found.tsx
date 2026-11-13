@@ -1,0 +1,16 @@
+import { AuthCard } from '../components/auth-card';
+import { buttonClass } from '../components/ui';
+
+export const metadata = { title: 'Non trovato · Iconweave OS' };
+
+/** Record inesistente (o di un'altra azienda: l'API non distingue) o indirizzo sbagliato. */
+export default function NotFound() {
+  return (
+    <AuthCard subtitle="Pagina non trovata">
+      <p className="auth-text">Quello che cerchi non esiste, oppure l&apos;indirizzo non è corretto.</p>
+      <a className={buttonClass('primary')} href="/">
+        Torna alla Home
+      </a>
+    </AuthCard>
+  );
+}

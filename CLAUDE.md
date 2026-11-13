@@ -19,15 +19,28 @@ Vale lo stesso per i punti aperti **C01–C10** dell'area Contabile (sezione 36,
 applicazioni minime (`apps/api`, `apps/worker`, `apps/web`) con NestJS 12.4, Next.js 16.4, TypeScript 7.0 e
 Vitest 5.1, e il pacchetto `packages/database` (Drizzle 0.45, PostgreSQL 16), compilato in `dist` e usato da API e
 worker, con 21 tabelle e una vista: contabilità, CRM e scadenze, più sessioni, ultimo passo TOTP e registro degli errori
-dell'accesso. Esiste l'accesso del proprietario con due fattori (token più TOTP, sessioni sul server, cookie
+dell'accesso. La migrazione 0003 porta nel database l'isolamento tra aziende (chiavi esterne composte
+`(organization_id, <colonna>)` su ogni riferimento tra record, anche verso `users`), un solo referente principale per
+cliente, la coerenza degli stati di lead e trattative e la partita IVA unica anche per i fornitori; lo schema
+tipizzato non genera più le relazioni di Drizzle, che con le chiavi composte uscivano sbagliate. Esiste l'accesso del proprietario con due fattori (token più TOTP, sessioni sul server, cookie
 `iw_session`): `POST /api/v1/auth/login`, `/auth/verify`, `/auth/logout`, `GET /api/v1/auth/session`, la guardia
-`OwnerSessionGuard` e `GET /api/v1/me`; l'interfaccia ha `/login` in due passi e la pagina iniziale protetta. Il worker
-si collega al database, senza coda. L'interfaccia legge dal `.env` della radice solo `PORT` e `API_URL` (mai i
+`OwnerSessionGuard` e `GET /api/v1/me`. Sotto la stessa guardia l'API gestisce a mano anagrafiche e CRM, un modulo
+NestJS per area: `clients` (con i referenti), `suppliers` (fornitori e agenti umani di vendita), `leads` (con scarto e
+conversione in transazione), `opportunities` (con chiusura e offerte a versioni); l'azienda viene sempre dalla
+sessione, nessun `DELETE`, i doppioni rispondono 409 e i riferimenti inesistenti 422. Gli schemi Zod di richieste e
+risposte stanno in `packages/contracts`, compilato in `dist` come `packages/database`. L'interfaccia ha
+`/login` in due passi e la pagina iniziale protetta. Il worker si collega al database, senza coda. L'interfaccia legge dal `.env` della radice solo `PORT` e `API_URL` (mai i
 segreti) e, se l'API non risponde, mostra "Servizio non raggiungibile" invece di un errore. L'interfaccia ha lo stile
 dell'immagine di riferimento: variabili e componenti condivisi in `apps/web/src/components/` e `globals.css`,
-struttura con barra laterale, intestazione e barra in basso, sezioni Calendario, Scadenze, Clienti, Fatture e
-Impostazioni con stato vuoto "In arrivo", e la pagina `/anteprima-stile` (solo in sviluppo, dati dimostrativi) per
-confrontare lo stile con il riferimento. Prove: 95 senza database (API 41, interfaccia 54), 55 su PostgreSQL reale. Tutto il resto indicato qui
+struttura con barra laterale, intestazione e barra in basso, sezioni Calendario, Scadenze, Fatture e Impostazioni
+con stato vuoto "In arrivo", e la pagina `/anteprima-stile` (solo in sviluppo, dati dimostrativi) per confrontare lo
+stile con il riferimento. Anagrafiche e CRM hanno le loro pagine: `/clienti` (elenco con ricerca, filtro e pagine,
+scheda con referenti e trattative, inserimento e modifica), `/fornitori` (con gli agenti di vendita distinti) e
+`/crm` (lead: qualifica, scarto con motivo, conversione; trattative: offerte a versioni, stato dell'offerta secondo
+`PROPOSAL_TRANSITIONS`, chiusura vinta o persa); la Home mostra clienti e CRM con dati veri. I moduli inviano con
+Server Actions che chiamano l'API inoltrando il cookie, dopo il controllo con gli schemi di `@iconweave/contracts`;
+gli errori dell'API con `field` compaiono accanto al campo, le azioni che non si annullano chiedono conferma.
+Prove: 183 senza database (contratti 36, API 45, interfaccia 102), 171 su PostgreSQL reale. Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

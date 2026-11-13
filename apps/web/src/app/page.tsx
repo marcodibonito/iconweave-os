@@ -2,11 +2,12 @@ import { LiveHeader } from '../components/live-header';
 import { MiniCalendar } from '../components/mini-calendar';
 import { Motto } from '../components/motto';
 import { DashboardShell } from '../components/shell';
-import { ClientsIcon, DeadlineIcon, EuroIcon, ShieldIcon } from '../components/icons';
+import { DeadlineIcon, EuroIcon, ShieldIcon } from '../components/icons';
 import { Card, EmptyState, IconTile, Pill } from '../components/ui';
 import { firstName } from '../lib/greeting';
 import { requireOwner } from '../lib/session';
 import { LogoutButton } from './logout-button';
+import { ClientsCard, CrmCard } from './home-cards';
 import { ServiceUnavailable } from './service-unavailable';
 
 export const dynamic = 'force-dynamic';
@@ -46,15 +47,13 @@ export default async function HomePage() {
           </div>
         </Card>
 
-        <Card title="Fatture e pagamenti" className="span-7">
+        <CrmCard className="span-7" />
+
+        <ClientsCard className="span-5" />
+
+        <Card title="Fatture e pagamenti" className="span-12">
           <EmptyState icon={<EuroIcon size={26} />} title="Nessuna fattura">
             Fatture, rate e pagamenti saranno letti da Fatture in Cloud, in sola lettura.
-          </EmptyState>
-        </Card>
-
-        <Card title="Clienti" className="span-5">
-          <EmptyState icon={<ClientsIcon size={26} />} title="Nessun cliente">
-            Anagrafiche e CRM sono il prossimo passo: clienti, referenti, fornitori e trattative.
           </EmptyState>
         </Card>
       </div>

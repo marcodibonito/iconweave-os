@@ -9,6 +9,21 @@ Copre le voci 1–8 dell'area Contabile: clienti, contratti, servizi in abboname
 provvigioni, CRM e scadenze. Il calendario (voce 9) non ha tabelle proprie: è una vista su Google Calendar, collegata
 alle scadenze da un riferimento.
 
+## Aggiornamento del 13 novembre 2026: migrazione 0003
+
+L'SQL riportato più sotto è quello della prima stesura. La migrazione `0003_isolamento_aziende.sql` ha poi aggiunto,
+su decisione presa in revisione:
+
+- **Isolamento tra aziende nel database**: ogni tabella riferita ha un vincolo di unicità `(organization_id, id)` e
+  ogni riferimento tra tabelle è una chiave esterna composta `(organization_id, <colonna>_id)`. Un record non può
+  puntare a un record di un'altra azienda. `commission_payment_items` ha ricevuto la colonna `organization_id`.
+- **Un solo referente principale per cliente** (indice unico parziale).
+- **Stati coerenti**: un lead convertito ha il cliente, un lead scartato ha il motivo, una trattativa persa ha il
+  motivo.
+- **Partita IVA del fornitore unica** dentro l'azienda, come per i clienti.
+
+Fanno fede le migrazioni in `packages/database/drizzle/`.
+
 ## 1. Regole comuni a tutte le tabelle
 
 - **Chiave**: `id uuid primary key default gen_random_uuid()`.
