@@ -1,6 +1,6 @@
 # Episode 6 — Contracts, subscriptions and deadlines
 
-Planned length: about 10 minutes. **In progress**: the outline and the full script are written when the work is done.
+Planned length: about 10 minutes.
 
 ## Goal
 
@@ -82,8 +82,91 @@ date, purchased subscription renewed, F24 entered and paid, manual deadline clos
 
 ## Outline
 
-To be written when the episode is complete.
+| Time | What to show | Point to make |
+| --- | --- | --- |
+| 0:00–1:00 | Customers and deals from episode 5 | Time is missing: what falls due, and when |
+| 1:00–3:00 | The API prompt: the rules of the schedule | Deadlines arise from data; they do not close by themselves |
+| 3:00–4:30 | The tests with the clock moved | How to test something that depends on the date |
+| 4:30–5:30 | The defect found in the table design and the migration | Even a reviewed document can hold an error |
+| 5:30–6:30 | The interface prompt | "Record the payment", not "Pay" |
+| 6:30–8:30 | The live walk-through: contract, subscription, F24, schedule | Everything in one place |
+| 8:30–9:30 | The three questions the agent leaves to the owner | An agent does not decide in your place |
+| 9:30–10:00 | Recap and preview of episode 7 | Now we need the external connections, and first a checkpoint |
 
 ## Full script
 
-To be written when the episode is complete.
+**Opening (0:00–1:00)**
+
+Welcome back. We have customers, suppliers and deals. One dimension is missing: time. A contract ends, a
+subscription renews, an F24 tax payment is due by a date. Today we build the deadline schedule, and there is one
+rule: it is not filled in by hand.
+
+**The rules of the schedule (1:00–3:00)**
+
+Look at the decisions in the prompt. First: deadlines arise from the records. I enter a contract with an end date,
+and the deadline exists. Nobody writes it, and no AI model decides a date: it is code, with fixed rules.
+
+Second: repeating the same operation creates no duplicates. It looks like a detail, and it is the difference
+between a reliable schedule and one full of repeated rows.
+
+The third is my favorite: a deadline does not close by itself. When the date passes it becomes "overdue" and stays
+there. Closing it takes evidence: a receipt, a signed renewal. And who closed it stays on record.
+
+Fourth: the system reminds, it does not execute. It does not pay an F24 and does not cancel a subscription. It
+records that I did.
+
+**Testing time (3:00–4:30)**
+
+How do you test a rule that depends on today's date? Not by waiting. In the tests the clock is a replaceable part:
+you move it forward and watch what happens.
+
+That is how the agent tested a deadline that becomes "due soon", then "overdue", without ever closing. And the cases
+people usually forget: a monthly subscription starting on January thirty-first renews at the end of February, then
+goes back to March thirty-first. A yearly one born on February twenty-ninth renews on the twenty-eighth, until a
+leap year comes back.
+
+**An error in the table design (4:30–5:30)**
+
+During the work the agent found a defect in the table design, which we had reviewed. If I moved a contract's end
+date and then put it back to the previous value, the database refused: the rule against duplicates also counted
+cancelled deadlines.
+
+It fixed it with a migration, with its test, and wrote it in the report. Then the document was updated. A reviewed
+document is not an infallible document: that is why tests exist.
+
+**The interface (5:30–6:30)**
+
+For the pages there is a decision about words. The button does not say "Pay": it says "Record the payment". It
+looks like nitpicking. But a "Pay" button promises something the system does not do and must not do. The words of
+the interface say what really happens.
+
+**The live walk-through (6:30–8:30)**
+
+Let us try it. I create a draft contract: no deadline. I record the signature: the contract becomes active and the
+deadline for its end date appears. I move the date: the old deadline shows as cancelled, and there is only one new
+one.
+
+I enter a purchased subscription, yearly: the invoicing software. I try to renew it without saying why: "required
+field". I state the evidence: this year's deadline closes, next year's opens.
+
+I enter an F24. I try to record the payment without a receipt: refused. With the receipt: paid, and the deadline
+closes at the same moment.
+
+Now the schedule. Three numbers at the top: overdue, due soon, open. Overdue ones come first, and say by how many
+days. From every row you reach the record that generated it. And on the home page the calendar marks the days with a
+deadline.
+
+**Three questions for the owner (8:30–9:30)**
+
+At the bottom of the report the agent leaves three questions. If I terminate a contract, its subscriptions stay
+active: is that right? Contracts with suppliers do not exist: are they needed? And the specification asks for a
+history of every change, but the tables have nowhere to write it.
+
+It did not decide. These are choices about how the company works, and they belong to whoever runs it. An agent
+deciding these on its own would be faster and less reliable.
+
+**Closing (9:30–10:00)**
+
+Let us recap: contracts, subscriptions, F24 and a schedule that fills itself and does not forget. So far everything
+is entered by hand. In the next episode we prepare the mandatory gateway for connecting the outside world: invoices,
+mail and calendar. See you soon.
