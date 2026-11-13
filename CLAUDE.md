@@ -123,8 +123,8 @@ transazione. API: `GET|POST /commission-agreements`, `GET|PATCH /commission-agre
 `POST /commissions/recalculate`, `GET /commissions/{id}`, `POST /commissions/{id}/payable`, `GET /commission-reviews`,
 `GET /commission-reviews/{id}`, `POST /commission-reviews/{id}/close`, `GET|POST /commission-payments`,
 `GET /commission-payments/{id}`. Nessuna scadenza `commission_payment`, nessuna riga in `audit_events`.
-Prove: 463 senza database (core 75, governor 57, contratti 55, integrations 23, API 47, worker 4, interfaccia 202),
-430 su PostgreSQL reale (database 163, integrations 42, API 188, worker 37). Tutto il resto indicato qui
+Prove: 464 senza database (core 76, governor 57, contratti 55, integrations 23, API 47, worker 4, interfaccia 202),
+432 su PostgreSQL reale (database 163, integrations 42, API 190, worker 37). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

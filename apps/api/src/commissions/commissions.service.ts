@@ -34,6 +34,9 @@ const { commissions, commissionPaymentItems, commissionPayments, invoices, invoi
 
 const COMMISSION_NOT_FOUND = 'Riga di provvigione non trovata.';
 
+/** Confronto per codice dei caratteri, indipendente dalla lingua: spareggio stabile su chiavi uniche. */
+const compareText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
 /**
  * Maturato e storni degli agenti di vendita: elenco, dettaglio con l'origine, riepilogo per agente, anomalie,
  * dichiarazione di liquidabilità (valore del contratto) e ricalcolo. Il ricalcolo è condiviso con il worker
@@ -192,7 +195,8 @@ export class CommissionsService {
         ),
       )
       .where(and(eq(commissionPaymentItems.organizationId, org), eq(commissionPaymentItems.commissionId, row.id)))
-      .orderBy(asc(commissionPayments.paidOn), asc(commissionPayments.id));
+      // ordine totale: data del pagamento, momento della conferma, poi id (spareggio anche nello stesso istante)
+      .orderBy(asc(commissionPayments.paidOn), asc(commissionPayments.confirmedAt), asc(commissionPayments.id));
     return { ...toCommissionResponse(record), origin, reversals: reversals.map(toCommissionResponse), payments };
   }
 
@@ -223,7 +227,13 @@ export class CommissionsService {
         anomalies: records.filter((record) => record.row.anomalyCode !== null).length,
       };
     });
-    items.sort((a, b) => a.supplierName.localeCompare(b.supplierName, 'it') || a.supplierId.localeCompare(b.supplierId));
+    // ordine totale: nome dell'agente, id, valuta (un agente può avere righe in più valute)
+    items.sort(
+      (a, b) =>
+        a.supplierName.localeCompare(b.supplierName, 'it') ||
+        compareText(a.supplierId, b.supplierId) ||
+        compareText(a.currency, b.currency),
+    );
     return { items };
   }
 

@@ -530,3 +530,29 @@ describe('ricalcolo: note di credito', () => {
     expect(planCommissionRecalc(input({ invoices: [invoice(), earlier] })).openReviews).toEqual([]);
   });
 });
+
+describe('ricalcolo: ordine dei dati', () => {
+  it('lo stesso insieme di dati in qualunque ordine ⇒ lo stesso piano, segnalazioni comprese', () => {
+    const agreements = [agreement(), agreement({ id: 'acc-2', ratePercent: '5.00' })];
+    const invoices = [
+      invoice(),
+      invoice({ id: 'fat-2', issueDate: '2026-04-01', paymentStatus: 'paid' }),
+      invoice({ id: 'fat-3', currency: 'USD' }),
+      invoice({ id: 'fat-4', netAmount: '0.00' }),
+      invoice({ id: 'nc-1', documentType: 'credit_note', issueDate: '2026-05-01' }),
+      invoice({ id: 'nc-2', documentType: 'credit_note', issueDate: '2026-06-01' }),
+    ];
+    const commissions = [row(), row({ id: 'riga-2', agreementId: 'acc-2', amount: '50.00', status: 'payable' })];
+    const reference = planCommissionRecalc(input({ agreements, invoices, commissions }));
+    expect(reference.notices.length).toBeGreaterThan(2);
+    expect(reference.openReviews.length).toBe(2);
+    const reversed = planCommissionRecalc(
+      input({ agreements: [...agreements].reverse(), invoices: [...invoices].reverse(), commissions: [...commissions].reverse() }),
+    );
+    const rotated = planCommissionRecalc(
+      input({ agreements, invoices: [...invoices.slice(3), ...invoices.slice(0, 3)], commissions: [...commissions].reverse() }),
+    );
+    expect(reversed).toEqual(reference);
+    expect(rotated).toEqual(reference);
+  });
+});

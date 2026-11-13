@@ -419,6 +419,10 @@ export interface RecalcPlan {
 const validInstallment = (installment: RecalcInstallment) => !installment.removed && installment.status !== 'reversed';
 
 /** Ordine stabile delle rate: scadenza (senza data in fondo), identificativo remoto, identificativo. */
+function byId(a: { id: string }, b: { id: string }): number {
+  return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+}
+
 function byDueDate(a: RecalcInstallment, b: RecalcInstallment): number {
   const da = a.dueDate ?? '9999-12-31';
   const db = b.dueDate ?? '9999-12-31';
@@ -434,7 +438,16 @@ function byDueDate(a: RecalcInstallment, b: RecalcInstallment): number {
  * L'unico ritorno indietro è `payable → accrued` su una riga «all'emissione» non pagata nemmeno in parte, quando la
  * fattura non risulta più saldata; resta comunque l'anomalia.
  */
-export function planCommissionRecalc(input: RecalcInput): RecalcPlan {
+export function planCommissionRecalc(unordered: RecalcInput): RecalcPlan {
+  // l'ordine dei dati letti dal database non è garantito: si fissa qui, così il piano (e l'ordine delle segnalazioni
+  // restituite dall'API) non dipende dal caso
+  const input: RecalcInput = {
+    ...unordered,
+    agreements: [...unordered.agreements].sort(byId),
+    invoices: [...unordered.invoices].sort(byId),
+    contracts: [...unordered.contracts].sort(byId),
+    commissions: [...unordered.commissions].sort(byId),
+  };
   const plan: RecalcPlan = { create: [], statusChanges: [], anomalies: [], openReviews: [], notices: [] };
   const invoices = new Map(input.invoices.map((invoice) => [invoice.id, invoice]));
   const contracts = new Map(input.contracts.map((contract) => [contract.id, contract]));

@@ -366,25 +366,49 @@ describe('note di credito, storni e pagamenti', () => {
     });
     expect(await api('/commission-payments', { body: body('10.00', missingId()) })).toMatchObject({ status: 422, body: { field: 'items' } });
 
-    const partial = await api<CommissionPaymentResponse>('/commission-payments', { body: body('40.00', payable?.id, proof) });
-    expect(partial).toMatchObject({ status: 201, body: { amount: '40.00', proofRef: proof, confirmedBy: h.userA, items: [{ commissionId: payable?.id, amount: '40.00' }] } });
-    expect((await api<CommissionDetailResponse>(`/commissions/${payable?.id}`)).body).toMatchObject({ status: 'payable', paidAmount: '40.00', residual: '60.00' });
-    expect(await api('/commission-payments', { body: body('10.00', payable?.id, proof) })).toMatchObject({
-      status: 409,
-      body: { code: 'DUPLICATE', field: 'proofRef' },
-    });
-    const balance = await api<CommissionPaymentResponse>('/commission-payments', { body: body('60.00') });
-    expect(balance.status).toBe(201);
-    const paid = await api<CommissionDetailResponse>(`/commissions/${payable?.id}`);
-    expect(paid.body).toMatchObject({ status: 'paid', paidAmount: '100.00', residual: '0.00' });
-    expect(paid.body.payments.map((p) => p.amount)).toEqual(['40.00', '60.00']);
+    // Tre pagamenti scelti perché l'ordine non dipenda dal caso: «tardi» (25,00) ha la data del pagamento più vecchia
+    // ma è confermato per ultimo; «primo» (40,00) e «saldo» (35,00) hanno la stessa data e lo stesso istante di
+    // conferma, quindi decide l'id.
+    try {
+      await h.setNow('2026-11-13T09:00:00.000Z');
+      const partial = await api<CommissionPaymentResponse>('/commission-payments', { body: body('40.00', payable?.id, proof) });
+      expect(partial).toMatchObject({ status: 201, body: { amount: '40.00', proofRef: proof, confirmedBy: h.userA, items: [{ commissionId: payable?.id, amount: '40.00' }] } });
+      expect((await api<CommissionDetailResponse>(`/commissions/${payable?.id}`)).body).toMatchObject({ status: 'payable', paidAmount: '40.00', residual: '60.00' });
+      expect(await api('/commission-payments', { body: body('10.00', payable?.id, proof) })).toMatchObject({
+        status: 409,
+        body: { code: 'DUPLICATE', field: 'proofRef' },
+      });
+      await h.setNow('2026-11-13T10:00:00.000Z');
+      const late = await api<CommissionPaymentResponse>('/commission-payments', { body: { ...body('25.00'), paidOn: '2026-11-05' } });
+      expect(late.status).toBe(201);
+      await h.setNow('2026-11-13T09:00:00.000Z');
+      const balance = await api<CommissionPaymentResponse>('/commission-payments', { body: body('35.00') });
+      expect(balance.status).toBe(201);
+      const [first, second] = [partial.body, balance.body].sort((a, b) => (a.id < b.id ? -1 : 1));
+
+      const paid = await api<CommissionDetailResponse>(`/commissions/${payable?.id}`);
+      expect(paid.body).toMatchObject({ status: 'paid', paidAmount: '100.00', residual: '0.00' });
+      // dettaglio della riga: data del pagamento, conferma, id
+      expect(paid.body.payments.map((p) => p.paymentId)).toEqual([late.body.id, first?.id, second?.id]);
+      // elenco dei pagamenti: più recenti prima (data, poi conferma), a parità l'id
+      const listed = await api<ListResponse<CommissionPaymentResponse>>(`/commission-payments?supplierId=${agent}`);
+      expect(listed.body.items.map((p) => p.id)).toEqual([first?.id, second?.id, late.body.id]);
+      // le pagine non perdono né ripetono pagamenti
+      const pages = [];
+      for (let offset = 0; offset < 3; offset += 1) {
+        pages.push(...(await api<ListResponse<CommissionPaymentResponse>>(`/commission-payments?supplierId=${agent}&limit=1&offset=${offset}`)).body.items);
+      }
+      expect(pages.map((p) => p.id)).toEqual([first?.id, second?.id, late.body.id]);
+    } finally {
+      await h.resetNow();
+    }
 
     const summary = await api<CommissionSummaryResponse>(`/commissions/summary?supplierId=${agent}`);
     expect(summary.body.items).toEqual([
       expect.objectContaining({ supplierId: agent, accrued: '200.00', paid: '100.00', payable: '0.00', pending: '100.00', residual: '100.00', rows: 2 }),
     ]);
     const list = await api<ListResponse<CommissionPaymentResponse>>(`/commission-payments?supplierId=${agent}`);
-    expect(list.body.total).toBe(2);
+    expect(list.body.total).toBe(3);
     const stored = await h.db
       .select()
       .from(schema.commissionPayments)
@@ -420,6 +444,38 @@ describe('note di credito, storni e pagamenti', () => {
       .returning({ id: schema.invoices.id });
     const ok = await api<CommissionPaymentResponse>('/commission-payments', { body: { ...body, supplierInvoiceId: idOf(agentInvoice) } });
     expect(ok).toMatchObject({ status: 201, body: { supplierInvoiceId: idOf(agentInvoice) } });
+  });
+});
+
+describe('ordine degli elenchi', () => {
+  it('righe nate nello stesso ricalcolo (stessa data, stesso istante) ⇒ ordine per id, stabile anche a pagine', async () => {
+    const { agent, client } = await agentAndClient();
+    for (let i = 0; i < 4; i += 1) await issued(client, { issueDate: '2026-03-10' });
+    const agreement = await createAgreement(agreementBody(agent, client));
+    const rows = await rowsOf(`agreementId=${agreement.id}`);
+    expect(rows).toHaveLength(4);
+    const ids = rows.map((row) => row.id);
+    expect(ids).toEqual([...ids].sort());
+    const pages = [];
+    for (let offset = 0; offset < 4; offset += 1) pages.push(...(await rowsOf(`agreementId=${agreement.id}&limit=1&offset=${offset}`)));
+    expect(pages.map((row) => row.id)).toEqual(ids);
+    const again = await rowsOf(`agreementId=${agreement.id}`);
+    expect(again.map((row) => row.id)).toEqual(ids);
+  });
+
+  it('riepilogo: un agente con righe in due valute ⇒ una voce per valuta, in ordine di valuta', async () => {
+    const { agent, client } = await agentAndClient();
+    const { client: other } = await agentAndClient();
+    // la valuta più «alta» si crea per prima, così l'ordine non coincide con quello di inserimento
+    await issued(other, { currency: 'USD' });
+    await createAgreement(agreementBody(agent, other, { currency: 'USD' }));
+    await issued(client);
+    await createAgreement(agreementBody(agent, client));
+    const summary = await api<CommissionSummaryResponse>(`/commissions/summary?supplierId=${agent}`);
+    expect(summary.body.items.map((item) => [item.supplierId, item.currency, item.accrued])).toEqual([
+      [agent, 'EUR', '100.00'],
+      [agent, 'USD', '100.00'],
+    ]);
   });
 });
 
