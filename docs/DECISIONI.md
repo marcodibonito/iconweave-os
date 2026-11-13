@@ -199,6 +199,13 @@ riconciliazione manuale del proprietario, escalation degli esiti incerti oltre 2
 giornalieri, revoca dei token all'arresto. Proposto e non deciso: la soglia di 100 documenti oltre la quale una
 lettura sale a L1.
 
+## Credenziali dei servizi esterni: scelta provvisoria per D04 (13 novembre 2026)
+
+Decisione del proprietario: per partire, la chiave di Fatture in Cloud sta nel file `.env`, come i segreti
+dell'accesso. La scelta di un gestore dei segreti (D04) resta aperta e si riprende quando ci sarà un server.
+Conseguenze: la chiave la legge solo il worker, che è l'unico a chiamare il servizio tramite il Tool Gateway; non
+arriva all'interfaccia né compare nei log; il token è di sola lettura e lo crea il proprietario dal proprio account.
+
 ## Stato al 12 novembre 2026
 
 - **Sviluppo ripartito da zero** (decisione del 12/11/2026): non esiste ancora codice del nuovo progetto. Nessuno
