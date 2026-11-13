@@ -1,14 +1,22 @@
-import type { ListResponse, OpportunityResponse, SubscriptionResponse, SupplierResponse } from '@iconweave/contracts';
+import type {
+  CommissionAgreementResponse,
+  CommissionSummaryResponse,
+  ListResponse,
+  OpportunityResponse,
+  SubscriptionResponse,
+  SupplierResponse,
+} from '@iconweave/contracts';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ActionForm, SubmitButton } from '../../../components/form';
-import { BadgeIcon, FunnelIcon, PlusIcon, RepeatIcon, SupplierIcon } from '../../../components/icons';
+import { SummaryNote, SummaryTable } from '../../../components/commissions';
+import { BadgeIcon, CommissionIcon, FunnelIcon, PlusIcon, RepeatIcon, SupplierIcon } from '../../../components/icons';
 import { ButtonLink, Card, type Column, DataList, DataTable, EmptyState, IconTile, Notice, PageHeader, Pill } from '../../../components/ui';
 import { WorkPage } from '../../../components/work-page';
 import { apiGet } from '../../../lib/api-data';
 import { OPPORTUNITY_STAGE, outcomeMessage, SUPPLIER_KIND, SUPPLIER_STATUS } from '../../../lib/crm-labels';
 import { SUBSCRIPTION_PERIOD, SUBSCRIPTION_STATUS } from '../../../lib/accounting-labels';
-import { formatAmount, formatDate, formatDay, formatOptionalAmount } from '../../../lib/format';
+import { countLabel, formatAmount, formatDate, formatDay, formatOptionalAmount } from '../../../lib/format';
 import type { SearchParams } from '../../../lib/list-params';
 import { clientNames } from '../../../lib/lookups';
 import { requireOwner } from '../../../lib/session';
@@ -70,7 +78,7 @@ export default async function SupplierPage({ params, searchParams }: { params: P
             </IconTile>
             <p className="card-note">
               {agent
-                ? 'Agente umano di vendita: procura clienti e può essere collegato alle trattative. Non è un agente AI e non ha accesso al sistema.'
+                ? 'Agente umano di vendita: procura clienti, può essere collegato alle trattative e matura provvigioni secondo i suoi accordi. Non è un agente AI e non ha accesso al sistema.'
                 : 'Fornitore di beni o servizi.'}
             </p>
           </div>
@@ -87,6 +95,27 @@ export default async function SupplierPage({ params, searchParams }: { params: P
         {agent && (
           <Card title="Trattative seguite" className="span-7">
             <AgentOpportunities agentId={supplier.id} />
+          </Card>
+        )}
+        {agent && (
+          <Card
+            title="Provvigioni"
+            className="span-12"
+            action={
+              <div className="ui-button-row">
+                <ButtonLink href={`/provvigioni/accordi?agente=${encodeURIComponent(supplier.id)}`} size="sm">
+                  Accordi
+                </ButtonLink>
+                <ButtonLink href={`/provvigioni?agente=${encodeURIComponent(supplier.id)}`} size="sm">
+                  Maturato
+                </ButtonLink>
+                <ButtonLink href={`/provvigioni/pagamenti?agente=${encodeURIComponent(supplier.id)}`} size="sm">
+                  Pagamenti
+                </ButtonLink>
+              </div>
+            }
+          >
+            <AgentCommissions agentId={supplier.id} active={supplier.status === 'active'} />
           </Card>
         )}
         {!agent && (
@@ -135,6 +164,41 @@ async function AgentOpportunities({ agentId }: { agentId: string }) {
     { header: 'Valore stimato', numeric: true, cell: (o) => formatOptionalAmount(o.estimatedValue, o.currency) },
   ];
   return <DataTable caption="Trattative dell'agente" rows={result.data.items} columns={columns} rowKey={(o) => o.id} />;
+}
+
+/** Provvigioni dell'agente: totali per valuta calcolati dall'API e accordi attivi. */
+async function AgentCommissions({ agentId, active }: { agentId: string; active: boolean }) {
+  const id = encodeURIComponent(agentId);
+  const [summary, agreements] = await Promise.all([
+    apiGet<CommissionSummaryResponse>(`/commissions/summary?supplierId=${id}`),
+    apiGet<ListResponse<CommissionAgreementResponse>>(`/commission-agreements?supplierId=${id}&status=active&limit=1`),
+  ]);
+  if (summary.kind !== 'ok' || agreements.kind !== 'ok') return <Notice tone="error">Provvigioni non disponibili: servizio non raggiungibile.</Notice>;
+  const newAgreement = active ? (
+    <ButtonLink href={`/provvigioni/accordi/nuovo?agente=${id}`} variant="primary" size="sm">
+      <PlusIcon size={16} /> Nuovo accordo
+    </ButtonLink>
+  ) : null;
+  if (summary.data.items.length === 0) {
+    return (
+      <>
+        <EmptyState icon={<CommissionIcon size={26} />} title={agreements.data.total === 0 ? 'Nessun accordo attivo' : 'Nessuna riga di maturato'}>
+          {agreements.data.total === 0
+            ? 'Senza accordo non matura nulla: l’accordo dice su che cosa matura la provvigione dell’agente, quando e quanto.'
+            : `${countLabel(agreements.data.total, 'accordo attivo', 'accordi attivi')}: nessun fatto è ancora maturato.`}
+        </EmptyState>
+        {newAgreement && <div className="ui-empty-actions">{newAgreement}</div>}
+      </>
+    );
+  }
+  return (
+    <>
+      <p className="card-note">{countLabel(agreements.data.total, 'accordo attivo', 'accordi attivi')}.</p>
+      <SummaryTable items={summary.data.items} caption="Provvigioni dell'agente per valuta" />
+      <SummaryNote />
+      {newAgreement && <div className="ui-button-row">{newAgreement}</div>}
+    </>
+  );
 }
 
 async function SupplierSubscriptions({ supplierId }: { supplierId: string }) {

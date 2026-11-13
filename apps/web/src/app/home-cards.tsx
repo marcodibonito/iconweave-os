@@ -1,7 +1,11 @@
-// Schede della Home con dati veri dell'API: calendario con le scadenze, scadenze, clienti, CRM e fatture. Senza dati, stato vuoto con l'azione per iniziare;
+// Schede della Home con dati veri dell'API: calendario con le scadenze, scadenze, clienti, CRM, fatture e provvigioni. Senza dati, stato vuoto con l'azione per iniziare;
 // API non raggiungibile, il messaggio dentro la scheda (il resto della Home resta visibile).
 import {
   type ClientResponse,
+  type CommissionAgreementResponse,
+  type CommissionResponse,
+  type CommissionReviewResponse,
+  type CommissionSummaryResponse,
   type DeadlineResponse,
   type FicConnectionResponse,
   type InvoiceResponse,
@@ -25,6 +29,7 @@ import { CLIENT_KIND, LEAD_STATUS, leadTitle, OPPORTUNITY_STAGE } from '../lib/c
 import { countLabel, formatAmount, formatDate, formatDateTime, formatOptionalAmount } from '../lib/format';
 import { connectionHeadline, counterpartyOf, DOCUMENT_TYPE, IMPORT_STATUS } from '../lib/invoice-labels';
 import { clientNames } from '../lib/lookups';
+import { residualText } from '../lib/commission-labels';
 import { UNREACHABLE_MESSAGE } from '../lib/unreachable';
 
 const SHOWN = 5;
@@ -379,6 +384,69 @@ export async function InvoicesCard({ className }: { className: string }) {
         })}
       </List>
       {lastImport}
+    </Card>
+  );
+}
+
+/**
+ * Provvigioni degli agenti di vendita: liquidabile e residuo per agente (calcolati dall'API) e quanto c'è da esaminare.
+ * Solo con dati veri: senza accordi attivi né righe di maturato la scheda non compare.
+ */
+export async function CommissionsCard({ className }: { className: string }) {
+  const [summary, agreements, reviews, anomalies] = await Promise.all([
+    apiGet<CommissionSummaryResponse>('/commissions/summary'),
+    apiGet<ListResponse<CommissionAgreementResponse>>('/commission-agreements?status=active&limit=1'),
+    apiGet<ListResponse<CommissionReviewResponse>>('/commission-reviews?status=open&limit=1'),
+    apiGet<ListResponse<CommissionResponse>>('/commissions/anomalies?limit=1'),
+  ]);
+  const title = 'Provvigioni';
+  if (summary.kind !== 'ok' || agreements.kind !== 'ok' || reviews.kind !== 'ok' || anomalies.kind !== 'ok') {
+    return (
+      <Card title={title} className={className}>
+        <Unreachable />
+      </Card>
+    );
+  }
+  if (agreements.data.total === 0 && summary.data.items.length === 0) return null;
+  const attention = reviews.data.total + anomalies.data.total;
+  return (
+    <Card title={title} className={className} action={<ButtonLink href="/provvigioni" size="sm">Apri le provvigioni</ButtonLink>}>
+      <dl className="ui-stats">
+        <div>
+          <dt>Accordi attivi</dt>
+          <dd>
+            <Link href="/provvigioni/accordi?stato=active">{agreements.data.total}</Link>
+          </dd>
+        </div>
+        <div>
+          <dt>Da esaminare</dt>
+          <dd>
+            <Link href="/provvigioni/da-esaminare">{attention}</Link>
+          </dd>
+        </div>
+      </dl>
+      {summary.data.items.length === 0 ? (
+        <p className="card-note">Nessuna riga di maturato finora.</p>
+      ) : (
+        <List label="Provvigioni per agente">
+          {summary.data.items.slice(0, SHOWN).map((item) => {
+            const residual = residualText(item.residual, item.currency);
+            return (
+              <ItemRow
+                key={`${item.supplierId}|${item.currency}`}
+                title={item.supplierName}
+                detail={
+                  <Link href={`/provvigioni?agente=${encodeURIComponent(item.supplierId)}`}>
+                    Liquidabile {formatAmount(item.payable, item.currency)} · residuo {residual.text}
+                  </Link>
+                }
+                trailing={item.anomalies > 0 ? <Pill tone="orange">{countLabel(item.anomalies, 'anomalia', 'anomalie')}</Pill> : undefined}
+              />
+            );
+          })}
+        </List>
+      )}
+      <p className="card-note">Il sistema registra i pagamenti che fai tu: non paga nessuno.</p>
     </Card>
   );
 }

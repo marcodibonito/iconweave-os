@@ -4,6 +4,7 @@
 // ai campi e in cima al modulo, conferma per le azioni che non si annullano, finestre di dialogo.
 // Lo stile sta in globals.css (classi "ui-"). Nessuna regola di dominio qui.
 import {
+  type ChangeEvent,
   createContext,
   type FormEvent,
   type ReactNode,
@@ -74,7 +75,7 @@ export function ActionForm({ action, spec, confirm, label, initialState = IDLE, 
   useEffect(() => {
     if (attempt === 0 || state.status !== 'error' || !formRef.current) return;
     const target =
-      formRef.current.querySelector<HTMLElement>('[aria-invalid="true"]') ??
+      formRef.current.querySelector<HTMLElement>('[aria-invalid="true"], [data-field-error]') ??
       formRef.current.querySelector<HTMLElement>('.ui-form-error');
     target?.focus();
   }, [state, attempt]);
@@ -266,10 +267,18 @@ interface TextFieldProps extends FieldBase {
   placeholder?: string;
   maxLength?: number;
   autoFocus?: boolean;
+  disabled?: boolean;
+  /** Campo controllato dal componente che lo contiene (per esempio un importo proposto da un aiuto alla compilazione). */
+  value?: string;
+  onValueChange?: (value: string) => void;
 }
 
-export function TextField({ name, label, hint, required, wide, type = 'text', defaultValue, ...rest }: TextFieldProps) {
+export function TextField({ name, label, hint, required, wide, type = 'text', defaultValue, value, onValueChange, ...rest }: TextFieldProps) {
   const { id, error, hintId, errorId } = useField(name);
+  const control =
+    value === undefined
+      ? { defaultValue: defaultValue ?? '' }
+      : { value, onChange: (event: ChangeEvent<HTMLInputElement>) => onValueChange?.(event.currentTarget.value) };
   return (
     <FieldFrame id={id} label={label} required={required} hint={hint} hintId={hintId} error={error} errorId={errorId} wide={wide}>
       <input
@@ -277,7 +286,7 @@ export function TextField({ name, label, hint, required, wide, type = 'text', de
         name={name}
         type={type}
         className="ui-input"
-        defaultValue={defaultValue ?? ''}
+        {...control}
         aria-required={required || undefined}
         aria-invalid={error ? true : undefined}
         aria-describedby={describedBy(hint, hintId, error, errorId)}
@@ -392,6 +401,21 @@ export function CheckboxField({
         </p>
       )}
     </div>
+  );
+}
+
+/**
+ * Errore di un campo che non è un singolo controllo (per esempio l'elenco delle righe da scegliere): il messaggio
+ * dello schema o dell'API, accanto al gruppo. Il fuoco ci arriva come per gli altri errori.
+ */
+export function FieldMessage({ name }: { name: string }) {
+  const { state } = useContext(FormContext);
+  const error = state.fieldErrors[name];
+  if (!error) return null;
+  return (
+    <p className="ui-field-error" role="alert" data-field-error="" tabIndex={-1}>
+      {error}
+    </p>
   );
 }
 

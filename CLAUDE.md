@@ -105,7 +105,7 @@ stato di pagamento e tipo, pagine; note di credito con etichetta neutra, documen
 contratto o abbonamento) e `/fatture/importazioni` (stato onesto del collegamento, "Importa ora" spento mentre
 un'importazione è attiva, aggiornamento automatico con `router.refresh`, registro e dettaglio con conteggi e avvisi);
 la Home ha la scheda delle fatture con dati veri.
-Provvigioni degli agenti umani (passo 6, solo backend; l'interfaccia non le mostra ancora): regole pure in
+Provvigioni degli agenti umani (passo 6): regole pure in
 `packages/core/src/commission-rules.ts` (`planCommissionRecalc`, centesimi esatti, arrotondamento half-up, ripartizione
 per rata con il resto sull'ultima, controllo degli storni e dei pagamenti) e ricalcolo ripetibile in
 `packages/database/src/commissions.ts` (`recalculateCommissions`, sotto un lock consultivo per azienda). Senza accordo
@@ -123,7 +123,19 @@ transazione. API: `GET|POST /commission-agreements`, `GET|PATCH /commission-agre
 `POST /commissions/recalculate`, `GET /commissions/{id}`, `POST /commissions/{id}/payable`, `GET /commission-reviews`,
 `GET /commission-reviews/{id}`, `POST /commission-reviews/{id}/close`, `GET|POST /commission-payments`,
 `GET /commission-payments/{id}`. Nessuna scadenza `commission_payment`, nessuna riga in `audit_events`.
-Prove: 464 senza database (core 76, governor 57, contratti 55, integrations 23, API 47, worker 4, interfaccia 202),
+L'interfaccia ha `/provvigioni` (riepilogo per agente e valuta dall'API, residuo negativo mostrato come somma da
+restituire, righe con filtri e pagine, ognuna con scheda e origine, «Ricalcola» con l'esito dell'API), la scheda della
+riga `/provvigioni/{id}` (origine, base, storni, pagamenti, anomalia; «Dichiara liquidabile» con conferma solo sul
+valore del contratto), `/provvigioni/da-esaminare` (esami aperti e chiusi, righe con anomalia e significato di ogni
+codice), `/provvigioni/esami/{id}` (storno totale o parziale di una o più righe, oppure «nessun effetto» con motivo
+obbligatorio, con conferma), `/provvigioni/accordi` (elenco, nuovo con campi che cambiano per ambito e misura, modifica
+dei soli campi ammessi con la spiegazione del blocco, chiusura con conferma; senza agenti di vendita rimanda a
+`/fornitori`) e `/provvigioni/pagamenti` (elenco, scheda, registrazione di un pagamento già eseguito con prova,
+documento dell'agente facoltativo e righe liquidabili coperte; il sistema registra, non paga). Gli importi sono le
+stringhe decimali dell'API, mai ricalcolati; la somma delle righe nei moduli è solo un aiuto in centesimi esatti. Voce
+«Provvigioni» nel gruppo Amministrazione, scheda in Home con dati veri, scheda dell'agente in `/fornitori/{id}` con
+accordi e maturato.
+Prove: 506 senza database (core 76, governor 57, contratti 55, integrations 23, API 47, worker 4, interfaccia 244),
 432 su PostgreSQL reale (database 163, integrations 42, API 190, worker 37). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di

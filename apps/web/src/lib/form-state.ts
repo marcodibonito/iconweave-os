@@ -36,6 +36,15 @@ export interface SchemaIssue {
 }
 
 /**
+ * Il modulo mostra il campo? Oltre ai nomi esatti, una voce che finisce con ".*" indica una famiglia di campi con lo
+ * stesso prefisso (per esempio "amount.*" per gli importi riga per riga, "amount.<id>"), quando i nomi dipendono dai
+ * dati della pagina.
+ */
+export function hasField(fields: readonly string[], name: string): boolean {
+  return fields.some((field) => field === name || (field.endsWith('.*') && name.startsWith(field.slice(0, -1)) && name.length > field.length - 1));
+}
+
+/**
  * Problemi dello schema dei contratti ⇒ errori di campo. Il percorso diventa il nome del campo ("client.vatNumber");
  * un problema senza percorso, o su un campo che il modulo non mostra, va in cima al modulo.
  * Per ogni campo resta il primo messaggio.
@@ -45,7 +54,7 @@ export function fromSchemaIssues(issues: ReadonlyArray<SchemaIssue>, fields: rea
   const general: string[] = [];
   for (const issue of issues) {
     const name = issue.path.map(String).join('.');
-    if (name && fields.includes(name)) {
+    if (name && hasField(fields, name)) {
       if (!(name in fieldErrors)) fieldErrors[name] = issue.message;
     } else if (!general.includes(issue.message)) {
       general.push(issue.message);
@@ -104,10 +113,10 @@ export function fromApiError(status: number, body: unknown, options: ApiErrorOpt
   if (status >= 500 && !error.code) return formError(UNEXPECTED_MESSAGE);
   if (error.field) {
     const name = options.mapField ? options.mapField(error.field) : error.field;
-    if (options.fields.includes(name)) return { status: 'error', fieldErrors: { [name]: error.message } };
+    if (hasField(options.fields, name)) return { status: 'error', fieldErrors: { [name]: error.message } };
   }
   const codeField = error.code ? options.codeFields?.[error.code] : undefined;
-  if (codeField && options.fields.includes(codeField)) return { status: 'error', fieldErrors: { [codeField]: error.message } };
+  if (codeField && hasField(options.fields, codeField)) return { status: 'error', fieldErrors: { [codeField]: error.message } };
   if (error.code === 'REQUEST_INVALID' && error.issues && error.issues.length > 0) {
     return formError(error.message, error.issues);
   }

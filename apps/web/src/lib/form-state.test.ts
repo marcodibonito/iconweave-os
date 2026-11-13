@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fromApiError, fromSchemaIssues, UNEXPECTED_MESSAGE } from './form-state';
+import { fromApiError, fromSchemaIssues, hasField, UNEXPECTED_MESSAGE } from './form-state';
 import { UNREACHABLE_MESSAGE } from './unreachable';
 
 const fields = ['name', 'vatNumber', 'client.vatNumber'];
@@ -77,5 +77,21 @@ describe('problemi dello schema ⇒ errori di campo', () => {
       fields,
     );
     expect(state.formErrorDetails).toEqual(['a', 'b']);
+  });
+});
+
+describe('famiglie di campi con lo stesso prefisso', () => {
+  it('"amount.*" comprende "amount.<id>" ma non "amount" né "amountX"', () => {
+    const family = ['items', 'amount.*'];
+    expect(hasField(family, 'amount.abc')).toBe(true);
+    expect(hasField(family, 'amount.')).toBe(false);
+    expect(hasField(family, 'amount')).toBe(false);
+    expect(hasField(family, 'amountX')).toBe(false);
+    expect(hasField(family, 'items')).toBe(true);
+  });
+
+  it('problema dello schema su un campo della famiglia ⇒ accanto al campo', () => {
+    const state = fromSchemaIssues([{ path: ['amount', 'r1'], message: 'Importo non valido' }], ['amount.*']);
+    expect(state.fieldErrors).toEqual({ 'amount.r1': 'Importo non valido' });
   });
 });

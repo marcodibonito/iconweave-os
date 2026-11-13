@@ -6,7 +6,7 @@ import { Card, IconTile, Pill } from '../components/ui';
 import { firstName } from '../lib/greeting';
 import { requireOwner } from '../lib/session';
 import { LogoutButton } from './logout-button';
-import { CalendarCard, ClientsCard, CrmCard, DeadlinesCard, InvoicesCard } from './home-cards';
+import { CalendarCard, ClientsCard, CommissionsCard, CrmCard, DeadlinesCard, InvoicesCard } from './home-cards';
 import { ServiceUnavailable } from './service-unavailable';
 
 export const dynamic = 'force-dynamic';
@@ -44,6 +44,8 @@ export default async function HomePage() {
             <p className="owner-note">Accesso eseguito con due fattori.</p>
           </div>
         </Card>
+
+        <CommissionsCard className="span-12" />
       </div>
     </DashboardShell>
   );
