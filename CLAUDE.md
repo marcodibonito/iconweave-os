@@ -135,7 +135,7 @@ documento dell'agente facoltativo e righe liquidabili coperte; il sistema regist
 stringhe decimali dell'API, mai ricalcolati; la somma delle righe nei moduli è solo un aiuto in centesimi esatti. Voce
 «Provvigioni» nel gruppo Amministrazione, scheda in Home con dati veri, scheda dell'agente in `/fornitori/{id}` con
 accordi e maturato.
-Posta in sola lettura (passo 7, backend; codice pronto, mai provato sulla casella vera; nessuna interfaccia):
+Posta in sola lettura (passo 7; codice pronto, mai provato sulla casella vera):
 `GmailProvider` in `packages/integrations/src/gmail/` esegue solo `mail.messages.list` e `mail.attachment.get` (L0,
 lettura; `mail.message.send` resta nel registro e non è realizzato): app OAuth interna, una casella, `gmail.readonly`,
 rinnovo del token in memoria, verifica della casella col profilo, conto delle unità con attesa, timeout, solo i campi
@@ -154,7 +154,16 @@ di `tax_payments` vuoti solo in bozza. API: `POST /mail/imports` (accoda nella s
 `GET /mail/candidates/{id}`, `POST /mail/candidates/{id}/accept` (lead con origine `email` nella stessa transazione,
 doppione 409), `POST /mail/candidates/{id}/discard`; `GET /tax-payments?source=email`, e `POST /tax-payments/{id}/confirm`
 rifiuta (422) una bozza senza importo o scadenza. `pnpm mail:setup` fa il consenso (loopback 127.0.0.1, PKCE).
-Prove: 570 senza database (core 96, governor 57, contratti 63, integrations 49, API 47, worker 14, interfaccia 244),
+Interfaccia della posta: voce «Posta» nel gruppo Giornata (conteggi veri sulle icone di Posta e F24: candidati in
+attesa, bozze da confermare), `/posta` (candidati in attesa, accettati e scartati con esito e rimando al lead; scheda con
+accettazione che crea il lead e apre `/crm/lead/{id}`, scarto con motivo), `/posta/letture` («Leggi ora» spento mentre
+una lettura è attiva, aggiornamento automatico, stato di ciascuna lettura con le operazioni e la risorsa da concedere,
+registro e dettaglio con conteggi e avvisi in parole), scheda in Home. Mittente, oggetto ed estratto sono testo
+semplice (`components/mail-text.tsx`, provato con markup e indirizzi web). Le pagine `/f24` trattano la bozza da email:
+«da compilare» se mancano importo o scadenza, completamento dalla modifica, conferma solo se completa (422 accanto al
+dato), filtro per origine, provenienza (data di lettura, allegato, impronta abbreviata, messaggio), nessun pagamento
+su una bozza.
+Prove: 596 senza database (core 96, governor 57, contratti 63, integrations 49, API 47, worker 14, interfaccia 270),
 476 su PostgreSQL reale (database 179, integrations 42, API 200, worker 55). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di

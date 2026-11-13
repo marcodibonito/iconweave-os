@@ -729,6 +729,25 @@ form[aria-busy='true'] { cursor: progress; }
   box-shadow: var(--accent-glow), inset 0 1px 0 rgba(255, 255, 255, 0.25);
 }
 .nav-link:disabled { opacity: 0.45; cursor: not-allowed; }
+.nav-link { position: relative; }
+/* Conteggio di ciò che aspetta il proprietario (candidati in attesa, bozze da confermare) */
+.nav-badge {
+  position: absolute;
+  top: 0.125rem;
+  right: 0.125rem;
+  min-width: 1.125rem;
+  height: 1.125rem;
+  padding: 0 0.3125rem;
+  border-radius: 999px;
+  background: #ec4899;
+  color: #fff;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  line-height: 1.125rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 0 0 2px var(--bg, #0a0915);
+}
 
 /* Colonna principale */
 .shell-main { display: flex; flex-direction: column; gap: 1.75rem; min-width: 0; padding: var(--page-gutter); }
@@ -1356,3 +1375,7 @@ a.cal-day.cal-today:hover { background: var(--accent-hover); }
 .cm-sum strong { color: var(--text); font-variant-numeric: tabular-nums; }
 .cm-sum-diff { color: var(--orange); }
 .cm-sum-ok { color: var(--green); }
+
+/* Posta: testo di messaggi esterni, sempre testo semplice */
+.mail-text { overflow-wrap: anywhere; white-space: pre-line; }
+.mail-clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; max-width: 36rem; }

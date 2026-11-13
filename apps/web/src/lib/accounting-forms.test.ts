@@ -13,7 +13,9 @@ import {
   subscriptionRenewSpec,
   subscriptionUpdateSpec,
   taxPaymentCreateSpec,
+  taxPaymentDraftUpdateSpec,
   taxPaymentPaySpec,
+  taxPaymentUpdateSpec,
 } from './accounting-forms';
 import { AMOUNT_MESSAGE, prepare } from './crm-forms';
 import { FORM_SPECS } from './form-specs';
@@ -145,6 +147,30 @@ describe('F24 e scadenze', () => {
     expect(!bad.ok && bad.state.fieldErrors.referenceYear).toBeTruthy();
   });
 
+  it('bozza da email: importo e scadenza vuoti restano da compilare (non si inviano), scritti si inviano', () => {
+    const base = { title: 'F24 ricevuto per email', referenceYear: '2026', referencePeriod: '', currency: 'EUR', note: '' };
+    const empty = prepare(taxPaymentDraftUpdateSpec, form({ ...base, amount: '', dueOn: '' }));
+    expect(empty.ok).toBe(true);
+    if (empty.ok) {
+      expect(empty.input).not.toHaveProperty('amount');
+      expect(empty.input).not.toHaveProperty('dueOn');
+    }
+    const filled = prepare(taxPaymentDraftUpdateSpec, form({ ...base, amount: '1.840,00', dueOn: '2026-12-16' }));
+    expect(filled.ok && filled.input).toMatchObject({ amount: '1840.00', dueOn: '2026-12-16' });
+    const bad = prepare(taxPaymentDraftUpdateSpec, form({ ...base, amount: '12,345', dueOn: '' }));
+    expect(!bad.ok && bad.state.fieldErrors.amount).toBe(AMOUNT_MESSAGE);
+  });
+
+  it('il nome del PDF arrivato per email non si tocca: senza il campo nel modulo non si invia', () => {
+    const values = { title: 'IVA', referenceYear: '2026', dueOn: '2026-12-16', amount: '10,00' };
+    const result = prepare(taxPaymentUpdateSpec, form(values));
+    expect(result.ok && result.input).not.toHaveProperty('documentRef');
+    const draft = prepare(taxPaymentDraftUpdateSpec, form(values));
+    expect(draft.ok && draft.input).not.toHaveProperty('documentRef');
+    const manual = prepare(taxPaymentUpdateSpec, form({ ...values, documentRef: 'f24-ottobre.pdf' }));
+    expect(manual.ok && manual.input).toMatchObject({ documentRef: 'f24-ottobre.pdf' });
+  });
+
   it('pagamento senza quietanza ⇒ errore accanto al campo', () => {
     const result = prepare(taxPaymentPaySpec, form({ paidOn: '2026-11-13', receiptRef: '' }));
     expect(result.ok).toBe(false);
@@ -165,7 +191,7 @@ describe('F24 e scadenze', () => {
   });
 
   it('ogni modulo nuovo è disponibile per nome al modulo nel browser', () => {
-    for (const name of ['contractCreate', 'subscriptionRenew', 'taxPaymentPay', 'deadlineClose', 'clientCreate'] as const) {
+    for (const name of ['contractCreate', 'subscriptionRenew', 'taxPaymentPay', 'taxPaymentDraftUpdate', 'deadlineClose', 'clientCreate'] as const) {
       expect(FORM_SPECS[name]).toBeDefined();
     }
   });

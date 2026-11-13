@@ -1,4 +1,5 @@
 // Struttura della dashboard: barra laterale a sole icone, intestazione, contenuto, barra in basso.
+import type { ListResponse } from '@iconweave/contracts';
 import Link from 'next/link';
 import type { ComponentType, ReactNode } from 'react';
 import {
@@ -10,6 +11,7 @@ import {
   FunnelIcon,
   HomeIcon,
   InvoiceIcon,
+  MailIcon,
   RepeatIcon,
   SettingsIcon,
   SupplierIcon,
@@ -18,11 +20,13 @@ import {
 import { EmergencyStopNotice } from './governance';
 import { TodayTile } from './live-header';
 import { IconTile, type Tone } from './ui';
+import { apiGet } from '../lib/api-data';
 
 export type Section =
   | 'home'
   | 'calendario'
   | 'scadenze'
+  | 'posta'
   | 'clienti'
   | 'fornitori'
   | 'crm'
@@ -38,11 +42,16 @@ interface NavItem {
   href: string;
   label: string;
   Icon: ComponentType<{ size?: number }>;
+  /**
+   * Conteggio da mostrare sull'icona, letto dall'API (solo dati veri): ciò che aspetta il proprietario. Indirizzo
+   * dell'elenco con `limit=1` (basta il totale) e nome della cosa contata, al singolare e al plurale.
+   */
+  count?: { path: string; one: string; many: string };
 }
 
 /**
  * Voci principali in tre gruppi, separati da una linea sottile nella barra laterale:
- * - la giornata: Home, Scadenze (la pagina aperta più spesso), Calendario;
+ * - la giornata: Home, Scadenze (la pagina aperta più spesso), Calendario, Posta (candidati lead da decidere);
  * - le persone con cui si lavora: Clienti, Fornitori, CRM;
  * - i documenti che impegnano l'azienda: Contratti, Abbonamenti, F24, Fatture, Provvigioni degli agenti di vendita.
  */
@@ -53,6 +62,13 @@ export const NAV_GROUPS: ReadonlyArray<{ label: string; items: readonly NavItem[
       { key: 'home', href: '/', label: 'Home', Icon: HomeIcon },
       { key: 'scadenze', href: '/scadenze', label: 'Scadenze', Icon: DeadlineIcon },
       { key: 'calendario', href: '/calendario', label: 'Calendario', Icon: CalendarIcon },
+      {
+        key: 'posta',
+        href: '/posta',
+        label: 'Posta',
+        Icon: MailIcon,
+        count: { path: '/mail/candidates?status=pending&limit=1', one: 'candidato in attesa', many: 'candidati in attesa' },
+      },
     ],
   },
   {
@@ -68,7 +84,13 @@ export const NAV_GROUPS: ReadonlyArray<{ label: string; items: readonly NavItem[
     items: [
       { key: 'contratti', href: '/contratti', label: 'Contratti', Icon: ContractIcon },
       { key: 'abbonamenti', href: '/abbonamenti', label: 'Abbonamenti', Icon: RepeatIcon },
-      { key: 'f24', href: '/f24', label: 'F24', Icon: TaxIcon },
+      {
+        key: 'f24',
+        href: '/f24',
+        label: 'F24',
+        Icon: TaxIcon,
+        count: { path: '/tax-payments?status=draft&limit=1', one: 'bozza da confermare', many: 'bozze da confermare' },
+      },
       { key: 'fatture', href: '/fatture', label: 'Fatture', Icon: InvoiceIcon },
       { key: 'provvigioni', href: '/provvigioni', label: 'Provvigioni', Icon: CommissionIcon },
     ],
@@ -81,18 +103,24 @@ export const NAV_ITEMS: readonly NavItem[] = NAV_GROUPS.flatMap((group) => group
 /** Voce di servizio, separata in fondo alla barra laterale. */
 export const SERVICE_ITEM: NavItem = { key: 'impostazioni', href: '/impostazioni', label: 'Impostazioni', Icon: SettingsIcon };
 
-function NavLink({ item, active }: { item: NavItem; active: boolean }) {
+function NavLink({ item, active, count = 0 }: { item: NavItem; active: boolean; count?: number }) {
+  const label = count > 0 && item.count ? `${item.label}: ${count} ${count === 1 ? item.count.one : item.count.many}` : item.label;
   return (
-    <Link
-      href={item.href}
-      className="nav-link"
-      aria-label={item.label}
-      title={item.label}
-      aria-current={active ? 'page' : undefined}
-    >
+    <Link href={item.href} className="nav-link" aria-label={label} title={label} aria-current={active ? 'page' : undefined}>
       <item.Icon size={26} />
+      {count > 0 && (
+        <span className="nav-badge" aria-hidden="true">
+          {count > 99 ? '99+' : count}
+        </span>
+      )}
     </Link>
   );
+}
+
+/** Voce con il conteggio letto dall'API; se la lettura non riesce, la voce resta senza numero (mai uno inventato). */
+async function CountedNavLink({ item, active }: { item: NavItem & { count: NonNullable<NavItem['count']> }; active: boolean }) {
+  const result = await apiGet<ListResponse<unknown>>(item.count.path);
+  return <NavLink item={item} active={active} count={result.kind === 'ok' ? result.data.total : 0} />;
 }
 
 /**
@@ -130,7 +158,7 @@ interface ShellProps {
   banner?: ReactNode;
   /**
    * Fascia dell'arresto di emergenza, letta dall'API a ogni caricamento: c'è in ogni pagina riservata. Si toglie solo
-   * nell'anteprima dello stile, che non chiama l'API.
+   * nell'anteprima dello stile, che non chiama l'API (lì mancano anche i conteggi sulle voci).
    */
   stopNotice?: boolean;
   children: ReactNode;
@@ -154,7 +182,11 @@ export function DashboardShell({ active, header, sidebarFooter, banner, stopNoti
               <ul key={group.label} className="sidebar-list sidebar-group" aria-label={group.label}>
                 {group.items.map((item) => (
                   <li key={item.key}>
-                    <NavLink item={item} active={item.key === active} />
+                    {item.count && stopNotice ? (
+                      <CountedNavLink item={{ ...item, count: item.count }} active={item.key === active} />
+                    ) : (
+                      <NavLink item={item} active={item.key === active} />
+                    )}
                   </li>
                 ))}
               </ul>

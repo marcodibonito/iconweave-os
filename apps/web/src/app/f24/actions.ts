@@ -4,7 +4,7 @@
 // Il sistema non paga e non calcola: registra l'importo comunicato dal commercialista e il pagamento già eseguito.
 import type { TaxPaymentResponse } from '@iconweave/contracts';
 import { redirect } from 'next/navigation';
-import { taxPaymentCreateSpec, taxPaymentPaySpec, taxPaymentUpdateSpec } from '../../lib/accounting-forms';
+import { taxPaymentCreateSpec, taxPaymentDraftUpdateSpec, taxPaymentPaySpec, taxPaymentUpdateSpec } from '../../lib/accounting-forms';
 import { apiSend } from '../../lib/api-data';
 import { type FormState, success } from '../../lib/form-state';
 import { refreshPages, segment, submitForm } from '../../lib/submit';
@@ -16,8 +16,13 @@ export async function createTaxPayment(form: FormData): Promise<FormState> {
   redirect(`/f24/${segment(result.data.id)}?esito=creato`);
 }
 
-export async function updateTaxPayment(id: string, form: FormData): Promise<FormState> {
-  const result = await submitForm<TaxPaymentResponse>(taxPaymentUpdateSpec, form, `/tax-payments/${segment(id)}`, 'PATCH');
+/**
+ * Modifica; per una bozza importo e scadenza vuoti restano da compilare (non si inviano). L'API resta l'autorità:
+ * sulla conferma li richiede comunque.
+ */
+export async function updateTaxPayment(id: string, draft: boolean, form: FormData): Promise<FormState> {
+  const spec = draft ? taxPaymentDraftUpdateSpec : taxPaymentUpdateSpec;
+  const result = await submitForm<TaxPaymentResponse>(spec, form, `/tax-payments/${segment(id)}`, 'PATCH');
   if (!result.ok) return result.state;
   refreshPages();
   redirect(`/f24/${segment(id)}?esito=salvato`);
@@ -38,9 +43,12 @@ export async function cancelTaxPayment(id: string): Promise<FormState> {
   return success('F24 annullato.');
 }
 
-/** Conferma di una bozza (arriverà dal flusso da email): diventa da pagare ed entra nello scadenzario. */
+/**
+ * Conferma di una bozza (arrivata per email): diventa da pagare ed entra nello scadenzario. Se mancano importo o
+ * scadenza l'API risponde 422 con il campo: l'errore compare accanto al dato nella finestra di conferma.
+ */
 export async function confirmTaxPayment(id: string): Promise<FormState> {
-  const result = await apiSend<TaxPaymentResponse>(`/tax-payments/${segment(id)}/confirm`, 'POST', {}, { fields: [] });
+  const result = await apiSend<TaxPaymentResponse>(`/tax-payments/${segment(id)}/confirm`, 'POST', {}, { fields: ['amount', 'dueOn'] });
   if (!result.ok) return result.state;
   refreshPages();
   return success('Bozza confermata: l\'F24 è da pagare.');

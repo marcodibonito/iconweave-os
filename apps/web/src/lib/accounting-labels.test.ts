@@ -19,8 +19,13 @@ import {
   isManualDeadline,
   originHref,
   referenceLabel,
+  shortChecksum,
   SUBSCRIPTION_STATUS,
   TAX_PAYMENT_STATUS,
+  TAX_PAYMENT_STATUS_FILTER,
+  taxPaymentGaps,
+  taxPaymentMissingText,
+  taxPaymentStatusLabel,
 } from './accounting-labels';
 
 const origin = (table: string, found = true): DeadlineOrigin => ({
@@ -148,5 +153,33 @@ describe('cambi di stato del contratto mostrati', () => {
   it('stati finali: nessuna azione', () => {
     expect(contractMoves('terminated')).toEqual([]);
     expect(contractMoves('expired')).toEqual([]);
+  });
+});
+
+describe('bozze di F24 arrivate per email', () => {
+  it('importo o scadenza mancanti ⇒ da compilare, solo in bozza', () => {
+    expect(taxPaymentGaps({ status: 'draft', amount: null, dueOn: null })).toEqual(['amount', 'dueOn']);
+    expect(taxPaymentGaps({ status: 'draft', amount: '120.00', dueOn: null })).toEqual(['dueOn']);
+    expect(taxPaymentGaps({ status: 'draft', amount: '120.00', dueOn: '2026-12-16' })).toEqual([]);
+    expect(taxPaymentGaps({ status: 'to_pay', amount: '120.00', dueOn: '2026-12-16' })).toEqual([]);
+  });
+
+  it('le parti mancanti in parole', () => {
+    expect(taxPaymentMissingText(['amount', 'dueOn'])).toBe('mancano importo e scadenza');
+    expect(taxPaymentMissingText(['amount'])).toBe("manca l'importo");
+    expect(taxPaymentMissingText(['dueOn'])).toBe('manca la scadenza');
+  });
+
+  it('stato mostrato: la bozza incompleta è «da compilare», quella completa «da confermare»', () => {
+    expect(taxPaymentStatusLabel({ status: 'draft', amount: null, dueOn: '2026-12-16' })).toEqual({ label: 'Bozza da compilare', tone: 'warning' });
+    expect(taxPaymentStatusLabel({ status: 'draft', amount: '1.00', dueOn: '2026-12-16' })).toEqual(TAX_PAYMENT_STATUS.draft);
+    expect(taxPaymentStatusLabel({ status: 'paid', amount: '1.00', dueOn: '2026-12-16' })).toEqual(TAX_PAYMENT_STATUS.paid);
+    expect(TAX_PAYMENT_STATUS_FILTER.draft).toBe('Bozze da confermare');
+  });
+
+  it('impronta abbreviata del PDF', () => {
+    expect(shortChecksum('3f2a9c1b7d4e5f60718293a4b5c6d7e8f9012345')).toBe('3f2a9c1b7d4e…');
+    expect(shortChecksum('abc')).toBe('abc');
+    expect(shortChecksum(null)).toBeNull();
   });
 });

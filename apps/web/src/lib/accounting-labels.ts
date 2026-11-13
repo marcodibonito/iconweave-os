@@ -11,6 +11,7 @@ import {
   type SubscriptionDirection,
   type SubscriptionPeriod,
   type SubscriptionStatus,
+  type TaxPaymentResponse,
   type TaxPaymentSource,
   type TaxPaymentStatus,
 } from '@iconweave/contracts';
@@ -234,13 +235,44 @@ export const TAX_PAYMENT_STATUS: Record<TaxPaymentStatus, Label> = {
 };
 
 export const TAX_PAYMENT_STATUS_FILTER: Record<TaxPaymentStatus, string> = {
-  draft: 'Bozze',
+  draft: 'Bozze da confermare',
   to_pay: 'Da pagare',
   paid: 'Pagati',
   cancelled: 'Annullati',
 };
 
 export const TAX_PAYMENT_SOURCE: Record<TaxPaymentSource, string> = { manual: 'Inserito a mano', email: 'Da email' };
+
+export const TAX_PAYMENT_SOURCE_FILTER: Record<TaxPaymentSource, string> = { manual: 'Inseriti a mano', email: 'Arrivati per email' };
+
+/** Dato che manca a una bozza (arrivata per email, non letto con certezza dal PDF): nome del campo del modulo. */
+export type TaxPaymentGap = 'amount' | 'dueOn';
+
+/** Ciò che manca a una bozza per essere confermata; nulla fuori dalla bozza (l'API lo garantisce). */
+export function taxPaymentGaps(taxPayment: Pick<TaxPaymentResponse, 'status' | 'amount' | 'dueOn'>): TaxPaymentGap[] {
+  if (taxPayment.status !== 'draft') return [];
+  const gaps: TaxPaymentGap[] = [];
+  if (taxPayment.amount === null) gaps.push('amount');
+  if (taxPayment.dueOn === null) gaps.push('dueOn');
+  return gaps;
+}
+
+/** Ciò che manca, in una frase: «mancano importo e scadenza», «manca l'importo», «manca la scadenza». */
+export function taxPaymentMissingText(gaps: readonly TaxPaymentGap[]): string {
+  if (gaps.length > 1) return 'mancano importo e scadenza';
+  return gaps[0] === 'amount' ? "manca l'importo" : 'manca la scadenza';
+}
+
+/** Stato mostrato: una bozza a cui manca qualcosa è «da compilare», non ancora «da confermare». */
+export function taxPaymentStatusLabel(taxPayment: Pick<TaxPaymentResponse, 'status' | 'amount' | 'dueOn'>): Label {
+  return taxPaymentGaps(taxPayment).length > 0 ? { label: 'Bozza da compilare', tone: 'warning' } : TAX_PAYMENT_STATUS[taxPayment.status];
+}
+
+/** Impronta SHA-256 del PDF, abbreviata ai primi 12 caratteri (quella intera resta nel titolo dell'elemento). */
+export function shortChecksum(value: string | null): string | null {
+  if (value === null) return null;
+  return value.length > 12 ? `${value.slice(0, 12)}…` : value;
+}
 
 /** Anno e periodo di riferimento: "2026 · novembre". */
 export function referenceLabel(year: number, period: string | null): string {

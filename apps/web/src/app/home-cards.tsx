@@ -1,4 +1,4 @@
-// Schede della Home con dati veri dell'API: calendario con le scadenze, scadenze, clienti, CRM, fatture e provvigioni. Senza dati, stato vuoto con l'azione per iniziare;
+// Schede della Home con dati veri dell'API: calendario con le scadenze, scadenze, posta, clienti, CRM, fatture e provvigioni. Senza dati, stato vuoto con l'azione per iniziare;
 // API non raggiungibile, il messaggio dentro la scheda (il resto della Home resta visibile).
 import {
   type ClientResponse,
@@ -11,12 +11,15 @@ import {
   type InvoiceResponse,
   type LeadResponse,
   type ListResponse,
+  type MailCandidateResponse,
+  type MailConnectionResponse,
   MAX_LIMIT,
   type OpportunityResponse,
+  type TaxPaymentResponse,
 } from '@iconweave/contracts';
 import Link from 'next/link';
 import { DeadlineItem, DeadlineList } from '../components/deadlines';
-import { ClientsIcon, DeadlineIcon, EuroIcon, FunnelIcon } from '../components/icons';
+import { ClientsIcon, DeadlineIcon, EuroIcon, FunnelIcon, MailIcon } from '../components/icons';
 import { MissingPill, PaymentStatusPill } from '../components/invoices';
 import { MiniCalendar } from '../components/mini-calendar';
 import { ButtonLink, Card, EmptyState, IconTile, ItemRow, List, Pill, StatTiles } from '../components/ui';
@@ -30,6 +33,7 @@ import { countLabel, formatAmount, formatDate, formatDateTime, formatOptionalAmo
 import { connectionHeadline, counterpartyOf, DOCUMENT_TYPE, IMPORT_STATUS } from '../lib/invoice-labels';
 import { clientNames } from '../lib/lookups';
 import { residualText } from '../lib/commission-labels';
+import { MAIL_PURPOSE, mailReadHeadline } from '../lib/mail-labels';
 import { UNREACHABLE_MESSAGE } from '../lib/unreachable';
 
 const SHOWN = 5;
@@ -97,6 +101,95 @@ export async function ClientsCard({ className }: { className: string }) {
         <p className="card-note">Nessun cliente attivo: {countLabel(prospect.data.total, 'potenziale', 'potenziali')} in archivio.</p>
       )}
       {active.data.total > active.data.items.length && <p className="card-note">Primi {active.data.items.length} attivi in ordine alfabetico.</p>}
+    </Card>
+  );
+}
+
+/**
+ * Posta in sola lettura: candidati lead in attesa della decisione del proprietario e bozze di F24 da confermare, con
+ * lo stato delle due letture. Oggetto e mittente sono testo di messaggi esterni: si mostrano come testo semplice.
+ */
+export async function MailCard({ className }: { className: string }) {
+  const [pending, drafts, connection] = await Promise.all([
+    apiGet<ListResponse<MailCandidateResponse>>('/mail/candidates?status=pending&limit=3'),
+    apiGet<ListResponse<TaxPaymentResponse>>('/tax-payments?status=draft&limit=1'),
+    apiGet<MailConnectionResponse>('/mail/connection'),
+  ]);
+  const title = 'Posta';
+  const action = <ButtonLink href="/posta" size="sm">Apri la posta</ButtonLink>;
+  if (pending.kind !== 'ok' || drafts.kind !== 'ok') {
+    return (
+      <Card title={title} className={className}>
+        <Unreachable />
+      </Card>
+    );
+  }
+  const reads = connection.kind === 'ok' ? connection.data.reads : [];
+  const neverRead = connection.kind === 'ok' && reads.every((read) => read.lastRun === null);
+  const readStatus =
+    connection.kind === 'ok' ? (
+      <List label="Letture della posta">
+        {reads.map((read) => {
+          const headline = mailReadHeadline(read, connection.data.configured, connection.data.resource);
+          return (
+            <ItemRow
+              key={read.purpose}
+              title={MAIL_PURPOSE[read.purpose].label}
+              detail={read.lastRun ? `Ultima lettura: ${formatDateTime(read.lastRun.requestedAt)}` : 'Mai eseguita'}
+              trailing={<Pill tone={headline.tone}>{headline.label}</Pill>}
+            />
+          );
+        })}
+      </List>
+    ) : null;
+  if (pending.data.total === 0 && drafts.data.total === 0 && neverRead) {
+    return (
+      <Card title={title} className={className}>
+        <EmptyState icon={<MailIcon size={26} />} title="La posta non è ancora stata letta">
+          Una lettura in sola lettura trova i candidati lead nella posta in arrivo e gli F24 del commercialista, come bozze da confermare.
+        </EmptyState>
+        {readStatus}
+        <div className="ui-empty-actions">
+          <ButtonLink href="/posta/letture" variant="primary">
+            Vai alle letture
+          </ButtonLink>
+        </div>
+      </Card>
+    );
+  }
+  return (
+    <Card title={title} className={className} action={action}>
+      <dl className="ui-stats">
+        <div>
+          <dt>Candidati in attesa</dt>
+          <dd>
+            <Link href="/posta">{pending.data.total}</Link>
+          </dd>
+        </div>
+        <div>
+          <dt>Bozze di F24 da confermare</dt>
+          <dd>
+            <Link href="/f24?stato=draft">{drafts.data.total}</Link>
+          </dd>
+        </div>
+      </dl>
+      {pending.data.items.length > 0 && (
+        <List label="Candidati in attesa">
+          {pending.data.items.map((candidate) => (
+            <ItemRow
+              key={candidate.id}
+              title={candidate.subject?.trim() ? candidate.subject : '(senza oggetto)'}
+              detail={
+                <>
+                  <span className="mail-text">{candidate.senderName ?? candidate.senderAddress}</span> · {formatDateTime(candidate.receivedAt)} ·{' '}
+                  <Link href={`/posta/${encodeURIComponent(candidate.id)}`}>Decidi</Link>
+                </>
+              }
+            />
+          ))}
+        </List>
+      )}
+      {readStatus}
     </Card>
   );
 }

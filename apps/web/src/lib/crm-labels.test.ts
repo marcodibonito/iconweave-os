@@ -74,6 +74,7 @@ describe('qualifica del lead', () => {
 describe('esito dopo il reindirizzamento', () => {
   it('solo i valori noti', () => {
     expect(outcomeMessage('creato')).toBe('Inserimento completato.');
+    expect(outcomeMessage('da-posta')).toContain('messaggio di posta');
     expect(outcomeMessage('<script>')).toBeNull();
     expect(outcomeMessage('toString')).toBeNull();
     expect(outcomeMessage(undefined)).toBeNull();
