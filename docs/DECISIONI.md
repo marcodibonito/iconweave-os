@@ -206,6 +206,22 @@ dell'accesso. La scelta di un gestore dei segreti (D04) resta aperta e si ripren
 Conseguenze: la chiave la legge solo il worker, che è l'unico a chiamare il servizio tramite il Tool Gateway; non
 arriva all'interfaccia né compare nei log; il token è di sola lettura e lo crea il proprietario dal proprio account.
 
+## Stato di pagamento delle fatture: si calcola dalle rate (13 novembre 2026)
+
+Stato: decisione tecnica presa in revisione, da confermare con il proprietario insieme a C01.
+Contesto: la vista `invoice_balances` confrontava il pagato con il totale lordo del documento. Con la ritenuta
+d'acconto o lo split payment il dovuto è minore del lordo, quindi una fattura saldata restava "parziale".
+Decisione: contano solo le rate valide (non rimosse da Fatture in Cloud, non stornate). Pagata con almeno una rata
+pagata e nessuna aperta; parziale con almeno una pagata e una aperta; non pagata negli altri casi. Senza rate valide
+dovuto e residuo coincidono con il totale. Il dovuto (`due_amount`) si calcola, non si salva (migrazione 0008).
+Conseguenze e punti lasciati aperti:
+
+- La differenza tra totale e dovuto (ritenuta, IVA in split payment) non è interpretata: mostrarla come voce propria
+  dipende dal rapporto con Finance (C01).
+- Le note di credito hanno importi positivi e non si compensano con le fatture che stornano; senza rate risultano
+  "non pagate" per il loro totale. L'interfaccia le distingue; la compensazione resta da decidere.
+- Rate in valuta diversa da quella del documento si sommano senza conversione: da affrontare se capita.
+
 ## Stato al 12 novembre 2026
 
 - **Sviluppo ripartito da zero** (decisione del 12/11/2026): non esiste ancora codice del nuovo progetto. Nessuno
