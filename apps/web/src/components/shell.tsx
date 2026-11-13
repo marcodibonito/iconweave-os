@@ -1,0 +1,120 @@
+// Struttura della dashboard: barra laterale a sole icone, intestazione, contenuto, barra in basso.
+import Link from 'next/link';
+import type { ComponentType, ReactNode } from 'react';
+import {
+  CalendarIcon,
+  ClientsIcon,
+  DeadlineIcon,
+  HomeIcon,
+  InvoiceIcon,
+  SettingsIcon,
+} from './icons';
+import { TodayTile } from './live-header';
+import { IconTile, type Tone } from './ui';
+
+export type Section = 'home' | 'calendario' | 'scadenze' | 'clienti' | 'fatture' | 'impostazioni';
+
+interface NavItem {
+  key: Section;
+  href: string;
+  label: string;
+  Icon: ComponentType<{ size?: number }>;
+}
+
+/** Voci principali, nell'ordine della barra laterale. */
+export const NAV_ITEMS: readonly NavItem[] = [
+  { key: 'home', href: '/', label: 'Home', Icon: HomeIcon },
+  { key: 'calendario', href: '/calendario', label: 'Calendario', Icon: CalendarIcon },
+  { key: 'scadenze', href: '/scadenze', label: 'Scadenze', Icon: DeadlineIcon },
+  { key: 'clienti', href: '/clienti', label: 'Clienti', Icon: ClientsIcon },
+  { key: 'fatture', href: '/fatture', label: 'Fatture', Icon: InvoiceIcon },
+];
+
+/** Voce di servizio, separata in fondo alla barra laterale. */
+export const SERVICE_ITEM: NavItem = { key: 'impostazioni', href: '/impostazioni', label: 'Impostazioni', Icon: SettingsIcon };
+
+function NavLink({ item, active }: { item: NavItem; active: boolean }) {
+  return (
+    <Link
+      href={item.href}
+      className="nav-link"
+      aria-label={item.label}
+      title={item.label}
+      aria-current={active ? 'page' : undefined}
+    >
+      <item.Icon size={26} />
+    </Link>
+  );
+}
+
+/** Scorciatoie della barra in basso: riquadri colorati come nel riferimento. */
+const DOCK: ReadonlyArray<{ href: string; label: string; tone: Tone; icon: ReactNode }> = [
+  { href: '/', label: 'Home', tone: 'blue', icon: <HomeIcon size={26} /> },
+  { href: '/clienti', label: 'Clienti', tone: 'violet', icon: <ClientsIcon size={26} /> },
+  { href: '/calendario', label: 'Calendario', tone: 'blue', icon: <TodayTile /> },
+  { href: '/scadenze', label: 'Scadenze', tone: 'orange', icon: <DeadlineIcon size={26} /> },
+  { href: '/fatture', label: 'Fatture', tone: 'green', icon: <InvoiceIcon size={26} /> },
+];
+
+function Dock() {
+  return (
+    <nav className="dock" aria-label="Scorciatoie">
+      {DOCK.map((item) => (
+        <Link key={item.label} href={item.href} className="dock-link" aria-label={item.label} title={item.label}>
+          {item.label === 'Calendario' ? item.icon : <IconTile tone={item.tone} size="lg">{item.icon}</IconTile>}
+        </Link>
+      ))}
+    </nav>
+  );
+}
+
+interface ShellProps {
+  active: Section;
+  /** Intestazione della pagina (saluto e ora). */
+  header: ReactNode;
+  /** In fondo alla barra laterale, sotto la voce di servizio (per esempio l'uscita). */
+  sidebarFooter?: ReactNode;
+  /** Avviso sopra l'intestazione (per esempio "Dati dimostrativi"). */
+  banner?: ReactNode;
+  children: ReactNode;
+}
+
+export function DashboardShell({ active, header, sidebarFooter, banner, children }: ShellProps) {
+  return (
+    <div className="shell">
+      <a className="skip-link" href="#contenuto">
+        Vai al contenuto
+      </a>
+      <aside className="sidebar">
+        <span className="sidebar-brand" aria-hidden="true">
+          <i />
+          <i />
+          <i />
+        </span>
+        <nav className="sidebar-panel" aria-label="Sezioni">
+          <ul className="sidebar-list">
+            {NAV_ITEMS.map((item) => (
+              <li key={item.key}>
+                <NavLink item={item} active={item.key === active} />
+              </li>
+            ))}
+          </ul>
+          <ul className="sidebar-list sidebar-service">
+            <li>
+              <NavLink item={SERVICE_ITEM} active={active === SERVICE_ITEM.key} />
+            </li>
+            {sidebarFooter !== undefined && <li>{sidebarFooter}</li>}
+          </ul>
+        </nav>
+      </aside>
+      <div className="shell-main">
+        {banner}
+        {header}
+        <main id="contenuto" className="shell-content">
+          {children}
+        </main>
+        <Dock />
+      </div>
+    </div>
+  );
+}
