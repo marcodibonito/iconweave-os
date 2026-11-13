@@ -41,6 +41,21 @@ in inglese: ogni puntata esiste nelle due lingue).
   repository e tutorial non diventa una puntata e non richiede un prompt nel tutorial.
 - L'indice delle puntate è `tutorial/README.md`: aggiornalo a ogni puntata nuova.
 
+## Agenti, modelli e skill (deciso dal proprietario il 13/11/2026)
+
+- **Lo sviluppo si fa con gli agenti**: il codice lo scrivono agenti dedicati, non la sessione principale.
+- **Opus 5.5 per la programmazione**: ogni agente che scrive o modifica codice e test usa il modello `opus`.
+- **Fable solo per analisi e decisioni importanti**: scelte di architettura, sicurezza e modello dei dati, lettura
+  dei documenti, scrittura del prompt per l'agente, revisione di ciò che l'agente consegna. Fable non scrive il
+  codice applicativo.
+- **Chi decide non si fida sulla parola**: il risultato di un agente si controlla rieseguendo typecheck, test e
+  verifiche prima di dirlo fatto.
+- **Skill installate nel progetto** (`.agents/skills/`, elencate in `skills-lock.json`): `nestjs-best-practices`,
+  `vitest`, `nextjs-app-router-patterns`. Sono guide generiche e in parte riferite a versioni o strumenti diversi dai
+  nostri (TypeORM, Jest e class-validator nella skill NestJS; Next.js 14 in quella di Next.js). Dove contraddicono
+  questo file o la baseline, prevalgono questo file e la baseline: Drizzle, Vitest, Zod, NestJS 12, Next.js 16.
+  Una skill nuova si installa solo dopo averne letto il contenuto.
+
 ## Regole non negoziabili (non chiederle, applicale)
 
 1. **Company Governor deterministico**: nessun LLM decide il livello di rischio o se un'azione può partire. Livelli L0–L3 e classificazione sono codice.
