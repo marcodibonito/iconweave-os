@@ -44,6 +44,27 @@ describe(".env della radice per l'interfaccia", () => {
     expect(loadInChild(file, { ...base, PORT: '3100' })).toBe('http://localhost:3999 3100');
   });
 
+  it('dal file arrivano solo PORT e API_URL, mai i segreti (minimo privilegio)', () => {
+    const file = join(sandbox, 'con-segreti.env');
+    writeFileSync(
+      file,
+      [
+        'PORT=3998',
+        'API_URL=http://localhost:3999',
+        'OWNER_API_TOKEN=token-finto',
+        'OWNER_TOTP_SECRET=segreto-finto',
+        'DATABASE_URL=postgres://finto:finto@localhost:1/finto',
+      ].join('\n') + '\n',
+    );
+    const names = ['PORT', 'API_URL', 'OWNER_API_TOKEN', 'OWNER_TOTP_SECRET', 'DATABASE_URL'];
+    const { PORT: _p, API_URL: _a, OWNER_API_TOKEN: _t, OWNER_TOTP_SECRET: _s, DATABASE_URL: _d, ...base } = process.env;
+    const code = `const { loadRootEnv } = await import(${JSON.stringify(loader)});
+loadRootEnv(${JSON.stringify(file)});
+console.log(JSON.stringify(${JSON.stringify(names)}.filter((name) => name in process.env)));`;
+    const present = execFileSync(process.execPath, ['--input-type=module', '-e', code], { env: base, encoding: 'utf8' }).trim();
+    expect(JSON.parse(present)).toEqual(['PORT', 'API_URL']);
+  });
+
   it('senza .env (per esempio in CI) parte lo stesso', () => {
     const { API_URL: _apiUrl, PORT: _port, ...base } = process.env;
     expect(loadInChild(join(sandbox, 'assente.env'), base)).toBe('undefined undefined');
