@@ -136,6 +136,22 @@ Una differenza è voluta. Il grigio delle scritte più piccole, copiato dall'imm
 L'agente lo ha schiarito e lo ha segnalato, e la regola nel documento è stata aggiornata. Uguale al riferimento non
 vuol dire copiarne anche i difetti.
 
+**Dopo l'uso: tre ritocchi (aggiunta)**
+
+Qualche puntata dopo, usando le pagine vere, il proprietario ha chiesto tre ritocchi: contenuto a tutta larghezza,
+barra laterale attaccata al bordo sinistro, e tutto più piccolo del quindici per cento.
+
+L'ultimo è quello interessante. Ridurre tutto del quindici per cento potrebbe voler dire ritoccare centinaia di
+misure. Invece l'agente ha introdotto un solo valore, un fattore di scala, da cui dipendono caratteri, spazi, raggi
+e icone. Domani il proprietario vuole il dieci per cento, o il venti? Si cambia un numero.
+
+Ci sono però dei limiti che la scala non può superare: nessun testo sotto i dodici pixel, e sui telefoni i campi dei
+moduli restano a sedici, altrimenti il telefono ingrandisce la pagina a ogni tocco. Un numero unico è comodo, ma la
+leggibilità ha le sue soglie.
+
+E c'è una conseguenza della larghezza piena: su uno schermo molto largo una riga di testo lunga quanto lo schermo
+non si legge. Per questo i moduli hanno una larghezza massima, e le schede si dispongono su più colonne.
+
 **Chiusura (9:30–10:00)**
 
 Ricapitoliamo: uno stile, pochi componenti, una pagina per verificarlo e nessun dato inventato. Nella prossima

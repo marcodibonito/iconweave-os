@@ -135,6 +135,22 @@ One difference is deliberate. The gray of the smallest text, copied from the ima
 The agent lightened it and flagged it, and the rule in the document was updated. Matching the reference does not mean
 copying its flaws too.
 
+**After real use: three adjustments (added)**
+
+A few episodes later, using the real pages, the owner asked for three adjustments: full-width content, the sidebar
+attached to the left edge, and everything fifteen percent smaller.
+
+The last one is the interesting one. Shrinking everything by fifteen percent could mean touching hundreds of sizes.
+Instead the agent introduced a single value, a scale factor, on which fonts, spacing, radii and icons depend.
+Tomorrow the owner wants ten percent, or twenty? You change one number.
+
+There are limits the scale cannot cross, though: no text below twelve pixels, and on phones form fields stay at
+sixteen, otherwise the phone zooms the page at every tap. A single number is convenient, but readability has its
+thresholds.
+
+And full width has a consequence: on a very wide screen a line of text as long as the screen cannot be read. That is
+why forms have a maximum width, and cards lay out on more columns.
+
 **Closing (9:30–10:00)**
 
 Let us recap: one style, a few components, a page to verify it and no made-up data. In the next episode we start
