@@ -17,9 +17,13 @@ Vale lo stesso per i punti aperti **C01–C10** dell'area Contabile (sezione 36,
 
 **Stato del codice**: lo sviluppo è ripartito da zero (decisione del proprietario, 12/11/2026). Esistono le tre
 applicazioni minime (`apps/api`, `apps/worker`, `apps/web`) con NestJS 12.4, Next.js 16.4, TypeScript 7.0 e
-Vitest 5.1, e il pacchetto `packages/database` (Drizzle 0.45, PostgreSQL 16) con 18 tabelle e una vista per
-contabilità, CRM e scadenze, coperte da 18 test sui vincoli. API e worker non usano ancora il database. Tutto il resto indicato qui sotto è il
-piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
+Vitest 5.1, e il pacchetto `packages/database` (Drizzle 0.45, PostgreSQL 16), compilato in `dist` e usato da API e
+worker, con 21 tabelle e una vista: contabilità, CRM e scadenze, più sessioni, ultimo passo TOTP e registro degli errori
+dell'accesso. Esiste l'accesso del proprietario con due fattori (token più TOTP, sessioni sul server, cookie
+`iw_session`): `POST /api/v1/auth/login`, `/auth/verify`, `/auth/logout`, `GET /api/v1/auth/session`, la guardia
+`OwnerSessionGuard` e `GET /api/v1/me`; l'interfaccia ha `/login` in due passi e la pagina iniziale protetta. Il worker
+si collega al database, senza coda. Prove: 41 senza database, 55 su PostgreSQL reale. Tutto il resto indicato qui
+sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.
 
@@ -135,22 +139,29 @@ Si parte dall'area Contabile, non dal Governor. Ogni passo lascia qualcosa di ut
 
 ```bash
 pnpm install
-cp .env.example .env     # porte e indirizzo dell'API; nessun segreto
-pnpm dev:api             # API NestJS, porta API_PORT (predefinita 3001) → GET /api/v1/health
-pnpm dev:worker          # worker senza server HTTP
-pnpm dev:web             # interfaccia Next.js, porta PORT (predefinita 3000)
-pnpm build               # compila le tre applicazioni
-pnpm typecheck           # controllo dei tipi
-pnpm test                # Vitest, senza database
+cp .env.example .env     # porte, database, azienda e email del proprietario; nessun segreto
 pnpm db:up               # PostgreSQL 16 locale (Docker), porta POSTGRES_PORT
 pnpm db:migrate          # applica le migrazioni in packages/database/drizzle
+pnpm db:seed             # crea azienda e proprietario (OWNER_EMAIL) se mancano; idempotente
+pnpm owner:setup         # genera token e segreto TOTP se mancano, li scrive in .env (600) e li mostra una volta;
+                         # da eseguire solo nel proprio terminale; --mostra rivede quelli esistenti
+pnpm dev:api             # API NestJS, porta API_PORT (predefinita 3001) → GET /api/v1/health
+pnpm dev:worker          # worker senza server HTTP, collegato al database
+pnpm dev:web             # interfaccia Next.js, porta PORT (predefinita 3000) → /login
+pnpm build               # compila pacchetti e applicazioni (prima packages/database)
+pnpm typecheck           # compila packages/database, poi controlla i tipi
+pnpm test                # Vitest, senza database
 pnpm db:pull             # rigenera lo schema tipizzato dal database, dopo una migrazione
-pnpm test:db             # prove su PostgreSQL reale: crea e cancella un database usa e getta
+pnpm test:db             # prove su PostgreSQL reale (database, API, worker): database usa e getta
 ```
 
 Database: l'SQL delle migrazioni (`packages/database/drizzle/*.sql`) è la fonte autorevole dello schema. Una modifica
 allo schema è una migrazione nuova (`drizzle-kit generate --custom`), poi `pnpm db:migrate` e `pnpm db:pull`; non si
-modifica a mano `src/generated/`. Ogni vincolo nuovo ha un test in `packages/database/test/`. Se le porte 3000 o 3001 sono occupate da altri
+modifica a mano `src/generated/` (lo script `pull` aggiunge da sé l'estensione `.js` agli import). Ogni vincolo nuovo ha
+un test in `packages/database/test/`. Il pacchetto si compila in `dist` (`exports` punta lì): API e worker lo usano
+come `workspace:*` e i comandi della radice lo compilano prima. `@iconweave/database/testing` crea i database usa e
+getta per le prove. API e worker leggono `.env` della radice (`node --env-file-if-exists`); senza `OWNER_API_TOKEN`,
+`OWNER_TOTP_SECRET` o `OWNER_EMAIL` l'accesso risponde 503. Se le porte 3000 o 3001 sono occupate da altri
 programmi, cambiale in `.env` invece di chiuderli.
 
 CI: GitHub Actions (D02) su ogni PR e su `main`, con typecheck, test e test su PostgreSQL reale. Senza protezione dei
@@ -158,7 +169,7 @@ branch la CI non blocca il merge: controllarla prima di ogni merge.
 
 Test: Vitest (base progettuale). Non simulare il Governor: è puro. API e worker si provano su PostgreSQL reale,
 sostituendo solo i confini esterni e mai il dominio. I test usano gli ID del catalogo T01–T16 della baseline
-(sezione 27). Nessun test è ancora stato eseguito sul nuovo codice.
+(sezione 27). Le prove dell'accesso girano su PostgreSQL reale e sostituiscono solo l'orologio.
 
 ## Convenzioni
 
