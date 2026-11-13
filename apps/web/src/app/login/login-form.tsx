@@ -1,6 +1,7 @@
 'use client';
 
 import { type FormEvent, useState } from 'react';
+import { buttonClass } from '../../components/ui';
 import { postAuth } from '../../lib/auth-request';
 
 type Step = 'token' | 'code';
@@ -43,13 +44,13 @@ export function LoginForm({ initialStep }: { initialStep: Step }) {
 
   if (step === 'token') {
     return (
-      <form onSubmit={submitToken}>
-        <label>
+      <form className="auth-form" onSubmit={submitToken}>
+        <label className="ui-field">
           Passo 1 di 2 · Token del proprietario
-          <input name="token" type="password" autoComplete="off" required autoFocus />
+          <input className="ui-input" name="token" type="password" autoComplete="off" required autoFocus />
         </label>
-        {error && <p className="error" role="alert">{error}</p>}
-        <button type="submit" disabled={pending}>
+        {error && <p className="ui-error" role="alert">{error}</p>}
+        <button type="submit" className={buttonClass('primary')} disabled={pending}>
           {pending ? 'Verifica…' : 'Continua'}
         </button>
       </form>
@@ -57,12 +58,12 @@ export function LoginForm({ initialStep }: { initialStep: Step }) {
   }
 
   return (
-    <form onSubmit={submitCode}>
-      <label>
+    <form className="auth-form" onSubmit={submitCode}>
+      <label className="ui-field">
         Passo 2 di 2 · Codice dell&apos;app di autenticazione
         <input
           name="code"
-          className="code"
+          className="ui-input ui-input-code"
           inputMode="numeric"
           autoComplete="one-time-code"
           pattern="\d{6}"
@@ -71,11 +72,11 @@ export function LoginForm({ initialStep }: { initialStep: Step }) {
           autoFocus
         />
       </label>
-      {error && <p className="error" role="alert">{error}</p>}
-      <button type="submit" disabled={pending}>
+      {error && <p className="ui-error" role="alert">{error}</p>}
+      <button type="submit" className={buttonClass('primary')} disabled={pending}>
         {pending ? 'Verifica…' : 'Entra'}
       </button>
-      <button type="button" className="link" onClick={() => { setError(null); setStep('token'); }}>
+      <button type="button" className="ui-link-button" onClick={() => { setError(null); setStep('token'); }}>
         Ricomincia dal token
       </button>
     </form>
