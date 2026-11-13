@@ -1,6 +1,6 @@
 # Episode 4 — The dashboard style
 
-Planned length: about 10 minutes. **In progress**: the outline and the full script are written when the work is done.
+Planned length: about 10 minutes.
 
 ## Goal
 
@@ -43,8 +43,75 @@ Expected result: side by side, the preview and the image are recognizable as the
 
 ## Outline
 
-To be written when the episode is complete.
+| Time | What to show | Point to make |
+| --- | --- | --- |
+| 0:00–1:00 | The old interface next to the chosen image | Today we change the look, not the features |
+| 1:00–2:30 | The image and the document deriving the rules | An image is not enough: you need written rules |
+| 2:30–4:30 | The prompt | Copy the style, not the content; no made-up data |
+| 4:30–6:00 | Shared variables and components | The style lives in one place |
+| 6:00–7:30 | The preview page next to the image | How you verify a style |
+| 7:30–8:30 | The real home page, with empty cards | An empty state beats a fake number |
+| 8:30–9:30 | The declared differences and the corrected color | A reference can be improved, if you say so |
+| 9:30–10:00 | Recap and preview of episode 5 | Now we fill the cards: customers and CRM |
 
 ## Full script
 
-To be written when the episode is complete.
+**Opening (0:00–1:00)**
+
+Welcome back. We have a working sign-in and a bare home page. The owner picked an image and said: the dashboard must
+have this style. Today we apply it, without changing a single feature.
+
+**From the image to the rules (1:00–2:30)**
+
+An image alone is an ambiguous reference: everyone sees different things in it. So, before the prompt, the image was
+saved in the repository, and next to it there is a document deriving the rules: colors, corner radii, page structure,
+fonts.
+
+The document also says something the image cannot: what not to copy. The image comes from another application, with
+lectures, playlists and weather. We care about the style.
+
+**The prompt (2:30–4:30)**
+
+Look at the constraints in the prompt. The first: no made-up data in the real pages. It is the strongest temptation
+when you copy a dashboard: fill it with fake numbers because "it looks better". In business software a fake number is
+a mistake.
+
+The second: a preview page, visible in development only, with sample data declared as demo data. It lets us compare
+the result with the image without polluting the real pages.
+
+**The style in one place (4:30–6:00)**
+
+Here is what the agent built. Colors and sizes are shared variables. The pieces of the interface are a few
+components: the card, the button, the badge, the list row, the empty state. There is one structure: sidebar, header,
+grid, bottom bar.
+
+From today a new page is not drawn: it is composed from these pieces.
+
+**The comparison (6:00–7:30)**
+
+Now the verification. I open the preview page and put it next to the image. Same sidebar with the active item in
+purple, same two-line greeting with the colored name, same large light clock, same translucent cards, same purple
+ring.
+
+At the top there is a band: "Demo data". Everything you see here is fake, and it says so.
+
+**The real page (7:30–8:30)**
+
+This instead is the real home page. The calendar shows the real month, with today highlighted. The deadline, invoice
+and customer cards honestly say the section is yet to come. It looks less rich than the preview, and rightly so: it
+will fill up with real data.
+
+**The declared differences (8:30–9:30)**
+
+The agent listed what differs from the image: the mountains in the background are missing, the clock is
+twenty-four-hour, the bottom bar icons are line icons. They are small differences, and knowing they exist is more
+useful than "it is identical".
+
+One difference is deliberate. The gray of the smallest text, copied from the image, was hard to read on the cards.
+The agent lightened it and flagged it, and the rule in the document was updated. Matching the reference does not mean
+copying its flaws too.
+
+**Closing (9:30–10:00)**
+
+Let us recap: one style, a few components, a page to verify it and no made-up data. In the next episode we start
+filling the cards with customers, suppliers and deals. See you soon.

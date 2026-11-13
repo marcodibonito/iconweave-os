@@ -20,7 +20,7 @@ molto spazio. Un solo colore d'accento, il viola, usato per ciò che è attivo o
 | Accento primario | Viola `#7c5cff`; sfumatura verso il magenta `#c26bff` per anelli e titoli in evidenza |
 | Testo principale | Bianco `#ffffff` |
 | Testo secondario | Lavanda grigio `#a9a6c7` |
-| Testo terziario, etichette | `#77749a` |
+| Testo terziario, etichette | `#9491b8` (il `#77749a` stimato dall'immagine non raggiunge il contrasto minimo sulle schede) |
 | Stati | Verde `#34d399`, arancione `#f59e0b`, blu `#3b82f6`, rosa `#ec4899` |
 
 I valori sono ricavati a occhio dall'immagine: vanno affinati confrontando il risultato con il riferimento.

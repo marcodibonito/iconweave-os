@@ -1,6 +1,6 @@
 # Puntata 4 — Lo stile della dashboard
 
-Durata prevista: circa 10 minuti. **In lavorazione**: scaletta e testo completo si scrivono a lavoro finito.
+Durata prevista: circa 10 minuti.
 
 ## Obiettivo
 
@@ -44,8 +44,74 @@ Risultato atteso: accostate, l'anteprima e l'immagine si riconoscono come la ste
 
 ## Scaletta
 
-Da scrivere a puntata conclusa.
+| Tempo | Cosa mostrare | Punto da dire |
+| --- | --- | --- |
+| 0:00–1:00 | L'interfaccia di prima accanto all'immagine scelta | Oggi cambiamo aspetto, non funzioni |
+| 1:00–2:30 | L'immagine e il documento che ne ricava le regole | Un'immagine non basta: servono regole scritte |
+| 2:30–4:30 | Il prompt | Copiare lo stile, non i contenuti; nessun dato inventato |
+| 4:30–6:00 | Variabili e componenti condivisi | Lo stile sta in un posto solo |
+| 6:00–7:30 | La pagina di anteprima accanto all'immagine | Come si verifica uno stile |
+| 7:30–8:30 | La pagina iniziale vera, con le schede vuote | Uno stato vuoto è meglio di un numero finto |
+| 8:30–9:30 | Le differenze dichiarate e il colore corretto | Un riferimento si può migliorare, se lo si dice |
+| 9:30–10:00 | Riepilogo e anticipo della puntata 5 | Ora riempiamo le schede: clienti e CRM |
 
 ## Testo completo
 
-Da scrivere a puntata conclusa.
+**Apertura (0:00–1:00)**
+
+Bentornato. Abbiamo un accesso che funziona e una pagina iniziale spoglia. Il proprietario ha scelto un'immagine e ha
+detto: la dashboard deve avere questo stile. Oggi lo applichiamo, senza cambiare una sola funzione.
+
+**Dall'immagine alle regole (1:00–2:30)**
+
+Un'immagine da sola è un riferimento ambiguo: ognuno ci vede cose diverse. Per questo, prima del prompt, l'immagine è
+stata salvata nel repository e accanto c'è un documento che ne ricava le regole: i colori, i raggi degli angoli, la
+struttura della pagina, i caratteri.
+
+Il documento dice anche una cosa che l'immagine non può dire: cosa non copiare. L'immagine è di un'altra
+applicazione, con lezioni, playlist e meteo. A noi interessa lo stile.
+
+**Il prompt (2:30–4:30)**
+
+Guarda i vincoli del prompt. Il primo: nessun dato inventato nelle pagine reali. È la tentazione più forte quando si
+copia una dashboard: riempirla di numeri finti perché "sta meglio". In un gestionale un numero finto è un errore.
+
+Il secondo: una pagina di anteprima, visibile solo in sviluppo, con dati di esempio dichiarati come dimostrativi.
+Serve a confrontare il risultato con l'immagine senza sporcare le pagine vere.
+
+**Lo stile in un posto solo (4:30–6:00)**
+
+Ecco cosa ha costruito l'agente. I colori e le misure sono variabili condivise. I pezzi dell'interfaccia sono pochi
+componenti: la scheda, il pulsante, l'etichetta, la riga di elenco, lo stato vuoto. La struttura è una sola: barra
+laterale, intestazione, griglia, barra in basso.
+
+Da oggi una pagina nuova non si disegna: si compone con questi pezzi.
+
+**Il confronto (6:00–7:30)**
+
+Ora la verifica. Apro la pagina di anteprima e la metto accanto all'immagine. Stessa barra laterale con la voce
+attiva viola, stesso saluto su due righe con il nome colorato, stessa ora grande e leggera, stesse schede
+semitrasparenti, stesso anello viola.
+
+In alto c'è una fascia: "Dati dimostrativi". Tutto ciò che vedi qui è finto, ed è scritto.
+
+**La pagina vera (7:30–8:30)**
+
+Questa invece è la pagina iniziale reale. Il calendario mostra il mese vero, con oggi evidenziato. Le schede di
+scadenze, fatture e clienti dicono onestamente che la sezione deve ancora arrivare. Sembra meno ricca
+dell'anteprima, ed è giusto così: si riempirà con dati veri.
+
+**Le differenze dichiarate (8:30–9:30)**
+
+L'agente ha elencato ciò che differisce dall'immagine: mancano le montagne sullo sfondo, l'ora è su ventiquattro
+ore, le icone della barra in basso sono lineari. Sono differenze piccole, e sapere che ci sono è più utile di un
+"è uguale".
+
+Una differenza è voluta. Il grigio delle scritte più piccole, copiato dall'immagine, si leggeva male sulle schede.
+L'agente lo ha schiarito e lo ha segnalato, e la regola nel documento è stata aggiornata. Uguale al riferimento non
+vuol dire copiarne anche i difetti.
+
+**Chiusura (9:30–10:00)**
+
+Ricapitoliamo: uno stile, pochi componenti, una pagina per verificarlo e nessun dato inventato. Nella prossima
+puntata cominciamo a riempire le schede con clienti, fornitori e trattative. A presto.
