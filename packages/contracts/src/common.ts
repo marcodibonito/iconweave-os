@@ -85,6 +85,18 @@ export const vatNumberSchema = z
   })
   .transform((value) => (value.startsWith('IT') ? value.slice(2) : value));
 
+/**
+ * Partita IVA normalizzata per confrontarla (abbinamento delle anagrafiche importate): spazi e separatori tolti,
+ * maiuscolo, prefisso `IT` tolto davanti a 11 cifre. Per una partita IVA valida dà lo stesso valore che
+ * `vatNumberSchema` salva nelle anagrafiche. Vuota o assente ⇒ null. Non controlla la cifra di controllo.
+ */
+export function normalizeVatNumber(value: string | null | undefined): string | null {
+  if (value === null || value === undefined) return null;
+  const compact = value.replace(/[\s.\-_/]/g, '').toUpperCase();
+  if (compact === '') return null;
+  return /^IT\d{11}$/.test(compact) ? compact.slice(2) : compact;
+}
+
 /** Codice fiscale: 16 caratteri alfanumerici (persona) oppure 11 cifre (società). */
 export const taxCodeSchema = z
   .string()

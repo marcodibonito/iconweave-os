@@ -15,9 +15,11 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run --config vitest.unit.config.ts",
     "test:db": "vitest run"
   },
   "dependencies": {
+    "@iconweave/contracts": "workspace:*",
     "@iconweave/core": "workspace:*",
     "@iconweave/database": "workspace:*",
     "@iconweave/governor": "workspace:*"

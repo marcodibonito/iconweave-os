@@ -24,13 +24,18 @@ export interface ProviderSuccess {
  * richiesta rifiutata prima dell'invio): allora l'azione è FAILED. Qualsiasi altro errore lascia l'esito incerto.
  */
 export class ProviderError extends Error {
+  /** Attesa chiesta dal servizio prima di riprovare (per esempio `Retry-After`), in secondi; null se non indicata. */
+  readonly retryAfterSeconds: number | null;
+
   constructor(
     readonly code: string,
     message: string,
     readonly certain: boolean,
+    options: { retryAfterSeconds?: number | null } = {},
   ) {
     super(message);
     this.name = 'ProviderError';
+    this.retryAfterSeconds = options.retryAfterSeconds ?? null;
   }
 }
 

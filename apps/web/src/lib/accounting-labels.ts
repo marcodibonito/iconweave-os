@@ -92,6 +92,9 @@ export function originHref(origin: DeadlineOrigin | null): string | null {
       return `/abbonamenti/${id}`;
     case 'tax_payments':
       return `/f24/${id}`;
+    case 'invoice_payments':
+      // L'origine è la rata: si va alla scheda della fattura a cui appartiene.
+      return origin.invoiceId ? `/fatture/${encodeURIComponent(origin.invoiceId)}` : null;
     default:
       return null;
   }

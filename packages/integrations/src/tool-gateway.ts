@@ -34,7 +34,17 @@ export type GatewayResult =
   | { status: 'APPROVAL_REQUIRED'; decision: GovernorDecision }
   /** Lettura eseguita (le letture non passano dal ledger). */
   | { status: 'READ_COMPLETED'; decision: GovernorDecision; result: JsonValue; costCents: number }
-  | { status: 'READ_FAILED'; decision: GovernorDecision; error: string }
+  /**
+   * Lettura non riuscita. `errorCode` e `retryAfterSeconds` vengono dal fornitore (`ProviderError`), così chi legge
+   * può rispettare l'attesa chiesta dal servizio con una nuova azione valutata; null per gli altri errori.
+   */
+  | {
+      status: 'READ_FAILED';
+      decision: GovernorDecision;
+      error: string;
+      errorCode: string | null;
+      retryAfterSeconds: number | null;
+    }
   /** Effetto confermato. `replayed`: risultato già registrato, fornitore non richiamato. */
   | {
       status: 'COMPLETED';
@@ -236,8 +246,13 @@ export class ToolGateway {
     } catch (error) {
       if (error instanceof GovernanceError) throw error;
       const message = describe(error);
-      await writeAudit(this.db, this.resultAudit(organizationId, action, decision, null, 'READ_FAILED', { error: message }));
-      return { status: 'READ_FAILED', decision, error: message };
+      const errorCode = error instanceof ProviderError ? error.code : null;
+      const retryAfterSeconds = error instanceof ProviderError ? error.retryAfterSeconds : null;
+      await writeAudit(
+        this.db,
+        this.resultAudit(organizationId, action, decision, null, 'READ_FAILED', { error: message, errorCode, retryAfterSeconds }),
+      );
+      return { status: 'READ_FAILED', decision, error: message, errorCode, retryAfterSeconds };
     }
   }
 

@@ -1,0 +1,348 @@
+import {
+  type ContractResponse,
+  type InvoiceDetailResponse,
+  type InvoicePaymentResponse,
+  type ListResponse,
+  MAX_LIMIT,
+  type SubscriptionResponse,
+} from '@iconweave/contracts';
+import Link from 'next/link';
+import { notFound } from 'next/navigation';
+import { DeadlineItem, DeadlineList } from '../../../components/deadlines';
+import { ActionForm, FormActions, type Option, SelectField, SubmitButton } from '../../../components/form';
+import { DeadlineIcon, InvoiceIcon } from '../../../components/icons';
+import { DocumentTypePill, MissingPill, PaymentStatusPill } from '../../../components/invoices';
+import { ButtonLink, Card, type Column, DataList, DataTable, EmptyState, Notice, PageHeader, Pill } from '../../../components/ui';
+import { WorkPage } from '../../../components/work-page';
+import { CONTRACT_STATUS, SUBSCRIPTION_STATUS } from '../../../lib/accounting-labels';
+import { apiToday } from '../../../lib/accounting-lookups';
+import { apiGet } from '../../../lib/api-data';
+import { formatAmount, formatDate, formatDay } from '../../../lib/format';
+import {
+  counterpartyOf,
+  CREDIT_NOTE_NOTE,
+  DOCUMENT_TYPE,
+  documentLabel,
+  installmentLabel,
+  sameAmount,
+} from '../../../lib/invoice-labels';
+import { requireOwner } from '../../../lib/session';
+import { ServiceUnavailable } from '../../service-unavailable';
+import { linkInvoice } from '../actions';
+
+export const dynamic = 'force-dynamic';
+export const metadata = { title: 'Fattura · Iconweave OS' };
+
+export default async function InvoicePage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const href = `/fatture/${encodeURIComponent(id)}`;
+  const owner = await requireOwner();
+  if (!owner) return <ServiceUnavailable retryHref={href} />;
+  const result = await apiGet<InvoiceDetailResponse>(`/invoices/${encodeURIComponent(id)}`);
+  if (result.kind === 'not-found') notFound();
+  if (result.kind !== 'ok') return <ServiceUnavailable retryHref={href} />;
+  const invoice = result.data;
+  const today = await apiToday();
+  const issued = invoice.direction === 'issued';
+  const creditNote = invoice.documentType === 'credit_note';
+  const party = counterpartyOf(invoice);
+  const valid = invoice.payments.filter((payment) => payment.removedAt === null && payment.status !== 'reversed');
+  const excluded = invoice.payments.filter((payment) => payment.removedAt !== null || payment.status === 'reversed');
+  const deadlines = invoice.payments.flatMap((payment) => payment.deadlines);
+  const listHref = issued ? '/fatture' : '/fatture?verso=received';
+  const money = (amount: string) => formatAmount(amount, invoice.currency);
+
+  return (
+    <WorkPage
+      section="fatture"
+      header={
+        <PageHeader
+          eyebrow={`${documentLabel(invoice.direction, invoice.documentType)} · da Fatture in Cloud`}
+          title={`${DOCUMENT_TYPE[invoice.documentType].label} ${invoice.number}`}
+          back={{ href: listHref, label: issued ? 'Fatture emesse' : 'Fatture ricevute' }}
+          meta={
+            <>
+              <DocumentTypePill type={invoice.documentType} />
+              {!creditNote && <PaymentStatusPill invoice={invoice} />}
+              <MissingPill since={invoice.missingSince} />
+              {party && <Link href={party.href}>{party.name}</Link>}
+              <span>{formatDate(invoice.issueDate, 'long')}</span>
+            </>
+          }
+        />
+      }
+    >
+      {invoice.missingSince !== null && (
+        <Notice tone="info">
+          Dal {formatDay(invoice.missingSince)} Fatture in Cloud non restituisce più questo documento: qui resta com&apos;era
+          all&apos;ultima lettura, non cancellato. Controlla in Fatture in Cloud se è stato eliminato o spostato.
+        </Notice>
+      )}
+      {creditNote && <Notice tone="info">{CREDIT_NOTE_NOTE}</Notice>}
+      <div className="grid">
+        <Card title="Documento" className="span-5">
+          <DataList
+            items={[
+              { label: 'Tipo', value: documentLabel(invoice.direction, invoice.documentType) },
+              { label: 'Numero', value: invoice.number },
+              { label: 'Data', value: formatDate(invoice.issueDate, 'long') },
+              {
+                label: party?.label ?? (issued ? 'Cliente' : 'Fornitore'),
+                value: party && (
+                  <span className="ui-cell-stack">
+                    <Link href={party.href}>{party.name}</Link>
+                    {party.createdByImport && (
+                      <span className="ui-item-detail">Anagrafica creata dall&apos;importazione: da controllare.</span>
+                    )}
+                  </span>
+                ),
+              },
+              { label: 'Partita IVA', value: (invoice.client ?? invoice.supplier)?.vatNumber ?? null },
+              { label: 'Imponibile', value: money(invoice.netAmount) },
+              { label: 'IVA', value: money(invoice.vatAmount) },
+              { label: 'Totale documento', value: money(invoice.totalAmount) },
+              { label: 'Identificativo in Fatture in Cloud', value: invoice.ficDocumentId },
+              { label: 'Importato il', value: formatDay(invoice.importedAt) },
+              { label: 'Aggiornato il', value: formatDay(invoice.updatedAt) },
+            ]}
+          />
+        </Card>
+
+        <Card title="Saldo" className="span-7" action={<PaymentStatusPill invoice={invoice} />}>
+          <DataList
+            items={[
+              { label: 'Totale documento', value: money(invoice.totalAmount) },
+              { label: 'Dovuto', value: money(invoice.dueAmount) },
+              { label: issued ? 'Incassato' : 'Pagato', value: money(invoice.paidAmount) },
+              { label: 'Residuo', value: money(invoice.openAmount) },
+              { label: 'Prossima scadenza', value: formatDate(invoice.nextDueDate, 'long') },
+              { label: issued ? 'Ultimo incasso' : 'Ultimo pagamento', value: formatDate(invoice.lastPaidOn, 'long') },
+              { label: 'Ultima scadenza tra le rate', value: formatDate(invoice.dueDate, 'long') },
+            ]}
+          />
+          {!sameAmount(invoice.dueAmount, invoice.totalAmount) && (
+            <p className="card-note">
+              Dovuto e totale del documento sono diversi: il dovuto è la somma delle rate valide registrate in Fatture in Cloud.
+            </p>
+          )}
+          <p className="card-note">
+            Dovuto, {issued ? 'incassato' : 'pagato'}, residuo e stato li calcola il sistema dalle rate valide (non rimosse, non
+            stornate); senza rate valide il dovuto è il totale.
+          </p>
+        </Card>
+
+        <Card title="Rate" className="span-12">
+          {invoice.payments.length === 0 ? (
+            <EmptyState icon={<InvoiceIcon size={26} />} title="Nessuna rata">
+              Fatture in Cloud non ha restituito rate per questo documento.
+            </EmptyState>
+          ) : (
+            <>
+              {valid.length > 0 ? (
+                <PaymentsTable payments={valid} direction={invoice.direction} caption="Rate valide" />
+              ) : (
+                <p className="card-note">Nessuna rata valida: le rate sono tutte rimosse o stornate.</p>
+              )}
+              {excluded.length > 0 && (
+                <section className="inv-excluded" aria-labelledby="rate-escluse">
+                  <h3 id="rate-escluse" className="ui-step-title">
+                    Rate rimosse o stornate
+                  </h3>
+                  <p className="card-note">Non entrano nel saldo. Restano visibili: una rata non si cancella mai.</p>
+                  <PaymentsTable payments={excluded} direction={invoice.direction} caption="Rate rimosse o stornate" excluded />
+                </section>
+              )}
+            </>
+          )}
+        </Card>
+
+        <Card
+          title="Scadenze generate"
+          className="span-7"
+          action={
+            <ButtonLink href={`/scadenze?tipo=${issued ? 'invoice_collection' : 'supplier_payment'}`} size="sm">
+              Scadenzario
+            </ButtonLink>
+          }
+        >
+          {deadlines.length === 0 ? (
+            <EmptyState icon={<DeadlineIcon size={26} />} title="Nessuna scadenza">
+              Le scadenze nascono dalle rate con una data di scadenza.
+            </EmptyState>
+          ) : (
+            <DeadlineList label="Scadenze delle rate">
+              {deadlines.map((deadline) => (
+                <DeadlineItem key={deadline.id} deadline={deadline} today={today} compact />
+              ))}
+            </DeadlineList>
+          )}
+        </Card>
+
+        <Card title="Collegamento" className="span-5">
+          <LinkSection invoice={invoice} />
+        </Card>
+      </div>
+    </WorkPage>
+  );
+}
+
+function PaymentsTable({
+  payments,
+  direction,
+  caption,
+  excluded = false,
+}: {
+  payments: readonly InvoicePaymentResponse[];
+  direction: InvoiceDetailResponse['direction'];
+  caption: string;
+  excluded?: boolean;
+}) {
+  const columns: ReadonlyArray<Column<InvoicePaymentResponse>> = [
+    { header: 'Scadenza', primary: true, cell: (payment) => formatDate(payment.dueDate, 'long') },
+    {
+      header: 'Importo',
+      numeric: true,
+      cell: (payment) => (
+        <span className={payment.removedAt !== null || payment.status === 'reversed' ? 'inv-void' : undefined}>
+          {formatAmount(payment.amount, payment.currency)}
+        </span>
+      ),
+    },
+    {
+      header: 'Stato',
+      cell: (payment) => {
+        const label = installmentLabel(payment, direction);
+        return <Pill tone={label.tone}>{label.label}</Pill>;
+      },
+    },
+    { header: direction === 'issued' ? 'Incassata il' : 'Pagata il', cell: (payment) => formatDate(payment.paidOn) },
+    { header: 'Metodo', cell: (payment) => payment.method ?? '—' },
+    ...(excluded ? [{ header: 'Rimossa il', cell: (payment: InvoicePaymentResponse) => formatDay(payment.removedAt) }] : []),
+  ];
+  return <DataTable caption={caption} rows={payments} columns={columns} rowKey={(payment) => payment.id} />;
+}
+
+/**
+ * L'unica modifica ammessa: contratto (solo per le emesse, dello stesso cliente) e abbonamento (venduto allo stesso
+ * cliente o acquistato dallo stesso fornitore). La coerenza la controlla l'API; qui si propongono solo scelte adatte.
+ */
+async function LinkSection({ invoice }: { invoice: InvoiceDetailResponse }) {
+  const issued = invoice.direction === 'issued';
+  const current = (
+    <DataList
+      items={[
+        ...(issued
+          ? [
+              {
+                label: 'Contratto',
+                value: invoice.contract && (
+                  <Link href={`/contratti/${encodeURIComponent(invoice.contract.id)}`}>
+                    {invoice.contract.code} — {invoice.contract.title}
+                  </Link>
+                ),
+              },
+            ]
+          : []),
+        {
+          label: 'Abbonamento',
+          value: invoice.subscription && (
+            <Link href={`/abbonamenti/${encodeURIComponent(invoice.subscription.id)}`}>{invoice.subscription.serviceName}</Link>
+          ),
+        },
+      ]}
+    />
+  );
+  const partyId = issued ? invoice.client?.id : invoice.supplier?.id;
+  if (!partyId) {
+    return (
+      <>
+        {current}
+        <p className="card-note">
+          Il documento non ha {issued ? 'un cliente' : 'un fornitore'} collegato: non si può collegare a un contratto o a un abbonamento.
+        </p>
+      </>
+    );
+  }
+  const party = encodeURIComponent(partyId);
+  const [contracts, subscriptions] = await Promise.all([
+    issued ? apiGet<ListResponse<ContractResponse>>(`/contracts?clientId=${party}&limit=${MAX_LIMIT}`) : Promise.resolve(null),
+    apiGet<ListResponse<SubscriptionResponse>>(
+      issued ? `/subscriptions?direction=sold&clientId=${party}&limit=${MAX_LIMIT}` : `/subscriptions?direction=purchased&supplierId=${party}&limit=${MAX_LIMIT}`,
+    ),
+  ]);
+  if ((contracts && contracts.kind !== 'ok') || subscriptions.kind !== 'ok') {
+    return (
+      <>
+        {current}
+        <Notice tone="error">Contratti e abbonamenti non disponibili: servizio non raggiungibile. Riprova più tardi.</Notice>
+      </>
+    );
+  }
+  const contractOptions: Option[] =
+    contracts && contracts.kind === 'ok'
+      ? contracts.data.items.map((c) => ({ value: c.id, label: `${c.code} — ${c.title} (${CONTRACT_STATUS[c.status].label.toLowerCase()})` }))
+      : [];
+  if (invoice.contract && !contractOptions.some((option) => option.value === invoice.contract?.id)) {
+    contractOptions.unshift({ value: invoice.contract.id, label: `${invoice.contract.code} — ${invoice.contract.title}` });
+  }
+  const subscriptionOptions: Option[] = subscriptions.data.items.map((s) => ({
+    value: s.id,
+    label: `${s.serviceName} (${SUBSCRIPTION_STATUS[s.status].label.toLowerCase()})`,
+  }));
+  if (invoice.subscription && !subscriptionOptions.some((option) => option.value === invoice.subscription?.id)) {
+    subscriptionOptions.unshift({ value: invoice.subscription.id, label: invoice.subscription.serviceName });
+  }
+  const truncated =
+    (contracts?.kind === 'ok' && contracts.data.total > contracts.data.items.length) || subscriptions.data.total > subscriptions.data.items.length;
+
+  return (
+    <>
+      {current}
+      {/* La chiave cambia con il collegamento salvato: il modulo riparte dai valori nuovi (il reset dopo l'invio
+          riporterebbe le scelte a quelle di prima). */}
+      <ActionForm
+        key={`${invoice.contractId ?? ''}:${invoice.subscriptionId ?? ''}`}
+        action={linkInvoice.bind(null, invoice.id)}
+        spec="invoiceLink"
+        label="Collegamento della fattura"
+      >
+        {issued && (
+          <SelectField
+            name="contractId"
+            label="Contratto"
+            wide
+            options={contractOptions}
+            placeholder="Nessun contratto"
+            defaultValue={invoice.contractId}
+            hint={contractOptions.length === 0 ? 'Il cliente non ha contratti registrati.' : 'Solo i contratti del cliente della fattura.'}
+          />
+        )}
+        <SelectField
+          name="subscriptionId"
+          label="Abbonamento"
+          wide
+          options={subscriptionOptions}
+          placeholder="Nessun abbonamento"
+          defaultValue={invoice.subscriptionId}
+          hint={
+            subscriptionOptions.length === 0
+              ? issued
+                ? 'Il cliente non ha abbonamenti venduti.'
+                : 'Il fornitore non ha abbonamenti acquistati.'
+              : issued
+                ? 'Solo gli abbonamenti venduti al cliente della fattura.'
+                : 'Solo gli abbonamenti acquistati dal fornitore della fattura.'
+          }
+        />
+        {truncated && <p className="ui-hint">Elenco limitato ai primi {MAX_LIMIT}.</p>}
+        <FormActions>
+          <SubmitButton>Salva il collegamento</SubmitButton>
+        </FormActions>
+      </ActionForm>
+      <p className="card-note">
+        È l&apos;unica modifica ammessa: importi, numero, date e rate restano quelli di Fatture in Cloud, e l&apos;importazione non
+        tocca il collegamento.
+      </p>
+    </>
+  );
+}

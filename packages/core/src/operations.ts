@@ -56,13 +56,13 @@ const massiveExport: Escalation = {
 
 /**
  * Registro delle operazioni. Ciò che non è qui non esiste: il Governor lo nega.
- * Nessuna di queste operazioni è ancora collegata a un servizio reale. Nessun comando generico.
+ * Collegate a un servizio reale: le letture di Fatture in Cloud (fatture emesse e ricevute). Nessun comando generico.
  */
 export const OPERATIONS: readonly OperationDefinition[] = deepFreeze([
   {
     type: 'fic.issued_invoices.list',
     provider: 'fatture-in-cloud',
-    description: 'Lettura delle fatture emesse da Fatture in Cloud',
+    description: 'Lettura di una pagina di fatture e note di credito emesse da Fatture in Cloud, con le loro rate',
     baseLevel: 'L0',
     effect: 'read',
     requiredFields: ['companyId'],
@@ -72,7 +72,7 @@ export const OPERATIONS: readonly OperationDefinition[] = deepFreeze([
   {
     type: 'fic.received_invoices.list',
     provider: 'fatture-in-cloud',
-    description: 'Lettura delle fatture ricevute da Fatture in Cloud',
+    description: 'Lettura di una pagina di documenti ricevuti da Fatture in Cloud (spese e note di credito), con le loro rate',
     baseLevel: 'L0',
     effect: 'read',
     requiredFields: ['companyId'],
@@ -82,7 +82,10 @@ export const OPERATIONS: readonly OperationDefinition[] = deepFreeze([
   {
     type: 'fic.payments.list',
     provider: 'fatture-in-cloud',
-    description: 'Lettura di rate e pagamenti da Fatture in Cloud',
+    // Fatture in Cloud non ha un indirizzo per le sole rate: arrivano dentro i documenti (`payments_list`), lette con
+    // le due operazioni precedenti. Resta dichiarata perché il catalogo dell'interfaccia la rispecchia; nessun
+    // fornitore la esegue, quindi anche con una capability il Gateway non la può portare a termine.
+    description: 'Lettura di rate e pagamenti (non usata: le rate arrivano con i documenti)',
     baseLevel: 'L0',
     effect: 'read',
     requiredFields: ['companyId'],

@@ -31,7 +31,7 @@ export class CoreModule {
         AuthService,
         OwnerSessionGuard,
       ],
-      exports: [DatabaseService, CLOCK, AuthService, OwnerSessionGuard],
+      exports: [DATABASE_URL, DatabaseService, CLOCK, AuthService, OwnerSessionGuard],
     };
   }
 }

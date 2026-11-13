@@ -59,12 +59,12 @@ async function newIssuedInvoice(client: string, total: string): Promise<string> 
 }
 
 describe('schema', () => {
-  it('le migrazioni creano 26 tabelle e la vista dei saldi', async () => {
+  it('le migrazioni creano 27 tabelle e la vista dei saldi', async () => {
     const rows = await sql`
       select table_type, count(*)::int as n from information_schema.tables
       where table_schema = 'public' group by table_type order by table_type`;
     expect(rows.map((r) => [r.table_type, r.n])).toEqual([
-      ['BASE TABLE', 26],
+      ['BASE TABLE', 27],
       ['VIEW', 1],
     ]);
   });
@@ -111,7 +111,7 @@ describe('pagamenti sulle fatture', () => {
     const balance = async () =>
       (await sql`select payment_status, paid_amount, open_amount from invoice_balances where invoice_id = ${invoice}`)[0];
 
-    expect(await balance()).toMatchObject({ payment_status: 'unpaid', paid_amount: '0', open_amount: '1000.00' });
+    expect(await balance()).toMatchObject({ payment_status: 'unpaid', paid_amount: '0.00', open_amount: '1000.00' });
 
     await sql`
       insert into invoice_payments (organization_id, invoice_id, fic_payment_id, due_date, amount, status, paid_on, source_hash)

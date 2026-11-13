@@ -312,32 +312,58 @@ create table invoice_payments (
 create index invoice_payments_invoice_idx on invoice_payments (invoice_id);
 create index invoice_payments_due_idx on invoice_payments (organization_id, status, due_date);
 
--- stato di pagamento calcolato, mai salvato
+-- stato di pagamento calcolato dalle rate valide, mai salvato (migrazione 0008)
 create view invoice_balances as
 select i.id as invoice_id,
        i.organization_id,
        i.direction,
        i.total_amount,
-       coalesce(sum(p.amount) filter (where p.status = 'paid'), 0)                  as paid_amount,
-       i.total_amount - coalesce(sum(p.amount) filter (where p.status = 'paid'), 0) as open_amount,
-       max(p.paid_on) filter (where p.status = 'paid')                              as last_paid_on,
-       min(p.due_date) filter (where p.status = 'not_paid')                         as next_due_date,
-       case when coalesce(sum(p.amount) filter (where p.status = 'paid'), 0) = 0              then 'unpaid'
-            when coalesce(sum(p.amount) filter (where p.status = 'paid'), 0) < i.total_amount then 'partial'
-            else 'paid' end                                                          as payment_status
+       case when count(p.id) = 0 then i.total_amount else sum(p.amount) end                 as due_amount,
+       coalesce(sum(p.amount) filter (where p.status = 'paid'), 0)                         as paid_amount,
+       case when count(p.id) = 0 then i.total_amount
+            else coalesce(sum(p.amount) filter (where p.status = 'not_paid'), 0) end       as open_amount,
+       max(p.paid_on) filter (where p.status = 'paid')                                     as last_paid_on,
+       min(p.due_date) filter (where p.status = 'not_paid')                                as next_due_date,
+       case when count(p.id) filter (where p.status = 'paid') > 0
+             and count(p.id) filter (where p.status = 'not_paid') = 0 then 'paid'
+            when count(p.id) filter (where p.status = 'paid') > 0
+             and count(p.id) filter (where p.status = 'not_paid') > 0 then 'partial'
+            else 'unpaid' end                                                              as payment_status
 from invoices i
-left join invoice_payments p on p.invoice_id = i.id and p.removed_at is null
+left join invoice_payments p on p.organization_id = i.organization_id and p.invoice_id = i.id
+                            and p.removed_at is null and p.status <> 'reversed'
 group by i.id;
 ```
+
+Lo stato non si confronta con il totale lordo: con la ritenuta d'acconto o lo split payment il dovuto è minore del
+totale, e una fattura saldata risulterebbe parziale. Contano solo le rate valide (non rimosse, non stornate); lo stato
+si decide sul numero di rate pagate e da pagare, non sugli importi, così una rata a importo zero non inganna. Senza
+rate valide la fattura è non pagata, con dovuto e residuo pari al totale. Il dovuto (`due_amount`) non è una colonna
+di `invoices`: si calcola. Gli importi della vista hanno sempre due decimali. Le note di credito seguono la stessa
+regola con importi positivi, come li manda Fatture in Cloud, e non si compensano con le fatture.
 
 La stessa tabella serve i due casi: se la fattura è emessa la riga è un incasso, se è ricevuta è un pagamento
 nostro. Ogni riga è una rata, pagata o ancora da pagare: così la tabella copre anche le fatture con più scadenze.
 Il sistema non scrive mai in Fatture in Cloud e non esegue pagamenti. Una riga che sparisce da Fatture in Cloud non
 viene cancellata: riceve una data in `removed_at` ed esce dai calcoli.
 
-Da verificare nello Sprint 0 sull'account reale: che l'API di Fatture in Cloud esponga, per fatture emesse e
-ricevute, l'elenco delle rate con importo, scadenza, stato e data di pagamento, e con un identificativo stabile. Il
-tracciato è costruito su questa ipotesi.
+Verificato sulla documentazione ufficiale di Fatture in Cloud il 13 novembre 2026, non ancora provato sull'account
+reale:
+
+- Ogni fattura, emessa o ricevuta, ha un elenco `payments_list`. Ogni voce ha `id`, `amount`, `due_date`,
+  `paid_date` (solo se pagata), `status` e il conto di pagamento. Gli stati sono `not_paid`, `paid` e `reversed`:
+  gli stessi di `invoice_payments.status`.
+- `payments_list` arriva solo chiedendo i dati completi del documento (`fieldset=detailed`).
+- Gli elenchi sono paginati, al massimo 100 documenti per pagina, con ordinamento e filtro.
+- Gli importi arrivano come numeri: vanno convertiti in decimali esatti all'importazione.
+- Limiti: 300 richieste ogni 5 minuti e 1.000 all'ora per azienda, 40.000 al mese. Oltre il limite l'API risponde
+  con l'attesa da rispettare.
+- Accesso: per un'applicazione privata basta un token creato a mano dall'account, con i soli permessi di lettura
+  scelti dal proprietario. Il token non scade e si può revocare. Per il SaaS servirà invece OAuth.
+- Permessi di lettura necessari: fatture emesse, note di credito emesse, documenti ricevuti, clienti, fornitori.
+
+Resta da provare sull'account reale: che l'`id` di una rata resti lo stesso quando la fattura viene modificata, e
+se esiste un filtro per leggere solo i documenti cambiati dall'ultima importazione.
 
 Effetti sulle altre parti:
 

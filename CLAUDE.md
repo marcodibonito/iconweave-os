@@ -31,17 +31,19 @@ sessione, nessun `DELETE`, i doppioni rispondono 409 e i riferimenti inesistenti
 l'API registra contratti, abbonamenti e F24 inseriti a mano e tiene lo scadenzario: `contracts` (stati e transizioni in `CONTRACT_TRANSITIONS`), `subscriptions` (venduti e acquistati, con
 rinnovo, sospensione, ripresa e disdetta), `tax-payments` (F24 manuali, pagamento con quietanza, annullamento,
 conferma della bozza) e `deadlines` (viste, riepilogo per stato calcolato, scadenze manuali, chiusura con evidenza).
-Le scadenze di contratti, abbonamenti e F24 nascono dal record nella stessa transazione, con regole pure in
-`apps/api/src/deadlines/rules.ts` (rinnovi a fine mese, stato calcolato nel fuso Europe/Rome, preavvisi predefiniti in
+Le scadenze di contratti, abbonamenti, F24 e rate delle fatture importate nascono dal record nella stessa transazione,
+con regole pure in `packages/core/src/deadline-rules.ts` e scrittura ripetibile in
+`packages/database/src/derived-deadlines.ts`, condivise da API e worker (rinnovi a fine mese, stato calcolato nel fuso Europe/Rome, preavvisi predefiniti in
 `DEFAULT_NOTICE_DAYS`, proposti e da confermare, C09); il sistema registra, non esegue né notifica. La migrazione 0004
 esclude le scadenze annullate dall'indice `deadlines_origin_uq` (una data spostata e poi riportata indietro si
 rigenera) e aggiunge la coerenza dell'origine e l'evidenza non vuota. Gli schemi Zod di richieste e
 risposte stanno in `packages/contracts`, compilato in `dist` come `packages/database`. L'interfaccia ha
-`/login` in due passi e la pagina iniziale protetta. Il worker si collega al database, senza coda. L'interfaccia legge dal `.env` della radice solo `PORT` e `API_URL` (mai i
+`/login` in due passi e la pagina iniziale protetta. Il worker ha la coda pg-boss 12.38 delle importazioni.
+L'interfaccia legge dal `.env` della radice solo `PORT` e `API_URL` (mai i
 segreti) e, se l'API non risponde, mostra "Servizio non raggiungibile" invece di un errore. L'interfaccia ha lo stile
 dell'immagine di riferimento: variabili e componenti condivisi in `apps/web/src/components/` e `globals.css`,
 struttura con barra laterale (voci in tre gruppi: Giornata, Anagrafiche e vendite, Amministrazione), intestazione e
-barra in basso, sezioni Calendario e Fatture con stato vuoto "In arrivo", e la pagina `/anteprima-stile` (solo in sviluppo, dati dimostrativi) per confrontare lo
+barra in basso, sezione Calendario con stato vuoto "In arrivo", e la pagina `/anteprima-stile` (solo in sviluppo, dati dimostrativi) per confrontare lo
 stile con il riferimento. Anagrafiche e CRM hanno le loro pagine: `/clienti` (elenco con ricerca, filtro e pagine,
 scheda con referenti e trattative, inserimento e modifica), `/fornitori` (con gli agenti di vendita distinti) e
 `/crm` (lead: qualifica, scarto con motivo, conversione; trattative: offerte a versioni, stato dell'offerta secondo
@@ -49,7 +51,8 @@ scheda con referenti e trattative, inserimento e modifica), `/fornitori` (con gl
 (conteggi dal riepilogo, viste, filtro per tipo e per giorno, chiusura con evidenza, scadenze manuali), `/contratti`
 (cambi di stato secondo `CONTRACT_TRANSITIONS`), `/abbonamenti` (venduti e acquistati; rinnovo con evidenza,
 sospensione, ripresa, disdetta) e `/f24` (pagamento registrato con data e quietanza, annullamento); stato delle
-scadenze sempre dall'API, ogni scadenza porta al record d'origine. La Home mostra clienti, CRM e scadenze con dati veri
+scadenze sempre dall'API, ogni scadenza porta al record d'origine (quelle delle rate alla scheda della fattura, con
+`invoiceId` nell'origine letto nella stessa azienda). La Home mostra clienti, CRM e scadenze con dati veri
 e il calendario segna i giorni con scadenze aperte, con link allo scadenzario. I moduli inviano con
 Server Actions che chiamano l'API inoltrando il cookie, dopo il controllo con gli schemi di `@iconweave/contracts`;
 gli errori dell'API con `field` compaiono accanto al campo, le azioni che non si annullano chiedono conferma.
@@ -64,10 +67,10 @@ incerto in `UNKNOWN`, `reconcile` con prova, `expireLeases`), `changePolicy` (co
 agenti), `setEmergencyStop` e, in `@iconweave/integrations/testing`, il `FakeProvider`. La migrazione 0005 aggiunge
 `agents` (attori di sistema `cfo`, `cmo`, `notifier`, senza capability), `policy_versions` (sola aggiunta),
 `organization_controls` (arresto per azienda), `external_action_ledger` (transizioni ammesse imposte nel database, L3
-mai, L2 solo con `approval_id`) e `audit_events` (sola aggiunta): 26 tabelle. Indirizzi del proprietario:
+mai, L2 solo con `approval_id`) e `audit_events` (sola aggiunta). Indirizzi del proprietario:
 `GET|POST /company/emergency-stop`, `POST /company/emergency-stop/resume`, `GET /policy`, `GET /policy/versions`,
 `POST /policy/changes`, `GET /agents`, `GET /audit-events`, `GET /ledger`, `GET /ledger/{id}`. Mancano il motore delle
-approvazioni (L2 resta sempre `REQUIRE_APPROVAL`, mai eseguito), la riconciliazione manuale del proprietario e la coda.
+approvazioni (L2 resta sempre `REQUIRE_APPROVAL`, mai eseguito) e la riconciliazione manuale del proprietario.
 `/impostazioni` è la pagina di governo, in cinque sottopagine: arresto di emergenza con motivo e conferma, stato onesto
 di ciò che manca (`/impostazioni`), agenti e permessi con concessione, sospensione, riattivazione e revoca su
 `expectedVersion` (`/agenti`), storia della policy (`/policy`), audit con filtri e regole del Governor in parole
@@ -75,8 +78,35 @@ di ciò che manca (`/impostazioni`), agenti e permessi con concessione, sospensi
 pagina riservata una fascia segnala l'arresto attivo, letto dall'API a ogni caricamento. Il catalogo delle operazioni
 dell'interfaccia (`apps/web/src/lib/governance-labels.ts`) è una copia di `OPERATIONS`, controllata da un test, perché
 l'API non lo espone. La CI è in `.github/workflows/ci.yml`.
-Prove: 348 senza database (core 15, governor 57, contratti 40, API 59, interfaccia 177), 306 su PostgreSQL reale
-(database 109, integrations 41, API 154, worker 2). Tutto il resto indicato qui
+Fatture in Cloud (passo 5, primo servizio reale, solo lettura; codice pronto, mai provato sull'account vero):
+`FattureInCloudProvider` in `packages/integrations/src/fatture-in-cloud/` esegue solo `fic.issued_invoices.list` e
+`fic.received_invoices.list` (fatture e note di credito emesse, spese e note di credito ricevute, `fieldset=detailed`,
+al massimo 100 per pagina, timeout per richiesta, importi letti esatti dal testo JSON, solo i campi usati: niente IBAN).
+Nel payload l'azienda è l'alias `fic:azienda-configurata`; `FIC_ACCESS_TOKEN` e `FIC_COMPANY_ID` li legge solo il
+worker. Il worker (`apps/worker/src/fic/`) esegue il lavoro pg-boss `{organizationId, runId}`: ogni pagina è
+un'azione dell'agente `cfo` valutata dal Governor e portata a termine dal Tool Gateway (senza capability ⇒ «permesso
+mancante», nessuna richiesta), attesa `Retry-After` con tetto e tentativi, un documento per transazione, ripetibile
+(hash del documento normalizzato), rate mai cancellate (`removed_at`), documenti spariti segnati (`missing_since`),
+controparti per identificativo FIC poi per partita IVA (mai per nome), scadenze `invoice_collection` e
+`supplier_payment` dalle rate (preavviso 7 giorni), pianificazione giornaliera spegnibile. La migrazione 0006
+aggiunge `import_runs` (una sola in corso per azienda), identificativi remoti per verso, nessuna cancellazione di
+fatture e rate; la 0007 segna clienti e fornitori creati dall'importazione (`import_run_id`): 27 tabelle; la 0008
+ricalcola la vista `invoice_balances` dalle sole rate valide (non rimosse, non stornate), non dal totale lordo, così
+ritenuta d'acconto e split payment saldati risultano pagati: stato dal numero di rate pagate e da pagare, dovuto
+(`due_amount`, `dueAmount` nell'API) calcolato e mai salvato, note di credito con la stessa regola e senza compensazioni. API:
+`POST /imports/fatture-in-cloud` (accoda nella stessa transazione della riga), `GET /imports`, `GET /imports/{id}`,
+`GET /imports/fatture-in-cloud/connection`, `GET /invoices`, `GET /invoices/{id}`, `PATCH /invoices/{id}` (solo il
+collegamento a contratto o abbonamento); `q` cerca per numero e per nome della controparte. Le scadenze delle rate di
+una nota di credito si chiamerebbero «Nota di credito emessa/ricevuta N» (regola difensiva: oggi le note di credito non
+aprono scadenze); i titoli delle fatture restano quelli di sempre. L'interfaccia ha `/fatture` (emesse e ricevute,
+ricerca per numero o controparte, filtri per
+stato di pagamento e tipo, pagine; note di credito con etichetta neutra, documenti non più presenti segnalati),
+`/fatture/{id}` (documento, saldo dall'API, rate valide e rate rimosse o stornate, scadenze generate, collegamento a
+contratto o abbonamento) e `/fatture/importazioni` (stato onesto del collegamento, "Importa ora" spento mentre
+un'importazione è attiva, aggiornamento automatico con `router.refresh`, registro e dettaglio con conteggi e avvisi);
+la Home ha la scheda delle fatture con dati veri.
+Prove: 415 senza database (core 36, governor 57, contratti 48, integrations 23, API 45, worker 4, interfaccia 202),
+388 su PostgreSQL reale (database 137, integrations 42, API 175, worker 34). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.
@@ -200,7 +230,8 @@ pnpm db:seed             # crea azienda e proprietario (OWNER_EMAIL) se mancano;
 pnpm owner:setup         # genera token e segreto TOTP se mancano, li scrive in .env (600) e li mostra una volta;
                          # da eseguire solo nel proprio terminale; --mostra rivede quelli esistenti
 pnpm dev:api             # API NestJS, porta API_PORT (predefinita 3001) → GET /api/v1/health
-pnpm dev:worker          # worker senza server HTTP, collegato al database
+pnpm dev:worker          # worker senza server HTTP: coda pg-boss delle importazioni e pianificazione giornaliera;
+                         # Fatture in Cloud solo con FIC_ACCESS_TOKEN e FIC_COMPANY_ID nel .env (vedi .env.example)
 pnpm dev:web             # interfaccia Next.js, porta PORT (predefinita 3000) → /login
 pnpm build               # compila pacchetti e applicazioni (prima i pacchetti, in ordine di dipendenza)
 pnpm typecheck           # compila i pacchetti, poi controlla i tipi

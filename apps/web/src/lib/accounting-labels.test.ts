@@ -90,6 +90,13 @@ describe('collegamento all\'origine', () => {
     expect(originHref(origin('tax_payments'))).toBe('/f24/a1b2');
   });
 
+  it('rata di una fattura importata: porta alla scheda della fattura, non alla rata', () => {
+    expect(originHref({ ...origin('invoice_payments'), invoiceId: 'f 9' })).toBe('/fatture/f%209');
+    // senza la fattura (API vecchia o rata non trovata) nessun collegamento
+    expect(originHref(origin('invoice_payments'))).toBeNull();
+    expect(originHref({ ...origin('invoice_payments', false), invoiceId: 'f9' })).toBeNull();
+  });
+
   it('origine non trovata, sconosciuta o assente: nessun collegamento', () => {
     expect(originHref(origin('contracts', false))).toBeNull();
     expect(originHref(origin('invoices'))).toBeNull();

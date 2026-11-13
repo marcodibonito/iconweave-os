@@ -1,0 +1,750 @@
+import {
+  FIC_AGENT_KEY,
+  FIC_QUEUED_EXPIRY_SECONDS,
+  FIC_RESOURCE,
+  FIC_RUN_STALE_SECONDS,
+  type FicImportJob,
+  type ImportCounts,
+  type ImportOutcomeCode,
+  type ImportWarning,
+} from '@iconweave/contracts';
+import { invoicePaymentDeadline } from '@iconweave/core';
+import {
+  and,
+  asc,
+  closeDerivedDeadlines,
+  type Database,
+  eq,
+  gte,
+  inArray,
+  isNull,
+  lt,
+  or,
+  schema,
+  sql,
+  syncDerivedDeadline,
+} from '@iconweave/database';
+import {
+  documentRef,
+  type FicDirection,
+  type FicDocumentRecord,
+  type FicPageRecord,
+  type NormalizedDocument,
+  normalizeFicDocument,
+  parseFicPage,
+  type ToolGateway,
+} from '@iconweave/integrations';
+import { romeDate, windowStart } from './config.js';
+import { closeQueued, emptyCounts, type ImportRunRow, ofRun, postgresCode, WarningList } from './runs.js';
+
+// Importazione da Fatture in Cloud, in sola lettura, eseguita dal worker. Ogni lettura è un'azione dell'agente `cfo`
+// valutata dal Governor e portata a termine dal Tool Gateway (mai una chiamata diretta al fornitore): senza
+// capability concessa dal proprietario la lettura è negata, l'importazione chiude «permesso mancante» e il rifiuto
+// resta nell'audit. Ogni pagina si rilegge da capo a ogni esecuzione (tutta la finestra); ogni documento si scrive
+// in una transazione a sé, mai durante una chiamata di rete. Ripetibile: documento invariato ⇒ nessuna scrittura.
+// Testi e numeri letti sono dati: nessuno diventa un comando, una policy o una capability.
+
+const { importRuns, invoices, invoicePayments, clients, suppliers, users } = schema;
+
+type Transaction = Parameters<Parameters<Database['transaction']>[0]>[0];
+
+interface Read {
+  operationType: 'fic.issued_invoices.list' | 'fic.received_invoices.list';
+  direction: FicDirection;
+  type: string;
+}
+
+/** Le quattro letture: fatture e note di credito emesse, spese e note di credito ricevute. */
+const READS: readonly Read[] = [
+  { operationType: 'fic.issued_invoices.list', direction: 'issued', type: 'invoice' },
+  { operationType: 'fic.issued_invoices.list', direction: 'issued', type: 'credit_note' },
+  { operationType: 'fic.received_invoices.list', direction: 'received', type: 'expense' },
+  { operationType: 'fic.received_invoices.list', direction: 'received', type: 'passive_credit_note' },
+];
+
+/** Messaggi dell'esito, scritti qui: nessun testo del servizio o del fornitore finisce nel registro. */
+const MESSAGES: Record<ImportOutcomeCode, string> = {
+  NOT_CONFIGURED:
+    'Collegamento non configurato: nel file .env del worker mancano FIC_ACCESS_TOKEN o FIC_COMPANY_ID. Nessuna richiesta inviata.',
+  DENIED: 'Permesso mancante.',
+  UNAUTHORIZED:
+    'Fatture in Cloud ha rifiutato le credenziali (401): token errato, scaduto o revocato, oppure ID azienda non corrispondente. ' +
+    'Controlla FIC_ACCESS_TOKEN e FIC_COMPANY_ID nel file .env del worker.',
+  FORBIDDEN:
+    'Fatture in Cloud ha negato la lettura (403): al token mancano i permessi di sola lettura (fatture emesse, note di ' +
+    'credito emesse, documenti ricevuti, clienti, fornitori) oppure la licenza è scaduta.',
+  RATE_LIMITED: 'Limiti di Fatture in Cloud raggiunti.',
+  NETWORK: 'Fatture in Cloud non raggiungibile (errore di rete). Riprova più tardi: i documenti già scritti restano.',
+  TIMEOUT: 'Fatture in Cloud non ha risposto in tempo. Riprova più tardi: i documenti già scritti restano.',
+  SERVER_ERROR: 'Fatture in Cloud non è disponibile (errore del servizio). Riprova più tardi: i documenti già scritti restano.',
+  RESPONSE_INVALID: 'Risposta di Fatture in Cloud con una forma inattesa: importazione interrotta.',
+  REQUEST_REJECTED: 'Fatture in Cloud ha rifiutato la richiesta.',
+  ALREADY_RUNNING: "Un'altra importazione da Fatture in Cloud di questa azienda è già in corso.",
+  INTERNAL: "Errore interno del worker durante l'importazione: i documenti già scritti restano, riprova.",
+};
+
+const PROVIDER_CODES = new Set<ImportOutcomeCode>([
+  'NOT_CONFIGURED',
+  'UNAUTHORIZED',
+  'FORBIDDEN',
+  'RATE_LIMITED',
+  'NETWORK',
+  'TIMEOUT',
+  'SERVER_ERROR',
+  'RESPONSE_INVALID',
+  'REQUEST_REJECTED',
+]);
+
+/** Importazione interrotta con un esito. */
+class ImportAbort extends Error {
+  constructor(
+    readonly outcome: ImportOutcomeCode,
+    message: string,
+    readonly ruleCode: string | null = null,
+  ) {
+    super(message);
+  }
+}
+
+/** L'esecuzione non è più di questo esecutore (ripresa da un altro tentativo): ci si ferma senza scrivere. */
+class ImportLost extends Error {}
+
+export interface FicImporterOptions {
+  db: Database;
+  gateway: ToolGateway;
+  /** Inizio della finestra configurato (`FIC_IMPORT_FROM`); null ⇒ 1° gennaio dell'anno precedente. */
+  importFrom: string | null;
+  executorId: string;
+  clock?: { now(): Date };
+  /** Attesa tra i tentativi: iniettabile nelle prove. */
+  sleep?: (ms: number) => Promise<void>;
+  /** Tetto all'attesa chiesta dal servizio (`Retry-After`), in secondi. Predefinito 120. */
+  maxWaitSeconds?: number;
+  /** Tentativi per pagina in caso di limiti del servizio. Predefinito 3. */
+  maxAttempts?: number;
+  /** Documenti per pagina, al massimo 100 (oltre, la lettura non è più L0). */
+  pageSize?: number;
+  /** Tetto alle pagine per lettura. */
+  maxPages?: number;
+}
+
+interface RunState {
+  counts: ImportCounts;
+  warnings: WarningList;
+}
+
+type Delta = Partial<ImportCounts> & { warnings?: ImportWarning[] };
+
+interface DocumentContext {
+  organizationId: string;
+  runId: string;
+  ownerUserId: string | null;
+  now: string;
+}
+
+const DEFAULT_RATE_LIMIT_WAIT = 30;
+
+export class FicImporter {
+  private readonly db: Database;
+  private readonly gateway: ToolGateway;
+  private readonly clock: { now(): Date };
+  private readonly sleep: (ms: number) => Promise<void>;
+  private readonly maxWaitSeconds: number;
+  private readonly maxAttempts: number;
+  private readonly pageSize: number;
+  private readonly maxPages: number;
+
+  constructor(private readonly options: FicImporterOptions) {
+    this.db = options.db;
+    this.gateway = options.gateway;
+    this.clock = options.clock ?? { now: () => new Date() };
+    this.sleep = options.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
+    this.maxWaitSeconds = options.maxWaitSeconds ?? 120;
+    this.maxAttempts = options.maxAttempts ?? 3;
+    this.pageSize = options.pageSize ?? 100;
+    this.maxPages = options.maxPages ?? 2000;
+    if (!(this.pageSize >= 1 && this.pageSize <= 100)) throw new Error('Documenti per pagina tra 1 e 100');
+  }
+
+  private now(): string {
+    return this.clock.now().toISOString();
+  }
+
+  /**
+   * Esegue il lavoro `{organizationId, runId}`. Consegna ripetuta (at-least-once): un'esecuzione già conclusa o in
+   * corso altrove non si ripete. Restituisce la riga del registro com'è alla fine.
+   */
+  async run(job: FicImportJob): Promise<ImportRunRow | null> {
+    const run = await this.claim(job);
+    if (run) {
+      const state: RunState = { counts: emptyCounts(), warnings: new WarningList() };
+      try {
+        await this.execute(run, state);
+        await this.finish(run, state, { status: 'completed' });
+      } catch (error) {
+        if (!(error instanceof ImportLost)) {
+          const abort =
+            error instanceof ImportAbort ? error : new ImportAbort('INTERNAL', MESSAGES.INTERNAL);
+          await this.finish(run, state, {
+            status: 'failed',
+            outcome: abort.outcome,
+            message: abort.message,
+            ruleCode: abort.ruleCode,
+          }).catch((finishError: unknown) => {
+            if (!(finishError instanceof ImportLost)) throw finishError;
+          });
+          if (!(error instanceof ImportAbort)) throw error;
+        }
+      }
+    }
+    const [row] = await this.db.select().from(importRuns).where(ofRun(job.organizationId, job.runId)).limit(1);
+    return row ?? null;
+  }
+
+  /**
+   * Chiude come non completate le esecuzioni abbandonate dell'azienda (in corso senza segni di vita, accodate da
+   * troppo), tranne `exceptRunId`. Restituisce quante.
+   */
+  async closeAbandoned(organizationId: string | null, exceptRunId: string | null = null): Promise<number> {
+    const now = this.clock.now();
+    const stale = new Date(now.getTime() - FIC_RUN_STALE_SECONDS * 1000).toISOString();
+    const expired = new Date(now.getTime() - FIC_QUEUED_EXPIRY_SECONDS * 1000).toISOString();
+    const rows = await this.db
+      .update(importRuns)
+      .set({
+        status: 'failed',
+        outcomeCode: 'INTERNAL',
+        message: "Importazione abbandonata: il worker si è fermato o il lavoro non è più stato eseguito. Riprova.",
+        finishedAt: now.toISOString(),
+      })
+      .where(
+        and(
+          organizationId ? eq(importRuns.organizationId, organizationId) : undefined,
+          exceptRunId ? sql`${importRuns.id} <> ${exceptRunId}` : undefined,
+          or(
+            and(eq(importRuns.status, 'running'), lt(importRuns.heartbeatAt, stale)),
+            and(eq(importRuns.status, 'queued'), lt(importRuns.requestedAt, expired)),
+          ),
+        ),
+      )
+      .returning({ id: importRuns.id });
+    return rows.length;
+  }
+
+  /** Presa in carico: accodata ⇒ in corso; in corso senza segni di vita ⇒ ripresa; altrimenti nulla. */
+  private async claim(job: FicImportJob): Promise<ImportRunRow | null> {
+    const { organizationId, runId } = job;
+    const [run] = await this.db.select().from(importRuns).where(ofRun(organizationId, runId)).limit(1);
+    if (!run) return null;
+    const now = this.clock.now();
+    const nowIso = now.toISOString();
+    const stale = new Date(now.getTime() - FIC_RUN_STALE_SECONDS * 1000).toISOString();
+
+    if (run.status === 'running') {
+      if (!run.heartbeatAt || Date.parse(run.heartbeatAt) >= Date.parse(stale)) return null;
+      // Ripresa dopo un arresto: si ricomincia da capo (la lettura è ripetibile), contatori azzerati.
+      const [taken] = await this.db
+        .update(importRuns)
+        .set({ executor: this.options.executorId, heartbeatAt: nowIso, ...emptyCounts(), warnings: [] })
+        .where(
+          and(ofRun(organizationId, runId), eq(importRuns.status, 'running'), eq(importRuns.heartbeatAt, run.heartbeatAt)),
+        )
+        .returning();
+      return taken ?? null;
+    }
+    if (run.status !== 'queued') return null;
+
+    await this.closeAbandoned(organizationId, runId);
+    const windowFrom = windowStart({ importFrom: this.options.importFrom }, now);
+    const windowTo = romeDate(now);
+    if (windowFrom > windowTo) {
+      await closeQueued(this.db, organizationId, runId, 'failed', 'REQUEST_REJECTED',
+        `Finestra non valida: FIC_IMPORT_FROM (${windowFrom}) è nel futuro.`, nowIso);
+      return null;
+    }
+    try {
+      const [claimed] = await this.db
+        .update(importRuns)
+        .set({
+          status: 'running',
+          startedAt: nowIso,
+          heartbeatAt: nowIso,
+          executor: this.options.executorId,
+          windowFrom,
+          windowTo,
+        })
+        .where(and(ofRun(organizationId, runId), eq(importRuns.status, 'queued')))
+        .returning();
+      return claimed ?? null;
+    } catch (error) {
+      const pg = postgresCode(error);
+      if (pg?.code !== '23505' || pg.constraint !== 'import_runs_one_running_uq') throw error;
+      await closeQueued(this.db, organizationId, runId, 'skipped', 'ALREADY_RUNNING', MESSAGES.ALREADY_RUNNING, nowIso);
+      return null;
+    }
+  }
+
+  private async execute(run: ImportRunRow, state: RunState): Promise<void> {
+    const from = run.windowFrom;
+    if (!from) throw new ImportAbort('INTERNAL', MESSAGES.INTERNAL);
+    const ownerUserId = run.requestedBy ?? (await this.firstUser(run.organizationId));
+    const seen: Record<FicDirection, Set<string>> = { issued: new Set(), received: new Set() };
+    let complete = true;
+
+    for (const read of READS) {
+      const distinct = new Set<string>();
+      let total: number | null = null;
+      for (let page = 1; ; page++) {
+        if (page > this.maxPages) throw new ImportAbort('RESPONSE_INVALID', `${MESSAGES.RESPONSE_INVALID} Troppe pagine.`);
+        const result = await this.readPage(run, state, read, page, from);
+        if (total === null) total = result.total;
+        else if (total !== result.total) complete = false;
+        for (const record of result.documents) {
+          state.counts.documentsRead++;
+          if (record.id) {
+            distinct.add(record.id);
+            seen[read.direction].add(record.id);
+          }
+          await this.importDocument(run, state, read.direction, record, ownerUserId);
+        }
+        await this.progress(run, state);
+        if (page >= result.lastPage) break;
+        if (result.documents.length === 0) {
+          complete = false;
+          break;
+        }
+      }
+      if (distinct.size !== total) complete = false;
+    }
+
+    if (!complete) {
+      state.warnings.add({
+        code: 'LIST_CHANGED',
+        message:
+          "L'elenco di Fatture in Cloud è cambiato durante la lettura: i documenti non più presenti non sono stati verificati. Ripeti l'importazione.",
+        documentRef: null,
+      });
+      return;
+    }
+    await this.markMissing(run, state, from, seen);
+  }
+
+  /** Una pagina, tramite il Gateway. Limiti del servizio ⇒ attesa (`Retry-After`, con tetto) e nuova azione valutata. */
+  private async readPage(run: ImportRunRow, state: RunState, read: Read, page: number, from: string): Promise<FicPageRecord> {
+    for (let attempt = 1; ; attempt++) {
+      const result = await this.gateway.execute(run.organizationId, {
+        organizationId: run.organizationId,
+        agentKey: FIC_AGENT_KEY,
+        logicalActionId: `fic-import:${run.id}:${read.direction}:${read.type}:${page}:${attempt}`,
+        operationType: read.operationType,
+        payload: { companyId: FIC_RESOURCE, type: read.type, page, limit: this.pageSize, from },
+        maxCostCents: 0,
+      });
+      if (result.status === 'READ_COMPLETED') {
+        const parsed = parseFicPage(result.result);
+        if (!parsed) throw new ImportAbort('RESPONSE_INVALID', MESSAGES.RESPONSE_INVALID);
+        return parsed;
+      }
+      if (result.status === 'DENIED' || result.status === 'APPROVAL_REQUIRED') {
+        const { ruleCode, reason } = result.decision;
+        const missing = ruleCode.startsWith('CAPABILITY_');
+        const message = missing
+          ? `Permesso mancante (${ruleCode}): l'agente ${FIC_AGENT_KEY} non ha una capability valida per ${read.operationType} ` +
+            `sulla risorsa ${FIC_RESOURCE}. Concedila dalla pagina Impostazioni. Nessuna richiesta inviata.`
+          : `Lettura negata dal Governor (${ruleCode}): ${reason} Nessuna richiesta inviata.`;
+        throw new ImportAbort('DENIED', message, ruleCode);
+      }
+      if (result.status !== 'READ_FAILED') throw new ImportAbort('INTERNAL', MESSAGES.INTERNAL);
+
+      const code: ImportOutcomeCode =
+        result.errorCode && PROVIDER_CODES.has(result.errorCode as ImportOutcomeCode)
+          ? (result.errorCode as ImportOutcomeCode)
+          : result.error.startsWith('ProviderTimeoutError')
+            ? 'TIMEOUT'
+            : 'INTERNAL';
+      if (code !== 'RATE_LIMITED') throw new ImportAbort(code, MESSAGES[code]);
+      const wait = result.retryAfterSeconds ?? DEFAULT_RATE_LIMIT_WAIT;
+      if (wait > this.maxWaitSeconds) {
+        throw new ImportAbort(
+          'RATE_LIMITED',
+          `${MESSAGES.RATE_LIMITED} Il servizio chiede di attendere ${wait} s, oltre il tetto di ${this.maxWaitSeconds} s: riprova più tardi.`,
+        );
+      }
+      if (attempt >= this.maxAttempts) {
+        throw new ImportAbort('RATE_LIMITED', `${MESSAGES.RATE_LIMITED} Tentativi finiti (${this.maxAttempts}): riprova più tardi.`);
+      }
+      await this.progress(run, state);
+      await this.sleep(wait * 1000);
+    }
+  }
+
+  private async importDocument(
+    run: ImportRunRow,
+    state: RunState,
+    direction: FicDirection,
+    record: FicDocumentRecord,
+    ownerUserId: string | null,
+  ): Promise<void> {
+    const { document, warnings } = normalizeFicDocument(direction, record);
+    state.warnings.add(...warnings);
+    if (!document) {
+      state.counts.documentsSkipped++;
+      return;
+    }
+    const context: DocumentContext = { organizationId: run.organizationId, runId: run.id, ownerUserId, now: this.now() };
+    let delta: Delta;
+    try {
+      delta = await this.db.transaction((tx) => this.writeDocument(tx, context, document));
+    } catch (error) {
+      const pg = postgresCode(error);
+      if (!pg) throw error;
+      state.counts.documentsSkipped++;
+      state.warnings.add({
+        code: 'DOCUMENT_SKIPPED',
+        message: `Documento non scritto: il database lo ha rifiutato (${pg.constraint ?? pg.code}). Verrà riprovato alla prossima importazione.`,
+        documentRef: documentRef(direction, document.ficDocumentId),
+      });
+      return;
+    }
+    const { warnings: written = [], ...counts } = delta;
+    state.warnings.add(...written);
+    for (const [key, value] of Object.entries(counts) as [keyof ImportCounts, number][]) state.counts[key] += value;
+  }
+
+  /** Scrive un documento (fattura, rate, controparte, scadenze) in una sola transazione. */
+  private async writeDocument(tx: Transaction, context: DocumentContext, document: NormalizedDocument): Promise<Delta> {
+    const { organizationId, now } = context;
+    const [existing] = await tx
+      .select()
+      .from(invoices)
+      .where(
+        and(
+          eq(invoices.organizationId, organizationId),
+          eq(invoices.direction, document.direction),
+          eq(invoices.ficDocumentId, document.ficDocumentId),
+        ),
+      )
+      .for('update')
+      .limit(1);
+    if (existing && existing.sourceHash === document.sourceHash && existing.missingSince === null) {
+      return { documentsUnchanged: 1 };
+    }
+
+    const delta: Required<Delta> = { ...emptyCounts(), warnings: [] };
+    const party = await this.resolveCounterparty(tx, context, document, existing ?? null, delta);
+    const values = {
+      documentType: document.documentType,
+      number: document.number,
+      issueDate: document.issueDate,
+      netAmount: document.netAmount,
+      vatAmount: document.vatAmount,
+      totalAmount: document.totalAmount,
+      currency: document.currency,
+      dueDate: document.dueDate,
+      clientId: document.direction === 'issued' ? party : null,
+      supplierId: document.direction === 'received' ? party : null,
+      sourceHash: document.sourceHash,
+      importedAt: now,
+      missingSince: null,
+      updatedAt: now,
+    };
+    let invoiceId: string;
+    if (existing) {
+      // Contratto e abbonamento collegati a mano non si toccano.
+      await tx.update(invoices).set(values).where(and(eq(invoices.organizationId, organizationId), eq(invoices.id, existing.id)));
+      invoiceId = existing.id;
+      delta.documentsUpdated++;
+    } else {
+      const [inserted] = await tx
+        .insert(invoices)
+        .values({ ...values, organizationId, direction: document.direction, ficDocumentId: document.ficDocumentId, createdAt: now })
+        .returning({ id: invoices.id });
+      if (!inserted) throw new Error('Fattura non inserita');
+      invoiceId = inserted.id;
+      delta.documentsCreated++;
+    }
+
+    const current = existing
+      ? await tx
+          .select()
+          .from(invoicePayments)
+          .where(and(eq(invoicePayments.organizationId, organizationId), eq(invoicePayments.invoiceId, invoiceId)))
+          .for('update')
+      : [];
+    const byRemoteId = new Map(current.map((payment) => [payment.ficPaymentId, payment]));
+    const plans: { id: string; status: 'not_paid' | 'paid' | 'reversed'; dueDate: string | null; paidOn: string | null; removed: boolean }[] = [];
+    const ref = documentRef(document.direction, document.ficDocumentId);
+
+    for (const payment of document.payments) {
+      const previous = byRemoteId.get(payment.ficPaymentId);
+      const fields = {
+        amount: payment.amount,
+        currency: document.currency,
+        dueDate: payment.dueDate,
+        status: payment.status,
+        paidOn: payment.paidOn,
+        sourceHash: payment.sourceHash,
+        importedAt: now,
+        removedAt: null,
+        updatedAt: now,
+      };
+      let id: string;
+      if (previous) {
+        byRemoteId.delete(payment.ficPaymentId);
+        id = previous.id;
+        if (previous.sourceHash !== payment.sourceHash || previous.removedAt !== null) {
+          await tx
+            .update(invoicePayments)
+            .set(fields)
+            .where(and(eq(invoicePayments.organizationId, organizationId), eq(invoicePayments.id, previous.id)));
+        }
+        if (previous.status === 'paid' && payment.status === 'not_paid') {
+          delta.warnings.push({
+            code: 'PAYMENT_REOPENED',
+            message: 'Rata tornata da pagare in Fatture in Cloud dopo il pagamento: la scadenza chiusa resta chiusa, controlla a mano.',
+            documentRef: ref,
+          });
+        }
+      } else {
+        const [inserted] = await tx
+          .insert(invoicePayments)
+          .values({ ...fields, organizationId, invoiceId, ficPaymentId: payment.ficPaymentId, createdAt: now })
+          .returning({ id: invoicePayments.id });
+        if (!inserted) throw new Error('Rata non inserita');
+        id = inserted.id;
+      }
+      plans.push({ id, status: payment.status, dueDate: payment.dueDate, paidOn: payment.paidOn, removed: false });
+    }
+
+    // Rate non più presenti nel documento: `removed_at`, mai una cancellazione. Se ricompaiono tornano valide.
+    for (const gone of byRemoteId.values()) {
+      if (gone.removedAt === null) {
+        await tx
+          .update(invoicePayments)
+          .set({ removedAt: now, updatedAt: now })
+          .where(and(eq(invoicePayments.organizationId, organizationId), eq(invoicePayments.id, gone.id)));
+        delta.paymentsRemoved++;
+      }
+      plans.push({
+        id: gone.id,
+        status: gone.status as 'not_paid' | 'paid' | 'reversed',
+        dueDate: gone.dueDate,
+        paidOn: gone.paidOn,
+        removed: true,
+      });
+    }
+
+    // Scadenze delle rate, con il meccanismo ripetibile delle scadenze generate (origine: la rata).
+    for (const plan of plans) {
+      const decision = invoicePaymentDeadline({
+        direction: document.direction,
+        documentType: document.documentType,
+        number: document.number,
+        counterparty: document.counterparty.name,
+        payment: { status: plan.status, dueDate: plan.dueDate, paidOn: plan.paidOn, removed: plan.removed },
+      });
+      const origin = { kind: decision.kind, table: 'invoice_payments' as const, id: plan.id };
+      if (decision.action === 'close') {
+        delta.deadlinesClosed += await closeDerivedDeadlines(tx, { organizationId, userId: null }, origin, decision.evidence, now);
+      } else {
+        const { created, cancelled } = await syncDerivedDeadline(
+          tx,
+          { organizationId, userId: context.ownerUserId },
+          origin,
+          decision.action === 'open' ? decision.target : null,
+          now,
+        );
+        delta.deadlinesCreated += created;
+        delta.deadlinesCancelled += cancelled;
+      }
+    }
+    return delta;
+  }
+
+  /**
+   * Cliente (fatture emesse) o fornitore (ricevute) del documento:
+   * 1. per identificativo di Fatture in Cloud; 2. per partita IVA normalizzata (se l'anagrafica trovata non ha
+   * l'identificativo, glielo si collega; se ne ha un altro, avviso); 3. senza identificativo né partita IVA, per un
+   * documento già importato si tiene la controparte che ha; 4. altrimenti si crea l'anagrafica, segnata con
+   * l'esecuzione. Mai per solo nome. Un'anagrafica esistente non si modifica (salvo il collegamento del punto 2).
+   */
+  private async resolveCounterparty(
+    tx: Transaction,
+    context: DocumentContext,
+    document: NormalizedDocument,
+    existing: typeof invoices.$inferSelect | null,
+    delta: Required<Delta>,
+  ): Promise<string> {
+    const { organizationId, now } = context;
+    const party = document.counterparty;
+    const issued = document.direction === 'issued';
+    const ref = documentRef(document.direction, document.ficDocumentId);
+    const table = issued ? clients : suppliers;
+    const ficColumn = issued ? clients.ficClientId : suppliers.ficSupplierId;
+    const label = issued ? 'Cliente' : 'Fornitore';
+
+    if (party.ficId) {
+      const [found] = await tx
+        .select({ id: table.id })
+        .from(table)
+        .where(and(eq(table.organizationId, organizationId), eq(ficColumn, party.ficId)))
+        .limit(1);
+      if (found) return found.id;
+    }
+    if (party.vatNumber) {
+      const forms = /^\d{11}$/.test(party.vatNumber) ? [party.vatNumber, `IT${party.vatNumber}`] : [party.vatNumber];
+      const [found] = await tx
+        .select({ id: table.id, ficId: ficColumn })
+        .from(table)
+        .where(
+          and(
+            eq(table.organizationId, organizationId),
+            inArray(sql<string>`regexp_replace(upper(${table.vatNumber}), '[[:space:]._/-]', '', 'g')`, forms),
+          ),
+        )
+        .orderBy(asc(table.createdAt))
+        .limit(1);
+      if (found) {
+        if (found.ficId === null && party.ficId) {
+          if (issued) {
+            await tx.update(clients).set({ ficClientId: party.ficId, updatedAt: now })
+              .where(and(eq(clients.organizationId, organizationId), eq(clients.id, found.id)));
+          } else {
+            await tx.update(suppliers).set({ ficSupplierId: party.ficId, updatedAt: now })
+              .where(and(eq(suppliers.organizationId, organizationId), eq(suppliers.id, found.id)));
+          }
+        } else if (found.ficId !== null && party.ficId && found.ficId !== party.ficId) {
+          delta.warnings.push({
+            code: 'ENTITY_VAT_CONFLICT',
+            message: `${label} riconosciuto per partita IVA, ma collegato a un altro identificativo di Fatture in Cloud: controlla l'anagrafica.`,
+            documentRef: ref,
+          });
+        }
+        return found.id;
+      }
+    }
+    const anonymous = !party.ficId && !party.vatNumber;
+    if (anonymous && existing) {
+      const kept = issued ? existing.clientId : existing.supplierId;
+      if (kept) return kept;
+    }
+
+    const common = {
+      organizationId,
+      name: party.name,
+      vatNumber: party.vatNumber,
+      taxCode: party.taxCode,
+      importRunId: context.runId,
+      createdAt: now,
+      updatedAt: now,
+    };
+    const [created] = issued
+      ? await tx
+          .insert(clients)
+          .values({ ...common, kind: party.kind, status: 'active', ficClientId: party.ficId })
+          .returning({ id: clients.id })
+      : await tx
+          .insert(suppliers)
+          .values({ ...common, kind: 'supplier', ficSupplierId: party.ficId })
+          .returning({ id: suppliers.id });
+    if (!created) throw new Error('Anagrafica non creata');
+    delta.entitiesCreated++;
+    delta.warnings.push(
+      anonymous
+        ? {
+            code: 'ENTITY_WITHOUT_IDENTIFIER',
+            message: `${label} senza identificativo né partita IVA: creata un'anagrafica dedicata a questo documento («creata dall'importazione»). Uniscila a mano se è un doppione.`,
+            documentRef: ref,
+          }
+        : {
+            code: 'ENTITY_CREATED',
+            message: `${label} creato dall'importazione: controlla l'anagrafica.`,
+            documentRef: ref,
+          },
+    );
+    return created.id;
+  }
+
+  /**
+   * Documenti già importati che il servizio non restituisce più nella finestra (lettura completa e coerente): si
+   * segnano con `missing_since`, non si cancellano; rate e scadenze restano com'erano finché non decide il proprietario.
+   */
+  private async markMissing(run: ImportRunRow, state: RunState, from: string, seen: Record<FicDirection, Set<string>>) {
+    const now = this.now();
+    for (const direction of ['issued', 'received'] as const) {
+      const candidates = await this.db
+        .select({ id: invoices.id, ficDocumentId: invoices.ficDocumentId })
+        .from(invoices)
+        .where(
+          and(
+            eq(invoices.organizationId, run.organizationId),
+            eq(invoices.direction, direction),
+            isNull(invoices.missingSince),
+            gte(invoices.issueDate, from),
+          ),
+        );
+      const missing = candidates.filter((row) => !seen[direction].has(row.ficDocumentId));
+      if (missing.length === 0) continue;
+      await this.db
+        .update(invoices)
+        .set({ missingSince: now, updatedAt: now })
+        .where(and(eq(invoices.organizationId, run.organizationId), inArray(invoices.id, missing.map((row) => row.id)), isNull(invoices.missingSince)));
+      state.counts.documentsMissing += missing.length;
+      for (const row of missing) {
+        state.warnings.add({
+          code: 'DOCUMENT_MISSING',
+          message: 'Documento già importato non più presente in Fatture in Cloud: segnato, non cancellato. Controlla se è stato eliminato.',
+          documentRef: documentRef(direction, row.ficDocumentId),
+        });
+      }
+    }
+  }
+
+  private async firstUser(organizationId: string): Promise<string | null> {
+    const [user] = await this.db
+      .select({ id: users.id })
+      .from(users)
+      .where(eq(users.organizationId, organizationId))
+      .orderBy(asc(users.createdAt))
+      .limit(1);
+    return user?.id ?? null;
+  }
+
+  /** Avanzamento e segno di vita. Se l'esecuzione non è più nostra, ci si ferma. */
+  private async progress(run: ImportRunRow, state: RunState): Promise<void> {
+    const rows = await this.db
+      .update(importRuns)
+      .set({ ...state.counts, warnings: state.warnings.toJson(), heartbeatAt: this.now() })
+      .where(this.mine(run))
+      .returning({ id: importRuns.id });
+    if (rows.length === 0) throw new ImportLost();
+  }
+
+  private async finish(
+    run: ImportRunRow,
+    state: RunState,
+    outcome:
+      | { status: 'completed' }
+      | { status: 'failed'; outcome: ImportOutcomeCode; message: string; ruleCode: string | null },
+  ): Promise<void> {
+    const now = this.now();
+    const rows = await this.db
+      .update(importRuns)
+      .set({
+        ...state.counts,
+        warnings: state.warnings.toJson(),
+        heartbeatAt: now,
+        finishedAt: now,
+        ...(outcome.status === 'completed'
+          ? { status: 'completed' }
+          : { status: 'failed', outcomeCode: outcome.outcome, message: outcome.message, ruleCode: outcome.ruleCode }),
+      })
+      .where(this.mine(run))
+      .returning({ id: importRuns.id });
+    if (rows.length === 0) throw new ImportLost();
+  }
+
+  private mine(run: ImportRunRow) {
+    return and(ofRun(run.organizationId, run.id), eq(importRuns.status, 'running'), eq(importRuns.executor, this.options.executorId));
+  }
+}

@@ -126,6 +126,24 @@ describe('esecuzione e idempotenza', () => {
     expect(audit.map((row) => row.kind).sort()).toEqual(['action_result', 'governor_decision']);
   });
 
+  it('lettura fallita ⇒ READ_FAILED con codice e attesa del fornitore, nell\'esito e nell\'audit', async () => {
+    const { gw, providers } = gateway();
+    providers.fic.script({ kind: 'fail_certain', code: 'RATE_LIMITED', message: 'Troppe richieste', retryAfterSeconds: 30 });
+    const action = { ...calendarEvent(bench.orgA), operationType: 'fic.issued_invoices.list', payload: { companyId: 'fic-1' } };
+    const result = await gw.execute(bench.orgA, action);
+    expect(result).toMatchObject({ status: 'READ_FAILED', errorCode: 'RATE_LIMITED', retryAfterSeconds: 30 });
+    const [audit] = await bench.db
+      .select()
+      .from(auditEvents)
+      .where(and(eq(auditEvents.kind, 'action_result'), eq(auditEvents.logicalActionId, action.logicalActionId)));
+    expect(audit?.details).toMatchObject({ status: 'READ_FAILED', errorCode: 'RATE_LIMITED', retryAfterSeconds: 30 });
+
+    // un errore che non è del fornitore non ha codice né attesa
+    providers.fic.script({ kind: 'throw_before_effect' });
+    const other = { ...action, logicalActionId: uniqueId('lettura') };
+    expect(await gw.execute(bench.orgA, other)).toMatchObject({ status: 'READ_FAILED', errorCode: null, retryAfterSeconds: null });
+  });
+
   it('effetto L1 ⇒ prenotazione, un effetto, COMPLETED con risultato e costo', async () => {
     const { gw, providers } = gateway();
     providers.calendar.script({ kind: 'succeed', costCents: 3 });
