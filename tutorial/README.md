@@ -33,5 +33,6 @@ Il prompt ottimizzato si scrive **prima** di eseguire l'operazione, non dopo. La
 | 3 | L'accesso del proprietario | [it](it/puntata-03-accesso-del-proprietario.md) | [en](en/episode-03-the-owners-sign-in.md) | Scritta |
 | 4 | Lo stile della dashboard | [it](it/puntata-04-lo-stile-della-dashboard.md) | [en](en/episode-04-the-dashboard-style.md) | Scritta |
 | 5 | Clienti, fornitori e CRM | [it](it/puntata-05-clienti-fornitori-crm.md) | [en](en/episode-05-customers-suppliers-crm.md) | Scritta |
+| 6 | Contratti, abbonamenti e scadenze | [it](it/puntata-06-contratti-abbonamenti-scadenze.md) | [en](en/episode-06-contracts-subscriptions-deadlines.md) | In lavorazione |
 
 L'elenco delle puntate successive segue l'ordine dei passi di sviluppo e si aggiorna man mano.
