@@ -1,0 +1,62 @@
+import { DomainError } from './domain-error.js';
+
+/** Errore di PostgreSQL come lo riporta il driver (anche dentro l'errore di Drizzle, in `cause`). */
+interface PostgresErrorLike {
+  code: string;
+  constraint_name?: string | undefined;
+}
+
+const isPostgresError = (value: unknown): value is PostgresErrorLike =>
+  typeof value === 'object' &&
+  value !== null &&
+  typeof (value as { code?: unknown }).code === 'string' &&
+  /^[0-9A-Z]{5}$/.test((value as { code: string }).code);
+
+/** Cerca l'errore di PostgreSQL nella catena delle cause. */
+export function findPostgresError(error: unknown): PostgresErrorLike | null {
+  let current: unknown = error;
+  for (let depth = 0; depth < 5 && current; depth++) {
+    if (isPostgresError(current)) return current;
+    current = (current as { cause?: unknown }).cause;
+  }
+  return null;
+}
+
+/** Vincoli di unicità: campo della richiesta e messaggio per chi ha inserito il doppione. */
+const uniqueConstraints: Record<string, { field: string; message: string }> = {
+  clients_vat_uq: { field: 'vatNumber', message: 'Esiste già un cliente con questa partita IVA.' },
+  clients_fic_uq: { field: 'ficClientId', message: 'Esiste già un cliente con questo identificativo Fatture in Cloud.' },
+  suppliers_fic_uq: {
+    field: 'ficSupplierId',
+    message: 'Esiste già un fornitore con questo identificativo Fatture in Cloud.',
+  },
+  leads_source_uq: { field: 'sourceRef', message: 'Esiste già un lead con questa origine e questo riferimento.' },
+  proposals_opportunity_id_version_key: {
+    field: 'version',
+    message: 'Un\'altra versione dell\'offerta è stata appena creata: riprova.',
+  },
+};
+
+/**
+ * Traduce gli errori previsti dei vincoli del database in errori di dominio:
+ * doppione ⇒ 409 con il campo, riferimento inesistente o dato incoerente ⇒ 422. Gli altri restano come sono.
+ */
+export function translateDatabaseError(error: unknown): DomainError | null {
+  const pg = findPostgresError(error);
+  if (!pg) return null;
+  switch (pg.code) {
+    case '23505': {
+      const known = pg.constraint_name ? uniqueConstraints[pg.constraint_name] : undefined;
+      return known
+        ? new DomainError('DUPLICATE', known.message, known.field)
+        : new DomainError('DUPLICATE', 'Esiste già un record con questi dati.');
+    }
+    case '23503':
+      return new DomainError('REFERENCE_INVALID', 'Il record collegato non esiste.');
+    case '23514':
+    case '23502':
+      return new DomainError('DATA_INVALID', 'Dati non coerenti con le regole dell\'archivio.');
+    default:
+      return null;
+  }
+}

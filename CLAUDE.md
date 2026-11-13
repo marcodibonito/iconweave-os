@@ -21,13 +21,17 @@ Vitest 5.1, e il pacchetto `packages/database` (Drizzle 0.45, PostgreSQL 16), co
 worker, con 21 tabelle e una vista: contabilità, CRM e scadenze, più sessioni, ultimo passo TOTP e registro degli errori
 dell'accesso. Esiste l'accesso del proprietario con due fattori (token più TOTP, sessioni sul server, cookie
 `iw_session`): `POST /api/v1/auth/login`, `/auth/verify`, `/auth/logout`, `GET /api/v1/auth/session`, la guardia
-`OwnerSessionGuard` e `GET /api/v1/me`; l'interfaccia ha `/login` in due passi e la pagina iniziale protetta. Il worker
-si collega al database, senza coda. L'interfaccia legge dal `.env` della radice solo `PORT` e `API_URL` (mai i
+`OwnerSessionGuard` e `GET /api/v1/me`. Sotto la stessa guardia l'API gestisce a mano anagrafiche e CRM, un modulo
+NestJS per area: `clients` (con i referenti), `suppliers` (fornitori e agenti umani di vendita), `leads` (con scarto e
+conversione in transazione), `opportunities` (con chiusura e offerte a versioni); l'azienda viene sempre dalla
+sessione, nessun `DELETE`, i doppioni rispondono 409 e i riferimenti inesistenti 422. Gli schemi Zod di richieste e
+risposte stanno in `packages/contracts`, compilato in `dist` come `packages/database`. L'interfaccia ha
+`/login` in due passi e la pagina iniziale protetta. Il worker si collega al database, senza coda. L'interfaccia legge dal `.env` della radice solo `PORT` e `API_URL` (mai i
 segreti) e, se l'API non risponde, mostra "Servizio non raggiungibile" invece di un errore. L'interfaccia ha lo stile
 dell'immagine di riferimento: variabili e componenti condivisi in `apps/web/src/components/` e `globals.css`,
 struttura con barra laterale, intestazione e barra in basso, sezioni Calendario, Scadenze, Clienti, Fatture e
 Impostazioni con stato vuoto "In arrivo", e la pagina `/anteprima-stile` (solo in sviluppo, dati dimostrativi) per
-confrontare lo stile con il riferimento. Prove: 95 senza database (API 41, interfaccia 54), 55 su PostgreSQL reale. Tutto il resto indicato qui
+confrontare lo stile con il riferimento. Prove: 135 senza database (contratti 36, API 45, interfaccia 54), 117 su PostgreSQL reale. Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

@@ -1,8 +1,9 @@
 import { BadRequestException, type INestApplication, StandardSchemaValidationPipe } from '@nestjs/common';
-import { NestFactory } from '@nestjs/core';
+import { HttpAdapterHost, NestFactory } from '@nestjs/core';
 import { z } from 'zod';
 import { AppModule, type AppOptions } from './app.module.js';
 import { AuthErrorFilter } from './auth/auth-error.filter.js';
+import { ApiErrorFilter } from './common/api-error.filter.js';
 
 // Messaggi di validazione di Zod in italiano.
 z.config(z.locales.it());
@@ -26,6 +27,7 @@ export async function createApp(options: CreateAppOptions): Promise<INestApplica
         }),
     }),
   );
-  app.useGlobalFilters(new AuthErrorFilter());
+  // L'ultimo filtro registrato è consultato per primo: gli errori di accesso, poi quelli di dominio e del database.
+  app.useGlobalFilters(new ApiErrorFilter(app.get(HttpAdapterHost).httpAdapter), new AuthErrorFilter());
   return app;
 }
