@@ -5,3 +5,7 @@ export * from './clients.js';
 export * from './suppliers.js';
 export * from './opportunities.js';
 export * from './leads.js';
+export * from './deadlines.js';
+export * from './contracts.js';
+export * from './subscriptions.js';
+export * from './tax-payments.js';

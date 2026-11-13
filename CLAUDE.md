@@ -27,7 +27,16 @@ tipizzato non genera più le relazioni di Drizzle, che con le chiavi composte us
 `OwnerSessionGuard` e `GET /api/v1/me`. Sotto la stessa guardia l'API gestisce a mano anagrafiche e CRM, un modulo
 NestJS per area: `clients` (con i referenti), `suppliers` (fornitori e agenti umani di vendita), `leads` (con scarto e
 conversione in transazione), `opportunities` (con chiusura e offerte a versioni); l'azienda viene sempre dalla
-sessione, nessun `DELETE`, i doppioni rispondono 409 e i riferimenti inesistenti 422. Gli schemi Zod di richieste e
+sessione, nessun `DELETE`, i doppioni rispondono 409 e i riferimenti inesistenti 422. Con la stessa impostazione
+l'API registra contratti, abbonamenti e F24 inseriti a mano e tiene lo scadenzario (solo API, l'interfaccia non c'è
+ancora): `contracts` (stati e transizioni in `CONTRACT_TRANSITIONS`), `subscriptions` (venduti e acquistati, con
+rinnovo, sospensione, ripresa e disdetta), `tax-payments` (F24 manuali, pagamento con quietanza, annullamento,
+conferma della bozza) e `deadlines` (viste, riepilogo per stato calcolato, scadenze manuali, chiusura con evidenza).
+Le scadenze di contratti, abbonamenti e F24 nascono dal record nella stessa transazione, con regole pure in
+`apps/api/src/deadlines/rules.ts` (rinnovi a fine mese, stato calcolato nel fuso Europe/Rome, preavvisi predefiniti in
+`DEFAULT_NOTICE_DAYS`, proposti e da confermare, C09); il sistema registra, non esegue né notifica. La migrazione 0004
+esclude le scadenze annullate dall'indice `deadlines_origin_uq` (una data spostata e poi riportata indietro si
+rigenera) e aggiunge la coerenza dell'origine e l'evidenza non vuota. Gli schemi Zod di richieste e
 risposte stanno in `packages/contracts`, compilato in `dist` come `packages/database`. L'interfaccia ha
 `/login` in due passi e la pagina iniziale protetta. Il worker si collega al database, senza coda. L'interfaccia legge dal `.env` della radice solo `PORT` e `API_URL` (mai i
 segreti) e, se l'API non risponde, mostra "Servizio non raggiungibile" invece di un errore. L'interfaccia ha lo stile
@@ -40,7 +49,8 @@ scheda con referenti e trattative, inserimento e modifica), `/fornitori` (con gl
 `PROPOSAL_TRANSITIONS`, chiusura vinta o persa); la Home mostra clienti e CRM con dati veri. I moduli inviano con
 Server Actions che chiamano l'API inoltrando il cookie, dopo il controllo con gli schemi di `@iconweave/contracts`;
 gli errori dell'API con `field` compaiono accanto al campo, le azioni che non si annullano chiedono conferma.
-Prove: 183 senza database (contratti 36, API 45, interfaccia 102), 171 su PostgreSQL reale. Tutto il resto indicato qui
+Prove: 197 senza database (contratti 36, API 59, interfaccia 102), 226 su PostgreSQL reale (database 89, API 135,
+worker 2). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

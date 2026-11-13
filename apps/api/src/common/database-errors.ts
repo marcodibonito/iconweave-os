@@ -35,6 +35,7 @@ const uniqueConstraints: Record<string, { field: string; message: string }> = {
     field: 'ficSupplierId',
     message: 'Esiste già un fornitore con questo identificativo Fatture in Cloud.',
   },
+  contracts_organization_id_code_key: { field: 'code', message: 'Esiste già un contratto con questo codice.' },
   leads_source_uq: { field: 'sourceRef', message: 'Esiste già un lead con questa origine e questo riferimento.' },
   proposals_opportunity_id_version_key: {
     field: 'version',

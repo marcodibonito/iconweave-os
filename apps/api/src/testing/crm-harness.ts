@@ -28,6 +28,15 @@ export interface Harness {
   sessionB: string;
   organizationA: string;
   organizationB: string;
+  /** Proprietari delle due aziende (utenti). */
+  userA: string;
+  userB: string;
+  /**
+   * Sposta l'orologio dell'API (istante ISO) e la scadenza delle due sessioni, che restano valide;
+   * `resetNow()` riporta tutto a `NOW`.
+   */
+  setNow(instant: string): Promise<void>;
+  resetNow(): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -56,6 +65,7 @@ export async function startHarness(): Promise<Harness> {
   const sessionA = await activeSession(db, a.organizationId, a.userId);
   const sessionB = await activeSession(db, b.organizationId, b.userId);
 
+  let now = new Date(NOW);
   const app: INestApplication = await createApp({
     databaseUrl: testDb.url,
     env: {
@@ -63,11 +73,18 @@ export async function startHarness(): Promise<Harness> {
       OWNER_TOTP_SECRET: base32Encode(randomBytes(20)),
       OWNER_EMAIL: 'a@example.test',
     },
-    clock: { now: () => new Date(NOW) },
+    clock: { now: () => new Date(now) },
     logger: false,
   });
   await app.listen(0, '127.0.0.1');
   const baseUrl = (await app.getUrl()).replace('[::1]', '127.0.0.1');
+
+  const moveClock = async (instant: string) => {
+    now = new Date(instant);
+    await db
+      .update(schema.ownerSessions)
+      .set({ expiresAt: new Date(now.getTime() + 12 * 3_600_000).toISOString() });
+  };
 
   const api: Api = async (path, options = {}) => {
     const headers: Record<string, string> = {};
@@ -90,6 +107,10 @@ export async function startHarness(): Promise<Harness> {
     sessionB,
     organizationA: a.organizationId,
     organizationB: b.organizationId,
+    userA: a.userId,
+    userB: b.userId,
+    setNow: (instant) => moveClock(instant),
+    resetNow: () => moveClock(NOW),
     close: async () => {
       await app.close();
       await closeDb();
