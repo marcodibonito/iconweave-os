@@ -49,6 +49,36 @@ Constraints: tests before code; concurrency tests on real PostgreSQL; do not tou
 Verification: typecheck, build, tests and database tests; report the real outcome and every choice made on your own.
 ```
 
+### Prompt 2 — The governance page and the automated checks
+
+Origin: task derived from section 25 of the baseline (Governance section of the dashboard) and from decision D02 (CI
+with GitHub Actions). Run by an agent on the Opus 5.5 model.
+
+```text
+Build the page from which the owner governs the system, and add the automated checks on GitHub.
+
+Context: Governor, action ledger and emergency stop exist in the API but have no page. The repository still lacks
+the CI the documents describe.
+
+Decisions already made:
+- The emergency stop is the most important action on the page: always visible, with confirmation and a reason. The
+  stop state is visible from every page.
+- Granting a permission to an agent requires a reason and evidence; suspending and revoking require a reason.
+- Audit and action ledger are read-only. Actions with an uncertain outcome are highlighted.
+- The page clearly says that today no external service is connected.
+
+What to do:
+1. Settings page: stop state and command, agents and permissions with grant, suspend and revoke, policy version
+   history, audit and action ledger with filters.
+2. A notice on every page while the stop is on.
+3. CI on GitHub Actions for every pull request and for main: type check, build, tests and tests on real PostgreSQL.
+
+Constraints: do not change the API; no secrets in the CI configuration.
+
+Verification: typecheck, build and tests; a live walk-through on a test database; the CI must be green on the pull
+request.
+```
+
 ## Outline
 
 To be written when the episode is complete.

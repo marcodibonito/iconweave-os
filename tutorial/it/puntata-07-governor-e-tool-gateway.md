@@ -51,6 +51,37 @@ Vincoli: test prima del codice; prove di concorrenza su PostgreSQL reale; non to
 Verifica: typecheck, build, test e test sul database; riporta l'esito reale e ogni scelta fatta da solo.
 ```
 
+### Prompt 2 — La pagina di governo e i controlli automatici
+
+Origine: attività ricavata dalla sezione 25 della baseline (sezione Governance della dashboard) e dalla decisione D02
+(CI con GitHub Actions). Eseguito da un agente con il modello Opus 5.5.
+
+```text
+Costruisci la pagina da cui il proprietario governa il sistema, e aggiungi i controlli automatici su GitHub.
+
+Contesto: Governor, registro delle azioni e arresto di emergenza esistono nell'API ma non hanno una pagina. Nel
+repository non c'è ancora la CI che i documenti descrivono.
+
+Decisioni già prese:
+- L'arresto di emergenza è l'azione più importante della pagina: sempre visibile, con conferma e motivo. Lo stato
+  dell'arresto si vede da ogni pagina.
+- Concedere un permesso a un agente richiede motivazione ed evidenze; sospendere e revocare richiedono un motivo.
+- Audit e registro delle azioni sono in sola lettura. Le azioni con esito incerto sono in evidenza.
+- La pagina dice con chiarezza che oggi nessun servizio esterno è collegato.
+
+Cosa fare:
+1. Pagina Impostazioni: stato e comando dell'arresto, agenti e permessi con concessione, sospensione e revoca,
+   storia delle versioni della policy, audit e registro delle azioni con filtri.
+2. Un avviso in tutte le pagine quando l'arresto è attivo.
+3. CI su GitHub Actions per ogni pull request e per main: controllo dei tipi, compilazione, test e test su
+   PostgreSQL reale.
+
+Vincoli: non cambiare l'API; nessun segreto nella configurazione della CI.
+
+Verifica: typecheck, build e test; percorso dal vivo su un database di prova; la CI deve risultare verde sulla pull
+request.
+```
+
 ## Scaletta
 
 Da scrivere a puntata conclusa.
