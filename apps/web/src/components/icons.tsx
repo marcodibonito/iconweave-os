@@ -164,3 +164,32 @@ export const BadgeIcon = (props: IconProps) => (
     <path d="M8.2 17c.6-1.9 2-2.9 3.8-2.9s3.2 1 3.8 2.9M10 3.5v2h4v-2" />
   </Svg>
 );
+
+/** Contratti: un foglio con la firma. */
+export const ContractIcon = (props: IconProps) => (
+  <Svg {...props}>
+    <path d="M6 3.5h8.5L19 8v12.5H6z" />
+    <path d="M14 3.5V8h5M9 10h5M9 13h6" />
+    <path d="M9 17.5c1-1.2 1.8-1.2 2.3 0 .5 1 1.2 1 2.2-.3l.8 1h1.2" />
+  </Svg>
+);
+
+/** Abbonamenti: frecce del rinnovo periodico. */
+export const RepeatIcon = (props: IconProps) => (
+  <Svg {...props}>
+    <path d="M17 3.5 20 6.5l-3 3" />
+    <path d="M4 11.5v-1a4 4 0 0 1 4-4h12" />
+    <path d="M7 20.5 4 17.5l3-3" />
+    <path d="M20 12.5v1a4 4 0 0 1-4 4H4" />
+  </Svg>
+);
+
+/** F24: ricevuta con il segno di percentuale. */
+export const TaxIcon = (props: IconProps) => (
+  <Svg {...props}>
+    <path d="M6 3.5h12v17l-2-1.3-2 1.3-2-1.3-2 1.3-2-1.3-2 1.3z" />
+    <path d="m9.5 14.5 5-6" />
+    <circle cx="9.8" cy="9" r="1" />
+    <circle cx="14.2" cy="14" r="1" />
+  </Svg>
+);

@@ -74,7 +74,7 @@ export function ButtonLink({
 
 // ——— Etichetta a pillola ———
 
-export type PillTone = 'high' | 'medium' | 'low' | 'success' | 'warning' | 'neutral' | 'accent';
+export type PillTone = 'high' | 'medium' | 'low' | 'success' | 'warning' | 'neutral' | 'accent' | 'orange' | 'danger';
 
 /** Etichetta a pillola: bordo e testo colorati su fondo trasparente (priorità e stati). */
 export function Pill({ tone = 'neutral', children }: { tone?: PillTone; children: ReactNode }) {
@@ -440,5 +440,41 @@ export function DataList({ items }: { items: ReadonlyArray<{ label: string; valu
         </div>
       ))}
     </dl>
+  );
+}
+
+// ——— Riquadri dei conteggi ———
+
+export interface StatTile {
+  label: string;
+  value: number;
+  /** Riga sotto il numero. */
+  detail?: string;
+  href: string;
+  tone: 'danger' | 'orange' | 'neutral' | 'success';
+  active?: boolean;
+}
+
+/**
+ * Conteggi come riquadri cliccabili (per esempio scadute, in scadenza, aperte): numero grande, etichetta, barra
+ * colorata. Il colore accompagna il testo, non lo sostituisce.
+ */
+export function StatTiles({ items, label }: { items: readonly StatTile[]; label: string }) {
+  const number = (value: number) => new Intl.NumberFormat('it-IT', { useGrouping: 'always' }).format(value);
+  return (
+    <nav className="ui-tiles" aria-label={label}>
+      {items.map((item) => (
+        <Link
+          key={item.label}
+          href={item.href}
+          className={cx('ui-tile', `ui-tile-${item.tone}`, item.value === 0 && 'ui-tile-zero')}
+          aria-current={item.active ? 'page' : undefined}
+        >
+          <span className="ui-tile-value">{number(item.value)}</span>
+          <span className="ui-tile-label">{item.label}</span>
+          {item.detail !== undefined && <span className="ui-tile-detail">{item.detail}</span>}
+        </Link>
+      ))}
+    </nav>
   );
 }

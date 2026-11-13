@@ -1,13 +1,17 @@
 import { type DynamicModule, Module } from '@nestjs/common';
 import { AuthController } from './auth/auth.controller.js';
 import { ClientsModule } from './clients/clients.module.js';
+import { ContractsModule } from './contracts/contracts.module.js';
 import { CoreModule, type CoreOptions } from './core.module.js';
+import { DeadlinesModule } from './deadlines/deadlines.module.js';
 import { HealthController } from './health/health.controller.js';
 import { HealthService } from './health/health.service.js';
 import { LeadsModule } from './leads/leads.module.js';
 import { MeController } from './me/me.controller.js';
 import { OpportunitiesModule } from './opportunities/opportunities.module.js';
+import { SubscriptionsModule } from './subscriptions/subscriptions.module.js';
 import { SuppliersModule } from './suppliers/suppliers.module.js';
+import { TaxPaymentsModule } from './tax-payments/tax-payments.module.js';
 
 export type AppOptions = CoreOptions;
 
@@ -16,7 +20,17 @@ export class AppModule {
   static register(options: AppOptions): DynamicModule {
     return {
       module: AppModule,
-      imports: [CoreModule.register(options), ClientsModule, SuppliersModule, OpportunitiesModule, LeadsModule],
+      imports: [
+        CoreModule.register(options),
+        ClientsModule,
+        SuppliersModule,
+        OpportunitiesModule,
+        LeadsModule,
+        DeadlinesModule,
+        ContractsModule,
+        SubscriptionsModule,
+        TaxPaymentsModule,
+      ],
       controllers: [HealthController, AuthController, MeController],
       providers: [HealthService],
     };

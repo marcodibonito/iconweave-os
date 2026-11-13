@@ -4,17 +4,31 @@ import type { ComponentType, ReactNode } from 'react';
 import {
   CalendarIcon,
   ClientsIcon,
+  ContractIcon,
   DeadlineIcon,
   FunnelIcon,
   HomeIcon,
   InvoiceIcon,
+  RepeatIcon,
   SettingsIcon,
   SupplierIcon,
+  TaxIcon,
 } from './icons';
 import { TodayTile } from './live-header';
 import { IconTile, type Tone } from './ui';
 
-export type Section = 'home' | 'calendario' | 'scadenze' | 'clienti' | 'fornitori' | 'crm' | 'fatture' | 'impostazioni';
+export type Section =
+  | 'home'
+  | 'calendario'
+  | 'scadenze'
+  | 'clienti'
+  | 'fornitori'
+  | 'crm'
+  | 'contratti'
+  | 'abbonamenti'
+  | 'f24'
+  | 'fatture'
+  | 'impostazioni';
 
 interface NavItem {
   key: Section;
@@ -23,16 +37,42 @@ interface NavItem {
   Icon: ComponentType<{ size?: number }>;
 }
 
-/** Voci principali, nell'ordine della barra laterale. */
-export const NAV_ITEMS: readonly NavItem[] = [
-  { key: 'home', href: '/', label: 'Home', Icon: HomeIcon },
-  { key: 'calendario', href: '/calendario', label: 'Calendario', Icon: CalendarIcon },
-  { key: 'scadenze', href: '/scadenze', label: 'Scadenze', Icon: DeadlineIcon },
-  { key: 'clienti', href: '/clienti', label: 'Clienti', Icon: ClientsIcon },
-  { key: 'fornitori', href: '/fornitori', label: 'Fornitori', Icon: SupplierIcon },
-  { key: 'crm', href: '/crm', label: 'CRM', Icon: FunnelIcon },
-  { key: 'fatture', href: '/fatture', label: 'Fatture', Icon: InvoiceIcon },
+/**
+ * Voci principali in tre gruppi, separati da una linea sottile nella barra laterale:
+ * - la giornata: Home, Scadenze (la pagina aperta più spesso), Calendario;
+ * - le persone con cui si lavora: Clienti, Fornitori, CRM;
+ * - i documenti che impegnano l'azienda: Contratti, Abbonamenti, F24, Fatture.
+ */
+export const NAV_GROUPS: ReadonlyArray<{ label: string; items: readonly NavItem[] }> = [
+  {
+    label: 'Giornata',
+    items: [
+      { key: 'home', href: '/', label: 'Home', Icon: HomeIcon },
+      { key: 'scadenze', href: '/scadenze', label: 'Scadenze', Icon: DeadlineIcon },
+      { key: 'calendario', href: '/calendario', label: 'Calendario', Icon: CalendarIcon },
+    ],
+  },
+  {
+    label: 'Anagrafiche e vendite',
+    items: [
+      { key: 'clienti', href: '/clienti', label: 'Clienti', Icon: ClientsIcon },
+      { key: 'fornitori', href: '/fornitori', label: 'Fornitori', Icon: SupplierIcon },
+      { key: 'crm', href: '/crm', label: 'CRM', Icon: FunnelIcon },
+    ],
+  },
+  {
+    label: 'Amministrazione',
+    items: [
+      { key: 'contratti', href: '/contratti', label: 'Contratti', Icon: ContractIcon },
+      { key: 'abbonamenti', href: '/abbonamenti', label: 'Abbonamenti', Icon: RepeatIcon },
+      { key: 'f24', href: '/f24', label: 'F24', Icon: TaxIcon },
+      { key: 'fatture', href: '/fatture', label: 'Fatture', Icon: InvoiceIcon },
+    ],
+  },
 ];
+
+/** Tutte le voci principali, nell'ordine della barra laterale. */
+export const NAV_ITEMS: readonly NavItem[] = NAV_GROUPS.flatMap((group) => group.items);
 
 /** Voce di servizio, separata in fondo alla barra laterale. */
 export const SERVICE_ITEM: NavItem = { key: 'impostazioni', href: '/impostazioni', label: 'Impostazioni', Icon: SettingsIcon };
@@ -100,13 +140,17 @@ export function DashboardShell({ active, header, sidebarFooter, banner, children
           <i />
         </span>
         <nav className="sidebar-panel" aria-label="Sezioni">
-          <ul className="sidebar-list">
-            {NAV_ITEMS.map((item) => (
-              <li key={item.key}>
-                <NavLink item={item} active={item.key === active} />
-              </li>
+          <div className="sidebar-groups">
+            {NAV_GROUPS.map((group) => (
+              <ul key={group.label} className="sidebar-list sidebar-group" aria-label={group.label}>
+                {group.items.map((item) => (
+                  <li key={item.key}>
+                    <NavLink item={item} active={item.key === active} />
+                  </li>
+                ))}
+              </ul>
             ))}
-          </ul>
+          </div>
           <ul className="sidebar-list sidebar-service">
             <li>
               <NavLink item={SERVICE_ITEM} active={active === SERVICE_ITEM.key} />

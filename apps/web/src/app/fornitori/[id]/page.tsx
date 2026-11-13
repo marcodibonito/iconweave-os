@@ -1,13 +1,14 @@
-import type { ListResponse, OpportunityResponse, SupplierResponse } from '@iconweave/contracts';
+import type { ListResponse, OpportunityResponse, SubscriptionResponse, SupplierResponse } from '@iconweave/contracts';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ActionForm, SubmitButton } from '../../../components/form';
-import { BadgeIcon, FunnelIcon, SupplierIcon } from '../../../components/icons';
+import { BadgeIcon, FunnelIcon, PlusIcon, RepeatIcon, SupplierIcon } from '../../../components/icons';
 import { ButtonLink, Card, type Column, DataList, DataTable, EmptyState, IconTile, Notice, PageHeader, Pill } from '../../../components/ui';
 import { WorkPage } from '../../../components/work-page';
 import { apiGet } from '../../../lib/api-data';
 import { OPPORTUNITY_STAGE, outcomeMessage, SUPPLIER_KIND, SUPPLIER_STATUS } from '../../../lib/crm-labels';
-import { formatDay, formatOptionalAmount } from '../../../lib/format';
+import { SUBSCRIPTION_PERIOD, SUBSCRIPTION_STATUS } from '../../../lib/accounting-labels';
+import { formatAmount, formatDate, formatDay, formatOptionalAmount } from '../../../lib/format';
 import type { SearchParams } from '../../../lib/list-params';
 import { clientNames } from '../../../lib/lookups';
 import { requireOwner } from '../../../lib/session';
@@ -88,6 +89,21 @@ export default async function SupplierPage({ params, searchParams }: { params: P
             <AgentOpportunities agentId={supplier.id} />
           </Card>
         )}
+        {!agent && (
+          <Card
+            title="Abbonamenti acquistati"
+            className="span-7"
+            action={
+              supplier.status === 'active' ? (
+                <ButtonLink href={`/abbonamenti/nuovo?verso=purchased&fornitore=${encodeURIComponent(supplier.id)}`} size="sm">
+                  <PlusIcon size={16} /> Nuovo abbonamento
+                </ButtonLink>
+              ) : undefined
+            }
+          >
+            <SupplierSubscriptions supplierId={supplier.id} />
+          </Card>
+        )}
       </div>
     </WorkPage>
   );
@@ -119,4 +135,31 @@ async function AgentOpportunities({ agentId }: { agentId: string }) {
     { header: 'Valore stimato', numeric: true, cell: (o) => formatOptionalAmount(o.estimatedValue, o.currency) },
   ];
   return <DataTable caption="Trattative dell'agente" rows={result.data.items} columns={columns} rowKey={(o) => o.id} />;
+}
+
+async function SupplierSubscriptions({ supplierId }: { supplierId: string }) {
+  const result = await apiGet<ListResponse<SubscriptionResponse>>(`/subscriptions?supplierId=${encodeURIComponent(supplierId)}&limit=${OPPORTUNITY_LIMIT}`);
+  if (result.kind !== 'ok') return <Notice tone="error">Abbonamenti non disponibili: servizio non raggiungibile.</Notice>;
+  if (result.data.items.length === 0) {
+    return (
+      <EmptyState icon={<RepeatIcon size={26} />} title="Nessun abbonamento">
+        I servizi che paghi periodicamente a questo fornitore compaiono qui, con il prossimo rinnovo.
+      </EmptyState>
+    );
+  }
+  const columns: ReadonlyArray<Column<SubscriptionResponse>> = [
+    {
+      header: 'Servizio',
+      primary: true,
+      cell: (s) => (
+        <Link href={`/abbonamenti/${s.id}`} className="ui-row-link">
+          {s.serviceName}
+        </Link>
+      ),
+    },
+    { header: 'Canone', numeric: true, cell: (s) => `${formatAmount(s.amount, s.currency)} · ${SUBSCRIPTION_PERIOD[s.period].toLowerCase()}` },
+    { header: 'Prossimo rinnovo', cell: (s) => (s.status === 'cancelled' ? '—' : formatDate(s.nextRenewalOn)) },
+    { header: 'Stato', cell: (s) => <Pill tone={SUBSCRIPTION_STATUS[s.status].tone}>{SUBSCRIPTION_STATUS[s.status].label}</Pill> },
+  ];
+  return <DataTable caption="Abbonamenti acquistati dal fornitore" rows={result.data.items} columns={columns} rowKey={(s) => s.id} />;
 }

@@ -22,6 +22,11 @@ su decisione presa in revisione:
   motivo.
 - **Partita IVA del fornitore unica** dentro l'azienda, come per i clienti.
 
+La migrazione `0004_scadenze_generate.sql` ha poi cambiato lo scadenzario: l'indice che impedisce i doppioni
+(`deadlines_origin_uq`) non conta più le scadenze annullate, così una data riportata al valore iniziale non va in
+errore; in più tabella e identificativo di origine vanno indicati insieme, una scadenza manuale non ha origine e
+l'evidenza di chiusura non può essere vuota.
+
 Fanno fede le migrazioni in `packages/database/drizzle/`.
 
 ## 1. Regole comuni a tutte le tabelle

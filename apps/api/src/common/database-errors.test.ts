@@ -15,6 +15,9 @@ describe('traduzione degli errori del database', () => {
     expect(supplier).toMatchObject({ field: 'vatNumber' });
     expect(supplier?.message).toMatch(/fornitore/);
     expect(translateDatabaseError(wrapped('23505', 'client_contacts_primary_uq'))?.field).toBe('isPrimary');
+    const contract = translateDatabaseError(wrapped('23505', 'contracts_organization_id_code_key'));
+    expect(contract).toMatchObject({ field: 'code', status: 409 });
+    expect(contract?.message).toMatch(/codice/);
   });
 
   it('doppione su un vincolo non censito ⇒ 409 senza campo', () => {

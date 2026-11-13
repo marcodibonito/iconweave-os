@@ -110,3 +110,13 @@ export function shiftMonth(year: number, month: number, delta: number): { year: 
 export function isoDate(parts: Pick<ZonedParts, 'year' | 'month' | 'day'>): string {
   return `${parts.year}-${pad(parts.month)}-${pad(parts.day)}`;
 }
+
+/** Giorno segnato nel calendario: punto sotto il numero; con `href` il giorno è un collegamento. */
+export interface DayMark {
+  iso: string;
+  /** Colore del punto: scaduta (rosa), in scadenza (arancione), aperta (viola). */
+  tone: 'overdue' | 'due' | 'open';
+  href?: string;
+  /** Descrizione accessibile, per esempio "2 scadenze aperte". */
+  label?: string;
+}

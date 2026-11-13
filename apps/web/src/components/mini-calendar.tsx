@@ -1,15 +1,21 @@
 'use client';
 
+import Link from 'next/link';
 import { useState } from 'react';
-import { isoDate, monthGrid, monthLabel, shiftMonth, WEEKDAY_INITIALS, zonedParts } from '../lib/calendar';
+import { type DayMark, isoDate, monthGrid, monthLabel, shiftMonth, WEEKDAY_INITIALS, zonedParts } from '../lib/calendar';
 import { ChevronLeftIcon, ChevronRightIcon } from './icons';
 import { useNow } from './use-now';
 
+export type { DayMark } from '../lib/calendar';
+
+const MARK_CLASS: Record<DayMark['tone'], string> = { overdue: 'cal-overdue', due: 'cal-due', open: '' };
+
 /**
  * Mese con il giorno di oggi evidenziato e frecce per cambiare mese.
- * `marked` sono le date ISO con un evento (punto viola sotto il giorno): oggi solo nell'anteprima.
+ * `marks` sono i giorni con qualcosa da fare (punto sotto il giorno).
  */
-export function MiniCalendar({ marked = [] }: { marked?: readonly string[] }) {
+export function MiniCalendar({ marks = [] }: { marks?: readonly DayMark[] }) {
+  const byDay = new Map(marks.map((mark) => [mark.iso, mark]));
   const today = zonedParts(useNow());
   const [offset, setOffset] = useState(0);
   const { year, month } = shiftMonth(today.year, today.month, offset);
@@ -44,14 +50,28 @@ export function MiniCalendar({ marked = [] }: { marked?: readonly string[] }) {
             <tr key={week[0]?.iso}>
               {week.map((day) => {
                 const isToday = day.iso === todayIso;
-                const classes = ['cal-day', !day.inMonth && 'cal-out', isToday && 'cal-today', marked.includes(day.iso) && 'cal-marked']
+                const mark = byDay.get(day.iso);
+                const classes = ['cal-day', !day.inMonth && 'cal-out', isToday && 'cal-today', mark && 'cal-marked', mark && MARK_CLASS[mark.tone]]
                   .filter(Boolean)
                   .join(' ');
                 return (
                   <td key={day.iso}>
-                    <span className={classes} aria-current={isToday ? 'date' : undefined}>
-                      {day.day}
-                    </span>
+                    {mark?.href ? (
+                      <Link
+                        href={mark.href}
+                        className={classes}
+                        aria-current={isToday ? 'date' : undefined}
+                        aria-label={`${day.day}${mark.label ? `: ${mark.label}` : ''}`}
+                        title={mark.label}
+                      >
+                        {day.day}
+                      </Link>
+                    ) : (
+                      <span className={classes} aria-current={isToday ? 'date' : undefined}>
+                        {day.day}
+                        {mark?.label && <span className="sr-only">: {mark.label}</span>}
+                      </span>
+                    )}
                   </td>
                 );
               })}

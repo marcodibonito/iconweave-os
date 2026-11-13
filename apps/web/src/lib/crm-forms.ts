@@ -67,7 +67,7 @@ const amount = (form: FormData, name: string): string => normalizeAmountInput(te
 /** Messaggio dello schema per gli importi sostituito con uno adatto a chi scrive in formato italiano. */
 export const AMOUNT_MESSAGE = 'Importo non valido: per esempio 1.250,00 (al massimo 2 decimali, non negativo)';
 
-const AMOUNT_FIELDS = ['amount', 'estimatedValue', 'opportunity.estimatedValue'];
+const AMOUNT_FIELDS = ['amount', 'estimatedValue', 'opportunity.estimatedValue', 'totalAmount'];
 
 /**
  * Controlla l'input con lo schema dei contratti: `null` se va bene, altrimenti lo stato con gli errori di campo.

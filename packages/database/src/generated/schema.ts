@@ -555,46 +555,6 @@ export const commissionPayments = pgTable("commission_payments", {
 	check("commission_payments_amount_check", sql`amount > (0)::numeric`),
 ]);
 
-export const deadlines = pgTable("deadlines", {
-	id: uuid().defaultRandom().primaryKey().notNull(),
-	organizationId: uuid("organization_id").notNull(),
-	kind: text().notNull(),
-	title: text().notNull(),
-	dueOn: date("due_on").notNull(),
-	originTable: text("origin_table"),
-	originId: uuid("origin_id"),
-	ownerUserId: uuid("owner_user_id"),
-	noticeDays: integer("notice_days").default(7).notNull(),
-	status: text().default('open').notNull(),
-	closedAt: timestamp("closed_at", { withTimezone: true, mode: 'string' }),
-	closedBy: uuid("closed_by"),
-	closureEvidence: text("closure_evidence"),
-	calendarEventRef: text("calendar_event_ref"),
-	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
-	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
-}, (table) => [
-	index("deadlines_due_idx").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.status.asc().nullsLast().op("text_ops"), table.dueOn.asc().nullsLast().op("text_ops")),
-	uniqueIndex("deadlines_origin_uq").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.kind.asc().nullsLast().op("uuid_ops"), table.originTable.asc().nullsLast().op("date_ops"), table.originId.asc().nullsLast().op("text_ops"), table.dueOn.asc().nullsLast().op("text_ops")).where(sql`(origin_id IS NOT NULL)`),
-	foreignKey({
-			columns: [table.organizationId],
-			foreignColumns: [organizations.id],
-			name: "deadlines_organization_id_fkey"
-		}),
-	foreignKey({
-			columns: [table.organizationId, table.ownerUserId],
-			foreignColumns: [users.organizationId, users.id],
-			name: "deadlines_owner_user_id_fkey"
-		}),
-	foreignKey({
-			columns: [table.organizationId, table.closedBy],
-			foreignColumns: [users.organizationId, users.id],
-			name: "deadlines_closed_by_fkey"
-		}),
-	check("deadlines_kind_check", sql`kind = ANY (ARRAY['contract_renewal'::text, 'subscription_renewal'::text, 'invoice_collection'::text, 'supplier_payment'::text, 'commission_payment'::text, 'f24'::text, 'tax'::text, 'manual'::text])`),
-	check("deadlines_status_check", sql`status = ANY (ARRAY['open'::text, 'closed'::text, 'cancelled'::text])`),
-	check("deadlines_check", sql`(status <> 'closed'::text) OR ((closed_at IS NOT NULL) AND (closure_evidence IS NOT NULL))`),
-]);
-
 export const taxPayments = pgTable("tax_payments", {
 	id: uuid().defaultRandom().primaryKey().notNull(),
 	organizationId: uuid("organization_id").notNull(),
@@ -634,6 +594,49 @@ export const taxPayments = pgTable("tax_payments", {
 	check("tax_payments_status_check", sql`status = ANY (ARRAY['draft'::text, 'to_pay'::text, 'paid'::text, 'cancelled'::text])`),
 	check("tax_payments_check", sql`(status <> 'paid'::text) OR ((paid_on IS NOT NULL) AND (receipt_ref IS NOT NULL) AND (confirmed_by IS NOT NULL))`),
 	check("tax_payments_check1", sql`(source <> 'email'::text) OR (source_ref IS NOT NULL)`),
+]);
+
+export const deadlines = pgTable("deadlines", {
+	id: uuid().defaultRandom().primaryKey().notNull(),
+	organizationId: uuid("organization_id").notNull(),
+	kind: text().notNull(),
+	title: text().notNull(),
+	dueOn: date("due_on").notNull(),
+	originTable: text("origin_table"),
+	originId: uuid("origin_id"),
+	ownerUserId: uuid("owner_user_id"),
+	noticeDays: integer("notice_days").default(7).notNull(),
+	status: text().default('open').notNull(),
+	closedAt: timestamp("closed_at", { withTimezone: true, mode: 'string' }),
+	closedBy: uuid("closed_by"),
+	closureEvidence: text("closure_evidence"),
+	calendarEventRef: text("calendar_event_ref"),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+}, (table) => [
+	index("deadlines_due_idx").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.status.asc().nullsLast().op("uuid_ops"), table.dueOn.asc().nullsLast().op("text_ops")),
+	uniqueIndex("deadlines_origin_uq").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.kind.asc().nullsLast().op("date_ops"), table.originTable.asc().nullsLast().op("uuid_ops"), table.originId.asc().nullsLast().op("text_ops"), table.dueOn.asc().nullsLast().op("uuid_ops")).where(sql`((origin_id IS NOT NULL) AND (status <> 'cancelled'::text))`),
+	foreignKey({
+			columns: [table.organizationId],
+			foreignColumns: [organizations.id],
+			name: "deadlines_organization_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId, table.ownerUserId],
+			foreignColumns: [users.organizationId, users.id],
+			name: "deadlines_owner_user_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId, table.closedBy],
+			foreignColumns: [users.organizationId, users.id],
+			name: "deadlines_closed_by_fkey"
+		}),
+	check("deadlines_kind_check", sql`kind = ANY (ARRAY['contract_renewal'::text, 'subscription_renewal'::text, 'invoice_collection'::text, 'supplier_payment'::text, 'commission_payment'::text, 'f24'::text, 'tax'::text, 'manual'::text])`),
+	check("deadlines_status_check", sql`status = ANY (ARRAY['open'::text, 'closed'::text, 'cancelled'::text])`),
+	check("deadlines_check", sql`(status <> 'closed'::text) OR ((closed_at IS NOT NULL) AND (closure_evidence IS NOT NULL))`),
+	check("deadlines_origin_pair_ck", sql`(origin_table IS NULL) = (origin_id IS NULL)`),
+	check("deadlines_manual_origin_ck", sql`(kind <> 'manual'::text) OR (origin_id IS NULL)`),
+	check("deadlines_closure_evidence_ck", sql`(status <> 'closed'::text) OR (btrim(COALESCE(closure_evidence, ''::text)) <> ''::text)`),
 ]);
 
 export const ownerSessions = pgTable("owner_sessions", {

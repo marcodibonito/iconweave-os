@@ -120,4 +120,14 @@ export class SuppliersService {
     if (row.kind !== 'sales_agent') throw invalidReference(field, 'Il fornitore indicato non è un agente di vendita.');
     if (row.status !== 'active') throw invalidReference(field, 'L\'agente di vendita indicato è disattivato.');
   }
+
+  /** Fornitore indicato in un abbonamento acquistato: dell'azienda e attivo; altrimenti 422. */
+  async requireActive(executor: Executor, owner: OwnerContext, id: string, field = 'supplierId') {
+    const [row] = await executor
+      .select({ status: suppliers.status })
+      .from(suppliers)
+      .where(and(eq(suppliers.id, id), eq(suppliers.organizationId, owner.organizationId)));
+    if (!row) throw invalidReference(field, 'Il fornitore indicato non esiste.');
+    if (row.status !== 'active') throw invalidReference(field, 'Il fornitore indicato è disattivato.');
+  }
 }
