@@ -112,6 +112,30 @@ Verifica: typecheck, build e test; poi prova nel browser con API e interfaccia s
 caricati nel database di sviluppo solo se li togli alla fine. Riporta l'esito reale.
 ```
 
+### Prompt 4 — Dalla scadenza alla fattura
+
+Origine: mancanze segnalate dall'agente alla consegna del Prompt 3 e decise in revisione. Eseguito da un agente con
+il modello Opus 5.5.
+
+```text
+Chiudi tre mancanze emerse costruendo la pagina delle fatture.
+
+Contesto: la regola è che ogni scadenza porta al record da cui nasce. Le scadenze nate dalle rate hanno come origine
+la rata, non la fattura, quindi dallo scadenzario non si arriva al documento.
+
+Cosa fare:
+1. L'API delle scadenze restituisce, per quelle nate da una rata, anche l'identificativo della fattura; lo
+   scadenzario, la Home e il calendario portano alla scheda della fattura. Nessuna modifica allo schema se basta una
+   lettura in più.
+2. Nel titolo di queste scadenze una nota di credito si chiama nota di credito, non fattura. Vale per le scadenze
+   nuove e per quelle rigenerate dall'importazione; non riscrivere a mano quelle esistenti.
+3. La ricerca delle fatture trova anche per nome della controparte, non solo per numero.
+
+Vincoli: prove prima del codice; isolamento tra aziende invariato; nessuna chiamata al servizio vero.
+
+Verifica: typecheck, build, test e test sul database, con l'esito reale.
+```
+
 ## Scaletta
 
 Da scrivere a puntata conclusa.
