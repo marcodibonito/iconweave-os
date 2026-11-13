@@ -50,6 +50,54 @@ i pagamenti delle provvigioni finché cadenza e soglie non sono decise; segnala 
 Verifica: typecheck, build, test e test sul database; riporta l'esito reale.
 ```
 
+### Prompt 2 — Ordine stabile degli elenchi
+
+Origine: difetto trovato in revisione rieseguendo le prove (una falliva solo ogni tanto). Eseguito da un agente con
+il modello Opus 5.5.
+
+```text
+Una prova dell'API fallisce a caso: due pagamenti dello stesso giorno tornano in ordine diverso da una volta
+all'altra.
+
+Cosa fare:
+1. Correggi la causa, non la prova: ogni elenco delle provvigioni deve avere un ordine totale, con uno spareggio su
+   una chiave unica.
+2. Controlla allo stesso modo tutti gli altri elenchi, anche quelli che oggi passano.
+3. Scrivi prove in cui l'ordine dipende dai dati e non dal caso.
+
+Verifica: le prove sul database tre volte di fila, più typecheck, build e test. Riporta l'esito di ogni esecuzione.
+```
+
+### Prompt 3 — La pagina delle provvigioni
+
+Origine: attività ricavata dal passo 6 dell'ordine di sviluppo in `CLAUDE.md` e da `docs/design/stile-dashboard.md`.
+Eseguito da un agente con il modello Opus 5.5.
+
+```text
+Costruisci la sezione Provvigioni dell'interfaccia sopra l'API appena scritta.
+
+Contesto: l'API espone accordi, maturato con riepilogo per agente, anomalie, esami delle note di credito e
+pagamenti registrati. L'interfaccia non calcola nulla: chiede e mostra. Le pagine di contratti, scadenze e fatture
+sono il modello da seguire.
+
+Cosa fare:
+1. `/provvigioni`: riepilogo per agente (maturato, liquidabile, pagato, stornato, residuo) e l'elenco delle righe
+   con filtri; ogni riga porta alla sua origine: fattura, rata o contratto.
+2. Accordi: elenco, inserimento, modifica dei soli campi ammessi, chiusura con conferma. L'agente si sceglie tra i
+   fornitori di tipo agente di vendita; se non ce ne sono, la pagina lo dice e porta ai fornitori.
+3. Cose da esaminare, in evidenza: note di credito in attesa (storno totale o parziale, oppure "nessun effetto" con
+   motivo) e righe con anomalia.
+4. Pagamenti: elenco e registrazione di un pagamento già fatto, con data, importo, prova e righe coperte. La pagina
+   dice chiaramente che il sistema registra, non paga.
+5. Voce nel menu, scheda nella Home se ci sono dati, rimandi dalla scheda del fornitore agente.
+
+Vincoli: nessun dato inventato; importi come arrivano dall'API, mai ricalcolati; un residuo negativo si mostra come
+somma che l'agente deve restituire; conferma per ciò che non si annulla; testi in italiano; nessuna libreria nuova;
+non toccare API, worker né database: se manca qualcosa, segnalalo.
+
+Verifica: typecheck, build e test; prova nel browser su un database usa e getta, mai su quello di sviluppo.
+```
+
 ## Scaletta
 
 Da scrivere a puntata conclusa.

@@ -51,6 +51,55 @@ commission payments until frequency and thresholds are decided; report every rul
 Verification: typecheck, build, tests and database tests; report the real outcome.
 ```
 
+### Prompt 2 — Stable ordering of lists
+
+Origin: defect found in review by re-running the tests (one failed only now and then). Carried out by an agent
+running the Opus 5.5 model.
+
+```text
+An API test fails at random: two payments made on the same day come back in a different order from one run to the
+next.
+
+What to do:
+1. Fix the cause, not the test: every commission list must have a total order, with a tie-break on a unique key.
+2. Check all the other lists the same way, including those that pass today.
+3. Write tests where the order depends on the data and not on chance.
+
+Verification: the database tests three times in a row, plus typecheck, build and tests. Report the outcome of each
+run.
+```
+
+### Prompt 3 — The commissions page
+
+Origin: task derived from step 6 of the development order in `CLAUDE.md` and from `docs/design/stile-dashboard.md`.
+Carried out by an agent running the Opus 5.5 model.
+
+```text
+Build the Commissions section of the interface on top of the API just written.
+
+Context: the API exposes agreements, accruals with a summary per agent, anomalies, credit note reviews and recorded
+payments. The interface computes nothing: it asks and shows. The contracts, deadlines and invoices pages are the
+model to follow.
+
+What to do:
+1. `/provvigioni`: summary per agent (accrued, payable, paid, reversed, open balance) and the list of rows with
+   filters; every row leads to its origin: invoice, instalment or contract.
+2. Agreements: list, creation, editing of the allowed fields only, ending with confirmation. The agent is chosen
+   among suppliers of the sales agent kind; if there are none, the page says so and links to suppliers.
+3. Things to review, highlighted: pending credit notes (full or partial reversal, or "no effect" with a reason) and
+   rows with an anomaly.
+4. Payments: list and recording of a payment already made, with date, amount, proof and rows covered. The page says
+   clearly that the system records, it does not pay.
+5. Menu entry, Home card if there is data, links from the agent supplier's record.
+
+Constraints: no invented data; amounts as they come from the API, never recomputed; a negative balance is shown as
+an amount the agent must give back; confirmation for what cannot be undone; Italian texts; no new library; do not
+touch the API, the worker or the database: if something is missing, report it.
+
+Verification: typecheck, build and tests; try it in the browser on a throwaway database, never on the development
+one.
+```
+
 ## Outline
 
 To be written when the episode is complete.
