@@ -335,9 +335,23 @@ nostro. Ogni riga è una rata, pagata o ancora da pagare: così la tabella copre
 Il sistema non scrive mai in Fatture in Cloud e non esegue pagamenti. Una riga che sparisce da Fatture in Cloud non
 viene cancellata: riceve una data in `removed_at` ed esce dai calcoli.
 
-Da verificare nello Sprint 0 sull'account reale: che l'API di Fatture in Cloud esponga, per fatture emesse e
-ricevute, l'elenco delle rate con importo, scadenza, stato e data di pagamento, e con un identificativo stabile. Il
-tracciato è costruito su questa ipotesi.
+Verificato sulla documentazione ufficiale di Fatture in Cloud il 13 novembre 2026, non ancora provato sull'account
+reale:
+
+- Ogni fattura, emessa o ricevuta, ha un elenco `payments_list`. Ogni voce ha `id`, `amount`, `due_date`,
+  `paid_date` (solo se pagata), `status` e il conto di pagamento. Gli stati sono `not_paid`, `paid` e `reversed`:
+  gli stessi di `invoice_payments.status`.
+- `payments_list` arriva solo chiedendo i dati completi del documento (`fieldset=detailed`).
+- Gli elenchi sono paginati, al massimo 100 documenti per pagina, con ordinamento e filtro.
+- Gli importi arrivano come numeri: vanno convertiti in decimali esatti all'importazione.
+- Limiti: 300 richieste ogni 5 minuti e 1.000 all'ora per azienda, 40.000 al mese. Oltre il limite l'API risponde
+  con l'attesa da rispettare.
+- Accesso: per un'applicazione privata basta un token creato a mano dall'account, con i soli permessi di lettura
+  scelti dal proprietario. Il token non scade e si può revocare. Per il SaaS servirà invece OAuth.
+- Permessi di lettura necessari: fatture emesse, note di credito emesse, documenti ricevuti, clienti, fornitori.
+
+Resta da provare sull'account reale: che l'`id` di una rata resti lo stesso quando la fattura viene modificata, e
+se esiste un filtro per leggere solo i documenti cambiati dall'ultima importazione.
 
 Effetti sulle altre parti:
 
