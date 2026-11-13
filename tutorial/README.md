@@ -1,6 +1,7 @@
 # Tutorial: come nasce Iconweave OS
 
-Materiale per una serie di video YouTube che racconta lo sviluppo del progetto, passo dopo passo.
+Materiale per una serie di video YouTube che racconta lo sviluppo del software, passo dopo passo. La serie parte
+dalle fondamenta del codice: il lavoro preparatorio su documenti, repository e tutorial non ne fa parte.
 Ogni puntata dura circa dieci minuti e raggruppa più prompt.
 
 ## Come è organizzata
@@ -27,9 +28,8 @@ Il prompt ottimizzato si scrive **prima** di eseguire l'operazione, non dopo. La
 
 | N. | Titolo | Italiano | Inglese | Stato |
 | --- | --- | --- | --- | --- |
-| 1 | Il repository, le regole e la struttura | [it](it/puntata-01-repository-e-struttura.md) | [en](en/episode-01-repository-and-structure.md) | Scritta |
-| 2 | Le tre applicazioni: Next.js, NestJS e worker | — | — | Da fare |
-| 3 | Il database e le tabelle di contabilità e CRM | — | — | Da fare |
-| 4 | L'accesso del proprietario | — | — | Da fare |
+| 1 | Le fondamenta: struttura e applicazioni | [it](it/puntata-01-le-fondamenta.md) | [en](en/episode-01-the-foundations.md) | In lavorazione |
+| 2 | Il database e le tabelle di contabilità e CRM | — | — | Da fare |
+| 3 | L'accesso del proprietario | — | — | Da fare |
 
 L'elenco delle puntate successive segue l'ordine dei passi di sviluppo e si aggiorna man mano.

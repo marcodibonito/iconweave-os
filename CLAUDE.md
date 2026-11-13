@@ -33,6 +33,8 @@ in inglese: ogni puntata esiste nelle due lingue).
   a punti con i tempi e testo completo da leggere.
 - **Dati reali ammessi**: nomi e importi reali possono comparire nei testi; a renderli illeggibili nei video pensa il
   proprietario.
+- **La serie racconta lo sviluppo del software**, a partire dalle fondamenta del codice. Il lavoro su documenti,
+  repository e tutorial non diventa una puntata e non richiede un prompt nel tutorial.
 - L'indice delle puntate è `tutorial/README.md`: aggiornalo a ogni puntata nuova.
 
 ## Regole non negoziabili (non chiederle, applicale)
