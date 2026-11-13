@@ -42,6 +42,31 @@ Verifica: typecheck, build e test; poi confronta la pagina di anteprima con l'im
 Risultato atteso: accostate, l'anteprima e l'immagine si riconoscono come la stessa interfaccia.
 ```
 
+### Prompt 2 — Larghezza piena, barra laterale a sinistra, tutto più piccolo del 15%
+
+Origine: richiesta del proprietario dopo aver usato le pagine ("lo stile deve essere a tutta larghezza, la barra
+laterale deve stare a sinistra, ridimensiona tutto di un 15%"). Eseguito da un agente con il modello Opus 5.5.
+
+```text
+Ritocca la struttura della dashboard in tre punti, senza cambiare colori, componenti o funzioni.
+
+Cosa cambiare:
+1. Larghezza piena: il contenuto occupa tutta la larghezza della finestra, senza una colonna centrata con margini
+   vuoti ai lati.
+2. Barra laterale a sinistra: ancorata al bordo sinistro della finestra, per tutta l'altezza, ferma mentre il
+   contenuto scorre.
+3. Tutto più piccolo del 15%: caratteri, spazi, raggi, icone e schede ridotti in proporzione, intervenendo sulle
+   variabili condivise e non pagina per pagina.
+
+Vincoli:
+- Il testo più piccolo resta leggibile: nessun testo sotto i 12 px e contrasto invariato.
+- Su schermi molto larghi le righe di testo non diventano illeggibili: le schede si dispongono su più colonne.
+- Su schermi stretti resta tutto utilizzabile, senza scorrimento orizzontale.
+- La pagina di accesso resta una scheda centrata.
+
+Verifica: typecheck, build e test; poi confronta prima e dopo sulla pagina di anteprima a 1440, 1100 e 380 px.
+```
+
 ## Scaletta
 
 | Tempo | Cosa mostrare | Punto da dire |
@@ -110,6 +135,22 @@ ore, le icone della barra in basso sono lineari. Sono differenze piccole, e sape
 Una differenza è voluta. Il grigio delle scritte più piccole, copiato dall'immagine, si leggeva male sulle schede.
 L'agente lo ha schiarito e lo ha segnalato, e la regola nel documento è stata aggiornata. Uguale al riferimento non
 vuol dire copiarne anche i difetti.
+
+**Dopo l'uso: tre ritocchi (aggiunta)**
+
+Qualche puntata dopo, usando le pagine vere, il proprietario ha chiesto tre ritocchi: contenuto a tutta larghezza,
+barra laterale attaccata al bordo sinistro, e tutto più piccolo del quindici per cento.
+
+L'ultimo è quello interessante. Ridurre tutto del quindici per cento potrebbe voler dire ritoccare centinaia di
+misure. Invece l'agente ha introdotto un solo valore, un fattore di scala, da cui dipendono caratteri, spazi, raggi
+e icone. Domani il proprietario vuole il dieci per cento, o il venti? Si cambia un numero.
+
+Ci sono però dei limiti che la scala non può superare: nessun testo sotto i dodici pixel, e sui telefoni i campi dei
+moduli restano a sedici, altrimenti il telefono ingrandisce la pagina a ogni tocco. Un numero unico è comodo, ma la
+leggibilità ha le sue soglie.
+
+E c'è una conseguenza della larghezza piena: su uno schermo molto largo una riga di testo lunga quanto lo schermo
+non si legge. Per questo i moduli hanno una larghezza massima, e le schede si dispongono su più colonne.
 
 **Chiusura (9:30–10:00)**
 
