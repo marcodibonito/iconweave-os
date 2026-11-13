@@ -6,7 +6,7 @@ export { schema };
 // Operatori di Drizzle riesportati: API e worker usano la stessa versione del pacchetto database.
 export { and, asc, count, desc, eq, gt, gte, ilike, inArray, isNull, lt, lte, max, ne, or, sql, type SQL } from 'drizzle-orm';
 export type { AnyPgColumn } from 'drizzle-orm/pg-core';
-export { seedOwner, type OwnerSeed, type OwnerSeedResult } from './seed.js';
+export { seedOwner, SYSTEM_AGENTS, type OwnerSeed, type OwnerSeedResult } from './seed.js';
 
 /** Apre una connessione al database con lo schema tipizzato. Chi la apre la chiude con `close()`. */
 export function createDatabase(url: string, options: { max?: number } = {}) {
