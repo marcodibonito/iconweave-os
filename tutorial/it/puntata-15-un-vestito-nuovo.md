@@ -2,8 +2,6 @@
 
 Durata prevista: circa 10 minuti.
 
-Stato: in scrittura. Scaletta e testo completo si scrivono a lavoro concluso.
-
 ## Obiettivo
 
 Alla fine della puntata l'interfaccia ha lo stile della nuova immagine di riferimento, chiaro e verde, su tutte le
@@ -119,3 +117,84 @@ Vincoli: dalle variabili, non regola per regola; nessun colore scritto a mano.
 
 Verifica: guarda l'anteprima dello stile nel browser e riferisci dove hai tolto, cosa hai lasciato e perché.
 ```
+
+## Scaletta
+
+| Tempo | Cosa mostrare | Punto da dire |
+| --- | --- | --- |
+| 0:00–0:50 | L'interfaccia scura accanto alla nuova immagine | Cambia tutto ciò che si vede, niente di ciò che fa |
+| 0:50–2:10 | L'immagine, i due colori, la tabella «nell'immagine / da noi» | Un'immagine non è una specifica: va tradotta |
+| 2:10–3:30 | Prompt 1: le decisioni, il bianco sul verde | Uguale non vuol dire illeggibile |
+| 3:30–4:40 | Le quattro illustrazioni generate, il costo | Un tetto di spesa, e si resta molto sotto |
+| 4:40–6:30 | La Home nuova accanto all'immagine, blocco per blocco; le altre pagine | Variabili e componenti condivisi: si cambia in un punto |
+| 6:30–7:40 | Prompt 2: la linea nella fascia, l'ingrandimento prima e dopo | Un difetto di mezzo punto ha una causa precisa |
+| 7:40–9:10 | Prompt 3 e 4: riquadri più piccoli, niente contorni, cosa resta | «Tutti» va capito, e le eccezioni vanno dette |
+| 9:10–10:00 | Le differenze rimaste, la prova dei contrasti | Lo stile ha le sue prove, come il resto |
+
+## Testo completo
+
+**Apertura (0:00–0:50)**
+
+Ciao, bentornato. Per quattordici puntate l'interfaccia è stata scura e viola. Oggi cambia vestito: chiara, verde,
+con un'impaginazione diversa. È una puntata diversa dalle altre, perché non cambia una sola regola del sistema.
+Cambia tutto quello che si vede.
+
+**Tradurre un'immagine (0:50–2:10)**
+
+Parto da un'immagine che mi piace e da due colori. La richiesta è: uguale. Ma l'immagine è di un altro prodotto: ha
+notifiche, incarichi, un invito a passare alla versione a pagamento. Noi abbiamo scadenze, fatture, approvazioni.
+
+Quindi il primo lavoro è una tabella: a sinistra cosa c'è nell'immagine, a destra cosa ci mettiamo noi. Le tre schede
+in alto diventano i tre gruppi del menu. Il blocco pubblicitario diventa quello delle approvazioni in attesa. E dove
+l'immagine ha un contenuto che non abbiamo, non si inventa niente: è una regola del progetto dalla prima puntata.
+
+**Uguale, ma leggibile (2:10–3:30)**
+
+Nel prompt c'è una decisione che va contro la richiesta. Nell'immagine i testi sul colore pieno sono bianchi. Sul mio
+verde, il bianco ha un contrasto di meno di tre a uno: troppo poco. Quindi sui fondi verdi i testi sono verde molto
+scuro. E non è un'opinione: c'è una prova che calcola il contrasto di ogni coppia di colori usata per i testi, e
+fallisce se una scende sotto la soglia.
+
+Anche il commutatore tra chiaro e scuro dell'immagine non c'è: il tema è uno, e un comando finto non serve a niente.
+
+**Le illustrazioni (3:30–4:40)**
+
+I riquadri delle funzioni principali hanno un'illustrazione. Le ho fatte generare: quattro immagini nello stesso
+stile a contorno, con i miei due colori. Avevo dato un tetto di cinque euro. Sono costate una sessantina di
+centesimi.
+
+Un dettaglio: quella della scheda verde è fatta di soli contorni scuri su bianco. In pagina il bianco prende il
+colore della scheda, e restano le linee.
+
+**Blocco per blocco (4:40–6:30)**
+
+Ecco la Home, accanto all'immagine. Il pannello chiaro, la fascia curva con le icone, il saluto grande, i riquadri,
+le tre righe di schede. I dati sono veri: quante scadenze, quali trattative, quante fatture pagate.
+
+E le altre pagine? Hanno cambiato aspetto senza essere riscritte, perché colori, angoli e ombre stanno in poche
+variabili e in componenti condivisi. È il lavoro noioso della puntata quattro che torna utile oggi.
+
+**Mezzo punto (6:30–7:40)**
+
+Guardo il risultato e vedo una linea chiara nella fascia del menu. Mando una foto. La causa è precisa: la fascia è
+fatta di tre pezzi dello stesso colore, e dove due pezzi si toccano il browser lascia una fessura di mezzo punto.
+
+Il prompt non dice "togli la linea": dice perché c'è. E chiede di controllare a più ingrandimenti, non solo a quello
+in cui si vedeva. La soluzione è far sovrapporre i pezzi di due punti.
+
+**«Tutti» (7:40–9:10)**
+
+Due ritocchi ancora. I riquadri un quarto più piccoli: facile, se la misura sta in una variabile. E poi: "i bordi non
+mi piacciono, toglili tutti".
+
+Tutti quali? L'assistente lo ha inteso come tutti i contorni dell'interfaccia, e li ha tolti. Ma ne ha lasciati
+quattro, e me lo ha detto: il confine dei campi dove si scrive, il segno del fuoco da tastiera, l'errore, le linee
+tra le righe. Senza quelli l'interfaccia si usa male. Anzi: il confine dei campi era quasi invisibile, e ora è più
+scuro. Decido io se toglierli, ma sapendolo.
+
+**Chiusura (9:10–10:00)**
+
+Uguale all'immagine? Quasi. La fascia è più corta, perché ho meno icone. Non ci sono barre di avanzamento, perché
+non ho un avanzamento vero da mostrare. Le differenze sono scritte, una per una, nel documento dello stile.
+
+Il sistema fa esattamente quello che faceva ieri. Però adesso ho voglia di aprirlo. Ci vediamo alla prossima.

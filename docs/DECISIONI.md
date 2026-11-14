@@ -449,6 +449,12 @@ riquadro promozionale diventa quello delle approvazioni in attesa; il commutator
 realizza, perché esiste un solo tema; il testo bianco sul verde di base ha poco contrasto, quindi sulle superfici
 verdi i testi usano un verde molto scuro. Il vecchio riferimento resta nel repository come storia.
 
+Ritocchi chiesti dal proprietario dopo la prima consegna: i quattro riquadri in alto più piccoli del 25%; nessun
+contorno sulle superfici. Restano, da confermare: il confine dei campi dei moduli (scurito fino a superare 3:1),
+l'anello di fuoco da tastiera, lo stato di errore, i separatori tra le righe e le barre colorate di stato. Dalla Home
+sono uscite le schede Clienti, Provvigioni, Accesso e Posta, il motto e l'orologio: i loro conteggi stanno in «Da
+guardare». Spesa per le illustrazioni: quattro immagini a 0,15 $ l'una.
+
 ## Stato al 12 novembre 2026
 
 - **Sviluppo ripartito da zero** (decisione del 12/11/2026): non esiste ancora codice del nuovo progetto. Nessuno

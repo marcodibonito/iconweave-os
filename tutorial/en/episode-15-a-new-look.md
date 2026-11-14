@@ -2,8 +2,6 @@
 
 Planned length: about 10 minutes.
 
-Status: being written. Outline and full script are written once the work is done.
-
 ## Goal
 
 By the end of the episode the interface has the style of the new reference image, light and green, on every page,
@@ -116,3 +114,83 @@ Constraints: from the variables, not rule by rule; no hand-written colour.
 
 Verification: look at the style preview in the browser and report where you removed, what you kept and why.
 ```
+
+## Outline
+
+| Time | What to show | Point to make |
+| --- | --- | --- |
+| 0:00–0:50 | The dark interface next to the new image | Everything you see changes, nothing it does |
+| 0:50–2:10 | The image, the two colours, the "in the image / ours" table | An image is not a spec: it has to be translated |
+| 2:10–3:30 | Prompt 1: the decisions, white on green | Identical does not mean unreadable |
+| 3:30–4:40 | The four generated illustrations, the cost | A spending cap, and staying far below it |
+| 4:40–6:30 | The new Home next to the image, block by block; the other pages | Shared variables and components: change in one place |
+| 6:30–7:40 | Prompt 2: the line in the band, the zoom before and after | A half-pixel defect has a precise cause |
+| 7:40–9:10 | Prompts 3 and 4: smaller tiles, no outlines, what stays | "All" has to be understood, and exceptions stated |
+| 9:10–10:00 | The remaining differences, the contrast test | The style has its tests, like everything else |
+
+## Full script
+
+**Opening (0:00–0:50)**
+
+Hi, welcome back. For fourteen episodes the interface has been dark and purple. Today it changes its look: light,
+green, with a different layout. This episode is unlike the others, because not a single rule of the system changes.
+Everything you see does.
+
+**Translating an image (0:50–2:10)**
+
+I start from an image I like and two colours. The request is: identical. But the image belongs to another product: it
+has notifications, assignments, an invitation to go premium. We have deadlines, invoices, approvals.
+
+So the first job is a table: on the left what is in the image, on the right what we put there. The three tabs at the
+top become the three menu groups. The promotional block becomes the pending approvals. And where the image has
+content we do not have, nothing is invented: that has been a project rule since episode one.
+
+**Identical, but readable (2:10–3:30)**
+
+The prompt holds one decision that goes against the request. In the image, text on the solid colour is white. On my
+green, white has a contrast below three to one: too little. So on green backgrounds the text is very dark green. And
+that is not an opinion: there is a test that computes the contrast of every colour pair used for text, and fails if
+one drops below the threshold.
+
+The light/dark switch in the image is not there either: there is one theme, and a fake control is useless.
+
+**The illustrations (3:30–4:40)**
+
+The main feature tiles have an illustration. I had them generated: four images in the same outline style, with my two
+colours. I had set a cap of five euros. They cost about sixty cents.
+
+One detail: the one on the green card is made of dark outlines only, on white. On the page the white takes the colour
+of the card, and the lines remain.
+
+**Block by block (4:40–6:30)**
+
+Here is the Home page, next to the image. The light panel, the curved band with the icons, the large greeting, the
+tiles, the three rows of cards. The data is real: how many deadlines, which deals, how many invoices paid.
+
+And the other pages? They changed their look without being rewritten, because colours, corners and shadows live in a
+few variables and in shared components. The boring work of episode four pays off today.
+
+**Half a pixel (6:30–7:40)**
+
+I look at the result and see a light line in the menu band. I send a picture. The cause is precise: the band is made
+of three pieces of the same colour, and where two pieces touch the browser leaves a half-pixel gap.
+
+The prompt does not say "remove the line": it says why it is there. And it asks to check at several zoom levels, not
+only the one where it showed. The solution is to make the pieces overlap by two pixels.
+
+**"All" (7:40–9:10)**
+
+Two more touches. The tiles a quarter smaller: easy, if the size lives in a variable. And then: "I don't like the
+borders, remove them all".
+
+All of which? The assistant read it as every outline in the interface, and removed them. But it kept four, and told
+me: the boundary of the fields you type in, the keyboard focus mark, the error, the lines between rows. Without those
+the interface is hard to use. In fact the field boundary was almost invisible, and is now darker. I decide whether to
+remove them, but knowingly.
+
+**Closing (9:10–10:00)**
+
+Identical to the image? Almost. The band is shorter, because I have fewer icons. There are no progress bars, because
+I have no real progress to show. The differences are written down, one by one, in the style document.
+
+The system does exactly what it did yesterday. But now I feel like opening it. See you next time.
