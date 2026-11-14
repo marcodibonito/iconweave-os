@@ -77,3 +77,31 @@ Constraints: tests before code; the totals must match the strip for the same per
 Verification: typecheck, build, tests and database tests; in the browser, with a list spanning several pages, the
 total does not change when moving from one page to another.
 ```
+
+### Prompt 3 — Net and VAT on every row
+
+Origin: owner's request ("in the rows also add Net (VAT) with the amount without VAT and, in grey brackets, the
+VAT"). Run by the same agent, on the Opus 5.5 model.
+
+```text
+Add the "Net (VAT)" column to the invoice list.
+
+Context: the taxable amount and VAT of each document already come from Fatture in Cloud and are in the database. The
+list today shows total, due and open.
+
+Decisions already made:
+- On every row: the amount without VAT and, in brackets and in grey, the VAT. They are the two values read from
+  Fatture in Cloud, not a subtraction done by us.
+- The column sits before the total, so it reads net, VAT, total.
+- The total row at the bottom also has the sum of net and VAT, with the same rules as the other sums.
+- The grey of the VAT must stay readable: measured contrast.
+
+What to do:
+1. API: net and VAT in the rows, if they are not there already, and the two sums in the totals.
+2. Interface: the column in the list and in the total row, and the same two values in the invoice detail if missing.
+
+Constraints: tests before code; exact amounts; on a phone the row stays readable.
+
+Verification: typecheck, build, tests and database tests; in the browser, an invoice where net plus VAT does not
+equal the total must show the three values as they arrive, without correcting them.
+```

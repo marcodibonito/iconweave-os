@@ -77,3 +77,32 @@ Vincoli: prove prima del codice; i totali devono coincidere con la fascia per lo
 Verifica: typecheck, build, prove e prove su database; nel browser, con un elenco su più pagine, il totale non cambia
 passando da una pagina all'altra.
 ```
+
+### Prompt 3 — Netto e IVA in ogni riga
+
+Origine: richiesta del proprietario ("nelle righe inserisci anche Netto (I.V.A.) con l'importo senza IVA e tra
+parentesi in grigio l'IVA"). Eseguito dallo stesso agente, con il modello Opus 5.5.
+
+```text
+Aggiungi all'elenco delle fatture la colonna «Netto (I.V.A.)».
+
+Contesto: imponibile e IVA di ogni documento arrivano già da Fatture in Cloud e sono nel database. L'elenco oggi
+mostra totale, dovuto e residuo.
+
+Decisioni già prese:
+- In ogni riga: l'importo senza IVA e, tra parentesi e in grigio, l'IVA. Sono i due valori letti da Fatture in Cloud,
+  non una sottrazione fatta da noi.
+- La colonna sta prima del totale, così si legge netto, IVA, totale.
+- La riga di totale in fondo ha anche la somma del netto e dell'IVA, con le stesse regole delle altre somme.
+- Il grigio dell'IVA deve restare leggibile: contrasto misurato.
+
+Cosa fare:
+1. API: netto e IVA nelle righe, se non ci sono già, e le due somme nei totali.
+2. Interfaccia: la colonna nell'elenco e nella riga di totale, e gli stessi due valori nella scheda della fattura se
+   mancano.
+
+Vincoli: prove prima del codice; importi esatti; da telefono la riga resta leggibile.
+
+Verifica: typecheck, build, prove e prove su database; nel browser, una fattura in cui netto più IVA non fa il
+totale deve mostrare i tre valori come arrivano, senza correggerli.
+```
