@@ -166,7 +166,7 @@ export class InvoicesService {
 
   /**
    * Pagina dell'elenco e totali dell'intero insieme filtrato (tutte le pagine): una lettura aggregata per valuta, con
-   * somme esatte di totale, dovuto e residuo e le note di credito sottratte, come nella fascia dei mesi.
+   * somme esatte di imponibile, IVA, totale, dovuto e residuo e le note di credito sottratte, come nella fascia dei mesi.
    */
   async list(owner: OwnerContext, query: InvoiceListQuery): Promise<InvoiceListResponse> {
     const where = and(
@@ -178,6 +178,8 @@ export class InvoicesService {
       .select({
         currency: invoices.currency,
         count: sql<number>`count(*)::int`,
+        netAmount: sql<string>`sum(${signed(sql`${invoices.netAmount}`)})::numeric(18,2)::text`,
+        vatAmount: sql<string>`sum(${signed(sql`${invoices.vatAmount}`)})::numeric(18,2)::text`,
         totalAmount: sql<string>`sum(${signedTotal})::numeric(18,2)::text`,
         dueAmount: sql<string>`sum(${signed(sql`${invoiceBalances.dueAmount}`)})::numeric(18,2)::text`,
         openAmount: sql<string>`sum(${signed(sql`${invoiceBalances.openAmount}`)})::numeric(18,2)::text`,

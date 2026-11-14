@@ -41,6 +41,8 @@ const TEXT_PAIRS: ReadonlyArray<[string, string]> = [
   ['link', 'surface'],
   // fascia dei mesi delle fatture: testo sulla barra tenue di fondo e sul mese scelto
   ['text-2', 'tint-strong'],
+  // importi negativi (note di credito) sulle righe e sulla riga di totale; IVA in grigio sulla riga di totale
+  ['danger-text', 'surface-soft'],
   ['link', 'panel'],
   // superfici verdi: testo verde molto scuro sul verde di base, bianco solo sul verde scuro
   ['on-base', 'base'],

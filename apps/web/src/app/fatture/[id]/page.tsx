@@ -8,6 +8,7 @@ import {
 } from '@iconweave/contracts';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { DocumentAmount } from '../../../components/amount';
 import { DeadlineItem, DeadlineList } from '../../../components/deadlines';
 import { ActionForm, FormActions, type Option, SelectField, SubmitButton } from '../../../components/form';
 import { DeadlineIcon, InvoiceIcon } from '../../../components/icons';
@@ -50,7 +51,8 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
   const excluded = invoice.payments.filter((payment) => payment.removedAt !== null || payment.status === 'reversed');
   const deadlines = invoice.payments.flatMap((payment) => payment.deadlines);
   const listHref = issued ? '/fatture' : '/fatture?verso=received';
-  const money = (amount: string) => formatAmount(amount, invoice.currency);
+  // Importi del documento: le note di credito con il segno meno e in rosso, come nell'elenco (lib/invoice-amounts.ts).
+  const money = (amount: string) => <DocumentAmount amount={amount} currency={invoice.currency} documentType={invoice.documentType} />;
 
   return (
     <WorkPage

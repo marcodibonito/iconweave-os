@@ -171,13 +171,17 @@ export interface InvoiceResponse {
 
 /**
  * Totali di un elenco di fatture in una valuta, su TUTTI i documenti che corrispondono ai filtri (non solo la pagina).
- * Somme esatte (`numeric`) di `totalAmount`, `dueAmount` e `openAmount` dei documenti, stringhe decimali con il punto e
+ * Somme esatte (`numeric`) di `netAmount`, `vatAmount`, `totalAmount`, `dueAmount` e `openAmount` dei documenti, stringhe decimali con il punto e
  * due decimali; le note di credito si sottraggono, quindi possono essere negative. Valute mai sommate né convertite.
  */
 export interface InvoiceListCurrencyTotals {
   currency: string;
   /** Documenti in questa valuta. */
   count: number;
+  /** Somma degli imponibili letti da Fatture in Cloud (`netAmount`), mai ricavati da totale meno IVA. */
+  netAmount: string;
+  /** Somma dell'IVA letta da Fatture in Cloud (`vatAmount`). */
+  vatAmount: string;
   totalAmount: string;
   dueAmount: string;
   openAmount: string;

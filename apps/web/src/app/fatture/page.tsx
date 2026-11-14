@@ -11,11 +11,12 @@ import Link from 'next/link';
 import { ConnectionStatus, DocumentTypePill, ImportsLink, InvoiceTabs, MissingPill, PaymentStatusPill } from '../../components/invoices';
 import { InvoiceIcon } from '../../components/icons';
 import { InvoiceMonthBand } from '../../components/invoice-month-band';
+import { DocumentAmount, NetWithVat } from '../../components/amount';
 import { InvoiceTotalsFooter } from '../../components/invoice-totals';
 import { ButtonLink, Card, type Column, DataTable, EmptyState, FilterLinks, Notice, PageHeader, Pagination, Pill, SearchBar } from '../../components/ui';
 import { WorkPage } from '../../components/work-page';
 import { apiGet } from '../../lib/api-data';
-import { countLabel, formatAmount, formatDate, formatDateTime } from '../../lib/format';
+import { countLabel, formatDate, formatDateTime } from '../../lib/format';
 import {
   connectionIssues,
   counterpartyOf,
@@ -230,15 +231,15 @@ function ListBody({
         );
       },
     },
-    { header: 'Totale', numeric: true, cell: (invoice) => formatAmount(invoice.totalAmount, invoice.currency) },
-    { header: 'Dovuto', numeric: true, cell: (invoice) => formatAmount(invoice.dueAmount, invoice.currency) },
+    // Imponibile e IVA come arrivano da Fatture in Cloud (mai ricavati dal totale); le note di credito con il segno meno.
     {
-      header: 'Residuo',
+      header: 'Imponibile (I.V.A.)',
       numeric: true,
-      cell: (invoice) => (
-        <span className={invoice.documentType === 'credit_note' ? 'inv-muted' : undefined}>{formatAmount(invoice.openAmount, invoice.currency)}</span>
-      ),
+      cell: (invoice) => <NetWithVat net={invoice.netAmount} vat={invoice.vatAmount} currency={invoice.currency} documentType={invoice.documentType} />,
     },
+    { header: 'Totale', numeric: true, cell: (invoice) => <DocumentAmount amount={invoice.totalAmount} currency={invoice.currency} documentType={invoice.documentType} /> },
+    { header: 'Dovuto', numeric: true, cell: (invoice) => <DocumentAmount amount={invoice.dueAmount} currency={invoice.currency} documentType={invoice.documentType} /> },
+    { header: 'Residuo', numeric: true, cell: (invoice) => <DocumentAmount amount={invoice.openAmount} currency={invoice.currency} documentType={invoice.documentType} /> },
     { header: 'Stato', cell: (invoice) => <PaymentStatusPill invoice={invoice} /> },
     {
       header: 'Prossima scadenza',

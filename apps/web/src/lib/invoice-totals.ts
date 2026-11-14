@@ -1,16 +1,18 @@
 // Righe di totale sotto l'elenco delle fatture: i numeri vengono dall'API (`totals` di `GET /invoices`, su tutti i
-// documenti filtrati, note di credito sottratte, una voce per valuta); qui si scelgono solo etichette e formato.
-// Nessuna somma. Logica pura, provata in invoice-totals.test.ts.
+// documenti filtrati, note di credito sottratte, una voce per valuta); qui si scelgono solo le etichette. Nessuna
+// somma: gli importi passano così come arrivano, li mostra `DocumentAmount`. Logica pura, provata in invoice-totals.test.ts.
 import type { InvoiceListTotals } from '@iconweave/contracts';
-import { formatSignedAmount } from './commission-labels';
 import { countLabel } from './format';
 
 export interface TotalsRow {
   key: string;
   label: string;
-  totalText: string;
-  dueText: string;
-  openText: string;
+  currency: string;
+  netAmount: string;
+  vatAmount: string;
+  totalAmount: string;
+  dueAmount: string;
+  openAmount: string;
 }
 
 /**
@@ -20,8 +22,18 @@ export interface TotalsRow {
 export function totalsRows(totals: InvoiceListTotals, pages: number): TotalsRow[] {
   const others = pages > 1 ? ', compresi quelli delle altre pagine' : '';
   if (totals.byCurrency.length === 0) {
-    const zero = formatSignedAmount('0.00', 'EUR');
-    return [{ key: 'EUR', label: `Totale di ${countLabel(0, 'documento', 'documenti')}`, totalText: zero, dueText: zero, openText: zero }];
+    return [
+      {
+        key: 'EUR',
+        label: `Totale di ${countLabel(0, 'documento', 'documenti')}`,
+        currency: 'EUR',
+        netAmount: '0.00',
+        vatAmount: '0.00',
+        totalAmount: '0.00',
+        dueAmount: '0.00',
+        openAmount: '0.00',
+      },
+    ];
   }
   const several = totals.byCurrency.length > 1;
   return totals.byCurrency.map((item) => ({
@@ -29,8 +41,11 @@ export function totalsRows(totals: InvoiceListTotals, pages: number): TotalsRow[
     label: several
       ? `Totale in ${item.currency}: ${countLabel(item.count, 'documento', 'documenti')}${others}`
       : `Totale di ${countLabel(item.count, 'documento', 'documenti')}${others}`,
-    totalText: formatSignedAmount(item.totalAmount, item.currency),
-    dueText: formatSignedAmount(item.dueAmount, item.currency),
-    openText: formatSignedAmount(item.openAmount, item.currency),
+    currency: item.currency,
+    netAmount: item.netAmount,
+    vatAmount: item.vatAmount,
+    totalAmount: item.totalAmount,
+    dueAmount: item.dueAmount,
+    openAmount: item.openAmount,
   }));
 }

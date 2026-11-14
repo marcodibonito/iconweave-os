@@ -1404,6 +1404,22 @@ a.cal-day.cal-today:hover { background: var(--base-hover); }
 
 .inv-tags { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); }
 .inv-muted { color: var(--text-2); }
+/* Imponibile con l'IVA tra parentesi in grigio; la parentesi non si spezza (stessa riga o a capo intera) */
+.inv-vat { display: inline-block; white-space: nowrap; color: var(--text-2); font-weight: 400; }
+/* Importi negativi in pagina (note di credito, totali negativi): rosso del testo di pericolo, con il segno meno */
+.inv-negative { color: var(--danger-text); font-weight: 600; }
+.inv-vat .inv-negative { font-weight: 400; }
+.ui-table-total .inv-negative { font-weight: 700; }
+.ui-table-total .inv-vat .inv-negative { font-weight: 400; }
+/* Schermi medi: nell'elenco delle fatture l'IVA va sotto l'imponibile, le intestazioni vanno a capo e le celle
+   stringono lo spazio, così la tabella entra nel pannello senza scorrere (il carattere resta quello) */
+@media (min-width: 760px) and (max-width: 1279px) {
+  .ui-table:has(.inv-net) thead th { white-space: normal; }
+  .ui-table .ui-num:has(.inv-net) { white-space: normal; }
+  .inv-net .inv-vat { display: block; }
+  .ui-table:has(.inv-net) th:not(:first-child), .ui-table:has(.inv-net) td:not(:first-child) { padding-left: var(--space-2); }
+  .ui-table:has(.inv-net) th:not(:last-child), .ui-table:has(.inv-net) td:not(:last-child) { padding-right: var(--space-2); }
+}
 .inv-void { color: var(--text-3); text-decoration: line-through; }
 .inv-excluded { margin-top: var(--space-5); padding-top: var(--space-4); border-top: 1px solid var(--divider); }
 .inv-connection { display: grid; gap: var(--space-3); }

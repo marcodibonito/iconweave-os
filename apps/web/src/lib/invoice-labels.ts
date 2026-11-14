@@ -71,7 +71,7 @@ export function paymentStatusFilterLabel(direction: InvoiceDirection, status: In
 
 /** Spiegazione breve sotto l'elenco e nella scheda delle note di credito. */
 export const CREDIT_NOTE_NOTE =
-  'Le note di credito arrivano da Fatture in Cloud con importi positivi: stornano una fattura e non sono un credito da incassare né un debito da pagare. Senza rate risultano «non pagate» per il loro totale.';
+  'Le note di credito arrivano da Fatture in Cloud con importi positivi e qui sono mostrate in rosso con il segno meno: stornano una fattura e non sono un credito da incassare né un debito da pagare. Senza rate risultano «non pagate» per il loro totale.';
 
 /** Parte decimale come la scrive l'API ("1250.5", "1250.50", "1250"). */
 const AMOUNT = /^(\d+)(?:\.(\d{1,2}))?$/;
