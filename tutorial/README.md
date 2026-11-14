@@ -42,5 +42,6 @@ Il prompt ottimizzato si scrive **prima** di eseguire l'operazione, non dopo. La
 | 12 | Le prime prove sul vero | [it](it/puntata-12-le-prime-prove-sul-vero.md) | [en](en/episode-12-the-first-real-runs.md) | Scritta |
 | 13 | Il consenso del proprietario | [it](it/puntata-13-le-approvazioni.md) | [en](en/episode-13-approvals.md) | Scritta |
 | 14 | Quando il sistema non sa | [it](it/puntata-14-quando-il-sistema-non-sa.md) | [en](en/episode-14-when-the-system-does-not-know.md) | Scritta |
+| 15 | Un vestito nuovo | [it](it/puntata-15-un-vestito-nuovo.md) | [en](en/episode-15-a-new-look.md) | In scrittura |
 
 L'elenco delle puntate successive segue l'ordine dei passi di sviluppo e si aggiorna man mano.

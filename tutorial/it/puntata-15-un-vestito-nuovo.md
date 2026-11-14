@@ -1,0 +1,52 @@
+# Puntata 15 — Un vestito nuovo
+
+Durata prevista: circa 10 minuti.
+
+Stato: in scrittura. Scaletta e testo completo si scrivono a lavoro concluso.
+
+## Obiettivo
+
+Alla fine della puntata l'interfaccia ha lo stile della nuova immagine di riferimento, chiaro e verde, su tutte le
+pagine, senza che una sola regola o un solo dato sia cambiato.
+
+## Prompt ottimizzati
+
+### Prompt 1 — Dallo scuro al chiaro, uguale all'immagine
+
+Origine: richiesta del proprietario ("voglio cambiare lo stile grafico, come da immagine allegata… più simile
+possibile, meglio se perfettamente uguale", colore di base `#84a51c`, testi `#294922`, illustrazioni con fal.ai entro
+5 €), ottimizzata con `docs/design/stile-dashboard.md` e con la regola del progetto sui dati non inventati. Eseguito
+da un agente con il modello Opus 5.5.
+
+```text
+Rifai lo stile dell'interfaccia sulla nuova immagine di riferimento: deve essere il più possibile uguale.
+
+Contesto: l'interfaccia oggi è scura e viola, con variabili e componenti condivisi. La nuova immagine è chiara: un
+pannello con angoli ampi, schede bianche, una barra laterale di sole icone con il bordo curvo, un'intestazione con le
+schede di navigazione, un saluto grande e, in alto a destra, i riquadri delle funzioni principali con
+un'illustrazione. Guarda l'immagine prima di tutto, e riguardala a ogni passo.
+
+Decisioni già prese:
+- Colore di base #84a51c al posto del viola dell'immagine; testi #294922.
+- Le funzioni principali nei riquadri: Scadenze, Fatture, CRM, più il riquadro «Nuovo».
+- Ogni blocco dell'immagine si riempie con dati veri del sistema. Dove l'immagine ha un contenuto che da noi non
+  esiste, il blocco prende il contenuto vero più vicino; nessun numero, nome o testo inventato.
+- Un solo tema: il commutatore chiaro/scuro non si realizza.
+- Le illustrazioni arrivano come file già pronti: non generarle e non sostituirle.
+- Sul verde di base il testo bianco si legge male: misura i contrasti e usa testi abbastanza scuri.
+
+Cosa fare:
+1. Le variabili e i componenti condivisi: colori, raggi, ombre, caratteri, schede, pulsanti, etichette, tabelle,
+   moduli, finestre di conferma.
+2. La struttura: pannello, barra laterale di icone con il bordo curvo, intestazione con i tre gruppi di voci, ricerca
+   e comandi.
+3. La Home, blocco per blocco come nell'immagine.
+4. Tutte le altre pagine con lo stesso stile, senza cambiare cosa mostrano né cosa fanno.
+5. La pagina di anteprima dello stile e il documento che lo descrive.
+
+Vincoli: nessuna modifica ad API, worker o database; nessuna logica nuova; nessuna libreria; testi in italiano;
+leggibile anche da telefono e da tastiera.
+
+Verifica: typecheck, build e prove; poi confronto nel browser, affiancando la pagina all'immagine, blocco per blocco.
+Riferisci l'esito reale e ogni differenza rimasta.
+```
