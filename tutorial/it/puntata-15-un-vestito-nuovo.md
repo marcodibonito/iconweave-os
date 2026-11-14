@@ -50,3 +50,27 @@ leggibile anche da telefono e da tastiera.
 Verifica: typecheck, build e prove; poi confronto nel browser, affiancando la pagina all'immagine, blocco per blocco.
 Riferisci l'esito reale e ogni differenza rimasta.
 ```
+
+### Prompt 2 — La linea nella fascia del menu
+
+Origine: difetto segnalato dal proprietario con un'immagine ("correggi l'errore grafico del menu, c'è una linea in
+basso"), diagnosticato in revisione sul foglio di stile. Eseguito da un agente con il modello Opus 5.5.
+
+```text
+Togli la linea chiara che compare nella fascia verde del menu, dove il corpo della fascia incontra la curva in basso.
+
+Contesto: la fascia è un rettangolo verde con due estremità curve, disegnate come due elementi separati sopra e
+sotto. Dove il rettangolo e la curva in basso si toccano, il browser lascia una fessura di meno di un punto: i due
+elementi hanno bordi a metà punto e il fondo chiaro si vede attraverso. Quella in basso è anche ribaltata, e il bordo
+ribaltato è arrotondato in modo diverso.
+
+Cosa fare:
+1. Fai sovrapporre le due curve al corpo della fascia quanto basta perché non resti nessuna fessura, sopra e sotto,
+   senza cambiare la sagoma.
+2. Controlla che la giunzione sia invisibile a più ingrandimenti del browser e a più altezze della finestra, non solo
+   a quella in cui l'hai corretta.
+
+Vincoli: solo il foglio di stile della fascia; nessun colore scritto a mano; la sagoma resta quella del riferimento.
+
+Verifica: typecheck, build e prove; poi ingrandisci la giunzione nel browser e riferisci cosa vedi.
+```

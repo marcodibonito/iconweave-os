@@ -49,3 +49,27 @@ a phone and from the keyboard.
 Verification: typecheck, build and tests; then a comparison in the browser, with the page side by side with the
 image, block by block. Report the real outcome and every remaining difference.
 ```
+
+### Prompt 2 — The line in the menu band
+
+Origin: defect reported by the owner with an image ("fix the visual glitch in the menu, there is a line at the
+bottom"), diagnosed in review on the stylesheet. Run by an agent on the Opus 5.5 model.
+
+```text
+Remove the light line that shows in the green menu band, where the body of the band meets the curve at the bottom.
+
+Context: the band is a green rectangle with two curved ends, drawn as two separate elements above and below. Where
+the rectangle and the bottom curve touch, the browser leaves a gap of less than a pixel: the two elements have
+half-pixel edges and the light background shows through. The bottom one is also flipped, and the flipped edge is
+rounded differently.
+
+What to do:
+1. Make the two curves overlap the body of the band just enough that no gap is left, above and below, without
+   changing the shape.
+2. Check that the seam is invisible at several browser zoom levels and several window heights, not only the one you
+   fixed it at.
+
+Constraints: only the stylesheet of the band; no hand-written colour; the shape stays the one in the reference.
+
+Verification: typecheck, build and tests; then zoom in on the seam in the browser and report what you see.
+```
