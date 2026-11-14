@@ -344,6 +344,25 @@ Punti aperti dopo le prove:
   riconoscimento resta da tarare su un F24 reale.
 - **Fatture in Cloud**: il passaggio di una rata da non pagata a pagata non è ancora stato osservato sull'account vero.
 
+## Motore delle approvazioni (14 novembre 2026)
+
+Decisioni del proprietario, dopo gli otto passi dell'ordine di sviluppo:
+
+- **Perimetro**: solo il motore, provato con il fornitore finto. Oggi nessuna funzione vera produce un'azione L2 (il
+  sistema non mette invitati negli eventi, l'invio di email non è realizzato): la pagina delle approvazioni resta vuota
+  finché non arriva il primo caso reale.
+- **Conferma**: per approvare o rifiutare basta la sessione del proprietario, già aperta con i due fattori; nessun
+  codice TOTP a ogni decisione. Scelta fatta contro il consiglio: una sessione lasciata aperta basta ad approvare.
+- **Richieste in attesa**: restano finché il proprietario decide, come prevede la baseline (nessuna scadenza per
+  `PENDING`). Il consenso dato vale 48 ore (regola 3).
+- **Avviso**: solo dashboard, per ora. Telegram resta una notifica senza comandi, in un passo successivo.
+
+Conseguenze tecniche, da confermare con il proprietario: la richiesta di consenso nasce nel Tool Gateway quando il
+Governor risponde `REQUIRE_APPROVAL`, una per azione logica; dopo l'approvazione l'azione riparte da un lavoro in coda
+e viene rivalutata dal Governor con la policy del momento; il consumo del consenso e la prenotazione nel ledger stanno
+nella stessa transazione. Fuori da questo passo: la riconciliazione manuale del proprietario, `POST /api/v1/actions`,
+il tetto di cinque decisioni al giorno (parametro proposto, non approvato).
+
 ## Stato al 12 novembre 2026
 
 - **Sviluppo ripartito da zero** (decisione del 12/11/2026): non esiste ancora codice del nuovo progetto. Nessuno
