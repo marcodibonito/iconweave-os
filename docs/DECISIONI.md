@@ -309,6 +309,41 @@ scadenze chiuse o annullate perdono l'evento; il Tool Gateway ora riporta il cod
 fallite, per distinguere un limite di utilizzo da un identificativo occupato; le credenziali restano uniche per il
 worker (da rivedere prima del SaaS, come per Fatture in Cloud e posta).
 
+## Prime prove sui servizi veri (14 novembre 2026)
+
+Stato: osservato. Il proprietario ha collegato calendario e posta e ha lanciato le prime esecuzioni reali.
+
+**Calendario.** 128 scadenze aperte, 128 eventi creati in due esecuzioni (100 più 28 con la ripresa automatica),
+nessun errore e nessun esito incerto; eventi controllati dal proprietario su Google Calendar: giornata intera, giorno
+giusto, nessun invitato. Tre delle quattro assunzioni su Google risultano confermate; la quarta (una nuova creazione su un
+identificativo cancellato risponde 409) non è stata messa alla prova, perché il ripristino è passato dall'aggiornamento:
+
+- il solo permesso `calendar.app.created` basta a creare il calendario dedicato (`pnpm calendar:setup` riuscito);
+- un evento cancellato a mano si ripristina con un aggiornamento, sullo stesso identificativo;
+- la descrizione torna identica: alla rilettura 126 eventi risultano già a posto, senza scritture;
+- un evento spostato a mano torna al suo giorno ed è segnalato; una scadenza chiusa perde l'evento (provato due volte).
+
+Non osservati sul vero: un esito incerto (`UNKNOWN`), un limite di utilizzo di Google, l'arresto di emergenza durante
+una sincronizzazione, un evento modificato a mano senza spostarlo.
+
+**Posta.** La prima lettura dei lead è riuscita (48 messaggi letti, 48 scartati, nessun candidato); le letture con una
+ricerca senza risultati fallivano con «Risposta di Gmail non leggibile». Causa ipotizzata: chiedendo solo alcuni campi,
+Gmail risponde 200 con corpo vuoto quando non c'è nulla da restituire. Corretto: per il solo elenco il corpo vuoto è
+una pagina senza messaggi, e la richiesta include la stima dei risultati. Dopo la correzione le letture senza risultati
+chiudono bene; non si sa quale delle due misure abbia agito, perché Gmail non è stato interrogato per verificarlo.
+
+Punti aperti dopo le prove:
+
+- **Accesso diverso da quello deciso**: la casella collegata è un account Gmail, non del Workspace, quindi l'app Google
+  è di tipo «Esterno» e non «Interno» come deciso per il passo 7. Finché l'app resta in modalità di prova il consenso
+  scade dopo 7 giorni e vanno rilanciati `pnpm mail:setup` e `pnpm calendar:setup`. Da decidere: pubblicare l'app
+  (per `gmail.readonly` Google può chiedere una verifica) oppure passare a un account Workspace.
+- **I 48 messaggi scartati** della prima lettura non hanno un motivo registrato: il conteggio per motivo è arrivato
+  dopo e la lettura è incrementale. Manca un modo per rileggere una finestra dall'inizio.
+- **Nessun F24 trovato** dal 1° ottobre: da capire con il proprietario come arrivano gli F24 del commercialista. Il
+  riconoscimento resta da tarare su un F24 reale.
+- **Fatture in Cloud**: il passaggio di una rata da non pagata a pagata non è ancora stato osservato sull'account vero.
+
 ## Stato al 12 novembre 2026
 
 - **Sviluppo ripartito da zero** (decisione del 12/11/2026): non esiste ancora codice del nuovo progetto. Nessuno

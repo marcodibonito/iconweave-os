@@ -39,6 +39,6 @@ Il prompt ottimizzato si scrive **prima** di eseguire l'operazione, non dopo. La
 | 9 | Le provvigioni degli agenti | [it](it/puntata-09-le-provvigioni.md) | [en](en/episode-09-commissions.md) | Scritta |
 | 10 | La posta in sola lettura | [it](it/puntata-10-la-posta.md) | [en](en/episode-10-the-mailbox.md) | Scritta |
 | 11 | Il calendario: la prima scrittura | [it](it/puntata-11-il-calendario.md) | [en](en/episode-11-the-calendar.md) | Scritta |
-| 12 | Le prime prove sul vero | [it](it/puntata-12-le-prime-prove-sul-vero.md) | [en](en/episode-12-the-first-real-runs.md) | In scrittura |
+| 12 | Le prime prove sul vero | [it](it/puntata-12-le-prime-prove-sul-vero.md) | [en](en/episode-12-the-first-real-runs.md) | Scritta |
 
 L'elenco delle puntate successive segue l'ordine dei passi di sviluppo e si aggiorna man mano.
