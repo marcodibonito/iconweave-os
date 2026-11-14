@@ -312,20 +312,30 @@ non è scaduto; media dei giorni ponderata per importo con almeno `MIN_PAID_INST
 null `INSUFFICIENT_DATA`; variazioni e quote con una cifra decimale half-up, null `NON_POSITIVE_BASE` su base zero o
 negativa; periodicità riportate all'anno e mese = anno ÷ 12; finestre da oggi compreso; segnali con le soglie proposte
 in `FINANCE_SIGNAL_THRESHOLDS`, confronti stretti sui valori esatti, mai su dati insufficienti: `notEvaluated` con il
-motivo). Lettura in `packages/database/src/finance-dashboard.ts` (`loadFinanceFacts`: dieci letture aggregate in una
-transazione `repeatable read, read only`, nessuna migrazione) e composizione pura in
-`apps/api/src/finance/finance-dashboard.ts`. API: `GET /finance/dashboard?year=AAAA` (anno facoltativo, predefinito
+motivo). Lettura in `packages/database/src/finance-dashboard.ts` (`readFinanceFacts`: dieci letture aggregate dentro
+una transazione `FINANCE_READ_TRANSACTION`, `repeatable read, read only`; `loadFinanceFacts` la apre da sé; nessuna
+migrazione) e composizione pura in `apps/api/src/finance/finance-dashboard.ts`. API: `GET /finance/dashboard?year=AAAA` (anno facoltativo, predefinito
 quello in corso a Roma, 2000–2099, altrimenti 400 con `field`), nove blocchi (`trend`, `receivables`, `payables`,
 `cashOutlook`, `vatEstimate`, `concentration`, `recurring`, `pipeline`, `signals` con `notEvaluated` ed `evaluated`),
-ognuno con `basis` (codici, testo, contati, esclusi); tipi in `packages/contracts/src/finance.ts`. Solo euro (le altre
+ognuno con `basis` (codici, testo, contati, esclusi); tipi in `packages/contracts/src/finance.ts`. Blocco `commissions`
+(provvigioni da pagare, 14/11/2026): l'API legge il riepilogo per agente con la stessa funzione di
+`GET /commissions/summary` (`readCommissionSummary` in `apps/api/src/commissions/commission-records.ts`), nella stessa
+transazione dei fatti, quindi i numeri coincidono per costruzione; da pagare adesso (somma dei soli liquidabili
+positivi per agente, uguale a `cashOutlook.commissionsPayable` e contato una volta sola nelle uscite), maturato non
+ancora pagabile, da restituire (parti negative dei gruppi di righe, regola pura `commissionAgentDebt` in
+`finance-rules.ts`, mai sottratto dal da pagare né compensato tra agenti), primi `TOP_COMMISSION_AGENTS` = 10 agenti
+per da pagare con gli altri contati, esami di note di credito aperti, solo euro. Solo euro (le altre
 valute contate a parte), imponibile per data del documento con le note di credito sottratte, rate valide, documenti
 non più presenti contati come nell'elenco, IVA dichiarata stima e cassa dichiarata non saldo di banca; i rimandi
 (`FinanceLink`) portano agli elenchi esistenti con i parametri che ritrovano il numero.
 Interfaccia del cruscotto: `/amministrazione`, voce «Cruscotto» prima del gruppo Amministrazione, anno in `?anno=AAAA`
 (predefinito dall'API) con anno prima e dopo come link veri. Ordine: intestazione con `today`, Segnali (scheda con
 misurato e soglia affiancati, gravità in parole e icona, periodo, rimandi; «Non valutati» col motivo; soglie in uso come
-valori proposti; «Nessun segnale con i dati di oggi»), quattro numeri chiave, Andamento, Crediti e Debiti affiancati,
-Cassa attesa, IVA per trimestre, Concentrazione, Ricorrente, Vendite in arrivo, «Come leggere questi numeri». La pagina
+valori proposti; «Nessun segnale con i dati di oggi»), quattro numeri chiave (un quinto, «Provvigioni da pagare», solo
+se c'è qualcosa da pagare), Andamento, Crediti e Debiti affiancati, Provvigioni agli agenti
+(`components/finance-commissions.tsx`: da pagare, non ancora pagabile, da restituire, tabella per agente verso
+`/provvigioni?agente=`, esami aperti verso `/provvigioni/da-esaminare`, «Registra un pagamento già eseguito»), Cassa
+attesa, IVA per trimestre, Concentrazione, Ricorrente, Vendite in arrivo, «Come leggere questi numeri». La pagina
 non calcola: importi e quote come arrivano, valori null col motivo in parole, avvisi `dataQuality` in cima al blocco,
 avvertenze di cassa e IVA, margine sempre «da fatture», «Cosa conta» per blocco. Grafici in HTML e CSS senza librerie,
 con titolo, descrizione, tabella dei numeri e distinzioni non solo di colore (pieno, righe, tratteggio, puntini);
@@ -333,8 +343,11 @@ proporzioni da funzioni pure in `apps/web/src/lib/finance-chart.ts`, parole in `
 `finance-links.ts` (`financeHref`: il rimando che l'elenco non sa filtrare esattamente lo dice accanto al link),
 componenti in `components/finance.tsx`. La Home aggiunge a «Da guardare» la riga dei segnali attivi e resta in piedi se
 l'API non risponde.
-Prove: 1018 senza database (core 159, governor 87, contratti 80, integrations 76, API 52, worker 24, interfaccia 540),
-701 su PostgreSQL reale (database 227, integrations 85, API 285, worker 104). Tutto il resto indicato qui
+Pannello dell'interfaccia (14/11/2026, decisione del proprietario): fondo `--panel` `#f5f5f5`, a tutta finestra, senza
+margine, angoli né ombra; la fascia verde resta attaccata al bordo sinistro della finestra; intestazione e contenuto in
+una colonna centrata larga al massimo `--content-max` (110rem); `--bg` resta solo per la pagina di accesso.
+Prove: 1034 senza database (core 165, governor 87, contratti 80, integrations 76, API 55, worker 24, interfaccia 547),
+707 su PostgreSQL reale (database 227, integrations 85, API 291, worker 104). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

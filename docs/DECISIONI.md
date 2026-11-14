@@ -498,6 +498,13 @@ rimandi agli elenchi non filtrano esattamente (per cliente, per intervalli di da
 incassare» del cruscotto e «residuo» delle fatture seguono regole diverse e possono differire; non provato sui dati
 veri (la lettura in sola lettura chiesta all'agente è stata negata dal sistema dei permessi e non è stata aggirata).
 
+Ritocchi dopo l'uso (14 novembre 2026, richieste del proprietario): le provvigioni da pagare entrano nel cruscotto
+come blocco a sé, con gli stessi numeri del riepilogo per agente della pagina Provvigioni (stessa lettura, stessa
+regola); il pannello dell'interfaccia passa a `#f5f5f5`, a tutta finestra e senza angoli. Scelte da confermare: «da
+restituire» per agente = parti negative dei gruppi di righe (liquidabili, in attesa, già pagate), così un agente con
+righe da pagare e righe pagate in eccesso mostra entrambe le voci invece del solo residuo netto; i primi dieci agenti
+per importo da pagare, gli altri contati con i loro importi; contenuto centrato, largo al massimo 110rem.
+
 ## Stato al 12 novembre 2026
 
 - **Sviluppo ripartito da zero** (decisione del 12/11/2026): non esiste ancora codice del nuovo progetto. Nessuno

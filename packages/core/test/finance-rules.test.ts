@@ -6,6 +6,7 @@ import {
   agingBucketOf,
   annualAmount,
   averageDaysChange,
+  commissionAgentDebt,
   comparablePeriod,
   daysBetween,
   daysOverdue,
@@ -28,6 +29,7 @@ import {
   quarterStatus,
   rankWithShares,
   romeDate,
+  TOP_COMMISSION_AGENTS,
   trailingPeriod,
   weightedAverageDays,
   windowFrom,
@@ -486,5 +488,35 @@ describe('segnali', () => {
     expect(FINANCE_SIGNAL_THRESHOLDS.CLIENT_CONCENTRATION).toEqual({ attentionPercent: 30, warningPercent: 50, fewClients: 3 });
     expect(FINANCE_SIGNAL_THRESHOLDS.SLOW_COLLECTION).toEqual({ attentionDays: 60, worseningDays: 15 });
     expect(FINANCE_SIGNAL_THRESHOLDS.REVENUE_DECLINE).toEqual({ declinePercent: 15, months: 3 });
+  });
+});
+
+describe('provvigioni nel cruscotto: da pagare e da restituire dai totali del riepilogo', () => {
+  const debt = (payable: bigint, pending: bigint, residual: bigint) => commissionAgentDebt({ payable, pending, residual });
+
+  it('liquidabile positivo, nessuna riga pagata in eccesso ⇒ da pagare il liquidabile, niente da restituire', () => {
+    // maturato 150, pagato 40: liquidabile 60, in attesa 50, residuo 110
+    expect(debt(6000n, 5000n, 11000n)).toEqual({ toPay: 6000n, toRecover: 0n });
+  });
+
+  it('riga pagata e poi stornata ⇒ residuo negativo: tutto da restituire, nulla da pagare', () => {
+    expect(debt(0n, 0n, -3000n)).toEqual({ toPay: 0n, toRecover: 3000n });
+  });
+
+  it('stesso agente con righe da pagare e righe pagate in eccesso: le due voci restano separate, non compensate', () => {
+    // da pagare 20, pagato in eccesso 30: residuo −10 nel riepilogo
+    expect(debt(2000n, 0n, -1000n)).toEqual({ toPay: 2000n, toRecover: 3000n });
+  });
+
+  it('liquidabile negativo (riga liquidabile pagata in parte e poi stornata oltre il resto) ⇒ da restituire, mai da pagare negativo', () => {
+    expect(debt(-4000n, 0n, -4000n)).toEqual({ toPay: 0n, toRecover: 4000n });
+  });
+
+  it('tutto a zero ⇒ zero', () => {
+    expect(debt(0n, 0n, 0n)).toEqual({ toPay: 0n, toRecover: 0n });
+  });
+
+  it('agenti mostrati nel cruscotto: un numero fisso', () => {
+    expect(TOP_COMMISSION_AGENTS).toBe(10);
   });
 });

@@ -77,6 +77,15 @@ describe('rimandi del cruscotto', () => {
     expect(href({ list: 'leads', query: { status: 'new' } }).href).toBe('/crm?stato=new');
   });
 
+  it('provvigioni del cruscotto: agente, maturato in attesa, esami aperti, pagamenti', () => {
+    expect(href({ list: 'commissions', query: { supplierId: 'a1b2' } })).toEqual({ href: '/provvigioni?agente=a1b2', unapplied: [], added: [] });
+    expect(href({ list: 'commissions', query: { status: 'accrued' } }).href).toBe('/provvigioni?stato=accrued');
+    expect(href({ list: 'commissions', query: {} }).href).toBe('/provvigioni');
+    expect(href({ list: 'commission_reviews', query: { status: 'open' } })).toEqual({ href: '/provvigioni/da-esaminare', unapplied: [], added: [] });
+    expect(href({ list: 'commission_reviews', query: { status: 'reversed' } }).unapplied.map((item) => item.param)).toEqual(['status']);
+    expect(href({ list: 'commission_payments', query: {} })).toEqual({ href: '/provvigioni/pagamenti', unapplied: [], added: [] });
+  });
+
   it('valori o parametri sconosciuti: pagina giusta, filtro non applicato e detto', () => {
     const target = href({ list: 'leads', query: { status: 'boh', extra: '1' } });
     expect(target.href).toBe('/crm');

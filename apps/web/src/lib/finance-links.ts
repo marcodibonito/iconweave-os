@@ -163,9 +163,27 @@ export function financeHref(link: FinanceLink, hints: FinanceHrefHints = {}): Fi
       choice('status', 'stato', TAX_PAYMENT_STATUSES);
       choice('source', 'origine', TAX_PAYMENT_SOURCES);
       break;
-    case 'commissions':
+    case 'commissions': {
       base = '/provvigioni';
       choice('status', 'stato', COMMISSION_STATUSES);
+      const agent = query.supplierId;
+      if (agent !== undefined) {
+        handled.add('supplierId');
+        if (agent.trim() !== '') params.push(['agente', agent]);
+        else unapplied.push({ param: 'supplierId', reason: 'agente non indicato' });
+      }
+      break;
+    }
+    case 'commission_reviews':
+      // La pagina mostra gli esami aperti in cima e quelli chiusi come storia recente: «aperti» è la vista naturale.
+      base = '/provvigioni/da-esaminare';
+      if (query.status !== undefined) {
+        handled.add('status');
+        if (query.status !== 'open') unapplied.push({ param: 'status', reason: `la pagina mostra gli esami aperti in cima, non solo quelli «${query.status}»` });
+      }
+      break;
+    case 'commission_payments':
+      base = '/provvigioni/pagamenti';
       break;
     case 'opportunities':
       base = '/crm/trattative';

@@ -32,6 +32,7 @@ import {
   TrendTable,
   VatChart,
 } from '../../components/finance';
+import { CommissionsBlock, CommissionsKeyFigure } from '../../components/finance-commissions';
 import { buttonClass, Notice, PageHeader, Pill } from '../../components/ui';
 import { WorkPage } from '../../components/work-page';
 import { SUBSCRIPTION_PERIOD } from '../../lib/accounting-labels';
@@ -71,6 +72,7 @@ export default async function FinanceDashboardPage({ searchParams }: { searchPar
         <ReceivablesBlock data={data} />
         <PayablesBlock data={data} />
       </div>
+      <CommissionsBlock commissions={data.commissions} />
       <CashBlock data={data} />
       <VatBlock data={data} />
       <ConcentrationBlock data={data} />
@@ -175,6 +177,7 @@ function KeyFigures({ data }: { data: FinanceDashboardResponse }) {
         )}
         <p className="fin-key-note">Non è un saldo di banca: rate, F24 e provvigioni registrati.</p>
       </article>
+      <CommissionsKeyFigure commissions={data.commissions} />
     </section>
   );
 }
@@ -786,6 +789,10 @@ function HowToRead({ data }: { data: FinanceDashboardResponse }) {
         <li>
           Tutti i numeri li calcola il sistema con regole fisse sui dati registrati (fatture e rate lette da Fatture in Cloud,
           F24, abbonamenti, provvigioni, trattative): nessun modello AI, nessuna stima inventata.
+        </li>
+        <li>
+          Le provvigioni sono le stesse della pagina Provvigioni: da pagare solo ciò che è liquidabile; il maturato non ancora
+          pagabile e le somme da restituire restano voci separate, e il sistema non paga.
         </li>
         <li>
           Importi in euro, sull&apos;imponibile e non sul lordo; le note di credito si sottraggono. I documenti in altre valute si
