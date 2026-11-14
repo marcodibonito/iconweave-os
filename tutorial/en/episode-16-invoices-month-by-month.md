@@ -78,13 +78,13 @@ Verification: typecheck, build, tests and database tests; in the browser, with a
 total does not change when moving from one page to another.
 ```
 
-### Prompt 3 — Net and VAT on every row
+### Prompt 3 — Taxable amount and VAT on every row
 
 Origin: owner's request ("in the rows also add Net (VAT) with the amount without VAT and, in grey brackets, the
-VAT"). Run by the same agent, on the Opus 5.5 model.
+VAT", then: "Taxable amount instead of Net"). Run by the same agent, on the Opus 5.5 model.
 
 ```text
-Add the "Net (VAT)" column to the invoice list.
+Add the "Taxable amount (VAT)" column to the invoice list.
 
 Context: the taxable amount and VAT of each document already come from Fatture in Cloud and are in the database. The
 list today shows total, due and open.
