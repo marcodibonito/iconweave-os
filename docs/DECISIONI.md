@@ -278,6 +278,25 @@ Limiti noti alla consegna del passo 7 (migrazione 0010), da riprendere con il pr
 - La forma della ricerca di Gmail per gli F24 (`subject:` e `filename:`) è un'assunzione non verificata.
 - La libreria `pdfjs-dist` è l'unica dipendenza nuova; l'analisi del PDF gira in un processo isolato.
 
+## Calendario: prima scrittura su un servizio esterno (14 novembre 2026)
+
+Decisioni del proprietario per il passo 8, che chiudono C07 e C08 per le scadenze:
+
+- **Calendario**: uno dedicato, creato dal sistema. Il permesso chiesto a Google è `calendar.app.created`, che vale
+  solo per i calendari creati dall'app.
+- **Direzione (C07)**: solo dal sistema al calendario. Lo scadenzario fa fede; un evento spostato o cancellato a mano
+  in Google viene ripristinato e segnalato.
+- **Delega (C08)**: gli eventi delle scadenze, senza invitati, li scrive l'agente amministrativo con una capability di
+  livello L1 sul solo calendario dedicato. Gli eventi con invitati restano L2 e, finché manca il motore delle
+  approvazioni, non partono.
+- **Lettura**: il sistema non legge gli appuntamenti personali; la pagina Calendario mostra solo le scadenze.
+
+Conseguenze tecniche: identificativo dell'evento deterministico, derivato dalla scadenza; un esito incerto non si
+riprova ma si chiude leggendo l'evento, che è la prova; il calendario lo crea il proprietario dal proprio terminale.
+Verifica sulla documentazione (14/11/2026, non provata sul calendario vero): l'identificativo scelto dal client usa i
+caratteri base32hex (a–v, 0–9), da 5 a 1024, unico per calendario; negli eventi di giornata intera la data di fine è
+esclusa; senza invitati non partono notifiche; `events.insert` accetta `calendar.app.created`.
+
 ## Stato al 12 novembre 2026
 
 - **Sviluppo ripartito da zero** (decisione del 12/11/2026): non esiste ancora codice del nuovo progetto. Nessuno
