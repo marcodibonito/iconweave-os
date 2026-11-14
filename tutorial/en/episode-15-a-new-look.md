@@ -93,3 +93,26 @@ Constraints: only the style and, if needed, the declared sizes of the illustrati
 
 Verification: typecheck, build and tests; measure the sizes in the browser before and after and report them.
 ```
+
+### Prompt 4 — No outlines
+
+Origin: owner's request ("also I don't like the borders. remove them all"), added to the Prompt 3 agent while it was
+working.
+
+```text
+Remove the outlines from every surface of the interface.
+
+Context: in the reference image the cards have no line around them: they stand out from the panel through white and a
+soft shadow. Ours have a thin border on cards, tiles and framed items.
+
+What to do:
+1. Remove the outline from cards, tiles, framed items, panels, tags, light buttons, confirmation dialogs.
+2. Then check that every surface is still distinguishable from its background: where it would vanish use a soft tint
+   or the shadow, not a border.
+3. Keep what the interface cannot be used without: the boundary of form fields, the keyboard focus ring, the error
+   state, the separators between rows. Say so explicitly, so the owner can decide.
+
+Constraints: from the variables, not rule by rule; no hand-written colour.
+
+Verification: look at the style preview in the browser and report where you removed, what you kept and why.
+```

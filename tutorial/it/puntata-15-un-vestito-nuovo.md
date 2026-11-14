@@ -95,3 +95,27 @@ Vincoli: solo lo stile e, se serve, le dimensioni dichiarate delle illustrazioni
 
 Verifica: typecheck, build e prove; misura nel browser le dimensioni prima e dopo e riferiscile.
 ```
+
+### Prompt 4 — Niente contorni
+
+Origine: richiesta del proprietario ("inoltre i bordi non mi piacciono. toglili tutti"), aggiunta all'agente del
+Prompt 3 mentre lavorava.
+
+```text
+Togli i contorni da tutte le superfici dell'interfaccia.
+
+Contesto: nell'immagine di riferimento le schede non hanno una linea intorno: si staccano dal pannello con il bianco
+e un'ombra morbida. Da noi schede, riquadri ed elementi incorniciati hanno un bordo sottile.
+
+Cosa fare:
+1. Togli le linee di contorno da schede, riquadri, elementi incorniciati, pannelli, etichette, pulsanti chiari,
+   finestre di conferma.
+2. Dopo, controlla che ogni superficie resti distinguibile dal suo sfondo: dove sparirebbe usa una tinta tenue o
+   l'ombra, non un bordo.
+3. Lascia ciò senza cui l'interfaccia non si usa: il confine dei campi dei moduli, l'anello di fuoco da tastiera, lo
+   stato di errore, i separatori tra le righe. Dillo esplicitamente, così il proprietario può decidere.
+
+Vincoli: dalle variabili, non regola per regola; nessun colore scritto a mano.
+
+Verifica: guarda l'anteprima dello stile nel browser e riferisci dove hai tolto, cosa hai lasciato e perché.
+```
