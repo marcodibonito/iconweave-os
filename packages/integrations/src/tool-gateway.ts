@@ -55,8 +55,21 @@ export type GatewayResult =
       costCents: number | null;
       replayed: boolean;
     }
-  /** Errore certo: l'effetto non è avvenuto. Nessun nuovo tentativo automatico. */
-  | { status: 'FAILED'; decision: GovernorDecision; ledgerId: string; error: string; replayed: boolean }
+  /**
+   * Errore certo: l'effetto non è avvenuto. Nessun nuovo tentativo automatico della stessa azione logica.
+   * `errorCode` e `retryAfterSeconds` vengono dal fornitore (`ProviderError`), come per le letture: chi scrive può
+   * distinguere un conflitto o un limite di utilizzo e, se vuole, preparare una nuova azione logica dopo l'attesa
+   * (nuovamente valutata dal Governor). Su una riconsegna il codice si rilegge da `last_error`, l'attesa no (null).
+   */
+  | {
+      status: 'FAILED';
+      decision: GovernorDecision;
+      ledgerId: string;
+      error: string;
+      errorCode: string | null;
+      retryAfterSeconds: number | null;
+      replayed: boolean;
+    }
   /** Esito incerto (UNKNOWN o RECONCILING): bloccato finché la riconciliazione non porta una prova. */
   | { status: 'UNKNOWN'; decision: GovernorDecision; ledgerId: string; error: string | null; replayed: boolean }
   /** Un altro esecutore ha l'azione in mano (lease valido). */
@@ -90,6 +103,9 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   promise.catch(() => undefined);
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 }
+
+/** Codice del fornitore registrato in testa a `last_error` (`CODICE: messaggio`), per le riconsegne. */
+const storedErrorCode = (lastError: string | null): string | null => /^([A-Z][A-Z0-9_]{0,59}): /.exec(lastError ?? '')?.[1] ?? null;
 
 const describe = (error: unknown) =>
   error instanceof ProviderError
@@ -275,7 +291,15 @@ export class ToolGateway {
         case 'COMPLETED':
           return this.completed(decision, row, true);
         case 'FAILED':
-          return { status: 'FAILED', decision, ledgerId: row.id, error: row.lastError ?? '', replayed: true };
+          return {
+            status: 'FAILED',
+            decision,
+            ledgerId: row.id,
+            error: row.lastError ?? '',
+            errorCode: storedErrorCode(row.lastError),
+            retryAfterSeconds: null,
+            replayed: true,
+          };
         case 'UNKNOWN':
         case 'RECONCILING':
           return { status: 'UNKNOWN', decision, ledgerId: row.id, error: row.lastError, replayed: true };
@@ -369,10 +393,12 @@ export class ToolGateway {
       const certain = error instanceof ProviderError && error.certain;
       const status = certain ? 'FAILED' : 'UNKNOWN';
       const message = describe(error);
-      const done = await this.finish(organizationId, action, decision, row, { status, lastError: message });
+      const errorCode = error instanceof ProviderError ? error.code : null;
+      const retryAfterSeconds = error instanceof ProviderError ? error.retryAfterSeconds : null;
+      const done = await this.finish(organizationId, action, decision, row, { status, lastError: message, errorCode, retryAfterSeconds });
       if (!done) return this.lateOutcome(organizationId, decision, row);
       return status === 'FAILED'
-        ? { status: 'FAILED', decision, ledgerId: row.id, error: message, replayed: false }
+        ? { status: 'FAILED', decision, ledgerId: row.id, error: message, errorCode, retryAfterSeconds, replayed: false }
         : { status: 'UNKNOWN', decision, ledgerId: row.id, error: message, replayed: false };
     }
     const done = await this.finish(organizationId, action, decision, row, {
@@ -396,12 +422,16 @@ export class ToolGateway {
     row: LedgerRow,
     outcome:
       | { status: 'COMPLETED'; result: JsonValue; remoteOperationId: string | null; costCents: number }
-      | { status: 'FAILED' | 'UNKNOWN'; lastError: string },
+      | { status: 'FAILED' | 'UNKNOWN'; lastError: string; errorCode: string | null; retryAfterSeconds: number | null },
   ): Promise<LedgerRow | null> {
     return this.db.transaction(async (tx) => {
       const [updated] = await tx
         .update(ledger)
-        .set(outcome)
+        .set(
+          outcome.status === 'COMPLETED'
+            ? outcome
+            : { status: outcome.status, lastError: outcome.lastError },
+        )
         .where(
           and(
             eq(ledger.organizationId, organizationId),
@@ -421,7 +451,7 @@ export class ToolGateway {
               remoteOperationId: outcome.remoteOperationId,
               costOverDeclared: typeof declared === 'number' && outcome.costCents > declared,
             }
-          : { error: outcome.lastError };
+          : { error: outcome.lastError, errorCode: outcome.errorCode, retryAfterSeconds: outcome.retryAfterSeconds };
       await writeAudit(tx, this.resultAudit(organizationId, action, decision, row.id, outcome.status, details));
       return updated;
     });

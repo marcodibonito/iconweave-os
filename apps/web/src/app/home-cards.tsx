@@ -1,6 +1,7 @@
 // Schede della Home con dati veri dell'API: calendario con le scadenze, scadenze, posta, clienti, CRM, fatture e provvigioni. Senza dati, stato vuoto con l'azione per iniziare;
 // API non raggiungibile, il messaggio dentro la scheda (il resto della Home resta visibile).
 import {
+  type CalendarConnectionResponse,
   type ClientResponse,
   type CommissionAgreementResponse,
   type CommissionResponse,
@@ -34,6 +35,7 @@ import { connectionHeadline, counterpartyOf, DOCUMENT_TYPE, IMPORT_STATUS } from
 import { clientNames } from '../lib/lookups';
 import { residualText } from '../lib/commission-labels';
 import { MAIL_PURPOSE, mailReadHeadline } from '../lib/mail-labels';
+import { attentionTotal } from '../lib/calendar-labels';
 import { UNREACHABLE_MESSAGE } from '../lib/unreachable';
 
 const SHOWN = 5;
@@ -344,7 +346,8 @@ export async function DeadlinesCard({ className }: { className: string }) {
 
 /**
  * Calendario del mese con i giorni che hanno almeno una scadenza aperta, cliccabili verso lo scadenzario di quel
- * giorno. Si leggono le aperte dal mese precedente a due mesi avanti (al massimo 100: l'API non ne dà di più).
+ * giorno. Si leggono le aperte dal mese precedente a due mesi avanti (al massimo 100: l'API non ne dà di più). In più,
+ * dal collegamento al calendario dedicato, il numero di eventi che chiedono attenzione (solo se ce ne sono).
  */
 export async function CalendarCard({ className }: { className: string }) {
   const today = zonedParts(new Date());
@@ -352,10 +355,22 @@ export async function CalendarCard({ className }: { className: string }) {
   const to = shiftMonth(today.year, today.month, 3);
   const fromIso = isoDate({ ...from, day: 1 });
   const toIso = new Date(Date.UTC(to.year, to.month - 1, 0)).toISOString().slice(0, 10);
-  const result = await apiGet<ListResponse<DeadlineResponse>>(`/deadlines?view=open&from=${fromIso}&to=${toIso}&limit=${MAX_LIMIT}`);
+  const [result, connection] = await Promise.all([
+    apiGet<ListResponse<DeadlineResponse>>(`/deadlines?view=open&from=${fromIso}&to=${toIso}&limit=${MAX_LIMIT}`),
+    apiGet<CalendarConnectionResponse>('/calendar/connection'),
+  ]);
   const marks = result.kind === 'ok' ? deadlineDayMarks(result.data.items, dayHref) : [];
+  const attention = connection.kind === 'ok' ? attentionTotal(connection.data.summary) : 0;
   return (
-    <Card title="Calendario" className={className}>
+    <Card title="Calendario" className={className} action={<ButtonLink href="/calendario" size="sm">Apri il calendario</ButtonLink>}>
+      {attention > 0 && (
+        <p className="home-cal-attention">
+          <Link href="/calendario">
+            <Pill tone="danger">{countLabel(attention, 'evento da guardare', 'eventi da guardare')}</Pill>
+          </Link>{' '}
+          <span className="card-note">Esiti incerti, modifiche fatte a mano in Google o errori sul calendario dedicato.</span>
+        </p>
+      )}
       <MiniCalendar marks={marks} />
       {result.kind !== 'ok' ? (
         <p className="card-note">Scadenze non disponibili: servizio non raggiungibile.</p>
@@ -366,7 +381,7 @@ export async function CalendarCard({ className }: { className: string }) {
           <span><i /> Aperta</span>
         </p>
       ) : (
-        <p className="card-note">Nessuna scadenza aperta in questi mesi. Gli eventi del calendario si collegheranno più avanti.</p>
+        <p className="card-note">Nessuna scadenza aperta in questi mesi.</p>
       )}
       {result.kind === 'ok' && result.data.total > result.data.items.length && (
         <p className="card-note">Segnate le prime {result.data.items.length} scadenze del periodo.</p>

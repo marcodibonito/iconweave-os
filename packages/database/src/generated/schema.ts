@@ -524,12 +524,11 @@ export const deadlines = pgTable("deadlines", {
 	closedAt: timestamp("closed_at", { withTimezone: true, mode: 'string' }),
 	closedBy: uuid("closed_by"),
 	closureEvidence: text("closure_evidence"),
-	calendarEventRef: text("calendar_event_ref"),
 	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
 	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
 }, (table) => [
-	index("deadlines_due_idx").using("btree", table.organizationId.asc().nullsLast().op("date_ops"), table.status.asc().nullsLast().op("uuid_ops"), table.dueOn.asc().nullsLast().op("text_ops")),
-	uniqueIndex("deadlines_origin_uq").using("btree", table.organizationId.asc().nullsLast().op("text_ops"), table.kind.asc().nullsLast().op("text_ops"), table.originTable.asc().nullsLast().op("text_ops"), table.originId.asc().nullsLast().op("text_ops"), table.dueOn.asc().nullsLast().op("uuid_ops")).where(sql`((origin_id IS NOT NULL) AND (status <> 'cancelled'::text))`),
+	index("deadlines_due_idx").using("btree", table.organizationId.asc().nullsLast().op("text_ops"), table.status.asc().nullsLast().op("uuid_ops"), table.dueOn.asc().nullsLast().op("date_ops")),
+	uniqueIndex("deadlines_origin_uq").using("btree", table.organizationId.asc().nullsLast().op("date_ops"), table.kind.asc().nullsLast().op("date_ops"), table.originTable.asc().nullsLast().op("uuid_ops"), table.originId.asc().nullsLast().op("date_ops"), table.dueOn.asc().nullsLast().op("date_ops")).where(sql`((origin_id IS NOT NULL) AND (status <> 'cancelled'::text))`),
 	foreignKey({
 			columns: [table.organizationId, table.closedBy],
 			foreignColumns: [users.organizationId, users.id],
@@ -545,6 +544,7 @@ export const deadlines = pgTable("deadlines", {
 			foreignColumns: [users.organizationId, users.id],
 			name: "deadlines_owner_user_id_fkey"
 		}),
+	unique("deadlines_organization_id_id_uq").on(table.id, table.organizationId),
 	check("deadlines_check", sql`(status <> 'closed'::text) OR ((closed_at IS NOT NULL) AND (closure_evidence IS NOT NULL))`),
 	check("deadlines_closure_evidence_ck", sql`(status <> 'closed'::text) OR (btrim(COALESCE(closure_evidence, ''::text)) <> ''::text)`),
 	check("deadlines_kind_check", sql`kind = ANY (ARRAY['contract_renewal'::text, 'subscription_renewal'::text, 'invoice_collection'::text, 'supplier_payment'::text, 'commission_payment'::text, 'f24'::text, 'tax'::text, 'manual'::text])`),
@@ -1145,6 +1145,118 @@ export const mailLeadCandidates = pgTable("mail_lead_candidates", {
 	check("mail_lead_candidates_ids_ck", sql`(message_id ~ '^[A-Za-z0-9_-]{1,64}$'::text) AND (thread_id ~ '^[A-Za-z0-9_-]{1,64}$'::text)`),
 	check("mail_lead_candidates_status_ck", sql`status = ANY (ARRAY['pending'::text, 'accepted'::text, 'discarded'::text])`),
 	check("mail_lead_candidates_text_ck", sql`((char_length(sender_address) >= 3) AND (char_length(sender_address) <= 320)) AND (sender_address !~ '[[:cntrl:][:space:]]'::text) AND ((sender_name IS NULL) OR ((char_length(sender_name) <= 200) AND (sender_name !~ '[[:cntrl:]]'::text))) AND ((subject IS NULL) OR ((char_length(subject) <= 300) AND (subject !~ '[[:cntrl:]]'::text))) AND ((excerpt IS NULL) OR ((char_length(excerpt) <= 200) AND (excerpt !~ '[[:cntrl:]]'::text))) AND ((discarded_reason IS NULL) OR (char_length(discarded_reason) <= 500))`),
+]);
+
+export const calendarSyncRuns = pgTable("calendar_sync_runs", {
+	id: uuid().defaultRandom().primaryKey().notNull(),
+	organizationId: uuid("organization_id").notNull(),
+	trigger: text().notNull(),
+	requestedBy: uuid("requested_by"),
+	status: text().default('queued').notNull(),
+	outcomeCode: text("outcome_code"),
+	ruleCode: text("rule_code"),
+	message: text(),
+	requestedAt: timestamp("requested_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	startedAt: timestamp("started_at", { withTimezone: true, mode: 'string' }),
+	finishedAt: timestamp("finished_at", { withTimezone: true, mode: 'string' }),
+	heartbeatAt: timestamp("heartbeat_at", { withTimezone: true, mode: 'string' }),
+	executor: text(),
+	deadlinesExamined: integer("deadlines_examined").default(0).notNull(),
+	eventsCreated: integer("events_created").default(0).notNull(),
+	eventsUpdated: integer("events_updated").default(0).notNull(),
+	eventsCancelled: integer("events_cancelled").default(0).notNull(),
+	eventsUnchanged: integer("events_unchanged").default(0).notNull(),
+	manualChangesRestored: integer("manual_changes_restored").default(0).notNull(),
+	actionsReconciled: integer("actions_reconciled").default(0).notNull(),
+	actionsUncertain: integer("actions_uncertain").default(0).notNull(),
+	writeErrors: integer("write_errors").default(0).notNull(),
+	writesDeferred: integer("writes_deferred").default(0).notNull(),
+	warnings: jsonb().default([]).notNull(),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+}, (table) => [
+	uniqueIndex("calendar_sync_runs_one_running_uq").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops")).where(sql`(status = 'running'::text)`),
+	index("calendar_sync_runs_recent_idx").using("btree", table.organizationId.asc().nullsLast().op("timestamptz_ops"), table.requestedAt.desc().nullsFirst().op("timestamptz_ops")),
+	foreignKey({
+			columns: [table.organizationId],
+			foreignColumns: [organizations.id],
+			name: "calendar_sync_runs_organization_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId, table.requestedBy],
+			foreignColumns: [users.organizationId, users.id],
+			name: "calendar_sync_runs_requested_by_fkey"
+		}),
+	unique("calendar_sync_runs_organization_id_id_uq").on(table.id, table.organizationId),
+	check("calendar_sync_runs_counts_ck", sql`(deadlines_examined >= 0) AND (events_created >= 0) AND (events_updated >= 0) AND (events_cancelled >= 0) AND (events_unchanged >= 0) AND (manual_changes_restored >= 0) AND (actions_reconciled >= 0) AND (actions_uncertain >= 0) AND (write_errors >= 0) AND (writes_deferred >= 0)`),
+	check("calendar_sync_runs_finished_ck", sql`(status = ANY (ARRAY['completed'::text, 'failed'::text, 'skipped'::text])) = (finished_at IS NOT NULL)`),
+	check("calendar_sync_runs_outcome_ck", sql`((status = ANY (ARRAY['failed'::text, 'skipped'::text])) AND (outcome_code IS NOT NULL) AND (btrim(COALESCE(message, ''::text)) <> ''::text)) OR ((status <> ALL (ARRAY['failed'::text, 'skipped'::text])) AND (outcome_code IS NULL) AND (rule_code IS NULL))`),
+	check("calendar_sync_runs_outcome_code_ck", sql`(outcome_code IS NULL) OR (outcome_code = ANY (ARRAY['NOT_CONFIGURED'::text, 'DENIED'::text, 'UNAUTHORIZED'::text, 'FORBIDDEN'::text, 'CALENDAR_NOT_FOUND'::text, 'RATE_LIMITED'::text, 'NETWORK'::text, 'TIMEOUT'::text, 'SERVER_ERROR'::text, 'RESPONSE_INVALID'::text, 'REQUEST_REJECTED'::text, 'UNCERTAIN'::text, 'ALREADY_RUNNING'::text, 'INTERNAL'::text]))`),
+	check("calendar_sync_runs_requested_by_ck", sql`((trigger = 'manual'::text) AND (requested_by IS NOT NULL)) OR ((trigger <> 'manual'::text) AND (requested_by IS NULL))`),
+	check("calendar_sync_runs_started_ck", sql`(status <> ALL (ARRAY['running'::text, 'completed'::text])) OR (started_at IS NOT NULL)`),
+	check("calendar_sync_runs_status_ck", sql`status = ANY (ARRAY['queued'::text, 'running'::text, 'completed'::text, 'failed'::text, 'skipped'::text])`),
+	check("calendar_sync_runs_trigger_ck", sql`trigger = ANY (ARRAY['manual'::text, 'schedule'::text, 'import'::text, 'resume'::text])`),
+	check("calendar_sync_runs_warnings_ck", sql`jsonb_typeof(warnings) = 'array'::text`),
+]);
+
+export const calendarEventLinks = pgTable("calendar_event_links", {
+	id: uuid().defaultRandom().primaryKey().notNull(),
+	organizationId: uuid("organization_id").notNull(),
+	deadlineId: uuid("deadline_id").notNull(),
+	eventId: text("event_id").notNull(),
+	status: text().default('pending').notNull(),
+	eventState: text("event_state"),
+	writtenFingerprint: text("written_fingerprint"),
+	writtenAt: timestamp("written_at", { withTimezone: true, mode: 'string' }),
+	actionSeq: integer("action_seq").default(0).notNull(),
+	pendingActionId: text("pending_action_id"),
+	pendingSince: timestamp("pending_since", { withTimezone: true, mode: 'string' }),
+	lastLedgerId: uuid("last_ledger_id"),
+	lastRunId: uuid("last_run_id"),
+	manualChangeKind: text("manual_change_kind"),
+	manualChangeAt: timestamp("manual_change_at", { withTimezone: true, mode: 'string' }),
+	errorCode: text("error_code"),
+	errorMessage: text("error_message"),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+}, (table) => [
+	index("calendar_event_links_status_idx").using("btree", table.organizationId.asc().nullsLast().op("text_ops"), table.status.asc().nullsLast().op("text_ops")),
+	foreignKey({
+			columns: [table.organizationId, table.deadlineId],
+			foreignColumns: [deadlines.organizationId, deadlines.id],
+			name: "calendar_event_links_deadline_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId, table.lastLedgerId],
+			foreignColumns: [externalActionLedger.organizationId, externalActionLedger.id],
+			name: "calendar_event_links_last_ledger_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId, table.lastRunId],
+			foreignColumns: [calendarSyncRuns.organizationId, calendarSyncRuns.id],
+			name: "calendar_event_links_last_run_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId],
+			foreignColumns: [organizations.id],
+			name: "calendar_event_links_organization_id_fkey"
+		}),
+	unique("calendar_event_links_organization_id_id_uq").on(table.id, table.organizationId),
+	unique("calendar_event_links_deadline_uq").on(table.organizationId, table.deadlineId),
+	unique("calendar_event_links_event_uq").on(table.organizationId, table.eventId),
+	check("calendar_event_links_error_ck", sql`(status = 'error'::text) = (error_code IS NOT NULL)`),
+	check("calendar_event_links_error_text_ck", sql`((error_code IS NULL) OR (error_code ~ '^[A-Z_]{1,40}$'::text)) AND ((error_message IS NULL) OR (char_length(error_message) <= 500))`),
+	check("calendar_event_links_event_id_ck", sql`(event_id ~ '^[a-v0-9]+$'::text) AND ((char_length(event_id) >= 5) AND (char_length(event_id) <= 1024))`),
+	check("calendar_event_links_event_state_ck", sql`(event_state IS NULL) OR (event_state = ANY (ARRAY['present'::text, 'absent'::text]))`),
+	check("calendar_event_links_fingerprint_ck", sql`(written_fingerprint IS NULL) OR (written_fingerprint ~ '^[0-9a-f]{64}$'::text)`),
+	check("calendar_event_links_manual_ck", sql`((manual_change_kind IS NULL) = (manual_change_at IS NULL)) AND ((manual_change_kind IS NULL) OR (manual_change_kind = ANY (ARRAY['moved'::text, 'modified'::text, 'deleted'::text, 'reappeared'::text])))`),
+	check("calendar_event_links_pending_ck", sql`((pending_action_id IS NULL) = (pending_since IS NULL)) AND ((pending_action_id IS NULL) OR (pending_action_id ~ '^[A-Za-z0-9._:-]{1,200}$'::text))`),
+	check("calendar_event_links_restored_ck", sql`(status <> 'restored'::text) OR (manual_change_kind IS NOT NULL)`),
+	check("calendar_event_links_seq_ck", sql`action_seq >= 0`),
+	check("calendar_event_links_status_ck", sql`status = ANY (ARRAY['pending'::text, 'synced'::text, 'restored'::text, 'uncertain'::text, 'error'::text])`),
+	check("calendar_event_links_synced_ck", sql`(status <> ALL (ARRAY['synced'::text, 'restored'::text])) OR ((event_state IS NOT NULL) AND (pending_action_id IS NULL))`),
+	check("calendar_event_links_uncertain_ck", sql`(status <> 'uncertain'::text) OR (pending_action_id IS NOT NULL)`),
+	check("calendar_event_links_written_ck", sql`((event_state IS NULL) = (written_fingerprint IS NULL)) AND ((event_state IS NULL) = (written_at IS NULL))`),
 ]);
 
 export const commissionPaymentItems = pgTable("commission_payment_items", {

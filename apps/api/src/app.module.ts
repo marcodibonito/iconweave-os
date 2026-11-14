@@ -1,5 +1,6 @@
 import { type DynamicModule, Module } from '@nestjs/common';
 import { AuthController } from './auth/auth.controller.js';
+import { CalendarModule } from './calendar/calendar.module.js';
 import { ClientsModule } from './clients/clients.module.js';
 import { CommissionsModule } from './commissions/commissions.module.js';
 import { ContractsModule } from './contracts/contracts.module.js';
@@ -38,6 +39,7 @@ export class AppModule {
         GovernanceModule,
         ImportsModule,
         MailModule,
+        CalendarModule,
         InvoicesModule,
         CommissionsModule,
       ],

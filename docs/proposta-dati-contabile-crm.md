@@ -6,8 +6,9 @@ in poi fanno fede le migrazioni; le scelte elencate nella sezione 9 restano rive
 Riferimenti: baseline v3.2, sezioni 9, 10, 20 e 36; punti aperti C01–C10 in `docs/DECISIONI.md`.
 
 Copre le voci 1–8 dell'area Contabile: clienti, contratti, servizi in abbonamento, fatture emesse e ricevute,
-provvigioni, CRM e scadenze. Il calendario (voce 9) non ha tabelle proprie: è una vista su Google Calendar, collegata
-alle scadenze da un riferimento.
+provvigioni, CRM e scadenze. Il calendario (voce 9) è una vista su Google Calendar scritta dal sistema; dalla
+migrazione 0011 il collegamento scadenza ↔ evento sta in `calendar_event_links` (vedi l'aggiornamento più sotto), non
+più nel riferimento `deadlines.calendar_event_ref` della prima stesura.
 
 ## Aggiornamento del 13 novembre 2026: migrazione 0003
 
@@ -26,6 +27,21 @@ La migrazione `0004_scadenze_generate.sql` ha poi cambiato lo scadenzario: l'ind
 (`deadlines_origin_uq`) non conta più le scadenze annullate, così una data riportata al valore iniziale non va in
 errore; in più tabella e identificativo di origine vanno indicati insieme, una scadenza manuale non ha origine e
 l'evidenza di chiusura non può essere vuota.
+
+La migrazione `0011_calendario.sql` porta le scadenze su Google Calendar, in un solo verso (lo scadenzario fa fede):
+
+- **`deadlines.calendar_event_ref` tolta** (mai usata, sempre vuota: la migrazione si ferma se contiene dati) e
+  sostituita da **`calendar_event_links`**, una riga per scadenza: identificativo dell'evento derivato dalla scadenza
+  (base32hex, unico per azienda), ultimo stato scritto con esito certo (`present` o `absent`, con l'impronta del
+  contenuto e l'istante), numero dell'ultima azione logica (non torna indietro), azione in volo del ledger
+  (`pending_action_id`), ultima riga del ledger e ultima sincronizzazione, modifica manuale ripristinata (`moved`,
+  `modified`, `deleted`, `reappeared`), errore. Stati `pending`, `synced`, `restored`, `uncertain` (esito incerto:
+  l'azione in volo resta registrata), `error` (con il codice). Scadenza ed evento non cambiano, nessuna cancellazione,
+  chiavi esterne composte verso `deadlines`, `external_action_ledger` e `calendar_sync_runs`.
+- **`calendar_sync_runs`**: registro delle sincronizzazioni (a mano, pianificata, dopo un'importazione, ripresa dopo il
+  tetto di scritture), con la stessa impostazione di `mail_runs`: nasce in coda, transizioni imposte, una sola in
+  corso per azienda, esito con codice e messaggio, conteggi e avvisi, nessuna cancellazione.
+- `deadlines` riceve l'unicità `(organization_id, id)` per le chiavi esterne composte. 32 tabelle.
 
 La migrazione `0009_provvigioni.sql` ha reso utilizzabili le tabelle della sezione 6:
 
@@ -518,7 +534,7 @@ create table deadlines (
   closed_at          timestamptz,
   closed_by          uuid references users(id),
   closure_evidence   text,                    -- obbligatoria alla chiusura
-  calendar_event_ref text,                    -- evento derivato su Google Calendar
+  calendar_event_ref text,                    -- evento derivato su Google Calendar (tolta dalla 0011: calendar_event_links)
   created_at         timestamptz not null default now(),
   updated_at         timestamptz not null default now(),
   check (status <> 'closed' or (closed_at is not null and closure_evidence is not null))
@@ -624,7 +640,7 @@ Un impegno con data scritto in una `meeting-note` non è una scadenza finché no
 | --- | --- | --- |
 | C03, quando matura la provvigione | Si decide accordo per accordo, con il campo `base` | Una regola unica per tutti gli accordi |
 | C04, anagrafica degli agenti | Stanno in `suppliers` con `kind = 'sales_agent'` | Tabella separata |
-| C07, origine delle scadenze | Nascono nel database; il calendario porta solo un riferimento | Sincronizzazione nei due versi |
+| C07, origine delle scadenze | Nascono nel database; il calendario è scritto in un solo verso (`calendar_event_links`), le modifiche manuali si ripristinano | Sincronizzazione nei due versi |
 | Righe di fattura | Non importate: solo i totali | Importare anche le righe, se servono per le provvigioni su singole voci |
 | Catalogo dei servizi | Assente: il servizio è un nome libero nell'abbonamento | Tabella `services` con listino |
 | Mittenti autorizzati per gli F24 | Da definire: l'indirizzo o gli indirizzi del commercialista | — |

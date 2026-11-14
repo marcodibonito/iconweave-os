@@ -241,6 +241,30 @@ describe('esecuzione e idempotenza', () => {
     expect(providers.calendar.calls).toHaveLength(1);
     expect(providers.calendar.effects).toHaveLength(0);
   });
+
+  it('errore certo ⇒ FAILED con codice e attesa del fornitore, nell\'esito e nell\'audit; la riconsegna rilegge il codice', async () => {
+    const { gw, providers } = gateway();
+    providers.calendar.script({ kind: 'fail_certain', code: 'RATE_LIMITED', message: 'Rallentare', retryAfterSeconds: 20 });
+    const action = calendarEvent(bench.orgA);
+    expect(await gw.execute(bench.orgA, action)).toMatchObject({
+      status: 'FAILED',
+      errorCode: 'RATE_LIMITED',
+      retryAfterSeconds: 20,
+      replayed: false,
+    });
+    const [result] = await bench.db
+      .select()
+      .from(auditEvents)
+      .where(and(eq(auditEvents.kind, 'action_result'), eq(auditEvents.logicalActionId, action.logicalActionId)));
+    expect(result?.details).toMatchObject({ status: 'FAILED', errorCode: 'RATE_LIMITED', retryAfterSeconds: 20 });
+    expect(await gw.execute(bench.orgA, action)).toMatchObject({
+      status: 'FAILED',
+      errorCode: 'RATE_LIMITED',
+      retryAfterSeconds: null,
+      replayed: true,
+    });
+    expect(providers.calendar.calls).toHaveLength(1);
+  });
 });
 
 describe('esiti incerti: UNKNOWN e riconciliazione', () => {

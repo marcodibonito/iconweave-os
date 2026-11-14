@@ -38,5 +38,6 @@ Il prompt ottimizzato si scrive **prima** di eseguire l'operazione, non dopo. La
 | 8 | Il primo collegamento reale: Fatture in Cloud | [it](it/puntata-08-fatture-in-cloud.md) | [en](en/episode-08-fatture-in-cloud.md) | Scritta |
 | 9 | Le provvigioni degli agenti | [it](it/puntata-09-le-provvigioni.md) | [en](en/episode-09-commissions.md) | Scritta |
 | 10 | La posta in sola lettura | [it](it/puntata-10-la-posta.md) | [en](en/episode-10-the-mailbox.md) | Scritta |
+| 11 | Il calendario: la prima scrittura | [it](it/puntata-11-il-calendario.md) | [en](en/episode-11-the-calendar.md) | Scritta |
 
 L'elenco delle puntate successive segue l'ordine dei passi di sviluppo e si aggiorna man mano.

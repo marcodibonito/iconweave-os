@@ -293,3 +293,73 @@ describe('Governor: capability', () => {
     expect(permissive().document.capabilities.some((c) => c.operationType.startsWith('payment'))).toBe(false);
   });
 });
+
+describe('Governor: scritture sul calendario delle scadenze', () => {
+  const event = {
+    calendarId: 'calendar:scadenze',
+    eventId: 'scad0123456789abcdefghijklmn',
+    deadlineRef: '0f8e2b1c-3d4a-4b5c-8d9e-0a1b2c3d4e5f',
+    title: 'F24 · IVA',
+    description: 'Tipo: F24',
+    start: '2026-11-16',
+    end: '2026-11-17',
+    transparency: 'transparent',
+    reminderMinutes: 9540,
+    attendees: [],
+  };
+  const writes = {
+    'calendar.event.create': event,
+    'calendar.event.update': event,
+    'calendar.event.cancel': { calendarId: event.calendarId, eventId: event.eventId, deadlineRef: event.deadlineRef, attendees: [] },
+  } as const;
+  const onCalendar = (operationType: string, maxLevel: 'L0' | 'L1' | 'L2' = 'L1') =>
+    policy([capability({ operationType, maxLevel, allowedResources: ['calendar:scadenze'] })]);
+
+  it('senza invitati: L1 consentito con capability L1 sul solo calendario dedicato, con chiave di idempotenza', () => {
+    for (const [type, payload] of Object.entries(writes)) {
+      const decision = evaluate(input({ action: action(type, { payload: payload as never }), policy: onCalendar(type) }));
+      expect(rule(decision), type).toEqual(['ALLOW', 'ALLOWED']);
+      expect(decision.level).toBe('L1');
+      expect(decision.resource).toBe('calendar:scadenze');
+      expect(decision.idempotencyKey).toMatch(/^[0-9a-f]{64}$/);
+    }
+  });
+
+  it('capability L0 non basta per scrivere; un altro calendario non è ammesso; senza capability ⇒ negato', () => {
+    for (const [type, payload] of Object.entries(writes)) {
+      const request = action(type, { payload: payload as never });
+      // Le sole letture L0 non autorizzano le scritture; una capability L0 su una scrittura rende la policy invalida.
+      const readsOnly = policy(
+        ['calendar.events.list', 'calendar.event.get'].map((operationType) =>
+          capability({ operationType, maxLevel: 'L0', allowedResources: ['calendar:scadenze'] }),
+        ),
+      );
+      expect(rule(evaluate(input({ action: request, policy: readsOnly })))).toEqual(['DENY', 'CAPABILITY_MISSING']);
+      expect(rule(evaluate(input({ action: request, policy: onCalendar(type, 'L0') })))).toEqual(['DENY', 'POLICY_INVALID']);
+      const other = action(type, { payload: { ...payload, calendarId: 'personale@example.test' } as never });
+      expect(rule(evaluate(input({ action: other, policy: onCalendar(type) })))).toEqual(['DENY', 'CAPABILITY_RESOURCE_NOT_ALLOWED']);
+      expect(rule(evaluate(input({ action: request, policy: policy([]) })))).toEqual(['DENY', 'CAPABILITY_MISSING']);
+    }
+  });
+
+  it('con invitati ⇒ L2: oltre una capability L1 è negato, con capability L2 chiede il consenso; mai eseguito', () => {
+    for (const [type, payload] of Object.entries(writes)) {
+      const request = action(type, { payload: { ...payload, attendees: ['cliente@example.test'] } as never });
+      expect(rule(evaluate(input({ action: request, policy: onCalendar(type) })))).toEqual(['DENY', 'CAPABILITY_LEVEL_EXCEEDED']);
+      const decision = evaluate(input({ action: request, policy: onCalendar(type, 'L2') }));
+      expect(rule(decision)).toEqual(['REQUIRE_APPROVAL', 'APPROVAL_REQUIRED']);
+      expect(decision.level).toBe('L2');
+    }
+  });
+
+  it('identificativo dell\'evento mancante ⇒ bloccato; arresto di emergenza ⇒ negato anche la lettura', () => {
+    const missing = action('calendar.event.update', { payload: { ...event, eventId: '' } as never });
+    expect(rule(evaluate(input({ action: missing, policy: onCalendar('calendar.event.update') })))).toEqual(['DENY', 'ATTRIBUTE_MISSING']);
+    const read = action('calendar.event.get', { payload: { calendarId: 'calendar:scadenze', eventId: event.eventId } as never });
+    expect(rule(evaluate(input({ action: read, policy: onCalendar('calendar.event.get', 'L0') })))).toEqual(['ALLOW', 'ALLOWED']);
+    expect(rule(evaluate(input({ action: read, policy: onCalendar('calendar.event.get', 'L0'), emergencyStop: true })))).toEqual([
+      'DENY',
+      'EMERGENCY_STOP',
+    ]);
+  });
+});

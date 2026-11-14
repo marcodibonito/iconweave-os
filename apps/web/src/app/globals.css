@@ -1379,3 +1379,93 @@ a.cal-day.cal-today:hover { background: var(--accent-hover); }
 /* Posta: testo di messaggi esterni, sempre testo semplice */
 .mail-text { overflow-wrap: anywhere; white-space: pre-line; }
 .mail-clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; max-width: 36rem; }
+
+/* ——— Calendario delle scadenze (vista del mese, cose da guardare) ——— */
+
+.calv-nav { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); margin-bottom: var(--space-3); }
+.calv-nav .ui-button { gap: 0.25rem; }
+.calv-grid { width: 100%; border-collapse: separate; border-spacing: 0.25rem; table-layout: fixed; }
+.calv-grid th { padding: 0 0 0.25rem; color: var(--text-2); font-size: var(--text-sm); font-weight: 500; text-align: left; }
+.calv-cell {
+  height: 6.5rem;
+  padding: 0.375rem;
+  vertical-align: top;
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-sm);
+  background: var(--surface-soft);
+}
+.calv-out { background: none; border-color: transparent; }
+.calv-out .calv-day { color: var(--text-3); }
+.calv-day {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.75rem;
+  height: 1.75rem;
+  padding: 0 0.25rem;
+  border-radius: var(--radius-pill);
+  font-size: var(--text-note);
+  font-variant-numeric: tabular-nums;
+  text-decoration: none;
+  color: var(--text);
+}
+a.calv-day:hover { background: var(--surface-hover); }
+.calv-today .calv-day { background: var(--accent); color: #fff; font-weight: 600; box-shadow: var(--accent-glow); }
+.calv-items { display: grid; gap: 0.25rem; margin: 0.25rem 0 0; padding: 0; list-style: none; }
+.calv-item {
+  display: grid;
+  gap: 1px;
+  padding: 0.25rem 0.375rem;
+  border-left: 2px solid var(--accent-text);
+  border-radius: 0.375rem;
+  background: var(--surface);
+  font-size: var(--text-sm);
+  line-height: 1.3;
+}
+.calv-item-due_soon { border-left-color: #fb923c; }
+.calv-item-overdue { border-left-color: #fb7185; }
+.calv-item-title { display: block; overflow: hidden; color: var(--text); text-decoration: none; text-overflow: ellipsis; white-space: nowrap; }
+.calv-item-title:hover { text-decoration: underline; }
+.calv-item-kind { display: inline-flex; vertical-align: -0.125rem; margin-right: 0.25rem; color: var(--text-2); }
+.calv-item-event { color: var(--text-2); font-size: var(--text-xs); text-decoration: none; }
+a.calv-item-event:hover { text-decoration: underline; }
+.calv-event-success { color: var(--green); }
+.calv-event-danger { color: #fda4af; }
+.calv-event-orange { color: #fdba74; }
+.calv-event-accent { color: var(--accent-text); }
+.calv-more { font-size: var(--text-xs); }
+.calv-unknown { color: var(--text-3); font-size: var(--text-sm); }
+.calv-state-link { text-decoration: none; }
+.calv-summary { margin-top: var(--space-3); }
+
+/* Elenco del mese per giorno */
+.calv-list { display: grid; gap: var(--space-4); }
+.calv-list-day { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-2); margin: 0; font-size: var(--text-note); font-weight: 600; }
+.calv-list-link { color: var(--accent-text); font-size: var(--text-sm); font-weight: 400; }
+
+/* Cose da guardare */
+.calv-attention { border-color: rgba(251, 113, 133, 0.35); }
+.calv-attention-group + .calv-attention-group { margin-top: var(--space-4); }
+.calv-attention-row { align-items: flex-start; gap: var(--space-3); }
+.calv-attention-detail { line-height: 1.5; }
+
+/* Su uno schermo stretto la griglia resta con i soli giorni (punto colorato): le scadenze sono nell'elenco sotto */
+@media (max-width: 759px) {
+  .calv-grid { border-spacing: 2px; }
+  .calv-grid th { text-align: center; }
+  .calv-cell { height: auto; padding: 0.25rem 0; text-align: center; border-color: transparent; background: none; }
+  .calv-items { display: none; }
+  .calv-day { position: relative; min-width: 2.5rem; height: 2.5rem; }
+  .calv-cell:is(.calv-mark-open, .calv-mark-due, .calv-mark-overdue) .calv-day::after {
+    content: '';
+    position: absolute;
+    bottom: 3px;
+    width: 0.3125rem;
+    height: 0.3125rem;
+    border-radius: 50%;
+    background: var(--accent-text);
+  }
+  .calv-cell.calv-mark-due .calv-day::after { background: #fb923c; }
+  .calv-cell.calv-mark-overdue .calv-day::after { background: #fb7185; }
+}
+.home-cal-attention { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: 0 0 var(--space-3); }
+.home-cal-attention a { text-decoration: none; }
