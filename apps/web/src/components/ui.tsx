@@ -280,11 +280,14 @@ export function DataTable<Row>({
   columns,
   rowKey,
   caption,
+  rowClassName,
 }: {
   rows: readonly Row[];
   columns: ReadonlyArray<Column<Row>>;
   rowKey: (row: Row) => string;
   caption: string;
+  /** Classe della riga, per evidenziarne alcune (per esempio le azioni con esito incerto). */
+  rowClassName?: (row: Row) => string | undefined;
 }) {
   return (
     <div className="ui-table-wrap">
@@ -301,7 +304,7 @@ export function DataTable<Row>({
         </thead>
         <tbody>
           {rows.map((row) => (
-            <tr key={rowKey(row)}>
+            <tr key={rowKey(row)} className={rowClassName?.(row)}>
               {columns.map((column) =>
                 column.primary ? (
                   <th key={column.header} scope="row" className="ui-cell-primary">

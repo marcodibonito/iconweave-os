@@ -1,9 +1,10 @@
-import type { EmergencyStopResponse } from '@iconweave/contracts';
+import type { EmergencyStopResponse, LedgerSummaryResponse } from '@iconweave/contracts';
 import Link from 'next/link';
 import { ActionForm, FormActions, SubmitButton, TextAreaField } from '../../components/form';
 import { HonestStatus } from '../../components/governance';
 import { ShieldIcon } from '../../components/icons';
 import { Card, DataList, IconTile, Notice, Pill } from '../../components/ui';
+import { apiGet } from '../../lib/api-data';
 import { countLabel, formatDateTime } from '../../lib/format';
 import { getAgents, getEmergencyStop, getPolicy } from '../../lib/governance-data';
 import { requireOwner } from '../../lib/session';
@@ -19,7 +20,12 @@ const BASE = '/impostazioni';
 export default async function SettingsPage() {
   const owner = await requireOwner();
   if (!owner) return <ServiceUnavailable retryHref={BASE} />;
-  const [stop, policy, agents] = await Promise.all([getEmergencyStop(), getPolicy(), getAgents()]);
+  const [stop, policy, agents, ledger] = await Promise.all([
+    getEmergencyStop(),
+    getPolicy(),
+    getAgents(),
+    apiGet<LedgerSummaryResponse>('/ledger/summary'),
+  ]);
   if (stop.kind === 'unreachable' || policy.kind === 'unreachable' || agents.kind === 'unreachable') {
     return <ServiceUnavailable retryHref={BASE} />;
   }
@@ -45,6 +51,19 @@ export default async function SettingsPage() {
                 {
                   label: 'Permessi concessi',
                   value: capabilities.length === 0 ? 'Nessuno: nessun agente può fare nulla' : `${capabilities.length}, di cui ${suspended} sospesi`,
+                },
+                {
+                  label: 'Azioni con esito incerto',
+                  value:
+                    ledger.kind !== 'ok' ? (
+                      'Non disponibile'
+                    ) : ledger.data.uncertain === 0 ? (
+                      'Nessuna'
+                    ) : (
+                      <Link href="/impostazioni/registro">
+                        {ledger.data.uncertain}, di cui {ledger.data.overdue} da oltre 24 ore e {ledger.data.manualCloseAllowed} da chiudere a mano
+                      </Link>
+                    ),
                 },
                 {
                   label: 'Agenti registrati',

@@ -174,6 +174,25 @@ describe('situazione di una richiesta (solo dai dati dell’API, la stessa in el
     expect(approvalSituation({ ...base, status: 'CONSUMED', ledgerStatus: 'PENDING' }).key).toBe('consumed-running');
     expect(approvalSituation({ ...base, status: 'CONSUMED', ledgerStatus: null }).key).toBe('consumed-unknown');
   });
+
+  it('consumata con esito chiuso a mano dal proprietario: lo dice, non parla di conferma del servizio', () => {
+    const manual = { outcome: 'occurred' as const, checked: 'x', remoteReference: 'r', duplicatePrevention: null, decidedBy: 'u', decidedAt: '2026-11-14T08:00:00.000Z' };
+    const done = approvalSituation({ ...base, status: 'CONSUMED', ledgerStatus: 'COMPLETED', ledger: { lastError: null, reconciliation: { manual } } });
+    expect(done).toMatchObject({ key: 'consumed-completed-manual', label: 'Usata, chiusa a mano come avvenuta', seeLedger: true });
+    expect(done.text).toMatch(/a mano/);
+    expect(done.text).not.toMatch(/il servizio esterno ha confermato/);
+    const failed = approvalSituation({
+      ...base,
+      status: 'CONSUMED',
+      ledgerStatus: 'FAILED',
+      ledger: { lastError: 'MANUAL_RECONCILIATION', reconciliation: { manual: { ...manual, outcome: 'not_occurred', remoteReference: null, duplicatePrevention: 'd' } } },
+    });
+    expect(failed.key).toBe('consumed-failed-manual');
+    // senza chiusura a mano, le parole di sempre
+    expect(approvalSituation({ ...base, status: 'CONSUMED', ledgerStatus: 'COMPLETED', ledger: { lastError: null, reconciliation: { manual: null } } }).key).toBe(
+      'consumed-completed',
+    );
+  });
 });
 
 describe('azioni sulla richiesta', () => {

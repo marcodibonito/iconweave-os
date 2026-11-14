@@ -294,8 +294,11 @@ export function HonestStatus() {
         azioni L2, quindi la pagina resta vuota.
       </li>
       <li>
-        <strong>La riconciliazione manuale non è ancora disponibile.</strong> Un&apos;azione con esito incerto resta bloccata,
-        senza nuovi tentativi automatici, finché non arriverà la riconciliazione con prova.
+        <strong>Le azioni con esito incerto si chiariscono con una prova.</strong> Nessun nuovo tentativo automatico parte: dalla
+        scheda nel <Link href="/impostazioni/registro">registro delle azioni</Link> chiedi la verifica presso il fornitore (la fa
+        il worker, è solo una lettura) e, se non conclude o il fornitore non sa verificare, la chiudi tu a mano come avvenuta o
+        non avvenuta, con la prova. La stessa azione non si riesegue mai. Oggi solo il calendario sa verificare un esito; le
+        azioni incerte da oltre 24 ore sono segnalate.
       </li>
       <li>
         <strong>Le operazioni L3 restano al proprietario.</strong> Pagamenti ed emissione di fatture verso SDI non si

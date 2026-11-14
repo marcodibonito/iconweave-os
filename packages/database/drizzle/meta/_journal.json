@@ -99,6 +99,13 @@
       "when": 1794674048392,
       "tag": "0013_rilancio_consensi",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1794677216033,
+      "tag": "0014_riconciliazione_manuale",
+      "breakpoints": true
     }
   ]
 }

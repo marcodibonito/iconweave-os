@@ -346,7 +346,11 @@ describe('esiti incerti: UNKNOWN e riconciliazione', () => {
     const action = calendarEvent(bench.orgA);
     expect((await gw.execute(bench.orgA, action)).status).toBe('UNKNOWN');
     const [row] = await ledgerRows(action.logicalActionId);
-    expect(await gw.reconcile(bench.orgA, row?.id ?? '')).toEqual({ status: 'VERIFICATION_UNSUPPORTED', ledgerId: row?.id });
+    expect(await gw.reconcile(bench.orgA, row?.id ?? '')).toMatchObject({
+      status: 'VERIFICATION_UNSUPPORTED',
+      ledgerId: row?.id,
+      evidence: { verification: 'unsupported', reason: 'VERIFY_NOT_AVAILABLE', manual: false },
+    });
     expect((await ledgerRows(action.logicalActionId))[0]?.status).toBe('UNKNOWN');
     expect((await gw.execute(bench.orgA, action)).status).toBe('UNKNOWN');
     expect(providers.calendar.calls).toHaveLength(1);

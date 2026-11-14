@@ -111,8 +111,17 @@ export const NAV_GROUPS: ReadonlyArray<{ label: string; items: readonly NavItem[
 /** Tutte le voci principali, nell'ordine della barra laterale. */
 export const NAV_ITEMS: readonly NavItem[] = NAV_GROUPS.flatMap((group) => group.items);
 
-/** Voce di servizio, separata in fondo alla barra laterale. */
-export const SERVICE_ITEM: NavItem = { key: 'impostazioni', href: '/impostazioni', label: 'Impostazioni', Icon: SettingsIcon };
+/**
+ * Voce di servizio, separata in fondo alla barra laterale. Il numero sono le azioni con esito incerto del registro
+ * (da chiarire con una verifica o con la chiusura a mano).
+ */
+export const SERVICE_ITEM: NavItem & { count: NonNullable<NavItem['count']> } = {
+  key: 'impostazioni',
+  href: '/impostazioni',
+  label: 'Impostazioni',
+  Icon: SettingsIcon,
+  count: { path: '/ledger/summary', field: 'uncertain', one: 'azione con esito incerto', many: 'azioni con esito incerto' },
+};
 
 function NavLink({ item, active, count = 0 }: { item: NavItem; active: boolean; count?: number }) {
   const label = count > 0 && item.count ? `${item.label}: ${count} ${count === 1 ? item.count.one : item.count.many}` : item.label;
@@ -206,7 +215,11 @@ export function DashboardShell({ active, header, sidebarFooter, banner, stopNoti
           </div>
           <ul className="sidebar-list sidebar-service">
             <li>
-              <NavLink item={SERVICE_ITEM} active={active === SERVICE_ITEM.key} />
+              {stopNotice ? (
+                <CountedNavLink item={SERVICE_ITEM} active={active === SERVICE_ITEM.key} />
+              ) : (
+                <NavLink item={SERVICE_ITEM} active={active === SERVICE_ITEM.key} />
+              )}
             </li>
             {sidebarFooter !== undefined && <li>{sidebarFooter}</li>}
           </ul>

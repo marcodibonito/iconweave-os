@@ -35,6 +35,8 @@ export const AUDIT_KINDS = [
   'approval_consumed',
   'approval_expired',
   'approval_requeued',
+  'reconciliation_requested',
+  'reconciliation_manual',
 ] as const;
 export type AuditKind = (typeof AUDIT_KINDS)[number];
 
@@ -115,6 +117,59 @@ export const ledgerListQuerySchema = z.strictObject({
   agentKey: agentKeySchema.optional(),
 });
 export type LedgerListQuery = z.output<typeof ledgerListQuerySchema>;
+
+// ---------------------------------------------------------------------------------------------------------------
+// Riconciliazione del proprietario: verifica presso il fornitore (eseguita dal worker), poi, se non conclude o non è
+// possibile, chiusura a mano con la prova scritta. La stessa azione logica non si riesegue mai.
+// ---------------------------------------------------------------------------------------------------------------
+
+/**
+ * Esiti di una verifica: confermato (`found`), mancata esecuzione verificata (`absent`), non concluso
+ * (`inconclusive`), non verificabile (`unsupported`: nessun fornitore per l'operazione o fornitore senza verifica).
+ */
+export const VERIFICATION_OUTCOMES = ['found', 'absent', 'inconclusive', 'unsupported'] as const;
+export type VerificationOutcomeValue = (typeof VERIFICATION_OUTCOMES)[number];
+
+/** Esiti dichiarabili a mano: avvenuto (⇒ COMPLETED) o non avvenuto (⇒ FAILED). */
+export const MANUAL_OUTCOMES = ['occurred', 'not_occurred'] as const;
+export type ManualOutcomeValue = (typeof MANUAL_OUTCOMES)[number];
+
+/** Perché la chiusura a mano non è ammessa: non incerta, verifica mai tentata, verifica in coda o in corso. */
+export const MANUAL_CLOSE_BLOCKS = ['NOT_UNCERTAIN', 'VERIFICATION_NEVER_ATTEMPTED', 'VERIFICATION_PENDING'] as const;
+export type ManualCloseBlockValue = (typeof MANUAL_CLOSE_BLOCKS)[number];
+
+/** Un'azione incerta da più di tante ore è segnalata (baseline, sezione 14). */
+export const UNCERTAIN_ESCALATION_HOURS = 24;
+
+/** Tetti di lunghezza della prova scritta. */
+export const MANUAL_EVIDENCE_MAX = { checked: 2000, remoteReference: 500, duplicatePrevention: 2000 } as const;
+
+/** Avvio della verifica presso il fornitore: nessun dato (la riga è nell'indirizzo, l'autore nella sessione). */
+export const ledgerVerificationSchema = z.strictObject({});
+export type LedgerVerificationRequest = z.output<typeof ledgerVerificationSchema>;
+
+/**
+ * Chiusura a mano: sempre cosa è stato controllato e dove; per «avvenuto» il riferimento dell'effetto presso il
+ * servizio (diventa il riferimento remoto della riga), per «non avvenuto» come si evita un secondo effetto.
+ */
+export const manualReconciliationSchema = z.discriminatedUnion(
+  'outcome',
+  [
+    z.strictObject({
+      outcome: z.literal('occurred'),
+      checked: requiredText(MANUAL_EVIDENCE_MAX.checked),
+      remoteReference: requiredText(MANUAL_EVIDENCE_MAX.remoteReference),
+    }),
+    z.strictObject({
+      outcome: z.literal('not_occurred'),
+      checked: requiredText(MANUAL_EVIDENCE_MAX.checked),
+      duplicatePrevention: requiredText(MANUAL_EVIDENCE_MAX.duplicatePrevention),
+    }),
+  ],
+  { error: 'Esito non valido: avvenuto o non avvenuto' },
+);
+export type ManualReconciliationRequest = z.output<typeof manualReconciliationSchema>;
+export type ManualReconciliationInput = z.input<typeof manualReconciliationSchema>;
 
 // ---------------------------------------------------------------------------------------------------------------
 // Risposte
@@ -211,4 +266,69 @@ export interface LedgerEntryResponse {
   reconciliationEvidence: Record<string, unknown> | null;
   createdAt: string;
   updatedAt: string;
+  /** Stato della riconciliazione, calcolato dall'API: che cosa è ammesso, da quando è incerta, la prova. */
+  reconciliation: LedgerReconciliationResponse;
 }
+
+/** Prova della chiusura a mano (testo scritto dal proprietario: si mostra come testo semplice). */
+export interface ManualReconciliationResponse {
+  outcome: ManualOutcomeValue;
+  checked: string;
+  remoteReference: string | null;
+  duplicatePrevention: string | null;
+  decidedBy: string;
+  decidedAt: string;
+}
+
+export interface LedgerReconciliationResponse {
+  /** Da quando l'azione è in stato incerto (null se non lo è mai stata). */
+  uncertainSince: string | null;
+  /** Incerta (UNKNOWN o RECONCILING) da oltre `UNCERTAIN_ESCALATION_HOURS` ore, secondo l'orologio del server. */
+  overdue: boolean;
+  /** Ultima verifica presso il fornitore registrata nella riga (per una riga chiusa a mano, quella che l'ha aperta). */
+  lastVerification: { outcome: VerificationOutcomeValue; at: string | null } | null;
+  /** Una verifica è in coda o in corso. */
+  verificationPending: boolean;
+  /** Si può chiedere una verifica (riga UNKNOWN, nessuna verifica in coda o in corso). */
+  verificationAllowed: boolean;
+  /** Si può chiudere a mano; altrimenti `manualCloseBlockedBy` dice perché. */
+  manualCloseAllowed: boolean;
+  manualCloseBlockedBy: ManualCloseBlockValue | null;
+  /** La chiusura a mano, se c'è stata. */
+  manual: ManualReconciliationResponse | null;
+}
+
+export interface LedgerEntryDetailResponse extends LedgerEntryResponse {
+  /**
+   * Storia dell'esito incerto, dal più vecchio: ingresso nello stato incerto, richieste di verifica, verifiche (con
+   * l'esito e la prova), chiusura a mano.
+   */
+  reconciliationHistory: AuditEventResponse[];
+}
+
+export interface LedgerSummaryResponse {
+  /** Azioni con esito incerto (UNKNOWN o RECONCILING). */
+  uncertain: number;
+  /** Di queste, incerte da oltre `UNCERTAIN_ESCALATION_HOURS` ore. */
+  overdue: number;
+  /** Di queste, quelle che il proprietario può chiudere a mano adesso. */
+  manualCloseAllowed: number;
+  /** Azioni EXECUTING (chiamata in corso, o lease da dichiarare scaduto). */
+  executing: number;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Coda dei lavori (pg-boss), condivisa tra API e worker
+// ---------------------------------------------------------------------------------------------------------------
+
+/** Verifica di un'azione incerta presso il fornitore: accodata dall'API nella stessa transazione dell'audit. */
+export const LEDGER_VERIFICATION_QUEUE = 'ledger-verification';
+/**
+ * Al più un lavoro in coda o in corso per riga (`exclusive` con la riga come chiave): una seconda richiesta mentre la
+ * prima aspetta è rifiutata dalla coda stessa.
+ */
+export const LEDGER_VERIFICATION_QUEUE_OPTIONS = { retryLimit: 2, retryDelay: 30, expireInSeconds: 300, policy: 'exclusive' } as const;
+
+/** Dati del lavoro: solo identificativi. */
+export const ledgerVerificationJobSchema = z.strictObject({ organizationId: idSchema, ledgerId: idSchema });
+export type LedgerVerificationJob = z.output<typeof ledgerVerificationJobSchema>;
