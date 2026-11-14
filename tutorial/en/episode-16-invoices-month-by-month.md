@@ -105,3 +105,29 @@ Constraints: tests before code; exact amounts; on a phone the row stays readable
 Verification: typecheck, build, tests and database tests; in the browser, an invoice where net plus VAT does not
 equal the total must show the three values as they arrive, without correcting them.
 ```
+
+### Prompt 4 — Credit notes in red, with a minus
+
+Origin: owner's request ("show credit notes in red and with a negative sign"), added to the same agent while it was
+working on Prompt 3.
+
+```text
+In the invoice list show credit notes in red and with a minus sign.
+
+Context: in the total row credit notes are subtracted, but on the rows their amounts appear positive like those of
+invoices: adding up the rows by eye does not give the total.
+
+Decisions already made:
+- Every amount on a credit note row has a minus sign and is red.
+- The API does not change: the sign on the page depends on the document type, and is decided in one place only.
+- Colour is not the only signal: there is the sign, and the "Credit note" label stays.
+- The same in the credit note detail.
+
+What to do:
+1. The function that decides sign and colour, with its tests: invoice, credit note, zero, already negative amount.
+2. List, phone row and detail.
+
+Constraints: red from a variable with measured contrast; screen reader users must hear the sign.
+
+Verification: in a month with a credit note, adding up the rows by eye must give the total at the bottom.
+```

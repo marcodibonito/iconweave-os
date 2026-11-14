@@ -106,3 +106,29 @@ Vincoli: prove prima del codice; importi esatti; da telefono la riga resta leggi
 Verifica: typecheck, build, prove e prove su database; nel browser, una fattura in cui imponibile più IVA non fa il
 totale deve mostrare i tre valori come arrivano, senza correggerli.
 ```
+
+### Prompt 4 — Le note di credito in rosso e con il meno
+
+Origine: richiesta del proprietario ("le note di credito inseriscile color rosso e con segno negativo"), aggiunta
+allo stesso agente mentre lavorava al Prompt 3.
+
+```text
+Nell'elenco delle fatture mostra le note di credito in rosso e con il segno meno.
+
+Contesto: nella riga di totale le note di credito si sottraggono, ma nelle righe i loro importi compaiono positivi
+come quelli delle fatture: sommando a occhio le righe non torna il totale.
+
+Decisioni già prese:
+- Tutti gli importi della riga di una nota di credito hanno il segno meno e sono rossi.
+- L'API non cambia: il segno in pagina dipende dal tipo di documento, ed è deciso in un punto solo.
+- Il colore non è l'unico segnale: c'è il segno, e resta l'etichetta «Nota di credito».
+- Lo stesso nella scheda della nota di credito.
+
+Cosa fare:
+1. La funzione che decide segno e colore, con le sue prove: fattura, nota di credito, zero, importo già negativo.
+2. Elenco, riga da telefono e scheda.
+
+Vincoli: rosso da variabile con contrasto misurato; chi usa un lettore di schermo deve sentire il segno.
+
+Verifica: in un mese con una nota di credito, la somma a occhio delle righe deve dare il totale in fondo.
+```
