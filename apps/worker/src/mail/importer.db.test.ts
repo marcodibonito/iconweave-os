@@ -102,6 +102,16 @@ describe('candidati lead', () => {
       attachmentsRead: 0,
     });
     expect(iso(run.windowFrom)).toBe('2026-10-31T23:00:00.000Z');
+    // Un solo avviso informativo con i conteggi per motivo, nell'ordine delle regole: solo numeri.
+    expect(run.warnings).toEqual([
+      {
+        code: 'IGNORED_BY_REASON',
+        message:
+          'Messaggi scartati dalle regole: 10 (1 con etichetta esclusa, 3 posta automatica (intestazioni), ' +
+          '1 mittente automatico, 2 dalla casella o dal suo dominio, 3 mittenti già noti).',
+        messageRef: null,
+      },
+    ]);
     const candidates = await candidatesOf(org);
     expect(candidates.map((c) => c.senderAddress).sort()).toEqual(['giulia@altra.example', 'mario@azienda-nuova.example']);
     expect(candidates.find((c) => c.messageId === good.id)).toMatchObject({
@@ -124,6 +134,8 @@ describe('candidati lead', () => {
     bench.clock.advance(3600_000);
     const again = await readOnce(org, user, 'leads', setup);
     expect(again).toMatchObject({ status: 'completed', candidatesCreated: 0, messagesRead: 1, messagesAlreadySeen: 1 });
+    // Nessuno scartato: nessun avviso dei motivi
+    expect(again.warnings).toEqual([]);
     expect(iso(again.windowFrom)).toBe('2026-11-12T08:00:00.000Z');
     expect(await candidatesOf(org)).toHaveLength(2);
   });
@@ -149,6 +161,44 @@ describe('candidati lead', () => {
     // Nessun effetto sulla policy, nessuna azione oltre le letture
     expect((await currentPolicy(bench.db, org)).version).toBe(policyBefore.version);
     expect(await bench.db.select().from(externalActionLedger).where(eq(externalActionLedger.organizationId, org))).toHaveLength(0);
+  });
+
+  it('ricerca senza risultati con corpo vuoto (lead e F24): completata con zero messaggi, nessun avviso', async () => {
+    const { org, user } = await company();
+    const setup = mailImporterFor(bench);
+    setup.service.emptyListBody = true;
+    setup.service.put(msg({ from: 'fuori@finestra.example', receivedAt: '2026-10-01T00:00:00Z' }));
+    for (const purpose of ['leads', 'f24'] as const) {
+      const run = await readOnce(org, user, purpose, setup);
+      expect(run, purpose).toMatchObject({
+        status: 'completed',
+        outcomeCode: null,
+        messagesRead: 0,
+        messagesIgnored: 0,
+        candidatesCreated: 0,
+        draftsCreated: 0,
+        cursorBefore: null,
+        warnings: [],
+      });
+    }
+    expect(setup.service.requestsTo('list')).toHaveLength(2);
+    expect(setup.service.requestsTo('get')).toHaveLength(0);
+    // Anche la finestra di un giorno dopo una lettura completata
+    bench.clock.advance(3600_000);
+    expect(await readOnce(org, user, 'leads', setup)).toMatchObject({ status: 'completed', messagesRead: 0 });
+    expect(await candidatesOf(org)).toHaveLength(0);
+    expect(await draftsOf(org)).toHaveLength(0);
+  });
+
+  it('un solo motivo di scarto: avviso con il singolare', async () => {
+    const { org, user } = await company();
+    const setup = mailImporterFor(bench);
+    setup.service.put(msg({ from: 'no-reply@servizio.example' }), msg({ from: 'nuovo@cliente-nuovo.example' }));
+    const run = await readOnce(org, user, 'leads', setup);
+    expect(run).toMatchObject({ status: 'completed', messagesIgnored: 1, candidatesCreated: 1 });
+    expect(run.warnings).toEqual([
+      { code: 'IGNORED_BY_REASON', message: 'Messaggi scartati dalle regole: 1 (1 mittente automatico).', messageRef: null },
+    ]);
   });
 
   it('tetto per esecuzione: i più vecchi restano per la lettura successiva, poi si torna alla posta nuova', async () => {

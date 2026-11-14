@@ -13,6 +13,7 @@ import {
   mailReadHeadline,
   mailReadIssues,
   mailRunOutcomeText,
+  mailWarningsToCheck,
 } from '../lib/mail-labels';
 import { ActionForm, SubmitButton } from './form';
 import { Button, type Column, DataList, DataTable, Pill } from './ui';
@@ -179,7 +180,12 @@ export function MailRunsTable({ runs, caption }: { runs: readonly MailRunRespons
       header: 'Avvisi',
       numeric: true,
       cell: (run) =>
-        run.warnings.length === 0 ? '0' : <Link href={`/posta/letture/${encodeURIComponent(run.id)}#avvisi`}>{run.warnings.length}</Link>,
+        // Gli avvisi informativi (scarti per motivo) non si contano: si leggono nella scheda della lettura.
+        mailWarningsToCheck(run.warnings) === 0 ? (
+          '0'
+        ) : (
+          <Link href={`/posta/letture/${encodeURIComponent(run.id)}#avvisi`}>{mailWarningsToCheck(run.warnings)}</Link>
+        ),
     },
   ];
   return <DataTable caption={caption} rows={runs} columns={columns} rowKey={(run) => run.id} />;

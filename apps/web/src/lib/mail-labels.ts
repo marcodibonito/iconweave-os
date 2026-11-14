@@ -11,6 +11,7 @@ import {
   type MailRunResponse,
   type MailRunStatus,
   type MailTrigger,
+  type MailWarning,
   type MailWarningCode,
 } from '@iconweave/contracts';
 import type { Label } from './crm-labels';
@@ -68,6 +69,7 @@ export const MAIL_OUTCOME: Record<MailOutcomeCode, string> = {
 export const MAIL_WARNING: Record<MailWarningCode, string> = {
   LIMIT_REACHED: 'Tetto di messaggi raggiunto: i più vecchi si leggono alla prossima lettura',
   MESSAGE_SKIPPED: 'Messaggio non valutato',
+  IGNORED_BY_REASON: 'Messaggi scartati dalle regole',
   F24_INCOMPLETE: 'Bozza di F24 da compilare',
   F24_NOT_RECOGNIZED: 'PDF non riconosciuto come F24',
   F24_TOO_LARGE: 'PDF troppo grande: non analizzato',
@@ -79,6 +81,13 @@ export const MAIL_WARNING: Record<MailWarningCode, string> = {
 
 /** Avvisi che riguardano una bozza di F24: rimandano alle bozze da controllare. */
 export const isF24Warning = (code: MailWarningCode): boolean => code.startsWith('F24_');
+
+/** Avvisi solo informativi (conteggi degli scarti per motivo): si mostrano, ma non sono un problema da guardare. */
+export const isInfoWarning = (code: MailWarningCode): boolean => code === 'IGNORED_BY_REASON';
+
+/** Avvisi da guardare, senza quelli informativi: è il numero mostrato nel registro delle letture. */
+export const mailWarningsToCheck = (warnings: readonly MailWarning[]): number =>
+  warnings.filter((warning) => !isInfoWarning(warning.code)).length;
 
 type CountLabel = { key: keyof MailRunCounts; label: string; one: string; many: string };
 

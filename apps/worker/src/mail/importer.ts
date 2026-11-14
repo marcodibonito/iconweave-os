@@ -18,7 +18,9 @@ import {
   F24_PDF_LIMITS,
   isF24Attachment,
   MAIL_EXCERPT_MAX,
+  MAIL_IGNORE_REASONS,
   MAIL_SUBJECT_MAX,
+  type MailIgnoreReason,
   messageInstant,
   parseFromHeader,
   plainText,
@@ -75,6 +77,32 @@ const MESSAGES: Record<MailOutcomeCode, string> = {
   INTERNAL: 'Errore interno del worker durante la lettura della posta: ciò che è già stato scritto resta, riprova.',
 };
 
+/** Motivi di scarto in parole, al singolare e al plurale, per l'avviso riassuntivo: solo numeri, nessun dato dei messaggi. */
+const IGNORE_REASON_TEXT: Record<MailIgnoreReason, { one: string; many: string }> = {
+  SENDER_INVALID: { one: 'mittente non leggibile', many: 'mittenti non leggibili' },
+  LABEL_EXCLUDED: { one: 'con etichetta esclusa', many: 'con etichetta esclusa' },
+  AUTOMATED_HEADER: { one: 'posta automatica (intestazioni)', many: 'posta automatica (intestazioni)' },
+  AUTOMATED_SENDER: { one: 'mittente automatico', many: 'mittenti automatici' },
+  OWN_MAILBOX: { one: 'dalla casella o dal suo dominio', many: 'dalla casella o dal suo dominio' },
+  KNOWN_SENDER: { one: 'mittente già noto', many: 'mittenti già noti' },
+};
+
+/**
+ * Avviso informativo con i conteggi degli scarti per motivo, nell'ordine delle regole (`MAIL_IGNORE_REASONS`):
+ * testo deterministico, solo numeri. Null se nessun messaggio è stato scartato dalle regole.
+ */
+export function ignoredSummary(counts: Readonly<Partial<Record<MailIgnoreReason, number>>>): MailWarning | null {
+  const parts = MAIL_IGNORE_REASONS.flatMap((reason) => {
+    const count = counts[reason] ?? 0;
+    if (count <= 0) return [];
+    const text = IGNORE_REASON_TEXT[reason];
+    return [`${count} ${count === 1 ? text.one : text.many}`];
+  });
+  if (parts.length === 0) return null;
+  const total = MAIL_IGNORE_REASONS.reduce((sum, reason) => sum + Math.max(0, counts[reason] ?? 0), 0);
+  return { code: 'IGNORED_BY_REASON', message: `Messaggi scartati dalle regole: ${total} (${parts.join(', ')}).`, messageRef: null };
+}
+
 const PROVIDER_CODES = new Set<MailOutcomeCode>([
   'NOT_CONFIGURED',
   'UNAUTHORIZED',
@@ -129,6 +157,8 @@ export interface MailImporterOptions {
 interface RunState {
   counts: MailRunCounts;
   warnings: MailWarningList;
+  /** Scarti delle regole dei lead per motivo (solo conteggi). */
+  ignored: Partial<Record<MailIgnoreReason, number>>;
 }
 
 export class MailImporter {
@@ -167,7 +197,7 @@ export class MailImporter {
   async run(job: MailImportJob): Promise<MailRunRow | null> {
     const run = await this.claim(job);
     if (run) {
-      const state: RunState = { counts: emptyMailCounts(), warnings: new MailWarningList() };
+      const state: RunState = { counts: emptyMailCounts(), warnings: new MailWarningList(), ignored: {} };
       try {
         const cursorBefore = await this.execute(run, state);
         await this.finish(run, state, { status: 'completed', cursorBefore });
@@ -419,9 +449,11 @@ export class MailImporter {
     const sender = parseFromHeader(message.headers.from);
     const known = await this.knownAddresses(run.organizationId, sender ? [sender.address] : []);
     const decision = classifyLeadMessage(message, { mailbox: this.options.mailbox ?? '', knownAddresses: known });
-    // Dei messaggi scartati non resta nulla, a parte il conteggio.
+    // Dei messaggi scartati non resta nulla, a parte il conteggio (anche per motivo, nell'avviso riassuntivo).
     if (decision.kind === 'ignored') {
       state.counts.messagesIgnored++;
+      state.ignored[decision.reason] = (state.ignored[decision.reason] ?? 0) + 1;
+      state.warnings.setSummary(ignoredSummary(state.ignored));
       return;
     }
     const receivedAt = messageInstant(message.internalDate);

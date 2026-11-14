@@ -108,6 +108,11 @@ export const MAIL_WARNING_CODES = [
   'LIMIT_REACHED',
   /** Messaggio non valutato (dati mancanti o rifiutati dal database). */
   'MESSAGE_SKIPPED',
+  /**
+   * Informativo, non un problema: messaggi scartati dalle regole dei lead, contati per motivo (solo numeri, nel testo).
+   * Al massimo uno per lettura, solo se almeno un messaggio è stato scartato.
+   */
+  'IGNORED_BY_REASON',
   /** Bozza di F24 creata senza importo o scadenza (o senza entrambi): da compilare. */
   'F24_INCOMPLETE',
   /** Il PDF non ha i segni del modello F24: bozza da compilare. */

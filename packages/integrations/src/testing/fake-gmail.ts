@@ -36,6 +36,8 @@ export type FakeGmailEndpoint = 'token' | 'profile' | 'list' | 'get' | 'attachme
 
 export type FakeGmailBehaviour = { on?: FakeGmailEndpoint } & (
   | { kind: 'status'; status: number; retryAfter?: string; body?: unknown }
+  /** Corpo grezzo, non JSON (per esempio vuoto): per provare le risposte che non si leggono. */
+  | { kind: 'raw'; status: number; body: string }
   | { kind: 'network' }
   | { kind: 'hang' }
   | { kind: 'before'; before: () => void }
@@ -74,6 +76,11 @@ export class FakeGmail {
   scope = GMAIL_READONLY_SCOPE;
   /** Vero dopo la revoca: il rinnovo risponde `invalid_grant`. */
   revoked = false;
+  /**
+   * Vero: un elenco senza risultati risponde 200 con corpo vuoto (non `{}`), come fa con ogni probabilità Gmail quando
+   * `fields` esclude tutto ciò che c'è da restituire. Comportamento non verificato sul servizio vero.
+   */
+  emptyListBody = false;
   private readonly queue: FakeGmailBehaviour[] = [];
   private readonly tokens = new Set<string>();
   private issued = 0;
@@ -143,6 +150,7 @@ export class FakeGmail {
       const extra: Record<string, string> = behaviour.retryAfter ? { 'retry-after': behaviour.retryAfter } : {};
       return json(behaviour.status, behaviour.body ?? { error: { code: behaviour.status, message: 'Errore' } }, extra);
     }
+    if (behaviour?.kind === 'raw') return new Response(behaviour.body, { status: behaviour.status, headers: { 'content-type': 'application/json' } });
     if (behaviour?.kind === 'before') behaviour.before();
     return this.respond(endpoint, url, headers, form);
   };
@@ -215,6 +223,9 @@ export class FakeGmail {
     if (!Number.isInteger(offset) || offset < 0) return apiError(400, 'invalidArgument', 'pageToken');
     const page = items.slice(offset, offset + max);
     const next = offset + max < items.length ? String(offset + max) : undefined;
+    if (this.emptyListBody && page.length === 0 && !next) {
+      return new Response('', { status: 200, headers: { 'content-type': 'application/json' } });
+    }
     return json(200, {
       ...(page.length > 0 ? { messages: page.map((m) => ({ id: m.id, threadId: m.threadId ?? m.id })) } : {}),
       ...(next ? { nextPageToken: next } : {}),

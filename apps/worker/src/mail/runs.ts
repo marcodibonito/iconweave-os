@@ -31,9 +31,17 @@ export class MailWarningList {
     }
   }
 
+  /** Avviso riassuntivo (uno per lettura, come i conteggi per motivo): in testa e fuori dal tetto, mai troncato. */
+  private summary: MailWarning | null = null;
+
+  setSummary(warning: MailWarning | null): void {
+    this.summary = warning;
+  }
+
   toJson(): MailWarning[] {
-    if (this.dropped === 0) return this.items;
-    return [...this.items, { code: 'WARNINGS_TRUNCATED', message: `Altri ${this.dropped} avvisi non riportati.`, messageRef: null }];
+    const items = this.summary ? [this.summary, ...this.items] : this.items;
+    if (this.dropped === 0) return items;
+    return [...items, { code: 'WARNINGS_TRUNCATED', message: `Altri ${this.dropped} avvisi non riportati.`, messageRef: null }];
   }
 }
 

@@ -309,6 +309,57 @@ describe('fornitore Gmail: errori del servizio', () => {
     const service = fake().script({ on: 'list', kind: 'status', status: 200, body: { messages: [{ id: '../x' }] } });
     expect((await failure(provider(service).execute(list()))).code).toBe('RESPONSE_INVALID');
   });
+
+  it('elenco: chiede anche la stima dei risultati, così la risposta non resta vuota', async () => {
+    const service = fake();
+    await provider(service).execute(list());
+    expect(service.requestsTo('list')[0]?.url.searchParams.get('fields')).toBe('messages(id),nextPageToken,resultSizeEstimate');
+  });
+
+  it('elenco con corpo vuoto o di soli spazi alla prima pagina: pagina senza messaggi e senza successiva, non un errore', async () => {
+    for (const body of ['', '  \n\t ']) {
+      const service = fake().put(message('e1')).script({ on: 'list', kind: 'raw', status: 200, body });
+      const page = parseGmailPage((await provider(service).execute(list())).result);
+      expect(page, JSON.stringify(body)).toEqual({ messages: [], nextPageToken: null, vanished: 0 });
+      expect(service.requestsTo('get')).toHaveLength(0);
+    }
+    // Il Gmail finto può rispondere così da sé a ogni ricerca senza risultati.
+    const service = fake();
+    service.emptyListBody = true;
+    expect(parseGmailPage((await provider(service).execute(list({ purpose: 'f24' }))).result)).toEqual({
+      messages: [],
+      nextPageToken: null,
+      vanished: 0,
+    });
+  });
+
+  it('corpo vuoto su messaggio, allegato, profilo o rinnovo del token: resta RESPONSE_INVALID, con la sola lunghezza', async () => {
+    const cases: Parameters<FakeGmail['script']>[0][] = [
+      { on: 'get', kind: 'raw', status: 200, body: '' },
+      { on: 'profile', kind: 'raw', status: 200, body: '' },
+      { on: 'token', kind: 'raw', status: 200, body: '' },
+    ];
+    for (const behaviour of cases) {
+      const service = fake().put(message('b1')).script(behaviour);
+      const error = await failure(provider(service).execute(list()));
+      expect(error.code, behaviour.on).toBe('RESPONSE_INVALID');
+      expect(error.message, behaviour.on).toBe('Risposta di Gmail non leggibile (0 caratteri).');
+    }
+    const pdf = f24Pdf({ amount: '10,00' });
+    const service = fake()
+      .put(message('a1', { attachments: [{ filename: 'F24.pdf', mimeType: 'application/pdf', data: pdf }] }))
+      .script({ on: 'attachment', kind: 'raw', status: 200, body: '' });
+    const error = await failure(provider(service).execute(attachment('a1', 'ANGjdJ_a1_0')));
+    expect(error).toMatchObject({ code: 'RESPONSE_INVALID', message: 'Risposta di Gmail non leggibile (0 caratteri).' });
+  });
+
+  it('corpo non leggibile: il messaggio riporta la lunghezza, mai il contenuto', async () => {
+    const service = fake().script({ on: 'list', kind: 'raw', status: 200, body: '<html>SEGRETO-pagina</html>' });
+    const error = await failure(provider(service).execute(list()));
+    expect(error.code).toBe('RESPONSE_INVALID');
+    expect(error.message).toBe('Risposta di Gmail non leggibile (27 caratteri).');
+    expect(error.message).not.toContain('SEGRETO');
+  });
 });
 
 describe('ricerca', () => {

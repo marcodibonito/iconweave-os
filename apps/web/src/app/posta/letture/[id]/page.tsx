@@ -11,6 +11,7 @@ import { ruleText } from '../../../../lib/governance-labels';
 import {
   isActiveMailRun,
   isF24Warning,
+  isInfoWarning,
   MAIL_COUNT_LABELS,
   MAIL_OUTCOME,
   MAIL_PURPOSE,
@@ -152,7 +153,9 @@ export default async function MailRunPage({ params }: { params: Promise<{ id: st
                       )}
                     </>
                   }
-                  trailing={<Pill tone="warning">{warning.code}</Pill>}
+                  trailing={
+                    isInfoWarning(warning.code) ? <Pill tone="neutral">Informativo</Pill> : <Pill tone="warning">{warning.code}</Pill>
+                  }
                 />
               ))}
             </List>
