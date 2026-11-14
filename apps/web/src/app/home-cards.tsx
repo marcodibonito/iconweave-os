@@ -9,6 +9,7 @@ import {
   type CommissionResponse,
   type CommissionReviewResponse,
   type DeadlineResponse,
+  type FinanceDashboardResponse,
   type InvoiceResponse,
   type LeadResponse,
   type LedgerSummaryResponse,
@@ -21,7 +22,7 @@ import {
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { DeadlineStatePill, kindIcon } from '../components/deadlines';
-import { ClockIcon, CommissionIcon, DeadlineIcon, MailIcon, PlusIcon, ShieldIcon, StampIcon, TaxIcon, CalendarIcon } from '../components/icons';
+import { ChartIcon, ClockIcon, CommissionIcon, DeadlineIcon, MailIcon, PlusIcon, ShieldIcon, StampIcon, TaxIcon, CalendarIcon } from '../components/icons';
 import { WeekStrip } from '../components/week-strip';
 import { buttonClass, EmptyState, Pill, Ring } from '../components/ui';
 import { DEADLINE_KIND, deadlineDayMarks, dueText, originHref } from '../lib/accounting-labels';
@@ -194,7 +195,7 @@ interface WatchItem {
  * che c'è; il primo è in rilievo.
  */
 export async function WatchCard({ className }: { className: string }) {
-  const [approvals, latestApproval, ledger, mail, drafts, calendar, reviews, anomalies] = await Promise.all([
+  const [approvals, latestApproval, ledger, mail, drafts, calendar, reviews, anomalies, finance] = await Promise.all([
     apiGet<ApprovalSummaryResponse>('/approvals/summary'),
     apiGet<ListResponse<ApprovalResponse>>('/approvals?status=PENDING&limit=1'),
     apiGet<LedgerSummaryResponse>('/ledger/summary'),
@@ -203,6 +204,7 @@ export async function WatchCard({ className }: { className: string }) {
     apiGet<CalendarConnectionResponse>('/calendar/connection'),
     apiGet<ListResponse<CommissionReviewResponse>>('/commission-reviews?status=open&limit=1'),
     apiGet<ListResponse<CommissionResponse>>('/commissions/anomalies?limit=1'),
+    apiGet<FinanceDashboardResponse>('/finance/dashboard'),
   ]);
   const items: WatchItem[] = [];
   if (approvals.kind === 'ok' && approvals.data.pending > 0) {
@@ -275,6 +277,19 @@ export async function WatchCard({ className }: { className: string }) {
       detail: `${countLabel(commissionAttention, 'esame o anomalia', 'esami o anomalie')} da chiudere`,
       tone: 'warning',
       meta: [<span key="cm"><CommissionIcon size={13} /> Agenti di vendita</span>],
+    });
+  }
+  // Segnali del cruscotto dell'amministrazione (anno in corso): quanti ne ha dati l'API, gli allarmi a parte.
+  if (finance.kind === 'ok' && finance.data.signals.length > 0) {
+    const signals = finance.data.signals;
+    const warnings = signals.filter((signal) => signal.severity === 'warning').length;
+    items.push({
+      key: 'amministrazione',
+      title: "Segnali dell'amministrazione",
+      href: '/amministrazione',
+      detail: `${countLabel(signals.length, 'segnale attivo', 'segnali attivi')} nel cruscotto${warnings > 0 ? `, ${countLabel(warnings, 'allarme', 'allarmi')}` : ''}`,
+      tone: warnings > 0 ? 'danger' : 'warning',
+      meta: [<span key="fin"><ChartIcon size={13} /> Dati al {formatDate(finance.data.today)}</span>],
     });
   }
   const failed = [approvals, ledger, mail, drafts].every((result) => result.kind !== 'ok');

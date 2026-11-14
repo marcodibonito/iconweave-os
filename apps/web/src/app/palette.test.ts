@@ -63,6 +63,10 @@ const TEXT_PAIRS: ReadonlyArray<[string, string]> = [
   ['accent-text', 'accent-bg'],
   ['accent-text', 'tint'],
   ['amber-text', 'surface'],
+  // cruscotto: avvisi sulla qualità dei dati (testo arancio sul suo fondo), valori mancanti e note sulle zone tenui
+  ['orange-text', 'orange-bg'],
+  ['text-2', 'chart-track'],
+  ['text-3', 'surface-soft'],
   // testi di stato direttamente sulle schede bianche e sul pannello
   ...['success-text', 'warning-text', 'danger-text', 'orange-text', 'info-text', 'accent-text'].flatMap((fg): Array<[string, string]> => [
     [fg, 'surface'],
@@ -88,6 +92,18 @@ const GRAPHIC_PAIRS: ReadonlyArray<[string, string]> = [
   ['field-border', 'panel'],
   ['field-border', 'surface-soft'],
   ['field-border', 'tint'],
+  // grafici del cruscotto dell'amministrazione (14/11/2026): segni sulla scheda, sulle zone tenui e sul binario delle
+  // barre; le fasce dello scaduto anche sulla zona tenue dove sta la legenda
+  ...['chart-in', 'chart-out', 'chart-prev', 'chart-zero'].flatMap((fg): Array<[string, string]> => [
+    [fg, 'surface'],
+    [fg, 'surface-soft'],
+    [fg, 'chart-track'],
+  ]),
+  ['chart-out', 'chart-out-gap'],
+  ...['chart-age-1', 'chart-age-2', 'chart-age-3', 'chart-age-4'].flatMap((fg): Array<[string, string]> => [
+    [fg, 'surface'],
+    [fg, 'surface-soft'],
+  ]),
 ];
 
 describe('tavolozza (globals.css)', () => {

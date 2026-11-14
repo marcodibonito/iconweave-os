@@ -7,6 +7,7 @@ import type { ComponentType, ReactNode } from 'react';
 import {
   BellIcon,
   CalendarIcon,
+  ChartIcon,
   ClientsIcon,
   CommissionIcon,
   ContractIcon,
@@ -41,6 +42,7 @@ export type Section =
   | 'f24'
   | 'fatture'
   | 'provvigioni'
+  | 'amministrazione'
   | 'impostazioni';
 
 interface NavItem {
@@ -69,7 +71,8 @@ interface NavGroup {
  * Integrations»); la scheda attiva decide quali icone mostra la fascia laterale.
  * - la giornata: Home, Scadenze, Calendario, Posta (candidati lead da decidere), Approvazioni (consensi L2 in attesa);
  * - le persone con cui si lavora: Clienti, Fornitori, CRM;
- * - i documenti che impegnano l'azienda: Contratti, Abbonamenti, F24, Fatture, Provvigioni degli agenti di vendita.
+ * - i documenti che impegnano l'azienda: Cruscotto dell'amministrazione (numeri dall'API), Contratti, Abbonamenti, F24,
+ *   Fatture, Provvigioni degli agenti di vendita.
  */
 export const NAV_GROUPS: readonly NavGroup[] = [
   {
@@ -108,9 +111,10 @@ export const NAV_GROUPS: readonly NavGroup[] = [
   },
   {
     label: 'Amministrazione',
-    href: '/contratti',
+    href: '/amministrazione',
     Icon: InvoiceIcon,
     items: [
+      { key: 'amministrazione', href: '/amministrazione', label: 'Cruscotto', Icon: ChartIcon },
       { key: 'contratti', href: '/contratti', label: 'Contratti', Icon: ContractIcon },
       { key: 'abbonamenti', href: '/abbonamenti', label: 'Abbonamenti', Icon: RepeatIcon },
       {
