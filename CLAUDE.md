@@ -135,7 +135,9 @@ documento dell'agente facoltativo e righe liquidabili coperte; il sistema regist
 stringhe decimali dell'API, mai ricalcolati; la somma delle righe nei moduli è solo un aiuto in centesimi esatti. Voce
 «Provvigioni» nel gruppo Amministrazione, scheda in Home con dati veri, scheda dell'agente in `/fornitori/{id}` con
 accordi e maturato.
-Posta in sola lettura (passo 7; codice pronto, mai provato sulla casella vera):
+Posta in sola lettura (passo 7; provata sulla casella vera il 14/11/2026: letture riuscite, nessun candidato né F24
+ancora osservato; l'elenco con corpo vuoto è una pagina senza messaggi, gli scarti si contano per motivo nell'avviso
+`IGNORED_BY_REASON`):
 `GmailProvider` in `packages/integrations/src/gmail/` esegue solo `mail.messages.list` e `mail.attachment.get` (L0,
 lettura; `mail.message.send` resta nel registro e non è realizzato): app OAuth interna, una casella, `gmail.readonly`,
 rinnovo del token in memoria, verifica della casella col profilo, conto delle unità con attesa, timeout, solo i campi
@@ -163,8 +165,8 @@ semplice (`components/mail-text.tsx`, provato con markup e indirizzi web). Le pa
 «da compilare» se mancano importo o scadenza, completamento dalla modifica, conferma solo se completa (422 accanto al
 dato), filtro per origine, provenienza (data di lettura, allegato, impronta abbreviata, messaggio), nessun pagamento
 su una bozza.
-Calendario delle scadenze (passo 8, prima scrittura su un servizio esterno; codice pronto, mai provato sul calendario
-vero): ogni scadenza aperta è un evento di giornata intera su un calendario
+Calendario delle scadenze (passo 8, prima scrittura su un servizio esterno; provato sul calendario
+vero il 14/11/2026: 128 eventi creati, ripristino di un evento cancellato e di uno spostato, annullamento alla chiusura): ogni scadenza aperta è un evento di giornata intera su un calendario
 dedicato creato dall'app (permesso `calendar.app.created`, mai gli appuntamenti personali), in un solo verso: lo
 scadenzario fa fede, spostamenti, modifiche e cancellazioni fatte a mano si ripristinano e si segnalano, la scadenza
 chiusa o annullata annulla l'evento. Operazioni nel registro: `calendar.events.list` e `calendar.event.get` (L0),
