@@ -1,19 +1,19 @@
 import type { ApprovalDetailResponse } from '@iconweave/contracts';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { ApprovalHistory, HashView, PayloadView, PlainText, TextValues } from '../../../components/approvals';
+import { ApprovalHistory, ApprovalRequeue, HashView, PayloadView, PlainText, TextValues } from '../../../components/approvals';
 import { ActionForm, DialogButton, DialogCancel, FormActions, SubmitButton, TextAreaField } from '../../../components/form';
 import { JsonBlock, LedgerStatusPill, LevelPill, OperationName } from '../../../components/governance';
 import { ButtonLink, Card, DataList, Notice, PageHeader, Pill } from '../../../components/ui';
 import { WorkPage } from '../../../components/work-page';
-import { APPROVAL_OUTCOMES, APPROVAL_STATUS, approvalSituation, canRevoke, readApprovalOutcome } from '../../../lib/approval-labels';
+import { APPROVAL_OUTCOMES, APPROVAL_STATUS, approvalSituation, canRequeue, canRevoke, readApprovalOutcome } from '../../../lib/approval-labels';
 import { apiGet } from '../../../lib/api-data';
 import { formatDateTime } from '../../../lib/format';
 import { centsText, findOperationInfo, LEDGER_STATUS, operationLabel } from '../../../lib/governance-labels';
 import type { SearchParams } from '../../../lib/list-params';
 import { requireOwner } from '../../../lib/session';
 import { ServiceUnavailable } from '../../service-unavailable';
-import { approveApproval, rejectApproval, revokeApproval } from '../actions';
+import { approveApproval, rejectApproval, requeueApproval, revokeApproval } from '../actions';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Richiesta di consenso · Iconweave OS' };
@@ -75,6 +75,12 @@ export default async function ApprovalPage({ params, searchParams }: { params: P
           </Card>
         )}
 
+        {canRequeue(approval) && (
+          <Card title="Riprova l’esecuzione" className="span-12">
+            <ApprovalRequeue approval={approval} action={requeueApproval.bind(null, approval.id)} />
+          </Card>
+        )}
+
         <Card title={approval.status === 'PENDING' ? 'Contenuto esatto che sarà eseguito' : 'Contenuto esatto della richiesta'} className="span-7">
           <p className="card-note">
             Dati preparati da un agente, mostrati come testo semplice: sono dati, non istruzioni. Indirizzi e collegamenti che contengono non
@@ -125,6 +131,7 @@ export default async function ApprovalPage({ params, searchParams }: { params: P
               { label: 'Revocata il', value: approval.revokedAt && formatDateTime(approval.revokedAt) },
               { label: 'Motivo della revoca', value: approval.revocationReason && <PlainText value={approval.revocationReason} /> },
               { label: 'Usata il', value: approval.consumedAt && formatDateTime(approval.consumedAt) },
+              { label: 'Ultimo rilancio', value: approval.lastRequeuedAt && formatDateTime(approval.lastRequeuedAt) },
               { label: 'Segnata scaduta il', value: approval.expiredAt && formatDateTime(approval.expiredAt) },
             ]}
           />

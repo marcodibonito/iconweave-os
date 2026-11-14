@@ -34,6 +34,7 @@ export const AUDIT_KINDS = [
   'approval_revoked',
   'approval_consumed',
   'approval_expired',
+  'approval_requeued',
 ] as const;
 export type AuditKind = (typeof AUDIT_KINDS)[number];
 
@@ -180,6 +181,8 @@ export interface AuditEventResponse {
   policyVersion: number | null;
   logicalActionId: string | null;
   ledgerId: string | null;
+  /** Richiesta di consenso collegata all'evento (eventi del consenso e decisioni su un'azione L2), se c'è. */
+  approvalId: string | null;
   reason: string | null;
   details: Record<string, unknown>;
   createdAt: string;

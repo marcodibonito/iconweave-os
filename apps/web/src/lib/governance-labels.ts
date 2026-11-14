@@ -274,6 +274,7 @@ export const AUDIT_KIND: Record<AuditKind, string> = {
   approval_revoked: 'Consenso revocato',
   approval_consumed: 'Consenso usato',
   approval_expired: 'Consenso scaduto',
+  approval_requeued: 'Esecuzione rilanciata',
 };
 
 export const ACTOR_KIND: Record<'owner' | 'agent' | 'system', string> = {

@@ -9,7 +9,7 @@ import { getAgents } from '../../../lib/governance-data';
 import { auditApiQuery, hasFilters, readAuditParams } from '../../../lib/governance-params';
 import { ACTOR_KIND, AUDIT_KIND, DENY_RULE_CODES, NON_DENY_RULE_CODES, OPERATIONS, OUTCOME } from '../../../lib/governance-labels';
 import { listHref, type ListParams, pageSummary, type SearchParams } from '../../../lib/list-params';
-import { APPROVAL_STATUS } from '../../../lib/approval-labels';
+import { APPROVAL_STATUS, auditApprovalId } from '../../../lib/approval-labels';
 import { requireOwner } from '../../../lib/session';
 import { ServiceUnavailable } from '../../service-unavailable';
 import { SettingsFrame } from '../settings-frame';
@@ -56,8 +56,9 @@ export default async function AuditPage({ searchParams }: { searchParams: Promis
       meta={result.kind === 'ok' ? <span>{countLabel(result.data.total, 'evento', 'eventi')}{filtered ? ' con i filtri scelti' : ''}</span> : undefined}
     >
       <Notice tone="info">
-        Sola lettura e sola aggiunta: decisioni del Governor, esiti delle azioni, modifiche della policy (anche quelle rifiutate)
-        e arresti di emergenza, dal più recente. Per ogni rifiuto c&apos;è la regola in parole e il suo codice.
+        Sola lettura e sola aggiunta: decisioni del Governor, esiti delle azioni, modifiche della policy (anche quelle rifiutate),
+        arresti di emergenza ed eventi dei consensi (con il rimando alla richiesta), dal più recente. Per ogni rifiuto c&apos;è la
+        regola in parole e il suo codice.
       </Notice>
       <Card>
         <div className="ui-toolbar">
@@ -114,11 +115,8 @@ function eventDetails(event: AuditEventResponse) {
   return parts.join(' · ');
 }
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-/** Richiesta di consenso collegata, quando l'evento la indica (le decisioni del Governor su un'azione L2). */
-const approvalOf = (event: AuditEventResponse): string | null =>
-  typeof event.details.approvalId === 'string' && UUID.test(event.details.approvalId) ? event.details.approvalId : null;
+/** Richiesta di consenso collegata all'evento (eventi del consenso, decisioni ed esiti di un'azione L2). */
+const approvalOf = (event: AuditEventResponse): string | null => auditApprovalId(event);
 
 const COLUMNS: ReadonlyArray<Column<AuditEventResponse>> = [
   {

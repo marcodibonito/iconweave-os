@@ -188,7 +188,11 @@ What an agent writes is data: it never becomes a page, a link, a command.
 
 **Closing (9:20–10:00)**
 
-What is missing, because it has to be said. Today the page is empty: no real feature asks for consent. An action
-that was approved and then blocked has no command to start again. And the Telegram notification is not there yet.
+One last thing, born from the delivery. An action that was approved and then blocked stayed stuck until it expired.
+The third prompt adds "Retry execution": it is not a new consent, it queues the same job again, and the Governor
+decides again. I try it: I approve with the emergency stop on, it does not start; I lift the stop, retry, executed.
+
+What is missing, because it has to be said. Today the page is empty: no real feature asks for consent. And the
+Telegram notification is not there yet.
 
 The engine exists, with its tests. The first real case will come with sending emails. See you next time.

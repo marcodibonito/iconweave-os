@@ -33,7 +33,7 @@ export default async function SettingsPage() {
           {stop.kind === 'ok' ? <EmergencyStop state={stop.data} /> : <Notice tone="error">{stop.kind === 'error' ? stop.message : 'Stato non disponibile.'}</Notice>}
         </Card>
 
-        <Card title="Che cosa il sistema non fa ancora" className="span-5">
+        <Card title="Collegamenti e ciò che manca" className="span-5">
           <HonestStatus />
         </Card>
 

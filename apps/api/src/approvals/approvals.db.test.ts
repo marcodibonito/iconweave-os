@@ -4,11 +4,12 @@ import {
   type ApprovalDetailResponse,
   type ApprovalResponse,
   type ApprovalSummaryResponse,
+  type AuditEventResponse,
   type ListResponse,
 } from '@iconweave/contracts';
 import { eq, schema, sql } from '@iconweave/database';
 import { APPROVAL_STATUSES as GOVERNOR_APPROVAL_STATUSES, APPROVAL_TTL_MS } from '@iconweave/governor';
-import { changePolicy, currentPolicy, ToolGateway } from '@iconweave/integrations';
+import { approvedActionRequest, changePolicy, currentPolicy, setEmergencyStop, ToolGateway } from '@iconweave/integrations';
 import { FakeProvider } from '@iconweave/integrations/testing';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { type Api, type Harness, missingId, NOW, startHarness } from '../testing/crm-harness.js';
@@ -110,6 +111,7 @@ describe('sessione e contratti', () => {
       [`/approvals/${id}`, 'GET'],
       [`/approvals/${id}/decision`, 'POST'],
       [`/approvals/${id}/revoke`, 'POST'],
+      [`/approvals/${id}/requeue`, 'POST'],
     ] as const) {
       expect((await api(path, { method, session: null })).status, `${method} ${path}`).toBe(401);
     }
@@ -383,5 +385,252 @@ describe('isolamento tra aziende', () => {
     const approvedB = await decide(idB, 'approve', {}, h.sessionB);
     expect(approvedB.body).toMatchObject({ status: 'APPROVED', decidedBy: h.userB });
     expect(await jobsFor(idB)).toEqual([{ organizationId: h.organizationB, approvalId: idB }]);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// Rilancio dell'esecuzione, stato nel registro e ultima rivalutazione nell'elenco
+// ---------------------------------------------------------------------------------------------------------------
+
+/** Il lavoro del worker, qui eseguito a mano: azione ricostruita dalla richiesta salvata, Gateway con il consenso. */
+async function runApproved(id: string, gw = gateway(), organizationId = h.organizationA) {
+  const action = await approvedActionRequest(h.db, organizationId, id);
+  if (!action) throw new Error('azione approvata non trovata');
+  return gw.execute(organizationId, action);
+}
+
+const stop = (active: boolean, organizationId = h.organizationA, userId = h.userA) =>
+  setEmergencyStop(h.db, { organizationId, userId, active, reason: active ? 'Prova' : 'Fine', now: new Date(NOW) });
+
+/** Consenso dato la cui prima esecuzione è stata negata dall'arresto di emergenza, poi tolto. */
+async function blockedByStop(organizationId = h.organizationA, session?: string, userId = h.userA): Promise<ApprovalDetailResponse> {
+  const id = await requested(organizationId);
+  await decide(id, 'approve', {}, session);
+  await stop(true, organizationId, userId);
+  try {
+    expect(await runApproved(id, gateway(), organizationId)).toMatchObject({ status: 'DENIED', decision: { ruleCode: 'EMERGENCY_STOP' } });
+  } finally {
+    await stop(false, organizationId, userId);
+  }
+  return detail(id, session);
+}
+
+const requeue = (id: string, expectedVersion: number, session?: string) =>
+  api<ApprovalDetailResponse>(`/approvals/${id}/requeue`, { method: 'POST', body: { expectedVersion }, ...(session ? { session } : {}) });
+
+async function listed(id: string): Promise<ApprovalResponse> {
+  const list = await api<ListResponse<ApprovalResponse>>('/approvals?limit=100');
+  expect(list.status).toBe(200);
+  const item = list.body.items.find((a) => a.id === id);
+  if (!item) throw new Error(`consenso ${id} non nell'elenco`);
+  return item;
+}
+
+/** Stesso stato nel registro e stessa rivalutazione nell'elenco e nella scheda. */
+async function situation(id: string) {
+  const [item, one] = [await listed(id), await detail(id)];
+  const pick = (a: ApprovalResponse) => ({ ledgerStatus: a.ledgerStatus, lastEvaluation: a.lastEvaluation, lastRequeuedAt: a.lastRequeuedAt });
+  expect(pick(item)).toEqual(pick(one));
+  return item;
+}
+
+describe('rilancio dell\'esecuzione', () => {
+  it('arresto tolto ⇒ 200, consenso invariato, lo stesso lavoro riaccodato, evento con l\'utente; poi eseguita una volta', async () => {
+    const before = await blockedByStop();
+    expect(await jobsFor(before.id)).toHaveLength(1);
+    const reply = await requeue(before.id, before.version);
+    expect(reply.status).toBe(200);
+    expect(reply.body).toMatchObject({
+      status: 'APPROVED',
+      version: before.version,
+      expiresAt: before.expiresAt,
+      decidedAt: before.decidedAt,
+      decidedBy: before.decidedBy,
+      ledgerId: null,
+      ledgerStatus: null,
+    });
+    expect(await jobsFor(before.id)).toEqual([
+      { organizationId: h.organizationA, approvalId: before.id },
+      { organizationId: h.organizationA, approvalId: before.id },
+    ]);
+    const requeued = reply.body.history.filter((e) => e.kind === 'approval_requeued');
+    expect(requeued).toHaveLength(1);
+    expect(requeued[0]).toMatchObject({ actorKind: 'owner', actorUserId: h.userA, approvalId: before.id });
+    expect(reply.body.lastRequeuedAt).toBe(requeued[0]?.createdAt);
+    expect(gmail.calls.filter((c) => JSON.stringify(c).includes(before.logicalActionId))).toEqual([]);
+
+    const effects = gmail.effects.length;
+    expect(await runApproved(before.id)).toMatchObject({ status: 'COMPLETED', replayed: false });
+    expect(gmail.effects.length).toBe(effects + 1);
+    const after = await detail(before.id);
+    expect(after).toMatchObject({ status: 'CONSUMED', version: before.version + 1, ledgerStatus: 'COMPLETED' });
+    expect(after.history.filter((e) => e.kind === 'approval_consumed')).toHaveLength(1);
+    // usato: il rilancio è rifiutato, nulla accodato
+    const again = await requeue(before.id, after.version);
+    expect(again.status).toBe(409);
+    expect(again.body).toMatchObject({ code: 'APPROVAL_NOT_REQUEUEABLE' });
+    expect(await jobsFor(before.id)).toHaveLength(2);
+  });
+
+  it('arresto ancora attivo ⇒ il rilancio accoda, la rivalutazione nega di nuovo; il consenso resta approvato', async () => {
+    const id = await requested();
+    const approved = (await decide(id, 'approve')).body;
+    await stop(true);
+    try {
+      expect(await runApproved(id)).toMatchObject({ status: 'DENIED' });
+      expect((await requeue(id, approved.version)).status).toBe(200);
+      expect(await runApproved(id)).toMatchObject({ status: 'DENIED', decision: { ruleCode: 'EMERGENCY_STOP' } });
+    } finally {
+      await stop(false);
+    }
+    const one = await situation(id);
+    expect(one).toMatchObject({ status: 'APPROVED', version: approved.version, ledgerStatus: null, lastEvaluation: { outcome: 'DENY', ruleCode: 'EMERGENCY_STOP' } });
+    // la rivalutazione dopo il rilancio è più recente del rilancio
+    expect(Date.parse(one.lastEvaluation?.at ?? '')).toBeGreaterThan(Date.parse(one.lastRequeuedAt ?? ''));
+  });
+
+  it('in attesa, rifiutato, revocato, usato, scaduto di fatto o segnato ⇒ 409 APPROVAL_NOT_REQUEUEABLE; versione diversa ⇒ 409; corpo ⇒ 400', async () => {
+    const pending = await detail(await requested());
+    const rejectedId = await requested();
+    const rejected = (await decide(rejectedId, 'reject', { reason: 'No' })).body;
+    const revokedId = await requested();
+    const approvedToRevoke = (await decide(revokedId, 'approve')).body;
+    const revoked = (
+      await api<ApprovalDetailResponse>(`/approvals/${revokedId}/revoke`, { method: 'POST', body: { expectedVersion: approvedToRevoke.version, reason: 'No' } })
+    ).body;
+    const blocked = await blockedByStop();
+    for (const one of [pending, rejected, revoked]) {
+      const reply = await requeue(one.id, one.version);
+      expect(reply.status, one.status).toBe(409);
+      expect(reply.body).toMatchObject({ code: 'APPROVAL_NOT_REQUEUEABLE' });
+    }
+    const stale = await requeue(blocked.id, blocked.version - 1);
+    expect(stale.status).toBe(409);
+    expect(stale.body).toMatchObject({ code: 'APPROVAL_VERSION_CONFLICT' });
+    for (const body of [{}, { expectedVersion: 0 }, { expectedVersion: '2' }, { expectedVersion: 2, organizationId: h.organizationB }]) {
+      expect((await api(`/approvals/${blocked.id}/requeue`, { method: 'POST', body })).status, JSON.stringify(body)).toBe(400);
+    }
+    // oltre la scadenza (di fatto, non ancora segnato)
+    await h.setNow(new Date(Date.parse(NOW) + APPROVAL_TTL_MS).toISOString());
+    const late = await requeue(blocked.id, blocked.version);
+    expect(late.status).toBe(409);
+    expect(late.body).toMatchObject({ code: 'APPROVAL_NOT_REQUEUEABLE' });
+    expect(String((late.body as unknown as { message: string }).message)).toMatch(/scadenza/);
+    expect(await jobsFor(blocked.id)).toHaveLength(1);
+    for (const one of [pending, rejected, revoked]) {
+      expect((await detail(one.id)).history.filter((e) => e.kind === 'approval_requeued')).toEqual([]);
+    }
+  });
+
+  it('rilanci concorrenti ⇒ tutti accodati, consenso invariato; eseguiti in parallelo ⇒ un solo effetto e un solo consumo', async () => {
+    const blocked = await blockedByStop();
+    const replies = await Promise.all(Array.from({ length: 4 }, () => requeue(blocked.id, blocked.version)));
+    expect(replies.map((r) => r.status)).toEqual([200, 200, 200, 200]);
+    expect(await jobsFor(blocked.id)).toHaveLength(5);
+    expect((await detail(blocked.id)).version).toBe(blocked.version);
+    const provider = new FakeProvider({ name: 'gmail', operations: ['mail.message.send'] });
+    const gw = new ToolGateway({ db: h.db, providers: [provider], executorId: 'api-concorrenti', clock, leaseMs: 60_000, timeoutMs: 5_000 });
+    await Promise.all((await jobsFor(blocked.id)).map(() => runApproved(blocked.id, gw)));
+    expect(provider.calls).toHaveLength(1);
+    expect(provider.effects).toHaveLength(1);
+    const after = await detail(blocked.id);
+    expect(after).toMatchObject({ status: 'CONSUMED', version: blocked.version + 1, ledgerStatus: 'COMPLETED' });
+    expect(after.history.filter((e) => e.kind === 'approval_consumed')).toHaveLength(1);
+  });
+
+  it("altra azienda ⇒ 404 e nulla accodato; ciascuna rilancia i propri", async () => {
+    const blockedB = await blockedByStop(h.organizationB, h.sessionB, h.userB);
+    for (const path of [blockedB.id, missingId(), 'non-un-id']) {
+      expect((await requeue(path, blockedB.version)).status, path).toBe(404);
+    }
+    expect(await jobsFor(blockedB.id)).toHaveLength(1);
+    const own = await requeue(blockedB.id, blockedB.version, h.sessionB);
+    expect(own.status).toBe(200);
+    expect(own.body.history.find((e) => e.kind === 'approval_requeued')).toMatchObject({ actorUserId: h.userB });
+    expect(await jobsFor(blockedB.id)).toHaveLength(2);
+  });
+});
+
+describe('elenco completo: stato nel registro e ultima rivalutazione', () => {
+  it('in attesa e approvata non ancora rivalutata: niente registro, niente rivalutazione (quella prima del consenso non conta)', async () => {
+    const id = await requested();
+    expect(await situation(id)).toMatchObject({ status: 'PENDING', ledgerStatus: null, lastEvaluation: null, lastRequeuedAt: null });
+    await decide(id, 'approve');
+    expect(await situation(id)).toMatchObject({ status: 'APPROVED', ledgerStatus: null, lastEvaluation: null, lastRequeuedAt: null });
+  });
+
+  it('approvata e negata alla rivalutazione: la regola; poi il rilancio è più recente della rivalutazione', async () => {
+    const blocked = await blockedByStop();
+    const before = await situation(blocked.id);
+    expect(before).toMatchObject({
+      status: 'APPROVED',
+      ledgerStatus: null,
+      lastEvaluation: { outcome: 'DENY', ruleCode: 'EMERGENCY_STOP', providerNotRegistered: false },
+      lastRequeuedAt: null,
+    });
+    expect(before.lastEvaluation?.at).toMatch(/Z$/);
+    await requeue(blocked.id, blocked.version);
+    const after = await situation(blocked.id);
+    expect(after.lastEvaluation).toEqual(before.lastEvaluation);
+    expect(Date.parse(after.lastRequeuedAt ?? '')).toBeGreaterThan(Date.parse(before.lastEvaluation?.at ?? ''));
+  });
+
+  it('approvata, consentita ma senza fornitore nel worker: lo dice la rivalutazione', async () => {
+    const id = await requested();
+    await decide(id, 'approve');
+    await expect(runApproved(id, new ToolGateway({ db: h.db, providers: [], executorId: 'nudo', clock }))).rejects.toMatchObject({
+      code: 'PROVIDER_NOT_REGISTERED',
+    });
+    expect(await situation(id)).toMatchObject({
+      status: 'APPROVED',
+      ledgerStatus: null,
+      lastEvaluation: { outcome: 'ALLOW', ruleCode: 'ALLOWED_WITH_APPROVAL', providerNotRegistered: true },
+    });
+    // la volta dopo il fornitore c'è: la rivalutazione nuova non porta più il fornitore mancante
+    expect(await runApproved(id)).toMatchObject({ status: 'COMPLETED' });
+    expect(await situation(id)).toMatchObject({
+      status: 'CONSUMED',
+      ledgerStatus: 'COMPLETED',
+      lastEvaluation: { outcome: 'ALLOW', ruleCode: 'ALLOWED_WITH_APPROVAL', providerNotRegistered: false },
+    });
+  });
+
+  it('usata con esito incerto: UNKNOWN nell\'elenco', async () => {
+    const id = await requested();
+    await decide(id, 'approve');
+    const provider = new FakeProvider({ name: 'gmail', operations: ['mail.message.send'] });
+    provider.script({ kind: 'throw_after_effect' });
+    const gw = new ToolGateway({ db: h.db, providers: [provider], executorId: 'api-incerta', clock, leaseMs: 60_000, timeoutMs: 5_000 });
+    expect(await runApproved(id, gw)).toMatchObject({ status: 'UNKNOWN' });
+    expect(await situation(id)).toMatchObject({ status: 'CONSUMED', ledgerStatus: 'UNKNOWN', lastEvaluation: { outcome: 'ALLOW' } });
+  });
+
+  it('usata con azione annullata senza effetto: CANCELLED e la regola che ha negato al reclamo', async () => {
+    const id = await requested();
+    await decide(id, 'approve');
+    const expiry = Date.parse(NOW) + APPROVAL_TTL_MS;
+    let reads = 0;
+    const stepping = { now: () => new Date(reads++ === 0 ? expiry - 1 : expiry) };
+    const provider = new FakeProvider({ name: 'gmail', operations: ['mail.message.send'] });
+    const racing = new ToolGateway({ db: h.db, providers: [provider], executorId: 'api-annullata', clock: stepping, leaseMs: 60_000, timeoutMs: 5_000 });
+    expect(await runApproved(id, racing)).toMatchObject({ status: 'CANCELLED' });
+    expect(await situation(id)).toMatchObject({
+      status: 'CONSUMED',
+      ledgerStatus: 'CANCELLED',
+      lastEvaluation: { outcome: 'DENY', ruleCode: 'APPROVAL_EXPIRED', providerNotRegistered: false },
+    });
+  });
+
+  it("l'audit espone il consenso collegato a ogni evento (e a nessun evento senza consenso)", async () => {
+    const blocked = await blockedByStop();
+    const events = await api<ListResponse<AuditEventResponse>>('/audit-events?limit=100');
+    expect(events.status).toBe(200);
+    const linked = events.body.items.filter((e) => e.approvalId === blocked.id).map((e) => e.kind);
+    expect(linked).toEqual(expect.arrayContaining(['approval_requested', 'approval_approved', 'governor_decision']));
+    const stops = events.body.items.filter((e) => e.kind === 'emergency_stop_activated');
+    expect(stops.length).toBeGreaterThan(0);
+    for (const event of stops) expect(event.approvalId).toBeNull();
+    const requeueKind = await api<ListResponse<AuditEventResponse>>('/audit-events?kind=approval_requeued&limit=100');
+    expect(requeueKind.status).toBe(200);
   });
 });

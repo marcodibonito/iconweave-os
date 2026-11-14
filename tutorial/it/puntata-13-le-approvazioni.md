@@ -187,7 +187,11 @@ per lettera. Quello che scrive un agente è un dato: non diventa mai una pagina,
 
 **Chiusura (9:20–10:00)**
 
-Cosa manca, perché va detto. Oggi la pagina è vuota: nessuna funzione vera chiede un consenso. Un'azione approvata e
-poi bloccata non ha un comando per ripartire. E l'avviso su Telegram non c'è ancora.
+Un'ultima cosa, nata dalla consegna. Un'azione approvata e poi bloccata restava ferma fino alla scadenza. Il terzo
+prompt aggiunge "Riprova l'esecuzione": non è un nuovo consenso, riaccoda lo stesso lavoro, e il Governor decide di
+nuovo. Lo provo: approvo con l'arresto attivo, non parte; tolgo l'arresto, rilancio, eseguita.
+
+Cosa manca, perché va detto. Oggi la pagina è vuota: nessuna funzione vera chiede un consenso. E l'avviso su Telegram
+non c'è ancora.
 
 Il motore c'è, con le sue prove. Il primo caso reale arriverà con l'invio delle email. Ci vediamo alla prossima.

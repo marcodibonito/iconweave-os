@@ -2,7 +2,7 @@ import type { AuditEventResponse } from '@iconweave/contracts';
 import type { ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { ApprovalHistory, ApprovalStatePill, HashView, PayloadView, PlainText, TextValues } from './approvals';
+import { ApprovalHistory, ApprovalRequeue, ApprovalStatePill, HashView, PayloadView, PlainText, TextValues } from './approvals';
 
 // Il payload di un'azione L2 lo prepara un agente: è un dato non fidato. Markup, script e indirizzi restano testo,
 // mai HTML, mai collegamenti; anche le chiavi dei campi e i motivi.
@@ -88,6 +88,7 @@ describe('impronta e storia', () => {
         policyVersion: 3,
         logicalActionId: null,
         ledgerId: null,
+        approvalId: null,
         reason: '<a href="https://truffa.example">no</a>',
         details: {},
         createdAt: '2026-11-14T10:00:00.000Z',
@@ -106,6 +107,7 @@ describe('impronta e storia', () => {
         policyVersion: 3,
         logicalActionId: null,
         ledgerId: null,
+        approvalId: null,
         reason: null,
         details: {},
         createdAt: '2026-11-14T10:05:00.000Z',
@@ -122,9 +124,47 @@ describe('impronta e storia', () => {
     expect(render(<ApprovalHistory history={[]} />)).toContain('Nessun evento');
   });
 
-  it('nell’elenco un consenso usato non sembra un’esecuzione', () => {
-    const html = render(<ApprovalStatePill approval={{ status: 'CONSUMED', expiredByTime: false }} />);
-    expect(html).toContain('Usata: esito nella scheda');
-    expect(html).not.toMatch(/eseguit/i);
+  const listed = { expiredByTime: false, expiresAt: '2026-11-16T10:00:00.000Z', lastEvaluation: null, lastRequeuedAt: null } as const;
+
+  it('nell’elenco un consenso usato dice l’esito della riga del registro, come la scheda', () => {
+    const cancelled = render(<ApprovalStatePill approval={{ ...listed, status: 'CONSUMED', ledgerStatus: 'CANCELLED' }} />);
+    expect(cancelled).toContain('Usata, azione annullata senza effetto');
+    expect(cancelled).not.toMatch(/azione eseguita/i);
+    expect(render(<ApprovalStatePill approval={{ ...listed, status: 'CONSUMED', ledgerStatus: 'COMPLETED' }} />)).toContain('Usata, azione eseguita');
+    expect(render(<ApprovalStatePill approval={{ ...listed, status: 'CONSUMED', ledgerStatus: 'UNKNOWN' }} />)).toContain('Usata, esito incerto');
+  });
+
+  it('nell’elenco un consenso dato e negata alla rivalutazione dice che non è partita e perché', () => {
+    const html = render(
+      <ApprovalStatePill
+        approval={{
+          ...listed,
+          status: 'APPROVED',
+          ledgerStatus: null,
+          lastEvaluation: { outcome: 'DENY', ruleCode: 'EMERGENCY_STOP', at: '2026-11-14T10:05:00.000Z', providerNotRegistered: false },
+        }}
+        withReason
+      />,
+    );
+    expect(html).toContain('Approvata, non partita');
+    expect(html).toContain('arresto di emergenza');
+    expect(render(<ApprovalStatePill approval={{ ...listed, status: 'APPROVED', ledgerStatus: null }} />)).toContain('Approvata, non ancora eseguita');
+  });
+});
+
+describe("modulo «Riprova l'esecuzione»", () => {
+  const action = async () => ({ status: 'success' as const, fieldErrors: {} });
+
+  it('spiega che non è una nuova approvazione e che il Governor rivaluta; chiede conferma; manda solo la versione letta', () => {
+    const html = render(<ApprovalRequeue approval={{ version: 2, expiresAt: '2026-11-16T10:00:00.000Z' }} action={action} />);
+    expect(html).toContain('non è una nuova approvazione');
+    expect(html).toContain('il consenso non cambia');
+    expect(html).toMatch(/rivaluta/);
+    expect(html).toContain('se il motivo del blocco c&#x27;è');
+    expect(html).toContain('Riprova l&#x27;esecuzione');
+    expect(html).toContain('Riprovi l&#x27;esecuzione?');
+    expect(html).toContain('<input type="hidden" name="expectedVersion" value="2"/>');
+    expect(html).not.toContain('name="reason"');
+    expect(html).not.toContain('name="expectedPayloadHash"');
   });
 });

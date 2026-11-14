@@ -3,7 +3,15 @@ import { NestFactory } from '@nestjs/core';
 import { APPROVAL_EXECUTION_QUEUE, APPROVAL_EXPIRY_QUEUE } from '@iconweave/contracts';
 import { and, asc, createDatabase, type Database, eq, schema, seedOwner, sql } from '@iconweave/database';
 import { createTestDatabase, type TestDatabase } from '@iconweave/database/testing';
-import { changePolicy, currentPolicy, decideApproval, type EnqueueApproved, setEmergencyStop, ToolGateway } from '@iconweave/integrations';
+import {
+  changePolicy,
+  currentPolicy,
+  decideApproval,
+  type EnqueueApproved,
+  requeueApproval,
+  setEmergencyStop,
+  ToolGateway,
+} from '@iconweave/integrations';
 import { FakeProvider } from '@iconweave/integrations/testing';
 import { fromDrizzle, PgBoss } from 'pg-boss';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -264,6 +272,107 @@ describe('riconsegna dopo le 48 ore', () => {
     expect(gmail.calls).toHaveLength(1);
     expect(gmail.effects).toHaveLength(1);
     expect(await statusOf(approvalId)).toEqual({ status: 'CONSUMED', version: 3 });
+  });
+});
+
+describe("rilancio dell'esecuzione chiesto dal proprietario", () => {
+  const stop = (active: boolean) =>
+    setEmergencyStop(db, { organizationId: org, userId: user, active, reason: active ? 'Prova' : 'Fine', now: clock.now() });
+
+  /** Lavori accodati (al posto di pg-boss), nella transazione di approvazione e rilancio. */
+  function queue() {
+    const jobs: { organizationId: string; approvalId: string }[] = [];
+    const enqueue: EnqueueApproved = async (_tx, job) => {
+      jobs.push(job);
+    };
+    return { jobs, enqueue };
+  }
+
+  const requeue = async (approvalId: string, enqueue: EnqueueApproved) => {
+    const current = await statusOf(approvalId);
+    if (!current) throw new Error('consenso non trovato');
+    return requeueApproval(db, { organizationId: org, userId: user, approvalId, expectedVersion: current.version, now: clock.now() }, enqueue);
+  };
+
+  it('approvata con arresto attivo ⇒ negata; arresto tolto e rilancio ⇒ il lavoro riaccodato esegue una volta', async () => {
+    const { gmail, gateway, executor } = setup();
+    const { jobs, enqueue } = queue();
+    const approvalId = await requested(gateway);
+    await stop(true);
+    try {
+      await approve(approvalId, enqueue);
+      expect(await executor.run(jobs[0] as { organizationId: string; approvalId: string })).toMatchObject({
+        status: 'DENIED',
+        result: { decision: { ruleCode: 'EMERGENCY_STOP' } },
+      });
+    } finally {
+      await stop(false);
+    }
+    // il lavoro si è chiuso: senza rilancio l'azione non riparte da sola
+    expect(await statusOf(approvalId)).toEqual({ status: 'APPROVED', version: 2 });
+    await requeue(approvalId, enqueue);
+    expect(jobs).toEqual([
+      { organizationId: org, approvalId },
+      { organizationId: org, approvalId },
+    ]);
+    expect(await statusOf(approvalId)).toEqual({ status: 'APPROVED', version: 2 });
+    expect(await executor.run(jobs[1] as { organizationId: string; approvalId: string })).toMatchObject({
+      status: 'COMPLETED',
+      approvalStatus: 'APPROVED',
+      result: { replayed: false },
+    });
+    expect(gmail.effects).toHaveLength(1);
+    expect(await statusOf(approvalId)).toEqual({ status: 'CONSUMED', version: 3 });
+    // una riconsegna del primo lavoro dopo l'esecuzione non fa nulla di nuovo
+    expect(await executor.run(jobs[0] as { organizationId: string; approvalId: string })).toMatchObject({ status: 'COMPLETED', result: { replayed: true } });
+    expect(gmail.calls).toHaveLength(1);
+  });
+
+  it('rilancio con arresto ancora attivo ⇒ di nuovo negata, consenso approvato e non consumato', async () => {
+    const { gmail, gateway, executor } = setup();
+    const { jobs, enqueue } = queue();
+    const approvalId = await requested(gateway);
+    await approve(approvalId, enqueue);
+    await stop(true);
+    try {
+      expect(await executor.run({ organizationId: org, approvalId })).toMatchObject({ status: 'DENIED' });
+      await requeue(approvalId, enqueue);
+      expect(await executor.run(jobs[1] as { organizationId: string; approvalId: string })).toMatchObject({
+        status: 'DENIED',
+        result: { decision: { ruleCode: 'EMERGENCY_STOP' } },
+      });
+    } finally {
+      await stop(false);
+    }
+    expect(await statusOf(approvalId)).toEqual({ status: 'APPROVED', version: 2 });
+    expect(gmail.calls).toHaveLength(0);
+  });
+
+  it('rilanci concorrenti e lavori eseguiti in parallelo ⇒ un solo effetto, un solo consumo', async () => {
+    const { gmail, gateway, executor } = setup();
+    const { jobs, enqueue } = queue();
+    const approvalId = await requested(gateway);
+    await stop(true);
+    try {
+      await approve(approvalId, enqueue);
+      expect(await executor.run({ organizationId: org, approvalId })).toMatchObject({ status: 'DENIED' });
+    } finally {
+      await stop(false);
+    }
+    await Promise.all(Array.from({ length: 4 }, () => requeue(approvalId, enqueue)));
+    expect(jobs).toHaveLength(5);
+    const outcomes = await Promise.all(jobs.map((job) => executor.run(job)));
+    for (const outcome of outcomes) expect(['COMPLETED', 'IN_PROGRESS']).toContain(outcome.status);
+    expect(gmail.calls).toHaveLength(1);
+    expect(gmail.effects).toHaveLength(1);
+    expect(await statusOf(approvalId)).toEqual({ status: 'CONSUMED', version: 3 });
+    const consumed = await db
+      .select({ id: schema.auditEvents.id })
+      .from(schema.auditEvents)
+      .where(and(eq(schema.auditEvents.approvalId, approvalId), eq(schema.auditEvents.kind, 'approval_consumed')));
+    expect(consumed).toHaveLength(1);
+    await expect(requeue(approvalId, enqueue)).rejects.toMatchObject({ code: 'APPROVAL_NOT_REQUEUEABLE' });
+    expect(jobs).toHaveLength(5);
   });
 });
 

@@ -9,6 +9,7 @@ import {
   type EnqueueApproved,
   expireApprovals,
   type GatewayResult,
+  requeueApproval,
   revokeApproval,
   setEmergencyStop,
   ToolGateway,
@@ -580,5 +581,173 @@ describe('isolamento tra aziende', () => {
       approvalId,
     );
     expect(providers.gmail.calls).toHaveLength(0);
+  });
+});
+
+describe("rilancio dell'esecuzione di un consenso dato", () => {
+  const stop = (active: boolean) =>
+    setEmergencyStop(bench.db, { organizationId: bench.orgA, userId: bench.userA, active, reason: active ? 'Prova' : 'Fine', now: bench.clock.now() });
+
+  const requeue = async (approvalId: string, fields: Partial<Parameters<typeof requeueApproval>[1]> = {}) => {
+    const row = await approvalRow(approvalId);
+    return requeueApproval(
+      bench.db,
+      { organizationId: bench.orgA, userId: bench.userA, approvalId, expectedVersion: row.version, now: bench.clock.now(), ...fields },
+      enqueue,
+    );
+  };
+
+  const requeuedEvents = async (approvalId: string) => (await approvalEvents(approvalId)).filter((e) => e.kind === 'approval_requeued');
+  const jobsOf = (approvalId: string) => queued.filter((job) => job.approvalId === approvalId);
+
+  /** Consenso dato la cui prima esecuzione è stata negata dall'arresto di emergenza (poi tolto). */
+  async function blockedByStop(gw: ToolGateway) {
+    const { approvalId } = await request(gw);
+    await approve(approvalId);
+    await stop(true);
+    try {
+      expect(expectStatus(await runApproved(gw, approvalId), 'DENIED').decision.ruleCode).toBe('EMERGENCY_STOP');
+    } finally {
+      await stop(false);
+    }
+    return approvalId;
+  }
+
+  it('arresto tolto ⇒ il rilancio riaccoda lo stesso lavoro senza toccare il consenso; poi un solo effetto e un solo consumo', async () => {
+    const { gw, providers } = gateway();
+    const approvalId = await blockedByStop(gw);
+    const before = await approvalRow(approvalId);
+    expect(jobsOf(approvalId)).toHaveLength(1);
+
+    const returned = await requeue(approvalId);
+    expect(returned).toEqual(before);
+    expect(await approvalRow(approvalId)).toEqual(before);
+    expect(before).toMatchObject({ status: 'APPROVED', version: 2 });
+    expect(jobsOf(approvalId)).toEqual([
+      { organizationId: bench.orgA, approvalId },
+      { organizationId: bench.orgA, approvalId },
+    ]);
+    const [event] = await requeuedEvents(approvalId);
+    expect(event).toMatchObject({
+      actorKind: 'owner',
+      actorUserId: bench.userA,
+      approvalId,
+      operationType: 'mail.message.send',
+      payloadHash: before.payloadHash,
+      logicalActionId: before.logicalActionId,
+      ledgerId: null,
+    });
+    expect(event?.details).toMatchObject({ status: 'APPROVED', version: 2, expiresAt: new Date(before.expiresAt as string).toISOString() });
+    expect(providers.gmail.calls).toHaveLength(0);
+
+    // il lavoro rilanciato: il Governor rivaluta e questa volta consente
+    expect(await runApproved(gw, approvalId)).toMatchObject({ status: 'COMPLETED', replayed: false });
+    expect(providers.gmail.effects).toHaveLength(1);
+    expect(await approvalRow(approvalId)).toMatchObject({ status: 'CONSUMED', version: 3 });
+    expect((await approvalEvents(approvalId)).filter((e) => e.kind === 'approval_consumed')).toHaveLength(1);
+    // usato: non si rilancia più
+    await expect(requeue(approvalId)).rejects.toMatchObject({ code: 'APPROVAL_NOT_REQUEUEABLE' });
+    expect(jobsOf(approvalId)).toHaveLength(2);
+  });
+
+  it('arresto ancora attivo ⇒ il rilancio accoda, ma il Governor nega di nuovo: consenso ancora approvato, nulla consumato', async () => {
+    const { gw, providers } = gateway();
+    const { approvalId } = await request(gw);
+    await approve(approvalId);
+    await stop(true);
+    try {
+      expect(expectStatus(await runApproved(gw, approvalId), 'DENIED').decision.ruleCode).toBe('EMERGENCY_STOP');
+      await requeue(approvalId);
+      expect(expectStatus(await runApproved(gw, approvalId), 'DENIED').decision.ruleCode).toBe('EMERGENCY_STOP');
+    } finally {
+      await stop(false);
+    }
+    expect(await approvalRow(approvalId)).toMatchObject({ status: 'APPROVED', version: 2 });
+    expect(await ledgerRows((await approvalRow(approvalId)).logicalActionId)).toEqual([]);
+    expect(providers.gmail.calls).toHaveLength(0);
+    expect(await requeuedEvents(approvalId)).toHaveLength(1);
+  });
+
+  it('in attesa, rifiutato, revocato, scaduto (segnato o di fatto) ⇒ APPROVAL_NOT_REQUEUEABLE, nulla accodato né scritto', async () => {
+    const { gw } = gateway();
+    const pending = (await request(gw)).approvalId;
+
+    const rejected = (await request(gw)).approvalId;
+    const r = await approvalRow(rejected);
+    await decideApproval(
+      bench.db,
+      { organizationId: bench.orgA, userId: bench.userA, approvalId: rejected, decision: 'reject', expectedPayloadHash: r.payloadHash, expectedVersion: 1, reason: 'No', now: bench.clock.now() },
+      enqueue,
+    );
+
+    const revoked = (await request(gw)).approvalId;
+    await approve(revoked);
+    await revokeApproval(bench.db, { organizationId: bench.orgA, userId: bench.userA, approvalId: revoked, expectedVersion: 2, reason: 'Ripensato', now: bench.clock.now() });
+
+    const pastExpiry = (await request(gw)).approvalId;
+    await approve(pastExpiry);
+
+    const jobsBefore = queued.length;
+    for (const approvalId of [pending, rejected, revoked]) {
+      await expect(requeue(approvalId), approvalId).rejects.toMatchObject({ code: 'APPROVAL_NOT_REQUEUEABLE' });
+    }
+    bench.clock.advance(APPROVAL_TTL_MS - 1);
+    // appena dentro la scadenza si rilancia ancora
+    await requeue(pastExpiry);
+    bench.clock.advance(1);
+    await expect(requeue(pastExpiry)).rejects.toMatchObject({ code: 'APPROVAL_NOT_REQUEUEABLE', message: expect.stringMatching(/scadenza/) });
+    expect(await approvalRow(pastExpiry)).toMatchObject({ status: 'APPROVED', version: 2 });
+    await expireApprovals(bench.db, { now: bench.clock.now(), organizationId: bench.orgA });
+    await expect(requeue(pastExpiry)).rejects.toMatchObject({ code: 'APPROVAL_NOT_REQUEUEABLE' });
+    expect(queued.length).toBe(jobsBefore + 1);
+    for (const approvalId of [pending, rejected, revoked]) expect(await requeuedEvents(approvalId)).toEqual([]);
+    expect(await requeuedEvents(pastExpiry)).toHaveLength(1);
+  });
+
+  it('versione diversa ⇒ APPROVAL_VERSION_CONFLICT; altra azienda ⇒ APPROVAL_NOT_FOUND; nulla accodato', async () => {
+    const { gw } = gateway();
+    const approvalId = await blockedByStop(gw);
+    const jobsBefore = queued.length;
+    await expect(requeue(approvalId, { expectedVersion: 1 })).rejects.toMatchObject({ code: 'APPROVAL_VERSION_CONFLICT' });
+    await expect(requeue(approvalId, { expectedVersion: 3 })).rejects.toMatchObject({ code: 'APPROVAL_VERSION_CONFLICT' });
+    await expect(requeue(approvalId, { organizationId: bench.orgB, userId: bench.userB })).rejects.toMatchObject({ code: 'APPROVAL_NOT_FOUND' });
+    await expect(requeue(approvalId, { approvalId: 'non-un-id' })).rejects.toMatchObject({ code: 'APPROVAL_NOT_FOUND' });
+    // un utente di un'altra azienda non scrive l'audit di questa: lo ferma il database
+    await expect(requeue(approvalId, { userId: bench.userB })).rejects.toThrow();
+    expect(queued.length).toBe(jobsBefore);
+    expect(await requeuedEvents(approvalId)).toEqual([]);
+  });
+
+  it("un errore nell'accodamento annulla il rilancio: nessun evento senza lavoro", async () => {
+    const { gw } = gateway();
+    const approvalId = await blockedByStop(gw);
+    const row = await approvalRow(approvalId);
+    await expect(
+      requeueApproval(
+        bench.db,
+        { organizationId: bench.orgA, userId: bench.userA, approvalId, expectedVersion: row.version, now: bench.clock.now() },
+        async () => {
+          throw new Error('coda non disponibile');
+        },
+      ),
+    ).rejects.toThrow(/coda non disponibile/);
+    expect(await requeuedEvents(approvalId)).toEqual([]);
+  });
+
+  it('rilanci ripetuti e concorrenti, lavori eseguiti in parallelo ⇒ un solo effetto, un solo consumo', async () => {
+    const { gw, providers } = gateway();
+    const approvalId = await blockedByStop(gw);
+    await Promise.all(Array.from({ length: 5 }, () => requeue(approvalId)));
+    expect(jobsOf(approvalId)).toHaveLength(6);
+    expect(await requeuedEvents(approvalId)).toHaveLength(5);
+    // ogni lavoro accodato arriva al worker (anche in parallelo): il Gateway prenota e consuma una volta sola
+    const results = await Promise.all(jobsOf(approvalId).map(() => runApproved(gw, approvalId)));
+    expect(results.filter((r) => r.status === 'COMPLETED' && !r.replayed)).toHaveLength(1);
+    for (const result of results) expect(['COMPLETED', 'IN_PROGRESS']).toContain(result.status);
+    expect(providers.gmail.calls).toHaveLength(1);
+    expect(providers.gmail.effects).toHaveLength(1);
+    expect(await approvalRow(approvalId)).toMatchObject({ status: 'CONSUMED', version: 3 });
+    expect((await approvalEvents(approvalId)).filter((e) => e.kind === 'approval_consumed')).toHaveLength(1);
+    expect(await ledgerRows((await approvalRow(approvalId)).logicalActionId)).toHaveLength(1);
   });
 });

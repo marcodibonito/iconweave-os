@@ -90,7 +90,7 @@ export default async function ApprovalsPage({ searchParams }: { searchParams: Pr
                 read={approved}
                 empty="Nessun consenso dato in attesa di essere usato."
                 caption="Consensi dati e non ancora usati, dal più recente"
-                note="Approvata non vuol dire eseguita: l’azione riparte da un lavoro in coda e può ancora essere negata alla rivalutazione. Finché il consenso non è usato puoi revocarlo dalla scheda."
+                note="Approvata non vuol dire eseguita: l’azione riparte da un lavoro in coda e può ancora essere negata alla rivalutazione. Finché il consenso non è usato puoi revocarlo dalla scheda e, se non è partita, riprovare l’esecuzione."
               />
             </>
           )}
@@ -163,7 +163,7 @@ const COLUMNS: ReadonlyArray<Column<ApprovalResponse>> = [
     header: 'Stato',
     cell: (approval) => (
       <span className="gov-when">
-        <ApprovalStatePill approval={approval} />
+        <ApprovalStatePill approval={approval} withReason />
         {approval.status === 'APPROVED' && approval.expiresAt && (
           <span className="gov-when-kind">
             {approval.expiredByTime ? 'Scaduto il' : 'Valido fino al'} {formatDateTime(approval.expiresAt)}

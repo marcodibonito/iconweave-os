@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { approvalApproveSpec, approvalRejectSpec, approvalRevokeSpec } from './approval-forms';
+import { approvalApproveSpec, approvalRejectSpec, approvalRequeueSpec, approvalRevokeSpec } from './approval-forms';
 import { prepare } from './crm-forms';
 import { FORM_SPECS } from './form-specs';
 
@@ -55,5 +55,24 @@ describe('revoca', () => {
     expect(FORM_SPECS.approvalApprove).toBe(approvalApproveSpec);
     expect(FORM_SPECS.approvalReject).toBe(approvalRejectSpec);
     expect(FORM_SPECS.approvalRevoke).toBe(approvalRevokeSpec);
+    expect(FORM_SPECS.approvalRequeue).toBe(approvalRequeueSpec);
+  });
+});
+
+describe("rilancio dell'esecuzione", () => {
+  it('solo la versione letta: nessun motivo, nessun altro campo', () => {
+    expect(prepare(approvalRequeueSpec, form({ expectedVersion: '2' }))).toEqual({ ok: true, input: { expectedVersion: 2 } });
+    expect(prepare(approvalRequeueSpec, form({ expectedVersion: '2', reason: 'ignorato', status: 'APPROVED' }))).toEqual({
+      ok: true,
+      input: { expectedVersion: 2 },
+    });
+  });
+
+  it('versione malformata (campo nascosto manomesso): errore in cima, nessun invio', () => {
+    for (const expectedVersion of ['', 'due', '0', '-1', '1.5']) {
+      const prepared = prepare(approvalRequeueSpec, form({ expectedVersion }));
+      expect(prepared.ok, expectedVersion).toBe(false);
+      if (!prepared.ok) expect(prepared.state.formError).toBe('Versione non valida');
+    }
   });
 });

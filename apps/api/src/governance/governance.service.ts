@@ -63,6 +63,7 @@ export function toAuditEventResponse(row: typeof auditEvents.$inferSelect): Audi
     policyVersion: row.policyVersion,
     logicalActionId: row.logicalActionId,
     ledgerId: row.ledgerId,
+    approvalId: row.approvalId,
     reason: row.reason,
     details: row.details as Record<string, unknown>,
     createdAt: new Date(row.createdAt).toISOString(),
