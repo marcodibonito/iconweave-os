@@ -73,3 +73,23 @@ Constraints: only the stylesheet of the band; no hand-written colour; the shape 
 
 Verification: typecheck, build and tests; then zoom in on the seam in the browser and report what you see.
 ```
+
+### Prompt 3 — Smaller tiles
+
+Origin: owner's request ("make the tiles at the top right 25% smaller"). Run by an agent on the Opus 5.5 model.
+
+```text
+Shrink by 25% the four tiles at the top right of the Home page: "New" and the three main features.
+
+Context: the tiles sit in the greeting row, on the right. Today they are larger than the owner wants.
+
+What to do:
+1. Width and height of the four tiles reduced by a quarter, with illustration, inner spacing and radii in
+   proportion. Texts stay readable: do not go below the minimum size already used in the interface.
+2. The tiles stay aligned to the right and with each other; the freed space goes to the greeting.
+3. On a phone, check that the row stays tidy.
+
+Constraints: only the style and, if needed, the declared sizes of the illustrations; sizes from variables.
+
+Verification: typecheck, build and tests; measure the sizes in the browser before and after and report them.
+```

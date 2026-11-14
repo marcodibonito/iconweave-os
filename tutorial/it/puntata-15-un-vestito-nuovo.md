@@ -74,3 +74,24 @@ Vincoli: solo il foglio di stile della fascia; nessun colore scritto a mano; la 
 
 Verifica: typecheck, build e prove; poi ingrandisci la giunzione nel browser e riferisci cosa vedi.
 ```
+
+### Prompt 3 — Riquadri più piccoli
+
+Origine: richiesta del proprietario ("i riquadri in alto a destra falli di un 25% più piccoli"). Eseguito da un
+agente con il modello Opus 5.5.
+
+```text
+Rimpicciolisci del 25% i quattro riquadri in alto a destra della Home: «Nuovo» e le tre funzioni principali.
+
+Contesto: i riquadri stanno nella riga del saluto, a destra. Oggi sono più grandi di come li vuole il proprietario.
+
+Cosa fare:
+1. Larghezza e altezza dei quattro riquadri ridotte di un quarto, con illustrazione, spazi interni e raggi in
+   proporzione. I testi restano leggibili: non scendere sotto la dimensione minima già usata nell'interfaccia.
+2. I riquadri restano allineati a destra e tra loro; lo spazio liberato va al saluto.
+3. Su telefono controlla che la riga resti ordinata.
+
+Vincoli: solo lo stile e, se serve, le dimensioni dichiarate delle illustrazioni; dimensioni da variabili.
+
+Verifica: typecheck, build e prove; misura nel browser le dimensioni prima e dopo e riferiscile.
+```
