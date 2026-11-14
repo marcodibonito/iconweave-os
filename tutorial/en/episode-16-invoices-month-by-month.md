@@ -48,3 +48,32 @@ Constraints: tests before code; amounts in exact decimals; isolation between com
 Verification: typecheck, build, tests and database tests; in the browser, a month's total must match the sum of the
 list filtered on that month.
 ```
+
+### Prompt 2 — The total below the list
+
+Origin: owner's request ("below the invoice list always show the total"). Run by the same agent as Prompt 1, on the
+Opus 5.5 model.
+
+```text
+Below the invoice list always show a total row.
+
+Context: the list is paginated and has three amount columns: total, due and open. Above it there is already a line
+with the number of documents and the total for the period. The owner wants the total at the bottom of the table,
+always.
+
+Decisions already made:
+- The total covers all the documents matching the filters, not only those on the visible page: the row says so in
+  words.
+- One sum for each of the three amount columns, computed by the API with the same rules as the strip: exact decimals,
+  credit notes subtracted, currencies never added together.
+- The row is always there, even with a single page and even when the list is empty, with zeros.
+
+What to do:
+1. API: the totals of the filtered set together with the list, without a second request from the page.
+2. Interface: the row at the bottom of the table, aligned to the columns, distinct from the document rows.
+
+Constraints: tests before code; the totals must match the strip for the same period.
+
+Verification: typecheck, build, tests and database tests; in the browser, with a list spanning several pages, the
+total does not change when moving from one page to another.
+```

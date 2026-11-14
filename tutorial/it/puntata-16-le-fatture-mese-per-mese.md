@@ -49,3 +49,31 @@ Vincoli: prove prima del codice; importi in decimali esatti; isolamento tra azie
 Verifica: typecheck, build, prove e prove su database; nel browser, il totale di un mese deve coincidere con la somma
 dell'elenco filtrato su quel mese.
 ```
+
+### Prompt 2 — Il totale sotto l'elenco
+
+Origine: richiesta del proprietario ("sotto l'elenco delle fatture inserisci sempre il totale"). Eseguito dallo
+stesso agente del Prompt 1, con il modello Opus 5.5.
+
+```text
+Sotto l'elenco delle fatture mostra sempre una riga di totale.
+
+Contesto: l'elenco è a pagine e ha tre colonne di importi: totale, dovuto e residuo. Sopra c'è già una riga con il
+numero dei documenti e il totale del periodo. Il proprietario vuole il totale in fondo alla tabella, sempre.
+
+Decisioni già prese:
+- Il totale riguarda tutti i documenti che corrispondono ai filtri, non solo quelli della pagina che si vede: la riga
+  lo dice in parole.
+- Una somma per ciascuna delle tre colonne di importi, calcolata dall'API con le stesse regole della fascia: decimali
+  esatti, note di credito sottratte, valute mai sommate tra loro.
+- La riga c'è sempre, anche con una sola pagina e anche quando l'elenco è vuoto, con gli zeri.
+
+Cosa fare:
+1. API: i totali dell'insieme filtrato insieme all'elenco, senza una seconda richiesta dalla pagina.
+2. Interfaccia: la riga in fondo alla tabella, allineata alle colonne, distinta dalle righe dei documenti.
+
+Vincoli: prove prima del codice; i totali devono coincidere con la fascia per lo stesso periodo.
+
+Verifica: typecheck, build, prove e prove su database; nel browser, con un elenco su più pagine, il totale non cambia
+passando da una pagina all'altra.
+```
