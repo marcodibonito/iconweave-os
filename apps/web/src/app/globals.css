@@ -1273,6 +1273,26 @@ a.cal-day.cal-today:hover { background: var(--accent-hover); }
 
 /* Registro: azioni da chiarire in evidenza */
 .gov-attention { border-color: rgba(251, 113, 133, 0.45); }
+/* Modulo della chiusura a mano, staccato dalla spiegazione sopra */
+.gov-manual-form { margin-top: var(--space-4); }
+/* Stato con i segnali accanto (esito incerto da oltre 24 ore, chiusa a mano). */
+.gov-status-cell { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); }
+/* Righe del registro con esito incerto; quelle incerte da oltre 24 ore più marcate. */
+.ui-table tr.gov-row-uncertain > * { background: rgba(251, 146, 60, 0.08); }
+.ui-table tr.gov-row-overdue > * { background: rgba(251, 113, 133, 0.12); }
+.ui-table tr.gov-row-uncertain > :first-child, .ui-table tr.gov-row-overdue > :first-child { padding-left: var(--space-3); }
+.ui-table tr.gov-row-uncertain > :last-child, .ui-table tr.gov-row-overdue > :last-child { padding-right: var(--space-3); }
+.ui-table tr.gov-row-uncertain > :first-child { box-shadow: inset 3px 0 0 rgba(251, 146, 60, 0.7); }
+.ui-table tr.gov-row-overdue > :first-child { box-shadow: inset 3px 0 0 rgba(251, 113, 133, 0.9); }
+@media (max-width: 759px) {
+  /* Righe incerte del registro: la scheda intera è colorata, con il segno a sinistra */
+  .ui-table tbody tr.gov-row-uncertain, .ui-table tbody tr.gov-row-overdue { padding-left: var(--space-3); padding-right: var(--space-3); }
+  .ui-table tbody tr.gov-row-uncertain { background: rgba(251, 146, 60, 0.08); box-shadow: inset 3px 0 0 rgba(251, 146, 60, 0.7); }
+  .ui-table tbody tr.gov-row-overdue { background: rgba(251, 113, 133, 0.12); box-shadow: inset 3px 0 0 rgba(251, 113, 133, 0.9); }
+  .ui-table tr.gov-row-uncertain > *, .ui-table tr.gov-row-overdue > *,
+  .ui-table tr.gov-row-uncertain > :first-child, .ui-table tr.gov-row-overdue > :first-child,
+  .ui-table tr.gov-row-uncertain > :last-child, .ui-table tr.gov-row-overdue > :last-child { background: none; box-shadow: none; padding-left: 0; padding-right: 0; }
+}
 .gov-count { color: var(--text-2); font-size: var(--text-note); }
 .gov-explain { display: grid; gap: var(--space-2); margin: 0 0 var(--space-3); }
 .gov-explain > div { display: grid; grid-template-columns: minmax(9rem, auto) 1fr; gap: var(--space-3); align-items: start; }

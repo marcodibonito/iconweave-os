@@ -11,6 +11,7 @@ export * from './gmail/index.js';
 export * from './google-calendar/index.js';
 export * from './pdf/extract.js';
 export * from './policy-service.js';
+export * from './reconciliation.js';
 export { currentPolicy, type Executor, type GovernorContext, loadContext } from './store.js';
 export * from './tool-gateway.js';
 export * from './tool-provider.js';

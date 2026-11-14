@@ -54,7 +54,11 @@ export type GatewayResult =
       errorCode: string | null;
       retryAfterSeconds: number | null;
     }
-  /** Effetto confermato. `replayed`: risultato già registrato, fornitore non richiamato. */
+  /**
+   * Effetto confermato. `replayed`: risultato già registrato, fornitore non richiamato. `manuallyReconciled`: l'esito
+   * l'ha dichiarato il proprietario (riconciliazione manuale): nessun risultato del fornitore (`result` null), il
+   * riferimento dell'effetto è `remoteOperationId`.
+   */
   | {
       status: 'COMPLETED';
       decision: GovernorDecision;
@@ -63,6 +67,7 @@ export type GatewayResult =
       remoteOperationId: string | null;
       costCents: number | null;
       replayed: boolean;
+      manuallyReconciled: boolean;
     }
   /**
    * Errore certo: l'effetto non è avvenuto. Nessun nuovo tentativo automatico della stessa azione logica.
@@ -88,10 +93,21 @@ export type GatewayResult =
   /** Stessa azione logica con payload (o operazione) diverso: nessun secondo effetto. */
   | { status: 'CONFLICT'; decision: GovernorDecision; ledgerId: string };
 
+/**
+ * Esito di una verifica presso il fornitore, registrato nella prova (`verification`): `found` (effetto confermato),
+ * `absent` (mancata esecuzione verificata), `inconclusive` (la verifica non ha concluso), `unsupported` (nessun
+ * fornitore registrato per l'operazione, o fornitore senza verifica). Solo i primi due sono prove.
+ */
+export type VerificationOutcome = 'found' | 'absent' | 'inconclusive' | 'unsupported';
+
 export type ReconcileResult =
+  /** COMPLETED con `found`, FAILED con `absent`, UNKNOWN con `inconclusive`: la prova è nella riga e nell'audit. */
   | { status: 'COMPLETED' | 'FAILED' | 'UNKNOWN'; ledgerId: string; evidence: JsonObject }
-  /** Il fornitore non sa verificare: resta UNKNOWN, decide il proprietario (riconciliazione manuale, da realizzare). */
-  | { status: 'VERIFICATION_UNSUPPORTED'; ledgerId: string }
+  /**
+   * Il fornitore non sa verificare: resta UNKNOWN, con la prova «non verificabile» nella riga e nell'audit. Da qui il
+   * proprietario può chiudere a mano (`closeManually`).
+   */
+  | { status: 'VERIFICATION_UNSUPPORTED'; ledgerId: string; evidence: JsonObject }
   /** L'azione non è in UNKNOWN (già chiarita, o un altro la sta riconciliando). */
   | { status: 'NOT_RECONCILABLE'; ledgerId: string; current: LedgerStatus };
 
@@ -667,22 +683,19 @@ export class ToolGateway {
   /**
    * Riconciliazione automatica di un'azione UNKNOWN: UNKNOWN → RECONCILING → COMPLETED | FAILED (con prova) | UNKNOWN.
    * Chiede al fornitore di verificare l'esito con la chiave e il payload attesi. Non ripete mai l'effetto.
-   * Ammessa anche con l'arresto di emergenza attivo: è una verifica, non una nuova azione.
+   * Ammessa anche con l'arresto di emergenza attivo: è una verifica, non una nuova azione. Non passa dal Governor.
+   * L'esito resta sempre nella riga (`reconciliation_evidence.verification`) e nell'audit, anche quando la verifica
+   * non conclude o non è possibile: da quello la riconciliazione manuale sa se il proprietario può chiudere a mano.
+   * Una riga rimasta in RECONCILING oltre il lease (esecutore caduto durante la verifica) torna prima UNKNOWN con la
+   * prova «non concluso», poi si verifica di nuovo.
    */
   async reconcile(organizationId: string, ledgerId: string): Promise<ReconcileResult> {
     if (!isUuid(organizationId) || !isUuid(ledgerId)) throw new GovernanceError('LEDGER_NOT_FOUND', 'Azione non trovata.');
-    const row = await this.readRow(organizationId, ledgerId);
+    let row = await this.readRow(organizationId, ledgerId);
+    if (row.status === 'RECONCILING') row = (await this.recoverStaleReconciliation(row)) ?? row;
     if (row.status !== 'UNKNOWN') return { status: 'NOT_RECONCILABLE', ledgerId, current: row.status as LedgerStatus };
     const provider = this.providers.get(row.operationType);
-    if (!provider?.verify) {
-      await writeAudit(
-        this.db,
-        this.ledgerAudit(row, 'reconciliation', 'Il fornitore non sa verificare: resta UNKNOWN, serve il proprietario', {
-          status: 'VERIFICATION_UNSUPPORTED',
-        }),
-      );
-      return { status: 'VERIFICATION_UNSUPPORTED', ledgerId };
-    }
+    if (!provider?.verify) return this.recordUnsupported(row, provider ? 'VERIFY_NOT_AVAILABLE' : 'PROVIDER_NOT_REGISTERED');
     const [reconciling] = await this.db
       .update(ledger)
       .set({ status: 'RECONCILING' })
@@ -707,11 +720,7 @@ export class ToolGateway {
     } catch (error) {
       verification = { status: 'inconclusive', evidence: { error: describe(error) } };
     }
-    const evidence: JsonObject = {
-      ...verification.evidence,
-      verification: verification.status,
-      checkedAt: this.clock.now().toISOString(),
-    };
+    const evidence = this.automaticEvidence(verification.evidence, verification.status);
     const next =
       verification.status === 'found'
         ? {
@@ -724,15 +733,103 @@ export class ToolGateway {
           ? { status: 'FAILED' as const, lastError: 'Mancata esecuzione verificata presso il fornitore', reconciliationEvidence: evidence }
           : { status: 'UNKNOWN' as const, reconciliationEvidence: evidence };
     await this.db.transaction(async (tx) => {
+      // Solo la nostra riconciliazione: stato e istante del passaggio a RECONCILING (una ripresa dopo il lease ne apre
+      // un'altra, con un istante diverso, e la nostra non la tocca).
       const [updated] = await tx
         .update(ledger)
         .set(next)
-        .where(and(eq(ledger.organizationId, organizationId), eq(ledger.id, ledgerId), eq(ledger.status, 'RECONCILING')))
+        .where(
+          and(
+            eq(ledger.organizationId, organizationId),
+            eq(ledger.id, ledgerId),
+            eq(ledger.status, 'RECONCILING'),
+            eq(ledger.updatedAt, reconciling.updatedAt),
+          ),
+        )
         .returning();
-      if (!updated) throw new Error('Riconciliazione: la riga non è più in RECONCILING');
-      await writeAudit(tx, this.ledgerAudit(updated, 'reconciliation', `Riconciliazione: ${next.status}`, { status: next.status, evidence }));
+      if (!updated) throw new Error('Riconciliazione: la riga non è più nella nostra riconciliazione');
+      await writeAudit(
+        tx,
+        this.ledgerAudit(updated, 'reconciliation', `Riconciliazione: ${next.status}`, {
+          status: next.status,
+          verification: verification.status,
+          evidence,
+        }),
+      );
     });
     return { status: next.status, ledgerId, evidence };
+  }
+
+  /** Prova di una verifica automatica: quella del fornitore, con esito, ora e il segno che non è una chiusura a mano. */
+  private automaticEvidence(fromProvider: JsonObject, verification: VerificationOutcome): JsonObject {
+    return { ...fromProvider, verification, checkedAt: this.clock.now().toISOString(), manual: false };
+  }
+
+  /**
+   * Il fornitore non sa verificare (nessun fornitore registrato per l'operazione in questo esecutore, o fornitore senza
+   * verifica): l'esito «non verificabile» si registra nella riga (UNKNOWN → RECONCILING → UNKNOWN, transizioni della
+   * 0005) e nell'audit, nella stessa transazione. La riga resta bloccata; decide il proprietario.
+   */
+  private async recordUnsupported(row: LedgerRow, reason: 'PROVIDER_NOT_REGISTERED' | 'VERIFY_NOT_AVAILABLE'): Promise<ReconcileResult> {
+    const evidence = this.automaticEvidence({ reason }, 'unsupported');
+    const recorded = await this.db.transaction(async (tx) => {
+      const where = (status: LedgerStatus) =>
+        and(eq(ledger.organizationId, row.organizationId), eq(ledger.id, row.id), eq(ledger.status, status));
+      const [reconciling] = await tx.update(ledger).set({ status: 'RECONCILING' }).where(where('UNKNOWN')).returning();
+      if (!reconciling) return null;
+      const [updated] = await tx
+        .update(ledger)
+        .set({ status: 'UNKNOWN', reconciliationEvidence: evidence })
+        .where(where('RECONCILING'))
+        .returning();
+      if (!updated) throw new Error('Riconciliazione: esito «non verificabile» non registrato');
+      await writeAudit(
+        tx,
+        this.ledgerAudit(updated, 'reconciliation', 'Il fornitore non sa verificare: resta UNKNOWN, serve il proprietario', {
+          status: 'VERIFICATION_UNSUPPORTED',
+          verification: 'unsupported',
+          evidence,
+        }),
+      );
+      return updated;
+    });
+    if (!recorded) {
+      const current = await this.readRow(row.organizationId, row.id);
+      return { status: 'NOT_RECONCILABLE', ledgerId: row.id, current: current.status as LedgerStatus };
+    }
+    return { status: 'VERIFICATION_UNSUPPORTED', ledgerId: row.id, evidence };
+  }
+
+  /**
+   * RECONCILING da oltre il lease (secondo l'orologio del database, che scrive `updated_at`): l'esecutore della verifica
+   * è caduto. Torna UNKNOWN con la prova «non concluso» e l'audit; null se la riga non è ferma da così tanto.
+   */
+  private async recoverStaleReconciliation(row: LedgerRow): Promise<LedgerRow | null> {
+    const evidence = this.automaticEvidence({ interrupted: true, previous: (row.reconciliationEvidence as JsonObject | null) ?? null }, 'inconclusive');
+    return this.db.transaction(async (tx) => {
+      const [updated] = await tx
+        .update(ledger)
+        .set({ status: 'UNKNOWN', reconciliationEvidence: evidence })
+        .where(
+          and(
+            eq(ledger.organizationId, row.organizationId),
+            eq(ledger.id, row.id),
+            eq(ledger.status, 'RECONCILING'),
+            sql`${ledger.updatedAt} < now() - make_interval(secs => ${this.leaseMs / 1000})`,
+          ),
+        )
+        .returning();
+      if (!updated) return null;
+      await writeAudit(
+        tx,
+        this.ledgerAudit(updated, 'reconciliation', 'Verifica interrotta (esecutore caduto): resta UNKNOWN', {
+          status: 'UNKNOWN',
+          verification: 'inconclusive',
+          evidence,
+        }),
+      );
+      return updated;
+    });
   }
 
   private async readRow(organizationId: string, id: string, executor: Executor = this.db): Promise<LedgerRow> {
@@ -750,10 +847,12 @@ export class ToolGateway {
       status: 'COMPLETED',
       decision,
       ledgerId: row.id,
-      result: row.result as JsonValue,
+      // Chiusa a mano: nessun risultato del fornitore (null); chi rilegge non richiama il fornitore.
+      result: (row.result ?? null) as JsonValue,
       remoteOperationId: row.remoteOperationId,
       costCents: row.costCents,
       replayed,
+      manuallyReconciled: row.reconciledBy !== null,
     };
   }
 

@@ -15,6 +15,8 @@ import { startFicWorkers } from './fic/queue.js';
 import { type MailWorkerConfig, readMailConfig } from './mail/config.js';
 import { MailImporter } from './mail/importer.js';
 import { startMailWorkers } from './mail/queue.js';
+import { startVerificationWorkers } from './reconciliation/queue.js';
+import { LedgerVerifier } from './reconciliation/verifier.js';
 
 export const WORKER_OPTIONS = Symbol('WORKER_OPTIONS');
 
@@ -29,7 +31,7 @@ export interface WorkerOptions {
 /**
  * Worker senza server HTTP: code pg-boss delle importazioni da Fatture in Cloud, della lettura della posta, della
  * sincronizzazione del calendario delle scadenze (con le pianificazioni giornaliere) e delle azioni approvate dal
- * proprietario (con la scadenza periodica dei consensi). Le credenziali di Fatture in
+ * proprietario (con la scadenza periodica dei consensi) e della verifica delle azioni incerte. Le credenziali di Fatture in
  * Cloud, Gmail e Google Calendar le legge solo lui, e le passa solo ai fornitori dentro il Tool Gateway.
  */
 @Injectable()
@@ -84,6 +86,9 @@ export class WorkerService implements OnApplicationBootstrap, OnApplicationShutd
     // Azioni approvate dal proprietario: stesso Gateway e stessi fornitori. Un'operazione senza fornitore in questo
     // worker (per esempio l'invio di email, non realizzato) non consuma il consenso: l'esito resta nell'audit.
     const approvalExecutor = new ApprovalExecutor({ db, gateway });
+    // Verifica delle azioni incerte chiesta dal proprietario: stesso Gateway e stessi fornitori (una lettura presso il
+    // servizio, mai una nuova esecuzione). Un'operazione senza fornitore o senza verifica ⇒ «non verificabile».
+    const verifier = new LedgerVerifier({ db, gateway });
 
     const boss = new PgBoss({
       connectionString: this.options.databaseUrl,
@@ -121,6 +126,7 @@ export class WorkerService implements OnApplicationBootstrap, OnApplicationShutd
       logger: this.logger,
     });
     await startApprovalWorkers({ boss, executor: approvalExecutor, logger: this.logger });
+    await startVerificationWorkers({ boss, verifier, logger: this.logger });
     // Solo «configurato / non configurato»: mai i valori.
     this.logger.log(
       `Worker avviato: database e coda collegati; Fatture in Cloud ${provider.configured ? 'configurato' : 'non configurato (FIC_ACCESS_TOKEN o FIC_COMPANY_ID mancanti)'}; ` +

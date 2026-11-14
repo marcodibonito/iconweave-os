@@ -69,8 +69,7 @@ agenti), `setEmergencyStop` e, in `@iconweave/integrations/testing`, il `FakePro
 `organization_controls` (arresto per azienda), `external_action_ledger` (transizioni ammesse imposte nel database, L3
 mai, L2 solo con `approval_id`) e `audit_events` (sola aggiunta). Indirizzi del proprietario:
 `GET|POST /company/emergency-stop`, `POST /company/emergency-stop/resume`, `GET /policy`, `GET /policy/versions`,
-`POST /policy/changes`, `GET /agents`, `GET /audit-events`, `GET /ledger`, `GET /ledger/{id}`. Manca la
-riconciliazione manuale del proprietario.
+`POST /policy/changes`, `GET /agents`, `GET /audit-events`, `GET /ledger`, `GET /ledger/{id}`.
 Motore delle approvazioni: regole pure in `packages/governor/src/approval.ts`
 (stati `PENDING→APPROVED→CONSUMED`, `PENDING→REJECTED`, `APPROVED→EXPIRED|REVOKED`, stati finali mai riusati;
 `APPROVAL_TTL_HOURS = 48` dall'approvazione, `PENDING` non scade; `checkApproval`); `evaluate` riceve il consenso e
@@ -120,10 +119,46 @@ ricarica la scheda e lo dice. `HonestStatus` in `/impostazioni` dice lo stato ve
 pagine. Scheda in Home con dati veri; nelle
 pagine di governo etichette dei sette eventi `approval_*` e dei codici `APPROVAL_*`/`ALLOWED_WITH_APPROVAL`, rimando alla
 richiesta da ogni evento dell'audit collegato a un consenso e dalla riga del registro.
+Riconciliazione del proprietario (azioni con esito incerto): prima la verifica presso il fornitore, poi, solo se non
+conclude o non è possibile, la chiusura a mano con prova; l'azione logica non si riesegue mai. `ToolGateway.reconcile`
+(non passa dal Governor) registra sempre l'esito nella prova della riga e nell'audit (`verification`: `found`,
+`absent`, `inconclusive`, `unsupported`; fornitore assente o senza `verify` ⇒ `unsupported`, la riga resta `UNKNOWN`),
+recupera una verifica rimasta `RECONCILING` oltre il lease e chiude con compare-and-set; il replay di una riga chiusa a
+mano restituisce `COMPLETED` con `result` nullo e `manuallyReconciled`, o `FAILED` con `MANUAL_RECONCILIATION`, senza
+chiamare il fornitore. `packages/integrations/src/reconciliation.ts`: `requestVerification` (riga bloccata, audit
+`reconciliation_requested` e lavoro accodato nella stessa transazione), `closeManually` (`UNKNOWN→RECONCILING→COMPLETED`
+con `remote_operation_id` dal riferimento, o `→FAILED`; prova `{manual:true, outcome, checked, remoteReference |
+duplicatePrevention, decidedBy, decidedAt, previousVerification}`, tetti 2000/500/2000 caratteri; audit
+`reconciliation_manual`), `manualCloseBlock`, `uncertainSince` (una lettura per pagina). La migrazione 0014 (nessuna
+tabella nuova: 33) aggiunge `external_action_ledger.reconciled_by` (utente della stessa azienda, solo con prova
+manuale), i controlli sulla prova manuale, il trigger che ammette la chiusura a mano solo uscendo da `RECONCILING` dopo
+una verifica `inconclusive` o `unsupported`, `completed_ck` allentato alle sole righe chiuse a mano, i tipi d'audit
+`reconciliation_requested` e `reconciliation_manual` (del proprietario, con `ledger_id`; il secondo con motivo) e
+l'indice `audit_events_ledger_idx`. Worker (`apps/worker/src/reconciliation/`): coda `ledger-verification`
+`{organizationId, ledgerId}` con politica `exclusive` (una sola verifica in coda o in corso per riga), riga di
+un'altra azienda ⇒ niente. API (sotto `OwnerSessionGuard`, nessun TOTP alla decisione, ammesse anche con l'arresto di
+emergenza, altra azienda o id non valido ⇒ 404): `GET /ledger/summary` (`{uncertain, overdue, manualCloseAllowed,
+executing}`), `POST /ledger/{id}/verification` (corpo `{}`; riga non incerta ⇒ 409
+`RECONCILIATION_NOT_UNCERTAIN`, verifica già in coda o in corso ⇒ 409 `RECONCILIATION_VERIFICATION_PENDING`),
+`POST /ledger/{id}/manual-reconciliation` (`{outcome:'occurred', checked, remoteReference}` o
+`{outcome:'not_occurred', checked, duplicatePrevention}`; campo mancante ⇒ 400 `REQUEST_INVALID` con `field`; non
+incerta, verifica mai tentata (`RECONCILIATION_VERIFICATION_REQUIRED`) o in corso ⇒ 409; chiusure concorrenti ⇒ una
+sola vince). `GET /ledger` e `GET /ledger/{id}` portano `reconciliation` (`uncertainSince`, `overdue` oltre
+`UNCERTAIN_ESCALATION_HOURS = 24` secondo l'orologio dell'API, `lastVerification`, `verificationPending`,
+`verificationAllowed`, `manualCloseAllowed`, `manualCloseBlockedBy`, `manual`); la scheda anche
+`reconciliationHistory`. La scheda di un consenso usato riporta la riga con lo stesso campo e dice se l'esito è stato
+chiuso a mano. Interfaccia: in `/impostazioni/registro/{id}` «Verifica presso il fornitore» e «Chiudi a mano» con la
+spiegazione e il perché quando non sono disponibili, modulo della prova con campi che cambiano con l'esito e conferma,
+storia e prova solo come testo semplice (provato con markup e indirizzi), aggiornamento automatico mentre una verifica
+è in coda; nel registro le azioni incerte evidenziate (da oltre 24 ore in rosso, con da quando, ultima verifica e che
+cosa si può fare); numero delle azioni incerte sull'icona di Impostazioni, nel riepilogo di `/impostazioni` e nella
+scheda «Azioni da chiarire» della Home. Etichette in `apps/web/src/lib/reconciliation-labels.ts`, moduli in
+`reconciliation-forms.ts`. Oggi solo il calendario sa verificare un esito.
 `/impostazioni` è la pagina di governo, in cinque sottopagine: arresto di emergenza con motivo e conferma, stato onesto
 di ciò che manca (`/impostazioni`), agenti e permessi con concessione, sospensione, riattivazione e revoca su
 `expectedVersion` (`/agenti`), storia della policy (`/policy`), audit con filtri e regole del Governor in parole
-(`/audit`), registro delle azioni con `UNKNOWN`/`RECONCILING` in cima e scheda di dettaglio (`/registro`); in ogni
+(`/audit`), registro delle azioni con `UNKNOWN`/`RECONCILING` in cima e scheda di dettaglio con la riconciliazione
+(`/registro`); in ogni
 pagina riservata una fascia segnala l'arresto attivo, letto dall'API a ogni caricamento. Il catalogo delle operazioni
 dell'interfaccia (`apps/web/src/lib/governance-labels.ts`) è una copia di `OPERATIONS`, controllata da un test, perché
 l'API non lo espone. La CI è in `.github/workflows/ci.yml`.
@@ -247,8 +282,8 @@ automatico, stato onesto del collegamento con operazioni, livello e risorsa da c
 dettaglio con conteggi e avvisi) e `/calendario/scadenze/{id}` (evento atteso, ultimo stato scritto, azione nel
 registro, modifica manuale, errore). Etichette in `apps/web/src/lib/calendar-labels.ts`, vista del mese in
 `calendar-view.ts`; la Home ha il rimando al calendario e il numero di eventi da guardare.
-Prove: 764 senza database (core 123, governor 87, contratti 69, integrations 76, API 47, worker 24, interfaccia 338),
-613 su PostgreSQL reale (database 215, integrations 72, API 230, worker 96). Tutto il resto indicato qui
+Prove: 785 senza database (core 123, governor 87, contratti 75, integrations 76, API 47, worker 24, interfaccia 353),
+659 su PostgreSQL reale (database 225, integrations 85, API 245, worker 104). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

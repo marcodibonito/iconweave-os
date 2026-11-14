@@ -1,6 +1,7 @@
 import { LEDGER_STATUSES, type LedgerEntryResponse, type ListResponse } from '@iconweave/contracts';
 import Link from 'next/link';
 import { FilterForm, type FilterField, LedgerStatusPill, LevelPill, OperationName } from '../../../components/governance';
+import { OverduePill, VerificationPill } from '../../../components/reconciliation';
 import { NoteIcon } from '../../../components/icons';
 import { Card, type Column, DataTable, EmptyState, Notice, Pagination } from '../../../components/ui';
 import { type ApiRead, apiGet } from '../../../lib/api-data';
@@ -9,6 +10,7 @@ import { getAgents } from '../../../lib/governance-data';
 import { hasFilters, ledgerApiQuery, readLedgerParams } from '../../../lib/governance-params';
 import { ATTENTION_STATUSES, LEDGER_STATUS, OPERATIONS } from '../../../lib/governance-labels';
 import { listHref, type ListParams, pageSummary, type SearchParams } from '../../../lib/list-params';
+import { isUncertain, MANUAL_CLOSE_BLOCK } from '../../../lib/reconciliation-labels';
 import { requireOwner } from '../../../lib/session';
 import { ServiceUnavailable } from '../../service-unavailable';
 import { SettingsFrame } from '../settings-frame';
@@ -64,7 +66,7 @@ export default async function LedgerPage({ searchParams }: { searchParams: Promi
     >
       <Notice tone="info">
         Ogni effetto esterno passa da qui prima di partire, con una chiave che impedisce di ripeterlo. Le letture non lasciano
-        righe nel registro: restano nell&apos;audit. Oggi nessun servizio esterno è collegato, quindi il registro resta vuoto.
+        righe nel registro: restano nell&apos;audit.
       </Notice>
 
       <Card title="Da chiarire" className="gov-attention" action={<span className="gov-count">{countLabel(attentionTotal, 'azione', 'azioni')}</span>}>
@@ -78,13 +80,16 @@ export default async function LedgerPage({ searchParams }: { searchParams: Promi
             </div>
           ))}
         </dl>
-        <p className="card-note">La riconciliazione manuale con prova non è ancora disponibile: queste azioni restano bloccate fino ad allora.</p>
+        <p className="card-note">
+          Nessun nuovo tentativo automatico parte su queste azioni. Apri ciascuna per chiedere la verifica presso il fornitore e, se
+          questa non conclude, chiuderla a mano con la prova. Quelle incerte da oltre 24 ore sono segnate in rosso.
+        </p>
         {attentionError?.kind === 'error' ? (
           <Notice tone="error">{attentionError.message}</Notice>
         ) : attentionRows.length === 0 ? (
           <p className="gov-empty">Nessuna azione con esito incerto o in riconciliazione.</p>
         ) : (
-          <DataTable rows={attentionRows} columns={COLUMNS} rowKey={(entry) => entry.id} caption="Azioni da chiarire" />
+          <DataTable rows={attentionRows} columns={ATTENTION_COLUMNS} rowKey={(entry) => entry.id} caption="Azioni da chiarire" rowClassName={rowClass} />
         )}
       </Card>
 
@@ -117,18 +122,51 @@ const COLUMNS: ReadonlyArray<Column<LedgerEntryResponse>> = [
       </span>
     ),
   },
-  { header: 'Stato', cell: (entry) => <LedgerStatusPill status={entry.status} /> },
+  {
+    header: 'Stato',
+    cell: (entry) => (
+      <span className="gov-status-cell">
+        <LedgerStatusPill status={entry.status} />
+        <OverduePill reconciliation={entry.reconciliation} />
+        {entry.reconciliation.manual !== null && <span className="gov-when-kind">Chiusa a mano</span>}
+      </span>
+    ),
+  },
   { header: 'Operazione', cell: (entry) => <OperationName type={entry.operationType} /> },
   { header: 'Livello', cell: (entry) => <LevelPill level={entry.riskLevel} /> },
   { header: 'Tentativi', numeric: true, cell: (entry) => String(entry.attemptCount) },
   { header: 'Ultimo errore', cell: (entry) => entry.lastError ?? '—' },
 ];
 
+/** Le azioni da chiarire: da quando, ultima verifica, che cosa si può fare adesso. */
+const ATTENTION_COLUMNS: ReadonlyArray<Column<LedgerEntryResponse>> = [
+  ...COLUMNS.slice(0, 3),
+  { header: 'Incerta dal', cell: (entry) => (entry.reconciliation.uncertainSince ? formatDateTime(entry.reconciliation.uncertainSince) : '—') },
+  {
+    header: 'Ultima verifica',
+    cell: (entry) => (entry.reconciliation.lastVerification ? <VerificationPill reconciliation={entry.reconciliation} /> : 'Nessuna'),
+  },
+  {
+    header: 'Che cosa puoi fare',
+    cell: (entry) =>
+      entry.reconciliation.manualCloseAllowed
+        ? 'Chiuderla a mano con la prova'
+        : entry.reconciliation.verificationAllowed
+          ? 'Chiedere la verifica presso il fornitore'
+          : entry.reconciliation.manualCloseBlockedBy
+            ? MANUAL_CLOSE_BLOCK[entry.reconciliation.manualCloseBlockedBy]
+            : '—',
+  },
+];
+
+const rowClass = (entry: LedgerEntryResponse): string | undefined =>
+  isUncertain(entry.status) ? (entry.reconciliation.overdue ? 'gov-row-overdue' : 'gov-row-uncertain') : undefined;
+
 function LedgerTable({ data, params }: { data: ListResponse<LedgerEntryResponse>; params: ListParams }) {
   const summary = pageSummary(data.total, params.page, data.items.length);
   return (
     <>
-      <DataTable rows={data.items} columns={COLUMNS} rowKey={(entry) => entry.id} caption="Azioni del registro, dalla più recente" />
+      <DataTable rows={data.items} columns={COLUMNS} rowKey={(entry) => entry.id} caption="Azioni del registro, dalla più recente" rowClassName={rowClass} />
       <Pagination
         {...summary}
         prevHref={summary.page > 1 ? listHref(BASE, params, { page: summary.page - 1 }) : null}

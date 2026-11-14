@@ -13,6 +13,8 @@ import {
   type FicConnectionResponse,
   type InvoiceResponse,
   type LeadResponse,
+  type LedgerEntryResponse,
+  type LedgerSummaryResponse,
   type ListResponse,
   type MailCandidateResponse,
   type MailConnectionResponse,
@@ -22,7 +24,8 @@ import {
 } from '@iconweave/contracts';
 import Link from 'next/link';
 import { DeadlineItem, DeadlineList } from '../components/deadlines';
-import { ClientsIcon, DeadlineIcon, EuroIcon, FunnelIcon, MailIcon, StampIcon } from '../components/icons';
+import { ClientsIcon, DeadlineIcon, EuroIcon, FunnelIcon, MailIcon, ShieldIcon, StampIcon } from '../components/icons';
+import { OverduePill } from '../components/reconciliation';
 import { MissingPill, PaymentStatusPill } from '../components/invoices';
 import { MiniCalendar } from '../components/mini-calendar';
 import { ButtonLink, Card, EmptyState, IconTile, ItemRow, List, Pill, StatTiles } from '../components/ui';
@@ -254,6 +257,78 @@ export async function ApprovalsCard({ className }: { className: string }) {
                   <Link href={`/approvazioni/${encodeURIComponent(approval.id)}`}>Decidi</Link>
                 </>
               }
+            />
+          ))}
+        </List>
+      )}
+    </Card>
+  );
+}
+
+/**
+ * Azioni con esito incerto nel registro (conteggi dall'API): quante, quante da oltre 24 ore, quante si possono già
+ * chiudere a mano. Ognuna porta alla sua scheda, dove si chiede la verifica o si chiude con la prova.
+ */
+export async function UncertainActionsCard({ className }: { className: string }) {
+  const [summary, unknown] = await Promise.all([
+    apiGet<LedgerSummaryResponse>('/ledger/summary'),
+    apiGet<ListResponse<LedgerEntryResponse>>(`/ledger?status=UNKNOWN&limit=${SHOWN}`),
+  ]);
+  const title = 'Azioni da chiarire';
+  if (summary.kind !== 'ok' || unknown.kind !== 'ok') {
+    return (
+      <Card title={title} className={className}>
+        <Unreachable />
+      </Card>
+    );
+  }
+  if (summary.data.uncertain === 0) {
+    return (
+      <Card title={title} className={className}>
+        <EmptyState icon={<ShieldIcon size={26} />} title="Nessuna azione con esito incerto">
+          Ogni azione verso i servizi esterni ha un esito noto. Se una chiamata resta senza risposta, compare qui e nel registro.
+        </EmptyState>
+      </Card>
+    );
+  }
+  return (
+    <Card
+      title={title}
+      className={summary.data.overdue > 0 ? `${className} gov-attention` : className}
+      action={<ButtonLink href="/impostazioni/registro" size="sm">Apri il registro</ButtonLink>}
+    >
+      <dl className="ui-stats">
+        <div>
+          <dt>Con esito incerto</dt>
+          <dd>
+            <Link href="/impostazioni/registro">{summary.data.uncertain}</Link>
+          </dd>
+        </div>
+        <div>
+          <dt>Da oltre 24 ore</dt>
+          <dd>
+            <Link href="/impostazioni/registro">{summary.data.overdue}</Link>
+          </dd>
+        </div>
+      </dl>
+      <p className="card-note">
+        {summary.data.manualCloseAllowed === 0
+          ? 'Nessuna è ancora da chiudere a mano: prima serve la verifica presso il fornitore.'
+          : `${countLabel(summary.data.manualCloseAllowed, 'si può', 'si possono')} già chiudere a mano con la prova.`}
+      </p>
+      {unknown.data.items.length > 0 && (
+        <List label="Azioni con esito incerto">
+          {unknown.data.items.map((entry) => (
+            <ItemRow
+              key={entry.id}
+              title={operationLabel(entry.operationType)}
+              detail={
+                <>
+                  Agente {entry.agentKey} · {formatDateTime(entry.reconciliation.uncertainSince ?? entry.updatedAt)} ·{' '}
+                  <Link href={`/impostazioni/registro/${encodeURIComponent(entry.id)}`}>Chiarisci</Link>
+                </>
+              }
+              {...(entry.reconciliation.overdue ? { trailing: <OverduePill reconciliation={entry.reconciliation} /> } : {})}
             />
           ))}
         </List>

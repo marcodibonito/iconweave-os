@@ -1,7 +1,7 @@
 import { CALENDAR_AGENT_KEY, CALENDAR_RESOURCE, type CalendarWarning } from '@iconweave/contracts';
 import { calendarEventId, calendarWritePayload, desiredCalendarEvent, idempotencyKey } from '@iconweave/core';
 import { and, eq, schema, seedOwner } from '@iconweave/database';
-import { GoogleCalendarProvider, setEmergencyStop, ToolGateway } from '@iconweave/integrations';
+import { closeManually, GoogleCalendarProvider, setEmergencyStop, ToolGateway } from '@iconweave/integrations';
 import { FakeGoogleCalendar } from '@iconweave/integrations/testing';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { CALENDAR_CREDENTIALS, type CalendarSetup, calendarSyncFor, grantCalendar, queueCalendarRun } from '../testing/calendar-bench.js';
@@ -307,6 +307,63 @@ describe('esiti incerti e riconciliazione con prova', () => {
     expect(row).toMatchObject({ status: 'failed', outcomeCode: 'DENIED', ruleCode: 'EMERGENCY_STOP', actionsReconciled: 1 });
     expect(await linkOf(org, id)).toMatchObject({ status: 'synced', eventState: 'present' });
     expect(setup.service.requestsTo('list')).toHaveLength(1);
+  });
+
+  it('chiusa a mano «avvenuto» dopo una verifica non conclusa ⇒ la sincronizzazione riprende senza un secondo evento', async () => {
+    const { org, user } = await company();
+    const id = await deadline(org);
+    const setup = calendarSyncFor(bench);
+    setup.service.script({ on: 'insert', kind: 'effect_then_hang' });
+    expect(await syncOnce(org, setup)).toMatchObject({ outcomeCode: 'UNCERTAIN' });
+    const [unknown] = await ledgerOf(org);
+    // verifica del proprietario: la lettura dell'evento non riesce ⇒ «non concluso», resta incerta
+    setup.service.script({ on: 'get', kind: 'network' });
+    expect((await setup.gateway.reconcile(org, unknown?.id ?? '')).status).toBe('UNKNOWN');
+    await closeManually(bench.db, {
+      organizationId: org,
+      userId: user,
+      ledgerId: unknown?.id ?? '',
+      outcome: 'occurred',
+      checked: 'Calendario dedicato aperto nel browser: evento presente nel giorno della scadenza',
+      remoteReference: calendarEventId(id),
+      now: bench.clock.now(),
+    });
+    const next = await syncOnce(org, setup);
+    expect(next).toMatchObject({ status: 'completed', eventsCreated: 0, actionsUncertain: 0 });
+    expect(await linkOf(org, id)).toMatchObject({ status: 'synced', eventState: 'present', pendingActionId: null, actionSeq: 1 });
+    expect(setup.service.requestsTo('insert')).toHaveLength(1);
+    expect(setup.service.activeEvents).toHaveLength(1);
+    expect((await ledgerOf(org)).map((r) => [r.logicalActionId, r.status])).toEqual([[`calendar:create:${id}:1`, 'COMPLETED']]);
+    // e la volta dopo resta allineata
+    expect(await syncOnce(org, setup)).toMatchObject({ status: 'completed', eventsCreated: 0, eventsUnchanged: 1 });
+  });
+
+  it('chiusa a mano «non avvenuto» ⇒ la scadenza riprende con una nuova azione logica e un solo evento', async () => {
+    const { org, user } = await company();
+    const id = await deadline(org);
+    const setup = calendarSyncFor(bench);
+    setup.service.script({ on: 'insert', kind: 'hang' });
+    expect(await syncOnce(org, setup)).toMatchObject({ outcomeCode: 'UNCERTAIN' });
+    const [unknown] = await ledgerOf(org);
+    setup.service.script({ on: 'get', kind: 'network' });
+    expect((await setup.gateway.reconcile(org, unknown?.id ?? '')).status).toBe('UNKNOWN');
+    await closeManually(bench.db, {
+      organizationId: org,
+      userId: user,
+      ledgerId: unknown?.id ?? '',
+      outcome: 'not_occurred',
+      checked: 'Calendario dedicato aperto nel browser: nessun evento nel giorno della scadenza',
+      duplicatePrevention: "L'identificativo dell'evento deriva dalla scadenza: un evento già presente non si duplica",
+      now: bench.clock.now(),
+    });
+    const next = await syncOnce(org, setup);
+    expect(next).toMatchObject({ status: 'completed', eventsCreated: 1, actionsUncertain: 0 });
+    expect((await ledgerOf(org)).map((r) => [r.logicalActionId, r.status]).sort()).toEqual([
+      [`calendar:create:${id}:1`, 'FAILED'],
+      [`calendar:create:${id}:2`, 'COMPLETED'],
+    ]);
+    expect(await linkOf(org, id)).toMatchObject({ status: 'synced', eventState: 'present', pendingActionId: null, actionSeq: 2 });
+    expect(setup.service.activeEvents).toHaveLength(1);
   });
 
   it('T05: worker fermato durante la scrittura (lease scaduto) ⇒ UNKNOWN, prova «assente», nuova azione; nessun doppio evento', async () => {

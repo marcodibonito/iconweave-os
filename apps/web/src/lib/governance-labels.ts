@@ -263,7 +263,9 @@ export const DENY_RULE_CODES: readonly string[] = Object.keys(RULE_TEXT).filter(
 export const AUDIT_KIND: Record<AuditKind, string> = {
   governor_decision: 'Decisione del Governor',
   action_result: "Esito di un'azione",
-  reconciliation: 'Riconciliazione',
+  reconciliation: 'Verifica presso il fornitore',
+  reconciliation_requested: 'Verifica chiesta',
+  reconciliation_manual: 'Chiusura a mano',
   policy_changed: 'Policy modificata',
   policy_change_rejected: 'Modifica della policy rifiutata',
   emergency_stop_activated: 'Arresto di emergenza attivato',
@@ -293,12 +295,12 @@ export const LEDGER_STATUS: Record<LedgerStatus, Label & { text: string }> = {
   UNKNOWN: {
     label: 'Esito incerto',
     tone: 'danger',
-    text: "La chiamata è partita ma non si sa se l'effetto è avvenuto (per esempio la rete è caduta prima della risposta). I nuovi tentativi automatici sono bloccati finché non si riconcilia con una prova.",
+    text: "La chiamata è partita ma non si sa se l'effetto è avvenuto (per esempio la rete è caduta prima della risposta). I nuovi tentativi automatici sono bloccati: si chiarisce con una verifica presso il fornitore o, se questa non conclude, con la tua chiusura a mano con prova.",
   },
   RECONCILING: {
     label: 'In riconciliazione',
     tone: 'orange',
-    text: "Si sta verificando presso il servizio esterno se l'effetto è avvenuto. Fino all'esito resta bloccata.",
+    text: "Il worker sta verificando presso il servizio esterno se l'effetto è avvenuto. Fino all'esito resta bloccata.",
   },
   CANCELLED: { label: 'Annullata', tone: 'neutral', text: 'Fermata prima di partire (per esempio dall\'arresto di emergenza).' },
 };

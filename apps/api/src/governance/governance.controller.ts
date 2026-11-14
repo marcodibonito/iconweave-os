@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Inject, Param, Post, Query, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, HttpCode, Inject, Param, Post, Query, UseGuards } from '@nestjs/common';
 import {
   type AgentResponse,
   type AuditEventResponse,
@@ -7,9 +7,14 @@ import {
   type EmergencyStopRequest,
   type EmergencyStopResponse,
   emergencyStopSchema,
+  type LedgerEntryDetailResponse,
   type LedgerEntryResponse,
   type LedgerListQuery,
   ledgerListQuerySchema,
+  type LedgerSummaryResponse,
+  type LedgerVerificationRequest,
+  ledgerVerificationSchema,
+  manualReconciliationSchema,
   type ListResponse,
   type PolicyChangeRequest,
   policyChangeSchema,
@@ -82,7 +87,25 @@ export class PolicyController {
   }
 }
 
-/** Registro degli agenti, audit e ledger: sola lettura. */
+/**
+ * Corpo della chiusura a mano: controllato qui per rispondere con il campo che manca o non va (`field`), che
+ * l'interfaccia mostra accanto al campo.
+ */
+function parseManualReconciliation(body: unknown) {
+  const parsed = manualReconciliationSchema.safeParse(body);
+  if (parsed.success) return parsed.data;
+  const issue = parsed.error.issues[0];
+  const field = typeof issue?.path[0] === 'string' ? issue.path[0] : 'outcome';
+  throw new BadRequestException({
+    statusCode: 400,
+    code: 'REQUEST_INVALID',
+    message: issue?.message ?? 'Richiesta non valida.',
+    field,
+    issues: parsed.error.issues.map((item) => item.message),
+  });
+}
+
+/** Registro degli agenti, audit e ledger; sul ledger, la riconciliazione delle azioni incerte. */
 @Controller()
 @UseGuards(OwnerSessionGuard)
 export class GovernanceReadController {
@@ -109,8 +132,32 @@ export class GovernanceReadController {
     return this.governance.ledger(owner, query);
   }
 
+  /** Conteggi delle azioni con esito incerto (dichiarato prima di `ledger/:id`). */
+  @Get('ledger/summary')
+  ledgerSummary(@CurrentOwner() owner: OwnerContext): Promise<LedgerSummaryResponse> {
+    return this.governance.ledgerSummary(owner);
+  }
+
   @Get('ledger/:id')
-  ledgerEntry(@CurrentOwner() owner: OwnerContext, @Param('id') id: string): Promise<LedgerEntryResponse> {
+  ledgerEntry(@CurrentOwner() owner: OwnerContext, @Param('id') id: string): Promise<LedgerEntryDetailResponse> {
     return this.governance.ledgerEntry(owner, id);
+  }
+
+  /** Verifica presso il fornitore di un'azione incerta: la accoda, la esegue il worker. */
+  @Post('ledger/:id/verification')
+  @HttpCode(200)
+  verification(
+    @CurrentOwner() owner: OwnerContext,
+    @Param('id') id: string,
+    @Body({ schema: ledgerVerificationSchema }) _body: LedgerVerificationRequest,
+  ): Promise<LedgerEntryDetailResponse> {
+    return this.governance.requestVerification(owner, id);
+  }
+
+  /** Chiusura a mano con la prova: «avvenuto» ⇒ COMPLETED, «non avvenuto» ⇒ FAILED. */
+  @Post('ledger/:id/manual-reconciliation')
+  @HttpCode(200)
+  manualReconciliation(@CurrentOwner() owner: OwnerContext, @Param('id') id: string, @Body() body: unknown): Promise<LedgerEntryDetailResponse> {
+    return this.governance.closeManually(owner, id, parseManualReconciliation(body));
   }
 }

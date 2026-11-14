@@ -59,9 +59,11 @@ export type ApprovalSituationKey =
   | 'expired'
   | 'revoked'
   | 'consumed-completed'
+  | 'consumed-completed-manual'
   | 'consumed-cancelled'
   | 'consumed-uncertain'
   | 'consumed-failed'
+  | 'consumed-failed-manual'
   | 'consumed-running'
   | 'consumed-unknown';
 
@@ -88,7 +90,7 @@ const until = (expiresAt: string | null): string => (expiresAt === null ? '' : `
 export type SituationInput = Pick<
   ApprovalResponse,
   'status' | 'expiredByTime' | 'expiresAt' | 'ledgerStatus' | 'lastEvaluation' | 'lastRequeuedAt'
-> & { ledger?: Pick<LedgerEntryResponse, 'lastError'> | null };
+> & { ledger?: (Pick<LedgerEntryResponse, 'lastError'> & { reconciliation?: Pick<LedgerEntryResponse['reconciliation'], 'manual'> }) | null };
 
 type Evaluation = NonNullable<ApprovalResponse['lastEvaluation']>;
 
@@ -176,11 +178,11 @@ export function approvalSituation(approval: SituationInput): ApprovalSituation {
     case 'REVOKED':
       return { key: 'revoked', label: 'Revocata', tone: 'neutral', notice: 'info', text: APPROVAL_STATUS.REVOKED.text };
     case 'CONSUMED':
-      return consumedSituation(approval.ledgerStatus, approval.ledger?.lastError ?? null);
+      return consumedSituation(approval.ledgerStatus, approval.ledger?.lastError ?? null, Boolean(approval.ledger?.reconciliation?.manual));
   }
 }
 
-function consumedSituation(status: LedgerStatus | null, lastError: string | null): ApprovalSituation {
+function consumedSituation(status: LedgerStatus | null, lastError: string | null, manual = false): ApprovalSituation {
   const base = { seeLedger: true } as const;
   if (status === null) {
     return {
@@ -195,6 +197,16 @@ function consumedSituation(status: LedgerStatus | null, lastError: string | null
   }
   switch (status) {
     case 'COMPLETED':
+      if (manual) {
+        return {
+          ...base,
+          key: 'consumed-completed-manual',
+          label: 'Usata, chiusa a mano come avvenuta',
+          tone: 'success',
+          notice: 'info',
+          text: "Consenso usato. L'esito dell'azione era incerto e l'hai chiuso tu a mano come avvenuto, con la prova nel registro: non è una conferma del servizio esterno. L'azione non si riesegue.",
+        };
+      }
       return {
         ...base,
         key: 'consumed-completed',
@@ -223,6 +235,16 @@ function consumedSituation(status: LedgerStatus | null, lastError: string | null
         text: `Consenso usato, esito dell'azione da chiarire. ${LEDGER_STATUS[status].text}`,
       };
     case 'FAILED':
+      if (manual) {
+        return {
+          ...base,
+          key: 'consumed-failed-manual',
+          label: 'Usata, chiusa a mano come non avvenuta',
+          tone: 'neutral',
+          notice: 'error',
+          text: "Consenso usato. L'esito dell'azione era incerto e l'hai chiuso tu a mano come non avvenuto, con la prova nel registro. Il consenso non si riusa: per riprovare serve una nuova richiesta.",
+        };
+      }
       return {
         ...base,
         key: 'consumed-failed',

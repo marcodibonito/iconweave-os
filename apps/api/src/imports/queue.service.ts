@@ -6,6 +6,8 @@ import {
   CALENDAR_SYNC_QUEUE_OPTIONS,
   FIC_IMPORT_QUEUE,
   FIC_IMPORT_QUEUE_OPTIONS,
+  LEDGER_VERIFICATION_QUEUE,
+  LEDGER_VERIFICATION_QUEUE_OPTIONS,
   MAIL_IMPORT_QUEUE,
   MAIL_IMPORT_QUEUE_OPTIONS,
 } from '@iconweave/contracts';
@@ -20,8 +22,12 @@ const QUEUES = {
   [MAIL_IMPORT_QUEUE]: MAIL_IMPORT_QUEUE_OPTIONS,
   [CALENDAR_SYNC_QUEUE]: CALENDAR_SYNC_QUEUE_OPTIONS,
   [APPROVAL_EXECUTION_QUEUE]: APPROVAL_QUEUE_OPTIONS,
+  [LEDGER_VERIFICATION_QUEUE]: LEDGER_VERIFICATION_QUEUE_OPTIONS,
 } as const;
-export type QueueName = Exclude<keyof typeof QUEUES, typeof APPROVAL_EXECUTION_QUEUE>;
+export type QueueName = Exclude<keyof typeof QUEUES, typeof APPROVAL_EXECUTION_QUEUE | typeof LEDGER_VERIFICATION_QUEUE>;
+
+/** Stati di pg-boss in cui un lavoro è ancora da fare o in corso. */
+const PENDING_STATES: readonly string[] = ['created', 'retry', 'active'];
 
 /**
  * Coda dei lavori (pg-boss) vista dall'API: solo accodare, mai eseguire. Si avvia alla prima richiesta, senza
@@ -69,6 +75,33 @@ export class QueueService implements OnApplicationShutdown {
     return async (tx, job) => {
       await boss.send(APPROVAL_EXECUTION_QUEUE, job, { db: fromDrizzle(tx, sql) });
     };
+  }
+
+  /**
+   * Accodamento della verifica di un'azione incerta, nella transazione dell'audit della richiesta. La coda ammette un
+   * solo lavoro in coda o in corso per riga (politica `exclusive`, chiave = riga): false se ce n'è già uno.
+   */
+  async readyVerifications(): Promise<(tx: Transaction, job: { organizationId: string; ledgerId: string }) => Promise<boolean>> {
+    const boss = await this.start();
+    return async (tx, job) =>
+      (await boss.send(LEDGER_VERIFICATION_QUEUE, job, { db: fromDrizzle(tx, sql), singletonKey: job.ledgerId })) !== null;
+  }
+
+  /**
+   * Righe (fra quelle date) con una verifica in coda o in corso, dell'azienda indicata. Una lettura per riga, solo per
+   * le righe UNKNOWN che il chiamante passa (poche); nessuna, e la coda non si avvia, se non ce ne sono.
+   * Con `tx` legge dentro la transazione del chiamante.
+   */
+  async pendingVerifications(organizationId: string, ledgerIds: readonly string[], tx?: Transaction): Promise<Set<string>> {
+    const pending = new Set<string>();
+    if (ledgerIds.length === 0) return pending;
+    const boss = await this.start();
+    const db = tx ? fromDrizzle(tx, sql) : undefined;
+    for (const ledgerId of ledgerIds) {
+      const jobs = await boss.findJobs<{ organizationId?: string }>(LEDGER_VERIFICATION_QUEUE, { key: ledgerId, ...(db ? { db } : {}) });
+      if (jobs.some((job) => PENDING_STATES.includes(job.state) && job.data?.organizationId === organizationId)) pending.add(ledgerId);
+    }
+    return pending;
   }
 
   async onApplicationShutdown(): Promise<void> {

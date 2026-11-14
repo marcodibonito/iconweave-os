@@ -21,7 +21,8 @@ import type { OwnerContext } from '../auth/auth.service.js';
 import { CLOCK, type Clock } from '../auth/clock.js';
 import { isoOrNull, isUuid } from '../common/persistence.js';
 import { DatabaseService } from '../database/database.service.js';
-import { toAuditEventResponse, toLedgerResponse } from '../governance/governance.service.js';
+import { toAuditEventResponse } from '../governance/governance.service.js';
+import { toLedgerResponses } from '../governance/ledger-view.js';
 import { QueueService } from '../imports/queue.service.js';
 
 const { approvals, agents, auditEvents, externalActionLedger: ledger } = schema;
@@ -227,7 +228,13 @@ export class ApprovalsService {
         .from(ledger)
         .where(and(eq(ledger.organizationId, owner.organizationId), eq(ledger.id, row.ledgerId)))
         .limit(1);
-      if (entry) ledgerEntry = toLedgerResponse(entry, row.agentKey);
+      if (entry) {
+        [ledgerEntry = null] = await toLedgerResponses(
+          { db: this.db, queue: this.queue, now: this.clock.now() },
+          owner.organizationId,
+          [{ entry, agentKey: row.agentKey }],
+        );
+      }
     }
     const [response] = await this.responses(owner.organizationId, [row]);
     if (!response) throw new GovernanceError('APPROVAL_NOT_FOUND', NOT_FOUND);

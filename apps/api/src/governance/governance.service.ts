@@ -7,9 +7,11 @@ import type {
   CapabilityResponse,
   DecisionOutcome,
   EmergencyStopResponse,
+  LedgerEntryDetailResponse,
   LedgerEntryResponse,
   LedgerListQuery,
-  LedgerStatus,
+  LedgerSummaryResponse,
+  ManualReconciliationRequest,
   ListResponse,
   PolicyChangeRequest,
   PolicyHistoryQuery,
@@ -17,14 +19,16 @@ import type {
   PolicyVersionResponse,
   RiskLevel,
 } from '@iconweave/contracts';
-import { and, asc, count, desc, eq, schema } from '@iconweave/database';
+import { and, asc, count, desc, eq, inArray, or, schema, sql } from '@iconweave/database';
 import type { PolicyDocument } from '@iconweave/governor';
 import {
   changePolicy,
+  closeManually,
   currentPolicy,
   emergencyStopState,
   type PolicyVersionRecord,
   policyHistory,
+  requestVerification,
   setEmergencyStop,
 } from '@iconweave/integrations';
 import type { OwnerContext } from '../auth/auth.service.js';
@@ -32,10 +36,10 @@ import { CLOCK, type Clock } from '../auth/clock.js';
 import { notFound } from '../common/domain-error.js';
 import { isUuid } from '../common/persistence.js';
 import { DatabaseService } from '../database/database.service.js';
+import { QueueService } from '../imports/queue.service.js';
+import { type LedgerViewDeps, reconciliationStates, toLedgerResponses } from './ledger-view.js';
 
 const { agents, auditEvents, externalActionLedger: ledger } = schema;
-
-const iso = (value: string | null): string | null => (value === null ? null : new Date(value).toISOString());
 
 const capabilities = (document: PolicyDocument): CapabilityResponse[] =>
   [...document.capabilities].sort(
@@ -70,34 +74,6 @@ export function toAuditEventResponse(row: typeof auditEvents.$inferSelect): Audi
   };
 }
 
-/** Riga del ledger nella forma dell'API (la usano anche le schede dei consensi). */
-export function toLedgerResponse(entry: typeof ledger.$inferSelect, agentKey: string): LedgerEntryResponse {
-  return {
-    id: entry.id,
-    logicalActionId: entry.logicalActionId,
-    idempotencyKey: entry.idempotencyKey,
-    operationType: entry.operationType,
-    provider: entry.provider,
-    agentKey,
-    taskId: entry.taskId,
-    payload: entry.payload as Record<string, unknown>,
-    payloadHash: entry.payloadHash,
-    riskLevel: entry.riskLevel as RiskLevel,
-    policyVersion: entry.policyVersion,
-    approvalId: entry.approvalId,
-    status: entry.status as LedgerStatus,
-    attemptCount: entry.attemptCount,
-    leaseExpiresAt: iso(entry.leaseExpiresAt),
-    remoteOperationId: entry.remoteOperationId,
-    result: entry.result,
-    costCents: entry.costCents,
-    lastError: entry.lastError,
-    reconciliationEvidence: entry.reconciliationEvidence as Record<string, unknown> | null,
-    createdAt: new Date(entry.createdAt).toISOString(),
-    updatedAt: new Date(entry.updatedAt).toISOString(),
-  };
-}
-
 /**
  * Governo delle azioni visto dal proprietario: arresto di emergenza, policy, agenti, audit e ledger.
  * Le regole stanno nel Governor e nei servizi di `@iconweave/integrations`; qui l'azienda e l'autore vengono
@@ -108,10 +84,15 @@ export class GovernanceService {
   constructor(
     @Inject(DatabaseService) private readonly database: DatabaseService,
     @Inject(CLOCK) private readonly clock: Clock,
+    @Inject(QueueService) private readonly queue: QueueService,
   ) {}
 
   private get db() {
     return this.database.db;
+  }
+
+  private get view(): LedgerViewDeps {
+    return { db: this.db, queue: this.queue, now: this.clock.now() };
   }
 
   emergencyStop(owner: OwnerContext): Promise<EmergencyStopResponse> {
@@ -215,20 +196,91 @@ export class GovernanceService {
       .limit(query.limit)
       .offset(query.offset);
     return {
-      items: rows.map(({ entry, agentKey }) => toLedgerResponse(entry, agentKey)),
+      items: await toLedgerResponses(this.view, owner.organizationId, rows),
       total: total?.n ?? 0,
       limit: query.limit,
       offset: query.offset,
     };
   }
 
-  async ledgerEntry(owner: OwnerContext, id: string): Promise<LedgerEntryResponse> {
+  async ledgerEntry(owner: OwnerContext, id: string): Promise<LedgerEntryDetailResponse> {
     if (!isUuid(id)) throw notFound('Azione non trovata.');
     const [row] = await this.ledgerQuery()
       .where(and(eq(ledger.organizationId, owner.organizationId), eq(ledger.id, id)))
       .limit(1);
     if (!row) throw notFound('Azione non trovata.');
-    return toLedgerResponse(row.entry, row.agentKey);
+    const [entry] = await toLedgerResponses(this.view, owner.organizationId, [row]);
+    if (!entry) throw notFound('Azione non trovata.');
+    // Storia dell'esito incerto: ingresso nello stato incerto, richieste di verifica, verifiche, chiusura a mano.
+    const history = await this.db
+      .select()
+      .from(auditEvents)
+      .where(
+        and(
+          eq(auditEvents.organizationId, owner.organizationId),
+          eq(auditEvents.ledgerId, id),
+          or(
+            inArray(auditEvents.kind, ['reconciliation', 'reconciliation_requested', 'reconciliation_manual']),
+            and(eq(auditEvents.kind, 'action_result'), sql`${auditEvents.details} ->> 'status' = 'UNKNOWN'`),
+          ),
+        ),
+      )
+      .orderBy(asc(auditEvents.createdAt), asc(auditEvents.id));
+    return { ...entry, reconciliationHistory: history.map(toAuditEventResponse) };
   }
 
+  /** Conteggi delle azioni incerte (per la Home e per le voci da guardare). */
+  async ledgerSummary(owner: OwnerContext): Promise<LedgerSummaryResponse> {
+    const rows = await this.db
+      .select()
+      .from(ledger)
+      .where(and(eq(ledger.organizationId, owner.organizationId), inArray(ledger.status, ['UNKNOWN', 'RECONCILING'])));
+    const states = await reconciliationStates(this.view, owner.organizationId, rows);
+    const [executing] = await this.db
+      .select({ n: count() })
+      .from(ledger)
+      .where(and(eq(ledger.organizationId, owner.organizationId), eq(ledger.status, 'EXECUTING')));
+    let overdue = 0;
+    let manualCloseAllowed = 0;
+    for (const state of states.values()) {
+      if (state.overdue) overdue += 1;
+      if (state.manualCloseAllowed) manualCloseAllowed += 1;
+    }
+    return { uncertain: rows.length, overdue, manualCloseAllowed, executing: executing?.n ?? 0 };
+  }
+
+  /**
+   * Il proprietario chiede di verificare presso il fornitore un'azione incerta: audit e lavoro per il worker nella
+   * stessa transazione. La verifica la fa il worker tramite il Tool Gateway (non passa dal Governor: è una lettura
+   * di riconciliazione, ammessa anche con l'arresto di emergenza).
+   */
+  async requestVerification(owner: OwnerContext, id: string): Promise<LedgerEntryDetailResponse> {
+    if (!isUuid(id)) throw notFound('Azione non trovata.');
+    const enqueue = await this.queue.readyVerifications();
+    await requestVerification(this.db, { organizationId: owner.organizationId, userId: owner.userId, ledgerId: id }, enqueue);
+    return this.ledgerEntry(owner, id);
+  }
+
+  /** Chiusura a mano del proprietario, con la prova; ammessa solo dopo una verifica che non ha concluso. */
+  async closeManually(owner: OwnerContext, id: string, body: ManualReconciliationRequest): Promise<LedgerEntryDetailResponse> {
+    if (!isUuid(id)) throw notFound('Azione non trovata.');
+    await closeManually(
+      this.db,
+      {
+        organizationId: owner.organizationId,
+        userId: owner.userId,
+        ledgerId: id,
+        outcome: body.outcome,
+        checked: body.checked,
+        remoteReference: body.outcome === 'occurred' ? body.remoteReference : null,
+        duplicatePrevention: body.outcome === 'not_occurred' ? body.duplicatePrevention : null,
+        now: this.clock.now(),
+      },
+      {
+        verificationPending: async (tx, ledgerId) =>
+          (await this.queue.pendingVerifications(owner.organizationId, [ledgerId], tx)).has(ledgerId),
+      },
+    );
+    return this.ledgerEntry(owner, id);
+  }
 }
