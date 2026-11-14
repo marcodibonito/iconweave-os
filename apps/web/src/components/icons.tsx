@@ -222,3 +222,19 @@ export const StampIcon = (props: IconProps) => (
     <path d="M4 19.5h16" />
   </Svg>
 );
+
+/** Ricerca: lente. */
+export const SearchIcon = (props: IconProps) => (
+  <Svg {...props}>
+    <circle cx="11" cy="11" r="6" />
+    <path d="m20 20-4.5-4.5" />
+  </Svg>
+);
+
+/** Da guardare: campanella. */
+export const BellIcon = (props: IconProps) => (
+  <Svg {...props}>
+    <path d="M6.5 16.5V11a5.5 5.5 0 0 1 11 0v5.5l1.5 2H5z" />
+    <path d="M10 20.5a2.2 2.2 0 0 0 4 0" />
+  </Svg>
+);

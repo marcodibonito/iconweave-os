@@ -41,10 +41,14 @@ risposte stanno in `packages/contracts`, compilato in `dist` come `packages/data
 `/login` in due passi e la pagina iniziale protetta. Il worker ha la coda pg-boss 12.38 delle importazioni.
 L'interfaccia legge dal `.env` della radice solo `PORT` e `API_URL` (mai i
 segreti) e, se l'API non risponde, mostra "Servizio non raggiungibile" invece di un errore. L'interfaccia ha lo stile
-dell'immagine di riferimento: variabili e componenti condivisi in `apps/web/src/components/` e `globals.css`,
-struttura con barra laterale (voci in tre gruppi: Giornata, Anagrafiche e vendite, Amministrazione), intestazione e
-barra in basso, e la pagina `/anteprima-stile` (solo in sviluppo, dati dimostrativi) per confrontare lo
-stile con il riferimento. Anagrafiche e CRM hanno le loro pagine: `/clienti` (elenco con ricerca, filtro e pagine,
+chiaro e verde dell'immagine `docs/design/riferimento-dashboard-chiaro.png` (base `#84a51c`, testo `#294922`, un solo
+tema): colori, raggi e ombre come variabili in `:root` di `globals.css` (contrasti WCAG controllati da
+`apps/web/src/app/palette.test.ts`), componenti condivisi in `apps/web/src/components/`; pannello chiaro con angoli
+ampi, fascia verde di sole icone con il bordo curvo che mostra le voci del gruppo attivo, intestazione con i tre gruppi
+come schede (Giornata, Anagrafiche e vendite, Amministrazione), ricerca dei clienti, campanella, Impostazioni, Esci e
+Nuovo lead; sul telefono la fascia diventa una barra in basso. Illustrazioni decorative in
+`apps/web/public/illustrazioni/`. La pagina `/anteprima-stile` (solo in sviluppo, dati dimostrativi) serve a
+confrontare lo stile con il riferimento. Anagrafiche e CRM hanno le loro pagine: `/clienti` (elenco con ricerca, filtro e pagine,
 scheda con referenti e trattative, inserimento e modifica), `/fornitori` (con gli agenti di vendita distinti) e
 `/crm` (lead: qualifica, scarto con motivo, conversione; trattative: offerte a versioni, stato dell'offerta secondo
 `PROPOSAL_TRANSITIONS`, chiusura vinta o persa). Contabilità e scadenze hanno le loro pagine: `/scadenze`
@@ -52,8 +56,12 @@ scheda con referenti e trattative, inserimento e modifica), `/fornitori` (con gl
 (cambi di stato secondo `CONTRACT_TRANSITIONS`), `/abbonamenti` (venduti e acquistati; rinnovo con evidenza,
 sospensione, ripresa, disdetta) e `/f24` (pagamento registrato con data e quietanza, annullamento); stato delle
 scadenze sempre dall'API, ogni scadenza porta al record d'origine (quelle delle rate alla scheda della fattura, con
-`invoiceId` nell'origine letto nella stessa azienda). La Home mostra clienti, CRM e scadenze con dati veri
-e il calendario segna i giorni con scadenze aperte, con link allo scadenzario. I moduli inviano con
+`invoiceId` nell'origine letto nella stessa azienda). La Home riprende il riferimento blocco per blocco, solo
+con dati veri (`apps/web/src/app/home-cards.tsx`): saluto con il nome da `/me`, riquadro «Nuovo» verso le pagine di
+inserimento, riquadri Scadenze, Fatture e CRM con un numero ciascuno, «Da guardare» (approvazioni, azioni incerte,
+posta, bozze F24, calendario, provvigioni da esaminare), CRM, settimana con le prossime scadenze, prime scadenze
+aperte, approvazioni, anelli delle fatture emesse e ricevute pagate, prossima scadenza con i suoi comandi; la mappa è
+in `docs/design/stile-dashboard.md`. I moduli inviano con
 Server Actions che chiamano l'API inoltrando il cookie, dopo il controllo con gli schemi di `@iconweave/contracts`;
 gli errori dell'API con `field` compaiono accanto al campo, le azioni che non si annullano chiedono conferma.
 Governo delle azioni (passo 4 dell'ordine di sviluppo, versione minima, nessun servizio esterno collegato):
@@ -152,7 +160,7 @@ spiegazione e il perché quando non sono disponibili, modulo della prova con cam
 storia e prova solo come testo semplice (provato con markup e indirizzi), aggiornamento automatico mentre una verifica
 è in coda; nel registro le azioni incerte evidenziate (da oltre 24 ore in rosso, con da quando, ultima verifica e che
 cosa si può fare); numero delle azioni incerte sull'icona di Impostazioni, nel riepilogo di `/impostazioni` e nella
-scheda «Azioni da chiarire» della Home. Etichette in `apps/web/src/lib/reconciliation-labels.ts`, moduli in
+voce «Azioni da chiarire» di «Da guardare» in Home. Etichette in `apps/web/src/lib/reconciliation-labels.ts`, moduli in
 `reconciliation-forms.ts`. Oggi solo il calendario sa verificare un esito.
 `/impostazioni` è la pagina di governo, in cinque sottopagine: arresto di emergenza con motivo e conferma, stato onesto
 di ciò che manca (`/impostazioni`), agenti e permessi con concessione, sospensione, riattivazione e revoca su
@@ -282,7 +290,7 @@ automatico, stato onesto del collegamento con operazioni, livello e risorsa da c
 dettaglio con conteggi e avvisi) e `/calendario/scadenze/{id}` (evento atteso, ultimo stato scritto, azione nel
 registro, modifica manuale, errore). Etichette in `apps/web/src/lib/calendar-labels.ts`, vista del mese in
 `calendar-view.ts`; la Home ha il rimando al calendario e il numero di eventi da guardare.
-Prove: 785 senza database (core 123, governor 87, contratti 75, integrations 76, API 47, worker 24, interfaccia 353),
+Prove: 849 senza database (core 123, governor 87, contratti 75, integrations 76, API 47, worker 24, interfaccia 417),
 659 su PostgreSQL reale (database 225, integrations 85, API 245, worker 104). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
@@ -447,9 +455,10 @@ sostituendo solo i confini esterni e mai il dominio. I test usano gli ID del cat
 - Tipi: TypeScript in modalità strict, niente `any`. Nel codice precedente erano attivi anche
   `exactOptionalPropertyTypes` e `noUncheckedIndexedAccess`: riattivarli se compatibili con NestJS.
 - Errori di dominio come classi con `code`.
-- UI: italiano. Lo stile della dashboard è quello dell'immagine `docs/design/riferimento-dashboard.webp` (decisione
-  del proprietario, 13/11/2026), descritto in `docs/design/stile-dashboard.md`: scuro, viola, schede
-  semitrasparenti. Nessuna libreria UI finché non serve; nessun dato inventato nelle schede.
+- UI: italiano. Lo stile della dashboard è quello dell'immagine `docs/design/riferimento-dashboard-chiaro.png`
+  (decisione del proprietario, 14/11/2026, che sostituisce lo stile scuro e viola del 13/11/2026), descritto in
+  `docs/design/stile-dashboard.md`: chiaro, verde `#84a51c`, testo `#294922`, schede bianche, mai testo bianco sul
+  verde di base. Nessuna libreria UI finché non serve; nessun dato inventato nelle schede.
 
 ## Roadmap (Sprint 0 + 12 settimane, baseline v3.2 sezioni 29–31)
 

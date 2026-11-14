@@ -5,8 +5,8 @@ import type { ButtonHTMLAttributes, ReactNode } from 'react';
 
 const cx = (...names: Array<string | false | undefined>): string => names.filter(Boolean).join(' ');
 
-/** Colori ammessi per riquadri icona ed etichette, ricavati dal riferimento. */
-export type Tone = 'violet' | 'blue' | 'orange' | 'green' | 'pink';
+/** Colori ammessi per i riquadri icona: tinte chiare con l'icona scura (vedi .ui-tone-* in globals.css). */
+export type Tone = 'base' | 'blue' | 'orange' | 'green' | 'pink';
 
 // ——— Scheda ———
 
@@ -18,7 +18,7 @@ interface CardProps {
   children: ReactNode;
 }
 
-/** Scheda semitrasparente con titolo in alto a sinistra e azione opzionale in alto a destra. */
+/** Scheda bianca ad angoli ampi, con titolo in alto a sinistra e azione opzionale in alto a destra. */
 export function Card({ title, action, className, children }: CardProps) {
   return (
     <section className={cx('ui-card', className)}>
@@ -35,8 +35,11 @@ export function Card({ title, action, className, children }: CardProps) {
 
 // ——— Pulsanti ———
 
-/** `danger`: solo per l'arresto di emergenza, l'azione più grave. */
-export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
+/**
+ * `primary`: verde di base con testo verde molto scuro; `secondary`: chiaro (tinta verde); `dark`: verde molto scuro
+ * con testo bianco; `danger`: solo per l'arresto di emergenza e le conferme più gravi.
+ */
+export type ButtonVariant = 'primary' | 'secondary' | 'dark' | 'ghost' | 'danger';
 export type ButtonSize = 'md' | 'sm';
 
 /** Classi di un pulsante, anche per elementi che non sono <button> (collegamenti). */
@@ -49,7 +52,7 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   size?: ButtonSize;
 }
 
-/** Pulsante a pillola: primario pieno viola, secondario con bordo sottile. */
+/** Pulsante ad angoli arrotondati: primario verde pieno, secondario chiaro, scuro. */
 export function Button({ variant = 'primary', size = 'md', className, type = 'button', ...rest }: ButtonProps) {
   return <button type={type} className={cx(buttonClass(variant, size), className)} {...rest} />;
 }
@@ -77,15 +80,15 @@ export function ButtonLink({
 
 export type PillTone = 'high' | 'medium' | 'low' | 'success' | 'warning' | 'neutral' | 'accent' | 'orange' | 'danger';
 
-/** Etichetta a pillola: bordo e testo colorati su fondo trasparente (priorità e stati). */
+/** Etichetta: fondo tenue e testo scuro dello stesso colore (priorità e stati). */
 export function Pill({ tone = 'neutral', children }: { tone?: PillTone; children: ReactNode }) {
   return <span className={cx('ui-pill', `ui-pill-${tone}`)}>{children}</span>;
 }
 
 // ——— Riquadro icona ———
 
-/** Riquadro arrotondato colorato che contiene un'icona di categoria. */
-export function IconTile({ tone = 'violet', size = 'md', children }: { tone?: Tone; size?: 'md' | 'lg'; children: ReactNode }) {
+/** Riquadro arrotondato a tinta chiara che contiene un'icona di categoria. */
+export function IconTile({ tone = 'base', size = 'md', children }: { tone?: Tone; size?: 'md' | 'lg'; children: ReactNode }) {
   return <span className={cx('ui-icon-tile', `ui-tone-${tone}`, size === 'lg' && 'ui-icon-tile-lg')}>{children}</span>;
 }
 
@@ -100,7 +103,7 @@ interface CheckRowProps {
   defaultChecked?: boolean;
 }
 
-/** Riga di elenco con casella rotonda vera (raggiungibile da tastiera), piena viola se selezionata. */
+/** Riga di elenco con casella rotonda vera (raggiungibile da tastiera), piena verde se selezionata. */
 export function CheckRow({ label, meta, trailing, defaultChecked = false }: CheckRowProps) {
   return (
     <li className="ui-row">
@@ -163,34 +166,58 @@ export function EmptyState({ icon, title, children }: { icon?: ReactNode; title:
 
 // ——— Anello di avanzamento ———
 
-/** Anello con sfumatura viola-magenta; `value` tra 0 e 1. */
-export function Ring({ value, label, caption }: { value: number; label: string; caption?: string }) {
-  const radius = 84;
+export type RingTone = 'success' | 'warning' | 'danger';
+
+/**
+ * Anello con la quota di un totale; `value` tra 0 e 1. Rappresenta soltanto due numeri già noti (per esempio dall'API):
+ * non calcola stati. `size="sm"` è l'anello piccolo con la percentuale al centro, come nelle schede del riferimento.
+ */
+export function Ring({
+  value,
+  label,
+  caption,
+  tone = 'success',
+  size = 'lg',
+}: {
+  value: number;
+  label: string;
+  caption?: string;
+  tone?: RingTone;
+  size?: 'lg' | 'sm';
+}) {
+  const radius = size === 'sm' ? 15 : 84;
+  const box = size === 'sm' ? 36 : 200;
   const circumference = 2 * Math.PI * radius;
   const clamped = Math.min(1, Math.max(0, value));
+  const center = box / 2;
   return (
-    <div className="ui-ring" role="img" aria-label={`${label}${caption ? `, ${caption}` : ''}`}>
-      <svg viewBox="0 0 200 200" aria-hidden="true">
-        <defs>
-          <linearGradient id="ui-ring-gradient" x1="0" y1="1" x2="1" y2="0">
-            <stop offset="0" stopColor="var(--accent)" />
-            <stop offset="1" stopColor="var(--accent-2)" />
-          </linearGradient>
-        </defs>
-        <circle cx="100" cy="100" r={radius} className="ui-ring-track" />
-        <circle
-          cx="100"
-          cy="100"
-          r={radius}
-          className="ui-ring-value"
-          stroke="url(#ui-ring-gradient)"
-          strokeDasharray={`${circumference * clamped} ${circumference}`}
-          transform="rotate(-90 100 100)"
-        />
+    <div
+      className={cx(size === 'sm' ? 'ring-mini' : 'ui-ring', size === 'sm' ? tone !== 'success' && `ring-mini-${tone}` : `ui-ring-${tone}`)}
+      role="img"
+      aria-label={`${label}${caption ? `, ${caption}` : ''}`}
+    >
+      <svg viewBox={`0 0 ${box} ${box}`} aria-hidden="true">
+        <circle cx={center} cy={center} r={radius} className="ui-ring-track" />
+        {clamped > 0 && (
+          <circle
+            cx={center}
+            cy={center}
+            r={radius}
+            className="ui-ring-value"
+            strokeDasharray={`${circumference * clamped} ${circumference}`}
+            transform={`rotate(-90 ${center} ${center})`}
+          />
+        )}
       </svg>
-      <span className="ui-ring-center" aria-hidden="true">
-        <span className="ui-ring-label">{label}</span>
-        {caption !== undefined && <span className="ui-ring-caption">{caption}</span>}
+      <span className={size === 'sm' ? 'ring-mini-label' : 'ui-ring-center'} aria-hidden="true">
+        {size === 'sm' ? (
+          label
+        ) : (
+          <>
+            <span className="ui-ring-label">{label}</span>
+            {caption !== undefined && <span className="ui-ring-caption">{caption}</span>}
+          </>
+        )}
       </span>
     </div>
   );
@@ -198,7 +225,7 @@ export function Ring({ value, label, caption }: { value: number; label: string; 
 
 // ——— Schede a pillola (filtri) ———
 
-/** Gruppo di filtri a pillola; il primo attivo è pieno viola. Solo aspetto: la logica la decide la pagina. */
+/** Gruppo di filtri; quello attivo ha la tinta verde. Solo aspetto: la logica la decide la pagina. */
 export function Segmented({ items, active, label }: { items: readonly string[]; active: string; label: string }) {
   return (
     <div className="ui-segmented" role="group" aria-label={label}>

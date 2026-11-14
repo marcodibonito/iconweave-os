@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dateLabel, isoDate, monthGrid, monthLabel, shiftMonth, timeLabel, zonedParts } from './calendar';
+import { dateLabel, isoDate, monthGrid, monthLabel, shiftMonth, timeLabel, weekDays, zonedParts } from './calendar';
 
 describe('zonedParts', () => {
   it("legge l'ora italiana in inverno (UTC+1)", () => {
@@ -60,5 +60,23 @@ describe('shiftMonth', () => {
     expect(shiftMonth(2026, 12, 1)).toEqual({ year: 2027, month: 1 });
     expect(shiftMonth(2026, 1, -1)).toEqual({ year: 2025, month: 12 });
     expect(shiftMonth(2026, 11, -23)).toEqual({ year: 2024, month: 12 });
+  });
+});
+
+describe('weekDays', () => {
+  it('dà la settimana da lunedì a domenica che contiene il giorno', () => {
+    const days = weekDays({ year: 2026, month: 11, day: 14 });
+    expect(days.map((d) => d.iso)).toEqual(['2026-11-09', '2026-11-10', '2026-11-11', '2026-11-12', '2026-11-13', '2026-11-14', '2026-11-15']);
+  });
+
+  it('di domenica resta nella settimana iniziata il lunedì prima', () => {
+    expect(weekDays({ year: 2026, month: 11, day: 15 })[0]?.iso).toBe('2026-11-09');
+  });
+
+  it('si sposta di settimane anche a cavallo di mese e anno', () => {
+    const next = weekDays({ year: 2026, month: 12, day: 30 }, 1);
+    expect(next.map((d) => d.iso)).toEqual(['2027-01-04', '2027-01-05', '2027-01-06', '2027-01-07', '2027-01-08', '2027-01-09', '2027-01-10']);
+    expect(next[0]).toEqual({ iso: '2027-01-04', year: 2027, month: 1, day: 4 });
+    expect(weekDays({ year: 2026, month: 3, day: 2 }, -1)[0]?.iso).toBe('2026-02-23');
   });
 });
