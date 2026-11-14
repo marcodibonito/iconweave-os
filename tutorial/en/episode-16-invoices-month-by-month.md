@@ -1,0 +1,50 @@
+# Episode 16 — Invoices, month by month
+
+Planned length: about 10 minutes.
+
+Status: being written. Outline and full script are written once the work is done.
+
+## Goal
+
+By the end of the episode the invoices page has a strip with the twelve months of the year: for each month how many
+documents and for what amount, and one click to see only that month.
+
+## Optimized prompts
+
+### Prompt 1 — The month strip
+
+Origin: owner's request, with an example image ("in invoices I want to add, after the issued, received and imports
+options, the section as in the attached image: if I click a month it filters that month's invoices and if I click
+select all it must select all the invoices of the year"). Run by an agent on the Opus 5.5 model.
+
+```text
+Add to the invoices page a strip with the months of the year, as in the example image.
+
+Context: the page has two views, issued and received, with search, filters and pagination. The list can already
+filter by date range; there is no per-month summary. The interface does no computing: the numbers in the strip must
+come from the API.
+
+Decisions already made:
+- The strip sits below the issued, received and imports tabs, and applies to the chosen view.
+- For each month: number of documents and total amount. At the sides, the previous and the next year with their
+  totals: one click changes year.
+- Clicking a month shows only that month's invoices; "Select all" shows all those of the year. The chosen month stays
+  highlighted and lives in the page address, so you can go back and share it.
+- The month is the one of the document date.
+- The strip respects the other active filters (document type, payment status, search), so its numbers always match
+  the list you see.
+- Amounts are document totals, exact. Credit notes count as documents and their amount is subtracted. Different
+  currencies are never added together.
+- The style is ours, not the image's: the image says what is there and how it behaves.
+
+What to do:
+1. API: the per-month summary of a year, with the previous and next year, per direction and with the same filters as
+   the list.
+2. Interface: the strip, with a soft bar proportional to the month's amount, the chosen month highlighted, "Select
+   all", and the list filtered accordingly. Readable on a phone and usable from the keyboard.
+
+Constraints: tests before code; amounts in exact decimals; isolation between companies; no invented data.
+
+Verification: typecheck, build, tests and database tests; in the browser, a month's total must match the sum of the
+list filtered on that month.
+```
