@@ -43,5 +43,7 @@ Il prompt ottimizzato si scrive **prima** di eseguire l'operazione, non dopo. La
 | 13 | Il consenso del proprietario | [it](it/puntata-13-le-approvazioni.md) | [en](en/episode-13-approvals.md) | Scritta |
 | 14 | Quando il sistema non sa | [it](it/puntata-14-quando-il-sistema-non-sa.md) | [en](en/episode-14-when-the-system-does-not-know.md) | Scritta |
 | 15 | Un vestito nuovo | [it](it/puntata-15-un-vestito-nuovo.md) | [en](en/episode-15-a-new-look.md) | Scritta |
+| 16 | Le fatture, mese per mese | [it](it/puntata-16-le-fatture-mese-per-mese.md) | [en](en/episode-16-invoices-month-by-month.md) | In scrittura |
+| 17 | Il cruscotto del CFO | [it](it/puntata-17-il-cruscotto-del-cfo.md) | [en](en/episode-17-the-cfo-dashboard.md) | In scrittura |
 
 L'elenco delle puntate successive segue l'ordine dei passi di sviluppo e si aggiorna man mano.

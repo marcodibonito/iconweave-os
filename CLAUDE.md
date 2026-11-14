@@ -187,13 +187,29 @@ ricalcola la vista `invoice_balances` dalle sole rate valide (non rimosse, non s
 ritenuta d'acconto e split payment saldati risultano pagati: stato dal numero di rate pagate e da pagare, dovuto
 (`due_amount`, `dueAmount` nell'API) calcolato e mai salvato, note di credito con la stessa regola e senza compensazioni. API:
 `POST /imports/fatture-in-cloud` (accoda nella stessa transazione della riga), `GET /imports`, `GET /imports/{id}`,
-`GET /imports/fatture-in-cloud/connection`, `GET /invoices`, `GET /invoices/{id}`, `PATCH /invoices/{id}` (solo il
-collegamento a contratto o abbonamento); `q` cerca per numero e per nome della controparte. Le scadenze delle rate di
+`GET /imports/fatture-in-cloud/connection`, `GET /invoices`, `GET /invoices/monthly-summary`, `GET /invoices/{id}`,
+`PATCH /invoices/{id}` (solo il collegamento a contratto o abbonamento); `q` cerca per numero e per nome della
+controparte. La risposta di `GET /invoices` porta anche `totals: { count, byCurrency: [{ currency, count, netAmount,
+vatAmount, totalAmount, dueAmount, openAmount }] }` su tutti i documenti filtrati (non solo la pagina), da una lettura aggregata per valuta con
+somme esatte e note di credito sottratte, come la fascia. `GET /invoices/monthly-summary?direction=issued|received&year=AAAA` (anni 2000–2099, altrimenti 400 con
+`field`), con gli stessi filtri dell'elenco (`documentType`, `paymentStatus`, `q`, `clientId`, `supplierId`), dà in una
+sola lettura aggregata i dodici mesi (sempre dodici), il totale dell'anno, l'anno precedente e il successivo: per ogni
+periodo i documenti e, per valuta, conteggio e somma esatta dei totali lordi (note di credito sottratte, valute mai
+sommate né convertite); mese dalla data del documento, documenti non più presenti contati come nell'elenco. Le scadenze delle rate di
 una nota di credito si chiamerebbero «Nota di credito emessa/ricevuta N» (regola difensiva: oggi le note di credito non
 aprono scadenze); i titoli delle fatture restano quelli di sempre. L'interfaccia ha `/fatture` (emesse e ricevute,
 ricerca per numero o controparte, filtri per
-stato di pagamento e tipo, pagine; note di credito con etichetta neutra, documenti non più presenti segnalati),
-`/fatture/{id}` (documento, saldo dall'API, rate valide e rate rimosse o stornate, scadenze generate, collegamento a
+stato di pagamento e tipo, pagine; note di credito con etichetta neutra, documenti non più presenti segnalati; sotto le
+schede la fascia dei mesi `components/invoice-month-band.tsx`: anno precedente, dodici mesi con «N doc», importo e barra
+proporzionale, anno successivo e «Seleziona tutto», collegamenti veri con anno e mese nell'indirizzo `?anno=&mese=`,
+anno predefinito quello corrente nel fuso Europe/Rome, elenco filtrato con `from`/`to` da `lib/invoice-period.ts`,
+titolo del periodo in parole con il solo conteggio sotto, avviso e dettaglio degli importi in altra valuta; in fondo
+alla tabella, sempre, anche vuota, le righe di totale in `<tfoot>` da `totals` dell'API, una per valuta, con imponibile e IVA,
+totale, dovuto e residuo, scheda finale sul telefono; colonna «Imponibile (I.V.A.)» prima del totale, con `netAmount` e
+`vatAmount` come arrivano, mai ricavati dal totale, e l'IVA tra parentesi in grigio (`components/amount.tsx`); le note
+di credito hanno ogni importo in rosso con il segno meno, scelta di sola presentazione in `lib/invoice-amounts.ts`
+(l'API resta positiva), letto «meno» dai lettori di schermo; sugli schermi medi l'IVA va sotto l'imponibile),
+`/fatture/{id}` (documento, saldo dall'API, importi delle note di credito in rosso con il segno meno, rate valide e rate rimosse o stornate, scadenze generate, collegamento a
 contratto o abbonamento) e `/fatture/importazioni` (stato onesto del collegamento, "Importa ora" spento mentre
 un'importazione è attiva, aggiornamento automatico con `router.refresh`, registro e dettaglio con conteggi e avvisi);
 la Home ha la scheda delle fatture con dati veri.
@@ -290,8 +306,8 @@ automatico, stato onesto del collegamento con operazioni, livello e risorsa da c
 dettaglio con conteggi e avvisi) e `/calendario/scadenze/{id}` (evento atteso, ultimo stato scritto, azione nel
 registro, modifica manuale, errore). Etichette in `apps/web/src/lib/calendar-labels.ts`, vista del mese in
 `calendar-view.ts`; la Home ha il rimando al calendario e il numero di eventi da guardare.
-Prove: 853 senza database (core 123, governor 87, contratti 75, integrations 76, API 47, worker 24, interfaccia 421),
-659 su PostgreSQL reale (database 225, integrations 85, API 245, worker 104). Tutto il resto indicato qui
+Prove: 897 senza database (core 123, governor 87, contratti 77, integrations 76, API 47, worker 24, interfaccia 463),
+677 su PostgreSQL reale (database 225, integrations 85, API 263, worker 104). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

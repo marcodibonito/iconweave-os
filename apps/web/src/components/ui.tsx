@@ -308,6 +308,7 @@ export function DataTable<Row>({
   rowKey,
   caption,
   rowClassName,
+  footer,
 }: {
   rows: readonly Row[];
   columns: ReadonlyArray<Column<Row>>;
@@ -315,6 +316,8 @@ export function DataTable<Row>({
   caption: string;
   /** Classe della riga, per evidenziarne alcune (per esempio le azioni con esito incerto). */
   rowClassName?: (row: Row) => string | undefined;
+  /** Righe di piede (`<tr>` dentro `<tfoot>`), per esempio i totali dell'elenco. */
+  footer?: ReactNode;
 }) {
   return (
     <div className="ui-table-wrap">
@@ -346,6 +349,7 @@ export function DataTable<Row>({
             </tr>
           ))}
         </tbody>
+        {footer !== undefined && <tfoot>{footer}</tfoot>}
       </table>
     </div>
   );

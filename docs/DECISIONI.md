@@ -455,6 +455,34 @@ l'anello di fuoco da tastiera, lo stato di errore, i separatori tra le righe e l
 sono uscite le schede Clienti, Provvigioni, Accesso e Posta, il motto e l'orologio: i loro conteggi stanno in «Da
 guardare». Spesa per le illustrazioni: quattro immagini a 0,15 $ l'una.
 
+## Cruscotto dell'amministrazione (14 novembre 2026)
+
+Richiesta del proprietario: una dashboard nella sezione amministrativa, con la scelta dei contenuti lasciata a chi
+progetta «come CFO»: situazione, andamento, dove migliorare. Contenuti decisi, tutti calcolati dall'API con codice
+deterministico sui dati già presenti (fatture e rate lette da Fatture in Cloud, F24, abbonamenti, contratti,
+provvigioni, trattative); nessun modello AI, nessun dato inventato:
+
+1. **Andamento**: ricavi e costi per mese (imponibile, per data del documento, note di credito sottratte), anno scelto
+   contro anno precedente; margine come differenza tra i due, dichiarato «da fatture» e non utile di bilancio.
+2. **Crediti**: da incassare, scaduto, fasce di anzianità dello scaduto, tempo medio di incasso, clienti con più
+   scaduto.
+3. **Debiti**: da pagare, scaduto, in scadenza, tempo medio di pagamento.
+4. **Cassa attesa** a 30, 60 e 90 giorni: incassi attesi dalle rate emesse meno uscite attese da rate ricevute, F24 da
+   pagare e provvigioni liquidabili. Senza saldo di banca, che il sistema non conosce.
+5. **IVA**: stima per trimestre (IVA delle emesse meno IVA delle ricevute), dichiarata indicativa e non liquidazione.
+6. **Concentrazione**: primi clienti per ricavi e primi fornitori per costi, con la quota sul totale.
+7. **Ricorrente**: ricavo mensile e annuo dagli abbonamenti venduti attivi, costo ricorrente da quelli acquistati,
+   rinnovi in arrivo.
+8. **Vendite in arrivo**: valore delle trattative aperte e quota di trattative vinte.
+9. **Segnali**: regole dichiarate che indicano dove guardare (scaduto alto, dipendenza da un cliente, costi che
+   crescono più dei ricavi, incassi lenti, cassa attesa negativa, ricavi in calo, rinnovi di costi in arrivo, incassi
+   non registrati). Ogni segnale mostra il numero e la soglia che l'ha fatto scattare.
+
+Da confermare con il proprietario: le soglie dei segnali (valori proposti, costanti nel codice); l'imponibile e non
+il lordo come misura di ricavi e costi; l'esclusione dei costi che non passano da fatture (personale, imposte, banca),
+per cui il margine è parziale; solo gli importi in euro negli aggregati, senza conversioni. C01 (rapporto con
+Finance) resta aperta: il cruscotto legge, non sostituisce la contabilità.
+
 ## Stato al 12 novembre 2026
 
 - **Sviluppo ripartito da zero** (decisione del 12/11/2026): non esiste ancora codice del nuovo progetto. Nessuno

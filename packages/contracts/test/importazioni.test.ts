@@ -3,7 +3,10 @@ import {
   FIC_IMPORT_QUEUE,
   ficImportJobSchema,
   importListQuerySchema,
+  INVOICE_SUMMARY_MAX_YEAR,
+  INVOICE_SUMMARY_MIN_YEAR,
   invoiceListQuerySchema,
+  invoiceMonthlySummaryQuerySchema,
   invoiceUpdateSchema,
   normalizeVatNumber,
   vatNumberSchema,
@@ -65,6 +68,30 @@ describe('elenchi', () => {
     expect(invoiceListQuerySchema.safeParse({ from: '2026-12-31', to: '2026-01-01' }).success).toBe(false);
     expect(invoiceListQuerySchema.safeParse({ paymentStatus: 'pagata' }).success).toBe(false);
     expect(invoiceListQuerySchema.safeParse({ clientId: 'x' }).success).toBe(false);
+  });
+});
+
+describe('riepilogo per mese delle fatture', () => {
+  it('verso e anno obbligatori; gli stessi filtri dell\'elenco; niente paginazione', () => {
+    expect(invoiceMonthlySummaryQuerySchema.parse({ direction: 'issued', year: '2026' })).toEqual({ direction: 'issued', year: 2026 });
+    expect(
+      invoiceMonthlySummaryQuerySchema.parse({ direction: 'received', year: '2025', documentType: 'credit_note', paymentStatus: 'paid', q: ' rossi ' }),
+    ).toEqual({ direction: 'received', year: 2025, documentType: 'credit_note', paymentStatus: 'paid', q: 'rossi' });
+    expect(invoiceMonthlySummaryQuerySchema.safeParse({ year: '2026' }).success).toBe(false);
+    expect(invoiceMonthlySummaryQuerySchema.safeParse({ direction: 'issued' }).success).toBe(false);
+    expect(invoiceMonthlySummaryQuerySchema.safeParse({ direction: 'issued', year: '2026', limit: '10' }).success).toBe(false);
+    expect(invoiceMonthlySummaryQuerySchema.safeParse({ direction: 'issued', year: '2026', paymentStatus: 'pagata' }).success).toBe(false);
+  });
+
+  it('anno: quattro cifre dentro un intervallo ragionevole, l\'errore indica il campo year', () => {
+    for (const year of [String(INVOICE_SUMMARY_MIN_YEAR), String(INVOICE_SUMMARY_MAX_YEAR)]) {
+      expect(invoiceMonthlySummaryQuerySchema.safeParse({ direction: 'issued', year }).success).toBe(true);
+    }
+    for (const year of [String(INVOICE_SUMMARY_MIN_YEAR - 1), String(INVOICE_SUMMARY_MAX_YEAR + 1), '26', '2026.5', '-2026', 'anno', '']) {
+      const parsed = invoiceMonthlySummaryQuerySchema.safeParse({ direction: 'issued', year });
+      expect(parsed.success, year).toBe(false);
+      expect(parsed.error?.issues[0]?.path).toEqual(['year']);
+    }
   });
 });
 
