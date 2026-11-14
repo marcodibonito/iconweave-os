@@ -277,7 +277,7 @@ export function thresholdRows(thresholds: FinanceThresholds): ThresholdRow[] {
 // ——— Base di calcolo ———
 
 /** Che cosa contano i record di un blocco. */
-export type CountedNoun = 'documents' | 'installments' | 'records' | 'subscriptions' | 'opportunities';
+export type CountedNoun = 'documents' | 'installments' | 'records' | 'subscriptions' | 'opportunities' | 'commissionRows';
 
 const COUNTED: Record<CountedNoun, [string, string]> = {
   documents: ['documento', 'documenti'],
@@ -285,6 +285,7 @@ const COUNTED: Record<CountedNoun, [string, string]> = {
   records: ['record', 'record'],
   subscriptions: ['abbonamento', 'abbonamenti'],
   opportunities: ['trattativa', 'trattative'],
+  commissionRows: ['riga di maturato', 'righe di maturato'],
 };
 
 /** "Contati 42 documenti, di cui 2 non più presenti in Fatture in Cloud." */
@@ -359,7 +360,11 @@ export function linkLabel(link: FinanceLink): string {
     case 'tax_payments':
       return `F24${q.status ? ` ${TAX_STATUS_WORDS[q.status] ?? q.status}` : ''}`;
     case 'commissions':
-      return `Provvigioni${q.status ? ` ${COMMISSION_STATUS_WORDS[q.status] ?? q.status}` : ''}`;
+      return `Provvigioni${q.status ? ` ${COMMISSION_STATUS_WORDS[q.status] ?? q.status}` : ''}${q.supplierId ? ' dell’agente' : ''}`;
+    case 'commission_reviews':
+      return q.status === 'open' ? 'Note di credito da esaminare' : 'Esami delle note di credito';
+    case 'commission_payments':
+      return 'Pagamenti agli agenti';
     case 'opportunities':
       return `Trattative${q.stage ? ` ${STAGE_WORDS[q.stage] ?? q.stage}` : ''}`;
     case 'leads':

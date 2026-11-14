@@ -81,7 +81,7 @@ describe('fatti del cruscotto', () => {
       expect(facts.taxPayments).toEqual([{ status: 'to_pay', dueOn: '2026-11-16', hasAmount: true, currency: 'EUR', count: 1, amount: '10.00' }]);
       // 23:30 UTC del 28/03/2026 = 00:30 del 29/03 a Roma (giorno del cambio d'ora)
       expect(facts.opportunities).toEqual([{ stage: 'lost', currency: 'EUR', closedOn: '2026-03-29', count: 1, valued: 0, value: '0.00' }]);
-      expect(facts.commissions).toEqual([]);
+      expect(facts.openCommissionReviews).toBe(0);
       expect(facts.subscriptions).toEqual([]);
       expect(facts.leads).toEqual([]);
     } finally {

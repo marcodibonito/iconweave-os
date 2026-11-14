@@ -35,8 +35,8 @@
   --ink-hover: #2a4722;
 
   /* Sfondo e superfici */
-  --bg: #dde3cb;            /* sfondo tenue fuori dal pannello */
-  --panel: #f8f9f3;         /* pannello principale, quasi bianco */
+  --bg: #dde3cb;            /* sfondo tenue della pagina di accesso (il pannello copre tutta la finestra) */
+  --panel: #f5f5f5;         /* pannello principale, a tutta finestra (decisione del proprietario, 14/11/2026) */
   --surface: #ffffff;       /* schede */
   --surface-soft: #f4f6ee;  /* righe, riquadri dentro le schede */
   --surface-hover: #eef1e5;
@@ -74,7 +74,7 @@
   --radius-md: 0.875rem;
   --radius-lg: 1.375rem;
   --radius-xl: 1.75rem;
-  --radius-panel: 3.5rem;
+  --radius-panel: 3.5rem;   /* scheda della pagina di accesso; il pannello principale non ha angoli */
   --radius-pill: 999px;
 
   /* Spazi */
@@ -91,7 +91,7 @@
   /* Ombre morbide, appena verdi */
   --shadow-card: 0 0.75rem 2.5rem -1.25rem rgba(41, 73, 34, 0.16), 0 1px 2px rgba(41, 73, 34, 0.04);
   --shadow-raised: 0 1.25rem 2.75rem -1rem rgba(41, 73, 34, 0.28), 0 2px 6px rgba(41, 73, 34, 0.06);
-  --shadow-panel: 0 2rem 4rem -2rem rgba(41, 73, 34, 0.25);
+  --shadow-panel: 0 2rem 4rem -2rem rgba(41, 73, 34, 0.25); /* scheda della pagina di accesso */
   --shadow-button: 0 0.375rem 1rem -0.5rem rgba(41, 73, 34, 0.45);
   --backdrop: rgba(22, 41, 15, 0.38);
 
@@ -107,8 +107,8 @@
 
   /* Struttura */
   --sidebar-width: 7rem;
-  --shell-margin: 1.75rem;
   --page-gutter: 3rem;
+  --content-max: 110rem;    /* larghezza massima di intestazione e contenuto, centrati, sugli schermi molto larghi */
   --form-max: 60rem;
   --detail-max: 100rem;
   --line-max: 90ch;
@@ -685,19 +685,21 @@ form[aria-busy='true'] { cursor: progress; }
 .ui-dialog .ui-form-grid { grid-template-columns: minmax(0, 1fr); }
 .ui-dialog .ui-icon-button span { font-size: 1.375rem; line-height: 1; }
 
-/* ——— 4. Struttura: sfondo tenue, pannello, barra laterale curva, intestazione ——— */
+/* ——— 4. Struttura: pannello a tutta finestra, barra laterale curva, intestazione ——— */
 
-.shell { min-height: 100vh; padding: var(--shell-margin); }
-
-/* Il grande pannello chiaro con gli angoli molto ampi */
+/*
+ * Il pannello occupa tutta la finestra, senza margine, angoli né ombra (decisione del proprietario, 14/11/2026): la
+ * fascia verde resta attaccata al bordo sinistro, che ora è quello della finestra. Anche il fondo della pagina prende
+ * il colore del pannello, così lo scorrimento elastico oltre i bordi non mostra un altro colore.
+ */
+body:has(.shell) { background: var(--panel); }
+.shell { min-height: 100vh; }
 .panel {
   position: relative;
   display: grid;
   grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
-  min-height: calc(100vh - 2 * var(--shell-margin));
-  border-radius: var(--radius-panel);
+  min-height: 100vh;
   background: var(--panel);
-  box-shadow: var(--shadow-panel);
 }
 
 /*
@@ -788,8 +790,17 @@ form[aria-busy='true'] { cursor: progress; }
   font-variant-numeric: tabular-nums;
 }
 
-/* Colonna principale */
-.shell-main { display: flex; flex-direction: column; gap: 2rem; min-width: 0; padding: 2.5rem var(--page-gutter) 3rem 2.75rem; }
+/* Colonna principale: intestazione e contenuto centrati, larghi al massimo --content-max (margini interni compresi) */
+.shell-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2rem;
+  justify-self: center;
+  width: 100%;
+  max-width: var(--content-max);
+  min-width: 0;
+  padding: 2.5rem var(--page-gutter) 3rem 2.75rem;
+}
 .shell-content { min-width: 0; }
 
 /* Intestazione: schede dei tre gruppi, ricerca, campanella, impostazioni, pulsante chiaro e scuro */
@@ -1669,6 +1680,9 @@ a.calv-item-event:hover { text-decoration: underline; }
 
 /* Numeri principali */
 .fin-keys { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--gap); }
+/* Con il quinto numero («Provvigioni da pagare», solo se c'è qualcosa da pagare) i numeri restano su una riga */
+.fin-keys:has(> :nth-child(5)) { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.fin-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .fin-key { display: grid; gap: var(--space-1); align-content: start; padding: var(--card-padding); border-radius: var(--radius-xl); background: var(--surface); box-shadow: var(--shadow-card); }
 .fin-key-label { color: var(--text-2); font-size: var(--text-note); font-weight: 600; }
 .fin-key-value { font-size: 1.75rem; font-weight: 700; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
@@ -1774,7 +1788,7 @@ a.calv-item-event:hover { text-decoration: underline; }
 .fin-conc-facts { font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
 
 @media (max-width: 1279px) {
-  .fin-keys { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .fin-keys, .fin-keys:has(> :nth-child(5)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .fin-vat { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 1099px) {
@@ -1799,11 +1813,10 @@ a.calv-item-event:hover { text-decoration: underline; }
   .topbar-search { order: 3; flex: 1 1 100%; }
 }
 
-/* ——— Schermi stretti: pannello a tutta larghezza, barra delle icone in basso ——— */
+/* ——— Schermi stretti: pannello in colonna, barra delle icone in basso ——— */
 @media (max-width: 759px) {
   :root { --gap: 1rem; }
-  .shell { padding: 0; }
-  .panel { display: block; min-height: 100vh; border-radius: 0; box-shadow: none; }
+  .panel { display: block; }
   .shell-main { gap: var(--space-5); padding: var(--space-5) var(--space-4) 6.5rem; }
 
   /* La fascia verde diventa la barra in basso: le icone del gruppo scelto, raggiungibili con il pollice */
@@ -1941,7 +1954,7 @@ a.calv-item-event:hover { text-decoration: underline; }
 
 /* Cruscotto sui telefoni: tutto in colonna; l'andamento resta con barre più strette e i mesi in una lettera */
 @media (max-width: 759px) {
-  .fin-keys, .fin-vat { grid-template-columns: minmax(0, 1fr); }
+  .fin-keys, .fin-keys:has(> :nth-child(5)), .fin-vat { grid-template-columns: minmax(0, 1fr); }
   .fin-key-value { font-size: 1.5rem; }
   .fin-trend { gap: 2px; }
   .fin-trend-plot { height: 8.5rem; }

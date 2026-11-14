@@ -110,6 +110,16 @@ describe('tavolozza (globals.css)', () => {
   it('usa i colori decisi dal proprietario', () => {
     expect(color('base')).toBe('#84a51c');
     expect(color('text')).toBe('#294922');
+    expect(color('panel')).toBe('#f5f5f5');
+  });
+
+  it('pannello principale a tutta finestra: niente margine attorno, angoli né ombra (14/11/2026)', () => {
+    const panel = /\n\.panel \{([^}]*)\}/.exec(css)?.[1] ?? '';
+    expect(panel).toContain('background: var(--panel)');
+    expect(panel).toContain('min-height: 100vh');
+    expect(panel).not.toMatch(/border-radius|box-shadow|margin/);
+    const shell = /\n\.shell \{([^}]*)\}/.exec(css)?.[1] ?? '';
+    expect(shell).not.toMatch(/padding|margin/);
   });
 
   it('calcola il contrasto come le WCAG', () => {

@@ -147,6 +147,9 @@ describe('periodi, base di calcolo, esclusioni, rimandi', () => {
     expect(linkLabel({ list: 'invoice_monthly_summary', query: { direction: 'received', year: '2026' } })).toBe('Fatture ricevute per mese, 2026');
     expect(linkLabel({ list: 'tax_payments', query: { status: 'to_pay' } })).toBe('F24 da pagare');
     expect(linkLabel({ list: 'commissions', query: { status: 'payable' } })).toBe('Provvigioni liquidabili');
+    expect(linkLabel({ list: 'commissions', query: { supplierId: 'x' } })).toBe('Provvigioni dell’agente');
+    expect(linkLabel({ list: 'commission_reviews', query: { status: 'open' } })).toBe('Note di credito da esaminare');
+    expect(linkLabel({ list: 'commission_payments', query: {} })).toBe('Pagamenti agli agenti');
     expect(linkLabel({ list: 'opportunities', query: { stage: 'open' } })).toBe('Trattative aperte');
     expect(linkLabel({ list: 'leads', query: { status: 'new' } })).toBe('Lead nuovi');
     expect(linkLabel({ list: 'subscriptions', query: { direction: 'purchased', status: 'active' } })).toBe('Abbonamenti acquistati attivi');

@@ -87,7 +87,9 @@ export interface FinanceRatio {
  * - `deadlines` ⇒ `GET /deadlines` (`/scadenze`): `view`, `kind`, `from`, `to`;
  * - `subscriptions` ⇒ `GET /subscriptions` (`/abbonamenti`): `direction`, `status`;
  * - `tax_payments` ⇒ `GET /tax-payments` (`/f24`): `status`, `source`;
- * - `commissions` ⇒ `GET /commissions` (`/provvigioni`): `status`;
+ * - `commissions` ⇒ `GET /commissions` (`/provvigioni`): `status`, `supplierId` (agente di vendita);
+ * - `commission_reviews` ⇒ `GET /commission-reviews` (`/provvigioni/da-esaminare`): `status`;
+ * - `commission_payments` ⇒ `GET /commission-payments` (`/provvigioni/pagamenti`): nessun parametro;
  * - `opportunities` ⇒ `GET /opportunities` (`/crm`): `stage`;
  * - `leads` ⇒ `GET /leads` (`/crm`): `status`.
  */
@@ -98,6 +100,8 @@ export type FinanceListTarget =
   | 'subscriptions'
   | 'tax_payments'
   | 'commissions'
+  | 'commission_reviews'
+  | 'commission_payments'
   | 'opportunities'
   | 'leads';
 
@@ -121,6 +125,12 @@ export interface FinanceLink {
  *   fatture arrivano da Fatture in Cloud, sarebbero un doppione);
  * - `TAX_PAYMENTS_DRAFTS_INCLUDED`: gli F24 in bozza con importo e scadenza contano tra le uscite;
  * - `COMMISSIONS_PAYABLE_DUE_NOW`: le provvigioni liquidabili non pagate contano in ogni finestra (dovute da oggi);
+ * - `COMMISSIONS_SAME_AS_SUMMARY`: provvigioni con la stessa lettura e la stessa regola del riepilogo per agente
+ *   (`GET /commissions/summary`): liquidabile, in attesa e residuo coincidono;
+ * - `COMMISSIONS_ACCRUED_NOT_PAYABLE`: il maturato non ancora liquidabile (per esempio su una fattura non incassata) non
+ *   è un debito da saldare e non entra nel da pagare;
+ * - `COMMISSIONS_NOT_COMPENSATED`: le somme da restituire (residuo negativo) non si sottraggono dal da pagare né si
+ *   compensano tra agenti;
  * - `NOT_VAT_SETTLEMENT`: stima, non liquidazione;
  * - `ACTIVE_SUBSCRIPTIONS`: solo abbonamenti attivi; `ANNUALIZED`: periodicità riportata all'anno (×12, ×4, ×2, ×1) e
  *   il mese come anno ÷ 12 arrotondato half-up;
@@ -144,6 +154,9 @@ export type FinanceBasisCode =
   | 'SUBSCRIPTIONS_EXCLUDED'
   | 'TAX_PAYMENTS_DRAFTS_INCLUDED'
   | 'COMMISSIONS_PAYABLE_DUE_NOW'
+  | 'COMMISSIONS_SAME_AS_SUMMARY'
+  | 'COMMISSIONS_ACCRUED_NOT_PAYABLE'
+  | 'COMMISSIONS_NOT_COMPENSATED'
   | 'NOT_VAT_SETTLEMENT'
   | 'ACTIVE_SUBSCRIPTIONS'
   | 'ANNUALIZED'
@@ -379,11 +392,68 @@ export interface FinanceCashOutlook {
   };
   /** F24 «da compilare» (bozza senza importo o senza scadenza): non sommati. */
   taxPaymentsToComplete: { count: number; link: FinanceLink };
-  /** Provvigioni liquidabili non pagate (residuo), contate in ogni finestra. */
+  /**
+   * Provvigioni liquidabili non pagate, contate in ogni finestra: sempre uguali a `commissions.toPay` (stesso numero,
+   * stesse righe), mai sommate una seconda volta.
+   */
   commissionsPayable: { amount: string; rows: number; link: FinanceLink };
   disclaimer: string;
   dataQuality: FinanceDataQuality[];
   links: { deadlines: FinanceLink; taxPayments: FinanceLink };
+  basis: FinanceBasis;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Provvigioni da pagare agli agenti di vendita
+// ---------------------------------------------------------------------------------------------------------------
+
+/**
+ * Un agente di vendita, in euro. `accrued`, `reversed`, `paid`, `payable`, `pending`, `residual`, `rows` e `anomalies`
+ * sono quelli della voce in euro di `GET /commissions/summary`; `toPay` e `toRecover` ne derivano con una regola pura
+ * (`commissionAgentDebt` di `@iconweave/core`).
+ */
+export interface FinanceCommissionAgent {
+  supplierId: string;
+  name: string;
+  accrued: string;
+  reversed: string;
+  paid: string;
+  /** Residuo delle righe liquidabili (può essere negativo). */
+  payable: string;
+  /** Maturato non ancora liquidabile. */
+  pending: string;
+  /** Maturato − stornato − pagato. */
+  residual: string;
+  /** Da pagare adesso: il liquidabile, se positivo; altrimenti zero. */
+  toPay: string;
+  /** Da farsi restituire: somme già pagate e poi stornate (zero se nessuna). */
+  toRecover: string;
+  /** Righe di maturato e, di queste, liquidabili e in attesa. */
+  rows: number;
+  payableRows: number;
+  pendingRows: number;
+  /** Righe con un'anomalia da esaminare. */
+  anomalies: number;
+  /** Righe dell'agente (`/provvigioni?agente=`). */
+  link: FinanceLink;
+}
+
+export interface FinanceCommissions {
+  /** Da pagare adesso: somma dei soli `toPay` positivi degli agenti; `rows` = righe liquidabili. Uguale a `cashOutlook.commissionsPayable`. */
+  toPay: { amount: string; rows: number; agents: number; link: FinanceLink };
+  /** Maturato non ancora pagabile: somma dei `pending`; `rows` = righe maturate non liquidabili. */
+  pending: { amount: string; rows: number; agents: number; link: FinanceLink };
+  /** Da farsi restituire: somma dei `toRecover`, voce separata, mai sottratta dal da pagare. */
+  toRecover: { amount: string; agents: number };
+  /** Agenti con maturato, liquidabile o residuo diversi da zero, i primi per da pagare (poi da restituire, poi nome). */
+  agents: FinanceCommissionAgent[];
+  /** Agenti oltre i primi mostrati, con i loro importi (già compresi nei totali). */
+  otherAgents: { count: number; toPay: string; pending: string; toRecover: string };
+  /** Esami di note di credito ancora aperti: possono cambiare il maturato. */
+  openReviews: { count: number; link: FinanceLink };
+  /** Righe con un'anomalia (in euro). */
+  anomalies: number;
+  links: { commissions: FinanceLink; payments: FinanceLink };
   basis: FinanceBasis;
 }
 
@@ -621,6 +691,8 @@ export interface FinanceDashboardResponse {
   receivables: FinanceReceivables;
   payables: FinancePayables;
   cashOutlook: FinanceCashOutlook;
+  /** Provvigioni degli agenti di vendita: da pagare, maturato non ancora pagabile, da restituire, per agente. */
+  commissions: FinanceCommissions;
   vatEstimate: FinanceVatEstimate;
   concentration: FinanceConcentration;
   recurring: FinanceRecurring;

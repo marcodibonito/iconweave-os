@@ -3,6 +3,7 @@ import type {
   CommissionKind,
   CommissionResponse,
   CommissionStatus,
+  CommissionSummaryItem,
   CommissionTotals,
 } from '@iconweave/contracts';
 import {
@@ -119,6 +120,63 @@ export function totalsOf(records: readonly CommissionRecord[]): CommissionTotals
     pending: formatCents(pending),
     residual: formatCents(accrued - reversed - paid),
   };
+}
+
+/** Voce del riepilogo per agente e valuta, con i conteggi delle righe liquidabili e in attesa (per il cruscotto). */
+export interface CommissionSummaryGroup {
+  item: CommissionSummaryItem;
+  payableRows: number;
+  pendingRows: number;
+}
+
+/** Confronto per codice dei caratteri, indipendente dalla lingua: spareggio stabile su chiavi uniche. */
+const compareText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
+/**
+ * Riepilogo per agente (e valuta): maturato, stornato, pagato, liquidabile, in attesa, residuo. Unica lettura e unica
+ * regola, condivise da `GET /commissions/summary` e dal cruscotto dell'amministrazione (`GET /finance/dashboard`),
+ * così i numeri coincidono per costruzione. Solo l'azienda indicata.
+ */
+export async function readCommissionSummary(
+  executor: Executor,
+  organizationId: string,
+  supplierId?: string,
+): Promise<CommissionSummaryGroup[]> {
+  const rows = await selectCommissions(executor).where(
+    and(
+      eq(commissions.organizationId, organizationId),
+      eq(commissions.kind, 'accrual'),
+      supplierId ? eq(commissions.supplierId, supplierId) : undefined,
+    ),
+  );
+  const groups = new Map<string, CommissionRecord[]>();
+  for (const record of rows) {
+    const key = `${record.row.supplierId}|${record.row.currency}`;
+    const list = groups.get(key) ?? [];
+    list.push(record);
+    groups.set(key, list);
+  }
+  const items = [...groups.values()].map((records) => {
+    const first = records[0] as CommissionRecord;
+    return {
+      item: {
+        supplierId: first.row.supplierId,
+        supplierName: first.supplierName,
+        currency: first.row.currency,
+        ...totalsOf(records),
+        rows: records.length,
+        anomalies: records.filter((record) => record.row.anomalyCode !== null).length,
+      },
+      payableRows: records.filter((record) => record.row.status === 'payable').length,
+      pendingRows: records.filter((record) => record.row.status === 'accrued').length,
+    };
+  });
+  // ordine totale: nome dell'agente, id, valuta (un agente può avere righe in più valute)
+  items.sort(
+    ({ item: a }, { item: b }) =>
+      a.supplierName.localeCompare(b.supplierName, 'it') || compareText(a.supplierId, b.supplierId) || compareText(a.currency, b.currency),
+  );
+  return items;
 }
 
 /** Esegue un controllo delle regole: la violazione diventa un errore di dominio con il suo codice e il campo. */

@@ -423,6 +423,37 @@ export function rankWithShares<T extends { amount: bigint }>(
 }
 
 // ---------------------------------------------------------------------------------------------------------------
+// Provvigioni da pagare
+// ---------------------------------------------------------------------------------------------------------------
+
+/** Agenti di vendita mostrati per nome nel blocco delle provvigioni; gli altri si contano. */
+export const TOP_COMMISSION_AGENTS = 10;
+
+export interface CommissionAgentTotals {
+  /** Residuo delle righe liquidabili (`payable` del riepilogo delle provvigioni). */
+  payable: bigint;
+  /** Residuo delle righe maturate non ancora liquidabili (`pending`). */
+  pending: bigint;
+  /** Maturato − stornato − pagato di tutte le righe (`residual`). */
+  residual: bigint;
+}
+
+/**
+ * Da pagare e da restituire di un agente, ricavati dai soli totali del riepilogo delle provvigioni (stessa regola,
+ * nessun secondo calcolo dalle righe). Da pagare: il liquidabile, se positivo. Da restituire: le parti negative dei tre
+ * gruppi di righe (liquidabili, in attesa, già pagate: residuo − in attesa − liquidabile), cioè somme pagate e poi
+ * stornate. Le due voci non si compensano tra loro, né con quelle di altri agenti.
+ */
+export function commissionAgentDebt(totals: CommissionAgentTotals): { toPay: bigint; toRecover: bigint } {
+  const negativePart = (value: bigint) => (value < 0n ? -value : 0n);
+  const paidRows = totals.residual - totals.pending - totals.payable;
+  return {
+    toPay: totals.payable > 0n ? totals.payable : 0n,
+    toRecover: negativePart(totals.payable) + negativePart(totals.pending) + negativePart(paidRows),
+  };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
 // Ricorrente
 // ---------------------------------------------------------------------------------------------------------------
 

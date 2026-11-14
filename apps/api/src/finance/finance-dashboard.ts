@@ -6,6 +6,8 @@ import {
   type FinanceBasis,
   type FinanceBasisCode,
   type FinanceCashOutlook,
+  type FinanceCommissionAgent,
+  type FinanceCommissions,
   type FinanceConcentration,
   type FinanceConcentrationSide,
   type FinanceDashboardResponse,
@@ -30,6 +32,7 @@ import {
   annualAmount,
   averageDaysChange,
   CASH_WINDOWS_DAYS,
+  commissionAgentDebt,
   comparablePeriod,
   evaluateFinanceSignals,
   FINANCE_CURRENCY,
@@ -52,6 +55,7 @@ import {
   quarterStatus,
   RENEWAL_WINDOWS_DAYS,
   rankWithShares,
+  TOP_COMMISSION_AGENTS,
   TOP_COUNTERPARTIES,
   TRAILING_MONTHS,
   trailingPeriod,
@@ -65,6 +69,7 @@ import type {
   FinanceFactsRange,
   FinanceOpenInstallmentFact,
 } from '@iconweave/database';
+import type { CommissionSummaryGroup } from '../commissions/commission-records.js';
 
 // Composizione della risposta del cruscotto dai fatti letti (`loadFinanceFacts`): funzione pura, senza database né
 // framework. Le regole (fasce, medie, quote, finestre, periodicità, segnali) sono in `@iconweave/core`; qui si
@@ -120,7 +125,15 @@ function basis(codes: FinanceBasisCode[], text: string, counted: number, missing
   return { codes, text, counted, missingDocuments, excluded };
 }
 
-export function composeFinanceDashboard(facts: FinanceFacts, context: FinanceDashboardContext): FinanceDashboardResponse {
+/**
+ * Compone la risposta dai fatti e dal riepilogo delle provvigioni per agente e valuta (`readCommissionSummary`, la
+ * stessa funzione di `GET /commissions/summary`, letta nella stessa transazione).
+ */
+export function composeFinanceDashboard(
+  facts: FinanceFacts,
+  context: FinanceDashboardContext,
+  commissionSummary: readonly CommissionSummaryGroup[],
+): FinanceDashboardResponse {
   const { year, today } = context;
   const currentYear = yearOf(today);
   const yearPeriod: Period = { from: `${year}-01-01`, to: `${year}-12-31` };
@@ -440,10 +453,14 @@ export function composeFinanceDashboard(facts: FinanceFacts, context: FinanceDas
   // -------------------------------------------------------------------------------------------------------------
   // 4. Cassa attesa
   // -------------------------------------------------------------------------------------------------------------
+  // -------------------------------------------------------------------------------------------------------------
+  // Provvigioni da pagare (prima della cassa: il da pagare è lo stesso numero delle uscite per provvigioni)
+  // -------------------------------------------------------------------------------------------------------------
+  const commissions = composeCommissions(commissionSummary, facts.openCommissionReviews);
+  const commissionsPayable = cents(commissions.toPay.amount);
+  const commissionRows = commissions.toPay.rows;
+
   const taxEur = facts.taxPayments.filter((fact) => isEur(fact.currency));
-  const commissionsEur = facts.commissions.filter((fact) => isEur(fact.currency));
-  const commissionsPayable = commissionsEur.reduce((sum, fact) => sum + cents(fact.residual), 0n);
-  const commissionRows = commissionsEur.reduce((n, fact) => n + fact.rows, 0);
   const sumDue = (items: FinanceOpenInstallmentFact[], period: Period) => {
     let amount = 0n;
     let count = 0;
@@ -499,7 +516,7 @@ export function composeFinanceDashboard(facts: FinanceFacts, context: FinanceDas
   const cashExclusions = new CurrencyExclusions();
   for (const fact of facts.openInstallments) cashExclusions.add(fact.currency, fact.count);
   for (const fact of facts.taxPayments) cashExclusions.add(fact.currency, fact.count);
-  for (const fact of facts.commissions) cashExclusions.add(fact.currency, fact.rows);
+  for (const group of commissionSummary) cashExclusions.add(group.item.currency, group.payableRows);
   for (const fact of facts.withoutInstallments) cashExclusions.add(fact.currency, fact.count);
   const cashExcluded: FinanceExclusion[] = [...cashExclusions.list()];
   if (taxToComplete > 0) cashExcluded.push({ code: 'TAX_PAYMENT_TO_COMPLETE', count: taxToComplete, currency: null, amount: null });
@@ -519,7 +536,7 @@ export function composeFinanceDashboard(facts: FinanceFacts, context: FinanceDas
       taxPaymentCount: taxOverdueCount,
     },
     taxPaymentsToComplete: { count: taxToComplete, link: { list: 'tax_payments', query: { status: 'draft' } } },
-    commissionsPayable: { amount: formatCents(commissionsPayable), rows: commissionRows, link: { list: 'commissions', query: { status: 'payable' } } },
+    commissionsPayable: { amount: commissions.toPay.amount, rows: commissionRows, link: commissions.toPay.link },
     disclaimer: FINANCE_CASH_DISCLAIMER,
     dataQuality: [...receivables.dataQuality, ...payables.dataQuality],
     links: {
@@ -804,6 +821,7 @@ export function composeFinanceDashboard(facts: FinanceFacts, context: FinanceDas
     receivables,
     payables,
     cashOutlook,
+    commissions,
     vatEstimate,
     concentration,
     recurring,
@@ -812,6 +830,91 @@ export function composeFinanceDashboard(facts: FinanceFacts, context: FinanceDas
     notEvaluated: evaluation.notEvaluated,
     evaluated: evaluation.evaluated,
     thresholds: financeThresholds(),
+  };
+}
+
+/**
+ * Blocco delle provvigioni dal riepilogo per agente: solo le voci in euro (le altre valute contate a parte), per ogni
+ * agente da pagare e da restituire con `commissionAgentDebt`; i totali sommano le voci degli agenti senza compensarle.
+ */
+export function composeCommissions(summary: readonly CommissionSummaryGroup[], openReviews: number): FinanceCommissions {
+  const exclusions = new CurrencyExclusions();
+  for (const group of summary) exclusions.add(group.item.currency, group.item.rows);
+  const agents = summary
+    .filter((group) => isEur(group.item.currency))
+    .map((group) => {
+      const { item } = group;
+      const debt = commissionAgentDebt({ payable: cents(item.payable), pending: cents(item.pending), residual: cents(item.residual) });
+      return {
+        debt,
+        pending: cents(item.pending),
+        response: {
+          supplierId: item.supplierId,
+          name: item.supplierName,
+          accrued: item.accrued,
+          reversed: item.reversed,
+          paid: item.paid,
+          payable: item.payable,
+          pending: item.pending,
+          residual: item.residual,
+          toPay: formatCents(debt.toPay),
+          toRecover: formatCents(debt.toRecover),
+          rows: item.rows,
+          payableRows: group.payableRows,
+          pendingRows: group.pendingRows,
+          anomalies: item.anomalies,
+          link: { list: 'commissions', query: { supplierId: item.supplierId } },
+        } satisfies FinanceCommissionAgent,
+        relevant: cents(item.accrued) !== 0n || cents(item.payable) !== 0n || cents(item.residual) !== 0n,
+      };
+    })
+    .filter((agent) => agent.relevant);
+  const sum = (list: typeof agents, pick: (agent: (typeof agents)[number]) => bigint) => list.reduce((total, agent) => total + pick(agent), 0n);
+  // ordine: da pagare, poi da restituire (decrescenti), poi nome e id
+  const ranked = [...agents].sort(
+    (a, b) =>
+      (a.debt.toPay === b.debt.toPay ? 0 : a.debt.toPay > b.debt.toPay ? -1 : 1) ||
+      (a.debt.toRecover === b.debt.toRecover ? 0 : a.debt.toRecover > b.debt.toRecover ? -1 : 1) ||
+      byName({ name: a.response.name, id: a.response.supplierId }, { name: b.response.name, id: b.response.supplierId }),
+  );
+  const shown = ranked.slice(0, TOP_COMMISSION_AGENTS);
+  const others = ranked.slice(TOP_COMMISSION_AGENTS);
+  const toPay = sum(agents, (agent) => agent.debt.toPay);
+  const pending = sum(agents, (agent) => agent.pending);
+  const toRecover = sum(agents, (agent) => agent.debt.toRecover);
+  const payableRows = agents.reduce((n, agent) => n + agent.response.payableRows, 0);
+  const pendingRows = agents.reduce((n, agent) => n + agent.response.pendingRows, 0);
+  return {
+    toPay: {
+      amount: formatCents(toPay),
+      rows: payableRows,
+      agents: agents.filter((agent) => agent.debt.toPay > 0n).length,
+      link: { list: 'commissions', query: { status: 'payable' } },
+    },
+    pending: {
+      amount: formatCents(pending),
+      rows: pendingRows,
+      agents: agents.filter((agent) => agent.pending !== 0n).length,
+      link: { list: 'commissions', query: { status: 'accrued' } },
+    },
+    toRecover: { amount: formatCents(toRecover), agents: agents.filter((agent) => agent.debt.toRecover > 0n).length },
+    agents: shown.map((agent) => agent.response),
+    otherAgents: {
+      count: others.length,
+      toPay: formatCents(sum(others, (agent) => agent.debt.toPay)),
+      pending: formatCents(sum(others, (agent) => agent.pending)),
+      toRecover: formatCents(sum(others, (agent) => agent.debt.toRecover)),
+    },
+    openReviews: { count: openReviews, link: { list: 'commission_reviews', query: { status: 'open' } } },
+    anomalies: agents.reduce((n, agent) => n + agent.response.anomalies, 0),
+    links: { commissions: { list: 'commissions', query: {} }, payments: { list: 'commission_payments', query: {} } },
+    basis: basis(
+      ['COMMISSIONS_SAME_AS_SUMMARY', 'COMMISSIONS_ACCRUED_NOT_PAYABLE', 'COMMISSIONS_NOT_COMPENSATED', 'COMMISSIONS_PAYABLE_DUE_NOW', 'EUR_ONLY'],
+      "Stessi numeri del riepilogo per agente della pagina Provvigioni. Da pagare adesso: residuo delle righe liquidabili (maturato meno stornato meno pagato), agente per agente, sommando solo i residui positivi; è lo stesso importo che la cassa attesa conta tra le uscite, dovuto da oggi. Maturato non ancora pagabile: righe maturate che non sono ancora liquidabili (per esempio su una fattura non ancora incassata per intero, o sul valore di un contratto non ancora dichiarato liquidabile): non è un debito da saldare. Da restituire: somme già pagate a un agente e poi stornate; si mostrano a parte, non si sottraggono dal da pagare e non si compensano tra agenti. Gli esami delle note di credito ancora aperti possono cambiare il maturato. Il sistema non paga: registra i pagamenti già eseguiti. Solo euro.",
+      agents.reduce((n, agent) => n + agent.response.rows, 0),
+      0,
+      exclusions.list(),
+    ),
   };
 }
 

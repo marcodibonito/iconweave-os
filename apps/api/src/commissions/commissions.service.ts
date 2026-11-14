@@ -28,14 +28,11 @@ import { CLOCK, type Clock } from '../auth/clock.js';
 import { DomainError, notFound } from '../common/domain-error.js';
 import { type Executor, isoOrNull, isUuid } from '../common/persistence.js';
 import { DatabaseService } from '../database/database.service.js';
-import { type CommissionRecord, selectCommissions, toCommissionResponse, totalsOf } from './commission-records.js';
+import { type CommissionRecord, readCommissionSummary, selectCommissions, toCommissionResponse } from './commission-records.js';
 
 const { commissions, commissionPaymentItems, commissionPayments, invoices, invoiceBalances, invoicePayments, contracts } = schema;
 
 const COMMISSION_NOT_FOUND = 'Riga di provvigione non trovata.';
-
-/** Confronto per codice dei caratteri, indipendente dalla lingua: spareggio stabile su chiavi uniche. */
-const compareText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 /**
  * Maturato e storni degli agenti di vendita: elenco, dettaglio con l'origine, riepilogo per agente, anomalie,
@@ -202,39 +199,8 @@ export class CommissionsService {
 
   /** Riepilogo per agente (e valuta): maturato, stornato, pagato, liquidabile, in attesa, residuo. */
   async summary(owner: OwnerContext, query: CommissionSummaryQuery): Promise<CommissionSummaryResponse> {
-    const rows = await selectCommissions(this.db).where(
-      and(
-        eq(commissions.organizationId, owner.organizationId),
-        eq(commissions.kind, 'accrual'),
-        query.supplierId ? eq(commissions.supplierId, query.supplierId) : undefined,
-      ),
-    );
-    const groups = new Map<string, CommissionRecord[]>();
-    for (const record of rows) {
-      const key = `${record.row.supplierId}|${record.row.currency}`;
-      const list = groups.get(key) ?? [];
-      list.push(record);
-      groups.set(key, list);
-    }
-    const items = [...groups.values()].map((records) => {
-      const first = records[0] as CommissionRecord;
-      return {
-        supplierId: first.row.supplierId,
-        supplierName: first.supplierName,
-        currency: first.row.currency,
-        ...totalsOf(records),
-        rows: records.length,
-        anomalies: records.filter((record) => record.row.anomalyCode !== null).length,
-      };
-    });
-    // ordine totale: nome dell'agente, id, valuta (un agente può avere righe in più valute)
-    items.sort(
-      (a, b) =>
-        a.supplierName.localeCompare(b.supplierName, 'it') ||
-        compareText(a.supplierId, b.supplierId) ||
-        compareText(a.currency, b.currency),
-    );
-    return { items };
+    const groups = await readCommissionSummary(this.db, owner.organizationId, query.supplierId);
+    return { items: groups.map((group) => group.item) };
   }
 
   /**

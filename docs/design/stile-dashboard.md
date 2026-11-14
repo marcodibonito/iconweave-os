@@ -13,8 +13,9 @@ incorporate). I componenti condivisi sono in `apps/web/src/components/` (`ui.tsx
 
 ## Carattere generale
 
-Interfaccia chiara: sfondo verde salvia tenue, un grande pannello quasi bianco con angoli molto ampi, schede bianche
-senza bordo con ombre morbide verdastre, molto spazio. Un solo colore d'accento, il verde di base, per ciò che è attivo
+Interfaccia chiara: un pannello grigio chiarissimo che occupa tutta la finestra, senza angoli arrotondati (decisione
+del proprietario, 14/11/2026, che sostituisce il pannello staccato dai bordi su sfondo salvia del riferimento), schede
+bianche senza bordo con ombre morbide verdastre, molto spazio. Un solo colore d'accento, il verde di base, per ciò che è attivo
 o primario; il verde molto scuro per i pulsanti scuri e il testo sulle superfici verdi. I colori di stato servono solo
 a dire uno stato (scaduto, in scadenza, pagato, incerto), mai come decorazione.
 
@@ -28,8 +29,8 @@ a dire uno stato (scaduto, in scadenza, pagato, incerto), mai come decorazione.
 | `--on-base` | `#16290f` | Testo e icone sul verde di base (mai bianco) |
 | `--tint` / `--tint-strong` | `#eef3dc` / `#e2eac6` | Tinta verde pallida dove l'immagine ha il lilla: pulsante secondario, riquadro «Nuovo», riquadri delle icone |
 | `--ink` / `--ink-hover` | `#1d3417` / `#2a4722` | Verde molto scuro al posto del blu notte dei pulsanti scuri; anche l'anello del fuoco (`--focus`) |
-| `--bg` | `#dde3cb` | Sfondo della pagina attorno al pannello |
-| `--panel` | `#f8f9f3` | Pannello grande |
+| `--bg` | `#dde3cb` | Sfondo verde salvia della sola pagina di accesso (dietro al pannello non si vede più) |
+| `--panel` | `#f5f5f5` | Pannello grande, a tutta finestra (14/11/2026; prima `#f8f9f3`); anche il fondo della pagina quando c'è il pannello |
 | `--surface` | `#ffffff` | Schede, dialoghi, campi |
 | `--surface-soft` / `--surface-hover` | `#f4f6ee` / `#eef1e5` | Righe e zone tenui, passaggio del puntatore |
 | `--field-border` | `#848e76` | Confine dei campi dei moduli e del cerchio di spunta: l'unico contorno rimasto (3,44:1 sulla scheda) |
@@ -59,18 +60,22 @@ significato almeno 3:1. Se un colore cambia, la prova lo ricontrolla.
 
 | Primo piano su sfondo | Rapporto |
 | --- | --- |
-| `--text` su scheda / pannello / tinta | 10,14 / 9,58 / 8,93 |
-| `--text-2` su scheda / pannello / tinta | 5,63 / 5,32 / 4,96 |
-| `--text-3` su scheda / pannello | 5,35 / 5,05 |
+| `--text` su scheda / pannello / tinta | 10,14 / 9,30 / 8,93 |
+| `--text-2` su scheda / pannello / tinta | 5,63 / 5,16 / 4,96 |
+| `--text-3` su scheda / pannello | 5,35 / 4,91 |
+| Collegamento `--base-strong` sul pannello | 4,93 |
 | Collegamento `--base-strong` su scheda | 5,38 |
 | `--on-base` sul verde di base | 5,43 |
 | Bianco sul verde molto scuro | 13,50 |
 | Bianco sul verde scuro / sul rosso pieno | 5,38 / 6,57 |
 | Etichette di stato (testo sul proprio sfondo) | da 5,21 (ambra) a 6,49 (informazione) |
 | Fuoco su scheda / sul verde di base | 13,50 / 4,74 |
-| Confine dei campi su scheda / pannello / zona tenue / tinta | 3,44 / 3,25 / 3,15 / 3,03 |
+| Confine dei campi su scheda / pannello / zona tenue / tinta | 3,44 / 3,15 / 3,15 / 3,03 |
 | Segni di stato su scheda (riuscito, attenzione, pericolo, in scadenza, informazione) | 3,30 / 4,01 / 5,85 / 3,78 / 4,93 |
 | **Bianco sul verde di base (non usato)** | **2,85** |
+
+Con il pannello a `#f5f5f5` (14/11/2026) tutti i rapporti sul pannello scendono di circa il 3% e restano sopra le
+soglie: nessun colore di testo o di segno è cambiato. Il più vicino alla soglia è `--text-3` sul pannello (4,91:1).
 
 Il verde di base sul bianco ha 2,85:1: per questo non si usa mai come colore di testo o come unico segno di uno stato
 sul bianco; dove compare (giorno di oggi, pulsante primario, quadratino dell'icona) è un fondo con il testo
@@ -81,10 +86,10 @@ sul bianco; dove compare (giorno di oggi, pulsante primario, quadratino dell'ico
 - Scala: tutte le misure in rem con `--scale: 0.85` (il ritocco del 13/11/2026, «tutto più piccolo del 15%», resta).
 - Raggi: `--radius-xs` 0,375rem (etichette piccole), `--radius-sm` 0,625rem (pulsanti, campi), `--radius-md`
   0,875rem (riquadri delle icone), `--radius-lg` 1,375rem (schede interne; i riquadri in alto usano 0,75 × `--radius-xl`), `--radius-xl` 1,75rem
-  (schede e dialoghi), `--radius-panel` 3,5rem (pannello grande), `--radius-pill` per pillole e indicatori.
+  (schede e dialoghi), `--radius-panel` 3,5rem (scheda della pagina di accesso; il pannello grande non ha angoli), `--radius-pill` per pillole e indicatori.
 - Ombre verdastre e morbide (colore del testo a bassa opacità): `--shadow-card` per le schede, `--shadow-raised` per
   il primo elemento «sollevato» di un elenco (come la prima riga di «Notifications» e «Today tasks» nell'immagine),
-  `--shadow-panel` per il pannello, `--shadow-button` per i pulsanti pieni.
+  `--shadow-panel` per la scheda della pagina di accesso (il pannello grande non ha ombra), `--shadow-button` per i pulsanti pieni.
 - **Niente contorni** (decisione del proprietario, 14/11/2026): nessuna superficie ha una linea attorno, né le schede,
   né i riquadri in alto (anche «Nuovo», senza tratteggio: lo riconoscono la tinta e il «+»), né gli elementi dentro le
   schede, le etichette, i pulsanti chiari, gli avvisi, i dialoghi, i menu, le celle del calendario. Una superficie si
@@ -116,8 +121,12 @@ sul bianco; dove compare (giorno di oggi, pulsante primario, quadratino dell'ico
 
 ## Struttura della pagina
 
-- **Pannello** grande e quasi bianco su sfondo salvia, con margine attorno e angoli di 3,5rem.
-- **Fascia laterale verde** a sinistra, di sole icone: forma curva ottenuta con due «cappelli» a maschera SVG sopra e
+- **Pannello** a tutta finestra (14/11/2026): fondo `--panel` `#f5f5f5`, nessun margine esterno, nessun raggio agli
+  angoli, nessuna ombra; anche il fondo della pagina prende `--panel`, così lo scorrimento elastico non mostra un altro
+  colore. Intestazione e contenuto stanno in una colonna centrata larga al massimo `--content-max` (110rem, circa
+  1.500 px, margini interni compresi): fino a circa 1.600 px di finestra occupano tutto lo spazio a destra della fascia,
+  oltre restano centrati, così i blocchi mantengono le proporzioni del riferimento e le righe non si allungano.
+- **Fascia laterale verde** attaccata al bordo sinistro, che ora è quello della finestra, di sole icone: forma curva ottenuta con due «cappelli» a maschera SVG sopra e
   sotto, ferma mentre il contenuto scorre. Mostra solo le voci del gruppo attivo; la voce attiva è un quadrato bianco
   arrotondato; i conteggi veri (approvazioni, candidati, bozze, scadenze) sono un piccolo indicatore scuro accanto
   all'icona.
@@ -128,7 +137,7 @@ sul bianco; dove compare (giorno di oggi, pulsante primario, quadratino dell'ico
   scuro (Nuovo lead).
 - Sotto: la fascia dell'arresto di emergenza quando è attivo, poi l'intestazione della pagina (sopratitolo, titolo,
   azioni) e il contenuto.
-- **Telefono (sotto 760px)**: pannello a tutta larghezza, la fascia diventa una barra verde fissa in basso con le
+- **Telefono (sotto 760px)**: pannello in colonna, la fascia diventa una barra verde fissa in basso con le
   stesse icone, l'intestazione va a capo (schede, comandi, ricerca), le tabelle diventano schede impilate, bersagli
   tattili di almeno 40px, nessuno scorrimento orizzontale a 375px.
 
