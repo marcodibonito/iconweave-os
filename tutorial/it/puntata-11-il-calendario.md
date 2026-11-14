@@ -60,6 +60,35 @@ provare sul calendario vero.
 Verifica: typecheck, build, test e test sul database, con l'esito reale.
 ```
 
+### Prompt 2 — La pagina del calendario
+
+Origine: attività ricavata dal passo 8 dell'ordine di sviluppo in `CLAUDE.md` e da `docs/design/stile-dashboard.md`.
+Eseguito da un agente con il modello Opus 5.5.
+
+```text
+Costruisci la sezione Calendario dell'interfaccia: oggi mostra "In arrivo".
+
+Contesto: l'API espone lo stato del collegamento, le sincronizzazioni e, per ogni scadenza, se il suo evento è
+scritto, da scrivere, in esito incerto, ripristinato dopo una modifica a mano oppure in errore. La pagina mostra solo
+le scadenze del sistema: gli appuntamenti personali non vengono letti.
+
+Cosa fare:
+1. `/calendario`: vista del mese con le scadenze aperte giorno per giorno, lette dallo scadenzario; ogni scadenza
+   porta alla sua scheda e mostra lo stato del suo evento.
+2. Sincronizzazione: pulsante per sincronizzare ora, registro delle esecuzioni con esito, conteggi e avvisi.
+3. Stato del collegamento, detto in modo onesto: credenziali non configurate, permessi non concessi con l'elenco
+   esatto di ciò che va concesso e il rimando alla pagina degli agenti, arresto di emergenza, pronto.
+4. Ciò che chiede attenzione, in evidenza: eventi in esito incerto, con il rimando all'azione nel registro; eventi
+   modificati a mano in Google e ripristinati; errori.
+5. Home e menu: la voce Calendario non è più "In arrivo".
+
+Vincoli: fa fede lo scadenzario, e la pagina lo dice: per cambiare una scadenza si agisce nel sistema, non in Google;
+nessun dato inventato; mai credenziali né l'identificativo vero del calendario; testi in italiano; nessuna libreria
+nuova; non toccare API, worker né database: se manca qualcosa, segnalalo.
+
+Verifica: typecheck, build e test; prova nel browser su un database usa e getta, con il calendario finto.
+```
+
 ## Scaletta
 
 Da scrivere a puntata conclusa.

@@ -59,6 +59,35 @@ real calendar.
 Verification: typecheck, build, tests and database tests, with the real outcome.
 ```
 
+### Prompt 2 — The calendar page
+
+Origin: task derived from step 8 of the development order in `CLAUDE.md` and from `docs/design/stile-dashboard.md`.
+Carried out by an agent running the Opus 5.5 model.
+
+```text
+Build the Calendar section of the interface: today it shows "Coming soon".
+
+Context: the API exposes the connection status, the synchronisations and, for every deadline, whether its event is
+written, to be written, in an uncertain outcome, restored after a manual change, or in error. The page shows only the
+system's deadlines: personal appointments are not read.
+
+What to do:
+1. `/calendario`: a month view with open deadlines day by day, read from the deadline list; every deadline leads to
+   its record and shows the state of its event.
+2. Synchronisation: a button to synchronise now, the log of runs with outcome, counts and warnings.
+3. Connection status, stated honestly: credentials not configured, permissions not granted with the exact list of
+   what must be granted and a link to the agents page, emergency stop, ready.
+4. What needs attention, highlighted: events in an uncertain outcome, with a link to the action in the ledger;
+   events changed by hand in Google and restored; errors.
+5. Home and menu: the Calendar entry is no longer "Coming soon".
+
+Constraints: the deadline list is authoritative, and the page says so: to change a deadline you act in the system,
+not in Google; no invented data; never credentials nor the real calendar identifier; Italian texts; no new library;
+do not touch the API, the worker or the database: if something is missing, report it.
+
+Verification: typecheck, build and tests; try it in the browser on a throwaway database, with the fake calendar.
+```
+
 ## Outline
 
 To be written when the episode is complete.
