@@ -1,6 +1,6 @@
 # Episode 11 — The calendar: the first write
 
-Planned length: about 10 minutes. **In progress**: the outline and the full script are written when the work is done.
+Planned length: about 10 minutes.
 
 ## Goal
 
@@ -90,8 +90,91 @@ Verification: typecheck, build and tests; try it in the browser on a throwaway d
 
 ## Outline
 
-To be written when the episode is complete.
+| Time | What to show | Point to make |
+| --- | --- | --- |
+| 0:00–0:50 | Title, the Calendar page with "Coming soon" | For the first time the system writes outside |
+| 0:50–2:10 | The four questions and the answers | Dedicated calendar, one direction, delegation with no guests |
+| 2:10–3:30 | Prompt 1, the technical decisions | Reading can be wrong, writing can do damage |
+| 3:30–5:00 | The identifier derived from the deadline, the test of the job delivered twice | Retrying cannot create two events |
+| 5:00–6:40 | The timeout-after-sending test: uncertain outcome, then the read | No retry: verify, with proof |
+| 6:40–7:30 | An event moved by hand in Google, the emergency stop halfway | The deadline list is authoritative |
+| 7:30–9:10 | Prompt 2: month view, "To look at", synchronisations | The page tells the true state of every event |
+| 9:10–10:00 | The assumptions to try on the real calendar, what comes next | Eight steps closed, three services connected |
 
 ## Full script
 
-To be written when the episode is complete.
+**Opening (0:00–0:50)**
+
+Hi, welcome back. So far the system has only read: invoices, the mailbox. Today it writes. Open deadlines become
+events on a Google calendar. It sounds small, but it is the most delicate step of the series: when you read, the
+worst that can happen is wrong data. When you write, you can do the same thing twice, or not know whether you did it.
+
+**Four questions (0:50–2:10)**
+
+As always, decisions first. Which calendar? A dedicated one, created by the system: so the permission I give Google
+only covers that calendar, not my appointments. Which direction? Only from the system to the calendar: the deadline
+list is authoritative. Who writes? The administrative agent, under a delegation for events with no guests. And my
+appointments? It does not read them.
+
+An event with guests is an outbound communication: it requires my consent, and for now it does not start at all.
+
+**The prompt (2:10–3:30)**
+
+In the first prompt the technical decisions are all about failures. Every write is an action: the Governor evaluates
+it, the Tool Gateway reserves it in the ledger, then calls the service with no open transaction, then records the
+outcome. And the constraints ask for precise tests: timeout after sending, lost response, job delivered twice,
+emergency stop halfway.
+
+We described these tests in episode seven. Today they are really needed.
+
+**An identifier that does not repeat (3:30–5:00)**
+
+First mechanism. The event identifier is not chosen by Google: the system computes it, from the deadline. Same
+deadline, same identifier. If for any reason the creation starts twice, the second one finds the event already
+there.
+
+Look at the test: the same job delivered twice, in parallel. In the end the fake calendar holds one event, and the
+ledger one action.
+
+**I do not know whether it happened (5:00–6:40)**
+
+Second mechanism, the most important. I send the request, and the response does not arrive. Was the event created or
+not? I do not know. And the temptation is to retry.
+
+The system does not retry. The action goes into an uncertain outcome and that deadline stays put. At the next
+synchronisation the system reads the event by identifier. It is there: it records the proof and closes the action as
+successful. It is not there: it records that, and only then opens a new one. In no case does it invent a different
+key to get around the block.
+
+Read to know, instead of rewriting to be safe.
+
+**The deadline list is authoritative (6:40–7:30)**
+
+I move an event by hand in Google. At the next synchronisation it goes back to its day, and the page tells me: moved
+by hand, restored. To change a deadline you act in the system.
+
+And the emergency stop: I press it halfway through a synchronisation. The Governor denies the next action, the
+synchronisation stops and says so.
+
+**The page (7:30–9:10)**
+
+The second prompt builds the page. The month view, with deadlines day by day. Every deadline tells the state of its
+event: on the calendar, to be written, restored, error.
+
+At the top there is "To look at". This is an uncertain outcome: it explains that the system does not retry, and takes
+me to the action in the ledger. After the next synchronisation it disappears: one uncertain outcome cleared.
+
+Then the synchronisations, with counts and warnings in words. And the connection status: which permissions are
+missing, operation by operation, and where to grant them.
+
+One detail: this deadline falls on 25 October, the day the clocks change. It is in the right column. There is a test
+just for that, because one day too many or too few is a classic here.
+
+**Closing (9:10–10:00)**
+
+Today too I say it: no real calendar has been touched. The code makes four assumptions about how Google behaves,
+written in the decision log, and they must be tried. I will run the first real synchronisation myself, after the
+consent and the delegation.
+
+With this episode the eight steps of the accounting area are closed: records, contracts, deadlines, invoices,
+commissions, mailbox and calendar. In the next ones we go back to governance: the approval engine. See you soon.

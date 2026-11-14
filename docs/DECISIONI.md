@@ -297,6 +297,18 @@ Verifica sulla documentazione (14/11/2026, non provata sul calendario vero): l'i
 caratteri base32hex (a–v, 0–9), da 5 a 1024, unico per calendario; negli eventi di giornata intera la data di fine è
 esclusa; senza invitati non partono notifiche; `events.insert` accetta `calendar.app.created`.
 
+Assunzioni sul comportamento di Google Calendar, da provare sul calendario vero (migrazione 0011):
+
+- un identificativo di evento cancellato resta occupato (una nuova creazione risponde 409);
+- un evento cancellato si ripristina con un aggiornamento che lo riporta a confermato;
+- la descrizione torna identica a com'è stata scritta, cosa su cui si regge il riconoscimento delle modifiche manuali;
+- il solo permesso `calendar.app.created` basta a creare il calendario dedicato.
+
+Scelte tecniche da confermare con il proprietario: al massimo 100 scritture per esecuzione, con ripresa automatica; le
+scadenze chiuse o annullate perdono l'evento; il Tool Gateway ora riporta il codice dell'errore anche per le azioni
+fallite, per distinguere un limite di utilizzo da un identificativo occupato; le credenziali restano uniche per il
+worker (da rivedere prima del SaaS, come per Fatture in Cloud e posta).
+
 ## Stato al 12 novembre 2026
 
 - **Sviluppo ripartito da zero** (decisione del 12/11/2026): non esiste ancora codice del nuovo progetto. Nessuno

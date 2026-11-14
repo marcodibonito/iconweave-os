@@ -1,6 +1,6 @@
 # Puntata 11 — Il calendario: la prima scrittura
 
-Durata prevista: circa 10 minuti. **In lavorazione**: scaletta e testo completo si scrivono a lavoro finito.
+Durata prevista: circa 10 minuti.
 
 ## Obiettivo
 
@@ -91,8 +91,90 @@ Verifica: typecheck, build e test; prova nel browser su un database usa e getta,
 
 ## Scaletta
 
-Da scrivere a puntata conclusa.
+| Tempo | Cosa mostrare | Punto da dire |
+| --- | --- | --- |
+| 0:00–0:50 | Titolo, la pagina Calendario con "In arrivo" | Per la prima volta il sistema scrive fuori |
+| 0:50–2:10 | Le quattro domande e le risposte | Calendario dedicato, un solo verso, delega senza invitati |
+| 2:10–3:30 | Prompt 1, le decisioni tecniche | Leggere può sbagliare, scrivere può fare danni |
+| 3:30–5:00 | L'identificativo che nasce dalla scadenza, la prova del lavoro consegnato due volte | Riprovare non può creare due eventi |
+| 5:00–6:40 | La prova del timeout dopo l'invio: esito incerto, poi la lettura | Non si riprova: si verifica, con una prova |
+| 6:40–7:30 | Un evento spostato a mano in Google, l'arresto di emergenza a metà | Fa fede lo scadenzario |
+| 7:30–9:10 | Prompt 2: vista del mese, "Da guardare", sincronizzazioni | La pagina dice lo stato vero di ogni evento |
+| 9:10–10:00 | Le assunzioni da provare sul calendario vero, cosa viene dopo | Otto passi chiusi, tre servizi collegati |
 
 ## Testo completo
 
-Da scrivere a puntata conclusa.
+**Apertura (0:00–0:50)**
+
+Ciao, bentornato. Finora il sistema ha solo letto: le fatture, la posta. Oggi scrive. Le scadenze aperte diventano
+eventi su un calendario di Google. Sembra poco, ma è il passaggio più delicato della serie: quando leggi, il peggio
+che può succedere è un dato sbagliato. Quando scrivi, puoi fare la stessa cosa due volte, o non sapere se l'hai fatta.
+
+**Quattro domande (0:50–2:10)**
+
+Come sempre, prima le decisioni. Su quale calendario? Uno dedicato, creato dal sistema: così il permesso che do a
+Google vale solo per quel calendario, non per i miei appuntamenti. In che verso? Solo dal sistema al calendario: fa
+fede lo scadenzario. Chi scrive? L'agente amministrativo, con una delega per eventi senza invitati. E i miei
+appuntamenti? Non li legge.
+
+Un evento con invitati è una comunicazione verso l'esterno: richiede il mio consenso, e per ora non parte affatto.
+
+**Il prompt (2:10–3:30)**
+
+Nel primo prompt le decisioni tecniche sono tutte sui guasti. Ogni scrittura è un'azione: il Governor la valuta, il
+Tool Gateway la prenota nel registro, poi chiama il servizio senza tenere aperta nessuna transazione, poi registra
+l'esito. E i vincoli chiedono prove precise: timeout dopo l'invio, risposta persa, lavoro consegnato due volte,
+arresto di emergenza a metà.
+
+Queste prove le avevamo descritte nella puntata sette. Oggi servono davvero.
+
+**Un identificativo che non si ripete (3:30–5:00)**
+
+Primo meccanismo. L'identificativo dell'evento non lo sceglie Google: lo calcola il sistema, a partire dalla scadenza.
+Stessa scadenza, stesso identificativo. Se per qualunque motivo la creazione parte due volte, la seconda trova
+l'evento già lì.
+
+Guarda la prova: lo stesso lavoro consegnato due volte, in parallelo. Alla fine sul calendario finto c'è un evento
+solo, e nel registro un'azione sola.
+
+**Non so se è successo (5:00–6:40)**
+
+Secondo meccanismo, il più importante. Mando la richiesta, e la risposta non arriva. L'evento è stato creato oppure
+no? Non lo so. E la tentazione è riprovare.
+
+Il sistema non riprova. L'azione va in esito incerto e quella scadenza resta ferma. Alla sincronizzazione dopo, il
+sistema legge l'evento per identificativo. C'è: registra la prova e chiude l'azione come riuscita. Non c'è: registra
+che non c'è, e solo allora ne apre una nuova. In nessun caso inventa una chiave diversa per aggirare il blocco.
+
+Leggere per sapere, invece di riscrivere per sicurezza.
+
+**Fa fede lo scadenzario (6:40–7:30)**
+
+Sposto a mano un evento in Google. Alla sincronizzazione successiva torna al suo giorno, e la pagina me lo segnala:
+spostato a mano, ripristinato. Per cambiare una scadenza si agisce nel sistema.
+
+E l'arresto di emergenza: lo premo a metà sincronizzazione. Il Governor nega la prossima azione, la sincronizzazione
+si ferma e lo dice.
+
+**La pagina (7:30–9:10)**
+
+Il secondo prompt costruisce la pagina. La vista del mese, con le scadenze giorno per giorno. Ogni scadenza dice lo
+stato del suo evento: sul calendario, da scrivere, ripristinato, errore.
+
+In alto c'è "Da guardare". Questo è un esito incerto: mi spiega che il sistema non riprova, e mi porta all'azione nel
+registro. Dopo la sincronizzazione successiva sparisce: un esito incerto chiarito.
+
+Poi le sincronizzazioni, con i conteggi e gli avvisi in parole. E lo stato del collegamento: quali permessi mancano,
+operazione per operazione, e dove concederli.
+
+Un dettaglio: questa scadenza cade il 25 ottobre, il giorno del cambio d'ora. È nella colonna giusta. C'è una prova
+apposta, perché un giorno di troppo o di meno qui è un classico.
+
+**Chiusura (9:10–10:00)**
+
+Anche oggi lo dico: nessun calendario vero è stato toccato. Il codice fa quattro assunzioni sul comportamento di
+Google, scritte nel registro delle decisioni, e vanno provate. La prima sincronizzazione reale la faccio io, dopo il
+consenso e la delega.
+
+Con questa puntata gli otto passi dell'area contabile sono chiusi: anagrafiche, contratti, scadenze, fatture,
+provvigioni, posta e calendario. Nelle prossime torniamo al governo: il motore delle approvazioni. A presto.
