@@ -79,6 +79,11 @@ const GRAPHIC_PAIRS: ReadonlyArray<[string, string]> = [
   ['info-mark', 'surface'],
   ['danger-mark', 'danger-bg'],
   ['orange-mark', 'orange-bg'],
+  // confine dei campi dei moduli, l'unico contorno rimasto (14/11/2026)
+  ['field-border', 'surface'],
+  ['field-border', 'panel'],
+  ['field-border', 'surface-soft'],
+  ['field-border', 'tint'],
 ];
 
 describe('tavolozza (globals.css)', () => {

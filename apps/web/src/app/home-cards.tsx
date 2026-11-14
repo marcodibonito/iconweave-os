@@ -106,7 +106,7 @@ function NewTile() {
     <details className="home-new">
       <summary className="home-new-face">
         <span className="home-new-plus" aria-hidden="true">
-          <PlusIcon size={20} />
+          <PlusIcon size={15} />
         </span>
         <span className="home-new-label">Nuovo</span>
       </summary>

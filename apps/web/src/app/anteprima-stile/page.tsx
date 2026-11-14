@@ -82,7 +82,7 @@ export default function StylePreviewPage() {
           <div className="home-tiles">
             <details className="home-new">
               <summary className="home-new-face">
-                <span className="home-new-plus" aria-hidden="true"><PlusIcon size={20} /></span>
+                <span className="home-new-plus" aria-hidden="true"><PlusIcon size={15} /></span>
                 <span className="home-new-label">Nuovo</span>
               </summary>
               <ul className="home-new-menu" aria-label="Inserisci">

@@ -32,7 +32,8 @@ a dire uno stato (scaduto, in scadenza, pagato, incerto), mai come decorazione.
 | `--panel` | `#f8f9f3` | Pannello grande |
 | `--surface` | `#ffffff` | Schede, dialoghi, campi |
 | `--surface-soft` / `--surface-hover` | `#f4f6ee` / `#eef1e5` | Righe e zone tenui, passaggio del puntatore |
-| `--border` / `--border-strong` / `--divider` | `#e3e8d6` / `#cfd7bd` / `#edf0e5` | Bordi dei campi, separatori delle righe |
+| `--field-border` | `#848e76` | Confine dei campi dei moduli e del cerchio di spunta: l'unico contorno rimasto (3,44:1 sulla scheda) |
+| `--separator` / `--divider` | `#cfd7bd` / `#edf0e5` | Linee di guida e tratteggi dell'agenda / separatori tra le righe di tabelle ed elenchi |
 | `--text` | `#294922` | Testo principale e titoli |
 | `--text-2` | `#5f6b58` | Testo secondario |
 | `--text-3` | `#646e5c` | Etichette e note |
@@ -67,6 +68,7 @@ significato almeno 3:1. Se un colore cambia, la prova lo ricontrolla.
 | Bianco sul verde scuro / sul rosso pieno | 5,38 / 6,57 |
 | Etichette di stato (testo sul proprio sfondo) | da 5,21 (ambra) a 6,49 (informazione) |
 | Fuoco su scheda / sul verde di base | 13,50 / 4,74 |
+| Confine dei campi su scheda / pannello / zona tenue / tinta | 3,44 / 3,25 / 3,15 / 3,03 |
 | Segni di stato su scheda (riuscito, attenzione, pericolo, in scadenza, informazione) | 3,30 / 4,01 / 5,85 / 3,78 / 4,93 |
 | **Bianco sul verde di base (non usato)** | **2,85** |
 
@@ -78,13 +80,27 @@ sul bianco; dove compare (giorno di oggi, pulsante primario, quadratino dell'ico
 
 - Scala: tutte le misure in rem con `--scale: 0.85` (il ritocco del 13/11/2026, «tutto più piccolo del 15%», resta).
 - Raggi: `--radius-xs` 0,375rem (etichette piccole), `--radius-sm` 0,625rem (pulsanti, campi), `--radius-md`
-  0,875rem (riquadri delle icone), `--radius-lg` 1,375rem (schede interne, riquadri in alto), `--radius-xl` 1,75rem
+  0,875rem (riquadri delle icone), `--radius-lg` 1,375rem (schede interne; i riquadri in alto usano 0,75 × `--radius-xl`), `--radius-xl` 1,75rem
   (schede e dialoghi), `--radius-panel` 3,5rem (pannello grande), `--radius-pill` per pillole e indicatori.
 - Ombre verdastre e morbide (colore del testo a bassa opacità): `--shadow-card` per le schede, `--shadow-raised` per
   il primo elemento «sollevato» di un elenco (come la prima riga di «Notifications» e «Today tasks» nell'immagine),
   `--shadow-panel` per il pannello, `--shadow-button` per i pulsanti pieni.
-- Schede bianche senza bordo; righe separate da `--divider`; etichette di stato a pillola con fondo tenue e senza
-  bordo.
+- **Niente contorni** (decisione del proprietario, 14/11/2026): nessuna superficie ha una linea attorno, né le schede,
+  né i riquadri in alto (anche «Nuovo», senza tratteggio: lo riconoscono la tinta e il «+»), né gli elementi dentro le
+  schede, le etichette, i pulsanti chiari, gli avvisi, i dialoghi, i menu, le celle del calendario. Una superficie si
+  stacca solo con il fondo e l'ombra: bianca con `--shadow-card` sul pannello; dentro una scheda bianca usa
+  `--surface-soft` (voci di «Da guardare» e del CRM, riquadri dei conteggi, versioni, righe da scegliere, testo JSON);
+  una scelta attiva usa `--tint-strong` (filtri, opzioni, righe scelte) o, nei conteggi dello scadenzario, il bianco con
+  `--shadow-raised` e la barra colorata più larga; il giorno di oggi nel calendario è in `--tint`; una funzione
+  sospesa è in `--neutral-bg`; un avviso grave (arresto di emergenza, azioni da chiarire, «Da guardare» del
+  calendario) ha il fondo rosso tenue o una barra rossa a sinistra al posto del contorno rosso.
+- **Linee che restano**, perché senza non si usa o non si legge: il confine dei campi (`input`, `select`, `textarea`,
+  ricerca in alto e cerchio di spunta) in `--field-border`, almeno 3:1; lo stato di errore dei campi (rosso, con
+  anello di 1px); l'anello del fuoco da tastiera; i separatori tra le righe di tabelle, elenchi e dati
+  (`--divider`), il tratteggio che separa i giorni dell'agenda e la linea di rientro dei campi annidati di
+  un'approvazione (`--separator`); le barre colorate a sinistra che dicono uno stato o un tipo (agenda, scadenze del
+  calendario, citazioni, conteggi dello scadenzario).
+- Etichette di stato a pillola con fondo tenue.
 - Pulsanti: primario verde di base con testo `--on-base`; scuro (`ui-button-dark`) verde molto scuro con testo bianco;
   secondario in tinta pallida; fantasma; pericolo rosso pieno.
 - Icone lineari a tratto sottile; ogni icona che fa da comando ha un nome accessibile e un suggerimento (`title`).
@@ -115,6 +131,13 @@ sul bianco; dove compare (giorno di oggi, pulsante primario, quadratino dell'ico
 | Saluto su due righe e frase | «Buongiorno/Buonasera, {nome}!» / «Che cosa c'è da fare oggi?» e una frase vera sull'azienda | Nome e azienda da `/me` |
 | Riquadro «+» | «Nuovo»: apre l'elenco delle pagine di inserimento che esistono già | Nessun dato |
 | Tre riquadri con illustrazione | Scadenze, Fatture, CRM con un numero vero ciascuno | Riepilogo delle scadenze, fatture emesse da incassare, lead e trattative |
+
+I quattro riquadri in alto sono quadrati di lato fisso `--home-tile` (14/11/2026, «più piccoli del 25%»): 10,625rem
+(144,5 px) da 1280 px in su, 10,3125rem (140 px) negli schermi medi, 9,3125rem (127 px) sul telefono, con spazio
+`--home-tile-gap` tra loro; illustrazione, spaziature interne, raggio e «+» scalati di 0,75. Stanno a destra della
+prima riga e il saluto prende lo spazio che resta (la frase resta entro 34rem); sotto 1280 px vanno a capo sotto il
+saluto, sul telefono due per riga. Il dato sotto il titolo resta a 12 px (il minimo) e, se non entra in due righe, si
+tronca con i puntini.
 | Notifications | «Da guardare»: approvazioni in attesa, azioni incerte, candidati dalla posta, bozze F24, calendario, provvigioni da esaminare | Conteggi dell'API |
 | Assignments | CRM: fino a due trattative o lead, conteggi, pulsante largo «Nuovo lead» | `/opportunities`, `/leads` |
 | Calendario | Mese, settimana con frecce, prossime scadenze raggruppate per giorno | Scadenze aperte |
