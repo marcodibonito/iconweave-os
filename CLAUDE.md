@@ -306,8 +306,23 @@ automatico, stato onesto del collegamento con operazioni, livello e risorsa da c
 dettaglio con conteggi e avvisi) e `/calendario/scadenze/{id}` (evento atteso, ultimo stato scritto, azione nel
 registro, modifica manuale, errore). Etichette in `apps/web/src/lib/calendar-labels.ts`, vista del mese in
 `calendar-view.ts`; la Home ha il rimando al calendario e il numero di eventi da guardare.
-Prove: 897 senza database (core 123, governor 87, contratti 77, integrations 76, API 47, worker 24, interfaccia 463),
-677 su PostgreSQL reale (database 225, integrations 85, API 263, worker 104). Tutto il resto indicato qui
+Cruscotto dell'amministrazione (numeri e API; l'interfaccia non c'è ancora): regole pure in
+`packages/core/src/finance-rules.ts` (fasce dello scaduto 1–30/31–60/61–90/oltre 90 giorni, il giorno della scadenza
+non è scaduto; media dei giorni ponderata per importo con almeno `MIN_PAID_INSTALLMENTS_FOR_AVERAGE` = 5 rate, altrimenti
+null `INSUFFICIENT_DATA`; variazioni e quote con una cifra decimale half-up, null `NON_POSITIVE_BASE` su base zero o
+negativa; periodicità riportate all'anno e mese = anno ÷ 12; finestre da oggi compreso; segnali con le soglie proposte
+in `FINANCE_SIGNAL_THRESHOLDS`, confronti stretti sui valori esatti, mai su dati insufficienti: `notEvaluated` con il
+motivo). Lettura in `packages/database/src/finance-dashboard.ts` (`loadFinanceFacts`: dieci letture aggregate in una
+transazione `repeatable read, read only`, nessuna migrazione) e composizione pura in
+`apps/api/src/finance/finance-dashboard.ts`. API: `GET /finance/dashboard?year=AAAA` (anno facoltativo, predefinito
+quello in corso a Roma, 2000–2099, altrimenti 400 con `field`), nove blocchi (`trend`, `receivables`, `payables`,
+`cashOutlook`, `vatEstimate`, `concentration`, `recurring`, `pipeline`, `signals` con `notEvaluated` ed `evaluated`),
+ognuno con `basis` (codici, testo, contati, esclusi); tipi in `packages/contracts/src/finance.ts`. Solo euro (le altre
+valute contate a parte), imponibile per data del documento con le note di credito sottratte, rate valide, documenti
+non più presenti contati come nell'elenco, IVA dichiarata stima e cassa dichiarata non saldo di banca; i rimandi
+(`FinanceLink`) portano agli elenchi esistenti con i parametri che ritrovano il numero.
+Prove: 941 senza database (core 159, governor 87, contratti 80, integrations 76, API 52, worker 24, interfaccia 463),
+701 su PostgreSQL reale (database 227, integrations 85, API 285, worker 104). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

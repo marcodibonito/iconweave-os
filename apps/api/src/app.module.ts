@@ -7,6 +7,7 @@ import { CommissionsModule } from './commissions/commissions.module.js';
 import { ContractsModule } from './contracts/contracts.module.js';
 import { CoreModule, type CoreOptions } from './core.module.js';
 import { DeadlinesModule } from './deadlines/deadlines.module.js';
+import { FinanceModule } from './finance/finance.module.js';
 import { GovernanceModule } from './governance/governance.module.js';
 import { HealthController } from './health/health.controller.js';
 import { HealthService } from './health/health.service.js';
@@ -44,6 +45,7 @@ export class AppModule {
         CalendarModule,
         InvoicesModule,
         CommissionsModule,
+        FinanceModule,
       ],
       controllers: [HealthController, AuthController, MeController],
       providers: [HealthService],
