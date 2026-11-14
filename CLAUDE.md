@@ -43,7 +43,7 @@ L'interfaccia legge dal `.env` della radice solo `PORT` e `API_URL` (mai i
 segreti) e, se l'API non risponde, mostra "Servizio non raggiungibile" invece di un errore. L'interfaccia ha lo stile
 dell'immagine di riferimento: variabili e componenti condivisi in `apps/web/src/components/` e `globals.css`,
 struttura con barra laterale (voci in tre gruppi: Giornata, Anagrafiche e vendite, Amministrazione), intestazione e
-barra in basso, sezione Calendario con stato vuoto "In arrivo", e la pagina `/anteprima-stile` (solo in sviluppo, dati dimostrativi) per confrontare lo
+barra in basso, e la pagina `/anteprima-stile` (solo in sviluppo, dati dimostrativi) per confrontare lo
 stile con il riferimento. Anagrafiche e CRM hanno le loro pagine: `/clienti` (elenco con ricerca, filtro e pagine,
 scheda con referenti e trattative, inserimento e modifica), `/fornitori` (con gli agenti di vendita distinti) e
 `/crm` (lead: qualifica, scarto con motivo, conversione; trattative: offerte a versioni, stato dell'offerta secondo
@@ -164,7 +164,7 @@ semplice (`components/mail-text.tsx`, provato con markup e indirizzi web). Le pa
 dato), filtro per origine, provenienza (data di lettura, allegato, impronta abbreviata, messaggio), nessun pagamento
 su una bozza.
 Calendario delle scadenze (passo 8, prima scrittura su un servizio esterno; codice pronto, mai provato sul calendario
-vero; solo backend, l'interfaccia manca): ogni scadenza aperta è un evento di giornata intera su un calendario
+vero): ogni scadenza aperta è un evento di giornata intera su un calendario
 dedicato creato dall'app (permesso `calendar.app.created`, mai gli appuntamenti personali), in un solo verso: lo
 scadenzario fa fede, spostamenti, modifiche e cancellazioni fatte a mano si ripristinano e si segnalano, la scadenza
 chiusa o annullata annulla l'evento. Operazioni nel registro: `calendar.events.list` e `calendar.event.get` (L0),
@@ -187,7 +187,16 @@ aziende che ne hanno chiesta almeno una. La migrazione 0011 toglie `deadlines.ca
 transazione della riga), `GET /calendar/connection`, `GET /calendar/sync-runs`, `GET /calendar/sync-runs/{id}`,
 `GET /calendar/deadlines` (stato per scadenza: `synced`, `to_write`, `uncertain`, `restored`, `error`),
 `GET /calendar/deadlines/{deadlineId}`. `pnpm calendar:setup` fa il consenso e crea il calendario.
-Prove: 661 senza database (core 123, governor 61, contratti 67, integrations 72, API 47, worker 21, interfaccia 270),
+Interfaccia del calendario: `/calendario` (vista del mese da lunedì, mese in `?mese=AAAA-MM`, scadenze aperte dello
+scadenzario per giorno con tipo, titolo verso il record d'origine e stato dell'evento dall'API, numero del giorno verso
+`/scadenze` filtrato; elenco del mese sotto, per gli schermi stretti; avviso che fa fede lo scadenzario; «Da guardare»
+con esiti incerti, modifiche fatte a mano e ripristinate, errori in parole; stato del collegamento con conteggi per
+stato), `/calendario/sincronizzazioni` («Sincronizza ora» spento mentre una è in coda o in corso, aggiornamento
+automatico, stato onesto del collegamento con operazioni, livello e risorsa da concedere, registro con filtro e
+dettaglio con conteggi e avvisi) e `/calendario/scadenze/{id}` (evento atteso, ultimo stato scritto, azione nel
+registro, modifica manuale, errore). Etichette in `apps/web/src/lib/calendar-labels.ts`, vista del mese in
+`calendar-view.ts`; la Home ha il rimando al calendario e il numero di eventi da guardare.
+Prove: 686 senza database (core 123, governor 61, contratti 67, integrations 72, API 47, worker 21, interfaccia 295),
 520 su PostgreSQL reale (database 190, integrations 43, API 206, worker 81). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di

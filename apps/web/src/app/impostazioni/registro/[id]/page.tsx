@@ -46,7 +46,10 @@ export default async function LedgerEntryPage({ params }: { params: Promise<{ id
     >
       <Notice tone={entry.status === 'UNKNOWN' ? 'error' : 'info'}>
         {LEDGER_STATUS[entry.status].text}
-        {uncertain && ' La riconciliazione manuale con prova non è ancora disponibile.'}
+        {uncertain &&
+          (entry.operationType.startsWith('calendar.')
+            ? ' Per gli eventi del calendario il sistema non riprova: alla prossima sincronizzazione legge l’evento, che fa da prova, e chiude l’esito.'
+            : ' La riconciliazione manuale con prova non è ancora disponibile.')}
       </Notice>
       <div className="grid">
         <Card title="Azione" className="span-7">
