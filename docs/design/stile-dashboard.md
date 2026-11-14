@@ -1,67 +1,174 @@
 # Stile della dashboard
 
-Decisione del proprietario (13 novembre 2026): lo stile della dashboard deve essere uguale all'immagine di
-riferimento, `docs/design/riferimento-dashboard.webp`. L'immagine fa fede per l'aspetto; questo documento ne ricava
-le regole. I contenuti dell'immagine (lezioni, playlist, abitudini) sono di un'altra applicazione e non si copiano:
-si copia lo stile.
+Decisione del proprietario (14 novembre 2026, in `docs/DECISIONI.md`): l'interfaccia deve essere il più possibile
+uguale all'immagine di riferimento `docs/design/riferimento-dashboard-chiaro.png`, con il verde `#84a51c` al posto del
+viola dell'immagine e `#294922` come colore primario dei testi. Sostituisce lo stile scuro e viola del 13/11/2026
+(`riferimento-dashboard.webp`, che resta nel repository come storia). L'immagine fa fede per l'aspetto; questo
+documento ne ricava le regole e dice che cosa non si è riprodotto. I contenuti dell'immagine (riunioni, compiti,
+abbonamento premium) sono di un'altra applicazione: si copia lo stile, i blocchi si riempiono con dati veri.
+
+Tutti i colori, i raggi, le ombre e le misure stanno come variabili in `:root` di `apps/web/src/app/globals.css`; fuori
+da `:root` il foglio di stile usa solo variabili (lo controlla `apps/web/src/app/palette.test.ts`, salvo le icone SVG
+incorporate). I componenti condivisi sono in `apps/web/src/components/` (`ui.tsx`, `shell.tsx`, `icons.tsx`).
 
 ## Carattere generale
 
-Interfaccia scura, viola, con schede semitrasparenti su uno sfondo sfumato. Angoli molto arrotondati, bordi sottili,
-molto spazio. Un solo colore d'accento, il viola, usato per ciò che è attivo o primario.
+Interfaccia chiara: sfondo verde salvia tenue, un grande pannello quasi bianco con angoli molto ampi, schede bianche
+senza bordo con ombre morbide verdastre, molto spazio. Un solo colore d'accento, il verde di base, per ciò che è attivo
+o primario; il verde molto scuro per i pulsanti scuri e il testo sulle superfici verdi. I colori di stato servono solo
+a dire uno stato (scaduto, in scadenza, pagato, incerto), mai come decorazione.
 
 ## Colori
 
-| Uso | Valore indicativo |
+| Variabile | Valore | Uso |
+| --- | --- | --- |
+| `--base` | `#84a51c` | Verde di base: fascia laterale, pulsante primario, riquadro delle approvazioni, giorno di oggi |
+| `--base-hover` | `#96b82a` | Passaggio del puntatore sul verde di base |
+| `--base-strong` | `#5b7313` | Verde scuro per collegamenti e segni sul bianco (`--link`) |
+| `--on-base` | `#16290f` | Testo e icone sul verde di base (mai bianco) |
+| `--tint` / `--tint-strong` | `#eef3dc` / `#e2eac6` | Tinta verde pallida dove l'immagine ha il lilla: pulsante secondario, riquadro «Nuovo», riquadri delle icone |
+| `--ink` / `--ink-hover` | `#1d3417` / `#2a4722` | Verde molto scuro al posto del blu notte dei pulsanti scuri; anche l'anello del fuoco (`--focus`) |
+| `--bg` | `#dde3cb` | Sfondo della pagina attorno al pannello |
+| `--panel` | `#f8f9f3` | Pannello grande |
+| `--surface` | `#ffffff` | Schede, dialoghi, campi |
+| `--surface-soft` / `--surface-hover` | `#f4f6ee` / `#eef1e5` | Righe e zone tenui, passaggio del puntatore |
+| `--field-border` | `#848e76` | Confine dei campi dei moduli e del cerchio di spunta: l'unico contorno rimasto (3,44:1 sulla scheda) |
+| `--separator` / `--divider` | `#cfd7bd` / `#edf0e5` | Linee di guida e tratteggi dell'agenda / separatori tra le righe di tabelle ed elenchi |
+| `--text` | `#294922` | Testo principale e titoli |
+| `--text-2` | `#5f6b58` | Testo secondario |
+| `--text-3` | `#646e5c` | Etichette e note |
+| `--on-ink`, `--on-strong` | `#ffffff` | Testo sul verde molto scuro, sul verde scuro e sul rosso pieno |
+
+Colori di stato (testo / sfondo / segno per anelli, punti e bordi):
+
+| Stato | Testo | Sfondo | Segno |
+| --- | --- | --- | --- |
+| Riuscito, pagato | `#1d6b5a` | `#d8f0e9` | `#2f9e86` |
+| Attenzione (fatture ricevute da pagare, scaduto lieve) | `#a32b44` | `#fbe1e5` | `#d0566f` |
+| Pericolo, errore | `#b42318` | `#fdecea` | `#c4202a` (pieno `#b42318`) |
+| In scadenza, incerto | `#9a4a0b` | `#fde8d3` | `#c96a0a` |
+| Informazione | `#1f4f99` | `#dde9fb` | `#3b6fc4` |
+| Ambra | `#8a5a00` | `#fbf0cf` | — |
+| Neutro | `#56604f` | `#eef0e9` | — |
+| Accento | `#4a6110` | `#eef3dc` | — |
+
+### Contrasti misurati (WCAG 2.x)
+
+Calcolati dalla prova `palette.test.ts` sui valori di `globals.css`: testo almeno 4,5:1, icone e segni con un
+significato almeno 3:1. Se un colore cambia, la prova lo ricontrolla.
+
+| Primo piano su sfondo | Rapporto |
 | --- | --- |
-| Sfondo della pagina | Blu notte quasi nero (`#0a0915`) con un alone viola in alto a destra (`#2a1a5e` sfumato) |
-| Scheda | Bianco al 4–6% su sfondo scuro, con sfocatura dello sfondo |
-| Bordo della scheda | Bianco all'8–10%, 1 px |
-| Accento primario | Viola `#7c5cff`; sfumatura verso il magenta `#c26bff` per anelli e titoli in evidenza |
-| Testo principale | Bianco `#ffffff` |
-| Testo secondario | Lavanda grigio `#a9a6c7` |
-| Testo terziario, etichette | `#9491b8` (il `#77749a` stimato dall'immagine non raggiunge il contrasto minimo sulle schede) |
-| Stati | Verde `#34d399`, arancione `#f59e0b`, blu `#3b82f6`, rosa `#ec4899` |
+| `--text` su scheda / pannello / tinta | 10,14 / 9,58 / 8,93 |
+| `--text-2` su scheda / pannello / tinta | 5,63 / 5,32 / 4,96 |
+| `--text-3` su scheda / pannello | 5,35 / 5,05 |
+| Collegamento `--base-strong` su scheda | 5,38 |
+| `--on-base` sul verde di base | 5,43 |
+| Bianco sul verde molto scuro | 13,50 |
+| Bianco sul verde scuro / sul rosso pieno | 5,38 / 6,57 |
+| Etichette di stato (testo sul proprio sfondo) | da 5,21 (ambra) a 6,49 (informazione) |
+| Fuoco su scheda / sul verde di base | 13,50 / 4,74 |
+| Confine dei campi su scheda / pannello / zona tenue / tinta | 3,44 / 3,25 / 3,15 / 3,03 |
+| Segni di stato su scheda (riuscito, attenzione, pericolo, in scadenza, informazione) | 3,30 / 4,01 / 5,85 / 3,78 / 4,93 |
+| **Bianco sul verde di base (non usato)** | **2,85** |
 
-I valori sono ricavati a occhio dall'immagine: vanno affinati confrontando il risultato con il riferimento.
+Il verde di base sul bianco ha 2,85:1: per questo non si usa mai come colore di testo o come unico segno di uno stato
+sul bianco; dove compare (giorno di oggi, pulsante primario, quadratino dell'icona) è un fondo con il testo
+`--on-base` sopra.
 
-## Forme e spazi
+## Forme, spazi, ombre
 
-- Schede con raggio di circa 20 px, rientro interno di 20–24 px, distanza tra schede di 16–20 px.
-- Pulsanti e etichette a pillola. Pulsante primario pieno viola; secondario con bordo sottile.
-- Etichette di priorità con bordo e testo colorati su fondo trasparente (alta, media).
-- Icone lineari, tratto sottile, dentro riquadri arrotondati colorati quando indicano una categoria.
-- Elenchi con righe separate da una linea sottile al 6% di bianco; caselle rotonde, piena viola se selezionata.
+- Scala: tutte le misure in rem con `--scale: 0.85` (il ritocco del 13/11/2026, «tutto più piccolo del 15%», resta).
+- Raggi: `--radius-xs` 0,375rem (etichette piccole), `--radius-sm` 0,625rem (pulsanti, campi), `--radius-md`
+  0,875rem (riquadri delle icone), `--radius-lg` 1,375rem (schede interne; i riquadri in alto usano 0,75 × `--radius-xl`), `--radius-xl` 1,75rem
+  (schede e dialoghi), `--radius-panel` 3,5rem (pannello grande), `--radius-pill` per pillole e indicatori.
+- Ombre verdastre e morbide (colore del testo a bassa opacità): `--shadow-card` per le schede, `--shadow-raised` per
+  il primo elemento «sollevato» di un elenco (come la prima riga di «Notifications» e «Today tasks» nell'immagine),
+  `--shadow-panel` per il pannello, `--shadow-button` per i pulsanti pieni.
+- **Niente contorni** (decisione del proprietario, 14/11/2026): nessuna superficie ha una linea attorno, né le schede,
+  né i riquadri in alto (anche «Nuovo», senza tratteggio: lo riconoscono la tinta e il «+»), né gli elementi dentro le
+  schede, le etichette, i pulsanti chiari, gli avvisi, i dialoghi, i menu, le celle del calendario. Una superficie si
+  stacca solo con il fondo e l'ombra: bianca con `--shadow-card` sul pannello; dentro una scheda bianca usa
+  `--surface-soft` (voci di «Da guardare» e del CRM, riquadri dei conteggi, versioni, righe da scegliere, testo JSON);
+  una scelta attiva usa `--tint-strong` (filtri, opzioni, righe scelte) o, nei conteggi dello scadenzario, il bianco con
+  `--shadow-raised` e la barra colorata più larga; il giorno di oggi nel calendario è in `--tint`; una funzione
+  sospesa è in `--neutral-bg`; un avviso grave (arresto di emergenza, azioni da chiarire, «Da guardare» del
+  calendario) ha il fondo rosso tenue o una barra rossa a sinistra al posto del contorno rosso.
+- **Linee che restano**, perché senza non si usa o non si legge: il confine dei campi (`input`, `select`, `textarea`,
+  ricerca in alto e cerchio di spunta) in `--field-border`, almeno 3:1; lo stato di errore dei campi (rosso, con
+  anello di 1px); l'anello del fuoco da tastiera; i separatori tra le righe di tabelle, elenchi e dati
+  (`--divider`), il tratteggio che separa i giorni dell'agenda e la linea di rientro dei campi annidati di
+  un'approvazione (`--separator`); le barre colorate a sinistra che dicono uno stato o un tipo (agenda, scadenze del
+  calendario, citazioni, conteggi dello scadenzario).
+- Etichette di stato a pillola con fondo tenue.
+- Pulsanti: primario verde di base con testo `--on-base`; scuro (`ui-button-dark`) verde molto scuro con testo bianco;
+  secondario in tinta pallida; fantasma; pericolo rosso pieno.
+- Icone lineari a tratto sottile; ogni icona che fa da comando ha un nome accessibile e un suggerimento (`title`).
+- Fuoco della tastiera sempre visibile: anello `--focus` di 2px con distacco.
 
 ## Struttura della pagina
 
-- **Barra laterale** a sinistra: colonna stretta e arrotondata con sole icone; la voce attiva ha il riquadro viola
-  pieno. In fondo, separata, un'icona di servizio.
-- **Intestazione**: a sinistra il saluto su due righe ("Buongiorno," e il nome in viola) con una riga di motto; a
-  destra l'ora grande e sottile e la data sotto.
-- **Griglia di schede** su più colonne, di larghezze diverse; ogni scheda ha un titolo in alto a sinistra e, se
-  serve, un'azione in alto a destra.
-- **Barra in basso** al centro, a pillola, con icone grandi per le scorciatoie.
+- **Pannello** grande e quasi bianco su sfondo salvia, con margine attorno e angoli di 3,5rem.
+- **Fascia laterale verde** a sinistra, di sole icone: forma curva ottenuta con due «cappelli» a maschera SVG sopra e
+  sotto, ferma mentre il contenuto scorre. Mostra solo le voci del gruppo attivo; la voce attiva è un quadrato bianco
+  arrotondato; i conteggi veri (approvazioni, candidati, bozze, scadenze) sono un piccolo indicatore scuro accanto
+  all'icona.
+- **Intestazione** in alto: i tre gruppi come schede (Giornata, Anagrafiche e vendite, Amministrazione) con la somma
+  dei conteggi del gruppo e una sottolineatura sotto la scheda attiva; la scheda attiva decide le icone della fascia.
+  Poi la ricerca dei clienti (modulo GET verso `/clienti?q=`), la campanella (verso «Da guardare» della Home, con il
+  totale), l'ingranaggio (Impostazioni, con le azioni incerte del registro), il pulsante chiaro (Esci) e il pulsante
+  scuro (Nuovo lead).
+- Sotto: la fascia dell'arresto di emergenza quando è attivo, poi l'intestazione della pagina (sopratitolo, titolo,
+  azioni) e il contenuto.
+- **Telefono (sotto 760px)**: pannello a tutta larghezza, la fascia diventa una barra verde fissa in basso con le
+  stesse icone, l'intestazione va a capo (schede, comandi, ricerca), le tabelle diventano schede impilate, bersagli
+  tattili di almeno 40px, nessuno scorrimento orizzontale a 375px.
 
-## Ritocchi decisi dal proprietario (13 novembre 2026)
+## La Home, blocco per blocco
 
-Dopo aver usato le pagine, tre differenze volute rispetto all'immagine:
+| Blocco dell'immagine | Blocco di Iconweave OS | Dati |
+| --- | --- | --- |
+| Saluto su due righe e frase | «Buongiorno/Buonasera, {nome}!» / «Che cosa c'è da fare oggi?» e una frase vera sull'azienda | Nome e azienda da `/me` |
+| Riquadro «+» | «Nuovo»: apre l'elenco delle pagine di inserimento che esistono già | Nessun dato |
+| Tre riquadri con illustrazione | Scadenze, Fatture, CRM con un numero vero ciascuno | Riepilogo delle scadenze, fatture emesse da incassare, lead e trattative |
 
-- **Larghezza piena**: il contenuto occupa tutta la finestra, senza colonna centrata.
-- **Barra laterale ancorata a sinistra**, per tutta l'altezza, ferma mentre il contenuto scorre.
-- **Tutto più piccolo del 15%** rispetto alle misure ricavate dall'immagine: caratteri, spazi, raggi, icone.
+I quattro riquadri in alto sono quadrati di lato fisso `--home-tile` (14/11/2026, «più piccoli del 25%»): 10,625rem
+(144,5 px) da 1280 px in su, 10,3125rem (140 px) negli schermi medi, 9,3125rem (127 px) sul telefono, con spazio
+`--home-tile-gap` tra loro; illustrazione, spaziature interne, raggio e «+» scalati di 0,75. Stanno a destra della
+prima riga e il saluto prende lo spazio che resta (la frase resta entro 34rem); sotto 1280 px vanno a capo sotto il
+saluto, sul telefono due per riga. Il dato sotto il titolo resta a 12 px (il minimo) e, se non entra in due righe, si
+tronca con i puntini.
+| Notifications | «Da guardare»: approvazioni in attesa, azioni incerte, candidati dalla posta, bozze F24, calendario, provvigioni da esaminare | Conteggi dell'API |
+| Assignments | CRM: fino a due trattative o lead, conteggi, pulsante largo «Nuovo lead» | `/opportunities`, `/leads` |
+| Calendario | Mese, settimana con frecce, prossime scadenze raggruppate per giorno | Scadenze aperte |
+| Today tasks | Scadenze: le prime tre aperte con tipo e stato | `/deadlines?view=open` |
+| Go premium | Approvazioni: riquadro verde con l'illustrazione e il pulsante scuro | Approvazioni in attesa |
+| Due anelli | Fatture emesse e ricevute: pagate sul totale | Conteggi per verso dall'API; «Nessuna fattura importata» se zero |
+| Board meeting | Prossima scadenza con i suoi comandi veri (Chiudi con evidenza; Modifica e Annulla se manuale) | Prima scadenza aperta da oggi |
 
-Dove queste regole e l'immagine divergono, valgono queste regole.
+Le illustrazioni (`apps/web/public/illustrazioni/{scadenze,fatture,crm,approvazioni}.png`, 512×512 su fondo bianco)
+sono decorative (`alt=""`), a misura fissa e ingrandite per compensare il margine bianco; Scadenze, Fatture e CRM
+stanno su schede bianche, Approvazioni sul verde con `mix-blend-mode: multiply`, così il fondo bianco non si vede.
+Il filtro dell'accesso (`proxy.ts`) le lascia passare senza sessione.
 
-## Tipografia
+## Che cosa non si è riprodotto, e perché
 
-Carattere geometrico senza grazie (nel riferimento simile a Plus Jakarta Sans). Titoli delle schede 18–20 px, peso
-medio. Ora in intestazione molto grande e leggera. Testo 14–15 px; etichette 12–13 px.
+- **Commutatore chiaro/scuro**: esiste un solo tema.
+- **Testo nero e bianco dell'immagine**: il testo è verde scuro `#294922` per decisione; sul verde di base il testo è
+  verde molto scuro e non bianco, perché il bianco avrebbe 2,85:1.
+- **Avatar, chip decorativi accanto al saluto, comandi «Edit/Share/Clear», barre di avanzamento dei compiti, durata
+  dei compiti**: non esistono dati o comandi veri corrispondenti; la durata è sostituita dal tipo della scadenza.
+- **«Export data» e «Add new board»** diventano Esci e Nuovo lead, gli unici comandi veri che hanno senso lì.
+- **Ricerca**: cerca solo i clienti (l'API non ha una ricerca globale).
+- **Fascia laterale più corta**: un gruppo ha cinque icone, non otto come l'immagine.
+- **Ultimo riquadro in alto** che nell'immagine sporge oltre il bordo del pannello: non si fa sporgere, per non
+  tagliare un contenuto vero.
 
 ## Regole per Iconweave OS
 
-- Testi in italiano.
-- Nessun dato inventato: una scheda senza dati veri mostra uno stato vuoto. Eventuali dati di esempio stanno solo
-  nella pagina di anteprima dello stile, marcati come dimostrativi.
-- Contrasto leggibile: il testo secondario non scende sotto un rapporto di 4,5:1 sullo sfondo delle schede.
-- Lo stile sta in pochi componenti e variabili condivise, non ripetuto pagina per pagina.
+- Testi in italiano; i dati che vengono da fuori (mittenti, oggetti, note) restano testo semplice.
+- Nessun dato inventato: una scheda senza dati veri mostra uno stato vuoto. I dati di esempio stanno solo nella pagina
+  `/anteprima-stile` (solo in sviluppo), marcati come dimostrativi.
+- Le azioni che non si annullano chiedono conferma.
+- Lo stile sta nelle variabili e nei componenti condivisi, non ripetuto pagina per pagina; nessuna libreria UI,
+  nessun carattere o immagine scaricati dalla rete (il carattere è Plus Jakarta Sans tramite `next/font`).

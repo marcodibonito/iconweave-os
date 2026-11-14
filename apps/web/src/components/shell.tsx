@@ -1,8 +1,11 @@
-// Struttura della dashboard: barra laterale a sole icone, intestazione, contenuto, barra in basso.
+// Struttura della dashboard come il riferimento chiaro: sfondo tenue, grande pannello chiaro, a sinistra la fascia
+// verde curva con le icone del gruppo scelto, in alto le schede dei tre gruppi, la ricerca, la campanella,
+// l'ingranaggio, un pulsante chiaro e uno scuro. Sul telefono la fascia diventa la barra in basso.
 import type { ListResponse } from '@iconweave/contracts';
 import Link from 'next/link';
 import type { ComponentType, ReactNode } from 'react';
 import {
+  BellIcon,
   CalendarIcon,
   ClientsIcon,
   CommissionIcon,
@@ -12,15 +15,16 @@ import {
   HomeIcon,
   InvoiceIcon,
   MailIcon,
+  PlusIcon,
   RepeatIcon,
+  SearchIcon,
   SettingsIcon,
   StampIcon,
   SupplierIcon,
   TaxIcon,
 } from './icons';
 import { EmergencyStopNotice } from './governance';
-import { TodayTile } from './live-header';
-import { IconTile, type Tone } from './ui';
+import { buttonClass } from './ui';
 import { apiGet } from '../lib/api-data';
 
 export type Section =
@@ -52,16 +56,26 @@ interface NavItem {
   count?: { path: string; one: string; many: string; field?: string };
 }
 
+interface NavGroup {
+  label: string;
+  /** Pagina aperta dalla scheda del gruppo nell'intestazione. */
+  href: string;
+  Icon: ComponentType<{ size?: number }>;
+  items: readonly NavItem[];
+}
+
 /**
- * Voci principali in tre gruppi, separati da una linea sottile nella barra laterale:
- * - la giornata: Home, Scadenze (la pagina aperta più spesso), Calendario, Posta (candidati lead da decidere),
- *   Approvazioni (richieste di consenso sulle azioni L2 in attesa della decisione);
+ * Voci principali in tre gruppi: sono le schede dell'intestazione (nel riferimento «Dashboard / Workflows /
+ * Integrations»); la scheda attiva decide quali icone mostra la fascia laterale.
+ * - la giornata: Home, Scadenze, Calendario, Posta (candidati lead da decidere), Approvazioni (consensi L2 in attesa);
  * - le persone con cui si lavora: Clienti, Fornitori, CRM;
  * - i documenti che impegnano l'azienda: Contratti, Abbonamenti, F24, Fatture, Provvigioni degli agenti di vendita.
  */
-export const NAV_GROUPS: ReadonlyArray<{ label: string; items: readonly NavItem[] }> = [
+export const NAV_GROUPS: readonly NavGroup[] = [
   {
     label: 'Giornata',
+    href: '/',
+    Icon: HomeIcon,
     items: [
       { key: 'home', href: '/', label: 'Home', Icon: HomeIcon },
       { key: 'scadenze', href: '/scadenze', label: 'Scadenze', Icon: DeadlineIcon },
@@ -84,6 +98,8 @@ export const NAV_GROUPS: ReadonlyArray<{ label: string; items: readonly NavItem[
   },
   {
     label: 'Anagrafiche e vendite',
+    href: '/clienti',
+    Icon: ClientsIcon,
     items: [
       { key: 'clienti', href: '/clienti', label: 'Clienti', Icon: ClientsIcon },
       { key: 'fornitori', href: '/fornitori', label: 'Fornitori', Icon: SupplierIcon },
@@ -92,6 +108,8 @@ export const NAV_GROUPS: ReadonlyArray<{ label: string; items: readonly NavItem[
   },
   {
     label: 'Amministrazione',
+    href: '/contratti',
+    Icon: InvoiceIcon,
     items: [
       { key: 'contratti', href: '/contratti', label: 'Contratti', Icon: ContractIcon },
       { key: 'abbonamenti', href: '/abbonamenti', label: 'Abbonamenti', Icon: RepeatIcon },
@@ -108,12 +126,12 @@ export const NAV_GROUPS: ReadonlyArray<{ label: string; items: readonly NavItem[
   },
 ];
 
-/** Tutte le voci principali, nell'ordine della barra laterale. */
+/** Tutte le voci principali, nell'ordine dei gruppi. */
 export const NAV_ITEMS: readonly NavItem[] = NAV_GROUPS.flatMap((group) => group.items);
 
 /**
- * Voce di servizio, separata in fondo alla barra laterale. Il numero sono le azioni con esito incerto del registro
- * (da chiarire con una verifica o con la chiusura a mano).
+ * Voce di servizio: l'ingranaggio dell'intestazione. Il numero sono le azioni con esito incerto del registro (da
+ * chiarire con una verifica o con la chiusura a mano).
  */
 export const SERVICE_ITEM: NavItem & { count: NonNullable<NavItem['count']> } = {
   key: 'impostazioni',
@@ -123,116 +141,158 @@ export const SERVICE_ITEM: NavItem & { count: NonNullable<NavItem['count']> } = 
   count: { path: '/ledger/summary', field: 'uncertain', one: 'azione con esito incerto', many: 'azioni con esito incerto' },
 };
 
+/** Il gruppo di una sezione; le Impostazioni, fuori dai gruppi, mostrano le icone della giornata. */
+export function groupOf(section: Section): NavGroup {
+  return NAV_GROUPS.find((group) => group.items.some((item) => item.key === section)) ?? (NAV_GROUPS[0] as NavGroup);
+}
+
+type Counts = Partial<Record<Section, number>>;
+
+/** Conteggi letti dall'API, uno per voce che ne ha; se una lettura non riesce, la voce resta senza numero. */
+async function readCounts(): Promise<Counts> {
+  const counted = [...NAV_ITEMS, SERVICE_ITEM].filter((item): item is NavItem & { count: NonNullable<NavItem['count']> } => item.count !== undefined);
+  const values = await Promise.all(
+    counted.map(async (item) => {
+      const result = await apiGet<ListResponse<unknown> | Record<string, unknown>>(item.count.path);
+      const value = result.kind === 'ok' ? (result.data as Record<string, unknown>)[item.count.field ?? 'total'] : 0;
+      return [item.key, typeof value === 'number' ? value : 0] as const;
+    }),
+  );
+  return Object.fromEntries(values);
+}
+
+const badgeText = (count: number): string => (count > 99 ? '99+' : String(count));
+
+function countedLabel(item: NavItem, count: number): string {
+  return count > 0 && item.count ? `${item.label}: ${count} ${count === 1 ? item.count.one : item.count.many}` : item.label;
+}
+
 function NavLink({ item, active, count = 0 }: { item: NavItem; active: boolean; count?: number }) {
-  const label = count > 0 && item.count ? `${item.label}: ${count} ${count === 1 ? item.count.one : item.count.many}` : item.label;
+  const label = countedLabel(item, count);
   return (
     <Link href={item.href} className="nav-link" aria-label={label} title={label} aria-current={active ? 'page' : undefined}>
-      <item.Icon size={26} />
+      <item.Icon size={24} />
       {count > 0 && (
         <span className="nav-badge" aria-hidden="true">
-          {count > 99 ? '99+' : count}
+          {badgeText(count)}
         </span>
       )}
     </Link>
   );
 }
 
-/** Voce con il conteggio letto dall'API; se la lettura non riesce, la voce resta senza numero (mai uno inventato). */
-async function CountedNavLink({ item, active }: { item: NavItem & { count: NonNullable<NavItem['count']> }; active: boolean }) {
-  const result = await apiGet<ListResponse<unknown> | Record<string, unknown>>(item.count.path);
-  const value = result.kind === 'ok' ? (result.data as Record<string, unknown>)[item.count.field ?? 'total'] : 0;
-  return <NavLink item={item} active={active} count={typeof value === 'number' ? value : 0} />;
-}
-
-/**
- * Scorciatoie della barra in basso: riquadri colorati come nel riferimento. Sono cinque, non tutte le voci:
- * con otto riquadri la barra non sta in uno schermo di 380 px. Restano quelle d'uso quotidiano (Home, Clienti,
- * CRM, Calendario, Scadenze); Fornitori, Fatture e Impostazioni sono nella barra laterale.
- */
-const DOCK: ReadonlyArray<{ href: string; label: string; tone: Tone; icon: ReactNode }> = [
-  { href: '/', label: 'Home', tone: 'blue', icon: <HomeIcon size={26} /> },
-  { href: '/clienti', label: 'Clienti', tone: 'violet', icon: <ClientsIcon size={26} /> },
-  { href: '/crm', label: 'CRM', tone: 'pink', icon: <FunnelIcon size={26} /> },
-  { href: '/calendario', label: 'Calendario', tone: 'blue', icon: <TodayTile /> },
-  { href: '/scadenze', label: 'Scadenze', tone: 'orange', icon: <DeadlineIcon size={26} /> },
-];
-
-function Dock() {
+function GroupTab({ group, active, counts }: { group: NavGroup; active: boolean; counts: Counts }) {
+  const waiting = group.items.reduce((sum, item) => sum + (counts[item.key] ?? 0), 0);
+  const label = waiting > 0 ? `${group.label}: ${waiting} ${waiting === 1 ? 'cosa in attesa' : 'cose in attesa'}` : group.label;
   return (
-    <nav className="dock" aria-label="Scorciatoie">
-      {DOCK.map((item) => (
-        <Link key={item.label} href={item.href} className="dock-link" aria-label={item.label} title={item.label}>
-          {item.label === 'Calendario' ? item.icon : <IconTile tone={item.tone} size="lg">{item.icon}</IconTile>}
-        </Link>
-      ))}
-    </nav>
+    <Link href={group.href} className="topbar-tab" aria-current={active ? 'true' : undefined} aria-label={label} title={label}>
+      <group.Icon size={17} />
+      <span aria-hidden="true">{group.label}</span>
+      {waiting > 0 && (
+        <span className="topbar-count" aria-hidden="true">
+          {badgeText(waiting)}
+        </span>
+      )}
+    </Link>
   );
 }
 
 interface ShellProps {
   active: Section;
-  /** Intestazione della pagina (saluto e ora). */
+  /** Intestazione della pagina (titolo, ritorno, azioni). Nella Home il saluto sta nella griglia. */
   header: ReactNode;
-  /** In fondo alla barra laterale, sotto la voce di servizio (per esempio l'uscita). */
+  /** Pulsante chiaro dell'intestazione: l'uscita. */
   sidebarFooter?: ReactNode;
   /** Avviso sopra l'intestazione (per esempio "Dati dimostrativi"). */
   banner?: ReactNode;
   /**
-   * Fascia dell'arresto di emergenza, letta dall'API a ogni caricamento: c'è in ogni pagina riservata. Si toglie solo
-   * nell'anteprima dello stile, che non chiama l'API (lì mancano anche i conteggi sulle voci).
+   * Fascia dell'arresto di emergenza e conteggi sulle voci, letti dall'API a ogni caricamento: ci sono in ogni pagina
+   * riservata. Si tolgono solo nell'anteprima dello stile, che non chiama l'API.
    */
   stopNotice?: boolean;
   children: ReactNode;
 }
 
-export function DashboardShell({ active, header, sidebarFooter, banner, stopNotice = true, children }: ShellProps) {
+export async function DashboardShell({ active, header, sidebarFooter, banner, stopNotice = true, children }: ShellProps) {
+  const counts = stopNotice ? await readCounts() : {};
+  const group = groupOf(active);
+  const groupActive = active !== 'impostazioni';
+  const waiting = Object.values(counts).reduce((sum, n) => sum + n, 0);
+  const uncertain = counts.impostazioni ?? 0;
+  const settingsLabel = countedLabel(SERVICE_ITEM, uncertain);
+  const bellLabel = waiting > 0 ? `Da guardare: ${waiting} ${waiting === 1 ? 'cosa in attesa' : 'cose in attesa'}` : 'Da guardare';
   return (
     <div className="shell">
       <a className="skip-link" href="#contenuto">
         Vai al contenuto
       </a>
-      <aside className="sidebar">
-        <span className="sidebar-brand" aria-hidden="true">
-          <i />
-          <i />
-          <i />
-        </span>
-        <nav className="sidebar-panel" aria-label="Sezioni">
-          <div className="sidebar-groups">
-            {NAV_GROUPS.map((group) => (
-              <ul key={group.label} className="sidebar-list sidebar-group" aria-label={group.label}>
-                {group.items.map((item) => (
-                  <li key={item.key}>
-                    {item.count && stopNotice ? (
-                      <CountedNavLink item={{ ...item, count: item.count }} active={item.key === active} />
-                    ) : (
-                      <NavLink item={item} active={item.key === active} />
-                    )}
+      <div className="panel">
+        <nav className="sidebar" aria-label={`Sezioni: ${group.label}`}>
+          <ul className="sidebar-list">
+            {group.items.map((item) => (
+              <li key={item.key}>
+                <NavLink item={item} active={item.key === active} count={counts[item.key] ?? 0} />
+              </li>
+            ))}
+          </ul>
+        </nav>
+        <div className="shell-main">
+          <header className="topbar">
+            <nav aria-label="Gruppi">
+              <ul className="topbar-tabs">
+                {NAV_GROUPS.map((item) => (
+                  <li key={item.label}>
+                    <GroupTab group={item} active={groupActive && item === group} counts={counts} />
                   </li>
                 ))}
               </ul>
-            ))}
-          </div>
-          <ul className="sidebar-list sidebar-service">
-            <li>
-              {stopNotice ? (
-                <CountedNavLink item={SERVICE_ITEM} active={active === SERVICE_ITEM.key} />
-              ) : (
-                <NavLink item={SERVICE_ITEM} active={active === SERVICE_ITEM.key} />
-              )}
-            </li>
-            {sidebarFooter !== undefined && <li>{sidebarFooter}</li>}
-          </ul>
-        </nav>
-      </aside>
-      <div className="shell-main">
-        {stopNotice && <EmergencyStopNotice />}
-        {banner}
-        {header}
-        <main id="contenuto" className="shell-content">
-          {children}
-        </main>
-        <Dock />
+            </nav>
+            {/* La ricerca vera che esiste: tra i clienti (nome, partita IVA, codice fiscale, email). */}
+            <form className="topbar-search" action="/clienti" method="get" role="search">
+              <label className="sr-only" htmlFor="cerca-clienti">
+                Cerca tra i clienti
+              </label>
+              <SearchIcon size={17} />
+              <input id="cerca-clienti" className="ui-input" type="search" name="q" placeholder="Cerca un cliente…" maxLength={200} />
+            </form>
+            <div className="topbar-tools">
+              <Link href="/#da-guardare" className="topbar-icon" aria-label={bellLabel} title={bellLabel}>
+                <BellIcon size={21} />
+                {waiting > 0 && (
+                  <span className="nav-badge" aria-hidden="true">
+                    {badgeText(waiting)}
+                  </span>
+                )}
+              </Link>
+              <Link
+                href={SERVICE_ITEM.href}
+                className="topbar-icon"
+                aria-label={settingsLabel}
+                title={settingsLabel}
+                aria-current={active === 'impostazioni' ? 'page' : undefined}
+              >
+                <SettingsIcon size={21} />
+                {uncertain > 0 && (
+                  <span className="nav-badge" aria-hidden="true">
+                    {badgeText(uncertain)}
+                  </span>
+                )}
+              </Link>
+              <div className="topbar-buttons">
+                {sidebarFooter}
+                <Link href="/crm/lead/nuovo" className={buttonClass('dark')}>
+                  <PlusIcon size={16} /> Nuovo lead
+                </Link>
+              </div>
+            </div>
+          </header>
+          {stopNotice && <EmergencyStopNotice />}
+          {banner}
+          {header}
+          <main id="contenuto" className="shell-content">
+            {children}
+          </main>
+        </div>
       </div>
     </div>
   );

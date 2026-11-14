@@ -100,6 +100,31 @@ export function monthGrid(year: number, month: number): CalendarDay[][] {
   return weeks;
 }
 
+/** Nomi brevi dei giorni, dal lunedì (striscia della settimana nella Home). */
+export const WEEKDAY_SHORT: readonly string[] = ['Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab', 'Dom'];
+
+export interface WeekDay {
+  iso: string;
+  year: number;
+  month: number;
+  day: number;
+}
+
+/** I sette giorni (da lunedì a domenica) della settimana che contiene la data indicata, spostata di `offset` settimane. */
+export function weekDays(date: Pick<ZonedParts, 'year' | 'month' | 'day'>, offset = 0): WeekDay[] {
+  const start = new Date(Date.UTC(date.year, date.month - 1, date.day));
+  const monday = date.day - ((start.getUTCDay() + 6) % 7) + offset * 7;
+  return Array.from({ length: 7 }, (_, index) => {
+    const current = new Date(Date.UTC(date.year, date.month - 1, monday + index));
+    return {
+      iso: current.toISOString().slice(0, 10),
+      year: current.getUTCFullYear(),
+      month: current.getUTCMonth() + 1,
+      day: current.getUTCDate(),
+    };
+  });
+}
+
 /** Mese spostato di `delta` (anche negativo), con il cambio d'anno. */
 export function shiftMonth(year: number, month: number, delta: number): { year: number; month: number } {
   const index = year * 12 + (month - 1) + delta;
@@ -114,7 +139,7 @@ export function isoDate(parts: Pick<ZonedParts, 'year' | 'month' | 'day'>): stri
 /** Giorno segnato nel calendario: punto sotto il numero; con `href` il giorno è un collegamento. */
 export interface DayMark {
   iso: string;
-  /** Colore del punto: scaduta (rosa), in scadenza (arancione), aperta (viola). */
+  /** Colore del punto: scaduta (rosso), in scadenza (arancione), aperta (verde). */
   tone: 'overdue' | 'due' | 'open';
   href?: string;
   /** Descrizione accessibile, per esempio "2 scadenze aperte". */

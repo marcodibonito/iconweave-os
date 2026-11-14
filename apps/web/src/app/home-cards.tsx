@@ -1,50 +1,43 @@
-// Schede della Home con dati veri dell'API: calendario con le scadenze, scadenze, posta, approvazioni, clienti, CRM, fatture e provvigioni. Senza dati, stato vuoto con l'azione per iniziare;
-// API non raggiungibile, il messaggio dentro la scheda (il resto della Home resta visibile).
+// Blocchi della Home, uno per blocco dell'immagine di riferimento, tutti con dati veri dell'API:
+// riquadri in alto (Nuovo, Scadenze, Fatture, CRM), Da guardare, CRM, calendario della settimana, scadenze, approvazioni,
+// anelli delle fatture, prossima scadenza. Senza dati, uno stato vuoto onesto; API non raggiungibile, il messaggio dentro
+// il blocco (il resto della Home resta visibile). Nessun numero, nome o testo inventato.
 import {
   type ApprovalResponse,
   type ApprovalSummaryResponse,
   type CalendarConnectionResponse,
-  type ClientResponse,
-  type CommissionAgreementResponse,
   type CommissionResponse,
   type CommissionReviewResponse,
-  type CommissionSummaryResponse,
   type DeadlineResponse,
-  type FicConnectionResponse,
   type InvoiceResponse,
   type LeadResponse,
-  type LedgerEntryResponse,
   type LedgerSummaryResponse,
   type ListResponse,
   type MailCandidateResponse,
-  type MailConnectionResponse,
   MAX_LIMIT,
   type OpportunityResponse,
   type TaxPaymentResponse,
 } from '@iconweave/contracts';
 import Link from 'next/link';
-import { DeadlineItem, DeadlineList } from '../components/deadlines';
-import { ClientsIcon, DeadlineIcon, EuroIcon, FunnelIcon, MailIcon, ShieldIcon, StampIcon } from '../components/icons';
-import { OverduePill } from '../components/reconciliation';
-import { MissingPill, PaymentStatusPill } from '../components/invoices';
-import { MiniCalendar } from '../components/mini-calendar';
-import { ButtonLink, Card, EmptyState, IconTile, ItemRow, List, Pill, StatTiles } from '../components/ui';
-import { deadlineDayMarks } from '../lib/accounting-labels';
+import type { ReactNode } from 'react';
+import { DeadlineStatePill, kindIcon } from '../components/deadlines';
+import { ClockIcon, CommissionIcon, DeadlineIcon, MailIcon, PlusIcon, ShieldIcon, StampIcon, TaxIcon, CalendarIcon } from '../components/icons';
+import { WeekStrip } from '../components/week-strip';
+import { buttonClass, EmptyState, Pill, Ring } from '../components/ui';
+import { DEADLINE_KIND, deadlineDayMarks, dueText, originHref } from '../lib/accounting-labels';
 import { deadlineSummary } from '../lib/accounting-lookups';
 import { apiGet } from '../lib/api-data';
-import { isoDate, shiftMonth, zonedParts } from '../lib/calendar';
-import { dayHref } from '../lib/deadline-params';
-import { CLIENT_KIND, LEAD_STATUS, leadTitle, OPPORTUNITY_STAGE } from '../lib/crm-labels';
-import { countLabel, formatAmount, formatDate, formatDateTime, formatOptionalAmount } from '../lib/format';
-import { connectionHeadline, counterpartyOf, DOCUMENT_TYPE, IMPORT_STATUS } from '../lib/invoice-labels';
-import { clientNames } from '../lib/lookups';
-import { residualText } from '../lib/commission-labels';
-import { MAIL_PURPOSE, mailReadHeadline } from '../lib/mail-labels';
+import { isoDate, zonedParts } from '../lib/calendar';
 import { attentionTotal } from '../lib/calendar-labels';
+import { LEAD_SOURCE, LEAD_STATUS, leadTitle, OPPORTUNITY_STAGE } from '../lib/crm-labels';
+import { dayHref } from '../lib/deadline-params';
+import { countLabel, formatAmount, formatDate, formatDateTime, formatOptionalAmount } from '../lib/format';
 import { operationLabel } from '../lib/governance-labels';
+import { clientNames } from '../lib/lookups';
 import { UNREACHABLE_MESSAGE } from '../lib/unreachable';
+import { DeadlineActions } from './scadenze/deadline-actions';
 
-const SHOWN = 5;
+const cx = (...names: Array<string | false | undefined>): string => names.filter(Boolean).join(' ');
 
 function Unreachable() {
   return (
@@ -54,648 +47,670 @@ function Unreachable() {
   );
 }
 
-export async function ClientsCard({ className }: { className: string }) {
-  const [active, prospect, total] = await Promise.all([
-    apiGet<ListResponse<ClientResponse>>(`/clients?status=active&limit=${SHOWN}`),
-    apiGet<ListResponse<ClientResponse>>('/clients?status=prospect&limit=1'),
-    apiGet<ListResponse<ClientResponse>>('/clients?limit=1'),
-  ]);
-  const action = <ButtonLink href="/clienti" size="sm">Vedi tutti</ButtonLink>;
-  if (active.kind !== 'ok' || prospect.kind !== 'ok' || total.kind !== 'ok') {
-    return (
-      <Card title="Clienti" className={className}>
-        <Unreachable />
-      </Card>
-    );
-  }
-  if (total.data.total === 0) {
-    return (
-      <Card title="Clienti" className={className}>
-        <EmptyState icon={<ClientsIcon size={26} />} title="Nessun cliente">
-          Inserisci il primo cliente: referenti e trattative partono dalla sua scheda.
-        </EmptyState>
-        <div className="ui-empty-actions">
-          <ButtonLink href="/clienti/nuovo" variant="primary">
-            Inserisci il primo cliente
-          </ButtonLink>
-        </div>
-      </Card>
-    );
-  }
+/** Scheda bianca della Home con titolo e comando in alto a destra. */
+function HomeCard({
+  title,
+  action,
+  className,
+  id,
+  children,
+}: {
+  title: string;
+  action?: ReactNode;
+  className: string;
+  id?: string;
+  children: ReactNode;
+}) {
   return (
-    <Card title="Clienti" className={className} action={action}>
-      <dl className="ui-stats">
-        <div>
-          <dt>Attivi</dt>
-          <dd>{active.data.total}</dd>
-        </div>
-        <div>
-          <dt>Potenziali</dt>
-          <dd>{prospect.data.total}</dd>
-        </div>
-      </dl>
-      {active.data.items.length > 0 ? (
-        <List label="Clienti attivi">
-          {active.data.items.map((client) => (
-            <ItemRow
-              key={client.id}
-              icon={<IconTile tone="violet"><ClientsIcon size={20} /></IconTile>}
-              title={client.name}
-              detail={<Link href={`/clienti/${client.id}`}>{CLIENT_KIND[client.kind]}{client.city ? ` · ${client.city}` : ''}</Link>}
-            />
-          ))}
-        </List>
-      ) : (
-        <p className="card-note">Nessun cliente attivo: {countLabel(prospect.data.total, 'potenziale', 'potenziali')} in archivio.</p>
-      )}
-      {active.data.total > active.data.items.length && <p className="card-note">Primi {active.data.items.length} attivi in ordine alfabetico.</p>}
-    </Card>
+    <section className={cx('ui-card', 'home-card', className)} id={id} aria-labelledby={id ? `${id}-titolo` : undefined}>
+      <header className="ui-card-head">
+        <h2 className="ui-card-title" id={id ? `${id}-titolo` : undefined}>
+          {title}
+        </h2>
+        {action}
+      </header>
+      {children}
+    </section>
   );
 }
 
-/**
- * Posta in sola lettura: candidati lead in attesa della decisione del proprietario e bozze di F24 da confermare, con
- * lo stato delle due letture. Oggetto e mittente sono testo di messaggi esterni: si mostrano come testo semplice.
- */
-export async function MailCard({ className }: { className: string }) {
-  const [pending, drafts, connection] = await Promise.all([
-    apiGet<ListResponse<MailCandidateResponse>>('/mail/candidates?status=pending&limit=3'),
-    apiGet<ListResponse<TaxPaymentResponse>>('/tax-payments?status=draft&limit=1'),
-    apiGet<MailConnectionResponse>('/mail/connection'),
-  ]);
-  const title = 'Posta';
-  const action = <ButtonLink href="/posta" size="sm">Apri la posta</ButtonLink>;
-  if (pending.kind !== 'ok' || drafts.kind !== 'ok') {
-    return (
-      <Card title={title} className={className}>
-        <Unreachable />
-      </Card>
-    );
-  }
-  const reads = connection.kind === 'ok' ? connection.data.reads : [];
-  const neverRead = connection.kind === 'ok' && reads.every((read) => read.lastRun === null);
-  const readStatus =
-    connection.kind === 'ok' ? (
-      <List label="Letture della posta">
-        {reads.map((read) => {
-          const headline = mailReadHeadline(read, connection.data.configured, connection.data.resource);
-          return (
-            <ItemRow
-              key={read.purpose}
-              title={MAIL_PURPOSE[read.purpose].label}
-              detail={read.lastRun ? `Ultima lettura: ${formatDateTime(read.lastRun.requestedAt)}` : 'Mai eseguita'}
-              trailing={<Pill tone={headline.tone}>{headline.label}</Pill>}
-            />
-          );
-        })}
-      </List>
-    ) : null;
-  if (pending.data.total === 0 && drafts.data.total === 0 && neverRead) {
-    return (
-      <Card title={title} className={className}>
-        <EmptyState icon={<MailIcon size={26} />} title="La posta non è ancora stata letta">
-          Una lettura in sola lettura trova i candidati lead nella posta in arrivo e gli F24 del commercialista, come bozze da confermare.
-        </EmptyState>
-        {readStatus}
-        <div className="ui-empty-actions">
-          <ButtonLink href="/posta/letture" variant="primary">
-            Vai alle letture
-          </ButtonLink>
-        </div>
-      </Card>
-    );
-  }
+function HeadLink({ href, children }: { href: string; children: ReactNode }) {
   return (
-    <Card title={title} className={className} action={action}>
-      <dl className="ui-stats">
-        <div>
-          <dt>Candidati in attesa</dt>
-          <dd>
-            <Link href="/posta">{pending.data.total}</Link>
-          </dd>
-        </div>
-        <div>
-          <dt>Bozze di F24 da confermare</dt>
-          <dd>
-            <Link href="/f24?stato=draft">{drafts.data.total}</Link>
-          </dd>
-        </div>
-      </dl>
-      {pending.data.items.length > 0 && (
-        <List label="Candidati in attesa">
-          {pending.data.items.map((candidate) => (
-            <ItemRow
-              key={candidate.id}
-              title={candidate.subject?.trim() ? candidate.subject : '(senza oggetto)'}
-              detail={
-                <>
-                  <span className="mail-text">{candidate.senderName ?? candidate.senderAddress}</span> · {formatDateTime(candidate.receivedAt)} ·{' '}
-                  <Link href={`/posta/${encodeURIComponent(candidate.id)}`}>Decidi</Link>
-                </>
-              }
-            />
-          ))}
-        </List>
-      )}
-      {readStatus}
-    </Card>
+    <Link href={href} className="home-head-link">
+      {children}
+    </Link>
   );
 }
 
-/**
- * Consensi sulle azioni L2: richieste in attesa della decisione e consensi dati non ancora usati, dal riepilogo
- * dell'API. Oggi nessuna funzione produce richieste: la scheda vuota lo dice.
- */
-export async function ApprovalsCard({ className }: { className: string }) {
-  const [summary, pending] = await Promise.all([
-    apiGet<ApprovalSummaryResponse>('/approvals/summary'),
-    apiGet<ListResponse<ApprovalResponse>>('/approvals?status=PENDING&limit=3'),
-  ]);
-  const title = 'Approvazioni';
-  if (summary.kind !== 'ok' || pending.kind !== 'ok') {
-    return (
-      <Card title={title} className={className}>
-        <Unreachable />
-      </Card>
-    );
-  }
-  const total = Object.values(summary.data.byStatus).reduce((sum, n) => sum + n, 0);
-  if (total === 0) {
-    return (
-      <Card title={title} className={className}>
-        <EmptyState icon={<StampIcon size={26} />} title="Nessuna richiesta di consenso">
-          Oggi nessuna funzione del sistema produce azioni L2, quindi non c&apos;è nulla da approvare. Le richieste compariranno qui.
-        </EmptyState>
-      </Card>
-    );
-  }
-  return (
-    <Card title={title} className={className} action={<ButtonLink href="/approvazioni" size="sm">Apri le approvazioni</ButtonLink>}>
-      <dl className="ui-stats">
-        <div>
-          <dt>In attesa della tua decisione</dt>
-          <dd>
-            <Link href="/approvazioni">{summary.data.pending}</Link>
-          </dd>
-        </div>
-        <div>
-          <dt>Consensi dati, non ancora usati</dt>
-          <dd>
-            <Link href="/approvazioni?stato=APPROVED">{summary.data.approvedUsable}</Link>
-          </dd>
-        </div>
-      </dl>
-      {pending.data.items.length > 0 && (
-        <List label="Richieste in attesa">
-          {pending.data.items.map((approval) => (
-            <ItemRow
-              key={approval.id}
-              title={operationLabel(approval.operationType)}
-              detail={
-                <>
-                  Agente {approval.agentKey} · {formatDateTime(approval.requestedAt)} ·{' '}
-                  <Link href={`/approvazioni/${encodeURIComponent(approval.id)}`}>Decidi</Link>
-                </>
-              }
-            />
-          ))}
-        </List>
-      )}
-    </Card>
-  );
+/** Illustrazione decorativa (testo alternativo vuoto) a dimensioni fissate: se il file manca il riquadro resta ordinato. */
+function Art({ name, className }: { name: 'scadenze' | 'fatture' | 'crm' | 'approvazioni'; className: string }) {
+  return <img src={`/illustrazioni/${name}.png`} alt="" width={512} height={512} className={className} decoding="async" />;
 }
 
-/**
- * Azioni con esito incerto nel registro (conteggi dall'API): quante, quante da oltre 24 ore, quante si possono già
- * chiudere a mano. Ognuna porta alla sua scheda, dove si chiede la verifica o si chiude con la prova.
- */
-export async function UncertainActionsCard({ className }: { className: string }) {
-  const [summary, unknown] = await Promise.all([
-    apiGet<LedgerSummaryResponse>('/ledger/summary'),
-    apiGet<ListResponse<LedgerEntryResponse>>(`/ledger?status=UNKNOWN&limit=${SHOWN}`),
-  ]);
-  const title = 'Azioni da chiarire';
-  if (summary.kind !== 'ok' || unknown.kind !== 'ok') {
-    return (
-      <Card title={title} className={className}>
-        <Unreachable />
-      </Card>
-    );
-  }
-  if (summary.data.uncertain === 0) {
-    return (
-      <Card title={title} className={className}>
-        <EmptyState icon={<ShieldIcon size={26} />} title="Nessuna azione con esito incerto">
-          Ogni azione verso i servizi esterni ha un esito noto. Se una chiamata resta senza risposta, compare qui e nel registro.
-        </EmptyState>
-      </Card>
-    );
-  }
-  return (
-    <Card
-      title={title}
-      className={summary.data.overdue > 0 ? `${className} gov-attention` : className}
-      action={<ButtonLink href="/impostazioni/registro" size="sm">Apri il registro</ButtonLink>}
-    >
-      <dl className="ui-stats">
-        <div>
-          <dt>Con esito incerto</dt>
-          <dd>
-            <Link href="/impostazioni/registro">{summary.data.uncertain}</Link>
-          </dd>
-        </div>
-        <div>
-          <dt>Da oltre 24 ore</dt>
-          <dd>
-            <Link href="/impostazioni/registro">{summary.data.overdue}</Link>
-          </dd>
-        </div>
-      </dl>
-      <p className="card-note">
-        {summary.data.manualCloseAllowed === 0
-          ? 'Nessuna è ancora da chiudere a mano: prima serve la verifica presso il fornitore.'
-          : `${countLabel(summary.data.manualCloseAllowed, 'si può', 'si possono')} già chiudere a mano con la prova.`}
-      </p>
-      {unknown.data.items.length > 0 && (
-        <List label="Azioni con esito incerto">
-          {unknown.data.items.map((entry) => (
-            <ItemRow
-              key={entry.id}
-              title={operationLabel(entry.operationType)}
-              detail={
-                <>
-                  Agente {entry.agentKey} · {formatDateTime(entry.reconciliation.uncertainSince ?? entry.updatedAt)} ·{' '}
-                  <Link href={`/impostazioni/registro/${encodeURIComponent(entry.id)}`}>Chiarisci</Link>
-                </>
-              }
-              {...(entry.reconciliation.overdue ? { trailing: <OverduePill reconciliation={entry.reconciliation} /> } : {})}
-            />
-          ))}
-        </List>
-      )}
-    </Card>
-  );
-}
+// ——— Riquadri in alto a destra ———
 
-export async function CrmCard({ className }: { className: string }) {
-  const [fresh, qualifying, open, proposal] = await Promise.all([
-    apiGet<ListResponse<LeadResponse>>(`/leads?status=new&limit=${SHOWN}`),
-    apiGet<ListResponse<LeadResponse>>('/leads?status=qualifying&limit=1'),
-    apiGet<ListResponse<OpportunityResponse>>(`/opportunities?stage=open&limit=${SHOWN}`),
-    apiGet<ListResponse<OpportunityResponse>>(`/opportunities?stage=proposal&limit=${SHOWN}`),
-  ]);
-  if (fresh.kind !== 'ok' || qualifying.kind !== 'ok' || open.kind !== 'ok' || proposal.kind !== 'ok') {
-    return (
-      <Card title="CRM" className={className}>
-        <Unreachable />
-      </Card>
-    );
-  }
-  const toQualify = fresh.data.total + qualifying.data.total;
-  const openCount = open.data.total + proposal.data.total;
-  // L'API filtra una fase alla volta: le trattative aperte sono le due liste unite, dalla più recente.
-  const recent = [...open.data.items, ...proposal.data.items].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, SHOWN);
-  const names = await clientNames(recent.map((o) => o.clientId));
+const NEW_LINKS: ReadonlyArray<{ href: string; label: string; detail: string }> = [
+  { href: '/crm/lead/nuovo', label: 'Lead', detail: 'Un contatto commerciale arrivato' },
+  { href: '/clienti/nuovo', label: 'Cliente', detail: 'Anagrafica con referenti' },
+  { href: '/crm/trattative/nuova', label: 'Trattativa', detail: 'Con offerte a versioni' },
+  { href: '/contratti/nuovo', label: 'Contratto', detail: 'Registrato a mano' },
+  { href: '/abbonamenti/nuovo', label: 'Abbonamento', detail: 'Venduto o acquistato' },
+  { href: '/f24/nuovo', label: 'F24', detail: 'Inserito a mano' },
+  { href: '/fornitori/nuovo', label: 'Fornitore', detail: 'Anche un agente di vendita' },
+  { href: '/scadenze', label: 'Scadenza a mano', detail: 'Dallo scadenzario' },
+];
 
-  if (toQualify === 0 && openCount === 0) {
-    return (
-      <Card title="CRM" className={className} action={<ButtonLink href="/crm" size="sm">Apri il CRM</ButtonLink>}>
-        <EmptyState icon={<FunnelIcon size={26} />} title="Nessun lead da qualificare né trattative aperte">
-          Inserisci un lead quando arriva un contatto commerciale.
-        </EmptyState>
-        <div className="ui-empty-actions">
-          <ButtonLink href="/crm/lead/nuovo" variant="primary">
-            Nuovo lead
-          </ButtonLink>
-        </div>
-      </Card>
-    );
-  }
+/** «Nuovo»: il riquadro tratteggiato con il «+» apre l'elenco delle pagine di inserimento che esistono già. */
+function NewTile() {
   return (
-    <Card title="CRM" className={className} action={<ButtonLink href="/crm" size="sm">Apri il CRM</ButtonLink>}>
-      <dl className="ui-stats">
-        <div>
-          <dt>Lead da qualificare</dt>
-          <dd>
-            <Link href="/crm">{toQualify}</Link>
-          </dd>
-        </div>
-        <div>
-          <dt>Trattative aperte</dt>
-          <dd>
-            <Link href="/crm/trattative?fase=open">{openCount}</Link>
-          </dd>
-        </div>
-      </dl>
-      <div className="ui-split">
-        <section aria-labelledby="home-lead">
-          <h3 id="home-lead" className="ui-step-title">Lead nuovi</h3>
-          {fresh.data.items.length === 0 ? (
-            <p className="card-note">Nessun lead nuovo{qualifying.data.total > 0 ? `; ${countLabel(qualifying.data.total, 'in qualifica', 'in qualifica')}` : ''}.</p>
-          ) : (
-            <List label="Lead nuovi">
-              {fresh.data.items.map((lead) => (
-                <ItemRow
-                  key={lead.id}
-                  title={leadTitle(lead)}
-                  detail={<Link href={`/crm/lead/${lead.id}`}>{formatDateTime(lead.receivedAt)}</Link>}
-                  trailing={<Pill tone={LEAD_STATUS[lead.status].tone}>{LEAD_STATUS[lead.status].label}</Pill>}
-                />
-              ))}
-            </List>
-          )}
-        </section>
-        <section aria-labelledby="home-trattative">
-          <h3 id="home-trattative" className="ui-step-title">Trattative aperte</h3>
-          {recent.length === 0 ? (
-            <p className="card-note">Nessuna trattativa aperta.</p>
-          ) : (
-            <List label="Trattative aperte">
-              {recent.map((o) => (
-                <ItemRow
-                  key={o.id}
-                  title={o.title}
-                  detail={
-                    <Link href={`/crm/trattative/${o.id}`}>
-                      {names.get(o.clientId) ?? 'Cliente'} · {formatOptionalAmount(o.estimatedValue, o.currency)}
-                    </Link>
-                  }
-                  trailing={<Pill tone={OPPORTUNITY_STAGE[o.stage].tone}>{OPPORTUNITY_STAGE[o.stage].label}</Pill>}
-                />
-              ))}
-            </List>
-          )}
-        </section>
-      </div>
-    </Card>
-  );
-}
-
-/** Scadenze: conteggi dell'API e le prossime aperte (le scadute per prime, perché l'API ordina per data). */
-export async function DeadlinesCard({ className }: { className: string }) {
-  const [summary, next] = await Promise.all([
-    deadlineSummary(),
-    apiGet<ListResponse<DeadlineResponse>>(`/deadlines?view=open&limit=${SHOWN}`),
-  ]);
-  const action = <ButtonLink href="/scadenze" size="sm">Apri lo scadenzario</ButtonLink>;
-  if (summary.kind !== 'ok' || next.kind !== 'ok') {
-    return (
-      <Card title="Scadenze" className={className}>
-        <Unreachable />
-      </Card>
-    );
-  }
-  const { counts, today } = summary.data;
-  const open = counts.overdue + counts.due_soon + counts.open;
-  if (open === 0) {
-    return (
-      <Card title="Scadenze" className={className} action={action}>
-        <EmptyState icon={<DeadlineIcon size={26} />} title="Nessuna scadenza aperta">
-          Le scadenze nascono da contratti, abbonamenti e F24, oppure le inserisci a mano nello scadenzario.
-        </EmptyState>
-        <div className="ui-empty-actions">
-          <ButtonLink href="/scadenze" variant="primary">
-            Vai allo scadenzario
-          </ButtonLink>
-        </div>
-      </Card>
-    );
-  }
-  return (
-    <Card title="Scadenze" className={className} action={action}>
-      <StatTiles
-        label="Conteggi dello scadenzario"
-        items={[
-          { label: 'Scadute', value: counts.overdue, href: '/scadenze?vista=overdue', tone: 'danger' },
-          { label: 'In scadenza', value: counts.due_soon, href: '/scadenze?vista=due_soon', tone: 'orange' },
-          { label: 'Aperte', value: open, href: '/scadenze', tone: 'neutral' },
-        ]}
-      />
-      <DeadlineList label="Prossime scadenze">
-        {next.data.items.map((deadline) => (
-          <DeadlineItem key={deadline.id} deadline={deadline} today={today} />
+    <details className="home-new">
+      <summary className="home-new-face">
+        <span className="home-new-plus" aria-hidden="true">
+          <PlusIcon size={15} />
+        </span>
+        <span className="home-new-label">Nuovo</span>
+      </summary>
+      <ul className="home-new-menu" aria-label="Inserisci">
+        {NEW_LINKS.map((item) => (
+          <li key={item.href + item.label}>
+            <Link href={item.href}>
+              <span>
+                {item.label}
+                <small>{item.detail}</small>
+              </span>
+            </Link>
+          </li>
         ))}
-      </DeadlineList>
-      {next.data.total > next.data.items.length && (
-        <p className="card-note">
-          Le prime {next.data.items.length} di {countLabel(next.data.total, 'scadenza aperta', 'scadenze aperte')}, dalla più vecchia.
-        </p>
-      )}
-    </Card>
+      </ul>
+    </details>
   );
 }
 
+function FeatureTile({ href, art, title, text }: { href: string; art: 'scadenze' | 'fatture' | 'crm'; title: string; text: string }) {
+  return (
+    <Link href={href} className="home-tile">
+      <Art name={art} className="home-tile-art" />
+      <span className="home-tile-title">{title}</span>
+      <span className="home-tile-text">{text}</span>
+    </Link>
+  );
+}
+
+const countOf = (result: { kind: string; data?: { total: number } }): number | null =>
+  result.kind === 'ok' && result.data ? result.data.total : null;
+
+/** I tre riquadri delle funzioni principali, ognuno con un dato vero; se la lettura non riesce, lo dice. */
+export async function HomeTiles() {
+  const invoiceCount = (query: string) => apiGet<ListResponse<InvoiceResponse>>(`/invoices?${query}&limit=1`);
+  const [summary, issuedUnpaid, issuedPartial, fresh, qualifying, open, proposal] = await Promise.all([
+    deadlineSummary(),
+    invoiceCount('direction=issued&documentType=invoice&paymentStatus=unpaid'),
+    invoiceCount('direction=issued&documentType=invoice&paymentStatus=partial'),
+    apiGet<ListResponse<LeadResponse>>('/leads?status=new&limit=1'),
+    apiGet<ListResponse<LeadResponse>>('/leads?status=qualifying&limit=1'),
+    apiGet<ListResponse<OpportunityResponse>>('/opportunities?stage=open&limit=1'),
+    apiGet<ListResponse<OpportunityResponse>>('/opportunities?stage=proposal&limit=1'),
+  ]);
+  const unavailable = 'Dato non disponibile';
+  let deadlines = unavailable;
+  if (summary.kind === 'ok') {
+    const { overdue, due_soon: dueSoon, open: later } = summary.data.counts;
+    const total = overdue + dueSoon + later;
+    deadlines = total === 0 ? 'Nessuna scadenza aperta' : `${countLabel(total, 'aperta', 'aperte')}${overdue > 0 ? `, ${countLabel(overdue, 'scaduta', 'scadute')}` : ''}`;
+  }
+  const unpaid = countOf(issuedUnpaid);
+  const partial = countOf(issuedPartial);
+  const invoices = unpaid === null || partial === null ? unavailable : unpaid + partial === 0 ? 'Nessuna emessa da incassare' : `${countLabel(unpaid + partial, 'emessa', 'emesse')} da incassare`;
+  const leads = [countOf(fresh), countOf(qualifying)];
+  const deals = [countOf(open), countOf(proposal)];
+  const crm =
+    leads.includes(null) || deals.includes(null)
+      ? unavailable
+      : `${countLabel((leads[0] ?? 0) + (leads[1] ?? 0), 'lead', 'lead')} da qualificare, ${countLabel((deals[0] ?? 0) + (deals[1] ?? 0), 'trattativa', 'trattative')}`;
+  return (
+    <div className="home-tiles">
+      <NewTile />
+      <FeatureTile href="/scadenze" art="scadenze" title="Scadenze" text={deadlines} />
+      <FeatureTile href="/fatture" art="fatture" title="Fatture" text={invoices} />
+      <FeatureTile href="/crm" art="crm" title="CRM" text={crm} />
+    </div>
+  );
+}
+
+// ——— Da guardare ———
+
+interface WatchItem {
+  key: string;
+  title: string;
+  href: string;
+  detail: string;
+  tone: 'success' | 'warning' | 'danger';
+  meta: ReactNode[];
+}
+
 /**
- * Calendario del mese con i giorni che hanno almeno una scadenza aperta, cliccabili verso lo scadenzario di quel
- * giorno. Si leggono le aperte dal mese precedente a due mesi avanti (al massimo 100: l'API non ne dà di più). In più,
- * dal collegamento al calendario dedicato, il numero di eventi che chiedono attenzione (solo se ce ne sono).
+ * Le cose che aspettano il proprietario (al posto delle notifiche del riferimento): richieste di consenso, azioni con
+ * esito incerto, candidati dalla posta, bozze di F24, eventi del calendario, provvigioni da esaminare. Compare solo ciò
+ * che c'è; il primo è in rilievo.
  */
-export async function CalendarCard({ className }: { className: string }) {
-  const today = zonedParts(new Date());
-  const from = shiftMonth(today.year, today.month, -1);
-  const to = shiftMonth(today.year, today.month, 3);
-  const fromIso = isoDate({ ...from, day: 1 });
-  const toIso = new Date(Date.UTC(to.year, to.month - 1, 0)).toISOString().slice(0, 10);
-  const [result, connection] = await Promise.all([
-    apiGet<ListResponse<DeadlineResponse>>(`/deadlines?view=open&from=${fromIso}&to=${toIso}&limit=${MAX_LIMIT}`),
+export async function WatchCard({ className }: { className: string }) {
+  const [approvals, latestApproval, ledger, mail, drafts, calendar, reviews, anomalies] = await Promise.all([
+    apiGet<ApprovalSummaryResponse>('/approvals/summary'),
+    apiGet<ListResponse<ApprovalResponse>>('/approvals?status=PENDING&limit=1'),
+    apiGet<LedgerSummaryResponse>('/ledger/summary'),
+    apiGet<ListResponse<MailCandidateResponse>>('/mail/candidates?status=pending&limit=1'),
+    apiGet<ListResponse<TaxPaymentResponse>>('/tax-payments?status=draft&limit=1'),
     apiGet<CalendarConnectionResponse>('/calendar/connection'),
-  ]);
-  const marks = result.kind === 'ok' ? deadlineDayMarks(result.data.items, dayHref) : [];
-  const attention = connection.kind === 'ok' ? attentionTotal(connection.data.summary) : 0;
-  return (
-    <Card title="Calendario" className={className} action={<ButtonLink href="/calendario" size="sm">Apri il calendario</ButtonLink>}>
-      {attention > 0 && (
-        <p className="home-cal-attention">
-          <Link href="/calendario">
-            <Pill tone="danger">{countLabel(attention, 'evento da guardare', 'eventi da guardare')}</Pill>
-          </Link>{' '}
-          <span className="card-note">Esiti incerti, modifiche fatte a mano in Google o errori sul calendario dedicato.</span>
-        </p>
-      )}
-      <MiniCalendar marks={marks} />
-      {result.kind !== 'ok' ? (
-        <p className="card-note">Scadenze non disponibili: servizio non raggiungibile.</p>
-      ) : marks.length > 0 ? (
-        <p className="cal-legend">
-          <span><i className="cal-legend-overdue" /> Scaduta</span>
-          <span><i className="cal-legend-due" /> In scadenza</span>
-          <span><i /> Aperta</span>
-        </p>
-      ) : (
-        <p className="card-note">Nessuna scadenza aperta in questi mesi.</p>
-      )}
-      {result.kind === 'ok' && result.data.total > result.data.items.length && (
-        <p className="card-note">Segnate le prime {result.data.items.length} scadenze del periodo.</p>
-      )}
-    </Card>
-  );
-}
-
-/**
- * Fatture lette da Fatture in Cloud: quante fatture (non note di credito) restano da incassare o da pagare, secondo lo
- * stato calcolato dall'API, e gli ultimi documenti. Senza documenti importati, stato vuoto con lo stato del collegamento.
- */
-export async function InvoicesCard({ className }: { className: string }) {
-  const count = (query: string) => apiGet<ListResponse<InvoiceResponse>>(`/invoices?${query}&limit=1`);
-  const [all, issuedUnpaid, issuedPartial, receivedUnpaid, receivedPartial, recent, connection] = await Promise.all([
-    apiGet<ListResponse<InvoiceResponse>>('/invoices?limit=1'),
-    count('direction=issued&documentType=invoice&paymentStatus=unpaid'),
-    count('direction=issued&documentType=invoice&paymentStatus=partial'),
-    count('direction=received&documentType=invoice&paymentStatus=unpaid'),
-    count('direction=received&documentType=invoice&paymentStatus=partial'),
-    apiGet<ListResponse<InvoiceResponse>>(`/invoices?limit=${SHOWN}`),
-    apiGet<FicConnectionResponse>('/imports/fatture-in-cloud/connection'),
-  ]);
-  const title = 'Fatture e pagamenti';
-  const action = <ButtonLink href="/fatture" size="sm">Apri le fatture</ButtonLink>;
-  if (
-    all.kind !== 'ok' ||
-    issuedUnpaid.kind !== 'ok' ||
-    issuedPartial.kind !== 'ok' ||
-    receivedUnpaid.kind !== 'ok' ||
-    receivedPartial.kind !== 'ok' ||
-    recent.kind !== 'ok'
-  ) {
-    return (
-      <Card title={title} className={className}>
-        <Unreachable />
-      </Card>
-    );
-  }
-  const lastRun = connection.kind === 'ok' ? connection.data.lastRun : null;
-  const lastImport = lastRun ? (
-    <p className="card-note">
-      Ultima importazione: {formatDateTime(lastRun.requestedAt)} · {IMPORT_STATUS[lastRun.status].label.toLowerCase()}.
-    </p>
-  ) : null;
-  if (all.data.total === 0) {
-    const headline = connection.kind === 'ok' ? connectionHeadline(connection.data) : null;
-    return (
-      <Card title={title} className={className} action={headline ? <Pill tone={headline.tone}>{headline.label}</Pill> : undefined}>
-        <EmptyState icon={<EuroIcon size={26} />} title="Nessuna fattura importata">
-          Fatture, rate e pagamenti si leggono da Fatture in Cloud, in sola lettura, con un&apos;importazione.
-        </EmptyState>
-        {lastImport}
-        <div className="ui-empty-actions">
-          <ButtonLink href="/fatture/importazioni" variant="primary">
-            Vai alle importazioni
-          </ButtonLink>
-        </div>
-      </Card>
-    );
-  }
-  const toCollect = issuedUnpaid.data.total + issuedPartial.data.total;
-  const toPay = receivedUnpaid.data.total + receivedPartial.data.total;
-  return (
-    <Card title={title} className={className} action={action}>
-      <dl className="ui-stats">
-        <div>
-          <dt>Emesse da incassare</dt>
-          <dd>
-            <Link href="/fatture?tipo=invoice">{toCollect}</Link>
-          </dd>
-        </div>
-        <div>
-          <dt>Ricevute da pagare</dt>
-          <dd>
-            <Link href="/fatture?verso=received&tipo=invoice">{toPay}</Link>
-          </dd>
-        </div>
-      </dl>
-      <p className="card-note">
-        Fatture non pagate o pagate in parte, note di credito escluse
-        {issuedPartial.data.total + receivedPartial.data.total > 0
-          ? ` (${countLabel(issuedPartial.data.total + receivedPartial.data.total, 'pagata in parte', 'pagate in parte')})`
-          : ''}
-        .
-      </p>
-      <List label="Ultimi documenti">
-        {recent.data.items.map((invoice) => {
-          const party = counterpartyOf(invoice);
-          return (
-            <ItemRow
-              key={invoice.id}
-              title={`${DOCUMENT_TYPE[invoice.documentType].label} ${invoice.number}`}
-              detail={
-                <Link href={`/fatture/${invoice.id}`}>
-                  {formatDate(invoice.issueDate)}
-                  {party ? ` · ${party.name}` : ''} · {formatAmount(invoice.totalAmount, invoice.currency)}
-                </Link>
-              }
-              trailing={
-                <span className="inv-tags">
-                  <MissingPill since={invoice.missingSince} />
-                  <PaymentStatusPill invoice={invoice} />
-                </span>
-              }
-            />
-          );
-        })}
-      </List>
-      {lastImport}
-    </Card>
-  );
-}
-
-/**
- * Provvigioni degli agenti di vendita: liquidabile e residuo per agente (calcolati dall'API) e quanto c'è da esaminare.
- * Solo con dati veri: senza accordi attivi né righe di maturato la scheda non compare.
- */
-export async function CommissionsCard({ className }: { className: string }) {
-  const [summary, agreements, reviews, anomalies] = await Promise.all([
-    apiGet<CommissionSummaryResponse>('/commissions/summary'),
-    apiGet<ListResponse<CommissionAgreementResponse>>('/commission-agreements?status=active&limit=1'),
     apiGet<ListResponse<CommissionReviewResponse>>('/commission-reviews?status=open&limit=1'),
     apiGet<ListResponse<CommissionResponse>>('/commissions/anomalies?limit=1'),
   ]);
-  const title = 'Provvigioni';
-  if (summary.kind !== 'ok' || agreements.kind !== 'ok' || reviews.kind !== 'ok' || anomalies.kind !== 'ok') {
-    return (
-      <Card title={title} className={className}>
+  const items: WatchItem[] = [];
+  if (approvals.kind === 'ok' && approvals.data.pending > 0) {
+    const first = latestApproval.kind === 'ok' ? latestApproval.data.items[0] : undefined;
+    items.push({
+      key: 'approvazioni',
+      title: 'Richieste di consenso',
+      href: '/approvazioni',
+      detail: `${countLabel(approvals.data.pending, 'richiesta attende', 'richieste attendono')} la tua decisione`,
+      tone: 'warning',
+      meta: first
+        ? [
+            <span key="op"><StampIcon size={13} /> {operationLabel(first.operationType)}</span>,
+            <span key="at"><ClockIcon size={13} /> {formatDateTime(first.requestedAt)}</span>,
+          ]
+        : [],
+    });
+  }
+  if (ledger.kind === 'ok' && ledger.data.uncertain > 0) {
+    items.push({
+      key: 'registro',
+      title: 'Azioni da chiarire',
+      href: '/impostazioni/registro',
+      detail: `${countLabel(ledger.data.uncertain, 'azione', 'azioni')} con esito incerto`,
+      tone: ledger.data.overdue > 0 ? 'danger' : 'warning',
+      meta: [
+        <span key="old"><ClockIcon size={13} /> {ledger.data.overdue > 0 ? `${countLabel(ledger.data.overdue, 'da oltre 24 ore', 'da oltre 24 ore')}` : 'Entro le 24 ore'}</span>,
+        <span key="manual"><ShieldIcon size={13} /> {countLabel(ledger.data.manualCloseAllowed, 'chiudibile a mano', 'chiudibili a mano')}</span>,
+      ],
+    });
+  }
+  if (mail.kind === 'ok' && mail.data.total > 0) {
+    const first = mail.data.items[0];
+    items.push({
+      key: 'posta',
+      title: 'Candidati dalla posta',
+      href: '/posta',
+      detail: `${countLabel(mail.data.total, 'candidato da accettare o scartare', 'candidati da accettare o scartare')}`,
+      tone: 'success',
+      meta: first ? [<span key="at"><MailIcon size={13} /> Ultimo arrivato {formatDateTime(first.receivedAt)}</span>] : [],
+    });
+  }
+  if (drafts.kind === 'ok' && drafts.data.total > 0) {
+    items.push({
+      key: 'f24',
+      title: 'Bozze di F24',
+      href: '/f24?stato=draft',
+      detail: `${countLabel(drafts.data.total, 'bozza arrivata per email da confermare', 'bozze arrivate per email da confermare')}`,
+      tone: 'success',
+      meta: [<span key="src"><TaxIcon size={13} /> Dal commercialista</span>],
+    });
+  }
+  const calendarAttention = calendar.kind === 'ok' ? attentionTotal(calendar.data.summary) : 0;
+  if (calendarAttention > 0) {
+    items.push({
+      key: 'calendario',
+      title: 'Eventi del calendario',
+      href: '/calendario',
+      detail: `${countLabel(calendarAttention, 'evento da guardare', 'eventi da guardare')}: esiti incerti, modifiche fatte a mano o errori`,
+      tone: 'danger',
+      meta: [<span key="cal"><CalendarIcon size={13} /> Calendario dedicato</span>],
+    });
+  }
+  const commissionAttention = (reviews.kind === 'ok' ? reviews.data.total : 0) + (anomalies.kind === 'ok' ? anomalies.data.total : 0);
+  if (commissionAttention > 0) {
+    items.push({
+      key: 'provvigioni',
+      title: 'Provvigioni da esaminare',
+      href: '/provvigioni/da-esaminare',
+      detail: `${countLabel(commissionAttention, 'esame o anomalia', 'esami o anomalie')} da chiudere`,
+      tone: 'warning',
+      meta: [<span key="cm"><CommissionIcon size={13} /> Agenti di vendita</span>],
+    });
+  }
+  const failed = [approvals, ledger, mail, drafts].every((result) => result.kind !== 'ok');
+  return (
+    <HomeCard title="Da guardare" className={className} id="da-guardare">
+      {failed ? (
         <Unreachable />
-      </Card>
+      ) : items.length === 0 ? (
+        <EmptyState icon={<ShieldIcon size={24} />} title="Niente da guardare">
+          Nessuna richiesta di consenso, nessuna azione incerta, nessun candidato o bozza in attesa.
+        </EmptyState>
+      ) : (
+        <ul className="watch-list">
+          {items.map((item) => (
+            <li key={item.key} className="watch-item">
+              <span className="watch-title">
+                <Link href={item.href}>{item.title}</Link>
+                <span className={cx('watch-dot', item.tone !== 'success' && `watch-dot-${item.tone}`)} aria-hidden="true" />
+              </span>
+              <span className="watch-detail">{item.detail}</span>
+              {item.meta.length > 0 && <span className="watch-meta">{item.meta}</span>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </HomeCard>
+  );
+}
+
+// ——— CRM ———
+
+/** Lead nuovi e trattative aperte come schede interne (al posto degli incarichi del riferimento), con «Nuovo lead». */
+export async function CrmCard({ className }: { className: string }) {
+  const [fresh, qualifying, open, proposal] = await Promise.all([
+    apiGet<ListResponse<LeadResponse>>('/leads?status=new&limit=2'),
+    apiGet<ListResponse<LeadResponse>>('/leads?status=qualifying&limit=1'),
+    apiGet<ListResponse<OpportunityResponse>>('/opportunities?stage=open&limit=2'),
+    apiGet<ListResponse<OpportunityResponse>>('/opportunities?stage=proposal&limit=2'),
+  ]);
+  const action = <HeadLink href="/crm">Apri il CRM</HeadLink>;
+  const add = (
+    <Link href="/crm/lead/nuovo" className="home-add">
+      <span className="home-add-plus" aria-hidden="true">
+        <PlusIcon size={16} />
+      </span>
+      Nuovo lead
+    </Link>
+  );
+  if (fresh.kind !== 'ok' || qualifying.kind !== 'ok' || open.kind !== 'ok' || proposal.kind !== 'ok') {
+    return (
+      <HomeCard title="CRM" className={className} action={action}>
+        <Unreachable />
+        {add}
+      </HomeCard>
     );
   }
-  if (agreements.data.total === 0 && summary.data.items.length === 0) return null;
-  const attention = reviews.data.total + anomalies.data.total;
+  // L'API filtra una fase alla volta: le trattative aperte sono le due liste unite, dalla più recente.
+  const deals = [...open.data.items, ...proposal.data.items].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const lead = fresh.data.items[0];
+  const shown: Array<{ kind: 'lead'; lead: LeadResponse } | { kind: 'deal'; deal: OpportunityResponse }> = [];
+  if (deals[0]) shown.push({ kind: 'deal', deal: deals[0] });
+  if (lead) shown.push({ kind: 'lead', lead });
+  if (shown.length < 2 && deals[1]) shown.push({ kind: 'deal', deal: deals[1] });
+  if (shown.length < 2 && fresh.data.items[1]) shown.push({ kind: 'lead', lead: fresh.data.items[1] });
+  const names = await clientNames(shown.flatMap((item) => (item.kind === 'deal' ? [item.deal.clientId] : [])));
+  const toQualify = fresh.data.total + qualifying.data.total;
+  const dealCount = open.data.total + proposal.data.total;
   return (
-    <Card title={title} className={className} action={<ButtonLink href="/provvigioni" size="sm">Apri le provvigioni</ButtonLink>}>
-      <dl className="ui-stats">
-        <div>
-          <dt>Accordi attivi</dt>
-          <dd>
-            <Link href="/provvigioni/accordi?stato=active">{agreements.data.total}</Link>
-          </dd>
-        </div>
-        <div>
-          <dt>Da esaminare</dt>
-          <dd>
-            <Link href="/provvigioni/da-esaminare">{attention}</Link>
-          </dd>
-        </div>
-      </dl>
-      {summary.data.items.length === 0 ? (
-        <p className="card-note">Nessuna riga di maturato finora.</p>
+    <HomeCard title="CRM" className={className} action={action}>
+      {shown.length === 0 ? (
+        <EmptyState title="Nessun lead nuovo né trattative aperte">Inserisci un lead quando arriva un contatto commerciale.</EmptyState>
       ) : (
-        <List label="Provvigioni per agente">
-          {summary.data.items.slice(0, SHOWN).map((item) => {
-            const residual = residualText(item.residual, item.currency);
-            return (
-              <ItemRow
-                key={`${item.supplierId}|${item.currency}`}
-                title={item.supplierName}
-                detail={
-                  <Link href={`/provvigioni?agente=${encodeURIComponent(item.supplierId)}`}>
-                    Liquidabile {formatAmount(item.payable, item.currency)} · residuo {residual.text}
+        <ul className="crm-items" aria-label="Lead e trattative">
+          {shown.map((item) =>
+            item.kind === 'deal' ? (
+              <li key={item.deal.id} className="crm-item">
+                <span className="crm-item-top">
+                  <span className="crm-item-kind">Trattativa</span>
+                  <span className="crm-item-source">{names.get(item.deal.clientId) ?? 'Cliente'}</span>
+                </span>
+                <span className="crm-item-main">
+                  <Link href={`/crm/trattative/${item.deal.id}`} className="crm-item-title">
+                    {item.deal.title}
                   </Link>
-                }
-                trailing={item.anomalies > 0 ? <Pill tone="orange">{countLabel(item.anomalies, 'anomalia', 'anomalie')}</Pill> : undefined}
-              />
+                  <Pill tone={OPPORTUNITY_STAGE[item.deal.stage].tone}>{OPPORTUNITY_STAGE[item.deal.stage].label}</Pill>
+                </span>
+                <span className="crm-item-foot">
+                  <span className="crm-chip">{formatOptionalAmount(item.deal.estimatedValue, item.deal.currency)}</span>
+                  <span>{item.deal.expectedCloseDate ? `Chiusura prevista ${formatDate(item.deal.expectedCloseDate)}` : `Aperta il ${formatDate(item.deal.createdAt.slice(0, 10))}`}</span>
+                </span>
+              </li>
+            ) : (
+              <li key={item.lead.id} className="crm-item">
+                <span className="crm-item-top">
+                  <span className="crm-item-kind">Lead</span>
+                  <span className="crm-item-source">{LEAD_SOURCE[item.lead.source]}</span>
+                </span>
+                <span className="crm-item-main">
+                  <Link href={`/crm/lead/${item.lead.id}`} className="crm-item-title">
+                    {leadTitle(item.lead)}
+                  </Link>
+                  <Pill tone={LEAD_STATUS[item.lead.status].tone}>{LEAD_STATUS[item.lead.status].label}</Pill>
+                </span>
+                <span className="crm-item-foot">
+                  <span className="crm-chip">Da qualificare</span>
+                  <span>Arrivato {formatDateTime(item.lead.receivedAt)}</span>
+                </span>
+              </li>
+            ),
+          )}
+        </ul>
+      )}
+      <p className="crm-counts">
+        {countLabel(toQualify, 'lead', 'lead')} da qualificare · {countLabel(dealCount, 'trattativa aperta', 'trattative aperte')}
+      </p>
+      {add}
+    </HomeCard>
+  );
+}
+
+// ——— Calendario della settimana ———
+
+function groupByDay(deadlines: readonly DeadlineResponse[]): Array<[string, DeadlineResponse[]]> {
+  const groups = new Map<string, DeadlineResponse[]>();
+  for (const deadline of deadlines) groups.set(deadline.dueOn, [...(groups.get(deadline.dueOn) ?? []), deadline]);
+  return [...groups.entries()];
+}
+
+/**
+ * Calendario: mese, striscia della settimana con oggi nel cerchio e i giorni con scadenze aperte, sotto le scadenze dei
+ * prossimi giorni (da oggi), raggruppate per giorno al posto delle fasce orarie del riferimento.
+ */
+export async function WeekCard({ className }: { className: string }) {
+  const today = zonedParts(new Date());
+  const todayIso = isoDate(today);
+  const from = new Date(Date.UTC(today.year, today.month - 1, today.day - 14)).toISOString().slice(0, 10);
+  const to = new Date(Date.UTC(today.year, today.month - 1, today.day + 60)).toISOString().slice(0, 10);
+  const [range, next] = await Promise.all([
+    apiGet<ListResponse<DeadlineResponse>>(`/deadlines?view=open&from=${from}&to=${to}&limit=${MAX_LIMIT}`),
+    apiGet<ListResponse<DeadlineResponse>>(`/deadlines?view=open&from=${todayIso}&limit=3`),
+  ]);
+  const marks = range.kind === 'ok' ? deadlineDayMarks(range.data.items, dayHref) : [];
+  return (
+    <section className={cx('ui-card', 'home-card', className)} aria-label="Calendario">
+      <WeekStrip marks={marks} />
+      {next.kind !== 'ok' ? (
+        <p className="card-note">Scadenze non disponibili: servizio non raggiungibile.</p>
+      ) : next.data.items.length === 0 ? (
+        <p className="card-note">Nessuna scadenza aperta da oggi in avanti.</p>
+      ) : (
+        <ul className="agenda-groups" aria-label="Prossime scadenze">
+          {groupByDay(next.data.items).map(([day, items]) => (
+            <li key={day}>
+              <p className="agenda-when">
+                <Link href={dayHref(day)} className="ui-row-link">
+                  {formatDate(day, 'long')}
+                </Link>
+              </p>
+              <ul className="ui-list agenda-groups">
+                {items.map((deadline) => {
+                  const href = originHref(deadline.origin);
+                  const facts = [DEADLINE_KIND[deadline.kind], deadline.origin?.counterparty ?? null].filter(Boolean).join(' · ');
+                  return (
+                    <li key={deadline.id} className="agenda-row">
+                      <span className="agenda-icon" aria-hidden="true">
+                        {kindIcon(deadline.kind, 17)}
+                      </span>
+                      <span className="agenda-row-text">
+                        {href ? (
+                          <Link href={href} className="agenda-row-title">
+                            {deadline.title}
+                          </Link>
+                        ) : (
+                          <span className="agenda-row-title">{deadline.title}</span>
+                        )}
+                        <span className="agenda-row-detail">{facts}</span>
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="card-note">
+        <Link href="/calendario">Apri il calendario del mese</Link>
+      </p>
+    </section>
+  );
+}
+
+// ——— Scadenze ———
+
+/** Scadenze aperte, dalla più vecchia (le scadute per prime), in righe come «Today tasks»: la prima in rilievo. */
+export async function TasksCard({ className }: { className: string }) {
+  const [summary, next] = await Promise.all([deadlineSummary(), apiGet<ListResponse<DeadlineResponse>>('/deadlines?view=open&limit=3')]);
+  const action = <HeadLink href="/scadenze">Apri lo scadenzario</HeadLink>;
+  if (summary.kind !== 'ok' || next.kind !== 'ok') {
+    return (
+      <HomeCard title="Scadenze" className={className} action={action}>
+        <Unreachable />
+      </HomeCard>
+    );
+  }
+  const { counts, today } = summary.data;
+  const title = (
+    <span className="ui-page-meta">
+      {counts.overdue > 0 && <Link href="/scadenze?vista=overdue"><Pill tone="danger">{countLabel(counts.overdue, 'scaduta', 'scadute')}</Pill></Link>}
+      {counts.due_soon > 0 && <Link href="/scadenze?vista=due_soon"><Pill tone="orange">{countLabel(counts.due_soon, 'in scadenza', 'in scadenza')}</Pill></Link>}
+      {action}
+    </span>
+  );
+  return (
+    <HomeCard title="Scadenze" className={className} action={title}>
+      {next.data.items.length === 0 ? (
+        <EmptyState icon={<DeadlineIcon size={24} />} title="Nessuna scadenza aperta">
+          Le scadenze nascono da contratti, abbonamenti, F24 e rate delle fatture, oppure le inserisci a mano nello scadenzario.
+        </EmptyState>
+      ) : (
+        <ul className="task-list" aria-label="Scadenze aperte">
+          {next.data.items.map((deadline) => {
+            const href = originHref(deadline.origin);
+            const when = dueText(deadline.dueOn, today, deadline.state);
+            const origin = deadline.origin;
+            return (
+              <li key={deadline.id} className="task-row">
+                <span className="task-main">
+                  {href ? (
+                    <Link href={href} className="task-title">
+                      {deadline.title}
+                    </Link>
+                  ) : (
+                    <Link href={dayHref(deadline.dueOn)} className="task-title">
+                      {deadline.title}
+                    </Link>
+                  )}
+                  <span className="task-sub">{formatDate(deadline.dueOn, 'long')}</span>
+                </span>
+                <span className="task-col">
+                  <span className="task-label">Tipo</span>
+                  <span className="task-value">{DEADLINE_KIND[deadline.kind]}</span>
+                </span>
+                <DeadlineStatePill deadline={deadline} />
+                <span className="task-side">
+                  {when && <span className={`task-when-${deadline.state}`}>{when}</span>}
+                  {origin?.amount ? <span>{formatAmount(origin.amount, origin.currency ?? 'EUR')}</span> : origin?.counterparty ? <span>{origin.counterparty}</span> : null}
+                </span>
+              </li>
             );
           })}
-        </List>
+        </ul>
       )}
-      <p className="card-note">Il sistema registra i pagamenti che fai tu: non paga nessuno.</p>
-    </Card>
+      {next.data.total > next.data.items.length && (
+        <p className="card-note">
+          Le prime {next.data.items.length} di {countLabel(next.data.total, 'scadenza aperta', 'scadenze aperte')}.
+        </p>
+      )}
+    </HomeCard>
+  );
+}
+
+// ——— Approvazioni (la scheda piena di colore) ———
+
+export async function ApprovalsCard({ className }: { className: string }) {
+  const summary = await apiGet<ApprovalSummaryResponse>('/approvals/summary');
+  let text: string;
+  if (summary.kind !== 'ok') text = UNREACHABLE_MESSAGE;
+  else if (summary.data.pending > 0) text = `${countLabel(summary.data.pending, 'richiesta di consenso attende', 'richieste di consenso attendono')} la tua decisione.`;
+  else if (summary.data.approvedUsable > 0) text = `Nessuna richiesta in attesa; ${countLabel(summary.data.approvedUsable, 'consenso dato non ancora usato', 'consensi dati non ancora usati')}.`;
+  else text = 'Nessuna richiesta di consenso in attesa: le azioni L2 aspettano qui la tua decisione.';
+  return (
+    <section className={className} aria-labelledby="home-approvazioni">
+      <Art name="approvazioni" className="home-approvals-art" />
+      <h2 className="home-approvals-title" id="home-approvazioni">
+        Approvazioni
+      </h2>
+      <p className="home-approvals-text" role={summary.kind !== 'ok' ? 'alert' : undefined}>
+        {text}
+      </p>
+      <Link href="/approvazioni" className={buttonClass('dark', 'sm')}>
+        Apri le approvazioni
+      </Link>
+    </section>
+  );
+}
+
+// ——— Anelli delle fatture ———
+
+function RingCard({
+  kicker,
+  tone,
+  title,
+  paid,
+  total,
+  open,
+  openLabel,
+  href,
+}: {
+  kicker: string;
+  tone: 'success' | 'warning';
+  title: string;
+  paid: number;
+  total: number;
+  open: number;
+  openLabel: string;
+  href: string;
+}) {
+  const percent = total > 0 ? Math.round((paid / total) * 100) : 0;
+  return (
+    <section className="ui-card ring-card" aria-label={title}>
+      <div className="ring-top">
+        {total > 0 ? (
+          <Ring size="sm" value={paid / total} label={`${percent}%`} caption={`${paid} pagate su ${total}`} tone={tone} />
+        ) : (
+          <span className="ring-count" aria-hidden="true">0</span>
+        )}
+        <span className="ring-heading">
+          <span className={`ring-kicker ring-kicker-${tone}`}>{kicker}</span>
+          <Link href={href} className="ring-title ui-row-link">
+            {title}
+          </Link>
+        </span>
+      </div>
+      <div className="ring-foot">
+        <span className="ring-facts">
+          {total > 0 ? (
+            <>
+              <span>Pagate {paid} su {total}</span>
+              <span>{countLabel(open, openLabel, openLabel)}</span>
+            </>
+          ) : (
+            <span>Nessuna fattura importata</span>
+          )}
+        </span>
+      </div>
+    </section>
+  );
+}
+
+/**
+ * Fatture emesse e ricevute (note di credito escluse): quota pagata sul totale. I due numeri sono conteggi dell'API
+ * (totale e pagate secondo lo stato calcolato dall'API); l'anello li rappresenta soltanto.
+ */
+export async function InvoiceRings() {
+  const count = (query: string) => apiGet<ListResponse<InvoiceResponse>>(`/invoices?documentType=invoice&${query}&limit=1`);
+  const [issued, issuedPaid, received, receivedPaid] = await Promise.all([
+    count('direction=issued'),
+    count('direction=issued&paymentStatus=paid'),
+    count('direction=received'),
+    count('direction=received&paymentStatus=paid'),
+  ]);
+  if (issued.kind !== 'ok' || issuedPaid.kind !== 'ok' || received.kind !== 'ok' || receivedPaid.kind !== 'ok') {
+    return (
+      <div className="ui-card ring-card">
+        <Unreachable />
+      </div>
+    );
+  }
+  return (
+    <div className="home-rings">
+      <RingCard
+        kicker="Emesse"
+        tone="success"
+        title="Fatture emesse"
+        paid={issuedPaid.data.total}
+        total={issued.data.total}
+        open={issued.data.total - issuedPaid.data.total}
+        openLabel="da incassare"
+        href="/fatture?tipo=invoice"
+      />
+      <RingCard
+        kicker="Ricevute"
+        tone="warning"
+        title="Fatture ricevute"
+        paid={receivedPaid.data.total}
+        total={received.data.total}
+        open={received.data.total - receivedPaid.data.total}
+        openLabel="da pagare"
+        href="/fatture?verso=received&tipo=invoice"
+      />
+    </div>
+  );
+}
+
+// ——— Prossima scadenza ———
+
+/** La prossima scadenza da oggi (al posto della riunione del riferimento), con i suoi comandi veri. */
+export async function NextDeadlineCard({ className }: { className: string }) {
+  const todayIso = isoDate(zonedParts(new Date()));
+  const [next, summary] = await Promise.all([
+    apiGet<ListResponse<DeadlineResponse>>(`/deadlines?view=open&from=${todayIso}&limit=1`),
+    deadlineSummary(),
+  ]);
+  if (next.kind !== 'ok') {
+    return (
+      <HomeCard title="Prossima scadenza" className={className}>
+        <Unreachable />
+      </HomeCard>
+    );
+  }
+  const deadline = next.data.items[0];
+  if (!deadline) {
+    return (
+      <HomeCard title="Prossima scadenza" className={className}>
+        <p className="card-note">Nessuna scadenza aperta da oggi in avanti.</p>
+      </HomeCard>
+    );
+  }
+  const href = originHref(deadline.origin);
+  const today = summary.kind === 'ok' ? summary.data.today : todayIso;
+  const when = dueText(deadline.dueOn, today, deadline.state);
+  const origin = deadline.origin;
+  const facts = [
+    DEADLINE_KIND[deadline.kind],
+    origin?.counterparty ?? null,
+    origin?.amount ? formatAmount(origin.amount, origin.currency ?? 'EUR') : null,
+  ].filter(Boolean);
+  return (
+    <HomeCard title={deadline.title} className={className} action={<HeadLink href={dayHref(deadline.dueOn)}>Nello scadenzario</HeadLink>}>
+      <p className="next-when">
+        <span className="watch-dot" aria-hidden="true" />
+        {formatDate(deadline.dueOn, 'long')}
+        {when ? ` · ${when}` : ''}
+      </p>
+      <div className="next-body">
+        <p className="next-text">{facts.join(' · ')}</p>
+        <div className="next-actions">
+          {href && (
+            <Link href={href} className={buttonClass('secondary', 'sm')}>
+              Apri l&apos;origine
+            </Link>
+          )}
+          <DeadlineActions deadline={deadline} />
+        </div>
+      </div>
+    </HomeCard>
   );
 }

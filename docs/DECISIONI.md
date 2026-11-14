@@ -431,6 +431,30 @@ per le azioni oltre 24 ore; la chiusura «non avvenuto» si basa su una dichiara
 prova del fornitore, e va detto nel verbale del gate G1 (T06); i contratti della sezione 15 della baseline
 (`/actions/{id}/reconcile`) restano da allineare.
 
+## Stile dell'interfaccia: chiaro e verde (14 novembre 2026)
+
+Decisione del proprietario, che sostituisce quella del 13/11/2026 (stile scuro e viola):
+
+- **Riferimento**: `docs/design/riferimento-dashboard-chiaro.png`. L'interfaccia deve essere il più possibile uguale:
+  pannello chiaro con angoli ampi, schede bianche, barra laterale di sole icone con il bordo curvo, intestazione con
+  schede di navigazione, ricerca e comandi, saluto grande, riquadri delle funzioni principali in alto a destra con
+  un'illustrazione ciascuno.
+- **Colori**: colore di base `#84a51c` al posto del viola dell'immagine (`#736DF3`); colore primario dei testi
+  `#294922`.
+- **Illustrazioni**: generate con fal.ai, entro 5 € in tutto.
+
+Conseguenze, da confermare con il proprietario: le funzioni principali nei riquadri sono Scadenze, Fatture e CRM, più
+il riquadro «Nuovo»; i blocchi dell'immagine si riempiono solo con dati veri del sistema (nessun dato inventato), e il
+riquadro promozionale diventa quello delle approvazioni in attesa; il commutatore chiaro/scuro dell'immagine non si
+realizza, perché esiste un solo tema; il testo bianco sul verde di base ha poco contrasto, quindi sulle superfici
+verdi i testi usano un verde molto scuro. Il vecchio riferimento resta nel repository come storia.
+
+Ritocchi chiesti dal proprietario dopo la prima consegna: i quattro riquadri in alto più piccoli del 25%; nessun
+contorno sulle superfici. Restano, da confermare: il confine dei campi dei moduli (scurito fino a superare 3:1),
+l'anello di fuoco da tastiera, lo stato di errore, i separatori tra le righe e le barre colorate di stato. Dalla Home
+sono uscite le schede Clienti, Provvigioni, Accesso e Posta, il motto e l'orologio: i loro conteggi stanno in «Da
+guardare». Spesa per le illustrazioni: quattro immagini a 0,15 $ l'una.
+
 ## Stato al 12 novembre 2026
 
 - **Sviluppo ripartito da zero** (decisione del 12/11/2026): non esiste ancora codice del nuovo progetto. Nessuno

@@ -1,57 +1,40 @@
-import { LiveHeader } from '../components/live-header';
-import { Motto } from '../components/motto';
+import { HomeGreeting } from '../components/live-header';
 import { DashboardShell } from '../components/shell';
-import { ShieldIcon } from '../components/icons';
-import { Card, IconTile, Pill } from '../components/ui';
 import { firstName } from '../lib/greeting';
 import { requireOwner } from '../lib/session';
 import { LogoutButton } from './logout-button';
-import { ApprovalsCard, CalendarCard, UncertainActionsCard, ClientsCard, CommissionsCard, CrmCard, DeadlinesCard, InvoicesCard, MailCard } from './home-cards';
+import { ApprovalsCard, CrmCard, HomeTiles, InvoiceRings, NextDeadlineCard, TasksCard, WatchCard, WeekCard } from './home-cards';
 import { ServiceUnavailable } from './service-unavailable';
 
 export const dynamic = 'force-dynamic';
 
-// Solo dati veri: il proprietario e l'azienda vengono dall'API, ora e data dall'orologio.
-// Le schede senza dati mostrano uno stato vuoto, mai numeri di esempio.
+// La Home blocco per blocco come l'immagine di riferimento, solo con dati veri: il proprietario e l'azienda vengono
+// dall'API (/me), il resto dai blocchi di home-cards.tsx. Le schede senza dati mostrano uno stato vuoto, mai esempi.
 export default async function HomePage() {
   const owner = await requireOwner();
   if (!owner) return <ServiceUnavailable retryHref="/" />;
   return (
-    <DashboardShell
-      active="home"
-      header={<LiveHeader name={firstName(owner.fullName)} motto={<Motto parts={[owner.organization, 'Iconweave OS']} />} />}
-      sidebarFooter={<LogoutButton />}
-    >
-      <div className="grid">
-        <CalendarCard className="span-5" />
+    <DashboardShell active="home" header={null} sidebarFooter={<LogoutButton />}>
+      <div className="home-grid">
+        <section className="home-hero" aria-label="Saluto">
+          <HomeGreeting name={firstName(owner.fullName)} />
+          <p className="home-intro">
+            Clienti, scadenze, fatture e pagamenti di {owner.organization} in un posto solo: il sistema registra e
+            calcola, le decisioni restano tue.
+          </p>
+        </section>
+        <HomeTiles />
 
-        <DeadlinesCard className="span-7" />
+        <WatchCard className="home-watch" />
+        <CrmCard className="home-crm" />
+        <WeekCard className="home-week" />
 
-        <ApprovalsCard className="span-7" />
-
-        <UncertainActionsCard className="span-5" />
-
-        <MailCard className="span-5" />
-
-        <CrmCard className="span-7" />
-
-        <ClientsCard className="span-5" />
-
-        <InvoicesCard className="span-7" />
-
-        <Card title="Accesso" className="span-5" action={<Pill tone="success">Attivo</Pill>}>
-          <div className="owner" data-testid="owner">
-            <IconTile tone="violet" size="lg">
-              <ShieldIcon size={26} />
-            </IconTile>
-            <p className="owner-name">{owner.fullName}</p>
-            <p className="owner-detail">{owner.email}</p>
-            <p className="owner-detail">{owner.organization}</p>
-            <p className="owner-note">Accesso eseguito con due fattori.</p>
-          </div>
-        </Card>
-
-        <CommissionsCard className="span-7" />
+        <TasksCard className="home-tasks" />
+        <ApprovalsCard className="home-approvals" />
+        <div className="home-side">
+          <InvoiceRings />
+          <NextDeadlineCard className="home-next" />
+        </div>
       </div>
     </DashboardShell>
   );
