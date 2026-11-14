@@ -143,14 +143,17 @@ export interface MailMessageForRules {
   headers: MailHeaders;
 }
 
+/** Motivi per cui un messaggio non diventa candidato, nell'ordine in cui le regole li controllano. Si contano, non si conservano. */
+export const MAIL_IGNORE_REASONS = [
+  'SENDER_INVALID',
+  'LABEL_EXCLUDED',
+  'AUTOMATED_HEADER',
+  'AUTOMATED_SENDER',
+  'OWN_MAILBOX',
+  'KNOWN_SENDER',
+] as const;
 /** Motivo per cui un messaggio non diventa candidato. Si conta, non si conserva. */
-export type MailIgnoreReason =
-  | 'SENDER_INVALID'
-  | 'LABEL_EXCLUDED'
-  | 'AUTOMATED_HEADER'
-  | 'AUTOMATED_SENDER'
-  | 'OWN_MAILBOX'
-  | 'KNOWN_SENDER';
+export type MailIgnoreReason = (typeof MAIL_IGNORE_REASONS)[number];
 
 const localKey = (local: string) => local.split('+')[0]?.replace(/[._-]/g, '') ?? '';
 

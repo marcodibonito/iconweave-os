@@ -311,10 +311,15 @@ export class GmailProvider implements ToolProvider {
       includeSpamTrash: 'false',
       maxResults: String(input.limit),
       q: gmailQuery(input),
-      fields: 'messages(id),nextPageToken',
+      // `resultSizeEstimate` solo perché la risposta non resti vuota quando non c'è nessun messaggio: il valore non si usa.
+      fields: 'messages(id),nextPageToken,resultSizeEstimate',
     });
     if (input.pageToken) params.set('pageToken', input.pageToken);
-    const parsed = this.json(await this.api(`/gmail/v1/users/me/messages?${params.toString()}`, MAX_RESPONSE_BYTES.list));
+    const body = await this.api(`/gmail/v1/users/me/messages?${params.toString()}`, MAX_RESPONSE_BYTES.list);
+    // Solo per l'elenco: un 200 con corpo vuoto (o di soli spazi) è una pagina senza messaggi e senza successiva.
+    // Gmail lo restituisce con ogni probabilità quando `fields` esclude tutto ciò che c'è (ricerca senza risultati);
+    // ipotesi non verificata sul servizio vero, per questo il caso si tratta comunque, anche con `resultSizeEstimate`.
+    const parsed = body.trim() === '' ? {} : this.json(body);
     const invalid = () => new ProviderError('RESPONSE_INVALID', 'Elenco di Gmail con una forma inattesa.', true);
     if (!isObject(parsed)) throw invalid();
     const list = parsed.messages ?? [];
@@ -509,11 +514,12 @@ export class GmailProvider implements ToolProvider {
     return body;
   }
 
+  /** JSON della risposta. Se non si legge, l'errore riporta solo la lunghezza del corpo, mai il contenuto. */
   private json(body: string): unknown {
     try {
       return JSON.parse(body);
     } catch {
-      throw new ProviderError('RESPONSE_INVALID', 'Risposta di Gmail non leggibile.', true);
+      throw new ProviderError('RESPONSE_INVALID', `Risposta di Gmail non leggibile (${body.length} caratteri).`, true);
     }
   }
 }

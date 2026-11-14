@@ -13,6 +13,8 @@ import {
 import { describe, expect, it } from 'vitest';
 import {
   isActiveMailRun,
+  isF24Warning,
+  isInfoWarning,
   MAIL_CANDIDATE_STATUS,
   MAIL_COUNT_LABELS,
   MAIL_OUTCOME,
@@ -23,6 +25,7 @@ import {
   mailReadHeadline,
   mailReadIssues,
   mailRunOutcomeText,
+  mailWarningsToCheck,
   messageRefLabel,
 } from './mail-labels';
 
@@ -87,6 +90,18 @@ describe('nomi in italiano', () => {
     for (const purpose of MAIL_PURPOSES) {
       for (const item of MAIL_COUNT_LABELS[purpose]) expect(keys).toContain(item.key);
     }
+  });
+
+  it('avvisi informativi: i conteggi degli scarti per motivo non sono un problema né riguardano gli F24', () => {
+    expect(MAIL_WARNING.IGNORED_BY_REASON).toBe('Messaggi scartati dalle regole');
+    expect(isInfoWarning('IGNORED_BY_REASON')).toBe(true);
+    expect(isF24Warning('IGNORED_BY_REASON')).toBe(false);
+    for (const code of MAIL_WARNING_CODES.filter((c) => c !== 'IGNORED_BY_REASON')) expect(isInfoWarning(code)).toBe(false);
+    const summary = { code: 'IGNORED_BY_REASON' as const, message: 'Messaggi scartati dalle regole: 3 (3 mittenti già noti).', messageRef: null };
+    const skipped = { code: 'MESSAGE_SKIPPED' as const, message: 'Messaggio non valutato: data di arrivo mancante.', messageRef: 'gmail:abc' };
+    expect(mailWarningsToCheck([summary])).toBe(0);
+    expect(mailWarningsToCheck([summary, skipped])).toBe(1);
+    expect(mailWarningsToCheck([])).toBe(0);
   });
 
   it('in coda e in corso sono attive', () => {
