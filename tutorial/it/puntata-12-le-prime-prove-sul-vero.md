@@ -91,7 +91,7 @@ mezzo secondo, con "risposta di Gmail non leggibile".
 L'assistente non tira a indovinare: guarda il registro di audit. Ogni lettura fallita ha fatto una sola richiesta,
 l'elenco dei messaggi. E cosa hanno in comune le tre fallite? Cercavano in una finestra dove non c'era niente. Quando
 non c'è niente da restituire, Gmail risponde con un corpo vuoto. Il nostro servizio finto, nelle prove, rispondeva
-sempre con un oggetto. Trecento prove verdi, e nessuna poteva vedere questo caso.
+sempre con un oggetto. Più di mille prove verdi, e nessuna poteva vedere questo caso.
 
 **La correzione (5:10–6:30)**
 

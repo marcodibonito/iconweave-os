@@ -87,8 +87,8 @@ second, with "Gmail response not readable".
 
 The assistant does not guess: it looks at the audit log. Each failed read made a single request, the message list.
 And what do the three failures have in common? They searched a window with nothing in it. When there is nothing to
-return, Gmail answers with an empty body. Our fake service, in the tests, always answered with an object. Three
-hundred green tests, and none of them could see this case.
+return, Gmail answers with an empty body. Our fake service, in the tests, always answered with an object. More
+than a thousand green tests, and none of them could see this case.
 
 **The fix (5:10–6:30)**
 
