@@ -2,8 +2,6 @@
 
 Durata prevista: circa 10 minuti.
 
-Stato: in scrittura. Scaletta e testo completo si scrivono a lavoro concluso.
-
 ## Obiettivo
 
 Alla fine della puntata un'azione rimasta in stato incerto ha una via d'uscita: il proprietario rilancia la verifica
@@ -53,3 +51,76 @@ mostra come testo semplice.
 Verifica: typecheck, build, prove e prove su database; prova nel browser del giro completo. Riferisci l'esito reale e
 ciò che non è coperto.
 ```
+
+## Scaletta
+
+| Tempo | Cosa mostrare | Punto da dire |
+| --- | --- | --- |
+| 0:00–0:50 | Titolo, un'azione «incerta» nel registro, ferma | Il sistema sa di non sapere, ed è un bene |
+| 0:50–2:10 | Perché non si riprova: il doppio effetto | Meglio fermi che due volte |
+| 2:10–3:30 | Le tre domande e le risposte | Prima la macchina, poi l'uomo, sempre con una prova |
+| 3:30–5:00 | Prompt 1: chi può verificare, chi accoda, chi decide | Le credenziali stanno solo nel worker |
+| 5:00–6:30 | Nel browser: «Chiudi a mano» spento, la verifica, «non verificabile» | La chiusura a mano va guadagnata |
+| 6:30–8:00 | Il modulo della prova: avvenuto con riferimento, non avvenuto con strategia | Una dichiarazione resta scritta |
+| 8:00–9:00 | Il caso in cui la verifica trova la prova da sola; le 24 ore | Il caso buono non chiede niente |
+| 9:00–10:00 | Cosa resta aperto | Una dichiarazione non è una prova del fornitore |
+
+## Testo completo
+
+**Apertura (0:00–0:50)**
+
+Ciao, bentornato. Guarda questa riga del registro: stato «incerta». Il sistema ha chiamato un servizio esterno e non
+ha avuto risposta. L'effetto c'è stato? Non lo sa. E la cosa giusta che fa è dirlo, e fermarsi. Oggi costruiamo la
+via d'uscita.
+
+**Perché non si riprova (0:50–2:10)**
+
+La tentazione è riprovare. Ma pensa a un'email a un cliente: se la prima è partita e la risposta si è persa,
+riprovare vuol dire mandarla due volte. Per questo la regola, dalla puntata sette, è che un esito incerto blocca.
+Non si riprova e non si cambia chiave per aggirare il blocco. Si cerca una prova.
+
+Finora la prova poteva trovarla solo il worker, da solo. Io vedevo la riga e non potevo fare niente.
+
+**Tre domande (2:10–3:30)**
+
+Tre decisioni. In che ordine? Prima la verifica automatica, poi la mano: non voglio dichiarare io ciò che il sistema
+può controllare. Posso dichiarare anche che l'effetto non è avvenuto? Sì, ma è la dichiarazione pericolosa: se
+sbaglio, il sistema può rifare la cosa. Quindi prova e conferma. E cosa scrivo nella prova? Cosa ho controllato e
+dove; se è avvenuto, il riferimento presso il servizio; se non è avvenuto, come evito il doppione.
+
+**Chi fa cosa (3:30–5:00)**
+
+Nel prompt c'è un dettaglio di architettura che conta. Chi verifica presso il fornitore? Il worker, perché le
+credenziali le ha solo lui. L'API non le ha e non le deve avere. Quindi il tasto nella dashboard non verifica:
+accoda. Il worker verifica e scrive l'esito, sempre, anche quando l'esito è "non ho concluso niente".
+
+Ed è quell'esito scritto che apre la chiusura a mano.
+
+**La chiusura va guadagnata (5:00–6:30)**
+
+Apro la scheda di un'azione incerta. «Chiudi a mano» non c'è: la pagina dice che prima serve la verifica. Premo
+«Verifica presso il fornitore». In coda. Pochi secondi dopo: «non verificabile», questo fornitore non sa controllare.
+Solo adesso compare il modulo.
+
+**Una dichiarazione resta scritta (6:30–8:00)**
+
+Scelgo «avvenuto» e invio a campi vuoti: due errori, accanto ai campi. Scrivo cosa ho controllato e il riferimento
+dell'evento. Conferma. La riga è completata, e sotto c'è la mia prova, con il mio nome e l'ora, mostrata come testo.
+
+Su un'altra riga scelgo «non avvenuto». I campi cambiano: ora mi chiede come evito un secondo effetto. E la conferma
+me lo ricorda. In entrambi i casi quella azione non verrà mai rieseguita.
+
+**Il caso buono (8:00–9:00)**
+
+Terza riga: premo verifica e il fornitore risponde che l'evento c'è. La riga passa a completata da sola, con la prova
+del servizio. Nessun modulo: quando la macchina sa, l'uomo non dichiara niente.
+
+E in Home, le azioni incerte hanno il loro numero. Quelle ferme da più di un giorno sono in rosso.
+
+**Chiusura (9:00–10:00)**
+
+Cosa resta aperto. La chiusura «non avvenuto» è una mia dichiarazione, non una prova del fornitore: è scritto nel
+registro delle decisioni, e andrà nel verbale del gate. Oggi sa verificare solo il calendario. E per le azioni ferme
+da un giorno non arriva ancora nessun avviso fuori dalla dashboard.
+
+Nel mio registro, oggi, di azioni incerte non ce n'è nessuna. È una funzione che spero di usare poco. Ci vediamo.

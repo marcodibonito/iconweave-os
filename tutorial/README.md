@@ -41,6 +41,6 @@ Il prompt ottimizzato si scrive **prima** di eseguire l'operazione, non dopo. La
 | 11 | Il calendario: la prima scrittura | [it](it/puntata-11-il-calendario.md) | [en](en/episode-11-the-calendar.md) | Scritta |
 | 12 | Le prime prove sul vero | [it](it/puntata-12-le-prime-prove-sul-vero.md) | [en](en/episode-12-the-first-real-runs.md) | Scritta |
 | 13 | Il consenso del proprietario | [it](it/puntata-13-le-approvazioni.md) | [en](en/episode-13-approvals.md) | Scritta |
-| 14 | Quando il sistema non sa | [it](it/puntata-14-quando-il-sistema-non-sa.md) | [en](en/episode-14-when-the-system-does-not-know.md) | In scrittura |
+| 14 | Quando il sistema non sa | [it](it/puntata-14-quando-il-sistema-non-sa.md) | [en](en/episode-14-when-the-system-does-not-know.md) | Scritta |
 
 L'elenco delle puntate successive segue l'ordine dei passi di sviluppo e si aggiorna man mano.

@@ -412,6 +412,25 @@ registro ha una riga per azione logica e gli identificativi delle azioni logiche
 stessa azione logica non viene mai rieseguita, qualunque sia l'esito dichiarato; un'azione incerta da oltre 24 ore è
 segnalata.
 
+Scelte tecniche alla consegna (migrazione 0014), da confermare con il proprietario:
+
+- La verifica presso il fornitore non passa dal Governor: è una lettura di riconciliazione, ammessa anche con
+  l'arresto di emergenza, senza capability né tetto di costo; l'audit c'è sempre.
+- Una riga chiusa a mano come completata non ha un risultato del fornitore: il database lo ammette solo se è indicato
+  chi l'ha chiusa (`reconciled_by`).
+- Per sapere se una verifica è già in coda si legge la coda pg-boss: è un dettaglio interno della coda.
+- Una verifica rimasta a metà oltre il suo tempo torna incerta con esito «non concluso», e da lì si può chiudere a
+  mano. Le 24 ore si contano dal primo evento di audit che segna l'azione come incerta.
+- «Non avvenuto» su un evento di calendario si affida all'identificativo derivato dalla scadenza per non creare un
+  doppione: provato solo con il calendario finto.
+
+Limiti noti: oggi solo il calendario sa verificare, quindi le azioni di Fatture in Cloud e della posta (che sono
+letture e non entrano nel registro) non sono toccate, e un futuro fornitore senza verifica si chiude solo a mano; le
+azioni rimaste «in esecuzione» con il tempo scaduto non entrano nella verifica e sono solo contate; nessuna notifica
+per le azioni oltre 24 ore; la chiusura «non avvenuto» si basa su una dichiarazione del proprietario e non su una
+prova del fornitore, e va detto nel verbale del gate G1 (T06); i contratti della sezione 15 della baseline
+(`/actions/{id}/reconcile`) restano da allineare.
+
 ## Stato al 12 novembre 2026
 
 - **Sviluppo ripartito da zero** (decisione del 12/11/2026): non esiste ancora codice del nuovo progetto. Nessuno
