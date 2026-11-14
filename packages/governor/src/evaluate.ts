@@ -10,6 +10,7 @@ import {
   payloadHash,
   type RiskLevel,
 } from '@iconweave/core';
+import { type ApprovalSnapshot, checkApproval } from './approval.js';
 import { findCapability, type PolicySnapshot, validatePolicyDocument } from './policy.js';
 
 /**
@@ -27,8 +28,8 @@ export interface ActionRequest {
   maxCostCents: number;
   taskId?: string | null;
   /**
-   * Aggancio per il motore delle approvazioni (non ancora realizzato): oggi non autorizza nulla,
-   * un'azione L2 riceve sempre REQUIRE_APPROVAL.
+   * Consenso del proprietario da usare per un'azione L2. Da solo non autorizza nulla: il Governor confronta il consenso
+   * caricato dal database (`GovernorInput.approval`) con l'azione. Su un'azione non L2 è rifiutato.
    */
   approvalId?: string | null;
 }
@@ -60,6 +61,13 @@ export interface GovernorInput {
   policy: PolicySnapshot;
   emergencyStop: boolean;
   now: Date;
+  /**
+   * Il consenso con l'identificativo indicato nell'azione, caricato dal Tool Gateway nell'azienda del contesto
+   * (null o assente se non esiste o se l'azione non ne indica uno).
+   */
+  approval?: ApprovalSnapshot | null;
+  /** Prenotazione già esistente nel ledger per l'azione logica (riconsegna, reclamo), se c'è. */
+  ledgerId?: string | null;
 }
 
 export type GovernorOutcome = 'ALLOW' | 'REQUIRE_APPROVAL' | 'DENY';
@@ -81,7 +89,17 @@ export const RULE_CODES = [
   'CAPABILITY_RESOURCE_NOT_ALLOWED',
   'CAPABILITY_RECIPIENT_NOT_ALLOWED',
   'CAPABILITY_COST_EXCEEDED',
+  'APPROVAL_NOT_APPLICABLE',
+  'APPROVAL_NOT_FOUND',
+  'APPROVAL_ACTION_MISMATCH',
+  'APPROVAL_HASH_MISMATCH',
+  'APPROVAL_PENDING',
+  'APPROVAL_REJECTED',
+  'APPROVAL_REVOKED',
+  'APPROVAL_EXPIRED',
+  'APPROVAL_CONSUMED',
   'ALLOWED',
+  'ALLOWED_WITH_APPROVAL',
   'APPROVAL_REQUIRED',
 ] as const;
 export type RuleCode = (typeof RULE_CODES)[number];
@@ -126,7 +144,9 @@ const recipientAllowed = (recipient: string, allowed: string[]) =>
  *
  * Ordine dei controlli: arresto di emergenza (tranne la notifica Telegram) → operazione sconosciuta → attributi
  * mancanti o non validi → L3 negato → agente inesistente o non attivo → policy illeggibile → capability (mancante,
- * sospesa, scaduta, livello insufficiente, risorsa, destinatari, costo) → L0/L1 consentiti → L2 richiede consenso.
+ * sospesa, scaduta, livello insufficiente, risorsa, destinatari, costo) → L0/L1 consentiti (un consenso indicato su
+ * un'azione non L2 è rifiutato) → L2: senza consenso indicato REQUIRE_APPROVAL; con un consenso valido (stessa azienda,
+ * azione logica, agente, operazione e hash; approvato e non scaduto) ALLOW; altrimenti DENY con il motivo.
  */
 export function evaluate(input: GovernorInput): GovernorDecision {
   const raw = input.action;
@@ -269,7 +289,14 @@ export function evaluate(input: GovernorInput): GovernorDecision {
           payloadHash: hash,
         })
       : null;
-  if (level === 'L2') {
+  const approvalId = typeof action.approvalId === 'string' ? action.approvalId : null;
+  if (level !== 'L2') {
+    if (approvalId !== null) {
+      return deny('APPROVAL_NOT_APPLICABLE', `Un consenso vale solo per un'operazione L2, non ${level}.`);
+    }
+    return { ...decision, idempotencyKey: key, outcome: 'ALLOW', ruleCode: 'ALLOWED', reason: `Operazione ${level} consentita.` };
+  }
+  if (approvalId === null) {
     return {
       ...decision,
       idempotencyKey: key,
@@ -278,5 +305,24 @@ export function evaluate(input: GovernorInput): GovernorDecision {
       reason: 'Operazione L2: serve il consenso del proprietario sul payload esatto.',
     };
   }
-  return { ...decision, idempotencyKey: key, outcome: 'ALLOW', ruleCode: 'ALLOWED', reason: `Operazione ${level} consentita.` };
+  const check = checkApproval({
+    approval: input.approval ?? null,
+    approvalId,
+    organizationId: action.organizationId,
+    logicalActionId: action.logicalActionId,
+    agentKey: action.agentKey,
+    operationType: operation.type,
+    payloadHash: hash as string,
+    level,
+    ledgerId: input.ledgerId ?? null,
+    now: input.now,
+  });
+  if (!check.ok) return deny(check.code, check.reason);
+  return {
+    ...decision,
+    idempotencyKey: key,
+    outcome: 'ALLOW',
+    ruleCode: 'ALLOWED_WITH_APPROVAL',
+    reason: 'Operazione L2 consentita dal consenso del proprietario sul payload esatto.',
+  };
 }

@@ -85,6 +85,13 @@
       "when": 1794652456188,
       "tag": "0011_calendario",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1794670173644,
+      "tag": "0012_approvazioni",
+      "breakpoints": true
     }
   ]
 }

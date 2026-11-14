@@ -3,6 +3,7 @@
 // dedicato alle scadenze. Estrazione del testo dai PDF non fidati in un processo
 // isolato. Per le prove: `FakeProvider`, `FakeFattureInCloud`, `FakeGmail` e `FakeGoogleCalendar` in
 // `@iconweave/integrations/testing`.
+export * from './approvals.js';
 export * from './emergency-stop.js';
 export * from './errors.js';
 export * from './fatture-in-cloud/index.js';

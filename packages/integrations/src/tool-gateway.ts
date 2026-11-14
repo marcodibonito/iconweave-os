@@ -1,8 +1,9 @@
 import { canonicalJson, findOperation, type JsonObject, type JsonValue } from '@iconweave/core';
 import { and, type Database, eq, lte, schema, sql } from '@iconweave/database';
-import { evaluate, type GovernorDecision } from '@iconweave/governor';
+import { type ActionRequest, type ApprovalStatus, evaluate, type GovernorDecision } from '@iconweave/governor';
+import { approvalAudit, consumeApproval, loadApproval, type LoadedApproval, requestApproval, toApprovalSnapshot } from './approvals.js';
 import { GovernanceError } from './errors.js';
-import { type AuditInsert, type Executor, isUuid, loadContext, lockGovernance, writeAudit } from './store.js';
+import { type AuditInsert, type Executor, isUuid, loadContext, lockGovernance, type Transaction, writeAudit } from './store.js';
 import { ProviderError, type ProviderRequest, type ProviderSuccess, type ToolProvider, type VerificationResult } from './tool-provider.js';
 
 const { externalActionLedger: ledger } = schema;
@@ -30,8 +31,16 @@ export interface ToolGatewayOptions {
 export type GatewayResult =
   /** Il Governor ha negato: audit scritto, nessuna chiamata. */
   | { status: 'DENIED'; decision: GovernorDecision }
-  /** L2: serve il consenso del proprietario. Audit scritto, nessuna riga di ledger, nessuna chiamata. */
-  | { status: 'APPROVAL_REQUIRED'; decision: GovernorDecision }
+  /**
+   * L2: serve il consenso del proprietario. Audit scritto, richiesta di consenso creata (`created`) o ritrovata per la
+   * stessa azione logica con lo stesso contenuto, nel suo stato attuale; nessuna riga di ledger, nessuna chiamata.
+   */
+  | { status: 'APPROVAL_REQUIRED'; decision: GovernorDecision; approvalId: string; approvalStatus: ApprovalStatus; created: boolean }
+  /**
+   * L2: l'azione logica ha già una richiesta di consenso con un contenuto diverso (o è già nel ledger): nessuna richiesta
+   * nuova, nessun aggiornamento. Per chiedere di nuovo serve una nuova azione logica.
+   */
+  | { status: 'APPROVAL_CONFLICT'; decision: GovernorDecision; approvalId: string | null; ledgerId: string | null }
   /** Lettura eseguita (le letture non passano dal ledger). */
   | { status: 'READ_COMPLETED'; decision: GovernorDecision; result: JsonValue; costCents: number }
   /**
@@ -177,19 +186,47 @@ export class ToolGateway {
     const agentKey = (action as { agentKey?: unknown } | null)?.agentKey;
     const now = this.clock.now();
 
+    const approvalField = (action as { approvalId?: unknown } | null)?.approvalId;
+    const logicalField = (action as { logicalActionId?: unknown } | null)?.logicalActionId;
+
     const first = await this.db.transaction(async (tx) => {
       await lockGovernance(tx, organizationId, 'shared');
       const context = await loadContext(tx, organizationId, agentKey);
-      const decision = evaluate({ action, organizationId, ...context, now });
+      // Consenso indicato: bloccato prima di leggere il ledger, così decisioni, revoche, scadenze e consumi concorrenti
+      // dello stesso consenso vanno in fila e ciascuno vede l'esito dell'altro.
+      const approval =
+        typeof approvalField === 'string' ? await loadApproval(tx, organizationId, approvalField, { lock: true }) : null;
+      const existing = approval && typeof logicalField === 'string' ? await this.findRow(tx, organizationId, logicalField) : null;
+      const decision = evaluate({
+        action,
+        organizationId,
+        ...context,
+        now,
+        approval: approval ? toApprovalSnapshot(approval) : null,
+        ledgerId: existing?.id ?? null,
+      });
+      const approvalId = approval?.row.id ?? null;
       const provider = decision.operationType ? this.providers.get(decision.operationType) : undefined;
+      if (decision.outcome === 'REQUIRE_APPROVAL' && context.agent) {
+        return { decision, row: null, provider, approval: await this.requestConsent(tx, organizationId, action, decision, context.agent.id, now) };
+      }
       if (decision.outcome !== 'ALLOW' || decision.effect !== 'effect' || !provider || !context.agent) {
-        await writeAudit(tx, this.decisionAudit(organizationId, action, decision, null));
-        return { decision, row: null, provider };
+        await writeAudit(tx, this.decisionAudit(organizationId, action, decision, null, approvalId));
+        if (decision.outcome === 'ALLOW' && decision.effect === 'effect' && !provider) {
+          // Nessun fornitore: nessuna prenotazione e, per un'azione approvata, nessun consumo. L'esito resta nell'audit.
+          await writeAudit(tx, this.resultAudit(organizationId, action, decision, null, 'PROVIDER_NOT_REGISTERED', {}, approvalId));
+        }
+        return { decision, row: null, provider, approval: null };
       }
       const request = action as { logicalActionId: string; payload: JsonObject; taskId?: string | null };
       const key = decision.idempotencyKey;
       if (!key || !decision.payloadHash || !decision.level || !decision.provider) {
         throw new Error('Decisione ALLOW senza chiave, hash o livello');
+      }
+      if (approval) {
+        const row = existing ?? (await this.reserveWithApproval(tx, organizationId, request, decision, context.agent.id, approval, now));
+        await writeAudit(tx, this.decisionAudit(organizationId, action, decision, row.id, approvalId));
+        return { decision, row, provider, approval: null };
       }
       // Prenotazione: INSERT protetto dai vincoli di unicità (chiave e azione logica). Chi perde trova la riga.
       const [inserted] = await tx
@@ -211,13 +248,7 @@ export class ToolGateway {
         .returning();
       const row =
         inserted ??
-        (
-          await tx
-            .select()
-            .from(ledger)
-            .where(and(eq(ledger.organizationId, organizationId), eq(ledger.logicalActionId, request.logicalActionId)))
-            .limit(1)
-        )[0] ??
+        (await this.findRow(tx, organizationId, request.logicalActionId)) ??
         (
           await tx
             .select()
@@ -226,19 +257,118 @@ export class ToolGateway {
             .limit(1)
         )[0];
       if (!row) throw new Error('Prenotazione non riuscita e riga esistente non trovata');
-      await writeAudit(tx, this.decisionAudit(organizationId, action, decision, row.id));
-      return { decision, row, provider };
+      await writeAudit(tx, this.decisionAudit(organizationId, action, decision, row.id, null));
+      return { decision, row, provider, approval: null };
     });
 
     const { decision, row, provider } = first;
     if (decision.outcome === 'DENY') return { status: 'DENIED', decision };
-    if (decision.outcome === 'REQUIRE_APPROVAL') return { status: 'APPROVAL_REQUIRED', decision };
+    if (decision.outcome === 'REQUIRE_APPROVAL') {
+      const consent = first.approval;
+      if (!consent) throw new Error('REQUIRE_APPROVAL senza esito della richiesta di consenso');
+      if (consent.kind === 'conflict') {
+        return { status: 'APPROVAL_CONFLICT', decision, approvalId: consent.row?.id ?? null, ledgerId: consent.ledgerId };
+      }
+      return {
+        status: 'APPROVAL_REQUIRED',
+        decision,
+        approvalId: consent.row.id,
+        approvalStatus: consent.row.status as ApprovalStatus,
+        created: consent.kind === 'created',
+      };
+    }
     if (!provider) {
       throw new GovernanceError('PROVIDER_NOT_REGISTERED', `Nessun fornitore per ${decision.operationType}.`);
     }
     if (decision.effect === 'read') return this.read(organizationId, action, decision, provider);
     if (!row) throw new Error('Effetto consentito senza riga di ledger');
     return this.drive(organizationId, action, decision, row, provider);
+  }
+
+  private async findRow(tx: Executor, organizationId: string, logicalActionId: string): Promise<LedgerRow | null> {
+    const [row] = await tx
+      .select()
+      .from(ledger)
+      .where(and(eq(ledger.organizationId, organizationId), eq(ledger.logicalActionId, logicalActionId)))
+      .limit(1);
+    return row ?? null;
+  }
+
+  /**
+   * REQUIRE_APPROVAL: crea o ritrova la richiesta di consenso nella stessa transazione dell'audit della decisione.
+   * Un'azione negata non arriva qui: la richiesta nasce solo quando il Governor chiede il consenso.
+   */
+  private async requestConsent(
+    tx: Transaction,
+    organizationId: string,
+    action: unknown,
+    decision: GovernorDecision,
+    agentId: string,
+    now: Date,
+  ) {
+    const outcome = await requestApproval(tx, { organizationId, action: action as ActionRequest, decision, agentId, now });
+    const approvalId = outcome.row?.id ?? null;
+    await writeAudit(tx, this.decisionAudit(organizationId, action, decision, null, approvalId));
+    if (outcome.kind === 'conflict') {
+      await writeAudit(
+        tx,
+        this.resultAudit(organizationId, action, decision, outcome.ledgerId, 'APPROVAL_CONFLICT', {
+          reason: "Stessa azione logica con un contenuto diverso: nessuna nuova richiesta di consenso",
+        }, approvalId),
+      );
+    } else if (outcome.kind === 'created') {
+      const agentKeyText = textOrNull((action as { agentKey?: unknown }).agentKey, 40) ?? '(non indicato)';
+      await writeAudit(
+        tx,
+        approvalAudit(outcome.row, 'approval_requested', { kind: 'agent', agentKey: agentKeyText }, decision.reason, {
+          idempotencyKey: outcome.row.idempotencyKey,
+          maxCostCents: outcome.row.maxCostCents,
+          resource: outcome.row.resource,
+          recipients: decision.recipients.length,
+        }),
+      );
+    }
+    return outcome;
+  }
+
+  /**
+   * Azione approvata, prima prenotazione: riga di ledger con il consenso e consumo del consenso nella stessa
+   * transazione (il consenso è bloccato dal chiamante). Se l'azione logica ha già una riga, il consenso non si consuma.
+   */
+  private async reserveWithApproval(
+    tx: Transaction,
+    organizationId: string,
+    request: { logicalActionId: string; payload: JsonObject; taskId?: string | null },
+    decision: GovernorDecision,
+    agentId: string,
+    approval: LoadedApproval,
+    now: Date,
+  ): Promise<LedgerRow> {
+    const [inserted] = await tx
+      .insert(ledger)
+      .values({
+        organizationId,
+        logicalActionId: request.logicalActionId,
+        idempotencyKey: decision.idempotencyKey as string,
+        operationType: decision.operationType as string,
+        provider: decision.provider as string,
+        agentId,
+        taskId: request.taskId ?? null,
+        payload: request.payload,
+        payloadHash: decision.payloadHash as string,
+        riskLevel: decision.level as string,
+        policyVersion: decision.policyVersion,
+        approvalId: approval.row.id,
+      })
+      .onConflictDoNothing()
+      .returning();
+    if (!inserted) {
+      const row = await this.findRow(tx, organizationId, request.logicalActionId);
+      if (!row) throw new Error('Prenotazione con consenso non riuscita e riga esistente non trovata');
+      return row;
+    }
+    await consumeApproval(tx, approval.row, inserted.id, now);
+    return inserted;
   }
 
   /** Lettura: nessun ledger. L'esito si registra nell'audit. */
@@ -283,7 +413,7 @@ export class ToolGateway {
     let row = initial;
     // Stessa azione logica, payload o operazione diversi: conflitto, mai un secondo effetto.
     if (row.idempotencyKey !== decision.idempotencyKey) {
-      await writeAudit(this.db, this.resultAudit(organizationId, action, decision, row.id, 'CONFLICT', {}));
+      await writeAudit(this.db, this.resultAudit(organizationId, action, decision, row.id, 'CONFLICT', {}, row.approvalId));
       return { status: 'CONFLICT', decision, ledgerId: row.id };
     }
     for (let round = 0; round < 3; round++) {
@@ -345,14 +475,23 @@ export class ToolGateway {
       await lockGovernance(tx, organizationId, 'shared');
       const now = this.clock.now();
       const context = await loadContext(tx, organizationId, (action as { agentKey?: unknown }).agentKey);
-      const recheck = evaluate({ action, organizationId, ...context, now });
+      // Riga con consenso: il consenso (già consumato da questa prenotazione) si rilegge e si ricontrolla.
+      const approval = row.approvalId ? await loadApproval(tx, organizationId, row.approvalId) : null;
+      const recheck = evaluate({
+        action,
+        organizationId,
+        ...context,
+        now,
+        approval: approval ? toApprovalSnapshot(approval) : null,
+        ledgerId: row.id,
+      });
       const pending = and(eq(ledger.organizationId, organizationId), eq(ledger.id, row.id), eq(ledger.status, 'PENDING'));
       if (recheck.outcome !== 'ALLOW' || recheck.idempotencyKey !== row.idempotencyKey) {
         const reason = `Annullata prima dell'effetto: ${recheck.ruleCode}`;
         const [cancelled] = await tx.update(ledger).set({ status: 'CANCELLED', lastError: reason }).where(pending).returning();
         if (!cancelled) return { kind: 'changed', row: await this.readRow(organizationId, row.id, tx) };
-        await writeAudit(tx, this.decisionAudit(organizationId, action, recheck, row.id));
-        await writeAudit(tx, this.resultAudit(organizationId, action, recheck, row.id, 'CANCELLED', { reason }));
+        await writeAudit(tx, this.decisionAudit(organizationId, action, recheck, row.id, row.approvalId));
+        await writeAudit(tx, this.resultAudit(organizationId, action, recheck, row.id, 'CANCELLED', { reason }, row.approvalId));
         return { kind: 'cancelled', row: cancelled, decision: recheck };
       }
       const [claimed] = await tx
@@ -452,7 +591,7 @@ export class ToolGateway {
               costOverDeclared: typeof declared === 'number' && outcome.costCents > declared,
             }
           : { error: outcome.lastError, errorCode: outcome.errorCode, retryAfterSeconds: outcome.retryAfterSeconds };
-      await writeAudit(tx, this.resultAudit(organizationId, action, decision, row.id, outcome.status, details));
+      await writeAudit(tx, this.resultAudit(organizationId, action, decision, row.id, outcome.status, details, row.approvalId));
       return updated;
     });
   }
@@ -475,6 +614,7 @@ export class ToolGateway {
       policyVersion: row.policyVersion,
       logicalActionId: row.logicalActionId,
       ledgerId: row.id,
+      approvalId: row.approvalId,
       reason: "Risposta del fornitore arrivata dopo la scadenza del lease: serve la riconciliazione",
       details: {
         status: 'LATE_RESPONSE',
@@ -617,7 +757,14 @@ export class ToolGateway {
     };
   }
 
-  private decisionAudit(organizationId: string, action: unknown, decision: GovernorDecision, ledgerId: string | null): AuditInsert {
+  private decisionAudit(
+    organizationId: string,
+    action: unknown,
+    decision: GovernorDecision,
+    ledgerId: string | null,
+    /** Consenso esistente collegato all'azione (mai un identificativo non verificato: è una chiave esterna). */
+    approvalId: string | null,
+  ): AuditInsert {
     const fields = (typeof action === 'object' && action !== null ? action : {}) as Record<string, unknown>;
     return {
       organizationId,
@@ -632,6 +779,7 @@ export class ToolGateway {
       policyVersion: decision.policyVersion,
       logicalActionId: textOrNull(fields.logicalActionId),
       ledgerId,
+      approvalId,
       reason: decision.reason,
       // Niente payload né indirizzi nell'audit: bastano hash, risorsa e numero di destinatari.
       details: {
@@ -653,6 +801,7 @@ export class ToolGateway {
     ledgerId: string | null,
     status: string,
     details: JsonObject,
+    approvalId: string | null = null,
   ): AuditInsert {
     const fields = (typeof action === 'object' && action !== null ? action : {}) as Record<string, unknown>;
     return {
@@ -666,6 +815,7 @@ export class ToolGateway {
       policyVersion: decision.policyVersion,
       logicalActionId: textOrNull(fields.logicalActionId),
       ledgerId,
+      approvalId,
       reason: `Esito: ${status}`,
       details: { status, ...details },
     };
@@ -682,6 +832,7 @@ export class ToolGateway {
       policyVersion: row.policyVersion,
       logicalActionId: row.logicalActionId,
       ledgerId: row.id,
+      approvalId: row.approvalId,
       reason,
       details,
     };

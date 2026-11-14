@@ -1,0 +1,311 @@
+import 'reflect-metadata';
+import { NestFactory } from '@nestjs/core';
+import { APPROVAL_EXECUTION_QUEUE, APPROVAL_EXPIRY_QUEUE } from '@iconweave/contracts';
+import { and, asc, createDatabase, type Database, eq, schema, seedOwner, sql } from '@iconweave/database';
+import { createTestDatabase, type TestDatabase } from '@iconweave/database/testing';
+import { changePolicy, currentPolicy, decideApproval, type EnqueueApproved, setEmergencyStop, ToolGateway } from '@iconweave/integrations';
+import { FakeProvider } from '@iconweave/integrations/testing';
+import { fromDrizzle, PgBoss } from 'pg-boss';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { WorkerModule } from '../worker.module.js';
+import { ApprovalExecutor } from './executor.js';
+
+// Lavoro che fa ripartire un'azione approvata, su PostgreSQL reale con un fornitore simulato. Il Governor non si
+// simula; si sostituiscono solo fornitore e orologio.
+
+/** 48 ore (`APPROVAL_TTL_MS` del Governor, che il worker non importa direttamente). */
+const APPROVAL_TTL_MS = 48 * 3_600_000;
+
+let testDb: TestDatabase;
+let connection: ReturnType<typeof createDatabase>;
+let db: Database;
+let org = '';
+let user = '';
+let otherOrg = '';
+let now = new Date('2026-11-13T08:00:00.000Z');
+const clock = { now: () => new Date(now) };
+
+beforeAll(async () => {
+  testDb = await createTestDatabase();
+  connection = createDatabase(testDb.url, { max: 6 });
+  db = connection.db;
+  const a = await seedOwner(db, { organizationName: 'Approvazioni', email: 'appr@example.test', fullName: 'A' });
+  const b = await seedOwner(db, { organizationName: 'Altra', email: 'altra@example.test', fullName: 'B' });
+  org = a.organizationId;
+  user = a.userId;
+  otherOrg = b.organizationId;
+  const { version } = await currentPolicy(db, org);
+  await changePolicy(db, {
+    organizationId: org,
+    actor: { kind: 'owner', userId: user },
+    expectedVersion: version,
+    command: {
+      kind: 'grant',
+      capability: {
+        agentKey: 'cmo',
+        operationType: 'mail.message.send',
+        maxLevel: 'L2',
+        allowedResources: null,
+        allowedRecipients: null,
+        maxCostCentsPerAction: 0,
+        expiresAt: null,
+      },
+    },
+    reason: 'Prova',
+    evidence: 'Banco di prova',
+    now: clock.now(),
+  });
+});
+
+afterAll(async () => {
+  await connection?.close();
+  await testDb?.drop();
+});
+
+let sequence = 0;
+const emailAction = () => ({
+  organizationId: org,
+  agentKey: 'cmo',
+  logicalActionId: `email-${++sequence}-${Math.random().toString(36).slice(2, 8)}`,
+  operationType: 'mail.message.send',
+  payload: { mailbox: 'info@example.test', to: ['cliente@example.test'], subject: 'Offerta', body: 'Testo' },
+  maxCostCents: 0,
+});
+
+function setup() {
+  const gmail = new FakeProvider({ name: 'gmail', operations: ['mail.message.send'] });
+  const gateway = new ToolGateway({ db, providers: [gmail], executorId: 'worker-prova', clock, leaseMs: 60_000, timeoutMs: 5_000 });
+  return { gmail, gateway, executor: new ApprovalExecutor({ db, gateway }) };
+}
+
+async function requested(gateway: ToolGateway): Promise<string> {
+  const result = await gateway.execute(org, emailAction());
+  if (result.status !== 'APPROVAL_REQUIRED') throw new Error(`atteso APPROVAL_REQUIRED, ricevuto ${result.status}`);
+  return result.approvalId;
+}
+
+async function approve(approvalId: string, enqueue: EnqueueApproved = async () => undefined) {
+  const [row] = await db.select().from(schema.approvals).where(eq(schema.approvals.id, approvalId));
+  if (!row) throw new Error('consenso non trovato');
+  return decideApproval(
+    db,
+    {
+      organizationId: org,
+      userId: user,
+      approvalId,
+      decision: 'approve',
+      expectedPayloadHash: row.payloadHash,
+      expectedVersion: row.version,
+      reason: null,
+      now: clock.now(),
+    },
+    enqueue,
+  );
+}
+
+const statusOf = async (approvalId: string) =>
+  (await db.select({ status: schema.approvals.status, version: schema.approvals.version }).from(schema.approvals).where(eq(schema.approvals.id, approvalId)))[0];
+
+describe('esecuzione di un\'azione approvata', () => {
+  it('esegue una volta; la riconsegna (at-least-once) non consuma di nuovo e non richiama il fornitore', async () => {
+    const { gmail, gateway, executor } = setup();
+    const approvalId = await requested(gateway);
+    await approve(approvalId);
+    const job = { organizationId: org, approvalId };
+    expect(await executor.run(job)).toMatchObject({ status: 'COMPLETED', approvalStatus: 'APPROVED', result: { replayed: false } });
+    expect(await executor.run(job)).toMatchObject({ status: 'COMPLETED', approvalStatus: 'CONSUMED', result: { replayed: true } });
+    expect(gmail.effects).toHaveLength(1);
+    expect(await statusOf(approvalId)).toEqual({ status: 'CONSUMED', version: 3 });
+  });
+
+  it("l'azione si ricostruisce dalla richiesta salvata: identificativi del lavoro di un'altra azienda non trovano nulla", async () => {
+    const { gmail, gateway, executor } = setup();
+    const approvalId = await requested(gateway);
+    await approve(approvalId);
+    expect(await executor.run({ organizationId: otherOrg, approvalId })).toEqual({ status: 'MISSING', approvalStatus: null });
+    expect(await executor.run({ organizationId: org, approvalId: crypto.randomUUID() })).toEqual({ status: 'MISSING', approvalStatus: null });
+    expect(gmail.calls).toHaveLength(0);
+  });
+
+  it('un consenso in attesa o rifiutato non fa partire nulla', async () => {
+    const { gmail, gateway, executor } = setup();
+    const pending = await requested(gateway);
+    expect(await executor.run({ organizationId: org, approvalId: pending })).toEqual({ status: 'NOT_APPROVED', approvalStatus: 'PENDING' });
+    expect(gmail.calls).toHaveLength(0);
+  });
+
+  it("arresto di emergenza tra approvazione ed esecuzione: negata, consenso non consumato", async () => {
+    const { gmail, gateway, executor } = setup();
+    const approvalId = await requested(gateway);
+    await approve(approvalId);
+    await setEmergencyStop(db, { organizationId: org, userId: user, active: true, reason: 'Prova', now: clock.now() });
+    try {
+      const outcome = await executor.run({ organizationId: org, approvalId });
+      expect(outcome).toMatchObject({ status: 'DENIED', result: { decision: { ruleCode: 'EMERGENCY_STOP' } } });
+    } finally {
+      await setEmergencyStop(db, { organizationId: org, userId: user, active: false, reason: 'Fine', now: clock.now() });
+    }
+    expect(await statusOf(approvalId)).toEqual({ status: 'APPROVED', version: 2 });
+    expect(gmail.calls).toHaveLength(0);
+  });
+
+  it('senza fornitore registrato: consenso non consumato, esito leggibile nell\'audit del consenso', async () => {
+    const { gateway } = setup();
+    const approvalId = await requested(gateway);
+    await approve(approvalId);
+    const bare = new ApprovalExecutor({ db, gateway: new ToolGateway({ db, providers: [], executorId: 'w', clock }) });
+    expect(await bare.run({ organizationId: org, approvalId })).toEqual({ status: 'PROVIDER_NOT_REGISTERED', approvalStatus: 'APPROVED' });
+    expect(await statusOf(approvalId)).toEqual({ status: 'APPROVED', version: 2 });
+    const results = await db
+      .select({ details: schema.auditEvents.details })
+      .from(schema.auditEvents)
+      .where(and(eq(schema.auditEvents.approvalId, approvalId), eq(schema.auditEvents.kind, 'action_result')));
+    expect(results).toEqual([{ details: { status: 'PROVIDER_NOT_REGISTERED' } }]);
+  });
+
+  it('scadenza periodica: segna scaduti i consensi oltre le 48 ore, ripetibile', async () => {
+    const { gateway, executor } = setup();
+    const approvalId = await requested(gateway);
+    await approve(approvalId);
+    const later = new Date(clock.now().getTime() + APPROVAL_TTL_MS);
+    expect(await executor.expire(later)).toContain(approvalId);
+    expect(await executor.expire(later)).toEqual([]);
+    expect(await statusOf(approvalId)).toEqual({ status: 'EXPIRED', version: 3 });
+    expect(await executor.run({ organizationId: org, approvalId })).toEqual({ status: 'NOT_APPROVED', approvalStatus: 'EXPIRED' });
+  });
+});
+
+const ledgerRowOf = async (approvalId: string) =>
+  (await db.select().from(schema.externalActionLedger).where(eq(schema.externalActionLedger.approvalId, approvalId)))[0];
+
+describe('T05: esito perso dopo l\'effetto su un\'azione approvata', () => {
+  it('UNKNOWN; la riconsegna non richiama il fornitore né consuma di nuovo; riconciliazione con prova ⇒ COMPLETED', async () => {
+    const { gmail, gateway, executor } = setup();
+    const approvalId = await requested(gateway);
+    await approve(approvalId);
+    gmail.script({ kind: 'throw_after_effect' });
+    const job = { organizationId: org, approvalId };
+
+    const first = await executor.run(job);
+    expect(first).toMatchObject({ status: 'UNKNOWN', approvalStatus: 'APPROVED', result: { replayed: false } });
+    expect(gmail.effects).toHaveLength(1);
+    expect(await statusOf(approvalId)).toEqual({ status: 'CONSUMED', version: 3 });
+    const row = await ledgerRowOf(approvalId);
+    expect(row).toMatchObject({ status: 'UNKNOWN', riskLevel: 'L2', attemptCount: 1 });
+    if (!row) throw new Error('riga mancante');
+
+    // riconsegna at-least-once del lavoro `approval-execution`
+    for (let i = 0; i < 3; i++) {
+      expect(await executor.run(job)).toMatchObject({ status: 'UNKNOWN', approvalStatus: 'CONSUMED', result: { replayed: true, ledgerId: row.id } });
+    }
+    expect(gmail.calls).toHaveLength(1);
+    expect(await statusOf(approvalId)).toEqual({ status: 'CONSUMED', version: 3 });
+    expect(await ledgerRowOf(approvalId)).toEqual(row);
+    const consumed = await db
+      .select({ id: schema.auditEvents.id })
+      .from(schema.auditEvents)
+      .where(and(eq(schema.auditEvents.approvalId, approvalId), eq(schema.auditEvents.kind, 'approval_consumed')));
+    expect(consumed).toHaveLength(1);
+
+    // riconciliazione con prova (il fornitore trova l'effetto per chiave)
+    expect(await gateway.reconcile(org, row.id)).toMatchObject({ status: 'COMPLETED', ledgerId: row.id });
+    expect(await ledgerRowOf(approvalId)).toMatchObject({ status: 'COMPLETED', remoteOperationId: gmail.effects[0]?.remoteOperationId });
+    expect(await executor.run(job)).toMatchObject({ status: 'COMPLETED', approvalStatus: 'CONSUMED', result: { replayed: true } });
+    expect(gmail.calls).toHaveLength(1);
+    expect(gmail.effects).toHaveLength(1);
+  });
+});
+
+describe('riconsegna dopo le 48 ore', () => {
+  const afterTtl = () => new Date(clock.now().getTime() + APPROVAL_TTL_MS + 1);
+
+  it('riga COMPLETED: la riconsegna è negata (APPROVAL_EXPIRED) e il risultato registrato non cambia', async () => {
+    const { gmail, gateway, executor } = setup();
+    const approvalId = await requested(gateway);
+    await approve(approvalId);
+    const job = { organizationId: org, approvalId };
+    expect(await executor.run(job)).toMatchObject({ status: 'COMPLETED' });
+    const before = await ledgerRowOf(approvalId);
+    const saved = now;
+    now = afterTtl();
+    try {
+      expect(await executor.run(job)).toMatchObject({ status: 'DENIED', result: { decision: { ruleCode: 'APPROVAL_EXPIRED' } } });
+      expect(await executor.expire(clock.now())).not.toContain(approvalId);
+    } finally {
+      now = saved;
+    }
+    expect(await ledgerRowOf(approvalId)).toEqual(before);
+    expect(before).toMatchObject({ status: 'COMPLETED' });
+    expect(await statusOf(approvalId)).toEqual({ status: 'CONSUMED', version: 3 });
+    expect(gmail.calls).toHaveLength(1);
+  });
+
+  it('riga UNKNOWN: resta UNKNOWN e non diventa eseguibile; la riconciliazione con prova resta possibile', async () => {
+    const { gmail, gateway, executor } = setup();
+    const approvalId = await requested(gateway);
+    await approve(approvalId);
+    gmail.script({ kind: 'throw_after_effect' });
+    const job = { organizationId: org, approvalId };
+    expect(await executor.run(job)).toMatchObject({ status: 'UNKNOWN' });
+    const before = await ledgerRowOf(approvalId);
+    if (!before) throw new Error('riga mancante');
+    const saved = now;
+    now = afterTtl();
+    try {
+      for (let i = 0; i < 2; i++) {
+        expect(await executor.run(job)).toMatchObject({ status: 'DENIED', result: { decision: { ruleCode: 'APPROVAL_EXPIRED' } } });
+      }
+      expect(await ledgerRowOf(approvalId)).toEqual(before);
+      expect(gmail.calls).toHaveLength(1);
+      expect(await gateway.reconcile(org, before.id)).toMatchObject({ status: 'COMPLETED' });
+    } finally {
+      now = saved;
+    }
+    expect(gmail.calls).toHaveLength(1);
+    expect(gmail.effects).toHaveLength(1);
+    expect(await statusOf(approvalId)).toEqual({ status: 'CONSUMED', version: 3 });
+  });
+});
+
+describe('coda pg-boss', () => {
+  it("il lavoro accodato nella transazione dell'approvazione arriva al worker; la scadenza è pianificata", async () => {
+    // Il worker vero usa i fornitori veri (con `fetch` finto): l'invio di email non c'è ⇒ il consenso resta APPROVED.
+    const { gateway } = setup();
+    const approvalId = await requested(gateway);
+    const app = await NestFactory.createApplicationContext(
+      WorkerModule.register({
+        databaseUrl: testDb.url,
+        env: { FIC_IMPORT_SCHEDULE: 'off', MAIL_IMPORT_SCHEDULE: 'off', CALENDAR_SYNC_SCHEDULE: 'off' },
+        fetch: async () => new Response('nessuna rete nelle prove', { status: 599 }),
+      }),
+      { logger: false },
+    );
+    await app.init();
+    const sender = new PgBoss({ connectionString: testDb.url, supervise: false, schedule: false, migrate: false });
+    await sender.start();
+    try {
+      const [scheduled] = await db.execute<{ n: number }>(sql`select count(*)::int as n from pgboss.schedule where name = ${APPROVAL_EXPIRY_QUEUE}`);
+      expect(scheduled?.n).toBe(1);
+      // l'approvazione è stata decisa ora (orologio reale del worker): il consenso è valido
+      now = new Date();
+      await approve(approvalId, async (tx, job) => {
+        await sender.send(APPROVAL_EXECUTION_QUEUE, job, { db: fromDrizzle(tx, sql) });
+      });
+      let events: { details: unknown }[] = [];
+      for (let i = 0; i < 200 && events.length === 0; i++) {
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        events = await db
+          .select({ details: schema.auditEvents.details })
+          .from(schema.auditEvents)
+          .where(and(eq(schema.auditEvents.approvalId, approvalId), eq(schema.auditEvents.kind, 'action_result')))
+          .orderBy(asc(schema.auditEvents.createdAt));
+      }
+      expect(events).toEqual([{ details: { status: 'PROVIDER_NOT_REGISTERED' } }]);
+      expect((await statusOf(approvalId))?.status).toBe('APPROVED');
+    } finally {
+      now = new Date('2026-11-13T08:00:00.000Z');
+      await sender.stop({ graceful: true });
+      await app.close();
+    }
+  });
+});

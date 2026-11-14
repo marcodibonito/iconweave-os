@@ -28,6 +28,12 @@ export const AUDIT_KINDS = [
   'policy_change_rejected',
   'emergency_stop_activated',
   'emergency_stop_released',
+  'approval_requested',
+  'approval_approved',
+  'approval_rejected',
+  'approval_revoked',
+  'approval_consumed',
+  'approval_expired',
 ] as const;
 export type AuditKind = (typeof AUDIT_KINDS)[number];
 
