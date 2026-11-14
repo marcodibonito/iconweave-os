@@ -2,13 +2,12 @@ import { BadRequestException, Body, Controller, Get, Inject, Param, Patch, Query
 import {
   type InvoiceDetailResponse,
   type InvoiceListQuery,
+  type InvoiceListResponse,
   invoiceListQuerySchema,
   invoiceMonthlySummaryQuerySchema,
   type InvoiceMonthlySummaryResponse,
-  type InvoiceResponse,
   type InvoiceUpdate,
   invoiceUpdateSchema,
-  type ListResponse,
 } from '@iconweave/contracts';
 import type { OwnerContext } from '../auth/auth.service.js';
 import { CurrentOwner, OwnerSessionGuard } from '../auth/owner-session.guard.js';
@@ -24,7 +23,7 @@ export class InvoicesController {
   list(
     @CurrentOwner() owner: OwnerContext,
     @Query({ schema: invoiceListQuerySchema }) query: InvoiceListQuery,
-  ): Promise<ListResponse<InvoiceResponse>> {
+  ): Promise<InvoiceListResponse> {
     return this.invoices.list(owner, query);
   }
 

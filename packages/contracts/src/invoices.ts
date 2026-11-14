@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { dateSchema, idSchema, listQueryShape } from './common.js';
+import { dateSchema, idSchema, type ListResponse, listQueryShape } from './common.js';
 import type { DeadlineResponse } from './deadlines.js';
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -167,6 +167,32 @@ export interface InvoiceResponse {
   missingSince: string | null;
   importedAt: string;
   updatedAt: string;
+}
+
+/**
+ * Totali di un elenco di fatture in una valuta, su TUTTI i documenti che corrispondono ai filtri (non solo la pagina).
+ * Somme esatte (`numeric`) di `totalAmount`, `dueAmount` e `openAmount` dei documenti, stringhe decimali con il punto e
+ * due decimali; le note di credito si sottraggono, quindi possono essere negative. Valute mai sommate né convertite.
+ */
+export interface InvoiceListCurrencyTotals {
+  currency: string;
+  /** Documenti in questa valuta. */
+  count: number;
+  totalAmount: string;
+  dueAmount: string;
+  openAmount: string;
+}
+
+export interface InvoiceListTotals {
+  /** Documenti che corrispondono ai filtri, in tutte le valute (uguale a `total` dell'elenco). */
+  count: number;
+  /** Un totale per valuta, in ordine di codice; vuoto se nessun documento corrisponde. */
+  byCurrency: InvoiceListCurrencyTotals[];
+}
+
+/** Risposta di `GET /invoices`: la pagina richiesta e i totali dell'intero insieme filtrato. */
+export interface InvoiceListResponse extends ListResponse<InvoiceResponse> {
+  totals: InvoiceListTotals;
 }
 
 export interface InvoicePaymentResponse {

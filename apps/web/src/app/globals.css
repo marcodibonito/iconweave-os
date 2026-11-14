@@ -518,6 +518,12 @@ a.ui-segment { text-decoration: none; }
 .ui-table tbody tr:hover { background: var(--surface-soft); }
 .ui-table .ui-num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .ui-cell-primary { font-weight: 600; }
+.ui-table tfoot th, .ui-table tfoot td { font-variant-numeric: tabular-nums; }
+/* Riga di totale in fondo all'elenco: fondo tenue e peso, senza contorni */
+.ui-table .ui-table-total > * { background: var(--surface-soft); font-weight: 700; color: var(--text); }
+.ui-table .ui-table-total > :first-child { padding-left: var(--space-3); border-radius: var(--radius-sm) 0 0 var(--radius-sm); }
+.ui-table .ui-table-total > :last-child { padding-right: var(--space-3); border-radius: 0 var(--radius-sm) var(--radius-sm) 0; }
+.ui-table .ui-table-total + .ui-table-total > * { border-top: 2px solid var(--surface); }
 .ui-row-link { color: var(--text); font-weight: 600; text-decoration: none; }
 .ui-row-link:hover { color: var(--link); text-decoration: underline; text-underline-offset: 0.1875rem; }
 .ui-cell-with-icon { display: inline-flex; align-items: center; gap: var(--space-3); }
@@ -1673,6 +1679,12 @@ a.calv-item-event:hover { text-decoration: underline; }
   .ui-table td::before { content: attr(data-label); color: var(--text-3); font-size: var(--text-sm); }
   .ui-table .ui-num { text-align: left; }
   .ui-table td .ui-pill { justify-self: start; }
+  /* Riga di totale: scheda finale distinta, con le etichette degli importi */
+  .ui-table tfoot { display: block; margin-top: var(--space-3); }
+  .ui-table tfoot tr.ui-table-total { display: grid; gap: 2px; margin-top: var(--space-2); padding: var(--space-3); border-top: 0; border-radius: var(--radius-md); background: var(--surface-soft); }
+  .ui-table .ui-table-total > *, .ui-table .ui-table-total > :first-child, .ui-table .ui-table-total > :last-child { padding: 2px 0; border-radius: 0; background: none; }
+  .ui-table .ui-table-total + .ui-table-total > * { border-top: 0; }
+  .ui-table .ui-table-total-pad { display: none; }
 
   .ui-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); }
   .ui-tile { padding: var(--space-3) var(--space-2) var(--space-3) var(--space-4); }

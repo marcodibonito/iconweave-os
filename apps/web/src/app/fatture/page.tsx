@@ -3,14 +3,15 @@ import {
   INVOICE_DOCUMENT_TYPES,
   INVOICE_PAYMENT_STATUSES,
   type InvoiceDirection,
+  type InvoiceListResponse,
   type InvoiceMonthlySummaryResponse,
   type InvoiceResponse,
-  type ListResponse,
 } from '@iconweave/contracts';
 import Link from 'next/link';
 import { ConnectionStatus, DocumentTypePill, ImportsLink, InvoiceTabs, MissingPill, PaymentStatusPill } from '../../components/invoices';
 import { InvoiceIcon } from '../../components/icons';
 import { InvoiceMonthBand } from '../../components/invoice-month-band';
+import { InvoiceTotalsFooter } from '../../components/invoice-totals';
 import { ButtonLink, Card, type Column, DataTable, EmptyState, FilterLinks, Notice, PageHeader, Pagination, Pill, SearchBar } from '../../components/ui';
 import { WorkPage } from '../../components/work-page';
 import { apiGet } from '../../lib/api-data';
@@ -25,8 +26,6 @@ import {
 } from '../../lib/invoice-labels';
 import {
   currentYear,
-  formatBandAmount,
-  bandCurrency,
   type InvoicePeriod,
   periodBounds,
   periodParams,
@@ -62,7 +61,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
   const bounds = periodBounds(period);
   const query = `${apiListQuery(params, FILTERS)}${direction === 'issued' ? '&direction=issued' : ''}&from=${bounds.from}&to=${bounds.to}`;
   const [result, summary, connection] = await Promise.all([
-    apiGet<ListResponse<InvoiceResponse>>(`/invoices${query}`),
+    apiGet<InvoiceListResponse>(`/invoices${query}`),
     apiGet<InvoiceMonthlySummaryResponse>(`/invoices/monthly-summary${summaryQuery(direction, period.year, params)}`),
     apiGet<FicConnectionResponse>('/imports/fatture-in-cloud/connection'),
   ]);
@@ -78,8 +77,6 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
   keep.anno = String(period.year);
   if (period.month !== null) keep.mese = String(period.month);
   const title = periodTitle(direction, period);
-  const periodTotals =
-    summary.kind === 'ok' ? (period.month === null ? summary.data.total : summary.data.months[period.month - 1]) : undefined;
   const lastRun = connection.kind === 'ok' ? connection.data.lastRun : null;
   const issues = connection.kind === 'ok' ? connectionIssues(connection.data) : [];
 
@@ -117,10 +114,10 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
         </Card>
       )}
       <Card title={title}>
-        {summary.kind === 'ok' && periodTotals && (
+        {result.kind === 'ok' && (
+          // Solo conteggio: il periodo è nel titolo, gli importi nella riga di totale in fondo alla tabella.
           <p className="card-note inv-period-note">
-            {countLabel(periodTotals.count, 'documento', 'documenti')} · totale {formatBandAmount(periodTotals, bandCurrency(summary.data))}
-            {periodTotals.byCurrency.some((item) => item.currency !== bandCurrency(summary.data)) && ', più importi in altra valuta'}
+            {countLabel(result.data.totals.count, 'documento', 'documenti')}
             {filtered && ' · con la ricerca e i filtri scelti'}
           </p>
         )}
@@ -151,30 +148,36 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
         </div>
         {result.kind === 'error' ? (
           <Notice tone="error">{result.message}</Notice>
-        ) : result.data.items.length === 0 ? (
-          filtered ? (
-            <EmptyState icon={<InvoiceIcon size={26} />} title="Nessun documento trovato">
-              Nessun documento corrisponde alla ricerca o ai filtri scelti. La ricerca guarda il numero del documento e il nome del cliente o del fornitore.
-            </EmptyState>
-          ) : (
-            <>
-              <EmptyState icon={<InvoiceIcon size={26} />} title={`Nessun documento: ${title.charAt(0).toLowerCase()}${title.slice(1)}`}>
-                Nel periodo scelto non ci sono documenti: scegli un altro mese o un altro anno nella fascia dei mesi. Fatture e
-                note di credito si leggono da Fatture in Cloud, in sola lettura, con un&apos;importazione: qui compare solo ciò che
-                un&apos;importazione ha letto davvero.
-              </EmptyState>
-              <div className="ui-empty-actions">
-                <ButtonLink href="/fatture/importazioni" variant="primary">
-                  Vai alle importazioni
-                </ButtonLink>
-              </div>
-            </>
-          )
         ) : (
-          <ListBody data={result.data} params={params} direction={direction} caption={title} />
+          <>
+            {result.data.items.length === 0 && <EmptyList filtered={filtered} title={title} />}
+            <ListBody data={result.data} params={params} direction={direction} caption={title} />
+          </>
         )}
       </Card>
     </WorkPage>
+  );
+}
+
+/** Elenco vuoto: per i filtri scelti o per il periodo. Sotto resta la tabella con la riga di totale a zero. */
+function EmptyList({ filtered, title }: { filtered: boolean; title: string }) {
+  return filtered ? (
+    <EmptyState icon={<InvoiceIcon size={26} />} title="Nessun documento trovato">
+      Nessun documento corrisponde alla ricerca o ai filtri scelti. La ricerca guarda il numero del documento e il nome del cliente o del fornitore.
+    </EmptyState>
+  ) : (
+    <>
+      <EmptyState icon={<InvoiceIcon size={26} />} title={`Nessun documento: ${title.charAt(0).toLowerCase()}${title.slice(1)}`}>
+        Nel periodo scelto non ci sono documenti: scegli un altro mese o un altro anno nella fascia dei mesi. Fatture e
+        note di credito si leggono da Fatture in Cloud, in sola lettura, con un&apos;importazione: qui compare solo ciò che
+        un&apos;importazione ha letto davvero.
+      </EmptyState>
+      <div className="ui-empty-actions">
+        <ButtonLink href="/fatture/importazioni" variant="primary">
+          Vai alle importazioni
+        </ButtonLink>
+      </div>
+    </>
   );
 }
 
@@ -191,7 +194,7 @@ function ListBody({
   direction,
   caption,
 }: {
-  data: ListResponse<InvoiceResponse>;
+  data: InvoiceListResponse;
   params: ListParams;
   direction: InvoiceDirection;
   caption: string;
@@ -246,7 +249,13 @@ function ListBody({
   const summary = pageSummary(data.total, params.page, data.items.length);
   return (
     <>
-      <DataTable caption={caption} rows={data.items} columns={columns} rowKey={(invoice) => invoice.id} />
+      <DataTable
+        caption={caption}
+        rows={data.items}
+        columns={columns}
+        rowKey={(invoice) => invoice.id}
+        footer={<InvoiceTotalsFooter totals={data.totals} pages={summary.pages} leading={3} trailing={2} />}
+      />
       <Pagination
         {...summary}
         prevHref={summary.page > 1 ? listHref(BASE, params, { page: summary.page - 1 }) : null}
@@ -254,7 +263,9 @@ function ListBody({
       />
       <p className="card-note">
         Dovuto: somma delle rate valide (il totale se non ce ne sono). Residuo: rate valide ancora da {direction === 'issued' ? 'incassare' : 'pagare'}.
-        Stato e importi li calcola il sistema dalle rate lette da Fatture in Cloud.
+        Stato e importi li calcola il sistema dalle rate lette da Fatture in Cloud. La riga di totale somma tutti i documenti
+        che corrispondono a periodo, ricerca e filtri, anche quelli delle altre pagine; le note di credito si sottraggono e
+        valute diverse restano su righe separate.
       </p>
       {hasCreditNotes && (
         <p className="card-note">

@@ -189,7 +189,9 @@ ritenuta d'acconto e split payment saldati risultano pagati: stato dal numero di
 `POST /imports/fatture-in-cloud` (accoda nella stessa transazione della riga), `GET /imports`, `GET /imports/{id}`,
 `GET /imports/fatture-in-cloud/connection`, `GET /invoices`, `GET /invoices/monthly-summary`, `GET /invoices/{id}`,
 `PATCH /invoices/{id}` (solo il collegamento a contratto o abbonamento); `q` cerca per numero e per nome della
-controparte. `GET /invoices/monthly-summary?direction=issued|received&year=AAAA` (anni 2000–2099, altrimenti 400 con
+controparte. La risposta di `GET /invoices` porta anche `totals: { count, byCurrency: [{ currency, count, totalAmount,
+dueAmount, openAmount }] }` su tutti i documenti filtrati (non solo la pagina), da una lettura aggregata per valuta con
+somme esatte e note di credito sottratte, come la fascia. `GET /invoices/monthly-summary?direction=issued|received&year=AAAA` (anni 2000–2099, altrimenti 400 con
 `field`), con gli stessi filtri dell'elenco (`documentType`, `paymentStatus`, `q`, `clientId`, `supplierId`), dà in una
 sola lettura aggregata i dodici mesi (sempre dodici), il totale dell'anno, l'anno precedente e il successivo: per ogni
 periodo i documenti e, per valuta, conteggio e somma esatta dei totali lordi (note di credito sottratte, valute mai
@@ -201,7 +203,9 @@ stato di pagamento e tipo, pagine; note di credito con etichetta neutra, documen
 schede la fascia dei mesi `components/invoice-month-band.tsx`: anno precedente, dodici mesi con «N doc», importo e barra
 proporzionale, anno successivo e «Seleziona tutto», collegamenti veri con anno e mese nell'indirizzo `?anno=&mese=`,
 anno predefinito quello corrente nel fuso Europe/Rome, elenco filtrato con `from`/`to` da `lib/invoice-period.ts`,
-titolo del periodo in parole, avviso e dettaglio degli importi in altra valuta),
+titolo del periodo in parole con il solo conteggio sotto, avviso e dettaglio degli importi in altra valuta; in fondo
+alla tabella, sempre, anche vuota, le righe di totale in `<tfoot>` da `totals` dell'API, una per valuta, con totale,
+dovuto e residuo, scheda finale sul telefono),
 `/fatture/{id}` (documento, saldo dall'API, rate valide e rate rimosse o stornate, scadenze generate, collegamento a
 contratto o abbonamento) e `/fatture/importazioni` (stato onesto del collegamento, "Importa ora" spento mentre
 un'importazione è attiva, aggiornamento automatico con `router.refresh`, registro e dettaglio con conteggi e avvisi);
@@ -299,8 +303,8 @@ automatico, stato onesto del collegamento con operazioni, livello e risorsa da c
 dettaglio con conteggi e avvisi) e `/calendario/scadenze/{id}` (evento atteso, ultimo stato scritto, azione nel
 registro, modifica manuale, errore). Etichette in `apps/web/src/lib/calendar-labels.ts`, vista del mese in
 `calendar-view.ts`; la Home ha il rimando al calendario e il numero di eventi da guardare.
-Prove: 876 senza database (core 123, governor 87, contratti 77, integrations 76, API 47, worker 24, interfaccia 442),
-670 su PostgreSQL reale (database 225, integrations 85, API 256, worker 104). Tutto il resto indicato qui
+Prove: 884 senza database (core 123, governor 87, contratti 77, integrations 76, API 47, worker 24, interfaccia 450),
+676 su PostgreSQL reale (database 225, integrations 85, API 262, worker 104). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

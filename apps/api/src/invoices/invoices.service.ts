@@ -6,15 +6,15 @@ import type {
   InvoiceDocumentType,
   InvoiceCurrencyTotal,
   InvoiceListQuery,
+  InvoiceListResponse,
   InvoiceMonthlySummaryQuery,
   InvoiceMonthlySummaryResponse,
   InvoicePaymentStatus,
   InvoicePeriodTotals,
   InvoiceResponse,
   InvoiceUpdate,
-  ListResponse,
 } from '@iconweave/contracts';
-import { and, asc, count, desc, eq, gte, lte, type SQL, schema, sql } from '@iconweave/database';
+import { and, asc, desc, eq, gte, lte, type SQL, schema, sql } from '@iconweave/database';
 import type { OwnerContext } from '../auth/auth.service.js';
 import { CLOCK, type Clock } from '../auth/clock.js';
 import { CommissionsService } from '../commissions/commissions.service.js';
@@ -115,8 +115,9 @@ function filterConditions(owner: OwnerContext, query: InvoiceFilters): SQL | und
 /** Anno e mese della data del documento (data senza ora: nessuna conversione di fuso). */
 const issueYear = sql<number>`extract(year from ${invoices.issueDate})::int`;
 const issueMonth = sql<number>`extract(month from ${invoices.issueDate})::int`;
-/** Totale del documento con il segno: le note di credito si sottraggono. */
-const signedTotal = sql`case when ${invoices.documentType} = 'credit_note' then -${invoices.totalAmount} else ${invoices.totalAmount} end`;
+/** Importo del documento con il segno: le note di credito si sottraggono. */
+const signed = (amount: SQL) => sql`case when ${invoices.documentType} = 'credit_note' then -(${amount}) else ${amount} end`;
+const signedTotal = signed(sql`${invoices.totalAmount}`);
 
 const compareText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
@@ -163,25 +164,44 @@ export class InvoicesService {
       .leftJoin(suppliers, and(eq(suppliers.id, invoices.supplierId), eq(suppliers.organizationId, invoices.organizationId)));
   }
 
-  async list(owner: OwnerContext, query: InvoiceListQuery): Promise<ListResponse<InvoiceResponse>> {
+  /**
+   * Pagina dell'elenco e totali dell'intero insieme filtrato (tutte le pagine): una lettura aggregata per valuta, con
+   * somme esatte di totale, dovuto e residuo e le note di credito sottratte, come nella fascia dei mesi.
+   */
+  async list(owner: OwnerContext, query: InvoiceListQuery): Promise<InvoiceListResponse> {
     const where = and(
       filterConditions(owner, query),
       query.from ? gte(invoices.issueDate, query.from) : undefined,
       query.to ? lte(invoices.issueDate, query.to) : undefined,
     );
-    const [total] = await this.db
-      .select({ n: count() })
+    const sums = await this.db
+      .select({
+        currency: invoices.currency,
+        count: sql<number>`count(*)::int`,
+        totalAmount: sql<string>`sum(${signedTotal})::numeric(18,2)::text`,
+        dueAmount: sql<string>`sum(${signed(sql`${invoiceBalances.dueAmount}`)})::numeric(18,2)::text`,
+        openAmount: sql<string>`sum(${signed(sql`${invoiceBalances.openAmount}`)})::numeric(18,2)::text`,
+      })
       .from(invoices)
       .innerJoin(invoiceBalances, eq(invoiceBalances.invoiceId, invoices.id))
       .leftJoin(clients, and(eq(clients.id, invoices.clientId), eq(clients.organizationId, invoices.organizationId)))
       .leftJoin(suppliers, and(eq(suppliers.id, invoices.supplierId), eq(suppliers.organizationId, invoices.organizationId)))
-      .where(where);
+      .where(where)
+      .groupBy(invoices.currency);
+    const byCurrency = sums.sort((a, b) => compareText(a.currency, b.currency));
+    const total = byCurrency.reduce((n, item) => n + item.count, 0);
     const rows = await this.select(this.db)
       .where(where)
       .orderBy(desc(invoices.issueDate), desc(invoices.number), asc(invoices.id))
       .limit(query.limit)
       .offset(query.offset);
-    return { items: rows.map(toInvoiceResponse), total: total?.n ?? 0, limit: query.limit, offset: query.offset };
+    return {
+      items: rows.map(toInvoiceResponse),
+      total,
+      limit: query.limit,
+      offset: query.offset,
+      totals: { count: total, byCurrency },
+    };
   }
 
   /**
