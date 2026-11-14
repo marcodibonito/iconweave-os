@@ -7,8 +7,9 @@ import { apiGet } from '../../../lib/api-data';
 import { countLabel, formatDateTime } from '../../../lib/format';
 import { getAgents } from '../../../lib/governance-data';
 import { auditApiQuery, hasFilters, readAuditParams } from '../../../lib/governance-params';
-import { ACTOR_KIND, AUDIT_KIND, DENY_RULE_CODES, OPERATIONS, OUTCOME } from '../../../lib/governance-labels';
+import { ACTOR_KIND, AUDIT_KIND, DENY_RULE_CODES, NON_DENY_RULE_CODES, OPERATIONS, OUTCOME } from '../../../lib/governance-labels';
 import { listHref, type ListParams, pageSummary, type SearchParams } from '../../../lib/list-params';
+import { APPROVAL_STATUS } from '../../../lib/approval-labels';
 import { requireOwner } from '../../../lib/session';
 import { ServiceUnavailable } from '../../service-unavailable';
 import { SettingsFrame } from '../settings-frame';
@@ -36,7 +37,7 @@ export default async function AuditPage({ searchParams }: { searchParams: Promis
       label: 'Regola',
       allLabel: 'Tutte le regole',
       value: params.filters.regola ?? '',
-      options: [...DENY_RULE_CODES, 'ALLOWED', 'APPROVAL_REQUIRED'].map((code) => ({ value: code, label: code })),
+      options: [...DENY_RULE_CODES, ...NON_DENY_RULE_CODES].map((code) => ({ value: code, label: code })),
     },
     {
       name: 'agente',
@@ -103,9 +104,21 @@ function eventDetails(event: AuditEventResponse) {
     if (changes.length > 0) parts.push(changes.join('; '));
   }
   if (typeof details.uncertainActions === 'number') parts.push(countLabel(details.uncertainActions, 'azione incerta', 'azioni incerte'));
-  if (typeof details.status === 'string') parts.push(`Stato ${details.status}`);
+  if (typeof details.status === 'string') {
+    const approvalStatus = event.kind.startsWith('approval_') && Object.hasOwn(APPROVAL_STATUS, details.status)
+      ? APPROVAL_STATUS[details.status as keyof typeof APPROVAL_STATUS].label
+      : null;
+    parts.push(approvalStatus ? `Consenso: ${approvalStatus.toLowerCase()}` : `Stato ${details.status}`);
+  }
+  if (event.kind === 'approval_approved' && typeof details.expiresAt === 'string') parts.push(`Valido fino al ${formatDateTime(details.expiresAt)}`);
   return parts.join(' · ');
 }
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Richiesta di consenso collegata, quando l'evento la indica (le decisioni del Governor su un'azione L2). */
+const approvalOf = (event: AuditEventResponse): string | null =>
+  typeof event.details.approvalId === 'string' && UUID.test(event.details.approvalId) ? event.details.approvalId : null;
 
 const COLUMNS: ReadonlyArray<Column<AuditEventResponse>> = [
   {
@@ -133,7 +146,8 @@ const COLUMNS: ReadonlyArray<Column<AuditEventResponse>> = [
         {event.reason && <span>{event.reason}</span>}
         {eventDetails(event) && <span className="gov-reason-detail">{eventDetails(event)}</span>}
         {event.ledgerId && <Link href={`/impostazioni/registro/${event.ledgerId}`}>Azione nel registro</Link>}
-        {!event.reason && !eventDetails(event) && !event.ledgerId && '—'}
+        {approvalOf(event) && <Link href={`/approvazioni/${approvalOf(event)}`}>Richiesta di consenso</Link>}
+        {!event.reason && !eventDetails(event) && !event.ledgerId && !approvalOf(event) && '—'}
       </span>
     ),
   },

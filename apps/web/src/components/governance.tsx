@@ -281,8 +281,9 @@ export function HonestStatus() {
         inviano nulla: un permesso concesso per loro vale per quando il collegamento ci sarà.
       </li>
       <li>
-        <strong>Le azioni L2 oggi non possono partire.</strong> Manca il motore delle approvazioni: il Governor risponde
-        «serve il consenso» e l&apos;azione resta ferma, perché non esiste ancora il modo di dare il consenso dalla dashboard.
+        <strong>Le azioni L2 partono solo con il tuo consenso.</strong> Il Governor risponde «serve il consenso» e la richiesta
+        compare in <Link href="/approvazioni">Approvazioni</Link>, dove decidi sul contenuto esatto; approvata, l&apos;azione
+        riparte dal worker e viene rivalutata. Oggi nessuna funzione del sistema produce azioni L2, quindi la pagina resta vuota.
       </li>
       <li>
         <strong>La riconciliazione manuale non è ancora disponibile.</strong> Un&apos;azione con esito incerto resta bloccata,

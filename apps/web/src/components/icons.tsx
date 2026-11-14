@@ -213,3 +213,12 @@ export const MailIcon = (props: IconProps) => (
     <path d="m4 7.5 8 6 8-6" />
   </Svg>
 );
+
+/** Approvazioni: timbro del consenso. */
+export const StampIcon = (props: IconProps) => (
+  <Svg {...props}>
+    <path d="M9.5 4.5a2.5 2.5 0 0 1 5 0c0 1.6-1 2.6-1 4.5V11h-3V9c0-1.9-1-2.9-1-4.5Z" />
+    <path d="M5 13.5a2.5 2.5 0 0 1 2.5-2.5h9a2.5 2.5 0 0 1 2.5 2.5V16H5v-2.5Z" />
+    <path d="M4 19.5h16" />
+  </Svg>
+);

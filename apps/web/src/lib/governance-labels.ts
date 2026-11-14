@@ -225,7 +225,18 @@ export const RULE_TEXT: Record<string, string> = {
   CAPABILITY_RESOURCE_NOT_ALLOWED: 'La risorsa (calendario, casella, azienda) non era tra quelle ammesse dal permesso.',
   CAPABILITY_RECIPIENT_NOT_ALLOWED: 'Un destinatario non era tra quelli ammessi dal permesso.',
   CAPABILITY_COST_EXCEEDED: 'Il costo dichiarato superava il tetto del permesso.',
+  // Consenso del proprietario (azioni L2), controllato dal Governor a ogni valutazione
+  APPROVAL_NOT_APPLICABLE: "Era indicato un consenso per un'azione che non è L2: il consenso vale solo per le azioni L2.",
+  APPROVAL_NOT_FOUND: 'Il consenso indicato non esiste in questa azienda.',
+  APPROVAL_ACTION_MISMATCH: "Il consenso riguardava un'altra azione (azione logica, agente, operazione o livello diversi).",
+  APPROVAL_HASH_MISMATCH: 'Il contenuto era cambiato dopo la richiesta: serve una nuova azione e un nuovo consenso.',
+  APPROVAL_PENDING: 'Il proprietario non aveva ancora deciso.',
+  APPROVAL_REJECTED: 'Il proprietario aveva rifiutato questa azione.',
+  APPROVAL_REVOKED: 'Il proprietario aveva revocato il consenso.',
+  APPROVAL_EXPIRED: 'Il consenso era scaduto (vale 48 ore dall’approvazione).',
+  APPROVAL_CONSUMED: "Il consenso era già stato usato da un'altra prenotazione: non si riusa.",
   ALLOWED: "Consentita: l'agente aveva il permesso e l'azione rientrava nei limiti.",
+  ALLOWED_WITH_APPROVAL: 'Consentita con il consenso del proprietario sul contenuto esatto.',
   APPROVAL_REQUIRED: 'Operazione L2: serve il consenso del proprietario sul contenuto esatto.',
   // Modifiche della policy rifiutate
   POLICY_VERSION_CONFLICT: "Un'altra modifica della policy era arrivata prima: la modifica è stata pensata su una versione superata.",
@@ -241,10 +252,11 @@ export const RULE_TEXT: Record<string, string> = {
 export const ruleText = (code: string | null): string | null =>
   code === null ? null : (RULE_TEXT[code] ?? 'Regola senza descrizione nell\'interfaccia: vedi il codice.');
 
+/** Codici delle regole che non sono un rifiuto: consentita, consentita con il consenso, serve il consenso. */
+export const NON_DENY_RULE_CODES: readonly string[] = ['ALLOWED', 'ALLOWED_WITH_APPROVAL', 'APPROVAL_REQUIRED'];
+
 /** Codici delle regole che un rifiuto può riportare nell'audit, per il filtro. */
-export const DENY_RULE_CODES: readonly string[] = Object.keys(RULE_TEXT).filter(
-  (code) => code !== 'ALLOWED' && code !== 'APPROVAL_REQUIRED',
-);
+export const DENY_RULE_CODES: readonly string[] = Object.keys(RULE_TEXT).filter((code) => !NON_DENY_RULE_CODES.includes(code));
 
 // ——— Audit ———
 
@@ -256,6 +268,12 @@ export const AUDIT_KIND: Record<AuditKind, string> = {
   policy_change_rejected: 'Modifica della policy rifiutata',
   emergency_stop_activated: 'Arresto di emergenza attivato',
   emergency_stop_released: 'Arresto di emergenza tolto',
+  approval_requested: 'Consenso chiesto',
+  approval_approved: 'Consenso dato',
+  approval_rejected: 'Richiesta rifiutata',
+  approval_revoked: 'Consenso revocato',
+  approval_consumed: 'Consenso usato',
+  approval_expired: 'Consenso scaduto',
 };
 
 export const ACTOR_KIND: Record<'owner' | 'agent' | 'system', string> = {

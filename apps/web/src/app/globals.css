@@ -648,7 +648,7 @@ form[aria-busy='true'] { cursor: progress; }
 .ui-dialog-body { display: grid; gap: var(--space-4); padding: var(--space-6); }
 .ui-dialog-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3); }
 .ui-dialog-title { font-size: var(--text-lg); font-weight: 600; }
-.ui-dialog-text { color: var(--text-2); font-size: var(--text-note); }
+.ui-dialog-text { color: var(--text-2); font-size: var(--text-note); overflow-wrap: anywhere; }
 .ui-dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2); }
 .ui-dialog .ui-form-grid { grid-template-columns: minmax(0, 1fr); }
 .ui-dialog .ui-icon-button span { font-size: 1.375rem; line-height: 1; }
@@ -1379,6 +1379,33 @@ a.cal-day.cal-today:hover { background: var(--accent-hover); }
 /* Posta: testo di messaggi esterni, sempre testo semplice */
 .mail-text { overflow-wrap: anywhere; white-space: pre-line; }
 .mail-clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; max-width: 36rem; }
+
+/* ——— Approvazioni: consenso del proprietario sulle azioni L2 ——— */
+
+/* Dati di un agente o di un input: testo semplice, spazi e a capo come sono (contenuto esatto) */
+.approval-text { overflow-wrap: anywhere; white-space: pre-wrap; }
+.approval-empty { color: var(--text-3); font-style: italic; }
+.approval-scalar { color: var(--text); }
+/* Contenuto esatto campo per campo, anche annidato */
+.approval-payload { padding: var(--space-3) var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface-soft); min-width: 0; }
+.approval-fields { display: grid; gap: var(--space-2); margin: 0; min-width: 0; }
+.approval-field { display: grid; grid-template-columns: minmax(7rem, max-content) minmax(0, 1fr); gap: var(--space-3); align-items: start; min-width: 0; }
+.approval-field > dd { margin: 0; min-width: 0; }
+.approval-field .approval-fields { padding-left: var(--space-3); border-left: 1px solid var(--border); }
+.approval-list { display: grid; gap: var(--space-1); margin: 0; padding-left: 1.25rem; min-width: 0; }
+@media (max-width: 759px) { .approval-field { grid-template-columns: minmax(0, 1fr); gap: 2px; } }
+.approval-raw { margin-top: var(--space-3); }
+.approval-raw > summary { cursor: pointer; color: var(--text-2); font-size: var(--text-note); margin-bottom: var(--space-2); }
+/* Impronta intera e copia */
+.approval-hash { display: grid; gap: var(--space-2); justify-items: start; min-width: 0; }
+.ui-copy { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.ui-copy-status { color: var(--text-3); font-size: var(--text-sm); }
+/* Storia della richiesta */
+.approval-history { display: grid; gap: var(--space-3); margin: 0; padding: 0; list-style: none; }
+.approval-event { display: grid; gap: var(--space-1); padding: var(--space-3) var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface-soft); min-width: 0; }
+.approval-event-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.approval-event-when, .approval-event-who { color: var(--text-3); font-size: var(--text-sm); margin: 0; }
+.approval-event-reason { margin: 0; color: var(--text-2); font-size: var(--text-note); }
 
 /* ——— Calendario delle scadenze (vista del mese, cose da guardare) ——— */
 

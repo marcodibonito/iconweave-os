@@ -84,14 +84,18 @@ describe('T01: L2 senza consenso', () => {
     expect(audit?.policyVersion).toBe((await currentPolicy(bench.db, bench.orgA)).version);
   });
 
-  it('evento con invitati ⇒ L2, nessun effetto; con un identificativo di approvazione inventato idem', async () => {
+  it('evento con invitati ⇒ L2, nessun effetto; con un identificativo di approvazione inventato ⇒ negato', async () => {
     const { gw, providers } = gateway();
-    for (const approvalId of [null, crypto.randomUUID()]) {
+    for (const [approvalId, expected] of [
+      [null, 'APPROVAL_REQUIRED'],
+      [crypto.randomUUID(), 'DENIED'],
+    ] as const) {
       const action = calendarEvent(bench.orgA, { approvalId });
       action.payload = { ...action.payload, attendees: ['cliente@example.test'] };
       const result = await gw.execute(bench.orgA, action);
-      expect(result.status).toBe('APPROVAL_REQUIRED');
+      expect(result.status).toBe(expected);
       expect(result.decision.level).toBe('L2');
+      if (expected === 'DENIED') expect(result.decision.ruleCode).toBe('APPROVAL_NOT_FOUND');
       expect(await ledgerRows(action.logicalActionId)).toEqual([]);
     }
     expect(providers.calendar.calls).toHaveLength(0);

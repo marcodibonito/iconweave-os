@@ -4,6 +4,8 @@ import { Inject, Injectable, Logger, type OnApplicationBootstrap, type OnApplica
 import { createDatabase, type Database, sql } from '@iconweave/database';
 import { FattureInCloudProvider, GmailProvider, GoogleCalendarProvider, ToolGateway } from '@iconweave/integrations';
 import { PgBoss } from 'pg-boss';
+import { ApprovalExecutor } from './approvals/executor.js';
+import { startApprovalWorkers } from './approvals/queue.js';
 import { type CalendarWorkerConfig, readCalendarConfig } from './calendar/config.js';
 import { calendarSyncEnabled, enqueueCalendarSync, startCalendarWorkers } from './calendar/queue.js';
 import { CalendarSync } from './calendar/sync.js';
@@ -25,8 +27,9 @@ export interface WorkerOptions {
 }
 
 /**
- * Worker senza server HTTP: code pg-boss delle importazioni da Fatture in Cloud, della lettura della posta e della
- * sincronizzazione del calendario delle scadenze (con le pianificazioni giornaliere). Le credenziali di Fatture in
+ * Worker senza server HTTP: code pg-boss delle importazioni da Fatture in Cloud, della lettura della posta, della
+ * sincronizzazione del calendario delle scadenze (con le pianificazioni giornaliere) e delle azioni approvate dal
+ * proprietario (con la scadenza periodica dei consensi). Le credenziali di Fatture in
  * Cloud, Gmail e Google Calendar le legge solo lui, e le passa solo ai fornitori dentro il Tool Gateway.
  */
 @Injectable()
@@ -78,10 +81,14 @@ export class WorkerService implements OnApplicationBootstrap, OnApplicationShutd
       logger: this.logger,
     });
     const calendarSync = new CalendarSync({ db, gateway, executorId: this.executorId, configured: calendar.configured, logger: this.logger });
+    // Azioni approvate dal proprietario: stesso Gateway e stessi fornitori. Un'operazione senza fornitore in questo
+    // worker (per esempio l'invio di email, non realizzato) non consuma il consenso: l'esito resta nell'audit.
+    const approvalExecutor = new ApprovalExecutor({ db, gateway });
 
     const boss = new PgBoss({
       connectionString: this.options.databaseUrl,
-      schedule: config.schedule !== null || mailConfig.schedule !== null || (calendar.configured && calendarConfig.schedule !== null),
+      // Sempre attiva: la scadenza periodica dei consensi la usa comunque.
+      schedule: true,
       supervise: true,
       migrate: true,
     });
@@ -113,6 +120,7 @@ export class WorkerService implements OnApplicationBootstrap, OnApplicationShutd
       schedule: calendarConfig.schedule,
       logger: this.logger,
     });
+    await startApprovalWorkers({ boss, executor: approvalExecutor, logger: this.logger });
     // Solo «configurato / non configurato»: mai i valori.
     this.logger.log(
       `Worker avviato: database e coda collegati; Fatture in Cloud ${provider.configured ? 'configurato' : 'non configurato (FIC_ACCESS_TOKEN o FIC_COMPANY_ID mancanti)'}; ` +

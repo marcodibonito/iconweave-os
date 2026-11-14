@@ -37,11 +37,11 @@ describe('Governor: esiti di base', () => {
     expect(decision.level).toBe('L2');
   });
 
-  it("T01: un identificativo di approvazione nell'azione non basta (manca il motore delle approvazioni)", () => {
+  it("T01: un identificativo di approvazione nell'azione, senza un consenso salvato, non autorizza: DENY", () => {
     const decision = evaluate(
       input({ action: action('mail.message.send', { approvalId: '00000000-0000-4000-8000-00000000a001' }) }),
     );
-    expect(rule(decision)).toEqual(['REQUIRE_APPROVAL', 'APPROVAL_REQUIRED']);
+    expect(rule(decision)).toEqual(['DENY', 'APPROVAL_NOT_FOUND']);
   });
 
   it('il livello sale con i destinatari esterni: evento con invitati ⇒ L2', () => {

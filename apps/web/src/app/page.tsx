@@ -6,7 +6,7 @@ import { Card, IconTile, Pill } from '../components/ui';
 import { firstName } from '../lib/greeting';
 import { requireOwner } from '../lib/session';
 import { LogoutButton } from './logout-button';
-import { CalendarCard, ClientsCard, CommissionsCard, CrmCard, DeadlinesCard, InvoicesCard, MailCard } from './home-cards';
+import { ApprovalsCard, CalendarCard, ClientsCard, CommissionsCard, CrmCard, DeadlinesCard, InvoicesCard, MailCard } from './home-cards';
 import { ServiceUnavailable } from './service-unavailable';
 
 export const dynamic = 'force-dynamic';
@@ -26,6 +26,8 @@ export default async function HomePage() {
         <CalendarCard className="span-5" />
 
         <DeadlinesCard className="span-7" />
+
+        <ApprovalsCard className="span-12" />
 
         <MailCard className="span-5" />
 

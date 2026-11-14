@@ -1,5 +1,7 @@
 import { Inject, Injectable, Logger, type OnApplicationShutdown } from '@nestjs/common';
 import {
+  APPROVAL_EXECUTION_QUEUE,
+  APPROVAL_QUEUE_OPTIONS,
   CALENDAR_SYNC_QUEUE,
   CALENDAR_SYNC_QUEUE_OPTIONS,
   FIC_IMPORT_QUEUE,
@@ -17,8 +19,9 @@ const QUEUES = {
   [FIC_IMPORT_QUEUE]: FIC_IMPORT_QUEUE_OPTIONS,
   [MAIL_IMPORT_QUEUE]: MAIL_IMPORT_QUEUE_OPTIONS,
   [CALENDAR_SYNC_QUEUE]: CALENDAR_SYNC_QUEUE_OPTIONS,
+  [APPROVAL_EXECUTION_QUEUE]: APPROVAL_QUEUE_OPTIONS,
 } as const;
-export type QueueName = keyof typeof QUEUES;
+export type QueueName = Exclude<keyof typeof QUEUES, typeof APPROVAL_EXECUTION_QUEUE>;
 
 /**
  * Coda dei lavori (pg-boss) vista dall'API: solo accodare, mai eseguire. Si avvia alla prima richiesta, senza
@@ -54,6 +57,17 @@ export class QueueService implements OnApplicationShutdown {
     // Accoda nella transazione che scrive la riga del registro: o entrambe o nessuna.
     return async (tx, job) => {
       await boss.send(queue, job, { db: fromDrizzle(tx, sql) });
+    };
+  }
+
+  /**
+   * Accodamento del lavoro che fa ripartire un'azione approvata, nella transazione della decisione: o la decisione e
+   * il lavoro, o nessuno dei due.
+   */
+  async readyApprovals(): Promise<(tx: Transaction, job: { organizationId: string; approvalId: string }) => Promise<void>> {
+    const boss = await this.start();
+    return async (tx, job) => {
+      await boss.send(APPROVAL_EXECUTION_QUEUE, job, { db: fromDrizzle(tx, sql) });
     };
   }
 

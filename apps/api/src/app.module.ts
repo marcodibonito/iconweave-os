@@ -1,4 +1,5 @@
 import { type DynamicModule, Module } from '@nestjs/common';
+import { ApprovalsModule } from './approvals/approvals.module.js';
 import { AuthController } from './auth/auth.controller.js';
 import { CalendarModule } from './calendar/calendar.module.js';
 import { ClientsModule } from './clients/clients.module.js';
@@ -37,6 +38,7 @@ export class AppModule {
         SubscriptionsModule,
         TaxPaymentsModule,
         GovernanceModule,
+        ApprovalsModule,
         ImportsModule,
         MailModule,
         CalendarModule,

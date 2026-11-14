@@ -47,6 +47,56 @@ const toVersion = (record: PolicyVersionRecord): PolicyVersionResponse => {
   return { ...rest, capabilities: capabilities(document) };
 };
 
+/** Evento d'audit nella forma dell'API (lo usano anche le schede dei consensi). */
+export function toAuditEventResponse(row: typeof auditEvents.$inferSelect): AuditEventResponse {
+  return {
+    id: row.id,
+    kind: row.kind as AuditKind,
+    actorKind: row.actorKind as AuditEventResponse['actorKind'],
+    actorUserId: row.actorUserId,
+    agentKey: row.agentKey,
+    operationType: row.operationType,
+    riskLevel: row.riskLevel as RiskLevel | null,
+    outcome: row.outcome as DecisionOutcome | null,
+    ruleCode: row.ruleCode,
+    payloadHash: row.payloadHash,
+    policyVersion: row.policyVersion,
+    logicalActionId: row.logicalActionId,
+    ledgerId: row.ledgerId,
+    reason: row.reason,
+    details: row.details as Record<string, unknown>,
+    createdAt: new Date(row.createdAt).toISOString(),
+  };
+}
+
+/** Riga del ledger nella forma dell'API (la usano anche le schede dei consensi). */
+export function toLedgerResponse(entry: typeof ledger.$inferSelect, agentKey: string): LedgerEntryResponse {
+  return {
+    id: entry.id,
+    logicalActionId: entry.logicalActionId,
+    idempotencyKey: entry.idempotencyKey,
+    operationType: entry.operationType,
+    provider: entry.provider,
+    agentKey,
+    taskId: entry.taskId,
+    payload: entry.payload as Record<string, unknown>,
+    payloadHash: entry.payloadHash,
+    riskLevel: entry.riskLevel as RiskLevel,
+    policyVersion: entry.policyVersion,
+    approvalId: entry.approvalId,
+    status: entry.status as LedgerStatus,
+    attemptCount: entry.attemptCount,
+    leaseExpiresAt: iso(entry.leaseExpiresAt),
+    remoteOperationId: entry.remoteOperationId,
+    result: entry.result,
+    costCents: entry.costCents,
+    lastError: entry.lastError,
+    reconciliationEvidence: entry.reconciliationEvidence as Record<string, unknown> | null,
+    createdAt: new Date(entry.createdAt).toISOString(),
+    updatedAt: new Date(entry.updatedAt).toISOString(),
+  };
+}
+
 /**
  * Governo delle azioni visto dal proprietario: arresto di emergenza, policy, agenti, audit e ledger.
  * Le regole stanno nel Governor e nei servizi di `@iconweave/integrations`; qui l'azienda e l'autore vengono
@@ -135,24 +185,7 @@ export class GovernanceService {
       .limit(query.limit)
       .offset(query.offset);
     return {
-      items: rows.map((row) => ({
-        id: row.id,
-        kind: row.kind as AuditKind,
-        actorKind: row.actorKind as AuditEventResponse['actorKind'],
-        actorUserId: row.actorUserId,
-        agentKey: row.agentKey,
-        operationType: row.operationType,
-        riskLevel: row.riskLevel as RiskLevel | null,
-        outcome: row.outcome as DecisionOutcome | null,
-        ruleCode: row.ruleCode,
-        payloadHash: row.payloadHash,
-        policyVersion: row.policyVersion,
-        logicalActionId: row.logicalActionId,
-        ledgerId: row.ledgerId,
-        reason: row.reason,
-        details: row.details as Record<string, unknown>,
-        createdAt: new Date(row.createdAt).toISOString(),
-      })),
+      items: rows.map(toAuditEventResponse),
       total: total?.n ?? 0,
       limit: query.limit,
       offset: query.offset,
@@ -181,7 +214,7 @@ export class GovernanceService {
       .limit(query.limit)
       .offset(query.offset);
     return {
-      items: rows.map(({ entry, agentKey }) => this.toLedger(entry, agentKey)),
+      items: rows.map(({ entry, agentKey }) => toLedgerResponse(entry, agentKey)),
       total: total?.n ?? 0,
       limit: query.limit,
       offset: query.offset,
@@ -194,33 +227,7 @@ export class GovernanceService {
       .where(and(eq(ledger.organizationId, owner.organizationId), eq(ledger.id, id)))
       .limit(1);
     if (!row) throw notFound('Azione non trovata.');
-    return this.toLedger(row.entry, row.agentKey);
+    return toLedgerResponse(row.entry, row.agentKey);
   }
 
-  private toLedger(entry: typeof ledger.$inferSelect, agentKey: string): LedgerEntryResponse {
-    return {
-      id: entry.id,
-      logicalActionId: entry.logicalActionId,
-      idempotencyKey: entry.idempotencyKey,
-      operationType: entry.operationType,
-      provider: entry.provider,
-      agentKey,
-      taskId: entry.taskId,
-      payload: entry.payload as Record<string, unknown>,
-      payloadHash: entry.payloadHash,
-      riskLevel: entry.riskLevel as RiskLevel,
-      policyVersion: entry.policyVersion,
-      approvalId: entry.approvalId,
-      status: entry.status as LedgerStatus,
-      attemptCount: entry.attemptCount,
-      leaseExpiresAt: iso(entry.leaseExpiresAt),
-      remoteOperationId: entry.remoteOperationId,
-      result: entry.result,
-      costCents: entry.costCents,
-      lastError: entry.lastError,
-      reconciliationEvidence: entry.reconciliationEvidence as Record<string, unknown> | null,
-      createdAt: new Date(entry.createdAt).toISOString(),
-      updatedAt: new Date(entry.updatedAt).toISOString(),
-    };
-  }
 }
