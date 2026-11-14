@@ -363,6 +363,23 @@ e viene rivalutata dal Governor con la policy del momento; il consumo del consen
 nella stessa transazione. Fuori da questo passo: la riconciliazione manuale del proprietario, `POST /api/v1/actions`,
 il tetto di cinque decisioni al giorno (parametro proposto, non approvato).
 
+Scelte tecniche alla consegna (migrazione 0012), da confermare con il proprietario:
+
+- Un consenso approvato la cui azione viene negata alla rivalutazione (arresto di emergenza, permesso tolto, fornitore
+  non registrato) resta approvato e non consumato; nulla lo fa ripartire, nemmeno quando la causa viene tolta, e allo
+  scadere delle 48 ore scade. Manca un comando per riaccodarlo.
+- La riconsegna di un lavoro dopo le 48 ore è negata; il risultato già registrato non cambia e un'azione incerta non
+  diventa eseguibile. La riconciliazione con prova funziona anche dopo, perché non passa dal Governor.
+- Le 48 ore sono scritte due volte: costante nel Governor e vincolo nel database. Cambiarle richiede una migrazione.
+- Il lavoro di esecuzione riprova tre volte a 60 secondi; la scadenza dei consensi gira ogni 10 minuti.
+- Motivi di rifiuto e revoca fino a 1000 caratteri; il motivo dell'approvazione è facoltativo.
+
+Limiti noti: nessun fornitore L2 reale esiste, quindi un consenso vero oggi finirebbe in «fornitore non registrato»;
+l'elenco dei consensi non porta lo stato dell'azione nel registro né l'esito della rivalutazione (si leggono solo
+dalla scheda); gli eventi di audit dei consensi non rimandano alla richiesta; il contenuto arriva con le chiavi
+nell'ordine del database, non in quello scritto dall'agente; la pagina vuota e la copia dell'impronta non sono state
+provate nel browser.
+
 ## Stato al 12 novembre 2026
 
 - **Sviluppo ripartito da zero** (decisione del 12/11/2026): non esiste ancora codice del nuovo progetto. Nessuno

@@ -2,8 +2,6 @@
 
 Durata prevista: circa 10 minuti.
 
-Stato: in scrittura. Scaletta e testo completo si scrivono a lavoro concluso.
-
 ## Obiettivo
 
 Alla fine della puntata un'azione di livello L2 non parte più e basta: chiede il consenso, il proprietario lo dà o lo
@@ -86,3 +84,79 @@ toccare API, worker o database.
 Verifica: typecheck, build e prove; poi prova nel browser su porte libere con un database usa e getta e richieste
 create con il fornitore finto. Riferisci l'esito reale e cosa non hai potuto provare.
 ```
+
+## Scaletta
+
+| Tempo | Cosa mostrare | Punto da dire |
+| --- | --- | --- |
+| 0:00–0:50 | Titolo, un'azione L2 che oggi si ferma con "serve il consenso" | Mancava l'ultimo pezzo del governo delle azioni |
+| 0:50–2:10 | Le quattro domande e le risposte, compresa quella contro il consiglio | Le decisioni sono del proprietario, e si scrivono |
+| 2:10–3:40 | Prompt 1: gli stati del consenso, l'impronta | Si approva un contenuto esatto, non un'intenzione |
+| 3:40–5:10 | Approvare non esegue: il lavoro in coda, la nuova valutazione | Tra il sì e l'azione il mondo può cambiare |
+| 5:10–6:40 | La revisione: tre prove mancanti rimandate indietro | Chi decide non si fida sulla parola |
+| 6:40–8:30 | Prompt 2: elenco, scheda, approva, rifiuta, revoca, due schede aperte | Il proprietario vede esattamente ciò che approva |
+| 8:30–9:20 | Il contenuto con markup mostrato come testo | Ciò che scrive un agente è un dato |
+| 9:20–10:00 | Cosa manca: nessuna azione vera, la pagina vuota | Il motore c'è, il primo caso reale no |
+
+## Testo completo
+
+**Apertura (0:00–0:50)**
+
+Ciao, bentornato. Nella puntata sette abbiamo costruito il Governor: decide se un'azione può partire. Tre livelli li
+sapeva già gestire. Per il quarto, quello delle azioni che richiedono il mio consenso, rispondeva "serve il consenso"
+e si fermava. Oggi costruiamo ciò che viene dopo quella frase.
+
+**Quattro domande (0:50–2:10)**
+
+Prima le decisioni. Con cosa lo provo? Solo il motore: oggi nessuna funzione vera chiede un consenso. Cosa serve per
+approvare? L'assistente consigliava il codice a ogni decisione. Ho scelto solo la sessione: è più veloce, ed è
+scritto nel registro delle decisioni come scelta fatta contro il consiglio. Una richiesta che non decido? Resta lì.
+Come vengo avvisato? Dalla dashboard, per ora.
+
+**Si approva un'impronta (2:10–3:40)**
+
+Il primo prompt fissa gli stati: in attesa, approvato, consumato. Oppure rifiutato, scaduto, revocato. Nient'altro, e
+nessuno di questi si riusa.
+
+La parola chiave è impronta. Io non approvo "manda un'email a quel cliente". Approvo quel testo, a quel destinatario,
+con quel costo: un contenuto esatto, ridotto a un'impronta. Se l'agente cambia una virgola, l'impronta cambia, e
+serve un consenso nuovo.
+
+**Approvare non esegue (3:40–5:10)**
+
+Questa è la scelta più importante. Quando premo "Approva" non parte niente: si accoda un lavoro. Quando il lavoro
+parte, il Governor rivaluta l'azione da capo, con i permessi di quel momento. Se nel frattempo ho premuto l'arresto di
+emergenza, o ho tolto il permesso all'agente, l'azione non parte e il consenso non si consuma.
+
+E quando parte, consumo e prenotazione nel registro avvengono insieme. Un lavoro consegnato due volte non consuma due
+volte.
+
+**La revisione (5:10–6:40)**
+
+L'agente consegna e dichiara coperti cinque scenari del catalogo. L'assistente rilegge e ne trova uno che non è
+coperto come chiesto: il guasto dopo l'effetto. Lo rimanda indietro, con altri due casi limite.
+
+Il risultato è interessante: il codice era già giusto, non è cambiata una riga. Mancavano le prove. Ma senza la
+prova, "è già giusto" è un'opinione.
+
+**La pagina (6:40–8:30)**
+
+Il secondo prompt costruisce la pagina. In cima le richieste in attesa. Nella scheda il contenuto esatto, campo per
+campo, e l'impronta. Approvo: la scheda dice "approvata non vuol dire eseguita". Rifiuto senza motivo: non me lo
+lascia fare.
+
+Ora apro la stessa richiesta in due schede. Nella prima approvo. Nella seconda, rimasta indietro, provo a rifiutare:
+la pagina mi dice che la richiesta è cambiata e che la mia scelta non è stata registrata. Invia sempre la versione
+che ho davanti.
+
+**Un dato, non un'istruzione (8:30–9:20)**
+
+Guarda questa richiesta: il contenuto ha dentro un collegamento e uno script. La pagina li mostra come testo, lettera
+per lettera. Quello che scrive un agente è un dato: non diventa mai una pagina, un collegamento, un comando.
+
+**Chiusura (9:20–10:00)**
+
+Cosa manca, perché va detto. Oggi la pagina è vuota: nessuna funzione vera chiede un consenso. Un'azione approvata e
+poi bloccata non ha un comando per ripartire. E l'avviso su Telegram non c'è ancora.
+
+Il motore c'è, con le sue prove. Il primo caso reale arriverà con l'invio delle email. Ci vediamo alla prossima.

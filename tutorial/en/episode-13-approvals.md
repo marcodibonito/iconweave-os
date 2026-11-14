@@ -2,8 +2,6 @@
 
 Planned length: about 10 minutes.
 
-Status: being written. Outline and full script are written once the work is done.
-
 ## Goal
 
 By the end of the episode a level L2 action no longer just stops: it asks for consent, the owner gives or denies it
@@ -87,3 +85,79 @@ API, the worker or the database.
 Verification: typecheck, build and tests; then try it in the browser on free ports with a throwaway database and
 requests created with the fake provider. Report the real outcome and what you could not try.
 ```
+
+## Outline
+
+| Time | What to show | Point to make |
+| --- | --- | --- |
+| 0:00–0:50 | Title, an L2 action that today stops at "consent required" | The last piece of action governance was missing |
+| 0:50–2:10 | The four questions and answers, including the one against advice | Decisions belong to the owner, and get written down |
+| 2:10–3:40 | Prompt 1: the consent states, the fingerprint | You approve exact content, not an intention |
+| 3:40–5:10 | Approving does not execute: the queued job, the new evaluation | Between the yes and the action the world can change |
+| 5:10–6:40 | The review: three missing tests sent back | Whoever decides does not take things on trust |
+| 6:40–8:30 | Prompt 2: list, detail, approve, reject, revoke, two open tabs | The owner sees exactly what they approve |
+| 8:30–9:20 | Content with markup shown as text | What an agent writes is data |
+| 9:20–10:00 | What is missing: no real action, the empty page | The engine exists, the first real case does not |
+
+## Full script
+
+**Opening (0:00–0:50)**
+
+Hi, welcome back. In episode seven we built the Governor: it decides whether an action may start. It already handled
+three levels. For the fourth, actions that need my consent, it answered "consent required" and stopped. Today we
+build what comes after that sentence.
+
+**Four questions (0:50–2:10)**
+
+Decisions first. What do I test it with? The engine only: today no real feature asks for consent. What does it take
+to approve? The assistant recommended a code on every decision. I chose the session alone: it is faster, and it is
+written in the decision log as a choice made against advice. A request I do not decide? It stays there. How am I
+notified? From the dashboard, for now.
+
+**You approve a fingerprint (2:10–3:40)**
+
+The first prompt fixes the states: pending, approved, consumed. Or rejected, expired, revoked. Nothing else, and none
+of these is ever reused.
+
+The key word is fingerprint. I do not approve "send an email to that customer". I approve that text, to that
+recipient, at that cost: exact content, reduced to a fingerprint. If the agent changes a comma, the fingerprint
+changes, and a new consent is needed.
+
+**Approving does not execute (3:40–5:10)**
+
+This is the most important choice. When I press "Approve" nothing starts: a job is queued. When the job starts, the
+Governor evaluates the action again from scratch, with the permissions of that moment. If in the meantime I pressed
+the emergency stop, or took the permission away from the agent, the action does not start and the consent is not
+consumed.
+
+And when it does start, consumption and the reservation in the ledger happen together. A job delivered twice does
+not consume twice.
+
+**The review (5:10–6:40)**
+
+The agent delivers and declares five scenarios from the catalogue covered. The assistant reads again and finds one
+that is not covered as asked: the failure after the effect. It sends it back, with two more edge cases.
+
+The result is interesting: the code was already right, not a line changed. The tests were missing. But without the
+test, "it is already right" is an opinion.
+
+**The page (6:40–8:30)**
+
+The second prompt builds the page. Pending requests on top. In the detail, the exact content, field by field, and
+the fingerprint. I approve: the detail says "approved does not mean executed". I reject without a reason: it does not
+let me.
+
+Now I open the same request in two tabs. In the first I approve. In the second, left behind, I try to reject: the
+page tells me the request has changed and my choice was not recorded. It always sends the version I am looking at.
+
+**Data, not an instruction (8:30–9:20)**
+
+Look at this request: the content has a link and a script inside. The page shows them as text, letter by letter.
+What an agent writes is data: it never becomes a page, a link, a command.
+
+**Closing (9:20–10:00)**
+
+What is missing, because it has to be said. Today the page is empty: no real feature asks for consent. An action
+that was approved and then blocked has no command to start again. And the Telegram notification is not there yet.
+
+The engine exists, with its tests. The first real case will come with sending emails. See you next time.
