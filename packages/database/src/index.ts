@@ -4,8 +4,9 @@ import * as schema from './generated/schema.js';
 
 export { schema };
 // Operatori di Drizzle riesportati: API e worker usano la stessa versione del pacchetto database.
-export { and, asc, count, desc, eq, gt, gte, ilike, inArray, isNull, lt, lte, max, ne, or, sql, type SQL } from 'drizzle-orm';
+export { and, asc, count, desc, eq, gt, gte, ilike, inArray, isNotNull, isNull, lt, lte, max, ne, or, sql, type SQL } from 'drizzle-orm';
 export type { AnyPgColumn } from 'drizzle-orm/pg-core';
+export * from './calendar-runs.js';
 export * from './commissions.js';
 export * from './derived-deadlines.js';
 export * from './import-runs.js';

@@ -1,17 +1,22 @@
 import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
 import {
+  CALENDAR_QUEUED_EXPIRY_SECONDS,
+  CALENDAR_RUN_STALE_SECONDS,
+  CALENDAR_SYNC_SCHEDULE_QUEUE,
   FIC_IMPORT_QUEUE,
   FIC_IMPORT_SCHEDULE_QUEUE,
   FIC_QUEUED_EXPIRY_SECONDS,
   FIC_RUN_STALE_SECONDS,
 } from '@iconweave/contracts';
-import { createDatabase, enqueueImportRun, eq, schema, seedOwner, sql } from '@iconweave/database';
+import { and, createDatabase, enqueueCalendarSyncRun, enqueueImportRun, eq, schema, seedOwner, sql } from '@iconweave/database';
 import { createTestDatabase, type TestDatabase } from '@iconweave/database/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { FakeFattureInCloud, issuedDocument } from '@iconweave/integrations/testing';
+import { FakeFattureInCloud, FakeGoogleCalendar, issuedDocument } from '@iconweave/integrations/testing';
 import { PgBoss } from 'pg-boss';
+import { sendCalendarInTransaction } from './calendar/queue.js';
 import { sendInTransaction } from './fic/queue.js';
+import { CALENDAR_CREDENTIALS, grantCalendar } from './testing/calendar-bench.js';
 import { FAKE_COMPANY, FAKE_TOKEN, grantFicReads } from './testing/fic-bench.js';
 import { WorkerModule } from './worker.module.js';
 
@@ -112,5 +117,133 @@ describe('coda delle importazioni', () => {
     expect(service.requests.length).toBe(4);
     await sender.stop({ graceful: true });
     await app.close();
+  });
+});
+
+describe('coda del calendario', () => {
+  const waitFor = async (runId: string) => {
+    let current: typeof schema.calendarSyncRuns.$inferSelect | undefined;
+    for (let i = 0; i < 200; i++) {
+      [current] = await observer.db.select().from(schema.calendarSyncRuns).where(eq(schema.calendarSyncRuns.id, runId));
+      if (current && current.status !== 'queued' && current.status !== 'running') return current;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    return current;
+  };
+  const enqueue = async (sender: PgBoss, organizationId: string, userId: string) =>
+    (
+      await enqueueCalendarSyncRun(
+        observer.db,
+        {
+          organizationId,
+          trigger: 'manual',
+          requestedBy: userId,
+          now: new Date(),
+          staleSeconds: CALENDAR_RUN_STALE_SECONDS,
+          queuedExpirySeconds: CALENDAR_QUEUED_EXPIRY_SECONDS,
+        },
+        sendCalendarInTransaction(sender),
+      )
+    ).run;
+
+  it('senza le variabili GCAL_*: nessuna pianificazione; una richiesta a mano chiude «non configurato» senza richieste', async () => {
+    const seeded = await seedOwner(observer.db, { organizationName: 'Cal spento', email: 'cal-off@example.test', fullName: 'C' });
+    const service = new FakeGoogleCalendar(CALENDAR_CREDENTIALS);
+    const app = await NestFactory.createApplicationContext(
+      WorkerModule.register({ databaseUrl: testDb.url, env: { FIC_IMPORT_SCHEDULE: 'off', MAIL_IMPORT_SCHEDULE: 'off' }, fetch: service.fetch }),
+      { logger: false },
+    );
+    await app.init();
+    const [scheduled] = await observer.db.execute<{ n: number }>(
+      sql`select count(*)::int as n from pgboss.schedule where name = ${CALENDAR_SYNC_SCHEDULE_QUEUE}`,
+    );
+    expect(scheduled?.n).toBe(0);
+    const sender = new PgBoss({ connectionString: testDb.url, supervise: false, schedule: false, migrate: false });
+    await sender.start();
+    const run = await enqueue(sender, seeded.organizationId, seeded.userId);
+    expect(await waitFor(run.id)).toMatchObject({ status: 'failed', outcomeCode: 'NOT_CONFIGURED' });
+    expect(service.requests).toHaveLength(0);
+    await sender.stop({ graceful: true });
+    await app.close();
+  });
+
+  it('configurato: la richiesta a mano scrive l\'evento, la pianificazione c\'è, dopo un\'importazione si riallinea', async () => {
+    const seeded = await seedOwner(observer.db, { organizationName: 'Cal acceso', email: 'cal-on@example.test', fullName: 'C' });
+    const clock = { now: () => new Date(), advance: () => undefined, set: () => undefined };
+    await grantFicReads({ db: observer.db, clock }, seeded.organizationId, seeded.userId);
+    await grantCalendar({ db: observer.db, clock }, seeded.organizationId, seeded.userId);
+    const now = new Date().toISOString();
+    await observer.db.insert(schema.deadlines).values({
+      organizationId: seeded.organizationId,
+      kind: 'manual',
+      title: 'Rinnovo',
+      dueOn: '2026-12-01',
+      createdAt: now,
+      updatedAt: now,
+    });
+    const calendar = new FakeGoogleCalendar(CALENDAR_CREDENTIALS);
+    const fic = new FakeFattureInCloud({ token: FAKE_TOKEN, companyId: FAKE_COMPANY }).put('issued', issuedDocument({ id: 7 }));
+    const fetch = (input: string, init: RequestInit) =>
+      input.startsWith(calendar.apiBaseUrl) || (input.startsWith(calendar.tokenUrl) && String(init.body).includes(CALENDAR_CREDENTIALS.clientId))
+        ? calendar.fetch(input, init)
+        : fic.fetch(input, init);
+    const app = await NestFactory.createApplicationContext(
+      WorkerModule.register({
+        databaseUrl: testDb.url,
+        env: {
+          FIC_ACCESS_TOKEN: FAKE_TOKEN,
+          FIC_COMPANY_ID: FAKE_COMPANY,
+          FIC_IMPORT_SCHEDULE: 'off',
+          MAIL_IMPORT_SCHEDULE: 'off',
+          GCAL_CLIENT_ID: CALENDAR_CREDENTIALS.clientId,
+          GCAL_CLIENT_SECRET: CALENDAR_CREDENTIALS.clientSecret,
+          GCAL_REFRESH_TOKEN: CALENDAR_CREDENTIALS.refreshToken,
+          GCAL_CALENDAR_ID: CALENDAR_CREDENTIALS.calendarId,
+        },
+        fetch,
+      }),
+      { logger: false },
+    );
+    await app.init();
+    const [scheduled] = await observer.db.execute<{ n: number }>(
+      sql`select count(*)::int as n from pgboss.schedule where name = ${CALENDAR_SYNC_SCHEDULE_QUEUE}`,
+    );
+    expect(scheduled?.n).toBe(1);
+    const sender = new PgBoss({ connectionString: testDb.url, supervise: false, schedule: false, migrate: false });
+    await sender.start();
+    const run = await enqueue(sender, seeded.organizationId, seeded.userId);
+    expect(await waitFor(run.id)).toMatchObject({ status: 'completed', eventsCreated: 1 });
+    expect(calendar.activeEvents).toHaveLength(1);
+
+    const { run: imported } = await enqueueImportRun(
+      observer.db,
+      {
+        organizationId: seeded.organizationId,
+        source: 'fatture_in_cloud',
+        trigger: 'manual',
+        requestedBy: seeded.userId,
+        now: new Date(),
+        staleSeconds: FIC_RUN_STALE_SECONDS,
+        queuedExpirySeconds: FIC_QUEUED_EXPIRY_SECONDS,
+      },
+      sendInTransaction(sender),
+    );
+    let after: typeof schema.calendarSyncRuns.$inferSelect | undefined;
+    for (let i = 0; i < 200 && !after; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      [after] = await observer.db
+        .select()
+        .from(schema.calendarSyncRuns)
+        .where(and(eq(schema.calendarSyncRuns.organizationId, seeded.organizationId), eq(schema.calendarSyncRuns.trigger, 'import')));
+    }
+    const [importRow] = await observer.db.select().from(schema.importRuns).where(eq(schema.importRuns.id, imported.id));
+    expect(importRow?.status).toBe('completed');
+    expect(after).toBeDefined();
+    // La rata importata ha creato una scadenza d'incasso: la sincronizzazione dopo l'importazione la porta sul calendario.
+    expect(await waitFor(after!.id)).toMatchObject({ status: 'completed' });
+    expect(calendar.activeEvents.length).toBeGreaterThanOrEqual(1);
+    await sender.stop({ graceful: true });
+    await app.close();
+    expect(await workerConnections()).toBe(0);
   });
 });

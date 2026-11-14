@@ -163,8 +163,32 @@ semplice (`components/mail-text.tsx`, provato con markup e indirizzi web). Le pa
 «da compilare» se mancano importo o scadenza, completamento dalla modifica, conferma solo se completa (422 accanto al
 dato), filtro per origine, provenienza (data di lettura, allegato, impronta abbreviata, messaggio), nessun pagamento
 su una bozza.
-Prove: 596 senza database (core 96, governor 57, contratti 63, integrations 49, API 47, worker 14, interfaccia 270),
-476 su PostgreSQL reale (database 179, integrations 42, API 200, worker 55). Tutto il resto indicato qui
+Calendario delle scadenze (passo 8, prima scrittura su un servizio esterno; codice pronto, mai provato sul calendario
+vero; solo backend, l'interfaccia manca): ogni scadenza aperta è un evento di giornata intera su un calendario
+dedicato creato dall'app (permesso `calendar.app.created`, mai gli appuntamenti personali), in un solo verso: lo
+scadenzario fa fede, spostamenti, modifiche e cancellazioni fatte a mano si ripristinano e si segnalano, la scadenza
+chiusa o annullata annulla l'evento. Operazioni nel registro: `calendar.events.list` e `calendar.event.get` (L0),
+`calendar.event.create`, `calendar.event.update`, `calendar.event.cancel` (L1, con invitati L2: il sistema non ne
+mette mai). Regole pure in `packages/core/src/calendar-rules.ts` (identificativo base32hex derivato dalla scadenza,
+contenuto, impronta, piano, promemoria dal preavviso entro le 4 settimane di Google, descrizione minima con il rimando
+relativo a `/scadenze`). `GoogleCalendarProvider` in `packages/integrations/src/google-calendar/` (verifica con prova:
+lettura dell'evento per identificativo; `sendUpdates=none`; conto di 300 richieste al minuto) e `FakeGoogleCalendar`
+in `@iconweave/integrations/testing`. Il Tool Gateway restituisce ora anche per `FAILED` il codice e l'attesa del
+fornitore. Nel payload il calendario è l'alias `calendar:scadenze`; `GCAL_CLIENT_ID`, `GCAL_CLIENT_SECRET`,
+`GCAL_REFRESH_TOKEN`, `GCAL_CALENDAR_ID` li legge solo il worker. Worker (`apps/worker/src/calendar/`): lavoro pg-boss
+`{organizationId, runId}`, una sola in corso per azienda, ogni lettura e scrittura è un'azione dell'agente `cfo`
+(Governor, ledger con chiave di idempotenza, reclamo con lease, chiamata senza transazioni aperte); per scadenza
+un'azione logica numerata `calendar:<create|update|cancel>:<scadenza>:<n>`; esito incerto ⇒ `UNKNOWN`, sincronizzazione
+fermata, nessuna scrittura su quella scadenza finché la riconciliazione del Gateway non porta la prova; tetto di 100
+scritture per esecuzione con ripresa accodata; limiti con attesa; pianificazione giornaliera (`CALENDAR_SYNC_SCHEDULE`)
+e sincronizzazione dopo ogni importazione da Fatture in Cloud, entrambe solo con il calendario configurato e per le
+aziende che ne hanno chiesta almeno una. La migrazione 0011 toglie `deadlines.calendar_event_ref` (vuota) e aggiunge
+`calendar_sync_runs` e `calendar_event_links` (32 tabelle). API: `POST /calendar/sync` (accoda nella stessa
+transazione della riga), `GET /calendar/connection`, `GET /calendar/sync-runs`, `GET /calendar/sync-runs/{id}`,
+`GET /calendar/deadlines` (stato per scadenza: `synced`, `to_write`, `uncertain`, `restored`, `error`),
+`GET /calendar/deadlines/{deadlineId}`. `pnpm calendar:setup` fa il consenso e crea il calendario.
+Prove: 661 senza database (core 123, governor 61, contratti 67, integrations 72, API 47, worker 21, interfaccia 270),
+520 su PostgreSQL reale (database 190, integrations 43, API 206, worker 81). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.
@@ -290,8 +314,12 @@ pnpm owner:setup         # genera token e segreto TOTP se mancano, li scrive in 
 pnpm dev:api             # API NestJS, porta API_PORT (predefinita 3001) → GET /api/v1/health
 pnpm mail:setup          # consenso OAuth della casella (sola lettura): scrive GMAIL_REFRESH_TOKEN in .env (600) senza
                          # mostrarlo; da eseguire solo nel proprio terminale, dopo aver creato l'app (vedi .env.example)
-pnpm dev:worker          # worker senza server HTTP: code pg-boss di importazioni e posta, pianificazioni giornaliere;
-                         # Fatture in Cloud solo con FIC_ACCESS_TOKEN e FIC_COMPANY_ID, posta solo con le GMAIL_*
+pnpm calendar:setup      # consenso OAuth del calendario (solo calendar.app.created): crea il calendario dedicato se
+                         # GCAL_CALENDAR_ID manca, scrive GCAL_REFRESH_TOKEN e GCAL_CALENDAR_ID in .env (600) senza
+                         # mostrarli; da eseguire solo nel proprio terminale (vedi .env.example)
+pnpm dev:worker          # worker senza server HTTP: code pg-boss di importazioni, posta e calendario, pianificazioni
+                         # giornaliere; Fatture in Cloud solo con FIC_ACCESS_TOKEN e FIC_COMPANY_ID, posta solo con le
+                         # GMAIL_*, calendario solo con le GCAL_*
 pnpm dev:web             # interfaccia Next.js, porta PORT (predefinita 3000) → /login
 pnpm build               # compila pacchetti e applicazioni (prima i pacchetti, in ordine di dipendenza)
 pnpm typecheck           # compila i pacchetti, poi controlla i tipi

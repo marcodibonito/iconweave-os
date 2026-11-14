@@ -44,7 +44,10 @@ describe('registro delle operazioni', () => {
       'mail.messages.list': 'L0 read',
       'mail.attachment.get': 'L0 read',
       'calendar.events.list': 'L0 read',
+      'calendar.event.get': 'L0 read',
       'calendar.event.create': 'L1 effect',
+      'calendar.event.update': 'L1 effect',
+      'calendar.event.cancel': 'L1 effect',
       'mail.message.send': 'L2 effect',
       'telegram.notification.send': 'L0 effect',
       'payment.transfer.execute': 'L3 effect',
@@ -64,6 +67,28 @@ describe('registro delle operazioni', () => {
       resourceField: 'mailbox',
       escalations: [],
     });
+  });
+
+  it('il calendario: letture L0, scritture L1 sulla risorsa calendarId, L2 con invitati; nessuna operazione generica', () => {
+    const calendar = OPERATIONS.filter((o) => o.provider === 'google-calendar');
+    expect(calendar.map((o) => [o.type, o.baseLevel, o.effect, o.resourceField])).toEqual([
+      ['calendar.events.list', 'L0', 'read', 'calendarId'],
+      ['calendar.event.get', 'L0', 'read', 'calendarId'],
+      ['calendar.event.create', 'L1', 'effect', 'calendarId'],
+      ['calendar.event.update', 'L1', 'effect', 'calendarId'],
+      ['calendar.event.cancel', 'L1', 'effect', 'calendarId'],
+    ]);
+    for (const operation of calendar.filter((o) => o.effect === 'effect')) {
+      expect(operation.recipientsField).toBe('attendees');
+      expect(operation.escalations).toEqual([
+        { when: 'recipients_present', level: 'L2', reason: 'Evento con invitati: comunicazione in uscita' },
+      ]);
+    }
+    expect(findOperation('calendar.event.update')?.requiredFields).toEqual(['calendarId', 'eventId', 'title', 'start', 'end']);
+    expect(findOperation('calendar.event.cancel')?.requiredFields).toEqual(['calendarId', 'eventId']);
+    expect(findOperation('calendar.event.get')?.requiredFields).toEqual(['calendarId', 'eventId']);
+    expect(findOperation('calendar.calendars.list')).toBeUndefined();
+    expect(findOperation('calendar.event.delete_any')).toBeUndefined();
   });
 
   it("solo la notifica Telegram è ammessa durante l'arresto di emergenza", () => {

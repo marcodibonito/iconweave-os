@@ -2,8 +2,11 @@ import { randomBytes } from 'node:crypto';
 import { hostname } from 'node:os';
 import { Inject, Injectable, Logger, type OnApplicationBootstrap, type OnApplicationShutdown } from '@nestjs/common';
 import { createDatabase, type Database, sql } from '@iconweave/database';
-import { FattureInCloudProvider, GmailProvider, ToolGateway } from '@iconweave/integrations';
+import { FattureInCloudProvider, GmailProvider, GoogleCalendarProvider, ToolGateway } from '@iconweave/integrations';
 import { PgBoss } from 'pg-boss';
+import { type CalendarWorkerConfig, readCalendarConfig } from './calendar/config.js';
+import { calendarSyncEnabled, enqueueCalendarSync, startCalendarWorkers } from './calendar/queue.js';
+import { CalendarSync } from './calendar/sync.js';
 import { type FicWorkerConfig, readFicConfig } from './fic/config.js';
 import { FicImporter } from './fic/importer.js';
 import { startFicWorkers } from './fic/queue.js';
@@ -22,9 +25,9 @@ export interface WorkerOptions {
 }
 
 /**
- * Worker senza server HTTP: code pg-boss delle importazioni da Fatture in Cloud e della lettura della posta (con le
- * pianificazioni giornaliere). Le credenziali di Fatture in Cloud e di Gmail le legge solo lui, e le passa solo ai
- * fornitori dentro il Tool Gateway.
+ * Worker senza server HTTP: code pg-boss delle importazioni da Fatture in Cloud, della lettura della posta e della
+ * sincronizzazione del calendario delle scadenze (con le pianificazioni giornaliere). Le credenziali di Fatture in
+ * Cloud, Gmail e Google Calendar le legge solo lui, e le passa solo ai fornitori dentro il Tool Gateway.
  */
 @Injectable()
 export class WorkerService implements OnApplicationBootstrap, OnApplicationShutdown {
@@ -39,6 +42,7 @@ export class WorkerService implements OnApplicationBootstrap, OnApplicationShutd
     const env = this.options.env ?? process.env;
     const config: FicWorkerConfig = readFicConfig(env);
     const mailConfig: MailWorkerConfig = readMailConfig(env);
+    const calendarConfig: CalendarWorkerConfig = readCalendarConfig(env);
     // Collegamento al database all'avvio: se fallisce, il worker non parte.
     this.connection = createDatabase(this.options.databaseUrl, { max: 4 });
     try {
@@ -58,8 +62,12 @@ export class WorkerService implements OnApplicationBootstrap, OnApplicationShutd
       credentials: mailConfig.credentials,
       ...(this.options.fetch ? { fetch: this.options.fetch } : {}),
     });
+    const calendar = new GoogleCalendarProvider({
+      credentials: calendarConfig.credentials,
+      ...(this.options.fetch ? { fetch: this.options.fetch } : {}),
+    });
     // Una lettura di Gmail legge fino a 50 messaggi con richieste da 10 s ciascuna: 60 s di tempo per azione.
-    const gateway = new ToolGateway({ db, providers: [provider, gmail], executorId: this.executorId, timeoutMs: 60_000 });
+    const gateway = new ToolGateway({ db, providers: [provider, gmail, calendar], executorId: this.executorId, timeoutMs: 60_000 });
     const importer = new FicImporter({ db, gateway, importFrom: config.importFrom, executorId: this.executorId });
     const mailImporter = new MailImporter({
       db,
@@ -69,10 +77,11 @@ export class WorkerService implements OnApplicationBootstrap, OnApplicationShutd
       executorId: this.executorId,
       logger: this.logger,
     });
+    const calendarSync = new CalendarSync({ db, gateway, executorId: this.executorId, configured: calendar.configured, logger: this.logger });
 
     const boss = new PgBoss({
       connectionString: this.options.databaseUrl,
-      schedule: config.schedule !== null || mailConfig.schedule !== null,
+      schedule: config.schedule !== null || mailConfig.schedule !== null || (calendar.configured && calendarConfig.schedule !== null),
       supervise: true,
       migrate: true,
     });
@@ -82,12 +91,33 @@ export class WorkerService implements OnApplicationBootstrap, OnApplicationShutd
     this.boss = boss;
     await importer.closeAbandoned(null);
     await mailImporter.closeAbandoned(null);
-    await startFicWorkers({ boss, db, importer, schedule: config.schedule, logger: this.logger });
+    await calendarSync.closeAbandoned(null);
+    await startFicWorkers({
+      boss,
+      db,
+      importer,
+      schedule: config.schedule,
+      logger: this.logger,
+      // Le rate importate creano o chiudono scadenze: il calendario si riallinea, solo se configurato e già in uso.
+      afterImport: async (organizationId) => {
+        if (!calendar.configured || !(await calendarSyncEnabled(db, organizationId))) return;
+        await enqueueCalendarSync(db, boss, organizationId, 'import', new Date());
+      },
+    });
     await startMailWorkers({ boss, db, importer: mailImporter, schedule: mailConfig.schedule, logger: this.logger });
+    await startCalendarWorkers({
+      boss,
+      db,
+      sync: calendarSync,
+      configured: calendar.configured,
+      schedule: calendarConfig.schedule,
+      logger: this.logger,
+    });
     // Solo «configurato / non configurato»: mai i valori.
     this.logger.log(
       `Worker avviato: database e coda collegati; Fatture in Cloud ${provider.configured ? 'configurato' : 'non configurato (FIC_ACCESS_TOKEN o FIC_COMPANY_ID mancanti)'}; ` +
-        `posta ${gmail.configured ? 'configurata' : 'non configurata (manca una delle variabili GMAIL_*)'}`,
+        `posta ${gmail.configured ? 'configurata' : 'non configurata (manca una delle variabili GMAIL_*)'}; ` +
+        `calendario ${calendar.configured ? 'configurato' : 'non configurato (manca una delle variabili GCAL_*)'}`,
     );
   }
 

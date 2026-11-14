@@ -57,7 +57,8 @@ const massiveExport: Escalation = {
 /**
  * Registro delle operazioni. Ciò che non è qui non esiste: il Governor lo nega.
  * Collegate a un servizio reale: le letture di Fatture in Cloud (fatture emesse e ricevute) e di Gmail (messaggi e
- * allegati, in sola lettura). Nessun comando generico.
+ * allegati, in sola lettura) e Google Calendar (lettura, creazione, aggiornamento e annullamento degli eventi sul solo
+ * calendario dedicato alle scadenze). Nessun comando generico, nessuna operazione sui calendari altrui.
  */
 export const OPERATIONS: readonly OperationDefinition[] = deepFreeze([
   {
@@ -124,12 +125,44 @@ export const OPERATIONS: readonly OperationDefinition[] = deepFreeze([
     escalations: [],
   },
   {
+    type: 'calendar.event.get',
+    provider: 'google-calendar',
+    description: 'Lettura di un solo evento di un calendario, per identificativo (confronto con lo scadenzario)',
+    baseLevel: 'L0',
+    effect: 'read',
+    requiredFields: ['calendarId', 'eventId'],
+    resourceField: 'calendarId',
+    escalations: [],
+  },
+  {
     type: 'calendar.event.create',
     provider: 'google-calendar',
     description: 'Creazione di un evento di calendario; con invitati è una comunicazione in uscita',
     baseLevel: 'L1',
     effect: 'effect',
     requiredFields: ['calendarId', 'title', 'start', 'end'],
+    resourceField: 'calendarId',
+    recipientsField: 'attendees',
+    escalations: [{ when: 'recipients_present', level: 'L2', reason: 'Evento con invitati: comunicazione in uscita' }],
+  },
+  {
+    type: 'calendar.event.update',
+    provider: 'google-calendar',
+    description: 'Aggiornamento di un evento di calendario (anche il ripristino); con invitati è una comunicazione in uscita',
+    baseLevel: 'L1',
+    effect: 'effect',
+    requiredFields: ['calendarId', 'eventId', 'title', 'start', 'end'],
+    resourceField: 'calendarId',
+    recipientsField: 'attendees',
+    escalations: [{ when: 'recipients_present', level: 'L2', reason: 'Evento con invitati: comunicazione in uscita' }],
+  },
+  {
+    type: 'calendar.event.cancel',
+    provider: 'google-calendar',
+    description: 'Annullamento di un evento di calendario; con invitati è una comunicazione in uscita',
+    baseLevel: 'L1',
+    effect: 'effect',
+    requiredFields: ['calendarId', 'eventId'],
     resourceField: 'calendarId',
     recipientsField: 'attendees',
     escalations: [{ when: 'recipients_present', level: 'L2', reason: 'Evento con invitati: comunicazione in uscita' }],

@@ -63,6 +63,11 @@ export async function startFicWorkers(options: {
   schedule: string | null;
   logger: QueueLogger;
   clock?: { now(): Date };
+  /**
+   * Dopo ogni importazione conclusa (per esempio la sincronizzazione del calendario, perché le rate creano scadenze).
+   * Un suo errore non fa fallire l'importazione: resta un avviso nel log.
+   */
+  afterImport?: (organizationId: string) => Promise<void>;
 }): Promise<void> {
   const { boss, db, importer, logger } = options;
   const clock = options.clock ?? { now: () => new Date() };
@@ -77,6 +82,11 @@ export async function startFicWorkers(options: {
       }
       const row = await importer.run(parsed.data);
       logger.log(`Importazione ${parsed.data.runId}: ${row?.status ?? 'non trovata'}${row?.outcomeCode ? ` (${row.outcomeCode})` : ''}`);
+      if (row?.status === 'completed' && options.afterImport) {
+        await options.afterImport(row.organizationId).catch((error: unknown) => {
+          logger.warn(`Dopo l'importazione ${parsed.data.runId}: passo successivo non riuscito (${error instanceof Error ? error.name : 'errore'})`);
+        });
+      }
     }
   });
   if (options.schedule) {

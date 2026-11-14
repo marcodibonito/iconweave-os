@@ -47,12 +47,12 @@ export interface MailSetupResult {
 
 // --- .env --------------------------------------------------------------------------------------------------------
 
-function getValue(lines: string[], key: string): string {
+export function getValue(lines: string[], key: string): string {
   const line = lines.find((l) => l.startsWith(`${key}=`));
   return line ? line.slice(key.length + 1).trim() : '';
 }
 
-function setValue(lines: string[], key: string, value: string): void {
+export function setValue(lines: string[], key: string, value: string): void {
   const index = lines.findIndex((l) => l.startsWith(`${key}=`));
   if (index === -1) {
     if (lines.length > 0 && lines[lines.length - 1] === '') lines.pop();
@@ -62,7 +62,7 @@ function setValue(lines: string[], key: string, value: string): void {
   }
 }
 
-async function readEnv(path: string): Promise<string> {
+export async function readEnv(path: string): Promise<string> {
   try {
     return await readFile(path, 'utf8');
   } catch (error) {
@@ -84,12 +84,14 @@ export function consentUrl(input: {
   challenge: string;
   state: string;
   loginHint: string | null;
+  /** Permesso richiesto: predefinito `gmail.readonly` (il calendario chiede `calendar.app.created`). */
+  scope?: string;
 }): string {
   const url = new URL(input.authUrl ?? GOOGLE_AUTH_URL);
   url.searchParams.set('client_id', input.clientId);
   url.searchParams.set('redirect_uri', input.redirectUri);
   url.searchParams.set('response_type', 'code');
-  url.searchParams.set('scope', GMAIL_READONLY_SCOPE);
+  url.searchParams.set('scope', input.scope ?? GMAIL_READONLY_SCOPE);
   url.searchParams.set('code_challenge', input.challenge);
   url.searchParams.set('code_challenge_method', 'S256');
   url.searchParams.set('state', input.state);
@@ -101,13 +103,13 @@ export function consentUrl(input: {
 
 // --- ritorno dal browser ------------------------------------------------------------------------------------------
 
-type Callback = { code: string; state: string } | { error: string; state: string | null };
+export type Callback = { code: string; state: string } | { error: string; state: string | null };
 
 const PAGE = (text: string) =>
   `<!doctype html><html lang="it"><meta charset="utf-8"><title>Iconweave OS</title><body style="font-family:sans-serif"><p>${text}</p></body></html>`;
 
 /** Server di loopback su 127.0.0.1 (porta scelta dal sistema) che attende un solo ritorno. */
-async function listenOnce(timeoutMs: number): Promise<{ redirectUri: string; result: Promise<Callback | null>; close: () => void }> {
+export async function listenOnce(timeoutMs: number): Promise<{ redirectUri: string; result: Promise<Callback | null>; close: () => void }> {
   let resolve: (value: Callback | null) => void = () => undefined;
   const result = new Promise<Callback | null>((r) => {
     resolve = r;
@@ -145,7 +147,7 @@ async function listenOnce(timeoutMs: number): Promise<{ redirectUri: string; res
 
 // --- flusso -------------------------------------------------------------------------------------------------------
 
-const errorCode = async (response: Response): Promise<string> => {
+export const errorCode = async (response: Response): Promise<string> => {
   try {
     const body = (await response.json()) as { error?: unknown };
     // Solo il codice d'errore di OAuth (per esempio invalid_grant), mai il resto della risposta.

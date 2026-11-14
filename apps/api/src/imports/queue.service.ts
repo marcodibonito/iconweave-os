@@ -1,5 +1,12 @@
 import { Inject, Injectable, Logger, type OnApplicationShutdown } from '@nestjs/common';
-import { FIC_IMPORT_QUEUE, FIC_IMPORT_QUEUE_OPTIONS, MAIL_IMPORT_QUEUE, MAIL_IMPORT_QUEUE_OPTIONS } from '@iconweave/contracts';
+import {
+  CALENDAR_SYNC_QUEUE,
+  CALENDAR_SYNC_QUEUE_OPTIONS,
+  FIC_IMPORT_QUEUE,
+  FIC_IMPORT_QUEUE_OPTIONS,
+  MAIL_IMPORT_QUEUE,
+  MAIL_IMPORT_QUEUE_OPTIONS,
+} from '@iconweave/contracts';
 import { sql } from '@iconweave/database';
 import { fromDrizzle, PgBoss } from 'pg-boss';
 import type { Transaction } from '../common/persistence.js';
@@ -9,6 +16,7 @@ import { DATABASE_URL } from '../database/database.service.js';
 const QUEUES = {
   [FIC_IMPORT_QUEUE]: FIC_IMPORT_QUEUE_OPTIONS,
   [MAIL_IMPORT_QUEUE]: MAIL_IMPORT_QUEUE_OPTIONS,
+  [CALENDAR_SYNC_QUEUE]: CALENDAR_SYNC_QUEUE_OPTIONS,
 } as const;
 export type QueueName = keyof typeof QUEUES;
 
