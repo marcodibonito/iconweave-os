@@ -49,3 +49,39 @@ ritrovare negli elenchi che già esistono.
 
 Verifica: typecheck, build, prove e prove su database, con l'esito reale e ciò che i dati non permettono di dire.
 ```
+
+### Prompt 2 — La pagina del cruscotto
+
+Origine: attività ricavata dalla stessa richiesta del proprietario e da `docs/design/stile-dashboard.md`, dopo la
+consegna del Prompt 1. Eseguito da un agente con il modello Opus 5.5.
+
+```text
+Costruisci la pagina del cruscotto dell'amministrazione sui numeri che l'API già calcola.
+
+Contesto: l'API risponde con nove blocchi, ognuno con la sua base di calcolo, ciò che esclude e i rimandi agli
+elenchi. La pagina non calcola: mostra. Chi la guarda è il proprietario, che in un minuto deve capire come sta
+l'azienda, come sta andando e dove guardare.
+
+Decisioni già prese:
+- Il cruscotto è la prima voce del gruppo Amministrazione.
+- In cima i segnali, poi i numeri principali, poi il dettaglio: l'ordine segue le domande, non l'ordine dell'API.
+- Ogni numero porta all'elenco da cui viene. Ogni blocco dice in piccolo cosa conta e cosa esclude.
+- Un dato che manca si dice: «dati insufficienti», con il motivo, mai uno zero al suo posto.
+- I limiti si leggono dove servono: il margine è «da fatture», la cassa attesa non è un saldo, l'IVA è una stima.
+- I grafici si disegnano a mano, senza librerie, e si capiscono anche senza colore; ogni grafico ha i suoi numeri in
+  tabella per chi non lo vede.
+- Un segnale mostra il valore misurato e la soglia, non un giudizio.
+
+Cosa fare:
+1. La pagina con la scelta dell'anno nell'indirizzo.
+2. I segnali, e ciò che non è stato valutato con il motivo.
+3. I blocchi: andamento con il confronto sull'anno prima, crediti e debiti con le fasce, cassa attesa, IVA per
+   trimestre, concentrazione, ricorrente, vendite in arrivo.
+4. La voce nel menu e una riga nella Home.
+
+Vincoli: nessun calcolo nell'interfaccia oltre alle proporzioni dei grafici; stile e variabili esistenti; leggibile
+da telefono e da tastiera; testi in italiano.
+
+Verifica: typecheck, build e prove; nel browser con dati di prova ricchi e con un'azienda vuota. Riferisci l'esito
+reale e cosa non hai potuto provare.
+```
