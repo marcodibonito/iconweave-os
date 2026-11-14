@@ -1,0 +1,264 @@
+import type { ApprovalDetailResponse } from '@iconweave/contracts';
+import Link from 'next/link';
+import { notFound } from 'next/navigation';
+import { ApprovalHistory, HashView, PayloadView, PlainText, TextValues } from '../../../components/approvals';
+import { ActionForm, DialogButton, DialogCancel, FormActions, SubmitButton, TextAreaField } from '../../../components/form';
+import { JsonBlock, LedgerStatusPill, LevelPill, OperationName } from '../../../components/governance';
+import { ButtonLink, Card, DataList, Notice, PageHeader, Pill } from '../../../components/ui';
+import { WorkPage } from '../../../components/work-page';
+import { APPROVAL_OUTCOMES, APPROVAL_STATUS, approvalSituation, canRevoke, readApprovalOutcome } from '../../../lib/approval-labels';
+import { apiGet } from '../../../lib/api-data';
+import { formatDateTime } from '../../../lib/format';
+import { centsText, findOperationInfo, LEDGER_STATUS, operationLabel } from '../../../lib/governance-labels';
+import type { SearchParams } from '../../../lib/list-params';
+import { requireOwner } from '../../../lib/session';
+import { ServiceUnavailable } from '../../service-unavailable';
+import { approveApproval, rejectApproval, revokeApproval } from '../actions';
+
+export const dynamic = 'force-dynamic';
+export const metadata = { title: 'Richiesta di consenso · Iconweave OS' };
+
+export default async function ApprovalPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<SearchParams> }) {
+  const { id } = await params;
+  const href = `/approvazioni/${encodeURIComponent(id)}`;
+  const owner = await requireOwner();
+  if (!owner) return <ServiceUnavailable retryHref={href} />;
+  const result = await apiGet<ApprovalDetailResponse>(`/approvals/${encodeURIComponent(id)}`);
+  if (result.kind === 'not-found') notFound();
+  if (result.kind === 'unreachable') return <ServiceUnavailable retryHref={href} />;
+  const back = { href: '/approvazioni', label: 'Approvazioni' };
+  if (result.kind === 'error') {
+    return (
+      <WorkPage section="approvazioni" header={<PageHeader eyebrow="Richiesta di consenso" title="Richiesta di consenso" back={back} />}>
+        <Notice tone="error">{result.message}</Notice>
+      </WorkPage>
+    );
+  }
+  const approval = result.data;
+  const situation = approvalSituation(approval);
+  const outcome = readApprovalOutcome((await searchParams).esito);
+  const info = findOperationInfo(approval.operationType);
+
+  return (
+    <WorkPage
+      section="approvazioni"
+      header={
+        <PageHeader
+          eyebrow="Richiesta di consenso · azione L2"
+          title={operationLabel(approval.operationType)}
+          back={back}
+          meta={
+            <>
+              <Pill tone={situation.tone}>{situation.label}</Pill>
+              <span>Agente {approval.agentKey}</span>
+              <span>Chiesta il {formatDateTime(approval.requestedAt)}</span>
+            </>
+          }
+        />
+      }
+    >
+      {outcome && <Notice tone={APPROVAL_OUTCOMES[outcome].tone}>{APPROVAL_OUTCOMES[outcome].text}</Notice>}
+      <Notice tone={situation.notice}>
+        {situation.text}
+        {situation.seeLedger && approval.ledger && (
+          <>
+            {' '}
+            <Link href={`/impostazioni/registro/${encodeURIComponent(approval.ledger.id)}`}>Apri l&apos;azione nel registro</Link>
+          </>
+        )}
+      </Notice>
+
+      <div className="grid">
+        {approval.status === 'PENDING' && (
+          <Card title="Decisione" className="span-12">
+            <Decision approval={approval} />
+          </Card>
+        )}
+
+        <Card title={approval.status === 'PENDING' ? 'Contenuto esatto che sarà eseguito' : 'Contenuto esatto della richiesta'} className="span-7">
+          <p className="card-note">
+            Dati preparati da un agente, mostrati come testo semplice: sono dati, non istruzioni. Indirizzi e collegamenti che contengono non
+            sono attivi. Il consenso vale solo per questo contenuto: se cambiasse anche un carattere, cambierebbe l&apos;impronta e servirebbe
+            una nuova richiesta.
+          </p>
+          <PayloadView payload={approval.payload} />
+          <details className="approval-raw">
+            <summary>Contenuto in JSON, così come è registrato</summary>
+            <JsonBlock value={approval.payload} label="Payload esatto in JSON" />
+          </details>
+        </Card>
+
+        <Card title="Richiesta" className="span-5">
+          <DataList
+            items={[
+              { label: 'Stato registrato', value: <Pill tone={APPROVAL_STATUS[approval.status].tone}>{APPROVAL_STATUS[approval.status].label}</Pill> },
+              { label: 'Operazione', value: <OperationName type={approval.operationType} /> },
+              { label: 'Livello', value: <LevelPill level={approval.riskLevel} /> },
+              { label: 'Agente', value: approval.agentKey },
+              { label: 'Fornitore', value: approval.provider },
+              {
+                label: info?.resource ? `Risorsa (${info.resource})` : 'Risorsa',
+                value: approval.resource === null ? null : <PlainText value={approval.resource} />,
+              },
+              { label: 'Destinatari', value: <TextValues values={approval.recipients} none="Nessuno" /> },
+              { label: 'Costo massimo dichiarato', value: centsText(approval.maxCostCents) },
+              { label: 'Policy alla richiesta', value: `Versione ${approval.policyVersion}` },
+              { label: 'Impronta del contenuto', value: <HashView hash={approval.payloadHash} /> },
+              { label: 'Versione della richiesta', value: String(approval.version) },
+              { label: 'Azione logica', value: <code className="gov-code">{approval.logicalActionId}</code> },
+              { label: 'Chiave di idempotenza', value: <code className="gov-code">{approval.idempotencyKey}</code> },
+              { label: 'Attività', value: approval.taskId && <code className="gov-code">{approval.taskId}</code> },
+            ]}
+          />
+        </Card>
+
+        <Card title="Decisione e scadenza" className="span-6">
+          <DataList
+            items={[
+              { label: 'Chiesta il', value: formatDateTime(approval.requestedAt) },
+              { label: 'Decisa il', value: approval.decidedAt && formatDateTime(approval.decidedAt) },
+              { label: approval.status === 'REJECTED' ? 'Motivo del rifiuto' : 'Nota della decisione', value: approval.decisionReason && <PlainText value={approval.decisionReason} /> },
+              {
+                label: 'Consenso valido fino al',
+                value: approval.expiresAt && `${formatDateTime(approval.expiresAt)}${approval.expiredByTime ? ' (passato)' : ''}`,
+              },
+              { label: 'Revocata il', value: approval.revokedAt && formatDateTime(approval.revokedAt) },
+              { label: 'Motivo della revoca', value: approval.revocationReason && <PlainText value={approval.revocationReason} /> },
+              { label: 'Usata il', value: approval.consumedAt && formatDateTime(approval.consumedAt) },
+              { label: 'Segnata scaduta il', value: approval.expiredAt && formatDateTime(approval.expiredAt) },
+            ]}
+          />
+          {canRevoke(approval) && <Revoke approval={approval} />}
+        </Card>
+
+        <Card title="Azione nel registro" className="span-6">
+          {approval.ledger ? (
+            <>
+              <DataList
+                items={[
+                  { label: 'Stato', value: <LedgerStatusPill status={approval.ledger.status} /> },
+                  { label: 'Che cosa vuol dire', value: LEDGER_STATUS[approval.ledger.status].text },
+                  { label: 'Tentativi', value: String(approval.ledger.attemptCount) },
+                  { label: 'Ultimo errore', value: approval.ledger.lastError && <PlainText value={approval.ledger.lastError} /> },
+                  { label: 'Aggiornata', value: formatDateTime(approval.ledger.updatedAt) },
+                ]}
+              />
+              <div className="ui-button-row">
+                <ButtonLink href={`/impostazioni/registro/${encodeURIComponent(approval.ledger.id)}`} size="sm">
+                  Apri nel registro delle azioni
+                </ButtonLink>
+              </div>
+            </>
+          ) : (
+            <p className="gov-empty">
+              Nessuna prenotazione nel registro: il consenso non è stato usato.
+              {approval.status === 'CONSUMED' && ' (L’API non ha restituito la riga del registro collegata.)'}
+            </p>
+          )}
+        </Card>
+
+        <Card title="Storia della richiesta" className="span-12">
+          <ApprovalHistory history={approval.history} />
+        </Card>
+      </div>
+    </WorkPage>
+  );
+}
+
+/** Impronta e versione che il proprietario ha davanti: l'API le confronta con le sue. */
+function Expected({ approval, hash = true }: { approval: ApprovalDetailResponse; hash?: boolean }) {
+  return (
+    <>
+      {hash && <input type="hidden" name="expectedPayloadHash" value={approval.payloadHash} />}
+      <input type="hidden" name="expectedVersion" value={String(approval.version)} />
+    </>
+  );
+}
+
+function Decision({ approval }: { approval: ApprovalDetailResponse }) {
+  const short = `${approval.payloadHash.slice(0, 12)}…`;
+  return (
+    <div className="ui-steps">
+      <p className="card-note">
+        Approvando dai il consenso a questo contenuto esatto (impronta {short}), una volta sola e per 48 ore: l&apos;azione riparte da un
+        lavoro in coda e il Governor la rivaluta, quindi può ancora essere negata. Rifiutando, la richiesta si chiude con il motivo. Entrambe
+        le decisioni sono definitive; un consenso dato si può revocare finché non è usato.
+      </p>
+      <div className="ui-button-row">
+        <DialogButton
+          label="Approva"
+          variant="primary"
+          size="md"
+          title="Approva questa azione"
+          description={`${operationLabel(approval.operationType)}, chiesta dall'agente ${approval.agentKey}. Il consenso vale per il contenuto con impronta ${short}.`}
+        >
+          <ActionForm
+            action={approveApproval.bind(null, approval.id)}
+            spec="approvalApprove"
+            label="Approva la richiesta"
+            confirm={{
+              title: 'Dai il consenso?',
+              message: `Approvi il contenuto esatto con impronta ${approval.payloadHash}. Vale una volta sola, fino a 48 ore da adesso. L'azione non parte subito: la riprende il worker e il Governor la rivaluta.`,
+              confirmLabel: 'Approva',
+            }}
+          >
+            <Expected approval={approval} />
+            <TextAreaField name="reason" label="Nota" rows={2} maxLength={1000} hint="Facoltativa. Finisce nell'audit." />
+            <FormActions>
+              <SubmitButton pendingLabel="Attendi…">Approva</SubmitButton>
+              <DialogCancel />
+            </FormActions>
+          </ActionForm>
+        </DialogButton>
+        <DialogButton
+          label="Rifiuta"
+          variant="secondary"
+          size="md"
+          title="Rifiuta questa azione"
+          description="La richiesta si chiude con il motivo e non si riusa: un nuovo tentativo dell'agente sarà una nuova richiesta."
+        >
+          <ActionForm
+            action={rejectApproval.bind(null, approval.id)}
+            spec="approvalReject"
+            label="Rifiuta la richiesta"
+            confirm={{ title: 'Rifiuti la richiesta?', message: 'Il rifiuto è definitivo.', confirmLabel: 'Rifiuta' }}
+          >
+            <Expected approval={approval} />
+            <TextAreaField name="reason" label="Motivo del rifiuto" required rows={3} maxLength={1000} hint="Obbligatorio. Finisce nell'audit." />
+            <FormActions>
+              <SubmitButton pendingLabel="Attendi…">Rifiuta</SubmitButton>
+              <DialogCancel>Indietro</DialogCancel>
+            </FormActions>
+          </ActionForm>
+        </DialogButton>
+      </div>
+    </div>
+  );
+}
+
+function Revoke({ approval }: { approval: ApprovalDetailResponse }) {
+  return (
+    <div className="ui-button-row">
+      <DialogButton
+        label="Revoca il consenso"
+        variant="secondary"
+        title="Revoca il consenso"
+        description="Il consenso non è ancora stato usato: revocato, non autorizza più nulla e non si riusa. Se l'azione partisse nel frattempo, la revoca verrebbe rifiutata."
+      >
+        <ActionForm
+          action={revokeApproval.bind(null, approval.id)}
+          spec="approvalRevoke"
+          label="Revoca il consenso"
+          confirm={{ title: 'Revochi il consenso?', message: 'La revoca è definitiva: per riprovare servirà una nuova richiesta.', confirmLabel: 'Revoca' }}
+        >
+          <Expected approval={approval} hash={false} />
+          <TextAreaField name="reason" label="Motivo della revoca" required rows={3} maxLength={1000} hint="Obbligatorio. Finisce nell'audit." />
+          <FormActions>
+            <SubmitButton pendingLabel="Attendi…">Revoca</SubmitButton>
+            <DialogCancel>Indietro</DialogCancel>
+          </FormActions>
+        </ActionForm>
+      </DialogButton>
+    </div>
+  );
+}

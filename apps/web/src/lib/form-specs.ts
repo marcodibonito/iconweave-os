@@ -1,7 +1,8 @@
 // Tutti i moduli che una pagina può indicare per nome al modulo nel browser (components/form.tsx):
 // anagrafiche e CRM, contratti, abbonamenti, F24 e scadenze, governo delle azioni (arresto e policy), fatture,
-// provvigioni, posta.
+// provvigioni, posta, consensi sulle azioni L2.
 import { ACCOUNTING_FORM_SPECS } from './accounting-forms';
+import { APPROVAL_FORM_SPECS } from './approval-forms';
 import { COMMISSION_FORM_SPECS } from './commission-forms';
 import { FORM_SPECS as CRM_FORM_SPECS } from './crm-forms';
 import { GOVERNANCE_FORM_SPECS } from './governance-forms';
@@ -10,7 +11,7 @@ import { MAIL_FORM_SPECS } from './mail-forms';
 
 export const FORM_SPECS = {
   ...CRM_FORM_SPECS, ...ACCOUNTING_FORM_SPECS, ...GOVERNANCE_FORM_SPECS, ...INVOICE_FORM_SPECS,
-  ...COMMISSION_FORM_SPECS, ...MAIL_FORM_SPECS,
+  ...COMMISSION_FORM_SPECS, ...MAIL_FORM_SPECS, ...APPROVAL_FORM_SPECS,
 } as const;
 
 export type FormSpecName = keyof typeof FORM_SPECS;

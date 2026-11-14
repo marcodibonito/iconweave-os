@@ -3,17 +3,20 @@ import { describe, expect, it } from 'vitest';
 // Solo nella prova: il catalogo vero delle operazioni, per controllare che la copia dell'interfaccia non si sposti.
 // L'interfaccia non dipende da @iconweave/core (l'API non espone il catalogo: limite segnalato).
 import { OPERATIONS as CORE_OPERATIONS } from '../../../../packages/core/src/operations.js';
+import { APPROVAL_CHECK_CODES } from '../../../../packages/governor/src/approval.js';
 import { RULE_CODES } from '../../../../packages/governor/src/evaluate.js';
 import {
   AUDIT_KIND,
   centsText,
   CHANGE_KIND,
+  DENY_RULE_CODES,
   findOperationInfo,
   GRANTABLE_OPERATIONS,
   grantableLevelsFor,
   LEDGER_STATUS,
   LEVEL,
   levelText,
+  NON_DENY_RULE_CODES,
   OPERATIONS,
   OUTCOME,
   operationLabel,
@@ -79,6 +82,20 @@ describe('regole del Governor in parole', () => {
     for (const code of RULE_CODES) expect(RULE_TEXT[code], code).toBeTruthy();
   });
 
+  it('ogni motivo per cui un consenso non autorizza l’azione ha una frase, ed è un rifiuto', () => {
+    for (const code of APPROVAL_CHECK_CODES) {
+      expect(RULE_TEXT[code], code).toBeTruthy();
+      expect(DENY_RULE_CODES, code).toContain(code);
+    }
+    expect(RULE_TEXT.APPROVAL_NOT_APPLICABLE).toMatch(/L2/);
+  });
+
+  it('consentita, consentita con il consenso e serve il consenso non sono rifiuti', () => {
+    expect([...NON_DENY_RULE_CODES]).toEqual(['ALLOWED', 'ALLOWED_WITH_APPROVAL', 'APPROVAL_REQUIRED']);
+    for (const code of NON_DENY_RULE_CODES) expect(DENY_RULE_CODES).not.toContain(code);
+    expect(ruleText('ALLOWED_WITH_APPROVAL')).toMatch(/consenso del proprietario/);
+  });
+
   it('i codici delle modifiche della policy hanno una frase', () => {
     for (const code of ['POLICY_VERSION_CONFLICT', 'POLICY_EVIDENCE_REQUIRED', 'POLICY_LOOSENING_FORBIDDEN', 'L3_NOT_GRANTABLE']) {
       expect(RULE_TEXT[code], code).toBeTruthy();
@@ -97,6 +114,12 @@ describe('etichette', () => {
     for (const kind of AUDIT_KINDS) expect(AUDIT_KIND[kind]).toBeTruthy();
     for (const outcome of DECISION_OUTCOMES) expect(OUTCOME[outcome].label).toBeTruthy();
     for (const status of LEDGER_STATUSES) expect(LEDGER_STATUS[status].text).toBeTruthy();
+  });
+
+  it('gli eventi del consenso hanno un nome in parole', () => {
+    expect(AUDIT_KIND.approval_requested).toBe('Consenso chiesto');
+    expect(AUDIT_KIND.approval_consumed).toBe('Consenso usato');
+    for (const kind of AUDIT_KINDS.filter((k) => k.startsWith('approval_'))) expect(AUDIT_KIND[kind]).not.toMatch(/_/);
   });
 
   it('esito incerto e riconciliazione hanno un colore di attenzione, oltre al testo', () => {

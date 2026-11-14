@@ -2,7 +2,7 @@
 // richiesta all'API (?kind=…&outcome=…&agentKey=…&limit=…&offset=…). Valori non ammessi si ignorano: la pagina
 // mostra l'elenco senza quel filtro invece di un errore. Logica pura, provata in governance-params.test.ts.
 import { AUDIT_KINDS, DECISION_OUTCOMES, LEDGER_STATUSES } from '@iconweave/contracts';
-import { DENY_RULE_CODES, OPERATIONS } from './governance-labels';
+import { DENY_RULE_CODES, NON_DENY_RULE_CODES, OPERATIONS } from './governance-labels';
 import { apiListQuery, type FilterSpec, type ListParams, readListParams, type SearchParams } from './list-params';
 
 const first = (value: string | string[] | undefined): string => (Array.isArray(value) ? (value[0] ?? '') : (value ?? ''));
@@ -16,7 +16,7 @@ const OPERATION_TYPES = OPERATIONS.map((operation) => operation.type);
 export const AUDIT_FILTERS: readonly FilterSpec[] = [
   { param: 'tipo', apiParam: 'kind', values: AUDIT_KINDS },
   { param: 'esito', apiParam: 'outcome', values: DECISION_OUTCOMES },
-  { param: 'regola', apiParam: 'ruleCode', values: [...DENY_RULE_CODES, 'ALLOWED', 'APPROVAL_REQUIRED'] },
+  { param: 'regola', apiParam: 'ruleCode', values: [...DENY_RULE_CODES, ...NON_DENY_RULE_CODES] },
   { param: 'operazione', apiParam: 'operationType', values: OPERATION_TYPES },
 ];
 

@@ -1,6 +1,8 @@
-// Schede della Home con dati veri dell'API: calendario con le scadenze, scadenze, posta, clienti, CRM, fatture e provvigioni. Senza dati, stato vuoto con l'azione per iniziare;
+// Schede della Home con dati veri dell'API: calendario con le scadenze, scadenze, posta, approvazioni, clienti, CRM, fatture e provvigioni. Senza dati, stato vuoto con l'azione per iniziare;
 // API non raggiungibile, il messaggio dentro la scheda (il resto della Home resta visibile).
 import {
+  type ApprovalResponse,
+  type ApprovalSummaryResponse,
   type CalendarConnectionResponse,
   type ClientResponse,
   type CommissionAgreementResponse,
@@ -20,7 +22,7 @@ import {
 } from '@iconweave/contracts';
 import Link from 'next/link';
 import { DeadlineItem, DeadlineList } from '../components/deadlines';
-import { ClientsIcon, DeadlineIcon, EuroIcon, FunnelIcon, MailIcon } from '../components/icons';
+import { ClientsIcon, DeadlineIcon, EuroIcon, FunnelIcon, MailIcon, StampIcon } from '../components/icons';
 import { MissingPill, PaymentStatusPill } from '../components/invoices';
 import { MiniCalendar } from '../components/mini-calendar';
 import { ButtonLink, Card, EmptyState, IconTile, ItemRow, List, Pill, StatTiles } from '../components/ui';
@@ -36,6 +38,7 @@ import { clientNames } from '../lib/lookups';
 import { residualText } from '../lib/commission-labels';
 import { MAIL_PURPOSE, mailReadHeadline } from '../lib/mail-labels';
 import { attentionTotal } from '../lib/calendar-labels';
+import { operationLabel } from '../lib/governance-labels';
 import { UNREACHABLE_MESSAGE } from '../lib/unreachable';
 
 const SHOWN = 5;
@@ -192,6 +195,69 @@ export async function MailCard({ className }: { className: string }) {
         </List>
       )}
       {readStatus}
+    </Card>
+  );
+}
+
+/**
+ * Consensi sulle azioni L2: richieste in attesa della decisione e consensi dati non ancora usati, dal riepilogo
+ * dell'API. Oggi nessuna funzione produce richieste: la scheda vuota lo dice.
+ */
+export async function ApprovalsCard({ className }: { className: string }) {
+  const [summary, pending] = await Promise.all([
+    apiGet<ApprovalSummaryResponse>('/approvals/summary'),
+    apiGet<ListResponse<ApprovalResponse>>('/approvals?status=PENDING&limit=3'),
+  ]);
+  const title = 'Approvazioni';
+  if (summary.kind !== 'ok' || pending.kind !== 'ok') {
+    return (
+      <Card title={title} className={className}>
+        <Unreachable />
+      </Card>
+    );
+  }
+  const total = Object.values(summary.data.byStatus).reduce((sum, n) => sum + n, 0);
+  if (total === 0) {
+    return (
+      <Card title={title} className={className}>
+        <EmptyState icon={<StampIcon size={26} />} title="Nessuna richiesta di consenso">
+          Oggi nessuna funzione del sistema produce azioni L2, quindi non c&apos;è nulla da approvare. Le richieste compariranno qui.
+        </EmptyState>
+      </Card>
+    );
+  }
+  return (
+    <Card title={title} className={className} action={<ButtonLink href="/approvazioni" size="sm">Apri le approvazioni</ButtonLink>}>
+      <dl className="ui-stats">
+        <div>
+          <dt>In attesa della tua decisione</dt>
+          <dd>
+            <Link href="/approvazioni">{summary.data.pending}</Link>
+          </dd>
+        </div>
+        <div>
+          <dt>Consensi dati, non ancora usati</dt>
+          <dd>
+            <Link href="/approvazioni?stato=APPROVED">{summary.data.approvedUsable}</Link>
+          </dd>
+        </div>
+      </dl>
+      {pending.data.items.length > 0 && (
+        <List label="Richieste in attesa">
+          {pending.data.items.map((approval) => (
+            <ItemRow
+              key={approval.id}
+              title={operationLabel(approval.operationType)}
+              detail={
+                <>
+                  Agente {approval.agentKey} · {formatDateTime(approval.requestedAt)} ·{' '}
+                  <Link href={`/approvazioni/${encodeURIComponent(approval.id)}`}>Decidi</Link>
+                </>
+              }
+            />
+          ))}
+        </List>
+      )}
     </Card>
   );
 }

@@ -82,7 +82,14 @@ export default async function LedgerEntryPage({ params }: { params: Promise<{ id
               { label: 'Riga del registro', value: <code className="gov-code">{entry.id}</code> },
               { label: 'Operazione remota', value: entry.remoteOperationId && <code className="gov-code">{entry.remoteOperationId}</code> },
               { label: 'Attività', value: entry.taskId && <code className="gov-code">{entry.taskId}</code> },
-              { label: 'Approvazione', value: entry.approvalId && <code className="gov-code">{entry.approvalId}</code> },
+              {
+                label: 'Consenso del proprietario',
+                value: entry.approvalId && (
+                  <Link href={`/approvazioni/${encodeURIComponent(entry.approvalId)}`} className="gov-code">
+                    {entry.approvalId}
+                  </Link>
+                ),
+              },
             ]}
           />
         </Card>

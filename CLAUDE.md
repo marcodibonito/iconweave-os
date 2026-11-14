@@ -71,7 +71,7 @@ mai, L2 solo con `approval_id`) e `audit_events` (sola aggiunta). Indirizzi del 
 `GET|POST /company/emergency-stop`, `POST /company/emergency-stop/resume`, `GET /policy`, `GET /policy/versions`,
 `POST /policy/changes`, `GET /agents`, `GET /audit-events`, `GET /ledger`, `GET /ledger/{id}`. Manca la
 riconciliazione manuale del proprietario.
-Motore delle approvazioni (solo backend, nessuna interfaccia): regole pure in `packages/governor/src/approval.ts`
+Motore delle approvazioni: regole pure in `packages/governor/src/approval.ts`
 (stati `PENDING→APPROVED→CONSUMED`, `PENDING→REJECTED`, `APPROVED→EXPIRED|REVOKED`, stati finali mai riusati;
 `APPROVAL_TTL_HOURS = 48` dall'approvazione, `PENDING` non scade; `checkApproval`); `evaluate` riceve il consenso e
 risponde `ALLOWED_WITH_APPROVAL` o un codice `APPROVAL_*` (consenso su un'azione non L2 ⇒ `APPROVAL_NOT_APPLICABLE`;
@@ -91,7 +91,23 @@ sessione, altra azienda ⇒ 404): `GET /approvals` (filtro per stato, pagine, to
 `GET /approvals/{id}` (payload esatto, impronta, storia, riga del ledger), `POST /approvals/{id}/decision`
 (`approve|reject` con `expectedPayloadHash` ed `expectedVersion`, motivo obbligatorio per il rifiuto; impronta,
 versione o stato sbagliati ⇒ 409), `POST /approvals/{id}/revoke` (solo `APPROVED` non scaduto, con motivo). Approvare
-accoda e non esegue. Mancano Telegram, `POST /actions`, il tetto giornaliero delle decisioni e l'interfaccia.
+accoda e non esegue. Mancano Telegram, `POST /actions` e il tetto giornaliero delle decisioni.
+Interfaccia delle approvazioni: voce «Approvazioni» nel gruppo Giornata (numero delle richieste in attesa da
+`/approvals/summary`), `/approvazioni` (senza filtro: in attesa in cima, poi i consensi dati e non ancora usati, una
+lettura per stato, poi tutte le richieste a pagine dalla più recente; filtro per stato; per ognuna agente, operazione
+in parole, risorsa, costo massimo, data, stato e scadenza; pagina vuota onesta: oggi nessuna funzione produce azioni
+L2) e `/approvazioni/{id}` (contenuto esatto campo per campo, anche annidato, e in JSON, sempre come testo semplice;
+impronta intera copiabile, livello, versione della policy, destinatari, costo massimo; storia in parole; riga del
+registro con rimando a `/impostazioni/registro/{id}`). «Approva» (nota facoltativa) e «Rifiuta» (motivo obbligatorio,
+errore accanto al campo) con conferma; «Revoca il consenso» con motivo e conferma finché il consenso è dato, non usato e
+non oltre la scadenza (`expiredByTime` dell'API). Le Server Actions inviano `expectedPayloadHash` ed `expectedVersion`
+mostrati dalla pagina; un 409 ricarica la scheda con `?esito=` (solo valori noti) e lo dice in parole, senza ritentare.
+Situazione in parole in `apps/web/src/lib/approval-labels.ts`, solo dai dati dell'API: approvata non vuol dire eseguita;
+approvata ma negata alla rivalutazione (regola dalla storia) o senza fornitore; oltre la scadenza; usata ed eseguita,
+annullata senza effetto (ben distinta da un'esecuzione), con esito incerto o fallita. L'elenco dell'API non porta lo
+stato della riga del registro: per un consenso usato l'esito è solo nella scheda. Scheda in Home con dati veri; nelle
+pagine di governo etichette dei sei eventi `approval_*` e dei codici `APPROVAL_*`/`ALLOWED_WITH_APPROVAL`, rimando alla
+richiesta dalle decisioni del Governor nell'audit e dalla riga del registro.
 `/impostazioni` è la pagina di governo, in cinque sottopagine: arresto di emergenza con motivo e conferma, stato onesto
 di ciò che manca (`/impostazioni`), agenti e permessi con concessione, sospensione, riattivazione e revoca su
 `expectedVersion` (`/agenti`), storia della policy (`/policy`), audit con filtri e regole del Governor in parole
@@ -219,8 +235,7 @@ automatico, stato onesto del collegamento con operazioni, livello e risorsa da c
 dettaglio con conteggi e avvisi) e `/calendario/scadenze/{id}` (evento atteso, ultimo stato scritto, azione nel
 registro, modifica manuale, errore). Etichette in `apps/web/src/lib/calendar-labels.ts`, vista del mese in
 `calendar-view.ts`; la Home ha il rimando al calendario e il numero di eventi da guardare.
-Prove: 720 senza database (core 123, governor 87, contratti 67, integrations 76, API 47, worker 24, interfaccia 296,
-di cui 2 oggi falliscono: etichette dei nuovi tipi d'audit e codici `APPROVAL_*` non ancora nell'interfaccia),
+Prove: 755 senza database (core 123, governor 87, contratti 67, integrations 76, API 47, worker 24, interfaccia 331),
 592 su PostgreSQL reale (database 214, integrations 66, API 219, worker 93). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
