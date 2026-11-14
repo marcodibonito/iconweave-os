@@ -39,6 +39,8 @@ const TEXT_PAIRS: ReadonlyArray<[string, string]> = [
   ...['panel', 'surface', 'surface-soft', 'surface-hover', 'tint'].map((bg): [string, string] => ['text-2', bg]),
   ...['panel', 'surface', 'surface-soft'].map((bg): [string, string] => ['text-3', bg]),
   ['link', 'surface'],
+  // fascia dei mesi delle fatture: testo sulla barra tenue di fondo e sul mese scelto
+  ['text-2', 'tint-strong'],
   ['link', 'panel'],
   // superfici verdi: testo verde molto scuro sul verde di base, bianco solo sul verde scuro
   ['on-base', 'base'],

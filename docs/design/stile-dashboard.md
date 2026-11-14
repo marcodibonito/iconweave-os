@@ -101,6 +101,14 @@ sul bianco; dove compare (giorno di oggi, pulsante primario, quadratino dell'ico
   un'approvazione (`--separator`); le barre colorate a sinistra che dicono uno stato o un tipo (agenda, scadenze del
   calendario, citazioni, conteggi dello scadenzario).
 - Etichette di stato a pillola con fondo tenue.
+- **Fascia dei mesi** delle fatture (`components/invoice-month-band.tsx`, 14/11/2026, dall'esempio
+  `riferimento-fatture-mesi.png`): scheda bianca sotto le schede Emesse / Ricevute / Importazioni, con anno precedente,
+  dodici mesi e anno successivo come colonne-collegamento senza contorni; in ogni colonna nome, «N doc» e importo, e
+  una barra tenue di fondo in `--tint-strong` alta in proporzione all'importo del mese (vuota con importi negativi o
+  tutti a zero; gli anni ai lati in `--surface-soft`, senza barra). Il mese scelto ha il fondo `--tint` e la riga di
+  base `--base-strong` di 3px; «Seleziona tutto» a destra è il pulsante primario quando nessun mese è scelto,
+  altrimenti il secondario. Sul telefono la fascia scorre dentro di sé con il mese scelto al centro e «Seleziona tutto»
+  va sotto.
 - Pulsanti: primario verde di base con testo `--on-base`; scuro (`ui-button-dark`) verde molto scuro con testo bianco;
   secondario in tinta pallida; fantasma; pericolo rosso pieno.
 - Icone lineari a tratto sottile; ogni icona che fa da comando ha un nome accessibile e un suggerimento (`title`).

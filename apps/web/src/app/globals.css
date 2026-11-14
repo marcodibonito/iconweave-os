@@ -1413,6 +1413,55 @@ a.cal-day.cal-today:hover { background: var(--base-hover); }
 .inv-counts dd { margin: 0; font-size: 1.375rem; font-weight: 700; font-variant-numeric: tabular-nums; }
 .inv-counts .inv-count-zero dd { color: var(--text-3); }
 
+/* Fascia dei mesi (fatture): anno precedente, dodici mesi, anno successivo e «Seleziona tutto». Ogni colonna è un
+ * collegamento; la barra tenue di fondo è proporzionale all'importo del mese (--bar, da 0 a 1, dato dall'interfaccia
+ * come rapporto sui numeri dell'API). Il mese scelto ha il fondo in tinta e la riga di base sotto, senza contorni. */
+.inv-band-card { padding: var(--space-4) var(--space-5); }
+.inv-band { display: flex; align-items: center; gap: var(--space-3) var(--space-4); }
+.inv-band-scroll { position: relative; flex: 1 1 auto; min-width: 0; overflow-x: auto; padding: 0.375rem; scrollbar-width: thin; overscroll-behavior-x: contain; }
+.inv-band-list { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(max-content, 1fr); gap: 2px; margin: 0; padding: 0; list-style: none; }
+.inv-band-item { display: flex; }
+.inv-month {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  justify-items: center;
+  gap: 2px;
+  width: 100%;
+  min-height: 5.25rem;
+  padding: var(--space-2) var(--space-1);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  text-align: center;
+  text-decoration: none;
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  transition: background-color var(--transition);
+}
+.inv-month::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: auto 0 0 0;
+  height: calc(var(--bar, 0) * 62%);
+  background: var(--tint-strong);
+}
+a.inv-month:hover { background: var(--surface-hover); }
+.inv-month-name { color: var(--text-2); font-size: var(--text-sm); font-weight: 600; white-space: nowrap; }
+.inv-month-count { align-self: end; color: var(--text-2); font-size: var(--text-xs); white-space: nowrap; }
+.inv-month-amount { font-size: var(--text-sm); font-weight: 700; white-space: nowrap; }
+.inv-month[aria-current='page'], a.inv-month[aria-current='page']:hover { background: var(--tint); box-shadow: inset 0 -3px 0 var(--base-strong); }
+.inv-month[aria-current='page'] .inv-month-name { color: var(--text); font-weight: 700; }
+.inv-month-side { background: var(--surface-soft); }
+.inv-month-off { color: var(--text-3); }
+.inv-band > .ui-button { flex: none; white-space: nowrap; }
+.inv-band-wrap .card-note { margin-top: var(--space-2); }
+.inv-band-details { margin-top: var(--space-2); font-size: var(--text-note); }
+.inv-band-details summary { color: var(--link); font-weight: 600; cursor: pointer; }
+.inv-band-details .ui-table { margin-top: var(--space-2); }
+.inv-period-note { margin: 0 0 var(--space-3); }
+
 /* ——— Provvigioni ——— */
 
 .cm-negative { color: var(--warning-text); }
@@ -1641,6 +1690,11 @@ a.calv-item-event:hover { text-decoration: underline; }
   .ui-check, .ui-checkbox, .ui-choice { min-height: 40px; }
   .ui-input, .ui-search .ui-input { min-height: 44px; }
   a.cal-day, a.week-num { width: 40px; height: 40px; }
+
+  /* Fascia dei mesi: scorre dentro di sé, «Seleziona tutto» va sotto */
+  .inv-band { flex-wrap: wrap; }
+  .inv-band-scroll { flex: 1 1 100%; margin: 0 -0.375rem; }
+  .inv-band-card { padding: var(--space-3); }
 
   .cm-pick-row { grid-template-columns: auto minmax(0, 1fr); }
   .cm-pick-row .ui-field { grid-column: 1 / -1; }

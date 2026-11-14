@@ -38,6 +38,79 @@ export const invoiceListQuerySchema = z
   });
 export type InvoiceListQuery = z.output<typeof invoiceListQuerySchema>;
 
+// ---------------------------------------------------------------------------------------------------------------
+// Riepilogo per mese (fascia dei mesi della pagina delle fatture)
+// ---------------------------------------------------------------------------------------------------------------
+
+/** Anni ammessi nel riepilogo per mese: un intervallo ragionevole, fuori ⇒ 400 con `field: 'year'`. */
+export const INVOICE_SUMMARY_MIN_YEAR = 2000;
+export const INVOICE_SUMMARY_MAX_YEAR = 2099;
+
+/**
+ * Riepilogo per mese di un anno: verso obbligatorio, anno, e gli stessi filtri dell'elenco (tipo, stato di pagamento,
+ * ricerca, cliente, fornitore), così i numeri di un mese coincidono con `GET /invoices` filtrato su quel mese.
+ * Il mese è quello della data del documento (`issueDate`, data senza ora: nessuna conversione di fuso).
+ */
+export const invoiceMonthlySummaryQuerySchema = z.strictObject({
+  direction: z.enum(INVOICE_DIRECTIONS, 'Verso non valido: issued o received'),
+  year: z
+    .string('Anno obbligatorio')
+    .regex(/^\d{4}$/, 'Anno non valido: quattro cifre (per esempio 2026)')
+    .transform(Number)
+    .pipe(
+      z
+        .number()
+        .int()
+        .min(INVOICE_SUMMARY_MIN_YEAR, `Anno non valido: dal ${INVOICE_SUMMARY_MIN_YEAR}`)
+        .max(INVOICE_SUMMARY_MAX_YEAR, `Anno non valido: fino al ${INVOICE_SUMMARY_MAX_YEAR}`),
+    ),
+  q: listQueryShape.q,
+  documentType: z.enum(INVOICE_DOCUMENT_TYPES, 'Tipo non valido: invoice o credit_note').optional(),
+  paymentStatus: z.enum(INVOICE_PAYMENT_STATUSES, 'Stato di pagamento non valido: unpaid, partial o paid').optional(),
+  clientId: idSchema.optional(),
+  supplierId: idSchema.optional(),
+});
+export type InvoiceMonthlySummaryQuery = z.output<typeof invoiceMonthlySummaryQuerySchema>;
+
+/**
+ * Totale di un periodo in una valuta. `amount` è la somma esatta dei totali dei documenti (lordo, lo stesso
+ * `totalAmount` dell'elenco), stringa decimale con il punto e due decimali: le note di credito si sottraggono, quindi
+ * può essere negativo ("-122.00"). Valute diverse non si sommano mai tra loro e non si convertono.
+ */
+export interface InvoiceCurrencyTotal {
+  currency: string;
+  /** Documenti in questa valuta (fatture e note di credito). */
+  count: number;
+  amount: string;
+}
+
+export interface InvoicePeriodTotals {
+  /** Documenti del periodo, in tutte le valute (fatture e note di credito). */
+  count: number;
+  /** Un totale per valuta, in ordine di codice; vuoto se il periodo non ha documenti. */
+  byCurrency: InvoiceCurrencyTotal[];
+}
+
+export interface InvoiceMonthTotals extends InvoicePeriodTotals {
+  /** 1 = gennaio … 12 = dicembre. */
+  month: number;
+}
+
+export interface InvoiceYearTotals extends InvoicePeriodTotals {
+  year: number;
+}
+
+export interface InvoiceMonthlySummaryResponse {
+  direction: InvoiceDirection;
+  year: number;
+  /** Sempre dodici, da gennaio a dicembre, anche a zero. */
+  months: InvoiceMonthTotals[];
+  /** Tutto l'anno. */
+  total: InvoicePeriodTotals;
+  previousYear: InvoiceYearTotals;
+  nextYear: InvoiceYearTotals;
+}
+
 /**
  * L'unica modifica ammessa su una fattura importata: il collegamento a un contratto o a un abbonamento dell'azienda
  * (null lo toglie). Importi, numero, date e rate restano quelli di Fatture in Cloud; l'importazione non tocca i

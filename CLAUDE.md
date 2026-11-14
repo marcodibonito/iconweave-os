@@ -187,12 +187,21 @@ ricalcola la vista `invoice_balances` dalle sole rate valide (non rimosse, non s
 ritenuta d'acconto e split payment saldati risultano pagati: stato dal numero di rate pagate e da pagare, dovuto
 (`due_amount`, `dueAmount` nell'API) calcolato e mai salvato, note di credito con la stessa regola e senza compensazioni. API:
 `POST /imports/fatture-in-cloud` (accoda nella stessa transazione della riga), `GET /imports`, `GET /imports/{id}`,
-`GET /imports/fatture-in-cloud/connection`, `GET /invoices`, `GET /invoices/{id}`, `PATCH /invoices/{id}` (solo il
-collegamento a contratto o abbonamento); `q` cerca per numero e per nome della controparte. Le scadenze delle rate di
+`GET /imports/fatture-in-cloud/connection`, `GET /invoices`, `GET /invoices/monthly-summary`, `GET /invoices/{id}`,
+`PATCH /invoices/{id}` (solo il collegamento a contratto o abbonamento); `q` cerca per numero e per nome della
+controparte. `GET /invoices/monthly-summary?direction=issued|received&year=AAAA` (anni 2000–2099, altrimenti 400 con
+`field`), con gli stessi filtri dell'elenco (`documentType`, `paymentStatus`, `q`, `clientId`, `supplierId`), dà in una
+sola lettura aggregata i dodici mesi (sempre dodici), il totale dell'anno, l'anno precedente e il successivo: per ogni
+periodo i documenti e, per valuta, conteggio e somma esatta dei totali lordi (note di credito sottratte, valute mai
+sommate né convertite); mese dalla data del documento, documenti non più presenti contati come nell'elenco. Le scadenze delle rate di
 una nota di credito si chiamerebbero «Nota di credito emessa/ricevuta N» (regola difensiva: oggi le note di credito non
 aprono scadenze); i titoli delle fatture restano quelli di sempre. L'interfaccia ha `/fatture` (emesse e ricevute,
 ricerca per numero o controparte, filtri per
-stato di pagamento e tipo, pagine; note di credito con etichetta neutra, documenti non più presenti segnalati),
+stato di pagamento e tipo, pagine; note di credito con etichetta neutra, documenti non più presenti segnalati; sotto le
+schede la fascia dei mesi `components/invoice-month-band.tsx`: anno precedente, dodici mesi con «N doc», importo e barra
+proporzionale, anno successivo e «Seleziona tutto», collegamenti veri con anno e mese nell'indirizzo `?anno=&mese=`,
+anno predefinito quello corrente nel fuso Europe/Rome, elenco filtrato con `from`/`to` da `lib/invoice-period.ts`,
+titolo del periodo in parole, avviso e dettaglio degli importi in altra valuta),
 `/fatture/{id}` (documento, saldo dall'API, rate valide e rate rimosse o stornate, scadenze generate, collegamento a
 contratto o abbonamento) e `/fatture/importazioni` (stato onesto del collegamento, "Importa ora" spento mentre
 un'importazione è attiva, aggiornamento automatico con `router.refresh`, registro e dettaglio con conteggi e avvisi);
@@ -290,8 +299,8 @@ automatico, stato onesto del collegamento con operazioni, livello e risorsa da c
 dettaglio con conteggi e avvisi) e `/calendario/scadenze/{id}` (evento atteso, ultimo stato scritto, azione nel
 registro, modifica manuale, errore). Etichette in `apps/web/src/lib/calendar-labels.ts`, vista del mese in
 `calendar-view.ts`; la Home ha il rimando al calendario e il numero di eventi da guardare.
-Prove: 853 senza database (core 123, governor 87, contratti 75, integrations 76, API 47, worker 24, interfaccia 421),
-659 su PostgreSQL reale (database 225, integrations 85, API 245, worker 104). Tutto il resto indicato qui
+Prove: 876 senza database (core 123, governor 87, contratti 77, integrations 76, API 47, worker 24, interfaccia 442),
+670 su PostgreSQL reale (database 225, integrations 85, API 256, worker 104). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

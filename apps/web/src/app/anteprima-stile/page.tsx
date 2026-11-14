@@ -28,6 +28,7 @@ import { isoDate, zonedParts } from '../../lib/calendar';
 import { AccountingPreview } from './accounting-preview';
 import { CrmPreview } from './crm-preview';
 import { GovernancePreview } from './governance-preview';
+import { InvoicePreview } from './invoice-preview';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Anteprima dello stile · Iconweave OS', robots: { index: false } };
@@ -253,6 +254,7 @@ export default function StylePreviewPage() {
           </Card>
 
           <AccountingPreview />
+          <InvoicePreview />
           <CrmPreview />
           <GovernancePreview />
         </div>

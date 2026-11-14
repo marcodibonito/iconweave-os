@@ -4,13 +4,17 @@ import type {
   InvoiceDetailResponse,
   InvoiceDirection,
   InvoiceDocumentType,
+  InvoiceCurrencyTotal,
   InvoiceListQuery,
+  InvoiceMonthlySummaryQuery,
+  InvoiceMonthlySummaryResponse,
   InvoicePaymentStatus,
+  InvoicePeriodTotals,
   InvoiceResponse,
   InvoiceUpdate,
   ListResponse,
 } from '@iconweave/contracts';
-import { and, asc, count, desc, eq, gte, lte, schema, sql } from '@iconweave/database';
+import { and, asc, count, desc, eq, gte, lte, type SQL, schema, sql } from '@iconweave/database';
 import type { OwnerContext } from '../auth/auth.service.js';
 import { CLOCK, type Clock } from '../auth/clock.js';
 import { CommissionsService } from '../commissions/commissions.service.js';
@@ -92,6 +96,46 @@ function toInvoiceResponse(row: InvoiceRow): InvoiceResponse {
   };
 }
 
+/** Filtri comuni a elenco e riepilogo per mese: le stesse condizioni, così i numeri coincidono sempre. */
+type InvoiceFilters = Pick<InvoiceListQuery, 'direction' | 'documentType' | 'paymentStatus' | 'clientId' | 'supplierId' | 'q'>;
+
+function filterConditions(owner: OwnerContext, query: InvoiceFilters): SQL | undefined {
+  return and(
+    eq(invoices.organizationId, owner.organizationId),
+    query.direction ? eq(invoices.direction, query.direction) : undefined,
+    query.documentType ? eq(invoices.documentType, query.documentType) : undefined,
+    query.paymentStatus ? eq(invoiceBalances.paymentStatus, query.paymentStatus) : undefined,
+    query.clientId ? eq(invoices.clientId, query.clientId) : undefined,
+    query.supplierId ? eq(invoices.supplierId, query.supplierId) : undefined,
+    // Numero del documento o nome della controparte (cliente per le emesse, fornitore per le ricevute).
+    textSearch(query.q, [invoices.number, clients.name, suppliers.name]),
+  );
+}
+
+/** Anno e mese della data del documento (data senza ora: nessuna conversione di fuso). */
+const issueYear = sql<number>`extract(year from ${invoices.issueDate})::int`;
+const issueMonth = sql<number>`extract(month from ${invoices.issueDate})::int`;
+/** Totale del documento con il segno: le note di credito si sottraggono. */
+const signedTotal = sql`case when ${invoices.documentType} = 'credit_note' then -${invoices.totalAmount} else ${invoices.totalAmount} end`;
+
+const compareText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
+interface SummaryRow {
+  year: number;
+  month: number | null;
+  currency: string;
+  count: number;
+  amount: string;
+}
+
+/** Totali di un periodo dalle righe aggregate (una per valuta): conteggio di tutte le valute, importi mai sommati tra valute. */
+function periodTotals(rows: readonly SummaryRow[]): InvoicePeriodTotals {
+  const byCurrency: InvoiceCurrencyTotal[] = rows
+    .map((row) => ({ currency: row.currency, count: row.count, amount: row.amount }))
+    .sort((a, b) => compareText(a.currency, b.currency));
+  return { count: byCurrency.reduce((sum, item) => sum + item.count, 0), byCurrency };
+}
+
 /**
  * Fatture importate da Fatture in Cloud (fa fede Fatture in Cloud): elenco, dettaglio con rate, saldo e scadenze.
  * L'unica modifica ammessa è il collegamento a un contratto o a un abbonamento dell'azienda, che l'importazione non
@@ -121,16 +165,9 @@ export class InvoicesService {
 
   async list(owner: OwnerContext, query: InvoiceListQuery): Promise<ListResponse<InvoiceResponse>> {
     const where = and(
-      eq(invoices.organizationId, owner.organizationId),
-      query.direction ? eq(invoices.direction, query.direction) : undefined,
-      query.documentType ? eq(invoices.documentType, query.documentType) : undefined,
-      query.paymentStatus ? eq(invoiceBalances.paymentStatus, query.paymentStatus) : undefined,
-      query.clientId ? eq(invoices.clientId, query.clientId) : undefined,
-      query.supplierId ? eq(invoices.supplierId, query.supplierId) : undefined,
+      filterConditions(owner, query),
       query.from ? gte(invoices.issueDate, query.from) : undefined,
       query.to ? lte(invoices.issueDate, query.to) : undefined,
-      // Numero del documento o nome della controparte (cliente per le emesse, fornitore per le ricevute).
-      textSearch(query.q, [invoices.number, clients.name, suppliers.name]),
     );
     const [total] = await this.db
       .select({ n: count() })
@@ -145,6 +182,47 @@ export class InvoicesService {
       .limit(query.limit)
       .offset(query.offset);
     return { items: rows.map(toInvoiceResponse), total: total?.n ?? 0, limit: query.limit, offset: query.offset };
+  }
+
+  /**
+   * Riepilogo per mese di un anno, con anno precedente e successivo, per un verso e con gli stessi filtri
+   * dell'elenco. Una sola lettura aggregata (grouping sets: per anno, mese e valuta, e per anno e valuta), somme
+   * esatte in `numeric` nel database. Come l'elenco, conta anche i documenti non più presenti in Fatture in Cloud.
+   */
+  async monthlySummary(owner: OwnerContext, query: InvoiceMonthlySummaryQuery): Promise<InvoiceMonthlySummaryResponse> {
+    const { year } = query;
+    const rows: SummaryRow[] = await this.db
+      .select({
+        year: issueYear,
+        month: sql<number | null>`case when grouping(${issueMonth}) = 0 then ${issueMonth} end`,
+        currency: invoices.currency,
+        count: sql<number>`count(*)::int`,
+        amount: sql<string>`sum(${signedTotal})::numeric(18,2)::text`,
+      })
+      .from(invoices)
+      .innerJoin(invoiceBalances, eq(invoiceBalances.invoiceId, invoices.id))
+      .leftJoin(clients, and(eq(clients.id, invoices.clientId), eq(clients.organizationId, invoices.organizationId)))
+      .leftJoin(suppliers, and(eq(suppliers.id, invoices.supplierId), eq(suppliers.organizationId, invoices.organizationId)))
+      .where(
+        and(
+          filterConditions(owner, query),
+          gte(invoices.issueDate, `${year - 1}-01-01`),
+          lte(invoices.issueDate, `${year + 1}-12-31`),
+        ),
+      )
+      .groupBy(sql`grouping sets ((${issueYear}, ${issueMonth}, ${invoices.currency}), (${issueYear}, ${invoices.currency}))`);
+    const yearRows = (wanted: number) => rows.filter((row) => row.year === wanted && row.month === null);
+    return {
+      direction: query.direction,
+      year,
+      months: Array.from({ length: 12 }, (_, index) => ({
+        month: index + 1,
+        ...periodTotals(rows.filter((row) => row.year === year && row.month === index + 1)),
+      })),
+      total: periodTotals(yearRows(year)),
+      previousYear: { year: year - 1, ...periodTotals(yearRows(year - 1)) },
+      nextYear: { year: year + 1, ...periodTotals(yearRows(year + 1)) },
+    };
   }
 
   private async find(executor: Executor, owner: OwnerContext, id: string): Promise<InvoiceRow> {
