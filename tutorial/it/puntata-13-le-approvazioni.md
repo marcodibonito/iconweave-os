@@ -52,3 +52,37 @@ simula; solo il fornitore finto, nessun servizio vero; non toccare l'interfaccia
 
 Verifica: typecheck, build, prove e prove su database, con l'esito reale e l'elenco di ciò che non è coperto.
 ```
+
+### Prompt 2 — La pagina delle approvazioni
+
+Origine: attività ricavata dalla sezione 25 della baseline («Vista di approvazione») e da
+`docs/design/stile-dashboard.md`, dopo la consegna del Prompt 1. Eseguito da un agente con il modello Opus 5.5.
+
+```text
+Costruisci la sezione Approvazioni dell'interfaccia: il proprietario deve vedere esattamente ciò che sta per
+approvare.
+
+Contesto: l'API espone l'elenco dei consensi, il conteggio, la scheda con il contenuto esatto, la decisione e la
+revoca. L'interfaccia non ha logica di dominio: chiede all'API e mostra. Le pagine di governo in Impostazioni sono il
+modello da seguire. Oggi nessuna funzione vera produce una richiesta: la pagina vuota deve dirlo con onestà.
+
+Cosa fare:
+1. Elenco: richieste in attesa in cima, poi approvate ancora valide, poi le altre; filtro per stato, pagine. Per
+   ognuna: agente, operazione in parole, risorsa, costo massimo, quando è stata chiesta, stato, scadenza se approvata.
+2. Scheda: il contenuto esatto che sarà eseguito, campo per campo e come testo semplice; impronta, livello, versione
+   della policy, destinatari. Storia della richiesta e, se c'è, l'azione nel registro con il suo esito.
+3. Decisione: approva o rifiuta, con conferma; il rifiuto chiede il motivo. La pagina invia l'impronta e la versione
+   che il proprietario ha davanti: se nel frattempo sono cambiate, l'API rifiuta e la pagina lo dice e si ricarica.
+4. Revoca di un consenso approvato e non ancora usato, con motivo e conferma.
+5. Stati da spiegare in parole: approvato non vuol dire eseguito; scaduto, revocato e rifiutato non si riusano;
+   consumato con azione annullata; approvato ma non partito per arresto o permesso mancante.
+6. Menu e Home: voce Approvazioni con il numero delle richieste in attesa. Etichette dei nuovi eventi di audit e dei
+   nuovi codici del Governor nelle pagine di governo.
+
+Vincoli: nessun dato inventato; il contenuto dell'azione viene da un agente, quindi è un dato e si mostra come testo,
+mai come markup o link attivi; niente ricalcoli di stato o scadenza; testi in italiano; nessuna libreria nuova; non
+toccare API, worker o database.
+
+Verifica: typecheck, build e prove; poi prova nel browser su porte libere con un database usa e getta e richieste
+create con il fornitore finto. Riferisci l'esito reale e cosa non hai potuto provare.
+```

@@ -54,3 +54,36 @@ fake provider only, no real service; do not touch the interface.
 
 Verification: typecheck, build, tests and database tests, with the real outcome and the list of what is not covered.
 ```
+
+### Prompt 2 — The approvals page
+
+Origin: task derived from section 25 of the baseline ("Approval view") and from `docs/design/stile-dashboard.md`,
+after the delivery of Prompt 1. Run by an agent on the Opus 5.5 model.
+
+```text
+Build the Approvals section of the interface: the owner must see exactly what they are about to approve.
+
+Context: the API exposes the list of consents, the count, the detail with the exact content, the decision and the
+revocation. The interface holds no domain logic: it asks the API and shows. The governance pages under Settings are
+the model to follow. Today no real feature produces a request: the empty page must say so honestly.
+
+What to do:
+1. List: pending requests on top, then approved ones still valid, then the rest; status filter, pagination. For each:
+   agent, operation in words, resource, maximum cost, when it was requested, status, expiry if approved.
+2. Detail: the exact content that will be executed, field by field and as plain text; fingerprint, level, policy
+   version, recipients. The history of the request and, if there is one, the action in the ledger with its outcome.
+3. Decision: approve or reject, with confirmation; rejecting asks for a reason. The page sends the fingerprint and
+   version the owner is looking at: if they changed in the meantime, the API refuses and the page says so and reloads.
+4. Revocation of a consent that was approved and not yet used, with a reason and confirmation.
+5. States to explain in words: approved does not mean executed; expired, revoked and rejected are never reused;
+   consumed with a cancelled action; approved but not started because of an emergency stop or a missing permission.
+6. Menu and Home: an Approvals entry with the number of pending requests. Labels for the new audit events and the new
+   Governor codes in the governance pages.
+
+Constraints: no invented data; the content of the action comes from an agent, so it is data and is shown as text,
+never as markup or active links; no recomputing of status or expiry; Italian texts; no new library; do not touch the
+API, the worker or the database.
+
+Verification: typecheck, build and tests; then try it in the browser on free ports with a throwaway database and
+requests created with the fake provider. Report the real outcome and what you could not try.
+```
