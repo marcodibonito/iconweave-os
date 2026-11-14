@@ -80,18 +80,27 @@ azione con payload diverso ⇒ `APPROVAL_CONFLICT`, mai un aggiornamento; azione
 `approvalId`, rivaluta al momento: arresto attivo, capability tolta, consenso scaduto o revocato ⇒ negata e consenso
 non consumato; consumo e prenotazione nel ledger nella stessa transazione, riconsegna sulla strada del ledger, nessuna
 transazione aperta durante la chiamata. `packages/integrations/src/approvals.ts`: `requestApproval`, `decideApproval`
-(compare-and-set su impronta e versione, accodamento nella stessa transazione), `revokeApproval`, `expireApprovals`.
+(compare-and-set su impronta e versione, accodamento nella stessa transazione), `revokeApproval`, `expireApprovals`,
+`requeueApproval` (rilancio: solo `APPROVED`, non oltre la scadenza, senza riga nel ledger; consenso invariato, evento
+`approval_requeued` del proprietario e stesso lavoro accodati nella stessa transazione; altrimenti
+`APPROVAL_NOT_REQUEUEABLE`).
 La migrazione 0012 aggiunge `approvals` (33 tabelle; solo L2, contenuto immutabile, transizioni e versione imposte da
 trigger, 48 ore imposte anche dal database, nessuna cancellazione), sul ledger la chiave esterna e l'unicità di
 `approval_id` più un controllo all'inserimento che il consenso sia `APPROVED` e combaci con l'azione, e
-`audit_events.approval_id` con sei tipi di evento `approval_*`. Worker (`apps/worker/src/approvals/`): coda
+`audit_events.approval_id` con sei tipi di evento `approval_*`; la 0013 aggiunge il settimo, `approval_requeued`, solo
+del proprietario (nessuna tabella nuova). Worker (`apps/worker/src/approvals/`): coda
 `approval-execution` `{organizationId, approvalId}` (ricostruisce l'azione dalla richiesta salvata e la passa al
 Gateway) e scadenza periodica `approval-expiry` ogni 10 minuti. API (sotto `OwnerSessionGuard`, azienda dalla
 sessione, altra azienda ⇒ 404): `GET /approvals` (filtro per stato, pagine, totale), `GET /approvals/summary`,
 `GET /approvals/{id}` (payload esatto, impronta, storia, riga del ledger), `POST /approvals/{id}/decision`
 (`approve|reject` con `expectedPayloadHash` ed `expectedVersion`, motivo obbligatorio per il rifiuto; impronta,
-versione o stato sbagliati ⇒ 409), `POST /approvals/{id}/revoke` (solo `APPROVED` non scaduto, con motivo). Approvare
-accoda e non esegue. Mancano Telegram, `POST /actions` e il tetto giornaliero delle decisioni.
+versione o stato sbagliati ⇒ 409), `POST /approvals/{id}/revoke` (solo `APPROVED` non scaduto, con motivo),
+`POST /approvals/{id}/requeue` (`{expectedVersion}`; rilancia l'esecuzione di un consenso dato, non scaduto e non usato,
+senza cambiarlo; stato non ammesso ⇒ 409 `APPROVAL_NOT_REQUEUEABLE`, versione ⇒ 409; il Governor rivaluta: se la causa
+c'è ancora resta negata; rilanci concorrenti ⇒ un solo effetto e un solo consumo). Ogni consenso nell'elenco e nella
+scheda porta `ledgerStatus`, `lastEvaluation` (`{outcome, ruleCode, at, providerNotRegistered}`, ultima decisione del
+Governor dopo l'ultima approvazione, dall'audit, una lettura per pagina) e `lastRequeuedAt`; `AuditEventResponse`
+espone `approvalId`. Approvare accoda e non esegue. Mancano Telegram, `POST /actions` e il tetto giornaliero delle decisioni.
 Interfaccia delle approvazioni: voce «Approvazioni» nel gruppo Giornata (numero delle richieste in attesa da
 `/approvals/summary`), `/approvazioni` (senza filtro: in attesa in cima, poi i consensi dati e non ancora usati, una
 lettura per stato, poi tutte le richieste a pagine dalla più recente; filtro per stato; per ognuna agente, operazione
@@ -102,12 +111,15 @@ registro con rimando a `/impostazioni/registro/{id}`). «Approva» (nota facolta
 errore accanto al campo) con conferma; «Revoca il consenso» con motivo e conferma finché il consenso è dato, non usato e
 non oltre la scadenza (`expiredByTime` dell'API). Le Server Actions inviano `expectedPayloadHash` ed `expectedVersion`
 mostrati dalla pagina; un 409 ricarica la scheda con `?esito=` (solo valori noti) e lo dice in parole, senza ritentare.
-Situazione in parole in `apps/web/src/lib/approval-labels.ts`, solo dai dati dell'API: approvata non vuol dire eseguita;
-approvata ma negata alla rivalutazione (regola dalla storia) o senza fornitore; oltre la scadenza; usata ed eseguita,
-annullata senza effetto (ben distinta da un'esecuzione), con esito incerto o fallita. L'elenco dell'API non porta lo
-stato della riga del registro: per un consenso usato l'esito è solo nella scheda. Scheda in Home con dati veri; nelle
-pagine di governo etichette dei sei eventi `approval_*` e dei codici `APPROVAL_*`/`ALLOWED_WITH_APPROVAL`, rimando alla
-richiesta dalle decisioni del Governor nell'audit e dalla riga del registro.
+Situazione in parole in `apps/web/src/lib/approval-labels.ts` (`approvalSituation`, una sola funzione per elenco e
+scheda), solo dai dati dell'API: approvata non vuol dire eseguita; approvata ma negata alla rivalutazione (regola da
+`lastEvaluation`, con il motivo anche nell'elenco) o senza fornitore; rilanciata e in coda; oltre la scadenza; usata ed
+eseguita, annullata senza effetto (ben distinta da un'esecuzione), con esito incerto o fallita. «Riprova l'esecuzione»
+nella scheda solo per un consenso dato, non scaduto e senza riga nel registro, con spiegazione e conferma; un 409
+ricarica la scheda e lo dice. `HonestStatus` in `/impostazioni` dice lo stato vero dei collegamenti e rimanda alle loro
+pagine. Scheda in Home con dati veri; nelle
+pagine di governo etichette dei sette eventi `approval_*` e dei codici `APPROVAL_*`/`ALLOWED_WITH_APPROVAL`, rimando alla
+richiesta da ogni evento dell'audit collegato a un consenso e dalla riga del registro.
 `/impostazioni` è la pagina di governo, in cinque sottopagine: arresto di emergenza con motivo e conferma, stato onesto
 di ciò che manca (`/impostazioni`), agenti e permessi con concessione, sospensione, riattivazione e revoca su
 `expectedVersion` (`/agenti`), storia della policy (`/policy`), audit con filtri e regole del Governor in parole
@@ -235,8 +247,8 @@ automatico, stato onesto del collegamento con operazioni, livello e risorsa da c
 dettaglio con conteggi e avvisi) e `/calendario/scadenze/{id}` (evento atteso, ultimo stato scritto, azione nel
 registro, modifica manuale, errore). Etichette in `apps/web/src/lib/calendar-labels.ts`, vista del mese in
 `calendar-view.ts`; la Home ha il rimando al calendario e il numero di eventi da guardare.
-Prove: 755 senza database (core 123, governor 87, contratti 67, integrations 76, API 47, worker 24, interfaccia 331),
-592 su PostgreSQL reale (database 214, integrations 66, API 219, worker 93). Tutto il resto indicato qui
+Prove: 764 senza database (core 123, governor 87, contratti 69, integrations 76, API 47, worker 24, interfaccia 338),
+613 su PostgreSQL reale (database 215, integrations 72, API 230, worker 96). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

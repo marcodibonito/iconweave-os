@@ -275,15 +275,23 @@ export function HonestStatus() {
   return (
     <ul className="gov-honest">
       <li>
-        <strong>Un solo servizio esterno, in sola lettura.</strong> Il worker legge fatture e rate da Fatture in Cloud tramite
-        il Tool Gateway, solo con la chiave nel suo .env e il permesso dell&apos;agente cfo: lo stato è in{' '}
-        <Link href="/fatture/importazioni">Fatture · Importazioni</Link>. Gmail, Google Calendar e Telegram non ricevono né
-        inviano nulla: un permesso concesso per loro vale per quando il collegamento ci sarà.
+        <strong>Tre collegamenti esterni, tutti tramite il Tool Gateway.</strong> Ognuno funziona solo con le chiavi nel .env
+        del worker e il permesso dell&apos;agente; se e come sono collegati qui non si vede, lo dice la pagina di ciascuno.
+        Fatture in Cloud in sola lettura (fatture e rate): <Link href="/fatture/importazioni">Fatture · Importazioni</Link>.
+        La posta in sola lettura (lead e F24 del commercialista): <Link href="/posta/letture">Posta · Letture</Link>. Il
+        calendario in scrittura, solo sul calendario dedicato delle scadenze:{' '}
+        <Link href="/calendario/sincronizzazioni">Calendario · Sincronizzazioni</Link>.
+      </li>
+      <li>
+        <strong>Cosa non c&apos;è ancora.</strong> L&apos;invio di email non è realizzato: un permesso concesso per
+        mail.message.send non fa partire nulla. Telegram non è collegato: nessuna notifica viene inviata.
       </li>
       <li>
         <strong>Le azioni L2 partono solo con il tuo consenso.</strong> Il Governor risponde «serve il consenso» e la richiesta
         compare in <Link href="/approvazioni">Approvazioni</Link>, dove decidi sul contenuto esatto; approvata, l&apos;azione
-        riparte dal worker e viene rivalutata. Oggi nessuna funzione del sistema produce azioni L2, quindi la pagina resta vuota.
+        riparte dal worker e viene rivalutata. Se la rivalutazione la nega (per esempio per l&apos;arresto di emergenza), tolta la
+        causa puoi riprovare l&apos;esecuzione dalla scheda finché il consenso vale. Oggi nessuna funzione del sistema produce
+        azioni L2, quindi la pagina resta vuota.
       </li>
       <li>
         <strong>La riconciliazione manuale non è ancora disponibile.</strong> Un&apos;azione con esito incerto resta bloccata,

@@ -354,7 +354,15 @@ describe('audit del consenso', () => {
   const event = (fields: Record<string, unknown>) => ({ organization_id: A.org, actor_kind: 'system', ...fields });
 
   it('i nuovi tipi richiedono il consenso collegato', async () => {
-    for (const kind of ['approval_requested', 'approval_approved', 'approval_rejected', 'approval_revoked', 'approval_consumed', 'approval_expired']) {
+    for (const kind of [
+      'approval_requested',
+      'approval_approved',
+      'approval_rejected',
+      'approval_revoked',
+      'approval_consumed',
+      'approval_expired',
+      'approval_requeued',
+    ]) {
       await expect(sql`insert into audit_events ${sql(event({ kind, reason: 'x' }))}`).rejects.toThrow(/audit_events_approval/);
     }
   });
@@ -378,6 +386,21 @@ describe('audit del consenso', () => {
       /audit_events_approval_requested_ck/,
     );
     await sql`insert into audit_events ${sql(event({ kind: 'approval_requested', actor_kind: 'agent', agent_key: 'cfo', approval_id: row.id }))}`;
+  });
+
+  it("il rilancio dell'esecuzione (0013) è del proprietario, con il consenso collegato", async () => {
+    const row = await requestApproval();
+    for (const actor of [{ actor_kind: 'system' }, { actor_kind: 'agent', agent_key: 'cfo' }]) {
+      await expect(sql`insert into audit_events ${sql(event({ kind: 'approval_requeued', ...actor, approval_id: row.id }))}`).rejects.toThrow(
+        /audit_events_approval_owner_ck/,
+      );
+    }
+    await expect(sql`insert into audit_events ${sql(event({ kind: 'approval_requeued', actor_kind: 'owner', actor_user_id: A.user }))}`).rejects.toThrow(
+      /audit_events_approval_ck/,
+    );
+    await sql`insert into audit_events ${sql(event({ kind: 'approval_requeued', actor_kind: 'owner', actor_user_id: A.user, approval_id: row.id }))}`;
+    // un tipo sconosciuto resta respinto
+    await expect(sql`insert into audit_events ${sql(event({ kind: 'approval_retried', approval_id: row.id }))}`).rejects.toThrow(/audit_events_kind_ck/);
   });
 
   it("il consenso collegato all'audit appartiene all'azienda", async () => {

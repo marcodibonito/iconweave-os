@@ -1,12 +1,12 @@
-import { APPROVAL_STATUSES, type ApprovalDetailResponse, type AuditEventResponse, type LedgerEntryResponse } from '@iconweave/contracts';
+import { APPROVAL_STATUSES, type ApprovalResponse, type AuditEventResponse } from '@iconweave/contracts';
 import { describe, expect, it } from 'vitest';
 import { APPROVAL_STATUSES as GOVERNOR_APPROVAL_STATUSES } from '../../../../packages/governor/src/approval.js';
 import {
   APPROVAL_OUTCOMES,
   APPROVAL_STATUS,
-  approvalListState,
   approvalSituation,
-  blockedAfterApproval,
+  auditApprovalId,
+  canRequeue,
   canRevoke,
   conflictOutcome,
   payloadTree,
@@ -33,6 +33,7 @@ function event(kind: AuditEventResponse['kind'], fields: Partial<AuditEventRespo
     policyVersion: 2,
     logicalActionId: 'email-1',
     ledgerId: null,
+    approvalId: null,
     reason: null,
     details: {},
     createdAt: `2026-11-14T10:${String(sequence % 60).padStart(2, '0')}:00.000Z`,
@@ -40,37 +41,16 @@ function event(kind: AuditEventResponse['kind'], fields: Partial<AuditEventRespo
   };
 }
 
-function ledger(status: LedgerEntryResponse['status'], lastError: string | null = null): LedgerEntryResponse {
-  return {
-    id: '11111111-1111-4111-8111-111111111111',
-    logicalActionId: 'email-1',
-    idempotencyKey: 'k',
-    operationType: 'mail.message.send',
-    provider: 'gmail',
-    agentKey: 'cmo',
-    taskId: null,
-    payload: {},
-    payloadHash: 'a'.repeat(64),
-    riskLevel: 'L2',
-    policyVersion: 2,
-    approvalId: '22222222-2222-4222-8222-222222222222',
-    status,
-    attemptCount: 1,
-    leaseExpiresAt: null,
-    remoteOperationId: null,
-    result: null,
-    costCents: null,
-    lastError,
-    reconciliationEvidence: null,
-    createdAt: '2026-11-14T10:00:00.000Z',
-    updatedAt: '2026-11-14T10:00:00.000Z',
-  };
-}
-
-type Input = Pick<ApprovalDetailResponse, 'status' | 'expiredByTime' | 'expiresAt' | 'history' | 'ledger'>;
-const base: Input = { status: 'PENDING', expiredByTime: false, expiresAt: null, history: [], ledger: null };
-const requested = event('governor_decision', { outcome: 'REQUIRE_APPROVAL', ruleCode: 'APPROVAL_REQUIRED', actorKind: 'agent', agentKey: 'cmo' });
-const approvedEvent = event('approval_approved', { actorKind: 'owner' });
+type Input = Parameters<typeof approvalSituation>[0];
+const base: Input = { status: 'PENDING', expiredByTime: false, expiresAt: null, ledgerStatus: null, lastEvaluation: null, lastRequeuedAt: null };
+const approved: Input = { ...base, status: 'APPROVED', expiresAt: '2026-11-16T10:00:00.000Z' };
+const evaluation = (fields: Partial<NonNullable<ApprovalResponse['lastEvaluation']>> = {}): NonNullable<ApprovalResponse['lastEvaluation']> => ({
+  outcome: 'DENY',
+  ruleCode: 'EMERGENCY_STOP',
+  at: '2026-11-14T10:05:00.000Z',
+  providerNotRegistered: false,
+  ...fields,
+});
 
 describe('stati del consenso', () => {
   it('ogni stato del Governor ha nome e spiegazione', () => {
@@ -85,7 +65,7 @@ describe('stati del consenso', () => {
   });
 });
 
-describe('situazione di una richiesta (solo dai dati dell’API)', () => {
+describe('situazione di una richiesta (solo dai dati dell’API, la stessa in elenco e scheda)', () => {
   it('in attesa', () => {
     const situation = approvalSituation(base);
     expect(situation.key).toBe('pending');
@@ -93,66 +73,89 @@ describe('situazione di una richiesta (solo dai dati dell’API)', () => {
   });
 
   it('approvata non vuol dire eseguita', () => {
-    const situation = approvalSituation({ ...base, status: 'APPROVED', expiresAt: '2026-11-16T10:00:00.000Z', history: [requested, approvedEvent] });
+    const situation = approvalSituation(approved);
     expect(situation.key).toBe('approved-waiting');
     expect(situation.label).toBe('Approvata, non ancora eseguita');
     expect(situation.text).toMatch(/Approvata non vuol dire eseguita/);
     expect(situation.text).toMatch(/rivaluta/);
     expect(situation.tone).not.toBe('success');
+    expect(situation.reason).toBeUndefined();
   });
 
-  it('approvata ma negata alla rivalutazione per l’arresto di emergenza: si legge dalla storia, con la regola', () => {
-    const denied = event('governor_decision', { outcome: 'DENY', ruleCode: 'EMERGENCY_STOP', actorKind: 'agent', agentKey: 'cmo' });
-    const situation = approvalSituation({ ...base, status: 'APPROVED', expiresAt: '2026-11-16T10:00:00.000Z', history: [requested, approvedEvent, denied] });
+  it('approvata ma negata alla rivalutazione per l’arresto di emergenza: dalla rivalutazione dell’API, con la regola e il rimedio', () => {
+    const situation = approvalSituation({ ...approved, lastEvaluation: evaluation() });
     expect(situation.key).toBe('approved-denied');
+    expect(situation.label).toBe('Approvata, non partita');
     expect(situation.ruleCode).toBe('EMERGENCY_STOP');
     expect(situation.text).toMatch(/arresto di emergenza/);
     expect(situation.text).toMatch(/non riparte da sola/);
+    expect(situation.text).toMatch(/Riprova l’esecuzione/);
+    expect(situation.reason).toMatch(/arresto di emergenza/);
     expect(situation.notice).toBe('error');
   });
 
   it('approvata ma negata per permesso mancante', () => {
-    const denied = event('governor_decision', { outcome: 'DENY', ruleCode: 'CAPABILITY_MISSING' });
-    const situation = approvalSituation({ ...base, status: 'APPROVED', history: [requested, approvedEvent, denied] });
+    const situation = approvalSituation({ ...approved, lastEvaluation: evaluation({ ruleCode: 'CAPABILITY_MISSING' }) });
     expect(situation.key).toBe('approved-denied');
     expect(situation.text).toMatch(/non ha il permesso/);
   });
 
   it('approvata ma il worker non aveva il fornitore', () => {
-    const allowed = event('governor_decision', { outcome: 'ALLOW', ruleCode: 'ALLOWED_WITH_APPROVAL' });
-    const missing = event('action_result', { details: { status: 'PROVIDER_NOT_REGISTERED' } });
-    const situation = approvalSituation({ ...base, status: 'APPROVED', history: [requested, approvedEvent, allowed, missing] });
+    const situation = approvalSituation({
+      ...approved,
+      lastEvaluation: evaluation({ outcome: 'ALLOW', ruleCode: 'ALLOWED_WITH_APPROVAL', providerNotRegistered: true }),
+    });
     expect(situation.key).toBe('approved-no-provider');
+    expect(situation.label).toBe('Approvata, non partita');
     expect(situation.text).toMatch(/fornitore non registrato/);
+    expect(situation.reason).toMatch(/fornitore non registrato/);
   });
 
-  it('un rifiuto del Governor prima dell’approvazione non conta', () => {
-    const earlier = event('governor_decision', { outcome: 'DENY', ruleCode: 'APPROVAL_PENDING' });
-    expect(blockedAfterApproval([requested, earlier, approvedEvent])).toBeNull();
-    expect(blockedAfterApproval([requested, earlier])).toBeNull();
+  it('rilanciata dopo il blocco: in coda, finché la rivalutazione nuova non arriva', () => {
+    const blocked = { ...approved, lastEvaluation: evaluation() };
+    const requeued = approvalSituation({ ...blocked, lastRequeuedAt: '2026-11-14T10:06:00.000Z' });
+    expect(requeued.key).toBe('approved-requeued');
+    expect(requeued.text).toMatch(/rivaluta/);
+    expect(requeued.text).toMatch(/arresto di emergenza/);
+    expect(requeued.notice).toBe('info');
+    // rivalutata di nuovo dopo il rilancio e negata ancora: di nuovo «non partita»
+    expect(
+      approvalSituation({ ...blocked, lastEvaluation: evaluation({ at: '2026-11-14T10:07:00.000Z' }), lastRequeuedAt: '2026-11-14T10:06:00.000Z' }).key,
+    ).toBe('approved-denied');
+    // rilanciata prima di qualsiasi rivalutazione
+    expect(approvalSituation({ ...approved, lastRequeuedAt: '2026-11-14T10:06:00.000Z' }).key).toBe('approved-requeued');
+  });
+
+  it('una rivalutazione che consente (azione ormai partita) non è un blocco', () => {
+    expect(approvalSituation({ ...approved, lastEvaluation: evaluation({ outcome: 'ALLOW', ruleCode: 'ALLOWED_WITH_APPROVAL' }) }).key).toBe(
+      'approved-waiting',
+    );
   });
 
   it('approvata ma oltre la scadenza: lo dice l’API (expiredByTime), non l’interfaccia', () => {
-    const situation = approvalSituation({ ...base, status: 'APPROVED', expiredByTime: true, expiresAt: '2026-11-10T10:00:00.000Z' });
+    const situation = approvalSituation({ ...approved, expiredByTime: true, expiresAt: '2026-11-10T10:00:00.000Z', lastEvaluation: evaluation() });
     expect(situation.key).toBe('approved-past-expiry');
     expect(situation.text).toMatch(/non autorizza più nulla/);
     // Con la stessa data passata ma expiredByTime falso, l'interfaccia non ricalcola.
-    expect(approvalSituation({ ...base, status: 'APPROVED', expiresAt: '2000-01-01T00:00:00.000Z' }).key).toBe('approved-waiting');
+    expect(approvalSituation({ ...approved, expiresAt: '2000-01-01T00:00:00.000Z' }).key).toBe('approved-waiting');
   });
 
-  it('consumata con azione annullata: evidente, mai come un’esecuzione riuscita', () => {
-    const situation = approvalSituation({ ...base, status: 'CONSUMED', ledger: ledger('CANCELLED', "Annullata prima dell'effetto: EMERGENCY_STOP") });
+  it('consumata con azione annullata: evidente, mai come un’esecuzione riuscita; il motivo dalla riga del registro se c’è', () => {
+    const consumed = { ...base, status: 'CONSUMED' as const, ledgerStatus: 'CANCELLED' as const };
+    const situation = approvalSituation({ ...consumed, ledger: { lastError: "Annullata prima dell'effetto: EMERGENCY_STOP" } });
     expect(situation.key).toBe('consumed-cancelled');
     expect(situation.label).toBe('Usata, azione annullata senza effetto');
     expect(situation.text).toMatch(/NON è stata eseguita/);
     expect(situation.text).toMatch(/EMERGENCY_STOP/);
     expect(situation.tone).not.toBe('success');
     expect(situation.notice).toBe('error');
+    // nell'elenco, senza la riga: stessa situazione e stessa etichetta
+    expect(approvalSituation(consumed)).toMatchObject({ key: 'consumed-cancelled', label: 'Usata, azione annullata senza effetto' });
   });
 
   it('consumata con esito incerto rimanda al registro', () => {
-    for (const status of ['UNKNOWN', 'RECONCILING'] as const) {
-      const situation = approvalSituation({ ...base, status: 'CONSUMED', ledger: ledger(status) });
+    for (const ledgerStatus of ['UNKNOWN', 'RECONCILING'] as const) {
+      const situation = approvalSituation({ ...base, status: 'CONSUMED', ledgerStatus });
       expect(situation.key).toBe('consumed-uncertain');
       expect(situation.tone).toBe('danger');
       expect(situation.seeLedger).toBe(true);
@@ -160,27 +163,34 @@ describe('situazione di una richiesta (solo dai dati dell’API)', () => {
     }
   });
 
-  it('consumata ed eseguita, fallita, in corso', () => {
-    expect(approvalSituation({ ...base, status: 'CONSUMED', ledger: ledger('COMPLETED') })).toMatchObject({ key: 'consumed-completed', tone: 'success' });
-    expect(approvalSituation({ ...base, status: 'CONSUMED', ledger: ledger('FAILED') }).key).toBe('consumed-failed');
-    expect(approvalSituation({ ...base, status: 'CONSUMED', ledger: ledger('EXECUTING') }).key).toBe('consumed-running');
-    expect(approvalSituation({ ...base, status: 'CONSUMED', ledger: null }).key).toBe('consumed-unknown');
+  it('consumata ed eseguita, fallita, in corso, senza riga', () => {
+    expect(approvalSituation({ ...base, status: 'CONSUMED', ledgerStatus: 'COMPLETED' })).toMatchObject({
+      key: 'consumed-completed',
+      label: 'Usata, azione eseguita',
+      tone: 'success',
+    });
+    expect(approvalSituation({ ...base, status: 'CONSUMED', ledgerStatus: 'FAILED' }).key).toBe('consumed-failed');
+    expect(approvalSituation({ ...base, status: 'CONSUMED', ledgerStatus: 'EXECUTING' }).key).toBe('consumed-running');
+    expect(approvalSituation({ ...base, status: 'CONSUMED', ledgerStatus: 'PENDING' }).key).toBe('consumed-running');
+    expect(approvalSituation({ ...base, status: 'CONSUMED', ledgerStatus: null }).key).toBe('consumed-unknown');
   });
 });
 
-describe('elenco', () => {
-  it('per un consenso usato non si finge di conoscere l’esito', () => {
-    expect(approvalListState({ status: 'CONSUMED', expiredByTime: false }).label).toBe('Usata: esito nella scheda');
-    expect(approvalListState({ status: 'APPROVED', expiredByTime: false }).label).toBe('Approvata, non ancora usata');
-    expect(approvalListState({ status: 'APPROVED', expiredByTime: true }).label).toBe('Approvata, oltre la scadenza');
-    expect(approvalListState({ status: 'PENDING', expiredByTime: false }).label).toBe('In attesa');
-  });
-
+describe('azioni sulla richiesta', () => {
   it('revoca solo di un consenso dato, non usato e non oltre la scadenza', () => {
     expect(canRevoke({ status: 'APPROVED', expiredByTime: false })).toBe(true);
     expect(canRevoke({ status: 'APPROVED', expiredByTime: true })).toBe(false);
     for (const status of ['PENDING', 'REJECTED', 'EXPIRED', 'REVOKED', 'CONSUMED'] as const) {
       expect(canRevoke({ status, expiredByTime: false }), status).toBe(false);
+    }
+  });
+
+  it('«Riprova l’esecuzione» solo per un consenso dato, non scaduto e senza riga nel registro', () => {
+    expect(canRequeue({ status: 'APPROVED', expiredByTime: false, ledgerStatus: null })).toBe(true);
+    expect(canRequeue({ status: 'APPROVED', expiredByTime: true, ledgerStatus: null })).toBe(false);
+    expect(canRequeue({ status: 'APPROVED', expiredByTime: false, ledgerStatus: 'COMPLETED' })).toBe(false);
+    for (const status of ['PENDING', 'REJECTED', 'EXPIRED', 'REVOKED', 'CONSUMED'] as const) {
+      expect(canRequeue({ status, expiredByTime: false, ledgerStatus: null }), status).toBe(false);
     }
   });
 
@@ -192,6 +202,16 @@ describe('elenco', () => {
   });
 });
 
+describe('audit: rimando alla richiesta di consenso', () => {
+  const id = '33333333-3333-4333-8333-333333333333';
+  it('dal consenso collegato che l’API espone; in mancanza, dal dettaglio della decisione; mai un valore malformato', () => {
+    expect(auditApprovalId(event('approval_approved', { approvalId: id }))).toBe(id);
+    expect(auditApprovalId(event('governor_decision', { details: { approvalId: id } }))).toBe(id);
+    expect(auditApprovalId(event('governor_decision', { details: { approvalId: '../../impostazioni' } }))).toBeNull();
+    expect(auditApprovalId(event('policy_changed'))).toBeNull();
+  });
+});
+
 describe('esito dopo decisione o revoca', () => {
   it('solo i valori noti: nessun testo dall’indirizzo', () => {
     expect(readApprovalOutcome('approvata')).toBe('approvata');
@@ -200,6 +220,16 @@ describe('esito dopo decisione o revoca', () => {
     expect(readApprovalOutcome('toString')).toBeNull();
     expect(readApprovalOutcome(undefined)).toBeNull();
     expect(APPROVAL_OUTCOMES.approvata.text).toMatch(/non è ancora eseguita/);
+  });
+
+  it('rilancio: esito accodato (non eseguito) e rifiuto dell’API in parole', () => {
+    expect(readApprovalOutcome('rilanciata')).toBe('rilanciata');
+    expect(APPROVAL_OUTCOMES.rilanciata.tone).toBe('success');
+    expect(APPROVAL_OUTCOMES.rilanciata.text).toMatch(/non è ancora eseguita/);
+    expect(APPROVAL_OUTCOMES.rilanciata.text).toMatch(/rivaluta/);
+    expect(conflictOutcome('APPROVAL_NOT_REQUEUEABLE')).toBe('non-rilanciabile');
+    expect(APPROVAL_OUTCOMES['non-rilanciabile'].tone).toBe('error');
+    expect(APPROVAL_OUTCOMES['non-rilanciabile'].text).toMatch(/non è stato registrato/);
   });
 
   it('i 409 dell’API diventano un esito in parole; altri codici restano errori del modulo', () => {

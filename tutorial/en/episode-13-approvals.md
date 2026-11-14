@@ -86,6 +86,37 @@ Verification: typecheck, build and tests; then try it in the browser on free por
 requests created with the fake provider. Report the real outcome and what you could not try.
 ```
 
+### Prompt 3 — Restarting a blocked action and saying everything in the list
+
+Origin: limits reported by the two agents when delivering Prompts 1 and 2 and decided by the owner ("Yes, do them").
+Run by an agent on the Opus 5.5 model.
+
+```text
+Close two limits of the approval engine and one sentence that is no longer true.
+
+Context: an approved consent whose action is denied on re-evaluation (emergency stop, permission removed, provider not
+registered) stays approved and stuck until it expires: nothing restarts it, not even once the cause has been removed.
+And the list of consents does not say whether a consumed consent produced a cancelled action, nor whether an approved
+consent got blocked: you only find out by opening the detail.
+
+What to do:
+1. Restart: the owner can queue again the execution of a consent that is approved, not expired and not consumed. It
+   is not a new approval and does not change the consent: it queues the same job, and the Governor evaluates again as
+   always. The audit records who asked and when. With an expired, revoked or consumed consent: a clear refusal.
+2. List: for each consent the API reports the status of the action in the ledger, if there is one, and the outcome of
+   the last re-evaluation after approval. The interface shows them in the list with the same words as the detail, and
+   the detail shows "Retry execution" only when it makes sense.
+3. Audit: consent events link back to the request.
+4. In the Settings page the sentence saying Gmail and Calendar "neither receive nor send anything" is no longer true:
+   fix it with the real state.
+
+Constraints: tests before code; the restart can never execute an action without going through the Governor, nor
+consume twice; fake provider only; no data in the development database.
+
+Verification: typecheck, build, tests and database tests; try in the browser the restart after an emergency stop has
+been lifted. Report the real outcome.
+```
+
 ## Outline
 
 | Time | What to show | Point to make |
@@ -157,7 +188,11 @@ What an agent writes is data: it never becomes a page, a link, a command.
 
 **Closing (9:20–10:00)**
 
-What is missing, because it has to be said. Today the page is empty: no real feature asks for consent. An action
-that was approved and then blocked has no command to start again. And the Telegram notification is not there yet.
+One last thing, born from the delivery. An action that was approved and then blocked stayed stuck until it expired.
+The third prompt adds "Retry execution": it is not a new consent, it queues the same job again, and the Governor
+decides again. I try it: I approve with the emergency stop on, it does not start; I lift the stop, retry, executed.
+
+What is missing, because it has to be said. Today the page is empty: no real feature asks for consent. And the
+Telegram notification is not there yet.
 
 The engine exists, with its tests. The first real case will come with sending emails. See you next time.

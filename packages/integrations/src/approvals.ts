@@ -101,7 +101,14 @@ export async function approvedActionRequest(db: Executor, organizationId: string
 /** Riga d'audit di un passaggio del consenso. */
 export function approvalAudit(
   row: ApprovalRow,
-  kind: 'approval_requested' | 'approval_approved' | 'approval_rejected' | 'approval_revoked' | 'approval_consumed' | 'approval_expired',
+  kind:
+    | 'approval_requested'
+    | 'approval_approved'
+    | 'approval_rejected'
+    | 'approval_revoked'
+    | 'approval_consumed'
+    | 'approval_expired'
+    | 'approval_requeued',
   actor: { kind: 'owner'; userId: string } | { kind: 'agent'; agentKey: string } | { kind: 'system' },
   reason: string,
   details: JsonObject = {},
@@ -333,6 +340,51 @@ export async function revokeApproval(
     if (!updated) throw new GovernanceError('APPROVAL_VERSION_CONFLICT', 'Il consenso è cambiato nel frattempo: rileggilo.');
     await writeAudit(tx, approvalAudit(updated, 'approval_revoked', { kind: 'owner', userId: input.userId }, reason));
     return updated;
+  });
+}
+
+const REQUEUE_STATE_TEXT: Record<string, string> = {
+  PENDING: 'La richiesta è ancora in attesa della tua decisione: si rilancia solo un consenso dato.',
+  REJECTED: 'La richiesta è stata rifiutata: non si rilancia.',
+  REVOKED: 'Il consenso è stato revocato: non autorizza più nulla e non si rilancia.',
+  EXPIRED: 'Il consenso è scaduto: non autorizza più nulla e non si rilancia.',
+  CONSUMED: "Il consenso è già stato usato: l'esito dell'azione è nel registro e non si rilancia.",
+};
+
+/**
+ * Rilancio dell'esecuzione di un consenso dato, chiesto dal proprietario sulla versione letta: ammesso solo se il
+ * consenso è APPROVED, non oltre la scadenza e senza prenotazione nel ledger. Non è una nuova approvazione e il
+ * consenso non cambia (stato, versione, scadenza, decisione): nella stessa transazione, con il lock della riga, si
+ * scrive l'evento `approval_requeued` con l'utente e si accoda lo stesso lavoro dell'approvazione (`enqueue`). Il
+ * worker ricostruisce l'azione dalla richiesta salvata e il Governor la rivaluta come sempre: se la causa del blocco
+ * c'è ancora l'azione è di nuovo negata e nulla si consuma. Rilanci ripetuti o concorrenti accodano più lavori, ma il
+ * Gateway prenota e consuma una volta sola (consenso bloccato e indice unico del ledger).
+ */
+export async function requeueApproval(
+  db: Database,
+  input: { organizationId: string; userId: string; approvalId: string; expectedVersion: number; now: Date },
+  enqueue: EnqueueApproved,
+): Promise<ApprovalRow> {
+  return db.transaction(async (tx) => {
+    const { row, ledgerId } = await lockedForOwner(tx, input.organizationId, input.approvalId, input.expectedVersion);
+    if (row.status !== 'APPROVED') {
+      throw new GovernanceError('APPROVAL_NOT_REQUEUEABLE', REQUEUE_STATE_TEXT[row.status] ?? `Il consenso è ${row.status}: non si rilancia.`);
+    }
+    if (approvalTimeExpired({ expiresAt: iso(row.expiresAt) }, input.now)) {
+      throw new GovernanceError('APPROVAL_NOT_REQUEUEABLE', 'Il consenso è oltre la scadenza: non autorizza più nulla e non si rilancia.');
+    }
+    if (ledgerId !== null) {
+      // Non dovrebbe accadere (la prenotazione consuma il consenso nella stessa transazione): si rifiuta comunque.
+      throw new GovernanceError('APPROVAL_NOT_REQUEUEABLE', "Il consenso ha già una prenotazione nel registro: l'azione è partita.");
+    }
+    await writeAudit(
+      tx,
+      approvalAudit(row, 'approval_requeued', { kind: 'owner', userId: input.userId }, 'Esecuzione rilanciata dal proprietario', {
+        expiresAt: iso(row.expiresAt),
+      }),
+    );
+    await enqueue(tx, { organizationId: row.organizationId, approvalId: row.id });
+    return row;
   });
 }
 

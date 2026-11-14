@@ -366,8 +366,8 @@ il tetto di cinque decisioni al giorno (parametro proposto, non approvato).
 Scelte tecniche alla consegna (migrazione 0012), da confermare con il proprietario:
 
 - Un consenso approvato la cui azione viene negata alla rivalutazione (arresto di emergenza, permesso tolto, fornitore
-  non registrato) resta approvato e non consumato; nulla lo fa ripartire, nemmeno quando la causa viene tolta, e allo
-  scadere delle 48 ore scade. Manca un comando per riaccodarlo.
+  non registrato) resta approvato e non consumato; da solo non riparte, e allo scadere delle 48 ore scade. Tolta la
+  causa, il proprietario può rilanciarne l'esecuzione (`POST /approvals/{id}/requeue`, migrazione 0013, vedi sotto).
 - La riconsegna di un lavoro dopo le 48 ore è negata; il risultato già registrato non cambia e un'azione incerta non
   diventa eseguibile. La riconciliazione con prova funziona anche dopo, perché non passa dal Governor.
 - Le 48 ore sono scritte due volte: costante nel Governor e vincolo nel database. Cambiarle richiede una migrazione.
@@ -375,10 +375,24 @@ Scelte tecniche alla consegna (migrazione 0012), da confermare con il proprietar
 - Motivi di rifiuto e revoca fino a 1000 caratteri; il motivo dell'approvazione è facoltativo.
 
 Limiti noti: nessun fornitore L2 reale esiste, quindi un consenso vero oggi finirebbe in «fornitore non registrato»;
-l'elenco dei consensi non porta lo stato dell'azione nel registro né l'esito della rivalutazione (si leggono solo
-dalla scheda); gli eventi di audit dei consensi non rimandano alla richiesta; il contenuto arriva con le chiavi
-nell'ordine del database, non in quello scritto dall'agente; la pagina vuota e la copia dell'impronta non sono state
-provate nel browser.
+il contenuto arriva con le chiavi nell'ordine del database, non in quello scritto dall'agente; la copia dell'impronta
+non è stata provata nel browser.
+
+Rilancio dell'esecuzione ed elenco completo (Prompt 3 della puntata 13), scelte tecniche da confermare:
+
+- `POST /approvals/{id}/requeue` con `{expectedVersion}`: ammesso solo su un consenso `APPROVED`, non oltre la
+  scadenza e senza riga nel ledger; altrimenti 409 `APPROVAL_NOT_REQUEUEABLE` (versione diversa 409
+  `APPROVAL_VERSION_CONFLICT`, altra azienda 404). Non è una nuova approvazione: stato, versione e scadenza non
+  cambiano; nella stessa transazione, con il lock della riga, si scrive l'evento `approval_requeued` (nuovo tipo
+  dell'audit, solo del proprietario, migrazione 0013) e si accoda lo stesso lavoro `approval-execution`. Il Governor
+  rivaluta come sempre. Rilanci ripetuti o concorrenti accodano più lavori, tutti ammessi: un solo effetto e un solo
+  consumo li garantiscono il lock del consenso e l'indice unico del ledger (provato con lavori in parallelo).
+- L'elenco porta `ledgerStatus`, `lastEvaluation` (ultima decisione del Governor dopo l'ultima approvazione, con
+  `providerNotRegistered` se l'esito subito dopo è «fornitore non registrato») e `lastRequeuedAt`, letti dall'audit
+  con una sola lettura per pagina. «Dopo» si misura sull'ora dell'audit (`clock_timestamp()` del database), non
+  sull'orologio dell'API. L'interfaccia confronta solo le due date per dire «rilanciata, in coda» finché non arriva
+  una rivalutazione nuova.
+- `AuditEventResponse` espone `approvalId`; l'audit rimanda alla richiesta.
 
 ## Stato al 12 novembre 2026
 

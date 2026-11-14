@@ -16,6 +16,7 @@ export type GovernanceErrorCode =
   | 'APPROVAL_VERSION_CONFLICT'
   | 'APPROVAL_HASH_MISMATCH'
   | 'APPROVAL_STATE_CONFLICT'
+  | 'APPROVAL_NOT_REQUEUEABLE'
   | 'APPROVAL_REASON_REQUIRED';
 
 export class GovernanceError extends Error {

@@ -1,13 +1,15 @@
 // Consensi del proprietario sulle azioni L2 visti dall'interfaccia: stati in parole, situazione della richiesta
-// (approvata non vuol dire eseguita), esiti di decisione e revoca, filtri dell'elenco. Qui non si decide e non si
-// ricalcola nulla: stato, scadenza superata (`expiredByTime`), storia e riga del registro arrivano dall'API, che
-// applica le regole del Governor. L'interfaccia sceglie solo come dirlo. Provato in approval-labels.test.ts.
+// (approvata non vuol dire eseguita), esiti di decisione, revoca e rilancio, filtri dell'elenco. Qui non si decide e
+// non si ricalcola nulla: stato, scadenza superata (`expiredByTime`), stato della riga del registro, ultima
+// rivalutazione e ultimo rilancio arrivano dall'API, che applica le regole del Governor. L'interfaccia sceglie solo
+// come dirlo. Provato in approval-labels.test.ts.
 import {
   APPROVAL_STATUSES,
-  type ApprovalDetailResponse,
   type ApprovalResponse,
   type ApprovalStatusValue,
   type AuditEventResponse,
+  type LedgerEntryResponse,
+  type LedgerStatus,
 } from '@iconweave/contracts';
 import type { Label } from './crm-labels';
 import { formatDateTime } from './format';
@@ -49,6 +51,7 @@ export const APPROVAL_STATUS_OPTIONS = APPROVAL_STATUSES.map((status) => ({ valu
 export type ApprovalSituationKey =
   | 'pending'
   | 'approved-waiting'
+  | 'approved-requeued'
   | 'approved-past-expiry'
   | 'approved-denied'
   | 'approved-no-provider'
@@ -68,6 +71,8 @@ export interface ApprovalSituation extends Label {
   text: string;
   /** Tono dell'avviso: `error` per ciò che va guardato (esito incerto, azione annullata, negata alla rivalutazione). */
   notice: 'info' | 'error' | 'success';
+  /** Perché non è partita, in breve, per la riga dell'elenco (solo quando l'azione è stata bloccata). */
+  reason?: string;
   /** Codice della regola che ha negato l'azione alla rivalutazione, se c'è. */
   ruleCode?: string;
   /** Vero se l'esito si legge nel registro delle azioni (rimando alla riga). */
@@ -76,37 +81,43 @@ export interface ApprovalSituation extends Label {
 
 const until = (expiresAt: string | null): string => (expiresAt === null ? '' : ` fino al ${formatDateTime(expiresAt)}`);
 
-/** Eventi della storia dopo l'ultima approvazione (la storia arriva dall'API dal più vecchio). */
-function afterApproval(history: readonly AuditEventResponse[]): AuditEventResponse[] {
-  let index = -1;
-  history.forEach((event, i) => {
-    if (event.kind === 'approval_approved') index = i;
-  });
-  return index === -1 ? [] : history.slice(index + 1);
-}
-
 /**
- * Perché un consenso dato non ha fatto partire l'azione, se la storia lo dice: il Governor l'ha negata alla
- * rivalutazione (arresto di emergenza, permesso mancante o sospeso…), oppure il worker non ha il fornitore
- * dell'operazione. Si legge l'ultimo evento di questo tipo dopo l'approvazione; nient'altro si deduce.
+ * Dati dell'API da cui si ricava la situazione: gli stessi nell'elenco e nella scheda. La scheda aggiunge la riga del
+ * registro, solo per dire il motivo di un annullamento.
  */
-export function blockedAfterApproval(
-  history: readonly AuditEventResponse[],
-): { kind: 'denied'; ruleCode: string | null; at: string } | { kind: 'no-provider'; at: string } | null {
-  const events = afterApproval(history);
-  for (let i = events.length - 1; i >= 0; i -= 1) {
-    const event = events[i] as AuditEventResponse;
-    if (event.kind === 'action_result' && event.details.status === 'PROVIDER_NOT_REGISTERED') return { kind: 'no-provider', at: event.createdAt };
-    if (event.kind === 'governor_decision' && event.outcome === 'DENY') return { kind: 'denied', ruleCode: event.ruleCode, at: event.createdAt };
+export type SituationInput = Pick<
+  ApprovalResponse,
+  'status' | 'expiredByTime' | 'expiresAt' | 'ledgerStatus' | 'lastEvaluation' | 'lastRequeuedAt'
+> & { ledger?: Pick<LedgerEntryResponse, 'lastError'> | null };
+
+type Evaluation = NonNullable<ApprovalResponse['lastEvaluation']>;
+
+/** Perché la rivalutazione ha fermato l'azione: negata dal Governor, oppure consentita ma senza fornitore nel worker. */
+function blockReason(evaluation: Evaluation | null): { kind: 'denied' | 'no-provider'; short: string; text: string } | null {
+  if (evaluation === null) return null;
+  if (evaluation.outcome === 'DENY') {
+    const rule = ruleText(evaluation.ruleCode) ?? 'Regola non indicata.';
+    return { kind: 'denied', short: rule, text: `il ${formatDateTime(evaluation.at)} il Governor l'ha rivalutata e l'ha negata. ${rule}` };
+  }
+  if (evaluation.providerNotRegistered) {
+    return {
+      kind: 'no-provider',
+      short: 'Il worker non aveva il collegamento con il servizio esterno (fornitore non registrato).',
+      text: `il ${formatDateTime(evaluation.at)} il worker non aveva il collegamento con il servizio esterno di questa operazione (fornitore non registrato).`,
+    };
   }
   return null;
 }
 
-type SituationInput = Pick<ApprovalDetailResponse, 'status' | 'expiredByTime' | 'expiresAt' | 'history' | 'ledger'>;
+/** Il rilancio è più recente dell'ultima rivalutazione (o non c'è ancora stata): il lavoro aspetta il worker. */
+const requeuedSinceEvaluation = (approval: SituationInput): boolean =>
+  approval.lastRequeuedAt !== null &&
+  (approval.lastEvaluation === null || Date.parse(approval.lastRequeuedAt) > Date.parse(approval.lastEvaluation.at));
 
 /**
- * Situazione della richiesta, dai soli dati dell'API: stato registrato, `expiredByTime`, storia, riga del registro.
- * In particolare: approvata non vuol dire eseguita; un consenso usato con l'azione annullata non è un'esecuzione.
+ * Situazione della richiesta, dai soli dati dell'API: stato registrato, `expiredByTime`, stato della riga del
+ * registro, ultima rivalutazione e ultimo rilancio. Una sola funzione per elenco e scheda. In particolare: approvata
+ * non vuol dire eseguita; un consenso usato con l'azione annullata non è un'esecuzione.
  */
 export function approvalSituation(approval: SituationInput): ApprovalSituation {
   switch (approval.status) {
@@ -128,25 +139,26 @@ export function approvalSituation(approval: SituationInput): ApprovalSituation {
           text: `Il consenso era valido${until(approval.expiresAt)} e non è stato usato: non autorizza più nulla, anche se non è ancora segnato come scaduto. Non si riusa.`,
         };
       }
-      const blocked = blockedAfterApproval(approval.history);
-      if (blocked?.kind === 'no-provider') {
+      const blocked = blockReason(approval.lastEvaluation);
+      if (requeuedSinceEvaluation(approval) && approval.lastRequeuedAt !== null) {
         return {
-          key: 'approved-no-provider',
-          label: 'Approvata, non partita',
-          tone: 'orange',
-          notice: 'error',
-          text: `Approvata ma non partita: il ${formatDateTime(blocked.at)} il worker non aveva il collegamento con il servizio esterno di questa operazione (fornitore non registrato). Il consenso non è stato usato e vale${until(approval.expiresAt)}; il lavoro in coda si è chiuso e l'azione non riparte da sola.`,
+          key: 'approved-requeued',
+          label: 'Approvata, rilanciata',
+          tone: 'accent',
+          notice: 'info',
+          text: `Il ${formatDateTime(approval.lastRequeuedAt)} hai chiesto di riprovare l'esecuzione: il lavoro è in coda e il worker la riprenderà. Il Governor la rivaluta con la policy, i permessi e l'arresto di emergenza del momento: se il motivo del blocco c'è ancora, non partirà.${blocked ? ` Prima del rilancio: ${blocked.text}` : ''} Il consenso vale${until(approval.expiresAt)}, una volta sola.`,
         };
       }
-      if (blocked?.kind === 'denied') {
-        const reason = ruleText(blocked.ruleCode) ?? 'regola non indicata';
+      if (blocked) {
+        const remedy = `Il consenso non è stato usato e vale${until(approval.expiresAt)}; il lavoro in coda si è chiuso e l'azione non riparte da sola: tolta la causa, puoi usare «Riprova l’esecuzione».`;
         return {
-          key: 'approved-denied',
+          key: blocked.kind === 'denied' ? 'approved-denied' : 'approved-no-provider',
           label: 'Approvata, non partita',
           tone: 'orange',
           notice: 'error',
-          ...(blocked.ruleCode === null ? {} : { ruleCode: blocked.ruleCode }),
-          text: `Approvata ma non partita: il ${formatDateTime(blocked.at)} il Governor l'ha rivalutata e l'ha negata. ${reason} Il consenso non è stato usato e vale${until(approval.expiresAt)}; il lavoro in coda si è chiuso e l'azione non riparte da sola, nemmeno quando la causa viene tolta.`,
+          reason: blocked.short,
+          ...(blocked.kind === 'denied' && approval.lastEvaluation?.ruleCode ? { ruleCode: approval.lastEvaluation.ruleCode } : {}),
+          text: `Approvata ma non partita: ${blocked.text} ${remedy}`,
         };
       }
       return {
@@ -164,13 +176,13 @@ export function approvalSituation(approval: SituationInput): ApprovalSituation {
     case 'REVOKED':
       return { key: 'revoked', label: 'Revocata', tone: 'neutral', notice: 'info', text: APPROVAL_STATUS.REVOKED.text };
     case 'CONSUMED':
-      return consumedSituation(approval.ledger);
+      return consumedSituation(approval.ledgerStatus, approval.ledger?.lastError ?? null);
   }
 }
 
-function consumedSituation(ledger: ApprovalDetailResponse['ledger']): ApprovalSituation {
+function consumedSituation(status: LedgerStatus | null, lastError: string | null): ApprovalSituation {
   const base = { seeLedger: true } as const;
-  if (ledger === null) {
+  if (status === null) {
     return {
       ...base,
       key: 'consumed-unknown',
@@ -181,7 +193,7 @@ function consumedSituation(ledger: ApprovalDetailResponse['ledger']): ApprovalSi
       text: "Il consenso risulta usato ma l'API non ha restituito la riga del registro: l'esito dell'azione qui non si conosce.",
     };
   }
-  switch (ledger.status) {
+  switch (status) {
     case 'COMPLETED':
       return {
         ...base,
@@ -198,17 +210,17 @@ function consumedSituation(ledger: ApprovalDetailResponse['ledger']): ApprovalSi
         label: 'Usata, azione annullata senza effetto',
         tone: 'orange',
         notice: 'error',
-        text: `Attenzione: l'azione NON è stata eseguita. Il consenso è stato usato per la prenotazione, ma la prenotazione è stata annullata prima di partire, senza alcun effetto${ledger.lastError ? ` (${ledger.lastError})` : ''}. Il consenso non si riusa: per riprovare serve una nuova richiesta.`,
+        text: `Attenzione: l'azione NON è stata eseguita. Il consenso è stato usato per la prenotazione, ma la prenotazione è stata annullata prima di partire, senza alcun effetto${lastError ? ` (${lastError})` : ''}. Il consenso non si riusa: per riprovare serve una nuova richiesta.`,
       };
     case 'UNKNOWN':
     case 'RECONCILING':
       return {
         ...base,
         key: 'consumed-uncertain',
-        label: `Usata, ${LEDGER_STATUS[ledger.status].label.toLowerCase()}`,
+        label: `Usata, ${LEDGER_STATUS[status].label.toLowerCase()}`,
         tone: 'danger',
         notice: 'error',
-        text: `Consenso usato, esito dell'azione da chiarire. ${LEDGER_STATUS[ledger.status].text}`,
+        text: `Consenso usato, esito dell'azione da chiarire. ${LEDGER_STATUS[status].text}`,
       };
     case 'FAILED':
       return {
@@ -227,33 +239,38 @@ function consumedSituation(ledger: ApprovalDetailResponse['ledger']): ApprovalSi
         label: 'Usata, azione in corso',
         tone: 'medium',
         notice: 'info',
-        text: `Consenso usato, azione non ancora conclusa. ${LEDGER_STATUS[ledger.status].text}`,
+        text: `Consenso usato, azione non ancora conclusa. ${LEDGER_STATUS[status].text}`,
       };
   }
-}
-
-/**
- * Stato di una riga dell'elenco. L'elenco dell'API non porta lo stato della riga del registro: per un consenso usato
- * l'esito si legge solo nella scheda, e qui non si fa finta di saperlo.
- */
-export function approvalListState(approval: Pick<ApprovalResponse, 'status' | 'expiredByTime'>): Label {
-  if (approval.status === 'APPROVED') {
-    return approval.expiredByTime
-      ? { label: 'Approvata, oltre la scadenza', tone: 'neutral' }
-      : { label: 'Approvata, non ancora usata', tone: 'accent' };
-  }
-  if (approval.status === 'CONSUMED') return { label: 'Usata: esito nella scheda', tone: 'neutral' };
-  return { label: APPROVAL_STATUS[approval.status].label, tone: APPROVAL_STATUS[approval.status].tone };
 }
 
 /** Si può ancora revocare (stato dall'API, scadenza dall'API): consenso dato, non usato, non oltre la scadenza. */
 export const canRevoke = (approval: Pick<ApprovalResponse, 'status' | 'expiredByTime'>): boolean =>
   approval.status === 'APPROVED' && !approval.expiredByTime;
 
+/**
+ * Si può rilanciare l'esecuzione (le stesse condizioni che controlla l'API): consenso dato, non oltre la scadenza,
+ * senza riga nel registro. L'API ricontrolla tutto e risponde 409 se nel frattempo è cambiato qualcosa.
+ */
+export const canRequeue = (approval: Pick<ApprovalResponse, 'status' | 'expiredByTime' | 'ledgerStatus'>): boolean =>
+  approval.status === 'APPROVED' && !approval.expiredByTime && approval.ledgerStatus === null;
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Richiesta di consenso a cui rimanda un evento dell'audit: il consenso collegato che l'API espone e, per gli eventi
+ * scritti prima che l'audit lo collegasse, l'identificativo nel dettaglio della decisione. Solo identificativi validi.
+ */
+export function auditApprovalId(event: Pick<AuditEventResponse, 'approvalId' | 'details'>): string | null {
+  if (event.approvalId !== null && UUID.test(event.approvalId)) return event.approvalId;
+  const fromDetails = event.details.approvalId;
+  return typeof fromDetails === 'string' && UUID.test(fromDetails) ? fromDetails : null;
+}
+
 // ——— Esito di decisione e revoca, nell'indirizzo della scheda ———
 
 /**
- * Dopo una decisione o una revoca la scheda si ricarica con i dati nuovi e dice l'esito con `?esito=…`. Solo valori
+ * Dopo una decisione, una revoca o un rilancio la scheda si ricarica con i dati nuovi e dice l'esito con `?esito=…`. Solo valori
  * di questo elenco: nessun testo arriva dall'indirizzo.
  */
 export const APPROVAL_OUTCOMES = {
@@ -275,6 +292,14 @@ export const APPROVAL_OUTCOMES = {
     tone: 'error',
     text: 'La richiesta non è più in uno stato in cui si può decidere o revocare: la tua scelta non è stata registrata. La scheda mostra ora lo stato aggiornato.',
   },
+  rilanciata: {
+    tone: 'success',
+    text: "Esecuzione rilanciata: il lavoro è di nuovo in coda. L'azione non è ancora eseguita: il worker la riprende e il Governor la rivaluta; se il motivo del blocco c'è ancora, non partirà. Il consenso non è cambiato.",
+  },
+  'non-rilanciabile': {
+    tone: 'error',
+    text: 'Il consenso non si può più rilanciare (usato, revocato, scaduto o oltre la scadenza): il rilancio non è stato registrato. La scheda mostra ora lo stato aggiornato.',
+  },
 } as const satisfies Record<string, { tone: 'success' | 'error'; text: string }>;
 
 export type ApprovalOutcome = keyof typeof APPROVAL_OUTCOMES;
@@ -293,6 +318,8 @@ export function conflictOutcome(code: string | undefined): ApprovalOutcome | nul
       return 'impronta';
     case 'APPROVAL_STATE_CONFLICT':
       return 'non-decidibile';
+    case 'APPROVAL_NOT_REQUEUEABLE':
+      return 'non-rilanciabile';
     default:
       return null;
   }

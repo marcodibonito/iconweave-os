@@ -85,6 +85,37 @@ Verifica: typecheck, build e prove; poi prova nel browser su porte libere con un
 create con il fornitore finto. Riferisci l'esito reale e cosa non hai potuto provare.
 ```
 
+### Prompt 3 — Far ripartire un'azione bloccata e dire tutto nell'elenco
+
+Origine: limiti segnalati dai due agenti alla consegna dei Prompt 1 e 2 e decisi dal proprietario ("Sì, falle").
+Eseguito da un agente con il modello Opus 5.5.
+
+```text
+Chiudi due limiti del motore delle approvazioni e una frase non più vera.
+
+Contesto: un consenso approvato la cui azione viene negata alla rivalutazione (arresto di emergenza, permesso tolto,
+fornitore non registrato) resta approvato e fermo fino alla scadenza: nulla lo fa ripartire, nemmeno quando la causa è
+stata tolta. E l'elenco dei consensi non dice se un consenso usato ha prodotto un'azione annullata, né se un consenso
+approvato è rimasto bloccato: si capisce solo aprendo la scheda.
+
+Cosa fare:
+1. Rilancio: il proprietario può riaccodare l'esecuzione di un consenso approvato, non scaduto e non usato. Non è una
+   nuova approvazione e non cambia il consenso: accoda lo stesso lavoro, e il Governor rivaluta come sempre. Resta
+   nell'audit chi l'ha chiesto e quando. Con il consenso scaduto, revocato o usato: rifiuto chiaro.
+2. Elenco: per ogni consenso l'API riporta lo stato dell'azione nel registro, se c'è, e l'esito dell'ultima
+   rivalutazione dopo l'approvazione. L'interfaccia li mostra nell'elenco con le stesse parole della scheda, e nella
+   scheda compare «Riprova l'esecuzione» solo quando ha senso.
+3. Audit: gli eventi dei consensi rimandano alla richiesta.
+4. Nella pagina Impostazioni la frase su Gmail e Calendar che «non ricevono né inviano nulla» non è più vera:
+   correggila con lo stato reale.
+
+Vincoli: prove prima del codice; il rilancio non può mai eseguire un'azione senza passare dal Governor né consumare
+due volte; solo il fornitore finto; nessun dato nel database di sviluppo.
+
+Verifica: typecheck, build, prove e prove su database; prova nel browser del rilancio dopo un arresto di emergenza
+tolto. Riferisci l'esito reale.
+```
+
 ## Scaletta
 
 | Tempo | Cosa mostrare | Punto da dire |
@@ -156,7 +187,11 @@ per lettera. Quello che scrive un agente è un dato: non diventa mai una pagina,
 
 **Chiusura (9:20–10:00)**
 
-Cosa manca, perché va detto. Oggi la pagina è vuota: nessuna funzione vera chiede un consenso. Un'azione approvata e
-poi bloccata non ha un comando per ripartire. E l'avviso su Telegram non c'è ancora.
+Un'ultima cosa, nata dalla consegna. Un'azione approvata e poi bloccata restava ferma fino alla scadenza. Il terzo
+prompt aggiunge "Riprova l'esecuzione": non è un nuovo consenso, riaccoda lo stesso lavoro, e il Governor decide di
+nuovo. Lo provo: approvo con l'arresto attivo, non parte; tolgo l'arresto, rilancio, eseguita.
+
+Cosa manca, perché va detto. Oggi la pagina è vuota: nessuna funzione vera chiede un consenso. E l'avviso su Telegram
+non c'è ancora.
 
 Il motore c'è, con le sue prove. Il primo caso reale arriverà con l'invio delle email. Ci vediamo alla prossima.

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { idSchema, listQueryShape, optionalField, requiredText } from './common.js';
-import type { AuditEventResponse, LedgerEntryResponse } from './governance.js';
+import type { AuditEventResponse, DecisionOutcome, LedgerEntryResponse, LedgerStatus } from './governance.js';
 
 // ---------------------------------------------------------------------------------------------------------------
 // Motore delle approvazioni: il consenso del proprietario su un'azione L2, sul payload esatto (hash), una sola volta,
@@ -52,6 +52,14 @@ export const approvalRevokeSchema = z.strictObject({ expectedVersion: versionSch
 export type ApprovalRevokeRequest = z.output<typeof approvalRevokeSchema>;
 export type ApprovalRevokeInput = z.input<typeof approvalRevokeSchema>;
 
+/**
+ * Rilancio dell'esecuzione di un consenso dato, non scaduto e non usato, sulla versione letta. Non è una nuova
+ * approvazione e non cambia il consenso (stato, versione, scadenza): riaccoda lo stesso lavoro e il Governor rivaluta.
+ */
+export const approvalRequeueSchema = z.strictObject({ expectedVersion: versionSchema });
+export type ApprovalRequeueRequest = z.output<typeof approvalRequeueSchema>;
+export type ApprovalRequeueInput = z.input<typeof approvalRequeueSchema>;
+
 // ---------------------------------------------------------------------------------------------------------------
 // Risposte
 // ---------------------------------------------------------------------------------------------------------------
@@ -88,6 +96,22 @@ export interface ApprovalResponse {
   expiredAt: string | null;
   /** Riga del ledger prenotata con il consumo, se c'è. */
   ledgerId: string | null;
+  /** Stato della riga del ledger collegata (null se il consenso non è stato usato). */
+  ledgerStatus: LedgerStatus | null;
+  /**
+   * Ultima valutazione del Governor dopo l'ultima approvazione, letta dall'audit (null se l'azione non è ancora stata
+   * rivalutata). `providerNotRegistered`: consentita ma senza fornitore nel worker, quindi senza prenotazione.
+   */
+  lastEvaluation: ApprovalEvaluation | null;
+  /** Ultimo rilancio dell'esecuzione chiesto dal proprietario (null se mai chiesto). */
+  lastRequeuedAt: string | null;
+}
+
+export interface ApprovalEvaluation {
+  outcome: DecisionOutcome;
+  ruleCode: string | null;
+  at: string;
+  providerNotRegistered: boolean;
 }
 
 export interface ApprovalDetailResponse extends ApprovalResponse {

@@ -5,6 +5,8 @@ import {
   type ApprovalDetailResponse,
   type ApprovalListQuery,
   approvalListQuerySchema,
+  type ApprovalRequeueRequest,
+  approvalRequeueSchema,
   type ApprovalResponse,
   type ApprovalRevokeRequest,
   approvalRevokeSchema,
@@ -62,5 +64,19 @@ export class ApprovalsController {
     @Body({ schema: approvalRevokeSchema }) body: ApprovalRevokeRequest,
   ): Promise<ApprovalDetailResponse> {
     return this.approvals.revoke(owner, id, body);
+  }
+
+  /**
+   * Rilancia l'esecuzione di un consenso dato, non scaduto e non usato, sulla versione letta. Non approva di nuovo e
+   * non cambia il consenso: riaccoda il lavoro e il Governor rivaluta l'azione come sempre.
+   */
+  @Post(':id/requeue')
+  @HttpCode(200)
+  requeue(
+    @CurrentOwner() owner: OwnerContext,
+    @Param('id') id: string,
+    @Body({ schema: approvalRequeueSchema }) body: ApprovalRequeueRequest,
+  ): Promise<ApprovalDetailResponse> {
+    return this.approvals.requeue(owner, id, body);
   }
 }
