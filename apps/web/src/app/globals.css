@@ -683,9 +683,14 @@ form[aria-busy='true'] { cursor: progress; }
  * Barra laterale: fascia verde attaccata al bordo sinistro del pannello, con le estremità curve (concave verso il
  * bordo, convesse verso il contenuto). Le due curve sono maschere SVG riempite dal colore di base; la fascia resta
  * ferma mentre la pagina scorre.
+ * Giunzione: ogni curva entra per --cap-overlap dentro il corpo della fascia. La maschera ha due strati: la curva,
+ * alta esattamente --cap (sagoma invariata), e una striscia piena sul lato che tocca la fascia, alta --cap-overlap
+ * più 1px, che copre anche il bordo dritto della curva sfumato dall'antialiasing. Così con altezze a frazioni di
+ * pixel (zoom, schermi ad alta densità, rem) non resta nessuna fessura da cui si veda il fondo chiaro.
  */
 .sidebar {
   --cap: 6.5rem;
+  --cap-overlap: 2px;
   position: sticky;
   top: calc(var(--cap) + 1rem);
   align-self: start;
@@ -704,13 +709,17 @@ form[aria-busy='true'] { cursor: progress; }
   position: absolute;
   left: 0;
   width: 100%;
-  height: var(--cap);
+  height: calc(var(--cap) + var(--cap-overlap));
   background: var(--base);
-  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath d='M0 0C0 38 100 22 100 100H0Z'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath d='M0 0C0 38 100 22 100 100H0Z'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
+  -webkit-mask:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath d='M0 0C0 38 100 22 100 100H0Z'/%3E%3C/svg%3E") top / 100% var(--cap) no-repeat,
+    linear-gradient(var(--base), var(--base)) bottom / 100% calc(var(--cap-overlap) + 1px) no-repeat;
+  mask:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath d='M0 0C0 38 100 22 100 100H0Z'/%3E%3C/svg%3E") top / 100% var(--cap) no-repeat,
+    linear-gradient(var(--base), var(--base)) bottom / 100% calc(var(--cap-overlap) + 1px) no-repeat;
 }
-.sidebar::before { bottom: 100%; }
-.sidebar::after { top: 100%; transform: scaleY(-1); }
+.sidebar::before { bottom: calc(100% - var(--cap-overlap)); }
+.sidebar::after { top: calc(100% - var(--cap-overlap)); transform: scaleY(-1); }
 
 .sidebar-list {
   display: flex;
