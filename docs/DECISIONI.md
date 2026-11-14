@@ -483,6 +483,21 @@ il lordo come misura di ricavi e costi; l'esclusione dei costi che non passano d
 per cui il margine è parziale; solo gli importi in euro negli aggregati, senza conversioni. C01 (rapporto con
 Finance) resta aperta: il cruscotto legge, non sostituisce la contabilità.
 
+Fatture, ritocchi chiesti dal proprietario lo stesso giorno (da confermare dove indicato): fascia dei mesi sotto le
+schede, per data del documento, con il totale lordo e le note di credito sottratte, rispettando gli altri filtri;
+riga di totale sempre in fondo all'elenco, calcolata dall'API su tutte le pagine; colonna «Imponibile (I.V.A.)» con
+i valori letti da Fatture in Cloud, senza ricavarne uno dall'altro; note di credito mostrate in rosso con il segno
+meno (i dati restano positivi come arrivano). Aperto: una nota di credito abbassa anche il residuo, che può risultare
+negativo; l'alternativa è sottrarla solo dal totale.
+
+Cruscotto, alla consegna: soglie dei segnali come costanti in `packages/core` (valori proposti); meno di cinque rate
+pagate ⇒ tempo medio non mostrato; le rate delle note di credito si sottraggono da crediti e debiti ma non entrano
+nei tempi medi; gli F24 in bozza con importo e scadenza entrano nelle uscite attese; le provvigioni liquidabili
+contano come dovute da oggi; la data di chiusura di una trattativa è il suo ultimo aggiornamento. Limiti: alcuni
+rimandi agli elenchi non filtrano esattamente (per cliente, per intervalli di date) e la pagina lo dice; «da
+incassare» del cruscotto e «residuo» delle fatture seguono regole diverse e possono differire; non provato sui dati
+veri (la lettura in sola lettura chiesta all'agente è stata negata dal sistema dei permessi e non è stata aggirata).
+
 ## Stato al 12 novembre 2026
 
 - **Sviluppo ripartito da zero** (decisione del 12/11/2026): non esiste ancora codice del nuovo progetto. Nessuno

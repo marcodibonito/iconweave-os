@@ -2,8 +2,6 @@
 
 Durata prevista: circa 10 minuti.
 
-Stato: in scrittura. Scaletta e testo completo si scrivono a lavoro concluso.
-
 ## Obiettivo
 
 Alla fine della puntata la pagina delle fatture ha una fascia con i dodici mesi dell'anno: per ogni mese quanti
@@ -132,3 +130,79 @@ Vincoli: rosso da variabile con contrasto misurato; chi usa un lettore di scherm
 
 Verifica: in un mese con una nota di credito, la somma a occhio delle righe deve dare il totale in fondo.
 ```
+
+## Scaletta
+
+| Tempo | Cosa mostrare | Punto da dire |
+| --- | --- | --- |
+| 0:00–0:50 | L'elenco delle fatture com'era, l'immagine di esempio | Una richiesta piccola, con dentro quattro decisioni |
+| 0:50–2:20 | Prompt 1: cosa l'immagine non dice | Quale data, quale importo, e le note di credito |
+| 2:20–3:50 | La fascia: clic su un mese, «Seleziona tutto», cambio anno | Il filtro sta nell'indirizzo della pagina |
+| 3:50–5:00 | La prova che confronta fascia ed elenco | Due numeri che devono essere lo stesso numero |
+| 5:00–6:20 | Prompt 2: il totale in fondo, su più pagine | Chi somma? L'API, su tutto l'insieme |
+| 6:20–7:40 | Prompt 3: imponibile e IVA, la fattura con ritenuta | Si mostra ciò che arriva, non ciò che torna |
+| 7:40–9:00 | Prompt 4: le note di credito in rosso con il meno | Le righe devono dare il totale, a occhio |
+| 9:00–10:00 | Cosa resta da decidere: il residuo negativo | Una regola coerente può dare un numero strano |
+
+## Testo completo
+
+**Apertura (0:00–0:50)**
+
+Ciao, bentornato. Oggi una puntata di ritocchi, tutti sulla stessa pagina: l'elenco delle fatture. Parto da
+un'immagine presa da un altro programma: una fascia con i dodici mesi, e per ogni mese quanti documenti e per quanto.
+Clicco un mese, vedo quel mese. Sembra una cosa da dieci minuti. Dentro ci sono quattro decisioni.
+
+**Cosa l'immagine non dice (0:50–2:20)**
+
+L'immagine dice «febbraio, ventitré documenti, ventiduemila euro». Non dice: febbraio di quale data? Quella del
+documento, della scadenza, dell'incasso? E ventiduemila di cosa: lordo o imponibile? E una nota di credito conta o si
+sottrae?
+
+L'assistente non ha tirato a indovinare e non mi ha fermato con dieci domande. Ha scelto: data del documento, totale
+del documento, note di credito sottratte. E me lo ha scritto come scelta da confermare.
+
+**La fascia (2:20–3:50)**
+
+Eccola, sotto le schede. Clicco febbraio: l'elenco mostra febbraio e il titolo lo dice. «Seleziona tutto»: tutto
+l'anno. Ai lati, l'anno prima e l'anno dopo.
+
+Guarda l'indirizzo della pagina: anno e mese sono lì. Vuol dire che il tasto indietro funziona, e che ogni colonna è
+un collegamento vero, che si può aprire anche senza programmi che girano nel browser.
+
+E se filtro per «da incassare», i numeri della fascia cambiano: contano solo quelle.
+
+**Lo stesso numero (3:50–5:00)**
+
+Il totale di febbraio nella fascia e la somma delle fatture di febbraio nell'elenco sono calcolati in due punti
+diversi. Possono divergere. Quindi c'è una prova che li confronta, mese per mese, per undici combinazioni di filtri.
+E le condizioni dei filtri stanno in una funzione sola, usata da tutti e due.
+
+**Il totale in fondo (5:00–6:20)**
+
+Secondo ritocco: sotto l'elenco, sempre, il totale. Ma l'elenco è a pagine. Il totale è della pagina o di tutto?
+
+Di tutto: e la riga lo dice, «compresi quelli delle altre pagine». Per questo non può sommarlo la pagina, che vede
+solo venticinque righe: lo calcola l'API sull'intero insieme. Vado a pagina due: il totale non cambia.
+
+**Imponibile e IVA (6:20–7:40)**
+
+Terzo: una colonna con l'imponibile e, tra parentesi in grigio, l'IVA. I due valori arrivano già da Fatture in Cloud.
+
+Guarda questa fattura: mille di imponibile, duecentoventi di IVA, totale milleventi. Non torna, perché c'è una
+ritenuta. La tentazione è «correggere». Invece si mostra ciò che arriva: non ricaviamo un valore dall'altro.
+
+**Rosso e meno (7:40–9:00)**
+
+Quarto: le note di credito. Nel totale si sottraevano, ma nelle righe comparivano positive come le fatture. Sommando
+a occhio non tornava. Ora hanno il segno meno e sono rosse.
+
+I dati non sono cambiati: nel database la nota di credito è un numero positivo, come arriva. Il segno è il modo di
+mostrarla, deciso in un punto solo. E non c'è solo il colore: c'è il meno, e l'etichetta.
+
+**Chiusura (9:00–10:00)**
+
+Una cosa resta aperta. Con questa regola una nota di credito abbassa anche il residuo da incassare. In questo mese
+il residuo totale è meno quattromilanovecento euro. La regola è coerente, il numero è strano: nessuno deve incassare
+una cifra negativa. L'assistente me l'ha segnalato invece di nasconderlo, e la scelta è mia.
+
+Quattro ritocchi, quattro prompt brevi, e ogni volta una decisione detta ad alta voce. Ci vediamo alla prossima.

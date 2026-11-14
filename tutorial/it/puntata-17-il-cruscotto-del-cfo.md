@@ -2,8 +2,6 @@
 
 Durata prevista: circa 10 minuti.
 
-Stato: in scrittura. Scaletta e testo completo si scrivono a lavoro concluso.
-
 ## Obiettivo
 
 Alla fine della puntata la sezione Amministrazione si apre con un cruscotto che dice come sta l'azienda, come sta
@@ -85,3 +83,90 @@ da telefono e da tastiera; testi in italiano.
 Verifica: typecheck, build e prove; nel browser con dati di prova ricchi e con un'azienda vuota. Riferisci l'esito
 reale e cosa non hai potuto provare.
 ```
+
+## Scaletta
+
+| Tempo | Cosa mostrare | Punto da dire |
+| --- | --- | --- |
+| 0:00–0:50 | La richiesta: «comportati come CFO, decidi tu» | Delegare una scelta non vuol dire delegarla a un modello |
+| 0:50–2:20 | Le tre domande, i nove blocchi | Come stiamo, come andiamo, dove guardare |
+| 2:20–3:40 | Cosa i dati non sanno: banca, stipendi, IVA vera | Un cruscotto che promette troppo è peggio di niente |
+| 3:40–5:10 | Prompt 1: regole pure, soglie con un nome | Un segnale è una regola, non un'opinione |
+| 5:10–6:20 | Il dato mancante: «dati insufficienti» | Zero e «non lo so» sono cose diverse |
+| 6:20–8:00 | Prompt 2: la pagina, dall'alto in basso; un numero e il suo elenco | Ogni numero si deve poter ritrovare |
+| 8:00–9:10 | Il caso reale: incassi non registrati | Il cruscotto dice anche quando non fidarsi di sé |
+| 9:10–10:00 | La lettura negata, le soglie da confermare | Un no del sistema non si aggira |
+
+## Testo completo
+
+**Apertura (0:00–0:50)**
+
+Ciao, bentornato. Oggi ho fatto una richiesta diversa dal solito. Non ho detto cosa volevo: ho detto «comportati come
+un direttore finanziario e decidi tu cosa mostrare». Un cruscotto per capire come sta l'azienda, come sta andando e
+dove si potrebbe migliorare.
+
+È una delega vera. Ma attenzione a cosa ho delegato: la scelta dei contenuti. Non i calcoli. Quelli non li fa nessun
+modello.
+
+**Tre domande, nove blocchi (0:50–2:20)**
+
+La risposta è partita da tre domande. Come stiamo: crediti, debiti, cassa attesa. Come stiamo andando: ricavi e costi
+mese per mese contro l'anno prima, quanto del fatturato è ricorrente, cosa c'è in arrivo dalle trattative. Dove
+guardare: i segnali.
+
+In tutto nove blocchi. Ognuno costruito solo con i dati che il sistema ha davvero.
+
+**Cosa i dati non sanno (2:20–3:40)**
+
+Ed è la parte che mi è piaciuta di più. Prima di promettere, l'elenco di ciò che non si può dire. Il sistema non
+conosce il conto in banca: quindi «cassa attesa», non «saldo». Non vede stipendi e imposte: quindi «margine da
+fatture», non utile. Non conosce le regole dell'IVA di ogni documento: quindi «stima».
+
+Questi limiti non stanno in una nota in fondo: stanno scritti accanto al numero.
+
+**Una regola, non un'opinione (3:40–5:10)**
+
+«Dove migliorare» è la domanda più facile da sbagliare. Un modello direbbe frasi sensate e non verificabili. Qui
+invece un segnale è una regola: lo scaduto supera il venti per cento dei crediti. Il primo cliente pesa più del
+trenta per cento. I costi crescono più dei ricavi di oltre dieci punti.
+
+Ogni soglia è una costante con un nome, nel codice. E il segnale porta con sé il valore misurato e la soglia: non «la
+situazione è preoccupante», ma «ottantadue virgola cinque, soglia venti».
+
+Le soglie le ha proposte l'assistente. Le confermo o le cambio io.
+
+**Zero non è «non lo so» (5:10–6:20)**
+
+Un dettaglio che vale la puntata. Il tempo medio di incasso si calcola sulle rate pagate. E se di rate pagate ce ne
+sono due? Una media su due casi è un numero falso con l'aria di un numero vero.
+
+Quindi sotto le cinque rate il valore non c'è: c'è scritto «dati insufficienti», con il motivo. E un segnale che
+dipende da quel valore non scatta: finisce tra i «non valutati».
+
+**La pagina (6:20–8:00)**
+
+Il secondo prompt costruisce la pagina. In cima i segnali. Poi quattro numeri. Poi il dettaglio, con i grafici
+disegnati a mano e gli stessi numeri in tabella.
+
+Clicco sui ricavi di marzo: mi porta all'elenco delle fatture di marzo, e la somma è la stessa. È una regola del
+prompt: ogni numero del cruscotto si deve poter ritrovare in un elenco. Dove il rimando non filtra esattamente, la
+pagina lo dice.
+
+E la pagina non calcola niente: l'unica operazione che fa è la proporzione per disegnare una barra.
+
+**Quando non fidarsi (8:00–9:10)**
+
+Ora il mio caso vero. Io gli incassi non li ho ancora registrati: per il sistema nessuno mi ha mai pagato. Un
+cruscotto ingenuo mi direbbe che ho tutto scaduto e che incasso in tempi infiniti.
+
+Questo invece ha un segnale apposta: «incassi non registrati». E sopra il blocco dei crediti scrive «dati non
+affidabili». Un cruscotto che sa dire quando non fidarsi di sé stesso.
+
+**Chiusura (9:10–10:00)**
+
+Due cose in chiusura. Avevo chiesto di leggere i miei dati veri per vedere i numeri di oggi. Il sistema dei permessi
+ha detto no, perché il comando passava dal file dei segreti. L'agente si è fermato, e l'assistente non l'ha fatto al
+suo posto. Un no non si aggira: i numeri li vedo io, aprendo la pagina.
+
+E le soglie restano «valori proposti», finché non le confermo. Il cruscotto mi dice dove guardare. Decidere resta a
+me. Ci vediamo alla prossima.
