@@ -290,7 +290,7 @@ automatico, stato onesto del collegamento con operazioni, livello e risorsa da c
 dettaglio con conteggi e avvisi) e `/calendario/scadenze/{id}` (evento atteso, ultimo stato scritto, azione nel
 registro, modifica manuale, errore). Etichette in `apps/web/src/lib/calendar-labels.ts`, vista del mese in
 `calendar-view.ts`; la Home ha il rimando al calendario e il numero di eventi da guardare.
-Prove: 849 senza database (core 123, governor 87, contratti 75, integrations 76, API 47, worker 24, interfaccia 417),
+Prove: 853 senza database (core 123, governor 87, contratti 75, integrations 76, API 47, worker 24, interfaccia 421),
 659 su PostgreSQL reale (database 225, integrations 85, API 245, worker 104). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
