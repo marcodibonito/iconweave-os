@@ -16,3 +16,4 @@ export * from './invoices.js';
 export * from './commissions.js';
 export * from './mail.js';
 export * from './calendar.js';
+export * from './finance.js';

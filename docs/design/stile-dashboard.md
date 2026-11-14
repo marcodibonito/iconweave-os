@@ -159,6 +159,21 @@ sono decorative (`alt=""`), a misura fissa e ingrandite per compensare il margin
 stanno su schede bianche, Approvazioni sul verde con `mix-blend-mode: multiply`, così il fondo bianco non si vede.
 Il filtro dell'accesso (`proxy.ts`) le lascia passare senza sessione.
 
+## Grafici
+
+I grafici del cruscotto (`/amministrazione`) sono HTML e CSS, senza librerie né SVG generati.
+
+- **Colori** solo dalle variabili `--chart-*` di `:root` (entrate `--chart-in`, uscite `--chart-out`, anno prima
+  `--chart-prev`, linea dello zero `--chart-zero`, binario `--chart-track`, fasce dello scaduto `--chart-age-1..4`);
+  i contrasti con le superfici sono provati in `palette.test.ts` (3:1 per i segni grafici).
+- **Mai solo il colore**: entrate a barra piena, uscite a righe, anno precedente a tratteggio, mesi futuri a fondo a
+  puntini, valori negativi sotto la linea dello zero; la legenda ripete il segno accanto alla parola.
+- **Sempre il numero**: ogni grafico ha titolo, una riga che dice come leggerlo e la tabella «Numeri in tabella»; il
+  disegno è `aria-hidden`, la tabella è ciò che leggono gli screen reader.
+- **Proporzioni** calcolate da funzioni pure e provate (`lib/finance-chart.ts`), passate al CSS come variabile `--r`;
+  zero, negativi e serie vuote non producono mai NaN né barre oltre il bordo.
+- Su telefono i grafici restano in colonna senza scorrimento orizzontale a 375 px.
+
 ## Che cosa non si è riprodotto, e perché
 
 - **Commutatore chiaro/scuro**: esiste un solo tema.
@@ -168,7 +183,7 @@ Il filtro dell'accesso (`proxy.ts`) le lascia passare senza sessione.
   dei compiti**: non esistono dati o comandi veri corrispondenti; la durata è sostituita dal tipo della scadenza.
 - **«Export data» e «Add new board»** diventano Esci e Nuovo lead, gli unici comandi veri che hanno senso lì.
 - **Ricerca**: cerca solo i clienti (l'API non ha una ricerca globale).
-- **Fascia laterale più corta**: un gruppo ha cinque icone, non otto come l'immagine.
+- **Fascia laterale più corta**: un gruppo ha al massimo sei icone, non otto come l'immagine.
 - **Ultimo riquadro in alto** che nell'immagine sporge oltre il bordo del pannello: non si fa sporgere, per non
   tagliare un contenuto vero.
 

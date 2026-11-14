@@ -238,3 +238,27 @@ export const BellIcon = (props: IconProps) => (
     <path d="M10 20.5a2.2 2.2 0 0 0 4 0" />
   </Svg>
 );
+
+/** Cruscotto dell'amministrazione: barre su un asse. */
+export const ChartIcon = (props: IconProps) => (
+  <Svg {...props}>
+    <path d="M4 20.5h16" />
+    <path d="M6.5 17v-5M11 17V7M15.5 17v-7M20 17V4.5" />
+  </Svg>
+);
+
+/** Allarme: triangolo con il punto esclamativo. */
+export const AlertIcon = (props: IconProps) => (
+  <Svg {...props}>
+    <path d="M12 4 21 19.5H3z" />
+    <path d="M12 10v4.5M12 17.2h.01" />
+  </Svg>
+);
+
+/** Attenzione: cerchio con il punto esclamativo. */
+export const AttentionIcon = (props: IconProps) => (
+  <Svg {...props}>
+    <circle cx="12" cy="12" r="8.5" />
+    <path d="M12 7.8v5M12 15.8h.01" />
+  </Svg>
+);

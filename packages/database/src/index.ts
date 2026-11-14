@@ -9,6 +9,7 @@ export type { AnyPgColumn } from 'drizzle-orm/pg-core';
 export * from './calendar-runs.js';
 export * from './commissions.js';
 export * from './derived-deadlines.js';
+export * from './finance-dashboard.js';
 export * from './import-runs.js';
 export * from './mail-runs.js';
 export { seedOwner, SYSTEM_AGENTS, type OwnerSeed, type OwnerSeedResult } from './seed.js';

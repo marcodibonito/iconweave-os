@@ -114,6 +114,22 @@
   --line-max: 90ch;
 
   --transition: 160ms ease;
+
+  /*
+   * Grafici del cruscotto dell'amministrazione (14/11/2026): entrate e ricavi pieni nel verde scuro, uscite e costi a
+   * righe nel grigio verde, l'anno precedente a tratteggio nel colore del testo, la linea dello zero in grigio. Le fasce
+   * dello scaduto usano i segni di stato (lo scaduto è uno stato), dal più lieve al più grave, con il nome accanto.
+   */
+  --chart-in: var(--base-strong);
+  --chart-out: var(--neutral-text);
+  --chart-out-gap: var(--neutral-bg);
+  --chart-prev: var(--text);
+  --chart-zero: var(--text-3);
+  --chart-track: var(--surface-soft);
+  --chart-age-1: var(--orange-mark);
+  --chart-age-2: var(--warning-mark);
+  --chart-age-3: var(--danger-mark);
+  --chart-age-4: var(--danger-solid);
 }
 
 /* Colori di categoria dei riquadri icona: tinte chiare con l'icona scura (contrasto ≥ 3:1) */
@@ -1605,6 +1621,167 @@ a.calv-item-event:hover { text-decoration: underline; }
 .calv-attention-row { align-items: flex-start; gap: var(--space-3); }
 .calv-attention-detail { line-height: 1.5; }
 
+/* ——— Cruscotto dell'amministrazione ——— */
+
+.fin-years { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.fin-block { display: grid; gap: var(--space-4); align-content: start; }
+.fin-block-head { display: grid; gap: var(--space-1); }
+.fin-block-lead { color: var(--text-2); font-size: var(--text-note); }
+.fin-sub { margin: var(--space-2) 0 0; font-size: var(--text-md); font-weight: 700; }
+.fin-muted { color: var(--text-2); }
+.fin-small { font-size: var(--text-sm); }
+.fin-missing { color: var(--text-2); font-style: italic; font-weight: 500; }
+.fin-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gap); align-items: start; }
+.fin-pair-inner { gap: var(--space-6); }
+.fin-side { display: grid; gap: var(--space-3); align-content: start; }
+
+/* Rimandi agli elenchi */
+.fin-link { font-weight: 600; text-underline-offset: 0.1875rem; }
+.fin-caveat { color: var(--text-3); font-size: var(--text-xs); }
+.fin-links { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); margin: 0; padding: 0; list-style: none; font-size: var(--text-sm); }
+
+/* «Cosa conta», non valutati, soglie */
+.fin-basis { font-size: var(--text-note); color: var(--text-2); }
+.fin-basis > summary { color: var(--link); font-weight: 600; cursor: pointer; }
+.fin-basis[open] > summary { margin-bottom: var(--space-2); }
+.fin-basis p + p, .fin-basis p + ul, .fin-basis ul + p { margin-top: var(--space-1); }
+.fin-basis ul { margin: var(--space-1) 0 0; padding-left: 1.125rem; }
+.fin-basis .ui-table-wrap { margin-top: var(--space-2); }
+.fin-not-evaluated li + li { margin-top: var(--space-1); }
+
+/* Avvisi in testa ai blocchi */
+.fin-quality { display: grid; gap: var(--space-2); }
+.fin-quality p { display: flex; gap: var(--space-2); align-items: flex-start; padding: 0.625rem var(--space-4); border-radius: var(--radius-md); background: var(--orange-bg); color: var(--orange-text); font-size: var(--text-note); }
+.fin-quality svg { flex: none; margin-top: 0.125rem; }
+.fin-disclaimer { padding: 0.625rem var(--space-4); border-radius: var(--radius-md); background: var(--surface-soft); color: var(--text-2); font-size: var(--text-note); }
+
+/* Segnali: schede tenui con la barra di gravità a sinistra; la gravità è anche etichetta e icona */
+.fin-signal-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 21rem), 1fr)); gap: var(--space-3); margin: 0; padding: 0; list-style: none; }
+.fin-signal { display: grid; gap: var(--space-2); align-content: start; padding: var(--space-4) var(--space-4) var(--space-4) var(--space-5); border-radius: var(--radius-lg); background: var(--surface-soft); }
+.fin-signal-warning { box-shadow: inset 0.25rem 0 0 var(--danger-mark); }
+.fin-signal-attention { box-shadow: inset 0.25rem 0 0 var(--orange-mark); }
+.fin-signal-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.fin-signal-period { color: var(--text-2); font-size: var(--text-xs); }
+.fin-signal-title { font-size: var(--text-md); font-weight: 700; }
+.fin-signal-measure { font-size: var(--text-note); font-variant-numeric: tabular-nums; }
+.fin-signal-message, .fin-signal-note { color: var(--text-2); font-size: var(--text-note); }
+.fin-no-signals { padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); background: var(--surface-soft); color: var(--text-2); font-size: var(--text-note); }
+
+/* Numeri principali */
+.fin-keys { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--gap); }
+.fin-key { display: grid; gap: var(--space-1); align-content: start; padding: var(--card-padding); border-radius: var(--radius-xl); background: var(--surface); box-shadow: var(--shadow-card); }
+.fin-key-label { color: var(--text-2); font-size: var(--text-note); font-weight: 600; }
+.fin-key-value { font-size: 1.75rem; font-weight: 700; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.fin-key-value .fin-missing { font-size: var(--text-md); }
+.fin-key-detail, .fin-key-note, .fin-key-warn, .fin-key-link { font-size: var(--text-sm); }
+.fin-key-detail { color: var(--text); }
+.fin-key-note { color: var(--text-2); }
+.fin-key-warn { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); color: var(--orange-text); }
+
+/* Coppie etichetta / valore */
+.fin-figures { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr)); gap: var(--space-3); margin: 0; }
+.fin-figure { display: grid; gap: 2px; align-content: start; padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); background: var(--surface-soft); }
+.fin-figure dt { color: var(--text-2); font-size: var(--text-sm); font-weight: 600; }
+.fin-figure dd { display: grid; gap: 2px; margin: 0; }
+.fin-figure-value { font-size: var(--text-lg); font-weight: 700; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.fin-figure-value .fin-missing { font-size: var(--text-note); }
+.fin-figure-value .fin-figure-detail { display: block; margin-top: 2px; }
+.fin-figure-detail { color: var(--text-2); font-size: var(--text-xs); font-weight: 400; }
+.fin-total-line { font-size: var(--text-note); font-variant-numeric: tabular-nums; }
+.fin-compare { display: grid; gap: var(--space-2); }
+.fin-compare .fin-muted { font-size: var(--text-note); }
+.fin-howto { display: grid; gap: var(--space-2); margin: 0; padding-left: 1.125rem; color: var(--text-2); font-size: var(--text-note); max-width: var(--line-max); }
+.fin-rank { display: grid; gap: var(--space-2); margin: 0; padding-left: 1.25rem; font-size: var(--text-note); }
+.fin-rank li { padding-left: var(--space-1); }
+.fin-rank-facts { display: block; color: var(--text-2); font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
+.fin-compact { font-size: var(--text-sm); }
+
+/* Grafici: figura con titolo e descrizione, legenda, disegno, tabella richiudibile */
+.fin-chart { display: grid; gap: var(--space-3); margin: 0; min-width: 0; }
+.fin-chart figcaption { display: grid; gap: 2px; }
+.fin-chart-title { font-weight: 700; }
+.fin-chart-desc { color: var(--text-2); font-size: var(--text-note); }
+.fin-table > summary { color: var(--link); font-size: var(--text-note); font-weight: 600; cursor: pointer; }
+.fin-table[open] > summary { margin-bottom: var(--space-2); }
+.fin-legend { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); margin: 0; padding: 0; list-style: none; color: var(--text-2); font-size: var(--text-sm); }
+.fin-legend li { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.375rem; }
+.fin-legend-aging { color: var(--text); }
+.fin-swatch { display: inline-block; flex: none; width: 0.875rem; height: 0.875rem; border-radius: 3px; }
+.fin-swatch-prev { height: 0; border-top: 2px dashed var(--chart-prev); border-radius: 0; }
+.fin-swatch-future { background: var(--chart-track); background-image: radial-gradient(var(--chart-zero) 0.75px, transparent 1px); background-size: 4px 4px; }
+
+/* Segni pieni e a righe: entrate/ricavi pieni, uscite/costi a righe (la distinzione non sta nel solo colore) */
+.fin-in { background: var(--chart-in); }
+.fin-out { background: repeating-linear-gradient(-45deg, var(--chart-out) 0 0.1875rem, var(--chart-out-gap) 0.1875rem 0.3125rem); }
+
+/* Andamento: dodici colonne, zona sopra e sotto la linea dello zero */
+.fin-trend { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 0.375rem; }
+.fin-trend-col { display: grid; gap: var(--space-1); min-width: 0; }
+.fin-trend-plot { display: flex; flex-direction: column; height: 11rem; border-radius: var(--radius-xs); }
+.fin-trend-up, .fin-trend-down { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; padding: 0 2px; }
+.fin-trend-up { flex: 0 0 calc(var(--above, 1) * 100%); border-bottom: 1px solid var(--chart-zero); }
+.fin-trend-down { flex: 1 1 auto; }
+.fin-slot { position: relative; min-width: 0; }
+.fin-bar { position: absolute; left: 0; right: 0; height: calc(var(--r, 0) * 100%); }
+.fin-trend-up .fin-bar { bottom: 0; border-radius: 3px 3px 0 0; }
+.fin-trend-down .fin-bar { top: 0; border-radius: 0 0 3px 3px; }
+.fin-prev { position: absolute; left: -2px; right: -2px; height: 0; border-top: 2px dashed var(--chart-prev); }
+.fin-trend-up .fin-prev { bottom: calc(var(--r, 0) * 100%); }
+.fin-trend-down .fin-prev { top: calc(var(--r, 0) * 100%); }
+.fin-future .fin-trend-plot { background: var(--chart-track); background-image: radial-gradient(var(--chart-zero) 0.75px, transparent 1px); background-size: 6px 6px; }
+.fin-trend-label { color: var(--text-2); font-size: var(--text-xs); text-align: center; }
+.fin-future .fin-trend-label { font-style: italic; }
+
+/* Fasce di anzianità: barra divisa in segmenti, separati dal bianco */
+.fin-aging { display: flex; gap: 2px; height: 1.25rem; border-radius: var(--radius-xs); overflow: hidden; background: var(--chart-track); }
+.fin-age { flex: 0 0 calc(var(--r, 0) * 100%); }
+.fin-age-1 { background: var(--chart-age-1); }
+.fin-age-2 { background: var(--chart-age-2); }
+.fin-age-3 { background: var(--chart-age-3); }
+.fin-age-4 { background: repeating-linear-gradient(-45deg, var(--chart-age-4) 0 0.25rem, var(--chart-age-3) 0.25rem 0.375rem); }
+
+/* Barre orizzontali con etichetta e valore */
+.fin-hbar { display: grid; grid-template-columns: 4.5rem minmax(0, 1fr) auto; align-items: center; gap: var(--space-2); font-size: var(--text-sm); }
+.fin-hbar-label { color: var(--text-2); }
+.fin-hbar-track { position: relative; height: 0.75rem; border-radius: var(--radius-xs); background: var(--chart-track); overflow: hidden; }
+.fin-hbar-fill { position: absolute; inset: 0 auto 0 0; width: calc(var(--r, 0) * 100%); border-radius: var(--radius-xs); }
+.fin-hbar-value { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+
+/* Cassa attesa */
+.fin-cash { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); }
+.fin-cash-window { display: grid; gap: var(--space-2); align-content: start; padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); background: var(--surface-soft); }
+.fin-cash-head { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); align-items: baseline; font-size: var(--text-note); }
+.fin-cash-head .fin-muted { font-size: var(--text-xs); }
+.fin-cash-window .fin-hbar-track { background: var(--surface); }
+.fin-cash-balance { display: flex; justify-content: space-between; gap: var(--space-2); padding-top: var(--space-2); border-top: 1px solid var(--divider); font-size: var(--text-note); font-weight: 700; font-variant-numeric: tabular-nums; }
+
+/* IVA per trimestre */
+.fin-vat { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-3); margin: 0; padding: 0; list-style: none; }
+.fin-vat-quarter { display: grid; gap: var(--space-2); align-content: start; padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); background: var(--surface-soft); }
+.fin-vat-quarter .fin-hbar-track { background: var(--surface); }
+.fin-vat-quarter.fin-future { background-image: radial-gradient(var(--separator) 0.75px, transparent 1px); background-size: 6px 6px; }
+.fin-vat-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); font-size: var(--text-note); }
+.fin-vat-balance { padding-top: var(--space-2); border-top: 1px solid var(--divider); font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
+.fin-vat .fin-hbar { grid-template-columns: 4rem minmax(0, 1fr) auto; }
+
+/* Concentrazione: barra della quota, tratteggio verticale della cumulata */
+.fin-conc { display: grid; gap: var(--space-3); margin: 0; padding: 0; list-style: none; }
+.fin-conc-row { display: grid; gap: var(--space-1); font-size: var(--text-note); }
+.fin-conc-name { overflow-wrap: anywhere; }
+.fin-conc-track { position: relative; height: 0.75rem; border-radius: var(--radius-xs); background: var(--chart-track); }
+.fin-conc-fill { position: absolute; inset: 0 auto 0 0; width: calc(var(--r, 0) * 100%); border-radius: var(--radius-xs); }
+.fin-conc-cum { position: absolute; top: -0.1875rem; bottom: -0.1875rem; left: calc(var(--r, 0) * 100%); width: 0; border-left: 2px dashed var(--chart-prev); }
+.fin-conc-facts { font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
+
+@media (max-width: 1279px) {
+  .fin-keys { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .fin-vat { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 1099px) {
+  .fin-pair { grid-template-columns: minmax(0, 1fr); }
+  .fin-cash { grid-template-columns: minmax(0, 1fr); }
+}
+
 /* ——— Schermi medi ——— */
 @media (max-width: 1279px) {
   .home-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -1761,3 +1938,13 @@ a.calv-item-event:hover { text-decoration: underline; }
   .ui-input { font-size: max(16px, 1rem); }
 }
 .crm-counts { margin: 0 0 var(--space-3); color: var(--text-2); font-size: var(--text-sm); }
+
+/* Cruscotto sui telefoni: tutto in colonna; l'andamento resta con barre più strette e i mesi in una lettera */
+@media (max-width: 759px) {
+  .fin-keys, .fin-vat { grid-template-columns: minmax(0, 1fr); }
+  .fin-key-value { font-size: 1.5rem; }
+  .fin-trend { gap: 2px; }
+  .fin-trend-plot { height: 8.5rem; }
+  .fin-trend-up, .fin-trend-down { gap: 1px; padding: 0; }
+  .fin-years { width: 100%; }
+}

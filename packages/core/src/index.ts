@@ -4,6 +4,7 @@ export * from './calendar-rules.js';
 export * from './canonical.js';
 export * from './commission-rules.js';
 export * from './deadline-rules.js';
+export * from './finance-rules.js';
 export * from './levels.js';
 export * from './mail-rules.js';
 export * from './operations.js';
