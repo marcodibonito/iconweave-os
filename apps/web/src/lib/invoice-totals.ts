@@ -15,12 +15,16 @@ export interface TotalsRow {
   openAmount: string;
 }
 
+/** Aggiunta all'etichetta quando i documenti sono più di quelli mostrati: nell'elenco, quelli delle altre pagine. */
+export const OTHER_PAGES_NOTE = ', compresi quelli delle altre pagine';
+
 /**
  * Una riga per valuta, in ordine di codice come le dà l'API; nessuna riga «totale generale» tra valute diverse.
- * Elenco vuoto ⇒ una riga a zero in euro. Con più pagine l'etichetta dice che il totale comprende anche le altre.
+ * Elenco vuoto ⇒ una riga a zero in euro. Con più pagine l'etichetta dice che il totale comprende anche le altre
+ * (`moreNote`, per esempio «compresi quelli non mostrati» nella scheda di una controparte).
  */
-export function totalsRows(totals: InvoiceListTotals, pages: number): TotalsRow[] {
-  const others = pages > 1 ? ', compresi quelli delle altre pagine' : '';
+export function totalsRows(totals: InvoiceListTotals, pages: number, moreNote: string = OTHER_PAGES_NOTE): TotalsRow[] {
+  const others = pages > 1 ? moreNote : '';
   if (totals.byCurrency.length === 0) {
     return [
       {

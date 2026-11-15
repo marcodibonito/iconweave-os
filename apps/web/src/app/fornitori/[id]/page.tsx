@@ -1,6 +1,7 @@
 import type {
   CommissionAgreementResponse,
   CommissionSummaryResponse,
+  InvoiceListResponse,
   ListResponse,
   OpportunityResponse,
   SubscriptionResponse,
@@ -10,6 +11,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ActionForm, SubmitButton } from '../../../components/form';
 import { SummaryNote, SummaryTable } from '../../../components/commissions';
+import { CounterpartyInvoices, counterpartyInvoicesQuery } from '../../../components/invoice-table';
 import { BadgeIcon, CommissionIcon, FunnelIcon, PlusIcon, RepeatIcon, SupplierIcon } from '../../../components/icons';
 import { ButtonLink, Card, type Column, DataList, DataTable, EmptyState, IconTile, Notice, PageHeader, Pill } from '../../../components/ui';
 import { WorkPage } from '../../../components/work-page';
@@ -133,6 +135,9 @@ export default async function SupplierPage({ params, searchParams }: { params: P
             <SupplierSubscriptions supplierId={supplier.id} />
           </Card>
         )}
+        <Card title="Fatture" className="span-12">
+          <SupplierInvoices supplierId={supplier.id} />
+        </Card>
       </div>
     </WorkPage>
   );
@@ -199,6 +204,12 @@ async function AgentCommissions({ agentId, active }: { agentId: string; active: 
       {newAgreement && <div className="ui-button-row">{newAgreement}</div>}
     </>
   );
+}
+
+/** Fatture ricevute dal fornitore (anche da un agente di vendita): le più recenti, con i totali di tutte (dall'API). */
+async function SupplierInvoices({ supplierId }: { supplierId: string }) {
+  const result = await apiGet<InvoiceListResponse>(counterpartyInvoicesQuery('supplier', supplierId));
+  return <CounterpartyInvoices kind="supplier" id={supplierId} result={result} />;
 }
 
 async function SupplierSubscriptions({ supplierId }: { supplierId: string }) {

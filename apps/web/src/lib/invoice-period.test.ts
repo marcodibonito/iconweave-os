@@ -106,6 +106,17 @@ describe('indirizzi e richiesta all’API', () => {
       '?direction=received&year=2025&q=a%26b&paymentStatus=unpaid&documentType=credit_note',
     );
   });
+
+  it('il riepilogo riceve anche il filtro per cliente o per fornitore', () => {
+    expect(summaryQuery('issued', 2026, { q: '', filters: { cliente: 'c-1' } })).toBe('?direction=issued&year=2026&clientId=c-1');
+    expect(summaryQuery('received', 2026, { q: '', filters: { verso: 'received', fornitore: 's-1' } })).toBe('?direction=received&year=2026&supplierId=s-1');
+  });
+
+  it('tutti gli anni (selected null): nessun mese segnato', () => {
+    const columns = bandColumns(summary(), null, () => '/x');
+    expect(columns.filter((c) => c.current)).toHaveLength(0);
+    expect(columns).toHaveLength(14);
+  });
 });
 
 describe('barra proporzionale', () => {

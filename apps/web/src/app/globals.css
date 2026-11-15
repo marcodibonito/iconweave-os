@@ -1510,6 +1510,13 @@ a.inv-month:hover { background: var(--surface-hover); }
 .inv-band-details summary { color: var(--link); font-weight: 600; cursor: pointer; }
 .inv-band-details .ui-table { margin-top: var(--space-2); }
 .inv-period-note { margin: 0 0 var(--space-3); }
+.inv-party-filter { margin: 0 0 var(--space-4); padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); border-left: 4px solid var(--base); background: var(--surface-soft); }
+.inv-party-filter-head { margin: 0; font-size: 1rem; color: var(--text); overflow-wrap: anywhere; }
+.inv-party-filter-label { color: var(--text-2); }
+.inv-party-filter-name { font-weight: 700; }
+.inv-party-filter .ui-button-row { margin-top: var(--space-2); }
+.inv-party-filter .card-note { margin: var(--space-2) 0 0; }
+.inv-party-count { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: 0 0 var(--space-3); }
 
 /* ——— Provvigioni ——— */
 

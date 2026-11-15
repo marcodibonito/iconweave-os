@@ -319,7 +319,7 @@ function ReceivablesBlock({ data }: { data: FinanceDashboardResponse }) {
         <ol className="fin-rank">
           {r.topOverdueClients.map((client) => (
             <li key={client.clientId}>
-              <FinLink link={client.link} name={client.name}>
+              <FinLink link={client.link}>
                 {client.name}
               </FinLink>
               <span className="fin-rank-facts">
@@ -370,7 +370,7 @@ function PayablesBlock({ data }: { data: FinanceDashboardResponse }) {
         <ol className="fin-rank">
           {p.topSuppliers.map((supplier) => (
             <li key={supplier.supplierId}>
-              <FinLink link={supplier.link} name={supplier.name}>
+              <FinLink link={supplier.link}>
                 {supplier.name}
               </FinLink>
               <span className="fin-rank-facts">
