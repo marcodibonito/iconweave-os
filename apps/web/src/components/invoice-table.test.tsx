@@ -136,6 +136,14 @@ describe('tabella dell’elenco', () => {
     expect(html).toContain('colSpan="3"');
     expect(html).toContain('compresi quelli delle altre pagine');
   });
+
+  it('dentro il contenitore `inv-table`, da cui dipende la forma a schede, sia nell’elenco sia nella scheda', () => {
+    const data = list([invoice(1)]);
+    if (data.kind !== 'ok') throw new Error('atteso ok');
+    const listHtml = renderToStaticMarkup(<InvoiceTable data={data.data} direction="issued" caption="Fatture" showCounterparty pages={1} />);
+    expect(listHtml.startsWith('<div class="inv-table"><div class="ui-table-wrap"><table class="ui-table">')).toBe(true);
+    expect(renderClient(data)).toContain('<div class="inv-table"><div class="ui-table-wrap"><table class="ui-table">');
+  });
 });
 
 describe('etichetta del filtro in /fatture', () => {

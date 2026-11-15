@@ -1456,13 +1456,37 @@ a.cal-day.cal-today:hover { background: var(--base-hover); }
 .ui-table-total .inv-negative { font-weight: 700; }
 .ui-table-total .inv-vat .inv-negative { font-weight: 400; }
 /* Schermi medi: nell'elenco delle fatture l'IVA va sotto l'imponibile, le intestazioni vanno a capo e le celle
-   stringono lo spazio, così la tabella entra nel pannello senza scorrere (il carattere resta quello) */
+   stringono lo spazio (il carattere resta quello); dove nemmeno così entra passa alla forma a schede (sotto) */
 @media (min-width: 760px) and (max-width: 1279px) {
   .ui-table:has(.inv-net) thead th { white-space: normal; }
   .ui-table .ui-num:has(.inv-net) { white-space: normal; }
   .inv-net .inv-vat { display: block; }
   .ui-table:has(.inv-net) th:not(:first-child), .ui-table:has(.inv-net) td:not(:first-child) { padding-left: var(--space-2); }
   .ui-table:has(.inv-net) th:not(:last-child), .ui-table:has(.inv-net) td:not(:last-child) { padding-right: var(--space-2); }
+}
+/* Tabella delle fatture (elenco e schede di clienti e fornitori): passa alla forma a schede secondo la larghezza del suo
+   riquadro, non della finestra. Anche stretta come sopra, con le otto o nove colonne e importi da milioni con i
+   centesimi non entra sotto circa 62rem (elenco) e 56rem (schede): sotto 63.5rem diventa a schede, come sul telefono,
+   con le stesse etichette, l'IVA sotto l'imponibile e la riga di totale come scheda finale distinta. */
+.inv-table { container: inv-table / inline-size; }
+@container inv-table (max-width: 63.5rem) {
+  .inv-table .ui-table, .inv-table .ui-table tbody, .inv-table .ui-table tr, .inv-table .ui-table th, .inv-table .ui-table td { display: block; }
+  .inv-table .ui-table thead { display: none; }
+  .inv-table .ui-table tbody tr { padding: var(--space-3) 0; border-top: 1px solid var(--divider); }
+  .inv-table .ui-table tbody tr:hover { background: none; }
+  /* :is(…) alza la specificità sopra quella dei margini stretti degli schermi medi, che qui non servono */
+  .inv-table .ui-table :is(th, td):is(:first-child, :not(:first-child)) { padding: 2px 0; border-top: 0; }
+  .inv-table .ui-table :is(th, td).ui-cell-primary { padding-bottom: var(--space-2); font-size: 0.9375rem; overflow-wrap: anywhere; }
+  .inv-table .ui-table td { display: grid; grid-template-columns: minmax(6rem, min(40%, 14rem)) minmax(0, 1fr); gap: var(--space-3); overflow-wrap: anywhere; }
+  .inv-table .ui-table td::before { content: attr(data-label); color: var(--text-3); font-size: var(--text-sm); }
+  .inv-table .ui-table .ui-num { text-align: left; }
+  .inv-table .ui-table td .ui-pill { justify-self: start; }
+  /* Importi su una riga; l'IVA va sotto l'imponibile invece di uscire dalla scheda */
+  .inv-table .inv-net .inv-vat { display: block; }
+  .inv-table .ui-table tfoot { display: block; margin-top: var(--space-3); }
+  .inv-table .ui-table tfoot tr.ui-table-total { display: grid; gap: 2px; margin-top: var(--space-2); padding: var(--space-3); border-top: 0; border-radius: var(--radius-md); background: var(--surface-soft); }
+  .inv-table .ui-table .ui-table-total > :is(*, :first-child, :last-child) { padding: 2px 0; border-top: 0; border-radius: 0; background: none; }
+  .inv-table .ui-table .ui-table-total-pad { display: none; }
 }
 .inv-void { color: var(--text-3); text-decoration: line-through; }
 .inv-excluded { margin-top: var(--space-5); padding-top: var(--space-4); border-top: 1px solid var(--divider); }
