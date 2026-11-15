@@ -2,8 +2,6 @@
 
 Durata prevista: circa 10 minuti.
 
-Stato: in scrittura. Scaletta e testo completo si scrivono a lavoro concluso.
-
 ## Obiettivo
 
 Alla fine della puntata la scheda di un cliente e quella di un fornitore mostrano le loro fatture, con i totali, e
@@ -46,3 +44,86 @@ che serve c'è già; isolamento tra aziende; leggibile da telefono.
 Verifica: typecheck, build, prove e prove su database se tocchi l'API; nel browser, il totale nella scheda di un
 cliente uguale a quello dell'elenco filtrato su di lui.
 ```
+
+## Scaletta
+
+| Tempo | Cosa mostrare | Punto da dire |
+| --- | --- | --- |
+| 0:00–0:50 | La scheda di un cliente: referenti, trattative, contratti, e nessuna fattura | Il dato c'era, mancava la strada per arrivarci |
+| 0:50–2:10 | Un imprevisto: il database spento dopo il riavvio | Leggere l'errore prima di cercare il difetto |
+| 2:10–3:40 | Prompt 1: cosa c'è già nell'API, cosa manca alla pagina | La richiesta piccola ne nasconde una più utile |
+| 3:40–5:10 | La tabella estratta e riusata | Una seconda tabella sarebbe stata una seconda regola |
+| 5:10–6:40 | La scheda: dieci righe, il totale su tutte | Il totale dice la verità anche se la tabella è corta |
+| 6:40–8:20 | «Vedi tutte»: l'elenco filtrato, e la questione dell'anno | Due numeri che devono combaciare decidono il comportamento |
+| 8:20–9:20 | Il cruscotto: i rimandi che ora sono esatti | Un limite dichiarato ieri, chiuso oggi |
+| 9:20–10:00 | Cosa resta da confermare | L'isolamento tra aziende ha una prova in più |
+
+## Testo completo
+
+**Apertura (0:00–0:50)**
+
+Ciao, bentornato. Apro la scheda di un cliente. Vedo i referenti, le trattative, i contratti. Le sue fatture no. Per
+vederle devo andare nell'elenco delle fatture e cercarlo per nome. Il dato c'è, da quando importiamo da Fatture in
+Cloud ogni fattura sa di chi è. Mancava solo la strada.
+
+**Un imprevisto (0:50–2:10)**
+
+Prima però una parentesi, perché è successa davvero. Stamattina non riuscivo a entrare. Nel terminale, un errore
+lungo e minaccioso, con dentro una query.
+
+L'ho incollato all'assistente. Non ha cercato un difetto nel codice: ha letto l'ultima riga. Connessione rifiutata
+sulla porta del database. Dopo il riavvio del computer, il programma che fa girare il database non era ripartito.
+Due comandi, e i dati erano tutti lì.
+
+E ha notato una cosa che io non avevo visto: quell'errore scrive nel registro il mio indirizzo email. Non è grave,
+ma non dovrebbe. È annotato.
+
+**Cosa c'è già (2:10–3:40)**
+
+Torniamo alle fatture. Prima di scrivere il prompt, una verifica: l'API dell'elenco sa già filtrare per cliente e
+per fornitore, e restituisce i totali dell'insieme filtrato. È la pagina a non offrire quel filtro.
+
+Quindi la mia richiesta, «metti le fatture nella scheda», ne nascondeva una più utile: dare alla pagina delle fatture
+il filtro per controparte. Senza, il rimando «vedi tutte» non avrebbe avuto dove portare.
+
+**Una tabella sola (3:40–5:10)**
+
+La strada veloce era copiare la tabella dell'elenco dentro la scheda. Il prompt la vieta: riusa i componenti.
+
+Perché quella tabella non è solo colonne. È il segno meno delle note di credito, l'IVA tra parentesi, la riga di
+totale. Regole decise nelle puntate scorse. Copiarla voleva dire avere due posti da correggere la prossima volta.
+L'agente l'ha estratta dalla pagina e ora la usano in tre: l'elenco, la scheda del cliente, quella del fornitore.
+
+**La scheda (5:10–6:40)**
+
+Eccola. Le dieci fatture più recenti, con la nota di credito in rosso. E in fondo: «Totale di ventitré documenti,
+compresi quelli non mostrati qui».
+
+Dieci righe, ma il totale è su ventitré. Lo calcola l'API su tutte le fatture del cliente. Un totale delle sole
+righe visibili sarebbe stato più facile e sbagliato.
+
+Un cliente senza fatture non ha una tabella vuota: ha una frase.
+
+**La questione dell'anno (6:40–8:20)**
+
+Clicco «Vedi tutte le fatture». E qui c'era un problema che non avevo previsto. L'elenco delle fatture si apre
+sull'anno in corso. La scheda mi ha appena detto ventitré documenti. Se arrivo e ne vedo diciassette, penso che
+qualcosa sia rotto.
+
+Ho lasciato la scelta all'agente, con un vincolo: i due numeri devono combaciare. Ha scelto così: quando c'è il
+filtro per controparte, il periodo è «tutti gli anni». La fascia dei mesi mostra l'anno dell'ultima fattura, e un
+pulsante dice in che periodo sono. Ventitré documenti di là, ventitré di qua.
+
+**Il cruscotto (8:20–9:20)**
+
+C'è un effetto collaterale buono. Nella puntata diciassette avevo detto un limite: alcuni rimandi del cruscotto
+portavano a un elenco cercato per nome, e la pagina lo dichiarava. Ora che il filtro esiste, quei rimandi sono
+esatti e la dicitura è sparita. Dove il filtro non è ancora preciso, è rimasta.
+
+**Chiusura (9:20–10:00)**
+
+All'API non è stata toccata una riga. Ma ha tre prove in più, e una mi interessa: il cliente di un'altra azienda,
+usato come filtro, non restituisce niente. Quella prova mancava.
+
+Resta da confermare dove sta la sezione nella scheda, e se il rimando all'elenco debba comparire sempre o solo
+quando le fatture sono più di dieci. Ci vediamo alla prossima.

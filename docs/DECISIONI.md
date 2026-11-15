@@ -505,6 +505,20 @@ restituire» per agente = parti negative dei gruppi di righe (liquidabili, in at
 righe da pagare e righe pagate in eccesso mostra entrambe le voci invece del solo residuo netto; i primi dieci agenti
 per importo da pagare, gli altri contati con i loro importi; contenuto centrato, largo al massimo 110rem.
 
+## Fatture nelle schede di clienti e fornitori (15 novembre 2026)
+
+Richiesta del proprietario: nella scheda di clienti e fornitori anche le fatture relative. Realizzato senza modifiche
+all'API, che già filtrava per controparte: sezione «Fatture» in fondo alle due schede (le dieci più recenti, riga di
+totale su tutte), tabella condivisa con l'elenco, filtro `cliente=`/`fornitore=` in `/fatture`.
+
+Scelte da confermare: con il filtro per controparte il periodo predefinito è «tutti gli anni», così l'elenco coincide
+con il totale della scheda; il rimando «Vedi tutte le fatture» compare solo se i documenti sono più dei dieci
+mostrati; la sezione sta in fondo alla scheda; nell'elenco filtrato resta la colonna della controparte.
+
+Da fare, emerso lo stesso giorno: con il database spento l'accesso risponde con un errore generico e scrive nel log
+la query con l'indirizzo email del proprietario; dovrebbe rispondere «servizio non disponibile» senza dati personali
+nel log.
+
 ## Stato al 12 novembre 2026
 
 - **Sviluppo ripartito da zero** (decisione del 12/11/2026): non esiste ancora codice del nuovo progetto. Nessuno
