@@ -258,6 +258,43 @@ export const NON_DENY_RULE_CODES: readonly string[] = ['ALLOWED', 'ALLOWED_WITH_
 /** Codici delle regole che un rifiuto può riportare nell'audit, per il filtro. */
 export const DENY_RULE_CODES: readonly string[] = Object.keys(RULE_TEXT).filter((code) => !NON_DENY_RULE_CODES.includes(code));
 
+// ——— Controlli del dominio prima della prenotazione ———
+
+/**
+ * Codici dei controlli che il Tool Gateway fa prima di prenotare un'azione già consentita (e, per le email, di nuovo
+ * subito prima della chiamata): se non sono soddisfatti l'azione non parte e il consenso non si consuma. Arrivano in
+ * `lastEvaluation.blockedBy` e nell'audit (`PRECONDITION_FAILED`). Copia dei codici di
+ * packages/database/src/outbound-emails.ts (`OUTBOUND_SEND_BLOCK_CODES`), controllata da governance-labels.test.ts.
+ */
+export const PRECONDITION_TEXT: Record<string, string> = {
+  OUTBOUND_EMAIL_NOT_FOUND: "Nessuna email in uscita registrata per quest'azione: non parte nulla.",
+  OUTBOUND_EMAIL_MISMATCH: "Il contenuto dell'azione non è quello dell'email registrata: non parte nulla.",
+  RECIPIENT_NOT_IN_REGISTRY:
+    "Il destinatario non è più l'indirizzo del record in anagrafica (tolto o cambiato dopo la preparazione): l'email non parte. Serve una nuova email.",
+  REMINDER_INSTALLMENTS_CHANGED:
+    'Una o più rate del sollecito risultano ora pagate, stornate o non più presenti: il sollecito non parte. Se serve, preparane uno nuovo.',
+};
+
+/** Frase di un controllo; un codice che l'interfaccia non conosce si dice per quello che è. */
+export const preconditionText = (code: string | null): string | null =>
+  code === null ? null : (PRECONDITION_TEXT[code] ?? 'Controllo senza descrizione nell’interfaccia: vedi il codice.');
+
+/**
+ * Esiti di un'azione registrati nell'audit (`action_result`, campo `status` del dettaglio), in parole. Uno stato che
+ * l'interfaccia non conosce si mostra con il suo codice.
+ */
+export const ACTION_RESULT_STATUS: Record<string, string> = {
+  PROVIDER_NOT_REGISTERED: 'Non partita: il worker non aveva il collegamento con il servizio esterno (fornitore non registrato)',
+  PRECONDITION_FAILED: 'Non partita: un controllo prima della prenotazione non era soddisfatto',
+  CANCELLED: 'Annullata prima di partire',
+  CONFLICT: "Conflitto: la stessa chiave era già nel registro con un'altra azione",
+  READ_COMPLETED: 'Lettura riuscita',
+  READ_FAILED: 'Lettura non riuscita',
+  COMPLETED: 'Eseguita',
+  FAILED: 'Fallita',
+  UNKNOWN: 'Esito incerto',
+};
+
 // ——— Audit ———
 
 export const AUDIT_KIND: Record<AuditKind, string> = {

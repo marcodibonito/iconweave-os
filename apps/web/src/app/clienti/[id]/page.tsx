@@ -12,6 +12,7 @@ import {
 } from '../../../components/form';
 import { ClientsIcon, ContractIcon, FunnelIcon, PlusIcon } from '../../../components/icons';
 import { CounterpartyInvoices, counterpartyInvoicesQuery } from '../../../components/invoice-table';
+import { CounterpartyEmails } from '../../../components/outbound-emails';
 import { ButtonLink, Card, type Column, DataList, DataTable, EmptyState, Notice, PageHeader, Pill } from '../../../components/ui';
 import { WorkPage } from '../../../components/work-page';
 import { type ApiRead, apiGet } from '../../../lib/api-data';
@@ -145,6 +146,10 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
 
         <Card title="Fatture" className="span-12">
           <CounterpartyInvoices kind="client" id={client.id} result={invoices} />
+        </Card>
+
+        <Card title="Email" className="span-12">
+          <CounterpartyEmails kind="cliente" id={client.id} />
         </Card>
       </div>
     </WorkPage>

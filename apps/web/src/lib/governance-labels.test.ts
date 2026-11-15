@@ -5,7 +5,9 @@ import { describe, expect, it } from 'vitest';
 import { OPERATIONS as CORE_OPERATIONS } from '../../../../packages/core/src/operations.js';
 import { APPROVAL_CHECK_CODES } from '../../../../packages/governor/src/approval.js';
 import { RULE_CODES } from '../../../../packages/governor/src/evaluate.js';
+import { OUTBOUND_SEND_BLOCK_CODES } from '../../../../packages/database/src/outbound-emails.js';
 import {
+  ACTION_RESULT_STATUS,
   AUDIT_KIND,
   centsText,
   CHANGE_KIND,
@@ -22,6 +24,8 @@ import {
   operationLabel,
   policyAuthor,
   RESERVED_OPERATIONS,
+  PRECONDITION_TEXT,
+  preconditionText,
   RULE_TEXT,
   ruleText,
 } from './governance-labels';
@@ -137,5 +141,26 @@ describe('etichette', () => {
   it('centesimi in euro', () => {
     expect(centsText(0)).toBe('0,00 €');
     expect(centsText(125050)).toBe('1.250,50 €');
+  });
+});
+
+describe('controlli del dominio prima della prenotazione (invio di email)', () => {
+  it('ogni codice del controllo d’invio ha una frase, e nessun altro', () => {
+    expect(Object.keys(PRECONDITION_TEXT).sort()).toEqual(Object.values(OUTBOUND_SEND_BLOCK_CODES).sort());
+    expect(preconditionText('RECIPIENT_NOT_IN_REGISTRY')).toMatch(/anagrafica/);
+    expect(preconditionText('ALTRO')).toMatch(/vedi il codice/);
+    expect(preconditionText(null)).toBeNull();
+  });
+
+  it('gli esiti registrati nell’audit hanno parole, compresi fornitore mancante e controllo non soddisfatto', () => {
+    expect(ACTION_RESULT_STATUS.PROVIDER_NOT_REGISTERED).toMatch(/fornitore non registrato/);
+    expect(ACTION_RESULT_STATUS.PRECONDITION_FAILED).toMatch(/controllo/);
+    expect(ACTION_RESULT_STATUS.CANCELLED).toBeTruthy();
+  });
+
+  it('l’invio di email è un’operazione L2 con destinatari, e si chiama «Invio di una email»', () => {
+    expect(operationLabel('mail.message.send')).toBe('Invio di una email');
+    expect(findOperationInfo('mail.message.send')?.baseLevel).toBe('L2');
+    expect(findOperationInfo('mail.message.send')?.recipients).toBe(true);
   });
 });

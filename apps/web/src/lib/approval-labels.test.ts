@@ -111,6 +111,53 @@ describe('situazione di una richiesta (solo dai dati dell’API, la stessa in el
     expect(situation.reason).toMatch(/fornitore non registrato/);
   });
 
+  it('approvata ma fermata da un controllo del dominio prima della prenotazione (destinatario non più in anagrafica)', () => {
+    const reason = "Il record in anagrafica non ha più un indirizzo email: l'email non parte. Serve una nuova email.";
+    const situation = approvalSituation({
+      ...approved,
+      lastEvaluation: evaluation({ outcome: 'ALLOW', ruleCode: 'ALLOWED_WITH_APPROVAL', blockedBy: { code: 'RECIPIENT_NOT_IN_REGISTRY', reason } }),
+    });
+    expect(situation.key).toBe('approved-blocked');
+    expect(situation.label).toBe('Approvata, non partita');
+    expect(situation.blockedCode).toBe('RECIPIENT_NOT_IN_REGISTRY');
+    expect(situation.reason).toBe(reason);
+    expect(situation.text).toMatch(/RECIPIENT_NOT_IN_REGISTRY/);
+    expect(situation.text).toMatch(/Riprova l’esecuzione/);
+    expect(situation.notice).toBe('error');
+    expect(situation.ruleCode).toBeUndefined();
+  });
+
+  it('controllo del dominio senza motivo registrato: la frase del codice; codice sconosciuto detto per quello che è', () => {
+    const known = approvalSituation({
+      ...approved,
+      lastEvaluation: evaluation({ outcome: 'ALLOW', ruleCode: 'ALLOWED_WITH_APPROVAL', blockedBy: { code: 'REMINDER_INSTALLMENTS_CHANGED', reason: '' } }),
+    });
+    expect(known.reason).toMatch(/rate del sollecito/);
+    const unknown = approvalSituation({
+      ...approved,
+      lastEvaluation: evaluation({ outcome: 'ALLOW', ruleCode: 'ALLOWED_WITH_APPROVAL', blockedBy: { code: 'NUOVO_CONTROLLO', reason: '' } }),
+    });
+    expect(unknown.key).toBe('approved-blocked');
+    expect(unknown.reason).toMatch(/vedi il codice/);
+  });
+
+  it('rilanciata dopo un controllo del dominio non soddisfatto: in coda finché non arriva una rivalutazione nuova', () => {
+    const blockedBy = { code: 'RECIPIENT_NOT_IN_REGISTRY', reason: 'Indirizzo cambiato.' };
+    const situation = approvalSituation({
+      ...approved,
+      lastEvaluation: evaluation({ outcome: 'ALLOW', ruleCode: 'ALLOWED_WITH_APPROVAL', blockedBy }),
+      lastRequeuedAt: '2026-11-14T10:06:00.000Z',
+    });
+    expect(situation.key).toBe('approved-requeued');
+    expect(situation.text).toMatch(/Indirizzo cambiato/);
+  });
+
+  it('dopo la preparazione di una email, la scheda dice che non è partita', () => {
+    expect(readApprovalOutcome('email-preparata')).toBe('email-preparata');
+    expect(APPROVAL_OUTCOMES['email-preparata'].text).toMatch(/Non è partita/);
+    expect(APPROVAL_OUTCOMES['email-preparata'].text).toMatch(/testo esatto/);
+  });
+
   it('rilanciata dopo il blocco: in coda, finché la rivalutazione nuova non arriva', () => {
     const blocked = { ...approved, lastEvaluation: evaluation() };
     const requeued = approvalSituation({ ...blocked, lastRequeuedAt: '2026-11-14T10:06:00.000Z' });

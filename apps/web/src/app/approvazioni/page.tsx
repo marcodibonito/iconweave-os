@@ -74,8 +74,8 @@ export default async function ApprovalsPage({ searchParams }: { searchParams: Pr
       {nothingAtAll ? (
         <Card>
           <EmptyState icon={<StampIcon size={26} />} title="Nessuna richiesta di consenso">
-            Oggi nessuna funzione del sistema produce azioni L2: gli eventi del calendario non hanno invitati e l&apos;invio di email non è
-            realizzato. Questa pagina resta vuota finché non arriverà il primo caso reale.
+            Oggi l&apos;unica funzione che produce azioni L2 è l&apos;invio di email: una email scritta dalla scheda di un cliente, di un lead o
+            di un fornitore, oppure un sollecito di pagamento, diventa una richiesta qui. Gli eventi del calendario non hanno invitati.
           </EmptyState>
         </Card>
       ) : (
@@ -177,7 +177,19 @@ const COLUMNS: ReadonlyArray<Column<ApprovalResponse>> = [
     ),
   },
   { header: 'Operazione', cell: (approval) => <OperationName type={approval.operationType} /> },
-  { header: 'Risorsa', cell: (approval) => (approval.resource === null ? '—' : <PlainText value={approval.resource} />) },
+  {
+    header: 'Risorsa e destinatari',
+    cell: (approval) => (
+      <span className="gov-when">
+        {approval.resource === null ? '—' : <PlainText value={approval.resource} />}
+        {approval.recipients.length > 0 && (
+          <span className="gov-when-kind">
+            A <PlainText value={approval.recipients.join(', ')} />
+          </span>
+        )}
+      </span>
+    ),
+  },
   { header: 'Costo massimo', numeric: true, cell: (approval) => centsText(approval.maxCostCents) },
 ];
 

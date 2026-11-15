@@ -16,6 +16,7 @@ import {
   type ListResponse,
   type MailCandidateResponse,
   type OpportunityResponse,
+  type OutboundEmailResponse,
   type TaxPaymentResponse,
 } from '@iconweave/contracts';
 import Link from 'next/link';
@@ -195,7 +196,7 @@ interface WatchItem {
  * che c'è; il primo è in rilievo.
  */
 export async function WatchCard({ className }: { className: string }) {
-  const [approvals, latestApproval, ledger, mail, drafts, calendar, reviews, anomalies, finance] = await Promise.all([
+  const [approvals, latestApproval, ledger, mail, drafts, calendar, reviews, anomalies, finance, uncertainEmails, approvedEmails] = await Promise.all([
     apiGet<ApprovalSummaryResponse>('/approvals/summary'),
     apiGet<ListResponse<ApprovalResponse>>('/approvals?status=PENDING&limit=1'),
     apiGet<LedgerSummaryResponse>('/ledger/summary'),
@@ -205,6 +206,10 @@ export async function WatchCard({ className }: { className: string }) {
     apiGet<ListResponse<CommissionReviewResponse>>('/commission-reviews?status=open&limit=1'),
     apiGet<ListResponse<CommissionResponse>>('/commissions/anomalies?limit=1'),
     apiGet<FinanceDashboardResponse>('/finance/dashboard'),
+    // Email in uscita da guardare: esito incerto, e approvate ma non partite (consenso ancora da usare). Quelle in attesa
+    // del consenso sono già tra le richieste di consenso: non si contano due volte.
+    apiGet<ListResponse<OutboundEmailResponse>>('/outbound-emails?state=uncertain&limit=1'),
+    apiGet<ListResponse<OutboundEmailResponse>>(`/outbound-emails?state=approved&limit=${LOOKUP_LIMIT}`),
   ]);
   const items: WatchItem[] = [];
   if (approvals.kind === 'ok' && approvals.data.pending > 0) {
@@ -234,6 +239,23 @@ export async function WatchCard({ className }: { className: string }) {
         <span key="old"><ClockIcon size={13} /> {ledger.data.overdue > 0 ? `${countLabel(ledger.data.overdue, 'da oltre 24 ore', 'da oltre 24 ore')}` : 'Entro le 24 ore'}</span>,
         <span key="manual"><ShieldIcon size={13} /> {countLabel(ledger.data.manualCloseAllowed, 'chiudibile a mano', 'chiudibili a mano')}</span>,
       ],
+    });
+  }
+  const emailUncertain = uncertainEmails.kind === 'ok' ? uncertainEmails.data.total : 0;
+  // Lo stato preciso (approvata, non partita) è quello dell'API, riga per riga.
+  const emailBlocked = approvedEmails.kind === 'ok' ? approvedEmails.data.items.filter((email) => email.state.code === 'approved_not_sent').length : 0;
+  if (emailUncertain + emailBlocked > 0) {
+    const parts = [
+      emailUncertain > 0 ? countLabel(emailUncertain, 'con esito incerto', 'con esito incerto') : null,
+      emailBlocked > 0 ? countLabel(emailBlocked, 'approvata ma non partita', 'approvate ma non partite') : null,
+    ].filter((part): part is string => part !== null);
+    items.push({
+      key: 'email',
+      title: 'Email in uscita',
+      href: emailUncertain > 0 && emailBlocked === 0 ? '/posta/inviate?stato=uncertain' : emailBlocked > 0 && emailUncertain === 0 ? '/posta/inviate?stato=approved' : '/posta/inviate',
+      detail: `Email: ${parts.join(', ')}`,
+      tone: emailUncertain > 0 ? 'danger' : 'warning',
+      meta: [<span key="mail"><MailIcon size={13} /> {emailUncertain > 0 ? 'Da chiarire, non si rimandano' : 'Il motivo è nella scheda'}</span>],
     });
   }
   if (mail.kind === 'ok' && mail.data.total > 0) {

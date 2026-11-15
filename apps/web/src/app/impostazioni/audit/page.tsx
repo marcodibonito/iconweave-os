@@ -7,7 +7,7 @@ import { apiGet } from '../../../lib/api-data';
 import { countLabel, formatDateTime } from '../../../lib/format';
 import { getAgents } from '../../../lib/governance-data';
 import { auditApiQuery, hasFilters, readAuditParams } from '../../../lib/governance-params';
-import { ACTOR_KIND, AUDIT_KIND, DENY_RULE_CODES, NON_DENY_RULE_CODES, OPERATIONS, OUTCOME } from '../../../lib/governance-labels';
+import { ACTION_RESULT_STATUS, ACTOR_KIND, AUDIT_KIND, DENY_RULE_CODES, NON_DENY_RULE_CODES, OPERATIONS, OUTCOME, preconditionText } from '../../../lib/governance-labels';
 import { clearedHref, keepFields, listHref, listPagination, type ListParams, type SearchParams } from '../../../lib/list-params';
 import { APPROVAL_STATUS, auditApprovalId } from '../../../lib/approval-labels';
 import { requireOwner } from '../../../lib/session';
@@ -109,7 +109,12 @@ function eventDetails(event: AuditEventResponse) {
     const approvalStatus = event.kind.startsWith('approval_') && Object.hasOwn(APPROVAL_STATUS, details.status)
       ? APPROVAL_STATUS[details.status as keyof typeof APPROVAL_STATUS].label
       : null;
-    parts.push(approvalStatus ? `Consenso: ${approvalStatus.toLowerCase()}` : `Stato ${details.status}`);
+    const resultStatus = event.kind === 'action_result' && Object.hasOwn(ACTION_RESULT_STATUS, details.status) ? ACTION_RESULT_STATUS[details.status] : null;
+    parts.push(approvalStatus ? `Consenso: ${approvalStatus.toLowerCase()}` : resultStatus ? resultStatus : `Stato ${details.status}`);
+  }
+  // Controllo del dominio non soddisfatto prima della prenotazione (per esempio il destinatario di una email).
+  if (event.kind === 'action_result' && details.status === 'PRECONDITION_FAILED' && typeof details.code === 'string') {
+    parts.push(`${details.code}: ${preconditionText(details.code)}`);
   }
   if (event.kind === 'approval_approved' && typeof details.expiresAt === 'string') parts.push(`Valido fino al ${formatDateTime(details.expiresAt)}`);
   return parts.join(' · ');

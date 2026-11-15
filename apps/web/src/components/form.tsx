@@ -171,11 +171,12 @@ export function useFormResult(): FormState {
 function FormMessages() {
   const { state } = useContext(FormContext);
   const fieldCount = Object.keys(state.fieldErrors).length;
-  if (state.status === 'success' && state.message) {
+  if (state.status === 'success' && (state.message || state.results)) {
     return (
-      <p className="ui-form-success" role="status">
-        {state.message}
-      </p>
+      <div role="status">
+        {state.message && <p className="ui-form-success">{state.message}</p>}
+        {state.results && state.results.length > 0 && <ResultRows rows={state.results} />}
+      </div>
     );
   }
   if (state.status !== 'error') return null;
@@ -201,7 +202,54 @@ function FormMessages() {
   );
 }
 
+/** Esito riga per riga (per esempio un sollecito per cliente): testo e, se c'è, il rimando interno. */
+function ResultRows({ rows }: { rows: NonNullable<FormState['results']> }) {
+  return (
+    <ul className="ui-results">
+      {rows.map((row) => (
+        <li key={row.key} className={cx('ui-result', `ui-result-${row.tone}`)}>
+          <span className="ui-result-title">{row.title}</span>
+          <span className="ui-result-text">{row.text}</span>
+          {row.href && row.href.startsWith('/') && (
+            <a href={row.href} className="ui-result-link">
+              {row.hrefLabel ?? 'Apri'}
+            </a>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 // ——— Campi ———
+
+/**
+ * Conteggio dei caratteri (e delle righe) di un campo di testo, come aiuto mentre si scrive: i tetti veri li controlla
+ * l'API. I caratteri si contano come punti di codice (una lettera accentata o un'emoji valgono uno).
+ */
+export interface TextCounter {
+  maxChars: number;
+  maxLines?: number;
+}
+
+export function counterText(value: string, counter: TextCounter): { text: string; over: boolean } {
+  const chars = Array.from(value).length;
+  const lines = value === '' ? 0 : value.split('\n').length;
+  const over = chars > counter.maxChars || (counter.maxLines !== undefined && lines > counter.maxLines);
+  const charPart = `${chars.toLocaleString('it-IT')} di ${counter.maxChars.toLocaleString('it-IT')} caratteri`;
+  const linePart = counter.maxLines === undefined ? '' : ` · ${lines.toLocaleString('it-IT')} di ${counter.maxLines.toLocaleString('it-IT')} righe`;
+  return { text: `${charPart}${linePart}`, over };
+}
+
+function Counter({ value, counter, id }: { value: string; counter: TextCounter; id: string }) {
+  const { text, over } = counterText(value, counter);
+  return (
+    <p id={id} className={cx('ui-counter', over && 'ui-counter-over')} aria-live="polite">
+      {text}
+      {over && ' (oltre il tetto)'}
+    </p>
+  );
+}
 
 interface FieldBase {
   name: string;
@@ -287,16 +335,34 @@ interface TextFieldProps extends FieldBase {
   /** Campo controllato dal componente che lo contiene (per esempio un importo proposto da un aiuto alla compilazione). */
   value?: string;
   onValueChange?: (value: string) => void;
+  /** Conteggio dei caratteri sotto il campo (aiuto: il tetto lo controlla l'API). */
+  counter?: TextCounter;
 }
 
-export function TextField({ name, label, hint, required, wide, type = 'text', defaultValue, value, onValueChange, ...rest }: TextFieldProps) {
+export function TextField({ name, label, hint, required, wide, type = 'text', defaultValue, value, onValueChange, counter, ...rest }: TextFieldProps) {
   const { id, error, hintId, errorId } = useField(name);
+  const [typed, setTyped] = useState(defaultValue ?? '');
   const control =
     value === undefined
-      ? { defaultValue: defaultValue ?? '' }
+      ? {
+          defaultValue: defaultValue ?? '',
+          ...(counter ? { onChange: (event: ChangeEvent<HTMLInputElement>) => setTyped(event.currentTarget.value) } : {}),
+        }
       : { value, onChange: (event: ChangeEvent<HTMLInputElement>) => onValueChange?.(event.currentTarget.value) };
+  const counterId = `${id}-counter`;
+  const described = [describedBy(hint, hintId, error, errorId), counter ? counterId : ''].filter(Boolean).join(' ') || undefined;
   return (
-    <FieldFrame id={id} label={label} required={required} hint={hint} hintId={hintId} error={error} errorId={errorId} wide={wide}>
+    <FieldFrame
+      id={id}
+      label={label}
+      required={required}
+      hint={hint}
+      hintId={hintId}
+      error={error}
+      errorId={errorId}
+      wide={wide}
+      extra={counter ? <Counter value={value ?? typed} counter={counter} id={counterId} /> : undefined}
+    >
       <input
         id={id}
         name={name}
@@ -305,7 +371,7 @@ export function TextField({ name, label, hint, required, wide, type = 'text', de
         {...control}
         aria-required={required || undefined}
         aria-invalid={error ? true : undefined}
-        aria-describedby={describedBy(hint, hintId, error, errorId)}
+        aria-describedby={described}
         {...rest}
       />
     </FieldFrame>
@@ -321,20 +387,44 @@ export function TextAreaField({
   defaultValue,
   rows = 4,
   maxLength,
-}: FieldBase & { defaultValue?: string | null; rows?: number; maxLength?: number }) {
+  counter,
+  monospace = false,
+}: FieldBase & {
+  defaultValue?: string | null;
+  rows?: number;
+  maxLength?: number;
+  /** Conteggio di caratteri e righe sotto il campo (aiuto: i tetti li controlla l'API). */
+  counter?: TextCounter;
+  /** Testo a spaziatura fissa (per esempio un modello con i campi da sostituire). */
+  monospace?: boolean;
+}) {
   const { id, error, hintId, errorId } = useField(name);
+  const [typed, setTyped] = useState(defaultValue ?? '');
+  const counterId = `${id}-counter`;
+  const described = [describedBy(hint, hintId, error, errorId), counter ? counterId : ''].filter(Boolean).join(' ') || undefined;
   return (
-    <FieldFrame id={id} label={label} required={required} hint={hint} hintId={hintId} error={error} errorId={errorId} wide={wide}>
+    <FieldFrame
+      id={id}
+      label={label}
+      required={required}
+      hint={hint}
+      hintId={hintId}
+      error={error}
+      errorId={errorId}
+      wide={wide}
+      extra={counter ? <Counter value={typed} counter={counter} id={counterId} /> : undefined}
+    >
       <textarea
         id={id}
         name={name}
         rows={rows}
         maxLength={maxLength}
-        className="ui-input ui-textarea"
+        className={cx('ui-input ui-textarea', monospace && 'ui-textarea-mono')}
         defaultValue={defaultValue ?? ''}
+        onChange={counter ? (event) => setTyped(event.currentTarget.value) : undefined}
         aria-required={required || undefined}
         aria-invalid={error ? true : undefined}
-        aria-describedby={describedBy(hint, hintId, error, errorId)}
+        aria-describedby={described}
       />
     </FieldFrame>
   );

@@ -13,7 +13,7 @@ import {
 } from '@iconweave/contracts';
 import type { Label } from './crm-labels';
 import { formatDateTime } from './format';
-import { LEDGER_STATUS, ruleText } from './governance-labels';
+import { LEDGER_STATUS, preconditionText, ruleText } from './governance-labels';
 import { type FilterSpec, type ListParams, readListParams, type SearchParams } from './list-params';
 
 // ——— Stati registrati ———
@@ -55,6 +55,7 @@ export type ApprovalSituationKey =
   | 'approved-past-expiry'
   | 'approved-denied'
   | 'approved-no-provider'
+  | 'approved-blocked'
   | 'rejected'
   | 'expired'
   | 'revoked'
@@ -77,6 +78,8 @@ export interface ApprovalSituation extends Label {
   reason?: string;
   /** Codice della regola che ha negato l'azione alla rivalutazione, se c'è. */
   ruleCode?: string;
+  /** Codice del controllo del dominio che l'ha fermata prima della prenotazione (`lastEvaluation.blockedBy`), se c'è. */
+  blockedCode?: string;
   /** Vero se l'esito si legge nel registro delle azioni (rimando alla riga). */
   seeLedger?: boolean;
 }
@@ -94,8 +97,12 @@ export type SituationInput = Pick<
 
 type Evaluation = NonNullable<ApprovalResponse['lastEvaluation']>;
 
-/** Perché la rivalutazione ha fermato l'azione: negata dal Governor, oppure consentita ma senza fornitore nel worker. */
-function blockReason(evaluation: Evaluation | null): { kind: 'denied' | 'no-provider'; short: string; text: string } | null {
+/**
+ * Perché la rivalutazione ha fermato l'azione: negata dal Governor, consentita ma senza fornitore nel worker, oppure
+ * consentita ma fermata da un controllo del dominio prima della prenotazione (per esempio il destinatario di una email
+ * non più in anagrafica). Il motivo del controllo è quello registrato dal Gateway; il codice ha la sua frase.
+ */
+function blockReason(evaluation: Evaluation | null): { kind: 'denied' | 'no-provider' | 'blocked'; short: string; text: string; code?: string } | null {
   if (evaluation === null) return null;
   if (evaluation.outcome === 'DENY') {
     const rule = ruleText(evaluation.ruleCode) ?? 'Regola non indicata.';
@@ -106,6 +113,16 @@ function blockReason(evaluation: Evaluation | null): { kind: 'denied' | 'no-prov
       kind: 'no-provider',
       short: 'Il worker non aveva il collegamento con il servizio esterno (fornitore non registrato).',
       text: `il ${formatDateTime(evaluation.at)} il worker non aveva il collegamento con il servizio esterno di questa operazione (fornitore non registrato).`,
+    };
+  }
+  if (evaluation.blockedBy) {
+    const { code, reason } = evaluation.blockedBy;
+    const short = reason.trim() !== '' ? reason : (preconditionText(code) ?? code);
+    return {
+      kind: 'blocked',
+      code,
+      short,
+      text: `il ${formatDateTime(evaluation.at)} il Governor l'ha consentita, ma un controllo prima della prenotazione l'ha fermata (${code}): ${short}`,
     };
   }
   return null;
@@ -154,12 +171,13 @@ export function approvalSituation(approval: SituationInput): ApprovalSituation {
       if (blocked) {
         const remedy = `Il consenso non è stato usato e vale${until(approval.expiresAt)}; il lavoro in coda si è chiuso e l'azione non riparte da sola: tolta la causa, puoi usare «Riprova l’esecuzione».`;
         return {
-          key: blocked.kind === 'denied' ? 'approved-denied' : 'approved-no-provider',
+          key: blocked.kind === 'denied' ? 'approved-denied' : blocked.kind === 'no-provider' ? 'approved-no-provider' : 'approved-blocked',
           label: 'Approvata, non partita',
           tone: 'orange',
           notice: 'error',
           reason: blocked.short,
           ...(blocked.kind === 'denied' && approval.lastEvaluation?.ruleCode ? { ruleCode: approval.lastEvaluation.ruleCode } : {}),
+          ...(blocked.kind === 'blocked' && blocked.code ? { blockedCode: blocked.code } : {}),
           text: `Approvata ma non partita: ${blocked.text} ${remedy}`,
         };
       }
@@ -317,6 +335,10 @@ export const APPROVAL_OUTCOMES = {
   rilanciata: {
     tone: 'success',
     text: "Esecuzione rilanciata: il lavoro è di nuovo in coda. L'azione non è ancora eseguita: il worker la riprende e il Governor la rivaluta; se il motivo del blocco c'è ancora, non partirà. Il consenso non è cambiato.",
+  },
+  'email-preparata': {
+    tone: 'success',
+    text: 'Email preparata: è diventata questa richiesta di consenso, con il testo esatto qui sotto. Non è partita: parte solo dopo che l’hai approvata, una volta sola, dalla tua casella.',
   },
   'non-rilanciabile': {
     tone: 'error',

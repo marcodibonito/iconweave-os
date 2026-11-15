@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ActionForm, DialogButton, DialogCancel, FormActions, SubmitButton, TextAreaField } from '../../../../components/form';
 import { ButtonLink, Card, DataList, Notice, PageHeader, Pill } from '../../../../components/ui';
+import { CounterpartyEmails } from '../../../../components/outbound-emails';
 import { WorkPage } from '../../../../components/work-page';
 import { apiGet } from '../../../../lib/api-data';
 import { isLeadOpen, LEAD_SOURCE, LEAD_STATUS, leadMoves, leadTitle, outcomeMessage } from '../../../../lib/crm-labels';
@@ -131,6 +132,10 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
               ]}
             />
           )}
+        </Card>
+
+        <Card title="Email" className="span-12">
+          <CounterpartyEmails kind="lead" id={lead.id} />
         </Card>
       </div>
     </WorkPage>

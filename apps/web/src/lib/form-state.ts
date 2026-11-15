@@ -18,6 +18,22 @@ export interface FormState {
    */
   errorCode?: string;
   errorCounts?: Record<string, number>;
+  /** Regola del Governor che ha negato l'operazione (`ErrorResponse.ruleCode`), per i rimandi giusti. */
+  ruleCode?: string;
+  /**
+   * Esito riga per riga di un'operazione su più elementi (per esempio i solleciti preparati per cliente), mostrato
+   * sotto il messaggio. Testi dell'interfaccia; i rimandi sono indirizzi interni costruiti dagli identificativi.
+   */
+  results?: ReadonlyArray<FormResultRow>;
+}
+
+export interface FormResultRow {
+  key: string;
+  tone: 'success' | 'error' | 'info';
+  title: string;
+  text: string;
+  href?: string;
+  hrefLabel?: string;
 }
 
 export const IDLE: FormState = { status: 'idle', fieldErrors: {} };

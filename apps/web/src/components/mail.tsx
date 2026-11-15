@@ -1,4 +1,4 @@
-// Parti condivise della sezione Posta: viste, stato di ciascuna lettura, pulsante «Leggi ora», registro delle letture
+// Parti condivise della sezione Posta: viste (lettura e invio), stato di ciascuna lettura, pulsante «Leggi ora», registro delle letture
 // ed etichette dei candidati. Permessi, esiti e conteggi vengono dall'API: qui si mostrano. Mai un valore delle
 // credenziali né l'indirizzo della casella (l'API non li conosce). Il testo dei messaggi sta in mail-text.tsx.
 import type { MailCandidateResponse, MailConnectionResponse, MailRunResponse } from '@iconweave/contracts';
@@ -20,15 +20,24 @@ import { Button, type Column, DataList, DataTable, Pill } from './ui';
 
 // ——— Viste ———
 
-export function MailTabs({ active }: { active: 'candidates' | 'reads' }) {
+export type MailTab = 'candidates' | 'reads' | 'sent' | 'reminders';
+
+const MAIL_TABS: ReadonlyArray<{ key: MailTab; href: string; label: string }> = [
+  { key: 'candidates', href: '/posta', label: 'Candidati lead' },
+  { key: 'reads', href: '/posta/letture', label: 'Letture' },
+  { key: 'sent', href: '/posta/inviate', label: 'Email in uscita' },
+  { key: 'reminders', href: '/posta/solleciti', label: 'Solleciti' },
+];
+
+/** Viste della sezione Posta: lettura (candidati, letture) e invio con il consenso (email in uscita, solleciti). */
+export function MailTabs({ active }: { active: MailTab | null }) {
   return (
     <nav className="ui-tabs" aria-label="Viste della posta">
-      <Link href="/posta" className="ui-tab" aria-current={active === 'candidates' ? 'page' : undefined}>
-        Candidati lead
-      </Link>
-      <Link href="/posta/letture" className="ui-tab" aria-current={active === 'reads' ? 'page' : undefined}>
-        Letture
-      </Link>
+      {MAIL_TABS.map((tab) => (
+        <Link key={tab.key} href={tab.href} className="ui-tab" aria-current={active === tab.key ? 'page' : undefined}>
+          {tab.label}
+        </Link>
+      ))}
     </nav>
   );
 }

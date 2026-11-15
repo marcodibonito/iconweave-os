@@ -414,7 +414,7 @@ dettagli e senza ritorno a `/login` (la sessione resta); la causa la annotano le
 (`lib/unavailable-cause.ts`, `cache` di React) e la legge `ServiceUnavailable`; i moduli la mostrano in cima e
 conservano ciò che è stato scritto. Il worker non è cambiato.
 Invio di email con il consenso del proprietario (15/11/2026, prima azione L2 reale; codice pronto, mai provato sulla
-casella vera; interfaccia non ancora fatta): due origini, `manual` (agente `cmo`, dalla scheda di cliente, referente,
+casella vera; interfaccia provata nel browser su un database usa e getta con il Gmail finto): due origini, `manual` (agente `cmo`, dalla scheda di cliente, referente,
 lead o fornitore) e `payment_reminder` (agente `cfo`, sollecito dal modello); ognuna crea nella stessa transazione la
 email e la richiesta di consenso L2 `mail.message.send` sul destinatario, l'oggetto e il testo esatti
 (`proposeApprovalAction` del Gateway, dentro la transazione del chiamante); parte dopo l'approvazione, una volta sola,
@@ -464,7 +464,33 @@ porta `blockedBy`, `ErrorResponse` può portare `ruleCode`. Worker: registra il 
 `GMAIL_SEND_REFRESH_TOKEN` e le GMAIL_* condivise (`apps/worker/src/mail/send.ts`, riga di log all'avvio), con le
 condizioni del dominio nel Gateway; verifica con la coda `ledger-verification`. `pnpm mail:send-setup` fa il consenso
 del solo invio (loopback 127.0.0.1, PKCE) e verifica che la casella sia GMAIL_MAILBOX.
-Prove: 1271 senza database (core 177, governor 87, contratti 110, integrations 94, API 106, worker 31, interfaccia 666),
+Interfaccia dell'invio (16/11/2026): schede «Email in uscita» e «Solleciti» in Posta. `/posta/scrivi?cliente=|lead=|fornitore=`
+(destinatario scelto solo tra le opzioni di `GET /outbound-emails/recipients`, mai scritto a mano; record senza indirizzo
+elencati con il rimando alla modifica; nessun indirizzo ⇒ niente modulo; contatori di oggetto e testo in punti di codice;
+avviso fisso «La email non parte adesso…»; «Prepara per il consenso» porta a `/approvazioni/{id}?esito=email-preparata`;
+`OUTBOUND_EMAIL_DENIED` spiegato in cima secondo `ruleCode` (permesso mancante o sospeso ⇒ Impostazioni · Agenti, arresto
+di emergenza ⇒ detto) con il testo conservato; avviso preventivo dal permesso dell'origine `manual`). `/posta/inviate`
+(regola comune degli elenchi, filtri per origine, gruppo di stato e controparte `?cliente=|referente=|lead=|fornitore=`;
+quando, a chi con rimando alla scheda, oggetto, origine, stato con il motivo breve; stato del collegamento d'invio:
+configurato sì/no/non ancora noto, permessi di `cmo` e `cfo` con operazione, L2 e risorsa, passi del proprietario, mai
+valori) e `/posta/inviate/{id}` (testo esatto come testo semplice, destinatario, origine, agente, rate del sollecito con
+rimando alle fatture, stato e motivo dall'API, rimandi alla richiesta, al registro e alla riconciliazione se incerta).
+`/posta/solleciti` (allarme `PAYMENTS_NOT_RECORDED` in cima e niente «Seleziona tutti» finché c'è; modello e permesso
+`cfo`; per cliente totale, fatture, rata più vecchia, ritardo massimo, destinatario e fonte, stato; «Anteprima» da
+`POST /payment-reminders/preview`; caselle esplicite, nessuna spuntata all'apertura, conferma con i nomi scelti; esiti
+per cliente in parole; 409 dell'intero lotto spiegato con la pagina ricaricata) e `/posta/solleciti/modello` (versione in
+uso e ultima, campi con quelli ammessi solo nel testo, modifica con errori `TEMPLATE_INVALID` accanto al campo e conflitto
+di versione spiegato, anteprima su un cliente, «Conferma» con conferma; senza versioni il predefinito proposto). Schede di
+cliente, lead e fornitore: sezione «Email» con le ultime cinque, rimando all'elenco filtrato e «Scrivi una email».
+Approvazioni: nella scheda di una `mail.message.send` la nota di responsabilità dalle `notes` dell'API e il rimando
+all'email (dall'azione logica `mail:send:<id>`); nell'elenco i destinatari; «Approvata, non partita» anche per
+`lastEvaluation.blockedBy` (codice e motivo, `PRECONDITION_TEXT` in `governance-labels.ts`; nell'audit gli esiti
+`action_result` in parole). Home: in «Da guardare» solo le email con esito incerto e quelle approvate e non partite (le
+richieste in attesa le conta già la riga delle approvazioni). Etichette in `lib/outbound-email-labels.ts`, moduli in
+`lib/outbound-email-forms.ts`, azioni in `app/posta/invio-actions.ts`, componenti in `components/outbound-emails.tsx`,
+`outbound-email-form.tsx` e `payment-reminders.tsx`; testo semplice provato con markup, script, indirizzi web e
+intestazioni finte.
+Prove: 1298 senza database (core 177, governor 87, contratti 110, integrations 94, API 106, worker 31, interfaccia 693),
 805 su PostgreSQL reale (database 256, integrations 98, API 338, worker 113). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
