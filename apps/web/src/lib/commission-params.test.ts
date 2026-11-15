@@ -19,10 +19,11 @@ describe('filtri delle righe di provvigione', () => {
     expect(params).toEqual({
       q: '',
       page: 2,
+      perPage: '50',
       filters: { agente: AGENT, stato: 'payable', tipo: 'accrual', anomalia: 'true', dal: '2026-01-01', al: '2026-12-31' },
     });
     expect(commissionApiQuery(params, COMMISSION_LIST)).toBe(
-      `?limit=20&offset=20&status=payable&kind=accrual&anomaly=true&supplierId=${AGENT}&from=2026-01-01&to=2026-12-31`,
+      `?limit=50&offset=50&status=payable&kind=accrual&anomaly=true&supplierId=${AGENT}&from=2026-01-01&to=2026-12-31`,
     );
     expect(hasCommissionFilters(params)).toBe(true);
   });
@@ -39,7 +40,7 @@ describe('filtri delle righe di provvigione', () => {
 
   it('senza filtri: solo la pagina', () => {
     const params = readCommissionParams({}, COMMISSION_LIST);
-    expect(commissionApiQuery(params, COMMISSION_LIST)).toBe('?limit=20&offset=0');
+    expect(commissionApiQuery(params, COMMISSION_LIST)).toBe('?limit=50&offset=0');
     expect(hasCommissionFilters(params)).toBe(false);
   });
 });
@@ -47,11 +48,11 @@ describe('filtri delle righe di provvigione', () => {
 describe('filtri di accordi e pagamenti', () => {
   it('accordi: agente, ambito, stato', () => {
     const params = readCommissionParams({ agente: AGENT, ambito: 'client_invoices', stato: 'ended', dal: '2026-01-01' }, AGREEMENT_LIST);
-    expect(commissionApiQuery(params, AGREEMENT_LIST)).toBe(`?limit=20&offset=0&scope=client_invoices&status=ended&supplierId=${AGENT}`);
+    expect(commissionApiQuery(params, AGREEMENT_LIST)).toBe(`?limit=50&offset=0&scope=client_invoices&status=ended&supplierId=${AGENT}`);
   });
 
   it('pagamenti: agente e periodo', () => {
     const params = readCommissionParams({ agente: AGENT, dal: '2026-01-01', stato: 'paid' }, PAYMENT_LIST);
-    expect(commissionApiQuery(params, PAYMENT_LIST)).toBe(`?limit=20&offset=0&supplierId=${AGENT}&from=2026-01-01`);
+    expect(commissionApiQuery(params, PAYMENT_LIST)).toBe(`?limit=50&offset=0&supplierId=${AGENT}&from=2026-01-01`);
   });
 });

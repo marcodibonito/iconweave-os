@@ -15,7 +15,7 @@ import { AGREEMENT_STATUS, COMMISSION_BASE, COMMISSION_SCOPE, measureText } from
 import { agentOptions, agreementObjects, salesAgents } from '../../../lib/commission-lookups';
 import { AGREEMENT_LIST, commissionApiQuery, hasCommissionFilters, readCommissionParams } from '../../../lib/commission-params';
 import { formatDate } from '../../../lib/format';
-import { listHref, type ListParams, pageSummary, type SearchParams } from '../../../lib/list-params';
+import { clearedHref, keepFields, listHref, listPagination, type ListParams, type SearchParams } from '../../../lib/list-params';
 import { requireOwner } from '../../../lib/session';
 import { ServiceUnavailable } from '../../service-unavailable';
 
@@ -90,7 +90,7 @@ export default async function AgreementsPage({ searchParams }: { searchParams: P
         </Card>
       )}
       <Card>
-        <FilterForm action={BASE} fields={fields} resetHref={BASE} active={filtered} label="Filtri degli accordi" />
+        <FilterForm action={BASE} fields={fields} resetHref={clearedHref(BASE, params)} active={filtered} label="Filtri degli accordi" keep={keepFields(params)} />
         {result.kind === 'error' ? (
           <Notice tone="error">{result.message}</Notice>
         ) : result.kind !== 'ok' ? null : result.data.items.length === 0 ? (
@@ -143,15 +143,11 @@ async function AgreementsTable({ data, params }: { data: ListResponse<Commission
       cell: (agreement) => `dal ${formatDate(agreement.validFrom)}${agreement.validTo ? ` al ${formatDate(agreement.validTo)}` : ', senza scadenza'}`,
     },
   ];
-  const summary = pageSummary(data.total, params.page, data.items.length);
+  const summary = listPagination(BASE, params, data.total, data.items.length);
   return (
     <>
       <DataTable caption="Accordi provvigionali" rows={data.items} columns={columns} rowKey={(agreement) => agreement.id} />
-      <Pagination
-        {...summary}
-        prevHref={summary.page > 1 ? listHref(BASE, params, { page: summary.page - 1 }) : null}
-        nextHref={summary.page < summary.pages ? listHref(BASE, params, { page: summary.page + 1 }) : null}
-      />
+      <Pagination {...summary} />
     </>
   );
 }

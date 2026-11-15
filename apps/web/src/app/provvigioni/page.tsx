@@ -24,7 +24,7 @@ import { ANOMALY, COMMISSION_KIND, COMMISSION_STATE, formatSignedAmount, REVIEW_
 import { agentOptions, contractLabels, invoiceLabels, salesAgents } from '../../lib/commission-lookups';
 import { COMMISSION_LIST, commissionApiQuery, hasCommissionFilters, readCommissionParams } from '../../lib/commission-params';
 import { countLabel, formatAmount, formatDate } from '../../lib/format';
-import { listHref, type ListParams, pageSummary, type SearchParams } from '../../lib/list-params';
+import { clearedHref, keepFields, listHref, listPagination, type ListParams, type SearchParams } from '../../lib/list-params';
 import { requireOwner } from '../../lib/session';
 import { ServiceUnavailable } from '../service-unavailable';
 import { RecalcButton } from './recalc-button';
@@ -192,11 +192,11 @@ async function RowsList({
     { name: 'dal', label: 'Maturate dal', allLabel: '', value: params.filters.dal ?? '', options: [], type: 'date' },
     { name: 'al', label: 'al', allLabel: '', value: params.filters.al ?? '', options: [], type: 'date' },
   ];
-  const keep: Record<string, string> = params.filters.accordo ? { accordo: params.filters.accordo } : {};
+  const keep = keepFields(params, { accordo: params.filters.accordo });
   const filtered = hasCommissionFilters(params);
   return (
     <>
-      <FilterForm action={BASE} fields={fields} resetHref={BASE} active={filtered} label="Filtri delle righe" keep={keep} />
+      <FilterForm action={BASE} fields={fields} resetHref={clearedHref(BASE, params)} active={filtered} label="Filtri delle righe" keep={keep} />
       {params.filters.accordo && (
         <p className="card-note">
           Solo le righe di un accordo: <Link href={`/provvigioni/accordi/${encodeURIComponent(params.filters.accordo)}`}>apri l&apos;accordo</Link>.
@@ -222,15 +222,11 @@ async function RowsTable({ data, params }: { data: ListResponse<CommissionRespon
     invoiceLabels(data.items.map((row) => row.invoiceId)),
     contractLabels(data.items.map((row) => (row.invoiceId === null ? row.contractId : null))),
   ]);
-  const summary = pageSummary(data.total, params.page, data.items.length);
+  const summary = listPagination(BASE, params, data.total, data.items.length);
   return (
     <>
       <CommissionRowsTable rows={data.items} caption="Righe di maturato e storni" names={{ invoices, contracts }} />
-      <Pagination
-        {...summary}
-        prevHref={summary.page > 1 ? listHref(BASE, params, { page: summary.page - 1 }) : null}
-        nextHref={summary.page < summary.pages ? listHref(BASE, params, { page: summary.page + 1 }) : null}
-      />
+      <Pagination {...summary} />
       <p className="card-note">
         {COMMISSION_KIND.reversal}: riga collegata a quella stornata, con importo negativo, decisa da te dall&apos;esame di una nota di
         credito. Gli importi li calcola il sistema dagli accordi e dai fatti; nessuna riga si cancella.

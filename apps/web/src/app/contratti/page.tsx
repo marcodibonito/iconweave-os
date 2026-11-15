@@ -18,7 +18,7 @@ import { WorkPage } from '../../components/work-page';
 import { apiGet } from '../../lib/api-data';
 import { CONTRACT_KIND, CONTRACT_STATUS, CONTRACT_STATUS_FILTER } from '../../lib/accounting-labels';
 import { formatDate, formatOptionalAmount } from '../../lib/format';
-import { apiListQuery, type FilterSpec, listHref, type ListParams, pageSummary, readListParams, type SearchParams } from '../../lib/list-params';
+import { apiListQuery, type FilterSpec, keepFields, listHref, listPagination, type ListParams, readListParams, type SearchParams } from '../../lib/list-params';
 import { clientNames } from '../../lib/lookups';
 import { requireOwner } from '../../lib/session';
 import { ServiceUnavailable } from '../service-unavailable';
@@ -55,7 +55,7 @@ export default async function ContractsPage({ searchParams }: { searchParams: Pr
     >
       <Card>
         <div className="ui-toolbar">
-          <SearchBar action={BASE} label="Cerca tra i contratti" placeholder="Codice o titolo" value={params.q} keep={status ? { stato: status } : {}} />
+          <SearchBar action={BASE} label="Cerca tra i contratti" placeholder="Codice o titolo" value={params.q} keep={keepFields(params, { stato: status })} />
           <FilterLinks
             label="Filtra per stato"
             items={[
@@ -119,15 +119,11 @@ async function ListBody({ data, params }: { data: ListResponse<ContractResponse>
     { header: 'Importo', numeric: true, cell: (contract) => formatOptionalAmount(contract.totalAmount, contract.currency) },
     { header: 'Stato', cell: (contract) => <Pill tone={CONTRACT_STATUS[contract.status].tone}>{CONTRACT_STATUS[contract.status].label}</Pill> },
   ];
-  const summary = pageSummary(data.total, params.page, data.items.length);
+  const summary = listPagination(BASE, params, data.total, data.items.length);
   return (
     <>
       <DataTable caption="Contratti" rows={data.items} columns={columns} rowKey={(contract) => contract.id} />
-      <Pagination
-        {...summary}
-        prevHref={summary.page > 1 ? listHref(BASE, params, { page: summary.page - 1 }) : null}
-        nextHref={summary.page < summary.pages ? listHref(BASE, params, { page: summary.page + 1 }) : null}
-      />
+      <Pagination {...summary} />
     </>
   );
 }

@@ -34,7 +34,7 @@ import {
   yearOf,
 } from '../../lib/invoice-params';
 import { currentYear, type InvoicePeriod, periodParams, summaryQuery } from '../../lib/invoice-period';
-import { type FilterSpec, listHref, type ListParams, pageSummary, readListParams, type SearchParams } from '../../lib/list-params';
+import { type FilterSpec, keepFields, listHref, listPagination, type ListParams, readListParams, type SearchParams } from '../../lib/list-params';
 import { requireOwner } from '../../lib/session';
 import { ServiceUnavailable } from '../service-unavailable';
 
@@ -101,7 +101,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
   const type = params.filters.tipo;
   const filtered = Boolean(params.q || status || type);
   // La ricerca conserva verso, filtri, periodo e controparte.
-  const keep: Record<string, string> = { ...params.filters };
+  const keep = keepFields(params, params.filters);
   const title = viewTitle(direction, view);
   const lastRun = connection.kind === 'ok' ? connection.data.lastRun : null;
   const issues = connection.kind === 'ok' ? connectionIssues(connection.data) : [];
@@ -235,20 +235,16 @@ function ListBody({
   caption: string;
 }) {
   const hasCreditNotes = data.items.some((invoice) => invoice.documentType === 'credit_note');
-  const summary = pageSummary(data.total, params.page, data.items.length);
+  const summary = listPagination(BASE, params, data.total, data.items.length);
   return (
     <>
       <InvoiceTable data={data} direction={direction} caption={caption} showCounterparty pages={summary.pages} />
-      <Pagination
-        {...summary}
-        prevHref={summary.page > 1 ? listHref(BASE, params, { page: summary.page - 1 }) : null}
-        nextHref={summary.page < summary.pages ? listHref(BASE, params, { page: summary.page + 1 }) : null}
-      />
+      <Pagination {...summary} />
       <p className="card-note">
         Dovuto: somma delle rate valide (il totale se non ce ne sono). Residuo: rate valide ancora da {direction === 'issued' ? 'incassare' : 'pagare'}.
         Stato e importi li calcola il sistema dalle rate lette da Fatture in Cloud. La riga di totale somma tutti i documenti
-        che corrispondono a periodo, ricerca e filtri, anche quelli delle altre pagine; le note di credito si sottraggono e
-        valute diverse restano su righe separate.
+        che corrispondono a periodo, ricerca e filtri{summary.pages > 1 ? ', anche quelli delle altre pagine' : ''}; le note di
+        credito si sottraggono e valute diverse restano su righe separate.
       </p>
       {hasCreditNotes && (
         <p className="card-note">

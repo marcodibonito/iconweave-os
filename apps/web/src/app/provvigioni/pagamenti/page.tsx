@@ -9,7 +9,7 @@ import { type ApiRead, apiGet } from '../../../lib/api-data';
 import { agentOptions, salesAgents } from '../../../lib/commission-lookups';
 import { commissionApiQuery, hasCommissionFilters, PAYMENT_LIST, readCommissionParams } from '../../../lib/commission-params';
 import { countLabel, formatAmount, formatDate } from '../../../lib/format';
-import { listHref, type ListParams, pageSummary, type SearchParams } from '../../../lib/list-params';
+import { clearedHref, keepFields, listHref, listPagination, type ListParams, type SearchParams } from '../../../lib/list-params';
 import { requireOwner } from '../../../lib/session';
 import { ServiceUnavailable } from '../../service-unavailable';
 
@@ -63,7 +63,7 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
           Pagamenti già eseguiti da te, fuori dal sistema, e registrati qui con la prova. Il sistema non paga nessuno; un pagamento
           registrato non si annulla.
         </p>
-        <FilterForm action={BASE} fields={fields} resetHref={BASE} active={filtered} label="Filtri dei pagamenti" />
+        <FilterForm action={BASE} fields={fields} resetHref={clearedHref(BASE, params)} active={filtered} label="Filtri dei pagamenti" keep={keepFields(params)} />
         {result.kind === 'error' ? (
           <Notice tone="error">{result.message}</Notice>
         ) : result.kind !== 'ok' ? null : result.data.items.length === 0 ? (
@@ -96,15 +96,11 @@ function PaymentsTable({ data, params }: { data: ListResponse<CommissionPaymentR
     { header: 'Righe', cell: (payment) => countLabel(payment.items.length, 'riga', 'righe') },
     { header: 'Importo', numeric: true, cell: (payment) => formatAmount(payment.amount, payment.currency) },
   ];
-  const summary = pageSummary(data.total, params.page, data.items.length);
+  const summary = listPagination(BASE, params, data.total, data.items.length);
   return (
     <>
       <DataTable caption="Pagamenti registrati" rows={data.items} columns={columns} rowKey={(payment) => payment.id} />
-      <Pagination
-        {...summary}
-        prevHref={summary.page > 1 ? listHref(BASE, params, { page: summary.page - 1 }) : null}
-        nextHref={summary.page < summary.pages ? listHref(BASE, params, { page: summary.page + 1 }) : null}
-      />
+      <Pagination {...summary} />
     </>
   );
 }

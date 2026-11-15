@@ -6,7 +6,6 @@ import {
   type DeadlineSummaryResponse,
   EDITABLE_CONTRACT_STATUSES,
   type ListResponse,
-  MAX_LIMIT,
   type OpportunityDetailResponse,
   type OpportunityResponse,
   type SupplierResponse,
@@ -17,27 +16,28 @@ import { formatAmount } from './format';
 import { isoDate, zonedParts } from './calendar';
 import { type Choices, clientNames } from './lookups';
 import { PROPOSAL_STATUS } from './crm-labels';
+import { LOOKUP_LIMIT } from './list-params';
 
 const unreachable: Choices = { options: [], truncated: false, unreachable: true };
 
 /** Clienti attivi: gli unici a cui si intesta un contratto nuovo. */
 export async function activeClientChoices(): Promise<Choices> {
-  const result = await apiGet<ListResponse<ClientResponse>>(`/clients?status=active&limit=${MAX_LIMIT}`);
+  const result = await apiGet<ListResponse<ClientResponse>>(`/clients?status=active&limit=${LOOKUP_LIMIT}`);
   if (result.kind !== 'ok') return unreachable;
   return {
     options: result.data.items.map((client) => ({ value: client.id, label: client.name })),
-    truncated: result.data.total > MAX_LIMIT,
+    truncated: result.data.total > LOOKUP_LIMIT,
     unreachable: false,
   };
 }
 
 /** Fornitori attivi (non gli agenti di vendita) per gli abbonamenti acquistati. */
 export async function supplierChoices(): Promise<Choices> {
-  const result = await apiGet<ListResponse<SupplierResponse>>(`/suppliers?kind=supplier&status=active&limit=${MAX_LIMIT}`);
+  const result = await apiGet<ListResponse<SupplierResponse>>(`/suppliers?kind=supplier&status=active&limit=${LOOKUP_LIMIT}`);
   if (result.kind !== 'ok') return unreachable;
   return {
     options: result.data.items.map((supplier) => ({ value: supplier.id, label: supplier.name })),
-    truncated: result.data.total > MAX_LIMIT,
+    truncated: result.data.total > LOOKUP_LIMIT,
     unreachable: false,
   };
 }
@@ -47,7 +47,7 @@ export async function openContracts(clientId?: string): Promise<{ items: Contrac
   const client = clientId ? `&clientId=${encodeURIComponent(clientId)}` : '';
   const results = await Promise.all(
     EDITABLE_CONTRACT_STATUSES.map((status: ContractStatus) =>
-      apiGet<ListResponse<ContractResponse>>(`/contracts?status=${status}&limit=${MAX_LIMIT}${client}`),
+      apiGet<ListResponse<ContractResponse>>(`/contracts?status=${status}&limit=${LOOKUP_LIMIT}${client}`),
     ),
   );
   const items: ContractResponse[] = [];
@@ -55,7 +55,7 @@ export async function openContracts(clientId?: string): Promise<{ items: Contrac
   for (const result of results) {
     if (result.kind !== 'ok') return null;
     items.push(...result.data.items);
-    truncated ||= result.data.total > MAX_LIMIT;
+    truncated ||= result.data.total > LOOKUP_LIMIT;
   }
   items.sort((a, b) => a.code.localeCompare(b.code, 'it'));
   return { items, truncated };

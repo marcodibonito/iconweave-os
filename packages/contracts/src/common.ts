@@ -170,7 +170,11 @@ export const idSchema = z.uuid('Identificativo non valido');
 // Elenchi
 // ---------------------------------------------------------------------------------------------------------------
 
-export const MAX_LIMIT = 100;
+/**
+ * Tetto dichiarato delle righe per pagina, uguale per tutti gli elenchi dell'API: è anche ciò che l'interfaccia chiede
+ * per «tutti». Oltre ⇒ 400 con `field: 'limit'`. Non è «senza limite»: con più righe si usano le pagine (`offset`).
+ */
+export const MAX_LIMIT = 1000;
 export const DEFAULT_LIMIT = 50;
 
 const queryInteger = (label: string, min: number, max: number) =>

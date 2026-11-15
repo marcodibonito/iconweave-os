@@ -6,13 +6,13 @@ describe('parametri dello scadenzario', () => {
   it('senza parametri: vista aperte, prima pagina, inviata comunque all\'API', () => {
     const params = readDeadlineParams({});
     expect(activeView(params)).toBe('open');
-    expect(deadlineApiQuery(params)).toBe('?limit=20&offset=0&view=open');
+    expect(deadlineApiQuery(params)).toBe('?limit=50&offset=0&view=open');
   });
 
   it('vista, tipo, ricerca e pagina dall\'indirizzo alla richiesta', () => {
     const params = readDeadlineParams({ vista: 'overdue', tipo: 'f24', q: ' iva ', pagina: '2' });
     expect(activeView(params)).toBe('overdue');
-    expect(deadlineApiQuery(params)).toBe('?limit=20&offset=20&q=iva&view=overdue&kind=f24');
+    expect(deadlineApiQuery(params)).toBe('?limit=50&offset=50&q=iva&view=overdue&kind=f24');
   });
 
   it('valori non ammessi si ignorano', () => {
@@ -22,7 +22,7 @@ describe('parametri dello scadenzario', () => {
 
   it('intervallo di date: inviato come from e to', () => {
     const params = readDeadlineParams({ dal: '2026-11-20', al: '2026-11-20' });
-    expect(deadlineApiQuery(params)).toBe('?limit=20&offset=0&from=2026-11-20&to=2026-11-20&view=open');
+    expect(deadlineApiQuery(params)).toBe('?limit=50&offset=0&from=2026-11-20&to=2026-11-20&view=open');
   });
 
   it('intervallo rovesciato: resta solo "dal"', () => {

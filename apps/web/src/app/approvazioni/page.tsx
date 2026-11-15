@@ -10,7 +10,7 @@ import { type ApiRead, apiGet } from '../../lib/api-data';
 import { countLabel, formatDateTime } from '../../lib/format';
 import { hasFilters } from '../../lib/governance-params';
 import { centsText } from '../../lib/governance-labels';
-import { apiListQuery, listHref, type ListParams, pageSummary, type SearchParams } from '../../lib/list-params';
+import { apiListQuery, clearedHref, keepFields, listHref, listPagination, type ListParams, type SearchParams } from '../../lib/list-params';
 import { requireOwner } from '../../lib/session';
 import { ServiceUnavailable } from '../service-unavailable';
 
@@ -18,7 +18,10 @@ export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Approvazioni · Iconweave OS' };
 
 const BASE = '/approvazioni';
-/** In cima si mostrano tutte le richieste in attesa e i consensi non ancora usati, fino al massimo di una pagina dell'API. */
+/**
+ * In cima si mostrano tutte le richieste in attesa e i consensi non ancora usati, fino a 100 per gruppo (non dipende dalla
+ * scelta degli elementi per pagina, che vale per l'elenco di tutte le richieste sotto).
+ */
 const GROUP_LIMIT = 100;
 
 type List = ListResponse<ApprovalResponse>;
@@ -102,9 +105,10 @@ export default async function ApprovalsPage({ searchParams }: { searchParams: Pr
                 fields={[
                   { name: 'stato', label: 'Stato', allLabel: 'Tutti gli stati', value: params.filters.stato ?? '', options: APPROVAL_STATUS_OPTIONS },
                 ]}
-                resetHref={BASE}
+                resetHref={clearedHref(BASE, params)}
                 active={filtered}
                 label="Filtro delle richieste"
+                keep={keepFields(params)}
               />
             </div>
             {result.kind === 'error' ? (
@@ -178,15 +182,11 @@ const COLUMNS: ReadonlyArray<Column<ApprovalResponse>> = [
 ];
 
 function ApprovalTable({ data, params }: { data: List; params: ListParams }) {
-  const summary = pageSummary(data.total, params.page, data.items.length);
+  const summary = listPagination(BASE, params, data.total, data.items.length);
   return (
     <>
       <DataTable rows={data.items} columns={COLUMNS} rowKey={(approval) => approval.id} caption="Richieste di consenso, dalla più recente" />
-      <Pagination
-        {...summary}
-        prevHref={summary.page > 1 ? listHref(BASE, params, { page: summary.page - 1 }) : null}
-        nextHref={summary.page < summary.pages ? listHref(BASE, params, { page: summary.page + 1 }) : null}
-      />
+      <Pagination {...summary} />
     </>
   );
 }

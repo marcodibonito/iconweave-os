@@ -15,7 +15,6 @@ import {
   type LedgerSummaryResponse,
   type ListResponse,
   type MailCandidateResponse,
-  MAX_LIMIT,
   type OpportunityResponse,
   type TaxPaymentResponse,
 } from '@iconweave/contracts';
@@ -37,6 +36,7 @@ import { operationLabel } from '../lib/governance-labels';
 import { clientNames } from '../lib/lookups';
 import { UNREACHABLE_MESSAGE } from '../lib/unreachable';
 import { DeadlineActions } from './scadenze/deadline-actions';
+import { LOOKUP_LIMIT } from '../lib/list-params';
 
 const cx = (...names: Array<string | false | undefined>): string => names.filter(Boolean).join(' ');
 
@@ -428,7 +428,7 @@ export async function WeekCard({ className }: { className: string }) {
   const from = new Date(Date.UTC(today.year, today.month - 1, today.day - 14)).toISOString().slice(0, 10);
   const to = new Date(Date.UTC(today.year, today.month - 1, today.day + 60)).toISOString().slice(0, 10);
   const [range, next] = await Promise.all([
-    apiGet<ListResponse<DeadlineResponse>>(`/deadlines?view=open&from=${from}&to=${to}&limit=${MAX_LIMIT}`),
+    apiGet<ListResponse<DeadlineResponse>>(`/deadlines?view=open&from=${from}&to=${to}&limit=${LOOKUP_LIMIT}`),
     apiGet<ListResponse<DeadlineResponse>>(`/deadlines?view=open&from=${todayIso}&limit=3`),
   ]);
   const marks = range.kind === 'ok' ? deadlineDayMarks(range.data.items, dayHref) : [];

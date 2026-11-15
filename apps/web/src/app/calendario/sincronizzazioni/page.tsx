@@ -6,7 +6,7 @@ import { Card, EmptyState, FilterLinks, Notice, PageHeader, Pagination } from '.
 import { WorkPage } from '../../../components/work-page';
 import { apiGet } from '../../../lib/api-data';
 import { CALENDAR_SYNC_STATUS, isActiveCalendarRun } from '../../../lib/calendar-labels';
-import { apiListQuery, type FilterSpec, listHref, type ListParams, pageSummary, readListParams, type SearchParams } from '../../../lib/list-params';
+import { apiListQuery, type FilterSpec, listHref, type ListParams, listPagination, readListParams, type SearchParams } from '../../../lib/list-params';
 import { requireOwner } from '../../../lib/session';
 import { ServiceUnavailable } from '../../service-unavailable';
 
@@ -104,15 +104,11 @@ export default async function CalendarRunsPage({ searchParams }: { searchParams:
 }
 
 function RunsBody({ runs, params }: { runs: ListResponse<CalendarSyncRunResponse>; params: ListParams }) {
-  const summary = pageSummary(runs.total, params.page, runs.items.length);
+  const summary = listPagination(BASE, params, runs.total, runs.items.length);
   return (
     <>
       <CalendarRunsTable runs={runs.items} caption="Registro delle sincronizzazioni" />
-      <Pagination
-        {...summary}
-        prevHref={summary.page > 1 ? listHref(BASE, params, { page: summary.page - 1 }) : null}
-        nextHref={summary.page < summary.pages ? listHref(BASE, params, { page: summary.page + 1 }) : null}
-      />
+      <Pagination {...summary} />
     </>
   );
 }

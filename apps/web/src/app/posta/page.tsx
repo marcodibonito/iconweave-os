@@ -7,7 +7,7 @@ import { ButtonLink, Card, type Column, DataTable, EmptyState, Notice, PageHeade
 import { WorkPage } from '../../components/work-page';
 import { apiGet } from '../../lib/api-data';
 import { formatDateTime } from '../../lib/format';
-import { listHref, type ListParams, PAGE_SIZE, pageSummary, readListParams, type SearchParams } from '../../lib/list-params';
+import { apiListQuery, listHref, type ListParams, listPagination, readListParams, type SearchParams } from '../../lib/list-params';
 import { MAIL_CANDIDATE_STATUS } from '../../lib/mail-labels';
 import { requireOwner } from '../../lib/session';
 import { ServiceUnavailable } from '../service-unavailable';
@@ -24,12 +24,13 @@ export default async function MailPage({ searchParams }: { searchParams: Promise
   const owner = await requireOwner();
   if (!owner) return <ServiceUnavailable retryHref={BASE} />;
   const params = readListParams(await searchParams, [{ param: 'stato', apiParam: 'status', values: VIEWS }]);
+  params.q = '';
   const view: View = (params.filters.stato as View | undefined) ?? 'pending';
-  const query = new URLSearchParams({ limit: String(PAGE_SIZE), offset: String((params.page - 1) * PAGE_SIZE) });
-  if (view !== 'tutti') query.set('status', view);
+  // L'API non ha ricerca testuale; lo stato va sempre inviato tranne con «tutti».
+  const query = `${apiListQuery(params)}${view === 'tutti' ? '' : `&status=${view}`}`;
   const count = (status: MailCandidateStatus) => apiGet<ListResponse<MailCandidateResponse>>(`/mail/candidates?status=${status}&limit=1`);
   const [result, pending, accepted, discarded] = await Promise.all([
-    apiGet<ListResponse<MailCandidateResponse>>(`/mail/candidates?${query.toString()}`),
+    apiGet<ListResponse<MailCandidateResponse>>(`/mail/candidates${query}`),
     count('pending'),
     count('accepted'),
     count('discarded'),
@@ -38,7 +39,7 @@ export default async function MailPage({ searchParams }: { searchParams: Promise
   const totals = pending.kind === 'ok' && accepted.kind === 'ok' && discarded.kind === 'ok'
     ? { pending: pending.data.total, accepted: accepted.data.total, discarded: discarded.data.total }
     : null;
-  const viewHref = (value: View) => listHref(BASE, { q: '', page: 1, filters: {} }, { filters: { stato: value === 'pending' ? undefined : value } });
+  const viewHref = (value: View) => listHref(BASE, params, { filters: { stato: value === 'pending' ? undefined : value } });
 
   return (
     <WorkPage
@@ -88,7 +89,7 @@ export default async function MailPage({ searchParams }: { searchParams: Promise
         ) : result.data.items.length === 0 ? (
           <Empty view={view} anyCandidate={totals !== null && totals.pending + totals.accepted + totals.discarded > 0} />
         ) : (
-          <CandidatesBody data={result.data} page={params.page} view={view} />
+          <CandidatesBody data={result.data} params={params} />
         )}
       </Card>
     </WorkPage>
@@ -154,17 +155,12 @@ const columns: ReadonlyArray<Column<MailCandidateResponse>> = [
   },
 ];
 
-function CandidatesBody({ data, page, view }: { data: ListResponse<MailCandidateResponse>; page: number; view: View }) {
-  const summary = pageSummary(data.total, page, data.items.length);
-  const params: ListParams = { q: '', page, filters: view === 'pending' ? {} : { stato: view } };
+function CandidatesBody({ data, params }: { data: ListResponse<MailCandidateResponse>; params: ListParams }) {
+  const summary = listPagination(BASE, params, data.total, data.items.length);
   return (
     <>
       <DataTable caption="Candidati lead dalla posta" rows={data.items} columns={columns} rowKey={(c) => c.id} />
-      <Pagination
-        {...summary}
-        prevHref={summary.page > 1 ? listHref(BASE, params, { page: summary.page - 1 }) : null}
-        nextHref={summary.page < summary.pages ? listHref(BASE, params, { page: summary.page + 1 }) : null}
-      />
+      <Pagination {...summary} />
     </>
   );
 }

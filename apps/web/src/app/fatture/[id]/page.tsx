@@ -3,7 +3,6 @@ import {
   type InvoiceDetailResponse,
   type InvoicePaymentResponse,
   type ListResponse,
-  MAX_LIMIT,
   type SubscriptionResponse,
 } from '@iconweave/contracts';
 import Link from 'next/link';
@@ -30,6 +29,7 @@ import {
 import { requireOwner } from '../../../lib/session';
 import { ServiceUnavailable } from '../../service-unavailable';
 import { linkInvoice } from '../actions';
+import { LOOKUP_LIMIT } from '../../../lib/list-params';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Fattura · Iconweave OS' };
@@ -267,9 +267,9 @@ async function LinkSection({ invoice }: { invoice: InvoiceDetailResponse }) {
   }
   const party = encodeURIComponent(partyId);
   const [contracts, subscriptions] = await Promise.all([
-    issued ? apiGet<ListResponse<ContractResponse>>(`/contracts?clientId=${party}&limit=${MAX_LIMIT}`) : Promise.resolve(null),
+    issued ? apiGet<ListResponse<ContractResponse>>(`/contracts?clientId=${party}&limit=${LOOKUP_LIMIT}`) : Promise.resolve(null),
     apiGet<ListResponse<SubscriptionResponse>>(
-      issued ? `/subscriptions?direction=sold&clientId=${party}&limit=${MAX_LIMIT}` : `/subscriptions?direction=purchased&supplierId=${party}&limit=${MAX_LIMIT}`,
+      issued ? `/subscriptions?direction=sold&clientId=${party}&limit=${LOOKUP_LIMIT}` : `/subscriptions?direction=purchased&supplierId=${party}&limit=${LOOKUP_LIMIT}`,
     ),
   ]);
   if ((contracts && contracts.kind !== 'ok') || subscriptions.kind !== 'ok') {
@@ -336,7 +336,7 @@ async function LinkSection({ invoice }: { invoice: InvoiceDetailResponse }) {
                 : 'Solo gli abbonamenti acquistati dal fornitore della fattura.'
           }
         />
-        {truncated && <p className="ui-hint">Elenco limitato ai primi {MAX_LIMIT}.</p>}
+        {truncated && <p className="ui-hint">Elenco limitato ai primi {LOOKUP_LIMIT}.</p>}
         <FormActions>
           <SubmitButton>Salva il collegamento</SubmitButton>
         </FormActions>

@@ -68,10 +68,11 @@ describe('cliente', () => {
 });
 
 describe('elenchi', () => {
-  it('limit predefinito e massimo 100; offset dal primo', () => {
+  it('limit predefinito 50 e massimo MAX_LIMIT (1000); offset dal primo', () => {
     expect(clientListQuerySchema.parse({})).toMatchObject({ limit: 50, offset: 0 });
     expect(clientListQuerySchema.parse({ limit: '100', offset: '20' })).toMatchObject({ limit: 100, offset: 20 });
-    expect(clientListQuerySchema.safeParse({ limit: '101' }).success).toBe(false);
+    expect(clientListQuerySchema.parse({ limit: '1000' })).toMatchObject({ limit: 1000 });
+    expect(clientListQuerySchema.safeParse({ limit: '1001' }).success).toBe(false);
     expect(clientListQuerySchema.safeParse({ limit: '0' }).success).toBe(false);
     expect(clientListQuerySchema.safeParse({ offset: '-1' }).success).toBe(false);
     expect(clientListQuerySchema.safeParse({ limit: 'dieci' }).success).toBe(false);

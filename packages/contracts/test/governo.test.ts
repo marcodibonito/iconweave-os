@@ -43,6 +43,6 @@ describe('governo: schemi delle richieste', () => {
       offset: 0,
     });
     expect(auditListQuerySchema.safeParse({ outcome: 'MAYBE' }).success).toBe(false);
-    expect(auditListQuerySchema.safeParse({ limit: '1000' }).success).toBe(false);
+    expect(auditListQuerySchema.safeParse({ limit: '1001' }).success).toBe(false);
   });
 });

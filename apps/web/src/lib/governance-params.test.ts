@@ -15,12 +15,12 @@ describe('filtri dell\'audit', () => {
     expect(params.filters).toEqual({});
     expect(params.q).toBe('');
     expect(hasFilters(params)).toBe(false);
-    expect(auditApiQuery(params)).toBe('?limit=20&offset=0');
+    expect(auditApiQuery(params)).toBe('?limit=50&offset=0');
   });
 
   it('azione del registro: identificativo in minuscolo', () => {
     const params = readAuditParams({ azione: '0A1B2C3D-0000-4000-8000-000000000001' });
-    expect(auditApiQuery(params)).toBe('?limit=20&offset=0&ledgerId=0a1b2c3d-0000-4000-8000-000000000001');
+    expect(auditApiQuery(params)).toBe('?limit=50&offset=0&ledgerId=0a1b2c3d-0000-4000-8000-000000000001');
     expect(hasFilters(params)).toBe(true);
   });
 
@@ -33,7 +33,7 @@ describe('filtri dell\'audit', () => {
 describe('filtri del registro delle azioni', () => {
   it('stato, operazione e agente', () => {
     const params = readLedgerParams({ stato: 'UNKNOWN', operazione: 'calendar.event.create', agente: 'cfo' });
-    expect(ledgerApiQuery(params)).toBe('?limit=20&offset=0&status=UNKNOWN&operationType=calendar.event.create&agentKey=cfo');
+    expect(ledgerApiQuery(params)).toBe('?limit=50&offset=0&status=UNKNOWN&operationType=calendar.event.create&agentKey=cfo');
   });
 
   it('il filtro per azione vale solo per l\'audit', () => {

@@ -18,7 +18,7 @@ import { WorkPage } from '../../components/work-page';
 import { apiGet } from '../../lib/api-data';
 import { LEAD_SOURCE, LEAD_STATUS, leadTitle } from '../../lib/crm-labels';
 import { formatDateTime } from '../../lib/format';
-import { apiListQuery, type FilterSpec, listHref, type ListParams, pageSummary, readListParams, type SearchParams } from '../../lib/list-params';
+import { apiListQuery, type FilterSpec, keepFields, listHref, listPagination, type ListParams, readListParams, type SearchParams } from '../../lib/list-params';
 import { requireOwner } from '../../lib/session';
 import { ServiceUnavailable } from '../service-unavailable';
 import { CrmTabs } from './crm-tabs';
@@ -78,7 +78,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
     >
       <Card>
         <div className="ui-toolbar">
-          <SearchBar action={BASE} label="Cerca tra i lead" placeholder="Nome, azienda o email" value={params.q} keep={params.filters} />
+          <SearchBar action={BASE} label="Cerca tra i lead" placeholder="Nome, azienda o email" value={params.q} keep={keepFields(params, params.filters)} />
           <FilterLinks
             label="Filtra per stato"
             items={[
@@ -119,15 +119,11 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
 }
 
 function ListBody({ data, params }: { data: ListResponse<LeadResponse>; params: ListParams }) {
-  const summary = pageSummary(data.total, params.page, data.items.length);
+  const summary = listPagination(BASE, params, data.total, data.items.length);
   return (
     <>
       <DataTable caption="Lead" rows={data.items} columns={columns} rowKey={(lead) => lead.id} />
-      <Pagination
-        {...summary}
-        prevHref={summary.page > 1 ? listHref(BASE, params, { page: summary.page - 1 }) : null}
-        nextHref={summary.page < summary.pages ? listHref(BASE, params, { page: summary.page + 1 }) : null}
-      />
+      <Pagination {...summary} />
     </>
   );
 }

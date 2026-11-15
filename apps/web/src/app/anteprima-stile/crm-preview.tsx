@@ -24,6 +24,7 @@ import {
   SearchBar,
 } from '../../components/ui';
 import { formatAmount } from '../../lib/format';
+import { listPagination, readListParams } from '../../lib/list-params';
 import { previewSubmit } from './actions';
 
 interface DemoRow {
@@ -81,7 +82,7 @@ export function CrmPreview() {
           />
         </div>
         <DataTable caption="Clienti dimostrativi" rows={ROWS} columns={columns} rowKey={(row) => row.id} />
-        <Pagination from={1} to={3} total={57} page={1} pages={3} prevHref={null} nextHref="/anteprima-stile" />
+        <Pagination {...listPagination('/anteprima-stile', readListParams({ perPagina: '25' }), 57, 3)} />
       </Card>
 
       <Card title="Dati di una scheda e versioni" className="span-5">

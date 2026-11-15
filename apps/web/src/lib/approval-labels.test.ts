@@ -216,7 +216,7 @@ describe('azioni sulla richiesta', () => {
   it('filtro per stato e pagine; valori non ammessi e ricerca si ignorano', () => {
     const params = readApprovalParams({ stato: 'PENDING', pagina: '2', q: 'testo' });
     expect(params.q).toBe('');
-    expect(apiListQuery(params, APPROVAL_FILTERS)).toBe('?limit=20&offset=20&status=PENDING');
+    expect(apiListQuery(params, APPROVAL_FILTERS)).toBe('?limit=50&offset=50&status=PENDING');
     expect(readApprovalParams({ stato: 'pending' }).filters).toEqual({});
   });
 });

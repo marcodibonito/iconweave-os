@@ -5,7 +5,7 @@ import { MailRunsTable, MailTabs, ReadButton, ReadStatus } from '../../../compon
 import { Card, EmptyState, FilterLinks, Notice, PageHeader, Pagination } from '../../../components/ui';
 import { WorkPage } from '../../../components/work-page';
 import { apiGet } from '../../../lib/api-data';
-import { apiListQuery, type FilterSpec, listHref, type ListParams, pageSummary, readListParams, type SearchParams } from '../../../lib/list-params';
+import { apiListQuery, type FilterSpec, listHref, type ListParams, listPagination, readListParams, type SearchParams } from '../../../lib/list-params';
 import { isActiveMailRun, MAIL_PURPOSE, MAIL_RUN_STATUS } from '../../../lib/mail-labels';
 import { requireOwner } from '../../../lib/session';
 import { ServiceUnavailable } from '../../service-unavailable';
@@ -116,15 +116,11 @@ export default async function MailReadsPage({ searchParams }: { searchParams: Pr
 }
 
 function RunsBody({ runs, params }: { runs: ListResponse<MailRunResponse>; params: ListParams }) {
-  const summary = pageSummary(runs.total, params.page, runs.items.length);
+  const summary = listPagination(BASE, params, runs.total, runs.items.length);
   return (
     <>
       <MailRunsTable runs={runs.items} caption="Registro delle letture" />
-      <Pagination
-        {...summary}
-        prevHref={summary.page > 1 ? listHref(BASE, params, { page: summary.page - 1 }) : null}
-        nextHref={summary.page < summary.pages ? listHref(BASE, params, { page: summary.page + 1 }) : null}
-      />
+      <Pagination {...summary} />
     </>
   );
 }

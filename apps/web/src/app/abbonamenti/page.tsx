@@ -23,7 +23,7 @@ import { WorkPage } from '../../components/work-page';
 import { apiGet } from '../../lib/api-data';
 import { SUBSCRIPTION_DIRECTION, SUBSCRIPTION_PERIOD, SUBSCRIPTION_STATUS, SUBSCRIPTION_STATUS_FILTER } from '../../lib/accounting-labels';
 import { formatAmount, formatDate } from '../../lib/format';
-import { apiListQuery, type FilterSpec, listHref, type ListParams, pageSummary, readListParams, type SearchParams } from '../../lib/list-params';
+import { apiListQuery, type FilterSpec, keepFields, listHref, listPagination, type ListParams, readListParams, type SearchParams } from '../../lib/list-params';
 import { clientNames, supplierNames } from '../../lib/lookups';
 import { requireOwner } from '../../lib/session';
 import { ServiceUnavailable } from '../service-unavailable';
@@ -51,9 +51,7 @@ export default async function SubscriptionsPage({ searchParams }: { searchParams
   const status = params.filters.stato;
   const filtered = Boolean(params.q || status);
   const newHref = `/abbonamenti/nuovo?verso=${direction}`;
-  const keep: Record<string, string> = {};
-  if (params.filters.verso) keep.verso = params.filters.verso;
-  if (status) keep.stato = status;
+  const keep = keepFields(params, { verso: params.filters.verso, stato: status });
 
   return (
     <WorkPage
@@ -150,15 +148,11 @@ async function ListBody({ data, params, direction }: { data: ListResponse<Subscr
     { header: 'Prossimo rinnovo', cell: (s) => (s.status === 'cancelled' ? '—' : formatDate(s.nextRenewalOn)) },
     { header: 'Stato', cell: (s) => <Pill tone={SUBSCRIPTION_STATUS[s.status].tone}>{SUBSCRIPTION_STATUS[s.status].label}</Pill> },
   ];
-  const summary = pageSummary(data.total, params.page, data.items.length);
+  const summary = listPagination(BASE, params, data.total, data.items.length);
   return (
     <>
       <DataTable caption={`Abbonamenti ${SUBSCRIPTION_DIRECTION[direction].plural.toLowerCase()}`} rows={data.items} columns={columns} rowKey={(s) => s.id} />
-      <Pagination
-        {...summary}
-        prevHref={summary.page > 1 ? listHref(BASE, params, { page: summary.page - 1 }) : null}
-        nextHref={summary.page < summary.pages ? listHref(BASE, params, { page: summary.page + 1 }) : null}
-      />
+      <Pagination {...summary} />
     </>
   );
 }
