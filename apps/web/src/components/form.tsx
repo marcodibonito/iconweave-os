@@ -15,6 +15,7 @@ import {
   useState,
   useTransition,
 } from 'react';
+import { flushSync } from 'react-dom';
 import { prepare } from '../lib/crm-forms';
 import { FORM_SPECS, type FormSpecName } from '../lib/form-specs';
 import { type FormState, IDLE } from '../lib/form-state';
@@ -46,8 +47,11 @@ interface ActionFormProps {
   action: ServerFormAction;
   /** Modulo dei contratti con cui controllare i campi prima dell'invio. */
   spec?: FormSpecName;
-  /** Chiede conferma prima di inviare (azioni che non si annullano). */
-  confirm?: ConfirmText;
+  /**
+   * Chiede conferma prima di inviare (azioni che non si annullano). Una funzione decide in base ai valori del modulo
+   * (per esempio solo quando il tipo cambia): `null` ⇒ si invia senza chiedere.
+   */
+  confirm?: ConfirmText | ((data: FormData) => ConfirmText | null);
   /** Etichetta accessibile del modulo. */
   label?: string;
   /** Stato iniziale (per la pagina di anteprima dello stile). */
@@ -70,6 +74,7 @@ export function ActionForm({ action, spec, confirm, label, initialState = IDLE, 
   const dialog = useContext(DialogContext);
   const [attempt, setAttempt] = useState(0);
   const titleId = useId();
+  const [asked, setAsked] = useState<ConfirmText | null>(typeof confirm === 'object' ? confirm : null);
 
   // Dopo un errore: fuoco sul primo campo da correggere, altrimenti sul messaggio in cima.
   useEffect(() => {
@@ -111,8 +116,11 @@ export function ActionForm({ action, spec, confirm, label, initialState = IDLE, 
         return;
       }
     }
-    if (confirm) {
+    const question = typeof confirm === 'function' ? confirm(data) : (confirm ?? null);
+    if (question) {
       waiting.current = data;
+      // il testo della finestra è già quello giusto quando si apre
+      flushSync(() => setAsked(question));
       confirmRef.current?.showModal();
       return;
     }
@@ -135,15 +143,15 @@ export function ActionForm({ action, spec, confirm, label, initialState = IDLE, 
           <dialog ref={confirmRef} className="ui-dialog" aria-labelledby={titleId}>
             <div className="ui-dialog-body">
               <h2 id={titleId} className="ui-dialog-title">
-                {confirm.title}
+                {asked?.title}
               </h2>
-              <p className="ui-dialog-text">{confirm.message}</p>
+              <p className="ui-dialog-text">{asked?.message}</p>
               <div className="ui-dialog-actions">
                 <button type="button" className="ui-button ui-button-secondary" onClick={() => confirmRef.current?.close()}>
                   Annulla
                 </button>
-                <button type="button" className={cx('ui-button', confirm.danger ? 'ui-button-danger' : 'ui-button-primary')} onClick={onConfirm}>
-                  {confirm.confirmLabel}
+                <button type="button" className={cx('ui-button', asked?.danger ? 'ui-button-danger' : 'ui-button-primary')} onClick={onConfirm}>
+                  {asked?.confirmLabel}
                 </button>
               </div>
             </div>
@@ -152,6 +160,11 @@ export function ActionForm({ action, spec, confirm, label, initialState = IDLE, 
       </form>
     </FormContext.Provider>
   );
+}
+
+/** Esito dell'ultimo invio del modulo in cui si trova il componente (per esempio per i rimandi accanto a un campo). */
+export function useFormResult(): FormState {
+  return useContext(FormContext).state;
 }
 
 /** Errore generale in cima al modulo, oppure conferma dopo un invio riuscito. */
@@ -221,6 +234,7 @@ function FieldFrame({
   error,
   errorId,
   wide,
+  extra,
   children,
 }: {
   id: string;
@@ -231,6 +245,7 @@ function FieldFrame({
   error: string | undefined;
   errorId: string;
   wide: boolean | undefined;
+  extra?: ReactNode;
   children: ReactNode;
 }) {
   return (
@@ -255,6 +270,7 @@ function FieldFrame({
           {error}
         </p>
       )}
+      {extra}
     </div>
   );
 }
@@ -338,10 +354,17 @@ export function SelectField({
   options,
   defaultValue,
   placeholder,
-}: FieldBase & { options: readonly Option[]; defaultValue?: string | null; placeholder?: string }) {
+  extra,
+}: FieldBase & {
+  options: readonly Option[];
+  defaultValue?: string | null;
+  placeholder?: string;
+  /** Contenuto sotto l'errore del campo (per esempio i rimandi che lo spiegano). */
+  extra?: ReactNode;
+}) {
   const { id, error, hintId, errorId } = useField(name);
   return (
-    <FieldFrame id={id} label={label} required={required} hint={hint} hintId={hintId} error={error} errorId={errorId} wide={wide}>
+    <FieldFrame id={id} label={label} required={required} hint={hint} hintId={hintId} error={error} errorId={errorId} wide={wide} extra={extra}>
       <select
         id={id}
         name={name}

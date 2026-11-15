@@ -5,17 +5,18 @@ import type {
   SupplierKind,
   SupplierListQuery,
   SupplierResponse,
+  SupplierKindBlockers,
   SupplierStatus,
   SupplierUpdate,
 } from '@iconweave/contracts';
-import { and, asc, count, eq, schema } from '@iconweave/database';
+import { and, asc, count, countDistinct, eq, schema } from '@iconweave/database';
 import type { OwnerContext } from '../auth/auth.service.js';
 import { CLOCK, type Clock } from '../auth/clock.js';
-import { invalidReference, notFound } from '../common/domain-error.js';
+import { DomainError, invalidReference, notFound } from '../common/domain-error.js';
 import { type Executor, iso, isUuid, textSearch } from '../common/persistence.js';
 import { DatabaseService } from '../database/database.service.js';
 
-const { suppliers } = schema;
+const { suppliers, commissionAgreements, commissions, commissionPayments, opportunities } = schema;
 
 type SupplierRow = typeof suppliers.$inferSelect;
 
@@ -36,6 +37,26 @@ function toSupplierResponse(row: SupplierRow): SupplierResponse {
 }
 
 const SUPPLIER_NOT_FOUND = 'Fornitore non trovato.';
+
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+/** Elenco in parole di ciò che resta all'agente («1 accordo di provvigione, 2 righe di provvigione e …»). */
+export function supplierKindBlockersText(blockers: SupplierKindBlockers): string {
+  const parts = [
+    blockers.agreements > 0 && plural(blockers.agreements, 'accordo di provvigione', 'accordi di provvigione'),
+    blockers.commissions > 0 && plural(blockers.commissions, 'riga di provvigione', 'righe di provvigione'),
+    blockers.payments > 0 && plural(blockers.payments, 'pagamento di provvigioni', 'pagamenti di provvigioni'),
+    blockers.reviews > 0 &&
+      plural(blockers.reviews, 'esame di nota di credito con storni sulle sue righe', 'esami di note di credito con storni sulle sue righe'),
+    blockers.opportunities > 0 &&
+      plural(blockers.opportunities, 'trattativa che lo indica come agente', 'trattative che lo indicano come agente'),
+  ].filter((part): part is string => typeof part === 'string');
+  if (parts.length <= 1) return parts.join('');
+  return `${parts.slice(0, -1).join(', ')} e ${parts[parts.length - 1]}`;
+}
+
+const hasBlockers = (blockers: SupplierKindBlockers) =>
+  blockers.agreements + blockers.commissions + blockers.payments + blockers.reviews + blockers.opportunities > 0;
 
 /** Fornitori e agenti umani di vendita (fornitori con `kind = sales_agent`), limitati all'azienda della sessione. */
 @Injectable()
@@ -99,23 +120,78 @@ export class SuppliersService {
     return toSupplierResponse(row);
   }
 
+  /**
+   * Modifica, anche del tipo. Da agente di vendita a fornitore solo se non resta nulla che appartiene a un agente:
+   * altrimenti 409 `SUPPLIER_KIND_IN_USE` sul campo `kind` con i conteggi, e nulla cambia (nemmeno gli altri campi).
+   * La riga del fornitore è bloccata per tutta la transazione: un accordo, una riga, un pagamento o una trattativa
+   * creati in corsa aspettano (il database li lega al tipo con `for share`, migrazione 0015) e poi rileggono il tipo.
+   */
   async update(owner: OwnerContext, id: string, patch: SupplierUpdate): Promise<SupplierResponse> {
     if (!isUuid(id)) throw notFound(SUPPLIER_NOT_FOUND);
-    const [row] = await this.db
-      .update(suppliers)
-      .set({ ...patch, updatedAt: this.clock.now().toISOString() })
-      .where(and(eq(suppliers.id, id), eq(suppliers.organizationId, owner.organizationId)))
-      .returning();
-    if (!row) throw notFound(SUPPLIER_NOT_FOUND);
-    return toSupplierResponse(row);
+    return this.db.transaction(async (tx) => {
+      const scope = and(eq(suppliers.id, id), eq(suppliers.organizationId, owner.organizationId));
+      const [current] = await tx.select({ kind: suppliers.kind }).from(suppliers).where(scope).for('update');
+      if (!current) throw notFound(SUPPLIER_NOT_FOUND);
+      if (current.kind === 'sales_agent' && patch.kind === 'supplier') {
+        const blockers = await this.kindBlockers(tx, owner, id);
+        if (hasBlockers(blockers)) {
+          throw new DomainError(
+            'SUPPLIER_KIND_IN_USE',
+            `Resta agente di vendita: ha ancora ${supplierKindBlockersText(blockers)}. Per cambiare tipo non si cancella né si scollega nulla.`,
+            'kind',
+            { ...blockers },
+          );
+        }
+      }
+      const [row] = await tx
+        .update(suppliers)
+        .set({ ...patch, updatedAt: this.clock.now().toISOString() })
+        .where(scope)
+        .returning();
+      if (!row) throw notFound(SUPPLIER_NOT_FOUND);
+      return toSupplierResponse(row);
+    });
   }
 
-  /** Agente di vendita indicato in una trattativa: dell'azienda, di tipo `sales_agent` e attivo; altrimenti 422. */
+  /** Ciò che appartiene all'agente nell'azienda della sessione: accordi, righe, pagamenti, esami con storni, trattative. */
+  private async kindBlockers(executor: Executor, owner: OwnerContext, id: string): Promise<SupplierKindBlockers> {
+    const org = owner.organizationId;
+    const [agreements] = await executor
+      .select({ n: count() })
+      .from(commissionAgreements)
+      .where(and(eq(commissionAgreements.organizationId, org), eq(commissionAgreements.supplierId, id)));
+    const [rows] = await executor
+      .select({ n: count(), reviews: countDistinct(commissions.creditNoteReviewId) })
+      .from(commissions)
+      .where(and(eq(commissions.organizationId, org), eq(commissions.supplierId, id)));
+    const [payments] = await executor
+      .select({ n: count() })
+      .from(commissionPayments)
+      .where(and(eq(commissionPayments.organizationId, org), eq(commissionPayments.supplierId, id)));
+    const [followed] = await executor
+      .select({ n: count() })
+      .from(opportunities)
+      .where(and(eq(opportunities.organizationId, org), eq(opportunities.salesAgentId, id)));
+    return {
+      agreements: agreements?.n ?? 0,
+      commissions: rows?.n ?? 0,
+      payments: payments?.n ?? 0,
+      reviews: rows?.reviews ?? 0,
+      opportunities: followed?.n ?? 0,
+    };
+  }
+
+  /**
+   * Agente di vendita indicato in una trattativa o in un accordo: dell'azienda, di tipo `sales_agent` e attivo;
+   * altrimenti 422. Dentro una transazione la riga resta bloccata in condivisione fino al commit, così un cambio di
+   * tipo concorrente aspetta (e poi trova la riga nuova).
+   */
   async requireActiveSalesAgent(executor: Executor, owner: OwnerContext, id: string, field = 'salesAgentId') {
     const [row] = await executor
       .select({ kind: suppliers.kind, status: suppliers.status })
       .from(suppliers)
-      .where(and(eq(suppliers.id, id), eq(suppliers.organizationId, owner.organizationId)));
+      .where(and(eq(suppliers.id, id), eq(suppliers.organizationId, owner.organizationId)))
+      .for('share');
     if (!row) throw invalidReference(field, 'L\'agente di vendita indicato non esiste.');
     if (row.kind !== 'sales_agent') throw invalidReference(field, 'Il fornitore indicato non è un agente di vendita.');
     if (row.status !== 'active') throw invalidReference(field, 'L\'agente di vendita indicato è disattivato.');

@@ -359,8 +359,22 @@ l'API non risponde.
 Pannello dell'interfaccia (14/11/2026, decisione del proprietario): fondo `--panel` `#f5f5f5`, a tutta finestra, senza
 margine, angoli né ombra; la fascia verde resta attaccata al bordo sinistro della finestra; intestazione e contenuto in
 una colonna centrata larga al massimo `--content-max` (110rem); `--bg` resta solo per la pagina di accesso.
-Prove: 1067 senza database (core 165, governor 87, contratti 80, integrations 76, API 55, worker 24, interfaccia 580),
-710 su PostgreSQL reale (database 227, integrations 85, API 294, worker 104). Tutto il resto indicato qui
+Tipo del fornitore (15/11/2026, decisione del proprietario): `PATCH /suppliers/{id}` accetta `kind` (prima lo
+rifiutava con 400). Da fornitore ad agente di vendita sempre; da agente a fornitore solo se non gli restano accordi di
+provvigione (anche chiusi), righe di provvigione, pagamenti o trattative che lo indicano come agente: altrimenti 409
+`SUPPLIER_KIND_IN_USE` con `field: 'kind'`, messaggio in parole e `counts` (`SupplierKindBlockers`: `agreements`,
+`commissions`, `payments`, `reviews`, `opportunities`; `ErrorResponse.counts`), e nulla cambia. Il servizio blocca la
+riga del fornitore (`for update`) nella transazione della modifica; `requireActiveSalesAgent` la legge `for share`.
+La migrazione 0015 (solo funzioni e trigger, nessuna tabella nuova) porta la regola nel database:
+`suppliers_kind_guard` (errore 23001, tradotto nel 409) e `require_sales_agent` su accordi, righe, pagamenti e
+trattative con agente (solo su un `sales_agent`, con `for share` sul fornitore, così cambio di tipo e accordo in corsa
+non passano entrambi; errore 23514, tradotto in 422). L'importazione da Fatture in Cloud crea i fornitori come
+`supplier` e non tocca il tipo dopo la creazione (provato nel worker). Interfaccia: campo «Tipo» anche in modifica con
+la spiegazione, conferma solo se il tipo cambia (testo secondo il verso, `lib/supplier-kind.ts`; `ActionForm` accetta
+una conferma calcolata dai valori del modulo), rifiuto accanto al campo con i rimandi (accordi, righe e pagamenti
+filtrati sull'agente, esami, trattative); la scheda di un agente mostra anche gli abbonamenti acquistati, se ne ha.
+Prove: 1079 senza database (core 165, governor 87, contratti 80, integrations 76, API 56, worker 24, interfaccia 591),
+727 su PostgreSQL reale (database 235, integrations 85, API 302, worker 105). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

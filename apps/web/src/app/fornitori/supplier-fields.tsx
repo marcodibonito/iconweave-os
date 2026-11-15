@@ -1,23 +1,25 @@
-// Campi del fornitore, comuni a inserimento e modifica. Il tipo si sceglie solo all'inserimento (regola dei contratti).
+// Campi del fornitore, comuni a inserimento e modifica. Il tipo si sceglie all'inserimento e si cambia in modifica:
+// la regola del cambio (da agente a fornitore solo se non gli resta nulla da agente) la decide l'API.
 import type { SupplierResponse } from '@iconweave/contracts';
 import { FieldGroup, SelectField, TextField } from '../../components/form';
 import { SUPPLIER_KIND, SUPPLIER_STATUS } from '../../lib/crm-labels';
+import { SUPPLIER_KIND_HINT } from '../../lib/supplier-kind';
+import { SupplierKindBlockerLinks } from './supplier-kind';
 
 export function SupplierFields({ supplier, defaultKind }: { supplier?: SupplierResponse; defaultKind?: 'supplier' | 'sales_agent' }) {
   return (
     <>
       <FieldGroup legend="Anagrafica">
         <TextField name="name" label="Ragione sociale o nome" required wide defaultValue={supplier?.name} maxLength={200} />
-        {supplier ? null : (
-          <SelectField
-            name="kind"
-            label="Tipo"
-            required
-            defaultValue={defaultKind ?? 'supplier'}
-            hint="Un agente di vendita è una persona che procura clienti in cambio di provvigioni. Il tipo non si cambia dopo."
-            options={(['supplier', 'sales_agent'] as const).map((kind) => ({ value: kind, label: SUPPLIER_KIND[kind].label }))}
-          />
-        )}
+        <SelectField
+          name="kind"
+          label="Tipo"
+          required
+          defaultValue={supplier?.kind ?? defaultKind ?? 'supplier'}
+          hint={SUPPLIER_KIND_HINT}
+          options={(['supplier', 'sales_agent'] as const).map((kind) => ({ value: kind, label: SUPPLIER_KIND[kind].label }))}
+          extra={supplier ? <SupplierKindBlockerLinks supplierId={supplier.id} /> : undefined}
+        />
         <SelectField
           name="status"
           label="Stato"

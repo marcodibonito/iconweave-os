@@ -207,15 +207,22 @@ export const supplierCreateSpec: FormSpec<SupplierCreateInput> = {
   },
 };
 
-/** Il tipo non si cambia (regola dei contratti): il modulo di modifica non lo invia. */
+/**
+ * Modifica, tipo compreso (fornitore ⇄ agente di vendita): l'API decide se il cambio è ammesso e, se non lo è,
+ * risponde sul campo `kind`. Un modulo senza il campo del tipo non lo invia.
+ */
 export const supplierUpdateSpec: FormSpec<SupplierUpdateInput> = {
-  fields: SUPPLIER_FIELDS.filter((field) => field !== 'kind'),
+  fields: SUPPLIER_FIELDS,
   schema: supplierUpdateSchema,
-  read: (form) => ({
-    name: text(form, 'name'),
-    ...SUPPLIER_TEXT(form),
-    status: text(form, 'status') as NonNullable<SupplierUpdateInput['status']>,
-  }),
+  read: (form) => {
+    const kind = optionalText(form, 'kind');
+    return {
+      ...(kind === undefined ? {} : { kind: kind as NonNullable<SupplierUpdateInput['kind']> }),
+      name: text(form, 'name'),
+      ...SUPPLIER_TEXT(form),
+      status: text(form, 'status') as NonNullable<SupplierUpdateInput['status']>,
+    };
+  },
 };
 
 export const supplierStatusSpec: FormSpec<SupplierUpdateInput> = {

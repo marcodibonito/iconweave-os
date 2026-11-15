@@ -42,6 +42,22 @@ describe('traduzione degli errori del database', () => {
     expect(translateDatabaseError(wrapped('23514'))).toMatchObject({ code: 'DATA_INVALID', status: 422 });
   });
 
+  it('tipo del fornitore (0015): agente con cose da agente ⇒ 409 sul tipo; scrittura su un non agente ⇒ 422', () => {
+    const raised = (code: string, message: string) =>
+      new Error('query fallita', { cause: Object.assign(new Error(message), { code }) });
+    expect(translateDatabaseError(raised('23001', 'suppliers_kind_guard: l\'agente di vendita ha 1 accordi…'))).toMatchObject({
+      code: 'SUPPLIER_KIND_IN_USE',
+      status: 409,
+      field: 'kind',
+    });
+    expect(translateDatabaseError(raised('23001', 'altro'))).toBeNull();
+    expect(translateDatabaseError(raised('23514', 'sales_agent_required: commission_agreements indica…'))).toMatchObject({
+      code: 'REFERENCE_INVALID',
+      status: 422,
+    });
+    expect(translateDatabaseError(raised('23514', 'altro_ck'))).toMatchObject({ code: 'DATA_INVALID' });
+  });
+
   it('gli altri errori non si traducono', () => {
     expect(translateDatabaseError(wrapped('40001'))).toBeNull();
     expect(translateDatabaseError(new Error('rete'))).toBeNull();

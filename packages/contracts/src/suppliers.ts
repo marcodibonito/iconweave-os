@@ -36,14 +36,32 @@ export const supplierCreateSchema = z.strictObject({
 });
 
 /**
- * Modifica parziale. Il tipo non si cambia: un agente di vendita può essere collegato a trattative
- * (e, in futuro, a provvigioni) che perderebbero senso.
+ * Modifica parziale. Il tipo si cambia (decisione del proprietario, 15/11/2026): da fornitore ad agente di vendita
+ * sempre; da agente a fornitore solo se non resta nulla che appartiene a un agente, altrimenti l'API risponde 409
+ * `SUPPLIER_KIND_IN_USE` con `field: 'kind'` e i conteggi in `counts` (`SupplierKindBlockers`).
  */
 export const supplierUpdateSchema = z.strictObject({
+  kind: supplierKind.optional(),
   name: requiredText(200).optional(),
   ...supplierOptionalFields,
   status: supplierStatus.optional(),
 });
+
+/** Codice del rifiuto di un agente di vendita che torna fornitore mentre ha ancora cose da agente. */
+export const SUPPLIER_KIND_IN_USE = 'SUPPLIER_KIND_IN_USE';
+
+/**
+ * Ciò che impedisce a un agente di vendita di tornare fornitore (in `ErrorResponse.counts`): accordi di provvigione
+ * (anche chiusi), righe di provvigione in qualunque stato (storni compresi), pagamenti di provvigioni registrati,
+ * esami di note di credito che hanno stornato sue righe, trattative che lo indicano come agente.
+ */
+export interface SupplierKindBlockers {
+  agreements: number;
+  commissions: number;
+  payments: number;
+  reviews: number;
+  opportunities: number;
+}
 
 export const supplierListQuerySchema = z.strictObject({
   ...listQueryShape,

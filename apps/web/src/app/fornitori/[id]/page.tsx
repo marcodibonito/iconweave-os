@@ -15,7 +15,7 @@ import { CounterpartyInvoices, counterpartyInvoicesQuery } from '../../../compon
 import { BadgeIcon, CommissionIcon, FunnelIcon, PlusIcon, RepeatIcon, SupplierIcon } from '../../../components/icons';
 import { ButtonLink, Card, type Column, DataList, DataTable, EmptyState, IconTile, Notice, PageHeader, Pill } from '../../../components/ui';
 import { WorkPage } from '../../../components/work-page';
-import { apiGet } from '../../../lib/api-data';
+import { type ApiRead, apiGet } from '../../../lib/api-data';
 import { OPPORTUNITY_STAGE, outcomeMessage, SUPPLIER_KIND, SUPPLIER_STATUS } from '../../../lib/crm-labels';
 import { SUBSCRIPTION_PERIOD, SUBSCRIPTION_STATUS } from '../../../lib/accounting-labels';
 import { countLabel, formatAmount, formatDate, formatDay, formatOptionalAmount } from '../../../lib/format';
@@ -120,21 +120,7 @@ export default async function SupplierPage({ params, searchParams }: { params: P
             <AgentCommissions agentId={supplier.id} active={supplier.status === 'active'} />
           </Card>
         )}
-        {!agent && (
-          <Card
-            title="Abbonamenti acquistati"
-            className="span-7"
-            action={
-              supplier.status === 'active' ? (
-                <ButtonLink href={`/abbonamenti/nuovo?verso=purchased&fornitore=${encodeURIComponent(supplier.id)}`} size="sm">
-                  <PlusIcon size={16} /> Nuovo abbonamento
-                </ButtonLink>
-              ) : undefined
-            }
-          >
-            <SupplierSubscriptions supplierId={supplier.id} />
-          </Card>
-        )}
+        <SubscriptionsCard supplierId={supplier.id} agent={agent} active={supplier.status === 'active'} />
         <Card title="Fatture" className="span-12">
           <SupplierInvoices supplierId={supplier.id} />
         </Card>
@@ -212,8 +198,31 @@ async function SupplierInvoices({ supplierId }: { supplierId: string }) {
   return <CounterpartyInvoices kind="supplier" id={supplierId} result={result} />;
 }
 
-async function SupplierSubscriptions({ supplierId }: { supplierId: string }) {
+/**
+ * Abbonamenti acquistati: sempre per un fornitore; per un agente di vendita solo se ne ha (per esempio un fornitore
+ * reso agente: gli abbonamenti restano e la scheda li mostra ancora).
+ */
+async function SubscriptionsCard({ supplierId, agent, active }: { supplierId: string; agent: boolean; active: boolean }) {
   const result = await apiGet<ListResponse<SubscriptionResponse>>(`/subscriptions?supplierId=${encodeURIComponent(supplierId)}&limit=${OPPORTUNITY_LIMIT}`);
+  if (agent && (result.kind !== 'ok' || result.data.items.length === 0)) return null;
+  return (
+    <Card
+      title="Abbonamenti acquistati"
+      className={agent ? 'span-12' : 'span-7'}
+      action={
+        active ? (
+          <ButtonLink href={`/abbonamenti/nuovo?verso=purchased&fornitore=${encodeURIComponent(supplierId)}`} size="sm">
+            <PlusIcon size={16} /> Nuovo abbonamento
+          </ButtonLink>
+        ) : undefined
+      }
+    >
+      <SupplierSubscriptions result={result} />
+    </Card>
+  );
+}
+
+function SupplierSubscriptions({ result }: { result: ApiRead<ListResponse<SubscriptionResponse>> }) {
   if (result.kind !== 'ok') return <Notice tone="error">Abbonamenti non disponibili: servizio non raggiungibile.</Notice>;
   if (result.data.items.length === 0) {
     return (
