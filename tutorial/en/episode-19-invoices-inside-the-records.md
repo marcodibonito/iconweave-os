@@ -67,6 +67,38 @@ Constraints: layout only, no change to what the sections show or do; existing cl
 Verification: typecheck, build and tests; in the browser at several widths, with empty and full lists.
 ```
 
+### Prompt 3 — From supplier to sales agent, and back
+
+Origin: owner's request ("in the supplier or sales agent edit form also add the type, so as to switch from supplier
+to sales agent and vice versa"). Run by an agent on the Opus 5.5 model.
+
+```text
+In the supplier edit form allow changing its type: supplier or sales agent.
+
+Context: sales agents are suppliers of a particular type, and only they can have commission agreements and deals they
+follow. Invoices imported from Fatture in Cloud always create suppliers as plain suppliers: if one of them is really
+an agent, today there is no way to say so from the interface. The API contract already accepts the type on update; the
+form does not show it.
+
+Decisions already made:
+- From supplier to agent is always allowed: it takes nothing away.
+- From agent to supplier only if nothing that belongs to an agent remains: commission agreements, accrued or paid
+  commissions, deals they follow. Otherwise the change is refused and the message says what prevents it and where to
+  look. Nothing is deleted or unlinked to let the change through.
+- The rule lives in the API and, where it makes sense, in the database: not only in the form.
+- Changing the type asks for confirmation, because it changes what the record shows and what can be done with that
+  supplier.
+
+What to do:
+1. Check what happens today when the type is changed through the API, and which constraints already exist.
+2. The rule and its tests: both directions, each impediment, isolation between companies.
+3. The field in the edit form, with the explanation and the error next to the field.
+
+Constraints: tests before code; no deletion; if a database constraint is needed it is a new migration with its test.
+
+Verification: typecheck, build, tests and database tests; in the browser both directions and a refused change.
+```
+
 ## Outline
 
 | Time | What to show | Point to make |
