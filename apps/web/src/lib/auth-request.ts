@@ -1,5 +1,5 @@
 // Invio dei passi di accesso dal browser: logica pura, provata in auth-request.test.ts.
-import { UNREACHABLE_CODE, UNREACHABLE_MESSAGE } from './unreachable';
+import { DATABASE_UNAVAILABLE_CODE, DATABASE_UNAVAILABLE_LOGIN_MESSAGE, UNREACHABLE_CODE, UNREACHABLE_MESSAGE } from './unreachable';
 
 export interface ApiError {
   code?: string;
@@ -39,6 +39,10 @@ export async function postAuth(path: string, body: unknown, fetchFn: typeof fetc
   }
   if (response.ok) return { ok: true };
   const error = await readApiError(response);
+  // database non raggiungibile: «Servizio non raggiungibile» in parole, il codice resta solo per la logica
+  if (error?.code === DATABASE_UNAVAILABLE_CODE) {
+    return { ok: false, error: { code: DATABASE_UNAVAILABLE_CODE, message: DATABASE_UNAVAILABLE_LOGIN_MESSAGE } };
+  }
   if (error) return { ok: false, error };
   return response.status >= 500 ? unreachable : { ok: false, error: {} };
 }
