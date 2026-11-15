@@ -87,14 +87,18 @@ export function InvoiceTable({
   pages: number;
   moreNote?: string;
 }) {
+  // `inv-table` è il contenitore misurato da globals.css: la forma a schede dipende dalla larghezza del riquadro, non
+  // della finestra, così vale uguale nell'elenco e nelle schede di clienti e fornitori.
   return (
-    <DataTable
-      caption={caption}
-      rows={data.items}
-      columns={invoiceColumns(direction, showCounterparty)}
-      rowKey={(invoice) => invoice.id}
-      footer={<InvoiceTotalsFooter totals={data.totals} pages={pages} leading={showCounterparty ? 3 : 2} trailing={2} moreNote={moreNote} />}
-    />
+    <div className="inv-table">
+      <DataTable
+        caption={caption}
+        rows={data.items}
+        columns={invoiceColumns(direction, showCounterparty)}
+        rowKey={(invoice) => invoice.id}
+        footer={<InvoiceTotalsFooter totals={data.totals} pages={pages} leading={showCounterparty ? 3 : 2} trailing={2} moreNote={moreNote} />}
+      />
+    </div>
   );
 }
 

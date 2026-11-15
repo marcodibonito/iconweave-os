@@ -41,6 +41,33 @@ Verification: typecheck, build, tests and database tests; in the browser three d
 and one list that exceeds the ceiling.
 ```
 
+### Prompt 2 — The invoice table on tablets
+
+Origin: defect noticed during the tests of episode 19 and requested by the owner ("fix the invoice table on
+tablets"). Run by an agent on the Opus 5.5 model.
+
+```text
+Fix the invoice table on tablet-sized screens: today it scrolls horizontally inside its card.
+
+Context: the invoice table is the widest in the interface: eight columns, with long amounts. On a wide screen it fits,
+on a phone it turns into cards. In between, around 768 pixels, it does not fit: in a customer's record it overflows by
+about 127 pixels and scrolls inside the card. The same table is used in the invoice list and in the customer and
+supplier records.
+
+What to do:
+1. Find at which widths the table does not fit, in each of the three places where it is used, measuring in the
+   browser.
+2. Make it fit with no horizontal scrolling and without shrinking the type: switch to the card form at a higher
+   width, or narrow or stack the less important columns. Pick the way that keeps amounts and status readable, and
+   that works for all three places.
+3. Check that the total row stays aligned and readable in every form.
+
+Constraints: layout only; the table stays a single shared one; no data hidden without another way to see it.
+
+Verification: typecheck, build and tests; in the browser at 600, 768, 834, 1024 and 1180 pixels, in the three places,
+with long amounts and credit notes.
+```
+
 ## Outline
 
 | Time | What to show | Point to make |

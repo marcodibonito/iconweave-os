@@ -140,6 +140,12 @@ sul bianco; dove compare (giorno di oggi, pulsante primario, quadratino dell'ico
 - **Telefono (sotto 760px)**: pannello in colonna, la fascia diventa una barra verde fissa in basso con le
   stesse icone, l'intestazione va a capo (schede, comandi, ricerca), le tabelle diventano schede impilate, bersagli
   tattili di almeno 40px, nessuno scorrimento orizzontale a 375px.
+- **Tabella delle fatture** (`components/invoice-table.tsx`, elenco `/fatture` e schede di clienti e fornitori): la
+  forma a schede dipende dalla larghezza del suo riquadro (contenitore `inv-table`, container query), non della
+  finestra: sotto 63.5rem (circa 864px con il carattere di base di 13,6px) diventa a schede come sul telefono, con le
+  etichette, l'IVA sotto l'imponibile e la riga di totale come scheda finale, una per valuta. Con il pannello di oggi
+  il passaggio cade tra 1024 e 1100px di finestra nei tre posti; sopra, la tabella con IVA sotto l'imponibile e celle
+  strette fino a 1279px, poi quella piena.
 
 ## La Home, blocco per blocco
 

@@ -208,7 +208,7 @@ alla tabella, sempre, anche vuota, le righe di totale in `<tfoot>` da `totals` d
 totale, dovuto e residuo, scheda finale sul telefono; colonna «Imponibile (I.V.A.)» prima del totale, con `netAmount` e
 `vatAmount` come arrivano, mai ricavati dal totale, e l'IVA tra parentesi in grigio (`components/amount.tsx`); le note
 di credito hanno ogni importo in rosso con il segno meno, scelta di sola presentazione in `lib/invoice-amounts.ts`
-(l'API resta positiva), letto «meno» dai lettori di schermo; sugli schermi medi l'IVA va sotto l'imponibile),
+(l'API resta positiva), letto «meno» dai lettori di schermo; la tabella è condivisa (`components/invoice-table.tsx`) e sceglie la forma dalla larghezza del suo riquadro con una container query: a schede sotto 63.5rem di riquadro, cioè fino a circa 1024 px di finestra, tabella stretta con l'IVA sotto l'imponibile fino a 1279 px, piena oltre),
 `/fatture/{id}` (documento, saldo dall'API, importi delle note di credito in rosso con il segno meno, rate valide e rate rimosse o stornate, scadenze generate, collegamento a
 contratto o abbonamento) e `/fatture/importazioni` (stato onesto del collegamento, "Importa ora" spento mentre
 un'importazione è attiva, aggiornamento automatico con `router.refresh`, registro e dettaglio con conteggi e avvisi);
@@ -389,7 +389,7 @@ se una pagina con paginazione non usa la regola comune. Gli elenchi di scelta de
 in cima ad approvazioni e registro restano a 100 (`LOOKUP_LIMIT`). I nomi accanto alle righe (clienti, fornitori,
 fatture, contratti, abbonamenti) si leggono uno per uno fino a 50 identificativi distinti, oltre dall'elenco intero a
 pagine del tetto (`lib/read-by-ids.ts`), così una pagina da 1000 righe non fa 1000 richieste.
-Prove: 1169 senza database (core 165, governor 87, contratti 103, integrations 76, API 59, worker 24, interfaccia 655),
+Prove: 1170 senza database (core 165, governor 87, contratti 103, integrations 76, API 59, worker 24, interfaccia 656),
 739 su PostgreSQL reale (database 235, integrations 85, API 314, worker 105). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
