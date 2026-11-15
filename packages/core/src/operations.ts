@@ -58,7 +58,7 @@ const massiveExport: Escalation = {
  * Registro delle operazioni. Ciò che non è qui non esiste: il Governor lo nega.
  * Collegate a un servizio reale: le letture di Fatture in Cloud (fatture emesse e ricevute) e di Gmail (messaggi e
  * allegati, in sola lettura) e Google Calendar (lettura, creazione, aggiornamento e annullamento degli eventi sul solo
- * calendario dedicato alle scadenze). Nessun comando generico, nessuna operazione sui calendari altrui.
+ * calendario dedicato alle scadenze) e l'invio di email di Gmail (L2, con il consenso del proprietario). Nessun comando generico, nessuna operazione sui calendari altrui.
  */
 export const OPERATIONS: readonly OperationDefinition[] = deepFreeze([
   {
@@ -170,7 +170,9 @@ export const OPERATIONS: readonly OperationDefinition[] = deepFreeze([
   {
     type: 'mail.message.send',
     provider: 'gmail',
-    description: 'Invio di una email',
+    // Realizzata dal fornitore di invio di Gmail (permesso `gmail.send`, distinto dalla lettura): un solo destinatario
+    // in `to`, oggetto e testo semplice esatti. Sempre L2: parte solo con il consenso del proprietario sul payload.
+    description: 'Invio di una email di solo testo a un destinatario (consenso del proprietario sul testo esatto)',
     baseLevel: 'L2',
     effect: 'effect',
     requiredFields: ['mailbox', 'to', 'subject', 'body'],

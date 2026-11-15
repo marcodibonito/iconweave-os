@@ -26,6 +26,7 @@ const PAGED_LISTS = [
   'impostazioni/audit/page.tsx',
   'impostazioni/policy/page.tsx',
   'impostazioni/registro/page.tsx',
+  'posta/inviate/page.tsx',
   'posta/letture/page.tsx',
   'posta/page.tsx',
   'provvigioni/accordi/page.tsx',

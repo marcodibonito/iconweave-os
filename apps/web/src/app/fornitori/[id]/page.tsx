@@ -14,6 +14,7 @@ import { SummaryNote, SummaryTable } from '../../../components/commissions';
 import { CounterpartyInvoices, counterpartyInvoicesQuery } from '../../../components/invoice-table';
 import { BadgeIcon, CommissionIcon, FunnelIcon, PlusIcon, RepeatIcon, SupplierIcon } from '../../../components/icons';
 import { ButtonLink, Card, type Column, DataList, DataTable, EmptyState, IconTile, Notice, PageHeader, Pill } from '../../../components/ui';
+import { CounterpartyEmails } from '../../../components/outbound-emails';
 import { WorkPage } from '../../../components/work-page';
 import { type ApiRead, apiGet } from '../../../lib/api-data';
 import { OPPORTUNITY_STAGE, outcomeMessage, SUPPLIER_KIND, SUPPLIER_STATUS } from '../../../lib/crm-labels';
@@ -123,6 +124,9 @@ export default async function SupplierPage({ params, searchParams }: { params: P
         <SubscriptionsCard supplierId={supplier.id} agent={agent} active={supplier.status === 'active'} />
         <Card title="Fatture" className="span-12">
           <SupplierInvoices supplierId={supplier.id} />
+        </Card>
+        <Card title="Email" className="span-12">
+          <CounterpartyEmails kind="fornitore" id={supplier.id} />
         </Card>
       </div>
     </WorkPage>

@@ -10,7 +10,7 @@ export async function submitForm<T>(
   spec: FormSpec<unknown>,
   form: FormData,
   path: string,
-  method: 'POST' | 'PATCH',
+  method: 'POST' | 'PATCH' | 'PUT',
   mapField?: (field: string) => string,
 ): Promise<ApiWrite<T>> {
   const prepared = prepare(spec, form);

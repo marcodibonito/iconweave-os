@@ -97,12 +97,12 @@ const nestedParts = (depth: number): string =>
 const MAX_ATTACHMENTS = 20;
 const MAX_RESPONSE_BYTES = { list: 1_000_000, message: 1_000_000, attachment: Math.ceil((F24_PDF_LIMITS.maxBytes * 4) / 3) + 100_000 };
 
-const isObject = (value: unknown): value is Record<string, unknown> =>
+export const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 const text = (value: unknown, max: number): string | null => (typeof value === 'string' ? value.slice(0, max) : null);
 
 /** Attesa chiesta dal servizio (`Retry-After`): secondi interi o data HTTP. */
-function retryAfter(header: string | null, now: number): number | null {
+export function retryAfter(header: string | null, now: number): number | null {
   if (header === null) return null;
   const trimmed = header.trim();
   if (/^\d{1,9}$/.test(trimmed)) return Number(trimmed);
@@ -111,7 +111,7 @@ function retryAfter(header: string | null, now: number): number | null {
 }
 
 /** Motivo dell'errore di Gmail (`error.errors[0].reason` o `error.status`): mai il messaggio, che può contenere dati. */
-function errorReason(body: string): string | null {
+export function errorReason(body: string): string | null {
   try {
     const parsed: unknown = JSON.parse(body);
     if (!isObject(parsed) || !isObject(parsed.error)) return null;
@@ -123,7 +123,7 @@ function errorReason(body: string): string | null {
   }
 }
 
-const RATE_REASONS = new Set(['rateLimitExceeded', 'userRateLimitExceeded', 'dailyLimitExceeded', 'RESOURCE_EXHAUSTED']);
+export const RATE_REASONS: ReadonlySet<string> = new Set(['rateLimitExceeded', 'userRateLimitExceeded', 'dailyLimitExceeded', 'RESOURCE_EXHAUSTED']);
 
 function apiError(status: number, reason: string | null, wait: number | null): ProviderError {
   if (status === 401) {
@@ -185,7 +185,7 @@ export function gmailQuery(input: Pick<ListInput, 'purpose' | 'after' | 'before'
 }
 
 /** Conto delle unità di quota: secchio che si riempie in un minuto. */
-class QuotaBucket {
+export class QuotaBucket {
   private tokens: number;
   private last: number;
 

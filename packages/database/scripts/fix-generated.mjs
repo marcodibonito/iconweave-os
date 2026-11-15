@@ -2,23 +2,29 @@
 // 1. Aggiunge l'estensione .js agli import relativi, richiesta da Node.js (ESM) e da TypeScript in modalità NodeNext.
 // 2. Chiavi esterne composte (organization_id, <colonna>): drizzle-kit ordina le colonne dei due lati ciascuna per
 //    posizione nella tabella, e le coppie possono uscire scambiate (organizationId con id). Le si rimette in coppia:
-//    organizationId con organizationId. Lo schema nel database è giusto; si corregge solo la sua descrizione.
+//    stessa colonna con stessa colonna (organizationId con organizationId), le altre in ordine. Lo schema nel database è giusto; si corregge solo la sua descrizione.
 // Le relazioni (`relations.ts`) non si generano più: con le chiavi composte drizzle-kit le scrive sbagliate.
 import { readdir, readFile, rm, writeFile } from 'node:fs/promises';
 
 const dir = new URL('../src/generated/', import.meta.url);
 await rm(new URL('relations.ts', dir), { force: true });
 
+// Con tre colonne, per esempio (organization_id, client_id, client_contact_id) verso (organization_id, client_id, id),
+// ogni colonna locale va con la colonna remota dello stesso nome; quelle rimaste (di solito `id`) si accoppiano in ordine.
+const columnName = (ref) => ref.slice(ref.lastIndexOf('.') + 1);
 const pairForeignKeys = (source) =>
-  source.replace(
-    /columns: \[([\w.]+), ([\w.]+)\],(\s+)foreignColumns: \[([\w.]+), ([\w.]+)\]/g,
-    (match, a, b, space, c, d) => {
-      const localFirst = a.endsWith('.organizationId');
-      const foreignFirst = c.endsWith('.organizationId');
-      if (localFirst === foreignFirst) return match;
-      return `columns: [${a}, ${b}],${space}foreignColumns: [${d}, ${c}]`;
-    },
-  );
+  source.replace(/columns: \[([\w., ]+)\],(\s+)foreignColumns: \[([\w., ]+)\]/g, (match, localList, space, foreignList) => {
+    const local = localList.split(', ');
+    const foreign = foreignList.split(', ');
+    if (local.length < 2 || local.length !== foreign.length) return match;
+    const left = [...foreign];
+    const paired = local.map((ref) => {
+      const index = left.findIndex((candidate) => columnName(candidate) === columnName(ref));
+      return index === -1 ? null : left.splice(index, 1)[0];
+    });
+    const ordered = paired.map((ref) => ref ?? left.shift());
+    return `columns: [${localList}],${space}foreignColumns: [${ordered.join(', ')}]`;
+  });
 
 for (const name of await readdir(dir)) {
   if (!name.endsWith('.ts')) continue;

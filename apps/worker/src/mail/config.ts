@@ -63,6 +63,22 @@ export function readMailConfig(env: NodeJS.ProcessEnv): MailWorkerConfig {
   };
 }
 
+/**
+ * Credenziali dell'invio di email (permesso Google distinto, solo `gmail.send`): `GMAIL_SEND_REFRESH_TOKEN`, scritto
+ * da `pnpm mail:send-setup`, più `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET` e `GMAIL_MAILBOX` condivise con la lettura.
+ * Ne manca una ⇒ null: il fornitore d'invio non si registra e un consenso dato resta non consumato.
+ */
+export function readMailSendCredentials(env: NodeJS.ProcessEnv): GmailCredentials | null {
+  const clientId = value(env, 'GMAIL_CLIENT_ID');
+  const clientSecret = value(env, 'GMAIL_CLIENT_SECRET');
+  const refreshToken = value(env, 'GMAIL_SEND_REFRESH_TOKEN');
+  const mailbox = value(env, 'GMAIL_MAILBOX');
+  if (mailbox !== null && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(mailbox)) {
+    throw new MailConfigError('GMAIL_MAILBOX non valida: serve un indirizzo email.');
+  }
+  return clientId && clientSecret && refreshToken && mailbox ? { clientId, clientSecret, refreshToken, mailbox } : null;
+}
+
 /** Mezzanotte di un giorno a Roma, come istante. */
 export function romeMidnight(date: string): Date {
   const utc = new Date(`${date}T00:00:00Z`);

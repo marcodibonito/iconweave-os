@@ -275,30 +275,31 @@ export function HonestStatus() {
   return (
     <ul className="gov-honest">
       <li>
-        <strong>Tre collegamenti esterni, tutti tramite il Tool Gateway.</strong> Ognuno funziona solo con le chiavi nel .env
+        <strong>Quattro collegamenti esterni, tutti tramite il Tool Gateway.</strong> Ognuno funziona solo con le chiavi nel .env
         del worker e il permesso dell&apos;agente; se e come sono collegati qui non si vede, lo dice la pagina di ciascuno.
         Fatture in Cloud in sola lettura (fatture e rate): <Link href="/fatture/importazioni">Fatture · Importazioni</Link>.
-        La posta in sola lettura (lead e F24 del commercialista): <Link href="/posta/letture">Posta · Letture</Link>. Il
+        La posta in lettura (lead e F24 del commercialista): <Link href="/posta/letture">Posta · Letture</Link>. L&apos;invio di
+        email, sempre con il tuo consenso, con un permesso Google distinto: <Link href="/posta/inviate">Posta · Email in uscita</Link>. Il
         calendario in scrittura, solo sul calendario dedicato delle scadenze:{' '}
         <Link href="/calendario/sincronizzazioni">Calendario · Sincronizzazioni</Link>.
       </li>
       <li>
-        <strong>Cosa non c&apos;è ancora.</strong> L&apos;invio di email non è realizzato: un permesso concesso per
-        mail.message.send non fa partire nulla. Telegram non è collegato: nessuna notifica viene inviata.
+        <strong>Cosa non c&apos;è ancora.</strong> Telegram non è collegato: nessuna notifica viene inviata. Nessuna email parte da sola né a
+        orario: le scrivi tu o prepari tu i solleciti, e ognuna aspetta il tuo consenso.
       </li>
       <li>
         <strong>Le azioni L2 partono solo con il tuo consenso.</strong> Il Governor risponde «serve il consenso» e la richiesta
         compare in <Link href="/approvazioni">Approvazioni</Link>, dove decidi sul contenuto esatto; approvata, l&apos;azione
         riparte dal worker e viene rivalutata. Se la rivalutazione la nega (per esempio per l&apos;arresto di emergenza), tolta la
-        causa puoi riprovare l&apos;esecuzione dalla scheda finché il consenso vale. Oggi nessuna funzione del sistema produce
-        azioni L2, quindi la pagina resta vuota.
+        causa puoi riprovare l&apos;esecuzione dalla scheda finché il consenso vale. Oggi l&apos;unica funzione che produce azioni L2 è
+        l&apos;invio di email.
       </li>
       <li>
         <strong>Le azioni con esito incerto si chiariscono con una prova.</strong> Nessun nuovo tentativo automatico parte: dalla
         scheda nel <Link href="/impostazioni/registro">registro delle azioni</Link> chiedi la verifica presso il fornitore (la fa
         il worker, è solo una lettura) e, se non conclude o il fornitore non sa verificare, la chiudi tu a mano come avvenuta o
-        non avvenuta, con la prova. La stessa azione non si riesegue mai. Oggi solo il calendario sa verificare un esito; le
-        azioni incerte da oltre 24 ore sono segnalate.
+        non avvenuta, con la prova. La stessa azione non si riesegue mai. Oggi sanno verificare un esito il calendario e l&apos;invio di
+        email (cerca il messaggio tra gli inviati); le azioni incerte da oltre 24 ore sono segnalate.
       </li>
       <li>
         <strong>Le operazioni L3 restano al proprietario.</strong> Pagamenti ed emissione di fatture verso SDI non si

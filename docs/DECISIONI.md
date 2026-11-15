@@ -547,6 +547,43 @@ i gruppi fissi restano a 100; gli errori sui parametri dell'indirizzo ora portan
 nomi accanto alle righe si leggono con l'elenco intero invece che uno per riga. Limiti: nel registro resta una
 lettura della coda per ogni riga in stato incerto; le schede emesse/ricevute delle fatture perdono la scelta.
 
+## Invio di email con il consenso del proprietario (15 novembre 2026)
+
+Primo caso reale di azione L2. Decisioni del proprietario:
+
+- **Da dove nasce una email**: entrambe le strade. (1) La scrive il proprietario dalla scheda di un cliente, di un
+  lead o di un fornitore. (2) Solleciti di pagamento proposti dal sistema per le fatture scadute, da un modello di
+  testo fisso che il proprietario compila una volta. In entrambi i casi la email diventa una richiesta di consenso e
+  parte solo dopo l'approvazione, sul testo esatto.
+- **Destinatari**: solo indirizzi già presenti in anagrafica (clienti, referenti, lead, fornitori).
+- **Tetto giornaliero**: nessuno. Scelta fatta contro il consiglio: parte ogni email approvata, senza una rete di
+  sicurezza oltre al consenso.
+
+Conseguenze tecniche, da confermare con il proprietario: nessun modello AI scrive testi (D03 resta aperta), quindi i
+solleciti nascono da un modello con campi sostituiti da codice deterministico; i solleciti non partono da soli né a
+orario: li prepara il proprietario scegliendo i clienti, perché finché gli incassi non sono registrati in Fatture in
+Cloud tutte le fatture risultano scadute; un sollecito per cliente, non per fattura; solo testo semplice, un
+destinatario, nessun allegato; l'invio usa un permesso Google distinto dalla lettura (`gmail.send`) con un consenso e
+un token propri; l'identificativo del messaggio è deciso dal sistema, così un esito incerto si verifica cercando quel
+messaggio tra gli inviati; le email scritte a mano partono a nome dell'agente commerciale, i solleciti a nome di
+quello amministrativo, ognuno con la propria capability L2. Un rifiuto commerciale a un cliente resta L3 (regola 2):
+il sistema non sa riconoscerlo dal testo, quindi la responsabilità del contenuto resta di chi approva.
+
+Alla consegna (migrazione 0016, tre tabelle nuove: 36), scelte tecniche da confermare: un sollecito si blocca se nel
+frattempo le sue rate risultano pagate o rimosse; le rate di documenti non più presenti in Fatture in Cloud sono
+escluse dai solleciti e solo contate; «sollecitato di recente» vale 14 giorni e avvisa senza bloccare; un sollecito
+già in attesa per uno dei clienti scelti fa rifiutare l'intero lotto; lo stato del collegamento di invio resta «non
+ancora noto» finché una prima email approvata non raggiunge il worker; il comando di consenso chiede anche
+l'identità (`openid email`) perché il permesso di solo invio non permette di leggere a quale casella appartiene.
+
+Assunzioni su Gmail da provare sulla casella vera: che conservi l'identificativo del messaggio fornito (ripiego:
+intestazione `X-Iconweave-Action` e ricerca per destinatario); che `rfc822msgid:` trovi subito un messaggio appena
+inviato; quali permessi restituisce il consenso; che l'app accetti l'aggiunta di `gmail.send`; che oggetto e testo con
+caratteri non ASCII si leggano bene nei client. Limiti: nessuna prova sul servizio vero; se il destinatario sparisce
+tra la prenotazione e il reclamo l'email non parte ma il consenso risulta già usato; l'anteprima del sollecito usa il
+modello confermato anche se esiste una versione più recente non confermata; l'elenco non mostra il motivo di un
+rifiuto; conflitto di versione del modello, limite del servizio e annullamento non visti nel browser.
+
 ## Stato al 12 novembre 2026
 
 - **Sviluppo ripartito da zero** (decisione del 12/11/2026): non esiste ancora codice del nuovo progetto. Nessuno

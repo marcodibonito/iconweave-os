@@ -121,6 +121,7 @@ export const clientContacts = pgTable("client_contacts", {
 			foreignColumns: [organizations.id],
 			name: "client_contacts_organization_id_fkey"
 		}),
+	unique("client_contacts_organization_id_client_id_id_uq").on(table.id, table.organizationId, table.clientId),
 ]);
 
 export const leads = pgTable("leads", {
@@ -406,6 +407,7 @@ export const invoicePayments = pgTable("invoice_payments", {
 			name: "invoice_payments_organization_id_fkey"
 		}),
 	unique("invoice_payments_organization_id_id_uq").on(table.id, table.organizationId),
+	unique("invoice_payments_organization_id_invoice_id_id_uq").on(table.id, table.organizationId, table.invoiceId),
 	unique("invoice_payments_invoice_id_fic_payment_id_uq").on(table.organizationId, table.invoiceId, table.ficPaymentId),
 	check("invoice_payments_check", sql`(status <> 'paid'::text) OR (paid_on IS NOT NULL)`),
 	check("invoice_payments_status_check", sql`status = ANY (ARRAY['not_paid'::text, 'paid'::text, 'reversed'::text])`),
@@ -1305,6 +1307,43 @@ export const calendarEventLinks = pgTable("calendar_event_links", {
 	check("calendar_event_links_written_ck", sql`((event_state IS NULL) = (written_fingerprint IS NULL)) AND ((event_state IS NULL) = (written_at IS NULL))`),
 ]);
 
+export const emailTemplates = pgTable("email_templates", {
+	id: uuid().defaultRandom().primaryKey().notNull(),
+	organizationId: uuid("organization_id").notNull(),
+	kind: text().notNull(),
+	version: integer().notNull(),
+	subject: text().notNull(),
+	body: text().notNull(),
+	createdBy: uuid("created_by").notNull(),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	confirmedBy: uuid("confirmed_by"),
+	confirmedAt: timestamp("confirmed_at", { withTimezone: true, mode: 'string' }),
+}, (table) => [
+	foreignKey({
+			columns: [table.organizationId, table.confirmedBy],
+			foreignColumns: [users.organizationId, users.id],
+			name: "email_templates_confirmed_by_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId, table.createdBy],
+			foreignColumns: [users.organizationId, users.id],
+			name: "email_templates_created_by_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId],
+			foreignColumns: [organizations.id],
+			name: "email_templates_organization_id_fkey"
+		}),
+	unique("email_templates_organization_id_id_uq").on(table.id, table.organizationId),
+	unique("email_templates_version_uq").on(table.organizationId, table.kind, table.version),
+	check("email_templates_body_ck", sql`(btrim(body) <> ''::text) AND (char_length(body) <= 20000)`),
+	check("email_templates_confirmed_after_ck", sql`(confirmed_at IS NULL) OR (confirmed_at >= created_at)`),
+	check("email_templates_confirmed_ck", sql`(confirmed_by IS NULL) = (confirmed_at IS NULL)`),
+	check("email_templates_kind_ck", sql`kind = 'payment_reminder'::text`),
+	check("email_templates_subject_ck", sql`(btrim(subject) <> ''::text) AND (char_length(subject) <= 250) AND (subject !~ '[\r\n]'::text)`),
+	check("email_templates_version_ck", sql`version >= 1`),
+]);
+
 export const auditEvents = pgTable("audit_events", {
 	id: uuid().defaultRandom().primaryKey().notNull(),
 	organizationId: uuid("organization_id").notNull(),
@@ -1366,6 +1405,122 @@ export const auditEvents = pgTable("audit_events", {
 	check("audit_events_reconciliation_system_ck", sql`(kind <> 'reconciliation'::text) OR (actor_kind = 'system'::text)`),
 	check("audit_events_risk_level_ck", sql`(risk_level IS NULL) OR (risk_level = ANY (ARRAY['L0'::text, 'L1'::text, 'L2'::text, 'L3'::text]))`),
 	check("audit_events_stop_ck", sql`(kind <> ALL (ARRAY['emergency_stop_activated'::text, 'emergency_stop_released'::text])) OR ((actor_kind = 'owner'::text) AND (btrim(COALESCE(reason, ''::text)) <> ''::text))`),
+]);
+
+export const outboundEmails = pgTable("outbound_emails", {
+	id: uuid().defaultRandom().primaryKey().notNull(),
+	organizationId: uuid("organization_id").notNull(),
+	origin: text().notNull(),
+	agentKey: text("agent_key").notNull(),
+	counterpartyKind: text("counterparty_kind").notNull(),
+	clientId: uuid("client_id"),
+	clientContactId: uuid("client_contact_id"),
+	leadId: uuid("lead_id"),
+	supplierId: uuid("supplier_id"),
+	recipient: text().notNull(),
+	subject: text().notNull(),
+	body: text().notNull(),
+	templateId: uuid("template_id"),
+	itemCount: integer("item_count"),
+	totalAmount: numeric("total_amount", { precision: 14, scale:  2 }),
+	logicalActionId: text("logical_action_id").notNull(),
+	approvalId: uuid("approval_id").notNull(),
+	payloadHash: text("payload_hash").notNull(),
+	createdBy: uuid("created_by").notNull(),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+}, (table) => [
+	index("outbound_emails_client_idx").using("btree", table.organizationId.asc().nullsLast().op("text_ops"), table.clientId.asc().nullsLast().op("uuid_ops"), table.origin.asc().nullsLast().op("text_ops")),
+	index("outbound_emails_created_idx").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.createdAt.desc().nullsFirst().op("timestamptz_ops")),
+	foreignKey({
+			columns: [table.organizationId, table.approvalId],
+			foreignColumns: [approvals.organizationId, approvals.id],
+			name: "outbound_emails_approval_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId, table.clientId, table.clientContactId],
+			foreignColumns: [clientContacts.organizationId, clientContacts.clientId, clientContacts.id],
+			name: "outbound_emails_client_contact_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId, table.clientId],
+			foreignColumns: [clients.organizationId, clients.id],
+			name: "outbound_emails_client_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId, table.createdBy],
+			foreignColumns: [users.organizationId, users.id],
+			name: "outbound_emails_created_by_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId, table.leadId],
+			foreignColumns: [leads.organizationId, leads.id],
+			name: "outbound_emails_lead_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId],
+			foreignColumns: [organizations.id],
+			name: "outbound_emails_organization_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId, table.supplierId],
+			foreignColumns: [suppliers.organizationId, suppliers.id],
+			name: "outbound_emails_supplier_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId, table.templateId],
+			foreignColumns: [emailTemplates.organizationId, emailTemplates.id],
+			name: "outbound_emails_template_id_fkey"
+		}),
+	unique("outbound_emails_organization_id_id_uq").on(table.id, table.organizationId),
+	unique("outbound_emails_logical_action_uq").on(table.organizationId, table.logicalActionId),
+	unique("outbound_emails_approval_uq").on(table.approvalId),
+	check("outbound_emails_agent_ck", sql`((origin = 'manual'::text) AND (agent_key = 'cmo'::text)) OR ((origin = 'payment_reminder'::text) AND (agent_key = 'cfo'::text))`),
+	check("outbound_emails_body_ck", sql`(btrim(body) <> ''::text) AND (char_length(body) <= 20000) AND (body !~ '\r'::text)`),
+	check("outbound_emails_counterparty_ck", sql`((counterparty_kind = 'client'::text) AND (client_id IS NOT NULL) AND (client_contact_id IS NULL) AND (lead_id IS NULL) AND (supplier_id IS NULL)) OR ((counterparty_kind = 'client_contact'::text) AND (client_id IS NOT NULL) AND (client_contact_id IS NOT NULL) AND (lead_id IS NULL) AND (supplier_id IS NULL)) OR ((counterparty_kind = 'lead'::text) AND (lead_id IS NOT NULL) AND (client_id IS NULL) AND (client_contact_id IS NULL) AND (supplier_id IS NULL)) OR ((counterparty_kind = 'supplier'::text) AND (supplier_id IS NOT NULL) AND (client_id IS NULL) AND (client_contact_id IS NULL) AND (lead_id IS NULL))`),
+	check("outbound_emails_logical_action_id_ck", sql`logical_action_id ~ '^[A-Za-z0-9._:-]{1,200}$'::text`),
+	check("outbound_emails_origin_ck", sql`origin = ANY (ARRAY['manual'::text, 'payment_reminder'::text])`),
+	check("outbound_emails_payload_hash_ck", sql`payload_hash ~ '^[0-9a-f]{64}$'::text`),
+	check("outbound_emails_recipient_ck", sql`(recipient = lower(btrim(recipient))) AND (char_length(recipient) <= 320) AND (recipient ~ '^[^@\s,;<>"()]+@[^@\s,;<>"()]+\.[^@\s,;<>"()]+$'::text)`),
+	check("outbound_emails_reminder_ck", sql`((origin = 'manual'::text) AND (template_id IS NULL) AND (item_count IS NULL) AND (total_amount IS NULL)) OR ((origin = 'payment_reminder'::text) AND (counterparty_kind = ANY (ARRAY['client'::text, 'client_contact'::text])) AND (template_id IS NOT NULL) AND (item_count >= 1) AND (total_amount > (0)::numeric))`),
+	check("outbound_emails_subject_ck", sql`(btrim(subject) <> ''::text) AND (char_length(subject) <= 250) AND (subject !~ '[\r\n]'::text)`),
+]);
+
+export const outboundEmailItems = pgTable("outbound_email_items", {
+	id: uuid().defaultRandom().primaryKey().notNull(),
+	organizationId: uuid("organization_id").notNull(),
+	outboundEmailId: uuid("outbound_email_id").notNull(),
+	position: integer().notNull(),
+	invoiceId: uuid("invoice_id").notNull(),
+	invoicePaymentId: uuid("invoice_payment_id").notNull(),
+	dueDate: date("due_date").notNull(),
+	amount: numeric({ precision: 14, scale:  2 }).notNull(),
+	daysOverdue: integer("days_overdue").notNull(),
+}, (table) => [
+	foreignKey({
+			columns: [table.organizationId, table.outboundEmailId],
+			foreignColumns: [outboundEmails.organizationId, outboundEmails.id],
+			name: "outbound_email_items_email_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId, table.invoiceId],
+			foreignColumns: [invoices.organizationId, invoices.id],
+			name: "outbound_email_items_invoice_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId],
+			foreignColumns: [organizations.id],
+			name: "outbound_email_items_organization_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId, table.invoiceId, table.invoicePaymentId],
+			foreignColumns: [invoicePayments.organizationId, invoicePayments.invoiceId, invoicePayments.id],
+			name: "outbound_email_items_payment_fkey"
+		}),
+	unique("outbound_email_items_position_uq").on(table.outboundEmailId, table.position),
+	unique("outbound_email_items_payment_uq").on(table.outboundEmailId, table.invoicePaymentId),
+	check("outbound_email_items_amount_ck", sql`amount > (0)::numeric`),
+	check("outbound_email_items_days_ck", sql`days_overdue >= 1`),
+	check("outbound_email_items_position_ck", sql`"position" >= 1`),
 ]);
 
 export const commissionPaymentItems = pgTable("commission_payment_items", {

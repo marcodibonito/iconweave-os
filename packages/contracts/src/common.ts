@@ -223,4 +223,6 @@ export interface ErrorResponse {
   issues?: string[];
   /** Conteggi che spiegano il rifiuto (per esempio `SupplierKindBlockers`), solo numeri. */
   counts?: Record<string, number>;
+  /** Regola del Governor che ha negato l'operazione (per esempio `CAPABILITY_MISSING`), se c'è. */
+  ruleCode?: string;
 }

@@ -1,16 +1,18 @@
-import type { ApprovalDetailResponse } from '@iconweave/contracts';
+import { type ApprovalDetailResponse, OUTBOUND_MAIL_OPERATION, type OutboundEmailDetailResponse } from '@iconweave/contracts';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ApprovalHistory, ApprovalRequeue, HashView, PayloadView, PlainText, TextValues } from '../../../components/approvals';
 import { ActionForm, DialogButton, DialogCancel, FormActions, SubmitButton, TextAreaField } from '../../../components/form';
 import { JsonBlock, LedgerStatusPill, LevelPill, OperationName } from '../../../components/governance';
 import { ButtonLink, Card, DataList, Notice, PageHeader, Pill } from '../../../components/ui';
+import { OutboundStatePill } from '../../../components/outbound-emails';
 import { WorkPage } from '../../../components/work-page';
 import { APPROVAL_OUTCOMES, APPROVAL_STATUS, approvalSituation, canRequeue, canRevoke, readApprovalOutcome } from '../../../lib/approval-labels';
 import { apiGet } from '../../../lib/api-data';
 import { formatDateTime } from '../../../lib/format';
 import { centsText, findOperationInfo, LEDGER_STATUS, operationLabel } from '../../../lib/governance-labels';
 import type { SearchParams } from '../../../lib/list-params';
+import { outboundEmailIdOf } from '../../../lib/outbound-email-labels';
 import { requireOwner } from '../../../lib/session';
 import { ServiceUnavailable } from '../../service-unavailable';
 import { approveApproval, rejectApproval, requeueApproval, revokeApproval } from '../actions';
@@ -38,6 +40,10 @@ export default async function ApprovalPage({ params, searchParams }: { params: P
   const situation = approvalSituation(approval);
   const outcome = readApprovalOutcome((await searchParams).esito);
   const info = findOperationInfo(approval.operationType);
+  // Una richiesta d'invio di email ha la sua email in uscita (azione logica `mail:send:<id>`): note e rimando.
+  const emailId = approval.operationType === OUTBOUND_MAIL_OPERATION ? outboundEmailIdOf(approval.logicalActionId) : null;
+  const emailRead = emailId ? await apiGet<OutboundEmailDetailResponse>(`/outbound-emails/${encodeURIComponent(emailId)}`) : null;
+  const email = emailRead?.kind === 'ok' && emailRead.data.approvalId === approval.id ? emailRead.data : null;
 
   return (
     <WorkPage
@@ -67,6 +73,8 @@ export default async function ApprovalPage({ params, searchParams }: { params: P
           </>
         )}
       </Notice>
+
+      {emailId && <EmailResponsibility email={email} />}
 
       <div className="grid">
         {approval.status === 'PENDING' && (
@@ -169,6 +177,39 @@ export default async function ApprovalPage({ params, searchParams }: { params: P
         </Card>
       </div>
     </WorkPage>
+  );
+}
+
+/**
+ * Nota di responsabilità di una email in uscita, in evidenza sopra la decisione: le note dell'API (il sistema non valuta
+ * il contenuto; un rifiuto commerciale è una decisione del proprietario; parte il testo esatto) e il rimando all'email.
+ */
+function EmailResponsibility({ email }: { email: OutboundEmailDetailResponse | null }) {
+  if (email === null) {
+    return (
+      <Notice tone="error">
+        Email in uscita collegata non disponibile adesso: leggi con cura il contenuto esatto qui sotto. Il sistema non valuta il testo, la
+        responsabilità del contenuto è di chi approva.
+      </Notice>
+    );
+  }
+  return (
+    <section className="em-responsibility" aria-labelledby="responsabilita">
+      <h2 id="responsabilita" className="em-responsibility-title">
+        {email.approvalStatus === 'PENDING' ? 'Prima di approvare: la responsabilità del contenuto è tua' : 'La responsabilità del contenuto è di chi approva'}
+      </h2>
+      <ul>
+        {email.notes.map((note) => (
+          <li key={note}>{note}</li>
+        ))}
+        <li>
+          Parte dalla tua casella, a <span className="mail-text">{email.to}</span>, a nome dell&apos;agente {email.agentKey}.
+        </li>
+      </ul>
+      <p>
+        <Link href={`/posta/inviate/${encodeURIComponent(email.id)}`}>Apri l&apos;email in uscita</Link> · stato: <OutboundStatePill state={email.state} />
+      </p>
+    </section>
   );
 }
 

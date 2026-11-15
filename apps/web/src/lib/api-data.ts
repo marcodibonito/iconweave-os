@@ -41,12 +41,21 @@ export async function apiGet<T>(path: string): Promise<ApiRead<T>> {
 }
 
 /** Esito di una scrittura; in caso d'errore anche lo stato HTTP e il codice dell'API, se c'è. */
-export type ApiWrite<T> = { ok: true; data: T } | { ok: false; state: FormState; status?: number; code?: string };
+export type ApiWrite<T> =
+  | { ok: true; data: T }
+  | { ok: false; state: FormState; status?: number; code?: string; ruleCode?: string };
+
+/** Regola del Governor nel corpo d'errore: solo un codice in maiuscolo (nessun testo arriva da qui). */
+function ruleCodeOf(data: unknown): string | undefined {
+  if (typeof data !== 'object' || data === null || !('ruleCode' in data)) return undefined;
+  const value = (data as { ruleCode: unknown }).ruleCode;
+  return typeof value === 'string' && /^[A-Z][A-Z0-9_]{0,59}$/.test(value) ? value : undefined;
+}
 
 /** Scrittura da una Server Action: errore dell'API ⇒ stato del modulo con gli errori di campo. */
 export async function apiSend<T>(
   path: string,
-  method: 'POST' | 'PATCH',
+  method: 'POST' | 'PATCH' | 'PUT',
   body: unknown,
   options: ApiErrorOptions,
 ): Promise<ApiWrite<T>> {
@@ -66,5 +75,9 @@ export async function apiSend<T>(
   const code =
     typeof data === 'object' && data !== null && 'code' in data && typeof data.code === 'string' ? data.code : undefined;
   const state = fromApiError(response.status, data, options);
-  return code === undefined ? { ok: false, state, status: response.status } : { ok: false, state, status: response.status, code };
+  const ruleCode = ruleCodeOf(data);
+  const failure: { ok: false; state: FormState; status: number; code?: string; ruleCode?: string } = { ok: false, state, status: response.status };
+  if (code !== undefined) failure.code = code;
+  if (ruleCode !== undefined) failure.ruleCode = ruleCode;
+  return failure;
 }
