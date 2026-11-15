@@ -41,6 +41,33 @@ Verifica: typecheck, build, prove e prove su database; nel browser tre elenchi d
 elenco che supera il tetto.
 ```
 
+### Prompt 2 — La tabella delle fatture su tablet
+
+Origine: difetto notato durante le prove della puntata 19 e richiesto dal proprietario ("correggi la tabella delle
+fatture su tablet"). Eseguito da un agente con il modello Opus 5.5.
+
+```text
+Correggi la tabella delle fatture sugli schermi da tablet: oggi scorre in orizzontale dentro il suo riquadro.
+
+Contesto: la tabella delle fatture è la più larga dell'interfaccia: otto colonne, con importi lunghi. Su schermo largo
+entra, su telefono diventa a schede. In mezzo, intorno ai 768 punti, non entra: nella scheda di un cliente esce di
+circa 127 punti e scorre dentro il riquadro. La stessa tabella è usata nell'elenco delle fatture e nelle schede di
+clienti e fornitori.
+
+Cosa fare:
+1. Trova a quali larghezze la tabella non entra, in ciascuno dei tre posti in cui è usata, misurando nel browser.
+2. Falla entrare senza scorrimento orizzontale e senza rimpicciolire il carattere: passa alla forma a schede a una
+   larghezza più alta, oppure stringi o impila le colonne meno importanti. Scegli il modo che lascia leggibili importi
+   e stato, e che vale per tutti e tre i posti.
+3. Controlla che la riga di totale resti allineata e leggibile in ogni forma.
+
+Vincoli: solo impaginazione; la tabella resta una sola, condivisa; nessun dato nascosto senza un altro modo di
+vederlo.
+
+Verifica: typecheck, build e prove; nel browser a 600, 768, 834, 1024 e 1180 punti, nei tre posti, con importi lunghi
+e note di credito.
+```
+
 ## Scaletta
 
 | Tempo | Cosa mostrare | Punto da dire |
