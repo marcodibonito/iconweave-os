@@ -68,6 +68,43 @@ Verifica: typecheck, build e prove; nel browser a 600, 768, 834, 1024 e 1180 pun
 e note di credito.
 ```
 
+### Prompt 3 — Quando il database è spento
+
+Origine: errore incollato dal proprietario il 15/11/2026 dopo un riavvio del computer (accesso fallito con il
+database spento) e sua richiesta ("correggi l'errore di accesso con il database spento"). Eseguito da un agente con
+il modello Opus 5.5.
+
+```text
+Quando il database non è raggiungibile l'API deve dirlo in modo pulito, e il registro non deve contenere dati
+personali.
+
+Contesto: con PostgreSQL spento, l'accesso risponde con un errore generico del server e nel registro finisce l'intero
+errore: la query, i suoi parametri, cioè l'indirizzo email del proprietario, e una lunga traccia. Lo stesso succede
+per qualunque indirizzo dell'API, e per qualunque errore inatteso del database: query e parametri vengono scritti
+per intero.
+
+Decisioni già prese:
+- Database non raggiungibile: risposta «servizio non disponibile» con un codice chiaro, uguale per tutti gli
+  indirizzi. Non è un errore dell'utente e non è un difetto del codice: è un servizio che manca.
+- Nel registro una riga sola che dice cosa è successo e dove, senza query, senza parametri, senza traccia ripetuta a
+  ogni richiesta.
+- Per ogni altro errore inatteso del database: nel registro restano le informazioni utili a capire, mai i valori dei
+  parametri.
+- L'interfaccia mostra «Servizio non raggiungibile», come già fa quando è l'API a non rispondere, anche nella pagina
+  di accesso. Niente dettagli tecnici a schermo.
+- Quando il database torna, tutto riprende senza riavviare l'API.
+
+Cosa fare:
+1. Riconoscere in un punto solo gli errori di connessione al database, distinguendoli dagli altri.
+2. La risposta, il registro, e le prove con un database che non risponde.
+3. L'interfaccia: accesso e una pagina riservata.
+
+Vincoli: prove prima del codice; nessun dato personale nei registri delle prove; nessun cambio agli errori di dominio
+già esistenti.
+
+Verifica: typecheck, build, prove e prove su database; a mano, con un database di prova spento e poi riacceso.
+```
+
 ## Scaletta
 
 | Tempo | Cosa mostrare | Punto da dire |
