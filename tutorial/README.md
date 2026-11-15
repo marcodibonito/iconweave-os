@@ -47,5 +47,6 @@ Il prompt ottimizzato si scrive **prima** di eseguire l'operazione, non dopo. La
 | 17 | Il cruscotto del CFO | [it](it/puntata-17-il-cruscotto-del-cfo.md) | [en](en/episode-17-the-cfo-dashboard.md) | Scritta |
 | 18 | Ritocchi dopo l'uso | [it](it/puntata-18-ritocchi-dopo-l-uso.md) | [en](en/episode-18-touch-ups-after-real-use.md) | Scritta |
 | 19 | Le fatture dentro l'anagrafica | [it](it/puntata-19-le-fatture-dentro-l-anagrafica.md) | [en](en/episode-19-invoices-inside-the-records.md) | Scritta |
+| 20 | Quanti per pagina | [it](it/puntata-20-quanti-per-pagina.md) | [en](en/episode-20-how-many-per-page.md) | In scrittura |
 
 L'elenco delle puntate successive segue l'ordine dei passi di sviluppo e si aggiorna man mano.
