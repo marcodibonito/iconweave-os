@@ -18,7 +18,7 @@ import { WorkPage } from '../../components/work-page';
 import { apiGet } from '../../lib/api-data';
 import { CLIENT_KIND, CLIENT_STATUS, CLIENT_STATUS_FILTER } from '../../lib/crm-labels';
 import { formatDay } from '../../lib/format';
-import { apiListQuery, type FilterSpec, listHref, pageSummary, readListParams, type SearchParams } from '../../lib/list-params';
+import { apiListQuery, type FilterSpec, keepFields, listHref, listPagination, readListParams, type SearchParams } from '../../lib/list-params';
 import { requireOwner } from '../../lib/session';
 import { ServiceUnavailable } from '../service-unavailable';
 
@@ -72,7 +72,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
     >
       <Card>
         <div className="ui-toolbar">
-          <SearchBar action={BASE} label="Cerca tra i clienti" placeholder="Nome, partita IVA, codice fiscale o email" value={params.q} keep={status ? { stato: status } : {}} />
+          <SearchBar action={BASE} label="Cerca tra i clienti" placeholder="Nome, partita IVA, codice fiscale o email" value={params.q} keep={keepFields(params, { stato: status })} />
           <FilterLinks
             label="Filtra per stato"
             items={[
@@ -118,15 +118,11 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
 }
 
 function ListBody({ data, params }: { data: ListResponse<ClientResponse>; params: ReturnType<typeof readListParams> }) {
-  const summary = pageSummary(data.total, params.page, data.items.length);
+  const summary = listPagination(BASE, params, data.total, data.items.length);
   return (
     <>
       <DataTable caption="Clienti" rows={data.items} columns={columns} rowKey={(client) => client.id} />
-      <Pagination
-        {...summary}
-        prevHref={summary.page > 1 ? listHref(BASE, params, { page: summary.page - 1 }) : null}
-        nextHref={summary.page < summary.pages ? listHref(BASE, params, { page: summary.page + 1 }) : null}
-      />
+      <Pagination {...summary} />
     </>
   );
 }

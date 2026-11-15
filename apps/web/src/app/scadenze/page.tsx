@@ -20,7 +20,7 @@ import { DEADLINE_KIND, DEADLINE_VIEW_TABS } from '../../lib/accounting-labels';
 import { deadlineSummary } from '../../lib/accounting-lookups';
 import { activeView, deadlineApiQuery, readDeadlineParams } from '../../lib/deadline-params';
 import { formatDate } from '../../lib/format';
-import { type ListParams, listHref, pageSummary, type SearchParams } from '../../lib/list-params';
+import { keepFields, listHref, listPagination, type ListParams, type SearchParams } from '../../lib/list-params';
 import { requireOwner } from '../../lib/session';
 import { ServiceUnavailable } from '../service-unavailable';
 import { createDeadline } from './actions';
@@ -85,8 +85,7 @@ export default async function DeadlinesPage({ searchParams }: { searchParams: Pr
       ]
     : [];
 
-  const keep: Record<string, string> = {};
-  for (const [name, value] of Object.entries(params.filters)) if (value) keep[name] = value;
+  const keep = keepFields(params, params.filters);
 
   return (
     <WorkPage
@@ -195,7 +194,7 @@ function Empty({ view, filtered, params }: { view: string; filtered: boolean; pa
 }
 
 function ListBody({ data, params, today, view }: { data: ListResponse<DeadlineResponse>; params: ListParams; today: string; view: string }) {
-  const summary = pageSummary(data.total, params.page, data.items.length);
+  const summary = listPagination(BASE, params, data.total, data.items.length);
   // Vista "aperte": l'API ordina per data, quindi le scadute vengono per prime; qui si separano con un titolo.
   const overdue = view === 'open' ? data.items.filter((d) => d.state === 'overdue') : [];
   const rest = view === 'open' ? data.items.filter((d) => d.state !== 'overdue') : data.items;
@@ -212,11 +211,7 @@ function ListBody({ data, params, today, view }: { data: ListResponse<DeadlineRe
         </>
       )}
       {rest.length > 0 && <DeadlineList label="Scadenze">{rest.map(row)}</DeadlineList>}
-      <Pagination
-        {...summary}
-        prevHref={summary.page > 1 ? listHref(BASE, params, { page: summary.page - 1 }) : null}
-        nextHref={summary.page < summary.pages ? listHref(BASE, params, { page: summary.page + 1 }) : null}
-      />
+      <Pagination {...summary} />
     </>
   );
 }

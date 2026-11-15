@@ -8,7 +8,7 @@ import { countLabel, formatDateTime } from '../../../lib/format';
 import { getAgents } from '../../../lib/governance-data';
 import { auditApiQuery, hasFilters, readAuditParams } from '../../../lib/governance-params';
 import { ACTOR_KIND, AUDIT_KIND, DENY_RULE_CODES, NON_DENY_RULE_CODES, OPERATIONS, OUTCOME } from '../../../lib/governance-labels';
-import { listHref, type ListParams, pageSummary, type SearchParams } from '../../../lib/list-params';
+import { clearedHref, keepFields, listHref, listPagination, type ListParams, type SearchParams } from '../../../lib/list-params';
 import { APPROVAL_STATUS, auditApprovalId } from '../../../lib/approval-labels';
 import { requireOwner } from '../../../lib/session';
 import { ServiceUnavailable } from '../../service-unavailable';
@@ -65,10 +65,10 @@ export default async function AuditPage({ searchParams }: { searchParams: Promis
           <FilterForm
             action={BASE}
             fields={fields}
-            resetHref={BASE}
+            resetHref={clearedHref(BASE, params)}
             active={filtered}
             label="Filtri dell'audit"
-            keep={params.filters.azione ? { azione: params.filters.azione } : {}}
+            keep={keepFields(params, { azione: params.filters.azione })}
           />
           {params.filters.azione && (
             <p className="ui-page-meta">
@@ -152,15 +152,11 @@ const COLUMNS: ReadonlyArray<Column<AuditEventResponse>> = [
 ];
 
 function AuditTable({ data, params }: { data: ListResponse<AuditEventResponse>; params: ListParams }) {
-  const summary = pageSummary(data.total, params.page, data.items.length);
+  const summary = listPagination(BASE, params, data.total, data.items.length);
   return (
     <>
       <DataTable rows={data.items} columns={COLUMNS} rowKey={(event) => event.id} caption="Eventi dell'audit, dal più recente" />
-      <Pagination
-        {...summary}
-        prevHref={summary.page > 1 ? listHref(BASE, params, { page: summary.page - 1 }) : null}
-        nextHref={summary.page < summary.pages ? listHref(BASE, params, { page: summary.page + 1 }) : null}
-      />
+      <Pagination {...summary} />
     </>
   );
 }

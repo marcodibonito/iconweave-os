@@ -1,4 +1,4 @@
-import { type CommissionResponse, type ListResponse, MAX_LIMIT } from '@iconweave/contracts';
+import { type CommissionResponse, type ListResponse } from '@iconweave/contracts';
 import Link from 'next/link';
 import { FilterForm } from '../../../../components/governance';
 import { CommissionIcon } from '../../../../components/icons';
@@ -15,6 +15,7 @@ import { ServiceUnavailable } from '../../../service-unavailable';
 import { createPayment } from '../../actions';
 import type { PickRow } from '../../pick-rows';
 import { PaymentForm } from './payment-form';
+import { LOOKUP_LIMIT } from '../../../../lib/list-params';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Registra un pagamento · Iconweave OS' };
@@ -74,7 +75,7 @@ export default async function NewPaymentPage({ searchParams }: { searchParams: P
 
 async function AgentPayment({ agentId, agentName, currencyParam }: { agentId: string; agentName: string; currencyParam: string }) {
   const [rows, invoices, today] = await Promise.all([
-    apiGet<ListResponse<CommissionResponse>>(`/commissions?supplierId=${encodeURIComponent(agentId)}&status=payable&kind=accrual&limit=${MAX_LIMIT}`),
+    apiGet<ListResponse<CommissionResponse>>(`/commissions?supplierId=${encodeURIComponent(agentId)}&status=payable&kind=accrual&limit=${LOOKUP_LIMIT}`),
     agentInvoiceChoices(agentId),
     apiToday(),
   ]);

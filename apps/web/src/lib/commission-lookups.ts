@@ -1,25 +1,26 @@
 // Nomi e scelte da mostrare accanto alle provvigioni, letti dall'API. Righe e accordi portano solo gli
-// identificativi di fattura, contratto, abbonamento e cliente: il nome si legge con una richiesta per ogni
-// identificativo distinto della pagina (al massimo una pagina di righe), come in lookups.ts.
+// identificativi di fattura, contratto, abbonamento e cliente: il nome si legge per ogni identificativo distinto della
+// pagina, una richiesta ciascuno o, con molte righe, dall'elenco intero (read-by-ids.ts), come in lookups.ts.
 import {
   type CommissionAgreementResponse,
   type ContractResponse,
   type InvoiceResponse,
   type ListResponse,
-  MAX_LIMIT,
   type SubscriptionResponse,
   type SupplierResponse,
 } from '@iconweave/contracts';
 import { openContracts } from './accounting-lookups';
 import { type ApiRead, apiGet } from './api-data';
 import { formatDate } from './format';
+import { readByIds } from './read-by-ids';
 import { type Choices, clientNames } from './lookups';
+import { LOOKUP_LIMIT } from './list-params';
 
 const unreachable: Choices = { options: [], truncated: false, unreachable: true };
 
 /** Tutti gli agenti di vendita, anche disattivati (filtri e pagamenti di chi non lavora più con l'azienda). */
 export const salesAgents = (): Promise<ApiRead<ListResponse<SupplierResponse>>> =>
-  apiGet<ListResponse<SupplierResponse>>(`/suppliers?kind=sales_agent&limit=${MAX_LIMIT}`);
+  apiGet<ListResponse<SupplierResponse>>(`/suppliers?kind=sales_agent&limit=${LOOKUP_LIMIT}`);
 
 /** Agenti come scelte, i disattivati segnati. */
 export function agentOptions(agents: readonly SupplierResponse[]): Array<{ value: string; label: string }> {
@@ -28,17 +29,12 @@ export function agentOptions(agents: readonly SupplierResponse[]): Array<{ value
     .sort((a, b) => a.label.localeCompare(b.label, 'it'));
 }
 
-async function readMany<T>(ids: readonly (string | null)[], path: (id: string) => string): Promise<Map<string, T>> {
-  const unique = [...new Set(ids.filter((id): id is string => id !== null))];
-  const results = await Promise.all(unique.map(async (id) => [id, await apiGet<T>(path(encodeURIComponent(id)))] as const));
-  const found = new Map<string, T>();
-  for (const [id, result] of results) if (result.kind === 'ok') found.set(id, result.data);
-  return found;
-}
+const readMany = <T extends { id: string }>(ids: readonly (string | null)[], list: string, path: (id: string) => string): Promise<Map<string, T>> =>
+  readByIds<T>(apiGet, ids, list, path);
 
 /** Numero e tipo delle fatture d'origine. */
 export async function invoiceLabels(ids: readonly (string | null)[]): Promise<Map<string, string>> {
-  const invoices = await readMany<InvoiceResponse>(ids, (id) => `/invoices/${id}`);
+  const invoices = await readMany<InvoiceResponse>(ids, '/invoices', (id) => `/invoices/${id}`);
   const labels = new Map<string, string>();
   for (const [id, invoice] of invoices) labels.set(id, `${invoice.documentType === 'credit_note' ? 'Nota di credito' : 'Fattura'} ${invoice.number}`);
   return labels;
@@ -46,7 +42,7 @@ export async function invoiceLabels(ids: readonly (string | null)[]): Promise<Ma
 
 /** Codice e titolo dei contratti. */
 export async function contractLabels(ids: readonly (string | null)[]): Promise<Map<string, string>> {
-  const contracts = await readMany<ContractResponse>(ids, (id) => `/contracts/${id}`);
+  const contracts = await readMany<ContractResponse>(ids, '/contracts', (id) => `/contracts/${id}`);
   const labels = new Map<string, string>();
   for (const [id, contract] of contracts) labels.set(id, `${contract.code} — ${contract.title}`);
   return labels;
@@ -54,7 +50,7 @@ export async function contractLabels(ids: readonly (string | null)[]): Promise<M
 
 /** Servizio degli abbonamenti. */
 export async function subscriptionLabels(ids: readonly (string | null)[]): Promise<Map<string, string>> {
-  const subscriptions = await readMany<SubscriptionResponse>(ids, (id) => `/subscriptions/${id}`);
+  const subscriptions = await readMany<SubscriptionResponse>(ids, '/subscriptions', (id) => `/subscriptions/${id}`);
   const labels = new Map<string, string>();
   for (const [id, subscription] of subscriptions) labels.set(id, subscription.serviceName);
   return labels;
@@ -110,14 +106,14 @@ export async function agreementContractChoices(): Promise<Choices> {
 export async function soldSubscriptionChoices(): Promise<Choices> {
   const statuses = ['active', 'suspended'] as const;
   const results = await Promise.all(
-    statuses.map((status) => apiGet<ListResponse<SubscriptionResponse>>(`/subscriptions?direction=sold&status=${status}&limit=${MAX_LIMIT}`)),
+    statuses.map((status) => apiGet<ListResponse<SubscriptionResponse>>(`/subscriptions?direction=sold&status=${status}&limit=${LOOKUP_LIMIT}`)),
   );
   const items: SubscriptionResponse[] = [];
   let truncated = false;
   for (const result of results) {
     if (result.kind !== 'ok') return unreachable;
     items.push(...result.data.items);
-    truncated ||= result.data.total > MAX_LIMIT;
+    truncated ||= result.data.total > LOOKUP_LIMIT;
   }
   const names = await clientNames(items.flatMap((s) => (s.clientId ? [s.clientId] : [])));
   const options = items
@@ -129,12 +125,12 @@ export async function soldSubscriptionChoices(): Promise<Choices> {
 /** Fatture ricevute dall'agente: il suo documento, facoltativo, sul pagamento registrato. */
 export async function agentInvoiceChoices(agentId: string): Promise<Choices> {
   const result = await apiGet<ListResponse<InvoiceResponse>>(
-    `/invoices?direction=received&documentType=invoice&supplierId=${encodeURIComponent(agentId)}&limit=${MAX_LIMIT}`,
+    `/invoices?direction=received&documentType=invoice&supplierId=${encodeURIComponent(agentId)}&limit=${LOOKUP_LIMIT}`,
   );
   if (result.kind !== 'ok') return unreachable;
   return {
     options: result.data.items.map((invoice) => ({ value: invoice.id, label: `Fattura ${invoice.number} del ${formatDate(invoice.issueDate)}` })),
-    truncated: result.data.total > MAX_LIMIT,
+    truncated: result.data.total > LOOKUP_LIMIT,
     unreachable: false,
   };
 }

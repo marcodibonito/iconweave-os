@@ -83,20 +83,20 @@ describe('periodo con il filtro per controparte', () => {
 describe('richiesta all’API', () => {
   it('emesse di un cliente su tutti gli anni: nessun limite di data', () => {
     const params = pageParams({ cliente: CLIENT }, { param: 'cliente', id: CLIENT });
-    expect(invoiceListQuery(params, FILTERS, 'issued', null)).toBe(`?limit=20&offset=0&direction=issued&clientId=${CLIENT}`);
+    expect(invoiceListQuery(params, FILTERS, 'issued', null)).toBe(`?limit=50&offset=0&direction=issued&clientId=${CLIENT}`);
     expect(summaryQuery('issued', 2025, params)).toBe(`?direction=issued&year=2025&clientId=${CLIENT}`);
   });
 
   it('ricevute di un fornitore in un mese, con stato e seconda pagina', () => {
     const params = pageParams({ verso: 'received', fornitore: SUPPLIER, anno: '2025', mese: '2', stato: 'unpaid', pagina: '2' }, { param: 'fornitore', id: SUPPLIER });
     expect(invoiceListQuery(params, FILTERS, 'received', { year: 2025, month: 2 })).toBe(
-      `?limit=20&offset=20&direction=received&paymentStatus=unpaid&supplierId=${SUPPLIER}&from=2025-02-01&to=2025-02-28`,
+      `?limit=50&offset=50&direction=received&paymentStatus=unpaid&supplierId=${SUPPLIER}&from=2025-02-01&to=2025-02-28`,
     );
   });
 
   it('senza controparte: la richiesta di sempre', () => {
     const params = pageParams({}, null);
-    expect(invoiceListQuery(params, FILTERS, 'issued', { year: 2026, month: null })).toBe('?limit=20&offset=0&direction=issued&from=2026-01-01&to=2026-12-31');
+    expect(invoiceListQuery(params, FILTERS, 'issued', { year: 2026, month: null })).toBe('?limit=50&offset=0&direction=issued&from=2026-01-01&to=2026-12-31');
     expect(activeCounterparty(params)).toBeNull();
   });
 });

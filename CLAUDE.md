@@ -373,8 +373,24 @@ non passano entrambi; errore 23514, tradotto in 422). L'importazione da Fatture 
 la spiegazione, conferma solo se il tipo cambia (testo secondo il verso, `lib/supplier-kind.ts`; `ActionForm` accetta
 una conferma calcolata dai valori del modulo), rifiuto accanto al campo con i rimandi (accordi, righe e pagamenti
 filtrati sull'agente, esami, trattative); la scheda di un agente mostra anche gli abbonamenti acquistati, se ne ha.
-Prove: 1079 senza database (core 165, governor 87, contratti 80, integrations 76, API 56, worker 24, interfaccia 591),
-727 su PostgreSQL reale (database 235, integrations 85, API 302, worker 105). Tutto il resto indicato qui
+Elementi per pagina (15/11/2026, richiesta del proprietario): tutti i 21 elenchi a pagine (clienti, fornitori, lead,
+trattative, contratti, abbonamenti, F24, scadenze, fatture, importazioni, righe, accordi, pagamenti e anomalie delle
+provvigioni, candidati e letture della posta, sincronizzazioni del calendario, approvazioni, registro, audit, storia della
+policy) lasciano scegliere 25, 50, 100 o «tutti», predefinito 50, con il parametro d'indirizzo `perPagina`
+(`25|50|100|tutti`, assente quando vale 50, conservato da pagine, filtri, ricerca, viste, anno e mese; cambiarlo torna
+alla prima pagina; un valore non ammesso vale 50). «Tutti» non è «senza limite»: chiede il tetto unico `MAX_LIMIT` =
+1000 dei contratti (prima 100), uguale per tutti gli schemi di elenco; oltre ⇒ 400 `REQUEST_INVALID` con `field:
+'limit'` (la `RequestValidationPipe` dell'API dà `field` e il messaggio per i parametri dell'indirizzo; il corpo
+risponde come prima). Con più righe del tetto la pagina lo dice in parole e offre le pagine. Una sola regola in
+`apps/web/src/lib/list-params.ts` (`readPerPage`, `pageSizeOf`, `apiListQuery`, `listHref`, `keepFields` per i moduli
+GET, `clearedHref` per «Togli i filtri», `listPagination`) e un solo componente, `Pagination` in `components/ui.tsx`
+(riga di stato, scelta come collegamenti veri con `aria-current`, pagine, avviso); `app/list-inventory.test.ts` fallisce
+se una pagina con paginazione non usa la regola comune. Gli elenchi di scelta dei moduli, il calendario e i gruppi fissi
+in cima ad approvazioni e registro restano a 100 (`LOOKUP_LIMIT`). I nomi accanto alle righe (clienti, fornitori,
+fatture, contratti, abbonamenti) si leggono uno per uno fino a 50 identificativi distinti, oltre dall'elenco intero a
+pagine del tetto (`lib/read-by-ids.ts`), così una pagina da 1000 righe non fa 1000 richieste.
+Prove: 1169 senza database (core 165, governor 87, contratti 103, integrations 76, API 59, worker 24, interfaccia 655),
+739 su PostgreSQL reale (database 235, integrations 85, API 314, worker 105). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

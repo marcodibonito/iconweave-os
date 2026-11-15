@@ -4,7 +4,7 @@ import { Card, DataList, EmptyState, Notice, Pagination, Pill } from '../../../c
 import { apiGet } from '../../../lib/api-data';
 import { countLabel, formatDateTime } from '../../../lib/format';
 import { CHANGE_KIND, policyAuthor } from '../../../lib/governance-labels';
-import { apiListQuery, listHref, pageSummary, readListParams, type SearchParams } from '../../../lib/list-params';
+import { apiListQuery, listHref, listPagination, readListParams, type SearchParams } from '../../../lib/list-params';
 import { requireOwner } from '../../../lib/session';
 import { ServiceUnavailable } from '../../service-unavailable';
 import { SettingsFrame } from '../settings-frame';
@@ -97,12 +97,8 @@ function HistoryPagination({
   page: number;
   params: ReturnType<typeof readListParams>;
 }) {
-  const summary = pageSummary(data.total, page, data.items.length);
+  const summary = listPagination(BASE, params, data.total, data.items.length);
   return (
-    <Pagination
-      {...summary}
-      prevHref={summary.page > 1 ? listHref(BASE, params, { page: summary.page - 1 }) : null}
-      nextHref={summary.page < summary.pages ? listHref(BASE, params, { page: summary.page + 1 }) : null}
-    />
+    <Pagination {...summary} />
   );
 }

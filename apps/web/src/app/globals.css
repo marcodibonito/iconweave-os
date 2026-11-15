@@ -557,8 +557,13 @@ a.ui-segment { text-decoration: none; }
   padding-top: var(--space-4);
   border-top: 1px solid var(--divider);
 }
+.ui-pagination > .ui-notice { flex: 1 1 100%; margin: 0; }
 .ui-pagination-text { color: var(--text-2); font-size: var(--text-note); font-variant-numeric: tabular-nums; }
 .ui-pagination-links { display: flex; gap: var(--space-2); }
+/* Scelta di quanti elementi mostrare: segmenti come i filtri, senza contorni */
+.ui-per-page { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); min-width: 0; }
+.ui-per-page-label { margin-right: var(--space-1); color: var(--text-2); font-size: var(--text-note); }
+.ui-per-page .ui-segment { padding: 0.25rem 0.625rem; font-variant-numeric: tabular-nums; }
 .ui-disabled { opacity: 0.45; pointer-events: none; }
 
 /* Dati di una scheda */

@@ -9,7 +9,7 @@ import { countLabel, formatDateTime } from '../../../lib/format';
 import { getAgents } from '../../../lib/governance-data';
 import { hasFilters, ledgerApiQuery, readLedgerParams } from '../../../lib/governance-params';
 import { ATTENTION_STATUSES, LEDGER_STATUS, OPERATIONS } from '../../../lib/governance-labels';
-import { listHref, type ListParams, pageSummary, type SearchParams } from '../../../lib/list-params';
+import { clearedHref, keepFields, listHref, listPagination, type ListParams, type SearchParams } from '../../../lib/list-params';
 import { isUncertain, MANUAL_CLOSE_BLOCK } from '../../../lib/reconciliation-labels';
 import { requireOwner } from '../../../lib/session';
 import { ServiceUnavailable } from '../../service-unavailable';
@@ -19,7 +19,10 @@ export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Registro delle azioni · Iconweave OS' };
 
 const BASE = '/impostazioni/registro';
-/** Le azioni da chiarire si mostrano tutte in cima, fino al massimo che l'API dà in una pagina. */
+/**
+ * Le azioni da chiarire si mostrano tutte in cima, fino a 100 per stato (non dipende dalla scelta degli elementi per
+ * pagina, che vale per l'elenco completo del registro sotto).
+ */
 const ATTENTION_LIMIT = 100;
 
 export default async function LedgerPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
@@ -95,7 +98,7 @@ export default async function LedgerPage({ searchParams }: { searchParams: Promi
 
       <Card title="Tutte le azioni">
         <div className="ui-toolbar">
-          <FilterForm action={BASE} fields={fields} resetHref={BASE} active={filtered} label="Filtri del registro" />
+          <FilterForm action={BASE} fields={fields} resetHref={clearedHref(BASE, params)} active={filtered} label="Filtri del registro" keep={keepFields(params)} />
         </div>
         {result.kind === 'error' ? (
           <Notice tone="error">{result.message}</Notice>
@@ -163,15 +166,11 @@ const rowClass = (entry: LedgerEntryResponse): string | undefined =>
   isUncertain(entry.status) ? (entry.reconciliation.overdue ? 'gov-row-overdue' : 'gov-row-uncertain') : undefined;
 
 function LedgerTable({ data, params }: { data: ListResponse<LedgerEntryResponse>; params: ListParams }) {
-  const summary = pageSummary(data.total, params.page, data.items.length);
+  const summary = listPagination(BASE, params, data.total, data.items.length);
   return (
     <>
       <DataTable rows={data.items} columns={COLUMNS} rowKey={(entry) => entry.id} caption="Azioni del registro, dalla più recente" rowClassName={rowClass} />
-      <Pagination
-        {...summary}
-        prevHref={summary.page > 1 ? listHref(BASE, params, { page: summary.page - 1 }) : null}
-        nextHref={summary.page < summary.pages ? listHref(BASE, params, { page: summary.page + 1 }) : null}
-      />
+      <Pagination {...summary} />
     </>
   );
 }

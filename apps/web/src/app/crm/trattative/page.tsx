@@ -18,7 +18,7 @@ import { WorkPage } from '../../../components/work-page';
 import { apiGet } from '../../../lib/api-data';
 import { OPPORTUNITY_STAGE } from '../../../lib/crm-labels';
 import { formatDate, formatOptionalAmount } from '../../../lib/format';
-import { apiListQuery, type FilterSpec, listHref, type ListParams, pageSummary, readListParams, type SearchParams } from '../../../lib/list-params';
+import { apiListQuery, type FilterSpec, keepFields, listHref, listPagination, type ListParams, readListParams, type SearchParams } from '../../../lib/list-params';
 import { clientNames } from '../../../lib/lookups';
 import { requireOwner } from '../../../lib/session';
 import { ServiceUnavailable } from '../../service-unavailable';
@@ -57,7 +57,7 @@ export default async function OpportunitiesPage({ searchParams }: { searchParams
     >
       <Card>
         <div className="ui-toolbar">
-          <SearchBar action={BASE} label="Cerca tra le trattative" placeholder="Titolo della trattativa" value={params.q} keep={params.filters} />
+          <SearchBar action={BASE} label="Cerca tra le trattative" placeholder="Titolo della trattativa" value={params.q} keep={keepFields(params, params.filters)} />
           <FilterLinks
             label="Filtra per fase"
             items={[
@@ -114,15 +114,11 @@ async function ListBody({ data, params }: { data: ListResponse<OpportunityRespon
     { header: 'Valore stimato', numeric: true, cell: (o) => formatOptionalAmount(o.estimatedValue, o.currency) },
     { header: 'Chiusura prevista', cell: (o) => formatDate(o.expectedCloseDate) },
   ];
-  const summary = pageSummary(data.total, params.page, data.items.length);
+  const summary = listPagination(BASE, params, data.total, data.items.length);
   return (
     <>
       <DataTable caption="Trattative" rows={data.items} columns={columns} rowKey={(o) => o.id} />
-      <Pagination
-        {...summary}
-        prevHref={summary.page > 1 ? listHref(BASE, params, { page: summary.page - 1 }) : null}
-        nextHref={summary.page < summary.pages ? listHref(BASE, params, { page: summary.page + 1 }) : null}
-      />
+      <Pagination {...summary} />
     </>
   );
 }

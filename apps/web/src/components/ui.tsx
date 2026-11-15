@@ -1,7 +1,9 @@
 // Componenti condivisi della dashboard. Lo stile sta in globals.css (classi con prefisso "ui-"):
 // qui solo struttura e varianti, nessuna logica di dominio.
+import { MAX_LIMIT } from '@iconweave/contracts';
 import Link from 'next/link';
 import type { ButtonHTMLAttributes, ReactNode } from 'react';
+import { formatCount, type ListPagination } from '../lib/list-params';
 
 const cx = (...names: Array<string | false | undefined>): string => names.filter(Boolean).join(' ');
 
@@ -357,32 +359,22 @@ export function DataTable<Row>({
 
 // ——— Paginazione ———
 
-/** Righe mostrate e collegamenti alla pagina precedente e successiva. */
-export function Pagination({
-  from,
-  to,
-  total,
-  page,
-  pages,
-  prevHref,
-  nextHref,
-}: {
-  from: number;
-  to: number;
-  total: number;
-  page: number;
-  pages: number;
-  prevHref: string | null;
-  nextHref: string | null;
-}) {
-  const number = (value: number) => new Intl.NumberFormat('it-IT', { useGrouping: 'always' }).format(value);
+/**
+ * Paginazione di un elenco, uguale in tutti gli elenchi a pagine e sempre sotto la tabella: riga di stato
+ * («1–50 di 137»), scelta di quanti elementi mostrare (25, 50, 100, tutti: collegamenti veri, funzionano senza
+ * JavaScript), pagina precedente e successiva, e l'avviso quando «tutti» non basta. Le proprietà vengono da
+ * `listPagination` (lib/list-params): nessuna pagina le costruisce a mano.
+ */
+export function Pagination({ from, to, total, page, pages, prevHref, nextHref, perPage, capNotice }: ListPagination) {
   return (
-    <nav className="ui-pagination" aria-label="Pagine">
+    <div className="ui-pagination">
+      {capNotice && <Notice tone="info">{capNotice}</Notice>}
       <p className="ui-pagination-text">
-        {total === 0 ? 'Nessun risultato' : `${number(from)}–${number(to)} di ${number(total)}`}
+        {total === 0 ? 'Nessun risultato' : `${formatCount(from)}–${formatCount(to)} di ${formatCount(total)}`}
         {pages > 1 && <span className="ui-pagination-page"> · pagina {page} di {pages}</span>}
       </p>
-      <div className="ui-pagination-links">
+      <PerPageLinks links={perPage} />
+      <nav className="ui-pagination-links" aria-label="Pagine">
         {prevHref ? (
           <Link href={prevHref} className={buttonClass('secondary', 'sm')} rel="prev">
             ← Precedente
@@ -401,7 +393,24 @@ export function Pagination({
             Successiva →
           </span>
         )}
-      </div>
+      </nav>
+    </div>
+  );
+}
+
+/** Scelta di quanti elementi mostrare: etichetta visibile, la scelta attiva in evidenza con aria-current. */
+function PerPageLinks({ links }: { links: ListPagination['perPage'] }) {
+  return (
+    <nav className="ui-per-page" aria-label="Elementi per pagina">
+      <span className="ui-per-page-label" aria-hidden="true">
+        Elementi per pagina
+      </span>
+      {links.map((link) => (
+        <Link key={link.value} href={link.href} className="ui-segment" aria-current={link.active ? 'page' : undefined}>
+          {link.label}
+          <span className="sr-only">{link.value === 'tutti' ? ` (al massimo ${formatCount(MAX_LIMIT)} per pagina)` : ' per pagina'}</span>
+        </Link>
+      ))}
     </nav>
   );
 }

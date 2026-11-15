@@ -8,7 +8,7 @@ import { WorkPage } from '../../../components/work-page';
 import { apiGet } from '../../../lib/api-data';
 import { formatDateTime } from '../../../lib/format';
 import { IMPORT_STATUS, IMPORT_TRIGGER, isActiveImport } from '../../../lib/invoice-labels';
-import { apiListQuery, type FilterSpec, listHref, type ListParams, pageSummary, readListParams, type SearchParams } from '../../../lib/list-params';
+import { apiListQuery, type FilterSpec, listHref, type ListParams, listPagination, readListParams, type SearchParams } from '../../../lib/list-params';
 import { requireOwner } from '../../../lib/session';
 import { ServiceUnavailable } from '../../service-unavailable';
 
@@ -106,15 +106,11 @@ export default async function ImportsPage({ searchParams }: { searchParams: Prom
 }
 
 function RunsBody({ runs, params }: { runs: ListResponse<ImportRunResponse>; params: ListParams }) {
-  const summary = pageSummary(runs.total, params.page, runs.items.length);
+  const summary = listPagination(BASE, params, runs.total, runs.items.length);
   return (
     <>
       <ImportRunsTable runs={runs.items} caption="Registro delle importazioni" />
-      <Pagination
-        {...summary}
-        prevHref={summary.page > 1 ? listHref(BASE, params, { page: summary.page - 1 }) : null}
-        nextHref={summary.page < summary.pages ? listHref(BASE, params, { page: summary.page + 1 }) : null}
-      />
+      <Pagination {...summary} />
     </>
   );
 }

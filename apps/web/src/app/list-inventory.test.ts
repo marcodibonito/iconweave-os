@@ -1,0 +1,86 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { join, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+
+// Inventario degli elenchi a pagine, letto dai sorgenti delle pagine: ogni pagina con la paginazione usa la regola
+// comune (`listPagination` di lib/list-params, che porta la scelta degli elementi per pagina), nessuna costruisce
+// `limit`/`offset` a mano, e i moduli di ricerca e di filtro conservano la scelta (`keepFields`). Un elenco a pagine
+// nuovo fa fallire la prova finché non lo si aggiunge qui sotto: così non può dimenticare la scelta.
+
+const APP = fileURLToPath(new URL('.', import.meta.url));
+
+/** Gli elenchi a pagine dell'interfaccia (15/11/2026). */
+const PAGED_LISTS = [
+  'abbonamenti/page.tsx',
+  'approvazioni/page.tsx',
+  'calendario/sincronizzazioni/page.tsx',
+  'clienti/page.tsx',
+  'contratti/page.tsx',
+  'crm/page.tsx',
+  'crm/trattative/page.tsx',
+  'f24/page.tsx',
+  'fatture/importazioni/page.tsx',
+  'fatture/page.tsx',
+  'fornitori/page.tsx',
+  'impostazioni/audit/page.tsx',
+  'impostazioni/policy/page.tsx',
+  'impostazioni/registro/page.tsx',
+  'posta/letture/page.tsx',
+  'posta/page.tsx',
+  'provvigioni/accordi/page.tsx',
+  'provvigioni/da-esaminare/page.tsx',
+  'provvigioni/pagamenti/page.tsx',
+  'provvigioni/page.tsx',
+  'scadenze/page.tsx',
+];
+
+/** Pagina di prova dello stile (solo in sviluppo, dati dimostrativi): usa il componente, non è un elenco dell'API. */
+const PREVIEW = ['anteprima-stile/crm-preview.tsx'];
+
+function sources(dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) return sources(path);
+    return /\.tsx?$/.test(entry.name) && !/\.test\.tsx?$/.test(entry.name) ? [path] : [];
+  });
+}
+
+const files = sources(APP).map((path) => ({ name: relative(APP, path).split('\\').join('/'), text: readFileSync(path, 'utf8') }));
+
+describe('inventario degli elenchi a pagine', () => {
+  it('le pagine con la paginazione sono esattamente quelle dell\'inventario', () => {
+    const withPagination = files.filter((file) => file.text.includes('<Pagination')).map((file) => file.name).sort();
+    expect(withPagination).toEqual([...PAGED_LISTS, ...PREVIEW].sort());
+  });
+
+  it.each(PAGED_LISTS)('%s: paginazione dalla regola comune, con la scelta degli elementi per pagina', (name) => {
+    const text = files.find((file) => file.name === name)?.text ?? '';
+    expect(text).toMatch(/<Pagination \{\.\.\.(summary|listPagination\([^)]*\))\} \/>/);
+    expect(text).toContain('listPagination(BASE, params,');
+    expect(text).not.toMatch(/<Pagination\s+(from|to|total|page|pages|prevHref|nextHref)=/);
+  });
+
+  it('nessuna pagina costruisce limit e offset a mano per un elenco a pagine', () => {
+    for (const file of files) {
+      expect(file.text, file.name).not.toMatch(/offset=\$\{/);
+      expect(file.text, file.name).not.toMatch(/offset: String\(/);
+      expect(file.text, file.name).not.toContain('PAGE_SIZE');
+    }
+  });
+
+  it('le richieste di un elenco a pagine stanno solo nelle pagine dell\'inventario', () => {
+    const builders = /\b(apiListQuery|auditApiQuery|ledgerApiQuery|commissionApiQuery|deadlineApiQuery|invoiceListQuery)\(/;
+    const users = files.filter((file) => builders.test(file.text)).map((file) => file.name).sort();
+    for (const name of users) expect(PAGED_LISTS, name).toContain(name);
+  });
+
+  it.each(PAGED_LISTS)('%s: ricerca e filtri conservano la scelta', (name) => {
+    const text = files.find((file) => file.name === name)?.text ?? '';
+    for (const form of text.match(/<(SearchBar|FilterForm)\b[\s\S]*?\/>/g) ?? []) {
+      expect(form, name).toMatch(/keep=\{(keep|keepFields\()/);
+      if (form.includes('resetHref')) expect(form, name).toContain('resetHref={clearedHref(BASE, params)}');
+    }
+    if (/keep=\{keep\}/.test(text)) expect(text, name).toMatch(/const keep = keepFields\(/);
+  });
+});

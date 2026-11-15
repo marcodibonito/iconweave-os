@@ -25,7 +25,7 @@ import {
 } from '../../lib/accounting-labels';
 import { zonedParts } from '../../lib/calendar';
 import { countLabel, formatAmount, formatDate } from '../../lib/format';
-import { apiListQuery, type FilterSpec, listHref, type ListParams, pageSummary, readListParams, type SearchParams } from '../../lib/list-params';
+import { apiListQuery, type FilterSpec, keepFields, listHref, type ListParams, listPagination, readListParams, type SearchParams } from '../../lib/list-params';
 import { requireOwner } from '../../lib/session';
 import { ServiceUnavailable } from '../service-unavailable';
 
@@ -58,10 +58,7 @@ export default async function TaxPaymentsPage({ searchParams }: { searchParams: 
   const shownYears = [thisYear + 1, thisYear, thisYear - 1, thisYear - 2].map(String);
   if (year && !shownYears.includes(year)) shownYears.push(year);
   const filtered = Boolean(params.q || status || year || source);
-  const keep: Record<string, string> = {};
-  if (status) keep.stato = status;
-  if (year) keep.anno = year;
-  if (source) keep.origine = source;
+  const keep = keepFields(params, { stato: status, anno: year, origine: source });
 
   return (
     <WorkPage
@@ -83,7 +80,7 @@ export default async function TaxPaymentsPage({ searchParams }: { searchParams: 
         <Notice tone="info">
           {countLabel(draftCount, 'bozza da confermare', 'bozze da confermare')}, preparate dalla lettura della posta: controllale sul PDF
           originale.{' '}
-          <Link href={listHref(BASE, { q: '', page: 1, filters: {} }, { filters: { stato: 'draft' } })}>Mostra le bozze</Link>
+          <Link href={listHref(BASE, { ...params, q: '', filters: {} }, { filters: { stato: 'draft' } })}>Mostra le bozze</Link>
         </Notice>
       )}
       <Card>
@@ -177,15 +174,11 @@ const columns: ReadonlyArray<Column<TaxPaymentResponse>> = [
 ];
 
 function ListBody({ data, params }: { data: ListResponse<TaxPaymentResponse>; params: ListParams }) {
-  const summary = pageSummary(data.total, params.page, data.items.length);
+  const summary = listPagination(BASE, params, data.total, data.items.length);
   return (
     <>
       <DataTable caption="F24" rows={data.items} columns={columns} rowKey={(t) => t.id} />
-      <Pagination
-        {...summary}
-        prevHref={summary.page > 1 ? listHref(BASE, params, { page: summary.page - 1 }) : null}
-        nextHref={summary.page < summary.pages ? listHref(BASE, params, { page: summary.page + 1 }) : null}
-      />
+      <Pagination {...summary} />
     </>
   );
 }

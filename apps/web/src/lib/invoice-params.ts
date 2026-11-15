@@ -6,7 +6,7 @@
 // Logica pura, provata in invoice-params.test.ts.
 import type { InvoiceDirection } from '@iconweave/contracts';
 import { type InvoicePeriod, isSummaryYear, periodBounds, periodParams, periodTitle, readInvoicePeriod } from './invoice-period';
-import { apiListQuery, type FilterSpec, listHref, type ListParams, PAGE_SIZE, type SearchParams } from './list-params';
+import { apiListQuery, type FilterSpec, listHref, type ListParams, type SearchParams } from './list-params';
 
 export type CounterpartyKind = 'client' | 'supplier';
 
@@ -128,7 +128,7 @@ export function invoiceListQuery(
   filters: readonly FilterSpec[],
   direction: InvoiceDirection,
   view: InvoicePeriod | null,
-  pageSize = PAGE_SIZE,
+  pageSize?: number,
 ): string {
   let query = apiListQuery(params, filters, pageSize);
   if (direction === 'issued') query += '&direction=issued';

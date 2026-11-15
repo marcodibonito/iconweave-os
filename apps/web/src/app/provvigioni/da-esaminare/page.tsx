@@ -3,7 +3,6 @@ import {
   type CommissionReviewResponse,
   COMMISSION_ANOMALY_CODES,
   type ListResponse,
-  MAX_LIMIT,
 } from '@iconweave/contracts';
 import Link from 'next/link';
 import { CommissionRowsTable, CommissionTabs } from '../../../components/commissions';
@@ -15,7 +14,7 @@ import { type ApiRead, apiGet } from '../../../lib/api-data';
 import { ANOMALY, REVIEW_STATUS } from '../../../lib/commission-labels';
 import { contractLabels, invoiceLabels } from '../../../lib/commission-lookups';
 import { formatAmount, formatDate, formatDateTime } from '../../../lib/format';
-import { listHref, pageSummary, PAGE_SIZE, readListParams, type SearchParams } from '../../../lib/list-params';
+import { apiListQuery, listHref, listPagination, LOOKUP_LIMIT, readListParams, type SearchParams } from '../../../lib/list-params';
 import { requireOwner } from '../../../lib/session';
 import { ServiceUnavailable } from '../../service-unavailable';
 
@@ -32,8 +31,8 @@ export default async function AttentionPage({ searchParams }: { searchParams: Pr
   const params = readListParams(await searchParams);
   params.q = '';
   const [open, anomalies, reversed, noEffect] = await Promise.all([
-    apiGet<ListResponse<CommissionReviewResponse>>(`/commission-reviews?status=open&limit=${MAX_LIMIT}`),
-    apiGet<ListResponse<CommissionResponse>>(`/commissions/anomalies?limit=${PAGE_SIZE}&offset=${(params.page - 1) * PAGE_SIZE}`),
+    apiGet<ListResponse<CommissionReviewResponse>>(`/commission-reviews?status=open&limit=${LOOKUP_LIMIT}`),
+    apiGet<ListResponse<CommissionResponse>>(`/commissions/anomalies${apiListQuery(params)}`),
     apiGet<ListResponse<CommissionReviewResponse>>(`/commission-reviews?status=reversed&limit=${CLOSED_SHOWN}`),
     apiGet<ListResponse<CommissionReviewResponse>>(`/commission-reviews?status=no_effect&limit=${CLOSED_SHOWN}`),
   ]);
@@ -138,15 +137,11 @@ async function AnomalyRows({
     invoiceLabels(data.items.map((row) => row.invoiceId)),
     contractLabels(data.items.map((row) => (row.invoiceId === null ? row.contractId : null))),
   ]);
-  const summary = pageSummary(data.total, page, data.items.length);
+  const summary = listPagination(BASE, params, data.total, data.items.length);
   return (
     <>
       <CommissionRowsTable rows={data.items} caption="Righe con un'anomalia" names={{ invoices, contracts }} />
-      <Pagination
-        {...summary}
-        prevHref={summary.page > 1 ? listHref(BASE, params, { page: summary.page - 1 }) : null}
-        nextHref={summary.page < summary.pages ? listHref(BASE, params, { page: summary.page + 1 }) : null}
-      />
+      <Pagination {...summary} />
     </>
   );
 }

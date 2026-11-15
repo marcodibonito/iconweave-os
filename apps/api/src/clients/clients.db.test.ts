@@ -162,8 +162,8 @@ describe('elenco', () => {
     expect(page.body.items.map((c) => c.name)).toEqual(['Elenco Azienda 3', 'Elenco Azienda 4']);
   });
 
-  it('limit oltre 100 o parametri sconosciuti ⇒ 400', async () => {
-    expect((await api('/clients?limit=101')).status).toBe(400);
+  it('limit oltre il tetto (1000) o parametri sconosciuti ⇒ 400', async () => {
+    expect((await api('/clients?limit=1001')).status).toBe(400);
     expect((await api('/clients?status=chiuso')).status).toBe(400);
     expect((await api(`/clients?organizationId=${h.organizationB}`)).status).toBe(400);
   });

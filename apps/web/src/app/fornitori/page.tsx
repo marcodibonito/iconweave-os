@@ -18,7 +18,7 @@ import {
 import { WorkPage } from '../../components/work-page';
 import { apiGet } from '../../lib/api-data';
 import { SUPPLIER_KIND, SUPPLIER_STATUS } from '../../lib/crm-labels';
-import { apiListQuery, type FilterSpec, listHref, type ListParams, pageSummary, readListParams, type SearchParams } from '../../lib/list-params';
+import { apiListQuery, type FilterSpec, keepFields, listHref, listPagination, type ListParams, readListParams, type SearchParams } from '../../lib/list-params';
 import { requireOwner } from '../../lib/session';
 import { ServiceUnavailable } from '../service-unavailable';
 
@@ -90,7 +90,7 @@ export default async function SuppliersPage({ searchParams }: { searchParams: Pr
     >
       <Card>
         <div className="ui-toolbar">
-          <SearchBar action={BASE} label="Cerca tra i fornitori" placeholder="Nome, partita IVA, codice fiscale o email" value={params.q} keep={params.filters} />
+          <SearchBar action={BASE} label="Cerca tra i fornitori" placeholder="Nome, partita IVA, codice fiscale o email" value={params.q} keep={keepFields(params, params.filters)} />
           <FilterLinks
             label="Filtra per tipo"
             items={[
@@ -142,15 +142,11 @@ export default async function SuppliersPage({ searchParams }: { searchParams: Pr
 }
 
 function ListBody({ data, params }: { data: ListResponse<SupplierResponse>; params: ListParams }) {
-  const summary = pageSummary(data.total, params.page, data.items.length);
+  const summary = listPagination(BASE, params, data.total, data.items.length);
   return (
     <>
       <DataTable caption="Fornitori" rows={data.items} columns={columns} rowKey={(supplier) => supplier.id} />
-      <Pagination
-        {...summary}
-        prevHref={summary.page > 1 ? listHref(BASE, params, { page: summary.page - 1 }) : null}
-        nextHref={summary.page < summary.pages ? listHref(BASE, params, { page: summary.page + 1 }) : null}
-      />
+      <Pagination {...summary} />
     </>
   );
 }

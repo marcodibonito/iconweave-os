@@ -5,10 +5,10 @@ import {
   type CalendarEventState,
   type DeadlineResponse,
   type ListResponse,
-  MAX_LIMIT,
 } from '@iconweave/contracts';
 import { type ApiRead, apiGet } from './api-data';
 import { monthBounds, type YearMonth } from './calendar-view';
+import { LOOKUP_LIMIT } from './list-params';
 
 export interface AllPages<T> {
   items: T[];
@@ -23,7 +23,7 @@ export async function apiGetAll<T>(path: string, maxPages = 10): Promise<ApiRead
   const items: T[] = [];
   let total = 0;
   for (let page = 0; page < maxPages; page += 1) {
-    const result = await apiGet<ListResponse<T>>(`${path}${separator}limit=${MAX_LIMIT}&offset=${page * MAX_LIMIT}`);
+    const result = await apiGet<ListResponse<T>>(`${path}${separator}limit=${LOOKUP_LIMIT}&offset=${page * LOOKUP_LIMIT}`);
     if (result.kind !== 'ok') return result;
     items.push(...result.data.items);
     total = result.data.total;
@@ -50,4 +50,4 @@ export async function calendarStates(): Promise<ApiRead<{ byId: Map<string, Cale
 
 /** Scadenze in uno stato rispetto al calendario (le prime 100, con il totale). */
 export const calendarDeadlinesIn = (state: CalendarEventState): Promise<ApiRead<ListResponse<CalendarDeadlineStatusResponse>>> =>
-  apiGet<ListResponse<CalendarDeadlineStatusResponse>>(`/calendar/deadlines?state=${state}&limit=${MAX_LIMIT}`);
+  apiGet<ListResponse<CalendarDeadlineStatusResponse>>(`/calendar/deadlines?state=${state}&limit=${LOOKUP_LIMIT}`);

@@ -89,7 +89,8 @@ export class QueueService implements OnApplicationShutdown {
 
   /**
    * Righe (fra quelle date) con una verifica in coda o in corso, dell'azienda indicata. Una lettura per riga, solo per
-   * le righe UNKNOWN che il chiamante passa (poche); nessuna, e la coda non si avvia, se non ce ne sono.
+   * le righe UNKNOWN che il chiamante passa (di solito poche; fuori da una transazione in parallelo); nessuna, e la coda
+   * non si avvia, se non ce ne sono.
    * Con `tx` legge dentro la transazione del chiamante.
    */
   async pendingVerifications(organizationId: string, ledgerIds: readonly string[], tx?: Transaction): Promise<Set<string>> {
@@ -97,9 +98,16 @@ export class QueueService implements OnApplicationShutdown {
     if (ledgerIds.length === 0) return pending;
     const boss = await this.start();
     const db = tx ? fromDrizzle(tx, sql) : undefined;
-    for (const ledgerId of ledgerIds) {
+    const isPending = async (ledgerId: string) => {
       const jobs = await boss.findJobs<{ organizationId?: string }>(LEDGER_VERIFICATION_QUEUE, { key: ledgerId, ...(db ? { db } : {}) });
       if (jobs.some((job) => PENDING_STATES.includes(job.state) && job.data?.organizationId === organizationId)) pending.add(ledgerId);
+    };
+    if (db) {
+      // Dentro la transazione del chiamante: una lettura dopo l'altra, sulla stessa connessione.
+      for (const ledgerId of ledgerIds) await isPending(ledgerId);
+    } else {
+      // Elenco del registro (fino a 1000 righe con «tutti»): le letture in parallelo, sulle connessioni della coda.
+      await Promise.all(ledgerIds.map(isPending));
     }
     return pending;
   }
