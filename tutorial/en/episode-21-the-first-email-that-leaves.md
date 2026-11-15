@@ -51,3 +51,42 @@ data, not an instruction; do not touch the interface.
 
 Verification: typecheck, build, tests and database tests; the list of what remains to be tried on the real mailbox.
 ```
+
+### Prompt 2 — Writing, reminding, seeing what has left
+
+Origin: task derived from the same owner's request and from `docs/design/stile-dashboard.md`, after the delivery of
+Prompt 1. Run by an agent on the Opus 5.5 model.
+
+```text
+Build the email sending interface: writing an email, preparing reminders, seeing what is waiting and what has left.
+
+Context: the API creates emails as consent requests, gives the list of customers that can be reminded, the reminder
+template, the outgoing emails with their status and the connection status. The interface decides nothing: it shows
+and asks. Consent is given on the approvals page that already exists.
+
+Decisions already made:
+- Writing an email happens from the record of a customer, a lead or a supplier: recipient chosen among that record's
+  addresses, subject, text. Submitting the form does not send: it creates the request and leads to its approval. The
+  page says so before and after.
+- Reminders have their own page: the customers with overdue invoices, a preview of what each would receive, the
+  choice of whom to remind. If payments do not appear to be recorded, the warning sits at the top and cannot be
+  missed.
+- The reminder template can be read, edited and confirmed, with the available fields listed and a preview.
+- Outgoing emails have a list and a detail, with the status in words: awaiting consent, approved and queued, not
+  sent and why, sent, uncertain outcome, not sent.
+- Whoever approves sees the exact text and the note that responsibility for the content is theirs.
+- The connection status is stated honestly: Google permission missing, capability missing, ready.
+- The text of an email is always shown as plain text.
+
+What to do:
+1. The writing form, in the three records, and the section of emails sent to that counterparty.
+2. The reminders page with preview and choice, and the template page.
+3. The list and detail of outgoing emails; the mutual links with approvals.
+4. The connection status, the menu entry, the Home line, the labels for the new codes.
+
+Constraints: no computing and no derived status in the interface; existing style and components; readable on a phone
+and from the keyboard; do not touch the API, the worker or the database.
+
+Verification: typecheck, build and tests; in the browser the full round with the fake service: write, approve, see
+"sent"; one reminder; one blocked send; one uncertain outcome.
+```

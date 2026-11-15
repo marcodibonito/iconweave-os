@@ -52,3 +52,42 @@ Vincoli: prove prima del codice; nessuna chiamata al servizio vero; il Governor 
 
 Verifica: typecheck, build, prove e prove su database; l'elenco di ciò che resta da provare sulla casella vera.
 ```
+
+### Prompt 2 — Scrivere, sollecitare, vedere cosa è partito
+
+Origine: attività ricavata dalla stessa richiesta del proprietario e da `docs/design/stile-dashboard.md`, dopo la
+consegna del Prompt 1. Eseguito da un agente con il modello Opus 5.5.
+
+```text
+Costruisci l'interfaccia dell'invio di email: scrivere una email, preparare i solleciti, vedere cosa è in attesa e
+cosa è partito.
+
+Contesto: l'API crea le email come richieste di consenso, dà l'elenco dei clienti sollecitabili, il modello del
+sollecito, le email in uscita con il loro stato e lo stato del collegamento. L'interfaccia non decide niente: mostra
+e chiede. Il consenso si dà nella pagina delle approvazioni che esiste già.
+
+Decisioni già prese:
+- Scrivere una email si fa dalla scheda di un cliente, di un lead o di un fornitore: destinatario scelto tra gli
+  indirizzi di quel record, oggetto, testo. Inviare il modulo non spedisce: crea la richiesta e porta alla sua
+  approvazione. La pagina lo dice prima e dopo.
+- I solleciti hanno una pagina loro: i clienti con fatture scadute, cosa riceverebbe ciascuno in anteprima, la
+  scelta di chi sollecitare. Se gli incassi non risultano registrati, l'avviso sta in cima e non si può non vederlo.
+- Il modello del sollecito si legge, si modifica e si conferma, con i campi disponibili elencati e un'anteprima.
+- Le email in uscita hanno un elenco e una scheda, con lo stato in parole: in attesa del consenso, approvata e in
+  coda, non partita e perché, inviata, esito incerto, non inviata.
+- Chi approva vede il testo esatto e la nota che la responsabilità del contenuto è sua.
+- Lo stato del collegamento è detto con onestà: permesso Google mancante, capability mancante, pronto.
+- Il testo di una email si mostra sempre come testo semplice.
+
+Cosa fare:
+1. Il modulo per scrivere, nelle tre schede, e la sezione delle email inviate a quella controparte.
+2. La pagina dei solleciti con anteprima e scelta, e la pagina del modello.
+3. L'elenco e la scheda delle email in uscita; il rimando reciproco con le approvazioni.
+4. Lo stato del collegamento, la voce nel menu, la riga in Home, le etichette dei nuovi codici.
+
+Vincoli: nessun calcolo e nessuno stato ricavato nell'interfaccia; stile e componenti esistenti; leggibile da
+telefono e da tastiera; non toccare API, worker o database.
+
+Verifica: typecheck, build e prove; nel browser il giro completo con il servizio finto: scrivere, approvare,
+vedere «inviata»; un sollecito; un invio bloccato; un esito incerto.
+```
