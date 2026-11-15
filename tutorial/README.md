@@ -46,5 +46,6 @@ Il prompt ottimizzato si scrive **prima** di eseguire l'operazione, non dopo. La
 | 16 | Le fatture, mese per mese | [it](it/puntata-16-le-fatture-mese-per-mese.md) | [en](en/episode-16-invoices-month-by-month.md) | Scritta |
 | 17 | Il cruscotto del CFO | [it](it/puntata-17-il-cruscotto-del-cfo.md) | [en](en/episode-17-the-cfo-dashboard.md) | Scritta |
 | 18 | Ritocchi dopo l'uso | [it](it/puntata-18-ritocchi-dopo-l-uso.md) | [en](en/episode-18-touch-ups-after-real-use.md) | Scritta |
+| 19 | Le fatture dentro l'anagrafica | [it](it/puntata-19-le-fatture-dentro-l-anagrafica.md) | [en](en/episode-19-invoices-inside-the-records.md) | In scrittura |
 
 L'elenco delle puntate successive segue l'ordine dei passi di sviluppo e si aggiorna man mano.
