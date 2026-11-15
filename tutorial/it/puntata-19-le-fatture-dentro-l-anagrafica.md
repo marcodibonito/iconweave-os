@@ -45,6 +45,28 @@ Verifica: typecheck, build, prove e prove su database se tocchi l'API; nel brows
 cliente uguale a quello dell'elenco filtrato su di lui.
 ```
 
+### Prompt 2 — Trattative e contratti affiancati
+
+Origine: richiesta del proprietario ("in anagrafiche trattative e contratti sullo stesso rigo"). Eseguito da un
+agente con il modello Opus 5.5.
+
+```text
+Nella scheda del cliente metti le sezioni Trattative e Contratti sulla stessa riga, affiancate.
+
+Contesto: oggi stanno una sotto l'altra, ognuna a tutta larghezza, e la scheda è lunga. Sono due elenchi brevi.
+
+Cosa fare:
+1. Su schermo largo le due sezioni stanno affiancate, alla stessa altezza; su schermi stretti tornano una sotto
+   l'altra.
+2. Il contenuto di ciascuna resta leggibile in mezza larghezza: se una tabella non ci sta, stringi le colonne meno
+   importanti o passa alla forma a schede, senza scorrimento orizzontale.
+3. Le altre sezioni della scheda non cambiano.
+
+Vincoli: solo impaginazione, nessun cambio a ciò che le sezioni mostrano o fanno; classi e variabili esistenti.
+
+Verifica: typecheck, build e prove; nel browser a più larghezze, con liste vuote e piene.
+```
+
 ## Scaletta
 
 | Tempo | Cosa mostrare | Punto da dire |

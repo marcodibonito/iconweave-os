@@ -45,6 +45,28 @@ Verification: typecheck, build, tests and database tests if you touch the API; i
 customer's record equals the one in the list filtered on them.
 ```
 
+### Prompt 2 — Deals and contracts side by side
+
+Origin: owner's request ("in the records, deals and contracts on the same row"). Run by an agent on the Opus 5.5
+model.
+
+```text
+In the customer's record put the Deals and Contracts sections on the same row, side by side.
+
+Context: today they sit one below the other, each full width, and the record is long. They are two short lists.
+
+What to do:
+1. On a wide screen the two sections sit side by side, at the same height; on narrow screens they go back to one
+   below the other.
+2. The content of each stays readable at half width: if a table does not fit, narrow the less important columns or
+   switch to the card form, with no horizontal scrolling.
+3. The other sections of the record do not change.
+
+Constraints: layout only, no change to what the sections show or do; existing classes and variables.
+
+Verification: typecheck, build and tests; in the browser at several widths, with empty and full lists.
+```
+
 ## Outline
 
 | Time | What to show | Point to make |
