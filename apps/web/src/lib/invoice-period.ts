@@ -84,7 +84,7 @@ export function periodTitle(direction: InvoiceDirection, period: InvoicePeriod):
 
 /**
  * Richiesta del riepilogo all'API: verso, anno e gli stessi filtri che l'elenco manda (ricerca, stato di pagamento,
- * tipo), così i numeri della fascia coincidono con l'elenco.
+ * tipo, cliente o fornitore), così i numeri della fascia coincidono con l'elenco.
  */
 export function summaryQuery(direction: InvoiceDirection, year: number, params: Pick<ListParams, 'q' | 'filters'>): string {
   const query = new URLSearchParams();
@@ -93,6 +93,8 @@ export function summaryQuery(direction: InvoiceDirection, year: number, params: 
   if (params.q) query.set('q', params.q);
   if (params.filters.stato) query.set('paymentStatus', params.filters.stato);
   if (params.filters.tipo) query.set('documentType', params.filters.tipo);
+  if (params.filters.cliente) query.set('clientId', params.filters.cliente);
+  if (params.filters.fornitore) query.set('supplierId', params.filters.fornitore);
   return `?${query.toString()}`;
 }
 
@@ -167,11 +169,11 @@ export function columnName(period: string, count: number, amountText: string, ot
 
 /**
  * Colonne della fascia: anno precedente, dodici mesi, anno successivo. `hrefFor` costruisce l'indirizzo di un periodo
- * (con gli altri filtri e la prima pagina dell'elenco).
+ * (con gli altri filtri e la prima pagina dell'elenco). `selected` null: tutti gli anni, nessun mese scelto.
  */
 export function bandColumns(
   summary: InvoiceMonthlySummaryResponse,
-  selected: InvoicePeriod,
+  selected: InvoicePeriod | null,
   hrefFor: (period: InvoicePeriod) => string,
 ): BandColumn[] {
   const currency = bandCurrency(summary);
@@ -204,7 +206,7 @@ export function bandColumns(
       amountText,
       ratio: ratios[index] ?? 0,
       href: hrefFor({ year: summary.year, month: month.month }),
-      current: selected.year === summary.year && selected.month === month.month,
+      current: selected !== null && selected.year === summary.year && selected.month === month.month,
       side: null,
       otherCurrency: other,
     };

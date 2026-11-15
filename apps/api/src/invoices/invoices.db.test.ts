@@ -225,6 +225,41 @@ describe('elenco e dettaglio', () => {
   });
 });
 
+describe('fatture di una controparte (schede di clienti e fornitori, filtro di /fatture)', () => {
+  it('dalla più recente, con i totali di tutte anche con limit=1', async () => {
+    const reply = await api<ListResponse<InvoiceResponse> & { totals: { count: number } }>(`/invoices?direction=issued&clientId=${client}&limit=1&offset=0`);
+    expect(reply.status).toBe(200);
+    expect(reply.body.items.map((i) => i.id)).toEqual([issued]);
+    expect(reply.body.total).toBe(2);
+    expect(reply.body.totals.count).toBe(2);
+    const all = await api<ListResponse<InvoiceResponse>>(`/invoices?direction=issued&clientId=${client}`);
+    expect(all.body.items.map((i) => i.id)).toEqual([issued, creditNote]);
+  });
+
+  it('altra azienda: il cliente o il fornitore di un’altra azienda non restituisce nulla, né righe né totali né mesi', async () => {
+    for (const filter of [`clientId=${client}`, `direction=issued&clientId=${client}`, `direction=received&supplierId=${supplier}`]) {
+      const reply = await api<ListResponse<InvoiceResponse> & { totals: { count: number; byCurrency: unknown[] } }>(`/invoices?${filter}`, { session: h.sessionB });
+      expect(reply.status, filter).toBe(200);
+      expect(reply.body.items, filter).toEqual([]);
+      expect(reply.body.totals, filter).toEqual({ count: 0, byCurrency: [] });
+    }
+    const summary = await api<{ total: { count: number }; months: Array<{ count: number }> }>(`/invoices/monthly-summary?direction=issued&year=2026&clientId=${client}`, {
+      session: h.sessionB,
+    });
+    expect(summary.status).toBe(200);
+    expect(summary.body.total.count).toBe(0);
+    expect(summary.body.months.every((m) => m.count === 0)).toBe(true);
+    // e dalla propria azienda il riepilogo li conta
+    const own = await api<{ total: { count: number } }>(`/invoices/monthly-summary?direction=issued&year=2026&clientId=${client}`);
+    expect(own.body.total.count).toBe(2);
+  });
+
+  it('il cliente di un’altra azienda non si legge per nome (la pagina delle fatture ignora il filtro)', async () => {
+    expect((await api(`/clients/${client}`, { session: h.sessionB })).status).toBe(404);
+    expect((await api(`/suppliers/${supplier}`, { session: h.sessionB })).status).toBe(404);
+  });
+});
+
 describe('collegamento a contratto e abbonamento', () => {
   it('l’unica modifica ammessa: contratto del cliente, abbonamento coerente; null lo toglie', async () => {
     const [contract] = await h.db

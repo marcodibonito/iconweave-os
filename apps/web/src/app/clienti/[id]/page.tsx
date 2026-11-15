@@ -1,4 +1,4 @@
-import type { ClientDetailResponse, ContactResponse, ContractResponse, ListResponse, OpportunityResponse } from '@iconweave/contracts';
+import type { ClientDetailResponse, ContactResponse, ContractResponse, InvoiceListResponse, ListResponse, OpportunityResponse } from '@iconweave/contracts';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import {
@@ -11,6 +11,7 @@ import {
   TextField,
 } from '../../../components/form';
 import { ClientsIcon, ContractIcon, FunnelIcon, PlusIcon } from '../../../components/icons';
+import { CounterpartyInvoices, counterpartyInvoicesQuery } from '../../../components/invoice-table';
 import { ButtonLink, Card, type Column, DataList, DataTable, EmptyState, Notice, PageHeader, Pill } from '../../../components/ui';
 import { WorkPage } from '../../../components/work-page';
 import { type ApiRead, apiGet } from '../../../lib/api-data';
@@ -33,10 +34,12 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
   const href = `/clienti/${encodeURIComponent(id)}`;
   const owner = await requireOwner();
   if (!owner) return <ServiceUnavailable retryHref={href} />;
-  const [result, opportunities, contracts] = await Promise.all([
+  const [result, opportunities, contracts, invoices] = await Promise.all([
     apiGet<ClientDetailResponse>(`/clients/${encodeURIComponent(id)}`),
     apiGet<ListResponse<OpportunityResponse>>(`/opportunities?clientId=${encodeURIComponent(id)}&limit=${OPPORTUNITY_LIMIT}`),
     apiGet<ListResponse<ContractResponse>>(`/contracts?clientId=${encodeURIComponent(id)}&limit=${OPPORTUNITY_LIMIT}`),
+    // Fatture emesse al cliente: le più recenti, con i totali di tutte (dall'API).
+    apiGet<InvoiceListResponse>(counterpartyInvoicesQuery('client', id)),
   ]);
   if (result.kind === 'not-found') notFound();
   if (result.kind !== 'ok') return <ServiceUnavailable retryHref={href} />;
@@ -114,7 +117,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
 
         <Card
           title="Trattative"
-          className="span-12"
+          className="span-6 ui-card-fill"
           action={
             client.status === 'inactive' ? undefined : (
               <ButtonLink href={`/crm/trattative/nuova?cliente=${encodeURIComponent(client.id)}`} size="sm">
@@ -128,7 +131,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
 
         <Card
           title="Contratti"
-          className="span-12"
+          className="span-6 ui-card-fill"
           action={
             client.status === 'active' ? (
               <ButtonLink href={`/contratti/nuovo?cliente=${encodeURIComponent(client.id)}`} size="sm">
@@ -138,6 +141,10 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
           }
         >
           <ClientContracts result={contracts} active={client.status === 'active'} />
+        </Card>
+
+        <Card title="Fatture" className="span-12">
+          <CounterpartyInvoices kind="client" id={client.id} result={invoices} />
         </Card>
       </div>
     </WorkPage>

@@ -213,6 +213,19 @@ di credito hanno ogni importo in rosso con il segno meno, scelta di sola present
 contratto o abbonamento) e `/fatture/importazioni` (stato onesto del collegamento, "Importa ora" spento mentre
 un'importazione è attiva, aggiornamento automatico con `router.refresh`, registro e dettaglio con conteggi e avvisi);
 la Home ha la scheda delle fatture con dati veri.
+Fatture nell'anagrafica (15/11/2026, nessuna modifica all'API): tabella condivisa in `components/invoice-table.tsx`
+(`InvoiceTable`, stesse colonne, importi e riga di totale di `/fatture`, che la usa). Le schede `/clienti/{id}` (emesse
+a lui) e `/fornitori/{id}` (ricevute da lui, anche per un agente di vendita) hanno la sezione «Fatture»
+(`CounterpartyInvoices`): le 10 più recenti dall'API, riga di totale su tutte da `totals` (detto in parole quando sono di
+più), «Vedi tutte le fatture» verso l'elenco filtrato quando ce ne sono altre, frase senza tabella se non ce n'è
+nessuna. Filtro per controparte in `/fatture` (`lib/invoice-params.ts`): `cliente=<id>` nelle emesse, `fornitore=<id>`
+nelle ricevute, inviati all'API come `clientId`/`supplierId` a elenco, totali e fascia; identificativo malformato, del
+verso sbagliato o non trovato dall'API (altra azienda compresa) ⇒ avviso in parole ed elenco senza filtro; etichetta con
+il nome letto dall'API, rimando alla scheda e «Togli il filtro»; fascia, paginazione, ricerca e filtri lo conservano, le
+schede Emesse/Ricevute lo tolgono. Con il filtro e senza anno nell'indirizzo il periodo è «tutti gli anni» (nessun
+`from`/`to`, stesso insieme e stesso totale della scheda): la fascia mostra l'anno del documento più recente, nessun mese
+segnato, e il pulsante «Tutti gli anni» (solo con il filtro) torna all'insieme completo. `financeHref` del cruscotto usa
+il filtro esatto per i rimandi verso le fatture di un cliente o di un fornitore (senza più l'avvertenza).
 Provvigioni degli agenti umani (passo 6): regole pure in
 `packages/core/src/commission-rules.ts` (`planCommissionRecalc`, centesimi esatti, arrotondamento half-up, ripartizione
 per rata con il resto sull'ultima, controllo degli storni e dei pagamenti) e ricalcolo ripetibile in
@@ -346,8 +359,8 @@ l'API non risponde.
 Pannello dell'interfaccia (14/11/2026, decisione del proprietario): fondo `--panel` `#f5f5f5`, a tutta finestra, senza
 margine, angoli né ombra; la fascia verde resta attaccata al bordo sinistro della finestra; intestazione e contenuto in
 una colonna centrata larga al massimo `--content-max` (110rem); `--bg` resta solo per la pagina di accesso.
-Prove: 1034 senza database (core 165, governor 87, contratti 80, integrations 76, API 55, worker 24, interfaccia 547),
-707 su PostgreSQL reale (database 227, integrations 85, API 291, worker 104). Tutto il resto indicato qui
+Prove: 1067 senza database (core 165, governor 87, contratti 80, integrations 76, API 55, worker 24, interfaccia 580),
+710 su PostgreSQL reale (database 227, integrations 85, API 294, worker 104). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

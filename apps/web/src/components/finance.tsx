@@ -66,8 +66,8 @@ export function RatioValue({ ratio, kind = 'share' }: { ratio: FinanceRatio; kin
 }
 
 /** Rimando a un elenco: il numero porta all'elenco da cui viene; se l'elenco non lo ritrova esattamente, lo dice. */
-export function FinLink({ link, name, children }: { link: FinanceLink; name?: string; children?: ReactNode }) {
-  const target = financeHref(link, name === undefined ? {} : { name });
+export function FinLink({ link, children }: { link: FinanceLink; children?: ReactNode }) {
+  const target = financeHref(link);
   const caveat = hrefCaveat(target);
   return (
     <>
@@ -638,7 +638,7 @@ export function ConcentrationList({ side, kind }: { side: FinanceConcentrationSi
         return (
           <li key={item.id} className="fin-conc-row">
             <span className="fin-conc-name">
-              <FinLink link={item.link} name={item.name}>
+              <FinLink link={item.link}>
                 {item.name}
               </FinLink>
             </span>

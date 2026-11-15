@@ -8,10 +8,23 @@ import { DocumentAmount, NetWithVat } from './amount';
  * Righe di piede dell'elenco delle fatture: imponibile (IVA), totale, dovuto e residuo di tutti i documenti filtrati
  * (dall'API), una riga per valuta. `leading` e `trailing` sono le colonne prima e dopo i quattro importi.
  */
-export function InvoiceTotalsFooter({ totals, pages, leading, trailing }: { totals: InvoiceListTotals; pages: number; leading: number; trailing: number }) {
+export function InvoiceTotalsFooter({
+  totals,
+  pages,
+  leading,
+  trailing,
+  moreNote,
+}: {
+  totals: InvoiceListTotals;
+  pages: number;
+  leading: number;
+  trailing: number;
+  /** Aggiunta all'etichetta quando i documenti sono più di quelli mostrati (predefinita: quelli delle altre pagine). */
+  moreNote?: string;
+}) {
   return (
     <>
-      {totalsRows(totals, pages).map((row) => (
+      {totalsRows(totals, pages, moreNote).map((row) => (
         <tr key={row.key} className="ui-table-total">
           <th scope="row" colSpan={leading} className="ui-cell-primary">
             {row.label}

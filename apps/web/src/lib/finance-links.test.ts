@@ -5,7 +5,9 @@ import { financeHref, hrefCaveat, readFinanceYear } from './finance-links';
 // Traduzione dei rimandi del cruscotto (FinanceLink dell'API) negli indirizzi delle pagine: una prova per ogni elenco,
 // più i filtri che la pagina non sa applicare, che vanno detti e mai inventati.
 
-const href = (link: FinanceLink, name?: string) => financeHref(link, name === undefined ? {} : { name });
+const href = (link: FinanceLink) => financeHref(link);
+const CLIENT = '0b6f3c1e-2a4d-4c8e-9f10-1a2b3c4d5e6f';
+const SUPPLIER = '9e8d7c6b-5a49-4382-b170-6f5e4d3c2b1a';
 
 describe('rimandi del cruscotto', () => {
   it('fatture: verso, stato di pagamento, tipo e anno intero', () => {
@@ -34,14 +36,31 @@ describe('rimandi del cruscotto', () => {
     expect(hrefCaveat(target)).toContain("l'anno in corso");
   });
 
-  it('fatture di un cliente: la pagina non filtra per cliente; con il nome cerca per nome e lo dice', () => {
-    const withName = href({ list: 'invoices', query: { direction: 'issued', clientId: 'c1', from: '2026-01-01', to: '2026-12-31' } }, 'Rossi & Figli');
-    expect(withName.href).toBe('/fatture?anno=2026&q=Rossi+%26+Figli');
-    expect(withName.unapplied.map((item) => item.param)).toEqual(['clientId']);
-    expect(hrefCaveat(withName)).toContain('nomi simili');
-    const withoutName = href({ list: 'invoices', query: { direction: 'received', supplierId: 's1' } });
-    expect(withoutName.href).toBe('/fatture?verso=received');
-    expect(hrefCaveat(withoutName)).toContain('non filtra per fornitore');
+  it('fatture di un cliente o di un fornitore: filtro esatto per identificativo, nessuna avvertenza', () => {
+    const year = href({ list: 'invoices', query: { direction: 'issued', clientId: CLIENT, from: '2026-01-01', to: '2026-12-31' } });
+    expect(year).toEqual({ href: `/fatture?anno=2026&cliente=${CLIENT}`, unapplied: [], added: [] });
+    expect(hrefCaveat(year)).toBeNull();
+    // Senza periodo: con il filtro per controparte la pagina mostra tutti gli anni, nessun anno aggiunto
+    const all = href({ list: 'invoices', query: { direction: 'received', supplierId: SUPPLIER } });
+    expect(all).toEqual({ href: `/fatture?verso=received&fornitore=${SUPPLIER}`, unapplied: [], added: [] });
+    // Primi clienti per scaduto: emesse da incassare del cliente
+    expect(href({ list: 'invoices', query: { direction: 'issued', clientId: CLIENT, paymentStatus: 'unpaid' } }).href).toBe(`/fatture?stato=unpaid&cliente=${CLIENT}`);
+  });
+
+  it('controparte non valida o del verso sbagliato: non applicata e detta', () => {
+    const bad = href({ list: 'invoices', query: { direction: 'issued', clientId: 'c1' } });
+    expect(bad.href).toBe('/fatture');
+    expect(bad.unapplied.map((item) => item.param)).toEqual(['clientId']);
+    expect(bad.added).toHaveLength(1);
+    const wrong = href({ list: 'invoices', query: { direction: 'issued', supplierId: SUPPLIER, from: '2026-01-01', to: '2026-12-31' } });
+    expect(wrong.href).toBe('/fatture?anno=2026');
+    expect(hrefCaveat(wrong)).toContain('solo per le fatture ricevute');
+  });
+
+  it('intervallo qualsiasi con il cliente: il cliente si applica, l’intervallo no ed è detto', () => {
+    const target = href({ list: 'invoices', query: { direction: 'issued', clientId: CLIENT, from: '2026-08-01', to: '2026-10-31' } });
+    expect(target.href).toBe(`/fatture?anno=2026&cliente=${CLIENT}`);
+    expect(target.unapplied.map((item) => item.param)).toEqual(['from-to']);
   });
 
   it('riepilogo per mese ⇒ fascia dei mesi di /fatture per l’anno', () => {

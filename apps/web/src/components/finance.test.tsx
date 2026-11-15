@@ -85,7 +85,7 @@ describe('segnali', () => {
             period: { from: '2026-01-01', to: '2026-12-31' },
             note: 'FEW_CLIENTS',
             message: 'Il primo cliente vale il 71.0% dei ricavi.',
-            links: [{ list: 'invoices', query: { direction: 'issued', clientId: 'c1', from: '2026-01-01', to: '2026-12-31' } }],
+            links: [{ list: 'invoices', query: { direction: 'issued', clientId: '0b6f3c1e-2a4d-4c8e-9f10-1a2b3c4d5e6f', from: '2026-01-01', to: '2026-12-31' } }],
           }}
         />
       </ul>,
@@ -94,7 +94,13 @@ describe('segnali', () => {
     expect(html).toContain('dal 1 gen 2026 al 31 dic 2026');
     expect(html).toContain('pochi clienti');
     expect(html).toContain('primo cliente 71,0%');
-    // la pagina delle fatture non filtra per cliente: il rimando lo dice
+    // la pagina delle fatture filtra per cliente: il rimando è esatto, senza avvertenza
+    expect(html).toContain('href="/fatture?anno=2026&amp;cliente=0b6f3c1e-2a4d-4c8e-9f10-1a2b3c4d5e6f"');
+    expect(html).not.toContain('elenco non filtrato esattamente');
+  });
+
+  it('rimando con un intervallo che l’elenco non filtra: l’avvertenza resta', () => {
+    const html = render(<FinLink link={{ list: 'invoices', query: { direction: 'issued', from: '2026-08-01', to: '2026-10-31' } }}>Fatture</FinLink>);
     expect(html).toContain('elenco non filtrato esattamente');
   });
 

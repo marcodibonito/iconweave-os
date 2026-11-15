@@ -35,22 +35,26 @@ export function InvoiceMonthBand({
   summary,
   selected,
   hrefFor,
+  allYearsHref,
 }: {
   summary: InvoiceMonthlySummaryResponse;
-  selected: InvoicePeriod;
+  /** Periodo scelto; null: tutti gli anni (solo con il filtro per controparte). */
+  selected: InvoicePeriod | null;
   hrefFor: (period: InvoicePeriod) => string;
+  /** Collegamento «Tutti gli anni», presente solo con il filtro per controparte. */
+  allYearsHref?: string;
 }) {
   const columns = bandColumns(summary, selected, hrefFor);
   const currency = bandCurrency(summary);
   const currencies = summaryCurrencies(summary);
   const others = currencies.filter((code) => code !== currency);
   const otherRows = others.length > 0 ? otherCurrencyRows(summary) : [];
-  const allSelected = selected.year === summary.year && selected.month === null;
+  const allSelected = selected !== null && selected.year === summary.year && selected.month === null;
   const yearAmount = formatBandAmount(summary.total, currency);
   return (
     <div className="inv-band-wrap">
       <nav className="inv-band" aria-label={`Mesi del ${summary.year}`}>
-        <BandScroll selectedKey={`${selected.year}-${selected.month ?? 'tutto'}`} className="inv-band-scroll">
+        <BandScroll selectedKey={selected === null ? 'tutti-gli-anni' : `${selected.year}-${selected.month ?? 'tutto'}`} className="inv-band-scroll">
           <ol className="inv-band-list">
             {columns.map((column) => (
               <li key={column.key} className="inv-band-item">
@@ -81,6 +85,15 @@ export function InvoiceMonthBand({
         >
           Seleziona tutto
         </Link>
+        {allYearsHref !== undefined && (
+          <Link
+            href={allYearsHref}
+            className={buttonClass(selected === null ? 'primary' : 'secondary', 'sm')}
+            aria-current={selected === null ? 'page' : undefined}
+          >
+            Tutti gli anni
+          </Link>
+        )}
       </nav>
       <p className="card-note">
         Per ogni mese: documenti con la data del documento in quel mese e somma dei loro totali; le note di credito si contano e

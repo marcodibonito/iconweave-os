@@ -25,8 +25,8 @@ function summary(overrides: Partial<InvoiceMonthlySummaryResponse> = {}): Invoic
 
 const hrefFor = (period: InvoicePeriod) => `/fatture?anno=${period.year}${period.month ? `&mese=${period.month}` : ''}`;
 /** Spazi non separabili di Intl come spazi normali, per scrivere le attese. */
-const render = (data: InvoiceMonthlySummaryResponse, selected: InvoicePeriod) =>
-  renderToStaticMarkup(<InvoiceMonthBand summary={data} selected={selected} hrefFor={hrefFor} />).replace(/[\u00a0\u202f]|&nbsp;/g, ' ');
+const render = (data: InvoiceMonthlySummaryResponse, selected: InvoicePeriod | null, allYearsHref?: string) =>
+  renderToStaticMarkup(<InvoiceMonthBand summary={data} selected={selected} hrefFor={hrefFor} {...(allYearsHref ? { allYearsHref } : {})} />).replace(/[\u00a0\u202f]|&nbsp;/g, ' ');
 
 describe('fascia dei mesi', () => {
   it('ogni colonna è un collegamento con il nome accessibile completo; il mese scelto ha aria-current', () => {
@@ -46,6 +46,23 @@ describe('fascia dei mesi', () => {
     const html = render(summary(), { year: 2026, month: null });
     expect(html).toMatch(/class="[^"]*ui-button-primary[^"]*" aria-current="page" aria-label="Seleziona tutto: tutto il 2026: 23 documenti, 22.510,00 €"/);
     expect(html.match(/aria-current="page"/g)).toHaveLength(1);
+  });
+
+  it('senza filtro per controparte nessun «Tutti gli anni»', () => {
+    expect(render(summary(), { year: 2026, month: 2 })).not.toContain('Tutti gli anni');
+  });
+
+  it('filtro per controparte, tutti gli anni: «Tutti gli anni» in evidenza, nessun mese né anno segnato, i mesi conservano i collegamenti', () => {
+    const html = render(summary(), null, '/fatture?cliente=c1');
+    expect(html).toMatch(/class="[^"]*ui-button-primary[^"]*" aria-current="page" href="\/fatture\?cliente=c1">Tutti gli anni/);
+    expect(html.match(/aria-current="page"/g)).toHaveLength(1);
+    expect(html).toContain('href="/fatture?anno=2026&amp;mese=2"');
+    expect(html).toMatch(/class="[^"]*ui-button-secondary[^"]*" aria-label="Seleziona tutto/);
+  });
+
+  it('filtro per controparte con un mese scelto: «Tutti gli anni» non in evidenza', () => {
+    const html = render(summary(), { year: 2026, month: 2 }, '/fatture?cliente=c1');
+    expect(html).toMatch(/class="[^"]*ui-button-secondary[^"]*" href="\/fatture\?cliente=c1">Tutti gli anni/);
   });
 
   it('barra proporzionale come variabile, solo sui mesi', () => {

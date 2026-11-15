@@ -15,6 +15,7 @@ import {
   COMMISSION_STATUSES,
 } from '@iconweave/contracts';
 import { DEADLINE_VIEW_TABS } from './accounting-labels';
+import { COUNTERPARTY, isEntityId } from './invoice-params';
 import { isSummaryYear, lastDayOfMonth } from './invoice-period';
 import type { SearchParams } from './list-params';
 
@@ -33,11 +34,6 @@ export interface FinanceHref {
    * l'elenco può mostrare meno righe di quelle del numero.
    */
   added: string[];
-}
-
-/** Aiuti facoltativi: il nome della controparte, per la ricerca per nome dove la pagina non filtra per identificativo. */
-export interface FinanceHrefHints {
-  name?: string;
 }
 
 const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -70,7 +66,7 @@ function invoicePeriod(from: string | undefined, to: string | undefined): { anno
 const DEADLINE_TAB_VIEWS: readonly string[] = DEADLINE_VIEW_TABS.map((tab) => tab.view);
 
 /** Traduce un rimando dell'API nell'indirizzo della pagina dell'interfaccia. */
-export function financeHref(link: FinanceLink, hints: FinanceHrefHints = {}): FinanceHref {
+export function financeHref(link: FinanceLink): FinanceHref {
   const query = link.query;
   const params: Array<[string, string]> = [];
   const unapplied: UnappliedFilter[] = [];
@@ -99,20 +95,24 @@ export function financeHref(link: FinanceLink, hints: FinanceHrefHints = {}): Fi
       if (period.anno) params.push(['anno', period.anno]);
       if (period.mese) params.push(['mese', period.mese]);
       if (!period.exact) unapplied.push({ param: 'from-to', reason: "l'elenco delle fatture filtra per anno o per mese, non per un intervallo qualsiasi" });
-      // Senza anno l'elenco delle fatture mostra l'anno in corso: è un filtro in più che il rimando non chiede.
-      if (!period.anno) added.push("l'elenco delle fatture mostra un anno alla volta (l'anno in corso)");
-      for (const party of ['clientId', 'supplierId'] as const) {
-        if (query[party] === undefined) continue;
-        handled.add(party);
-        const name = hints.name?.trim();
-        if (name) params.push(['q', name]);
-        unapplied.push({
-          param: party,
-          reason: name
-            ? `l'elenco delle fatture non filtra per ${party === 'clientId' ? 'cliente' : 'fornitore'}: cerca per nome, e può trovare anche nomi simili`
-            : `l'elenco delle fatture non filtra per ${party === 'clientId' ? 'cliente' : 'fornitore'}`,
-        });
+      // Cliente o fornitore: filtro esatto per identificativo (`cliente` nelle emesse, `fornitore` nelle ricevute).
+      const direction = query.direction === 'received' ? 'received' : 'issued';
+      let party = false;
+      for (const kind of ['client', 'supplier'] as const) {
+        const spec = COUNTERPARTY[kind];
+        const value = query[spec.apiParam];
+        if (value === undefined) continue;
+        handled.add(spec.apiParam);
+        if (spec.direction !== direction) unapplied.push({ param: spec.apiParam, reason: `il filtro per ${spec.noun} vale solo per le fatture ${spec.direction === 'issued' ? 'emesse' : 'ricevute'}` });
+        else if (!isEntityId(value)) unapplied.push({ param: spec.apiParam, reason: `${spec.noun} «${value}» non valido` });
+        else {
+          params.push([spec.param, value]);
+          party = true;
+        }
       }
+      // Senza anno l'elenco delle fatture mostra l'anno in corso (con il filtro per controparte, tutti gli anni): un
+      // filtro in più che il rimando non chiede.
+      if (!period.anno && !party) added.push("l'elenco delle fatture mostra un anno alla volta (l'anno in corso)");
       break;
     }
     case 'invoice_monthly_summary': {

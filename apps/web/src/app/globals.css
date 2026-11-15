@@ -1321,6 +1321,16 @@ a.cal-day.cal-today:hover { background: var(--base-hover); }
 .span-6 { grid-column: span 6; }
 .span-7 { grid-column: span 7; }
 .span-12 { grid-column: 1 / -1; }
+/* Scheda affiancata a un'altra della stessa riga: si allunga con la vicina e centra in altezza lo stato vuoto */
+.ui-card-fill { display: flex; flex-direction: column; }
+.ui-card-fill > .ui-empty { flex: 1; align-content: center; }
+/* Mezza larghezza sugli schermi medi: le intestazioni vanno a capo e le celle stringono lo spazio, così la prima
+   colonna (il titolo) resta larga e la tabella entra nella scheda senza scorrere */
+@media (min-width: 1100px) and (max-width: 1279px) {
+  .ui-card-fill .ui-table thead th { white-space: normal; }
+  .ui-card-fill .ui-table th:not(:first-child), .ui-card-fill .ui-table td:not(:first-child) { padding-left: var(--space-2); }
+  .ui-card-fill .ui-table th:not(:last-child), .ui-card-fill .ui-table td:not(:last-child) { padding-right: var(--space-2); }
+}
 
 /* ——— Governo delle azioni (Impostazioni) ——— */
 
@@ -1510,6 +1520,13 @@ a.inv-month:hover { background: var(--surface-hover); }
 .inv-band-details summary { color: var(--link); font-weight: 600; cursor: pointer; }
 .inv-band-details .ui-table { margin-top: var(--space-2); }
 .inv-period-note { margin: 0 0 var(--space-3); }
+.inv-party-filter { margin: 0 0 var(--space-4); padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); border-left: 4px solid var(--base); background: var(--surface-soft); }
+.inv-party-filter-head { margin: 0; font-size: 1rem; color: var(--text); overflow-wrap: anywhere; }
+.inv-party-filter-label { color: var(--text-2); }
+.inv-party-filter-name { font-weight: 700; }
+.inv-party-filter .ui-button-row { margin-top: var(--space-2); }
+.inv-party-filter .card-note { margin: var(--space-2) 0 0; }
+.inv-party-count { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: 0 0 var(--space-3); }
 
 /* ——— Provvigioni ——— */
 

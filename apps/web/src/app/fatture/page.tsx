@@ -5,36 +5,36 @@ import {
   type InvoiceDirection,
   type InvoiceListResponse,
   type InvoiceMonthlySummaryResponse,
-  type InvoiceResponse,
 } from '@iconweave/contracts';
-import Link from 'next/link';
-import { ConnectionStatus, DocumentTypePill, ImportsLink, InvoiceTabs, MissingPill, PaymentStatusPill } from '../../components/invoices';
+import { ConnectionStatus, ImportsLink, InvoiceTabs } from '../../components/invoices';
 import { InvoiceIcon } from '../../components/icons';
 import { InvoiceMonthBand } from '../../components/invoice-month-band';
-import { DocumentAmount, NetWithVat } from '../../components/amount';
-import { InvoiceTotalsFooter } from '../../components/invoice-totals';
-import { ButtonLink, Card, type Column, DataTable, EmptyState, FilterLinks, Notice, PageHeader, Pagination, Pill, SearchBar } from '../../components/ui';
+import { CounterpartyFilterLabel, InvoiceTable } from '../../components/invoice-table';
+import { ButtonLink, Card, EmptyState, FilterLinks, Notice, PageHeader, Pagination, Pill, SearchBar } from '../../components/ui';
 import { WorkPage } from '../../components/work-page';
 import { apiGet } from '../../lib/api-data';
-import { countLabel, formatDate, formatDateTime } from '../../lib/format';
+import { countLabel, formatDateTime } from '../../lib/format';
 import {
   connectionIssues,
-  counterpartyOf,
   CREDIT_NOTE_NOTE,
   DOCUMENT_TYPE,
   IMPORT_STATUS,
   paymentStatusFilterLabel,
 } from '../../lib/invoice-labels';
 import {
-  currentYear,
-  type InvoicePeriod,
-  periodBounds,
-  periodParams,
-  periodTitle,
-  readInvoicePeriod,
-  summaryQuery,
-} from '../../lib/invoice-period';
-import { apiListQuery, type FilterSpec, listHref, type ListParams, pageSummary, readListParams, type SearchParams } from '../../lib/list-params';
+  COUNTERPARTY,
+  type CounterpartyKind,
+  counterpartyHrefs,
+  ignoredCounterpartyText,
+  invoiceListQuery,
+  readCounterparty,
+  readInvoiceView,
+  viewParams,
+  viewTitle,
+  yearOf,
+} from '../../lib/invoice-params';
+import { currentYear, type InvoicePeriod, periodParams, summaryQuery } from '../../lib/invoice-period';
+import { type FilterSpec, listHref, type ListParams, pageSummary, readListParams, type SearchParams } from '../../lib/list-params';
 import { requireOwner } from '../../lib/session';
 import { ServiceUnavailable } from '../service-unavailable';
 
@@ -53,31 +53,56 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
   const owner = await requireOwner();
   if (!owner) return <ServiceUnavailable retryHref={BASE} />;
   const raw = await searchParams;
-  // Periodo della fascia dei mesi: anno (predefinito quello corrente, nel fuso Europe/Rome) e mese facoltativo.
-  // Stanno nell'indirizzo insieme agli altri filtri, così ogni collegamento della pagina li conserva.
-  const period = readInvoicePeriod(raw, currentYear());
   const listParams = readListParams(raw, FILTERS);
-  const params: ListParams = { ...listParams, filters: { ...listParams.filters, ...definedOnly(periodParams(period)) } };
-  const direction: InvoiceDirection = params.filters.verso === 'received' ? 'received' : 'issued';
-  const bounds = periodBounds(period);
-  const query = `${apiListQuery(params, FILTERS)}${direction === 'issued' ? '&direction=issued' : ''}&from=${bounds.from}&to=${bounds.to}`;
-  const [result, summary, connection] = await Promise.all([
+  const direction: InvoiceDirection = listParams.filters.verso === 'received' ? 'received' : 'issued';
+  // Filtro per controparte (`cliente` nelle emesse, `fornitore` nelle ricevute): vale solo se l'API trova la
+  // controparte nell'azienda della sessione; altrimenti si ignora e lo si dice.
+  const request = readCounterparty(raw, direction);
+  const ignored = [...request.ignored];
+  let party: { kind: CounterpartyKind; id: string; name: string } | null = null;
+  if (request.filter) {
+    const { kind, id } = request.filter;
+    const read = await apiGet<{ name: string }>(`${kind === 'client' ? '/clients' : '/suppliers'}/${encodeURIComponent(id)}`);
+    if (read.kind === 'unreachable') return <ServiceUnavailable retryHref={BASE} />;
+    if (read.kind === 'ok') party = { kind, id, name: read.data.name };
+    else ignored.push({ kind, reason: 'unknown' });
+  }
+  // Periodo della fascia dei mesi: anno (predefinito quello corrente, nel fuso Europe/Rome) e mese facoltativo; con il
+  // filtro per controparte e senza anno, tutti gli anni (null). Sta nell'indirizzo insieme agli altri filtri, così ogni
+  // collegamento della pagina lo conserva.
+  const view = readInvoiceView(raw, currentYear(), party !== null);
+  const params: ListParams = {
+    ...listParams,
+    filters: {
+      ...listParams.filters,
+      ...definedOnly(viewParams(view)),
+      ...(party ? { [COUNTERPARTY[party.kind].param]: party.id } : {}),
+    },
+  };
+  const query = invoiceListQuery(params, FILTERS, direction, view);
+  // Con tutti gli anni la fascia mostra l'anno del documento più recente (l'API ordina dalla data più recente): dalla
+  // prima riga della prima pagina, o con una lettura di una riga sola dalle pagine successive.
+  const firstPageQuery = invoiceListQuery({ ...params, page: 1 }, FILTERS, direction, view, 1);
+  const summaryFor = (year: number) =>
+    apiGet<InvoiceMonthlySummaryResponse>(`/invoices/monthly-summary${summaryQuery(direction, year, params)}`);
+  const [result, connection, latest, periodSummary] = await Promise.all([
     apiGet<InvoiceListResponse>(`/invoices${query}`),
-    apiGet<InvoiceMonthlySummaryResponse>(`/invoices/monthly-summary${summaryQuery(direction, period.year, params)}`),
     apiGet<FicConnectionResponse>('/imports/fatture-in-cloud/connection'),
+    view === null && params.page > 1 ? apiGet<InvoiceListResponse>(`/invoices${firstPageQuery}`) : Promise.resolve(null),
+    view === null ? Promise.resolve(null) : summaryFor(view.year),
   ]);
-  const hrefFor = (target: InvoicePeriod) => listHref(BASE, params, { filters: periodParams(target) });
   if (result.kind === 'unreachable' || result.kind === 'not-found') return <ServiceUnavailable retryHref={BASE} />;
+  const latestRead = latest ?? result;
+  const latestRow = latestRead.kind === 'ok' ? latestRead.data.items[0] : undefined;
+  const summary = periodSummary ?? (await summaryFor(yearOf(latestRow?.issueDate) ?? currentYear()));
+  const hrefFor = (target: InvoicePeriod) => listHref(BASE, params, { filters: periodParams(target) });
+  const partyHrefs = counterpartyHrefs(BASE, params);
   const status = params.filters.stato;
   const type = params.filters.tipo;
   const filtered = Boolean(params.q || status || type);
-  const keep: Record<string, string> = {};
-  if (params.filters.verso) keep.verso = params.filters.verso;
-  if (status) keep.stato = status;
-  if (type) keep.tipo = type;
-  keep.anno = String(period.year);
-  if (period.month !== null) keep.mese = String(period.month);
-  const title = periodTitle(direction, period);
+  // La ricerca conserva verso, filtri, periodo e controparte.
+  const keep: Record<string, string> = { ...params.filters };
+  const title = viewTitle(direction, view);
   const lastRun = connection.kind === 'ok' ? connection.data.lastRun : null;
   const issues = connection.kind === 'ok' ? connectionIssues(connection.data) : [];
 
@@ -104,7 +129,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
     >
       <section className="ui-card inv-band-card" aria-label="Fatture per mese">
         {summary.kind === 'ok' ? (
-          <InvoiceMonthBand summary={summary.data} selected={period} hrefFor={hrefFor} />
+          <InvoiceMonthBand summary={summary.data} selected={view} hrefFor={hrefFor} {...(party ? { allYearsHref: partyHrefs.allYears } : {})} />
         ) : (
           <Notice tone="error">{summary.kind === 'error' ? summary.message : 'Riepilogo per mese non disponibile.'}</Notice>
         )}
@@ -114,11 +139,20 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
           <ConnectionStatus connection={connection.data} compact />
         </Card>
       )}
+      {ignored.map((item) => (
+        <Notice key={`${item.kind}-${item.reason}`} tone="info">
+          {ignoredCounterpartyText(item)}
+        </Notice>
+      ))}
       <Card title={title}>
+        {party && (
+          <CounterpartyFilterLabel kind={party.kind} id={party.id} name={party.name} allYears={view === null} removeHref={partyHrefs.remove} />
+        )}
         {result.kind === 'ok' && (
           // Solo conteggio: il periodo è nel titolo, gli importi nella riga di totale in fondo alla tabella.
           <p className="card-note inv-period-note">
             {countLabel(result.data.totals.count, 'documento', 'documenti')}
+            {party && ` · ${party.kind === 'client' ? 'emessi a' : 'ricevuti da'} ${party.name}`}
             {filtered && ' · con la ricerca e i filtri scelti'}
           </p>
         )}
@@ -151,7 +185,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
           <Notice tone="error">{result.message}</Notice>
         ) : (
           <>
-            {result.data.items.length === 0 && <EmptyList filtered={filtered} title={title} />}
+            {result.data.items.length === 0 && <EmptyList filtered={filtered || party !== null} title={title} />}
             <ListBody data={result.data} params={params} direction={direction} caption={title} />
           </>
         )}
@@ -201,62 +235,10 @@ function ListBody({
   caption: string;
 }) {
   const hasCreditNotes = data.items.some((invoice) => invoice.documentType === 'credit_note');
-  const columns: ReadonlyArray<Column<InvoiceResponse>> = [
-    {
-      header: 'Documento',
-      primary: true,
-      cell: (invoice) => (
-        <span className="ui-cell-stack">
-          <Link href={`/fatture/${encodeURIComponent(invoice.id)}`} className="ui-row-link">
-            {DOCUMENT_TYPE[invoice.documentType].label} {invoice.number}
-          </Link>
-          <span className="inv-tags">
-            <DocumentTypePill type={invoice.documentType} />
-            <MissingPill since={invoice.missingSince} />
-          </span>
-        </span>
-      ),
-    },
-    { header: 'Data', cell: (invoice) => formatDate(invoice.issueDate) },
-    {
-      header: direction === 'issued' ? 'Cliente' : 'Fornitore',
-      cell: (invoice) => {
-        const party = counterpartyOf(invoice);
-        if (!party) return '—';
-        // Anagrafica creata dall'importazione: segnalata nella scheda della fattura, qui solo nel suggerimento.
-        return (
-          <Link href={party.href} title={party.createdByImport ? "Anagrafica creata dall'importazione: da controllare" : undefined}>
-            {party.name}
-          </Link>
-        );
-      },
-    },
-    // Imponibile e IVA come arrivano da Fatture in Cloud (mai ricavati dal totale); le note di credito con il segno meno.
-    {
-      header: 'Imponibile (I.V.A.)',
-      numeric: true,
-      cell: (invoice) => <NetWithVat net={invoice.netAmount} vat={invoice.vatAmount} currency={invoice.currency} documentType={invoice.documentType} />,
-    },
-    { header: 'Totale', numeric: true, cell: (invoice) => <DocumentAmount amount={invoice.totalAmount} currency={invoice.currency} documentType={invoice.documentType} /> },
-    { header: 'Dovuto', numeric: true, cell: (invoice) => <DocumentAmount amount={invoice.dueAmount} currency={invoice.currency} documentType={invoice.documentType} /> },
-    { header: 'Residuo', numeric: true, cell: (invoice) => <DocumentAmount amount={invoice.openAmount} currency={invoice.currency} documentType={invoice.documentType} /> },
-    { header: 'Stato', cell: (invoice) => <PaymentStatusPill invoice={invoice} /> },
-    {
-      header: 'Prossima scadenza',
-      cell: (invoice) =>
-        invoice.documentType === 'credit_note' ? <span className="inv-muted">{formatDate(invoice.nextDueDate)}</span> : formatDate(invoice.nextDueDate),
-    },
-  ];
   const summary = pageSummary(data.total, params.page, data.items.length);
   return (
     <>
-      <DataTable
-        caption={caption}
-        rows={data.items}
-        columns={columns}
-        rowKey={(invoice) => invoice.id}
-        footer={<InvoiceTotalsFooter totals={data.totals} pages={summary.pages} leading={3} trailing={2} />}
-      />
+      <InvoiceTable data={data} direction={direction} caption={caption} showCounterparty pages={summary.pages} />
       <Pagination
         {...summary}
         prevHref={summary.page > 1 ? listHref(BASE, params, { page: summary.page - 1 }) : null}
