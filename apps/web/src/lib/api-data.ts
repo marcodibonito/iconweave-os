@@ -1,9 +1,11 @@
 // Letture e scritture verso l'API dal server di Next.js (pagine e Server Actions), con il cookie del browser.
-// Regole: 401 ⇒ ritorno a /login; rete, timeout o risposta che non viene dall'API ⇒ "non raggiungibile",
+// Regole: 401 ⇒ ritorno a /login; rete, timeout, risposta che non viene dall'API o 503 del database ⇒ "non raggiungibile",
 // mai un'eccezione e mai una pagina d'errore 500.
 import { redirect } from 'next/navigation';
 import { apiWithSession } from './api';
 import { type ApiErrorOptions, type FormState, fromApiError, unreachableState } from './form-state';
+import { noteDatabaseUnavailable } from './unavailable-cause';
+import { isDatabaseUnavailable } from './unreachable';
 
 export type ApiRead<T> =
   | { kind: 'ok'; data: T }
@@ -30,6 +32,8 @@ export async function apiGet<T>(path: string): Promise<ApiRead<T>> {
   if (response.status === 401) redirect('/login');
   const body = await readJson(response);
   if (response.ok && body !== undefined) return { kind: 'ok', data: body as T };
+  // database non raggiungibile: la pagina dice «Servizio non raggiungibile» con le parole giuste, la sessione resta
+  if (isDatabaseUnavailable(response.status, body)) noteDatabaseUnavailable();
   if (response.status === 404 && body !== undefined) return { kind: 'not-found' };
   const message = typeof body === 'object' && body !== null && 'message' in body && typeof body.message === 'string' ? body.message : null;
   if (message === null || response.status >= 500) return { kind: 'unreachable' };

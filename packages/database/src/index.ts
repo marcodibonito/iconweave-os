@@ -14,9 +14,25 @@ export * from './import-runs.js';
 export * from './mail-runs.js';
 export { seedOwner, SYSTEM_AGENTS, type OwnerSeed, type OwnerSeedResult } from './seed.js';
 
+export interface DatabaseOptions {
+  max?: number;
+  /** Secondi massimi per aprire una connessione (predefinito del driver: 30). */
+  connectTimeoutSeconds?: number;
+  /**
+   * Attesa (secondi) prima del tentativo di connessione numero `retries` dopo un errore; nel frattempo il driver
+   * respinge subito le query. Predefinito del driver: cresce fino a 20 s.
+   */
+  backoff?: (retries: number) => number;
+}
+
 /** Apre una connessione al database con lo schema tipizzato. Chi la apre la chiude con `close()`. */
-export function createDatabase(url: string, options: { max?: number } = {}) {
-  const client = postgres(url, { max: options.max ?? 10, onnotice: () => undefined });
+export function createDatabase(url: string, options: DatabaseOptions = {}) {
+  const client = postgres(url, {
+    max: options.max ?? 10,
+    onnotice: () => undefined,
+    ...(options.connectTimeoutSeconds === undefined ? {} : { connect_timeout: options.connectTimeoutSeconds }),
+    ...(options.backoff === undefined ? {} : { backoff: options.backoff }),
+  });
   return {
     db: drizzle(client, { schema }),
     close: () => client.end(),

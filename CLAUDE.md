@@ -389,8 +389,32 @@ se una pagina con paginazione non usa la regola comune. Gli elenchi di scelta de
 in cima ad approvazioni e registro restano a 100 (`LOOKUP_LIMIT`). I nomi accanto alle righe (clienti, fornitori,
 fatture, contratti, abbonamenti) si leggono uno per uno fino a 50 identificativi distinti, oltre dall'elenco intero a
 pagine del tetto (`lib/read-by-ids.ts`), così una pagina da 1000 righe non fa 1000 richieste.
-Prove: 1170 senza database (core 165, governor 87, contratti 103, integrations 76, API 59, worker 24, interfaccia 656),
-739 su PostgreSQL reale (database 235, integrations 85, API 314, worker 105). Tutto il resto indicato qui
+Database non raggiungibile (15/11/2026, difetto osservato dal proprietario: con PostgreSQL spento l'API rispondeva 500 e
+scriveva nel registro l'intero `DrizzleQueryError`, query e parametri compresi, cioè l'email del proprietario): ogni
+indirizzo, accesso e guardia `OwnerSessionGuard` compresi, risponde 503 `{ statusCode, code: 'DATABASE_UNAVAILABLE',
+message }` (`DATABASE_UNAVAILABLE_CODE` in `@iconweave/contracts`), mai 401 né 500. Riconoscimento in un punto solo,
+`databaseUnavailableCode` in `apps/api/src/common/database-failure.ts` (catena di `cause` e `AggregateError.errors`):
+codici di rete `ECONNREFUSED`, `ECONNRESET`, `ETIMEDOUT`, `ENOTFOUND`, `EHOSTUNREACH`, `ENETUNREACH`, `EAI_AGAIN`,
+`EPIPE`; del driver `postgres` `CONNECTION_CLOSED`, `CONNECTION_ENDED`, `CONNECTION_DESTROYED`, `CONNECT_TIMEOUT`;
+SQLSTATE classe `08`, `57P01`, `57P02`, `57P03`, `53300`. Lo usano `ApiErrorFilter` e `GovernanceErrorFilter` (un audit
+non scritto per il database spento è un 503) tramite `DatabaseResponder`. Registro: `DatabaseAvailability`
+(provider di `CoreModule`, orologio `CLOCK`) scrive un avviso al primo errore (causa, metodo e percorso senza stringa di
+ricerca), poi al massimo uno ogni `DATABASE_LOG_INTERVAL_MS` = 30 s con il conto delle richieste respinte, e una riga
+«Database di nuovo raggiungibile dopo … s» confermata da un `select 1` dopo la prima richiesta riuscita
+(`DatabaseRecoveryInterceptor`) o da `/health`; mai query, parametri o traccia. Ogni altro errore inatteso del database:
+500 generico come prima, nel registro SQLSTATE, vincolo, tabella, colonna, funzione, query con i segnaposto (omessa se un
+parametro vi compare tale e quale), numero dei parametri e righe «at» dell'applicazione; mai messaggio né oggetto
+d'errore (`summarizeDatabaseFailure`, `applicationStack`). Gli errori di dominio non cambiano. Pool dell'API:
+`connect_timeout` 3 s e attesa fra i tentativi al più 1 s (`apiBackoff`; quella del driver arriva a 20 s), così al
+ritorno del database la richiesta successiva funziona senza riavvio; `createDatabase` accetta le due opzioni, il worker
+resta con i valori del driver. `GET /health` resta 200 e aggiunge `database: 'up' | 'down'` (`select 1` entro 2 s).
+Interfaccia: con il 503 del database `/login` (entrambi i passi) e le pagine riservate dicono «Servizio non
+raggiungibile: i dati non sono disponibili in questo momento» con una riga che invita a riprovare, senza codici né
+dettagli e senza ritorno a `/login` (la sessione resta); la causa la annotano le letture nella richiesta
+(`lib/unavailable-cause.ts`, `cache` di React) e la legge `ServiceUnavailable`; i moduli la mostrano in cima e
+conservano ciò che è stato scritto. Il worker non è cambiato.
+Prove: 1227 senza database (core 165, governor 87, contratti 103, integrations 76, API 106, worker 24, interfaccia 666),
+744 su PostgreSQL reale (database 235, integrations 85, API 319, worker 105). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

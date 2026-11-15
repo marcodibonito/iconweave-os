@@ -205,6 +205,13 @@ export interface ListResponse<T> {
   offset: number;
 }
 
+/**
+ * Codice della risposta 503 quando l'API non raggiunge il database: uguale per ogni indirizzo, accesso compreso.
+ * Non è un errore di chi chiama né un difetto del codice: si riprova.
+ */
+export const DATABASE_UNAVAILABLE_CODE = 'DATABASE_UNAVAILABLE';
+export const DATABASE_UNAVAILABLE_API_MESSAGE = 'Servizio non disponibile: database non raggiungibile.';
+
 /** Corpo di una risposta d'errore dell'API. */
 export interface ErrorResponse {
   statusCode: number;

@@ -1,5 +1,6 @@
 import { type ArgumentsHost, Catch, type ExceptionFilter } from '@nestjs/common';
 import { GovernanceError, type GovernanceErrorCode } from '@iconweave/integrations';
+import type { DatabaseResponder } from '../common/database-responder.js';
 
 interface JsonResponse {
   status(code: number): { json(body: unknown): unknown };
@@ -30,11 +31,15 @@ const statusByCode: Partial<Record<GovernanceErrorCode, number>> = {
 
 /**
  * Errori del governo delle azioni ⇒ risposta con codice e messaggio in italiano.
- * Conflitto di versione 409, dati incoerenti con le regole della policy 422.
+ * Conflitto di versione 409, dati incoerenti con le regole della policy 422; database non raggiungibile 503.
  */
 @Catch(GovernanceError)
 export class GovernanceErrorFilter implements ExceptionFilter {
+  constructor(private readonly database: DatabaseResponder) {}
+
   catch(error: GovernanceError, host: ArgumentsHost): void {
+    // Un errore del governo che nasce dal database non raggiungibile (per esempio l'audit non scritto) ⇒ 503.
+    if (this.database.handleUnavailable(error, host)) return;
     const status = statusByCode[error.code] ?? 422;
     host
       .switchToHttp()

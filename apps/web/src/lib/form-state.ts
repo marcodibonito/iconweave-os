@@ -1,6 +1,6 @@
 // Esito dell'invio di un modulo e traduzione degli errori (dello schema o dell'API) in errori di campo.
 // Logica pura, senza Next.js: provata in form-state.test.ts.
-import { UNREACHABLE_MESSAGE } from './unreachable';
+import { DATABASE_UNAVAILABLE_CODE, DATABASE_UNAVAILABLE_FORM_MESSAGE, UNREACHABLE_MESSAGE } from './unreachable';
 
 /** Stato di un modulo dopo un invio. `fieldErrors` usa i nomi dei campi del modulo (per esempio "client.vatNumber"). */
 export interface FormState {
@@ -122,12 +122,14 @@ export interface ApiErrorOptions {
  * - con un codice che `codeFields` lega a un campo del modulo: errore accanto a quel campo;
  * - 400 di validazione: messaggio in cima con l'elenco dei problemi (l'API non indica il campo);
  * - corpo che non viene dall'API: "Servizio non raggiungibile" (il proxy o la rete hanno fallito);
+ * - 503 `DATABASE_UNAVAILABLE`: "Servizio non raggiungibile" in parole, in cima al modulo, senza codice;
  * - 5xx senza codice: errore imprevisto, con un messaggio in italiano;
  * - altrimenti il messaggio dell'API in cima al modulo.
  */
 export function fromApiError(status: number, body: unknown, options: ApiErrorOptions): FormState {
   const error = readErrorBody(body);
   if (!error) return unreachableState();
+  if (status === 503 && error.code === DATABASE_UNAVAILABLE_CODE) return formError(DATABASE_UNAVAILABLE_FORM_MESSAGE);
   // Errore imprevisto dell'API (il messaggio predefinito di NestJS è in inglese e senza codice).
   if (status >= 500 && !error.code) return formError(UNEXPECTED_MESSAGE);
   if (error.field) {

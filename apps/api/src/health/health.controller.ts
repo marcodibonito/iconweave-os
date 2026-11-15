@@ -6,7 +6,7 @@ export class HealthController {
   constructor(@Inject(HealthService) private readonly health: HealthService) {}
 
   @Get()
-  get(): HealthStatus {
+  get(): Promise<HealthStatus> {
     return this.health.check();
   }
 }

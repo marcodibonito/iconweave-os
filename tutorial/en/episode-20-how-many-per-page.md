@@ -68,6 +68,39 @@ Verification: typecheck, build and tests; in the browser at 600, 768, 834, 1024 
 with long amounts and credit notes.
 ```
 
+### Prompt 3 — When the database is off
+
+Origin: error pasted by the owner on 15/11/2026 after a computer restart (login failed with the database off) and
+their request ("fix the login error when the database is off"). Run by an agent on the Opus 5.5 model.
+
+```text
+When the database is unreachable the API must say so cleanly, and the log must not contain personal data.
+
+Context: with PostgreSQL off, login answers with a generic server error and the whole error ends up in the log: the
+query, its parameters, meaning the owner's email address, and a long trace. The same happens for any API route, and
+for any unexpected database error: query and parameters are written in full.
+
+Decisions already made:
+- Database unreachable: a "service unavailable" answer with a clear code, the same for all routes. It is not a user
+  error and not a code defect: it is a missing service.
+- In the log a single line saying what happened and where, with no query, no parameters, no trace repeated on every
+  request.
+- For any other unexpected database error: the log keeps the information useful to understand it, never the
+  parameter values.
+- The interface shows "Service unreachable", as it already does when the API itself does not answer, on the login
+  page too. No technical detail on screen.
+- When the database comes back, everything resumes without restarting the API.
+
+What to do:
+1. Recognise database connection errors in one place only, telling them apart from the others.
+2. The answer, the log, and the tests with a database that does not respond.
+3. The interface: login and one protected page.
+
+Constraints: tests before code; no personal data in test logs; no change to existing domain errors.
+
+Verification: typecheck, build, tests and database tests; by hand, with a test database turned off and then back on.
+```
+
 ## Outline
 
 | Time | What to show | Point to make |

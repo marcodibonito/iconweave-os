@@ -515,9 +515,20 @@ Scelte da confermare: con il filtro per controparte il periodo predefinito è «
 con il totale della scheda; il rimando «Vedi tutte le fatture» compare solo se i documenti sono più dei dieci
 mostrati; la sezione sta in fondo alla scheda; nell'elenco filtrato resta la colonna della controparte.
 
-Da fare, emerso lo stesso giorno: con il database spento l'accesso risponde con un errore generico e scrive nel log
-la query con l'indirizzo email del proprietario; dovrebbe rispondere «servizio non disponibile» senza dati personali
-nel log.
+Database non raggiungibile (emerso il 15/11/2026 dopo un riavvio del computer, corretto lo stesso giorno): prima
+l'accesso rispondeva con un errore generico e scriveva nel registro la query con l'indirizzo email del proprietario.
+Ora ogni indirizzo dell'API risponde 503 `DATABASE_UNAVAILABLE`; nel registro una riga di avviso senza query né
+parametri, al massimo una ogni 30 secondi, e una riga alla ripresa; ogni altro errore inatteso del database resta 500
+ma nel registro va solo ciò che serve (SQLSTATE, vincolo, tabella, query con i segnaposto), mai i valori. L'interfaccia
+mostra «Servizio non raggiungibile» e non fa uscire dalla sessione; alla ripresa non serve riavviare l'API.
+`GET /health` resta 200 e dichiara `database: up|down`.
+
+Da confermare: i codici riconosciuti come «non raggiungibile» (rete, chiusure del driver, SQLSTATE 08xxx, 57P01–03,
+53300); database che rifiuta le connessioni, inesistente o con password sbagliata restano 500; pool dell'API con
+attesa massima di 1 s tra i tentativi e connessione entro 3 s. Non corretto, da decidere: il worker. Se parte con il
+database spento stampa l'errore intero ed esce senza riprovare; con il database spento pg-boss scrive 200–300 righe
+al minuto (senza query); le pianificazioni perse non si recuperano; un lavoro fallito salva l'errore intero, query e
+parametri, in `pgboss.job.output`, cioè nel database e non nel registro.
 
 ## Tipo del fornitore ed elementi per pagina (15 novembre 2026)
 
