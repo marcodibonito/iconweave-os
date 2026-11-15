@@ -386,6 +386,35 @@ describe('clienti e fornitori', () => {
     expect(run.warnings).toContainEqual(expect.objectContaining({ code: 'ENTITY_VAT_CONFLICT' }));
   });
 
+  it('fornitore reso agente di vendita dal proprietario: resta agente alle importazioni successive', async () => {
+    const { org, user } = await company();
+    const setup = importerFor(bench);
+    setup.service.put('received', receivedDocument({ id: 1 }));
+    await importOnce(org, user, setup);
+    const [created] = await bench.db.select().from(suppliers).where(eq(suppliers.organizationId, org));
+    expect(created).toMatchObject({ kind: 'supplier', ficSupplierId: '2001' });
+    // il proprietario lo rende agente (come fa PATCH /suppliers/{id}); un altro agente esiste già con la sola partita IVA
+    await bench.db.update(suppliers).set({ kind: 'sales_agent' }).where(eq(suppliers.id, created?.id ?? ''));
+    const [byVat] = await bench.db
+      .insert(suppliers)
+      .values({ organizationId: org, kind: 'sales_agent', name: 'Agente a mano', vatNumber: '11111111111' })
+      .returning();
+    setup.service.put(
+      'received',
+      receivedDocument({ id: 1, amount_net: 60, amount_vat: 13.2, amount_gross: 73.2, payments: [{ amount: 73.2, due_date: '2026-11-30' }] }),
+      receivedDocument({ id: 2, entity: { id: 2002, name: 'Nome da Fatture in Cloud', vat_number: '11111111111' } }),
+    );
+    const run = await importOnce(org, user, setup);
+    expect(run).toMatchObject({ documentsUpdated: 1, documentsCreated: 1, entitiesCreated: 0 });
+    const after = await bench.db.select().from(suppliers).where(eq(suppliers.organizationId, org)).orderBy(suppliers.createdAt);
+    expect(after).toHaveLength(2);
+    expect(after.find((s) => s.id === created?.id)).toMatchObject({ kind: 'sales_agent', name: created?.name });
+    expect(after.find((s) => s.id === byVat?.id)).toMatchObject({ kind: 'sales_agent', name: 'Agente a mano', ficSupplierId: '2002' });
+    const bySupplier = new Map((await invoicesOf(org)).map((i) => [i.ficDocumentId, i.supplierId]));
+    expect(bySupplier.get('1')).toBe(created?.id);
+    expect(bySupplier.get('2')).toBe(byVat?.id);
+  });
+
   it('senza identificativo né partita IVA: anagrafica dedicata, riusata alle importazioni successive', async () => {
     const { org, user } = await company();
     const setup = importerFor(bench);

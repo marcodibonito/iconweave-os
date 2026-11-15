@@ -4,7 +4,12 @@ import { DomainError } from './domain-error.js';
 interface PostgresErrorLike {
   code: string;
   constraint_name?: string | undefined;
+  message?: string | undefined;
 }
+
+/** Il messaggio dei trigger comincia con il loro nome (per esempio «suppliers_kind_guard: …»). */
+const raisedBy = (pg: PostgresErrorLike, trigger: string): boolean =>
+  typeof pg.message === 'string' && pg.message.startsWith(`${trigger}:`);
 
 const isPostgresError = (value: unknown): value is PostgresErrorLike =>
   typeof value === 'object' &&
@@ -80,7 +85,20 @@ export function translateDatabaseError(error: unknown): DomainError | null {
         : new DomainError('DUPLICATE', 'Esiste già un record che si sovrappone a questi dati.');
     case '23503':
       return new DomainError('REFERENCE_INVALID', 'Il record collegato non esiste.');
+    case '23001':
+      // trigger della 0015: l'API controlla prima, con la riga bloccata; qui arriva solo una scrittura che non lo fa
+      return raisedBy(pg, 'suppliers_kind_guard')
+        ? new DomainError(
+            'SUPPLIER_KIND_IN_USE',
+            'Resta agente di vendita: ha ancora accordi di provvigione, righe di provvigione, pagamenti o trattative seguite.',
+            'kind',
+          )
+        : null;
     case '23514':
+      if (raisedBy(pg, 'sales_agent_required')) {
+        return new DomainError('REFERENCE_INVALID', 'Il fornitore indicato non è (più) un agente di vendita.');
+      }
+      return new DomainError('DATA_INVALID', 'Dati non coerenti con le regole dell\'archivio.');
     case '23502':
       return new DomainError('DATA_INVALID', 'Dati non coerenti con le regole dell\'archivio.');
     default:

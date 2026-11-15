@@ -11,6 +11,7 @@ export type DomainErrorCode =
   | 'DATA_INVALID'
   | 'STATE_CONFLICT'
   | 'PROPOSAL_STATUS_RESERVED'
+  | 'SUPPLIER_KIND_IN_USE'
   | CommissionRuleCode;
 
 const statusByCode: Record<DomainErrorCode, number> = {
@@ -20,6 +21,8 @@ const statusByCode: Record<DomainErrorCode, number> = {
   DATA_INVALID: 422,
   STATE_CONFLICT: 409,
   PROPOSAL_STATUS_RESERVED: 422,
+  // l'agente di vendita ha ancora accordi, provvigioni, pagamenti o trattative: non torna fornitore
+  SUPPLIER_KIND_IN_USE: 409,
   AMOUNT_INVALID: 422,
   RATE_INVALID: 422,
   MEASURE_INVALID: 422,
@@ -44,6 +47,8 @@ export class DomainError extends Error {
     message: string,
     /** Campo della richiesta coinvolto, se c'è. */
     readonly field?: string,
+    /** Conteggi che spiegano il rifiuto (`ErrorResponse.counts`), se ci sono. */
+    readonly counts?: Readonly<Record<string, number>>,
   ) {
     super(message);
     this.name = 'DomainError';

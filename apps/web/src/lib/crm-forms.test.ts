@@ -44,10 +44,15 @@ describe('moduli controllati con gli schemi dei contratti', () => {
     if (result.ok) expect(result.input.email).toBe('');
   });
 
-  it('il tipo del fornitore non si invia in modifica', () => {
+  it('il tipo del fornitore si invia in modifica; senza il campo non si invia; un valore inventato è fermato', () => {
     const result = prepare(supplierUpdateSpec, form({ kind: 'sales_agent', name: 'Luca', status: 'active' }));
     expect(result.ok).toBe(true);
-    if (result.ok) expect('kind' in result.input).toBe(false);
+    if (result.ok) expect(result.input.kind).toBe('sales_agent');
+    const without = prepare(supplierUpdateSpec, form({ name: 'Luca', status: 'active' }));
+    expect(without.ok && 'kind' in without.input).toBe(false);
+    const invented = prepare(supplierUpdateSpec, form({ kind: 'agente', name: 'Luca', status: 'active' }));
+    expect(invented.ok).toBe(false);
+    if (!invented.ok) expect(invented.state.fieldErrors.kind).toBeDefined();
   });
 
   it('referente: il principale non si toglie dal modulo', () => {

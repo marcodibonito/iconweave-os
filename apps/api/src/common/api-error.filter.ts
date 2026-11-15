@@ -29,6 +29,7 @@ export class ApiErrorFilter extends BaseExceptionFilter {
         code: error.code,
         message: error.message,
         ...(error.field ? { field: error.field } : {}),
+        ...(error.counts ? { counts: error.counts } : {}),
       });
   }
 }

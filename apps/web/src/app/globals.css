@@ -456,7 +456,7 @@ button, input, select, textarea { font: inherit; }
 .ui-ring-danger { --ring: var(--danger-mark); }
 
 /* Campi dei moduli */
-.ui-field { display: grid; gap: var(--space-2); color: var(--text-2); font-size: var(--text-note); }
+.ui-field { display: grid; align-content: start; gap: var(--space-2); color: var(--text-2); font-size: var(--text-note); }
 .ui-input {
   width: 100%;
   min-height: 2.875rem;
@@ -631,6 +631,8 @@ a.ui-segment { text-decoration: none; }
 .ui-form-note { color: var(--text-2); font-size: var(--text-note); }
 .ui-field-error { color: var(--danger-text); font-size: var(--text-sm); font-weight: 600; }
 .ui-field-error::before { content: '! '; font-weight: 700; }
+.ui-field-links { margin: 0; padding-left: 1.125rem; display: grid; gap: var(--space-1); font-size: var(--text-sm); }
+.ui-field-links a { color: var(--text); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere; }
 .ui-input[aria-invalid='true'] { border-color: var(--danger-mark); box-shadow: 0 0 0 1px var(--danger-mark); }
 .ui-select { appearance: none; padding-right: 2.5rem; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235f6b58' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 0.875rem center; background-size: 1rem; }
 .ui-select option { background: var(--surface); color: var(--text); }

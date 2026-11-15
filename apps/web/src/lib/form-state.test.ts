@@ -13,6 +13,26 @@ describe('errori dell\'API ⇒ errori del modulo', () => {
     });
   });
 
+  it('rifiuto con i conteggi ⇒ errore accanto al campo, con codice e soli conteggi numerici', () => {
+    const body = {
+      statusCode: 409,
+      code: 'SUPPLIER_KIND_IN_USE',
+      message: 'Resta agente di vendita: ha ancora 1 accordo di provvigione.',
+      field: 'kind',
+      counts: { agreements: 1, commissions: 0, injected: '<b>x</b>', negative: -1, fraction: 1.5 },
+    };
+    expect(fromApiError(409, body, { fields: ['kind'] })).toEqual({
+      status: 'error',
+      fieldErrors: { kind: 'Resta agente di vendita: ha ancora 1 accordo di provvigione.' },
+      errorCode: 'SUPPLIER_KIND_IN_USE',
+      errorCounts: { agreements: 1, commissions: 0 },
+    });
+    expect(fromApiError(409, { ...body, counts: 'tre' }, { fields: ['kind'] })).toEqual({
+      status: 'error',
+      fieldErrors: { kind: body.message },
+    });
+  });
+
   it('il campo dell\'API si traduce nel nome del campo del modulo', () => {
     const body = { statusCode: 409, code: 'DUPLICATE', message: 'Doppione.', field: 'vatNumber' };
     const state = fromApiError(409, body, { fields, mapField: (field) => `client.${field}` });

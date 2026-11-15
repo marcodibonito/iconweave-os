@@ -67,6 +67,39 @@ Vincoli: solo impaginazione, nessun cambio a ciò che le sezioni mostrano o fann
 Verifica: typecheck, build e prove; nel browser a più larghezze, con liste vuote e piene.
 ```
 
+### Prompt 3 — Da fornitore ad agente di vendita, e ritorno
+
+Origine: richiesta del proprietario ("nella modifica del fornitore o dell'agente di vendita inserisci anche il tipo,
+in modo da cambiare da fornitore ad agente di vendita e viceversa"). Eseguito da un agente con il modello Opus 5.5.
+
+```text
+Nella modifica di un fornitore permetti di cambiarne il tipo: fornitore o agente di vendita.
+
+Contesto: gli agenti di vendita sono fornitori di un tipo particolare, e solo loro possono avere accordi di
+provvigione e trattative seguite. Le fatture importate da Fatture in Cloud creano i fornitori sempre come fornitori
+semplici: se uno di loro è in realtà un agente, oggi non c'è modo di dirlo dall'interfaccia. Il contratto dell'API
+accetta già il tipo nella modifica; il modulo non lo mostra.
+
+Decisioni già prese:
+- Da fornitore ad agente si può sempre: non toglie nulla.
+- Da agente a fornitore solo se non restano cose che appartengono a un agente: accordi di provvigione, provvigioni
+  maturate o pagate, trattative seguite. Altrimenti il cambio è rifiutato e il messaggio dice cosa lo impedisce e
+  dove guardare. Nulla viene cancellato o scollegato per far passare il cambio.
+- La regola sta nell'API e, dove ha senso, nel database: non solo nel modulo.
+- Il cambio di tipo chiede conferma, perché cambia ciò che la scheda mostra e ciò che si può fare con quel
+  fornitore.
+
+Cosa fare:
+1. Verifica cosa succede oggi cambiando tipo dall'API, e quali vincoli esistono già.
+2. La regola e le sue prove: i due versi, ogni impedimento, l'isolamento tra aziende.
+3. Il campo nel modulo di modifica, con la spiegazione e l'errore accanto al campo.
+
+Vincoli: prove prima del codice; nessuna cancellazione; se serve un vincolo nel database è una migrazione nuova con
+la sua prova.
+
+Verifica: typecheck, build, prove e prove su database; nel browser i due versi e un cambio rifiutato.
+```
+
 ## Scaletta
 
 | Tempo | Cosa mostrare | Punto da dire |

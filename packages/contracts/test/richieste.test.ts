@@ -96,8 +96,12 @@ describe('fornitore', () => {
     expect(supplierCreateSchema.safeParse({ kind: 'agent', name: 'Luca' }).success).toBe(false);
   });
 
-  it('il tipo non si cambia con una modifica', () => {
-    expect(supplierUpdateSchema.safeParse({ kind: 'supplier' }).success).toBe(false);
+  it('il tipo si cambia con una modifica, solo con i due valori ammessi', () => {
+    expect(supplierUpdateSchema.parse({ kind: 'supplier' })).toEqual({ kind: 'supplier' });
+    expect(supplierUpdateSchema.parse({ kind: 'sales_agent', name: 'Luca' })).toEqual({ kind: 'sales_agent', name: 'Luca' });
+    expect(supplierUpdateSchema.parse({ name: 'Luca' })).not.toHaveProperty('kind');
+    expect(supplierUpdateSchema.safeParse({ kind: 'agente' }).success).toBe(false);
+    expect(supplierUpdateSchema.safeParse({ kind: '' }).success).toBe(false);
   });
 });
 

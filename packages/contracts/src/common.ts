@@ -210,4 +210,6 @@ export interface ErrorResponse {
   field?: string;
   /** Problemi di validazione della richiesta. */
   issues?: string[];
+  /** Conteggi che spiegano il rifiuto (per esempio `SupplierKindBlockers`), solo numeri. */
+  counts?: Record<string, number>;
 }

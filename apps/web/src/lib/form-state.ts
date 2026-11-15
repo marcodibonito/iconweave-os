@@ -12,6 +12,12 @@ export interface FormState {
   fieldErrors: Record<string, string>;
   /** Messaggio di conferma dopo un invio riuscito. */
   message?: string;
+  /**
+   * Codice e conteggi di un rifiuto dell'API che li porta (`ErrorResponse.counts`, per esempio il tipo del fornitore
+   * che non si cambia): servono a mostrare accanto al campo i rimandi alle pagine giuste. Solo numeri.
+   */
+  errorCode?: string;
+  errorCounts?: Record<string, number>;
 }
 
 export const IDLE: FormState = { status: 'idle', fieldErrors: {} };
@@ -75,6 +81,17 @@ interface ApiErrorBody {
   code?: string;
   field?: string;
   issues?: string[];
+  counts?: Record<string, number>;
+}
+
+/** Conteggi dell'API: solo chiavi con un numero intero non negativo; il resto si scarta. */
+function readCounts(value: unknown): Record<string, number> | undefined {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined;
+  const counts: Record<string, number> = {};
+  for (const [key, count] of Object.entries(value as Record<string, unknown>)) {
+    if (typeof count === 'number' && Number.isInteger(count) && count >= 0) counts[key] = count;
+  }
+  return Object.keys(counts).length > 0 ? counts : undefined;
 }
 
 function readErrorBody(body: unknown): ApiErrorBody | null {
@@ -85,6 +102,8 @@ function readErrorBody(body: unknown): ApiErrorBody | null {
   if (typeof record.code === 'string') result.code = record.code;
   if (typeof record.field === 'string') result.field = record.field;
   if (Array.isArray(record.issues)) result.issues = record.issues.filter((issue): issue is string => typeof issue === 'string');
+  const counts = readCounts(record.counts);
+  if (counts) result.counts = counts;
   return result;
 }
 
@@ -113,7 +132,14 @@ export function fromApiError(status: number, body: unknown, options: ApiErrorOpt
   if (status >= 500 && !error.code) return formError(UNEXPECTED_MESSAGE);
   if (error.field) {
     const name = options.mapField ? options.mapField(error.field) : error.field;
-    if (hasField(options.fields, name)) return { status: 'error', fieldErrors: { [name]: error.message } };
+    if (hasField(options.fields, name)) {
+      const state: FormState = { status: 'error', fieldErrors: { [name]: error.message } };
+      if (error.counts) {
+        state.errorCounts = error.counts;
+        if (error.code) state.errorCode = error.code;
+      }
+      return state;
+    }
   }
   const codeField = error.code ? options.codeFields?.[error.code] : undefined;
   if (codeField && hasField(options.fields, codeField)) return { status: 'error', fieldErrors: { [codeField]: error.message } };
