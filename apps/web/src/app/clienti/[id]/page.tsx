@@ -117,7 +117,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
 
         <Card
           title="Trattative"
-          className="span-12"
+          className="span-6 ui-card-fill"
           action={
             client.status === 'inactive' ? undefined : (
               <ButtonLink href={`/crm/trattative/nuova?cliente=${encodeURIComponent(client.id)}`} size="sm">
@@ -131,7 +131,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
 
         <Card
           title="Contratti"
-          className="span-12"
+          className="span-6 ui-card-fill"
           action={
             client.status === 'active' ? (
               <ButtonLink href={`/contratti/nuovo?cliente=${encodeURIComponent(client.id)}`} size="sm">

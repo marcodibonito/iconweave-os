@@ -1321,6 +1321,16 @@ a.cal-day.cal-today:hover { background: var(--base-hover); }
 .span-6 { grid-column: span 6; }
 .span-7 { grid-column: span 7; }
 .span-12 { grid-column: 1 / -1; }
+/* Scheda affiancata a un'altra della stessa riga: si allunga con la vicina e centra in altezza lo stato vuoto */
+.ui-card-fill { display: flex; flex-direction: column; }
+.ui-card-fill > .ui-empty { flex: 1; align-content: center; }
+/* Mezza larghezza sugli schermi medi: le intestazioni vanno a capo e le celle stringono lo spazio, così la prima
+   colonna (il titolo) resta larga e la tabella entra nella scheda senza scorrere */
+@media (min-width: 1100px) and (max-width: 1279px) {
+  .ui-card-fill .ui-table thead th { white-space: normal; }
+  .ui-card-fill .ui-table th:not(:first-child), .ui-card-fill .ui-table td:not(:first-child) { padding-left: var(--space-2); }
+  .ui-card-fill .ui-table th:not(:last-child), .ui-card-fill .ui-table td:not(:last-child) { padding-right: var(--space-2); }
+}
 
 /* ——— Governo delle azioni (Impostazioni) ——— */
 
