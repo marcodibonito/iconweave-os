@@ -569,6 +569,21 @@ messaggio tra gli inviati; le email scritte a mano partono a nome dell'agente co
 quello amministrativo, ognuno con la propria capability L2. Un rifiuto commerciale a un cliente resta L3 (regola 2):
 il sistema non sa riconoscerlo dal testo, quindi la responsabilità del contenuto resta di chi approva.
 
+Alla consegna (migrazione 0016, tre tabelle nuove: 36), scelte tecniche da confermare: un sollecito si blocca se nel
+frattempo le sue rate risultano pagate o rimosse; le rate di documenti non più presenti in Fatture in Cloud sono
+escluse dai solleciti e solo contate; «sollecitato di recente» vale 14 giorni e avvisa senza bloccare; un sollecito
+già in attesa per uno dei clienti scelti fa rifiutare l'intero lotto; lo stato del collegamento di invio resta «non
+ancora noto» finché una prima email approvata non raggiunge il worker; il comando di consenso chiede anche
+l'identità (`openid email`) perché il permesso di solo invio non permette di leggere a quale casella appartiene.
+
+Assunzioni su Gmail da provare sulla casella vera: che conservi l'identificativo del messaggio fornito (ripiego:
+intestazione `X-Iconweave-Action` e ricerca per destinatario); che `rfc822msgid:` trovi subito un messaggio appena
+inviato; quali permessi restituisce il consenso; che l'app accetti l'aggiunta di `gmail.send`; che oggetto e testo con
+caratteri non ASCII si leggano bene nei client. Limiti: nessuna prova sul servizio vero; se il destinatario sparisce
+tra la prenotazione e il reclamo l'email non parte ma il consenso risulta già usato; l'anteprima del sollecito usa il
+modello confermato anche se esiste una versione più recente non confermata; l'elenco non mostra il motivo di un
+rifiuto; conflitto di versione del modello, limite del servizio e annullamento non visti nel browser.
+
 ## Stato al 12 novembre 2026
 
 - **Sviluppo ripartito da zero** (decisione del 12/11/2026): non esiste ancora codice del nuovo progetto. Nessuno

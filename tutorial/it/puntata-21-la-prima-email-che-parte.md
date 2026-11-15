@@ -2,8 +2,6 @@
 
 Durata prevista: circa 10 minuti.
 
-Stato: in scrittura. Scaletta e testo completo si scrivono a lavoro concluso.
-
 ## Obiettivo
 
 Alla fine della puntata il sistema sa inviare una email dalla casella del proprietario, ma solo dopo il suo consenso
@@ -91,3 +89,94 @@ telefono e da tastiera; non toccare API, worker o database.
 Verifica: typecheck, build e prove; nel browser il giro completo con il servizio finto: scrivere, approvare,
 vedere «inviata»; un sollecito; un invio bloccato; un esito incerto.
 ```
+
+## Scaletta
+
+| Tempo | Cosa mostrare | Punto da dire |
+| --- | --- | --- |
+| 0:00–0:50 | La pagina delle approvazioni, vuota da giorni | Un motore senza niente da approvare |
+| 0:50–2:20 | Le tre domande, due risposte contro il consiglio | Decidere è del proprietario, anche quando sceglie il rischio |
+| 2:20–3:50 | Prompt 1: due origini, un solo cancello | Scritta da me o proposta dal sistema, passa dallo stesso punto |
+| 3:50–5:20 | Mai due volte: l'identificativo del messaggio, la ricerca tra gli inviati | Un messaggio non trovato non è un messaggio non partito |
+| 5:20–6:30 | I solleciti non partono da soli | I miei dati oggi mentirebbero a quaranta clienti |
+| 6:30–8:20 | Prompt 2: scrivo, approvo, parte; il pulsante che non dice «Invia» | Le parole dell'interfaccia sono parte della sicurezza |
+| 8:20–9:20 | Un invio bloccato, un esito incerto chiarito | I casi difficili si guardano prima che succedano |
+| 9:20–10:00 | Cosa non è provato: Gmail vero | Cinque assunzioni scritte, da verificare |
+
+## Testo completo
+
+**Apertura (0:00–0:50)**
+
+Ciao, bentornato. Questa è la pagina delle approvazioni. È vuota dalla puntata tredici. Il motore c'è, con le sue
+prove: ma nessuna funzione del sistema ha mai chiesto il mio consenso per qualcosa di vero. Oggi cambia: il sistema
+impara a mandare una email. E una email mandata non si riprende indietro.
+
+**Tre domande (0:50–2:20)**
+
+Tre decisioni, come sempre. Da dove nasce una email? L'assistente consigliava un caso solo, quello scritto da me. Ho
+scelto entrambi: le email che scrivo io e i solleciti di pagamento proposti dal sistema. A chi può scrivere? Solo
+agli indirizzi che ho in anagrafica: qui ho seguito il consiglio. Un tetto al giorno? Consigliava venti. Ho scelto
+nessuno.
+
+Due scelte su tre vanno contro il consiglio, e sono scritte così nel registro delle decisioni. Non è un errore del
+metodo: è il metodo. L'assistente dice cosa rischia, io decido.
+
+**Un solo cancello (2:20–3:50)**
+
+Nel prompt la frase che regge tutto è questa: una email nasce in due modi, e in entrambi diventa una richiesta di
+consenso con destinatario, oggetto e testo esatti.
+
+Non esistono due strade per spedire. Ne esiste una, e passa dal mio sì. Se cambio una virgola dopo aver approvato,
+non è la stessa email: è una richiesta nuova. E il destinatario viene controllato due volte: quando la email nasce e
+quando sta per partire.
+
+**Mai due volte (3:50–5:20)**
+
+Il caso che fa paura è questo: il sistema invia, e la risposta di Gmail si perde. La email è partita o no?
+
+La risposta sbagliata è riprovare. Quella giusta: il sistema decide lui, prima, l'identificativo del messaggio. Se
+l'esito è incerto, va a cercare quel messaggio tra gli inviati. Se lo trova, è partito. Se non lo trova, guarda
+bene: non conclude «non è partito». Conclude «non lo so», e lascia a me la chiusura. Perché un messaggio che la
+ricerca non trova può essere solo in ritardo.
+
+**I solleciti non partono da soli (5:20–6:30)**
+
+Avevo chiesto i solleciti automatici. L'assistente mi ha fatto notare una cosa dei miei dati: gli incassi non li ho
+ancora registrati. Per il sistema, nessuno mi ha mai pagato. Un sollecito automatico avrebbe scritto a quaranta
+clienti, compresi quelli in regola.
+
+Quindi i solleciti li preparo io, scegliendo i clienti da un elenco. Nessuna casella spuntata all'apertura. E
+quando gli incassi non risultano registrati, in cima c'è un avviso che non si può non vedere, e il comando
+«seleziona tutti» sparisce.
+
+Il testo non lo scrive un modello: è un modello di testo, nel senso antico. Lo compilo una volta, lo confermo, e il
+codice ci mette nome, fatture e importi.
+
+**Scrivo, approvo, parte (6:30–8:20)**
+
+Apro la scheda di un cliente. «Scrivi una email». Il destinatario non lo digito: lo scelgo tra gli indirizzi di quel
+cliente. Scrivo.
+
+Guarda il pulsante: non dice «Invia». Dice «Prepara per il consenso». E sopra c'è scritto che la email non parte
+adesso. Sembra un dettaglio. È sicurezza: un pulsante che dice una cosa e ne fa un'altra è il modo più rapido per
+mandare una email sbagliata.
+
+Arrivo nella richiesta: il testo esatto, e una nota. Il sistema non valuta il contenuto; quello che approvo parte
+con queste parole dalla mia casella. Approvo. Pochi secondi: «Inviata».
+
+**I casi difficili (8:20–9:20)**
+
+Due prove fatte apposta. Cambio l'indirizzo del cliente dopo aver scritto: la email approvata non parte, e la
+scheda dice perché. Il consenso non è andato sprecato.
+
+Poi faccio perdere la risposta al servizio finto: «esito incerto». Dal registro chiedo la verifica: trova il
+messaggio tra gli inviati, e lo stato diventa «Inviata». Nel servizio finto c'è un messaggio solo.
+
+**Chiusura (9:20–10:00)**
+
+Tutto questo ha girato con un Gmail finto. Sul vero restano cinque assunzioni scritte: la prima è che Gmail conservi
+l'identificativo che gli diamo. C'è un ripiego, ma va provato.
+
+Per accenderlo devo fare cinque cose io: il permesso di invio a Google, un comando nel mio terminale, riavviare il
+worker, concedere il permesso ai due agenti, confermare il modello. Nessuna di queste la può fare l'assistente. Ed è
+giusto così. Ci vediamo alla prossima.

@@ -2,8 +2,6 @@
 
 Planned length: about 10 minutes.
 
-Status: being written. Outline and full script are written once the work is done.
-
 ## Goal
 
 By the end of the episode the system can send an email from the owner's mailbox, but only after their consent on the
@@ -90,3 +88,93 @@ and from the keyboard; do not touch the API, the worker or the database.
 Verification: typecheck, build and tests; in the browser the full round with the fake service: write, approve, see
 "sent"; one reminder; one blocked send; one uncertain outcome.
 ```
+
+## Outline
+
+| Time | What to show | Point to make |
+| --- | --- | --- |
+| 0:00–0:50 | The approvals page, empty for days | An engine with nothing to approve |
+| 0:50–2:20 | The three questions, two answers against advice | Deciding belongs to the owner, even when they pick the risk |
+| 2:20–3:50 | Prompt 1: two origins, one gate | Written by me or proposed by the system, it goes through the same point |
+| 3:50–5:20 | Never twice: the message identifier, the search among sent mail | A message not found is not a message not sent |
+| 5:20–6:30 | Reminders do not leave by themselves | My data today would lie to forty customers |
+| 6:30–8:20 | Prompt 2: I write, I approve, it leaves; the button that does not say "Send" | The words of the interface are part of safety |
+| 8:20–9:20 | A blocked send, an uncertain outcome cleared up | Hard cases are looked at before they happen |
+| 9:20–10:00 | What is not tested: real Gmail | Five written assumptions, to verify |
+
+## Full script
+
+**Opening (0:00–0:50)**
+
+Hi, welcome back. This is the approvals page. It has been empty since episode thirteen. The engine is there, with its
+tests: but no feature of the system has ever asked for my consent for something real. Today that changes: the system
+learns to send an email. And a sent email cannot be taken back.
+
+**Three questions (0:50–2:20)**
+
+Three decisions, as always. Where does an email come from? The assistant recommended one case only, the one written
+by me. I chose both: the emails I write and the payment reminders proposed by the system. Who can it write to? Only
+addresses I have in my records: here I followed the advice. A daily cap? It recommended twenty. I chose none.
+
+Two choices out of three go against the advice, and they are written that way in the decision log. That is not a flaw
+in the method: it is the method. The assistant says what is at risk, I decide.
+
+**One gate (2:20–3:50)**
+
+In the prompt the sentence that holds everything is this: an email is born in two ways, and in both it becomes a
+consent request with the exact recipient, subject and text.
+
+There are not two ways to send. There is one, and it goes through my yes. If I change a comma after approving, it is
+not the same email: it is a new request. And the recipient is checked twice: when the email is born and when it is
+about to leave.
+
+**Never twice (3:50–5:20)**
+
+The scary case is this: the system sends, and Gmail's answer gets lost. Did the email leave or not?
+
+The wrong answer is to retry. The right one: the system itself decides, beforehand, the message identifier. If the
+outcome is uncertain, it goes looking for that message among the sent ones. If it finds it, it left. If it does not
+find it, look closely: it does not conclude "it did not leave". It concludes "I don't know", and leaves the closing
+to me. Because a message the search does not find may simply be late.
+
+**Reminders do not leave by themselves (5:20–6:30)**
+
+I had asked for automatic reminders. The assistant pointed out something about my data: I have not recorded payments
+yet. For the system, nobody has ever paid me. An automatic reminder would have written to forty customers, including
+those in good standing.
+
+So I prepare the reminders myself, choosing customers from a list. No box ticked on opening. And when payments do
+not appear to be recorded, there is a warning at the top that cannot be missed, and the "select all" command
+disappears.
+
+No model writes the text: it is a template, in the old sense. I fill it in once, I confirm it, and the code puts in
+the name, invoices and amounts.
+
+**I write, I approve, it leaves (6:30–8:20)**
+
+I open a customer's record. "Write an email". I do not type the recipient: I pick it among that customer's
+addresses. I write.
+
+Look at the button: it does not say "Send". It says "Prepare for consent". And above it is written that the email
+does not leave now. It looks like a detail. It is safety: a button that says one thing and does another is the
+fastest way to send the wrong email.
+
+I land on the request: the exact text, and a note. The system does not assess the content; what I approve leaves
+with these words from my mailbox. I approve. A few seconds: "Sent".
+
+**The hard cases (8:20–9:20)**
+
+Two tests made on purpose. I change the customer's address after writing: the approved email does not leave, and
+the detail says why. The consent was not wasted.
+
+Then I make the fake service lose the answer: "uncertain outcome". From the ledger I ask for the check: it finds
+the message among the sent ones, and the status becomes "Sent". In the fake service there is one message only.
+
+**Closing (9:20–10:00)**
+
+All of this ran against a fake Gmail. On the real one five written assumptions remain: the first is that Gmail keeps
+the identifier we give it. There is a fallback, but it has to be tried.
+
+To switch it on I have to do five things myself: the send permission at Google, a command in my terminal, restart
+the worker, grant the permission to the two agents, confirm the template. The assistant can do none of these. And
+that is how it should be. See you next time.
