@@ -12,6 +12,7 @@ export * from './derived-deadlines.js';
 export * from './finance-dashboard.js';
 export * from './import-runs.js';
 export * from './mail-runs.js';
+export * from './outbound-emails.js';
 export { seedOwner, SYSTEM_AGENTS, type OwnerSeed, type OwnerSeedResult } from './seed.js';
 
 export interface DatabaseOptions {

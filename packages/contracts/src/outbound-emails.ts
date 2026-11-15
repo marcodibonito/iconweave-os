@@ -1,0 +1,496 @@
+import { z } from 'zod';
+import type { ApprovalEvaluation, ApprovalStatusValue } from './approvals.js';
+import { idSchema, listQueryShape } from './common.js';
+import type { FinanceDataQuality } from './finance.js';
+import type { LedgerStatus } from './governance.js';
+import { MAIL_RESOURCE } from './mail.js';
+
+// ---------------------------------------------------------------------------------------------------------------
+// Invio di email con il consenso del proprietario (puntata 21): il primo caso reale di azione L2.
+//
+// Una email in uscita nasce in due modi: scritta dal proprietario dalla scheda di un cliente, di un referente, di un
+// lead o di un fornitore (`manual`, agente `cmo`), oppure come sollecito di pagamento preparato dal proprietario da un
+// modello (`payment_reminder`, agente `cfo`). In entrambi i casi l'API crea la email e la richiesta di consenso L2
+// (`mail.message.send`) nella stessa transazione; parte solo dopo l'approvazione (`POST /approvals/{id}/decision`),
+// una volta sola, dal worker, tramite il Tool Gateway. Il contenuto non cambia mai: testo o destinatario diversi sono
+// una nuova email, una nuova azione logica e un nuovo consenso.
+//
+// Il testo è un dato (regola 11): l'API lo restituisce com'è e nessun contenuto cambia policy, capability o
+// comportamento. Un rifiuto commerciale a un cliente resta L3 (regola 2) ma il sistema non lo riconosce dal testo:
+// la responsabilità del contenuto resta di chi approva (`OUTBOUND_EMAIL_NOTES`).
+// ---------------------------------------------------------------------------------------------------------------
+
+/** Operazione del registro che invia (L2). */
+export const OUTBOUND_MAIL_OPERATION = 'mail.message.send';
+
+export const OUTBOUND_EMAIL_ORIGINS = ['manual', 'payment_reminder'] as const;
+export type OutboundEmailOrigin = (typeof OUTBOUND_EMAIL_ORIGINS)[number];
+
+/** Agente a nome del quale parte la email, per origine: ognuno ha bisogno della propria capability L2. */
+export const OUTBOUND_EMAIL_AGENT_KEYS: Readonly<Record<OutboundEmailOrigin, string>> = { manual: 'cmo', payment_reminder: 'cfo' };
+
+/** Il record dell'anagrafica a cui appartiene l'indirizzo del destinatario. */
+export const OUTBOUND_COUNTERPARTY_KINDS = ['client', 'client_contact', 'lead', 'supplier'] as const;
+export type OutboundCounterpartyKind = (typeof OUTBOUND_COUNTERPARTY_KINDS)[number];
+
+/** Tetti dichiarati (gli stessi di `@iconweave/core`, controllati da una prova). */
+export const OUTBOUND_EMAIL_LIMITS = { subjectChars: 250, bodyChars: 20_000, bodyLines: 1_000 } as const;
+
+/**
+ * Note da mostrare a chi approva, anche nella scheda della email: la responsabilità del contenuto resta sua.
+ */
+export const OUTBOUND_EMAIL_NOTES: readonly string[] = Object.freeze([
+  'Il sistema non legge né interpreta il testo: parte esattamente ciò che approvi, a un solo destinatario, come testo semplice.',
+  'Un rifiuto commerciale a un cliente è riservato al proprietario (L3): il sistema non sa riconoscerlo dal testo, quindi la responsabilità del contenuto resta di chi approva.',
+  'Approvata non vuol dire inviata: il worker la invia una volta sola e, se l’esito è incerto, non la rimanda ma la cerca tra gli inviati.',
+]);
+
+/** Payload dell'azione `mail.message.send`: la casella è l'alias del worker, un solo destinatario. */
+export interface OutboundMailPayload {
+  [key: string]: string | string[];
+  mailbox: string;
+  to: string[];
+  subject: string;
+  body: string;
+}
+
+export function outboundMailPayload(input: { to: string; subject: string; body: string }): OutboundMailPayload {
+  return { mailbox: MAIL_RESOURCE, to: [input.to], subject: input.subject, body: input.body };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Stato di una email in uscita: si ricava dal consenso e dalla riga del registro, non si salva
+// ---------------------------------------------------------------------------------------------------------------
+
+export const OUTBOUND_EMAIL_STATES = [
+  /** In attesa del consenso del proprietario. */
+  'awaiting_approval',
+  /** Il proprietario ha rifiutato: non parte. */
+  'rejected',
+  /** Consenso non usato entro 48 ore (anche se non è ancora segnato scaduto): non parte. */
+  'approval_expired',
+  /** Consenso revocato prima dell'invio: non parte. */
+  'approval_revoked',
+  /** Approvata, in coda per il worker: non ancora inviata. */
+  'approved_queued',
+  /** Approvata ma non partita: negata alla rivalutazione, fornitore non registrato o destinatario non più ammesso. */
+  'approved_not_sent',
+  /** Consenso usato, invio in corso. */
+  'sending',
+  /** Inviata: Gmail l'ha accettata (o la verifica l'ha trovata tra gli inviati). */
+  'sent',
+  /** Esito incerto chiuso a mano dal proprietario come inviata. */
+  'sent_manual',
+  /** Esito incerto: non si rimanda; si verifica tra gli inviati o si chiude a mano. */
+  'uncertain',
+  /** Non inviata per un errore certo (per esempio un limite di Gmail): non si riprova da sola. */
+  'failed',
+  /** Esito incerto chiuso a mano dal proprietario come non inviata. */
+  'not_sent_manual',
+  /** Prenotazione annullata prima dell'invio (per esempio arresto di emergenza al momento dell'invio). */
+  'cancelled',
+] as const;
+export type OutboundEmailStateCode = (typeof OUTBOUND_EMAIL_STATES)[number];
+
+export interface OutboundEmailStateInput {
+  approvalStatus: ApprovalStatusValue;
+  /** Consenso APPROVED ma oltre la scadenza (dall'API). */
+  expiredByTime: boolean;
+  ledgerStatus: LedgerStatus | null;
+  /** La riga del registro è stata chiusa a mano dal proprietario. */
+  ledgerManual: boolean;
+  /** Ultimo errore della riga del registro (codice del fornitore in testa), se c'è. */
+  ledgerError: string | null;
+  lastEvaluation: ApprovalEvaluation | null;
+  lastRequeuedAt: string | null;
+}
+
+export interface OutboundEmailState {
+  code: OutboundEmailStateCode;
+  /** Etichetta breve in italiano. */
+  label: string;
+  /** Stato finale: nulla cambierà più da solo (né dal worker). */
+  final: boolean;
+  /** Perché non è partita o non è chiara (codice di regola o del fornitore e testo), se c'è. */
+  reason: { code: string | null; text: string } | null;
+}
+
+const LABELS: Record<OutboundEmailStateCode, string> = {
+  awaiting_approval: 'In attesa del tuo consenso',
+  rejected: 'Rifiutata',
+  approval_expired: 'Consenso scaduto',
+  approval_revoked: 'Consenso revocato',
+  approved_queued: 'Approvata, in coda',
+  approved_not_sent: 'Approvata, non partita',
+  sending: 'In invio',
+  sent: 'Inviata',
+  sent_manual: 'Chiusa a mano come inviata',
+  uncertain: 'Esito incerto',
+  failed: 'Non inviata (errore)',
+  not_sent_manual: 'Chiusa a mano come non inviata',
+  cancelled: 'Annullata prima dell’invio',
+};
+
+const FINAL: ReadonlySet<OutboundEmailStateCode> = new Set([
+  'rejected',
+  'approval_expired',
+  'approval_revoked',
+  'sent',
+  'sent_manual',
+  'failed',
+  'not_sent_manual',
+  'cancelled',
+]);
+
+const state = (code: OutboundEmailStateCode, reason: OutboundEmailState['reason'] = null): OutboundEmailState => ({
+  code,
+  label: LABELS[code],
+  final: FINAL.has(code),
+  reason,
+});
+
+/** Codice del fornitore in testa all'errore del registro (`CODICE: messaggio`). */
+const errorCode = (text: string | null): string | null => /^([A-Z][A-Z0-9_]{0,59}): /.exec(text ?? '')?.[1] ?? null;
+
+/**
+ * Stato della email dai soli dati del consenso e della riga del registro collegati: una sola funzione per API e
+ * interfaccia. Approvata non vuol dire inviata; un esito incerto non è un invio e non si rimanda.
+ */
+export function outboundEmailState(input: OutboundEmailStateInput): OutboundEmailState {
+  switch (input.approvalStatus) {
+    case 'PENDING':
+      return state('awaiting_approval');
+    case 'REJECTED':
+      return state('rejected');
+    case 'EXPIRED':
+      return state('approval_expired');
+    case 'REVOKED':
+      return state('approval_revoked');
+    case 'APPROVED': {
+      if (input.expiredByTime) return state('approval_expired');
+      const evaluation = input.lastEvaluation;
+      const requeued =
+        input.lastRequeuedAt !== null && (evaluation === null || Date.parse(input.lastRequeuedAt) > Date.parse(evaluation.at));
+      if (evaluation && !requeued) {
+        if (evaluation.outcome === 'DENY') {
+          return state('approved_not_sent', { code: evaluation.ruleCode, text: 'Il Governor ha negato l’invio alla rivalutazione.' });
+        }
+        if (evaluation.providerNotRegistered) {
+          return state('approved_not_sent', {
+            code: 'PROVIDER_NOT_REGISTERED',
+            text: 'Il worker non ha il collegamento di invio (manca il consenso di Gmail per l’invio).',
+          });
+        }
+        if (evaluation.blockedBy) return state('approved_not_sent', { code: evaluation.blockedBy.code, text: evaluation.blockedBy.reason });
+      }
+      return state('approved_queued');
+    }
+    case 'CONSUMED':
+      switch (input.ledgerStatus) {
+        case null:
+        case 'PENDING':
+        case 'EXECUTING':
+          return state('sending');
+        case 'COMPLETED':
+          return state(input.ledgerManual ? 'sent_manual' : 'sent');
+        case 'UNKNOWN':
+        case 'RECONCILING':
+          return state('uncertain', { code: errorCode(input.ledgerError), text: input.ledgerError ?? 'Esito dell’invio non confermato.' });
+        case 'FAILED':
+          return input.ledgerManual
+            ? state('not_sent_manual')
+            : state('failed', { code: errorCode(input.ledgerError), text: input.ledgerError ?? 'Errore certo: la email non è partita.' });
+        case 'CANCELLED':
+          return state('cancelled', { code: null, text: input.ledgerError ?? 'Prenotazione annullata prima dell’invio.' });
+      }
+  }
+}
+
+/** Filtro dell'elenco per gruppi di stato (lo stato preciso è nella risposta). */
+export const OUTBOUND_EMAIL_STATE_FILTERS = ['awaiting_approval', 'approved', 'sent', 'uncertain', 'not_sent'] as const;
+export type OutboundEmailStateFilter = (typeof OUTBOUND_EMAIL_STATE_FILTERS)[number];
+
+// ---------------------------------------------------------------------------------------------------------------
+// Richieste
+// ---------------------------------------------------------------------------------------------------------------
+
+/**
+ * Nuova email scritta dal proprietario. `to` deve essere l'indirizzo del record indicato (confronto in minuscolo,
+ * senza spazi). Oggetto e testo si controllano con le regole di `@iconweave/core` (422 con `field`).
+ */
+export const outboundEmailCreateSchema = z.strictObject({
+  counterpartyKind: z.enum(OUTBOUND_COUNTERPARTY_KINDS, 'Controparte non valida: client, client_contact, lead o supplier'),
+  counterpartyId: idSchema,
+  to: z.string().trim().min(1, 'Indica il destinatario').max(320, 'Indirizzo troppo lungo'),
+  subject: z.string().max(OUTBOUND_EMAIL_LIMITS.subjectChars * 4, 'Oggetto troppo lungo'),
+  body: z.string().max(OUTBOUND_EMAIL_LIMITS.bodyChars * 2, 'Testo troppo lungo'),
+});
+export type OutboundEmailCreate = z.output<typeof outboundEmailCreateSchema>;
+export type OutboundEmailCreateInput = z.input<typeof outboundEmailCreateSchema>;
+
+export const outboundEmailListQuerySchema = z.strictObject({
+  limit: listQueryShape.limit,
+  offset: listQueryShape.offset,
+  origin: z.enum(OUTBOUND_EMAIL_ORIGINS, 'Origine non valida: manual o payment_reminder').optional(),
+  state: z.enum(OUTBOUND_EMAIL_STATE_FILTERS, 'Stato non valido').optional(),
+  clientId: idSchema.optional(),
+  contactId: idSchema.optional(),
+  leadId: idSchema.optional(),
+  supplierId: idSchema.optional(),
+});
+export type OutboundEmailListQuery = z.output<typeof outboundEmailListQuerySchema>;
+
+/** Indirizzi ammessi di una controparte: esattamente uno tra cliente (con i suoi referenti), lead, fornitore. */
+export const outboundRecipientsQuerySchema = z
+  .strictObject({ clientId: idSchema.optional(), leadId: idSchema.optional(), supplierId: idSchema.optional() })
+  .refine((value) => [value.clientId, value.leadId, value.supplierId].filter(Boolean).length === 1, {
+    message: 'Indica esattamente uno tra clientId, leadId e supplierId',
+  });
+export type OutboundRecipientsQuery = z.output<typeof outboundRecipientsQuerySchema>;
+
+export const paymentReminderPreviewSchema = z.strictObject({ clientId: idSchema });
+export type PaymentReminderPreviewRequest = z.output<typeof paymentReminderPreviewSchema>;
+
+/** Preparazione dei solleciti per i clienti scelti: un sollecito (e un consenso) per cliente. */
+export const paymentReminderPrepareSchema = z.strictObject({
+  clientIds: z
+    .array(idSchema)
+    .min(1, 'Scegli almeno un cliente')
+    .max(100, 'Al massimo 100 clienti per volta')
+    .refine((items) => new Set(items).size === items.length, 'Clienti ripetuti'),
+});
+export type PaymentReminderPrepareRequest = z.output<typeof paymentReminderPrepareSchema>;
+
+const templateVersionSchema = z.number().int('Versione non valida').min(0, 'Versione non valida');
+
+/** Nuova versione del modello: sulla versione letta (compare-and-set; 0 se non ne esiste ancora una). */
+export const reminderTemplateUpdateSchema = z.strictObject({
+  expectedVersion: templateVersionSchema,
+  subject: z.string().max(OUTBOUND_EMAIL_LIMITS.subjectChars * 4, 'Oggetto troppo lungo'),
+  body: z.string().max(OUTBOUND_EMAIL_LIMITS.bodyChars * 2, 'Testo troppo lungo'),
+});
+export type ReminderTemplateUpdate = z.output<typeof reminderTemplateUpdateSchema>;
+
+/** Conferma dell'ultima versione (0: conferma e salva il modello predefinito proposto). */
+export const reminderTemplateConfirmSchema = z.strictObject({ expectedVersion: templateVersionSchema });
+export type ReminderTemplateConfirm = z.output<typeof reminderTemplateConfirmSchema>;
+
+// ---------------------------------------------------------------------------------------------------------------
+// Risposte
+// ---------------------------------------------------------------------------------------------------------------
+
+export interface OutboundCounterparty {
+  kind: OutboundCounterpartyKind;
+  id: string;
+  /** Cliente del referente (o il cliente stesso), null per lead e fornitori. */
+  clientId: string | null;
+  /** Nome come in anagrafica ora (cliente, referente, lead, fornitore). */
+  name: string;
+}
+
+export interface OutboundReminderSummary {
+  templateVersion: number;
+  /** Totale scaduto delle rate elencate, decimale esatto in euro. */
+  totalAmount: string;
+  currency: 'EUR';
+  invoiceCount: number;
+  installmentCount: number;
+}
+
+export interface OutboundEmailResponse {
+  id: string;
+  origin: OutboundEmailOrigin;
+  agentKey: string;
+  counterparty: OutboundCounterparty;
+  /** Destinatario esatto (minuscolo), come nel consenso. */
+  to: string;
+  subject: string;
+  createdAt: string;
+  createdBy: string;
+  logicalActionId: string;
+  approvalId: string;
+  payloadHash: string;
+  approvalStatus: ApprovalStatusValue;
+  approvalExpiresAt: string | null;
+  ledgerId: string | null;
+  ledgerStatus: LedgerStatus | null;
+  /** Identificativo del messaggio presso Gmail (dalla risposta dell'invio o dalla verifica), se noto. */
+  remoteMessageId: string | null;
+  /** Stato calcolato con `outboundEmailState`. */
+  state: OutboundEmailState;
+  reminder: OutboundReminderSummary | null;
+}
+
+export interface OutboundReminderItemResponse {
+  position: number;
+  invoiceId: string;
+  invoiceNumber: string;
+  issueDate: string;
+  installmentId: string;
+  dueDate: string;
+  /** Residuo della rata al momento del sollecito (decimale esatto). */
+  amount: string;
+  daysOverdue: number;
+}
+
+export interface OutboundEmailDetailResponse extends OutboundEmailResponse {
+  /** Testo esatto, come testo semplice: un dato da mostrare, mai da interpretare. */
+  body: string;
+  items: OutboundReminderItemResponse[];
+  notes: readonly string[];
+}
+
+export interface OutboundEmailCreateResponse {
+  email: OutboundEmailDetailResponse;
+  approvalId: string;
+}
+
+export interface OutboundRecipientOption {
+  counterpartyKind: OutboundCounterpartyKind;
+  counterpartyId: string;
+  clientId: string | null;
+  /** Nome del record (e ruolo del referente, se c'è). */
+  label: string;
+  isPrimaryContact: boolean;
+  address: string;
+}
+
+export interface OutboundRecipientsResponse {
+  /** Indirizzi validi del record scelto (per un cliente: il suo e quelli dei referenti). */
+  options: OutboundRecipientOption[];
+  /** Record senza un indirizzo valido: a loro non si scrive. */
+  withoutAddress: Array<{ counterpartyKind: OutboundCounterpartyKind; counterpartyId: string; label: string }>;
+}
+
+export interface PaymentReminderRecipient {
+  address: string;
+  source: 'client' | 'primary_contact';
+  contactId: string | null;
+}
+
+export interface PaymentReminderCandidate {
+  clientId: string;
+  clientName: string;
+  /** Totale delle rate valide scadute di fatture emesse in euro (note di credito escluse), decimale esatto. */
+  overdueTotal: string;
+  currency: 'EUR';
+  invoiceCount: number;
+  installmentCount: number;
+  oldestDueDate: string;
+  maxDaysOverdue: number;
+  recipient: PaymentReminderRecipient | null;
+  /** Si può preparare adesso. */
+  remindable: boolean;
+  /** Perché no: nessun indirizzo, oppure un sollecito già in attesa di consenso. */
+  notRemindableReason: 'NO_ADDRESS' | 'PENDING_REMINDER' | null;
+  pendingReminder: { id: string; approvalId: string; createdAt: string } | null;
+  /** Ultimo sollecito inviato (stato `sent`/`sent_manual`), con la data dell'invio registrato. */
+  lastSentReminder: { id: string; sentAt: string } | null;
+  /** Vero se l'ultimo invio è entro `PAYMENT_REMINDER_RECENT_DAYS`. */
+  sentRecently: boolean;
+}
+
+/** Un sollecito inviato da meno di questi giorni si segnala nell'elenco (non blocca). */
+export const PAYMENT_REMINDER_RECENT_DAYS = 14;
+
+export interface SendPermission {
+  origin: OutboundEmailOrigin;
+  agentKey: string;
+  /** Vero se il Governor chiederebbe il consenso (capability presente): senza, l'email non nasce. */
+  allowed: boolean;
+  ruleCode: string;
+  reason: string;
+}
+
+export interface PaymentReminderCandidatesResponse {
+  /** Oggi a Roma. */
+  today: string;
+  items: PaymentReminderCandidate[];
+  /** `PAYMENTS_NOT_RECORDED` come nel cruscotto: i solleciti si possono preparare, ma la scelta è del proprietario. */
+  dataQuality: FinanceDataQuality[];
+  /** Versione del modello in uso (l'ultima confermata), null se nessuna: i solleciti non si possono preparare. */
+  templateVersion: number | null;
+  permission: SendPermission;
+  /**
+   * Rate scadute escluse dai solleciti, solo contate: in altre valute, oppure di documenti non più presenti in Fatture
+   * in Cloud (il cruscotto li conta; un sollecito no, finché il documento non torna).
+   */
+  excluded: { otherCurrencyInstallments: number; missingDocumentInstallments: number };
+}
+
+export interface PaymentReminderPreviewResponse {
+  clientId: string;
+  clientName: string;
+  recipient: PaymentReminderRecipient | null;
+  subject: string;
+  body: string;
+  items: Omit<OutboundReminderItemResponse, 'position'>[];
+  totalAmount: string;
+  /** Versione usata; null se è il modello predefinito non ancora salvato. */
+  templateVersion: number | null;
+  /** Vero se è il modello in uso (confermato): falso ⇒ anteprima di una versione non confermata, non preparabile. */
+  templateConfirmed: boolean;
+}
+
+export const PAYMENT_REMINDER_OUTCOMES = [
+  'created',
+  'pending_exists',
+  'nothing_overdue',
+  'no_address',
+  'denied',
+  'content_invalid',
+  'not_found',
+] as const;
+export type PaymentReminderOutcome = (typeof PAYMENT_REMINDER_OUTCOMES)[number];
+
+export interface PaymentReminderPrepareResponse {
+  results: Array<{
+    clientId: string;
+    outcome: PaymentReminderOutcome;
+    message: string;
+    /** Regola del Governor, se negato. */
+    ruleCode: string | null;
+    email: OutboundEmailResponse | null;
+  }>;
+}
+
+export interface ReminderTemplateVersionResponse {
+  version: number;
+  subject: string;
+  body: string;
+  createdAt: string;
+  createdBy: string;
+  confirmedAt: string | null;
+  confirmedBy: string | null;
+}
+
+export interface ReminderTemplateResponse {
+  kind: 'payment_reminder';
+  fields: Array<{ name: string; placeholder: string; description: string; multilineOnly: boolean }>;
+  /** Ultima versione salvata (null se nessuna). */
+  latest: ReminderTemplateVersionResponse | null;
+  /** Versione in uso dai solleciti: l'ultima confermata (null se nessuna). */
+  inUse: ReminderTemplateVersionResponse | null;
+  /** Modello predefinito proposto (non salvato finché non lo confermi o lo modifichi). */
+  proposedDefault: { subject: string; body: string };
+}
+
+export interface MailSendConnectionResponse {
+  resource: string;
+  operationType: string;
+  /**
+   * Il worker ha il collegamento di invio? Ricavato da ciò che ha registrato: `no` se l'ultima email approvata è
+   * finita «fornitore non registrato», `yes` se dopo un invio è stato tentato, `unknown` finché nessuna email approvata
+   * ha raggiunto il worker. L'API non conosce le credenziali.
+   */
+  configured: 'yes' | 'no' | 'unknown';
+  configuredAt: string | null;
+  senders: SendPermission[];
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Utilità condivise
+// ---------------------------------------------------------------------------------------------------------------
+
+/** Identificativo dell'azione logica di una email: uno per email, mai riusato. */
+export const outboundLogicalActionId = (emailId: string): string => `mail:send:${emailId}`;

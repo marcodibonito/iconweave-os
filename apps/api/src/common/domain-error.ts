@@ -12,6 +12,14 @@ export type DomainErrorCode =
   | 'STATE_CONFLICT'
   | 'PROPOSAL_STATUS_RESERVED'
   | 'SUPPLIER_KIND_IN_USE'
+  // invio di email
+  | 'OUTBOUND_EMAIL_DENIED'
+  | 'RECIPIENT_NOT_ALLOWED'
+  | 'REMINDER_PENDING'
+  | 'NOTHING_OVERDUE'
+  | 'TEMPLATE_NOT_CONFIRMED'
+  | 'TEMPLATE_INVALID'
+  | 'TEMPLATE_VERSION_CONFLICT'
   | CommissionRuleCode;
 
 const statusByCode: Record<DomainErrorCode, number> = {
@@ -23,6 +31,17 @@ const statusByCode: Record<DomainErrorCode, number> = {
   PROPOSAL_STATUS_RESERVED: 422,
   // l'agente di vendita ha ancora accordi, provvigioni, pagamenti o trattative: non torna fornitore
   SUPPLIER_KIND_IN_USE: 409,
+  // il Governor nega l'invio (per esempio capability mancante): nessuna email, nessuna richiesta di consenso
+  OUTBOUND_EMAIL_DENIED: 422,
+  // destinatario che non è l'indirizzo del record in anagrafica
+  RECIPIENT_NOT_ALLOWED: 422,
+  // il cliente ha già un sollecito in attesa di consenso
+  REMINDER_PENDING: 409,
+  NOTHING_OVERDUE: 422,
+  // nessuna versione confermata del modello del sollecito
+  TEMPLATE_NOT_CONFIRMED: 409,
+  TEMPLATE_INVALID: 422,
+  TEMPLATE_VERSION_CONFLICT: 409,
   AMOUNT_INVALID: 422,
   RATE_INVALID: 422,
   MEASURE_INVALID: 422,
@@ -49,6 +68,8 @@ export class DomainError extends Error {
     readonly field?: string,
     /** Conteggi che spiegano il rifiuto (`ErrorResponse.counts`), se ci sono. */
     readonly counts?: Readonly<Record<string, number>>,
+    /** Regola del Governor che ha negato (`ErrorResponse.ruleCode`), se c'è. */
+    readonly ruleCode?: string,
   ) {
     super(message);
     this.name = 'DomainError';

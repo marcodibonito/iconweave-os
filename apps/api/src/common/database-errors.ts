@@ -54,6 +54,14 @@ const uniqueConstraints: Record<string, { field: string; message: string }> = {
     field: 'reversals',
     message: 'La riga è già stornata da questo esame.',
   },
+  outbound_emails_pending_reminder_uq: {
+    field: 'clientIds',
+    message: 'Il cliente ha già un sollecito in attesa del tuo consenso.',
+  },
+  email_templates_version_uq: {
+    field: 'expectedVersion',
+    message: 'Il modello è stato appena modificato: ricarica e riprova.',
+  },
   proposals_opportunity_id_version_key: {
     field: 'version',
     message: 'Un\'altra versione dell\'offerta è stata appena creata: riprova.',

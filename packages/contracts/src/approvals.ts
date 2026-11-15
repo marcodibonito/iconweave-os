@@ -112,6 +112,12 @@ export interface ApprovalEvaluation {
   ruleCode: string | null;
   at: string;
   providerNotRegistered: boolean;
+  /**
+   * Consentita dal Governor ma fermata da un controllo del dominio prima della prenotazione (per esempio il destinatario
+   * di una email non più in anagrafica): codice e motivo registrati dal Gateway. Il consenso non è stato consumato.
+   * Assente o null se non è successo.
+   */
+  blockedBy?: { code: string; reason: string } | null;
 }
 
 export interface ApprovalDetailResponse extends ApprovalResponse {

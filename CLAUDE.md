@@ -111,7 +111,7 @@ espone `approvalId`. Approvare accoda e non esegue. Mancano Telegram, `POST /act
 Interfaccia delle approvazioni: voce «Approvazioni» nel gruppo Giornata (numero delle richieste in attesa da
 `/approvals/summary`), `/approvazioni` (senza filtro: in attesa in cima, poi i consensi dati e non ancora usati, una
 lettura per stato, poi tutte le richieste a pagine dalla più recente; filtro per stato; per ognuna agente, operazione
-in parole, risorsa, costo massimo, data, stato e scadenza; pagina vuota onesta: oggi nessuna funzione produce azioni
+in parole, risorsa, costo massimo, data, stato e scadenza; pagina vuota onesta: oggi solo l'invio di email produce azioni
 L2) e `/approvazioni/{id}` (contenuto esatto campo per campo, anche annidato, e in JSON, sempre come testo semplice;
 impronta intera copiabile, livello, versione della policy, destinatari, costo massimo; storia in parole; riga del
 registro con rimando a `/impostazioni/registro/{id}`). «Approva» (nota facoltativa) e «Rifiuta» (motivo obbligatorio,
@@ -161,7 +161,7 @@ storia e prova solo come testo semplice (provato con markup e indirizzi), aggior
 è in coda; nel registro le azioni incerte evidenziate (da oltre 24 ore in rosso, con da quando, ultima verifica e che
 cosa si può fare); numero delle azioni incerte sull'icona di Impostazioni, nel riepilogo di `/impostazioni` e nella
 voce «Azioni da chiarire» di «Da guardare» in Home. Etichette in `apps/web/src/lib/reconciliation-labels.ts`, moduli in
-`reconciliation-forms.ts`. Oggi solo il calendario sa verificare un esito.
+`reconciliation-forms.ts`. Oggi sanno verificare un esito il calendario e l'invio di email.
 `/impostazioni` è la pagina di governo, in cinque sottopagine: arresto di emergenza con motivo e conferma, stato onesto
 di ciò che manca (`/impostazioni`), agenti e permessi con concessione, sospensione, riattivazione e revoca su
 `expectedVersion` (`/agenti`), storia della policy (`/policy`), audit con filtri e regole del Governor in parole
@@ -260,7 +260,7 @@ Posta in sola lettura (passo 7; provata sulla casella vera il 14/11/2026: lettur
 ancora osservato; l'elenco con corpo vuoto è una pagina senza messaggi, gli scarti si contano per motivo nell'avviso
 `IGNORED_BY_REASON`):
 `GmailProvider` in `packages/integrations/src/gmail/` esegue solo `mail.messages.list` e `mail.attachment.get` (L0,
-lettura; `mail.message.send` resta nel registro e non è realizzato): app OAuth interna, una casella, `gmail.readonly`,
+lettura; l'invio `mail.message.send` è un fornitore a parte, più sotto): app OAuth interna, una casella, `gmail.readonly`,
 rinnovo del token in memoria, verifica della casella col profilo, conto delle unità con attesa, timeout, solo i campi
 usati (`fields`, intestazioni scelte; il corpo mai). Nel payload la casella è l'alias `mail:casella-configurata`;
 `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, `GMAIL_REFRESH_TOKEN`, `GMAIL_MAILBOX` li legge solo il worker. Due letture
@@ -413,8 +413,59 @@ raggiungibile: i dati non sono disponibili in questo momento» con una riga che 
 dettagli e senza ritorno a `/login` (la sessione resta); la causa la annotano le letture nella richiesta
 (`lib/unavailable-cause.ts`, `cache` di React) e la legge `ServiceUnavailable`; i moduli la mostrano in cima e
 conservano ciò che è stato scritto. Il worker non è cambiato.
-Prove: 1227 senza database (core 165, governor 87, contratti 103, integrations 76, API 106, worker 24, interfaccia 666),
-744 su PostgreSQL reale (database 235, integrations 85, API 319, worker 105). Tutto il resto indicato qui
+Invio di email con il consenso del proprietario (15/11/2026, prima azione L2 reale; codice pronto, mai provato sulla
+casella vera; interfaccia non ancora fatta): due origini, `manual` (agente `cmo`, dalla scheda di cliente, referente,
+lead o fornitore) e `payment_reminder` (agente `cfo`, sollecito dal modello); ognuna crea nella stessa transazione la
+email e la richiesta di consenso L2 `mail.message.send` sul destinatario, l'oggetto e il testo esatti
+(`proposeApprovalAction` del Gateway, dentro la transazione del chiamante); parte dopo l'approvazione, una volta sola,
+dal lavoro `approval-execution`. Testo o destinatario diversi ⇒ nuova email, nuova azione logica `mail:send:<id>` e
+nuovo consenso. Capability L2 per agente sulla risorsa `mail:casella-configurata`, non concessa: senza, la email non
+nasce (422 `OUTBOUND_EMAIL_DENIED` con `ruleCode`). Destinatari: solo un indirizzo già in anagrafica (email di cliente,
+referente, lead o fornitore indicato, confronto in minuscolo e senza spazi), controllato alla creazione (422
+`RECIPIENT_NOT_ALLOWED`, `field: 'to'`) e di nuovo prima dell'invio; uno solo, niente cc, bcc, allegati o HTML, testo
+semplice UTF-8, oggetto su una riga fino a 250 caratteri, testo fino a 20000 caratteri e 1000 righe
+(`packages/core/src/outbound-mail-rules.ts`). Il testo è un dato: un rifiuto commerciale resta L3 ma non si riconosce dal
+testo (`OUTBOUND_EMAIL_NOTES`). Stato della email mai salvato: `outboundEmailState` in
+`packages/contracts/src/outbound-emails.ts`, unica funzione pura dal consenso e dalla riga del registro (`awaiting_approval`,
+`rejected`, `approval_expired`, `approval_revoked`, `approved_queued`, `approved_not_sent`, `sending`, `sent`,
+`sent_manual`, `uncertain`, `failed`, `not_sent_manual`, `cancelled`). Solleciti: candidati dalle rate valide scadute
+(il giorno della scadenza non è scaduto) di fatture emesse in euro, note di credito, altre valute e documenti non più
+presenti esclusi (gli ultimi due contati), con totale esatto, fatture, rate, rata più vecchia, indirizzo (email del
+cliente, altrimenti del referente principale) o il motivo, sollecito in attesa o inviato di recente, avviso
+`PAYMENTS_NOT_RECORDED` come nel cruscotto; un sollecito per cliente, 409 `REMINDER_PENDING` se uno è in attesa.
+Modello nel database per azienda, a versioni, con campi `{{cliente}}`, `{{fatture}}`, `{{totale_scaduto}}`,
+`{{data_oggi}}`, `{{azienda}}` sostituiti in modo deterministico (nessun testo scritto da un LLM); campo sconosciuto ⇒
+422 `TEMPLATE_INVALID` alla modifica; predefinito sobrio in italiano; nessun sollecito finché una versione non è
+confermata (409 `TEMPLATE_NOT_CONFIRMED`). `GmailSendProvider` in `packages/integrations/src/gmail/send-provider.ts`:
+permesso Google distinto (`gmail.send`, token `GMAIL_SEND_REFRESH_TOKEN`, le altre GMAIL_* condivise, solo il worker),
+messaggio RFC 5322 composto in `gmail/message.ts` (Message-ID deterministico dalla chiave di idempotenza, intestazione
+`X-Iconweave-Action`, oggetto in parole codificate B, corpo base64), `users.messages.send` con `raw`; 429 o quota ⇒
+FAILED `RATE_LIMITED` con l'attesa, nessun nuovo tentativo; 5xx, rete, attesa o risposta illeggibile ⇒ UNKNOWN, mai un
+reinvio. Verifica con il token della lettura: `rfc822msgid:` più l'etichetta SENT, poi, se Gmail ha cambiato il
+Message-ID, i messaggi inviati allo stesso destinatario con l'intestazione dell'azione; trovato ⇒ `found`, non trovato ⇒
+`inconclusive` (mai `absent`), senza lettura della stessa casella ⇒ `unsupported`. Nessun tetto giornaliero dal sistema.
+Il Tool Gateway accetta `preconditions` per operazione, lette nella transazione della prenotazione (fallita ⇒ `BLOCKED`,
+audit `action_result` `PRECONDITION_FAILED` con codice e motivo, consenso non consumato) e di nuovo al reclamo (⇒
+`CANCELLED` senza effetto): per l'invio `checkOutboundEmailSend` in `packages/database/src/outbound-emails.ts`
+(email esistente e uguale al consenso, destinatario ancora in anagrafica, rate di un sollecito ancora da pagare). La
+migrazione 0016 aggiunge `email_templates`, `outbound_emails` e `outbound_email_items` (36 tabelle): modello a versioni
+immutabile con una sola conferma, email e righe immutabili e mai cancellate, inserimento ammesso solo con il consenso in
+attesa della stessa azione, agente, impronta e payload, destinatario uguale all'indirizzo del record, modello confermato,
+un solo sollecito in attesa per cliente (cliente bloccato `for update`), righe solo di rate non pagate di fatture
+emesse in euro dello stesso cliente, conteggio e totale verificati a fine transazione; più due unicità composte su
+`client_contacts` e `invoice_payments` per le chiavi esterne. API (sotto `OwnerSessionGuard`, azienda dalla sessione,
+altra azienda ⇒ 404 o 422 sul riferimento): `POST /outbound-emails`, `GET /outbound-emails` (filtri `origin`, `state`
+per gruppi `awaiting_approval|approved|sent|uncertain|not_sent`, `clientId`, `contactId`, `leadId`, `supplierId`),
+`GET /outbound-emails/recipients?clientId=|leadId=|supplierId=`, `GET /outbound-emails/{id}`,
+`GET /payment-reminders/candidates`, `POST /payment-reminders/preview`, `POST /payment-reminders` (`{clientIds}`, esito
+per cliente), `GET|PUT /mail/templates/payment-reminder`, `POST /mail/templates/payment-reminder/confirm`,
+`GET /mail/send-connection`; la decisione resta `POST /approvals/{id}/decision`; `lastEvaluation` delle approvazioni
+porta `blockedBy`, `ErrorResponse` può portare `ruleCode`. Worker: registra il fornitore d'invio solo con
+`GMAIL_SEND_REFRESH_TOKEN` e le GMAIL_* condivise (`apps/worker/src/mail/send.ts`, riga di log all'avvio), con le
+condizioni del dominio nel Gateway; verifica con la coda `ledger-verification`. `pnpm mail:send-setup` fa il consenso
+del solo invio (loopback 127.0.0.1, PKCE) e verifica che la casella sia GMAIL_MAILBOX.
+Prove: 1271 senza database (core 177, governor 87, contratti 110, integrations 94, API 106, worker 31, interfaccia 666),
+805 su PostgreSQL reale (database 256, integrations 98, API 338, worker 113). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.
@@ -540,12 +591,14 @@ pnpm owner:setup         # genera token e segreto TOTP se mancano, li scrive in 
 pnpm dev:api             # API NestJS, porta API_PORT (predefinita 3001) → GET /api/v1/health
 pnpm mail:setup          # consenso OAuth della casella (sola lettura): scrive GMAIL_REFRESH_TOKEN in .env (600) senza
                          # mostrarlo; da eseguire solo nel proprio terminale, dopo aver creato l'app (vedi .env.example)
+pnpm mail:send-setup     # consenso OAuth del solo invio (gmail.send) per la casella GMAIL_MAILBOX: scrive
+                         # GMAIL_SEND_REFRESH_TOKEN in .env (600) senza mostrarlo; solo nel proprio terminale
 pnpm calendar:setup      # consenso OAuth del calendario (solo calendar.app.created): crea il calendario dedicato se
                          # GCAL_CALENDAR_ID manca, scrive GCAL_REFRESH_TOKEN e GCAL_CALENDAR_ID in .env (600) senza
                          # mostrarli; da eseguire solo nel proprio terminale (vedi .env.example)
 pnpm dev:worker          # worker senza server HTTP: code pg-boss di importazioni, posta e calendario, pianificazioni
                          # giornaliere; Fatture in Cloud solo con FIC_ACCESS_TOKEN e FIC_COMPANY_ID, posta solo con le
-                         # GMAIL_*, calendario solo con le GCAL_*
+                         # GMAIL_*, invio di email solo con GMAIL_SEND_REFRESH_TOKEN, calendario solo con le GCAL_*
 pnpm dev:web             # interfaccia Next.js, porta PORT (predefinita 3000) → /login
 pnpm build               # compila pacchetti e applicazioni (prima i pacchetti, in ordine di dipendenza)
 pnpm typecheck           # compila i pacchetti, poi controlla i tipi

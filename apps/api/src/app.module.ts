@@ -17,6 +17,7 @@ import { LeadsModule } from './leads/leads.module.js';
 import { MailModule } from './mail/mail.module.js';
 import { MeController } from './me/me.controller.js';
 import { OpportunitiesModule } from './opportunities/opportunities.module.js';
+import { OutboundEmailsModule } from './outbound-emails/outbound-emails.module.js';
 import { SubscriptionsModule } from './subscriptions/subscriptions.module.js';
 import { SuppliersModule } from './suppliers/suppliers.module.js';
 import { TaxPaymentsModule } from './tax-payments/tax-payments.module.js';
@@ -42,6 +43,7 @@ export class AppModule {
         ApprovalsModule,
         ImportsModule,
         MailModule,
+        OutboundEmailsModule,
         CalendarModule,
         InvoicesModule,
         CommissionsModule,

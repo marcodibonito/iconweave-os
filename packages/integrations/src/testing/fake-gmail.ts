@@ -1,10 +1,16 @@
 import { GMAIL_READONLY_SCOPE } from '../gmail/provider.js';
+import { GMAIL_SEND_SCOPE } from '../gmail/send-provider.js';
 
 // Gmail finto, per le prove: risponde come descrive la documentazione (API v1) al rinnovo del token
 // (`POST https://oauth2.googleapis.com/token`), al profilo, all'elenco dei messaggi (`labelIds`, `q` con
 // `after:`/`before:` in secondi, `maxResults`, `pageToken`), al messaggio (`format=metadata` con `metadataHeaders`,
 // `format=full`) e all'allegato (`data` in base64url). Si usa come `fetch` iniettata: nessuna rete. Rifiuta le
 // ricerche che non conosce e ogni metodo diverso da GET verso Gmail, così una deriva del fornitore si vede subito.
+// Invio (solo con `sendRefreshToken`): `POST …/messages/send` con `{ raw }` in base64url, accettato solo con il token
+// del permesso gmail.send (che a sua volta non legge nulla); il messaggio finisce in «Posta inviata» (`sent`, etichetta
+// SENT), ritrovabile con `labelIds=SENT` e `q=rfc822msgid:<id>` o `q=to:<indirizzo>`. Per le prove degli esiti incerti:
+// `{ kind: 'lost' }` esegue l'invio e poi perde la risposta (rete, attesa infinita, 500 o corpo illeggibile);
+// `replaceMessageId` simula Gmail che sostituisce il Message-ID (l'originale in `X-Google-Original-Message-ID`).
 
 export interface FakeMailAttachment {
   filename: string;
@@ -32,7 +38,7 @@ export interface FakeMailMessage {
   attachments?: FakeMailAttachment[];
 }
 
-export type FakeGmailEndpoint = 'token' | 'profile' | 'list' | 'get' | 'attachment' | 'other';
+export type FakeGmailEndpoint = 'token' | 'profile' | 'list' | 'get' | 'attachment' | 'send' | 'other';
 
 export type FakeGmailBehaviour = { on?: FakeGmailEndpoint } & (
   | { kind: 'status'; status: number; retryAfter?: string; body?: unknown }
@@ -41,7 +47,23 @@ export type FakeGmailBehaviour = { on?: FakeGmailEndpoint } & (
   | { kind: 'network' }
   | { kind: 'hang' }
   | { kind: 'before'; before: () => void }
+  /** L'effetto avviene (per `send`: il messaggio è in Posta inviata), poi la risposta si perde. */
+  | { kind: 'lost'; after: 'network' | 'hang' | 'server_error' | 'garbage' }
 );
+
+/** Messaggio inviato, come lo conserva Gmail. */
+export interface FakeSentMessage {
+  id: string;
+  threadId: string;
+  sentAt: string;
+  labelIds: string[];
+  /** Messaggio RFC 5322 decodificato da `raw`. */
+  raw: string;
+  /** Intestazioni (nome in minuscolo → valore, ripiegature unite) come le restituirebbe Gmail. */
+  headers: Record<string, string>;
+  /** Nomi delle intestazioni nell'ordine del messaggio, come scritte. */
+  headerNames: string[];
+}
 
 export interface FakeGmailRequest {
   endpoint: FakeGmailEndpoint;
@@ -57,6 +79,17 @@ export interface FakeGmailCredentials {
   clientSecret: string;
   refreshToken: string;
   mailbox: string;
+  /** Token di aggiornamento del consenso d'invio (gmail.send); senza, nessun invio è possibile. */
+  sendRefreshToken?: string;
+}
+
+/** Permessi che Google restituisce per il consenso d'invio chiesto da `pnpm mail:send-setup`. */
+export const FAKE_SEND_SCOPE = `openid https://www.googleapis.com/auth/userinfo.email ${GMAIL_SEND_SCOPE}`;
+
+/** id_token finto (firma assente): il fornitore ne legge solo il campo `email`. */
+export function fakeIdToken(email: string): string {
+  const part = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
+  return `${part({ alg: 'RS256', typ: 'JWT' })}.${part({ iss: 'https://accounts.google.com', email, email_verified: true })}.firma-finta`;
 }
 
 const json = (status: number, body: unknown, headers: Record<string, string> = {}) =>
@@ -81,8 +114,17 @@ export class FakeGmail {
    * `fields` esclude tutto ciò che c'è da restituire. Comportamento non verificato sul servizio vero.
    */
   emptyListBody = false;
+  /** Permessi restituiti dal rinnovo del token d'invio. */
+  sendScope = FAKE_SEND_SCOPE;
+  /** Casella nell'id_token del consenso d'invio; null: nessun id_token. */
+  sendIdentity: string | null;
+  /** Vero: Gmail sostituisce il Message-ID dell'invio (l'originale resta in `X-Google-Original-Message-ID`). */
+  replaceMessageId = false;
+  /** Messaggi in Posta inviata. */
+  readonly sent: FakeSentMessage[] = [];
   private readonly queue: FakeGmailBehaviour[] = [];
   private readonly tokens = new Set<string>();
+  private readonly sendTokens = new Set<string>();
   private issued = 0;
 
   constructor(
@@ -91,6 +133,7 @@ export class FakeGmail {
     readonly tokenUrl = 'https://oauth2.googleapis.com/token',
   ) {
     this.profileAddress = credentials.mailbox;
+    this.sendIdentity = credentials.mailbox;
   }
 
   /** Comportamenti delle prossime richieste (per `on`, l'endpoint a cui si applicano); finiti, risponde normalmente. */
@@ -116,12 +159,13 @@ export class FakeGmail {
 
   /** Token d'accesso emessi (per cercarli in database, log e risposte). */
   get accessTokens(): string[] {
-    return [...this.tokens];
+    return [...this.tokens, ...this.sendTokens];
   }
 
   /** Invalida i token d'accesso emessi (scaduti lato servizio): la prossima chiamata riceve 401. */
   expireAccessTokens(): void {
     this.tokens.clear();
+    this.sendTokens.clear();
   }
 
   requestsTo(endpoint: FakeGmailEndpoint): FakeGmailRequest[] {
@@ -152,11 +196,24 @@ export class FakeGmail {
     }
     if (behaviour?.kind === 'raw') return new Response(behaviour.body, { status: behaviour.status, headers: { 'content-type': 'application/json' } });
     if (behaviour?.kind === 'before') behaviour.before();
-    return this.respond(endpoint, url, headers, form);
+    const response = this.respond(endpoint, url, headers, form, init.body);
+    if (behaviour?.kind === 'lost') {
+      if (behaviour.after === 'network') throw new TypeError('fetch failed');
+      if (behaviour.after === 'server_error') return apiError(500, 'backendError', 'Backend Error');
+      if (behaviour.after === 'garbage') return new Response('<html>', { status: 200, headers: { 'content-type': 'text/html' } });
+      return new Promise<Response>((_resolve, reject) => {
+        const signal = init.signal;
+        const abort = () => reject(signal?.reason ?? new DOMException('Interrotta', 'AbortError'));
+        if (signal?.aborted) abort();
+        else signal?.addEventListener('abort', abort, { once: true });
+      });
+    }
+    return response;
   };
 
   private endpoint(url: URL, method: string): FakeGmailEndpoint {
     if (url.toString().split('?')[0] === this.tokenUrl && method === 'POST') return 'token';
+    if (url.toString().startsWith(this.apiBaseUrl) && method === 'POST' && url.pathname === '/gmail/v1/users/me/messages/send') return 'send';
     if (!url.toString().startsWith(this.apiBaseUrl) || method !== 'GET') return 'other';
     const path = url.pathname;
     if (path === '/gmail/v1/users/me/profile') return 'profile';
@@ -166,16 +223,23 @@ export class FakeGmail {
     return 'other';
   }
 
-  private respond(endpoint: FakeGmailEndpoint, url: URL, headers: Headers, form: URLSearchParams | null): Response {
-    if (endpoint === 'other') return apiError(405, 'methodNotAllowed', 'Solo lettura');
+  private respond(endpoint: FakeGmailEndpoint, url: URL, headers: Headers, form: URLSearchParams | null, body?: unknown): Response {
+    if (endpoint === 'other') return apiError(405, 'methodNotAllowed', 'Metodo non previsto');
     if (endpoint === 'token') return this.token(form);
     const auth = headers.get('authorization') ?? '';
-    if (!auth.startsWith('Bearer ') || !this.tokens.has(auth.slice(7))) {
-      return apiError(401, 'authError', 'Invalid Credentials');
+    const bearer = auth.startsWith('Bearer ') ? auth.slice(7) : '';
+    if (endpoint === 'send') {
+      if (this.tokens.has(bearer)) return apiError(403, 'insufficientPermissions', 'Request had insufficient authentication scopes.');
+      if (!this.sendTokens.has(bearer)) return apiError(401, 'authError', 'Invalid Credentials');
+      return this.send(body);
     }
+    if (this.sendTokens.has(bearer)) return apiError(403, 'insufficientPermissions', 'Request had insufficient authentication scopes.');
+    if (!this.tokens.has(bearer)) return apiError(401, 'authError', 'Invalid Credentials');
     if (endpoint === 'profile') return json(200, { emailAddress: this.profileAddress, messagesTotal: this.messages.length });
-    if (endpoint === 'list') return this.list(url);
+    if (endpoint === 'list') return url.searchParams.getAll('labelIds').join(',') === 'SENT' ? this.listSent(url) : this.list(url);
     const parts = url.pathname.split('/');
+    const sent = this.sent.find((m) => m.id === parts[6]);
+    if (sent && endpoint === 'get') return this.getSent(sent, url);
     const message = this.messages.find((m) => m.id === parts[6]);
     if (!message) return apiError(404, 'notFound', 'Requested entity was not found.');
     if (endpoint === 'get') return this.get(message, url);
@@ -189,12 +253,95 @@ export class FakeGmail {
     if (form.get('client_id') !== this.credentials.clientId || form.get('client_secret') !== this.credentials.clientSecret) {
       return json(401, { error: 'invalid_client', error_description: 'The OAuth client was not found.' });
     }
-    if (this.revoked || form.get('refresh_token') !== this.credentials.refreshToken) {
+    const refresh = form.get('refresh_token');
+    const forSend = this.credentials.sendRefreshToken !== undefined && refresh === this.credentials.sendRefreshToken;
+    if (this.revoked || (refresh !== this.credentials.refreshToken && !forSend)) {
       return json(400, { error: 'invalid_grant', error_description: 'Token has been expired or revoked.' });
     }
     const token = `ya29.FINTO-accesso-${++this.issued}-NON-DEVE-USCIRE`;
+    if (forSend) {
+      this.sendTokens.add(token);
+      return json(200, {
+        access_token: token,
+        expires_in: 3599,
+        scope: this.sendScope,
+        token_type: 'Bearer',
+        ...(this.sendIdentity ? { id_token: fakeIdToken(this.sendIdentity) } : {}),
+      });
+    }
     this.tokens.add(token);
     return json(200, { access_token: token, expires_in: 3599, scope: this.scope, token_type: 'Bearer' });
+  }
+
+  /** `users.messages.send`: `{ raw }` in base64url con un messaggio RFC 5322 completo. */
+  private send(body: unknown): Response {
+    let raw: string;
+    try {
+      const parsed: unknown = JSON.parse(typeof body === 'string' ? body : '');
+      const value = (parsed as { raw?: unknown }).raw;
+      if (typeof value !== 'string' || !/^[A-Za-z0-9_-]+={0,2}$/.test(value)) throw new Error('raw');
+      raw = Buffer.from(value, 'base64url').toString('utf8');
+    } catch {
+      return apiError(400, 'invalidArgument', "'raw' RFC822 payload message string or uploading message via /upload/* URL required");
+    }
+    const split = raw.indexOf('\r\n\r\n');
+    if (split < 0) return apiError(400, 'invalidArgument', 'Invalid message');
+    const lines = raw.slice(0, split).split('\r\n');
+    const headers: Record<string, string> = {};
+    const headerNames: string[] = [];
+    let current: string | null = null;
+    for (const line of lines) {
+      if (/^[ \t]/.test(line) && current) {
+        headers[current] += line.slice(1);
+        continue;
+      }
+      const colon = line.indexOf(':');
+      if (colon <= 0) return apiError(400, 'invalidArgument', 'Invalid header');
+      const name = line.slice(0, colon);
+      current = name.toLowerCase();
+      headerNames.push(name);
+      headers[current] = line.slice(colon + 1).trim();
+    }
+    if (!headers.to) return apiError(400, 'invalidArgument', 'Recipient address required');
+    const id = `18f${String(this.sent.length + 1).padStart(13, '0')}`;
+    if (this.replaceMessageId) {
+      if (headers['message-id']) headers['x-google-original-message-id'] = headers['message-id'];
+      headers['message-id'] = `<CAFINTO${this.sent.length + 1}@mail.gmail.com>`;
+    }
+    this.sent.push({ id, threadId: id, sentAt: new Date().toISOString(), labelIds: ['SENT'], raw, headers, headerNames });
+    return json(200, { id, threadId: id, labelIds: ['SENT'] });
+  }
+
+  /** Ricerca in Posta inviata: solo le due forme che usa la verifica dell'invio. */
+  private listSent(url: URL): Response {
+    const max = Number(url.searchParams.get('maxResults') ?? '100');
+    if (!Number.isInteger(max) || max < 1 || max > 500) return apiError(400, 'invalidArgument', 'maxResults');
+    const q = url.searchParams.get('q') ?? '';
+    const byId = /^rfc822msgid:(\S+)$/.exec(q);
+    const byTo = /^to:(\S+)$/.exec(q);
+    if (!byId && !byTo) return apiError(400, 'invalidArgument', 'Invalid query');
+    const items = this.sent
+      .filter((m) =>
+        byId
+          ? (m.headers['message-id'] ?? '').replace(/^<|>$/g, '') === byId[1]
+          : (m.headers.to ?? '').toLowerCase() === (byTo?.[1] ?? '').toLowerCase(),
+      )
+      .reverse()
+      .slice(0, max);
+    if (this.emptyListBody && items.length === 0) return new Response('', { status: 200, headers: { 'content-type': 'application/json' } });
+    return json(200, {
+      ...(items.length > 0 ? { messages: items.map((m) => ({ id: m.id, threadId: m.threadId })) } : {}),
+      resultSizeEstimate: items.length,
+    });
+  }
+
+  private getSent(message: FakeSentMessage, url: URL): Response {
+    if (url.searchParams.get('format') !== 'metadata') return apiError(400, 'invalidArgument', 'format');
+    const wanted = url.searchParams.getAll('metadataHeaders').map((h) => h.toLowerCase());
+    const headers = Object.entries(message.headers)
+      .filter(([name]) => wanted.length === 0 || wanted.includes(name))
+      .map(([name, value]) => ({ name: name === 'message-id' ? 'Message-ID' : name, value }));
+    return json(200, { id: message.id, threadId: message.threadId, labelIds: message.labelIds, payload: { mimeType: 'text/plain', headers } });
   }
 
   private list(url: URL): Response {

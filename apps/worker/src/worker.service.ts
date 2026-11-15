@@ -12,9 +12,10 @@ import { CalendarSync } from './calendar/sync.js';
 import { type FicWorkerConfig, readFicConfig } from './fic/config.js';
 import { FicImporter } from './fic/importer.js';
 import { startFicWorkers } from './fic/queue.js';
-import { type MailWorkerConfig, readMailConfig } from './mail/config.js';
+import { type MailWorkerConfig, readMailConfig, readMailSendCredentials } from './mail/config.js';
 import { MailImporter } from './mail/importer.js';
 import { startMailWorkers } from './mail/queue.js';
+import { mailSendSetup } from './mail/send.js';
 import { startVerificationWorkers } from './reconciliation/queue.js';
 import { LedgerVerifier } from './reconciliation/verifier.js';
 
@@ -30,8 +31,8 @@ export interface WorkerOptions {
 
 /**
  * Worker senza server HTTP: code pg-boss delle importazioni da Fatture in Cloud, della lettura della posta, della
- * sincronizzazione del calendario delle scadenze (con le pianificazioni giornaliere) e delle azioni approvate dal
- * proprietario (con la scadenza periodica dei consensi) e della verifica delle azioni incerte. Le credenziali di Fatture in
+ * sincronizzazione del calendario delle scadenze (con le pianificazioni giornaliere), delle azioni approvate dal
+ * proprietario (invio di email compreso, con la scadenza periodica dei consensi) e della verifica delle azioni incerte. Le credenziali di Fatture in
  * Cloud, Gmail e Google Calendar le legge solo lui, e le passa solo ai fornitori dentro il Tool Gateway.
  */
 @Injectable()
@@ -48,6 +49,7 @@ export class WorkerService implements OnApplicationBootstrap, OnApplicationShutd
     const config: FicWorkerConfig = readFicConfig(env);
     const mailConfig: MailWorkerConfig = readMailConfig(env);
     const calendarConfig: CalendarWorkerConfig = readCalendarConfig(env);
+    const sendCredentials = readMailSendCredentials(env);
     // Collegamento al database all'avvio: se fallisce, il worker non parte.
     this.connection = createDatabase(this.options.databaseUrl, { max: 4 });
     try {
@@ -71,8 +73,20 @@ export class WorkerService implements OnApplicationBootstrap, OnApplicationShutd
       credentials: calendarConfig.credentials,
       ...(this.options.fetch ? { fetch: this.options.fetch } : {}),
     });
+    // Invio di email: solo con il permesso d'invio; la verifica di un invio incerto usa la lettura della stessa casella.
+    const mailSend = mailSendSetup({
+      sendCredentials,
+      readCredentials: mailConfig.credentials,
+      ...(this.options.fetch ? { fetch: this.options.fetch } : {}),
+    });
     // Una lettura di Gmail legge fino a 50 messaggi con richieste da 10 s ciascuna: 60 s di tempo per azione.
-    const gateway = new ToolGateway({ db, providers: [provider, gmail, calendar], executorId: this.executorId, timeoutMs: 60_000 });
+    const gateway = new ToolGateway({
+      db,
+      providers: [provider, gmail, calendar, ...(mailSend.provider ? [mailSend.provider] : [])],
+      executorId: this.executorId,
+      timeoutMs: 60_000,
+      preconditions: mailSend.preconditions,
+    });
     const importer = new FicImporter({ db, gateway, importFrom: config.importFrom, executorId: this.executorId });
     const mailImporter = new MailImporter({
       db,
@@ -84,7 +98,8 @@ export class WorkerService implements OnApplicationBootstrap, OnApplicationShutd
     });
     const calendarSync = new CalendarSync({ db, gateway, executorId: this.executorId, configured: calendar.configured, logger: this.logger });
     // Azioni approvate dal proprietario: stesso Gateway e stessi fornitori. Un'operazione senza fornitore in questo
-    // worker (per esempio l'invio di email, non realizzato) non consuma il consenso: l'esito resta nell'audit.
+    // worker (per esempio l'invio di email senza GMAIL_SEND_REFRESH_TOKEN) non consuma il consenso: l'esito resta
+    // nell'audit.
     const approvalExecutor = new ApprovalExecutor({ db, gateway });
     // Verifica delle azioni incerte chiesta dal proprietario: stesso Gateway e stessi fornitori (una lettura presso il
     // servizio, mai una nuova esecuzione). Un'operazione senza fornitore o senza verifica ⇒ «non verificabile».
@@ -131,7 +146,8 @@ export class WorkerService implements OnApplicationBootstrap, OnApplicationShutd
     this.logger.log(
       `Worker avviato: database e coda collegati; Fatture in Cloud ${provider.configured ? 'configurato' : 'non configurato (FIC_ACCESS_TOKEN o FIC_COMPANY_ID mancanti)'}; ` +
         `posta ${gmail.configured ? 'configurata' : 'non configurata (manca una delle variabili GMAIL_*)'}; ` +
-        `calendario ${calendar.configured ? 'configurato' : 'non configurato (manca una delle variabili GCAL_*)'}`,
+        `calendario ${calendar.configured ? 'configurato' : 'non configurato (manca una delle variabili GCAL_*)'}; ` +
+        mailSend.status,
     );
   }
 
