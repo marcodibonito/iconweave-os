@@ -2,8 +2,6 @@
 
 Planned length: about 10 minutes.
 
-Status: being written. Outline and full script are written once the work is done.
-
 ## Goal
 
 By the end of the episode every list in the interface lets you choose how many items to show: 25, 50, 100 or all,
@@ -42,3 +40,88 @@ Constraints: tests before code; no list forgotten; no change to what the lists s
 Verification: typecheck, build, tests and database tests; in the browser three different lists with the four choices,
 and one list that exceeds the ceiling.
 ```
+
+## Outline
+
+| Time | What to show | Point to make |
+| --- | --- | --- |
+| 0:00–0:50 | A list with twenty rows and "page 1 of 7" | A one-line request touching twenty-one pages |
+| 0:50–2:10 | Prompt 1: the inventory first | You cannot change "all lists" without knowing which they are |
+| 2:10–3:40 | "All" is not "unlimited": the ceiling and the notice | A promise that cannot be kept has to be stated |
+| 3:40–5:10 | One rule only, and the test that counts the lists | How not to forget one, today and tomorrow |
+| 5:10–6:50 | The hidden defect: one request per row | A thousand rows showed what twenty were hiding |
+| 6:50–8:20 | In the browser: the four choices, filters, back to page one | The choice lives in the address |
+| 8:20–9:20 | A thousand customers in a tenth of a second; beyond the ceiling | Measure, do not hope |
+| 9:20–10:00 | What stays out and why | The list of what did not change is a result too |
+
+## Full script
+
+**Opening (0:00–0:50)**
+
+Hi, welcome back. I open the customer list: twenty rows, page one of seven. To find one I have to leaf through.
+Today's request fits in one line: on all lists I want to choose how many items to see. Twenty-five, fifty, a hundred,
+all. One line for me. For the system it is twenty-one pages.
+
+**The inventory (0:50–2:10)**
+
+"All lists" is a dangerous phrase. How many are there? I did not know. And the assistant did not take it for granted
+either: the first thing the prompt asks for is the list of lists. Page, current size, API limit.
+
+Twenty-one paginated lists came out, all with twenty rows and a maximum of a hundred. And a shorter list of things
+that are not paginated lists: the sections inside records, the calendar month, the dropdowns in forms. Those stay as
+they are, and the reason is written down.
+
+**"All" is not "unlimited" (2:10–3:40)**
+
+I asked for "all". But an unlimited list, the day it has a hundred thousand rows, freezes the page and the server.
+The API today refuses unlimited requests, and that is a good rule.
+
+So "all" asks for a declared ceiling: one thousand. With my numbers today that really is everything. And if one day
+a list exceeds it, the page does not cut silently: it says "showing the first thousand of three thousand two
+hundred, use the pages to see the rest". The difference between a limit and a lie is one sentence.
+
+**One rule only (3:40–5:10)**
+
+Twenty-one pages to change. The wrong way is to change them one by one, with twenty-one little copies. In a month the
+twenty-second list is born and someone forgets.
+
+The prompt asks for a single function and a single component. And one more thing: an inventory test. It looks at the
+page sources, and if it finds one with pagination but without the common rule, it fails. It does not check a
+calculation: it checks a forgotten step.
+
+**The hidden defect (5:10–6:50)**
+
+This is the part I did not expect. In the contract list, next to each row is the customer's name. That name was read
+with one request per row. With twenty rows, twenty requests: you do not notice. With a thousand rows, a thousand
+requests.
+
+Nobody asked to look for it. It was in the prompt as a question: with a thousand rows, does any read become heavy?
+The agent found it and fixed it: below fifty names it reads as before, above that it reads the whole list at once.
+Raising a limit surfaced a defect the low limit was covering.
+
+**In the browser (6:50–8:20)**
+
+Here it is, below the table: items per page, four choices, the active one highlighted. I choose a hundred. Look at the
+address: the choice is there. I change a filter: it stays. I search: it stays. I change the choice while on page
+three: I go back to page one, because page three of another size means nothing.
+
+I type an absurd value into the address by hand: it counts as fifty, with no error. And if I ask the API for more
+than the ceiling, it answers that the maximum is one thousand, naming the field.
+
+The totals at the bottom of invoices do not change: they concern the whole set, not the page.
+
+**Measuring (8:20–9:20)**
+
+A thousand customers on the page: a tenth of a second. A thousand contracts with the names: a little more. I am not
+saying it by feel: those are the times measured in the browser, and they are in the report.
+
+With twelve hundred customers, "all" shows the first thousand and the notice. As promised.
+
+**Closing (9:20–10:00)**
+
+What stays out. In the action ledger there is still one read for each row in an uncertain state: they now run in
+parallel, but they are there. And the two fixed invoice tabs, issued and received, lose the choice when you switch:
+they already did that with the other filters.
+
+The choice is not remembered between visits: it lives in the address. If I want it remembered, that is another
+decision. See you next time.

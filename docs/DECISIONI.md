@@ -519,6 +519,23 @@ Da fare, emerso lo stesso giorno: con il database spento l'accesso risponde con 
 la query con l'indirizzo email del proprietario; dovrebbe rispondere «servizio non disponibile» senza dati personali
 nel log.
 
+## Tipo del fornitore ed elementi per pagina (15 novembre 2026)
+
+Richieste del proprietario dopo l'uso.
+
+**Tipo del fornitore.** Si cambia dalla modifica: da fornitore ad agente di vendita sempre; da agente a fornitore solo
+se non restano accordi, provvigioni, pagamenti o trattative seguite, altrimenti 409 `SUPPLIER_KIND_IN_USE` senza
+cancellare nulla. La migrazione 0015 impone la regola anche nel database, che prima non la garantiva, e il suo
+inverso: accordi, provvigioni, pagamenti e trattative con agente devono puntare a un agente di vendita. L'importazione
+da Fatture in Cloud non tocca il tipo dopo la creazione. Da confermare: il vincolo inverso, aggiunto oltre al minimo.
+
+**Elementi per pagina.** I 21 elenchi a pagine offrono 25, 50, 100 o tutti, predefinito 50 (prima 20), nel parametro
+`perPagina` dell'indirizzo; la scelta non si ricorda tra una visita e l'altra. «Tutti» chiede il tetto `MAX_LIMIT` =
+1000 (prima 100) e la pagina dichiara quando viene superato. Da confermare: il tetto a 1000; le tendine dei moduli e
+i gruppi fissi restano a 100; gli errori sui parametri dell'indirizzo ora portano `field`; oltre 50 identificativi i
+nomi accanto alle righe si leggono con l'elenco intero invece che uno per riga. Limiti: nel registro resta una
+lettura della coda per ogni riga in stato incerto; le schede emesse/ricevute delle fatture perdono la scelta.
+
 ## Stato al 12 novembre 2026
 
 - **Sviluppo ripartito da zero** (decisione del 12/11/2026): non esiste ancora codice del nuovo progetto. Nessuno

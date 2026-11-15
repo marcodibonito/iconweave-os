@@ -2,8 +2,6 @@
 
 Durata prevista: circa 10 minuti.
 
-Stato: in scrittura. Scaletta e testo completo si scrivono a lavoro concluso.
-
 ## Obiettivo
 
 Alla fine della puntata ogni elenco dell'interfaccia lascia scegliere quanti elementi mostrare: 25, 50, 100 o tutti,
@@ -42,3 +40,88 @@ Vincoli: prove prima del codice; nessun elenco dimenticato; nessun cambio a ciò
 Verifica: typecheck, build, prove e prove su database; nel browser tre elenchi diversi con le quattro scelte, e un
 elenco che supera il tetto.
 ```
+
+## Scaletta
+
+| Tempo | Cosa mostrare | Punto da dire |
+| --- | --- | --- |
+| 0:00–0:50 | Un elenco con venti righe e «pagina 1 di 7» | Una richiesta di una riga che tocca ventuno pagine |
+| 0:50–2:10 | Prompt 1: l'inventario prima di tutto | Non si può cambiare «tutti gli elenchi» senza sapere quali sono |
+| 2:10–3:40 | «Tutti» non è «senza limite»: il tetto e l'avviso | Una promessa che non si può mantenere va detta |
+| 3:40–5:10 | Una regola sola, e la prova che conta gli elenchi | Come si fa a non dimenticarne uno, oggi e domani |
+| 5:10–6:50 | Il difetto nascosto: una richiesta per riga | Mille righe hanno mostrato ciò che venti nascondevano |
+| 6:50–8:20 | Nel browser: le quattro scelte, i filtri, il ritorno a pagina uno | La scelta vive nell'indirizzo |
+| 8:20–9:20 | Mille clienti in un decimo di secondo; oltre il tetto | Misurare, non sperare |
+| 9:20–10:00 | Cosa resta fuori e perché | Anche l'elenco di ciò che non è cambiato è un risultato |
+
+## Testo completo
+
+**Apertura (0:00–0:50)**
+
+Ciao, bentornato. Apro l'elenco dei clienti: venti righe, pagina uno di sette. Per trovarne uno devo sfogliare. La
+richiesta di oggi sta in una riga: su tutti gli elenchi voglio scegliere quanti elementi vedere. Venticinque,
+cinquanta, cento, tutti. È una riga per me. Per il sistema sono ventuno pagine.
+
+**L'inventario (0:50–2:10)**
+
+«Tutti gli elenchi» è una frase pericolosa. Quanti sono? Io non lo sapevo. E nemmeno l'assistente lo dava per
+scontato: la prima cosa che il prompt chiede è l'elenco degli elenchi. Pagina, dimensione attuale, limite dell'API.
+
+Sono usciti ventuno elenchi a pagine, tutti con venti righe e un massimo di cento. E una lista più corta di cose che
+elenchi a pagine non sono: le sezioni dentro le schede, il mese del calendario, le tendine dei moduli. Quelle restano
+come sono, e c'è scritto perché.
+
+**«Tutti» non è «senza limite» (2:10–3:40)**
+
+Ho chiesto «tutti». Ma un elenco senza limite, il giorno in cui avrà centomila righe, blocca la pagina e il server.
+L'API oggi rifiuta le richieste senza limite, ed è una buona regola.
+
+Quindi «tutti» chiede un tetto dichiarato: mille. Con i miei numeri di oggi è davvero tutto. E se un giorno un
+elenco lo supera, la pagina non taglia in silenzio: dice «mostrati i primi mille di tremiladuecento, usa le pagine
+per vedere gli altri». La differenza tra un limite e una bugia è una frase.
+
+**Una regola sola (3:40–5:10)**
+
+Ventuno pagine da cambiare. Il modo sbagliato è cambiarle una per una, con ventuno piccole copie. Fra un mese nasce
+il ventiduesimo elenco e qualcuno si dimentica.
+
+Il prompt chiede una funzione sola e un componente solo. E una cosa in più: una prova di inventario. Guarda i
+sorgenti delle pagine, e se ne trova una con la paginazione ma senza la regola comune, fallisce. Non controlla un
+calcolo: controlla una dimenticanza.
+
+**Il difetto nascosto (5:10–6:50)**
+
+Questa è la parte che non mi aspettavo. Nell'elenco dei contratti, accanto a ogni riga c'è il nome del cliente. Quel
+nome veniva letto con una richiesta per riga. Con venti righe, venti richieste: non si nota. Con mille righe, mille
+richieste.
+
+Nessuno aveva chiesto di cercarlo. Era scritto nel prompt come domanda: con mille righe, qualche lettura diventa
+pesante? L'agente l'ha trovato e corretto: sotto i cinquanta nomi si legge come prima, sopra si legge l'elenco
+intero in una volta. Alzare un limite ha fatto emergere un difetto che il limite basso copriva.
+
+**Nel browser (6:50–8:20)**
+
+Eccolo, sotto la tabella: elementi per pagina, quattro scelte, quella attiva in evidenza. Scelgo cento. Guarda
+l'indirizzo: la scelta è lì. Cambio filtro: resta. Cerco: resta. Cambio la scelta mentre sono a pagina tre: torno a
+pagina uno, perché pagina tre di un'altra misura non vuol dire niente.
+
+Scrivo a mano un valore assurdo nell'indirizzo: vale cinquanta, senza errori. E se chiedo all'API più del tetto,
+risponde che il massimo è mille, indicando il campo.
+
+I totali in fondo alle fatture non cambiano: riguardano tutto l'insieme, non la pagina.
+
+**Misurare (8:20–9:20)**
+
+Mille clienti in pagina: un decimo di secondo. Mille contratti con i nomi: poco più. Non lo dico a sensazione: sono
+i tempi misurati nel browser, e stanno nel rapporto.
+
+Con milleduecento clienti, «tutti» mostra i primi mille e l'avviso. Come promesso.
+
+**Chiusura (9:20–10:00)**
+
+Cosa resta fuori. Nel registro delle azioni c'è ancora una lettura per ogni riga in stato incerto: ora sono in
+parallelo, ma ci sono. E le due schede fisse delle fatture, emesse e ricevute, quando le cambi perdono la scelta:
+lo facevano già con gli altri filtri.
+
+La scelta non viene ricordata tra una visita e l'altra: vive nell'indirizzo. Se la voglio ricordata, è un'altra
+decisione. Ci vediamo alla prossima.
