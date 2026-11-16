@@ -52,3 +52,39 @@ dominio nei testi; non toccare l'interfaccia.
 
 Verifica: typecheck, build, prove e prove su database; l'elenco di ciò che resta da provare sul bot vero.
 ```
+
+### Prompt 2 — La pagina delle notifiche
+
+Origine: attività ricavata dalla stessa richiesta del proprietario e da `docs/design/stile-dashboard.md`, dopo la
+consegna del Prompt 1. Eseguito da un agente con il modello Opus 5.5.
+
+```text
+Costruisci la pagina delle notifiche: stato del collegamento, preferenze, cosa è partito e cosa no.
+
+Contesto: l'API dice se Telegram è configurato, se l'agente delle notifiche ha il permesso, quali avvisi sono
+maturati e che fine hanno fatto, e accetta le preferenze e un avviso di prova. La pagina non invia niente da sé.
+
+Decisioni già prese:
+- Una sottopagina delle Impostazioni, accanto alle altre pagine di governo.
+- Lo stato detto con onestà, un passo alla volta: bot non configurato, permesso mancante, indirizzo pubblico
+  mancante, da riconfigurare, pronto. Per ogni passo che manca, cosa deve fare il proprietario. Mai un valore del
+  token o della conversazione.
+- Le preferenze: quali dei quattro tipi di avviso, l'orario del silenzio, l'ora del riepilogo. Si salvano sulla
+  versione che la pagina ha mostrato.
+- «Invia una notifica di prova», spento quando non può funzionare, con il motivo.
+- L'elenco degli avvisi con lo stato in parole: in attesa, in silenzio fino al mattino, inviato, esito incerto, non
+  inviato e perché, non più necessario.
+- La pagina spiega ciò che Telegram non fa: non si approva, non si comanda, il bot non legge.
+- Un avviso dall'esito incerto rimanda alla sua riga nel registro, dove si chiude a mano.
+
+Cosa fare:
+1. La pagina con stato, preferenze, prova ed elenco.
+2. Le etichette del nuovo collegamento nelle pagine di governo e nello stato dei collegamenti.
+3. In Home, solo se c'è qualcosa che non va con le notifiche.
+
+Vincoli: nessuno stato ricavato nell'interfaccia; stile e componenti esistenti; leggibile da telefono e da tastiera;
+non toccare API, worker o database.
+
+Verifica: typecheck, build e prove; nel browser con il servizio finto: prova inviata, silenzio notturno, permesso
+mancante, bot da riconfigurare, esito incerto.
+```

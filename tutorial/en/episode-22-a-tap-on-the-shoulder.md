@@ -52,3 +52,39 @@ texts; do not touch the interface.
 
 Verification: typecheck, build, tests and database tests; the list of what remains to be tried on the real bot.
 ```
+
+### Prompt 2 — The notifications page
+
+Origin: task derived from the same owner's request and from `docs/design/stile-dashboard.md`, after the delivery of
+Prompt 1. Run by an agent on the Opus 5.5 model.
+
+```text
+Build the notifications page: connection status, preferences, what was sent and what was not.
+
+Context: the API says whether Telegram is configured, whether the notifications agent has the permission, which
+notices have matured and what became of them, and accepts the preferences and a test notice. The page sends nothing
+by itself.
+
+Decisions already made:
+- A sub-page of Settings, next to the other governance pages.
+- The status stated honestly, one step at a time: bot not configured, permission missing, public address missing, to
+  be reconfigured, ready. For each missing step, what the owner has to do. Never a value of the token or the chat.
+- The preferences: which of the four kinds of notice, the quiet hours, the summary time. They are saved against the
+  version the page showed.
+- "Send a test notification", disabled when it cannot work, with the reason.
+- The list of notices with the status in words: waiting, silent until morning, sent, uncertain outcome, not sent and
+  why, no longer needed.
+- The page explains what Telegram does not do: nothing is approved, nothing is commanded, the bot does not read.
+- A notice with an uncertain outcome links to its ledger row, where it is closed by hand.
+
+What to do:
+1. The page with status, preferences, test and list.
+2. The labels for the new connection in the governance pages and in the connections status.
+3. On Home, only if something is wrong with notifications.
+
+Constraints: no derived status in the interface; existing style and components; readable on a phone and from the
+keyboard; do not touch the API, the worker or the database.
+
+Verification: typecheck, build and tests; in the browser with the fake service: test sent, night silence, missing
+permission, bot to be reconfigured, uncertain outcome.
+```
