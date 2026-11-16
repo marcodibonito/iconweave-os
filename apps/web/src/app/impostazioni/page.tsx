@@ -8,6 +8,8 @@ import { apiGet } from '../../lib/api-data';
 import { countLabel, formatDateTime } from '../../lib/format';
 import { getAgents, getEmergencyStop, getPolicy } from '../../lib/governance-data';
 import { requireOwner } from '../../lib/session';
+import { getThemeSettings } from '../../lib/theme-data';
+import { THEME_NAME } from '../../lib/theme-labels';
 import { ServiceUnavailable } from '../service-unavailable';
 import { activateEmergencyStop, resumeEmergencyStop } from './actions';
 import { SettingsFrame } from './settings-frame';
@@ -20,12 +22,13 @@ const BASE = '/impostazioni';
 export default async function SettingsPage() {
   const owner = await requireOwner();
   if (!owner) return <ServiceUnavailable retryHref={BASE} />;
-  const [stop, policy, agents, ledger, telegram] = await Promise.all([
+  const [stop, policy, agents, ledger, telegram, theme] = await Promise.all([
     getEmergencyStop(),
     getPolicy(),
     getAgents(),
     apiGet<LedgerSummaryResponse>('/ledger/summary'),
     apiGet<NotificationConnectionResponse>('/notifications/connection'),
+    getThemeSettings(),
   ]);
   if (stop.kind === 'unreachable' || policy.kind === 'unreachable' || agents.kind === 'unreachable') {
     return <ServiceUnavailable retryHref={BASE} />;
@@ -69,6 +72,10 @@ export default async function SettingsPage() {
                 {
                   label: 'Agenti registrati',
                   value: `${agents.data.items.length} (${agents.data.items.filter((agent) => agent.active).length} attivi)`,
+                },
+                {
+                  label: "Tema dell'interfaccia",
+                  value: <Link href="/impostazioni/tema">{theme ? THEME_NAME[theme.theme] : 'Non disponibile: vale Green'}</Link>,
                 },
               ]}
             />

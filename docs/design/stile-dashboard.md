@@ -90,6 +90,51 @@ Il verde di base sul bianco ha 2,85:1: per questo non si usa mai come colore di 
 sul bianco; dove compare (giorno di oggi, pulsante primario, quadratino dell'icona) è un fondo con il testo
 `--on-base` sopra.
 
+## Temi
+
+Decisione del proprietario del 16/11/2026: l'interfaccia ha tre temi, preferenza di ogni utente, scelti in
+Impostazioni · Tema (`/impostazioni/tema`).
+
+- **Green** (predefinito): i colori qui sopra. `:root` di `globals.css` resta la fonte del verde e il valore di riserva:
+  vale per la pagina di accesso, per chi non ha mai scelto e quando il tema non si legge.
+- **Blue**: nasce dal colore principale `#0082e4`, con la stessa struttura del verde e le derivate in tinta blu; pannello
+  e schede restano `#f5f5f5` e `#ffffff`; i colori di stato (riuscito, attenzione, pericolo, in scadenza, informazione,
+  ambra) restano identici, perché dicono uno stato. Il bianco su `#0082e4` fa 3,95:1, sotto 4,5: sopra il blu va il
+  blu notte `#021226`.
+- **Personalizzato**: i 44 colori scelti uno per uno, a partire dal verde o dal blu, con l'anteprima e gli avvisi di
+  contrasto dal vivo (stesse coppie e soglie della prova); si può salvare anche con avvisi, dopo una conferma.
+
+I dati dei temi stanno in `apps/web/src/lib/themes.ts`; la struttura delle pagine riservate scrive sopra `:root` solo le
+variabili del tema scelto, con nomi dell'elenco e valori `#rrggbb` controllati. Le coppie di contrasto
+(`lib/palette-pairs.ts`) valgono per ogni tema predefinito: se una non passa si corregge il colore, mai la soglia. Il logo
+e le illustrazioni sono immagini con i loro colori e non cambiano; le ombre restano verdastre in ogni tema e la freccia
+dei menu a tendina resta del grigio verde `#5f6b58` (è disegnata dentro un'immagine di fondo); la spunta delle caselle
+segue `--on-base`.
+
+Colori del tema Blue (in grassetto quelli diversi dal verde; gli stati sono uguali alla tabella sopra):
+
+| Variabile | Valore | Variabile | Valore |
+| --- | --- | --- | --- |
+| `--base` | **`#0082e4`** | `--surface-hover` | **`#e6eef6`** |
+| `--base-hover` | **`#2b95ea`** | `--field-border` | **`#74869a`** |
+| `--base-strong` | **`#0062ad`** | `--separator` | **`#c3d3e3`** |
+| `--on-base` | **`#021226`** | `--divider` | **`#e5ecf3`** |
+| `--tint` | **`#e4f0fb`** | `--text` | **`#173a5e`** |
+| `--tint-strong` | **`#d2e5f6`** | `--text-2` | **`#55657a`** |
+| `--ink` | **`#0c2747`** | `--text-3` | **`#5a697c`** |
+| `--ink-hover` | **`#16395f`** | `--on-ink`, `--on-strong` | `#ffffff` |
+| `--bg` | **`#cfdeed`** | `--focus` | **`#0c2747`** |
+| `--panel` | `#f5f5f5` | `--neutral-text` / `--neutral-bg` | **`#536070`** / **`#ebeff4`** |
+| `--surface` | `#ffffff` | `--accent-text` / `--accent-bg` | **`#0a5594`** / **`#e4f0fb`** |
+| `--surface-soft` | **`#eff4f9`** | stati (`--success-*` … `--amber-*`) | come il verde |
+
+Contrasti principali del Blue: testo su scheda / pannello / tinta 11,65 / 10,68 / 10,07; testo secondario su scheda /
+pannello / tinta 5,95 / 5,46 / 5,15; etichette su scheda / pannello 5,61 / 5,14; collegamenti su scheda / pannello
+6,27 / 5,75; testo sul blu 4,76 (sul blu al passaggio 5,90); bianco sul blu scuro 6,27 e sul pulsante scuro 15,03;
+pulsante scuro e fuoco sul blu 3,80; confine dei campi su scheda / pannello / zona tenue / tinta 3,74 / 3,43 / 3,38 /
+3,23. Nota: con il Blue le etichette «informazione» (`--info-*`, già blu) somigliano molto a quelle d'accento e alla
+tinta (fondi 1,06:1 tra loro): restano leggibili, ma si distinguono soprattutto per il testo.
+
 ## Forme, spazi, ombre
 
 - Scala: tutte le misure in rem con `--scale: 0.85` (il ritocco del 13/11/2026, «tutto più piccolo del 15%», resta).
@@ -128,7 +173,8 @@ sul bianco; dove compare (giorno di oggi, pulsante primario, quadratino dell'ico
 - Icone lineari di Lucide a tratto sottile (1.9 su 24, `ICON_STROKE_WIDTH` in `components/icons.tsx`, decisione del
   proprietario del 16/11/2026), del colore del testo, misurate in rem dalla `size` in pixel del riferimento, decorative
   (`aria-hidden`); ogni icona che fa da comando ha un nome accessibile e un suggerimento (`title`). Fanno eccezione le due piccole icone incorporate nel foglio di stile (spunta delle caselle e freccia dei
-  menu a tendina), che restano SVG in `globals.css`.
+  menu a tendina), che restano SVG in `globals.css`: la spunta è una maschera colorata con `--on-base` e segue il tema,
+  la freccia ha il suo colore scritto dentro.
 - Fuoco della tastiera sempre visibile: anello `--focus` di 2px con distacco.
 
 ## Struttura della pagina

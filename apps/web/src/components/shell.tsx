@@ -2,7 +2,7 @@
 // verde, dritta e a tutta altezza, in tre zone: il logo in cima, al centro le icone del gruppo scelto, in fondo le
 // Impostazioni; in alto le schede dei tre gruppi, la ricerca, la campanella, un pulsante chiaro e uno scuro. Sul
 // telefono la fascia diventa la barra in basso, senza le Impostazioni, che lì tornano nell'intestazione.
-import type { ListResponse } from '@iconweave/contracts';
+import type { ListResponse, ThemeSettingsResponse } from '@iconweave/contracts';
 import Link from 'next/link';
 import type { ComponentType, ReactNode } from 'react';
 import {
@@ -29,6 +29,8 @@ import { EmergencyStopNotice } from './governance';
 import { SidebarLogo } from './sidebar-logo';
 import { buttonClass } from './ui';
 import { apiGet } from '../lib/api-data';
+import { getThemeSettings } from '../lib/theme-data';
+import { themeOverrides, themeStyleText } from '../lib/theme-style';
 
 export type Section =
   | 'home'
@@ -232,7 +234,11 @@ interface ShellProps {
 }
 
 export async function DashboardShell({ active, header, sidebarFooter, banner, stopNotice = true, children }: ShellProps) {
-  const counts = stopNotice ? await readCounts() : {};
+  // Conteggi e tema in parallelo; senza le letture dell'API (anteprima dello stile) niente conteggi e vale il verde.
+  const [counts, theme]: [Counts, ThemeSettingsResponse | null] = stopNotice ? await Promise.all([readCounts(), getThemeSettings()]) : [{}, null];
+  // Variabili del tema scelto sopra quelle di :root: il testo nasce solo da `themeStyleText`, che ammette nomi
+  // dell'elenco e valori #rrggbb; per il verde (o con un errore) è vuoto e vale il foglio di stile.
+  const themeStyle = themeStyleText(themeOverrides(theme));
   const group = groupOf(active);
   const groupActive = active !== 'impostazioni';
   const waiting = Object.values(counts).reduce((sum, n) => sum + n, 0);
@@ -241,6 +247,7 @@ export async function DashboardShell({ active, header, sidebarFooter, banner, st
   const bellLabel = waiting > 0 ? `Da guardare: ${waiting} ${waiting === 1 ? 'cosa in attesa' : 'cose in attesa'}` : 'Da guardare';
   return (
     <div className="shell">
+      {themeStyle !== '' && <style>{themeStyle}</style>}
       <a className="skip-link" href="#contenuto">
         Vai al contenuto
       </a>

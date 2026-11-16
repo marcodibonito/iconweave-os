@@ -28,10 +28,10 @@ import { buttonClass, DataList, Pill } from './ui';
 
 // ——— Schede di Impostazioni ———
 
-export type GovernanceTab = 'arresto' | 'agenti' | 'policy' | 'audit' | 'registro' | 'notifiche';
+export type GovernanceTab = 'arresto' | 'agenti' | 'policy' | 'audit' | 'registro' | 'notifiche' | 'tema';
 
 /**
- * Le sei parti del governo, ognuna con il suo indirizzo: filtri e pagine restano nell'indirizzo e ogni pagina legge
+ * Le sette parti delle impostazioni (le sei del governo e il tema dell'interfaccia), ognuna con il suo indirizzo: filtri e pagine restano nell'indirizzo e ogni pagina legge
  * solo i dati che mostra. L'arresto di emergenza è la prima, perché è l'azione più importante.
  */
 export const GOVERNANCE_TABS: ReadonlyArray<{ key: GovernanceTab; href: string; label: string }> = [
@@ -41,6 +41,7 @@ export const GOVERNANCE_TABS: ReadonlyArray<{ key: GovernanceTab; href: string; 
   { key: 'audit', href: '/impostazioni/audit', label: 'Audit' },
   { key: 'registro', href: '/impostazioni/registro', label: 'Registro delle azioni' },
   { key: 'notifiche', href: '/impostazioni/notifiche', label: 'Notifiche' },
+  { key: 'tema', href: '/impostazioni/tema', label: 'Tema' },
 ];
 
 export function GovernanceTabs({ active }: { active: GovernanceTab }) {
