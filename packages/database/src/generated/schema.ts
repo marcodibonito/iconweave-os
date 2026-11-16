@@ -1,4 +1,4 @@
-import { pgTable, uniqueIndex, foreignKey, unique, check, uuid, text, char, timestamp, boolean, numeric, date, integer, index, bigint, jsonb, primaryKey, pgView } from "drizzle-orm/pg-core"
+import { pgTable, uniqueIndex, foreignKey, unique, check, uuid, text, char, timestamp, boolean, numeric, date, integer, index, bigint, jsonb, smallint, primaryKey, pgView } from "drizzle-orm/pg-core"
 import { sql } from "drizzle-orm"
 
 
@@ -1521,6 +1521,154 @@ export const outboundEmailItems = pgTable("outbound_email_items", {
 	check("outbound_email_items_amount_ck", sql`amount > (0)::numeric`),
 	check("outbound_email_items_days_ck", sql`days_overdue >= 1`),
 	check("outbound_email_items_position_ck", sql`"position" >= 1`),
+]);
+
+export const notificationSettings = pgTable("notification_settings", {
+	organizationId: uuid("organization_id").primaryKey().notNull(),
+	approvalsEnabled: boolean("approvals_enabled").notNull(),
+	uncertainEnabled: boolean("uncertain_enabled").notNull(),
+	failuresEnabled: boolean("failures_enabled").notNull(),
+	digestEnabled: boolean("digest_enabled").notNull(),
+	quietStartMinute: smallint("quiet_start_minute").notNull(),
+	quietEndMinute: smallint("quiet_end_minute").notNull(),
+	digestMinute: smallint("digest_minute").notNull(),
+	version: integer().notNull(),
+	updatedBy: uuid("updated_by").notNull(),
+	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+}, (table) => [
+	foreignKey({
+			columns: [table.organizationId],
+			foreignColumns: [organizations.id],
+			name: "notification_settings_organization_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId, table.updatedBy],
+			foreignColumns: [users.organizationId, users.id],
+			name: "notification_settings_updated_by_fkey"
+		}),
+	check("notification_settings_digest_ck", sql`(quiet_start_minute = quiet_end_minute) OR ((quiet_start_minute < quiet_end_minute) AND (NOT ((digest_minute >= quiet_start_minute) AND (digest_minute < quiet_end_minute)))) OR ((quiet_start_minute > quiet_end_minute) AND (NOT ((digest_minute >= quiet_start_minute) OR (digest_minute < quiet_end_minute))))`),
+	check("notification_settings_minutes_ck", sql`((quiet_start_minute >= 0) AND (quiet_start_minute <= 1439)) AND ((quiet_end_minute >= 0) AND (quiet_end_minute <= 1439)) AND ((digest_minute >= 0) AND (digest_minute <= 1439))`),
+	check("notification_settings_version_ck", sql`version >= 1`),
+]);
+
+export const notifications = pgTable("notifications", {
+	id: uuid().defaultRandom().primaryKey().notNull(),
+	organizationId: uuid("organization_id").notNull(),
+	kind: text().notNull(),
+	key: text().notNull(),
+	subjectId: uuid("subject_id"),
+	status: text().notNull(),
+	maturedAt: timestamp("matured_at", { withTimezone: true, mode: 'string' }).notNull(),
+	dueAt: timestamp("due_at", { withTimezone: true, mode: 'string' }).notNull(),
+	finishedAt: timestamp("finished_at", { withTimezone: true, mode: 'string' }),
+	messageId: uuid("message_id"),
+	attempts: smallint().default(0).notNull(),
+	blockedCode: text("blocked_code"),
+	lastErrorCode: text("last_error_code"),
+	requestedBy: uuid("requested_by"),
+	digestDueToday: integer("digest_due_today"),
+	digestOverdue: integer("digest_overdue"),
+	digestApprovals: integer("digest_approvals"),
+	digestUncertain: integer("digest_uncertain"),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	digestSignals: integer("digest_signals"),
+}, (table) => [
+	index("notifications_created_idx").using("btree", table.organizationId.asc().nullsLast().op("timestamptz_ops"), table.createdAt.desc().nullsFirst().op("timestamptz_ops"), table.id.asc().nullsLast().op("uuid_ops")),
+	index("notifications_message_idx").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.messageId.asc().nullsLast().op("uuid_ops")),
+	index("notifications_status_idx").using("btree", table.organizationId.asc().nullsLast().op("text_ops"), table.status.asc().nullsLast().op("timestamptz_ops"), table.dueAt.asc().nullsLast().op("uuid_ops")),
+	foreignKey({
+			columns: [table.organizationId, table.messageId],
+			foreignColumns: [notificationMessages.organizationId, notificationMessages.id],
+			name: "notifications_message_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId],
+			foreignColumns: [organizations.id],
+			name: "notifications_organization_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId, table.requestedBy],
+			foreignColumns: [users.organizationId, users.id],
+			name: "notifications_requested_by_fkey"
+		}),
+	unique("notifications_organization_id_id_uq").on(table.id, table.organizationId),
+	unique("notifications_key_uq").on(table.organizationId, table.key),
+	check("notifications_attempts_ck", sql`(attempts >= 0) AND (attempts <= 10)`),
+	check("notifications_codes_ck", sql`((blocked_code IS NULL) OR (blocked_code ~ '^[A-Z][A-Z0-9_]{0,59}$'::text)) AND ((last_error_code IS NULL) OR (last_error_code ~ '^[A-Z][A-Z0-9_]{0,59}$'::text))`),
+	check("notifications_digest_ck", sql`((kind = 'digest'::text) = ((digest_due_today IS NOT NULL) AND (digest_overdue IS NOT NULL) AND (digest_approvals IS NOT NULL) AND (digest_uncertain IS NOT NULL))) AND ((kind = 'digest'::text) OR ((digest_due_today IS NULL) AND (digest_overdue IS NULL) AND (digest_approvals IS NULL) AND (digest_uncertain IS NULL))) AND (COALESCE(LEAST(digest_due_today, digest_overdue, digest_approvals, digest_uncertain), 0) >= 0)`),
+	check("notifications_digest_signals_ck", sql`(digest_signals IS NULL) OR ((kind = 'digest'::text) AND (digest_signals >= 0))`),
+	check("notifications_due_ck", sql`due_at >= matured_at`),
+	check("notifications_finished_ck", sql`(status = ANY (ARRAY['pending'::text, 'sending'::text])) = (finished_at IS NULL)`),
+	check("notifications_key_ck", sql`((kind = 'digest'::text) AND (subject_id IS NULL) AND (key ~ '^digest:[0-9]{4}-[0-9]{2}-[0-9]{2}$'::text)) OR ((kind <> 'digest'::text) AND (subject_id IS NOT NULL) AND (key = ((
+CASE kind
+    WHEN 'approval_pending'::text THEN 'approval'::text
+    WHEN 'action_uncertain'::text THEN 'uncertain'::text
+    WHEN 'action_uncertain_24h'::text THEN 'uncertain-24h'::text
+    WHEN 'import_failed'::text THEN 'import-failed'::text
+    WHEN 'mail_failed'::text THEN 'mail-failed'::text
+    WHEN 'calendar_failed'::text THEN 'calendar-failed'::text
+    WHEN 'emergency_stop_activated'::text THEN 'emergency-stop'::text
+    WHEN 'emergency_stop_released'::text THEN 'emergency-stop'::text
+    WHEN 'test'::text THEN 'test'::text
+    ELSE NULL::text
+END || ':'::text) || (subject_id)::text)))`),
+	check("notifications_kind_ck", sql`kind = ANY (ARRAY['approval_pending'::text, 'action_uncertain'::text, 'action_uncertain_24h'::text, 'import_failed'::text, 'mail_failed'::text, 'calendar_failed'::text, 'emergency_stop_activated'::text, 'emergency_stop_released'::text, 'digest'::text, 'test'::text])`),
+	check("notifications_message_ck", sql`(status <> ALL (ARRAY['sending'::text, 'sent'::text, 'uncertain'::text])) OR (message_id IS NOT NULL)`),
+	check("notifications_status_ck", sql`status = ANY (ARRAY['pending'::text, 'sending'::text, 'sent'::text, 'uncertain'::text, 'failed'::text, 'obsolete'::text, 'skipped'::text])`),
+	check("notifications_test_ck", sql`(kind = 'test'::text) = (requested_by IS NOT NULL)`),
+]);
+
+export const notificationChannel = pgTable("notification_channel", {
+	organizationId: uuid("organization_id").primaryKey().notNull(),
+	configured: boolean().notNull(),
+	linkConfigured: boolean("link_configured").notNull(),
+	declaredAt: timestamp("declared_at", { withTimezone: true, mode: 'string' }).notNull(),
+	activeSince: timestamp("active_since", { withTimezone: true, mode: 'string' }),
+	reconfigureCode: text("reconfigure_code"),
+	reconfigureAt: timestamp("reconfigure_at", { withTimezone: true, mode: 'string' }),
+	lastSentAt: timestamp("last_sent_at", { withTimezone: true, mode: 'string' }),
+}, (table) => [
+	foreignKey({
+			columns: [table.organizationId],
+			foreignColumns: [organizations.id],
+			name: "notification_channel_organization_id_fkey"
+		}),
+	check("notification_channel_active_ck", sql`(NOT configured) OR (active_since IS NOT NULL)`),
+	check("notification_channel_code_ck", sql`(reconfigure_code IS NULL) OR (reconfigure_code ~ '^[A-Z][A-Z0-9_]{0,59}$'::text)`),
+	check("notification_channel_reconfigure_ck", sql`(reconfigure_code IS NULL) = (reconfigure_at IS NULL)`),
+]);
+
+export const notificationMessages = pgTable("notification_messages", {
+	id: uuid().defaultRandom().primaryKey().notNull(),
+	organizationId: uuid("organization_id").notNull(),
+	logicalActionId: text("logical_action_id").notNull(),
+	status: text().default('sending').notNull(),
+	linkBase: text("link_base"),
+	ledgerId: uuid("ledger_id"),
+	errorCode: text("error_code"),
+	ruleCode: text("rule_code"),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	finishedAt: timestamp("finished_at", { withTimezone: true, mode: 'string' }),
+}, (table) => [
+	index("notification_messages_status_idx").using("btree", table.organizationId.asc().nullsLast().op("text_ops"), table.status.asc().nullsLast().op("text_ops")),
+	foreignKey({
+			columns: [table.organizationId, table.ledgerId],
+			foreignColumns: [externalActionLedger.organizationId, externalActionLedger.id],
+			name: "notification_messages_ledger_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId],
+			foreignColumns: [organizations.id],
+			name: "notification_messages_organization_id_fkey"
+		}),
+	unique("notification_messages_organization_id_id_uq").on(table.id, table.organizationId),
+	unique("notification_messages_logical_action_uq").on(table.organizationId, table.logicalActionId),
+	check("notification_messages_codes_ck", sql`((error_code IS NULL) OR (error_code ~ '^[A-Z][A-Z0-9_]{0,59}$'::text)) AND ((rule_code IS NULL) OR (rule_code ~ '^[A-Z][A-Z0-9_]{0,59}$'::text))`),
+	check("notification_messages_finished_ck", sql`(status = 'sending'::text) = (finished_at IS NULL)`),
+	check("notification_messages_ledger_ck", sql`(status <> ALL (ARRAY['sent'::text, 'uncertain'::text])) OR (ledger_id IS NOT NULL)`),
+	check("notification_messages_link_ck", sql`(link_base IS NULL) OR ((char_length(link_base) <= 200) AND (link_base ~ '^(https://[a-z0-9.-]+(:[0-9]{1,5})?|http://(localhost|127\.0\.0\.1)(:[0-9]{1,5})?)(/[A-Za-z0-9/_.-]*)?$'::text))`),
+	check("notification_messages_logical_action_ck", sql`logical_action_id = ('notification:'::text || (id)::text)`),
+	check("notification_messages_status_ck", sql`status = ANY (ARRAY['sending'::text, 'sent'::text, 'uncertain'::text, 'failed'::text, 'not_sent'::text])`),
 ]);
 
 export const commissionPaymentItems = pgTable("commission_payment_items", {

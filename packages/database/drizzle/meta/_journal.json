@@ -120,6 +120,20 @@
       "when": 1794779729385,
       "tag": "0016_invio_email",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1794832102381,
+      "tag": "0017_notifiche_telegram",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1794833839064,
+      "tag": "0018_riepilogo_segnali",
+      "breakpoints": true
     }
   ]
 }

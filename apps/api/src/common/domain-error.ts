@@ -20,6 +20,10 @@ export type DomainErrorCode =
   | 'TEMPLATE_NOT_CONFIRMED'
   | 'TEMPLATE_INVALID'
   | 'TEMPLATE_VERSION_CONFLICT'
+  // notifiche Telegram
+  | 'NOTIFICATION_SETTINGS_VERSION_CONFLICT'
+  | 'NOTIFICATIONS_NOT_CONFIGURED'
+  | 'NOTIFICATION_TEST_PENDING'
   | CommissionRuleCode;
 
 const statusByCode: Record<DomainErrorCode, number> = {
@@ -42,6 +46,12 @@ const statusByCode: Record<DomainErrorCode, number> = {
   TEMPLATE_NOT_CONFIRMED: 409,
   TEMPLATE_INVALID: 422,
   TEMPLATE_VERSION_CONFLICT: 409,
+  // preferenze delle notifiche cambiate da un'altra pagina: rileggerle
+  NOTIFICATION_SETTINGS_VERSION_CONFLICT: 409,
+  // il worker non ha dichiarato le notifiche configurate (token o conversazione mancanti)
+  NOTIFICATIONS_NOT_CONFIGURED: 409,
+  // un avviso di prova è già in attesa o in invio
+  NOTIFICATION_TEST_PENDING: 409,
   AMOUNT_INVALID: 422,
   RATE_INVALID: 422,
   MEASURE_INVALID: 422,

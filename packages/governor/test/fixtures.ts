@@ -29,7 +29,7 @@ export const payloads: Record<string, Record<string, unknown>> = {
     end: '2026-11-16T09:30:00Z',
   },
   'mail.message.send': { mailbox: 'info@example.test', to: ['cliente@example.test'], subject: 'Offerta', body: 'Testo' },
-  'telegram.notification.send': { text: 'Scadenza tra 3 giorni', link: 'https://example.test/scadenze/1' },
+  'telegram.notification.send': { chat: 'telegram:proprietario', text: 'Scadenza tra 3 giorni', link: 'https://example.test/scadenze/1' },
   'payment.transfer.execute': { beneficiary: 'Fornitore', amount: '100.00' },
   'sdi.invoice.issue': { invoiceId: 'F-1' },
 };

@@ -1,7 +1,8 @@
-// Strumenti per le prove: fornitore simulato, Fatture in Cloud, Gmail e Google Calendar finti, documenti, messaggi e PDF di esempio. Mai in produzione.
+// Strumenti per le prove: fornitore simulato, Fatture in Cloud, Gmail, Google Calendar e Telegram finti, documenti, messaggi e PDF di esempio. Mai in produzione.
 export * from './fake-provider.js';
 export * from './fake-fatture-in-cloud.js';
 export * from './fic-fixtures.js';
 export * from './fake-gmail.js';
 export * from './mail-fixtures.js';
 export * from './fake-google-calendar.js';
+export * from './fake-telegram.js';

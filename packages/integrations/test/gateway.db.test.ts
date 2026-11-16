@@ -429,7 +429,7 @@ describe('T16 (parziale): arresto di emergenza', () => {
       const notice = {
         ...calendarEvent(bench.orgA),
         operationType: 'telegram.notification.send',
-        payload: { text: 'Arresto di emergenza attivo', link: 'https://example.test/stato' },
+        payload: { chat: 'telegram:proprietario', text: 'Arresto di emergenza attivo', link: 'https://example.test/stato' },
       };
       expect((await gw.execute(bench.orgA, notice)).status).toBe('COMPLETED');
       expect(providers.telegram.effects).toHaveLength(1);
@@ -559,7 +559,7 @@ describe('prenotazione orfana e cambi di policy', () => {
     const action = {
       ...calendarEvent(bench.orgA, { agentKey: 'cmo' }),
       operationType: 'telegram.notification.send',
-      payload: { text: 'Prova' },
+      payload: { chat: 'telegram:proprietario', text: 'Prova' },
     };
     const result = await gw.execute(bench.orgA, action);
     expect(result).toMatchObject({ status: 'CANCELLED', decision: { ruleCode: 'CAPABILITY_EXPIRED' } });

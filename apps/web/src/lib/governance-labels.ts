@@ -141,6 +141,7 @@ export const OPERATIONS: readonly OperationInfo[] = [
     provider: 'Telegram',
     baseLevel: 'L0',
     effect: 'effect',
+    resource: 'conversazione privata del proprietario',
   },
   {
     type: 'payment.transfer.execute',

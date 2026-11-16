@@ -1,0 +1,144 @@
+import { NOTIFICATION_OPERATION, NOTIFIER_AGENT_KEY, TELEGRAM_CHAT_RESOURCE } from '@iconweave/contracts';
+import { type Database, sql } from '@iconweave/database';
+import { changePolicy, currentPolicy, TelegramProvider, ToolGateway, type ToolProvider } from '@iconweave/integrations';
+import { FAKE_TELEGRAM_CHAT_ID, FAKE_TELEGRAM_TOKEN, FakeProvider, FakeTelegram } from '@iconweave/integrations/testing';
+import { Notifier } from '../notifications/notifier.js';
+
+// Banco di prova delle notifiche: PostgreSQL reale (database usa e getta del banco FiC), Telegram finto (fetch
+// iniettato, nessuna rete). Si sostituiscono solo il servizio e l'orologio, mai il Governor né il Gateway.
+// Escluso dalla compilazione (tsconfig.build.json): serve solo alle prove.
+
+export const TELEGRAM_CREDENTIALS = { botToken: FAKE_TELEGRAM_TOKEN, chatId: FAKE_TELEGRAM_CHAT_ID };
+
+type Owner = { db: Database; clock: { now(): Date } };
+
+async function grant(
+  bench: Owner,
+  organizationId: string,
+  userId: string,
+  agentKey: string,
+  operationType: string,
+  maxLevel: 'L0' | 'L1' | 'L2',
+  allowedResources: string[] | null = null,
+) {
+  const { version } = await currentPolicy(bench.db, organizationId);
+  await changePolicy(bench.db, {
+    organizationId,
+    actor: { kind: 'owner', userId },
+    expectedVersion: version,
+    command: {
+      kind: 'grant',
+      capability: {
+        agentKey,
+        operationType,
+        maxLevel,
+        allowedResources,
+        allowedRecipients: null,
+        maxCostCentsPerAction: 0,
+        expiresAt: null,
+      },
+    },
+    reason: 'Prova',
+    evidence: 'Banco di prova',
+    now: bench.clock.now(),
+  });
+}
+
+/** Il proprietario concede al `notifier` l'invio delle notifiche sulla risorsa `telegram:proprietario` (come da Impostazioni). */
+export const grantNotifier = (bench: Owner, organizationId: string, userId: string) =>
+  grant(bench, organizationId, userId, NOTIFIER_AGENT_KEY, NOTIFICATION_OPERATION, 'L0', [TELEGRAM_CHAT_RESOURCE]);
+
+/** Il `cmo` può chiedere il consenso per una email (L2) e il `cfo` scrivere sul calendario (L1): servono le richieste. */
+export async function grantOthers(bench: Owner, organizationId: string, userId: string): Promise<void> {
+  await grant(bench, organizationId, userId, 'cmo', 'mail.message.send', 'L2');
+  await grant(bench, organizationId, userId, 'cfo', 'calendar.event.create', 'L1');
+}
+
+export interface NotificationSetup {
+  service: FakeTelegram;
+  provider: TelegramProvider;
+  others: { gmail: FakeProvider; calendar: FakeProvider };
+  gateway: ToolGateway;
+  notifier: Notifier;
+  logs: string[];
+}
+
+export function notifierFor(
+  bench: Owner,
+  options: {
+    service?: FakeTelegram;
+    linkBase?: string | null;
+    executorId?: string;
+    configured?: boolean;
+    timeoutMs?: number;
+    countSignals?: (organizationId: string, now: Date) => Promise<number>;
+  } = {},
+): NotificationSetup {
+  const service = options.service ?? new FakeTelegram();
+  const provider = new TelegramProvider({ credentials: TELEGRAM_CREDENTIALS, fetch: service.fetch, timeoutMs: options.timeoutMs ?? 300 });
+  const gmail = new FakeProvider({ name: 'gmail', operations: ['mail.message.send'] });
+  const calendar = new FakeProvider({ name: 'google-calendar', operations: ['calendar.event.create'] });
+  const configured = options.configured ?? true;
+  const providers: ToolProvider[] = [gmail, calendar, ...(configured ? [provider] : [])];
+  const gateway = new ToolGateway({
+    db: bench.db,
+    providers,
+    executorId: options.executorId ?? 'worker-notifiche',
+    clock: bench.clock,
+    timeoutMs: 2000,
+  });
+  const logs: string[] = [];
+  const notifier = new Notifier({
+    db: bench.db,
+    gateway,
+    configured,
+    linkBase: options.linkBase === undefined ? 'https://os.example.it' : options.linkBase,
+    logger: { log: (m) => void logs.push(m), warn: (m) => void logs.push(m) },
+    ...(options.countSignals ? { countSignals: options.countSignals } : {}),
+  });
+  return { service, provider, others: { gmail, calendar }, gateway, notifier, logs };
+}
+
+/** Preferenze dell'azienda (sostituite): per le prove che non riguardano gli orari, nessun silenzio e nessun riepilogo. */
+export async function setSettings(
+  db: Database,
+  organizationId: string,
+  userId: string,
+  fields: Partial<{ approvals: boolean; uncertain: boolean; failures: boolean; digest: boolean; quietStart: number; quietEnd: number; digestAt: number }> = {},
+): Promise<void> {
+  const row = {
+    approvals: fields.approvals ?? true,
+    uncertain: fields.uncertain ?? true,
+    failures: fields.failures ?? true,
+    digest: fields.digest ?? false,
+    quietStart: fields.quietStart ?? 0,
+    quietEnd: fields.quietEnd ?? 0,
+    digestAt: fields.digestAt ?? 450,
+  };
+  await db.execute(sql`
+    insert into notification_settings (organization_id, approvals_enabled, uncertain_enabled, failures_enabled, digest_enabled,
+      quiet_start_minute, quiet_end_minute, digest_minute, version, updated_by)
+    values (${organizationId}, ${row.approvals}, ${row.uncertain}, ${row.failures}, ${row.digest}, ${row.quietStart}, ${row.quietEnd},
+      ${row.digestAt}, 1, ${userId})
+    on conflict (organization_id) do update set approvals_enabled = excluded.approvals_enabled,
+      uncertain_enabled = excluded.uncertain_enabled, failures_enabled = excluded.failures_enabled,
+      digest_enabled = excluded.digest_enabled, quiet_start_minute = excluded.quiet_start_minute,
+      quiet_end_minute = excluded.quiet_end_minute, digest_minute = excluded.digest_minute,
+      version = notification_settings.version + 1, updated_by = excluded.updated_by`);
+}
+
+/** Un'esecuzione fallita (importazione, lettura della posta, sincronizzazione), come la chiude il worker. */
+export async function failedRun(db: Database, organizationId: string, kind: 'import' | 'mail' | 'calendar'): Promise<string> {
+  const insert =
+    kind === 'import'
+      ? sql`insert into import_runs (organization_id, source, trigger) values (${organizationId}, 'fatture_in_cloud', 'schedule') returning id`
+      : kind === 'mail'
+        ? sql`insert into mail_runs (organization_id, purpose, trigger) values (${organizationId}, 'leads', 'schedule') returning id`
+        : sql`insert into calendar_sync_runs (organization_id, trigger) values (${organizationId}, 'schedule') returning id`;
+  const [row] = await db.execute<{ id: string }>(insert);
+  const id = row?.id as string;
+  const table = kind === 'import' ? 'import_runs' : kind === 'mail' ? 'mail_runs' : 'calendar_sync_runs';
+  await db.execute(sql`update ${sql.identifier(table)} set status = 'failed', outcome_code = 'NETWORK',
+    message = 'Servizio non raggiungibile', finished_at = now() where id = ${id}`);
+  return id;
+}

@@ -158,6 +158,9 @@ importers:
 
   packages/database:
     dependencies:
+      '@iconweave/contracts':
+        specifier: workspace:*
+        version: link:../contracts
       '@iconweave/core':
         specifier: workspace:*
         version: link:../core
