@@ -41,8 +41,8 @@ risposte stanno in `packages/contracts`, compilato in `dist` come `packages/data
 `/login` in due passi e la pagina iniziale protetta. Il worker ha la coda pg-boss 12.38 delle importazioni.
 L'interfaccia legge dal `.env` della radice solo `PORT` e `API_URL` (mai i
 segreti) e, se l'API non risponde, mostra "Servizio non raggiungibile" invece di un errore. L'interfaccia ha lo stile
-chiaro e verde dell'immagine `docs/design/riferimento-dashboard-chiaro.png` (base `#84a51c`, testo `#294922`, un solo
-tema): colori, raggi e ombre come variabili in `:root` di `globals.css` (contrasti WCAG controllati da
+chiaro e verde dell'immagine `docs/design/riferimento-dashboard-chiaro.png` (base `#84a51c`, testo `#294922`; è il tema
+predefinito «Green», con «Blue» e «Personalizzato» in `/impostazioni/tema`): colori, raggi e ombre come variabili in `:root` di `globals.css` (contrasti WCAG controllati da
 `apps/web/src/app/palette.test.ts`), componenti condivisi in `apps/web/src/components/`, icone di Lucide
 (`lucide-react`, 16/11/2026) scelte e adattate solo in `components/icons.tsx` (stessi nomi di prima, `size` in rem, tratto
 1.9 da `ICON_STROKE_WIDTH`, decorative; `components/icons.test.tsx` vieta di importarle altrove); pannello chiaro con angoli
@@ -568,7 +568,7 @@ componenti in `components/notifications.tsx`, codici d'errore di Telegram in par
 spiega che la verifica risponde «non supportata» e poi si chiude a mano, mai reinviato; in Home «Da guardare» ha la
 riga «Notifiche Telegram» solo se qualcosa non va (da riconfigurare, avvisi fermi, non inviati negli ultimi 7 giorni;
 gli incerti stanno già in «Azioni da chiarire»).
-Tema dell'interfaccia (16/11/2026; solo dato e API, l'interfaccia non c'è ancora): preferenza per utente nella sua
+Tema dell'interfaccia (16/11/2026): preferenza per utente nella sua
 azienda, `theme` ∈ `green | blue | custom` (predefinito `green`: senza riga la lettura dà `version: 0` e `updatedAt`
 nullo) e `customColors`, mappa nome → colore anche vuota o parziale, conservata quando il tema non è `custom`. Nomi
 ammessi in `THEME_COLOR_KEYS` di `@iconweave/contracts` (`packages/contracts/src/theme.ts`): le 44 variabili `#rrggbb`
@@ -582,7 +582,30 @@ utente dalla sessione): `GET /me/theme`, `PUT /me/theme` (`{theme, customColors,
 completa, compare-and-set in un'istruzione sola; versione sbagliata ⇒ 409 `THEME_VERSION_CONFLICT` con `field:
 'expectedVersion'`; corpo non valido ⇒ 400 `REQUEST_INVALID` con il campo esatto, per i colori `customColors.<nome>`).
 Non è un'azione degli agenti: niente Governor, audit né registro.
-Prove: 1471 senza database (core 211, governor 88, contratti 120, integrations 106, API 108, worker 45, interfaccia 793),
+Interfaccia del tema: temi come dati in `apps/web/src/lib/themes.ts` (le 44 variabili di `green`, che una prova confronta
+con `:root` di `globals.css`, fonte del verde e valore di riserva; `blue` dal colore principale `#0082e4` con le
+derivate in tinta blu, pannello e schede invariati, colori di stato identici al verde, testo sul blu `#021226`), l'unico
+file con colori esadecimali oltre a `:root` (lo impone `palette.test.ts`). Coppie e soglie WCAG in un modulo puro,
+`lib/palette-pairs.ts` (testi 4,5:1, segni 3:1, alias `--link` e colori dei grafici), usate dalla prova della tavolozza
+per `:root` e per ogni tema predefinito e dagli avvisi della scheda. Applicazione dal server, senza lampo:
+`DashboardShell` legge `GET /me/theme` una volta per richiesta (`getThemeSettings` in `lib/theme-data.ts`, `cache` di
+React, in parallelo ai conteggi) e scrive in testa alla struttura uno `<style>` `html:root{--nome:#rrggbb;…}`: niente
+per `green`, le 44 del blu, per `custom` i colori salvati sopra il verde. Regola di sicurezza: il testo nasce solo da
+`themeStyleText`/`safeThemeEntries` (`lib/theme-style.ts`), che ammettono un nome solo se è in `THEME_COLOR_KEYS`
+(chiave propria, cercata per nome) e un valore solo se passa `THEME_COLOR_PATTERN`; il resto si scarta, provato con
+valori ostili (`</style><script>`, `url()`, `#fff`, `__proto__`); nessun `dangerouslySetInnerHTML`. `/login`, le pagine
+senza sessione e ogni errore di lettura restano verdi; nessuna intestazione CSP nel progetto, nessun `meta theme-color`.
+Scheda «Tema», settima di Impostazioni (`/impostazioni/tema`, rimando anche dal riepilogo di `/impostazioni`): Green,
+Blue e Personalizzato con quattro campioni (colore principale, tinta, pulsante scuro, testo su fondo), quella in uso
+segnata con «In uso»; Green e Blue si salvano subito (Server Action `saveTheme`, `expectedVersion`, colori personalizzati
+salvati rimandati invariati); il personalizzato (`components/theme-editor.tsx`, client) ha i 44 colori in quattro
+gruppi con nome e uso in parole (`lib/theme-labels.ts`), selettore e campo `#rrggbb` sincronizzati, «Ripristina»,
+«Parti da Green/Blue», anteprima dal vivo solo dentro il riquadro (`components/theme.tsx`) e avvisi di contrasto in
+parole col rapporto misurato; si salva anche con avvisi, dopo una conferma; campi `customColors.<nome>` come il `field`
+dell'API (`lib/theme-forms.ts`); 409 ⇒ pagina ricaricata con `?esito=tema-in-conflitto`. Logo e illustrazioni non
+seguono il tema (detto nella scheda); la spunta delle caselle è ora una maschera SVG colorata con `--on-base`, la
+freccia dei menu a tendina e le ombre restano col loro colore fisso.
+Prove: 1690 senza database (core 211, governor 88, contratti 120, integrations 106, API 108, worker 45, interfaccia 1012),
 871 su PostgreSQL reale (database 278, integrations 98, API 356, worker 139). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di

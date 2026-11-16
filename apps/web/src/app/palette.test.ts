@@ -1,9 +1,15 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import type { ThemeColorKey } from '@iconweave/contracts';
 import { describe, expect, it } from 'vitest';
+import { COLOR_ALIASES, contrastChecks, contrastRatio, GRAPHIC_MIN, GRAPHIC_PAIRS, paletteColor, TEXT_MIN, TEXT_PAIRS } from '../lib/palette-pairs';
+import { PRESET_THEMES, type ThemeColors } from '../lib/themes';
 
-// Contrasto WCAG 2.x delle coppie di colori che l'interfaccia usa per testi, icone e segni, lette da globals.css:
-// se un colore cambia nel foglio di stile, la prova lo ricontrolla. Testi: almeno 4,5:1. Icone, anelli, punti e bordi
-// che portano un significato: almeno 3:1.
+// Contrasto WCAG 2.x delle coppie di colori che l'interfaccia usa per testi, icone e segni. Le coppie e le soglie
+// stanno in lib/palette-pairs.ts (le stesse degli avvisi della scheda «Tema») e valgono per `:root` di globals.css e
+// per ogni tema predefinito di lib/themes.ts: se una coppia non passa si corregge il colore, mai la soglia. Testi:
+// almeno 4,5:1. Icone, anelli, punti e bordi che portano un significato: almeno 3:1.
 
 const css = readFileSync(new URL('./globals.css', import.meta.url), 'utf8');
 const root = /:root\s*\{([\s\S]*?)\n\}/.exec(css)?.[1] ?? '';
@@ -21,91 +27,7 @@ function color(name: string, seen: string[] = []): string {
   return value;
 }
 
-function luminance(hex: string): number {
-  const channels = [1, 3, 5].map((start) => Number.parseInt(hex.slice(start, start + 2), 16) / 255);
-  const [r, g, b] = channels.map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)) as [number, number, number];
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-}
-
-function contrast(a: string, b: string): number {
-  const [light, dark] = [luminance(a), luminance(b)].sort((x, y) => y - x) as [number, number];
-  return (light + 0.05) / (dark + 0.05);
-}
-
-// [primo piano, sfondo] come nomi di variabili
-const TEXT_PAIRS: ReadonlyArray<[string, string]> = [
-  // testo sulle superfici chiare
-  ...['panel', 'surface', 'surface-soft', 'surface-hover', 'tint', 'tint-strong'].map((bg): [string, string] => ['text', bg]),
-  ...['panel', 'surface', 'surface-soft', 'surface-hover', 'tint'].map((bg): [string, string] => ['text-2', bg]),
-  ...['panel', 'surface', 'surface-soft'].map((bg): [string, string] => ['text-3', bg]),
-  ['link', 'surface'],
-  // fascia dei mesi delle fatture: testo sulla barra tenue di fondo e sul mese scelto
-  ['text-2', 'tint-strong'],
-  // importi negativi (note di credito) sulle righe e sulla riga di totale; IVA in grigio sulla riga di totale
-  ['danger-text', 'surface-soft'],
-  ['link', 'panel'],
-  // superfici verdi: testo verde molto scuro sul verde di base, bianco solo sul verde scuro
-  ['on-base', 'base'],
-  ['on-base', 'base-hover'],
-  ['on-strong', 'base-strong'],
-  ['on-ink', 'ink'],
-  ['on-ink', 'ink-hover'],
-  ['on-strong', 'danger-solid'],
-  ['on-strong', 'danger-mark'],
-  // etichette, avvisi, date delle scadenze
-  ['success-text', 'success-bg'],
-  ['warning-text', 'warning-bg'],
-  ['danger-text', 'danger-bg'],
-  ['orange-text', 'orange-bg'],
-  ['info-text', 'info-bg'],
-  ['amber-text', 'amber-bg'],
-  ['neutral-text', 'neutral-bg'],
-  ['accent-text', 'accent-bg'],
-  ['accent-text', 'tint'],
-  ['amber-text', 'surface'],
-  // cruscotto: avvisi sulla qualità dei dati (testo arancio sul suo fondo), valori mancanti e note sulle zone tenui
-  ['orange-text', 'orange-bg'],
-  ['text-2', 'chart-track'],
-  ['text-3', 'surface-soft'],
-  // testi di stato direttamente sulle schede bianche e sul pannello
-  ...['success-text', 'warning-text', 'danger-text', 'orange-text', 'info-text', 'accent-text'].flatMap((fg): Array<[string, string]> => [
-    [fg, 'surface'],
-    [fg, 'panel'],
-  ]),
-];
-
-const GRAPHIC_PAIRS: ReadonlyArray<[string, string]> = [
-  ['on-base', 'base'], // icone della fascia laterale
-  ['ink', 'base'], // barra della voce attiva sul bordo della fascia laterale (16/11/2026)
-  ['focus', 'surface'],
-  ['focus', 'panel'],
-  ['focus', 'base'],
-  ['base-strong', 'surface'],
-  ['success-mark', 'surface'],
-  ['warning-mark', 'surface'],
-  ['danger-mark', 'surface'],
-  ['orange-mark', 'surface'],
-  ['info-mark', 'surface'],
-  ['danger-mark', 'danger-bg'],
-  ['orange-mark', 'orange-bg'],
-  // confine dei campi dei moduli, l'unico contorno rimasto (14/11/2026)
-  ['field-border', 'surface'],
-  ['field-border', 'panel'],
-  ['field-border', 'surface-soft'],
-  ['field-border', 'tint'],
-  // grafici del cruscotto dell'amministrazione (14/11/2026): segni sulla scheda, sulle zone tenui e sul binario delle
-  // barre; le fasce dello scaduto anche sulla zona tenue dove sta la legenda
-  ...['chart-in', 'chart-out', 'chart-prev', 'chart-zero'].flatMap((fg): Array<[string, string]> => [
-    [fg, 'surface'],
-    [fg, 'surface-soft'],
-    [fg, 'chart-track'],
-  ]),
-  ['chart-out', 'chart-out-gap'],
-  ...['chart-age-1', 'chart-age-2', 'chart-age-3', 'chart-age-4'].flatMap((fg): Array<[string, string]> => [
-    [fg, 'surface'],
-    [fg, 'surface-soft'],
-  ]),
-];
+const THEMES_TO_CHECK: ReadonlyArray<[string, ThemeColors]> = Object.entries(PRESET_THEMES);
 
 describe('tavolozza (globals.css)', () => {
   it('usa i colori decisi dal proprietario', () => {
@@ -124,21 +46,40 @@ describe('tavolozza (globals.css)', () => {
   });
 
   it('calcola il contrasto come le WCAG', () => {
-    expect(contrast('#ffffff', '#000000')).toBeCloseTo(21, 5);
-    expect(contrast('#ffffff', '#84a51c')).toBeCloseTo(2.85, 2);
+    expect(contrastRatio('#ffffff', '#000000')).toBeCloseTo(21, 5);
+    expect(contrastRatio('#ffffff', '#84a51c')).toBeCloseTo(2.85, 2);
   });
 
-  it('non mette testo bianco sul verde di base (2,85:1)', () => {
-    expect(contrast(color('on-base'), color('base'))).toBeGreaterThan(contrast('#ffffff', color('base')));
-    expect(contrast('#ffffff', color('base'))).toBeLessThan(4.5);
+  it('gli alias delle coppie coincidono con quelli di :root', () => {
+    const aliases = [...declared].filter(([, value]) => /^var\(--[a-z0-9-]+\)$/.test(value) && !value.includes('font'));
+    expect(Object.fromEntries(aliases.map(([name, value]) => [name, value.slice(6, -1)]))).toEqual(COLOR_ALIASES);
   });
 
   it.each(TEXT_PAIRS)('testo --%s su --%s: almeno 4,5:1', (fg, bg) => {
-    expect(contrast(color(fg), color(bg))).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(color(fg), color(bg))).toBeGreaterThanOrEqual(TEXT_MIN);
   });
 
   it.each(GRAPHIC_PAIRS)('segno --%s su --%s: almeno 3:1', (fg, bg) => {
-    expect(contrast(color(fg), color(bg))).toBeGreaterThanOrEqual(3);
+    expect(contrastRatio(color(fg), color(bg))).toBeGreaterThanOrEqual(GRAPHIC_MIN);
+  });
+});
+
+describe.each(THEMES_TO_CHECK)('tema predefinito %s', (_name, colors) => {
+  it('non mette testo bianco sul colore principale: il testo scuro contrasta di più e il bianco resta sotto 4,5', () => {
+    expect(contrastRatio(colors['on-base'], colors.base)).toBeGreaterThan(contrastRatio('#ffffff', colors.base));
+    expect(contrastRatio('#ffffff', colors.base)).toBeLessThan(TEXT_MIN);
+  });
+
+  it.each(TEXT_PAIRS)('testo --%s su --%s: almeno 4,5:1', (fg, bg) => {
+    expect(contrastRatio(paletteColor(colors, fg), paletteColor(colors, bg))).toBeGreaterThanOrEqual(TEXT_MIN);
+  });
+
+  it.each(GRAPHIC_PAIRS)('segno --%s su --%s: almeno 3:1', (fg, bg) => {
+    expect(contrastRatio(paletteColor(colors, fg), paletteColor(colors, bg))).toBeGreaterThanOrEqual(GRAPHIC_MIN);
+  });
+
+  it('nessuna coppia sotto soglia (la stessa regola degli avvisi della scheda Tema)', () => {
+    expect(contrastChecks(colors).filter((check) => check.ratio < check.min)).toEqual([]);
   });
 });
 
@@ -146,5 +87,27 @@ describe('colori scritti a mano', () => {
   it('fuori da :root il foglio di stile usa solo variabili (salvo le icone SVG incorporate)', () => {
     const rest = css.replace(/:root\s*\{[\s\S]*?\n\}/, '').replace(/url\("data:image\/svg\+xml[^"]*"\)/g, '');
     expect(rest.match(/#[0-9a-f]{3,8}\b|rgba?\(/gi) ?? []).toEqual([]);
+  });
+
+  it('nei sorgenti nessun colore esadecimale fuori da globals.css e dai dati dei temi (lib/themes.ts)', () => {
+    const SRC = fileURLToPath(new URL('..', import.meta.url));
+    const ALLOWED = ['app/globals.css', 'lib/themes.ts'];
+    const walk = (dir: string): string[] =>
+      readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+        const path = join(dir, entry.name);
+        if (entry.isDirectory()) return walk(path);
+        return /\.(tsx?|css)$/.test(entry.name) && !/\.test\.tsx?$/.test(entry.name) ? [path] : [];
+      });
+    const offenders = walk(SRC)
+      .map((path) => relative(SRC, path).split('\\').join('/'))
+      .filter((name) => !ALLOWED.includes(name))
+      .filter((name) => /#[0-9a-f]{6}\b|#[0-9a-f]{3}\b|rgba?\(/i.test(readFileSync(join(SRC, name), 'utf8')));
+    expect(offenders).toEqual([]);
+  });
+
+  it('i dati dei temi coprono tutti i colori (il verde e il blu, nient’altro)', () => {
+    expect(Object.keys(PRESET_THEMES)).toEqual(['green', 'blue']);
+    const keys: ThemeColorKey[] = Object.keys(PRESET_THEMES.blue) as ThemeColorKey[];
+    expect(keys).toHaveLength(44);
   });
 });

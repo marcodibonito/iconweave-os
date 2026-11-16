@@ -652,6 +652,44 @@ di errore dei collegamenti. Durante il lavoro un agente ha fatto leggere il `.en
 stamparne il contenuto, oltre il permesso dato: nessun segreto mostrato, comportamento vietato in modo esplicito nei
 brief successivi.
 
+## Fascia laterale, icone e tema dell'interfaccia (16 novembre 2026)
+
+Stato: deciso dal proprietario e realizzato; le scelte segnate «da confermare» sono dell'assistente.
+
+Contesto: dopo l'uso il proprietario ha chiesto più spazio nella pagina dei permessi, una fascia laterale diversa e la
+scelta del tema.
+
+Decisioni del proprietario:
+
+- **Permessi comprimibili** in «Agenti e permessi», chiusi all'apertura.
+- **Fascia laterale** dritta e a tutta altezza, senza le curve a maschera; verde (provata bianca dall'immagine
+  `docs/design/riferimento-fascia-laterale.webp` e scartata lo stesso giorno); logo in alto (`public/logo.png`), menu
+  del gruppo centrato in verticale, impostazioni in fondo; voce attiva segnata da una barra verticale `--ink` sul
+  bordo sinistro, non più dal riquadro bianco.
+- **Icone di Lucide** (`lucide-react`), tratto 1.9: prima libreria dell'interfaccia, eccezione alla regola «nessuna
+  libreria UI finché non serve». Si scelgono solo in `components/icons.tsx`.
+- **Tema** scelto dalle impostazioni: Green (predefinito), Blue (colore principale `#0082e4`), Personalizzato (i 44
+  colori modificabili uno per uno e ricordati).
+
+Scelte dell'assistente, da confermare:
+
+- Il tema è salvato **nel database, per utente** (`user_interface_settings`, migrazione 0019), non nel browser: segue
+  l'utente su ogni dispositivo ed è già pronto per più aziende. Non passa dal Governor e non scrive nell'audit.
+- I colori personalizzati restano salvati anche quando il tema scelto è un altro.
+- Un colore è solo `#rrggbb`: lo impongono lo schema condiviso, l'API e il database, e l'interfaccia scrive nella
+  pagina solo valori che passano lo stesso controllo, perché finiscono in un foglio di stile.
+- Nel Blue il testo sopra il colore principale è blu notte, non bianco (il bianco su `#0082e4` fa 3,95:1); i colori
+  degli stati restano quelli del verde.
+- Nel Personalizzato un contrasto insufficiente è un avviso, non un blocco.
+- Sul telefono le impostazioni restano nell'intestazione e la barra della voce attiva sta in cima alla voce.
+
+Conseguenze e limiti: logo, illustrazioni, ombre e la freccia dei menu a tendina non cambiano con il tema; con il Blue
+le etichette «informazione» hanno quasi lo stesso colore di quelle d'accento e si distinguono solo dal testo; la pagina
+di accesso resta sempre verde. Scheda «Tema», passaggio tra i temi e salvataggio del personalizzato non sono stati
+provati nel browser dopo l'accesso: all'agente è stato negato di leggere il token di prova generato e il divieto non è
+stato aggirato; sono coperti solo dalle prove automatiche. Cinque icone di Lucide sono la scelta più vicina, non un
+equivalente esatto (note, agente di vendita, contratti, F24, cruscotto).
+
 ## Stato al 12 novembre 2026
 
 - **Sviluppo ripartito da zero** (decisione del 12/11/2026): non esiste ancora codice del nuovo progetto. Nessuno

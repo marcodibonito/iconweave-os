@@ -375,6 +375,8 @@ button, input, select, textarea { font: inherit; }
   cursor: pointer;
 }
 .ui-check-box {
+  display: grid;
+  place-items: center;
   flex: none;
   width: 1.5rem;
   height: 1.5rem;
@@ -385,9 +387,20 @@ button, input, select, textarea { font: inherit; }
 .ui-check input:checked + .ui-check-box,
 .tracker-done {
   border-color: var(--base);
-  background: var(--base)
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2316290f' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6.5 12.5 3.5 3.5 7.5-7.5'/%3E%3C/svg%3E")
-    center / 0.9375rem no-repeat;
+  background: var(--base);
+}
+/*
+ * Spunta: la forma è una maschera SVG incorporata, il colore è --on-base (segue il tema; sul verde è lo stesso di
+ * prima, quando il colore era scritto dentro l'SVG).
+ */
+.ui-check input:checked + .ui-check-box::after,
+.tracker-done::after {
+  content: '';
+  width: 0.9375rem;
+  height: 0.9375rem;
+  background: var(--on-base);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6.5 12.5 3.5 3.5 7.5-7.5'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6.5 12.5 3.5 3.5 7.5-7.5'/%3E%3C/svg%3E") center / contain no-repeat;
 }
 .ui-check input:focus-visible + .ui-check-box { outline: 2px solid var(--focus); outline-offset: 0.1875rem; }
 .ui-check-label { overflow-wrap: anywhere; }
@@ -2212,4 +2225,71 @@ a.calv-item-event:hover { text-decoration: underline; }
   .fin-trend-plot { height: 8.5rem; }
   .fin-trend-up, .fin-trend-down { gap: 1px; padding: 0; }
   .fin-years { width: 100%; }
+}
+
+/*
+ * Scheda «Tema» di Impostazioni (16/11/2026): scelte con i campioni, anteprima e colori del personalizzato. I campioni e
+ * l'anteprima prendono i colori dalle variabili scritte sul loro contenitore (solo valori #rrggbb validi, da
+ * lib/theme-style.ts): qui solo variabili, come nel resto del foglio.
+ */
+.theme-choices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--gap); margin: var(--space-4) 0 0; padding: 0; list-style: none; }
+.theme-choice { display: grid; align-content: start; gap: var(--space-3); padding: var(--space-4) var(--space-5); border-radius: var(--radius-lg); background: var(--surface-soft); min-width: 0; }
+.theme-choice .card-note { margin: 0; }
+.theme-choice-current { background: var(--tint); box-shadow: inset 4px 0 0 var(--base-strong); }
+.theme-choice-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.theme-choice-title { margin: 0; color: var(--text); font-size: 1.0625rem; font-weight: 700; }
+.theme-choice-state { margin: 0; color: var(--text-2); font-size: var(--text-note); font-weight: 600; }
+.theme-choice .ui-form { gap: 0; }
+.theme-choice > .ui-button, .theme-choice .ui-form { justify-self: start; }
+.theme-swatches { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.theme-swatch-item { display: grid; justify-items: center; gap: var(--space-1); min-width: 0; }
+.theme-swatch { display: grid; place-items: center; width: 100%; max-width: 4rem; aspect-ratio: 1; border-radius: var(--radius-md); font-weight: 700; font-size: var(--text-note); box-shadow: var(--shadow-card); }
+.theme-swatch-base { background: var(--base); color: var(--on-base); }
+.theme-swatch-tint { background: var(--tint); color: var(--accent-text); }
+.theme-swatch-ink { background: var(--ink); color: var(--on-ink); }
+.theme-swatch-text { background: var(--surface); color: var(--text); }
+.theme-swatch-label { color: var(--text-3); font-size: var(--text-xs); text-align: center; overflow-wrap: anywhere; }
+.theme-anchor { scroll-margin-top: var(--space-6); }
+.theme-editor { display: grid; gap: var(--space-5); }
+.theme-editor-start { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.theme-editor-live { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--gap); align-items: start; }
+.theme-preview { display: flex; min-width: 0; overflow: hidden; border-radius: var(--radius-lg); background: var(--panel); color: var(--text); box-shadow: var(--shadow-card); }
+.theme-preview-band { display: grid; align-content: start; gap: var(--space-2); padding: var(--space-3) var(--space-2); background: var(--base); color: var(--on-base); }
+.theme-preview-band-item { display: grid; place-items: center; width: 2.25rem; height: 2.25rem; border-radius: var(--radius-sm); }
+.theme-preview-band-active { box-shadow: inset 3px 0 0 var(--ink); background: var(--base-hover); }
+.theme-preview-body { display: grid; gap: var(--space-3); padding: var(--space-4); min-width: 0; flex: 1; }
+.theme-preview-buttons, .theme-preview-pills { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.theme-preview-buttons .ui-button { cursor: default; }
+.theme-preview-card { display: grid; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); background: var(--surface); box-shadow: var(--shadow-card); }
+.theme-preview-card p { margin: 0; }
+.theme-preview-title { color: var(--text); font-weight: 700; }
+.theme-preview-text { color: var(--text-2); font-size: var(--text-note); }
+.theme-preview-note { color: var(--text-3); font-size: var(--text-sm); }
+.theme-preview-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); background: var(--surface-soft); color: var(--text); font-size: var(--text-note); }
+.theme-preview-check { display: grid; place-items: center; width: 1.25rem; height: 1.25rem; border-radius: var(--radius-pill); background: var(--success-mark); color: var(--on-strong); }
+.theme-preview-link { color: var(--link); text-decoration: underline; }
+.theme-preview-field { display: block; padding: 0.5rem 0.75rem; border: 1px solid var(--field-border); border-radius: var(--radius-sm); background: var(--surface); color: var(--text-3); font-size: var(--text-note); }
+.theme-issues { display: grid; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); background: var(--surface-soft); font-size: var(--text-note); }
+.theme-issues p { margin: 0; }
+.theme-issues-ok { color: var(--success-text); font-weight: 600; }
+.theme-issues-title { color: var(--orange-text); font-weight: 700; }
+.theme-issues-list { display: grid; gap: var(--space-1); margin: 0; padding-left: 1.125rem; color: var(--text); }
+.theme-issue-kind { color: var(--text-3); }
+.theme-group { display: grid; gap: var(--space-2); }
+.theme-rows { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2) var(--gap); }
+.theme-row { display: grid; gap: var(--space-2); align-content: start; padding: var(--space-3); border-radius: var(--radius-md); background: var(--surface-soft); min-width: 0; }
+.theme-row-text { display: grid; gap: 0.125rem; }
+.theme-row-text .ui-hint { margin: 0; }
+.theme-row-controls { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
+.theme-color-input { flex: none; width: 2.75rem; height: 2.5rem; padding: 0.125rem; border: 1px solid var(--field-border); border-radius: var(--radius-sm); background: var(--surface); cursor: pointer; }
+.theme-hex-input { flex: 1 1 6rem; min-width: 0; font-variant-numeric: tabular-nums; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.theme-row .ui-field-error { margin: 0; }
+@media (max-width: 1099px) {
+  .theme-choices { grid-template-columns: minmax(0, 1fr); }
+  .theme-editor-live { grid-template-columns: minmax(0, 1fr); }
+  .theme-rows { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 759px) {
+  .theme-preview-band { padding: var(--space-2) 0.25rem; }
+  .theme-preview-body { padding: var(--space-3); }
 }
