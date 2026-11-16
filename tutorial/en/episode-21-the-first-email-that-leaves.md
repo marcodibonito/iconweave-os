@@ -89,6 +89,34 @@ Verification: typecheck, build and tests; in the browser the full round with the
 "sent"; one reminder; one blocked send; one uncertain outcome.
 ```
 
+### Prompt 3 — What Gmail really does
+
+Origin: first real email sent by the owner on 16/11/2026 and the headers of the received message pasted by them;
+fixes proposed in review and requested by the owner ("Yes, make the two fixes and note the outcome"). Run by an agent
+on the Opus 5.5 model.
+
+```text
+Adapt the check of a send to what Gmail really does, and record the real message identifier in the ledger.
+
+Context: the first real email left and arrived correctly. The headers of the received message show, however, that
+Gmail replaces the message identifier we chose with its own, and keeps the original in no header. It does keep our
+marker. Two consequences: searching sent mail by identifier will never find anything, and the action result today
+records as the message identifier the one we asked for, not the one the message really has.
+
+What to do:
+1. The action result records the identifier Gmail assigned, when known, and calls the one we asked for by its name.
+   No data that looks like one thing and is another.
+2. The check searches by marker among recent mail sent to that recipient. The search by identifier stays only if it
+   is cheap and does not slow things down, otherwise it goes.
+3. Rows already written in the ledger are not touched: whoever reads them must be able to tell them from new ones.
+4. The fake service in the tests behaves like real Gmail: it replaces the identifier and keeps the marker.
+
+Constraints: tests before code; no call to the real service; a message not found stays "inconclusive", never "not
+sent".
+
+Verification: typecheck, build, tests and database tests.
+```
+
 ## Outline
 
 | Time | What to show | Point to make |

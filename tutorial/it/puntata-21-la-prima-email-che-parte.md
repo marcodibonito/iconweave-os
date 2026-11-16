@@ -90,6 +90,37 @@ Verifica: typecheck, build e prove; nel browser il giro completo con il servizio
 vedere «inviata»; un sollecito; un invio bloccato; un esito incerto.
 ```
 
+### Prompt 3 — Quello che Gmail fa davvero
+
+Origine: prima email vera inviata dal proprietario il 16/11/2026 e intestazioni del messaggio ricevuto incollate da
+lui; correzioni proposte in revisione e richieste dal proprietario ("Sì, fai le due correzioni e annota l'esito").
+Eseguito da un agente con il modello Opus 5.5.
+
+```text
+Adegua la verifica di un invio a ciò che Gmail fa davvero, e registra nel registro l'identificativo vero del
+messaggio.
+
+Contesto: la prima email vera è partita ed è arrivata corretta. Dalle intestazioni del messaggio ricevuto si vede
+però che Gmail sostituisce l'identificativo del messaggio scelto da noi con uno suo, e non conserva l'originale in
+nessuna intestazione. Conserva invece il nostro contrassegno. Due conseguenze: la ricerca tra gli inviati per
+identificativo non troverà mai nulla, e nel risultato dell'azione oggi c'è scritto come identificativo del messaggio
+quello che avevamo chiesto, non quello che il messaggio ha davvero.
+
+Cosa fare:
+1. Il risultato dell'azione riporta l'identificativo che Gmail ha assegnato, quando è noto, e chiama con il suo nome
+   quello che avevamo chiesto. Nessun dato che sembri una cosa e ne sia un'altra.
+2. La verifica cerca per contrassegno tra gli inviati recenti a quel destinatario. La ricerca per identificativo
+   resta solo se costa poco e non rallenta, altrimenti si toglie.
+3. Le righe già scritte nel registro non si toccano: chi le legge deve poterle distinguere dalle nuove.
+4. Il servizio finto delle prove si comporta come Gmail vero: sostituisce l'identificativo e conserva il
+   contrassegno.
+
+Vincoli: prove prima del codice; nessuna chiamata al servizio vero; un messaggio non trovato resta «non concluso»,
+mai «non inviato».
+
+Verifica: typecheck, build, prove e prove su database.
+```
+
 ## Scaletta
 
 | Tempo | Cosa mostrare | Punto da dire |
