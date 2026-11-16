@@ -121,3 +121,35 @@ regola «nessuna libreria UI», che da oggi ha questa eccezione decisa dal propr
 Verifica: typecheck, build e prove. Riferisci l'esito reale, l'elenco delle corrispondenze e la dimensione del
 pacchetto del browser prima e dopo.
 ```
+
+### Prompt 5 — La fascia chiara, come nel riferimento
+
+Origine: richiesta del proprietario del 16/11/2026, con un'immagine di riferimento
+(`docs/design/riferimento-fascia-laterale.webp`: "tenendo conto solo della slidebar menu di sinistra, adattalo alla
+nostra slidebar"). Dell'immagine conta solo la barra di sinistra. Eseguito da un agente con il modello Opus 5.5.
+
+```text
+Adatta la fascia laterale alla barra di sinistra dell'immagine di riferimento. Il resto dell'immagine non conta.
+
+Che cosa si vede nel riferimento: una barra bianca e stretta, a tutta altezza, staccata dal contenuto solo dal colore;
+il logo in cima; le icone grigie, sottili, senza riquadro; la voce attiva colorata, con una lineetta verticale sul
+bordo sinistro della barra; in fondo due comandi di servizio.
+
+Cosa fare:
+1. La fascia passa dal verde al bianco delle schede. Nessun contorno e nessuna ombra marcata: la stacca dal pannello
+   il colore.
+2. Le icone del menu diventano grigie, senza riquadro. La voce attiva ha l'icona verde e una lineetta verticale verde
+   sul bordo sinistro della fascia, alla sua altezza; non ha più il quadrato bianco. Passandoci sopra, la voce si
+   scurisce.
+3. Restano come sono: il logo in cima con il menu subito sotto (decisione di oggi, anche se nel riferimento il menu è
+   più in basso), i conteggi accanto alle icone, la larghezza della fascia, lo scorrimento nelle finestre basse.
+4. Sul telefono la barra in basso segue lo stesso stile: bianca, icone grigie, voce attiva verde con la lineetta sul
+   bordo superiore.
+5. I colori sono quelli già definiti; ogni coppia nuova di colori (icona grigia su bianco, icona attiva su bianco,
+   fuoco da tastiera) rispetta i contrasti e ha la sua riga nella prova della tavolozza.
+6. Non spostare nella fascia i comandi dell'intestazione (campanella, impostazioni, esci): se ne parla a parte.
+
+Vincoli: solo stile e documenti dello stile; nessun colore fuori dalle variabili; nessuna libreria.
+
+Verifica: typecheck, build e prove. Riferisci l'esito reale e i contrasti misurati.
+```

@@ -7,6 +7,11 @@ viola dell'immagine e `#294922` come colore primario dei testi. Sostituisce lo s
 documento ne ricava le regole e dice che cosa non si è riprodotto. I contenuti dell'immagine (riunioni, compiti,
 abbonamento premium) sono di un'altra applicazione: si copia lo stile, i blocchi si riempiono con dati veri.
 
+Per la sola fascia laterale fa fede un secondo riferimento, `docs/design/riferimento-fascia-laterale.webp` (decisione
+del proprietario, 16/11/2026): di quell'immagine vale solo la barra di sinistra (bianca, stretta, a tutta altezza,
+staccata dal contenuto solo dal colore, icone grigie sottili senza riquadro, voce attiva colorata con una lineetta
+verticale arrotondata sul bordo sinistro); il resto dell'immagine non conta.
+
 Tutti i colori, i raggi, le ombre e le misure stanno come variabili in `:root` di `apps/web/src/app/globals.css`; fuori
 da `:root` il foglio di stile usa solo variabili (lo controlla `apps/web/src/app/palette.test.ts`, salvo le icone SVG
 incorporate). I componenti condivisi sono in `apps/web/src/components/` (`ui.tsx`, `shell.tsx`, `icons.tsx`).
@@ -25,7 +30,7 @@ a dire uno stato (scaduto, in scadenza, pagato, incerto), mai come decorazione.
 
 | Variabile | Valore | Uso |
 | --- | --- | --- |
-| `--base` | `#84a51c` | Verde di base: fascia laterale, pulsante primario, riquadro delle approvazioni, giorno di oggi |
+| `--base` | `#84a51c` | Verde di base: pulsante primario, riquadro delle approvazioni, giorno di oggi (non più la fascia laterale, bianca dal 16/11/2026) |
 | `--base-hover` | `#96b82a` | Passaggio del puntatore sul verde di base |
 | `--base-strong` | `#5b7313` | Verde scuro per collegamenti e segni sul bianco (`--link`) |
 | `--on-base` | `#16290f` | Testo e icone sul verde di base (mai bianco) |
@@ -41,6 +46,15 @@ a dire uno stato (scaduto, in scadenza, pagato, incerto), mai come decorazione.
 | `--text-2` | `#5f6b58` | Testo secondario |
 | `--text-3` | `#646e5c` | Etichette e note |
 | `--on-ink`, `--on-strong` | `#ffffff` | Testo sul verde molto scuro, sul verde scuro e sul rosso pieno |
+
+Fascia laterale (16/11/2026): solo alias, nessun valore nuovo.
+
+| Variabile | Alias di | Uso |
+| --- | --- | --- |
+| `--sidebar-bg` | `--surface` | Fondo bianco della fascia e della barra in basso del telefono |
+| `--nav-icon` | `--text-2` | Icone delle voci |
+| `--nav-icon-hover` / `--nav-hover-bg` | `--text` / `--surface-soft` | Icona e fondo tenue arrotondato al passaggio del puntatore |
+| `--nav-active` | `--base-strong` | Icona e lineetta della voce attiva |
 
 Colori di stato (testo / sfondo / segno per anelli, punti e bordi):
 
@@ -68,6 +82,9 @@ significato almeno 3:1. Se un colore cambia, la prova lo ricontrolla.
 | Collegamento `--base-strong` sul pannello | 4,93 |
 | Collegamento `--base-strong` su scheda | 5,38 |
 | `--on-base` sul verde di base | 5,43 |
+| Fascia: icona grigia / icona attiva e lineetta sul bianco | 5,63 / 5,38 |
+| Fascia: icona al passaggio del puntatore / icona attiva sul fondo tenue | 9,30 / 4,93 |
+| Fascia: fuoco / conteggio scuro sul bianco | 13,50 / 13,50 |
 | Bianco sul verde molto scuro | 13,50 |
 | Bianco sul verde scuro / sul rosso pieno | 5,38 / 6,57 |
 | Etichette di stato (testo sul proprio sfondo) | da 5,21 (ambra) a 6,49 (informazione) |
@@ -131,8 +148,10 @@ sul bianco; dove compare (giorno di oggi, pulsante primario, quadratino dell'ico
   colore. Intestazione e contenuto stanno in una colonna centrata larga al massimo `--content-max` (110rem, circa
   1.500 px, margini interni compresi): fino a circa 1.600 px di finestra occupano tutto lo spazio a destra della fascia,
   oltre restano centrati, così i blocchi mantengono le proporzioni del riferimento e le righe non si allungano.
-- **Fascia laterale verde** attaccata al bordo sinistro, che ora è quello della finestra, di sole icone: un rettangolo
-  `--base` dritto, senza estremità curve, alto quanto la finestra (`position: sticky; top: 0`, `100dvh` con `100vh` di
+- **Fascia laterale bianca** attaccata al bordo sinistro, che ora è quello della finestra, di sole icone: un rettangolo
+  `--sidebar-bg` (il bianco delle schede, dal riferimento `riferimento-fascia-laterale.webp`, decisione del
+  proprietario del 16/11/2026; prima era verde `--base`) senza contorno né ombra, staccato dal pannello solo dal colore,
+  dritto, senza estremità curve, alto quanto la finestra (`position: sticky; top: 0`, `100dvh` con `100vh` di
   riserva) e fermo mentre il contenuto scorre, anche con pagine più corte o molto più lunghe della finestra (decisione
   del proprietario, 16/11/2026). In cima il logo (`public/logo.png`, largo 3.25rem come le voci, proporzioni del
   file, mai ingrandito), collegamento alla Home con il solo testo alternativo «Iconweave OS», fuori dal `<nav>` delle
@@ -141,9 +160,15 @@ sul bianco; dove compare (giorno di oggi, pulsante primario, quadratino dell'ico
   una colonna allineata in alto, non più centrata in verticale. In una finestra bassa (sotto 38.5em di altezza, dove
   logo e sei icone non stanno) la fascia scorre al suo interno con logo e icone insieme, senza barra visibile, e il
   conteggio passa sull'angolo in alto a destra dell'icona, per non essere tagliato. Sul telefono il logo non compare
-  nella barra in basso. Mostra solo le voci del gruppo attivo; la voce attiva è un quadrato bianco
-  arrotondato; i conteggi veri (approvazioni, candidati, bozze, scadenze) sono un piccolo indicatore scuro accanto
-  all'icona.
+  nella barra in basso. Mostra solo le voci del gruppo attivo. Le icone sono grigie (`--nav-icon`) e senza riquadro;
+  al passaggio del puntatore si scuriscono (`--text`) su un fondo tenue arrotondato (`--surface-soft`). La voce attiva
+  ha l'icona in verde scuro (`--nav-active` = `--base-strong`) e una lineetta verticale arrotondata dello stesso verde
+  (0,25 × 1,75rem) sul bordo sinistro della fascia, non dell'icona, alla stessa altezza della voce: uno
+  pseudo-elemento della voce, nessun cambio al componente; resta `aria-current="page"`. Il verde scuro e non `--base`
+  perché `--base` sul bianco ha 2,85:1, e perché tra icona grigia e icona verde scuro il contrasto è appena 1,05:1:
+  il segno che distingue la voce attiva senza affidarsi al colore è la forma della lineetta, che quindi supera da sola
+  3:1 (5,38:1). Fuoco da tastiera con l'anello comune `--focus` (13,50:1 sul bianco). I conteggi veri (approvazioni,
+  candidati, bozze, scadenze) sono un piccolo indicatore scuro accanto all'icona.
 - **Intestazione** in alto: i tre gruppi come schede (Giornata, Anagrafiche e vendite, Amministrazione) con la somma
   dei conteggi del gruppo e una sottolineatura sotto la scheda attiva; la scheda attiva decide le icone della fascia.
   Poi la ricerca dei clienti (modulo GET verso `/clienti?q=`), la campanella (verso «Da guardare» della Home, con il
@@ -151,8 +176,9 @@ sul bianco; dove compare (giorno di oggi, pulsante primario, quadratino dell'ico
   scuro (Nuovo lead).
 - Sotto: la fascia dell'arresto di emergenza quando è attivo, poi l'intestazione della pagina (sopratitolo, titolo,
   azioni) e il contenuto.
-- **Telefono (sotto 760px)**: pannello in colonna, la fascia diventa una barra verde fissa in basso con le
-  stesse icone, l'intestazione va a capo (schede, comandi, ricerca), le tabelle diventano schede impilate, bersagli
+- **Telefono (sotto 760px)**: pannello in colonna, la fascia diventa una barra bianca fissa in basso con le
+  stesse icone grigie, staccata dal contenuto chiaro da `--shadow-raised` (nessun contorno), voce attiva verde scuro con
+  la lineetta orizzontale sul bordo superiore della barra, centrata sull'icona, l'intestazione va a capo (schede, comandi, ricerca), le tabelle diventano schede impilate, bersagli
   tattili di almeno 40px, nessuno scorrimento orizzontale a 375px.
 - **Tabella delle fatture** (`components/invoice-table.tsx`, elenco `/fatture` e schede di clienti e fornitori): la
   forma a schede dipende dalla larghezza del suo riquadro (contenitore `inv-table`, container query), non della
@@ -213,8 +239,11 @@ I grafici del cruscotto (`/amministrazione`) sono HTML e CSS, senza librerie né
 - **«Export data» e «Add new board»** diventano Esci e Nuovo lead, gli unici comandi veri che hanno senso lì.
 - **Ricerca**: cerca solo i clienti (l'API non ha una ricerca globale).
 - **Fascia laterale dritta e a tutta altezza** (decisione del proprietario, 16/11/2026): nell'immagine la fascia è
-  più corta della finestra e ha le estremità curve; qui è un rettangolo verde dal bordo superiore a quello inferiore
-  della finestra. Un gruppo ha al massimo sei icone, non otto come l'immagine.
+  più corta della finestra e ha le estremità curve; qui è un rettangolo, bianco dal 16/11/2026, dal bordo superiore a
+  quello inferiore della finestra. Un gruppo ha al massimo sei icone, non otto come l'immagine.
+- **Fascia laterale del secondo riferimento** (`riferimento-fascia-laterale.webp`): il menu resta subito sotto il logo
+  e non più in basso come nell'immagine (decisione del proprietario, 16/11/2026); avatar e campanella in fondo alla
+  barra non si riproducono: campanella, Impostazioni ed Esci restano nell'intestazione.
 - **Ultimo riquadro in alto** che nell'immagine sporge oltre il bordo del pannello: non si fa sporgere, per non
   tagliare un contenuto vero.
 

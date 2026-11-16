@@ -119,3 +119,34 @@ rule, which from today has this exception decided by the owner.
 Verification: typecheck, build and tests. Report the real outcome, the list of matches and the size of the browser
 bundle before and after.
 ```
+
+### Prompt 5 — The light band, like the reference
+
+Origin: owner's request of 16/11/2026, with a reference image (`docs/design/riferimento-fascia-laterale.webp`:
+"considering only the left side menu bar, adapt it to our side bar"). Only the left bar of the image matters. Run by
+an agent on the Opus 5.5 model.
+
+```text
+Adapt the side band to the left bar of the reference image. The rest of the image does not matter.
+
+What the reference shows: a narrow white bar, full height, set apart from the content by colour alone; the logo at the
+top; thin grey icons with no box; the active entry coloured, with a small vertical line on the left edge of the bar;
+two service commands at the bottom.
+
+What to do:
+1. The band goes from green to the white of the cards. No outline and no strong shadow: colour sets it apart from the
+   panel.
+2. The menu icons become grey, with no box. The active entry has a green icon and a small green vertical line on the
+   left edge of the band, at its height; it no longer has the white square. On hover, the entry darkens.
+3. These stay as they are: the logo at the top with the menu right below (today's decision, even though in the
+   reference the menu sits lower), the counts next to the icons, the width of the band, scrolling in short windows.
+4. On the phone the bottom bar follows the same style: white, grey icons, active entry green with the line on the top
+   edge.
+5. Colours are the ones already defined; each new colour pair (grey icon on white, active icon on white, keyboard
+   focus) meets the contrast rules and has its row in the palette test.
+6. Do not move the header commands (bell, settings, sign out) into the band: that is a separate discussion.
+
+Constraints: style and style documents only; no colour outside the variables; no library.
+
+Verification: typecheck, build and tests. Report the real outcome and the measured contrasts.
+```

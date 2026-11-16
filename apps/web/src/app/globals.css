@@ -25,7 +25,7 @@
   --scale: 0.85;
 
   /* Verde di base (decisione del proprietario, 14/11/2026) e sue derivate */
-  --base: #84a51c;          /* barra laterale, scheda piena, pulsante primario: sopra va --on-base, mai il bianco */
+  --base: #84a51c;          /* scheda piena, pulsante primario, giorno di oggi: sopra va --on-base, mai il bianco */
   --base-hover: #96b82a;
   --base-strong: #5b7313;   /* verde scuro che porta il bianco e fa da colore dei collegamenti */
   --on-base: #16290f;       /* testo e icone sopra --base */
@@ -107,6 +107,19 @@
 
   /* Struttura */
   --sidebar-width: 7rem;
+
+  /*
+   * Fascia laterale bianca (decisione del proprietario, 16/11/2026, dal riferimento riferimento-fascia-laterale.webp):
+   * la stacca dal pannello solo il colore. Icone grigie senza riquadro; la voce attiva ha l'icona verde scuro e una
+   * lineetta dello stesso verde sul bordo della fascia. Il verde scuro e non --base, che sul bianco ha 2,85:1: la
+   * lineetta è il segno di forma che dice la voce attiva (il passaggio dal grigio al verde scuro cambia quasi solo la
+   * tinta), quindi deve superare da sola 3:1. Solo alias di colori esistenti.
+   */
+  --sidebar-bg: var(--surface);
+  --nav-icon: var(--text-2);
+  --nav-icon-hover: var(--text);
+  --nav-hover-bg: var(--surface-soft);
+  --nav-active: var(--base-strong);
   --page-gutter: 3rem;
   --content-max: 110rem;    /* larghezza massima di intestazione e contenuto, centrati, sugli schermi molto larghi */
   --form-max: 60rem;
@@ -696,8 +709,9 @@ form[aria-busy='true'] { cursor: progress; }
 
 /*
  * Il pannello occupa tutta la finestra, senza margine, angoli né ombra (decisione del proprietario, 14/11/2026): la
- * fascia verde resta attaccata al bordo sinistro, che ora è quello della finestra. Anche il fondo della pagina prende
- * il colore del pannello, così lo scorrimento elastico oltre i bordi non mostra un altro colore.
+ * fascia laterale, bianca dal 16/11/2026, resta attaccata al bordo sinistro, che ora è quello della finestra. Anche il
+ * fondo della pagina prende il colore del pannello, così lo scorrimento elastico oltre i bordi non mostra un altro
+ * colore.
  */
 body:has(.shell) { background: var(--panel); }
 .shell { min-height: 100vh; }
@@ -710,8 +724,9 @@ body:has(.shell) { background: var(--panel); }
 }
 
 /*
- * Barra laterale: fascia verde dritta, attaccata al bordo sinistro e alta quanto la finestra (decisione del
- * proprietario, 16/11/2026). Resta ferma mentre la pagina scorre, anche quando la pagina è più corta o molto più lunga
+ * Barra laterale: fascia bianca (--sidebar-bg) dritta, attaccata al bordo sinistro e alta quanto la finestra (decisioni
+ * del proprietario, 16/11/2026). Nessun contorno né ombra: sul pannello grigio chiarissimo la stacca solo il colore,
+ * come nel riferimento riferimento-fascia-laterale.webp. Resta ferma mentre la pagina scorre, anche quando la pagina è più corta o molto più lunga
  * della finestra: è appiccicata in cima alla riga del pannello, che è alta almeno quanto la finestra. 100vh fa da
  * riserva per i browser senza dvh; con dvh l'altezza segue le barre del browser che compaiono e scompaiono.
  * In cima il logo, collegamento alla Home, e subito sotto le icone, allineate in alto e non più centrate in verticale
@@ -731,15 +746,15 @@ body:has(.shell) { background: var(--panel); }
   height: 100vh;
   height: 100dvh;
   padding: calc(var(--space-8) + var(--space-2)) 0 var(--space-5);
-  background: var(--base);
+  background: var(--sidebar-bg);
 }
 /* Logo e menu non si stringono mai: in una finestra bassa la fascia scorre e li porta con sé, senza tagli. */
 .sidebar > * { flex-shrink: 0; }
 
 /*
  * Logo: largo quanto le voci (3.25rem, circa 52 px: meno dei 60 px del file, mai ingrandito), altezza dalle
- * proporzioni del file. Il fuoco da tastiera è quello comune (:focus-visible, --focus scuro sul verde), con gli angoli
- * delle voci.
+ * proporzioni del file. Il fuoco da tastiera è quello comune (:focus-visible, --focus scuro sul bianco, 13,5:1), con
+ * gli angoli delle voci.
  */
 .sidebar-logo {
   display: block;
@@ -787,12 +802,32 @@ body:has(.shell) { background: var(--panel); }
   border: 0;
   border-radius: var(--radius-md);
   background: transparent;
-  color: var(--on-base);
+  color: var(--nav-icon);
   cursor: pointer;
   transition: background-color var(--transition), color var(--transition);
 }
-.nav-link:hover:not(:disabled) { background: var(--base-hover); }
-.nav-link[aria-current='page'] { background: var(--surface); color: var(--text); box-shadow: var(--shadow-button); }
+/* Passaggio del puntatore: l'icona si scurisce su un fondo tenue arrotondato, appena visibile sul bianco. */
+.nav-link:hover:not(:disabled) { background: var(--nav-hover-bg); color: var(--nav-icon-hover); }
+/*
+ * Voce attiva: icona verde scuro, nessun riquadro né ombra, e la lineetta verticale arrotondata sul bordo sinistro della
+ * fascia, alla stessa altezza della voce e alta poco più dell'icona. La lineetta è uno pseudo-elemento della voce,
+ * spostato a sinistra di metà dello spazio tra voce (3.25rem, centrata) e larghezza della fascia: tocca così il bordo
+ * della fascia e non quello dell'icona, e resta dentro la fascia anche quando questa scorre (finestra bassa) e taglia
+ * ciò che esce. Lo stato attivo non è detto solo dal colore: c'è la forma della lineetta, e resta aria-current.
+ */
+.nav-link[aria-current='page'],
+.nav-link[aria-current='page']:hover { color: var(--nav-active); }
+.nav-link[aria-current='page']::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: calc((var(--sidebar-width) - 3.25rem) / -2);
+  width: 0.25rem;
+  height: 1.75rem;
+  border-radius: 0 var(--radius-pill) var(--radius-pill) 0;
+  background: var(--nav-active);
+  transform: translateY(-50%);
+}
 .nav-link:disabled { opacity: 0.55; cursor: not-allowed; }
 /* Conteggio di ciò che aspetta il proprietario: piccola etichetta a destra dell'icona, come nel riferimento */
 .nav-badge {
@@ -2018,7 +2053,11 @@ a.calv-item-event:hover { text-decoration: underline; }
   .panel { display: block; }
   .shell-main { gap: var(--space-5); padding: var(--space-5) var(--space-4) 6.5rem; }
 
-  /* La fascia verde diventa la barra in basso: le icone del gruppo scelto, raggiungibili con il pollice */
+  /*
+   * La fascia bianca diventa la barra in basso: le icone del gruppo scelto, raggiungibili con il pollice. Sopra il
+   * contenuto chiaro la stacca l'ombra già usata per gli elementi sollevati (nessun contorno). La lineetta della voce
+   * attiva passa sul bordo superiore della barra, orizzontale, centrata sull'icona.
+   */
   .sidebar {
     position: fixed;
     top: auto;
@@ -2038,6 +2077,14 @@ a.calv-item-event:hover { text-decoration: underline; }
   .sidebar-nav { width: 100%; }
   .sidebar-list { flex-direction: row; justify-content: space-around; gap: 2px; width: 100%; margin: 0; }
   .nav-link { width: 44px; height: 44px; }
+  .nav-link[aria-current='page']::before {
+    top: -0.375rem;
+    left: 50%;
+    width: 1.75rem;
+    height: 0.25rem;
+    border-radius: 0 0 var(--radius-pill) var(--radius-pill);
+    transform: translateX(-50%);
+  }
   .nav-badge { top: 0; left: auto; right: -0.25rem; transform: none; min-width: 1.125rem; height: 1.125rem; padding: 0 0.25rem; font-size: 0.6875rem; line-height: 1.125rem; }
 
   .topbar { gap: var(--space-3); }
