@@ -157,6 +157,36 @@ export const errorCode = async (response: Response): Promise<string> => {
   }
 };
 
+const SCOPE_NAME = /^[A-Za-z0-9._:/-]{1,200}$/;
+const MAX_SCOPES_SHOWN = 20;
+
+/**
+ * Perché un consenso non è quello atteso, in parole: permessi ricevuti, mancanti e di troppo (i nomi dei permessi non
+ * sono segreti; un nome con caratteri inattesi non si stampa), più la causa più probabile. Mai token né codici.
+ */
+export function scopeReport(input: { received: readonly string[]; required: readonly string[]; allowed: readonly string[]; missingHint: string }): string[] {
+  const show = (scopes: readonly string[]) =>
+    scopes.length === 0
+      ? 'nessuno'
+      : [
+          ...scopes.slice(0, MAX_SCOPES_SHOWN).map((scope) => (SCOPE_NAME.test(scope) ? scope : '[nome non leggibile]')),
+          ...(scopes.length > MAX_SCOPES_SHOWN ? [`e altri ${scopes.length - MAX_SCOPES_SHOWN}`] : []),
+        ].join(', ');
+  const missing = input.required.filter((scope) => !input.received.includes(scope));
+  const extra = input.received.filter((scope) => !input.allowed.includes(scope));
+  const lines = [`Permessi ricevuti da Google: ${show(input.received)}.`];
+  if (missing.length > 0) lines.push(`Mancano: ${show(missing)}.`);
+  if (extra.length > 0) lines.push(`Di troppo: ${show(extra)}.`);
+  if (missing.length > 0) lines.push(`Causa più probabile: ${input.missingHint}`);
+  if (extra.length > 0) {
+    lines.push(
+      'Permessi in più: riprova concedendo solo quello richiesto; se ricompaiono, togli l’accesso dell’app dalla pagina delle ' +
+        'autorizzazioni del tuo account Google e ripeti il consenso.',
+    );
+  }
+  return lines;
+}
+
 export async function runMailSetup(options: MailSetupOptions): Promise<MailSetupResult> {
   const print = options.print;
   const fetchFn = options.fetch ?? ((input, init) => fetch(input, init));
@@ -227,6 +257,14 @@ export async function runMailSetup(options: MailSetupOptions): Promise<MailSetup
   const scopes = typeof tokens.scope === 'string' ? tokens.scope.split(/\s+/).filter(Boolean) : [];
   if (scopes.length !== 1 || scopes[0] !== GMAIL_READONLY_SCOPE) {
     print('Il consenso non è di sola lettura (serve solo gmail.readonly): non salvo nulla. Riprova concedendo solo la lettura.');
+    for (const line of scopeReport({
+      received: scopes,
+      required: [GMAIL_READONLY_SCOPE],
+      allowed: [GMAIL_READONLY_SCOPE],
+      missingHint: 'nella pagina di consenso di Google la casella del permesso di lettura della posta non era spuntata: riprova e spuntala.',
+    })) {
+      print(line);
+    }
     return { outcome: 'SCOPE_INVALID', mailbox: null };
   }
   if (typeof tokens.refresh_token !== 'string' || tokens.refresh_token === '' || typeof tokens.access_token !== 'string') {

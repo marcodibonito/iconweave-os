@@ -413,8 +413,9 @@ raggiungibile: i dati non sono disponibili in questo momento» con una riga che 
 dettagli e senza ritorno a `/login` (la sessione resta); la causa la annotano le letture nella richiesta
 (`lib/unavailable-cause.ts`, `cache` di React) e la legge `ServiceUnavailable`; i moduli la mostrano in cima e
 conservano ciò che è stato scritto. Il worker non è cambiato.
-Invio di email con il consenso del proprietario (15/11/2026, prima azione L2 reale; codice pronto, mai provato sulla
-casella vera; interfaccia provata nel browser su un database usa e getta con il Gmail finto): due origini, `manual` (agente `cmo`, dalla scheda di cliente, referente,
+Invio di email con il consenso del proprietario (15/11/2026, prima azione L2 reale; provato sulla casella vera il
+16/11/2026: una email inviata al primo tentativo, arrivata corretta; la verifica di un esito incerto non è ancora
+scattata sul vero; interfaccia provata nel browser su un database usa e getta con il Gmail finto): due origini, `manual` (agente `cmo`, dalla scheda di cliente, referente,
 lead o fornitore) e `payment_reminder` (agente `cfo`, sollecito dal modello); ognuna crea nella stessa transazione la
 email e la richiesta di consenso L2 `mail.message.send` sul destinatario, l'oggetto e il testo esatti
 (`proposeApprovalAction` del Gateway, dentro la transazione del chiamante); parte dopo l'approvazione, una volta sola,
@@ -438,12 +439,25 @@ Modello nel database per azienda, a versioni, con campi `{{cliente}}`, `{{fattur
 422 `TEMPLATE_INVALID` alla modifica; predefinito sobrio in italiano; nessun sollecito finché una versione non è
 confermata (409 `TEMPLATE_NOT_CONFIRMED`). `GmailSendProvider` in `packages/integrations/src/gmail/send-provider.ts`:
 permesso Google distinto (`gmail.send`, token `GMAIL_SEND_REFRESH_TOKEN`, le altre GMAIL_* condivise, solo il worker),
-messaggio RFC 5322 composto in `gmail/message.ts` (Message-ID deterministico dalla chiave di idempotenza, intestazione
-`X-Iconweave-Action`, oggetto in parole codificate B, corpo base64), `users.messages.send` con `raw`; 429 o quota ⇒
-FAILED `RATE_LIMITED` con l'attesa, nessun nuovo tentativo; 5xx, rete, attesa o risposta illeggibile ⇒ UNKNOWN, mai un
-reinvio. Verifica con il token della lettura: `rfc822msgid:` più l'etichetta SENT, poi, se Gmail ha cambiato il
-Message-ID, i messaggi inviati allo stesso destinatario con l'intestazione dell'azione; trovato ⇒ `found`, non trovato ⇒
-`inconclusive` (mai `absent`), senza lettura della stessa casella ⇒ `unsupported`. Nessun tetto giornaliero dal sistema.
+messaggio RFC 5322 composto in `gmail/message.ts` (nessun Message-ID nostro: Gmail lo sostituisce sempre con il proprio
+senza conservarlo, visto sul vero; intestazione `X-Iconweave-Action` con il contrassegno deterministico dalla chiave di
+idempotenza, che Gmail conserva; oggetto in parole codificate B, corpo base64), `users.messages.send` con `raw`; 429 o
+quota ⇒ FAILED `RATE_LIMITED` con l'attesa, nessun nuovo tentativo; 5xx, rete, attesa o risposta illeggibile ⇒ UNKNOWN,
+mai un reinvio. Risultato nel registro: `{gmailId, threadId, labelIds, marker, assignedMessageId}` (`assignedMessageId`
+null dopo l'invio, il Message-ID vero solo se letto dalla verifica); le righe scritte prima del 16/11/2026 hanno
+`messageId` = identificativo proposto e sostituito da Gmail, non si riscrivono e si leggono con `readOutboundSendResult`
+in `packages/contracts/src/outbound-emails.ts` (`legacyRequestedMessageId`, `format`), esposto come `sendResult` in
+`OutboundEmailResponse`; la scheda dell'email e quella dell'azione nel registro mostrano «Identificativo Gmail del
+messaggio», il contrassegno e, per le righe vecchie, «Identificativo proposto, sostituito da Gmail». Verifica con il token
+della lettura, sempre confrontando qui il contrassegno: prima `header:X-Iconweave-Action:<contrassegno>` in Posta inviata
+(operatore della guida di Gmail, mai provato sull'API vera: rifiuto o elenco vuoto non concludono nulla), poi i messaggi
+con l'etichetta SENT inviati al destinatario (`to:"<indirizzo>" after:<secondi>`, da un'ora prima della prenotazione nel
+registro, che il Gateway passa come `ProviderRequest.reservedAt`; sette giorni se non nota), a pagine di 20, al più
+`GMAIL_SEND_VERIFY_MAX_MESSAGES` = 40; trovato ⇒ `found` con l'id di Gmail, il metodo e il Message-ID vero nella prova;
+non trovato o tetto raggiunto ⇒ `inconclusive` (mai `absent`) con messaggi guardati, tetto e finestra; senza lettura
+della stessa casella ⇒ `unsupported`. Nessun tetto giornaliero dal sistema. I comandi di consenso (`mail:setup`,
+`mail:send-setup`, `calendar:setup`) che rifiutano i permessi dicono quali sono arrivati, quali mancano o sono di troppo
+e la causa probabile (casella del permesso non spuntata), mai token o codici.
 Il Tool Gateway accetta `preconditions` per operazione, lette nella transazione della prenotazione (fallita ⇒ `BLOCKED`,
 audit `action_result` `PRECONDITION_FAILED` con codice e motivo, consenso non consumato) e di nuovo al reclamo (⇒
 `CANCELLED` senza effetto): per l'invio `checkOutboundEmailSend` in `packages/database/src/outbound-emails.ts`
@@ -490,8 +504,8 @@ richieste in attesa le conta già la riga delle approvazioni). Etichette in `lib
 `lib/outbound-email-forms.ts`, azioni in `app/posta/invio-actions.ts`, componenti in `components/outbound-emails.tsx`,
 `outbound-email-form.tsx` e `payment-reminders.tsx`; testo semplice provato con markup, script, indirizzi web e
 intestazioni finte.
-Prove: 1298 senza database (core 177, governor 87, contratti 110, integrations 94, API 106, worker 31, interfaccia 693),
-805 su PostgreSQL reale (database 256, integrations 98, API 338, worker 113). Tutto il resto indicato qui
+Prove: 1308 senza database (core 177, governor 87, contratti 110, integrations 98, API 106, worker 34, interfaccia 696),
+806 su PostgreSQL reale (database 256, integrations 98, API 339, worker 113). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

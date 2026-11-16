@@ -9,6 +9,11 @@ export interface ProviderRequest {
   idempotencyKey: string | null;
   /** Riga del ledger (solo per gli effetti). */
   ledgerId: string | null;
+  /**
+   * Solo nella verifica di un esito incerto: istante ISO della prenotazione nel ledger, prima del quale l'effetto non
+   * può essere avvenuto (serve a limitare la ricerca presso il fornitore). Assente nelle esecuzioni.
+   */
+  reservedAt?: string | null;
 }
 
 export interface ProviderSuccess {

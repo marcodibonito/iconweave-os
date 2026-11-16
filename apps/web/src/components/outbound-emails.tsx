@@ -2,7 +2,8 @@
 // permessi degli agenti, sezione «Email» delle schede di cliente, lead e fornitore. Oggetto, testo, nomi e motivi sono
 // dati di persone o importati: si mostrano come testo semplice (React li rende come testo, nessun markup interpretato,
 // nessun collegamento costruito dal contenuto). I soli collegamenti sono indirizzi interni fatti dagli identificativi.
-import type { ListResponse, MailSendConnectionResponse, OutboundEmailResponse, OutboundEmailState, SendPermission } from '@iconweave/contracts';
+import type { ListResponse, MailSendConnectionResponse, OutboundEmailResponse, OutboundEmailState, OutboundSendResult, SendPermission } from '@iconweave/contracts';
+import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { apiGet } from '../lib/api-data';
 import { formatDateTime } from '../lib/format';
@@ -212,9 +213,33 @@ export function OutboundEmailFacts({ email }: { email: OutboundEmailResponse }) 
         { label: 'A nome di', value: `Agente ${email.agentKey}` },
         { label: 'Preparata', value: `${formatDateTime(email.createdAt)}, da te` },
         { label: 'Consenso valido fino al', value: email.approvalExpiresAt && formatDateTime(email.approvalExpiresAt) },
-        { label: 'Messaggio presso Gmail', value: email.remoteMessageId && <code className="gov-code ui-break">{email.remoteMessageId}</code> },
+        ...sendResultItems(email.remoteMessageId, email.sendResult),
         { label: 'Impronta del contenuto', value: <code className="gov-code ui-break">{email.payloadHash}</code> },
       ]}
     />
   );
+}
+
+/**
+ * Identificativi di un invio con l'etichetta giusta (scheda dell'email e scheda dell'azione nel registro). Dal
+ * 16/11/2026 il risultato porta id di Gmail e contrassegno; nelle righe precedenti `messageId` è l'identificativo
+ * proposto da Iconweave OS, che Gmail ha sostituito: si mostra come tale, mai come quello del messaggio.
+ */
+export function sendResultItems(gmailId: string | null, result: OutboundSendResult | null): Array<{ label: string; value: ReactNode }> {
+  const code = (value: string) => <code className="gov-code ui-break">{value}</code>;
+  const id = gmailId ?? result?.gmailId ?? null;
+  const items: Array<{ label: string; value: ReactNode }> = [{ label: 'Identificativo Gmail del messaggio', value: id && code(id) }];
+  if (result?.marker) items.push({ label: 'Contrassegno (X-Iconweave-Action)', value: code(result.marker) });
+  if (result?.assignedMessageId) items.push({ label: 'Message-ID assegnato da Gmail', value: code(result.assignedMessageId) });
+  if (result?.legacyRequestedMessageId) {
+    items.push({
+      label: 'Identificativo proposto, sostituito da Gmail',
+      value: (
+        <>
+          {code(result.legacyRequestedMessageId)} <span className="card-note">Non è il Message-ID del messaggio: Gmail l’ha sostituito con il proprio.</span>
+        </>
+      ),
+    });
+  }
+  return items;
 }

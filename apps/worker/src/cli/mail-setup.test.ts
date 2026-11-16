@@ -147,6 +147,17 @@ describe('pnpm mail:setup', () => {
     }
   });
 
+  it('permessi non attesi: dice quali sono arrivati, quali mancano o sono di troppo, senza segreti', async () => {
+    const { result, printed, env } = await run(BASE, google({ scope: 'https://www.googleapis.com/auth/gmail.modify' }));
+    expect(result.outcome).toBe('SCOPE_INVALID');
+    expect(printed).toContain('Permessi ricevuti da Google: https://www.googleapis.com/auth/gmail.modify.');
+    expect(printed).toContain(`Mancano: ${GMAIL_READONLY_SCOPE}.`);
+    expect(printed).toContain('Di troppo: https://www.googleapis.com/auth/gmail.modify.');
+    expect(printed).toContain('permesso di lettura della posta non era spuntata');
+    expect(env).toBe(BASE);
+    for (const secret of [REFRESH, ACCESS, CLIENT_SECRET]) expect(printed).not.toContain(secret);
+  });
+
   it('consenso negato, state diverso, nessun ritorno: nulla scritto', async () => {
     const denied = await run(BASE, google({ browser: (u) => new URLSearchParams({ error: 'access_denied', state: u.searchParams.get('state') ?? '' }) }));
     expect(denied.result.outcome).toBe('CONSENT_DENIED');

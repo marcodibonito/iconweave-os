@@ -314,8 +314,10 @@ export interface OutboundEmailResponse {
   approvalExpiresAt: string | null;
   ledgerId: string | null;
   ledgerStatus: LedgerStatus | null;
-  /** Identificativo del messaggio presso Gmail (dalla risposta dell'invio o dalla verifica), se noto. */
+  /** Id del messaggio presso Gmail (`remote_operation_id`: dalla risposta dell'invio o dalla verifica), se noto. */
   remoteMessageId: string | null;
+  /** Dati dell'invio letti dal risultato nel registro, con `readOutboundSendResult`; null se non c'è un risultato. */
+  sendResult: OutboundSendResult | null;
   /** Stato calcolato con `outboundEmailState`. */
   state: OutboundEmailState;
   reminder: OutboundReminderSummary | null;
@@ -494,3 +496,42 @@ export interface MailSendConnectionResponse {
 
 /** Identificativo dell'azione logica di una email: uno per email, mai riusato. */
 export const outboundLogicalActionId = (emailId: string): string => `mail:send:${emailId}`;
+
+/**
+ * Risultato di un invio (`mail.message.send`) letto dal registro, in entrambe le forme scritte:
+ * - dal 16/11/2026: `{ gmailId, threadId, labelIds, marker, assignedMessageId }`;
+ * - prima: `{ messageId, gmailId, threadId, labelIds }`, dove `messageId` è l'identificativo **proposto** da Iconweave OS
+ *   nel messaggio, che Gmail sostituisce con il proprio (osservato sulla prima email vera): non è quello del messaggio.
+ *   Queste righe non si riscrivono; la chiave si legge come `legacyRequestedMessageId`.
+ */
+export interface OutboundSendResult {
+  /** Id del messaggio presso Gmail. */
+  gmailId: string | null;
+  threadId: string | null;
+  /** Contrassegno dell'intestazione `X-Iconweave-Action` (solo nella forma nuova). */
+  marker: string | null;
+  /** Message-ID assegnato da Gmail, se letto dalla verifica di un esito incerto. */
+  assignedMessageId: string | null;
+  /** Forma vecchia: identificativo proposto da noi e sostituito da Gmail. */
+  legacyRequestedMessageId: string | null;
+  format: 'current' | 'legacy';
+}
+
+const text = (value: unknown, max = 300): string | null => (typeof value === 'string' && value !== '' ? value.slice(0, max) : null);
+
+/** Lettura del risultato di un invio dal registro; null se non è un oggetto con l'id di Gmail o un identificativo. */
+export function readOutboundSendResult(value: unknown): OutboundSendResult | null {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
+  const v = value as Record<string, unknown>;
+  const gmailId = text(v.gmailId, 64);
+  const legacy = text(v.messageId);
+  if (gmailId === null && legacy === null) return null;
+  return {
+    gmailId,
+    threadId: text(v.threadId, 64),
+    marker: text(v.marker, 64),
+    assignedMessageId: text(v.assignedMessageId),
+    legacyRequestedMessageId: legacy,
+    format: legacy !== null ? 'legacy' : 'current',
+  };
+}

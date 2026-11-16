@@ -266,7 +266,7 @@ describe('invio dopo il consenso', () => {
 });
 
 describe('esiti incerti', () => {
-  it('T05: risposta persa dopo l’invio ⇒ UNKNOWN, la riconsegna non reinvia; la verifica la ritrova in Posta inviata', async () => {
+  it('T05: risposta persa dopo l’invio ⇒ UNKNOWN, la riconsegna non reinvia; la verifica la ritrova per contrassegno', async () => {
     const { fake, gw } = setup();
     fake.script({ on: 'send', kind: 'lost', after: 'network' });
     const action = await approved(gw);
@@ -274,23 +274,47 @@ describe('esiti incerti', () => {
     expectStatus(await gw.execute(bench.orgA, action), 'UNKNOWN');
     expect(fake.sent).toHaveLength(1);
     expect(fake.requestsTo('send')).toHaveLength(1);
+    // come Gmail vero: Message-ID assegnato da Gmail, contrassegno conservato
+    const sent = fake.sent[0];
+    expect(sent?.headers['message-id']).toMatch(/@mail\.gmail\.com>$/);
+    const [before] = await ledgerRows(action.logicalActionId);
     const reconciled = await gw.reconcile(bench.orgA, unknown.ledgerId);
-    expect(reconciled).toMatchObject({ status: 'COMPLETED', evidence: { verification: 'found', method: 'rfc822msgid' } });
+    expect(reconciled).toMatchObject({
+      status: 'COMPLETED',
+      evidence: { verification: 'found', method: 'recipient_scan', gmailId: sent?.id, messageId: sent?.headers['message-id'] },
+    });
     const [row] = await ledgerRows(action.logicalActionId);
-    expect(row).toMatchObject({ status: 'COMPLETED', remoteOperationId: fake.sent[0]?.id });
+    expect(row).toMatchObject({ status: 'COMPLETED', remoteOperationId: sent?.id });
+    expect(row?.result).toEqual({
+      gmailId: sent?.id,
+      threadId: sent?.threadId,
+      labelIds: ['SENT'],
+      marker: sent?.headers['x-iconweave-action'],
+      assignedMessageId: sent?.headers['message-id'],
+    });
+    // finestra dalla prenotazione nel registro (un'ora prima), non dall'orologio di prova
+    const window = (row?.reconciliationEvidence as { window?: { from?: string; reservedAtKnown?: boolean } }).window;
+    expect(window?.reservedAtKnown).toBe(true);
+    expect(Date.parse(window?.from ?? '')).toBe(new Date(before?.createdAt ?? '').getTime() - 3_600_000);
+    expect(fake.requestsTo('list').some((r) => (r.url.searchParams.get('q') ?? '').startsWith('rfc822msgid:'))).toBe(false);
+    // nessun reinvio dopo la riconciliazione
+    expectStatus(await gw.execute(bench.orgA, action), 'COMPLETED');
     expect(fake.sent).toHaveLength(1);
+    expect(fake.requestsTo('send')).toHaveLength(1);
   });
 
-  it('T05 con il Message-ID sostituito da Gmail: ritrovata con il contrassegno', async () => {
+  it('T05 con due email allo stesso destinatario: il contrassegno ritrova quella giusta', async () => {
     const { fake, gw } = setup();
-    fake.replaceMessageId = true;
+    const done = await approved(gw);
+    expectStatus(await gw.execute(bench.orgA, done), 'COMPLETED');
     fake.script({ on: 'send', kind: 'lost', after: 'server_error' });
     const action = await approved(gw);
     const unknown = expectStatus(await gw.execute(bench.orgA, action), 'UNKNOWN');
     expect(await gw.reconcile(bench.orgA, unknown.ledgerId)).toMatchObject({
       status: 'COMPLETED',
-      evidence: { verification: 'found', method: 'marker', messageIdReplaced: true },
+      evidence: { verification: 'found', method: 'recipient_scan', gmailId: fake.sent[1]?.id },
     });
+    expect(fake.sent).toHaveLength(2);
   });
 
   it('T06: timeout senza traccia in Posta inviata ⇒ resta incerta (mai «non avvenuta»); senza lettura ⇒ verifica non disponibile', async () => {

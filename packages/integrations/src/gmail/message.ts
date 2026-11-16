@@ -5,6 +5,8 @@ import { createHash } from 'node:crypto';
 // senza controllo (niente a capo, niente caratteri di controllo, indirizzi in forma semplice). Oggetto non ASCII o
 // lungo in parole codificate RFC 2047 (base64, UTF-8, mai una sequenza spezzata); testo in base64 a righe di 76
 // caratteri, quindi nessuna riga oltre i limiti della RFC 5322 e nessun problema con i punti a inizio riga.
+// Nessun Message-ID (dal 16/11/2026): Gmail sostituisce comunque quello fornito con uno proprio, senza conservarlo
+// (osservato sulla casella vera). Il messaggio si ritrova con il contrassegno `X-Iconweave-Action`, che Gmail conserva.
 
 const CRLF = '\r\n';
 const ADDRESS = /^[^\s@,;:<>()[\]"\\]+@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$/;
@@ -20,7 +22,7 @@ const MAX_HEADER_LINE = 78;
 
 export class MessageCompositionError extends Error {
   constructor(
-    readonly field: 'from' | 'to' | 'subject' | 'body' | 'messageId',
+    readonly field: 'from' | 'to' | 'subject' | 'body' | 'marker',
     message: string,
   ) {
     super(message);
@@ -35,8 +37,6 @@ export interface OutboundMessage {
   /** Testo semplice; gli a capo diventano CRLF. */
   body: string;
   date: Date;
-  /** Message-ID completo di parentesi angolari, da `outboundMessageId`. */
-  messageId: string;
   /** Contrassegno dell'azione (`X-Iconweave-Action`), da `outboundMarker`. */
   marker: string;
 }
@@ -50,20 +50,9 @@ export function isPlainAddress(value: string): boolean {
   return value.length <= 320 && ADDRESS.test(value);
 }
 
-/**
- * Message-ID deterministico dalla chiave di idempotenza: stessa azione ⇒ stesso identificativo, così l'invio si
- * ritrova in «Posta inviata» con `rfc822msgid:`. Dominio della casella mittente.
- */
-export function outboundMessageId(idempotencyKey: string, mailbox: string): string {
-  if (!/^[0-9a-f]{64}$/.test(idempotencyKey)) throw new MessageCompositionError('messageId', 'Chiave di idempotenza non valida.');
-  if (!isPlainAddress(mailbox)) throw new MessageCompositionError('from', 'Casella mittente non valida.');
-  const domain = mailbox.slice(mailbox.lastIndexOf('@') + 1).toLowerCase();
-  return `<iw-${digest(`iconweave-mail|${idempotencyKey}`).slice(0, 32)}@${domain}>`;
-}
-
-/** Seconda chiave deterministica (40 cifre esadecimali), in un'intestazione nostra: resta anche se Gmail sostituisse il Message-ID. */
+/** Contrassegno deterministico dell'azione (40 cifre esadecimali), nell'intestazione nostra: Gmail lo conserva. */
 export function outboundMarker(idempotencyKey: string): string {
-  if (!/^[0-9a-f]{64}$/.test(idempotencyKey)) throw new MessageCompositionError('messageId', 'Chiave di idempotenza non valida.');
+  if (!/^[0-9a-f]{64}$/.test(idempotencyKey)) throw new MessageCompositionError('marker', 'Chiave di idempotenza non valida.');
   return digest(`iconweave-mail-marker|${idempotencyKey}`).slice(0, 40);
 }
 
@@ -114,14 +103,12 @@ function encodeBody(body: string): string {
 export function composeMessage(message: OutboundMessage): string {
   if (!isPlainAddress(message.from)) throw new MessageCompositionError('from', 'Mittente non valido.');
   if (!isPlainAddress(message.to)) throw new MessageCompositionError('to', 'Destinatario non valido: un solo indirizzo, senza nome.');
-  if (!/^<iw-[0-9a-f]{32}@[A-Za-z0-9.-]+>$/.test(message.messageId)) throw new MessageCompositionError('messageId', 'Message-ID non valido.');
-  if (!/^[0-9a-f]{40}$/.test(message.marker)) throw new MessageCompositionError('messageId', 'Contrassegno non valido.');
+  if (!/^[0-9a-f]{40}$/.test(message.marker)) throw new MessageCompositionError('marker', 'Contrassegno non valido.');
   const headers = [
     `From: ${message.from}`,
     `To: ${message.to}`,
     `Subject: ${encodeSubject(message.subject)}`,
     `Date: ${rfc5322Date(message.date)}`,
-    `Message-ID: ${message.messageId}`,
     `${OUTBOUND_MARKER_HEADER}: ${message.marker}`,
     'MIME-Version: 1.0',
     'Content-Type: text/plain; charset=utf-8',

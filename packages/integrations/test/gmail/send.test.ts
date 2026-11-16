@@ -7,8 +7,8 @@ import {
   GmailSendProvider,
   idTokenEmail,
   MessageCompositionError,
+  GMAIL_SEND_VERIFY_MAX_MESSAGES,
   outboundMarker,
-  outboundMessageId,
   ProviderError,
   type ProviderRequest,
   rfc5322Date,
@@ -35,7 +35,6 @@ const base = {
   subject: 'Offerta',
   body: 'Buongiorno,\nin allegato nulla.\n',
   date: new Date('2026-11-15T09:05:03.000Z'),
-  messageId: outboundMessageId(KEY, MAILBOX),
   marker: outboundMarker(KEY),
 };
 
@@ -69,7 +68,6 @@ describe('composizione RFC 5322', () => {
       'To',
       'Subject',
       'Date',
-      'Message-ID',
       'X-Iconweave-Action',
       'MIME-Version',
       'Content-Type',
@@ -84,18 +82,20 @@ describe('composizione RFC 5322', () => {
       'Content-Type': 'text/plain; charset=utf-8',
       'Content-Transfer-Encoding': 'base64',
     });
-    expect(headers['Message-ID']).toMatch(/^<iw-[0-9a-f]{32}@ideaware\.example>$/);
+    // nessun Message-ID nostro: Gmail lo assegna comunque (osservato sul vero il 16/11/2026)
+    expect(headers['Message-ID']).toBeUndefined();
+    expect(headers['X-Iconweave-Action']).toBe(outboundMarker(KEY));
     expect(body).toBe('Buongiorno,\r\nin allegato nulla.\r\n');
     for (const line of message.split('\r\n')) expect(line.length).toBeLessThanOrEqual(78);
     expect(toRaw(message)).toMatch(/^[A-Za-z0-9_-]+$/);
   });
 
-  it('Message-ID e contrassegno deterministici dalla chiave: stessa azione ⇒ stessi, azione diversa ⇒ diversi', () => {
-    expect(outboundMessageId(KEY, MAILBOX)).toBe(outboundMessageId(KEY, 'Casella-Finta@IDEAWARE.example'));
-    expect(outboundMessageId(KEY, MAILBOX)).not.toBe(outboundMessageId(OTHER_KEY, MAILBOX));
+  it('contrassegno deterministico dalla chiave: stessa azione ⇒ stesso, azione diversa ⇒ diverso', () => {
     expect(outboundMarker(KEY)).toMatch(/^[0-9a-f]{40}$/);
+    expect(outboundMarker(KEY)).toBe(outboundMarker(KEY));
     expect(outboundMarker(KEY)).not.toBe(outboundMarker(OTHER_KEY));
-    expect(() => outboundMessageId('non-una-chiave', MAILBOX)).toThrow(MessageCompositionError);
+    expect(() => outboundMarker('non-una-chiave')).toThrow(MessageCompositionError);
+    expect(() => composeMessage({ ...base, marker: 'x' })).toThrow(MessageCompositionError);
   });
 
   it('oggetto non ASCII: parole RFC 2047 di al più 75 caratteri, mai un carattere spezzato', () => {
@@ -153,14 +153,16 @@ const sendRequest = (fields: Partial<Record<string, unknown>> = {}, key: string 
   ledgerId: '00000000-0000-4000-8000-000000000002',
 });
 
-const service = () => new FakeGmail({ ...CREDENTIALS, sendRefreshToken: SEND_CREDENTIALS.refreshToken });
+const NOW = Date.parse('2026-11-15T09:00:00.000Z');
+let clock = NOW;
+const service = () => new FakeGmail({ ...CREDENTIALS, sendRefreshToken: SEND_CREDENTIALS.refreshToken }, undefined, undefined, () => clock);
 const sender = (fake: FakeGmail, options: { read?: boolean; configured?: boolean; unitsPerMinute?: number } = {}) =>
   new GmailSendProvider({
     credentials: options.configured === false ? null : SEND_CREDENTIALS,
     readCredentials: options.read === false ? null : CREDENTIALS,
     fetch: fake.fetch,
     timeoutMs: 200,
-    now: () => Date.parse('2026-11-15T09:00:00.000Z'),
+    now: () => clock,
     ...(options.unitsPerMinute ? { unitsPerMinute: options.unitsPerMinute } : {}),
   });
 
@@ -175,23 +177,27 @@ async function failure(promise: Promise<unknown>): Promise<ProviderError> {
 }
 
 describe('fornitore d’invio', () => {
-  it('invia una volta con il token gmail.send: Message-ID deterministico, id di Gmail come riferimento', async () => {
+  it('invia una volta con il token gmail.send: Gmail assegna il Message-ID, il risultato non ne riporta uno falso', async () => {
     const fake = service();
     const result = await sender(fake).execute(sendRequest());
     expect(fake.sent).toHaveLength(1);
     const sent = fake.sent[0];
-    expect(sent?.headers['message-id']).toBe(outboundMessageId(KEY, MAILBOX));
+    // come sul vero: Message-ID di Gmail, nessuna traccia di un identificativo nostro, contrassegno conservato
+    expect(sent?.headers['message-id']).toMatch(/^<CA[^@]+@mail\.gmail\.com>$/);
+    expect(sent?.headers['x-google-original-message-id']).toBeUndefined();
+    expect(sent?.headers['x-iconweave-action']).toBe(outboundMarker(KEY));
     expect(sent?.headers.to).toBe('cliente@rossi.example');
     expect(sent?.headers.from).toBe(MAILBOX);
     expect(decodeWords(sent?.headers.subject ?? '')).toBe('Città');
     expect(result).toEqual({
       remoteOperationId: sent?.id,
-      result: { messageId: outboundMessageId(KEY, MAILBOX), gmailId: sent?.id, threadId: sent?.id, labelIds: ['SENT'] },
+      result: { gmailId: sent?.id, threadId: sent?.id, labelIds: ['SENT'], marker: outboundMarker(KEY), assignedMessageId: null },
       costCents: 0,
     });
     // il token di lettura non serve all'invio e quello d'invio non legge
     expect(fake.requestsTo('token').map((r) => r.form?.get('refresh_token'))).toEqual([SEND_CREDENTIALS.refreshToken]);
     expect(JSON.stringify(result)).not.toContain('FINTO');
+    expect(Object.keys(result.result as object)).not.toContain('messageId');
   });
 
   it('payload diverso dal previsto ⇒ errore certo, nessuna richiesta a Gmail', async () => {
@@ -286,40 +292,123 @@ describe('fornitore d’invio', () => {
   });
 });
 
-describe('verifica di un invio incerto', () => {
-  it('trovato in Posta inviata con il Message-ID ⇒ found con l’id di Gmail', async () => {
-    const fake = service().script({ on: 'send', kind: 'lost', after: 'hang' });
+/** Richiesta di verifica come la passa il Gateway: con l'istante della prenotazione nel registro. */
+const verifyRequest = (key = KEY, to = 'cliente@rossi.example', reservedAt: string | null = new Date(NOW - 60_000).toISOString()): ProviderRequest => ({
+  ...sendRequest({ to: [to] }, key),
+  reservedAt,
+});
+
+describe('verifica di un invio incerto (contrassegno)', () => {
+  it('Message-ID sostituito da Gmail: ritrovata per contrassegno tra gli inviati al destinatario, con il Message-ID vero come prova', async () => {
+    const fake = service().script({ on: 'send', kind: 'lost', after: 'network' });
     const provider = sender(fake);
     await failure(provider.execute(sendRequest()));
-    const verification = await provider.verify?.(sendRequest());
+    const sent = fake.sent[0];
+    const verification = await provider.verify?.(verifyRequest());
     expect(verification).toMatchObject({
       status: 'found',
-      remoteOperationId: fake.sent[0]?.id,
-      evidence: { method: 'rfc822msgid', messageIdReplaced: false },
+      remoteOperationId: sent?.id,
+      result: { gmailId: sent?.id, marker: outboundMarker(KEY), assignedMessageId: sent?.headers['message-id'] },
+      evidence: { method: 'recipient_scan', gmailId: sent?.id, messageId: sent?.headers['message-id'], headerSearch: 'rejected', examined: 1 },
     });
-    const list = fake.requestsTo('list')[0];
-    expect(list?.url.searchParams.get('labelIds')).toBe('SENT');
-    expect(list?.url.searchParams.get('q')).toBe(`rfc822msgid:${outboundMessageId(KEY, MAILBOX).slice(1, -1)}`);
+    expect(Object.keys((verification as { result: object }).result)).not.toContain('messageId');
+    // nessuna ricerca per l'identificativo proposto; la ricerca per destinatario ha finestra e virgolette
+    const queries = fake.requestsTo('list').map((r) => r.url.searchParams.get('q') ?? '');
+    expect(queries.some((q) => q.startsWith('rfc822msgid:'))).toBe(false);
+    expect(queries).toContain(`header:X-Iconweave-Action:${outboundMarker(KEY)}`);
+    expect(queries).toContain(`to:"cliente@rossi.example" after:${Math.floor((NOW - 60_000 - 3_600_000) / 1000)}`);
+    for (const r of fake.requestsTo('list')) expect(r.url.searchParams.get('labelIds')).toBe('SENT');
+    // e la ricerca per l'identificativo proposto, se qualcuno la facesse, non troverebbe nulla (come sul vero)
+    expect(fake.sent.filter((m) => (m.headers['message-id'] ?? '').startsWith('<iw-'))).toHaveLength(0);
   });
 
-  it('Message-ID sostituito da Gmail ⇒ ritrovato con il contrassegno tra gli inviati al destinatario', async () => {
-    const fake = service().script({ on: 'send', kind: 'lost', after: 'network' });
-    fake.replaceMessageId = true;
-    const provider = sender(fake);
+  it('ricerca per intestazione accettata da Gmail ⇒ trovata al primo colpo; vuota ⇒ si passa al destinatario', async () => {
+    const supported = service().script({ on: 'send', kind: 'lost', after: 'hang' });
+    supported.headerSearch = 'supported';
+    const provider = sender(supported);
     await failure(provider.execute(sendRequest()));
-    // un altro invio allo stesso destinatario non si confonde
-    await provider.execute(sendRequest({}, OTHER_KEY));
-    const verification = await provider.verify?.(sendRequest());
-    expect(verification).toMatchObject({ status: 'found', remoteOperationId: fake.sent[0]?.id, evidence: { method: 'marker', messageIdReplaced: true } });
+    expect(await provider.verify?.(verifyRequest())).toMatchObject({ status: 'found', evidence: { method: 'header_search', headerSearch: 'found' } });
+    const empty = service().script({ on: 'send', kind: 'lost', after: 'server_error' });
+    empty.headerSearch = 'empty';
+    const other = sender(empty);
+    await failure(other.execute(sendRequest()));
+    expect(await other.verify?.(verifyRequest())).toMatchObject({ status: 'found', evidence: { method: 'recipient_scan', headerSearch: 'empty' } });
   });
 
-  it('non trovato ⇒ inconclusive, mai absent; senza credenziali di lettura nessuna verifica', async () => {
+  it('due email allo stesso destinatario nello stesso periodo: il contrassegno le distingue', async () => {
+    const fake = service().script({ on: 'send', kind: 'lost', after: 'network' });
+    const provider = sender(fake, { unitsPerMinute: 5000 });
+    await failure(provider.execute(sendRequest()));
+    clock = NOW + 60_000;
+    await provider.execute(sendRequest({}, OTHER_KEY));
+    clock = NOW + 120_000;
+    const first = await provider.verify?.(verifyRequest(KEY));
+    const second = await provider.verify?.(verifyRequest(OTHER_KEY));
+    clock = NOW;
+    expect(first).toMatchObject({ status: 'found', remoteOperationId: fake.sent[0]?.id, evidence: { examined: 2 } });
+    expect(second).toMatchObject({ status: 'found', remoteOperationId: fake.sent[1]?.id, evidence: { examined: 1 } });
+  });
+
+  it('indirizzo con caratteri particolari e maiuscole nella casella inviata: la ricerca resta tra virgolette e trova', async () => {
+    const address = "o'brien+fatture-2026{x}@studio-rossi.example";
+    const fake = service().script({ on: 'send', kind: 'lost', after: 'network' });
+    const provider = sender(fake);
+    await failure(provider.execute(sendRequest({ to: [address] })));
+    const sent = fake.sent[0] as NonNullable<(typeof fake.sent)[0]>;
+    sent.headers.to = address.toUpperCase();
+    const verification = await provider.verify?.(verifyRequest(KEY, address));
+    expect(verification).toMatchObject({ status: 'found', remoteOperationId: sent.id });
+    expect(fake.requestsTo('list').map((r) => r.url.searchParams.get('q'))).toContain(`to:"${address}" after:${Math.floor((NOW - 3_660_000) / 1000)}`);
+  });
+
+  it('nessun messaggio ⇒ inconclusive (mai absent) con il conteggio e la finestra; anche con un elenco dal corpo vuoto', async () => {
     const fake = service().script({ on: 'send', kind: 'status', status: 503 });
     const provider = sender(fake, { unitsPerMinute: 5000 });
     await failure(provider.execute(sendRequest()));
-    expect(await provider.verify?.(sendRequest())).toMatchObject({ status: 'inconclusive', evidence: { method: 'sent_search' } });
+    const verification = await provider.verify?.(verifyRequest());
+    expect(verification).toMatchObject({
+      status: 'inconclusive',
+      evidence: {
+        method: 'sent_search',
+        examined: 0,
+        capReached: false,
+        headerSearch: 'rejected',
+        window: { from: new Date(NOW - 60_000 - 3_600_000).toISOString(), until: new Date(NOW).toISOString(), reservedAtKnown: true },
+      },
+    });
     fake.emptyListBody = true;
-    expect((await provider.verify?.(sendRequest()))?.status).toBe('inconclusive');
+    expect((await provider.verify?.(verifyRequest()))?.status).toBe('inconclusive');
+    // messaggio inviato prima della finestra: non guardato
+    const old = service();
+    clock = NOW - 3 * 3_600_000;
+    await sender(old).execute(sendRequest());
+    clock = NOW;
+    const early = sender(old, { unitsPerMinute: 5000 });
+    expect(await early.verify?.(verifyRequest())).toMatchObject({ status: 'inconclusive', evidence: { examined: 0 } });
+    // prenotazione non nota: finestra degli ultimi sette giorni, detto nella prova
+    expect(await early.verify?.(verifyRequest(KEY, 'cliente@rossi.example', null))).toMatchObject({
+      status: 'found',
+      evidence: { window: { reservedAtKnown: false, from: new Date(NOW - 7 * 86_400_000).toISOString() } },
+    });
+  });
+
+  it('tetto raggiunto senza trovare ⇒ inconclusive con il motivo; pagine lette fino al tetto', async () => {
+    const fake = service().script({ on: 'send', kind: 'lost', after: 'network' });
+    const provider = sender(fake, { unitsPerMinute: 100_000 });
+    await failure(provider.execute(sendRequest()));
+    for (let i = 0; i < GMAIL_SEND_VERIFY_MAX_MESSAGES + 5; i++) {
+      clock = NOW + (i + 1) * 1000;
+      await provider.execute(sendRequest({}, i.toString(16).padStart(64, 'c')));
+    }
+    clock = NOW + 3_600_000;
+    const verification = await provider.verify?.(verifyRequest());
+    clock = NOW;
+    expect(verification).toMatchObject({ status: 'inconclusive', evidence: { examined: GMAIL_SEND_VERIFY_MAX_MESSAGES, capReached: true } });
+    expect(JSON.stringify(verification)).toContain('tetto raggiunto');
+    expect(fake.requestsTo('list').filter((r) => (r.url.searchParams.get('q') ?? '').startsWith('to:'))).toHaveLength(2);
+  });
+
+  it('senza credenziali di lettura nessuna verifica (unsupported nel Gateway)', () => {
     const unverifiable = sender(service(), { read: false });
     expect(unverifiable.verify).toBeUndefined();
     expect(unverifiable.verifiable).toBe(false);

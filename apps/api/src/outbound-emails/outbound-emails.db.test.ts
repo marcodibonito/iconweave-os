@@ -15,7 +15,7 @@ import type {
 import { MAIL_RESOURCE } from '@iconweave/contracts';
 import { DEFAULT_PAYMENT_REMINDER_TEMPLATE } from '@iconweave/core';
 import { checkOutboundEmailSend, sql } from '@iconweave/database';
-import { approvedActionRequest, changePolicy, currentPolicy, GmailSendProvider, ToolGateway } from '@iconweave/integrations';
+import { approvedActionRequest, changePolicy, currentPolicy, GMAIL_PROVIDER_NAME, GmailSendProvider, ToolGateway } from '@iconweave/integrations';
 import { FakeGmail } from '@iconweave/integrations/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { type Api, type Harness, missingId, NOW, startHarness } from '../testing/crm-harness.js';
@@ -532,6 +532,16 @@ describe('stato dell’email dopo il consenso (Gateway con il fornitore d’invi
     expect(sent).toMatchObject({ approvalStatus: 'CONSUMED', state: { code: 'sent', final: true, reason: null } });
     expect(sent.ledgerId).not.toBeNull();
     expect(fake.sent).toHaveLength(1);
+    // risultato nella forma nuova: id di Gmail e contrassegno, nessun identificativo proposto
+    expect(sent.remoteMessageId).toBe(fake.sent[0]?.id);
+    expect(sent.sendResult).toEqual({
+      gmailId: fake.sent[0]?.id,
+      threadId: fake.sent[0]?.threadId,
+      marker: fake.sent[0]?.headers['x-iconweave-action'],
+      assignedMessageId: null,
+      legacyRequestedMessageId: null,
+      format: 'current',
+    });
     expect((await api<ListResponse<OutboundEmailResponse>>(`/outbound-emails?state=sent&clientId=${target}`)).body.total).toBe(1);
   });
 
@@ -551,5 +561,34 @@ describe('stato dell’email dopo il consenso (Gateway con il fornitore d’invi
     expect((await run(lost.approvalId)).status).toBe('UNKNOWN');
     expect((await api<OutboundEmailDetailResponse>(`/outbound-emails/${lost.email.id}`)).body.state).toMatchObject({ code: 'uncertain', final: false });
     expect((await api<ListResponse<OutboundEmailResponse>>(`/outbound-emails?state=uncertain`)).body.items.map((e) => e.id)).toEqual([lost.email.id]);
+  });
+
+  it('risultato nella forma scritta fino al 16/11/2026: messageId letto come identificativo proposto, non come quello vero', async () => {
+    // Le righe nel registro non si riscrivono (il database lo impedisce): un fornitore che risponde come il codice di
+    // prima produce una riga nella forma vecchia, solo nel database usa e getta della prova.
+    const legacy = { messageId: '<iw-b3e45b6d00000000000000000000000@ideaware.example>', gmailId: '18fVECCHIO000001', threadId: '18fVECCHIO000001', labelIds: ['SENT'] };
+    const old = new ToolGateway({
+      db: h.db,
+      providers: [{ name: GMAIL_PROVIDER_NAME, operations: ['mail.message.send'], execute: async () => ({ remoteOperationId: legacy.gmailId, result: legacy, costCents: 0 }) }],
+      executorId: 'worker-prova',
+      clock: { now: () => new Date(NOW) },
+      timeoutMs: 2_000,
+      preconditions: { 'mail.message.send': (tx, i) => checkOutboundEmailSend(tx, i.organizationId, i.logicalActionId, i.payload) },
+    });
+    const email = await create();
+    await decide(email.approvalId, 'approve');
+    const action = await approvedActionRequest(h.db, h.organizationA, email.approvalId);
+    if (!action) throw new Error('azione non trovata');
+    expect((await old.execute(h.organizationA, action)).status).toBe('COMPLETED');
+    const read = (await api<OutboundEmailDetailResponse>(`/outbound-emails/${email.email.id}`)).body;
+    expect(read.remoteMessageId).toBe(legacy.gmailId);
+    expect(read.sendResult).toEqual({
+      gmailId: legacy.gmailId,
+      threadId: legacy.threadId,
+      marker: null,
+      assignedMessageId: null,
+      legacyRequestedMessageId: legacy.messageId,
+      format: 'legacy',
+    });
   });
 });

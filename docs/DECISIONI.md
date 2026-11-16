@@ -601,6 +601,15 @@ Non ancora osservato sul vero: la verifica di un esito incerto (scatta solo dopo
 sollecito, un limite del servizio. Il comando di consenso non dice quali permessi ha ricevuto quando li rifiuta: da
 migliorare.
 
+Correzioni dopo la prima prova (16 novembre 2026): il messaggio non porta più un Message-ID nostro (Gmail lo sostituisce
+comunque; lasciarlo avrebbe fatto credere a una ricerca che non trova nulla); il risultato nel registro riporta l'id di
+Gmail, il contrassegno e, solo se letto dalla verifica, il Message-ID assegnato da Gmail, mai più una chiave
+`messageId` con l'identificativo chiesto da noi. Le righe già scritte non si toccano: chi le legge tratta `messageId`
+come «identificativo proposto, sostituito da Gmail». La verifica toglie `rfc822msgid:` e cerca il contrassegno: prima con
+l'operatore `header:` (documentato per la ricerca di Gmail, non garantito dall'API: un rifiuto non conclude nulla), poi
+tra gli inviati al destinatario da un'ora prima della prenotazione, con un tetto di 40 messaggi; non trovato resta «non
+concluso». I comandi di consenso dicono quali permessi sono arrivati e quali mancano o sono di troppo.
+
 ## Stato al 12 novembre 2026
 
 - **Sviluppo ripartito da zero** (decisione del 12/11/2026): non esiste ancora codice del nuovo progetto. Nessuno

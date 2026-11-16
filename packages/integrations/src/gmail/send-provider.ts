@@ -1,7 +1,7 @@
 import { MAIL_RESOURCE } from '@iconweave/contracts';
 import { checkOutboundContent, normalizeAddress } from '@iconweave/core';
 import { ProviderError, type ProviderRequest, type ProviderSuccess, type ToolProvider, type VerificationResult } from '../tool-provider.js';
-import { composeMessage, isPlainAddress, MessageCompositionError, OUTBOUND_MARKER_HEADER, outboundMarker, outboundMessageId, toRaw } from './message.js';
+import { composeMessage, isPlainAddress, MessageCompositionError, OUTBOUND_MARKER_HEADER, outboundMarker, toRaw } from './message.js';
 import {
   errorReason,
   GMAIL_API_BASE_URL,
@@ -26,11 +26,22 @@ import {
 // Esito: errore prima della richiesta di invio o risposta 4xx ⇒ certo (FAILED, nessun nuovo tentativo; per i limiti
 // codice RATE_LIMITED con l'attesa); timeout, errore di rete, 5xx o 200 illeggibile ⇒ incerto (UNKNOWN), mai un
 // secondo invio.
-// Verifica di un esito incerto (solo con le credenziali di lettura `gmail.readonly`, quelle della posta in arrivo):
-// ricerca in «Posta inviata» del Message-ID deterministico (`rfc822msgid:`); se Gmail lo avesse sostituito, ricerca dei
-// messaggi inviati di recente al destinatario e confronto del nostro contrassegno (`X-Iconweave-Action`) o di
-// `X-Google-Original-Message-ID`. Trovato ⇒ `found` con l'id di Gmail; altrimenti `inconclusive`, mai `absent`: una
-// ricerca vuota non prova che l'invio non sia avvenuto. Senza credenziali di lettura la verifica non c'è (`unsupported`).
+// Prima prova sulla casella vera (16/11/2026): Gmail sostituisce il Message-ID fornito con uno proprio
+// (`<…@mail.gmail.com>`) e non conserva l'originale in nessuna intestazione; conserva invece il contrassegno
+// `X-Iconweave-Action`. Da allora il messaggio non porta più un Message-ID nostro (lo assegna Gmail) e il risultato
+// non ha più la chiave `messageId`: riporta l'id di Gmail, il contrassegno e, solo se letto dalla verifica, il
+// Message-ID assegnato da Gmail. Le righe scritte prima hanno `messageId` = identificativo proposto da noi (vedi
+// `readOutboundSendResult` in `@iconweave/contracts`).
+// Verifica di un esito incerto (solo con le credenziali di lettura `gmail.readonly`, quelle della posta in arrivo),
+// sempre con il confronto del contrassegno fatto qui, mai fidandosi della sola ricerca:
+// 1. ricerca `header:X-Iconweave-Action:<contrassegno>` in «Posta inviata» (operatore documentato nella guida di Gmail
+//    per l'interfaccia web; la guida dell'API dice che `q` ne supporta «la maggior parte»: mai provato sul vero, un
+//    rifiuto o un elenco vuoto non concludono nulla e si passa al punto 2);
+// 2. messaggi inviati al destinatario (`to:"<indirizzo>"`, etichetta SENT) da un'ora prima della prenotazione nel
+//    registro (`reservedAt`) fino a ora, dal più recente, a pagine, al più `GMAIL_SEND_VERIFY_MAX_MESSAGES` messaggi.
+// Trovato ⇒ `found` con l'id di Gmail e il Message-ID vero letto dalle intestazioni; altrimenti `inconclusive` con i
+// messaggi guardati e la finestra, mai `absent`: una ricerca vuota non prova che l'invio non sia avvenuto. Senza
+// credenziali di lettura la verifica non c'è (`unsupported`).
 
 export const GMAIL_SEND_SCOPE = 'https://www.googleapis.com/auth/gmail.send';
 /** Permessi ammessi nel token d'invio, oltre a `gmail.send`: solo l'identità, per riconoscere la casella. */
@@ -40,8 +51,15 @@ export const GMAIL_SEND_QUOTA_UNITS = { send: 100, list: 5, get: 20 } as const;
 const OPERATION = 'mail.message.send';
 const GMAIL_ID = /^[A-Za-z0-9_-]{1,64}$/;
 const MAX_RESPONSE_BYTES = 200_000;
-/** Messaggi inviati di recente al destinatario esaminati nella seconda ricerca. */
-export const GMAIL_SEND_VERIFY_CANDIDATES = 20;
+/** Tetto ai messaggi inviati al destinatario letti dalla verifica (pagine da `GMAIL_SEND_VERIFY_PAGE_SIZE`). */
+export const GMAIL_SEND_VERIFY_MAX_MESSAGES = 40;
+export const GMAIL_SEND_VERIFY_PAGE_SIZE = 20;
+/** Messaggi letti dalla ricerca per intestazione (il contrassegno è unico: ne basta uno). */
+const HEADER_SEARCH_MAX = 5;
+/** Margine prima della prenotazione (orologi diversi tra database e Gmail). */
+const WINDOW_MARGIN_MS = 60 * 60 * 1000;
+/** Finestra quando la prenotazione non è nota: gli ultimi sette giorni. */
+const WINDOW_FALLBACK_MS = 7 * 24 * 60 * 60 * 1000;
 
 export interface GmailSendProviderOptions {
   /** Credenziali d'invio (token con `gmail.send`); null se manca una variabile: l'invio chiude con `NOT_CONFIGURED`. */
@@ -59,12 +77,19 @@ export interface GmailSendProviderOptions {
   now?: () => number;
 }
 
-/** Risultato dell'invio, registrato nel ledger. Nessun contenuto del messaggio. */
+/**
+ * Risultato dell'invio, registrato nel ledger. Nessun contenuto del messaggio. Forma in uso dal 16/11/2026 (prima:
+ * `messageId` con l'identificativo proposto da noi, che Gmail sostituisce).
+ */
 export type GmailSendResult = {
-  messageId: string;
+  /** Id del messaggio presso Gmail (anche `remote_operation_id`). */
   gmailId: string;
   threadId: string | null;
   labelIds: string[];
+  /** Contrassegno dell'intestazione `X-Iconweave-Action`. */
+  marker: string;
+  /** Message-ID assegnato da Gmail: null dopo l'invio (la risposta non lo contiene), letto dalla verifica se trova. */
+  assignedMessageId: string | null;
 };
 
 interface SendInput {
@@ -287,7 +312,7 @@ export class GmailSendProvider implements ToolProvider {
     }
     const mailbox = normalizeAddress(this.sender.credentials.mailbox);
     if (!mailbox) throw new ProviderError('NOT_CONFIGURED', 'GMAIL_MAILBOX non è un indirizzo valido.', true);
-    const messageId = outboundMessageId(key, mailbox);
+    const marker = outboundMarker(key);
     let raw: string;
     try {
       raw = toRaw(
@@ -297,8 +322,7 @@ export class GmailSendProvider implements ToolProvider {
           subject: input.subject,
           body: input.body,
           date: new Date(this.now()),
-          messageId,
-          marker: outboundMarker(key),
+          marker,
         }),
       );
     } catch (error) {
@@ -308,9 +332,10 @@ export class GmailSendProvider implements ToolProvider {
     this.reserve(GMAIL_SEND_QUOTA_UNITS.send);
     // Prima dell'invio: un errore del token è certo (nessuna email partita).
     const sent = await this.sendOnce(raw);
+    const result: GmailSendResult = { gmailId: sent.gmailId, threadId: sent.threadId, labelIds: sent.labelIds, marker, assignedMessageId: null };
     return {
       remoteOperationId: sent.gmailId,
-      result: { messageId, gmailId: sent.gmailId, threadId: sent.threadId, labelIds: sent.labelIds },
+      result,
       costCents: 0,
     };
   }
@@ -361,77 +386,106 @@ export class GmailSendProvider implements ToolProvider {
     throw sendError(401, null, null);
   }
 
-  /** Verifica di un invio incerto in «Posta inviata», con le credenziali di lettura. */
+  /** Verifica di un invio incerto in «Posta inviata», con le credenziali di lettura: confronto del contrassegno. */
   private async verifySent(request: ProviderRequest): Promise<VerificationResult> {
-    const reader = this.reader as TokenSource;
     const key = request.idempotencyKey;
     const payload = request.payload as Record<string, unknown>;
     const to = Array.isArray(payload.to) && typeof payload.to[0] === 'string' ? payload.to[0] : null;
     if (typeof key !== 'string' || !/^[0-9a-f]{64}$/.test(key) || !to || !isPlainAddress(to)) {
       return { status: 'inconclusive', evidence: { method: 'none', reason: 'Azione senza chiave o destinatario leggibili' } };
     }
-    const mailbox = normalizeAddress(reader.credentials.mailbox) as string;
-    const messageId = outboundMessageId(key, mailbox);
     const marker = outboundMarker(key);
-    const bare = messageId.slice(1, -1);
+    const now = this.now();
+    const reserved = request.reservedAt ? Date.parse(request.reservedAt) : Number.NaN;
+    const from = Number.isNaN(reserved) ? now - WINDOW_FALLBACK_MS : reserved - WINDOW_MARGIN_MS;
+    const window = { from: new Date(from).toISOString(), until: new Date(now).toISOString(), reservedAtKnown: !Number.isNaN(reserved) };
 
-    this.reserve(GMAIL_SEND_QUOTA_UNITS.list + GMAIL_SEND_QUOTA_UNITS.get * 5);
-    const byId = await this.listSent(`rfc822msgid:${bare}`, 5);
-    for (const id of byId) {
-      const headers = await this.sentHeaders(id);
-      if (headers && (headers.messageId === messageId || headers.originalMessageId === messageId || headers.marker === marker)) {
-        return found(id, headers, messageId, 'rfc822msgid');
+    // 1. Ricerca per intestazione: se Gmail la rifiuta o non trova, non conclude nulla.
+    let headerSearch: 'found' | 'empty' | 'rejected' = 'empty';
+    try {
+      this.reserve(GMAIL_SEND_QUOTA_UNITS.list + GMAIL_SEND_QUOTA_UNITS.get * HEADER_SEARCH_MAX);
+      const page = await this.listSent(`header:${OUTBOUND_MARKER_HEADER}:${marker}`, HEADER_SEARCH_MAX, null);
+      for (const id of page.ids) {
+        const headers = await this.sentHeaders(id);
+        if (headers?.marker === marker) return found(id, headers, 'header_search', 0);
       }
+    } catch (error) {
+      if (!(error instanceof ProviderError) || error.code === 'RATE_LIMITED') throw error;
+      headerSearch = 'rejected';
     }
-    // Message-ID sostituito da Gmail: messaggi inviati di recente al destinatario, confronto del contrassegno.
-    this.reserve(GMAIL_SEND_QUOTA_UNITS.list + GMAIL_SEND_QUOTA_UNITS.get * GMAIL_SEND_VERIFY_CANDIDATES);
-    const recent = await this.listSent(`to:${to}`, GMAIL_SEND_VERIFY_CANDIDATES);
-    for (const id of recent) {
-      const headers = await this.sentHeaders(id);
-      if (headers && (headers.marker === marker || headers.originalMessageId === messageId)) return found(id, headers, messageId, 'marker');
-    }
+
+    // 2. Messaggi inviati al destinatario nella finestra, dal più recente, fino al tetto.
+    // Indirizzo tra virgolette: in forma semplice non contiene virgolette né barre rovesciate, quindi non può uscirne;
+    // i caratteri che Gmail legge come operatori (`-`, `+`, `{`, `}`, `(`, `)`) restano dentro la frase.
+    const query = `to:"${to}" after:${Math.floor(from / 1000)}`;
+    let examined = 0;
+    let pageToken: string | null = null;
+    let capReached = false;
+    do {
+      const size = Math.min(GMAIL_SEND_VERIFY_PAGE_SIZE, GMAIL_SEND_VERIFY_MAX_MESSAGES - examined);
+      this.reserve(GMAIL_SEND_QUOTA_UNITS.list + GMAIL_SEND_QUOTA_UNITS.get * size);
+      const page = await this.listSent(query, size, pageToken);
+      for (const id of page.ids) {
+        examined += 1;
+        const headers = await this.sentHeaders(id);
+        if (headers?.marker === marker) return found(id, headers, 'recipient_scan', examined);
+      }
+      pageToken = page.ids.length > 0 ? page.next : null;
+      if (pageToken && examined >= GMAIL_SEND_VERIFY_MAX_MESSAGES) {
+        capReached = true;
+        break;
+      }
+    } while (pageToken);
     return {
       status: 'inconclusive',
       evidence: {
         method: 'sent_search',
-        messageId,
-        byMessageId: byId.length,
-        recentToRecipient: recent.length,
-        reason: 'Nessun messaggio con questo Message-ID o contrassegno in Posta inviata: non prova che l’invio non sia avvenuto',
+        marker,
+        headerSearch,
+        examined,
+        capReached,
+        window,
+        reason: capReached
+          ? `Contrassegno non trovato nei ${examined} messaggi più recenti inviati al destinatario (tetto raggiunto): non prova che l’invio non sia avvenuto`
+          : 'Nessun messaggio con questo contrassegno in Posta inviata nella finestra: non prova che l’invio non sia avvenuto',
       },
     };
 
-    function found(id: string, headers: SentHeaders, expected: string, method: string): VerificationResult {
+    function found(id: string, headers: SentHeaders, method: string, scanned: number): VerificationResult {
+      const result: GmailSendResult = { gmailId: id, threadId: headers.threadId, labelIds: headers.labelIds, marker, assignedMessageId: headers.messageId };
       return {
         status: 'found',
         remoteOperationId: id,
-        result: { messageId: expected, gmailId: id, threadId: headers.threadId, labelIds: headers.labelIds },
-        evidence: { method, gmailId: id, messageIdReplaced: headers.messageId !== expected },
+        result,
+        evidence: { method, gmailId: id, marker, messageId: headers.messageId, headerSearch: method === 'header_search' ? 'found' : headerSearch, examined: scanned, window },
       };
     }
   }
 
-  private async listSent(query: string, max: number): Promise<string[]> {
+  private async listSent(query: string, max: number, pageToken: string | null): Promise<{ ids: string[]; next: string | null }> {
     const params = new URLSearchParams({
       labelIds: 'SENT',
       includeSpamTrash: 'true',
       maxResults: String(max),
       q: query,
-      fields: 'messages(id),resultSizeEstimate',
+      fields: 'messages(id),nextPageToken,resultSizeEstimate',
     });
+    if (pageToken) params.set('pageToken', pageToken);
     const body = await this.readApi(`/gmail/v1/users/me/messages?${params.toString()}`);
     const parsed = body === null || body.trim() === '' ? {} : parseJson(body, true);
     if (!isObject(parsed)) throw new ProviderError('RESPONSE_INVALID', 'Elenco di Gmail con una forma inattesa.', true);
     const list = Array.isArray(parsed.messages) ? parsed.messages : [];
-    return list
+    const ids = list
       .map((item) => (isObject(item) && typeof item.id === 'string' && GMAIL_ID.test(item.id) ? item.id : null))
       .filter((id): id is string => id !== null)
       .slice(0, max);
+    const next = typeof parsed.nextPageToken === 'string' && /^[A-Za-z0-9_-]{1,200}$/.test(parsed.nextPageToken) ? parsed.nextPageToken : null;
+    return { ids, next };
   }
 
   private async sentHeaders(id: string): Promise<SentHeaders | null> {
     const params = new URLSearchParams({ format: 'metadata', fields: 'id,threadId,labelIds,payload/headers' });
-    for (const name of ['Message-ID', 'X-Google-Original-Message-ID', OUTBOUND_MARKER_HEADER]) params.append('metadataHeaders', name);
+    for (const name of ['Message-ID', OUTBOUND_MARKER_HEADER]) params.append('metadataHeaders', name);
     const body = await this.readApi(`/gmail/v1/users/me/messages/${id}?${params.toString()}`);
     if (body === null) return null;
     const parsed = parseJson(body, true);
@@ -445,7 +499,6 @@ export class GmailSendProvider implements ToolProvider {
     };
     return {
       messageId: header('Message-ID'),
-      originalMessageId: header('X-Google-Original-Message-ID'),
       marker: header(OUTBOUND_MARKER_HEADER),
       threadId: typeof parsed.threadId === 'string' && GMAIL_ID.test(parsed.threadId) ? parsed.threadId : null,
       labelIds: labels,
@@ -496,8 +549,8 @@ export class GmailSendProvider implements ToolProvider {
 }
 
 interface SentHeaders {
+  /** Message-ID del messaggio in Posta inviata: quello assegnato da Gmail. */
   messageId: string | null;
-  originalMessageId: string | null;
   marker: string | null;
   threadId: string | null;
   labelIds: string[];
@@ -520,15 +573,4 @@ function sendError(status: number, reason: string | null, wait: number | null): 
   }
   if (status >= 500) return new ProviderError('SERVER_ERROR', `Gmail non è disponibile (${status}): esito dell’invio incerto.`, false);
   return new ProviderError('REQUEST_REJECTED', `Gmail ha rifiutato il messaggio (${status}${reason ? `, ${reason}` : ''}).`, true);
-}
-
-/** Lettura tipizzata del risultato di un invio (dal ledger): null se la forma non torna. */
-export function parseGmailSendResult(value: unknown): GmailSendResult | null {
-  if (!isObject(value) || typeof value.messageId !== 'string' || typeof value.gmailId !== 'string') return null;
-  return {
-    messageId: value.messageId,
-    gmailId: value.gmailId,
-    threadId: typeof value.threadId === 'string' ? value.threadId : null,
-    labelIds: Array.isArray(value.labelIds) ? value.labelIds.filter((l): l is string => typeof l === 'string') : [],
-  };
 }
