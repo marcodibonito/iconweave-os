@@ -217,6 +217,27 @@ What to do:
 Verification: typecheck, build and tests. Report the real outcome.
 ```
 
+### Prompt 9 — The logo at its own size
+
+Origin: the owner replaced the logo file with a smaller one (41 × 31) and accepted the fix proposed in review ("Yes,
+fix it", 16/11/2026). Added after the episode was written: it is not in the outline. Run by an agent on the Opus 5.5
+model.
+
+```text
+The logo file changed: it now measures 41 × 31 pixels, but the band declares it 60 × 54 and shows it wider than the
+file, so enlarged and blurry.
+
+What to do:
+1. The declared dimensions are the real ones of the file.
+2. The logo is never shown larger than its natural size; it stays centred in the band and links to Home.
+3. A test reads the dimensions from the file and fails if the declared ones do not match: the next replacement of the
+   file does not go unnoticed.
+
+Constraints: only the logo component, its style, its test and the style description.
+
+Verification: typecheck, build and tests. Report the real outcome.
+```
+
 ## Outline
 
 | Time | What to show | Point to make |

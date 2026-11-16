@@ -50,7 +50,8 @@ ampi, fascia laterale verde `--base` di sole icone (voce attiva segnata da una b
 orizzontale in cima alla voce, decisione del proprietario del 16/11/2026), dritta e a tutta altezza, in tre
 zone (disposizione dal riferimento `docs/design/riferimento-fascia-laterale.webp`, di cui il proprietario ha tenuto solo
 questa, non il fondo bianco né la lineetta chiara, decisione del 16/11/2026): logo in cima (collegamento alla Home, fuori dal
-`<nav>`, `components/sidebar-logo.tsx`), voci del gruppo attivo centrate in verticale nello spazio che resta
+`<nav>`, `components/sidebar-logo.tsx`; file 41 × 31 px in `LOGO_WIDTH`/`LOGO_HEIGHT`, confrontati da una prova con
+l'intestazione del PNG, mostrato al più a 41 px CSS e centrato in un riquadro di 3.25rem), voci del gruppo attivo centrate in verticale nello spazio che resta
 (`margin-block: auto`), Impostazioni in fondo (`SidebarService` in `components/shell.tsx`, collegamento fuori dal `<nav>`
 con l'aspetto delle voci, `aria-current` e il numero delle azioni incerte); in una finestra bassa (sotto 39em) la fascia
 scorre con le tre zone insieme. Intestazione con i tre gruppi come schede (Giornata, Anagrafiche e vendite,
@@ -605,7 +606,7 @@ parole col rapporto misurato; si salva anche con avvisi, dopo una conferma; camp
 dell'API (`lib/theme-forms.ts`); 409 ⇒ pagina ricaricata con `?esito=tema-in-conflitto`. Logo e illustrazioni non
 seguono il tema (detto nella scheda); la spunta delle caselle è ora una maschera SVG colorata con `--on-base`, la
 freccia dei menu a tendina e le ombre restano col loro colore fisso.
-Prove: 1690 senza database (core 211, governor 88, contratti 120, integrations 106, API 108, worker 45, interfaccia 1012),
+Prove: 1692 senza database (core 211, governor 88, contratti 120, integrations 106, API 108, worker 45, interfaccia 1014),
 871 su PostgreSQL reale (database 278, integrations 98, API 356, worker 139). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di

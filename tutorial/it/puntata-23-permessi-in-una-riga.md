@@ -223,6 +223,27 @@ Cosa fare:
 Verifica: typecheck, build e prove. Riferisci l'esito reale.
 ```
 
+### Prompt 9 — Il logo alla sua misura
+
+Origine: il proprietario ha sostituito il file del logo con uno più piccolo (41 × 31) e ha accettato la correzione
+proposta in revisione ("Sì, sistemala", 16/11/2026). Aggiunto dopo la scrittura della puntata: non è nella scaletta.
+Eseguito da un agente con il modello Opus 5.5.
+
+```text
+Il file del logo è cambiato: ora misura 41 × 31 pixel, ma la fascia lo dichiara 60 × 54 e lo mostra più largo del
+file, quindi ingrandito e sgranato.
+
+Cosa fare:
+1. Le misure dichiarate sono quelle vere del file.
+2. Il logo non viene mai mostrato più grande della sua misura naturale; resta centrato nella fascia e porta alla Home.
+3. Una prova legge le misure dal file e fallisce se quelle dichiarate non coincidono: la prossima sostituzione del
+   file non passa inosservata.
+
+Vincoli: solo il componente del logo, il suo stile, la sua prova e la descrizione dello stile.
+
+Verifica: typecheck, build e prove. Riferisci l'esito reale.
+```
+
 ## Scaletta
 
 | Tempo | Cosa mostrare | Punto da dire |
