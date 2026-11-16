@@ -205,3 +205,22 @@ Vincoli: solo stile; nessun colore nuovo; aggiorna la descrizione dello stile.
 
 Verifica: typecheck, build e prove. Riferisci l'esito reale e il contrasto misurato.
 ```
+
+### Prompt 8 — Il tratto delle icone a 1,9
+
+Origine: richiesta del proprietario del 16/11/2026 ("le icone imposta lo stroke a 1.9"). Eseguito da un agente con il
+modello Opus 5.5.
+
+```text
+Porta lo spessore del tratto di tutte le icone da 1,6 a 1,9.
+
+Contesto: le icone sono quelle di Lucide, scelte in un solo file, con un adattatore che fissa misura, colore e
+spessore del tratto. Lo spessore è un numero solo, in quel file.
+
+Cosa fare:
+1. Cambia quel numero, in un punto solo, con un nome che dica che cos'è.
+2. Aggiorna la prova che controlla lo spessore e la descrizione dello stile.
+3. Non toccare le due icone del foglio di stile (spunta e freccia dei menu), che hanno un tratto loro.
+
+Verifica: typecheck, build e prove. Riferisci l'esito reale.
+```

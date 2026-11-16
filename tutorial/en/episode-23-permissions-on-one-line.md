@@ -200,3 +200,21 @@ Constraints: style only; no new colour; update the style description.
 
 Verification: typecheck, build and tests. Report the real outcome and the measured contrast.
 ```
+
+### Prompt 8 — Icon stroke at 1.9
+
+Origin: owner's request of 16/11/2026 ("set the icons' stroke to 1.9"). Run by an agent on the Opus 5.5 model.
+
+```text
+Change the stroke width of all icons from 1.6 to 1.9.
+
+Context: the icons are Lucide ones, chosen in a single file, with an adapter that fixes size, colour and stroke width.
+The width is a single number, in that file.
+
+What to do:
+1. Change that number, in one place only, under a name that says what it is.
+2. Update the test that checks the width and the style description.
+3. Do not touch the two icons in the stylesheet (checkmark and dropdown arrow), which have their own stroke.
+
+Verification: typecheck, build and tests. Report the real outcome.
+```

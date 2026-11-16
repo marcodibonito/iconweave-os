@@ -11,7 +11,11 @@ import * as icons from './icons';
 // dell'interfaccia importa `lucide-react`, così la scelta delle icone resta in un punto solo.
 
 type Props = { size?: number; filled?: boolean; className?: string };
-const exported = Object.entries(icons) as [string, ComponentType<Props>][];
+// Solo i componenti: la costante del tratto è l'unica esportazione che non è un'icona.
+const exported = Object.entries(icons).filter(([, value]) => typeof value === 'function') as [
+  string,
+  ComponentType<Props>,
+][];
 
 describe('icone', () => {
   it('le icone esportate sono quelle di sempre', () => {
@@ -26,7 +30,12 @@ describe('icone', () => {
     );
   });
 
-  it.each(exported)('%s: un <svg> decorativo, in rem dalla size, tratto 1.6 e colore del testo', (_name, Icon) => {
+  it('il tratto comune vale 1.9 (decisione del proprietario, 16/11/2026) ed è l\'unica esportazione non icona', () => {
+    expect(icons.ICON_STROKE_WIDTH).toBe(1.9);
+    expect(Object.keys(icons).filter((name) => !exported.some(([icon]) => icon === name))).toEqual(['ICON_STROKE_WIDTH']);
+  });
+
+  it.each(exported)('%s: un <svg> decorativo, in rem dalla size, tratto comune e colore del testo', (_name, Icon) => {
     const html = renderToStaticMarkup(<Icon size={20} />);
     expect(html.match(/<svg\b/g)).toHaveLength(1);
     const svg = html.match(/^<svg\b[^>]*>/)?.[0] ?? '';
@@ -34,7 +43,8 @@ describe('icone', () => {
     expect(svg).toContain(' focusable="false"');
     expect(svg).toContain(' width="1.25rem"');
     expect(svg).toContain(' height="1.25rem"');
-    expect(svg).toContain(' stroke-width="1.6"');
+    expect(svg).toContain(` stroke-width="${icons.ICON_STROKE_WIDTH}"`);
+    expect(svg).toContain(' stroke-width="1.9"');
     expect(svg).toContain(' stroke="currentColor"');
     expect(svg).toContain(' viewBox="0 0 24 24"');
     // Nessuna dimensione in pixel residua sull'<svg> (rect e cerchi interni hanno le loro misure nel viewBox).

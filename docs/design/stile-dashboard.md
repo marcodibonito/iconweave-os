@@ -125,9 +125,9 @@ sul bianco; dove compare (giorno di oggi, pulsante primario, quadratino dell'ico
   va sotto.
 - Pulsanti: primario verde di base con testo `--on-base`; scuro (`ui-button-dark`) verde molto scuro con testo bianco;
   secondario in tinta pallida; fantasma; pericolo rosso pieno.
-- Icone lineari di Lucide a tratto sottile (1.6 su 24), del colore del testo, misurate in rem dalla `size` in pixel
-  del riferimento, decorative (`aria-hidden`); ogni icona che fa da comando ha un nome accessibile e un suggerimento
-  (`title`). Fanno eccezione le due piccole icone incorporate nel foglio di stile (spunta delle caselle e freccia dei
+- Icone lineari di Lucide a tratto sottile (1.9 su 24, `ICON_STROKE_WIDTH` in `components/icons.tsx`, decisione del
+  proprietario del 16/11/2026), del colore del testo, misurate in rem dalla `size` in pixel del riferimento, decorative
+  (`aria-hidden`); ogni icona che fa da comando ha un nome accessibile e un suggerimento (`title`). Fanno eccezione le due piccole icone incorporate nel foglio di stile (spunta delle caselle e freccia dei
   menu a tendina), che restano SVG in `globals.css`.
 - Fuoco della tastiera sempre visibile: anello `--focus` di 2px con distacco.
 
