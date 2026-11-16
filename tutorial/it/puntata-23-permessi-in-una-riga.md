@@ -2,13 +2,11 @@
 
 Durata prevista: circa 10 minuti.
 
-Stato: in scrittura. Per ora contiene il primo prompt; obiettivo definitivo, scaletta e testo completo arrivano con gli
-altri prompt della puntata.
-
 ## Obiettivo
 
-Alla fine della puntata la pagina «Agenti e permessi» si legge in una schermata: ogni permesso occupa una riga e si apre
-solo quando serve.
+Alla fine della puntata la pagina «Agenti e permessi» si legge in una schermata, e la fascia laterale ha la forma
+definitiva: dritta e a tutta altezza, con il logo in alto, il menu al centro, le impostazioni in fondo, le icone di
+Lucide e una barra scura che segna la voce attiva.
 
 ## Prompt ottimizzati
 
@@ -224,3 +222,79 @@ Cosa fare:
 
 Verifica: typecheck, build e prove. Riferisci l'esito reale.
 ```
+
+## Scaletta
+
+| Tempo | Cosa mostrare | Punto da dire |
+| --- | --- | --- |
+| 0:00–0:40 | Titolo, la pagina dei permessi lunga molte schermate | Una giornata di ritocchi, otto richieste brevi |
+| 0:40–2:00 | Prompt 1: i permessi chiusi, la riga con livello, risorse e stato | Chiuso non vuol dire nascosto: lo stato si vede |
+| 2:00–3:10 | Prompt 2 e 3: via le curve, fascia a tutta altezza, il logo | «Webkit filter» era la maschera: prima si capisce la richiesta |
+| 3:10–4:40 | Prompt 4: Lucide, un solo file, le cinque corrispondenze dubbie | La prima libreria entra da una porta sola |
+| 4:40–6:10 | Prompt 5 e 6: la fascia bianca dal riferimento, poi di nuovo verde | Provare e tornare indietro costa un commit |
+| 6:10–7:40 | Prompt 7: la barra al posto del riquadro; il telefono dove non si vedeva | Chi decide guarda con i suoi occhi |
+| 7:40–8:40 | Prompt 8: il tratto a 1,9, un numero solo | Una scelta in un punto si cambia in un minuto |
+| 8:40–10:00 | Le due pull request, cosa resta aperto | I contrasti li misura una prova, non l'occhio |
+
+## Testo completo
+
+**Apertura (0:00–0:40)**
+
+Ciao, bentornato. Oggi niente funzioni nuove: otto richieste brevi, una dopo l'altra, nate usando il programma. Te le
+racconto tutte, compresa quella che ho chiesto e poi ho fatto togliere. Partiamo dalla pagina dei permessi: con
+tutti i permessi concessi era diventata lunga molte schermate.
+
+**Permessi in una riga (0:40–2:00)**
+
+Chiedo che ogni permesso si possa aprire e chiudere. L'assistente scrive il prompt e aggiunge due cose che io non avevo
+detto. La prima: usare l'elemento del browser fatto apposta, senza una riga di JavaScript, così tastiera e lettori di
+schermo funzionano da soli. La seconda: la riga chiusa deve bastare per decidere se aprirla. Quindi operazione,
+livello, risorse e stato. Un permesso sospeso lo riconosco anche da chiuso.
+
+**La fascia e il logo (2:00–3:10)**
+
+Poi tocca alla fascia laterale. Io scrivo: senza il webkit filter e a tutta altezza. L'assistente va a guardare il
+codice e capisce che parlo della maschera che disegnava le due curve. Via le curve: un rettangolo verde, da cima a
+fondo. Poi metto un file con il logo nella cartella pubblica e chiedo di usarlo. L'agente fa una cosa in più e la
+dichiara: lascia passare quel file anche a chi non ha fatto l'accesso, altrimenti l'immagine risultava rotta.
+
+**Le icone di Lucide (3:10–4:40)**
+
+Fin qui le icone erano disegnate a mano. Chiedo di usare Lucide. È la prima libreria dell'interfaccia, e la regola
+diceva: nessuna libreria finché non serve. La regola resta, con un'eccezione scritta e datata.
+
+Guarda come entra: tutte le icone stavano già in un solo file, con un nome ciascuna. Quel file resta l'unico posto in
+cui si scelgono. Le pagine non cambiano, e una prova fallisce se qualcuno importa Lucide altrove. Per ventisei icone
+l'equivalente era ovvio. Per cinque no, e l'agente me le elenca: la più vicina, non una inventata.
+
+**Bianca, anzi no (4:40–6:10)**
+
+Mando un'immagine: una barra laterale bianca, con le icone grigie e una lineetta accanto alla voce attiva. L'agente la
+adatta. Io la guardo e non mi convince: il fondo lo rivoglio verde. In più voglio il menu al centro e le impostazioni
+in basso.
+
+Tornare indietro è costato un commit. E una cosa di quella prova è rimasta: la disposizione, con il logo in alto e un
+comando di servizio in fondo.
+
+**La barra e il telefono (6:10–7:40)**
+
+Ultimo ritocco alla fascia: al posto del riquadro bianco voglio una barra verticale sul bordo, del verde scuro del
+pulsante. L'agente consegna, le prove sono verdi.
+
+L'assistente apre il browser a larghezza da telefono, e la barra non c'è. Rimanda indietro il lavoro con le misure
+prese. L'agente non trova la causa nel foglio di stile; sposta la barretta dentro la voce, e adesso si vede. La causa
+resta non dimostrata, ed è scritto così.
+
+**Un numero (7:40–8:40)**
+
+Le icone mi sembrano sottili. Chiedo il tratto a uno virgola nove. È un numero solo, in un punto solo, con un nome.
+Per questo ci vuole un minuto.
+
+**Chiusura (8:40–10:00)**
+
+Tutto è entrato con due pull request. Cosa resta aperto: cinque icone sono la scelta più vicina, il logo è piccolo per
+gli schermi ad alta densità, e sul telefono un conteggio può coprire un pezzetto della barra.
+
+Una cosa da portarsi a casa. Quando la fascia era bianca, il verde di base per l'icona attiva non bastava: due
+virgola otto contro un minimo di tre. Non l'ha deciso l'occhio: l'ha detto una prova. Nella prossima puntata quella
+prova diventa ancora più importante, perché il colore lo sceglierò io. Ci vediamo.
