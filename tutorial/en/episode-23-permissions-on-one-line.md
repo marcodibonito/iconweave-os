@@ -2,13 +2,11 @@
 
 Planned length: about 10 minutes.
 
-Status: being written. For now it holds the first prompt; the final goal, outline and full script come with the other
-prompts of the episode.
-
 ## Goal
 
-By the end of the episode the "Agents and permissions" page fits in one screen: each permission takes one line and
-opens only when needed.
+By the end of the episode the "Agents and permissions" page fits in one screen, and the side band has its final shape:
+straight and full height, with the logo at the top, the menu in the middle, settings at the bottom, Lucide icons and a
+dark bar marking the active entry.
 
 ## Optimized prompts
 
@@ -218,3 +216,79 @@ What to do:
 
 Verification: typecheck, build and tests. Report the real outcome.
 ```
+
+## Outline
+
+| Time | What to show | Point to make |
+| --- | --- | --- |
+| 0:00–0:40 | Title, the permissions page many screens long | A day of touch-ups, eight short requests |
+| 0:40–2:00 | Prompt 1: permissions closed, the line with level, resources and status | Closed does not mean hidden: the status shows |
+| 2:00–3:10 | Prompts 2 and 3: curves gone, full-height band, the logo | "Webkit filter" was the mask: first understand the request |
+| 3:10–4:40 | Prompt 4: Lucide, a single file, the five doubtful matches | The first library comes in through one door |
+| 4:40–6:10 | Prompts 5 and 6: the white band from the reference, then green again | Trying and going back costs one commit |
+| 6:10–7:40 | Prompt 7: the bar instead of the box; the phone where it did not show | Whoever decides looks with their own eyes |
+| 7:40–8:40 | Prompt 8: stroke at 1.9, a single number | A choice in one place changes in a minute |
+| 8:40–10:00 | The two pull requests, what stays open | Contrast is measured by a test, not by eye |
+
+## Full script
+
+**Opening (0:00–0:40)**
+
+Hi, welcome back. No new features today: eight short requests, one after the other, born from using the program. I
+will tell you all of them, including the one I asked for and then had removed. We start from the permissions page:
+with all the permissions granted it had become many screens long.
+
+**Permissions on one line (0:40–2:00)**
+
+I ask for each permission to open and close. The assistant writes the prompt and adds two things I had not said.
+First: use the browser element made for this, without a line of JavaScript, so keyboard and screen readers work on
+their own. Second: the closed line must be enough to decide whether to open it. So operation, level, resources and
+status. I can tell a suspended permission even when it is closed.
+
+**The band and the logo (2:00–3:10)**
+
+Then the side band. I write: without the webkit filter and full height. The assistant looks at the code and
+understands I mean the mask that drew the two curves. Curves gone: a green rectangle, top to bottom. Then I drop a
+logo file in the public folder and ask to use it. The agent does one more thing and declares it: it lets that file
+through even for someone who is not signed in, otherwise the image showed up broken.
+
+**Lucide icons (3:10–4:40)**
+
+So far the icons were hand-drawn. I ask for Lucide. It is the first library of the interface, and the rule said: no
+library until it is needed. The rule stays, with a written, dated exception.
+
+Look at how it comes in: all icons already lived in a single file, each with a name. That file stays the only place
+where they are chosen. The pages do not change, and a test fails if someone imports Lucide elsewhere. For twenty-six
+icons the match was obvious. For five it was not, and the agent lists them: the closest one, not an invented one.
+
+**White, actually no (4:40–6:10)**
+
+I send an image: a white side bar, grey icons and a small line next to the active entry. The agent adapts it. I look
+at it and I am not convinced: I want the background green again. I also want the menu in the middle and settings at
+the bottom.
+
+Going back cost one commit. And one thing from that attempt stayed: the layout, with the logo at the top and a
+service command at the bottom.
+
+**The bar and the phone (6:10–7:40)**
+
+Last touch on the band: instead of the white box I want a vertical bar on the edge, in the dark green of the button.
+The agent delivers, the tests are green.
+
+The assistant opens the browser at phone width, and the bar is not there. It sends the work back with the
+measurements it took. The agent does not find the cause in the stylesheet; it moves the small bar inside the entry,
+and now it shows. The cause stays unproven, and that is how it is written down.
+
+**A number (7:40–8:40)**
+
+The icons look thin to me. I ask for a stroke of one point nine. It is a single number, in a single place, with a
+name. That is why it takes a minute.
+
+**Closing (8:40–10:00)**
+
+Everything went in with two pull requests. What stays open: five icons are the closest choice, the logo is small for
+high-density screens, and on the phone a count can cover a small piece of the bar.
+
+One thing to take home. When the band was white, the base green was not enough for the active icon: two point eight
+against a minimum of three. The eye did not decide that: a test said so. In the next episode that test matters even
+more, because I will be the one choosing the colour. See you next time.

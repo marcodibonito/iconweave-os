@@ -2,13 +2,10 @@
 
 Durata prevista: circa 10 minuti.
 
-Stato: in scrittura. Per ora contiene i prompt; obiettivo definitivo, scaletta e testo completo arrivano a lavoro
-finito.
-
 ## Obiettivo
 
 Alla fine della puntata il proprietario sceglie dalle impostazioni il tema dell'interfaccia: verde, blu o personalizzato
-colore per colore, e la scelta resta salvata.
+colore per colore, e la scelta resta salvata e lo segue su ogni browser.
 
 ## Prompt ottimizzati
 
@@ -88,3 +85,88 @@ Verifica: typecheck, build e prove; poi nel browser su porte libere con un datab
 ritorno a Green, un colore personalizzato salvato e ritrovato dopo un nuovo accesso, un contrasto insufficiente
 segnalato, il conflitto tra due schede. Riferisci l'esito reale e ciò che non hai potuto provare.
 ```
+
+## Scaletta
+
+| Tempo | Cosa mostrare | Punto da dire |
+| --- | --- | --- |
+| 0:00–0:40 | Titolo, la richiesta in tre righe | Sembra una questione di gusto, è una questione di dati |
+| 0:40–2:00 | Dove ricordarlo: browser o database | Il tema è una preferenza dell'utente e lo segue |
+| 2:00–3:30 | Prompt 1: un colore è solo `#rrggbb`; le prove con valori ostili | Un colore finisce nella pagina: è un dato da controllare |
+| 3:30–4:40 | La tabella, la versione, l'elenco dei 44 nomi condiviso | Una prova tiene insieme elenco e foglio di stile |
+| 4:40–6:20 | Prompt 2: il Blue ricavato da un colore, il bianco che non passa | Si corregge il colore, mai la soglia |
+| 6:20–7:50 | La scheda Tema: tre scelte, l'editor, l'anteprima, l'avviso di contrasto | Avvisare, non impedire |
+| 7:50–9:00 | La prova nel browser negata all'agente; la provo io | Un divieto non si aggira: si riferisce |
+| 9:00–10:00 | Cosa non cambia con il tema, cosa resta aperto | Si scrive anche ciò che non è stato provato |
+
+## Testo completo
+
+**Apertura (0:00–0:40)**
+
+Ciao, bentornato. Oggi una richiesta che sembra piccola: nelle impostazioni voglio scegliere il tema. Verde, com'è
+adesso. Blu, con un colore che do io. E personalizzato: tutti i colori in elenco, li cambio, e il programma se lo
+ricorda. Tre righe. Dentro ci sono due decisioni serie.
+
+**Dove si ricorda (0:40–2:00)**
+
+La prima: «se lo ricorda» dove? La strada corta è il browser. Ma cambio computer e il tema è sparito. L'assistente
+sceglie il database, una riga per utente, e me lo dice come scelta sua, da confermare. Così il tema mi segue, e il
+giorno in cui il programma servirà più aziende ogni persona avrà il suo.
+
+E decide un'altra cosa: i colori personalizzati restano salvati anche se torno al verde. Quando riscelgo
+«personalizzato», li ritrovo.
+
+**Un colore è un dato (2:00–3:30)**
+
+La seconda decisione è di sicurezza. Un colore scelto da me finisce scritto dentro la pagina, in un foglio di stile.
+Se lì potesse arrivare un testo qualunque, qualcuno potrebbe chiudere lo stile e aprire uno script.
+
+Quindi la regola è stretta: un colore è un cancelletto e sei cifre esadecimali. Nient'altro. La controlla l'API, la
+controlla il database, e la ricontrolla l'interfaccia prima di scrivere. Guarda le prove: provano proprio il testo che
+chiude lo stile e apre uno script. Rifiutato dall'API, dal database e dall'interfaccia.
+
+**La tabella e l'elenco (3:30–4:40)**
+
+Il resto del primo prompt è ordinario, ed è un bene. Una tabella, una riga per utente, una versione che cresce a ogni
+modifica: se salvo da due schede, la seconda viene avvisata.
+
+Quali colori si possono cambiare? Quarantaquattro: tutte le variabili di colore del foglio di stile. L'elenco sta nei
+contratti condivisi, e una prova fallisce se l'elenco e il foglio di stile non dicono la stessa cosa.
+
+**Il blu (4:40–6:20)**
+
+Secondo prompt. Io ho dato un colore solo: il blu principale. Un tema ne ha quarantaquattro. L'agente ricava gli
+altri: tinte, fondi tenui, testi, il pulsante scuro. I colori degli stati li lascia come sono, perché pagato e scaduto
+hanno un significato che non dipende dal tema.
+
+E qui torna la prova dei contrasti, che adesso vale per ogni tema. Il bianco sul mio blu fa tre virgola nove; il
+minimo è quattro e mezzo. Quindi il testo sopra il blu è un blu notte, non il bianco. La regola del prompt era: se una
+coppia non passa, si corregge il colore, non la soglia.
+
+**La scheda (6:20–7:50)**
+
+In Impostazioni c'è una scheda nuova. Tre scelte, ognuna con i suoi campioni. Scelgo Blue: la pagina arriva già blu
+dal server, senza un lampo di verde.
+
+Nel personalizzato cambio il colore del testo con un grigio chiaro. L'anteprima cambia subito, e compare un avviso con
+il rapporto misurato. Posso salvare lo stesso, con una conferma. È una scelta dell'assistente: avvisare, non impedire.
+I colori sono miei.
+
+**La prova che non c'è stata (7:50–9:00)**
+
+Ora una cosa che non è andata come previsto. L'agente doveva provare la scheda nel browser, su un ambiente usa e
+getta. Per entrare gli serviva leggere il token di prova che lui stesso aveva generato, e il sistema dei permessi
+gliel'ha negato.
+
+Non l'ha aggirato. L'assistente non l'ha fatto al suo posto. Mi hanno scritto: questa parte non è provata, provala
+tu. L'ho provata io, funziona, e solo allora abbiamo unito. È la regola di sempre: un divieto non si aggira, si
+riferisce.
+
+**Chiusura (9:00–10:00)**
+
+Cosa non cambia con il tema: il logo, le illustrazioni, le ombre. E la pagina di accesso resta verde, perché lì non
+c'è ancora un utente. Un limite del blu: le etichette di informazione, che erano già blu, ora si confondono con quelle
+d'accento.
+
+Era una richiesta di tre righe. È diventata una tabella, una regola di sicurezza e una prova dei contrasti che vale
+per ogni tema. Ci vediamo alla prossima.
