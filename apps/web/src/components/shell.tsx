@@ -1,6 +1,7 @@
 // Struttura della dashboard come il riferimento chiaro: sfondo tenue, grande pannello chiaro, a sinistra la fascia
-// verde curva con le icone del gruppo scelto, in alto le schede dei tre gruppi, la ricerca, la campanella,
-// l'ingranaggio, un pulsante chiaro e uno scuro. Sul telefono la fascia diventa la barra in basso.
+// verde, dritta e a tutta altezza, in tre zone: il logo in cima, al centro le icone del gruppo scelto, in fondo le
+// Impostazioni; in alto le schede dei tre gruppi, la ricerca, la campanella, un pulsante chiaro e uno scuro. Sul
+// telefono la fascia diventa la barra in basso, senza le Impostazioni, che lì tornano nell'intestazione.
 import type { ListResponse } from '@iconweave/contracts';
 import Link from 'next/link';
 import type { ComponentType, ReactNode } from 'react';
@@ -25,6 +26,7 @@ import {
   TaxIcon,
 } from './icons';
 import { EmergencyStopNotice } from './governance';
+import { SidebarLogo } from './sidebar-logo';
 import { buttonClass } from './ui';
 import { apiGet } from '../lib/api-data';
 
@@ -134,8 +136,8 @@ export const NAV_GROUPS: readonly NavGroup[] = [
 export const NAV_ITEMS: readonly NavItem[] = NAV_GROUPS.flatMap((group) => group.items);
 
 /**
- * Voce di servizio: l'ingranaggio dell'intestazione. Il numero sono le azioni con esito incerto del registro (da
- * chiarire con una verifica o con la chiusura a mano).
+ * Voce di servizio: l'ingranaggio in fondo alla fascia laterale (sul telefono nell'intestazione). Il numero sono le
+ * azioni con esito incerto del registro (da chiarire con una verifica o con la chiusura a mano).
  */
 export const SERVICE_ITEM: NavItem & { count: NonNullable<NavItem['count']> } = {
   key: 'impostazioni',
@@ -185,6 +187,18 @@ function NavLink({ item, active, count = 0 }: { item: NavItem; active: boolean; 
   );
 }
 
+/**
+ * Impostazioni in fondo alla fascia laterale, fuori dal <nav> delle sezioni: stessa forma, bersaglio e conteggio delle
+ * voci, stesso nome accessibile dell'ingranaggio che sul telefono sta nell'intestazione.
+ */
+export function SidebarService({ active, count }: { active: boolean; count: number }) {
+  return (
+    <div className="sidebar-service">
+      <NavLink item={SERVICE_ITEM} active={active} count={count} />
+    </div>
+  );
+}
+
 function GroupTab({ group, active, counts }: { group: NavGroup; active: boolean; counts: Counts }) {
   const waiting = group.items.reduce((sum, item) => sum + (counts[item.key] ?? 0), 0);
   const label = waiting > 0 ? `${group.label}: ${waiting} ${waiting === 1 ? 'cosa in attesa' : 'cose in attesa'}` : group.label;
@@ -205,7 +219,7 @@ interface ShellProps {
   active: Section;
   /** Intestazione della pagina (titolo, ritorno, azioni). Nella Home il saluto sta nella griglia. */
   header: ReactNode;
-  /** Pulsante chiaro dell'intestazione: l'uscita. */
+  /** Pulsante chiaro dell'intestazione, accanto a «Nuovo lead»: l'uscita (il nome è storico, non sta nella fascia). */
   sidebarFooter?: ReactNode;
   /** Avviso sopra l'intestazione (per esempio "Dati dimostrativi"). */
   banner?: ReactNode;
@@ -231,15 +245,26 @@ export async function DashboardShell({ active, header, sidebarFooter, banner, st
         Vai al contenuto
       </a>
       <div className="panel">
-        <nav className="sidebar" aria-label={`Sezioni: ${group.label}`}>
-          <ul className="sidebar-list">
-            {group.items.map((item) => (
-              <li key={item.key}>
-                <NavLink item={item} active={item.key === active} count={counts[item.key] ?? 0} />
-              </li>
-            ))}
-          </ul>
-        </nav>
+        {/*
+         * La fascia è un contenitore in tre zone: il logo (verso la Home) in cima, la navigazione delle sezioni del
+         * gruppo al centro, le Impostazioni in fondo. Logo e Impostazioni stanno fuori dal <nav>: i lettori di schermo
+         * contano tra le voci del gruppo solo le sezioni, e trovano le Impostazioni subito dopo, come semplice
+         * collegamento. Sul telefono il blocco delle Impostazioni è nascosto (display: none) e compare quello
+         * dell'intestazione: a ogni larghezza ce n'è uno solo.
+         */}
+        <div className="sidebar">
+          <SidebarLogo />
+          <nav className="sidebar-nav" aria-label={`Sezioni: ${group.label}`}>
+            <ul className="sidebar-list">
+              {group.items.map((item) => (
+                <li key={item.key}>
+                  <NavLink item={item} active={item.key === active} count={counts[item.key] ?? 0} />
+                </li>
+              ))}
+            </ul>
+          </nav>
+          <SidebarService active={active === 'impostazioni'} count={uncertain} />
+        </div>
         <div className="shell-main">
           <header className="topbar">
             <nav aria-label="Gruppi">
@@ -268,9 +293,10 @@ export async function DashboardShell({ active, header, sidebarFooter, banner, st
                   </span>
                 )}
               </Link>
+              {/* Solo sul telefono (sotto 760px): sugli schermi più larghi le Impostazioni stanno in fondo alla fascia. */}
               <Link
                 href={SERVICE_ITEM.href}
-                className="topbar-icon"
+                className="topbar-icon topbar-settings"
                 aria-label={settingsLabel}
                 title={settingsLabel}
                 aria-current={active === 'impostazioni' ? 'page' : undefined}

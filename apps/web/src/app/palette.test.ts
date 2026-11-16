@@ -76,6 +76,7 @@ const TEXT_PAIRS: ReadonlyArray<[string, string]> = [
 
 const GRAPHIC_PAIRS: ReadonlyArray<[string, string]> = [
   ['on-base', 'base'], // icone della fascia laterale
+  ['ink', 'base'], // barra della voce attiva sul bordo della fascia laterale (16/11/2026)
   ['focus', 'surface'],
   ['focus', 'panel'],
   ['focus', 'base'],

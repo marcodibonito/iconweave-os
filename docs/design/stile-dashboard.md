@@ -7,9 +7,18 @@ viola dell'immagine e `#294922` come colore primario dei testi. Sostituisce lo s
 documento ne ricava le regole e dice che cosa non si è riprodotto. I contenuti dell'immagine (riunioni, compiti,
 abbonamento premium) sono di un'altra applicazione: si copia lo stile, i blocchi si riempiono con dati veri.
 
+Per la sola fascia laterale c'è un secondo riferimento, `docs/design/riferimento-fascia-laterale.webp`: di quell'immagine
+il proprietario ha tenuto la disposizione della barra di sinistra (logo in alto, menu al centro, comando di servizio in
+basso), non il fondo bianco né la lineetta chiara della voce attiva, provati e tolti (decisione del 16/11/2026): la
+fascia resta verde, con i colori di prima. Più tardi, lo stesso giorno, il proprietario ha messo al posto del quadrato
+bianco della voce attiva una barra verticale verde scuro (`--ink`) sul bordo sinistro della fascia. Il resto
+dell'immagine non conta.
+
 Tutti i colori, i raggi, le ombre e le misure stanno come variabili in `:root` di `apps/web/src/app/globals.css`; fuori
 da `:root` il foglio di stile usa solo variabili (lo controlla `apps/web/src/app/palette.test.ts`, salvo le icone SVG
 incorporate). I componenti condivisi sono in `apps/web/src/components/` (`ui.tsx`, `shell.tsx`, `icons.tsx`).
+Le icone sono quelle di Lucide (`lucide-react`, decisione del proprietario del 16/11/2026): `icons.tsx` è l'unico file
+che le importa e sceglie quale icona di Lucide corrisponde a ogni significato; le pagine usano solo i suoi nomi.
 
 ## Carattere generale
 
@@ -116,7 +125,10 @@ sul bianco; dove compare (giorno di oggi, pulsante primario, quadratino dell'ico
   va sotto.
 - Pulsanti: primario verde di base con testo `--on-base`; scuro (`ui-button-dark`) verde molto scuro con testo bianco;
   secondario in tinta pallida; fantasma; pericolo rosso pieno.
-- Icone lineari a tratto sottile; ogni icona che fa da comando ha un nome accessibile e un suggerimento (`title`).
+- Icone lineari di Lucide a tratto sottile (1.6 su 24), del colore del testo, misurate in rem dalla `size` in pixel
+  del riferimento, decorative (`aria-hidden`); ogni icona che fa da comando ha un nome accessibile e un suggerimento
+  (`title`). Fanno eccezione le due piccole icone incorporate nel foglio di stile (spunta delle caselle e freccia dei
+  menu a tendina), che restano SVG in `globals.css`.
 - Fuoco della tastiera sempre visibile: anello `--focus` di 2px con distacco.
 
 ## Struttura della pagina
@@ -126,20 +138,47 @@ sul bianco; dove compare (giorno di oggi, pulsante primario, quadratino dell'ico
   colore. Intestazione e contenuto stanno in una colonna centrata larga al massimo `--content-max` (110rem, circa
   1.500 px, margini interni compresi): fino a circa 1.600 px di finestra occupano tutto lo spazio a destra della fascia,
   oltre restano centrati, così i blocchi mantengono le proporzioni del riferimento e le righe non si allungano.
-- **Fascia laterale verde** attaccata al bordo sinistro, che ora è quello della finestra, di sole icone: forma curva ottenuta con due «cappelli» a maschera SVG sopra e
-  sotto, ferma mentre il contenuto scorre. Mostra solo le voci del gruppo attivo; la voce attiva è un quadrato bianco
-  arrotondato; i conteggi veri (approvazioni, candidati, bozze, scadenze) sono un piccolo indicatore scuro accanto
-  all'icona.
+- **Fascia laterale verde** attaccata al bordo sinistro, che ora è quello della finestra, di sole icone: un rettangolo
+  `--base` dritto, senza estremità curve, alto quanto la finestra (`position: sticky; top: 0`, `100dvh` con `100vh` di
+  riserva) e fermo mentre il contenuto scorre, anche con pagine più corte o molto più lunghe della finestra (decisione
+  del proprietario, 16/11/2026). Tre zone (decisione del proprietario, 16/11/2026, disposizione presa da
+  `riferimento-fascia-laterale.webp`):
+  - **in cima il logo** (`public/logo.png`, largo 3.25rem come le voci, proporzioni del file, mai ingrandito),
+    collegamento alla Home con il solo testo alternativo «Iconweave OS», a 2.5rem dal bordo superiore come
+    l'intestazione della pagina;
+  - **al centro il menu**: le icone del gruppo attivo, nel `<nav>` delle sezioni, centrate in verticale nello spazio
+    che resta tra logo e Impostazioni (`margin-block: auto`, non `justify-content: center`, che in una finestra bassa
+    taglierebbe l'inizio della colonna), con almeno 3rem di stacco da logo e Impostazioni;
+  - **in fondo le Impostazioni**: l'ingranaggio con la forma, il bersaglio e i colori delle voci, `aria-current="page"`
+    e la barra verde scuro della voce attiva quando la pagina è aperta, il numero delle azioni incerte del registro come indicatore scuro e nel
+    nome per i lettori di schermo; a 2.5rem dal bordo inferiore, come il logo da quello superiore.
+
+  La fascia è un contenitore (`div`): logo e Impostazioni stanno fuori dal `<nav>` delle sezioni, che contiene solo le
+  voci del gruppo; le Impostazioni sono un semplice collegamento dopo il `<nav>` (`SidebarService` in
+  `components/shell.tsx`). In una finestra bassa (sotto 39em di altezza, dove logo, sei icone e Impostazioni non
+  stanno: la colonna è alta 45.425rem, 38.61em con `--scale` a 0.85) la fascia scorre al suo interno con tutte e tre
+  le zone, senza barra visibile e senza sovrapporle, e il conteggio passa sull'angolo in alto a destra dell'icona, per
+  non essere tagliato. Mostra solo le voci del gruppo attivo; icone `--on-base`, passaggio del puntatore
+  `--base-hover` (anche sulla voce attiva, che resta un collegamento), voce attiva segnata da una barra verticale
+  `--ink` (il verde scuro del pulsante «Nuovo lead», 4,74:1 sul verde di base) attaccata al bordo sinistro della fascia,
+  alta 2.75rem (poco meno della voce, 3.25rem), larga 0.3rem, arrotondata solo dal lato interno, senza fondo né ombra e
+  con l'icona `--on-base` come le altre (decisione del proprietario, 16/11/2026, al posto del quadrato bianco); sul
+  telefono diventa una barretta orizzontale (1.5rem × 0.3rem) in cima alla voce, dentro il suo riquadro, centrata
+  sopra l'icona e arrotondata in basso (sul bordo superiore della barra in basso, tagliata dagli angoli con
+  `overflow: hidden`, nel browser non si vedeva); i conteggi veri
+  (approvazioni, candidati, bozze, scadenze, azioni incerte) sono un piccolo indicatore scuro accanto all'icona.
 - **Intestazione** in alto: i tre gruppi come schede (Giornata, Anagrafiche e vendite, Amministrazione) con la somma
   dei conteggi del gruppo e una sottolineatura sotto la scheda attiva; la scheda attiva decide le icone della fascia.
   Poi la ricerca dei clienti (modulo GET verso `/clienti?q=`), la campanella (verso «Da guardare» della Home, con il
-  totale), l'ingranaggio (Impostazioni, con le azioni incerte del registro), il pulsante chiaro (Esci) e il pulsante
-  scuro (Nuovo lead).
+  totale), il pulsante chiaro (Esci) e il pulsante scuro (Nuovo lead). L'ingranaggio delle Impostazioni sta
+  nell'intestazione solo sul telefono; dai 760px in su è in fondo alla fascia.
 - Sotto: la fascia dell'arresto di emergenza quando è attivo, poi l'intestazione della pagina (sopratitolo, titolo,
   azioni) e il contenuto.
 - **Telefono (sotto 760px)**: pannello in colonna, la fascia diventa una barra verde fissa in basso con le
-  stesse icone, l'intestazione va a capo (schede, comandi, ricerca), le tabelle diventano schede impilate, bersagli
-  tattili di almeno 40px, nessuno scorrimento orizzontale a 375px.
+  sole icone del gruppo (fino a sei), senza logo né Impostazioni: l'ingranaggio torna nell'intestazione, con lo stesso
+  nome e lo stesso conteggio. Ciò che non si vede è nascosto con `display: none`, quindi a ogni larghezza i lettori di
+  schermo trovano un solo collegamento alle Impostazioni. L'intestazione va a capo (schede, comandi, ricerca), le
+  tabelle diventano schede impilate, bersagli tattili di almeno 40px, nessuno scorrimento orizzontale a 375px.
 - **Tabella delle fatture** (`components/invoice-table.tsx`, elenco `/fatture` e schede di clienti e fornitori): la
   forma a schede dipende dalla larghezza del suo riquadro (contenitore `inv-table`, container query), non della
   finestra: sotto 63.5rem (circa 864px con il carattere di base di 13,6px) diventa a schede come sul telefono, con le
@@ -198,7 +237,14 @@ I grafici del cruscotto (`/amministrazione`) sono HTML e CSS, senza librerie né
   dei compiti**: non esistono dati o comandi veri corrispondenti; la durata è sostituita dal tipo della scadenza.
 - **«Export data» e «Add new board»** diventano Esci e Nuovo lead, gli unici comandi veri che hanno senso lì.
 - **Ricerca**: cerca solo i clienti (l'API non ha una ricerca globale).
-- **Fascia laterale più corta**: un gruppo ha al massimo sei icone, non otto come l'immagine.
+- **Fascia laterale dritta e a tutta altezza** (decisione del proprietario, 16/11/2026): nell'immagine la fascia è
+  più corta della finestra e ha le estremità curve; qui è un rettangolo verde dal bordo superiore a quello inferiore
+  della finestra. Un gruppo ha al massimo sei icone, non otto come l'immagine.
+- **Fascia laterale del secondo riferimento** (`riferimento-fascia-laterale.webp`): se ne tiene la disposizione (logo
+  in alto, menu al centro, comando di servizio in basso), non il fondo bianco né la lineetta chiara sul bordo della
+  voce attiva, provati e tolti dal proprietario il 16/11/2026; la voce attiva ha poi ripreso una barra sul bordo della
+  fascia, ma verde scuro `--ink` sul verde di base (stesso giorno). In fondo alla barra l'immagine ha avatar e campanella: qui
+  c'è l'ingranaggio delle Impostazioni, mentre campanella ed Esci restano nell'intestazione.
 - **Ultimo riquadro in alto** che nell'immagine sporge oltre il bordo del pannello: non si fa sporgere, per non
   tagliare un contenuto vero.
 
@@ -208,5 +254,6 @@ I grafici del cruscotto (`/amministrazione`) sono HTML e CSS, senza librerie né
 - Nessun dato inventato: una scheda senza dati veri mostra uno stato vuoto. I dati di esempio stanno solo nella pagina
   `/anteprima-stile` (solo in sviluppo), marcati come dimostrativi.
 - Le azioni che non si annullano chiedono conferma.
-- Lo stile sta nelle variabili e nei componenti condivisi, non ripetuto pagina per pagina; nessuna libreria UI,
+- Lo stile sta nelle variabili e nei componenti condivisi, non ripetuto pagina per pagina; nessuna libreria UI (le
+  icone di Lucide sono l'unica eccezione),
   nessun carattere o immagine scaricati dalla rete (il carattere è Plus Jakarta Sans tramite `next/font`).

@@ -692,7 +692,7 @@ form[aria-busy='true'] { cursor: progress; }
 .ui-dialog .ui-form-grid { grid-template-columns: minmax(0, 1fr); }
 .ui-dialog .ui-icon-button span { font-size: 1.375rem; line-height: 1; }
 
-/* ——— 4. Struttura: pannello a tutta finestra, barra laterale curva, intestazione ——— */
+/* ——— 4. Struttura: pannello a tutta finestra, barra laterale dritta a tutta altezza, intestazione ——— */
 
 /*
  * Il pannello occupa tutta la finestra, senza margine, angoli né ombra (decisione del proprietario, 14/11/2026): la
@@ -710,46 +710,54 @@ body:has(.shell) { background: var(--panel); }
 }
 
 /*
- * Barra laterale: fascia verde attaccata al bordo sinistro del pannello, con le estremità curve (concave verso il
- * bordo, convesse verso il contenuto). Le due curve sono maschere SVG riempite dal colore di base; la fascia resta
- * ferma mentre la pagina scorre.
- * Giunzione: ogni curva entra per --cap-overlap dentro il corpo della fascia. La maschera ha due strati: la curva,
- * alta esattamente --cap (sagoma invariata), e una striscia piena sul lato che tocca la fascia, alta --cap-overlap
- * più 1px, che copre anche il bordo dritto della curva sfumato dall'antialiasing. Così con altezze a frazioni di
- * pixel (zoom, schermi ad alta densità, rem) non resta nessuna fessura da cui si veda il fondo chiaro.
+ * Barra laterale: fascia verde dritta, attaccata al bordo sinistro e alta quanto la finestra (decisione del
+ * proprietario, 16/11/2026). Resta ferma mentre la pagina scorre, anche quando la pagina è più corta o molto più lunga
+ * della finestra: è appiccicata in cima alla riga del pannello, che è alta almeno quanto la finestra. 100vh fa da
+ * riserva per i browser senza dvh; con dvh l'altezza segue le barre del browser che compaiono e scompaiono.
+ * Tre zone (decisione del proprietario, 16/11/2026, disposizione presa da riferimento-fascia-laterale.webp): in cima il
+ * logo, collegamento alla Home; in fondo le Impostazioni; al centro le icone del gruppo, centrate in verticale nello
+ * spazio che resta tra logo e Impostazioni. La fascia è un contenitore (div): logo e Impostazioni stanno fuori dal
+ * <nav> delle sezioni, che contiene solo le voci. Il margine superiore (2.5rem) è quello di .shell-main, così il logo
+ * comincia all'altezza dell'intestazione della pagina; quello inferiore è uguale, così le Impostazioni distano dal
+ * fondo quanto il logo dalla cima. Tra il menu e le altre due zone almeno lo stacco del logo (3rem).
  */
 .sidebar {
-  --cap: 6.5rem;
-  --cap-overlap: 2px;
   position: sticky;
-  top: calc(var(--cap) + 1rem);
+  top: 0;
   align-self: start;
   z-index: 4;
   display: flex;
   flex-direction: column;
   align-items: center;
   width: 100%;
-  margin-top: 20rem;
-  margin-bottom: calc(var(--cap) + var(--space-8));
-  padding: var(--space-5) 0;
+  height: 100vh;
+  height: 100dvh;
+  padding: calc(var(--space-8) + var(--space-2)) 0;
   background: var(--base);
 }
-.sidebar::before, .sidebar::after {
-  content: '';
-  position: absolute;
-  left: 0;
-  width: 100%;
-  height: calc(var(--cap) + var(--cap-overlap));
-  background: var(--base);
-  -webkit-mask:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath d='M0 0C0 38 100 22 100 100H0Z'/%3E%3C/svg%3E") top / 100% var(--cap) no-repeat,
-    linear-gradient(var(--base), var(--base)) bottom / 100% calc(var(--cap-overlap) + 1px) no-repeat;
-  mask:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath d='M0 0C0 38 100 22 100 100H0Z'/%3E%3C/svg%3E") top / 100% var(--cap) no-repeat,
-    linear-gradient(var(--base), var(--base)) bottom / 100% calc(var(--cap-overlap) + 1px) no-repeat;
+/* Logo, menu e Impostazioni non si stringono mai: in una finestra bassa la fascia scorre e li porta con sé, senza tagli. */
+.sidebar > * { flex-shrink: 0; }
+/*
+ * Menu al centro: i margini automatici dividono a metà lo spazio libero sopra e sotto il blocco. Non
+ * justify-content: center, che quando la colonna non sta nella fascia la fa uscire anche dall'alto e ne taglia
+ * l'inizio; i margini automatici invece in quel caso valgono zero e la colonna comincia in cima, da scorrere.
+ */
+.sidebar-nav { margin-block: auto; }
+/* Impostazioni in fondo: stesso stacco minimo dal menu che c'è tra logo e menu. */
+.sidebar-service { margin-top: calc(var(--space-8) + var(--space-4)); }
+
+/*
+ * Logo: largo quanto le voci (3.25rem, circa 52 px: meno dei 60 px del file, mai ingrandito), altezza dalle
+ * proporzioni del file. Il fuoco da tastiera è quello comune (:focus-visible, --focus scuro sul verde), con gli angoli
+ * delle voci.
+ */
+.sidebar-logo {
+  display: block;
+  margin-bottom: calc(var(--space-8) + var(--space-4));
+  border-radius: var(--radius-md);
+  line-height: 0;
 }
-.sidebar::before { bottom: calc(100% - var(--cap-overlap)); }
-.sidebar::after { top: calc(100% - var(--cap-overlap)); transform: scaleY(-1); }
+.sidebar-logo img { display: block; width: 3.25rem; max-width: 100%; height: auto; }
 
 .sidebar-list {
   display: flex;
@@ -759,6 +767,26 @@ body:has(.shell) { background: var(--panel); }
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+/*
+ * Finestra bassa: la colonna più lunga non sta più nella fascia, che allora scorre al suo interno con logo, icone e
+ * Impostazioni insieme. La colonna è alta 45.425rem: margini 2.5 + 2.5, logo 2.925, stacco 3, sei icone con gli spazi
+ * 28.25 (6 × 3.25 + 5 × 1.75), stacco 3, Impostazioni 3.25. Con --scale a 0.85 il rem vale 0.85em, quindi 38.61em:
+ * la soglia è 39em (circa 624 px con il carattere predefinito). Sotto, senza scorrimento, la colonna uscirebbe dalla
+ * fascia e le ultime voci sarebbero tagliate. Se --scale cambia, la soglia va ricalcolata.
+ * Lo scorrimento si accende solo qui perché taglia anche in orizzontale (overflow-y diverso da visible rende auto
+ * anche overflow-x): il conteggio «99+» accanto all'icona arriva fino al bordo destro della fascia e con la barra di
+ * scorrimento sarebbe tagliato. Per questo, solo in questo caso,
+ * la barra di scorrimento è nascosta (si scorre con rotella, trackpad, dito e tastiera) e il conteggio si sposta
+ * sull'angolo in alto a destra dell'icona, come nell'intestazione e sul telefono, dentro la fascia.
+ * In em perché nelle media query rem ed em valgono il carattere predefinito del browser: la soglia segue così anche
+ * chi lo ha ingrandito.
+ */
+@media (min-width: 760px) and (max-height: 39em) {
+  .sidebar { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+  .sidebar::-webkit-scrollbar { display: none; }
+  .sidebar .nav-badge { top: -0.25rem; left: auto; right: -0.375rem; transform: none; }
 }
 
 .nav-link {
@@ -776,7 +804,26 @@ body:has(.shell) { background: var(--panel); }
   transition: background-color var(--transition), color var(--transition);
 }
 .nav-link:hover:not(:disabled) { background: var(--base-hover); }
-.nav-link[aria-current='page'] { background: var(--surface); color: var(--text); box-shadow: var(--shadow-button); }
+/*
+ * Voce attiva (decisione del proprietario, 16/11/2026): nessun fondo, l'icona resta --on-base come le altre; la segna
+ * una barra verticale --ink (il verde scuro del pulsante «Nuovo lead», 4,74:1 sul verde di base) attaccata al bordo
+ * sinistro della fascia, non dell'icona, alta poco meno della voce e arrotondata solo dal lato interno. La voce è
+ * centrata nella fascia, quindi il bordo della fascia sta a metà dello spazio libero a sinistra della voce. Vale per
+ * le voci del menu e per le Impostazioni in fondo. Al passaggio del puntatore anche la voce attiva mostra
+ * --base-hover, perché resta un collegamento; il fuoco da tastiera è quello comune.
+ */
+.nav-link[aria-current='page']::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: calc((var(--sidebar-width) - 3.25rem) / -2);
+  width: 0.3rem;
+  height: 2.75rem;
+  border-radius: 0 var(--radius-pill) var(--radius-pill) 0;
+  background: var(--ink);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
 .nav-link:disabled { opacity: 0.55; cursor: not-allowed; }
 /* Conteggio di ciò che aspetta il proprietario: piccola etichetta a destra dell'icona, come nel riferimento */
 .nav-badge {
@@ -810,7 +857,7 @@ body:has(.shell) { background: var(--panel); }
 }
 .shell-content { min-width: 0; }
 
-/* Intestazione: schede dei tre gruppi, ricerca, campanella, impostazioni, pulsante chiaro e scuro */
+/* Intestazione: schede dei tre gruppi, ricerca, campanella, impostazioni (solo sul telefono), pulsante chiaro e scuro */
 .topbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4) var(--space-6); }
 .topbar-tabs { display: flex; align-items: center; gap: var(--space-5); margin: 0; padding: 0; list-style: none; }
 .topbar-tab {
@@ -866,6 +913,8 @@ body:has(.shell) { background: var(--panel); }
 .topbar-icon[aria-current='page'] { background: var(--tint); color: var(--text); }
 .topbar-icon .nav-badge { top: 0; left: auto; right: -0.375rem; transform: none; min-width: 1.25rem; height: 1.125rem; line-height: 1.125rem; font-size: 0.6875rem; }
 .topbar-buttons { display: flex; align-items: center; gap: var(--space-3); margin-left: var(--space-3); }
+/* Impostazioni nell'intestazione solo sul telefono: dai 760px in su stanno in fondo alla fascia (.sidebar-service). */
+.topbar-settings { display: none; }
 /* Pulsante chiaro con il quadratino colorato a destra, come «Export data» nel riferimento */
 .topbar-light { gap: var(--space-3); padding-right: 0.375rem; }
 .topbar-light-chip { display: inline-grid; place-items: center; width: 2rem; height: 2rem; border-radius: var(--radius-xs); background: var(--base); color: var(--on-base); }
@@ -1385,13 +1434,41 @@ a.cal-day.cal-today:hover { background: var(--base-hover); }
 
 .gov-agent-meta { margin-bottom: var(--space-3); color: var(--text-2); font-size: var(--text-note); }
 .gov-caps { display: grid; gap: var(--space-3); }
-.gov-cap { padding: var(--space-4); border-radius: var(--radius-lg); background: var(--surface-soft); min-width: 0; }
+/* Permesso comprimibile (details nativo, chiuso all'apertura): la riga chiusa è tutta cliccabile, la freccia ruota */
+.gov-cap { border-radius: var(--radius-lg); background: var(--surface-soft); min-width: 0; }
 /* Sospesa o scaduta: fondo grigio neutro al posto del contorno tratteggiato (lo stato lo dicono le etichette) */
 .gov-cap-off { background: var(--neutral-bg); }
-.gov-cap-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); margin-bottom: var(--space-3); }
-.gov-cap-title { font-size: 1rem; font-weight: 700; }
-.gov-cap-pills { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
-.gov-cap-base { color: var(--text-3); font-size: var(--text-sm); }
+.gov-cap-sum {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  min-width: 0;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-lg);
+  cursor: pointer;
+  list-style: none;
+}
+.gov-cap-sum::-webkit-details-marker { display: none; }
+.gov-cap-arrow { flex: none; color: var(--text-2); transition: transform 0.15s ease; }
+.gov-cap-sum:hover .gov-cap-arrow { color: var(--text); }
+.gov-cap[open] > .gov-cap-sum .gov-cap-arrow { transform: rotate(90deg); }
+.gov-cap-title { flex: 1 1 12rem; min-width: 0; font-size: 1rem; font-weight: 700; overflow-wrap: anywhere; }
+.gov-cap-pills { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-width: 0; max-width: 100%; }
+/* Risorse in breve: una riga sola, troncata con i puntini (l'elenco intero è nel title e nel contenuto) */
+.gov-cap-res {
+  display: block;
+  min-width: 0;
+  max-width: min(22rem, 100%);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--text-3);
+  font-size: var(--text-sm);
+}
+.gov-cap-res .gov-code { overflow-wrap: normal; word-break: normal; }
+.gov-cap-body { padding: 0 var(--space-4) var(--space-4); }
+.gov-cap-base { margin-bottom: var(--space-2); color: var(--text-3); font-size: var(--text-sm); }
 .gov-empty { color: var(--text-2); font-size: var(--text-note); }
 .gov-values { display: grid; gap: 2px; margin: 0; padding-left: 1.125rem; }
 
@@ -1974,7 +2051,15 @@ a.calv-item-event:hover { text-decoration: underline; }
   .panel { display: block; }
   .shell-main { gap: var(--space-5); padding: var(--space-5) var(--space-4) 6.5rem; }
 
-  /* La fascia verde diventa la barra in basso: le icone del gruppo scelto, raggiungibili con il pollice */
+  /*
+   * La fascia verde diventa la barra in basso: le icone del gruppo scelto, raggiungibili con il pollice. Le
+   * Impostazioni non ci stanno (nascoste con display: none, quindi nemmeno annunciate) e tornano nell'intestazione:
+   * la barra resta quella delle sole voci del gruppo, fino a sei, come prima.
+   * La barra della voce attiva diventa una barretta orizzontale in cima alla voce, dentro il suo riquadro (44 px),
+   * centrata sopra l'icona e arrotondata in basso. Non sta sul bordo superiore della barra in basso: lì, appoggiata al
+   * bordo e tagliata dagli angoli arrotondati con overflow: hidden, nel browser non si vedeva (16/11/2026). Dentro la
+   * voce non arriva mai agli angoli della barra, quindi la barra in basso non taglia nulla (né conteggi né fuoco).
+   */
   .sidebar {
     position: fixed;
     top: auto;
@@ -1983,14 +2068,26 @@ a.calv-item-event:hover { text-decoration: underline; }
     bottom: var(--space-3);
     z-index: 20;
     width: auto;
+    height: auto;
     margin: 0;
     padding: 0.375rem;
     border-radius: var(--radius-lg);
     box-shadow: var(--shadow-raised);
   }
-  .sidebar::before, .sidebar::after { display: none; }
-  .sidebar-list { flex-direction: row; justify-content: space-around; gap: 2px; width: 100%; }
+  /* Il logo non compare nella barra in basso: la barra ha solo le voci del gruppo, come prima del logo */
+  .sidebar-logo, .sidebar-service { display: none; }
+  .sidebar-nav { width: 100%; margin-block: 0; }
+  .topbar-settings { display: inline-grid; }
+  .sidebar-list { flex-direction: row; justify-content: space-around; gap: 2px; width: 100%; margin: 0; }
   .nav-link { width: 44px; height: 44px; }
+  .nav-link[aria-current='page']::before {
+    top: 0;
+    left: calc(50% - 0.75rem);
+    width: 1.5rem;
+    height: 0.3rem;
+    border-radius: 0 0 var(--radius-pill) var(--radius-pill);
+    transform: none;
+  }
   .nav-badge { top: 0; left: auto; right: -0.25rem; transform: none; min-width: 1.125rem; height: 1.125rem; padding: 0 0.25rem; font-size: 0.6875rem; line-height: 1.125rem; }
 
   .topbar { gap: var(--space-3); }
