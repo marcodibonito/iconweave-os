@@ -150,3 +150,28 @@ Constraints: style and style documents only; no colour outside the variables; no
 
 Verification: typecheck, build and tests. Report the real outcome and the measured contrasts.
 ```
+
+### Prompt 6 — Green again, menu in the middle, settings at the bottom
+
+Origin: owner's request of 16/11/2026, after seeing the white band ("make the background the main colour again as in
+the previous version, also align only the menu vertically to the centre (logo at the top) and move the settings to
+the side bar, aligned to the bottom"). Run by an agent on the Opus 5.5 model.
+
+```text
+Three corrections to the side band, after seeing it white.
+
+1. The background goes back to the base green, with the colours of the previous version: dark icons on green, active
+   entry in the rounded white square, hover on the lighter green. Remove the small line and the colour aliases created
+   for the white band. The phone bar goes back to green too.
+2. The band has three zones: the logo at the top, the menu of the active group centred vertically in the remaining
+   space, the settings at the bottom.
+3. Settings leave the header and go to the bottom of the band: same icon, same count of actions to clarify, same look
+   as the menu entries, active when on a settings page. They are not part of the group's list of sections.
+4. Short window: the three zones scroll together, with no overlap and no clipping.
+5. Phone: the bottom bar has no room for another entry; there, settings stay in the header.
+
+Constraints: no new colour; the palette test goes back to checking the pairs on green; update the style description
+and the tests that looked for settings in the header.
+
+Verification: typecheck, build and tests. Report the real outcome.
+```

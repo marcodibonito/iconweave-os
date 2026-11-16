@@ -75,15 +75,7 @@ const TEXT_PAIRS: ReadonlyArray<[string, string]> = [
 ];
 
 const GRAPHIC_PAIRS: ReadonlyArray<[string, string]> = [
-  ['on-base', 'base'], // icone sul verde di base (pulsante primario, «+», giorno di oggi)
-  // fascia laterale bianca (16/11/2026): icone grigie, icona al passaggio del puntatore sul fondo tenue, icona attiva e
-  // lineetta della voce attiva (il segno di forma: da solo almeno 3:1), fuoco; conteggio scuro sul bianco della fascia
-  ['nav-icon', 'sidebar-bg'],
-  ['nav-icon-hover', 'nav-hover-bg'],
-  ['nav-active', 'sidebar-bg'],
-  ['nav-active', 'nav-hover-bg'],
-  ['focus', 'sidebar-bg'],
-  ['ink', 'sidebar-bg'],
+  ['on-base', 'base'], // icone della fascia laterale
   ['focus', 'surface'],
   ['focus', 'panel'],
   ['focus', 'base'],
@@ -119,16 +111,6 @@ describe('tavolozza (globals.css)', () => {
     expect(color('base')).toBe('#84a51c');
     expect(color('text')).toBe('#294922');
     expect(color('panel')).toBe('#f5f5f5');
-  });
-
-  it('fascia laterale bianca come le schede, senza contorno né ombra sul computer (16/11/2026)', () => {
-    expect(color('sidebar-bg')).toBe(color('surface'));
-    const sidebar = /\n\.sidebar \{([^}]*)\}/.exec(css)?.[1] ?? '';
-    expect(sidebar).toContain('background: var(--sidebar-bg)');
-    expect(sidebar).not.toMatch(/border|box-shadow/);
-    // il verde di base sul bianco non basta per un segno (2,85:1): la voce attiva usa il verde scuro
-    expect(contrast(color('base'), color('sidebar-bg'))).toBeLessThan(3);
-    expect(color('nav-active')).toBe(color('base-strong'));
   });
 
   it('pannello principale a tutta finestra: niente margine attorno, angoli né ombra (14/11/2026)', () => {

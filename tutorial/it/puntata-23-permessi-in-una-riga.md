@@ -153,3 +153,29 @@ Vincoli: solo stile e documenti dello stile; nessun colore fuori dalle variabili
 
 Verifica: typecheck, build e prove. Riferisci l'esito reale e i contrasti misurati.
 ```
+
+### Prompt 6 — Di nuovo verde, menu al centro, impostazioni in fondo
+
+Origine: richiesta del proprietario del 16/11/2026, dopo aver visto la fascia bianca ("il background fallo sempre nel
+colore principale come nella versione precedente, inoltre solo il menu allinealo verticalmente al centro (logo in
+alto) e sposta le impostazioni sulla slidebar allineato in basso"). Eseguito da un agente con il modello Opus 5.5.
+
+```text
+Tre correzioni alla fascia laterale, dopo averla vista bianca.
+
+1. Il fondo torna il verde di base, con i colori della versione precedente: icone scure sul verde, voce attiva nel
+   quadrato bianco arrotondato, passaggio del puntatore sul verde più chiaro. Via la lineetta e gli alias di colore
+   nati per la fascia bianca. Anche la barra del telefono torna verde.
+2. La fascia ha tre zone: il logo in alto, il menu del gruppo attivo centrato in verticale nello spazio che resta, le
+   impostazioni in basso.
+3. Le impostazioni lasciano l'intestazione e vanno in fondo alla fascia: stessa icona, stesso numero delle azioni da
+   chiarire, stesso aspetto delle voci del menu, attiva quando si è in una pagina delle impostazioni. Non fanno parte
+   dell'elenco delle sezioni del gruppo.
+4. Finestra bassa: le tre zone scorrono insieme, senza sovrapporsi e senza tagli.
+5. Telefono: nella barra in basso non c'è posto per un'altra voce; lì le impostazioni restano nell'intestazione.
+
+Vincoli: nessun colore nuovo; la prova della tavolozza torna a controllare le coppie sul verde; aggiorna la
+descrizione dello stile e le prove che cercavano le impostazioni nell'intestazione.
+
+Verifica: typecheck, build e prove. Riferisci l'esito reale.
+```

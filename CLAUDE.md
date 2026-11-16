@@ -46,14 +46,16 @@ tema): colori, raggi e ombre come variabili in `:root` di `globals.css` (contras
 `apps/web/src/app/palette.test.ts`), componenti condivisi in `apps/web/src/components/`, icone di Lucide
 (`lucide-react`, 16/11/2026) scelte e adattate solo in `components/icons.tsx` (stessi nomi di prima, `size` in rem, tratto
 1.6, decorative; `components/icons.test.tsx` vieta di importarle altrove); pannello chiaro con angoli
-ampi, fascia laterale bianca (`--sidebar-bg`, dal riferimento `docs/design/riferimento-fascia-laterale.webp`, di cui
-vale solo la barra di sinistra; decisione del proprietario, 16/11/2026) di sole icone grigie senza riquadro, staccata dal
-pannello solo dal colore, voce attiva in verde scuro `--base-strong` con una lineetta verticale arrotondata sul bordo
-sinistro della fascia (pseudo-elemento, resta `aria-current`), dritta e a tutta altezza, con il logo in cima (collegamento alla Home, fuori dal `<nav>`,
-`components/sidebar-logo.tsx`) e sotto le voci del gruppo attivo allineate in alto, intestazione con i tre gruppi
-come schede (Giornata, Anagrafiche e vendite, Amministrazione), ricerca dei clienti, campanella, Impostazioni, Esci e
-Nuovo lead; sul telefono la fascia diventa una barra bianca in basso, con l'ombra `--shadow-raised` e la lineetta della
-voce attiva sul bordo superiore. Illustrazioni decorative in
+ampi, fascia laterale verde `--base` di sole icone (voce attiva nel quadrato bianco), dritta e a tutta altezza, in tre
+zone (disposizione dal riferimento `docs/design/riferimento-fascia-laterale.webp`, di cui il proprietario ha tenuto solo
+questa, non il fondo bianco né la lineetta, decisione del 16/11/2026): logo in cima (collegamento alla Home, fuori dal
+`<nav>`, `components/sidebar-logo.tsx`), voci del gruppo attivo centrate in verticale nello spazio che resta
+(`margin-block: auto`), Impostazioni in fondo (`SidebarService` in `components/shell.tsx`, collegamento fuori dal `<nav>`
+con l'aspetto delle voci, `aria-current` e il numero delle azioni incerte); in una finestra bassa (sotto 39em) la fascia
+scorre con le tre zone insieme. Intestazione con i tre gruppi come schede (Giornata, Anagrafiche e vendite,
+Amministrazione), ricerca dei clienti, campanella, Esci e Nuovo lead; sul telefono la fascia diventa una barra verde in
+basso con le sole voci del gruppo, e le Impostazioni tornano nell'intestazione (l'altra copia è `display: none`, una sola
+per larghezza). Illustrazioni decorative in
 `apps/web/public/illustrazioni/`. La pagina `/anteprima-stile` (solo in sviluppo, dati dimostrativi) serve a
 confrontare lo stile con il riferimento. Anagrafiche e CRM hanno le loro pagine: `/clienti` (elenco con ricerca, filtro e pagine,
 scheda con referenti e trattative, inserimento e modifica), `/fornitori` (con gli agenti di vendita distinti) e
@@ -365,8 +367,7 @@ proporzioni da funzioni pure in `apps/web/src/lib/finance-chart.ts`, parole in `
 componenti in `components/finance.tsx`. La Home aggiunge a «Da guardare» la riga dei segnali attivi e resta in piedi se
 l'API non risponde.
 Pannello dell'interfaccia (14/11/2026, decisione del proprietario): fondo `--panel` `#f5f5f5`, a tutta finestra, senza
-margine, angoli né ombra; la fascia laterale (bianca dal 16/11/2026) resta attaccata al bordo
-sinistro della finestra; intestazione e contenuto in
+margine, angoli né ombra; la fascia verde resta attaccata al bordo sinistro della finestra; intestazione e contenuto in
 una colonna centrata larga al massimo `--content-max` (110rem); `--bg` resta solo per la pagina di accesso.
 Tipo del fornitore (15/11/2026, decisione del proprietario): `PATCH /suppliers/{id}` accetta `kind` (prima lo
 rifiutava con 400). Da fornitore ad agente di vendita sempre; da agente a fornitore solo se non gli restano accordi di
@@ -566,7 +567,7 @@ componenti in `components/notifications.tsx`, codici d'errore di Telegram in par
 spiega che la verifica risponde «non supportata» e poi si chiude a mano, mai reinviato; in Home «Da guardare» ha la
 riga «Notifiche Telegram» solo se qualcosa non va (da riconfigurare, avvisi fermi, non inviati negli ultimi 7 giorni;
 gli incerti stanno già in «Azioni da chiarire»).
-Prove: 1460 senza database (core 211, governor 88, contratti 114, integrations 106, API 106, worker 45, interfaccia 790),
+Prove: 1458 senza database (core 211, governor 88, contratti 114, integrations 106, API 106, worker 45, interfaccia 788),
 856 su PostgreSQL reale (database 272, integrations 98, API 347, worker 139). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
