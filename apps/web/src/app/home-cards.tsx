@@ -15,6 +15,7 @@ import {
   type LedgerSummaryResponse,
   type ListResponse,
   type MailCandidateResponse,
+  type NotificationSummaryResponse,
   type OpportunityResponse,
   type OutboundEmailResponse,
   type TaxPaymentResponse,
@@ -22,7 +23,7 @@ import {
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { DeadlineStatePill, kindIcon } from '../components/deadlines';
-import { ChartIcon, ClockIcon, CommissionIcon, DeadlineIcon, MailIcon, PlusIcon, ShieldIcon, StampIcon, TaxIcon, CalendarIcon } from '../components/icons';
+import { BellIcon, ChartIcon, ClockIcon, CommissionIcon, DeadlineIcon, MailIcon, PlusIcon, ShieldIcon, StampIcon, TaxIcon, CalendarIcon } from '../components/icons';
 import { WeekStrip } from '../components/week-strip';
 import { buttonClass, EmptyState, Pill, Ring } from '../components/ui';
 import { DEADLINE_KIND, deadlineDayMarks, dueText, originHref } from '../lib/accounting-labels';
@@ -35,6 +36,7 @@ import { dayHref } from '../lib/deadline-params';
 import { countLabel, formatAmount, formatDate, formatDateTime, formatOptionalAmount } from '../lib/format';
 import { operationLabel } from '../lib/governance-labels';
 import { clientNames } from '../lib/lookups';
+import { notificationWatch } from '../lib/notification-labels';
 import { UNREACHABLE_MESSAGE } from '../lib/unreachable';
 import { DeadlineActions } from './scadenze/deadline-actions';
 import { LOOKUP_LIMIT } from '../lib/list-params';
@@ -196,7 +198,7 @@ interface WatchItem {
  * che c'è; il primo è in rilievo.
  */
 export async function WatchCard({ className }: { className: string }) {
-  const [approvals, latestApproval, ledger, mail, drafts, calendar, reviews, anomalies, finance, uncertainEmails, approvedEmails] = await Promise.all([
+  const [approvals, latestApproval, ledger, mail, drafts, calendar, reviews, anomalies, finance, uncertainEmails, approvedEmails, notifications] = await Promise.all([
     apiGet<ApprovalSummaryResponse>('/approvals/summary'),
     apiGet<ListResponse<ApprovalResponse>>('/approvals?status=PENDING&limit=1'),
     apiGet<LedgerSummaryResponse>('/ledger/summary'),
@@ -210,6 +212,8 @@ export async function WatchCard({ className }: { className: string }) {
     // del consenso sono già tra le richieste di consenso: non si contano due volte.
     apiGet<ListResponse<OutboundEmailResponse>>('/outbound-emails?state=uncertain&limit=1'),
     apiGet<ListResponse<OutboundEmailResponse>>(`/outbound-emails?state=approved&limit=${LOOKUP_LIMIT}`),
+    // Notifiche Telegram: solo se qualcosa non va (gli invii incerti li conta già la riga delle azioni da chiarire).
+    apiGet<NotificationSummaryResponse>('/notifications/summary'),
   ]);
   const items: WatchItem[] = [];
   if (approvals.kind === 'ok' && approvals.data.pending > 0) {
@@ -312,6 +316,17 @@ export async function WatchCard({ className }: { className: string }) {
       detail: `${countLabel(signals.length, 'segnale attivo', 'segnali attivi')} nel cruscotto${warnings > 0 ? `, ${countLabel(warnings, 'allarme', 'allarmi')}` : ''}`,
       tone: warnings > 0 ? 'danger' : 'warning',
       meta: [<span key="fin"><ChartIcon size={13} /> Dati al {formatDate(finance.data.today)}</span>],
+    });
+  }
+  const notificationIssue = notifications.kind === 'ok' ? notificationWatch(notifications.data) : null;
+  if (notificationIssue) {
+    items.push({
+      key: 'notifiche',
+      title: 'Notifiche Telegram',
+      href: '/impostazioni/notifiche',
+      detail: notificationIssue.detail,
+      tone: notificationIssue.tone,
+      meta: [<span key="ntf"><BellIcon size={13} /> {notificationIssue.meta}</span>],
     });
   }
   const failed = [approvals, ledger, mail, drafts].every((result) => result.kind !== 'ok');

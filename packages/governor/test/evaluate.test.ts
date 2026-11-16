@@ -98,6 +98,15 @@ describe("Governor: ordine dei controlli e codici delle regole", () => {
     expect(rule(withoutCapability)).toEqual(['DENY', 'CAPABILITY_MISSING']);
   });
 
+  it("T16: la notifica dichiara la risorsa `chat`: capability su telegram:proprietario ammessa anche con l'arresto", () => {
+    const scoped = policy([capability({ operationType: 'telegram.notification.send', maxLevel: 'L0', allowedResources: ['telegram:proprietario'] })]);
+    expect(rule(evaluate(input({ action: action('telegram.notification.send'), emergencyStop: true, policy: scoped })))).toEqual(['ALLOW', 'ALLOWED']);
+    const elsewhere = action('telegram.notification.send', { payload: { chat: 'telegram:altro', text: 'x' } });
+    expect(rule(evaluate(input({ action: elsewhere, emergencyStop: true, policy: scoped })))).toEqual(['DENY', 'CAPABILITY_RESOURCE_NOT_ALLOWED']);
+    const missing = action('telegram.notification.send', { payload: { text: 'x' } });
+    expect(rule(evaluate(input({ action: missing, policy: scoped }))).at(0)).toBe('DENY');
+  });
+
   it('operazione non dichiarata ⇒ DENY OPERATION_UNKNOWN', () => {
     for (const type of ['shell.execute_any_command', 'constructor', '__proto__', '']) {
       const decision = evaluate(input({ action: action(type) }));

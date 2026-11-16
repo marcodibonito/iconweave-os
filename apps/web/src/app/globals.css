@@ -1666,6 +1666,21 @@ a.inv-month:hover { background: var(--surface-hover); }
 .em-facts { display: grid; gap: var(--space-2); margin: 0; padding-left: 1.125rem; color: var(--text-2); font-size: var(--text-note); max-width: var(--line-max); }
 .em-steps { display: grid; gap: var(--space-2); margin: 0 0 var(--space-2); padding-left: 1.25rem; color: var(--text-2); font-size: var(--text-note); }
 .em-section { display: grid; gap: var(--space-3); }
+/* Notifiche Telegram: passi del collegamento, prova, conteggi del riepilogo */
+.ntf-steps { display: grid; gap: var(--space-3); margin: 0 0 var(--space-4); padding: 0; list-style: none; }
+.ntf-step { display: grid; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); background: var(--surface-soft); }
+.ntf-step-alert { background: var(--danger-bg); box-shadow: inset 0.25rem 0 0 var(--danger-mark); }
+.ntf-step-alert :is(.ntf-step-title, .ntf-step-text, .em-steps) { color: var(--danger-text); }
+.ntf-step-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); margin: 0; }
+.ntf-step-title { color: var(--text); font-weight: 600; }
+.ntf-step-text { margin: 0; color: var(--text-2); font-size: var(--text-note); max-width: var(--line-max); overflow-wrap: anywhere; }
+.ntf-step .em-steps, .ntf-step .card-note { margin: 0; }
+.ntf-test { display: grid; gap: var(--space-3); justify-items: start; }
+.ntf-test-off { display: grid; gap: var(--space-2); justify-items: start; }
+.ntf-test-off .card-note, .ntf-test-last .card-note { margin: 0; }
+.ntf-test-last { display: grid; gap: var(--space-2); width: 100%; padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); background: var(--surface-soft); }
+.ntf-state { justify-items: start; }
+.ntf-digest { display: grid; gap: 1px; margin: 0; padding-left: 1rem; color: var(--text-2); font-size: var(--text-note); }
 .em-dialog { width: min(48rem, calc(100vw - 1.5rem)); }
 .em-preview { display: grid; gap: var(--space-3); }
 .em-preview-picker { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-3); }

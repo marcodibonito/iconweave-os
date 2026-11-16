@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest';
 
 const APP = fileURLToPath(new URL('.', import.meta.url));
 
-/** Gli elenchi a pagine dell'interfaccia (15/11/2026). */
+/** Gli elenchi a pagine dell'interfaccia (16/11/2026). */
 const PAGED_LISTS = [
   'abbonamenti/page.tsx',
   'approvazioni/page.tsx',
@@ -24,6 +24,7 @@ const PAGED_LISTS = [
   'fatture/page.tsx',
   'fornitori/page.tsx',
   'impostazioni/audit/page.tsx',
+  'impostazioni/notifiche/page.tsx',
   'impostazioni/policy/page.tsx',
   'impostazioni/registro/page.tsx',
   'posta/inviate/page.tsx',

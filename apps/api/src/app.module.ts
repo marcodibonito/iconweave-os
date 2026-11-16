@@ -16,6 +16,7 @@ import { InvoicesModule } from './invoices/invoices.module.js';
 import { LeadsModule } from './leads/leads.module.js';
 import { MailModule } from './mail/mail.module.js';
 import { MeController } from './me/me.controller.js';
+import { NotificationsModule } from './notifications/notifications.module.js';
 import { OpportunitiesModule } from './opportunities/opportunities.module.js';
 import { OutboundEmailsModule } from './outbound-emails/outbound-emails.module.js';
 import { SubscriptionsModule } from './subscriptions/subscriptions.module.js';
@@ -48,6 +49,7 @@ export class AppModule {
         InvoicesModule,
         CommissionsModule,
         FinanceModule,
+        NotificationsModule,
       ],
       controllers: [HealthController, AuthController, MeController],
       providers: [HealthService],

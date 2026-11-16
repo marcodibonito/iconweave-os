@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { hostname } from 'node:os';
 import { Inject, Injectable, Logger, type OnApplicationBootstrap, type OnApplicationShutdown } from '@nestjs/common';
 import { createDatabase, type Database, sql } from '@iconweave/database';
-import { FattureInCloudProvider, GmailProvider, GoogleCalendarProvider, ToolGateway } from '@iconweave/integrations';
+import { FattureInCloudProvider, GmailProvider, GoogleCalendarProvider, TelegramProvider, ToolGateway } from '@iconweave/integrations';
 import { PgBoss } from 'pg-boss';
 import { ApprovalExecutor } from './approvals/executor.js';
 import { startApprovalWorkers } from './approvals/queue.js';
@@ -16,6 +16,9 @@ import { type MailWorkerConfig, readMailConfig, readMailSendCredentials } from '
 import { MailImporter } from './mail/importer.js';
 import { startMailWorkers } from './mail/queue.js';
 import { mailSendSetup } from './mail/send.js';
+import { describeNotificationConfig, readNotificationConfig } from './notifications/config.js';
+import { Notifier } from './notifications/notifier.js';
+import { startNotificationWorkers } from './notifications/queue.js';
 import { startVerificationWorkers } from './reconciliation/queue.js';
 import { LedgerVerifier } from './reconciliation/verifier.js';
 
@@ -32,8 +35,9 @@ export interface WorkerOptions {
 /**
  * Worker senza server HTTP: code pg-boss delle importazioni da Fatture in Cloud, della lettura della posta, della
  * sincronizzazione del calendario delle scadenze (con le pianificazioni giornaliere), delle azioni approvate dal
- * proprietario (invio di email compreso, con la scadenza periodica dei consensi) e della verifica delle azioni incerte. Le credenziali di Fatture in
- * Cloud, Gmail e Google Calendar le legge solo lui, e le passa solo ai fornitori dentro il Tool Gateway.
+ * proprietario (invio di email compreso, con la scadenza periodica dei consensi), della verifica delle azioni incerte e del
+ * controllo periodico delle notifiche Telegram al proprietario (solo invio: il bot non legge nulla). Le credenziali di Fatture in
+ * Cloud, Gmail, Google Calendar e Telegram le legge solo lui, e le passa solo ai fornitori dentro il Tool Gateway.
  */
 @Injectable()
 export class WorkerService implements OnApplicationBootstrap, OnApplicationShutdown {
@@ -50,6 +54,7 @@ export class WorkerService implements OnApplicationBootstrap, OnApplicationShutd
     const mailConfig: MailWorkerConfig = readMailConfig(env);
     const calendarConfig: CalendarWorkerConfig = readCalendarConfig(env);
     const sendCredentials = readMailSendCredentials(env);
+    const notificationConfig = readNotificationConfig(env);
     // Collegamento al database all'avvio: se fallisce, il worker non parte.
     this.connection = createDatabase(this.options.databaseUrl, { max: 4 });
     try {
@@ -79,10 +84,17 @@ export class WorkerService implements OnApplicationBootstrap, OnApplicationShutd
       readCredentials: mailConfig.credentials,
       ...(this.options.fetch ? { fetch: this.options.fetch } : {}),
     });
+    // Notifiche Telegram al proprietario: il fornitore è registrato solo con token e conversazione validi.
+    const telegram = notificationConfig.credentials
+      ? new TelegramProvider({
+          credentials: notificationConfig.credentials,
+          ...(this.options.fetch ? { fetch: this.options.fetch } : {}),
+        })
+      : null;
     // Una lettura di Gmail legge fino a 50 messaggi con richieste da 10 s ciascuna: 60 s di tempo per azione.
     const gateway = new ToolGateway({
       db,
-      providers: [provider, gmail, calendar, ...(mailSend.provider ? [mailSend.provider] : [])],
+      providers: [provider, gmail, calendar, ...(mailSend.provider ? [mailSend.provider] : []), ...(telegram ? [telegram] : [])],
       executorId: this.executorId,
       timeoutMs: 60_000,
       preconditions: mailSend.preconditions,
@@ -104,6 +116,7 @@ export class WorkerService implements OnApplicationBootstrap, OnApplicationShutd
     // Verifica delle azioni incerte chiesta dal proprietario: stesso Gateway e stessi fornitori (una lettura presso il
     // servizio, mai una nuova esecuzione). Un'operazione senza fornitore o senza verifica ⇒ «non verificabile».
     const verifier = new LedgerVerifier({ db, gateway });
+    const notifier = new Notifier({ db, gateway, configured: telegram !== null, linkBase: notificationConfig.linkBase, logger: this.logger });
 
     const boss = new PgBoss({
       connectionString: this.options.databaseUrl,
@@ -142,12 +155,16 @@ export class WorkerService implements OnApplicationBootstrap, OnApplicationShutd
     });
     await startApprovalWorkers({ boss, executor: approvalExecutor, logger: this.logger });
     await startVerificationWorkers({ boss, verifier, logger: this.logger });
+    // Dichiarazione per azienda (una riga alla prima volta, poi solo se cambia), poi il controllo periodico se
+    // configurato. Nessun consumatore di aggiornamenti di Telegram: il bot non ascolta.
+    await notifier.declare(new Date());
+    await startNotificationWorkers({ boss, notifier, schedule: notificationConfig.schedule, logger: this.logger });
     // Solo «configurato / non configurato»: mai i valori.
     this.logger.log(
       `Worker avviato: database e coda collegati; Fatture in Cloud ${provider.configured ? 'configurato' : 'non configurato (FIC_ACCESS_TOKEN o FIC_COMPANY_ID mancanti)'}; ` +
         `posta ${gmail.configured ? 'configurata' : 'non configurata (manca una delle variabili GMAIL_*)'}; ` +
         `calendario ${calendar.configured ? 'configurato' : 'non configurato (manca una delle variabili GCAL_*)'}; ` +
-        mailSend.status,
+        `${mailSend.status}; ${describeNotificationConfig(notificationConfig)}`,
     );
   }
 

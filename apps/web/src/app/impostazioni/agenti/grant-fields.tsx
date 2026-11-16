@@ -36,7 +36,7 @@ export function GrantFields() {
         label="Risorse ammesse"
         rows={2}
         maxLength={10000}
-        hint="Una per riga: per esempio l'identificativo dell'azienda su Fatture in Cloud, la casella o il calendario. Vuoto: tutte."
+        hint="Una per riga: per esempio l'identificativo dell'azienda su Fatture in Cloud, la casella o il calendario; per le notifiche Telegram telegram:proprietario. Vuoto: tutte."
       />
       <TextAreaField
         name="recipients"

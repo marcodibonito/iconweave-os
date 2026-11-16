@@ -1,4 +1,4 @@
-// Struttura comune delle pagine di Impostazioni: intestazione, schede delle cinque parti, contenuto.
+// Struttura comune delle pagine di Impostazioni: intestazione, schede delle sei parti, contenuto.
 import type { ReactNode } from 'react';
 import { type GovernanceTab, GovernanceTabs } from '../../components/governance';
 import { PageHeader } from '../../components/ui';

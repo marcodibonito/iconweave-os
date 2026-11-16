@@ -107,7 +107,7 @@ senza cambiarlo; stato non ammesso ⇒ 409 `APPROVAL_NOT_REQUEUEABLE`, versione 
 c'è ancora resta negata; rilanci concorrenti ⇒ un solo effetto e un solo consumo). Ogni consenso nell'elenco e nella
 scheda porta `ledgerStatus`, `lastEvaluation` (`{outcome, ruleCode, at, providerNotRegistered}`, ultima decisione del
 Governor dopo l'ultima approvazione, dall'audit, una lettura per pagina) e `lastRequeuedAt`; `AuditEventResponse`
-espone `approvalId`. Approvare accoda e non esegue. Mancano Telegram, `POST /actions` e il tetto giornaliero delle decisioni.
+espone `approvalId`. Approvare accoda e non esegue. Mancano `POST /actions` e il tetto giornaliero delle decisioni.
 Interfaccia delle approvazioni: voce «Approvazioni» nel gruppo Giornata (numero delle richieste in attesa da
 `/approvals/summary`), `/approvazioni` (senza filtro: in attesa in cima, poi i consensi dati e non ancora usati, una
 lettura per stato, poi tutte le richieste a pagine dalla più recente; filtro per stato; per ognuna agente, operazione
@@ -504,8 +504,61 @@ richieste in attesa le conta già la riga delle approvazioni). Etichette in `lib
 `lib/outbound-email-forms.ts`, azioni in `app/posta/invio-actions.ts`, componenti in `components/outbound-emails.tsx`,
 `outbound-email-form.tsx` e `payment-reminders.tsx`; testo semplice provato con markup, script, indirizzi web e
 intestazioni finte.
-Prove: 1308 senza database (core 177, governor 87, contratti 110, integrations 98, API 106, worker 34, interfaccia 696),
-806 su PostgreSQL reale (database 256, integrations 98, API 339, worker 113). Tutto il resto indicato qui
+Notifiche Telegram al proprietario (16/11/2026; codice pronto, mai provato su un bot vero):
+Telegram notifica e basta (regola 3), il bot non ascolta (nessun webhook, polling o comando; T10). Regole pure in
+`packages/core/src/notification-rules.ts`: dieci tipi (`approval_pending`, `action_uncertain`, `action_uncertain_24h`,
+`import_failed`, `mail_failed`, `calendar_failed`, `emergency_stop_activated|released`, `digest`, `test`) in quattro
+gruppi spegnibili (arresto e prova mai), chiave unica per azienda (`approval:<id>`, `uncertain:<ledgerId>`,
+`uncertain-24h:`, `import-failed:`, `mail-failed:`, `calendar-failed:`, `emergency-stop:<auditEventId>`, `digest:<data>`,
+`test:<uuid>`), silenzio 21:00–07:00 nel fuso Europe/Rome con il cambio d'ora (gli avvisi maturati di notte partono
+insieme alle 07:00; arresto e prova sempre), riepilogo alle 07:30 una volta al giorno (scadenze di oggi e scadute,
+consensi in attesa, azioni da chiarire e, su una riga con il link a `/amministrazione`, il numero dei segnali attivi
+del cruscotto per l'anno in corso; calcolo non riuscito ⇒ riepilogo senza quella riga), testi fissi con soli conteggi e un link (T08), nessun `parse_mode`, anteprima
+dei link spenta, `PUBLIC_WEB_URL` validato (https, o http su localhost/127.0.0.1). Errori: `RATE_LIMITED` ripreso con un
+messaggio nuovo dopo `retry_after` (60 s–1 h, al più 3 tentativi); token non valido, bot bloccato, conversazione
+inesistente ⇒ non riuscito e «da riconfigurare»; rete, timeout e 5xx ⇒ esito incerto, mai reinviato.
+`TelegramProvider` in `packages/integrations/src/telegram/` (solo `sendMessage`, nessun `verify`: un invio incerto si
+chiude a mano dopo la verifica `unsupported`; token in un campo privato, errori senza indirizzo) e `FakeTelegram` in
+`@iconweave/integrations/testing`; `previewDecision` (anteprima del Governor senza audit). Nel payload la conversazione è
+l'alias `telegram:proprietario` (`resourceField: 'chat'`: la capability del `notifier` si concede su quella risorsa,
+anche durante l'arresto di emergenza); `TELEGRAM_BOT_TOKEN`,
+`TELEGRAM_CHAT_ID` li legge solo il worker. La migrazione 0017 aggiunge `notification_settings` (versione imposta dal
+trigger), `notification_channel` (dichiarazione del worker, prima attivazione immutabile), `notification_messages`
+(un invio = un'azione logica `notification:<id>` del `notifier`, riga del registro collegata una volta) e
+`notifications` (chiave, stati e transizioni imposti dal trigger, nessuna cancellazione): 40 tabelle; la 0018 aggiunge
+`notifications.digest_signals` (solo nel riepilogo, facoltativo, immutabile). La composizione del cruscotto
+(`composeFinanceDashboard` e il resto di `finance-composition.ts`) e il riepilogo delle provvigioni per agente
+(`readCommissionSummary`, `commission-summary.ts`) stanno in `packages/database`, che dipende ora anche da
+`@iconweave/contracts`; `loadFinanceDashboard` è l'unica strada per l'API e per il worker (l'API li riesporta dai
+suoi moduli). Worker
+(`apps/worker/src/notifications/`): coda `notification-tick` (`stately`) ogni minuto, solo se configurato; dichiarazione
+per azienda all'avvio (scrive solo se cambia); giro sotto lock consultivo, poche letture aggregate, avvisi una volta per
+chiave, un messaggio per giro con una riga per tipo, Gateway chiamato senza transazioni aperte, permesso mancante ⇒
+avvisi fermi con il motivo senza chiamare il Gateway (nessun audit a ogni giro); gli invii incerti delle notifiche non
+generano avvisi «azione da chiarire» ma restano nel registro e nel suo conteggio. `pnpm telegram:setup` (getMe,
+`deleteWebhook`, una sola `getUpdates`, solo conversazione privata, `.env` 600, messaggio di conferma). API (sotto
+`OwnerSessionGuard`): `GET /notifications/connection`, `GET|PUT /notifications/settings` (`expectedVersion`, 409
+`NOTIFICATION_SETTINGS_VERSION_CONFLICT`, riepilogo nel silenzio ⇒ 422 con `field`), `GET /notifications` (filtri
+`kind`, `status`, pagine; `delivery` calcolata), `GET /notifications/{id}`, `GET /notifications/summary`,
+`POST /notifications/test` (202, giro accodato nella stessa transazione; 409 `NOTIFICATIONS_NOT_CONFIGURED` o
+`NOTIFICATION_TEST_PENDING`). Schemi in `packages/contracts/src/notifications.ts`.
+Interfaccia delle notifiche: sesta scheda di Impostazioni, `/impostazioni/notifiche`: «Che cosa Telegram non fa» in
+cima; stato del collegamento in quattro passi (bot configurato, permesso del `notifier`, indirizzo pubblico
+`PUBLIC_WEB_URL`, bot funzionante), ciascuno fatto, manca o non ancora noto con che cosa fare, attivo dal, ultimo invio,
+nota sull'arresto; fascia «Il bot va riconfigurato» quando serve; notifica di prova spenta con il motivo e pagina che si
+aggiorna da sola finché la prova non ha un esito; preferenze (quattro tipi con spiegazione ed effetto dello spegnimento,
+conferma quando se ne spegne uno, silenzio e riepilogo nel fuso dell'API, `expectedVersion`, errori accanto al campo,
+conflitto di versione spiegato con la scheda ricaricata, valori predefiniti indicati); elenco a pagine con filtri per
+tipo e stato, stato in parole da `status` e `delivery`, raggruppamento, rimandi (`linkPath`, riga del registro per
+l'esito incerto) e conteggi del riepilogo (segnali o «non calcolati»). Etichette pure in
+`apps/web/src/lib/notification-labels.ts`, modulo in `notification-forms.ts` e `components/notification-settings-form.tsx`,
+componenti in `components/notifications.tsx`, codici d'errore di Telegram in parole in `governance-labels.ts`
+(`NOTIFICATION_ERROR_TEXT`). `HonestStatus` dice lo stato vero di Telegram; la scheda del registro di un invio incerto
+spiega che la verifica risponde «non supportata» e poi si chiude a mano, mai reinviato; in Home «Da guardare» ha la
+riga «Notifiche Telegram» solo se qualcosa non va (da riconfigurare, avvisi fermi, non inviati negli ultimi 7 giorni;
+gli incerti stanno già in «Azioni da chiarire»).
+Prove: 1407 senza database (core 211, governor 88, contratti 114, integrations 106, API 106, worker 45, interfaccia 737),
+856 su PostgreSQL reale (database 272, integrations 98, API 347, worker 139). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

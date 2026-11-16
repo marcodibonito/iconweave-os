@@ -10,6 +10,8 @@ import {
   LEDGER_VERIFICATION_QUEUE_OPTIONS,
   MAIL_IMPORT_QUEUE,
   MAIL_IMPORT_QUEUE_OPTIONS,
+  NOTIFICATION_TICK_QUEUE,
+  NOTIFICATION_TICK_QUEUE_OPTIONS,
 } from '@iconweave/contracts';
 import { sql } from '@iconweave/database';
 import { fromDrizzle, PgBoss } from 'pg-boss';
@@ -23,8 +25,12 @@ const QUEUES = {
   [CALENDAR_SYNC_QUEUE]: CALENDAR_SYNC_QUEUE_OPTIONS,
   [APPROVAL_EXECUTION_QUEUE]: APPROVAL_QUEUE_OPTIONS,
   [LEDGER_VERIFICATION_QUEUE]: LEDGER_VERIFICATION_QUEUE_OPTIONS,
+  [NOTIFICATION_TICK_QUEUE]: NOTIFICATION_TICK_QUEUE_OPTIONS,
 } as const;
-export type QueueName = Exclude<keyof typeof QUEUES, typeof APPROVAL_EXECUTION_QUEUE | typeof LEDGER_VERIFICATION_QUEUE>;
+export type QueueName = Exclude<
+  keyof typeof QUEUES,
+  typeof APPROVAL_EXECUTION_QUEUE | typeof LEDGER_VERIFICATION_QUEUE | typeof NOTIFICATION_TICK_QUEUE
+>;
 
 /** Stati di pg-boss in cui un lavoro è ancora da fare o in corso. */
 const PENDING_STATES: readonly string[] = ['created', 'retry', 'active'];
@@ -85,6 +91,18 @@ export class QueueService implements OnApplicationShutdown {
     const boss = await this.start();
     return async (tx, job) =>
       (await boss.send(LEDGER_VERIFICATION_QUEUE, job, { db: fromDrizzle(tx, sql), singletonKey: job.ledgerId })) !== null;
+  }
+
+  /**
+   * Accodamento di un giro del controllo delle notifiche (dopo un avviso di prova), nella transazione dell'avviso. Il
+   * lavoro non porta dati: il worker rilegge lo stato. Politica `stately`: se un giro è già in coda non se ne aggiunge
+   * un altro (quello in coda vedrà comunque l'avviso).
+   */
+  async readyNotificationTick(): Promise<(tx: Transaction) => Promise<void>> {
+    const boss = await this.start();
+    return async (tx) => {
+      await boss.send(NOTIFICATION_TICK_QUEUE, {}, { db: fromDrizzle(tx, sql) });
+    };
   }
 
   /**

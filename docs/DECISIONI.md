@@ -610,6 +610,48 @@ l'operatore `header:` (documentato per la ricerca di Gmail, non garantito dall'A
 tra gli inviati al destinatario da un'ora prima della prenotazione, con un tetto di 40 messaggi; non trovato resta «non
 concluso». I comandi di consenso dicono quali permessi sono arrivati e quali mancano o sono di troppo.
 
+## Notifiche Telegram (16 novembre 2026)
+
+Decisioni del proprietario:
+
+- **Eventi**: richieste di consenso in attesa; azioni con esito incerto (e ancora incerte dopo 24 ore); errori dei
+  collegamenti (importazione, lettura della posta, sincronizzazione del calendario fallite; arresto di emergenza
+  attivato o tolto); un riepilogo al mattino.
+- **Contenuto**: solo l'avviso e il link alla dashboard. Nessun nome, importo, indirizzo o testo: Telegram è un
+  servizio esterno e i dettagli si leggono dopo l'accesso.
+- **Tempi**: subito, raggruppate se sono molte in pochi minuti; dalle 21 alle 7 (ora di Roma) restano in attesa e
+  arrivano in un messaggio solo al mattino. L'arresto di emergenza arriva sempre.
+
+Vincoli che valgono comunque (regole 3, 5, 7, 8, 12): Telegram notifica e basta, nessun comando approva o esegue
+qualcosa e il bot non legge i messaggi che riceve; ogni invio passa dal Tool Gateway a nome dell'agente `notifier`,
+che ha bisogno della sua capability; con l'arresto di emergenza attivo la notifica è l'unica azione che il Governor
+lascia passare; il token del bot è un segreto e lo legge solo il worker.
+
+Conseguenze tecniche, da confermare con il proprietario: le notifiche nascono da un controllo periodico dello stato
+(richieste in attesa, azioni incerte, esecuzioni fallite), non da agganci sparsi nel codice, con una chiave che
+impedisce di avvisare due volte per la stessa cosa; i testi sono frasi fisse con soli conteggi; il link usa un
+indirizzo pubblico dell'interfaccia configurato a parte e, se manca, il messaggio parte senza link; un invio dall'esito
+incerto non si ripete (per Telegram il servizio non offre una verifica) e non genera a sua volta una notifica di
+«azione da chiarire»; quali eventi e l'orario di silenzio si cambiano dalla dashboard.
+
+Alla consegna (migrazioni 0017 e 0018, quattro tabelle nuove: 40), scelte tecniche da confermare: gli avvisi nascono
+da un controllo ogni minuto; la capability del `notifier` si concede sulla risorsa `telegram:proprietario`; un invio
+dall'esito incerto (rete, timeout, errore del servizio) non si ripete e resta contato tra le azioni da chiarire,
+perché è una riga vera del registro da chiudere a mano; si riprova solo dopo un limite del servizio, al massimo tre
+volte, come nuova azione; bot bloccato, conversazione non trovata o token non valido fermano le notifiche con lo
+stato «da riconfigurare» fino al riavvio del worker; dopo la prima configurazione si notificano gli stati presenti
+(richieste in attesa, azioni incerte) ma non gli errori passati; spegnere un tipo rende superati gli avvisi in attesa
+di quel tipo; la composizione del cruscotto è passata in `packages/database` perché il worker possa contare i segnali
+del riepilogo.
+
+Limiti: mai provato sul bot vero; una sola conversazione per installazione (per più aziende ne servirà una per
+azienda); nessuna verifica presso Telegram; il link funziona solo dove l'indirizzo configurato è raggiungibile, quindi
+con l'interfaccia in locale non dal telefono; la prova di collegamento è accettata dall'API anche senza permesso (resta
+ferma) ed è la pagina a spegnere il comando; non visti nel browser gli avvisi dopo 24 ore, di arresto di emergenza e
+di errore dei collegamenti. Durante il lavoro un agente ha fatto leggere il `.env` a due script di controllo senza
+stamparne il contenuto, oltre il permesso dato: nessun segreto mostrato, comportamento vietato in modo esplicito nei
+brief successivi.
+
 ## Stato al 12 novembre 2026
 
 - **Sviluppo ripartito da zero** (decisione del 12/11/2026): non esiste ancora codice del nuovo progetto. Nessuno

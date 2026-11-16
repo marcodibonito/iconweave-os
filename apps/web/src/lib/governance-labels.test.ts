@@ -6,6 +6,7 @@ import { OPERATIONS as CORE_OPERATIONS } from '../../../../packages/core/src/ope
 import { APPROVAL_CHECK_CODES } from '../../../../packages/governor/src/approval.js';
 import { RULE_CODES } from '../../../../packages/governor/src/evaluate.js';
 import { OUTBOUND_SEND_BLOCK_CODES } from '../../../../packages/database/src/outbound-emails.js';
+import { RECONFIGURE_SEND_ERRORS, TRANSIENT_SEND_ERRORS } from '../../../../packages/core/src/notification-rules.js';
 import {
   ACTION_RESULT_STATUS,
   AUDIT_KIND,
@@ -18,6 +19,8 @@ import {
   LEDGER_STATUS,
   LEVEL,
   levelText,
+  NOTIFICATION_ERROR_TEXT,
+  notificationErrorText,
   NON_DENY_RULE_CODES,
   OPERATIONS,
   OUTCOME,
@@ -162,5 +165,24 @@ describe('controlli del dominio prima della prenotazione (invio di email)', () =
     expect(operationLabel('mail.message.send')).toBe('Invio di una email');
     expect(findOperationInfo('mail.message.send')?.baseLevel).toBe('L2');
     expect(findOperationInfo('mail.message.send')?.recipients).toBe(true);
+  });
+});
+
+describe('notifiche Telegram', () => {
+  it('l’operazione del notificatore: L0, risorsa la conversazione del proprietario, nessun destinatario', () => {
+    expect(operationLabel('telegram.notification.send')).toBe('Notifica Telegram al proprietario');
+    expect(findOperationInfo('telegram.notification.send')).toMatchObject({ baseLevel: 'L0', provider: 'Telegram', resource: 'conversazione privata del proprietario' });
+    expect(findOperationInfo('telegram.notification.send')?.recipients).toBeUndefined();
+  });
+
+  it('ogni errore che chiede di riconfigurare o di riprovare ha una frase', () => {
+    for (const code of [...RECONFIGURE_SEND_ERRORS, ...TRANSIENT_SEND_ERRORS]) expect(NOTIFICATION_ERROR_TEXT[code], code).toBeTruthy();
+  });
+
+  it('regole del Governor con la loro frase, codici sconosciuti per quello che sono', () => {
+    expect(notificationErrorText('BOT_BLOCKED')).toMatch(/bloccato/);
+    expect(notificationErrorText('CAPABILITY_MISSING')).toBe(ruleText('CAPABILITY_MISSING'));
+    expect(notificationErrorText('ALTRO')).toMatch(/vedi il codice/);
+    expect(notificationErrorText(null)).toBeNull();
   });
 });

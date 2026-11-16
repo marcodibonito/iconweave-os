@@ -1,4 +1,4 @@
-import type { EmergencyStopResponse, LedgerSummaryResponse } from '@iconweave/contracts';
+import type { EmergencyStopResponse, LedgerSummaryResponse, NotificationConnectionResponse } from '@iconweave/contracts';
 import Link from 'next/link';
 import { ActionForm, FormActions, SubmitButton, TextAreaField } from '../../components/form';
 import { HonestStatus } from '../../components/governance';
@@ -20,11 +20,12 @@ const BASE = '/impostazioni';
 export default async function SettingsPage() {
   const owner = await requireOwner();
   if (!owner) return <ServiceUnavailable retryHref={BASE} />;
-  const [stop, policy, agents, ledger] = await Promise.all([
+  const [stop, policy, agents, ledger, telegram] = await Promise.all([
     getEmergencyStop(),
     getPolicy(),
     getAgents(),
     apiGet<LedgerSummaryResponse>('/ledger/summary'),
+    apiGet<NotificationConnectionResponse>('/notifications/connection'),
   ]);
   if (stop.kind === 'unreachable' || policy.kind === 'unreachable' || agents.kind === 'unreachable') {
     return <ServiceUnavailable retryHref={BASE} />;
@@ -40,7 +41,7 @@ export default async function SettingsPage() {
         </Card>
 
         <Card title="Collegamenti e ciò che manca" className="span-5">
-          <HonestStatus />
+          <HonestStatus telegram={telegram.kind === 'ok' ? telegram.data : null} />
         </Card>
 
         <Card title="Riepilogo" className="span-12">

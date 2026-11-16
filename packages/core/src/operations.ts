@@ -183,10 +183,14 @@ export const OPERATIONS: readonly OperationDefinition[] = deepFreeze([
   {
     type: 'telegram.notification.send',
     provider: 'telegram',
+    // Realizzata da `TelegramProvider`: testo semplice verso la sola conversazione configurata nel worker. La risorsa è
+    // `chat`, sempre l'alias `telegram:proprietario` (l'identificativo vero resta nel worker): la capability del
+    // `notifier` si concede su quella risorsa, come per posta, calendario e Fatture in Cloud.
     description: 'Notifica Telegram al proprietario: solo avviso con link, nessun effetto di consenso',
     baseLevel: 'L0',
     effect: 'effect',
-    requiredFields: ['text'],
+    requiredFields: ['chat', 'text'],
+    resourceField: 'chat',
     escalations: [],
     allowedDuringEmergencyStop: true,
   },

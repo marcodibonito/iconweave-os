@@ -18,3 +18,4 @@ export * from './mail.js';
 export * from './outbound-emails.js';
 export * from './calendar.js';
 export * from './finance.js';
+export * from './notifications.js';
