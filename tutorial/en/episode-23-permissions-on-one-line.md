@@ -65,3 +65,28 @@ the band and the position of the content stay as they are today.
 
 Verification: typecheck, build and tests. Report the real outcome.
 ```
+
+### Prompt 3 — The logo at the top of the band, the menu right below
+
+Origin: owner's request of 16/11/2026 ("in public there is the file logo.png, use it as the logo in the side bar. The
+menu must be vertically aligned to the top. First the logo, then the menu"). Run by an agent on the Opus 5.5 model.
+
+```text
+Put the logo at the top of the side band and align the menu to the top, right below it.
+
+Context: the band is a full-height green rectangle with the icons of the active group centred vertically. The owner
+placed the logo in `apps/web/public/logo.png` (60 × 54 pixels, transparent background).
+
+What to do:
+1. At the top of the band the logo, which links to Home. It has an alternative text with the product name and is not a
+   menu entry: screen readers meet it before the list of sections.
+2. Below the logo, the menu: aligned to the top, no longer centred. Active entry, counts and targets do not change.
+3. The logo is not distorted: it keeps its proportions and does not exceed its natural size.
+4. Short window: logo and menu scroll together inside the band, with no clipping.
+5. On the phone the band is the bar at the bottom: the logo does not appear there.
+
+Constraints: no library; no new colour; no image file modified or regenerated; update the style description and add a
+test that the logo is there, has its alternative text and links to Home.
+
+Verification: typecheck, build and tests. Report the real outcome.
+```

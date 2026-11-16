@@ -129,9 +129,14 @@ sul bianco; dove compare (giorno di oggi, pulsante primario, quadratino dell'ico
 - **Fascia laterale verde** attaccata al bordo sinistro, che ora è quello della finestra, di sole icone: un rettangolo
   `--base` dritto, senza estremità curve, alto quanto la finestra (`position: sticky; top: 0`, `100dvh` con `100vh` di
   riserva) e fermo mentre il contenuto scorre, anche con pagine più corte o molto più lunghe della finestra (decisione
-  del proprietario, 16/11/2026). Le icone sono una colonna centrata in verticale con i margini automatici della lista;
-  in una finestra bassa (sotto 30em di altezza, dove sei icone non stanno) la fascia scorre al suo interno senza barra
-  visibile e il conteggio passa sull'angolo in alto a destra dell'icona, per non essere tagliato. Mostra solo le voci del gruppo attivo; la voce attiva è un quadrato bianco
+  del proprietario, 16/11/2026). In cima il logo (`public/logo.png`, largo 3.25rem come le voci, proporzioni del
+  file, mai ingrandito), collegamento alla Home con il solo testo alternativo «Iconweave OS», fuori dal `<nav>` delle
+  sezioni: la fascia è un contenitore con il logo e poi il `<nav>` (decisione del proprietario, 16/11/2026). Il logo
+  comincia a 2.5rem dal bordo superiore, come l'intestazione della pagina; sotto, con uno stacco di 3rem, le icone in
+  una colonna allineata in alto, non più centrata in verticale. In una finestra bassa (sotto 38.5em di altezza, dove
+  logo e sei icone non stanno) la fascia scorre al suo interno con logo e icone insieme, senza barra visibile, e il
+  conteggio passa sull'angolo in alto a destra dell'icona, per non essere tagliato. Sul telefono il logo non compare
+  nella barra in basso. Mostra solo le voci del gruppo attivo; la voce attiva è un quadrato bianco
   arrotondato; i conteggi veri (approvazioni, candidati, bozze, scadenze) sono un piccolo indicatore scuro accanto
   all'icona.
 - **Intestazione** in alto: i tre gruppi come schede (Giornata, Anagrafiche e vendite, Amministrazione) con la somma

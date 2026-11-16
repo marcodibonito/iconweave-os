@@ -65,3 +65,29 @@ serve; la larghezza della fascia e la posizione del contenuto restano quelle di 
 
 Verifica: typecheck, build e prove. Riferisci l'esito reale.
 ```
+
+### Prompt 3 — Il logo in cima alla fascia, il menu subito sotto
+
+Origine: richiesta del proprietario del 16/11/2026 ("in public c'è il file logo.png usalo come logo nella slidebar. il
+menu deve essere allineato verticalmente top. Prima il logo e poi il menu"). Eseguito da un agente con il modello
+Opus 5.5.
+
+```text
+Metti il logo in cima alla fascia laterale e allinea il menu in alto, subito sotto.
+
+Contesto: la fascia è un rettangolo verde a tutta altezza con le icone del gruppo attivo centrate in verticale. Il
+proprietario ha messo il logo in `apps/web/public/logo.png` (60 × 54 pixel, fondo trasparente).
+
+Cosa fare:
+1. In cima alla fascia il logo, che porta alla Home. Ha un testo alternativo con il nome del prodotto e non è una voce
+   del menu: i lettori di schermo lo incontrano prima dell'elenco delle sezioni.
+2. Sotto il logo, il menu: allineato in alto, non più centrato. Voce attiva, conteggi e bersagli non cambiano.
+3. Il logo non si deforma: mantiene le sue proporzioni e non supera la sua dimensione naturale.
+4. Finestra bassa: logo e menu scorrono insieme dentro la fascia, senza tagli.
+5. Sul telefono la fascia è la barra in basso: lì il logo non compare.
+
+Vincoli: nessuna libreria; nessun colore nuovo; nessun file d'immagine modificato o rigenerato; aggiorna la
+descrizione dello stile e aggiungi una prova che il logo c'è, ha il testo alternativo e porta alla Home.
+
+Verifica: typecheck, build e prove. Riferisci l'esito reale.
+```

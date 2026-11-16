@@ -9,8 +9,9 @@ export function proxy(request: NextRequest) {
   return NextResponse.next();
 }
 
-// Escluse: /login, le risorse statiche (anche le illustrazioni decorative di public/illustrazioni) e /anteprima-stile, che non è riservata (dati inventati) e in
+// Escluse: /login, le risorse statiche (anche le illustrazioni decorative di public/illustrazioni e il logo della
+// fascia, public/logo.png, che anche /anteprima-stile mostra) e /anteprima-stile, che non è riservata (dati inventati) e in
 // produzione risponde 404 da sola: senza l'esclusione, chi non ha il cookie finirebbe su /login.
 export const config = {
-  matcher: ['/((?!api|login|anteprima-stile|illustrazioni/|_next/static|_next/image|favicon.ico).*)'],
+  matcher: ['/((?!api|login|anteprima-stile|illustrazioni/|logo.png|_next/static|_next/image|favicon.ico).*)'],
 };

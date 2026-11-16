@@ -44,7 +44,8 @@ segreti) e, se l'API non risponde, mostra "Servizio non raggiungibile" invece di
 chiaro e verde dell'immagine `docs/design/riferimento-dashboard-chiaro.png` (base `#84a51c`, testo `#294922`, un solo
 tema): colori, raggi e ombre come variabili in `:root` di `globals.css` (contrasti WCAG controllati da
 `apps/web/src/app/palette.test.ts`), componenti condivisi in `apps/web/src/components/`; pannello chiaro con angoli
-ampi, fascia verde di sole icone, dritta e a tutta altezza, che mostra le voci del gruppo attivo, intestazione con i tre gruppi
+ampi, fascia verde di sole icone, dritta e a tutta altezza, con il logo in cima (collegamento alla Home, fuori dal `<nav>`,
+`components/sidebar-logo.tsx`) e sotto le voci del gruppo attivo allineate in alto, intestazione con i tre gruppi
 come schede (Giornata, Anagrafiche e vendite, Amministrazione), ricerca dei clienti, campanella, Impostazioni, Esci e
 Nuovo lead; sul telefono la fascia diventa una barra in basso. Illustrazioni decorative in
 `apps/web/public/illustrazioni/`. La pagina `/anteprima-stile` (solo in sviluppo, dati dimostrativi) serve a
@@ -558,7 +559,7 @@ componenti in `components/notifications.tsx`, codici d'errore di Telegram in par
 spiega che la verifica risponde «non supportata» e poi si chiude a mano, mai reinviato; in Home «Da guardare» ha la
 riga «Notifiche Telegram» solo se qualcosa non va (da riconfigurare, avvisi fermi, non inviati negli ultimi 7 giorni;
 gli incerti stanno già in «Azioni da chiarire»).
-Prove: 1413 senza database (core 211, governor 88, contratti 114, integrations 106, API 106, worker 45, interfaccia 743),
+Prove: 1417 senza database (core 211, governor 88, contratti 114, integrations 106, API 106, worker 45, interfaccia 747),
 856 su PostgreSQL reale (database 272, integrations 98, API 347, worker 139). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di

@@ -1,5 +1,5 @@
 // Struttura della dashboard come il riferimento chiaro: sfondo tenue, grande pannello chiaro, a sinistra la fascia
-// verde, dritta e a tutta altezza, con le icone del gruppo scelto, in alto le schede dei tre gruppi, la ricerca, la campanella,
+// verde, dritta e a tutta altezza, con il logo in cima e sotto le icone del gruppo scelto, in alto le schede dei tre gruppi, la ricerca, la campanella,
 // l'ingranaggio, un pulsante chiaro e uno scuro. Sul telefono la fascia diventa la barra in basso.
 import type { ListResponse } from '@iconweave/contracts';
 import Link from 'next/link';
@@ -25,6 +25,7 @@ import {
   TaxIcon,
 } from './icons';
 import { EmergencyStopNotice } from './governance';
+import { SidebarLogo } from './sidebar-logo';
 import { buttonClass } from './ui';
 import { apiGet } from '../lib/api-data';
 
@@ -231,15 +232,19 @@ export async function DashboardShell({ active, header, sidebarFooter, banner, st
         Vai al contenuto
       </a>
       <div className="panel">
-        <nav className="sidebar" aria-label={`Sezioni: ${group.label}`}>
-          <ul className="sidebar-list">
-            {group.items.map((item) => (
-              <li key={item.key}>
-                <NavLink item={item} active={item.key === active} count={counts[item.key] ?? 0} />
-              </li>
-            ))}
-          </ul>
-        </nav>
+        {/* La fascia è un contenitore: il logo (verso la Home) sta sopra e fuori dalla navigazione delle sezioni. */}
+        <div className="sidebar">
+          <SidebarLogo />
+          <nav className="sidebar-nav" aria-label={`Sezioni: ${group.label}`}>
+            <ul className="sidebar-list">
+              {group.items.map((item) => (
+                <li key={item.key}>
+                  <NavLink item={item} active={item.key === active} count={counts[item.key] ?? 0} />
+                </li>
+              ))}
+            </ul>
+          </nav>
+        </div>
         <div className="shell-main">
           <header className="topbar">
             <nav aria-label="Gruppi">
