@@ -164,7 +164,8 @@ voce «Azioni da chiarire» di «Da guardare» in Home. Etichette in `apps/web/s
 `reconciliation-forms.ts`. Oggi sanno verificare un esito il calendario e l'invio di email.
 `/impostazioni` è la pagina di governo, in cinque sottopagine: arresto di emergenza con motivo e conferma, stato onesto
 di ciò che manca (`/impostazioni`), agenti e permessi con concessione, sospensione, riattivazione e revoca su
-`expectedVersion` (`/agenti`), storia della policy (`/policy`), audit con filtri e regole del Governor in parole
+`expectedVersion` (`/agenti`; ogni permesso è un `<details>` nativo chiuso all'apertura, con operazione, livello
+massimo, risorse in breve e stato nella riga chiusa e i dati e i comandi dentro), storia della policy (`/policy`), audit con filtri e regole del Governor in parole
 (`/audit`), registro delle azioni con `UNKNOWN`/`RECONCILING` in cima e scheda di dettaglio con la riconciliazione
 (`/registro`); in ogni
 pagina riservata una fascia segnala l'arresto attivo, letto dall'API a ogni caricamento. Il catalogo delle operazioni
@@ -557,7 +558,7 @@ componenti in `components/notifications.tsx`, codici d'errore di Telegram in par
 spiega che la verifica risponde «non supportata» e poi si chiude a mano, mai reinviato; in Home «Da guardare» ha la
 riga «Notifiche Telegram» solo se qualcosa non va (da riconfigurare, avvisi fermi, non inviati negli ultimi 7 giorni;
 gli incerti stanno già in «Azioni da chiarire»).
-Prove: 1407 senza database (core 211, governor 88, contratti 114, integrations 106, API 106, worker 45, interfaccia 737),
+Prove: 1413 senza database (core 211, governor 88, contratti 114, integrations 106, API 106, worker 45, interfaccia 743),
 856 su PostgreSQL reale (database 272, integrations 98, API 347, worker 139). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di

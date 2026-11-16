@@ -23,6 +23,7 @@ import {
   ruleText,
 } from '../lib/governance-labels';
 import { connectionHeadline } from '../lib/notification-labels';
+import { ChevronRightIcon } from './icons';
 import { buttonClass, DataList, Pill } from './ui';
 
 // ——— Schede di Impostazioni ———
@@ -148,19 +149,45 @@ const listText = (values: string[] | null, none: string): ReactNode =>
     </ul>
   );
 
+/** Stessa regola di `listText`, in una riga di testo: nel summary di un details ci va solo contenuto di frase. */
+const listLine = (values: string[] | null, none: string): string =>
+  values === null ? none : values.length === 0 ? 'Nessuno' : values.join(', ');
+
 /**
  * Un permesso (capability) della policy vigente: operazione, livello massimo, risorse e destinatari ammessi, tetto di
  * costo, scadenza, sospensione. `now` serve solo a dire se la scadenza è passata (lo decide comunque il Governor).
+ *
+ * È una sezione comprimibile (details nativo, senza JavaScript), chiusa salvo `defaultOpen`: la riga chiusa dice
+ * operazione, livello massimo, risorse in breve (troncate con i puntini, intere nel `title`) e stato; i comandi stanno
+ * nel contenuto, mai nel summary.
  */
-export function CapabilityView({ capability, now, actions }: { capability: CapabilityResponse; now: Date; actions?: ReactNode }) {
+export function CapabilityView({
+  capability,
+  now,
+  actions,
+  defaultOpen = false,
+}: {
+  capability: CapabilityResponse;
+  now: Date;
+  actions?: ReactNode;
+  defaultOpen?: boolean;
+}) {
   const info = findOperationInfo(capability.operationType);
   const expired = capability.expiresAt !== null && Date.parse(capability.expiresAt) <= now.getTime();
+  const resources = info?.resource === undefined ? null : listLine(capability.allowedResources, `Tutte (${info.resource})`);
   return (
-    <article className={capability.suspension || expired ? 'gov-cap gov-cap-off' : 'gov-cap'}>
-      <header className="gov-cap-head">
+    <details className={capability.suspension || expired ? 'gov-cap gov-cap-off' : 'gov-cap'} open={defaultOpen || undefined}>
+      <summary className="gov-cap-sum">
+        <ChevronRightIcon className="gov-cap-arrow" size={18} />
         <h3 className="gov-cap-title">{operationLabel(capability.operationType)}</h3>
-        <div className="gov-cap-pills">
-          {info && <span className="gov-cap-base">Livello di base {info.baseLevel}</span>}
+        <span className="gov-cap-pills">
+          <LevelPill level={capability.maxLevel} />
+          {resources !== null && (
+            <span className="gov-cap-res" title={`Risorse ammesse: ${resources}`}>
+              <span className="gov-cap-res-label">Risorse </span>
+              <code className="gov-code">{resources}</code>
+            </span>
+          )}
           {capability.suspension ? (
             <Pill tone="orange">Sospeso</Pill>
           ) : expired ? (
@@ -168,24 +195,27 @@ export function CapabilityView({ capability, now, actions }: { capability: Capab
           ) : (
             <Pill tone="success">In vigore</Pill>
           )}
-        </div>
-      </header>
-      <DataList
-        items={[
-          { label: 'Operazione', value: <OperationName type={capability.operationType} /> },
-          { label: 'Livello massimo', value: <LevelPill level={capability.maxLevel} /> },
-          { label: 'Risorse ammesse', value: info?.resource === undefined ? 'Non si applica' : listText(capability.allowedResources, `Tutte (${info.resource})`) },
-          { label: 'Destinatari ammessi', value: info?.recipients ? listText(capability.allowedRecipients, 'Tutti') : 'Non si applica' },
-          { label: 'Tetto di costo', value: `${centsText(capability.maxCostCentsPerAction)} per azione` },
-          { label: 'Scadenza', value: capability.expiresAt === null ? 'Nessuna' : `${formatDateTime(capability.expiresAt)}${expired ? ' (passata)' : ''}` },
-          {
-            label: 'Sospensione',
-            value: capability.suspension ? `Dal ${formatDateTime(capability.suspension.at)}: ${capability.suspension.reason}` : 'No',
-          },
-        ]}
-      />
-      {actions !== undefined && <div className="ui-button-row">{actions}</div>}
-    </article>
+        </span>
+      </summary>
+      <div className="gov-cap-body">
+        {info && <p className="gov-cap-base">Livello di base {info.baseLevel}</p>}
+        <DataList
+          items={[
+            { label: 'Operazione', value: <OperationName type={capability.operationType} /> },
+            { label: 'Livello massimo', value: <LevelPill level={capability.maxLevel} /> },
+            { label: 'Risorse ammesse', value: info?.resource === undefined ? 'Non si applica' : listText(capability.allowedResources, `Tutte (${info.resource})`) },
+            { label: 'Destinatari ammessi', value: info?.recipients ? listText(capability.allowedRecipients, 'Tutti') : 'Non si applica' },
+            { label: 'Tetto di costo', value: `${centsText(capability.maxCostCentsPerAction)} per azione` },
+            { label: 'Scadenza', value: capability.expiresAt === null ? 'Nessuna' : `${formatDateTime(capability.expiresAt)}${expired ? ' (passata)' : ''}` },
+            {
+              label: 'Sospensione',
+              value: capability.suspension ? `Dal ${formatDateTime(capability.suspension.at)}: ${capability.suspension.reason}` : 'No',
+            },
+          ]}
+        />
+        {actions !== undefined && <div className="ui-button-row">{actions}</div>}
+      </div>
+    </details>
   );
 }
 

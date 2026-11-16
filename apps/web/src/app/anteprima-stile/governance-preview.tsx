@@ -75,11 +75,13 @@ export function GovernancePreview() {
         <RuleText code="CAPABILITY_MISSING" />
         <OperationName type="mail.message.send" />
         <div className="gov-caps">
-          {CAPABILITIES.map((capability) => (
+          {/* Il primo chiuso come nella pagina vera, il secondo aperto per confrontare il contenuto. */}
+          {CAPABILITIES.map((capability, index) => (
             <CapabilityView
               key={capability.operationType}
               capability={capability}
               now={now}
+              defaultOpen={index === 1}
               actions={
                 <>
                   <Button size="sm" variant="secondary" disabled>

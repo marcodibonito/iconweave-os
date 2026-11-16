@@ -1385,13 +1385,41 @@ a.cal-day.cal-today:hover { background: var(--base-hover); }
 
 .gov-agent-meta { margin-bottom: var(--space-3); color: var(--text-2); font-size: var(--text-note); }
 .gov-caps { display: grid; gap: var(--space-3); }
-.gov-cap { padding: var(--space-4); border-radius: var(--radius-lg); background: var(--surface-soft); min-width: 0; }
+/* Permesso comprimibile (details nativo, chiuso all'apertura): la riga chiusa è tutta cliccabile, la freccia ruota */
+.gov-cap { border-radius: var(--radius-lg); background: var(--surface-soft); min-width: 0; }
 /* Sospesa o scaduta: fondo grigio neutro al posto del contorno tratteggiato (lo stato lo dicono le etichette) */
 .gov-cap-off { background: var(--neutral-bg); }
-.gov-cap-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); margin-bottom: var(--space-3); }
-.gov-cap-title { font-size: 1rem; font-weight: 700; }
-.gov-cap-pills { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
-.gov-cap-base { color: var(--text-3); font-size: var(--text-sm); }
+.gov-cap-sum {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  min-width: 0;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-lg);
+  cursor: pointer;
+  list-style: none;
+}
+.gov-cap-sum::-webkit-details-marker { display: none; }
+.gov-cap-arrow { flex: none; color: var(--text-2); transition: transform 0.15s ease; }
+.gov-cap-sum:hover .gov-cap-arrow { color: var(--text); }
+.gov-cap[open] > .gov-cap-sum .gov-cap-arrow { transform: rotate(90deg); }
+.gov-cap-title { flex: 1 1 12rem; min-width: 0; font-size: 1rem; font-weight: 700; overflow-wrap: anywhere; }
+.gov-cap-pills { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-width: 0; max-width: 100%; }
+/* Risorse in breve: una riga sola, troncata con i puntini (l'elenco intero è nel title e nel contenuto) */
+.gov-cap-res {
+  display: block;
+  min-width: 0;
+  max-width: min(22rem, 100%);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--text-3);
+  font-size: var(--text-sm);
+}
+.gov-cap-res .gov-code { overflow-wrap: normal; word-break: normal; }
+.gov-cap-body { padding: 0 var(--space-4) var(--space-4); }
+.gov-cap-base { margin-bottom: var(--space-2); color: var(--text-3); font-size: var(--text-sm); }
 .gov-empty { color: var(--text-2); font-size: var(--text-note); }
 .gov-values { display: grid; gap: 2px; margin: 0; padding-left: 1.125rem; }
 
