@@ -39,3 +39,29 @@ already defined; no outlines on surfaces, like the rest of the interface; Italia
 Verification: typecheck, build and tests, with a test of the component closed and open; then in the browser on free
 ports with a throwaway database, at full width and at phone width. Report the real outcome and what you could not try.
 ```
+
+### Prompt 2 — The side band, straight and full height
+
+Origin: owner's request of 16/11/2026 ("now I want you to change the side bar, without the webkit filter and full
+height"). The "webkit filter" is the mask (`-webkit-mask`) that draws the two curved ends of the band. Run by an agent
+on the Opus 5.5 model.
+
+```text
+Simplify the green side band: no more curved ends, and as tall as the window.
+
+Context: today the band is a green block at mid height, with two curved "caps" above and below drawn with an SVG mask.
+The owner wants it without the mask and full height.
+
+What to do:
+1. Remove the two curves and the mask: the band is a solid green rectangle, attached to the left edge, from the top to
+   the bottom of the window, and it stays still while the page scrolls.
+2. The icons of the active group remain a column centred vertically in the band; active entry, counts and targets do
+   not change. If the icons do not fit in height (short window), the column scrolls inside the band, with no clipping.
+3. On the phone nothing changes: the band stays the bar at the bottom.
+4. Delete the variables and rules that only served the curves, and update the style description.
+
+Constraints: stylesheet and style documents only; no new colour; no change to components unless needed; the width of
+the band and the position of the content stay as they are today.
+
+Verification: typecheck, build and tests. Report the real outcome.
+```

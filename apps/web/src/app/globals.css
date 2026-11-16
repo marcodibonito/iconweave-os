@@ -692,7 +692,7 @@ form[aria-busy='true'] { cursor: progress; }
 .ui-dialog .ui-form-grid { grid-template-columns: minmax(0, 1fr); }
 .ui-dialog .ui-icon-button span { font-size: 1.375rem; line-height: 1; }
 
-/* ——— 4. Struttura: pannello a tutta finestra, barra laterale curva, intestazione ——— */
+/* ——— 4. Struttura: pannello a tutta finestra, barra laterale dritta a tutta altezza, intestazione ——— */
 
 /*
  * Il pannello occupa tutta la finestra, senza margine, angoli né ombra (decisione del proprietario, 14/11/2026): la
@@ -710,55 +710,52 @@ body:has(.shell) { background: var(--panel); }
 }
 
 /*
- * Barra laterale: fascia verde attaccata al bordo sinistro del pannello, con le estremità curve (concave verso il
- * bordo, convesse verso il contenuto). Le due curve sono maschere SVG riempite dal colore di base; la fascia resta
- * ferma mentre la pagina scorre.
- * Giunzione: ogni curva entra per --cap-overlap dentro il corpo della fascia. La maschera ha due strati: la curva,
- * alta esattamente --cap (sagoma invariata), e una striscia piena sul lato che tocca la fascia, alta --cap-overlap
- * più 1px, che copre anche il bordo dritto della curva sfumato dall'antialiasing. Così con altezze a frazioni di
- * pixel (zoom, schermi ad alta densità, rem) non resta nessuna fessura da cui si veda il fondo chiaro.
+ * Barra laterale: fascia verde dritta, attaccata al bordo sinistro e alta quanto la finestra (decisione del
+ * proprietario, 16/11/2026). Resta ferma mentre la pagina scorre, anche quando la pagina è più corta o molto più lunga
+ * della finestra: è appiccicata in cima alla riga del pannello, che è alta almeno quanto la finestra. 100vh fa da
+ * riserva per i browser senza dvh; con dvh l'altezza segue le barre del browser che compaiono e scompaiono.
+ * Le icone stanno in una colonna centrata in verticale con i margini automatici della lista (non con
+ * justify-content: center, che con la colonna più alta della fascia taglierebbe le voci in alto).
  */
 .sidebar {
-  --cap: 6.5rem;
-  --cap-overlap: 2px;
   position: sticky;
-  top: calc(var(--cap) + 1rem);
+  top: 0;
   align-self: start;
   z-index: 4;
   display: flex;
   flex-direction: column;
   align-items: center;
   width: 100%;
-  margin-top: 20rem;
-  margin-bottom: calc(var(--cap) + var(--space-8));
+  height: 100vh;
+  height: 100dvh;
   padding: var(--space-5) 0;
   background: var(--base);
 }
-.sidebar::before, .sidebar::after {
-  content: '';
-  position: absolute;
-  left: 0;
-  width: 100%;
-  height: calc(var(--cap) + var(--cap-overlap));
-  background: var(--base);
-  -webkit-mask:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath d='M0 0C0 38 100 22 100 100H0Z'/%3E%3C/svg%3E") top / 100% var(--cap) no-repeat,
-    linear-gradient(var(--base), var(--base)) bottom / 100% calc(var(--cap-overlap) + 1px) no-repeat;
-  mask:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath d='M0 0C0 38 100 22 100 100H0Z'/%3E%3C/svg%3E") top / 100% var(--cap) no-repeat,
-    linear-gradient(var(--base), var(--base)) bottom / 100% calc(var(--cap-overlap) + 1px) no-repeat;
-}
-.sidebar::before { bottom: calc(100% - var(--cap-overlap)); }
-.sidebar::after { top: calc(100% - var(--cap-overlap)); transform: scaleY(-1); }
 
 .sidebar-list {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 1.75rem;
-  margin: 0;
+  margin: auto 0;
   padding: 0;
   list-style: none;
+}
+
+/*
+ * Finestra bassa: la colonna più lunga (sei icone, circa 26em con il carattere predefinito del browser) non sta più
+ * nella fascia, che allora scorre al suo interno. Lo scorrimento si accende solo qui perché taglia anche in
+ * orizzontale (overflow-y diverso da visible rende auto anche overflow-x): il conteggio «99+» accanto all'icona arriva
+ * fino al bordo destro della fascia e con la barra di scorrimento sarebbe tagliato. Per questo, solo in questo caso,
+ * la barra di scorrimento è nascosta (si scorre con rotella, trackpad, dito e tastiera) e il conteggio si sposta
+ * sull'angolo in alto a destra dell'icona, come nell'intestazione e sul telefono, dentro la fascia.
+ * In em perché nelle media query rem ed em valgono il carattere predefinito del browser: la soglia segue così anche
+ * chi lo ha ingrandito.
+ */
+@media (min-width: 760px) and (max-height: 30em) {
+  .sidebar { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+  .sidebar::-webkit-scrollbar { display: none; }
+  .sidebar .nav-badge { top: -0.25rem; left: auto; right: -0.375rem; transform: none; }
 }
 
 .nav-link {
@@ -2011,13 +2008,13 @@ a.calv-item-event:hover { text-decoration: underline; }
     bottom: var(--space-3);
     z-index: 20;
     width: auto;
+    height: auto;
     margin: 0;
     padding: 0.375rem;
     border-radius: var(--radius-lg);
     box-shadow: var(--shadow-raised);
   }
-  .sidebar::before, .sidebar::after { display: none; }
-  .sidebar-list { flex-direction: row; justify-content: space-around; gap: 2px; width: 100%; }
+  .sidebar-list { flex-direction: row; justify-content: space-around; gap: 2px; width: 100%; margin: 0; }
   .nav-link { width: 44px; height: 44px; }
   .nav-badge { top: 0; left: auto; right: -0.25rem; transform: none; min-width: 1.125rem; height: 1.125rem; padding: 0 0.25rem; font-size: 0.6875rem; line-height: 1.125rem; }
 

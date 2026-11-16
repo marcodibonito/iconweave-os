@@ -126,8 +126,12 @@ sul bianco; dove compare (giorno di oggi, pulsante primario, quadratino dell'ico
   colore. Intestazione e contenuto stanno in una colonna centrata larga al massimo `--content-max` (110rem, circa
   1.500 px, margini interni compresi): fino a circa 1.600 px di finestra occupano tutto lo spazio a destra della fascia,
   oltre restano centrati, così i blocchi mantengono le proporzioni del riferimento e le righe non si allungano.
-- **Fascia laterale verde** attaccata al bordo sinistro, che ora è quello della finestra, di sole icone: forma curva ottenuta con due «cappelli» a maschera SVG sopra e
-  sotto, ferma mentre il contenuto scorre. Mostra solo le voci del gruppo attivo; la voce attiva è un quadrato bianco
+- **Fascia laterale verde** attaccata al bordo sinistro, che ora è quello della finestra, di sole icone: un rettangolo
+  `--base` dritto, senza estremità curve, alto quanto la finestra (`position: sticky; top: 0`, `100dvh` con `100vh` di
+  riserva) e fermo mentre il contenuto scorre, anche con pagine più corte o molto più lunghe della finestra (decisione
+  del proprietario, 16/11/2026). Le icone sono una colonna centrata in verticale con i margini automatici della lista;
+  in una finestra bassa (sotto 30em di altezza, dove sei icone non stanno) la fascia scorre al suo interno senza barra
+  visibile e il conteggio passa sull'angolo in alto a destra dell'icona, per non essere tagliato. Mostra solo le voci del gruppo attivo; la voce attiva è un quadrato bianco
   arrotondato; i conteggi veri (approvazioni, candidati, bozze, scadenze) sono un piccolo indicatore scuro accanto
   all'icona.
 - **Intestazione** in alto: i tre gruppi come schede (Giornata, Anagrafiche e vendite, Amministrazione) con la somma
@@ -198,7 +202,9 @@ I grafici del cruscotto (`/amministrazione`) sono HTML e CSS, senza librerie né
   dei compiti**: non esistono dati o comandi veri corrispondenti; la durata è sostituita dal tipo della scadenza.
 - **«Export data» e «Add new board»** diventano Esci e Nuovo lead, gli unici comandi veri che hanno senso lì.
 - **Ricerca**: cerca solo i clienti (l'API non ha una ricerca globale).
-- **Fascia laterale più corta**: un gruppo ha al massimo sei icone, non otto come l'immagine.
+- **Fascia laterale dritta e a tutta altezza** (decisione del proprietario, 16/11/2026): nell'immagine la fascia è
+  più corta della finestra e ha le estremità curve; qui è un rettangolo verde dal bordo superiore a quello inferiore
+  della finestra. Un gruppo ha al massimo sei icone, non otto come l'immagine.
 - **Ultimo riquadro in alto** che nell'immagine sporge oltre il bordo del pannello: non si fa sporgere, per non
   tagliare un contenuto vero.
 

@@ -1,5 +1,5 @@
 // Struttura della dashboard come il riferimento chiaro: sfondo tenue, grande pannello chiaro, a sinistra la fascia
-// verde curva con le icone del gruppo scelto, in alto le schede dei tre gruppi, la ricerca, la campanella,
+// verde, dritta e a tutta altezza, con le icone del gruppo scelto, in alto le schede dei tre gruppi, la ricerca, la campanella,
 // l'ingranaggio, un pulsante chiaro e uno scuro. Sul telefono la fascia diventa la barra in basso.
 import type { ListResponse } from '@iconweave/contracts';
 import Link from 'next/link';

@@ -44,7 +44,7 @@ segreti) e, se l'API non risponde, mostra "Servizio non raggiungibile" invece di
 chiaro e verde dell'immagine `docs/design/riferimento-dashboard-chiaro.png` (base `#84a51c`, testo `#294922`, un solo
 tema): colori, raggi e ombre come variabili in `:root` di `globals.css` (contrasti WCAG controllati da
 `apps/web/src/app/palette.test.ts`), componenti condivisi in `apps/web/src/components/`; pannello chiaro con angoli
-ampi, fascia verde di sole icone con il bordo curvo che mostra le voci del gruppo attivo, intestazione con i tre gruppi
+ampi, fascia verde di sole icone, dritta e a tutta altezza, che mostra le voci del gruppo attivo, intestazione con i tre gruppi
 come schede (Giornata, Anagrafiche e vendite, Amministrazione), ricerca dei clienti, campanella, Impostazioni, Esci e
 Nuovo lead; sul telefono la fascia diventa una barra in basso. Illustrazioni decorative in
 `apps/web/public/illustrazioni/`. La pagina `/anteprima-stile` (solo in sviluppo, dati dimostrativi) serve a
