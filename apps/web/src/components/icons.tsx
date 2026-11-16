@@ -41,12 +41,13 @@ import {
 
 type IconProps = Omit<SVGProps<SVGSVGElement>, 'children'> & { size?: number };
 
-/** Tratto comune di tutte le icone, uguale a quello delle icone disegnate prima di Lucide. */
-const STROKE_WIDTH = 1.6;
+/** Tratto comune di tutte le icone, su 24 del viewBox (1.9, decisione del proprietario del 16/11/2026; prima 1.6). */
+export const ICON_STROKE_WIDTH = 1.9;
 
 /**
  * Adatta un'icona di Lucide alle nostre regole: `size` è in pixel del riferimento e diventa rem (`size / 16`), così
- * l'icona segue il fattore di scala di globals.css; tratto 1.6, colore del testo, nascosta ai lettori di schermo.
+ * l'icona segue il fattore di scala di globals.css; tratto `ICON_STROKE_WIDTH`, colore del testo, nascosta ai lettori
+ * di schermo.
  */
 function fromLucide(Glyph: LucideIcon, name: string) {
   function Icon({ size = 22, ...rest }: IconProps) {
@@ -56,7 +57,7 @@ function fromLucide(Glyph: LucideIcon, name: string) {
         width={length}
         height={length}
         color="currentColor"
-        strokeWidth={STROKE_WIDTH}
+        strokeWidth={ICON_STROKE_WIDTH}
         aria-hidden="true"
         focusable="false"
         {...rest}
