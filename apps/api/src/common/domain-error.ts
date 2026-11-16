@@ -24,6 +24,8 @@ export type DomainErrorCode =
   | 'NOTIFICATION_SETTINGS_VERSION_CONFLICT'
   | 'NOTIFICATIONS_NOT_CONFIGURED'
   | 'NOTIFICATION_TEST_PENDING'
+  // tema dell'interfaccia
+  | 'THEME_VERSION_CONFLICT'
   | CommissionRuleCode;
 
 const statusByCode: Record<DomainErrorCode, number> = {
@@ -52,6 +54,8 @@ const statusByCode: Record<DomainErrorCode, number> = {
   NOTIFICATIONS_NOT_CONFIGURED: 409,
   // un avviso di prova è già in attesa o in invio
   NOTIFICATION_TEST_PENDING: 409,
+  // tema dell'interfaccia cambiato da un'altra pagina: rileggerlo
+  THEME_VERSION_CONFLICT: 409,
   AMOUNT_INVALID: 422,
   RATE_INVALID: 422,
   MEASURE_INVALID: 422,

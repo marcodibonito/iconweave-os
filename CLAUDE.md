@@ -568,8 +568,22 @@ componenti in `components/notifications.tsx`, codici d'errore di Telegram in par
 spiega che la verifica risponde «non supportata» e poi si chiude a mano, mai reinviato; in Home «Da guardare» ha la
 riga «Notifiche Telegram» solo se qualcosa non va (da riconfigurare, avvisi fermi, non inviati negli ultimi 7 giorni;
 gli incerti stanno già in «Azioni da chiarire»).
-Prove: 1461 senza database (core 211, governor 88, contratti 114, integrations 106, API 106, worker 45, interfaccia 791),
-856 su PostgreSQL reale (database 272, integrations 98, API 347, worker 139). Tutto il resto indicato qui
+Tema dell'interfaccia (16/11/2026; solo dato e API, l'interfaccia non c'è ancora): preferenza per utente nella sua
+azienda, `theme` ∈ `green | blue | custom` (predefinito `green`: senza riga la lettura dà `version: 0` e `updatedAt`
+nullo) e `customColors`, mappa nome → colore anche vuota o parziale, conservata quando il tema non è `custom`. Nomi
+ammessi in `THEME_COLOR_KEYS` di `@iconweave/contracts` (`packages/contracts/src/theme.ts`): le 44 variabili `#rrggbb`
+di `:root` in `globals.css`, senza trattini, controllate da `apps/web/src/app/theme-colors.test.ts`. Un colore è solo
+`#rrggbb` (finisce dentro un `<style>`): l'API accetta le maiuscole e salva in minuscolo, il database accetta solo
+`^#[0-9a-f]{6}$`. La migrazione 0019 aggiunge `user_interface_settings` (41 tabelle): chiave `(organization_id,
+user_id)` con chiave esterna composta verso `users`, CHECK sul tema, CHECK `theme_colors_valid` (oggetto, al più 100
+nomi `^[a-z][a-z0-9-]{0,39}$`, valori stringa `^#[0-9a-f]{6}$`; l'appartenenza all'elenco la controlla l'API), versione
+in fila imposta dal trigger, utente e azienda fissi, nessuna cancellazione. API (sotto `OwnerSessionGuard`, azienda e
+utente dalla sessione): `GET /me/theme`, `PUT /me/theme` (`{theme, customColors, expectedVersion}`, sostituzione
+completa, compare-and-set in un'istruzione sola; versione sbagliata ⇒ 409 `THEME_VERSION_CONFLICT` con `field:
+'expectedVersion'`; corpo non valido ⇒ 400 `REQUEST_INVALID` con il campo esatto, per i colori `customColors.<nome>`).
+Non è un'azione degli agenti: niente Governor, audit né registro.
+Prove: 1471 senza database (core 211, governor 88, contratti 120, integrations 106, API 108, worker 45, interfaccia 793),
+871 su PostgreSQL reale (database 278, integrations 98, API 356, worker 139). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

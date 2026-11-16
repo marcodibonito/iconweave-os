@@ -22,6 +22,7 @@ import { OutboundEmailsModule } from './outbound-emails/outbound-emails.module.j
 import { SubscriptionsModule } from './subscriptions/subscriptions.module.js';
 import { SuppliersModule } from './suppliers/suppliers.module.js';
 import { TaxPaymentsModule } from './tax-payments/tax-payments.module.js';
+import { ThemeModule } from './theme/theme.module.js';
 
 export type AppOptions = CoreOptions;
 
@@ -50,6 +51,7 @@ export class AppModule {
         CommissionsModule,
         FinanceModule,
         NotificationsModule,
+        ThemeModule,
       ],
       controllers: [HealthController, AuthController, MeController],
       providers: [HealthService],

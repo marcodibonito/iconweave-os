@@ -134,6 +134,13 @@
       "when": 1794833839064,
       "tag": "0018_riepilogo_segnali",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1794861618449,
+      "tag": "0019_tema_interfaccia",
+      "breakpoints": true
     }
   ]
 }

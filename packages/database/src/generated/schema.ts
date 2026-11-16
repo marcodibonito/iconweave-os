@@ -1696,6 +1696,31 @@ export const commissionPaymentItems = pgTable("commission_payment_items", {
 	primaryKey({ columns: [table.paymentId, table.commissionId], name: "commission_payment_items_pkey"}),
 	check("commission_payment_items_amount_check", sql`amount > (0)::numeric`),
 ]);
+
+export const userInterfaceSettings = pgTable("user_interface_settings", {
+	organizationId: uuid("organization_id").notNull(),
+	userId: uuid("user_id").notNull(),
+	theme: text().notNull(),
+	customColors: jsonb("custom_colors").default({}).notNull(),
+	version: integer().notNull(),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+}, (table) => [
+	foreignKey({
+			columns: [table.organizationId],
+			foreignColumns: [organizations.id],
+			name: "user_interface_settings_organization_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId, table.userId],
+			foreignColumns: [users.organizationId, users.id],
+			name: "user_interface_settings_user_fkey"
+		}),
+	primaryKey({ columns: [table.organizationId, table.userId], name: "user_interface_settings_pkey"}),
+	check("user_interface_settings_colors_ck", sql`CHECK (theme_colors_valid(custom_colors`),
+	check("user_interface_settings_theme_ck", sql`theme = ANY (ARRAY['green'::text, 'blue'::text, 'custom'::text])`),
+	check("user_interface_settings_version_ck", sql`version >= 1`),
+]);
 export const invoiceBalances = pgView("invoice_balances", {	invoiceId: uuid("invoice_id"),
 	organizationId: uuid("organization_id"),
 	direction: text(),
