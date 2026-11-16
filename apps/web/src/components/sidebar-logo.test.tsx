@@ -2,12 +2,13 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { LOGO_ALT, LOGO_SRC, SidebarLogo } from './sidebar-logo';
+import { LOGO_ALT, LOGO_HEIGHT, LOGO_SRC, LOGO_WIDTH, SidebarLogo } from './sidebar-logo';
 
 // Logo in cima alla fascia laterale (decisione del proprietario, 16/11/2026): collegamento alla Home con una sola
 // etichetta, il testo alternativo; fuori dalla navigazione delle sezioni e dalle sue voci.
 const html = renderToStaticMarkup(<SidebarLogo />);
 const shellSource = readFileSync(fileURLToPath(new URL('./shell.tsx', import.meta.url)), 'utf8');
+const css = readFileSync(fileURLToPath(new URL('../app/globals.css', import.meta.url)), 'utf8');
 
 describe('logo della fascia laterale', () => {
   it('porta alla Home e mostra il logo con il testo alternativo', () => {
@@ -26,8 +27,31 @@ describe('logo della fascia laterale', () => {
   });
 
   it('misure naturali dichiarate, proporzioni del file', () => {
-    expect(html).toContain('width="60"');
-    expect(html).toContain('height="54"');
+    expect(LOGO_WIDTH).toBe(41);
+    expect(LOGO_HEIGHT).toBe(31);
+    expect(html).toContain(`width="${LOGO_WIDTH}"`);
+    expect(html).toContain(`height="${LOGO_HEIGHT}"`);
+  });
+
+  it('le misure dichiarate coincidono con quelle scritte nel file PNG', () => {
+    // Intestazione PNG: 8 byte di firma, poi il blocco IHDR (lunghezza, tipo «IHDR»), larghezza nei byte 16–19 e
+    // altezza nei byte 20–23, interi a 32 bit big-endian.
+    const png = readFileSync(fileURLToPath(new URL('../../public/logo.png', import.meta.url)));
+    expect(png.subarray(0, 8)).toEqual(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+    expect(png.toString('ascii', 12, 16)).toBe('IHDR');
+    expect(png.readUInt32BE(16)).toBe(LOGO_WIDTH);
+    expect(png.readUInt32BE(20)).toBe(LOGO_HEIGHT);
+  });
+
+  it('il foglio di stile non lo mostra mai più grande della misura naturale e lo centra in un bersaglio comodo', () => {
+    const logoRule = css.match(/\.sidebar-logo \{[^}]*\}/)?.[0] ?? '';
+    const imgRule = css.match(/\.sidebar-logo img \{[^}]*\}/)?.[0] ?? '';
+    expect(imgRule).toContain(`width: ${LOGO_WIDTH}px;`);
+    expect(imgRule).toContain('max-width: 100%;');
+    expect(imgRule).toContain('height: auto;');
+    expect(logoRule).toContain('place-items: center;');
+    expect(logoRule).toContain('width: 3.25rem;');
+    expect(logoRule).toContain('height: 3.25rem;');
   });
 
   it('il guscio lo usa in cima alla fascia, prima del <nav> e fuori da sidebar-list', () => {

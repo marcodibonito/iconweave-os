@@ -189,7 +189,8 @@ tinta (fondi 1,06:1 tra loro): restano leggibili, ma si distinguono soprattutto 
   riserva) e fermo mentre il contenuto scorre, anche con pagine più corte o molto più lunghe della finestra (decisione
   del proprietario, 16/11/2026). Tre zone (decisione del proprietario, 16/11/2026, disposizione presa da
   `riferimento-fascia-laterale.webp`):
-  - **in cima il logo** (`public/logo.png`, largo 3.25rem come le voci, proporzioni del file, mai ingrandito),
+  - **in cima il logo** (`public/logo.png`, 41 × 31 px, il solo segno bianco: mostrato al più a 41 px CSS, la sua
+    misura naturale, proporzioni del file, mai ingrandito, centrato in un riquadro di 3.25rem come le voci),
     collegamento alla Home con il solo testo alternativo «Iconweave OS», a 2.5rem dal bordo superiore come
     l'intestazione della pagina;
   - **al centro il menu**: le icone del gruppo attivo, nel `<nav>` delle sezioni, centrate in verticale nello spazio
@@ -202,7 +203,7 @@ tinta (fondi 1,06:1 tra loro): restano leggibili, ma si distinguono soprattutto 
   La fascia è un contenitore (`div`): logo e Impostazioni stanno fuori dal `<nav>` delle sezioni, che contiene solo le
   voci del gruppo; le Impostazioni sono un semplice collegamento dopo il `<nav>` (`SidebarService` in
   `components/shell.tsx`). In una finestra bassa (sotto 39em di altezza, dove logo, sei icone e Impostazioni non
-  stanno: la colonna è alta 45.425rem, 38.61em con `--scale` a 0.85) la fascia scorre al suo interno con tutte e tre
+  stanno: la colonna è alta 45.75rem, 38.89em con `--scale` a 0.85) la fascia scorre al suo interno con tutte e tre
   le zone, senza barra visibile e senza sovrapporle, e il conteggio passa sull'angolo in alto a destra dell'icona, per
   non essere tagliato. Mostra solo le voci del gruppo attivo; icone `--on-base`, passaggio del puntatore
   `--base-hover` (anche sulla voce attiva, che resta un collegamento), voce attiva segnata da una barra verticale

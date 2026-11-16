@@ -10,7 +10,7 @@
  *
  * Scala: le misure sono in rem, relative al carattere di base della pagina, che vale --scale × 16 px. Fanno eccezione,
  * in px, i bordi sottili (1–2 px), la soglia di leggibilità (--text-min, campi a 16 px sui telefoni) e le aree
- * toccabili di 40 px sugli schermi stretti.
+ * toccabili di 40 px sugli schermi stretti e la larghezza del logo della fascia (41 px, la misura naturale del file).
  */
 
 /* ——— 1. Variabili ——— */
@@ -760,17 +760,22 @@ body:has(.shell) { background: var(--panel); }
 .sidebar-service { margin-top: calc(var(--space-8) + var(--space-4)); }
 
 /*
- * Logo: largo quanto le voci (3.25rem, circa 52 px: meno dei 60 px del file, mai ingrandito), altezza dalle
- * proporzioni del file. Il fuoco da tastiera è quello comune (:focus-visible, --focus scuro sul verde), con gli angoli
- * delle voci.
+ * Logo: il collegamento è un riquadro di 3.25rem come le voci (bersaglio comodo, stessi angoli), con l'immagine
+ * centrata dentro. L'immagine è larga al più 41px, la misura naturale del file (41 × 31): in px e non in rem, perché
+ * un valore in rem crescerebbe con il carattere ingrandito dal browser e sgranerebbe il file. max-width: 100% la
+ * stringe solo se il riquadro diventa più piccolo; height: auto tiene le proporzioni. Il fuoco da tastiera è quello
+ * comune (:focus-visible, --focus scuro sul verde) attorno al riquadro.
  */
 .sidebar-logo {
-  display: block;
+  display: grid;
+  place-items: center;
+  width: 3.25rem;
+  height: 3.25rem;
   margin-bottom: calc(var(--space-8) + var(--space-4));
   border-radius: var(--radius-md);
   line-height: 0;
 }
-.sidebar-logo img { display: block; width: 3.25rem; max-width: 100%; height: auto; }
+.sidebar-logo img { display: block; width: 41px; max-width: 100%; height: auto; }
 
 .sidebar-list {
   display: flex;
@@ -784,8 +789,9 @@ body:has(.shell) { background: var(--panel); }
 
 /*
  * Finestra bassa: la colonna più lunga non sta più nella fascia, che allora scorre al suo interno con logo, icone e
- * Impostazioni insieme. La colonna è alta 45.425rem: margini 2.5 + 2.5, logo 2.925, stacco 3, sei icone con gli spazi
- * 28.25 (6 × 3.25 + 5 × 1.75), stacco 3, Impostazioni 3.25. Con --scale a 0.85 il rem vale 0.85em, quindi 38.61em:
+ * Impostazioni insieme. La colonna è alta 45.75rem: margini 2.5 + 2.5, logo 3.25 (il suo riquadro), stacco 3, sei icone
+ * con gli spazi 28.25 (6 × 3.25 + 5 × 1.75), stacco 3, Impostazioni 3.25. Con --scale a 0.85 il rem vale 0.85em, quindi
+ * 38.89em:
  * la soglia è 39em (circa 624 px con il carattere predefinito). Sotto, senza scorrimento, la colonna uscirebbe dalla
  * fascia e le ultime voci sarebbero tagliate. Se --scale cambia, la soglia va ricalcolata.
  * Lo scorrimento si accende solo qui perché taglia anche in orizzontale (overflow-y diverso da visible rende auto
