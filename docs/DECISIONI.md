@@ -634,6 +634,24 @@ indirizzo pubblico dell'interfaccia configurato a parte e, se manca, il messaggi
 incerto non si ripete (per Telegram il servizio non offre una verifica) e non genera a sua volta una notifica di
 «azione da chiarire»; quali eventi e l'orario di silenzio si cambiano dalla dashboard.
 
+Alla consegna (migrazioni 0017 e 0018, quattro tabelle nuove: 40), scelte tecniche da confermare: gli avvisi nascono
+da un controllo ogni minuto; la capability del `notifier` si concede sulla risorsa `telegram:proprietario`; un invio
+dall'esito incerto (rete, timeout, errore del servizio) non si ripete e resta contato tra le azioni da chiarire,
+perché è una riga vera del registro da chiudere a mano; si riprova solo dopo un limite del servizio, al massimo tre
+volte, come nuova azione; bot bloccato, conversazione non trovata o token non valido fermano le notifiche con lo
+stato «da riconfigurare» fino al riavvio del worker; dopo la prima configurazione si notificano gli stati presenti
+(richieste in attesa, azioni incerte) ma non gli errori passati; spegnere un tipo rende superati gli avvisi in attesa
+di quel tipo; la composizione del cruscotto è passata in `packages/database` perché il worker possa contare i segnali
+del riepilogo.
+
+Limiti: mai provato sul bot vero; una sola conversazione per installazione (per più aziende ne servirà una per
+azienda); nessuna verifica presso Telegram; il link funziona solo dove l'indirizzo configurato è raggiungibile, quindi
+con l'interfaccia in locale non dal telefono; la prova di collegamento è accettata dall'API anche senza permesso (resta
+ferma) ed è la pagina a spegnere il comando; non visti nel browser gli avvisi dopo 24 ore, di arresto di emergenza e
+di errore dei collegamenti. Durante il lavoro un agente ha fatto leggere il `.env` a due script di controllo senza
+stamparne il contenuto, oltre il permesso dato: nessun segreto mostrato, comportamento vietato in modo esplicito nei
+brief successivi.
+
 ## Stato al 12 novembre 2026
 
 - **Sviluppo ripartito da zero** (decisione del 12/11/2026): non esiste ancora codice del nuovo progetto. Nessuno
