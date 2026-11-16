@@ -90,3 +90,32 @@ test that the logo is there, has its alternative text and links to Home.
 
 Verification: typecheck, build and tests. Report the real outcome.
 ```
+
+### Prompt 4 — Lucide icons
+
+Origin: owner's request of 16/11/2026 ("for the icons use lucide icon"). It is the first library of the interface: so
+far the icons were hand-drawn in a single file. Run by an agent on the Opus 5.5 model.
+
+```text
+Replace the hand-drawn icons with Lucide ones, across the whole interface.
+
+Context: all icons live in a single file, `components/icons.tsx`: hand-written SVGs, each exported under a name
+(HomeIcon, CalendarIcon…) and used by the pages. They have a size in reference pixels converted to rem, they are
+decorative and hidden from screen readers.
+
+What to do:
+1. Add the official Lucide package for React to the interface, in a version that passes pnpm's checks without
+   bypassing them.
+2. The icons file stays the only place where icons are chosen: same exported names and same props, but each icon is
+   the Lucide one with the same meaning. The pages do not change and never import Lucide directly.
+3. Size in rem, stroke width, colour inherited from the text and icons hidden from screen readers stay as they are.
+4. If Lucide has no clear equivalent for an icon, pick the closest one and tell me: no invented icons.
+5. Import the icons one by one, so only the ones in use end up in the browser bundle.
+6. A test fails if a page imports Lucide outside the icons file.
+
+Constraints: no other library; no change to colours or layout; update the style description and the "no UI library"
+rule, which from today has this exception decided by the owner.
+
+Verification: typecheck, build and tests. Report the real outcome, the list of matches and the size of the browser
+bundle before and after.
+```

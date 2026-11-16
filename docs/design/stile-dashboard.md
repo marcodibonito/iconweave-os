@@ -10,6 +10,8 @@ abbonamento premium) sono di un'altra applicazione: si copia lo stile, i blocchi
 Tutti i colori, i raggi, le ombre e le misure stanno come variabili in `:root` di `apps/web/src/app/globals.css`; fuori
 da `:root` il foglio di stile usa solo variabili (lo controlla `apps/web/src/app/palette.test.ts`, salvo le icone SVG
 incorporate). I componenti condivisi sono in `apps/web/src/components/` (`ui.tsx`, `shell.tsx`, `icons.tsx`).
+Le icone sono quelle di Lucide (`lucide-react`, decisione del proprietario del 16/11/2026): `icons.tsx` è l'unico file
+che le importa e sceglie quale icona di Lucide corrisponde a ogni significato; le pagine usano solo i suoi nomi.
 
 ## Carattere generale
 
@@ -116,7 +118,10 @@ sul bianco; dove compare (giorno di oggi, pulsante primario, quadratino dell'ico
   va sotto.
 - Pulsanti: primario verde di base con testo `--on-base`; scuro (`ui-button-dark`) verde molto scuro con testo bianco;
   secondario in tinta pallida; fantasma; pericolo rosso pieno.
-- Icone lineari a tratto sottile; ogni icona che fa da comando ha un nome accessibile e un suggerimento (`title`).
+- Icone lineari di Lucide a tratto sottile (1.6 su 24), del colore del testo, misurate in rem dalla `size` in pixel
+  del riferimento, decorative (`aria-hidden`); ogni icona che fa da comando ha un nome accessibile e un suggerimento
+  (`title`). Fanno eccezione le due piccole icone incorporate nel foglio di stile (spunta delle caselle e freccia dei
+  menu a tendina), che restano SVG in `globals.css`.
 - Fuoco della tastiera sempre visibile: anello `--focus` di 2px con distacco.
 
 ## Struttura della pagina
@@ -219,5 +224,6 @@ I grafici del cruscotto (`/amministrazione`) sono HTML e CSS, senza librerie né
 - Nessun dato inventato: una scheda senza dati veri mostra uno stato vuoto. I dati di esempio stanno solo nella pagina
   `/anteprima-stile` (solo in sviluppo), marcati come dimostrativi.
 - Le azioni che non si annullano chiedono conferma.
-- Lo stile sta nelle variabili e nei componenti condivisi, non ripetuto pagina per pagina; nessuna libreria UI,
+- Lo stile sta nelle variabili e nei componenti condivisi, non ripetuto pagina per pagina; nessuna libreria UI (le
+  icone di Lucide sono l'unica eccezione),
   nessun carattere o immagine scaricati dalla rete (il carattere è Plus Jakarta Sans tramite `next/font`).

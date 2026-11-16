@@ -91,3 +91,33 @@ descrizione dello stile e aggiungi una prova che il logo c'è, ha il testo alter
 
 Verifica: typecheck, build e prove. Riferisci l'esito reale.
 ```
+
+### Prompt 4 — Le icone di Lucide
+
+Origine: richiesta del proprietario del 16/11/2026 ("per le icone utilizza lucide icon"). È la prima libreria
+dell'interfaccia: finora le icone erano disegnate a mano in un solo file. Eseguito da un agente con il modello Opus 5.5.
+
+```text
+Sostituisci le icone disegnate a mano con quelle di Lucide, in tutta l'interfaccia.
+
+Contesto: tutte le icone stanno in un solo file, `components/icons.tsx`: SVG scritti a mano, ognuno esportato con un
+nome (HomeIcon, CalendarIcon…) e usato dalle pagine. Hanno una misura in pixel del riferimento convertita in rem, sono
+decorative e nascoste ai lettori di schermo.
+
+Cosa fare:
+1. Aggiungi il pacchetto ufficiale di Lucide per React all'interfaccia, in una versione che passi i controlli di pnpm
+   senza aggirarli.
+2. Il file delle icone resta l'unico punto in cui si scelgono: stessi nomi esportati e stesse proprietà, ma ogni icona
+   è quella di Lucide che ha lo stesso significato. Le pagine non cambiano e non importano mai Lucide direttamente.
+3. Misura in rem, spessore del tratto, colore ereditato dal testo e icone nascoste ai lettori di schermo restano come
+   oggi.
+4. Se per un'icona Lucide non ha un equivalente chiaro, scegli la più vicina e dimmelo: niente icone inventate.
+5. Importa le icone una per una, così nel pacchetto del browser finiscono solo quelle usate.
+6. Una prova fallisce se una pagina importa Lucide fuori dal file delle icone.
+
+Vincoli: nessun'altra libreria; nessun cambio di colori o di disposizione; aggiorna la descrizione dello stile e la
+regola «nessuna libreria UI», che da oggi ha questa eccezione decisa dal proprietario.
+
+Verifica: typecheck, build e prove. Riferisci l'esito reale, l'elenco delle corrispondenze e la dimensione del
+pacchetto del browser prima e dopo.
+```

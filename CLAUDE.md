@@ -43,7 +43,9 @@ L'interfaccia legge dal `.env` della radice solo `PORT` e `API_URL` (mai i
 segreti) e, se l'API non risponde, mostra "Servizio non raggiungibile" invece di un errore. L'interfaccia ha lo stile
 chiaro e verde dell'immagine `docs/design/riferimento-dashboard-chiaro.png` (base `#84a51c`, testo `#294922`, un solo
 tema): colori, raggi e ombre come variabili in `:root` di `globals.css` (contrasti WCAG controllati da
-`apps/web/src/app/palette.test.ts`), componenti condivisi in `apps/web/src/components/`; pannello chiaro con angoli
+`apps/web/src/app/palette.test.ts`), componenti condivisi in `apps/web/src/components/`, icone di Lucide
+(`lucide-react`, 16/11/2026) scelte e adattate solo in `components/icons.tsx` (stessi nomi di prima, `size` in rem, tratto
+1.6, decorative; `components/icons.test.tsx` vieta di importarle altrove); pannello chiaro con angoli
 ampi, fascia verde di sole icone, dritta e a tutta altezza, con il logo in cima (collegamento alla Home, fuori dal `<nav>`,
 `components/sidebar-logo.tsx`) e sotto le voci del gruppo attivo allineate in alto, intestazione con i tre gruppi
 come schede (Giornata, Anagrafiche e vendite, Amministrazione), ricerca dei clienti, campanella, Impostazioni, Esci e
@@ -559,7 +561,7 @@ componenti in `components/notifications.tsx`, codici d'errore di Telegram in par
 spiega che la verifica risponde «non supportata» e poi si chiude a mano, mai reinviato; in Home «Da guardare» ha la
 riga «Notifiche Telegram» solo se qualcosa non va (da riconfigurare, avvisi fermi, non inviati negli ultimi 7 giorni;
 gli incerti stanno già in «Azioni da chiarire»).
-Prove: 1417 senza database (core 211, governor 88, contratti 114, integrations 106, API 106, worker 45, interfaccia 747),
+Prove: 1453 senza database (core 211, governor 88, contratti 114, integrations 106, API 106, worker 45, interfaccia 783),
 856 su PostgreSQL reale (database 272, integrations 98, API 347, worker 139). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
@@ -729,7 +731,9 @@ sostituendo solo i confini esterni e mai il dominio. I test usano gli ID del cat
 - UI: italiano. Lo stile della dashboard è quello dell'immagine `docs/design/riferimento-dashboard-chiaro.png`
   (decisione del proprietario, 14/11/2026, che sostituisce lo stile scuro e viola del 13/11/2026), descritto in
   `docs/design/stile-dashboard.md`: chiaro, verde `#84a51c`, testo `#294922`, schede bianche, mai testo bianco sul
-  verde di base. Nessuna libreria UI finché non serve; nessun dato inventato nelle schede.
+  verde di base. Nessuna libreria UI finché non serve, con un'eccezione: le icone sono quelle di Lucide
+  (`lucide-react`, decisione del proprietario del 16/11/2026), importate per nome e scelte solo in
+  `apps/web/src/components/icons.tsx`; nessun dato inventato nelle schede.
 
 ## Roadmap (Sprint 0 + 12 settimane, baseline v3.2 sezioni 29–31)
 
