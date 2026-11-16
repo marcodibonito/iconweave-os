@@ -9,8 +9,10 @@ abbonamento premium) sono di un'altra applicazione: si copia lo stile, i blocchi
 
 Per la sola fascia laterale c'è un secondo riferimento, `docs/design/riferimento-fascia-laterale.webp`: di quell'immagine
 il proprietario ha tenuto la disposizione della barra di sinistra (logo in alto, menu al centro, comando di servizio in
-basso), non il fondo bianco né la lineetta della voce attiva, provati e tolti (decisione del 16/11/2026): la fascia
-resta verde, con i colori di prima. Il resto dell'immagine non conta.
+basso), non il fondo bianco né la lineetta chiara della voce attiva, provati e tolti (decisione del 16/11/2026): la
+fascia resta verde, con i colori di prima. Più tardi, lo stesso giorno, il proprietario ha messo al posto del quadrato
+bianco della voce attiva una barra verticale verde scuro (`--ink`) sul bordo sinistro della fascia. Il resto
+dell'immagine non conta.
 
 Tutti i colori, i raggi, le ombre e le misure stanno come variabili in `:root` di `apps/web/src/app/globals.css`; fuori
 da `:root` il foglio di stile usa solo variabili (lo controlla `apps/web/src/app/palette.test.ts`, salvo le icone SVG
@@ -148,7 +150,7 @@ sul bianco; dove compare (giorno di oggi, pulsante primario, quadratino dell'ico
     che resta tra logo e Impostazioni (`margin-block: auto`, non `justify-content: center`, che in una finestra bassa
     taglierebbe l'inizio della colonna), con almeno 3rem di stacco da logo e Impostazioni;
   - **in fondo le Impostazioni**: l'ingranaggio con la forma, il bersaglio e i colori delle voci, `aria-current="page"`
-    e quadrato bianco quando la pagina è aperta, il numero delle azioni incerte del registro come indicatore scuro e nel
+    e la barra verde scuro della voce attiva quando la pagina è aperta, il numero delle azioni incerte del registro come indicatore scuro e nel
     nome per i lettori di schermo; a 2.5rem dal bordo inferiore, come il logo da quello superiore.
 
   La fascia è un contenitore (`div`): logo e Impostazioni stanno fuori dal `<nav>` delle sezioni, che contiene solo le
@@ -157,7 +159,13 @@ sul bianco; dove compare (giorno di oggi, pulsante primario, quadratino dell'ico
   stanno: la colonna è alta 45.425rem, 38.61em con `--scale` a 0.85) la fascia scorre al suo interno con tutte e tre
   le zone, senza barra visibile e senza sovrapporle, e il conteggio passa sull'angolo in alto a destra dell'icona, per
   non essere tagliato. Mostra solo le voci del gruppo attivo; icone `--on-base`, passaggio del puntatore
-  `--base-hover`, voce attiva in un quadrato bianco arrotondato con `--shadow-button` e icona `--text`; i conteggi veri
+  `--base-hover` (anche sulla voce attiva, che resta un collegamento), voce attiva segnata da una barra verticale
+  `--ink` (il verde scuro del pulsante «Nuovo lead», 4,74:1 sul verde di base) attaccata al bordo sinistro della fascia,
+  alta 2.75rem (poco meno della voce, 3.25rem), larga 0.3rem, arrotondata solo dal lato interno, senza fondo né ombra e
+  con l'icona `--on-base` come le altre (decisione del proprietario, 16/11/2026, al posto del quadrato bianco); sul
+  telefono diventa una barretta orizzontale (1.5rem × 0.3rem) in cima alla voce, dentro il suo riquadro, centrata
+  sopra l'icona e arrotondata in basso (sul bordo superiore della barra in basso, tagliata dagli angoli con
+  `overflow: hidden`, nel browser non si vedeva); i conteggi veri
   (approvazioni, candidati, bozze, scadenze, azioni incerte) sono un piccolo indicatore scuro accanto all'icona.
 - **Intestazione** in alto: i tre gruppi come schede (Giornata, Anagrafiche e vendite, Amministrazione) con la somma
   dei conteggi del gruppo e una sottolineatura sotto la scheda attiva; la scheda attiva decide le icone della fascia.
@@ -233,8 +241,9 @@ I grafici del cruscotto (`/amministrazione`) sono HTML e CSS, senza librerie né
   più corta della finestra e ha le estremità curve; qui è un rettangolo verde dal bordo superiore a quello inferiore
   della finestra. Un gruppo ha al massimo sei icone, non otto come l'immagine.
 - **Fascia laterale del secondo riferimento** (`riferimento-fascia-laterale.webp`): se ne tiene la disposizione (logo
-  in alto, menu al centro, comando di servizio in basso), non il fondo bianco né la lineetta sul bordo della voce
-  attiva, provati e tolti dal proprietario il 16/11/2026. In fondo alla barra l'immagine ha avatar e campanella: qui
+  in alto, menu al centro, comando di servizio in basso), non il fondo bianco né la lineetta chiara sul bordo della
+  voce attiva, provati e tolti dal proprietario il 16/11/2026; la voce attiva ha poi ripreso una barra sul bordo della
+  fascia, ma verde scuro `--ink` sul verde di base (stesso giorno). In fondo alla barra l'immagine ha avatar e campanella: qui
   c'è l'ingranaggio delle Impostazioni, mentre campanella ed Esci restano nell'intestazione.
 - **Ultimo riquadro in alto** che nell'immagine sporge oltre il bordo del pannello: non si fa sporgere, per non
   tagliare un contenuto vero.

@@ -179,3 +179,29 @@ descrizione dello stile e le prove che cercavano le impostazioni nell'intestazio
 
 Verifica: typecheck, build e prove. Riferisci l'esito reale.
 ```
+
+### Prompt 7 — La voce attiva: una barra, non un riquadro
+
+Origine: richiesta del proprietario del 16/11/2026 ("invece del riquadro bianco per visualizzare la funzione
+selezionata, sostituisci con una barra verticale (come bordo left) con un verde più scuro (come lo sfondo del pulsante
++ nuovo lead)"). Eseguito da un agente con il modello Opus 5.5.
+
+```text
+Nella fascia laterale la voce selezionata non ha più il riquadro bianco: la segna una barra verticale sul bordo
+sinistro della fascia.
+
+Cosa fare:
+1. Togli dalla voce attiva il fondo bianco e l'ombra: l'icona resta del colore delle altre.
+2. Aggiungi una barra verticale sul bordo sinistro della fascia, all'altezza della voce attiva, del verde scuro del
+   pulsante «Nuovo lead». Alta quanto la voce, arrotondata dal lato interno.
+3. Vale per le voci del menu e per le impostazioni in fondo.
+4. Sul telefono la barra sta sul bordo superiore della barra in basso, sopra la voce attiva, senza uscire dagli angoli
+   arrotondati.
+5. Nelle finestre basse, dove la fascia scorre, la barra non deve essere tagliata.
+6. La voce attiva resta riconoscibile senza il colore: la barra è una forma, e il contrasto tra il verde scuro e il
+   verde della fascia va misurato nella prova della tavolozza.
+
+Vincoli: solo stile; nessun colore nuovo; aggiorna la descrizione dello stile.
+
+Verifica: typecheck, build e prove. Riferisci l'esito reale e il contrasto misurato.
+```

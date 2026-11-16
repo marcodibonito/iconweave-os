@@ -804,7 +804,26 @@ body:has(.shell) { background: var(--panel); }
   transition: background-color var(--transition), color var(--transition);
 }
 .nav-link:hover:not(:disabled) { background: var(--base-hover); }
-.nav-link[aria-current='page'] { background: var(--surface); color: var(--text); box-shadow: var(--shadow-button); }
+/*
+ * Voce attiva (decisione del proprietario, 16/11/2026): nessun fondo, l'icona resta --on-base come le altre; la segna
+ * una barra verticale --ink (il verde scuro del pulsante «Nuovo lead», 4,74:1 sul verde di base) attaccata al bordo
+ * sinistro della fascia, non dell'icona, alta poco meno della voce e arrotondata solo dal lato interno. La voce è
+ * centrata nella fascia, quindi il bordo della fascia sta a metà dello spazio libero a sinistra della voce. Vale per
+ * le voci del menu e per le Impostazioni in fondo. Al passaggio del puntatore anche la voce attiva mostra
+ * --base-hover, perché resta un collegamento; il fuoco da tastiera è quello comune.
+ */
+.nav-link[aria-current='page']::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: calc((var(--sidebar-width) - 3.25rem) / -2);
+  width: 0.3rem;
+  height: 2.75rem;
+  border-radius: 0 var(--radius-pill) var(--radius-pill) 0;
+  background: var(--ink);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
 .nav-link:disabled { opacity: 0.55; cursor: not-allowed; }
 /* Conteggio di ciò che aspetta il proprietario: piccola etichetta a destra dell'icona, come nel riferimento */
 .nav-badge {
@@ -2036,6 +2055,10 @@ a.calv-item-event:hover { text-decoration: underline; }
    * La fascia verde diventa la barra in basso: le icone del gruppo scelto, raggiungibili con il pollice. Le
    * Impostazioni non ci stanno (nascoste con display: none, quindi nemmeno annunciate) e tornano nell'intestazione:
    * la barra resta quella delle sole voci del gruppo, fino a sei, come prima.
+   * La barra della voce attiva diventa una barretta orizzontale in cima alla voce, dentro il suo riquadro (44 px),
+   * centrata sopra l'icona e arrotondata in basso. Non sta sul bordo superiore della barra in basso: lì, appoggiata al
+   * bordo e tagliata dagli angoli arrotondati con overflow: hidden, nel browser non si vedeva (16/11/2026). Dentro la
+   * voce non arriva mai agli angoli della barra, quindi la barra in basso non taglia nulla (né conteggi né fuoco).
    */
   .sidebar {
     position: fixed;
@@ -2057,6 +2080,14 @@ a.calv-item-event:hover { text-decoration: underline; }
   .topbar-settings { display: inline-grid; }
   .sidebar-list { flex-direction: row; justify-content: space-around; gap: 2px; width: 100%; margin: 0; }
   .nav-link { width: 44px; height: 44px; }
+  .nav-link[aria-current='page']::before {
+    top: 0;
+    left: calc(50% - 0.75rem);
+    width: 1.5rem;
+    height: 0.3rem;
+    border-radius: 0 0 var(--radius-pill) var(--radius-pill);
+    transform: none;
+  }
   .nav-badge { top: 0; left: auto; right: -0.25rem; transform: none; min-width: 1.125rem; height: 1.125rem; padding: 0 0.25rem; font-size: 0.6875rem; line-height: 1.125rem; }
 
   .topbar { gap: var(--space-3); }

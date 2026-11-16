@@ -175,3 +175,28 @@ and the tests that looked for settings in the header.
 
 Verification: typecheck, build and tests. Report the real outcome.
 ```
+
+### Prompt 7 — The active entry: a bar, not a box
+
+Origin: owner's request of 16/11/2026 ("instead of the white box showing the selected function, replace it with a
+vertical bar (like a left border) in a darker green (like the background of the + new lead button)"). Run by an agent
+on the Opus 5.5 model.
+
+```text
+In the side band the selected entry no longer has the white box: a vertical bar on the left edge of the band marks it.
+
+What to do:
+1. Remove the white background and the shadow from the active entry: the icon keeps the colour of the others.
+2. Add a vertical bar on the left edge of the band, at the height of the active entry, in the dark green of the "New
+   lead" button. As tall as the entry, rounded on the inner side.
+3. It applies to the menu entries and to settings at the bottom.
+4. On the phone the bar sits on the top edge of the bottom bar, above the active entry, without sticking out of the
+   rounded corners.
+5. In short windows, where the band scrolls, the bar must not be clipped.
+6. The active entry stays recognisable without colour: the bar is a shape, and the contrast between the dark green
+   and the green of the band is measured in the palette test.
+
+Constraints: style only; no new colour; update the style description.
+
+Verification: typecheck, build and tests. Report the real outcome and the measured contrast.
+```
