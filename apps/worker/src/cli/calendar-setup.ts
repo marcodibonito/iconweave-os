@@ -11,6 +11,7 @@ import {
   pkceChallenge,
   pkceVerifier,
   readEnv,
+  scopeReport,
   setValue,
 } from './mail-setup.js';
 
@@ -129,6 +130,14 @@ export async function runCalendarSetup(options: CalendarSetupOptions): Promise<C
   const scopes = typeof tokens.scope === 'string' ? tokens.scope.split(/\s+/).filter(Boolean) : [];
   if (scopes.length !== 1 || scopes[0] !== CALENDAR_APP_CREATED_SCOPE) {
     print('Il consenso non è limitato ai calendari creati dall\'app (serve solo calendar.app.created): non salvo nulla. Riprova.');
+    for (const line of scopeReport({
+      received: scopes,
+      required: [CALENDAR_APP_CREATED_SCOPE],
+      allowed: [CALENDAR_APP_CREATED_SCOPE],
+      missingHint: 'nella pagina di consenso di Google la casella del permesso sui calendari creati dall’app non era spuntata: riprova e spuntala.',
+    })) {
+      print(line);
+    }
     return { outcome: 'SCOPE_INVALID', created: false };
   }
   if (typeof tokens.refresh_token !== 'string' || tokens.refresh_token === '' || typeof tokens.access_token !== 'string') {

@@ -11,6 +11,7 @@ import {
   pkceChallenge,
   pkceVerifier,
   readEnv,
+  scopeReport,
   setValue,
 } from './mail-setup.js';
 
@@ -131,6 +132,14 @@ export async function runMailSendSetup(options: MailSendSetupOptions): Promise<M
   const scopes = typeof tokens.scope === 'string' ? tokens.scope.split(/\s+/).filter(Boolean) : [];
   if (!scopes.includes(GMAIL_SEND_SCOPE) || scopes.some((scope) => !ALLOWED_SCOPES.has(scope))) {
     print('Il consenso non è quello atteso (serve gmail.send, senza altri permessi sulla posta): non salvo nulla. Riprova concedendo solo l’invio.');
+    for (const line of scopeReport({
+      received: scopes,
+      required: [GMAIL_SEND_SCOPE],
+      allowed: [...ALLOWED_SCOPES],
+      missingHint: 'nella pagina di consenso di Google la casella del permesso di invio di email non era spuntata: riprova e spuntala.',
+    })) {
+      print(line);
+    }
     return { outcome: 'SCOPE_INVALID', mailbox: null };
   }
   if (typeof tokens.refresh_token !== 'string' || tokens.refresh_token === '') {

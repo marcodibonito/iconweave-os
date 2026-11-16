@@ -8,9 +8,13 @@ import { GMAIL_SEND_SCOPE } from '../gmail/send-provider.js';
 // ricerche che non conosce e ogni metodo diverso da GET verso Gmail, così una deriva del fornitore si vede subito.
 // Invio (solo con `sendRefreshToken`): `POST …/messages/send` con `{ raw }` in base64url, accettato solo con il token
 // del permesso gmail.send (che a sua volta non legge nulla); il messaggio finisce in «Posta inviata» (`sent`, etichetta
-// SENT), ritrovabile con `labelIds=SENT` e `q=rfc822msgid:<id>` o `q=to:<indirizzo>`. Per le prove degli esiti incerti:
-// `{ kind: 'lost' }` esegue l'invio e poi perde la risposta (rete, attesa infinita, 500 o corpo illeggibile);
-// `replaceMessageId` simula Gmail che sostituisce il Message-ID (l'originale in `X-Google-Original-Message-ID`).
+// SENT). Come Gmail vero (osservato sulla casella vera il 16/11/2026): il Message-ID è sempre assegnato da Gmail
+// (`<CA…@mail.gmail.com>`), quello fornito è sostituito e non conservato in nessuna intestazione; `X-Iconweave-Action`
+// resta. Ricerche in Posta inviata (`labelIds=SENT`): `rfc822msgid:<id>` (solo l'id assegnato), `to:"<indirizzo>"`
+// con `after:<secondi>` facoltativo (a pagine, dal più recente, indirizzo senza distinzione di maiuscole) e
+// `header:<nome>:<valore>` secondo `headerSearch` (comportamento del servizio vero non provato). Per le prove degli
+// esiti incerti: `{ kind: 'lost' }` esegue l'invio e poi perde la risposta (rete, attesa infinita, 500 o corpo
+// illeggibile).
 
 export interface FakeMailAttachment {
   filename: string;
@@ -118,8 +122,11 @@ export class FakeGmail {
   sendScope = FAKE_SEND_SCOPE;
   /** Casella nell'id_token del consenso d'invio; null: nessun id_token. */
   sendIdentity: string | null;
-  /** Vero: Gmail sostituisce il Message-ID dell'invio (l'originale resta in `X-Google-Original-Message-ID`). */
-  replaceMessageId = false;
+  /**
+   * Ricerca `header:` in Posta inviata: `rejected` (predefinito, 400 come una query non ammessa), `empty` (accettata
+   * ma senza risultati), `supported` (trova i messaggi con quell'intestazione e quel valore).
+   */
+  headerSearch: 'rejected' | 'empty' | 'supported' = 'rejected';
   /** Messaggi in Posta inviata. */
   readonly sent: FakeSentMessage[] = [];
   private readonly queue: FakeGmailBehaviour[] = [];
@@ -131,6 +138,8 @@ export class FakeGmail {
     private readonly credentials: FakeGmailCredentials,
     readonly apiBaseUrl = 'https://gmail.googleapis.com',
     readonly tokenUrl = 'https://oauth2.googleapis.com/token',
+    /** Orologio di Gmail (istante d'invio dei messaggi), predefinito quello del sistema. */
+    private readonly now: () => number = () => Date.now(),
   ) {
     this.profileAddress = credentials.mailbox;
     this.sendIdentity = credentials.mailbox;
@@ -304,33 +313,39 @@ export class FakeGmail {
     }
     if (!headers.to) return apiError(400, 'invalidArgument', 'Recipient address required');
     const id = `18f${String(this.sent.length + 1).padStart(13, '0')}`;
-    if (this.replaceMessageId) {
-      if (headers['message-id']) headers['x-google-original-message-id'] = headers['message-id'];
-      headers['message-id'] = `<CAFINTO${this.sent.length + 1}@mail.gmail.com>`;
-    }
-    this.sent.push({ id, threadId: id, sentAt: new Date().toISOString(), labelIds: ['SENT'], raw, headers, headerNames });
+    // Gmail assegna sempre il proprio Message-ID: quello fornito non resta da nessuna parte.
+    if (!headers['message-id']) headerNames.push('Message-ID');
+    headers['message-id'] = `<CANGYhFINTO${String(this.sent.length + 1).padStart(6, '0')}@mail.gmail.com>`;
+    this.sent.push({ id, threadId: id, sentAt: new Date(this.now()).toISOString(), labelIds: ['SENT'], raw, headers, headerNames });
     return json(200, { id, threadId: id, labelIds: ['SENT'] });
   }
 
-  /** Ricerca in Posta inviata: solo le due forme che usa la verifica dell'invio. */
+  /** Ricerca in Posta inviata: le forme che usa la verifica dell'invio (più `rfc822msgid:`, che non usa più). */
   private listSent(url: URL): Response {
     const max = Number(url.searchParams.get('maxResults') ?? '100');
     if (!Number.isInteger(max) || max < 1 || max > 500) return apiError(400, 'invalidArgument', 'maxResults');
     const q = url.searchParams.get('q') ?? '';
     const byId = /^rfc822msgid:(\S+)$/.exec(q);
-    const byTo = /^to:(\S+)$/.exec(q);
-    if (!byId && !byTo) return apiError(400, 'invalidArgument', 'Invalid query');
+    const byTo = /^to:"([^"\\]+)"(?: after:(\d+))?$/.exec(q);
+    const byHeader = /^header:([A-Za-z0-9-]+):(\S+)$/.exec(q);
+    if (byHeader && this.headerSearch === 'rejected') return apiError(400, 'invalidArgument', 'Invalid query');
+    if (!byId && !byTo && !byHeader) return apiError(400, 'invalidArgument', 'Invalid query');
     const items = this.sent
-      .filter((m) =>
-        byId
-          ? (m.headers['message-id'] ?? '').replace(/^<|>$/g, '') === byId[1]
-          : (m.headers.to ?? '').toLowerCase() === (byTo?.[1] ?? '').toLowerCase(),
-      )
-      .reverse()
-      .slice(0, max);
-    if (this.emptyListBody && items.length === 0) return new Response('', { status: 200, headers: { 'content-type': 'application/json' } });
+      .filter((m) => {
+        if (byId) return (m.headers['message-id'] ?? '').replace(/^<|>$/g, '') === byId[1];
+        if (byHeader) return this.headerSearch === 'supported' && m.headers[(byHeader[1] ?? '').toLowerCase()] === byHeader[2];
+        const to = (m.headers.to ?? '').toLowerCase() === (byTo?.[1] ?? '').toLowerCase();
+        return to && (byTo?.[2] === undefined || Date.parse(m.sentAt) / 1000 > Number(byTo[2]));
+      })
+      .reverse();
+    const offset = Number(url.searchParams.get('pageToken') ?? '0');
+    if (!Number.isInteger(offset) || offset < 0) return apiError(400, 'invalidArgument', 'pageToken');
+    const page = items.slice(offset, offset + max);
+    const next = offset + max < items.length ? String(offset + max) : undefined;
+    if (this.emptyListBody && page.length === 0 && !next) return new Response('', { status: 200, headers: { 'content-type': 'application/json' } });
     return json(200, {
-      ...(items.length > 0 ? { messages: items.map((m) => ({ id: m.id, threadId: m.threadId })) } : {}),
+      ...(page.length > 0 ? { messages: page.map((m) => ({ id: m.id, threadId: m.threadId })) } : {}),
+      ...(next ? { nextPageToken: next } : {}),
       resultSizeEstimate: items.length,
     });
   }

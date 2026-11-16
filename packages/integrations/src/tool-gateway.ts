@@ -774,6 +774,7 @@ export class ToolGateway {
       payload: row.payload as JsonObject,
       idempotencyKey: row.idempotencyKey,
       ledgerId,
+      reservedAt: isoOrNull(row.createdAt),
     };
     let verification: VerificationResult;
     try {
@@ -1102,4 +1103,11 @@ export function resultAuditRow(
     reason: `Esito: ${status}`,
     details: { status, ...details },
   };
+}
+
+/** Istante ISO di un timestamp letto dal database, null se non si legge. */
+function isoOrNull(value: string | null | undefined): string | null {
+  if (!value) return null;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date.toISOString();
 }

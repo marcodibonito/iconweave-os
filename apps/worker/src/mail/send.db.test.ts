@@ -216,9 +216,20 @@ describe('invio di email approvate', () => {
     expect(fake.sent).toHaveLength(1);
     const row = await ledgerRow(email.logicalActionId);
     expect(row?.status).toBe('UNKNOWN');
+    // come Gmail vero: Message-ID sostituito, nessun originale conservato, contrassegno sì
+    const sent = fake.sent[0];
+    expect(sent?.headers['message-id']).toMatch(/@mail\.gmail\.com>$/);
+    expect(sent?.headers['x-google-original-message-id']).toBeUndefined();
     expect(await verifier.run({ organizationId: org, ledgerId: row?.id as string })).toMatchObject({ status: 'COMPLETED' });
-    expect(await ledgerRow(email.logicalActionId)).toMatchObject({ status: 'COMPLETED', remoteOperationId: fake.sent[0]?.id });
+    const done = await ledgerRow(email.logicalActionId);
+    expect(done).toMatchObject({ status: 'COMPLETED', remoteOperationId: sent?.id });
+    expect(done?.result).toMatchObject({ gmailId: sent?.id, marker: sent?.headers['x-iconweave-action'], assignedMessageId: sent?.headers['message-id'] });
+    expect(done?.result).not.toHaveProperty('messageId');
+    expect(done?.reconciliationEvidence).toMatchObject({ verification: 'found', method: 'recipient_scan' });
+    // nessun reinvio dopo la verifica
+    expect((await executor.run(job)).status).toBe('COMPLETED');
     expect(fake.sent).toHaveLength(1);
+    expect(fake.requestsTo('send')).toHaveLength(1);
   });
 
   it('T06: senza la lettura della casella l’esito incerto non è verificabile; resta UNKNOWN e si può chiudere a mano', async () => {

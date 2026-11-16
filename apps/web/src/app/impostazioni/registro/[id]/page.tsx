@@ -1,4 +1,4 @@
-import type { LedgerEntryDetailResponse } from '@iconweave/contracts';
+import { type LedgerEntryDetailResponse, OUTBOUND_MAIL_OPERATION, readOutboundSendResult } from '@iconweave/contracts';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { PlainText } from '../../../../components/approvals';
@@ -6,6 +6,7 @@ import { AutoRefresh } from '../../../../components/auto-refresh';
 import { ActionForm, FormActions, SubmitButton } from '../../../../components/form';
 import { JsonBlock, LedgerStatusPill, LevelPill, OperationName } from '../../../../components/governance';
 import { ManualProof, OverduePill, ReconciliationHistory, VerificationPill } from '../../../../components/reconciliation';
+import { sendResultItems } from '../../../../components/outbound-emails';
 import { ManualReconciliationForm } from '../../../../components/reconciliation-form';
 import { Card, DataList, Notice, Pill } from '../../../../components/ui';
 import { apiGet } from '../../../../lib/api-data';
@@ -48,6 +49,8 @@ export default async function LedgerEntryPage({ params, searchParams }: { params
   const reconciliation = entry.reconciliation;
   const uncertain = isUncertain(entry.status);
   const outcome = readReconciliationOutcome((await searchParams).esito);
+  // Invio di email: identificativi con l'etichetta giusta (la forma del risultato è cambiata il 16/11/2026).
+  const sendResult = entry.operationType === OUTBOUND_MAIL_OPERATION ? readOutboundSendResult(entry.result) : null;
   const showReconciliation = uncertain || reconciliation.manual !== null || reconciliation.lastVerification !== null;
 
   return (
@@ -151,6 +154,17 @@ export default async function LedgerEntryPage({ params, searchParams }: { params
           <JsonBlock value={entry.payload} label="Payload dell'azione" />
         </Card>
         <Card title="Risultato" className="span-6">
+          {sendResult && (
+            <>
+              <DataList items={sendResultItems(entry.remoteOperationId, sendResult)} />
+              {sendResult.format === 'legacy' && (
+                <p className="card-note">
+                  Risultato scritto prima del 16/11/2026: il campo messageId qui sotto è l’identificativo proposto da Iconweave OS, che Gmail
+                  ha sostituito con il proprio. Non è il Message-ID del messaggio.
+                </p>
+              )}
+            </>
+          )}
           <JsonBlock value={entry.result} label="Risultato dell'azione" />
         </Card>
         <Card title="Prova della riconciliazione" className="span-6">

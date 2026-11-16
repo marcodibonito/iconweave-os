@@ -584,6 +584,32 @@ tra la prenotazione e il reclamo l'email non parte ma il consenso risulta già u
 modello confermato anche se esiste una versione più recente non confermata; l'elenco non mostra il motivo di un
 rifiuto; conflitto di versione del modello, limite del servizio e annullamento non visti nel browser.
 
+Prima prova sulla casella vera (16 novembre 2026). Il proprietario ha dato il consenso all'invio
+(`pnpm mail:send-setup`; il primo tentativo è stato rifiutato dal comando perché nella pagina di Google la casella
+del permesso di invio non era spuntata), ha concesso la capability e ha inviato una email a un proprio indirizzo:
+richiesta, consenso, rivalutazione, consumo con prenotazione e invio completati al primo tentativo, un solo
+messaggio. Dalle intestazioni del messaggio ricevuto:
+
+- confermato: l'app accetta il permesso `gmail.send` e restituisce i permessi attesi; oggetto e testo con caratteri
+  non ASCII arrivano corretti (Gmail ricodifica il corpo in quoted-printable senza alterarlo); SPF, DKIM e DMARC
+  superati presso il destinatario;
+- **falso**: Gmail **sostituisce** l'identificativo del messaggio fornito con uno proprio e non conserva l'originale
+  in nessuna intestazione; riscrive anche la data nel proprio fuso;
+- il contrassegno `X-Iconweave-Action` **è conservato**: la verifica di un esito incerto deve basarsi su quello.
+
+Non ancora osservato sul vero: la verifica di un esito incerto (scatta solo dopo un invio dall'esito ambiguo), un
+sollecito, un limite del servizio. Il comando di consenso non dice quali permessi ha ricevuto quando li rifiuta: da
+migliorare.
+
+Correzioni dopo la prima prova (16 novembre 2026): il messaggio non porta più un Message-ID nostro (Gmail lo sostituisce
+comunque; lasciarlo avrebbe fatto credere a una ricerca che non trova nulla); il risultato nel registro riporta l'id di
+Gmail, il contrassegno e, solo se letto dalla verifica, il Message-ID assegnato da Gmail, mai più una chiave
+`messageId` con l'identificativo chiesto da noi. Le righe già scritte non si toccano: chi le legge tratta `messageId`
+come «identificativo proposto, sostituito da Gmail». La verifica toglie `rfc822msgid:` e cerca il contrassegno: prima con
+l'operatore `header:` (documentato per la ricerca di Gmail, non garantito dall'API: un rifiuto non conclude nulla), poi
+tra gli inviati al destinatario da un'ora prima della prenotazione, con un tetto di 40 messaggi; non trovato resta «non
+concluso». I comandi di consenso dicono quali permessi sono arrivati e quali mancano o sono di troppo.
+
 ## Stato al 12 novembre 2026
 
 - **Sviluppo ripartito da zero** (decisione del 12/11/2026): non esiste ancora codice del nuovo progetto. Nessuno

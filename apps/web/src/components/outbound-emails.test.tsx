@@ -1,6 +1,7 @@
 import type { OutboundEmailResponse } from '@iconweave/contracts';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { readOutboundSendResult } from '@iconweave/contracts';
 import { OutboundEmailFacts, OutboundEmailsTable, OutboundStateCell } from './outbound-emails';
 
 // Oggetto, nomi e motivi sono dati: markup, script, indirizzi web e intestazioni finte restano testo.
@@ -25,6 +26,7 @@ const email: OutboundEmailResponse = {
   ledgerId: null,
   ledgerStatus: null,
   remoteMessageId: null,
+  sendResult: null,
   state: { code: 'approved_not_sent', label: 'Approvata, non partita', final: false, reason: { code: 'RECIPIENT_NOT_IN_REGISTRY', text: HOSTILE } },
   reminder: null,
 };
@@ -48,5 +50,38 @@ describe('email in uscita come testo semplice', () => {
     expect(facts).not.toContain('mailto:');
     expect(facts).not.toContain('<img');
     expect(facts).toContain('amministrazione@rossi.example');
+  });
+});
+
+describe('identificativi dell’invio con l’etichetta giusta', () => {
+  const sent = { ...email, ledgerStatus: 'COMPLETED' as const, remoteMessageId: '19a7b1c2d3e4f5a6' };
+
+  it('forma nuova: id di Gmail e contrassegno; nessun «identificativo proposto»', () => {
+    const result = readOutboundSendResult({ gmailId: '19a7b1c2d3e4f5a6', threadId: '19a7b1c2d3e4f5a6', labelIds: ['SENT'], marker: 'c'.repeat(40), assignedMessageId: null });
+    const html = renderToStaticMarkup(<OutboundEmailFacts email={{ ...sent, sendResult: result }} />);
+    expect(html).toContain('Identificativo Gmail del messaggio');
+    expect(html).toContain('19a7b1c2d3e4f5a6');
+    expect(html).toContain('Contrassegno (X-Iconweave-Action)');
+    expect(html).toContain('c'.repeat(40));
+    expect(html).not.toContain('sostituito da Gmail');
+    expect(html).not.toContain('Messaggio presso Gmail');
+  });
+
+  it('forma vecchia (fino al 16/11/2026): la chiave messageId si mostra come identificativo proposto, sostituito da Gmail', () => {
+    const result = readOutboundSendResult({ messageId: '<iw-b3e45b6d@gmail.example>', gmailId: '19a7b1c2d3e4f5a6', threadId: null, labelIds: ['SENT'] });
+    expect(result).toMatchObject({ format: 'legacy', legacyRequestedMessageId: '<iw-b3e45b6d@gmail.example>', marker: null, assignedMessageId: null });
+    const html = renderToStaticMarkup(<OutboundEmailFacts email={{ ...sent, sendResult: result }} />);
+    expect(html).toContain('Identificativo proposto, sostituito da Gmail');
+    expect(html).toContain('&lt;iw-b3e45b6d@gmail.example&gt;');
+    expect(html).not.toContain('Message-ID assegnato da Gmail');
+  });
+
+  it('Message-ID letto dalla verifica: etichettato come assegnato da Gmail', () => {
+    const result = readOutboundSendResult({ gmailId: '19a7', marker: 'c'.repeat(40), assignedMessageId: '<CANGYh@mail.gmail.com>' });
+    const html = renderToStaticMarkup(<OutboundEmailFacts email={{ ...sent, sendResult: result }} />);
+    expect(html).toContain('Message-ID assegnato da Gmail');
+    expect(html).toContain('&lt;CANGYh@mail.gmail.com&gt;');
+    expect(readOutboundSendResult(null)).toBeNull();
+    expect(readOutboundSendResult({ altro: 1 })).toBeNull();
   });
 });

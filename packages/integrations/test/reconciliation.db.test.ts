@@ -90,6 +90,8 @@ describe('verifica presso il fornitore', () => {
     const { action, row } = await uncertainAction(gw, providers);
     expect(manualCloseBlock(row, false)).toBe('VERIFICATION_NEVER_ATTEMPTED');
     expect(await gw.reconcile(bench.orgA, row.id)).toMatchObject({ status: 'COMPLETED', evidence: { verification: 'found', manual: false } });
+    // il fornitore riceve l'istante della prenotazione, per limitare la ricerca (invio di email)
+    expect(providers.calendar.verifyCalls.at(-1)?.reservedAt).toBe(new Date(row.createdAt).toISOString());
     const after = await rowOf(action.logicalActionId);
     expect(lastVerificationOf(after)).toMatchObject({ outcome: 'found' });
     expect(manualCloseBlock(after, false)).toBe('NOT_UNCERTAIN');

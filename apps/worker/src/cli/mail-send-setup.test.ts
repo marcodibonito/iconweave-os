@@ -124,6 +124,26 @@ describe('pnpm mail:send-setup', () => {
     }
   });
 
+  it('permessi non attesi: il messaggio dice quali sono arrivati, quali mancano o sono di troppo e la causa probabile', async () => {
+    // Prima prova sul vero (16/11/2026): la casella del permesso d'invio non era spuntata ⇒ solo l'identità.
+    const unchecked = await run(BASE, google({ scope: 'openid https://www.googleapis.com/auth/userinfo.email' }));
+    expect(unchecked.result.outcome).toBe('SCOPE_INVALID');
+    expect(unchecked.printed).toContain('Permessi ricevuti da Google: openid, https://www.googleapis.com/auth/userinfo.email.');
+    expect(unchecked.printed).toContain(`Mancano: ${GMAIL_SEND_SCOPE}.`);
+    expect(unchecked.printed).toContain('casella del permesso di invio di email non era spuntata');
+    expect(unchecked.printed).not.toContain('Di troppo');
+    const wide = await run(BASE, google({ scope: `${GRANTED} https://www.googleapis.com/auth/gmail.readonly` }));
+    expect(wide.printed).toContain('Di troppo: https://www.googleapis.com/auth/gmail.readonly.');
+    expect(wide.printed).not.toContain('Mancano');
+    // un nome di permesso con caratteri inattesi non si stampa
+    const odd = await run(BASE, google({ scope: `${GRANTED} <script>` }));
+    expect(odd.printed).toContain('Di troppo: [nome non leggibile].');
+    for (const r of [unchecked, wide, odd]) {
+      expect(r.env).toBe(BASE);
+      for (const secret of [SEND_TOKEN, ACCESS, CLIENT_SECRET, '4/FINTO-codice']) expect(r.printed).not.toContain(secret);
+    }
+  });
+
   it('senza GMAIL_MAILBOX o senza client: non parte nulla', async () => {
     const g = google();
     expect((await run(BASE.replace('GMAIL_MAILBOX=amministrazione@ideaware.example', 'GMAIL_MAILBOX='), g)).result.outcome).toBe('MAILBOX_MISSING');

@@ -32,6 +32,7 @@ import {
   type PaymentReminderPrepareResponse,
   type PaymentReminderPreviewRequest,
   type PaymentReminderPreviewResponse,
+  readOutboundSendResult,
   type ReminderTemplateConfirm,
   type ReminderTemplateResponse,
   type ReminderTemplateUpdate,
@@ -103,6 +104,7 @@ type EmailRow = {
   ledger_error: string | null;
   ledger_manual: boolean;
   remote_operation_id: string | null;
+  ledger_result: unknown;
   ledger_updated_at: string | Date | null;
 };
 
@@ -172,7 +174,7 @@ export class OutboundEmailsService {
         e.total_amount::text as total_amount, e.logical_action_id, e.approval_id, e.payload_hash, e.created_by, e.created_at,
         ap.status as approval_status, ap.expires_at as approval_expires_at,
         l.id as ledger_id, l.status as ledger_status, l.last_error as ledger_error, (l.reconciled_by is not null) as ledger_manual,
-        l.remote_operation_id, l.updated_at as ledger_updated_at
+        l.remote_operation_id, l.result as ledger_result, l.updated_at as ledger_updated_at
       from outbound_emails e
       join approvals ap on ap.organization_id = e.organization_id and ap.id = e.approval_id
       left join external_action_ledger l on l.organization_id = e.organization_id and l.approval_id = e.approval_id
@@ -224,6 +226,8 @@ export class OutboundEmailsService {
         ledgerId: row.ledger_id,
         ledgerStatus: row.ledger_status,
         remoteMessageId: row.remote_operation_id,
+        // Due forme del risultato (cambiata il 16/11/2026): la vecchia `messageId` è l'identificativo proposto.
+        sendResult: readOutboundSendResult(row.ledger_result),
         state: outboundEmailState({
           approvalStatus: row.approval_status,
           expiredByTime: row.approval_status === 'APPROVED' && approvalTimeExpired({ expiresAt }, now),
