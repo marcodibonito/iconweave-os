@@ -610,6 +610,30 @@ l'operatore `header:` (documentato per la ricerca di Gmail, non garantito dall'A
 tra gli inviati al destinatario da un'ora prima della prenotazione, con un tetto di 40 messaggi; non trovato resta «non
 concluso». I comandi di consenso dicono quali permessi sono arrivati e quali mancano o sono di troppo.
 
+## Notifiche Telegram (16 novembre 2026)
+
+Decisioni del proprietario:
+
+- **Eventi**: richieste di consenso in attesa; azioni con esito incerto (e ancora incerte dopo 24 ore); errori dei
+  collegamenti (importazione, lettura della posta, sincronizzazione del calendario fallite; arresto di emergenza
+  attivato o tolto); un riepilogo al mattino.
+- **Contenuto**: solo l'avviso e il link alla dashboard. Nessun nome, importo, indirizzo o testo: Telegram è un
+  servizio esterno e i dettagli si leggono dopo l'accesso.
+- **Tempi**: subito, raggruppate se sono molte in pochi minuti; dalle 21 alle 7 (ora di Roma) restano in attesa e
+  arrivano in un messaggio solo al mattino. L'arresto di emergenza arriva sempre.
+
+Vincoli che valgono comunque (regole 3, 5, 7, 8, 12): Telegram notifica e basta, nessun comando approva o esegue
+qualcosa e il bot non legge i messaggi che riceve; ogni invio passa dal Tool Gateway a nome dell'agente `notifier`,
+che ha bisogno della sua capability; con l'arresto di emergenza attivo la notifica è l'unica azione che il Governor
+lascia passare; il token del bot è un segreto e lo legge solo il worker.
+
+Conseguenze tecniche, da confermare con il proprietario: le notifiche nascono da un controllo periodico dello stato
+(richieste in attesa, azioni incerte, esecuzioni fallite), non da agganci sparsi nel codice, con una chiave che
+impedisce di avvisare due volte per la stessa cosa; i testi sono frasi fisse con soli conteggi; il link usa un
+indirizzo pubblico dell'interfaccia configurato a parte e, se manca, il messaggio parte senza link; un invio dall'esito
+incerto non si ripete (per Telegram il servizio non offre una verifica) e non genera a sua volta una notifica di
+«azione da chiarire»; quali eventi e l'orario di silenzio si cambiano dalla dashboard.
+
 ## Stato al 12 novembre 2026
 
 - **Sviluppo ripartito da zero** (decisione del 12/11/2026): non esiste ancora codice del nuovo progetto. Nessuno

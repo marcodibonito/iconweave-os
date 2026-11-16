@@ -49,5 +49,6 @@ Il prompt ottimizzato si scrive **prima** di eseguire l'operazione, non dopo. La
 | 19 | Le fatture dentro l'anagrafica | [it](it/puntata-19-le-fatture-dentro-l-anagrafica.md) | [en](en/episode-19-invoices-inside-the-records.md) | Scritta |
 | 20 | Quanti per pagina | [it](it/puntata-20-quanti-per-pagina.md) | [en](en/episode-20-how-many-per-page.md) | Scritta |
 | 21 | La prima email che parte davvero | [it](it/puntata-21-la-prima-email-che-parte.md) | [en](en/episode-21-the-first-email-that-leaves.md) | Scritta |
+| 22 | Un colpetto sulla spalla | [it](it/puntata-22-un-colpetto-sulla-spalla.md) | [en](en/episode-22-a-tap-on-the-shoulder.md) | In scrittura |
 
 L'elenco delle puntate successive segue l'ordine dei passi di sviluppo e si aggiorna man mano.
