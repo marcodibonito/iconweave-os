@@ -8,13 +8,14 @@ import { FORM_SPECS as CRM_FORM_SPECS } from './crm-forms';
 import { GOVERNANCE_FORM_SPECS } from './governance-forms';
 import { INVOICE_FORM_SPECS } from './invoice-forms';
 import { MAIL_FORM_SPECS } from './mail-forms';
+import { NOTIFICATION_FORM_SPECS } from './notification-forms';
 import { OUTBOUND_EMAIL_FORM_SPECS } from './outbound-email-forms';
 import { RECONCILIATION_FORM_SPECS } from './reconciliation-forms';
 
 export const FORM_SPECS = {
   ...CRM_FORM_SPECS, ...ACCOUNTING_FORM_SPECS, ...GOVERNANCE_FORM_SPECS, ...INVOICE_FORM_SPECS,
   ...COMMISSION_FORM_SPECS, ...MAIL_FORM_SPECS, ...APPROVAL_FORM_SPECS, ...RECONCILIATION_FORM_SPECS,
-  ...OUTBOUND_EMAIL_FORM_SPECS,
+  ...OUTBOUND_EMAIL_FORM_SPECS, ...NOTIFICATION_FORM_SPECS,
 } as const;
 
 export type FormSpecName = keyof typeof FORM_SPECS;

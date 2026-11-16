@@ -504,7 +504,7 @@ richieste in attesa le conta già la riga delle approvazioni). Etichette in `lib
 `lib/outbound-email-forms.ts`, azioni in `app/posta/invio-actions.ts`, componenti in `components/outbound-emails.tsx`,
 `outbound-email-form.tsx` e `payment-reminders.tsx`; testo semplice provato con markup, script, indirizzi web e
 intestazioni finte.
-Notifiche Telegram al proprietario (16/11/2026; codice pronto, mai provato su un bot vero; interfaccia ancora da fare):
+Notifiche Telegram al proprietario (16/11/2026; codice pronto, mai provato su un bot vero):
 Telegram notifica e basta (regola 3), il bot non ascolta (nessun webhook, polling o comando; T10). Regole pure in
 `packages/core/src/notification-rules.ts`: dieci tipi (`approval_pending`, `action_uncertain`, `action_uncertain_24h`,
 `import_failed`, `mail_failed`, `calendar_failed`, `emergency_stop_activated|released`, `digest`, `test`) in quattro
@@ -542,7 +542,22 @@ generano avvisi «azione da chiarire» ma restano nel registro e nel suo contegg
 `kind`, `status`, pagine; `delivery` calcolata), `GET /notifications/{id}`, `GET /notifications/summary`,
 `POST /notifications/test` (202, giro accodato nella stessa transazione; 409 `NOTIFICATIONS_NOT_CONFIGURED` o
 `NOTIFICATION_TEST_PENDING`). Schemi in `packages/contracts/src/notifications.ts`.
-Prove: 1366 senza database (core 211, governor 88, contratti 114, integrations 106, API 106, worker 45, interfaccia 696),
+Interfaccia delle notifiche: sesta scheda di Impostazioni, `/impostazioni/notifiche`: «Che cosa Telegram non fa» in
+cima; stato del collegamento in quattro passi (bot configurato, permesso del `notifier`, indirizzo pubblico
+`PUBLIC_WEB_URL`, bot funzionante), ciascuno fatto, manca o non ancora noto con che cosa fare, attivo dal, ultimo invio,
+nota sull'arresto; fascia «Il bot va riconfigurato» quando serve; notifica di prova spenta con il motivo e pagina che si
+aggiorna da sola finché la prova non ha un esito; preferenze (quattro tipi con spiegazione ed effetto dello spegnimento,
+conferma quando se ne spegne uno, silenzio e riepilogo nel fuso dell'API, `expectedVersion`, errori accanto al campo,
+conflitto di versione spiegato con la scheda ricaricata, valori predefiniti indicati); elenco a pagine con filtri per
+tipo e stato, stato in parole da `status` e `delivery`, raggruppamento, rimandi (`linkPath`, riga del registro per
+l'esito incerto) e conteggi del riepilogo (segnali o «non calcolati»). Etichette pure in
+`apps/web/src/lib/notification-labels.ts`, modulo in `notification-forms.ts` e `components/notification-settings-form.tsx`,
+componenti in `components/notifications.tsx`, codici d'errore di Telegram in parole in `governance-labels.ts`
+(`NOTIFICATION_ERROR_TEXT`). `HonestStatus` dice lo stato vero di Telegram; la scheda del registro di un invio incerto
+spiega che la verifica risponde «non supportata» e poi si chiude a mano, mai reinviato; in Home «Da guardare» ha la
+riga «Notifiche Telegram» solo se qualcosa non va (da riconfigurare, avvisi fermi, non inviati negli ultimi 7 giorni;
+gli incerti stanno già in «Azioni da chiarire»).
+Prove: 1407 senza database (core 211, governor 88, contratti 114, integrations 106, API 106, worker 45, interfaccia 737),
 856 su PostgreSQL reale (database 272, integrations 98, API 347, worker 139). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di

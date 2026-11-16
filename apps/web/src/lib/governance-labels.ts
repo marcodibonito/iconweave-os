@@ -296,6 +296,40 @@ export const ACTION_RESULT_STATUS: Record<string, string> = {
   UNKNOWN: 'Esito incerto',
 };
 
+// ——— Notifiche Telegram ———
+
+/**
+ * Codici d'errore dell'invio di una notifica Telegram (fornitore `telegram`, worker e Tool Gateway), in parole. Arrivano
+ * negli avvisi (`lastErrorCode`, `message.errorCode`, `blockedCode`) e nello stato del collegamento (`reconfigureCode`).
+ * Copre i codici di `RECONFIGURE_SEND_ERRORS` e `TRANSIENT_SEND_ERRORS` di packages/core (lo verifica
+ * governance-labels.test.ts). Le regole del Governor si dicono con `ruleText`.
+ */
+export const NOTIFICATION_ERROR_TEXT: Record<string, string> = {
+  RATE_LIMITED: 'Telegram ha chiesto di rallentare (limite di invio): il messaggio non è partito.',
+  UNAUTHORIZED: 'Telegram ha rifiutato il token del bot (non valido o revocato).',
+  BOT_BLOCKED: 'Il bot è stato bloccato nella conversazione, o non può più scriverci.',
+  CHAT_NOT_FOUND: 'Per Telegram la conversazione non esiste (più).',
+  CHAT_UNAVAILABLE: "L'utente Telegram della conversazione è disattivato.",
+  NOT_CONFIGURED: 'Il worker non aveva un token del bot e una conversazione validi.',
+  RECONFIGURE_REQUIRED: 'Il bot va riconfigurato: finché non lo fai le notifiche non partono.',
+  REQUEST_REJECTED: 'Telegram ha rifiutato il messaggio.',
+  SERVER_ERROR: 'Telegram non era disponibile: esito incerto.',
+  TIMEOUT: 'Telegram non ha risposto in tempo: esito incerto.',
+  NETWORK: 'Telegram non era raggiungibile (errore di rete): esito incerto.',
+  RESPONSE_INVALID: 'Telegram ha risposto in modo inatteso: esito incerto.',
+  PROVIDER_ERROR: 'Errore del servizio senza un codice riconosciuto.',
+  PROVIDER_NOT_REGISTERED: 'Il worker non aveva il collegamento con Telegram (fornitore non registrato).',
+  CONFLICT: "La stessa chiave era già nel registro con un'altra azione: il messaggio non è partito.",
+  MANUAL_RECONCILIATION: 'Chiuso a mano nel registro delle azioni come non avvenuto.',
+  NOTHING_TO_SEND: 'Al momento dell’invio non restava nulla da avvisare: nessun messaggio.',
+};
+
+/** Frase di un codice d'errore delle notifiche; le regole del Governor con `ruleText`, gli altri per quello che sono. */
+export function notificationErrorText(code: string | null): string | null {
+  if (code === null) return null;
+  return NOTIFICATION_ERROR_TEXT[code] ?? RULE_TEXT[code] ?? 'Codice senza descrizione nell’interfaccia: vedi il codice.';
+}
+
 // ——— Audit ———
 
 export const AUDIT_KIND: Record<AuditKind, string> = {

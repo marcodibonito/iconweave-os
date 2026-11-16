@@ -6,6 +6,7 @@ import type {
   DecisionOutcome,
   EmergencyStopResponse,
   LedgerStatus,
+  NotificationConnectionResponse,
   RiskLevel,
 } from '@iconweave/contracts';
 import Link from 'next/link';
@@ -21,14 +22,15 @@ import {
   OUTCOME,
   ruleText,
 } from '../lib/governance-labels';
+import { connectionHeadline } from '../lib/notification-labels';
 import { buttonClass, DataList, Pill } from './ui';
 
 // ——— Schede di Impostazioni ———
 
-export type GovernanceTab = 'arresto' | 'agenti' | 'policy' | 'audit' | 'registro';
+export type GovernanceTab = 'arresto' | 'agenti' | 'policy' | 'audit' | 'registro' | 'notifiche';
 
 /**
- * Le cinque parti del governo, ognuna con il suo indirizzo: filtri e pagine restano nell'indirizzo e ogni pagina legge
+ * Le sei parti del governo, ognuna con il suo indirizzo: filtri e pagine restano nell'indirizzo e ogni pagina legge
  * solo i dati che mostra. L'arresto di emergenza è la prima, perché è l'azione più importante.
  */
 export const GOVERNANCE_TABS: ReadonlyArray<{ key: GovernanceTab; href: string; label: string }> = [
@@ -37,6 +39,7 @@ export const GOVERNANCE_TABS: ReadonlyArray<{ key: GovernanceTab; href: string; 
   { key: 'policy', href: '/impostazioni/policy', label: 'Storia della policy' },
   { key: 'audit', href: '/impostazioni/audit', label: 'Audit' },
   { key: 'registro', href: '/impostazioni/registro', label: 'Registro delle azioni' },
+  { key: 'notifiche', href: '/impostazioni/notifiche', label: 'Notifiche' },
 ];
 
 export function GovernanceTabs({ active }: { active: GovernanceTab }) {
@@ -270,22 +273,35 @@ export function FilterForm({
 
 // ——— Onestà sullo stato ———
 
-/** Che cosa il sistema oggi non fa ancora. Niente pulsanti per funzioni che non esistono. */
-export function HonestStatus() {
+/**
+ * Che cosa il sistema oggi non fa ancora. Niente pulsanti per funzioni che non esistono. `telegram`: stato del
+ * collegamento delle notifiche letto dall'API (null se non si legge; assente nell'anteprima dello stile).
+ */
+export function HonestStatus({ telegram }: { telegram?: NotificationConnectionResponse | null }) {
+  const headline = telegram ? connectionHeadline(telegram) : null;
   return (
     <ul className="gov-honest">
       <li>
-        <strong>Quattro collegamenti esterni, tutti tramite il Tool Gateway.</strong> Ognuno funziona solo con le chiavi nel .env
-        del worker e il permesso dell&apos;agente; se e come sono collegati qui non si vede, lo dice la pagina di ciascuno.
+        <strong>Cinque collegamenti esterni, tutti tramite il Tool Gateway.</strong> Ognuno funziona solo con le chiavi nel .env
+        del worker e il permesso dell&apos;agente; se e come sono collegati lo dice la pagina di ciascuno (per le notifiche anche qui).
         Fatture in Cloud in sola lettura (fatture e rate): <Link href="/fatture/importazioni">Fatture · Importazioni</Link>.
         La posta in lettura (lead e F24 del commercialista): <Link href="/posta/letture">Posta · Letture</Link>. L&apos;invio di
         email, sempre con il tuo consenso, con un permesso Google distinto: <Link href="/posta/inviate">Posta · Email in uscita</Link>. Il
         calendario in scrittura, solo sul calendario dedicato delle scadenze:{' '}
-        <Link href="/calendario/sincronizzazioni">Calendario · Sincronizzazioni</Link>.
+        <Link href="/calendario/sincronizzazioni">Calendario · Sincronizzazioni</Link>. Le notifiche Telegram al proprietario, che
+        avvisano e basta:{' '}
+        {headline ? (
+          <>
+            <Pill tone={headline.tone}>{headline.label}</Pill> {headline.text}.{' '}
+          </>
+        ) : telegram === null ? (
+          <>stato non disponibile adesso. </>
+        ) : null}
+        <Link href="/impostazioni/notifiche">Impostazioni · Notifiche</Link>.
       </li>
       <li>
-        <strong>Cosa non c&apos;è ancora.</strong> Telegram non è collegato: nessuna notifica viene inviata. Nessuna email parte da sola né a
-        orario: le scrivi tu o prepari tu i solleciti, e ognuna aspetta il tuo consenso.
+        <strong>Cosa non c&apos;è ancora.</strong> Da Telegram non si approva né si comanda nulla, e il bot non legge i messaggi. Nessuna
+        email parte da sola né a orario: le scrivi tu o prepari tu i solleciti, e ognuna aspetta il tuo consenso.
       </li>
       <li>
         <strong>Le azioni L2 partono solo con il tuo consenso.</strong> Il Governor risponde «serve il consenso» e la richiesta

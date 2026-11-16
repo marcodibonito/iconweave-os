@@ -1,4 +1,4 @@
-import { type LedgerEntryDetailResponse, OUTBOUND_MAIL_OPERATION, readOutboundSendResult } from '@iconweave/contracts';
+import { type LedgerEntryDetailResponse, NOTIFICATION_OPERATION, OUTBOUND_MAIL_OPERATION, readOutboundSendResult } from '@iconweave/contracts';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { PlainText } from '../../../../components/approvals';
@@ -72,6 +72,13 @@ export default async function LedgerEntryPage({ params, searchParams }: { params
         {reconciliation.manual !== null ? manualStatusText(reconciliation.manual.outcome) : LEDGER_STATUS[entry.status].text}
         {uncertain && reconciliation.overdue && ` Incerta ${OVERDUE_LABEL.toLowerCase()}: va chiarita.`}
       </Notice>
+      {entry.operationType === NOTIFICATION_OPERATION && (
+        <Notice tone="info">
+          Notifica Telegram al proprietario. Telegram non offre una verifica dell&apos;invio: se l&apos;esito è incerto, la verifica presso il
+          fornitore risponde «non supportata»; dopo, guarda la conversazione con il bot e chiudila a mano come avvenuta o non avvenuta. La notifica non viene mai reinviata. Gli avvisi
+          sono in <Link href="/impostazioni/notifiche">Impostazioni · Notifiche</Link>.
+        </Notice>
+      )}
       <div className="grid">
         {showReconciliation && (
           <Card

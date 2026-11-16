@@ -324,7 +324,7 @@ function FieldFrame({
 }
 
 interface TextFieldProps extends FieldBase {
-  type?: 'text' | 'email' | 'tel' | 'date' | 'datetime-local' | 'search';
+  type?: 'text' | 'email' | 'tel' | 'date' | 'datetime-local' | 'time' | 'search';
   defaultValue?: string | null;
   autoComplete?: string;
   inputMode?: 'text' | 'numeric' | 'decimal' | 'email' | 'tel';
