@@ -1,0 +1,209 @@
+import type { ModelAgentAssignmentResponse, ModelViolationResponse } from '@iconweave/contracts';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it } from 'vitest';
+import { CLOSED_VIOLATION_PANEL, type ViolationPanelState, violationPanelAfter } from '../lib/model-forms';
+import { watchFormReset } from './form';
+import { ModelAssignmentForm, ModelViolationsPanel } from './model-assignment-form';
+import { AgentTasksTable, ModelConnections, ModelOverrideBands, ModelsNav } from './models';
+
+const noop = () => undefined;
+
+const violation = (fields: Partial<ModelViolationResponse> = {}): ModelViolationResponse => ({
+  taskKey: 'cmo.drafting',
+  taskLabel: '<b>Bozze</b>',
+  dataClass: 'personal',
+  entryId: 'e-us',
+  entryKey: 'opus-api',
+  entryLabel: 'Opus <script>alert(1)</script>',
+  region: 'us',
+  role: 'primary',
+  ...fields,
+});
+
+const item: ModelAgentAssignmentResponse = {
+  agent: { key: 'cmo', name: 'CMO', active: true },
+  current: {
+    id: 'a-1',
+    version: 2,
+    primary: { id: 'e-us', key: 'opus-api', label: 'Opus', route: 'anthropic_api', modelId: 'claude-opus-5-5', region: 'us', active: true },
+    fallback: null,
+    effort: 'high',
+    createdBy: 'u-1',
+    createdAt: '2026-11-17T09:00:00.000Z',
+  },
+  version: 2,
+  tasks: [
+    {
+      taskKey: 'cmo.drafting',
+      label: 'Bozze di offerte ed email',
+      dataClass: 'personal',
+      allowedRegions: ['local', 'eu'],
+      needs: { structuredOutput: true },
+      candidates: [
+        {
+          role: 'primary',
+          entryId: 'e-us',
+          region: 'us',
+          status: 'forced',
+          denyCode: null,
+          override: { id: 'o-1', reason: 'r', createdBy: 'u-1', createdAt: '2026-11-17T09:00:00.000Z', expiresAt: '2026-12-17T09:00:00.000Z', revokedAt: null, status: 'active' },
+          expiredOverride: null,
+        },
+      ],
+      decision: { allowed: false, denyCode: 'EMERGENCY_STOP' },
+    },
+  ],
+};
+
+describe('violazioni con «Annulla» e «Forza»', () => {
+  it('primo passo: le violazioni in parole come testo semplice, «Annulla» e «Forza», nessun campo da inviare', () => {
+    const html = renderToStaticMarkup(<ModelViolationsPanel violations={[violation()]} mismatch={false} forcing={false} onCancel={noop} onForce={noop} />);
+    expect(html).toContain('Il modello scelto non è ammesso per alcuni compiti');
+    expect(html).toContain('&lt;b&gt;Bozze&lt;/b&gt;: dati personali');
+    expect(html).toContain('Opus &lt;script&gt;alert(1)&lt;/script&gt; (voce principale) li tratterebbe negli Stati Uniti');
+    expect(html).not.toContain('<script>');
+    expect(html).toMatch(/<button type="button"[^>]*>Annulla<\/button>/);
+    expect(html).toMatch(/<button type="button"[^>]*>Forza<\/button>/);
+    expect(html).not.toContain('force.violations');
+    expect(html).not.toContain('type="submit"');
+  });
+
+  it('dopo «Forza»: motivo obbligatorio con contatore, violazioni nel campo nascosto, invio «Forza e salva»', () => {
+    const html = renderToStaticMarkup(<ModelViolationsPanel violations={[violation()]} mismatch={false} forcing onCancel={noop} onForce={noop} />);
+    expect(html).toContain('name="force.reason"');
+    expect(html).toContain('aria-required="true"');
+    expect(html).toContain('0 di 2000 caratteri');
+    expect(html).toContain('name="force.violations"');
+    expect(html).toContain('value="[{&quot;taskKey&quot;:&quot;cmo.drafting&quot;,&quot;entryId&quot;:&quot;e-us&quot;,&quot;role&quot;:&quot;primary&quot;}]"');
+    expect(html).toMatch(/type="submit"[^>]*>Forza e salva</);
+    expect(html).toMatch(/30 giorni/);
+    expect(html).toMatch(/DPA/);
+  });
+
+  it('elenco cambiato: lo dice e chiede di confermare di nuovo', () => {
+    const html = renderToStaticMarkup(<ModelViolationsPanel violations={[violation()]} mismatch forcing onCancel={noop} onForce={noop} />);
+    expect(html).toContain('L’elenco è cambiato: conferma di nuovo');
+  });
+
+  it('modulo del cambio: tre scelte, versione letta, «Salva il modello»', () => {
+    const html = renderToStaticMarkup(
+      <ModelAssignmentForm
+        agentName="CMO"
+        version={2}
+        primaryId="e-us"
+        fallbackId={null}
+        effort="high"
+        entries={[{ value: 'e-us', label: 'Opus · Stati Uniti' }]}
+        efforts={[{ value: 'high', label: 'alto' }]}
+        action={async () => ({ kind: 'state', state: { status: 'idle', fieldErrors: {} } })}
+      />,
+    );
+    expect(html).toContain('name="primaryEntryId"');
+    expect(html).toContain('name="fallbackEntryId"');
+    expect(html).toContain('Nessuna riserva');
+    expect(html).toContain('name="effort"');
+    expect(html).toContain('name="expectedVersion" value="2"');
+    expect(html).toContain('Salva il modello');
+    expect(html).not.toContain('force.reason');
+  });
+});
+
+describe('pannello delle violazioni dopo l’invio', () => {
+  const forcingPanel: ViolationPanelState = { violations: [violation()], mismatch: false, forcing: true };
+
+  it('«Forza e salva» riuscito: il pannello si chiude senza aspettare un reindirizzamento', () => {
+    const next = violationPanelAfter(forcingPanel, {
+      kind: 'state',
+      state: { status: 'success', fieldErrors: {}, message: 'Esempio: forzatura confermata (demo, nulla è stato salvato).' },
+    });
+    expect(next).toEqual(CLOSED_VIOLATION_PANEL);
+    // il modulo chiuso torna a «Salva il modello», senza il campo del motivo
+    expect(next.violations).toBeNull();
+    expect(next.forcing).toBe(false);
+    expect(next.mismatch).toBe(false);
+  });
+
+  it('errore: il pannello resta com’è, con il motivo scritto', () => {
+    const next = violationPanelAfter(forcingPanel, { kind: 'state', state: { status: 'error', fieldErrors: { 'force.reason': 'Manca' } } });
+    expect(next).toBe(forcingPanel);
+  });
+
+  it('violazioni: elenco nuovo; con l’elenco cambiato si resta nella forzatura, altrimenti si torna a «Annulla»/«Forza»', () => {
+    const fresh = [violation({ taskKey: 'cmo.mail_triage' })];
+    expect(violationPanelAfter(forcingPanel, { kind: 'violations', violations: fresh, mismatch: true })).toEqual({
+      violations: fresh,
+      mismatch: true,
+      forcing: true,
+    });
+    expect(violationPanelAfter(forcingPanel, { kind: 'violations', violations: fresh, mismatch: false })).toEqual({
+      violations: fresh,
+      mismatch: false,
+      forcing: false,
+    });
+  });
+});
+
+describe('contatore dei campi di testo e azzeramento del modulo', () => {
+  it('al reset del modulo il contatore riceve il valore vero del campo, letto dopo l’azzeramento', async () => {
+    const form = new EventTarget();
+    const field = { form, value: 'Motivo scritto prima del salvataggio' };
+    const seen: string[] = [];
+    const stop = watchFormReset(field, (value) => seen.push(value));
+    form.dispatchEvent(new Event('reset'));
+    // l'azzeramento avviene dopo l'evento, nella stessa chiamata a form.reset()
+    field.value = '';
+    await Promise.resolve();
+    expect(seen).toEqual(['']);
+
+    stop();
+    form.dispatchEvent(new Event('reset'));
+    await Promise.resolve();
+    expect(seen).toEqual(['']);
+  });
+
+  it('campo fuori da un modulo: niente da ascoltare', () => {
+    expect(() => watchFormReset({ form: null, value: '' }, () => undefined)()).not.toThrow();
+  });
+});
+
+describe('scheda Modelli', () => {
+  it('navigazione con la parte attiva', () => {
+    const html = renderToStaticMarkup(<ModelsNav active="catalogo" />);
+    const active = /<a [^>]*aria-current="page"[^>]*>([^<]*)<\/a>/.exec(html);
+    expect(active?.[1]).toBe('Catalogo');
+    expect(active?.[0]).toContain('href="/impostazioni/modelli/catalogo"');
+  });
+
+  it('compiti: classe dei dati, regioni ammesse, esito forzato e decisione negata col motivo', () => {
+    const html = renderToStaticMarkup(<AgentTasksTable item={item} />);
+    expect(html).toContain('personali');
+    expect(html).toContain('Ammesse: locale, UE');
+    expect(html).toContain('Forzato fino al 17 dic 2026, 10:00');
+    expect(html).toContain("perché l&#x27;arresto di emergenza è attivo");
+  });
+
+  it('fasce: forzature attive con la prima scadenza; nessuna fascia di scadute se non ce ne sono', () => {
+    const html = renderToStaticMarkup(<ModelOverrideBands assignments={{ emergencyStopActive: false, items: [item], forcedActive: 1, blockedByExpiry: 0 }} />);
+    expect(html).toContain('1 forzatura attiva: la prima scade il 17 dic 2026, 10:00.');
+    expect(html).toContain('CMO · Bozze di offerte ed email · Opus · Stati Uniti (principale)');
+    expect(html).not.toContain('Forzature scadute');
+  });
+
+  it('collegamenti: stato per strada e nomi delle chiavi, mai valori', () => {
+    const html = renderToStaticMarkup(
+      <ModelConnections
+        connection={{
+          emergencyStopActive: false,
+          routes: [
+            { route: 'anthropic_api', configured: 'yes', declaredAt: '2026-11-17T08:00:00.000Z' },
+            { route: 'anthropic_bedrock', configured: 'unknown', declaredAt: null },
+          ],
+        }}
+      />,
+    );
+    expect(html).toContain('Configurata');
+    expect(html).toContain('Non ancora noto');
+    expect(html).toContain('ANTHROPIC_API_KEY');
+    expect(html).toContain('AWS_REGION');
+  });
+});

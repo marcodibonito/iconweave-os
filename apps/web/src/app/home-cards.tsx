@@ -15,6 +15,7 @@ import {
   type LedgerSummaryResponse,
   type ListResponse,
   type MailCandidateResponse,
+  type ModelSummaryResponse,
   type NotificationSummaryResponse,
   type OpportunityResponse,
   type OutboundEmailResponse,
@@ -24,7 +25,7 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { DeadlineStatePill, kindIcon } from '../components/deadlines';
 import { Illustration } from '../components/illustration';
-import { BellIcon, ChartIcon, ClockIcon, CommissionIcon, DeadlineIcon, MailIcon, PlusIcon, ShieldIcon, StampIcon, TaxIcon, CalendarIcon } from '../components/icons';
+import { BellIcon, ChartIcon, ClockIcon, CommissionIcon, DeadlineIcon, MailIcon, PlusIcon, ShieldIcon, SparkIcon, StampIcon, TaxIcon, CalendarIcon } from '../components/icons';
 import { WeekStrip } from '../components/week-strip';
 import { buttonClass, EmptyState, Pill, Ring } from '../components/ui';
 import { DEADLINE_KIND, deadlineDayMarks, dueText, originHref } from '../lib/accounting-labels';
@@ -37,6 +38,7 @@ import { dayHref } from '../lib/deadline-params';
 import { countLabel, formatAmount, formatDate, formatDateTime, formatOptionalAmount } from '../lib/format';
 import { operationLabel } from '../lib/governance-labels';
 import { clientNames } from '../lib/lookups';
+import { modelWatch } from '../lib/model-labels';
 import { notificationWatch } from '../lib/notification-labels';
 import { UNREACHABLE_MESSAGE } from '../lib/unreachable';
 import { DeadlineActions } from './scadenze/deadline-actions';
@@ -195,7 +197,7 @@ interface WatchItem {
  * che c'è; il primo è in rilievo.
  */
 export async function WatchCard({ className }: { className: string }) {
-  const [approvals, latestApproval, ledger, mail, drafts, calendar, reviews, anomalies, finance, uncertainEmails, approvedEmails, notifications] = await Promise.all([
+  const [approvals, latestApproval, ledger, mail, drafts, calendar, reviews, anomalies, finance, uncertainEmails, approvedEmails, notifications, models] = await Promise.all([
     apiGet<ApprovalSummaryResponse>('/approvals/summary'),
     apiGet<ListResponse<ApprovalResponse>>('/approvals?status=PENDING&limit=1'),
     apiGet<LedgerSummaryResponse>('/ledger/summary'),
@@ -211,6 +213,8 @@ export async function WatchCard({ className }: { className: string }) {
     apiGet<ListResponse<OutboundEmailResponse>>(`/outbound-emails?state=approved&limit=${LOOKUP_LIMIT}`),
     // Notifiche Telegram: solo se qualcosa non va (gli invii incerti li conta già la riga delle azioni da chiarire).
     apiGet<NotificationSummaryResponse>('/notifications/summary'),
+    // Modelli degli agenti: solo se una forzatura scaduta blocca le chiamate, o una attiva sta per scadere.
+    apiGet<ModelSummaryResponse>('/models/summary'),
   ]);
   const items: WatchItem[] = [];
   if (approvals.kind === 'ok' && approvals.data.pending > 0) {
@@ -324,6 +328,17 @@ export async function WatchCard({ className }: { className: string }) {
       detail: notificationIssue.detail,
       tone: notificationIssue.tone,
       meta: [<span key="ntf"><BellIcon size={13} /> {notificationIssue.meta}</span>],
+    });
+  }
+  const modelIssue = models.kind === 'ok' ? modelWatch(models.data) : null;
+  if (modelIssue) {
+    items.push({
+      key: 'modelli',
+      title: modelIssue.title,
+      href: models.kind === 'ok' && models.data.blockedByExpiry > 0 ? '/impostazioni/modelli/forzature?stato=expired' : '/impostazioni/modelli/forzature?stato=active',
+      detail: modelIssue.detail,
+      tone: modelIssue.tone,
+      meta: [<span key="mdl"><SparkIcon size={13} /> {modelIssue.meta}</span>],
     });
   }
   const failed = [approvals, ledger, mail, drafts].every((result) => result.kind !== 'ok');

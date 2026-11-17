@@ -349,6 +349,10 @@ export const AUDIT_KIND: Record<AuditKind, string> = {
   approval_consumed: 'Consenso usato',
   approval_expired: 'Consenso scaduto',
   approval_requeued: 'Esecuzione rilanciata',
+  model_catalog_changed: 'Catalogo dei modelli modificato',
+  model_assignment_changed: 'Modello di un agente cambiato',
+  model_override_created: 'Forzatura della classe dei dati',
+  model_override_revoked: 'Forzatura revocata',
 };
 
 export const ACTOR_KIND: Record<'owner' | 'agent' | 'system', string> = {

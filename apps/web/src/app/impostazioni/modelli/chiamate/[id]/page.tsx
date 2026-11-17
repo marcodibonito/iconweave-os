@@ -1,0 +1,97 @@
+import type { ListResponse, ModelCallResponse, ModelTaskResponse } from '@iconweave/contracts';
+import Link from 'next/link';
+import { notFound } from 'next/navigation';
+import { CallStatusPill, ModelsNav } from '../../../../../components/models';
+import { Card, DataList, Notice, Pill } from '../../../../../components/ui';
+import { apiGet } from '../../../../../lib/api-data';
+import { formatDateTime } from '../../../../../lib/format';
+import { agentText, CALL_STATUS, dataClassText, denyText, regionText, ROUTE_TEXT } from '../../../../../lib/model-labels';
+import { requireOwner } from '../../../../../lib/session';
+import { ServiceUnavailable } from '../../../../service-unavailable';
+import { SettingsFrame } from '../../../settings-frame';
+
+export const dynamic = 'force-dynamic';
+export const metadata = { title: 'Chiamata a un modello · Impostazioni · Iconweave OS' };
+
+const BACK = { href: '/impostazioni/modelli/chiamate', label: 'Registro delle chiamate' };
+const number = (value: number) => new Intl.NumberFormat('it-IT', { useGrouping: 'always' }).format(value);
+
+export default async function ModelCallPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const href = `/impostazioni/modelli/chiamate/${encodeURIComponent(id)}`;
+  const owner = await requireOwner();
+  if (!owner) return <ServiceUnavailable retryHref={href} />;
+  const [result, tasks] = await Promise.all([
+    apiGet<ModelCallResponse>(`/models/calls/${encodeURIComponent(id)}`),
+    apiGet<ListResponse<ModelTaskResponse>>('/models/tasks'),
+  ]);
+  if (result.kind === 'not-found') notFound();
+  if (result.kind === 'unreachable') return <ServiceUnavailable retryHref={href} />;
+  if (result.kind === 'error') {
+    return (
+      <SettingsFrame tab="modelli" title="Chiamata a un modello" back={BACK}>
+        <Notice tone="error">{result.message}</Notice>
+      </SettingsFrame>
+    );
+  }
+  const call = result.data;
+  const task = tasks.kind === 'ok' ? tasks.data.items.find((item) => item.key === call.taskKey) : undefined;
+
+  return (
+    <SettingsFrame
+      tab="modelli"
+      title="Chiamata a un modello"
+      back={BACK}
+      meta={
+        <>
+          <CallStatusPill status={call.status} />
+          {call.forced && <Pill tone="orange">Forzata</Pill>}
+          <span>{formatDateTime(call.startedAt)}</span>
+        </>
+      }
+    >
+      <ModelsNav active="chiamate" />
+      <Notice tone={call.status === 'failed' ? 'error' : 'info'}>{CALL_STATUS[call.status].text}</Notice>
+      <Card title="Chiamata" className="span-12">
+        <DataList
+          items={[
+            { label: 'Agente', value: agentText(call.agentKey) },
+            { label: 'Compito', value: task?.label ?? call.taskKey },
+            { label: 'Dati', value: dataClassText(call.dataClass) },
+            {
+              label: 'Voce',
+              value: call.entry ? <Link href={`/impostazioni/modelli/catalogo/${call.entry.id}`}>{call.entry.label}</Link> : 'Nessuna (negata prima di scegliere una voce)',
+            },
+            { label: 'Strada e modello', value: call.route ? `${ROUTE_TEXT[call.route]}${call.modelId ? ` · ${call.modelId}` : ''}` : '—' },
+            { label: 'Regione dei dati', value: call.entry ? regionText(call.region) : '—' },
+            { label: 'Tentativo', value: call.attempt === null ? '—' : call.attempt === 1 ? 'Primo (voce principale)' : 'Secondo (voce di riserva)' },
+            {
+              label: 'Forzatura',
+              value: call.forced ? (
+                <Link href="/impostazioni/modelli/forzature">Ammessa da una forzatura della classe dei dati</Link>
+              ) : (
+                'No'
+              ),
+            },
+            { label: 'Motivo del rifiuto', value: call.denyCode ? denyText(call.denyCode) : null },
+            { label: "Codice d'errore", value: call.errorCode ? <code className="gov-code">{call.errorCode}</code> : null },
+            { label: 'Rifiuto del modello', value: call.refusalCategory ? <code className="gov-code">{call.refusalCategory}</code> : null },
+            {
+              label: 'Token',
+              value: call.usage
+                ? `${number(call.usage.inputTokens)} in ingresso, ${number(call.usage.outputTokens)} in uscita, ${number(call.usage.cacheReadTokens)} letti dalla cache, ${number(call.usage.cacheWriteTokens)} scritti in cache`
+                : null,
+            },
+            {
+              label: 'Costo stimato',
+              value: call.estimatedCost === null ? null : `${call.estimatedCost.replace('.', ',')} ${call.currency ?? ''} (dai prezzi del catalogo, non la fattura del fornitore)`,
+            },
+            { label: 'Iniziata', value: formatDateTime(call.startedAt) },
+            { label: 'Finita', value: call.finishedAt ? formatDateTime(call.finishedAt) : null },
+            { label: 'Durata', value: call.durationMs === null ? null : `${number(call.durationMs)} ms` },
+          ]}
+        />
+      </Card>
+    </SettingsFrame>
+  );
+}

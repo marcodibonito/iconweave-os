@@ -1,4 +1,4 @@
-import type { EmergencyStopResponse, LedgerSummaryResponse, NotificationConnectionResponse } from '@iconweave/contracts';
+import type { EmergencyStopResponse, LedgerSummaryResponse, ModelSummaryResponse, NotificationConnectionResponse } from '@iconweave/contracts';
 import Link from 'next/link';
 import { ActionForm, FormActions, SubmitButton, TextAreaField } from '../../components/form';
 import { HonestStatus } from '../../components/governance';
@@ -7,6 +7,7 @@ import { Card, DataList, IconTile, Notice, Pill } from '../../components/ui';
 import { apiGet } from '../../lib/api-data';
 import { countLabel, formatDateTime } from '../../lib/format';
 import { getAgents, getEmergencyStop, getPolicy } from '../../lib/governance-data';
+import { modelSummaryText } from '../../lib/model-labels';
 import { requireOwner } from '../../lib/session';
 import { getThemeSettings } from '../../lib/theme-data';
 import { THEME_NAME } from '../../lib/theme-labels';
@@ -22,13 +23,14 @@ const BASE = '/impostazioni';
 export default async function SettingsPage() {
   const owner = await requireOwner();
   if (!owner) return <ServiceUnavailable retryHref={BASE} />;
-  const [stop, policy, agents, ledger, telegram, theme] = await Promise.all([
+  const [stop, policy, agents, ledger, telegram, theme, models] = await Promise.all([
     getEmergencyStop(),
     getPolicy(),
     getAgents(),
     apiGet<LedgerSummaryResponse>('/ledger/summary'),
     apiGet<NotificationConnectionResponse>('/notifications/connection'),
     getThemeSettings(),
+    apiGet<ModelSummaryResponse>('/models/summary'),
   ]);
   if (stop.kind === 'unreachable' || policy.kind === 'unreachable' || agents.kind === 'unreachable') {
     return <ServiceUnavailable retryHref={BASE} />;
@@ -72,6 +74,17 @@ export default async function SettingsPage() {
                 {
                   label: 'Agenti registrati',
                   value: `${agents.data.items.length} (${agents.data.items.filter((agent) => agent.active).length} attivi)`,
+                },
+                {
+                  label: 'Modelli degli agenti',
+                  value:
+                    models.kind !== 'ok' ? (
+                      'Non disponibile'
+                    ) : (
+                      <Link href={models.data.blockedByExpiry > 0 ? '/impostazioni/modelli/forzature?stato=expired' : '/impostazioni/modelli'}>
+                        {modelSummaryText(models.data)}
+                      </Link>
+                    ),
                 },
                 {
                   label: "Tema dell'interfaccia",

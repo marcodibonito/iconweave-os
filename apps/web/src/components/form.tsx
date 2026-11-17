@@ -8,6 +8,7 @@ import {
   createContext,
   type FormEvent,
   type ReactNode,
+  type RefObject,
   useContext,
   useEffect,
   useId,
@@ -241,6 +242,29 @@ export function counterText(value: string, counter: TextCounter): { text: string
   return { text: `${charPart}${linePart}`, over };
 }
 
+/**
+ * Il conteggio segue il campo anche quando il modulo si azzera (`form.reset()` dopo un invio riuscito, che non manda
+ * eventi `input`/`change`): all'evento `reset` del modulo, dopo che i valori sono tornati quelli iniziali, `onReset`
+ * riceve il valore vero del campo (anche se il reset è stato annullato). Restituisce la funzione che smette di ascoltare.
+ */
+export function watchFormReset(field: { readonly form: EventTarget | null; readonly value: string }, onReset: (value: string) => void): () => void {
+  const form = field.form;
+  if (!form) return () => undefined;
+  // l'evento `reset` parte prima che i valori tornino quelli iniziali: si legge il campo subito dopo
+  const listener = () => queueMicrotask(() => onReset(field.value));
+  form.addEventListener('reset', listener);
+  return () => form.removeEventListener('reset', listener);
+}
+
+/** Contatore riallineato al reset del modulo, solo per i campi con il conteggio. */
+function useResetCounter(ref: RefObject<HTMLInputElement | HTMLTextAreaElement | null>, enabled: boolean, setTyped: (value: string) => void) {
+  useEffect(() => {
+    const field = ref.current;
+    if (!enabled || !field) return;
+    return watchFormReset(field, setTyped);
+  }, [ref, enabled, setTyped]);
+}
+
 function Counter({ value, counter, id }: { value: string; counter: TextCounter; id: string }) {
   const { text, over } = counterText(value, counter);
   return (
@@ -342,6 +366,8 @@ interface TextFieldProps extends FieldBase {
 export function TextField({ name, label, hint, required, wide, type = 'text', defaultValue, value, onValueChange, counter, ...rest }: TextFieldProps) {
   const { id, error, hintId, errorId } = useField(name);
   const [typed, setTyped] = useState(defaultValue ?? '');
+  const inputRef = useRef<HTMLInputElement>(null);
+  useResetCounter(inputRef, counter !== undefined && value === undefined, setTyped);
   const control =
     value === undefined
       ? {
@@ -364,6 +390,7 @@ export function TextField({ name, label, hint, required, wide, type = 'text', de
       extra={counter ? <Counter value={value ?? typed} counter={counter} id={counterId} /> : undefined}
     >
       <input
+        ref={inputRef}
         id={id}
         name={name}
         type={type}
@@ -400,6 +427,8 @@ export function TextAreaField({
 }) {
   const { id, error, hintId, errorId } = useField(name);
   const [typed, setTyped] = useState(defaultValue ?? '');
+  const areaRef = useRef<HTMLTextAreaElement>(null);
+  useResetCounter(areaRef, counter !== undefined, setTyped);
   const counterId = `${id}-counter`;
   const described = [describedBy(hint, hintId, error, errorId), counter ? counterId : ''].filter(Boolean).join(' ') || undefined;
   return (
@@ -415,6 +444,7 @@ export function TextAreaField({
       extra={counter ? <Counter value={typed} counter={counter} id={counterId} /> : undefined}
     >
       <textarea
+        ref={areaRef}
         id={id}
         name={name}
         rows={rows}
@@ -445,12 +475,15 @@ export function SelectField({
   defaultValue,
   placeholder,
   extra,
+  onValueChange,
 }: FieldBase & {
   options: readonly Option[];
   defaultValue?: string | null;
   placeholder?: string;
   /** Contenuto sotto l'errore del campo (per esempio i rimandi che lo spiegano). */
   extra?: ReactNode;
+  /** Avvisa della scelta mentre si compila (per esempio per mostrare i campi che ne dipendono); il campo resta libero. */
+  onValueChange?: (value: string) => void;
 }) {
   const { id, error, hintId, errorId } = useField(name);
   return (
@@ -460,6 +493,7 @@ export function SelectField({
         name={name}
         className="ui-input ui-select"
         defaultValue={defaultValue ?? ''}
+        onChange={onValueChange ? (event) => onValueChange(event.currentTarget.value) : undefined}
         aria-required={required || undefined}
         aria-invalid={error ? true : undefined}
         aria-describedby={describedBy(hint, hintId, error, errorId)}

@@ -10,11 +10,15 @@ export interface OwnerSeed {
 
 /**
  * Attori di sistema dei prossimi passi (nessun agente AI reale). Nascono attivi e senza capability: le concede solo il
- * proprietario. Gli stessi li inserisce la migrazione 0005 nelle aziende già esistenti.
+ * proprietario. Gli stessi li inserisce la migrazione 0005 (`cfo`, `cmo`, `notifier`) o la 0020 (`ceo`, `cto`, `rnd`)
+ * nelle aziende già esistenti.
  */
 export const SYSTEM_AGENTS = [
+  { key: 'ceo', name: 'CEO AI (attore di sistema)' },
   { key: 'cfo', name: 'CFO AI (attore di sistema)' },
   { key: 'cmo', name: 'CMO AI (attore di sistema)' },
+  { key: 'cto', name: 'CTO AI (attore di sistema)' },
+  { key: 'rnd', name: 'Ricerca AI (attore di sistema)' },
   { key: 'notifier', name: 'Notifiche di sistema' },
 ] as const;
 

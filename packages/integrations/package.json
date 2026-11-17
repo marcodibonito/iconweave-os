@@ -19,11 +19,14 @@
     "test:db": "vitest run"
   },
   "dependencies": {
+    "@anthropic-ai/bedrock-sdk": "^1.1.2",
+    "@anthropic-ai/sdk": "^1.8.0",
     "@iconweave/contracts": "workspace:*",
     "@iconweave/core": "workspace:*",
     "@iconweave/database": "workspace:*",
     "@iconweave/governor": "workspace:*",
-    "pdfjs-dist": "6.5.438"
+    "pdfjs-dist": "6.5.438",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^26.6.6",

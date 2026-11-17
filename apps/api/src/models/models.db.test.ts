@@ -1,0 +1,685 @@
+import type {
+  AuditEventResponse,
+  ErrorResponse,
+  ListResponse,
+  ModelAssignmentHistoryItem,
+  ModelAssignmentsResponse,
+  ModelAssignmentUpdateResponse,
+  ModelCallResponse,
+  ModelCatalogCreateInput,
+  ModelCatalogEntryResponse,
+  ModelCatalogUpdateResponse,
+  ModelConnectionResponse,
+  ModelOverrideResponse,
+  ModelSummaryResponse,
+  ModelTaskResponse,
+  ModelViolationErrorResponse,
+} from '@iconweave/contracts';
+import { and, declareModelProviderStatus, eq, finishModelCall, recordDeniedModelCall, recordStartedModelCall, schema } from '@iconweave/database';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { type Api, type Harness, missingId, NOW, startHarness } from '../testing/crm-harness.js';
+
+// Un modello per agente via HTTP, su PostgreSQL reale: compiti, catalogo con la regione calcolata e i campi immutabili,
+// assegnazioni a versioni con compare-and-set, violazioni della classe dei dati senza e con forzatura, forzature
+// riusate, superate, revocate, scadute e rinnovate (orologio sostituito), registro delle chiamate, strade configurate,
+// isolamento tra aziende.
+
+let h: Harness;
+let api: Api;
+
+beforeAll(async () => {
+  h = await startHarness();
+  api = h.api;
+});
+
+afterAll(async () => {
+  await h?.close();
+});
+
+const DAY = 86_400_000;
+const at = (days: number) => new Date(Date.parse(NOW) + days * DAY).toISOString();
+
+type Reply<T> = T & ErrorResponse;
+
+const bedrockEu: ModelCatalogCreateInput = {
+  key: 'fable-bedrock-eu',
+  label: 'Fable 5.2 su Bedrock (Francoforte)',
+  route: 'anthropic_bedrock',
+  modelId: 'eu.anthropic.fable-5-2',
+  routeConfig: { awsRegion: 'eu-central-1' },
+  retention: 'zero',
+  dpa: true,
+  inputPricePerMTok: '3',
+  outputPricePerMTok: '15.000000',
+  priceCurrency: 'USD',
+  pricesAsOf: '2026-11-17',
+  capabilities: { structuredOutput: true, maxContextTokens: 200000 },
+};
+const directUs: ModelCatalogCreateInput = {
+  key: 'opus-api',
+  label: 'Opus 5.5 (API diretta)',
+  route: 'anthropic_api',
+  modelId: 'claude-opus-5-5',
+  retention: 'standard',
+  dpa: false,
+  inputPricePerMTok: '5.50',
+  outputPricePerMTok: '25',
+  priceCurrency: 'USD',
+  pricesAsOf: '2026-11-17',
+  capabilities: { structuredOutput: true, maxContextTokens: 1000000 },
+};
+const plainUs: ModelCatalogCreateInput = { ...directUs, key: 'haiku-api', label: 'Haiku (senza uscita strutturata)', modelId: 'claude-haiku-x', capabilities: { structuredOutput: false, maxContextTokens: 200000 } };
+
+const ids: Record<string, string> = {};
+
+const createEntry = (body: unknown, session?: string) =>
+  api<Reply<ModelCatalogEntryResponse>>('/models/catalog', { method: 'POST', body, ...(session ? { session } : {}) });
+const put = (agentKey: string, body: unknown, session?: string) =>
+  api<Reply<ModelAssignmentUpdateResponse> & Partial<ModelViolationErrorResponse>>(`/models/assignments/${agentKey}`, {
+    method: 'PUT',
+    body,
+    ...(session ? { session } : {}),
+  });
+const assignmentsOf = async () => (await api<ModelAssignmentsResponse>('/models/assignments')).body;
+const agentOf = async (key: string) => {
+  const item = (await assignmentsOf()).items.find((i) => i.agent.key === key);
+  if (!item) throw new Error(`agente ${key} assente`);
+  return item;
+};
+const summary = async () => (await api<ModelSummaryResponse>('/models/summary')).body;
+const audits = (kind: string) =>
+  h.db
+    .select()
+    .from(schema.auditEvents)
+    .where(and(eq(schema.auditEvents.organizationId, h.organizationA), eq(schema.auditEvents.kind, kind)));
+const versionsOf = (organizationId: string) =>
+  h.db.select().from(schema.modelAssignments).where(eq(schema.modelAssignments.organizationId, organizationId));
+const overrideRows = () => h.db.select().from(schema.modelDataClassOverrides).where(eq(schema.modelDataClassOverrides.organizationId, h.organizationA));
+
+describe('accesso', () => {
+  const routes: [string, string][] = [
+    ['GET', '/models/tasks'],
+    ['GET', '/models/summary'],
+    ['GET', '/models/connection'],
+    ['GET', '/models/catalog'],
+    ['POST', '/models/catalog'],
+    ['GET', `/models/catalog/${missingId()}`],
+    ['PATCH', `/models/catalog/${missingId()}`],
+    ['GET', '/models/assignments'],
+    ['GET', '/models/assignments/cmo/history'],
+    ['PUT', '/models/assignments/cmo'],
+    ['GET', '/models/overrides'],
+    ['GET', `/models/overrides/${missingId()}`],
+    ['POST', `/models/overrides/${missingId()}/revoke`],
+    ['POST', `/models/overrides/${missingId()}/renew`],
+    ['GET', '/models/calls'],
+    ['GET', `/models/calls/${missingId()}`],
+  ];
+  it.each(routes)('%s %s senza sessione ⇒ 401', async (method, path) => {
+    const reply = await api<ErrorResponse>(path, { method, session: null, ...(method === 'GET' ? {} : { body: {} }) });
+    expect(reply.status).toBe(401);
+  });
+
+  it('nessun DELETE', async () => {
+    expect((await api(`/models/catalog/${missingId()}`, { method: 'DELETE' })).status).toBe(404);
+    expect((await api('/models/assignments/cmo', { method: 'DELETE' })).status).toBe(404);
+  });
+});
+
+describe('compiti e strade', () => {
+  it('i sei compiti con agente, classe, regioni ammesse e bisogni', async () => {
+    const reply = await api<ListResponse<ModelTaskResponse>>('/models/tasks');
+    expect(reply.status).toBe(200);
+    expect(reply.body.items.map((t) => t.key)).toEqual(['ceo.briefing', 'cfo.commentary', 'cmo.drafting', 'cmo.mail_triage', 'cto.coding', 'rnd.research']);
+    expect(reply.body.items.find((t) => t.key === 'cmo.mail_triage')).toEqual({
+      key: 'cmo.mail_triage',
+      agentKey: 'cmo',
+      label: 'Smistamento della posta in arrivo',
+      dataClass: 'personal',
+      allowedRegions: ['local', 'eu'],
+      needs: { structuredOutput: true },
+    });
+  });
+
+  it('strade non dichiarate ⇒ non ancora noto; poi sì/no con la data, per azienda', async () => {
+    expect((await api<ModelConnectionResponse>('/models/connection')).body).toEqual({
+      emergencyStopActive: false,
+      routes: [
+        { route: 'anthropic_api', configured: 'unknown', declaredAt: null },
+        { route: 'anthropic_bedrock', configured: 'unknown', declaredAt: null },
+      ],
+    });
+    await declareModelProviderStatus(h.db, { organizationId: h.organizationA, route: 'anthropic_api', configured: true, now: new Date(NOW) });
+    await declareModelProviderStatus(h.db, { organizationId: h.organizationA, route: 'anthropic_bedrock', configured: false, now: new Date(NOW) });
+    const reply = await api<ModelConnectionResponse>('/models/connection');
+    expect(reply.body.routes).toEqual([
+      { route: 'anthropic_api', configured: 'yes', declaredAt: NOW },
+      { route: 'anthropic_bedrock', configured: 'no', declaredAt: NOW },
+    ]);
+    expect(JSON.stringify(reply.body)).not.toMatch(/key|token|secret/i);
+    const other = await api<ModelConnectionResponse>('/models/connection', { session: h.sessionB });
+    expect(other.body.routes.map((r) => r.configured)).toEqual(['unknown', 'unknown']);
+  });
+});
+
+describe('catalogo', () => {
+  it('crea le voci con la regione calcolata, prezzi come stringhe decimali e audit', async () => {
+    const eu = await createEntry(bedrockEu);
+    expect(eu.status).toBe(201);
+    expect(eu.body).toMatchObject({
+      key: 'fable-bedrock-eu',
+      route: 'anthropic_bedrock',
+      routeConfig: { awsRegion: 'eu-central-1' },
+      region: 'eu',
+      regionProblem: null,
+      inputPricePerMTok: '3.00',
+      outputPricePerMTok: '15.00',
+      capabilities: { structuredOutput: true, maxContextTokens: 200000 },
+      active: true,
+      version: 1,
+      createdBy: h.userA,
+      createdAt: NOW,
+      usedBy: [],
+    });
+    ids.eu = eu.body.id;
+    const us = await createEntry(directUs);
+    expect(us.body).toMatchObject({ region: 'us', routeConfig: {}, inputPricePerMTok: '5.50' });
+    ids.us = us.body.id;
+    const plain = await createEntry(plainUs);
+    ids.plain = plain.body.id;
+    const global = await createEntry({ ...bedrockEu, key: 'fable-bedrock-global', modelId: 'global.anthropic.fable-5-2' });
+    expect(global.body.region).toBe('us');
+    ids.global = global.body.id;
+    const created = await audits('model_catalog_changed');
+    expect(created).toHaveLength(4);
+    expect(created[0]).toMatchObject({ actorKind: 'owner', actorUserId: h.userA });
+    expect(created.map((a) => (a.details as { change: string }).change)).toEqual(['created', 'created', 'created', 'created']);
+  });
+
+  it('chiave doppia ⇒ 409 DUPLICATE su key; configurazione sbagliata ⇒ 400 col campo esatto', async () => {
+    const dup = await createEntry(bedrockEu);
+    expect(dup.status).toBe(409);
+    expect(dup.body).toMatchObject({ code: 'DUPLICATE', field: 'key' });
+    const cases: [unknown, string][] = [
+      [{ ...bedrockEu, key: 'x1', routeConfig: { awsRegion: 'europa' } }, 'routeConfig.awsRegion'],
+      [{ ...bedrockEu, key: 'x2', routeConfig: {} }, 'routeConfig.awsRegion'],
+      [{ ...bedrockEu, key: 'x3', routeConfig: { awsRegion: 'eu-west-1', accessKey: 'AKIA' } }, 'routeConfig.accessKey'],
+      [{ ...directUs, key: 'x4', routeConfig: { awsRegion: 'eu-west-1' } }, 'routeConfig.awsRegion'],
+      [{ ...directUs, key: 'x5', inputPricePerMTok: 3 }, 'inputPricePerMTok'],
+      [{ ...directUs, key: 'x6', apiKey: 'sk-segreto' }, 'apiKey'],
+    ];
+    for (const [body, field] of cases) {
+      const reply = await createEntry(body);
+      expect(reply.status, field).toBe(400);
+      expect(reply.body, field).toMatchObject({ code: 'REQUEST_INVALID', field });
+    }
+    const rows = await h.db.select().from(schema.modelCatalogEntries).where(eq(schema.modelCatalogEntries.organizationId, h.organizationA));
+    expect(rows).toHaveLength(4);
+  });
+
+  it('elenco a pagine con filtro active; altra azienda o id non valido ⇒ 404', async () => {
+    const all = await api<ListResponse<ModelCatalogEntryResponse>>('/models/catalog?limit=2');
+    expect(all.body).toMatchObject({ total: 4, limit: 2, offset: 0 });
+    expect(all.body.items).toHaveLength(2);
+    expect((await api<ListResponse<ModelCatalogEntryResponse>>('/models/catalog?active=false')).body.total).toBe(0);
+    expect((await api<ErrorResponse>('/models/catalog?active=forse')).body).toMatchObject({ code: 'REQUEST_INVALID', field: 'active' });
+    expect((await api<ErrorResponse>('/models/catalog?limit=1001')).body).toMatchObject({ code: 'REQUEST_INVALID', field: 'limit' });
+    expect((await api<ListResponse<ModelCatalogEntryResponse>>('/models/catalog', { session: h.sessionB })).body.total).toBe(0);
+    expect((await api(`/models/catalog/${ids.eu}`, { session: h.sessionB })).status).toBe(404);
+    expect((await api('/models/catalog/non-un-id')).status).toBe(404);
+    expect((await api<ModelCatalogEntryResponse>(`/models/catalog/${ids.eu}`)).body.region).toBe('eu');
+  });
+
+  it('modifica: campi immutabili ⇒ 400 «crea una voce nuova»; versione sbagliata ⇒ 409; poi versione 2 e audit', async () => {
+    for (const [field, value] of [
+      ['key', 'altra'],
+      ['route', 'anthropic_api'],
+      ['modelId', 'anthropic.altro'],
+      ['routeConfig', { awsRegion: 'us-east-1' }],
+    ] as const) {
+      const reply = await api<ErrorResponse>(`/models/catalog/${ids.eu}`, { method: 'PATCH', body: { expectedVersion: 1, [field]: value } });
+      expect(reply.status, field).toBe(400);
+      expect(reply.body, field).toMatchObject({ code: 'REQUEST_INVALID', field });
+      expect(reply.body.message, field).toMatch(/crea una voce nuova/);
+    }
+    const stale = await api<ErrorResponse>(`/models/catalog/${ids.eu}`, { method: 'PATCH', body: { expectedVersion: 2, label: 'X' } });
+    expect(stale.status).toBe(409);
+    expect(stale.body).toMatchObject({ code: 'MODEL_CATALOG_VERSION_CONFLICT', field: 'expectedVersion' });
+    const ok = await api<ModelCatalogUpdateResponse>(`/models/catalog/${ids.eu}`, {
+      method: 'PATCH',
+      body: { expectedVersion: 1, inputPricePerMTok: '3.30', pricesAsOf: '2026-11-18', label: 'Fable 5.2 UE' },
+    });
+    expect(ok.status).toBe(200);
+    expect(ok.body).toMatchObject({ version: 2, inputPricePerMTok: '3.30', pricesAsOf: '2026-11-18', label: 'Fable 5.2 UE', region: 'eu', deactivatedInUseBy: [] });
+    const updated = (await audits('model_catalog_changed')).filter((a) => (a.details as { change: string }).change === 'updated');
+    expect(updated).toHaveLength(1);
+    expect(updated[0]?.details).toMatchObject({ entryId: ids.eu, version: 2, fields: ['inputPricePerMtok', 'label', 'pricesAsOf'] });
+    expect((await api(`/models/catalog/${ids.eu}`, { method: 'PATCH', session: h.sessionB, body: { expectedVersion: 2, label: 'B' } })).status).toBe(404);
+  });
+});
+
+describe('assegnazioni', () => {
+  it('all\'inizio nessun agente ha un modello: versione 0, chiamate negate MODEL_NOT_ASSIGNED', async () => {
+    const state = await assignmentsOf();
+    expect(state.items.map((i) => i.agent.key)).toEqual(['ceo', 'cfo', 'cmo', 'cto', 'rnd']);
+    expect(state.items.every((i) => i.current === null && i.version === 0)).toBe(true);
+    const cmo = state.items.find((i) => i.agent.key === 'cmo');
+    expect(cmo?.tasks.map((t) => [t.taskKey, t.candidates.length, t.decision])).toEqual([
+      ['cmo.drafting', 0, { allowed: false, denyCode: 'MODEL_NOT_ASSIGNED' }],
+      ['cmo.mail_triage', 0, { allowed: false, denyCode: 'MODEL_NOT_ASSIGNED' }],
+    ]);
+    expect(await summary()).toEqual({
+      emergencyStopActive: false,
+      forcedActive: 0,
+      expiringSoon: 0,
+      blockedByExpiry: 0,
+      deniedByDataClass: 0,
+      agentsWithoutModel: 5,
+    });
+  });
+
+  it('voce ammessa dalla classe ⇒ versione 1, compiti ammessi, voce usata nel catalogo', async () => {
+    const reply = await put('cfo', { primaryEntryId: ids.eu, fallbackEntryId: null, effort: 'high', expectedVersion: 0 });
+    expect(reply.status).toBe(200);
+    expect(reply.body.createdOverrides).toEqual([]);
+    expect(reply.body.assignment).toMatchObject({
+      agent: { key: 'cfo', active: true },
+      version: 1,
+      current: { version: 1, primary: { id: ids.eu, region: 'eu' }, fallback: null, effort: 'high', createdBy: h.userA, createdAt: NOW },
+    });
+    expect(reply.body.assignment.tasks[0]).toMatchObject({
+      taskKey: 'cfo.commentary',
+      candidates: [{ role: 'primary', entryId: ids.eu, region: 'eu', status: 'allowed', denyCode: null, override: null }],
+      decision: { allowed: true, denyCode: null },
+    });
+    expect((await api<ModelCatalogEntryResponse>(`/models/catalog/${ids.eu}`)).body.usedBy).toEqual([{ agentKey: 'cfo', role: 'primary' }]);
+    expect(await audits('model_assignment_changed')).toHaveLength(1);
+  });
+
+  it('agente senza compiti, inesistente o di altra forma ⇒ 404', async () => {
+    for (const key of ['notifier', 'xyz', '__proto__']) {
+      expect((await put(key, { primaryEntryId: ids.eu, fallbackEntryId: null, effort: 'low', expectedVersion: 0 })).status, key).toBe(404);
+      expect((await api(`/models/assignments/${key}/history`)).status, key).toBe(404);
+    }
+  });
+
+  it('versione sbagliata ⇒ 409 col campo; voci inesistenti, d\'altra azienda, uguali o senza capacità ⇒ 422 col campo', async () => {
+    const base = { primaryEntryId: ids.eu, fallbackEntryId: null, effort: 'high' };
+    for (const expectedVersion of [0, 2, 9]) {
+      const reply = await put('cfo', { ...base, expectedVersion });
+      expect(reply.status, String(expectedVersion)).toBe(409);
+      expect(reply.body).toMatchObject({ code: 'MODEL_ASSIGNMENT_VERSION_CONFLICT', field: 'expectedVersion' });
+    }
+    const missing = await put('cmo', { ...base, primaryEntryId: missingId(), expectedVersion: 0 });
+    expect(missing.status).toBe(422);
+    expect(missing.body).toMatchObject({ code: 'REFERENCE_INVALID', field: 'primaryEntryId' });
+    const otherOrg = await put('cmo', { ...base, expectedVersion: 0 }, h.sessionB);
+    expect(otherOrg.status).toBe(422);
+    expect(otherOrg.body).toMatchObject({ code: 'REFERENCE_INVALID', field: 'primaryEntryId' });
+    const same = await put('cmo', { ...base, fallbackEntryId: ids.eu, expectedVersion: 0 });
+    expect(same.status).toBe(422);
+    expect(same.body).toMatchObject({ code: 'DATA_INVALID', field: 'fallbackEntryId' });
+    const capability = await put('cmo', { ...base, fallbackEntryId: ids.plain, expectedVersion: 0 });
+    expect(capability.status).toBe(422);
+    expect(capability.body).toMatchObject({ code: 'MODEL_CAPABILITY_MISSING', field: 'fallbackEntryId' });
+    expect(capability.body.message).toMatch(/Smistamento della posta/);
+    const body400 = await put('cmo', { ...base, effort: 'ultra', expectedVersion: 0 });
+    expect(body400.status).toBe(400);
+    expect(body400.body).toMatchObject({ code: 'REQUEST_INVALID', field: 'effort' });
+    expect((await versionsOf(h.organizationA)).length).toBe(1);
+    expect((await versionsOf(h.organizationB)).length).toBe(0);
+  });
+
+  it('violazione della classe senza forza ⇒ 409 con l\'elenco e nulla scritto', async () => {
+    const reply = await put('cmo', { primaryEntryId: ids.us, fallbackEntryId: null, effort: 'medium', expectedVersion: 0 });
+    expect(reply.status).toBe(409);
+    expect(reply.body.code).toBe('MODEL_DATA_CLASS_VIOLATION');
+    expect(reply.body.violations).toEqual([
+      { taskKey: 'cmo.drafting', taskLabel: 'Bozze di offerte ed email', dataClass: 'personal', entryId: ids.us, entryKey: 'opus-api', entryLabel: 'Opus 5.5 (API diretta)', region: 'us', role: 'primary' },
+      { taskKey: 'cmo.mail_triage', taskLabel: 'Smistamento della posta in arrivo', dataClass: 'personal', entryId: ids.us, entryKey: 'opus-api', entryLabel: 'Opus 5.5 (API diretta)', region: 'us', role: 'primary' },
+    ]);
+    expect((await versionsOf(h.organizationA)).length).toBe(1);
+    expect(await overrideRows()).toHaveLength(0);
+  });
+
+  it('forza con un elenco diverso ⇒ 409 MODEL_FORCE_MISMATCH con l\'elenco calcolato; forza senza violazioni ⇒ 400', async () => {
+    const partial = await put('cmo', {
+      primaryEntryId: ids.us,
+      fallbackEntryId: null,
+      effort: 'medium',
+      expectedVersion: 0,
+      force: { reason: 'Solo una', violations: [{ taskKey: 'cmo.drafting', entryId: ids.us, role: 'primary' }] },
+    });
+    expect(partial.status).toBe(409);
+    expect(partial.body).toMatchObject({ code: 'MODEL_FORCE_MISMATCH', field: 'force.violations' });
+    expect(partial.body.violations).toHaveLength(2);
+    const extra = await put('cmo', {
+      primaryEntryId: ids.us,
+      fallbackEntryId: null,
+      effort: 'medium',
+      expectedVersion: 0,
+      force: {
+        reason: 'Una di troppo',
+        violations: [
+          { taskKey: 'cmo.drafting', entryId: ids.us, role: 'primary' },
+          { taskKey: 'cmo.mail_triage', entryId: ids.us, role: 'primary' },
+          { taskKey: 'cmo.mail_triage', entryId: ids.us, role: 'fallback' },
+        ],
+      },
+    });
+    expect(extra.body.code).toBe('MODEL_FORCE_MISMATCH');
+    const needless = await put('cfo', {
+      primaryEntryId: ids.eu,
+      fallbackEntryId: null,
+      effort: 'high',
+      expectedVersion: 1,
+      force: { reason: 'Niente', violations: [{ taskKey: 'cfo.commentary', entryId: ids.eu, role: 'primary' }] },
+    });
+    expect(needless.status).toBe(400);
+    expect(needless.body).toMatchObject({ code: 'MODEL_FORCE_NOT_NEEDED', field: 'force' });
+    const emptyReason = await put('cmo', {
+      primaryEntryId: ids.us,
+      fallbackEntryId: null,
+      effort: 'medium',
+      expectedVersion: 0,
+      force: { reason: '  ', violations: [{ taskKey: 'cmo.drafting', entryId: ids.us, role: 'primary' }] },
+    });
+    expect(emptyReason.status).toBe(400);
+    expect(emptyReason.body).toMatchObject({ code: 'REQUEST_INVALID', field: 'force.reason' });
+    expect((await versionsOf(h.organizationA)).length).toBe(1);
+    expect(await overrideRows()).toHaveLength(0);
+  });
+
+  it('forza corretta ⇒ versione, due forzature di 30 giorni e audit nella stessa risposta', async () => {
+    const reply = await put('cmo', {
+      primaryEntryId: ids.us,
+      fallbackEntryId: null,
+      effort: 'medium',
+      expectedVersion: 0,
+      force: {
+        reason: 'Prova di qualità con dati finti, per un mese',
+        violations: [
+          { taskKey: 'cmo.mail_triage', entryId: ids.us, role: 'primary' },
+          { taskKey: 'cmo.drafting', entryId: ids.us, role: 'primary' },
+        ],
+      },
+    });
+    expect(reply.status).toBe(200);
+    expect(reply.body.createdOverrides).toHaveLength(2);
+    expect(reply.body.reusedOverrides).toEqual([]);
+    const tasks = reply.body.assignment.tasks;
+    expect(tasks.map((t) => [t.taskKey, t.candidates[0]?.status, t.decision.allowed])).toEqual([
+      ['cmo.drafting', 'forced', true],
+      ['cmo.mail_triage', 'forced', true],
+    ]);
+    expect(tasks[0]?.candidates[0]?.override).toMatchObject({ reason: 'Prova di qualità con dati finti, per un mese', createdAt: NOW, expiresAt: at(30), status: 'active' });
+    const rows = await overrideRows();
+    expect(rows).toHaveLength(2);
+    expect(rows.every((r) => r.assignmentId === reply.body.assignment.current?.id)).toBe(true);
+    const created = await audits('model_override_created');
+    expect(created).toHaveLength(2);
+    expect(created.every((a) => a.reason === 'Prova di qualità con dati finti, per un mese' && a.agentKey === 'cmo')).toBe(true);
+    const changed = (await audits('model_assignment_changed')).find((a) => a.agentKey === 'cmo');
+    expect(changed?.details).toMatchObject({ version: 1, previousVersion: 0, createdOverrides: reply.body.createdOverrides });
+    expect(await summary()).toMatchObject({ forcedActive: 2, deniedByDataClass: 0, agentsWithoutModel: 3 });
+    ids.overrideDrafting = rows.find((r) => r.taskKey === 'cmo.drafting')?.id ?? '';
+    ids.overrideTriage = rows.find((r) => r.taskKey === 'cmo.mail_triage')?.id ?? '';
+  });
+
+  it('stessa terna ancora valida ⇒ forzatura riusata, non duplicata', async () => {
+    const reply = await put('cmo', {
+      primaryEntryId: ids.us,
+      fallbackEntryId: null,
+      effort: 'high',
+      expectedVersion: 1,
+      force: {
+        reason: 'Cambio solo il livello',
+        violations: [
+          { taskKey: 'cmo.drafting', entryId: ids.us, role: 'primary' },
+          { taskKey: 'cmo.mail_triage', entryId: ids.us, role: 'primary' },
+        ],
+      },
+    });
+    expect(reply.status).toBe(200);
+    expect(reply.body.createdOverrides).toEqual([]);
+    expect(reply.body.reusedOverrides.sort()).toEqual([ids.overrideDrafting, ids.overrideTriage].sort());
+    expect(reply.body.assignment.version).toBe(2);
+    expect(await overrideRows()).toHaveLength(2);
+  });
+
+  it('riserva forzata separatamente: la principale resta ammessa', async () => {
+    const reply = await put('ceo', {
+      primaryEntryId: ids.eu,
+      fallbackEntryId: ids.global,
+      effort: 'max',
+      expectedVersion: 0,
+      force: { reason: 'Riserva globale solo se Francoforte non risponde', violations: [{ taskKey: 'ceo.briefing', entryId: ids.global, role: 'fallback' }] },
+    });
+    expect(reply.status).toBe(200);
+    expect(reply.body.createdOverrides).toHaveLength(1);
+    const task = reply.body.assignment.tasks[0];
+    expect(task?.candidates.map((c) => [c.role, c.status, c.region])).toEqual([
+      ['primary', 'allowed', 'eu'],
+      ['fallback', 'forced', 'us'],
+    ]);
+    ids.overrideCeo = reply.body.createdOverrides[0] ?? '';
+  });
+
+  it('due PUT concorrenti con la stessa versione: uno solo vince', async () => {
+    const body = { primaryEntryId: ids.us, fallbackEntryId: null, effort: 'low', expectedVersion: 0 };
+    const replies = await Promise.all([put('cto', body), put('cto', { ...body, effort: 'high' })]);
+    expect(replies.map((r) => r.status).sort()).toEqual([200, 409]);
+    expect(replies.find((r) => r.status === 409)?.body.code).toBe('MODEL_ASSIGNMENT_VERSION_CONFLICT');
+    const cto = (await versionsOf(h.organizationA)).filter((r) => r.version === 1 && r.primaryEntryId === ids.us && r.fallbackEntryId === null);
+    expect(cto.length).toBeGreaterThanOrEqual(1);
+    expect((await agentOf('cto')).version).toBe(1);
+  });
+
+  it('storia a versioni, dalla più recente, con le forzature nate con ciascuna', async () => {
+    const reply = await api<ListResponse<ModelAssignmentHistoryItem>>('/models/assignments/cmo/history');
+    expect(reply.status).toBe(200);
+    expect(reply.body.total).toBe(2);
+    expect(reply.body.items.map((i) => [i.version, i.effort, i.overrides.length])).toEqual([
+      [2, 'high', 0],
+      [1, 'medium', 2],
+    ]);
+    expect(reply.body.items[1]?.overrides.map((o) => o.taskKey)).toEqual(['cmo.drafting', 'cmo.mail_triage']);
+    const page = await api<ListResponse<ModelAssignmentHistoryItem>>('/models/assignments/cmo/history?limit=1&offset=1');
+    expect(page.body.items.map((i) => i.version)).toEqual([1]);
+    expect((await api<ListResponse<ModelAssignmentHistoryItem>>('/models/assignments/cmo/history', { session: h.sessionB })).body.total).toBe(0);
+  });
+});
+
+describe('forzature', () => {
+  it('elenco con stato e filtri; altra azienda o id non valido ⇒ 404', async () => {
+    const all = await api<ListResponse<ModelOverrideResponse>>('/models/overrides');
+    expect(all.body.total).toBe(3);
+    expect(all.body.items.every((o) => o.status === 'active')).toBe(true);
+    const detail = await api<ModelOverrideResponse>(`/models/overrides/${ids.overrideDrafting}`);
+    expect(detail.body).toMatchObject({
+      agentKey: 'cmo',
+      taskKey: 'cmo.drafting',
+      taskLabel: 'Bozze di offerte ed email',
+      dataClass: 'personal',
+      entry: { id: ids.us, region: 'us' },
+      assignmentVersion: 1,
+      status: 'active',
+      renewal: { allowed: false, blockedBy: 'TOO_EARLY' },
+    });
+    expect((await api<ListResponse<ModelOverrideResponse>>('/models/overrides?agentKey=ceo')).body.total).toBe(1);
+    expect((await api<ErrorResponse>('/models/overrides?status=altro')).body).toMatchObject({ code: 'REQUEST_INVALID', field: 'status' });
+    expect((await api<ListResponse<ModelOverrideResponse>>('/models/overrides', { session: h.sessionB })).body.total).toBe(0);
+    expect((await api(`/models/overrides/${ids.overrideDrafting}`, { session: h.sessionB })).status).toBe(404);
+    expect((await api('/models/overrides/123')).status).toBe(404);
+    expect((await api(`/models/overrides/${ids.overrideDrafting}/revoke`, { method: 'POST', body: {}, session: h.sessionB })).status).toBe(404);
+  });
+
+  it('cambiando voce le forzature su quella vecchia diventano superate e smettono di valere', async () => {
+    const reply = await put('cmo', { primaryEntryId: ids.eu, fallbackEntryId: null, effort: 'high', expectedVersion: 2 });
+    expect(reply.status).toBe(200);
+    expect(reply.body.assignment.tasks.every((t) => t.candidates[0]?.status === 'allowed')).toBe(true);
+    const superseded = await api<ListResponse<ModelOverrideResponse>>('/models/overrides?status=superseded');
+    expect(superseded.body.items.map((o) => o.id).sort()).toEqual([ids.overrideDrafting, ids.overrideTriage].sort());
+    expect(superseded.body.items[0]?.renewal).toEqual({ allowed: false, blockedBy: 'NOT_IN_ASSIGNMENT' });
+    expect((await api<ListResponse<ModelOverrideResponse>>('/models/overrides?status=active')).body.total).toBe(1);
+    expect(await summary()).toMatchObject({ forcedActive: 1 });
+    const renew = await api<ErrorResponse & { blockedBy?: string }>(`/models/overrides/${ids.overrideDrafting}/renew`, { body: { reason: 'Ancora' } });
+    expect(renew.status).toBe(409);
+    expect(renew.body).toMatchObject({ code: 'MODEL_OVERRIDE_NOT_RENEWABLE', blockedBy: 'NOT_IN_ASSIGNMENT' });
+  });
+
+  it('revoca una volta sola, con audit; poi non si rinnova', async () => {
+    const first = await api<ModelOverrideResponse>(`/models/overrides/${ids.overrideTriage}/revoke`, { body: { note: 'Non serve più' } });
+    expect(first.status).toBe(200);
+    expect(first.body).toMatchObject({ status: 'revoked', revokedBy: h.userA, revokeNote: 'Non serve più', revokedAt: NOW, renewal: { allowed: false, blockedBy: 'REVOKED' } });
+    const again = await api<ErrorResponse>(`/models/overrides/${ids.overrideTriage}/revoke`, { body: {} });
+    expect(again.status).toBe(409);
+    expect(again.body.code).toBe('MODEL_OVERRIDE_ALREADY_REVOKED');
+    const long = await api<ErrorResponse>(`/models/overrides/${ids.overrideDrafting}/revoke`, { body: { note: 'x'.repeat(501) } });
+    expect(long.body).toMatchObject({ code: 'REQUEST_INVALID', field: 'note' });
+    const revoked = await audits('model_override_revoked');
+    expect(revoked).toHaveLength(1);
+    expect(revoked[0]).toMatchObject({ agentKey: 'cmo', reason: 'Non serve più' });
+    expect((await api<ListResponse<ModelOverrideResponse>>('/models/overrides?status=revoked')).body.total).toBe(1);
+    const renew = await api<ErrorResponse & { blockedBy?: string }>(`/models/overrides/${ids.overrideTriage}/renew`, { body: { reason: 'Ancora' } });
+    expect(renew.body).toMatchObject({ code: 'MODEL_OVERRIDE_NOT_RENEWABLE', blockedBy: 'REVOKED' });
+  });
+
+  it('i quattro tipi d\'audit dei modelli si leggono e si filtrano da GET /audit-events', async () => {
+    for (const kind of ['model_catalog_changed', 'model_assignment_changed', 'model_override_created', 'model_override_revoked']) {
+      const reply = await api<ListResponse<AuditEventResponse>>(`/audit-events?kind=${kind}`);
+      expect(reply.status, kind).toBe(200);
+      expect(reply.body.total, kind).toBeGreaterThan(0);
+      expect(reply.body.items.every((event) => event.kind === kind && event.actorKind === 'owner'), kind).toBe(true);
+    }
+    const all = await api<ListResponse<AuditEventResponse>>('/audit-events?limit=1000');
+    expect(all.body.items.some((event) => event.kind === 'model_override_revoked')).toBe(true);
+  });
+
+  it('attiva e lontana dalla scadenza ⇒ rinnovo rifiutato TOO_EARLY', async () => {
+    const renew = await api<ErrorResponse & { blockedBy?: string }>(`/models/overrides/${ids.overrideCeo}/renew`, { body: { reason: 'Presto' } });
+    expect(renew.status).toBe(409);
+    expect(renew.body).toMatchObject({ code: 'MODEL_OVERRIDE_NOT_RENEWABLE', blockedBy: 'TOO_EARLY' });
+    expect((await api<ErrorResponse>(`/models/overrides/${ids.overrideCeo}/renew`, { body: { reason: '' } })).body).toMatchObject({ field: 'reason' });
+  });
+
+  it('negli ultimi 7 giorni conta come in scadenza; dopo 30 giorni scade da sola e blocca la riserva', async () => {
+    await h.setNow(at(24));
+    expect(await summary()).toMatchObject({ forcedActive: 1, expiringSoon: 1, blockedByExpiry: 0 });
+    expect((await api<ModelOverrideResponse>(`/models/overrides/${ids.overrideCeo}`)).body.renewal).toEqual({ allowed: true, blockedBy: null });
+
+    await h.setNow(at(30));
+    const ceo = await agentOf('ceo');
+    const fallback = ceo.tasks[0]?.candidates.find((c) => c.role === 'fallback');
+    expect(fallback).toMatchObject({ status: 'denied', denyCode: 'MODEL_DATA_CLASS_DENIED', expiredOverride: { id: ids.overrideCeo, status: 'expired' } });
+    expect(ceo.tasks[0]?.decision).toEqual({ allowed: true, denyCode: null });
+    expect(await summary()).toMatchObject({ forcedActive: 0, blockedByExpiry: 1, deniedByDataClass: 1 });
+    expect((await assignmentsOf()).blockedByExpiry).toBe(1);
+    // la scadenza viene prima di «superata»: anche quella di cmo.drafting (voce non più assegnata) ora è scaduta
+    expect((await api<ListResponse<ModelOverrideResponse>>('/models/overrides?status=expired')).body.items.map((o) => o.id).sort()).toEqual(
+      [ids.overrideCeo, ids.overrideDrafting].sort(),
+    );
+    expect((await api<ListResponse<ModelOverrideResponse>>('/models/overrides?status=superseded')).body.total).toBe(0);
+  });
+
+  it('rinnovo di una scaduta ⇒ forzatura nuova di 30 giorni con il motivo nuovo; poi NEWER_OVERRIDE', async () => {
+    const renew = await api<ModelOverrideResponse>(`/models/overrides/${ids.overrideCeo}/renew`, { body: { reason: 'Serve un altro mese' } });
+    expect(renew.status).toBe(201);
+    expect(renew.body).toMatchObject({ reason: 'Serve un altro mese', status: 'active', createdAt: at(30), expiresAt: at(60), taskKey: 'ceo.briefing', entry: { id: ids.global } });
+    expect(renew.body.id).not.toBe(ids.overrideCeo);
+    const created = (await audits('model_override_created')).find((a) => (a.details as { overrideId: string }).overrideId === renew.body.id);
+    expect(created).toMatchObject({ reason: 'Serve un altro mese', details: { renewedFrom: ids.overrideCeo } });
+    expect((await agentOf('ceo')).tasks[0]?.candidates.find((c) => c.role === 'fallback')?.status).toBe('forced');
+    expect(await summary()).toMatchObject({ forcedActive: 1, blockedByExpiry: 0 });
+    const twice = await api<ErrorResponse & { blockedBy?: string }>(`/models/overrides/${ids.overrideCeo}/renew`, { body: { reason: 'Di nuovo' } });
+    expect(twice.body).toMatchObject({ code: 'MODEL_OVERRIDE_NOT_RENEWABLE', blockedBy: 'NEWER_OVERRIDE' });
+    // revoca ammessa anche dopo la scadenza
+    const late = await api<ModelOverrideResponse>(`/models/overrides/${ids.overrideCeo}/revoke`, { body: {} });
+    expect(late.body).toMatchObject({ status: 'revoked', revokeNote: null });
+    await h.resetNow();
+  });
+});
+
+describe('arresto di emergenza e voce disattivata', () => {
+  it('le modifiche restano ammesse; le risposte di stato lo indicano', async () => {
+    expect((await api('/company/emergency-stop', { body: { reason: 'Prova' } })).status).toBe(200);
+    const state = await assignmentsOf();
+    expect(state.emergencyStopActive).toBe(true);
+    expect(state.items.find((i) => i.agent.key === 'cfo')?.tasks[0]?.decision).toEqual({ allowed: false, denyCode: 'EMERGENCY_STOP' });
+    expect((await api<ModelConnectionResponse>('/models/connection')).body.emergencyStopActive).toBe(true);
+    const reply = await put('rnd', { primaryEntryId: ids.us, fallbackEntryId: null, effort: 'low', expectedVersion: 0 });
+    expect(reply.status).toBe(200);
+    expect((await api('/company/emergency-stop/resume', { body: { reason: 'Fine prova' } })).status).toBe(200);
+  });
+
+  it('disattivare una voce usata è ammesso e la risposta dice per chi; poi le chiamate sono negate MODEL_INACTIVE', async () => {
+    const entry = (await api<ModelCatalogEntryResponse>(`/models/catalog/${ids.eu}`)).body;
+    expect(entry.usedBy.map((u) => u.agentKey)).toEqual(['ceo', 'cfo', 'cmo']);
+    const reply = await api<ModelCatalogUpdateResponse>(`/models/catalog/${ids.eu}`, { method: 'PATCH', body: { expectedVersion: entry.version, active: false } });
+    expect(reply.status).toBe(200);
+    expect(reply.body).toMatchObject({ active: false, deactivatedInUseBy: ['ceo', 'cfo', 'cmo'] });
+    const cfo = await agentOf('cfo');
+    expect(cfo.tasks[0]?.candidates[0]).toMatchObject({ status: 'denied', denyCode: 'MODEL_INACTIVE' });
+    expect(cfo.tasks[0]?.decision).toEqual({ allowed: false, denyCode: 'MODEL_INACTIVE' });
+    const inactive = await put('cfo', { primaryEntryId: ids.eu, fallbackEntryId: null, effort: 'high', expectedVersion: 1 });
+    expect(inactive.status).toBe(422);
+    expect(inactive.body).toMatchObject({ code: 'MODEL_INACTIVE', field: 'primaryEntryId' });
+    expect((await api<ListResponse<ModelCatalogEntryResponse>>('/models/catalog?active=false')).body.items.map((e) => e.id)).toEqual([ids.eu]);
+  });
+});
+
+describe('registro delle chiamate', () => {
+  it('elenco dal più recente con filtri, scheda, nessun testo; altra azienda ⇒ 404', async () => {
+    const [agent] = await h.db
+      .select()
+      .from(schema.agents)
+      .where(and(eq(schema.agents.organizationId, h.organizationA), eq(schema.agents.key, 'cmo')));
+    const [assignment] = (await versionsOf(h.organizationA)).filter((r) => r.agentId === agent?.id && r.version === 1);
+    if (!agent || !assignment) throw new Error('dati mancanti');
+    const denied = await recordDeniedModelCall(h.db, { organizationId: h.organizationA, agentKey: 'cmo', taskKey: 'cmo.drafting', denyCode: 'MODEL_DATA_CLASS_DENIED', now: new Date(at(1)) });
+    const target = {
+      agentId: agent.id,
+      dataClass: 'personal' as const,
+      assignmentId: assignment.id,
+      entryId: ids.us as string,
+      route: 'anthropic_api' as const,
+      modelId: 'claude-opus-5-5',
+      region: 'us' as const,
+      overrideId: ids.overrideDrafting as string,
+      attempt: 1 as const,
+    };
+    const started = await recordStartedModelCall(h.db, { organizationId: h.organizationA, agentKey: 'cmo', taskKey: 'cmo.drafting', target, now: new Date(at(2)) });
+    await finishModelCall(h.db, {
+      organizationId: h.organizationA,
+      callId: started,
+      startedAt: new Date(at(2)),
+      finishedAt: new Date(Date.parse(at(2)) + 1500),
+      outcome: { status: 'completed', usage: { inputTokens: 1000, outputTokens: 200, cacheReadTokens: 0, cacheWriteTokens: 0, estimatedCost: '0.0105', currency: 'USD' } },
+    });
+
+    const all = await api<ListResponse<ModelCallResponse>>('/models/calls');
+    expect(all.body.items.map((c) => c.id)).toEqual([started, denied]);
+    expect(all.body.items[0]).toMatchObject({
+      status: 'completed',
+      forced: true,
+      overrideId: ids.overrideDrafting,
+      entry: { id: ids.us, key: 'opus-api' },
+      region: 'us',
+      usage: { inputTokens: 1000, outputTokens: 200, cacheReadTokens: 0, cacheWriteTokens: 0 },
+      estimatedCost: '0.0105',
+      currency: 'USD',
+      durationMs: 1500,
+      attempt: 1,
+    });
+    expect(all.body.items[1]).toMatchObject({ status: 'denied', denyCode: 'MODEL_DATA_CLASS_DENIED', entry: null, usage: null, forced: false });
+    expect((await api<ListResponse<ModelCallResponse>>('/models/calls?forced=true')).body.items.map((c) => c.id)).toEqual([started]);
+    expect((await api<ListResponse<ModelCallResponse>>('/models/calls?status=denied')).body.items.map((c) => c.id)).toEqual([denied]);
+    expect((await api<ListResponse<ModelCallResponse>>('/models/calls?agentKey=cfo')).body.total).toBe(0);
+    expect((await api<ListResponse<ModelCallResponse>>('/models/calls?taskKey=cmo.drafting')).body.total).toBe(2);
+    expect((await api<ErrorResponse>('/models/calls?status=altro')).body).toMatchObject({ code: 'REQUEST_INVALID', field: 'status' });
+    expect((await api<ModelCallResponse>(`/models/calls/${started}`)).body.id).toBe(started);
+    expect((await api(`/models/calls/${started}`, { session: h.sessionB })).status).toBe(404);
+    expect((await api('/models/calls/abc')).status).toBe(404);
+    expect((await api<ListResponse<ModelCallResponse>>('/models/calls', { session: h.sessionB })).body.total).toBe(0);
+  });
+});

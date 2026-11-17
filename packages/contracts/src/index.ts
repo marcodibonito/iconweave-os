@@ -20,3 +20,4 @@ export * from './calendar.js';
 export * from './finance.js';
 export * from './notifications.js';
 export * from './theme.js';
+export * from './models.js';

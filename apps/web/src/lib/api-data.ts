@@ -43,7 +43,7 @@ export async function apiGet<T>(path: string): Promise<ApiRead<T>> {
 /** Esito di una scrittura; in caso d'errore anche lo stato HTTP e il codice dell'API, se c'è. */
 export type ApiWrite<T> =
   | { ok: true; data: T }
-  | { ok: false; state: FormState; status?: number; code?: string; ruleCode?: string };
+  | { ok: false; state: FormState; status?: number; code?: string; ruleCode?: string; body?: unknown };
 
 /** Regola del Governor nel corpo d'errore: solo un codice in maiuscolo (nessun testo arriva da qui). */
 function ruleCodeOf(data: unknown): string | undefined {
@@ -76,7 +76,14 @@ export async function apiSend<T>(
     typeof data === 'object' && data !== null && 'code' in data && typeof data.code === 'string' ? data.code : undefined;
   const state = fromApiError(response.status, data, options);
   const ruleCode = ruleCodeOf(data);
-  const failure: { ok: false; state: FormState; status: number; code?: string; ruleCode?: string } = { ok: false, state, status: response.status };
+  // Il corpo resta a disposizione della Server Action che deve leggerne una parte in più (per esempio l'elenco delle
+  // violazioni della classe dei dati): non va mai restituito al browser così com'è.
+  const failure: { ok: false; state: FormState; status: number; code?: string; ruleCode?: string; body?: unknown } = {
+    ok: false,
+    state,
+    status: response.status,
+    body: data,
+  };
   if (code !== undefined) failure.code = code;
   if (ruleCode !== undefined) failure.ruleCode = ruleCode;
   return failure;

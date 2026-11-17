@@ -1,0 +1,433 @@
+import { OVERRIDE_TTL_MS } from '@iconweave/core';
+import { and, eq, schema, sql } from '@iconweave/database';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { z } from 'zod';
+import { GovernanceError, type ModelRequest, ModelGateway, setEmergencyStop } from '../src/index.js';
+import { FakeLLMProvider } from '../src/testing/index.js';
+import { type Bench, startBench } from './setup.js';
+
+// Porta d'ingresso delle chiamate ai modelli su PostgreSQL reale, con fornitori finti (regola 10): negazioni con la
+// riga `denied`, arresto di emergenza, forzature valide, scadute e revocate, riserva usata e non usata, fornitore non
+// configurato, nessuna transazione aperta durante la chiamata, costo stimato esatto.
+
+let bench: Bench;
+const { modelCalls, modelCatalogEntries, modelAssignments, modelDataClassOverrides, agents } = schema;
+
+beforeAll(async () => {
+  bench = await startBench();
+});
+
+afterAll(async () => {
+  await bench?.close();
+});
+
+let sequence = 0;
+
+async function agentId(organizationId: string, key: string): Promise<string> {
+  const [row] = await bench.db
+    .select({ id: agents.id })
+    .from(agents)
+    .where(and(eq(agents.organizationId, organizationId), eq(agents.key, key)));
+  return row?.id as string;
+}
+
+async function entry(fields: Partial<typeof modelCatalogEntries.$inferInsert> = {}, organizationId = bench.orgA, userId = bench.userA) {
+  const [row] = await bench.db
+    .insert(modelCatalogEntries)
+    .values({
+      organizationId,
+      key: `voce-${++sequence}`,
+      label: 'Modello di prova',
+      route: 'anthropic_api',
+      modelId: 'claude-opus-5-5',
+      routeConfig: {},
+      retention: 'standard',
+      dpa: true,
+      inputPricePerMtok: '3',
+      outputPricePerMtok: '15',
+      priceCurrency: 'USD',
+      pricesAsOf: '2026-11-17',
+      capabilities: { structured_output: true, max_context_tokens: 1_000_000 },
+      version: 1,
+      createdBy: userId,
+      ...fields,
+    })
+    .returning({ id: modelCatalogEntries.id });
+  return row?.id as string;
+}
+
+const euEntry = () =>
+  entry({ route: 'anthropic_bedrock', modelId: 'anthropic.claude-opus-5-5', routeConfig: { awsRegion: 'eu-central-1' } });
+
+async function assign(agentKey: string, primary: string, fallback: string | null = null, effort = 'high', organizationId = bench.orgA) {
+  const id = await agentId(organizationId, agentKey);
+  const [latest] = await bench.db.execute<{ v: number }>(
+    sql`select coalesce(max(version), 0)::int as v from model_assignments where organization_id = ${organizationId} and agent_id = ${id}`,
+  );
+  const [row] = await bench.db
+    .insert(modelAssignments)
+    .values({
+      organizationId,
+      agentId: id,
+      version: (latest?.v ?? 0) + 1,
+      primaryEntryId: primary,
+      fallbackEntryId: fallback,
+      effort,
+      createdBy: organizationId === bench.orgA ? bench.userA : bench.userB,
+    })
+    .returning({ id: modelAssignments.id });
+  return row?.id as string;
+}
+
+async function forceOverride(agentKey: string, taskKey: string, entryId: string, assignmentId: string, createdAt = bench.clock.now()) {
+  const [row] = await bench.db
+    .insert(modelDataClassOverrides)
+    .values({
+      organizationId: bench.orgA,
+      agentId: await agentId(bench.orgA, agentKey),
+      taskKey,
+      entryId,
+      assignmentId,
+      reason: 'Non bloccare il lavoro in attesa del DPA',
+      createdBy: bench.userA,
+      createdAt: createdAt.toISOString(),
+      expiresAt: new Date(createdAt.getTime() + OVERRIDE_TTL_MS).toISOString(),
+    })
+    .returning({ id: modelDataClassOverrides.id });
+  return row?.id as string;
+}
+
+const request = <T>(fields: Partial<ModelRequest<T>> = {}): ModelRequest<T> => ({
+  system: 'Sei un assistente.',
+  messages: [{ role: 'user', text: 'Riassumi le fonti pubbliche.' }],
+  maxTokens: 2048,
+  timeoutMs: 5_000,
+  ...fields,
+});
+
+function gateway(...providers: FakeLLMProvider[]) {
+  return new ModelGateway({ db: bench.db, providers, clock: bench.clock });
+}
+
+const callRows = (ids: string[]) =>
+  Promise.all(
+    ids.map(async (id) => {
+      const [row] = await bench.db.select().from(modelCalls).where(eq(modelCalls.id, id));
+      return row;
+    }),
+  );
+
+describe('negazioni: riga denied nel registro, nessuna chiamata', () => {
+  it('agente sconosciuto ⇒ AGENT_INACTIVE', async () => {
+    const api = new FakeLLMProvider();
+    const result = await gateway(api).run({ organizationId: bench.orgA, agentKey: 'fantasma', taskKey: 'rnd.research', request: request() });
+    expect(result).toMatchObject({ status: 'denied', code: 'AGENT_INACTIVE' });
+    const [row] = await callRows(result.callIds);
+    expect(row).toMatchObject({ status: 'denied', denyCode: 'AGENT_INACTIVE', agentKey: 'fantasma', agentId: null, entryId: null });
+    expect(api.requests).toHaveLength(0);
+  });
+
+  it('compito sconosciuto, di un altro agente, nessuna assegnazione', async () => {
+    const api = new FakeLLMProvider();
+    const gw = gateway(api);
+    const cases: Array<[string, string, string]> = [
+      ['rnd', 'rnd.inventato', 'TASK_UNKNOWN'],
+      ['rnd', 'cmo.drafting', 'TASK_NOT_OF_AGENT'],
+      ['ceo', 'ceo.briefing', 'MODEL_NOT_ASSIGNED'],
+    ];
+    for (const [agentKey, taskKey, code] of cases) {
+      const result = await gw.run({ organizationId: bench.orgA, agentKey, taskKey, request: request() });
+      expect(result).toMatchObject({ status: 'denied', code });
+      const [row] = await callRows(result.callIds);
+      expect(row).toMatchObject({ status: 'denied', denyCode: code, taskKey });
+      expect(row?.agentId).toBe(await agentId(bench.orgA, agentKey));
+    }
+    expect(api.requests).toHaveLength(0);
+  });
+
+  it('dati personali verso gli Stati Uniti senza forzatura ⇒ MODEL_DATA_CLASS_DENIED con la classe nel registro', async () => {
+    const api = new FakeLLMProvider();
+    await assign('cmo', await entry());
+    const result = await gateway(api).run({ organizationId: bench.orgA, agentKey: 'cmo', taskKey: 'cmo.drafting', request: request() });
+    expect(result).toMatchObject({ status: 'denied', code: 'MODEL_DATA_CLASS_DENIED' });
+    const [row] = await callRows(result.callIds);
+    expect(row).toMatchObject({ denyCode: 'MODEL_DATA_CLASS_DENIED', dataClass: 'personal' });
+    expect(api.requests).toHaveLength(0);
+  });
+
+  it('azienda non valida ⇒ errore, nessuna riga', async () => {
+    await expect(
+      gateway().run({ organizationId: 'non-un-uuid', agentKey: 'rnd', taskKey: 'rnd.research', request: request() }),
+    ).rejects.toBeInstanceOf(GovernanceError);
+  });
+
+  it('due fornitori per la stessa strada ⇒ configurazione rifiutata', () => {
+    expect(() => gateway(new FakeLLMProvider(), new FakeLLMProvider())).toThrow(/stessa strada/);
+  });
+});
+
+describe('chiamata ammessa', () => {
+  it('passa modello, configurazione e livello dell’assegnazione; chiude la riga con token, costo esatto e durata', async () => {
+    const api = new FakeLLMProvider().program({
+      kind: 'complete',
+      text: 'Tre fonti utili.',
+      usage: { input: 1000, output: 2000, cacheRead: 10_000, cacheWrite: 4000 },
+    });
+    const primary = await entry();
+    await assign('rnd', primary, null, 'xhigh');
+    api.onCall = () => bench.clock.advance(1500);
+    const result = await gateway(api).run({ organizationId: bench.orgA, agentKey: 'rnd', taskKey: 'rnd.research', request: request() });
+    // (1000×3 + 2000×15 + 10000×0,3 + 4000×3,75) / 1e6 = 0,051
+    expect(result).toMatchObject({
+      status: 'completed',
+      text: 'Tre fonti utili.',
+      forced: false,
+      effort: 'xhigh',
+      estimatedCost: '0.0510',
+      currency: 'USD',
+      candidate: { entryId: primary, role: 'primary', attempt: 1, region: 'us', forcedBy: null },
+    });
+    expect(api.requests[0]).toMatchObject({ modelId: 'claude-opus-5-5', routeConfig: {}, effort: 'xhigh', maxTokens: 2048 });
+    const [row] = await callRows(result.callIds);
+    expect(row).toMatchObject({
+      status: 'completed',
+      agentKey: 'rnd',
+      taskKey: 'rnd.research',
+      dataClass: 'public',
+      entryId: primary,
+      route: 'anthropic_api',
+      modelId: 'claude-opus-5-5',
+      region: 'us',
+      attempt: 1,
+      overrideId: null,
+      inputTokens: 1000,
+      outputTokens: 2000,
+      cacheReadTokens: 10_000,
+      cacheWriteTokens: 4000,
+      estimatedCost: '0.0510',
+      currency: 'USD',
+      durationMs: 1500,
+    });
+  });
+
+  it('nessuna transazione aperta durante la chiamata; la riga started è già visibile da fuori', async () => {
+    const api = new FakeLLMProvider();
+    await assign('cto', await entry());
+    let observed: { openTransactions: number; startedVisible: number } | null = null;
+    api.onCall = async () => {
+      const [open] = await bench.db2.execute<{ n: number }>(sql`
+        select count(*)::int as n from pg_stat_activity
+        where datname = current_database() and pid <> pg_backend_pid() and state like 'idle in transaction%'`);
+      const [started] = await bench.db2.execute<{ n: number }>(sql`
+        select count(*)::int as n from model_calls where organization_id = ${bench.orgA} and task_key = 'cto.coding' and status = 'started'`);
+      observed = { openTransactions: open?.n ?? -1, startedVisible: started?.n ?? -1 };
+    };
+    const result = await gateway(api).run({ organizationId: bench.orgA, agentKey: 'cto', taskKey: 'cto.coding', request: request() });
+    expect(result.status).toBe('completed');
+    expect(observed).toEqual({ openTransactions: 0, startedVisible: 1 });
+  });
+
+  it('risposta strutturata fuori schema ⇒ failed OUTPUT_INVALID, nessuna riserva, token e costo registrati', async () => {
+    const api = new FakeLLMProvider('anthropic_api');
+    const bedrock = new FakeLLMProvider('anthropic_bedrock').program({ kind: 'complete', text: '{"altro":true}' });
+    await assign('cmo', await euEntry(), await euEntryWithKey());
+    const schema = z.object({ categoria: z.string() });
+    const result = await gateway(api, bedrock)
+      .run({ organizationId: bench.orgA, agentKey: 'cmo', taskKey: 'cmo.mail_triage', request: request({ outputSchema: schema }) });
+    expect(result).toMatchObject({ status: 'failed', code: 'OUTPUT_INVALID' });
+    expect(result.callIds).toHaveLength(1);
+    expect(bedrock.requests).toHaveLength(1);
+    const [row] = await callRows(result.callIds);
+    expect(row).toMatchObject({ status: 'failed', errorCode: 'OUTPUT_INVALID', inputTokens: 100, estimatedCost: '0.0011' });
+    expect(api.requests).toHaveLength(0);
+  });
+
+  it('il fornitore che lancia ⇒ failed UNKNOWN, mai un’eccezione verso chi chiama', async () => {
+    const api = new FakeLLMProvider().program({ kind: 'throw' });
+    await assign('rnd', await entry());
+    const result = await gateway(api).run({ organizationId: bench.orgA, agentKey: 'rnd', taskKey: 'rnd.research', request: request() });
+    expect(result).toMatchObject({ status: 'failed', code: 'UNKNOWN' });
+    const [row] = await callRows(result.callIds);
+    expect(row).toMatchObject({ status: 'failed', errorCode: 'UNKNOWN', inputTokens: null, estimatedCost: null });
+  });
+});
+
+/** Seconda voce europea (la riserva deve essere diversa dalla principale). */
+const euEntryWithKey = () =>
+  entry({ route: 'anthropic_bedrock', modelId: 'anthropic.claude-sonnet-5-5', routeConfig: { awsRegion: 'eu-west-1' } });
+
+describe('arresto di emergenza', () => {
+  it('nega tutto, anche con una forzatura valida; riga denied', async () => {
+    const api = new FakeLLMProvider();
+    const primary = await entry();
+    const assignment = await assign('cmo', primary);
+    await forceOverride('cmo', 'cmo.drafting', primary, assignment);
+    await setEmergencyStop(bench.db, { organizationId: bench.orgA, userId: bench.userA, active: true, reason: 'Prova', now: bench.clock.now() });
+    try {
+      const result = await gateway(api).run({ organizationId: bench.orgA, agentKey: 'cmo', taskKey: 'cmo.drafting', request: request() });
+      expect(result).toMatchObject({ status: 'denied', code: 'EMERGENCY_STOP' });
+      const [row] = await callRows(result.callIds);
+      expect(row).toMatchObject({ status: 'denied', denyCode: 'EMERGENCY_STOP' });
+      expect(api.requests).toHaveLength(0);
+    } finally {
+      await setEmergencyStop(bench.db, { organizationId: bench.orgA, userId: bench.userA, active: false, reason: 'Fine', now: bench.clock.now() });
+    }
+  });
+});
+
+describe('forzatura del proprietario', () => {
+  it('valida ⇒ chiamata eseguita e segnata come forzata nel registro', async () => {
+    const api = new FakeLLMProvider();
+    const primary = await entry();
+    const assignment = await assign('cmo', primary);
+    const forced = await forceOverride('cmo', 'cmo.drafting', primary, assignment);
+    const result = await gateway(api).run({ organizationId: bench.orgA, agentKey: 'cmo', taskKey: 'cmo.drafting', request: request() });
+    expect(result).toMatchObject({ status: 'completed', forced: true, candidate: { forcedBy: forced } });
+    const [row] = await callRows(result.callIds);
+    expect(row).toMatchObject({ status: 'completed', overrideId: forced, dataClass: 'personal', region: 'us' });
+  });
+
+  it('vale solo per il suo compito', async () => {
+    const api = new FakeLLMProvider();
+    const primary = await entry();
+    const assignment = await assign('cmo', primary);
+    await forceOverride('cmo', 'cmo.drafting', primary, assignment);
+    const result = await gateway(api).run({ organizationId: bench.orgA, agentKey: 'cmo', taskKey: 'cmo.mail_triage', request: request() });
+    expect(result).toMatchObject({ status: 'denied', code: 'MODEL_DATA_CLASS_DENIED' });
+  });
+
+  it('scaduta ⇒ di nuovo negata', async () => {
+    const api = new FakeLLMProvider();
+    const primary = await entry();
+    const assignment = await assign('cmo', primary);
+    await forceOverride('cmo', 'cmo.drafting', primary, assignment, new Date(bench.clock.now().getTime() - OVERRIDE_TTL_MS));
+    const result = await gateway(api).run({ organizationId: bench.orgA, agentKey: 'cmo', taskKey: 'cmo.drafting', request: request() });
+    expect(result).toMatchObject({ status: 'denied', code: 'MODEL_DATA_CLASS_DENIED' });
+    expect(api.requests).toHaveLength(0);
+  });
+
+  it('revocata ⇒ negata', async () => {
+    const api = new FakeLLMProvider();
+    const primary = await entry();
+    const assignment = await assign('cmo', primary);
+    const forced = await forceOverride('cmo', 'cmo.drafting', primary, assignment);
+    await bench.db
+      .update(modelDataClassOverrides)
+      .set({ revokedAt: bench.clock.now().toISOString(), revokedBy: bench.userA })
+      .where(eq(modelDataClassOverrides.id, forced));
+    const result = await gateway(api).run({ organizationId: bench.orgA, agentKey: 'cmo', taskKey: 'cmo.drafting', request: request() });
+    expect(result).toMatchObject({ status: 'denied', code: 'MODEL_DATA_CLASS_DENIED' });
+  });
+});
+
+describe('riserva', () => {
+  for (const [label, behaviour] of [
+    ['sovraccarico', { kind: 'fail', code: 'OVERLOADED' }],
+    ['limite di frequenza', { kind: 'fail', code: 'RATE_LIMITED', retryAfterMs: 30_000 }],
+    ['tempo scaduto', { kind: 'fail', code: 'TIMEOUT' }],
+    ['rete', { kind: 'fail', code: 'NETWORK' }],
+    ['rifiuto del modello', { kind: 'refuse', category: 'cyber' }],
+  ] as const) {
+    it(`usata dopo ${label}: due righe, tentativo 1 e 2`, async () => {
+      const api = new FakeLLMProvider('anthropic_api').program(behaviour);
+      const bedrock = new FakeLLMProvider('anthropic_bedrock').program({ kind: 'complete', text: 'Dalla riserva' });
+      const primary = await entry();
+      const fallback = await euEntry();
+      await assign('rnd', primary, fallback);
+      const result = await gateway(api, bedrock).run({ organizationId: bench.orgA, agentKey: 'rnd', taskKey: 'rnd.research', request: request() });
+      expect(result).toMatchObject({ status: 'completed', text: 'Dalla riserva', candidate: { role: 'fallback', attempt: 2, region: 'eu' } });
+      expect(result.attempts.map((a) => [a.candidate.role, a.outcome])).toEqual([
+        ['primary', behaviour.kind === 'refuse' ? 'refused' : 'failed'],
+        ['fallback', 'completed'],
+      ]);
+      const rows = await callRows(result.callIds);
+      expect(rows.map((r) => [r?.attempt, r?.status, r?.entryId])).toEqual([
+        [1, behaviour.kind === 'refuse' ? 'refused' : 'failed', primary],
+        [2, 'completed', fallback],
+      ]);
+      if (behaviour.kind === 'refuse') expect(rows[0]?.refusalCategory).toBe('cyber');
+      expect(bedrock.requests[0]).toMatchObject({ modelId: 'anthropic.claude-opus-5-5', routeConfig: { awsRegion: 'eu-central-1' } });
+    });
+  }
+
+  for (const code of ['INVALID_REQUEST', 'AUTH', 'CONTEXT_TOO_LONG', 'UNKNOWN'] as const) {
+    it(`non usata dopo ${code}`, async () => {
+      const api = new FakeLLMProvider('anthropic_api').program({ kind: 'fail', code });
+      const bedrock = new FakeLLMProvider('anthropic_bedrock');
+      await assign('rnd', await entry(), await euEntry());
+      const result = await gateway(api, bedrock).run({ organizationId: bench.orgA, agentKey: 'rnd', taskKey: 'rnd.research', request: request() });
+      expect(result).toMatchObject({ status: 'failed', code, candidate: { role: 'primary' } });
+      expect(result.callIds).toHaveLength(1);
+      expect(bedrock.requests).toHaveLength(0);
+    });
+  }
+
+  it('entrambe in errore transitorio ⇒ l’ultimo errore con l’attesa suggerita', async () => {
+    const api = new FakeLLMProvider('anthropic_api').program({ kind: 'fail', code: 'OVERLOADED' });
+    const bedrock = new FakeLLMProvider('anthropic_bedrock').program({ kind: 'fail', code: 'RATE_LIMITED', retryAfterMs: 2000 });
+    await assign('rnd', await entry(), await euEntry());
+    const result = await gateway(api, bedrock).run({ organizationId: bench.orgA, agentKey: 'rnd', taskKey: 'rnd.research', request: request() });
+    expect(result).toMatchObject({ status: 'failed', code: 'RATE_LIMITED', retryAfterMs: 2000, candidate: { role: 'fallback' } });
+    expect(result.callIds).toHaveLength(2);
+  });
+
+  it('riserva che la classe dei dati non ammette ⇒ mai chiamata, anche se la principale cade', async () => {
+    const bedrock = new FakeLLMProvider('anthropic_bedrock').program({ kind: 'fail', code: 'OVERLOADED' });
+    const api = new FakeLLMProvider('anthropic_api');
+    await assign('cmo', await euEntry(), await entry());
+    const result = await gateway(api, bedrock).run({ organizationId: bench.orgA, agentKey: 'cmo', taskKey: 'cmo.drafting', request: request() });
+    expect(result).toMatchObject({ status: 'failed', code: 'OVERLOADED', candidate: { role: 'primary', region: 'eu' } });
+    expect(api.requests).toHaveLength(0);
+    expect(result.callIds).toHaveLength(1);
+  });
+
+  it('principale senza fornitore configurato ⇒ riga denied PROVIDER_NOT_CONFIGURED e riserva', async () => {
+    const api = new FakeLLMProvider('anthropic_api');
+    const primary = await euEntry();
+    await assign('rnd', primary, await entry());
+    const result = await gateway(api).run({ organizationId: bench.orgA, agentKey: 'rnd', taskKey: 'rnd.research', request: request() });
+    expect(result).toMatchObject({ status: 'completed', candidate: { role: 'fallback' } });
+    const rows = await callRows(result.callIds);
+    expect(rows.map((r) => [r?.status, r?.denyCode, r?.entryId === primary, r?.attempt])).toEqual([
+      ['denied', 'PROVIDER_NOT_CONFIGURED', true, 1],
+      ['completed', null, false, 2],
+    ]);
+  });
+
+  it('nessun fornitore configurato ⇒ denied PROVIDER_NOT_CONFIGURED', async () => {
+    await assign('rnd', await entry());
+    const result = await gateway().run({ organizationId: bench.orgA, agentKey: 'rnd', taskKey: 'rnd.research', request: request() });
+    expect(result).toMatchObject({ status: 'denied', code: 'PROVIDER_NOT_CONFIGURED' });
+    expect(result.callIds).toHaveLength(1);
+  });
+
+  it('annullata da chi chiama dopo la principale ⇒ la riserva non parte', async () => {
+    const controller = new AbortController();
+    const api = new FakeLLMProvider('anthropic_api').program({ kind: 'fail', code: 'TIMEOUT' });
+    api.onCall = () => controller.abort();
+    const bedrock = new FakeLLMProvider('anthropic_bedrock');
+    await assign('rnd', await entry(), await euEntry());
+    const result = await gateway(api, bedrock).run({
+      organizationId: bench.orgA,
+      agentKey: 'rnd',
+      taskKey: 'rnd.research',
+      request: request({ signal: controller.signal }),
+    });
+    expect(result).toMatchObject({ status: 'failed', code: 'TIMEOUT' });
+    expect(bedrock.requests).toHaveLength(0);
+  });
+});
+
+describe('isolamento tra aziende', () => {
+  it('l’assegnazione di un’altra azienda non vale', async () => {
+    const api = new FakeLLMProvider();
+    await assign('ceo', await entry({}, bench.orgB, bench.userB), null, 'low', bench.orgB);
+    // in A il CEO non ha ancora un'assegnazione propria in questo file
+    const [mine] = await bench.db.execute<{ n: number }>(sql`
+      select count(*)::int as n from model_assignments m join agents a on a.id = m.agent_id
+      where m.organization_id = ${bench.orgA} and a.key = 'ceo'`);
+    expect(mine?.n).toBe(0);
+    const result = await gateway(api).run({ organizationId: bench.orgA, agentKey: 'ceo', taskKey: 'ceo.briefing', request: request() });
+    expect(result).toMatchObject({ status: 'denied', code: 'MODEL_NOT_ASSIGNED' });
+  });
+});

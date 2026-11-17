@@ -28,10 +28,10 @@ import { buttonClass, DataList, Pill } from './ui';
 
 // ——— Schede di Impostazioni ———
 
-export type GovernanceTab = 'arresto' | 'agenti' | 'policy' | 'audit' | 'registro' | 'notifiche' | 'tema';
+export type GovernanceTab = 'arresto' | 'agenti' | 'policy' | 'audit' | 'registro' | 'notifiche' | 'modelli' | 'tema';
 
 /**
- * Le sette parti delle impostazioni (le sei del governo e il tema dell'interfaccia), ognuna con il suo indirizzo: filtri e pagine restano nell'indirizzo e ogni pagina legge
+ * Le otto parti delle impostazioni (le sei del governo, i modelli degli agenti e il tema dell'interfaccia), ognuna con il suo indirizzo: filtri e pagine restano nell'indirizzo e ogni pagina legge
  * solo i dati che mostra. L'arresto di emergenza è la prima, perché è l'azione più importante.
  */
 export const GOVERNANCE_TABS: ReadonlyArray<{ key: GovernanceTab; href: string; label: string }> = [
@@ -41,6 +41,7 @@ export const GOVERNANCE_TABS: ReadonlyArray<{ key: GovernanceTab; href: string; 
   { key: 'audit', href: '/impostazioni/audit', label: 'Audit' },
   { key: 'registro', href: '/impostazioni/registro', label: 'Registro delle azioni' },
   { key: 'notifiche', href: '/impostazioni/notifiche', label: 'Notifiche' },
+  { key: 'modelli', href: '/impostazioni/modelli', label: 'Modelli' },
   { key: 'tema', href: '/impostazioni/tema', label: 'Tema' },
 ];
 
@@ -332,7 +333,9 @@ export function HonestStatus({ telegram }: { telegram?: NotificationConnectionRe
       </li>
       <li>
         <strong>Cosa non c&apos;è ancora.</strong> Da Telegram non si approva né si comanda nulla, e il bot non legge i messaggi. Nessuna
-        email parte da sola né a orario: le scrivi tu o prepari tu i solleciti, e ognuna aspetta il tuo consenso.
+        email parte da sola né a orario: le scrivi tu o prepari tu i solleciti, e ognuna aspetta il tuo consenso. Nessun agente
+        chiama ancora un modello AI: in <Link href="/impostazioni/modelli">Impostazioni · Modelli</Link> scegli e prepari il
+        modello di ciascuno, con la classe dei dati di ogni compito.
       </li>
       <li>
         <strong>Le azioni L2 partono solo con il tuo consenso.</strong> Il Governor risponde «serve il consenso» e la richiesta

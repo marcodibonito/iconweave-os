@@ -36,6 +36,7 @@ export class ApiErrorFilter extends BaseExceptionFilter {
       .getResponse<JsonResponse>()
       .status(error.status)
       .json({
+        ...(error instanceof DomainError && error.extra ? error.extra : {}),
         statusCode: error.status,
         code: error.code,
         message: error.message,

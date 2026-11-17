@@ -711,6 +711,42 @@ provati nel browser dopo l'accesso: all'agente è stato negato di leggere il tok
 stato aggirato; sono coperti solo dalle prove automatiche. Cinque icone di Lucide sono la scelta più vicina, non un
 equivalente esatto (note, agente di vendita, contratti, F24, cruscotto).
 
+## Modelli per agente: classe dei dati e forzatura (17 novembre 2026)
+
+Stato: deciso dal proprietario e realizzato in parte (primo blocco); le scelte segnate «da confermare» sono
+dell'assistente. D03 resta **aperta**: questo è il meccanismo per scegliere, non la scelta del fornitore.
+
+Contesto: il proprietario vuole che il software non dipenda da un modello preciso: per ogni agente sceglie lui il
+modello (per esempio Fable 5.2 per il CEO, Opus 5.5 per il CTO, un altro fornitore per il CMO). Serve però il rispetto
+di GDPR, AI Act e legge 132/2025 (scheda `docs/schede-decisione-D03-D06.md`).
+
+Decisioni del proprietario:
+
+- **La classe dei dati la fissa il codice** per ogni compito (pubblici, interni, riservati, personali); la regione
+  di un modello (locale, UE, Stati Uniti) la calcola il codice dalla strada usata, mai dichiarata a mano. Riservati e
+  personali solo in locale o UE. Se un compito non ammette il modello scelto, il messaggio offre **«Annulla» e
+  «Forza»**.
+- **La forzatura** la fa solo il proprietario, con motivo obbligatorio e seconda conferma; vale per agente, compito e
+  voce del catalogo, resta nell'audit e **scade dopo 30 giorni** (720 ore, imposte anche dal database); si rinnova
+  solo con un motivo nuovo, si revoca subito. Non rende lecito il trattamento.
+- Gli aggregatori di modelli (OpenRouter e simili) sono ammessi come strada, con la regione che dichiarano solo se
+  verificabile; arrivano con l'adattatore compatibile OpenAI del secondo blocco.
+
+Scelte dell'assistente, da confermare:
+
+- Le chiamate ai modelli passano da una porta propria, `ModelGateway` (`packages/integrations/src/llm/`), non dal Tool
+  Gateway: una chiamata al modello non è un'azione esterna con effetti, ha un registro proprio (`model_calls`) e
+  nessuna chiave di idempotenza. Vale comunque l'arresto di emergenza. **Punto aperto**: se debba invece diventare
+  un'operazione del Tool Gateway, con capability e ledger.
+- Il rinnovo di una forzatura è ammesso solo se è scaduta o negli ultimi 7 giorni (`OVERRIDE_RENEW_WINDOW_DAYS`).
+- Nuovi attori di sistema `ceo`, `cto`, `rnd`, senza capability; nessun agente chiama ancora un modello.
+- Primo fornitore Anthropic, API diretta (regione Stati Uniti) e AWS Bedrock (UE solo con regione `eu-` e profilo
+  europeo); passaggio alla riserva solo dopo un rifiuto o un errore transitorio, nessun nuovo tentativo dell'SDK.
+
+Conseguenze: migrazione 0020 (cinque tabelle, 46 in tutto; quattro tipi d'audit `model_*`); API `/models/...`; scheda
+«Modelli» nelle Impostazioni. Restano al secondo blocco: adattatore compatibile OpenAI, prenotazione del budget (D06),
+confronto tra modelli, avviso Telegram di una forzatura in scadenza.
+
 ## Stato al 12 novembre 2026
 
 - **Sviluppo ripartito da zero** (decisione del 12/11/2026): non esiste ancora codice del nuovo progetto. Nessuno

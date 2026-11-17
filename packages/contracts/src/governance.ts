@@ -37,6 +37,11 @@ export const AUDIT_KINDS = [
   'approval_requeued',
   'reconciliation_requested',
   'reconciliation_manual',
+  // modelli per agente (migrazione 0020): atti del proprietario, gli stessi di `MODEL_AUDIT_KINDS` in models.ts
+  'model_catalog_changed',
+  'model_assignment_changed',
+  'model_override_created',
+  'model_override_revoked',
 ] as const;
 export type AuditKind = (typeof AUDIT_KINDS)[number];
 
