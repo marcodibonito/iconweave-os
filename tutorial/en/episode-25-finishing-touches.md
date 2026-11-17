@@ -310,6 +310,29 @@ What to do:
 Verification: typecheck, build and tests; measurements at 1280, 1440 and 1920 px. Report the real outcome.
 ```
 
+### Prompt 12 — A test that failed at random
+
+Origin: task drawn from the CI of 17/11/2026: pull request 41, which touched only documents, failed on a worker test.
+The assistant wrote the prompt. Added after the episode was written: it is not in the outline. Run by an agent on the
+Opus 5.5 model.
+
+```text
+Fix the worker test that fails at random: "with the send permission: the consent given from the dashboard queues the
+job and the worker sends once" (apps/worker/src/mail/send.db.test.ts).
+
+Context: the CI received 'EXECUTING' instead of 'COMPLETED'. The test's wait stops as soon as the ledger row is no
+longer 'PENDING' or 'IN_PROGRESS'; but 'IN_PROGRESS' is not a ledger status, while 'EXECUTING' is. If the test reads
+the row while the send is in progress, it stops waiting too early.
+
+What to do:
+1. Make the test wait until the row reaches a final status, taken from the ledger status type rather than written by
+   hand where possible.
+2. Look in the other database tests for waits of the same kind and fix those with the same defect.
+3. Do not change application code: the defect is in the test.
+
+Verification: typecheck, tests and PostgreSQL tests; the fixed test several times in a row. Report the real outcome.
+```
+
 ## Outline
 
 | Time | What to show | Point to make |
