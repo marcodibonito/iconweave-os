@@ -313,6 +313,29 @@ Cosa fare:
 Verifica: typecheck, build e prove; misure a 1280, 1440 e 1920 px. Riferisci l'esito reale.
 ```
 
+### Prompt 12 — Una prova che falliva a caso
+
+Origine: attività ricavata dalla CI del 17/11/2026: la pull request 41, che toccava solo documenti, è fallita su una
+prova del worker. Il prompt lo ha scritto l'assistente. Aggiunto dopo la scrittura della puntata: non è nella
+scaletta. Eseguito da un agente con il modello Opus 5.5.
+
+```text
+Correggi la prova del worker che fallisce a caso: «con il permesso d'invio: il consenso dato dalla dashboard accoda il
+lavoro e il worker invia una volta» (apps/worker/src/mail/send.db.test.ts).
+
+Contesto: la CI ha ricevuto 'EXECUTING' invece di 'COMPLETED'. L'attesa della prova si ferma appena la riga del
+registro non è più 'PENDING' o 'IN_PROGRESS'; ma 'IN_PROGRESS' non è uno stato del registro, mentre 'EXECUTING' lo è.
+Se la prova legge la riga mentre l'invio è in corso, smette di aspettare troppo presto.
+
+Cosa fare:
+1. Fai aspettare la prova finché la riga non arriva a uno stato finale, preso dal tipo degli stati del registro e non
+   scritto a mano dove si può.
+2. Cerca nelle altre prove su database attese dello stesso tipo e correggi quelle con lo stesso difetto.
+3. Non cambiare il codice applicativo: il difetto è nella prova.
+
+Verifica: typecheck, prove e prove su PostgreSQL; la prova corretta più volte di fila. Riferisci l'esito reale.
+```
+
 ## Scaletta
 
 | Tempo | Cosa mostrare | Punto da dire |

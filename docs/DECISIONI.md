@@ -344,6 +344,16 @@ Punti aperti dopo le prove:
   riconoscimento resta da tarare su un F24 reale.
 - **Fatture in Cloud**: il passaggio di una rata da non pagata a pagata non è ancora stato osservato sull'account vero.
 
+**Fatture in Cloud (13 e 17 novembre 2026).** Prima importazione a mano il 13/11, finestra 1/1–13/11/2026: 136
+documenti letti e creati in 3,4 secondi (emesse: 43 fatture e 3 note di credito; ricevute: 88 fatture e 2 note di
+credito; tutto in euro), 47 clienti e fornitori creati dall'importazione, 128 scadenze dalle rate (le stesse che il 14/11
+sono diventate eventi del calendario), nessuno scarto, nessun documento sparito. Seconda importazione a mano il 17/11:
+136 letti, tutti invariati, nessuna controparte né scadenza nuova; la sincronizzazione del calendario è partita da sola
+dopo l'importazione ed è finita bene. Provati sul vero: la lettura con il token di sola lettura, l'abbinamento delle
+controparti e la ripetibilità. Non ancora osservati: una rata che passa a pagata, un documento modificato o tolto in
+Fatture in Cloud, un limite di utilizzo; l'importazione giornaliera pianificata non è mai partita fra il 13 e il 17/11.
+Il confronto dei totali di un mese con Fatture in Cloud lo ha fatto il proprietario il 17/11.
+
 ## Motore delle approvazioni (14 novembre 2026)
 
 Decisioni del proprietario, dopo gli otto passi dell'ordine di sviluppo:

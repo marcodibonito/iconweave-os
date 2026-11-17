@@ -9,6 +9,7 @@ import {
   currentPolicy,
   decideApproval,
   type EnqueueApproved,
+  type LedgerStatus,
   manualCloseBlock,
   proposeApprovalAction,
   setEmergencyStop,
@@ -281,10 +282,12 @@ describe('worker avviato', () => {
     warn: (message: unknown) => void lines.push(String(message)),
   });
 
+  // Stati in cui la riga non cambia più da sola: PENDING, EXECUTING e RECONCILING sono di passaggio.
+  const SETTLED: readonly LedgerStatus[] = ['COMPLETED', 'FAILED', 'UNKNOWN', 'CANCELLED'];
   const waitLedger = async (logicalActionId: string) => {
     for (let i = 0; i < 200; i++) {
       const row = await ledgerRow(logicalActionId);
-      if (row && row.status !== 'IN_PROGRESS' && row.status !== 'PENDING') return row;
+      if (row && SETTLED.includes(row.status as LedgerStatus)) return row;
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
     return ledgerRow(logicalActionId);
