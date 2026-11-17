@@ -52,5 +52,6 @@ Il prompt ottimizzato si scrive **prima** di eseguire l'operazione, non dopo. La
 | 22 | Un colpetto sulla spalla | [it](it/puntata-22-un-colpetto-sulla-spalla.md) | [en](en/episode-22-a-tap-on-the-shoulder.md) | Scritta |
 | 23 | Permessi in una riga | [it](it/puntata-23-permessi-in-una-riga.md) | [en](en/episode-23-permissions-on-one-line.md) | Scritta |
 | 24 | Il tema | [it](it/puntata-24-il-tema.md) | [en](en/episode-24-the-theme.md) | Scritta |
+| 25 | Rifiniture | [it](it/puntata-25-rifiniture.md) | [en](en/episode-25-finishing-touches.md) | In scrittura |
 
 L'elenco delle puntate successive segue l'ordine dei passi di sviluppo e si aggiorna man mano.

@@ -1,7 +1,8 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { config as proxyConfig } from '../proxy';
 import { LOGO_ALT, LOGO_HEIGHT, LOGO_SRC, LOGO_WIDTH, SidebarLogo } from './sidebar-logo';
 
 // Logo in cima alla fascia laterale (decisione del proprietario, 16/11/2026): collegamento alla Home con una sola
@@ -9,6 +10,8 @@ import { LOGO_ALT, LOGO_HEIGHT, LOGO_SRC, LOGO_WIDTH, SidebarLogo } from './side
 const html = renderToStaticMarkup(<SidebarLogo />);
 const shellSource = readFileSync(fileURLToPath(new URL('./shell.tsx', import.meta.url)), 'utf8');
 const css = readFileSync(fileURLToPath(new URL('../app/globals.css', import.meta.url)), 'utf8');
+const PUBLIC = fileURLToPath(new URL('../../public/', import.meta.url));
+const svg = readFileSync(`${PUBLIC}${LOGO_SRC.slice(1)}`, 'utf8');
 
 describe('logo della fascia laterale', () => {
   it('porta alla Home e mostra il logo con il testo alternativo', () => {
@@ -16,7 +19,7 @@ describe('logo della fascia laterale', () => {
     expect(html).toContain('<a class="sidebar-logo" href="/"><img ');
     expect(html.match(/<a /g)).toHaveLength(1);
     expect(html).toContain(`src="${LOGO_SRC}"`);
-    expect(LOGO_SRC).toBe('/logo.png');
+    expect(LOGO_SRC).toBe('/SVG/logo.svg');
     expect(html).toContain('alt="Iconweave OS"');
     expect(LOGO_ALT).toBe('Iconweave OS');
   });
@@ -26,27 +29,60 @@ describe('logo della fascia laterale', () => {
     expect(html).not.toContain('title=');
   });
 
-  it('misure naturali dichiarate, proporzioni del file', () => {
-    expect(LOGO_WIDTH).toBe(41);
-    expect(LOGO_HEIGHT).toBe(31);
+  it('proporzioni dichiarate negli attributi', () => {
+    expect(LOGO_WIDTH).toBe(40);
+    expect(LOGO_HEIGHT).toBe(30);
     expect(html).toContain(`width="${LOGO_WIDTH}"`);
     expect(html).toContain(`height="${LOGO_HEIGHT}"`);
   });
 
-  it('le misure dichiarate coincidono con quelle scritte nel file PNG', () => {
-    // Intestazione PNG: 8 byte di firma, poi il blocco IHDR (lunghezza, tipo «IHDR»), larghezza nei byte 16–19 e
-    // altezza nei byte 20–23, interi a 32 bit big-endian.
-    const png = readFileSync(fileURLToPath(new URL('../../public/logo.png', import.meta.url)));
-    expect(png.subarray(0, 8)).toEqual(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
-    expect(png.toString('ascii', 12, 16)).toBe('IHDR');
-    expect(png.readUInt32BE(16)).toBe(LOGO_WIDTH);
-    expect(png.readUInt32BE(20)).toBe(LOGO_HEIGHT);
+  it('il rapporto dichiarato si scosta da quello del viewBox del file al più dell’1%', () => {
+    const viewBox = /<svg\b[^>]*\sviewBox="([^"]+)"/.exec(svg)?.[1] ?? '';
+    const [minX, minY, width, height] = viewBox.trim().split(/[\s,]+/).map(Number);
+    expect([minX, minY]).toEqual([0, 0]);
+    expect(width).toBeGreaterThan(0);
+    expect(height).toBeGreaterThan(0);
+    const fileRatio = (width ?? 0) / (height ?? 1);
+    expect(Math.abs(LOGO_WIDTH / LOGO_HEIGHT / fileRatio - 1)).toBeLessThanOrEqual(0.01);
   });
 
-  it('il foglio di stile non lo mostra mai più grande della misura naturale e lo centra in un bersaglio comodo', () => {
+  it('il file del logo contiene solo grafica: niente script, gestori di eventi, riferimenti esterni o contenuti incorporati', () => {
+    expect(svg).toMatch(/^(<\?xml[^>]*\?>\s*)?<svg\b/);
+    expect(svg).not.toMatch(/<script/i);
+    expect(svg).not.toMatch(/\son[a-z]+\s*=/i);
+    expect(svg).not.toMatch(/<foreignObject/i);
+    expect(svg).not.toMatch(/<image\b/i);
+    expect(svg).not.toMatch(/<!ENTITY|<!DOCTYPE/i);
+    expect(svg).not.toMatch(/@import|url\(\s*['"]?(?!#)/i);
+    // Gli unici riferimenti ammessi sono interni al file (#…): nessun href o xlink:href verso altri indirizzi.
+    const hrefs = [...svg.matchAll(/\b(?:xlink:)?href\s*=\s*["']([^"']*)["']/gi)].map((match) => match[1] ?? '');
+    expect(hrefs.filter((value) => !value.startsWith('#'))).toEqual([]);
+  });
+
+  it('il percorso usato esiste su disco con la stessa grafia, maiuscole comprese', () => {
+    // readdirSync e non existsSync: sul disco di macOS «svg/Logo.SVG» esisterebbe comunque, su Linux no.
+    let dir = PUBLIC;
+    for (const segment of LOGO_SRC.slice(1).split('/')) {
+      expect(readdirSync(dir), `${segment} in ${dir}`).toContain(segment);
+      dir = `${dir}${segment}/`;
+    }
+  });
+
+  it('il logo si vede anche senza sessione: il proxy esclude il suo file e nient’altro di nuovo', () => {
+    const [matcher] = proxyConfig.matcher;
+    const runs = (path: string) => new RegExp(`^${matcher}$`).test(path);
+    expect(runs(LOGO_SRC)).toBe(false);
+    expect(runs('/illustrazioni/scadenze.webp')).toBe(false);
+    expect(runs('/')).toBe(true);
+    expect(runs('/clienti')).toBe(true);
+    expect(runs('/impostazioni/tema')).toBe(true);
+    expect(matcher).not.toContain('logo.png');
+  });
+
+  it('il foglio di stile lo mostra largo quanto il riquadro delle voci e lo centra in un bersaglio comodo', () => {
     const logoRule = css.match(/\.sidebar-logo \{[^}]*\}/)?.[0] ?? '';
     const imgRule = css.match(/\.sidebar-logo img \{[^}]*\}/)?.[0] ?? '';
-    expect(imgRule).toContain(`width: ${LOGO_WIDTH}px;`);
+    expect(imgRule).toContain('width: 3.25rem;');
     expect(imgRule).toContain('max-width: 100%;');
     expect(imgRule).toContain('height: auto;');
     expect(logoRule).toContain('place-items: center;');

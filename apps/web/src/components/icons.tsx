@@ -8,7 +8,7 @@ import type { LucideIcon } from 'lucide-react';
 import {
   Bell,
   CalendarDays,
-  ChartColumn,
+  ChartNoAxesColumn,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -16,25 +16,25 @@ import {
   ClipboardCheck,
   Clock,
   Euro,
-  FilePenLine,
   FileText,
   Funnel,
   HandCoins,
   House,
-  IdCardLanyard,
+  IdCard,
+  Landmark,
   LogOut,
   Mail,
-  NotepadText,
   Package,
   Plus,
-  ReceiptText,
   Repeat,
+  ScrollText,
   Search,
   Settings,
   ShieldCheck,
   Sparkle,
   Stamp,
   Star,
+  StickyNote,
   TriangleExclamationPoint,
   Users,
 } from 'lucide-react';
@@ -83,7 +83,7 @@ export const CheckIcon = fromLucide(Check, 'CheckIcon');
 export const SparkIcon = fromLucide(Sparkle, 'SparkIcon');
 export const ShieldIcon = fromLucide(ShieldCheck, 'ShieldIcon');
 export const EuroIcon = fromLucide(Euro, 'EuroIcon');
-export const NoteIcon = fromLucide(NotepadText, 'NoteIcon');
+export const NoteIcon = fromLucide(StickyNote, 'NoteIcon');
 
 const StarOutline = fromLucide(Star, 'StarIcon');
 /** Stella: `filled` la riempie con il colore del testo. */
@@ -96,14 +96,14 @@ export const ClockIcon = fromLucide(Clock, 'ClockIcon');
 export const SupplierIcon = fromLucide(Package, 'SupplierIcon');
 /** CRM: imbuto delle trattative. */
 export const FunnelIcon = fromLucide(Funnel, 'FunnelIcon');
-/** Agente di vendita: un tesserino con il cordino. */
-export const BadgeIcon = fromLucide(IdCardLanyard, 'BadgeIcon');
-/** Contratti: un foglio con la penna della firma. */
-export const ContractIcon = fromLucide(FilePenLine, 'ContractIcon');
+/** Agente di vendita: un tesserino di riconoscimento. */
+export const BadgeIcon = fromLucide(IdCard, 'BadgeIcon');
+/** Contratti: una pergamena scritta. */
+export const ContractIcon = fromLucide(ScrollText, 'ContractIcon');
 /** Abbonamenti: frecce del rinnovo periodico. */
 export const RepeatIcon = fromLucide(Repeat, 'RepeatIcon');
-/** F24: una ricevuta. */
-export const TaxIcon = fromLucide(ReceiptText, 'TaxIcon');
+/** F24: l'edificio con le colonne dell'amministrazione pubblica. */
+export const TaxIcon = fromLucide(Landmark, 'TaxIcon');
 /** Provvigioni: mano che riceve le monete. */
 export const CommissionIcon = fromLucide(HandCoins, 'CommissionIcon');
 /** Posta: busta chiusa. */
@@ -114,8 +114,8 @@ export const StampIcon = fromLucide(Stamp, 'StampIcon');
 export const SearchIcon = fromLucide(Search, 'SearchIcon');
 /** Da guardare: campanella. */
 export const BellIcon = fromLucide(Bell, 'BellIcon');
-/** Cruscotto dell'amministrazione: barre su un asse. */
-export const ChartIcon = fromLucide(ChartColumn, 'ChartIcon');
+/** Cruscotto dell'amministrazione: barre verticali, senza assi. */
+export const ChartIcon = fromLucide(ChartNoAxesColumn, 'ChartIcon');
 /** Allarme: triangolo con il punto esclamativo. */
 export const AlertIcon = fromLucide(TriangleExclamationPoint, 'AlertIcon');
 /** Attenzione: cerchio con il punto esclamativo. */

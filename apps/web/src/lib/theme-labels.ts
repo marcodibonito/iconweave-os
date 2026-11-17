@@ -11,7 +11,7 @@ export const THEME_NAME: Readonly<Record<Theme, string>> = {
 
 export const THEME_DESCRIPTION: Readonly<Record<Theme, string>> = {
   green: 'Il verde di sempre con il testo verde scuro: il tema di partenza.',
-  blue: 'Il blu con il testo blu notte; i colori degli stati restano quelli di sempre.',
+  blue: 'Il blu con il testo blu notte; i colori degli stati restano quelli di sempre, tranne «informazione», che è viola per non confondersi con il blu.',
   custom: 'I colori che scegli tu, uno per uno, a partire dal verde o dal blu.',
 };
 
