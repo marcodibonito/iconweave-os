@@ -23,7 +23,7 @@ import {
   OUTCOME,
   ruleText,
 } from '../lib/governance-labels';
-import { modelRoutesSummary } from '../lib/model-labels';
+import { CHATGPT_NOTE, chatgptHonestStatus, CLAUDE_PLAN_NOTE, modelRoutesSummary, ROUTE_TEXT } from '../lib/model-labels';
 import { connectionHeadline } from '../lib/notification-labels';
 import { ChevronRightIcon } from './icons';
 import { buttonClass, DataList, Pill } from './ui';
@@ -313,6 +313,7 @@ export function FilterForm({
  */
 export function HonestStatus({ telegram, models }: { telegram?: NotificationConnectionResponse | null; models?: ModelConnectionResponse | null }) {
   const headline = telegram ? connectionHeadline(telegram) : null;
+  const chatgpt = chatgptHonestStatus(models);
   return (
     <ul className="gov-honest">
       <li>
@@ -338,8 +339,16 @@ export function HonestStatus({ telegram, models }: { telegram?: NotificationConn
         email parte da sola né a orario: le scrivi tu o prepari tu i solleciti, e ognuna aspetta il tuo consenso. Nessun agente
         chiama ancora un modello AI: in <Link href="/impostazioni/modelli">Impostazioni · Modelli</Link> scegli e prepari il
         modello di ciascuno, con la classe dei dati di ogni compito
-        {models ? <>; oggi {modelRoutesSummary(models)}</> : models === null ? <>; lo stato delle strade dei modelli non è disponibile adesso</> : null}.
-        L&apos;abbonamento a ChatGPT non vale per gli agenti: serve una chiave dell&apos;API di OpenAI.
+        {models ? <>; oggi {modelRoutesSummary(models)}</> : models === null ? <>; lo stato delle strade dei modelli non è disponibile adesso</> : null}.{' '}
+        {CHATGPT_NOTE}{' '}
+        {chatgpt ? (
+          <>
+            {ROUTE_TEXT.openai_chatgpt}: <Pill tone={chatgpt.tone}>{chatgpt.label}</Pill> {chatgpt.text}.{' '}
+          </>
+        ) : models === null ? (
+          <>{ROUTE_TEXT.openai_chatgpt}: stato non disponibile adesso. </>
+        ) : null}
+        {CLAUDE_PLAN_NOTE}
       </li>
       <li>
         <strong>Le azioni L2 partono solo con il tuo consenso.</strong> Il Governor risponde «serve il consenso» e la richiesta

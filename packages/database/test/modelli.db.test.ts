@@ -618,6 +618,81 @@ describe('strade compatibili OpenAI (migrazione 0021)', () => {
   });
 });
 
+describe('ChatGPT con l’abbonamento (migrazione 0022)', () => {
+  it('voce valida senza configurazione e con prezzi 0', async () => {
+    await entry(A, { route: 'openai_chatgpt', model_id: 'gpt-6.1-sol', route_config: '{}', input_price_per_mtok: '0', output_price_per_mtok: '0' });
+  });
+
+  it('configurazione: solo vuota, mai endpoint, indirizzi o credenziali', async () => {
+    const config = /model_catalog_entries_route_config_ck/;
+    for (const bad of [
+      '{"endpoint": "global"}',
+      '{"endpoint": "eu"}',
+      '{"baseURL": "https://chatgpt.com/backend-api"}',
+      '{"accessToken": "x"}',
+      '{"clientId": "oaiapp_finto"}',
+      '[]',
+    ]) {
+      await expect(entry(A, { route: 'openai_chatgpt', model_id: 'gpt-6.1-sol', route_config: bad })).rejects.toThrow(config);
+    }
+  });
+
+  it('registro delle chiamate con la strada nuova', async () => {
+    const rows = await sql`insert into model_calls (organization_id, agent_key, task_key, route, status, deny_code, started_at,
+      finished_at, duration_ms)
+      values (${A.org}, 'rnd', 'rnd.research', 'openai_chatgpt', 'denied', 'PROVIDER_NOT_CONFIGURED', now(), now(), 0) returning id`;
+    expect(rows).toHaveLength(1);
+  });
+
+  it('stato «da riautorizzare»: dichiarato, letto, riscritto solo se cambia', async () => {
+    const first = new Date('2026-11-17T08:00:00.000Z');
+    await declareModelProviderStatus(db, { organizationId: B.org, route: 'openai_chatgpt', configured: true, now: first });
+    let row = (await loadModelProviderStatus(db, B.org)).find((r) => r.route === 'openai_chatgpt');
+    expect(row).toMatchObject({ configured: true, reauthorizationRequired: false, endpoints: [] });
+    const later = new Date('2026-11-17T09:00:00.000Z');
+    await declareModelProviderStatus(db, { organizationId: B.org, route: 'openai_chatgpt', configured: true, reauthorizationRequired: true, now: later });
+    row = (await loadModelProviderStatus(db, B.org)).find((r) => r.route === 'openai_chatgpt');
+    expect(row).toMatchObject({ configured: true, reauthorizationRequired: true });
+    expect(new Date(row?.declaredAt ?? '').toISOString()).toBe(later.toISOString());
+    // stessa dichiarazione: nessuna riscrittura
+    await declareModelProviderStatus(db, {
+      organizationId: B.org,
+      route: 'openai_chatgpt',
+      configured: true,
+      reauthorizationRequired: true,
+      now: new Date('2026-11-17T10:00:00Z'),
+    });
+    row = (await loadModelProviderStatus(db, B.org)).find((r) => r.route === 'openai_chatgpt');
+    expect(new Date(row?.declaredAt ?? '').toISOString()).toBe(later.toISOString());
+    // le altre strade restano senza lo stato
+    expect((await loadModelProviderStatus(db, B.org)).filter((r) => r.route !== 'openai_chatgpt').every((r) => !r.reauthorizationRequired)).toBe(true);
+  });
+
+  it('CHECK: «da riautorizzare» solo per openai_chatgpt e solo su una strada configurata', async () => {
+    const insert = (org: string, route: string, configured: boolean, reauthorization: boolean) =>
+      sql`insert into model_provider_status (organization_id, route, configured, reauthorization_required, declared_at)
+        values (${org}, ${route}, ${configured}, ${reauthorization}, now())`;
+    const check = /model_provider_status_reauthorization_ck/;
+    await expect(insert(A.org, 'openai_chatgpt', false, true)).rejects.toThrow(check);
+    await expect(insert(A.org, 'anthropic_api', true, true)).rejects.toThrow(check);
+    await expect(insert(A.org, 'lmstudio', true, true)).rejects.toThrow(check);
+    await expect(
+      sql`insert into model_provider_status (organization_id, route, configured, reauthorization_required, declared_at)
+        values (${A.org}, 'openai_chatgpt', true, null, now())`,
+    ).rejects.toThrow(/null value|not-null|reauthorization_required/);
+    // un endpoint su questa strada non è ammesso
+    await expect(
+      sql`insert into model_provider_status (organization_id, route, configured, endpoints, declared_at)
+        values (${A.org}, 'openai_chatgpt', true, '{global}'::text[], now())`,
+    ).rejects.toThrow(/model_provider_status_endpoints_ck/);
+    await insert(A.org, 'openai_chatgpt', true, true);
+    // da riautorizzare a non configurata senza togliere lo stato: rifiutato
+    await expect(
+      sql`update model_provider_status set configured = false where organization_id = ${A.org} and route = 'openai_chatgpt'`,
+    ).rejects.toThrow(check);
+  });
+});
+
 describe('audit', () => {
   const audit = (kind: string, actor: 'owner' | 'system', reason: string | null) =>
     sql`insert into audit_events (organization_id, kind, actor_kind, actor_user_id, reason)

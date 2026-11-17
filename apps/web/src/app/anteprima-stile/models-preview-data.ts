@@ -1,7 +1,7 @@
 // Dati dimostrativi della scheda «Modelli» nell'anteprima dello stile (solo in sviluppo). Gli identificativi sono UUID
 // fissi e dichiaratamente finti (prefisso 00000000-0000-4000-8000-…): passano lo schema dei contratti usato dal modulo,
 // così la demo arriva al pannello delle violazioni come la pagina vera. Provato in models-preview-data.test.ts.
-import type { ModelCatalogEntryResponse, ModelViolationResponse } from '@iconweave/contracts';
+import type { ModelCatalogEntryResponse, ModelConnectionResponse, ModelViolationResponse } from '@iconweave/contracts';
 
 export const DEMO_OPUS_ID = '00000000-0000-4000-8000-00000000d001';
 export const DEMO_FABLE_ID = '00000000-0000-4000-8000-00000000d002';
@@ -11,6 +11,7 @@ export const DEMO_EXPIRED_OVERRIDE_ID = '00000000-0000-4000-8000-00000000d005';
 export const DEMO_OPENAI_EU_ID = '00000000-0000-4000-8000-00000000d006';
 export const DEMO_OPENROUTER_GLOBAL_ID = '00000000-0000-4000-8000-00000000d007';
 export const DEMO_LMSTUDIO_ID = '00000000-0000-4000-8000-00000000d008';
+export const DEMO_CHATGPT_PLAN_ID = '00000000-0000-4000-8000-00000000d009';
 
 /** Le due violazioni con cui risponde l'azione dimostrativa (come un 409 `MODEL_DATA_CLASS_VIOLATION`). */
 export const DEMO_VIOLATIONS: ModelViolationResponse[] = [
@@ -58,7 +59,7 @@ const demoEntry = (fields: Pick<ModelCatalogEntryResponse, 'id' | 'key' | 'label
 /**
  * Una voce dimostrativa per ciascuna strada compatibile OpenAI, con regione e collegamento come li darebbe l'API:
  * OpenAI europeo con la sola chiave globale (strada configurata, endpoint europeo no), OpenRouter globale (Stati Uniti),
- * LM Studio locale con prezzo 0.
+ * LM Studio locale con prezzo 0, più ChatGPT con l'abbonamento da riautorizzare (Stati Uniti, prezzo 0).
  */
 export const DEMO_CATALOG: ModelCatalogEntryResponse[] = [
   demoEntry({
@@ -70,7 +71,7 @@ export const DEMO_CATALOG: ModelCatalogEntryResponse[] = [
     routeConfig: { endpoint: 'eu' },
     endpoint: 'eu',
     region: 'eu',
-    connection: { route: 'yes', endpoint: 'no' },
+    connection: { route: 'yes', endpoint: 'no', reauthorizationRequired: false },
   }),
   demoEntry({
     id: DEMO_OPENROUTER_GLOBAL_ID,
@@ -81,7 +82,7 @@ export const DEMO_CATALOG: ModelCatalogEntryResponse[] = [
     routeConfig: { endpoint: 'global' },
     endpoint: 'global',
     region: 'us',
-    connection: { route: 'yes', endpoint: 'yes' },
+    connection: { route: 'yes', endpoint: 'yes', reauthorizationRequired: false },
     inputPricePerMTok: '5.50',
     outputPricePerMTok: '25.00',
   }),
@@ -94,10 +95,36 @@ export const DEMO_CATALOG: ModelCatalogEntryResponse[] = [
     routeConfig: {},
     endpoint: null,
     region: 'local',
-    connection: { route: 'no', endpoint: null },
+    connection: { route: 'no', endpoint: null, reauthorizationRequired: false },
     retention: 'zero',
     inputPricePerMTok: '0.00',
     outputPricePerMTok: '0.00',
     capabilities: { structuredOutput: false, maxContextTokens: 32768 },
+  }),  demoEntry({
+    id: DEMO_CHATGPT_PLAN_ID,
+    key: 'gpt-chatgpt-plan',
+    label: 'GPT con l’abbonamento ChatGPT (demo)',
+    route: 'openai_chatgpt',
+    modelId: 'gpt-demo',
+    routeConfig: {},
+    endpoint: null,
+    region: 'us',
+    connection: { route: 'yes', endpoint: null, reauthorizationRequired: true },
+    inputPricePerMTok: '0.00',
+    outputPricePerMTok: '0.00',
+    usedBy: [{ agentKey: 'cto', role: 'primary' }],
   }),
 ];
+
+/** Collegamenti dimostrativi: una riga per strada, con ChatGPT con l'abbonamento da riautorizzare. */
+export const DEMO_CONNECTION: ModelConnectionResponse = {
+  emergencyStopActive: true,
+  routes: [
+    { route: 'anthropic_api', configured: 'yes', endpoints: [], reauthorizationRequired: false, declaredAt: '2026-11-17T08:00:00.000Z' },
+    { route: 'anthropic_bedrock', configured: 'unknown', endpoints: [], reauthorizationRequired: false, declaredAt: null },
+    { route: 'openai', configured: 'yes', endpoints: ['global'], reauthorizationRequired: false, declaredAt: '2026-11-17T08:00:00.000Z' },
+    { route: 'openrouter', configured: 'yes', endpoints: ['eu', 'global'], reauthorizationRequired: false, declaredAt: '2026-11-17T08:00:00.000Z' },
+    { route: 'lmstudio', configured: 'no', endpoints: [], reauthorizationRequired: false, declaredAt: '2026-11-17T08:00:00.000Z' },
+    { route: 'openai_chatgpt', configured: 'yes', endpoints: [], reauthorizationRequired: true, declaredAt: '2026-11-17T08:00:00.000Z' },
+  ],
+};

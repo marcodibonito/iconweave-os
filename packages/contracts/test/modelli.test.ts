@@ -160,12 +160,33 @@ describe('strade compatibili OpenAI', () => {
 
   it('collegamento della voce: strada e, per OpenAI e OpenRouter, l\'endpoint', () => {
     const openaiGlobal = { configured: 'yes', endpoints: ['global'] } as const;
-    expect(entryConnectionState({ route: 'openai', endpoint: 'eu' }, openaiGlobal)).toEqual({ route: 'yes', endpoint: 'no' });
-    expect(entryConnectionState({ route: 'openai', endpoint: 'global' }, openaiGlobal)).toEqual({ route: 'yes', endpoint: 'yes' });
-    expect(entryConnectionState({ route: 'openrouter', endpoint: 'eu' }, { configured: 'no', endpoints: [] })).toEqual({ route: 'no', endpoint: 'no' });
-    expect(entryConnectionState({ route: 'openrouter', endpoint: 'eu' }, null)).toEqual({ route: 'unknown', endpoint: 'unknown' });
-    expect(entryConnectionState({ route: 'openai', endpoint: null }, openaiGlobal)).toEqual({ route: 'yes', endpoint: 'unknown' });
-    expect(entryConnectionState({ route: 'lmstudio', endpoint: null }, { configured: 'yes', endpoints: [] })).toEqual({ route: 'yes', endpoint: null });
-    expect(entryConnectionState({ route: 'anthropic_api', endpoint: null }, undefined)).toEqual({ route: 'unknown', endpoint: null });
+    expect(entryConnectionState({ route: 'openai', endpoint: 'eu' }, openaiGlobal)).toEqual({ route: 'yes', endpoint: 'no', reauthorizationRequired: false });
+    expect(entryConnectionState({ route: 'openai', endpoint: 'global' }, openaiGlobal)).toEqual({ route: 'yes', endpoint: 'yes', reauthorizationRequired: false });
+    expect(entryConnectionState({ route: 'openrouter', endpoint: 'eu' }, { configured: 'no', endpoints: [] })).toEqual({ route: 'no', endpoint: 'no', reauthorizationRequired: false });
+    expect(entryConnectionState({ route: 'openrouter', endpoint: 'eu' }, null)).toEqual({ route: 'unknown', endpoint: 'unknown', reauthorizationRequired: false });
+    expect(entryConnectionState({ route: 'openai', endpoint: null }, openaiGlobal)).toEqual({ route: 'yes', endpoint: 'unknown', reauthorizationRequired: false });
+    expect(entryConnectionState({ route: 'lmstudio', endpoint: null }, { configured: 'yes', endpoints: [] })).toEqual({ route: 'yes', endpoint: null, reauthorizationRequired: false });
+    expect(entryConnectionState({ route: 'anthropic_api', endpoint: null }, undefined)).toEqual({ route: 'unknown', endpoint: null, reauthorizationRequired: false });
+  });
+
+  it('collegamento della voce: «da riautorizzare» solo per ChatGPT con l’abbonamento configurata', () => {
+    const reauth = { configured: 'yes', endpoints: [], reauthorizationRequired: true } as const;
+    expect(entryConnectionState({ route: 'openai_chatgpt', endpoint: null }, reauth)).toEqual({ route: 'yes', endpoint: null, reauthorizationRequired: true });
+    expect(entryConnectionState({ route: 'openai_chatgpt', endpoint: null }, { configured: 'yes', endpoints: [] })).toEqual({
+      route: 'yes',
+      endpoint: null,
+      reauthorizationRequired: false,
+    });
+    expect(entryConnectionState({ route: 'openai_chatgpt', endpoint: null }, { ...reauth, configured: 'no' }).reauthorizationRequired).toBe(false);
+    expect(entryConnectionState({ route: 'openai_chatgpt', endpoint: null }, null)).toEqual({ route: 'unknown', endpoint: null, reauthorizationRequired: false });
+    // Il segno su un'altra strada non vale.
+    expect(entryConnectionState({ route: 'lmstudio', endpoint: null }, reauth).reauthorizationRequired).toBe(false);
+  });
+
+  it('openai_chatgpt è una strada del catalogo; la configurazione la controlla l’API', () => {
+    expect(modelCatalogCreateSchema.parse({ ...entry, route: 'openai_chatgpt', modelId: 'gpt-5.1', routeConfig: {} })).toMatchObject({
+      route: 'openai_chatgpt',
+      routeConfig: {},
+    });
   });
 });

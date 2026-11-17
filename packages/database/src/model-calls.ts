@@ -331,10 +331,16 @@ export async function declareModelProviderStatus(
      * vuoto. Si salvano ordinati e senza ripetizioni.
      */
     endpoints?: readonly ModelEndpoint[];
+    /**
+     * «Da riautorizzare» (migrazione 0022): solo per `openai_chatgpt` e solo su una strada configurata, quando OpenAI ha
+     * rifiutato in modo definitivo il rinnovo del token. Predefinito false. Mai un token o un valore.
+     */
+    reauthorizationRequired?: boolean;
     now: Date;
   },
 ): Promise<void> {
   const endpoints = [...new Set(input.endpoints ?? [])].sort();
+  const reauthorizationRequired = input.reauthorizationRequired ?? false;
   // Confronto come testo ordinato (`eu,global`), così l'array non passa come parametro di un operatore.
   const declared = endpoints.join(',');
   await db
@@ -344,13 +350,15 @@ export async function declareModelProviderStatus(
       route: input.route,
       configured: input.configured,
       endpoints,
+      reauthorizationRequired,
       declaredAt: input.now.toISOString(),
     })
     .onConflictDoUpdate({
       target: [modelProviderStatus.organizationId, modelProviderStatus.route],
-      set: { configured: input.configured, endpoints, declaredAt: input.now.toISOString() },
+      set: { configured: input.configured, endpoints, reauthorizationRequired, declaredAt: input.now.toISOString() },
       setWhere: sql`${modelProviderStatus.configured} is distinct from ${input.configured}
-        or array_to_string(${modelProviderStatus.endpoints}, ',') is distinct from ${declared}`,
+        or array_to_string(${modelProviderStatus.endpoints}, ',') is distinct from ${declared}
+        or ${modelProviderStatus.reauthorizationRequired} is distinct from ${reauthorizationRequired}`,
     });
 }
 

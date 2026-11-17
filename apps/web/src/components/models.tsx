@@ -21,7 +21,8 @@ import {
   capabilitiesText,
   candidateText,
   CHATGPT_NOTE,
-  CONNECTION_TEXT,
+  CHATGPT_REAUTHORIZE_COMMAND,
+  CLAUDE_PLAN_NOTE,
   connectionLine,
   dataClassText,
   denyText,
@@ -38,7 +39,9 @@ import {
   RETENTION_TEXT,
   ROLE_TEXT,
   ROUTE_KEYS,
-  ROUTE_STEPS,
+  routeConnectionLabel,
+  routeSteps,
+  needsReauthorization,
   ROUTE_TEXT,
   routeConfigText,
   usedByText,
@@ -227,28 +230,37 @@ export function CallStatusPill({ status }: { status: ModelCallStatus }) {
 // ——— Collegamenti ———
 
 /**
- * Per strada: configurata sì / no / non ancora noto, dalla dichiarazione del worker, gli endpoint attivi di OpenAI e
- * OpenRouter e i passi da fare; mai valori.
+ * Per strada: configurata sì / no / non ancora noto, dalla dichiarazione del worker (per ChatGPT con l'abbonamento
+ * autorizzato, da riautorizzare, non configurato), gli endpoint attivi di OpenAI e OpenRouter e i passi da fare; mai
+ * valori né percorsi. «Da riautorizzare» è evidenziato come cosa da fare.
  */
 export function ModelConnections({ connection }: { connection: ModelConnectionResponse }) {
   return (
     <>
       <p className="card-note">{CHATGPT_NOTE}</p>
+      <p className="card-note">{CLAUDE_PLAN_NOTE}</p>
       <ul className="model-connections">
         {connection.routes.map((row) => {
           const endpoints = endpointsLine(row);
+          const state = routeConnectionLabel(row);
+          const todo = needsReauthorization(row);
           return (
-            <li key={row.route} className="model-connection">
+            <li key={row.route} className={todo ? 'model-connection model-connection-todo' : 'model-connection'}>
               <span className="model-connection-head">
-                <strong>{ROUTE_TEXT[row.route]}</strong> <Pill tone={CONNECTION_TEXT[row.configured].tone}>{CONNECTION_TEXT[row.configured].label}</Pill>
+                <strong>{ROUTE_TEXT[row.route]}</strong> <Pill tone={state.tone}>{state.label}</Pill>
               </span>
+              {todo && (
+                <span className="ui-error" role="status">
+                  Da fare: nel tuo terminale esegui <code className="gov-code">{CHATGPT_REAUTHORIZE_COMMAND}</code>.
+                </span>
+              )}
               <span className="gov-when-kind">{connectionLine(row)}</span>
               {endpoints && <span className="gov-when-kind">{endpoints}</span>}
               <span className="gov-when-kind">
                 Nel .env del worker: <code className="gov-code">{ROUTE_KEYS[row.route]}</code>
               </span>
-              <ol className="model-steps" aria-label={`Passi per collegare ${ROUTE_TEXT[row.route]}`}>
-                {ROUTE_STEPS[row.route].map((step) => (
+              <ol className="model-steps" aria-label={`${todo ? 'Passi per riautorizzare' : 'Passi per collegare'} ${ROUTE_TEXT[row.route]}`}>
+                {routeSteps(row).map((step) => (
                   <li key={step}>{step}</li>
                 ))}
               </ol>

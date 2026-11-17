@@ -1,7 +1,7 @@
 'use client';
 
 // Nuova voce del catalogo dei modelli: i campi cambiano con la strada (Bedrock chiede la regione AWS, OpenAI e OpenRouter
-// l'endpoint, l'API diretta e LM Studio niente). La regione in cui il modello tratta i dati non si sceglie: la calcola il
+// l'endpoint, l'API diretta, LM Studio e ChatGPT con l'abbonamento niente: per gli ultimi due una nota e prezzi proposti a 0). La regione in cui il modello tratta i dati non si sceglie: la calcola il
 // sistema dalla strada, dal modello e dalla configurazione. Strada, identificativo e configurazione non si cambiano dopo:
 // un modello diverso è una voce nuova. Nessun indirizzo si scrive qui: quelli di OpenAI e OpenRouter sono fissati dal
 // codice, quello di LM Studio lo indica il worker.
@@ -17,12 +17,14 @@ import { useState } from 'react';
 import type { FormState } from '../lib/form-state';
 import {
   CHATGPT_NOTE,
+  CHATGPT_PLAN_NOTES,
   ENDPOINT_HELP,
   ENDPOINT_TEXT,
   LMSTUDIO_NOTE,
   MODEL_ID_HINT,
   MODEL_ID_HINT_ANY,
   proposedPrice,
+  proposedPriceHint,
   RETENTION_TEXT,
   ROUTE_TEXT,
 } from '../lib/model-labels';
@@ -38,6 +40,7 @@ const isRoute = (value: string): value is ModelRouteValue => (MODEL_ROUTE_VALUES
 export function ModelCatalogCreateForm({ action, today }: { action: (form: FormData) => Promise<FormState>; today: string }) {
   const [route, setRoute] = useState('');
   const price = proposedPrice(route);
+  const priceHint = proposedPriceHint(route);
   return (
     <ActionForm action={action} spec="modelCatalogCreate" label="Nuova voce del catalogo">
       <p className="ui-form-note">
@@ -78,6 +81,13 @@ export function ModelCatalogCreateForm({ action, today }: { action: (form: FormD
         )}
         {route === 'lmstudio' && <p className="ui-form-note">{LMSTUDIO_NOTE}</p>}
         {route === 'openai' && <p className="ui-form-note">{CHATGPT_NOTE}</p>}
+        {route === 'openai_chatgpt' && (
+          <ul className="ui-form-note model-plan-notes" aria-label="ChatGPT con l’abbonamento: che cosa sapere">
+            {CHATGPT_PLAN_NOTES.map((note) => (
+              <li key={note}>{note}</li>
+            ))}
+          </ul>
+        )}
         {isModelEndpointRoute(route) && (
           <p className="ui-form-note">L&apos;indirizzo dell&apos;endpoint è fissato dal codice: nella voce non si scrive mai un indirizzo.</p>
         )}
@@ -85,7 +95,7 @@ export function ModelCatalogCreateForm({ action, today }: { action: (form: FormD
       <FieldGroup legend="Condizioni del fornitore">
         <SelectField name="retention" label="Conservazione dei dati" required options={RETENTION_OPTIONS} placeholder="Scegli" />
         <SelectField name="priceCurrency" label="Valuta dei prezzi" required options={CURRENCY_OPTIONS} placeholder="Scegli" />
-        {/* La chiave cambia con la proposta: passando a LM Studio i prezzi ripartono da 0, sempre modificabili. */}
+        {/* La chiave cambia con la proposta: passando a LM Studio o a ChatGPT con l'abbonamento i prezzi ripartono da 0, sempre modificabili. */}
         <TextField
           key={`in-${price ?? 'none'}`}
           name="inputPricePerMTok"
@@ -93,7 +103,7 @@ export function ModelCatalogCreateForm({ action, today }: { action: (form: FormD
           required
           inputMode="decimal"
           defaultValue={price ?? undefined}
-          hint={price === null ? 'Per esempio 3,00' : 'Proposto 0: il modello gira in locale. Cambialo se vuoi contare un costo.'}
+          hint={priceHint ?? 'Per esempio 3,00'}
         />
         <TextField
           key={`out-${price ?? 'none'}`}

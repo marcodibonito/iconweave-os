@@ -69,6 +69,7 @@ export const ROUTE_TEXT: Readonly<Record<ModelRouteValue, string>> = {
   openai: 'API di OpenAI',
   openrouter: 'OpenRouter (aggregatore)',
   lmstudio: 'LM Studio (modelli locali)',
+  openai_chatgpt: 'ChatGPT con l’abbonamento',
 };
 
 /** Chiavi del `.env` letto solo dal worker, per strada: solo i nomi, mai i valori. */
@@ -78,11 +79,29 @@ export const ROUTE_KEYS: Readonly<Record<ModelRouteValue, string>> = {
   openai: 'OPENAI_API_KEY (endpoint globale) e/o OPENAI_EU_API_KEY (progetto con regione Europa)',
   openrouter: 'OPENROUTER_API_KEY',
   lmstudio: 'LMSTUDIO_BASE_URL (solo 127.0.0.1, localhost o [::1]) e, se serve, LMSTUDIO_API_KEY',
+  openai_chatgpt:
+    'CHATGPT_CREDENTIALS_FILE, facoltativo: dove pnpm chatgpt:setup scrive le credenziali, fuori dal repository (senza, la cartella di configurazione predefinita)',
 };
 
-/** Nota fissa: l'abbonamento a ChatGPT non è una chiave dell'API. */
-export const CHATGPT_NOTE =
-  "L'abbonamento a ChatGPT (Plus, Pro, Business) non vale per gli agenti: serve una chiave dell'API di OpenAI, pagata a consumo.";
+/** Nota fissa: il piano ChatGPT ha la sua strada; la chiave dell'API di OpenAI è un'altra strada, a consumo. */
+export const CHATGPT_NOTE = `Il piano ChatGPT si può collegare con “Sign in with ChatGPT” (strada “${ROUTE_TEXT.openai_chatgpt}”); la chiave dell'API di OpenAI resta un'altra strada, a consumo.`;
+
+/** Nota fissa accanto ai collegamenti: l'abbonamento a Claude non è una strada. */
+export const CLAUDE_PLAN_NOTE =
+  "L'abbonamento a Claude (Pro, Max) non si collega: i termini di Anthropic ne vietano l'uso nelle applicazioni di terzi. Per Claude usa l'API diretta o Bedrock.";
+
+/**
+ * Nota del modulo (e della scheda della voce) per ChatGPT con l'abbonamento, che non ha campi propri: costo nel piano,
+ * anteprima per app locali, riserva a uso esaurito, DPA secondo il piano, regione.
+ */
+export const CHATGPT_PLAN_NOTES: readonly string[] = [
+  "Non ha campi da compilare: l'uso rientra nel piano ChatGPT del proprietario, quindi i prezzi proposti sono 0 e restano modificabili.",
+  "È un'anteprima di OpenAI riservata alle app ospitate in locale.",
+  "Quando l'uso incluso nel piano finisce, il sistema non riprova con ChatGPT: passa al modello di riserva dell'agente, se ce n'è uno, altrimenti la chiamata non riesce.",
+  "Con Plus e Pro non c'è un accordo sul trattamento dei dati (DPA), con Business sì.",
+  'I dati sono trattati negli Stati Uniti.',
+  "L'accesso lo fai tu nel tuo terminale con pnpm chatgpt:setup: le credenziali restano in un file del worker, fuori dal repository, e qui non si vedono mai.",
+];
 
 /** Endpoint di OpenAI e OpenRouter, come scelta del modulo e nelle schede. */
 export const ENDPOINT_TEXT: Readonly<Record<ModelEndpointValue, string>> = {
@@ -111,6 +130,7 @@ export const MODEL_ID_HINT: Readonly<Record<ModelRouteValue, string>> = {
   openai: 'Come lo chiama OpenAI, per esempio gpt-5.1.',
   openrouter: 'Fornitore e modello come li chiama OpenRouter, per esempio openai/gpt-5.1 o anthropic/claude-opus-5-5.',
   lmstudio: 'Il nome del modello caricato in LM Studio, come compare nella scheda Developer (per esempio qwen3-32b).',
+  openai_chatgpt: 'Lo slug di uno dei modelli disponibili con il tuo piano ChatGPT, come elencato da OpenAI per il tuo account.',
 };
 
 /** Suggerimento generico prima di scegliere la strada. */
@@ -120,8 +140,18 @@ export const MODEL_ID_HINT_ANY = 'Come lo chiama il fornitore: gli esempi cambia
 export const LMSTUDIO_NOTE =
   "LM Studio non ha campi da compilare: il modello gira sul Mac del worker, quindi la regione è locale. L'indirizzo del server lo indica il worker (LMSTUDIO_BASE_URL), solo sullo stesso computer. Il prezzo normale è 0: il modulo lo propone, ma puoi cambiarlo.";
 
-/** Prezzo proposto dal modulo per strada (solo LM Studio: gira in locale). Null ⇒ nessuna proposta. */
-export const proposedPrice = (route: string): string | null => (route === 'lmstudio' ? '0' : null);
+/**
+ * Prezzo proposto dal modulo per strada: 0 per LM Studio (gira in locale) e per ChatGPT con l'abbonamento (l'uso rientra
+ * nel piano). Null ⇒ nessuna proposta. Resta sempre modificabile.
+ */
+export const proposedPrice = (route: string): string | null => (route === 'lmstudio' || route === 'openai_chatgpt' ? '0' : null);
+
+/** Suggerimento sotto il prezzo in ingresso quando il modulo propone 0; null senza proposta. */
+export function proposedPriceHint(route: string): string | null {
+  if (route === 'lmstudio') return 'Proposto 0: il modello gira in locale. Cambialo se vuoi contare un costo.';
+  if (route === 'openai_chatgpt') return 'Proposto 0: l’uso rientra nel piano ChatGPT. Cambialo se vuoi contare un costo.';
+  return null;
+}
 
 /**
  * Perché la voce ha quella regione, in parole: dalla strada, dall'endpoint e dalla regione che l'API ha calcolato con
@@ -156,6 +186,9 @@ export function regionReason(entry: {
         : `OpenRouter, indirizzo globale: instrada verso fornitori in tutto il mondo, quindi vale ${region}.`;
     case 'lmstudio':
       return `LM Studio: il modello gira sul Mac del worker, quindi vale ${region}.`;
+    case 'openai_chatgpt':
+      // La regione la calcola il codice (sempre `us` per questa strada); il perché è fisso.
+      return "ChatGPT con l'abbonamento: OpenAI tratta i dati negli Stati Uniti; non c'è un indirizzo europeo per questo accesso.";
   }
 }
 
@@ -164,6 +197,7 @@ export function routeConfigText(entry: { route: ModelRouteValue; endpoint: Model
   if (entry.route === 'anthropic_bedrock') return entry.routeConfig.awsRegion ? `Regione AWS ${entry.routeConfig.awsRegion}` : null;
   if (isModelEndpointRoute(entry.route)) return entry.endpoint ? `Endpoint ${ENDPOINT_TEXT[entry.endpoint].toLowerCase()}` : 'Endpoint non valido';
   if (entry.route === 'lmstudio') return 'Server locale del worker';
+  if (entry.route === 'openai_chatgpt') return 'Accesso con il piano ChatGPT del proprietario';
   return null;
 }
 
@@ -250,10 +284,44 @@ export const CONNECTION_TEXT: Readonly<Record<'yes' | 'no' | 'unknown', Label>> 
   unknown: { label: 'Non ancora noto', tone: 'neutral' },
 };
 
-/** Frase sullo stato di una strada, dalla dichiarazione del worker (mai valori). */
-export function connectionLine(row: Pick<ModelRouteConnection, 'route' | 'configured' | 'declaredAt'>): string {
+type RouteRow = Pick<ModelRouteConnection, 'route' | 'configured'> & Partial<Pick<ModelRouteConnection, 'reauthorizationRequired'>>;
+
+/** ChatGPT con l'abbonamento configurata ma da riautorizzare (solo quella strada, solo se configurata). */
+export const needsReauthorization = (row: RouteRow): boolean =>
+  row.route === 'openai_chatgpt' && row.configured === 'yes' && row.reauthorizationRequired === true;
+
+/** Stati di ChatGPT con l'abbonamento: autorizzato, da riautorizzare (cosa da fare), non configurato, non ancora noto. */
+export const CHATGPT_CONNECTION_TEXT: Readonly<Record<'authorized' | 'reauthorize' | 'no' | 'unknown', Label>> = {
+  authorized: { label: 'Autorizzato', tone: 'success' },
+  reauthorize: { label: 'Da riautorizzare', tone: 'danger' },
+  no: { label: 'Non configurato', tone: 'neutral' },
+  unknown: { label: 'Non ancora noto', tone: 'neutral' },
+};
+
+/** Etichetta dello stato di una strada: per ChatGPT con l'abbonamento i suoi quattro stati, per le altre configurata sì/no. */
+export function routeConnectionLabel(row: RouteRow): Label {
+  if (row.route !== 'openai_chatgpt') return CONNECTION_TEXT[row.configured];
+  if (row.configured === 'unknown') return CHATGPT_CONNECTION_TEXT.unknown;
+  if (row.configured === 'no') return CHATGPT_CONNECTION_TEXT.no;
+  return needsReauthorization(row) ? CHATGPT_CONNECTION_TEXT.reauthorize : CHATGPT_CONNECTION_TEXT.authorized;
+}
+
+/** Comandi del proprietario per ChatGPT con l'abbonamento: solo nel suo terminale. */
+export const CHATGPT_SETUP_COMMAND = 'pnpm chatgpt:setup';
+export const CHATGPT_REAUTHORIZE_COMMAND = 'pnpm chatgpt:setup --riautorizza';
+
+/** Frase sullo stato di una strada, dalla dichiarazione del worker (mai valori né percorsi). */
+export function connectionLine(row: Pick<ModelRouteConnection, 'route' | 'configured' | 'declaredAt'> & Partial<Pick<ModelRouteConnection, 'reauthorizationRequired'>>): string {
   if (row.configured === 'unknown') return 'Il worker non l’ha ancora dichiarata: si saprà al suo prossimo avvio.';
   const when = row.declaredAt ? ` (dichiarato dal worker il ${formatDateTime(row.declaredAt)})` : '';
+  if (row.route === 'openai_chatgpt') {
+    if (needsReauthorization(row)) {
+      return `OpenAI ha rifiutato il rinnovo dell'accesso con ChatGPT${when}: le chiamate su queste voci non partono finché non rifai l'accesso con ${CHATGPT_REAUTHORIZE_COMMAND} nel tuo terminale.`;
+    }
+    return row.configured === 'yes'
+      ? `Il worker ha un accesso valido con il piano ChatGPT${when}.`
+      : `Il worker non ha ancora un accesso con ChatGPT${when}: esegui ${CHATGPT_SETUP_COMMAND} nel tuo terminale, poi riavvia o attendi il worker.`;
+  }
   if (row.route === 'lmstudio') {
     return row.configured === 'yes'
       ? `Il worker ha l'indirizzo del server locale di LM Studio${when}.`
@@ -303,7 +371,21 @@ export const ROUTE_STEPS: Readonly<Record<ModelRouteValue, readonly string[]>> =
     "Se nel server hai attivato l'autenticazione, scrivi il token in LMSTUDIO_API_KEY.",
     'Riavvia il worker.',
   ],
+  openai_chatgpt: [
+    "Serve un piano ChatGPT idoneo; è un'anteprima di OpenAI riservata alle app ospitate in locale (con Plus e Pro non c'è un DPA, con Business sì).",
+    `Nel tuo terminale esegui ${CHATGPT_SETUP_COMMAND} e accedi con ChatGPT nel browser.`,
+    'Poi riavvia il worker o attendi che dichiari di nuovo la strada.',
+  ],
 };
+
+/** Passi da fare per ChatGPT con l'abbonamento da riautorizzare. */
+export const CHATGPT_REAUTHORIZE_STEPS: readonly string[] = [
+  `Nel tuo terminale esegui ${CHATGPT_REAUTHORIZE_COMMAND} e accedi di nuovo con ChatGPT nel browser.`,
+  'Poi riavvia il worker o attendi che dichiari di nuovo la strada.',
+];
+
+/** Passi da mostrare per una strada, secondo il suo stato: da riautorizzare ⇒ i passi della riautorizzazione. */
+export const routeSteps = (row: RouteRow): readonly string[] => (needsReauthorization(row) ? CHATGPT_REAUTHORIZE_STEPS : ROUTE_STEPS[row.route]);
 
 /** Collegamento di una voce in parole, dallo stato calcolato dall'API (`connection`). */
 export function entryConnectionText(entry: { route: ModelRouteValue; endpoint: ModelEndpointValue | null; connection: ModelEntryConnection }): {
@@ -313,6 +395,18 @@ export function entryConnectionText(entry: { route: ModelRouteValue; endpoint: M
 } {
   const { connection } = entry;
   if (connection.route === 'unknown') return { label: 'Non ancora noto', tone: 'neutral', text: 'Il worker non ha ancora dichiarato questa strada.' };
+  if (entry.route === 'openai_chatgpt') {
+    if (connection.route === 'no') {
+      return { ...CHATGPT_CONNECTION_TEXT.no, text: `Esegui ${CHATGPT_SETUP_COMMAND} nel tuo terminale, poi riavvia o attendi il worker.` };
+    }
+    if (connection.reauthorizationRequired) {
+      return {
+        ...CHATGPT_CONNECTION_TEXT.reauthorize,
+        text: `OpenAI ha rifiutato il rinnovo dell'accesso: esegui ${CHATGPT_REAUTHORIZE_COMMAND} nel tuo terminale. Fino ad allora le chiamate su questa voce non partirebbero.`,
+      };
+    }
+    return { ...CHATGPT_CONNECTION_TEXT.authorized, text: 'Il worker ha un accesso valido con il piano ChatGPT.' };
+  }
   if (connection.route === 'no') return { label: 'Strada non configurata', tone: 'neutral', text: 'Le chiamate su questa voce non partirebbero.' };
   if (connection.endpoint === null || connection.endpoint === 'yes') {
     return { label: 'Collegata', tone: 'success', text: 'Il worker ha ciò che serve per questa voce.' };
@@ -329,11 +423,48 @@ export function modelRoutesSummary(connection: ModelConnectionResponse): string 
   if (connection.routes.every((row) => row.configured === 'unknown')) return 'il worker non ha ancora dichiarato le strade dei modelli';
   if (configured.length === 0) return 'nessuna strada dei modelli configurata nel worker';
   const names = configured.map((row) => {
+    if (row.route === 'openai_chatgpt') return `${ROUTE_TEXT[row.route]} (${routeConnectionLabel(row).label.toLowerCase()})`;
     if (!isModelEndpointRoute(row.route)) return ROUTE_TEXT[row.route];
     const endpoints = (['global', 'eu'] as const).filter((endpoint) => row.endpoints.includes(endpoint)).map((endpoint) => ENDPOINT_WORD[endpoint]);
     return `${ROUTE_TEXT[row.route]} (${endpoints.length === 2 ? 'globale ed europeo' : `solo ${endpoints[0] ?? 'nessun endpoint'}`})`;
   });
   return `strade dei modelli configurate nel worker: ${names.join(', ')}`;
+}
+
+/**
+ * Stato vero di ChatGPT con l'abbonamento per `HonestStatus`: etichetta e frase con il passo da fare, mai valori né
+ * percorsi. Null se lo stato delle strade non si legge.
+ */
+export function chatgptHonestStatus(connection: ModelConnectionResponse | null | undefined): (Label & { text: string }) | null {
+  const row = connection?.routes.find((r) => r.route === 'openai_chatgpt');
+  if (!row) return null;
+  const label = routeConnectionLabel(row);
+  if (row.configured === 'unknown') return { ...label, text: 'il worker non ha ancora dichiarato questa strada' };
+  if (row.configured === 'no') return { ...label, text: `per collegarla esegui ${CHATGPT_SETUP_COMMAND} nel tuo terminale, poi riavvia o attendi il worker` };
+  if (needsReauthorization(row)) return { ...label, text: `OpenAI ha rifiutato il rinnovo dell'accesso: esegui ${CHATGPT_REAUTHORIZE_COMMAND} nel tuo terminale` };
+  return { ...label, text: 'il worker ha un accesso valido con il piano ChatGPT' };
+}
+
+/**
+ * Riga di «Da guardare» in Home per ChatGPT con l'abbonamento: solo se la strada è da riautorizzare e almeno una voce
+ * attiva di quella strada è assegnata (principale o riserva) a un agente. Agenti in ordine di elenco, senza ripetizioni.
+ */
+export function chatgptReauthorizationWatch(
+  connection: ModelConnectionResponse,
+  assignments: Pick<ModelAssignmentsResponse, 'items'>,
+): { title: string; detail: string; tone: 'danger'; meta: string } | null {
+  const row = connection.routes.find((r) => r.route === 'openai_chatgpt');
+  if (!row || !needsReauthorization(row)) return null;
+  const agents = assignments.items
+    .filter((item) => [item.current?.primary, item.current?.fallback].some((entry) => entry?.route === 'openai_chatgpt' && entry.active))
+    .map((item) => item.agent.name);
+  if (agents.length === 0) return null;
+  return {
+    title: 'ChatGPT da riautorizzare',
+    detail: `OpenAI ha rifiutato il rinnovo dell'accesso: le chiamate di ${agents.join(', ')} su questa strada non partirebbero`,
+    tone: 'danger',
+    meta: `Esegui ${CHATGPT_REAUTHORIZE_COMMAND} nel tuo terminale`,
+  };
 }
 
 // ——— Voci e assegnazioni ———

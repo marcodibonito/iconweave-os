@@ -1713,7 +1713,7 @@ export const modelCatalogEntries = pgTable("model_catalog_entries", {
 	check("model_catalog_entries_model_id_ck", sql`model_id ~ '^[A-Za-z0-9._:/@-]{1,200}$'::text`),
 	check("model_catalog_entries_prices_ck", sql`(input_price_per_mtok >= (0)::numeric) AND (output_price_per_mtok >= (0)::numeric)`),
 	check("model_catalog_entries_retention_ck", sql`retention = ANY (ARRAY['standard'::text, 'zero'::text])`),
-	check("model_catalog_entries_route_ck", sql`route = ANY (ARRAY['anthropic_api'::text, 'anthropic_bedrock'::text, 'openai'::text, 'openrouter'::text, 'lmstudio'::text])`),
+	check("model_catalog_entries_route_ck", sql`route = ANY (ARRAY['anthropic_api'::text, 'anthropic_bedrock'::text, 'openai'::text, 'openrouter'::text, 'lmstudio'::text, 'openai_chatgpt'::text])`),
 	check("model_catalog_entries_route_config_ck", sql`CHECK (model_route_config_valid(route, route_config`),
 	check("model_catalog_entries_version_ck", sql`version >= 1`),
 ]);
@@ -1760,61 +1760,6 @@ export const modelAssignments = pgTable("model_assignments", {
 	check("model_assignments_effort_ck", sql`effort = ANY (ARRAY['low'::text, 'medium'::text, 'high'::text, 'xhigh'::text, 'max'::text])`),
 	check("model_assignments_fallback_ck", sql`(fallback_entry_id IS NULL) OR (fallback_entry_id <> primary_entry_id)`),
 	check("model_assignments_version_ck", sql`version >= 1`),
-]);
-
-export const modelDataClassOverrides = pgTable("model_data_class_overrides", {
-	id: uuid().defaultRandom().primaryKey().notNull(),
-	organizationId: uuid("organization_id").notNull(),
-	agentId: uuid("agent_id").notNull(),
-	taskKey: text("task_key").notNull(),
-	entryId: uuid("entry_id").notNull(),
-	assignmentId: uuid("assignment_id").notNull(),
-	reason: text().notNull(),
-	createdBy: uuid("created_by").notNull(),
-	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
-	expiresAt: timestamp("expires_at", { withTimezone: true, mode: 'string' }).notNull(),
-	revokedAt: timestamp("revoked_at", { withTimezone: true, mode: 'string' }),
-	revokedBy: uuid("revoked_by"),
-	revokeNote: text("revoke_note"),
-}, (table) => [
-	index("model_data_class_overrides_active_idx").using("btree", table.organizationId.asc().nullsLast().op("text_ops"), table.agentId.asc().nullsLast().op("uuid_ops"), table.taskKey.asc().nullsLast().op("uuid_ops"), table.entryId.asc().nullsLast().op("uuid_ops")).where(sql`(revoked_at IS NULL)`),
-	foreignKey({
-			columns: [table.organizationId, table.agentId],
-			foreignColumns: [agents.organizationId, agents.id],
-			name: "model_data_class_overrides_agent_id_fkey"
-		}),
-	foreignKey({
-			columns: [table.organizationId, table.assignmentId],
-			foreignColumns: [modelAssignments.organizationId, modelAssignments.id],
-			name: "model_data_class_overrides_assignment_id_fkey"
-		}),
-	foreignKey({
-			columns: [table.organizationId, table.createdBy],
-			foreignColumns: [users.organizationId, users.id],
-			name: "model_data_class_overrides_created_by_fkey"
-		}),
-	foreignKey({
-			columns: [table.organizationId, table.entryId],
-			foreignColumns: [modelCatalogEntries.organizationId, modelCatalogEntries.id],
-			name: "model_data_class_overrides_entry_id_fkey"
-		}),
-	foreignKey({
-			columns: [table.organizationId],
-			foreignColumns: [organizations.id],
-			name: "model_data_class_overrides_organization_id_fkey"
-		}),
-	foreignKey({
-			columns: [table.organizationId, table.revokedBy],
-			foreignColumns: [users.organizationId, users.id],
-			name: "model_data_class_overrides_revoked_by_fkey"
-		}),
-	unique("model_data_class_overrides_organization_id_id_uq").on(table.id, table.organizationId),
-	check("model_data_class_overrides_expires_ck", sql`expires_at = (created_at + '720:00:00'::interval)`),
-	check("model_data_class_overrides_note_ck", sql`(revoke_note IS NULL) OR ((revoked_at IS NOT NULL) AND (btrim(revoke_note) <> ''::text) AND (char_length(revoke_note) <= 500))`),
-	check("model_data_class_overrides_reason_ck", sql`(btrim(reason) <> ''::text) AND (char_length(reason) <= 2000)`),
-	check("model_data_class_overrides_revoked_at_ck", sql`(revoked_at IS NULL) OR (revoked_at >= created_at)`),
-	check("model_data_class_overrides_revoked_ck", sql`(revoked_at IS NULL) = (revoked_by IS NULL)`),
-	check("model_data_class_overrides_task_key_ck", sql`task_key ~ '^[a-z][a-z0-9_]{0,29}\.[a-z][a-z0-9_]{0,39}$'::text`),
 ]);
 
 export const modelCalls = pgTable("model_calls", {
@@ -1883,12 +1828,67 @@ export const modelCalls = pgTable("model_calls", {
 	check("model_calls_finished_ck", sql`((status = 'started'::text) = (finished_at IS NULL)) AND ((finished_at IS NULL) = (duration_ms IS NULL)) AND ((finished_at IS NULL) OR (finished_at >= started_at)) AND (COALESCE(duration_ms, 0) >= 0)`),
 	check("model_calls_refusal_ck", sql`(refusal_category IS NULL) OR ((status = 'refused'::text) AND (refusal_category ~ '^[a-z][a-z0-9_]{0,59}$'::text))`),
 	check("model_calls_region_ck", sql`(region IS NULL) OR (region = ANY (ARRAY['local'::text, 'eu'::text, 'us'::text]))`),
-	check("model_calls_route_ck", sql`(route IS NULL) OR (route = ANY (ARRAY['anthropic_api'::text, 'anthropic_bedrock'::text, 'openai'::text, 'openrouter'::text, 'lmstudio'::text]))`),
+	check("model_calls_route_ck", sql`(route IS NULL) OR (route = ANY (ARRAY['anthropic_api'::text, 'anthropic_bedrock'::text, 'openai'::text, 'openrouter'::text, 'lmstudio'::text, 'openai_chatgpt'::text]))`),
 	check("model_calls_status_ck", sql`status = ANY (ARRAY['started'::text, 'completed'::text, 'refused'::text, 'failed'::text, 'denied'::text])`),
 	check("model_calls_target_ck", sql`(status = 'denied'::text) OR ((agent_id IS NOT NULL) AND (data_class IS NOT NULL) AND (assignment_id IS NOT NULL) AND (entry_id IS NOT NULL) AND (route IS NOT NULL) AND (model_id IS NOT NULL) AND (region IS NOT NULL) AND (attempt IS NOT NULL))`),
 	check("model_calls_task_key_ck", sql`(char_length(task_key) >= 1) AND (char_length(task_key) <= 100)`),
 	check("model_calls_tokens_ck", sql`(COALESCE(input_tokens, 0) >= 0) AND (COALESCE(output_tokens, 0) >= 0) AND (COALESCE(cache_read_tokens, 0) >= 0) AND (COALESCE(cache_write_tokens, 0) >= 0)`),
 	check("model_calls_usage_ck", sql`((input_tokens IS NULL) = (output_tokens IS NULL)) AND ((input_tokens IS NULL) = (cache_read_tokens IS NULL)) AND ((input_tokens IS NULL) = (cache_write_tokens IS NULL))`),
+]);
+
+export const modelDataClassOverrides = pgTable("model_data_class_overrides", {
+	id: uuid().defaultRandom().primaryKey().notNull(),
+	organizationId: uuid("organization_id").notNull(),
+	agentId: uuid("agent_id").notNull(),
+	taskKey: text("task_key").notNull(),
+	entryId: uuid("entry_id").notNull(),
+	assignmentId: uuid("assignment_id").notNull(),
+	reason: text().notNull(),
+	createdBy: uuid("created_by").notNull(),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	expiresAt: timestamp("expires_at", { withTimezone: true, mode: 'string' }).notNull(),
+	revokedAt: timestamp("revoked_at", { withTimezone: true, mode: 'string' }),
+	revokedBy: uuid("revoked_by"),
+	revokeNote: text("revoke_note"),
+}, (table) => [
+	index("model_data_class_overrides_active_idx").using("btree", table.organizationId.asc().nullsLast().op("text_ops"), table.agentId.asc().nullsLast().op("uuid_ops"), table.taskKey.asc().nullsLast().op("uuid_ops"), table.entryId.asc().nullsLast().op("uuid_ops")).where(sql`(revoked_at IS NULL)`),
+	foreignKey({
+			columns: [table.organizationId, table.agentId],
+			foreignColumns: [agents.organizationId, agents.id],
+			name: "model_data_class_overrides_agent_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId, table.assignmentId],
+			foreignColumns: [modelAssignments.organizationId, modelAssignments.id],
+			name: "model_data_class_overrides_assignment_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId, table.createdBy],
+			foreignColumns: [users.organizationId, users.id],
+			name: "model_data_class_overrides_created_by_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId, table.entryId],
+			foreignColumns: [modelCatalogEntries.organizationId, modelCatalogEntries.id],
+			name: "model_data_class_overrides_entry_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId],
+			foreignColumns: [organizations.id],
+			name: "model_data_class_overrides_organization_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId, table.revokedBy],
+			foreignColumns: [users.organizationId, users.id],
+			name: "model_data_class_overrides_revoked_by_fkey"
+		}),
+	unique("model_data_class_overrides_organization_id_id_uq").on(table.id, table.organizationId),
+	check("model_data_class_overrides_expires_ck", sql`expires_at = (created_at + '720:00:00'::interval)`),
+	check("model_data_class_overrides_note_ck", sql`(revoke_note IS NULL) OR ((revoked_at IS NOT NULL) AND (btrim(revoke_note) <> ''::text) AND (char_length(revoke_note) <= 500))`),
+	check("model_data_class_overrides_reason_ck", sql`(btrim(reason) <> ''::text) AND (char_length(reason) <= 2000)`),
+	check("model_data_class_overrides_revoked_at_ck", sql`(revoked_at IS NULL) OR (revoked_at >= created_at)`),
+	check("model_data_class_overrides_revoked_ck", sql`(revoked_at IS NULL) = (revoked_by IS NULL)`),
+	check("model_data_class_overrides_task_key_ck", sql`task_key ~ '^[a-z][a-z0-9_]{0,29}\.[a-z][a-z0-9_]{0,39}$'::text`),
 ]);
 
 export const commissionPaymentItems = pgTable("commission_payment_items", {
@@ -1923,6 +1923,7 @@ export const modelProviderStatus = pgTable("model_provider_status", {
 	configured: boolean().notNull(),
 	declaredAt: timestamp("declared_at", { withTimezone: true, mode: 'string' }).notNull(),
 	endpoints: text().array().default([""]).notNull(),
+	reauthorizationRequired: boolean("reauthorization_required").default(false).notNull(),
 }, (table) => [
 	foreignKey({
 			columns: [table.organizationId],
@@ -1931,7 +1932,8 @@ export const modelProviderStatus = pgTable("model_provider_status", {
 		}),
 	primaryKey({ columns: [table.organizationId, table.route], name: "model_provider_status_pkey"}),
 	check("model_provider_status_endpoints_ck", sql`CHECK (model_provider_endpoints_valid(route, configured, endpoints`),
-	check("model_provider_status_route_ck", sql`route = ANY (ARRAY['anthropic_api'::text, 'anthropic_bedrock'::text, 'openai'::text, 'openrouter'::text, 'lmstudio'::text])`),
+	check("model_provider_status_reauthorization_ck", sql`(NOT reauthorization_required) OR ((route = 'openai_chatgpt'::text) AND configured)`),
+	check("model_provider_status_route_ck", sql`route = ANY (ARRAY['anthropic_api'::text, 'anthropic_bedrock'::text, 'openai'::text, 'openrouter'::text, 'lmstudio'::text, 'openai_chatgpt'::text])`),
 ]);
 
 export const userInterfaceSettings = pgTable("user_interface_settings", {

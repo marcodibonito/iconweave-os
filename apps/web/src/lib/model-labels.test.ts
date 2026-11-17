@@ -13,6 +13,7 @@ import {
   MODEL_ROUTE_VALUES,
   type ModelAgentAssignmentResponse,
   type ModelOverrideBrief,
+  type ModelRouteValue,
   type ModelSummaryResponse,
   type ModelTaskCandidateState,
   type ModelViolationResponse,
@@ -25,6 +26,11 @@ import {
   CALL_STATUS,
   candidateText,
   CHATGPT_NOTE,
+  CHATGPT_PLAN_NOTES,
+  CHATGPT_REAUTHORIZE_STEPS,
+  chatgptHonestStatus,
+  chatgptReauthorizationWatch,
+  CLAUDE_PLAN_NOTE,
   connectionLine,
   DATA_CLASS_TEXT,
   deactivateMessage,
@@ -46,7 +52,11 @@ import {
   modelWatch,
   OVERRIDE_STATUS,
   pricesText,
+  needsReauthorization,
   proposedPrice,
+  proposedPriceHint,
+  routeConnectionLabel,
+  routeSteps,
   REGION_TEXT,
   regionReason,
   regionText,
@@ -156,6 +166,7 @@ describe('parole fisse', () => {
       openai: 'API di OpenAI',
       openrouter: 'OpenRouter (aggregatore)',
       lmstudio: 'LM Studio (modelli locali)',
+      openai_chatgpt: 'ChatGPT con l’abbonamento',
     });
     expect(regionText(null)).toBe('regione non calcolabile');
   });
@@ -282,16 +293,42 @@ describe('strade compatibili OpenAI', () => {
     expect(ROUTE_STEPS.openrouter.join(' ')).toMatch(/OPENROUTER_API_KEY/);
     expect(ROUTE_STEPS.lmstudio.join(' ')).toMatch(/scheda Developer.*LMSTUDIO_BASE_URL=http:\/\/127\.0\.0\.1:1234\/v1.*stesso computer/);
     expect(CHATGPT_NOTE).toBe(
-      "L'abbonamento a ChatGPT (Plus, Pro, Business) non vale per gli agenti: serve una chiave dell'API di OpenAI, pagata a consumo.",
+      "Il piano ChatGPT si può collegare con “Sign in with ChatGPT” (strada “ChatGPT con l’abbonamento”); la chiave dell'API di OpenAI resta un'altra strada, a consumo.",
+    );
+    expect(CLAUDE_PLAN_NOTE).toBe(
+      "L'abbonamento a Claude (Pro, Max) non si collega: i termini di Anthropic ne vietano l'uso nelle applicazioni di terzi. Per Claude usa l'API diretta o Bedrock.",
     );
     expect(LMSTUDIO_NOTE).toMatch(/Mac del worker.*locale/);
-    const all = JSON.stringify([ROUTE_STEPS, ROUTE_KEYS, ENDPOINT_HELP, MODEL_ID_HINT]);
+    const all = JSON.stringify([ROUTE_STEPS, ROUTE_KEYS, ENDPOINT_HELP, MODEL_ID_HINT, CHATGPT_PLAN_NOTES, CHATGPT_REAUTHORIZE_STEPS]);
     expect(all).not.toMatch(/sk-|Bearer|password/i);
+    // Nessun percorso completo con il nome utente, nessun valore.
+    expect(all).not.toMatch(/\/Users\/|\/home\/|~\/|chatgpt-credentials\.json/);
   });
 
-  it('prezzo proposto 0 solo per LM Studio', () => {
+  it('ChatGPT con l’abbonamento: nota del modulo, esempio di identificativo, passi; nessun nome di modello certo', () => {
+    const notes = CHATGPT_PLAN_NOTES.join(' ');
+    expect(notes).toMatch(/rientra nel piano ChatGPT del proprietario.*prezzi proposti sono 0 e restano modificabili/);
+    expect(notes).toMatch(/anteprima di OpenAI riservata alle app ospitate in locale/);
+    expect(notes).toMatch(/uso incluso nel piano finisce, il sistema non riprova con ChatGPT: passa al modello di riserva dell'agente, se ce n'è uno, altrimenti la chiamata non riesce/);
+    expect(notes).not.toMatch(/si ferma/);
+    expect(notes).toMatch(/Plus e Pro non c'è un accordo sul trattamento dei dati \(DPA\), con Business sì/);
+    expect(notes).toMatch(/trattati negli Stati Uniti/);
+    expect(MODEL_ID_HINT.openai_chatgpt).toMatch(/slug.*come elencato da OpenAI per il tuo account/);
+    expect(MODEL_ID_HINT.openai_chatgpt).not.toMatch(/gpt-\d/);
+    expect(ROUTE_STEPS.openai_chatgpt.join(' ')).toMatch(/pnpm chatgpt:setup.*riavvia il worker o attendi/);
+    expect(CHATGPT_REAUTHORIZE_STEPS.join(' ')).toMatch(/pnpm chatgpt:setup --riautorizza/);
+    expect(routeConfigText({ route: 'openai_chatgpt', endpoint: null, routeConfig: {} })).toBe('Accesso con il piano ChatGPT del proprietario');
+  });
+
+  it('prezzo proposto 0 per LM Studio e ChatGPT con l’abbonamento, con il suo perché', () => {
     expect(proposedPrice('lmstudio')).toBe('0');
-    for (const route of ['openai', 'openrouter', 'anthropic_api', 'anthropic_bedrock', '']) expect(proposedPrice(route)).toBeNull();
+    expect(proposedPrice('openai_chatgpt')).toBe('0');
+    for (const route of ['openai', 'openrouter', 'anthropic_api', 'anthropic_bedrock', '']) {
+      expect(proposedPrice(route)).toBeNull();
+      expect(proposedPriceHint(route)).toBeNull();
+    }
+    expect(proposedPriceHint('lmstudio')).toMatch(/gira in locale/);
+    expect(proposedPriceHint('openai_chatgpt')).toMatch(/rientra nel piano ChatGPT.*Cambialo/);
   });
 
   it('regione in parole con il perché, dalla regione dell\'API', () => {
@@ -305,6 +342,9 @@ describe('strade compatibili OpenAI', () => {
     expect(regionReason({ route: 'anthropic_api', endpoint: null, region: 'us' })).toMatch(/non offre una regione UE/);
     expect(regionReason({ route: 'anthropic_bedrock', endpoint: null, region: 'eu', routeConfig: { awsRegion: 'eu-central-1' } })).toMatch(/eu-central-1.*vale UE/);
     expect(regionReason({ route: 'openai', endpoint: null, region: null, regionProblem: 'Indica l’endpoint' })).toBe('Regione non calcolabile: Indica l’endpoint');
+    expect(regionReason({ route: 'openai_chatgpt', endpoint: null, region: 'us' })).toBe(
+      "ChatGPT con l'abbonamento: OpenAI tratta i dati negli Stati Uniti; non c'è un indirizzo europeo per questo accesso.",
+    );
   });
 
   it('configurazione della voce in parole', () => {
@@ -316,14 +356,91 @@ describe('strade compatibili OpenAI', () => {
   });
 
   it('collegamento della voce: OpenAI europeo con la sola chiave globale ⇒ strada configurata, endpoint europeo no', () => {
-    const eu = entryConnectionText({ route: 'openai', endpoint: 'eu', connection: { route: 'yes', endpoint: 'no' } });
+    const eu = entryConnectionText({ route: 'openai', endpoint: 'eu', connection: { route: 'yes', endpoint: 'no', reauthorizationRequired: false } });
     expect(eu.label).toBe('Strada configurata, endpoint europeo no');
     expect(eu.text).toMatch(/OPENAI_EU_API_KEY/);
-    expect(entryConnectionText({ route: 'openrouter', endpoint: 'eu', connection: { route: 'yes', endpoint: 'yes' } }).label).toBe('Collegata');
-    expect(entryConnectionText({ route: 'lmstudio', endpoint: null, connection: { route: 'yes', endpoint: null } }).label).toBe('Collegata');
-    expect(entryConnectionText({ route: 'lmstudio', endpoint: null, connection: { route: 'no', endpoint: null } }).label).toBe('Strada non configurata');
-    expect(entryConnectionText({ route: 'openai', endpoint: 'global', connection: { route: 'unknown', endpoint: 'unknown' } }).label).toBe('Non ancora noto');
-    expect(entryConnectionText({ route: 'openai', endpoint: 'global', connection: { route: 'yes', endpoint: 'unknown' } }).label).toBe('Endpoint non noto');
+    expect(entryConnectionText({ route: 'openrouter', endpoint: 'eu', connection: { route: 'yes', endpoint: 'yes', reauthorizationRequired: false } }).label).toBe('Collegata');
+    expect(entryConnectionText({ route: 'lmstudio', endpoint: null, connection: { route: 'yes', endpoint: null, reauthorizationRequired: false } }).label).toBe('Collegata');
+    expect(entryConnectionText({ route: 'lmstudio', endpoint: null, connection: { route: 'no', endpoint: null, reauthorizationRequired: false } }).label).toBe('Strada non configurata');
+    expect(entryConnectionText({ route: 'openai', endpoint: 'global', connection: { route: 'unknown', endpoint: 'unknown', reauthorizationRequired: false } }).label).toBe('Non ancora noto');
+    expect(entryConnectionText({ route: 'openai', endpoint: 'global', connection: { route: 'yes', endpoint: 'unknown', reauthorizationRequired: false } }).label).toBe('Endpoint non noto');
+  });
+
+  it('collegamento della voce ChatGPT con l’abbonamento: autorizzato, da riautorizzare, non configurato', () => {
+    const of = (route: 'yes' | 'no' | 'unknown', reauthorizationRequired: boolean) =>
+      entryConnectionText({ route: 'openai_chatgpt', endpoint: null, connection: { route, endpoint: null, reauthorizationRequired } });
+    expect(of('yes', false)).toMatchObject({ label: 'Autorizzato', tone: 'success' });
+    expect(of('yes', true)).toMatchObject({ label: 'Da riautorizzare', tone: 'danger' });
+    expect(of('yes', true).text).toMatch(/pnpm chatgpt:setup --riautorizza nel tuo terminale/);
+    expect(of('no', false)).toMatchObject({ label: 'Non configurato', tone: 'neutral' });
+    expect(of('no', false).text).toBe('Esegui pnpm chatgpt:setup nel tuo terminale, poi riavvia o attendi il worker.');
+    expect(of('unknown', false).label).toBe('Non ancora noto');
+  });
+
+  it('stato della strada ChatGPT con l’abbonamento: etichette, frasi, passi, riepilogo e stato onesto', () => {
+    const at = '2026-11-17T08:00:00.000Z';
+    const row = (configured: 'yes' | 'no' | 'unknown', reauthorizationRequired: boolean): ModelConnectionResponse['routes'][number] => ({
+      route: 'openai_chatgpt',
+      configured,
+      endpoints: [],
+      reauthorizationRequired,
+      declaredAt: configured === 'unknown' ? null : at,
+    });
+    expect(routeConnectionLabel(row('yes', false))).toEqual({ label: 'Autorizzato', tone: 'success' });
+    expect(routeConnectionLabel(row('yes', true))).toEqual({ label: 'Da riautorizzare', tone: 'danger' });
+    expect(routeConnectionLabel(row('no', false))).toEqual({ label: 'Non configurato', tone: 'neutral' });
+    expect(routeConnectionLabel(row('unknown', false))).toEqual({ label: 'Non ancora noto', tone: 'neutral' });
+    // Segno incoerente su una strada non configurata: resta «Non configurato».
+    expect(routeConnectionLabel(row('no', true)).label).toBe('Non configurato');
+    expect(routeConnectionLabel({ route: 'openai', configured: 'yes', reauthorizationRequired: true })).toEqual({ label: 'Configurata', tone: 'success' });
+    expect(needsReauthorization(row('yes', true))).toBe(true);
+    expect(needsReauthorization({ route: 'lmstudio', configured: 'yes', reauthorizationRequired: true })).toBe(false);
+
+    expect(connectionLine(row('yes', false))).toMatch(/accesso valido con il piano ChatGPT.*17 nov 2026/);
+    expect(connectionLine(row('yes', true))).toMatch(/rifiutato il rinnovo.*pnpm chatgpt:setup --riautorizza nel tuo terminale/);
+    expect(connectionLine(row('no', false))).toMatch(/esegui pnpm chatgpt:setup nel tuo terminale, poi riavvia o attendi il worker/);
+    expect(routeSteps(row('yes', true))).toBe(CHATGPT_REAUTHORIZE_STEPS);
+    expect(routeSteps(row('no', false))).toBe(ROUTE_STEPS.openai_chatgpt);
+
+    const connection = (routes: ModelConnectionResponse['routes']): ModelConnectionResponse => ({ emergencyStopActive: false, routes });
+    expect(modelRoutesSummary(connection([row('yes', true)]))).toBe('strade dei modelli configurate nel worker: ChatGPT con l’abbonamento (da riautorizzare)');
+    expect(modelRoutesSummary(connection([row('yes', false)]))).toBe('strade dei modelli configurate nel worker: ChatGPT con l’abbonamento (autorizzato)');
+    expect(chatgptHonestStatus(connection([row('yes', true)]))).toMatchObject({ label: 'Da riautorizzare', text: expect.stringMatching(/--riautorizza/) });
+    expect(chatgptHonestStatus(connection([row('no', false)]))?.text).toMatch(/esegui pnpm chatgpt:setup nel tuo terminale/);
+    expect(chatgptHonestStatus(connection([row('yes', false)]))?.label).toBe('Autorizzato');
+    expect(chatgptHonestStatus(null)).toBeNull();
+    expect(chatgptHonestStatus(connection([]))).toBeNull();
+  });
+
+  it('«Da guardare»: ChatGPT da riautorizzare solo se una sua voce attiva è assegnata a un agente', () => {
+    const at = '2026-11-17T08:00:00.000Z';
+    const connection = (reauthorizationRequired: boolean): ModelConnectionResponse => ({
+      emergencyStopActive: false,
+      routes: [{ route: 'openai_chatgpt', configured: 'yes', endpoints: [], reauthorizationRequired, declaredAt: at }],
+    });
+    const brief = (route: ModelRouteValue, active: boolean) => ({ id: `${route}-${active}`, key: 'k', label: 'Voce', route, modelId: 'm', endpoint: null, region: 'us' as const, active });
+    const agent = (name: string, primary: ReturnType<typeof brief>, fallback: ReturnType<typeof brief> | null) =>
+      ({
+        agent: { key: name.toLowerCase(), name, active: true },
+        current: { id: 'a', version: 1, primary, fallback, effort: 'medium', createdBy: 'u', createdAt: at },
+        version: 1,
+        tasks: [],
+      }) as ModelAgentAssignmentResponse;
+    const none = { items: [{ agent: { key: 'ceo', name: 'CEO', active: true }, current: null, version: 0, tasks: [] }] as ModelAgentAssignmentResponse[] };
+    const cto = { items: [agent('CTO', brief('openai_chatgpt', true), null)] };
+    const onlyInactive = { items: [agent('CTO', brief('openai_chatgpt', false), null)] };
+    const asFallback = { items: [agent('CTO', brief('anthropic_api', true), brief('openai_chatgpt', true)), agent('CFO', brief('anthropic_api', true), null)] };
+
+    expect(chatgptReauthorizationWatch(connection(false), cto)).toBeNull();
+    expect(chatgptReauthorizationWatch(connection(true), none)).toBeNull();
+    expect(chatgptReauthorizationWatch(connection(true), onlyInactive)).toBeNull();
+    expect(chatgptReauthorizationWatch(connection(true), cto)).toEqual({
+      title: 'ChatGPT da riautorizzare',
+      detail: "OpenAI ha rifiutato il rinnovo dell'accesso: le chiamate di CTO su questa strada non partirebbero",
+      tone: 'danger',
+      meta: 'Esegui pnpm chatgpt:setup --riautorizza nel tuo terminale',
+    });
+    expect(chatgptReauthorizationWatch(connection(true), asFallback)?.detail).toMatch(/di CTO su/);
   });
 
   it('stato delle strade: endpoint attivi, LM Studio in parole sue, riepilogo per Impostazioni', () => {
@@ -337,15 +454,15 @@ describe('strade compatibili OpenAI', () => {
     expect(connectionLine({ route: 'lmstudio', configured: 'yes', declaredAt: at })).toMatch(/indirizzo del server locale di LM Studio/);
     expect(connectionLine({ route: 'lmstudio', configured: 'no', declaredAt: at })).toMatch(/non ha un indirizzo valido/);
     const connection = (routes: ModelConnectionResponse['routes']): ModelConnectionResponse => ({ emergencyStopActive: false, routes });
-    expect(modelRoutesSummary(connection([{ route: 'openai', configured: 'unknown', endpoints: [], declaredAt: null }]))).toMatch(/non ha ancora dichiarato/);
-    expect(modelRoutesSummary(connection([{ route: 'openai', configured: 'no', endpoints: [], declaredAt: at }]))).toBe('nessuna strada dei modelli configurata nel worker');
+    expect(modelRoutesSummary(connection([{ route: 'openai', configured: 'unknown', endpoints: [], reauthorizationRequired: false, declaredAt: null }]))).toMatch(/non ha ancora dichiarato/);
+    expect(modelRoutesSummary(connection([{ route: 'openai', configured: 'no', endpoints: [], reauthorizationRequired: false, declaredAt: at }]))).toBe('nessuna strada dei modelli configurata nel worker');
     expect(
       modelRoutesSummary(
         connection([
-          { route: 'anthropic_api', configured: 'yes', endpoints: [], declaredAt: at },
-          { route: 'openai', configured: 'yes', endpoints: ['global'], declaredAt: at },
-          { route: 'openrouter', configured: 'yes', endpoints: ['eu', 'global'], declaredAt: at },
-          { route: 'lmstudio', configured: 'no', endpoints: [], declaredAt: at },
+          { route: 'anthropic_api', configured: 'yes', endpoints: [], reauthorizationRequired: false, declaredAt: at },
+          { route: 'openai', configured: 'yes', endpoints: ['global'], reauthorizationRequired: false, declaredAt: at },
+          { route: 'openrouter', configured: 'yes', endpoints: ['eu', 'global'], reauthorizationRequired: false, declaredAt: at },
+          { route: 'lmstudio', configured: 'no', endpoints: [], reauthorizationRequired: false, declaredAt: at },
         ]),
       ),
     ).toBe('strade dei modelli configurate nel worker: API diretta di Anthropic, API di OpenAI (solo globale), OpenRouter (aggregatore) (globale ed europeo)');

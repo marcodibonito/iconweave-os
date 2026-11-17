@@ -5,6 +5,10 @@ import {
   type AssignmentFacts,
   type CatalogEntryFacts,
   CACHE_PRICE_MULTIPLIERS,
+  CHATGPT_PLAN_BASE_URL,
+  isEndpointRoute,
+  isModelRoute,
+  isOpenAICompatibleRoute,
   checkLocalModelBaseUrl,
   checkRouteConfig,
   DATA_CLASSES,
@@ -520,9 +524,49 @@ describe('costo stimato', () => {
   });
 });
 
+describe('ChatGPT con l’abbonamento (openai_chatgpt)', () => {
+  it('nessuna configurazione, regione Stati Uniti, indirizzo fisso dell’API pubblica', () => {
+    expect(isModelRoute('openai_chatgpt')).toBe(true);
+    expect(checkRouteConfig('openai_chatgpt', {})).toEqual({ ok: true, config: {} });
+    expect(modelRegion('openai_chatgpt', 'gpt-6.1-sol', {})).toBe('us');
+    expect(CHATGPT_PLAN_BASE_URL).toBe('https://api.openai.com/v1');
+    expect(modelBaseUrl('openai_chatgpt', {})).toBe('https://api.openai.com/v1');
+    expect(routeEndpoint('openai_chatgpt', {})).toBeNull();
+    // non è una strada compatibile OpenAI né con endpoint
+    expect(isOpenAICompatibleRoute('openai_chatgpt')).toBe(false);
+    expect(isEndpointRoute('openai_chatgpt')).toBe(false);
+  });
+
+  it('configurazioni non valide: endpoint, indirizzi o credenziali nella voce non passano mai', () => {
+    expect(checkRouteConfig('openai_chatgpt', { endpoint: 'eu' })).toMatchObject({ ok: false, field: 'routeConfig.endpoint' });
+    expect(checkRouteConfig('openai_chatgpt', { baseURL: 'https://chatgpt.com/backend-api' })).toMatchObject({
+      ok: false,
+      field: 'routeConfig.baseURL',
+    });
+    expect(checkRouteConfig('openai_chatgpt', { accessToken: 'x' })).toMatchObject({ ok: false, field: 'routeConfig.accessToken' });
+    expect(checkRouteConfig('openai_chatgpt', null)).toMatchObject({ ok: false, field: 'routeConfig' });
+    expect(modelRegion('openai_chatgpt', 'gpt-6.1-sol', { endpoint: 'eu' })).toBeNull();
+    expect(modelBaseUrl('openai_chatgpt', { endpoint: 'eu' })).toBeNull();
+  });
+
+  it('cache: multipli prudenti come l’API di OpenAI; con prezzi 0 il costo stimato è 0', () => {
+    expect(CACHE_PRICE_MULTIPLIERS.openai_chatgpt).toEqual({ read: [1n, 1n], write: [5n, 4n] });
+    const usage = { inputTokens: 1_000_000, outputTokens: 1_000_000, cacheReadTokens: 1_000_000, cacheWriteTokens: 1_000_000 };
+    expect(estimateModelCost(usage, { inputPerMTok: '0', outputPerMTok: '0', cache: CACHE_PRICE_MULTIPLIERS.openai_chatgpt })).toBe('0.0000');
+    // il costo resta quello dei prezzi della voce, se il proprietario ne dichiara uno
+    expect(estimateModelCost(usage, { inputPerMTok: '1', outputPerMTok: '2', cache: CACHE_PRICE_MULTIPLIERS.openai_chatgpt })).toBe('5.2500');
+  });
+
+  it('classe dei dati: dati personali e riservati negati senza forzatura (regione Stati Uniti)', () => {
+    expect(regionAllowed('personal', modelRegion('openai_chatgpt', 'gpt-6.1-sol', {}))).toBe(false);
+    expect(regionAllowed('confidential', modelRegion('openai_chatgpt', 'gpt-6.1-sol', {}))).toBe(false);
+    expect(regionAllowed('public', modelRegion('openai_chatgpt', 'gpt-6.1-sol', {}))).toBe(true);
+  });
+});
+
 describe('strade compatibili OpenAI', () => {
   it('le strade note comprendono openai, openrouter e lmstudio, ciascuna con i suoi moltiplicatori della cache', () => {
-    expect(MODEL_ROUTES).toEqual(['anthropic_api', 'anthropic_bedrock', 'openai', 'openrouter', 'lmstudio']);
+    expect(MODEL_ROUTES).toEqual(['anthropic_api', 'anthropic_bedrock', 'openai', 'openrouter', 'lmstudio', 'openai_chatgpt']);
     for (const route of MODEL_ROUTES) expect(CACHE_PRICE_MULTIPLIERS[route]).toBeDefined();
     // OpenAI: lettura a prezzo pieno (sconto che dipende dal modello), scrittura 1,25×; LM Studio: nulla di diverso.
     expect(CACHE_PRICE_MULTIPLIERS.openai).toEqual({ read: [1n, 1n], write: [5n, 4n] });

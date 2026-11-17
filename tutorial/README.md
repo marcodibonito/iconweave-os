@@ -55,5 +55,6 @@ Il prompt ottimizzato si scrive **prima** di eseguire l'operazione, non dopo. La
 | 25 | Rifiniture | [it](it/puntata-25-rifiniture.md) | [en](en/episode-25-finishing-touches.md) | Scritta |
 | 26 | Il modello lo scegli tu | [it](it/puntata-26-il-modello-lo-scegli-tu.md) | [en](en/episode-26-you-choose-the-model.md) | Scritta |
 | 27 | ChatGPT, OpenRouter e LM Studio | [it](it/puntata-27-chatgpt-openrouter-lm-studio.md) | [en](en/episode-27-chatgpt-openrouter-lm-studio.md) | Scritta |
+| 28 | ChatGPT con l'abbonamento | [it](it/puntata-28-chatgpt-con-l-abbonamento.md) | [en](en/episode-28-chatgpt-with-the-subscription.md) | Scritta |
 
 L'elenco delle puntate successive segue l'ordine dei passi di sviluppo e si aggiorna man mano.

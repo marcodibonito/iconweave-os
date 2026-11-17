@@ -145,26 +145,28 @@ describe('compiti e strade', () => {
     expect((await api<ModelConnectionResponse>('/models/connection')).body).toEqual({
       emergencyStopActive: false,
       routes: [
-        { route: 'anthropic_api', configured: 'unknown', endpoints: [], declaredAt: null },
-        { route: 'anthropic_bedrock', configured: 'unknown', endpoints: [], declaredAt: null },
-        { route: 'openai', configured: 'unknown', endpoints: [], declaredAt: null },
-        { route: 'openrouter', configured: 'unknown', endpoints: [], declaredAt: null },
-        { route: 'lmstudio', configured: 'unknown', endpoints: [], declaredAt: null },
+        { route: 'anthropic_api', configured: 'unknown', endpoints: [], reauthorizationRequired: false, declaredAt: null },
+        { route: 'anthropic_bedrock', configured: 'unknown', endpoints: [], reauthorizationRequired: false, declaredAt: null },
+        { route: 'openai', configured: 'unknown', endpoints: [], reauthorizationRequired: false, declaredAt: null },
+        { route: 'openrouter', configured: 'unknown', endpoints: [], reauthorizationRequired: false, declaredAt: null },
+        { route: 'lmstudio', configured: 'unknown', endpoints: [], reauthorizationRequired: false, declaredAt: null },
+        { route: 'openai_chatgpt', configured: 'unknown', endpoints: [], reauthorizationRequired: false, declaredAt: null },
       ],
     });
     await declareModelProviderStatus(h.db, { organizationId: h.organizationA, route: 'anthropic_api', configured: true, now: new Date(NOW) });
     await declareModelProviderStatus(h.db, { organizationId: h.organizationA, route: 'anthropic_bedrock', configured: false, now: new Date(NOW) });
     const reply = await api<ModelConnectionResponse>('/models/connection');
     expect(reply.body.routes).toEqual([
-      { route: 'anthropic_api', configured: 'yes', endpoints: [], declaredAt: NOW },
-      { route: 'anthropic_bedrock', configured: 'no', endpoints: [], declaredAt: NOW },
-      { route: 'openai', configured: 'unknown', endpoints: [], declaredAt: null },
-      { route: 'openrouter', configured: 'unknown', endpoints: [], declaredAt: null },
-      { route: 'lmstudio', configured: 'unknown', endpoints: [], declaredAt: null },
+      { route: 'anthropic_api', configured: 'yes', endpoints: [], reauthorizationRequired: false, declaredAt: NOW },
+      { route: 'anthropic_bedrock', configured: 'no', endpoints: [], reauthorizationRequired: false, declaredAt: NOW },
+      { route: 'openai', configured: 'unknown', endpoints: [], reauthorizationRequired: false, declaredAt: null },
+      { route: 'openrouter', configured: 'unknown', endpoints: [], reauthorizationRequired: false, declaredAt: null },
+      { route: 'lmstudio', configured: 'unknown', endpoints: [], reauthorizationRequired: false, declaredAt: null },
+      { route: 'openai_chatgpt', configured: 'unknown', endpoints: [], reauthorizationRequired: false, declaredAt: null },
     ]);
     expect(JSON.stringify(reply.body)).not.toMatch(/key|token|secret/i);
     const other = await api<ModelConnectionResponse>('/models/connection', { session: h.sessionB });
-    expect(other.body.routes.map((r) => r.configured)).toEqual(['unknown', 'unknown', 'unknown', 'unknown', 'unknown']);
+    expect(other.body.routes.map((r) => r.configured)).toEqual(['unknown', 'unknown', 'unknown', 'unknown', 'unknown', 'unknown']);
   });
 });
 
@@ -730,7 +732,7 @@ describe('strade compatibili OpenAI (azienda B, da zero)', () => {
         endpoint,
         region,
         regionProblem: null,
-        connection: { route: 'unknown', endpoint: endpoint === null ? null : 'unknown' },
+        connection: { route: 'unknown', endpoint: endpoint === null ? null : 'unknown', reauthorizationRequired: false },
       });
       b[body.key] = reply.body.id;
     }
@@ -804,21 +806,136 @@ describe('strade compatibili OpenAI (azienda B, da zero)', () => {
     await declareModelProviderStatus(h.db, { organizationId: h.organizationB, route: 'lmstudio', configured: false, now });
     const connection = await api<ModelConnectionResponse>('/models/connection', { session: h.sessionB });
     expect(connection.body.routes).toEqual([
-      { route: 'anthropic_api', configured: 'unknown', endpoints: [], declaredAt: null },
-      { route: 'anthropic_bedrock', configured: 'unknown', endpoints: [], declaredAt: null },
-      { route: 'openai', configured: 'yes', endpoints: ['global'], declaredAt: NOW },
-      { route: 'openrouter', configured: 'yes', endpoints: ['eu', 'global'], declaredAt: NOW },
-      { route: 'lmstudio', configured: 'no', endpoints: [], declaredAt: NOW },
+      { route: 'anthropic_api', configured: 'unknown', endpoints: [], reauthorizationRequired: false, declaredAt: null },
+      { route: 'anthropic_bedrock', configured: 'unknown', endpoints: [], reauthorizationRequired: false, declaredAt: null },
+      { route: 'openai', configured: 'yes', endpoints: ['global'], reauthorizationRequired: false, declaredAt: NOW },
+      { route: 'openrouter', configured: 'yes', endpoints: ['eu', 'global'], reauthorizationRequired: false, declaredAt: NOW },
+      { route: 'lmstudio', configured: 'no', endpoints: [], reauthorizationRequired: false, declaredAt: NOW },
+      { route: 'openai_chatgpt', configured: 'unknown', endpoints: [], reauthorizationRequired: false, declaredAt: null },
     ]);
     expect(JSON.stringify(connection.body)).not.toMatch(/key|token|secret|http/i);
     const entry = async (key: string) => (await api<ModelCatalogEntryResponse>(`/models/catalog/${b[key]}`, { session: h.sessionB })).body.connection;
-    expect(await entry('openai-eu')).toEqual({ route: 'yes', endpoint: 'no' });
-    expect(await entry('router-eu')).toEqual({ route: 'yes', endpoint: 'yes' });
-    expect(await entry('lmstudio-qwen')).toEqual({ route: 'no', endpoint: null });
+    expect(await entry('openai-eu')).toEqual({ route: 'yes', endpoint: 'no', reauthorizationRequired: false });
+    expect(await entry('router-eu')).toEqual({ route: 'yes', endpoint: 'yes', reauthorizationRequired: false });
+    expect(await entry('lmstudio-qwen')).toEqual({ route: 'no', endpoint: null, reauthorizationRequired: false });
     const list = await api<ListResponse<ModelCatalogEntryResponse>>('/models/catalog', { session: h.sessionB });
-    expect(list.body.items.find((e) => e.key === 'openai-eu')?.connection).toEqual({ route: 'yes', endpoint: 'no' });
+    expect(list.body.items.find((e) => e.key === 'openai-eu')?.connection).toEqual({ route: 'yes', endpoint: 'no', reauthorizationRequired: false });
     // L'azienda A non vede le dichiarazioni di B.
     const a = await api<ModelConnectionResponse>('/models/connection');
-    expect(a.body.routes.find((r) => r.route === 'openai')).toEqual({ route: 'openai', configured: 'unknown', endpoints: [], declaredAt: null });
+    expect(a.body.routes.find((r) => r.route === 'openai')).toEqual({ route: 'openai', configured: 'unknown', endpoints: [], reauthorizationRequired: false, declaredAt: null });
+  });
+});
+
+describe('ChatGPT con l’abbonamento (azienda B)', () => {
+  // Dopo le strade compatibili OpenAI: in B `cmo` ha già la versione 1 e `cto` nessuna assegnazione.
+  const chatgpt: ModelCatalogCreateInput = {
+    ...directUs,
+    key: 'chatgpt-plan',
+    label: 'GPT-5.1 con l’abbonamento ChatGPT',
+    route: 'openai_chatgpt',
+    modelId: 'gpt-5.1',
+    routeConfig: {},
+    inputPricePerMTok: '0',
+    outputPricePerMTok: '0',
+  };
+  let entryId = '';
+  const entryConnection = async () => (await api<ModelCatalogEntryResponse>(`/models/catalog/${entryId}`, { session: h.sessionB })).body.connection;
+
+  it('si crea solo con routeConfig vuota: regione Stati Uniti, nessun endpoint, collegamento non ancora noto', async () => {
+    const reply = await createEntry(chatgpt, h.sessionB);
+    expect(reply.status).toBe(201);
+    expect(reply.body).toMatchObject({
+      route: 'openai_chatgpt',
+      modelId: 'gpt-5.1',
+      routeConfig: {},
+      endpoint: null,
+      region: 'us',
+      regionProblem: null,
+      connection: { route: 'unknown', endpoint: null, reauthorizationRequired: false },
+      inputPricePerMTok: '0.00',
+      outputPricePerMTok: '0.00',
+    });
+    entryId = reply.body.id;
+  });
+
+  it('configurazione con campi in più ⇒ 400 col campo; la PATCH non cambia la configurazione; nulla scritto', async () => {
+    const cases: [unknown, string][] = [
+      [{ ...chatgpt, key: 'c1', routeConfig: { endpoint: 'eu' } }, 'routeConfig.endpoint'],
+      [{ ...chatgpt, key: 'c2', routeConfig: { baseUrl: 'https://chatgpt.com/backend-api' } }, 'routeConfig.baseUrl'],
+      [{ ...chatgpt, key: 'c3', routeConfig: { accessToken: 'tok-segreto' } }, 'routeConfig.accessToken'],
+    ];
+    for (const [body, field] of cases) {
+      const reply = await createEntry(body, h.sessionB);
+      expect(reply.status, field).toBe(400);
+      expect(reply.body, field).toMatchObject({ code: 'REQUEST_INVALID', field });
+      expect(JSON.stringify(reply.body), field).not.toMatch(/backend-api|tok-segreto/);
+    }
+    const patched = await api<ErrorResponse>(`/models/catalog/${entryId}`, {
+      method: 'PATCH',
+      body: { expectedVersion: 1, routeConfig: { endpoint: 'eu' } },
+      session: h.sessionB,
+    });
+    expect(patched.status).toBe(400);
+    expect(patched.body).toMatchObject({ code: 'REQUEST_INVALID', field: 'routeConfig' });
+    const relabel = await api<ModelCatalogUpdateResponse>(`/models/catalog/${entryId}`, {
+      method: 'PATCH',
+      body: { expectedVersion: 1, label: 'GPT-5.1 (piano ChatGPT)' },
+      session: h.sessionB,
+    });
+    expect(relabel.status).toBe(200);
+    const rows = await h.db
+      .select()
+      .from(schema.modelCatalogEntries)
+      .where(and(eq(schema.modelCatalogEntries.organizationId, h.organizationB), eq(schema.modelCatalogEntries.route, 'openai_chatgpt')));
+    expect(rows.map((row) => [row.key, row.routeConfig, row.label])).toEqual([['chatgpt-plan', {}, 'GPT-5.1 (piano ChatGPT)']]);
+  });
+
+  it('assegnata a cmo (dati personali) ⇒ violazione; assegnata a cto (cto.coding, dati interni) ⇒ ammessa', async () => {
+    const before = (await versionsOf(h.organizationB)).length;
+    const denied = await put('cmo', { primaryEntryId: entryId, fallbackEntryId: null, effort: 'medium', expectedVersion: 1 }, h.sessionB);
+    expect(denied.status).toBe(409);
+    expect(denied.body.code).toBe('MODEL_DATA_CLASS_VIOLATION');
+    expect(denied.body.violations?.map((v) => [v.taskKey, v.dataClass, v.region, v.role])).toEqual([
+      ['cmo.drafting', 'personal', 'us', 'primary'],
+      ['cmo.mail_triage', 'personal', 'us', 'primary'],
+    ]);
+    expect(await versionsOf(h.organizationB)).toHaveLength(before);
+
+    const allowed = await put('cto', { primaryEntryId: entryId, fallbackEntryId: null, effort: 'high', expectedVersion: 0 }, h.sessionB);
+    expect(allowed.status).toBe(200);
+    expect(allowed.body.createdOverrides).toEqual([]);
+    expect(allowed.body.assignment.current?.primary).toMatchObject({ id: entryId, route: 'openai_chatgpt', endpoint: null, region: 'us' });
+    expect(allowed.body.assignment.tasks.map((t) => [t.taskKey, t.candidates[0]?.status, t.decision.allowed])).toEqual([['cto.coding', 'allowed', true]]);
+  });
+
+  it('«da riautorizzare» letto da model_provider_status, per la strada e per la voce; mai valori', async () => {
+    const now = new Date(NOW);
+    const route = async () =>
+      (await api<ModelConnectionResponse>('/models/connection', { session: h.sessionB })).body.routes.find((r) => r.route === 'openai_chatgpt');
+
+    await declareModelProviderStatus(h.db, { organizationId: h.organizationB, route: 'openai_chatgpt', configured: false, now });
+    expect(await route()).toEqual({ route: 'openai_chatgpt', configured: 'no', endpoints: [], reauthorizationRequired: false, declaredAt: NOW });
+    expect(await entryConnection()).toEqual({ route: 'no', endpoint: null, reauthorizationRequired: false });
+
+    await declareModelProviderStatus(h.db, { organizationId: h.organizationB, route: 'openai_chatgpt', configured: true, reauthorizationRequired: true, now });
+    const [row] = await h.db
+      .select()
+      .from(schema.modelProviderStatus)
+      .where(and(eq(schema.modelProviderStatus.organizationId, h.organizationB), eq(schema.modelProviderStatus.route, 'openai_chatgpt')));
+    expect(row?.reauthorizationRequired).toBe(true);
+    expect(await route()).toEqual({ route: 'openai_chatgpt', configured: 'yes', endpoints: [], reauthorizationRequired: true, declaredAt: NOW });
+    expect(await entryConnection()).toEqual({ route: 'yes', endpoint: null, reauthorizationRequired: true });
+    const list = await api<ListResponse<ModelCatalogEntryResponse>>('/models/catalog', { session: h.sessionB });
+    expect(list.body.items.find((e) => e.key === 'chatgpt-plan')?.connection).toEqual({ route: 'yes', endpoint: null, reauthorizationRequired: true });
+    const connection = await api<ModelConnectionResponse>('/models/connection', { session: h.sessionB });
+    expect(connection.body.routes.filter((r) => r.reauthorizationRequired).map((r) => r.route)).toEqual(['openai_chatgpt']);
+    expect(JSON.stringify(connection.body)).not.toMatch(/token|secret|credentials|\/Users\//i);
+    // L'azienda A non vede la dichiarazione di B.
+    const a = await api<ModelConnectionResponse>('/models/connection');
+    expect(a.body.routes.find((r) => r.route === 'openai_chatgpt')).toMatchObject({ configured: 'unknown', reauthorizationRequired: false });
+
+    await declareModelProviderStatus(h.db, { organizationId: h.organizationB, route: 'openai_chatgpt', configured: true, now });
+    expect(await route()).toMatchObject({ configured: 'yes', reauthorizationRequired: false });
+    expect(await entryConnection()).toEqual({ route: 'yes', endpoint: null, reauthorizationRequired: false });
   });
 });

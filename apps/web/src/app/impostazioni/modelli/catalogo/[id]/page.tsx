@@ -10,6 +10,7 @@ import {
   AUTHOR_TEXT,
   capabilitiesText,
   CHATGPT_NOTE,
+  CHATGPT_PLAN_NOTES,
   deactivateMessage,
   ENDPOINT_TEXT,
   entryConnectionText,
@@ -106,6 +107,13 @@ export default async function ModelCatalogEntryPage({ params, searchParams }: { 
             voce nuova nel catalogo.
           </p>
           {entry.route === 'openai' && <p className="card-note">{CHATGPT_NOTE}</p>}
+          {entry.route === 'openai_chatgpt' && (
+            <ul className="card-note model-plan-notes" aria-label="ChatGPT con l’abbonamento: che cosa sapere">
+              {CHATGPT_PLAN_NOTES.map((note) => (
+                <li key={note}>{note}</li>
+              ))}
+            </ul>
+          )}
         </Card>
 
         <Card title={entry.active ? 'Disattiva' : 'Riattiva'} className="span-6">
