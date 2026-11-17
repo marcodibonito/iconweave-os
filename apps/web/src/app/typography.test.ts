@@ -148,8 +148,9 @@ describe('moltiplicatore dei caratteri (globals.css)', () => {
     expect(occurrences(css, '--scale:')).toBe(1);
   });
 
-  it('le variabili --text-* incorporano --font-scale una volta e la soglia resta 12 px', () => {
-    expect(root).toContain('--text-min: 12px;');
+  it('le variabili --text-* incorporano --font-scale una volta e la soglia è 13 px (decisione del 17/11/2026)', () => {
+    expect(root).toContain('--text-min: 13px;');
+    expect(occurrences(css, '--text-min:')).toBe(1);
     for (const [name, rem] of [['xs', '0.75'], ['sm', '0.8125'], ['note', '0.875'], ['md', '0.9375']]) {
       expect(root).toContain(`--text-${name}: max(var(--text-min), calc(${rem}rem * var(--font-scale)));`);
     }
@@ -157,6 +158,14 @@ describe('moltiplicatore dei caratteri (globals.css)', () => {
     for (const [, value = ''] of root.matchAll(/--text-(?:xs|sm|note|md|lg):\s*([^;]+);/g)) {
       expect(occurrences(value, 'var(--font-scale)')).toBe(1);
     }
+  });
+
+  it('con il carattere predefinito la soglia alza --text-xs e --text-sm a 13 px, non --text-note né --text-md', () => {
+    const resolved = (rem: number) => Math.max(13, rem * REM_PX * 1.1);
+    expect(resolved(0.75)).toBe(13);
+    expect(resolved(0.8125)).toBe(13);
+    expect(resolved(0.875)).toBeCloseTo(13.09, 2);
+    expect(resolved(0.9375)).toBeCloseTo(14.03, 2);
   });
 
   it('html non cambia: il rem resta --scale × 100%', () => {
@@ -196,11 +205,11 @@ describe('moltiplicatore dei caratteri (globals.css)', () => {
     }
   });
 
-  it('nessun carattere scende sotto la soglia di 12 px con il carattere predefinito del browser', () => {
+  it('nessun carattere scende sotto la soglia di 13 px con il carattere predefinito del browser', () => {
     const tooSmall = declarations.filter(({ value }) => {
       if (/^max\((var\(--text-min\)|16px),/.test(value)) return false;
       const first = /([0-9.]+)rem/.exec(value);
-      return first !== null && Number(first[1]) * REM_PX * 1.1 < 12;
+      return first !== null && Number(first[1]) * REM_PX * 1.1 < 13;
     });
     expect(tooSmall).toEqual([]);
   });
@@ -214,5 +223,31 @@ describe('moltiplicatore dei caratteri (globals.css)', () => {
       const source = readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
       expect(source, file).not.toMatch(/fontSize|font-size/);
     }
+  });
+});
+
+// Soglia a 13 px (decisione del proprietario, 17/11/2026): i contenitori stretti misurati con i caratteri veri e
+// adattati perché il pixel in più non tagliasse né sovrapponesse nulla (docs/design/stile-dashboard.md).
+describe('contenitori adattati alla soglia di 13 px (globals.css)', () => {
+  /** Corpo della prima regola il cui selettore è esattamente `selector`, nel blocco dato. */
+  const bodyOf = (source: string, selector: string) =>
+    new RegExp(`(?:^|[}\\n])\\s*${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\{([^}]*)\\}`).exec(source)?.[1] ?? '';
+  const phone = css.slice(css.indexOf('@media (max-width: 759px)'));
+
+  it('conteggio della fascia: margini interni di 0.25rem, così «99+» resta dentro la fascia', () => {
+    expect(bodyOf(css, '.nav-badge')).toMatch(/padding: 0 0\.25rem;/);
+  });
+
+  it('riquadri quadrati della Home: margini laterali di 0.375rem, il dato del CRM sta in due righe', () => {
+    expect(bodyOf(css, '.home-tile')).toMatch(/padding: var\(--space-3\) 0\.375rem calc\(var\(--space-5\) \* 0\.75\);/);
+  });
+
+  it('anelli: il titolo chiede 4.875rem accanto all’anello, altrimenti va sotto', () => {
+    expect(bodyOf(css, '.ring-top')).toContain('flex-wrap: wrap;');
+    expect(bodyOf(css, '.ring-heading')).toContain('flex: 1 1 4.875rem;');
+  });
+
+  it('schede dell’intestazione sul telefono: anche il conteggio può andare a capo', () => {
+    expect(bodyOf(phone, '.topbar-tab')).toMatch(/flex-wrap: wrap;[\s\S]*justify-content: center;/);
   });
 });

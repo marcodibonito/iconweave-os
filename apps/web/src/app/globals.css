@@ -29,8 +29,9 @@
    * Governa SOLO la dimensione dei caratteri: le variabili --text-* lo incorporano e ogni altro font-size scritto come
    * valore è calc(<valore> * var(--font-scale)). Spazi, riquadri, icone e bersagli non lo usano e restano come sono.
    * Diverso da --scale, che fissa il rem (html) e quindi muove tutta l'interfaccia: --font-scale non tocca html né il
-   * rem. La soglia --text-min resta un minimo assoluto: a carattere predefinito --text-xs (0.825rem ≈ 11,2 px) resta a
-   * 12 px e --text-sm cresce appena (≈ 12,2 px). Prova: src/app/typography.test.ts (inventario dei font-size).
+   * rem. La soglia --text-min resta un minimo assoluto, 13 px (decisione del proprietario, 17/11/2026; prima 12 px): a
+   * carattere predefinito --text-xs (0.825rem ≈ 11,2 px) e --text-sm (≈ 12,2 px) valgono 13 px, --text-note (≈ 13,1 px)
+   * e --text-md (≈ 14,0 px) non cambiano. Prova: src/app/typography.test.ts (inventario dei font-size).
    */
   --font-scale: 1.1;
 
@@ -112,7 +113,7 @@
     'Roboto Condensed', ui-sans-serif, system-ui, sans-serif;
   --font-body-stack: var(--font-body, 'Quicksand'), ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto,
     sans-serif;
-  --text-min: 12px;
+  --text-min: 13px;
   --text-xs: max(var(--text-min), calc(0.75rem * var(--font-scale)));
   --text-sm: max(var(--text-min), calc(0.8125rem * var(--font-scale)));
   --text-note: max(var(--text-min), calc(0.875rem * var(--font-scale)));
@@ -881,7 +882,12 @@ body:has(.shell) { background: var(--panel); }
   pointer-events: none;
 }
 .nav-link:disabled { opacity: 0.55; cursor: not-allowed; }
-/* Conteggio di ciò che aspetta il proprietario: piccola etichetta a destra dell'icona, come nel riferimento */
+/*
+ * Conteggio di ciò che aspetta il proprietario: piccola etichetta a destra dell'icona, come nel riferimento.
+ * Margini interni di 0.25rem (soglia a 13 px, 17/11/2026): «99+» in Quicksand 700 a 13 px è largo 22,3 px; con 0.375rem
+ * per lato l'etichetta (32,5 px) partiva a 64,6 px dal bordo della fascia e finiva a 97,1 px, oltre i 95,2 px della
+ * fascia; con 0.25rem è larga 29,1 px e finisce a 93,7 px, dentro. Una o due cifre restano sul min-width di 1.5rem.
+ */
 .nav-badge {
   position: absolute;
   top: 50%;
@@ -889,7 +895,7 @@ body:has(.shell) { background: var(--panel); }
   transform: translateY(-50%);
   min-width: 1.5rem;
   height: 1.25rem;
-  padding: 0 0.375rem;
+  padding: 0 0.25rem;
   border-radius: var(--radius-xs);
   background: var(--ink);
   color: var(--on-ink);
@@ -968,8 +974,9 @@ body:has(.shell) { background: var(--panel); }
 .topbar-icon:hover { background: var(--surface-hover); color: var(--text); }
 .topbar-icon[aria-current='page'] { background: var(--tint); color: var(--text); }
 /*
- * Conteggio sull'icona: 0.6875rem × 1.1 farebbe circa 10,3 px, sotto la soglia; --text-min lo porta a 12 px, che con
- * l'interlinea di 1.125rem (≈ 15,3 px) entra in altezza. In larghezza l'etichetta cresce verso sinistra (min-width).
+ * Conteggio sull'icona: 0.6875rem × 1.1 farebbe circa 10,3 px, sotto la soglia; --text-min lo porta a 13 px: le cifre
+ * (alte 0,7 em, 9,1 px) stanno nell'interlinea di 1.125rem (≈ 15,3 px). In larghezza l'etichetta cresce verso sinistra
+ * (min-width): «99+» è largo 29,1 px e copre l'angolo dell'icona, come prima, senza toccare l'icona accanto.
  */
 .topbar-icon .nav-badge { top: 0; left: auto; right: -0.375rem; transform: none; min-width: 1.25rem; height: 1.125rem; line-height: 1.125rem; font-size: max(var(--text-min), calc(0.6875rem * var(--font-scale))); }
 .topbar-buttons { display: flex; align-items: center; gap: var(--space-3); margin-left: var(--space-3); }
@@ -1029,7 +1036,12 @@ body:has(.shell) { background: var(--panel); }
 .illustration { --ill-dark: var(--text); --ill-mid: var(--base); --ill-light: var(--tint-strong); --ill-cream: var(--amber-bg); }
 .illustration-on-base { --ill-dark: var(--on-base); }
 
-/* Riquadri in alto a destra: «Nuovo» tratteggiato e le tre funzioni principali */
+/*
+ * Riquadri in alto a destra: «Nuovo» tratteggiato e le tre funzioni principali.
+ * Margini laterali di 0.375rem (soglia a 13 px, 17/11/2026): il dato è largo fino a 132,95 px per «NN lead da
+ * qualificare,» in Quicksand 400 a 13 px (prima 122,7 px a 12 px). Con 0.75rem per lato la riga utile era 124,1 px e il
+ * CRM andava su tre righe, troncato a «qualificare, 3…»; con 0.375rem è 134,3 px e torna su due righe fino a 99 lead.
+ */
 .home-tile {
   position: relative;
   display: flex;
@@ -1037,7 +1049,7 @@ body:has(.shell) { background: var(--panel); }
   justify-content: flex-end;
   min-width: 0;
   aspect-ratio: 1 / 1;
-  padding: var(--space-3) var(--space-3) calc(var(--space-5) * 0.75);
+  padding: var(--space-3) 0.375rem calc(var(--space-5) * 0.75);
   overflow: hidden;
   border-radius: calc(var(--radius-xl) * 0.75);
   background: var(--surface);
@@ -1059,7 +1071,11 @@ a.home-tile:hover { box-shadow: var(--shadow-raised); transform: translateY(-2px
 }
 .home-tile-title { position: relative; font-size: calc(1.0625rem * var(--font-scale)); line-height: 1.3; }
 .home-tile-text {
-  /* Il carattere resta al minimo leggibile: se il dato non entra in due righe, si tronca con i puntini */
+  /*
+   * Il carattere resta al minimo leggibile (13 px): se il dato non entra in due righe, si tronca con i puntini. Due
+   * righe da 13 × 1,35 = 17,55 px più il titolo (20,7 px) fanno 57,8 px contro i 131 px del riquadro sopra il margine
+   * inferiore: il titolo comincia a 74 px dall'alto, sotto il disegno (che finisce a circa 80 px, ma al centro).
+   */
   position: relative;
   display: -webkit-box;
   margin-top: 2px;
@@ -1239,7 +1255,13 @@ a.task-title:hover { text-decoration: underline; }
 /* Anelli delle fatture */
 .home-rings { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gap); }
 .ring-card { display: grid; gap: var(--space-3); padding: var(--space-4) var(--space-4); }
-.ring-top { display: flex; align-items: center; gap: var(--space-3); min-width: 0; }
+/*
+ * Soglia a 13 px (17/11/2026): il sopratitolo «RICEVUTE» (700, maiuscolo, spaziato) è largo 66 px. Tra 760 e circa
+ * 830 px di finestra la scheda è larga 138-150 px e accanto all'anello restavano 50-60 px: il sopratitolo usciva dalla
+ * scheda (2,5 px a 760 px). Ora il titolo chiede almeno 4.875rem (66,3 px) accanto all'anello e, se non li trova, va
+ * sotto l'anello; dove c'è posto (da circa 840 px) resta accanto, come prima.
+ */
+.ring-top { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); min-width: 0; }
 .ring-mini { --ring: var(--success-mark); position: relative; flex: none; width: 3.75rem; height: 3.75rem; }
 .ring-mini svg { display: block; width: 100%; height: 100%; }
 .ring-mini circle { fill: none; stroke-width: 3.5; }
@@ -1247,8 +1269,8 @@ a.task-title:hover { text-decoration: underline; }
 .ring-mini .ui-ring-value { stroke: var(--ring); stroke-linecap: round; }
 .ring-mini-label { position: absolute; inset: 0; display: grid; place-items: center; font-size: calc(0.9375rem * var(--font-scale)); font-variant-numeric: tabular-nums; }
 .ring-mini-warning { --ring: var(--warning-mark); }
-.ring-heading { display: grid; min-width: 0; }
-/* Sopratitolo: 0.6875rem × 1.1 farebbe circa 10,3 px, sotto la soglia di leggibilità; --text-min lo porta a 12 px */
+.ring-heading { display: grid; flex: 1 1 4.875rem; min-width: 0; }
+/* Sopratitolo: 0.6875rem × 1.1 farebbe circa 10,3 px, sotto la soglia di leggibilità; --text-min lo porta a 13 px */
 .ring-kicker { font-size: max(var(--text-min), calc(0.6875rem * var(--font-scale))); font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
 .ring-kicker-success { color: var(--success-text); }
 .ring-kicker-warning { color: var(--warning-text); }
@@ -2175,7 +2197,10 @@ a.calv-item-event:hover { text-decoration: underline; }
     border-radius: 0 0 var(--radius-pill) var(--radius-pill);
     transform: none;
   }
-  /* Conteggio sulla barra in basso: come nell'intestazione, la soglia --text-min lo porta a 12 px */
+  /*
+   * Conteggio sulla barra in basso: come nell'intestazione, la soglia --text-min lo porta a 13 px. «99+» è largo
+   * 29,1 px e sporge 3,4 px a destra della voce, meno dei 4,5 px che la separano dalla voce accanto a 320 px.
+   */
   .nav-badge { top: 0; left: auto; right: -0.25rem; transform: none; min-width: 1.125rem; height: 1.125rem; padding: 0 0.25rem; font-size: max(var(--text-min), calc(0.6875rem * var(--font-scale))); line-height: 1.125rem; }
 
   .topbar { gap: var(--space-3); }
@@ -2184,8 +2209,12 @@ a.calv-item-event:hover { text-decoration: underline; }
    * Caratteri più grandi del 10% (17/11/2026): a 320 px le tre schede su una riga misurano circa 290 px (44 caratteri
    * di Quicksand 600, larghezza media 0,481 em, a 13,1 px, più due spazi) contro circa 293 px disponibili; con un
    * conteggio accanto non entrano più. Qui l'etichetta può andare a capo tra le parole invece di far scorrere la pagina.
+   * Soglia a 13 px (17/11/2026), misurata in Chrome con i caratteri veri: con un conteggio su Giornata e uno su
+   * Amministrazione la riga delle schede era larga 300 px già a 12 px (314 px a 13 px, 336 px con due «99+») contro
+   * 293 px disponibili, perché «Amministrazione» (103,8 px) non si spezza. Ora anche il conteggio può andare sotto
+   * l'etichetta (flex-wrap), centrato: la riga resta di 293 px in ogni caso provato e le schede alte 40-50 px.
    */
-  .topbar-tab { min-height: 40px; font-size: var(--text-note); white-space: normal; text-align: center; }
+  .topbar-tab { min-height: 40px; flex-wrap: wrap; justify-content: center; row-gap: 0.125rem; font-size: var(--text-note); white-space: normal; text-align: center; }
   .topbar-tab svg { display: none; }
   .topbar-tools { order: 1; flex: 1 1 100%; margin-left: 0; }
   .topbar-buttons { margin-left: auto; gap: var(--space-2); }

@@ -265,6 +265,27 @@ Constraints: style and tests only; no colour changes.
 Verification: typecheck, build and tests. Report the real outcome and the places where you had to adapt a container.
 ```
 
+### Prompt 10 — The smallest text at 13 px
+
+Origin: owner's request of 17/11/2026 ("raise the 12 px text to 13px"), after learning that small texts were stuck at
+the minimum threshold. Added after the episode was written: it is not in the outline. Run by an agent on the Opus 5.5
+model.
+
+```text
+Raise the minimum text threshold from 12 to 13 px: no text in the interface may be below 13 px.
+
+Context: the threshold is a single number. The smallest texts (labels, notes, counts on icons) rest on it, so they
+will all grow together by one pixel.
+
+What to do:
+1. Change the threshold in one place and update the tests that check it.
+2. The texts resting on the threshold live in tight containers: counts on icons, pills, table headers, calendar
+   days, the month band. Check with numbers that they still fit and adapt only where needed.
+3. Nothing else changes.
+
+Verification: typecheck, build and tests. Report the real outcome and the adaptations.
+```
+
 ## Outline
 
 | Time | What to show | Point to make |

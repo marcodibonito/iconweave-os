@@ -103,26 +103,49 @@ riquadri, icone o bersagli.
   valore relativo (`em`, `%`, `inherit` nei `font-size`); l'unico abbreviato è `font: inherit` di pulsanti e campi, che
   eredita. Nessun `font-size` in linea nei componenti né testo SVG. Lo controlla `apps/web/src/app/typography.test.ts`
   (ogni `font-size` usa `--font-scale` una volta sola, direttamente o tramite `--text-*`, oppure è relativo o
-  un'eccezione elencata; `--font-scale` 1.1, `--scale` 0.85; nessun corpo sotto 12px).
-- **Soglia di leggibilità**: `--text-min: 12px` resta un minimo assoluto. Con il carattere predefinito `--text-xs`
-  (0.825rem ≈ 11,2px) resta a 12px e `--text-sm` sale appena (≈ 12,2px); crescono del 10% `--text-note` (≈ 13,1px),
-  `--text-md` (≈ 14,0px) e i corpi scritti in rem. I campi a tocco restano `max(16px, …)` (16px finché il 10% non li
-  supera). Tre corpi da 0.6875rem (≈ 9,4px, già sotto la soglia: sopratitolo degli anelli `.ring-kicker`, conteggio
-  sull'icona dell'intestazione `.topbar-icon .nav-badge` e sulla barra in basso del telefono `.nav-badge`) con il 10%
-  sarebbero ≈ 10,3px: ora sono `max(var(--text-min), calc(0.6875rem * var(--font-scale)))`, cioè 12px; i conteggi
-  stanno nell'interlinea di 1.125rem (≈ 15,3px) e si allargano verso sinistra (`min-width`).
-- **Contenitori verificati con i numeri** (rem 13,6px, larghezze medie di Quicksand 0,481em a 600 e di Barlow Condensed
-  0,349em a 500, dai dati di `next/font`): riquadri in alto della Home (10.625rem = 144,5px; titolo su una riga 15,9 ×
-  1,3 = 20,7px, testo a 12px invariato, due righe da 16,2px: 55px di testo contro 131px utili, era 53px); anello
-  piccolo (diametro interno ≈ 37,5px, «100%» ≈ 30px a 14px); anello grande (corda utile ≈ 126px, «100%» ≈ 110px a
-  52px, solo nell'anteprima dello stile); giorni del calendario della Home (cerchio di 30,6px, due cifre ≈ 16px su
-  21px di riga) e della vista del mese (pillola di 25,5px, 13,1px di carattere; la cella è alta almeno 6.5rem ed è una
-  cella di tabella, che cresce); fascia dei mesi (`min-height` e colonne `max-content`, scorre); pulsanti, campi e
-  pillole (`min-height` o altezza dal contenuto, file di comandi che vanno a capo); conteggi della fascia e
-  dell'intestazione (`--text-xs`, già 12px). Nessuno ha avuto bisogno di eccezioni: anelli e conteggi prendono il 10%.
-- **Unico adattamento**: sul telefono le tre schede dell'intestazione (`.topbar-tab`) misurano circa 290px a 13,1px
-  contro circa 293px disponibili a 320px (prima 268px), e non entrano più con un conteggio accanto: l'etichetta va a
-  capo tra le parole (`white-space: normal`, centrata) invece di far scorrere la pagina.
+  un'eccezione elencata; `--font-scale` 1.1, `--scale` 0.85; `--text-min` 13px; nessun corpo sotto 13px).
+- **Soglia di leggibilità: 13px** (decisione del proprietario, 17/11/2026; prima 12px): `--text-min: 13px` è un minimo
+  assoluto, scritto in un punto solo di `:root`. Con il carattere predefinito `--text-xs` (0.825rem ≈ 11,2px) e
+  `--text-sm` (0.89375rem ≈ 12,2px) valgono 13px (prima 12px e ≈ 12,2px); `--text-note` (≈ 13,1px), `--text-md`
+  (≈ 14,0px) e i corpi scritti in rem non cambiano. I campi a tocco restano `max(16px, …)`. Tre corpi da 0.6875rem
+  (≈ 10,3px con il 10%: sopratitolo degli anelli `.ring-kicker`, conteggio sull'icona dell'intestazione
+  `.topbar-icon .nav-badge` e sulla barra in basso del telefono `.nav-badge`) sono
+  `max(var(--text-min), calc(0.6875rem * var(--font-scale)))`, cioè 13px; i conteggi stanno nell'interlinea di 1.125rem
+  (≈ 15,3px: cifre alte 9,1px) e si allargano verso sinistra (`min-width`).
+- **Contenitori verificati per il 10%** (con la soglia di allora, 12px; rem 13,6px, larghezze medie di Quicksand
+  0,481em a 600 e di Barlow Condensed 0,349em a 500, dai dati di `next/font`): anello piccolo (diametro interno
+  ≈ 37,5px, «100%» ≈ 30px a 14px); anello grande (corda utile ≈ 126px, «100%» ≈ 110px a 52px, solo nell'anteprima dello
+  stile); giorni del calendario della Home (cerchio di 30,6px, due cifre ≈ 16px su 21px di riga) e della vista del mese
+  (pillola di 25,5px, 13,1px di carattere; la cella è alta almeno 6.5rem ed è una cella di tabella, che cresce); pulsanti,
+  campi e pillole (`min-height` o altezza dal contenuto, file di comandi che vanno a capo). Allora l'unico adattamento
+  fu sul telefono: le schede dell'intestazione (`.topbar-tab`) vanno a capo tra le parole (`white-space: normal`,
+  centrate) invece di far scorrere la pagina.
+- **Contenitori verificati per la soglia a 13px** (17/11/2026), misurati in Chrome con i file veri dei due caratteri
+  (Quicksand variabile, Barlow Condensed 500) e il foglio di stile vero: cambiano solo i testi a `--text-xs`,
+  `--text-sm` e i tre corpi da 0.6875rem, di 0,8–1px. Adattati (solo dove serviva):
+  - conteggio della fascia (`.nav-badge`): «99+» in Quicksand 700 è largo 22,3px (20,6 a 12px); con i margini interni
+    di 0.375rem l'etichetta (32,5px) finiva a 97,1px, oltre il bordo della fascia (95,2px). Margini a 0.25rem: 29,1px,
+    finisce a 93,7px. Vale anche sull'icona dell'intestazione (copre l'angolo dell'icona come prima, 29,1px) e sul
+    telefono, che li aveva già: lì «99+» sporge 3,4px dalla voce, contro 4,5px di spazio fino alla voce accanto;
+  - riquadri quadrati della Home (da 1280px): il dato più lungo, «NN lead da qualificare,» in Quicksand 400, è largo
+    fino a 132,95px (122,7 a 12px) contro 124,1px utili: il CRM andava su tre righe e si troncava a «qualificare, 3…».
+    Margini laterali del riquadro da 0.75rem a 0.375rem: 134,3px utili, due righe fino a 99 lead (con tre cifre si
+    troncava già a 12px). In altezza due righe da 13 × 1,35 = 17,55px più il titolo (20,7px) fanno 57,8px contro 131px
+    utili: il titolo comincia a 74px dall'alto (76,7 prima), sotto il disegno nella sua colonna;
+  - anelli delle fatture: il sopratitolo «RICEVUTE» (700, maiuscolo, spaziato) è largo 66px (61 a 12px); tra 760 e
+    circa 840px di finestra accanto all'anello restavano 50–60px e usciva dalla scheda (2,5px a 760px). Ora il titolo
+    chiede almeno 4.875rem (66,3px) accanto all'anello (`flex: 1 1 4.875rem`) e altrimenti va sotto (`flex-wrap`); da
+    circa 840px resta accanto, come prima;
+  - schede dell'intestazione sul telefono: con un conteggio su Giornata e uno su Amministrazione la riga era larga
+    300px già a 12px (314px a 13px, 336px con due «99+») contro 293px disponibili a 320px, perché «Amministrazione»
+    (103,8px) non si spezza. Ora anche il conteggio va a capo sotto l'etichetta quando serve (`flex-wrap: wrap`,
+    centrato): la riga resta di 293px in ogni caso provato, schede alte 40–50px.
+
+  Verificati e non toccati (calcolati dalle larghezze dei caratteri): pillole `.ui-pill` (altezza dal contenuto, 24,6px invece di 23,4); intestazioni di tabella
+  (le tabelle scorrono nel loro riquadro; fra 760 e 1279px quelle delle fatture vanno a capo); giorni dei calendari
+  (`--text-note`, invariati) e intestazioni dei giorni della vista del mese («Mer» 23,7px in celle di 35px a 320px);
+  fascia dei mesi delle fatture (colonne `max-content` che scorrono; la colonna cresce da circa 72 a 76px d'altezza
+  oltre il `min-height` di 5.25rem); numero dell'anello piccolo `.ring-mini-label` (14px, non tocca la soglia).
 - **Soglie in `em` delle media query** (per esempio `max-height: 39em` della fascia): nelle media query `em` e `rem`
   valgono il carattere predefinito del browser, non `html` né `--font-scale`; la colonna della fascia è in rem e fatta
   di icone (i conteggi sono posizionati in assoluto), quindi l'altezza e la soglia non cambiano. Le larghezze in `ch`
@@ -391,7 +414,8 @@ segno su scheda 5,64. Prima era il blu del verde e somigliava alle etichette d'a
 Da 1280 px in su i quattro riquadri in alto sono quadrati di lato fisso `--home-tile` (14/11/2026, «più piccoli del
 25%»): 10,625rem (144,5 px), con spazio `--home-tile-gap` tra loro; illustrazione, spaziature interne, raggio e «+»
 scalati di 0,75. Stanno a destra della prima riga e il saluto prende lo spazio che resta (la frase resta entro 34rem);
-il dato sotto il titolo resta a 12 px (il minimo) e, se non entra in due righe, si tronca con i puntini.
+il dato sotto il titolo resta a 13 px (il minimo, dal 17/11/2026) e, se non entra in due righe, si tronca con i
+puntini; i margini laterali del riquadro sono di 0.375rem perché il dato del CRM stia in due righe.
 Sotto 1280 px (17/11/2026) vanno a capo sotto il saluto e occupano tutta la riga, allineati ai bordi delle schede
 sotto: quattro colonne uguali (`minmax(0, 1fr)`), sul telefono (sotto 760 px) due per riga. Lì non sono più quadrati:
 disegno di 5rem in alto al centro, titolo e dato sotto nel flusso, altezza dal contenuto e uguale nella stessa riga;

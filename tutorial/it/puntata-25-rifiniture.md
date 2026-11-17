@@ -269,6 +269,27 @@ Vincoli: solo stile e prove; nessun cambio di colori.
 Verifica: typecheck, build e prove. Riferisci l'esito reale e i punti in cui hai dovuto adattare un contenitore.
 ```
 
+### Prompt 10 — Il testo più piccolo a 13 px
+
+Origine: richiesta del proprietario del 17/11/2026 ("il testo da 12 px aumentalo a 13px"), dopo aver saputo che i
+testi piccoli erano fermi alla soglia minima. Aggiunto dopo la scrittura della puntata: non è nella scaletta. Eseguito
+da un agente con il modello Opus 5.5.
+
+```text
+Alza da 12 a 13 px la soglia minima dei testi: nessun testo dell'interfaccia deve stare sotto i 13 px.
+
+Contesto: la soglia è un numero solo. I testi più piccoli (etichette, note, conteggi sulle icone) ci stanno
+appoggiati, quindi cresceranno tutti insieme di un pixel.
+
+Cosa fare:
+1. Cambia la soglia in un punto solo e aggiorna le prove che la controllano.
+2. I testi appoggiati alla soglia stanno in contenitori stretti: conteggi sulle icone, pillole, intestazioni di
+   tabella, giorni dei calendari, fascia dei mesi. Verifica con i numeri che entrino ancora e adatta solo dove serve.
+3. Niente altro cambia.
+
+Verifica: typecheck, build e prove. Riferisci l'esito reale e gli adattamenti.
+```
+
 ## Scaletta
 
 | Tempo | Cosa mostrare | Punto da dire |
