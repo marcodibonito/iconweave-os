@@ -181,5 +181,5 @@ What was not tested, because it has to be said. We saw the drawings in one brows
 mechanism should hold, but nobody looked. And everything was seen on the preview page, not on Home after signing in.
 
 The repository still holds images no page uses any more. And there is an old instructions file I asked to add and,
-ten minutes later, to remove: the assistant had pointed out that it described a program that no longer exists. See
+shortly after, to remove: the assistant had pointed out that it described a program that no longer exists. See
 you next time.

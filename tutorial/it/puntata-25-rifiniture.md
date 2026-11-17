@@ -181,5 +181,5 @@ meccanismo dovrebbe reggere, ma nessuno l'ha guardato. E tutto è stato visto su
 Home dopo l'accesso.
 
 Nel repository restano immagini che nessuna pagina usa più. E c'è un file di istruzioni vecchio che ho chiesto di
-aggiungere e, dieci minuti dopo, di togliere: l'assistente mi aveva fatto notare che raccontava un programma che non
+aggiungere e, poco dopo, di togliere: l'assistente mi aveva fatto notare che raccontava un programma che non
 esiste più. Ci vediamo alla prossima.
