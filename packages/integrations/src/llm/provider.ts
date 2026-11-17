@@ -89,6 +89,12 @@ export type LLMResult<T = unknown> =
 /** Adattatore di una strada. `complete` non lancia mai: ogni errore torna come esito `failed`. */
 export interface LLMProvider {
   readonly route: ModelRoute;
+  /**
+   * La configurazione della voce è servibile da questo fornitore? Per esempio l'endpoint europeo di OpenAI vuole la
+   * chiave del progetto europeo: senza, la porta d'ingresso registra `PROVIDER_NOT_CONFIGURED` e non chiama. Assente ⇒
+   * ogni configurazione valida della strada è servibile.
+   */
+  supportsRouteConfig?(routeConfig: RouteConfig): boolean;
   complete<T>(request: LLMProviderRequest<T>): Promise<LLMResult<T>>;
 }
 

@@ -418,6 +418,73 @@ describe('riserva', () => {
   });
 });
 
+describe('strade compatibili OpenAI (fornitori finti)', () => {
+  const openrouter = (endpoint: 'global' | 'eu') =>
+    entry({ route: 'openrouter', modelId: 'qwen/qwen3-32b', routeConfig: { endpoint }, inputPricePerMtok: '2', outputPricePerMtok: '6' });
+  const lmstudio = () =>
+    entry({ route: 'lmstudio', modelId: 'qwen3-32b@q4_k_m', routeConfig: {}, inputPricePerMtok: '0', outputPricePerMtok: '0' });
+
+  it('dati personali: openrouter global negato, openrouter eu ammesso, lmstudio ammesso', async () => {
+    const router = new FakeLLMProvider('openrouter');
+    const local = new FakeLLMProvider('lmstudio');
+    const gw = gateway(router, local);
+    const run = () => gw.run({ organizationId: bench.orgA, agentKey: 'cmo', taskKey: 'cmo.drafting', request: request() });
+
+    await assign('cmo', await openrouter('global'));
+    const denied = await run();
+    expect(denied).toMatchObject({ status: 'denied', code: 'MODEL_DATA_CLASS_DENIED' });
+    expect((await callRows(denied.callIds))[0]).toMatchObject({ denyCode: 'MODEL_DATA_CLASS_DENIED', dataClass: 'personal' });
+    expect(router.requests).toHaveLength(0);
+
+    const eu = await openrouter('eu');
+    await assign('cmo', eu);
+    const allowed = await run();
+    expect(allowed).toMatchObject({ status: 'completed', forced: false, candidate: { entryId: eu, route: 'openrouter', region: 'eu' } });
+    expect(router.requests[0]).toMatchObject({ modelId: 'qwen/qwen3-32b', routeConfig: { endpoint: 'eu' } });
+    // OpenRouter: lettura della cache a prezzo pieno, scrittura 1,25× (100×2 + 50×6) / 1e6 = 0,0005
+    expect((await callRows(allowed.callIds))[0]).toMatchObject({
+      status: 'completed',
+      route: 'openrouter',
+      region: 'eu',
+      estimatedCost: '0.0005',
+    });
+
+    await assign('cmo', await lmstudio());
+    const localRun = await run();
+    expect(localRun).toMatchObject({ status: 'completed', candidate: { route: 'lmstudio', region: 'local' }, estimatedCost: '0.0000' });
+    expect((await callRows(localRun.callIds))[0]).toMatchObject({ route: 'lmstudio', region: 'local', estimatedCost: '0.0000' });
+  });
+
+  it('openai: la cache letta costa come l’ingresso, la scritta 1,25×', async () => {
+    const api = new FakeLLMProvider('openai').program({
+      kind: 'complete',
+      text: 'Fatto.',
+      usage: { input: 1000, output: 2000, cacheRead: 10_000, cacheWrite: 4000 },
+    });
+    await assign('rnd', await entry({ route: 'openai', modelId: 'gpt-5.1', routeConfig: { endpoint: 'global' } }));
+    const result = await gateway(api).run({ organizationId: bench.orgA, agentKey: 'rnd', taskKey: 'rnd.research', request: request() });
+    // (1000×3 + 2000×15 + 10000×3 + 4000×3,75) / 1e6 = 0,078
+    expect(result).toMatchObject({ status: 'completed', estimatedCost: '0.0780', candidate: { region: 'us' } });
+  });
+
+  it('openai eu senza la chiave europea ⇒ PROVIDER_NOT_CONFIGURED e riserva, mai la chiave globale', async () => {
+    const onlyGlobal = new FakeLLMProvider('openai', {
+      supportsRouteConfig: (config) => 'endpoint' in config && config.endpoint === 'global',
+    });
+    const local = new FakeLLMProvider('lmstudio');
+    const primary = await entry({ route: 'openai', modelId: 'gpt-5.1', routeConfig: { endpoint: 'eu' } });
+    await assign('cmo', primary, await lmstudio());
+    const result = await gateway(onlyGlobal, local).run({ organizationId: bench.orgA, agentKey: 'cmo', taskKey: 'cmo.drafting', request: request() });
+    expect(result).toMatchObject({ status: 'completed', candidate: { role: 'fallback', route: 'lmstudio' } });
+    expect(onlyGlobal.requests).toHaveLength(0);
+    const rows = await callRows(result.callIds);
+    expect(rows.map((r) => [r?.status, r?.denyCode, r?.route, r?.region, r?.attempt])).toEqual([
+      ['denied', 'PROVIDER_NOT_CONFIGURED', 'openai', 'eu', 1],
+      ['completed', null, 'lmstudio', 'local', 2],
+    ]);
+  });
+});
+
 describe('isolamento tra aziende', () => {
   it('l’assegnazione di un’altra azienda non vale', async () => {
     const api = new FakeLLMProvider();

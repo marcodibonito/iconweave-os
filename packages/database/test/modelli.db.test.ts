@@ -153,9 +153,11 @@ describe('schema e agenti', () => {
     expect(SYSTEM_AGENTS.map((a) => a.key).sort()).toEqual(['ceo', 'cfo', 'cmo', 'cto', 'notifier', 'rnd']);
   });
 
-  it('le strade del CHECK sono quelle del codice', async () => {
-    const [row] = await sql`select pg_get_constraintdef(oid) as def from pg_constraint where conname = 'model_catalog_entries_route_ck'`;
-    for (const route of MODEL_ROUTES) expect(row?.def).toContain(`'${route}'`);
+  it('le strade dei CHECK sono quelle del codice (catalogo, registro, stato delle strade)', async () => {
+    for (const name of ['model_catalog_entries_route_ck', 'model_calls_route_ck', 'model_provider_status_route_ck']) {
+      const [row] = await sql`select pg_get_constraintdef(oid) as def from pg_constraint where conname = ${name}`;
+      for (const route of MODEL_ROUTES) expect(row?.def).toContain(`'${route}'`);
+    }
   });
 });
 
@@ -167,7 +169,7 @@ describe('catalogo', () => {
 
   it('chiave, strada, identificativo e testi nella forma ammessa', async () => {
     await expect(entry(A, { key: 'Chiave!' })).rejects.toThrow(/model_catalog_entries_key_ck/);
-    await expect(entry(A, { route: 'openai' })).rejects.toThrow(/model_catalog_entries_route_ck/);
+    await expect(entry(A, { route: 'azure_openai' })).rejects.toThrow(/model_catalog_entries_route_ck/);
     await expect(entry(A, { model_id: '' })).rejects.toThrow(/model_catalog_entries_model_id_ck/);
     await expect(entry(A, { model_id: 'modello con spazi' })).rejects.toThrow(/model_catalog_entries_model_id_ck/);
     await expect(entry(A, { retention: 'forever' })).rejects.toThrow(/model_catalog_entries_retention_ck/);
@@ -524,8 +526,95 @@ describe('strade dichiarate dal worker', () => {
       /non cambiano|model_provider_status_pkey/,
     );
     await expect(
-      sql`insert into model_provider_status (organization_id, route, configured, declared_at) values (${A.org}, 'openai', true, now())`,
+      sql`insert into model_provider_status (organization_id, route, configured, declared_at) values (${A.org}, 'azure_openai', true, now())`,
     ).rejects.toThrow(/model_provider_status_route_ck/);
+  });
+});
+
+describe('strade compatibili OpenAI (migrazione 0021)', () => {
+  it('voci valide: openai e openrouter con l’endpoint, lmstudio senza configurazione', async () => {
+    await entry(A, { route: 'openai', model_id: 'gpt-5.1', route_config: '{"endpoint": "global"}' });
+    await entry(A, { route: 'openai', model_id: 'gpt-5.1', route_config: '{"endpoint": "eu"}' });
+    await entry(A, { route: 'openrouter', model_id: 'meta-llama/llama-4-maverick:free', route_config: '{"endpoint": "global"}' });
+    await entry(A, { route: 'openrouter', model_id: 'anthropic/claude-opus-5-5', route_config: '{"endpoint": "eu"}' });
+    await entry(A, { route: 'lmstudio', model_id: 'qwen3-32b@q4_k_m', route_config: '{}', input_price_per_mtok: '0', output_price_per_mtok: '0' });
+  });
+
+  it('configurazione: solo l’endpoint global o eu, mai un indirizzo; lmstudio vuota', async () => {
+    const config = /model_catalog_entries_route_config_ck/;
+    for (const route of ['openai', 'openrouter']) {
+      for (const bad of [
+        '{}',
+        '{"endpoint": "us"}',
+        '{"endpoint": "EU"}',
+        '{"endpoint": 1}',
+        '{"endpoint": "https://attaccante.example/v1"}',
+        '{"endpoint": "eu", "baseURL": "http://169.254.169.254/"}',
+        '{"endpoint": "global", "apiKey": "x"}',
+        '{"awsRegion": "eu-central-1"}',
+        '[]',
+      ]) {
+        await expect(entry(A, { route, model_id: 'gpt-5.1', route_config: bad })).rejects.toThrow(config);
+      }
+    }
+    await expect(entry(A, { route: 'lmstudio', model_id: 'qwen3-32b', route_config: '{"baseURL": "http://127.0.0.1:1234/v1"}' })).rejects.toThrow(
+      config,
+    );
+    await expect(entry(A, { route: 'lmstudio', model_id: 'qwen3-32b', route_config: '{"endpoint": "eu"}' })).rejects.toThrow(config);
+    // le strade di prima non cambiano
+    await expect(entry(A, { route: 'anthropic_api', route_config: '{"endpoint": "eu"}' })).rejects.toThrow(config);
+  });
+
+  it('registro delle chiamate con una strada nuova', async () => {
+    const rows = await sql`insert into model_calls (organization_id, agent_key, task_key, route, status, deny_code, started_at,
+      finished_at, duration_ms)
+      values (${A.org}, 'rnd', 'rnd.research', 'lmstudio', 'denied', 'PROVIDER_NOT_CONFIGURED', now(), now(), 0) returning id`;
+    expect(rows).toHaveLength(1);
+    await expect(
+      sql`insert into model_calls (organization_id, agent_key, task_key, route, status, deny_code, started_at, finished_at, duration_ms)
+        values (${A.org}, 'rnd', 'rnd.research', 'azure_openai', 'denied', 'PROVIDER_NOT_CONFIGURED', now(), now(), 0)`,
+    ).rejects.toThrow(/model_calls_route_ck/);
+  });
+
+  it('stato delle strade: endpoint dichiarati, ordinati, solo per openai e openrouter; scrive solo se cambiano', async () => {
+    const first = new Date('2026-11-17T08:00:00.000Z');
+    await declareModelProviderStatus(db, { organizationId: B.org, route: 'openai', configured: true, endpoints: ['global'], now: first });
+    await declareModelProviderStatus(db, { organizationId: B.org, route: 'openai', configured: true, endpoints: ['global'], now: new Date('2026-11-17T09:00:00Z') });
+    await declareModelProviderStatus(db, { organizationId: B.org, route: 'openrouter', configured: true, endpoints: ['global', 'eu'], now: first });
+    await declareModelProviderStatus(db, { organizationId: B.org, route: 'lmstudio', configured: true, now: first });
+    let rows = await loadModelProviderStatus(db, B.org);
+    expect(rows.map((r) => [r.route, r.configured, r.endpoints, new Date(r.declaredAt).toISOString()])).toEqual([
+      ['lmstudio', true, [], first.toISOString()],
+      ['openai', true, ['global'], first.toISOString()],
+      ['openrouter', true, ['eu', 'global'], first.toISOString()],
+    ]);
+    // arriva la chiave europea: cambia solo l'elenco degli endpoint, e la riga si riscrive
+    const later = new Date('2026-11-17T10:00:00.000Z');
+    await declareModelProviderStatus(db, { organizationId: B.org, route: 'openai', configured: true, endpoints: ['eu', 'global'], now: later });
+    rows = await loadModelProviderStatus(db, B.org);
+    expect(rows.find((r) => r.route === 'openai')).toMatchObject({ endpoints: ['eu', 'global'] });
+    expect(new Date(rows.find((r) => r.route === 'openai')?.declaredAt ?? '').toISOString()).toBe(later.toISOString());
+  });
+
+  it('CHECK degli endpoint: coerenti con la strada e con «configurata»', async () => {
+    const insert = (route: string, configured: boolean, endpoints: string) =>
+      sql`insert into model_provider_status (organization_id, route, configured, endpoints, declared_at)
+        values (${A.org}, ${route}, ${configured}, ${endpoints}::text[], now())`;
+    const check = /model_provider_status_endpoints_ck/;
+    await expect(insert('openai', true, '{}')).rejects.toThrow(check);
+    await expect(insert('openai', false, '{global}')).rejects.toThrow(check);
+    await expect(insert('openai', true, '{us}')).rejects.toThrow(check);
+    await expect(insert('openai', true, '{global,eu}')).rejects.toThrow(check);
+    await expect(insert('openai', true, '{eu,eu}')).rejects.toThrow(check);
+    await expect(insert('openai', true, '{https://attaccante.example}')).rejects.toThrow(check);
+    await expect(insert('lmstudio', true, '{global}')).rejects.toThrow(check);
+    await expect(insert('anthropic_bedrock', true, '{eu}')).rejects.toThrow(check);
+    await expect(
+      sql`insert into model_provider_status (organization_id, route, configured, endpoints, declared_at)
+        values (${A.org}, 'openrouter', true, null, now())`,
+    ).rejects.toThrow(/null value|not-null|endpoints/);
+    await insert('openrouter', false, '{}');
+    await insert('openai', true, '{eu}');
   });
 });
 

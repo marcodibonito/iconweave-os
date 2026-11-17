@@ -5,6 +5,8 @@ import {
   MODEL_DATA_REGIONS,
   MODEL_DENY_CODE_VALUES,
   MODEL_EFFORT_VALUES,
+  MODEL_ENDPOINT_ROUTE_VALUES,
+  MODEL_ENDPOINT_VALUES,
   MODEL_OVERRIDE_TTL_DAYS,
   MODEL_PRICE_CURRENCY_VALUES,
   MODEL_PRICE_TEXT_PATTERN,
@@ -15,7 +17,9 @@ import {
 import {
   DATA_CLASSES,
   DATA_REGIONS,
+  ENDPOINT_ROUTES,
   MODEL_AGENT_KEYS,
+  MODEL_ENDPOINTS,
   MODEL_DENY_CODES,
   MODEL_EFFORTS,
   MODEL_PRICE_CURRENCIES,
@@ -26,7 +30,7 @@ import {
   OVERRIDE_TTL_DAYS,
 } from '@iconweave/core';
 import { describe, expect, it } from 'vitest';
-import { formatPrice, regionInfo, renewalBlock } from './model-view.js';
+import { entryEndpoint, formatPrice, regionInfo, renewalBlock, routeConnections } from './model-view.js';
 
 // Copie dei valori di `@iconweave/core` nei contratti (che non dipendono da core) e regole pure di presentazione.
 
@@ -35,6 +39,8 @@ describe('contratti allineati a @iconweave/core', () => {
     expect(MODEL_DATA_CLASSES).toEqual(DATA_CLASSES);
     expect(MODEL_DATA_REGIONS).toEqual(DATA_REGIONS);
     expect(MODEL_ROUTE_VALUES).toEqual(MODEL_ROUTES);
+    expect(MODEL_ENDPOINT_VALUES).toEqual(MODEL_ENDPOINTS);
+    expect(MODEL_ENDPOINT_ROUTE_VALUES).toEqual(ENDPOINT_ROUTES);
     expect(MODEL_EFFORT_VALUES).toEqual(MODEL_EFFORTS);
     expect(MODEL_RETENTION_VALUES).toEqual(MODEL_RETENTIONS);
     expect(MODEL_PRICE_CURRENCY_VALUES).toEqual(MODEL_PRICE_CURRENCIES);
@@ -65,6 +71,45 @@ describe('regione', () => {
     expect(regionInfo('anthropic_bedrock', 'anthropic.x', {}).region).toBeNull();
     expect(regionInfo('anthropic_bedrock', 'anthropic.x', {}).regionProblem).toMatch(/regione AWS/);
     expect(regionInfo('altro', 'x', {}).regionProblem).toBe('Strada sconosciuta.');
+  });
+
+  it('strade compatibili OpenAI: regione dall\'endpoint, LM Studio locale, configurazione sbagliata col motivo', () => {
+    expect(regionInfo('openai', 'gpt-5.1', { endpoint: 'global' })).toEqual({ region: 'us', regionProblem: null });
+    expect(regionInfo('openai', 'gpt-5.1', { endpoint: 'eu' })).toEqual({ region: 'eu', regionProblem: null });
+    expect(regionInfo('openrouter', 'openai/gpt-5.1', { endpoint: 'global' })).toEqual({ region: 'us', regionProblem: null });
+    expect(regionInfo('openrouter', 'anthropic/claude-opus-5-5', { endpoint: 'eu' })).toEqual({ region: 'eu', regionProblem: null });
+    expect(regionInfo('lmstudio', 'qwen3-32b@q4_k_m', {})).toEqual({ region: 'local', regionProblem: null });
+    expect(regionInfo('openai', 'gpt-5.1', {}).regionProblem).toMatch(/endpoint/);
+    expect(regionInfo('lmstudio', 'x', { baseUrl: 'http://10.0.0.1' }).regionProblem).toMatch(/LM Studio/);
+  });
+
+  it('endpoint della voce solo per openai e openrouter', () => {
+    expect(entryEndpoint('openai', { endpoint: 'eu' })).toBe('eu');
+    expect(entryEndpoint('openrouter', { endpoint: 'global' })).toBe('global');
+    expect(entryEndpoint('openai', { endpoint: 'mars' })).toBeNull();
+    expect(entryEndpoint('lmstudio', {})).toBeNull();
+    expect(entryEndpoint('anthropic_bedrock', { awsRegion: 'eu-west-1' })).toBeNull();
+  });
+});
+
+describe('stato delle strade', () => {
+  const at = '2026-11-17 10:00:00+00';
+  const toIso = (value: string | null) => (value === null ? null : 'ISO');
+
+  it('una riga per strada, sconosciuta senza dichiarazione, endpoint noti e in ordine', () => {
+    const rows = [
+      { route: 'openai', configured: true, endpoints: ['global'], declaredAt: at },
+      { route: 'openrouter', configured: true, endpoints: ['global', 'eu', 'mars'], declaredAt: at },
+      { route: 'lmstudio', configured: false, endpoints: [], declaredAt: at },
+      { route: 'sconosciuta', configured: true, endpoints: [], declaredAt: at },
+    ];
+    expect(routeConnections(rows, toIso)).toEqual([
+      { route: 'anthropic_api', configured: 'unknown', endpoints: [], declaredAt: null },
+      { route: 'anthropic_bedrock', configured: 'unknown', endpoints: [], declaredAt: null },
+      { route: 'openai', configured: 'yes', endpoints: ['global'], declaredAt: 'ISO' },
+      { route: 'openrouter', configured: 'yes', endpoints: ['eu', 'global'], declaredAt: 'ISO' },
+      { route: 'lmstudio', configured: 'no', endpoints: [], declaredAt: 'ISO' },
+    ]);
   });
 });
 

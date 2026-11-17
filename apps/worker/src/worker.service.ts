@@ -46,7 +46,7 @@ export interface WorkerOptions {
  * proprietario (invio di email compreso, con la scadenza periodica dei consensi), della verifica delle azioni incerte e del
  * controllo periodico delle notifiche Telegram al proprietario (solo invio: il bot non legge nulla). Le credenziali di Fatture in
  * Cloud, Gmail, Google Calendar e Telegram le legge solo lui, e le passa solo ai fornitori dentro il Tool Gateway; quelle dei
- * modelli (Anthropic, Bedrock) solo agli adattatori della porta d'ingresso dei modelli, che nessun lavoro usa ancora.
+ * modelli (Anthropic, Bedrock, OpenAI, OpenRouter, LM Studio) solo agli adattatori della porta d'ingresso dei modelli, che nessun lavoro usa ancora.
  */
 @Injectable()
 export class WorkerService implements OnApplicationBootstrap, OnApplicationShutdown {
@@ -174,7 +174,7 @@ export class WorkerService implements OnApplicationBootstrap, OnApplicationShutd
     // configurato. Nessun consumatore di aggiornamenti di Telegram: il bot non ascolta.
     await notifier.declare(new Date());
     await startNotificationWorkers({ boss, notifier, schedule: notificationConfig.schedule, logger: this.logger });
-    await declareModelRoutes(db, models.routes, new Date());
+    await declareModelRoutes(db, models.declarations, new Date());
     // Solo «configurato / non configurato»: mai i valori.
     this.logger.log(
       `Worker avviato: database e coda collegati; Fatture in Cloud ${provider.configured ? 'configurato' : 'non configurato (FIC_ACCESS_TOKEN o FIC_COMPANY_ID mancanti)'}; ` +

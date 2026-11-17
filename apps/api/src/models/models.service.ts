@@ -39,7 +39,7 @@ import type {
   ModelTaskState,
   ModelViolationResponse,
 } from '@iconweave/contracts';
-import { MODEL_ROUTE_VALUES, OVERRIDE_RENEW_WINDOW_DAYS } from '@iconweave/contracts';
+import { entryConnectionState, type ModelRouteConnection, OVERRIDE_RENEW_WINDOW_DAYS } from '@iconweave/contracts';
 import {
   ALLOWED_REGIONS,
   type AssignmentViolation,
@@ -81,6 +81,7 @@ import { DatabaseService } from '../database/database.service.js';
 import {
   capabilitiesIn,
   capabilitiesOut,
+  entryEndpoint,
   type EntryRef,
   fieldInvalid,
   formatPrice,
@@ -88,6 +89,7 @@ import {
   RENEW_BLOCK_TEXT,
   renewalBlock,
   routeConfigOut,
+  routeConnections,
 } from './model-view.js';
 
 const {
@@ -166,6 +168,7 @@ function entryBrief(row: ModelCatalogEntryRow): ModelEntryBrief {
     label: row.label,
     route: row.route as ModelRouteValue,
     modelId: row.modelId,
+    endpoint: entryEndpoint(row.route, row.routeConfig),
     region: regionInfo(row.route, row.modelId, row.routeConfig).region,
     active: row.active,
   };
@@ -414,7 +417,17 @@ export class ModelsService {
     return result;
   }
 
-  private catalogResponse(row: ModelCatalogEntryRow, usedBy: { agentKey: string; role: ModelRole }[]): ModelCatalogEntryResponse {
+  /** Stato dichiarato delle strade dell'azienda, una riga per strada nota. */
+  private async routeStatus(db: Executor, organizationId: string): Promise<ModelRouteConnection[]> {
+    return routeConnections(await loadModelProviderStatus(db, organizationId), isoOrNull);
+  }
+
+  private catalogResponse(
+    row: ModelCatalogEntryRow,
+    usedBy: { agentKey: string; role: ModelRole }[],
+    routes: readonly ModelRouteConnection[],
+  ): ModelCatalogEntryResponse {
+    const endpoint = entryEndpoint(row.route, row.routeConfig);
     return {
       id: row.id,
       key: row.key,
@@ -422,7 +435,9 @@ export class ModelsService {
       route: row.route as ModelRouteValue,
       modelId: row.modelId,
       routeConfig: routeConfigOut(row.routeConfig),
+      endpoint,
       ...regionInfo(row.route, row.modelId, row.routeConfig),
+      connection: entryConnectionState({ route: row.route, endpoint }, routes.find((r) => r.route === row.route)),
       retention: row.retention as ModelRetentionValue,
       dpa: row.dpa,
       inputPricePerMTok: formatPrice(row.inputPricePerMtok),
@@ -441,13 +456,14 @@ export class ModelsService {
 
   async listCatalog(owner: OwnerContext, query: ModelCatalogListQuery): Promise<ListResponse<ModelCatalogEntryResponse>> {
     const where = and(eq(catalog.organizationId, owner.organizationId), query.active === undefined ? undefined : eq(catalog.active, query.active));
-    const [rows, [total]] = await Promise.all([
+    const [rows, [total], routes] = await Promise.all([
       this.db.select().from(catalog).where(where).orderBy(desc(catalog.active), catalog.key).limit(query.limit).offset(query.offset),
       this.db.select({ n: count() }).from(catalog).where(where),
+      this.routeStatus(this.db, owner.organizationId),
     ]);
     const used = await this.usedBy(this.db, owner.organizationId, rows.map((row) => row.id));
     return {
-      items: rows.map((row) => this.catalogResponse(row, used.get(row.id) ?? [])),
+      items: rows.map((row) => this.catalogResponse(row, used.get(row.id) ?? [], routes)),
       total: total?.n ?? 0,
       limit: query.limit,
       offset: query.offset,
@@ -464,8 +480,8 @@ export class ModelsService {
 
   async getCatalogEntry(owner: OwnerContext, id: string): Promise<ModelCatalogEntryResponse> {
     const row = await this.findEntry(this.db, owner.organizationId, id);
-    const used = await this.usedBy(this.db, owner.organizationId, [row.id]);
-    return this.catalogResponse(row, used.get(row.id) ?? []);
+    const [used, routes] = await Promise.all([this.usedBy(this.db, owner.organizationId, [row.id]), this.routeStatus(this.db, owner.organizationId)]);
+    return this.catalogResponse(row, used.get(row.id) ?? [], routes);
   }
 
   private async audit(
@@ -524,7 +540,7 @@ export class ModelsService {
       });
       return created;
     });
-    return this.catalogResponse(row, []);
+    return this.catalogResponse(row, [], await this.routeStatus(this.db, owner.organizationId));
   }
 
   /**
@@ -565,9 +581,10 @@ export class ModelsService {
       });
       return { row: updated, before: current };
     });
-    const used = (await this.usedBy(this.db, owner.organizationId, [row.id])).get(row.id) ?? [];
+    const [usedMap, routes] = await Promise.all([this.usedBy(this.db, owner.organizationId, [row.id]), this.routeStatus(this.db, owner.organizationId)]);
+    const used = usedMap.get(row.id) ?? [];
     const deactivated = before.active && !row.active ? [...new Set(used.map((u) => u.agentKey))] : [];
-    return { ...this.catalogResponse(row, used), deactivatedInUseBy: deactivated };
+    return { ...this.catalogResponse(row, used, routes), deactivatedInUseBy: deactivated };
   }
 
   // -------------------------------------------------------------------------------------------------------------
@@ -1128,17 +1145,10 @@ export class ModelsService {
   }
 
   async connection(owner: OwnerContext): Promise<ModelConnectionResponse> {
-    const [rows, emergencyStopActive] = await Promise.all([
-      loadModelProviderStatus(this.db, owner.organizationId),
+    const [routes, emergencyStopActive] = await Promise.all([
+      this.routeStatus(this.db, owner.organizationId),
       this.emergencyStopActive(this.db, owner.organizationId),
     ]);
-    const byRoute = new Map(rows.map((row) => [row.route, row]));
-    return {
-      emergencyStopActive,
-      routes: MODEL_ROUTE_VALUES.map((route) => {
-        const row = byRoute.get(route);
-        return { route, configured: !row ? 'unknown' : row.configured ? 'yes' : 'no', declaredAt: isoOrNull(row?.declaredAt ?? null) };
-      }),
-    };
+    return { emergencyStopActive, routes };
   }
 }

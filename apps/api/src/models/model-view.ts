@@ -1,12 +1,16 @@
 import { BadRequestException } from '@nestjs/common';
 import type {
   ModelCapabilities,
+  ModelConfiguredState,
   ModelDataRegion,
+  ModelEndpointValue,
   ModelOverrideRenewBlock,
   ModelRole,
+  ModelRouteConnection,
+  ModelRouteValue,
 } from '@iconweave/contracts';
-import { OVERRIDE_RENEW_WINDOW_DAYS } from '@iconweave/contracts';
-import { assignmentViolations, checkRouteConfig, MODEL_ID_PATTERN, modelRegion } from '@iconweave/core';
+import { MODEL_ENDPOINT_VALUES, MODEL_ROUTE_VALUES, OVERRIDE_RENEW_WINDOW_DAYS } from '@iconweave/contracts';
+import { assignmentViolations, checkRouteConfig, MODEL_ID_PATTERN, modelRegion, routeEndpoint } from '@iconweave/core';
 import type { z } from 'zod';
 
 // Regole di presentazione dei modelli, pure (nessun database): prezzi, regione con il motivo, rinnovo delle forzature,
@@ -29,6 +33,32 @@ export function regionInfo(route: string, modelId: string, routeConfig: unknown)
   if (!MODEL_ID_PATTERN.test(modelId)) return { region: null, regionProblem: 'Identificativo del modello non valido.' };
   const config = checkRouteConfig(route, routeConfig);
   return { region: null, regionProblem: config.ok ? 'Regione non calcolabile.' : config.message };
+}
+
+/** Endpoint della voce (solo `openai` e `openrouter`), da `routeEndpoint` di `@iconweave/core`; altrimenti null. */
+export const entryEndpoint = (route: string, routeConfig: unknown): ModelEndpointValue | null => routeEndpoint(route, routeConfig);
+
+/** Riga dichiarata dal worker, come la legge l'API (colonne di `model_provider_status`). */
+export interface ProviderStatusFacts {
+  route: string;
+  configured: boolean;
+  endpoints: readonly string[] | null;
+  declaredAt: string | null;
+}
+
+/**
+ * Stato delle strade per `GET /models/connection`: una riga per strada nota, in ordine; senza dichiarazione
+ * `unknown`. Gli endpoint sono solo quelli noti, in ordine (`eu`, `global`), e solo per le strade che li hanno.
+ */
+export function routeConnections(rows: readonly ProviderStatusFacts[], toIso: (value: string | null) => string | null): ModelRouteConnection[] {
+  const byRoute = new Map(rows.map((row) => [row.route, row]));
+  return MODEL_ROUTE_VALUES.map((route: ModelRouteValue) => {
+    const row = byRoute.get(route);
+    const configured: ModelConfiguredState = !row ? 'unknown' : row.configured ? 'yes' : 'no';
+    const declared = new Set(row?.endpoints ?? []);
+    const endpoints = row ? [...MODEL_ENDPOINT_VALUES].filter((e) => declared.has(e)).sort() : [];
+    return { route, configured, endpoints, declaredAt: toIso(row?.declaredAt ?? null) };
+  });
 }
 
 /** Configurazione della strada come la restituisce l'API: solo valori testuali (oggi al più `awsRegion`). */

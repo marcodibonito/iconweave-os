@@ -15,6 +15,7 @@ import {
   readOutcome,
   readViolationRefs,
   readViolations,
+  routeConfigInput,
   tokensInput,
   violationRefs,
 } from './model-forms';
@@ -138,6 +139,23 @@ describe('catalogo', () => {
     const direct = prepare(modelCatalogCreateSpec, form({ ...base, route: 'anthropic_api', 'routeConfig.awsRegion': 'eu-central-1' }));
     expect(direct.ok && direct.input.routeConfig).toEqual({});
     expect(direct.ok && direct.input.dpa).toBe(false);
+  });
+
+  it('OpenAI e OpenRouter mandano solo l\'endpoint; LM Studio una configurazione vuota; mai un indirizzo', () => {
+    for (const route of ['openai', 'openrouter'] as const) {
+      const prepared = prepare(
+        modelCatalogCreateSpec,
+        form({ ...base, route, modelId: 'gpt-5.1', 'routeConfig.endpoint': ' eu ', 'routeConfig.awsRegion': 'eu-west-1', 'routeConfig.baseUrl': 'http://x' }),
+      );
+      expect(prepared.ok && prepared.input.routeConfig, route).toEqual({ endpoint: 'eu' });
+    }
+    // Endpoint non scelto: lo schema lo lascia passare, l'API lo respinge con `routeConfig.endpoint` accanto al campo.
+    const empty = prepare(modelCatalogCreateSpec, form({ ...base, route: 'openai', modelId: 'gpt-5.1' }));
+    expect(empty.ok && empty.input.routeConfig).toEqual({ endpoint: '' });
+    const local = prepare(modelCatalogCreateSpec, form({ ...base, route: 'lmstudio', modelId: 'qwen3-32b@q4_k_m', 'routeConfig.endpoint': 'eu', inputPricePerMTok: '0', outputPricePerMTok: '0' }));
+    expect(local.ok && local.input).toMatchObject({ route: 'lmstudio', routeConfig: {}, inputPricePerMTok: '0', outputPricePerMTok: '0' });
+    expect(routeConfigInput('anthropic_api', form({ 'routeConfig.endpoint': 'eu' }))).toEqual({});
+    expect(modelCatalogCreateSpec.fields).toContain('routeConfig.endpoint');
   });
 
   it('prezzo e token non validi ⇒ errore accanto al campo', () => {

@@ -4,6 +4,8 @@ import {
   assignmentViolations,
   type AssignmentFacts,
   type CatalogEntryFacts,
+  CACHE_PRICE_MULTIPLIERS,
+  checkLocalModelBaseUrl,
   checkRouteConfig,
   DATA_CLASSES,
   DATA_REGIONS,
@@ -11,6 +13,11 @@ import {
   estimateModelCost,
   findModelTask,
   MODEL_AGENT_KEYS,
+  MODEL_BASE_URLS,
+  MODEL_ID_PATTERN,
+  MODEL_ROUTES,
+  modelBaseUrl,
+  routeEndpoint,
   MODEL_TASK_KEY_PATTERN,
   MODEL_TASKS,
   type ModelCallInput,
@@ -184,6 +191,7 @@ describe('regione calcolata', () => {
   });
 
   it('strada sconosciuta o identificativo malformato ⇒ nessuna regione', () => {
+    expect(modelRegion('azure_openai', 'gpt-6', {})).toBeNull();
     expect(modelRegion('openai', 'gpt-6', {})).toBeNull();
     expect(modelRegion('anthropic_api', '', {})).toBeNull();
     expect(modelRegion('anthropic_api', 'modello con spazi', {})).toBeNull();
@@ -509,5 +517,137 @@ describe('costo stimato', () => {
     expect(() => estimateModelCost({ ...zero, inputTokens: -1 }, { inputPerMTok: '1', outputPerMTok: '1' })).toThrow(/Token/);
     expect(() => estimateModelCost({ ...zero, inputTokens: 1.5 }, { inputPerMTok: '1', outputPerMTok: '1' })).toThrow(/Token/);
     expect(parsePricePerMTok('2.5')).toBe(2_500_000n);
+  });
+});
+
+describe('strade compatibili OpenAI', () => {
+  it('le strade note comprendono openai, openrouter e lmstudio, ciascuna con i suoi moltiplicatori della cache', () => {
+    expect(MODEL_ROUTES).toEqual(['anthropic_api', 'anthropic_bedrock', 'openai', 'openrouter', 'lmstudio']);
+    for (const route of MODEL_ROUTES) expect(CACHE_PRICE_MULTIPLIERS[route]).toBeDefined();
+    // OpenAI: lettura a prezzo pieno (sconto che dipende dal modello), scrittura 1,25×; LM Studio: nulla di diverso.
+    expect(CACHE_PRICE_MULTIPLIERS.openai).toEqual({ read: [1n, 1n], write: [5n, 4n] });
+    expect(CACHE_PRICE_MULTIPLIERS.openrouter).toEqual({ read: [1n, 1n], write: [5n, 4n] });
+    expect(CACHE_PRICE_MULTIPLIERS.lmstudio).toEqual({ read: [1n, 1n], write: [1n, 1n] });
+  });
+
+  it('openai: global ⇒ Stati Uniti, eu ⇒ UE, con l’indirizzo fisso', () => {
+    expect(modelRegion('openai', 'gpt-5.1', { endpoint: 'global' })).toBe('us');
+    expect(modelRegion('openai', 'gpt-5.1', { endpoint: 'eu' })).toBe('eu');
+    expect(modelBaseUrl('openai', { endpoint: 'global' })).toBe('https://api.openai.com/v1');
+    expect(modelBaseUrl('openai', { endpoint: 'eu' })).toBe('https://eu.api.openai.com/v1');
+    expect(routeEndpoint('openai', { endpoint: 'eu' })).toBe('eu');
+  });
+
+  it('openrouter: global ⇒ Stati Uniti (instrada ovunque), eu ⇒ UE', () => {
+    expect(modelRegion('openrouter', 'anthropic/claude-opus-5-5', { endpoint: 'global' })).toBe('us');
+    expect(modelRegion('openrouter', 'meta-llama/llama-4-maverick:free', { endpoint: 'eu' })).toBe('eu');
+    expect(modelBaseUrl('openrouter', { endpoint: 'global' })).toBe('https://openrouter.ai/api/v1');
+    expect(modelBaseUrl('openrouter', { endpoint: 'eu' })).toBe('https://eu.openrouter.ai/api/v1');
+    expect(MODEL_BASE_URLS.openrouter.eu).toBe('https://eu.openrouter.ai/api/v1');
+  });
+
+  it('lmstudio: nessuna configurazione, regione locale, nessun indirizzo dal catalogo', () => {
+    expect(modelRegion('lmstudio', 'qwen3-32b@q4_k_m', {})).toBe('local');
+    expect(checkRouteConfig('lmstudio', {})).toEqual({ ok: true, config: {} });
+    expect(modelBaseUrl('lmstudio', {})).toBeNull();
+    expect(routeEndpoint('lmstudio', {})).toBeNull();
+    expect(modelBaseUrl('anthropic_api', {})).toBeNull();
+  });
+
+  it('configurazioni non valide: rifiuto con il campo esatto, mai una regione indovinata', () => {
+    expect(checkRouteConfig('openai', {})).toMatchObject({ ok: false, field: 'routeConfig.endpoint' });
+    expect(checkRouteConfig('openai', { endpoint: 'us' })).toMatchObject({ ok: false, field: 'routeConfig.endpoint' });
+    expect(checkRouteConfig('openrouter', { endpoint: 'EU' })).toMatchObject({ ok: false, field: 'routeConfig.endpoint' });
+    // un indirizzo nella configurazione non passa mai, né come endpoint né come campo in più
+    expect(checkRouteConfig('openai', { endpoint: 'https://attaccante.example/v1' })).toMatchObject({
+      ok: false,
+      field: 'routeConfig.endpoint',
+    });
+    expect(checkRouteConfig('openrouter', { endpoint: 'eu', baseURL: 'http://169.254.169.254/' })).toMatchObject({
+      ok: false,
+      field: 'routeConfig.baseURL',
+    });
+    expect(checkRouteConfig('openai', { endpoint: 'global', apiKey: 'x' })).toMatchObject({ ok: false, field: 'routeConfig.apiKey' });
+    expect(checkRouteConfig('lmstudio', { baseURL: 'http://127.0.0.1:1234/v1' })).toMatchObject({
+      ok: false,
+      field: 'routeConfig.baseURL',
+    });
+    expect(checkRouteConfig('openai', null)).toMatchObject({ ok: false, field: 'routeConfig' });
+    expect(checkRouteConfig('openai', ['eu'])).toMatchObject({ ok: false, field: 'routeConfig' });
+    expect(modelRegion('openai', 'gpt-5.1', { endpoint: 'eu', extra: true })).toBeNull();
+    expect(modelRegion('openrouter', 'qwen/qwen3-32b', { endpoint: 'mars' })).toBeNull();
+    expect(modelRegion('lmstudio', 'qwen3-32b', { endpoint: 'eu' })).toBeNull();
+    expect(modelBaseUrl('openai', { endpoint: 'eu', baseURL: 'http://x' })).toBeNull();
+    // configurazione di un'altra strada
+    expect(checkRouteConfig('openai', { awsRegion: 'eu-central-1' })).toMatchObject({ ok: false, field: 'routeConfig.awsRegion' });
+  });
+
+  it('identificativi tipici ammessi; spazi e caratteri di controllo no', () => {
+    for (const id of [
+      'gpt-5.1',
+      'openai/gpt-5.1',
+      'anthropic/claude-opus-5-5',
+      'meta-llama/llama-4-maverick:free',
+      'qwen/qwen3-32b',
+      'qwen3-32b@q4_k_m',
+    ]) {
+      expect(MODEL_ID_PATTERN.test(id)).toBe(true);
+    }
+    for (const id of ['gpt 5', 'gpt-5\n', 'gpt-5\t', 'gpt-\u00005', '']) expect(MODEL_ID_PATTERN.test(id)).toBe(false);
+  });
+
+  it('classe dei dati: openrouter global negato per i dati personali, eu e lmstudio ammessi', () => {
+    const entry = (id: string, route: string, routeConfig: unknown): CatalogEntryFacts => ({
+      id,
+      active: true,
+      route,
+      modelId: 'qwen/qwen3-32b',
+      routeConfig,
+      capabilities: { structuredOutput: true, maxContextTokens: 128_000 },
+    });
+    const base = (primary: CatalogEntryFacts): ModelCallInput => ({
+      emergencyStopActive: false,
+      agentKey: 'cmo',
+      agent: { active: true },
+      taskKey: 'cmo.mail_triage',
+      assignment: { id: 'a', version: 1, primaryEntryId: primary.id, fallbackEntryId: null, effort: 'medium' },
+      entries: [primary],
+      overrides: [],
+      now: NOW,
+    });
+    expect(decideModelCall(base(entry('or-global', 'openrouter', { endpoint: 'global' })))).toMatchObject({
+      allowed: false,
+      code: 'MODEL_DATA_CLASS_DENIED',
+    });
+    expect(decideModelCall(base(entry('or-eu', 'openrouter', { endpoint: 'eu' })))).toMatchObject({
+      allowed: true,
+      candidates: [{ route: 'openrouter', region: 'eu', routeConfig: { endpoint: 'eu' } }],
+    });
+    expect(decideModelCall(base(entry('lm', 'lmstudio', {})))).toMatchObject({
+      allowed: true,
+      candidates: [{ route: 'lmstudio', region: 'local' }],
+    });
+  });
+
+  it('server locale: solo loopback con http o https; il motivo non ripete il valore', () => {
+    expect(checkLocalModelBaseUrl('http://127.0.0.1:1234/v1')).toEqual({ ok: true, url: 'http://127.0.0.1:1234/v1' });
+    expect(checkLocalModelBaseUrl('http://localhost:1234')).toEqual({ ok: true, url: 'http://localhost:1234/v1' });
+    expect(checkLocalModelBaseUrl('https://[::1]:1234/v1/')).toEqual({ ok: true, url: 'https://[::1]:1234/v1' });
+    for (const bad of [
+      'http://192.168.1.10:1234/v1',
+      'http://169.254.169.254/latest',
+      'http://localhost.attaccante.example/v1',
+      'http://127.0.0.1.nip.io/v1',
+      'ftp://127.0.0.1/v1',
+      'file:///etc/passwd',
+      'http://utente:segreto@127.0.0.1:1234/v1',
+      'http://127.0.0.1:1234/v1?x=1',
+      'non un indirizzo',
+      '',
+    ]) {
+      const check = checkLocalModelBaseUrl(bad);
+      expect(check.ok).toBe(false);
+      if (!check.ok && bad !== '') expect(check.reason).not.toContain(bad);
+    }
   });
 });

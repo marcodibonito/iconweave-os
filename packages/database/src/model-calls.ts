@@ -4,6 +4,7 @@ import {
   type DataClass,
   type DataRegion,
   isModelEffort,
+  type ModelEndpoint,
   type ModelRoute,
   type OverrideFacts,
 } from '@iconweave/core';
@@ -321,20 +322,35 @@ export async function finishModelCall(
 /** Dichiarazione del worker per azienda e strada: scrive solo se lo stato è nuovo o è cambiato. */
 export async function declareModelProviderStatus(
   db: Executor,
-  input: { organizationId: string; route: ModelRoute; configured: boolean; now: Date },
+  input: {
+    organizationId: string;
+    route: ModelRoute;
+    configured: boolean;
+    /**
+     * Endpoint configurati (`global`, `eu`), solo per `openai` e `openrouter` (migrazione 0021); per le altre strade
+     * vuoto. Si salvano ordinati e senza ripetizioni.
+     */
+    endpoints?: readonly ModelEndpoint[];
+    now: Date;
+  },
 ): Promise<void> {
+  const endpoints = [...new Set(input.endpoints ?? [])].sort();
+  // Confronto come testo ordinato (`eu,global`), così l'array non passa come parametro di un operatore.
+  const declared = endpoints.join(',');
   await db
     .insert(modelProviderStatus)
     .values({
       organizationId: input.organizationId,
       route: input.route,
       configured: input.configured,
+      endpoints,
       declaredAt: input.now.toISOString(),
     })
     .onConflictDoUpdate({
       target: [modelProviderStatus.organizationId, modelProviderStatus.route],
-      set: { configured: input.configured, declaredAt: input.now.toISOString() },
-      setWhere: sql`${modelProviderStatus.configured} is distinct from ${input.configured}`,
+      set: { configured: input.configured, endpoints, declaredAt: input.now.toISOString() },
+      setWhere: sql`${modelProviderStatus.configured} is distinct from ${input.configured}
+        or array_to_string(${modelProviderStatus.endpoints}, ',') is distinct from ${declared}`,
     });
 }
 

@@ -6,7 +6,19 @@ import { Card, DataList, Notice, Pill } from '../../../../../components/ui';
 import { apiGet } from '../../../../../lib/api-data';
 import { formatDateTime } from '../../../../../lib/format';
 import type { SearchParams } from '../../../../../lib/list-params';
-import { AUTHOR_TEXT, capabilitiesText, deactivateMessage, pricesText, RETENTION_TEXT, ROUTE_TEXT, usedByText } from '../../../../../lib/model-labels';
+import {
+  AUTHOR_TEXT,
+  capabilitiesText,
+  CHATGPT_NOTE,
+  deactivateMessage,
+  ENDPOINT_TEXT,
+  entryConnectionText,
+  pricesText,
+  regionReason,
+  RETENTION_TEXT,
+  ROUTE_TEXT,
+  usedByText,
+} from '../../../../../lib/model-labels';
 import { CATALOG_OUTCOMES, readOutcome } from '../../../../../lib/model-forms';
 import { requireOwner } from '../../../../../lib/session';
 import { ServiceUnavailable } from '../../../../service-unavailable';
@@ -34,6 +46,7 @@ export default async function ModelCatalogEntryPage({ params, searchParams }: { 
     );
   }
   const entry = result.data;
+  const connection = entryConnectionText(entry);
   const outcome = readOutcome(CATALOG_OUTCOMES, (await searchParams).esito);
 
   return (
@@ -58,12 +71,24 @@ export default async function ModelCatalogEntryPage({ params, searchParams }: { 
               { label: 'Chiave', value: <code className="gov-code">{entry.key}</code> },
               { label: 'Strada', value: ROUTE_TEXT[entry.route] },
               { label: 'Identificativo del modello', value: <code className="gov-code">{entry.modelId}</code> },
-              { label: 'Regione AWS', value: entry.routeConfig.awsRegion ?? 'Non si applica' },
+              ...(entry.route === 'anthropic_bedrock' ? [{ label: 'Regione AWS', value: entry.routeConfig.awsRegion ?? 'Non indicata' }] : []),
+              ...(entry.route === 'openai' || entry.route === 'openrouter'
+                ? [{ label: 'Endpoint', value: entry.endpoint ? ENDPOINT_TEXT[entry.endpoint] : 'Non valido' }]
+                : []),
+              ...(entry.route === 'lmstudio' ? [{ label: 'Server', value: 'Locale, sul Mac del worker (indirizzo indicato dal worker, solo sullo stesso computer)' }] : []),
               {
                 label: 'Regione dei dati',
                 value: (
                   <>
-                    <RegionPill region={entry.region} /> {entry.regionProblem ? entry.regionProblem : 'Calcolata dal sistema.'}
+                    <RegionPill region={entry.region} /> {regionReason(entry)} Calcolata dal sistema, non si sceglie.
+                  </>
+                ),
+              },
+              {
+                label: 'Collegamento',
+                value: (
+                  <>
+                    <Pill tone={connection.tone}>{connection.label}</Pill> {connection.text}
                   </>
                 ),
               },
@@ -77,8 +102,10 @@ export default async function ModelCatalogEntryPage({ params, searchParams }: { 
             ]}
           />
           <p className="card-note">
-            Strada, identificativo del modello e regione AWS non si cambiano: per un modello diverso crea una voce nuova nel catalogo.
+            Strada, identificativo del modello e configurazione (regione AWS o endpoint) non si cambiano: per un modello diverso crea una
+            voce nuova nel catalogo.
           </p>
+          {entry.route === 'openai' && <p className="card-note">{CHATGPT_NOTE}</p>}
         </Card>
 
         <Card title={entry.active ? 'Disattiva' : 'Riattiva'} className="span-6">

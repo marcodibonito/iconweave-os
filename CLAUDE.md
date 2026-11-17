@@ -694,10 +694,26 @@ delle violazioni «Annulla»/«Forza», motivo e seconda conferma che ripete com
 `components/model-assignment-form.tsx`), sottopagine `[agente]`, `forzature`, `catalogo`, `catalogo/{id}`, `chiamate`,
 `chiamate/{id}`; fasce delle forzature attive e scadute, riga nel riepilogo di Impostazioni e in «Da guardare» della
 Home per le forzature scadute che bloccano; etichette in `lib/model-labels.ts`, moduli in `lib/model-forms.ts`; demo in
-`/anteprima-stile`. Restano al secondo blocco: adattatore compatibile OpenAI (anche aggregatori), prenotazione del
-budget, confronto tra modelli, avviso Telegram della forzatura in scadenza.
-Prove: 2074 senza database (core 284, governor 88, contratti 133, integrations 139, API 115, worker 48, interfaccia 1267),
-972 su PostgreSQL reale (database 305, integrations 127, API 400, worker 140). Tutto il resto indicato qui
+`/anteprima-stile`. Strade compatibili OpenAI (17/11/2026, richiesta del proprietario; nessuna chiamata vera):
+`openai` (API di OpenAI, non l'abbonamento ChatGPT), `openrouter` (aggregatore) e `lmstudio` (modello sul Mac del
+worker), un solo `OpenAICompatibleProvider` (`packages/integrations/src/llm/openai-compatible/`, SDK `openai` 7.45.1,
+Chat Completions con `json_schema` ricontrollato con Zod, `maxRetries: 0`, registro dell'SDK spento; OpenRouter con
+`provider: {data_collection:'deny', allow_fallbacks:false, zdr:true}`). Configurazione `{endpoint:'global'|'eu'}` per
+openai e openrouter, `{}` per lmstudio; indirizzi solo nelle costanti `MODEL_BASE_URLS` di core (`modelBaseUrl`), mai
+nella voce: openai global ⇒ `us`, eu (`eu.api.openai.com`, progetto europeo) ⇒ `eu`; openrouter global ⇒ `us`
+(instrada ovunque), eu (`eu.openrouter.ai`, piani Business/Enterprise) ⇒ `eu`; lmstudio ⇒ `local`, con
+`LMSTUDIO_BASE_URL` ammesso solo su loopback (`checkLocalModelBaseUrl`). Worker: `OPENAI_API_KEY` (global),
+`OPENAI_EU_API_KEY` (eu, la chiave globale non vale mai per l'europeo), `OPENROUTER_API_KEY`, `LMSTUDIO_BASE_URL`,
+`LMSTUDIO_API_KEY` facoltativa; `LLMProvider.supportsRouteConfig` facoltativo: endpoint senza chiave ⇒ riga `denied
+PROVIDER_NOT_CONFIGURED` e passaggio alla riserva. La migrazione 0021 allarga i CHECK delle strade e aggiunge
+`model_provider_status.endpoints` (nessuna tabella nuova: 46). API: voci con `endpoint` e `connection` (stato del
+collegamento della voce, `entryConnectionState`), `GET /models/connection` con gli `endpoints`. Interfaccia: modulo del
+catalogo con «Endpoint» per OpenAI e OpenRouter, nota per LM Studio (prezzi proposti a 0), esempi di identificativo per
+strada, regione col perché (`regionReason`), collegamenti con i passi, nota fissa sull'abbonamento a ChatGPT
+(`CHATGPT_NOTE`), `HonestStatus` con le strade configurate. Restano al secondo blocco: prenotazione del budget,
+confronto tra modelli, avviso Telegram della forzatura in scadenza.
+Prove: 2143 senza database (core 292, governor 88, contratti 135, integrations 178, API 118, worker 54, interfaccia 1278),
+985 su PostgreSQL reale (database 310, integrations 130, API 405, worker 140). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

@@ -19,8 +19,19 @@ export const MODEL_DATA_REGIONS = ['local', 'eu', 'us'] as const;
 export type ModelDataRegion = (typeof MODEL_DATA_REGIONS)[number];
 
 /** Strade verso un modello (copia di `MODEL_ROUTES`). */
-export const MODEL_ROUTE_VALUES = ['anthropic_api', 'anthropic_bedrock'] as const;
+export const MODEL_ROUTE_VALUES = ['anthropic_api', 'anthropic_bedrock', 'openai', 'openrouter', 'lmstudio'] as const;
 export type ModelRouteValue = (typeof MODEL_ROUTE_VALUES)[number];
+
+/** Endpoint di OpenAI e OpenRouter (copia di `MODEL_ENDPOINTS`): mondiale o europeo, mai un indirizzo. */
+export const MODEL_ENDPOINT_VALUES = ['global', 'eu'] as const;
+export type ModelEndpointValue = (typeof MODEL_ENDPOINT_VALUES)[number];
+
+/** Strade con un endpoint nella voce del catalogo (copia di `ENDPOINT_ROUTES`). */
+export const MODEL_ENDPOINT_ROUTE_VALUES = ['openai', 'openrouter'] as const;
+export type ModelEndpointRouteValue = (typeof MODEL_ENDPOINT_ROUTE_VALUES)[number];
+
+export const isModelEndpointRoute = (route: string): route is ModelEndpointRouteValue =>
+  (MODEL_ENDPOINT_ROUTE_VALUES as readonly string[]).includes(route);
 
 /** Livelli di ragionamento (copia di `MODEL_EFFORTS`). */
 export const MODEL_EFFORT_VALUES = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
@@ -139,12 +150,13 @@ export type ModelCapabilities = z.output<typeof modelCapabilitiesSchema>;
 
 /**
  * Nuova voce del catalogo. `routeConfig` la controlla l'API con `checkRouteConfig` di `@iconweave/core` (per
- * `anthropic_api` vuota, per `anthropic_bedrock` solo `{ awsRegion }`): mai credenziali.
+ * `anthropic_api` e `lmstudio` vuota, per `anthropic_bedrock` solo `{ awsRegion }`, per `openai` e `openrouter` solo
+ * `{ endpoint: 'global' | 'eu' }`): mai credenziali né indirizzi.
  */
 export const modelCatalogCreateSchema = z.strictObject({
   key: modelCatalogKeySchema,
   label: requiredText(200),
-  route: z.enum(MODEL_ROUTE_VALUES, 'Strada non valida: anthropic_api o anthropic_bedrock'),
+  route: z.enum(MODEL_ROUTE_VALUES, 'Strada non valida: anthropic_api, anthropic_bedrock, openai, openrouter o lmstudio'),
   modelId: modelIdSchema,
   routeConfig: z
     .custom<Record<string, unknown>>(
@@ -285,6 +297,8 @@ export interface ModelEntryBrief {
   label: string;
   route: ModelRouteValue;
   modelId: string;
+  /** Endpoint scelto (solo `openai` e `openrouter`), altrimenti null. */
+  endpoint: ModelEndpointValue | null;
   /** Calcolata dal codice; null se la voce non è utilizzabile. */
   region: ModelDataRegion | null;
   active: boolean;
@@ -296,12 +310,16 @@ export interface ModelCatalogEntryResponse {
   label: string;
   route: ModelRouteValue;
   modelId: string;
-  /** `{}` per l'API diretta, `{ awsRegion }` per Bedrock. */
+  /** `{}` per l'API diretta e LM Studio, `{ awsRegion }` per Bedrock, `{ endpoint }` per OpenAI e OpenRouter. */
   routeConfig: Record<string, string>;
+  /** Endpoint scelto (solo `openai` e `openrouter`: `global` o `eu`), altrimenti null. */
+  endpoint: ModelEndpointValue | null;
   /** Regione calcolata da `modelRegion` (strada, identificativo, configurazione); null se inutilizzabile. */
   region: ModelDataRegion | null;
   /** Perché la regione non si calcola (null se si calcola). */
   regionProblem: string | null;
+  /** Stato del collegamento della voce, dalla dichiarazione del worker (`entryConnectionState`). */
+  connection: ModelEntryConnection;
   retention: ModelRetentionValue;
   dpa: boolean;
   /** Stringhe decimali, almeno due decimali (per esempio "3.00", "0.30", "1.2345"). */
@@ -502,8 +520,44 @@ export interface ModelCallResponse {
   durationMs: number | null;
 }
 
+export type ModelConfiguredState = 'yes' | 'no' | 'unknown';
+
+/** Stato dichiarato di una strada. */
+export interface ModelRouteConnection {
+  route: ModelRouteValue;
+  configured: ModelConfiguredState;
+  /**
+   * Endpoint dichiarati configurati dal worker (solo `openai` e `openrouter`, in ordine `eu`, `global`; per OpenAI la
+   * chiave globale e quella del progetto europeo sono distinte). Vuoto per le altre strade e prima della dichiarazione.
+   */
+  endpoints: ModelEndpointValue[];
+  declaredAt: string | null;
+}
+
 export interface ModelConnectionResponse {
   emergencyStopActive: boolean;
   /** Una riga per strada, dalla dichiarazione del worker; mai chiavi né valori. */
-  routes: { route: ModelRouteValue; configured: 'yes' | 'no' | 'unknown'; declaredAt: string | null }[];
+  routes: ModelRouteConnection[];
+}
+
+/**
+ * Collegamento di una voce del catalogo: la strada è configurata? E, per `openai` e `openrouter`, l'endpoint della
+ * voce? `endpoint` è null per le strade senza endpoint. Una voce `eu` di OpenAI con la sola chiave globale vale
+ * `{ route: 'yes', endpoint: 'no' }`: la porta d'ingresso non usa mai la chiave globale per l'endpoint europeo.
+ */
+export interface ModelEntryConnection {
+  route: ModelConfiguredState;
+  endpoint: ModelConfiguredState | null;
+}
+
+/** Collegamento di una voce, puro: dalla strada e dall'endpoint della voce e dalla riga dichiarata della strada. */
+export function entryConnectionState(
+  entry: { route: string; endpoint: ModelEndpointValue | null },
+  status: { configured: ModelConfiguredState; endpoints: readonly ModelEndpointValue[] } | null | undefined,
+): ModelEntryConnection {
+  const route: ModelConfiguredState = status?.configured ?? 'unknown';
+  if (!isModelEndpointRoute(entry.route)) return { route, endpoint: null };
+  if (route === 'unknown' || entry.endpoint === null) return { route, endpoint: 'unknown' };
+  if (route === 'no') return { route, endpoint: 'no' };
+  return { route, endpoint: status?.endpoints.includes(entry.endpoint) ? 'yes' : 'no' };
 }

@@ -130,26 +130,73 @@ export function agentCanUseModels(agentKey: string): boolean {
 // ---------------------------------------------------------------------------------------------------------------
 
 /**
- * Strade verso un modello del primo blocco: l'API diretta di Anthropic e Claude in Amazon Bedrock. Le prossime
- * (adattatore compatibile OpenAI, modelli locali) si aggiungono qui e nel CHECK del database.
+ * Strade verso un modello: l'API diretta di Anthropic, Claude in Amazon Bedrock e, con un solo adattatore «compatibile
+ * OpenAI», l'API di OpenAI (non l'abbonamento ChatGPT), l'aggregatore OpenRouter e il server locale di LM Studio.
+ * Una strada nuova si aggiunge qui e nei CHECK del database (migrazioni 0020 e 0021).
  */
-export const MODEL_ROUTES = ['anthropic_api', 'anthropic_bedrock'] as const;
+export const MODEL_ROUTES = ['anthropic_api', 'anthropic_bedrock', 'openai', 'openrouter', 'lmstudio'] as const;
 export type ModelRoute = (typeof MODEL_ROUTES)[number];
 
 export function isModelRoute(value: unknown): value is ModelRoute {
   return typeof value === 'string' && (MODEL_ROUTES as readonly string[]).includes(value);
 }
 
+/** Strade servite dall'adattatore compatibile OpenAI. */
+export const OPENAI_COMPATIBLE_ROUTES = ['openai', 'openrouter', 'lmstudio'] as const;
+export type OpenAICompatibleRoute = (typeof OPENAI_COMPATIBLE_ROUTES)[number];
+
+export function isOpenAICompatibleRoute(value: unknown): value is OpenAICompatibleRoute {
+  return typeof value === 'string' && (OPENAI_COMPATIBLE_ROUTES as readonly string[]).includes(value);
+}
+
 /** Configurazione della strada Bedrock: la regione AWS dell'endpoint. L'API diretta non ha configurazione. */
 export interface BedrockRouteConfig {
   awsRegion: string;
 }
-export type RouteConfig = Record<string, never> | BedrockRouteConfig;
+
+/** Endpoint di OpenAI e OpenRouter: globale o europeo. Mai un indirizzo: l'indirizzo lo dà `modelBaseUrl`. */
+export const MODEL_ENDPOINTS = ['global', 'eu'] as const;
+export type ModelEndpoint = (typeof MODEL_ENDPOINTS)[number];
+
+export function isModelEndpoint(value: unknown): value is ModelEndpoint {
+  return typeof value === 'string' && (MODEL_ENDPOINTS as readonly string[]).includes(value);
+}
+
+/** Configurazione delle strade `openai` e `openrouter`: solo l'endpoint. */
+export interface EndpointRouteConfig {
+  endpoint: ModelEndpoint;
+}
+
+export type RouteConfig = Record<string, never> | BedrockRouteConfig | EndpointRouteConfig;
+
+/** Strade con un endpoint scelto nella voce del catalogo. */
+export const ENDPOINT_ROUTES = ['openai', 'openrouter'] as const;
+export type EndpointRoute = (typeof ENDPOINT_ROUTES)[number];
+
+export function isEndpointRoute(value: unknown): value is EndpointRoute {
+  return typeof value === 'string' && (ENDPOINT_ROUTES as readonly string[]).includes(value);
+}
+
+/**
+ * Indirizzi base, costanti nel codice (niente SSRF: nessuna voce del catalogo porta un indirizzo):
+ * - OpenAI: `global` https://api.openai.com/v1; `eu` https://eu.api.openai.com/v1 (guida «Data residency»: richiede un
+ *   progetto creato con regione Europa e la sua chiave);
+ * - OpenRouter: `global` https://openrouter.ai/api/v1; `eu` https://eu.openrouter.ai/api/v1 (in-region routing, solo
+ *   piani Business/Enterprise).
+ * LM Studio non è qui: il suo indirizzo lo dà il worker ed è ammesso solo se loopback (`checkLocalModelBaseUrl`).
+ */
+export const MODEL_BASE_URLS: Readonly<Record<EndpointRoute, Readonly<Record<ModelEndpoint, string>>>> = {
+  openai: { global: 'https://api.openai.com/v1', eu: 'https://eu.api.openai.com/v1' },
+  openrouter: { global: 'https://openrouter.ai/api/v1', eu: 'https://eu.openrouter.ai/api/v1' },
+};
 
 /** Regione AWS ben formata (`eu-west-1`, `eu-central-2`, `us-east-1`…). */
 export const AWS_REGION_PATTERN = /^[a-z]{2,}(?:-[a-z]+)+-\d{1,2}$/;
 
-/** Identificativo di modello ben formato (lo stesso controllo è nel database). */
+/**
+ * Identificativo di modello ben formato (lo stesso controllo è nel database). Ammette le forme tipiche: `gpt-5.1`,
+ * `openai/gpt-5.1`, `meta-llama/llama-4-maverick:free`, `qwen3-32b@q4_k_m`; mai spazi né caratteri di controllo.
+ */
 export const MODEL_ID_PATTERN = /^[A-Za-z0-9._:/@-]{1,200}$/;
 
 export type RouteConfigCheck =
@@ -161,24 +208,84 @@ const isPlainObject = (value: unknown): value is Record<string, unknown> =>
 
 /**
  * Controlla la configurazione di una strada. Servirà all'API per il catalogo: `field` è relativo a `routeConfig`.
- * Nessun campo in più è ammesso (la configurazione non porta mai credenziali).
+ * Nessun campo in più è ammesso (la configurazione non porta mai credenziali né indirizzi).
  */
 export function checkRouteConfig(route: string, config: unknown): RouteConfigCheck {
   if (!isModelRoute(route)) return { ok: false, field: 'route', message: 'Strada sconosciuta.' };
   if (!isPlainObject(config)) return { ok: false, field: 'routeConfig', message: 'La configurazione deve essere un oggetto.' };
   const keys = Object.keys(config);
-  if (route === 'anthropic_api') {
-    return keys.length === 0
-      ? { ok: true, config: {} }
-      : { ok: false, field: `routeConfig.${keys.sort()[0]}`, message: "L'API diretta non ha configurazione." };
+  if (route === 'anthropic_api' || route === 'lmstudio') {
+    if (keys.length === 0) return { ok: true, config: {} };
+    return {
+      ok: false,
+      field: `routeConfig.${keys.sort()[0]}`,
+      message:
+        route === 'lmstudio'
+          ? 'LM Studio non ha configurazione: l’indirizzo del server locale lo indica il worker.'
+          : "L'API diretta non ha configurazione.",
+    };
   }
-  const extra = keys.filter((key) => key !== 'awsRegion').sort();
-  if (extra.length > 0) return { ok: false, field: `routeConfig.${extra[0]}`, message: 'Campo non ammesso.' };
-  const awsRegion = config.awsRegion;
-  if (typeof awsRegion !== 'string' || !AWS_REGION_PATTERN.test(awsRegion)) {
-    return { ok: false, field: 'routeConfig.awsRegion', message: 'Indica una regione AWS valida (per esempio eu-central-1).' };
+  if (route === 'anthropic_bedrock') {
+    const extra = keys.filter((key) => key !== 'awsRegion').sort();
+    if (extra.length > 0) return { ok: false, field: `routeConfig.${extra[0]}`, message: 'Campo non ammesso.' };
+    const awsRegion = config.awsRegion;
+    if (typeof awsRegion !== 'string' || !AWS_REGION_PATTERN.test(awsRegion)) {
+      return { ok: false, field: 'routeConfig.awsRegion', message: 'Indica una regione AWS valida (per esempio eu-central-1).' };
+    }
+    return { ok: true, config: { awsRegion } };
   }
-  return { ok: true, config: { awsRegion } };
+  // openai, openrouter: solo l'endpoint, mai un indirizzo.
+  const extra = keys.filter((key) => key !== 'endpoint').sort();
+  if (extra.length > 0) {
+    return { ok: false, field: `routeConfig.${extra[0]}`, message: 'Campo non ammesso: l’indirizzo è fissato dal codice.' };
+  }
+  const endpoint = config.endpoint;
+  if (!isModelEndpoint(endpoint)) {
+    return { ok: false, field: 'routeConfig.endpoint', message: 'Indica l’endpoint: global (mondiale) o eu (Europa).' };
+  }
+  return { ok: true, config: { endpoint } };
+}
+
+/** Endpoint della voce (`openai`, `openrouter`), oppure null per le altre strade o una configurazione non valida. */
+export function routeEndpoint(route: string, routeConfig: unknown): ModelEndpoint | null {
+  if (!isEndpointRoute(route)) return null;
+  const config = checkRouteConfig(route, routeConfig);
+  return config.ok ? (config.config as EndpointRouteConfig).endpoint : null;
+}
+
+/**
+ * Indirizzo base della chiamata, dalla sola tabella `MODEL_BASE_URLS`: lo leggono l'adattatore e le prove. Null per le
+ * strade senza indirizzo fisso (Anthropic lo sceglie l'SDK, LM Studio lo dà il worker) o con configurazione non valida.
+ */
+export function modelBaseUrl(route: string, routeConfig: unknown): string | null {
+  const endpoint = routeEndpoint(route, routeConfig);
+  if (endpoint === null || !isEndpointRoute(route)) return null;
+  return MODEL_BASE_URLS[route][endpoint];
+}
+
+/** Host ammessi per un server di modelli locale: solo loopback. */
+export const LOCAL_MODEL_HOSTS = ['127.0.0.1', 'localhost', '[::1]'] as const;
+
+export type LocalBaseUrlCheck = { ok: true; url: string } | { ok: false; reason: string };
+
+/**
+ * Indirizzo del server locale (LM Studio), dato dal worker: ammesso solo con schema http o https, host loopback
+ * (`127.0.0.1`, `localhost`, `[::1]`), senza credenziali, ricerca o frammento. Restituisce l'indirizzo normalizzato
+ * (senza barra finale; percorso vuoto ⇒ `/v1`). Il motivo del rifiuto non ripete mai il valore.
+ */
+export function checkLocalModelBaseUrl(value: string): LocalBaseUrlCheck {
+  let url: URL;
+  try {
+    url = new URL(value.trim());
+  } catch {
+    return { ok: false, reason: 'indirizzo non valido' };
+  }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') return { ok: false, reason: 'schema diverso da http o https' };
+  if (!(LOCAL_MODEL_HOSTS as readonly string[]).includes(url.hostname)) return { ok: false, reason: 'host non locale' };
+  if (url.username !== '' || url.password !== '') return { ok: false, reason: 'credenziali nell’indirizzo' };
+  if (url.search !== '' || url.hash !== '') return { ok: false, reason: 'ricerca o frammento nell’indirizzo' };
+  const path = url.pathname.replace(/\/+$/, '');
+  return { ok: true, url: `${url.protocol}//${url.host}${path === '' ? '/v1' : path}` };
 }
 
 /**
@@ -188,7 +295,11 @@ export function checkRouteConfig(route: string, config: unknown): RouteConfigChe
  *   (`eu.anthropic.…`) oppure nessun prefisso geografico (`anthropic.…`: modello servito nella regione stessa);
  *   prefisso `global.`, `us.`, `apac.` o qualsiasi altro, identificativo di altra forma o regione non europea ⇒ `us`,
  *   cioè la regione peggiore possibile;
- * - strada sconosciuta o configurazione non valida ⇒ null: la voce è inutilizzabile.
+ * - `openai` ⇒ `eu` con l'endpoint europeo (progetto con regione Europa), `us` con quello globale;
+ * - `openrouter` ⇒ `eu` con l'endpoint europeo (in-region routing), `us` con quello globale: instrada verso fornitori
+ *   ovunque, quindi vale la scelta più prudente;
+ * - `lmstudio` ⇒ `local`: il server è sulla nostra macchina (il worker ammette solo indirizzi loopback);
+ * - strada sconosciuta o configurazione non valida ⇒ null: la voce è inutilizzabile, mai una regione indovinata.
  *
  * DA CONFERMARE dal proprietario nella console AWS: la forma esatta degli identificativi di Bedrock (con il client
  * Mantle sono `anthropic.<modello>`; i profili d'inferenza tra regioni portano un prefisso geografico). Finché non è
@@ -198,12 +309,24 @@ export function modelRegion(route: string, modelId: string, routeConfig: unknown
   if (!MODEL_ID_PATTERN.test(modelId)) return null;
   const config = checkRouteConfig(route, routeConfig);
   if (!config.ok) return null;
-  if (route === 'anthropic_api') return 'us';
-  const { awsRegion } = config.config as BedrockRouteConfig;
-  if (!awsRegion.startsWith('eu-')) return 'us';
-  if (/^anthropic\.[^.]/.test(modelId)) return 'eu';
-  if (/^eu\.anthropic\.[^.]/.test(modelId)) return 'eu';
-  return 'us';
+  switch (route) {
+    case 'anthropic_api':
+      return 'us';
+    case 'lmstudio':
+      return 'local';
+    case 'openai':
+    case 'openrouter':
+      return (config.config as EndpointRouteConfig).endpoint === 'eu' ? 'eu' : 'us';
+    case 'anthropic_bedrock': {
+      const { awsRegion } = config.config as BedrockRouteConfig;
+      if (!awsRegion.startsWith('eu-')) return 'us';
+      if (/^anthropic\.[^.]/.test(modelId)) return 'eu';
+      if (/^eu\.anthropic\.[^.]/.test(modelId)) return 'eu';
+      return 'us';
+    }
+    default:
+      return null;
+  }
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -255,13 +378,23 @@ export function parsePricePerMTok(text: string): bigint {
 }
 
 /**
- * Moltiplicatori dei token della cache sul prezzo d'ingresso, come frazioni esatte [numeratore, denominatore].
- * Anthropic (API diretta e Bedrock): lettura 0,1×, scrittura 1,25× (cache di 5 minuti, la predefinita). Il catalogo
- * conserva solo i prezzi d'ingresso e d'uscita: questi multipli derivano gli altri.
+ * Moltiplicatori dei token della cache sul prezzo d'ingresso, come frazioni esatte [numeratore, denominatore]. Il
+ * catalogo conserva solo i prezzi d'ingresso e d'uscita: questi multipli derivano gli altri.
+ * - Anthropic (API diretta e Bedrock): lettura 0,1×, scrittura 1,25× (cache di 5 minuti, la predefinita).
+ * - OpenAI (guida «Prompt caching»): lo sconto della lettura dipende dal modello (0,1× da GPT-5.6, 0,05× su alcuni
+ *   modelli, «model-dependent» fino a GPT-5.5) ⇒ prudente 1×, prezzo pieno; la scrittura costa 1,25× da GPT-5.6 con la
+ *   durata predefinita (30 minuti; non chiediamo mai quella di 12 ore, 2,5×) e nulla in più prima ⇒ 1,25×, il massimo
+ *   per le nostre richieste.
+ * - OpenRouter: i prezzi della cache sono quelli del fornitore a monte, che non conosciamo ⇒ lettura 1× (prudente);
+ *   scrittura 1,25×, il massimo documentato per la cache predefinita dei fornitori che la fatturano (Anthropic, OpenAI).
+ * - LM Studio: nessuno sconto né sovrapprezzo, 1× e 1×; il costo è il prezzo della voce, normalmente 0.
  */
 export const CACHE_PRICE_MULTIPLIERS: Readonly<Record<ModelRoute, { read: readonly [bigint, bigint]; write: readonly [bigint, bigint] }>> = {
   anthropic_api: { read: [1n, 10n], write: [5n, 4n] },
   anthropic_bedrock: { read: [1n, 10n], write: [5n, 4n] },
+  openai: { read: [1n, 1n], write: [5n, 4n] },
+  openrouter: { read: [1n, 1n], write: [5n, 4n] },
+  lmstudio: { read: [1n, 1n], write: [1n, 1n] },
 };
 
 export interface ModelUsage {

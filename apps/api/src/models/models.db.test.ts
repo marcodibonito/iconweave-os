@@ -145,20 +145,26 @@ describe('compiti e strade', () => {
     expect((await api<ModelConnectionResponse>('/models/connection')).body).toEqual({
       emergencyStopActive: false,
       routes: [
-        { route: 'anthropic_api', configured: 'unknown', declaredAt: null },
-        { route: 'anthropic_bedrock', configured: 'unknown', declaredAt: null },
+        { route: 'anthropic_api', configured: 'unknown', endpoints: [], declaredAt: null },
+        { route: 'anthropic_bedrock', configured: 'unknown', endpoints: [], declaredAt: null },
+        { route: 'openai', configured: 'unknown', endpoints: [], declaredAt: null },
+        { route: 'openrouter', configured: 'unknown', endpoints: [], declaredAt: null },
+        { route: 'lmstudio', configured: 'unknown', endpoints: [], declaredAt: null },
       ],
     });
     await declareModelProviderStatus(h.db, { organizationId: h.organizationA, route: 'anthropic_api', configured: true, now: new Date(NOW) });
     await declareModelProviderStatus(h.db, { organizationId: h.organizationA, route: 'anthropic_bedrock', configured: false, now: new Date(NOW) });
     const reply = await api<ModelConnectionResponse>('/models/connection');
     expect(reply.body.routes).toEqual([
-      { route: 'anthropic_api', configured: 'yes', declaredAt: NOW },
-      { route: 'anthropic_bedrock', configured: 'no', declaredAt: NOW },
+      { route: 'anthropic_api', configured: 'yes', endpoints: [], declaredAt: NOW },
+      { route: 'anthropic_bedrock', configured: 'no', endpoints: [], declaredAt: NOW },
+      { route: 'openai', configured: 'unknown', endpoints: [], declaredAt: null },
+      { route: 'openrouter', configured: 'unknown', endpoints: [], declaredAt: null },
+      { route: 'lmstudio', configured: 'unknown', endpoints: [], declaredAt: null },
     ]);
     expect(JSON.stringify(reply.body)).not.toMatch(/key|token|secret/i);
     const other = await api<ModelConnectionResponse>('/models/connection', { session: h.sessionB });
-    expect(other.body.routes.map((r) => r.configured)).toEqual(['unknown', 'unknown']);
+    expect(other.body.routes.map((r) => r.configured)).toEqual(['unknown', 'unknown', 'unknown', 'unknown', 'unknown']);
   });
 });
 
@@ -681,5 +687,138 @@ describe('registro delle chiamate', () => {
     expect((await api(`/models/calls/${started}`, { session: h.sessionB })).status).toBe(404);
     expect((await api('/models/calls/abc')).status).toBe(404);
     expect((await api<ListResponse<ModelCallResponse>>('/models/calls', { session: h.sessionB })).body.total).toBe(0);
+  });
+});
+
+describe('strade compatibili OpenAI (azienda B, da zero)', () => {
+  // Azienda B: nessuna voce né assegnazione dalle prove precedenti, così i conteggi qui sono indipendenti.
+  const routerGlobal: ModelCatalogCreateInput = {
+    ...directUs,
+    key: 'router-global',
+    label: 'GPT-5.1 via OpenRouter (globale)',
+    route: 'openrouter',
+    modelId: 'openai/gpt-5.1',
+    routeConfig: { endpoint: 'global' },
+  };
+  const routerEu: ModelCatalogCreateInput = { ...routerGlobal, key: 'router-eu', label: 'GPT-5.1 via OpenRouter (UE)', routeConfig: { endpoint: 'eu' } };
+  const openaiEu: ModelCatalogCreateInput = { ...routerGlobal, key: 'openai-eu', label: 'GPT-5.1 (progetto UE)', route: 'openai', modelId: 'gpt-5.1', routeConfig: { endpoint: 'eu' } };
+  const local: ModelCatalogCreateInput = {
+    ...directUs,
+    key: 'lmstudio-qwen',
+    label: 'Qwen3 in LM Studio',
+    route: 'lmstudio',
+    modelId: 'qwen3-32b@q4_k_m',
+    inputPricePerMTok: '0',
+    outputPricePerMTok: '0',
+  };
+  const b: Record<string, string> = {};
+  const putB = (agentKey: string, body: unknown) => put(agentKey, body, h.sessionB);
+
+  it('crea le voci con endpoint, regione calcolata e collegamento non ancora noto', async () => {
+    const created: [ModelCatalogCreateInput, string | null, string][] = [
+      [routerGlobal, 'global', 'us'],
+      [routerEu, 'eu', 'eu'],
+      [openaiEu, 'eu', 'eu'],
+      [local, null, 'local'],
+    ];
+    for (const [body, endpoint, region] of created) {
+      const reply = await createEntry(body, h.sessionB);
+      expect(reply.status, body.key).toBe(201);
+      expect(reply.body, body.key).toMatchObject({
+        route: body.route,
+        routeConfig: body.routeConfig ?? {},
+        endpoint,
+        region,
+        regionProblem: null,
+        connection: { route: 'unknown', endpoint: endpoint === null ? null : 'unknown' },
+      });
+      b[body.key] = reply.body.id;
+    }
+    expect((await api<ModelCatalogEntryResponse>(`/models/catalog/${b['lmstudio-qwen']}`, { session: h.sessionB })).body).toMatchObject({
+      inputPricePerMTok: '0.00',
+      outputPricePerMTok: '0.00',
+    });
+  });
+
+  it('campo in più o un indirizzo nella configurazione ⇒ 400 col campo; nulla scritto', async () => {
+    const cases: [unknown, string][] = [
+      [{ ...routerGlobal, key: 'y1', routeConfig: { endpoint: 'global', baseUrl: 'https://attacker.example/v1' } }, 'routeConfig.baseUrl'],
+      [{ ...routerGlobal, key: 'y2', routeConfig: { endpoint: 'https://openrouter.ai/api/v1' } }, 'routeConfig.endpoint'],
+      [{ ...routerGlobal, key: 'y3', routeConfig: {} }, 'routeConfig.endpoint'],
+      [{ ...openaiEu, key: 'y4', routeConfig: { endpoint: 'eu', apiKey: 'sk-segreto' } }, 'routeConfig.apiKey'],
+      [{ ...openaiEu, key: 'y5', routeConfig: { awsRegion: 'eu-west-1' } }, 'routeConfig.awsRegion'],
+      [{ ...local, key: 'y6', routeConfig: { baseUrl: 'http://10.0.0.5:1234/v1' } }, 'routeConfig.baseUrl'],
+      [{ ...local, key: 'y7', routeConfig: { endpoint: 'eu' } }, 'routeConfig.endpoint'],
+      [{ ...local, key: 'y8', route: 'chatgpt_plus' }, 'route'],
+    ];
+    for (const [body, field] of cases) {
+      const reply = await createEntry(body, h.sessionB);
+      expect(reply.status, field).toBe(400);
+      expect(reply.body, field).toMatchObject({ code: 'REQUEST_INVALID', field });
+      expect(JSON.stringify(reply.body), field).not.toMatch(/attacker|sk-segreto|10\.0\.0\.5/);
+    }
+    const patched = await api<ErrorResponse>(`/models/catalog/${b['router-global']}`, {
+      method: 'PATCH',
+      body: { expectedVersion: 1, routeConfig: { endpoint: 'eu' } },
+      session: h.sessionB,
+    });
+    expect(patched.status).toBe(400);
+    expect(patched.body).toMatchObject({ code: 'REQUEST_INVALID', field: 'routeConfig' });
+    const rows = await h.db.select().from(schema.modelCatalogEntries).where(eq(schema.modelCatalogEntries.organizationId, h.organizationB));
+    expect(rows).toHaveLength(4);
+  });
+
+  it('OpenRouter globale a un agente con dati personali ⇒ violazione; lo stesso modello con endpoint eu ⇒ ammesso', async () => {
+    const denied = await putB('cmo', { primaryEntryId: b['router-global'], fallbackEntryId: null, effort: 'medium', expectedVersion: 0 });
+    expect(denied.status).toBe(409);
+    expect(denied.body.code).toBe('MODEL_DATA_CLASS_VIOLATION');
+    expect(denied.body.violations?.map((v) => [v.taskKey, v.dataClass, v.region, v.role])).toEqual([
+      ['cmo.drafting', 'personal', 'us', 'primary'],
+      ['cmo.mail_triage', 'personal', 'us', 'primary'],
+    ]);
+    expect(await versionsOf(h.organizationB)).toHaveLength(0);
+
+    const allowed = await putB('cmo', { primaryEntryId: b['router-eu'], fallbackEntryId: b['lmstudio-qwen'], effort: 'medium', expectedVersion: 0 });
+    expect(allowed.status).toBe(200);
+    expect(allowed.body.createdOverrides).toEqual([]);
+    expect(allowed.body.assignment.current).toMatchObject({
+      primary: { id: b['router-eu'], route: 'openrouter', endpoint: 'eu', region: 'eu' },
+      fallback: { id: b['lmstudio-qwen'], route: 'lmstudio', endpoint: null, region: 'local' },
+    });
+    for (const task of allowed.body.assignment.tasks) {
+      expect(task.candidates.map((c) => c.status), task.taskKey).toEqual(['allowed', 'allowed']);
+      expect(task.decision, task.taskKey).toEqual({ allowed: true, denyCode: null });
+    }
+  });
+
+  it('LM Studio da sola come principale ⇒ ammessa (regione locale)', async () => {
+    const reply = await putB('ceo', { primaryEntryId: b['lmstudio-qwen'], fallbackEntryId: null, effort: 'low', expectedVersion: 0 });
+    expect(reply.status).toBe(200);
+    expect(reply.body.assignment.tasks.map((t) => t.candidates[0]?.status)).toEqual(['allowed']);
+  });
+
+  it('collegamento: endpoint dichiarati per strada; voce openai eu con la sola chiave globale ⇒ strada sì, endpoint europeo no', async () => {
+    const now = new Date(NOW);
+    await declareModelProviderStatus(h.db, { organizationId: h.organizationB, route: 'openai', configured: true, endpoints: ['global'], now });
+    await declareModelProviderStatus(h.db, { organizationId: h.organizationB, route: 'openrouter', configured: true, endpoints: ['global', 'eu'], now });
+    await declareModelProviderStatus(h.db, { organizationId: h.organizationB, route: 'lmstudio', configured: false, now });
+    const connection = await api<ModelConnectionResponse>('/models/connection', { session: h.sessionB });
+    expect(connection.body.routes).toEqual([
+      { route: 'anthropic_api', configured: 'unknown', endpoints: [], declaredAt: null },
+      { route: 'anthropic_bedrock', configured: 'unknown', endpoints: [], declaredAt: null },
+      { route: 'openai', configured: 'yes', endpoints: ['global'], declaredAt: NOW },
+      { route: 'openrouter', configured: 'yes', endpoints: ['eu', 'global'], declaredAt: NOW },
+      { route: 'lmstudio', configured: 'no', endpoints: [], declaredAt: NOW },
+    ]);
+    expect(JSON.stringify(connection.body)).not.toMatch(/key|token|secret|http/i);
+    const entry = async (key: string) => (await api<ModelCatalogEntryResponse>(`/models/catalog/${b[key]}`, { session: h.sessionB })).body.connection;
+    expect(await entry('openai-eu')).toEqual({ route: 'yes', endpoint: 'no' });
+    expect(await entry('router-eu')).toEqual({ route: 'yes', endpoint: 'yes' });
+    expect(await entry('lmstudio-qwen')).toEqual({ route: 'no', endpoint: null });
+    const list = await api<ListResponse<ModelCatalogEntryResponse>>('/models/catalog', { session: h.sessionB });
+    expect(list.body.items.find((e) => e.key === 'openai-eu')?.connection).toEqual({ route: 'yes', endpoint: 'no' });
+    // L'azienda A non vede le dichiarazioni di B.
+    const a = await api<ModelConnectionResponse>('/models/connection');
+    expect(a.body.routes.find((r) => r.route === 'openai')).toEqual({ route: 'openai', configured: 'unknown', endpoints: [], declaredAt: null });
   });
 });

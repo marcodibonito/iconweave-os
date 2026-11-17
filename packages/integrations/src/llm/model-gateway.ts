@@ -3,6 +3,7 @@ import {
   decideModelCall,
   estimateModelCost,
   findModelTask,
+  isModelRoute,
   type ModelCandidate,
   type ModelDenyCode,
   type ModelEffort,
@@ -26,7 +27,8 @@ import type { LLMErrorCode, LLMProvider, LLMProviderRequest, LLMResult, LLMUsage
 //    catalogo e forzature valide;
 // 2. decide con la funzione pura `decideModelCall` (nessun LLM decide, regola 1); se negata scrive una riga `denied`
 //    nel registro e restituisce il codice;
-// 3. prova i candidati in ordine (principale, poi riserva): senza fornitore configurato per la strada scrive una riga
+// 3. prova i candidati in ordine (principale, poi riserva): senza fornitore configurato per la strada (o per il suo
+//    endpoint, per esempio quello europeo di OpenAI senza la chiave del progetto europeo) scrive una riga
 //    `denied` (`PROVIDER_NOT_CONFIGURED`) e passa al successivo; altrimenti scrive la riga `started`, chiama il
 //    fornitore SENZA transazioni aperte, chiude la riga con token, costo stimato dai prezzi della voce e durata;
 //    passa alla riserva solo dopo un rifiuto del modello o un errore transitorio (`OVERLOADED`, `RATE_LIMITED`,
@@ -165,7 +167,8 @@ export class ModelGateway {
       };
       const forced = candidate.forcedBy !== null;
       const provider = this.providers.get(candidate.route);
-      if (!provider) {
+      // Strada senza fornitore, o fornitore senza le credenziali di quell'endpoint (mai la chiave di un altro).
+      if (!provider || !this.serves(provider, candidate)) {
         const id = await recordDeniedModelCall(this.db, {
           organizationId,
           agentKey,
@@ -247,6 +250,16 @@ export class ModelGateway {
     return { status: 'denied', code: 'PROVIDER_NOT_CONFIGURED', callIds, attempts };
   }
 
+  /** Il fornitore sa servire la configurazione del candidato? Un fornitore che lancia non la serve. */
+  private serves(provider: LLMProvider, candidate: ModelCandidate): boolean {
+    if (!provider.supportsRouteConfig) return true;
+    try {
+      return provider.supportsRouteConfig(candidate.routeConfig) === true;
+    } catch {
+      return false;
+    }
+  }
+
   /** Il fornitore non deve lanciare; se lo fa, l'esito è `UNKNOWN` (mai un'eccezione non tradotta verso chi chiama). */
   private async call<T>(provider: LLMProvider, request: LLMProviderRequest<T>): Promise<LLMResult<T>> {
     try {
@@ -265,13 +278,17 @@ export class ModelGateway {
       cacheReadTokens: safe(usage.cacheRead),
       cacheWriteTokens: safe(usage.cacheWrite),
     };
-    const route = entry.route === 'anthropic_bedrock' ? 'anthropic_bedrock' : 'anthropic_api';
+    // Moltiplicatori della strada della voce. Una strada sconosciuta non arriva qui (la decisione pura la scarta): in
+    // quel caso, prudenza, lettura e scrittura a prezzo pieno o più (1× e 1,25×).
+    const multipliers = isModelRoute(entry.route)
+      ? CACHE_PRICE_MULTIPLIERS[entry.route]
+      : { read: [1n, 1n] as const, write: [5n, 4n] as const };
     return {
       ...tokens,
       estimatedCost: estimateModelCost(tokens, {
         inputPerMTok: entry.inputPricePerMTok,
         outputPerMTok: entry.outputPricePerMTok,
-        cache: CACHE_PRICE_MULTIPLIERS[route],
+        cache: multipliers,
       }),
       currency: entry.priceCurrency,
     };

@@ -1,4 +1,4 @@
-import type { ModelRoute } from '@iconweave/core';
+import type { ModelRoute, RouteConfig } from '@iconweave/core';
 import type { LLMErrorCode, LLMProvider, LLMProviderRequest, LLMResult, LLMUsage } from '../llm/provider.js';
 
 /**
@@ -29,8 +29,13 @@ export class FakeLLMProvider implements LLMProvider {
   /** Chiamato all'arrivo di ogni richiesta, prima della risposta (per osservare lo stato durante la chiamata). */
   onCall: ((request: LLMProviderRequest<unknown>) => Promise<void> | void) | null = null;
 
-  constructor(route: ModelRoute = 'anthropic_api') {
+  /** Configurazioni servibili (per esempio solo l'endpoint globale); assente ⇒ tutte, come un fornitore vero senza. */
+  readonly supportsRouteConfig?: (routeConfig: RouteConfig) => boolean;
+
+  /** Vale per ogni strada, comprese quelle compatibili OpenAI (`openai`, `openrouter`, `lmstudio`). */
+  constructor(route: ModelRoute = 'anthropic_api', options: { supportsRouteConfig?: (routeConfig: RouteConfig) => boolean } = {}) {
     this.route = route;
+    if (options.supportsRouteConfig) this.supportsRouteConfig = options.supportsRouteConfig;
   }
 
   /** Accoda gli esiti delle prossime chiamate; senza esiti in coda la risposta è un testo fisso. */

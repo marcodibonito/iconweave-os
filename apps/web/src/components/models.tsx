@@ -5,6 +5,7 @@ import type {
   ModelAgentAssignmentResponse,
   ModelAssignmentsResponse,
   ModelCallStatus,
+  ModelCatalogEntryResponse,
   ModelConnectionResponse,
   ModelDataRegion,
   ModelOverrideStatus,
@@ -17,20 +18,30 @@ import {
   blockedBandText,
   blockedRows,
   CALL_STATUS,
+  capabilitiesText,
   candidateText,
+  CHATGPT_NOTE,
   CONNECTION_TEXT,
   connectionLine,
   dataClassText,
   denyText,
+  endpointsLine,
+  entryConnectionText,
   entryOf,
   forcedBandText,
   forcedRows,
   forcedRowText,
   OVERRIDE_STATUS,
+  pricesText,
   REGION_TEXT,
+  regionReason,
+  RETENTION_TEXT,
   ROLE_TEXT,
   ROUTE_KEYS,
+  ROUTE_STEPS,
   ROUTE_TEXT,
+  routeConfigText,
+  usedByText,
 } from '../lib/model-labels';
 import { DataTable, FilterLinks, Pill } from './ui';
 
@@ -215,27 +226,121 @@ export function CallStatusPill({ status }: { status: ModelCallStatus }) {
 
 // ——— Collegamenti ———
 
-/** Per strada: configurata sì / no / non ancora noto, dalla dichiarazione del worker; mai valori. */
+/**
+ * Per strada: configurata sì / no / non ancora noto, dalla dichiarazione del worker, gli endpoint attivi di OpenAI e
+ * OpenRouter e i passi da fare; mai valori.
+ */
 export function ModelConnections({ connection }: { connection: ModelConnectionResponse }) {
   return (
     <>
+      <p className="card-note">{CHATGPT_NOTE}</p>
       <ul className="model-connections">
-        {connection.routes.map((row) => (
-          <li key={row.route} className="model-connection">
-            <span className="model-connection-head">
-              <strong>{ROUTE_TEXT[row.route]}</strong> <Pill tone={CONNECTION_TEXT[row.configured].tone}>{CONNECTION_TEXT[row.configured].label}</Pill>
-            </span>
-            <span className="gov-when-kind">{connectionLine(row)}</span>
-            <span className="gov-when-kind">
-              Chiave nel .env del worker: <code className="gov-code">{ROUTE_KEYS[row.route]}</code>
-            </span>
-          </li>
-        ))}
+        {connection.routes.map((row) => {
+          const endpoints = endpointsLine(row);
+          return (
+            <li key={row.route} className="model-connection">
+              <span className="model-connection-head">
+                <strong>{ROUTE_TEXT[row.route]}</strong> <Pill tone={CONNECTION_TEXT[row.configured].tone}>{CONNECTION_TEXT[row.configured].label}</Pill>
+              </span>
+              <span className="gov-when-kind">{connectionLine(row)}</span>
+              {endpoints && <span className="gov-when-kind">{endpoints}</span>}
+              <span className="gov-when-kind">
+                Nel .env del worker: <code className="gov-code">{ROUTE_KEYS[row.route]}</code>
+              </span>
+              <ol className="model-steps" aria-label={`Passi per collegare ${ROUTE_TEXT[row.route]}`}>
+                {ROUTE_STEPS[row.route].map((step) => (
+                  <li key={step}>{step}</li>
+                ))}
+              </ol>
+            </li>
+          );
+        })}
       </ul>
       <p className="card-note">
         Le chiavi stanno solo nel file .env letto dal worker: l&apos;API e questa pagina non le vedono mai, ne conoscono solo la
         presenza dichiarata dal worker all&apos;avvio. Dopo averle aggiunte o tolte va riavviato il worker.
       </p>
     </>
+  );
+}
+
+// ——— Catalogo ———
+
+/**
+ * Voci del catalogo: strada e configurazione in parole, regione calcolata con il perché, collegamento dalla
+ * dichiarazione del worker, condizioni e chi la usa. `hrefOf` null ⇒ nessun rimando (anteprima dello stile).
+ */
+export function ModelCatalogTable({
+  entries,
+  hrefOf,
+}: {
+  entries: readonly ModelCatalogEntryResponse[];
+  hrefOf: ((entry: ModelCatalogEntryResponse) => string) | null;
+}) {
+  return (
+    <DataTable
+      rows={entries}
+      rowKey={(entry) => entry.id}
+      caption="Voci del catalogo"
+      columns={[
+        {
+          header: 'Voce',
+          primary: true,
+          cell: (entry) => (
+            <span className="model-candidate">
+              {hrefOf ? <Link href={hrefOf(entry)}>{entry.label}</Link> : <span>{entry.label}</span>}
+              <code className="gov-code">{entry.key}</code>
+            </span>
+          ),
+        },
+        {
+          header: 'Strada e modello',
+          cell: (entry) => {
+            const config = routeConfigText(entry);
+            return (
+              <span className="model-candidate">
+                <span>{ROUTE_TEXT[entry.route]}</span>
+                <code className="gov-code">{entry.modelId}</code>
+                {config && <span className="gov-when-kind">{config}</span>}
+              </span>
+            );
+          },
+        },
+        {
+          header: 'Regione dei dati',
+          cell: (entry) => (
+            <span className="model-candidate">
+              <RegionPill region={entry.region} />
+              <span className="gov-when-kind">{regionReason(entry)}</span>
+            </span>
+          ),
+        },
+        {
+          header: 'Collegamento',
+          cell: (entry) => {
+            const state = entryConnectionText(entry);
+            return (
+              <span className="model-candidate">
+                <Pill tone={state.tone}>{state.label}</Pill>
+                <span className="gov-when-kind">{state.text}</span>
+              </span>
+            );
+          },
+        },
+        {
+          header: 'Conservazione e DPA',
+          cell: (entry) => (
+            <span className="model-candidate">
+              <span>{RETENTION_TEXT[entry.retention]}</span>
+              <span className="gov-when-kind">{entry.dpa ? 'DPA firmato' : 'DPA non firmato'}</span>
+            </span>
+          ),
+        },
+        { header: 'Prezzi', cell: (entry) => pricesText(entry) },
+        { header: 'Capacità', cell: (entry) => capabilitiesText(entry.capabilities) },
+        { header: 'Attiva', cell: (entry) => (entry.active ? <Pill tone="success">Attiva</Pill> : <Pill tone="neutral">Disattivata</Pill>) },
+        { header: 'Chi la usa', cell: (entry) => usedByText(entry.usedBy) },
+      ]}
+    />
   );
 }
