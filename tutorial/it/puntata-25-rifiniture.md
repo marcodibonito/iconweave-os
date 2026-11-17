@@ -336,6 +336,27 @@ Cosa fare:
 Verifica: typecheck, prove e prove su PostgreSQL; la prova corretta più volte di fila. Riferisci l'esito reale.
 ```
 
+### Prompt 13 — Via le immagini che nessuno usa più
+
+Origine: richiesta del proprietario del 17/11/2026 («Sì, toglili», in risposta alla proposta di togliere i PNG non
+usati). Aggiunto dopo la scrittura della puntata: non è nella scaletta. Eseguito da un agente con il modello Opus 5.5.
+
+```text
+Togli dal repository le sette immagini PNG che l'interfaccia non usa più: apps/web/public/logo.png, logo_new.png,
+logo_round.png e i quattro file di apps/web/public/illustrazioni/ (approvazioni, crm, fatture, scadenze). Il logo è
+ormai public/SVG/logo.svg e le illustrazioni sono gli SVG serviti da /illustrazioni-tema.
+
+Cosa fare:
+1. Controlla che nessun file del codice, delle prove o dei documenti vivi li usi ancora.
+2. Il proxy lascia passare senza sessione la cartella illustrazioni/ solo per quei PNG: togli l'eccezione, aggiorna il
+   commento e la prova del proxy, che deve dire che quella cartella ora passa dall'accesso come ogni altro indirizzo.
+3. Aggiorna CLAUDE.md e docs/design/stile-dashboard.md, che dicono che i PNG restano. Non riscrivere le voci storiche
+   di docs/DECISIONI.md.
+4. Non toccare gli SVG di public/SVG/ né altri file del proprietario.
+
+Verifica: typecheck, build e prove. Riferisci l'esito reale.
+```
+
 ## Scaletta
 
 | Tempo | Cosa mostrare | Punto da dire |

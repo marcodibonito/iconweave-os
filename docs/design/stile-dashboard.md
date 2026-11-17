@@ -473,8 +473,8 @@ mano perché i colori sono dati di confronto con i file, mai applicati); ruolo �
 
 Sul riquadro pieno gli scuri passano a `--on-base`: `--text` su `--base` fa 3,56:1 nel Green ma 2,95:1 nel Blue, sotto
 i 3:1 di un segno grafico; `--on-base` fa 5,43:1 e 4,76:1 ed è già nelle coppie provate. I PNG generati con fal.ai in
-`apps/web/public/illustrazioni/` restano nel repository ma non sono più usati; il filtro dell'accesso li lascia ancora
-passare senza sessione.
+`apps/web/public/illustrazioni/` sono stati tolti il 17/11/2026; il filtro dell'accesso non fa più eccezioni per quella
+cartella.
 
 ## Grafici
 
