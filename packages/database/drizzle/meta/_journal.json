@@ -141,6 +141,13 @@
       "when": 1794861618449,
       "tag": "0019_tema_interfaccia",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1794930336759,
+      "tag": "0020_modelli_per_agente",
+      "breakpoints": true
     }
   ]
 }

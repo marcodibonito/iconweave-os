@@ -62,6 +62,10 @@ const uniqueConstraints: Record<string, { field: string; message: string }> = {
     field: 'expectedVersion',
     message: 'Il modello è stato appena modificato: ricarica e riprova.',
   },
+  model_catalog_entries_organization_id_key_uq: {
+    field: 'key',
+    message: 'Esiste già una voce del catalogo con questa chiave.',
+  },
   proposals_opportunity_id_version_key: {
     field: 'version',
     message: 'Un\'altra versione dell\'offerta è stata appena creata: riprova.',

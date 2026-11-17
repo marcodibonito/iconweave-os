@@ -64,6 +64,42 @@ describe('worker e database', () => {
   });
 });
 
+describe('strade dei modelli', () => {
+  it('all\'avvio dichiara per ogni azienda le strade configurate, scrivendo solo se cambiano; nessun valore salvato', async () => {
+    const seeded = await seedOwner(observer.db, { organizationName: 'Azienda modelli', email: 'modelli@example.test', fullName: 'M' });
+    const routes = async () =>
+      observer.db
+        .select()
+        .from(schema.modelProviderStatus)
+        .where(eq(schema.modelProviderStatus.organizationId, seeded.organizationId))
+        .orderBy(schema.modelProviderStatus.route);
+    const start = async (env: Record<string, string>) => {
+      const app = await NestFactory.createApplicationContext(
+        WorkerModule.register({ databaseUrl: testDb.url, env: { FIC_IMPORT_SCHEDULE: 'off', ...env } }),
+        { logger: false },
+      );
+      await app.init();
+      await app.close();
+    };
+    await start({});
+    const first = await routes();
+    expect(first.map((r) => [r.route, r.configured])).toEqual([
+      ['anthropic_api', false],
+      ['anthropic_bedrock', false],
+    ]);
+    await start({});
+    expect((await routes()).map((r) => r.declaredAt)).toEqual(first.map((r) => r.declaredAt));
+    await start({ ANTHROPIC_API_KEY: 'chiave-finta-solo-per-le-prove' });
+    const second = await routes();
+    expect(second.map((r) => [r.route, r.configured])).toEqual([
+      ['anthropic_api', true],
+      ['anthropic_bedrock', false],
+    ]);
+    expect(second[1]?.declaredAt).toBe(first[1]?.declaredAt);
+    expect(JSON.stringify(second)).not.toContain('chiave-finta');
+  });
+});
+
 describe('coda delle importazioni', () => {
   it('senza credenziali: parte, crea le code, si ferma pulito', async () => {
     const app = await NestFactory.createApplicationContext(

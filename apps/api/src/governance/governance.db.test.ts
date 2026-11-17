@@ -74,9 +74,12 @@ describe('agenti', () => {
     const reply = await api<ListResponse<AgentResponse>>('/agents');
     expect(reply.status).toBe(200);
     expect(reply.body.items.map((a) => [a.key, a.active])).toEqual([
+      ['ceo', true],
       ['cfo', true],
       ['cmo', true],
+      ['cto', true],
       ['notifier', true],
+      ['rnd', true],
     ]);
     const other = await api<ListResponse<AgentResponse>>('/agents', { session: h.sessionB });
     expect(other.body.items.map((a) => a.id)).not.toContain(reply.body.items[0]?.id);

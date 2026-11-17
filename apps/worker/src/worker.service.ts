@@ -2,7 +2,14 @@ import { randomBytes } from 'node:crypto';
 import { hostname } from 'node:os';
 import { Inject, Injectable, Logger, type OnApplicationBootstrap, type OnApplicationShutdown } from '@nestjs/common';
 import { createDatabase, type Database, sql } from '@iconweave/database';
-import { FattureInCloudProvider, GmailProvider, GoogleCalendarProvider, TelegramProvider, ToolGateway } from '@iconweave/integrations';
+import {
+  FattureInCloudProvider,
+  GmailProvider,
+  GoogleCalendarProvider,
+  ModelGateway,
+  TelegramProvider,
+  ToolGateway,
+} from '@iconweave/integrations';
 import { PgBoss } from 'pg-boss';
 import { ApprovalExecutor } from './approvals/executor.js';
 import { startApprovalWorkers } from './approvals/queue.js';
@@ -14,6 +21,7 @@ import { FicImporter } from './fic/importer.js';
 import { startFicWorkers } from './fic/queue.js';
 import { type MailWorkerConfig, readMailConfig, readMailSendCredentials } from './mail/config.js';
 import { MailImporter } from './mail/importer.js';
+import { declareModelRoutes, modelProvidersSetup, readModelConfig } from './models/config.js';
 import { startMailWorkers } from './mail/queue.js';
 import { mailSendSetup } from './mail/send.js';
 import { describeNotificationConfig, readNotificationConfig } from './notifications/config.js';
@@ -37,13 +45,16 @@ export interface WorkerOptions {
  * sincronizzazione del calendario delle scadenze (con le pianificazioni giornaliere), delle azioni approvate dal
  * proprietario (invio di email compreso, con la scadenza periodica dei consensi), della verifica delle azioni incerte e del
  * controllo periodico delle notifiche Telegram al proprietario (solo invio: il bot non legge nulla). Le credenziali di Fatture in
- * Cloud, Gmail, Google Calendar e Telegram le legge solo lui, e le passa solo ai fornitori dentro il Tool Gateway.
+ * Cloud, Gmail, Google Calendar e Telegram le legge solo lui, e le passa solo ai fornitori dentro il Tool Gateway; quelle dei
+ * modelli (Anthropic, Bedrock) solo agli adattatori della porta d'ingresso dei modelli, che nessun lavoro usa ancora.
  */
 @Injectable()
 export class WorkerService implements OnApplicationBootstrap, OnApplicationShutdown {
   private readonly logger = new Logger('Worker');
   private connection?: { db: Database; close: () => Promise<void> };
   private boss?: PgBoss;
+  /** Porta d'ingresso delle chiamate ai modelli: registrata, ma nessun lavoro la usa ancora. */
+  private modelGateway?: ModelGateway;
   private readonly executorId = `worker-${hostname().slice(0, 40)}-${process.pid}-${randomBytes(4).toString('hex')}`;
 
   constructor(@Inject(WORKER_OPTIONS) private readonly options: WorkerOptions) {}
@@ -55,6 +66,7 @@ export class WorkerService implements OnApplicationBootstrap, OnApplicationShutd
     const calendarConfig: CalendarWorkerConfig = readCalendarConfig(env);
     const sendCredentials = readMailSendCredentials(env);
     const notificationConfig = readNotificationConfig(env);
+    const modelConfig = readModelConfig(env);
     // Collegamento al database all'avvio: se fallisce, il worker non parte.
     this.connection = createDatabase(this.options.databaseUrl, { max: 4 });
     try {
@@ -117,6 +129,9 @@ export class WorkerService implements OnApplicationBootstrap, OnApplicationShutd
     // servizio, mai una nuova esecuzione). Un'operazione senza fornitore o senza verifica ⇒ «non verificabile».
     const verifier = new LedgerVerifier({ db, gateway });
     const notifier = new Notifier({ db, gateway, configured: telegram !== null, linkBase: notificationConfig.linkBase, logger: this.logger });
+    // Modelli: adattatori registrati solo per le strade configurate; nessun lavoro li chiama ancora.
+    const models = modelProvidersSetup(modelConfig, this.options.fetch ? { fetch: this.options.fetch as typeof fetch } : {});
+    this.modelGateway = new ModelGateway({ db, providers: models.providers });
 
     const boss = new PgBoss({
       connectionString: this.options.databaseUrl,
@@ -159,18 +174,20 @@ export class WorkerService implements OnApplicationBootstrap, OnApplicationShutd
     // configurato. Nessun consumatore di aggiornamenti di Telegram: il bot non ascolta.
     await notifier.declare(new Date());
     await startNotificationWorkers({ boss, notifier, schedule: notificationConfig.schedule, logger: this.logger });
+    await declareModelRoutes(db, models.routes, new Date());
     // Solo «configurato / non configurato»: mai i valori.
     this.logger.log(
       `Worker avviato: database e coda collegati; Fatture in Cloud ${provider.configured ? 'configurato' : 'non configurato (FIC_ACCESS_TOKEN o FIC_COMPANY_ID mancanti)'}; ` +
         `posta ${gmail.configured ? 'configurata' : 'non configurata (manca una delle variabili GMAIL_*)'}; ` +
         `calendario ${calendar.configured ? 'configurato' : 'non configurato (manca una delle variabili GCAL_*)'}; ` +
-        `${mailSend.status}; ${describeNotificationConfig(notificationConfig)}`,
+        `${mailSend.status}; ${describeNotificationConfig(notificationConfig)}; ${models.status}`,
     );
   }
 
   async onApplicationShutdown(signal?: string): Promise<void> {
     await this.boss?.stop({ graceful: true, timeout: 30_000 });
     this.boss = undefined;
+    this.modelGateway = undefined;
     await this.connection?.close();
     this.connection = undefined;
     this.logger.log(`Worker fermato (${signal ?? 'chiusura'}): coda e connessione al database chiuse`);

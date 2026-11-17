@@ -32,8 +32,9 @@ describe('campioni e anteprima del tema', () => {
 });
 
 describe('schede di Impostazioni', () => {
-  it('sette schede, il tema per ultimo', () => {
-    expect(GOVERNANCE_TABS).toHaveLength(7);
+  it('otto schede, i modelli prima del tema, il tema per ultimo', () => {
+    expect(GOVERNANCE_TABS).toHaveLength(8);
+    expect(GOVERNANCE_TABS.at(-2)).toEqual({ key: 'modelli', href: '/impostazioni/modelli', label: 'Modelli' });
     expect(GOVERNANCE_TABS.at(-1)).toEqual({ key: 'tema', href: '/impostazioni/tema', label: 'Tema' });
   });
 });

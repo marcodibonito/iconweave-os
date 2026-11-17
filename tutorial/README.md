@@ -53,5 +53,6 @@ Il prompt ottimizzato si scrive **prima** di eseguire l'operazione, non dopo. La
 | 23 | Permessi in una riga | [it](it/puntata-23-permessi-in-una-riga.md) | [en](en/episode-23-permissions-on-one-line.md) | Scritta |
 | 24 | Il tema | [it](it/puntata-24-il-tema.md) | [en](en/episode-24-the-theme.md) | Scritta |
 | 25 | Rifiniture | [it](it/puntata-25-rifiniture.md) | [en](en/episode-25-finishing-touches.md) | Scritta |
+| 26 | Il modello lo scegli tu | [it](it/puntata-26-il-modello-lo-scegli-tu.md) | [en](en/episode-26-you-choose-the-model.md) | Scritta |
 
 L'elenco delle puntate successive segue l'ordine dei passi di sviluppo e si aggiorna man mano.

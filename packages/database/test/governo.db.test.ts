@@ -64,9 +64,12 @@ describe('agenti', () => {
   it('ogni azienda ha gli attori di sistema, attivi', async () => {
     const rows = await sql`select key, active from agents where organization_id = ${A.org} order by key`;
     expect(rows).toEqual([
+      { key: 'ceo', active: true },
       { key: 'cfo', active: true },
       { key: 'cmo', active: true },
+      { key: 'cto', active: true },
       { key: 'notifier', active: true },
+      { key: 'rnd', active: true },
     ]);
   });
 

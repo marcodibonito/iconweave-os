@@ -26,6 +26,17 @@ export type DomainErrorCode =
   | 'NOTIFICATION_TEST_PENDING'
   // tema dell'interfaccia
   | 'THEME_VERSION_CONFLICT'
+  // un modello per agente
+  | 'MODEL_CATALOG_VERSION_CONFLICT'
+  | 'MODEL_ASSIGNMENT_VERSION_CONFLICT'
+  | 'MODEL_DATA_CLASS_VIOLATION'
+  | 'MODEL_FORCE_MISMATCH'
+  | 'MODEL_FORCE_NOT_NEEDED'
+  | 'MODEL_INACTIVE'
+  | 'MODEL_REGION_UNKNOWN'
+  | 'MODEL_CAPABILITY_MISSING'
+  | 'MODEL_OVERRIDE_ALREADY_REVOKED'
+  | 'MODEL_OVERRIDE_NOT_RENEWABLE'
   | CommissionRuleCode;
 
 const statusByCode: Record<DomainErrorCode, number> = {
@@ -56,6 +67,22 @@ const statusByCode: Record<DomainErrorCode, number> = {
   NOTIFICATION_TEST_PENDING: 409,
   // tema dell'interfaccia cambiato da un'altra pagina: rileggerlo
   THEME_VERSION_CONFLICT: 409,
+  // voce del catalogo cambiata da un'altra pagina: rileggerla
+  MODEL_CATALOG_VERSION_CONFLICT: 409,
+  // assegnazione cambiata nel frattempo (o scritta in concorrenza): rileggerla
+  MODEL_ASSIGNMENT_VERSION_CONFLICT: 409,
+  // la classe dei dati di un compito non ammette la voce: serve la forzatura confermata (corpo con `violations`)
+  MODEL_DATA_CLASS_VIOLATION: 409,
+  // le violazioni confermate non coincidono con quelle calcolate adesso (corpo con `violations`)
+  MODEL_FORCE_MISMATCH: 409,
+  // forzatura chiesta senza nulla da forzare: richiesta sbagliata
+  MODEL_FORCE_NOT_NEEDED: 400,
+  MODEL_INACTIVE: 422,
+  MODEL_REGION_UNKNOWN: 422,
+  MODEL_CAPABILITY_MISSING: 422,
+  MODEL_OVERRIDE_ALREADY_REVOKED: 409,
+  // corpo con `blockedBy`
+  MODEL_OVERRIDE_NOT_RENEWABLE: 409,
   AMOUNT_INVALID: 422,
   RATE_INVALID: 422,
   MEASURE_INVALID: 422,
@@ -84,6 +111,8 @@ export class DomainError extends Error {
     readonly counts?: Readonly<Record<string, number>>,
     /** Regola del Governor che ha negato (`ErrorResponse.ruleCode`), se c'è. */
     readonly ruleCode?: string,
+    /** Altri campi del corpo della risposta (per esempio `violations` o `blockedBy`), mai sopra quelli comuni. */
+    readonly extra?: Readonly<Record<string, unknown>>,
   ) {
     super(message);
     this.name = 'DomainError';

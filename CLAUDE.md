@@ -660,8 +660,44 @@ parole col rapporto misurato; si salva anche con avvisi, dopo una conferma; camp
 dell'API (`lib/theme-forms.ts`); 409 ⇒ pagina ricaricata con `?esito=tema-in-conflitto`. Le illustrazioni della Home
 seguono il tema, il logo no (detto nella scheda); la spunta delle caselle è ora una maschera SVG colorata con `--on-base`, la
 freccia dei menu a tendina e le ombre restano col loro colore fisso.
-Prove: 1896 senza database (core 211, governor 88, contratti 120, integrations 106, API 108, worker 45, interfaccia 1218),
-871 su PostgreSQL reale (database 278, integrations 98, API 356, worker 139). Tutto il resto indicato qui
+Modelli per agente (17/11/2026, primo blocco; scheda D03 in `docs/schede-decisione-D03-D06.md`, D03 resta aperta;
+nessun agente chiama ancora un modello e nessuna chiamata vera è stata fatta): il proprietario sceglie per ogni agente
+il modello da un catalogo. Regole pure in `packages/core/src/model-rules.ts`: classi dei dati `public`, `internal`,
+`confidential`, `personal`; regioni `local`, `eu`, `us` (riservati e personali solo `local`/`eu`); compiti in
+`MODEL_TASKS` con agente e classe fissati nel codice (`ceo.briefing`, `cfo.commentary`, `cmo.mail_triage`,
+`cmo.drafting`, `cto.coding`, `rnd.research`); regione calcolata dalla strada (`anthropic_api` ⇒ `us`;
+`anthropic_bedrock` ⇒ `eu` solo con regione AWS `eu-` e identificativo `anthropic.…`/`eu.anthropic.…`), mai
+dichiarata; `decideModelCall` pura (ammessa, ammessa con forzatura, negata con `MODEL_DENY_CODES`). Forzatura
+(decisione del proprietario): solo lui, motivo obbligatorio e seconda conferma, per agente–compito–voce, 30 giorni
+(`OVERRIDE_TTL_DAYS`, 720 ore anche nel database), rinnovo con motivo nuovo solo se scaduta o negli ultimi 7 giorni,
+revoca immediata, sostituita se l'assegnazione cambia; non rende lecito il trattamento. La migrazione 0020 aggiunge gli
+agenti `ceo`, `cto`, `rnd` (senza capability), `model_catalog_entries` (strada, modello e configurazione immutabili,
+prezzi con la data, nessuna cancellazione), `model_assignments` (versioni in sola aggiunta), `model_data_class_overrides`,
+`model_calls` (registro) e `model_provider_status` (dichiarazione del worker): 46 tabelle; quattro tipi d'audit
+`model_catalog_changed`, `model_assignment_changed`, `model_override_created`, `model_override_revoked`.
+`packages/integrations/src/llm/`: `LLMProvider`, `AnthropicProvider` (`@anthropic-ai/sdk`, `@anthropic-ai/bedrock-sdk`,
+`maxRetries: 0`, risposte controllate con schema, errori nei nostri codici, rifiuti riconosciuti) e `ModelGateway`
+(lettura breve, decisione pura, riga `started` prima della chiamata, nessuna transazione aperta durante la rete,
+riserva solo dopo rifiuto o `OVERLOADED`/`RATE_LIMITED`/`TIMEOUT`/`NETWORK`, arresto di emergenza nega tutto; costo
+stimato dai prezzi della voce; testo mai salvato); `FakeLLMProvider` in `@iconweave/integrations/testing`. È una porta
+distinta dal Tool Gateway (punto aperto in `docs/DECISIONI.md`). `ANTHROPIC_API_KEY` e le credenziali AWS
+(`AWS_REGION`) le legge solo il worker (`apps/worker/src/models/config.ts`), che dichiara le strade configurate. API
+(sotto `OwnerSessionGuard`): `GET /models/tasks`, `GET /models/summary`, `GET /models/connection`,
+`GET|POST /models/catalog`, `GET|PATCH /models/catalog/{id}` (chiave doppia ⇒ 409 `field: 'key'`),
+`GET /models/assignments`, `GET /models/assignments/{agentKey}/history`, `PUT /models/assignments/{agentKey}`
+(`expectedVersion`; compiti in violazione ⇒ rifiuto con l'elenco esatto e nulla cambia; con `force`, motivo e l'elenco
+confermato uguale a quello calcolato: assegnazione, forzature e audit nella stessa transazione),
+`GET /models/overrides`, `GET /models/overrides/{id}`, `POST /models/overrides/{id}/revoke|renew`, `GET /models/calls`,
+`GET /models/calls/{id}`; schemi in `packages/contracts/src/models.ts`. Interfaccia: ottava scheda di Impostazioni
+`/impostazioni/modelli` (agenti con modello, riserva, ragionamento e compiti con l'esito in parole; cambio con pannello
+delle violazioni «Annulla»/«Forza», motivo e seconda conferma che ripete compito, dati, modello e regione,
+`components/model-assignment-form.tsx`), sottopagine `[agente]`, `forzature`, `catalogo`, `catalogo/{id}`, `chiamate`,
+`chiamate/{id}`; fasce delle forzature attive e scadute, riga nel riepilogo di Impostazioni e in «Da guardare» della
+Home per le forzature scadute che bloccano; etichette in `lib/model-labels.ts`, moduli in `lib/model-forms.ts`; demo in
+`/anteprima-stile`. Restano al secondo blocco: adattatore compatibile OpenAI (anche aggregatori), prenotazione del
+budget, confronto tra modelli, avviso Telegram della forzatura in scadenza.
+Prove: 2074 senza database (core 284, governor 88, contratti 133, integrations 139, API 115, worker 48, interfaccia 1267),
+972 su PostgreSQL reale (database 305, integrations 127, API 400, worker 140). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

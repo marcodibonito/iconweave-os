@@ -1547,6 +1547,34 @@ a.cal-day.cal-today:hover { background: var(--base-hover); }
 .gov-uncertain { padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); background: var(--surface-soft); font-size: var(--text-note); color: var(--text-2); }
 .gov-uncertain-on { color: var(--danger-text); background: var(--danger-bg); box-shadow: inset 0.25rem 0 0 var(--danger-mark); }
 
+/* Modelli per agente (Impostazioni · Modelli): fasce delle forzature, violazioni con «Annulla» e «Forza», compiti */
+.model-intro { margin-bottom: var(--space-4); max-width: var(--line-max); }
+.model-band { display: grid; gap: var(--space-2); margin-bottom: var(--space-4); }
+.model-band-forced { color: var(--orange-text); background: var(--orange-bg); box-shadow: inset 0.25rem 0 0 var(--orange-mark); }
+.model-band-forced a { color: var(--orange-text); font-weight: 700; }
+.model-band-list { display: grid; gap: var(--space-1); margin: 0; padding-left: 1.125rem; }
+.model-anchor { display: block; scroll-margin-top: var(--space-6); }
+.model-subtitle { margin: var(--space-5) 0 var(--space-2); font-size: var(--text-lg); }
+.model-candidate { display: grid; gap: var(--space-1); justify-items: start; min-width: 0; }
+.model-commands { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
+.model-assignment { display: grid; gap: var(--space-4); }
+.model-violations {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border-radius: var(--radius-md);
+  color: var(--danger-text);
+  background: var(--danger-bg);
+  box-shadow: inset 0.25rem 0 0 var(--danger-mark);
+}
+.model-violations-title { font-size: var(--text-lg); }
+.model-violations-text { max-width: var(--line-max); font-size: var(--text-note); }
+.model-violations-list { display: grid; gap: var(--space-2); margin: 0; padding-left: 1.125rem; font-size: var(--text-note); }
+.model-violations .ui-label, .model-violations .ui-hint, .model-violations .ui-counter { color: var(--danger-text); }
+.model-connections { display: grid; gap: var(--space-3); margin: 0; padding: 0; list-style: none; }
+.model-connection { display: grid; gap: var(--space-1); }
+.model-connection-head { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
+
 .gov-honest { display: grid; gap: var(--space-3); margin: 0; padding-left: 1.125rem; color: var(--text-2); font-size: var(--text-note); }
 .gov-honest strong { color: var(--text); }
 
