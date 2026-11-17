@@ -74,7 +74,9 @@ describe('logo della fascia laterale', () => {
     const [matcher] = proxyConfig.matcher;
     const runs = (path: string) => new RegExp(`^${matcher}$`).test(path);
     expect(runs(LOGO_SRC)).toBe(false);
-    expect(runs('/illustrazioni/scadenze.webp')).toBe(false);
+    // I vecchi PNG di public/illustrazioni sono stati tolti: quella cartella passa dall'accesso come ogni altro indirizzo.
+    expect(runs('/illustrazioni/scadenze.png')).toBe(true);
+    expect(runs('/illustrazioni-tema/scadenze.0123abcd.svg')).toBe(false);
     expect(runs('/')).toBe(true);
     expect(runs('/clienti')).toBe(true);
     expect(runs('/impostazioni/tema')).toBe(true);

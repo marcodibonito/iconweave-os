@@ -333,6 +333,27 @@ What to do:
 Verification: typecheck, tests and PostgreSQL tests; the fixed test several times in a row. Report the real outcome.
 ```
 
+### Prompt 13 — Out with the images nobody uses any more
+
+Origin: owner's request of 17/11/2026 ("Yes, remove them", in reply to the proposal to remove the unused PNGs). Added
+after the episode was written: it is not in the outline. Run by an agent on the Opus 5.5 model.
+
+```text
+Remove from the repository the seven PNG images the interface no longer uses: apps/web/public/logo.png, logo_new.png,
+logo_round.png and the four files in apps/web/public/illustrazioni/ (approvazioni, crm, fatture, scadenze). The logo is
+now public/SVG/logo.svg and the illustrations are the SVGs served from /illustrazioni-tema.
+
+What to do:
+1. Check that no code, test or live document still uses them.
+2. The proxy lets the illustrazioni/ folder through without a session only for those PNGs: remove the exception,
+   update the comment and the proxy test, which must say that folder now goes through sign-in like any other address.
+3. Update CLAUDE.md and docs/design/stile-dashboard.md, which say the PNGs remain. Do not rewrite the historical
+   entries in docs/DECISIONI.md.
+4. Do not touch the SVGs in public/SVG/ or any other owner file.
+
+Verification: typecheck, build and tests. Report the real outcome.
+```
+
 ## Outline
 
 | Time | What to show | Point to make |

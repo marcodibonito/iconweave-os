@@ -82,8 +82,8 @@ lascia passare senza sessione. Non è un'API né dominio: serve un'immagine stat
 `<svg class="illustration"><use href="…#art"/></svg>` (`components/illustration.tsx`, sotto 1 KB, nessun tracciato) e
 `globals.css` lega i ruoli ai colori del tema (`.illustration`: scuri `--text`, medi `--base`, chiari `--tint-strong`,
 crema `--amber-bg`; `.illustration-on-base`, sul riquadro pieno delle approvazioni, scuri `--on-base`), ereditati
-dentro `<use>`; colore sorgente → ruolo in `lib/illustration-colors.ts`. I PNG di `apps/web/public/illustrazioni/`
-restano ma non sono più usati. La pagina `/anteprima-stile` (solo in sviluppo, dati dimostrativi) serve a
+dentro `<use>`; colore sorgente → ruolo in `lib/illustration-colors.ts`. I PNG di `apps/web/public/illustrazioni/` e
+i vecchi `logo*.png` sono stati tolti il 17/11/2026. La pagina `/anteprima-stile` (solo in sviluppo, dati dimostrativi) serve a
 confrontare lo stile con il riferimento. Anagrafiche e CRM hanno le loro pagine: `/clienti` (elenco con ricerca, filtro e pagine,
 scheda con referenti e trattative, inserimento e modifica), `/fornitori` (con gli agenti di vendita distinti) e
 `/crm` (lead: qualifica, scarto con motivo, conversione; trattative: offerte a versioni, stato dell'offerta secondo
