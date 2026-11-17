@@ -173,8 +173,35 @@ un'impostazione, non codice.
 - La forzatura vale per la classe dei dati, non per il resto: arresto di emergenza, budget e permessi continuano a
   negare la chiamata.
 
+**Aggregatori di modelli (OpenRouter e simili)** (aggiunto il 17/11/2026, su richiesta del proprietario)
+
+- Entrano come un fornitore in più del catalogo: espongono il formato compatibile OpenAI, quindi li copre lo stesso
+  adattatore, senza codice dedicato.
+- **Pro**: una chiave e una fattura per molti modelli; il confronto D03 su tanti candidati diventa semplice ed
+  economico; modello di riserva automatico se un fornitore è giù.
+- **Privacy**: l'aggregatore è un responsabile del trattamento in più (serve il suo DPA, oltre a quello con il
+  fornitore a valle), e per impostazione predefinita sceglie lui il fornitore a valle, che può cambiare a ogni
+  richiesta. OpenRouter permette di imporre l'instradamento in UE (UE, SEE, Regno Unito, Svizzera; solo piani
+  Business ed Enterprise, con fallimento della richiesta piuttosto che uscita dalla regione), i soli fornitori a
+  conservazione zero e un fornitore fisso; il suo DPA ha un'appendice per il solo trattamento in UE, da chiedere per
+  iscritto. L'aggregatore dichiara di non garantire le politiche dei fornitori a valle. Alternative con sede in UE da
+  verificare: Requesty (Francoforte), Eden AI, Opper; LiteLLM si installa sui propri server ma aggiunge poco al nostro
+  adattatore.
+- **Limiti**: funzioni proprie dei fornitori (cache dei prompt di Anthropic, livello di ragionamento, pensiero di
+  Fable e Opus) non sempre passano intatte; ricarico sui prezzi e limiti propri; non adatto all'agente che scrive
+  codice (l'Agent SDK parla con Anthropic); proprietà e condizioni possono cambiare (una fonte secondaria riporta
+  l'acquisizione di OpenRouter da parte di Stripe, non verificata).
+- **Nel catalogo**: una voce di aggregatore indica aggregatore, modello, **fornitore a valle fisso**, regione e
+  conservazione. Per la classe dei dati vale la regione **peggiore** della catena: OpenRouter in UE con fornitore fisso
+  in UE e conservazione zero vale «UE»; con fornitore a valle libero vale «Stati Uniti» (niente dati personali, salvo
+  forzatura del proprietario). Se l'aggregatore non permette di fissare il fornitore, la voce vale «Stati Uniti».
+- **Proposta**: sì per il confronto D03 (solo dati sintetici) e per i dati senza informazioni personali; per i dati
+  personali solo con instradamento UE, conservazione zero, fornitore fisso e DPA con l'appendice UE; per il CTO, e per
+  il CEO se usa Claude, fornitori diretti.
+
 **Lavoro, in due blocchi**: (1) catalogo, assegnazioni a versioni, classe dei dati con forzatura e adattatore
-Anthropic; (2) adattatore compatibile OpenAI, prenotazione del budget e confronto collegato alla pagina.
+Anthropic; (2) adattatore compatibile OpenAI (che copre anche gli aggregatori), prenotazione del budget e confronto
+collegato alla pagina.
 
 ---
 
@@ -275,3 +302,11 @@ perché lo lanci e lo guardi tu, senza agenti autonomi.
 - [Compound, Claude Team e GDPR](https://compound.law/en-DE/tools/claude-team-gdpr/)
 - [Layer3 Labs, modelli locali per il codice](https://www.layer3labs.io/guides/best-local-llm-for-coding)
 - [Sysart, modelli aperti a confronto](https://sysart.consulting/insights/best-open-weight-llms-2026/)
+- [OpenRouter, residenza dei dati in UE](https://openrouter.ai/docs/guides/features/sovereign-ai)
+- [OpenRouter, DPA](https://openrouter.ai/data-processing-agreement)
+- [OpenRouter, conservazione zero](https://openrouter.ai/blog/insights/zero-data-retention/)
+- [Conduct Atlas, privacy policy di OpenRouter](https://conductatlas.com/platform/openrouter/openrouter-privacy-policy/data-retention/)
+- [Requesty, gateway UE a confronto](https://www.requesty.ai/blog/eu-ai-gateways-compared-2026)
+- [Eden AI, alternative europee a OpenRouter](https://www.edenai.co/post/top-european-alternatives-to-openrouter)
+- [Opper, alternative a OpenRouter](https://opper.ai/blog/openrouter-alternatives)
+- [Opper, OpenRouter e LiteLLM](https://opper.ai/blog/openrouter-vs-litellm)
