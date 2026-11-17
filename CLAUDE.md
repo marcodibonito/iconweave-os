@@ -519,7 +519,9 @@ richieste in attesa le conta già la riga delle approvazioni). Etichette in `lib
 `lib/outbound-email-forms.ts`, azioni in `app/posta/invio-actions.ts`, componenti in `components/outbound-emails.tsx`,
 `outbound-email-form.tsx` e `payment-reminders.tsx`; testo semplice provato con markup, script, indirizzi web e
 intestazioni finte.
-Notifiche Telegram al proprietario (16/11/2026; codice pronto, mai provato su un bot vero):
+Notifiche Telegram al proprietario (16/11/2026; provate sul bot vero il 16 e 17/11/2026: notifica di prova e riepilogo
+del mattino inviati e arrivati corretti; non ancora osservati sul vero gli avvisi di consenso in attesa, di azione
+incerta, di errore dei collegamenti e di arresto di emergenza, né un invio dall'esito incerto):
 Telegram notifica e basta (regola 3), il bot non ascolta (nessun webhook, polling o comando; T10). Regole pure in
 `packages/core/src/notification-rules.ts`: dieci tipi (`approval_pending`, `action_uncertain`, `action_uncertain_24h`,
 `import_failed`, `mail_failed`, `calendar_failed`, `emergency_stop_activated|released`, `digest`, `test`) in quattro
