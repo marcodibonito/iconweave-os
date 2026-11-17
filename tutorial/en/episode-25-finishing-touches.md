@@ -182,6 +182,62 @@ Constraints: style, the logo component and tests only; no new colour.
 Verification: typecheck, build and tests. Report the real outcome and the measurements.
 ```
 
+### Prompt 7 — In the band, the logo with no background
+
+Origin: owner's request of 17/11/2026, after seeing the dark box ("in the side bar the logo must have no background,
+and on mouse hover only the mouse pointer changes"). Added after the episode was written: it is not in the outline.
+Run by an agent on the Opus 5.5 model.
+
+```text
+In the side band the logo goes back to having no background: the owner saw the dark box and does not want it.
+
+What to do:
+1. In the band the logo sits directly on the green, with no box, as wide as the menu entries like before.
+2. On hover nothing changes in its look: only the cursor changes, becoming the hand. Keyboard focus stays visible.
+3. On the sign-in page the dark box stays: there the logo would sit on a white card and would not show.
+4. The logo's contrast on the main green in the Green theme is 2.85, below the minimum of 3. It is the owner's
+   choice: the palette test records it as a declared exception, with the value, instead of hiding it, and keeps
+   demanding the minimum on the sign-in page.
+
+Constraints: style, logo component and tests only; update the style description.
+
+Verification: typecheck, build and tests. Report the real outcome.
+```
+
+### Prompt 8 — Two typefaces: one for titles, one for text
+
+Origin: owner's request of 17/11/2026 ("change the fonts: for titles and headings use Barlow Condensed 400, for text
+use Quicksand 400"). Added after the episode was written: it is not in the outline. Run by an agent on the Opus 5.5
+model.
+
+```text
+Change the interface typefaces: titles and headings in Barlow Condensed, weight 400; everything else in Quicksand,
+weight 400.
+
+Context: today there is a single typeface, loaded by the project itself and not from the network at visit time, and
+a single variable naming it. Strong weights (600, 700, 800) are used in many places to give hierarchy.
+
+What to do:
+1. Load the two typefaces the same way as the current one: served by the application, no request to external sites
+   when the page opens, with Italian characters and the euro sign.
+2. Two variables: one for titles, one for text. What counts as a title is an explicit list: page and card titles,
+   section headings, the Home greeting, the large numbers in the tiles. Everything else is text.
+3. Titles always at weight 400. A condensed typeface looks smaller at the same size: adjust the title sizes so they
+   stay readable and hierarchical, and tell me what you changed.
+4. Text at weight 400 by default. Where a strong weight distinguishes something today (buttons, labels, active
+   entry, amounts), it stays a real weight of the new typeface, never a browser-simulated bold: load only the weights
+   needed.
+5. Numbers in columns must stay aligned: check that the new typeface has fixed-width figures where they are required
+   today, otherwise tell me.
+6. Code and technical values stay in the monospace typeface.
+
+Constraints: no library; no change to colours or layout beyond what the typefaces impose; update the style
+description.
+
+Verification: typecheck, build and tests. Report the real outcome, the list of titles, the weights loaded and the
+sizes changed.
+```
+
 ## Outline
 
 | Time | What to show | Point to make |

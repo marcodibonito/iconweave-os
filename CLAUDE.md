@@ -53,10 +53,11 @@ questa, non il fondo bianco né la lineetta chiara, decisione del 16/11/2026): l
 `<nav>`, `components/sidebar-logo.tsx`; file vettoriale `public/SVG/logo.svg`, cartella in maiuscolo, viewBox
 39.79 × 29.96; `LOGO_WIDTH`/`LOGO_HEIGHT` 40 × 30 ne dichiarano le proporzioni, scarto entro l'1% controllato da una
 prova sul viewBox, con le prove sul contenuto (niente script, gestori, `foreignObject`, `image` né riferimenti esterni)
-e sulla grafia esatta del percorso letta con `readdirSync`; dal 17/11/2026 su un riquadro arrotondato `--base-strong`
-di 3.25rem come le voci, lo stesso della scheda di accesso (classe comune `logo-backdrop`, `LOGO_BACKDROP` in
-`lib/palette-pairs.ts`: sul verde di base il bianco del logo faceva 2,85:1), immagine larga 2.25rem, `--ink` al
-passaggio del puntatore, fuoco staccato dal riquadro sulla fascia; il proxy esclude solo `SVG/logo.svg`, così si vede anche senza sessione), voci del gruppo attivo centrate in verticale nello spazio che resta
+e sulla grafia esatta del percorso letta con `readdirSync`; direttamente sul verde, senza sfondo (decisione del
+proprietario del 17/11/2026 dopo aver visto il riquadro `--base-strong`, che resta solo nella scheda di accesso), largo
+3.25rem come le voci in un collegamento quadrato di 3.25rem, al passaggio del puntatore cambia solo il puntatore, fuoco
+col contorno comune; il bianco del logo su `--base` fa 2,85:1 in Green, sotto 3:1, eccezione dichiarata e misurata
+(`SIDEBAR_LOGO_EXCEPTION` in `lib/palette-pairs.ts`: Green tra 2,8 e 3, gli altri temi almeno 3); il proxy esclude solo `SVG/logo.svg`, così si vede anche senza sessione), voci del gruppo attivo centrate in verticale nello spazio che resta
 (`margin-block: auto`), Impostazioni in fondo (`SidebarService` in `components/shell.tsx`, collegamento fuori dal `<nav>`
 con l'aspetto delle voci, `aria-current` e il numero delle azioni incerte); in una finestra bassa (sotto 39em) la fascia
 scorre con le tre zone insieme. Intestazione con i tre gruppi come schede (Giornata, Anagrafiche e vendite,
@@ -636,7 +637,7 @@ Si legge (`readThemeCookie`) nella pagina di accesso, in entrambi i passi, in «
 scrive lo `<style>` con `themeStyleText(themeOverrides(…))`, la stessa funzione della struttura riservata, già nella
 risposta del server; senza cookie, verde. La scheda di accesso ha il logo vero (`LogoImage` di
 `components/sidebar-logo.tsx`, stesso file e stesse misure della fascia, `alt=""` perché il titolo «Iconweave OS» è
-testo) su un riquadro arrotondato `--base-strong` (`LOGO_BACKDROP` in `lib/palette-pairs.ts`): il bianco e il grigio
+testo) su un riquadro arrotondato `--base-strong` (`LOGO_BACKDROP` in `lib/palette-pairs.ts`, solo qui, non nella fascia): il bianco e il grigio
 `#ededed` del logo fanno 2,85 e 2,43 sul `--base` di Green, sotto 3:1, e 5,38 / 4,59 su `--base-strong` di Green, 6,27 /
 5,35 su quello di Blue; `palette.test.ts` legge i colori dal file SVG e misura le forme chiare per `:root` e per ogni
 tema predefinito. La scheda Tema lo dice (`LOGIN_THEME_NOTE`).
@@ -650,7 +651,7 @@ parole col rapporto misurato; si salva anche con avvisi, dopo una conferma; camp
 dell'API (`lib/theme-forms.ts`); 409 ⇒ pagina ricaricata con `?esito=tema-in-conflitto`. Le illustrazioni della Home
 seguono il tema, il logo no (detto nella scheda); la spunta delle caselle è ora una maschera SVG colorata con `--on-base`, la
 freccia dei menu a tendina e le ombre restano col loro colore fisso.
-Prove: 1874 senza database (core 211, governor 88, contratti 120, integrations 106, API 108, worker 45, interfaccia 1196),
+Prove: 1873 senza database (core 211, governor 88, contratti 120, integrations 106, API 108, worker 45, interfaccia 1195),
 871 su PostgreSQL reale (database 278, integrations 98, API 356, worker 139). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di

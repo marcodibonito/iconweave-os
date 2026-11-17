@@ -124,8 +124,8 @@ risposta del server, senza lampo: sfondo `--bg` (nel Blue `#cfdeed`), scheda, ca
 usano solo variabili; le ombre restano verdastre come altrove.
 
 Il logo è quello vero (`public/SVG/logo.svg`), non cambia con il tema e sta su un riquadro arrotondato largo 3,25rem,
-con l'immagine larga 2,25rem, lo stesso della fascia laterale (classe comune `logo-backdrop`: fondo, angoli e
-centraggio in una sola regola; le misure in `.auth-logo` e `.sidebar-logo`). Il riquadro è `--base-strong` e non `--base`: le forme chiare del logo (bianco e grigio
+con l'immagine larga 2,25rem. Il riquadro c'è solo qui: nella fascia laterale il logo sta direttamente sul verde, senza
+sfondo (decisione del proprietario, 17/11/2026, vedi la fascia). Il riquadro è `--base-strong` e non `--base`: le forme chiare del logo (bianco e grigio
 `#ededed`) sul verde di base fanno 2,85:1 e 2,43:1, sotto la soglia di 3:1 dei segni grafici; su `--base-strong` fanno
 5,38 / 4,59 in Green e 6,27 / 5,35 in Blue. Il punto verde scuro del logo (`#294922`) su quel fondo si vede poco (1,89
 in Green, 1,62 in Blue): è un dettaglio del disegno, non porta il segno. Il logo è decorativo (`alt=""`): il nome
@@ -213,15 +213,17 @@ segno su scheda 5,64. Prima era il blu del verde e somigliava alle etichette d'a
   del proprietario, 16/11/2026). Tre zone (decisione del proprietario, 16/11/2026, disposizione presa da
   `riferimento-fascia-laterale.webp`):
   - **in cima il logo** (vettoriale, `public/SVG/logo.svg` con la cartella in maiuscolo, viewBox 39.79 × 29.96;
-    nell'`<img>` gli attributi 40 × 30 dichiarano le proporzioni, scarto 0,4%), dal 17/11/2026 sul riquadro
-    arrotondato `--base-strong` come nella scheda di accesso (stessa regola `logo-backdrop`): il collegamento è il
-    riquadro, quadrato di 3.25rem come le voci (la colonna della fascia e la soglia della finestra bassa non cambiano),
-    con l'immagine larga 2.25rem e alta circa 1.69rem, centrata. Direttamente sul verde di base il bianco del logo
-    faceva 2,85:1 in Green, sotto la soglia di 3:1; sul riquadro fa 5,38 in Green e 6,27 in Blue (il grigio `#ededed`
-    4,59 e 5,35). Il riquadro sulla fascia è un fondo, non un segno: `--base-strong` su `--base` fa 1,89:1 in Green e
-    1,59:1 in Blue. Passaggio del puntatore: il riquadro scurisce a `--ink` (il logo resta sopra 3:1), senza ombre.
-    Fuoco da tastiera: il contorno comune `--focus` staccato dal riquadro di 0.1875rem, quindi tutto sulla fascia
-    (4,74:1 in Green, 3,80:1 in Blue; sul riquadro scuro avrebbe solo 2,51 e 2,40). Prove su viewBox, contenuto senza script né riferimenti
+    nell'`<img>` gli attributi 40 × 30 dichiarano le proporzioni, scarto 0,4%), direttamente sul verde `--base`, senza
+    riquadro né sfondo: decisione del proprietario del 17/11/2026, dopo aver visto il riquadro `--base-strong` provato
+    lo stesso giorno, che resta solo nella scheda di accesso. Largo 3.25rem come le voci (`max-width: 100%`, altezza
+    dalle proporzioni, circa 2.45rem), centrato nel collegamento, un bersaglio quadrato di 3.25rem (la colonna della
+    fascia e la soglia della finestra bassa, 39em, non cambiano). **Eccezione dichiarata al contrasto dei segni
+    grafici**: il bianco del logo su `--base` fa 2,85:1 in Green (il grigio `#ededed` 2,43), sotto la soglia di 3:1,
+    accettato dal proprietario; in Blue 3,95 (grigio 3,38). L'eccezione ha un nome (`SIDEBAR_LOGO_EXCEPTION` in
+    `lib/palette-pairs.ts`) e una prova che la misura: Green tra 2,8 e 3:1, gli altri temi almeno 3:1, così un cambio
+    di colori non passa in silenzio. Passaggio del puntatore: nessun cambiamento d'aspetto (niente fondo, opacità,
+    ombra o trasformazione), solo `cursor: pointer`. Fuoco da tastiera: il contorno comune `:focus-visible` (`--focus`
+    sulla fascia, 4,74:1 in Green, 3,80:1 in Blue). Prove su viewBox, contenuto senza script né riferimenti
     esterni e grafia esatta del percorso sul disco; il proxy esclude solo quel file, così si vede anche senza sessione),
     collegamento alla Home con il solo testo alternativo «Iconweave OS», a 2.5rem dal bordo superiore come
     l'intestazione della pagina;

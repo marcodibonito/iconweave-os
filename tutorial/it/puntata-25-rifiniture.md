@@ -186,6 +186,62 @@ Vincoli: solo stile, il componente del logo e le prove; nessun colore nuovo.
 Verifica: typecheck, build e prove. Riferisci l'esito reale e le misure.
 ```
 
+### Prompt 7 — Nella fascia il logo senza sfondo
+
+Origine: richiesta del proprietario del 17/11/2026, dopo aver visto il riquadro scuro ("nella slidebar il logo non
+deve avere sfondo, e al passaggio del mouse cambia solo il puntatore del mouse"). Aggiunto dopo la scrittura della
+puntata: non è nella scaletta. Eseguito da un agente con il modello Opus 5.5.
+
+```text
+Nella fascia laterale il logo torna senza sfondo: il proprietario ha visto il riquadro scuro e non lo vuole.
+
+Cosa fare:
+1. Nella fascia il logo sta direttamente sul verde, senza riquadro, largo quanto le voci del menu come prima.
+2. Al passaggio del puntatore non cambia nulla nell'aspetto: cambia solo il cursore, che diventa la mano. Il fuoco
+   da tastiera resta visibile.
+3. Sulla pagina di accesso il riquadro scuro resta: lì il logo starebbe su una scheda bianca e non si vedrebbe.
+4. Il contrasto del logo sul verde principale nel tema Green è 2,85, sotto il minimo di 3. È una scelta del
+   proprietario: la prova della tavolozza la registra come eccezione dichiarata, con il valore, invece di tacerla, e
+   continua a pretendere il minimo sulla pagina di accesso.
+
+Vincoli: solo stile, componente del logo e prove; aggiorna la descrizione dello stile.
+
+Verifica: typecheck, build e prove. Riferisci l'esito reale.
+```
+
+### Prompt 8 — Due caratteri: uno per i titoli, uno per il testo
+
+Origine: richiesta del proprietario del 17/11/2026 ("cambia i font: per i titoli e le intestazioni utilizza Barlow
+Condensed 400, per il testo utilizza Quicksand 400"). Aggiunto dopo la scrittura della puntata: non è nella scaletta.
+Eseguito da un agente con il modello Opus 5.5.
+
+```text
+Cambia i caratteri dell'interfaccia: titoli e intestazioni in Barlow Condensed, peso 400; tutto il resto in
+Quicksand, peso 400.
+
+Contesto: oggi c'è un solo carattere, caricato dal progetto stesso e non dalla rete al momento della visita, e una
+sola variabile che lo nomina. I pesi forti (600, 700, 800) sono usati in molti punti per dare gerarchia.
+
+Cosa fare:
+1. Carica i due caratteri nello stesso modo di quello attuale: serviti dall'applicazione, nessuna richiesta a siti
+   esterni quando si apre la pagina, con i caratteri italiani e il simbolo dell'euro.
+2. Due variabili: una per i titoli, una per il testo. Che cosa è un titolo lo dice un elenco esplicito: i titoli
+   di pagina e di scheda, le intestazioni delle sezioni, il saluto della Home, i numeri grandi dei riquadri. Tutto il
+   resto è testo.
+3. Titoli sempre a peso 400. Un carattere stretto, a parità di corpo, sembra più piccolo: regola i corpi dei titoli
+   perché restino leggibili e gerarchici, e dimmi che cosa hai cambiato.
+4. Testo a peso 400 di base. Dove oggi un peso forte serve a distinguere (pulsanti, etichette, voce attiva, importi),
+   resta un peso vero del nuovo carattere, mai un grassetto simulato dal browser: carica solo i pesi che servono.
+5. I numeri in colonna devono restare allineati: controlla che il nuovo carattere abbia le cifre a larghezza fissa
+   dove oggi sono richieste, altrimenti dimmelo.
+6. Il codice e i valori tecnici restano nel carattere a spaziatura fissa.
+
+Vincoli: nessuna libreria; nessun cambio di colori o disposizione oltre a ciò che i caratteri impongono; aggiorna la
+descrizione dello stile.
+
+Verifica: typecheck, build e prove. Riferisci l'esito reale, l'elenco dei titoli, i pesi caricati e i corpi cambiati.
+```
+
 ## Scaletta
 
 | Tempo | Cosa mostrare | Punto da dire |
