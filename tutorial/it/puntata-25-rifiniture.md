@@ -243,6 +243,32 @@ descrizione dello stile.
 Verifica: typecheck, build e prove. Riferisci l'esito reale, l'elenco dei titoli, i pesi caricati e i corpi cambiati.
 ```
 
+### Prompt 9 — I caratteri più grandi del 10%
+
+Origine: richiesta del proprietario del 17/11/2026 ("ingrandisci i font di un 10%"). La scelta di ingrandire solo i
+caratteri, e non tutta l'interfaccia, segue le parole della richiesta. Aggiunto dopo la scrittura della puntata: non è
+nella scaletta. Eseguito da un agente con il modello Opus 5.5.
+
+```text
+Ingrandisci del 10% tutti i caratteri dell'interfaccia, titoli e testo, senza ingrandire il resto.
+
+Contesto: le misure sono quasi tutte in rem e un fattore di scala unico regola l'intera interfaccia. Cambiare quel
+fattore ingrandirebbe anche spazi, riquadri e icone: non è ciò che è stato chiesto.
+
+Cosa fare:
+1. Un solo moltiplicatore dei caratteri, con il suo nome, che vale 1,1. Ogni dimensione di carattere del foglio di
+   stile passa da lì, così la prossima volta si cambia un numero.
+2. Spazi, riquadri, icone e bersagli restano come sono.
+3. Dove un testo più grande non entra più nel suo contenitore (pulsanti, pillole, riquadri in alto, schede di
+   navigazione, tabelle strette), il contenitore cede o il testo va a capo: niente testo tagliato o sovrapposto.
+4. La soglia minima di leggibilità dei testi piccoli non scende.
+5. Una prova fallisce se una dimensione di carattere non passa dal moltiplicatore.
+
+Vincoli: solo stile e prove; nessun cambio di colori.
+
+Verifica: typecheck, build e prove. Riferisci l'esito reale e i punti in cui hai dovuto adattare un contenitore.
+```
+
 ## Scaletta
 
 | Tempo | Cosa mostrare | Punto da dire |

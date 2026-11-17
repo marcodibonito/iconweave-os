@@ -45,7 +45,10 @@ chiaro e verde dell'immagine `docs/design/riferimento-dashboard-chiaro.png` (bas
 predefinito «Green», con «Blue» e «Personalizzato» in `/impostazioni/tema`): colori, raggi e ombre come variabili in `:root` di `globals.css` (contrasti WCAG controllati da
 `apps/web/src/app/palette.test.ts`), due caratteri da `next/font/google` serviti dall'applicazione (17/11/2026: titoli,
 intestazioni e numeri grandi in Barlow Condensed 500 (prima chiesto 400, corretto lo stesso giorno), un solo elenco dei titoli in fondo a `globals.css`; testo in
-Quicksand variabile, pesi 400–700, mai 800, niente grassetti simulati; controllati da `apps/web/src/app/typography.test.ts`),
+Quicksand variabile, pesi 400–700, mai 800, niente grassetti simulati; caratteri più grandi del 10% con un solo
+moltiplicatore `--font-scale: 1.1` in `:root`, distinto da `--scale` che fa il rem: lo incorporano le variabili `--text-*`
+e ogni altro `font-size` è `calc(<valore> * var(--font-scale))`, soglia `--text-min` di 12px invariata, spazi e riquadri
+fermi; controllati da `apps/web/src/app/typography.test.ts`),
 componenti condivisi in `apps/web/src/components/`, icone di Lucide
 (`lucide-react`, 16/11/2026) scelte e adattate solo in `components/icons.tsx` (stessi nomi di prima, `size` in rem, tratto
 1.9 da `ICON_STROKE_WIDTH`, decorative; `components/icons.test.tsx` vieta di importarle altrove); pannello chiaro con angoli
@@ -654,7 +657,7 @@ parole col rapporto misurato; si salva anche con avvisi, dopo una conferma; camp
 dell'API (`lib/theme-forms.ts`); 409 ⇒ pagina ricaricata con `?esito=tema-in-conflitto`. Le illustrazioni della Home
 seguono il tema, il logo no (detto nella scheda); la spunta delle caselle è ora una maschera SVG colorata con `--on-base`, la
 freccia dei menu a tendina e le ombre restano col loro colore fisso.
-Prove: 1881 senza database (core 211, governor 88, contratti 120, integrations 106, API 108, worker 45, interfaccia 1203),
+Prove: 1890 senza database (core 211, governor 88, contratti 120, integrations 106, API 108, worker 45, interfaccia 1212),
 871 su PostgreSQL reale (database 278, integrations 98, API 356, worker 139). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di

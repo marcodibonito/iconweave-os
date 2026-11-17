@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 // Tipografia (decisione del proprietario, 17/11/2026): titoli e intestazioni in Barlow Condensed 500, testo in
@@ -97,5 +97,122 @@ describe('testo (globals.css)', () => {
 
   it('il codice resta in monospace di sistema', () => {
     expect(css.match(/font-family: ui-monospace, SFMono-Regular, Menlo, monospace;/g)?.length).toBeGreaterThanOrEqual(3);
+  });
+});
+
+// Caratteri più grandi del 10% (decisione del proprietario, 17/11/2026): un solo moltiplicatore, --font-scale, in
+// :root. Ogni font-size passa da lì, direttamente o tramite una variabile --text-* che lo incorpora; html resta il rem
+// (--scale) e i valori relativi ereditano già un carattere scalato. Inventario sul foglio senza commenti.
+
+/** Valore di ogni dichiarazione `font-size:` (fino a `;` o `}` fuori dalle parentesi) con il selettore. */
+function fontSizes(): { selector: string; value: string }[] {
+  const found: { selector: string; value: string }[] = [];
+  let from = 0;
+  for (;;) {
+    const at = css.indexOf('font-size:', from);
+    if (at < 0) return found;
+    let end = at + 'font-size:'.length;
+    let depth = 0;
+    for (; end < css.length; end++) {
+      const char = css[end];
+      if (char === '(') depth++;
+      else if (char === ')') depth--;
+      else if ((char === ';' || char === '}') && depth === 0) break;
+    }
+    const open = css.lastIndexOf('{', at);
+    const before = Math.max(css.lastIndexOf('}', open), css.lastIndexOf(';', open));
+    found.push({ selector: css.slice(before + 1, open).trim(), value: css.slice(at + 'font-size:'.length, end).trim() });
+    from = end;
+  }
+}
+
+const TEXT_VARIABLE = /^var\(--text-(xs|sm|note|md|lg)\)$/;
+/** Valori relativi ammessi: ereditano dal genitore, che è già scalato (nessuno oggi oltre al rem di html). */
+const RELATIVE_ALLOWED = /^(inherit|smaller|larger|[0-9.]+(em|%))$/;
+/** Eccezioni motivate: selettore → perché non passa da --font-scale. */
+const FONT_SIZE_EXCEPTIONS: Record<string, string> = {
+  html: 'è il rem (--scale × 100%): moltiplicarlo ingrandirebbe tutta l’interfaccia, non solo i caratteri',
+};
+const occurrences = (text: string, needle: string) => text.split(needle).length - 1;
+/** Rem del foglio con il carattere predefinito del browser (16 px) e --scale 0.85. */
+const REM_PX = 16 * 0.85;
+
+describe('moltiplicatore dei caratteri (globals.css)', () => {
+  const root = /\n:root \{([\s\S]*?)\n\}/.exec(css)?.[1] ?? '';
+  const declarations = fontSizes();
+
+  it('--font-scale vale 1.1 e --scale vale ancora 0.85, una volta sola', () => {
+    expect(root).toMatch(/\n\s*--font-scale: 1\.1;/);
+    expect(root).toMatch(/\n\s*--scale: 0\.85;/);
+    expect(occurrences(css, '--font-scale:')).toBe(1);
+    expect(occurrences(css, '--scale:')).toBe(1);
+  });
+
+  it('le variabili --text-* incorporano --font-scale una volta e la soglia resta 12 px', () => {
+    expect(root).toContain('--text-min: 12px;');
+    for (const [name, rem] of [['xs', '0.75'], ['sm', '0.8125'], ['note', '0.875'], ['md', '0.9375']]) {
+      expect(root).toContain(`--text-${name}: max(var(--text-min), calc(${rem}rem * var(--font-scale)));`);
+    }
+    expect(root).toContain('--text-lg: calc(1.25rem * var(--font-scale));');
+    for (const [, value = ''] of root.matchAll(/--text-(?:xs|sm|note|md|lg):\s*([^;]+);/g)) {
+      expect(occurrences(value, 'var(--font-scale)')).toBe(1);
+    }
+  });
+
+  it('html non cambia: il rem resta --scale × 100%', () => {
+    expect(css).toMatch(/\nhtml \{ font-size: calc\(var\(--scale\) \* 100%\);/);
+  });
+
+  it('trova le dichiarazioni (la ricerca non è rotta)', () => {
+    expect(declarations.length).toBeGreaterThan(200);
+  });
+
+  it('ogni font-size passa da --font-scale, da una variabile --text-*, è relativo o è un’eccezione motivata', () => {
+    const offenders = declarations.filter(({ selector, value }) => {
+      if (FONT_SIZE_EXCEPTIONS[selector] !== undefined) return false;
+      if (TEXT_VARIABLE.test(value) || RELATIVE_ALLOWED.test(value)) return false;
+      return occurrences(value, 'var(--font-scale)') !== 1;
+    });
+    expect(offenders).toEqual([]);
+    for (const selector of Object.keys(FONT_SIZE_EXCEPTIONS)) {
+      expect(declarations.some((item) => item.selector === selector)).toBe(true);
+    }
+  });
+
+  it('nessun doppio moltiplicatore: una variabile --text-* non è moltiplicata di nuovo', () => {
+    for (const { value } of declarations) {
+      expect(occurrences(value, 'var(--font-scale)')).toBeLessThanOrEqual(1);
+      if (value.includes('var(--text-') && value.includes('var(--font-scale)')) {
+        expect(value).toMatch(/^max\(var\(--text-min\), calc\([0-9.]+rem \* var\(--font-scale\)\)\)$/);
+      }
+    }
+  });
+
+  it('il moltiplicatore avvolge il valore intero, clamp compreso', () => {
+    for (const { value } of declarations.filter((item) => item.value.includes('var(--font-scale)'))) {
+      expect(value).toMatch(
+        /^(calc\(([0-9.]+rem|clamp\(.+\)) \* var\(--font-scale\)\)|max\((var\(--text-min\)|16px), calc\([0-9.]+rem \* var\(--font-scale\)\)\))$/,
+      );
+    }
+  });
+
+  it('nessun carattere scende sotto la soglia di 12 px con il carattere predefinito del browser', () => {
+    const tooSmall = declarations.filter(({ value }) => {
+      if (/^max\((var\(--text-min\)|16px),/.test(value)) return false;
+      const first = /([0-9.]+)rem/.exec(value);
+      return first !== null && Number(first[1]) * REM_PX * 1.1 < 12;
+    });
+    expect(tooSmall).toEqual([]);
+  });
+
+  it('font abbreviato solo come inherit, nessun font-size in linea nei componenti', () => {
+    expect([...css.matchAll(/(?:^|[\s;{])font:\s*([^;}]+)/g)].map((match) => match[1]?.trim())).toEqual(['inherit']);
+    const sources = readdirSync(new URL('..', import.meta.url), { recursive: true, encoding: 'utf8' })
+      .filter((file) => file.endsWith('.tsx') && !file.includes('.test.'));
+    expect(sources.length).toBeGreaterThan(20);
+    for (const file of sources) {
+      const source = readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
+      expect(source, file).not.toMatch(/fontSize|font-size/);
+    }
   });
 });

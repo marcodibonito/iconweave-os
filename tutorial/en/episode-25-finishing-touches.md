@@ -239,6 +239,32 @@ Verification: typecheck, build and tests. Report the real outcome, the list of t
 sizes changed.
 ```
 
+### Prompt 9 — Type 10% larger
+
+Origin: owner's request of 17/11/2026 ("make the fonts 10% bigger"). The choice to enlarge only the type, not the
+whole interface, follows the words of the request. Added after the episode was written: it is not in the outline. Run
+by an agent on the Opus 5.5 model.
+
+```text
+Enlarge all the interface type by 10%, titles and text, without enlarging the rest.
+
+Context: almost all sizes are in rem and a single scale factor governs the whole interface. Changing that factor
+would also enlarge spacing, boxes and icons: that is not what was asked.
+
+What to do:
+1. A single type multiplier, with its own name, set to 1.1. Every font size in the stylesheet goes through it, so
+   next time one number changes.
+2. Spacing, boxes, icons and targets stay as they are.
+3. Where a larger text no longer fits its container (buttons, pills, top tiles, navigation tabs, narrow tables), the
+   container yields or the text wraps: no clipped or overlapping text.
+4. The minimum legibility threshold for small text does not go down.
+5. A test fails if a font size does not go through the multiplier.
+
+Constraints: style and tests only; no colour changes.
+
+Verification: typecheck, build and tests. Report the real outcome and the places where you had to adapt a container.
+```
+
 ## Outline
 
 | Time | What to show | Point to make |

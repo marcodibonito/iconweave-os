@@ -81,6 +81,52 @@ dell'agente 1 → 1.125rem; tema e responsabilità 1.0625 → 1.1875rem. Numeri:
 numeri chiave del cruscotto 1.75 → 2rem (telefono 1.5 → 1.75rem); cifre del cruscotto 1.25 → 1.4375rem; statistiche
 1.875 → 2.125rem; `.stat-value` `clamp(2.125rem, 3.6vw, 2.875rem)` → `clamp(2.375rem, 4vw, 3.25rem)`; conteggi delle
 importazioni, importo della versione e giorno della scadenza 1.375 → 1.625rem; importo dell'F24 1.875 → 2.125rem.
+I corpi elencati qui sono i valori scritti nel foglio, prima del moltiplicatore qui sotto.
+
+### Moltiplicatore dei caratteri (`--font-scale`)
+
+Decisione del proprietario (17/11/2026): caratteri più grandi del 10%, solo i caratteri (titoli e testo), non spazi,
+riquadri, icone o bersagli.
+
+- **Catena delle dimensioni**: il browser dà il carattere predefinito (di solito 16px); `html { font-size:
+  calc(var(--scale) * 100%) }` lo porta a 13,6px, e quello è il rem di tutto il foglio (spazi, riquadri, icone di
+  `components/icons.tsx`, bersagli e caratteri). `body` prende `var(--text-md)`; ogni altro corpo è scritto in rem o con
+  una variabile `--text-*`. Gli elementi senza un corpo proprio (titoli `h1`–`h4` senza classe, `font: inherit` di
+  pulsanti e campi) ereditano da `body` o dal genitore, quindi sono già scalati.
+- **Dove sta il moltiplicatore**: `--font-scale: 1.1` in `:root`, accanto a `--scale`. Le variabili lo incorporano
+  (`--text-xs|sm|note|md: max(var(--text-min), calc(<rem> * var(--font-scale)))`, `--text-lg: calc(1.25rem *
+  var(--font-scale))`) e ogni corpo scritto come valore è `calc(<valore> * var(--font-scale))`, `clamp(…)` compreso
+  (moltiplicato per intero: minimo, preferito e massimo crescono insieme). Una dichiarazione con `var(--text-*)` non si
+  moltiplica di nuovo. `html` non cambia: toccare `--scale` o il rem muoverebbe tutta l'interfaccia, `--font-scale` no.
+- **Inventario** (17/11/2026): 225 dichiarazioni `font-size`; 174 con una variabile `--text-*`; 50 scritte come valore e
+  ora moltiplicate (43 in rem, 3 `clamp`, 3 alzate alla soglia, 1 campo a tocco); 1 eccezione, `html` (è il rem). Nessun
+  valore relativo (`em`, `%`, `inherit` nei `font-size`); l'unico abbreviato è `font: inherit` di pulsanti e campi, che
+  eredita. Nessun `font-size` in linea nei componenti né testo SVG. Lo controlla `apps/web/src/app/typography.test.ts`
+  (ogni `font-size` usa `--font-scale` una volta sola, direttamente o tramite `--text-*`, oppure è relativo o
+  un'eccezione elencata; `--font-scale` 1.1, `--scale` 0.85; nessun corpo sotto 12px).
+- **Soglia di leggibilità**: `--text-min: 12px` resta un minimo assoluto. Con il carattere predefinito `--text-xs`
+  (0.825rem ≈ 11,2px) resta a 12px e `--text-sm` sale appena (≈ 12,2px); crescono del 10% `--text-note` (≈ 13,1px),
+  `--text-md` (≈ 14,0px) e i corpi scritti in rem. I campi a tocco restano `max(16px, …)` (16px finché il 10% non li
+  supera). Tre corpi da 0.6875rem (≈ 9,4px, già sotto la soglia: sopratitolo degli anelli `.ring-kicker`, conteggio
+  sull'icona dell'intestazione `.topbar-icon .nav-badge` e sulla barra in basso del telefono `.nav-badge`) con il 10%
+  sarebbero ≈ 10,3px: ora sono `max(var(--text-min), calc(0.6875rem * var(--font-scale)))`, cioè 12px; i conteggi
+  stanno nell'interlinea di 1.125rem (≈ 15,3px) e si allargano verso sinistra (`min-width`).
+- **Contenitori verificati con i numeri** (rem 13,6px, larghezze medie di Quicksand 0,481em a 600 e di Barlow Condensed
+  0,349em a 500, dai dati di `next/font`): riquadri in alto della Home (10.625rem = 144,5px; titolo su una riga 15,9 ×
+  1,3 = 20,7px, testo a 12px invariato, due righe da 16,2px: 55px di testo contro 131px utili, era 53px); anello
+  piccolo (diametro interno ≈ 37,5px, «100%» ≈ 30px a 14px); anello grande (corda utile ≈ 126px, «100%» ≈ 110px a
+  52px, solo nell'anteprima dello stile); giorni del calendario della Home (cerchio di 30,6px, due cifre ≈ 16px su
+  21px di riga) e della vista del mese (pillola di 25,5px, 13,1px di carattere; la cella è alta almeno 6.5rem ed è una
+  cella di tabella, che cresce); fascia dei mesi (`min-height` e colonne `max-content`, scorre); pulsanti, campi e
+  pillole (`min-height` o altezza dal contenuto, file di comandi che vanno a capo); conteggi della fascia e
+  dell'intestazione (`--text-xs`, già 12px). Nessuno ha avuto bisogno di eccezioni: anelli e conteggi prendono il 10%.
+- **Unico adattamento**: sul telefono le tre schede dell'intestazione (`.topbar-tab`) misurano circa 290px a 13,1px
+  contro circa 293px disponibili a 320px (prima 268px), e non entrano più con un conteggio accanto: l'etichetta va a
+  capo tra le parole (`white-space: normal`, centrata) invece di far scorrere la pagina.
+- **Soglie in `em` delle media query** (per esempio `max-height: 39em` della fascia): nelle media query `em` e `rem`
+  valgono il carattere predefinito del browser, non `html` né `--font-scale`; la colonna della fascia è in rem e fatta
+  di icone (i conteggi sono posizionati in assoluto), quindi l'altezza e la soglia non cambiano. Le larghezze in `ch`
+  (`--line-max`, `.ui-empty-text`) seguono il carattere: le righe restano dello stesso numero di caratteri.
 
 ## Colori
 
@@ -215,6 +261,7 @@ segno su scheda 5,64. Prima era il blu del verde e somigliava alle etichette d'a
 ## Forme, spazi, ombre
 
 - Scala: tutte le misure in rem con `--scale: 0.85` (il ritocco del 13/11/2026, «tutto più piccolo del 15%», resta).
+  I caratteri hanno in più `--font-scale: 1.1` (17/11/2026, vedi «Tipografia»), che non tocca spazi e riquadri.
 - Raggi: `--radius-xs` 0,375rem (etichette piccole), `--radius-sm` 0,625rem (pulsanti, campi), `--radius-md`
   0,875rem (riquadri delle icone), `--radius-lg` 1,375rem (schede interne; i riquadri in alto usano 0,75 × `--radius-xl`), `--radius-xl` 1,75rem
   (schede e dialoghi), `--radius-panel` 3,5rem (scheda della pagina di accesso; il pannello grande non ha angoli), `--radius-pill` per pillole e indicatori.
