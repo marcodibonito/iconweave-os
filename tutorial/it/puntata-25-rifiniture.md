@@ -161,6 +161,31 @@ Verifica: typecheck, build e prove, comprese quelle con cookie ostili. Riferisci
 potuto provare.
 ```
 
+### Prompt 6 — Il logo nella fascia e i giorni del calendario stretto
+
+Origine: due difetti emersi durante il lavoro sull'accesso e sullo sbordo, e richiesta del proprietario del
+17/11/2026 ("correggi le due cose emerse"). Il modo di correggerli lo ha scelto l'assistente. Aggiunto dopo la
+scrittura della puntata: non è nella scaletta. Eseguito da un agente con il modello Opus 5.5.
+
+```text
+Correggi due difetti misurati.
+
+1. Logo nella fascia laterale. Il logo è bianco e sta sul verde principale della fascia: nel tema Green il contrasto
+   è 2,85 contro un minimo di 3 per un segno grafico. Sulla pagina di accesso lo stesso logo sta già su un riquadro
+   arrotondato del verde scuro del tema, dove arriva a 5,38. Usa lo stesso riquadro anche nella fascia: un solo
+   componente e una sola regola per i due posti. Il logo non cambia; il riquadro segue il tema.
+
+2. Calendario del mese sugli schermi stretti. Il cerchio del giorno ha una larghezza minima che, tra 320 e 360 px,
+   supera la cella: sborda di qualche pixel in quella accanto. Sette colonne da 40 px non entrano in uno schermo da
+   320, quindi la regola dei 40 px qui non si può rispettare in larghezza. Il cerchio non supera mai la cella;
+   l'area toccabile è tutta la cella, alta almeno 40 px. Scrivi l'eccezione nella descrizione dello stile, con le
+   misure.
+
+Vincoli: solo stile, il componente del logo e le prove; nessun colore nuovo.
+
+Verifica: typecheck, build e prove. Riferisci l'esito reale e le misure.
+```
+
 ## Scaletta
 
 | Tempo | Cosa mostrare | Punto da dire |

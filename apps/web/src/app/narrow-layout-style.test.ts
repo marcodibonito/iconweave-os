@@ -72,3 +72,46 @@ describe('griglie automatiche (auto-fit, auto-fill)', () => {
     for (const selector of Object.keys(FIXED_MINIMUM_ALLOWED)) expect(fixed).toContain(selector);
   });
 });
+
+// Giorni dei calendari a griglia a 320 px (17/11/2026): vista del mese di /calendario (.calv-day), mese (.cal-day) e
+// settimana (.week-num) della Home. Il cerchio non supera mai la cella: nessun minimo o larghezza fissa che non cede,
+// cerchio largo min(…, 100%) e alto quanto largo; il giorno collegato copre la cella ed è alto almeno 40 px.
+describe('calendari a griglia a 320 px', () => {
+  const rules = [...code.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((match) => ({
+    selectors: (match[1] ?? '').split(',').map((selector) => selector.trim()),
+    body: match[2] ?? '',
+  }));
+  /** Regole che si applicano al giorno stesso (non ai suoi ::before e ::after). */
+  const dayRules = (day: RegExp) => rules.filter((rule) => rule.selectors.some((selector) => day.test(selector) && !selector.includes('::')));
+  const sizeOf = (body: string, property: string) => new RegExp(`(?:^|;|\\s)${property}:\\s*([^;]+);`).exec(body)?.[1]?.trim();
+
+  it('.calv-day non ha un min-width fisso: 0 o min(…, 100%)', () => {
+    const found = dayRules(/\.calv-day$/).map((rule) => sizeOf(rule.body, 'min-width')).filter((value) => value !== undefined);
+    expect(found.length).toBeGreaterThan(0);
+    for (const value of found) expect(value === '0' || /^min\(.+,\s*100%\)$/.test(value ?? '')).toBe(true);
+  });
+
+  it('nessuna larghezza fissa sui giorni collegati della Home (prima 40 px, più della cella a 320 px)', () => {
+    for (const rule of dayRules(/^a\.(?:cal-day|week-num)$/)) {
+      const width = sizeOf(rule.body, 'width');
+      if (width !== undefined) expect(width).toBe('100%');
+    }
+  });
+
+  it('sul telefono il giorno è largo quanto la cella e alto almeno 40 px; il cerchio è min(…, 100%) e rotondo', () => {
+    const day = rules.find((rule) => ['.calv-day', 'a.cal-day', 'a.week-num'].every((selector) => rule.selectors.includes(selector)) && !rule.selectors.some((selector) => selector.includes('::')));
+    expect(day?.body).toContain('width: 100%');
+    expect(day?.body).toContain('min-width: 0');
+    expect(day?.body).toContain('height: max(2.5rem, 40px)');
+    const circle = rules.find((rule) => ['.calv-day::before', 'a.cal-day::before', 'a.week-num::before'].every((selector) => rule.selectors.includes(selector)));
+    expect(circle?.body).toMatch(/width:\s*min\(var\(--day-circle\),\s*100%\)/);
+    expect(circle?.body).toContain('aspect-ratio: 1');
+    expect(circle?.body).toContain('border-radius: 50%');
+  });
+
+  it('l\'eccezione ai bersagli di 40 px è scritta nel foglio di stile e nella guida dello stile', () => {
+    expect(css).toContain('Eccezione dichiarata alla regola dei bersagli di almeno 40 px');
+    const guide = readFileSync(fileURLToPath(new URL('../../../../docs/design/stile-dashboard.md', import.meta.url)), 'utf8');
+    expect(guide).toContain('Eccezione dichiarata: giorni dei calendari a griglia');
+  });
+});

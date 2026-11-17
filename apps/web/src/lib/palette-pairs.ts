@@ -103,11 +103,14 @@ export const GRAPHIC_PAIRS: ReadonlyArray<readonly [PaletteName, PaletteName]> =
 ];
 
 /**
- * Fondo del riquadro del logo nella scheda di accesso. Il logo (`public/SVG/logo.svg`) ha i suoi colori fissi, bianco e
- * grigio chiarissimo, che non sono variabili della tavolozza: la prova (palette.test.ts) li legge dal file e misura
- * almeno 3:1 (segno grafico) su questo fondo in `:root` e in ogni tema predefinito. Su `base` non basterebbe (Green 2,85).
+ * Fondo del riquadro del logo, nella fascia laterale e nella scheda di accesso (stessa classe `logo-backdrop`). Il logo
+ * (`public/SVG/logo.svg`) ha i suoi colori fissi, bianco e grigio chiarissimo, che non sono variabili della tavolozza:
+ * la prova (palette.test.ts) li legge dal file e misura almeno 3:1 (segno grafico) su questo fondo in `:root` e in ogni
+ * tema predefinito. Su `base` non basterebbe (Green 2,85): nessuna eccezione, il logo non sta mai direttamente sulla fascia.
  */
 export const LOGO_BACKDROP: ThemeColorKey = 'base-strong';
+/** Fondo del riquadro del logo della fascia al passaggio del puntatore: stessa misura, almeno 3:1. */
+export const LOGO_BACKDROP_HOVER: ThemeColorKey = 'ink';
 
 const HEX = /^#[0-9a-f]{6}$/i;
 

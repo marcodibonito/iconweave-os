@@ -54,7 +54,7 @@ describe('logo della scheda', () => {
   const html = card(null);
 
   it('il logo vero, stesso file e stesse misure della fascia; niente più puntini', () => {
-    expect(html).toContain(`<span class="auth-logo"><img src="${LOGO_SRC}" alt="" width="${LOGO_WIDTH}" height="${LOGO_HEIGHT}"`);
+    expect(html).toContain(`<span class="auth-logo logo-backdrop"><img src="${LOGO_SRC}" alt="" width="${LOGO_WIDTH}" height="${LOGO_HEIGHT}"`);
     expect(html).not.toContain('<i>');
     expect(html).not.toContain('<i></i>');
     expect(css).not.toMatch(/\.auth-logo i\b/);
@@ -65,14 +65,15 @@ describe('logo della scheda', () => {
     expect(html.match(/Iconweave OS/g)).toHaveLength(1);
   });
 
-  it('riquadro arrotondato --base-strong (segue il tema), immagine centrata e proporzionata', () => {
+  it('riquadro arrotondato --base-strong (segue il tema, regola comune con la fascia), immagine centrata e proporzionata', () => {
+    const shared = css.match(/\n\.logo-backdrop \{[^}]*\}/)?.[0] ?? '';
     const box = css.match(/\.auth-logo \{[^}]*\}/)?.[0] ?? '';
     const img = css.match(/\.auth-logo img \{[^}]*\}/)?.[0] ?? '';
-    expect(box).toContain('background: var(--base-strong);');
-    expect(box).toContain('border-radius: var(--radius-md);');
+    expect(shared).toContain('background: var(--base-strong);');
+    expect(shared).toContain('border-radius: var(--radius-md);');
+    expect(shared).toContain('place-items: center;');
     expect(box).toContain('width: 3.25rem;');
     expect(box).toContain('height: 3.25rem;');
-    expect(box).toContain('place-items: center;');
     expect(img).toContain('width: 2.25rem;');
     expect(img).toContain('height: auto;');
   });

@@ -158,6 +158,30 @@ Verification: typecheck, build and tests, including those with hostile cookies. 
 could not try.
 ```
 
+### Prompt 6 — The logo in the band and the days of the narrow calendar
+
+Origin: two defects that surfaced while working on sign-in and on the overflow, and owner's request of 17/11/2026
+("fix the two things that came up"). The assistant chose how to fix them. Added after the episode was written: it is
+not in the outline. Run by an agent on the Opus 5.5 model.
+
+```text
+Fix two measured defects.
+
+1. Logo in the side band. The logo is white and sits on the band's main green: in the Green theme contrast is 2.85
+   against a minimum of 3 for a graphic mark. On the sign-in page the same logo already sits on a rounded box in the
+   theme's dark green, where it reaches 5.38. Use the same box in the band too: one component and one rule for both
+   places. The logo does not change; the box follows the theme.
+
+2. Month calendar on narrow screens. The day circle has a minimum width that, between 320 and 360 px, exceeds the
+   cell: it spills a few pixels into the next one. Seven 40 px columns do not fit in a 320 px screen, so the 40 px
+   rule cannot be met in width here. The circle never exceeds the cell; the touch area is the whole cell, at least
+   40 px tall. Write the exception in the style description, with the measurements.
+
+Constraints: style, the logo component and tests only; no new colour.
+
+Verification: typecheck, build and tests. Report the real outcome and the measurements.
+```
+
 ## Outline
 
 | Time | What to show | Point to make |

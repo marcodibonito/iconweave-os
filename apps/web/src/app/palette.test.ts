@@ -10,6 +10,7 @@ import {
   GRAPHIC_MIN,
   GRAPHIC_PAIRS,
   LOGO_BACKDROP,
+  LOGO_BACKDROP_HOVER,
   luminance,
   paletteColor,
   TEXT_MIN,
@@ -94,34 +95,53 @@ describe.each(THEMES_TO_CHECK)('tema predefinito %s', (_name, colors) => {
   });
 });
 
-// Logo della scheda di accesso: i suoi colori fissi letti dal file (nessun esadecimale scritto qui), le forme chiare
-// (bianco e grigio chiarissimo) come segni grafici, almeno 3:1, sul riquadro `LOGO_BACKDROP` di :root e di ogni tema
-// predefinito. Il punto scuro del logo è un dettaglio su fondo chiaro: su un riquadro scuro non porta il segno.
-describe('logo su riquadro della scheda di accesso', () => {
+// Logo della fascia laterale e della scheda di accesso: i suoi colori fissi letti dal file (nessun esadecimale scritto
+// qui), le forme chiare (bianco e grigio chiarissimo) come segni grafici, almeno 3:1, sul riquadro `LOGO_BACKDROP` (e
+// sul suo passaggio del puntatore `LOGO_BACKDROP_HOVER`, solo nella fascia) di :root e di ogni tema predefinito. Il
+// punto scuro del logo è un dettaglio su fondo chiaro: su un riquadro scuro non porta il segno. Nessuna eccezione per
+// la fascia: dal 17/11/2026 il logo non sta più direttamente su --base (2,85:1 in Green).
+describe('logo sul suo riquadro, nella fascia e nella scheda di accesso', () => {
   const svg = readFileSync(new URL('../../public/SVG/logo.svg', import.meta.url), 'utf8');
   const fills = [...new Set([...svg.matchAll(/fill:\s*(#[0-9a-f]{3,6})\b/gi)].map((match) => match[1] ?? ''))].map((value) =>
     (value.length === 4 ? `#${[...value.slice(1)].map((digit) => digit + digit).join('')}` : value).toLowerCase(),
   );
   const light = fills.filter((value) => luminance(value) > 0.5);
+  const backdrops = [LOGO_BACKDROP, LOGO_BACKDROP_HOVER] as const;
 
   it('il file ha tre colori: due chiari (le forme) e uno scuro (il punto)', () => {
     expect(fills).toHaveLength(3);
     expect(light).toHaveLength(2);
   });
 
-  it('il riquadro è --base-strong, come nel foglio di stile', () => {
+  it('una sola regola dà il fondo al riquadro, nella fascia e nell\'accesso: --base-strong, --ink al passaggio', () => {
     expect(LOGO_BACKDROP).toBe('base-strong');
-    expect(/\.auth-logo \{[^}]*\}/.exec(css)?.[0]).toContain(`background: var(--${LOGO_BACKDROP});`);
+    expect(LOGO_BACKDROP_HOVER).toBe('ink');
+    expect(/\n\.logo-backdrop \{[^}]*\}/.exec(css)?.[0]).toContain(`background: var(--${LOGO_BACKDROP});`);
+    expect(/\n\.sidebar-logo:hover \{[^}]*\}/.exec(css)?.[0]).toContain(`background: var(--${LOGO_BACKDROP_HOVER});`);
+    // nessun altro fondo per il logo: né sulla fascia (--base) né altrove
+    for (const selector of ['.sidebar-logo', '.auth-logo']) {
+      const escaped = selector.replace('.', '\\.');
+      const box = new RegExp(`\\n${escaped} \\{[^}]*\\}`).exec(css)?.[0] ?? '';
+      expect(box).toContain('height: 3.25rem;');
+      expect(box).not.toContain('background');
+    }
   });
 
-  it.each(light)(':root: forma %s su --base-strong almeno 3:1', (fill) => {
-    expect(contrastRatio(fill, color(LOGO_BACKDROP))).toBeGreaterThanOrEqual(GRAPHIC_MIN);
-  });
-
-  describe.each(THEMES_TO_CHECK)('tema predefinito %s', (_name, colors) => {
-    it.each(light)('forma %s su --base-strong almeno 3:1', (fill) => {
-      expect(contrastRatio(fill, colors[LOGO_BACKDROP])).toBeGreaterThanOrEqual(GRAPHIC_MIN);
+  describe.each(backdrops)('riquadro --%s', (backdrop) => {
+    it.each(light)(':root: forma %s almeno 3:1', (fill) => {
+      expect(contrastRatio(fill, color(backdrop))).toBeGreaterThanOrEqual(GRAPHIC_MIN);
     });
+
+    describe.each(THEMES_TO_CHECK)('tema predefinito %s', (_name, colors) => {
+      it.each(light)('forma %s almeno 3:1', (fill) => {
+        expect(contrastRatio(fill, colors[backdrop])).toBeGreaterThanOrEqual(GRAPHIC_MIN);
+      });
+    });
+  });
+
+  it('il fuoco del logo nella fascia sta sulla fascia, staccato dal riquadro, e lì si vede (--focus su --base)', () => {
+    expect(/\n\.sidebar-logo:focus-visible \{[^}]*\}/.exec(css)?.[0]).toMatch(/outline-offset: 0\.1875rem;/);
+    expect(GRAPHIC_PAIRS).toContainEqual(['focus', 'base']);
   });
 });
 

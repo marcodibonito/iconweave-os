@@ -779,23 +779,37 @@ body:has(.shell) { background: var(--panel); }
 .sidebar-service { margin-top: calc(var(--space-8) + var(--space-4)); }
 
 /*
- * Logo: il collegamento è un riquadro di 3.25rem come le voci (bersaglio comodo, stessi angoli), con l'immagine
- * centrata dentro. Il file è vettoriale (public/SVG/logo.svg, viewBox 39.79 × 29.96): resta nitido a ogni misura,
- * quindi è largo quanto il riquadro, 3.25rem, e segue il fattore di scala e il carattere ingrandito dal browser;
- * height: auto tiene le proporzioni (circa 2.45rem di altezza, centrata in verticale). Il riquadro resta quadrato e
- * alto 3.25rem, così la colonna della fascia non cambia. Il fuoco da tastiera è quello comune (:focus-visible, --focus
- * scuro sul verde) attorno al riquadro, fuori dall'immagine grazie all'outline-offset.
+ * Riquadro del logo, uno solo per la fascia laterale e per la scheda di accesso (17/11/2026): fondo, angoli e
+ * centraggio stanno qui, le misure in .sidebar-logo e .auth-logo. Il logo (public/SVG/logo.svg) ha colori fissi,
+ * bianco e grigio chiarissimo, e non cambia; il riquadro segue il tema. --base-strong e non --base: il bianco del logo
+ * sul colore principale di Green fa 2,85:1, sotto la soglia di 3:1 dei segni grafici; su --base-strong fa 5,38 in Green
+ * e 6,27 in Blue (palette.test.ts legge i colori dal file e misura ogni tema predefinito).
  */
-.sidebar-logo {
+.logo-backdrop {
   display: grid;
   place-items: center;
+  border-radius: var(--radius-md);
+  background: var(--base-strong);
+  line-height: 0;
+}
+
+/*
+ * Logo nella fascia: il collegamento alla Home è il riquadro, 3.25rem come le voci (bersaglio comodo, stessi angoli),
+ * con l'immagine larga 2.25rem come nell'accesso (altezza dalle proporzioni, circa 1.69rem, centrata). Il riquadro
+ * resta quadrato e alto 3.25rem, così la colonna della fascia (e la soglia della finestra bassa) non cambia.
+ * Passaggio del puntatore: il riquadro scurisce a --ink (il logo su --ink resta sopra 3:1, palette.test.ts), un cambio
+ * ben visibile rispetto a --base-strong, senza ombre. Fuoco da tastiera: il contorno comune --focus, staccato dal
+ * riquadro con outline-offset, così sta tutto sulla fascia --base (4,74:1 in Green, 3,80:1 in Blue) e non tocca il
+ * riquadro scuro (dove avrebbe solo 2,51 e 2,40).
+ */
+.sidebar-logo {
   width: 3.25rem;
   height: 3.25rem;
   margin-bottom: calc(var(--space-8) + var(--space-4));
-  border-radius: var(--radius-md);
-  line-height: 0;
 }
-.sidebar-logo img { display: block; width: 3.25rem; max-width: 100%; height: auto; }
+.sidebar-logo:hover { background: var(--ink); }
+.sidebar-logo:focus-visible { outline-offset: 0.1875rem; }
+.sidebar-logo img { display: block; width: 2.25rem; max-width: 100%; height: auto; }
 
 .sidebar-list {
   display: flex;
@@ -1337,16 +1351,11 @@ a.cal-day.cal-today:hover { background: var(--base-hover); }
 .auth { display: grid; place-items: center; min-height: 100vh; padding: var(--space-6) var(--space-4); }
 .auth-card { display: grid; gap: var(--space-4); width: min(28rem, 100%); padding: var(--space-8) 2.25rem 2.25rem; border-radius: var(--radius-panel); box-shadow: var(--shadow-panel); }
 .auth-brand { display: flex; align-items: center; gap: 0.875rem; margin-bottom: var(--space-2); }
-/* Logo vero (bianco, fisso in ogni tema) su un riquadro che segue il tema: --base-strong e non --base, perché il bianco
-   del logo sul colore principale di Green fa 2,85:1, sotto la soglia di 3:1 dei segni grafici (palette.test.ts). */
+/* Logo vero su un riquadro che segue il tema: fondo, angoli e centraggio da .logo-backdrop, come nella fascia. */
 .auth-logo {
-  display: grid;
-  place-items: center;
   flex: none;
   width: 3.25rem;
   height: 3.25rem;
-  border-radius: var(--radius-md);
-  background: var(--base-strong);
 }
 .auth-logo img { display: block; width: 2.25rem; max-width: 100%; height: auto; }
 .auth-title { font-size: 1.5rem; font-weight: 800; letter-spacing: -0.02em; }
@@ -1866,7 +1875,7 @@ a.inv-month:hover { background: var(--surface-hover); }
 .calv-day {
   display: inline-grid;
   place-items: center;
-  min-width: 1.875rem;
+  min-width: min(1.875rem, 100%);
   height: 1.875rem;
   padding: 0 0.25rem;
   border-radius: var(--radius-pill);
@@ -2228,7 +2237,6 @@ a.calv-item-event:hover { text-decoration: underline; }
   .ui-segment, .ui-tab, .ui-back, .ui-link-button { display: inline-flex; align-items: center; min-height: 40px; }
   .ui-check, .ui-checkbox, .ui-choice { min-height: 40px; }
   .ui-input, .ui-search .ui-input { min-height: 44px; }
-  a.cal-day, a.week-num { width: 40px; height: 40px; }
 
   /* Fascia dei mesi: scorre dentro di sé, «Seleziona tutto» va sotto */
   .inv-band { flex-wrap: wrap; }
@@ -2251,13 +2259,61 @@ a.calv-item-event:hover { text-decoration: underline; }
   /* Calendario del mese: restano i soli giorni con il punto colorato, le scadenze sono nell'elenco sotto */
   .calv-grid { border-spacing: 2px; }
   .calv-grid th { padding-left: 0; text-align: center; }
-  .calv-cell { height: auto; padding: 0.25rem 0; text-align: center; background: none; }
+  .calv-cell { height: auto; padding: 0; text-align: center; background: none; }
   .calv-items { display: none; }
-  .calv-day { position: relative; min-width: 2.5rem; height: 2.5rem; }
+
+  /*
+   * Giorni dei calendari a griglia sul telefono (17/11/2026): vista del mese di /calendario (.calv-day, anche in Home e
+   * in /anteprima-stile), mese (.cal-day) e settimana (.week-num) della Home. Il giorno è largo quanto la sua cella e
+   * alto almeno 40 px: il collegamento si tocca in tutta la cella, non solo nel cerchio. Il cerchio (fondo di oggi e del
+   * passaggio del puntatore) è il ::before: largo min(--day-circle, 100%), alto quanto largo (aspect-ratio: 1),
+   * centrato, quindi non supera mai la cella; dove la cella è più larga del diametro pieno resta com'era (2.5rem nel
+   * calendario del mese, 40 px nei giorni collegati della Home). Nessun min-width fisso: prima un minimo di 2.5rem (e
+   * 40 px nella Home) sbordava nella cella accanto tra 320 e 360 px.
+   * Eccezione dichiarata alla regola dei bersagli di almeno 40 px (docs/design/stile-dashboard.md): a 320 px la scheda
+   * lascia circa 262 px a sette colonne con 2 px tra l'una e l'altra, cioè circa 35-37 px a cella. In larghezza 40 px
+   * non entrano: il bersaglio è tutta la cella; in altezza resta di almeno 40 px.
+   */
+  .calv-day, a.cal-day, a.week-num {
+    --day-circle: 40px;
+    position: relative;
+    isolation: isolate;
+    display: grid;
+    place-items: center;
+    width: 100%;
+    min-width: 0;
+    height: max(2.5rem, 40px);
+    padding: 0;
+    border-radius: var(--radius-md);
+  }
+  .calv-day { --day-circle: 2.5rem; }
+  .calv-day::before, a.cal-day::before, a.week-num::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    top: 50%;
+    left: 50%;
+    width: min(var(--day-circle), 100%);
+    aspect-ratio: 1;
+    border-radius: 50%;
+    transform: translate(-50%, -50%);
+  }
+  /* I fondi passano dal giorno al cerchio: stesse precedenze di prima (il passaggio del puntatore vince su oggi) */
+  .calv-today .calv-day, a.calv-day:hover,
+  a.cal-day.cal-today, a.cal-day:hover, a.cal-day.cal-today:hover,
+  .week-today a.week-num, a.week-num:hover { background: none; box-shadow: none; }
+  .calv-today .calv-day::before { background: var(--base); }
+  a.calv-day:hover::before { background: var(--surface-hover); }
+  a.cal-day.cal-today::before { background: var(--base); box-shadow: var(--shadow-button); }
+  a.cal-day:hover::before { background: var(--surface-hover); }
+  a.cal-day.cal-today:hover::before { background: var(--base-hover); }
+  .week-today a.week-num::before { background: var(--base); box-shadow: var(--shadow-button); }
+  a.week-num:hover::before { background: var(--surface-hover); }
+  /* Punto della scadenza: 3 px sopra il bordo inferiore del cerchio pieno, centrato nel giorno alto 40 px */
   .calv-cell:is(.calv-mark-open, .calv-mark-due, .calv-mark-overdue) .calv-day::after {
     content: '';
     position: absolute;
-    bottom: 3px;
+    bottom: calc(50% - var(--day-circle) / 2 + 3px);
     width: 0.3125rem;
     height: 0.3125rem;
     border-radius: 50%;

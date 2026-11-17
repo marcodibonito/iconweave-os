@@ -124,7 +124,8 @@ risposta del server, senza lampo: sfondo `--bg` (nel Blue `#cfdeed`), scheda, ca
 usano solo variabili; le ombre restano verdastre come altrove.
 
 Il logo è quello vero (`public/SVG/logo.svg`), non cambia con il tema e sta su un riquadro arrotondato largo 3,25rem,
-con l'immagine larga 2,25rem. Il riquadro è `--base-strong` e non `--base`: le forme chiare del logo (bianco e grigio
+con l'immagine larga 2,25rem, lo stesso della fascia laterale (classe comune `logo-backdrop`: fondo, angoli e
+centraggio in una sola regola; le misure in `.auth-logo` e `.sidebar-logo`). Il riquadro è `--base-strong` e non `--base`: le forme chiare del logo (bianco e grigio
 `#ededed`) sul verde di base fanno 2,85:1 e 2,43:1, sotto la soglia di 3:1 dei segni grafici; su `--base-strong` fanno
 5,38 / 4,59 in Green e 6,27 / 5,35 in Blue. Il punto verde scuro del logo (`#294922`) su quel fondo si vede poco (1,89
 in Green, 1,62 in Blue): è un dettaglio del disegno, non porta il segno. Il logo è decorativo (`alt=""`): il nome
@@ -212,8 +213,15 @@ segno su scheda 5,64. Prima era il blu del verde e somigliava alle etichette d'a
   del proprietario, 16/11/2026). Tre zone (decisione del proprietario, 16/11/2026, disposizione presa da
   `riferimento-fascia-laterale.webp`):
   - **in cima il logo** (vettoriale, `public/SVG/logo.svg` con la cartella in maiuscolo, viewBox 39.79 × 29.96;
-    nell'`<img>` gli attributi 40 × 30 dichiarano le proporzioni, scarto 0,4%; largo 3.25rem come le voci, alto circa
-    2.45rem, centrato in un riquadro quadrato di 3.25rem; prove su viewBox, contenuto senza script né riferimenti
+    nell'`<img>` gli attributi 40 × 30 dichiarano le proporzioni, scarto 0,4%), dal 17/11/2026 sul riquadro
+    arrotondato `--base-strong` come nella scheda di accesso (stessa regola `logo-backdrop`): il collegamento è il
+    riquadro, quadrato di 3.25rem come le voci (la colonna della fascia e la soglia della finestra bassa non cambiano),
+    con l'immagine larga 2.25rem e alta circa 1.69rem, centrata. Direttamente sul verde di base il bianco del logo
+    faceva 2,85:1 in Green, sotto la soglia di 3:1; sul riquadro fa 5,38 in Green e 6,27 in Blue (il grigio `#ededed`
+    4,59 e 5,35). Il riquadro sulla fascia è un fondo, non un segno: `--base-strong` su `--base` fa 1,89:1 in Green e
+    1,59:1 in Blue. Passaggio del puntatore: il riquadro scurisce a `--ink` (il logo resta sopra 3:1), senza ombre.
+    Fuoco da tastiera: il contorno comune `--focus` staccato dal riquadro di 0.1875rem, quindi tutto sulla fascia
+    (4,74:1 in Green, 3,80:1 in Blue; sul riquadro scuro avrebbe solo 2,51 e 2,40). Prove su viewBox, contenuto senza script né riferimenti
     esterni e grafia esatta del percorso sul disco; il proxy esclude solo quel file, così si vede anche senza sessione),
     collegamento alla Home con il solo testo alternativo «Iconweave OS», a 2.5rem dal bordo superiore come
     l'intestazione della pagina;
@@ -255,6 +263,13 @@ segno su scheda 5,64. Prima era il blu del verde e somigliava alle etichette d'a
   va a capo solo se non ci sta nemmeno da sola su una riga, quindi a larghezza normale non cambia nulla. Le griglie
   automatiche scrivono il minimo come `min(100%, X)`, salvo i minimi che entrano comunque nella scheda a 320px
   (elenco motivato in `app/narrow-layout-style.test.ts`).
+  **Eccezione dichiarata: giorni dei calendari a griglia** (17/11/2026; vista del mese di `/calendario` anche in Home e
+  in `/anteprima-stile`, mese e settimana della Home). Sette colonne da 40px non entrano in 320px: la scheda lascia
+  circa 262px, con 2px tra le celle restano circa 35-37px a cella. Il bersaglio è allora tutta la cella in larghezza e
+  almeno 40px in altezza (`height: max(2.5rem, 40px)`), non solo il cerchio; il cerchio (fondo di oggi e del passaggio
+  del puntatore) è largo `min(diametro, 100%)` e alto quanto largo, centrato, quindi non supera mai la cella e, dove
+  la cella è più larga, resta com'era (2.5rem nella vista del mese, 40px nei giorni collegati della Home). Prima un
+  minimo fisso (2.5rem, e 40px nella Home) sbordava di qualche pixel nella cella accanto tra 320 e 360px.
 - **Tabella delle fatture** (`components/invoice-table.tsx`, elenco `/fatture` e schede di clienti e fornitori): la
   forma a schede dipende dalla larghezza del suo riquadro (contenitore `inv-table`, container query), non della
   finestra: sotto 63.5rem (circa 864px con il carattere di base di 13,6px) diventa a schede come sul telefono, con le

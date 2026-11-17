@@ -53,8 +53,10 @@ questa, non il fondo bianco né la lineetta chiara, decisione del 16/11/2026): l
 `<nav>`, `components/sidebar-logo.tsx`; file vettoriale `public/SVG/logo.svg`, cartella in maiuscolo, viewBox
 39.79 × 29.96; `LOGO_WIDTH`/`LOGO_HEIGHT` 40 × 30 ne dichiarano le proporzioni, scarto entro l'1% controllato da una
 prova sul viewBox, con le prove sul contenuto (niente script, gestori, `foreignObject`, `image` né riferimenti esterni)
-e sulla grafia esatta del percorso letta con `readdirSync`; largo 3.25rem come le voci, centrato in un riquadro
-quadrato di 3.25rem; il proxy esclude solo `SVG/logo.svg`, così si vede anche senza sessione), voci del gruppo attivo centrate in verticale nello spazio che resta
+e sulla grafia esatta del percorso letta con `readdirSync`; dal 17/11/2026 su un riquadro arrotondato `--base-strong`
+di 3.25rem come le voci, lo stesso della scheda di accesso (classe comune `logo-backdrop`, `LOGO_BACKDROP` in
+`lib/palette-pairs.ts`: sul verde di base il bianco del logo faceva 2,85:1), immagine larga 2.25rem, `--ink` al
+passaggio del puntatore, fuoco staccato dal riquadro sulla fascia; il proxy esclude solo `SVG/logo.svg`, così si vede anche senza sessione), voci del gruppo attivo centrate in verticale nello spazio che resta
 (`margin-block: auto`), Impostazioni in fondo (`SidebarService` in `components/shell.tsx`, collegamento fuori dal `<nav>`
 con l'aspetto delle voci, `aria-current` e il numero delle azioni incerte); in una finestra bassa (sotto 39em) la fascia
 scorre con le tre zone insieme. Intestazione con i tre gruppi come schede (Giornata, Anagrafiche e vendite,
@@ -648,7 +650,7 @@ parole col rapporto misurato; si salva anche con avvisi, dopo una conferma; camp
 dell'API (`lib/theme-forms.ts`); 409 ⇒ pagina ricaricata con `?esito=tema-in-conflitto`. Le illustrazioni della Home
 seguono il tema, il logo no (detto nella scheda); la spunta delle caselle è ora una maschera SVG colorata con `--on-base`, la
 freccia dei menu a tendina e le ombre restano col loro colore fisso.
-Prove: 1861 senza database (core 211, governor 88, contratti 120, integrations 106, API 108, worker 45, interfaccia 1183),
+Prove: 1874 senza database (core 211, governor 88, contratti 120, integrations 106, API 108, worker 45, interfaccia 1196),
 871 su PostgreSQL reale (database 278, integrations 98, API 356, worker 139). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
