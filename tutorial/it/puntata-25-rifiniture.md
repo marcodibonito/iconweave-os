@@ -212,11 +212,12 @@ Verifica: typecheck, build e prove. Riferisci l'esito reale.
 ### Prompt 8 — Due caratteri: uno per i titoli, uno per il testo
 
 Origine: richiesta del proprietario del 17/11/2026 ("cambia i font: per i titoli e le intestazioni utilizza Barlow
-Condensed 400, per il testo utilizza Quicksand 400"). Aggiunto dopo la scrittura della puntata: non è nella scaletta.
+Condensed 400, per il testo utilizza Quicksand 400"), corretta poco dopo: "non utilizzare Barlow Condensed 400 ma
+500". Il prompt qui sotto riporta il peso definitivo. Aggiunto dopo la scrittura della puntata: non è nella scaletta.
 Eseguito da un agente con il modello Opus 5.5.
 
 ```text
-Cambia i caratteri dell'interfaccia: titoli e intestazioni in Barlow Condensed, peso 400; tutto il resto in
+Cambia i caratteri dell'interfaccia: titoli e intestazioni in Barlow Condensed, peso 500; tutto il resto in
 Quicksand, peso 400.
 
 Contesto: oggi c'è un solo carattere, caricato dal progetto stesso e non dalla rete al momento della visita, e una
@@ -228,7 +229,7 @@ Cosa fare:
 2. Due variabili: una per i titoli, una per il testo. Che cosa è un titolo lo dice un elenco esplicito: i titoli
    di pagina e di scheda, le intestazioni delle sezioni, il saluto della Home, i numeri grandi dei riquadri. Tutto il
    resto è testo.
-3. Titoli sempre a peso 400. Un carattere stretto, a parità di corpo, sembra più piccolo: regola i corpi dei titoli
+3. Titoli sempre a peso 500. Un carattere stretto, a parità di corpo, sembra più piccolo: regola i corpi dei titoli
    perché restino leggibili e gerarchici, e dimmi che cosa hai cambiato.
 4. Testo a peso 400 di base. Dove oggi un peso forte serve a distinguere (pulsanti, etichette, voce attiva, importi),
    resta un peso vero del nuovo carattere, mai un grassetto simulato dal browser: carica solo i pesi che servono.

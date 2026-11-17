@@ -207,11 +207,12 @@ Verification: typecheck, build and tests. Report the real outcome.
 ### Prompt 8 — Two typefaces: one for titles, one for text
 
 Origin: owner's request of 17/11/2026 ("change the fonts: for titles and headings use Barlow Condensed 400, for text
-use Quicksand 400"). Added after the episode was written: it is not in the outline. Run by an agent on the Opus 5.5
+use Quicksand 400"), corrected shortly after: "do not use Barlow Condensed 400 but 500". The prompt below
+carries the final weight. Added after the episode was written: it is not in the outline. Run by an agent on the Opus 5.5
 model.
 
 ```text
-Change the interface typefaces: titles and headings in Barlow Condensed, weight 400; everything else in Quicksand,
+Change the interface typefaces: titles and headings in Barlow Condensed, weight 500; everything else in Quicksand,
 weight 400.
 
 Context: today there is a single typeface, loaded by the project itself and not from the network at visit time, and
@@ -222,7 +223,7 @@ What to do:
    when the page opens, with Italian characters and the euro sign.
 2. Two variables: one for titles, one for text. What counts as a title is an explicit list: page and card titles,
    section headings, the Home greeting, the large numbers in the tiles. Everything else is text.
-3. Titles always at weight 400. A condensed typeface looks smaller at the same size: adjust the title sizes so they
+3. Titles always at weight 500. A condensed typeface looks smaller at the same size: adjust the title sizes so they
    stay readable and hierarchical, and tell me what you changed.
 4. Text at weight 400 by default. Where a strong weight distinguishes something today (buttons, labels, active
    entry, amounts), it stays a real weight of the new typeface, never a browser-simulated bold: load only the weights

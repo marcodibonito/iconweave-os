@@ -28,6 +28,60 @@ bianche senza bordo con ombre morbide verdastre, molto spazio. Un solo colore d'
 o primario; il verde molto scuro per i pulsanti scuri e il testo sulle superfici verdi. I colori di stato servono solo
 a dire uno stato (scaduto, in scadenza, pagato, incerto), mai come decorazione.
 
+## Tipografia
+
+Decisione del proprietario (17/11/2026): due caratteri, titoli in Barlow Condensed 500 (la prima richiesta era 400,
+corretta a 500 lo stesso giorno) e testo in Quicksand, entrambi da `next/font/google` in `apps/web/src/app/layout.tsx`,
+scaricati durante la build e serviti dall'applicazione (il browser non contatta Google), `display: 'swap'`,
+sottoinsieme precaricato `latin` (comprende le lettere accentate italiane, «€», «−» e la punteggiatura usata: `latin-ext`
+non serve; gli altri sottoinsiemi restano dichiarati e il browser li scarica solo se una pagina ne usa i caratteri).
+
+| Ruolo | Carattere | Pesi caricati | Variabile | Pila di riserva |
+| --- | --- | --- | --- | --- |
+| Titoli, intestazioni, numeri grandi | Barlow Condensed | solo 500 (pesi statici) | `--font-heading` | `--font-heading-stack`: Avenir Next Condensed, Arial Narrow, Roboto Condensed, poi i caratteri di sistema |
+| Testo | Quicksand | variabile, 300–700 (il foglio usa 400, 500, 600, 700) | `--font-body` | `--font-body-stack`: caratteri di sistema |
+
+- **Che cosa è un titolo**: un solo elenco, la regola `:is(…)` in fondo a `globals.css` (sezione «Titoli: un solo
+  elenco»), che dà `font-family: var(--font-heading-stack)` e `font-weight: 500`. Comprende `h1`–`h4`, `legend`, titolo
+  di pagina (`.ui-page-title`), saluto della Home (`.home-greeting`), titolo dell'accesso (`.auth-title`), titoli di
+  scheda, finestra, passo e gruppo (`.ui-card-title`, `.ui-dialog-title`, `.ui-step-title`, `.ui-legend`), titolo dello
+  stato vuoto (`.ui-empty-title`), titoli di sezione del cruscotto, del governo, del tema e della posta (`.fin-sub`,
+  `.fin-signal-title`, `.fin-chart-title`, `.fin-key-label`, `.gov-cap-title`, `.theme-choice-title`,
+  `.theme-preview-title`, `.em-responsibility-title`), titoli della Home (`.home-approvals-title`, `.ring-title`,
+  `.home-tile-title`, `.home-new-label`), intestazioni di gruppo e di giorno di scadenze e calendario
+  (`.dl-group-title`, `.calv-list-day`, `.cal-month`) e i numeri grandi (`.ui-tile-value`, `.ui-stats dd`,
+  `.stat-value`, `.ui-ring-label`, `.ring-mini-label`, `.ring-count`, `.fin-key-value`, `.fin-figure-value`,
+  `.inv-counts dd`, `.ui-amount`, `.ui-version-amount`, `.dl-date-day`).
+- **Non sono titoli**, restano testo: intestazioni delle colonne, etichette dei campi, pulsanti, schede di
+  navigazione, pillole, voci di menu, sopratitoli (`.ui-eyebrow`, `.ring-kicker`), etichette dei riquadri
+  (`.ui-tile-label`), titoli delle righe degli elenchi e frasi d'avviso in evidenza (`.gov-stop-title`,
+  `.em-alarm-title`). Dentro un titolo, le parti di testo hanno il carattere del testo (`.fin-missing`,
+  `.fin-figure-detail`, `.calv-list-link`).
+- **Titoli sempre a 500**: le regole dei singoli titoli danno solo corpo e spaziatura, mai famiglia o peso (lo controlla
+  `apps/web/src/app/typography.test.ts`); `strong`, `b` e gli importi negativi dentro un titolo restano a 500. Il
+  carattere stretto sembra più piccolo a parità di corpo: i corpi dei titoli sono saliti del 12–20% e la spaziatura
+  negativa dei titoli è stata tolta (il carattere è già stretto).
+- **Testo**: `body` in Quicksand 400; i pesi che distinguono (pulsanti, etichette, voce attiva, importi, pillole,
+  intestazioni di tabella) restano 500, 600 o 700. Nessuna regola usa 800 o 900 (Quicksand arriva a 700), e `body` ha
+  `font-synthesis-weight: none`: un peso che manca si vede, non si simula. Quicksand non ha il corsivo: dove il foglio
+  chiede `font-style: italic` il browser inclina il tondo.
+- **Cifre tabellari**: Barlow Condensed ha `tnum` (nei numeri grandi `tabular-nums` funziona); Quicksand non ha `tnum` e
+  le sue cifre sono proporzionali, quindi nel testo `tabular-nums` non ha effetto (colonne degli importi, righe di
+  totale, contatori): punto aperto, da decidere.
+- **Codice**: resta nel monospace di sistema (`ui-monospace`).
+
+Corpi cambiati (prima → dopo): titolo di pagina `clamp(1.875rem, 3.4vw, 2.625rem)` → `clamp(2.125rem, 3.85vw, 3rem)`;
+saluto `clamp(2rem, 3vw, 2.875rem)` → `clamp(2.25rem, 3.4vw, 3.25rem)`; accesso 1.5 → 1.75rem; scheda e finestra
+1.25 → 1.4375rem; approvazioni della Home 1.375 → 1.5625rem; passo, gruppo dei moduli, sezioni del cruscotto e titolo
+del grafico 0.9375 (o il corpo del testo) → 1.0625rem; stato vuoto, mese del calendario, anteprima del tema,
+riquadri della Home → 1.0625rem; «Nuovo» e titolo degli anelli 0.875 → 1rem; etichetta dei numeri chiave del cruscotto
+0.875 → 1rem; giorno nell'elenco del calendario 0.875 → 1rem; gruppo delle scadenze 0.8125 → 0.9375rem; permesso
+dell'agente 1 → 1.125rem; tema e responsabilità 1.0625 → 1.1875rem. Numeri: riquadri riepilogativi 2.125 → 2.5rem
+(telefono 1.625 → 1.875rem); anello grande 3.125 → 3.5rem; anello piccolo 0.75 → 0.9375rem; anello vuoto 1.75 → 2rem;
+numeri chiave del cruscotto 1.75 → 2rem (telefono 1.5 → 1.75rem); cifre del cruscotto 1.25 → 1.4375rem; statistiche
+1.875 → 2.125rem; `.stat-value` `clamp(2.125rem, 3.6vw, 2.875rem)` → `clamp(2.375rem, 4vw, 3.25rem)`; conteggi delle
+importazioni, importo della versione e giorno della scadenza 1.375 → 1.625rem; importo dell'F24 1.875 → 2.125rem.
+
 ## Colori
 
 | Variabile | Valore | Uso |
@@ -387,4 +441,5 @@ I grafici del cruscotto (`/amministrazione`) sono HTML e CSS, senza librerie né
 - Le azioni che non si annullano chiedono conferma.
 - Lo stile sta nelle variabili e nei componenti condivisi, non ripetuto pagina per pagina; nessuna libreria UI (le
   icone di Lucide sono l'unica eccezione),
-  nessun carattere o immagine scaricati dalla rete (il carattere è Plus Jakarta Sans tramite `next/font`).
+  nessun carattere o immagine scaricati dalla rete alla visita (Barlow Condensed e Quicksand li scarica `next/font`
+  durante la build e li serve l'applicazione; vedi «Tipografia»).

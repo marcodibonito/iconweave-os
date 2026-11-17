@@ -43,7 +43,10 @@ L'interfaccia legge dal `.env` della radice solo `PORT` e `API_URL` (mai i
 segreti) e, se l'API non risponde, mostra "Servizio non raggiungibile" invece di un errore. L'interfaccia ha lo stile
 chiaro e verde dell'immagine `docs/design/riferimento-dashboard-chiaro.png` (base `#84a51c`, testo `#294922`; è il tema
 predefinito «Green», con «Blue» e «Personalizzato» in `/impostazioni/tema`): colori, raggi e ombre come variabili in `:root` di `globals.css` (contrasti WCAG controllati da
-`apps/web/src/app/palette.test.ts`), componenti condivisi in `apps/web/src/components/`, icone di Lucide
+`apps/web/src/app/palette.test.ts`), due caratteri da `next/font/google` serviti dall'applicazione (17/11/2026: titoli,
+intestazioni e numeri grandi in Barlow Condensed 500 (prima chiesto 400, corretto lo stesso giorno), un solo elenco dei titoli in fondo a `globals.css`; testo in
+Quicksand variabile, pesi 400–700, mai 800, niente grassetti simulati; controllati da `apps/web/src/app/typography.test.ts`),
+componenti condivisi in `apps/web/src/components/`, icone di Lucide
 (`lucide-react`, 16/11/2026) scelte e adattate solo in `components/icons.tsx` (stessi nomi di prima, `size` in rem, tratto
 1.9 da `ICON_STROKE_WIDTH`, decorative; `components/icons.test.tsx` vieta di importarle altrove); pannello chiaro con angoli
 ampi, fascia laterale verde `--base` di sole icone (voce attiva segnata da una barra verticale `--ink` sul bordo sinistro della fascia, sul telefono barretta
@@ -651,7 +654,7 @@ parole col rapporto misurato; si salva anche con avvisi, dopo una conferma; camp
 dell'API (`lib/theme-forms.ts`); 409 ⇒ pagina ricaricata con `?esito=tema-in-conflitto`. Le illustrazioni della Home
 seguono il tema, il logo no (detto nella scheda); la spunta delle caselle è ora una maschera SVG colorata con `--on-base`, la
 freccia dei menu a tendina e le ombre restano col loro colore fisso.
-Prove: 1873 senza database (core 211, governor 88, contratti 120, integrations 106, API 108, worker 45, interfaccia 1195),
+Prove: 1881 senza database (core 211, governor 88, contratti 120, integrations 106, API 108, worker 45, interfaccia 1203),
 871 su PostgreSQL reale (database 278, integrations 98, API 356, worker 139). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
@@ -822,7 +825,7 @@ sostituendo solo i confini esterni e mai il dominio. I test usano gli ID del cat
 - UI: italiano. Lo stile della dashboard è quello dell'immagine `docs/design/riferimento-dashboard-chiaro.png`
   (decisione del proprietario, 14/11/2026, che sostituisce lo stile scuro e viola del 13/11/2026), descritto in
   `docs/design/stile-dashboard.md`: chiaro, verde `#84a51c`, testo `#294922`, schede bianche, mai testo bianco sul
-  verde di base. Nessuna libreria UI finché non serve, con un'eccezione: le icone sono quelle di Lucide
+  verde di base; titoli in Barlow Condensed 500 e testo in Quicksand (decisione del proprietario, 17/11/2026). Nessuna libreria UI finché non serve, con un'eccezione: le icone sono quelle di Lucide
   (`lucide-react`, decisione del proprietario del 16/11/2026), importate per nome e scelte solo in
   `apps/web/src/components/icons.tsx`; nessun dato inventato nelle schede.
 
