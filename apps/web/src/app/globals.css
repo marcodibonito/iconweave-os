@@ -1337,19 +1337,18 @@ a.cal-day.cal-today:hover { background: var(--base-hover); }
 .auth { display: grid; place-items: center; min-height: 100vh; padding: var(--space-6) var(--space-4); }
 .auth-card { display: grid; gap: var(--space-4); width: min(28rem, 100%); padding: var(--space-8) 2.25rem 2.25rem; border-radius: var(--radius-panel); box-shadow: var(--shadow-panel); }
 .auth-brand { display: flex; align-items: center; gap: 0.875rem; margin-bottom: var(--space-2); }
+/* Logo vero (bianco, fisso in ogni tema) su un riquadro che segue il tema: --base-strong e non --base, perché il bianco
+   del logo sul colore principale di Green fa 2,85:1, sotto la soglia di 3:1 dei segni grafici (palette.test.ts). */
 .auth-logo {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.3125rem;
+  display: grid;
+  place-items: center;
   flex: none;
   width: 3.25rem;
   height: 3.25rem;
   border-radius: var(--radius-md);
-  background: var(--base);
+  background: var(--base-strong);
 }
-.auth-logo i { display: block; width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--on-base); }
-.auth-logo i:nth-child(2) { background: var(--surface); }
+.auth-logo img { display: block; width: 2.25rem; max-width: 100%; height: auto; }
 .auth-title { font-size: 1.5rem; font-weight: 800; letter-spacing: -0.02em; }
 .auth-subtitle, .auth-text { color: var(--text-2); font-size: var(--text-note); }
 .auth-form { display: grid; gap: var(--space-4); }

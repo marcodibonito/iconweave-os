@@ -3,6 +3,7 @@
 import { type FormEvent, useState } from 'react';
 import { buttonClass } from '../../components/ui';
 import { postAuth } from '../../lib/auth-request';
+import { enterAfterLogin } from './actions';
 
 type Step = 'token' | 'code';
 
@@ -32,6 +33,13 @@ export function LoginForm({ initialStep }: { initialStep: Step }) {
     setError(null);
     const result = await postAuth('verify', { code });
     if (result.ok) {
+      // Il tema si ricorda in questo browser per la prossima pagina di accesso; l'azione porta alla Home. Se non
+      // risponde (o non porta oltre) si entra lo stesso.
+      try {
+        await enterAfterLogin();
+      } catch {
+        // il tema non è stato ricordato: niente da mostrare, l'accesso è riuscito
+      }
       window.location.replace('/');
       return;
     }

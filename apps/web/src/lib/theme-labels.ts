@@ -155,6 +155,13 @@ export const CONTRAST_KIND: Readonly<Record<ContrastCheck['kind'], string>> = {
 export const IMAGES_NOTE =
   'Le illustrazioni della Home prendono i colori del tema; il logo è un’immagine con i suoi colori e resta uguale con ogni tema.';
 
+/**
+ * Nota fissa sulla pagina di accesso: lì il server non sa chi entra, quindi vale l'ultimo tema usato su questo browser
+ * (cookie `iw_theme`, scritto all'accesso e a ogni salvataggio del tema).
+ */
+export const LOGIN_THEME_NOTE =
+  'La pagina di accesso usa l’ultimo tema scelto su questo browser: si aggiorna quando salvi un tema e a ogni accesso; su un browser nuovo è verde finché non entri.';
+
 /** Esiti mostrati dopo il ricaricamento della pagina (`?esito=`): solo questi valori. */
 export const THEME_OUTCOMES = {
   'tema-salvato': { tone: 'success', text: 'Tema salvato: vale da adesso in tutte le pagine.' },

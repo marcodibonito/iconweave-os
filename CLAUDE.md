@@ -385,7 +385,8 @@ componenti in `components/finance.tsx`. La Home aggiunge a «Da guardare» la ri
 l'API non risponde.
 Pannello dell'interfaccia (14/11/2026, decisione del proprietario): fondo `--panel` `#f5f5f5`, a tutta finestra, senza
 margine, angoli né ombra; la fascia verde resta attaccata al bordo sinistro della finestra; intestazione e contenuto in
-una colonna centrata larga al massimo `--content-max` (110rem); `--bg` resta solo per la pagina di accesso.
+una colonna centrata larga al massimo `--content-max` (110rem); `--bg` resta solo per le pagine senza la struttura
+(accesso, «Servizio non raggiungibile», pagina non trovata), dove segue il tema ricordato dal cookie `iw_theme`.
 Tipo del fornitore (15/11/2026, decisione del proprietario): `PATCH /suppliers/{id}` accetta `kind` (prima lo
 rifiutava con 400). Da fornitore ad agente di vendita sempre; da agente a fornitore solo se non gli restano accordi di
 provvigione (anche chiusi), righe di provvigione, pagamenti o trattative che lo indicano come agente: altrimenti 409
@@ -613,8 +614,30 @@ React, in parallelo ai conteggi) e scrive in testa alla struttura uno `<style>` 
 per `green`, le 44 del blu, per `custom` i colori salvati sopra il verde. Regola di sicurezza: il testo nasce solo da
 `themeStyleText`/`safeThemeEntries` (`lib/theme-style.ts`), che ammettono un nome solo se è in `THEME_COLOR_KEYS`
 (chiave propria, cercata per nome) e un valore solo se passa `THEME_COLOR_PATTERN`; il resto si scarta, provato con
-valori ostili (`</style><script>`, `url()`, `#fff`, `__proto__`); nessun `dangerouslySetInnerHTML`. `/login`, le pagine
-senza sessione e ogni errore di lettura restano verdi; nessuna intestazione CSP nel progetto, nessun `meta theme-color`.
+valori ostili (`</style><script>`, `url()`, `#fff`, `__proto__`); nessun `dangerouslySetInnerHTML`. Ogni errore di
+lettura resta verde; nessuna intestazione CSP nel progetto, nessun `meta theme-color`.
+Tema della pagina di accesso (17/11/2026, decisione del proprietario «va bene il cookie»): lì il server non sa chi
+entra, quindi vale l'ultimo tema usato su questo browser, nel cookie `iw_theme` (`lib/theme-cookie.ts`, puro). Contiene
+solo il tema e, per `custom`, i colori (nessun id, email, azienda o versione): JSON `{"t":"blue"}` o
+`{"t":"custom","c":{…}}` con i colori nell'ordine di `THEME_COLOR_KEYS`, in base64url senza riempimento; massimo reale
+1308 caratteri (1317 col nome, tutti i 44 colori), tetto `THEME_COOKIE_MAX_LENGTH` = 2048 controllato prima di
+decodificare. Attributi `Path=/`, `SameSite=Lax`, `HttpOnly`, un anno, `Secure` con la regola di `iw_session`
+(`NODE_ENV === 'production'`). La lettura (`decodeThemeCookie`) tratta il valore come ostile: base64url, UTF-8 o JSON
+rotti, tipo sbagliato, chiavi diverse da `t`/`c`, tema fuori da `THEMES`, colori che non passano
+`themeCustomColorsSchema` (anche `__proto__`, `constructor`) o `safeThemeEntries` ⇒ `null`, cioè verde, mai
+un'eccezione né un valore parziale. Si scrive con una sola funzione, `writeThemeCookie` (`lib/theme-cookie-store.ts`):
+dopo il secondo passo dell'accesso (il modulo chiama la Server Action `enterAfterLogin` di `app/login/actions.ts`, che
+legge `GET /me/theme` con la sessione appena nata, scrive il cookie e porta alla Home; un errore non ferma l'accesso) e
+in `saveTheme` (col tema restituito dall'API; sul 409 si riallinea rileggendo `/me/theme`). L'uscita non lo cancella.
+Si legge (`readThemeCookie`) nella pagina di accesso, in entrambi i passi, in «Servizio non raggiungibile»
+(`ServiceUnavailable`, ora asincrono; il contenuto puro è `ServiceUnavailableCard`) e nella pagina non trovata: `AuthCard`
+scrive lo `<style>` con `themeStyleText(themeOverrides(…))`, la stessa funzione della struttura riservata, già nella
+risposta del server; senza cookie, verde. La scheda di accesso ha il logo vero (`LogoImage` di
+`components/sidebar-logo.tsx`, stesso file e stesse misure della fascia, `alt=""` perché il titolo «Iconweave OS» è
+testo) su un riquadro arrotondato `--base-strong` (`LOGO_BACKDROP` in `lib/palette-pairs.ts`): il bianco e il grigio
+`#ededed` del logo fanno 2,85 e 2,43 sul `--base` di Green, sotto 3:1, e 5,38 / 4,59 su `--base-strong` di Green, 6,27 /
+5,35 su quello di Blue; `palette.test.ts` legge i colori dal file SVG e misura le forme chiare per `:root` e per ogni
+tema predefinito. La scheda Tema lo dice (`LOGIN_THEME_NOTE`).
 Scheda «Tema», settima di Impostazioni (`/impostazioni/tema`, rimando anche dal riepilogo di `/impostazioni`): Green,
 Blue e Personalizzato con quattro campioni (colore principale, tinta, pulsante scuro, testo su fondo), quella in uso
 segnata con «In uso»; Green e Blue si salvano subito (Server Action `saveTheme`, `expectedVersion`, colori personalizzati
@@ -625,7 +648,7 @@ parole col rapporto misurato; si salva anche con avvisi, dopo una conferma; camp
 dell'API (`lib/theme-forms.ts`); 409 ⇒ pagina ricaricata con `?esito=tema-in-conflitto`. Le illustrazioni della Home
 seguono il tema, il logo no (detto nella scheda); la spunta delle caselle è ora una maschera SVG colorata con `--on-base`, la
 freccia dei menu a tendina e le ombre restano col loro colore fisso.
-Prove: 1787 senza database (core 211, governor 88, contratti 120, integrations 106, API 108, worker 45, interfaccia 1109),
+Prove: 1861 senza database (core 211, governor 88, contratti 120, integrations 106, API 108, worker 45, interfaccia 1183),
 871 su PostgreSQL reale (database 278, integrations 98, API 356, worker 139). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di

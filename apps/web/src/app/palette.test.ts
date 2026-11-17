@@ -3,7 +3,18 @@ import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { ThemeColorKey } from '@iconweave/contracts';
 import { describe, expect, it } from 'vitest';
-import { COLOR_ALIASES, contrastChecks, contrastRatio, GRAPHIC_MIN, GRAPHIC_PAIRS, paletteColor, TEXT_MIN, TEXT_PAIRS } from '../lib/palette-pairs';
+import {
+  COLOR_ALIASES,
+  contrastChecks,
+  contrastRatio,
+  GRAPHIC_MIN,
+  GRAPHIC_PAIRS,
+  LOGO_BACKDROP,
+  luminance,
+  paletteColor,
+  TEXT_MIN,
+  TEXT_PAIRS,
+} from '../lib/palette-pairs';
 import { PRESET_THEMES, type ThemeColors } from '../lib/themes';
 
 // Contrasto WCAG 2.x delle coppie di colori che l'interfaccia usa per testi, icone e segni. Le coppie e le soglie
@@ -80,6 +91,37 @@ describe.each(THEMES_TO_CHECK)('tema predefinito %s', (_name, colors) => {
 
   it('nessuna coppia sotto soglia (la stessa regola degli avvisi della scheda Tema)', () => {
     expect(contrastChecks(colors).filter((check) => check.ratio < check.min)).toEqual([]);
+  });
+});
+
+// Logo della scheda di accesso: i suoi colori fissi letti dal file (nessun esadecimale scritto qui), le forme chiare
+// (bianco e grigio chiarissimo) come segni grafici, almeno 3:1, sul riquadro `LOGO_BACKDROP` di :root e di ogni tema
+// predefinito. Il punto scuro del logo è un dettaglio su fondo chiaro: su un riquadro scuro non porta il segno.
+describe('logo su riquadro della scheda di accesso', () => {
+  const svg = readFileSync(new URL('../../public/SVG/logo.svg', import.meta.url), 'utf8');
+  const fills = [...new Set([...svg.matchAll(/fill:\s*(#[0-9a-f]{3,6})\b/gi)].map((match) => match[1] ?? ''))].map((value) =>
+    (value.length === 4 ? `#${[...value.slice(1)].map((digit) => digit + digit).join('')}` : value).toLowerCase(),
+  );
+  const light = fills.filter((value) => luminance(value) > 0.5);
+
+  it('il file ha tre colori: due chiari (le forme) e uno scuro (il punto)', () => {
+    expect(fills).toHaveLength(3);
+    expect(light).toHaveLength(2);
+  });
+
+  it('il riquadro è --base-strong, come nel foglio di stile', () => {
+    expect(LOGO_BACKDROP).toBe('base-strong');
+    expect(/\.auth-logo \{[^}]*\}/.exec(css)?.[0]).toContain(`background: var(--${LOGO_BACKDROP});`);
+  });
+
+  it.each(light)(':root: forma %s su --base-strong almeno 3:1', (fill) => {
+    expect(contrastRatio(fill, color(LOGO_BACKDROP))).toBeGreaterThanOrEqual(GRAPHIC_MIN);
+  });
+
+  describe.each(THEMES_TO_CHECK)('tema predefinito %s', (_name, colors) => {
+    it.each(light)('forma %s su --base-strong almeno 3:1', (fill) => {
+      expect(contrastRatio(fill, colors[LOGO_BACKDROP])).toBeGreaterThanOrEqual(GRAPHIC_MIN);
+    });
   });
 });
 

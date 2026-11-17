@@ -38,7 +38,7 @@ a dire uno stato (scaduto, in scadenza, pagato, incerto), mai come decorazione.
 | `--on-base` | `#16290f` | Testo e icone sul verde di base (mai bianco) |
 | `--tint` / `--tint-strong` | `#eef3dc` / `#e2eac6` | Tinta verde pallida dove l'immagine ha il lilla: pulsante secondario, riquadro «Nuovo», riquadri delle icone |
 | `--ink` / `--ink-hover` | `#1d3417` / `#2a4722` | Verde molto scuro al posto del blu notte dei pulsanti scuri; anche l'anello del fuoco (`--focus`) |
-| `--bg` | `#dde3cb` | Sfondo verde salvia della sola pagina di accesso (dietro al pannello non si vede più) |
+| `--bg` | `#dde3cb` | Sfondo verde salvia delle pagine senza pannello (accesso, «Servizio non raggiungibile», pagina non trovata); segue il tema ricordato dal browser |
 | `--panel` | `#f5f5f5` | Pannello grande, a tutta finestra (14/11/2026; prima `#f8f9f3`); anche il fondo della pagina quando c'è il pannello |
 | `--surface` | `#ffffff` | Schede, dialoghi, campi |
 | `--surface-soft` / `--surface-hover` | `#f4f6ee` / `#eef1e5` | Righe e zone tenui, passaggio del puntatore |
@@ -96,7 +96,8 @@ Decisione del proprietario del 16/11/2026: l'interfaccia ha tre temi, preferenza
 Impostazioni · Tema (`/impostazioni/tema`).
 
 - **Green** (predefinito): i colori qui sopra. `:root` di `globals.css` resta la fonte del verde e il valore di riserva:
-  vale per la pagina di accesso, per chi non ha mai scelto e quando il tema non si legge.
+  vale per chi non ha mai scelto, quando il tema non si legge e nella pagina di accesso di un browser che non ha ancora
+  il cookie del tema (vedi «Pagina di accesso» qui sotto).
 - **Blue**: nasce dal colore principale `#0082e4`, con la stessa struttura del verde e le derivate in tinta blu; pannello
   e schede restano `#f5f5f5` e `#ffffff`; i colori di stato (riuscito, attenzione, pericolo, in scadenza, ambra)
   restano identici, perché dicono uno stato; fa eccezione «informazione», che nel Blue è viola (17/11/2026), perché il
@@ -112,6 +113,22 @@ variabili del tema scelto, con nomi dell'elenco e valori `#rrggbb` controllati. 
 sotto); le ombre restano verdastre in ogni tema e la freccia
 dei menu a tendina resta del grigio verde `#5f6b58` (è disegnata dentro un'immagine di fondo); la spunta delle caselle
 segue `--on-base`.
+
+### Pagina di accesso
+
+Decisione del proprietario del 17/11/2026. Sulla pagina di accesso (e su «Servizio non raggiungibile» e sulla pagina non
+trovata, fuori dal pannello) il server non sa chi è l'utente: vale l'ultimo tema usato su questo browser, ricordato nel
+cookie `iw_theme` (solo il tema e, per il personalizzato, i colori; scritto a ogni accesso riuscito e a ogni salvataggio
+del tema; l'uscita non lo cancella). Senza cookie, o con un valore non valido, è verde. I colori arrivano già nella
+risposta del server, senza lampo: sfondo `--bg` (nel Blue `#cfdeed`), scheda, campi, pulsante e messaggi d'errore
+usano solo variabili; le ombre restano verdastre come altrove.
+
+Il logo è quello vero (`public/SVG/logo.svg`), non cambia con il tema e sta su un riquadro arrotondato largo 3,25rem,
+con l'immagine larga 2,25rem. Il riquadro è `--base-strong` e non `--base`: le forme chiare del logo (bianco e grigio
+`#ededed`) sul verde di base fanno 2,85:1 e 2,43:1, sotto la soglia di 3:1 dei segni grafici; su `--base-strong` fanno
+5,38 / 4,59 in Green e 6,27 / 5,35 in Blue. Il punto verde scuro del logo (`#294922`) su quel fondo si vede poco (1,89
+in Green, 1,62 in Blue): è un dettaglio del disegno, non porta il segno. Il logo è decorativo (`alt=""`): il nome
+«Iconweave OS» è scritto accanto come titolo.
 
 Colori del tema Blue (in grassetto quelli diversi dal verde; gli stati sono uguali alla tabella sopra, salvo
 «informazione»):

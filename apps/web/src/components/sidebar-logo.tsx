@@ -14,10 +14,18 @@ export const LOGO_ALT = 'Iconweave OS';
 export const LOGO_WIDTH = 40;
 export const LOGO_HEIGHT = 30;
 
+/**
+ * L'immagine del logo, la stessa ovunque (fascia laterale e scheda di accesso): file, misure e caricamento in un punto
+ * solo. Il testo alternativo lo decide chi la usa: vuoto dove il nome del prodotto è già scritto accanto.
+ */
+export function LogoImage({ alt }: { alt: string }) {
+  return <img src={LOGO_SRC} alt={alt} width={LOGO_WIDTH} height={LOGO_HEIGHT} decoding="async" />;
+}
+
 export function SidebarLogo() {
   return (
     <Link href="/" className="sidebar-logo">
-      <img src={LOGO_SRC} alt={LOGO_ALT} width={LOGO_WIDTH} height={LOGO_HEIGHT} decoding="async" />
+      <LogoImage alt={LOGO_ALT} />
     </Link>
   );
 }
