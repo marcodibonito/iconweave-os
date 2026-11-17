@@ -4,6 +4,7 @@
 // e non chiama l'API: nessun dato vero compare qui.
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { Illustration } from '../../components/illustration';
 import { HomeGreeting } from '../../components/live-header';
 import { type DayMark, MiniCalendar } from '../../components/mini-calendar';
 import { DashboardShell } from '../../components/shell';
@@ -32,10 +33,6 @@ import { InvoicePreview } from './invoice-preview';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Anteprima dello stile · Iconweave OS', robots: { index: false } };
-
-function Art({ name, className }: { name: string; className: string }) {
-  return <img src={`/illustrazioni/${name}.png`} alt="" width={512} height={512} className={className} />;
-}
 
 const TASKS: ReadonlyArray<{ title: string; when: string; kind: string; pill: 'danger' | 'orange' | 'accent'; state: string; side: string }> = [
   { title: 'F24 IVA di ottobre (demo)', when: '16 novembre 2026', kind: 'F24', pill: 'danger', state: 'Scaduta', side: '€ 1.840,00' },
@@ -93,7 +90,7 @@ export default function StylePreviewPage() {
             </details>
             {(['scadenze', 'fatture', 'crm'] as const).map((name, index) => (
               <Link key={name} href="/anteprima-stile" className="home-tile">
-                <Art name={name} className="home-tile-art" />
+                <Illustration name={name} className="home-tile-art" />
                 <span className="home-tile-title">{['Scadenze', 'Fatture', 'CRM'][index]}</span>
                 <span className="home-tile-text">{['5 aperte, 1 scaduta', '3 emesse da incassare', '2 lead da qualificare, 1 trattativa'][index]} (demo)</span>
               </Link>
@@ -171,7 +168,7 @@ export default function StylePreviewPage() {
           </section>
 
           <section className="home-approvals" aria-label="Approvazioni (demo)">
-            <Art name="approvazioni" className="home-approvals-art" />
+            <Illustration name="approvazioni" className="home-approvals-art" tone="on-base" />
             <h2 className="home-approvals-title">Approvazioni</h2>
             <p className="home-approvals-text">2 richieste di consenso attendono la tua decisione (demo).</p>
             <Button variant="dark" size="sm">Apri le approvazioni</Button>

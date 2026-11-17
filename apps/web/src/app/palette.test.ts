@@ -89,9 +89,11 @@ describe('colori scritti a mano', () => {
     expect(rest.match(/#[0-9a-f]{3,8}\b|rgba?\(/gi) ?? []).toEqual([]);
   });
 
-  it('nei sorgenti nessun colore esadecimale fuori da globals.css e dai dati dei temi (lib/themes.ts)', () => {
+  it('nei sorgenti nessun colore esadecimale fuori da globals.css, dai dati dei temi e dalla tabella delle illustrazioni', () => {
     const SRC = fileURLToPath(new URL('..', import.meta.url));
-    const ALLOWED = ['app/globals.css', 'lib/themes.ts'];
+    // lib/illustration-colors.ts: i colori dei file SVG del proprietario come dati di confronto (colore → ruolo →
+    // variabile); la pagina riceve solo `var(--…)`.
+    const ALLOWED = ['app/globals.css', 'lib/themes.ts', 'lib/illustration-colors.ts'];
     const walk = (dir: string): string[] =>
       readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
         const path = join(dir, entry.name);

@@ -41,3 +41,36 @@ la descrizione dello stile.
 
 Verifica: typecheck, build e prove. Riferisci l'esito reale, i colori scelti con i contrasti e i nomi delle icone.
 ```
+
+### Prompt 2 — Le illustrazioni seguono il tema
+
+Origine: richiesta del proprietario del 17/11/2026 ("le immagini png della sezione giornata sono state trasformate in
+svg in modo da modificare il colore in base al tema"). I quattro file vettoriali li ha preparati il proprietario in
+`public/SVG/`. Eseguito da un agente con il modello Opus 5.5.
+
+```text
+Le quattro illustrazioni della Home (scadenze, fatture, CRM, approvazioni) oggi sono immagini PNG verdi, uguali in
+ogni tema. Il proprietario le ha rifatte in vettoriale: usale al posto dei PNG, con i colori del tema.
+
+Contesto: ogni file ha pochi tracciati molto grandi e da due a cinque colori fissi: un verde scuro, un verde medio, un
+verde chiaro, in un caso un color crema, e un rettangolo bianco di fondo. Un'immagine caricata come file esterno non
+vede i colori della pagina: per seguire il tema il disegno deve stare dentro la pagina.
+
+Cosa fare:
+1. Il server legge i quattro file e li scrive nella pagina, sostituendo ogni colore fisso con il colore del tema che
+   ha lo stesso ruolo: scuro → testo, medio → colore principale, chiaro → tinta. La corrispondenza è una tabella
+   esplicita; un colore che non è in tabella fa fallire una prova, non passa in silenzio.
+2. Il rettangolo bianco di fondo non serve: il disegno sta sopra la scheda. Controlla che sul riquadro pieno delle
+   approvazioni il risultato resti leggibile.
+3. Il contenuto dei file è un dato: prima di scriverlo nella pagina si controlla che contenga solo forme e colori,
+   niente script, collegamenti o riferimenti esterni. Un file che non passa non viene scritto, e la pagina resta in
+   piedi senza illustrazione.
+4. Le illustrazioni restano decorative, nascoste ai lettori di schermo, con le misure di oggi.
+5. I file sono grandi: leggili una volta sola, non a ogni richiesta, e dimmi quanto pesa la Home prima e dopo.
+6. La scheda Tema non dice più che le illustrazioni non cambiano.
+
+Vincoli: nessuna libreria; nessun file del proprietario modificato; nessun colore fisso nel codice; i PNG non si
+cancellano.
+
+Verifica: typecheck, build e prove. Riferisci l'esito reale, la tabella dei colori e i pesi misurati.
+```

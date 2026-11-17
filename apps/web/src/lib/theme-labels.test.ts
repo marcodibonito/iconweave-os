@@ -7,6 +7,7 @@ import {
   COLOR_LABEL,
   contrastIssueText,
   formatRatio,
+  IMAGES_NOTE,
   paletteLabel,
   readThemeOutcome,
   THEME_DESCRIPTION,
@@ -69,5 +70,10 @@ describe('parole della scheda Tema', () => {
     expect(readThemeOutcome('<script>')).toBeNull();
     expect(readThemeOutcome(undefined)).toBeNull();
     expect(Object.keys(THEME_OUTCOMES)).toHaveLength(2);
+  });
+
+  it('la nota sulle immagini dice che le illustrazioni seguono il tema e il logo no', () => {
+    expect(IMAGES_NOTE).toContain('illustrazioni della Home prendono i colori del tema');
+    expect(IMAGES_NOTE).toMatch(/logo.*resta uguale/);
   });
 });

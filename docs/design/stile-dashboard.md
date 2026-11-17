@@ -108,7 +108,8 @@ Impostazioni · Tema (`/impostazioni/tema`).
 I dati dei temi stanno in `apps/web/src/lib/themes.ts`; la struttura delle pagine riservate scrive sopra `:root` solo le
 variabili del tema scelto, con nomi dell'elenco e valori `#rrggbb` controllati. Le coppie di contrasto
 (`lib/palette-pairs.ts`) valgono per ogni tema predefinito: se una non passa si corregge il colore, mai la soglia. Il logo
-(`public/SVG/logo.svg`) e le illustrazioni sono immagini con i loro colori e non cambiano; le ombre restano verdastre in ogni tema e la freccia
+(`public/SVG/logo.svg`) è un'immagine con i suoi colori e non cambia; le illustrazioni della Home seguono il tema (vedi
+sotto); le ombre restano verdastre in ogni tema e la freccia
 dei menu a tendina resta del grigio verde `#5f6b58` (è disegnata dentro un'immagine di fondo); la spunta delle caselle
 segue `--on-base`.
 
@@ -261,10 +262,45 @@ tronca con i puntini.
 | Due anelli | Fatture emesse e ricevute: pagate sul totale | Conteggi per verso dall'API; «Nessuna fattura importata» se zero |
 | Board meeting | Prossima scadenza con i suoi comandi veri (Chiudi con evidenza; Modifica e Annulla se manuale) | Prima scadenza aperta da oggi |
 
-Le illustrazioni (`apps/web/public/illustrazioni/{scadenze,fatture,crm,approvazioni}.png`, 512×512 su fondo bianco)
-sono decorative (`alt=""`), a misura fissa e ingrandite per compensare il margine bianco; Scadenze, Fatture e CRM
-stanno su schede bianche, Approvazioni sul verde con `mix-blend-mode: multiply`, così il fondo bianco non si vede.
-Il filtro dell'accesso (`proxy.ts`) le lascia passare senza sessione.
+Le illustrazioni (17/11/2026) sono le versioni vettoriali del proprietario in
+`apps/web/public/SVG/{scadenze,fatture,crm,approvazioni}.svg` (512×512), con i colori del tema. Il server legge ogni
+file una volta per processo (`lib/illustrations.ts`, cartella `public/SVG` da `process.cwd()`) e lo analizza con regole
+strette (`lib/illustration-svg.ts`: solo `<svg>` 512×512, `<title>` ignorato, rettangolo bianco di fondo scartato,
+`<path>` con `fill`, `fill-rule` e `d`; qualsiasi altra cosa fa rifiutare il file).
+
+Consegna: i tracciati non stanno nella pagina. La route `app/illustrazioni-tema/[file]/route.ts` genera al build un
+file per illustrazione valida, `/illustrazioni-tema/<nome>.<impronta>.svg`, ricostruito dalle forme analizzate
+(`lib/illustration-asset.ts`): `<svg><g id="art"><path style="fill:var(--ill-<ruolo>)" fill-rule d/>…</g></svg>`, mai il
+testo del file. `Cache-Control: public, max-age=31536000, immutable`; l'impronta (SHA-256 del contenuto, 12 cifre) nel
+nome evita che la cache serva un disegno vecchio. Nomi diversi dai quattro, impronta sbagliata, file mancante o
+rifiutato ⇒ 404 e nessun disegno. Il filtro dell'accesso (`proxy.ts`) lascia passare solo questi quattro nomi senza
+sessione (servono anche a `/anteprima-stile`; non contengono dati). La route non è un'API né logica di dominio: serve
+un'immagine statica dell'interfaccia, come un file di `public/`.
+
+Nella pagina il componente del server `Illustration` (`components/illustration.tsx`) rende solo
+`<svg viewBox="0 0 512 512" aria-hidden="true" focusable="false" class="illustration …"><use href="…#art"/></svg>`
+(circa 200 byte, senza `role` né `<title>`); senza file valido resta l'`<svg>` vuoto delle stesse misure. I colori
+arrivano per ereditarietà: le proprietà personalizzate valgono anche dentro l'albero clonato da `<use>` di un file
+esterno della stessa origine, per questo il file usa `style` e non l'attributo `fill="var(…)"`. Il fondo è trasparente:
+su scheda bianca non cambia nulla, sul riquadro pieno delle approvazioni il verde si vede attraverso come faceva
+`mix-blend-mode: multiply` con il PNG (tolto).
+
+Tabella dei ruoli: colore sorgente → ruolo in `lib/illustration-colors.ts` (ammessa dalla prova dei colori scritti a
+mano perché i colori sono dati di confronto con i file, mai applicati); ruolo → colore del tema in `globals.css`
+(`.illustration`, `.illustration-on-base`):
+
+| Colori nel file | Ruolo | Proprietà | Colore del tema | Perché |
+| --- | --- | --- | --- | --- |
+| `#264827`, `#123518`, `#14361a`, `#16371d` | scuri: contorni e tratti | `--ill-dark` | `--text` (riquadro pieno: `--on-base`) | nel Green `#294922`, quasi uguale |
+| `#9cb50f`, `#a4bb22`, `#abbe33` | medi: pieni | `--ill-mid` | `--base` | il colore principale del tema |
+| `#cee192`, `#e3f0bf`, `#e4f2bd` | chiari: campiture | `--ill-light` | `--tint-strong` | nel Green `#e2eac6`, il più vicino; `--tint` sbiadisce |
+| `#e4d59f` (solo fatture) | crema: mollette di legno | `--ill-cream` | `--amber-bg` | resta un legno caldo, distinto dalla carta |
+| `#ffffff` | rettangolo di fondo | — | scartato | fondo trasparente |
+
+Sul riquadro pieno gli scuri passano a `--on-base`: `--text` su `--base` fa 3,56:1 nel Green ma 2,95:1 nel Blue, sotto
+i 3:1 di un segno grafico; `--on-base` fa 5,43:1 e 4,76:1 ed è già nelle coppie provate. I PNG generati con fal.ai in
+`apps/web/public/illustrazioni/` restano nel repository ma non sono più usati; il filtro dell'accesso li lascia ancora
+passare senza sessione.
 
 ## Grafici
 

@@ -60,8 +60,20 @@ con l'aspetto delle voci, `aria-current` e il numero delle azioni incerte); in u
 scorre con le tre zone insieme. Intestazione con i tre gruppi come schede (Giornata, Anagrafiche e vendite,
 Amministrazione), ricerca dei clienti, campanella, Esci e Nuovo lead; sul telefono la fascia diventa una barra verde in
 basso con le sole voci del gruppo, e le Impostazioni tornano nell'intestazione (l'altra copia è `display: none`, una sola
-per larghezza). Illustrazioni decorative in
-`apps/web/public/illustrazioni/`. La pagina `/anteprima-stile` (solo in sviluppo, dati dimostrativi) serve a
+per larghezza). Illustrazioni decorative vettoriali del proprietario in
+`apps/web/public/SVG/` (scadenze, fatture, crm, approvazioni), lette dal server una volta per processo
+(`lib/illustrations.ts`) e analizzate con regole strette (`lib/illustration-svg.ts`: file con altro che `svg`, `title`,
+rettangolo di fondo e `path` pieni ⇒ rifiutato, illustrazione non resa, avviso senza contenuto). Il disegno si consegna
+come file in cache: la route `app/illustrazioni-tema/[file]/route.ts` (`force-static`, `generateStaticParams`,
+`dynamicParams = false`) genera al build `/illustrazioni-tema/<nome>.<impronta>.svg` ricostruito dalle forme analizzate
+(`lib/illustration-asset.ts`: solo `svg`, `g id="art"`, `path` con `style="fill:var(--ill-<ruolo>)"`), con
+`Cache-Control: public, max-age=31536000, immutable` e l'impronta SHA-256 nel nome; ogni altro nome ⇒ 404; il proxy li
+lascia passare senza sessione. Non è un'API né dominio: serve un'immagine statica dell'interfaccia. La pagina ha solo
+`<svg class="illustration"><use href="…#art"/></svg>` (`components/illustration.tsx`, sotto 1 KB, nessun tracciato) e
+`globals.css` lega i ruoli ai colori del tema (`.illustration`: scuri `--text`, medi `--base`, chiari `--tint-strong`,
+crema `--amber-bg`; `.illustration-on-base`, sul riquadro pieno delle approvazioni, scuri `--on-base`), ereditati
+dentro `<use>`; colore sorgente → ruolo in `lib/illustration-colors.ts`. I PNG di `apps/web/public/illustrazioni/`
+restano ma non sono più usati. La pagina `/anteprima-stile` (solo in sviluppo, dati dimostrativi) serve a
 confrontare lo stile con il riferimento. Anagrafiche e CRM hanno le loro pagine: `/clienti` (elenco con ricerca, filtro e pagine,
 scheda con referenti e trattative, inserimento e modifica), `/fornitori` (con gli agenti di vendita distinti) e
 `/crm` (lead: qualifica, scarto con motivo, conversione; trattative: offerte a versioni, stato dell'offerta secondo
@@ -608,10 +620,10 @@ salvati rimandati invariati); il personalizzato (`components/theme-editor.tsx`, 
 gruppi con nome e uso in parole (`lib/theme-labels.ts`), selettore e campo `#rrggbb` sincronizzati, «Ripristina»,
 «Parti da Green/Blue», anteprima dal vivo solo dentro il riquadro (`components/theme.tsx`) e avvisi di contrasto in
 parole col rapporto misurato; si salva anche con avvisi, dopo una conferma; campi `customColors.<nome>` come il `field`
-dell'API (`lib/theme-forms.ts`); 409 ⇒ pagina ricaricata con `?esito=tema-in-conflitto`. Logo e illustrazioni non
-seguono il tema (detto nella scheda); la spunta delle caselle è ora una maschera SVG colorata con `--on-base`, la
+dell'API (`lib/theme-forms.ts`); 409 ⇒ pagina ricaricata con `?esito=tema-in-conflitto`. Le illustrazioni della Home
+seguono il tema, il logo no (detto nella scheda); la spunta delle caselle è ora una maschera SVG colorata con `--on-base`, la
 freccia dei menu a tendina e le ombre restano col loro colore fisso.
-Prove: 1696 senza database (core 211, governor 88, contratti 120, integrations 106, API 108, worker 45, interfaccia 1018),
+Prove: 1778 senza database (core 211, governor 88, contratti 120, integrations 106, API 108, worker 45, interfaccia 1100),
 871 su PostgreSQL reale (database 278, integrations 98, API 356, worker 139). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
@@ -697,7 +709,8 @@ I nomi dei pacchetti seguono la sezione 8 della baseline.
 Proposte da confermare con il proprietario:
 
 - Governor, approvazioni e ledger restano indipendenti da NestJS, così si provano senza avviare il framework.
-- Next.js non contiene logica di dominio né API proprie.
+- Next.js non contiene logica di dominio né API proprie (la route `illustrazioni-tema` serve un'immagine statica
+  dell'interfaccia, non dati: non è un'eccezione).
 - Ogni tabella porta `organization_id` fin dal primo giorno, in vista del SaaS.
 
 Flusso di un'azione (da realizzare): agente → coda → Tool Gateway → Governor
