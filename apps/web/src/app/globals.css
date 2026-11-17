@@ -981,6 +981,16 @@ body:has(.shell) { background: var(--panel); }
 }
 .home-intro { max-width: 34rem; margin-top: var(--space-4); color: var(--text-2); font-size: 1.0625rem; line-height: 1.55; }
 
+/*
+ * Illustrazioni della Home (components/illustration.tsx): la pagina ha solo <svg class="illustration"><use href="…#art">
+ * verso il file in cache servito da app/illustrazioni-tema. Nel file ogni tracciato è `style="fill:var(--ill-<ruolo>)"`
+ * e le proprietà personalizzate si ereditano dentro l'albero clonato da <use> (anche da un file esterno della stessa
+ * origine): qui, in un punto solo, ogni ruolo prende un colore del tema. Sul riquadro pieno del colore principale gli
+ * scuri passano a --on-base (--text su --base nel Blue fa 2,95:1, sotto 3:1).
+ */
+.illustration { --ill-dark: var(--text); --ill-mid: var(--base); --ill-light: var(--tint-strong); --ill-cream: var(--amber-bg); }
+.illustration-on-base { --ill-dark: var(--on-base); }
+
 /* Riquadri in alto a destra: «Nuovo» tratteggiato e le tre funzioni principali */
 .home-tile {
   position: relative;
@@ -1007,7 +1017,6 @@ a.home-tile:hover { box-shadow: var(--shadow-raised); transform: translateY(-2px
   height: calc(var(--home-tile) * 0.67);
   max-width: 92%;
   transform: translateX(-50%);
-  object-fit: contain;
   pointer-events: none;
 }
 .home-tile-title { position: relative; font-size: var(--text-md); font-weight: 700; line-height: 1.3; }
@@ -1180,8 +1189,11 @@ a.task-title:hover { text-decoration: underline; }
   color: var(--on-base);
   text-align: center;
 }
-/* L'illustrazione ha il fondo bianco: con multiply il bianco prende il verde della scheda e restano i contorni */
-.home-approvals-art { width: 10.5rem; height: 10.5rem; max-width: 100%; margin: -0.5rem 0 -1.25rem; object-fit: contain; mix-blend-mode: multiply; }
+/*
+ * L'illustrazione è vettoriale con il fondo trasparente (components/illustration.tsx): il verde della scheda si vede
+ * attraverso e i tratti scuri prendono --on-base (.illustration-on-base), come i contorni del PNG con multiply.
+ */
+.home-approvals-art { flex: none; width: 10.5rem; height: 10.5rem; max-width: 100%; margin: -0.5rem 0 -1.25rem; }
 .home-approvals-title { font-size: 1.375rem; font-weight: 800; letter-spacing: -0.01em; }
 .home-approvals-text { font-size: var(--text-sm); font-weight: 500; line-height: 1.45; }
 .home-approvals .ui-button { margin-top: var(--space-3); }
@@ -2054,6 +2066,19 @@ a.calv-item-event:hover { text-decoration: underline; }
   .home-grid { --home-tile: 10.3125rem; }
   .home-hero, .home-tiles { grid-column: 1 / -1; grid-row: auto; }
   .home-hero { max-width: none; }
+  /*
+   * Riquadri sotto il saluto (17/11/2026): qui hanno una riga tutta loro, quindi la occupano per intero, quattro colonne
+   * uguali allineate ai bordi delle schede sotto (prima: quadrati di lato fisso spinti a destra, con un vuoto a
+   * sinistra). Non più quadrati: disegno sopra e testo sotto nel flusso, altezza dal contenuto, uguale nella riga (la
+   * griglia allunga le celle); il dato va a capo intero, senza puntini.
+   */
+  .home-tiles { justify-self: stretch; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .home-tile { aspect-ratio: auto; justify-content: flex-start; padding: var(--space-3) var(--space-3) var(--space-4); }
+  .home-tile-art { position: static; align-self: center; flex: none; width: 5rem; height: 5rem; max-width: 100%; margin-bottom: var(--space-2); transform: none; }
+  .home-tile-title, .home-tile-text { overflow-wrap: anywhere; }
+  .home-tile-text { display: block; overflow: visible; -webkit-line-clamp: unset; line-clamp: none; }
+  .home-new { aspect-ratio: auto; }
+  .home-new-face { min-height: 2.75rem; }
   .home-watch, .home-crm, .home-week, .home-tasks, .home-approvals, .home-side { grid-column: auto; }
   .home-tasks { grid-column: 1 / -1; }
   .watch-item:first-child { margin-left: -1rem; }
@@ -2124,9 +2149,15 @@ a.calv-item-event:hover { text-decoration: underline; }
 
   .home-grid { grid-template-columns: minmax(0, 1fr); }
   .home-grid > * { grid-column: 1 / -1; }
-  .home-grid { --home-tile: 9.3125rem; --home-tile-gap: calc(var(--space-3) * 0.75); }
-  .home-tiles { grid-template-columns: repeat(2, var(--home-tile)); }
-  .home-new-menu { min-width: min(15rem, 80vw); }
+  .home-grid { --home-tile-gap: var(--space-3); }
+  /* Due per riga a tutta larghezza; il disegno resta di 5rem anche qui (tra 4,5 e 5,5rem: né minuscolo né dominante) */
+  .home-tiles { justify-self: stretch; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /*
+   * «Nuovo» è sempre nella colonna di sinistra: il menu parte dal suo bordo sinistro (il margine del contenuto) e non
+   * supera la larghezza dello schermo meno i due margini laterali di .shell-main, quindi non esce da nessun lato.
+   */
+  .home-new-menu { min-width: min(15rem, calc(100vw - 2 * var(--space-4))); max-width: calc(100vw - 2 * var(--space-4)); }
+  .home-new-menu a { min-height: 2.75rem; }
   .watch-item:first-child { margin-left: 0; margin-right: 0; }
   .task-row { grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-2) var(--space-3); padding: var(--space-3); }
   .task-row .task-col { display: none; }

@@ -23,6 +23,7 @@ import {
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { DeadlineStatePill, kindIcon } from '../components/deadlines';
+import { Illustration } from '../components/illustration';
 import { BellIcon, ChartIcon, ClockIcon, CommissionIcon, DeadlineIcon, MailIcon, PlusIcon, ShieldIcon, StampIcon, TaxIcon, CalendarIcon } from '../components/icons';
 import { WeekStrip } from '../components/week-strip';
 import { buttonClass, EmptyState, Pill, Ring } from '../components/ui';
@@ -86,10 +87,6 @@ function HeadLink({ href, children }: { href: string; children: ReactNode }) {
   );
 }
 
-/** Illustrazione decorativa (testo alternativo vuoto) a dimensioni fissate: se il file manca il riquadro resta ordinato. */
-function Art({ name, className }: { name: 'scadenze' | 'fatture' | 'crm' | 'approvazioni'; className: string }) {
-  return <img src={`/illustrazioni/${name}.png`} alt="" width={512} height={512} className={className} decoding="async" />;
-}
 
 // ——— Riquadri in alto a destra ———
 
@@ -133,7 +130,7 @@ function NewTile() {
 function FeatureTile({ href, art, title, text }: { href: string; art: 'scadenze' | 'fatture' | 'crm'; title: string; text: string }) {
   return (
     <Link href={href} className="home-tile">
-      <Art name={art} className="home-tile-art" />
+      <Illustration name={art} className="home-tile-art" />
       <span className="home-tile-title">{title}</span>
       <span className="home-tile-text">{text}</span>
     </Link>
@@ -600,7 +597,7 @@ export async function ApprovalsCard({ className }: { className: string }) {
   else text = 'Nessuna richiesta di consenso in attesa: le azioni L2 aspettano qui la tua decisione.';
   return (
     <section className={className} aria-labelledby="home-approvazioni">
-      <Art name="approvazioni" className="home-approvals-art" />
+      <Illustration name="approvazioni" className="home-approvals-art" tone="on-base" />
       <h2 className="home-approvals-title" id="home-approvazioni">
         Approvazioni
       </h2>

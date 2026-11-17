@@ -151,9 +151,9 @@ export const CONTRAST_KIND: Readonly<Record<ContrastCheck['kind'], string>> = {
   graphic: 'segno o bordo',
 };
 
-/** Nota fissa sulle immagini, che non seguono il tema. */
+/** Nota fissa sulle immagini: le illustrazioni della Home seguono il tema (17/11/2026), il logo no. */
 export const IMAGES_NOTE =
-  'Il logo e le illustrazioni sono immagini con i loro colori: restano uguali con ogni tema.';
+  'Le illustrazioni della Home prendono i colori del tema; il logo è un’immagine con i suoi colori e resta uguale con ogni tema.';
 
 /** Esiti mostrati dopo il ricaricamento della pagina (`?esito=`): solo questi valori. */
 export const THEME_OUTCOMES = {
