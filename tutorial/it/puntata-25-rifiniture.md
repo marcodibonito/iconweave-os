@@ -101,6 +101,66 @@ Vincoli: solo stile, e il componente solo se serve; nessun colore nuovo; aggiorn
 Verifica: typecheck, build e prove. Riferisci l'esito reale.
 ```
 
+### Prompt 4 — Il pixel in più a 320 px
+
+Origine: difetto segnalato dall'assistente dopo la prova dei riquadri («uno sbordo di un pixel») e richiesta del
+proprietario del 17/11/2026 ("Sì, cercalo e correggilo"). La causa l'ha cercata l'assistente nel browser prima di
+scrivere il prompt. Aggiunto dopo la scrittura della puntata: non è nella scaletta. Eseguito da un agente con il
+modello Opus 5.5.
+
+```text
+A 320 px di larghezza la pagina è larga 321 px e si può trascinare di lato. Trova la causa e correggila.
+
+Che cosa ho misurato sulla pagina di anteprima: a sbordare sono i moduli. Il riquadro dei campi, la griglia del
+modulo e tutti i campi dentro partono a 29 px dal bordo e arrivano a 321, cioè sono larghi 292 px in uno spazio di
+262. A 340 px il difetto non c'è: è una larghezza minima che su schermi stretti non entra.
+
+Cosa fare:
+1. Trova quale regola impone quella larghezza minima (la griglia dei campi, il riquadro del gruppo, o entrambi) e
+   falla cedere quando lo spazio è minore: i campi si restringono con la scheda, mai oltre.
+2. Vale per tutti i moduli dell'interfaccia, non solo per l'anteprima: cerca le altre griglie con una larghezza
+   minima fissa e applica lo stesso criterio.
+3. Sopra la larghezza in cui il minimo già entrava non cambia nulla.
+4. Una prova impedisce che una griglia torni ad avere un minimo fisso che non cede.
+
+Vincoli: solo stile e prove.
+
+Verifica: typecheck, build e prove. Riferisci l'esito reale e le regole cambiate.
+```
+
+### Prompt 5 — Anche l'accesso segue il tema e ha il logo nuovo
+
+Origine: richiesta del proprietario del 17/11/2026 ("Anche il login deve rispettare il tema ed il nuovo logo"). Il
+modo di ricordare il tema prima dell'accesso lo ha scelto l'assistente. Aggiunto dopo la scrittura della puntata: non
+è nella scaletta. Eseguito da un agente con il modello Opus 5.5.
+
+```text
+La pagina di accesso oggi è sempre verde e ha un logo provvisorio fatto di puntini. Deve seguire il tema e usare il
+logo vero.
+
+Il problema: il tema è una preferenza dell'utente, salvata nel database. Sulla pagina di accesso l'utente non c'è
+ancora, quindi il server non sa quale tema usare.
+
+Decisione: il browser ricorda l'ultimo tema usato in un cookie. Non è un segreto e non identifica nessuno: contiene
+solo il nome del tema e, per il personalizzato, i colori. Si scrive quando l'accesso riesce e quando il tema viene
+salvato; l'uscita non lo cancella. La pagina di accesso lo legge e lo applica. Senza cookie, verde.
+
+Cosa fare:
+1. Il cookie è un dato che arriva dal browser: prima di usarlo passa lo stesso controllo dei colori che vale per il
+   database. Un nome di tema sconosciuto, un colore che non è `#rrggbb`, un cookie troppo lungo o rovinato ⇒ verde,
+   senza errori.
+2. La pagina di accesso, in tutti e due i passi, arriva dal server già con i colori giusti, senza lampo.
+3. Il logo provvisorio lascia il posto al logo vettoriale. Il logo è bianco: sulla scheda chiara non si vedrebbe,
+   quindi sta su un riquadro del colore principale, con il contrasto misurato per Green e Blue.
+4. Lo sfondo della pagina di accesso ha un colore suo, già tra quelli del tema: controlla che nel Blue sia blu.
+5. La scheda Tema spiega in una riga che la pagina di accesso usa l'ultimo tema scelto su quel browser.
+
+Vincoli: nessuna modifica all'API né al database; nessuna libreria; nessun dato dell'utente nel cookie.
+
+Verifica: typecheck, build e prove, comprese quelle con cookie ostili. Riferisci l'esito reale e ciò che non hai
+potuto provare.
+```
+
 ## Scaletta
 
 | Tempo | Cosa mostrare | Punto da dire |

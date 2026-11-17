@@ -625,7 +625,7 @@ parole col rapporto misurato; si salva anche con avvisi, dopo una conferma; camp
 dell'API (`lib/theme-forms.ts`); 409 ⇒ pagina ricaricata con `?esito=tema-in-conflitto`. Le illustrazioni della Home
 seguono il tema, il logo no (detto nella scheda); la spunta delle caselle è ora una maschera SVG colorata con `--on-base`, la
 freccia dei menu a tendina e le ombre restano col loro colore fisso.
-Prove: 1781 senza database (core 211, governor 88, contratti 120, integrations 106, API 108, worker 45, interfaccia 1103),
+Prove: 1787 senza database (core 211, governor 88, contratti 120, integrations 106, API 108, worker 45, interfaccia 1109),
 871 su PostgreSQL reale (database 278, integrations 98, API 356, worker 139). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di

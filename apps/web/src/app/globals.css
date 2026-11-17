@@ -637,8 +637,12 @@ a.ui-segment { text-decoration: none; }
 .ui-version-amount { font-size: 1.375rem; font-weight: 700; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
 .ui-version .ui-item-detail { margin-top: var(--space-1); }
 
-/* Moduli */
-.ui-form { display: grid; gap: var(--space-5); }
+/*
+ * Moduli. La colonna del modulo è dichiarata minmax(0, 1fr): con la colonna implicita (auto) prendeva la larghezza
+ * minima del contenuto più largo, cioè un pulsante con l'etichetta che non va a capo, e a 320 px superava il modulo
+ * (pagina larga 321 px, 17/11/2026).
+ */
+.ui-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-5); }
 .ui-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); }
 .ui-field-wide { grid-column: 1 / -1; }
 .ui-fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
@@ -672,7 +676,22 @@ a.ui-segment { text-decoration: none; }
 .ui-choice:has(input:checked) { background: var(--tint-strong); }
 .ui-choice:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 0.1875rem; }
 .ui-form-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); padding-top: var(--space-2); }
+/*
+ * Pulsanti nelle file di comandi (moduli, finestre di conferma, righe di pulsanti): la fila va a capo tra un pulsante e
+ * l'altro e un pulsante da solo non supera mai la fila. L'etichetta va a capo solo quando il pulsante, già da solo sulla
+ * sua riga, non ci sta per intero: con flex-wrap un pulsante passa alla riga dopo prima di stringersi, quindi a
+ * larghezza normale nulla cambia. Interlinea e spazio verticale servono alle sole etichette su due righe: su una riga
+ * l'altezza resta quella minima e il testo resta centrato.
+ */
+:is(.ui-form-actions, .ui-dialog-actions, .ui-button-row) > .ui-button {
+  max-width: 100%;
+  padding-block: var(--space-2);
+  line-height: 1.25;
+  text-align: center;
+  white-space: normal;
+}
 .ui-form-error {
+  overflow-wrap: anywhere;
   padding: var(--space-3) var(--space-4);
   border-radius: var(--radius-md);
   background: var(--danger-bg);

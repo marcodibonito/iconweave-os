@@ -99,6 +99,65 @@ Constraints: style only, and the component only if needed; no new colour; update
 Verification: typecheck, build and tests. Report the real outcome.
 ```
 
+### Prompt 4 — The extra pixel at 320 px
+
+Origin: defect reported by the assistant after testing the tiles ("a one-pixel overflow") and owner's request of
+17/11/2026 ("Yes, find it and fix it"). The assistant looked for the cause in the browser before writing the prompt.
+Added after the episode was written: it is not in the outline. Run by an agent on the Opus 5.5 model.
+
+```text
+At 320 px wide the page is 321 px wide and can be dragged sideways. Find the cause and fix it.
+
+What I measured on the preview page: the forms are what overflows. The fieldset, the form grid and every field
+inside start 29 px from the edge and reach 321, so they are 292 px wide in a 262 px space. At 340 px the defect is
+gone: it is a minimum width that does not fit on narrow screens.
+
+What to do:
+1. Find which rule imposes that minimum width (the field grid, the group box, or both) and make it yield when there
+   is less room: fields shrink with the card, never beyond it.
+2. It applies to every form in the interface, not just the preview: look for other grids with a fixed minimum width
+   and apply the same criterion.
+3. Above the width where the minimum already fitted nothing changes.
+4. A test prevents a grid from going back to a fixed minimum that does not yield.
+
+Constraints: style and tests only.
+
+Verification: typecheck, build and tests. Report the real outcome and the rules changed.
+```
+
+### Prompt 5 — Sign-in follows the theme and gets the new logo too
+
+Origin: owner's request of 17/11/2026 ("The login must respect the theme and the new logo too"). The assistant chose
+how to remember the theme before sign-in. Added after the episode was written: it is not in the outline. Run by an
+agent on the Opus 5.5 model.
+
+```text
+The sign-in page is always green today and has a placeholder logo made of dots. It must follow the theme and use the
+real logo.
+
+The problem: the theme is a user preference, saved in the database. On the sign-in page there is no user yet, so the
+server does not know which theme to use.
+
+Decision: the browser remembers the last theme used in a cookie. It is not a secret and identifies no one: it holds
+only the theme name and, for custom, the colours. It is written when sign-in succeeds and when the theme is saved;
+signing out does not delete it. The sign-in page reads it and applies it. With no cookie, green.
+
+What to do:
+1. The cookie is data coming from the browser: before use it goes through the same colour check that applies to the
+   database. An unknown theme name, a colour that is not `#rrggbb`, a cookie that is too long or broken ⇒ green, with
+   no errors.
+2. The sign-in page, in both steps, arrives from the server already with the right colours, with no flash.
+3. The placeholder logo gives way to the vector logo. The logo is white: on the light card it would not show, so it
+   sits on a box in the main colour, with contrast measured for Green and Blue.
+4. The sign-in page background has its own colour, already among the theme's: check that in Blue it is blue.
+5. The Theme tab explains in one line that the sign-in page uses the last theme chosen on that browser.
+
+Constraints: no change to the API or the database; no library; no user data in the cookie.
+
+Verification: typecheck, build and tests, including those with hostile cookies. Report the real outcome and what you
+could not try.
+```
+
 ## Outline
 
 | Time | What to show | Point to make |

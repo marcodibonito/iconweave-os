@@ -233,6 +233,11 @@ segno su scheda 5,64. Prima era il blu del verde e somigliava alle etichette d'a
   nome e lo stesso conteggio. Ciò che non si vede è nascosto con `display: none`, quindi a ogni larghezza i lettori di
   schermo trovano un solo collegamento alle Impostazioni. L'intestazione va a capo (schede, comandi, ricerca), le
   tabelle diventano schede impilate, bersagli tattili di almeno 40px, nessuno scorrimento orizzontale a 375px.
+  Moduli fino a 320px (17/11/2026): la colonna del modulo è `minmax(0, 1fr)`; nelle file di comandi (`ui-form-actions`,
+  finestre di conferma, `ui-button-row`) i pulsanti vanno a capo tra loro e un pulsante non supera la fila: l'etichetta
+  va a capo solo se non ci sta nemmeno da sola su una riga, quindi a larghezza normale non cambia nulla. Le griglie
+  automatiche scrivono il minimo come `min(100%, X)`, salvo i minimi che entrano comunque nella scheda a 320px
+  (elenco motivato in `app/narrow-layout-style.test.ts`).
 - **Tabella delle fatture** (`components/invoice-table.tsx`, elenco `/fatture` e schede di clienti e fornitori): la
   forma a schede dipende dalla larghezza del suo riquadro (contenitore `inv-table`, container query), non della
   finestra: sotto 63.5rem (circa 864px con il carattere di base di 13,6px) diventa a schede come sul telefono, con le
