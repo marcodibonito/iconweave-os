@@ -2,13 +2,11 @@
 
 Planned length: about 10 minutes.
 
-Status: being written. For now it holds the first prompt; the final goal, outline and full script come with the other
-prompts of the episode.
-
 ## Goal
 
 By the end of the episode the points left open by the two previous episodes are closed: the logo is a vector image, in
-the Blue theme the information labels stand out, and the five doubtful icons have a chosen icon.
+the Blue theme the information labels stand out, the five doubtful icons have a chosen icon, the Home illustrations
+follow the theme, and the four tiles at the top of Home look right on the phone too.
 
 ## Optimized prompts
 
@@ -100,3 +98,88 @@ Constraints: style only, and the component only if needed; no new colour; update
 
 Verification: typecheck, build and tests. Report the real outcome.
 ```
+
+## Outline
+
+| Time | What to show | Point to make |
+| --- | --- | --- |
+| 0:00–0:40 | Title, the list of open points at the end of episode 24 | A list of open things is a work list |
+| 0:40–2:10 | Prompt 1: the vector logo, the uppercase folder, the content test | An image is a file to read before using it too |
+| 2:10–3:20 | The violet labels in Blue, the five icons | Where the request does not say, the assistant chooses and declares it |
+| 3:20–5:00 | Prompt 2: the four vector drawings, the colour table | An external file cannot see the page's colours |
+| 5:00–6:40 | The first version: a 1.4 MB page; the work sent back | The tests were green: a measurement gave the weight |
+| 6:40–7:40 | The second version: cached files, 201 KB, colours changing | The drawing downloads once, the colour comes from the theme |
+| 7:40–9:00 | Prompt 3: the tiles at 375 px, before and after; the fix extended to tablets | First measure the defect, then write the prompt |
+| 9:00–10:00 | What was not tested, what stays | Write down which browser you looked with |
+
+## Full script
+
+**Opening (0:00–0:40)**
+
+Hi, welcome back. The last two episodes ended with a list of open things: the blurry logo, two blues that blend,
+five icons picked as "the closest one", illustrations that stay green under the blue theme. Today we close it, and
+in the middle there is a delivery I had redone.
+
+**The logo (0:40–2:10)**
+
+I drop the vector logo in a folder and say so in one line. Before using it, the assistant opens it and reads it:
+only paths and three colours, no script. Then it has a test check it, so the same holds for the next file.
+
+And it notices something I cannot see on my Mac: I named the folder in uppercase. On the Mac upper and lower case
+are the same; on the server they are not. The address uses the exact spelling, and a test compares it with the real
+names on disk.
+
+**The violet and the icons (2:10–3:20)**
+
+Two requests I had written in a hurry: change the colour of the labels, replace the icons. With which colour? With
+which icons? I had not said. The assistant chooses: a violet, far from the theme's blue and from the colours of the
+other statuses, and five icons whose names it checked in the package. It tells me plainly: I chose this, it changes
+in a minute.
+
+**The drawings and the theme (3:20–5:00)**
+
+Then the illustrations. I redid them as vectors on purpose, so they change colour with the theme. There is a
+technical fact to understand here: an image loaded as a file cannot see the page's colours. To colour it from the
+theme, the drawing has to be related to the page.
+
+The prompt asks for an explicit table: the dark green becomes the text colour, the mid green the main colour, the
+light green the tint. A colour that is not in the table makes a test fail. And the files, even though they are mine,
+are data: they get checked before being written.
+
+**A megabyte and a half (5:00–6:40)**
+
+The agent delivers. Green tests, and in the browser the drawings have the right colours. It could have ended here.
+
+The assistant measures the real page: one megabyte and four hundred kilobytes, every time Home opens. The paths were
+written inside the page, twice, and the browser could not cache them. With the old images it was under five hundred
+kilobytes, downloaded once.
+
+No test said so. The work goes back with the number.
+
+**Cached (6:40–7:40)**
+
+Second version. The four drawings become files generated at build time, with a fingerprint in the name and a long
+cache. The page holds only a reference two hundred characters long. The colour still comes from the theme, because
+the variables are inherited inside that reference.
+
+The page drops to two hundred kilobytes. I change three variables by hand to the blue values, and the drawings turn
+blue.
+
+**The phone (7:40–9:00)**
+
+Last request: on the phone the four tiles at the top are laid out badly. Before writing the prompt the assistant
+opens the browser at three hundred and seventy-five pixels and measures. Grid pushed to the right, a third of the
+screen empty, the title under the drawing, the text cut with an ellipsis.
+
+The prompt contains those measurements. The agent fixes it, and finds the same defect was there up to tablet width:
+it fixes that and declares it. Afterwards each tile goes from one hundred and twenty-seven to one hundred and
+sixty-nine pixels, and the text reads in full.
+
+**Closing (9:00–10:00)**
+
+What was not tested, because it has to be said. We saw the drawings in one browser only: on Safari and Firefox the
+mechanism should hold, but nobody looked. And everything was seen on the preview page, not on Home after signing in.
+
+The repository still holds images no page uses any more. And there is an old instructions file I asked to add and,
+ten minutes later, to remove: the assistant had pointed out that it described a program that no longer exists. See
+you next time.

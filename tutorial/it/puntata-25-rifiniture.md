@@ -2,13 +2,11 @@
 
 Durata prevista: circa 10 minuti.
 
-Stato: in scrittura. Per ora contiene il primo prompt; obiettivo definitivo, scaletta e testo completo arrivano con gli
-altri prompt della puntata.
-
 ## Obiettivo
 
 Alla fine della puntata i punti lasciati aperti dalle due puntate precedenti sono chiusi: il logo è vettoriale, nel
-tema Blue le etichette di informazione si distinguono, e le cinque icone dubbie hanno un'icona scelta.
+tema Blue le etichette di informazione si distinguono, le cinque icone dubbie hanno un'icona scelta, le illustrazioni
+della Home seguono il tema e i quattro riquadri in cima alla Home stanno bene anche sul telefono.
 
 ## Prompt ottimizzati
 
@@ -102,3 +100,86 @@ Vincoli: solo stile, e il componente solo se serve; nessun colore nuovo; aggiorn
 
 Verifica: typecheck, build e prove. Riferisci l'esito reale.
 ```
+
+## Scaletta
+
+| Tempo | Cosa mostrare | Punto da dire |
+| --- | --- | --- |
+| 0:00–0:40 | Titolo, l'elenco dei punti aperti a fine puntata 24 | Un elenco di cose aperte è un elenco di lavoro |
+| 0:40–2:10 | Prompt 1: il logo vettoriale, la cartella in maiuscolo, la prova sul contenuto | Anche un'immagine è un file da leggere prima di usarlo |
+| 2:10–3:20 | Il viola delle etichette nel Blue, le cinque icone | Dove la richiesta non dice, l'assistente sceglie e lo dichiara |
+| 3:20–5:00 | Prompt 2: i quattro disegni vettoriali, la tabella dei colori | Un file esterno non vede i colori della pagina |
+| 5:00–6:40 | La prima versione: 1,4 MB di pagina; il lavoro rimandato indietro | Le prove erano verdi: il peso l'ha detto una misura |
+| 6:40–7:40 | La seconda versione: file in cache, 201 KB, i colori che cambiano | Il disegno si scarica una volta, il colore arriva dal tema |
+| 7:40–9:00 | Prompt 3: i riquadri a 375 px, prima e dopo; la correzione estesa al tablet | Prima si misura il difetto, poi si scrive il prompt |
+| 9:00–10:00 | Cosa non è stato provato, cosa resta | Si scrive con quale browser si è guardato |
+
+## Testo completo
+
+**Apertura (0:00–0:40)**
+
+Ciao, bentornato. Le ultime due puntate si sono chiuse con un elenco di cose aperte: il logo sgranato, due blu che si
+confondono, cinque icone scelte «alla più vicina», le illustrazioni che restano verdi con il tema blu. Oggi lo
+chiudiamo, e in mezzo c'è una consegna che ho fatto rifare.
+
+**Il logo (0:40–2:10)**
+
+Metto il logo vettoriale in una cartella e lo dico in una riga. L'assistente, prima di usarlo, lo apre e lo legge:
+solo tracciati e tre colori, nessuno script. Poi lo fa controllare a una prova, così vale anche per il prossimo file.
+
+E nota una cosa che sul mio Mac non si vede: la cartella l'ho chiamata in maiuscolo. Sul Mac maiuscole e minuscole
+sono uguali; sul server no. L'indirizzo usa la grafia esatta, e una prova la confronta con i nomi veri su disco.
+
+**Il viola e le icone (2:10–3:20)**
+
+Due richieste le avevo scritte in fretta: cambia il colore delle etichette, sostituisci le icone. Con quale colore?
+Con quali icone? Non l'avevo detto. L'assistente sceglie: un viola, lontano dal blu del tema e dai colori degli altri
+stati, e cinque icone con il nome verificato nel pacchetto. Me lo dice chiaramente: questo l'ho scelto io, si cambia
+in un minuto.
+
+**I disegni e il tema (3:20–5:00)**
+
+Poi le illustrazioni. Le ho rifatte in vettoriale apposta, perché cambino colore con il tema. Qui c'è un fatto
+tecnico da capire: un'immagine caricata come file non vede i colori della pagina. Per colorarla dal tema, il disegno
+deve entrare in rapporto con la pagina.
+
+Il prompt chiede una tabella esplicita: il verde scuro diventa il colore dei testi, il verde medio il colore
+principale, il verde chiaro la tinta. Un colore che non è in tabella fa fallire una prova. E i file, anche se sono
+miei, sono dati: si controllano prima di scriverli.
+
+**Un megabyte e mezzo (5:00–6:40)**
+
+L'agente consegna. Prove verdi, e nel browser i disegni hanno i colori giusti. Poteva finire qui.
+
+L'assistente misura la pagina vera: un megabyte e quattrocento kilobyte, a ogni apertura della Home. I tracciati
+erano scritti dentro la pagina, due volte, e il browser non poteva tenerli in cache. Con le vecchie immagini erano
+meno di cinquecento kilobyte, scaricati una volta sola.
+
+Nessuna prova lo diceva. Il lavoro torna indietro con il numero.
+
+**In cache (6:40–7:40)**
+
+Seconda versione. I quattro disegni diventano file generati alla compilazione, con un'impronta nel nome e una cache
+lunga. La pagina contiene solo un riferimento di duecento caratteri. Il colore arriva lo stesso dal tema, perché le
+variabili si ereditano dentro quel riferimento.
+
+La pagina scende a duecento kilobyte. Cambio a mano tre variabili con i valori del blu, e i disegni diventano blu.
+
+**Il telefono (7:40–9:00)**
+
+Ultima richiesta: sul telefono i quattro riquadri in alto sono messi male. Prima di scrivere il prompt l'assistente
+apre il browser a trecentosettantacinque pixel e misura. Griglia spinta a destra, un terzo dello schermo vuoto, il
+titolo sotto il disegno, il testo tagliato con i puntini.
+
+Il prompt contiene quelle misure. L'agente corregge, e trova che lo stesso difetto c'era fino al tablet: lo sistema
+e lo dichiara. Dopo, ogni riquadro passa da centoventisette a centosessantanove pixel, e il testo si legge intero.
+
+**Chiusura (9:00–10:00)**
+
+Cosa non è stato provato, perché va detto. I disegni li abbiamo visti in un solo browser: su Safari e Firefox il
+meccanismo dovrebbe reggere, ma nessuno l'ha guardato. E tutto è stato visto sulla pagina di anteprima, non sulla
+Home dopo l'accesso.
+
+Nel repository restano immagini che nessuna pagina usa più. E c'è un file di istruzioni vecchio che ho chiesto di
+aggiungere e, dieci minuti dopo, di togliere: l'assistente mi aveva fatto notare che raccontava un programma che non
+esiste più. Ci vediamo alla prossima.
