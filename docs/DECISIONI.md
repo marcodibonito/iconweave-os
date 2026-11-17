@@ -644,13 +644,24 @@ stato «da riconfigurare» fino al riavvio del worker; dopo la prima configurazi
 di quel tipo; la composizione del cruscotto è passata in `packages/database` perché il worker possa contare i segnali
 del riepilogo.
 
-Limiti: mai provato sul bot vero; una sola conversazione per installazione (per più aziende ne servirà una per
+Limiti: alla consegna mai provato sul bot vero (vedi sotto la prima prova); una sola conversazione per installazione (per più aziende ne servirà una per
 azienda); nessuna verifica presso Telegram; il link funziona solo dove l'indirizzo configurato è raggiungibile, quindi
 con l'interfaccia in locale non dal telefono; la prova di collegamento è accettata dall'API anche senza permesso (resta
 ferma) ed è la pagina a spegnere il comando; non visti nel browser gli avvisi dopo 24 ore, di arresto di emergenza e
 di errore dei collegamenti. Durante il lavoro un agente ha fatto leggere il `.env` a due script di controllo senza
 stamparne il contenuto, oltre il permesso dato: nessun segreto mostrato, comportamento vietato in modo esplicito nei
 brief successivi.
+
+### Prima prova sul bot vero (16–17 novembre 2026)
+
+Il proprietario ha creato il bot, eseguito `pnpm telegram:setup` (riuscito al secondo tentativo: al primo il testo
+incollato non aveva la forma di un token e il comando non ha scritto nulla), concesso a `notifier` la capability L0
+`telegram.notification.send` sulla risorsa `telegram:proprietario` (versione 13 della policy) e impostato
+`PUBLIC_WEB_URL`. Esito: la notifica di prova del 16/11 e il riepilogo del mattino del 17/11 risultano inviati e il
+proprietario conferma che sono arrivati corretti. Il riepilogo del 17/11 è partito prima che il worker conoscesse
+l'indirizzo, quindi senza link. Non ancora osservati sul vero: gli avvisi di consenso in attesa, di azione incerta
+(anche dopo 24 ore), di errore dei collegamenti e di arresto di emergenza, il silenzio notturno, un limite di
+frequenza e un invio dall'esito incerto.
 
 ## Fascia laterale, icone e tema dell'interfaccia (16 novembre 2026)
 
