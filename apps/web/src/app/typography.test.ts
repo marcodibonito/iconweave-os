@@ -238,8 +238,8 @@ describe('contenitori adattati alla soglia di 13 px (globals.css)', () => {
     expect(bodyOf(css, '.nav-badge')).toMatch(/padding: 0 0\.25rem;/);
   });
 
-  it('riquadri quadrati della Home: margini laterali di 0.375rem, il dato del CRM sta in due righe', () => {
-    expect(bodyOf(css, '.home-tile')).toMatch(/padding: var\(--space-3\) 0\.375rem calc\(var\(--space-5\) \* 0\.75\);/);
+  it('riquadri in alto della Home: margini laterali di 0.375rem alla larghezza minima, il dato del CRM sta in due righe', () => {
+    expect(bodyOf(css, '.home-tile')).toContain('padding: var(--space-3) clamp(0.375rem, calc(50% - 5rem), var(--space-3)) calc(var(--space-5) * 0.75);');
   });
 
   it('anelli: il titolo chiede 4.875rem accanto all’anello, altrimenti va sotto', () => {

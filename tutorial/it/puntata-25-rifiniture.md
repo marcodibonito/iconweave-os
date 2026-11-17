@@ -290,6 +290,29 @@ Cosa fare:
 Verifica: typecheck, build e prove. Riferisci l'esito reale e gli adattamenti.
 ```
 
+### Prompt 11 — I quattro riquadri della Home più larghi
+
+Origine: richiesta del proprietario del 17/11/2026 ("i blocchi in alto a destra in giornata falli più larghi"). Il modo
+di allargarli, cioè occupare lo spazio vuoto accanto al saluto senza cambiare l'altezza, lo ha scelto l'assistente.
+Aggiunto dopo la scrittura della puntata: non è nella scaletta. Eseguito da un agente con il modello Opus 5.5.
+
+```text
+Allarga i quattro riquadri in alto a destra della Home (Nuovo, Scadenze, Fatture, CRM) sugli schermi larghi.
+
+Contesto: da 1280 px in su i riquadri sono quadrati di lato fisso, spinti a destra; il saluto sta a sinistra e tra i
+due resta uno spazio vuoto (circa 180 px a 1440 px). Sotto i 1280 px hanno già una riga loro a tutta larghezza.
+
+Cosa fare:
+1. Da 1280 px in su i riquadri occupano lo spazio a destra del saluto: il saluto tiene la larghezza del suo testo, i
+   quattro riquadri si dividono il resto in parti uguali, mai più stretti di oggi. L'altezza resta quella di oggi:
+   diventano rettangoli più larghi che alti.
+2. Il disegno resta centrato e della misura di oggi; il testo usa la larghezza in più (meno troncamenti).
+3. Sotto i 1280 px non cambia nulla.
+4. Aggiorna le prove dello stile dei riquadri e la descrizione nel documento dello stile.
+
+Verifica: typecheck, build e prove; misure a 1280, 1440 e 1920 px. Riferisci l'esito reale.
+```
+
 ## Scaletta
 
 | Tempo | Cosa mostrare | Punto da dire |

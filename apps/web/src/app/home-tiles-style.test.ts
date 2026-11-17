@@ -2,8 +2,9 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
-// Riquadri in cima alla Home (Nuovo, Scadenze, Fatture, CRM), 17/11/2026: sotto 1280px hanno una riga loro e la
-// occupano per intero; sul telefono due colonne uguali, mai quadrati di lato fisso spinti a destra.
+// Riquadri in cima alla Home (Nuovo, Scadenze, Fatture, CRM), 17/11/2026: da 1280px stanno a destra del saluto e si
+// dividono lo spazio che lui lascia (rettangoli alti 10.625rem, mai più stretti); sotto 1280px hanno una riga loro e la
+// occupano per intero; sul telefono due colonne uguali.
 const css = readFileSync(fileURLToPath(new URL('./globals.css', import.meta.url)), 'utf8');
 
 /** Corpo della media query che contiene `marker` (la prima con quell'intestazione che lo contiene). */
@@ -37,11 +38,33 @@ describe('riquadri in cima alla Home', () => {
   const medium = mediaBlock('@media (max-width: 1279px)', '.home-tiles');
   const phone = mediaBlock('@media (max-width: 759px)', '.home-tiles');
 
-  it('a larghezza piena restano quadrati di lato fisso in alto a destra, accanto al saluto', () => {
+  it('da 1280px: il saluto tiene la sua larghezza, i riquadri si dividono il resto della riga, mai sotto il lato di oggi', () => {
+    const grid = rule(css, '.home-grid');
+    expect(grid).toContain('--home-tile: 10.625rem;');
+    expect(grid).toContain('--home-hero-width: 34rem;');
+    expect(grid).toContain('--home-tiles-min: calc(4 * var(--home-tile) + 3 * var(--home-tile-gap));');
+    // il saluto: al più la sua frase (34rem), e mai meno dello spazio che i riquadri minimi gli lasciano
+    expect(rule(css, '.home-hero')).toContain('max-width: min(var(--home-hero-width), calc(100% - var(--home-tiles-min) - var(--gap)));');
+    expect(rule(css, '.home-intro')).toContain('max-width: var(--home-hero-width);');
     const base = rule(css, '.home-tiles');
     expect(base).toContain('justify-self: end');
-    expect(base).toContain('grid-template-columns: repeat(4, var(--home-tile))');
-    expect(rule(css, '.home-tile')).toContain('aspect-ratio: 1 / 1');
+    expect(base).toContain('width: max(var(--home-tiles-min), calc(100% - var(--home-hero-width) - var(--gap)));');
+    expect(base).toContain('grid-template-columns: repeat(4, minmax(var(--home-tile), 1fr))');
+  });
+
+  it('da 1280px: rettangoli alti come oggi, disegno della misura di oggi, «Nuovo» uguale agli altri', () => {
+    const tile = rule(css, '.home-tile');
+    expect(tile).toContain('height: var(--home-tile);');
+    expect(tile).not.toContain('aspect-ratio');
+    // margini laterali: 0.375rem alla larghezza minima (il dato del CRM in due righe), fino a 0.75rem quando c'è spazio
+    expect(tile).toContain('padding: var(--space-3) clamp(0.375rem, calc(50% - 5rem), var(--space-3)) calc(var(--space-5) * 0.75);');
+    const art = rule(css, '.home-tile-art');
+    expect(art).toContain('width: calc(var(--home-tile) * 0.67);');
+    expect(art).toContain('height: calc(var(--home-tile) * 0.67);');
+    expect(art).toContain('left: 50%;');
+    const fresh = rule(css, '.home-new');
+    expect(fresh).toContain('height: var(--home-tile);');
+    expect(fresh).not.toContain('aspect-ratio');
   });
 
   it('sotto 1280px: quattro colonne uguali a tutta larghezza, senza quadrati né puntini', () => {
@@ -49,8 +72,12 @@ describe('riquadri in cima alla Home', () => {
     const tiles = rule(medium, '.home-tiles');
     expect(tiles).toContain('justify-self: stretch');
     expect(tiles).toContain('grid-template-columns: repeat(4, minmax(0, 1fr))');
+    // la larghezza e l'altezza dei riquadri larghi non arrivano qui
+    expect(tiles).toContain('width: auto');
     expect(rule(medium, '.home-tile')).toContain('aspect-ratio: auto');
+    expect(rule(medium, '.home-tile')).toContain('height: auto');
     expect(rule(medium, '.home-new')).toContain('aspect-ratio: auto');
+    expect(rule(medium, '.home-new')).toContain('height: auto');
     expect(rule(medium, '.home-tile-art')).toContain('position: static');
     const text = rule(medium, '.home-tile-text');
     expect(text).toContain('line-clamp: none');

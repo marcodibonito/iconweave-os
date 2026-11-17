@@ -286,6 +286,30 @@ What to do:
 Verification: typecheck, build and tests. Report the real outcome and the adaptations.
 ```
 
+### Prompt 11 — The four Home tiles, wider
+
+Origin: owner's request of 17/11/2026 ("make the blocks at the top right in the Day group wider"). The assistant chose
+how to widen them: fill the empty space next to the greeting without changing the height. Added after the episode was
+written: it is not in the outline. Run by an agent on the Opus 5.5 model.
+
+```text
+Widen the four tiles at the top right of the Home (New, Deadlines, Invoices, CRM) on wide screens.
+
+Context: from 1280 px up the tiles are fixed-size squares pushed to the right; the greeting sits on the left and an
+empty space stays between the two (about 180 px at 1440 px). Below 1280 px they already have a full-width row of their
+own.
+
+What to do:
+1. From 1280 px up the tiles fill the space to the right of the greeting: the greeting keeps the width of its text,
+   the four tiles share the rest equally, never narrower than today. The height stays as today: they become rectangles
+   wider than tall.
+2. The drawing stays centred and the same size as today; the text uses the extra width (less truncation).
+3. Nothing changes below 1280 px.
+4. Update the tile style tests and the description in the style document.
+
+Verification: typecheck, build and tests; measurements at 1280, 1440 and 1920 px. Report the real outcome.
+```
+
 ## Outline
 
 | Time | What to show | Point to make |

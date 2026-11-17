@@ -127,7 +127,7 @@ riquadri, icone o bersagli.
     di 0.375rem l'etichetta (32,5px) finiva a 97,1px, oltre il bordo della fascia (95,2px). Margini a 0.25rem: 29,1px,
     finisce a 93,7px. Vale anche sull'icona dell'intestazione (copre l'angolo dell'icona come prima, 29,1px) e sul
     telefono, che li aveva già: lì «99+» sporge 3,4px dalla voce, contro 4,5px di spazio fino alla voce accanto;
-  - riquadri quadrati della Home (da 1280px): il dato più lungo, «NN lead da qualificare,» in Quicksand 400, è largo
+  - riquadri in alto della Home (da 1280px, alla larghezza minima di 144,5px): il dato più lungo, «NN lead da qualificare,» in Quicksand 400, è largo
     fino a 132,95px (122,7 a 12px) contro 124,1px utili: il CRM andava su tre righe e si troncava a «qualificare, 3…».
     Margini laterali del riquadro da 0.75rem a 0.375rem: 134,3px utili, due righe fino a 99 lead (con tre cifre si
     troncava già a 12px). In altezza due righe da 13 × 1,35 = 17,55px più il titolo (20,7px) fanno 57,8px contro 131px
@@ -411,11 +411,18 @@ segno su scheda 5,64. Prima era il blu del verde e somigliava alle etichette d'a
 | Riquadro «+» | «Nuovo»: apre l'elenco delle pagine di inserimento che esistono già | Nessun dato |
 | Tre riquadri con illustrazione | Scadenze, Fatture, CRM con un numero vero ciascuno | Riepilogo delle scadenze, fatture emesse da incassare, lead e trattative |
 
-Da 1280 px in su i quattro riquadri in alto sono quadrati di lato fisso `--home-tile` (14/11/2026, «più piccoli del
-25%»): 10,625rem (144,5 px), con spazio `--home-tile-gap` tra loro; illustrazione, spaziature interne, raggio e «+»
-scalati di 0,75. Stanno a destra della prima riga e il saluto prende lo spazio che resta (la frase resta entro 34rem);
-il dato sotto il titolo resta a 13 px (il minimo, dal 17/11/2026) e, se non entra in due righe, si tronca con i
-puntini; i margini laterali del riquadro sono di 0.375rem perché il dato del CRM stia in due righe.
+Da 1280 px in su i quattro riquadri in alto sono alti `--home-tile` (14/11/2026, «più piccoli del 25%»: 10,625rem,
+144,5 px), con spazio `--home-tile-gap` tra loro; illustrazione, spaziature interne, raggio e «+» scalati di 0,75. Dal
+17/11/2026 non sono più quadrati di lato fisso: il saluto tiene la larghezza della sua frase (`--home-hero-width`,
+34rem, e a 1280 px quella che i riquadri minimi gli lasciano, 462 px come prima) e i riquadri prendono tutto il resto
+della riga, a `--gap` dal saluto, in quattro parti uguali mai più strette di `--home-tile`
+(`repeat(4, minmax(var(--home-tile), 1fr))`): 145 px a 1280 px, 185 px a 1440 px, 226,5 px a 1920 px (la colonna si
+ferma a `--content-max`), rettangoli più larghi che alti, senza il vuoto di 180 px che a 1440 px restava in mezzo.
+L'illustrazione resta centrata e di 96,8 px (0,67 × `--home-tile`); «Nuovo» ha la stessa altezza e la stessa larghezza
+degli altri. Il dato sotto il titolo resta a 13 px (il minimo, dal 17/11/2026) e, se non entra in due righe, si tronca
+con i puntini; i margini laterali sono di 0.375rem alla larghezza minima, perché il dato del CRM stia in due righe, e
+crescono con il riquadro (`clamp(0.375rem, calc(50% - 5rem), 0.75rem)`): la riga utile non scende mai sotto 134,3 px.
+La larghezza del saluto è riservata: una frase più corta di 34rem lascia uno spazio alla sua destra.
 Sotto 1280 px (17/11/2026) vanno a capo sotto il saluto e occupano tutta la riga, allineati ai bordi delle schede
 sotto: quattro colonne uguali (`minmax(0, 1fr)`), sul telefono (sotto 760 px) due per riga. Lì non sono più quadrati:
 disegno di 5rem in alto al centro, titolo e dato sotto nel flusso, altezza dal contenuto e uguale nella stessa riga;
