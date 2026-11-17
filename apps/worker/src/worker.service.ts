@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { hostname } from 'node:os';
+import { fileURLToPath } from 'node:url';
 import { Inject, Injectable, Logger, type OnApplicationBootstrap, type OnApplicationShutdown } from '@nestjs/common';
 import { createDatabase, type Database, sql } from '@iconweave/database';
 import {
@@ -21,7 +22,7 @@ import { FicImporter } from './fic/importer.js';
 import { startFicWorkers } from './fic/queue.js';
 import { type MailWorkerConfig, readMailConfig, readMailSendCredentials } from './mail/config.js';
 import { MailImporter } from './mail/importer.js';
-import { declareModelRoutes, modelProvidersSetup, readModelConfig } from './models/config.js';
+import { declareChatGptState, declareModelRoutes, inspectChatGptRoute, modelProvidersSetup, readModelConfig } from './models/config.js';
 import { startMailWorkers } from './mail/queue.js';
 import { mailSendSetup } from './mail/send.js';
 import { describeNotificationConfig, readNotificationConfig } from './notifications/config.js';
@@ -38,7 +39,12 @@ export interface WorkerOptions {
   env?: NodeJS.ProcessEnv;
   /** Solo per le prove: `fetch` del servizio finto al posto della rete. */
   fetch?: (input: string, init: RequestInit) => Promise<Response>;
+  /** Cartella del progetto: il file delle credenziali di ChatGPT non può starci (predefinita: la radice del repository). */
+  projectRoot?: string;
 }
+
+/** Radice del repository, da `apps/worker/dist/worker.service.js` (o da `src/` nelle prove). */
+const DEFAULT_PROJECT_ROOT = fileURLToPath(new URL('../../../', import.meta.url));
 
 /**
  * Worker senza server HTTP: code pg-boss delle importazioni da Fatture in Cloud, della lettura della posta, della
@@ -46,7 +52,7 @@ export interface WorkerOptions {
  * proprietario (invio di email compreso, con la scadenza periodica dei consensi), della verifica delle azioni incerte e del
  * controllo periodico delle notifiche Telegram al proprietario (solo invio: il bot non legge nulla). Le credenziali di Fatture in
  * Cloud, Gmail, Google Calendar e Telegram le legge solo lui, e le passa solo ai fornitori dentro il Tool Gateway; quelle dei
- * modelli (Anthropic, Bedrock, OpenAI, OpenRouter, LM Studio) solo agli adattatori della porta d'ingresso dei modelli, che nessun lavoro usa ancora.
+ * modelli (Anthropic, Bedrock, OpenAI, OpenRouter, LM Studio, ChatGPT con l'abbonamento) solo agli adattatori della porta d'ingresso dei modelli, che nessun lavoro usa ancora.
  */
 @Injectable()
 export class WorkerService implements OnApplicationBootstrap, OnApplicationShutdown {
@@ -130,7 +136,23 @@ export class WorkerService implements OnApplicationBootstrap, OnApplicationShutd
     const verifier = new LedgerVerifier({ db, gateway });
     const notifier = new Notifier({ db, gateway, configured: telegram !== null, linkBase: notificationConfig.linkBase, logger: this.logger });
     // Modelli: adattatori registrati solo per le strade configurate; nessun lavoro li chiama ancora.
-    const models = modelProvidersSetup(modelConfig, this.options.fetch ? { fetch: this.options.fetch as typeof fetch } : {});
+    // ChatGPT con l'abbonamento: file delle credenziali controllato all'avvio (percorso, permessi, contenuto); i cambi di
+    // stato osservati dopo (rinnovo terminale, nuovo accesso) si dichiarano subito, senza valori.
+    const chatgptInspection = await inspectChatGptRoute(modelConfig, this.options.projectRoot ?? DEFAULT_PROJECT_ROOT);
+    const models = modelProvidersSetup(modelConfig, {
+      ...(this.options.fetch ? { fetch: this.options.fetch as typeof fetch } : {}),
+      chatgpt: {
+        inspection: chatgptInspection,
+        onStateChange: (state) => {
+          declareChatGptState(db, state, new Date()).catch(() =>
+            this.logger.warn('Modelli: stato di ChatGPT con l’abbonamento non dichiarato (database)'),
+          );
+          if (state === 'reauthorization_required') {
+            this.logger.warn('Modelli: ChatGPT con l’abbonamento da riautorizzare (esegui pnpm chatgpt:setup --riautorizza nel tuo terminale)');
+          }
+        },
+      },
+    });
     this.modelGateway = new ModelGateway({ db, providers: models.providers });
 
     const boss = new PgBoss({

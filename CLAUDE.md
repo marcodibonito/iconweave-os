@@ -710,10 +710,28 @@ PROVIDER_NOT_CONFIGURED` e passaggio alla riserva. La migrazione 0021 allarga i 
 collegamento della voce, `entryConnectionState`), `GET /models/connection` con gli `endpoints`. Interfaccia: modulo del
 catalogo con «Endpoint» per OpenAI e OpenRouter, nota per LM Studio (prezzi proposti a 0), esempi di identificativo per
 strada, regione col perché (`regionReason`), collegamenti con i passi, nota fissa sull'abbonamento a ChatGPT
-(`CHATGPT_NOTE`), `HonestStatus` con le strade configurate. Restano al secondo blocco: prenotazione del budget,
+(`CHATGPT_NOTE`), `HonestStatus` con le strade configurate. ChatGPT con l'abbonamento (17/11/2026, richiesta del
+proprietario; nessuna chiamata vera, accesso mai eseguito): strada `openai_chatgpt` (configurazione `{}`, regione `us`,
+nessun endpoint europeo documentato) solo con il flusso ufficiale «Sign in with ChatGPT» per app locali
+(`developers.openai.com/siwc/token-sharing-open-source`): registrazione dinamica (`dynamic_agent_client`, poi il client
+rilasciato `oaiapp_…`), `ext_agent_host_id` stabile, ritorno su `127.0.0.1`, PKCE, `state` e `nonce`, token d'identità
+verificato con JWKS (`jose` 6.2.17), permesso dallo scope `chatgpt.tokens.use.direct`; mai il client di Codex né
+`backend-api`. `pnpm chatgpt:setup` (`--riautorizza`), solo nel terminale del proprietario e solo interattivo, non
+stampa token. Credenziali in un file fuori dal repository (`CHATGPT_CREDENTIALS_FILE`, predefinito
+`~/.config/iconweave/chatgpt-credentials.json`; cartella 700, file 600, scrittura atomica), mai nel `.env` né nel
+database; rinnovo un solo alla volta (mutex e file di blocco), rinnovo rifiutato in modo definitivo ⇒ token tolti e
+«da riautorizzare», errore di rete ⇒ nulla cancellato. `ChatGptPlanProvider` (`packages/integrations/src/llm/chatgpt-plan/`):
+`POST /v1/responses` con `stream: true`, `store: false`, `instructions`, `text.format` `json_schema` ricontrollato con
+Zod, campi vietati in `CHATGPT_FORBIDDEN_FIELDS`; limite d'uso del piano ⇒ `RATE_LIMITED`, nessun nuovo tentativo su
+ChatGPT, il gateway passa alla riserva. La migrazione 0022 ammette la strada e aggiunge
+`model_provider_status.reauthorization_required` (solo per questa strada e solo se configurata). API:
+`reauthorizationRequired` nei collegamenti e nella voce. Interfaccia: note della strada (`CHATGPT_PLAN_NOTES`), stato
+autorizzato / da riautorizzare / non configurato con il comando, riga «ChatGPT da riautorizzare» in «Da guardare»
+della Home se una voce della strada è assegnata, nota fissa che l'abbonamento a Claude non si collega (termini di
+Anthropic, `CLAUDE_PLAN_NOTE`). Restano al secondo blocco: prenotazione del budget,
 confronto tra modelli, avviso Telegram della forzatura in scadenza.
-Prove: 2143 senza database (core 292, governor 88, contratti 135, integrations 178, API 118, worker 54, interfaccia 1278),
-985 su PostgreSQL reale (database 310, integrations 130, API 405, worker 140). Tutto il resto indicato qui
+Prove: 2274 senza database (core 296, governor 88, contratti 137, integrations 272, API 119, worker 77, interfaccia 1285),
+994 su PostgreSQL reale (database 315, integrations 130, API 409, worker 140). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.
@@ -845,6 +863,9 @@ pnpm mail:send-setup     # consenso OAuth del solo invio (gmail.send) per la cas
 pnpm calendar:setup      # consenso OAuth del calendario (solo calendar.app.created): crea il calendario dedicato se
                          # GCAL_CALENDAR_ID manca, scrive GCAL_REFRESH_TOKEN e GCAL_CALENDAR_ID in .env (600) senza
                          # mostrarli; da eseguire solo nel proprio terminale (vedi .env.example)
+pnpm chatgpt:setup       # «Sign in with ChatGPT» dal browser (app locale, registrazione dinamica): salva le
+                         # credenziali in CHATGPT_CREDENTIALS_FILE (fuori dal repository, 600) senza mostrarle; solo
+                         # nel proprio terminale; --riautorizza rifà l'accesso con il client già rilasciato
 pnpm dev:worker          # worker senza server HTTP: code pg-boss di importazioni, posta e calendario, pianificazioni
                          # giornaliere; Fatture in Cloud solo con FIC_ACCESS_TOKEN e FIC_COMPANY_ID, posta solo con le
                          # GMAIL_*, invio di email solo con GMAIL_SEND_REFRESH_TOKEN, calendario solo con le GCAL_*

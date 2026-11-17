@@ -155,6 +155,13 @@
       "when": 1794941581264,
       "tag": "0021_fornitori_compatibili_openai",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1794948198218,
+      "tag": "0022_chatgpt_abbonamento",
+      "breakpoints": true
     }
   ]
 }

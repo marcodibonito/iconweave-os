@@ -130,11 +130,14 @@ export function agentCanUseModels(agentKey: string): boolean {
 // ---------------------------------------------------------------------------------------------------------------
 
 /**
- * Strade verso un modello: l'API diretta di Anthropic, Claude in Amazon Bedrock e, con un solo adattatore «compatibile
- * OpenAI», l'API di OpenAI (non l'abbonamento ChatGPT), l'aggregatore OpenRouter e il server locale di LM Studio.
- * Una strada nuova si aggiunge qui e nei CHECK del database (migrazioni 0020 e 0021).
+ * Strade verso un modello: l'API diretta di Anthropic, Claude in Amazon Bedrock, con un solo adattatore «compatibile
+ * OpenAI» l'API di OpenAI (chiave API), l'aggregatore OpenRouter e il server locale di LM Studio, e `openai_chatgpt`:
+ * ChatGPT con l'abbonamento del proprietario, attraverso il flusso ufficiale «Sign in with ChatGPT» per app open source
+ * o ospitate in locale (adattatore a parte, credenziali in un file fuori dal repository). Nessuna strada per
+ * l'abbonamento Claude: i termini di Anthropic non lo ammettono nelle applicazioni di terzi.
+ * Una strada nuova si aggiunge qui e nei CHECK del database (migrazioni 0020, 0021 e 0022).
  */
-export const MODEL_ROUTES = ['anthropic_api', 'anthropic_bedrock', 'openai', 'openrouter', 'lmstudio'] as const;
+export const MODEL_ROUTES = ['anthropic_api', 'anthropic_bedrock', 'openai', 'openrouter', 'lmstudio', 'openai_chatgpt'] as const;
 export type ModelRoute = (typeof MODEL_ROUTES)[number];
 
 export function isModelRoute(value: unknown): value is ModelRoute {
@@ -214,7 +217,7 @@ export function checkRouteConfig(route: string, config: unknown): RouteConfigChe
   if (!isModelRoute(route)) return { ok: false, field: 'route', message: 'Strada sconosciuta.' };
   if (!isPlainObject(config)) return { ok: false, field: 'routeConfig', message: 'La configurazione deve essere un oggetto.' };
   const keys = Object.keys(config);
-  if (route === 'anthropic_api' || route === 'lmstudio') {
+  if (route === 'anthropic_api' || route === 'lmstudio' || route === 'openai_chatgpt') {
     if (keys.length === 0) return { ok: true, config: {} };
     return {
       ok: false,
@@ -222,7 +225,9 @@ export function checkRouteConfig(route: string, config: unknown): RouteConfigChe
       message:
         route === 'lmstudio'
           ? 'LM Studio non ha configurazione: l’indirizzo del server locale lo indica il worker.'
-          : "L'API diretta non ha configurazione.",
+          : route === 'openai_chatgpt'
+            ? 'ChatGPT con l’abbonamento non ha configurazione: indirizzo fisso e credenziali nel file del worker.'
+            : "L'API diretta non ha configurazione.",
     };
   }
   if (route === 'anthropic_bedrock') {
@@ -254,14 +259,23 @@ export function routeEndpoint(route: string, routeConfig: unknown): ModelEndpoin
 }
 
 /**
- * Indirizzo base della chiamata, dalla sola tabella `MODEL_BASE_URLS`: lo leggono l'adattatore e le prove. Null per le
+ * Indirizzo base della chiamata, dalla sola tabella `MODEL_BASE_URLS` (per `openai_chatgpt` da `CHATGPT_PLAN_BASE_URL`):
+ * lo leggono gli adattatori e le prove. Null per le
  * strade senza indirizzo fisso (Anthropic lo sceglie l'SDK, LM Studio lo dà il worker) o con configurazione non valida.
  */
 export function modelBaseUrl(route: string, routeConfig: unknown): string | null {
+  if (route === 'openai_chatgpt') return checkRouteConfig(route, routeConfig).ok ? CHATGPT_PLAN_BASE_URL : null;
   const endpoint = routeEndpoint(route, routeConfig);
   if (endpoint === null || !isEndpointRoute(route)) return null;
   return MODEL_BASE_URLS[route][endpoint];
 }
+
+/**
+ * Indirizzo della strada `openai_chatgpt`: l'API pubblica di OpenAI (Responses), l'unica documentata per l'uso del piano
+ * ChatGPT («Models and inference»: mai gli endpoint `backend-api` di ChatGPT). Nessun endpoint europeo documentato per
+ * questo flusso. Costante del codice: la voce non ha configurazione.
+ */
+export const CHATGPT_PLAN_BASE_URL = 'https://api.openai.com/v1';
 
 /** Host ammessi per un server di modelli locale: solo loopback. */
 export const LOCAL_MODEL_HOSTS = ['127.0.0.1', 'localhost', '[::1]'] as const;
@@ -299,6 +313,7 @@ export function checkLocalModelBaseUrl(value: string): LocalBaseUrlCheck {
  * - `openrouter` ⇒ `eu` con l'endpoint europeo (in-region routing), `us` con quello globale: instrada verso fornitori
  *   ovunque, quindi vale la scelta più prudente;
  * - `lmstudio` ⇒ `local`: il server è sulla nostra macchina (il worker ammette solo indirizzi loopback);
+ * - `openai_chatgpt` ⇒ `us`: l'API pubblica di OpenAI senza endpoint europeo documentato per questo flusso;
  * - strada sconosciuta o configurazione non valida ⇒ null: la voce è inutilizzabile, mai una regione indovinata.
  *
  * DA CONFERMARE dal proprietario nella console AWS: la forma esatta degli identificativi di Bedrock (con il client
@@ -311,6 +326,7 @@ export function modelRegion(route: string, modelId: string, routeConfig: unknown
   if (!config.ok) return null;
   switch (route) {
     case 'anthropic_api':
+    case 'openai_chatgpt':
       return 'us';
     case 'lmstudio':
       return 'local';
@@ -388,6 +404,9 @@ export function parsePricePerMTok(text: string): bigint {
  * - OpenRouter: i prezzi della cache sono quelli del fornitore a monte, che non conosciamo ⇒ lettura 1× (prudente);
  *   scrittura 1,25×, il massimo documentato per la cache predefinita dei fornitori che la fatturano (Anthropic, OpenAI).
  * - LM Studio: nessuno sconto né sovrapprezzo, 1× e 1×; il costo è il prezzo della voce, normalmente 0.
+ * - ChatGPT con l'abbonamento: l'uso rientra nel piano e il prezzo della voce si dichiara normalmente 0; la
+ *   documentazione del flusso non parla di cache ⇒ gli stessi multipli prudenti dell'API di OpenAI (lettura 1×,
+ *   scrittura 1,25×), così una voce con un prezzo dichiarato non viene mai sottostimata.
  */
 export const CACHE_PRICE_MULTIPLIERS: Readonly<Record<ModelRoute, { read: readonly [bigint, bigint]; write: readonly [bigint, bigint] }>> = {
   anthropic_api: { read: [1n, 10n], write: [5n, 4n] },
@@ -395,6 +414,7 @@ export const CACHE_PRICE_MULTIPLIERS: Readonly<Record<ModelRoute, { read: readon
   openai: { read: [1n, 1n], write: [5n, 4n] },
   openrouter: { read: [1n, 1n], write: [5n, 4n] },
   lmstudio: { read: [1n, 1n], write: [1n, 1n] },
+  openai_chatgpt: { read: [1n, 1n], write: [5n, 4n] },
 };
 
 export interface ModelUsage {

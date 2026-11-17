@@ -762,6 +762,24 @@ adattatore compatibile OpenAI. Scelte dell'assistente, da confermare:
   niente ripiego su altri fornitori.
 - Moltiplicatori della cache prudenti dove i prezzi non sono certi (lettura a prezzo pieno).
 
+Aggiunta del 17/11/2026 (richiesta del proprietario: collegare OpenAI e Anthropic «con gli abbonamenti in
+autenticazione tramite OAuth», in locale, «come hanno fatto» OpenClaw e Paperclip):
+
+- **Abbonamento a Claude: non realizzato.** I termini di Anthropic riservano l'accesso con l'abbonamento (Free, Pro,
+  Max) a Claude.ai e Claude Code e ne vietano l'uso nelle applicazioni di terzi; dal gennaio 2026 questi accessi sono
+  bloccati. Per Claude restano l'API diretta e Bedrock. Lo dice anche l'interfaccia.
+- **ChatGPT con l'abbonamento: realizzato** solo con il flusso ufficiale di OpenAI «Sign in with ChatGPT» per app open
+  source o ospitate in locale (anteprima), con registrazione dinamica dal browser: nessun codice da chiedere a mano, mai
+  l'identificativo di un'altra app. Regione Stati Uniti; con Plus e Pro nessun DPA, con Business sì. Se Iconweave OS
+  diventa un servizio ospitato o a pagamento serve il modulo di OpenAI per le app a pagamento o remote.
+
+Scelte dell'assistente, da confermare:
+
+- Le credenziali, che ruotano ogni ora, stanno in un file fuori dal repository con permessi 600, letto e riscritto solo
+  dal worker e dal comando di accesso: è un'eccezione alla regola «segreti solo nel `.env`», in attesa del secret
+  manager (D04).
+- Con l'uso del piano esaurito la porta non riprova ChatGPT e passa alla riserva dell'agente, se c'è.
+
 ## Stato al 12 novembre 2026
 
 - **Sviluppo ripartito da zero** (decisione del 12/11/2026): non esiste ancora codice del nuovo progetto. Nessuno

@@ -24,6 +24,7 @@
     "mail:send-setup": "pnpm build:packages && pnpm --filter @iconweave/worker build && pnpm --filter @iconweave/worker mail:send-setup",
     "calendar:setup": "pnpm build:packages && pnpm --filter @iconweave/worker build && pnpm --filter @iconweave/worker calendar:setup",
     "telegram:setup": "pnpm build:packages && pnpm --filter @iconweave/worker build && pnpm --filter @iconweave/worker telegram:setup",
+    "chatgpt:setup": "pnpm build:packages && pnpm --filter @iconweave/worker build && pnpm --filter @iconweave/worker chatgpt:setup",
     "test:db": "pnpm build:packages && pnpm -r --if-present test:db"
   }
 }

@@ -15,6 +15,8 @@ import {
   type LedgerSummaryResponse,
   type ListResponse,
   type MailCandidateResponse,
+  type ModelAssignmentsResponse,
+  type ModelConnectionResponse,
   type ModelSummaryResponse,
   type NotificationSummaryResponse,
   type OpportunityResponse,
@@ -38,7 +40,7 @@ import { dayHref } from '../lib/deadline-params';
 import { countLabel, formatAmount, formatDate, formatDateTime, formatOptionalAmount } from '../lib/format';
 import { operationLabel } from '../lib/governance-labels';
 import { clientNames } from '../lib/lookups';
-import { modelWatch } from '../lib/model-labels';
+import { chatgptReauthorizationWatch, modelWatch } from '../lib/model-labels';
 import { notificationWatch } from '../lib/notification-labels';
 import { UNREACHABLE_MESSAGE } from '../lib/unreachable';
 import { DeadlineActions } from './scadenze/deadline-actions';
@@ -197,7 +199,7 @@ interface WatchItem {
  * che c'è; il primo è in rilievo.
  */
 export async function WatchCard({ className }: { className: string }) {
-  const [approvals, latestApproval, ledger, mail, drafts, calendar, reviews, anomalies, finance, uncertainEmails, approvedEmails, notifications, models] = await Promise.all([
+  const [approvals, latestApproval, ledger, mail, drafts, calendar, reviews, anomalies, finance, uncertainEmails, approvedEmails, notifications, models, modelConnection, modelAssignments] = await Promise.all([
     apiGet<ApprovalSummaryResponse>('/approvals/summary'),
     apiGet<ListResponse<ApprovalResponse>>('/approvals?status=PENDING&limit=1'),
     apiGet<LedgerSummaryResponse>('/ledger/summary'),
@@ -215,6 +217,10 @@ export async function WatchCard({ className }: { className: string }) {
     apiGet<NotificationSummaryResponse>('/notifications/summary'),
     // Modelli degli agenti: solo se una forzatura scaduta blocca le chiamate, o una attiva sta per scadere.
     apiGet<ModelSummaryResponse>('/models/summary'),
+    // ChatGPT con l'abbonamento: solo se è da riautorizzare e una sua voce attiva è assegnata a un agente (le
+    // assegnazioni sono una riga per agente, quindi l'elenco è completo).
+    apiGet<ModelConnectionResponse>('/models/connection'),
+    apiGet<ModelAssignmentsResponse>('/models/assignments'),
   ]);
   const items: WatchItem[] = [];
   if (approvals.kind === 'ok' && approvals.data.pending > 0) {
@@ -339,6 +345,18 @@ export async function WatchCard({ className }: { className: string }) {
       detail: modelIssue.detail,
       tone: modelIssue.tone,
       meta: [<span key="mdl"><SparkIcon size={13} /> {modelIssue.meta}</span>],
+    });
+  }
+  const chatgptIssue =
+    modelConnection.kind === 'ok' && modelAssignments.kind === 'ok' ? chatgptReauthorizationWatch(modelConnection.data, modelAssignments.data) : null;
+  if (chatgptIssue) {
+    items.push({
+      key: 'modelli-chatgpt',
+      title: chatgptIssue.title,
+      href: '/impostazioni/modelli',
+      detail: chatgptIssue.detail,
+      tone: chatgptIssue.tone,
+      meta: [<span key="cgpt"><SparkIcon size={13} /> {chatgptIssue.meta}</span>],
     });
   }
   const failed = [approvals, ledger, mail, drafts].every((result) => result.kind !== 'ok');

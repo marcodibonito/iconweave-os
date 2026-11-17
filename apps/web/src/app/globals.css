@@ -1571,9 +1571,12 @@ a.cal-day.cal-today:hover { background: var(--base-hover); }
 .model-violations-text { max-width: var(--line-max); font-size: var(--text-note); }
 .model-violations-list { display: grid; gap: var(--space-2); margin: 0; padding-left: 1.125rem; font-size: var(--text-note); }
 .model-violations .ui-label, .model-violations .ui-hint, .model-violations .ui-counter { color: var(--danger-text); }
+.model-plan-notes { display: grid; gap: var(--space-1); margin: 0; padding-left: var(--space-5); }
 .model-connections { display: grid; gap: var(--space-3); margin: 0; padding: 0; list-style: none; }
 .model-connection { display: grid; gap: var(--space-1); }
 .model-connection-head { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
+/* Strada da riautorizzare (ChatGPT con l'abbonamento): cosa da fare, segnata dal bordo e dal fondo, non solo dal colore del testo. */
+.model-connection-todo { padding: var(--space-2) var(--space-3); border-left: 0.1875rem solid var(--danger-mark); border-radius: var(--radius-sm); background: var(--danger-bg); }
 .model-steps { display: grid; gap: var(--space-1); margin: 0; padding-left: 1.125rem; color: var(--text-2); font-size: var(--text-note); }
 
 .gov-honest { display: grid; gap: var(--space-3); margin: 0; padding-left: 1.125rem; color: var(--text-2); font-size: var(--text-note); }

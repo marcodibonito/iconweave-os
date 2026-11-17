@@ -19,7 +19,7 @@ export const MODEL_DATA_REGIONS = ['local', 'eu', 'us'] as const;
 export type ModelDataRegion = (typeof MODEL_DATA_REGIONS)[number];
 
 /** Strade verso un modello (copia di `MODEL_ROUTES`). */
-export const MODEL_ROUTE_VALUES = ['anthropic_api', 'anthropic_bedrock', 'openai', 'openrouter', 'lmstudio'] as const;
+export const MODEL_ROUTE_VALUES = ['anthropic_api', 'anthropic_bedrock', 'openai', 'openrouter', 'lmstudio', 'openai_chatgpt'] as const;
 export type ModelRouteValue = (typeof MODEL_ROUTE_VALUES)[number];
 
 /** Endpoint di OpenAI e OpenRouter (copia di `MODEL_ENDPOINTS`): mondiale o europeo, mai un indirizzo. */
@@ -150,13 +150,13 @@ export type ModelCapabilities = z.output<typeof modelCapabilitiesSchema>;
 
 /**
  * Nuova voce del catalogo. `routeConfig` la controlla l'API con `checkRouteConfig` di `@iconweave/core` (per
- * `anthropic_api` e `lmstudio` vuota, per `anthropic_bedrock` solo `{ awsRegion }`, per `openai` e `openrouter` solo
+ * `anthropic_api`, `lmstudio` e `openai_chatgpt` vuota, per `anthropic_bedrock` solo `{ awsRegion }`, per `openai` e `openrouter` solo
  * `{ endpoint: 'global' | 'eu' }`): mai credenziali né indirizzi.
  */
 export const modelCatalogCreateSchema = z.strictObject({
   key: modelCatalogKeySchema,
   label: requiredText(200),
-  route: z.enum(MODEL_ROUTE_VALUES, 'Strada non valida: anthropic_api, anthropic_bedrock, openai, openrouter o lmstudio'),
+  route: z.enum(MODEL_ROUTE_VALUES, 'Strada non valida: anthropic_api, anthropic_bedrock, openai, openrouter, lmstudio o openai_chatgpt'),
   modelId: modelIdSchema,
   routeConfig: z
     .custom<Record<string, unknown>>(
@@ -531,6 +531,11 @@ export interface ModelRouteConnection {
    * chiave globale e quella del progetto europeo sono distinte). Vuoto per le altre strade e prima della dichiarazione.
    */
   endpoints: ModelEndpointValue[];
+  /**
+   * «Da riautorizzare» (migrazione 0022): vale solo per `openai_chatgpt` configurata, quando il worker ha dichiarato che
+   * OpenAI ha rifiutato in modo definitivo il rinnovo dell'accesso. Sempre false per le altre strade.
+   */
+  reauthorizationRequired: boolean;
   declaredAt: string | null;
 }
 
@@ -548,16 +553,28 @@ export interface ModelConnectionResponse {
 export interface ModelEntryConnection {
   route: ModelConfiguredState;
   endpoint: ModelConfiguredState | null;
+  /**
+   * Strada configurata ma da riautorizzare: solo per `openai_chatgpt` (il worker ha le credenziali, ma OpenAI ha
+   * rifiutato in modo definitivo il rinnovo). Sempre false per le altre strade e quando la strada non è configurata.
+   */
+  reauthorizationRequired: boolean;
 }
 
-/** Collegamento di una voce, puro: dalla strada e dall'endpoint della voce e dalla riga dichiarata della strada. */
+/**
+ * Collegamento di una voce, puro: dalla strada e dall'endpoint della voce e dalla riga dichiarata della strada.
+ * «Da riautorizzare» vale solo per `openai_chatgpt` con la strada configurata.
+ */
 export function entryConnectionState(
   entry: { route: string; endpoint: ModelEndpointValue | null },
-  status: { configured: ModelConfiguredState; endpoints: readonly ModelEndpointValue[] } | null | undefined,
+  status:
+    | { configured: ModelConfiguredState; endpoints: readonly ModelEndpointValue[]; reauthorizationRequired?: boolean }
+    | null
+    | undefined,
 ): ModelEntryConnection {
   const route: ModelConfiguredState = status?.configured ?? 'unknown';
-  if (!isModelEndpointRoute(entry.route)) return { route, endpoint: null };
-  if (route === 'unknown' || entry.endpoint === null) return { route, endpoint: 'unknown' };
-  if (route === 'no') return { route, endpoint: 'no' };
-  return { route, endpoint: status?.endpoints.includes(entry.endpoint) ? 'yes' : 'no' };
+  const reauthorizationRequired = entry.route === 'openai_chatgpt' && route === 'yes' && status?.reauthorizationRequired === true;
+  if (!isModelEndpointRoute(entry.route)) return { route, endpoint: null, reauthorizationRequired };
+  if (route === 'unknown' || entry.endpoint === null) return { route, endpoint: 'unknown', reauthorizationRequired };
+  if (route === 'no') return { route, endpoint: 'no', reauthorizationRequired };
+  return { route, endpoint: status?.endpoints.includes(entry.endpoint) ? 'yes' : 'no', reauthorizationRequired };
 }

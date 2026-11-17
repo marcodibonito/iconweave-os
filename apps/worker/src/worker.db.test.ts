@@ -12,6 +12,10 @@ import {
 import { and, createDatabase, enqueueCalendarSyncRun, enqueueImportRun, eq, schema, seedOwner, sql } from '@iconweave/database';
 import { createTestDatabase, type TestDatabase } from '@iconweave/database/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { reauthorizationRecord, writeCredentialsFile } from '@iconweave/integrations';
 import { FakeFattureInCloud, FakeGoogleCalendar, issuedDocument } from '@iconweave/integrations/testing';
 import { PgBoss } from 'pg-boss';
 import { sendCalendarInTransaction } from './calendar/queue.js';
@@ -66,6 +70,9 @@ describe('worker e database', () => {
 
 describe('strade dei modelli', () => {
   it('all\'avvio dichiara per ogni azienda le strade configurate, scrivendo solo se cambiano; nessun valore salvato', async () => {
+    // File delle credenziali di ChatGPT in una cartella temporanea (mai quello vero del proprietario): qui non esiste.
+    const chatgptDir = await mkdtemp(join(tmpdir(), 'iconweave-worker-db-'));
+    const chatgptFile = join(chatgptDir, 'iconweave', 'chatgpt-credentials.json');
     const seeded = await seedOwner(observer.db, { organizationName: 'Azienda modelli', email: 'modelli@example.test', fullName: 'M' });
     const routes = async () =>
       observer.db
@@ -75,7 +82,7 @@ describe('strade dei modelli', () => {
         .orderBy(schema.modelProviderStatus.route);
     const start = async (env: Record<string, string>) => {
       const app = await NestFactory.createApplicationContext(
-        WorkerModule.register({ databaseUrl: testDb.url, env: { FIC_IMPORT_SCHEDULE: 'off', ...env } }),
+        WorkerModule.register({ databaseUrl: testDb.url, env: { FIC_IMPORT_SCHEDULE: 'off', CHATGPT_CREDENTIALS_FILE: chatgptFile, ...env } }),
         { logger: false },
       );
       await app.init();
@@ -88,6 +95,7 @@ describe('strade dei modelli', () => {
       ['anthropic_bedrock', false, []],
       ['lmstudio', false, []],
       ['openai', false, []],
+      ['openai_chatgpt', false, []],
       ['openrouter', false, []],
     ]);
     await start({});
@@ -99,6 +107,7 @@ describe('strade dei modelli', () => {
       ['anthropic_bedrock', false],
       ['lmstudio', false],
       ['openai', false],
+      ['openai_chatgpt', false],
       ['openrouter', false],
     ]);
     expect(second[1]?.declaredAt).toBe(first[1]?.declaredAt);
@@ -111,6 +120,7 @@ describe('strade dei modelli', () => {
       ['anthropic_bedrock', false, []],
       ['lmstudio', false, []],
       ['openai', true, ['global']],
+      ['openai_chatgpt', false, []],
       ['openrouter', false, []],
     ]);
     await start({
@@ -125,10 +135,38 @@ describe('strade dei modelli', () => {
       ['anthropic_bedrock', false, []],
       ['lmstudio', true, []],
       ['openai', true, ['eu', 'global']],
+      ['openai_chatgpt', false, []],
       ['openrouter', true, ['eu', 'global']],
     ]);
     expect(JSON.stringify(fourth)).not.toContain('chiave-finta');
     expect(JSON.stringify(fourth)).not.toContain('127.0.0.1');
+    // ChatGPT con l'abbonamento: file valido ⇒ configurata; da riautorizzare ⇒ dichiarata così; mai token nel database
+    const valid = {
+      email: 'proprietario@example.test',
+      issuer: 'https://auth.openai.com',
+      subject: 'utente-opaco-1',
+      client_id: 'oaiapp_finto_123',
+      ext_agent_host_id: 'urn:uuid:3f1c2b4a-5d6e-4f70-8a9b-0c1d2e3f4a5b',
+      id_token: 'id.token.finto',
+      access_token: 'accesso-segreto-finto',
+      refresh_token: 'rinnovo-segreto-finto',
+      token_type: 'Bearer' as const,
+      expires_at: new Date(Date.now() + 3600_000).toISOString(),
+      scopes: ['chatgpt.tokens.use.direct', 'openid'],
+      saved_at: new Date().toISOString(),
+      reauthorization_required: false,
+    };
+    await writeCredentialsFile(chatgptFile, valid);
+    await start({});
+    const chatgpt = async () => (await routes()).find((r) => r.route === 'openai_chatgpt');
+    expect(await chatgpt()).toMatchObject({ configured: true, reauthorizationRequired: false, endpoints: [] });
+    await writeCredentialsFile(chatgptFile, reauthorizationRecord(valid));
+    await start({});
+    expect(await chatgpt()).toMatchObject({ configured: true, reauthorizationRequired: true });
+    expect(JSON.stringify(await routes())).not.toContain('segreto');
+    await rm(chatgptDir, { recursive: true, force: true });
+    await start({});
+    expect(await chatgpt()).toMatchObject({ configured: false, reauthorizationRequired: false });
   });
 });
 

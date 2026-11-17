@@ -196,8 +196,8 @@ describe('scheda Modelli', () => {
         connection={{
           emergencyStopActive: false,
           routes: [
-            { route: 'anthropic_api', configured: 'yes', endpoints: [], declaredAt: '2026-11-17T08:00:00.000Z' },
-            { route: 'anthropic_bedrock', configured: 'unknown', endpoints: [], declaredAt: null },
+            { route: 'anthropic_api', configured: 'yes', endpoints: [], reauthorizationRequired: false, declaredAt: '2026-11-17T08:00:00.000Z' },
+            { route: 'anthropic_bedrock', configured: 'unknown', endpoints: [], reauthorizationRequired: false, declaredAt: null },
           ],
         }}
       />,
@@ -214,9 +214,9 @@ describe('scheda Modelli', () => {
         connection={{
           emergencyStopActive: false,
           routes: [
-            { route: 'openai', configured: 'yes', endpoints: ['global'], declaredAt: '2026-11-17T08:00:00.000Z' },
-            { route: 'openrouter', configured: 'no', endpoints: [], declaredAt: '2026-11-17T08:00:00.000Z' },
-            { route: 'lmstudio', configured: 'unknown', endpoints: [], declaredAt: null },
+            { route: 'openai', configured: 'yes', endpoints: ['global'], reauthorizationRequired: false, declaredAt: '2026-11-17T08:00:00.000Z' },
+            { route: 'openrouter', configured: 'no', endpoints: [], reauthorizationRequired: false, declaredAt: '2026-11-17T08:00:00.000Z' },
+            { route: 'lmstudio', configured: 'unknown', endpoints: [], reauthorizationRequired: false, declaredAt: null },
           ],
         }}
       />,
@@ -226,8 +226,41 @@ describe('scheda Modelli', () => {
     expect(html).toContain('OPENROUTER_API_KEY');
     expect(html).toContain('LMSTUDIO_BASE_URL=http://127.0.0.1:1234/v1');
     expect(html).toContain('scheda Developer');
-    expect(html).toContain('L&#x27;abbonamento a ChatGPT (Plus, Pro, Business) non vale per gli agenti');
+    expect(html).toContain('Il piano ChatGPT si può collegare con “Sign in with ChatGPT”');
+    expect(html).toContain('L&#x27;abbonamento a Claude (Pro, Max) non si collega');
     expect(html).toContain('aria-label="Passi per collegare LM Studio (modelli locali)"');
+  });
+
+  it('collegamenti di ChatGPT con l’abbonamento: autorizzato, da riautorizzare evidenziato, non configurato; mai percorsi', () => {
+    const render = (configured: 'yes' | 'no' | 'unknown', reauthorizationRequired: boolean) =>
+      renderToStaticMarkup(
+        <ModelConnections
+          connection={{
+            emergencyStopActive: false,
+            routes: [{ route: 'openai_chatgpt', configured, endpoints: [], reauthorizationRequired, declaredAt: configured === 'unknown' ? null : '2026-11-17T08:00:00.000Z' }],
+          }}
+        />,
+      );
+    const authorized = render('yes', false);
+    expect(authorized).toContain('>Autorizzato<');
+    expect(authorized).not.toContain('model-connection-todo');
+    expect(authorized).toContain('aria-label="Passi per collegare ChatGPT con l’abbonamento"');
+
+    const reauth = render('yes', true);
+    expect(reauth).toContain('>Da riautorizzare<');
+    expect(reauth).toContain('model-connection model-connection-todo');
+    expect(reauth).toContain('Da fare: nel tuo terminale esegui <code class="gov-code">pnpm chatgpt:setup --riautorizza</code>');
+    expect(reauth).toContain('aria-label="Passi per riautorizzare ChatGPT con l’abbonamento"');
+
+    const missing = render('no', false);
+    expect(missing).toContain('>Non configurato<');
+    expect(missing).toContain('esegui pnpm chatgpt:setup nel tuo terminale, poi riavvia o attendi il worker');
+    expect(missing).not.toContain('--riautorizza');
+
+    for (const html of [authorized, reauth, missing]) {
+      expect(html).toContain('L&#x27;abbonamento a Claude (Pro, Max) non si collega');
+      expect(html).not.toMatch(/\/Users\/|\/home\/|chatgpt-credentials\.json|~\//);
+    }
   });
 
   it('catalogo: strada, endpoint, regione con il perché e collegamento; nomi come testo semplice', () => {
@@ -241,7 +274,7 @@ describe('scheda Modelli', () => {
       endpoint: 'global',
       region: 'us',
       regionProblem: null,
-      connection: { route: 'yes', endpoint: 'yes' },
+      connection: { route: 'yes', endpoint: 'yes', reauthorizationRequired: false },
       retention: 'standard',
       dpa: false,
       inputPricePerMTok: '1.25',
@@ -256,7 +289,7 @@ describe('scheda Modelli', () => {
       updatedAt: '2026-11-17T09:00:00.000Z',
       usedBy: [],
     };
-    const openaiEu: ModelCatalogEntryResponse = { ...entry, id: 'e-2', key: 'openai-eu', label: 'GPT UE', route: 'openai', modelId: 'gpt-5.1', routeConfig: { endpoint: 'eu' }, endpoint: 'eu', region: 'eu', connection: { route: 'yes', endpoint: 'no' } };
+    const openaiEu: ModelCatalogEntryResponse = { ...entry, id: 'e-2', key: 'openai-eu', label: 'GPT UE', route: 'openai', modelId: 'gpt-5.1', routeConfig: { endpoint: 'eu' }, endpoint: 'eu', region: 'eu', connection: { route: 'yes', endpoint: 'no', reauthorizationRequired: false } };
     const html = renderToStaticMarkup(<ModelCatalogTable entries={[entry, openaiEu]} hrefOf={(e) => `/impostazioni/modelli/catalogo/${e.id}`} />);
     expect(html).toContain('GPT &lt;b&gt;via&lt;/b&gt; OpenRouter');
     expect(html).toContain('OpenRouter, indirizzo globale: instrada verso fornitori in tutto il mondo, quindi vale Stati Uniti.');

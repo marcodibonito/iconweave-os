@@ -104,12 +104,29 @@ describe('stato delle strade', () => {
       { route: 'sconosciuta', configured: true, endpoints: [], declaredAt: at },
     ];
     expect(routeConnections(rows, toIso)).toEqual([
-      { route: 'anthropic_api', configured: 'unknown', endpoints: [], declaredAt: null },
-      { route: 'anthropic_bedrock', configured: 'unknown', endpoints: [], declaredAt: null },
-      { route: 'openai', configured: 'yes', endpoints: ['global'], declaredAt: 'ISO' },
-      { route: 'openrouter', configured: 'yes', endpoints: ['eu', 'global'], declaredAt: 'ISO' },
-      { route: 'lmstudio', configured: 'no', endpoints: [], declaredAt: 'ISO' },
+      { route: 'anthropic_api', configured: 'unknown', endpoints: [], reauthorizationRequired: false, declaredAt: null },
+      { route: 'anthropic_bedrock', configured: 'unknown', endpoints: [], reauthorizationRequired: false, declaredAt: null },
+      { route: 'openai', configured: 'yes', endpoints: ['global'], reauthorizationRequired: false, declaredAt: 'ISO' },
+      { route: 'openrouter', configured: 'yes', endpoints: ['eu', 'global'], reauthorizationRequired: false, declaredAt: 'ISO' },
+      { route: 'lmstudio', configured: 'no', endpoints: [], reauthorizationRequired: false, declaredAt: 'ISO' },
+      { route: 'openai_chatgpt', configured: 'unknown', endpoints: [], reauthorizationRequired: false, declaredAt: null },
     ]);
+  });
+
+  it('«da riautorizzare» solo per ChatGPT con l’abbonamento e solo se configurata', () => {
+    const chatgpt = (configured: boolean, reauthorizationRequired: boolean | null | undefined) =>
+      routeConnections([{ route: 'openai_chatgpt', configured, endpoints: [], reauthorizationRequired, declaredAt: at }], toIso).find(
+        (row) => row.route === 'openai_chatgpt',
+      );
+    expect(chatgpt(true, true)).toEqual({ route: 'openai_chatgpt', configured: 'yes', endpoints: [], reauthorizationRequired: true, declaredAt: 'ISO' });
+    expect(chatgpt(true, false)?.reauthorizationRequired).toBe(false);
+    expect(chatgpt(true, null)?.reauthorizationRequired).toBe(false);
+    expect(chatgpt(true, undefined)?.reauthorizationRequired).toBe(false);
+    // Una riga incoerente (non configurata ma segnata) non diventa mai «da riautorizzare».
+    expect(chatgpt(false, true)?.reauthorizationRequired).toBe(false);
+    // Su un'altra strada il segno non vale.
+    const other = routeConnections([{ route: 'openai', configured: true, endpoints: ['global'], reauthorizationRequired: true, declaredAt: at }], toIso);
+    expect(other.every((row) => row.reauthorizationRequired === false)).toBe(true);
   });
 });
 

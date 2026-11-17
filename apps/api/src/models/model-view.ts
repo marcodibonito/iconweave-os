@@ -43,12 +43,14 @@ export interface ProviderStatusFacts {
   route: string;
   configured: boolean;
   endpoints: readonly string[] | null;
+  /** Colonna della migrazione 0022; assente nelle righe scritte prima vale false. */
+  reauthorizationRequired?: boolean | null;
   declaredAt: string | null;
 }
 
 /**
  * Stato delle strade per `GET /models/connection`: una riga per strada nota, in ordine; senza dichiarazione
- * `unknown`. Gli endpoint sono solo quelli noti, in ordine (`eu`, `global`), e solo per le strade che li hanno.
+ * `unknown`; `reauthorizationRequired` solo per `openai_chatgpt` configurata. Gli endpoint sono solo quelli noti, in ordine (`eu`, `global`), e solo per le strade che li hanno.
  */
 export function routeConnections(rows: readonly ProviderStatusFacts[], toIso: (value: string | null) => string | null): ModelRouteConnection[] {
   const byRoute = new Map(rows.map((row) => [row.route, row]));
@@ -57,7 +59,9 @@ export function routeConnections(rows: readonly ProviderStatusFacts[], toIso: (v
     const configured: ModelConfiguredState = !row ? 'unknown' : row.configured ? 'yes' : 'no';
     const declared = new Set(row?.endpoints ?? []);
     const endpoints = row ? [...MODEL_ENDPOINT_VALUES].filter((e) => declared.has(e)).sort() : [];
-    return { route, configured, endpoints, declaredAt: toIso(row?.declaredAt ?? null) };
+    // «Da riautorizzare» solo per ChatGPT con l'abbonamento e solo se la strada è configurata (come il CHECK della 0022).
+    const reauthorizationRequired = route === 'openai_chatgpt' && configured === 'yes' && row?.reauthorizationRequired === true;
+    return { route, configured, endpoints, reauthorizationRequired, declaredAt: toIso(row?.declaredAt ?? null) };
   });
 }
 
