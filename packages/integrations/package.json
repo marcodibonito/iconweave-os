@@ -25,6 +25,7 @@
     "@iconweave/core": "workspace:*",
     "@iconweave/database": "workspace:*",
     "@iconweave/governor": "workspace:*",
+    "openai": "7.45.1",
     "pdfjs-dist": "6.5.438",
     "zod": "^4.6.7"
   },

@@ -744,8 +744,23 @@ Scelte dell'assistente, da confermare:
   europeo); passaggio alla riserva solo dopo un rifiuto o un errore transitorio, nessun nuovo tentativo dell'SDK.
 
 Conseguenze: migrazione 0020 (cinque tabelle, 46 in tutto; quattro tipi d'audit `model_*`); API `/models/...`; scheda
-«Modelli» nelle Impostazioni. Restano al secondo blocco: adattatore compatibile OpenAI, prenotazione del budget (D06),
-confronto tra modelli, avviso Telegram di una forzatura in scadenza.
+«Modelli» nelle Impostazioni. Restano al secondo blocco: prenotazione del budget (D06), confronto tra modelli, avviso
+Telegram di una forzatura in scadenza.
+
+Aggiunta del 17/11/2026 (richiesta del proprietario: «ChatGPT, OpenRouter e LM Studio»): tre strade nuove con un solo
+adattatore compatibile OpenAI. Scelte dell'assistente, da confermare:
+
+- «ChatGPT» vuol dire l'**API di OpenAI**, a consumo: l'abbonamento ChatGPT non vale per gli agenti. «LLM Studio» è
+  stato letto come **LM Studio**.
+- La voce dice solo «endpoint globale» o «europeo»; gli indirizzi sono costanti nel codice, mai scritti nella voce.
+  Regioni: OpenAI globale e OpenRouter globale ⇒ Stati Uniti (OpenRouter instrada ovunque: vale la scelta più
+  prudente); `eu.api.openai.com` (progetto europeo, clienti idonei, +10% sui modelli recenti) ed `eu.openrouter.ai`
+  (piani Business/Enterprise) ⇒ UE; LM Studio ⇒ locale, solo con un indirizzo dello stesso computer. Che il progetto
+  OpenAI sia davvero europeo o il piano OpenRouter quello giusto il sistema non lo può verificare: lo dice
+  l'interfaccia.
+- Chiavi distinte per l'endpoint globale e quello europeo di OpenAI; su OpenRouter niente conservazione dei dati e
+  niente ripiego su altri fornitori.
+- Moltiplicatori della cache prudenti dove i prezzi non sono certi (lettura a prezzo pieno).
 
 ## Stato al 12 novembre 2026
 

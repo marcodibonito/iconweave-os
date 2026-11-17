@@ -2,8 +2,9 @@
 
 // Azioni della sola anteprima dello stile: non chiamano l'API, rispondono con esiti dimostrativi.
 import { notFound } from 'next/navigation';
+import { prepare } from '../../lib/crm-forms';
 import type { FormState } from '../../lib/form-state';
-import type { AssignmentResult } from '../../lib/model-forms';
+import { type AssignmentResult, modelCatalogCreateSpec } from '../../lib/model-forms';
 import { DEMO_VIOLATIONS } from './models-preview-data';
 
 export async function previewSubmit(): Promise<FormState> {
@@ -25,4 +26,20 @@ export async function previewModelAssignment(form: FormData): Promise<Assignment
     return { kind: 'state', state: { status: 'success', fieldErrors: {}, message: 'Esempio: forzatura confermata (demo, nulla è stato salvato).' } };
   }
   return { kind: 'violations', mismatch: false, violations: DEMO_VIOLATIONS };
+}
+
+/**
+ * Nuova voce del catalogo della sola anteprima: controlla il modulo con lo stesso schema della pagina vera e non salva
+ * nulla. La configurazione della strada (endpoint, regione AWS) e la regione dei dati le controllerebbe l'API con
+ * `@iconweave/core`: qui non si ripetono.
+ */
+export async function previewCatalogCreate(form: FormData): Promise<FormState> {
+  if (process.env.NODE_ENV === 'production') notFound();
+  const prepared = prepare(modelCatalogCreateSpec, form);
+  if (!prepared.ok) return prepared.state;
+  return {
+    status: 'success',
+    fieldErrors: {},
+    message: "Esempio: il modulo è valido (demo, nulla è stato salvato). Strada, endpoint e regione li controllerebbe l'API.",
+  };
 }

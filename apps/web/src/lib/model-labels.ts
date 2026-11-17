@@ -13,12 +13,16 @@ import {
   type ModelDataRegion,
   type ModelDenyCodeValue,
   type ModelEffortValue,
+  type ModelEndpointValue,
   type ModelEntryBrief,
+  type ModelEntryConnection,
+  isModelEndpointRoute,
   type ModelOverrideBrief,
   type ModelOverrideRenewBlock,
   type ModelOverrideStatus,
   type ModelRetentionValue,
   type ModelRole,
+  type ModelRouteConnection,
   type ModelRouteValue,
   type ModelSummaryResponse,
   type ModelTaskCandidateState,
@@ -62,13 +66,106 @@ export const dataClassText = (value: ModelDataClass | null): string => (value ==
 export const ROUTE_TEXT: Readonly<Record<ModelRouteValue, string>> = {
   anthropic_api: 'API diretta di Anthropic',
   anthropic_bedrock: 'Claude su AWS Bedrock',
+  openai: 'API di OpenAI',
+  openrouter: 'OpenRouter (aggregatore)',
+  lmstudio: 'LM Studio (modelli locali)',
 };
 
 /** Chiavi del `.env` letto solo dal worker, per strada: solo i nomi, mai i valori. */
 export const ROUTE_KEYS: Readonly<Record<ModelRouteValue, string>> = {
   anthropic_api: 'ANTHROPIC_API_KEY',
   anthropic_bedrock: 'AWS_REGION con le credenziali AWS (chiavi di accesso, profilo o ruolo della macchina)',
+  openai: 'OPENAI_API_KEY (endpoint globale) e/o OPENAI_EU_API_KEY (progetto con regione Europa)',
+  openrouter: 'OPENROUTER_API_KEY',
+  lmstudio: 'LMSTUDIO_BASE_URL (solo 127.0.0.1, localhost o [::1]) e, se serve, LMSTUDIO_API_KEY',
 };
+
+/** Nota fissa: l'abbonamento a ChatGPT non è una chiave dell'API. */
+export const CHATGPT_NOTE =
+  "L'abbonamento a ChatGPT (Plus, Pro, Business) non vale per gli agenti: serve una chiave dell'API di OpenAI, pagata a consumo.";
+
+/** Endpoint di OpenAI e OpenRouter, come scelta del modulo e nelle schede. */
+export const ENDPOINT_TEXT: Readonly<Record<ModelEndpointValue, string>> = {
+  global: 'Globale (Stati Uniti)',
+  eu: 'Europeo (UE)',
+};
+
+/** Endpoint in parole minuscole, dentro una frase: «indirizzo globale», «indirizzo europeo». */
+export const ENDPOINT_WORD: Readonly<Record<ModelEndpointValue, string>> = {
+  global: 'globale',
+  eu: 'europeo',
+};
+
+/** Che cosa serve per ciascun endpoint, sotto la scelta nel modulo (solo OpenAI e OpenRouter). */
+export const ENDPOINT_HELP: Readonly<Record<'openai' | 'openrouter', string>> = {
+  openai:
+    "Globale: basta la chiave dell'API in OPENAI_API_KEY, e i dati valgono Stati Uniti. Europeo: serve un progetto OpenAI creato con regione Europa e la sua chiave in OPENAI_EU_API_KEY; è riservato ai clienti idonei e sui modelli recenti costa il 10% in più. Una voce europea non usa mai la chiave globale.",
+  openrouter:
+    "Globale: OpenRouter instrada verso fornitori in tutto il mondo, quindi vale Stati Uniti. Europeo: instradamento solo in UE, disponibile con i piani Business o Enterprise di OpenRouter (il sistema non può verificare il piano).",
+};
+
+/** Esempi di identificativo del modello, per strada. */
+export const MODEL_ID_HINT: Readonly<Record<ModelRouteValue, string>> = {
+  anthropic_api: 'Come lo chiama Anthropic, per esempio claude-opus-5-5.',
+  anthropic_bedrock: 'Come lo chiama Bedrock, per esempio eu.anthropic.… (profilo europeo) o anthropic.….',
+  openai: 'Come lo chiama OpenAI, per esempio gpt-5.1.',
+  openrouter: 'Fornitore e modello come li chiama OpenRouter, per esempio openai/gpt-5.1 o anthropic/claude-opus-5-5.',
+  lmstudio: 'Il nome del modello caricato in LM Studio, come compare nella scheda Developer (per esempio qwen3-32b).',
+};
+
+/** Suggerimento generico prima di scegliere la strada. */
+export const MODEL_ID_HINT_ANY = 'Come lo chiama il fornitore: gli esempi cambiano con la strada scelta.';
+
+/** Nota del modulo per LM Studio, che non ha campi propri. */
+export const LMSTUDIO_NOTE =
+  "LM Studio non ha campi da compilare: il modello gira sul Mac del worker, quindi la regione è locale. L'indirizzo del server lo indica il worker (LMSTUDIO_BASE_URL), solo sullo stesso computer. Il prezzo normale è 0: il modulo lo propone, ma puoi cambiarlo.";
+
+/** Prezzo proposto dal modulo per strada (solo LM Studio: gira in locale). Null ⇒ nessuna proposta. */
+export const proposedPrice = (route: string): string | null => (route === 'lmstudio' ? '0' : null);
+
+/**
+ * Perché la voce ha quella regione, in parole: dalla strada, dall'endpoint e dalla regione che l'API ha calcolato con
+ * `@iconweave/core`. Non ricalcola nulla: se la regione è null dice il motivo dell'API.
+ */
+export function regionReason(entry: {
+  route: ModelRouteValue;
+  endpoint: ModelEndpointValue | null;
+  region: ModelDataRegion | null;
+  routeConfig?: Record<string, string>;
+  regionProblem?: string | null;
+}): string {
+  if (entry.region === null) return `Regione non calcolabile: ${entry.regionProblem ?? 'configurazione della voce non valida'}`;
+  const region = REGION_TEXT[entry.region];
+  switch (entry.route) {
+    case 'anthropic_api':
+      return `API diretta di Anthropic: oggi non offre una regione UE, quindi vale ${region}.`;
+    case 'anthropic_bedrock': {
+      const aws = entry.routeConfig?.awsRegion;
+      const where = aws ? `regione AWS ${aws}` : 'regione AWS della voce';
+      return entry.region === 'eu'
+        ? `Claude su Bedrock, ${where} con un modello servito in Europa: vale ${region}.`
+        : `Claude su Bedrock, ${where}: regione non europea o profilo d'inferenza fuori dall'Europa, quindi vale ${region}.`;
+    }
+    case 'openai':
+      return entry.region === 'eu'
+        ? `OpenAI, indirizzo europeo: progetto creato con regione Europa, quindi vale ${region}.`
+        : `OpenAI, indirizzo globale: i dati possono essere trattati negli Stati Uniti, quindi vale ${region}.`;
+    case 'openrouter':
+      return entry.region === 'eu'
+        ? `OpenRouter, indirizzo europeo: instrada solo verso fornitori in UE, quindi vale ${region}.`
+        : `OpenRouter, indirizzo globale: instrada verso fornitori in tutto il mondo, quindi vale ${region}.`;
+    case 'lmstudio':
+      return `LM Studio: il modello gira sul Mac del worker, quindi vale ${region}.`;
+  }
+}
+
+/** Configurazione della voce in parole: regione AWS, endpoint, oppure niente. */
+export function routeConfigText(entry: { route: ModelRouteValue; endpoint: ModelEndpointValue | null; routeConfig: Record<string, string> }): string | null {
+  if (entry.route === 'anthropic_bedrock') return entry.routeConfig.awsRegion ? `Regione AWS ${entry.routeConfig.awsRegion}` : null;
+  if (isModelEndpointRoute(entry.route)) return entry.endpoint ? `Endpoint ${ENDPOINT_TEXT[entry.endpoint].toLowerCase()}` : 'Endpoint non valido';
+  if (entry.route === 'lmstudio') return 'Server locale del worker';
+  return null;
+}
 
 export const EFFORT_TEXT: Readonly<Record<ModelEffortValue, string>> = {
   low: 'basso',
@@ -154,12 +251,89 @@ export const CONNECTION_TEXT: Readonly<Record<'yes' | 'no' | 'unknown', Label>> 
 };
 
 /** Frase sullo stato di una strada, dalla dichiarazione del worker (mai valori). */
-export function connectionLine(row: ModelConnectionResponse['routes'][number]): string {
+export function connectionLine(row: Pick<ModelRouteConnection, 'route' | 'configured' | 'declaredAt'>): string {
   if (row.configured === 'unknown') return 'Il worker non l’ha ancora dichiarata: si saprà al suo prossimo avvio.';
   const when = row.declaredAt ? ` (dichiarato dal worker il ${formatDateTime(row.declaredAt)})` : '';
+  if (row.route === 'lmstudio') {
+    return row.configured === 'yes'
+      ? `Il worker ha l'indirizzo del server locale di LM Studio${when}.`
+      : `Il worker non ha un indirizzo valido del server locale di LM Studio${when}: le chiamate su queste voci non partirebbero.`;
+  }
   return row.configured === 'yes'
     ? `Il worker ha le chiavi di questa strada${when}.`
     : `Il worker non ha le chiavi di questa strada${when}: le chiamate su queste voci non partirebbero.`;
+}
+
+/** Stato degli endpoint di OpenAI e OpenRouter, dalla dichiarazione del worker; null per le altre strade. */
+export function endpointsLine(row: Pick<ModelRouteConnection, 'route' | 'configured' | 'endpoints'>): string | null {
+  if (!isModelEndpointRoute(row.route)) return null;
+  if (row.configured === 'unknown') return 'Endpoint attivi: non ancora noti.';
+  const active = new Set(row.endpoints);
+  const parts = (['global', 'eu'] as const).map((endpoint) => `${ENDPOINT_WORD[endpoint]} ${active.has(endpoint) ? 'sì' : 'no'}`);
+  const note =
+    row.route === 'openrouter' && active.has('eu')
+      ? " L'europeo funziona solo con un piano Business o Enterprise di OpenRouter: il worker non lo può verificare."
+      : row.route === 'openai' && active.has('global') && !active.has('eu')
+        ? ' Le voci con endpoint europeo non partirebbero: manca la chiave del progetto europeo.'
+        : '';
+  return `Endpoint attivi: ${parts.join(', ')}.${note}`;
+}
+
+/** Passi da fare per collegare una strada: solo nomi delle chiavi ed esempi, mai valori. */
+export const ROUTE_STEPS: Readonly<Record<ModelRouteValue, readonly string[]>> = {
+  anthropic_api: ['Crea una chiave nella console di Anthropic e scrivila in ANTHROPIC_API_KEY nel .env del worker.', 'Riavvia il worker.'],
+  anthropic_bedrock: [
+    'Imposta AWS_REGION nel .env del worker, con le credenziali AWS (chiavi di accesso, profilo o ruolo della macchina).',
+    'Abilita i modelli Claude nella console di Bedrock, nella regione della voce.',
+    'Riavvia il worker.',
+  ],
+  openai: [
+    "Crea una chiave dell'API di OpenAI (non l'abbonamento a ChatGPT) e scrivila in OPENAI_API_KEY: vale per l'endpoint globale.",
+    "Per l'endpoint europeo crea un progetto con regione Europa (riservato ai clienti idonei, +10% sui modelli recenti) e scrivi la sua chiave in OPENAI_EU_API_KEY.",
+    'Riavvia il worker.',
+  ],
+  openrouter: [
+    'Crea una chiave su OpenRouter e scrivila in OPENROUTER_API_KEY: vale per entrambi gli endpoint.',
+    "L'endpoint europeo richiede un piano Business o Enterprise di OpenRouter.",
+    'Riavvia il worker.',
+  ],
+  lmstudio: [
+    'In LM Studio carica il modello e avvia il server dalla scheda Developer.',
+    'Scrivi LMSTUDIO_BASE_URL=http://127.0.0.1:1234/v1 nel .env del worker: deve essere un indirizzo dello stesso computer (127.0.0.1, localhost o [::1]), ogni altro viene rifiutato.',
+    "Se nel server hai attivato l'autenticazione, scrivi il token in LMSTUDIO_API_KEY.",
+    'Riavvia il worker.',
+  ],
+};
+
+/** Collegamento di una voce in parole, dallo stato calcolato dall'API (`connection`). */
+export function entryConnectionText(entry: { route: ModelRouteValue; endpoint: ModelEndpointValue | null; connection: ModelEntryConnection }): {
+  label: string;
+  tone: Label['tone'];
+  text: string;
+} {
+  const { connection } = entry;
+  if (connection.route === 'unknown') return { label: 'Non ancora noto', tone: 'neutral', text: 'Il worker non ha ancora dichiarato questa strada.' };
+  if (connection.route === 'no') return { label: 'Strada non configurata', tone: 'neutral', text: 'Le chiamate su questa voce non partirebbero.' };
+  if (connection.endpoint === null || connection.endpoint === 'yes') {
+    return { label: 'Collegata', tone: 'success', text: 'Il worker ha ciò che serve per questa voce.' };
+  }
+  const which = entry.endpoint ? `endpoint ${ENDPOINT_WORD[entry.endpoint]}` : 'endpoint';
+  if (connection.endpoint === 'unknown') return { label: 'Endpoint non noto', tone: 'neutral', text: `Strada configurata, ${which} non ancora noto.` };
+  const missing = entry.route === 'openai' && entry.endpoint === 'eu' ? ' Manca la chiave del progetto europeo (OPENAI_EU_API_KEY).' : '';
+  return { label: `Strada configurata, ${which} no`, tone: 'orange', text: `Le chiamate su questa voce non partirebbero.${missing}` };
+}
+
+/** Riga di `HonestStatus`: strade dei modelli dichiarate dal worker, in breve. */
+export function modelRoutesSummary(connection: ModelConnectionResponse): string {
+  const configured = connection.routes.filter((row) => row.configured === 'yes');
+  if (connection.routes.every((row) => row.configured === 'unknown')) return 'il worker non ha ancora dichiarato le strade dei modelli';
+  if (configured.length === 0) return 'nessuna strada dei modelli configurata nel worker';
+  const names = configured.map((row) => {
+    if (!isModelEndpointRoute(row.route)) return ROUTE_TEXT[row.route];
+    const endpoints = (['global', 'eu'] as const).filter((endpoint) => row.endpoints.includes(endpoint)).map((endpoint) => ENDPOINT_WORD[endpoint]);
+    return `${ROUTE_TEXT[row.route]} (${endpoints.length === 2 ? 'globale ed europeo' : `solo ${endpoints[0] ?? 'nessun endpoint'}`})`;
+  });
+  return `strade dei modelli configurate nel worker: ${names.join(', ')}`;
 }
 
 // ——— Voci e assegnazioni ———

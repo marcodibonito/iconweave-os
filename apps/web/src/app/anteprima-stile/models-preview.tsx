@@ -3,13 +3,23 @@
 // risponde con due violazioni della classe dei dati, così si provano «Annulla» e «Forza» con la tastiera.
 import type { ModelAgentAssignmentResponse, ModelAssignmentsResponse } from '@iconweave/contracts';
 import { ModelAssignmentForm } from '../../components/model-assignment-form';
-import { AgentForcedBand, AgentTasksTable, ModelConnections, ModelOverrideBands, ModelsIntro, ModelsNav, ModelStopBand } from '../../components/models';
+import { ModelCatalogCreateForm } from '../../components/model-catalog-form';
+import {
+  AgentForcedBand,
+  AgentTasksTable,
+  ModelCatalogTable,
+  ModelConnections,
+  ModelOverrideBands,
+  ModelsIntro,
+  ModelsNav,
+  ModelStopBand,
+} from '../../components/models';
 import { Card } from '../../components/ui';
-import { previewModelAssignment } from './actions';
-import { DEMO_ASSIGNMENT_ID, DEMO_EXPIRED_OVERRIDE_ID, DEMO_FABLE_ID, DEMO_OPUS_ID, DEMO_OVERRIDE_ID } from './models-preview-data';
+import { previewCatalogCreate, previewModelAssignment } from './actions';
+import { DEMO_ASSIGNMENT_ID, DEMO_CATALOG, DEMO_EXPIRED_OVERRIDE_ID, DEMO_FABLE_ID, DEMO_OPUS_ID, DEMO_OVERRIDE_ID } from './models-preview-data';
 
-const OPUS = { id: DEMO_OPUS_ID, key: 'opus-api', label: 'Opus 5.5, API diretta (demo)', route: 'anthropic_api', modelId: 'claude-opus-5-5', region: 'us', active: true } as const;
-const FABLE = { id: DEMO_FABLE_ID, key: 'fable-eu', label: 'Fable su Bedrock UE (demo)', route: 'anthropic_bedrock', modelId: 'eu.anthropic.fable-5-2', region: 'eu', active: true } as const;
+const OPUS = { id: DEMO_OPUS_ID, key: 'opus-api', label: 'Opus 5.5, API diretta (demo)', route: 'anthropic_api', modelId: 'claude-opus-5-5', endpoint: null, region: 'us', active: true } as const;
+const FABLE = { id: DEMO_FABLE_ID, key: 'fable-eu', label: 'Fable su Bedrock UE (demo)', route: 'anthropic_bedrock', modelId: 'eu.anthropic.fable-5-2', endpoint: null, region: 'eu', active: true } as const;
 
 const OVERRIDE = {
   id: DEMO_OVERRIDE_ID,
@@ -88,13 +98,20 @@ export function ModelsPreview() {
         ]}
         action={previewModelAssignment}
       />
+      <h3 className="model-subtitle">Catalogo (demo: una voce per OpenAI, OpenRouter e LM Studio)</h3>
+      <ModelCatalogTable entries={DEMO_CATALOG} hrefOf={null} />
+      <h3 className="model-subtitle">Nuova voce del catalogo (demo: controlla il modulo, non salva nulla)</h3>
+      <ModelCatalogCreateForm action={previewCatalogCreate} today="2026-11-17" />
       <h3 className="model-subtitle">Collegamenti (demo)</h3>
       <ModelConnections
         connection={{
           emergencyStopActive: true,
           routes: [
-            { route: 'anthropic_api', configured: 'yes', declaredAt: '2026-11-17T08:00:00.000Z' },
-            { route: 'anthropic_bedrock', configured: 'unknown', declaredAt: null },
+            { route: 'anthropic_api', configured: 'yes', endpoints: [], declaredAt: '2026-11-17T08:00:00.000Z' },
+            { route: 'anthropic_bedrock', configured: 'unknown', endpoints: [], declaredAt: null },
+            { route: 'openai', configured: 'yes', endpoints: ['global'], declaredAt: '2026-11-17T08:00:00.000Z' },
+            { route: 'openrouter', configured: 'yes', endpoints: ['eu', 'global'], declaredAt: '2026-11-17T08:00:00.000Z' },
+            { route: 'lmstudio', configured: 'no', endpoints: [], declaredAt: '2026-11-17T08:00:00.000Z' },
           ],
         }}
       />

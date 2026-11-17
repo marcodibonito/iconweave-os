@@ -7,7 +7,16 @@ import * as demo from './models-preview-data';
 // La demo dei modelli usa lo stesso schema della pagina vera: un identificativo dimostrativo che non lo passa fermerebbe
 // il modulo prima del pannello delle violazioni («Identificativo non valido»).
 
-const IDS = [demo.DEMO_OPUS_ID, demo.DEMO_FABLE_ID, demo.DEMO_ASSIGNMENT_ID, demo.DEMO_OVERRIDE_ID, demo.DEMO_EXPIRED_OVERRIDE_ID];
+const IDS = [
+  demo.DEMO_OPUS_ID,
+  demo.DEMO_FABLE_ID,
+  demo.DEMO_ASSIGNMENT_ID,
+  demo.DEMO_OVERRIDE_ID,
+  demo.DEMO_EXPIRED_OVERRIDE_ID,
+  demo.DEMO_OPENAI_EU_ID,
+  demo.DEMO_OPENROUTER_GLOBAL_ID,
+  demo.DEMO_LMSTUDIO_ID,
+];
 
 const form = (values: Record<string, string>): FormData => {
   const data = new FormData();
@@ -38,6 +47,17 @@ describe('dati dimostrativi dei modelli', () => {
       }),
     );
     expect(prepared.ok).toBe(true);
+  });
+
+  it('una voce dimostrativa per ciascuna strada nuova, marcata «(demo)», con identificativi finti e distinti', () => {
+    expect(demo.DEMO_CATALOG.map((entry) => entry.route)).toEqual(['openai', 'openrouter', 'lmstudio']);
+    expect(new Set(IDS).size).toBe(IDS.length);
+    for (const entry of demo.DEMO_CATALOG) {
+      expect(entry.label, entry.key).toMatch(/\(demo\)$/);
+      expect(entry.id, entry.key).toMatch(/^00000000-0000-4000-8000-/);
+    }
+    const lmstudio = demo.DEMO_CATALOG.find((entry) => entry.route === 'lmstudio');
+    expect(lmstudio).toMatchObject({ region: 'local', endpoint: null, inputPricePerMTok: '0.00', outputPricePerMTok: '0.00' });
   });
 
   it('la demo e la sua azione non scrivono identificativi a mano', () => {

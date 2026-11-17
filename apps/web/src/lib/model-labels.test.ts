@@ -5,6 +5,8 @@ import {
   MODEL_DATA_REGIONS,
   MODEL_DENY_CODE_VALUES,
   MODEL_EFFORT_VALUES,
+  MODEL_ENDPOINT_VALUES,
+  type ModelConnectionResponse,
   MODEL_OVERRIDE_RENEW_BLOCKS,
   MODEL_OVERRIDE_STATUSES,
   MODEL_RETENTION_VALUES,
@@ -22,33 +24,45 @@ import {
   blockedRows,
   CALL_STATUS,
   candidateText,
+  CHATGPT_NOTE,
   connectionLine,
   DATA_CLASS_TEXT,
   deactivateMessage,
   DENY_TEXT,
   denyText,
   EFFORT_TEXT,
+  ENDPOINT_HELP,
+  ENDPOINT_TEXT,
+  endpointsLine,
+  entryConnectionText,
   entryOf,
   forceConfirmMessage,
   forcedBandText,
   forcedRows,
+  LMSTUDIO_NOTE,
+  MODEL_ID_HINT,
+  modelRoutesSummary,
   modelSummaryText,
   modelWatch,
   OVERRIDE_STATUS,
   pricesText,
+  proposedPrice,
   REGION_TEXT,
+  regionReason,
   regionText,
   REJECTION_TEXT,
   RENEW_BLOCK_TEXT,
   RETENTION_TEXT,
   ROUTE_KEYS,
+  ROUTE_STEPS,
   ROUTE_TEXT,
+  routeConfigText,
   usedByText,
   violationText,
 } from './model-labels';
 
-const ENTRY_US = { id: 'e-us', key: 'opus-api', label: 'Opus 5.5 (API diretta)', route: 'anthropic_api', modelId: 'claude-opus-5-5', region: 'us', active: true } as const;
-const ENTRY_EU = { id: 'e-eu', key: 'fable-eu', label: 'Fable su Bedrock', route: 'anthropic_bedrock', modelId: 'eu.anthropic.fable-5-2', region: 'eu', active: true } as const;
+const ENTRY_US = { id: 'e-us', key: 'opus-api', label: 'Opus 5.5 (API diretta)', route: 'anthropic_api', modelId: 'claude-opus-5-5', endpoint: null, region: 'us', active: true } as const;
+const ENTRY_EU = { id: 'e-eu', key: 'fable-eu', label: 'Fable su Bedrock', route: 'anthropic_bedrock', modelId: 'eu.anthropic.fable-5-2', endpoint: null, region: 'eu', active: true } as const;
 
 const override = (fields: Partial<ModelOverrideBrief> = {}): ModelOverrideBrief => ({
   id: 'o-1',
@@ -136,7 +150,13 @@ describe('parole fisse', () => {
   it('regioni e classi come le chiede il proprietario', () => {
     expect([REGION_TEXT.us, REGION_TEXT.eu, REGION_TEXT.local]).toEqual(['Stati Uniti', 'UE', 'locale']);
     expect(DATA_CLASS_TEXT).toEqual({ public: 'pubblici', internal: 'interni, senza dati personali', confidential: 'riservati', personal: 'personali' });
-    expect(ROUTE_TEXT).toEqual({ anthropic_api: 'API diretta di Anthropic', anthropic_bedrock: 'Claude su AWS Bedrock' });
+    expect(ROUTE_TEXT).toEqual({
+      anthropic_api: 'API diretta di Anthropic',
+      anthropic_bedrock: 'Claude su AWS Bedrock',
+      openai: 'API di OpenAI',
+      openrouter: 'OpenRouter (aggregatore)',
+      lmstudio: 'LM Studio (modelli locali)',
+    });
     expect(regionText(null)).toBe('regione non calcolabile');
   });
 
@@ -242,5 +262,92 @@ describe('catalogo', () => {
     expect(usedByText([{ agentKey: 'cmo', role: 'primary' }, { agentKey: 'rnd', role: 'fallback' }])).toBe('CMO (principale), Ricerca (di riserva)');
     expect(deactivateMessage('Opus', [])).toMatch(/non è usata da nessun agente/);
     expect(deactivateMessage('Opus', [{ agentKey: 'cto', role: 'primary' }])).toMatch(/è usata da CTO \(principale\): da adesso le loro chiamate/);
+  });
+});
+
+describe('strade compatibili OpenAI', () => {
+  it('endpoint, esempi di identificativo, passi e note: in parole, mai valori segreti', () => {
+    for (const value of MODEL_ENDPOINT_VALUES) expect(ENDPOINT_TEXT[value]).toBeTruthy();
+    expect(ENDPOINT_TEXT).toEqual({ global: 'Globale (Stati Uniti)', eu: 'Europeo (UE)' });
+    for (const value of MODEL_ROUTE_VALUES) {
+      expect(MODEL_ID_HINT[value]).toBeTruthy();
+      expect(ROUTE_STEPS[value].length).toBeGreaterThan(0);
+    }
+    expect(MODEL_ID_HINT.openai).toMatch(/gpt-5\.1/);
+    expect(MODEL_ID_HINT.openrouter).toMatch(/openai\/gpt-5\.1.*anthropic\/claude-opus-5-5/);
+    expect(MODEL_ID_HINT.lmstudio).toMatch(/caricato in LM Studio/);
+    expect(ENDPOINT_HELP.openai).toMatch(/OPENAI_EU_API_KEY.*idonei.*10%/);
+    expect(ENDPOINT_HELP.openrouter).toMatch(/Business o Enterprise/);
+    expect(ROUTE_STEPS.openai.join(' ')).toMatch(/OPENAI_API_KEY.*OPENAI_EU_API_KEY/);
+    expect(ROUTE_STEPS.openrouter.join(' ')).toMatch(/OPENROUTER_API_KEY/);
+    expect(ROUTE_STEPS.lmstudio.join(' ')).toMatch(/scheda Developer.*LMSTUDIO_BASE_URL=http:\/\/127\.0\.0\.1:1234\/v1.*stesso computer/);
+    expect(CHATGPT_NOTE).toBe(
+      "L'abbonamento a ChatGPT (Plus, Pro, Business) non vale per gli agenti: serve una chiave dell'API di OpenAI, pagata a consumo.",
+    );
+    expect(LMSTUDIO_NOTE).toMatch(/Mac del worker.*locale/);
+    const all = JSON.stringify([ROUTE_STEPS, ROUTE_KEYS, ENDPOINT_HELP, MODEL_ID_HINT]);
+    expect(all).not.toMatch(/sk-|Bearer|password/i);
+  });
+
+  it('prezzo proposto 0 solo per LM Studio', () => {
+    expect(proposedPrice('lmstudio')).toBe('0');
+    for (const route of ['openai', 'openrouter', 'anthropic_api', 'anthropic_bedrock', '']) expect(proposedPrice(route)).toBeNull();
+  });
+
+  it('regione in parole con il perché, dalla regione dell\'API', () => {
+    expect(regionReason({ route: 'openrouter', endpoint: 'global', region: 'us' })).toBe(
+      'OpenRouter, indirizzo globale: instrada verso fornitori in tutto il mondo, quindi vale Stati Uniti.',
+    );
+    expect(regionReason({ route: 'openrouter', endpoint: 'eu', region: 'eu' })).toMatch(/indirizzo europeo.*vale UE/);
+    expect(regionReason({ route: 'openai', endpoint: 'eu', region: 'eu' })).toMatch(/regione Europa, quindi vale UE/);
+    expect(regionReason({ route: 'openai', endpoint: 'global', region: 'us' })).toMatch(/indirizzo globale.*vale Stati Uniti/);
+    expect(regionReason({ route: 'lmstudio', endpoint: null, region: 'local' })).toBe('LM Studio: il modello gira sul Mac del worker, quindi vale locale.');
+    expect(regionReason({ route: 'anthropic_api', endpoint: null, region: 'us' })).toMatch(/non offre una regione UE/);
+    expect(regionReason({ route: 'anthropic_bedrock', endpoint: null, region: 'eu', routeConfig: { awsRegion: 'eu-central-1' } })).toMatch(/eu-central-1.*vale UE/);
+    expect(regionReason({ route: 'openai', endpoint: null, region: null, regionProblem: 'Indica l’endpoint' })).toBe('Regione non calcolabile: Indica l’endpoint');
+  });
+
+  it('configurazione della voce in parole', () => {
+    expect(routeConfigText({ route: 'openai', endpoint: 'eu', routeConfig: { endpoint: 'eu' } })).toBe('Endpoint europeo (ue)');
+    expect(routeConfigText({ route: 'openrouter', endpoint: 'global', routeConfig: { endpoint: 'global' } })).toBe('Endpoint globale (stati uniti)');
+    expect(routeConfigText({ route: 'anthropic_bedrock', endpoint: null, routeConfig: { awsRegion: 'eu-west-1' } })).toBe('Regione AWS eu-west-1');
+    expect(routeConfigText({ route: 'lmstudio', endpoint: null, routeConfig: {} })).toBe('Server locale del worker');
+    expect(routeConfigText({ route: 'anthropic_api', endpoint: null, routeConfig: {} })).toBeNull();
+  });
+
+  it('collegamento della voce: OpenAI europeo con la sola chiave globale ⇒ strada configurata, endpoint europeo no', () => {
+    const eu = entryConnectionText({ route: 'openai', endpoint: 'eu', connection: { route: 'yes', endpoint: 'no' } });
+    expect(eu.label).toBe('Strada configurata, endpoint europeo no');
+    expect(eu.text).toMatch(/OPENAI_EU_API_KEY/);
+    expect(entryConnectionText({ route: 'openrouter', endpoint: 'eu', connection: { route: 'yes', endpoint: 'yes' } }).label).toBe('Collegata');
+    expect(entryConnectionText({ route: 'lmstudio', endpoint: null, connection: { route: 'yes', endpoint: null } }).label).toBe('Collegata');
+    expect(entryConnectionText({ route: 'lmstudio', endpoint: null, connection: { route: 'no', endpoint: null } }).label).toBe('Strada non configurata');
+    expect(entryConnectionText({ route: 'openai', endpoint: 'global', connection: { route: 'unknown', endpoint: 'unknown' } }).label).toBe('Non ancora noto');
+    expect(entryConnectionText({ route: 'openai', endpoint: 'global', connection: { route: 'yes', endpoint: 'unknown' } }).label).toBe('Endpoint non noto');
+  });
+
+  it('stato delle strade: endpoint attivi, LM Studio in parole sue, riepilogo per Impostazioni', () => {
+    const at = '2026-11-17T08:00:00.000Z';
+    expect(endpointsLine({ route: 'openai', configured: 'yes', endpoints: ['global'] })).toBe(
+      'Endpoint attivi: globale sì, europeo no. Le voci con endpoint europeo non partirebbero: manca la chiave del progetto europeo.',
+    );
+    expect(endpointsLine({ route: 'openrouter', configured: 'yes', endpoints: ['eu', 'global'] })).toMatch(/globale sì, europeo sì\. .*Business o Enterprise/);
+    expect(endpointsLine({ route: 'openai', configured: 'unknown', endpoints: [] })).toBe('Endpoint attivi: non ancora noti.');
+    expect(endpointsLine({ route: 'lmstudio', configured: 'yes', endpoints: [] })).toBeNull();
+    expect(connectionLine({ route: 'lmstudio', configured: 'yes', declaredAt: at })).toMatch(/indirizzo del server locale di LM Studio/);
+    expect(connectionLine({ route: 'lmstudio', configured: 'no', declaredAt: at })).toMatch(/non ha un indirizzo valido/);
+    const connection = (routes: ModelConnectionResponse['routes']): ModelConnectionResponse => ({ emergencyStopActive: false, routes });
+    expect(modelRoutesSummary(connection([{ route: 'openai', configured: 'unknown', endpoints: [], declaredAt: null }]))).toMatch(/non ha ancora dichiarato/);
+    expect(modelRoutesSummary(connection([{ route: 'openai', configured: 'no', endpoints: [], declaredAt: at }]))).toBe('nessuna strada dei modelli configurata nel worker');
+    expect(
+      modelRoutesSummary(
+        connection([
+          { route: 'anthropic_api', configured: 'yes', endpoints: [], declaredAt: at },
+          { route: 'openai', configured: 'yes', endpoints: ['global'], declaredAt: at },
+          { route: 'openrouter', configured: 'yes', endpoints: ['eu', 'global'], declaredAt: at },
+          { route: 'lmstudio', configured: 'no', endpoints: [], declaredAt: at },
+        ]),
+      ),
+    ).toBe('strade dei modelli configurate nel worker: API diretta di Anthropic, API di OpenAI (solo globale), OpenRouter (aggregatore) (globale ed europeo)');
   });
 });

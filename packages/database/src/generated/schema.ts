@@ -1713,7 +1713,7 @@ export const modelCatalogEntries = pgTable("model_catalog_entries", {
 	check("model_catalog_entries_model_id_ck", sql`model_id ~ '^[A-Za-z0-9._:/@-]{1,200}$'::text`),
 	check("model_catalog_entries_prices_ck", sql`(input_price_per_mtok >= (0)::numeric) AND (output_price_per_mtok >= (0)::numeric)`),
 	check("model_catalog_entries_retention_ck", sql`retention = ANY (ARRAY['standard'::text, 'zero'::text])`),
-	check("model_catalog_entries_route_ck", sql`route = ANY (ARRAY['anthropic_api'::text, 'anthropic_bedrock'::text])`),
+	check("model_catalog_entries_route_ck", sql`route = ANY (ARRAY['anthropic_api'::text, 'anthropic_bedrock'::text, 'openai'::text, 'openrouter'::text, 'lmstudio'::text])`),
 	check("model_catalog_entries_route_config_ck", sql`CHECK (model_route_config_valid(route, route_config`),
 	check("model_catalog_entries_version_ck", sql`version >= 1`),
 ]);
@@ -1883,7 +1883,7 @@ export const modelCalls = pgTable("model_calls", {
 	check("model_calls_finished_ck", sql`((status = 'started'::text) = (finished_at IS NULL)) AND ((finished_at IS NULL) = (duration_ms IS NULL)) AND ((finished_at IS NULL) OR (finished_at >= started_at)) AND (COALESCE(duration_ms, 0) >= 0)`),
 	check("model_calls_refusal_ck", sql`(refusal_category IS NULL) OR ((status = 'refused'::text) AND (refusal_category ~ '^[a-z][a-z0-9_]{0,59}$'::text))`),
 	check("model_calls_region_ck", sql`(region IS NULL) OR (region = ANY (ARRAY['local'::text, 'eu'::text, 'us'::text]))`),
-	check("model_calls_route_ck", sql`(route IS NULL) OR (route = ANY (ARRAY['anthropic_api'::text, 'anthropic_bedrock'::text]))`),
+	check("model_calls_route_ck", sql`(route IS NULL) OR (route = ANY (ARRAY['anthropic_api'::text, 'anthropic_bedrock'::text, 'openai'::text, 'openrouter'::text, 'lmstudio'::text]))`),
 	check("model_calls_status_ck", sql`status = ANY (ARRAY['started'::text, 'completed'::text, 'refused'::text, 'failed'::text, 'denied'::text])`),
 	check("model_calls_target_ck", sql`(status = 'denied'::text) OR ((agent_id IS NOT NULL) AND (data_class IS NOT NULL) AND (assignment_id IS NOT NULL) AND (entry_id IS NOT NULL) AND (route IS NOT NULL) AND (model_id IS NOT NULL) AND (region IS NOT NULL) AND (attempt IS NOT NULL))`),
 	check("model_calls_task_key_ck", sql`(char_length(task_key) >= 1) AND (char_length(task_key) <= 100)`),
@@ -1922,6 +1922,7 @@ export const modelProviderStatus = pgTable("model_provider_status", {
 	route: text().notNull(),
 	configured: boolean().notNull(),
 	declaredAt: timestamp("declared_at", { withTimezone: true, mode: 'string' }).notNull(),
+	endpoints: text().array().default([""]).notNull(),
 }, (table) => [
 	foreignKey({
 			columns: [table.organizationId],
@@ -1929,7 +1930,8 @@ export const modelProviderStatus = pgTable("model_provider_status", {
 			name: "model_provider_status_organization_id_fkey"
 		}),
 	primaryKey({ columns: [table.organizationId, table.route], name: "model_provider_status_pkey"}),
-	check("model_provider_status_route_ck", sql`route = ANY (ARRAY['anthropic_api'::text, 'anthropic_bedrock'::text])`),
+	check("model_provider_status_endpoints_ck", sql`CHECK (model_provider_endpoints_valid(route, configured, endpoints`),
+	check("model_provider_status_route_ck", sql`route = ANY (ARRAY['anthropic_api'::text, 'anthropic_bedrock'::text, 'openai'::text, 'openrouter'::text, 'lmstudio'::text])`),
 ]);
 
 export const userInterfaceSettings = pgTable("user_interface_settings", {

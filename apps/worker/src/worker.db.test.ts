@@ -83,9 +83,12 @@ describe('strade dei modelli', () => {
     };
     await start({});
     const first = await routes();
-    expect(first.map((r) => [r.route, r.configured])).toEqual([
-      ['anthropic_api', false],
-      ['anthropic_bedrock', false],
+    expect(first.map((r) => [r.route, r.configured, r.endpoints])).toEqual([
+      ['anthropic_api', false, []],
+      ['anthropic_bedrock', false, []],
+      ['lmstudio', false, []],
+      ['openai', false, []],
+      ['openrouter', false, []],
     ]);
     await start({});
     expect((await routes()).map((r) => r.declaredAt)).toEqual(first.map((r) => r.declaredAt));
@@ -94,9 +97,38 @@ describe('strade dei modelli', () => {
     expect(second.map((r) => [r.route, r.configured])).toEqual([
       ['anthropic_api', true],
       ['anthropic_bedrock', false],
+      ['lmstudio', false],
+      ['openai', false],
+      ['openrouter', false],
     ]);
     expect(second[1]?.declaredAt).toBe(first[1]?.declaredAt);
     expect(JSON.stringify(second)).not.toContain('chiave-finta');
+    // OpenAI solo globale, poi anche europeo; LM Studio solo locale (un host diverso fa rifiutare la strada)
+    await start({ OPENAI_API_KEY: 'chiave-finta-solo-per-le-prove', LMSTUDIO_BASE_URL: 'http://192.168.1.20:1234/v1' });
+    const third = await routes();
+    expect(third.map((r) => [r.route, r.configured, r.endpoints])).toEqual([
+      ['anthropic_api', false, []],
+      ['anthropic_bedrock', false, []],
+      ['lmstudio', false, []],
+      ['openai', true, ['global']],
+      ['openrouter', false, []],
+    ]);
+    await start({
+      OPENAI_API_KEY: 'chiave-finta-solo-per-le-prove',
+      OPENAI_EU_API_KEY: 'chiave-finta-europea',
+      OPENROUTER_API_KEY: 'chiave-finta-solo-per-le-prove',
+      LMSTUDIO_BASE_URL: 'http://127.0.0.1:1234/v1',
+    });
+    const fourth = await routes();
+    expect(fourth.map((r) => [r.route, r.configured, r.endpoints])).toEqual([
+      ['anthropic_api', false, []],
+      ['anthropic_bedrock', false, []],
+      ['lmstudio', true, []],
+      ['openai', true, ['eu', 'global']],
+      ['openrouter', true, ['eu', 'global']],
+    ]);
+    expect(JSON.stringify(fourth)).not.toContain('chiave-finta');
+    expect(JSON.stringify(fourth)).not.toContain('127.0.0.1');
   });
 });
 

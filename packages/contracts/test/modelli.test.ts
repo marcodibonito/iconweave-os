@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   AUDIT_KINDS,
   auditListQuerySchema,
+  entryConnectionState,
   MODEL_AUDIT_KINDS,
   MODEL_OVERRIDE_STATUSES,
   modelAssignmentUpdateSchema,
@@ -51,7 +52,7 @@ describe('catalogo', () => {
 
   it('chiave, strada, conservazione, valuta e capacità controllate', () => {
     expect(firstPath(modelCatalogCreateSchema.safeParse({ ...entry, key: 'Fable' }))).toBe('key');
-    expect(firstPath(modelCatalogCreateSchema.safeParse({ ...entry, route: 'openai' }))).toBe('route');
+    expect(firstPath(modelCatalogCreateSchema.safeParse({ ...entry, route: 'azure_openai' }))).toBe('route');
     expect(firstPath(modelCatalogCreateSchema.safeParse({ ...entry, retention: 'forever' }))).toBe('retention');
     expect(firstPath(modelCatalogCreateSchema.safeParse({ ...entry, priceCurrency: 'GBP' }))).toBe('priceCurrency');
     expect(firstPath(modelCatalogCreateSchema.safeParse({ ...entry, modelId: 'spazi non ammessi' }))).toBe('modelId');
@@ -141,5 +142,30 @@ describe('assegnazioni e forzature', () => {
       expect(AUDIT_KINDS).toContain(kind);
       expect(auditListQuerySchema.parse({ kind })).toMatchObject({ kind });
     }
+  });
+});
+
+describe('strade compatibili OpenAI', () => {
+  it('le strade nuove passano lo schema; la configurazione la controlla l\'API con checkRouteConfig', () => {
+    for (const [route, modelId, routeConfig] of [
+      ['openai', 'gpt-5.1', { endpoint: 'eu' }],
+      ['openrouter', 'anthropic/claude-opus-5-5', { endpoint: 'global' }],
+      ['lmstudio', 'qwen3-32b@q4_k_m', {}],
+    ] as const) {
+      expect(modelCatalogCreateSchema.parse({ ...entry, route, modelId, routeConfig })).toMatchObject({ route, modelId, routeConfig });
+    }
+    expect(modelCatalogCreateSchema.parse({ ...entry, route: 'lmstudio', modelId: 'qwen3', routeConfig: undefined }).routeConfig).toEqual({});
+    expect(firstPath(modelCatalogCreateSchema.safeParse({ ...entry, route: 'chatgpt_plus' }))).toBe('route');
+  });
+
+  it('collegamento della voce: strada e, per OpenAI e OpenRouter, l\'endpoint', () => {
+    const openaiGlobal = { configured: 'yes', endpoints: ['global'] } as const;
+    expect(entryConnectionState({ route: 'openai', endpoint: 'eu' }, openaiGlobal)).toEqual({ route: 'yes', endpoint: 'no' });
+    expect(entryConnectionState({ route: 'openai', endpoint: 'global' }, openaiGlobal)).toEqual({ route: 'yes', endpoint: 'yes' });
+    expect(entryConnectionState({ route: 'openrouter', endpoint: 'eu' }, { configured: 'no', endpoints: [] })).toEqual({ route: 'no', endpoint: 'no' });
+    expect(entryConnectionState({ route: 'openrouter', endpoint: 'eu' }, null)).toEqual({ route: 'unknown', endpoint: 'unknown' });
+    expect(entryConnectionState({ route: 'openai', endpoint: null }, openaiGlobal)).toEqual({ route: 'yes', endpoint: 'unknown' });
+    expect(entryConnectionState({ route: 'lmstudio', endpoint: null }, { configured: 'yes', endpoints: [] })).toEqual({ route: 'yes', endpoint: null });
+    expect(entryConnectionState({ route: 'anthropic_api', endpoint: null }, undefined)).toEqual({ route: 'unknown', endpoint: null });
   });
 });

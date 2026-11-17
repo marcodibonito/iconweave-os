@@ -1,14 +1,13 @@
 import { type ListResponse, type ModelCatalogEntryResponse } from '@iconweave/contracts';
-import Link from 'next/link';
 import { DialogButton } from '../../../../components/form';
 import { SparkIcon } from '../../../../components/icons';
 import { ModelCatalogCreateForm } from '../../../../components/model-catalog-form';
-import { ModelsNav, RegionPill } from '../../../../components/models';
-import { Card, DataTable, EmptyState, FilterLinks, Notice, Pagination, Pill } from '../../../../components/ui';
+import { ModelCatalogTable, ModelsNav } from '../../../../components/models';
+import { Card, EmptyState, FilterLinks, Notice, Pagination } from '../../../../components/ui';
 import { apiGet } from '../../../../lib/api-data';
 import { isoDate, zonedParts } from '../../../../lib/calendar';
 import { apiListQuery, listHref, type ListParams, listPagination, readListParams, type SearchParams } from '../../../../lib/list-params';
-import { capabilitiesText, pricesText, RETENTION_TEXT, ROUTE_TEXT, usedByText } from '../../../../lib/model-labels';
+import { CHATGPT_NOTE } from '../../../../lib/model-labels';
 import { CATALOG_FILTERS, CATALOG_OUTCOMES, readOutcome } from '../../../../lib/model-forms';
 import { requireOwner } from '../../../../lib/session';
 import { ServiceUnavailable } from '../../../service-unavailable';
@@ -49,9 +48,10 @@ export default async function ModelCatalogPage({ searchParams }: { searchParams:
         }
       >
         <p className="card-note">
-          La regione in cui una voce tratta i dati la calcola il sistema dalla strada, dall&apos;identificativo del modello e dalla regione
-          AWS; conservazione, DPA e prezzi li dichiari tu. Una voce non si cancella: si disattiva.
+          La regione in cui una voce tratta i dati la calcola il sistema dalla strada, dall&apos;identificativo del modello e dalla
+          configurazione (regione AWS o endpoint); conservazione, DPA e prezzi li dichiari tu. Una voce non si cancella: si disattiva.
         </p>
+        <p className="card-note">{CHATGPT_NOTE}</p>
         <div className="ui-toolbar">
           <FilterLinks
             label="Filtra per stato"
@@ -80,55 +80,7 @@ function CatalogBody({ data, params }: { data: ListResponse<ModelCatalogEntryRes
   const summary = listPagination(BASE, params, data.total, data.items.length);
   return (
     <>
-      <DataTable
-        rows={data.items}
-        rowKey={(entry) => entry.id}
-        caption="Voci del catalogo"
-        columns={[
-          {
-            header: 'Voce',
-            primary: true,
-            cell: (entry) => (
-              <span className="model-candidate">
-                <Link href={`${BASE}/${entry.id}`}>{entry.label}</Link>
-                <code className="gov-code">{entry.key}</code>
-              </span>
-            ),
-          },
-          {
-            header: 'Strada e modello',
-            cell: (entry) => (
-              <span className="model-candidate">
-                <span>{ROUTE_TEXT[entry.route]}</span>
-                <code className="gov-code">{entry.modelId}</code>
-                {entry.routeConfig.awsRegion && <span className="gov-when-kind">Regione AWS {entry.routeConfig.awsRegion}</span>}
-              </span>
-            ),
-          },
-          {
-            header: 'Regione dei dati',
-            cell: (entry) => (
-              <span className="model-candidate">
-                <RegionPill region={entry.region} />
-                {entry.regionProblem && <span className="gov-when-kind">{entry.regionProblem}</span>}
-              </span>
-            ),
-          },
-          {
-            header: 'Conservazione e DPA',
-            cell: (entry) => (
-              <span className="model-candidate">
-                <span>{RETENTION_TEXT[entry.retention]}</span>
-                <span className="gov-when-kind">{entry.dpa ? 'DPA firmato' : 'DPA non firmato'}</span>
-              </span>
-            ),
-          },
-          { header: 'Prezzi', cell: (entry) => pricesText(entry) },
-          { header: 'Capacità', cell: (entry) => capabilitiesText(entry.capabilities) },
-          { header: 'Attiva', cell: (entry) => (entry.active ? <Pill tone="success">Attiva</Pill> : <Pill tone="neutral">Disattivata</Pill>) },
-          { header: 'Chi la usa', cell: (entry) => usedByText(entry.usedBy) },
-        ]}
-      />
+      <ModelCatalogTable entries={data.items} hrefOf={(entry) => `${BASE}/${entry.id}`} />
       <Pagination {...summary} />
     </>
   );

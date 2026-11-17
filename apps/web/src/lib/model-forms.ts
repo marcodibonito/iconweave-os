@@ -3,6 +3,7 @@
 // dei dati, regione, capacità): qui si traduce soltanto, e si legge in modo difensivo l'elenco delle violazioni del 409.
 // Provato in model-forms.test.ts.
 import {
+  isModelEndpointRoute,
   MODEL_AGENT_KEY_VALUES,
   MODEL_CALL_STATUSES,
   MODEL_DATA_CLASSES,
@@ -178,6 +179,7 @@ export const CATALOG_CREATE_FIELDS = [
   'modelId',
   // `routeConfig` intera non è un campo del modulo: un suo errore va in cima
   'routeConfig.awsRegion',
+  'routeConfig.endpoint',
   'retention',
   'dpa',
   'inputPricePerMTok',
@@ -188,7 +190,18 @@ export const CATALOG_CREATE_FIELDS = [
   'capabilities.maxContextTokens',
 ] as const;
 
-/** Nuova voce: la regione AWS si manda solo per Bedrock (per l'API diretta la configurazione è vuota). */
+/**
+ * Configurazione della strada dal modulo: la regione AWS solo per Bedrock, l'endpoint solo per OpenAI e OpenRouter, vuota
+ * per l'API diretta e LM Studio. Nessun controllo qui: un endpoint mancante o sbagliato lo respinge l'API con
+ * `checkRouteConfig` (`field: 'routeConfig.endpoint'`), e l'errore compare accanto al campo.
+ */
+export function routeConfigInput(route: string, form: FormData): Record<string, string> {
+  if (route === 'anthropic_bedrock') return { awsRegion: text(form, 'routeConfig.awsRegion').trim() };
+  if (isModelEndpointRoute(route)) return { endpoint: text(form, 'routeConfig.endpoint').trim() };
+  return {};
+}
+
+/** Nuova voce: la configurazione della strada la compone `routeConfigInput`. */
 export const modelCatalogCreateSpec: FormSpec<ModelCatalogCreateInput> = {
   fields: CATALOG_CREATE_FIELDS,
   schema: modelCatalogCreateSchema,
@@ -199,7 +212,7 @@ export const modelCatalogCreateSpec: FormSpec<ModelCatalogCreateInput> = {
       label: text(form, 'label'),
       route: route as ModelCatalogCreateInput['route'],
       modelId: text(form, 'modelId'),
-      routeConfig: route === 'anthropic_bedrock' ? { awsRegion: text(form, 'routeConfig.awsRegion').trim() } : {},
+      routeConfig: routeConfigInput(route, form),
       retention: text(form, 'retention') as ModelCatalogCreateInput['retention'],
       dpa: checked(form, 'dpa'),
       inputPricePerMTok: priceInput(text(form, 'inputPricePerMTok')),

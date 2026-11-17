@@ -1,10 +1,11 @@
-import type { ModelAgentAssignmentResponse, ModelViolationResponse } from '@iconweave/contracts';
+import type { ModelAgentAssignmentResponse, ModelCatalogEntryResponse, ModelViolationResponse } from '@iconweave/contracts';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { CLOSED_VIOLATION_PANEL, type ViolationPanelState, violationPanelAfter } from '../lib/model-forms';
 import { watchFormReset } from './form';
 import { ModelAssignmentForm, ModelViolationsPanel } from './model-assignment-form';
-import { AgentTasksTable, ModelConnections, ModelOverrideBands, ModelsNav } from './models';
+import { ModelCatalogCreateForm } from './model-catalog-form';
+import { AgentTasksTable, ModelCatalogTable, ModelConnections, ModelOverrideBands, ModelsNav } from './models';
 
 const noop = () => undefined;
 
@@ -25,7 +26,7 @@ const item: ModelAgentAssignmentResponse = {
   current: {
     id: 'a-1',
     version: 2,
-    primary: { id: 'e-us', key: 'opus-api', label: 'Opus', route: 'anthropic_api', modelId: 'claude-opus-5-5', region: 'us', active: true },
+    primary: { id: 'e-us', key: 'opus-api', label: 'Opus', route: 'anthropic_api', modelId: 'claude-opus-5-5', endpoint: null, region: 'us', active: true },
     fallback: null,
     effort: 'high',
     createdBy: 'u-1',
@@ -195,8 +196,8 @@ describe('scheda Modelli', () => {
         connection={{
           emergencyStopActive: false,
           routes: [
-            { route: 'anthropic_api', configured: 'yes', declaredAt: '2026-11-17T08:00:00.000Z' },
-            { route: 'anthropic_bedrock', configured: 'unknown', declaredAt: null },
+            { route: 'anthropic_api', configured: 'yes', endpoints: [], declaredAt: '2026-11-17T08:00:00.000Z' },
+            { route: 'anthropic_bedrock', configured: 'unknown', endpoints: [], declaredAt: null },
           ],
         }}
       />,
@@ -205,5 +206,74 @@ describe('scheda Modelli', () => {
     expect(html).toContain('Non ancora noto');
     expect(html).toContain('ANTHROPIC_API_KEY');
     expect(html).toContain('AWS_REGION');
+  });
+
+  it('collegamenti delle strade compatibili OpenAI: endpoint attivi, passi e la nota su ChatGPT', () => {
+    const html = renderToStaticMarkup(
+      <ModelConnections
+        connection={{
+          emergencyStopActive: false,
+          routes: [
+            { route: 'openai', configured: 'yes', endpoints: ['global'], declaredAt: '2026-11-17T08:00:00.000Z' },
+            { route: 'openrouter', configured: 'no', endpoints: [], declaredAt: '2026-11-17T08:00:00.000Z' },
+            { route: 'lmstudio', configured: 'unknown', endpoints: [], declaredAt: null },
+          ],
+        }}
+      />,
+    );
+    expect(html).toContain('Endpoint attivi: globale sì, europeo no.');
+    expect(html).toContain('OPENAI_EU_API_KEY');
+    expect(html).toContain('OPENROUTER_API_KEY');
+    expect(html).toContain('LMSTUDIO_BASE_URL=http://127.0.0.1:1234/v1');
+    expect(html).toContain('scheda Developer');
+    expect(html).toContain('L&#x27;abbonamento a ChatGPT (Plus, Pro, Business) non vale per gli agenti');
+    expect(html).toContain('aria-label="Passi per collegare LM Studio (modelli locali)"');
+  });
+
+  it('catalogo: strada, endpoint, regione con il perché e collegamento; nomi come testo semplice', () => {
+    const entry: ModelCatalogEntryResponse = {
+      id: 'e-1',
+      key: 'router-global',
+      label: 'GPT <b>via</b> OpenRouter',
+      route: 'openrouter',
+      modelId: 'openai/gpt-5.1',
+      routeConfig: { endpoint: 'global' },
+      endpoint: 'global',
+      region: 'us',
+      regionProblem: null,
+      connection: { route: 'yes', endpoint: 'yes' },
+      retention: 'standard',
+      dpa: false,
+      inputPricePerMTok: '1.25',
+      outputPricePerMTok: '10.00',
+      priceCurrency: 'USD',
+      pricesAsOf: '2026-11-17',
+      capabilities: { structuredOutput: true, maxContextTokens: 400000 },
+      active: true,
+      version: 1,
+      createdBy: 'u-1',
+      createdAt: '2026-11-17T09:00:00.000Z',
+      updatedAt: '2026-11-17T09:00:00.000Z',
+      usedBy: [],
+    };
+    const openaiEu: ModelCatalogEntryResponse = { ...entry, id: 'e-2', key: 'openai-eu', label: 'GPT UE', route: 'openai', modelId: 'gpt-5.1', routeConfig: { endpoint: 'eu' }, endpoint: 'eu', region: 'eu', connection: { route: 'yes', endpoint: 'no' } };
+    const html = renderToStaticMarkup(<ModelCatalogTable entries={[entry, openaiEu]} hrefOf={(e) => `/impostazioni/modelli/catalogo/${e.id}`} />);
+    expect(html).toContain('GPT &lt;b&gt;via&lt;/b&gt; OpenRouter');
+    expect(html).toContain('OpenRouter, indirizzo globale: instrada verso fornitori in tutto il mondo, quindi vale Stati Uniti.');
+    expect(html).toContain('Endpoint globale (stati uniti)');
+    expect(html).toContain('Strada configurata, endpoint europeo no');
+    expect(html).toContain('href="/impostazioni/modelli/catalogo/e-2"');
+  });
+});
+
+describe('modulo del catalogo', () => {
+  it('prima della strada: nessun campo di configurazione, esempi generici; mai un campo per un indirizzo', () => {
+    const html = renderToStaticMarkup(<ModelCatalogCreateForm action={async () => ({ status: 'idle', fieldErrors: {} })} today="2026-11-17" />);
+    expect(html).toContain('name="route"');
+    expect(html).toContain('<option value="openai">API di OpenAI</option>');
+    expect(html).toContain('<option value="lmstudio">LM Studio (modelli locali)</option>');
+    expect(html).not.toContain('name="routeConfig.endpoint"');
+    expect(html).not.toContain('name="routeConfig.awsRegion"');
+    expect(html).not.toMatch(/name="[^"]*(url|baseUrl|apiKey)[^"]*"/i);
   });
 });
