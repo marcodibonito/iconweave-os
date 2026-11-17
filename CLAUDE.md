@@ -207,7 +207,9 @@ massimo, risorse in breve e stato nella riga chiusa e i dati e i comandi dentro)
 pagina riservata una fascia segnala l'arresto attivo, letto dall'API a ogni caricamento. Il catalogo delle operazioni
 dell'interfaccia (`apps/web/src/lib/governance-labels.ts`) è una copia di `OPERATIONS`, controllata da un test, perché
 l'API non lo espone. La CI è in `.github/workflows/ci.yml`.
-Fatture in Cloud (passo 5, primo servizio reale, solo lettura; codice pronto, mai provato sull'account vero):
+Fatture in Cloud (passo 5, primo servizio reale, solo lettura; provato sull'account vero il 13/11/2026: 136 documenti
+creati, 47 controparti, 128 scadenze; ripetuto il 17/11/2026: 136 invariati, nessun doppione, sincronizzazione del
+calendario partita da sola; non ancora osservato sul vero il passaggio di una rata a pagata):
 `FattureInCloudProvider` in `packages/integrations/src/fatture-in-cloud/` esegue solo `fic.issued_invoices.list` e
 `fic.received_invoices.list` (fatture e note di credito emesse, spese e note di credito ricevute, `fieldset=detailed`,
 al massimo 100 per pagina, timeout per richiesta, importi letti esatti dal testo JSON, solo i campi usati: niente IBAN).
