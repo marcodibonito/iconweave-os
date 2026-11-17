@@ -248,12 +248,15 @@ segno su scheda 5,64. Prima era il blu del verde e somigliava alle etichette d'a
 | Riquadro «+» | «Nuovo»: apre l'elenco delle pagine di inserimento che esistono già | Nessun dato |
 | Tre riquadri con illustrazione | Scadenze, Fatture, CRM con un numero vero ciascuno | Riepilogo delle scadenze, fatture emesse da incassare, lead e trattative |
 
-I quattro riquadri in alto sono quadrati di lato fisso `--home-tile` (14/11/2026, «più piccoli del 25%»): 10,625rem
-(144,5 px) da 1280 px in su, 10,3125rem (140 px) negli schermi medi, 9,3125rem (127 px) sul telefono, con spazio
-`--home-tile-gap` tra loro; illustrazione, spaziature interne, raggio e «+» scalati di 0,75. Stanno a destra della
-prima riga e il saluto prende lo spazio che resta (la frase resta entro 34rem); sotto 1280 px vanno a capo sotto il
-saluto, sul telefono due per riga. Il dato sotto il titolo resta a 12 px (il minimo) e, se non entra in due righe, si
-tronca con i puntini.
+Da 1280 px in su i quattro riquadri in alto sono quadrati di lato fisso `--home-tile` (14/11/2026, «più piccoli del
+25%»): 10,625rem (144,5 px), con spazio `--home-tile-gap` tra loro; illustrazione, spaziature interne, raggio e «+»
+scalati di 0,75. Stanno a destra della prima riga e il saluto prende lo spazio che resta (la frase resta entro 34rem);
+il dato sotto il titolo resta a 12 px (il minimo) e, se non entra in due righe, si tronca con i puntini.
+Sotto 1280 px (17/11/2026) vanno a capo sotto il saluto e occupano tutta la riga, allineati ai bordi delle schede
+sotto: quattro colonne uguali (`minmax(0, 1fr)`), sul telefono (sotto 760 px) due per riga. Lì non sono più quadrati:
+disegno di 5rem in alto al centro, titolo e dato sotto nel flusso, altezza dal contenuto e uguale nella stessa riga;
+il dato va a capo intero, senza puntini; «Nuovo» riempie la sua cella. Sul telefono il menu di «Nuovo» parte dal
+margine sinistro e non supera la larghezza dello schermo meno i due margini, con voci alte almeno 2,75rem.
 | Notifications | «Da guardare»: approvazioni in attesa, azioni incerte, candidati dalla posta, bozze F24, calendario, provvigioni da esaminare | Conteggi dell'API |
 | Assignments | CRM: fino a due trattative o lead, conteggi, pulsante largo «Nuovo lead» | `/opportunities`, `/leads` |
 | Calendario | Mese, settimana con frecce, prossime scadenze raggruppate per giorno | Scadenze aperte |

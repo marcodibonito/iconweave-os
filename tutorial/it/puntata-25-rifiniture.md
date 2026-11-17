@@ -74,3 +74,31 @@ cancellano.
 
 Verifica: typecheck, build e prove. Riferisci l'esito reale, la tabella dei colori e i pesi misurati.
 ```
+
+### Prompt 3 — I quattro riquadri sul telefono
+
+Origine: richiesta del proprietario del 17/11/2026 ("correggi i 4 blocchi in alto a destra in Giornata per la
+visualizzazione mobile"); i difetti li ha misurati l'assistente nel browser a 375 px. Eseguito da un agente con il
+modello Opus 5.5.
+
+```text
+Sul telefono i quattro riquadri in cima alla Home (Nuovo, Scadenze, Fatture, CRM) sono disposti male.
+
+Che cosa si vede a 375 px di larghezza: la griglia due per due è spinta a destra e lascia vuoto un terzo dello
+schermo a sinistra; ogni riquadro è largo 127 px; l'illustrazione si sovrappone al titolo («Scadenze» finisce sotto
+il disegno); il testo sotto viene troncato con i puntini. Lo stesso spazio vuoto c'è fino a circa 760 px.
+
+Cosa fare:
+1. Sotto la larghezza in cui la fascia diventa la barra in basso, la griglia occupa tutta la larghezza del contenuto:
+   due colonne uguali, allineate ai margini delle schede sotto.
+2. In ogni riquadro il disegno sta sopra e il testo sotto, senza sovrapporsi: titolo intero, riga dei numeri intera
+   su una o due righe, niente puntini.
+3. I riquadri non devono più essere quadrati per forza: l'altezza segue il contenuto, uguale nella stessa riga.
+4. Il riquadro «Nuovo» resta il primo, e il suo menu si apre dentro lo schermo.
+5. Bersagli comodi per il dito, nessuno scorrimento orizzontale a 320 e a 375 px.
+6. Sopra quella larghezza non cambia nulla.
+
+Vincoli: solo stile, e il componente solo se serve; nessun colore nuovo; aggiorna la descrizione dello stile.
+
+Verifica: typecheck, build e prove. Riferisci l'esito reale.
+```
