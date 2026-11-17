@@ -5,14 +5,16 @@
 //   themes.test.ts lo confronta riga per riga con il foglio di stile.
 // - `blue` nasce dal colore principale #0082e4 (decisione del proprietario, 16/11/2026), con la stessa struttura del
 //   verde e la tinta blu nelle derivate; pannello e schede restano grigio chiarissimo e bianco; i colori di stato
-//   (riuscito, attenzione, pericolo, in scadenza, informazione, ambra) restano quelli del verde, perché dicono uno
-//   stato e non un tema. Testo sul colore principale blu notte (il bianco su #0082e4 fa 3,95:1, sotto 4,5).
+//   (riuscito, attenzione, pericolo, in scadenza, ambra) restano quelli del verde, perché dicono uno stato e non un
+//   tema. Fa eccezione «informazione» (17/11/2026): il suo blu sul tema blu si confondeva con le etichette del colore
+//   principale (circa 1,05:1 contro `accent-*` e `tint`), così nel Blue è viola (`BLUE_INFO_COLORS`).
+//   Testo sul colore principale blu notte (il bianco su #0082e4 fa 3,95:1, sotto 4,5).
 // Le coppie di contrasto valgono per ogni tema predefinito: palette.test.ts.
 import type { ThemeColorKey } from '@iconweave/contracts';
 
 export type ThemeColors = Readonly<Record<ThemeColorKey, string>>;
 
-/** Colori di stato: uguali in ogni tema predefinito. */
+/** Colori di stato: uguali in ogni tema predefinito, salvo «informazione» nel Blue (`BLUE_INFO_COLORS`). */
 const STATE_COLORS = {
   'success-text': '#1d6b5a',
   'success-bg': '#d8f0e9',
@@ -64,6 +66,16 @@ export const GREEN_THEME: ThemeColors = {
   'accent-bg': '#eef3dc',
 };
 
+/**
+ * «Informazione» nel solo tema Blue: viola (tinta circa 265°), lontano dal blu del tema (circa 207°) e dalle tinte
+ * degli altri stati (verde acqua, cremisi, rosso, arancio, ambra). Contrasti in palette.test.ts.
+ */
+export const BLUE_INFO_COLORS = {
+  'info-text': '#5b2a9e',
+  'info-bg': '#efe6fb',
+  'info-mark': '#7e4cc4',
+} as const satisfies Partial<Record<ThemeColorKey, string>>;
+
 export const BLUE_THEME: ThemeColors = {
   base: '#0082e4',
   'base-hover': '#2b95ea',
@@ -88,6 +100,7 @@ export const BLUE_THEME: ThemeColors = {
   'on-strong': '#ffffff',
   focus: '#0c2747',
   ...STATE_COLORS,
+  ...BLUE_INFO_COLORS,
   'neutral-text': '#536070',
   'neutral-bg': '#ebeff4',
   'accent-text': '#0a5594',

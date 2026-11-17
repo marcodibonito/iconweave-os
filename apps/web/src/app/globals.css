@@ -10,7 +10,7 @@
  *
  * Scala: le misure sono in rem, relative al carattere di base della pagina, che vale --scale × 16 px. Fanno eccezione,
  * in px, i bordi sottili (1–2 px), la soglia di leggibilità (--text-min, campi a 16 px sui telefoni) e le aree
- * toccabili di 40 px sugli schermi stretti e la larghezza del logo della fascia (41 px, la misura naturale del file).
+ * toccabili di 40 px sugli schermi stretti.
  */
 
 /* ——— 1. Variabili ——— */
@@ -761,10 +761,11 @@ body:has(.shell) { background: var(--panel); }
 
 /*
  * Logo: il collegamento è un riquadro di 3.25rem come le voci (bersaglio comodo, stessi angoli), con l'immagine
- * centrata dentro. L'immagine è larga al più 41px, la misura naturale del file (41 × 31): in px e non in rem, perché
- * un valore in rem crescerebbe con il carattere ingrandito dal browser e sgranerebbe il file. max-width: 100% la
- * stringe solo se il riquadro diventa più piccolo; height: auto tiene le proporzioni. Il fuoco da tastiera è quello
- * comune (:focus-visible, --focus scuro sul verde) attorno al riquadro.
+ * centrata dentro. Il file è vettoriale (public/SVG/logo.svg, viewBox 39.79 × 29.96): resta nitido a ogni misura,
+ * quindi è largo quanto il riquadro, 3.25rem, e segue il fattore di scala e il carattere ingrandito dal browser;
+ * height: auto tiene le proporzioni (circa 2.45rem di altezza, centrata in verticale). Il riquadro resta quadrato e
+ * alto 3.25rem, così la colonna della fascia non cambia. Il fuoco da tastiera è quello comune (:focus-visible, --focus
+ * scuro sul verde) attorno al riquadro, fuori dall'immagine grazie all'outline-offset.
  */
 .sidebar-logo {
   display: grid;
@@ -775,7 +776,7 @@ body:has(.shell) { background: var(--panel); }
   border-radius: var(--radius-md);
   line-height: 0;
 }
-.sidebar-logo img { display: block; width: 41px; max-width: 100%; height: auto; }
+.sidebar-logo img { display: block; width: 3.25rem; max-width: 100%; height: auto; }
 
 .sidebar-list {
   display: flex;

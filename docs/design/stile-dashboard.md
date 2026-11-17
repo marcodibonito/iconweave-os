@@ -98,8 +98,9 @@ Impostazioni · Tema (`/impostazioni/tema`).
 - **Green** (predefinito): i colori qui sopra. `:root` di `globals.css` resta la fonte del verde e il valore di riserva:
   vale per la pagina di accesso, per chi non ha mai scelto e quando il tema non si legge.
 - **Blue**: nasce dal colore principale `#0082e4`, con la stessa struttura del verde e le derivate in tinta blu; pannello
-  e schede restano `#f5f5f5` e `#ffffff`; i colori di stato (riuscito, attenzione, pericolo, in scadenza, informazione,
-  ambra) restano identici, perché dicono uno stato. Il bianco su `#0082e4` fa 3,95:1, sotto 4,5: sopra il blu va il
+  e schede restano `#f5f5f5` e `#ffffff`; i colori di stato (riuscito, attenzione, pericolo, in scadenza, ambra)
+  restano identici, perché dicono uno stato; fa eccezione «informazione», che nel Blue è viola (17/11/2026), perché il
+  suo blu si confondeva con le etichette d'accento e con la tinta del tema. Il bianco su `#0082e4` fa 3,95:1, sotto 4,5: sopra il blu va il
   blu notte `#021226`.
 - **Personalizzato**: i 44 colori scelti uno per uno, a partire dal verde o dal blu, con l'anteprima e gli avvisi di
   contrasto dal vivo (stesse coppie e soglie della prova); si può salvare anche con avvisi, dopo una conferma.
@@ -107,11 +108,12 @@ Impostazioni · Tema (`/impostazioni/tema`).
 I dati dei temi stanno in `apps/web/src/lib/themes.ts`; la struttura delle pagine riservate scrive sopra `:root` solo le
 variabili del tema scelto, con nomi dell'elenco e valori `#rrggbb` controllati. Le coppie di contrasto
 (`lib/palette-pairs.ts`) valgono per ogni tema predefinito: se una non passa si corregge il colore, mai la soglia. Il logo
-e le illustrazioni sono immagini con i loro colori e non cambiano; le ombre restano verdastre in ogni tema e la freccia
+(`public/SVG/logo.svg`) e le illustrazioni sono immagini con i loro colori e non cambiano; le ombre restano verdastre in ogni tema e la freccia
 dei menu a tendina resta del grigio verde `#5f6b58` (è disegnata dentro un'immagine di fondo); la spunta delle caselle
 segue `--on-base`.
 
-Colori del tema Blue (in grassetto quelli diversi dal verde; gli stati sono uguali alla tabella sopra):
+Colori del tema Blue (in grassetto quelli diversi dal verde; gli stati sono uguali alla tabella sopra, salvo
+«informazione»):
 
 | Variabile | Valore | Variabile | Valore |
 | --- | --- | --- | --- |
@@ -126,14 +128,16 @@ Colori del tema Blue (in grassetto quelli diversi dal verde; gli stati sono ugua
 | `--bg` | **`#cfdeed`** | `--focus` | **`#0c2747`** |
 | `--panel` | `#f5f5f5` | `--neutral-text` / `--neutral-bg` | **`#536070`** / **`#ebeff4`** |
 | `--surface` | `#ffffff` | `--accent-text` / `--accent-bg` | **`#0a5594`** / **`#e4f0fb`** |
-| `--surface-soft` | **`#eff4f9`** | stati (`--success-*` … `--amber-*`) | come il verde |
+| `--surface-soft` | **`#eff4f9`** | `--info-text` / `--info-bg` / `--info-mark` | **`#5b2a9e`** / **`#efe6fb`** / **`#7e4cc4`** (viola) |
+| | | altri stati (`--success-*`, `--warning-*`, `--danger-*`, `--orange-*`, `--amber-*`) | come il verde |
 
 Contrasti principali del Blue: testo su scheda / pannello / tinta 11,65 / 10,68 / 10,07; testo secondario su scheda /
 pannello / tinta 5,95 / 5,46 / 5,15; etichette su scheda / pannello 5,61 / 5,14; collegamenti su scheda / pannello
 6,27 / 5,75; testo sul blu 4,76 (sul blu al passaggio 5,90); bianco sul blu scuro 6,27 e sul pulsante scuro 15,03;
 pulsante scuro e fuoco sul blu 3,80; confine dei campi su scheda / pannello / zona tenue / tinta 3,74 / 3,43 / 3,38 /
-3,23. Nota: con il Blue le etichette «informazione» (`--info-*`, già blu) somigliano molto a quelle d'accento e alla
-tinta (fondi 1,06:1 tra loro): restano leggibili, ma si distinguono soprattutto per il testo.
+3,23. «Informazione» viola (tinta circa 265°, contro circa 207° del blu d'accento e della tinta: una prova in
+`lib/themes.test.ts` chiede almeno 40° di distanza): testo sul suo fondo / su scheda / su pannello 7,65 / 9,25 / 8,48;
+segno su scheda 5,64. Prima era il blu del verde e somigliava alle etichette d'accento e alla tinta (circa 1,05:1).
 
 ## Forme, spazi, ombre
 
@@ -189,8 +193,10 @@ tinta (fondi 1,06:1 tra loro): restano leggibili, ma si distinguono soprattutto 
   riserva) e fermo mentre il contenuto scorre, anche con pagine più corte o molto più lunghe della finestra (decisione
   del proprietario, 16/11/2026). Tre zone (decisione del proprietario, 16/11/2026, disposizione presa da
   `riferimento-fascia-laterale.webp`):
-  - **in cima il logo** (`public/logo.png`, 41 × 31 px, il solo segno bianco: mostrato al più a 41 px CSS, la sua
-    misura naturale, proporzioni del file, mai ingrandito, centrato in un riquadro di 3.25rem come le voci),
+  - **in cima il logo** (vettoriale, `public/SVG/logo.svg` con la cartella in maiuscolo, viewBox 39.79 × 29.96;
+    nell'`<img>` gli attributi 40 × 30 dichiarano le proporzioni, scarto 0,4%; largo 3.25rem come le voci, alto circa
+    2.45rem, centrato in un riquadro quadrato di 3.25rem; prove su viewBox, contenuto senza script né riferimenti
+    esterni e grafia esatta del percorso sul disco; il proxy esclude solo quel file, così si vede anche senza sessione),
     collegamento alla Home con il solo testo alternativo «Iconweave OS», a 2.5rem dal bordo superiore come
     l'intestazione della pagina;
   - **al centro il menu**: le icone del gruppo attivo, nel `<nav>` delle sezioni, centrate in verticale nello spazio
