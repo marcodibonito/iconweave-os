@@ -43,7 +43,14 @@ L'interfaccia legge dal `.env` della radice solo `PORT` e `API_URL` (mai i
 segreti) e, se l'API non risponde, mostra "Servizio non raggiungibile" invece di un errore. L'interfaccia ha lo stile
 chiaro e verde dell'immagine `docs/design/riferimento-dashboard-chiaro.png` (base `#84a51c`, testo `#294922`; è il tema
 predefinito «Green», con «Blue» e «Personalizzato» in `/impostazioni/tema`): colori, raggi e ombre come variabili in `:root` di `globals.css` (contrasti WCAG controllati da
-`apps/web/src/app/palette.test.ts`), componenti condivisi in `apps/web/src/components/`, icone di Lucide
+`apps/web/src/app/palette.test.ts`), due caratteri da `next/font/google` serviti dall'applicazione (17/11/2026: titoli,
+intestazioni e numeri grandi in Barlow Condensed 500 (prima chiesto 400, corretto lo stesso giorno), un solo elenco dei titoli in fondo a `globals.css`; testo in
+Quicksand variabile, pesi 400–700, mai 800, niente grassetti simulati; caratteri più grandi del 10% con un solo
+moltiplicatore `--font-scale: 1.1` in `:root`, distinto da `--scale` che fa il rem: lo incorporano le variabili `--text-*`
+e ogni altro `font-size` è `calc(<valore> * var(--font-scale))`, soglia `--text-min` di 13px
+(17/11/2026, prima 12px: `--text-xs` e `--text-sm` valgono 13px, adattati conteggi della fascia, riquadri in alto della
+Home, anelli e schede dell'intestazione sul telefono), spazi e riquadri fermi; controllati da `apps/web/src/app/typography.test.ts`),
+componenti condivisi in `apps/web/src/components/`, icone di Lucide
 (`lucide-react`, 16/11/2026) scelte e adattate solo in `components/icons.tsx` (stessi nomi di prima, `size` in rem, tratto
 1.9 da `ICON_STROKE_WIDTH`, decorative; `components/icons.test.tsx` vieta di importarle altrove); pannello chiaro con angoli
 ampi, fascia laterale verde `--base` di sole icone (voce attiva segnata da una barra verticale `--ink` sul bordo sinistro della fascia, sul telefono barretta
@@ -53,8 +60,11 @@ questa, non il fondo bianco né la lineetta chiara, decisione del 16/11/2026): l
 `<nav>`, `components/sidebar-logo.tsx`; file vettoriale `public/SVG/logo.svg`, cartella in maiuscolo, viewBox
 39.79 × 29.96; `LOGO_WIDTH`/`LOGO_HEIGHT` 40 × 30 ne dichiarano le proporzioni, scarto entro l'1% controllato da una
 prova sul viewBox, con le prove sul contenuto (niente script, gestori, `foreignObject`, `image` né riferimenti esterni)
-e sulla grafia esatta del percorso letta con `readdirSync`; largo 3.25rem come le voci, centrato in un riquadro
-quadrato di 3.25rem; il proxy esclude solo `SVG/logo.svg`, così si vede anche senza sessione), voci del gruppo attivo centrate in verticale nello spazio che resta
+e sulla grafia esatta del percorso letta con `readdirSync`; direttamente sul verde, senza sfondo (decisione del
+proprietario del 17/11/2026 dopo aver visto il riquadro `--base-strong`, che resta solo nella scheda di accesso), largo
+3.25rem come le voci in un collegamento quadrato di 3.25rem, al passaggio del puntatore cambia solo il puntatore, fuoco
+col contorno comune; il bianco del logo su `--base` fa 2,85:1 in Green, sotto 3:1, eccezione dichiarata e misurata
+(`SIDEBAR_LOGO_EXCEPTION` in `lib/palette-pairs.ts`: Green tra 2,8 e 3, gli altri temi almeno 3); il proxy esclude solo `SVG/logo.svg`, così si vede anche senza sessione), voci del gruppo attivo centrate in verticale nello spazio che resta
 (`margin-block: auto`), Impostazioni in fondo (`SidebarService` in `components/shell.tsx`, collegamento fuori dal `<nav>`
 con l'aspetto delle voci, `aria-current` e il numero delle azioni incerte); in una finestra bassa (sotto 39em) la fascia
 scorre con le tre zone insieme. Intestazione con i tre gruppi come schede (Giornata, Anagrafiche e vendite,
@@ -385,7 +395,8 @@ componenti in `components/finance.tsx`. La Home aggiunge a «Da guardare» la ri
 l'API non risponde.
 Pannello dell'interfaccia (14/11/2026, decisione del proprietario): fondo `--panel` `#f5f5f5`, a tutta finestra, senza
 margine, angoli né ombra; la fascia verde resta attaccata al bordo sinistro della finestra; intestazione e contenuto in
-una colonna centrata larga al massimo `--content-max` (110rem); `--bg` resta solo per la pagina di accesso.
+una colonna centrata larga al massimo `--content-max` (110rem); `--bg` resta solo per le pagine senza la struttura
+(accesso, «Servizio non raggiungibile», pagina non trovata), dove segue il tema ricordato dal cookie `iw_theme`.
 Tipo del fornitore (15/11/2026, decisione del proprietario): `PATCH /suppliers/{id}` accetta `kind` (prima lo
 rifiutava con 400). Da fornitore ad agente di vendita sempre; da agente a fornitore solo se non gli restano accordi di
 provvigione (anche chiusi), righe di provvigione, pagamenti o trattative che lo indicano come agente: altrimenti 409
@@ -613,8 +624,30 @@ React, in parallelo ai conteggi) e scrive in testa alla struttura uno `<style>` 
 per `green`, le 44 del blu, per `custom` i colori salvati sopra il verde. Regola di sicurezza: il testo nasce solo da
 `themeStyleText`/`safeThemeEntries` (`lib/theme-style.ts`), che ammettono un nome solo se è in `THEME_COLOR_KEYS`
 (chiave propria, cercata per nome) e un valore solo se passa `THEME_COLOR_PATTERN`; il resto si scarta, provato con
-valori ostili (`</style><script>`, `url()`, `#fff`, `__proto__`); nessun `dangerouslySetInnerHTML`. `/login`, le pagine
-senza sessione e ogni errore di lettura restano verdi; nessuna intestazione CSP nel progetto, nessun `meta theme-color`.
+valori ostili (`</style><script>`, `url()`, `#fff`, `__proto__`); nessun `dangerouslySetInnerHTML`. Ogni errore di
+lettura resta verde; nessuna intestazione CSP nel progetto, nessun `meta theme-color`.
+Tema della pagina di accesso (17/11/2026, decisione del proprietario «va bene il cookie»): lì il server non sa chi
+entra, quindi vale l'ultimo tema usato su questo browser, nel cookie `iw_theme` (`lib/theme-cookie.ts`, puro). Contiene
+solo il tema e, per `custom`, i colori (nessun id, email, azienda o versione): JSON `{"t":"blue"}` o
+`{"t":"custom","c":{…}}` con i colori nell'ordine di `THEME_COLOR_KEYS`, in base64url senza riempimento; massimo reale
+1308 caratteri (1317 col nome, tutti i 44 colori), tetto `THEME_COOKIE_MAX_LENGTH` = 2048 controllato prima di
+decodificare. Attributi `Path=/`, `SameSite=Lax`, `HttpOnly`, un anno, `Secure` con la regola di `iw_session`
+(`NODE_ENV === 'production'`). La lettura (`decodeThemeCookie`) tratta il valore come ostile: base64url, UTF-8 o JSON
+rotti, tipo sbagliato, chiavi diverse da `t`/`c`, tema fuori da `THEMES`, colori che non passano
+`themeCustomColorsSchema` (anche `__proto__`, `constructor`) o `safeThemeEntries` ⇒ `null`, cioè verde, mai
+un'eccezione né un valore parziale. Si scrive con una sola funzione, `writeThemeCookie` (`lib/theme-cookie-store.ts`):
+dopo il secondo passo dell'accesso (il modulo chiama la Server Action `enterAfterLogin` di `app/login/actions.ts`, che
+legge `GET /me/theme` con la sessione appena nata, scrive il cookie e porta alla Home; un errore non ferma l'accesso) e
+in `saveTheme` (col tema restituito dall'API; sul 409 si riallinea rileggendo `/me/theme`). L'uscita non lo cancella.
+Si legge (`readThemeCookie`) nella pagina di accesso, in entrambi i passi, in «Servizio non raggiungibile»
+(`ServiceUnavailable`, ora asincrono; il contenuto puro è `ServiceUnavailableCard`) e nella pagina non trovata: `AuthCard`
+scrive lo `<style>` con `themeStyleText(themeOverrides(…))`, la stessa funzione della struttura riservata, già nella
+risposta del server; senza cookie, verde. La scheda di accesso ha il logo vero (`LogoImage` di
+`components/sidebar-logo.tsx`, stesso file e stesse misure della fascia, `alt=""` perché il titolo «Iconweave OS» è
+testo) su un riquadro arrotondato `--base-strong` (`LOGO_BACKDROP` in `lib/palette-pairs.ts`, solo qui, non nella fascia): il bianco e il grigio
+`#ededed` del logo fanno 2,85 e 2,43 sul `--base` di Green, sotto 3:1, e 5,38 / 4,59 su `--base-strong` di Green, 6,27 /
+5,35 su quello di Blue; `palette.test.ts` legge i colori dal file SVG e misura le forme chiare per `:root` e per ogni
+tema predefinito. La scheda Tema lo dice (`LOGIN_THEME_NOTE`).
 Scheda «Tema», settima di Impostazioni (`/impostazioni/tema`, rimando anche dal riepilogo di `/impostazioni`): Green,
 Blue e Personalizzato con quattro campioni (colore principale, tinta, pulsante scuro, testo su fondo), quella in uso
 segnata con «In uso»; Green e Blue si salvano subito (Server Action `saveTheme`, `expectedVersion`, colori personalizzati
@@ -625,7 +658,7 @@ parole col rapporto misurato; si salva anche con avvisi, dopo una conferma; camp
 dell'API (`lib/theme-forms.ts`); 409 ⇒ pagina ricaricata con `?esito=tema-in-conflitto`. Le illustrazioni della Home
 seguono il tema, il logo no (detto nella scheda); la spunta delle caselle è ora una maschera SVG colorata con `--on-base`, la
 freccia dei menu a tendina e le ombre restano col loro colore fisso.
-Prove: 1781 senza database (core 211, governor 88, contratti 120, integrations 106, API 108, worker 45, interfaccia 1103),
+Prove: 1896 senza database (core 211, governor 88, contratti 120, integrations 106, API 108, worker 45, interfaccia 1218),
 871 su PostgreSQL reale (database 278, integrations 98, API 356, worker 139). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
@@ -796,7 +829,7 @@ sostituendo solo i confini esterni e mai il dominio. I test usano gli ID del cat
 - UI: italiano. Lo stile della dashboard è quello dell'immagine `docs/design/riferimento-dashboard-chiaro.png`
   (decisione del proprietario, 14/11/2026, che sostituisce lo stile scuro e viola del 13/11/2026), descritto in
   `docs/design/stile-dashboard.md`: chiaro, verde `#84a51c`, testo `#294922`, schede bianche, mai testo bianco sul
-  verde di base. Nessuna libreria UI finché non serve, con un'eccezione: le icone sono quelle di Lucide
+  verde di base; titoli in Barlow Condensed 500 e testo in Quicksand (decisione del proprietario, 17/11/2026). Nessuna libreria UI finché non serve, con un'eccezione: le icone sono quelle di Lucide
   (`lucide-react`, decisione del proprietario del 16/11/2026), importate per nome e scelte solo in
   `apps/web/src/components/icons.tsx`; nessun dato inventato nelle schede.
 

@@ -102,6 +102,28 @@ export const GRAPHIC_PAIRS: ReadonlyArray<readonly [PaletteName, PaletteName]> =
   ]),
 ];
 
+/**
+ * Fondo del riquadro del logo nella scheda di accesso (solo lì: nella fascia il logo sta sul verde, vedi
+ * `SIDEBAR_LOGO_EXCEPTION`). Il logo (`public/SVG/logo.svg`) ha i suoi colori fissi, bianco e grigio chiarissimo, che
+ * non sono variabili della tavolozza: la prova (palette.test.ts) li legge dal file e misura almeno 3:1 (segno grafico)
+ * su questo fondo in `:root` e in ogni tema predefinito. Su `base` non basterebbe (Green 2,85).
+ */
+export const LOGO_BACKDROP: ThemeColorKey = 'base-strong';
+
+/**
+ * Eccezione dichiarata al contrasto dei segni grafici: il logo della fascia laterale sta direttamente su `--base`,
+ * senza riquadro. Motivo: il proprietario, visto il riquadro `--base-strong`, ha deciso il 17/11/2026 che nella fascia il
+ * logo non abbia sfondo; il bianco del logo su `--base` fa 2,85:1 in Green, sotto 3:1, ed è accettato. Non è un silenzio: la prova misura il rapporto per ogni tema predefinito, vuole il Green
+ * tra `greenMin` e 3:1 (se i colori cambiano lo dice) e ogni altro tema almeno 3:1. Il logo ha anche un nome scritto,
+ * il testo alternativo «Iconweave OS» del collegamento.
+ */
+export const SIDEBAR_LOGO_EXCEPTION = {
+  name: 'logo della fascia su --base',
+  decidedOn: '2026-11-17',
+  background: 'base',
+  greenMin: 2.8,
+} as const satisfies { name: string; decidedOn: string; background: ThemeColorKey; greenMin: number };
+
 const HEX = /^#[0-9a-f]{6}$/i;
 
 /** Luminanza relativa WCAG di un colore `#rrggbb`. */

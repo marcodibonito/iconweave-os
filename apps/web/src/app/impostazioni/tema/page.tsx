@@ -9,7 +9,7 @@ import type { SearchParams } from '../../../lib/list-params';
 import { requireOwner } from '../../../lib/session';
 import { getThemeSettings } from '../../../lib/theme-data';
 import { colorField } from '../../../lib/theme-forms';
-import { IMAGES_NOTE, readThemeOutcome, THEME_DESCRIPTION, THEME_NAME, THEME_OUTCOMES } from '../../../lib/theme-labels';
+import { IMAGES_NOTE, LOGIN_THEME_NOTE, readThemeOutcome, THEME_DESCRIPTION, THEME_NAME, THEME_OUTCOMES } from '../../../lib/theme-labels';
 import { safeThemeEntries, themeColors } from '../../../lib/theme-style';
 import { ServiceUnavailable } from '../../service-unavailable';
 import { SettingsFrame } from '../settings-frame';
@@ -51,7 +51,8 @@ export default async function ThemePage({ searchParams }: { searchParams: Promis
               {settings.version === 0
                 ? 'Non hai mai scelto un tema: vale Green.'
                 : `Versione ${settings.version}${settings.updatedAt ? `, salvata il ${formatDateTime(settings.updatedAt)}` : ''}.`}{' '}
-              Green e Blue si applicano subito; il personalizzato si salva dal modulo qui sotto. {IMAGES_NOTE}
+              Green e Blue si applicano subito; il personalizzato si salva dal modulo qui sotto. {IMAGES_NOTE}{' '}
+              {LOGIN_THEME_NOTE}
             </p>
             <ul className="theme-choices">
               {THEMES.map((theme) => (

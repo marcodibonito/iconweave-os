@@ -10,7 +10,7 @@
  *
  * Scala: le misure sono in rem, relative al carattere di base della pagina, che vale --scale × 16 px. Fanno eccezione,
  * in px, i bordi sottili (1–2 px), la soglia di leggibilità (--text-min, campi a 16 px sui telefoni) e le aree
- * toccabili di 40 px sugli schermi stretti.
+ * toccabili di 40 px sugli schermi stretti. I caratteri hanno in più il loro moltiplicatore, --font-scale.
  */
 
 /* ——— 1. Variabili ——— */
@@ -23,6 +23,17 @@
    * 15% (decisione del proprietario, 13/11/2026).
    */
   --scale: 0.85;
+
+  /*
+   * MOLTIPLICATORE DEI CARATTERI (decisione del proprietario, 17/11/2026): 1.1 = titoli e testo più grandi del 10%.
+   * Governa SOLO la dimensione dei caratteri: le variabili --text-* lo incorporano e ogni altro font-size scritto come
+   * valore è calc(<valore> * var(--font-scale)). Spazi, riquadri, icone e bersagli non lo usano e restano come sono.
+   * Diverso da --scale, che fissa il rem (html) e quindi muove tutta l'interfaccia: --font-scale non tocca html né il
+   * rem. La soglia --text-min resta un minimo assoluto, 13 px (decisione del proprietario, 17/11/2026; prima 12 px): a
+   * carattere predefinito --text-xs (0.825rem ≈ 11,2 px) e --text-sm (≈ 12,2 px) valgono 13 px, --text-note (≈ 13,1 px)
+   * e --text-md (≈ 14,0 px) non cambiano. Prova: src/app/typography.test.ts (inventario dei font-size).
+   */
+  --font-scale: 1.1;
 
   /* Verde di base (decisione del proprietario, 14/11/2026) e sue derivate */
   --base: #84a51c;          /* barra laterale, scheda piena, pulsante primario: sopra va --on-base, mai il bianco */
@@ -96,14 +107,18 @@
   --backdrop: rgba(22, 41, 15, 0.38);
 
   /* Caratteri */
-  --font-sans-stack: var(--font-sans, 'Plus Jakarta Sans'), ui-sans-serif, system-ui, -apple-system, 'Segoe UI',
-    Roboto, sans-serif;
-  --text-min: 12px;
-  --text-xs: max(var(--text-min), 0.75rem);
-  --text-sm: max(var(--text-min), 0.8125rem);
-  --text-note: max(var(--text-min), 0.875rem);
-  --text-md: max(var(--text-min), 0.9375rem);
-  --text-lg: 1.25rem;
+  /* Titoli e numeri grandi: Barlow Condensed 500, riserva stretta di sistema. Testo: Quicksand, riserva di sistema.
+     Le variabili --font-heading e --font-body le dichiara next/font in app/layout.tsx. */
+  --font-heading-stack: var(--font-heading, 'Barlow Condensed'), 'Avenir Next Condensed', 'Arial Narrow',
+    'Roboto Condensed', ui-sans-serif, system-ui, sans-serif;
+  --font-body-stack: var(--font-body, 'Quicksand'), ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto,
+    sans-serif;
+  --text-min: 13px;
+  --text-xs: max(var(--text-min), calc(0.75rem * var(--font-scale)));
+  --text-sm: max(var(--text-min), calc(0.8125rem * var(--font-scale)));
+  --text-note: max(var(--text-min), calc(0.875rem * var(--font-scale)));
+  --text-md: max(var(--text-min), calc(0.9375rem * var(--font-scale)));
+  --text-lg: calc(1.25rem * var(--font-scale));
 
   /* Struttura */
   --sidebar-width: 7rem;
@@ -149,12 +164,14 @@ body {
   margin: 0;
   min-height: 100vh;
   color: var(--text);
-  font-family: var(--font-sans-stack);
+  font-family: var(--font-body-stack);
   font-size: var(--text-md);
   line-height: 1.5;
   background: var(--bg);
   overflow-x: hidden;
   -webkit-font-smoothing: antialiased;
+  /* Nessun grassetto simulato: un peso che il carattere non ha si vede subito invece di essere imitato */
+  font-synthesis-weight: none;
 }
 
 h1, h2, h3, p { margin: 0; }
@@ -222,9 +239,7 @@ button, input, select, textarea { font: inherit; }
 }
 
 .ui-card-title {
-  font-size: var(--text-lg);
-  font-weight: 700;
-  letter-spacing: -0.01em;
+  font-size: calc(1.4375rem * var(--font-scale));
 }
 
 .card-note {
@@ -451,7 +466,7 @@ button, input, select, textarea { font: inherit; }
   background: var(--tint);
   color: var(--accent-text);
 }
-.ui-empty-title { font-weight: 700; }
+.ui-empty-title { font-size: calc(1.0625rem * var(--font-scale)); }
 .ui-empty-text { max-width: 36ch; color: var(--text-2); font-size: var(--text-note); }
 .ui-empty-actions { display: flex; justify-content: center; margin-top: var(--space-2); }
 
@@ -462,7 +477,7 @@ button, input, select, textarea { font: inherit; }
 .ui-ring-track { stroke: var(--divider); }
 .ui-ring-value { stroke: var(--ring); stroke-linecap: round; }
 .ui-ring-center { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; }
-.ui-ring-label { font-size: 3.125rem; font-weight: 700; line-height: 1.1; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.ui-ring-label { font-size: calc(3.5rem * var(--font-scale)); line-height: 1.1; font-variant-numeric: tabular-nums; }
 .ui-ring-caption { color: var(--text-2); }
 .ui-ring-success { --ring: var(--success-mark); }
 .ui-ring-warning { --ring: var(--warning-mark); }
@@ -478,7 +493,7 @@ button, input, select, textarea { font: inherit; }
   border-radius: var(--radius-sm);
   background: var(--surface);
   color: var(--text);
-  font-size: 1rem;
+  font-size: calc(1rem * var(--font-scale));
   transition: border-color var(--transition), box-shadow var(--transition);
 }
 .ui-input::placeholder { color: var(--text-3); }
@@ -508,10 +523,8 @@ button, input, select, textarea { font: inherit; }
 .ui-back:hover { color: var(--text); }
 .ui-eyebrow { color: var(--accent-text); font-size: var(--text-sm); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
 .ui-page-title {
-  font-size: clamp(1.875rem, calc(3.4vw * var(--scale)), 2.625rem);
-  font-weight: 700;
+  font-size: calc(clamp(2.125rem, calc(3.85vw * var(--scale)), 3rem) * var(--font-scale));
   line-height: 1.12;
-  letter-spacing: -0.02em;
   overflow-wrap: anywhere;
 }
 .ui-page-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); color: var(--text-2); font-size: var(--text-note); }
@@ -598,7 +611,7 @@ a.ui-segment { text-decoration: none; }
 .ui-inline-form { display: inline-flex; }
 .ui-steps { display: grid; gap: var(--space-5); }
 .ui-steps section + section { padding-top: var(--space-5); border-top: 1px solid var(--divider); }
-.ui-step-title { font-size: 0.9375rem; font-weight: 700; }
+.ui-step-title { font-size: calc(1.0625rem * var(--font-scale)); }
 .ui-steps .card-note { margin-top: var(--space-1); }
 .ui-close-actions { margin-top: var(--space-5); padding-top: var(--space-4); border-top: 1px solid var(--divider); }
 
@@ -606,7 +619,7 @@ a.ui-segment { text-decoration: none; }
 .ui-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); margin: 0 0 var(--space-4); }
 .ui-stats div { display: grid; gap: 2px; padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); background: var(--surface-soft); }
 .ui-stats dt { color: var(--text-2); font-size: var(--text-sm); }
-.ui-stats dd { margin: 0; font-size: 1.875rem; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.ui-stats dd { margin: 0; font-size: calc(2.125rem * var(--font-scale)); line-height: 1.2; font-variant-numeric: tabular-nums; }
 .ui-stats dd a { color: var(--text); text-decoration: none; }
 .ui-stats dd a:hover { color: var(--link); }
 .ui-split { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-5); }
@@ -634,15 +647,19 @@ a.ui-segment { text-decoration: none; }
 .ui-version-latest::before { background: var(--base-strong); }
 .ui-version-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2) var(--space-3); }
 .ui-version-number { color: var(--text-2); font-size: var(--text-sm); font-weight: 700; font-variant-numeric: tabular-nums; }
-.ui-version-amount { font-size: 1.375rem; font-weight: 700; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
+.ui-version-amount { font-size: calc(1.625rem * var(--font-scale)); font-variant-numeric: tabular-nums; }
 .ui-version .ui-item-detail { margin-top: var(--space-1); }
 
-/* Moduli */
-.ui-form { display: grid; gap: var(--space-5); }
+/*
+ * Moduli. La colonna del modulo è dichiarata minmax(0, 1fr): con la colonna implicita (auto) prendeva la larghezza
+ * minima del contenuto più largo, cioè un pulsante con l'etichetta che non va a capo, e a 320 px superava il modulo
+ * (pagina larga 321 px, 17/11/2026).
+ */
+.ui-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-5); }
 .ui-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); }
 .ui-field-wide { grid-column: 1 / -1; }
 .ui-fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
-.ui-legend { margin-bottom: var(--space-3); padding: 0; color: var(--text); font-size: 0.9375rem; font-weight: 700; }
+.ui-legend { margin-bottom: var(--space-3); padding: 0; color: var(--text); font-size: calc(1.0625rem * var(--font-scale)); }
 .ui-label { color: var(--text-2); font-size: var(--text-note); font-weight: 500; }
 .ui-required { color: var(--danger-text); }
 .ui-hint { color: var(--text-3); font-size: var(--text-sm); }
@@ -656,7 +673,7 @@ a.ui-segment { text-decoration: none; }
 .ui-select option { background: var(--surface); color: var(--text); }
 .ui-textarea { min-height: 6rem; padding: var(--space-3) var(--space-4); resize: vertical; line-height: 1.5; }
 .ui-input[type='date'], .ui-input[type='datetime-local'] { color-scheme: light; }
-.ui-checkbox { display: inline-flex; align-items: center; gap: var(--space-3); color: var(--text); font-size: 0.9375rem; }
+.ui-checkbox { display: inline-flex; align-items: center; gap: var(--space-3); color: var(--text); font-size: calc(0.9375rem * var(--font-scale)); }
 .ui-checkbox input, .ui-choice input { width: 1.25rem; height: 1.25rem; margin: 0; accent-color: var(--base-strong); }
 .ui-choice-row { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .ui-choice {
@@ -672,7 +689,22 @@ a.ui-segment { text-decoration: none; }
 .ui-choice:has(input:checked) { background: var(--tint-strong); }
 .ui-choice:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 0.1875rem; }
 .ui-form-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); padding-top: var(--space-2); }
+/*
+ * Pulsanti nelle file di comandi (moduli, finestre di conferma, righe di pulsanti): la fila va a capo tra un pulsante e
+ * l'altro e un pulsante da solo non supera mai la fila. L'etichetta va a capo solo quando il pulsante, già da solo sulla
+ * sua riga, non ci sta per intero: con flex-wrap un pulsante passa alla riga dopo prima di stringersi, quindi a
+ * larghezza normale nulla cambia. Interlinea e spazio verticale servono alle sole etichette su due righe: su una riga
+ * l'altezza resta quella minima e il testo resta centrato.
+ */
+:is(.ui-form-actions, .ui-dialog-actions, .ui-button-row) > .ui-button {
+  max-width: 100%;
+  padding-block: var(--space-2);
+  line-height: 1.25;
+  text-align: center;
+  white-space: normal;
+}
 .ui-form-error {
+  overflow-wrap: anywhere;
   padding: var(--space-3) var(--space-4);
   border-radius: var(--radius-md);
   background: var(--danger-bg);
@@ -699,11 +731,11 @@ form[aria-busy='true'] { cursor: progress; }
 .ui-dialog::backdrop { background: var(--backdrop); -webkit-backdrop-filter: blur(0.25rem); backdrop-filter: blur(0.25rem); }
 .ui-dialog-body { display: grid; gap: var(--space-4); padding: var(--space-6) var(--space-8) var(--space-8); }
 .ui-dialog-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3); }
-.ui-dialog-title { font-size: var(--text-lg); font-weight: 700; }
+.ui-dialog-title { font-size: calc(1.4375rem * var(--font-scale)); }
 .ui-dialog-text { color: var(--text-2); font-size: var(--text-note); overflow-wrap: anywhere; }
 .ui-dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2); }
 .ui-dialog .ui-form-grid { grid-template-columns: minmax(0, 1fr); }
-.ui-dialog .ui-icon-button span { font-size: 1.375rem; line-height: 1; }
+.ui-dialog .ui-icon-button span { font-size: calc(1.375rem * var(--font-scale)); line-height: 1; }
 
 /* ——— 4. Struttura: pannello a tutta finestra, barra laterale dritta a tutta altezza, intestazione ——— */
 
@@ -760,12 +792,16 @@ body:has(.shell) { background: var(--panel); }
 .sidebar-service { margin-top: calc(var(--space-8) + var(--space-4)); }
 
 /*
- * Logo: il collegamento è un riquadro di 3.25rem come le voci (bersaglio comodo, stessi angoli), con l'immagine
- * centrata dentro. Il file è vettoriale (public/SVG/logo.svg, viewBox 39.79 × 29.96): resta nitido a ogni misura,
- * quindi è largo quanto il riquadro, 3.25rem, e segue il fattore di scala e il carattere ingrandito dal browser;
- * height: auto tiene le proporzioni (circa 2.45rem di altezza, centrata in verticale). Il riquadro resta quadrato e
- * alto 3.25rem, così la colonna della fascia non cambia. Il fuoco da tastiera è quello comune (:focus-visible, --focus
- * scuro sul verde) attorno al riquadro, fuori dall'immagine grazie all'outline-offset.
+ * Logo nella fascia: direttamente sul verde --base, senza riquadro né fondo (decisione del proprietario, 17/11/2026,
+ * dopo aver visto il riquadro --base-strong). Il collegamento alla Home è un bersaglio quadrato di 3.25rem come le voci
+ * (stessi angoli per il contorno del fuoco), con l'immagine centrata. Il file è vettoriale (public/SVG/logo.svg, viewBox
+ * 39.79 × 29.96): resta nitido a ogni misura, quindi è largo quanto le voci, 3.25rem, e segue il fattore di scala e il
+ * carattere ingrandito dal browser; height: auto tiene le proporzioni (circa 2.45rem di altezza, centrata in verticale).
+ * Il bersaglio resta quadrato e alto 3.25rem, così la colonna della fascia (e la soglia della finestra bassa) non cambia.
+ * Eccezione dichiarata al contrasto dei segni grafici: il bianco del logo su --base fa 2,85:1 in Green (sotto 3:1,
+ * accettato dal proprietario il 17/11/2026) e 3,95:1 in Blue; palette.test.ts lo misura (SIDEBAR_LOGO_EXCEPTION).
+ * Passaggio del puntatore: nessun cambiamento d'aspetto (niente fondo, opacità, ombra o trasformazione), solo il
+ * puntatore. Fuoco da tastiera: il contorno comune :focus-visible (--focus sulla fascia --base, 4,74:1 in Green).
  */
 .sidebar-logo {
   display: grid;
@@ -776,6 +812,7 @@ body:has(.shell) { background: var(--panel); }
   border-radius: var(--radius-md);
   line-height: 0;
 }
+.sidebar-logo:hover { cursor: pointer; }
 .sidebar-logo img { display: block; width: 3.25rem; max-width: 100%; height: auto; }
 
 .sidebar-list {
@@ -790,7 +827,7 @@ body:has(.shell) { background: var(--panel); }
 
 /*
  * Finestra bassa: la colonna più lunga non sta più nella fascia, che allora scorre al suo interno con logo, icone e
- * Impostazioni insieme. La colonna è alta 45.75rem: margini 2.5 + 2.5, logo 3.25 (il suo riquadro), stacco 3, sei icone
+ * Impostazioni insieme. La colonna è alta 45.75rem: margini 2.5 + 2.5, logo 3.25 (il suo collegamento), stacco 3, sei icone
  * con gli spazi 28.25 (6 × 3.25 + 5 × 1.75), stacco 3, Impostazioni 3.25. Con --scale a 0.85 il rem vale 0.85em, quindi
  * 38.89em:
  * la soglia è 39em (circa 624 px con il carattere predefinito). Sotto, senza scorrimento, la colonna uscirebbe dalla
@@ -845,7 +882,12 @@ body:has(.shell) { background: var(--panel); }
   pointer-events: none;
 }
 .nav-link:disabled { opacity: 0.55; cursor: not-allowed; }
-/* Conteggio di ciò che aspetta il proprietario: piccola etichetta a destra dell'icona, come nel riferimento */
+/*
+ * Conteggio di ciò che aspetta il proprietario: piccola etichetta a destra dell'icona, come nel riferimento.
+ * Margini interni di 0.25rem (soglia a 13 px, 17/11/2026): «99+» in Quicksand 700 a 13 px è largo 22,3 px; con 0.375rem
+ * per lato l'etichetta (32,5 px) partiva a 64,6 px dal bordo della fascia e finiva a 97,1 px, oltre i 95,2 px della
+ * fascia; con 0.25rem è larga 29,1 px e finisce a 93,7 px, dentro. Una o due cifre restano sul min-width di 1.5rem.
+ */
 .nav-badge {
   position: absolute;
   top: 50%;
@@ -853,7 +895,7 @@ body:has(.shell) { background: var(--panel); }
   transform: translateY(-50%);
   min-width: 1.5rem;
   height: 1.25rem;
-  padding: 0 0.375rem;
+  padding: 0 0.25rem;
   border-radius: var(--radius-xs);
   background: var(--ink);
   color: var(--on-ink);
@@ -931,7 +973,12 @@ body:has(.shell) { background: var(--panel); }
 }
 .topbar-icon:hover { background: var(--surface-hover); color: var(--text); }
 .topbar-icon[aria-current='page'] { background: var(--tint); color: var(--text); }
-.topbar-icon .nav-badge { top: 0; left: auto; right: -0.375rem; transform: none; min-width: 1.25rem; height: 1.125rem; line-height: 1.125rem; font-size: 0.6875rem; }
+/*
+ * Conteggio sull'icona: 0.6875rem × 1.1 farebbe circa 10,3 px, sotto la soglia; --text-min lo porta a 13 px: le cifre
+ * (alte 0,7 em, 9,1 px) stanno nell'interlinea di 1.125rem (≈ 15,3 px). In larghezza l'etichetta cresce verso sinistra
+ * (min-width): «99+» è largo 29,1 px e copre l'angolo dell'icona, come prima, senza toccare l'icona accanto.
+ */
+.topbar-icon .nav-badge { top: 0; left: auto; right: -0.375rem; transform: none; min-width: 1.25rem; height: 1.125rem; line-height: 1.125rem; font-size: max(var(--text-min), calc(0.6875rem * var(--font-scale))); }
 .topbar-buttons { display: flex; align-items: center; gap: var(--space-3); margin-left: var(--space-3); }
 /* Impostazioni nell'intestazione solo sul telefono: dai 760px in su stanno in fondo alla fascia (.sidebar-service). */
 .topbar-settings { display: none; }
@@ -950,20 +997,38 @@ body:has(.shell) { background: var(--panel); }
  */
 .home-grid {
   /*
-   * Riquadri in alto a destra (14/11/2026, «più piccoli del 25%»): lato fisso pari a 0,75 di quello che avevano a
-   * tutta colonna (192,8 px a 1440 px → 144,5 px), spaziature e illustrazione nella stessa proporzione.
+   * Riquadri in alto a destra (14/11/2026, «più piccoli del 25%»): 0,75 del lato che avevano a tutta colonna (192,8 px
+   * a 1440 px → 144,5 px), spaziature e illustrazione nella stessa proporzione. Dal 17/11/2026 --home-tile è l'altezza
+   * dei riquadri e la loro larghezza minima: da 1280 px si allargano nello spazio lasciato dal saluto, che è largo al
+   * più --home-hero-width (la frase sotto il saluto, 34rem).
    */
   --home-tile: 10.625rem;
   --home-tile-gap: var(--space-3);
-  --home-tiles-width: calc(4 * var(--home-tile) + 3 * var(--home-tile-gap));
+  --home-tiles-min: calc(4 * var(--home-tile) + 3 * var(--home-tile-gap));
+  --home-hero-width: 34rem;
   display: grid;
   grid-template-columns: minmax(0, 183fr) minmax(0, 92fr) minmax(0, 92fr) minmax(0, 196fr);
   gap: var(--gap);
   align-items: stretch;
 }
-/* Saluto e riquadri condividono la prima riga: i riquadri a destra, lo spazio che resta al saluto (fino a 34rem di testo) */
-.home-hero { grid-column: 1 / -1; grid-row: 1; justify-self: start; align-self: center; max-width: calc(100% - var(--home-tiles-width) - var(--gap)); padding: var(--space-2) 0; }
-.home-tiles { grid-column: 1 / -1; grid-row: 1; justify-self: end; align-self: center; display: grid; grid-template-columns: repeat(4, var(--home-tile)); gap: var(--home-tile-gap); }
+/*
+ * Saluto e riquadri condividono la prima riga (17/11/2026, «riquadri più larghi sugli schermi larghi»). Il saluto tiene
+ * la larghezza della sua frase (fino a 34rem) e, a 1280 px, quella che i riquadri minimi gli lasciano (462 px circa,
+ * come prima). I riquadri prendono tutto il resto della riga, a --gap dal saluto, divisi in quattro parti uguali e mai
+ * più stretti di --home-tile: a 1280 px 145 px (come prima), a 1440 px 185 px, a 1920 px 226,5 px (la colonna si ferma
+ * a --content-max), invece di 144,5 px con un vuoto in mezzo di 180 px a 1440 px. La larghezza riservata al saluto è fissa (34rem): una frase più corta lascia uno spazio a destra del testo.
+ */
+.home-hero { grid-column: 1 / -1; grid-row: 1; justify-self: start; align-self: center; max-width: min(var(--home-hero-width), calc(100% - var(--home-tiles-min) - var(--gap))); padding: var(--space-2) 0; }
+.home-tiles {
+  grid-column: 1 / -1;
+  grid-row: 1;
+  justify-self: end;
+  align-self: center;
+  display: grid;
+  width: max(var(--home-tiles-min), calc(100% - var(--home-hero-width) - var(--gap)));
+  grid-template-columns: repeat(4, minmax(var(--home-tile), 1fr));
+  gap: var(--home-tile-gap);
+}
 .home-watch { grid-column: 1; }
 .home-crm { grid-column: 2 / 4; }
 .home-week { grid-column: 4; }
@@ -974,12 +1039,10 @@ body:has(.shell) { background: var(--panel); }
 /* Saluto grande su due righe */
 .home-greeting {
   display: grid;
-  font-size: clamp(2rem, calc(3vw * var(--scale)), 2.875rem);
-  font-weight: 700;
+  font-size: calc(clamp(2.25rem, calc(3.4vw * var(--scale)), 3.25rem) * var(--font-scale));
   line-height: 1.16;
-  letter-spacing: -0.025em;
 }
-.home-intro { max-width: 34rem; margin-top: var(--space-4); color: var(--text-2); font-size: 1.0625rem; line-height: 1.55; }
+.home-intro { max-width: var(--home-hero-width); margin-top: var(--space-4); color: var(--text-2); font-size: calc(1.0625rem * var(--font-scale)); line-height: 1.55; }
 
 /*
  * Illustrazioni della Home (components/illustration.tsx): la pagina ha solo <svg class="illustration"><use href="…#art">
@@ -991,15 +1054,23 @@ body:has(.shell) { background: var(--panel); }
 .illustration { --ill-dark: var(--text); --ill-mid: var(--base); --ill-light: var(--tint-strong); --ill-cream: var(--amber-bg); }
 .illustration-on-base { --ill-dark: var(--on-base); }
 
-/* Riquadri in alto a destra: «Nuovo» tratteggiato e le tre funzioni principali */
+/*
+ * Riquadri in alto a destra: «Nuovo» tratteggiato e le tre funzioni principali. Alti --home-tile (144,5 px), larghi da
+ * --home-tile in su: rettangoli più larghi che alti sugli schermi larghi.
+ * Margini laterali (soglia a 13 px, 17/11/2026): il dato è largo fino a 132,95 px per «NN lead da qualificare,» in
+ * Quicksand 400 a 13 px. Alla larghezza minima (144,5 px) con 0.75rem per lato la riga utile sarebbe 124,1 px e il CRM
+ * andrebbe su tre righe, troncato a «qualificare, 3…»; con 0.375rem è 134,3 px e sta su due righe fino a 99 lead. Il
+ * margine cresce con il riquadro, calc(50% - 5rem), così la riga utile resta di 10rem (136 px), fino a 0.75rem per lato
+ * (da 156,4 px di riquadro): la riga utile non scende mai sotto 134,3 px.
+ */
 .home-tile {
   position: relative;
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
   min-width: 0;
-  aspect-ratio: 1 / 1;
-  padding: var(--space-3) var(--space-3) calc(var(--space-5) * 0.75);
+  height: var(--home-tile);
+  padding: var(--space-3) clamp(0.375rem, calc(50% - 5rem), var(--space-3)) calc(var(--space-5) * 0.75);
   overflow: hidden;
   border-radius: calc(var(--radius-xl) * 0.75);
   background: var(--surface);
@@ -1019,9 +1090,14 @@ a.home-tile:hover { box-shadow: var(--shadow-raised); transform: translateY(-2px
   transform: translateX(-50%);
   pointer-events: none;
 }
-.home-tile-title { position: relative; font-size: var(--text-md); font-weight: 700; line-height: 1.3; }
+.home-tile-title { position: relative; font-size: calc(1.0625rem * var(--font-scale)); line-height: 1.3; }
 .home-tile-text {
-  /* Il carattere resta al minimo leggibile: se il dato non entra in due righe, si tronca con i puntini */
+  /*
+   * Il carattere resta al minimo leggibile (13 px): se il dato non entra in due righe, si tronca con i puntini. Due
+   * righe da 13 × 1,35 = 17,55 px più il titolo (20,7 px) fanno 57,8 px contro i 131 px del riquadro sopra il margine
+   * inferiore: il titolo comincia a 74 px dall'alto, sotto il disegno (che finisce a circa 80 px, ma al centro). Il
+   * disegno resta di 96,8 px (0,67 × --home-tile) anche quando il riquadro si allarga: cresce solo la riga del testo.
+   */
   position: relative;
   display: -webkit-box;
   margin-top: 2px;
@@ -1035,7 +1111,7 @@ a.home-tile:hover { box-shadow: var(--shadow-raised); transform: translateY(-2px
 }
 
 /* «Nuovo»: riquadro tratteggiato con il «+» al centro, apre l'elenco delle pagine di inserimento */
-.home-new { position: relative; min-width: 0; aspect-ratio: 1 / 1; }
+.home-new { position: relative; min-width: 0; height: var(--home-tile); }
 .home-new > summary { list-style: none; }
 .home-new > summary::-webkit-details-marker { display: none; }
 .home-new-face {
@@ -1055,7 +1131,7 @@ a.home-tile:hover { box-shadow: var(--shadow-raised); transform: translateY(-2px
 .home-new-face:hover { background: var(--tint-strong); }
 .home-new[open] .home-new-face { background: var(--tint-strong); }
 .home-new-plus { display: grid; place-items: center; width: 1.875rem; height: 1.875rem; border-radius: var(--radius-sm); background: var(--base); color: var(--on-base); box-shadow: var(--shadow-button); }
-.home-new-label { font-size: var(--text-note); font-weight: 700; }
+.home-new-label { font-size: calc(1rem * var(--font-scale)); }
 .home-new-menu {
   position: absolute;
   top: calc(100% + var(--space-2));
@@ -1194,29 +1270,36 @@ a.task-title:hover { text-decoration: underline; }
  * attraverso e i tratti scuri prendono --on-base (.illustration-on-base), come i contorni del PNG con multiply.
  */
 .home-approvals-art { flex: none; width: 10.5rem; height: 10.5rem; max-width: 100%; margin: -0.5rem 0 -1.25rem; }
-.home-approvals-title { font-size: 1.375rem; font-weight: 800; letter-spacing: -0.01em; }
+.home-approvals-title { font-size: calc(1.5625rem * var(--font-scale)); }
 .home-approvals-text { font-size: var(--text-sm); font-weight: 500; line-height: 1.45; }
 .home-approvals .ui-button { margin-top: var(--space-3); }
 
 /* Anelli delle fatture */
 .home-rings { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gap); }
 .ring-card { display: grid; gap: var(--space-3); padding: var(--space-4) var(--space-4); }
-.ring-top { display: flex; align-items: center; gap: var(--space-3); min-width: 0; }
+/*
+ * Soglia a 13 px (17/11/2026): il sopratitolo «RICEVUTE» (700, maiuscolo, spaziato) è largo 66 px. Tra 760 e circa
+ * 830 px di finestra la scheda è larga 138-150 px e accanto all'anello restavano 50-60 px: il sopratitolo usciva dalla
+ * scheda (2,5 px a 760 px). Ora il titolo chiede almeno 4.875rem (66,3 px) accanto all'anello e, se non li trova, va
+ * sotto l'anello; dove c'è posto (da circa 840 px) resta accanto, come prima.
+ */
+.ring-top { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); min-width: 0; }
 .ring-mini { --ring: var(--success-mark); position: relative; flex: none; width: 3.75rem; height: 3.75rem; }
 .ring-mini svg { display: block; width: 100%; height: 100%; }
 .ring-mini circle { fill: none; stroke-width: 3.5; }
 .ring-mini .ui-ring-track { stroke: var(--divider); }
 .ring-mini .ui-ring-value { stroke: var(--ring); stroke-linecap: round; }
-.ring-mini-label { position: absolute; inset: 0; display: grid; place-items: center; font-size: var(--text-xs); font-weight: 800; font-variant-numeric: tabular-nums; }
+.ring-mini-label { position: absolute; inset: 0; display: grid; place-items: center; font-size: calc(0.9375rem * var(--font-scale)); font-variant-numeric: tabular-nums; }
 .ring-mini-warning { --ring: var(--warning-mark); }
-.ring-heading { display: grid; min-width: 0; }
-.ring-kicker { font-size: 0.6875rem; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; }
+.ring-heading { display: grid; flex: 1 1 4.875rem; min-width: 0; }
+/* Sopratitolo: 0.6875rem × 1.1 farebbe circa 10,3 px, sotto la soglia di leggibilità; --text-min lo porta a 13 px */
+.ring-kicker { font-size: max(var(--text-min), calc(0.6875rem * var(--font-scale))); font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
 .ring-kicker-success { color: var(--success-text); }
 .ring-kicker-warning { color: var(--warning-text); }
-.ring-title { overflow-wrap: anywhere; font-size: var(--text-note); font-weight: 700; line-height: 1.25; }
+.ring-title { overflow-wrap: anywhere; font-size: calc(1rem * var(--font-scale)); line-height: 1.25; }
 .ring-foot { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--space-2); }
 .ring-facts { display: grid; color: var(--text-2); font-size: var(--text-xs); }
-.ring-count { font-size: 1.75rem; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+.ring-count { font-size: calc(2rem * var(--font-scale)); line-height: 1; font-variant-numeric: tabular-nums; }
 
 /* Prossima scadenza («Board meeting») */
 .next-when { display: flex; align-items: center; gap: var(--space-2); margin-top: calc(-1 * var(--space-3)); color: var(--text-2); font-size: var(--text-xs); }
@@ -1227,7 +1310,7 @@ a.task-title:hover { text-decoration: underline; }
 /* ——— Componenti storici dell'anteprima (agenda, riquadri numerici, note, settimana) ——— */
 
 .cal-nav { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--space-2); }
-.cal-month { font-weight: 700; }
+.cal-month { font-size: calc(1.0625rem * var(--font-scale)); }
 .cal-grid { width: 100%; border-collapse: collapse; text-align: center; table-layout: fixed; }
 .cal-grid th { padding: 0.25rem 0 0.5rem; color: var(--text-2); font-size: var(--text-note); font-weight: 600; }
 .cal-grid td { padding: 2px 0; }
@@ -1279,7 +1362,7 @@ a.cal-day.cal-today:hover { background: var(--base-hover); }
 .agenda-detail { padding-left: 0.9375rem; color: var(--text-2); font-size: var(--text-sm); }
 
 .stat-card { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-2); text-align: center; }
-.stat-value { margin-top: var(--space-3); font-size: clamp(2.125rem, calc(3.6vw * var(--scale)), 2.875rem); white-space: nowrap; font-weight: 700; line-height: 1.1; letter-spacing: -0.02em; }
+.stat-value { margin-top: var(--space-3); font-size: calc(clamp(2.375rem, calc(4vw * var(--scale)), 3.25rem) * var(--font-scale)); white-space: nowrap; line-height: 1.1; }
 .stat-label { color: var(--text-2); }
 .stat-pair { display: grid; gap: 2px; color: var(--text-2); font-size: var(--text-sm); }
 
@@ -1318,20 +1401,23 @@ a.cal-day.cal-today:hover { background: var(--base-hover); }
 .auth { display: grid; place-items: center; min-height: 100vh; padding: var(--space-6) var(--space-4); }
 .auth-card { display: grid; gap: var(--space-4); width: min(28rem, 100%); padding: var(--space-8) 2.25rem 2.25rem; border-radius: var(--radius-panel); box-shadow: var(--shadow-panel); }
 .auth-brand { display: flex; align-items: center; gap: 0.875rem; margin-bottom: var(--space-2); }
+/*
+ * Logo vero (bianco, fisso in ogni tema) su un riquadro che segue il tema: --base-strong e non --base, perché il bianco
+ * del logo sul colore principale di Green fa 2,85:1, sotto la soglia di 3:1 dei segni grafici (palette.test.ts,
+ * LOGO_BACKDROP). Il riquadro c'è solo qui: nella fascia il logo sta direttamente sul verde (17/11/2026).
+ */
 .auth-logo {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.3125rem;
+  display: grid;
+  place-items: center;
   flex: none;
   width: 3.25rem;
   height: 3.25rem;
   border-radius: var(--radius-md);
-  background: var(--base);
+  background: var(--base-strong);
+  line-height: 0;
 }
-.auth-logo i { display: block; width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--on-base); }
-.auth-logo i:nth-child(2) { background: var(--surface); }
-.auth-title { font-size: 1.5rem; font-weight: 800; letter-spacing: -0.02em; }
+.auth-logo img { display: block; width: 2.25rem; max-width: 100%; height: auto; }
+.auth-title { font-size: calc(1.75rem * var(--font-scale)); }
 .auth-subtitle, .auth-text { color: var(--text-2); font-size: var(--text-note); }
 .auth-form { display: grid; gap: var(--space-4); }
 .auth-card .ui-button { width: 100%; }
@@ -1362,7 +1448,7 @@ a.cal-day.cal-today:hover { background: var(--base-hover); }
 .ui-tile-success { --tile: var(--success-mark); }
 .ui-tile-neutral { --tile: var(--base-strong); }
 .ui-tile-zero { --tile: var(--separator); }
-.ui-tile-value { font-size: 2.125rem; font-weight: 800; line-height: 1.1; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.ui-tile-value { font-size: calc(2.5rem * var(--font-scale)); line-height: 1.1; font-variant-numeric: tabular-nums; }
 .ui-tile-label { color: var(--text); font-size: var(--text-note); font-weight: 700; }
 .ui-tile-detail { color: var(--text-2); font-size: var(--text-sm); }
 
@@ -1386,7 +1472,7 @@ a.cal-day.cal-today:hover { background: var(--base-hover); }
 .dl-date-due_soon { --state-bg: var(--orange-bg); --state-fg: var(--orange-text); }
 .dl-date-open { --state-bg: var(--tint); --state-fg: var(--accent-text); }
 .dl-date-closed { --state-bg: var(--success-bg); --state-fg: var(--success-text); }
-.dl-date-day { color: var(--state-fg); font-size: 1.375rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.dl-date-day { color: var(--state-fg); font-size: calc(1.625rem * var(--font-scale)); font-variant-numeric: tabular-nums; }
 .dl-date-month { color: var(--state-fg); font-size: var(--text-xs); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
 .dl-meta { display: flex; flex-wrap: wrap; gap: 2px var(--space-3); color: var(--text-2); font-size: var(--text-note); }
 .dl-when-overdue { color: var(--danger-text); font-weight: 600; }
@@ -1395,10 +1481,10 @@ a.cal-day.cal-today:hover { background: var(--base-hover); }
 .dl-evidence { color: var(--text-3); font-size: var(--text-sm); overflow-wrap: anywhere; }
 .dl-side { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-2); margin-left: auto; }
 .dl-cancelled .ui-item-title { color: var(--text-2); text-decoration: line-through; text-decoration-color: var(--text-3); }
-.dl-group-title { margin-top: var(--space-4); color: var(--text-2); font-size: var(--text-sm); font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
+.dl-group-title { margin-top: var(--space-4); color: var(--text-2); font-size: calc(0.9375rem * var(--font-scale)); letter-spacing: 0.04em; text-transform: uppercase; }
 
 /* Importo comunicato dal commercialista */
-.ui-amount { font-size: 1.875rem; font-weight: 700; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
+.ui-amount { font-size: calc(2.125rem * var(--font-scale)); font-variant-numeric: tabular-nums; }
 .ui-source-note { color: var(--text-2); font-size: var(--text-note); }
 
 /* Griglia delle schede delle pagine di lavoro */
@@ -1455,7 +1541,7 @@ a.cal-day.cal-today:hover { background: var(--base-hover); }
 
 .gov-stop { display: grid; gap: var(--space-4); }
 .gov-stop-state { display: flex; align-items: center; gap: var(--space-3); }
-.gov-stop-title { font-size: 1.0625rem; font-weight: 700; }
+.gov-stop-title { font-size: calc(1.0625rem * var(--font-scale)); font-weight: 700; }
 .gov-stop-explain { display: grid; gap: var(--space-2); color: var(--text-2); font-size: var(--text-note); max-width: var(--line-max); }
 .gov-stop-explain strong { color: var(--text); }
 .gov-uncertain { padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); background: var(--surface-soft); font-size: var(--text-note); color: var(--text-2); }
@@ -1485,7 +1571,7 @@ a.cal-day.cal-today:hover { background: var(--base-hover); }
 .gov-cap-arrow { flex: none; color: var(--text-2); transition: transform 0.15s ease; }
 .gov-cap-sum:hover .gov-cap-arrow { color: var(--text); }
 .gov-cap[open] > .gov-cap-sum .gov-cap-arrow { transform: rotate(90deg); }
-.gov-cap-title { flex: 1 1 12rem; min-width: 0; font-size: 1rem; font-weight: 700; overflow-wrap: anywhere; }
+.gov-cap-title { flex: 1 1 12rem; min-width: 0; font-size: calc(1.125rem * var(--font-scale)); overflow-wrap: anywhere; }
 .gov-cap-pills { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-width: 0; max-width: 100%; }
 /* Risorse in breve: una riga sola, troncata con i puntini (l'elenco intero è nel title e nel contenuto) */
 .gov-cap-res {
@@ -1585,7 +1671,7 @@ a.cal-day.cal-today:hover { background: var(--base-hover); }
   .inv-table .ui-table tbody tr:hover { background: none; }
   /* :is(…) alza la specificità sopra quella dei margini stretti degli schermi medi, che qui non servono */
   .inv-table .ui-table :is(th, td):is(:first-child, :not(:first-child)) { padding: 2px 0; border-top: 0; }
-  .inv-table .ui-table :is(th, td).ui-cell-primary { padding-bottom: var(--space-2); font-size: 0.9375rem; overflow-wrap: anywhere; }
+  .inv-table .ui-table :is(th, td).ui-cell-primary { padding-bottom: var(--space-2); font-size: calc(0.9375rem * var(--font-scale)); overflow-wrap: anywhere; }
   .inv-table .ui-table td { display: grid; grid-template-columns: minmax(6rem, min(40%, 14rem)) minmax(0, 1fr); gap: var(--space-3); overflow-wrap: anywhere; }
   .inv-table .ui-table td::before { content: attr(data-label); color: var(--text-3); font-size: var(--text-sm); }
   .inv-table .ui-table .ui-num { text-align: left; }
@@ -1609,7 +1695,7 @@ a.cal-day.cal-today:hover { background: var(--base-hover); }
 .inv-counts { display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: var(--space-2); margin: 0; }
 .inv-counts div { display: grid; gap: 2px; padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); background: var(--surface-soft); }
 .inv-counts dt { color: var(--text-2); font-size: var(--text-sm); }
-.inv-counts dd { margin: 0; font-size: 1.375rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.inv-counts dd { margin: 0; font-size: calc(1.625rem * var(--font-scale)); font-variant-numeric: tabular-nums; }
 .inv-counts .inv-count-zero dd { color: var(--text-3); }
 
 /* Fascia dei mesi (fatture): anno precedente, dodici mesi, anno successivo e «Seleziona tutto». Ogni colonna è un
@@ -1661,7 +1747,7 @@ a.inv-month:hover { background: var(--surface-hover); }
 .inv-band-details .ui-table { margin-top: var(--space-2); }
 .inv-period-note { margin: 0 0 var(--space-3); }
 .inv-party-filter { margin: 0 0 var(--space-4); padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); border-left: 4px solid var(--base); background: var(--surface-soft); }
-.inv-party-filter-head { margin: 0; font-size: 1rem; color: var(--text); overflow-wrap: anywhere; }
+.inv-party-filter-head { margin: 0; font-size: calc(1rem * var(--font-scale)); color: var(--text); overflow-wrap: anywhere; }
 .inv-party-filter-label { color: var(--text-2); }
 .inv-party-filter-name { font-weight: 700; }
 .inv-party-filter .ui-button-row { margin-top: var(--space-2); }
@@ -1747,7 +1833,7 @@ a.inv-month:hover { background: var(--surface-hover); }
 .em-alarm p { margin: 0; max-width: var(--line-max); }
 .em-alarm .card-note { color: var(--danger-text); }
 .em-alarm a { color: var(--danger-text); font-weight: 700; }
-.em-alarm-title { font-size: 1.125rem; font-weight: 700; }
+.em-alarm-title { font-size: calc(1.125rem * var(--font-scale)); font-weight: 700; }
 .em-responsibility {
   display: grid;
   gap: var(--space-2);
@@ -1758,7 +1844,7 @@ a.inv-month:hover { background: var(--surface-hover); }
   box-shadow: inset 0.375rem 0 0 var(--orange-mark);
   font-size: var(--text-note);
 }
-.em-responsibility-title { margin: 0; font-size: 1.0625rem; font-weight: 700; }
+.em-responsibility-title { margin: 0; font-size: calc(1.1875rem * var(--font-scale)); }
 .em-responsibility ul { display: grid; gap: var(--space-1); margin: 0; padding-left: 1.125rem; max-width: var(--line-max); }
 .em-responsibility p { margin: 0; }
 .em-responsibility a { color: var(--amber-text); font-weight: 700; }
@@ -1848,7 +1934,7 @@ a.inv-month:hover { background: var(--surface-hover); }
 .calv-day {
   display: inline-grid;
   place-items: center;
-  min-width: 1.875rem;
+  min-width: min(1.875rem, 100%);
   height: 1.875rem;
   padding: 0 0.25rem;
   border-radius: var(--radius-pill);
@@ -1860,7 +1946,7 @@ a.inv-month:hover { background: var(--surface-hover); }
 }
 a.calv-day:hover { background: var(--surface-hover); }
 .calv-today { background: var(--tint); }
-.calv-today .calv-day { background: var(--base); color: var(--on-base); font-weight: 800; }
+.calv-today .calv-day { background: var(--base); color: var(--on-base); font-weight: 700; }
 .calv-items { display: grid; gap: 0.25rem; margin: 0.25rem 0 0; padding: 0; list-style: none; }
 .calv-item {
   display: grid;
@@ -1888,8 +1974,8 @@ a.calv-item-event:hover { text-decoration: underline; }
 .calv-state-link { text-decoration: none; }
 .calv-summary { margin-top: var(--space-3); }
 .calv-list { display: grid; gap: var(--space-4); }
-.calv-list-day { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-2); margin: 0; font-size: var(--text-note); font-weight: 700; }
-.calv-list-link { color: var(--link); font-size: var(--text-sm); font-weight: 500; }
+.calv-list-day { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-2); margin: 0; font-size: calc(1rem * var(--font-scale)); }
+.calv-list-link { color: var(--link); font-family: var(--font-body-stack); font-size: var(--text-sm); font-weight: 500; }
 /* Barra rossa a sinistra al posto del contorno rosso */
 .calv-attention { box-shadow: inset 0.25rem 0 0 var(--danger-mark), var(--shadow-card); }
 .calv-attention-group + .calv-attention-group { margin-top: var(--space-4); }
@@ -1902,10 +1988,10 @@ a.calv-item-event:hover { text-decoration: underline; }
 .fin-block { display: grid; gap: var(--space-4); align-content: start; }
 .fin-block-head { display: grid; gap: var(--space-1); }
 .fin-block-lead { color: var(--text-2); font-size: var(--text-note); }
-.fin-sub { margin: var(--space-2) 0 0; font-size: var(--text-md); font-weight: 700; }
+.fin-sub { margin: var(--space-2) 0 0; font-size: calc(1.0625rem * var(--font-scale)); }
 .fin-muted { color: var(--text-2); }
 .fin-small { font-size: var(--text-sm); }
-.fin-missing { color: var(--text-2); font-style: italic; font-weight: 500; }
+.fin-missing { color: var(--text-2); font-family: var(--font-body-stack); font-style: italic; font-weight: 500; }
 .fin-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gap); align-items: start; }
 .fin-pair-inner { gap: var(--space-6); }
 .fin-side { display: grid; gap: var(--space-3); align-content: start; }
@@ -1937,7 +2023,7 @@ a.calv-item-event:hover { text-decoration: underline; }
 .fin-signal-attention { box-shadow: inset 0.25rem 0 0 var(--orange-mark); }
 .fin-signal-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); }
 .fin-signal-period { color: var(--text-2); font-size: var(--text-xs); }
-.fin-signal-title { font-size: var(--text-md); font-weight: 700; }
+.fin-signal-title { font-size: calc(1.0625rem * var(--font-scale)); }
 .fin-signal-measure { font-size: var(--text-note); font-variant-numeric: tabular-nums; }
 .fin-signal-message, .fin-signal-note { color: var(--text-2); font-size: var(--text-note); }
 .fin-no-signals { padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); background: var(--surface-soft); color: var(--text-2); font-size: var(--text-note); }
@@ -1948,8 +2034,8 @@ a.calv-item-event:hover { text-decoration: underline; }
 .fin-keys:has(> :nth-child(5)) { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .fin-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .fin-key { display: grid; gap: var(--space-1); align-content: start; padding: var(--card-padding); border-radius: var(--radius-xl); background: var(--surface); box-shadow: var(--shadow-card); }
-.fin-key-label { color: var(--text-2); font-size: var(--text-note); font-weight: 600; }
-.fin-key-value { font-size: 1.75rem; font-weight: 700; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.fin-key-label { color: var(--text-2); font-size: calc(1rem * var(--font-scale)); }
+.fin-key-value { font-size: calc(2rem * var(--font-scale)); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .fin-key-value .fin-missing { font-size: var(--text-md); }
 .fin-key-detail, .fin-key-note, .fin-key-warn, .fin-key-link { font-size: var(--text-sm); }
 .fin-key-detail { color: var(--text); }
@@ -1961,10 +2047,10 @@ a.calv-item-event:hover { text-decoration: underline; }
 .fin-figure { display: grid; gap: 2px; align-content: start; padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); background: var(--surface-soft); }
 .fin-figure dt { color: var(--text-2); font-size: var(--text-sm); font-weight: 600; }
 .fin-figure dd { display: grid; gap: 2px; margin: 0; }
-.fin-figure-value { font-size: var(--text-lg); font-weight: 700; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.fin-figure-value { font-size: calc(1.4375rem * var(--font-scale)); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .fin-figure-value .fin-missing { font-size: var(--text-note); }
 .fin-figure-value .fin-figure-detail { display: block; margin-top: 2px; }
-.fin-figure-detail { color: var(--text-2); font-size: var(--text-xs); font-weight: 400; }
+.fin-figure-detail { color: var(--text-2); font-family: var(--font-body-stack); font-size: var(--text-xs); font-weight: 400; }
 .fin-total-line { font-size: var(--text-note); font-variant-numeric: tabular-nums; }
 .fin-compare { display: grid; gap: var(--space-2); }
 .fin-compare .fin-muted { font-size: var(--text-note); }
@@ -1977,7 +2063,7 @@ a.calv-item-event:hover { text-decoration: underline; }
 /* Grafici: figura con titolo e descrizione, legenda, disegno, tabella richiudibile */
 .fin-chart { display: grid; gap: var(--space-3); margin: 0; min-width: 0; }
 .fin-chart figcaption { display: grid; gap: 2px; }
-.fin-chart-title { font-weight: 700; }
+.fin-chart-title { font-size: calc(1.0625rem * var(--font-scale)); }
 .fin-chart-desc { color: var(--text-2); font-size: var(--text-note); }
 .fin-table > summary { color: var(--link); font-size: var(--text-note); font-weight: 600; cursor: pointer; }
 .fin-table[open] > summary { margin-bottom: var(--space-2); }
@@ -2072,12 +2158,12 @@ a.calv-item-event:hover { text-decoration: underline; }
    * sinistra). Non più quadrati: disegno sopra e testo sotto nel flusso, altezza dal contenuto, uguale nella riga (la
    * griglia allunga le celle); il dato va a capo intero, senza puntini.
    */
-  .home-tiles { justify-self: stretch; grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .home-tile { aspect-ratio: auto; justify-content: flex-start; padding: var(--space-3) var(--space-3) var(--space-4); }
+  .home-tiles { justify-self: stretch; width: auto; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .home-tile { aspect-ratio: auto; height: auto; justify-content: flex-start; padding: var(--space-3) var(--space-3) var(--space-4); }
   .home-tile-art { position: static; align-self: center; flex: none; width: 5rem; height: 5rem; max-width: 100%; margin-bottom: var(--space-2); transform: none; }
   .home-tile-title, .home-tile-text { overflow-wrap: anywhere; }
   .home-tile-text { display: block; overflow: visible; -webkit-line-clamp: unset; line-clamp: none; }
-  .home-new { aspect-ratio: auto; }
+  .home-new { aspect-ratio: auto; height: auto; }
   .home-new-face { min-height: 2.75rem; }
   .home-watch, .home-crm, .home-week, .home-tasks, .home-approvals, .home-side { grid-column: auto; }
   .home-tasks { grid-column: 1 / -1; }
@@ -2133,11 +2219,24 @@ a.calv-item-event:hover { text-decoration: underline; }
     border-radius: 0 0 var(--radius-pill) var(--radius-pill);
     transform: none;
   }
-  .nav-badge { top: 0; left: auto; right: -0.25rem; transform: none; min-width: 1.125rem; height: 1.125rem; padding: 0 0.25rem; font-size: 0.6875rem; line-height: 1.125rem; }
+  /*
+   * Conteggio sulla barra in basso: come nell'intestazione, la soglia --text-min lo porta a 13 px. «99+» è largo
+   * 29,1 px e sporge 3,4 px a destra della voce, meno dei 4,5 px che la separano dalla voce accanto a 320 px.
+   */
+  .nav-badge { top: 0; left: auto; right: -0.25rem; transform: none; min-width: 1.125rem; height: 1.125rem; padding: 0 0.25rem; font-size: max(var(--text-min), calc(0.6875rem * var(--font-scale))); line-height: 1.125rem; }
 
   .topbar { gap: var(--space-3); }
   .topbar-tabs { order: 2; flex: 1 1 100%; justify-content: space-between; gap: var(--space-2); }
-  .topbar-tab { min-height: 40px; font-size: var(--text-note); }
+  /*
+   * Caratteri più grandi del 10% (17/11/2026): a 320 px le tre schede su una riga misurano circa 290 px (44 caratteri
+   * di Quicksand 600, larghezza media 0,481 em, a 13,1 px, più due spazi) contro circa 293 px disponibili; con un
+   * conteggio accanto non entrano più. Qui l'etichetta può andare a capo tra le parole invece di far scorrere la pagina.
+   * Soglia a 13 px (17/11/2026), misurata in Chrome con i caratteri veri: con un conteggio su Giornata e uno su
+   * Amministrazione la riga delle schede era larga 300 px già a 12 px (314 px a 13 px, 336 px con due «99+») contro
+   * 293 px disponibili, perché «Amministrazione» (103,8 px) non si spezza. Ora anche il conteggio può andare sotto
+   * l'etichetta (flex-wrap), centrato: la riga resta di 293 px in ogni caso provato e le schede alte 40-50 px.
+   */
+  .topbar-tab { min-height: 40px; flex-wrap: wrap; justify-content: center; row-gap: 0.125rem; font-size: var(--text-note); white-space: normal; text-align: center; }
   .topbar-tab svg { display: none; }
   .topbar-tools { order: 1; flex: 1 1 100%; margin-left: 0; }
   .topbar-buttons { margin-left: auto; gap: var(--space-2); }
@@ -2183,7 +2282,7 @@ a.calv-item-event:hover { text-decoration: underline; }
   .ui-table tbody tr { padding: var(--space-3) 0; border-top: 1px solid var(--divider); }
   .ui-table tbody tr:hover { background: none; }
   .ui-table th, .ui-table td { padding: 2px 0; border-top: 0; }
-  .ui-table .ui-cell-primary { padding-bottom: var(--space-2); font-size: 0.9375rem; }
+  .ui-table .ui-cell-primary { padding-bottom: var(--space-2); font-size: calc(0.9375rem * var(--font-scale)); }
   .ui-table td { display: grid; grid-template-columns: minmax(6rem, 40%) minmax(0, 1fr); gap: var(--space-3); overflow-wrap: anywhere; }
   .ui-table td::before { content: attr(data-label); color: var(--text-3); font-size: var(--text-sm); }
   .ui-table .ui-num { text-align: left; }
@@ -2197,7 +2296,7 @@ a.calv-item-event:hover { text-decoration: underline; }
 
   .ui-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); }
   .ui-tile { padding: var(--space-3) var(--space-2) var(--space-3) var(--space-4); }
-  .ui-tile-value { font-size: 1.625rem; }
+  .ui-tile-value { font-size: calc(1.875rem * var(--font-scale)); }
   .ui-tile-label { font-size: var(--text-sm); }
   .ui-tile-detail { display: none; }
   .dl-item { flex-wrap: wrap; gap: var(--space-3); }
@@ -2210,7 +2309,6 @@ a.calv-item-event:hover { text-decoration: underline; }
   .ui-segment, .ui-tab, .ui-back, .ui-link-button { display: inline-flex; align-items: center; min-height: 40px; }
   .ui-check, .ui-checkbox, .ui-choice { min-height: 40px; }
   .ui-input, .ui-search .ui-input { min-height: 44px; }
-  a.cal-day, a.week-num { width: 40px; height: 40px; }
 
   /* Fascia dei mesi: scorre dentro di sé, «Seleziona tutto» va sotto */
   .inv-band { flex-wrap: wrap; }
@@ -2233,13 +2331,61 @@ a.calv-item-event:hover { text-decoration: underline; }
   /* Calendario del mese: restano i soli giorni con il punto colorato, le scadenze sono nell'elenco sotto */
   .calv-grid { border-spacing: 2px; }
   .calv-grid th { padding-left: 0; text-align: center; }
-  .calv-cell { height: auto; padding: 0.25rem 0; text-align: center; background: none; }
+  .calv-cell { height: auto; padding: 0; text-align: center; background: none; }
   .calv-items { display: none; }
-  .calv-day { position: relative; min-width: 2.5rem; height: 2.5rem; }
+
+  /*
+   * Giorni dei calendari a griglia sul telefono (17/11/2026): vista del mese di /calendario (.calv-day, anche in Home e
+   * in /anteprima-stile), mese (.cal-day) e settimana (.week-num) della Home. Il giorno è largo quanto la sua cella e
+   * alto almeno 40 px: il collegamento si tocca in tutta la cella, non solo nel cerchio. Il cerchio (fondo di oggi e del
+   * passaggio del puntatore) è il ::before: largo min(--day-circle, 100%), alto quanto largo (aspect-ratio: 1),
+   * centrato, quindi non supera mai la cella; dove la cella è più larga del diametro pieno resta com'era (2.5rem nel
+   * calendario del mese, 40 px nei giorni collegati della Home). Nessun min-width fisso: prima un minimo di 2.5rem (e
+   * 40 px nella Home) sbordava nella cella accanto tra 320 e 360 px.
+   * Eccezione dichiarata alla regola dei bersagli di almeno 40 px (docs/design/stile-dashboard.md): a 320 px la scheda
+   * lascia circa 262 px a sette colonne con 2 px tra l'una e l'altra, cioè circa 35-37 px a cella. In larghezza 40 px
+   * non entrano: il bersaglio è tutta la cella; in altezza resta di almeno 40 px.
+   */
+  .calv-day, a.cal-day, a.week-num {
+    --day-circle: 40px;
+    position: relative;
+    isolation: isolate;
+    display: grid;
+    place-items: center;
+    width: 100%;
+    min-width: 0;
+    height: max(2.5rem, 40px);
+    padding: 0;
+    border-radius: var(--radius-md);
+  }
+  .calv-day { --day-circle: 2.5rem; }
+  .calv-day::before, a.cal-day::before, a.week-num::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    top: 50%;
+    left: 50%;
+    width: min(var(--day-circle), 100%);
+    aspect-ratio: 1;
+    border-radius: 50%;
+    transform: translate(-50%, -50%);
+  }
+  /* I fondi passano dal giorno al cerchio: stesse precedenze di prima (il passaggio del puntatore vince su oggi) */
+  .calv-today .calv-day, a.calv-day:hover,
+  a.cal-day.cal-today, a.cal-day:hover, a.cal-day.cal-today:hover,
+  .week-today a.week-num, a.week-num:hover { background: none; box-shadow: none; }
+  .calv-today .calv-day::before { background: var(--base); }
+  a.calv-day:hover::before { background: var(--surface-hover); }
+  a.cal-day.cal-today::before { background: var(--base); box-shadow: var(--shadow-button); }
+  a.cal-day:hover::before { background: var(--surface-hover); }
+  a.cal-day.cal-today:hover::before { background: var(--base-hover); }
+  .week-today a.week-num::before { background: var(--base); box-shadow: var(--shadow-button); }
+  a.week-num:hover::before { background: var(--surface-hover); }
+  /* Punto della scadenza: 3 px sopra il bordo inferiore del cerchio pieno, centrato nel giorno alto 40 px */
   .calv-cell:is(.calv-mark-open, .calv-mark-due, .calv-mark-overdue) .calv-day::after {
     content: '';
     position: absolute;
-    bottom: 3px;
+    bottom: calc(50% - var(--day-circle) / 2 + 3px);
     width: 0.3125rem;
     height: 0.3125rem;
     border-radius: 50%;
@@ -2251,14 +2397,14 @@ a.calv-item-event:hover { text-decoration: underline; }
 
 /* Campi dei moduli sui telefoni e sugli schermi a tocco: almeno 16 px, altrimenti iOS ingrandisce la pagina */
 @media (max-width: 759px), (pointer: coarse) {
-  .ui-input { font-size: max(16px, 1rem); }
+  .ui-input { font-size: max(16px, calc(1rem * var(--font-scale))); }
 }
 .crm-counts { margin: 0 0 var(--space-3); color: var(--text-2); font-size: var(--text-sm); }
 
 /* Cruscotto sui telefoni: tutto in colonna; l'andamento resta con barre più strette e i mesi in una lettera */
 @media (max-width: 759px) {
   .fin-keys, .fin-keys:has(> :nth-child(5)), .fin-vat { grid-template-columns: minmax(0, 1fr); }
-  .fin-key-value { font-size: 1.5rem; }
+  .fin-key-value { font-size: calc(1.75rem * var(--font-scale)); }
   .fin-trend { gap: 2px; }
   .fin-trend-plot { height: 8.5rem; }
   .fin-trend-up, .fin-trend-down { gap: 1px; padding: 0; }
@@ -2275,7 +2421,7 @@ a.calv-item-event:hover { text-decoration: underline; }
 .theme-choice .card-note { margin: 0; }
 .theme-choice-current { background: var(--tint); box-shadow: inset 4px 0 0 var(--base-strong); }
 .theme-choice-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); }
-.theme-choice-title { margin: 0; color: var(--text); font-size: 1.0625rem; font-weight: 700; }
+.theme-choice-title { margin: 0; color: var(--text); font-size: calc(1.1875rem * var(--font-scale)); }
 .theme-choice-state { margin: 0; color: var(--text-2); font-size: var(--text-note); font-weight: 600; }
 .theme-choice .ui-form { gap: 0; }
 .theme-choice > .ui-button, .theme-choice .ui-form { justify-self: start; }
@@ -2300,7 +2446,7 @@ a.calv-item-event:hover { text-decoration: underline; }
 .theme-preview-buttons .ui-button { cursor: default; }
 .theme-preview-card { display: grid; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); background: var(--surface); box-shadow: var(--shadow-card); }
 .theme-preview-card p { margin: 0; }
-.theme-preview-title { color: var(--text); font-weight: 700; }
+.theme-preview-title { color: var(--text); font-size: calc(1.0625rem * var(--font-scale)); }
 .theme-preview-text { color: var(--text-2); font-size: var(--text-note); }
 .theme-preview-note { color: var(--text-3); font-size: var(--text-sm); }
 .theme-preview-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); background: var(--surface-soft); color: var(--text); font-size: var(--text-note); }
@@ -2330,4 +2476,31 @@ a.calv-item-event:hover { text-decoration: underline; }
 @media (max-width: 759px) {
   .theme-preview-band { padding: var(--space-2) 0.25rem; }
   .theme-preview-body { padding: var(--space-3); }
+}
+
+/* ——— Titoli: un solo elenco ———
+ * Decisione del proprietario (17/11/2026): titoli e intestazioni in Barlow Condensed, peso 500; il resto è testo in
+ * Quicksand (body). Questo è l'unico elenco di ciò che è un titolo: elementi di intestazione, titoli di pagina, schede,
+ * sezioni e finestre, intestazioni di gruppo dei moduli, titoli dei riquadri della Home, numeri grandi dei riquadri
+ * riepilogativi e degli anelli. Non sono titoli, e restano testo: intestazioni delle colonne, etichette dei campi,
+ * pulsanti, schede di navigazione, pillole, voci di menu, sopratitoli (.ui-eyebrow, .ring-kicker) e titoli delle righe
+ * degli elenchi. Le regole dei singoli titoli danno solo corpo e spaziatura, mai famiglia o peso. La regola sta in
+ * fondo al file: :is() ha la specificità di una classe, quindi vale su ogni regola di una sola classe che la precede.
+ * Dentro un titolo strong, b e gli importi negativi (.inv-negative) restano al peso del titolo.
+ */
+:is(
+  h1, h2, h3, h4, legend,
+  .ui-page-title, .home-greeting, .auth-title,
+  .ui-card-title, .ui-dialog-title, .ui-step-title, .ui-legend, .ui-empty-title,
+  .fin-sub, .fin-signal-title, .fin-chart-title, .fin-key-label,
+  .gov-cap-title, .theme-choice-title, .theme-preview-title, .em-responsibility-title,
+  .home-approvals-title, .dl-group-title, .calv-list-day, .cal-month, .ring-title,
+  .home-tile-title, .home-new-label,
+  .ui-tile-value, .ui-stats dd, .stat-value, .ui-ring-label, .ring-mini-label, .ring-count,
+  .fin-key-value, .fin-figure-value, .inv-counts dd, .ui-amount, .ui-version-amount, .dl-date-day
+) {
+  font-family: var(--font-heading-stack);
+  font-weight: 500;
+
+  & :is(strong, b, .inv-negative) { font-weight: inherit; }
 }

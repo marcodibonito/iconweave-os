@@ -28,6 +28,129 @@ bianche senza bordo con ombre morbide verdastre, molto spazio. Un solo colore d'
 o primario; il verde molto scuro per i pulsanti scuri e il testo sulle superfici verdi. I colori di stato servono solo
 a dire uno stato (scaduto, in scadenza, pagato, incerto), mai come decorazione.
 
+## Tipografia
+
+Decisione del proprietario (17/11/2026): due caratteri, titoli in Barlow Condensed 500 (la prima richiesta era 400,
+corretta a 500 lo stesso giorno) e testo in Quicksand, entrambi da `next/font/google` in `apps/web/src/app/layout.tsx`,
+scaricati durante la build e serviti dall'applicazione (il browser non contatta Google), `display: 'swap'`,
+sottoinsieme precaricato `latin` (comprende le lettere accentate italiane, «€», «−» e la punteggiatura usata: `latin-ext`
+non serve; gli altri sottoinsiemi restano dichiarati e il browser li scarica solo se una pagina ne usa i caratteri).
+
+| Ruolo | Carattere | Pesi caricati | Variabile | Pila di riserva |
+| --- | --- | --- | --- | --- |
+| Titoli, intestazioni, numeri grandi | Barlow Condensed | solo 500 (pesi statici) | `--font-heading` | `--font-heading-stack`: Avenir Next Condensed, Arial Narrow, Roboto Condensed, poi i caratteri di sistema |
+| Testo | Quicksand | variabile, 300–700 (il foglio usa 400, 500, 600, 700) | `--font-body` | `--font-body-stack`: caratteri di sistema |
+
+- **Che cosa è un titolo**: un solo elenco, la regola `:is(…)` in fondo a `globals.css` (sezione «Titoli: un solo
+  elenco»), che dà `font-family: var(--font-heading-stack)` e `font-weight: 500`. Comprende `h1`–`h4`, `legend`, titolo
+  di pagina (`.ui-page-title`), saluto della Home (`.home-greeting`), titolo dell'accesso (`.auth-title`), titoli di
+  scheda, finestra, passo e gruppo (`.ui-card-title`, `.ui-dialog-title`, `.ui-step-title`, `.ui-legend`), titolo dello
+  stato vuoto (`.ui-empty-title`), titoli di sezione del cruscotto, del governo, del tema e della posta (`.fin-sub`,
+  `.fin-signal-title`, `.fin-chart-title`, `.fin-key-label`, `.gov-cap-title`, `.theme-choice-title`,
+  `.theme-preview-title`, `.em-responsibility-title`), titoli della Home (`.home-approvals-title`, `.ring-title`,
+  `.home-tile-title`, `.home-new-label`), intestazioni di gruppo e di giorno di scadenze e calendario
+  (`.dl-group-title`, `.calv-list-day`, `.cal-month`) e i numeri grandi (`.ui-tile-value`, `.ui-stats dd`,
+  `.stat-value`, `.ui-ring-label`, `.ring-mini-label`, `.ring-count`, `.fin-key-value`, `.fin-figure-value`,
+  `.inv-counts dd`, `.ui-amount`, `.ui-version-amount`, `.dl-date-day`).
+- **Non sono titoli**, restano testo: intestazioni delle colonne, etichette dei campi, pulsanti, schede di
+  navigazione, pillole, voci di menu, sopratitoli (`.ui-eyebrow`, `.ring-kicker`), etichette dei riquadri
+  (`.ui-tile-label`), titoli delle righe degli elenchi e frasi d'avviso in evidenza (`.gov-stop-title`,
+  `.em-alarm-title`). Dentro un titolo, le parti di testo hanno il carattere del testo (`.fin-missing`,
+  `.fin-figure-detail`, `.calv-list-link`).
+- **Titoli sempre a 500**: le regole dei singoli titoli danno solo corpo e spaziatura, mai famiglia o peso (lo controlla
+  `apps/web/src/app/typography.test.ts`); `strong`, `b` e gli importi negativi dentro un titolo restano a 500. Il
+  carattere stretto sembra più piccolo a parità di corpo: i corpi dei titoli sono saliti del 12–20% e la spaziatura
+  negativa dei titoli è stata tolta (il carattere è già stretto).
+- **Testo**: `body` in Quicksand 400; i pesi che distinguono (pulsanti, etichette, voce attiva, importi, pillole,
+  intestazioni di tabella) restano 500, 600 o 700. Nessuna regola usa 800 o 900 (Quicksand arriva a 700), e `body` ha
+  `font-synthesis-weight: none`: un peso che manca si vede, non si simula. Quicksand non ha il corsivo: dove il foglio
+  chiede `font-style: italic` il browser inclina il tondo.
+- **Cifre tabellari**: Barlow Condensed ha `tnum` (nei numeri grandi `tabular-nums` funziona); Quicksand non ha `tnum` e
+  le sue cifre sono proporzionali, quindi nel testo `tabular-nums` non ha effetto (colonne degli importi, righe di
+  totale, contatori): punto aperto, da decidere.
+- **Codice**: resta nel monospace di sistema (`ui-monospace`).
+
+Corpi cambiati (prima → dopo): titolo di pagina `clamp(1.875rem, 3.4vw, 2.625rem)` → `clamp(2.125rem, 3.85vw, 3rem)`;
+saluto `clamp(2rem, 3vw, 2.875rem)` → `clamp(2.25rem, 3.4vw, 3.25rem)`; accesso 1.5 → 1.75rem; scheda e finestra
+1.25 → 1.4375rem; approvazioni della Home 1.375 → 1.5625rem; passo, gruppo dei moduli, sezioni del cruscotto e titolo
+del grafico 0.9375 (o il corpo del testo) → 1.0625rem; stato vuoto, mese del calendario, anteprima del tema,
+riquadri della Home → 1.0625rem; «Nuovo» e titolo degli anelli 0.875 → 1rem; etichetta dei numeri chiave del cruscotto
+0.875 → 1rem; giorno nell'elenco del calendario 0.875 → 1rem; gruppo delle scadenze 0.8125 → 0.9375rem; permesso
+dell'agente 1 → 1.125rem; tema e responsabilità 1.0625 → 1.1875rem. Numeri: riquadri riepilogativi 2.125 → 2.5rem
+(telefono 1.625 → 1.875rem); anello grande 3.125 → 3.5rem; anello piccolo 0.75 → 0.9375rem; anello vuoto 1.75 → 2rem;
+numeri chiave del cruscotto 1.75 → 2rem (telefono 1.5 → 1.75rem); cifre del cruscotto 1.25 → 1.4375rem; statistiche
+1.875 → 2.125rem; `.stat-value` `clamp(2.125rem, 3.6vw, 2.875rem)` → `clamp(2.375rem, 4vw, 3.25rem)`; conteggi delle
+importazioni, importo della versione e giorno della scadenza 1.375 → 1.625rem; importo dell'F24 1.875 → 2.125rem.
+I corpi elencati qui sono i valori scritti nel foglio, prima del moltiplicatore qui sotto.
+
+### Moltiplicatore dei caratteri (`--font-scale`)
+
+Decisione del proprietario (17/11/2026): caratteri più grandi del 10%, solo i caratteri (titoli e testo), non spazi,
+riquadri, icone o bersagli.
+
+- **Catena delle dimensioni**: il browser dà il carattere predefinito (di solito 16px); `html { font-size:
+  calc(var(--scale) * 100%) }` lo porta a 13,6px, e quello è il rem di tutto il foglio (spazi, riquadri, icone di
+  `components/icons.tsx`, bersagli e caratteri). `body` prende `var(--text-md)`; ogni altro corpo è scritto in rem o con
+  una variabile `--text-*`. Gli elementi senza un corpo proprio (titoli `h1`–`h4` senza classe, `font: inherit` di
+  pulsanti e campi) ereditano da `body` o dal genitore, quindi sono già scalati.
+- **Dove sta il moltiplicatore**: `--font-scale: 1.1` in `:root`, accanto a `--scale`. Le variabili lo incorporano
+  (`--text-xs|sm|note|md: max(var(--text-min), calc(<rem> * var(--font-scale)))`, `--text-lg: calc(1.25rem *
+  var(--font-scale))`) e ogni corpo scritto come valore è `calc(<valore> * var(--font-scale))`, `clamp(…)` compreso
+  (moltiplicato per intero: minimo, preferito e massimo crescono insieme). Una dichiarazione con `var(--text-*)` non si
+  moltiplica di nuovo. `html` non cambia: toccare `--scale` o il rem muoverebbe tutta l'interfaccia, `--font-scale` no.
+- **Inventario** (17/11/2026): 225 dichiarazioni `font-size`; 174 con una variabile `--text-*`; 50 scritte come valore e
+  ora moltiplicate (43 in rem, 3 `clamp`, 3 alzate alla soglia, 1 campo a tocco); 1 eccezione, `html` (è il rem). Nessun
+  valore relativo (`em`, `%`, `inherit` nei `font-size`); l'unico abbreviato è `font: inherit` di pulsanti e campi, che
+  eredita. Nessun `font-size` in linea nei componenti né testo SVG. Lo controlla `apps/web/src/app/typography.test.ts`
+  (ogni `font-size` usa `--font-scale` una volta sola, direttamente o tramite `--text-*`, oppure è relativo o
+  un'eccezione elencata; `--font-scale` 1.1, `--scale` 0.85; `--text-min` 13px; nessun corpo sotto 13px).
+- **Soglia di leggibilità: 13px** (decisione del proprietario, 17/11/2026; prima 12px): `--text-min: 13px` è un minimo
+  assoluto, scritto in un punto solo di `:root`. Con il carattere predefinito `--text-xs` (0.825rem ≈ 11,2px) e
+  `--text-sm` (0.89375rem ≈ 12,2px) valgono 13px (prima 12px e ≈ 12,2px); `--text-note` (≈ 13,1px), `--text-md`
+  (≈ 14,0px) e i corpi scritti in rem non cambiano. I campi a tocco restano `max(16px, …)`. Tre corpi da 0.6875rem
+  (≈ 10,3px con il 10%: sopratitolo degli anelli `.ring-kicker`, conteggio sull'icona dell'intestazione
+  `.topbar-icon .nav-badge` e sulla barra in basso del telefono `.nav-badge`) sono
+  `max(var(--text-min), calc(0.6875rem * var(--font-scale)))`, cioè 13px; i conteggi stanno nell'interlinea di 1.125rem
+  (≈ 15,3px: cifre alte 9,1px) e si allargano verso sinistra (`min-width`).
+- **Contenitori verificati per il 10%** (con la soglia di allora, 12px; rem 13,6px, larghezze medie di Quicksand
+  0,481em a 600 e di Barlow Condensed 0,349em a 500, dai dati di `next/font`): anello piccolo (diametro interno
+  ≈ 37,5px, «100%» ≈ 30px a 14px); anello grande (corda utile ≈ 126px, «100%» ≈ 110px a 52px, solo nell'anteprima dello
+  stile); giorni del calendario della Home (cerchio di 30,6px, due cifre ≈ 16px su 21px di riga) e della vista del mese
+  (pillola di 25,5px, 13,1px di carattere; la cella è alta almeno 6.5rem ed è una cella di tabella, che cresce); pulsanti,
+  campi e pillole (`min-height` o altezza dal contenuto, file di comandi che vanno a capo). Allora l'unico adattamento
+  fu sul telefono: le schede dell'intestazione (`.topbar-tab`) vanno a capo tra le parole (`white-space: normal`,
+  centrate) invece di far scorrere la pagina.
+- **Contenitori verificati per la soglia a 13px** (17/11/2026), misurati in Chrome con i file veri dei due caratteri
+  (Quicksand variabile, Barlow Condensed 500) e il foglio di stile vero: cambiano solo i testi a `--text-xs`,
+  `--text-sm` e i tre corpi da 0.6875rem, di 0,8–1px. Adattati (solo dove serviva):
+  - conteggio della fascia (`.nav-badge`): «99+» in Quicksand 700 è largo 22,3px (20,6 a 12px); con i margini interni
+    di 0.375rem l'etichetta (32,5px) finiva a 97,1px, oltre il bordo della fascia (95,2px). Margini a 0.25rem: 29,1px,
+    finisce a 93,7px. Vale anche sull'icona dell'intestazione (copre l'angolo dell'icona come prima, 29,1px) e sul
+    telefono, che li aveva già: lì «99+» sporge 3,4px dalla voce, contro 4,5px di spazio fino alla voce accanto;
+  - riquadri in alto della Home (da 1280px, alla larghezza minima di 144,5px): il dato più lungo, «NN lead da qualificare,» in Quicksand 400, è largo
+    fino a 132,95px (122,7 a 12px) contro 124,1px utili: il CRM andava su tre righe e si troncava a «qualificare, 3…».
+    Margini laterali del riquadro da 0.75rem a 0.375rem: 134,3px utili, due righe fino a 99 lead (con tre cifre si
+    troncava già a 12px). In altezza due righe da 13 × 1,35 = 17,55px più il titolo (20,7px) fanno 57,8px contro 131px
+    utili: il titolo comincia a 74px dall'alto (76,7 prima), sotto il disegno nella sua colonna;
+  - anelli delle fatture: il sopratitolo «RICEVUTE» (700, maiuscolo, spaziato) è largo 66px (61 a 12px); tra 760 e
+    circa 840px di finestra accanto all'anello restavano 50–60px e usciva dalla scheda (2,5px a 760px). Ora il titolo
+    chiede almeno 4.875rem (66,3px) accanto all'anello (`flex: 1 1 4.875rem`) e altrimenti va sotto (`flex-wrap`); da
+    circa 840px resta accanto, come prima;
+  - schede dell'intestazione sul telefono: con un conteggio su Giornata e uno su Amministrazione la riga era larga
+    300px già a 12px (314px a 13px, 336px con due «99+») contro 293px disponibili a 320px, perché «Amministrazione»
+    (103,8px) non si spezza. Ora anche il conteggio va a capo sotto l'etichetta quando serve (`flex-wrap: wrap`,
+    centrato): la riga resta di 293px in ogni caso provato, schede alte 40–50px.
+
+  Verificati e non toccati (calcolati dalle larghezze dei caratteri): pillole `.ui-pill` (altezza dal contenuto, 24,6px invece di 23,4); intestazioni di tabella
+  (le tabelle scorrono nel loro riquadro; fra 760 e 1279px quelle delle fatture vanno a capo); giorni dei calendari
+  (`--text-note`, invariati) e intestazioni dei giorni della vista del mese («Mer» 23,7px in celle di 35px a 320px);
+  fascia dei mesi delle fatture (colonne `max-content` che scorrono; la colonna cresce da circa 72 a 76px d'altezza
+  oltre il `min-height` di 5.25rem); numero dell'anello piccolo `.ring-mini-label` (14px, non tocca la soglia).
+- **Soglie in `em` delle media query** (per esempio `max-height: 39em` della fascia): nelle media query `em` e `rem`
+  valgono il carattere predefinito del browser, non `html` né `--font-scale`; la colonna della fascia è in rem e fatta
+  di icone (i conteggi sono posizionati in assoluto), quindi l'altezza e la soglia non cambiano. Le larghezze in `ch`
+  (`--line-max`, `.ui-empty-text`) seguono il carattere: le righe restano dello stesso numero di caratteri.
+
 ## Colori
 
 | Variabile | Valore | Uso |
@@ -38,7 +161,7 @@ a dire uno stato (scaduto, in scadenza, pagato, incerto), mai come decorazione.
 | `--on-base` | `#16290f` | Testo e icone sul verde di base (mai bianco) |
 | `--tint` / `--tint-strong` | `#eef3dc` / `#e2eac6` | Tinta verde pallida dove l'immagine ha il lilla: pulsante secondario, riquadro «Nuovo», riquadri delle icone |
 | `--ink` / `--ink-hover` | `#1d3417` / `#2a4722` | Verde molto scuro al posto del blu notte dei pulsanti scuri; anche l'anello del fuoco (`--focus`) |
-| `--bg` | `#dde3cb` | Sfondo verde salvia della sola pagina di accesso (dietro al pannello non si vede più) |
+| `--bg` | `#dde3cb` | Sfondo verde salvia delle pagine senza pannello (accesso, «Servizio non raggiungibile», pagina non trovata); segue il tema ricordato dal browser |
 | `--panel` | `#f5f5f5` | Pannello grande, a tutta finestra (14/11/2026; prima `#f8f9f3`); anche il fondo della pagina quando c'è il pannello |
 | `--surface` | `#ffffff` | Schede, dialoghi, campi |
 | `--surface-soft` / `--surface-hover` | `#f4f6ee` / `#eef1e5` | Righe e zone tenui, passaggio del puntatore |
@@ -96,7 +219,8 @@ Decisione del proprietario del 16/11/2026: l'interfaccia ha tre temi, preferenza
 Impostazioni · Tema (`/impostazioni/tema`).
 
 - **Green** (predefinito): i colori qui sopra. `:root` di `globals.css` resta la fonte del verde e il valore di riserva:
-  vale per la pagina di accesso, per chi non ha mai scelto e quando il tema non si legge.
+  vale per chi non ha mai scelto, quando il tema non si legge e nella pagina di accesso di un browser che non ha ancora
+  il cookie del tema (vedi «Pagina di accesso» qui sotto).
 - **Blue**: nasce dal colore principale `#0082e4`, con la stessa struttura del verde e le derivate in tinta blu; pannello
   e schede restano `#f5f5f5` e `#ffffff`; i colori di stato (riuscito, attenzione, pericolo, in scadenza, ambra)
   restano identici, perché dicono uno stato; fa eccezione «informazione», che nel Blue è viola (17/11/2026), perché il
@@ -112,6 +236,23 @@ variabili del tema scelto, con nomi dell'elenco e valori `#rrggbb` controllati. 
 sotto); le ombre restano verdastre in ogni tema e la freccia
 dei menu a tendina resta del grigio verde `#5f6b58` (è disegnata dentro un'immagine di fondo); la spunta delle caselle
 segue `--on-base`.
+
+### Pagina di accesso
+
+Decisione del proprietario del 17/11/2026. Sulla pagina di accesso (e su «Servizio non raggiungibile» e sulla pagina non
+trovata, fuori dal pannello) il server non sa chi è l'utente: vale l'ultimo tema usato su questo browser, ricordato nel
+cookie `iw_theme` (solo il tema e, per il personalizzato, i colori; scritto a ogni accesso riuscito e a ogni salvataggio
+del tema; l'uscita non lo cancella). Senza cookie, o con un valore non valido, è verde. I colori arrivano già nella
+risposta del server, senza lampo: sfondo `--bg` (nel Blue `#cfdeed`), scheda, campi, pulsante e messaggi d'errore
+usano solo variabili; le ombre restano verdastre come altrove.
+
+Il logo è quello vero (`public/SVG/logo.svg`), non cambia con il tema e sta su un riquadro arrotondato largo 3,25rem,
+con l'immagine larga 2,25rem. Il riquadro c'è solo qui: nella fascia laterale il logo sta direttamente sul verde, senza
+sfondo (decisione del proprietario, 17/11/2026, vedi la fascia). Il riquadro è `--base-strong` e non `--base`: le forme chiare del logo (bianco e grigio
+`#ededed`) sul verde di base fanno 2,85:1 e 2,43:1, sotto la soglia di 3:1 dei segni grafici; su `--base-strong` fanno
+5,38 / 4,59 in Green e 6,27 / 5,35 in Blue. Il punto verde scuro del logo (`#294922`) su quel fondo si vede poco (1,89
+in Green, 1,62 in Blue): è un dettaglio del disegno, non porta il segno. Il logo è decorativo (`alt=""`): il nome
+«Iconweave OS» è scritto accanto come titolo.
 
 Colori del tema Blue (in grassetto quelli diversi dal verde; gli stati sono uguali alla tabella sopra, salvo
 «informazione»):
@@ -143,6 +284,7 @@ segno su scheda 5,64. Prima era il blu del verde e somigliava alle etichette d'a
 ## Forme, spazi, ombre
 
 - Scala: tutte le misure in rem con `--scale: 0.85` (il ritocco del 13/11/2026, «tutto più piccolo del 15%», resta).
+  I caratteri hanno in più `--font-scale: 1.1` (17/11/2026, vedi «Tipografia»), che non tocca spazi e riquadri.
 - Raggi: `--radius-xs` 0,375rem (etichette piccole), `--radius-sm` 0,625rem (pulsanti, campi), `--radius-md`
   0,875rem (riquadri delle icone), `--radius-lg` 1,375rem (schede interne; i riquadri in alto usano 0,75 × `--radius-xl`), `--radius-xl` 1,75rem
   (schede e dialoghi), `--radius-panel` 3,5rem (scheda della pagina di accesso; il pannello grande non ha angoli), `--radius-pill` per pillole e indicatori.
@@ -195,8 +337,17 @@ segno su scheda 5,64. Prima era il blu del verde e somigliava alle etichette d'a
   del proprietario, 16/11/2026). Tre zone (decisione del proprietario, 16/11/2026, disposizione presa da
   `riferimento-fascia-laterale.webp`):
   - **in cima il logo** (vettoriale, `public/SVG/logo.svg` con la cartella in maiuscolo, viewBox 39.79 × 29.96;
-    nell'`<img>` gli attributi 40 × 30 dichiarano le proporzioni, scarto 0,4%; largo 3.25rem come le voci, alto circa
-    2.45rem, centrato in un riquadro quadrato di 3.25rem; prove su viewBox, contenuto senza script né riferimenti
+    nell'`<img>` gli attributi 40 × 30 dichiarano le proporzioni, scarto 0,4%), direttamente sul verde `--base`, senza
+    riquadro né sfondo: decisione del proprietario del 17/11/2026, dopo aver visto il riquadro `--base-strong` provato
+    lo stesso giorno, che resta solo nella scheda di accesso. Largo 3.25rem come le voci (`max-width: 100%`, altezza
+    dalle proporzioni, circa 2.45rem), centrato nel collegamento, un bersaglio quadrato di 3.25rem (la colonna della
+    fascia e la soglia della finestra bassa, 39em, non cambiano). **Eccezione dichiarata al contrasto dei segni
+    grafici**: il bianco del logo su `--base` fa 2,85:1 in Green (il grigio `#ededed` 2,43), sotto la soglia di 3:1,
+    accettato dal proprietario; in Blue 3,95 (grigio 3,38). L'eccezione ha un nome (`SIDEBAR_LOGO_EXCEPTION` in
+    `lib/palette-pairs.ts`) e una prova che la misura: Green tra 2,8 e 3:1, gli altri temi almeno 3:1, così un cambio
+    di colori non passa in silenzio. Passaggio del puntatore: nessun cambiamento d'aspetto (niente fondo, opacità,
+    ombra o trasformazione), solo `cursor: pointer`. Fuoco da tastiera: il contorno comune `:focus-visible` (`--focus`
+    sulla fascia, 4,74:1 in Green, 3,80:1 in Blue). Prove su viewBox, contenuto senza script né riferimenti
     esterni e grafia esatta del percorso sul disco; il proxy esclude solo quel file, così si vede anche senza sessione),
     collegamento alla Home con il solo testo alternativo «Iconweave OS», a 2.5rem dal bordo superiore come
     l'intestazione della pagina;
@@ -233,6 +384,18 @@ segno su scheda 5,64. Prima era il blu del verde e somigliava alle etichette d'a
   nome e lo stesso conteggio. Ciò che non si vede è nascosto con `display: none`, quindi a ogni larghezza i lettori di
   schermo trovano un solo collegamento alle Impostazioni. L'intestazione va a capo (schede, comandi, ricerca), le
   tabelle diventano schede impilate, bersagli tattili di almeno 40px, nessuno scorrimento orizzontale a 375px.
+  Moduli fino a 320px (17/11/2026): la colonna del modulo è `minmax(0, 1fr)`; nelle file di comandi (`ui-form-actions`,
+  finestre di conferma, `ui-button-row`) i pulsanti vanno a capo tra loro e un pulsante non supera la fila: l'etichetta
+  va a capo solo se non ci sta nemmeno da sola su una riga, quindi a larghezza normale non cambia nulla. Le griglie
+  automatiche scrivono il minimo come `min(100%, X)`, salvo i minimi che entrano comunque nella scheda a 320px
+  (elenco motivato in `app/narrow-layout-style.test.ts`).
+  **Eccezione dichiarata: giorni dei calendari a griglia** (17/11/2026; vista del mese di `/calendario` anche in Home e
+  in `/anteprima-stile`, mese e settimana della Home). Sette colonne da 40px non entrano in 320px: la scheda lascia
+  circa 262px, con 2px tra le celle restano circa 35-37px a cella. Il bersaglio è allora tutta la cella in larghezza e
+  almeno 40px in altezza (`height: max(2.5rem, 40px)`), non solo il cerchio; il cerchio (fondo di oggi e del passaggio
+  del puntatore) è largo `min(diametro, 100%)` e alto quanto largo, centrato, quindi non supera mai la cella e, dove
+  la cella è più larga, resta com'era (2.5rem nella vista del mese, 40px nei giorni collegati della Home). Prima un
+  minimo fisso (2.5rem, e 40px nella Home) sbordava di qualche pixel nella cella accanto tra 320 e 360px.
 - **Tabella delle fatture** (`components/invoice-table.tsx`, elenco `/fatture` e schede di clienti e fornitori): la
   forma a schede dipende dalla larghezza del suo riquadro (contenitore `inv-table`, container query), non della
   finestra: sotto 63.5rem (circa 864px con il carattere di base di 13,6px) diventa a schede come sul telefono, con le
@@ -248,10 +411,18 @@ segno su scheda 5,64. Prima era il blu del verde e somigliava alle etichette d'a
 | Riquadro «+» | «Nuovo»: apre l'elenco delle pagine di inserimento che esistono già | Nessun dato |
 | Tre riquadri con illustrazione | Scadenze, Fatture, CRM con un numero vero ciascuno | Riepilogo delle scadenze, fatture emesse da incassare, lead e trattative |
 
-Da 1280 px in su i quattro riquadri in alto sono quadrati di lato fisso `--home-tile` (14/11/2026, «più piccoli del
-25%»): 10,625rem (144,5 px), con spazio `--home-tile-gap` tra loro; illustrazione, spaziature interne, raggio e «+»
-scalati di 0,75. Stanno a destra della prima riga e il saluto prende lo spazio che resta (la frase resta entro 34rem);
-il dato sotto il titolo resta a 12 px (il minimo) e, se non entra in due righe, si tronca con i puntini.
+Da 1280 px in su i quattro riquadri in alto sono alti `--home-tile` (14/11/2026, «più piccoli del 25%»: 10,625rem,
+144,5 px), con spazio `--home-tile-gap` tra loro; illustrazione, spaziature interne, raggio e «+» scalati di 0,75. Dal
+17/11/2026 non sono più quadrati di lato fisso: il saluto tiene la larghezza della sua frase (`--home-hero-width`,
+34rem, e a 1280 px quella che i riquadri minimi gli lasciano, 462 px come prima) e i riquadri prendono tutto il resto
+della riga, a `--gap` dal saluto, in quattro parti uguali mai più strette di `--home-tile`
+(`repeat(4, minmax(var(--home-tile), 1fr))`): 145 px a 1280 px, 185 px a 1440 px, 226,5 px a 1920 px (la colonna si
+ferma a `--content-max`), rettangoli più larghi che alti, senza il vuoto di 180 px che a 1440 px restava in mezzo.
+L'illustrazione resta centrata e di 96,8 px (0,67 × `--home-tile`); «Nuovo» ha la stessa altezza e la stessa larghezza
+degli altri. Il dato sotto il titolo resta a 13 px (il minimo, dal 17/11/2026) e, se non entra in due righe, si tronca
+con i puntini; i margini laterali sono di 0.375rem alla larghezza minima, perché il dato del CRM stia in due righe, e
+crescono con il riquadro (`clamp(0.375rem, calc(50% - 5rem), 0.75rem)`): la riga utile non scende mai sotto 134,3 px.
+La larghezza del saluto è riservata: una frase più corta di 34rem lascia uno spazio alla sua destra.
 Sotto 1280 px (17/11/2026) vanno a capo sotto il saluto e occupano tutta la riga, allineati ai bordi delle schede
 sotto: quattro colonne uguali (`minmax(0, 1fr)`), sul telefono (sotto 760 px) due per riga. Lì non sono più quadrati:
 disegno di 5rem in alto al centro, titolo e dato sotto nel flusso, altezza dal contenuto e uguale nella stessa riga;
@@ -348,4 +519,5 @@ I grafici del cruscotto (`/amministrazione`) sono HTML e CSS, senza librerie né
 - Le azioni che non si annullano chiedono conferma.
 - Lo stile sta nelle variabili e nei componenti condivisi, non ripetuto pagina per pagina; nessuna libreria UI (le
   icone di Lucide sono l'unica eccezione),
-  nessun carattere o immagine scaricati dalla rete (il carattere è Plus Jakarta Sans tramite `next/font`).
+  nessun carattere o immagine scaricati dalla rete alla visita (Barlow Condensed e Quicksand li scarica `next/font`
+  durante la build e li serve l'applicazione; vedi «Tipografia»).

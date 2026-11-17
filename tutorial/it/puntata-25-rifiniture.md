@@ -101,6 +101,218 @@ Vincoli: solo stile, e il componente solo se serve; nessun colore nuovo; aggiorn
 Verifica: typecheck, build e prove. Riferisci l'esito reale.
 ```
 
+### Prompt 4 — Il pixel in più a 320 px
+
+Origine: difetto segnalato dall'assistente dopo la prova dei riquadri («uno sbordo di un pixel») e richiesta del
+proprietario del 17/11/2026 ("Sì, cercalo e correggilo"). La causa l'ha cercata l'assistente nel browser prima di
+scrivere il prompt. Aggiunto dopo la scrittura della puntata: non è nella scaletta. Eseguito da un agente con il
+modello Opus 5.5.
+
+```text
+A 320 px di larghezza la pagina è larga 321 px e si può trascinare di lato. Trova la causa e correggila.
+
+Che cosa ho misurato sulla pagina di anteprima: a sbordare sono i moduli. Il riquadro dei campi, la griglia del
+modulo e tutti i campi dentro partono a 29 px dal bordo e arrivano a 321, cioè sono larghi 292 px in uno spazio di
+262. A 340 px il difetto non c'è: è una larghezza minima che su schermi stretti non entra.
+
+Cosa fare:
+1. Trova quale regola impone quella larghezza minima (la griglia dei campi, il riquadro del gruppo, o entrambi) e
+   falla cedere quando lo spazio è minore: i campi si restringono con la scheda, mai oltre.
+2. Vale per tutti i moduli dell'interfaccia, non solo per l'anteprima: cerca le altre griglie con una larghezza
+   minima fissa e applica lo stesso criterio.
+3. Sopra la larghezza in cui il minimo già entrava non cambia nulla.
+4. Una prova impedisce che una griglia torni ad avere un minimo fisso che non cede.
+
+Vincoli: solo stile e prove.
+
+Verifica: typecheck, build e prove. Riferisci l'esito reale e le regole cambiate.
+```
+
+### Prompt 5 — Anche l'accesso segue il tema e ha il logo nuovo
+
+Origine: richiesta del proprietario del 17/11/2026 ("Anche il login deve rispettare il tema ed il nuovo logo"). Il
+modo di ricordare il tema prima dell'accesso lo ha scelto l'assistente. Aggiunto dopo la scrittura della puntata: non
+è nella scaletta. Eseguito da un agente con il modello Opus 5.5.
+
+```text
+La pagina di accesso oggi è sempre verde e ha un logo provvisorio fatto di puntini. Deve seguire il tema e usare il
+logo vero.
+
+Il problema: il tema è una preferenza dell'utente, salvata nel database. Sulla pagina di accesso l'utente non c'è
+ancora, quindi il server non sa quale tema usare.
+
+Decisione: il browser ricorda l'ultimo tema usato in un cookie. Non è un segreto e non identifica nessuno: contiene
+solo il nome del tema e, per il personalizzato, i colori. Si scrive quando l'accesso riesce e quando il tema viene
+salvato; l'uscita non lo cancella. La pagina di accesso lo legge e lo applica. Senza cookie, verde.
+
+Cosa fare:
+1. Il cookie è un dato che arriva dal browser: prima di usarlo passa lo stesso controllo dei colori che vale per il
+   database. Un nome di tema sconosciuto, un colore che non è `#rrggbb`, un cookie troppo lungo o rovinato ⇒ verde,
+   senza errori.
+2. La pagina di accesso, in tutti e due i passi, arriva dal server già con i colori giusti, senza lampo.
+3. Il logo provvisorio lascia il posto al logo vettoriale. Il logo è bianco: sulla scheda chiara non si vedrebbe,
+   quindi sta su un riquadro del colore principale, con il contrasto misurato per Green e Blue.
+4. Lo sfondo della pagina di accesso ha un colore suo, già tra quelli del tema: controlla che nel Blue sia blu.
+5. La scheda Tema spiega in una riga che la pagina di accesso usa l'ultimo tema scelto su quel browser.
+
+Vincoli: nessuna modifica all'API né al database; nessuna libreria; nessun dato dell'utente nel cookie.
+
+Verifica: typecheck, build e prove, comprese quelle con cookie ostili. Riferisci l'esito reale e ciò che non hai
+potuto provare.
+```
+
+### Prompt 6 — Il logo nella fascia e i giorni del calendario stretto
+
+Origine: due difetti emersi durante il lavoro sull'accesso e sullo sbordo, e richiesta del proprietario del
+17/11/2026 ("correggi le due cose emerse"). Il modo di correggerli lo ha scelto l'assistente. Aggiunto dopo la
+scrittura della puntata: non è nella scaletta. Eseguito da un agente con il modello Opus 5.5.
+
+```text
+Correggi due difetti misurati.
+
+1. Logo nella fascia laterale. Il logo è bianco e sta sul verde principale della fascia: nel tema Green il contrasto
+   è 2,85 contro un minimo di 3 per un segno grafico. Sulla pagina di accesso lo stesso logo sta già su un riquadro
+   arrotondato del verde scuro del tema, dove arriva a 5,38. Usa lo stesso riquadro anche nella fascia: un solo
+   componente e una sola regola per i due posti. Il logo non cambia; il riquadro segue il tema.
+
+2. Calendario del mese sugli schermi stretti. Il cerchio del giorno ha una larghezza minima che, tra 320 e 360 px,
+   supera la cella: sborda di qualche pixel in quella accanto. Sette colonne da 40 px non entrano in uno schermo da
+   320, quindi la regola dei 40 px qui non si può rispettare in larghezza. Il cerchio non supera mai la cella;
+   l'area toccabile è tutta la cella, alta almeno 40 px. Scrivi l'eccezione nella descrizione dello stile, con le
+   misure.
+
+Vincoli: solo stile, il componente del logo e le prove; nessun colore nuovo.
+
+Verifica: typecheck, build e prove. Riferisci l'esito reale e le misure.
+```
+
+### Prompt 7 — Nella fascia il logo senza sfondo
+
+Origine: richiesta del proprietario del 17/11/2026, dopo aver visto il riquadro scuro ("nella slidebar il logo non
+deve avere sfondo, e al passaggio del mouse cambia solo il puntatore del mouse"). Aggiunto dopo la scrittura della
+puntata: non è nella scaletta. Eseguito da un agente con il modello Opus 5.5.
+
+```text
+Nella fascia laterale il logo torna senza sfondo: il proprietario ha visto il riquadro scuro e non lo vuole.
+
+Cosa fare:
+1. Nella fascia il logo sta direttamente sul verde, senza riquadro, largo quanto le voci del menu come prima.
+2. Al passaggio del puntatore non cambia nulla nell'aspetto: cambia solo il cursore, che diventa la mano. Il fuoco
+   da tastiera resta visibile.
+3. Sulla pagina di accesso il riquadro scuro resta: lì il logo starebbe su una scheda bianca e non si vedrebbe.
+4. Il contrasto del logo sul verde principale nel tema Green è 2,85, sotto il minimo di 3. È una scelta del
+   proprietario: la prova della tavolozza la registra come eccezione dichiarata, con il valore, invece di tacerla, e
+   continua a pretendere il minimo sulla pagina di accesso.
+
+Vincoli: solo stile, componente del logo e prove; aggiorna la descrizione dello stile.
+
+Verifica: typecheck, build e prove. Riferisci l'esito reale.
+```
+
+### Prompt 8 — Due caratteri: uno per i titoli, uno per il testo
+
+Origine: richiesta del proprietario del 17/11/2026 ("cambia i font: per i titoli e le intestazioni utilizza Barlow
+Condensed 400, per il testo utilizza Quicksand 400"), corretta poco dopo: "non utilizzare Barlow Condensed 400 ma
+500". Il prompt qui sotto riporta il peso definitivo. Aggiunto dopo la scrittura della puntata: non è nella scaletta.
+Eseguito da un agente con il modello Opus 5.5.
+
+```text
+Cambia i caratteri dell'interfaccia: titoli e intestazioni in Barlow Condensed, peso 500; tutto il resto in
+Quicksand, peso 400.
+
+Contesto: oggi c'è un solo carattere, caricato dal progetto stesso e non dalla rete al momento della visita, e una
+sola variabile che lo nomina. I pesi forti (600, 700, 800) sono usati in molti punti per dare gerarchia.
+
+Cosa fare:
+1. Carica i due caratteri nello stesso modo di quello attuale: serviti dall'applicazione, nessuna richiesta a siti
+   esterni quando si apre la pagina, con i caratteri italiani e il simbolo dell'euro.
+2. Due variabili: una per i titoli, una per il testo. Che cosa è un titolo lo dice un elenco esplicito: i titoli
+   di pagina e di scheda, le intestazioni delle sezioni, il saluto della Home, i numeri grandi dei riquadri. Tutto il
+   resto è testo.
+3. Titoli sempre a peso 500. Un carattere stretto, a parità di corpo, sembra più piccolo: regola i corpi dei titoli
+   perché restino leggibili e gerarchici, e dimmi che cosa hai cambiato.
+4. Testo a peso 400 di base. Dove oggi un peso forte serve a distinguere (pulsanti, etichette, voce attiva, importi),
+   resta un peso vero del nuovo carattere, mai un grassetto simulato dal browser: carica solo i pesi che servono.
+5. I numeri in colonna devono restare allineati: controlla che il nuovo carattere abbia le cifre a larghezza fissa
+   dove oggi sono richieste, altrimenti dimmelo.
+6. Il codice e i valori tecnici restano nel carattere a spaziatura fissa.
+
+Vincoli: nessuna libreria; nessun cambio di colori o disposizione oltre a ciò che i caratteri impongono; aggiorna la
+descrizione dello stile.
+
+Verifica: typecheck, build e prove. Riferisci l'esito reale, l'elenco dei titoli, i pesi caricati e i corpi cambiati.
+```
+
+### Prompt 9 — I caratteri più grandi del 10%
+
+Origine: richiesta del proprietario del 17/11/2026 ("ingrandisci i font di un 10%"). La scelta di ingrandire solo i
+caratteri, e non tutta l'interfaccia, segue le parole della richiesta. Aggiunto dopo la scrittura della puntata: non è
+nella scaletta. Eseguito da un agente con il modello Opus 5.5.
+
+```text
+Ingrandisci del 10% tutti i caratteri dell'interfaccia, titoli e testo, senza ingrandire il resto.
+
+Contesto: le misure sono quasi tutte in rem e un fattore di scala unico regola l'intera interfaccia. Cambiare quel
+fattore ingrandirebbe anche spazi, riquadri e icone: non è ciò che è stato chiesto.
+
+Cosa fare:
+1. Un solo moltiplicatore dei caratteri, con il suo nome, che vale 1,1. Ogni dimensione di carattere del foglio di
+   stile passa da lì, così la prossima volta si cambia un numero.
+2. Spazi, riquadri, icone e bersagli restano come sono.
+3. Dove un testo più grande non entra più nel suo contenitore (pulsanti, pillole, riquadri in alto, schede di
+   navigazione, tabelle strette), il contenitore cede o il testo va a capo: niente testo tagliato o sovrapposto.
+4. La soglia minima di leggibilità dei testi piccoli non scende.
+5. Una prova fallisce se una dimensione di carattere non passa dal moltiplicatore.
+
+Vincoli: solo stile e prove; nessun cambio di colori.
+
+Verifica: typecheck, build e prove. Riferisci l'esito reale e i punti in cui hai dovuto adattare un contenitore.
+```
+
+### Prompt 10 — Il testo più piccolo a 13 px
+
+Origine: richiesta del proprietario del 17/11/2026 ("il testo da 12 px aumentalo a 13px"), dopo aver saputo che i
+testi piccoli erano fermi alla soglia minima. Aggiunto dopo la scrittura della puntata: non è nella scaletta. Eseguito
+da un agente con il modello Opus 5.5.
+
+```text
+Alza da 12 a 13 px la soglia minima dei testi: nessun testo dell'interfaccia deve stare sotto i 13 px.
+
+Contesto: la soglia è un numero solo. I testi più piccoli (etichette, note, conteggi sulle icone) ci stanno
+appoggiati, quindi cresceranno tutti insieme di un pixel.
+
+Cosa fare:
+1. Cambia la soglia in un punto solo e aggiorna le prove che la controllano.
+2. I testi appoggiati alla soglia stanno in contenitori stretti: conteggi sulle icone, pillole, intestazioni di
+   tabella, giorni dei calendari, fascia dei mesi. Verifica con i numeri che entrino ancora e adatta solo dove serve.
+3. Niente altro cambia.
+
+Verifica: typecheck, build e prove. Riferisci l'esito reale e gli adattamenti.
+```
+
+### Prompt 11 — I quattro riquadri della Home più larghi
+
+Origine: richiesta del proprietario del 17/11/2026 ("i blocchi in alto a destra in giornata falli più larghi"). Il modo
+di allargarli, cioè occupare lo spazio vuoto accanto al saluto senza cambiare l'altezza, lo ha scelto l'assistente.
+Aggiunto dopo la scrittura della puntata: non è nella scaletta. Eseguito da un agente con il modello Opus 5.5.
+
+```text
+Allarga i quattro riquadri in alto a destra della Home (Nuovo, Scadenze, Fatture, CRM) sugli schermi larghi.
+
+Contesto: da 1280 px in su i riquadri sono quadrati di lato fisso, spinti a destra; il saluto sta a sinistra e tra i
+due resta uno spazio vuoto (circa 180 px a 1440 px). Sotto i 1280 px hanno già una riga loro a tutta larghezza.
+
+Cosa fare:
+1. Da 1280 px in su i riquadri occupano lo spazio a destra del saluto: il saluto tiene la larghezza del suo testo, i
+   quattro riquadri si dividono il resto in parti uguali, mai più stretti di oggi. L'altezza resta quella di oggi:
+   diventano rettangoli più larghi che alti.
+2. Il disegno resta centrato e della misura di oggi; il testo usa la larghezza in più (meno troncamenti).
+3. Sotto i 1280 px non cambia nulla.
+4. Aggiorna le prove dello stile dei riquadri e la descrizione nel documento dello stile.
+
+Verifica: typecheck, build e prove; misure a 1280, 1440 e 1920 px. Riferisci l'esito reale.
+```
+
 ## Scaletta
 
 | Tempo | Cosa mostrare | Punto da dire |

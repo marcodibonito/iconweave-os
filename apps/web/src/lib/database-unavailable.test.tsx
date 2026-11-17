@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { ServiceUnavailable } from '../app/service-unavailable';
+import { ServiceUnavailableCard } from '../app/service-unavailable';
 import { postAuth } from './auth-request';
 import { fromApiError } from './form-state';
 import { readOwner, readSessionStatus } from './session-state';
@@ -57,7 +57,7 @@ describe('pagine riservate', () => {
   });
 
   it('messaggio della pagina: «Servizio non raggiungibile», riga che invita a riprovare, nessun dettaglio tecnico', () => {
-    const html = renderToStaticMarkup(<ServiceUnavailable retryHref="/clienti" cause="database" />);
+    const html = renderToStaticMarkup(<ServiceUnavailableCard retryHref="/clienti" cause="database" />);
     expect(html).toContain('Servizio non raggiungibile');
     expect(html).toContain(DATABASE_UNAVAILABLE_MESSAGE);
     expect(html).toContain(DATABASE_RETRY_HINT.replace("'", '&#x27;'));
@@ -66,13 +66,13 @@ describe('pagine riservate', () => {
   });
 
   it("con l'API spenta resta il messaggio di sempre", () => {
-    const html = renderToStaticMarkup(<ServiceUnavailable retryHref="/" cause="api" />);
+    const html = renderToStaticMarkup(<ServiceUnavailableCard retryHref="/" cause="api" />);
     expect(html).toContain(UNREACHABLE_MESSAGE.replace("'", '&#x27;'));
     expect(html).toContain('API_URL');
   });
 
   it('senza causa indicata (fuori da una richiesta di Next.js) vale quella dell\'API', () => {
-    expect(renderToStaticMarkup(<ServiceUnavailable retryHref="/" />)).toContain('API_URL');
+    expect(renderToStaticMarkup(<ServiceUnavailableCard retryHref="/" />)).toContain('API_URL');
   });
 });
 

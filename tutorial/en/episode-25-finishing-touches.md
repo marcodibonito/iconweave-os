@@ -99,6 +99,217 @@ Constraints: style only, and the component only if needed; no new colour; update
 Verification: typecheck, build and tests. Report the real outcome.
 ```
 
+### Prompt 4 — The extra pixel at 320 px
+
+Origin: defect reported by the assistant after testing the tiles ("a one-pixel overflow") and owner's request of
+17/11/2026 ("Yes, find it and fix it"). The assistant looked for the cause in the browser before writing the prompt.
+Added after the episode was written: it is not in the outline. Run by an agent on the Opus 5.5 model.
+
+```text
+At 320 px wide the page is 321 px wide and can be dragged sideways. Find the cause and fix it.
+
+What I measured on the preview page: the forms are what overflows. The fieldset, the form grid and every field
+inside start 29 px from the edge and reach 321, so they are 292 px wide in a 262 px space. At 340 px the defect is
+gone: it is a minimum width that does not fit on narrow screens.
+
+What to do:
+1. Find which rule imposes that minimum width (the field grid, the group box, or both) and make it yield when there
+   is less room: fields shrink with the card, never beyond it.
+2. It applies to every form in the interface, not just the preview: look for other grids with a fixed minimum width
+   and apply the same criterion.
+3. Above the width where the minimum already fitted nothing changes.
+4. A test prevents a grid from going back to a fixed minimum that does not yield.
+
+Constraints: style and tests only.
+
+Verification: typecheck, build and tests. Report the real outcome and the rules changed.
+```
+
+### Prompt 5 — Sign-in follows the theme and gets the new logo too
+
+Origin: owner's request of 17/11/2026 ("The login must respect the theme and the new logo too"). The assistant chose
+how to remember the theme before sign-in. Added after the episode was written: it is not in the outline. Run by an
+agent on the Opus 5.5 model.
+
+```text
+The sign-in page is always green today and has a placeholder logo made of dots. It must follow the theme and use the
+real logo.
+
+The problem: the theme is a user preference, saved in the database. On the sign-in page there is no user yet, so the
+server does not know which theme to use.
+
+Decision: the browser remembers the last theme used in a cookie. It is not a secret and identifies no one: it holds
+only the theme name and, for custom, the colours. It is written when sign-in succeeds and when the theme is saved;
+signing out does not delete it. The sign-in page reads it and applies it. With no cookie, green.
+
+What to do:
+1. The cookie is data coming from the browser: before use it goes through the same colour check that applies to the
+   database. An unknown theme name, a colour that is not `#rrggbb`, a cookie that is too long or broken ⇒ green, with
+   no errors.
+2. The sign-in page, in both steps, arrives from the server already with the right colours, with no flash.
+3. The placeholder logo gives way to the vector logo. The logo is white: on the light card it would not show, so it
+   sits on a box in the main colour, with contrast measured for Green and Blue.
+4. The sign-in page background has its own colour, already among the theme's: check that in Blue it is blue.
+5. The Theme tab explains in one line that the sign-in page uses the last theme chosen on that browser.
+
+Constraints: no change to the API or the database; no library; no user data in the cookie.
+
+Verification: typecheck, build and tests, including those with hostile cookies. Report the real outcome and what you
+could not try.
+```
+
+### Prompt 6 — The logo in the band and the days of the narrow calendar
+
+Origin: two defects that surfaced while working on sign-in and on the overflow, and owner's request of 17/11/2026
+("fix the two things that came up"). The assistant chose how to fix them. Added after the episode was written: it is
+not in the outline. Run by an agent on the Opus 5.5 model.
+
+```text
+Fix two measured defects.
+
+1. Logo in the side band. The logo is white and sits on the band's main green: in the Green theme contrast is 2.85
+   against a minimum of 3 for a graphic mark. On the sign-in page the same logo already sits on a rounded box in the
+   theme's dark green, where it reaches 5.38. Use the same box in the band too: one component and one rule for both
+   places. The logo does not change; the box follows the theme.
+
+2. Month calendar on narrow screens. The day circle has a minimum width that, between 320 and 360 px, exceeds the
+   cell: it spills a few pixels into the next one. Seven 40 px columns do not fit in a 320 px screen, so the 40 px
+   rule cannot be met in width here. The circle never exceeds the cell; the touch area is the whole cell, at least
+   40 px tall. Write the exception in the style description, with the measurements.
+
+Constraints: style, the logo component and tests only; no new colour.
+
+Verification: typecheck, build and tests. Report the real outcome and the measurements.
+```
+
+### Prompt 7 — In the band, the logo with no background
+
+Origin: owner's request of 17/11/2026, after seeing the dark box ("in the side bar the logo must have no background,
+and on mouse hover only the mouse pointer changes"). Added after the episode was written: it is not in the outline.
+Run by an agent on the Opus 5.5 model.
+
+```text
+In the side band the logo goes back to having no background: the owner saw the dark box and does not want it.
+
+What to do:
+1. In the band the logo sits directly on the green, with no box, as wide as the menu entries like before.
+2. On hover nothing changes in its look: only the cursor changes, becoming the hand. Keyboard focus stays visible.
+3. On the sign-in page the dark box stays: there the logo would sit on a white card and would not show.
+4. The logo's contrast on the main green in the Green theme is 2.85, below the minimum of 3. It is the owner's
+   choice: the palette test records it as a declared exception, with the value, instead of hiding it, and keeps
+   demanding the minimum on the sign-in page.
+
+Constraints: style, logo component and tests only; update the style description.
+
+Verification: typecheck, build and tests. Report the real outcome.
+```
+
+### Prompt 8 — Two typefaces: one for titles, one for text
+
+Origin: owner's request of 17/11/2026 ("change the fonts: for titles and headings use Barlow Condensed 400, for text
+use Quicksand 400"), corrected shortly after: "do not use Barlow Condensed 400 but 500". The prompt below
+carries the final weight. Added after the episode was written: it is not in the outline. Run by an agent on the Opus 5.5
+model.
+
+```text
+Change the interface typefaces: titles and headings in Barlow Condensed, weight 500; everything else in Quicksand,
+weight 400.
+
+Context: today there is a single typeface, loaded by the project itself and not from the network at visit time, and
+a single variable naming it. Strong weights (600, 700, 800) are used in many places to give hierarchy.
+
+What to do:
+1. Load the two typefaces the same way as the current one: served by the application, no request to external sites
+   when the page opens, with Italian characters and the euro sign.
+2. Two variables: one for titles, one for text. What counts as a title is an explicit list: page and card titles,
+   section headings, the Home greeting, the large numbers in the tiles. Everything else is text.
+3. Titles always at weight 500. A condensed typeface looks smaller at the same size: adjust the title sizes so they
+   stay readable and hierarchical, and tell me what you changed.
+4. Text at weight 400 by default. Where a strong weight distinguishes something today (buttons, labels, active
+   entry, amounts), it stays a real weight of the new typeface, never a browser-simulated bold: load only the weights
+   needed.
+5. Numbers in columns must stay aligned: check that the new typeface has fixed-width figures where they are required
+   today, otherwise tell me.
+6. Code and technical values stay in the monospace typeface.
+
+Constraints: no library; no change to colours or layout beyond what the typefaces impose; update the style
+description.
+
+Verification: typecheck, build and tests. Report the real outcome, the list of titles, the weights loaded and the
+sizes changed.
+```
+
+### Prompt 9 — Type 10% larger
+
+Origin: owner's request of 17/11/2026 ("make the fonts 10% bigger"). The choice to enlarge only the type, not the
+whole interface, follows the words of the request. Added after the episode was written: it is not in the outline. Run
+by an agent on the Opus 5.5 model.
+
+```text
+Enlarge all the interface type by 10%, titles and text, without enlarging the rest.
+
+Context: almost all sizes are in rem and a single scale factor governs the whole interface. Changing that factor
+would also enlarge spacing, boxes and icons: that is not what was asked.
+
+What to do:
+1. A single type multiplier, with its own name, set to 1.1. Every font size in the stylesheet goes through it, so
+   next time one number changes.
+2. Spacing, boxes, icons and targets stay as they are.
+3. Where a larger text no longer fits its container (buttons, pills, top tiles, navigation tabs, narrow tables), the
+   container yields or the text wraps: no clipped or overlapping text.
+4. The minimum legibility threshold for small text does not go down.
+5. A test fails if a font size does not go through the multiplier.
+
+Constraints: style and tests only; no colour changes.
+
+Verification: typecheck, build and tests. Report the real outcome and the places where you had to adapt a container.
+```
+
+### Prompt 10 — The smallest text at 13 px
+
+Origin: owner's request of 17/11/2026 ("raise the 12 px text to 13px"), after learning that small texts were stuck at
+the minimum threshold. Added after the episode was written: it is not in the outline. Run by an agent on the Opus 5.5
+model.
+
+```text
+Raise the minimum text threshold from 12 to 13 px: no text in the interface may be below 13 px.
+
+Context: the threshold is a single number. The smallest texts (labels, notes, counts on icons) rest on it, so they
+will all grow together by one pixel.
+
+What to do:
+1. Change the threshold in one place and update the tests that check it.
+2. The texts resting on the threshold live in tight containers: counts on icons, pills, table headers, calendar
+   days, the month band. Check with numbers that they still fit and adapt only where needed.
+3. Nothing else changes.
+
+Verification: typecheck, build and tests. Report the real outcome and the adaptations.
+```
+
+### Prompt 11 — The four Home tiles, wider
+
+Origin: owner's request of 17/11/2026 ("make the blocks at the top right in the Day group wider"). The assistant chose
+how to widen them: fill the empty space next to the greeting without changing the height. Added after the episode was
+written: it is not in the outline. Run by an agent on the Opus 5.5 model.
+
+```text
+Widen the four tiles at the top right of the Home (New, Deadlines, Invoices, CRM) on wide screens.
+
+Context: from 1280 px up the tiles are fixed-size squares pushed to the right; the greeting sits on the left and an
+empty space stays between the two (about 180 px at 1440 px). Below 1280 px they already have a full-width row of their
+own.
+
+What to do:
+1. From 1280 px up the tiles fill the space to the right of the greeting: the greeting keeps the width of its text,
+   the four tiles share the rest equally, never narrower than today. The height stays as today: they become rectangles
+   wider than tall.
+2. The drawing stays centred and the same size as today; the text uses the extra width (less truncation).
+3. Nothing changes below 1280 px.
+4. Update the tile style tests and the description in the style document.
+
+Verification: typecheck, build and tests; measurements at 1280, 1440 and 1920 px. Report the real outcome.
+```
+
 ## Outline
 
 | Time | What to show | Point to make |

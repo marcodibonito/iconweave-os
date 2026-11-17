@@ -6,7 +6,9 @@ import { config as proxyConfig } from '../proxy';
 import { LOGO_ALT, LOGO_HEIGHT, LOGO_SRC, LOGO_WIDTH, SidebarLogo } from './sidebar-logo';
 
 // Logo in cima alla fascia laterale (decisione del proprietario, 16/11/2026): collegamento alla Home con una sola
-// etichetta, il testo alternativo; fuori dalla navigazione delle sezioni e dalle sue voci.
+// etichetta, il testo alternativo; fuori dalla navigazione delle sezioni e dalle sue voci. Sta direttamente sul verde
+// della fascia, senza riquadro né fondo, e al passaggio del puntatore cambia solo il puntatore (decisione del
+// proprietario, 17/11/2026, dopo aver visto il riquadro --base-strong, che resta solo nella scheda di accesso).
 const html = renderToStaticMarkup(<SidebarLogo />);
 const shellSource = readFileSync(fileURLToPath(new URL('./shell.tsx', import.meta.url)), 'utf8');
 const css = readFileSync(fileURLToPath(new URL('../app/globals.css', import.meta.url)), 'utf8');
@@ -79,15 +81,40 @@ describe('logo della fascia laterale', () => {
     expect(matcher).not.toContain('logo.png');
   });
 
-  it('il foglio di stile lo mostra largo quanto il riquadro delle voci e lo centra in un bersaglio comodo', () => {
-    const logoRule = css.match(/\.sidebar-logo \{[^}]*\}/)?.[0] ?? '';
-    const imgRule = css.match(/\.sidebar-logo img \{[^}]*\}/)?.[0] ?? '';
+  it('il foglio di stile lo mostra largo quanto le voci e lo centra in un bersaglio comodo', () => {
+    const logoRule = css.match(/\n\.sidebar-logo \{[^}]*\}/)?.[0] ?? '';
+    const imgRule = css.match(/\n\.sidebar-logo img \{[^}]*\}/)?.[0] ?? '';
     expect(imgRule).toContain('width: 3.25rem;');
     expect(imgRule).toContain('max-width: 100%;');
     expect(imgRule).toContain('height: auto;');
     expect(logoRule).toContain('place-items: center;');
     expect(logoRule).toContain('width: 3.25rem;');
     expect(logoRule).toContain('height: 3.25rem;');
+  });
+
+  it('nessun riquadro nella fascia: né classe di riquadro né fondo', () => {
+    expect(html).not.toContain('logo-backdrop');
+    expect(html).not.toContain('auth-logo');
+    expect(css).not.toContain('.logo-backdrop');
+    const rules = css.match(/\n\.sidebar-logo[^{]*\{[^}]*\}/g) ?? [];
+    expect(rules.length).toBeGreaterThanOrEqual(3);
+    for (const rule of rules) expect(rule).not.toMatch(/background/);
+  });
+
+  it('al passaggio del puntatore cambia solo il puntatore', () => {
+    const hover = css.match(/\n\.sidebar-logo:hover \{[^}]*\}/g) ?? [];
+    expect(hover).toHaveLength(1);
+    const declarations = (hover[0] ?? '').replace(/^[^{]*\{|\}$/g, '').split(';').map((item) => item.trim()).filter(Boolean);
+    expect(declarations).toEqual(['cursor: pointer']);
+    for (const property of ['background', 'opacity', 'box-shadow', 'transform', 'filter']) expect(hover[0]).not.toContain(property);
+    // nessun'altra regola per il logo al passaggio (anche dentro selettori composti o media query)
+    expect(css.match(/\.sidebar-logo:hover/g)).toHaveLength(1);
+    expect(css).not.toMatch(/\.sidebar-logo[^{,]*:hover\s+img/);
+  });
+
+  it('fuoco da tastiera: il contorno comune :focus-visible, nessuna regola propria', () => {
+    expect(css).not.toContain('.sidebar-logo:focus');
+    expect(css.match(/\n:focus-visible \{[^}]*\}/)?.[0]).toContain('outline: 2px solid var(--focus);');
   });
 
   it('il guscio lo usa in cima alla fascia, prima del <nav> e fuori da sidebar-list', () => {
