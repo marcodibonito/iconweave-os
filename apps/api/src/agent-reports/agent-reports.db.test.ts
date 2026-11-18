@@ -8,9 +8,10 @@ import type {
   ModelAssignmentUpdateResponse,
   ModelCatalogCreateInput,
   ModelCatalogEntryResponse,
+  BriefingReportOutput,
   SystemReportOutput,
 } from '@iconweave/contracts';
-import { AGENT_REPORT_QUEUE, SYSTEM_REPORT_DATA_GROUPS } from '@iconweave/contracts';
+import { AGENT_REPORT_QUEUE, BRIEFING_DATA_GROUPS, SYSTEM_REPORT_DATA_GROUPS } from '@iconweave/contracts';
 import { type JsonObject, payloadHash } from '@iconweave/core';
 import {
   and,
@@ -18,6 +19,7 @@ import {
   declareModelProviderStatus,
   eq,
   finishAgentReport,
+  readBriefingFacts,
   readSystemReportFacts,
   recordDeniedModelCall,
   recordStartedModelCall,
@@ -87,14 +89,15 @@ const output: SystemReportOutput = {
   suggestions: ['Chiarisci l’azione incerta dal registro.'],
 };
 
-async function ctoId(): Promise<string> {
+async function agentId(key: string): Promise<string> {
   const [agent] = await h.db
     .select({ id: schema.agents.id })
     .from(schema.agents)
-    .where(and(eq(schema.agents.organizationId, h.organizationA), eq(schema.agents.key, 'cto')));
-  if (!agent) throw new Error('agente cto assente');
+    .where(and(eq(schema.agents.organizationId, h.organizationA), eq(schema.agents.key, key)));
+  if (!agent) throw new Error(`agente ${key} assente`);
   return agent.id;
 }
+const ctoId = () => agentId('cto');
 
 describe('sessione', () => {
   it.each([
@@ -384,5 +387,140 @@ describe('elenco e scheda', () => {
     expect(b.status).toBe(202);
     expect(b.body.requestedBy).toBe(h.userB);
     expect((await api(`/agent-reports/${b.body.id}`)).status).toBe(404);
+  });
+});
+
+describe('briefing del mattino del CEO', () => {
+  const BRIEFING = 'ceo.briefing';
+  const preflightBriefing = () => api<Reply<AgentReportPreflightResponse>>(`/agent-reports/preflight?taskKey=${BRIEFING}`);
+  const { routeConfig: _bedrockConfig, ...withoutConfig } = bedrockEu;
+  const directUs: ModelCatalogCreateInput = {
+    ...withoutConfig,
+    key: 'api-diretta-usa',
+    label: 'API diretta (Stati Uniti)',
+    route: 'anthropic_api',
+    modelId: 'claude-fable-5-2',
+  };
+  let usEntry = '';
+  let briefingId = '';
+  let ceoAssignment = '';
+
+  it('senza modello: il CEO non ha un modello (MODEL_NOT_ASSIGNED); dati riservati, solo Europa o locale; i gruppi del briefing', async () => {
+    const reply = await preflightBriefing();
+    expect(reply.status).toBe(200);
+    expect(reply.body).toMatchObject({
+      taskKey: BRIEFING,
+      taskLabel: 'Briefing del mattino',
+      agentKey: 'ceo',
+      dataClass: 'confidential',
+      allowedRegions: ['local', 'eu'],
+      decision: { allowed: false, denyCode: 'MODEL_NOT_ASSIGNED' },
+      candidates: [],
+      blockers: ['MODEL_NOT_ASSIGNED'],
+      canStart: false,
+    });
+    expect(reply.body.dataGroups).toEqual([...BRIEFING_DATA_GROUPS]);
+    expect(reply.body.dataGroups).toContain('receivables');
+  });
+
+  it('modello negli Stati Uniti: assegnabile solo con una forzatura; revocata la forzatura, la regione non è ammessa', async () => {
+    const created = await api<Reply<ModelCatalogEntryResponse>>('/models/catalog', { method: 'POST', body: directUs });
+    expect(created.status).toBe(201);
+    usEntry = created.body.id;
+    const body = { primaryEntryId: usEntry, fallbackEntryId: null, effort: 'medium', expectedVersion: 0 };
+    const refused = await api<Reply<{ code: string; violations: Array<{ taskKey: string }> }>>('/models/assignments/ceo', { method: 'PUT', body });
+    expect(refused.status).toBe(409);
+    expect(refused.body.code).toBe('MODEL_DATA_CLASS_VIOLATION');
+    expect(refused.body.violations.map((v) => v.taskKey)).toEqual([BRIEFING]);
+    const forced = await api<Reply<ModelAssignmentUpdateResponse>>('/models/assignments/ceo', {
+      method: 'PUT',
+      body: { ...body, force: { reason: 'Prova del briefing', violations: [{ taskKey: BRIEFING, entryId: usEntry, role: 'primary' }] } },
+    });
+    expect(forced.status).toBe(200);
+    const overrideId = forced.body.createdOverrides[0] ?? '';
+    const withOverride = await preflightBriefing();
+    expect(withOverride.body).toMatchObject({ decision: { allowed: true }, willUse: 'primary', blockers: [], canStart: true });
+    expect(withOverride.body.candidates.map((c) => [c.role, c.status, c.region])).toEqual([['primary', 'forced', 'us']]);
+
+    expect((await api(`/models/overrides/${overrideId}/revoke`, { body: { note: 'Fine prova' } })).status).toBe(200);
+    const denied = await preflightBriefing();
+    expect(denied.body).toMatchObject({
+      decision: { allowed: false, denyCode: 'MODEL_DATA_CLASS_DENIED' },
+      willUse: null,
+      blockers: ['MODEL_DATA_CLASS_DENIED'],
+      canStart: false,
+    });
+    expect(denied.body.candidates.map((c) => [c.status, c.denyCode, c.region])).toEqual([['denied', 'MODEL_DATA_CLASS_DENIED', 'us']]);
+    ceoAssignment = String(forced.body.assignment.version);
+  });
+
+  it('modello in Europa: parte; la richiesta accoda il briefing accanto ai rapporti del CTO', async () => {
+    const assigned = await api<Reply<ModelAssignmentUpdateResponse>>('/models/assignments/ceo', {
+      method: 'PUT',
+      body: { primaryEntryId: entryA, fallbackEntryId: null, effort: 'medium', expectedVersion: Number(ceoAssignment) },
+    });
+    expect(assigned.status).toBe(200);
+    ceoAssignment = assigned.body.assignment.current?.id ?? '';
+    const ready = await preflightBriefing();
+    expect(ready.body).toMatchObject({ willUse: 'primary', blockers: [], canStart: true });
+    expect(ready.body.candidates.map((c) => [c.status, c.region])).toEqual([['allowed', 'eu']]);
+
+    const reply = await ask({ taskKey: BRIEFING });
+    expect(reply.status).toBe(202);
+    expect(reply.body).toMatchObject({ taskKey: BRIEFING, agentKey: 'ceo', status: 'queued' });
+    briefingId = reply.body.id;
+    const again = await ask({ taskKey: BRIEFING });
+    expect(again.status).toBe(409);
+    expect(again.body).toMatchObject({ code: 'AGENT_REPORT_PENDING', reportId: briefingId });
+    expect((await preflightBriefing()).body).toMatchObject({ blockers: ['REPORT_PENDING'], pending: { id: briefingId } });
+  });
+
+  it('briefing completato: dati inviati esatti, briefing con priorità e punti da guardare; filtro per compito', async () => {
+    const facts = (await readBriefingFacts(h.db, { organizationId: h.organizationA, now: new Date(NOW) })) as unknown as JsonObject;
+    expect(await claimAgentReport(h.db, { organizationId: h.organizationA, reportId: briefingId, input: facts, now: new Date(NOW) })).not.toBeNull();
+    const callId = await recordStartedModelCall(h.db, {
+      organizationId: h.organizationA,
+      agentKey: 'ceo',
+      taskKey: BRIEFING,
+      target: {
+        agentId: await agentId('ceo'),
+        dataClass: 'confidential',
+        assignmentId: ceoAssignment,
+        entryId: entryA,
+        route: 'anthropic_bedrock',
+        modelId: 'eu.anthropic.fable-5-2',
+        region: 'eu',
+        overrideId: null,
+        attempt: 1,
+      },
+      now: new Date(NOW),
+    });
+    const briefing: BriefingReportOutput = {
+      summary: 'Giornata con due cose da guardare.',
+      status: 'attention',
+      priorities: [{ area: 'receivables', text: 'Sollecita i crediti scaduti.' }],
+      watchItems: [
+        { severity: 'critical', area: 'actions', text: 'Un’azione incerta.' },
+        { severity: 'info', area: 'sales', text: 'Nessun lead nuovo.' },
+      ],
+      suggestions: ['Apri lo scadenzario.'],
+    };
+    await finishAgentReport(h.db, {
+      organizationId: h.organizationA,
+      reportId: briefingId,
+      now: new Date(Date.parse(NOW) + 20_000),
+      outcome: { status: 'completed', output: briefing, modelCallIds: [callId], modelEntryId: entryA, region: 'eu', forced: false, estimatedCost: '0.0200', currency: 'USD' },
+    });
+    const detail = await api<AgentReportResponse>(`/agent-reports/${briefingId}`);
+    expect(detail.status).toBe(200);
+    expect(detail.body).toMatchObject({ taskKey: BRIEFING, status: 'completed', reportStatus: 'attention', findings: { critical: 1, warning: 0, info: 1 }, output: briefing });
+    expect(detail.body.input).toEqual(facts);
+    expect(Object.keys(detail.body.input ?? {}).sort()).toEqual([...BRIEFING_DATA_GROUPS].sort());
+
+    const list = await api<ListResponse<AgentReportListItem>>(`/agent-reports?taskKey=${BRIEFING}`);
+    expect(list.body.items.map((r) => r.id)).toEqual([briefingId]);
+    const technical = await api<ListResponse<AgentReportListItem>>(`/agent-reports?taskKey=${TASK}`);
+    expect(technical.body.items.every((r) => r.taskKey === TASK)).toBe(true);
+    expect((await preflightBriefing()).body).toMatchObject({ pending: null, canStart: true });
   });
 });

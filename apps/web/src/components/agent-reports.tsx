@@ -1,13 +1,16 @@
-// Rapporti degli agenti (oggi il rapporto tecnico del CTO): richiesta con la conferma, elenco, esito, rapporto e dati
-// inviati al modello. Il testo del rapporto lo scrive un modello: è un dato, non un'istruzione. Si mostra sempre come
+// Rapporti degli agenti (il briefing del mattino del CEO e il rapporto tecnico del CTO): richiesta con la conferma,
+// elenco, esito, rapporto e dati inviati al modello. Il testo del rapporto lo scrive un modello: è un dato, non un'istruzione. Si mostra sempre come
 // testo semplice: React rende i figli come testo, qui non si usa dangerouslySetInnerHTML, non si interpreta Markdown e
 // non si trasformano indirizzi in collegamenti. Provato in agent-reports.test.tsx.
-import type {
-  AgentReportListItem,
-  AgentReportPreflightResponse,
-  AgentReportResponse,
-  AgentReportStatus,
-  SystemReportOutput,
+import {
+  type AgentReportListItem,
+  type AgentReportOutput,
+  type AgentReportPreflightResponse,
+  type AgentReportResponse,
+  type AgentReportStatus,
+  type BriefingReportOutput,
+  isBriefingOutput,
+  type SystemReportOutput,
 } from '@iconweave/contracts';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
@@ -16,24 +19,27 @@ import {
   blockerFix,
   candidateLine,
   costText,
-  DATA_GROUP_TEXT,
-  DATA_SCOPE_NOTE,
+  dataGroupsText,
   entryLine,
   factTree,
   MODEL_TEXT_NOTE,
   modelCallHref,
   outcomeExplanation,
   plannedCandidates,
+  preflightPlaceText,
+  shownCandidate,
   REPORT_LEVEL,
   REPORT_STATUS,
   reportHref,
   type ReportFix,
   requestConfirmMessage,
+  reportAreaText,
+  reportTask,
   ROUTE_STATE_TEXT,
   SEVERITY,
   shortOutcome,
   sortFindings,
-  areaText,
+  SYSTEM_REPORT_TASK,
 } from '../lib/agent-report-labels';
 import { formatDateTime } from '../lib/format';
 import type { FormState } from '../lib/form-state';
@@ -89,27 +95,29 @@ export function FixLine({ fix }: { fix: ReportFix }) {
 /** Prima di partire: chi lo scriverebbe, dove, che cosa parte, quanto costa; oppure perché non partirebbe. */
 export function ReportPreflight({ preflight }: { preflight: AgentReportPreflightResponse }) {
   const { first, then } = plannedCandidates(preflight);
-  const groups = preflight.dataGroups.map((group) => DATA_GROUP_TEXT[group] ?? group).join(', ');
+  const shown = shownCandidate(preflight);
+  const task = reportTask(preflight.taskKey);
+  const groups = dataGroupsText(preflight.taskKey, preflight.dataGroups);
   return (
     <div className="report-preflight">
       <DataList
         items={[
           {
             label: 'Modello',
-            value: first?.entry ? entryLine(first.entry) : preflight.candidates.length > 0 ? preflight.candidates.map(candidateLine).join('; ') : 'Nessuno assegnato al CTO',
+            value: first?.entry ? entryLine(first.entry) : preflight.candidates.length > 0 ? preflight.candidates.map(candidateLine).join('; ') : `Nessuno assegnato al ${task.agent.name}`,
           },
-          { label: 'Dove tratta i dati', value: first ? regionPlace(first.region) : '—' },
+          { label: 'Dove tratta i dati', value: preflightPlaceText(preflight) },
           {
             label: 'Strada nel worker',
-            value: first ? <Pill tone={ROUTE_STATE_TEXT[first.routeState].tone}>{ROUTE_STATE_TEXT[first.routeState].label}</Pill> : '—',
+            value: shown ? <Pill tone={ROUTE_STATE_TEXT[shown.routeState].tone}>{ROUTE_STATE_TEXT[shown.routeState].label}</Pill> : '—',
           },
           { label: 'Riserva', value: then?.entry ? `${entryLine(then.entry)}, ${regionPlace(then.region)}` : 'Nessuna' },
-          { label: 'Che cosa parte', value: `${groups}: ${DATA_SCOPE_NOTE}.` },
+          { label: 'Che cosa parte', value: `${groups}: ${task.scopeNote}.` },
           { label: 'Costo', value: first?.entry ? costText(first.entry) : '—' },
         ]}
       />
       {preflight.blockers.length > 0 && (
-        <div className="report-blockers" id="report-blockers" role="status">
+        <div className="report-blockers" id={blockersId(preflight.taskKey)} role="status">
           <p className="report-blockers-title">
             <AttentionIcon size={16} /> Il rapporto non partirebbe adesso:
           </p>
@@ -126,7 +134,13 @@ export function ReportPreflight({ preflight }: { preflight: AgentReportPreflight
   );
 }
 
-/** «Chiedi un rapporto tecnico»: spento, con il motivo sopra, se il rapporto non partirebbe; altrimenti con la conferma. */
+/** Identificativo del riquadro degli ostacoli di un compito (una scheda per compito nella stessa pagina). */
+const blockersId = (taskKey: string): string => `report-blockers-${taskKey.replace(/[^a-z0-9_-]/gi, '-')}`;
+
+/**
+ * Pulsante della richiesta del compito («Chiedi il briefing», «Chiedi un rapporto tecnico»): spento, con il motivo sopra,
+ * se non partirebbe; altrimenti con la sua conferma.
+ */
 export function ReportRequestButton({
   preflight,
   action,
@@ -134,20 +148,21 @@ export function ReportRequestButton({
   preflight: AgentReportPreflightResponse;
   action: (form: FormData) => Promise<FormState | undefined>;
 }) {
+  const task = reportTask(preflight.taskKey);
   if (!preflight.canStart) {
     return (
-      <button type="button" className="ui-button ui-button-primary" disabled aria-describedby="report-blockers">
-        Chiedi un rapporto tecnico
+      <button type="button" className="ui-button ui-button-primary" disabled aria-describedby={blockersId(preflight.taskKey)}>
+        {task.requestLabel}
       </button>
     );
   }
   return (
     <ActionForm
       action={action}
-      label="Chiedi un rapporto tecnico al CTO"
-      confirm={{ title: 'Chiedere un rapporto tecnico al CTO?', message: requestConfirmMessage(preflight), confirmLabel: 'Chiedi il rapporto' }}
+      label={`${task.requestLabel} al ${task.agent.name}`}
+      confirm={{ title: task.confirmTitle, message: requestConfirmMessage(preflight), confirmLabel: task.confirmLabel }}
     >
-      <SubmitButton pendingLabel="Accodamento…">Chiedi un rapporto tecnico</SubmitButton>
+      <SubmitButton pendingLabel="Accodamento…">{task.requestLabel}</SubmitButton>
     </ActionForm>
   );
 }
@@ -165,6 +180,7 @@ export function ReportsTable({ reports }: { reports: readonly AgentReportListIte
         </Link>
       ),
     },
+    { header: 'Rapporto', cell: (report) => reportTask(report.taskKey).title },
     { header: 'Stato', cell: (report) => <ReportStatusPill status={report.status} /> },
     {
       header: 'Esito',
@@ -186,12 +202,12 @@ export function ReportsTable({ reports }: { reports: readonly AgentReportListIte
 // ——— Scheda ———
 
 /** Esito di un rapporto non completato: in parole, con che cosa fare. */
-export function ReportOutcome({ report }: { report: Pick<AgentReportResponse, 'status' | 'outcomeCode' | 'model'> }) {
+export function ReportOutcome({ report }: { report: Pick<AgentReportResponse, 'taskKey' | 'status' | 'outcomeCode' | 'model'> }) {
   if (report.status === 'queued' || report.status === 'running') {
     return <p className="card-note" role="status">{REPORT_STATUS[report.status].text} La pagina si aggiorna da sola.</p>;
   }
   if (report.status === 'completed') return <p className="card-note">{REPORT_STATUS.completed.text}</p>;
-  const explanation = outcomeExplanation(report.outcomeCode, report.model?.route ?? null);
+  const explanation = outcomeExplanation(report.outcomeCode, report.model?.route ?? null, report.taskKey);
   return (
     <div className="report-outcome">
       <p className="report-outcome-title">
@@ -213,8 +229,13 @@ export function ReportOutcome({ report }: { report: Pick<AgentReportResponse, 's
   );
 }
 
-/** Il rapporto, come testo semplice: nota fissa, stato, riassunto, osservazioni per gravità, suggerimenti. */
-export function ReportText({ output }: { output: SystemReportOutput }) {
+/** Il rapporto del suo compito: il briefing con priorità e punti da guardare, il rapporto tecnico con le osservazioni. */
+export function ReportText({ output, taskKey = SYSTEM_REPORT_TASK }: { output: AgentReportOutput; taskKey?: string }) {
+  return isBriefingOutput(output) ? <BriefingText output={output} /> : <SystemReportText output={output} taskKey={taskKey} />;
+}
+
+/** Il rapporto tecnico, come testo semplice: nota fissa, stato, riassunto, osservazioni per gravità, suggerimenti. */
+function SystemReportText({ output, taskKey }: { output: SystemReportOutput; taskKey: string }) {
   const findings = sortFindings(output.findings);
   return (
     <div className="report-text">
@@ -240,7 +261,7 @@ export function ReportText({ output }: { output: SystemReportOutput }) {
                   <Pill tone={severity.tone}>
                     <Icon size={14} /> {severity.label}
                   </Pill>
-                  <span className="ui-item-detail">{areaText(finding.area)}</span>
+                  <span className="ui-item-detail">{reportAreaText(taskKey, finding.area)}</span>
                 </span>
                 <span className="report-plain">{finding.text}</span>
               </li>
@@ -248,18 +269,84 @@ export function ReportText({ output }: { output: SystemReportOutput }) {
           })}
         </ul>
       )}
+      <Suggestions suggestions={output.suggestions} />
+    </div>
+  );
+}
+
+function Suggestions({ suggestions }: { suggestions: readonly string[] }) {
+  return (
+    <>
       <h3 className="report-subtitle">Suggerimenti</h3>
-      {output.suggestions.length === 0 ? (
+      {suggestions.length === 0 ? (
         <p className="card-note">Nessun suggerimento.</p>
       ) : (
         <ul className="report-suggestions">
-          {output.suggestions.map((suggestion, index) => (
+          {suggestions.map((suggestion, index) => (
             <li key={index} className="report-plain">
               {suggestion}
             </li>
           ))}
         </ul>
       )}
+    </>
+  );
+}
+
+/**
+ * Il briefing del mattino, come testo semplice: nota fissa, stato, sintesi, priorità nell'ordine del briefing, punti da
+ * guardare per gravità, suggerimenti. Nessun testo diventa markup o collegamento.
+ */
+export function BriefingText({ output }: { output: BriefingReportOutput }) {
+  const watch = sortFindings(output.watchItems);
+  return (
+    <div className="report-text">
+      <p className="report-note">
+        <InfoIcon size={16} /> {MODEL_TEXT_NOTE}
+      </p>
+      <p className="report-level">
+        <ReportLevel level={output.status} /> <span className="ui-item-detail">{REPORT_LEVEL[output.status].text}</span>
+      </p>
+      <h3 className="report-subtitle">Sintesi</h3>
+      <p className="report-plain">{output.summary}</p>
+      <h3 className="report-subtitle">Priorità del giorno</h3>
+      {output.priorities.length === 0 ? (
+        <p className="card-note">Nessuna priorità.</p>
+      ) : (
+        <ol className="report-findings">
+          {output.priorities.map((priority, index) => (
+            <li key={index} className="report-finding">
+              <span className="report-finding-head">
+                <span className="ui-item-detail">{reportAreaText('ceo.briefing', priority.area)}</span>
+              </span>
+              <span className="report-plain">{priority.text}</span>
+            </li>
+          ))}
+        </ol>
+      )}
+      <h3 className="report-subtitle">Punti da guardare</h3>
+      {watch.length === 0 ? (
+        <p className="card-note">Nessun punto da guardare.</p>
+      ) : (
+        <ul className="report-findings">
+          {watch.map((item, index) => {
+            const severity = SEVERITY[item.severity];
+            const Icon = ICONS[severity.icon];
+            return (
+              <li key={index} className="report-finding">
+                <span className="report-finding-head">
+                  <Pill tone={severity.tone}>
+                    <Icon size={14} /> {severity.label}
+                  </Pill>
+                  <span className="ui-item-detail">{reportAreaText('ceo.briefing', item.area)}</span>
+                </span>
+                <span className="report-plain">{item.text}</span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      <Suggestions suggestions={output.suggestions} />
     </div>
   );
 }
@@ -337,12 +424,23 @@ function FactFields({ nodes }: { nodes: readonly FactNode[] }) {
 }
 
 /** Dati inviati al modello: campo per campo in parole, poi il JSON esatto come testo semplice e l'impronta. */
-export function ReportFacts({ input, inputHash }: { input: Record<string, unknown>; inputHash: string | null }) {
+export function ReportFacts({
+  input,
+  inputHash,
+  taskKey = SYSTEM_REPORT_TASK,
+}: {
+  input: Record<string, unknown>;
+  inputHash: string | null;
+  taskKey?: string;
+}) {
   return (
     <div className="report-facts">
-      <p className="card-note">Sono {DATA_SCOPE_NOTE}. Valori come sono partiti; date e istanti in formato italiano.</p>
+      <p className="card-note">
+        Sono {reportTask(taskKey).scopeNote}. Valori come sono partiti; date e istanti in formato italiano, somme in euro come
+        arrivano.
+      </p>
       <div className="approval-payload" aria-label="Dati inviati al modello, campo per campo">
-        <FactFields nodes={factTree(input)} />
+        <FactFields nodes={factTree(input, taskKey)} />
       </div>
       <details className="approval-raw">
         <summary>JSON esatto inviato al modello</summary>
@@ -360,8 +458,8 @@ export function ReportFacts({ input, inputHash }: { input: Record<string, unknow
 
 export function ReportsEmpty({ filtered }: { filtered: boolean }) {
   return (
-    <EmptyState icon={<ReportIcon size={26} />} title={filtered ? 'Nessun rapporto con questo stato' : 'Nessun rapporto finora'}>
-      {filtered ? 'Togli il filtro per vederli tutti.' : 'Il primo comparirà qui quando lo chiedi con «Chiedi un rapporto tecnico».'}
+    <EmptyState icon={<ReportIcon size={26} />} title={filtered ? 'Nessun rapporto con questi filtri' : 'Nessun rapporto finora'}>
+      {filtered ? 'Togli i filtri per vederli tutti.' : 'Il primo comparirà qui quando lo chiedi con «Chiedi il briefing» o «Chiedi un rapporto tecnico».'}
     </EmptyState>
   );
 }

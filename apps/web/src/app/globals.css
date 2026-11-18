@@ -1029,6 +1029,9 @@ body:has(.shell) { background: var(--panel); }
   grid-template-columns: repeat(4, minmax(var(--home-tile), 1fr));
   gap: var(--home-tile-gap);
 }
+.home-briefing { grid-column: 1 / -1; }
+.home-briefing-body { display: grid; gap: var(--space-2); }
+.home-briefing-level { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .home-watch { grid-column: 1; }
 .home-crm { grid-column: 2 / 4; }
 .home-week { grid-column: 4; }

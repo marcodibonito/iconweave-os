@@ -7,6 +7,7 @@ export { schema };
 export { and, asc, count, countDistinct, desc, eq, gt, gte, ilike, inArray, isNotNull, isNull, lt, lte, max, ne, or, sql, type SQL } from 'drizzle-orm';
 export type { AnyPgColumn } from 'drizzle-orm/pg-core';
 export * from './agent-reports.js';
+export * from './briefing-facts.js';
 export * from './calendar-runs.js';
 export * from './commission-summary.js';
 export * from './commissions.js';

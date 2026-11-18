@@ -2,6 +2,7 @@ import {
   type AgentReportBlocker,
   type AgentReportListItem,
   type AgentReportModelEntry,
+  type AgentReportOutput,
   type AgentReportPreflightCandidate,
   type AgentReportResponse,
   type AgentReportRouteState,
@@ -12,8 +13,8 @@ import {
   type ModelPriceCurrencyValue,
   type ModelRole,
   type ModelRouteValue,
-  type SystemReportOutput,
-  systemReportOutputSchema,
+  parseAgentReportOutput,
+  reportObservations,
 } from '@iconweave/contracts';
 import { type ModelCallDecision, routeEndpoint } from '@iconweave/core';
 import type { AgentReportRow, ModelCatalogEntryRow } from '@iconweave/database';
@@ -78,16 +79,19 @@ export function modelEntryOf(row: ModelCatalogEntryRow): AgentReportModelEntry {
   };
 }
 
-/** Rapporto salvato, ricontrollato con lo schema (lo era già all'arrivo): fuori forma ⇒ null, mai un testo a metà. */
-export function storedOutput(value: unknown): SystemReportOutput | null {
-  const parsed = systemReportOutputSchema.safeParse(value);
-  return parsed.success ? parsed.data : null;
+/**
+ * Rapporto salvato, ricontrollato con lo schema del suo compito (lo era già all'arrivo): fuori forma o compito
+ * sconosciuto ⇒ null, mai un testo a metà.
+ */
+export function storedOutput(taskKey: string, value: unknown): AgentReportOutput | null {
+  return parseAgentReportOutput(taskKey, value);
 }
 
-function findingCounts(output: SystemReportOutput | null): AgentReportListItem['findings'] {
+/** Osservazioni per gravità: quelle del rapporto tecnico, o i punti da guardare del briefing. */
+function findingCounts(output: AgentReportOutput | null): AgentReportListItem['findings'] {
   if (!output) return null;
   const counts = { critical: 0, warning: 0, info: 0 };
-  for (const finding of output.findings) counts[finding.severity] += 1;
+  for (const finding of reportObservations(output)) counts[finding.severity] += 1;
   return counts;
 }
 
@@ -95,7 +99,7 @@ const asObject = (value: unknown): Record<string, unknown> | null =>
   typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
 
 export function toListItem(row: AgentReportRow, agentKey: string, entry: ModelCatalogEntryRow | null): AgentReportListItem {
-  const output = row.status === 'completed' ? storedOutput(row.output) : null;
+  const output = row.status === 'completed' ? storedOutput(row.taskKey, row.output) : null;
   return {
     id: row.id,
     taskKey: row.taskKey,
@@ -124,6 +128,6 @@ export function toReportResponse(row: AgentReportRow, agentKey: string, entry: M
     // I dati inviati si restituiscono esattamente come sono stati salvati (e come sono partiti verso il modello).
     input: asObject(row.input),
     inputHash: row.inputHash,
-    output: row.status === 'completed' ? storedOutput(row.output) : null,
+    output: row.status === 'completed' ? storedOutput(row.taskKey, row.output) : null,
   };
 }

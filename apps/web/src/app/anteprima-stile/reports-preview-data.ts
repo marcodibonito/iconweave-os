@@ -1,8 +1,16 @@
-// Dati dimostrativi della scheda «Rapporti» nell'anteprima dello stile (solo in sviluppo): un rapporto completato, uno
-// negato e uno in preparazione, più la verifica preventiva. Identificativi UUID fissi e dichiaratamente finti (prefisso
+// Dati dimostrativi della scheda «Rapporti» nell'anteprima dello stile (solo in sviluppo): un rapporto tecnico
+// completato, uno negato e uno in preparazione, più la verifica preventiva; un briefing del mattino completato e la sua
+// verifica preventiva negata per la regione. Identificativi UUID fissi e dichiaratamente finti (prefisso
 // 00000000-0000-4000-8000-…); testi e numeri inventati, dichiarati come dimostrativi. Provato in
 // reports-preview-data.test.ts (i dati inviati e il rapporto passano gli schemi dei contratti).
-import type { AgentReportPreflightResponse, AgentReportResponse, SystemReportFacts, SystemReportOutput } from '@iconweave/contracts';
+import type {
+  AgentReportPreflightResponse,
+  AgentReportResponse,
+  BriefingFacts,
+  BriefingReportOutput,
+  SystemReportFacts,
+  SystemReportOutput,
+} from '@iconweave/contracts';
 
 export const DEMO_REPORT_DONE_ID = '00000000-0000-4000-8000-00000000e001';
 export const DEMO_REPORT_DENIED_ID = '00000000-0000-4000-8000-00000000e002';
@@ -11,6 +19,9 @@ export const DEMO_REPORT_ENTRY_ID = '00000000-0000-4000-8000-00000000e004';
 export const DEMO_REPORT_CALL_ID = '00000000-0000-4000-8000-00000000e005';
 export const DEMO_REPORT_DENIED_CALL_ID = '00000000-0000-4000-8000-00000000e006';
 export const DEMO_REPORT_USER_ID = '00000000-0000-4000-8000-00000000e007';
+export const DEMO_BRIEFING_ID = '00000000-0000-4000-8000-00000000e008';
+export const DEMO_BRIEFING_CALL_ID = '00000000-0000-4000-8000-00000000e009';
+export const DEMO_BRIEFING_US_ENTRY_ID = '00000000-0000-4000-8000-00000000e00a';
 
 const idle = { configured: 'yes', active: false, lastRun: null, failedLast7Days: 0 } as const;
 const route = (name: SystemReportFacts['connections']['models'][number]['route']) => ({
@@ -201,5 +212,198 @@ export const DEMO_REPORT_PREFLIGHT_PENDING: AgentReportPreflightResponse = {
   ...DEMO_REPORT_PREFLIGHT,
   pending: { id: DEMO_REPORT_RUNNING_ID, status: 'running', requestedAt: DEMO_REPORT_RUNNING.requestedAt },
   blockers: ['REPORT_PENDING'],
+  canStart: false,
+};
+
+// ——— Briefing del mattino del CEO (demo) ———
+
+const noRun = { active: false, lastRun: null } as const;
+
+export const DEMO_BRIEFING_FACTS: BriefingFacts = {
+  schemaVersion: 1,
+  generatedAt: '2026-11-18T06:30:00.000Z',
+  today: '2026-11-18',
+  currency: 'EUR',
+  emergencyStop: { active: false, since: null },
+  deadlines: {
+    overdue: { total: 2, byKind: [{ kind: 'invoice_collection', count: 2, amount: '1830.00', withAmount: 2, otherCurrency: 0 }] },
+    dueToday: { total: 1, byKind: [{ kind: 'f24', count: 1, amount: '412.50', withAmount: 1, otherCurrency: 0 }] },
+    next7Days: {
+      total: 3,
+      byKind: [
+        { kind: 'subscription_renewal', count: 2, amount: '96.00', withAmount: 2, otherCurrency: 0 },
+        { kind: 'manual', count: 1, amount: null, withAmount: 0, otherCurrency: 0 },
+      ],
+    },
+  },
+  receivables: {
+    open: '12400.00',
+    openInstallments: 9,
+    overdue: '1830.00',
+    overdueInstallments: 2,
+    overdueBuckets: [
+      { code: 'days_1_30', amount: '1220.00', installments: 1 },
+      { code: 'days_31_60', amount: '610.00', installments: 1 },
+      { code: 'days_61_90', amount: '0.00', installments: 0 },
+      { code: 'days_over_90', amount: '0.00', installments: 0 },
+    ],
+    dueNext7Days: { amount: '2440.00', installments: 2 },
+    dueNext30Days: { amount: '6100.00', installments: 5 },
+    undatedInstallments: 0,
+    otherCurrencyInstallments: 0,
+    paymentsNotRecorded: false,
+  },
+  payables: {
+    open: '3150.00',
+    openInstallments: 4,
+    overdue: '0.00',
+    overdueInstallments: 0,
+    overdueBuckets: [
+      { code: 'days_1_30', amount: '0.00', installments: 0 },
+      { code: 'days_31_60', amount: '0.00', installments: 0 },
+      { code: 'days_61_90', amount: '0.00', installments: 0 },
+      { code: 'days_over_90', amount: '0.00', installments: 0 },
+    ],
+    dueNext7Days: { amount: '480.00', installments: 1 },
+    dueNext30Days: { amount: '1900.00', installments: 3 },
+    undatedInstallments: 0,
+    otherCurrencyInstallments: 0,
+    paymentsNotRecorded: false,
+  },
+  cashOutlook: {
+    windows: [
+      { days: 30, inflows: '6100.00', outflows: '2312.50', balance: '3787.50' },
+      { days: 60, inflows: '9800.00', outflows: '4100.00', balance: '5700.00' },
+    ],
+    alreadyOverdue: { receivables: '1830.00', payables: '0.00', taxPayments: '0.00', taxPaymentCount: 0 },
+    taxPaymentsToComplete: 0,
+    commissionsPayable: '240.00',
+  },
+  signals: {
+    active: [
+      {
+        code: 'OVERDUE_RECEIVABLES_HIGH',
+        severity: 'attention',
+        trigger: 'OVERDUE_SHARE',
+        measured: { unit: 'percent', value: '14.8' },
+        threshold: { unit: 'percent', value: '10.0' },
+      },
+    ],
+    notEvaluated: [{ code: 'SLOW_COLLECTION', reason: 'INSUFFICIENT_DATA' }],
+  },
+  sales: {
+    leads: { new: 2, qualifying: 1, qualified: 0, discarded: 3, converted: 1, createdLast7Days: 2 },
+    opportunities: {
+      open: 3,
+      openValue: '18500.00',
+      openWithoutValue: 1,
+      openOtherCurrency: 0,
+      closingWithin30Days: { count: 1, value: '7500.00' },
+      expectedCloseOverdue: 0,
+    },
+  },
+  mail: { candidatesPending: 1 },
+  taxPayments: { draftsToConfirm: 1, draftsToComplete: 0 },
+  commissions: { toPayNow: '240.00', payableRows: 2, agentsToPay: 1, toRecover: '0.00', openReviews: 0 },
+  approvals: { pending: 2, oldestPendingHours: 20, approvedExpiringWithin24h: 0 },
+  actions: { uncertain: 1, uncertainOver24h: 1 },
+  outboundEmails: { uncertain: 0, approvedNotSent: 0 },
+  connections: {
+    fattureInCloud: { active: false, lastRun: { status: 'completed', outcomeCode: null, hoursSinceRequested: 0, hoursSinceFinished: 0 } },
+    mailLeads: noRun,
+    mailF24: noRun,
+    calendar: { active: false, lastRun: { status: 'failed', outcomeCode: 'RATE_LIMITED', hoursSinceRequested: 24, hoursSinceFinished: 24 } },
+  },
+};
+
+export const DEMO_BRIEFING_OUTPUT: BriefingReportOutput = {
+  summary:
+    'Testo dimostrativo, non scritto da un modello. Giornata con due crediti scaduti, un F24 in scadenza oggi e un’azione con esito incerto da oltre un giorno.',
+  status: 'attention',
+  priorities: [
+    { area: 'tax', text: 'Un F24 scade oggi: controlla che sia pagato e registra la quietanza (demo).' },
+    { area: 'actions', text: 'Un’azione ha l’esito incerto da oltre 24 ore: va chiarita dal registro (demo).' },
+    { area: 'receivables', text: 'Due rate emesse sono scadute, per 1.830,00 euro (demo).' },
+  ],
+  watchItems: [
+    { severity: 'info', area: 'sales', text: 'Una trattativa ha la chiusura prevista entro 30 giorni (demo).' },
+    { severity: 'warning', area: 'receivables', text: 'Lo scaduto da incassare supera la soglia del cruscotto (demo).' },
+    { severity: 'warning', area: 'connections', text: 'L’ultima sincronizzazione del calendario non è riuscita (demo).' },
+  ],
+  suggestions: ['Decidi le due richieste di consenso in attesa (demo).', 'Per il tempo medio di incasso i dati non bastano ancora (demo).'],
+};
+
+export const DEMO_BRIEFING_DONE: AgentReportResponse = {
+  ...DEMO_REPORT_DONE,
+  taskKey: 'ceo.briefing',
+  agentKey: 'ceo',
+  id: DEMO_BRIEFING_ID,
+  findings: { critical: 0, warning: 2, info: 1 },
+  modelCallIds: [DEMO_BRIEFING_CALL_ID],
+  requestedAt: '2026-11-18T06:29:50.000Z',
+  startedAt: '2026-11-18T06:30:00.000Z',
+  finishedAt: '2026-11-18T06:30:45.000Z',
+  input: DEMO_BRIEFING_FACTS as unknown as Record<string, unknown>,
+  inputHash: '7a1c9e2b4d6f8a0c1e3b5d7f9a1c3e5b7d9f1a3c5e7b9d1f3a5c7e9b1d3f5a7c',
+  output: DEMO_BRIEFING_OUTPUT,
+};
+
+/** Verifica preventiva del briefing con al CEO una voce negli Stati Uniti: dati riservati, regione non ammessa. */
+export const DEMO_BRIEFING_PREFLIGHT_DENIED: AgentReportPreflightResponse = {
+  taskKey: 'ceo.briefing',
+  taskLabel: 'Briefing del mattino',
+  agentKey: 'ceo',
+  dataClass: 'confidential',
+  allowedRegions: ['local', 'eu'],
+  emergencyStopActive: false,
+  agent: { exists: true, active: true },
+  decision: { allowed: false, denyCode: 'MODEL_DATA_CLASS_DENIED' },
+  candidates: [
+    {
+      role: 'primary',
+      entry: {
+        id: DEMO_BRIEFING_US_ENTRY_ID,
+        key: 'fable-api',
+        label: 'Fable con l’API diretta (demo)',
+        route: 'anthropic_api',
+        modelId: 'claude-fable-5-2',
+        endpoint: null,
+        active: true,
+        inputPricePerMTok: '3.00',
+        outputPricePerMTok: '15.00',
+        priceCurrency: 'USD',
+        pricesAsOf: '2026-11-17',
+        structuredOutput: true,
+      },
+      region: 'us',
+      status: 'denied',
+      denyCode: 'MODEL_DATA_CLASS_DENIED',
+      connection: { route: 'yes', endpoint: null, reauthorizationRequired: false },
+      routeState: 'ready',
+    },
+  ],
+  willUse: null,
+  pending: null,
+  dataGroups: [
+    'schemaVersion',
+    'generatedAt',
+    'today',
+    'currency',
+    'emergencyStop',
+    'deadlines',
+    'receivables',
+    'payables',
+    'cashOutlook',
+    'signals',
+    'sales',
+    'mail',
+    'taxPayments',
+    'commissions',
+    'approvals',
+    'actions',
+    'outboundEmails',
+    'connections',
+  ],
+  blockers: ['MODEL_DATA_CLASS_DENIED'],
   canStart: false,
 };

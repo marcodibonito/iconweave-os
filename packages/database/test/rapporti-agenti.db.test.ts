@@ -300,7 +300,7 @@ describe('richiesta, presa in carico, esito e scadenza', () => {
 
   it('compito non ammesso ⇒ AGENT_REPORT_TASK_NOT_ALLOWED, nulla scritto', async () => {
     const before = await sql`select count(*)::int as n from agent_reports`;
-    for (const taskKey of ['cto.coding', 'ceo.briefing', '__proto__', 'sconosciuto']) {
+    for (const taskKey of ['cto.coding', 'ceo.commentary', 'cfo.commentary', '__proto__', 'sconosciuto']) {
       expect(await code(requestAgentReport(db, send, { organizationId: A.org, userId: A.user, taskKey, now: now() }))).toBe(
         'AGENT_REPORT_TASK_NOT_ALLOWED',
       );
@@ -338,6 +338,23 @@ describe('richiesta, presa in carico, esito e scadenza', () => {
     expect(await loadAgentReport(db, B.org, row.id)).toBeNull();
     expect((await loadAgentReport(db, A.org, row.id))?.id).toBe(row.id);
     await failQueuedAgentReport(db, { organizationId: B.org, reportId: other.id, now: now(), outcomeCode: 'INPUT_INVALID' });
+  });
+
+  it('briefing del mattino: accodato per il CEO, indipendente dal rapporto tecnico in corso', async () => {
+    jobs.length = 0;
+    const cto = await requestAgentReport(db, send, { organizationId: B.org, userId: B.user, taskKey: TASK, now: now() });
+    const briefing = await requestAgentReport(db, send, { organizationId: B.org, userId: B.user, taskKey: 'ceo.briefing', now: now() });
+    expect(briefing).toMatchObject({ status: 'queued', taskKey: 'ceo.briefing', agentId: B.agents.ceo, requestedBy: B.user });
+    expect(jobs).toEqual([
+      { organizationId: B.org, reportId: cto.id },
+      { organizationId: B.org, reportId: briefing.id },
+    ]);
+    expect(await code(requestAgentReport(db, send, { organizationId: B.org, userId: B.user, taskKey: 'ceo.briefing', now: now() }))).toBe(
+      'AGENT_REPORT_PENDING',
+    );
+    for (const reportId of [cto.id, briefing.id]) {
+      await failQueuedAgentReport(db, { organizationId: B.org, reportId, now: now(), outcomeCode: 'INPUT_INVALID' });
+    }
   });
 
   it('richieste concorrenti ⇒ una sola riga', async () => {

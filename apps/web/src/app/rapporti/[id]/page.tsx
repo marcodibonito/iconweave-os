@@ -4,7 +4,7 @@ import { ReportFacts, ReportModel, ReportOutcome, ReportStatusPill, ReportText }
 import { AutoRefresh } from '../../../components/auto-refresh';
 import { Card, Notice, PageHeader } from '../../../components/ui';
 import { WorkPage } from '../../../components/work-page';
-import { isActiveReport, REPORTS_HREF } from '../../../lib/agent-report-labels';
+import { isActiveReport, reportTask, REPORTS_HREF } from '../../../lib/agent-report-labels';
 import { apiGet } from '../../../lib/api-data';
 import { formatDateTime } from '../../../lib/format';
 import { requireOwner } from '../../../lib/session';
@@ -36,7 +36,7 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
       header={
         <PageHeader
           eyebrow={`Giornata · Rapporti · chiesto il ${formatDateTime(report.requestedAt)}`}
-          title="Rapporto tecnico del CTO"
+          title={reportTask(report.taskKey).title}
           back={{ href: REPORTS_HREF, label: 'Rapporti' }}
           meta={<ReportStatusPill status={report.status} />}
         />
@@ -44,15 +44,15 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
     >
       <AutoRefresh active={isActiveReport(report.status)} />
       <div className="grid">
-        <Card title={report.output ? 'Rapporto' : 'Esito'} className="span-7">
-          {report.output ? <ReportText output={report.output} /> : <ReportOutcome report={report} />}
+        <Card title={report.output ? (report.taskKey === 'ceo.briefing' ? 'Briefing' : 'Rapporto') : 'Esito'} className="span-7">
+          {report.output ? <ReportText output={report.output} taskKey={report.taskKey} /> : <ReportOutcome report={report} />}
         </Card>
         <Card title="Modello" className="span-5">
           <ReportModel report={report} />
         </Card>
         <Card title="Dati inviati al modello" className="span-12">
           {report.input ? (
-            <ReportFacts input={report.input} inputHash={report.inputHash} />
+            <ReportFacts input={report.input} inputHash={report.inputHash} taskKey={report.taskKey} />
           ) : (
             <p className="card-note">
               {isActiveReport(report.status)

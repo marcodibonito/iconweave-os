@@ -802,6 +802,17 @@ Scelte dell'assistente, da confermare:
 - **Tabella generica `agent_reports`** (migrazione 0023), pensata anche per il briefing del CEO; un solo rapporto in
   corso per azienda e compito.
 
+Aggiunta del 18/11/2026 (richiesta del proprietario: «Briefing del CEO»). Scelte dell'assistente, da confermare:
+
+- Il briefing del mattino (`ceo.briefing`) usa la stessa tabella e le stesse regole del rapporto del CTO: solo a mano,
+  nessun secondo tentativo, risposta come dato.
+- **Dati riservati** (classe `confidential`, già fissata nel codice): somme esatte in euro e conteggi dell'azienda,
+  ma nessun dato personale né identificativo (nomi, ragioni sociali, email, oggetti, numeri di documento, partite IVA).
+  Quindi solo modelli in locale o nell'UE, salvo forzatura del proprietario.
+- Il compito ora richiede la risposta strutturata, come il rapporto del CTO.
+- Solo il mattino: il report della sera (19:00) e la pianificazione restano per dopo il tetto di spesa (D06).
+- Il testo del modello non passa mai da Telegram (T08: testi fissi).
+
 ## Stato al 12 novembre 2026
 
 - **Sviluppo ripartito da zero** (decisione del 12/11/2026): non esiste ancora codice del nuovo progetto. Nessuno

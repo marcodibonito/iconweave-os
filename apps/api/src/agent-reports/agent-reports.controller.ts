@@ -16,7 +16,7 @@ import { CurrentOwner, OwnerSessionGuard } from '../auth/owner-session.guard.js'
 import { AgentReportsService } from './agent-reports.service.js';
 
 /**
- * Rapporti degli agenti (oggi il rapporto tecnico del CTO), riservati al proprietario; l'azienda viene dalla sessione.
+ * Rapporti degli agenti (briefing del mattino del CEO e rapporto tecnico del CTO), riservati al proprietario; l'azienda viene dalla sessione.
  * La richiesta accoda soltanto: il modello lo chiama il worker. Nessun `DELETE`: un rapporto non si cancella.
  */
 @Controller('agent-reports')

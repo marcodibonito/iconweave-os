@@ -1,6 +1,8 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
   AGENT_REPORT_QUEUED_EXPIRY_SECONDS,
+  AGENT_REPORT_TASKS,
+  type AgentReportDataGroup,
   type AgentReportCreateRequest,
   type AgentReportListItem,
   type AgentReportListQuery,
@@ -14,7 +16,6 @@ import {
   type ModelDataRegion,
   type ModelDenyCodeValue,
   type ModelPriceCurrencyValue,
-  SYSTEM_REPORT_DATA_GROUPS,
 } from '@iconweave/contracts';
 import { ALLOWED_REGIONS, decideModelCall, findModelTask, modelRegion } from '@iconweave/core';
 import {
@@ -45,7 +46,8 @@ import { modelEntryOf, preflightBlockers, routeStateOf, toListItem, toReportResp
 const { agentReports, agents, modelCatalogEntries: catalog } = schema;
 
 const REPORT_NOT_FOUND = 'Rapporto non trovato.';
-const TASK_NOT_ALLOWED = 'Per questo compito non si chiede un rapporto: oggi solo il rapporto tecnico del CTO (cto.system_report).';
+const TASK_NOT_ALLOWED =
+  'Per questo compito non si chiede un rapporto: oggi solo il briefing del mattino del CEO (ceo.briefing) e il rapporto tecnico del CTO (cto.system_report).';
 
 /**
  * Rapporti degli agenti visti dal proprietario: richiesta (riga `queued` e lavoro pg-boss nella stessa transazione),
@@ -253,7 +255,7 @@ export class AgentReportsService {
       pending: pendingRow
         ? { id: pendingRow.id, status: pendingRow.status as 'queued' | 'running', requestedAt: new Date(pendingRow.requestedAt).toISOString() }
         : null,
-      dataGroups: [...SYSTEM_REPORT_DATA_GROUPS],
+      dataGroups: [...AGENT_REPORT_TASKS[taskKey].dataGroups] as AgentReportDataGroup[],
       blockers,
       canStart: blockers.length === 0,
     };
