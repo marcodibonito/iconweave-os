@@ -9,6 +9,7 @@ import { formatDateTime } from '../../../../lib/format';
 import { apiListQuery, clearedHref, keepFields, type ListParams, listPagination, readListParams, type SearchParams } from '../../../../lib/list-params';
 import { agentText, CALL_STATUS, denyText, regionText } from '../../../../lib/model-labels';
 import { callEurText } from '../../../../lib/model-budget-labels';
+import { comparisonTaskText } from '../../../../lib/model-comparison-labels';
 import { CALL_FILTERS } from '../../../../lib/model-forms';
 import { requireOwner } from '../../../../lib/session';
 import { ServiceUnavailable } from '../../../service-unavailable';
@@ -97,7 +98,7 @@ function CallsBody({ data, params, taskLabels }: { data: ListResponse<ModelCallR
         columns={[
           { header: 'Quando', primary: true, cell: (row) => <Link href={`${BASE}/${row.id}`}>{formatDateTime(row.startedAt)}</Link> },
           { header: 'Agente', cell: (row) => agentText(row.agentKey) },
-          { header: 'Compito', cell: (row) => taskLabels[row.taskKey] ?? row.taskKey },
+          { header: 'Compito', cell: (row) => taskLabels[row.taskKey] ?? comparisonTaskText(row.taskKey) ?? row.taskKey },
           {
             header: 'Voce',
             cell: (row) => (row.entry ? `${row.entry.label} · ${regionText(row.region)}${row.attempt === 2 ? ' (riserva)' : ''}` : '—'),

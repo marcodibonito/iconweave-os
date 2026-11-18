@@ -12,6 +12,8 @@ import {
   LEDGER_VERIFICATION_QUEUE_OPTIONS,
   MAIL_IMPORT_QUEUE,
   MAIL_IMPORT_QUEUE_OPTIONS,
+  MODEL_COMPARISON_QUEUE,
+  MODEL_COMPARISON_QUEUE_OPTIONS,
   NOTIFICATION_TICK_QUEUE,
   NOTIFICATION_TICK_QUEUE_OPTIONS,
 } from '@iconweave/contracts';
@@ -29,10 +31,15 @@ const QUEUES = {
   [LEDGER_VERIFICATION_QUEUE]: LEDGER_VERIFICATION_QUEUE_OPTIONS,
   [NOTIFICATION_TICK_QUEUE]: NOTIFICATION_TICK_QUEUE_OPTIONS,
   [AGENT_REPORT_QUEUE]: AGENT_REPORT_QUEUE_OPTIONS,
+  [MODEL_COMPARISON_QUEUE]: MODEL_COMPARISON_QUEUE_OPTIONS,
 } as const;
 export type QueueName = Exclude<
   keyof typeof QUEUES,
-  typeof APPROVAL_EXECUTION_QUEUE | typeof LEDGER_VERIFICATION_QUEUE | typeof NOTIFICATION_TICK_QUEUE | typeof AGENT_REPORT_QUEUE
+  | typeof APPROVAL_EXECUTION_QUEUE
+  | typeof LEDGER_VERIFICATION_QUEUE
+  | typeof NOTIFICATION_TICK_QUEUE
+  | typeof AGENT_REPORT_QUEUE
+  | typeof MODEL_COMPARISON_QUEUE
 >;
 
 /** Stati di pg-boss in cui un lavoro è ancora da fare o in corso. */
@@ -94,6 +101,17 @@ export class QueueService implements OnApplicationShutdown {
     const boss = await this.start();
     return async (tx, job) => {
       await boss.send(AGENT_REPORT_QUEUE, job, { db: fromDrizzle(tx, sql) });
+    };
+  }
+
+  /**
+   * Accodamento del confronto tra modelli (`{organizationId, comparisonId}`), nella transazione che crea il confronto:
+   * o entrambi o nessuno. Nessun ritentativo automatico (una seconda consegna sarebbe una seconda chiamata).
+   */
+  async readyModelComparisons(): Promise<(tx: Transaction, job: { organizationId: string; comparisonId: string }) => Promise<void>> {
+    const boss = await this.start();
+    return async (tx, job) => {
+      await boss.send(MODEL_COMPARISON_QUEUE, job, { db: fromDrizzle(tx, sql) });
     };
   }
 

@@ -851,6 +851,42 @@ Stato: realizzato su richiesta del proprietario («fatto, continuiamo», dopo il
 - Avviso Telegram solo per i rapporti pianificati, testo fisso con lo stato in parole e il link; il report della sera
   delle 19:00 resta da decidere.
 
+## Confronto tra modelli (18 novembre 2026)
+
+Stato: realizzato su richiesta del proprietario, come strumento per decidere D03. **D03 resta aperta**: il confronto
+conta e mostra, non sceglie; il riepilogo non ha vincitori né classifiche. Nessun confronto vero è stato ancora fatto.
+Cinque casi su dati inventati (classe pubblica); il sesto, «Issue con test», è mostrato come non disponibile finché
+manca D01 e nessun codice lo esegue. Per usare dati veri servono un DPA e una DPIA (nota fissa nel riepilogo).
+
+Scelte dell'assistente, da confermare:
+
+- **A chi si attribuiscono le chiamate.** Una chiamata del confronto non è di un agente: in `model_calls` ha
+  `agent_key = 'benchmark'`, `agent_id` e `assignment_id` nulli, compito `benchmark.<caso>`, classe `public`, primo
+  tentativo, nessuna forzatura, e `comparison_item_id` verso la riga del confronto (una sola chiamata per riga, imposta
+  dal database). La voce è quella scelta, senza riserva. Il controllo `model_calls_target_ck` ammette o agente e
+  assegnazione o la riga del confronto, mai nessuno dei due. Il tetto di spesa generale vale anche qui (stessa
+  prenotazione sotto lo stesso lock), più il tetto del confronto.
+- **Tetto del confronto.** Lo scrive il proprietario alla partenza (100 € è solo proposto, mai applicato da solo);
+  sotto il costo massimo serve una conferma esplicita. Prima di ogni chiamata si confrontano speso più prenotato del
+  confronto con la prenotazione nuova: se non ci sta, la riga è «saltata: tetto del confronto» senza chiamata. Lo
+  impone anche il trigger del database, sotto il lock consultivo del tetto di spesa.
+- **Che cosa si nasconde prima della scoperta dei nomi.** L'etichetta di ogni voce (A, B…) è estratta a caso alla
+  creazione e salvata. Prima della scoperta l'API non restituisce la voce di un'etichetta, il costo massimo per
+  etichetta, e per ogni riga né la chiamata (identificativo, tempi, token, costi) né gli istanti d'inizio e fine: tempi
+  e costi riconoscono il modello, gli istanti messi accanto al registro delle chiamate dicono quale voce ha risposto.
+  Anche l'ordine delle chiamate è casuale dentro ogni coppia caso–ingresso, così il registro non segue le etichette; e
+  l'audit di creazione elenca le voci in ordine d'identificativo, senza etichette. Restano visibili le voci scelte (in
+  ordine di chiave), stati ed esiti delle righe, risposte, controlli, voti e spesa totale. **Limiti dichiarati**: il
+  registro delle chiamate ai modelli mostra comunque quali voci sono state chiamate, un esito come «strada non
+  configurata» e lo stile delle risposte possono far intuire la voce; il confronto alla cieca protegge il voto, non è un
+  segreto.
+- **Scoperta.** È un'azione del proprietario con audit. Senza conferma solo a confronto finito o annullato, senza righe
+  da fare e con ogni risposta votata; prima serve la conferma, e la scoperta resta registrata «prima dei voti»; i voti
+  dati dopo sono segnati come tali.
+- **Esecuzione.** Una riga per lavoro pg-boss, senza ritentativi; presa in carico con compare-and-set e lease; una
+  presa scaduta chiude la riga «interrotta» e passa alla successiva, mai un secondo tentativo della stessa. Risposte
+  salvate fino a 64 KiB, mai nel registro delle chiamate.
+
 ## Stato al 12 novembre 2026
 
 - **Sviluppo ripartito da zero** (decisione del 12/11/2026): non esiste ancora codice del nuovo progetto. Nessuno

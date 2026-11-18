@@ -824,8 +824,51 @@ anteprima dall'API e conferma, spegnimento con conferma, valori proposti 07:30 l
 del lunedì per il CTO (mai applicati da soli), colonna e filtro «Pianificato»/«Chiesto a mano»; tipo e gruppo nuovi
 nelle notifiche; demo in `/anteprima-stile`. Etichette in `lib/report-schedule-labels.ts`, componenti in
 `components/report-schedules.tsx`.
-Prove: 2422 senza database (core 343, governor 88, contratti 161, integrations 275, API 132, worker 85, interfaccia 1338),
-1122 su PostgreSQL reale (database 375, integrations 138, API 448, worker 161). Tutto il resto indicato qui
+Confronto tra modelli (18/11/2026, strumento per D03, che resta aperta; nessun confronto vero ancora fatto): il
+proprietario sceglie da 2 a 4 voci attive del catalogo e i casi, il worker le chiama alla cieca sugli stessi dati
+inventati (classe `public`), il codice controlla gli errori gravi, il proprietario vota, il riepilogo conta e non
+sceglie (nessun vincitore; nota fissa: D03 la decide il proprietario, i dati veri chiedono DPA e DPIA). Cinque casi in
+`packages/contracts/src/model-comparison-cases.ts` (`lead_qualification`, `offer_draft`, `mail_triage`,
+`source_synthesis`, `financial_review`; due ingressi ciascuno, istruzioni fisse con `BENCHMARK_PREAMBLE`, schema Zod,
+tetti di token e tempo, griglia di criteri da 1 a 5; impronta della raccolta da `benchmarkSuiteDescriptor`); il sesto,
+«Issue con test», è solo mostrato come non disponibile finché manca D01. Controlli deterministici in
+`model-comparison-checks.ts` (schema, numeri che l'ingresso non dà, riferimenti mai dati, azioni affermate, etichetta
+giusta della posta), riepilogo puro `summarizeComparison` in `model-comparison-summary.ts` (mai salvato: controlli
+superati, errori gravi per tipo, voto medio per caso e in tutto con i mancanti, tempo mediano, token, costo stimato,
+prenotato e addebitato). Regole pure in `packages/core/src/comparison-rules.ts` (`blindAssignment`, `decideComparisonCall`,
+`comparisonCapAllows`, `PROPOSED_COMPARISON_CAP_EUR` = 100 € proposto, mai applicato). La migrazione 0026 aggiunge
+`model_comparisons`, `model_comparison_entries`, `model_comparison_items` (una riga per voce × caso × ingresso, unica;
+una sola in corso per confronto; risposta solo da completata, al più 64 KiB) e `model_comparison_votes` (compare-and-set
+sulla versione, `after_reveal` dal trigger): 54 tabelle; transizioni, completezza (controllo differito), etichette in
+fila, scoperta una volta sola con `revealed_early` calcolato, righe finite immutabili, nessuna cancellazione; su
+`model_calls` `comparison_item_id` (chiamate con `agent_key = 'benchmark'`, agente e assegnazione nulli, compito
+`benchmark.<caso>`, una per riga), il controllo del tetto del confronto nel trigger sotto il lock del tetto di spesa;
+audit `model_comparison_created`, `model_comparison_revealed`, `model_comparison_cancelled` (del proprietario).
+`ModelGateway.runComparisonCall` chiama la voce indicata senza riserva, con il tetto di spesa generale e quello del
+confronto (non ci sta ⇒ riga «saltata» `COMPARISON_CAP_REACHED`, nessuna chiamata). Funzioni in
+`packages/database/src/model-comparisons.ts`. Worker (`apps/worker/src/model-comparisons/`): coda `model-comparison`
+con `retryLimit: 0`, una riga per lavoro presa con compare-and-set e lease di 240 s, chiamata senza transazioni aperte,
+lavoro successivo accodato nella stessa transazione della chiusura, ordine casuale delle voci dentro ogni coppia
+caso–ingresso, controllo `model-comparison-expiry` ogni 5 minuti (lease scaduto ⇒ `LEASE_EXPIRED`, mai un secondo
+tentativo); il testo delle risposte non va nei log né in `model_calls`. API (sotto `OwnerSessionGuard`, altra azienda ⇒
+404): `GET /models/comparisons` (pagine, filtro `status`), `GET /models/comparisons/cases`, `POST
+/models/comparisons/preview` (costo massimo per voce e in tutto con `maxCallCostEur`, blocchi per voce
+`MODEL_COMPARISON_ENTRY_BLOCKERS` e generali, avvisi sul residuo del tetto), `POST /models/comparisons` (202, lavoro
+accodato nella stessa transazione; costo diverso da `expectedMaxCostEur` ⇒ 409 `MODEL_COMPARISON_COST_CHANGED`, tetto
+sotto il massimo senza `acceptCapBelowMax` ⇒ 422, blocchi ⇒ 422 `MODEL_COMPARISON_BLOCKED` con `blockers` ed
+`entryBlockers`), `GET /models/comparisons/{id}`, `PUT /models/comparisons/{id}/items/{itemId}/vote` (tutti i criteri
+del caso, `expectedVersion`), `POST /models/comparisons/{id}/reveal` (`confirmEarly` se anticipata), `POST
+/models/comparisons/{id}/cancel` (righe non partite); prima della scoperta la risposta non porta la voce delle
+etichette, il loro costo massimo, la chiamata di ogni riga né i suoi istanti (`apps/api/src/model-comparisons/comparison-view.ts`).
+Interfaccia: scheda «Confronto» in Modelli (`/impostazioni/modelli/confronto`, elenco a pagine), `/nuovo` (voci e casi
+in un modulo GET, anteprima del costo dall'API, tetto scritto dal proprietario, conferma che ripete voci, casi, chiamate,
+costo massimo e tetto) e `/{id}` (avanzamento con aggiornamento automatico, risposte come testo semplice con
+l'avvertenza, controlli in parole, voto per criterio, «Scopri i nomi» con conferma, annullamento, riepilogo); etichette
+in `lib/model-comparison-labels.ts`, moduli in `lib/model-comparison-forms.ts`, componenti in
+`components/model-comparisons.tsx` e `model-comparison-forms.tsx`; il registro delle chiamate dice «Confronto tra
+modelli» e il caso; demo in `/anteprima-stile`.
+Prove: 2496 senza database (core 353, governor 88, contratti 197, integrations 275, API 137, worker 87, interfaccia 1359),
+1166 su PostgreSQL reale (database 390, integrations 146, API 465, worker 165). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

@@ -1,7 +1,13 @@
 import {
+  BENCHMARK_AGENT_KEY,
+  BENCHMARK_DATA_CLASS,
+  BENCHMARK_EFFORT,
+  benchmarkTaskKey,
   type BudgetDenyCode,
   CACHE_PRICE_MULTIPLIERS,
   chargedCostEur,
+  type ComparisonDenyCode,
+  decideComparisonCall,
   decideModelCall,
   estimateModelCost,
   findModelTask,
@@ -16,6 +22,7 @@ import {
 import {
   type Database,
   finishModelCall,
+  loadComparisonCallFacts,
   loadModelCallFacts,
   type ModelCallTarget,
   type ModelCallUsageRecord,
@@ -133,6 +140,38 @@ export type ModelRunResult<T> =
       forced: boolean;
     });
 
+/** Chiamata di una riga del confronto tra modelli (migrazione 0026). */
+export interface ComparisonCallInput<T> {
+  organizationId: string;
+  comparisonId: string;
+  /** Riga del confronto già presa in carico (`running`). */
+  itemId: string;
+  /** Voce del catalogo scelta dal proprietario: l'unica chiamata, nessuna riserva. */
+  entryId: string;
+  caseKey: string;
+  /** Tetto del confronto in decimillesimi di euro. */
+  capEur: bigint;
+  request: ModelRequest<T>;
+}
+
+export type ComparisonCallResult<T> =
+  | { status: 'denied'; code: ComparisonDenyCode | 'PROVIDER_NOT_CONFIGURED' | BudgetDenyCode; callId: string }
+  /** Non ci sta nel tetto del confronto: nessuna riga nel registro, nessuna rete. */
+  | { status: 'skipped'; code: 'COMPARISON_CAP_REACHED'; reservedEur: string }
+  | {
+      status: 'completed';
+      callId: string;
+      text: string;
+      parsed: T | null;
+      usage: LLMUsage;
+      estimatedCost: string;
+      currency: 'USD' | 'EUR';
+      reservedEur: string;
+      costEur: string;
+    }
+  | { status: 'refused'; callId: string; category: string | null; reservedEur: string; costEur: string }
+  | { status: 'failed'; callId: string; code: LLMErrorCode; reservedEur: string; costEur: string };
+
 export class ModelGateway {
   private readonly db: Database;
   private readonly clock: { now(): Date };
@@ -232,6 +271,8 @@ export class ModelGateway {
         now: startedAt,
         cost: (usdEurRate) => maxCallCostEur(entry, { inputBytes, messageCount: input.request.messages.length, maxOutputTokens: input.request.maxTokens }, usdEurRate),
       });
+      // Senza `comparison` la prenotazione non salta mai per il tetto di un confronto.
+      if (reservation.status === 'skipped') throw new GovernanceError('CONFIG_INVALID', 'Prenotazione di un confronto fuori dal confronto.');
       callIds.push(reservation.callId);
       if (reservation.status === 'denied') {
         attempts.push({ callId: reservation.callId, candidate, outcome: 'budget_denied', code: reservation.code, reservedEur: null, costEur: null });
@@ -313,6 +354,122 @@ export class ModelGateway {
         ? (first.code as ModelGatewayDenyCode)
         : 'PROVIDER_NOT_CONFIGURED';
     return { status: 'denied', code, callIds, attempts };
+  }
+
+  /**
+   * Una chiamata del confronto tra modelli (scheda D03): la voce scelta dal proprietario, e solo quella. Stesse regole
+   * di `run` dove valgono: fatti letti in una transazione breve, decisione pura (`decideComparisonCall`: arresto di
+   * emergenza, voce attiva, regione calcolata, risposta strutturata, classe dei dati `public`), riga `denied` se negata
+   * o se la strada non è configurata, prenotazione sul tetto di spesa generale sotto il lock dell'azienda e, nella
+   * stessa transazione, il controllo del tetto del confronto (`skipped COMPARISON_CAP_REACHED`, nessuna riga), chiamata
+   * senza transazioni aperte, chiusura della riga con token e costi. Differenze volute: nessun agente né assegnazione
+   * (chiave `benchmark`, compito `benchmark.<caso>`, riga collegata a quella del confronto), nessuna forzatura, nessuna
+   * riserva, nessun secondo tentativo, lo stesso ragionamento per tutte le voci (`BENCHMARK_EFFORT`).
+   */
+  async runComparisonCall<T>(input: ComparisonCallInput<T>): Promise<ComparisonCallResult<T>> {
+    const { organizationId } = input;
+    if (!isUuid(organizationId) || !isUuid(input.itemId) || !isUuid(input.entryId) || !isUuid(input.comparisonId)) {
+      throw new GovernanceError('ORGANIZATION_INVALID', 'Confronto non valido.');
+    }
+    const agentKey = BENCHMARK_AGENT_KEY;
+    const taskKey = benchmarkTaskKey(input.caseKey);
+    const facts = await loadComparisonCallFacts(this.db, { organizationId, entryId: input.entryId });
+    const decision = decideComparisonCall({ emergencyStopActive: facts.emergencyStopActive, entry: facts.entry });
+    if (!decision.allowed || !facts.entry) {
+      const code = decision.allowed ? 'MODEL_INACTIVE' : decision.code;
+      const callId = await recordDeniedModelCall(this.db, {
+        organizationId,
+        agentKey,
+        taskKey,
+        denyCode: code,
+        dataClass: BENCHMARK_DATA_CLASS,
+        comparisonItemId: input.itemId,
+        now: this.clock.now(),
+      });
+      return { status: 'denied', code, callId };
+    }
+    const entry = facts.entry;
+    const { candidate } = decision;
+    const target: ModelCallTarget = {
+      agentId: null,
+      assignmentId: null,
+      dataClass: BENCHMARK_DATA_CLASS,
+      entryId: candidate.entryId,
+      route: candidate.route,
+      modelId: candidate.modelId,
+      region: candidate.region,
+      overrideId: null,
+      attempt: 1,
+      comparisonItemId: input.itemId,
+    };
+    const provider = this.providers.get(candidate.route);
+    if (!provider || !this.serves(provider, candidate)) {
+      const callId = await recordDeniedModelCall(this.db, {
+        organizationId,
+        agentKey,
+        taskKey,
+        denyCode: 'PROVIDER_NOT_CONFIGURED',
+        target,
+        now: this.clock.now(),
+      });
+      return { status: 'denied', code: 'PROVIDER_NOT_CONFIGURED', callId };
+    }
+    const inputBytes = modelRequestInputBytes(input.request);
+    const startedAt = this.clock.now();
+    const reservation = await reserveModelCall(this.db, {
+      organizationId,
+      agentKey,
+      taskKey,
+      target,
+      now: startedAt,
+      cost: (usdEurRate) => maxCallCostEur(entry, { inputBytes, messageCount: input.request.messages.length, maxOutputTokens: input.request.maxTokens }, usdEurRate),
+      comparison: { comparisonId: input.comparisonId, capEur: input.capEur },
+    });
+    if (reservation.status === 'skipped') {
+      return { status: 'skipped', code: reservation.code, reservedEur: formatEurAmount(reservation.reservationEur) };
+    }
+    if (reservation.status === 'denied') return { status: 'denied', code: reservation.code, callId: reservation.callId };
+    const callId = reservation.callId;
+    const reservedEur = formatEurAmount(reservation.reservationEur);
+    const result = await this.call(provider, {
+      ...input.request,
+      modelId: candidate.modelId,
+      routeConfig: candidate.routeConfig,
+      effort: BENCHMARK_EFFORT,
+    });
+    const finishedAt = this.clock.now();
+    const usage = result.status === 'completed' ? result.usage : (result.usage ?? null);
+    const usageRecord = usage ? this.usageRecord(usage, entry) : null;
+    const outcome =
+      result.status === 'completed' && usageRecord
+        ? ({ status: 'completed', usage: usageRecord } as const)
+        : result.status === 'refused'
+          ? ({ status: 'refused', refusalCategory: refusalCategoryOf(result.category), usage: usageRecord } as const)
+          : ({ status: 'failed', errorCode: result.status === 'failed' ? result.code : 'UNKNOWN', usage: usageRecord } as const);
+    const costEur = formatEurAmount(
+      chargedCostEur({
+        status: outcome.status,
+        errorCode: outcome.status === 'failed' ? outcome.errorCode : null,
+        usageCost: usageRecord ? usageCostEur(usageRecord, entry, reservation.limits.usdEurRate) : null,
+        reservationEur: reservation.reservationEur,
+      }),
+    );
+    await finishModelCall(this.db, { organizationId, callId, startedAt, finishedAt, outcome, costEur });
+    if (result.status === 'completed' && usageRecord) {
+      return {
+        status: 'completed',
+        callId,
+        text: result.text,
+        parsed: result.parsed,
+        usage: result.usage,
+        estimatedCost: usageRecord.estimatedCost,
+        currency: usageRecord.currency,
+        reservedEur,
+        costEur,
+      };
+    }
+    if (result.status === 'refused') return { status: 'refused', callId, category: result.category, reservedEur, costEur };
+    return { status: 'failed', callId, code: result.status === 'failed' ? result.code : 'UNKNOWN', reservedEur, costEur };
   }
 
   /** Il fornitore sa servire la configurazione del candidato? Un fornitore che lancia non la serve. */

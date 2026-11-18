@@ -1,5 +1,6 @@
 import { type DynamicModule, Module } from '@nestjs/common';
 import { AgentReportsModule } from './agent-reports/agent-reports.module.js';
+import { ModelComparisonsModule } from './model-comparisons/model-comparisons.module.js';
 import { ApprovalsModule } from './approvals/approvals.module.js';
 import { AuthController } from './auth/auth.controller.js';
 import { CalendarModule } from './calendar/calendar.module.js';
@@ -56,6 +57,7 @@ export class AppModule {
         ThemeModule,
         ModelsModule,
         AgentReportsModule,
+        ModelComparisonsModule,
       ],
       controllers: [HealthController, AuthController, MeController],
       providers: [HealthService],

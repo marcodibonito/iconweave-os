@@ -26,3 +26,7 @@ export * from './agent-reports.js';
 export * from './briefing-report.js';
 export * from './agent-report-tasks.js';
 export * from './agent-report-schedules.js';
+export * from './model-comparison-checks.js';
+export * from './model-comparison-cases.js';
+export * from './model-comparison-summary.js';
+export * from './model-comparisons.js';

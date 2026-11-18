@@ -7,6 +7,7 @@ import { apiGet } from '../../../../../lib/api-data';
 import { formatDateTime } from '../../../../../lib/format';
 import { agentText, CALL_STATUS, dataClassText, denyText, regionText, ROUTE_TEXT } from '../../../../../lib/model-labels';
 import { BUDGET_HREF, callBudgetLines } from '../../../../../lib/model-budget-labels';
+import { comparisonTaskText } from '../../../../../lib/model-comparison-labels';
 import { requireOwner } from '../../../../../lib/session';
 import { ServiceUnavailable } from '../../../../service-unavailable';
 import { SettingsFrame } from '../../../settings-frame';
@@ -58,7 +59,7 @@ export default async function ModelCallPage({ params }: { params: Promise<{ id: 
         <DataList
           items={[
             { label: 'Agente', value: agentText(call.agentKey) },
-            { label: 'Compito', value: task?.label ?? call.taskKey },
+            { label: 'Compito', value: task?.label ?? comparisonTaskText(call.taskKey) ?? call.taskKey },
             { label: 'Dati', value: dataClassText(call.dataClass) },
             {
               label: 'Voce',

@@ -50,6 +50,12 @@ export async function previewReportRequest(): Promise<FormState> {
   return { status: 'success', fieldErrors: {}, message: 'Esempio: rapporto in coda (demo, nulla è stato accodato).' };
 }
 
+/** Voto e scoperta del confronto tra modelli della sola anteprima: nulla si salva. */
+export async function previewComparisonAction(): Promise<FormState> {
+  if (process.env.NODE_ENV === 'production') notFound();
+  return { status: 'success', fieldErrors: {}, message: 'Esempio: fatto (demo, nulla è stato salvato).' };
+}
+
 /** Tetto di spesa della sola anteprima: controlla il modulo con lo stesso schema della pagina vera e non salva nulla. */
 export async function previewModelBudget(form: FormData): Promise<FormState> {
   if (process.env.NODE_ENV === 'production') notFound();

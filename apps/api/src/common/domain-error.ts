@@ -1,4 +1,5 @@
 import type { CommissionRuleCode } from '@iconweave/core';
+import type { ModelComparisonErrorCode } from '@iconweave/contracts';
 
 /**
  * Errori di dominio. Il codice decide la risposta HTTP. Le violazioni delle regole delle provvigioni
@@ -47,6 +48,8 @@ export type DomainErrorCode =
   | 'AGENT_REPORT_SCHEDULE_CHANGED'
   | 'AGENT_REPORT_SCHEDULE_VERSION_CONFLICT'
   | 'AGENT_REPORT_SCHEDULE_BLOCKED'
+  // confronto tra modelli (D03)
+  | ModelComparisonErrorCode
   | CommissionRuleCode;
 
 const statusByCode: Record<DomainErrorCode, number> = {
@@ -108,6 +111,17 @@ const statusByCode: Record<DomainErrorCode, number> = {
   AGENT_REPORT_SCHEDULE_VERSION_CONFLICT: 409,
   // accensione impossibile adesso (tetto di spesa, agente, modello): corpo con `blockers`
   AGENT_REPORT_SCHEDULE_BLOCKED: 422,
+  // confronto tra modelli: voci o condizioni generali che lo fermano (corpo con `blockers` ed `entryBlockers`)
+  MODEL_COMPARISON_BLOCKED: 422,
+  // prezzi o cambio cambiati dopo l'anteprima: rileggerla
+  MODEL_COMPARISON_COST_CHANGED: 409,
+  MODEL_COMPARISON_CAP_BELOW_MAX: 422,
+  MODEL_COMPARISON_NOT_CANCELLABLE: 409,
+  MODEL_COMPARISON_ALREADY_REVEALED: 409,
+  MODEL_COMPARISON_REVEAL_NOT_CONFIRMED: 422,
+  MODEL_COMPARISON_NOT_VOTABLE: 409,
+  MODEL_COMPARISON_VOTE_INVALID: 422,
+  MODEL_COMPARISON_VOTE_VERSION_CONFLICT: 409,
   AMOUNT_INVALID: 422,
   RATE_INVALID: 422,
   MEASURE_INVALID: 422,

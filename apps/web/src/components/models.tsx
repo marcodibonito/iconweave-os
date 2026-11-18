@@ -50,13 +50,14 @@ import { DataTable, FilterLinks, Pill } from './ui';
 
 // ——— Navigazione ———
 
-export type ModelsPart = 'agenti' | 'spesa' | 'forzature' | 'catalogo' | 'chiamate';
+export type ModelsPart = 'agenti' | 'spesa' | 'forzature' | 'catalogo' | 'confronto' | 'chiamate';
 
 export const MODELS_PARTS: ReadonlyArray<{ key: ModelsPart; href: string; label: string }> = [
   { key: 'agenti', href: '/impostazioni/modelli', label: 'Agenti' },
   { key: 'spesa', href: '/impostazioni/modelli/spesa', label: 'Spesa' },
   { key: 'forzature', href: '/impostazioni/modelli/forzature', label: 'Forzature' },
   { key: 'catalogo', href: '/impostazioni/modelli/catalogo', label: 'Catalogo' },
+  { key: 'confronto', href: '/impostazioni/modelli/confronto', label: 'Confronto' },
   { key: 'chiamate', href: '/impostazioni/modelli/chiamate', label: 'Registro delle chiamate' },
 ];
 
@@ -71,7 +72,8 @@ export function ModelsIntro() {
       <strong>Che cosa fa questa pagina.</strong> Scegli il modello di ogni agente dal catalogo e vedi, compito per compito, se la
       classe dei dati fissata dal codice lo ammette. Oggi nessun agente chiama ancora un modello: le scelte si preparano e i
       controlli si vedono, il registro delle chiamate resta vuoto. Nessuna chiamata parte senza il{' '}
-      <Link href="/impostazioni/modelli/spesa">tetto di spesa</Link> deciso da te.
+      <Link href="/impostazioni/modelli/spesa">tetto di spesa</Link> deciso da te. Per scegliere su dati inventati, metti a
+      confronto due o più voci del catalogo alla cieca: <Link href="/impostazioni/modelli/confronto">Confronto tra modelli</Link>.
     </p>
   );
 }
