@@ -59,8 +59,9 @@ export interface ModelTaskDefinition {
 export const MODEL_TASK_KEY_PATTERN = /^[a-z][a-z0-9_]{0,29}\.[a-z][a-z0-9_]{0,39}$/;
 
 /**
- * Registro dei compiti che possono usare un modello. Oggi nessun codice applicativo li usa: sono i compiti dei
- * prossimi passi, con la loro classe dei dati. Un agente senza compiti (per esempio `notifier`) non può avere un modello.
+ * Registro dei compiti che possono usare un modello. Oggi solo `cto.system_report` è usato dal codice applicativo (il
+ * rapporto tecnico del CTO, chiesto a mano dal proprietario); gli altri sono i compiti dei prossimi passi, con la loro
+ * classe dei dati. Un agente senza compiti (per esempio `notifier`) non può avere un modello.
  */
 export const MODEL_TASKS = {
   'ceo.briefing': {
@@ -92,6 +93,15 @@ export const MODEL_TASKS = {
     label: 'Lavoro sul codice del repository pilota',
     dataClass: 'internal',
     needs: { structuredOutput: false },
+  },
+  // Primo compito che usa davvero un modello (18/11/2026): il CTO riceve un riassunto dello stato del sistema fatto
+  // solo di conteggi, stati e codici di insiemi chiusi (nessun nome, indirizzo, importo né testo libero) e scrive un
+  // rapporto da leggere. Il rapporto non decide nulla (regola 1). Risposta strutturata: lo schema la ricontrolla.
+  'cto.system_report': {
+    agentKey: 'cto',
+    label: 'Rapporto tecnico sullo stato del sistema',
+    dataClass: 'internal',
+    needs: { structuredOutput: true },
   },
   'rnd.research': {
     agentKey: 'rnd',

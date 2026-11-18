@@ -162,6 +162,13 @@
       "when": 1794948198218,
       "tag": "0022_chatgpt_abbonamento",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1794994582470,
+      "tag": "0023_rapporti_agenti",
+      "breakpoints": true
     }
   ]
 }

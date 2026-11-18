@@ -1,0 +1,157 @@
+import {
+  type AgentReportJob,
+  type SystemReportFacts,
+  systemReportFactsSchema,
+  type SystemReportOutput,
+  systemReportOutputSchema,
+} from '@iconweave/contracts';
+import { findModelTask, type JsonObject } from '@iconweave/core';
+import {
+  type AgentReportOutcome,
+  type AgentReportRow,
+  agentReportTaskKey,
+  claimAgentReport,
+  type Database,
+  expireStaleReports,
+  failQueuedAgentReport,
+  finishAgentReport,
+  loadAgentReport,
+  readSystemReportFacts,
+} from '@iconweave/database';
+import type { ModelGateway, ModelRunResult } from '@iconweave/integrations';
+import type { QueueLogger } from '../fic/queue.js';
+import { buildSystemReportRequest } from './system-report.js';
+
+// Esecuzione di un rapporto degli agenti (lavoro `agent-report` `{organizationId, reportId}`), oggi solo il rapporto
+// tecnico del CTO. Il lavoro è consegnato almeno una volta: è idempotente perché tutto passa da compare-and-set sullo
+// stato del rapporto.
+// 1. chiude i rapporti dell'azienda rimasti a metà (lease scaduto ⇒ `failed LEASE_EXPIRED`, mai una nuova chiamata);
+// 2. se il rapporto non è `queued` (già preso da un'altra consegna, finito, di un'altra azienda) non fa nulla;
+// 3. legge i dati (`readSystemReportFacts`, transazione di sola lettura) e li ricontrolla con lo schema chiuso;
+// 4. presa in carico: `queued → running` con dati, impronta e lease nella stessa transazione, poi chiusa;
+// 5. chiama `ModelGateway.run` (agente `cto`) SENZA transazioni aperte; nessun nuovo tentativo dopo;
+// 6. ricontrolla la risposta con lo schema e salva l'esito con un compare-and-set su `running`.
+// I log portano solo identificativi, stati e codici: mai i dati né il rapporto.
+
+export interface AgentReportRunnerOptions {
+  db: Database;
+  gateway: Pick<ModelGateway, 'run'>;
+  logger: QueueLogger;
+  clock?: { now(): Date };
+}
+
+export class AgentReportRunner {
+  private readonly db: Database;
+  private readonly gateway: Pick<ModelGateway, 'run'>;
+  private readonly logger: QueueLogger;
+  private readonly clock: { now(): Date };
+
+  constructor(options: AgentReportRunnerOptions) {
+    this.db = options.db;
+    this.gateway = options.gateway;
+    this.logger = options.logger;
+    this.clock = options.clock ?? { now: () => new Date() };
+  }
+
+  /** Controllo periodico (tutte le aziende): rapporti `running` oltre il lease e `queued` da troppo. */
+  async expire(): Promise<AgentReportRow[]> {
+    const closed = await expireStaleReports(this.db, { now: this.clock.now() });
+    for (const row of closed) this.logger.warn(`Rapporto ${row.id}: ${row.status} (${row.outcomeCode ?? '-'})`);
+    return closed;
+  }
+
+  async run(job: AgentReportJob): Promise<AgentReportRow | null> {
+    const { organizationId, reportId } = job;
+    await expireStaleReports(this.db, { organizationId, now: this.clock.now() });
+    const report = await loadAgentReport(this.db, organizationId, reportId);
+    if (!report) {
+      this.logger.warn(`Rapporto ${reportId}: non trovato in questa azienda, lavoro ignorato`);
+      return null;
+    }
+    if (report.status !== 'queued') {
+      this.logger.log(`Rapporto ${reportId}: già ${report.status}, lavoro ignorato`);
+      return report;
+    }
+    const taskKey = agentReportTaskKey(report);
+    const task = taskKey ? findModelTask(taskKey) : null;
+    if (!taskKey || !task) return this.failQueued(report, 'TASK_UNKNOWN');
+
+    // Dati in ingresso: forma chiusa, ricontrollata qui prima di partire (ai limiti la forma si ricontrolla).
+    let facts: SystemReportFacts;
+    try {
+      facts = systemReportFactsSchema.parse(await readSystemReportFacts(this.db, { organizationId, now: this.clock.now() }));
+    } catch (error) {
+      // Un dato fuori forma: nulla parte verso il modello. Il database spento invece si rilancia (il lease non c'è
+      // ancora: il rapporto resta in coda e scade da sé).
+      if (error instanceof Error && error.name === 'ZodError') return this.failQueued(report, 'INPUT_INVALID');
+      throw error;
+    }
+
+    const claimed = await claimAgentReport(this.db, {
+      organizationId,
+      reportId,
+      input: facts as unknown as JsonObject,
+      now: this.clock.now(),
+    });
+    if (!claimed) {
+      this.logger.log(`Rapporto ${reportId}: preso in carico da un'altra consegna, lavoro ignorato`);
+      return loadAgentReport(this.db, organizationId, reportId);
+    }
+
+    // Nessuna transazione aperta da qui alla risposta del modello.
+    let outcome: AgentReportOutcome;
+    try {
+      const result = await this.gateway.run({
+        organizationId,
+        agentKey: task.agentKey,
+        taskKey,
+        request: buildSystemReportRequest(facts),
+      });
+      outcome = outcomeOf(result);
+    } catch {
+      // La porta d'ingresso non dovrebbe lanciare (errori del fornitore già tradotti); se succede (database), esito
+      // generico e nessun nuovo tentativo.
+      outcome = { status: 'failed', outcomeCode: 'UNKNOWN', modelCallIds: [] };
+    }
+    const finished = await finishAgentReport(this.db, { organizationId, reportId, now: this.clock.now(), outcome });
+    if (!finished) {
+      this.logger.warn(`Rapporto ${reportId}: non più in corso alla fine della chiamata (esito scartato)`);
+      return loadAgentReport(this.db, organizationId, reportId);
+    }
+    this.logger.log(
+      `Rapporto ${reportId}: ${finished.status}${finished.outcomeCode ? ` (${finished.outcomeCode})` : ''}, ` +
+        `${finished.modelCallIds.length} chiamate al modello`,
+    );
+    return finished;
+  }
+
+  private async failQueued(report: AgentReportRow, outcomeCode: string): Promise<AgentReportRow | null> {
+    const row = await failQueuedAgentReport(this.db, {
+      organizationId: report.organizationId,
+      reportId: report.id,
+      now: this.clock.now(),
+      outcomeCode,
+    });
+    this.logger.warn(`Rapporto ${report.id}: failed (${outcomeCode}) senza chiamare il modello`);
+    return row;
+  }
+}
+
+/** Esito della porta d'ingresso ⇒ esito del rapporto. La risposta si ricontrolla con lo schema qui, all'arrivo. */
+export function outcomeOf(result: ModelRunResult<SystemReportOutput>): AgentReportOutcome {
+  const modelCallIds = [...result.callIds];
+  if (result.status === 'denied') return { status: 'denied', outcomeCode: result.code, modelCallIds };
+  const target = { modelEntryId: result.candidate.entryId, region: result.candidate.region, forced: result.forced };
+  if (result.status === 'refused') return { status: 'failed', outcomeCode: 'MODEL_REFUSED', modelCallIds, ...target };
+  if (result.status === 'failed') return { status: 'failed', outcomeCode: result.code, modelCallIds, ...target };
+  const checked = systemReportOutputSchema.safeParse(result.parsed);
+  if (!checked.success) return { status: 'failed', outcomeCode: 'OUTPUT_INVALID', modelCallIds, ...target };
+  return {
+    status: 'completed',
+    output: checked.data,
+    modelCallIds,
+    ...target,
+    estimatedCost: result.estimatedCost,
+    currency: result.currency,
+  };
+}

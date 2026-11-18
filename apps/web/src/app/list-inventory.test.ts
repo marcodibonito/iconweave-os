@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest';
 
 const APP = fileURLToPath(new URL('.', import.meta.url));
 
-/** Gli elenchi a pagine dell'interfaccia (17/11/2026: più i quattro dei modelli per agente). */
+/** Gli elenchi a pagine dell'interfaccia (17/11/2026: più i quattro dei modelli per agente; 18/11/2026: più i rapporti). */
 const PAGED_LISTS = [
   'abbonamenti/page.tsx',
   'approvazioni/page.tsx',
@@ -38,6 +38,7 @@ const PAGED_LISTS = [
   'provvigioni/da-esaminare/page.tsx',
   'provvigioni/pagamenti/page.tsx',
   'provvigioni/page.tsx',
+  'rapporti/page.tsx',
   'scadenze/page.tsx',
 ];
 

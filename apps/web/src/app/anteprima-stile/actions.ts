@@ -43,3 +43,9 @@ export async function previewCatalogCreate(form: FormData): Promise<FormState> {
     message: "Esempio: il modulo è valido (demo, nulla è stato salvato). Strada, endpoint e regione li controllerebbe l'API.",
   };
 }
+
+/** Richiesta di un rapporto della sola anteprima: non accoda nulla e non chiama alcun modello. */
+export async function previewReportRequest(): Promise<FormState> {
+  if (process.env.NODE_ENV === 'production') notFound();
+  return { status: 'success', fieldErrors: {}, message: 'Esempio: rapporto in coda (demo, nulla è stato accodato).' };
+}

@@ -1,0 +1,585 @@
+import { z } from 'zod';
+import { type ErrorResponse, idSchema, listQueryShape } from './common.js';
+import { CALENDAR_OUTCOME_CODES, CALENDAR_WARNING_CODES } from './calendar.js';
+import { LEDGER_STATUSES } from './governance.js';
+import { IMPORT_OUTCOME_CODES, IMPORT_WARNING_CODES } from './imports.js';
+import { MAIL_OUTCOME_CODES, MAIL_WARNING_CODES } from './mail.js';
+import {
+  MODEL_CALL_STATUSES,
+  MODEL_DENY_CODE_VALUES,
+  MODEL_ENDPOINT_VALUES,
+  MODEL_ROUTE_VALUES,
+  type ModelCandidateRejection,
+  type ModelDataClass,
+  type ModelDataRegion,
+  type ModelDenyCodeValue,
+  type ModelEndpointValue,
+  type ModelEntryConnection,
+  type ModelPriceCurrencyValue,
+  type ModelRole,
+  type ModelRouteValue,
+} from './models.js';
+import { NOTIFICATION_MESSAGE_STATUSES } from './notifications.js';
+
+// Rapporti degli agenti (migrazione 0023): oggi solo il rapporto tecnico del CTO (`cto.system_report`), chiesto a mano
+// dal proprietario. Il CTO riceve un riassunto dello stato del sistema fatto SOLO di numeri, booleani, date e codici di
+// insiemi chiusi, e scrive un rapporto da leggere: nessun LLM decide nulla (regola 1).
+//
+// Perché gli schemi stanno qui (e non in `@iconweave/core`): sono schemi Zod, condivisi da database (che li usa per
+// ricontrollare ciò che legge), worker (che li ricontrolla prima di mandare i dati al modello e all'arrivo della
+// risposta), API e interfaccia (che mostreranno dati e rapporto). `@iconweave/core` resta senza dipendenze; i contratti
+// hanno già Zod e sono già una dipendenza del database.
+
+// ---------------------------------------------------------------------------------------------------------------
+// Compiti, stati e coda
+// ---------------------------------------------------------------------------------------------------------------
+
+/** Compiti per cui oggi si può chiedere un rapporto (sottoinsieme di `MODEL_TASKS`). */
+export const AGENT_REPORT_TASK_KEYS = ['cto.system_report'] as const;
+export type AgentReportTaskKey = (typeof AGENT_REPORT_TASK_KEYS)[number];
+
+export function isAgentReportTaskKey(value: unknown): value is AgentReportTaskKey {
+  return typeof value === 'string' && (AGENT_REPORT_TASK_KEYS as readonly string[]).includes(value);
+}
+
+/**
+ * - `queued`: chiesto, il worker non l'ha ancora preso;
+ * - `running`: preso in carico (dati in ingresso salvati), chiamata al modello in corso;
+ * - `completed`: rapporto valido salvato;
+ * - `failed`: nessun rapporto (errore del modello, risposta fuori schema, lease scaduto, …);
+ * - `denied`: la porta d'ingresso dei modelli ha negato la chiamata (arresto, nessun modello assegnato, …).
+ */
+export const AGENT_REPORT_STATUSES = ['queued', 'running', 'completed', 'failed', 'denied'] as const;
+export type AgentReportStatus = (typeof AGENT_REPORT_STATUSES)[number];
+
+/** Coda pg-boss del lavoro: MAI ritentativi automatici (un secondo tentativo sarebbe una seconda chiamata al modello). */
+export const AGENT_REPORT_QUEUE = 'agent-report';
+export const AGENT_REPORT_QUEUE_OPTIONS = { retryLimit: 0, expireInSeconds: 900 } as const;
+/** Controllo periodico dei rapporti rimasti a metà (lease scaduto, coda persa). */
+export const AGENT_REPORT_EXPIRY_QUEUE = 'agent-report-expiry';
+export const AGENT_REPORT_EXPIRY_SCHEDULE = '*/5 * * * *';
+
+/** Dati del lavoro: solo identificativi. */
+export const agentReportJobSchema = z.strictObject({ organizationId: idSchema, reportId: idSchema });
+export type AgentReportJob = z.output<typeof agentReportJobSchema>;
+
+/** Tetto di una chiamata al modello del rapporto. */
+export const AGENT_REPORT_MODEL_TIMEOUT_MS = 120_000;
+/**
+ * Durata della presa in carico: la porta d'ingresso può provare la principale e la riserva, ognuna fino al tetto,
+ * più un margine per le scritture. Oltre, il rapporto `running` si chiude `failed LEASE_EXPIRED` senza richiamare il
+ * modello.
+ */
+export const AGENT_REPORT_LEASE_SECONDS = (2 * AGENT_REPORT_MODEL_TIMEOUT_MS) / 1000 + 120;
+/** Un rapporto `queued` più vecchio di così (lavoro perso) si chiude `failed QUEUE_EXPIRED`. */
+export const AGENT_REPORT_QUEUED_EXPIRY_SECONDS = 3600;
+
+/**
+ * Codici di esito di un rapporto `failed` o `denied`: quelli della porta d'ingresso dei modelli (rifiuti e errori
+ * tradotti) più quelli del rapporto. Il database ammette qualunque codice ben formato; questo è l'elenco atteso.
+ */
+export const AGENT_REPORT_OUTCOME_CODES = [
+  ...MODEL_DENY_CODE_VALUES,
+  'PROVIDER_NOT_CONFIGURED',
+  'RATE_LIMITED',
+  'OVERLOADED',
+  'TIMEOUT',
+  'CONTEXT_TOO_LONG',
+  'AUTH',
+  'INVALID_REQUEST',
+  'NETWORK',
+  'OUTPUT_INVALID',
+  'UNKNOWN',
+  /** Il modello ha rifiutato di rispondere. */
+  'MODEL_REFUSED',
+  /** Presa in carico scaduta (il lavoro è morto a metà): nessun nuovo tentativo. */
+  'LEASE_EXPIRED',
+  /** Rimasto in coda oltre `AGENT_REPORT_QUEUED_EXPIRY_SECONDS`: il lavoro non è mai partito. */
+  'QUEUE_EXPIRED',
+  /** I dati letti non rispettano lo schema chiuso: nulla parte verso il modello. */
+  'INPUT_INVALID',
+] as const;
+export type AgentReportOutcomeCode = (typeof AGENT_REPORT_OUTCOME_CODES)[number];
+
+/** Errori della richiesta di un rapporto (`requestAgentReport` di `@iconweave/database`). */
+export const AGENT_REPORT_REQUEST_ERRORS = ['AGENT_REPORT_TASK_NOT_ALLOWED', 'AGENT_REPORT_PENDING', 'AGENT_REPORT_AGENT_MISSING'] as const;
+export type AgentReportRequestErrorCode = (typeof AGENT_REPORT_REQUEST_ERRORS)[number];
+
+// ---------------------------------------------------------------------------------------------------------------
+// Dati in ingresso: forma chiusa
+// ---------------------------------------------------------------------------------------------------------------
+
+/**
+ * Codici operativi ammessi nei dati del rapporto: esiti delle esecuzioni (importazioni, posta, calendario), codici dei
+ * fornitori (Tool Gateway), regole del Governor, rifiuti ed errori della porta dei modelli, codici di Telegram. È un
+ * insieme CHIUSO: un codice letto dal database che non è qui diventa `OTHER`, uno assente dove servirebbe
+ * `UNSPECIFIED`. Così nessun testo libero arriva al modello, nemmeno dentro un campo «codice».
+ * Le regole del Governor sono una copia di `RULE_CODES` di `@iconweave/governor` (prova in integrations).
+ */
+export const SYSTEM_REPORT_GOVERNOR_RULE_CODES = [
+  'EMERGENCY_STOP',
+  'OPERATION_UNKNOWN',
+  'ATTRIBUTE_MISSING',
+  'ATTRIBUTE_INVALID',
+  'LEVEL_L3_RESERVED',
+  'AGENT_UNKNOWN',
+  'AGENT_INACTIVE',
+  'POLICY_INVALID',
+  'CAPABILITY_MISSING',
+  'CAPABILITY_SUSPENDED',
+  'CAPABILITY_EXPIRED',
+  'CAPABILITY_LEVEL_EXCEEDED',
+  'CAPABILITY_RESOURCE_NOT_ALLOWED',
+  'CAPABILITY_RECIPIENT_NOT_ALLOWED',
+  'CAPABILITY_COST_EXCEEDED',
+  'APPROVAL_NOT_APPLICABLE',
+  'APPROVAL_NOT_FOUND',
+  'APPROVAL_ACTION_MISMATCH',
+  'APPROVAL_HASH_MISMATCH',
+  'APPROVAL_PENDING',
+  'APPROVAL_REJECTED',
+  'APPROVAL_REVOKED',
+  'APPROVAL_EXPIRED',
+  'APPROVAL_CONSUMED',
+  'ALLOWED',
+  'ALLOWED_WITH_APPROVAL',
+  'APPROVAL_REQUIRED',
+] as const;
+
+/** Codici dei fornitori del Tool Gateway e delle notifiche (in testa a `last_error`, `error_code`, `reconfigure_code`). */
+export const SYSTEM_REPORT_PROVIDER_CODES = [
+  'NOT_CONFIGURED',
+  'UNAUTHORIZED',
+  'FORBIDDEN',
+  'MAILBOX_MISMATCH',
+  'CALENDAR_NOT_FOUND',
+  'EVENT_EXISTS',
+  'EVENT_NOT_FOUND',
+  'RATE_LIMITED',
+  'NETWORK',
+  'TIMEOUT',
+  'SERVER_ERROR',
+  'RESPONSE_INVALID',
+  'REQUEST_REJECTED',
+  'BOT_BLOCKED',
+  'CHAT_NOT_FOUND',
+  'CHAT_UNAVAILABLE',
+  'PROVIDER_ERROR',
+  'PROVIDER_NOT_REGISTERED',
+  'PRECONDITION_FAILED',
+  'CONFLICT',
+  'MANUAL_RECONCILIATION',
+  'RECONFIGURE_REQUIRED',
+  'NOTHING_TO_SEND',
+] as const;
+
+/** Errori tradotti degli adattatori dei modelli (copia di `LLM_ERROR_CODES` di integrations, prova lì). */
+export const SYSTEM_REPORT_MODEL_ERROR_CODES = [
+  'RATE_LIMITED',
+  'OVERLOADED',
+  'TIMEOUT',
+  'CONTEXT_TOO_LONG',
+  'AUTH',
+  'INVALID_REQUEST',
+  'NETWORK',
+  'OUTPUT_INVALID',
+  'UNKNOWN',
+] as const;
+
+export type SystemReportCode =
+  | (typeof IMPORT_OUTCOME_CODES)[number]
+  | (typeof MAIL_OUTCOME_CODES)[number]
+  | (typeof CALENDAR_OUTCOME_CODES)[number]
+  | (typeof SYSTEM_REPORT_PROVIDER_CODES)[number]
+  | (typeof SYSTEM_REPORT_GOVERNOR_RULE_CODES)[number]
+  | (typeof MODEL_DENY_CODE_VALUES)[number]
+  | 'PROVIDER_NOT_CONFIGURED'
+  | (typeof SYSTEM_REPORT_MODEL_ERROR_CODES)[number]
+  /** Codice presente ma fuori dall'elenco. */
+  | 'OTHER'
+  /** Esito d'errore senza codice leggibile. */
+  | 'UNSPECIFIED';
+
+/** L'insieme chiuso, senza doppioni, in ordine alfabetico. */
+export const SYSTEM_REPORT_CODES: readonly SystemReportCode[] = [
+  ...new Set<SystemReportCode>([
+    ...IMPORT_OUTCOME_CODES,
+    ...MAIL_OUTCOME_CODES,
+    ...CALENDAR_OUTCOME_CODES,
+    ...SYSTEM_REPORT_PROVIDER_CODES,
+    ...SYSTEM_REPORT_GOVERNOR_RULE_CODES,
+    ...MODEL_DENY_CODE_VALUES,
+    'PROVIDER_NOT_CONFIGURED',
+    ...SYSTEM_REPORT_MODEL_ERROR_CODES,
+    'OTHER',
+    'UNSPECIFIED',
+  ]),
+].sort();
+
+/** Codice letto ⇒ codice dell'insieme chiuso: null resta null, fuori elenco ⇒ `OTHER`. */
+export function systemReportCode(value: unknown): SystemReportCode | null {
+  if (value === null || value === undefined) return null;
+  return typeof value === 'string' && (SYSTEM_REPORT_CODES as readonly string[]).includes(value) ? (value as SystemReportCode) : 'OTHER';
+}
+
+/** Codice di un esito d'errore: come `systemReportCode`, ma assente ⇒ `UNSPECIFIED`. */
+export function systemReportErrorCode(value: unknown): SystemReportCode {
+  return systemReportCode(value) ?? 'UNSPECIFIED';
+}
+
+/** Avvisi delle esecuzioni, per origine: gli elenchi esistenti più `OTHER`. */
+export const SYSTEM_REPORT_IMPORT_WARNING_CODES = [...IMPORT_WARNING_CODES, 'OTHER'] as const;
+export const SYSTEM_REPORT_MAIL_WARNING_CODES = [...MAIL_WARNING_CODES, 'OTHER'] as const;
+export const SYSTEM_REPORT_CALENDAR_WARNING_CODES = [...CALENDAR_WARNING_CODES, 'OTHER'] as const;
+
+export function closedCode<const T extends readonly string[]>(values: T, value: unknown): T[number] {
+  return typeof value === 'string' && values.includes(value) ? (value as T[number]) : ('OTHER' as T[number]);
+}
+
+/** Stati delle esecuzioni (importazioni, posta, calendario). */
+export const SYSTEM_REPORT_RUN_STATUSES = ['queued', 'running', 'completed', 'failed', 'skipped'] as const;
+/** Configurazione secondo l'ultima esecuzione o dichiarazione: sì, no, non ancora noto. */
+export const SYSTEM_REPORT_CONFIGURED = ['yes', 'no', 'unknown'] as const;
+
+const count = z.number().int().nonnegative();
+const instant = z.iso.datetime({ offset: false });
+const code = z.enum(SYSTEM_REPORT_CODES as [SystemReportCode, ...SystemReportCode[]]);
+const configured = z.enum(SYSTEM_REPORT_CONFIGURED);
+/** Elenco `{codice, conteggio}` in ordine di codice, senza doppioni (lo garantisce chi legge). */
+const codeCounts = <T extends z.ZodType<string>>(codeSchema: T) =>
+  z.array(z.strictObject({ code: codeSchema, count: count.min(1) })).max(200);
+
+const runConnectionSchema = z.strictObject({
+  configured,
+  /** Un'esecuzione accodata o in corso. */
+  active: z.boolean(),
+  lastRun: z
+    .strictObject({
+      status: z.enum(SYSTEM_REPORT_RUN_STATUSES),
+      outcomeCode: code.nullable(),
+      ruleCode: code.nullable(),
+      requestedAt: instant,
+      finishedAt: instant.nullable(),
+    })
+    .nullable(),
+  failedLast7Days: count,
+});
+
+const modelRouteSchema = z.strictObject({
+  route: z.enum(MODEL_ROUTE_VALUES),
+  /** Il worker ha dichiarato la strada per questa azienda. */
+  declared: z.boolean(),
+  /** Credenziali presenti secondo il worker; false se non dichiarata. */
+  configured: z.boolean(),
+  endpoints: z.array(z.enum(MODEL_ENDPOINT_VALUES)).max(2),
+  reauthorizationRequired: z.boolean(),
+  declaredAt: instant.nullable(),
+  lastCall: z
+    .strictObject({ status: z.enum(MODEL_CALL_STATUSES), code: code.nullable(), startedAt: instant })
+    .nullable(),
+  callsLast7Days: count,
+  failedLast7Days: count,
+});
+
+export const systemReportFactsSchema = z.strictObject({
+  schemaVersion: z.literal(1),
+  generatedAt: instant,
+  /** Giorno di oggi nel fuso Europe/Rome. */
+  today: z.iso.date(),
+  emergencyStop: z.strictObject({ active: z.boolean(), since: instant.nullable() }),
+  connections: z.strictObject({
+    fattureInCloud: runConnectionSchema,
+    mailLeads: runConnectionSchema,
+    mailF24: runConnectionSchema,
+    calendar: runConnectionSchema,
+    mailSend: z.strictObject({
+      configured,
+      lastAction: z
+        .strictObject({ status: z.enum(LEDGER_STATUSES), errorCode: code.nullable(), createdAt: instant })
+        .nullable(),
+      failedLast7Days: count,
+      uncertain: count,
+    }),
+    telegram: z.strictObject({
+      configured,
+      linkConfigured: z.boolean().nullable(),
+      activeSince: instant.nullable(),
+      reconfigureRequired: z.boolean(),
+      reconfigureCode: code.nullable(),
+      lastSentAt: instant.nullable(),
+      lastMessage: z
+        .strictObject({ status: z.enum(NOTIFICATION_MESSAGE_STATUSES), errorCode: code.nullable(), createdAt: instant })
+        .nullable(),
+      failedLast7Days: count,
+    }),
+    /** Una voce per strada, nell'ordine di `MODEL_ROUTE_VALUES`. */
+    models: z.array(modelRouteSchema).length(MODEL_ROUTE_VALUES.length),
+  }),
+  ledger: z.strictObject({
+    pending: count,
+    executing: count,
+    uncertain: count,
+    reconciling: count,
+    /** UNKNOWN o RECONCILING da oltre 24 ore. */
+    uncertainOver24h: count,
+    failedLast7Days: codeCounts(code),
+  }),
+  approvals: z.strictObject({
+    pending: count,
+    oldestPendingSince: instant.nullable(),
+    approvedUsable: count,
+    /** Consensi dati e non usati che scadono entro 24 ore. */
+    approvedExpiringWithin24h: count,
+  }),
+  notifications: z.strictObject({
+    /** Avvisi maturati non ancora partiti (`pending`, `sending`). */
+    waiting: count,
+    /** Avvisi fermi, per codice (permesso mancante, bot da riconfigurare, …). */
+    blocked: codeCounts(code),
+    uncertain: count,
+    failedLast7Days: count,
+    reconfigureRequired: z.boolean(),
+  }),
+  modelCalls: z.strictObject({
+    last7Days: z
+      .array(z.strictObject({ status: z.enum(MODEL_CALL_STATUSES), code: code.nullable(), count: count.min(1) }))
+      .max(200),
+  }),
+  modelOverrides: z.strictObject({ active: count, expired: count }),
+  deadlines: z.strictObject({ open: count, overdue: count, dueToday: count, dueNext7Days: count }),
+  /** Avvisi delle esecuzioni concluse negli ultimi 7 giorni, per codice. */
+  runWarningsLast7Days: z.strictObject({
+    fattureInCloud: codeCounts(z.enum(SYSTEM_REPORT_IMPORT_WARNING_CODES)),
+    mail: codeCounts(z.enum(SYSTEM_REPORT_MAIL_WARNING_CODES)),
+    calendar: codeCounts(z.enum(SYSTEM_REPORT_CALENDAR_WARNING_CODES)),
+  }),
+});
+export type SystemReportFacts = z.output<typeof systemReportFactsSchema>;
+
+// ---------------------------------------------------------------------------------------------------------------
+// Rapporto in uscita
+// ---------------------------------------------------------------------------------------------------------------
+
+export const SYSTEM_REPORT_LEVELS = ['ok', 'attention', 'critical'] as const;
+export const SYSTEM_REPORT_SEVERITIES = ['info', 'warning', 'critical'] as const;
+/** Aree del sistema a cui una voce del rapporto si riferisce. */
+export const SYSTEM_REPORT_AREAS = [
+  'emergency_stop',
+  'fatture_in_cloud',
+  'mail_read',
+  'mail_send',
+  'calendar',
+  'telegram',
+  'models',
+  'ledger',
+  'approvals',
+  'notifications',
+  'deadlines',
+  'general',
+] as const;
+
+export const SYSTEM_REPORT_LIMITS = { summary: 1200, findings: 12, findingText: 500, suggestions: 8, suggestion: 300 } as const;
+
+/** Un tag HTML (o un commento, `<!`): il rapporto è testo semplice. */
+const HTML_TAG = /<\/?[A-Za-z!][^>]*>/;
+/** Caratteri di controllo, tranne a capo e tabulazione. */
+// eslint-disable-next-line no-control-regex
+const CONTROL = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/;
+
+/**
+ * Testo semplice non vuoto fino a `max` caratteri (punti di codice). I limiti sono controlli (`refine`), non
+ * `maxLength` nello schema JSON: alcune strade non accettano `maxLength` nelle risposte strutturate; il limite è
+ * scritto nella descrizione per il modello e ricontrollato qui all'arrivo.
+ */
+const plainText = (max: number, description: string) =>
+  z
+    .string()
+    .describe(`${description} Testo semplice, senza HTML né Markdown, al massimo ${max} caratteri.`)
+    .refine((value) => value.trim().length > 0, 'Testo vuoto')
+    .refine((value) => [...value].length <= max, `Al massimo ${max} caratteri`)
+    .refine((value) => !HTML_TAG.test(value), 'Niente HTML: testo semplice')
+    .refine((value) => !CONTROL.test(value), 'Caratteri di controllo non ammessi');
+
+const limitedArray = <T extends z.ZodType>(item: T, max: number, description: string) =>
+  z
+    .array(item)
+    .describe(`${description} Al massimo ${max} voci.`)
+    .refine((items) => items.length <= max, `Al massimo ${max} voci`);
+
+export const systemReportOutputSchema = z.strictObject({
+  summary: plainText(SYSTEM_REPORT_LIMITS.summary, 'Sintesi dello stato del sistema in italiano.'),
+  status: z.enum(SYSTEM_REPORT_LEVELS).describe('ok: niente da guardare; attention: qualcosa da guardare; critical: problema serio.'),
+  findings: limitedArray(
+    z.strictObject({
+      severity: z.enum(SYSTEM_REPORT_SEVERITIES),
+      area: z.enum(SYSTEM_REPORT_AREAS),
+      text: plainText(SYSTEM_REPORT_LIMITS.findingText, 'Che cosa si osserva nei dati, in italiano.'),
+    }),
+    SYSTEM_REPORT_LIMITS.findings,
+    'Problemi e cose da guardare.',
+  ),
+  suggestions: limitedArray(
+    plainText(SYSTEM_REPORT_LIMITS.suggestion, 'Una cosa che il proprietario può controllare o fare, in italiano.'),
+    SYSTEM_REPORT_LIMITS.suggestions,
+    'Suggerimenti per il proprietario.',
+  ),
+});
+export type SystemReportOutput = z.output<typeof systemReportOutputSchema>;
+
+// ---------------------------------------------------------------------------------------------------------------
+// API: richieste e risposte (`/agent-reports`)
+// ---------------------------------------------------------------------------------------------------------------
+
+/** Gruppi di dati inviati al modello: le chiavi di primo livello di `systemReportFactsSchema`, nell'ordine dello schema. */
+export const SYSTEM_REPORT_DATA_GROUPS = Object.keys(systemReportFactsSchema.shape) as (keyof SystemReportFacts)[];
+export type SystemReportDataGroup = keyof SystemReportFacts;
+
+export type SystemReportLevel = (typeof SYSTEM_REPORT_LEVELS)[number];
+export type SystemReportSeverity = (typeof SYSTEM_REPORT_SEVERITIES)[number];
+export type SystemReportArea = (typeof SYSTEM_REPORT_AREAS)[number];
+
+/**
+ * Chiave del compito nella richiesta: qualunque chiave ben formata. Un compito che non produce rapporti non è un errore
+ * di forma (400) ma una richiesta non ammessa: 422 `AGENT_REPORT_TASK_NOT_ALLOWED` con `field: 'taskKey'`.
+ */
+const reportTaskKeySchema = z
+  .string('Compito non valido')
+  .trim()
+  .regex(/^[a-z][a-z0-9_]{0,29}\.[a-z][a-z0-9_]{0,39}$/, 'Compito non valido: per esempio cto.system_report');
+
+export const agentReportCreateSchema = z.strictObject({ taskKey: reportTaskKeySchema });
+export type AgentReportCreateRequest = z.output<typeof agentReportCreateSchema>;
+
+export const agentReportListQuerySchema = z.strictObject({
+  limit: listQueryShape.limit,
+  offset: listQueryShape.offset,
+  taskKey: z.enum(AGENT_REPORT_TASK_KEYS, 'Compito non valido: cto.system_report').optional(),
+  status: z.enum(AGENT_REPORT_STATUSES, 'Stato non valido: queued, running, completed, failed o denied').optional(),
+});
+export type AgentReportListQuery = z.output<typeof agentReportListQuerySchema>;
+
+export const agentReportPreflightQuerySchema = z.strictObject({ taskKey: reportTaskKeySchema });
+export type AgentReportPreflightQuery = z.output<typeof agentReportPreflightQuerySchema>;
+
+/** Voce del catalogo usata (o che verrebbe usata) per un rapporto. */
+export interface AgentReportModelEntry {
+  id: string;
+  key: string;
+  label: string;
+  route: ModelRouteValue;
+  modelId: string;
+  /** Solo `openai` e `openrouter`. */
+  endpoint: ModelEndpointValue | null;
+}
+
+/** Rapporto nell'elenco: senza dati in ingresso né testo. */
+export interface AgentReportListItem {
+  id: string;
+  taskKey: string;
+  agentKey: string;
+  status: AgentReportStatus;
+  /** Codice d'esito di `failed` e `denied`; null altrimenti. */
+  outcomeCode: string | null;
+  /** Stato scritto nel rapporto (solo `completed`): ok, attention, critical. */
+  reportStatus: SystemReportLevel | null;
+  /** Osservazioni nel rapporto, per gravità (solo `completed`). */
+  findings: { critical: number; warning: number; info: number } | null;
+  /** Voce del modello che ha risposto (o l'ultima provata); null se nessuna chiamata è partita. */
+  model: AgentReportModelEntry | null;
+  region: ModelDataRegion | null;
+  forced: boolean | null;
+  /** Stima dai prezzi della voce (quattro decimali), non la fattura del fornitore. */
+  estimatedCost: string | null;
+  currency: ModelPriceCurrencyValue | null;
+  /** Chiamate al modello (registro `/models/calls/{id}`), in ordine. */
+  modelCallIds: string[];
+  requestedBy: string;
+  requestedAt: string;
+  startedAt: string | null;
+  finishedAt: string | null;
+  /** Scadenza della presa in carico (solo `running`). */
+  leaseUntil: string | null;
+}
+
+/** Scheda del rapporto: in più i dati inviati al modello, esatti, con l'impronta, e il rapporto. */
+export interface AgentReportResponse extends AgentReportListItem {
+  /** Dati inviati, così come sono stati salvati (JSON); null finché il worker non l'ha preso in carico. */
+  input: Record<string, unknown> | null;
+  /** SHA-256 del JSON canonico di `input`. */
+  inputHash: string | null;
+  /** Rapporto validato (solo `completed`). */
+  output: SystemReportOutput | null;
+}
+
+/**
+ * Perché un rapporto non partirebbe adesso:
+ * - i rifiuti della porta d'ingresso dei modelli (`MODEL_DENY_CODE_VALUES`), calcolati con `decideModelCall`;
+ * - `AGENT_MISSING`: l'agente del compito non è registrato nell'azienda;
+ * - `ROUTE_NOT_CONFIGURED`: nessuna voce ammessa ha la strada (o l'endpoint) configurata nel worker;
+ * - `ROUTE_REAUTHORIZATION_REQUIRED`: la strada della voce ammessa va riautorizzata (ChatGPT con l'abbonamento);
+ * - `REPORT_PENDING`: un rapporto dello stesso compito è già in coda o in corso.
+ */
+export const AGENT_REPORT_BLOCKERS = [
+  ...MODEL_DENY_CODE_VALUES,
+  'AGENT_MISSING',
+  'ROUTE_NOT_CONFIGURED',
+  'ROUTE_REAUTHORIZATION_REQUIRED',
+  'REPORT_PENDING',
+] as const;
+export type AgentReportBlocker = (typeof AGENT_REPORT_BLOCKERS)[number];
+
+/**
+ * Strada di una voce vista dal worker: `ready` configurata (endpoint compreso), `unknown` non ancora dichiarata,
+ * `not_configured` senza credenziali, `reauthorize` da riautorizzare.
+ */
+export const AGENT_REPORT_ROUTE_STATES = ['ready', 'unknown', 'not_configured', 'reauthorize'] as const;
+export type AgentReportRouteState = (typeof AGENT_REPORT_ROUTE_STATES)[number];
+
+export interface AgentReportPreflightCandidate {
+  role: ModelRole;
+  /** Null se la voce non si legge più. */
+  entry:
+    | (AgentReportModelEntry & {
+        active: boolean;
+        inputPricePerMTok: string;
+        outputPricePerMTok: string;
+        priceCurrency: ModelPriceCurrencyValue;
+        pricesAsOf: string;
+        structuredOutput: boolean;
+      })
+    | null;
+  region: ModelDataRegion | null;
+  /** Dalla decisione pura senza arresto: ammessa, ammessa con forzatura, scartata (`denyCode`). */
+  status: 'allowed' | 'forced' | 'denied';
+  denyCode: ModelCandidateRejection | null;
+  connection: ModelEntryConnection;
+  routeState: AgentReportRouteState;
+}
+
+export interface AgentReportPreflightResponse {
+  taskKey: AgentReportTaskKey;
+  taskLabel: string;
+  agentKey: string;
+  dataClass: ModelDataClass;
+  allowedRegions: ModelDataRegion[];
+  emergencyStopActive: boolean;
+  agent: { exists: boolean; active: boolean };
+  /** Decisione su una chiamata adesso (arresto compreso), dalla stessa funzione della porta d'ingresso. */
+  decision: { allowed: boolean; denyCode: ModelDenyCodeValue | null };
+  /** Principale e riserva, se assegnate. */
+  candidates: AgentReportPreflightCandidate[];
+  /** Voce che verrebbe provata per prima; la riserva solo dopo un rifiuto o un errore temporaneo della principale. */
+  willUse: ModelRole | null;
+  /** Rapporto dello stesso compito già in coda o in corso. */
+  pending: { id: string; status: 'queued' | 'running'; requestedAt: string } | null;
+  /** Gruppi di dati che verranno inviati (le chiavi dello schema; i dati non si leggono qui). */
+  dataGroups: SystemReportDataGroup[];
+  /** Vuoto ⇒ il rapporto partirebbe. In ordine: arresto, agente e modello, strada, rapporto in corso. */
+  blockers: AgentReportBlocker[];
+  canStart: boolean;
+}
+
+/** Corpo del 409 `AGENT_REPORT_PENDING`: il rapporto già in coda o in corso, se noto. */
+export interface AgentReportPendingErrorResponse extends ErrorResponse {
+  reportId: string | null;
+}

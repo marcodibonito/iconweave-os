@@ -1,0 +1,388 @@
+import type {
+  AgentReportListItem,
+  AgentReportPendingErrorResponse,
+  AgentReportPreflightResponse,
+  AgentReportResponse,
+  ErrorResponse,
+  ListResponse,
+  ModelAssignmentUpdateResponse,
+  ModelCatalogCreateInput,
+  ModelCatalogEntryResponse,
+  SystemReportOutput,
+} from '@iconweave/contracts';
+import { AGENT_REPORT_QUEUE, SYSTEM_REPORT_DATA_GROUPS } from '@iconweave/contracts';
+import { type JsonObject, payloadHash } from '@iconweave/core';
+import {
+  and,
+  claimAgentReport,
+  declareModelProviderStatus,
+  eq,
+  finishAgentReport,
+  readSystemReportFacts,
+  recordDeniedModelCall,
+  recordStartedModelCall,
+  schema,
+  sql,
+} from '@iconweave/database';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { type Api, type Harness, missingId, NOW, startHarness } from '../testing/crm-harness.js';
+
+// Rapporti degli agenti via HTTP, su PostgreSQL reale: verifica preventiva (senza modello, con la voce assegnata, con la
+// strada non configurata, con l'arresto di emergenza, con un rapporto già in corso), richiesta con il lavoro accodato
+// nella stessa transazione, rapporto già in corso (409), compito non ammesso (422), elenco e scheda con i dati inviati
+// esatti, isolamento tra aziende. Il modello non si chiama mai: l'esito lo scrive la prova come lo scriverebbe il worker.
+
+let h: Harness;
+let api: Api;
+
+beforeAll(async () => {
+  h = await startHarness();
+  api = h.api;
+});
+
+afterAll(async () => {
+  await h?.close();
+});
+
+type Reply<T> = T & ErrorResponse;
+
+const TASK = 'cto.system_report';
+const preflight = (session?: string) =>
+  api<Reply<AgentReportPreflightResponse>>(`/agent-reports/preflight?taskKey=${TASK}`, session ? { session } : {});
+const ask = (body: unknown = { taskKey: TASK }, session?: string) =>
+  api<Reply<AgentReportResponse> & Partial<AgentReportPendingErrorResponse>>('/agent-reports', { method: 'POST', body, ...(session ? { session } : {}) });
+
+const bedrockEu: ModelCatalogCreateInput = {
+  key: 'fable-bedrock-eu',
+  label: 'Fable su Bedrock (Francoforte)',
+  route: 'anthropic_bedrock',
+  modelId: 'eu.anthropic.fable-5-2',
+  routeConfig: { awsRegion: 'eu-central-1' },
+  retention: 'zero',
+  dpa: true,
+  inputPricePerMTok: '3',
+  outputPricePerMTok: '15',
+  priceCurrency: 'USD',
+  pricesAsOf: '2026-11-17',
+  capabilities: { structuredOutput: true, maxContextTokens: 200000 },
+};
+const plain: ModelCatalogCreateInput = {
+  ...bedrockEu,
+  key: 'senza-struttura',
+  label: 'Modello senza risposte strutturate',
+  capabilities: { structuredOutput: false, maxContextTokens: 200000 },
+};
+
+let entryA = '';
+let assignmentA = '';
+let reportId = '';
+
+const output: SystemReportOutput = {
+  summary: 'Sistema in ordine, con una cosa da guardare.',
+  status: 'attention',
+  findings: [
+    { severity: 'warning', area: 'ledger', text: 'Una azione con esito incerto da oltre un giorno.' },
+    { severity: 'info', area: 'deadlines', text: 'Tre scadenze nei prossimi sette giorni.' },
+  ],
+  suggestions: ['Chiarisci l’azione incerta dal registro.'],
+};
+
+async function ctoId(): Promise<string> {
+  const [agent] = await h.db
+    .select({ id: schema.agents.id })
+    .from(schema.agents)
+    .where(and(eq(schema.agents.organizationId, h.organizationA), eq(schema.agents.key, 'cto')));
+  if (!agent) throw new Error('agente cto assente');
+  return agent.id;
+}
+
+describe('sessione', () => {
+  it.each([
+    ['POST', '/agent-reports'],
+    ['GET', '/agent-reports'],
+    ['GET', `/agent-reports/preflight?taskKey=${TASK}`],
+    ['GET', `/agent-reports/${missingId()}`],
+  ])('%s %s senza sessione ⇒ 401', async (method, path) => {
+    expect((await api(path, { method, session: null, ...(method === 'POST' ? { body: { taskKey: TASK } } : {}) })).status).toBe(401);
+  });
+});
+
+describe('verifica preventiva', () => {
+  it('senza modello assegnato: non parte (MODEL_NOT_ASSIGNED), nessuna voce, i gruppi di dati dallo schema', async () => {
+    const reply = await preflight();
+    expect(reply.status).toBe(200);
+    expect(reply.body).toMatchObject({
+      taskKey: TASK,
+      agentKey: 'cto',
+      dataClass: 'internal',
+      allowedRegions: ['local', 'eu', 'us'],
+      emergencyStopActive: false,
+      agent: { exists: true, active: true },
+      decision: { allowed: false, denyCode: 'MODEL_NOT_ASSIGNED' },
+      candidates: [],
+      willUse: null,
+      pending: null,
+      blockers: ['MODEL_NOT_ASSIGNED'],
+      canStart: false,
+    });
+    expect(reply.body.dataGroups).toEqual([...SYSTEM_REPORT_DATA_GROUPS]);
+    expect(reply.body.dataGroups).toContain('connections');
+  });
+
+  it('compito che non produce rapporti ⇒ 422 con il campo; compito malformato ⇒ 400', async () => {
+    const other = await api<ErrorResponse>('/agent-reports/preflight?taskKey=cto.coding');
+    expect(other.status).toBe(422);
+    expect(other.body).toMatchObject({ code: 'AGENT_REPORT_TASK_NOT_ALLOWED', field: 'taskKey' });
+    expect((await api('/agent-reports/preflight?taskKey=<script>')).status).toBe(400);
+    expect((await api('/agent-reports/preflight')).status).toBe(400);
+  });
+
+  it('con la voce assegnata: la principale, la regione e il collegamento; strada non configurata ⇒ non parte', async () => {
+    const created = await api<Reply<ModelCatalogEntryResponse>>('/models/catalog', { method: 'POST', body: bedrockEu });
+    expect(created.status).toBe(201);
+    entryA = created.body.id;
+    const assigned = await api<Reply<ModelAssignmentUpdateResponse>>('/models/assignments/cto', {
+      method: 'PUT',
+      body: { primaryEntryId: entryA, fallbackEntryId: null, effort: 'medium', expectedVersion: 0 },
+    });
+    expect(assigned.status).toBe(200);
+    assignmentA = assigned.body.assignment.current?.id ?? '';
+
+    // Strada mai dichiarata dal worker: non si sa, la richiesta parte (lo dirà la chiamata).
+    const unknown = await preflight();
+    expect(unknown.body).toMatchObject({ decision: { allowed: true, denyCode: null }, willUse: 'primary', blockers: [], canStart: true });
+    expect(unknown.body.candidates).toEqual([
+      {
+        role: 'primary',
+        entry: {
+          id: entryA,
+          key: 'fable-bedrock-eu',
+          label: 'Fable su Bedrock (Francoforte)',
+          route: 'anthropic_bedrock',
+          modelId: 'eu.anthropic.fable-5-2',
+          endpoint: null,
+          active: true,
+          inputPricePerMTok: '3.00',
+          outputPricePerMTok: '15.00',
+          priceCurrency: 'USD',
+          pricesAsOf: '2026-11-17',
+          structuredOutput: true,
+        },
+        region: 'eu',
+        status: 'allowed',
+        denyCode: null,
+        connection: { route: 'unknown', endpoint: null, reauthorizationRequired: false },
+        routeState: 'unknown',
+      },
+    ]);
+
+    await declareModelProviderStatus(h.db, { organizationId: h.organizationA, route: 'anthropic_bedrock', configured: false, now: new Date(NOW) });
+    const missing = await preflight();
+    expect(missing.body).toMatchObject({ willUse: null, blockers: ['ROUTE_NOT_CONFIGURED'], canStart: false });
+    expect(missing.body.candidates[0]?.routeState).toBe('not_configured');
+
+    await declareModelProviderStatus(h.db, { organizationId: h.organizationA, route: 'anthropic_bedrock', configured: true, now: new Date(NOW) });
+    const ready = await preflight();
+    expect(ready.body).toMatchObject({ willUse: 'primary', blockers: [], canStart: true });
+    expect(ready.body.candidates[0]?.routeState).toBe('ready');
+    expect(JSON.stringify(ready.body)).not.toMatch(/token|secret|password/i);
+  });
+
+  it('con l’arresto di emergenza: negata (EMERGENCY_STOP), ma dice ancora quale voce verrebbe usata', async () => {
+    expect((await api('/company/emergency-stop', { body: { reason: 'Prova dei rapporti' } })).status).toBe(200);
+    const stopped = await preflight();
+    expect(stopped.body).toMatchObject({
+      emergencyStopActive: true,
+      decision: { allowed: false, denyCode: 'EMERGENCY_STOP' },
+      willUse: 'primary',
+      blockers: ['EMERGENCY_STOP'],
+      canStart: false,
+    });
+    expect((await api('/company/emergency-stop/resume', { body: { reason: 'Fine prova' } })).status).toBe(200);
+    expect((await preflight()).body.canStart).toBe(true);
+  });
+
+  it('voce che perde le risposte strutturate (azienda B): MODEL_CAPABILITY_MISSING, voce scartata con il motivo', async () => {
+    // Una voce senza risposte strutturate non si assegna nemmeno al CTO (il rapporto le chiede).
+    const plainEntry = await api<Reply<ModelCatalogEntryResponse>>('/models/catalog', { method: 'POST', body: plain, session: h.sessionB });
+    expect(plainEntry.status).toBe(201);
+    const refused = await api<ErrorResponse>('/models/assignments/cto', {
+      method: 'PUT',
+      body: { primaryEntryId: plainEntry.body.id, fallbackEntryId: null, effort: 'low', expectedVersion: 0 },
+      session: h.sessionB,
+    });
+    expect(refused.status).toBe(422);
+    // Assegnata quando le aveva, poi modificata: la verifica preventiva lo dice con la stessa decisione della porta.
+    const created = await api<Reply<ModelCatalogEntryResponse>>('/models/catalog', { method: 'POST', body: { ...bedrockEu, key: 'poi-senza' }, session: h.sessionB });
+    const assigned = await api('/models/assignments/cto', {
+      method: 'PUT',
+      body: { primaryEntryId: created.body.id, fallbackEntryId: null, effort: 'low', expectedVersion: 0 },
+      session: h.sessionB,
+    });
+    expect(assigned.status).toBe(200);
+    const changed = await api(`/models/catalog/${created.body.id}`, {
+      method: 'PATCH',
+      body: { expectedVersion: created.body.version, capabilities: { structuredOutput: false, maxContextTokens: 200000 } },
+      session: h.sessionB,
+    });
+    expect(changed.status).toBe(200);
+    const reply = await preflight(h.sessionB);
+    expect(reply.body).toMatchObject({
+      decision: { allowed: false, denyCode: 'MODEL_CAPABILITY_MISSING' },
+      willUse: null,
+      blockers: ['MODEL_CAPABILITY_MISSING'],
+      canStart: false,
+    });
+    expect(reply.body.candidates.map((c) => [c.role, c.status, c.denyCode, c.entry?.structuredOutput])).toEqual([
+      ['primary', 'denied', 'MODEL_CAPABILITY_MISSING', false],
+    ]);
+  });
+});
+
+describe('richiesta', () => {
+  it('202 con il rapporto in coda e il lavoro accodato (soli identificativi) nella stessa transazione', async () => {
+    const reply = await ask();
+    expect(reply.status).toBe(202);
+    expect(reply.body).toMatchObject({
+      taskKey: TASK,
+      agentKey: 'cto',
+      status: 'queued',
+      outcomeCode: null,
+      reportStatus: null,
+      findings: null,
+      model: null,
+      requestedBy: h.userA,
+      requestedAt: NOW,
+      startedAt: null,
+      input: null,
+      inputHash: null,
+      output: null,
+      modelCallIds: [],
+    });
+    reportId = reply.body.id;
+    const jobs = await h.db.execute<{ data: Record<string, unknown> }>(sql`select data from pgboss.job where name = ${AGENT_REPORT_QUEUE}`);
+    expect(jobs.map((j) => j.data)).toEqual([{ organizationId: h.organizationA, reportId }]);
+  });
+
+  it('seconda richiesta ⇒ 409 AGENT_REPORT_PENDING con il rapporto in corso; nessun secondo lavoro', async () => {
+    const reply = await ask();
+    expect(reply.status).toBe(409);
+    expect(reply.body).toMatchObject({ code: 'AGENT_REPORT_PENDING', reportId });
+    const jobs = await h.db.execute(sql`select 1 from pgboss.job where name = ${AGENT_REPORT_QUEUE}`);
+    expect(jobs.length).toBe(1);
+    const check = await preflight();
+    expect(check.body).toMatchObject({ blockers: ['REPORT_PENDING'], canStart: false, pending: { id: reportId, status: 'queued', requestedAt: NOW } });
+  });
+
+  it('compito non ammesso ⇒ 422 con il campo; corpo malformato ⇒ 400; nessuna riga', async () => {
+    const other = await ask({ taskKey: 'cto.coding' });
+    expect(other.status).toBe(422);
+    expect(other.body).toMatchObject({ code: 'AGENT_REPORT_TASK_NOT_ALLOWED', field: 'taskKey' });
+    for (const body of [{}, { taskKey: TASK, extra: 1 }, { taskKey: 'non valido' }]) expect((await ask(body)).status).toBe(400);
+    const rows = await h.db.select().from(schema.agentReports).where(eq(schema.agentReports.organizationId, h.organizationA));
+    expect(rows.length).toBe(1);
+  });
+});
+
+describe('elenco e scheda', () => {
+  it('rapporto completato (scritto come dal worker): dati inviati esatti con l’impronta, rapporto, voce, costo e chiamate', async () => {
+    const facts = (await readSystemReportFacts(h.db, { organizationId: h.organizationA, now: new Date(NOW) })) as unknown as JsonObject;
+    expect(await claimAgentReport(h.db, { organizationId: h.organizationA, reportId, input: facts, now: new Date(NOW) })).not.toBeNull();
+    const callId = await recordStartedModelCall(h.db, {
+      organizationId: h.organizationA,
+      agentKey: 'cto',
+      taskKey: TASK,
+      target: {
+        agentId: await ctoId(),
+        dataClass: 'internal',
+        assignmentId: assignmentA,
+        entryId: entryA,
+        route: 'anthropic_bedrock',
+        modelId: 'eu.anthropic.fable-5-2',
+        region: 'eu',
+        overrideId: null,
+        attempt: 1,
+      },
+      now: new Date(NOW),
+    });
+    const finished = await finishAgentReport(h.db, {
+      organizationId: h.organizationA,
+      reportId,
+      now: new Date(Date.parse(NOW) + 30_000),
+      outcome: { status: 'completed', output, modelCallIds: [callId], modelEntryId: entryA, region: 'eu', forced: false, estimatedCost: '0.0123', currency: 'USD' },
+    });
+    expect(finished?.status).toBe('completed');
+
+    const detail = await api<AgentReportResponse>(`/agent-reports/${reportId}`);
+    expect(detail.status).toBe(200);
+    expect(detail.body).toMatchObject({
+      status: 'completed',
+      reportStatus: 'attention',
+      findings: { critical: 0, warning: 1, info: 1 },
+      model: { id: entryA, key: 'fable-bedrock-eu', label: 'Fable su Bedrock (Francoforte)', route: 'anthropic_bedrock', modelId: 'eu.anthropic.fable-5-2', endpoint: null },
+      region: 'eu',
+      forced: false,
+      estimatedCost: '0.0123',
+      currency: 'USD',
+      modelCallIds: [callId],
+      startedAt: NOW,
+      finishedAt: '2026-11-13T08:00:30.000Z',
+      leaseUntil: null,
+      output,
+    });
+    expect(detail.body.input).toEqual(facts);
+    expect(detail.body.inputHash).toBe(payloadHash(facts));
+    expect(Object.keys(detail.body.input ?? {}).sort()).toEqual([...SYSTEM_REPORT_DATA_GROUPS].sort());
+  });
+
+  it('elenco: senza dati in ingresso né testo, con lo stato del rapporto; filtri per compito e stato; totale', async () => {
+    const list = await api<ListResponse<AgentReportListItem>>('/agent-reports');
+    expect(list.status).toBe(200);
+    expect(list.body.total).toBe(1);
+    expect(list.body.items[0]).toMatchObject({ id: reportId, status: 'completed', reportStatus: 'attention', model: { key: 'fable-bedrock-eu' } });
+    expect(list.body.items[0]).not.toHaveProperty('input');
+    expect(list.body.items[0]).not.toHaveProperty('output');
+    expect((await api<ListResponse<AgentReportListItem>>(`/agent-reports?taskKey=${TASK}&status=completed&limit=1`)).body.total).toBe(1);
+    expect((await api<ListResponse<AgentReportListItem>>('/agent-reports?status=denied')).body.total).toBe(0);
+    expect((await api('/agent-reports?status=altro')).status).toBe(400);
+    expect((await api('/agent-reports?taskKey=cto.coding')).status).toBe(400);
+    expect((await api('/agent-reports?limit=1001')).status).toBe(400);
+    expect((await preflight()).body).toMatchObject({ pending: null, canStart: true });
+  });
+
+  it('esito negato: codice della porta dei modelli, nessun rapporto, la chiamata negata nel registro', async () => {
+    const queued = await ask();
+    expect(queued.status).toBe(202);
+    const id = queued.body.id;
+    await claimAgentReport(h.db, { organizationId: h.organizationA, reportId: id, input: { schemaVersion: 1 }, now: new Date(NOW) });
+    const callId = await recordDeniedModelCall(h.db, {
+      organizationId: h.organizationA,
+      agentKey: 'cto',
+      taskKey: TASK,
+      denyCode: 'EMERGENCY_STOP',
+      agentId: await ctoId(),
+      dataClass: 'internal',
+      now: new Date(NOW),
+    });
+    await finishAgentReport(h.db, { organizationId: h.organizationA, reportId: id, now: new Date(NOW), outcome: { status: 'denied', outcomeCode: 'EMERGENCY_STOP', modelCallIds: [callId] } });
+    const detail = await api<AgentReportResponse>(`/agent-reports/${id}`);
+    expect(detail.body).toMatchObject({ status: 'denied', outcomeCode: 'EMERGENCY_STOP', reportStatus: null, findings: null, output: null, model: null, modelCallIds: [callId] });
+    const denied = await api<ListResponse<AgentReportListItem>>('/agent-reports?status=denied');
+    expect(denied.body.items.map((r) => r.id)).toEqual([id]);
+    expect((await api<ListResponse<AgentReportListItem>>('/agent-reports')).body.total).toBe(2);
+  });
+
+  it('isolamento: i rapporti dell’altra azienda non compaiono e rispondono 404; id non valido ⇒ 404', async () => {
+    const other = await api<ListResponse<AgentReportListItem>>('/agent-reports', { session: h.sessionB });
+    expect(other.body).toMatchObject({ items: [], total: 0 });
+    for (const id of [reportId, missingId(), '123', 'preflight-no']) {
+      expect((await api(`/agent-reports/${id}`, { session: h.sessionB })).status, id).toBe(404);
+    }
+    expect((await api(`/agent-reports/${reportId}`)).status).toBe(200);
+    // Il rapporto in corso è per azienda: B ne chiede uno suo (che il worker negherebbe: la sua voce non è ammessa).
+    const b = await ask(undefined, h.sessionB);
+    expect(b.status).toBe(202);
+    expect(b.body.requestedBy).toBe(h.userB);
+    expect((await api(`/agent-reports/${b.body.id}`)).status).toBe(404);
+  });
+});

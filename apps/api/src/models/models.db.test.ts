@@ -130,7 +130,7 @@ describe('compiti e strade', () => {
   it('i sei compiti con agente, classe, regioni ammesse e bisogni', async () => {
     const reply = await api<ListResponse<ModelTaskResponse>>('/models/tasks');
     expect(reply.status).toBe(200);
-    expect(reply.body.items.map((t) => t.key)).toEqual(['ceo.briefing', 'cfo.commentary', 'cmo.drafting', 'cmo.mail_triage', 'cto.coding', 'rnd.research']);
+    expect(reply.body.items.map((t) => t.key)).toEqual(['ceo.briefing', 'cfo.commentary', 'cmo.drafting', 'cmo.mail_triage', 'cto.coding', 'cto.system_report', 'rnd.research']);
     expect(reply.body.items.find((t) => t.key === 'cmo.mail_triage')).toEqual({
       key: 'cmo.mail_triage',
       agentKey: 'cmo',
@@ -890,7 +890,7 @@ describe('ChatGPT con l’abbonamento (azienda B)', () => {
     expect(rows.map((row) => [row.key, row.routeConfig, row.label])).toEqual([['chatgpt-plan', {}, 'GPT-5.1 (piano ChatGPT)']]);
   });
 
-  it('assegnata a cmo (dati personali) ⇒ violazione; assegnata a cto (cto.coding, dati interni) ⇒ ammessa', async () => {
+  it('assegnata a cmo (dati personali) ⇒ violazione; assegnata a cto (cto.coding e cto.system_report, dati interni) ⇒ ammessa', async () => {
     const before = (await versionsOf(h.organizationB)).length;
     const denied = await put('cmo', { primaryEntryId: entryId, fallbackEntryId: null, effort: 'medium', expectedVersion: 1 }, h.sessionB);
     expect(denied.status).toBe(409);
@@ -905,7 +905,10 @@ describe('ChatGPT con l’abbonamento (azienda B)', () => {
     expect(allowed.status).toBe(200);
     expect(allowed.body.createdOverrides).toEqual([]);
     expect(allowed.body.assignment.current?.primary).toMatchObject({ id: entryId, route: 'openai_chatgpt', endpoint: null, region: 'us' });
-    expect(allowed.body.assignment.tasks.map((t) => [t.taskKey, t.candidates[0]?.status, t.decision.allowed])).toEqual([['cto.coding', 'allowed', true]]);
+    expect(allowed.body.assignment.tasks.map((t) => [t.taskKey, t.candidates[0]?.status, t.decision.allowed])).toEqual([
+      ['cto.coding', 'allowed', true],
+      ['cto.system_report', 'allowed', true],
+    ]);
   });
 
   it('«da riautorizzare» letto da model_provider_status, per la strada e per la voce; mai valori', async () => {

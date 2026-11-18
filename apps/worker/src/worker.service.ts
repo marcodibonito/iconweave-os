@@ -12,6 +12,8 @@ import {
   ToolGateway,
 } from '@iconweave/integrations';
 import { PgBoss } from 'pg-boss';
+import { startAgentReportWorkers } from './agent-reports/queue.js';
+import { AgentReportRunner } from './agent-reports/runner.js';
 import { ApprovalExecutor } from './approvals/executor.js';
 import { startApprovalWorkers } from './approvals/queue.js';
 import { type CalendarWorkerConfig, readCalendarConfig } from './calendar/config.js';
@@ -52,14 +54,15 @@ const DEFAULT_PROJECT_ROOT = fileURLToPath(new URL('../../../', import.meta.url)
  * proprietario (invio di email compreso, con la scadenza periodica dei consensi), della verifica delle azioni incerte e del
  * controllo periodico delle notifiche Telegram al proprietario (solo invio: il bot non legge nulla). Le credenziali di Fatture in
  * Cloud, Gmail, Google Calendar e Telegram le legge solo lui, e le passa solo ai fornitori dentro il Tool Gateway; quelle dei
- * modelli (Anthropic, Bedrock, OpenAI, OpenRouter, LM Studio, ChatGPT con l'abbonamento) solo agli adattatori della porta d'ingresso dei modelli, che nessun lavoro usa ancora.
+ * modelli (Anthropic, Bedrock, OpenAI, OpenRouter, LM Studio, ChatGPT con l'abbonamento) solo agli adattatori della porta d'ingresso dei modelli,
+ * usata dai rapporti degli agenti (oggi il rapporto tecnico del CTO, chiesto dal proprietario: coda `agent-report`).
  */
 @Injectable()
 export class WorkerService implements OnApplicationBootstrap, OnApplicationShutdown {
   private readonly logger = new Logger('Worker');
   private connection?: { db: Database; close: () => Promise<void> };
   private boss?: PgBoss;
-  /** Porta d'ingresso delle chiamate ai modelli: registrata, ma nessun lavoro la usa ancora. */
+  /** Porta d'ingresso delle chiamate ai modelli: la usano i rapporti degli agenti. */
   private modelGateway?: ModelGateway;
   private readonly executorId = `worker-${hostname().slice(0, 40)}-${process.pid}-${randomBytes(4).toString('hex')}`;
 
@@ -135,7 +138,7 @@ export class WorkerService implements OnApplicationBootstrap, OnApplicationShutd
     // servizio, mai una nuova esecuzione). Un'operazione senza fornitore o senza verifica ⇒ «non verificabile».
     const verifier = new LedgerVerifier({ db, gateway });
     const notifier = new Notifier({ db, gateway, configured: telegram !== null, linkBase: notificationConfig.linkBase, logger: this.logger });
-    // Modelli: adattatori registrati solo per le strade configurate; nessun lavoro li chiama ancora.
+    // Modelli: adattatori registrati solo per le strade configurate; li chiama solo la porta d'ingresso, per i rapporti.
     // ChatGPT con l'abbonamento: file delle credenziali controllato all'avvio (percorso, permessi, contenuto); i cambi di
     // stato osservati dopo (rinnovo terminale, nuovo accesso) si dichiarano subito, senza valori.
     const chatgptInspection = await inspectChatGptRoute(modelConfig, this.options.projectRoot ?? DEFAULT_PROJECT_ROOT);
@@ -154,6 +157,8 @@ export class WorkerService implements OnApplicationBootstrap, OnApplicationShutd
       },
     });
     this.modelGateway = new ModelGateway({ db, providers: models.providers });
+    // Rapporti degli agenti: stessa porta d'ingresso, nessun nuovo tentativo automatico.
+    const agentReports = new AgentReportRunner({ db, gateway: this.modelGateway, logger: this.logger });
 
     const boss = new PgBoss({
       connectionString: this.options.databaseUrl,
@@ -197,6 +202,8 @@ export class WorkerService implements OnApplicationBootstrap, OnApplicationShutd
     await notifier.declare(new Date());
     await startNotificationWorkers({ boss, notifier, schedule: notificationConfig.schedule, logger: this.logger });
     await declareModelRoutes(db, models.declarations, new Date());
+    await agentReports.expire();
+    await startAgentReportWorkers({ boss, runner: agentReports, logger: this.logger });
     // Solo «configurato / non configurato»: mai i valori.
     this.logger.log(
       `Worker avviato: database e coda collegati; Fatture in Cloud ${provider.configured ? 'configurato' : 'non configurato (FIC_ACCESS_TOKEN o FIC_COMPANY_ID mancanti)'}; ` +

@@ -37,6 +37,10 @@ export type DomainErrorCode =
   | 'MODEL_CAPABILITY_MISSING'
   | 'MODEL_OVERRIDE_ALREADY_REVOKED'
   | 'MODEL_OVERRIDE_NOT_RENEWABLE'
+  // rapporti degli agenti
+  | 'AGENT_REPORT_PENDING'
+  | 'AGENT_REPORT_TASK_NOT_ALLOWED'
+  | 'AGENT_REPORT_AGENT_MISSING'
   | CommissionRuleCode;
 
 const statusByCode: Record<DomainErrorCode, number> = {
@@ -83,6 +87,12 @@ const statusByCode: Record<DomainErrorCode, number> = {
   MODEL_OVERRIDE_ALREADY_REVOKED: 409,
   // corpo con `blockedBy`
   MODEL_OVERRIDE_NOT_RENEWABLE: 409,
+  // un rapporto dello stesso compito è già in coda o in corso (corpo con `reportId`)
+  AGENT_REPORT_PENDING: 409,
+  // compito che non produce rapporti (`field: 'taskKey'`)
+  AGENT_REPORT_TASK_NOT_ALLOWED: 422,
+  // l'agente del compito non è registrato nell'azienda
+  AGENT_REPORT_AGENT_MISSING: 422,
   AMOUNT_INVALID: 422,
   RATE_INVALID: 422,
   MEASURE_INVALID: 422,

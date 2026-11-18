@@ -3,6 +3,7 @@
 // anelli delle fatture, prossima scadenza. Senza dati, uno stato vuoto onesto; API non raggiungibile, il messaggio dentro
 // il blocco (il resto della Home resta visibile). Nessun numero, nome o testo inventato.
 import {
+  type AgentReportListItem,
   type ApprovalResponse,
   type ApprovalSummaryResponse,
   type CalendarConnectionResponse,
@@ -27,11 +28,12 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { DeadlineStatePill, kindIcon } from '../components/deadlines';
 import { Illustration } from '../components/illustration';
-import { BellIcon, ChartIcon, ClockIcon, CommissionIcon, DeadlineIcon, MailIcon, PlusIcon, ShieldIcon, SparkIcon, StampIcon, TaxIcon, CalendarIcon } from '../components/icons';
+import { BellIcon, ChartIcon, ClockIcon, CommissionIcon, DeadlineIcon, MailIcon, PlusIcon, ReportIcon, ShieldIcon, SparkIcon, StampIcon, TaxIcon, CalendarIcon } from '../components/icons';
 import { WeekStrip } from '../components/week-strip';
 import { buttonClass, EmptyState, Pill, Ring } from '../components/ui';
 import { DEADLINE_KIND, deadlineDayMarks, dueText, originHref } from '../lib/accounting-labels';
 import { deadlineSummary } from '../lib/accounting-lookups';
+import { reportWatch } from '../lib/agent-report-labels';
 import { apiGet } from '../lib/api-data';
 import { isoDate, zonedParts } from '../lib/calendar';
 import { attentionTotal } from '../lib/calendar-labels';
@@ -199,7 +201,7 @@ interface WatchItem {
  * che c'è; il primo è in rilievo.
  */
 export async function WatchCard({ className }: { className: string }) {
-  const [approvals, latestApproval, ledger, mail, drafts, calendar, reviews, anomalies, finance, uncertainEmails, approvedEmails, notifications, models, modelConnection, modelAssignments] = await Promise.all([
+  const [approvals, latestApproval, ledger, mail, drafts, calendar, reviews, anomalies, finance, uncertainEmails, approvedEmails, notifications, models, modelConnection, modelAssignments, latestReport] = await Promise.all([
     apiGet<ApprovalSummaryResponse>('/approvals/summary'),
     apiGet<ListResponse<ApprovalResponse>>('/approvals?status=PENDING&limit=1'),
     apiGet<LedgerSummaryResponse>('/ledger/summary'),
@@ -221,6 +223,8 @@ export async function WatchCard({ className }: { className: string }) {
     // assegnazioni sono una riga per agente, quindi l'elenco è completo).
     apiGet<ModelConnectionResponse>('/models/connection'),
     apiGet<ModelAssignmentsResponse>('/models/assignments'),
+    // Rapporto tecnico del CTO: solo se l'ultimo completato dice «da guardare» o «critico» e ha al più 7 giorni.
+    apiGet<ListResponse<AgentReportListItem>>('/agent-reports?status=completed&limit=1'),
   ]);
   const items: WatchItem[] = [];
   if (approvals.kind === 'ok' && approvals.data.pending > 0) {
@@ -357,6 +361,17 @@ export async function WatchCard({ className }: { className: string }) {
       detail: chatgptIssue.detail,
       tone: chatgptIssue.tone,
       meta: [<span key="cgpt"><SparkIcon size={13} /> {chatgptIssue.meta}</span>],
+    });
+  }
+  const reportIssue = latestReport.kind === 'ok' ? reportWatch(latestReport.data.items[0], new Date()) : null;
+  if (reportIssue) {
+    items.push({
+      key: 'rapporto-cto',
+      title: reportIssue.title,
+      href: reportIssue.href,
+      detail: reportIssue.detail,
+      tone: reportIssue.tone,
+      meta: [<span key="rpt"><ReportIcon size={13} /> {reportIssue.meta}</span>],
     });
   }
   const failed = [approvals, ledger, mail, drafts].every((result) => result.kind !== 'ok');
