@@ -774,8 +774,33 @@ il briefing), ognuna con conferma e Server Action proprie, elenco con filtro `?c
 compito; il blocco per regione spiega dove si possono trattare i dati e la forzatura (`/impostazioni/modelli/ceo`); in
 Home la scheda «Briefing di oggi» con la sintesi dell'ultimo briefing completato oggi (Europe/Rome), come testo semplice
 con l'avvertenza, altrimenti il rimando a chiederlo. Il testo del modello non va mai in Telegram né nelle notifiche.
-Prove: 2328 senza database (core 297, governor 88, contratti 149, integrations 275, API 126, worker 83, interfaccia 1310),
-1058 su PostgreSQL reale (database 348, integrations 130, API 429, worker 151). Tutto il resto indicato qui
+Tetto di spesa dei modelli (18/11/2026, D06 opzione B; il proprietario non ha ancora fissato un tetto): senza un tetto
+nessuna chiamata a un modello parte (`BUDGET_NOT_SET`). Regole pure in `packages/core/src/budget-rules.ts`: costo massimo
+di una chiamata in euro arrotondato per eccesso al centesimo (token d'ingresso stimati per eccesso dai byte UTF-8 più un
+margine, al prezzo d'ingresso per il moltiplicatore di cache più alto, più i token d'uscita massimi del compito), voci in
+USD convertite con il cambio dichiarato nel tetto, decisione `BUDGET_NOT_SET`, `BUDGET_CURRENCY_UNSUPPORTED`,
+`BUDGET_COST_UNBOUNDED` (strada senza tetto d'uscita con prezzo d'uscita), `BUDGET_CALL_EXCEEDED`,
+`BUDGET_MONTH_EXCEEDED`, `BUDGET_DAY_EXCEEDED`; mese e giorno nel fuso Europe/Rome; voci a prezzo zero prenotano 0 € ma
+chiedono comunque un tetto. La migrazione 0024 aggiunge `model_budget_versions` (48 tabelle; sola aggiunta, versione dal
+trigger, tetti mese ≥ giorno ≥ chiamata, cambio, soglie, motivo obbligatorio, autore), su `model_calls` `reserved_eur`,
+`cost_eur` e `budget_version_id` con un trigger che fa rispettare il tetto anche nel database, il tipo d'audit
+`model_budget_changed` e la notifica `model_budget_threshold` (chiave `model-budget:<AAAA-MM>:<soglia>:<versione>`, gruppo
+spegnibile `model_budget`). `ModelGateway`: prenotazione nella stessa transazione breve della riga `started`, sotto un
+lock consultivo per azienda, con speso più prenotato del mese e del giorno (una chiamata mai chiusa resta prenotata;
+esito incerto senza token ⇒ addebitata tutta la prenotazione); negata ⇒ riga `denied`, nessuna rete, passaggio alla
+riserva; a chiamata chiusa il costo in euro. I rapporti hanno un tetto di 64 KiB in ingresso (`INPUT_TOO_LARGE`) e i
+token d'uscita dal compito. Avvisi Telegram al 50%, 80% e 100% del mese su speso più prenotato, testo fisso, silenzio
+notturno anche per il 100%; cambiare il tetto fa ripartire gli avvisi del mese. API: `GET|PUT /models/budget`
+(`expectedVersion`, 409 `MODEL_BUDGET_VERSION_CONFLICT`, 422 `MODEL_BUDGET_INVALID` con `field`, audit nella stessa
+transazione), `GET /models/budget/versions`; il controllo preventivo dei rapporti dà costo massimo, residuo e i blocchi
+`BUDGET_*`. Interfaccia: `/impostazioni/modelli/spesa` (stato, barre del mese e del giorno con le soglie, speso,
+prenotato e residuo, cambio, versioni con motivo, modulo con i valori proposti D06 precompilati solo senza tetto e
+detti «proposti, non approvati», cambio senza valore proposto, conferma che dice aumento o riduzione); riga nel
+riepilogo di Impostazioni e in «Da guardare» della Home (dall'80% del mese o del giorno, o senza tetto con un modello
+assegnato); prenotato e addebitato nelle chiamate; tipo e gruppo nuovi nelle notifiche; demo in `/anteprima-stile`.
+Etichette in `lib/model-budget-labels.ts`.
+Prove: 2384 senza database (core 328, governor 88, contratti 156, integrations 275, API 127, worker 85, interfaccia 1325),
+1089 su PostgreSQL reale (database 360, integrations 138, API 438, worker 153). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

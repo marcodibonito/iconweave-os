@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { dateSchema, type ErrorResponse, idSchema, listQueryShape, requiredText } from './common.js';
+import type { ModelBudgetSummary } from './model-budget.js';
 
 // ---------------------------------------------------------------------------------------------------------------
 // Un modello per agente, scelto dal proprietario (scheda D03, 17/11/2026; puntata 26)
@@ -94,7 +95,13 @@ export const MODEL_OVERRIDE_STATUSES = ['active', 'expired', 'revoked', 'superse
 export type ModelOverrideStatus = (typeof MODEL_OVERRIDE_STATUSES)[number];
 
 /** Tipi d'audit del proprietario sui modelli (migrazione 0020); sono anche in `AUDIT_KINDS` (prova in modelli.test.ts). */
-export const MODEL_AUDIT_KINDS = ['model_catalog_changed', 'model_assignment_changed', 'model_override_created', 'model_override_revoked'] as const;
+export const MODEL_AUDIT_KINDS = [
+  'model_catalog_changed',
+  'model_assignment_changed',
+  'model_override_created',
+  'model_override_revoked',
+  'model_budget_changed',
+] as const;
 export type ModelAuditKind = (typeof MODEL_AUDIT_KINDS)[number];
 
 /** Giorni prima della scadenza da cui una forzatura ancora attiva si può rinnovare. */
@@ -423,6 +430,8 @@ export interface ModelSummaryResponse {
   deniedByDataClass: number;
   /** Agenti che possono avere un modello e non ne hanno uno. */
   agentsWithoutModel: number;
+  /** Tetto di spesa: configurato, percentuali del mese e del giorno, agenti con un modello (migrazione 0024). */
+  budget: ModelBudgetSummary;
 }
 
 export interface ModelAssignmentHistoryItem extends ModelAssignmentVersionResponse {
@@ -515,6 +524,16 @@ export interface ModelCallResponse {
   /** Stima dai prezzi del catalogo (quattro decimali), non la fattura del fornitore. */
   estimatedCost: string | null;
   currency: ModelPriceCurrencyValue | null;
+  /** Versione del tetto di spesa usata per la prenotazione (o letta al rifiuto per il tetto); null prima del tetto. */
+  budgetVersionId: string | null;
+  /** Costo massimo prenotato sul tetto, in euro (quattro decimali, al centesimo); null se la chiamata non è partita. */
+  reservedEur: string | null;
+  /**
+   * Costo a carico del tetto, in euro (quattro decimali): dai token al cambio della versione, l'intera prenotazione
+   * dopo un errore dall'esito incerto senza token, zero dopo un errore certo. Null finché la chiamata è in corso e per
+   * le chiamate precedenti al tetto.
+   */
+  costEur: string | null;
   startedAt: string;
   finishedAt: string | null;
   durationMs: number | null;

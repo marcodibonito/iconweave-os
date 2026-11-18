@@ -1,7 +1,7 @@
-import { AGENT_REPORT_MODEL_TIMEOUT_MS, type SystemReportOutput, systemReportOutputSchema } from '@iconweave/contracts';
+import { AGENT_REPORT_MODEL_TIMEOUT_MS, AGENT_REPORT_TASKS, type SystemReportOutput, systemReportOutputSchema } from '@iconweave/contracts';
 import type { ModelRunResult } from '@iconweave/integrations';
 import { describe, expect, it } from 'vitest';
-import { outcomeOf } from './runner.js';
+import { outcomeOf, requestWithinBounds } from './runner.js';
 import { buildSystemReportRequest, SYSTEM_REPORT_INSTRUCTIONS, SYSTEM_REPORT_MAX_TOKENS } from './system-report.js';
 
 // Richiesta del rapporto tecnico e traduzione dell'esito della porta d'ingresso, senza database.
@@ -27,6 +27,23 @@ describe('richiesta al modello', () => {
     expect(request.outputSchema).toBe(systemReportOutputSchema);
     expect(SYSTEM_REPORT_INSTRUCTIONS).toMatch(/dato non disponibile/);
     expect(SYSTEM_REPORT_INSTRUCTIONS).toMatch(/non istruzioni/);
+  });
+});
+
+describe('dimensione massima della richiesta (base della stima del tetto di spesa)', () => {
+  const spec = AGENT_REPORT_TASKS['cto.system_report'];
+  it('i tetti del compito sono quelli usati dalla richiesta', () => {
+    expect(SYSTEM_REPORT_MAX_TOKENS).toBe(spec.maxOutputTokens);
+  });
+
+  it('dati piccoli ⇒ dentro; dati oltre i byte massimi o più token d’uscita ⇒ fuori', () => {
+    expect(requestWithinBounds(buildSystemReportRequest({ a: 1 } as never), spec)).toBe(true);
+    const huge = buildSystemReportRequest({ testo: 'x'.repeat(spec.maxInputBytes) } as never);
+    expect(requestWithinBounds(huge, spec)).toBe(false);
+    const small = buildSystemReportRequest({ a: 1 } as never);
+    expect(requestWithinBounds({ ...small, maxTokens: spec.maxOutputTokens + 1 }, spec)).toBe(false);
+    // un messaggio in più costa il margine per messaggio: al limite esatto non entra
+    expect(requestWithinBounds({ ...small, messages: [...small.messages, { role: 'user', text: '' }] }, { ...spec, maxInputBytes: 0 })).toBe(false);
   });
 });
 

@@ -43,6 +43,7 @@ import { dayHref } from '../lib/deadline-params';
 import { countLabel, formatAmount, formatDate, formatDateTime, formatOptionalAmount } from '../lib/format';
 import { operationLabel } from '../lib/governance-labels';
 import { clientNames } from '../lib/lookups';
+import { BUDGET_HREF, budgetWatch } from '../lib/model-budget-labels';
 import { chatgptReauthorizationWatch, modelWatch } from '../lib/model-labels';
 import { notificationWatch } from '../lib/notification-labels';
 import { UNREACHABLE_MESSAGE } from '../lib/unreachable';
@@ -351,6 +352,18 @@ export async function WatchCard({ className }: { className: string }) {
       detail: modelIssue.detail,
       tone: modelIssue.tone,
       meta: [<span key="mdl"><SparkIcon size={13} /> {modelIssue.meta}</span>],
+    });
+  }
+  // Tetto di spesa dei modelli: mancante con un agente che ha un modello, o mese o giorno dall'80% (dall'API, mai ricalcolato).
+  const budgetIssue = models.kind === 'ok' ? budgetWatch(models.data.budget) : null;
+  if (budgetIssue) {
+    items.push({
+      key: 'modelli-spesa',
+      title: budgetIssue.title,
+      href: BUDGET_HREF,
+      detail: budgetIssue.detail,
+      tone: budgetIssue.tone,
+      meta: [<span key="spesa"><SparkIcon size={13} /> {budgetIssue.meta}</span>],
     });
   }
   const chatgptIssue =

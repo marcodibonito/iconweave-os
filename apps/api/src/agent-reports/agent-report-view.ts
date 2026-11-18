@@ -39,13 +39,15 @@ export interface PreflightFacts {
   agentExists: boolean;
   /** Decisione senza arresto: dice che cosa resterebbe da sistemare anche dopo la ripresa. */
   probe: ModelCallDecision;
-  candidates: readonly Pick<AgentReportPreflightCandidate, 'role' | 'status' | 'routeState'>[];
+  candidates: readonly (Pick<AgentReportPreflightCandidate, 'role' | 'status' | 'routeState'> &
+    Partial<Pick<AgentReportPreflightCandidate, 'budget'>>)[];
   pending: boolean;
 }
 
 /**
  * Perché un rapporto non partirebbe adesso, in ordine: arresto, agente, modello (dal rifiuto della decisione pura),
- * strada delle voci ammesse, rapporto già in corso. Vuoto ⇒ partirebbe.
+ * strada delle voci ammesse, rapporto già in corso, tetto di spesa. Vuoto ⇒ partirebbe. Il tetto blocca solo quando
+ * nessuna voce ammessa e utilizzabile vi entra: il codice è quello della prima (la porta proverebbe poi la riserva).
  */
 export function preflightBlockers(facts: PreflightFacts): AgentReportBlocker[] {
   const blockers: AgentReportBlocker[] = [];
@@ -60,6 +62,14 @@ export function preflightBlockers(facts: PreflightFacts): AgentReportBlocker[] {
     }
   }
   if (facts.pending) blockers.push('REPORT_PENDING');
+  if (facts.agentExists && facts.probe.allowed) {
+    const usableAdmitted = facts.candidates.filter((c) => c.status !== 'denied' && usable(c.routeState));
+    const budgets = usableAdmitted.map((c) => c.budget).filter((b) => b !== undefined && b !== null);
+    if (budgets.length > 0 && budgets.length === usableAdmitted.length && budgets.every((b) => !b.allowed)) {
+      const code = budgets[0]?.denyCode;
+      if (code) blockers.push(code);
+    }
+  }
   return blockers;
 }
 

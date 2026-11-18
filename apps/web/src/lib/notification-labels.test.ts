@@ -44,6 +44,7 @@ const notice = (fields: Partial<NotificationResponse> = {}): NotificationRespons
   lastErrorCode: null,
   requestedBy: null,
   digest: null,
+  budget: null,
   message: null,
   ...fields,
 });
@@ -90,6 +91,7 @@ describe('tipi, gruppi e filtri', () => {
       'uncertainEnabled',
       'failuresEnabled',
       'digestEnabled',
+      'modelBudgetEnabled',
     ]);
   });
 

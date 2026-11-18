@@ -10,6 +10,7 @@ import { notificationErrorText } from '../lib/governance-labels';
 import {
   type ConnectionStep,
   connectionSteps,
+  budgetLines,
   digestLines,
   groupingText,
   kindLabel,
@@ -247,6 +248,13 @@ function NoticeKind({ notice }: { notice: NotificationResponse }) {
       {notice.digest && (
         <ul className="ntf-digest" aria-label="Conteggi del riepilogo">
           {digestLines(notice.digest).map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+        </ul>
+      )}
+      {notice.budget && (
+        <ul className="ntf-digest" aria-label="Numeri della soglia di spesa">
+          {budgetLines(notice.budget).map((line) => (
             <li key={line}>{line}</li>
           ))}
         </ul>

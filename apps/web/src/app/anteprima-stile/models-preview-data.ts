@@ -1,7 +1,14 @@
 // Dati dimostrativi della scheda «Modelli» nell'anteprima dello stile (solo in sviluppo). Gli identificativi sono UUID
 // fissi e dichiaratamente finti (prefisso 00000000-0000-4000-8000-…): passano lo schema dei contratti usato dal modulo,
 // così la demo arriva al pannello delle violazioni come la pagina vera. Provato in models-preview-data.test.ts.
-import type { ModelCatalogEntryResponse, ModelConnectionResponse, ModelViolationResponse } from '@iconweave/contracts';
+import {
+  type ModelBudgetResponse,
+  type ModelBudgetVersionResponse,
+  type ModelCatalogEntryResponse,
+  type ModelConnectionResponse,
+  type ModelViolationResponse,
+  PROPOSED_MODEL_BUDGET_VALUES,
+} from '@iconweave/contracts';
 
 export const DEMO_OPUS_ID = '00000000-0000-4000-8000-00000000d001';
 export const DEMO_FABLE_ID = '00000000-0000-4000-8000-00000000d002';
@@ -127,4 +134,84 @@ export const DEMO_CONNECTION: ModelConnectionResponse = {
     { route: 'lmstudio', configured: 'no', endpoints: [], reauthorizationRequired: false, declaredAt: '2026-11-17T08:00:00.000Z' },
     { route: 'openai_chatgpt', configured: 'yes', endpoints: [], reauthorizationRequired: true, declaredAt: '2026-11-17T08:00:00.000Z' },
   ],
+};
+
+// ——— Tetto di spesa (demo) ———
+
+export const DEMO_BUDGET_V1_ID = '00000000-0000-4000-8000-00000000d00a';
+export const DEMO_BUDGET_V2_ID = '00000000-0000-4000-8000-00000000d00b';
+const DEMO_OWNER_ID = '00000000-0000-4000-8000-00000000d00c';
+
+export const DEMO_BUDGET_VERSIONS: ModelBudgetVersionResponse[] = [
+  {
+    id: DEMO_BUDGET_V2_ID,
+    version: 2,
+    monthlyLimitEur: '100.00',
+    dailyLimitEur: '8.00',
+    perCallLimitEur: '2.00',
+    usdEurRate: '0.920000',
+    alertThresholds: [50, 80],
+    reason: 'Ridotto il mese dopo la prima settimana di prova (demo)',
+    createdBy: DEMO_OWNER_ID,
+    createdAt: '2026-11-10T09:00:00.000Z',
+  },
+  {
+    id: DEMO_BUDGET_V1_ID,
+    version: 1,
+    monthlyLimitEur: '120.00',
+    dailyLimitEur: '8.00',
+    perCallLimitEur: '2.00',
+    usdEurRate: '0.930000',
+    alertThresholds: [50, 80],
+    reason: 'Primo tetto, valori della scheda D06 (demo)',
+    createdBy: DEMO_OWNER_ID,
+    createdAt: '2026-11-03T09:00:00.000Z',
+  },
+];
+
+/** Mese oltre l'80% (righe), giorno al tetto (quadretti): importi inventati, come li darebbe l'API. */
+export const DEMO_BUDGET: ModelBudgetResponse = {
+  current: DEMO_BUDGET_VERSIONS[0] ?? null,
+  version: 2,
+  proposed: PROPOSED_MODEL_BUDGET_VALUES,
+  timeZone: 'Europe/Rome',
+  now: '2026-11-18T13:00:00.000Z',
+  month: {
+    label: '2026-11',
+    start: '2026-10-31T23:00:00.000Z',
+    end: '2026-11-30T23:00:00.000Z',
+    spentEur: '82.4100',
+    reservedEur: '0.2900',
+    committedEur: '82.7000',
+    limitEur: '100.0000',
+    remainingEur: '17.3000',
+    percent: 82,
+    crossedThresholds: [50, 80],
+    blocked: false,
+  },
+  day: {
+    label: '2026-11-18',
+    start: '2026-11-17T23:00:00.000Z',
+    end: '2026-11-18T23:00:00.000Z',
+    spentEur: '7.7100',
+    reservedEur: '0.2900',
+    committedEur: '8.0000',
+    limitEur: '8.0000',
+    remainingEur: '0.0000',
+    percent: 100,
+    crossedThresholds: [50, 80, 100],
+    blocked: true,
+  },
+  openReservations: { count: 1, reservedEur: '0.2900', oldestStartedAt: '2026-11-18T12:58:00.000Z' },
+  agentsWithModel: 2,
+};
+
+/** Lo stesso stato senza tetto: il modulo parte dai valori proposti. */
+export const DEMO_BUDGET_UNSET: ModelBudgetResponse = {
+  ...DEMO_BUDGET,
+  current: null,
+  version: 0,
+  month: { ...DEMO_BUDGET.month, spentEur: '0.0000', reservedEur: '0.0000', committedEur: '0.0000', limitEur: null, remainingEur: null, percent: null, crossedThresholds: [], blocked: false },
+  day: { ...DEMO_BUDGET.day, spentEur: '0.0000', reservedEur: '0.0000', committedEur: '0.0000', limitEur: null, remainingEur: null, percent: null, crossedThresholds: [], blocked: false },
+  openReservations: { count: 0, reservedEur: '0.0000', oldestStartedAt: null },
 };

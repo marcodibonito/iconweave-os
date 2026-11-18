@@ -50,10 +50,11 @@ import { DataTable, FilterLinks, Pill } from './ui';
 
 // ——— Navigazione ———
 
-export type ModelsPart = 'agenti' | 'forzature' | 'catalogo' | 'chiamate';
+export type ModelsPart = 'agenti' | 'spesa' | 'forzature' | 'catalogo' | 'chiamate';
 
 export const MODELS_PARTS: ReadonlyArray<{ key: ModelsPart; href: string; label: string }> = [
   { key: 'agenti', href: '/impostazioni/modelli', label: 'Agenti' },
+  { key: 'spesa', href: '/impostazioni/modelli/spesa', label: 'Spesa' },
   { key: 'forzature', href: '/impostazioni/modelli/forzature', label: 'Forzature' },
   { key: 'catalogo', href: '/impostazioni/modelli/catalogo', label: 'Catalogo' },
   { key: 'chiamate', href: '/impostazioni/modelli/chiamate', label: 'Registro delle chiamate' },
@@ -69,7 +70,8 @@ export function ModelsIntro() {
     <p className="gov-uncertain model-intro">
       <strong>Che cosa fa questa pagina.</strong> Scegli il modello di ogni agente dal catalogo e vedi, compito per compito, se la
       classe dei dati fissata dal codice lo ammette. Oggi nessun agente chiama ancora un modello: le scelte si preparano e i
-      controlli si vedono, il registro delle chiamate resta vuoto.
+      controlli si vedono, il registro delle chiamate resta vuoto. Nessuna chiamata parte senza il{' '}
+      <Link href="/impostazioni/modelli/spesa">tetto di spesa</Link> deciso da te.
     </p>
   );
 }

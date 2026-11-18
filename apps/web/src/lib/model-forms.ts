@@ -22,11 +22,14 @@ import {
   modelOverrideRenewSchema,
   type ModelOverrideRevokeRequest,
   modelOverrideRevokeSchema,
+  type ModelBudgetUpdateInput,
+  modelBudgetUpdateSchema,
   type ModelViolationRef,
   type ModelViolationResponse,
 } from '@iconweave/contracts';
-import { checked, type FormSpec, text } from './crm-forms';
-import type { FormState } from './form-state';
+import { checked, type ContractSchema, type FormSpec, text } from './crm-forms';
+import { normalizeAmountInput } from './format';
+import type { FormState, SchemaIssue } from './form-state';
 import type { FilterSpec } from './list-params';
 
 // ——— Letture comuni ———
@@ -280,7 +283,54 @@ export const modelOverrideRenewSpec: FormSpec<ModelOverrideRenewRequest> = {
   read: (form) => ({ reason: text(form, 'reason') }),
 };
 
+// ——— Tetto di spesa ———
+
+export const BUDGET_FIELDS = ['monthlyLimitEur', 'dailyLimitEur', 'perCallLimitEur', 'usdEurRate', 'alertThresholds', 'reason'] as const;
+
+/**
+ * Soglie scritte come «50, 80» (virgole, punti e virgola o spazi; il simbolo % è ammesso) ⇒ numeri. Una voce che non è
+ * un intero diventa NaN, che lo schema respinge sul campo `alertThresholds`; vuoto ⇒ nessuna soglia d'avviso.
+ */
+export function thresholdsInput(value: string): number[] {
+  const parts = value.split(/[\s,;]+/).map((part) => part.replace(/%$/, '')).filter((part) => part !== '');
+  return parts.map((part) => (/^\d{1,3}$/.test(part) ? Number(part) : Number.NaN));
+}
+
+/** Soglie per il campo del modulo: «50, 80». */
+export const thresholdsValue = (thresholds: readonly number[]): string => thresholds.join(', ');
+
+/** Schema dei contratti con gli errori delle singole soglie (`alertThresholds.1`) riportati sul campo unico. */
+const budgetSchema: ContractSchema = {
+  safeParse(value: unknown) {
+    const result = modelBudgetUpdateSchema.safeParse(value);
+    if (result.success) return { success: true };
+    const issues: SchemaIssue[] = result.error.issues.map((issue) =>
+      issue.path[0] === 'alertThresholds' ? { ...issue, path: ['alertThresholds'] } : issue,
+    );
+    return { success: false, error: { issues } };
+  },
+};
+
+/**
+ * Nuova versione del tetto: importi in formato italiano o con il punto, cambio con la virgola o con il punto, soglie
+ * come elenco. Coerenza tra i valori (giornaliero entro il mensile…) la controlla l'API (422 accanto al campo).
+ */
+export const modelBudgetSpec: FormSpec<ModelBudgetUpdateInput> = {
+  fields: BUDGET_FIELDS,
+  schema: budgetSchema,
+  read: (form) => ({
+    expectedVersion: version(form),
+    monthlyLimitEur: normalizeAmountInput(text(form, 'monthlyLimitEur')),
+    dailyLimitEur: normalizeAmountInput(text(form, 'dailyLimitEur')),
+    perCallLimitEur: normalizeAmountInput(text(form, 'perCallLimitEur')),
+    usdEurRate: priceInput(text(form, 'usdEurRate')),
+    alertThresholds: thresholdsInput(text(form, 'alertThresholds')),
+    reason: text(form, 'reason'),
+  }),
+};
+
 export const MODEL_FORM_SPECS = {
+  modelBudget: modelBudgetSpec,
   modelAssignment: modelAssignmentSpec,
   modelCatalogCreate: modelCatalogCreateSpec,
   modelCatalogUpdate: modelCatalogUpdateSpec,
@@ -313,6 +363,14 @@ export const CATALOG_OUTCOMES = {
   'voce-in-conflitto': {
     tone: 'error',
     text: "La voce era stata cambiata da un'altra parte dopo che avevi aperto la pagina: niente è stato salvato. La scheda mostra ora i dati veri: ripeti la modifica se serve ancora.",
+  },
+} as const satisfies Outcomes;
+
+export const BUDGET_OUTCOMES = {
+  'tetto-salvato': { tone: 'success', text: "Tetto di spesa salvato: è una versione nuova, nell'audit con il tuo motivo. Le chiamate già partite restano sulla loro prenotazione." },
+  'tetto-in-conflitto': {
+    tone: 'error',
+    text: 'Il tetto era stato cambiato da un’altra parte dopo che avevi aperto la pagina: niente è stato salvato. La pagina mostra ora la versione in vigore.',
   },
 } as const satisfies Outcomes;
 

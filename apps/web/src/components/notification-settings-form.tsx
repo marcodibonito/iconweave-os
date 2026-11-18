@@ -14,6 +14,7 @@ export function NotificationSettingsForm({ settings, action }: { settings: Notif
     uncertainEnabled: settings.uncertainEnabled,
     failuresEnabled: settings.failuresEnabled,
     digestEnabled: settings.digestEnabled,
+    modelBudgetEnabled: settings.modelBudgetEnabled,
   };
   const labelOf = (field: string) => NOTIFICATION_GROUP_VALUES.map((group) => NOTIFICATION_GROUP[group]).find((group) => group.field === field)?.label ?? field;
   return (

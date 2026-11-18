@@ -1,5 +1,11 @@
-import { AGENT_REPORT_TASKS, type AgentReportJob, type AgentReportOutput, type AgentReportTaskSpec } from '@iconweave/contracts';
-import { findModelTask, type JsonObject } from '@iconweave/core';
+import {
+  AGENT_REPORT_MESSAGE_COUNT,
+  AGENT_REPORT_TASKS,
+  type AgentReportJob,
+  type AgentReportOutput,
+  type AgentReportTaskSpec,
+} from '@iconweave/contracts';
+import { findModelTask, type JsonObject, maxInputTokens } from '@iconweave/core';
 import {
   type AgentReportOutcome,
   type AgentReportRow,
@@ -11,7 +17,7 @@ import {
   finishAgentReport,
   loadAgentReport,
 } from '@iconweave/database';
-import type { ModelGateway, ModelRunResult } from '@iconweave/integrations';
+import { type ModelGateway, modelRequestInputBytes, type ModelRequest, type ModelRunResult } from '@iconweave/integrations';
 import type { QueueLogger } from '../fic/queue.js';
 import { WORKER_REPORT_TASKS } from './tasks.js';
 
@@ -21,6 +27,7 @@ import { WORKER_REPORT_TASKS } from './tasks.js';
 // 1. chiude i rapporti dell'azienda rimasti a metà (lease scaduto ⇒ `failed LEASE_EXPIRED`, mai una nuova chiamata);
 // 2. se il rapporto non è `queued` (già preso da un'altra consegna, finito, di un'altra azienda) non fa nulla;
 // 3. legge i dati del compito (transazione di sola lettura) e li ricontrolla con lo schema chiuso del compito;
+//    e controlla che la richiesta non superi la dimensione massima del compito (stima del tetto di spesa: `INPUT_TOO_LARGE`);
 // 4. presa in carico: `queued → running` con dati, impronta e lease nella stessa transazione, poi chiusa;
 // 5. chiama `ModelGateway.run` (agente del compito) SENZA transazioni aperte; nessun nuovo tentativo dopo;
 // 6. ricontrolla la risposta con lo schema e salva l'esito con un compare-and-set su `running`.
@@ -80,6 +87,9 @@ export class AgentReportRunner {
       if (error instanceof Error && error.name === 'ZodError') return this.failQueued(report, 'INPUT_INVALID');
       throw error;
     }
+    // Richiesta più grande di quella su cui la verifica preliminare stima il costo massimo: non parte.
+    const request = spec.buildRequest(facts);
+    if (!requestWithinBounds(request, AGENT_REPORT_TASKS[taskKey])) return this.failQueued(report, 'INPUT_TOO_LARGE');
 
     const claimed = await claimAgentReport(this.db, {
       organizationId,
@@ -99,7 +109,7 @@ export class AgentReportRunner {
         organizationId,
         agentKey: task.agentKey,
         taskKey,
-        request: spec.buildRequest(facts),
+        request,
       });
       outcome = outcomeOf(result, AGENT_REPORT_TASKS[taskKey].outputSchema);
     } catch {
@@ -129,6 +139,20 @@ export class AgentReportRunner {
     this.logger.warn(`Rapporto ${report.id}: failed (${outcomeCode}) senza chiamare il modello`);
     return row;
   }
+}
+
+/**
+ * Vero se la richiesta resta entro i limiti del compito: token d'ingresso stimati (byte UTF-8 più il margine per
+ * messaggio) non oltre quelli della richiesta massima (`maxInputBytes`, un messaggio) e token d'uscita non oltre
+ * `maxOutputTokens`. Sono i limiti con cui la verifica preliminare calcola il costo massimo.
+ */
+export function requestWithinBounds(
+  request: ModelRequest<unknown>,
+  spec: Pick<AgentReportTaskSpec, 'maxInputBytes' | 'maxOutputTokens'>,
+): boolean {
+  const tokens = maxInputTokens({ inputBytes: modelRequestInputBytes(request), messageCount: request.messages.length });
+  const bound = maxInputTokens({ inputBytes: spec.maxInputBytes, messageCount: AGENT_REPORT_MESSAGE_COUNT });
+  return tokens <= bound && request.maxTokens <= spec.maxOutputTokens;
 }
 
 /**

@@ -169,6 +169,13 @@
       "when": 1794994582470,
       "tag": "0023_rapporti_agenti",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1795007282553,
+      "tag": "0024_tetto_di_spesa",
+      "breakpoints": true
     }
   ]
 }

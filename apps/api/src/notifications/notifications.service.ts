@@ -34,6 +34,7 @@ import {
   and,
   count,
   desc,
+  budgetNoticeFromRow,
   digestFromRow,
   eq,
   inArray,
@@ -116,6 +117,7 @@ function toSettings(loaded: Awaited<ReturnType<typeof loadNotificationSettings>>
     uncertainEnabled: settings.enabled.uncertain,
     failuresEnabled: settings.enabled.failures,
     digestEnabled: settings.enabled.digest,
+    modelBudgetEnabled: settings.enabled.model_budget,
     quietStart: formatClockTime(settings.quietStartMinute),
     quietEnd: formatClockTime(settings.quietEndMinute),
     digestAt: formatClockTime(settings.digestMinute),
@@ -188,8 +190,15 @@ export class NotificationsService {
    * li supera il worker al giro successivo (non partono).
    */
   async updateSettings(owner: OwnerContext, body: NotificationSettingsUpdate): Promise<NotificationSettingsResponse> {
+    // `modelBudgetEnabled` assente ⇒ resta il valore salvato (letto sotto il lock della riga, nella transazione).
     const next: NotificationSettings = {
-      enabled: { approvals: body.approvalsEnabled, uncertain: body.uncertainEnabled, failures: body.failuresEnabled, digest: body.digestEnabled },
+      enabled: {
+        approvals: body.approvalsEnabled,
+        uncertain: body.uncertainEnabled,
+        failures: body.failuresEnabled,
+        digest: body.digestEnabled,
+        model_budget: body.modelBudgetEnabled ?? true,
+      },
       quietStartMinute: parseClockTime(body.quietStart) as number,
       quietEndMinute: parseClockTime(body.quietEnd) as number,
       digestMinute: parseClockTime(body.digestAt) as number,
@@ -205,6 +214,9 @@ export class NotificationsService {
     await this.db.transaction(async (tx) => {
       const [current] = await tx.select().from(notificationSettings).where(eq(notificationSettings.organizationId, organizationId)).for('update');
       const version = current?.version ?? 0;
+      if (body.modelBudgetEnabled === undefined && current) {
+        next.enabled = { ...next.enabled, model_budget: current.modelBudgetEnabled };
+      }
       if (version !== body.expectedVersion) {
         throw new DomainError(
           'NOTIFICATION_SETTINGS_VERSION_CONFLICT',
@@ -217,6 +229,7 @@ export class NotificationsService {
         uncertainEnabled: next.enabled.uncertain,
         failuresEnabled: next.enabled.failures,
         digestEnabled: next.enabled.digest,
+        modelBudgetEnabled: next.enabled.model_budget,
         quietStartMinute: next.quietStartMinute,
         quietEndMinute: next.quietEndMinute,
         digestMinute: next.digestMinute,
@@ -282,6 +295,10 @@ export class NotificationsService {
         lastErrorCode: row.lastErrorCode,
         requestedBy: row.requestedBy,
         digest: digestFromRow(row),
+        budget: (() => {
+          const budget = budgetNoticeFromRow(row);
+          return budget && row.subjectId ? { ...budget, budgetVersionId: row.subjectId } : null;
+        })(),
         message: message ? toMessage(message, countOf.get(message.id) ?? 0) : null,
       };
     });

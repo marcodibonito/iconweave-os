@@ -1,4 +1,5 @@
 import {
+  AGENT_REPORT_TASKS,
   AGENT_REPORT_MODEL_TIMEOUT_MS,
   SYSTEM_REPORT_AREAS,
   SYSTEM_REPORT_LIMITS,
@@ -14,7 +15,7 @@ import type { ModelRequest } from '@iconweave/integrations';
 // solo da leggere: nessun codice lo interpreta né decide qualcosa in base a esso (regola 1).
 
 /** Tetto dei token della risposta: il rapporto più lungo ammesso dallo schema sta largamente sotto. */
-export const SYSTEM_REPORT_MAX_TOKENS = 4096;
+export const SYSTEM_REPORT_MAX_TOKENS = AGENT_REPORT_TASKS['cto.system_report'].maxOutputTokens;
 
 export const SYSTEM_REPORT_INSTRUCTIONS = [
   'Sei il CTO di Iconweave OS, il sistema operativo aziendale ad agenti di una piccola software house.',

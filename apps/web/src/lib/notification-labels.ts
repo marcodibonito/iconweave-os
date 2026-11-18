@@ -16,6 +16,7 @@ import { NOTIFICATION_KIND_VALUES, NOTIFICATION_STATUSES } from '@iconweave/cont
 import type { Label } from './crm-labels';
 import { countLabel, formatDateTime } from './format';
 import { notificationErrorText, ruleText } from './governance-labels';
+import { eurText } from './model-budget-labels';
 
 // ——— Tipi e gruppi ———
 
@@ -30,13 +31,17 @@ export const NOTIFICATION_KIND: Record<NotificationKindValue, string> = {
   emergency_stop_released: 'Arresto di emergenza tolto',
   digest: 'Riepilogo del mattino',
   test: 'Notifica di prova',
+  model_budget_threshold: 'Soglia della spesa dei modelli',
 };
 
 /** Parola di un tipo; un tipo che l'interfaccia non conosce si mostra così com'è. */
 export const kindLabel = (kind: string): string => NOTIFICATION_KIND[kind as NotificationKindValue] ?? kind;
 
 /** I quattro interruttori delle preferenze, nell'ordine in cui si mostrano, con il campo del modulo. */
-export const NOTIFICATION_GROUP: Record<NotificationGroupValue, { field: 'approvalsEnabled' | 'uncertainEnabled' | 'failuresEnabled' | 'digestEnabled'; label: string; text: string }> = {
+export const NOTIFICATION_GROUP: Record<
+  NotificationGroupValue,
+  { field: 'approvalsEnabled' | 'uncertainEnabled' | 'failuresEnabled' | 'digestEnabled' | 'modelBudgetEnabled'; label: string; text: string }
+> = {
   approvals: {
     field: 'approvalsEnabled',
     label: 'Richieste di consenso',
@@ -56,6 +61,11 @@ export const NOTIFICATION_GROUP: Record<NotificationGroupValue, { field: 'approv
     field: 'digestEnabled',
     label: 'Riepilogo del mattino',
     text: 'Una volta al giorno, all’ora scelta: quante scadenze oggi e quante scadute, consensi in attesa, azioni da chiarire e il numero dei segnali del cruscotto. Solo numeri.',
+  },
+  model_budget: {
+    field: 'modelBudgetEnabled',
+    label: 'Spesa dei modelli',
+    text: 'Quando la spesa del mese (chiamate chiuse più prenotazioni aperte) supera una soglia del tetto e quando lo raggiunge: una volta per soglia, solo importi e percentuale. Rispetta il silenzio notturno.',
   },
 };
 
@@ -184,6 +194,15 @@ export function digestLines(digest: NonNullable<NotificationResponse['digest']>)
   ];
 }
 
+/** I numeri inviati con l'avviso di soglia della spesa dei modelli (come nel messaggio, nessun calcolo). */
+export function budgetLines(budget: NonNullable<NotificationResponse['budget']>): string[] {
+  return [
+    `Mese: ${budget.month}`,
+    budget.threshold >= 100 ? 'Soglia: tetto raggiunto (100%)' : `Soglia superata: ${budget.threshold}%`,
+    `Impegnato: ${eurText(budget.committedEur)} su ${eurText(budget.limitEur)}`,
+  ];
+}
+
 /** Pagine a cui portano i messaggi, in parole. */
 const LINK_PAGE: Record<string, string> = {
   '/approvazioni': 'Approvazioni',
@@ -194,6 +213,7 @@ const LINK_PAGE: Record<string, string> = {
   '/impostazioni': 'Impostazioni',
   '/scadenze': 'Scadenze',
   '/amministrazione': 'Cruscotto',
+  '/impostazioni/modelli/spesa': 'Modelli · Spesa',
 };
 
 /** Rimando interno alla pagina dell'avviso: solo percorsi relativi della dashboard, mai indirizzi esterni. */

@@ -4,6 +4,7 @@ import { CALENDAR_OUTCOME_CODES, CALENDAR_WARNING_CODES } from './calendar.js';
 import { LEDGER_STATUSES } from './governance.js';
 import { IMPORT_OUTCOME_CODES, IMPORT_WARNING_CODES } from './imports.js';
 import { MAIL_OUTCOME_CODES, MAIL_WARNING_CODES } from './mail.js';
+import { MODEL_BUDGET_DENY_CODE_VALUES, type ModelBudgetDenyCode } from './model-budget.js';
 import {
   MODEL_CALL_STATUSES,
   MODEL_DENY_CODE_VALUES,
@@ -101,6 +102,9 @@ export const AGENT_REPORT_OUTCOME_CODES = [
   'QUEUE_EXPIRED',
   /** I dati letti non rispettano lo schema chiuso: nulla parte verso il modello. */
   'INPUT_INVALID',
+  /** La richiesta supera la dimensione massima del compito (`maxInputBytes`): il costo non sarebbe più limitato. */
+  'INPUT_TOO_LARGE',
+  ...MODEL_BUDGET_DENY_CODE_VALUES,
 ] as const;
 export type AgentReportOutcomeCode = (typeof AGENT_REPORT_OUTCOME_CODES)[number];
 
@@ -196,6 +200,7 @@ export type SystemReportCode =
   | (typeof SYSTEM_REPORT_PROVIDER_CODES)[number]
   | (typeof SYSTEM_REPORT_GOVERNOR_RULE_CODES)[number]
   | (typeof MODEL_DENY_CODE_VALUES)[number]
+  | (typeof MODEL_BUDGET_DENY_CODE_VALUES)[number]
   | 'PROVIDER_NOT_CONFIGURED'
   | (typeof SYSTEM_REPORT_MODEL_ERROR_CODES)[number]
   /** Codice presente ma fuori dall'elenco. */
@@ -212,6 +217,7 @@ export const SYSTEM_REPORT_CODES: readonly SystemReportCode[] = [
     ...SYSTEM_REPORT_PROVIDER_CODES,
     ...SYSTEM_REPORT_GOVERNOR_RULE_CODES,
     ...MODEL_DENY_CODE_VALUES,
+    ...MODEL_BUDGET_DENY_CODE_VALUES,
     'PROVIDER_NOT_CONFIGURED',
     ...SYSTEM_REPORT_MODEL_ERROR_CODES,
     'OTHER',
@@ -525,7 +531,9 @@ export interface AgentReportResponse extends AgentReportListItem {
  * - `AGENT_MISSING`: l'agente del compito non è registrato nell'azienda;
  * - `ROUTE_NOT_CONFIGURED`: nessuna voce ammessa ha la strada (o l'endpoint) configurata nel worker;
  * - `ROUTE_REAUTHORIZATION_REQUIRED`: la strada della voce ammessa va riautorizzata (ChatGPT con l'abbonamento);
- * - `REPORT_PENDING`: un rapporto dello stesso compito è già in coda o in corso.
+ * - `REPORT_PENDING`: un rapporto dello stesso compito è già in coda o in corso;
+ * - i rifiuti del tetto di spesa (`MODEL_BUDGET_DENY_CODE_VALUES`), solo quando nessuna voce pronta entra nel tetto
+ *   (con la regola pura `decideBudget` sulla stima massima del compito e l'impegnato di adesso).
  */
 export const AGENT_REPORT_BLOCKERS = [
   ...MODEL_DENY_CODE_VALUES,
@@ -533,6 +541,7 @@ export const AGENT_REPORT_BLOCKERS = [
   'ROUTE_NOT_CONFIGURED',
   'ROUTE_REAUTHORIZATION_REQUIRED',
   'REPORT_PENDING',
+  ...MODEL_BUDGET_DENY_CODE_VALUES,
 ] as const;
 export type AgentReportBlocker = (typeof AGENT_REPORT_BLOCKERS)[number];
 
@@ -562,6 +571,12 @@ export interface AgentReportPreflightCandidate {
   denyCode: ModelCandidateRejection | null;
   connection: ModelEntryConnection;
   routeState: AgentReportRouteState;
+  /**
+   * Tetto di spesa per questa voce: costo massimo del compito in euro (prenotazione, al centesimo; null se non si
+   * calcola) e la decisione pura con l'impegnato di adesso (`allowed`, oppure il codice `BUDGET_*`). Null se la voce non
+   * si legge.
+   */
+  budget: { maxCostEur: string | null; allowed: boolean; denyCode: ModelBudgetDenyCode | null } | null;
 }
 
 export interface AgentReportPreflightResponse {
@@ -582,7 +597,19 @@ export interface AgentReportPreflightResponse {
   pending: { id: string; status: 'queued' | 'running'; requestedAt: string } | null;
   /** Gruppi di dati che verranno inviati (le chiavi dello schema del compito; i dati non si leggono qui). */
   dataGroups: AgentReportDataGroup[];
-  /** Vuoto ⇒ il rapporto partirebbe. In ordine: arresto, agente e modello, strada, rapporto in corso. */
+  /**
+   * Tetto di spesa adesso: configurato o no, costo massimo della voce che verrebbe usata (o della principale), quanto
+   * resta nel mese e nel giorno (euro, quattro decimali; null senza tetto). La stima massima usa `maxInputBytes` e
+   * `maxOutputTokens` del compito: il worker non manda richieste più grandi.
+   */
+  budget: {
+    configured: boolean;
+    maxCostEur: string | null;
+    monthRemainingEur: string | null;
+    dayRemainingEur: string | null;
+    perCallLimitEur: string | null;
+  };
+  /** Vuoto ⇒ il rapporto partirebbe. In ordine: arresto, agente e modello, strada, rapporto in corso, tetto di spesa. */
   blockers: AgentReportBlocker[];
   canStart: boolean;
 }

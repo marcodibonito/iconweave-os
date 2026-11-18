@@ -78,6 +78,7 @@ import { CLOCK, type Clock } from '../auth/clock.js';
 import { DomainError, invalidReference, notFound } from '../common/domain-error.js';
 import { type Executor, iso, isoOrNull, isUuid, type Transaction } from '../common/persistence.js';
 import { DatabaseService } from '../database/database.service.js';
+import { ModelBudgetService } from './model-budget.service.js';
 import {
   capabilitiesIn,
   capabilitiesOut,
@@ -220,6 +221,7 @@ export class ModelsService {
   constructor(
     @Inject(DatabaseService) private readonly database: DatabaseService,
     @Inject(CLOCK) private readonly clock: Clock,
+    @Inject(ModelBudgetService) private readonly budgetService: ModelBudgetService,
   ) {}
 
   private get db() {
@@ -601,7 +603,8 @@ export class ModelsService {
   async summary(owner: OwnerContext): Promise<ModelSummaryResponse> {
     const facts = await this.organizationFacts(owner.organizationId);
     const items = facts.agents.map((agent) => this.agentState(facts, agent));
-    return { emergencyStopActive: facts.emergencyStopActive, ...this.counts(facts, items) };
+    const budget = await this.budgetService.summary(owner);
+    return { emergencyStopActive: facts.emergencyStopActive, ...this.counts(facts, items), budget };
   }
 
   private async findAgent(db: Executor, organizationId: string, agentKey: string, lock = false) {
@@ -1102,6 +1105,9 @@ export class ModelsService {
             },
       estimatedCost: row.estimatedCost,
       currency: row.currency as ModelPriceCurrencyValue | null,
+      budgetVersionId: row.budgetVersionId,
+      reservedEur: row.reservedEur,
+      costEur: row.costEur,
       startedAt: iso(row.startedAt),
       finishedAt: isoOrNull(row.finishedAt),
       durationMs: row.durationMs,

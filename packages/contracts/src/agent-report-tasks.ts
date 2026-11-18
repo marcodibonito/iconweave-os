@@ -19,14 +19,40 @@ export interface AgentReportTaskSpec<Output extends AgentReportOutput = AgentRep
   factsSchema: z.ZodType<Record<string, unknown>>;
   outputSchema: z.ZodType<Output>;
   dataGroups: readonly string[];
+  /**
+   * Byte UTF-8 massimi della richiesta (istruzioni, dati e schema della risposta): il worker non manda richieste più
+   * grandi (`INPUT_TOO_LARGE`), così la stima massima del costo nella verifica preliminare vale davvero.
+   */
+  maxInputBytes: number;
+  /** Token d'uscita massimi chiesti al modello (`maxTokens`). */
+  maxOutputTokens: number;
 }
+
+/** Dimensione massima della richiesta di un rapporto: 64 KiB, molto sopra i dati di oggi (soli numeri e codici). */
+export const AGENT_REPORT_MAX_INPUT_BYTES = 65_536;
+/** Messaggi di una richiesta di rapporto: uno, con i dati (base della stima massima dei token d'ingresso). */
+export const AGENT_REPORT_MESSAGE_COUNT = 1;
+/** Token d'uscita di un rapporto. */
+export const AGENT_REPORT_MAX_OUTPUT_TOKENS = 4096;
 
 export const AGENT_REPORT_TASKS: {
   readonly 'cto.system_report': AgentReportTaskSpec<SystemReportOutput>;
   readonly 'ceo.briefing': AgentReportTaskSpec<BriefingReportOutput>;
 } = {
-  'cto.system_report': { factsSchema: systemReportFactsSchema, outputSchema: systemReportOutputSchema, dataGroups: SYSTEM_REPORT_DATA_GROUPS },
-  'ceo.briefing': { factsSchema: briefingFactsSchema, outputSchema: briefingReportSchema, dataGroups: BRIEFING_DATA_GROUPS },
+  'cto.system_report': {
+    factsSchema: systemReportFactsSchema,
+    outputSchema: systemReportOutputSchema,
+    dataGroups: SYSTEM_REPORT_DATA_GROUPS,
+    maxInputBytes: AGENT_REPORT_MAX_INPUT_BYTES,
+    maxOutputTokens: AGENT_REPORT_MAX_OUTPUT_TOKENS,
+  },
+  'ceo.briefing': {
+    factsSchema: briefingFactsSchema,
+    outputSchema: briefingReportSchema,
+    dataGroups: BRIEFING_DATA_GROUPS,
+    maxInputBytes: AGENT_REPORT_MAX_INPUT_BYTES,
+    maxOutputTokens: AGENT_REPORT_MAX_OUTPUT_TOKENS,
+  },
 };
 
 export function agentReportTask(taskKey: AgentReportTaskKey): AgentReportTaskSpec {

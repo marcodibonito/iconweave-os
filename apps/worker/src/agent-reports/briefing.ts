@@ -1,4 +1,5 @@
 import {
+  AGENT_REPORT_TASKS,
   AGENT_REPORT_MODEL_TIMEOUT_MS,
   BRIEFING_AREAS,
   BRIEFING_LIMITS,
@@ -15,7 +16,7 @@ import type { ModelRequest } from '@iconweave/integrations';
 // (regola 1). Non va mai in Telegram né in altre notifiche.
 
 /** Tetto dei token della risposta: il briefing più lungo ammesso dallo schema sta largamente sotto. */
-export const BRIEFING_MAX_TOKENS = 4096;
+export const BRIEFING_MAX_TOKENS = AGENT_REPORT_TASKS['ceo.briefing'].maxOutputTokens;
 
 export const BRIEFING_INSTRUCTIONS = [
   'Sei il CEO di Iconweave OS, il sistema operativo aziendale ad agenti di una piccola software house italiana.',

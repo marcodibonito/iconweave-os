@@ -1,8 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { NOTIFICATION_OPERATION, NOTIFIER_AGENT_KEY, TELEGRAM_CHAT_RESOURCE } from '@iconweave/contracts';
 import {
+  type BudgetFacts,
+  crossedThresholds,
   deliverableNotices,
   digestDueDate,
+  formatEurAmount,
   kindDisabled,
   type DigestCounts,
   messageContent,
@@ -19,15 +22,19 @@ import {
 } from '@iconweave/core';
 import {
   and,
+  budgetLimitsFromRow,
+  budgetNoticeFromRow,
   type Database,
   declareNotificationChannel,
   digestFromRow,
   eq,
   inArray,
+  latestModelBudget,
   loadFinanceDashboard,
   loadNotificationChannel,
   loadNotificationSettings,
   type NotificationRow,
+  readModelBudgetUsage,
   schema,
   sql,
 } from '@iconweave/database';
@@ -197,6 +204,10 @@ export class Notifier {
                 digestApprovals: draft.digest?.approvalsPending ?? null,
                 digestUncertain: draft.digest?.uncertainActions ?? null,
                 digestSignals: draft.digest?.signals ?? null,
+                budgetMonth: draft.budget?.month ?? null,
+                budgetThreshold: draft.budget?.threshold ?? null,
+                budgetCommittedEur: draft.budget?.committedEur ?? null,
+                budgetLimitEur: draft.budget?.limitEur ?? null,
               })),
             )
             .onConflictDoNothing()
@@ -318,6 +329,7 @@ export class Notifier {
       }
     }
     return {
+      budget: await this.budgetFacts(tx, organizationId, now),
       pendingApprovalIds: approvals.map((row) => row.id),
       uncertainActions: actionable.map((row) => ({
         ledgerId: row.id,
@@ -330,6 +342,27 @@ export class Notifier {
         at: new Date(row.createdAt),
       })),
       digest,
+    };
+  }
+
+  /**
+   * Spesa dei modelli nel mese di Roma rispetto al tetto in vigore: impegnato (costo delle chiamate chiuse più le
+   * prenotazioni aperte, la stessa somma della prenotazione) e soglie raggiunte, solo numeri. Senza tetto ⇒ nessun avviso
+   * (lo dice la Home). Solo le soglie del mese: il giorno riparte ogni giorno e non avvisa.
+   */
+  private async budgetFacts(tx: Transaction, organizationId: string, now: Date): Promise<BudgetFacts | null> {
+    const row = await latestModelBudget(tx, organizationId);
+    if (!row) return null;
+    const limits = budgetLimitsFromRow(row);
+    const usage = await readModelBudgetUsage(tx, { organizationId, now });
+    const crossed = crossedThresholds(usage.month.committed, limits.monthlyEur, limits.alertThresholds);
+    if (crossed.length === 0) return null;
+    return {
+      versionId: limits.versionId,
+      month: usage.month.label,
+      committedEur: formatEurAmount(usage.month.committed),
+      limitEur: row.monthlyLimitEur,
+      crossed,
     };
   }
 
@@ -361,7 +394,14 @@ export class Notifier {
       return null;
     }
     const text = notificationText(
-      messageContent(grouped.map((row) => ({ kind: row.kind as NotificationKind, subjectId: row.subjectId, digest: digestFromRow(row) }))),
+      messageContent(
+        grouped.map((row) => ({
+          kind: row.kind as NotificationKind,
+          subjectId: row.subjectId,
+          digest: digestFromRow(row),
+          budget: budgetNoticeFromRow(row),
+        })),
+      ),
       message.linkBase,
     );
     let result: GatewayResult;
