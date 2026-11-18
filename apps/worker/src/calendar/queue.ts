@@ -7,10 +7,11 @@ import {
   calendarSyncJobSchema,
 } from '@iconweave/contracts';
 import { type CalendarSyncTrigger, type Database, enqueueCalendarSyncRun, schema, sql } from '@iconweave/database';
-import { fromDrizzle, type PgBoss } from 'pg-boss';
+import { fromDrizzle, type Job, type PgBoss } from 'pg-boss';
 import { FIC_SCHEDULE_TZ } from '../fic/config.js';
 import type { QueueLogger } from '../fic/queue.js';
 import type { CalendarSync } from './sync.js';
+import { guardedHandler } from '../safe-steps.js';
 
 // Code della sincronizzazione del calendario su pg-boss: il lavoro `{organizationId, runId}` (consegna almeno una
 // volta: la sincronizzazione è ripetibile e ogni scrittura passa dal ledger), la pianificazione giornaliera (solo con il
@@ -91,34 +92,40 @@ export async function startCalendarWorkers(options: {
   const { boss, db, sync, logger } = options;
   const clock = options.clock ?? { now: () => new Date() };
   await createCalendarQueues(boss);
-  await boss.work<unknown>(CALENDAR_SYNC_QUEUE, async (jobs) => {
-    for (const job of jobs) {
-      const parsed = calendarSyncJobSchema.safeParse(job.data);
-      if (!parsed.success) {
-        logger.warn(`Lavoro di sincronizzazione del calendario scartato: dati non validi (${job.id})`);
-        continue;
+  await boss.work<unknown>(
+    CALENDAR_SYNC_QUEUE,
+    guardedHandler(logger, CALENDAR_SYNC_QUEUE, async (jobs: Job<unknown>[]) => {
+      for (const job of jobs) {
+        const parsed = calendarSyncJobSchema.safeParse(job.data);
+        if (!parsed.success) {
+          logger.warn(`Lavoro di sincronizzazione del calendario scartato: dati non validi (${job.id})`);
+          continue;
+        }
+        const row = await sync.run(parsed.data);
+        // Solo identificativo, stato e conteggi: mai titoli, identificativo del calendario o credenziali.
+        logger.log(
+          `Sincronizzazione del calendario ${parsed.data.runId}: ${row?.status ?? 'non trovata'}${row?.outcomeCode ? ` (${row.outcomeCode})` : ''}` +
+            (row?.status === 'completed'
+              ? `, ${row.eventsCreated} creati, ${row.eventsUpdated} aggiornati, ${row.eventsCancelled} annullati, ${row.writesDeferred} rimandati`
+              : ''),
+        );
+        // Tetto di scritture raggiunto: la ripresa riparte da dove serve (la sincronizzazione confronta di nuovo tutto).
+        if (row?.status === 'completed' && row.writesDeferred > 0) {
+          await enqueueCalendarSync(db, boss, row.organizationId, 'resume', clock.now(), CALENDAR_RESUME_DELAY_SECONDS);
+        }
       }
-      const row = await sync.run(parsed.data);
-      // Solo identificativo, stato e conteggi: mai titoli, identificativo del calendario o credenziali.
-      logger.log(
-        `Sincronizzazione del calendario ${parsed.data.runId}: ${row?.status ?? 'non trovata'}${row?.outcomeCode ? ` (${row.outcomeCode})` : ''}` +
-          (row?.status === 'completed'
-            ? `, ${row.eventsCreated} creati, ${row.eventsUpdated} aggiornati, ${row.eventsCancelled} annullati, ${row.writesDeferred} rimandati`
-            : ''),
-      );
-      // Tetto di scritture raggiunto: la ripresa riparte da dove serve (la sincronizzazione confronta di nuovo tutto).
-      if (row?.status === 'completed' && row.writesDeferred > 0) {
-        await enqueueCalendarSync(db, boss, row.organizationId, 'resume', clock.now(), CALENDAR_RESUME_DELAY_SECONDS);
-      }
-    }
-  });
+    }),
+  );
   if (options.configured && options.schedule) {
     await boss.schedule(CALENDAR_SYNC_SCHEDULE_QUEUE, options.schedule, null, { tz: FIC_SCHEDULE_TZ });
-    await boss.work<unknown>(CALENDAR_SYNC_SCHEDULE_QUEUE, async () => {
-      await sync.closeAbandoned(null);
-      const count = await enqueueScheduledCalendar(db, boss, clock.now());
-      logger.log(`Pianificazione giornaliera del calendario: ${count} sincronizzazioni accodate`);
-    });
+    await boss.work<unknown>(
+      CALENDAR_SYNC_SCHEDULE_QUEUE,
+      guardedHandler(logger, CALENDAR_SYNC_SCHEDULE_QUEUE, async () => {
+        await sync.closeAbandoned(null);
+        const count = await enqueueScheduledCalendar(db, boss, clock.now());
+        logger.log(`Pianificazione giornaliera del calendario: ${count} sincronizzazioni accodate`);
+      }),
+    );
     logger.log(`Sincronizzazione del calendario pianificata: ${options.schedule} (${FIC_SCHEDULE_TZ})`);
   } else {
     await boss.unschedule(CALENDAR_SYNC_SCHEDULE_QUEUE);

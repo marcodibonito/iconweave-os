@@ -8,10 +8,11 @@ import {
   mailImportJobSchema,
 } from '@iconweave/contracts';
 import { type Database, enqueueMailRun, schema, sql } from '@iconweave/database';
-import { fromDrizzle, type PgBoss } from 'pg-boss';
+import { fromDrizzle, type Job, type PgBoss } from 'pg-boss';
 import { FIC_SCHEDULE_TZ } from '../fic/config.js';
 import type { QueueLogger } from '../fic/queue.js';
 import type { MailImporter } from './importer.js';
+import { guardedHandler } from '../safe-steps.js';
 
 // Code della lettura della posta su pg-boss: il lavoro `{organizationId, runId}` (consegna almeno una volta: la lettura
 // è ripetibile) e la pianificazione giornaliera, che accoda le due letture (lead e F24) per ogni azienda che ne ha già
@@ -66,27 +67,33 @@ export async function startMailWorkers(options: {
   const { boss, db, importer, logger } = options;
   const clock = options.clock ?? { now: () => new Date() };
   await createMailQueues(boss);
-  await boss.work<unknown>(MAIL_IMPORT_QUEUE, async (jobs) => {
-    for (const job of jobs) {
-      const parsed = mailImportJobSchema.safeParse(job.data);
-      if (!parsed.success) {
-        logger.warn(`Lavoro di lettura della posta scartato: dati non validi (${job.id})`);
-        continue;
+  await boss.work<unknown>(
+    MAIL_IMPORT_QUEUE,
+    guardedHandler(logger, MAIL_IMPORT_QUEUE, async (jobs: Job<unknown>[]) => {
+      for (const job of jobs) {
+        const parsed = mailImportJobSchema.safeParse(job.data);
+        if (!parsed.success) {
+          logger.warn(`Lavoro di lettura della posta scartato: dati non validi (${job.id})`);
+          continue;
+        }
+        const row = await importer.run(parsed.data);
+        // Solo identificativo, scopo e stato: mai indirizzi, oggetti o credenziali.
+        logger.log(
+          `Lettura della posta ${parsed.data.runId} (${row?.purpose ?? '?'}): ${row?.status ?? 'non trovata'}${row?.outcomeCode ? ` (${row.outcomeCode})` : ''}`,
+        );
       }
-      const row = await importer.run(parsed.data);
-      // Solo identificativo, scopo e stato: mai indirizzi, oggetti o credenziali.
-      logger.log(
-        `Lettura della posta ${parsed.data.runId} (${row?.purpose ?? '?'}): ${row?.status ?? 'non trovata'}${row?.outcomeCode ? ` (${row.outcomeCode})` : ''}`,
-      );
-    }
-  });
+    }),
+  );
   if (options.schedule) {
     await boss.schedule(MAIL_IMPORT_SCHEDULE_QUEUE, options.schedule, null, { tz: FIC_SCHEDULE_TZ });
-    await boss.work<unknown>(MAIL_IMPORT_SCHEDULE_QUEUE, async () => {
-      await importer.closeAbandoned(null);
-      const count = await enqueueScheduledMail(db, boss, clock.now());
-      logger.log(`Pianificazione giornaliera della posta: ${count} letture accodate`);
-    });
+    await boss.work<unknown>(
+      MAIL_IMPORT_SCHEDULE_QUEUE,
+      guardedHandler(logger, MAIL_IMPORT_SCHEDULE_QUEUE, async () => {
+        await importer.closeAbandoned(null);
+        const count = await enqueueScheduledMail(db, boss, clock.now());
+        logger.log(`Pianificazione giornaliera della posta: ${count} letture accodate`);
+      }),
+    );
     logger.log(`Lettura della posta pianificata: ${options.schedule} (${FIC_SCHEDULE_TZ})`);
   } else {
     await boss.unschedule(MAIL_IMPORT_SCHEDULE_QUEUE);

@@ -1,6 +1,7 @@
-// Riconoscimento e descrizione degli errori del database, in un punto solo. Logica pura, provata in
-// database-failure.test.ts. Regola: nel registro mai i valori dei parametri, mai il messaggio di Drizzle (contiene
-// «params: …»), mai l'oggetto d'errore intero (la serializzazione di Node stampa ogni proprietà, `params` compreso).
+// Riconoscimento e descrizione degli errori del database, in un punto solo (spostata qui dall'API il 18/11/2026: la
+// usano API e worker). Logica pura, provata in test/database-failure.test.ts. Regola: nel registro mai i valori dei
+// parametri, mai il messaggio di Drizzle (contiene «params: …»), mai l'oggetto d'errore intero (la serializzazione di
+// Node stampa ogni proprietà, `params` compreso).
 
 /** Codici di rete del sistema: il database non si raggiunge. */
 export const NETWORK_CODES = [
@@ -167,4 +168,16 @@ export function requestLabel(request: { method?: unknown; originalUrl?: unknown;
   const raw = typeof request?.originalUrl === 'string' ? request.originalUrl : typeof request?.url === 'string' ? request.url : null;
   const path = raw === null ? '?' : (raw.split('?')[0]?.split('#')[0] ?? '');
   return `${method} ${path.length > 200 ? `${path.slice(0, 200)}…` : path}`;
+}
+
+/**
+ * Descrizione breve e sicura di un errore qualunque: «SQLSTATE 42P01», «codice ECONNREFUSED» oppure il solo nome della
+ * classe d'errore. Mai il messaggio (quello di Drizzle contiene query e parametri), mai l'oggetto.
+ */
+export function safeErrorLabel(error: unknown): string {
+  const unavailable = databaseUnavailableCode(error);
+  if (unavailable) return `codice ${unavailable}`;
+  const sqlstate = summarizeDatabaseFailure(error)?.sqlstate;
+  if (sqlstate) return `SQLSTATE ${sqlstate}`;
+  return error instanceof Error ? error.name : 'errore';
 }

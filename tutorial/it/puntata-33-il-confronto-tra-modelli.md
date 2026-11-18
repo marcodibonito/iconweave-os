@@ -41,6 +41,24 @@ Aggiungi il confronto tra modelli per la decisione D03. Nessuna chiamata vera du
 Verifica: typecheck, build, prove e prove su PostgreSQL; prova nel browser. Riferisci l'esito reale.
 ```
 
+### Prompt 2 — Il worker non cade per un database non aggiornato
+
+Origine: richiesta del proprietario del 18/11/2026 («Sì, correggi qui»). Il worker si è fermato all'avvio perché il
+codice nuovo cercava una tabella della migrazione 0026, non ancora applicata. Eseguito da un agente con il modello
+Opus 5.5.
+
+```text
+All'avvio il worker non deve fermarsi se il database non è aggiornato o se un passo di pulizia fallisce.
+
+1. All'avvio, worker e API confrontano le migrazioni del repository con quelle applicate nel database: se ne mancano,
+   una riga d'avviso in italiano con quante sono e il comando da eseguire (pnpm db:migrate), senza query né parametri.
+2. I passi di pulizia dell'avvio (chiusura delle esecuzioni abbandonate, scadenze di rapporti e confronti) sono
+   indipendenti: se uno fallisce, avviso nel log con il nome del passo e il codice SQLSTATE, e gli altri proseguono.
+3. Prove che coprono i due casi.
+
+Verifica: typecheck, build, prove e prove su PostgreSQL. Riferisci l'esito reale.
+```
+
 ## Scaletta
 
 - **0:00–1:00** · Oggi gli agenti girano su un modello scelto in fretta. D03 chiede di sceglierlo con le prove.

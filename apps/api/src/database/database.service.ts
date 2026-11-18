@@ -1,5 +1,5 @@
-import { Inject, Injectable, type OnApplicationShutdown } from '@nestjs/common';
-import { createDatabase, type Database, sql } from '@iconweave/database';
+import { Inject, Injectable, Logger, type OnApplicationBootstrap, type OnApplicationShutdown } from '@nestjs/common';
+import { checkMigrationsAtStartup, createDatabase, type Database, sql } from '@iconweave/database';
 
 export const DATABASE_URL = Symbol('DATABASE_URL');
 
@@ -19,11 +19,17 @@ export const apiBackoff = (retries: number): number => Math.min(0.25 * retries, 
 /** Tempo massimo della lettura leggera di prova (`select 1`). */
 export const PING_TIMEOUT_MS = 2000;
 
-/** Connessione al database dell'API: si apre all'avvio e si chiude all'arresto. */
+/**
+ * Connessione al database dell'API: si apre all'avvio e si chiude all'arresto. All'avvio controlla anche che le
+ * migrazioni del repository siano applicate (solo lettura, una riga d'avviso se mancano).
+ */
 @Injectable()
-export class DatabaseService implements OnApplicationShutdown {
+export class DatabaseService implements OnApplicationBootstrap, OnApplicationShutdown {
   readonly db: Database;
   private readonly close: () => Promise<void>;
+  private readonly logger = new Logger('Database');
+  /** Controllo delle migrazioni dell'avvio, finché è in corso (non si aspetta: l'avvio va avanti come prima). */
+  private migrationCheck: Promise<unknown> | null = null;
 
   constructor(@Inject(DATABASE_URL) url: string) {
     const connection = createDatabase(url, { connectTimeoutSeconds: API_CONNECT_TIMEOUT_SECONDS, backoff: apiBackoff });
@@ -45,7 +51,18 @@ export class DatabaseService implements OnApplicationShutdown {
     }
   }
 
+  /**
+   * Migrazioni da applicare ⇒ una sola riga d'avviso («Database non aggiornato: …»), mai query, parametri né indirizzo.
+   * Non si aspetta e non lancia: con il database non raggiungibile l'API parte come prima e risponde 503.
+   */
+  onApplicationBootstrap(): void {
+    this.migrationCheck = checkMigrationsAtStartup(this.db, (message) => this.logger.warn(message)).finally(() => {
+      this.migrationCheck = null;
+    });
+  }
+
   async onApplicationShutdown(): Promise<void> {
+    await this.migrationCheck;
     await this.close();
   }
 }

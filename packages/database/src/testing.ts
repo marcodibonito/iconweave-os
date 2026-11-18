@@ -1,11 +1,11 @@
 import { randomBytes } from 'node:crypto';
-import { fileURLToPath } from 'node:url';
 import { drizzle } from 'drizzle-orm/postgres-js';
 import { migrate } from 'drizzle-orm/postgres-js/migrator';
 import postgres from 'postgres';
+import { migrationsFolder } from './migrations.js';
 
-/** Cartella delle migrazioni SQL, fonte autorevole dello schema. */
-export const migrationsFolder = fileURLToPath(new URL('../drizzle', import.meta.url));
+/** Cartella delle migrazioni SQL, fonte autorevole dello schema (definita in `migrations.ts`). */
+export { migrationsFolder };
 
 export interface TestDatabase {
   /** Indirizzo del database usa e getta, già migrato. */

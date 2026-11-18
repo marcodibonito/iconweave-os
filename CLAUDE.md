@@ -433,7 +433,7 @@ Database non raggiungibile (15/11/2026, difetto osservato dal proprietario: con 
 scriveva nel registro l'intero `DrizzleQueryError`, query e parametri compresi, cioè l'email del proprietario): ogni
 indirizzo, accesso e guardia `OwnerSessionGuard` compresi, risponde 503 `{ statusCode, code: 'DATABASE_UNAVAILABLE',
 message }` (`DATABASE_UNAVAILABLE_CODE` in `@iconweave/contracts`), mai 401 né 500. Riconoscimento in un punto solo,
-`databaseUnavailableCode` in `apps/api/src/common/database-failure.ts` (catena di `cause` e `AggregateError.errors`):
+`databaseUnavailableCode` in `packages/database/src/database-failure.ts` (spostato dall'API il 18/11/2026, lo usa anche il worker; catena di `cause` e `AggregateError.errors`):
 codici di rete `ECONNREFUSED`, `ECONNRESET`, `ETIMEDOUT`, `ENOTFOUND`, `EHOSTUNREACH`, `ENETUNREACH`, `EAI_AGAIN`,
 `EPIPE`; del driver `postgres` `CONNECTION_CLOSED`, `CONNECTION_ENDED`, `CONNECTION_DESTROYED`, `CONNECT_TIMEOUT`;
 SQLSTATE classe `08`, `57P01`, `57P02`, `57P03`, `53300`. Lo usano `ApiErrorFilter` e `GovernanceErrorFilter` (un audit
@@ -452,7 +452,18 @@ Interfaccia: con il 503 del database `/login` (entrambi i passi) e le pagine ris
 raggiungibile: i dati non sono disponibili in questo momento» con una riga che invita a riprovare, senza codici né
 dettagli e senza ritorno a `/login` (la sessione resta); la causa la annotano le letture nella richiesta
 (`lib/unavailable-cause.ts`, `cache` di React) e la legge `ServiceUnavailable`; i moduli la mostrano in cima e
-conservano ciò che è stato scritto. Il worker non è cambiato.
+conservano ciò che è stato scritto.
+Migrazioni non applicate (18/11/2026, difetto osservato: con la 0026 non applicata il worker cadeva all'avvio su una tabella
+mancante e l'API rispondeva 500): API e worker all'avvio chiamano `checkMigrationsAtStartup`
+(`packages/database/src/migrations.ts`), che confronta il registro `drizzle/meta/_journal.json` con
+`drizzle.__drizzle_migrations` con lo stesso criterio del migratore di Drizzle (da applicare = voci con `when` maggiore
+del `created_at` più alto; l'hash non decide) e, se ne mancano o la tabella non esiste, scrive una sola riga «Database non
+aggiornato: N migrazioni da applicare (ultima: <tag>). Esegui pnpm db:migrate e riavvia.»; non applica mai nulla, non
+lancia, tace col database non raggiungibile (l'API non lo aspetta). Nel worker i passi di pulizia e di dichiarazione
+dell'avvio sono indipendenti (`runStartupStep` in `apps/worker/src/safe-steps.ts`: avviso col nome del passo e il solo
+SQLSTATE o codice, gli altri passi e le code proseguono) e i gestori pg-boss sono avvolti da `guardedHandler` (avviso col
+codice, poi un `WorkerStepError` senza dati: pg-boss ritenta come prima, ma nell'esito salvato non finiscono query né
+parametri); la descrizione breve è `safeErrorLabel` di `database-failure.ts`.
 Invio di email con il consenso del proprietario (15/11/2026, prima azione L2 reale; provato sulla casella vera il
 16/11/2026: una email inviata al primo tentativo, arrivata corretta; la verifica di un esito incerto non è ancora
 scattata sul vero; interfaccia provata nel browser su un database usa e getta con il Gmail finto): due origini, `manual` (agente `cmo`, dalla scheda di cliente, referente,
@@ -867,8 +878,8 @@ l'avvertenza, controlli in parole, voto per criterio, «Scopri i nomi» con conf
 in `lib/model-comparison-labels.ts`, moduli in `lib/model-comparison-forms.ts`, componenti in
 `components/model-comparisons.tsx` e `model-comparison-forms.tsx`; il registro delle chiamate dice «Confronto tra
 modelli» e il caso; demo in `/anteprima-stile`.
-Prove: 2496 senza database (core 353, governor 88, contratti 197, integrations 275, API 137, worker 87, interfaccia 1359),
-1166 su PostgreSQL reale (database 390, integrations 146, API 465, worker 165). Tutto il resto indicato qui
+Prove: 2517 senza database (core 353, governor 88, contratti 197, database 57, integrations 275, API 95, worker 93, interfaccia
+1359), 1169 su PostgreSQL reale (database 393, integrations 146, API 465, worker 165). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

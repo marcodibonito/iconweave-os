@@ -7,7 +7,7 @@ import {
   describeDatabaseFailure,
   requestLabel,
   summarizeDatabaseFailure,
-} from './database-failure.js';
+} from '@iconweave/database';
 
 interface JsonResponse {
   headersSent?: boolean;

@@ -39,6 +39,24 @@ Add the model comparison for decision D03. No real calls during development.
 Verification: typecheck, build, tests and PostgreSQL tests; check in the browser. Report the real outcome.
 ```
 
+### Prompt 2 — The worker does not crash on an outdated database
+
+Origin: owner's request of 18/11/2026 ("Yes, fix it here"). The worker stopped at startup because the new code looked
+for a table from migration 0026, not yet applied. Run by an agent on the Opus 5.5 model.
+
+```text
+At startup the worker must not stop if the database is not up to date or a cleanup step fails.
+
+1. At startup, worker and API compare the repository's migrations with those applied in the database: if some are
+   missing, one warning line in Italian with how many and the command to run (pnpm db:migrate), without queries or
+   parameters.
+2. Startup cleanup steps (closing abandoned runs, expiring reports and comparisons) are independent: if one fails, a
+   log warning with the step's name and the SQLSTATE code, and the others go on.
+3. Tests covering both cases.
+
+Verification: typecheck, build, tests and PostgreSQL tests. Report the real outcome.
+```
+
 ## Outline
 
 - **0:00–1:00** · Today the agents run on a model picked in a hurry. D03 asks to choose it with evidence.

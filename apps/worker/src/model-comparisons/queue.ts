@@ -9,6 +9,7 @@ import { type ModelComparisonSend, sql } from '@iconweave/database';
 import { fromDrizzle, type PgBoss } from 'pg-boss';
 import { FIC_SCHEDULE_TZ } from '../fic/config.js';
 import type { QueueLogger } from '../fic/queue.js';
+import { guardedHandler } from '../safe-steps.js';
 import type { ModelComparisonRunner } from './runner.js';
 
 // Code del confronto tra modelli su pg-boss: il lavoro `model-comparison` (accodato dall'API alla creazione e dal
@@ -55,9 +56,12 @@ export async function startModelComparisonWorkers(options: {
   });
   if (schedule) {
     await boss.schedule(MODEL_COMPARISON_EXPIRY_QUEUE, schedule, null, { tz: FIC_SCHEDULE_TZ });
-    await boss.work<unknown>(MODEL_COMPARISON_EXPIRY_QUEUE, async () => {
-      await runner.expire();
-    });
+    await boss.work<unknown>(
+      MODEL_COMPARISON_EXPIRY_QUEUE,
+      guardedHandler(logger, MODEL_COMPARISON_EXPIRY_QUEUE, async () => {
+        await runner.expire();
+      }),
+    );
   } else {
     await boss.unschedule(MODEL_COMPARISON_EXPIRY_QUEUE);
   }
