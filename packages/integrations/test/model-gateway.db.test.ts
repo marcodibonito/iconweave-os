@@ -1,20 +1,35 @@
-import { OVERRIDE_TTL_MS } from '@iconweave/core';
-import { and, eq, schema, sql } from '@iconweave/database';
+import { formatEurAmount, maxCallCostEur, OVERRIDE_TTL_MS, parseEurAmount, parseUsdEurRate, usageCostEur } from '@iconweave/core';
+import { and, eq, insertModelBudgetVersion, readModelBudgetUsage, schema, sql } from '@iconweave/database';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { GovernanceError, type ModelRequest, ModelGateway, setEmergencyStop } from '../src/index.js';
+import { GovernanceError, type ModelRequest, ModelGateway, modelRequestInputBytes, setEmergencyStop } from '../src/index.js';
 import { FakeLLMProvider } from '../src/testing/index.js';
 import { type Bench, startBench } from './setup.js';
 
 // Porta d'ingresso delle chiamate ai modelli su PostgreSQL reale, con fornitori finti (regola 10): negazioni con la
 // riga `denied`, arresto di emergenza, forzature valide, scadute e revocate, riserva usata e non usata, fornitore non
-// configurato, nessuna transazione aperta durante la chiamata, costo stimato esatto.
+// configurato, nessuna transazione aperta durante la chiamata, costo stimato esatto; tetto di spesa (scheda D06):
+// prenotazione del costo massimo, rifiuti BUDGET_* con riga denied e riserva, costo in euro alla chiusura, concorrenza.
 
 let bench: Bench;
 const { modelCalls, modelCatalogEntries, modelAssignments, modelDataClassOverrides, agents } = schema;
 
 beforeAll(async () => {
   bench = await startBench();
+  // Tetto largo per l'azienda A: le prove che non riguardano il tetto non devono incontrarlo. L'azienda B resta senza
+  // tetto fino alle prove del tetto.
+  await insertModelBudgetVersion(bench.db, {
+    organizationId: bench.orgA,
+    userId: bench.userA,
+    version: 1,
+    monthlyLimitEur: '100000.00',
+    dailyLimitEur: '10000.00',
+    perCallLimitEur: '1000.00',
+    usdEurRate: '0.92',
+    alertThresholds: [50, 80],
+    reason: 'Tetto largo per le prove',
+    now: bench.clock.now(),
+  });
 });
 
 afterAll(async () => {
@@ -496,5 +511,159 @@ describe('isolamento tra aziende', () => {
     expect(mine?.n).toBe(0);
     const result = await gateway(api).run({ organizationId: bench.orgA, agentKey: 'ceo', taskKey: 'ceo.briefing', request: request() });
     expect(result).toMatchObject({ status: 'denied', code: 'MODEL_NOT_ASSIGNED' });
+  });
+});
+
+describe('tetto di spesa (azienda B)', () => {
+  let version = 0;
+  const cap = async (monthly: string, daily: string, perCall: string, rate = '1') =>
+    insertModelBudgetVersion(bench.db, {
+      organizationId: bench.orgB,
+      userId: bench.userB,
+      version: ++version,
+      monthlyLimitEur: monthly,
+      dailyLimitEur: daily,
+      perCallLimitEur: perCall,
+      usdEurRate: rate,
+      alertThresholds: [50, 80],
+      reason: `Versione ${version} per le prove`,
+      now: bench.clock.now(),
+    });
+  const run = (gw: ModelGateway, req: ModelRequest<unknown> = request()) =>
+    gw.run({ organizationId: bench.orgB, agentKey: 'rnd', taskKey: 'rnd.research', request: req });
+  const prices = { route: 'anthropic_api', inputPricePerMTok: '3', outputPricePerMTok: '15', priceCurrency: 'USD' };
+  /** Prenotazione attesa per la richiesta standard, dalla regola pura. */
+  const expectedReservation = (rate = '1') => {
+    const req = request();
+    const result = maxCallCostEur(
+      prices,
+      { inputBytes: modelRequestInputBytes(req), messageCount: req.messages.length, maxOutputTokens: req.maxTokens },
+      parseUsdEurRate(rate),
+    );
+    if (!result.ok) throw new Error('costo non limitato');
+    return result.reservationEur;
+  };
+  const bEntry = (fields: Partial<typeof modelCatalogEntries.$inferInsert> = {}) => entry(fields, bench.orgB, bench.userB);
+
+  it('senza tetto ⇒ BUDGET_NOT_SET, riga denied senza versione, nessuna chiamata', async () => {
+    const api = new FakeLLMProvider();
+    await assign('rnd', await bEntry(), null, 'high', bench.orgB);
+    const result = await run(gateway(api));
+    expect(result).toMatchObject({ status: 'denied', code: 'BUDGET_NOT_SET' });
+    const [row] = await callRows(result.callIds);
+    expect(row).toMatchObject({ status: 'denied', denyCode: 'BUDGET_NOT_SET', budgetVersionId: null, reservedEur: null });
+    expect(api.requests).toHaveLength(0);
+  });
+
+  it('la prenotazione è il costo massimo arrotondato al centesimo superiore (0,04 € per la richiesta standard)', () => {
+    expect(formatEurAmount(expectedReservation())).toBe('0.0400');
+  });
+
+  it('oltre il tetto per chiamata ⇒ BUDGET_CALL_EXCEEDED, nessuna chiamata, poi la riserva a prezzo zero parte', async () => {
+    const v = await cap('1.00', '0.50', '0.03');
+    const api = new FakeLLMProvider('anthropic_api');
+    const local = new FakeLLMProvider('lmstudio');
+    const primary = await bEntry();
+    const fallback = await bEntry({ route: 'lmstudio', modelId: 'qwen3-32b', routeConfig: {}, inputPricePerMtok: '0', outputPricePerMtok: '0' });
+    await assign('rnd', primary, fallback, 'high', bench.orgB);
+    const result = await run(gateway(api, local));
+    expect(result).toMatchObject({ status: 'completed', candidate: { role: 'fallback', route: 'lmstudio' }, costEur: '0.0000' });
+    expect(result.attempts.map((a) => [a.outcome, a.code, a.reservedEur])).toEqual([
+      ['budget_denied', 'BUDGET_CALL_EXCEEDED', null],
+      ['completed', null, '0.0000'],
+    ]);
+    expect(api.requests).toHaveLength(0);
+    const rows = await callRows(result.callIds);
+    expect(rows.map((r) => [r?.status, r?.denyCode, r?.budgetVersionId, r?.reservedEur === null ? null : Number(r?.reservedEur), r?.costEur === null ? null : Number(r?.costEur)])).toEqual([
+      ['denied', 'BUDGET_CALL_EXCEEDED', v.id, null, null],
+      ['completed', null, v.id, 0, 0],
+    ]);
+  });
+
+  it('ammessa: prenota, chiama senza transazioni aperte e chiude con il costo in euro dai token al cambio della versione', async () => {
+    const v = await cap('1.00', '0.50', '0.05', '0.9');
+    const api = new FakeLLMProvider().program({ kind: 'complete', text: 'Fatto.', usage: { input: 1000, output: 2000 } });
+    await assign('rnd', await bEntry(), null, 'high', bench.orgB);
+    let seen: { reserved: string | null; open: number } | null = null;
+    api.onCall = async () => {
+      const [row] = await bench.db2.execute<{ reserved: string | null }>(sql`
+        select reserved_eur::text as reserved from model_calls where organization_id = ${bench.orgB} and status = 'started'`);
+      const [open] = await bench.db2.execute<{ n: number }>(sql`
+        select count(*)::int as n from pg_stat_activity
+        where datname = current_database() and pid <> pg_backend_pid() and state like 'idle in transaction%'`);
+      seen = { reserved: row?.reserved ?? null, open: open?.n ?? -1 };
+    };
+    const result = await run(gateway(api));
+    const reservation = expectedReservation('0.9');
+    expect(seen).toEqual({ reserved: formatEurAmount(reservation), open: 0 });
+    // (1000×3 + 2000×15) / 1e6 = 0,033 $ × 0,9 = 0,0297 €
+    const cost = usageCostEur({ inputTokens: 1000, outputTokens: 2000, cacheReadTokens: 0, cacheWriteTokens: 0 }, prices, parseUsdEurRate('0.9'));
+    expect(cost).toBe(parseEurAmount('0.0297'));
+    expect(result).toMatchObject({ status: 'completed', costEur: '0.0297', estimatedCost: '0.0330', currency: 'USD' });
+    const [row] = await callRows(result.callIds);
+    expect(row).toMatchObject({ status: 'completed', budgetVersionId: v.id });
+    expect(parseEurAmount(row?.reservedEur ?? '')).toBe(reservation);
+    expect(parseEurAmount(row?.costEur ?? '')).toBe(parseEurAmount('0.0297'));
+  });
+
+  it('errore incerto senza token (TIMEOUT) ⇒ a carico l’intera prenotazione; errore certo (AUTH) ⇒ zero', async () => {
+    await cap('1.00', '0.50', '0.05');
+    await assign('rnd', await bEntry(), null, 'high', bench.orgB);
+    const timeout = await run(gateway(new FakeLLMProvider().program({ kind: 'fail', code: 'TIMEOUT' })));
+    expect(timeout).toMatchObject({ status: 'failed', code: 'TIMEOUT' });
+    expect(timeout.attempts[0]).toMatchObject({ reservedEur: '0.0400', costEur: '0.0400' });
+    const auth = await run(gateway(new FakeLLMProvider().program({ kind: 'fail', code: 'AUTH' })));
+    expect(auth.attempts[0]).toMatchObject({ reservedEur: '0.0400', costEur: '0.0000' });
+    const rows = await callRows([...timeout.callIds, ...auth.callIds]);
+    expect(rows.map((r) => Number(r?.costEur))).toEqual([0.04, 0]);
+  });
+
+  it('ChatGPT con prezzo d’uscita: nessun tetto ai token d’uscita ⇒ BUDGET_COST_UNBOUNDED, nessuna chiamata', async () => {
+    await cap('1.00', '0.50', '0.05');
+    const chatgpt = new FakeLLMProvider('openai_chatgpt');
+    await assign('rnd', await bEntry({ route: 'openai_chatgpt', modelId: 'gpt-5.1', routeConfig: {} }), null, 'high', bench.orgB);
+    const result = await run(gateway(chatgpt));
+    expect(result).toMatchObject({ status: 'denied', code: 'BUDGET_COST_UNBOUNDED' });
+    expect(chatgpt.requests).toHaveLength(0);
+  });
+
+  it('due chiamate concorrenti con posto per una sola ⇒ una parte, l’altra BUDGET_DAY_EXCEEDED (lock consultivo)', async () => {
+    // Giorno nuovo a Roma: l'impegnato del giorno riparte da zero (istanti espliciti, nessun confronto con now()).
+    bench.clock.advance(24 * 60 * 60 * 1000);
+    const usage = await readModelBudgetUsage(bench.db, { organizationId: bench.orgB, now: bench.clock.now() });
+    expect(usage.day.committed).toBe(0n);
+    const monthly = formatEurAmount(usage.month.committed + parseEurAmount('1.00')).replace(/\d\d$/, '');
+    await cap(monthly, '0.06', '0.05');
+    await assign('rnd', await bEntry(), null, 'high', bench.orgB);
+    const api = new FakeLLMProvider();
+    // La prima chiamata resta in volo finché la seconda non è stata decisa: la prenotazione aperta conta.
+    api.onCall = async () => {
+      for (let i = 0; i < 100; i++) {
+        const [n] = await bench.db2.execute<{ n: number }>(sql`
+          select count(*)::int as n from model_calls where organization_id = ${bench.orgB} and deny_code = 'BUDGET_DAY_EXCEEDED'`);
+        if ((n?.n ?? 0) > 0) return;
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+    };
+    const gw = gateway(api);
+    const results = await Promise.all([run(gw), run(gw)]);
+    expect(results.map((r) => r.status).sort()).toEqual(['completed', 'denied']);
+    expect(results.find((r) => r.status === 'denied')).toMatchObject({ code: 'BUDGET_DAY_EXCEEDED' });
+    expect(api.requests).toHaveLength(1);
+  });
+
+  it('impegnato del mese oltre il tetto ⇒ BUDGET_MONTH_EXCEEDED', async () => {
+    bench.clock.advance(24 * 60 * 60 * 1000);
+    const usage = await readModelBudgetUsage(bench.db, { organizationId: bench.orgB, now: bench.clock.now() });
+    // Resta tra 0,03 e 0,0399 € nel mese: la prenotazione da 0,04 € non entra.
+    const cent = parseEurAmount('0.01');
+    const committedCents = ((usage.month.committed + cent - 1n) / cent) * cent;
+    const cents = formatEurAmount(committedCents + parseEurAmount('0.03')).replace(/\d\d$/, '');
+    await cap(cents, cents, '0.05');
+    const api = new FakeLLMProvider();
+    await assign('rnd', await bEntry(), null, 'high', bench.orgB);
+    const result = await run(gateway(api));
+    expect(result).toMatchObject({ status: 'denied', code: 'BUDGET_MONTH_EXCEEDED' });
+    expect(api.requests).toHaveLength(0);
   });
 });

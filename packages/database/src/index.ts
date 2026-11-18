@@ -16,6 +16,7 @@ export * from './finance-composition.js';
 export * from './finance-dashboard.js';
 export * from './import-runs.js';
 export * from './mail-runs.js';
+export * from './model-budget.js';
 export * from './model-calls.js';
 export * from './notifications.js';
 export * from './outbound-emails.js';

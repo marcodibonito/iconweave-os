@@ -8,6 +8,7 @@ import { apiGet } from '../../../../lib/api-data';
 import { formatDateTime } from '../../../../lib/format';
 import { apiListQuery, clearedHref, keepFields, type ListParams, listPagination, readListParams, type SearchParams } from '../../../../lib/list-params';
 import { agentText, CALL_STATUS, denyText, regionText } from '../../../../lib/model-labels';
+import { callEurText } from '../../../../lib/model-budget-labels';
 import { CALL_FILTERS } from '../../../../lib/model-forms';
 import { requireOwner } from '../../../../lib/session';
 import { ServiceUnavailable } from '../../../service-unavailable';
@@ -113,6 +114,7 @@ function CallsBody({ data, params, taskLabels }: { data: ListResponse<ModelCallR
             ),
           },
           { header: 'Costo stimato', numeric: true, cell: (row) => (row.estimatedCost === null ? '—' : `${row.estimatedCost.replace('.', ',')} ${row.currency ?? ''}`.trim()) },
+          { header: 'Sul tetto (euro)', numeric: true, cell: (row) => callEurText(row) },
         ]}
       />
       <Pagination {...summary} />

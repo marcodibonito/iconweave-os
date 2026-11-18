@@ -6,6 +6,7 @@ import { Card, DataList, Notice, Pill } from '../../../../../components/ui';
 import { apiGet } from '../../../../../lib/api-data';
 import { formatDateTime } from '../../../../../lib/format';
 import { agentText, CALL_STATUS, dataClassText, denyText, regionText, ROUTE_TEXT } from '../../../../../lib/model-labels';
+import { BUDGET_HREF, callBudgetLines } from '../../../../../lib/model-budget-labels';
 import { requireOwner } from '../../../../../lib/session';
 import { ServiceUnavailable } from '../../../../service-unavailable';
 import { SettingsFrame } from '../../../settings-frame';
@@ -35,6 +36,7 @@ export default async function ModelCallPage({ params }: { params: Promise<{ id: 
     );
   }
   const call = result.data;
+  const budget = callBudgetLines(call);
   const task = tasks.kind === 'ok' ? tasks.data.items.find((item) => item.key === call.taskKey) : undefined;
 
   return (
@@ -85,6 +87,11 @@ export default async function ModelCallPage({ params }: { params: Promise<{ id: 
             {
               label: 'Costo stimato',
               value: call.estimatedCost === null ? null : `${call.estimatedCost.replace('.', ',')} ${call.currency ?? ''} (dai prezzi del catalogo, non la fattura del fornitore)`,
+            },
+            { label: 'Prenotato sul tetto', value: budget.reserved },
+            {
+              label: 'Addebitato sul tetto',
+              value: budget.charged === null ? null : <Link href={BUDGET_HREF}>{budget.charged}</Link>,
             },
             { label: 'Iniziata', value: formatDateTime(call.startedAt) },
             { label: 'Finita', value: call.finishedAt ? formatDateTime(call.finishedAt) : null },

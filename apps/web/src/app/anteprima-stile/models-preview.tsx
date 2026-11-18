@@ -14,9 +14,11 @@ import {
   ModelsNav,
   ModelStopBand,
 } from '../../components/models';
+import { BudgetVersionsTable, BudgetWindow } from '../../components/model-budget';
+import { ModelBudgetForm } from '../../components/model-budget-form';
 import { Card } from '../../components/ui';
-import { previewCatalogCreate, previewModelAssignment } from './actions';
-import { DEMO_ASSIGNMENT_ID, DEMO_CATALOG, DEMO_CONNECTION, DEMO_EXPIRED_OVERRIDE_ID, DEMO_FABLE_ID, DEMO_OPUS_ID, DEMO_OVERRIDE_ID } from './models-preview-data';
+import { previewCatalogCreate, previewModelAssignment, previewModelBudget } from './actions';
+import { DEMO_ASSIGNMENT_ID, DEMO_BUDGET, DEMO_BUDGET_UNSET, DEMO_BUDGET_VERSIONS, DEMO_CATALOG, DEMO_CONNECTION, DEMO_EXPIRED_OVERRIDE_ID, DEMO_FABLE_ID, DEMO_OPUS_ID, DEMO_OVERRIDE_ID } from './models-preview-data';
 
 const OPUS = { id: DEMO_OPUS_ID, key: 'opus-api', label: 'Opus 5.5, API diretta (demo)', route: 'anthropic_api', modelId: 'claude-opus-5-5', endpoint: null, region: 'us', active: true } as const;
 const FABLE = { id: DEMO_FABLE_ID, key: 'fable-eu', label: 'Fable su Bedrock UE (demo)', route: 'anthropic_bedrock', modelId: 'eu.anthropic.fable-5-2', endpoint: null, region: 'eu', active: true } as const;
@@ -104,6 +106,16 @@ export function ModelsPreview() {
       <ModelCatalogCreateForm action={previewCatalogCreate} today="2026-11-17" />
       <h3 className="model-subtitle">Collegamenti (demo: ChatGPT con l’abbonamento da riautorizzare)</h3>
       <ModelConnections connection={DEMO_CONNECTION} />
+      <h3 className="model-subtitle">Spesa dei modelli (demo: mese oltre l’80%, giorno al tetto)</h3>
+      <div className="budget-windows">
+        <BudgetWindow title="Mese" period="novembre 2026" window={DEMO_BUDGET.month} thresholds={[50, 80]} />
+        <BudgetWindow title="Giorno" period="18/11/2026" window={DEMO_BUDGET.day} thresholds={[50, 80]} />
+      </div>
+      <BudgetVersionsTable rows={DEMO_BUDGET_VERSIONS} />
+      <h3 className="model-subtitle">Cambia il tetto (demo: controlla il modulo e la conferma, non salva nulla)</h3>
+      <ModelBudgetForm budget={DEMO_BUDGET} action={previewModelBudget} />
+      <h3 className="model-subtitle">Primo tetto (demo: valori proposti precompilati, cambio da scrivere)</h3>
+      <ModelBudgetForm budget={DEMO_BUDGET_UNSET} action={previewModelBudget} />
     </Card>
   );
 }

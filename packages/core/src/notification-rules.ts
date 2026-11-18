@@ -19,6 +19,7 @@ export const NOTIFICATION_KINDS = [
   'emergency_stop_released',
   'digest',
   'test',
+  'model_budget_threshold',
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
@@ -26,7 +27,7 @@ export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
  * Gruppi che il proprietario accende o spegne nelle preferenze. L'arresto di emergenza e la prova non hanno gruppo:
  * partono sempre (anche di notte).
  */
-export const NOTIFICATION_GROUPS = ['approvals', 'uncertain', 'failures', 'digest'] as const;
+export const NOTIFICATION_GROUPS = ['approvals', 'uncertain', 'failures', 'digest', 'model_budget'] as const;
 export type NotificationGroup = (typeof NOTIFICATION_GROUPS)[number];
 
 export const NOTIFICATION_KIND_GROUP: Readonly<Record<NotificationKind, NotificationGroup | null>> = {
@@ -40,6 +41,7 @@ export const NOTIFICATION_KIND_GROUP: Readonly<Record<NotificationKind, Notifica
   emergency_stop_released: null,
   digest: 'digest',
   test: null,
+  model_budget_threshold: 'model_budget',
 };
 
 /** Tipi che partono subito anche nel silenzio notturno e anche con il loro gruppo spento. */
@@ -57,6 +59,7 @@ export const NOTIFICATION_KEY_PREFIX: Readonly<Record<NotificationKind, string>>
   emergency_stop_released: 'emergency-stop',
   digest: 'digest',
   test: 'test',
+  model_budget_threshold: 'model-budget',
 };
 
 /** Soglia del secondo avviso su un'azione incerta: la stessa di `UNCERTAIN_ESCALATION_HOURS` dell'API. */
@@ -89,6 +92,7 @@ export const NOTIFICATION_LINK_PATH: Readonly<Record<NotificationKind, string>> 
   emergency_stop_released: '/impostazioni',
   digest: '/scadenze',
   test: '/impostazioni',
+  model_budget_threshold: '/impostazioni/modelli/spesa',
 };
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -107,7 +111,7 @@ export interface NotificationSettings {
 
 /** Valori predefiniti: tutto acceso, silenzio 21:00–07:00, riepilogo alle 07:30 (roadmap: «briefing 07:30»). */
 export const DEFAULT_NOTIFICATION_SETTINGS: NotificationSettings = Object.freeze({
-  enabled: Object.freeze({ approvals: true, uncertain: true, failures: true, digest: true }),
+  enabled: Object.freeze({ approvals: true, uncertain: true, failures: true, digest: true, model_budget: true }),
   quietStartMinute: 21 * 60,
   quietEndMinute: 7 * 60,
   digestMinute: 7 * 60 + 30,
@@ -245,6 +249,32 @@ export interface NotificationFacts {
   emergencyStopEvents: readonly { auditEventId: string; kind: 'activated' | 'released'; at: Date }[];
   /** Presente solo se il riepilogo di oggi è dovuto (lo dice `digestDueDate`). */
   digest: DigestCounts | null;
+  /**
+   * Spesa dei modelli nel mese in corso rispetto al tetto in vigore (assente senza tetto): l'impegnato (costo delle
+   * chiamate chiuse più le prenotazioni aperte) e le soglie raggiunte. Facoltativo: assente ⇒ nessun avviso di spesa.
+   */
+  budget?: BudgetFacts | null;
+}
+
+/** Spesa dei modelli del mese: solo numeri e la versione del tetto. */
+export interface BudgetFacts {
+  versionId: string;
+  /** Mese a Roma, `AAAA-MM`. */
+  month: string;
+  /** Impegnato nel mese, euro con quattro decimali. */
+  committedEur: string;
+  /** Tetto del mese, euro con due decimali. */
+  limitEur: string;
+  /** Soglie raggiunte (allarmi e 100 = blocco), in ordine crescente. */
+  crossed: readonly number[];
+}
+
+/** Numeri di un avviso di soglia, salvati con l'avviso (non cambiano dopo). */
+export interface BudgetNoticeNumbers {
+  month: string;
+  threshold: number;
+  committedEur: string;
+  limitEur: string;
 }
 
 export interface NotificationDraft {
@@ -256,6 +286,8 @@ export interface NotificationDraft {
   maturedAt: Date;
   dueAt: Date;
   digest: DigestCounts | null;
+  /** Solo per l'avviso di soglia della spesa dei modelli. */
+  budget: BudgetNoticeNumbers | null;
 }
 
 export const notificationKey = (kind: NotificationKind, subject: string): string => `${NOTIFICATION_KEY_PREFIX[kind]}:${subject}`;
@@ -286,7 +318,13 @@ export function planNotifications(input: {
   const { facts, existingKeys, settings, now } = input;
   const drafts: NotificationDraft[] = [];
   const seen = new Set<string>();
-  const add = (kind: NotificationKind, subject: string, subjectId: string | null, digest: DigestCounts | null = null) => {
+  const add = (
+    kind: NotificationKind,
+    subject: string,
+    subjectId: string | null,
+    digest: DigestCounts | null = null,
+    budget: BudgetNoticeNumbers | null = null,
+  ) => {
     const key = notificationKey(kind, subject);
     if (existingKeys.has(key) || seen.has(key)) return;
     seen.add(key);
@@ -299,6 +337,7 @@ export function planNotifications(input: {
       maturedAt: now,
       dueAt: notificationDueAt(kind, now, settings),
       digest,
+      budget,
     });
   };
   for (const event of facts.emergencyStopEvents) {
@@ -315,6 +354,19 @@ export function planNotifications(input: {
   for (const run of facts.failedRuns) add(failedKind[run.source], run.runId, run.runId);
   const digestDate = digestDueDate(now, settings);
   if (digestDate !== null && facts.digest) add('digest', digestDate, null, facts.digest);
+  // Spesa dei modelli: un avviso per mese, soglia e versione del tetto (chiave `model-budget:<mese>:<soglia>:<versione>`).
+  // Se nello stesso giro si superano più soglie nascono tutti gli avvisi, ma il messaggio dice solo la più alta.
+  const budget = facts.budget;
+  if (budget) {
+    for (const threshold of budget.crossed) {
+      add('model_budget_threshold', `${budget.month}:${threshold}:${budget.versionId}`, budget.versionId, null, {
+        month: budget.month,
+        threshold,
+        committedEur: budget.committedEur,
+        limitEur: budget.limitEur,
+      });
+    }
+  }
   return drafts;
 }
 
@@ -361,9 +413,9 @@ export function deliverableNotices<T extends PendingNotice>(pending: readonly T[
 // Testi
 // ---------------------------------------------------------------------------------------------------------------
 
-/** Riga di un messaggio: un tipo e quanti avvisi di quel tipo. */
+/** Riga di un messaggio: un tipo e quanti avvisi di quel tipo. La spesa dei modelli ha una riga a parte (`budget`). */
 export interface NotificationLine {
-  kind: Exclude<NotificationKind, 'digest'>;
+  kind: Exclude<NotificationKind, 'digest' | 'model_budget_threshold'>;
   count: number;
 }
 
@@ -371,6 +423,8 @@ export interface NotificationLine {
 export interface NotificationMessageContent {
   lines: readonly NotificationLine[];
   digest: DigestCounts | null;
+  /** Avviso di spesa dei modelli: solo quello della soglia più alta raggruppata nel messaggio. Facoltativo. */
+  budget?: BudgetNoticeNumbers | null;
 }
 
 /** Ordine delle righe nel messaggio: prima l'arresto, poi ciò che chiede un'azione, poi gli errori, il riepilogo. */
@@ -383,6 +437,7 @@ const LINE_ORDER: readonly NotificationKind[] = [
   'import_failed',
   'mail_failed',
   'calendar_failed',
+  'model_budget_threshold',
   'test',
   'digest',
 ];
@@ -392,14 +447,23 @@ const LINE_ORDER: readonly NotificationKind[] = [
  * quello delle 24 ore si conta solo nel secondo. Più riepiloghi (non dovrebbe succedere) ⇒ l'ultimo.
  */
 export function messageContent(
-  notices: readonly { kind: NotificationKind; subjectId: string | null; digest: DigestCounts | null }[],
+  notices: readonly { kind: NotificationKind; subjectId: string | null; digest: DigestCounts | null; budget?: BudgetNoticeNumbers | null }[],
 ): NotificationMessageContent {
   const escalated = new Set(notices.filter((n) => n.kind === 'action_uncertain_24h').map((n) => n.subjectId));
   const counts = new Map<NotificationKind, number>();
   let digest: DigestCounts | null = null;
+  let budget: BudgetNoticeNumbers | null = null;
   for (const notice of notices) {
     if (notice.kind === 'digest') {
       digest = notice.digest;
+      continue;
+    }
+    if (notice.kind === 'model_budget_threshold') {
+      // La soglia più alta (a parità, il mese più recente): una sola riga di spesa per messaggio.
+      const numbers = notice.budget ?? null;
+      if (numbers && (!budget || numbers.month > budget.month || (numbers.month === budget.month && numbers.threshold > budget.threshold))) {
+        budget = numbers;
+      }
       continue;
     }
     if (notice.kind === 'action_uncertain' && escalated.has(notice.subjectId)) continue;
@@ -408,9 +472,9 @@ export function messageContent(
   const lines: NotificationLine[] = [];
   for (const kind of LINE_ORDER) {
     const count = counts.get(kind);
-    if (kind !== 'digest' && count) lines.push({ kind, count });
+    if (kind !== 'digest' && kind !== 'model_budget_threshold' && count) lines.push({ kind, count });
   }
-  return { lines, digest };
+  return { lines, digest, budget };
 }
 
 const plural = (count: number, one: string, many: (n: number) => string) => (count === 1 ? one : many(count));
@@ -438,6 +502,28 @@ export function lineText(line: NotificationLine): string {
     case 'test':
       return 'Prova di collegamento: le notifiche di Iconweave OS arrivano qui.';
   }
+}
+
+/** Euro con quattro decimali ⇒ testo italiano con due decimali, arrotondato per eccesso al centesimo (`96,41`). */
+export function euroText(amount: string): string {
+  const match = /^(\d+)(?:\.(\d{1,4}))?$/.exec(amount.trim());
+  if (!match) throw new Error('Importo non valido');
+  const units = BigInt(match[1] ?? '0') * 10_000n + BigInt((match[2] ?? '').padEnd(4, '0'));
+  const cents = (units + 99n) / 100n;
+  const whole = (cents / 100n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  return `${whole},${(cents % 100n).toString().padStart(2, '0')}`;
+}
+
+/** Frase fissa dell'avviso di spesa dei modelli: solo la soglia, il mese e due importi. */
+export function budgetNoticeText(numbers: BudgetNoticeNumbers): string {
+  const amounts = `${euroText(numbers.committedEur)} € su ${euroText(numbers.limitEur)} €`;
+  if (numbers.threshold >= 100) {
+    return `Spesa dei modelli: tetto del mese ${numbers.month} raggiunto (${amounts}). Le nuove chiamate a pagamento sono bloccate.`;
+  }
+  // Articolo davanti al numero letto: «l'80%», «l'11%», «l'1%», altrimenti «il 50%».
+  const n = numbers.threshold;
+  const article = n === 1 || n === 11 || String(n).startsWith('8') ? "l'" : 'il ';
+  return `Spesa dei modelli: superato ${article}${n}% del tetto del mese ${numbers.month} (${amounts}).`;
 }
 
 const countPhrase = (n: number, none: string, one: string, many: string) => (n === 0 ? none : n === 1 ? `1 ${one}` : `${n} ${many}`);
@@ -478,6 +564,7 @@ export function notificationText(content: NotificationMessageContent, linkBase: 
   const link = (kind: NotificationKind) => (linkBase === null ? '' : ` ${linkBase}${NOTIFICATION_LINK_PATH[kind]}`);
   const rows = [NOTIFICATION_HEADER];
   for (const line of content.lines) rows.push(`${lineText(line)}${link(line.kind)}`);
+  if (content.budget) rows.push(`${budgetNoticeText(content.budget)}${link('model_budget_threshold')}`);
   if (content.digest) {
     rows.push(`${digestText(content.digest)}${link('digest')}`);
     if (content.digest.signals !== null) {

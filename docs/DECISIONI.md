@@ -813,6 +813,26 @@ Aggiunta del 18/11/2026 (richiesta del proprietario: «Briefing del CEO»). Scel
 - Solo il mattino: il report della sera (19:00) e la pianificazione restano per dopo il tetto di spesa (D06).
 - Il testo del modello non passa mai da Telegram (T08: testi fissi).
 
+## Tetto di spesa delle chiamate ai modelli (18 novembre 2026)
+
+Stato: realizzato su richiesta del proprietario («Continuiamo», passo consigliato dopo il briefing del CEO), sulla linea
+dell'opzione B della scheda D06. **D06 resta aperta**: il meccanismo c'è, i numeri li decide il proprietario. I valori
+della scheda (120 €/mese, 8 € al giorno, 2 € per chiamata, soglie 50% e 80%) sono solo proposti nella pagina.
+
+Scelte dell'assistente, da confermare:
+
+- Senza un tetto nessuna chiamata a un modello parte, anche chiesta a mano.
+- Tetto in euro; le voci in dollari si convertono con un cambio **dichiarato dal proprietario** nella versione del tetto,
+  senza valore proposto né aggiornamento automatico.
+- Costo massimo stimato per eccesso: byte UTF-8 dell'ingresso come token più un margine, prezzo d'ingresso per il
+  moltiplicatore di cache più alto, più i token d'uscita massimi del compito. Un esito incerto senza conteggio dei token
+  addebita tutta la prenotazione; una chiamata mai chiusa resta prenotata.
+- Strada senza tetto d'uscita (ChatGPT con l'abbonamento) con un prezzo d'uscita maggiore di zero ⇒ negata, perché il
+  costo non si può limitare. Voci a prezzo zero prenotano zero, ma chiedono comunque un tetto.
+- Avvisi solo sul mese, su speso più prenotato, nel silenzio notturno anche al 100%; la chiave contiene la versione,
+  quindi un tetto nuovo fa ripartire gli avvisi del mese. Le chiamate precedenti alla migrazione contano zero.
+- Il tetto lo cambia solo il proprietario, con motivo e versione; gli agenti mai.
+
 ## Stato al 12 novembre 2026
 
 - **Sviluppo ripartito da zero** (decisione del 12/11/2026): non esiste ancora codice del nuovo progetto. Nessuno

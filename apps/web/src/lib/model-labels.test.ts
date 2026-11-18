@@ -140,6 +140,7 @@ const summary = (fields: Partial<ModelSummaryResponse> = {}): ModelSummaryRespon
   blockedByExpiry: 0,
   deniedByDataClass: 0,
   agentsWithoutModel: 0,
+  budget: { configured: true, monthPercent: 0, dayPercent: 0, agentsWithModel: 0 },
   ...fields,
 });
 

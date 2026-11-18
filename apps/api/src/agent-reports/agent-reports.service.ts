@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
+  AGENT_REPORT_MESSAGE_COUNT,
   AGENT_REPORT_QUEUED_EXPIRY_SECONDS,
   AGENT_REPORT_TASKS,
   type AgentReportDataGroup,
@@ -17,20 +18,32 @@ import {
   type ModelDenyCodeValue,
   type ModelPriceCurrencyValue,
 } from '@iconweave/contracts';
-import { ALLOWED_REGIONS, decideModelCall, findModelTask, modelRegion } from '@iconweave/core';
+import {
+  ALLOWED_REGIONS,
+  budgetRemaining,
+  decideBudget,
+  decideModelCall,
+  findModelTask,
+  formatEurAmount,
+  maxCallCostEur,
+  modelRegion,
+} from '@iconweave/core';
 import {
   AgentReportError,
   type AgentReportRow,
   and,
+  budgetLimitsFromRow,
   count,
   desc,
   eq,
   gte,
   inArray,
+  latestModelBudget,
   loadModelCallFacts,
   loadModelProviderStatus,
   type ModelCatalogEntryRow,
   or,
+  readModelBudgetUsage,
   requestAgentReport,
   schema,
 } from '@iconweave/database';
@@ -159,9 +172,11 @@ export class AgentReportsService {
     const { organizationId } = owner;
     const now = this.clock.now();
     const queuedLimit = new Date(now.getTime() - AGENT_REPORT_QUEUED_EXPIRY_SECONDS * 1000).toISOString();
-    const [facts, statusRows, [pendingRow]] = await Promise.all([
+    const [facts, statusRows, budgetRow, usage, [pendingRow]] = await Promise.all([
       loadModelCallFacts(this.db, { organizationId, agentKey: task.agentKey, now }),
       loadModelProviderStatus(this.db, organizationId),
+      latestModelBudget(this.db, organizationId),
+      readModelBudgetUsage(this.db, { organizationId, now }),
       // Rapporto in corso, come lo vedrebbe la richiesta: quelli rimasti a metà (lease o coda scaduti) non contano,
       // perché la richiesta li chiude prima di accodare.
       this.db
@@ -202,6 +217,25 @@ export class AgentReportsService {
             : []),
         ]
       : [];
+    // Tetto di spesa: stima massima del compito (richiesta più grande ammessa dal worker, token d'uscita del compito)
+    // e decisione pura con l'impegnato di adesso, come farebbe la prenotazione della porta d'ingresso.
+    const limits = budgetRow ? budgetLimitsFromRow(budgetRow) : null;
+    const spec = AGENT_REPORT_TASKS[taskKey];
+    const committed = { month: usage.month.committed, day: usage.day.committed };
+    const budgetOf = (row: ModelCatalogEntryRow): AgentReportPreflightCandidate['budget'] => {
+      if (!limits) return { maxCostEur: null, allowed: false, denyCode: 'BUDGET_NOT_SET' };
+      const cost = maxCallCostEur(
+        { route: row.route, inputPricePerMTok: row.inputPricePerMtok, outputPricePerMTok: row.outputPricePerMtok, priceCurrency: row.priceCurrency },
+        { inputBytes: spec.maxInputBytes, messageCount: AGENT_REPORT_MESSAGE_COUNT, maxOutputTokens: spec.maxOutputTokens },
+        limits.usdEurRate,
+      );
+      const decision = decideBudget({ limits, cost, committed });
+      return {
+        maxCostEur: cost.ok ? formatEurAmount(cost.reservationEur) : null,
+        allowed: decision.allowed,
+        denyCode: decision.allowed ? null : decision.code,
+      };
+    };
     const candidates: AgentReportPreflightCandidate[] = slots.map(({ role, entryId }) => {
       const row = entryRows.get(entryId) ?? null;
       const entry = row ? modelEntryOf(row) : null;
@@ -231,8 +265,11 @@ export class AgentReportsService {
         denyCode: chosen ? null : ((rejected?.code ?? (probe.allowed ? 'MODEL_INACTIVE' : null)) as ModelCandidateRejection | null),
         connection,
         routeState: routeStateOf(connection),
+        budget: row ? budgetOf(row) : null,
       };
     });
+    const firstUse = willUseOf(candidates);
+    const budgetCandidate = candidates.find((c) => c.role === (firstUse ?? 'primary'));
     // Senza decisione ammessa (per esempio agente inattivo) le voci restano «scartate» senza un codice proprio.
     const blockers = preflightBlockers({
       emergencyStopActive: facts.emergencyStopActive,
@@ -256,6 +293,13 @@ export class AgentReportsService {
         ? { id: pendingRow.id, status: pendingRow.status as 'queued' | 'running', requestedAt: new Date(pendingRow.requestedAt).toISOString() }
         : null,
       dataGroups: [...AGENT_REPORT_TASKS[taskKey].dataGroups] as AgentReportDataGroup[],
+      budget: {
+        configured: limits !== null,
+        maxCostEur: budgetCandidate?.budget?.maxCostEur ?? null,
+        monthRemainingEur: limits ? formatEurAmount(budgetRemaining(limits.monthlyEur, usage.month.committed)) : null,
+        dayRemainingEur: limits ? formatEurAmount(budgetRemaining(limits.dailyEur, usage.day.committed)) : null,
+        perCallLimitEur: limits ? formatEurAmount(limits.perCallEur) : null,
+      },
       blockers,
       canStart: blockers.length === 0,
     };

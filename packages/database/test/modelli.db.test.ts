@@ -6,6 +6,7 @@ import {
   type Database,
   declareModelProviderStatus,
   finishModelCall,
+  insertModelBudgetVersion,
   loadModelCallFacts,
   loadModelProviderStatus,
   recordDeniedModelCall,
@@ -131,8 +132,10 @@ describe('schema e agenti', () => {
   it('cinque tabelle nuove', async () => {
     const rows = await sql`select table_name from information_schema.tables where table_schema = 'public'
       and table_name like 'model\\_%' order by 1`;
+    // più `model_budget_versions` della migrazione 0024 (tetto di spesa)
     expect(rows.map((r) => r.table_name)).toEqual([
       'model_assignments',
+      'model_budget_versions',
       'model_calls',
       'model_catalog_entries',
       'model_data_class_overrides',
@@ -363,7 +366,22 @@ describe('forzature della classe dei dati', () => {
 
 describe('registro delle chiamate', () => {
   let target: Parameters<typeof recordStartedModelCall>[1]['target'];
+  // Dalla migrazione 0024 ogni chiamata parte con la prenotazione su una versione del tetto (qui zero: non consuma).
+  let reservation: { budgetVersionId: string; reservedEur: string };
   beforeAll(async () => {
+    const version = await insertModelBudgetVersion(db, {
+      organizationId: A.org,
+      userId: A.user,
+      version: 1,
+      monthlyLimitEur: '120.00',
+      dailyLimitEur: '8.00',
+      perCallLimitEur: '2.00',
+      usdEurRate: '0.92',
+      alertThresholds: [50, 80],
+      reason: 'Tetto di prova',
+      now: new Date('2026-11-17T09:00:00Z'),
+    });
+    reservation = { budgetVersionId: version.id, reservedEur: '0' };
     const id = await entry(A);
     const assignment = await assign(A, 'rnd', id);
     target = {
@@ -380,7 +398,14 @@ describe('registro delle chiamate', () => {
   });
 
   const started = () =>
-    recordStartedModelCall(db, { organizationId: A.org, agentKey: 'rnd', taskKey: 'rnd.research', target, now: new Date('2026-11-17T10:00:00Z') });
+    recordStartedModelCall(db, {
+      organizationId: A.org,
+      agentKey: 'rnd',
+      taskKey: 'rnd.research',
+      target,
+      now: new Date('2026-11-17T10:00:00Z'),
+      reservation,
+    });
   const usage = { inputTokens: 10, outputTokens: 20, cacheReadTokens: 0, cacheWriteTokens: 0, estimatedCost: '0.0005', currency: 'USD' as const };
 
   it('nasce started e si chiude una volta sola; poi non cambia più', async () => {
@@ -391,6 +416,7 @@ describe('registro delle chiamate', () => {
       startedAt: new Date('2026-11-17T10:00:00Z'),
       finishedAt: new Date('2026-11-17T10:00:01.250Z'),
       outcome: { status: 'completed', usage },
+      costEur: '0.0005',
     });
     const [row] = await sql`select status, duration_ms, estimated_cost, currency, input_tokens from model_calls where id = ${id}`;
     expect(row).toEqual({ status: 'completed', duration_ms: 1250, estimated_cost: '0.0005', currency: 'USD', input_tokens: 10 });
@@ -403,6 +429,7 @@ describe('registro delle chiamate', () => {
         startedAt: new Date('2026-11-17T10:00:00Z'),
         finishedAt: new Date('2026-11-17T10:00:02Z'),
         outcome: { status: 'failed', errorCode: 'TIMEOUT', usage: null },
+        costEur: '0',
       }),
     ).rejects.toThrow(/non chiusa/);
   });
@@ -415,16 +442,19 @@ describe('registro delle chiamate', () => {
     await expect(
       sql`update model_calls set status = 'failed', error_code = 'TIMEOUT', finished_at = started_at, duration_ms = 0, model_id = 'altro' where id = ${id}`,
     ).rejects.toThrow(/identità della chiamata/);
-    await expect(sql`update model_calls set status = 'failed', finished_at = started_at, duration_ms = 0 where id = ${id}`).rejects.toThrow(
-      /model_calls_error_code_ck/,
-    );
-    await expect(sql`update model_calls set status = 'completed', finished_at = started_at, duration_ms = 0 where id = ${id}`).rejects.toThrow(
-      /model_calls_completed_ck/,
-    );
     await expect(
-      sql`update model_calls set status = 'refused', refusal_category = 'cyber', finished_at = started_at where id = ${id}`,
+      sql`update model_calls set status = 'failed', finished_at = started_at, duration_ms = 0, cost_eur = 0 where id = ${id}`,
+    ).rejects.toThrow(/model_calls_error_code_ck/);
+    await expect(
+      sql`update model_calls set status = 'completed', finished_at = started_at, duration_ms = 0, cost_eur = 0 where id = ${id}`,
+    ).rejects.toThrow(/model_calls_completed_ck/);
+    await expect(
+      sql`update model_calls set status = 'refused', refusal_category = 'cyber', finished_at = started_at, cost_eur = 0 where id = ${id}`,
     ).rejects.toThrow(/model_calls_finished_ck/);
-    await sql`update model_calls set status = 'refused', refusal_category = 'cyber', finished_at = started_at, duration_ms = 0 where id = ${id}`;
+    await expect(
+      sql`update model_calls set status = 'refused', refusal_category = 'cyber', finished_at = started_at, duration_ms = 0 where id = ${id}`,
+    ).rejects.toThrow(/model_calls_cost_eur_ck/);
+    await sql`update model_calls set status = 'refused', refusal_category = 'cyber', finished_at = started_at, duration_ms = 0, cost_eur = 0 where id = ${id}`;
   });
 
   it('nasce solo started o denied; started con voce, strada, modello, regione e tentativo; mai già con token', async () => {
@@ -447,6 +477,17 @@ describe('registro delle chiamate', () => {
     await expect(sql`insert into model_calls ${sql(row)}`).rejects.toThrow(/nasce started o denied/);
     await expect(
       sql`insert into model_calls ${sql({ organization_id: A.org, agent_key: 'rnd', task_key: 'rnd.research', status: 'started', started_at: new Date() })}`,
+    ).rejects.toThrow(/parte solo con la prenotazione/);
+    await expect(
+      sql`insert into model_calls ${sql({
+        organization_id: A.org,
+        agent_key: 'rnd',
+        task_key: 'rnd.research',
+        status: 'started',
+        started_at: new Date(),
+        budget_version_id: reservation.budgetVersionId,
+        reserved_eur: '0',
+      })}`,
     ).rejects.toThrow(/model_calls_target_ck/);
     await expect(
       sql`insert into model_calls ${sql({ organization_id: A.org, agent_key: 'rnd', task_key: 'x', status: 'denied', started_at: new Date() })}`,
@@ -482,6 +523,7 @@ describe('registro delle chiamate', () => {
       taskKey: 'cmo.drafting',
       target: { ...cmoTarget, overrideId: forced },
       now: new Date(),
+      reservation,
     });
     expect(
       await rejection(
@@ -491,6 +533,7 @@ describe('registro delle chiamate', () => {
           taskKey: 'cmo.mail_triage',
           target: { ...cmoTarget, overrideId: forced },
           now: new Date(),
+          reservation,
         }),
       ),
     ).toMatch(/non è di questa terna/);
@@ -499,7 +542,7 @@ describe('registro delle chiamate', () => {
   it('riferimenti della stessa azienda', async () => {
     expect(
       await rejection(
-        recordStartedModelCall(db, { organizationId: B.org, agentKey: 'rnd', taskKey: 'rnd.research', target, now: new Date() }),
+        recordStartedModelCall(db, { organizationId: B.org, agentKey: 'rnd', taskKey: 'rnd.research', target, now: new Date(), reservation }),
       ),
     ).toMatch(/model_calls_(agent|assignment|entry)_id_fkey/);
   });

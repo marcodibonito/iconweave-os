@@ -28,6 +28,7 @@ const PAGED_LISTS = [
   'impostazioni/modelli/catalogo/page.tsx',
   'impostazioni/modelli/chiamate/page.tsx',
   'impostazioni/modelli/forzature/page.tsx',
+  'impostazioni/modelli/spesa/page.tsx',
   'impostazioni/notifiche/page.tsx',
   'impostazioni/policy/page.tsx',
   'impostazioni/registro/page.tsx',

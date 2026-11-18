@@ -29,6 +29,8 @@ import {
   type ModelViolationResponse,
   OVERRIDE_RENEW_WINDOW_DAYS,
 } from '@iconweave/contracts';
+import { isModelBudgetDenyCode } from '@iconweave/contracts';
+import { BUDGET_DENY_TEXT } from './model-budget-labels';
 import type { Label } from './crm-labels';
 import { countLabel, formatDate, formatDateTime } from './format';
 
@@ -253,7 +255,13 @@ export const DENY_TEXT: Readonly<Record<ModelDenyCodeValue, string>> = {
 
 /** Codice di rifiuto in parole; un codice che l'interfaccia non conosce si dice per quello che è. */
 export const denyText = (code: string | null): string =>
-  code === null ? '—' : Object.hasOwn(DENY_TEXT, code) ? DENY_TEXT[code as ModelDenyCodeValue] : `codice senza descrizione nell'interfaccia (${code})`;
+  code === null
+    ? '—'
+    : Object.hasOwn(DENY_TEXT, code)
+      ? DENY_TEXT[code as ModelDenyCodeValue]
+      : isModelBudgetDenyCode(code)
+        ? BUDGET_DENY_TEXT[code]
+        : `codice senza descrizione nell'interfaccia (${code})`;
 
 export const OVERRIDE_STATUS: Readonly<Record<ModelOverrideStatus, Label & { text: string }>> = {
   active: { label: 'Attiva', tone: 'orange', text: 'Vale adesso: le chiamate di quel compito con quella voce sono ammesse e segnate come forzate.' },

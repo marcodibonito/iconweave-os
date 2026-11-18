@@ -11,6 +11,7 @@ import {
   createDatabase,
   type Database,
   eq,
+  insertModelBudgetVersion,
   loadAgentReport,
   readSystemReportFacts,
   requestAgentReport,
@@ -63,6 +64,19 @@ beforeAll(async () => {
     const seeded = await seedOwner(db, { organizationName: `Rapporti ${name}`, email: `rapporti-${name}@example.test`, fullName: name });
     target.org = seeded.organizationId;
     target.user = seeded.userId;
+    // Tetto di spesa largo (migrazione 0024): senza, ogni chiamata sarebbe negata BUDGET_NOT_SET.
+    await insertModelBudgetVersion(db, {
+      organizationId: seeded.organizationId,
+      userId: seeded.userId,
+      version: 1,
+      monthlyLimitEur: '100000.00',
+      dailyLimitEur: '10000.00',
+      perCallLimitEur: '1000.00',
+      usdEurRate: '0.92',
+      alertThresholds: [50, 80],
+      reason: 'Tetto largo per le prove',
+      now: new Date('2026-11-01T00:00:00.000Z'),
+    });
   }
   // Dati riconoscibili nell'azienda A: non devono arrivare né al modello né nei dati salvati né nei log.
   const [client] = await db

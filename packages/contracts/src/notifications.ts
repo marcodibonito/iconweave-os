@@ -39,11 +39,13 @@ export const NOTIFICATION_KIND_VALUES = [
   'emergency_stop_released',
   'digest',
   'test',
+  // tetto di spesa dei modelli (migrazione 0024): soglie del mese superate
+  'model_budget_threshold',
 ] as const;
 export type NotificationKindValue = (typeof NOTIFICATION_KIND_VALUES)[number];
 
 /** Gruppi delle preferenze (copia di `NOTIFICATION_GROUPS` di `@iconweave/core`). */
-export const NOTIFICATION_GROUP_VALUES = ['approvals', 'uncertain', 'failures', 'digest'] as const;
+export const NOTIFICATION_GROUP_VALUES = ['approvals', 'uncertain', 'failures', 'digest', 'model_budget'] as const;
 export type NotificationGroupValue = (typeof NOTIFICATION_GROUP_VALUES)[number];
 
 /**
@@ -104,6 +106,11 @@ export const notificationSettingsUpdateSchema = z.strictObject({
   uncertainEnabled: z.boolean(),
   failuresEnabled: z.boolean(),
   digestEnabled: z.boolean(),
+  /**
+   * Avvisi delle soglie del tetto di spesa dei modelli (migrazione 0024). Facoltativo: assente ⇒ resta il valore
+   * salvato (così un modulo che non lo conosce non lo spegne).
+   */
+  modelBudgetEnabled: z.boolean().optional(),
   /** Inizio del silenzio notturno, ora di Roma. Uguale alla fine ⇒ nessun silenzio. */
   quietStart: clockTime('Inizio del silenzio'),
   quietEnd: clockTime('Fine del silenzio'),
@@ -120,6 +127,7 @@ export interface NotificationSettingsResponse {
   uncertainEnabled: boolean;
   failuresEnabled: boolean;
   digestEnabled: boolean;
+  modelBudgetEnabled: boolean;
   quietStart: string;
   quietEnd: string;
   digestAt: string;
@@ -184,6 +192,11 @@ export interface NotificationResponse {
    * null se il calcolo non è riuscito (il riepilogo è partito senza quella riga).
    */
   digest: { dueToday: number; overdue: number; approvalsPending: number; uncertainActions: number; signals: number | null } | null;
+  /**
+   * Solo per le soglie del tetto di spesa: mese di Roma (AAAA-MM), soglia superata (50, 80… o 100 = tetto raggiunto),
+   * impegnato e tetto del mese in euro come inviati (quattro e due decimali) e la versione del tetto.
+   */
+  budget: { month: string; threshold: number; committedEur: string; limitEur: string; budgetVersionId: string } | null;
   /** Ultimo messaggio in cui l'avviso è stato raggruppato. */
   message: NotificationMessageResponse | null;
 }

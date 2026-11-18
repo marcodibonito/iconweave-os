@@ -36,6 +36,7 @@ const notice = (fields: Partial<NotificationResponse> = {}): NotificationRespons
   lastErrorCode: null,
   requestedBy: null,
   digest: null,
+  budget: null,
   message: null,
   ...fields,
 });

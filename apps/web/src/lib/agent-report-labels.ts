@@ -15,6 +15,7 @@ import type {
   BriefingArea,
   BriefingDataGroup,
   FinanceMeasure,
+  ModelBudgetDenyCode,
   ModelDataRegion,
   ModelRouteValue,
   SystemReportArea,
@@ -22,11 +23,13 @@ import type {
   SystemReportLevel,
   SystemReportSeverity,
 } from '@iconweave/contracts';
+import { MODEL_BUDGET_DENY_CODE_VALUES } from '@iconweave/contracts';
 import { DEADLINE_KIND } from './accounting-labels';
 import { zonedParts } from './calendar';
 import type { Label } from './crm-labels';
 import { formatEuro, measureText, REASON_SHORT, SIGNAL_TITLE } from './finance-labels';
 import { countLabel, formatDate, formatDateTime } from './format';
+import { BUDGET_DENY_FIX, BUDGET_DENY_TEXT, BUDGET_DENY_TITLE, BUDGET_HREF } from './model-budget-labels';
 import { agentText, CHATGPT_REAUTHORIZE_COMMAND, dataClassText, REGION_TEXT, regionPlace, ROLE_TEXT, ROUTE_TEXT } from './model-labels';
 
 export const SYSTEM_REPORT_TASK = 'cto.system_report';
@@ -213,12 +216,39 @@ export function outcomeTexts(agent: ReportAgentText): Readonly<Record<AgentRepor
       text: 'È rimasto in coda oltre un’ora: il worker non l’ha mai preso in carico.',
       fix: { text: 'Avvia il worker (pnpm dev:worker), poi chiedi un nuovo rapporto.', command: 'pnpm dev:worker' },
     },
+    INPUT_TOO_LARGE: {
+      title: 'Dati oltre la misura',
+      text: 'I dati letti superano la misura massima dichiarata per il compito: nessuna chiamata è partita, così il costo resta entro la prenotazione.',
+      fix: { text: 'È un limite del programma, non un errore dei dati: segnalalo.' },
+    },
+    ...budgetOutcomes(),
     INPUT_INVALID: {
       title: 'Dati fuori forma',
       text: 'I dati letti non rispettavano la forma chiusa prevista: nulla è partito verso il modello.',
       fix: { text: 'È un difetto del programma, non dei dati: segnalalo.' },
     },
   };
+}
+
+/** Rifiuto del tetto di spesa: la pagina della spesa, o il catalogo per valuta e costo non limitabile. */
+function budgetFix(code: ModelBudgetDenyCode): ReportFix {
+  if (code === 'BUDGET_CURRENCY_UNSUPPORTED' || code === 'BUDGET_COST_UNBOUNDED') {
+    return { ...CATALOG_FIX, text: BUDGET_DENY_FIX[code] };
+  }
+  return { text: BUDGET_DENY_FIX[code], href: BUDGET_HREF, linkLabel: 'Spesa dei modelli' };
+}
+
+/** Esiti dei rifiuti del tetto: nessuna chiamata è partita, nulla è stato speso. */
+function budgetOutcomes(): Record<ModelBudgetDenyCode, OutcomeExplanation> {
+  const out = {} as Record<ModelBudgetDenyCode, OutcomeExplanation>;
+  for (const code of MODEL_BUDGET_DENY_CODE_VALUES) {
+    out[code] = {
+      title: BUDGET_DENY_TITLE[code],
+      text: `Nessuna chiamata è partita: ${BUDGET_DENY_TEXT[code]}. Anche la riserva, se c’era, è stata negata.`,
+      fix: budgetFix(code),
+    };
+  }
+  return out;
 }
 
 export const CTO_TEXT: ReportAgentText = { name: 'CTO', modelHref: CTO_MODEL_HREF };
@@ -323,6 +353,13 @@ export function blockerFix(
       return { text: 'Il worker non ha le credenziali della strada della voce assegnata.', href: '/impostazioni/modelli', linkLabel: 'Collegamenti dei modelli' };
     case 'ROUTE_REAUTHORIZATION_REQUIRED':
       return { text: 'L’accesso con ChatGPT va rifatto: esegui nel tuo terminale', command: CHATGPT_REAUTHORIZE_COMMAND };
+    case 'BUDGET_NOT_SET':
+    case 'BUDGET_CURRENCY_UNSUPPORTED':
+    case 'BUDGET_COST_UNBOUNDED':
+    case 'BUDGET_CALL_EXCEEDED':
+    case 'BUDGET_MONTH_EXCEEDED':
+    case 'BUDGET_DAY_EXCEEDED':
+      return budgetFix(blocker);
     case 'REPORT_PENDING':
       return preflight.pending
         ? { text: 'C’è già un rapporto in coda o in preparazione: aspetta il suo esito.', href: reportHref(preflight.pending.id), linkLabel: 'Apri il rapporto in corso' }

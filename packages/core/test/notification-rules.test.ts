@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  budgetNoticeText,
   checkNotificationSettings,
   DEFAULT_NOTIFICATION_SETTINGS,
   deliverableNotices,
@@ -134,7 +135,7 @@ describe('silenzio notturno 21:00–07:00', () => {
   });
 
   it('un tipo spento dopo la maturazione non parte; arresto e prova non si spengono', () => {
-    const off: NotificationSettings = { ...S, enabled: { approvals: false, uncertain: false, failures: false, digest: false } };
+    const off: NotificationSettings = { ...S, enabled: { approvals: false, uncertain: false, failures: false, digest: false, model_budget: false } };
     const dueAt = rome('2026-11-16', '10:00');
     const pending = NOTIFICATION_KINDS.map((kind, i) => ({ id: String(i), kind, dueAt }));
     expect(deliverableNotices(pending, rome('2026-11-16', '12:00'), off).map((n) => n.kind).sort()).toEqual([
@@ -219,7 +220,7 @@ describe('avvisi dovuti', () => {
   });
 
   it('un tipo spento nasce «skipped»; arresto e prova non si spengono', () => {
-    const off: NotificationSettings = { ...S, enabled: { approvals: false, uncertain: true, failures: false, digest: true } };
+    const off: NotificationSettings = { ...S, enabled: { approvals: false, uncertain: true, failures: false, digest: true, model_budget: true } };
     const drafts = planNotifications({
       facts: {
         ...noFacts,
@@ -346,8 +347,11 @@ describe('testi', () => {
     // confronta ogni riga con l'insieme chiuso delle frasi ammesse, numeri sostituiti da N.
     const allowed = new Set<string>();
     for (const kind of NOTIFICATION_KINDS) {
-      if (kind === 'digest') continue;
+      if (kind === 'digest' || kind === 'model_budget_threshold') continue;
       for (const count of [1, 2, 7]) allowed.add(lineText({ kind, count }).replace(/\d+/g, 'N'));
+    }
+    for (const threshold of [50, 80, 100]) {
+      allowed.add(budgetNoticeText({ month: '2026-11', threshold, committedEur: '1.5', limitEur: '2.00' }).replace(/\d+/g, 'N'));
     }
     for (const a of [0, 1, 5]) for (const b of [0, 1, 5]) for (const c of [0, 1, 5]) for (const d of [0, 1, 5]) {
       allowed.add(digestText({ dueToday: a, overdue: b, approvalsPending: c, uncertainActions: d, signals: null }).replace(/\d+/g, 'N'));
@@ -430,5 +434,54 @@ describe('esito di un invio fallito', () => {
     for (const code of ['REQUEST_REJECTED', null, 'TIMEOUT']) {
       expect(planSendFailure({ errorCode: code, retryAfterSeconds: null, attempts: 1, now })).toEqual({ action: 'final' });
     }
+  });
+});
+
+describe('avvisi di soglia della spesa dei modelli', () => {
+  const V1 = '66666666-6666-4666-8666-666666666666';
+  const budget = (crossed: number[], committedEur = '96.0000') => ({ versionId: V1, month: '2026-11', committedEur, limitEur: '120.00', crossed });
+  const noon = rome('2026-11-16', '12:00');
+
+  it('uno per mese, soglia e versione; ripetibile; gruppo spegnibile', () => {
+    const drafts = planNotifications({ facts: { ...noFacts, budget: budget([50, 80]) }, existingKeys: new Set(), settings: S, now: noon });
+    expect(drafts.map((d) => [d.kind, d.key, d.subjectId, d.status, d.budget?.threshold])).toEqual([
+      ['model_budget_threshold', `model-budget:2026-11:50:${V1}`, V1, 'pending', 50],
+      ['model_budget_threshold', `model-budget:2026-11:80:${V1}`, V1, 'pending', 80],
+    ]);
+    const again = planNotifications({
+      facts: { ...noFacts, budget: budget([50, 80]) },
+      existingKeys: new Set(drafts.map((d) => d.key)),
+      settings: S,
+      now: noon,
+    });
+    expect(again).toEqual([]);
+    const off = { ...S, enabled: { ...S.enabled, model_budget: false } };
+    expect(planNotifications({ facts: { ...noFacts, budget: budget([50]) }, existingKeys: new Set(), settings: off, now: noon })[0]?.status).toBe(
+      'skipped',
+    );
+  });
+
+  it('di notte aspetta la fine del silenzio, anche il blocco al 100%', () => {
+    const night = rome('2026-11-16', '23:00');
+    const [draft] = planNotifications({ facts: { ...noFacts, budget: budget([100]) }, existingKeys: new Set(), settings: S, now: night });
+    expect(iso(draft?.dueAt as Date)).toBe(iso(rome('2026-11-17', '07:00')));
+  });
+
+  it('il messaggio dice solo la soglia più alta, con numeri e link', () => {
+    const numbers = (threshold: number) => ({ month: '2026-11', threshold, committedEur: '96.4012', limitEur: '120.00' });
+    const content = messageContent([
+      { kind: 'model_budget_threshold', subjectId: V1, digest: null, budget: numbers(50) },
+      { kind: 'model_budget_threshold', subjectId: V1, digest: null, budget: numbers(80) },
+    ]);
+    expect(content.lines).toEqual([]);
+    expect(notificationText(content, 'https://os.example.it')).toBe(
+      "Iconweave OS\nSpesa dei modelli: superato l'80% del tetto del mese 2026-11 (96,41 € su 120,00 €). https://os.example.it/impostazioni/modelli/spesa",
+    );
+    const half = messageContent([{ kind: 'model_budget_threshold', subjectId: V1, digest: null, budget: numbers(50) }]);
+    expect(notificationText(half, null)).toBe('Iconweave OS\nSpesa dei modelli: superato il 50% del tetto del mese 2026-11 (96,41 € su 120,00 €).');
+    const blocked = messageContent([{ kind: 'model_budget_threshold', subjectId: V1, digest: null, budget: { ...numbers(100), committedEur: '1234.5' } }]);
+    expect(notificationText(blocked, null)).toBe(
+      'Iconweave OS\nSpesa dei modelli: tetto del mese 2026-11 raggiunto (1.234,50 € su 120,00 €). Le nuove chiamate a pagamento sono bloccate.',
+    );
   });
 });

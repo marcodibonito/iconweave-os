@@ -5,12 +5,14 @@
 // @iconweave/contracts. Classe dei dati, regione e violazioni le calcola l'API; nessuna di queste azioni chiama un modello.
 import {
   MODEL_ASSIGNMENT_VERSION_CONFLICT,
+  MODEL_BUDGET_VERSION_CONFLICT,
   MODEL_CATALOG_VERSION_CONFLICT,
   MODEL_DATA_CLASS_VIOLATION,
   MODEL_FORCE_MISMATCH,
   MODEL_OVERRIDE_ALREADY_REVOKED,
   MODEL_OVERRIDE_NOT_RENEWABLE,
   type ModelAssignmentUpdateResponse,
+  type ModelBudgetResponse,
   type ModelCatalogEntryResponse,
   type ModelCatalogUpdateResponse,
   type ModelOverrideResponse,
@@ -23,6 +25,7 @@ import {
   type AssignmentResult,
   isModelAgentKey,
   modelAssignmentSpec,
+  modelBudgetSpec,
   modelCatalogActiveSpec,
   modelCatalogCreateSpec,
   modelCatalogUpdateSpec,
@@ -140,4 +143,23 @@ export async function renewModelOverride(id: string, form: FormData): Promise<Fo
   }
   refreshPages();
   redirect(withOutcome(back, 'forzatura-rinnovata'));
+}
+
+// ——— Tetto di spesa ———
+
+/**
+ * Nuova versione del tetto di spesa (`PUT /models/budget`): salvata ⇒ la pagina della spesa si ricarica con l'esito;
+ * versione cambiata nel frattempo ⇒ si ricarica e lo dice; valori incoerenti (422) ⇒ errore accanto al campo.
+ */
+export async function saveModelBudget(form: FormData): Promise<FormState> {
+  const prepared = prepare(modelBudgetSpec, form);
+  if (!prepared.ok) return prepared.state;
+  const result = await apiSend<ModelBudgetResponse>('/models/budget', 'PUT', prepared.input, { fields: modelBudgetSpec.fields });
+  if (!result.ok) {
+    if (result.code !== MODEL_BUDGET_VERSION_CONFLICT) return result.state;
+    refreshPages();
+    redirect(`${BASE}/spesa?esito=tetto-in-conflitto`);
+  }
+  refreshPages();
+  redirect(`${BASE}/spesa?esito=tetto-salvato`);
 }

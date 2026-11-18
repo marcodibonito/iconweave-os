@@ -291,8 +291,22 @@ async function seedA(): Promise<void> {
   })}`;
   await denied('MODEL_NOT_ASSIGNED');
   await denied('CODICE_FUTURO');
+  // Dalla migrazione 0024 ogni chiamata parte con la prenotazione su una versione del tetto di spesa.
+  const [budget] = await sql`insert into model_budget_versions ${sql({
+    ...o,
+    version: 1,
+    monthly_limit_eur: '120.00',
+    daily_limit_eur: '8.00',
+    per_call_limit_eur: '2.00',
+    alert_thresholds: [50, 80],
+    usd_eur_rate: '0.920000',
+    reason: 'Tetto di prova',
+    created_by: A.user,
+  })} returning id`;
   const [call] = await sql`insert into model_calls ${sql({
     ...o,
+    budget_version_id: budget?.id as string,
+    reserved_eur: '0',
     agent_key: 'cto',
     agent_id: A.agents.cto as string,
     task_key: 'cto.system_report',
@@ -306,7 +320,7 @@ async function seedA(): Promise<void> {
     status: 'started',
     started_at: at(-2),
   })} returning id`;
-  await sql`update model_calls set ${sql({ status: 'failed', error_code: 'RATE_LIMITED', finished_at: at(-1.9), duration_ms: 360_000 })} where id = ${call?.id as string}`;
+  await sql`update model_calls set ${sql({ status: 'failed', error_code: 'RATE_LIMITED', finished_at: at(-1.9), duration_ms: 360_000, cost_eur: '0' })} where id = ${call?.id as string}`;
   for (const createdAt of [at(-24), at(-24 * 31)]) {
     await sql`insert into model_data_class_overrides ${sql({
       ...o,

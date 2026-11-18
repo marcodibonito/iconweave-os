@@ -1,6 +1,11 @@
 import { Body, Controller, Get, HttpCode, Inject, Param, Patch, Post, Put, Query, UseGuards } from '@nestjs/common';
 import {
   type ListResponse,
+  type ModelBudgetResponse,
+  modelBudgetUpdateSchema,
+  type ModelBudgetVersionResponse,
+  type ModelBudgetVersionsQuery,
+  modelBudgetVersionsQuerySchema,
   type ModelAssignmentHistoryItem,
   type ModelAssignmentHistoryQuery,
   modelAssignmentHistoryQuerySchema,
@@ -27,6 +32,7 @@ import {
 } from '@iconweave/contracts';
 import type { OwnerContext } from '../auth/auth.service.js';
 import { CurrentOwner, OwnerSessionGuard } from '../auth/owner-session.guard.js';
+import { ModelBudgetService } from './model-budget.service.js';
 import { parseBody } from './model-view.js';
 import { ModelsService } from './models.service.js';
 
@@ -38,7 +44,10 @@ import { ModelsService } from './models.service.js';
 @Controller('models')
 @UseGuards(OwnerSessionGuard)
 export class ModelsController {
-  constructor(@Inject(ModelsService) private readonly service: ModelsService) {}
+  constructor(
+    @Inject(ModelsService) private readonly service: ModelsService,
+    @Inject(ModelBudgetService) private readonly budgetService: ModelBudgetService,
+  ) {}
 
   @Get('tasks')
   tasks(): ListResponse<ModelTaskResponse> {
@@ -123,6 +132,25 @@ export class ModelsController {
   @Post('overrides/:id/renew')
   renew(@CurrentOwner() owner: OwnerContext, @Param('id') id: string, @Body() body: unknown): Promise<ModelOverrideResponse> {
     return this.service.renewOverride(owner, id, parseBody(modelOverrideRenewSchema, body).reason);
+  }
+
+  @Get('budget')
+  budget(@CurrentOwner() owner: OwnerContext): Promise<ModelBudgetResponse> {
+    return this.budgetService.budget(owner);
+  }
+
+  /** Nuova versione del tetto (sostituzione completa, `expectedVersion`): forma 400 col campo, coerenza 422 col campo. */
+  @Put('budget')
+  updateBudget(@CurrentOwner() owner: OwnerContext, @Body() body: unknown): Promise<ModelBudgetResponse> {
+    return this.budgetService.update(owner, parseBody(modelBudgetUpdateSchema, body));
+  }
+
+  @Get('budget/versions')
+  budgetVersions(
+    @CurrentOwner() owner: OwnerContext,
+    @Query({ schema: modelBudgetVersionsQuerySchema }) query: ModelBudgetVersionsQuery,
+  ): Promise<ListResponse<ModelBudgetVersionResponse>> {
+    return this.budgetService.versions(owner, query);
   }
 
   @Get('calls')

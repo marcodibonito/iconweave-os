@@ -19,6 +19,7 @@ import {
   declareModelProviderStatus,
   eq,
   finishAgentReport,
+  insertModelBudgetVersion,
   readBriefingFacts,
   readSystemReportFacts,
   recordDeniedModelCall,
@@ -37,9 +38,25 @@ import { type Api, type Harness, missingId, NOW, startHarness } from '../testing
 let h: Harness;
 let api: Api;
 
+let budgetA: string;
+
 beforeAll(async () => {
   h = await startHarness();
   api = h.api;
+  // Tetto di spesa largo (migrazione 0024): senza, ogni chiamata e ogni rapporto sarebbero negati BUDGET_NOT_SET.
+  const budget = await insertModelBudgetVersion(h.db, {
+    organizationId: h.organizationA,
+    userId: h.userA,
+    version: 1,
+    monthlyLimitEur: '100000.00',
+    dailyLimitEur: '10000.00',
+    perCallLimitEur: '1000.00',
+    usdEurRate: '0.92',
+    alertThresholds: [50, 80],
+    reason: 'Tetto largo per le prove',
+    now: new Date(NOW),
+  });
+  budgetA = budget.id;
 });
 
 afterAll(async () => {
@@ -176,6 +193,8 @@ describe('verifica preventiva', () => {
         denyCode: null,
         connection: { route: 'unknown', endpoint: null, reauthorizationRequired: false },
         routeState: 'unknown',
+        // (65536 + 2048 + 64) token × 3 $ × 1,25 + 4096 × 15 $ = 0,31512 $ × 0,92 = 0,2899 € ⇒ 0,29 €
+        budget: { maxCostEur: '0.2900', allowed: true, denyCode: null },
       },
     ]);
 
@@ -189,6 +208,42 @@ describe('verifica preventiva', () => {
     expect(ready.body).toMatchObject({ willUse: 'primary', blockers: [], canStart: true });
     expect(ready.body.candidates[0]?.routeState).toBe('ready');
     expect(JSON.stringify(ready.body)).not.toMatch(/token|secret|password/i);
+  });
+
+  it('tetto di spesa: costo massimo e resto nella verifica; oltre il tetto per chiamata o senza tetto ⇒ non parte', async () => {
+    const version = async (n: number, perCall: string, daily: string, monthly: string) =>
+      insertModelBudgetVersion(h.db, {
+        organizationId: h.organizationA,
+        userId: h.userA,
+        version: n,
+        monthlyLimitEur: monthly,
+        dailyLimitEur: daily,
+        perCallLimitEur: perCall,
+        usdEurRate: '0.92',
+        alertThresholds: [50, 80],
+        reason: `Versione ${n} per la prova`,
+        now: new Date(NOW),
+      });
+    const open = await preflight();
+    expect(open.body.budget).toEqual({
+      configured: true,
+      maxCostEur: '0.2900',
+      monthRemainingEur: '100000.0000',
+      dayRemainingEur: '10000.0000',
+      perCallLimitEur: '1000.0000',
+    });
+    await version(2, '0.20', '1.00', '10.00');
+    const tight = await preflight();
+    expect(tight.body).toMatchObject({
+      blockers: ['BUDGET_CALL_EXCEEDED'],
+      canStart: false,
+      budget: { configured: true, maxCostEur: '0.2900', perCallLimitEur: '0.2000', dayRemainingEur: '1.0000' },
+    });
+    expect(tight.body.candidates[0]?.budget).toEqual({ maxCostEur: '0.2900', allowed: false, denyCode: 'BUDGET_CALL_EXCEEDED' });
+    // Tetto di nuovo largo (le chiamate scritte più avanti prenotano su questa versione, l'ultima).
+    const restored = await version(3, '1000.00', '10000.00', '100000.00');
+    budgetA = restored.id;
+    expect((await preflight()).body).toMatchObject({ blockers: [], canStart: true });
   });
 
   it('con l’arresto di emergenza: negata (EMERGENCY_STOP), ma dice ancora quale voce verrebbe usata', async () => {
@@ -292,6 +347,7 @@ describe('elenco e scheda', () => {
     const facts = (await readSystemReportFacts(h.db, { organizationId: h.organizationA, now: new Date(NOW) })) as unknown as JsonObject;
     expect(await claimAgentReport(h.db, { organizationId: h.organizationA, reportId, input: facts, now: new Date(NOW) })).not.toBeNull();
     const callId = await recordStartedModelCall(h.db, {
+      reservation: { budgetVersionId: budgetA, reservedEur: '0.0500' },
       organizationId: h.organizationA,
       agentKey: 'cto',
       taskKey: TASK,
@@ -479,6 +535,7 @@ describe('briefing del mattino del CEO', () => {
     const facts = (await readBriefingFacts(h.db, { organizationId: h.organizationA, now: new Date(NOW) })) as unknown as JsonObject;
     expect(await claimAgentReport(h.db, { organizationId: h.organizationA, reportId: briefingId, input: facts, now: new Date(NOW) })).not.toBeNull();
     const callId = await recordStartedModelCall(h.db, {
+      reservation: { budgetVersionId: budgetA, reservedEur: '0.0500' },
       organizationId: h.organizationA,
       agentKey: 'ceo',
       taskKey: BRIEFING,

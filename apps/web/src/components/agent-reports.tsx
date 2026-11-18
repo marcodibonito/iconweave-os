@@ -43,6 +43,7 @@ import {
 } from '../lib/agent-report-labels';
 import { formatDateTime } from '../lib/format';
 import type { FormState } from '../lib/form-state';
+import { BUDGET_HREF, preflightBudgetLines } from '../lib/model-budget-labels';
 import { regionPlace, ROUTE_TEXT } from '../lib/model-labels';
 import { HashView } from './approvals';
 import { ActionForm, SubmitButton } from './form';
@@ -98,6 +99,7 @@ export function ReportPreflight({ preflight }: { preflight: AgentReportPreflight
   const shown = shownCandidate(preflight);
   const task = reportTask(preflight.taskKey);
   const groups = dataGroupsText(preflight.taskKey, preflight.dataGroups);
+  const budgetLines = preflightBudgetLines(preflight.budget);
   return (
     <div className="report-preflight">
       <DataList
@@ -114,6 +116,8 @@ export function ReportPreflight({ preflight }: { preflight: AgentReportPreflight
           { label: 'Riserva', value: then?.entry ? `${entryLine(then.entry)}, ${regionPlace(then.region)}` : 'Nessuna' },
           { label: 'Che cosa parte', value: `${groups}: ${task.scopeNote}.` },
           { label: 'Costo', value: first?.entry ? costText(first.entry) : '—' },
+          { label: 'Costo massimo', value: budgetLines.maxCost },
+          { label: 'Resta sul tetto', value: <Link href={BUDGET_HREF}>{budgetLines.remaining}</Link> },
         ]}
       />
       {preflight.blockers.length > 0 && (

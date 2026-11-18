@@ -13,6 +13,7 @@ import {
   DEMO_REPORT_DONE,
   DEMO_REPORT_FACTS,
   DEMO_REPORT_PREFLIGHT,
+  DEMO_REPORT_PREFLIGHT_BUDGET,
   DEMO_REPORT_PREFLIGHT_PENDING,
   DEMO_REPORT_RUNNING,
 } from './reports-preview-data';
@@ -36,6 +37,8 @@ export function ReportsPreview() {
       </div>
       <h3 className="model-subtitle">Con un rapporto in preparazione (demo: pulsante spento)</h3>
       <ReportPreflight preflight={DEMO_REPORT_PREFLIGHT_PENDING} />
+      <h3 className="model-subtitle">Giorno al tetto di spesa (demo: il rimando porta alla pagina della spesa)</h3>
+      <ReportPreflight preflight={DEMO_REPORT_PREFLIGHT_BUDGET} />
       <h3 className="model-subtitle">Elenco (demo)</h3>
       <ReportsTable reports={[DEMO_REPORT_RUNNING, DEMO_BRIEFING_DONE, DEMO_REPORT_DONE, DEMO_REPORT_DENIED]} />
       <h3 className="model-subtitle">Rapporto completato (demo)</h3>

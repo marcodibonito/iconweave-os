@@ -14,6 +14,7 @@ import { apiGet } from '../../lib/api-data';
 import { countLabel, formatDateTime } from '../../lib/format';
 import { getAgents, getEmergencyStop, getPolicy } from '../../lib/governance-data';
 import { modelSummaryText } from '../../lib/model-labels';
+import { BUDGET_HREF, budgetSummaryText } from '../../lib/model-budget-labels';
 import { requireOwner } from '../../lib/session';
 import { getThemeSettings } from '../../lib/theme-data';
 import { THEME_NAME } from '../../lib/theme-labels';
@@ -92,6 +93,10 @@ export default async function SettingsPage() {
                         {modelSummaryText(models.data)}
                       </Link>
                     ),
+                },
+                {
+                  label: 'Tetto di spesa dei modelli',
+                  value: models.kind !== 'ok' ? 'Non disponibile' : <Link href={BUDGET_HREF}>{budgetSummaryText(models.data.budget)}</Link>,
                 },
                 {
                   label: "Tema dell'interfaccia",

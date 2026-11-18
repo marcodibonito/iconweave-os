@@ -1,0 +1,269 @@
+import {
+  type BudgetCommitted,
+  type BudgetDenyCode,
+  type BudgetLimits,
+  budgetLimitsOf,
+  decideBudget,
+  formatEurAmount,
+  type MaxCostResult,
+  parseEurAmount,
+  romeDayWindow,
+  romeMonthWindow,
+} from '@iconweave/core';
+import { and, desc, eq, sql } from 'drizzle-orm';
+import type { Database } from './index.js';
+import { modelBudgetVersions, modelCalls } from './generated/schema.js';
+import { type ModelCallTarget, recordDeniedModelCall } from './model-calls.js';
+
+// Tetto di spesa delle chiamate ai modelli (migrazione 0024, scheda D06): versioni del tetto in sola aggiunta, somme
+// del mese e del giorno di Roma, prenotazione del costo massimo nella stessa transazione breve che crea la riga
+// `started`, sotto un lock consultivo per azienda. Condiviso da porta dei modelli, API e worker.
+
+type Transaction = Parameters<Parameters<Database['transaction']>[0]>[0];
+/** La connessione o una transazione aperta. */
+type Executor = Pick<Transaction, 'select' | 'insert' | 'update' | 'execute'>;
+
+export type ModelBudgetVersionRow = typeof modelBudgetVersions.$inferSelect;
+
+/** Chiave del lock consultivo delle prenotazioni: la stessa del trigger `model_calls_budget_guard`. */
+export const modelBudgetLockKey = (organizationId: string) => `iconweave:model-budget:${organizationId}`;
+
+/** Lock consultivo per azienda fino alla fine della transazione: le prenotazioni concorrenti passano una alla volta. */
+export async function lockModelBudget(tx: Executor, organizationId: string): Promise<void> {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${modelBudgetLockKey(organizationId)}))`);
+}
+
+/** Ultima versione del tetto dell'azienda, oppure undefined (nessun tetto: ogni chiamata è negata). */
+export async function latestModelBudget(db: Executor, organizationId: string): Promise<ModelBudgetVersionRow | undefined> {
+  const [row] = await db
+    .select()
+    .from(modelBudgetVersions)
+    .where(eq(modelBudgetVersions.organizationId, organizationId))
+    .orderBy(desc(modelBudgetVersions.version))
+    .limit(1);
+  return row;
+}
+
+/** Riga della versione ⇒ tetto per la decisione pura (importi esatti). */
+export function budgetLimitsFromRow(row: ModelBudgetVersionRow): BudgetLimits {
+  return budgetLimitsOf({
+    versionId: row.id,
+    version: row.version,
+    monthlyLimitEur: row.monthlyLimitEur,
+    dailyLimitEur: row.dailyLimitEur,
+    perCallLimitEur: row.perCallLimitEur,
+    usdEurRate: row.usdEurRate,
+    alertThresholds: [...row.alertThresholds],
+  });
+}
+
+/** Spesa di una finestra (mese o giorno), in decimillesimi di euro. */
+export interface BudgetWindowUsage {
+  /** Costo in euro delle chiamate chiuse nella finestra. */
+  spent: bigint;
+  /** Prenotazioni delle chiamate ancora `started` iniziate nella finestra. */
+  reserved: bigint;
+  /** spent + reserved. */
+  committed: bigint;
+}
+
+export interface ModelBudgetUsage {
+  month: BudgetWindowUsage & { label: string; start: Date; end: Date };
+  day: BudgetWindowUsage & { label: string; start: Date; end: Date };
+  /** Chiamate ancora `started` con una prenotazione maggiore di zero (di qualunque periodo). */
+  openReservations: { count: number; reserved: bigint; oldestStartedAt: string | null };
+}
+
+type UsageRow = {
+  month_spent: string;
+  month_reserved: string;
+  day_spent: string;
+  day_reserved: string;
+  open_count: number;
+  open_reserved: string;
+  open_oldest: string | Date | null;
+};
+
+/**
+ * Somme del mese e del giorno di Roma che contengono `now`, in una lettura aggregata: chiamate chiuse al costo in euro
+ * (righe precedenti al tetto, senza costo in euro, contano zero), chiamate ancora `started` alla prenotazione, sempre
+ * contata anche se vecchia (una chiamata mai chiusa resta prenotata). Finestre per istante d'inizio della chiamata.
+ */
+export async function readModelBudgetUsage(db: Executor, input: { organizationId: string; now: Date }): Promise<ModelBudgetUsage> {
+  const month = romeMonthWindow(input.now);
+  const day = romeDayWindow(input.now);
+  const [row] = await db.execute<UsageRow>(sql`
+    select
+      coalesce(sum(cost_eur) filter (where status <> 'started' and started_at >= ${month.start.toISOString()}::timestamptz and started_at < ${month.end.toISOString()}::timestamptz), 0)::text as month_spent,
+      coalesce(sum(reserved_eur) filter (where status = 'started' and started_at >= ${month.start.toISOString()}::timestamptz and started_at < ${month.end.toISOString()}::timestamptz), 0)::text as month_reserved,
+      coalesce(sum(cost_eur) filter (where status <> 'started' and started_at >= ${day.start.toISOString()}::timestamptz and started_at < ${day.end.toISOString()}::timestamptz), 0)::text as day_spent,
+      coalesce(sum(reserved_eur) filter (where status = 'started' and started_at >= ${day.start.toISOString()}::timestamptz and started_at < ${day.end.toISOString()}::timestamptz), 0)::text as day_reserved,
+      (count(*) filter (where status = 'started' and reserved_eur > 0))::int as open_count,
+      coalesce(sum(reserved_eur) filter (where status = 'started'), 0)::text as open_reserved,
+      min(started_at) filter (where status = 'started' and reserved_eur > 0) as open_oldest
+    from model_calls
+    where organization_id = ${input.organizationId}
+      and (status = 'started' or (started_at >= ${month.start.toISOString()}::timestamptz and started_at < ${month.end.toISOString()}::timestamptz))`);
+  const units = (text: string | undefined) => parseEurAmount(text ?? '0');
+  const window = (spent: bigint, reserved: bigint) => ({ spent, reserved, committed: spent + reserved });
+  const oldest = row?.open_oldest ?? null;
+  return {
+    month: { ...month, ...window(units(row?.month_spent), units(row?.month_reserved)) },
+    day: { ...day, ...window(units(row?.day_spent), units(row?.day_reserved)) },
+    openReservations: {
+      count: row?.open_count ?? 0,
+      reserved: units(row?.open_reserved),
+      oldestStartedAt: oldest === null ? null : new Date(oldest).toISOString(),
+    },
+  };
+}
+
+export type ModelReservation =
+  | {
+      status: 'reserved';
+      callId: string;
+      limits: BudgetLimits;
+      /** Decimillesimi di euro prenotati (al centesimo). */
+      reservationEur: bigint;
+    }
+  | {
+      status: 'denied';
+      callId: string;
+      code: BudgetDenyCode;
+      /** Versione del tetto letta, se c'era. */
+      limits: BudgetLimits | null;
+      reservationEur: bigint | null;
+    };
+
+/**
+ * Prenotazione di un tentativo: in una transazione breve, sotto il lock consultivo dell'azienda, rilegge l'ultima
+ * versione del tetto e le somme del mese e del giorno, calcola il costo massimo con il cambio di quella versione
+ * (`cost`), decide con `decideBudget` e scrive la riga: `started` con prenotazione e versione, oppure `denied` con il
+ * codice `BUDGET_*` (nessuna chiamata di rete). La transazione si chiude prima di chiamare il fornitore.
+ */
+export async function reserveModelCall(
+  db: Database,
+  input: {
+    organizationId: string;
+    agentKey: string;
+    taskKey: string;
+    target: ModelCallTarget;
+    now: Date;
+    cost: (usdEurRate: bigint) => MaxCostResult;
+  },
+): Promise<ModelReservation> {
+  const { organizationId, target, now } = input;
+  return db.transaction(async (tx) => {
+    await lockModelBudget(tx, organizationId);
+    const row = await latestModelBudget(tx, organizationId);
+    const limits = row ? budgetLimitsFromRow(row) : null;
+    let committed: BudgetCommitted = { month: 0n, day: 0n };
+    if (limits) {
+      const usage = await readModelBudgetUsage(tx, { organizationId, now });
+      committed = { month: usage.month.committed, day: usage.day.committed };
+    }
+    const decision = decideBudget({ limits, cost: limits ? input.cost(limits.usdEurRate) : null, committed });
+    if (!decision.allowed) {
+      const callId = await recordDeniedModelCall(tx, {
+        organizationId,
+        agentKey: input.agentKey,
+        taskKey: input.taskKey,
+        denyCode: decision.code,
+        target,
+        budgetVersionId: limits?.versionId ?? null,
+        now,
+      });
+      return { status: 'denied', callId, code: decision.code, limits, reservationEur: decision.reservationEur };
+    }
+    if (!limits) throw new Error('Prenotazione ammessa senza tetto');
+    const [created] = await tx
+      .insert(modelCalls)
+      .values({
+        organizationId,
+        agentKey: input.agentKey,
+        agentId: target.agentId,
+        taskKey: input.taskKey,
+        dataClass: target.dataClass,
+        assignmentId: target.assignmentId,
+        entryId: target.entryId,
+        route: target.route,
+        modelId: target.modelId,
+        region: target.region,
+        overrideId: target.overrideId,
+        attempt: target.attempt,
+        status: 'started',
+        startedAt: now.toISOString(),
+        budgetVersionId: limits.versionId,
+        reservedEur: formatEurAmount(decision.reservationEur),
+      })
+      .returning({ id: modelCalls.id });
+    if (!created) throw new Error('Riga del registro delle chiamate non scritta');
+    return { status: 'reserved', callId: created.id, limits, reservationEur: decision.reservationEur };
+  });
+}
+
+/**
+ * Nuova versione del tetto (l'ultima + 1) con l'autore: il compare-and-set sulla versione attesa lo fa chi chiama
+ * (l'API, nella stessa transazione dell'audit). Il database rifiuta valori fuori regola e versioni fuori fila.
+ */
+export async function insertModelBudgetVersion(
+  db: Executor,
+  input: {
+    organizationId: string;
+    userId: string;
+    version: number;
+    monthlyLimitEur: string;
+    dailyLimitEur: string;
+    perCallLimitEur: string;
+    usdEurRate: string;
+    alertThresholds: readonly number[];
+    reason: string;
+    now: Date;
+  },
+): Promise<ModelBudgetVersionRow> {
+  const [row] = await db
+    .insert(modelBudgetVersions)
+    .values({
+      organizationId: input.organizationId,
+      version: input.version,
+      monthlyLimitEur: input.monthlyLimitEur,
+      dailyLimitEur: input.dailyLimitEur,
+      perCallLimitEur: input.perCallLimitEur,
+      usdEurRate: input.usdEurRate,
+      alertThresholds: [...input.alertThresholds],
+      reason: input.reason,
+      createdBy: input.userId,
+      createdAt: input.now.toISOString(),
+    })
+    .returning();
+  if (!row) throw new Error('Versione del tetto non scritta');
+  return row;
+}
+
+/** Versioni del tetto dell'azienda, dalla più recente, a pagine. */
+export async function listModelBudgetVersions(
+  db: Executor,
+  input: { organizationId: string; limit: number; offset: number },
+): Promise<{ rows: ModelBudgetVersionRow[]; total: number }> {
+  const rows = await db
+    .select()
+    .from(modelBudgetVersions)
+    .where(eq(modelBudgetVersions.organizationId, input.organizationId))
+    .orderBy(desc(modelBudgetVersions.version))
+    .limit(input.limit)
+    .offset(input.offset);
+  const [total] = await db.execute<{ n: number }>(
+    sql`select count(*)::int as n from model_budget_versions where organization_id = ${input.organizationId}`,
+  );
+  return { rows, total: total?.n ?? 0 };
+}
+
+/** Versione del tetto per identificativo, nella stessa azienda. */
+export async function findModelBudgetVersion(db: Executor, organizationId: string, id: string): Promise<ModelBudgetVersionRow | undefined> {
+  const [row] = await db
+    .select()
+    .from(modelBudgetVersions)
+    .where(and(eq(modelBudgetVersions.organizationId, organizationId), eq(modelBudgetVersions.id, id)))
+    .limit(1);
+  return row;
+}

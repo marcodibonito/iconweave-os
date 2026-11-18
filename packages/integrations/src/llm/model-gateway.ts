@@ -1,12 +1,17 @@
 import {
+  type BudgetDenyCode,
   CACHE_PRICE_MULTIPLIERS,
+  chargedCostEur,
   decideModelCall,
   estimateModelCost,
   findModelTask,
+  formatEurAmount,
   isModelRoute,
+  maxCallCostEur,
   type ModelCandidate,
   type ModelDenyCode,
   type ModelEffort,
+  usageCostEur,
 } from '@iconweave/core';
 import {
   type Database,
@@ -16,8 +21,9 @@ import {
   type ModelCallUsageRecord,
   type ModelCatalogEntryFacts,
   recordDeniedModelCall,
-  recordStartedModelCall,
+  reserveModelCall,
 } from '@iconweave/database';
+import { z } from 'zod';
 import { GovernanceError } from '../errors.js';
 import { isUuid } from '../store.js';
 import type { LLMErrorCode, LLMProvider, LLMProviderRequest, LLMResult, LLMUsage, ModelRequest } from './provider.js';
@@ -29,18 +35,43 @@ import type { LLMErrorCode, LLMProvider, LLMProviderRequest, LLMResult, LLMUsage
 //    nel registro e restituisce il codice;
 // 3. prova i candidati in ordine (principale, poi riserva): senza fornitore configurato per la strada (o per il suo
 //    endpoint, per esempio quello europeo di OpenAI senza la chiave del progetto europeo) scrive una riga
-//    `denied` (`PROVIDER_NOT_CONFIGURED`) e passa al successivo; altrimenti scrive la riga `started`, chiama il
-//    fornitore SENZA transazioni aperte, chiude la riga con token, costo stimato dai prezzi della voce e durata;
-//    passa alla riserva solo dopo un rifiuto del modello o un errore transitorio (`OVERLOADED`, `RATE_LIMITED`,
-//    `TIMEOUT`, `NETWORK`);
+//    `denied` (`PROVIDER_NOT_CONFIGURED`) e passa al successivo; altrimenti prenota il costo massimo possibile sul
+//    tetto di spesa (scheda D06) nella stessa transazione breve che scrive la riga `started`, sotto il lock consultivo
+//    dell'azienda, rileggendo l'ultima versione del tetto e le somme del mese e del giorno (`reserveModelCall`):
+//    negata per il tetto ⇒ riga `denied` con il codice `BUDGET_*`, nessuna chiamata, e si prova la riserva; ammessa ⇒
+//    chiama il fornitore SENZA transazioni aperte e chiude la riga con token, costo stimato dai prezzi della voce, costo
+//    in euro a carico del tetto (`chargedCostEur`) e durata; passa alla riserva solo dopo un rifiuto del modello o un
+//    errore transitorio (`OVERLOADED`, `RATE_LIMITED`, `TIMEOUT`, `NETWORK`);
 // 4. restituisce un esito tipizzato con le righe del registro, il candidato usato e se era forzato.
 // Il testo di richiesta e risposta è un dato (regola 11): la porta non lo interpreta e non lo salva.
 
 /** Esiti dopo i quali si prova la riserva. */
 export const FALLBACK_CODES: readonly LLMErrorCode[] = ['OVERLOADED', 'RATE_LIMITED', 'TIMEOUT', 'NETWORK'];
 
-/** Codici di rifiuto della porta: quelli della decisione pura più il fornitore non configurato. */
-export type ModelGatewayDenyCode = ModelDenyCode | 'PROVIDER_NOT_CONFIGURED';
+/** Codici di rifiuto della porta: quelli della decisione pura, il fornitore non configurato e il tetto di spesa. */
+export type ModelGatewayDenyCode = ModelDenyCode | 'PROVIDER_NOT_CONFIGURED' | BudgetDenyCode;
+
+/** Byte dello schema della risposta quando non si sa trasformarlo in JSON: un tetto largo, prudente. */
+export const UNKNOWN_SCHEMA_BYTES = 65_536;
+
+const utf8 = new TextEncoder();
+
+/**
+ * Byte UTF-8 del testo che parte verso il modello: istruzioni, messaggi e schema della risposta in JSON (gli adattatori
+ * lo mandano al fornitore). Base della stima per eccesso dei token d'ingresso (`maxInputTokens` di @iconweave/core).
+ */
+export function modelRequestInputBytes(request: Pick<ModelRequest<unknown>, 'system' | 'messages' | 'outputSchema'>): number {
+  let bytes = utf8.encode(request.system).length;
+  for (const message of request.messages) bytes += utf8.encode(message.text).length;
+  if (request.outputSchema) {
+    try {
+      bytes += utf8.encode(JSON.stringify(z.toJSONSchema(request.outputSchema, { unrepresentable: 'any' }))).length;
+    } catch {
+      bytes += UNKNOWN_SCHEMA_BYTES;
+    }
+  }
+  return bytes;
+}
 
 export interface ModelGatewayOptions {
   db: Database;
@@ -59,9 +90,13 @@ export interface ModelRunInput<T> {
 export interface ModelAttempt {
   callId: string;
   candidate: ModelCandidate;
-  outcome: 'completed' | 'refused' | 'failed' | 'not_configured';
-  /** Codice dell'errore (`failed`) o `PROVIDER_NOT_CONFIGURED`. */
-  code: LLMErrorCode | 'PROVIDER_NOT_CONFIGURED' | null;
+  outcome: 'completed' | 'refused' | 'failed' | 'not_configured' | 'budget_denied';
+  /** Codice dell'errore (`failed`), `PROVIDER_NOT_CONFIGURED` o il codice del tetto (`budget_denied`). */
+  code: LLMErrorCode | 'PROVIDER_NOT_CONFIGURED' | BudgetDenyCode | null;
+  /** Prenotazione sul tetto in euro (quattro decimali), se la chiamata è partita. */
+  reservedEur: string | null;
+  /** Costo a carico del tetto in euro (quattro decimali), a chiamata chiusa. */
+  costEur: string | null;
 }
 
 interface RunCommon {
@@ -86,6 +121,8 @@ export type ModelRunResult<T> =
       forced: boolean;
       estimatedCost: string;
       currency: 'USD' | 'EUR';
+      /** Costo a carico del tetto, in euro (quattro decimali). */
+      costEur: string;
     })
   | (RunCommon & { status: 'refused'; category: string | null; candidate: ModelCandidate; forced: boolean })
   | (RunCommon & {
@@ -149,6 +186,8 @@ export class ModelGateway {
 
     const agentId = facts.agent?.id;
     if (!agentId) throw new GovernanceError('CONFIG_INVALID', 'Agente ammesso senza identificativo.');
+    // Byte del testo che partirebbe: la base della stima per eccesso del costo massimo di ogni tentativo.
+    const inputBytes = modelRequestInputBytes(input.request);
     let last: ModelRunResult<T> | null = null;
     for (const candidate of decision.candidates) {
       if (input.request.signal?.aborted) break;
@@ -178,14 +217,28 @@ export class ModelGateway {
           now: this.clock.now(),
         });
         callIds.push(id);
-        attempts.push({ callId: id, candidate, outcome: 'not_configured', code: 'PROVIDER_NOT_CONFIGURED' });
+        attempts.push({ callId: id, candidate, outcome: 'not_configured', code: 'PROVIDER_NOT_CONFIGURED', reservedEur: null, costEur: null });
         continue;
       }
 
       const startedAt = this.clock.now();
-      // Riga scritta e confermata prima della chiamata: nessuna transazione resta aperta durante la rete.
-      const callId = await recordStartedModelCall(this.db, { organizationId, agentKey, taskKey, target, now: startedAt });
-      callIds.push(callId);
+      // Prenotazione e riga `started` nella stessa transazione breve, confermata prima della chiamata: nessuna
+      // transazione resta aperta durante la rete.
+      const reservation = await reserveModelCall(this.db, {
+        organizationId,
+        agentKey,
+        taskKey,
+        target,
+        now: startedAt,
+        cost: (usdEurRate) => maxCallCostEur(entry, { inputBytes, messageCount: input.request.messages.length, maxOutputTokens: input.request.maxTokens }, usdEurRate),
+      });
+      callIds.push(reservation.callId);
+      if (reservation.status === 'denied') {
+        attempts.push({ callId: reservation.callId, candidate, outcome: 'budget_denied', code: reservation.code, reservedEur: null, costEur: null });
+        continue;
+      }
+      const callId = reservation.callId;
+      const reservedEur = formatEurAmount(reservation.reservationEur);
       const result = await this.call(provider, {
         ...input.request,
         modelId: candidate.modelId,
@@ -195,21 +248,26 @@ export class ModelGateway {
       const finishedAt = this.clock.now();
       const usage = result.status === 'completed' ? result.usage : (result.usage ?? null);
       const usageRecord = usage ? this.usageRecord(usage, entry) : null;
-      await finishModelCall(this.db, {
-        organizationId,
-        callId,
-        startedAt,
-        finishedAt,
-        outcome:
-          result.status === 'completed' && usageRecord
-            ? { status: 'completed', usage: usageRecord }
-            : result.status === 'refused'
-              ? { status: 'refused', refusalCategory: refusalCategoryOf(result.category), usage: usageRecord }
-              : { status: 'failed', errorCode: result.status === 'failed' ? result.code : 'UNKNOWN', usage: usageRecord },
-      });
+      const outcome =
+        result.status === 'completed' && usageRecord
+          ? ({ status: 'completed', usage: usageRecord } as const)
+          : result.status === 'refused'
+            ? ({ status: 'refused', refusalCategory: refusalCategoryOf(result.category), usage: usageRecord } as const)
+            : ({ status: 'failed', errorCode: result.status === 'failed' ? result.code : 'UNKNOWN', usage: usageRecord } as const);
+      // Costo a carico del tetto: dai token se noti (con il cambio della versione usata per la prenotazione), l'intera
+      // prenotazione dopo un errore incerto, zero dopo un rifiuto certo prima del lavoro.
+      const costEur = formatEurAmount(
+        chargedCostEur({
+          status: outcome.status,
+          errorCode: outcome.status === 'failed' ? outcome.errorCode : null,
+          usageCost: usageRecord ? usageCostEur(usageRecord, entry, reservation.limits.usdEurRate) : null,
+          reservationEur: reservation.reservationEur,
+        }),
+      );
+      await finishModelCall(this.db, { organizationId, callId, startedAt, finishedAt, outcome, costEur });
 
       if (result.status === 'completed' && usageRecord) {
-        attempts.push({ callId, candidate, outcome: 'completed', code: null });
+        attempts.push({ callId, candidate, outcome: 'completed', code: null, reservedEur, costEur });
         return {
           status: 'completed',
           text: result.text,
@@ -222,17 +280,18 @@ export class ModelGateway {
           forced,
           estimatedCost: usageRecord.estimatedCost,
           currency: usageRecord.currency,
+          costEur,
           callIds,
           attempts,
         };
       }
       if (result.status === 'refused') {
-        attempts.push({ callId, candidate, outcome: 'refused', code: null });
+        attempts.push({ callId, candidate, outcome: 'refused', code: null, reservedEur, costEur });
         last = { status: 'refused', category: result.category, candidate, forced, callIds, attempts };
         continue;
       }
       const code: LLMErrorCode = result.status === 'failed' ? result.code : 'UNKNOWN';
-      attempts.push({ callId, candidate, outcome: 'failed', code });
+      attempts.push({ callId, candidate, outcome: 'failed', code, reservedEur, costEur });
       last = {
         status: 'failed',
         code,
@@ -246,8 +305,14 @@ export class ModelGateway {
     }
 
     if (last) return last;
-    // Nessun candidato aveva un fornitore configurato (o la richiesta è stata annullata prima di partire).
-    return { status: 'denied', code: 'PROVIDER_NOT_CONFIGURED', callIds, attempts };
+    // Nessun candidato è partito: fornitore non configurato o tetto di spesa (il codice del primo tentativo), oppure la
+    // richiesta è stata annullata prima di partire.
+    const first = attempts[0];
+    const code: ModelGatewayDenyCode =
+      first && (first.outcome === 'budget_denied' || first.outcome === 'not_configured') && first.code !== null
+        ? (first.code as ModelGatewayDenyCode)
+        : 'PROVIDER_NOT_CONFIGURED';
+    return { status: 'denied', code, callIds, attempts };
   }
 
   /** Il fornitore sa servire la configurazione del candidato? Un fornitore che lancia non la serve. */

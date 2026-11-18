@@ -51,6 +51,25 @@ describe('ragioni per cui non partirebbe', () => {
     ]);
   });
 
+  it('tetto di spesa: blocca solo se nessuna voce ammessa e utilizzabile vi entra; il codice della prima', () => {
+    const over = { maxCostEur: '0.2900', allowed: false, denyCode: 'BUDGET_CALL_EXCEEDED' as const };
+    const notSet = { maxCostEur: null, allowed: false, denyCode: 'BUDGET_NOT_SET' as const };
+    const fits = { maxCostEur: '0.0000', allowed: true, denyCode: null };
+    const primary = { role: 'primary' as const, status: 'allowed' as const, routeState: 'ready' as const };
+    const fallback = { role: 'fallback' as const, status: 'allowed' as const, routeState: 'ready' as const };
+    expect(preflightBlockers({ ...base, candidates: [{ ...primary, budget: notSet }] })).toEqual(['BUDGET_NOT_SET']);
+    expect(preflightBlockers({ ...base, candidates: [{ ...primary, budget: over }, { ...fallback, budget: notSet }] })).toEqual(['BUDGET_CALL_EXCEEDED']);
+    // la riserva a prezzo zero entra: la porta la proverebbe dopo il rifiuto della principale
+    expect(preflightBlockers({ ...base, candidates: [{ ...primary, budget: over }, { ...fallback, budget: fits }] })).toEqual([]);
+    // una riserva scartata o con la strada non configurata non salva la principale
+    expect(
+      preflightBlockers({ ...base, candidates: [{ ...primary, budget: over }, { ...fallback, routeState: 'not_configured', budget: fits }] }),
+    ).toEqual(['BUDGET_CALL_EXCEEDED']);
+    // dopo gli altri blocchi; con la decisione negata il tetto non si valuta
+    expect(preflightBlockers({ ...base, pending: true, candidates: [{ ...primary, budget: over }] })).toEqual(['REPORT_PENDING', 'BUDGET_CALL_EXCEEDED']);
+    expect(preflightBlockers({ ...base, probe: denied('MODEL_NOT_ASSIGNED'), candidates: [{ ...primary, budget: over }] })).toEqual(['MODEL_NOT_ASSIGNED']);
+  });
+
   it('voce provata per prima: la prima ammessa con la strada utilizzabile', () => {
     expect(willUseOf([])).toBeNull();
     expect(

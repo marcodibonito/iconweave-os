@@ -1,4 +1,10 @@
-import { DEFAULT_NOTIFICATION_SETTINGS, type DigestCounts, type NotificationKind, type NotificationSettings } from '@iconweave/core';
+import {
+  type BudgetNoticeNumbers,
+  DEFAULT_NOTIFICATION_SETTINGS,
+  type DigestCounts,
+  type NotificationKind,
+  type NotificationSettings,
+} from '@iconweave/core';
 import { eq, sql } from 'drizzle-orm';
 import type { Database } from './index.js';
 import { notificationChannel, notifications, notificationSettings } from './generated/schema.js';
@@ -25,7 +31,13 @@ export function settingsFromRow(row: NotificationSettingsRow | undefined): Loade
   if (!row) return { settings: DEFAULT_NOTIFICATION_SETTINGS, version: 0, updatedAt: null };
   return {
     settings: {
-      enabled: { approvals: row.approvalsEnabled, uncertain: row.uncertainEnabled, failures: row.failuresEnabled, digest: row.digestEnabled },
+      enabled: {
+        approvals: row.approvalsEnabled,
+        uncertain: row.uncertainEnabled,
+        failures: row.failuresEnabled,
+        digest: row.digestEnabled,
+        model_budget: row.modelBudgetEnabled,
+      },
       quietStartMinute: row.quietStartMinute,
       quietEndMinute: row.quietEndMinute,
       digestMinute: row.digestMinute,
@@ -53,6 +65,14 @@ export function digestFromRow(
     uncertainActions: row.digestUncertain,
     signals: row.digestSignals,
   };
+}
+
+/** Numeri dell'avviso di soglia della spesa dei modelli salvati con l'avviso, oppure null. */
+export function budgetNoticeFromRow(
+  row: Pick<NotificationRow, 'budgetMonth' | 'budgetThreshold' | 'budgetCommittedEur' | 'budgetLimitEur'>,
+): BudgetNoticeNumbers | null {
+  if (row.budgetMonth === null || row.budgetThreshold === null || row.budgetCommittedEur === null || row.budgetLimitEur === null) return null;
+  return { month: row.budgetMonth, threshold: row.budgetThreshold, committedEur: row.budgetCommittedEur, limitEur: row.budgetLimitEur };
 }
 
 export const notificationKindOf = (row: Pick<NotificationRow, 'kind'>): NotificationKind => row.kind as NotificationKind;

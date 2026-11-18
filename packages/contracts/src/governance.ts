@@ -42,6 +42,8 @@ export const AUDIT_KINDS = [
   'model_assignment_changed',
   'model_override_created',
   'model_override_revoked',
+  // tetto di spesa dei modelli (migrazione 0024): atto del proprietario, con il motivo
+  'model_budget_changed',
 ] as const;
 export type AuditKind = (typeof AUDIT_KINDS)[number];
 

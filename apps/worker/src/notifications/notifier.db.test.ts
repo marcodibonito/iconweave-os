@@ -1,8 +1,21 @@
 import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
 import { NOTIFICATION_TICK_QUEUE } from '@iconweave/contracts';
-import { addDays, digestSignalsText, romeDate, romeInstant, romeMinuteOfDay } from '@iconweave/core';
-import { and, createDatabase, type Database, declareNotificationChannel, eq, loadFinanceDashboard, schema, seedOwner, sql } from '@iconweave/database';
+import { addDays, digestSignalsText, romeDate, romeInstant, romeMinuteOfDay, romeMonthWindow } from '@iconweave/core';
+import {
+  and,
+  createDatabase,
+  type Database,
+  declareNotificationChannel,
+  eq,
+  finishModelCall,
+  insertModelBudgetVersion,
+  loadFinanceDashboard,
+  recordStartedModelCall,
+  schema,
+  seedOwner,
+  sql,
+} from '@iconweave/database';
 import { createTestDatabase, type TestDatabase } from '@iconweave/database/testing';
 import { closeManually, decideApproval, setEmergencyStop, type ToolGateway } from '@iconweave/integrations';
 import { FAKE_TELEGRAM_CHAT_ID, FAKE_TELEGRAM_TOKEN, FakeTelegram } from '@iconweave/integrations/testing';
@@ -355,6 +368,127 @@ describe('riepilogo e segnali del cruscotto', () => {
     expect(setup.logs.join('\n')).toContain('segnali del cruscotto non calcolati');
     expect(setup.logs.join('\n')).toContain('RangeError');
     expect(setup.logs.join('\n')).not.toMatch(/Rossi|2026\/17|12\.345/);
+  });
+});
+
+describe('tetto di spesa dei modelli', () => {
+  /** Una versione del tetto (mensile = giornaliero = per chiamata, per semplicità). */
+  const cap = (org: string, user: string, version: number, limit: string, thresholds = [50, 80]) =>
+    insertModelBudgetVersion(db, {
+      organizationId: org,
+      userId: user,
+      version,
+      monthlyLimitEur: limit,
+      dailyLimitEur: limit,
+      perCallLimitEur: limit,
+      usdEurRate: '0.92',
+      alertThresholds: thresholds,
+      reason: `Versione ${version}`,
+      now: new Date(),
+    });
+
+  /** Una chiamata al modello chiusa con il suo costo in euro (voce e assegnazione create alla prima). */
+  async function spend(org: string, user: string, budgetVersionId: string, eur: string, open = false): Promise<void> {
+    const [agent] = await db.select().from(schema.agents).where(and(eq(schema.agents.organizationId, org), eq(schema.agents.key, 'rnd')));
+    let [assignment] = await db.select().from(schema.modelAssignments).where(eq(schema.modelAssignments.organizationId, org));
+    if (!assignment) {
+      const [entry] = await db
+        .insert(schema.modelCatalogEntries)
+        .values({
+          organizationId: org,
+          key: 'voce',
+          label: 'Voce',
+          route: 'anthropic_api',
+          modelId: 'claude-opus-5-5',
+          routeConfig: {},
+          retention: 'standard',
+          dpa: true,
+          inputPricePerMtok: '3',
+          outputPricePerMtok: '15',
+          priceCurrency: 'USD',
+          pricesAsOf: '2026-11-17',
+          capabilities: { structured_output: true, max_context_tokens: 200000 },
+          version: 1,
+          createdBy: user,
+        })
+        .returning();
+      [assignment] = await db
+        .insert(schema.modelAssignments)
+        .values({ organizationId: org, agentId: agent?.id as string, version: 1, primaryEntryId: entry?.id as string, effort: 'high', createdBy: user })
+        .returning();
+    }
+    const now = new Date();
+    const callId = await recordStartedModelCall(db, {
+      organizationId: org,
+      agentKey: 'rnd',
+      taskKey: 'rnd.research',
+      target: {
+        agentId: agent?.id as string,
+        dataClass: 'public',
+        assignmentId: assignment?.id as string,
+        entryId: assignment?.primaryEntryId as string,
+        route: 'anthropic_api',
+        modelId: 'claude-opus-5-5',
+        region: 'us',
+        overrideId: null,
+        attempt: 1,
+      },
+      now,
+      reservation: { budgetVersionId, reservedEur: eur },
+    });
+    if (open) return;
+    await finishModelCall(db, {
+      organizationId: org,
+      callId,
+      startedAt: now,
+      finishedAt: now,
+      outcome: { status: 'failed', errorCode: 'TIMEOUT', usage: null },
+      costEur: eur,
+    });
+  }
+
+  it('soglie del mese: un avviso per soglia, una volta sola, con i soli numeri e il link; la più alta nel messaggio', async () => {
+    const { org, user } = await company();
+    const setup = notifierFor(bench);
+    const month = romeMonthWindow(new Date()).label;
+    const v1 = await cap(org, user, 1, '10.00');
+    await spend(org, user, v1.id, '4.00');
+    expect(await setup.notifier.tickOrganization(org, new Date())).toMatchObject({ created: 0, messagesCreated: 0 });
+    // 4 € chiusi + 2 € prenotati (chiamata in corso) = 60%: la prenotazione aperta conta.
+    await spend(org, user, v1.id, '2.00', true);
+    expect(await setup.notifier.tickOrganization(org, new Date())).toMatchObject({ created: 1, messagesCreated: 1, sent: ['COMPLETED'] });
+    expect(sends(setup.service).map((m) => m.text)).toEqual([
+      `Iconweave OS\nSpesa dei modelli: superato il 50% del tetto del mese ${month} (6,00 € su 10,00 €). https://os.example.it/impostazioni/modelli/spesa`,
+    ]);
+    expect(await noticesOf(org)).toMatchObject([
+      { kind: 'model_budget_threshold', key: `model-budget:${month}:50:${v1.id}`, subjectId: v1.id, status: 'sent', budgetThreshold: 50, budgetMonth: month },
+    ]);
+    // Stesso stato al giro dopo: nessun nuovo avviso.
+    expect(await setup.notifier.tickOrganization(org, new Date())).toMatchObject({ created: 0, messagesCreated: 0 });
+    // 85% e poi 100% nello stesso giro: due avvisi nuovi, il messaggio dice solo il tetto raggiunto.
+    await spend(org, user, v1.id, '4.00');
+    expect(await setup.notifier.tickOrganization(org, new Date())).toMatchObject({ created: 2, messagesCreated: 1 });
+    expect(sends(setup.service).at(-1)?.text).toBe(
+      `Iconweave OS\nSpesa dei modelli: tetto del mese ${month} raggiunto (10,00 € su 10,00 €). Le nuove chiamate a pagamento sono bloccate. https://os.example.it/impostazioni/modelli/spesa`,
+    );
+    // Un tetto nuovo nel mese rivaluta le soglie sulla nuova versione.
+    const v2 = await cap(org, user, 2, '15.00');
+    expect(await setup.notifier.tickOrganization(org, new Date())).toMatchObject({ created: 1 });
+    expect((await noticesOf(org)).map((n) => n.key)).toContain(`model-budget:${month}:50:${v2.id}`);
+  });
+
+  it('senza tetto nessun avviso; avvisi del tetto spenti ⇒ maturano «saltati» e non partono', async () => {
+    const { org, user } = await company({ settings: { modelBudget: false } });
+    const setup = notifierFor(bench);
+    expect(await setup.notifier.tickOrganization(org, new Date())).toMatchObject({ created: 0 });
+    const v1 = await cap(org, user, 1, '10.00');
+    await spend(org, user, v1.id, '9.00');
+    await setup.notifier.tickOrganization(org, new Date());
+    expect((await noticesOf(org)).map((n) => [n.kind, n.status])).toEqual([
+      ['model_budget_threshold', 'skipped'],
+      ['model_budget_threshold', 'skipped'],
+    ]);
+    expect(sends(setup.service)).toEqual([]);
   });
 });
 

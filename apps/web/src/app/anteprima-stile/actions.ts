@@ -4,7 +4,7 @@
 import { notFound } from 'next/navigation';
 import { prepare } from '../../lib/crm-forms';
 import type { FormState } from '../../lib/form-state';
-import { type AssignmentResult, modelCatalogCreateSpec } from '../../lib/model-forms';
+import { type AssignmentResult, modelBudgetSpec, modelCatalogCreateSpec } from '../../lib/model-forms';
 import { DEMO_VIOLATIONS } from './models-preview-data';
 
 export async function previewSubmit(): Promise<FormState> {
@@ -48,4 +48,12 @@ export async function previewCatalogCreate(form: FormData): Promise<FormState> {
 export async function previewReportRequest(): Promise<FormState> {
   if (process.env.NODE_ENV === 'production') notFound();
   return { status: 'success', fieldErrors: {}, message: 'Esempio: rapporto in coda (demo, nulla è stato accodato).' };
+}
+
+/** Tetto di spesa della sola anteprima: controlla il modulo con lo stesso schema della pagina vera e non salva nulla. */
+export async function previewModelBudget(form: FormData): Promise<FormState> {
+  if (process.env.NODE_ENV === 'production') notFound();
+  const prepared = prepare(modelBudgetSpec, form);
+  if (!prepared.ok) return prepared.state;
+  return { status: 'success', fieldErrors: {}, message: 'Esempio: tetto controllato (demo, nulla è stato salvato).' };
 }

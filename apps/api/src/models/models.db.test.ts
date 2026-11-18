@@ -15,7 +15,16 @@ import type {
   ModelTaskResponse,
   ModelViolationErrorResponse,
 } from '@iconweave/contracts';
-import { and, declareModelProviderStatus, eq, finishModelCall, recordDeniedModelCall, recordStartedModelCall, schema } from '@iconweave/database';
+import {
+  and,
+  declareModelProviderStatus,
+  eq,
+  finishModelCall,
+  insertModelBudgetVersion,
+  recordDeniedModelCall,
+  recordStartedModelCall,
+  schema,
+} from '@iconweave/database';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { type Api, type Harness, missingId, NOW, startHarness } from '../testing/crm-harness.js';
 
@@ -27,9 +36,25 @@ import { type Api, type Harness, missingId, NOW, startHarness } from '../testing
 let h: Harness;
 let api: Api;
 
+let budgetA: string;
+
 beforeAll(async () => {
   h = await startHarness();
   api = h.api;
+  // Tetto di spesa largo (migrazione 0024): senza, ogni chiamata e ogni rapporto sarebbero negati BUDGET_NOT_SET.
+  const budget = await insertModelBudgetVersion(h.db, {
+    organizationId: h.organizationA,
+    userId: h.userA,
+    version: 1,
+    monthlyLimitEur: '100000.00',
+    dailyLimitEur: '10000.00',
+    perCallLimitEur: '1000.00',
+    usdEurRate: '0.92',
+    alertThresholds: [50, 80],
+    reason: 'Tetto largo per le prove',
+    now: new Date(NOW),
+  });
+  budgetA = budget.id;
 });
 
 afterAll(async () => {
@@ -283,6 +308,7 @@ describe('assegnazioni', () => {
       blockedByExpiry: 0,
       deniedByDataClass: 0,
       agentsWithoutModel: 5,
+      budget: { configured: true, monthPercent: 0, dayPercent: 0, agentsWithModel: 0 },
     });
   });
 
@@ -656,13 +682,15 @@ describe('registro delle chiamate', () => {
       overrideId: ids.overrideDrafting as string,
       attempt: 1 as const,
     };
-    const started = await recordStartedModelCall(h.db, { organizationId: h.organizationA, agentKey: 'cmo', taskKey: 'cmo.drafting', target, now: new Date(at(2)) });
+    const started = await recordStartedModelCall(h.db, {
+      reservation: { budgetVersionId: budgetA, reservedEur: '0.0500' }, organizationId: h.organizationA, agentKey: 'cmo', taskKey: 'cmo.drafting', target, now: new Date(at(2)) });
     await finishModelCall(h.db, {
       organizationId: h.organizationA,
       callId: started,
       startedAt: new Date(at(2)),
       finishedAt: new Date(Date.parse(at(2)) + 1500),
       outcome: { status: 'completed', usage: { inputTokens: 1000, outputTokens: 200, cacheReadTokens: 0, cacheWriteTokens: 0, estimatedCost: '0.0105', currency: 'USD' } },
+      costEur: '0.0097',
     });
 
     const all = await api<ListResponse<ModelCallResponse>>('/models/calls');
@@ -678,8 +706,20 @@ describe('registro delle chiamate', () => {
       currency: 'USD',
       durationMs: 1500,
       attempt: 1,
+      budgetVersionId: budgetA,
+      reservedEur: '0.0500',
+      costEur: '0.0097',
     });
-    expect(all.body.items[1]).toMatchObject({ status: 'denied', denyCode: 'MODEL_DATA_CLASS_DENIED', entry: null, usage: null, forced: false });
+    expect(all.body.items[1]).toMatchObject({
+      status: 'denied',
+      denyCode: 'MODEL_DATA_CLASS_DENIED',
+      entry: null,
+      usage: null,
+      forced: false,
+      budgetVersionId: null,
+      reservedEur: null,
+      costEur: null,
+    });
     expect((await api<ListResponse<ModelCallResponse>>('/models/calls?forced=true')).body.items.map((c) => c.id)).toEqual([started]);
     expect((await api<ListResponse<ModelCallResponse>>('/models/calls?status=denied')).body.items.map((c) => c.id)).toEqual([denied]);
     expect((await api<ListResponse<ModelCallResponse>>('/models/calls?agentKey=cfo')).body.total).toBe(0);

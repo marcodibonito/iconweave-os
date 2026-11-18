@@ -185,6 +185,7 @@ export const DEMO_REPORT_PREFLIGHT: AgentReportPreflightResponse = {
       denyCode: null,
       connection: { route: 'yes', endpoint: null, reauthorizationRequired: false },
       routeState: 'ready',
+      budget: { maxCostEur: '0.2900', allowed: true, denyCode: null },
     },
   ],
   willUse: 'primary',
@@ -203,6 +204,7 @@ export const DEMO_REPORT_PREFLIGHT: AgentReportPreflightResponse = {
     'deadlines',
     'runWarningsLast7Days',
   ],
+  budget: { configured: true, maxCostEur: '0.2900', monthRemainingEur: '73.6200', dayRemainingEur: '5.4100', perCallLimitEur: '2.00' },
   blockers: [],
   canStart: true,
 };
@@ -212,6 +214,18 @@ export const DEMO_REPORT_PREFLIGHT_PENDING: AgentReportPreflightResponse = {
   ...DEMO_REPORT_PREFLIGHT,
   pending: { id: DEMO_REPORT_RUNNING_ID, status: 'running', requestedAt: DEMO_REPORT_RUNNING.requestedAt },
   blockers: ['REPORT_PENDING'],
+  canStart: false,
+};
+
+/** La stessa verifica con il giorno al tetto: la voce sarebbe negata dal tetto e il rimando porta alla pagina della spesa. */
+export const DEMO_REPORT_PREFLIGHT_BUDGET: AgentReportPreflightResponse = {
+  ...DEMO_REPORT_PREFLIGHT,
+  candidates: DEMO_REPORT_PREFLIGHT.candidates.map((candidate) => ({
+    ...candidate,
+    budget: { maxCostEur: '0.2900', allowed: false, denyCode: 'BUDGET_DAY_EXCEEDED' },
+  })),
+  budget: { configured: true, maxCostEur: '0.2900', monthRemainingEur: '17.3000', dayRemainingEur: '0.0000', perCallLimitEur: '2.00' },
+  blockers: ['BUDGET_DAY_EXCEEDED'],
   canStart: false,
 };
 
@@ -380,6 +394,7 @@ export const DEMO_BRIEFING_PREFLIGHT_DENIED: AgentReportPreflightResponse = {
       denyCode: 'MODEL_DATA_CLASS_DENIED',
       connection: { route: 'yes', endpoint: null, reauthorizationRequired: false },
       routeState: 'ready',
+      budget: { maxCostEur: '0.4200', allowed: true, denyCode: null },
     },
   ],
   willUse: null,
@@ -404,6 +419,7 @@ export const DEMO_BRIEFING_PREFLIGHT_DENIED: AgentReportPreflightResponse = {
     'outboundEmails',
     'connections',
   ],
+  budget: { configured: true, maxCostEur: null, monthRemainingEur: '73.6200', dayRemainingEur: '5.4100', perCallLimitEur: '2.00' },
   blockers: ['MODEL_DATA_CLASS_DENIED'],
   canStart: false,
 };

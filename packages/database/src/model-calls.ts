@@ -212,6 +212,8 @@ export async function recordDeniedModelCall(
     agentId?: string | null;
     dataClass?: DataClass | null;
     target?: ModelCallTarget | null;
+    /** Versione del tetto di spesa letta quando la negazione è per il tetto (`BUDGET_*`), se c'era. */
+    budgetVersionId?: string | null;
   },
 ): Promise<string> {
   const at = input.now.toISOString();
@@ -233,6 +235,7 @@ export async function recordDeniedModelCall(
       attempt: target?.attempt ?? null,
       status: 'denied',
       denyCode: input.denyCode,
+      budgetVersionId: input.budgetVersionId ?? null,
       startedAt: at,
       finishedAt: at,
       durationMs: 0,
@@ -242,10 +245,21 @@ export async function recordDeniedModelCall(
   return row.id;
 }
 
-/** La chiamata parte: riga `started`, scritta e confermata prima della chiamata di rete. */
+/**
+ * La chiamata parte: riga `started` con la prenotazione sul tetto di spesa (versione e importo già decisi), scritta e
+ * confermata prima della chiamata di rete. La porta dei modelli usa `reserveModelCall`, che decide la prenotazione
+ * sotto il lock dell'azienda; questa funzione serve a chi ha già deciso (prove, dati di prova).
+ */
 export async function recordStartedModelCall(
   db: Executor,
-  input: { organizationId: string; agentKey: string; taskKey: string; target: ModelCallTarget; now: Date },
+  input: {
+    organizationId: string;
+    agentKey: string;
+    taskKey: string;
+    target: ModelCallTarget;
+    now: Date;
+    reservation: { budgetVersionId: string; reservedEur: string };
+  },
 ): Promise<string> {
   const { target } = input;
   const [row] = await db
@@ -265,6 +279,8 @@ export async function recordStartedModelCall(
       attempt: target.attempt,
       status: 'started',
       startedAt: input.now.toISOString(),
+      budgetVersionId: input.reservation.budgetVersionId,
+      reservedEur: input.reservation.reservedEur,
     })
     .returning({ id: modelCalls.id });
   if (!row) throw new Error('Riga del registro delle chiamate non scritta');
@@ -285,10 +301,20 @@ export type ModelCallOutcomeRecord =
   | { status: 'refused'; refusalCategory: string | null; usage: ModelCallUsageRecord | null }
   | { status: 'failed'; errorCode: string; usage: ModelCallUsageRecord | null };
 
-/** Chiude una volta sola la riga `started` (il database rifiuta una seconda chiusura). */
+/**
+ * Chiude una volta sola la riga `started` (il database rifiuta una seconda chiusura). `costEur`: costo in euro a carico
+ * del tetto (quattro decimali), obbligatorio per le chiamate partite con una prenotazione.
+ */
 export async function finishModelCall(
   db: Executor,
-  input: { organizationId: string; callId: string; startedAt: Date; finishedAt: Date; outcome: ModelCallOutcomeRecord },
+  input: {
+    organizationId: string;
+    callId: string;
+    startedAt: Date;
+    finishedAt: Date;
+    outcome: ModelCallOutcomeRecord;
+    costEur?: string | null;
+  },
 ): Promise<void> {
   const { outcome } = input;
   const usage = outcome.usage;
@@ -305,6 +331,7 @@ export async function finishModelCall(
       cacheWriteTokens: usage?.cacheWriteTokens ?? null,
       estimatedCost: usage?.estimatedCost ?? null,
       currency: usage?.currency ?? null,
+      costEur: input.costEur ?? null,
       finishedAt: finishedAt.toISOString(),
       durationMs: finishedAt.getTime() - input.startedAt.getTime(),
     })

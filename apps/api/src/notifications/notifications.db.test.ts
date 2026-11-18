@@ -166,6 +166,7 @@ describe('preferenze', () => {
       uncertainEnabled: true,
       failuresEnabled: true,
       digestEnabled: true,
+      modelBudgetEnabled: true,
       quietStart: '21:00',
       quietEnd: '07:00',
       digestAt: '07:30',
@@ -187,6 +188,20 @@ describe('preferenze', () => {
       expect((await api('/notifications/settings', { method: 'PUT', session: h.sessionB, body })).status).toBe(400);
     }
     expect((await call<NotificationSettingsResponse>('/notifications/settings', { session: h.sessionB })).body.version).toBe(1);
+    // Avvisi del tetto di spesa: si spengono col campo; un corpo che non lo porta lascia il valore salvato.
+    const off = await call<NotificationSettingsResponse>('/notifications/settings', {
+      method: 'PUT',
+      session: h.sessionB,
+      body: settingsBody({ expectedVersion: 1, failuresEnabled: false, quietStart: '22:30', modelBudgetEnabled: false }),
+    });
+    expect(off.body).toMatchObject({ version: 2, modelBudgetEnabled: false });
+    const kept = await call<NotificationSettingsResponse>('/notifications/settings', {
+      method: 'PUT',
+      session: h.sessionB,
+      body: settingsBody({ expectedVersion: 2, failuresEnabled: false, quietStart: '22:30' }),
+    });
+    expect(kept.body).toMatchObject({ version: 3, modelBudgetEnabled: false });
+    expect((await api('/notifications/settings', { method: 'PUT', session: h.sessionB, body: settingsBody({ expectedVersion: 3, modelBudgetEnabled: 'no' }) })).status).toBe(400);
     // L'altra azienda resta ai valori predefiniti.
     expect((await call<NotificationSettingsResponse>('/notifications/settings')).body).toMatchObject({ version: 0, isDefault: true });
   });

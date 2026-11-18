@@ -1581,6 +1581,31 @@ a.cal-day.cal-today:hover { background: var(--base-hover); }
 /* Strada da riautorizzare (ChatGPT con l'abbonamento): cosa da fare, segnata dal bordo e dal fondo, non solo dal colore del testo. */
 .model-connection-todo { padding: var(--space-2) var(--space-3); border-left: 0.1875rem solid var(--danger-mark); border-radius: var(--radius-sm); background: var(--danger-bg); }
 .model-steps { display: grid; gap: var(--space-1); margin: 0; padding-left: 1.125rem; color: var(--text-2); font-size: var(--text-note); }
+/* Spesa dei modelli: barra del mese e del giorno. Mai solo colore: stato in parole, importi e segni delle soglie con la
+   percentuale; oltre una soglia la barra è a righe, al tetto a quadretti. */
+.budget-windows { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: var(--space-5); margin-bottom: var(--space-4); }
+.budget-window { display: grid; gap: var(--space-2); min-width: 0; }
+.budget-window-head { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; justify-content: space-between; }
+.budget-window-title { margin: 0; font-size: var(--text-lg); }
+.budget-window-line { margin: 0; font-variant-numeric: tabular-nums; }
+.budget-bar { position: relative; height: 0.875rem; margin-bottom: var(--space-4); border-radius: var(--radius-xs); background: var(--chart-track); }
+.budget-bar-fill { position: absolute; inset: 0 auto 0 0; width: calc(var(--r, 0) * 100%); border-radius: var(--radius-xs); background: var(--success-mark); }
+.budget-bar-warning .budget-bar-fill {
+  background: repeating-linear-gradient(135deg, var(--warning-mark) 0 6px, var(--warning-bg) 6px 9px);
+}
+.budget-bar-danger .budget-bar-fill {
+  background:
+    repeating-linear-gradient(0deg, var(--danger-mark) 0 5px, var(--danger-bg) 5px 7px),
+    var(--danger-mark);
+  background-blend-mode: multiply;
+}
+.budget-bar-neutral .budget-bar-fill { background: var(--neutral-text); }
+.budget-bar-mark { position: absolute; top: -0.1875rem; bottom: -0.1875rem; left: var(--at); width: 2px; background: var(--text); }
+.budget-bar-mark-label { position: absolute; top: 100%; left: 50%; transform: translateX(-50%); color: var(--text-2); font-size: var(--text-xs); white-space: nowrap; }
+.budget-window-amounts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); margin: 0; }
+.budget-window-amounts dt { color: var(--text-3); font-size: var(--text-sm); }
+.budget-window-amounts dd { margin: 0; font-variant-numeric: tabular-nums; }
+.budget-preflight { display: grid; gap: var(--space-1); margin: var(--space-2) 0 0; }
 
 .gov-honest { display: grid; gap: var(--space-3); margin: 0; padding-left: 1.125rem; color: var(--text-2); font-size: var(--text-note); }
 .gov-honest strong { color: var(--text); }
