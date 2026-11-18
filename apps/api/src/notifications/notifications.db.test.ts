@@ -167,6 +167,7 @@ describe('preferenze', () => {
       failuresEnabled: true,
       digestEnabled: true,
       modelBudgetEnabled: true,
+      agentReportsEnabled: true,
       quietStart: '21:00',
       quietEnd: '07:00',
       digestAt: '07:30',
@@ -202,6 +203,19 @@ describe('preferenze', () => {
     });
     expect(kept.body).toMatchObject({ version: 3, modelBudgetEnabled: false });
     expect((await api('/notifications/settings', { method: 'PUT', session: h.sessionB, body: settingsBody({ expectedVersion: 3, modelBudgetEnabled: 'no' }) })).status).toBe(400);
+    // Avvisi dei rapporti pianificati: stessa regola, indipendente dal tetto.
+    const reportsOff = await call<NotificationSettingsResponse>('/notifications/settings', {
+      method: 'PUT',
+      session: h.sessionB,
+      body: settingsBody({ expectedVersion: 3, failuresEnabled: false, quietStart: '22:30', agentReportsEnabled: false }),
+    });
+    expect(reportsOff.body).toMatchObject({ version: 4, agentReportsEnabled: false, modelBudgetEnabled: false });
+    const reportsKept = await call<NotificationSettingsResponse>('/notifications/settings', {
+      method: 'PUT',
+      session: h.sessionB,
+      body: settingsBody({ expectedVersion: 4, failuresEnabled: false, quietStart: '22:30', modelBudgetEnabled: true }),
+    });
+    expect(reportsKept.body).toMatchObject({ version: 5, agentReportsEnabled: false, modelBudgetEnabled: true });
     // L'altra azienda resta ai valori predefiniti.
     expect((await call<NotificationSettingsResponse>('/notifications/settings')).body).toMatchObject({ version: 0, isDefault: true });
   });

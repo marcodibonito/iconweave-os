@@ -2,8 +2,9 @@
 // modello: un briefing del mattino completato e uno che non partirebbe per la regione, un rapporto tecnico completato,
 // uno negato e uno in preparazione, con testi dichiarati come dimostrativi.
 import { ReportFacts, ReportModel, ReportOutcome, ReportPreflight, ReportRequestButton, ReportsTable, ReportText } from '../../components/agent-reports';
+import { ReportSchedulePanel } from '../../components/report-schedules';
 import { Card } from '../../components/ui';
-import { previewReportRequest } from './actions';
+import { previewReportRequest, previewReportSchedule } from './actions';
 import {
   DEMO_BRIEFING_DONE,
   DEMO_BRIEFING_FACTS,
@@ -16,6 +17,10 @@ import {
   DEMO_REPORT_PREFLIGHT_BUDGET,
   DEMO_REPORT_PREFLIGHT_PENDING,
   DEMO_REPORT_RUNNING,
+  DEMO_SCHEDULE_OFF,
+  DEMO_SCHEDULE_ON,
+  DEMO_SCHEDULE_PREVIEW,
+  DEMO_SCHEDULED_BRIEFING,
 } from './reports-preview-data';
 
 export function ReportsPreview() {
@@ -39,8 +44,14 @@ export function ReportsPreview() {
       <ReportPreflight preflight={DEMO_REPORT_PREFLIGHT_PENDING} />
       <h3 className="model-subtitle">Giorno al tetto di spesa (demo: il rimando porta alla pagina della spesa)</h3>
       <ReportPreflight preflight={DEMO_REPORT_PREFLIGHT_BUDGET} />
+      <h3 className="model-subtitle">Pianificazione accesa, ultimo turno creato (demo)</h3>
+      <ReportSchedulePanel schedule={DEMO_SCHEDULE_ON} preflight={null} preview={null} previewError={null} action={previewReportSchedule} />
+      <h3 className="model-subtitle">Cambio in anteprima, con la conferma (demo: nulla si salva)</h3>
+      <ReportSchedulePanel schedule={DEMO_SCHEDULE_ON} preflight={null} preview={DEMO_SCHEDULE_PREVIEW} previewError={null} action={previewReportSchedule} />
+      <h3 className="model-subtitle">Mai pianificato, turno saltato senza tetto (demo)</h3>
+      <ReportSchedulePanel schedule={DEMO_SCHEDULE_OFF} preflight={null} preview={null} previewError={null} action={previewReportSchedule} />
       <h3 className="model-subtitle">Elenco (demo)</h3>
-      <ReportsTable reports={[DEMO_REPORT_RUNNING, DEMO_BRIEFING_DONE, DEMO_REPORT_DONE, DEMO_REPORT_DENIED]} />
+      <ReportsTable reports={[DEMO_REPORT_RUNNING, DEMO_SCHEDULED_BRIEFING, DEMO_BRIEFING_DONE, DEMO_REPORT_DONE, DEMO_REPORT_DENIED]} />
       <h3 className="model-subtitle">Rapporto completato (demo)</h3>
       <ReportText output={DEMO_REPORT_DONE.output ?? { summary: '-', status: 'ok', findings: [], suggestions: [] }} />
       <ReportModel report={DEMO_REPORT_DONE} />

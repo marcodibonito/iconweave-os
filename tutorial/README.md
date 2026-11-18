@@ -59,5 +59,6 @@ Il prompt ottimizzato si scrive **prima** di eseguire l'operazione, non dopo. La
 | 29 | Il primo rapporto del CTO | [it](it/puntata-29-il-primo-rapporto-del-cto.md) | [en](en/episode-29-the-ctos-first-report.md) | Scritta |
 | 30 | Il briefing del CEO | [it](it/puntata-30-il-briefing-del-ceo.md) | [en](en/episode-30-the-ceos-briefing.md) | Scritta |
 | 31 | Il tetto di spesa | [it](it/puntata-31-il-tetto-di-spesa.md) | [en](en/episode-31-the-spending-cap.md) | Scritta |
+| 32 | Il briefing arriva da solo | [it](it/puntata-32-il-briefing-arriva-da-solo.md) | [en](en/episode-32-the-briefing-arrives-on-its-own.md) | Scritta |
 
 L'elenco delle puntate successive segue l'ordine dei passi di sviluppo e si aggiorna man mano.

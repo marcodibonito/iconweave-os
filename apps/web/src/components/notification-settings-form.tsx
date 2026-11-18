@@ -1,6 +1,6 @@
 'use client';
 
-// Modulo delle preferenze delle notifiche: i quattro tipi con la spiegazione, il silenzio notturno e l'ora del
+// Modulo delle preferenze delle notifiche: i tipi con la spiegazione, il silenzio notturno e l'ora del
 // riepilogo, nel fuso indicato dall'API. Si invia la versione mostrata; spegnere un tipo chiede conferma, perché gli
 // avvisi in attesa di quel tipo non partiranno più. Le regole (riepilogo mai nel silenzio) le applica l'API.
 import { NOTIFICATION_GROUP_VALUES, type NotificationSettingsResponse } from '@iconweave/contracts';
@@ -15,6 +15,7 @@ export function NotificationSettingsForm({ settings, action }: { settings: Notif
     failuresEnabled: settings.failuresEnabled,
     digestEnabled: settings.digestEnabled,
     modelBudgetEnabled: settings.modelBudgetEnabled,
+    agentReportsEnabled: settings.agentReportsEnabled,
   };
   const labelOf = (field: string) => NOTIFICATION_GROUP_VALUES.map((group) => NOTIFICATION_GROUP[group]).find((group) => group.field === field)?.label ?? field;
   return (

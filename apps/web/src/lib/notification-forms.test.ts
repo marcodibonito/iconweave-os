@@ -9,7 +9,7 @@ const form = (values: Record<string, string>) => {
   return data;
 };
 
-const FULL = { expectedVersion: '3', approvalsEnabled: 'on', uncertainEnabled: 'on', failuresEnabled: 'on', digestEnabled: 'on', modelBudgetEnabled: 'on', quietStart: '21:00', quietEnd: '07:00', digestAt: '07:30' };
+const FULL = { expectedVersion: '3', approvalsEnabled: 'on', uncertainEnabled: 'on', failuresEnabled: 'on', digestEnabled: 'on', modelBudgetEnabled: 'on', agentReportsEnabled: 'on', quietStart: '21:00', quietEnd: '07:00', digestAt: '07:30' };
 
 describe('preferenze delle notifiche', () => {
   it('sostituzione completa: caselle non spuntate ⇒ false, orari come HH:MM, versione mostrata', () => {
@@ -22,6 +22,7 @@ describe('preferenze delle notifiche', () => {
       failuresEnabled: false,
       digestEnabled: false,
       modelBudgetEnabled: true,
+      agentReportsEnabled: true,
       quietStart: '21:00',
       quietEnd: '07:00',
       digestAt: '07:30',
@@ -47,7 +48,7 @@ describe('preferenze delle notifiche', () => {
   });
 
   it('tipi spenti con questo invio, per la conferma', () => {
-    const before = { approvalsEnabled: true, uncertainEnabled: true, failuresEnabled: false, digestEnabled: true, modelBudgetEnabled: true };
+    const before = { approvalsEnabled: true, uncertainEnabled: true, failuresEnabled: false, digestEnabled: true, modelBudgetEnabled: true, agentReportsEnabled: true };
     const { digestEnabled: _off, ...rest } = FULL;
     expect(groupsTurnedOff(before, form(rest))).toEqual(['digestEnabled']);
     expect(groupsTurnedOff(before, form(FULL))).toEqual([]);

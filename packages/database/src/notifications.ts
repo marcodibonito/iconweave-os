@@ -4,6 +4,10 @@ import {
   type DigestCounts,
   type NotificationKind,
   type NotificationSettings,
+  REPORT_FAILURE_REASONS,
+  type ReportFailureReason,
+  type ReportNoticeNumbers,
+  reportNoticeLevel,
 } from '@iconweave/core';
 import { eq, sql } from 'drizzle-orm';
 import type { Database } from './index.js';
@@ -37,6 +41,7 @@ export function settingsFromRow(row: NotificationSettingsRow | undefined): Loade
         failures: row.failuresEnabled,
         digest: row.digestEnabled,
         model_budget: row.modelBudgetEnabled,
+        agent_reports: row.agentReportsEnabled,
       },
       quietStartMinute: row.quietStartMinute,
       quietEndMinute: row.quietEndMinute,
@@ -73,6 +78,25 @@ export function budgetNoticeFromRow(
 ): BudgetNoticeNumbers | null {
   if (row.budgetMonth === null || row.budgetThreshold === null || row.budgetCommittedEur === null || row.budgetLimitEur === null) return null;
   return { month: row.budgetMonth, threshold: row.budgetThreshold, committedEur: row.budgetCommittedEur, limitEur: row.budgetLimitEur };
+}
+
+/** Compito e codice chiuso dell'avviso di un rapporto pianificato salvati con l'avviso, oppure null. */
+export function reportNoticeFromRow(
+  row: Pick<NotificationRow, 'kind' | 'subjectId' | 'reportTaskKey' | 'reportLevel' | 'reportReason'>,
+): ReportNoticeNumbers | null {
+  if (row.reportTaskKey === null || row.subjectId === null) return null;
+  return {
+    reportId: row.subjectId,
+    taskKey: row.reportTaskKey,
+    level: row.kind === 'agent_report_ready' ? reportNoticeLevel(row.reportLevel) : null,
+    // Il motivo salvato è già un codice chiuso (lo impone il database): un valore sconosciuto diventa `other`.
+    reason:
+      row.kind === 'agent_report_failed'
+        ? (REPORT_FAILURE_REASONS as readonly string[]).includes(row.reportReason ?? '')
+          ? (row.reportReason as ReportFailureReason)
+          : 'other'
+        : null,
+  };
 }
 
 export const notificationKindOf = (row: Pick<NotificationRow, 'kind'>): NotificationKind => row.kind as NotificationKind;

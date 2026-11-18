@@ -44,6 +44,8 @@ export const AUDIT_KINDS = [
   'model_override_revoked',
   // tetto di spesa dei modelli (migrazione 0024): atto del proprietario, con il motivo
   'model_budget_changed',
+  // pianificazione dei rapporti degli agenti (migrazione 0025): atto del proprietario, motivo facoltativo
+  'agent_report_schedule_changed',
 ] as const;
 export type AuditKind = (typeof AUDIT_KINDS)[number];
 

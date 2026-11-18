@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Inject, Param, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Inject, Param, Post, Put, Query, UseGuards } from '@nestjs/common';
 import {
   type AgentReportCreateRequest,
   agentReportCreateSchema,
@@ -9,10 +9,18 @@ import {
   agentReportPreflightQuerySchema,
   type AgentReportPreflightResponse,
   type AgentReportResponse,
+  type AgentReportSchedulePreviewQuery,
+  agentReportSchedulePreviewQuerySchema,
+  type AgentReportSchedulePreviewResponse,
+  type AgentReportScheduleResponse,
+  type AgentReportSchedulesResponse,
+  type AgentReportScheduleUpdate,
+  agentReportScheduleUpdateSchema,
   type ListResponse,
 } from '@iconweave/contracts';
 import type { OwnerContext } from '../auth/auth.service.js';
 import { CurrentOwner, OwnerSessionGuard } from '../auth/owner-session.guard.js';
+import { AgentReportSchedulesService } from './agent-report-schedules.service.js';
 import { AgentReportsService } from './agent-reports.service.js';
 
 /**
@@ -22,7 +30,10 @@ import { AgentReportsService } from './agent-reports.service.js';
 @Controller('agent-reports')
 @UseGuards(OwnerSessionGuard)
 export class AgentReportsController {
-  constructor(@Inject(AgentReportsService) private readonly reports: AgentReportsService) {}
+  constructor(
+    @Inject(AgentReportsService) private readonly reports: AgentReportsService,
+    @Inject(AgentReportSchedulesService) private readonly schedules: AgentReportSchedulesService,
+  ) {}
 
   /** Chiede un rapporto: riga `queued` e lavoro accodato nella stessa transazione. */
   @Post()
@@ -49,6 +60,32 @@ export class AgentReportsController {
     @Query({ schema: agentReportPreflightQuerySchema }) query: AgentReportPreflightQuery,
   ): Promise<AgentReportPreflightResponse> {
     return this.reports.preflight(owner, query.taskKey);
+  }
+
+  /** Pianificazione per compito: stato, ora, giorni, prossima esecuzione, stima del mese, ultimo turno. */
+  @Get('schedules')
+  listSchedules(@CurrentOwner() owner: OwnerContext): Promise<AgentReportSchedulesResponse> {
+    return this.schedules.list(owner);
+  }
+
+  /** Anteprima di ora e giorni non ancora salvati (per la conferma del modulo): nessuna scrittura. */
+  @Get('schedules/:taskKey/preview')
+  previewSchedule(
+    @CurrentOwner() owner: OwnerContext,
+    @Param('taskKey') taskKey: string,
+    @Query({ schema: agentReportSchedulePreviewQuerySchema }) query: AgentReportSchedulePreviewQuery,
+  ): Promise<AgentReportSchedulePreviewResponse> {
+    return this.schedules.preview(owner, taskKey, query);
+  }
+
+  /** Versione nuova della pianificazione (sostituzione completa, `expectedVersion`), audit nella stessa transazione. */
+  @Put('schedules/:taskKey')
+  updateSchedule(
+    @CurrentOwner() owner: OwnerContext,
+    @Param('taskKey') taskKey: string,
+    @Body({ schema: agentReportScheduleUpdateSchema }) body: AgentReportScheduleUpdate,
+  ): Promise<AgentReportScheduleResponse> {
+    return this.schedules.update(owner, taskKey, body);
   }
 
   @Get(':id')

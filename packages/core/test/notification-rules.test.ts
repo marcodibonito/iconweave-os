@@ -135,7 +135,7 @@ describe('silenzio notturno 21:00–07:00', () => {
   });
 
   it('un tipo spento dopo la maturazione non parte; arresto e prova non si spengono', () => {
-    const off: NotificationSettings = { ...S, enabled: { approvals: false, uncertain: false, failures: false, digest: false, model_budget: false } };
+    const off: NotificationSettings = { ...S, enabled: { approvals: false, uncertain: false, failures: false, digest: false, model_budget: false, agent_reports: false } };
     const dueAt = rome('2026-11-16', '10:00');
     const pending = NOTIFICATION_KINDS.map((kind, i) => ({ id: String(i), kind, dueAt }));
     expect(deliverableNotices(pending, rome('2026-11-16', '12:00'), off).map((n) => n.kind).sort()).toEqual([
@@ -220,7 +220,7 @@ describe('avvisi dovuti', () => {
   });
 
   it('un tipo spento nasce «skipped»; arresto e prova non si spengono', () => {
-    const off: NotificationSettings = { ...S, enabled: { approvals: false, uncertain: true, failures: false, digest: true, model_budget: true } };
+    const off: NotificationSettings = { ...S, enabled: { approvals: false, uncertain: true, failures: false, digest: true, model_budget: true, agent_reports: true } };
     const drafts = planNotifications({
       facts: {
         ...noFacts,
@@ -347,7 +347,7 @@ describe('testi', () => {
     // confronta ogni riga con l'insieme chiuso delle frasi ammesse, numeri sostituiti da N.
     const allowed = new Set<string>();
     for (const kind of NOTIFICATION_KINDS) {
-      if (kind === 'digest' || kind === 'model_budget_threshold') continue;
+      if (kind === 'digest' || kind === 'model_budget_threshold' || kind === 'agent_report_ready' || kind === 'agent_report_failed') continue;
       for (const count of [1, 2, 7]) allowed.add(lineText({ kind, count }).replace(/\d+/g, 'N'));
     }
     for (const threshold of [50, 80, 100]) {

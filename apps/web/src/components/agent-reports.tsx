@@ -42,6 +42,7 @@ import {
   SYSTEM_REPORT_TASK,
 } from '../lib/agent-report-labels';
 import { formatDateTime } from '../lib/format';
+import { originDetail, originLabel } from '../lib/report-schedule-labels';
 import type { FormState } from '../lib/form-state';
 import { BUDGET_HREF, preflightBudgetLines } from '../lib/model-budget-labels';
 import { regionPlace, ROUTE_TEXT } from '../lib/model-labels';
@@ -185,6 +186,13 @@ export function ReportsTable({ reports }: { reports: readonly AgentReportListIte
       ),
     },
     { header: 'Rapporto', cell: (report) => reportTask(report.taskKey).title },
+    {
+      header: 'Origine',
+      cell: (report) => {
+        const origin = originLabel(report.origin);
+        return <Pill tone={origin.tone}>{origin.label}</Pill>;
+      },
+    },
     { header: 'Stato', cell: (report) => <ReportStatusPill status={report.status} /> },
     {
       header: 'Esito',
@@ -389,7 +397,8 @@ export function ReportModel({ report }: { report: AgentReportResponse }) {
               </ul>
             ),
         },
-        { label: 'Chiesto il', value: formatDateTime(report.requestedAt) },
+        { label: 'Origine', value: originDetail(report) },
+        { label: report.origin === 'scheduled' ? 'Creato il' : 'Chiesto il', value: formatDateTime(report.requestedAt) },
         { label: 'Preso in carico il', value: formatDateTime(report.startedAt) },
         { label: 'Finito il', value: formatDateTime(report.finishedAt) },
       ]}

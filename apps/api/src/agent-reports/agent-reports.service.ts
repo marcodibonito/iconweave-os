@@ -127,6 +127,7 @@ export class AgentReportsService {
       eq(agentReports.organizationId, owner.organizationId),
       query.taskKey ? eq(agentReports.taskKey, query.taskKey) : undefined,
       query.status ? eq(agentReports.status, query.status) : undefined,
+      query.origin ? eq(agentReports.origin, query.origin) : undefined,
     );
     const [rows, [total], keys] = await Promise.all([
       this.db

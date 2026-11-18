@@ -2,10 +2,13 @@
 
 // Server Action dei rapporti degli agenti: inoltra all'API con il cookie del proprietario. Il rapporto lo scrive il
 // worker, chiamando il modello dalla porta d'ingresso dei modelli: qui si chiede soltanto di accodarlo.
-import type { AgentReportResponse, AgentReportTaskKey } from '@iconweave/contracts';
+import type { AgentReportResponse, AgentReportScheduleResponse, AgentReportTaskKey } from '@iconweave/contracts';
+import { redirect } from 'next/navigation';
 import { apiSend } from '../../lib/api-data';
 import { BRIEFING_TASK, reportTask, SYSTEM_REPORT_TASK } from '../../lib/agent-report-labels';
+import { prepare } from '../../lib/crm-forms';
 import { type FormState, success } from '../../lib/form-state';
+import { REPORT_SCHEDULE_FIELDS, reportScheduleSpec, scheduleAnchor } from '../../lib/report-schedule-labels';
 import { refreshPages } from '../../lib/submit';
 
 /** Il compito non arriva dal browser: ogni compito ha la sua azione, con il compito scritto qui. */
@@ -25,4 +28,35 @@ export async function requestBriefing(): Promise<FormState> {
 /** Rapporto tecnico del CTO. */
 export async function requestSystemReport(): Promise<FormState> {
   return requestReport(SYSTEM_REPORT_TASK);
+}
+
+/**
+ * Versione nuova della pianificazione (`PUT /agent-reports/schedules/{compito}`): il compito è scritto qui, non arriva
+ * dal browser. Salvata ⇒ la pagina si ricarica con l'esito; versione cambiata altrove ⇒ ricarica con l'avviso; accensione
+ * bloccata (tetto, agente, modello) ⇒ il motivo in cima al modulo.
+ */
+async function saveSchedule(taskKey: AgentReportTaskKey, form: FormData): Promise<FormState> {
+  const prepared = prepare(reportScheduleSpec, form);
+  if (!prepared.ok) return prepared.state;
+  const result = await apiSend<AgentReportScheduleResponse>(`/agent-reports/schedules/${encodeURIComponent(taskKey)}`, 'PUT', prepared.input, {
+    fields: REPORT_SCHEDULE_FIELDS,
+  });
+  const anchor = `#${scheduleAnchor(taskKey)}`;
+  if (!result.ok) {
+    if (result.code !== 'AGENT_REPORT_SCHEDULE_VERSION_CONFLICT') return result.state;
+    refreshPages();
+    redirect(`/rapporti?esito=pianificazione-in-conflitto${anchor}`);
+  }
+  refreshPages();
+  redirect(`/rapporti?esito=${result.data.enabled ? 'pianificazione-accesa' : 'pianificazione-spenta'}${anchor}`);
+}
+
+/** Pianificazione del briefing del mattino. */
+export async function saveBriefingSchedule(form: FormData): Promise<FormState> {
+  return saveSchedule(BRIEFING_TASK, form);
+}
+
+/** Pianificazione del rapporto tecnico del CTO. */
+export async function saveSystemReportSchedule(form: FormData): Promise<FormState> {
+  return saveSchedule(SYSTEM_REPORT_TASK, form);
 }
