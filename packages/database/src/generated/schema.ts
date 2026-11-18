@@ -1657,6 +1657,37 @@ export const modelCatalogEntries = pgTable("model_catalog_entries", {
 	check("model_catalog_entries_version_ck", sql`version >= 1`),
 ]);
 
+export const agentReportSchedules = pgTable("agent_report_schedules", {
+	id: uuid().defaultRandom().primaryKey().notNull(),
+	organizationId: uuid("organization_id").notNull(),
+	taskKey: text("task_key").notNull(),
+	version: integer().notNull(),
+	enabled: boolean().notNull(),
+	runMinute: smallint("run_minute").notNull(),
+	weekdays: smallint().array().notNull(),
+	reason: text(),
+	createdBy: uuid("created_by").notNull(),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+}, (table) => [
+	foreignKey({
+			columns: [table.organizationId],
+			foreignColumns: [organizations.id],
+			name: "agent_report_schedules_organization_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId, table.createdBy],
+			foreignColumns: [users.organizationId, users.id],
+			name: "agent_report_schedules_created_by_fkey"
+		}),
+	unique("agent_report_schedules_organization_id_id_uq").on(table.id, table.organizationId),
+	unique("agent_report_schedules_version_uq").on(table.organizationId, table.taskKey, table.version),
+	check("agent_report_schedules_task_key_ck", sql`task_key = ANY (ARRAY['ceo.briefing'::text, 'cto.system_report'::text])`),
+	check("agent_report_schedules_version_ck", sql`version >= 1`),
+	check("agent_report_schedules_minute_ck", sql`(run_minute >= 0) AND (run_minute <= 1439)`),
+	check("agent_report_schedules_weekdays_ck", sql`agent_report_weekdays_valid(weekdays) AND ((NOT enabled) OR (cardinality(weekdays) >= 1))`),
+	check("agent_report_schedules_reason_ck", sql`(reason IS NULL) OR ((btrim(reason) <> ''::text) AND (char_length(reason) <= 500))`),
+]);
+
 export const agentReports = pgTable("agent_reports", {
 	id: uuid().defaultRandom().primaryKey().notNull(),
 	organizationId: uuid("organization_id").notNull(),
@@ -1678,44 +1709,84 @@ export const agentReports = pgTable("agent_reports", {
 	forced: boolean(),
 	estimatedCost: numeric("estimated_cost", { precision: 14, scale:  4 }),
 	currency: text(),
+	origin: text().default('manual').notNull(),
+	scheduledFor: date("scheduled_for"),
 }, (table) => [
-	uniqueIndex("agent_reports_active_uq").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.taskKey.asc().nullsLast().op("uuid_ops")).where(sql`(status = ANY (ARRAY['queued'::text, 'running'::text]))`),
-	index("agent_reports_recent_idx").using("btree", table.organizationId.asc().nullsLast().op("timestamptz_ops"), table.requestedAt.desc().nullsFirst().op("timestamptz_ops")),
+	uniqueIndex("agent_reports_active_uq").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.taskKey.asc().nullsLast().op("text_ops")).where(sql`(status = ANY (ARRAY['queued'::text, 'running'::text]))`),
+	index("agent_reports_recent_idx").using("btree", table.organizationId.asc().nullsLast().op("timestamptz_ops"), table.requestedAt.desc().nullsFirst().op("uuid_ops")),
 	index("agent_reports_running_idx").using("btree", table.leaseUntil.asc().nullsLast().op("timestamptz_ops")).where(sql`(status = 'running'::text)`),
-	foreignKey({
-			columns: [table.organizationId, table.agentId],
-			foreignColumns: [agents.organizationId, agents.id],
-			name: "agent_reports_agent_id_fkey"
-		}),
-	foreignKey({
-			columns: [table.organizationId, table.modelEntryId],
-			foreignColumns: [modelCatalogEntries.organizationId, modelCatalogEntries.id],
-			name: "agent_reports_model_entry_id_fkey"
-		}),
+	uniqueIndex("agent_reports_scheduled_uq").using("btree", table.organizationId.asc().nullsLast().op("text_ops"), table.taskKey.asc().nullsLast().op("text_ops"), table.scheduledFor.asc().nullsLast().op("date_ops")).where(sql`(origin = 'scheduled'::text)`),
 	foreignKey({
 			columns: [table.organizationId],
 			foreignColumns: [organizations.id],
 			name: "agent_reports_organization_id_fkey"
 		}),
 	foreignKey({
+			columns: [table.organizationId, table.agentId],
+			foreignColumns: [agents.organizationId, agents.id],
+			name: "agent_reports_agent_id_fkey"
+		}),
+	foreignKey({
 			columns: [table.organizationId, table.requestedBy],
 			foreignColumns: [users.organizationId, users.id],
 			name: "agent_reports_requested_by_fkey"
 		}),
+	foreignKey({
+			columns: [table.organizationId, table.modelEntryId],
+			foreignColumns: [modelCatalogEntries.organizationId, modelCatalogEntries.id],
+			name: "agent_reports_model_entry_id_fkey"
+		}),
 	unique("agent_reports_organization_id_id_uq").on(table.id, table.organizationId),
-	check("agent_reports_calls_ck", sql`(cardinality(model_call_ids) <= 10) AND (array_position(model_call_ids, NULL::uuid) IS NULL)`),
-	check("agent_reports_cost_ck", sql`((estimated_cost IS NULL) = (currency IS NULL)) AND (COALESCE(estimated_cost, (0)::numeric) >= (0)::numeric) AND ((currency IS NULL) OR (currency = ANY (ARRAY['USD'::text, 'EUR'::text])))`),
-	check("agent_reports_finished_ck", sql`(status = ANY (ARRAY['completed'::text, 'failed'::text, 'denied'::text])) = (finished_at IS NOT NULL)`),
-	check("agent_reports_input_ck", sql`((input IS NULL) = (input_hash IS NULL)) AND ((input IS NULL) = (started_at IS NULL)) AND ((input IS NULL) OR (jsonb_typeof(input) = 'object'::text)) AND ((input_hash IS NULL) OR (input_hash ~ '^[0-9a-f]{64}$'::text))`),
-	check("agent_reports_lease_ck", sql`(status = 'running'::text) = (lease_until IS NOT NULL)`),
-	check("agent_reports_model_ck", sql`((status <> 'completed'::text) OR ((model_entry_id IS NOT NULL) AND (region IS NOT NULL) AND (forced IS NOT NULL) AND (estimated_cost IS NOT NULL) AND (cardinality(model_call_ids) >= 1))) AND ((status <> ALL (ARRAY['queued'::text, 'running'::text])) OR ((model_entry_id IS NULL) AND (region IS NULL) AND (forced IS NULL) AND (estimated_cost IS NULL) AND (cardinality(model_call_ids) = 0)))`),
-	check("agent_reports_outcome_ck", sql`((status = ANY (ARRAY['failed'::text, 'denied'::text])) = (outcome_code IS NOT NULL)) AND ((outcome_code IS NULL) OR (outcome_code ~ '^[A-Z][A-Z0-9_]{0,59}$'::text))`),
-	check("agent_reports_output_ck", sql`((status = 'completed'::text) = (output IS NOT NULL)) AND ((output IS NULL) OR (jsonb_typeof(output) = 'object'::text))`),
-	check("agent_reports_region_ck", sql`(region IS NULL) OR (region = ANY (ARRAY['local'::text, 'eu'::text, 'us'::text]))`),
-	check("agent_reports_started_ck", sql`((status <> 'queued'::text) OR (started_at IS NULL)) AND ((status <> ALL (ARRAY['running'::text, 'completed'::text])) OR (started_at IS NOT NULL))`),
-	check("agent_reports_status_ck", sql`status = ANY (ARRAY['queued'::text, 'running'::text, 'completed'::text, 'failed'::text, 'denied'::text])`),
 	check("agent_reports_task_key_ck", sql`task_key ~ '^[a-z][a-z0-9_]{0,29}\.[a-z][a-z0-9_]{0,39}$'::text`),
+	check("agent_reports_status_ck", sql`status = ANY (ARRAY['queued'::text, 'running'::text, 'completed'::text, 'failed'::text, 'denied'::text])`),
+	check("agent_reports_outcome_ck", sql`((status = ANY (ARRAY['failed'::text, 'denied'::text])) = (outcome_code IS NOT NULL)) AND ((outcome_code IS NULL) OR (outcome_code ~ '^[A-Z][A-Z0-9_]{0,59}$'::text))`),
+	check("agent_reports_input_ck", sql`((input IS NULL) = (input_hash IS NULL)) AND ((input IS NULL) = (started_at IS NULL)) AND ((input IS NULL) OR (jsonb_typeof(input) = 'object'::text)) AND ((input_hash IS NULL) OR (input_hash ~ '^[0-9a-f]{64}$'::text))`),
+	check("agent_reports_started_ck", sql`((status <> 'queued'::text) OR (started_at IS NULL)) AND ((status <> ALL (ARRAY['running'::text, 'completed'::text])) OR (started_at IS NOT NULL))`),
+	check("agent_reports_output_ck", sql`((status = 'completed'::text) = (output IS NOT NULL)) AND ((output IS NULL) OR (jsonb_typeof(output) = 'object'::text))`),
+	check("agent_reports_finished_ck", sql`(status = ANY (ARRAY['completed'::text, 'failed'::text, 'denied'::text])) = (finished_at IS NOT NULL)`),
+	check("agent_reports_lease_ck", sql`(status = 'running'::text) = (lease_until IS NOT NULL)`),
 	check("agent_reports_times_ck", sql`((started_at IS NULL) OR (started_at >= requested_at)) AND ((finished_at IS NULL) OR (finished_at >= COALESCE(started_at, requested_at))) AND ((lease_until IS NULL) OR (lease_until > started_at))`),
+	check("agent_reports_region_ck", sql`(region IS NULL) OR (region = ANY (ARRAY['local'::text, 'eu'::text, 'us'::text]))`),
+	check("agent_reports_cost_ck", sql`((estimated_cost IS NULL) = (currency IS NULL)) AND (COALESCE(estimated_cost, (0)::numeric) >= (0)::numeric) AND ((currency IS NULL) OR (currency = ANY (ARRAY['USD'::text, 'EUR'::text])))`),
+	check("agent_reports_model_ck", sql`((status <> 'completed'::text) OR ((model_entry_id IS NOT NULL) AND (region IS NOT NULL) AND (forced IS NOT NULL) AND (estimated_cost IS NOT NULL) AND (cardinality(model_call_ids) >= 1))) AND ((status <> ALL (ARRAY['queued'::text, 'running'::text])) OR ((model_entry_id IS NULL) AND (region IS NULL) AND (forced IS NULL) AND (estimated_cost IS NULL) AND (cardinality(model_call_ids) = 0)))`),
+	check("agent_reports_calls_ck", sql`(cardinality(model_call_ids) <= 10) AND (array_position(model_call_ids, NULL::uuid) IS NULL)`),
+	check("agent_reports_origin_ck", sql`(origin = ANY (ARRAY['manual'::text, 'scheduled'::text])) AND ((origin = 'scheduled'::text) = (scheduled_for IS NOT NULL))`),
+]);
+
+export const agentReportScheduleTurns = pgTable("agent_report_schedule_turns", {
+	id: uuid().defaultRandom().primaryKey().notNull(),
+	organizationId: uuid("organization_id").notNull(),
+	taskKey: text("task_key").notNull(),
+	scheduledFor: date("scheduled_for").notNull(),
+	scheduleId: uuid("schedule_id").notNull(),
+	status: text().notNull(),
+	skipCode: text("skip_code"),
+	reportId: uuid("report_id"),
+	firstAt: timestamp("first_at", { withTimezone: true, mode: 'string' }).notNull(),
+	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).notNull(),
+}, (table) => [
+	index("agent_report_schedule_turns_recent_idx").using("btree", table.organizationId.asc().nullsLast().op("text_ops"), table.taskKey.asc().nullsLast().op("text_ops"), table.scheduledFor.desc().nullsFirst().op("date_ops")),
+	foreignKey({
+			columns: [table.organizationId],
+			foreignColumns: [organizations.id],
+			name: "agent_report_schedule_turns_organization_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId, table.scheduleId],
+			foreignColumns: [agentReportSchedules.organizationId, agentReportSchedules.id],
+			name: "agent_report_schedule_turns_schedule_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId, table.reportId],
+			foreignColumns: [agentReports.organizationId, agentReports.id],
+			name: "agent_report_schedule_turns_report_id_fkey"
+		}),
+	unique("agent_report_schedule_turns_organization_id_id_uq").on(table.id, table.organizationId),
+	unique("agent_report_schedule_turns_day_uq").on(table.organizationId, table.taskKey, table.scheduledFor),
+	check("agent_report_schedule_turns_status_ck", sql`status = ANY (ARRAY['created'::text, 'skipped'::text])`),
+	check("agent_report_schedule_turns_outcome_ck", sql`((status = 'created'::text) = (report_id IS NOT NULL)) AND ((status = 'skipped'::text) = (skip_code IS NOT NULL))`),
+	check("agent_report_schedule_turns_skip_ck", sql`(skip_code IS NULL) OR (skip_code = ANY (ARRAY['BUDGET_NOT_SET'::text, 'EMERGENCY_STOP'::text, 'REPORT_PENDING'::text, 'AGENT_MISSING'::text]))`),
+	check("agent_report_schedule_turns_times_ck", sql`updated_at >= first_at`),
 ]);
 
 export const modelBudgetVersions = pgTable("model_budget_versions", {
@@ -1856,17 +1927,17 @@ export const auditEvents = pgTable("audit_events", {
 	approvalId: uuid("approval_id"),
 }, (table) => [
 	index("audit_events_approval_idx").using("btree", table.organizationId.asc().nullsLast().op("timestamptz_ops"), table.approvalId.asc().nullsLast().op("uuid_ops"), table.createdAt.asc().nullsLast().op("uuid_ops")).where(sql`(approval_id IS NOT NULL)`),
-	index("audit_events_ledger_idx").using("btree", table.organizationId.asc().nullsLast().op("timestamptz_ops"), table.ledgerId.asc().nullsLast().op("timestamptz_ops"), table.createdAt.asc().nullsLast().op("timestamptz_ops")).where(sql`(ledger_id IS NOT NULL)`),
+	index("audit_events_ledger_idx").using("btree", table.organizationId.asc().nullsLast().op("timestamptz_ops"), table.ledgerId.asc().nullsLast().op("uuid_ops"), table.createdAt.asc().nullsLast().op("uuid_ops")).where(sql`(ledger_id IS NOT NULL)`),
 	index("audit_events_recent_idx").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.createdAt.desc().nullsFirst().op("timestamptz_ops")),
+	foreignKey({
+			columns: [table.organizationId],
+			foreignColumns: [organizations.id],
+			name: "audit_events_organization_id_fkey"
+		}),
 	foreignKey({
 			columns: [table.organizationId, table.actorUserId],
 			foreignColumns: [users.organizationId, users.id],
 			name: "audit_events_actor_user_id_fkey"
-		}),
-	foreignKey({
-			columns: [table.organizationId, table.approvalId],
-			foreignColumns: [approvals.organizationId, approvals.id],
-			name: "audit_events_approval_id_fkey"
 		}),
 	foreignKey({
 			columns: [table.organizationId, table.ledgerId],
@@ -1874,31 +1945,32 @@ export const auditEvents = pgTable("audit_events", {
 			name: "audit_events_ledger_id_fkey"
 		}),
 	foreignKey({
-			columns: [table.organizationId],
-			foreignColumns: [organizations.id],
-			name: "audit_events_organization_id_fkey"
+			columns: [table.organizationId, table.approvalId],
+			foreignColumns: [approvals.organizationId, approvals.id],
+			name: "audit_events_approval_id_fkey"
 		}),
 	check("audit_events_actor_kind_ck", sql`actor_kind = ANY (ARRAY['owner'::text, 'agent'::text, 'system'::text])`),
-	check("audit_events_approval_ck", sql`(kind !~~ 'approval\_%'::text) OR (approval_id IS NOT NULL)`),
-	check("audit_events_approval_owner_ck", sql`(kind <> ALL (ARRAY['approval_approved'::text, 'approval_rejected'::text, 'approval_revoked'::text, 'approval_requeued'::text])) OR (actor_kind = 'owner'::text)`),
-	check("audit_events_approval_reason_ck", sql`(kind <> ALL (ARRAY['approval_rejected'::text, 'approval_revoked'::text])) OR (btrim(COALESCE(reason, ''::text)) <> ''::text)`),
-	check("audit_events_approval_requested_ck", sql`(kind <> 'approval_requested'::text) OR ((actor_kind = 'agent'::text) AND (agent_key IS NOT NULL))`),
-	check("audit_events_approval_system_ck", sql`(kind <> ALL (ARRAY['approval_consumed'::text, 'approval_expired'::text])) OR (actor_kind = 'system'::text)`),
-	check("audit_events_decision_ck", sql`(kind <> 'governor_decision'::text) OR ((outcome IS NOT NULL) AND (rule_code IS NOT NULL) AND (policy_version IS NOT NULL) AND (agent_key IS NOT NULL))`),
-	check("audit_events_kind_ck", sql`kind = ANY (ARRAY['governor_decision'::text, 'action_result'::text, 'reconciliation'::text, 'policy_changed'::text, 'policy_change_rejected'::text, 'emergency_stop_activated'::text, 'emergency_stop_released'::text, 'approval_requested'::text, 'approval_approved'::text, 'approval_rejected'::text, 'approval_revoked'::text, 'approval_consumed'::text, 'approval_expired'::text, 'approval_requeued'::text, 'reconciliation_requested'::text, 'reconciliation_manual'::text, 'model_catalog_changed'::text, 'model_assignment_changed'::text, 'model_override_created'::text, 'model_override_revoked'::text, 'model_budget_changed'::text])`),
-	check("audit_events_model_budget_ck", sql`(kind <> 'model_budget_changed'::text) OR ((actor_kind = 'owner'::text) AND (btrim(COALESCE(reason, ''::text)) <> ''::text))`),
-	check("audit_events_model_override_reason_ck", sql`(kind <> 'model_override_created'::text) OR (btrim(COALESCE(reason, ''::text)) <> ''::text)`),
-	check("audit_events_model_owner_ck", sql`(kind <> ALL (ARRAY['model_catalog_changed'::text, 'model_assignment_changed'::text, 'model_override_created'::text, 'model_override_revoked'::text])) OR (actor_kind = 'owner'::text)`),
+	check("audit_events_risk_level_ck", sql`(risk_level IS NULL) OR (risk_level = ANY (ARRAY['L0'::text, 'L1'::text, 'L2'::text, 'L3'::text]))`),
 	check("audit_events_outcome_ck", sql`(outcome IS NULL) OR (outcome = ANY (ARRAY['ALLOW'::text, 'REQUIRE_APPROVAL'::text, 'DENY'::text]))`),
-	check("audit_events_owner_ck", sql`(actor_kind <> 'owner'::text) OR (actor_user_id IS NOT NULL)`),
 	check("audit_events_payload_hash_ck", sql`(payload_hash IS NULL) OR (payload_hash ~ '^[0-9a-f]{64}$'::text)`),
 	check("audit_events_policy_version_ck", sql`(policy_version IS NULL) OR (policy_version >= 0)`),
-	check("audit_events_reconciliation_ledger_ck", sql`(kind <> ALL (ARRAY['reconciliation'::text, 'reconciliation_requested'::text, 'reconciliation_manual'::text])) OR (ledger_id IS NOT NULL)`),
-	check("audit_events_reconciliation_manual_ck", sql`(kind <> 'reconciliation_manual'::text) OR (btrim(COALESCE(reason, ''::text)) <> ''::text)`),
-	check("audit_events_reconciliation_owner_ck", sql`(kind <> ALL (ARRAY['reconciliation_requested'::text, 'reconciliation_manual'::text])) OR (actor_kind = 'owner'::text)`),
-	check("audit_events_reconciliation_system_ck", sql`(kind <> 'reconciliation'::text) OR (actor_kind = 'system'::text)`),
-	check("audit_events_risk_level_ck", sql`(risk_level IS NULL) OR (risk_level = ANY (ARRAY['L0'::text, 'L1'::text, 'L2'::text, 'L3'::text]))`),
+	check("audit_events_owner_ck", sql`(actor_kind <> 'owner'::text) OR (actor_user_id IS NOT NULL)`),
+	check("audit_events_decision_ck", sql`(kind <> 'governor_decision'::text) OR ((outcome IS NOT NULL) AND (rule_code IS NOT NULL) AND (policy_version IS NOT NULL) AND (agent_key IS NOT NULL))`),
 	check("audit_events_stop_ck", sql`(kind <> ALL (ARRAY['emergency_stop_activated'::text, 'emergency_stop_released'::text])) OR ((actor_kind = 'owner'::text) AND (btrim(COALESCE(reason, ''::text)) <> ''::text))`),
+	check("audit_events_approval_ck", sql`(kind !~~ 'approval\_%'::text) OR (approval_id IS NOT NULL)`),
+	check("audit_events_approval_reason_ck", sql`(kind <> ALL (ARRAY['approval_rejected'::text, 'approval_revoked'::text])) OR (btrim(COALESCE(reason, ''::text)) <> ''::text)`),
+	check("audit_events_approval_system_ck", sql`(kind <> ALL (ARRAY['approval_consumed'::text, 'approval_expired'::text])) OR (actor_kind = 'system'::text)`),
+	check("audit_events_approval_requested_ck", sql`(kind <> 'approval_requested'::text) OR ((actor_kind = 'agent'::text) AND (agent_key IS NOT NULL))`),
+	check("audit_events_approval_owner_ck", sql`(kind <> ALL (ARRAY['approval_approved'::text, 'approval_rejected'::text, 'approval_revoked'::text, 'approval_requeued'::text])) OR (actor_kind = 'owner'::text)`),
+	check("audit_events_reconciliation_ledger_ck", sql`(kind <> ALL (ARRAY['reconciliation'::text, 'reconciliation_requested'::text, 'reconciliation_manual'::text])) OR (ledger_id IS NOT NULL)`),
+	check("audit_events_reconciliation_system_ck", sql`(kind <> 'reconciliation'::text) OR (actor_kind = 'system'::text)`),
+	check("audit_events_reconciliation_owner_ck", sql`(kind <> ALL (ARRAY['reconciliation_requested'::text, 'reconciliation_manual'::text])) OR (actor_kind = 'owner'::text)`),
+	check("audit_events_reconciliation_manual_ck", sql`(kind <> 'reconciliation_manual'::text) OR (btrim(COALESCE(reason, ''::text)) <> ''::text)`),
+	check("audit_events_model_owner_ck", sql`(kind <> ALL (ARRAY['model_catalog_changed'::text, 'model_assignment_changed'::text, 'model_override_created'::text, 'model_override_revoked'::text])) OR (actor_kind = 'owner'::text)`),
+	check("audit_events_model_override_reason_ck", sql`(kind <> 'model_override_created'::text) OR (btrim(COALESCE(reason, ''::text)) <> ''::text)`),
+	check("audit_events_model_budget_ck", sql`(kind <> 'model_budget_changed'::text) OR ((actor_kind = 'owner'::text) AND (btrim(COALESCE(reason, ''::text)) <> ''::text))`),
+	check("audit_events_kind_ck", sql`kind = ANY (ARRAY['governor_decision'::text, 'action_result'::text, 'reconciliation'::text, 'policy_changed'::text, 'policy_change_rejected'::text, 'emergency_stop_activated'::text, 'emergency_stop_released'::text, 'approval_requested'::text, 'approval_approved'::text, 'approval_rejected'::text, 'approval_revoked'::text, 'approval_consumed'::text, 'approval_expired'::text, 'approval_requeued'::text, 'reconciliation_requested'::text, 'reconciliation_manual'::text, 'model_catalog_changed'::text, 'model_assignment_changed'::text, 'model_override_created'::text, 'model_override_revoked'::text, 'model_budget_changed'::text, 'agent_report_schedule_changed'::text])`),
+	check("audit_events_agent_report_schedule_ck", sql`(kind <> 'agent_report_schedule_changed'::text) OR (actor_kind = 'owner'::text)`),
 ]);
 
 export const notificationSettings = pgTable("notification_settings", {
@@ -1914,6 +1986,7 @@ export const notificationSettings = pgTable("notification_settings", {
 	updatedBy: uuid("updated_by").notNull(),
 	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
 	modelBudgetEnabled: boolean("model_budget_enabled").default(true).notNull(),
+	agentReportsEnabled: boolean("agent_reports_enabled").default(true).notNull(),
 }, (table) => [
 	foreignKey({
 			columns: [table.organizationId],
@@ -1925,8 +1998,8 @@ export const notificationSettings = pgTable("notification_settings", {
 			foreignColumns: [users.organizationId, users.id],
 			name: "notification_settings_updated_by_fkey"
 		}),
-	check("notification_settings_digest_ck", sql`(quiet_start_minute = quiet_end_minute) OR ((quiet_start_minute < quiet_end_minute) AND (NOT ((digest_minute >= quiet_start_minute) AND (digest_minute < quiet_end_minute)))) OR ((quiet_start_minute > quiet_end_minute) AND (NOT ((digest_minute >= quiet_start_minute) OR (digest_minute < quiet_end_minute))))`),
 	check("notification_settings_minutes_ck", sql`((quiet_start_minute >= 0) AND (quiet_start_minute <= 1439)) AND ((quiet_end_minute >= 0) AND (quiet_end_minute <= 1439)) AND ((digest_minute >= 0) AND (digest_minute <= 1439))`),
+	check("notification_settings_digest_ck", sql`(quiet_start_minute = quiet_end_minute) OR ((quiet_start_minute < quiet_end_minute) AND (NOT ((digest_minute >= quiet_start_minute) AND (digest_minute < quiet_end_minute)))) OR ((quiet_start_minute > quiet_end_minute) AND (NOT ((digest_minute >= quiet_start_minute) OR (digest_minute < quiet_end_minute))))`),
 	check("notification_settings_version_ck", sql`version >= 1`),
 ]);
 
@@ -1955,19 +2028,22 @@ export const notifications = pgTable("notifications", {
 	budgetThreshold: smallint("budget_threshold"),
 	budgetCommittedEur: numeric("budget_committed_eur", { precision: 14, scale:  4 }),
 	budgetLimitEur: numeric("budget_limit_eur", { precision: 12, scale:  2 }),
+	reportTaskKey: text("report_task_key"),
+	reportLevel: text("report_level"),
+	reportReason: text("report_reason"),
 }, (table) => [
-	index("notifications_created_idx").using("btree", table.organizationId.asc().nullsLast().op("timestamptz_ops"), table.createdAt.desc().nullsFirst().op("timestamptz_ops"), table.id.asc().nullsLast().op("timestamptz_ops")),
+	index("notifications_created_idx").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.createdAt.desc().nullsFirst().op("timestamptz_ops"), table.id.asc().nullsLast().op("timestamptz_ops")),
 	index("notifications_message_idx").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.messageId.asc().nullsLast().op("uuid_ops")),
-	index("notifications_status_idx").using("btree", table.organizationId.asc().nullsLast().op("text_ops"), table.status.asc().nullsLast().op("text_ops"), table.dueAt.asc().nullsLast().op("text_ops")),
-	foreignKey({
-			columns: [table.organizationId, table.messageId],
-			foreignColumns: [notificationMessages.organizationId, notificationMessages.id],
-			name: "notifications_message_id_fkey"
-		}),
+	index("notifications_status_idx").using("btree", table.organizationId.asc().nullsLast().op("text_ops"), table.status.asc().nullsLast().op("timestamptz_ops"), table.dueAt.asc().nullsLast().op("text_ops")),
 	foreignKey({
 			columns: [table.organizationId],
 			foreignColumns: [organizations.id],
 			name: "notifications_organization_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId, table.messageId],
+			foreignColumns: [notificationMessages.organizationId, notificationMessages.id],
+			name: "notifications_message_id_fkey"
 		}),
 	foreignKey({
 			columns: [table.organizationId, table.requestedBy],
@@ -1976,13 +2052,17 @@ export const notifications = pgTable("notifications", {
 		}),
 	unique("notifications_organization_id_id_uq").on(table.id, table.organizationId),
 	unique("notifications_key_uq").on(table.organizationId, table.key),
-	check("notifications_attempts_ck", sql`(attempts >= 0) AND (attempts <= 10)`),
-	check("notifications_budget_ck", sql`((kind = 'model_budget_threshold'::text) = ((budget_month IS NOT NULL) AND (budget_threshold IS NOT NULL) AND (budget_committed_eur IS NOT NULL) AND (budget_limit_eur IS NOT NULL))) AND ((kind = 'model_budget_threshold'::text) OR ((budget_month IS NULL) AND (budget_threshold IS NULL) AND (budget_committed_eur IS NULL) AND (budget_limit_eur IS NULL))) AND ((budget_month IS NULL) OR (budget_month ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'::text)) AND ((budget_threshold IS NULL) OR ((budget_threshold >= 1) AND (budget_threshold <= 100))) AND (COALESCE(budget_committed_eur, (0)::numeric) >= (0)::numeric) AND (COALESCE(budget_limit_eur, (1)::numeric) > (0)::numeric)`),
-	check("notifications_codes_ck", sql`((blocked_code IS NULL) OR (blocked_code ~ '^[A-Z][A-Z0-9_]{0,59}$'::text)) AND ((last_error_code IS NULL) OR (last_error_code ~ '^[A-Z][A-Z0-9_]{0,59}$'::text))`),
+	check("notifications_status_ck", sql`status = ANY (ARRAY['pending'::text, 'sending'::text, 'sent'::text, 'uncertain'::text, 'failed'::text, 'obsolete'::text, 'skipped'::text])`),
 	check("notifications_digest_ck", sql`((kind = 'digest'::text) = ((digest_due_today IS NOT NULL) AND (digest_overdue IS NOT NULL) AND (digest_approvals IS NOT NULL) AND (digest_uncertain IS NOT NULL))) AND ((kind = 'digest'::text) OR ((digest_due_today IS NULL) AND (digest_overdue IS NULL) AND (digest_approvals IS NULL) AND (digest_uncertain IS NULL))) AND (COALESCE(LEAST(digest_due_today, digest_overdue, digest_approvals, digest_uncertain), 0) >= 0)`),
-	check("notifications_digest_signals_ck", sql`(digest_signals IS NULL) OR ((kind = 'digest'::text) AND (digest_signals >= 0))`),
-	check("notifications_due_ck", sql`due_at >= matured_at`),
+	check("notifications_test_ck", sql`(kind = 'test'::text) = (requested_by IS NOT NULL)`),
+	check("notifications_attempts_ck", sql`(attempts >= 0) AND (attempts <= 10)`),
 	check("notifications_finished_ck", sql`(status = ANY (ARRAY['pending'::text, 'sending'::text])) = (finished_at IS NULL)`),
+	check("notifications_message_ck", sql`(status <> ALL (ARRAY['sending'::text, 'sent'::text, 'uncertain'::text])) OR (message_id IS NOT NULL)`),
+	check("notifications_due_ck", sql`due_at >= matured_at`),
+	check("notifications_codes_ck", sql`((blocked_code IS NULL) OR (blocked_code ~ '^[A-Z][A-Z0-9_]{0,59}$'::text)) AND ((last_error_code IS NULL) OR (last_error_code ~ '^[A-Z][A-Z0-9_]{0,59}$'::text))`),
+	check("notifications_digest_signals_ck", sql`(digest_signals IS NULL) OR ((kind = 'digest'::text) AND (digest_signals >= 0))`),
+	check("notifications_budget_ck", sql`((kind = 'model_budget_threshold'::text) = ((budget_month IS NOT NULL) AND (budget_threshold IS NOT NULL) AND (budget_committed_eur IS NOT NULL) AND (budget_limit_eur IS NOT NULL))) AND ((kind = 'model_budget_threshold'::text) OR ((budget_month IS NULL) AND (budget_threshold IS NULL) AND (budget_committed_eur IS NULL) AND (budget_limit_eur IS NULL))) AND ((budget_month IS NULL) OR (budget_month ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'::text)) AND ((budget_threshold IS NULL) OR ((budget_threshold >= 1) AND (budget_threshold <= 100))) AND (COALESCE(budget_committed_eur, (0)::numeric) >= (0)::numeric) AND (COALESCE(budget_limit_eur, (1)::numeric) > (0)::numeric)`),
+	check("notifications_kind_ck", sql`kind = ANY (ARRAY['approval_pending'::text, 'action_uncertain'::text, 'action_uncertain_24h'::text, 'import_failed'::text, 'mail_failed'::text, 'calendar_failed'::text, 'emergency_stop_activated'::text, 'emergency_stop_released'::text, 'digest'::text, 'test'::text, 'model_budget_threshold'::text, 'agent_report_ready'::text, 'agent_report_failed'::text])`),
 	check("notifications_key_ck", sql`((kind = 'digest'::text) AND (subject_id IS NULL) AND (key ~ '^digest:[0-9]{4}-[0-9]{2}-[0-9]{2}$'::text)) OR ((kind = 'model_budget_threshold'::text) AND (subject_id IS NOT NULL) AND (budget_month IS NOT NULL) AND (budget_threshold IS NOT NULL) AND (key = ((((('model-budget:'::text || budget_month) || ':'::text) || (budget_threshold)::text) || ':'::text) || (subject_id)::text))) OR ((kind <> ALL (ARRAY['digest'::text, 'model_budget_threshold'::text])) AND (subject_id IS NOT NULL) AND (key = ((
 CASE kind
     WHEN 'approval_pending'::text THEN 'approval'::text
@@ -1994,12 +2074,11 @@ CASE kind
     WHEN 'emergency_stop_activated'::text THEN 'emergency-stop'::text
     WHEN 'emergency_stop_released'::text THEN 'emergency-stop'::text
     WHEN 'test'::text THEN 'test'::text
+    WHEN 'agent_report_ready'::text THEN 'agent-report'::text
+    WHEN 'agent_report_failed'::text THEN 'agent-report'::text
     ELSE NULL::text
 END || ':'::text) || (subject_id)::text)))`),
-	check("notifications_kind_ck", sql`kind = ANY (ARRAY['approval_pending'::text, 'action_uncertain'::text, 'action_uncertain_24h'::text, 'import_failed'::text, 'mail_failed'::text, 'calendar_failed'::text, 'emergency_stop_activated'::text, 'emergency_stop_released'::text, 'digest'::text, 'test'::text, 'model_budget_threshold'::text])`),
-	check("notifications_message_ck", sql`(status <> ALL (ARRAY['sending'::text, 'sent'::text, 'uncertain'::text])) OR (message_id IS NOT NULL)`),
-	check("notifications_status_ck", sql`status = ANY (ARRAY['pending'::text, 'sending'::text, 'sent'::text, 'uncertain'::text, 'failed'::text, 'obsolete'::text, 'skipped'::text])`),
-	check("notifications_test_ck", sql`(kind = 'test'::text) = (requested_by IS NOT NULL)`),
+	check("notifications_report_ck", sql`((kind = ANY (ARRAY['agent_report_ready'::text, 'agent_report_failed'::text])) = (report_task_key IS NOT NULL)) AND ((report_task_key IS NULL) OR (report_task_key = ANY (ARRAY['ceo.briefing'::text, 'cto.system_report'::text]))) AND ((report_level IS NULL) OR ((kind = 'agent_report_ready'::text) AND (report_level = ANY (ARRAY['ok'::text, 'attention'::text, 'critical'::text])))) AND ((kind = 'agent_report_failed'::text) = (report_reason IS NOT NULL)) AND ((report_reason IS NULL) OR (report_reason = ANY (ARRAY['budget'::text, 'emergency_stop'::text, 'model'::text, 'region'::text, 'provider'::text, 'output'::text, 'expired'::text, 'input'::text, 'other'::text])))`),
 ]);
 
 export const commissionPaymentItems = pgTable("commission_payment_items", {

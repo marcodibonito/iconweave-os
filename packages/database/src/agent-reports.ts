@@ -7,8 +7,8 @@ import {
   isAgentReportTaskKey,
 } from '@iconweave/contracts';
 import { type DataRegion, findModelTask, type JsonObject, payloadHash } from '@iconweave/core';
-import { and, eq, inArray, lt, sql } from 'drizzle-orm';
-import { agentReports, agents } from './generated/schema.js';
+import { and, desc, eq, inArray, lt, sql } from 'drizzle-orm';
+import { agentReports, agentReportSchedules, agentReportScheduleTurns, agents } from './generated/schema.js';
 import type { Database } from './index.js';
 
 // Rapporti degli agenti (migrazione 0023), condivisi da API (richiesta del proprietario) e worker (presa in carico,
@@ -32,16 +32,45 @@ export class AgentReportError extends Error {
   }
 }
 
-export interface RequestAgentReportInput {
+/**
+ * Richiesta di un rapporto. A mano (`origin` assente o `manual`): `userId` è il proprietario che lo chiede.
+ * Pianificato (`scheduled`): il giro della pianificazione, per il turno del giorno `scheduledFor` con la versione
+ * `scheduleId` in uso; chi lo «chiede» è l'autore di quella versione (lo impone anche il database), e il turno si segna
+ * `created` nella stessa transazione.
+ */
+export type RequestAgentReportInput = {
   organizationId: string;
-  /** Proprietario che lo chiede (utente della stessa azienda). */
-  userId: string;
   taskKey: string;
   now: Date;
-}
+} & (
+  | {
+      origin?: 'manual';
+      /** Proprietario che lo chiede (utente della stessa azienda). */
+      userId: string;
+    }
+  | {
+      origin: 'scheduled';
+      /** Giorno di Roma del turno (`AAAA-MM-GG`). */
+      scheduledFor: string;
+      /** Versione della pianificazione in uso, letta dal giro: se nel frattempo è cambiata, nulla nasce. */
+      scheduleId: string;
+    }
+);
 
 /** Accoda il lavoro nella transazione indicata (pg-boss con `fromDrizzle(tx, sql)`). */
 export type AgentReportSend = (tx: Transaction, job: { organizationId: string; reportId: string }) => Promise<void>;
+
+/** Lock consultivo per azienda e compito: richieste di rapporto e modifiche della pianificazione in fila. */
+export const agentReportLockKey = (organizationId: string, taskKey: string): string => `agent-report:${organizationId}:${taskKey}`;
+
+/** Nome del vincolo (o indice) unico violato, se si legge. */
+const uniqueConstraintOf = (error: unknown): string | null => {
+  for (let current: unknown = error; current; current = (current as { cause?: unknown }).cause) {
+    const name = (current as { constraint_name?: unknown; constraint?: unknown }).constraint_name ?? (current as { constraint?: unknown }).constraint;
+    if (typeof name === 'string') return name;
+  }
+  return null;
+};
 
 const isUniqueViolation = (error: unknown): boolean => {
   for (let current: unknown = error; current; current = (current as { cause?: unknown }).cause) {
@@ -58,7 +87,7 @@ const isUniqueViolation = (error: unknown): boolean => {
  * agente non registrato nell'azienda (`AGENT_REPORT_AGENT_MISSING`).
  */
 export async function requestAgentReport(db: Database, send: AgentReportSend, input: RequestAgentReportInput): Promise<AgentReportRow> {
-  const { organizationId, userId, taskKey, now } = input;
+  const { organizationId, taskKey, now } = input;
   if (!isAgentReportTaskKey(taskKey)) {
     throw new AgentReportError('AGENT_REPORT_TASK_NOT_ALLOWED', 'Rapporto non previsto per questo compito.');
   }
@@ -66,8 +95,39 @@ export async function requestAgentReport(db: Database, send: AgentReportSend, in
   if (!task) throw new AgentReportError('AGENT_REPORT_TASK_NOT_ALLOWED', 'Rapporto non previsto per questo compito.');
   try {
     return await db.transaction(async (tx) => {
-      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`agent-report:${organizationId}:${taskKey}`}))`);
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${agentReportLockKey(organizationId, taskKey)}))`);
       await expireStaleReports(tx, { organizationId, taskKey, now });
+      let requestedBy: string;
+      if (input.origin === 'scheduled') {
+        // Pianificazione ancora quella letta dal giro, e accesa (sotto lo stesso lock della sua modifica).
+        const [schedule] = await tx
+          .select({ id: agentReportSchedules.id, enabled: agentReportSchedules.enabled, createdBy: agentReportSchedules.createdBy })
+          .from(agentReportSchedules)
+          .where(and(eq(agentReportSchedules.organizationId, organizationId), eq(agentReportSchedules.taskKey, taskKey)))
+          .orderBy(desc(agentReportSchedules.version))
+          .limit(1);
+        if (!schedule || schedule.id !== input.scheduleId || !schedule.enabled) {
+          throw new AgentReportError('AGENT_REPORT_SCHEDULE_CHANGED', 'La pianificazione è cambiata: il turno si rilegge al prossimo giro.');
+        }
+        const [already] = await tx
+          .select({ id: agentReports.id })
+          .from(agentReports)
+          .where(
+            and(
+              eq(agentReports.organizationId, organizationId),
+              eq(agentReports.taskKey, taskKey),
+              eq(agentReports.origin, 'scheduled'),
+              eq(agentReports.scheduledFor, input.scheduledFor),
+            ),
+          )
+          .limit(1);
+        if (already) {
+          throw new AgentReportError('AGENT_REPORT_ALREADY_SCHEDULED', 'Il rapporto pianificato di questo giorno esiste già.', already.id);
+        }
+        requestedBy = schedule.createdBy;
+      } else {
+        requestedBy = input.userId;
+      }
       const [pending] = await tx
         .select({ id: agentReports.id })
         .from(agentReports)
@@ -88,16 +148,49 @@ export async function requestAgentReport(db: Database, send: AgentReportSend, in
         .where(and(eq(agents.organizationId, organizationId), eq(agents.key, task.agentKey)))
         .limit(1);
       if (!agent) throw new AgentReportError('AGENT_REPORT_AGENT_MISSING', 'L’agente del compito non è registrato in questa azienda.');
+      const scheduled = input.origin === 'scheduled' ? input : null;
       const [row] = await tx
         .insert(agentReports)
-        .values({ organizationId, agentId: agent.id, taskKey, requestedBy: userId, requestedAt: now.toISOString() })
+        .values({
+          organizationId,
+          agentId: agent.id,
+          taskKey,
+          requestedBy,
+          requestedAt: now.toISOString(),
+          origin: scheduled ? 'scheduled' : 'manual',
+          scheduledFor: scheduled ? scheduled.scheduledFor : null,
+        })
         .returning();
       if (!row) throw new Error('Rapporto non accodato');
+      if (scheduled) {
+        // Turno del giorno: creato, nella stessa transazione del rapporto (da saltato, se lo era).
+        const nowIso = now.toISOString();
+        await tx
+          .insert(agentReportScheduleTurns)
+          .values({
+            organizationId,
+            taskKey,
+            scheduledFor: scheduled.scheduledFor,
+            scheduleId: scheduled.scheduleId,
+            status: 'created',
+            reportId: row.id,
+            firstAt: nowIso,
+            updatedAt: nowIso,
+          })
+          .onConflictDoUpdate({
+            target: [agentReportScheduleTurns.organizationId, agentReportScheduleTurns.taskKey, agentReportScheduleTurns.scheduledFor],
+            set: { status: 'created', reportId: row.id, skipCode: null, scheduleId: scheduled.scheduleId, updatedAt: nowIso },
+            setWhere: eq(agentReportScheduleTurns.status, 'skipped'),
+          });
+      }
       await send(tx, { organizationId, reportId: row.id });
       return row;
     });
   } catch (error) {
     // Due richieste in corsa nonostante il lock (per esempio su connessioni diverse senza lock): vince l'indice unico.
+    if (isUniqueViolation(error) && input.origin === 'scheduled' && uniqueConstraintOf(error) === 'agent_reports_scheduled_uq') {
+      throw new AgentReportError('AGENT_REPORT_ALREADY_SCHEDULED', 'Il rapporto pianificato di questo giorno esiste già.');
+    }
     if (isUniqueViolation(error)) {
       throw new AgentReportError('AGENT_REPORT_PENDING', 'C’è già un rapporto in coda o in preparazione: aspetta il suo esito.');
     }

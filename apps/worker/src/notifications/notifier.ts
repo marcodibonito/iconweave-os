@@ -35,6 +35,7 @@ import {
   loadNotificationSettings,
   type NotificationRow,
   readModelBudgetUsage,
+  reportNoticeFromRow,
   schema,
   sql,
 } from '@iconweave/database';
@@ -208,6 +209,9 @@ export class Notifier {
                 budgetThreshold: draft.budget?.threshold ?? null,
                 budgetCommittedEur: draft.budget?.committedEur ?? null,
                 budgetLimitEur: draft.budget?.limitEur ?? null,
+                reportTaskKey: draft.report?.taskKey ?? null,
+                reportLevel: draft.report?.level ?? null,
+                reportReason: draft.report?.reason ?? null,
               })),
             )
             .onConflictDoNothing()
@@ -305,6 +309,12 @@ export class Notifier {
           sql`${schema.auditEvents.createdAt} >= ${cutoff}::timestamptz`,
         ),
       );
+    // Rapporti pianificati finiti dopo il limite (mai quelli chiesti a mano): solo identificativo, compito, esito e
+    // codici chiusi; lo stato del rapporto completato è un valore dello schema, mai il testo del modello.
+    const reports = await tx.execute<{ id: string; task_key: string; status: 'completed' | 'failed' | 'denied'; level: string | null; outcome_code: string | null }>(sql`
+      select id, task_key, status, output->>'status' as level, outcome_code from agent_reports
+        where organization_id = ${organizationId} and origin = 'scheduled' and status in ('completed', 'failed', 'denied')
+          and finished_at >= ${cutoff}::timestamptz`);
     let digest: DigestCounts | null = null;
     const digestDate = digestDueDate(now, settings);
     if (digestDate !== null) {
@@ -342,6 +352,13 @@ export class Notifier {
         at: new Date(row.createdAt),
       })),
       digest,
+      scheduledReports: [...reports].map((row) => ({
+        reportId: row.id,
+        taskKey: row.task_key,
+        outcome: row.status,
+        level: row.level,
+        outcomeCode: row.outcome_code,
+      })),
     };
   }
 
@@ -400,6 +417,7 @@ export class Notifier {
           subjectId: row.subjectId,
           digest: digestFromRow(row),
           budget: budgetNoticeFromRow(row),
+          report: reportNoticeFromRow(row),
         })),
       ),
       message.linkBase,

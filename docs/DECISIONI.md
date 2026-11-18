@@ -833,6 +833,24 @@ Scelte dell'assistente, da confermare:
   quindi un tetto nuovo fa ripartire gli avvisi del mese. Le chiamate precedenti alla migrazione contano zero.
 - Il tetto lo cambia solo il proprietario, con motivo e versione; gli agenti mai.
 
+Aggiunta del 18/11/2026: il proprietario ha fissato il primo tetto (120 €/mese, 8 € al giorno, 2 € per chiamata,
+soglie 50% e 80%, cambio 0,91 € per dollaro), cioè i valori della scheda D06 per i modelli degli agenti.
+
+## Rapporti pianificati (18 novembre 2026)
+
+Stato: realizzato su richiesta del proprietario («fatto, continuiamo», dopo il primo tetto di spesa); la pianificazione
+è spenta finché il proprietario non la accende. Scelte dell'assistente, da confermare:
+
+- Ogni turno vale 2 ore dall'ora scelta, mai oltre la mezzanotte di Roma; nessun recupero dei turni persi.
+- Al più un rapporto pianificato al giorno per compito, imposto dal database; l'autore è chi ha acceso la versione in
+  uso.
+- Non si accende senza tetto di spesa, agente o modello assegnato; regione, strada non configurata o tetto del giorno
+  sono solo avvisi (il rapporto sarà negato e lo si vede).
+- Valori proposti, mai applicati da soli: briefing alle 07:30 dal lunedì al venerdì (dalla baseline); rapporto del CTO
+  alle 08:00 del lunedì.
+- Avviso Telegram solo per i rapporti pianificati, testo fisso con lo stato in parole e il link; il report della sera
+  delle 19:00 resta da decidere.
+
 ## Stato al 12 novembre 2026
 
 - **Sviluppo ripartito da zero** (decisione del 12/11/2026): non esiste ancora codice del nuovo progetto. Nessuno

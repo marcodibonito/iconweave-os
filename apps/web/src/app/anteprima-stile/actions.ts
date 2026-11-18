@@ -57,3 +57,9 @@ export async function previewModelBudget(form: FormData): Promise<FormState> {
   if (!prepared.ok) return prepared.state;
   return { status: 'success', fieldErrors: {}, message: 'Esempio: tetto controllato (demo, nulla è stato salvato).' };
 }
+
+/** Pianificazione della sola anteprima: non salva nulla e non chiama l'API. */
+export async function previewReportSchedule(): Promise<FormState> {
+  if (process.env.NODE_ENV === 'production') notFound();
+  return { status: 'success', fieldErrors: {}, message: 'Esempio: pianificazione controllata (demo, nulla è stato salvato).' };
+}

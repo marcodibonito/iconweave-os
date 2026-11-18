@@ -1,7 +1,8 @@
 // Codice comune puro: livelli di rischio, registro delle operazioni, JSON canonico e hash, regole dello scadenzario
 // e delle provvigioni, regole della posta (lettura e invio), del calendario, delle notifiche Telegram e della scelta del
 // modello per agente (classe dei dati, regione calcolata, decisione sulla chiamata, costo stimato), del tetto di spesa
-// dei modelli (costo massimo, prenotazione, mese e giorno a Roma, soglie). Nessuna dipendenza da framework, database,
+// dei modelli (costo massimo, prenotazione, mese e giorno a Roma, soglie) e della pianificazione dei rapporti degli
+// agenti (turno dovuto, prossima esecuzione, stima della spesa del mese). Nessuna dipendenza da framework, database,
 // rete o LLM.
 export * from './budget-rules.js';
 export * from './calendar-rules.js';
@@ -15,3 +16,4 @@ export * from './model-rules.js';
 export * from './notification-rules.js';
 export * from './operations.js';
 export * from './outbound-mail-rules.js';
+export * from './report-schedule-rules.js';

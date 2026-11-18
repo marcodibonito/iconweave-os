@@ -41,11 +41,21 @@ export const NOTIFICATION_KIND_VALUES = [
   'test',
   // tetto di spesa dei modelli (migrazione 0024): soglie del mese superate
   'model_budget_threshold',
+  // rapporti pianificati degli agenti (migrazione 0025): pronto o non riuscito, uno per rapporto
+  'agent_report_ready',
+  'agent_report_failed',
 ] as const;
 export type NotificationKindValue = (typeof NOTIFICATION_KIND_VALUES)[number];
 
+/** Stato del rapporto pianificato pronto, nell'avviso (copia di `REPORT_NOTICE_LEVELS` di core). */
+export const NOTIFICATION_REPORT_LEVELS = ['ok', 'attention', 'critical'] as const;
+export type NotificationReportLevel = (typeof NOTIFICATION_REPORT_LEVELS)[number];
+/** Motivo del rapporto pianificato non riuscito, nell'avviso (copia di `REPORT_FAILURE_REASONS` di core). */
+export const NOTIFICATION_REPORT_REASONS = ['budget', 'emergency_stop', 'model', 'region', 'provider', 'output', 'expired', 'input', 'other'] as const;
+export type NotificationReportReason = (typeof NOTIFICATION_REPORT_REASONS)[number];
+
 /** Gruppi delle preferenze (copia di `NOTIFICATION_GROUPS` di `@iconweave/core`). */
-export const NOTIFICATION_GROUP_VALUES = ['approvals', 'uncertain', 'failures', 'digest', 'model_budget'] as const;
+export const NOTIFICATION_GROUP_VALUES = ['approvals', 'uncertain', 'failures', 'digest', 'model_budget', 'agent_reports'] as const;
 export type NotificationGroupValue = (typeof NOTIFICATION_GROUP_VALUES)[number];
 
 /**
@@ -111,6 +121,11 @@ export const notificationSettingsUpdateSchema = z.strictObject({
    * salvato (così un modulo che non lo conosce non lo spegne).
    */
   modelBudgetEnabled: z.boolean().optional(),
+  /**
+   * Avvisi dei rapporti pianificati degli agenti, pronti o non riusciti (migrazione 0025). Facoltativo come il
+   * precedente: assente ⇒ resta il valore salvato.
+   */
+  agentReportsEnabled: z.boolean().optional(),
   /** Inizio del silenzio notturno, ora di Roma. Uguale alla fine ⇒ nessun silenzio. */
   quietStart: clockTime('Inizio del silenzio'),
   quietEnd: clockTime('Fine del silenzio'),
@@ -128,6 +143,7 @@ export interface NotificationSettingsResponse {
   failuresEnabled: boolean;
   digestEnabled: boolean;
   modelBudgetEnabled: boolean;
+  agentReportsEnabled: boolean;
   quietStart: string;
   quietEnd: string;
   digestAt: string;
@@ -197,6 +213,11 @@ export interface NotificationResponse {
    * impegnato e tetto del mese in euro come inviati (quattro e due decimali) e la versione del tetto.
    */
   budget: { month: string; threshold: number; committedEur: string; limitEur: string; budgetVersionId: string } | null;
+  /**
+   * Solo per i rapporti pianificati: il rapporto (`/rapporti/{reportId}`), il compito e il codice chiuso inviato: lo
+   * stato del rapporto pronto (`ok`, `attention`, `critical`, null se non letto) o il motivo di quello non riuscito.
+   */
+  report: { reportId: string; taskKey: string; level: NotificationReportLevel | null; reason: NotificationReportReason | null } | null;
   /** Ultimo messaggio in cui l'avviso è stato raggruppato. */
   message: NotificationMessageResponse | null;
 }

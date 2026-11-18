@@ -32,15 +32,21 @@ export const NOTIFICATION_KIND: Record<NotificationKindValue, string> = {
   digest: 'Riepilogo del mattino',
   test: 'Notifica di prova',
   model_budget_threshold: 'Soglia della spesa dei modelli',
+  agent_report_ready: 'Rapporto pianificato pronto',
+  agent_report_failed: 'Rapporto pianificato non riuscito',
 };
 
 /** Parola di un tipo; un tipo che l'interfaccia non conosce si mostra così com'è. */
 export const kindLabel = (kind: string): string => NOTIFICATION_KIND[kind as NotificationKindValue] ?? kind;
 
-/** I quattro interruttori delle preferenze, nell'ordine in cui si mostrano, con il campo del modulo. */
+/** Gli interruttori delle preferenze, nell'ordine in cui si mostrano, con il campo del modulo. */
 export const NOTIFICATION_GROUP: Record<
   NotificationGroupValue,
-  { field: 'approvalsEnabled' | 'uncertainEnabled' | 'failuresEnabled' | 'digestEnabled' | 'modelBudgetEnabled'; label: string; text: string }
+  {
+    field: 'approvalsEnabled' | 'uncertainEnabled' | 'failuresEnabled' | 'digestEnabled' | 'modelBudgetEnabled' | 'agentReportsEnabled';
+    label: string;
+    text: string;
+  }
 > = {
   approvals: {
     field: 'approvalsEnabled',
@@ -66,6 +72,11 @@ export const NOTIFICATION_GROUP: Record<
     field: 'modelBudgetEnabled',
     label: 'Spesa dei modelli',
     text: 'Quando la spesa del mese (chiamate chiuse più prenotazioni aperte) supera una soglia del tetto e quando lo raggiunge: una volta per soglia, solo importi e percentuale. Rispetta il silenzio notturno.',
+  },
+  agent_reports: {
+    field: 'agentReportsEnabled',
+    label: 'Rapporti pianificati',
+    text: 'Quando un rapporto partito da solo (briefing del mattino, rapporto tecnico del CTO) è pronto o non è riuscito: un avviso per rapporto, con lo stato in tre parole (nessun problema, da guardare, critico) o il motivo in un codice chiuso e il link alla sua scheda. Mai il testo scritto dal modello. I rapporti chiesti a mano non avvisano. Rispetta il silenzio notturno.',
   },
 };
 
@@ -203,6 +214,40 @@ export function budgetLines(budget: NonNullable<NotificationResponse['budget']>)
   ];
 }
 
+const REPORT_LEVEL_WORDS: Record<NonNullable<NonNullable<NotificationResponse['report']>['level']>, string> = {
+  ok: 'nessun problema segnalato',
+  attention: 'da guardare',
+  critical: 'critico',
+};
+
+const REPORT_REASON_WORDS: Record<NonNullable<NonNullable<NotificationResponse['report']>['reason']>, string> = {
+  budget: 'il tetto di spesa non lo ammetteva',
+  emergency_stop: 'arresto di emergenza attivo',
+  model: 'modello non assegnato o non ammesso',
+  region: 'regione dei dati non ammessa',
+  provider: 'il fornitore del modello non ha risposto',
+  output: 'risposta del modello non valida',
+  expired: 'rimasto in coda o a metà oltre il tempo massimo',
+  input: 'dati da inviare non validi o troppo grandi',
+  other: 'altro motivo (vedi la scheda del rapporto)',
+};
+
+/** Che cosa ha detto l'avviso di un rapporto pianificato: stato o motivo dai codici chiusi, rimando alla scheda. */
+export function reportLines(report: NonNullable<NotificationResponse['report']>): string[] {
+  return [
+    report.level !== null
+      ? `Stato del rapporto: ${REPORT_LEVEL_WORDS[report.level] ?? report.level}`
+      : report.reason !== null
+        ? `Motivo: ${REPORT_REASON_WORDS[report.reason] ?? report.reason}`
+        : 'Rapporto pronto',
+  ];
+}
+
+/** Scheda del rapporto dell'avviso (solo un identificativo UUID), altrimenti null. */
+export function reportTarget(report: NonNullable<NotificationResponse['report']>): string | null {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(report.reportId) ? `/rapporti/${report.reportId}` : null;
+}
+
 /** Pagine a cui portano i messaggi, in parole. */
 const LINK_PAGE: Record<string, string> = {
   '/approvazioni': 'Approvazioni',
@@ -214,6 +259,7 @@ const LINK_PAGE: Record<string, string> = {
   '/scadenze': 'Scadenze',
   '/amministrazione': 'Cruscotto',
   '/impostazioni/modelli/spesa': 'Modelli · Spesa',
+  '/rapporti': 'Rapporti',
 };
 
 /** Rimando interno alla pagina dell'avviso: solo percorsi relativi della dashboard, mai indirizzi esterni. */

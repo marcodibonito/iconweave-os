@@ -35,7 +35,7 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
       section="rapporti"
       header={
         <PageHeader
-          eyebrow={`Giornata · Rapporti · chiesto il ${formatDateTime(report.requestedAt)}`}
+          eyebrow={`Giornata · Rapporti · ${report.origin === 'scheduled' ? 'pianificato, creato' : 'chiesto'} il ${formatDateTime(report.requestedAt)}`}
           title={reportTask(report.taskKey).title}
           back={{ href: REPORTS_HREF, label: 'Rapporti' }}
           meta={<ReportStatusPill status={report.status} />}

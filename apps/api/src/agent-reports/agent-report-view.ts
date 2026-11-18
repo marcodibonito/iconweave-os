@@ -124,6 +124,8 @@ export function toListItem(row: AgentReportRow, agentKey: string, entry: ModelCa
     estimatedCost: row.estimatedCost,
     currency: row.currency as ModelPriceCurrencyValue | null,
     modelCallIds: [...row.modelCallIds],
+    origin: row.origin === 'scheduled' ? 'scheduled' : 'manual',
+    scheduledFor: row.scheduledFor,
     requestedBy: row.requestedBy,
     requestedAt: iso(row.requestedAt),
     startedAt: isoOrNull(row.startedAt),

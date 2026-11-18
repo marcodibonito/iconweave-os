@@ -11,6 +11,8 @@ import {
   type ConnectionStep,
   connectionSteps,
   budgetLines,
+  reportLines,
+  reportTarget,
   digestLines,
   groupingText,
   kindLabel,
@@ -257,6 +259,18 @@ function NoticeKind({ notice }: { notice: NotificationResponse }) {
           {budgetLines(notice.budget).map((line) => (
             <li key={line}>{line}</li>
           ))}
+        </ul>
+      )}
+      {notice.report && (
+        <ul className="ntf-digest" aria-label="Rapporto pianificato">
+          {reportLines(notice.report).map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+          {reportTarget(notice.report) && (
+            <li>
+              <Link href={reportTarget(notice.report) as string}>Apri il rapporto</Link>
+            </li>
+          )}
         </ul>
       )}
       {notice.group === null && <span className="ui-item-detail">Arriva sempre, anche di notte</span>}

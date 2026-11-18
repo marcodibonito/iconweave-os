@@ -799,8 +799,33 @@ detti «proposti, non approvati», cambio senza valore proposto, conferma che di
 riepilogo di Impostazioni e in «Da guardare» della Home (dall'80% del mese o del giorno, o senza tetto con un modello
 assegnato); prenotato e addebitato nelle chiamate; tipo e gruppo nuovi nelle notifiche; demo in `/anteprima-stile`.
 Etichette in `lib/model-budget-labels.ts`.
-Prove: 2384 senza database (core 328, governor 88, contratti 156, integrations 275, API 127, worker 85, interfaccia 1325),
-1089 su PostgreSQL reale (database 360, integrations 138, API 438, worker 153). Tutto il resto indicato qui
+Rapporti pianificati (18/11/2026; tetto di spesa fissato dal proprietario lo stesso giorno, pianificazione ancora
+spenta): briefing e rapporto del CTO partono da soli solo se il proprietario accende la pianificazione del compito.
+Regole pure in `packages/core/src/report-schedule-rules.ts` (giorno dovuto nel fuso Europe/Rome col cambio d'ora,
+finestra di 120 minuti dall'ora scelta mai oltre la mezzanotte, nessun recupero dei turni persi, prossima esecuzione,
+stima del mese = costo massimo × turni rimasti, solo informativa). La migrazione 0025 aggiunge
+`agent_report_schedules` (versioni in sola aggiunta per azienda e compito: accesa, ora, giorni ISO, autore, motivo) e
+`agent_report_schedule_turns` (un turno per azienda, compito e giorno: `created` con il rapporto o `skipped` col motivo),
+su `agent_reports` `origin` (`manual|scheduled`) e `scheduled_for` con indice unico `agent_reports_scheduled_uq` (al più un
+rapporto pianificato al giorno per compito; il trigger lo ammette solo con la pianificazione accesa e `requested_by` =
+autore della versione in uso), audit `agent_report_schedule_changed`, notifiche `agent_report_ready` e
+`agent_report_failed` (gruppo spegnibile `agent_reports`, colonne `report_task_key`, `report_level`, `report_reason` a
+codici chiusi): 50 tabelle. Worker: coda `agent-report-schedule-tick` ogni minuto (`stately`, nessun ritentativo,
+`apps/worker/src/agent-reports/scheduler.ts`), rapporto, turno e lavoro nella stessa transazione di
+`requestAgentReport` (esteso con l'origine); salto col motivo per tetto assente, arresto di emergenza, rapporto in corso
+o agente mancante, riga riscritta solo se il motivo cambia. Avvisi Telegram solo per i rapporti pianificati, testo fisso
+con lo stato in parole e il link `/rapporti/<id>`, mai il testo del modello, al più 5 righe per messaggio. API:
+`GET /agent-reports/schedules`, `GET /agent-reports/schedules/{taskKey}/preview?time=&weekdays=`,
+`PUT /agent-reports/schedules/{taskKey}` (409 `AGENT_REPORT_SCHEDULE_VERSION_CONFLICT`, 422
+`AGENT_REPORT_SCHEDULE_BLOCKED` con `blockers`: senza tetto, agente o modello non si accende), `origin` e `scheduledFor`
+nell'elenco e nella scheda, filtro `?origin=`. Interfaccia `/rapporti`: pannello della pianificazione per compito
+(stato, quando, prossima esecuzione, stima del mese, ultimo turno o motivo del salto), cambio in due passi con
+anteprima dall'API e conferma, spegnimento con conferma, valori proposti 07:30 lunedì–venerdì per il briefing e 08:00
+del lunedì per il CTO (mai applicati da soli), colonna e filtro «Pianificato»/«Chiesto a mano»; tipo e gruppo nuovi
+nelle notifiche; demo in `/anteprima-stile`. Etichette in `lib/report-schedule-labels.ts`, componenti in
+`components/report-schedules.tsx`.
+Prove: 2422 senza database (core 343, governor 88, contratti 161, integrations 275, API 132, worker 85, interfaccia 1338),
+1122 su PostgreSQL reale (database 375, integrations 138, API 448, worker 161). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

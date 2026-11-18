@@ -6,6 +6,8 @@
 import type {
   AgentReportPreflightResponse,
   AgentReportResponse,
+  AgentReportSchedulePreviewResponse,
+  AgentReportScheduleResponse,
   BriefingFacts,
   BriefingReportOutput,
   SystemReportFacts,
@@ -22,6 +24,7 @@ export const DEMO_REPORT_USER_ID = '00000000-0000-4000-8000-00000000e007';
 export const DEMO_BRIEFING_ID = '00000000-0000-4000-8000-00000000e008';
 export const DEMO_BRIEFING_CALL_ID = '00000000-0000-4000-8000-00000000e009';
 export const DEMO_BRIEFING_US_ENTRY_ID = '00000000-0000-4000-8000-00000000e00a';
+export const DEMO_SCHEDULED_BRIEFING_ID = '00000000-0000-4000-8000-00000000e00b';
 
 const idle = { configured: 'yes', active: false, lastRun: null, failedLast7Days: 0 } as const;
 const route = (name: SystemReportFacts['connections']['models'][number]['route']) => ({
@@ -111,6 +114,8 @@ const base = {
   agentKey: 'cto',
   requestedBy: DEMO_REPORT_USER_ID,
   leaseUntil: null,
+  origin: 'manual',
+  scheduledFor: null,
 } as const;
 
 export const DEMO_REPORT_DONE: AgentReportResponse = {
@@ -422,4 +427,89 @@ export const DEMO_BRIEFING_PREFLIGHT_DENIED: AgentReportPreflightResponse = {
   budget: { configured: true, maxCostEur: null, monthRemainingEur: '73.6200', dayRemainingEur: '5.4100', perCallLimitEur: '2.00' },
   blockers: ['MODEL_DATA_CLASS_DENIED'],
   canStart: false,
+};
+
+// ——— Pianificazione (demo) ———
+
+const DEMO_SCHEDULE_ESTIMATE = { remainingRuns: 8, maxCostEur: '0.2500', estimateEur: '2.0000', month: '2026-11' } as const;
+const DEMO_SCHEDULE_MODEL = { role: 'primary', label: 'Fable su Bedrock UE (demo)', modelId: 'eu.anthropic.fable-5-2', region: 'eu' } as const;
+
+/** Briefing pianificato alle 07:30 dal lunedì al venerdì, con l'ultimo turno creato (demo, numeri inventati). */
+export const DEMO_SCHEDULE_ON: AgentReportScheduleResponse = {
+  taskKey: 'ceo.briefing',
+  taskLabel: 'Briefing del mattino',
+  agentKey: 'ceo',
+  version: 2,
+  enabled: true,
+  time: '07:30',
+  weekdays: [1, 2, 3, 4, 5],
+  reason: null,
+  createdBy: DEMO_REPORT_USER_ID,
+  createdAt: '2026-11-17T18:00:00.000Z',
+  proposed: { enabled: true, time: '07:30', weekdays: [1, 2, 3, 4, 5] },
+  windowMinutes: 120,
+  timeZone: 'Europe/Rome',
+  nextRun: { date: '2026-11-19', at: '2026-11-19T06:30:00.000Z' },
+  dueNow: null,
+  lastTurn: {
+    scheduledFor: '2026-11-18',
+    status: 'created',
+    skipCode: null,
+    report: { id: DEMO_SCHEDULED_BRIEFING_ID, status: 'completed', outcomeCode: null, reportStatus: 'attention' },
+    firstAt: '2026-11-18T06:30:00.000Z',
+    updatedAt: '2026-11-18T06:30:00.000Z',
+  },
+  estimate: DEMO_SCHEDULE_ESTIMATE,
+  model: DEMO_SCHEDULE_MODEL,
+  canEnable: true,
+  enableBlockers: [],
+  warnings: [],
+};
+
+/** Rapporto tecnico mai pianificato, con un turno saltato e senza tetto di spesa (demo). */
+export const DEMO_SCHEDULE_OFF: AgentReportScheduleResponse = {
+  ...DEMO_SCHEDULE_ON,
+  taskKey: 'cto.system_report',
+  taskLabel: 'Rapporto tecnico',
+  agentKey: 'cto',
+  version: 0,
+  enabled: false,
+  time: null,
+  weekdays: [],
+  createdBy: null,
+  createdAt: null,
+  proposed: { enabled: false, time: '08:00', weekdays: [1] },
+  nextRun: null,
+  lastTurn: {
+    scheduledFor: '2026-11-16',
+    status: 'skipped',
+    skipCode: 'BUDGET_NOT_SET',
+    report: null,
+    firstAt: '2026-11-16T07:00:00.000Z',
+    updatedAt: '2026-11-16T07:30:00.000Z',
+  },
+  estimate: { remainingRuns: 0, maxCostEur: null, estimateEur: null, month: '2026-11' },
+  model: null,
+  canEnable: false,
+  enableBlockers: ['BUDGET_NOT_SET', 'MODEL_NOT_ASSIGNED'],
+};
+
+/** Anteprima di un cambio: alle 08:00 il sabato (demo). */
+export const DEMO_SCHEDULE_PREVIEW: AgentReportSchedulePreviewResponse = {
+  taskKey: 'ceo.briefing',
+  time: '08:00',
+  weekdays: [6],
+  nextRun: { date: '2026-11-21', at: '2026-11-21T07:00:00.000Z' },
+  estimate: { remainingRuns: 2, maxCostEur: '0.2500', estimateEur: '0.5000', month: '2026-11' },
+  model: DEMO_SCHEDULE_MODEL,
+  enableBlockers: [],
+  warnings: [],
+};
+
+/** Il briefing partito da solo, per l'elenco con l'origine (demo). */
+export const DEMO_SCHEDULED_BRIEFING: AgentReportResponse = {
+  ...DEMO_BRIEFING_DONE,
+  id: DEMO_SCHEDULED_BRIEFING_ID,
+  origin: 'scheduled',
+  scheduledFor: '2026-11-18',
 };

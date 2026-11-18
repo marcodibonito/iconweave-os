@@ -20,6 +20,8 @@ export const NOTIFICATION_KINDS = [
   'digest',
   'test',
   'model_budget_threshold',
+  'agent_report_ready',
+  'agent_report_failed',
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
@@ -27,7 +29,7 @@ export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
  * Gruppi che il proprietario accende o spegne nelle preferenze. L'arresto di emergenza e la prova non hanno gruppo:
  * partono sempre (anche di notte).
  */
-export const NOTIFICATION_GROUPS = ['approvals', 'uncertain', 'failures', 'digest', 'model_budget'] as const;
+export const NOTIFICATION_GROUPS = ['approvals', 'uncertain', 'failures', 'digest', 'model_budget', 'agent_reports'] as const;
 export type NotificationGroup = (typeof NOTIFICATION_GROUPS)[number];
 
 export const NOTIFICATION_KIND_GROUP: Readonly<Record<NotificationKind, NotificationGroup | null>> = {
@@ -42,6 +44,8 @@ export const NOTIFICATION_KIND_GROUP: Readonly<Record<NotificationKind, Notifica
   digest: 'digest',
   test: null,
   model_budget_threshold: 'model_budget',
+  agent_report_ready: 'agent_reports',
+  agent_report_failed: 'agent_reports',
 };
 
 /** Tipi che partono subito anche nel silenzio notturno e anche con il loro gruppo spento. */
@@ -60,6 +64,9 @@ export const NOTIFICATION_KEY_PREFIX: Readonly<Record<NotificationKind, string>>
   digest: 'digest',
   test: 'test',
   model_budget_threshold: 'model-budget',
+  // Una sola chiave per rapporto, qualunque sia l'esito: al più un avviso per rapporto pianificato.
+  agent_report_ready: 'agent-report',
+  agent_report_failed: 'agent-report',
 };
 
 /** Soglia del secondo avviso su un'azione incerta: la stessa di `UNCERTAIN_ESCALATION_HOURS` dell'API. */
@@ -93,6 +100,9 @@ export const NOTIFICATION_LINK_PATH: Readonly<Record<NotificationKind, string>> 
   digest: '/scadenze',
   test: '/impostazioni',
   model_budget_threshold: '/impostazioni/modelli/spesa',
+  // Il messaggio porta alla scheda del rapporto (`/rapporti/<id>`); questo è il rimando generico (elenco).
+  agent_report_ready: '/rapporti',
+  agent_report_failed: '/rapporti',
 };
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -111,7 +121,7 @@ export interface NotificationSettings {
 
 /** Valori predefiniti: tutto acceso, silenzio 21:00–07:00, riepilogo alle 07:30 (roadmap: «briefing 07:30»). */
 export const DEFAULT_NOTIFICATION_SETTINGS: NotificationSettings = Object.freeze({
-  enabled: Object.freeze({ approvals: true, uncertain: true, failures: true, digest: true, model_budget: true }),
+  enabled: Object.freeze({ approvals: true, uncertain: true, failures: true, digest: true, model_budget: true, agent_reports: true }),
   quietStartMinute: 21 * 60,
   quietEndMinute: 7 * 60,
   digestMinute: 7 * 60 + 30,
@@ -254,6 +264,90 @@ export interface NotificationFacts {
    * chiamate chiuse più le prenotazioni aperte) e le soglie raggiunte. Facoltativo: assente ⇒ nessun avviso di spesa.
    */
   budget?: BudgetFacts | null;
+  /**
+   * Rapporti PIANIFICATI degli agenti finiti dopo l'attivazione del canale e nelle ultime 24 ore (mai quelli chiesti a
+   * mano): un avviso per rapporto. Facoltativo: assente ⇒ nessun avviso di rapporto.
+   */
+  scheduledReports?: readonly ScheduledReportFact[] | null;
+}
+
+/** Un rapporto pianificato finito: solo identificativo, compito e codici chiusi (mai il testo del modello). */
+export interface ScheduledReportFact {
+  reportId: string;
+  taskKey: string;
+  outcome: 'completed' | 'failed' | 'denied';
+  /** Stato scritto nel rapporto completato (`ok`, `attention`, `critical`); altro o assente ⇒ ignorato. */
+  level: string | null;
+  /** Codice d'esito di un rapporto non riuscito. */
+  outcomeCode: string | null;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Rapporti pianificati: codici chiusi e testi fissi
+// ---------------------------------------------------------------------------------------------------------------
+
+/** Compiti di rapporto che possono avvisare, con il loro nome fisso nel messaggio. */
+export const REPORT_NOTICE_TASK_NAMES: Readonly<Record<string, string>> = Object.freeze({
+  'ceo.briefing': 'Briefing del mattino',
+  'cto.system_report': 'Rapporto tecnico del CTO',
+});
+export const REPORT_NOTICE_TASK_KEYS = Object.keys(REPORT_NOTICE_TASK_NAMES) as readonly string[];
+
+/** Stato del rapporto completato: lo `status` validato dallo schema della risposta (un codice, non testo libero). */
+export const REPORT_NOTICE_LEVELS = ['ok', 'attention', 'critical'] as const;
+export type ReportNoticeLevel = (typeof REPORT_NOTICE_LEVELS)[number];
+
+/** Motivo di un rapporto non riuscito, ridotto a un insieme chiuso dal codice d'esito. */
+export const REPORT_FAILURE_REASONS = ['budget', 'emergency_stop', 'model', 'region', 'provider', 'output', 'expired', 'input', 'other'] as const;
+export type ReportFailureReason = (typeof REPORT_FAILURE_REASONS)[number];
+
+const REPORT_REASON_OF_CODE: Readonly<Record<string, ReportFailureReason>> = {
+  EMERGENCY_STOP: 'emergency_stop',
+  AGENT_INACTIVE: 'model',
+  TASK_UNKNOWN: 'model',
+  TASK_NOT_OF_AGENT: 'model',
+  MODEL_NOT_ASSIGNED: 'model',
+  MODEL_INACTIVE: 'model',
+  MODEL_CAPABILITY_MISSING: 'model',
+  PROVIDER_NOT_CONFIGURED: 'model',
+  MODEL_REGION_UNKNOWN: 'region',
+  MODEL_DATA_CLASS_DENIED: 'region',
+  RATE_LIMITED: 'provider',
+  OVERLOADED: 'provider',
+  TIMEOUT: 'provider',
+  NETWORK: 'provider',
+  AUTH: 'provider',
+  INVALID_REQUEST: 'provider',
+  CONTEXT_TOO_LONG: 'provider',
+  UNKNOWN: 'provider',
+  MODEL_REFUSED: 'provider',
+  OUTPUT_INVALID: 'output',
+  LEASE_EXPIRED: 'expired',
+  QUEUE_EXPIRED: 'expired',
+  INPUT_INVALID: 'input',
+  INPUT_TOO_LARGE: 'input',
+};
+
+/** Codice d'esito ⇒ motivo chiuso: i rifiuti del tetto (`BUDGET_*`) sono `budget`; sconosciuto o assente ⇒ `other`. */
+export function reportFailureReason(outcomeCode: string | null | undefined): ReportFailureReason {
+  if (!outcomeCode) return 'other';
+  if (outcomeCode.startsWith('BUDGET_')) return 'budget';
+  return Object.hasOwn(REPORT_REASON_OF_CODE, outcomeCode) ? (REPORT_REASON_OF_CODE[outcomeCode] as ReportFailureReason) : 'other';
+}
+
+/** Stato letto ⇒ codice chiuso, oppure null. */
+export function reportNoticeLevel(value: unknown): ReportNoticeLevel | null {
+  return typeof value === 'string' && (REPORT_NOTICE_LEVELS as readonly string[]).includes(value) ? (value as ReportNoticeLevel) : null;
+}
+
+/** Numeri di un avviso di rapporto, salvati con l'avviso (non cambiano dopo): solo codici chiusi e l'identificativo. */
+export interface ReportNoticeNumbers {
+  reportId: string;
+  taskKey: string;
+  /** Solo per il rapporto pronto (null se lo stato non si legge). */
+  level: ReportNoticeLevel | null;
+  /** Solo per il rapporto non riuscito. */
+  reason: ReportFailureReason | null;
 }
 
 /** Spesa dei modelli del mese: solo numeri e la versione del tetto. */
@@ -288,6 +382,8 @@ export interface NotificationDraft {
   digest: DigestCounts | null;
   /** Solo per l'avviso di soglia della spesa dei modelli. */
   budget: BudgetNoticeNumbers | null;
+  /** Solo per gli avvisi dei rapporti pianificati. */
+  report: ReportNoticeNumbers | null;
 }
 
 export const notificationKey = (kind: NotificationKind, subject: string): string => `${NOTIFICATION_KEY_PREFIX[kind]}:${subject}`;
@@ -324,6 +420,7 @@ export function planNotifications(input: {
     subjectId: string | null,
     digest: DigestCounts | null = null,
     budget: BudgetNoticeNumbers | null = null,
+    report: ReportNoticeNumbers | null = null,
   ) => {
     const key = notificationKey(kind, subject);
     if (existingKeys.has(key) || seen.has(key)) return;
@@ -338,6 +435,7 @@ export function planNotifications(input: {
       dueAt: notificationDueAt(kind, now, settings),
       digest,
       budget,
+      report,
     });
   };
   for (const event of facts.emergencyStopEvents) {
@@ -366,6 +464,18 @@ export function planNotifications(input: {
         limitEur: budget.limitEur,
       });
     }
+  }
+  // Rapporti pianificati: un avviso per rapporto (chiave `agent-report:<id>`), pronto o non riuscito. Compiti fuori
+  // dall'elenco chiuso non avvisano.
+  for (const fact of facts.scheduledReports ?? []) {
+    if (!REPORT_NOTICE_TASK_KEYS.includes(fact.taskKey)) continue;
+    const ready = fact.outcome === 'completed';
+    add(ready ? 'agent_report_ready' : 'agent_report_failed', fact.reportId, fact.reportId, null, null, {
+      reportId: fact.reportId,
+      taskKey: fact.taskKey,
+      level: ready ? reportNoticeLevel(fact.level) : null,
+      reason: ready ? null : reportFailureReason(fact.outcomeCode),
+    });
   }
   return drafts;
 }
@@ -413,9 +523,9 @@ export function deliverableNotices<T extends PendingNotice>(pending: readonly T[
 // Testi
 // ---------------------------------------------------------------------------------------------------------------
 
-/** Riga di un messaggio: un tipo e quanti avvisi di quel tipo. La spesa dei modelli ha una riga a parte (`budget`). */
+/** Riga di un messaggio: un tipo e quanti avvisi di quel tipo. Spesa dei modelli e rapporti hanno righe a parte. */
 export interface NotificationLine {
-  kind: Exclude<NotificationKind, 'digest' | 'model_budget_threshold'>;
+  kind: Exclude<NotificationKind, 'digest' | 'model_budget_threshold' | 'agent_report_ready' | 'agent_report_failed'>;
   count: number;
 }
 
@@ -425,7 +535,14 @@ export interface NotificationMessageContent {
   digest: DigestCounts | null;
   /** Avviso di spesa dei modelli: solo quello della soglia più alta raggruppata nel messaggio. Facoltativo. */
   budget?: BudgetNoticeNumbers | null;
+  /** Rapporti pianificati: al più `REPORT_NOTICE_MAX_LINES` righe, i più recenti per primi. Facoltativo. */
+  reports?: readonly ReportNoticeNumbers[];
+  /** Rapporti raggruppati oltre il tetto delle righe: solo il numero, con il rimando all'elenco. */
+  moreReports?: number;
 }
+
+/** Righe di rapporto al più in un messaggio (il resto si conta): il testo resta sotto il limite di Telegram. */
+export const REPORT_NOTICE_MAX_LINES = 5;
 
 /** Ordine delle righe nel messaggio: prima l'arresto, poi ciò che chiede un'azione, poi gli errori, il riepilogo. */
 const LINE_ORDER: readonly NotificationKind[] = [
@@ -438,6 +555,8 @@ const LINE_ORDER: readonly NotificationKind[] = [
   'mail_failed',
   'calendar_failed',
   'model_budget_threshold',
+  'agent_report_ready',
+  'agent_report_failed',
   'test',
   'digest',
 ];
@@ -447,13 +566,24 @@ const LINE_ORDER: readonly NotificationKind[] = [
  * quello delle 24 ore si conta solo nel secondo. Più riepiloghi (non dovrebbe succedere) ⇒ l'ultimo.
  */
 export function messageContent(
-  notices: readonly { kind: NotificationKind; subjectId: string | null; digest: DigestCounts | null; budget?: BudgetNoticeNumbers | null }[],
+  notices: readonly {
+    kind: NotificationKind;
+    subjectId: string | null;
+    digest: DigestCounts | null;
+    budget?: BudgetNoticeNumbers | null;
+    report?: ReportNoticeNumbers | null;
+  }[],
 ): NotificationMessageContent {
   const escalated = new Set(notices.filter((n) => n.kind === 'action_uncertain_24h').map((n) => n.subjectId));
   const counts = new Map<NotificationKind, number>();
   let digest: DigestCounts | null = null;
   let budget: BudgetNoticeNumbers | null = null;
+  const reports: ReportNoticeNumbers[] = [];
   for (const notice of notices) {
+    if (notice.kind === 'agent_report_ready' || notice.kind === 'agent_report_failed') {
+      if (notice.report) reports.push(notice.report);
+      continue;
+    }
     if (notice.kind === 'digest') {
       digest = notice.digest;
       continue;
@@ -472,9 +602,19 @@ export function messageContent(
   const lines: NotificationLine[] = [];
   for (const kind of LINE_ORDER) {
     const count = counts.get(kind);
-    if (kind !== 'digest' && kind !== 'model_budget_threshold' && count) lines.push({ kind, count });
+    if (kind !== 'digest' && kind !== 'model_budget_threshold' && kind !== 'agent_report_ready' && kind !== 'agent_report_failed' && count) {
+      lines.push({ kind, count });
+    }
   }
-  return { lines, digest, budget };
+  // I rapporti arrivano nell'ordine degli avvisi (dal più vecchio): nel messaggio i più recenti per primi.
+  const recent = [...reports].reverse();
+  return {
+    lines,
+    digest,
+    budget,
+    reports: recent.slice(0, REPORT_NOTICE_MAX_LINES),
+    moreReports: Math.max(0, recent.length - REPORT_NOTICE_MAX_LINES),
+  };
 }
 
 const plural = (count: number, one: string, many: (n: number) => string) => (count === 1 ? one : many(count));
@@ -526,6 +666,42 @@ export function budgetNoticeText(numbers: BudgetNoticeNumbers): string {
   return `Spesa dei modelli: superato ${article}${n}% del tetto del mese ${numbers.month} (${amounts}).`;
 }
 
+const REPORT_LEVEL_TEXT: Readonly<Record<ReportNoticeLevel, string>> = {
+  ok: 'nessun problema segnalato',
+  attention: 'stato da guardare',
+  critical: 'stato critico',
+};
+
+const REPORT_REASON_TEXT: Readonly<Record<ReportFailureReason, string>> = {
+  budget: 'il tetto di spesa non lo ammette',
+  emergency_stop: 'arresto di emergenza attivo',
+  model: 'modello non assegnato o non pronto',
+  region: 'nessun modello ammesso per questi dati',
+  provider: 'il servizio del modello non ha risposto',
+  output: 'risposta del modello non valida',
+  expired: 'il lavoro non è arrivato in fondo',
+  input: 'dati non validi o troppo grandi',
+  other: 'il motivo è nella scheda del rapporto',
+};
+
+/**
+ * Frase fissa di un rapporto pianificato: nome fisso del compito e stato o motivo in parole da un codice chiuso. Mai
+ * il testo scritto dal modello (sintesi, priorità, suggerimenti).
+ */
+export function reportNoticeText(report: Pick<ReportNoticeNumbers, 'taskKey' | 'level' | 'reason'>): string {
+  const name = REPORT_NOTICE_TASK_NAMES[report.taskKey] ?? 'Rapporto pianificato';
+  if (report.reason !== null) return `${name} non riuscito: ${REPORT_REASON_TEXT[report.reason]}.`;
+  return report.level === null ? `${name} pronto.` : `${name} pronto: ${REPORT_LEVEL_TEXT[report.level]}.`;
+}
+
+/** Riga dei rapporti oltre il tetto: solo il numero. */
+export function moreReportsText(count: number): string {
+  return count === 1 ? 'Un altro rapporto pianificato.' : `Altri ${count} rapporti pianificati.`;
+}
+
+/** Identificativo del rapporto nel link: solo un UUID (nessun parametro né altro testo). */
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
 const countPhrase = (n: number, none: string, one: string, many: string) => (n === 0 ? none : n === 1 ? `1 ${one}` : `${n} ${many}`);
 
 /** Frase del riepilogo del mattino, con i soli conteggi. */
@@ -564,6 +740,11 @@ export function notificationText(content: NotificationMessageContent, linkBase: 
   const link = (kind: NotificationKind) => (linkBase === null ? '' : ` ${linkBase}${NOTIFICATION_LINK_PATH[kind]}`);
   const rows = [NOTIFICATION_HEADER];
   for (const line of content.lines) rows.push(`${lineText(line)}${link(line.kind)}`);
+  for (const report of content.reports ?? []) {
+    const path = UUID_PATTERN.test(report.reportId) ? `/rapporti/${report.reportId}` : NOTIFICATION_LINK_PATH.agent_report_ready;
+    rows.push(`${reportNoticeText(report)}${linkBase === null ? '' : ` ${linkBase}${path}`}`);
+  }
+  if (content.moreReports) rows.push(`${moreReportsText(content.moreReports)}${link('agent_report_ready')}`);
   if (content.budget) rows.push(`${budgetNoticeText(content.budget)}${link('model_budget_threshold')}`);
   if (content.digest) {
     rows.push(`${digestText(content.digest)}${link('digest')}`);

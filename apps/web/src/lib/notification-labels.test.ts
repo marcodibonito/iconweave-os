@@ -45,6 +45,7 @@ const notice = (fields: Partial<NotificationResponse> = {}): NotificationRespons
   requestedBy: null,
   digest: null,
   budget: null,
+  report: null,
   message: null,
   ...fields,
 });
@@ -92,6 +93,7 @@ describe('tipi, gruppi e filtri', () => {
       'failuresEnabled',
       'digestEnabled',
       'modelBudgetEnabled',
+      'agentReportsEnabled',
     ]);
   });
 

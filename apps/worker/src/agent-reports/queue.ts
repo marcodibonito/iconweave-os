@@ -5,7 +5,8 @@ import {
   AGENT_REPORT_QUEUE_OPTIONS,
   agentReportJobSchema,
 } from '@iconweave/contracts';
-import type { PgBoss } from 'pg-boss';
+import { type AgentReportSend, sql } from '@iconweave/database';
+import { fromDrizzle, type PgBoss } from 'pg-boss';
 import { FIC_SCHEDULE_TZ } from '../fic/config.js';
 import type { QueueLogger } from '../fic/queue.js';
 import type { AgentReportRunner } from './runner.js';
@@ -19,6 +20,13 @@ export async function createAgentReportQueues(boss: PgBoss): Promise<void> {
     if (!(await boss.getQueue(name))) await boss.createQueue(name, { ...AGENT_REPORT_QUEUE_OPTIONS });
   }
 }
+
+/** Accodamento del lavoro `agent-report` nella transazione della riga del rapporto (rapporti pianificati). */
+export const sendAgentReportInTransaction =
+  (boss: PgBoss): AgentReportSend =>
+  async (tx, job) => {
+    await boss.send(AGENT_REPORT_QUEUE, job, { db: fromDrizzle(tx, sql) });
+  };
 
 export async function startAgentReportWorkers(options: {
   boss: PgBoss;

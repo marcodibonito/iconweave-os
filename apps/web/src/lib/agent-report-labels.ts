@@ -853,7 +853,7 @@ export const REPORT_TASKS: Readonly<Record<AgentReportTaskKey, ReportTaskText>> 
     intro:
       'Il CEO riceve un riassunto della giornata (scadenze, crediti e debiti, cassa attesa, segnali del cruscotto, vendite, posta, ' +
       'F24, provvigioni, consensi, azioni da chiarire, collegamenti) fatto di conteggi, codici, date, ore e somme in euro, e scrive ' +
-      'priorità, punti da guardare e suggerimenti. È in autonomia A, osservatore: suggerisce e non decide. Lo chiedi tu, quando vuoi.',
+      'priorità, punti da guardare e suggerimenti. È in autonomia A, osservatore: suggerisce e non decide. Lo chiedi tu, quando vuoi, oppure parte da solo se accendi la pianificazione.',
     requestLabel: 'Chiedi il briefing',
     confirmTitle: 'Chiedere il briefing del mattino al CEO?',
     confirmLabel: 'Chiedi il briefing',

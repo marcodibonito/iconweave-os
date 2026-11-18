@@ -56,6 +56,13 @@ export function isAgentReportTaskKey(value: unknown): value is AgentReportTaskKe
 export const AGENT_REPORT_STATUSES = ['queued', 'running', 'completed', 'failed', 'denied'] as const;
 export type AgentReportStatus = (typeof AGENT_REPORT_STATUSES)[number];
 
+/**
+ * Origine di un rapporto (migrazione 0025): `manual` chiesto dal proprietario, `scheduled` creato dal giro della
+ * pianificazione (al più uno al giorno per compito, `scheduledFor` = giorno di Roma del turno).
+ */
+export const AGENT_REPORT_ORIGINS = ['manual', 'scheduled'] as const;
+export type AgentReportOrigin = (typeof AGENT_REPORT_ORIGINS)[number];
+
 /** Coda pg-boss del lavoro: MAI ritentativi automatici (un secondo tentativo sarebbe una seconda chiamata al modello). */
 export const AGENT_REPORT_QUEUE = 'agent-report';
 export const AGENT_REPORT_QUEUE_OPTIONS = { retryLimit: 0, expireInSeconds: 900 } as const;
@@ -109,7 +116,15 @@ export const AGENT_REPORT_OUTCOME_CODES = [
 export type AgentReportOutcomeCode = (typeof AGENT_REPORT_OUTCOME_CODES)[number];
 
 /** Errori della richiesta di un rapporto (`requestAgentReport` di `@iconweave/database`). */
-export const AGENT_REPORT_REQUEST_ERRORS = ['AGENT_REPORT_TASK_NOT_ALLOWED', 'AGENT_REPORT_PENDING', 'AGENT_REPORT_AGENT_MISSING'] as const;
+export const AGENT_REPORT_REQUEST_ERRORS = [
+  'AGENT_REPORT_TASK_NOT_ALLOWED',
+  'AGENT_REPORT_PENDING',
+  'AGENT_REPORT_AGENT_MISSING',
+  /** Rapporto pianificato: quello del giorno esiste già (al più uno al giorno per compito). */
+  'AGENT_REPORT_ALREADY_SCHEDULED',
+  /** Rapporto pianificato: la versione letta dal giro non è più quella in uso, o è spenta. Nulla nasce. */
+  'AGENT_REPORT_SCHEDULE_CHANGED',
+] as const;
 export type AgentReportRequestErrorCode = (typeof AGENT_REPORT_REQUEST_ERRORS)[number];
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -469,6 +484,7 @@ export const agentReportListQuerySchema = z.strictObject({
   offset: listQueryShape.offset,
   taskKey: z.enum(AGENT_REPORT_TASK_KEYS, 'Compito non valido: cto.system_report o ceo.briefing').optional(),
   status: z.enum(AGENT_REPORT_STATUSES, 'Stato non valido: queued, running, completed, failed o denied').optional(),
+  origin: z.enum(AGENT_REPORT_ORIGINS, 'Origine non valida: manual o scheduled').optional(),
 });
 export type AgentReportListQuery = z.output<typeof agentReportListQuerySchema>;
 
@@ -492,6 +508,10 @@ export interface AgentReportListItem {
   taskKey: string;
   agentKey: string;
   status: AgentReportStatus;
+  /** Chiesto a mano dal proprietario o creato dalla pianificazione. */
+  origin: AgentReportOrigin;
+  /** Solo per i pianificati: giorno di Roma del turno (`AAAA-MM-GG`). */
+  scheduledFor: string | null;
   /** Codice d'esito di `failed` e `denied`; null altrimenti. */
   outcomeCode: string | null;
   /** Stato scritto nel rapporto (solo `completed`): ok, attention, critical. */
@@ -507,6 +527,7 @@ export interface AgentReportListItem {
   currency: ModelPriceCurrencyValue | null;
   /** Chiamate al modello (registro `/models/calls/{id}`), in ordine. */
   modelCallIds: string[];
+  /** Chi l'ha chiesto; per i pianificati l'autore della versione della pianificazione in uso. */
   requestedBy: string;
   requestedAt: string;
   startedAt: string | null;

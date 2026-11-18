@@ -10,6 +10,7 @@ import {
   eq,
   finishModelCall,
   insertModelBudgetVersion,
+  insertReportScheduleVersion,
   loadFinanceDashboard,
   recordStartedModelCall,
   schema,
@@ -488,6 +489,73 @@ describe('tetto di spesa dei modelli', () => {
       ['model_budget_threshold', 'skipped'],
       ['model_budget_threshold', 'skipped'],
     ]);
+    expect(sends(setup.service)).toEqual([]);
+  });
+});
+
+describe('rapporti pianificati', () => {
+  /** Un rapporto del briefing (pianificato o a mano), chiuso subito con l'esito dato: nessun modello chiamato. */
+  async function finishedReport(org: string, user: string, origin: 'scheduled' | 'manual', status: 'denied' | 'failed', code: string): Promise<string> {
+    const [agent] = await db.select().from(schema.agents).where(and(eq(schema.agents.organizationId, org), eq(schema.agents.key, 'ceo')));
+    if (origin === 'scheduled') {
+      const [latest] = await db.execute<{ v: number }>(
+        sql`select coalesce(max(version), 0)::int as v from agent_report_schedules where organization_id = ${org} and task_key = 'ceo.briefing'`,
+      );
+      await insertReportScheduleVersion(db, {
+        organizationId: org,
+        taskKey: 'ceo.briefing',
+        version: (latest?.v ?? 0) + 1,
+        enabled: true,
+        minute: 450,
+        weekdays: [1, 2, 3, 4, 5],
+        reason: null,
+        userId: user,
+        now: new Date(),
+      });
+    }
+    const now = new Date();
+    const [row] = await db
+      .insert(schema.agentReports)
+      .values({
+        organizationId: org,
+        agentId: agent?.id as string,
+        taskKey: 'ceo.briefing',
+        requestedBy: user,
+        requestedAt: new Date(now.getTime() - 1000).toISOString(),
+        origin,
+        scheduledFor: origin === 'scheduled' ? '2026-11-10' : null,
+      })
+      .returning({ id: schema.agentReports.id });
+    await db
+      .update(schema.agentReports)
+      .set({ status, outcomeCode: code, finishedAt: now.toISOString() })
+      .where(eq(schema.agentReports.id, row?.id as string));
+    return row?.id as string;
+  }
+
+  it('un rapporto pianificato non riuscito ⇒ un avviso con il motivo in un codice chiuso e il link alla scheda; uno a mano no', async () => {
+    const { org, user } = await company();
+    const setup = notifierFor(bench);
+    const manual = await finishedReport(org, user, 'manual', 'failed', 'TIMEOUT');
+    const scheduled = await finishedReport(org, user, 'scheduled', 'denied', 'BUDGET_NOT_SET');
+    expect(await setup.notifier.tickOrganization(org, new Date())).toMatchObject({ created: 1, messagesCreated: 1, sent: ['COMPLETED'] });
+    expect(sends(setup.service).map((m) => m.text)).toEqual([
+      `Iconweave OS\nBriefing del mattino non riuscito: il tetto di spesa non lo ammette. https://os.example.it/rapporti/${scheduled}`,
+    ]);
+    expect(await noticesOf(org)).toMatchObject([
+      { kind: 'agent_report_failed', key: `agent-report:${scheduled}`, subjectId: scheduled, status: 'sent', reportTaskKey: 'ceo.briefing', reportReason: 'budget', reportLevel: null },
+    ]);
+    expect((await noticesOf(org)).some((n) => n.subjectId === manual)).toBe(false);
+    // Giro dopo: nessun nuovo avviso.
+    expect(await setup.notifier.tickOrganization(org, new Date())).toMatchObject({ created: 0, messagesCreated: 0 });
+  });
+
+  it('avvisi dei rapporti spenti ⇒ maturano «saltati» e non partono', async () => {
+    const { org, user } = await company({ settings: { agentReports: false } });
+    const setup = notifierFor(bench);
+    await finishedReport(org, user, 'scheduled', 'failed', 'TIMEOUT');
+    await setup.notifier.tickOrganization(org, new Date());
+    expect((await noticesOf(org)).map((n) => [n.kind, n.status, n.reportReason])).toEqual([['agent_report_failed', 'skipped', 'provider']]);
     expect(sends(setup.service)).toEqual([]);
   });
 });

@@ -12,8 +12,9 @@ import {
   ToolGateway,
 } from '@iconweave/integrations';
 import { PgBoss } from 'pg-boss';
-import { startAgentReportWorkers } from './agent-reports/queue.js';
+import { sendAgentReportInTransaction, startAgentReportWorkers } from './agent-reports/queue.js';
 import { AgentReportRunner } from './agent-reports/runner.js';
+import { AgentReportScheduler, startAgentReportScheduleWorkers } from './agent-reports/scheduler.js';
 import { ApprovalExecutor } from './approvals/executor.js';
 import { startApprovalWorkers } from './approvals/queue.js';
 import { type CalendarWorkerConfig, readCalendarConfig } from './calendar/config.js';
@@ -204,6 +205,9 @@ export class WorkerService implements OnApplicationBootstrap, OnApplicationShutd
     await declareModelRoutes(db, models.declarations, new Date());
     await agentReports.expire();
     await startAgentReportWorkers({ boss, runner: agentReports, logger: this.logger });
+    // Rapporti pianificati: giro ogni minuto; accendere o spegnere lo decide il proprietario dalla dashboard.
+    const scheduler = new AgentReportScheduler({ db, send: sendAgentReportInTransaction(boss), logger: this.logger });
+    await startAgentReportScheduleWorkers({ boss, scheduler, logger: this.logger });
     // Solo «configurato / non configurato»: mai i valori.
     this.logger.log(
       `Worker avviato: database e coda collegati; Fatture in Cloud ${provider.configured ? 'configurato' : 'non configurato (FIC_ACCESS_TOKEN o FIC_COMPANY_ID mancanti)'}; ` +

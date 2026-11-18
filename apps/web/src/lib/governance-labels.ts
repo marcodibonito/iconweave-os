@@ -354,6 +354,7 @@ export const AUDIT_KIND: Record<AuditKind, string> = {
   model_override_created: 'Forzatura della classe dei dati',
   model_override_revoked: 'Forzatura revocata',
   model_budget_changed: 'Tetto di spesa dei modelli cambiato',
+  agent_report_schedule_changed: 'Pianificazione di un rapporto cambiata',
 };
 
 export const ACTOR_KIND: Record<'owner' | 'agent' | 'system', string> = {
