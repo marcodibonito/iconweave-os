@@ -124,6 +124,7 @@ describe('compiti', () => {
       ['cmo.mail_triage', 'cmo', 'personal', true],
       ['cmo.drafting', 'cmo', 'personal', false],
       ['cto.coding', 'cto', 'internal', false],
+      ['cto.system_report', 'cto', 'internal', true],
       ['rnd.research', 'rnd', 'public', false],
     ]);
   });
@@ -138,6 +139,7 @@ describe('compiti', () => {
 
   it('compiti per agente, in ordine; notifier non ne ha', () => {
     expect(tasksOfAgent('cmo').map((t) => t.key)).toEqual(['cmo.drafting', 'cmo.mail_triage']);
+    expect(tasksOfAgent('cto').map((t) => t.key)).toEqual(['cto.coding', 'cto.system_report']);
     expect(tasksOfAgent('notifier')).toEqual([]);
     expect(tasksOfAgent('sconosciuto')).toEqual([]);
     expect(MODEL_AGENT_KEYS).toEqual(['ceo', 'cfo', 'cmo', 'cto', 'rnd']);
@@ -290,6 +292,24 @@ describe('decisione su una chiamata', () => {
       }),
     );
     expect(decision).toMatchObject({ allowed: false, code: 'MODEL_CAPABILITY_MISSING' });
+  });
+
+  it('CTO con due compiti: rapporto tecnico (dati interni, risposta strutturata) ammesso negli Stati Uniti', () => {
+    const report = decideModelCall(input({ agentKey: 'cto', taskKey: 'cto.system_report' }));
+    expect(report).toMatchObject({ allowed: true, task: { key: 'cto.system_report', dataClass: 'internal' } });
+    expect(report.allowed && report.candidates.map((c) => [c.entryId, c.region, c.forcedBy])).toEqual([['voce-api', 'us', null]]);
+    // Stessa voce senza risposta strutturata: il rapporto no, il lavoro sul codice sì.
+    const plain = [api({ capabilities: { structuredOutput: false, maxContextTokens: 1_000_000 } })];
+    expect(decideModelCall(input({ agentKey: 'cto', taskKey: 'cto.system_report', entries: plain }))).toMatchObject({
+      allowed: false,
+      code: 'MODEL_CAPABILITY_MISSING',
+    });
+    expect(decideModelCall(input({ agentKey: 'cto', taskKey: 'cto.coding', entries: plain }))).toMatchObject({ allowed: true });
+    // Il compito resta del CTO: chiesto da un altro agente è negato.
+    expect(decideModelCall(input({ agentKey: 'cfo', taskKey: 'cto.system_report' }))).toMatchObject({
+      allowed: false,
+      code: 'TASK_NOT_OF_AGENT',
+    });
   });
 
   it('dati personali verso gli Stati Uniti senza forzatura ⇒ MODEL_DATA_CLASS_DENIED', () => {

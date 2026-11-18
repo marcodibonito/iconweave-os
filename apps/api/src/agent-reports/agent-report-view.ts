@@ -1,0 +1,129 @@
+import {
+  type AgentReportBlocker,
+  type AgentReportListItem,
+  type AgentReportModelEntry,
+  type AgentReportPreflightCandidate,
+  type AgentReportResponse,
+  type AgentReportRouteState,
+  type AgentReportStatus,
+  type ModelDataRegion,
+  type ModelEndpointValue,
+  type ModelEntryConnection,
+  type ModelPriceCurrencyValue,
+  type ModelRole,
+  type ModelRouteValue,
+  type SystemReportOutput,
+  systemReportOutputSchema,
+} from '@iconweave/contracts';
+import { type ModelCallDecision, routeEndpoint } from '@iconweave/core';
+import type { AgentReportRow, ModelCatalogEntryRow } from '@iconweave/database';
+import { iso, isoOrNull } from '../common/persistence.js';
+
+// Composizione pura dei rapporti degli agenti: righe del database ⇒ risposte, e le ragioni per cui un rapporto non
+// partirebbe adesso. La decisione sul modello è quella di `decideModelCall` (`@iconweave/core`), qui solo letta.
+
+/** Strada di una voce vista dal worker, dallo stato del collegamento calcolato con `entryConnectionState`. */
+export function routeStateOf(connection: ModelEntryConnection): AgentReportRouteState {
+  if (connection.reauthorizationRequired) return 'reauthorize';
+  if (connection.route === 'no' || connection.endpoint === 'no') return 'not_configured';
+  if (connection.route === 'unknown' || connection.endpoint === 'unknown') return 'unknown';
+  return 'ready';
+}
+
+/** Una voce ammessa che il worker potrebbe usare (configurata, o non ancora dichiarata: lo dirà la chiamata). */
+const usable = (state: AgentReportRouteState): boolean => state === 'ready' || state === 'unknown';
+
+export interface PreflightFacts {
+  emergencyStopActive: boolean;
+  agentExists: boolean;
+  /** Decisione senza arresto: dice che cosa resterebbe da sistemare anche dopo la ripresa. */
+  probe: ModelCallDecision;
+  candidates: readonly Pick<AgentReportPreflightCandidate, 'role' | 'status' | 'routeState'>[];
+  pending: boolean;
+}
+
+/**
+ * Perché un rapporto non partirebbe adesso, in ordine: arresto, agente, modello (dal rifiuto della decisione pura),
+ * strada delle voci ammesse, rapporto già in corso. Vuoto ⇒ partirebbe.
+ */
+export function preflightBlockers(facts: PreflightFacts): AgentReportBlocker[] {
+  const blockers: AgentReportBlocker[] = [];
+  if (facts.emergencyStopActive) blockers.push('EMERGENCY_STOP');
+  if (!facts.agentExists) blockers.push('AGENT_MISSING');
+  else if (!facts.probe.allowed) blockers.push(facts.probe.code);
+  else {
+    const admitted = facts.candidates.filter((c) => c.status !== 'denied');
+    if (!admitted.some((c) => usable(c.routeState))) {
+      if (admitted.some((c) => c.routeState === 'reauthorize')) blockers.push('ROUTE_REAUTHORIZATION_REQUIRED');
+      if (admitted.some((c) => c.routeState === 'not_configured')) blockers.push('ROUTE_NOT_CONFIGURED');
+    }
+  }
+  if (facts.pending) blockers.push('REPORT_PENDING');
+  return blockers;
+}
+
+/** La voce che verrebbe provata per prima: la prima ammessa con la strada utilizzabile. */
+export function willUseOf(candidates: readonly Pick<AgentReportPreflightCandidate, 'role' | 'status' | 'routeState'>[]): ModelRole | null {
+  return candidates.find((c) => c.status !== 'denied' && usable(c.routeState))?.role ?? null;
+}
+
+export function modelEntryOf(row: ModelCatalogEntryRow): AgentReportModelEntry {
+  return {
+    id: row.id,
+    key: row.key,
+    label: row.label,
+    route: row.route as ModelRouteValue,
+    modelId: row.modelId,
+    endpoint: routeEndpoint(row.route, row.routeConfig) as ModelEndpointValue | null,
+  };
+}
+
+/** Rapporto salvato, ricontrollato con lo schema (lo era già all'arrivo): fuori forma ⇒ null, mai un testo a metà. */
+export function storedOutput(value: unknown): SystemReportOutput | null {
+  const parsed = systemReportOutputSchema.safeParse(value);
+  return parsed.success ? parsed.data : null;
+}
+
+function findingCounts(output: SystemReportOutput | null): AgentReportListItem['findings'] {
+  if (!output) return null;
+  const counts = { critical: 0, warning: 0, info: 0 };
+  for (const finding of output.findings) counts[finding.severity] += 1;
+  return counts;
+}
+
+const asObject = (value: unknown): Record<string, unknown> | null =>
+  typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
+
+export function toListItem(row: AgentReportRow, agentKey: string, entry: ModelCatalogEntryRow | null): AgentReportListItem {
+  const output = row.status === 'completed' ? storedOutput(row.output) : null;
+  return {
+    id: row.id,
+    taskKey: row.taskKey,
+    agentKey,
+    status: row.status as AgentReportStatus,
+    outcomeCode: row.outcomeCode,
+    reportStatus: output?.status ?? null,
+    findings: findingCounts(output),
+    model: entry ? modelEntryOf(entry) : null,
+    region: row.region as ModelDataRegion | null,
+    forced: row.forced,
+    estimatedCost: row.estimatedCost,
+    currency: row.currency as ModelPriceCurrencyValue | null,
+    modelCallIds: [...row.modelCallIds],
+    requestedBy: row.requestedBy,
+    requestedAt: iso(row.requestedAt),
+    startedAt: isoOrNull(row.startedAt),
+    finishedAt: isoOrNull(row.finishedAt),
+    leaseUntil: isoOrNull(row.leaseUntil),
+  };
+}
+
+export function toReportResponse(row: AgentReportRow, agentKey: string, entry: ModelCatalogEntryRow | null): AgentReportResponse {
+  return {
+    ...toListItem(row, agentKey, entry),
+    // I dati inviati si restituiscono esattamente come sono stati salvati (e come sono partiti verso il modello).
+    input: asObject(row.input),
+    inputHash: row.inputHash,
+    output: row.status === 'completed' ? storedOutput(row.output) : null,
+  };
+}

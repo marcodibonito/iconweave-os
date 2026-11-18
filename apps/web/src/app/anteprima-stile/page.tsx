@@ -31,6 +31,7 @@ import { CrmPreview } from './crm-preview';
 import { GovernancePreview } from './governance-preview';
 import { InvoicePreview } from './invoice-preview';
 import { ModelsPreview } from './models-preview';
+import { ReportsPreview } from './reports-preview';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Anteprima dello stile · Iconweave OS', robots: { index: false } };
@@ -256,6 +257,7 @@ export default function StylePreviewPage() {
           <CrmPreview />
           <GovernancePreview />
           <ModelsPreview />
+          <ReportsPreview />
         </div>
       </div>
     </DashboardShell>

@@ -730,8 +730,34 @@ autorizzato / da riautorizzare / non configurato con il comando, riga «ChatGPT 
 della Home se una voce della strada è assegnata, nota fissa che l'abbonamento a Claude non si collega (termini di
 Anthropic, `CLAUDE_PLAN_NOTE`). Restano al secondo blocco: prenotazione del budget,
 confronto tra modelli, avviso Telegram della forzatura in scadenza.
-Prove: 2274 senza database (core 296, governor 88, contratti 137, integrations 272, API 119, worker 77, interfaccia 1285),
-994 su PostgreSQL reale (database 315, integrations 130, API 409, worker 140). Tutto il resto indicato qui
+Rapporti degli agenti (18/11/2026, primo agente che usa davvero un modello; nessun rapporto vero ancora chiesto): il
+rapporto tecnico del CTO, compito `cto.system_report` (agente `cto`, dati `internal`, risposta strutturata), chiesto solo
+a mano dal proprietario (nessuna pianificazione finché manca il tetto di spesa, D06). I dati li costruisce il codice:
+`readSystemReportFacts` (`packages/database/src/system-report-facts.ts`, una transazione repeatable read di sola
+lettura) restituisce solo conteggi, stati e codici (arresto, collegamenti, registro, consensi, notifiche, chiamate e
+forzature dei modelli, scadenze, avvisi delle esecuzioni degli ultimi 7 giorni; codici sconosciuti ⇒ `OTHER`), con la
+forma chiusa `systemReportFactsSchema` (`.strict()`) di `packages/contracts/src/agent-reports.ts`: mai nomi, email,
+oggetti, importi o testi liberi. Il rapporto (`summary`, `status` ok|attention|critical, `findings`, `suggestions`, con
+tetti) è un dato da leggere: non decide e non avvia nulla. La migrazione 0023 aggiunge `agent_reports` (47 tabelle;
+`queued → running|denied|failed`, `running → completed|failed|denied`, un solo rapporto in corso per azienda e compito,
+dati inviati e impronta salvati alla presa in carico, chiamate di `model_calls` dello stesso agente e compito, finito ⇒
+immutabile, nessuna cancellazione); `requestAgentReport` (`packages/database/src/agent-reports.ts`) crea riga e lavoro
+nella stessa transazione. Worker (`apps/worker/src/agent-reports/`): coda `agent-report` con `retryLimit: 0`, presa in
+carico con compare-and-set e lease di 360 s, chiamata al `ModelGateway` senza transazioni aperte (timeout 120 s, 4096
+token), risposta controllata con lo schema (`OUTPUT_INVALID`), istruzioni fisse in italiano nel codice; controllo
+`agent-report-expiry` ogni 5 minuti (`LEASE_EXPIRED`, `QUEUE_EXPIRED`); mai un secondo tentativo automatico. API (sotto
+`OwnerSessionGuard`): `POST /agent-reports` (202; in corso ⇒ 409 `AGENT_REPORT_PENDING` con `reportId`; compito non
+ammesso ⇒ 422 con `field: 'taskKey'`), `GET /agent-reports`, `GET /agent-reports/{id}`,
+`GET /agent-reports/preflight?taskKey=` (modello, regione, riserva, che cosa parte, costo e blocchi
+`AGENT_REPORT_BLOCKERS`, `canStart`). Interfaccia: voce «Rapporti» nel gruppo Giornata, `/rapporti` («Chiedi un rapporto
+tecnico» con la conferma che dice modello, regione e dati, spento con il motivo quando non può partire, elenco a
+pagine) e `/rapporti/{id}` (rapporto come testo semplice con l'avvertenza che l'ha scritto un modello, dati inviati
+campo per campo e JSON esatto, impronta copiabile, modello, regione, costo stimato, rimandi alle chiamate; esiti negati
+o non riusciti in parole; aggiornamento automatico mentre è in corso); riga in «Da guardare» della Home per i rapporti
+«attenzione» o «critico» degli ultimi 7 giorni; demo in `/anteprima-stile`. Etichette in `lib/agent-report-labels.ts`,
+componenti in `components/agent-reports.tsx`.
+Prove: 2307 senza database (core 297, governor 88, contratti 142, integrations 275, API 125, worker 79, interfaccia 1301),
+1045 su PostgreSQL reale (database 339, integrations 130, API 425, worker 151). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

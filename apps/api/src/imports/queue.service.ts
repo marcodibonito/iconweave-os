@@ -1,5 +1,7 @@
 import { Inject, Injectable, Logger, type OnApplicationShutdown } from '@nestjs/common';
 import {
+  AGENT_REPORT_QUEUE,
+  AGENT_REPORT_QUEUE_OPTIONS,
   APPROVAL_EXECUTION_QUEUE,
   APPROVAL_QUEUE_OPTIONS,
   CALENDAR_SYNC_QUEUE,
@@ -26,10 +28,11 @@ const QUEUES = {
   [APPROVAL_EXECUTION_QUEUE]: APPROVAL_QUEUE_OPTIONS,
   [LEDGER_VERIFICATION_QUEUE]: LEDGER_VERIFICATION_QUEUE_OPTIONS,
   [NOTIFICATION_TICK_QUEUE]: NOTIFICATION_TICK_QUEUE_OPTIONS,
+  [AGENT_REPORT_QUEUE]: AGENT_REPORT_QUEUE_OPTIONS,
 } as const;
 export type QueueName = Exclude<
   keyof typeof QUEUES,
-  typeof APPROVAL_EXECUTION_QUEUE | typeof LEDGER_VERIFICATION_QUEUE | typeof NOTIFICATION_TICK_QUEUE
+  typeof APPROVAL_EXECUTION_QUEUE | typeof LEDGER_VERIFICATION_QUEUE | typeof NOTIFICATION_TICK_QUEUE | typeof AGENT_REPORT_QUEUE
 >;
 
 /** Stati di pg-boss in cui un lavoro è ancora da fare o in corso. */
@@ -80,6 +83,17 @@ export class QueueService implements OnApplicationShutdown {
     const boss = await this.start();
     return async (tx, job) => {
       await boss.send(APPROVAL_EXECUTION_QUEUE, job, { db: fromDrizzle(tx, sql) });
+    };
+  }
+
+  /**
+   * Accodamento di un rapporto degli agenti (`{organizationId, reportId}`), nella transazione che scrive la riga `queued`:
+   * o entrambe o nessuna. La coda non ha ritentativi automatici (una seconda consegna sarebbe una seconda chiamata).
+   */
+  async readyAgentReports(): Promise<(tx: Transaction, job: { organizationId: string; reportId: string }) => Promise<void>> {
+    const boss = await this.start();
+    return async (tx, job) => {
+      await boss.send(AGENT_REPORT_QUEUE, job, { db: fromDrizzle(tx, sql) });
     };
   }
 

@@ -16,11 +16,13 @@ import {
   ClipboardCheck,
   Clock,
   Euro,
+  FileChartColumn,
   FileText,
   Funnel,
   HandCoins,
   House,
   IdCard,
+  Info,
   Landmark,
   LogOut,
   Mail,
@@ -120,3 +122,7 @@ export const ChartIcon = fromLucide(ChartNoAxesColumn, 'ChartIcon');
 export const AlertIcon = fromLucide(TriangleExclamationPoint, 'AlertIcon');
 /** Attenzione: cerchio con il punto esclamativo. */
 export const AttentionIcon = fromLucide(CircleExclamationPoint, 'AttentionIcon');
+/** Informazione: cerchio con la «i». */
+export const InfoIcon = fromLucide(Info, 'InfoIcon');
+/** Rapporti degli agenti: documento con le barre. */
+export const ReportIcon = fromLucide(FileChartColumn, 'ReportIcon');

@@ -1,0 +1,344 @@
+import {
+  AGENT_REPORT_LEASE_SECONDS,
+  AGENT_REPORT_QUEUE,
+  type SystemReportOutput,
+  systemReportOutputSchema,
+} from '@iconweave/contracts';
+import { canonicalJson, payloadHash } from '@iconweave/core';
+import {
+  and,
+  claimAgentReport,
+  createDatabase,
+  type Database,
+  eq,
+  loadAgentReport,
+  readSystemReportFacts,
+  requestAgentReport,
+  schema,
+  seedOwner,
+  sql,
+} from '@iconweave/database';
+import { createTestDatabase, type TestDatabase } from '@iconweave/database/testing';
+import { ModelGateway, setEmergencyStop } from '@iconweave/integrations';
+import { FakeLLMProvider } from '@iconweave/integrations/testing';
+import { fromDrizzle, PgBoss } from 'pg-boss';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { startAgentReportWorkers } from './queue.js';
+import { AgentReportRunner } from './runner.js';
+import { SYSTEM_REPORT_INSTRUCTIONS, SYSTEM_REPORT_MAX_TOKENS } from './system-report.js';
+
+// Rapporto tecnico del CTO su PostgreSQL reale con un modello simulato (`FakeLLMProvider`, nessuna chiamata vera).
+// La porta d'ingresso dei modelli e la decisione pura non si simulano: si sostituiscono solo il fornitore e l'orologio.
+
+let testDb: TestDatabase;
+let connection: ReturnType<typeof createDatabase>;
+let db: Database;
+const A = { org: '', user: '' };
+const B = { org: '', user: '' };
+let current = new Date('2026-11-18T09:00:00.000Z');
+const clock = { now: () => current };
+const advance = (ms: number) => {
+  current = new Date(current.getTime() + ms);
+};
+const provider = new FakeLLMProvider('anthropic_api');
+const logs: string[] = [];
+const logger = { log: (m: string) => void logs.push(m), warn: (m: string) => void logs.push(m) };
+let gateway: ModelGateway;
+let runner: AgentReportRunner;
+let entryId = '';
+
+const SECRET = ['Cliente Riconoscibile Verdi', 'giulia.verdi@cliente-riconoscibile.it', '45678.91', 'Oggetto riservato Verdi'];
+const REPORT: SystemReportOutput = {
+  summary: 'Arresto di emergenza non attivo. Una scadenza è scaduta: dato non disponibile sulla causa.',
+  status: 'attention',
+  findings: [{ severity: 'warning', area: 'deadlines', text: 'Una scadenza aperta risulta scaduta.' }],
+  suggestions: ['Controlla lo scadenzario.'],
+};
+
+beforeAll(async () => {
+  testDb = await createTestDatabase();
+  connection = createDatabase(testDb.url, { max: 6 });
+  db = connection.db;
+  for (const [target, name] of [[A, 'A'], [B, 'B']] as const) {
+    const seeded = await seedOwner(db, { organizationName: `Rapporti ${name}`, email: `rapporti-${name}@example.test`, fullName: name });
+    target.org = seeded.organizationId;
+    target.user = seeded.userId;
+  }
+  // Dati riconoscibili nell'azienda A: non devono arrivare né al modello né nei dati salvati né nei log.
+  const [client] = await db
+    .insert(schema.clients)
+    .values({ organizationId: A.org, kind: 'company', name: SECRET[0] as string, email: SECRET[1] as string })
+    .returning({ id: schema.clients.id });
+  await db.insert(schema.deadlines).values({
+    organizationId: A.org,
+    kind: 'manual',
+    title: `${SECRET[3]} ${SECRET[0]} ${SECRET[2]}`,
+    dueOn: '2026-11-10',
+  });
+  expect(client?.id).toBeTruthy();
+  // Modello per il CTO nell'azienda A (la B non ne ha).
+  const [entry] = await db
+    .insert(schema.modelCatalogEntries)
+    .values({
+      organizationId: A.org,
+      key: 'voce-cto',
+      label: 'Modello di prova',
+      route: 'anthropic_api',
+      modelId: 'claude-opus-5-5',
+      routeConfig: {},
+      retention: 'standard',
+      dpa: true,
+      inputPricePerMtok: '3',
+      outputPricePerMtok: '15',
+      priceCurrency: 'USD',
+      pricesAsOf: '2026-11-17',
+      capabilities: { structured_output: true, max_context_tokens: 1_000_000 },
+      version: 1,
+      createdBy: A.user,
+    })
+    .returning({ id: schema.modelCatalogEntries.id });
+  entryId = entry?.id as string;
+  const [cto] = await db
+    .select({ id: schema.agents.id })
+    .from(schema.agents)
+    .where(and(eq(schema.agents.organizationId, A.org), eq(schema.agents.key, 'cto')));
+  await db.insert(schema.modelAssignments).values({
+    organizationId: A.org,
+    agentId: cto?.id as string,
+    version: 1,
+    primaryEntryId: entryId,
+    effort: 'medium',
+    createdBy: A.user,
+  });
+  gateway = new ModelGateway({ db, providers: [provider], clock });
+  runner = new AgentReportRunner({ db, gateway, logger, clock });
+});
+
+afterAll(async () => {
+  provider.release();
+  await connection?.close();
+  await testDb?.drop();
+});
+
+beforeEach(() => {
+  advance(60_000);
+});
+
+const request = (owner = A) =>
+  requestAgentReport(db, async () => undefined, { organizationId: owner.org, userId: owner.user, taskKey: 'cto.system_report', now: clock.now() });
+
+const job = (owner: typeof A, reportId: string) => ({ organizationId: owner.org, reportId });
+
+/** Attende che il fornitore simulato abbia ricevuto `count` richieste. */
+async function callsReach(count: number): Promise<void> {
+  for (let i = 0; i < 200 && provider.requests.length < count; i++) await new Promise((resolve) => setTimeout(resolve, 10));
+  expect(provider.requests.length).toBe(count);
+}
+
+describe('rapporto tecnico del CTO', () => {
+  it('completato: dati salvati esatti e senza dati personali, rapporto validato, modello e costo registrati', async () => {
+    const report = await request();
+    provider.program({ kind: 'complete', text: JSON.stringify(REPORT), usage: { input: 2000, output: 500 } });
+    const before = provider.requests.length;
+    // Gli stessi dati che il lavoro leggerà (stesso istante, prima della chiamata che si aggiunge al registro).
+    const facts = await readSystemReportFacts(db, { organizationId: A.org, now: clock.now() });
+    const row = await runner.run(job(A, report.id));
+    expect(provider.requests.length).toBe(before + 1);
+    expect(row).toMatchObject({
+      status: 'completed',
+      output: REPORT,
+      outcomeCode: null,
+      modelEntryId: entryId,
+      region: 'us',
+      forced: false,
+      estimatedCost: '0.0135',
+      currency: 'USD',
+      leaseUntil: null,
+    });
+    expect(row?.modelCallIds).toHaveLength(1);
+    const [call] = await db.select().from(schema.modelCalls).where(eq(schema.modelCalls.id, row?.modelCallIds[0] as string));
+    expect(call).toMatchObject({ status: 'completed', agentKey: 'cto', taskKey: 'cto.system_report', organizationId: A.org });
+
+    // Dati in ingresso: esattamente quelli letti, con l'impronta; nessuna stringa riconoscibile.
+    expect(row?.input).toEqual(facts);
+    expect(row?.inputHash).toBe(payloadHash(row?.input));
+    expect(facts.deadlines.overdue).toBe(1);
+    const sent = provider.requests.at(-1);
+    expect(sent?.system).toBe(SYSTEM_REPORT_INSTRUCTIONS);
+    expect(sent?.messages).toHaveLength(1);
+    expect(sent?.messages[0]?.text).toContain(canonicalJson(row?.input));
+    expect(sent?.maxTokens).toBe(SYSTEM_REPORT_MAX_TOKENS);
+    expect(sent?.outputSchema).toBe(systemReportOutputSchema);
+    expect(sent?.effort).toBe('medium');
+    for (const text of [JSON.stringify(row?.input), JSON.stringify(sent), logs.join('\n')]) {
+      for (const secret of SECRET) expect(text).not.toContain(secret);
+    }
+    // I log non portano né i dati né il rapporto.
+    expect(logs.join('\n')).not.toContain(REPORT.summary);
+    expect(logs.join('\n')).not.toContain('deadlines');
+  });
+
+  it('lavoro consegnato di nuovo dopo l’esito ⇒ nessuna nuova chiamata, nulla cambia', async () => {
+    const report = await request();
+    provider.program({ kind: 'complete', text: JSON.stringify(REPORT) });
+    const done = await runner.run(job(A, report.id));
+    const before = provider.requests.length;
+    expect(await runner.run(job(A, report.id))).toEqual(done);
+    expect(provider.requests.length).toBe(before);
+  });
+
+  it('doppia consegna contemporanea ⇒ una sola presa in carico e una sola chiamata', async () => {
+    const report = await request();
+    provider.program({ kind: 'hang', then: { kind: 'complete', text: JSON.stringify(REPORT) } });
+    const before = provider.requests.length;
+    const first = runner.run(job(A, report.id));
+    await callsReach(before + 1);
+    const second = await runner.run(job(A, report.id));
+    expect(second?.status).toBe('running');
+    provider.release();
+    expect((await first)?.status).toBe('completed');
+    expect(provider.requests.length).toBe(before + 1);
+    const third = await Promise.all([runner.run(job(A, report.id)), runner.run(job(A, report.id))]);
+    expect(third.map((r) => r?.status)).toEqual(['completed', 'completed']);
+    expect(provider.requests.length).toBe(before + 1);
+  });
+
+  it('risposta non conforme allo schema ⇒ failed OUTPUT_INVALID, nessun rapporto salvato, nessun nuovo tentativo', async () => {
+    for (const text of [
+      JSON.stringify({ ...REPORT, status: 'benissimo' }),
+      JSON.stringify({ ...REPORT, summary: '<b>Tutto bene</b>' }),
+      JSON.stringify({ ...REPORT, extra: 'campo in più' }),
+      JSON.stringify({ ...REPORT, suggestions: Array.from({ length: 9 }, () => 'Controlla.') }),
+      'non è JSON',
+    ]) {
+      const report = await request();
+      provider.program({ kind: 'complete', text });
+      const before = provider.requests.length;
+      const row = await runner.run(job(A, report.id));
+      expect(row).toMatchObject({ status: 'failed', outcomeCode: 'OUTPUT_INVALID', output: null, modelEntryId: entryId, region: 'us' });
+      expect(row?.modelCallIds).toHaveLength(1);
+      expect(provider.requests.length).toBe(before + 1);
+    }
+  });
+
+  it('rifiuto o errore del modello ⇒ failed con il codice', async () => {
+    const refused = await request();
+    provider.program({ kind: 'refuse', category: 'policy' });
+    expect(await runner.run(job(A, refused.id))).toMatchObject({ status: 'failed', outcomeCode: 'MODEL_REFUSED' });
+    const failed = await request();
+    provider.program({ kind: 'fail', code: 'CONTEXT_TOO_LONG' });
+    expect(await runner.run(job(A, failed.id))).toMatchObject({ status: 'failed', outcomeCode: 'CONTEXT_TOO_LONG' });
+    const thrown = await request();
+    provider.program({ kind: 'throw' });
+    expect(await runner.run(job(A, thrown.id))).toMatchObject({ status: 'failed', outcomeCode: 'UNKNOWN' });
+  });
+
+  it('arresto di emergenza ⇒ denied EMERGENCY_STOP senza chiamare il modello', async () => {
+    await setEmergencyStop(db, { organizationId: A.org, userId: A.user, active: true, reason: 'Prova', now: clock.now() });
+    try {
+      const report = await request();
+      const before = provider.requests.length;
+      const row = await runner.run(job(A, report.id));
+      expect(row).toMatchObject({ status: 'denied', outcomeCode: 'EMERGENCY_STOP', output: null });
+      expect(row?.input).toMatchObject({ emergencyStop: { active: true } });
+      expect(row?.modelCallIds).toHaveLength(1);
+      expect(provider.requests.length).toBe(before);
+    } finally {
+      await setEmergencyStop(db, { organizationId: A.org, userId: A.user, active: false, reason: 'Fine prova', now: clock.now() });
+    }
+  });
+
+  it('nessun modello assegnato ⇒ denied MODEL_NOT_ASSIGNED senza chiamare il modello', async () => {
+    const report = await request(B);
+    const before = provider.requests.length;
+    const row = await runner.run(job(B, report.id));
+    expect(row).toMatchObject({ status: 'denied', outcomeCode: 'MODEL_NOT_ASSIGNED' });
+    expect(provider.requests.length).toBe(before);
+  });
+
+  it('lease scaduto a metà chiamata ⇒ failed LEASE_EXPIRED dal controllo periodico; l’esito tardivo si scarta', async () => {
+    const report = await request();
+    provider.program({ kind: 'hang', then: { kind: 'complete', text: JSON.stringify(REPORT) } });
+    const before = provider.requests.length;
+    const pending = runner.run(job(A, report.id));
+    await callsReach(before + 1);
+    advance((AGENT_REPORT_LEASE_SECONDS + 1) * 1000);
+    const closed = await runner.expire();
+    expect(closed.map((r) => [r.id, r.status, r.outcomeCode])).toEqual([[report.id, 'failed', 'LEASE_EXPIRED']]);
+    provider.release();
+    expect(await pending).toMatchObject({ status: 'failed', outcomeCode: 'LEASE_EXPIRED', output: null });
+    expect(provider.requests.length).toBe(before + 1);
+    expect(logs.at(-1)).toMatch(/non più in corso alla fine della chiamata/);
+  });
+
+  it('lavoro morto dopo la presa in carico ⇒ la richiesta successiva lo chiude LEASE_EXPIRED senza richiamare il modello', async () => {
+    const dead = await request();
+    const facts = await readSystemReportFacts(db, { organizationId: A.org, now: clock.now() });
+    await claimAgentReport(db, { organizationId: A.org, reportId: dead.id, input: facts as never, now: clock.now() });
+    // Un'altra consegna del lavoro morto, prima della scadenza: non lo riprende.
+    const before = provider.requests.length;
+    expect((await runner.run(job(A, dead.id)))?.status).toBe('running');
+    advance((AGENT_REPORT_LEASE_SECONDS + 1) * 1000);
+    const next = await request();
+    expect(await loadAgentReport(db, A.org, dead.id)).toMatchObject({ status: 'failed', outcomeCode: 'LEASE_EXPIRED' });
+    provider.program({ kind: 'complete', text: JSON.stringify(REPORT) });
+    expect((await runner.run(job(A, next.id)))?.status).toBe('completed');
+    expect(provider.requests.length).toBe(before + 1);
+  });
+
+  it('isolamento: il lavoro con l’azienda sbagliata non fa nulla', async () => {
+    const report = await request();
+    const before = provider.requests.length;
+    expect(await runner.run(job(B, report.id))).toBeNull();
+    expect((await loadAgentReport(db, A.org, report.id))?.status).toBe('queued');
+    expect(provider.requests.length).toBe(before);
+    provider.program({ kind: 'complete', text: JSON.stringify(REPORT) });
+    const row = await runner.run(job(A, report.id));
+    expect(row?.status).toBe('completed');
+    // I dati di A non contano nulla di B e viceversa.
+    const factsB = await readSystemReportFacts(db, { organizationId: B.org, now: clock.now() });
+    expect(factsB.deadlines.open).toBe(0);
+    expect((row?.input as { deadlines: { open: number } }).deadlines.open).toBe(1);
+  });
+
+  it('coda pg-boss: accodata nella stessa transazione della richiesta, nessun ritentativo, eseguita dal worker', async () => {
+    const boss = new PgBoss({ connectionString: testDb.url, supervise: false, schedule: false, migrate: true });
+    boss.on('error', () => undefined);
+    await boss.start();
+    try {
+      await startAgentReportWorkers({ boss, runner, logger, expirySchedule: null });
+      expect(await boss.getQueue(AGENT_REPORT_QUEUE)).toMatchObject({ name: AGENT_REPORT_QUEUE, retryLimit: 0 });
+      provider.program({ kind: 'complete', text: JSON.stringify(REPORT) });
+      const report = await requestAgentReport(
+        db,
+        async (tx, data) => {
+          await boss.send(AGENT_REPORT_QUEUE, data, { db: fromDrizzle(tx, sql) });
+        },
+        { organizationId: A.org, userId: A.user, taskKey: 'cto.system_report', now: clock.now() },
+      );
+      let status = report.status;
+      for (let i = 0; i < 300 && status !== 'completed'; i++) {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        status = (await loadAgentReport(db, A.org, report.id))?.status ?? 'queued';
+      }
+      expect(status).toBe('completed');
+      // Accodamento fallito ⇒ nessuna riga.
+      await expect(
+        requestAgentReport(
+          db,
+          async () => {
+            throw new Error('coda');
+          },
+          { organizationId: A.org, userId: A.user, taskKey: 'cto.system_report', now: clock.now() },
+        ),
+      ).rejects.toThrow('coda');
+      const open = await db
+        .select({ id: schema.agentReports.id })
+        .from(schema.agentReports)
+        .where(and(eq(schema.agentReports.organizationId, A.org), eq(schema.agentReports.status, 'queued')));
+      expect(open).toEqual([]);
+    } finally {
+      await boss.stop({ graceful: false });
+    }
+  });
+});

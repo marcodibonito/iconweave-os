@@ -780,6 +780,28 @@ Scelte dell'assistente, da confermare:
   manager (D04).
 - Con l'uso del piano esaurito la porta non riprova ChatGPT e passa alla riserva dell'agente, se c'è.
 
+## Primo agente che usa un modello: il rapporto tecnico del CTO (18 novembre 2026)
+
+Stato: scelto dal proprietario («Proseguiamo», primo agente che usa un modello, «Rapporto tecnico del CTO») e
+realizzato; le scelte qui sotto sono dell'assistente, da confermare.
+
+Contesto: il catalogo e le assegnazioni esistono, ma nessun agente chiamava ancora un modello. Serviva un primo uso con
+rischio minimo: dati interni, nessun effetto esterno, nessuna azione possibile dalla risposta.
+
+Scelte dell'assistente, da confermare:
+
+- **Solo a mano**: il rapporto parte quando lo chiede il proprietario; nessuna pianificazione finché non c'è un tetto di
+  spesa (D06).
+- **Dati costruiti dal codice, forma chiusa**: solo conteggi, stati e codici, controllati da uno schema che rifiuta ogni
+  campo in più; codici sconosciuti ridotti a `OTHER`. Mai nomi, email, oggetti, importi o testi liberi. I dati inviati si
+  salvano esatti, con l'impronta, e si mostrano nella scheda.
+- **La risposta è un dato** (regole 1 e 11): controllata con uno schema e mostrata come testo semplice; nessun codice la
+  interpreta, non cambia policy né capability e non avvia azioni.
+- **Nessun secondo tentativo automatico**: un rapporto non riuscito resta non riuscito; il proprietario ne chiede un
+  altro. Il passaggio alla riserva resta quello del `ModelGateway`.
+- **Tabella generica `agent_reports`** (migrazione 0023), pensata anche per il briefing del CEO; un solo rapporto in
+  corso per azienda e compito.
+
 ## Stato al 12 novembre 2026
 
 - **Sviluppo ripartito da zero** (decisione del 12/11/2026): non esiste ancora codice del nuovo progetto. Nessuno

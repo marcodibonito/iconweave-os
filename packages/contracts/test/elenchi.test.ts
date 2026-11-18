@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { z } from 'zod';
 import {
+  agentReportListQuerySchema,
   approvalListQuerySchema,
   auditListQuerySchema,
   calendarDeadlineListQuerySchema,
@@ -53,6 +54,7 @@ const LIST_SCHEMAS: ReadonlyArray<[string, z.ZodType]> = [
   ['accordi', commissionAgreementListQuerySchema],
   ['esami delle note di credito', commissionReviewListQuerySchema],
   ['pagamenti delle provvigioni', commissionPaymentListQuerySchema],
+  ['rapporti degli agenti', agentReportListQuerySchema],
 ];
 
 describe('tetto degli elenchi', () => {

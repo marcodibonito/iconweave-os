@@ -19,6 +19,7 @@ import {
   MailIcon,
   PlusIcon,
   RepeatIcon,
+  ReportIcon,
   SearchIcon,
   SettingsIcon,
   StampIcon,
@@ -38,6 +39,7 @@ export type Section =
   | 'scadenze'
   | 'posta'
   | 'approvazioni'
+  | 'rapporti'
   | 'clienti'
   | 'fornitori'
   | 'crm'
@@ -73,7 +75,9 @@ interface NavGroup {
 /**
  * Voci principali in tre gruppi: sono le schede dell'intestazione (nel riferimento «Dashboard / Workflows /
  * Integrations»); la scheda attiva decide quali icone mostra la fascia laterale.
- * - la giornata: Home, Scadenze, Calendario, Posta (candidati lead da decidere), Approvazioni (consensi L2 in attesa);
+ * - la giornata: Home, Scadenze, Calendario, Posta (candidati lead da decidere), Approvazioni (consensi L2 in attesa),
+ *   Rapporti degli agenti (oggi il rapporto tecnico del CTO, chiesto e letto dal proprietario: è lavoro di ogni giorno,
+ *   non un'impostazione; la sesta voce, come nel gruppo Amministrazione);
  * - le persone con cui si lavora: Clienti, Fornitori, CRM;
  * - i documenti che impegnano l'azienda: Cruscotto dell'amministrazione (numeri dall'API), Contratti, Abbonamenti, F24,
  *   Fatture, Provvigioni degli agenti di vendita.
@@ -101,6 +105,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         Icon: StampIcon,
         count: { path: '/approvals/summary', field: 'pending', one: 'richiesta in attesa', many: 'richieste in attesa' },
       },
+      { key: 'rapporti', href: '/rapporti', label: 'Rapporti', Icon: ReportIcon },
     ],
   },
   {

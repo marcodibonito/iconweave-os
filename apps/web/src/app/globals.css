@@ -1948,6 +1948,25 @@ a.inv-month:hover { background: var(--surface-hover); }
 .approval-event-when, .approval-event-who { color: var(--text-3); font-size: var(--text-sm); margin: 0; }
 .approval-event-reason { margin: 0; color: var(--text-2); font-size: var(--text-note); }
 
+/* ——— Rapporti degli agenti ——— */
+
+.report-preflight { display: grid; gap: var(--space-3); min-width: 0; }
+.report-blockers { padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); background: var(--surface-soft); min-width: 0; }
+.report-blockers-title, .report-outcome-title, .report-note, .report-level { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: 0; }
+.report-blockers-title, .report-outcome-title { font-weight: 600; }
+.report-blockers-list { display: grid; gap: var(--space-1); margin: var(--space-2) 0 0; padding-left: 1.25rem; }
+.report-fix { overflow-wrap: anywhere; }
+.report-request { margin-top: var(--space-3); }
+.report-outcome, .report-text, .report-facts { display: grid; gap: var(--space-2); min-width: 0; }
+.report-note { color: var(--text-2); font-size: var(--text-note); }
+.report-subtitle { margin: var(--space-3) 0 0; font-size: var(--text-md); }
+.report-plain { margin: 0; overflow-wrap: anywhere; white-space: pre-line; }
+.report-findings { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.report-finding { display: grid; gap: var(--space-1); padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); background: var(--surface-soft); min-width: 0; }
+.report-finding-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.report-suggestions { display: grid; gap: var(--space-1); margin: 0; padding-left: 1.25rem; }
+.report-hash { display: grid; gap: var(--space-2); min-width: 0; }
+
 /* ——— Calendario delle scadenze (vista del mese) ——— */
 
 .calv-nav { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); margin-bottom: var(--space-3); }

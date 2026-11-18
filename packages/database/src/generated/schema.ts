@@ -1836,6 +1836,67 @@ export const modelCalls = pgTable("model_calls", {
 	check("model_calls_usage_ck", sql`((input_tokens IS NULL) = (output_tokens IS NULL)) AND ((input_tokens IS NULL) = (cache_read_tokens IS NULL)) AND ((input_tokens IS NULL) = (cache_write_tokens IS NULL))`),
 ]);
 
+export const agentReports = pgTable("agent_reports", {
+	id: uuid().defaultRandom().primaryKey().notNull(),
+	organizationId: uuid("organization_id").notNull(),
+	agentId: uuid("agent_id").notNull(),
+	taskKey: text("task_key").notNull(),
+	status: text().default('queued').notNull(),
+	requestedBy: uuid("requested_by").notNull(),
+	requestedAt: timestamp("requested_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	startedAt: timestamp("started_at", { withTimezone: true, mode: 'string' }),
+	finishedAt: timestamp("finished_at", { withTimezone: true, mode: 'string' }),
+	leaseUntil: timestamp("lease_until", { withTimezone: true, mode: 'string' }),
+	input: jsonb(),
+	inputHash: text("input_hash"),
+	output: jsonb(),
+	modelCallIds: uuid("model_call_ids").array().default([""]).notNull(),
+	outcomeCode: text("outcome_code"),
+	modelEntryId: uuid("model_entry_id"),
+	region: text(),
+	forced: boolean(),
+	estimatedCost: numeric("estimated_cost", { precision: 14, scale:  4 }),
+	currency: text(),
+}, (table) => [
+	uniqueIndex("agent_reports_active_uq").using("btree", table.organizationId.asc().nullsLast().op("text_ops"), table.taskKey.asc().nullsLast().op("uuid_ops")).where(sql`(status = ANY (ARRAY['queued'::text, 'running'::text]))`),
+	index("agent_reports_recent_idx").using("btree", table.organizationId.asc().nullsLast().op("timestamptz_ops"), table.requestedAt.desc().nullsFirst().op("timestamptz_ops")),
+	index("agent_reports_running_idx").using("btree", table.leaseUntil.asc().nullsLast().op("timestamptz_ops")).where(sql`(status = 'running'::text)`),
+	foreignKey({
+			columns: [table.organizationId, table.agentId],
+			foreignColumns: [agents.organizationId, agents.id],
+			name: "agent_reports_agent_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId, table.modelEntryId],
+			foreignColumns: [modelCatalogEntries.organizationId, modelCatalogEntries.id],
+			name: "agent_reports_model_entry_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId],
+			foreignColumns: [organizations.id],
+			name: "agent_reports_organization_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId, table.requestedBy],
+			foreignColumns: [users.organizationId, users.id],
+			name: "agent_reports_requested_by_fkey"
+		}),
+	unique("agent_reports_organization_id_id_uq").on(table.id, table.organizationId),
+	check("agent_reports_calls_ck", sql`(cardinality(model_call_ids) <= 10) AND (array_position(model_call_ids, NULL::uuid) IS NULL)`),
+	check("agent_reports_cost_ck", sql`((estimated_cost IS NULL) = (currency IS NULL)) AND (COALESCE(estimated_cost, (0)::numeric) >= (0)::numeric) AND ((currency IS NULL) OR (currency = ANY (ARRAY['USD'::text, 'EUR'::text])))`),
+	check("agent_reports_finished_ck", sql`(status = ANY (ARRAY['completed'::text, 'failed'::text, 'denied'::text])) = (finished_at IS NOT NULL)`),
+	check("agent_reports_input_ck", sql`((input IS NULL) = (input_hash IS NULL)) AND ((input IS NULL) = (started_at IS NULL)) AND ((input IS NULL) OR (jsonb_typeof(input) = 'object'::text)) AND ((input_hash IS NULL) OR (input_hash ~ '^[0-9a-f]{64}$'::text))`),
+	check("agent_reports_lease_ck", sql`(status = 'running'::text) = (lease_until IS NOT NULL)`),
+	check("agent_reports_model_ck", sql`((status <> 'completed'::text) OR ((model_entry_id IS NOT NULL) AND (region IS NOT NULL) AND (forced IS NOT NULL) AND (estimated_cost IS NOT NULL) AND (cardinality(model_call_ids) >= 1))) AND ((status <> ALL (ARRAY['queued'::text, 'running'::text])) OR ((model_entry_id IS NULL) AND (region IS NULL) AND (forced IS NULL) AND (estimated_cost IS NULL) AND (cardinality(model_call_ids) = 0)))`),
+	check("agent_reports_outcome_ck", sql`((status = ANY (ARRAY['failed'::text, 'denied'::text])) = (outcome_code IS NOT NULL)) AND ((outcome_code IS NULL) OR (outcome_code ~ '^[A-Z][A-Z0-9_]{0,59}$'::text))`),
+	check("agent_reports_output_ck", sql`((status = 'completed'::text) = (output IS NOT NULL)) AND ((output IS NULL) OR (jsonb_typeof(output) = 'object'::text))`),
+	check("agent_reports_region_ck", sql`(region IS NULL) OR (region = ANY (ARRAY['local'::text, 'eu'::text, 'us'::text]))`),
+	check("agent_reports_started_ck", sql`((status <> 'queued'::text) OR (started_at IS NULL)) AND ((status <> ALL (ARRAY['running'::text, 'completed'::text])) OR (started_at IS NOT NULL))`),
+	check("agent_reports_status_ck", sql`status = ANY (ARRAY['queued'::text, 'running'::text, 'completed'::text, 'failed'::text, 'denied'::text])`),
+	check("agent_reports_task_key_ck", sql`task_key ~ '^[a-z][a-z0-9_]{0,29}\.[a-z][a-z0-9_]{0,39}$'::text`),
+	check("agent_reports_times_ck", sql`((started_at IS NULL) OR (started_at >= requested_at)) AND ((finished_at IS NULL) OR (finished_at >= COALESCE(started_at, requested_at))) AND ((lease_until IS NULL) OR (lease_until > started_at))`),
+]);
+
 export const modelDataClassOverrides = pgTable("model_data_class_overrides", {
 	id: uuid().defaultRandom().primaryKey().notNull(),
 	organizationId: uuid("organization_id").notNull(),

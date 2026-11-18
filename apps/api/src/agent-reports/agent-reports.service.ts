@@ -1,0 +1,261 @@
+import { Inject, Injectable } from '@nestjs/common';
+import {
+  AGENT_REPORT_QUEUED_EXPIRY_SECONDS,
+  type AgentReportCreateRequest,
+  type AgentReportListItem,
+  type AgentReportListQuery,
+  type AgentReportPreflightCandidate,
+  type AgentReportPreflightResponse,
+  type AgentReportResponse,
+  entryConnectionState,
+  isAgentReportTaskKey,
+  type ListResponse,
+  type ModelCandidateRejection,
+  type ModelDataRegion,
+  type ModelDenyCodeValue,
+  type ModelPriceCurrencyValue,
+  SYSTEM_REPORT_DATA_GROUPS,
+} from '@iconweave/contracts';
+import { ALLOWED_REGIONS, decideModelCall, findModelTask, modelRegion } from '@iconweave/core';
+import {
+  AgentReportError,
+  type AgentReportRow,
+  and,
+  count,
+  desc,
+  eq,
+  gte,
+  inArray,
+  loadModelCallFacts,
+  loadModelProviderStatus,
+  type ModelCatalogEntryRow,
+  or,
+  requestAgentReport,
+  schema,
+} from '@iconweave/database';
+import type { OwnerContext } from '../auth/auth.service.js';
+import { CLOCK, type Clock } from '../auth/clock.js';
+import { DomainError, notFound } from '../common/domain-error.js';
+import { isoOrNull, isUuid } from '../common/persistence.js';
+import { DatabaseService } from '../database/database.service.js';
+import { QueueService } from '../imports/queue.service.js';
+import { formatPrice, routeConnections } from '../models/model-view.js';
+import { modelEntryOf, preflightBlockers, routeStateOf, toListItem, toReportResponse, willUseOf } from './agent-report-view.js';
+
+const { agentReports, agents, modelCatalogEntries: catalog } = schema;
+
+const REPORT_NOT_FOUND = 'Rapporto non trovato.';
+const TASK_NOT_ALLOWED = 'Per questo compito non si chiede un rapporto: oggi solo il rapporto tecnico del CTO (cto.system_report).';
+
+/**
+ * Rapporti degli agenti visti dal proprietario: richiesta (riga `queued` e lavoro pg-boss nella stessa transazione),
+ * elenco, scheda con i dati inviati esatti e il rapporto, e la verifica preventiva che dice chi lo scriverebbe e se
+ * partirebbe. L'API non chiama mai un modello: lo fa il worker, dalla porta d'ingresso dei modelli.
+ */
+@Injectable()
+export class AgentReportsService {
+  constructor(
+    @Inject(DatabaseService) private readonly database: DatabaseService,
+    @Inject(CLOCK) private readonly clock: Clock,
+    @Inject(QueueService) private readonly queue: QueueService,
+  ) {}
+
+  private get db() {
+    return this.database.db;
+  }
+
+  async request(owner: OwnerContext, body: AgentReportCreateRequest): Promise<AgentReportResponse> {
+    if (!isAgentReportTaskKey(body.taskKey)) throw new DomainError('AGENT_REPORT_TASK_NOT_ALLOWED', TASK_NOT_ALLOWED, 'taskKey');
+    const send = await this.queue.readyAgentReports();
+    let row: AgentReportRow;
+    try {
+      row = await requestAgentReport(this.db, send, {
+        organizationId: owner.organizationId,
+        userId: owner.userId,
+        taskKey: body.taskKey,
+        now: this.clock.now(),
+      });
+    } catch (error) {
+      if (error instanceof AgentReportError) {
+        if (error.code === 'AGENT_REPORT_PENDING') {
+          throw new DomainError(error.code, error.message, undefined, undefined, undefined, { reportId: error.reportId });
+        }
+        throw new DomainError(error.code, error.message, 'taskKey');
+      }
+      throw error;
+    }
+    return this.respond(row);
+  }
+
+  private async agentKeys(organizationId: string): Promise<Map<string, string>> {
+    const rows = await this.db.select({ id: agents.id, key: agents.key }).from(agents).where(eq(agents.organizationId, organizationId));
+    return new Map(rows.map((row) => [row.id, row.key]));
+  }
+
+  private async entries(organizationId: string, ids: readonly (string | null)[]): Promise<Map<string, ModelCatalogEntryRow>> {
+    const wanted = [...new Set(ids.filter((id): id is string => id !== null))];
+    if (wanted.length === 0) return new Map();
+    const rows = await this.db
+      .select()
+      .from(catalog)
+      .where(and(eq(catalog.organizationId, organizationId), inArray(catalog.id, wanted)));
+    return new Map(rows.map((row) => [row.id, row]));
+  }
+
+  private async respond(row: AgentReportRow): Promise<AgentReportResponse> {
+    const [keys, entries] = await Promise.all([this.agentKeys(row.organizationId), this.entries(row.organizationId, [row.modelEntryId])]);
+    return toReportResponse(row, keys.get(row.agentId) ?? '?', row.modelEntryId ? (entries.get(row.modelEntryId) ?? null) : null);
+  }
+
+  async list(owner: OwnerContext, query: AgentReportListQuery): Promise<ListResponse<AgentReportListItem>> {
+    const where = and(
+      eq(agentReports.organizationId, owner.organizationId),
+      query.taskKey ? eq(agentReports.taskKey, query.taskKey) : undefined,
+      query.status ? eq(agentReports.status, query.status) : undefined,
+    );
+    const [rows, [total], keys] = await Promise.all([
+      this.db
+        .select()
+        .from(agentReports)
+        .where(where)
+        .orderBy(desc(agentReports.requestedAt), desc(agentReports.id))
+        .limit(query.limit)
+        .offset(query.offset),
+      this.db.select({ n: count() }).from(agentReports).where(where),
+      this.agentKeys(owner.organizationId),
+    ]);
+    const entries = await this.entries(
+      owner.organizationId,
+      rows.map((row) => row.modelEntryId),
+    );
+    return {
+      items: rows.map((row) => toListItem(row, keys.get(row.agentId) ?? '?', row.modelEntryId ? (entries.get(row.modelEntryId) ?? null) : null)),
+      total: total?.n ?? 0,
+      limit: query.limit,
+      offset: query.offset,
+    };
+  }
+
+  async get(owner: OwnerContext, id: string): Promise<AgentReportResponse> {
+    if (!isUuid(id)) throw notFound(REPORT_NOT_FOUND);
+    const [row] = await this.db
+      .select()
+      .from(agentReports)
+      .where(and(eq(agentReports.organizationId, owner.organizationId), eq(agentReports.id, id)))
+      .limit(1);
+    if (!row) throw notFound(REPORT_NOT_FOUND);
+    return this.respond(row);
+  }
+
+  /**
+   * Prima di partire: chi lo scriverebbe e dove, se partirebbe e, se no, perché. Stesse letture e stessa decisione
+   * della porta d'ingresso (`loadModelCallFacts`, `decideModelCall`); i dati del rapporto non si leggono qui.
+   */
+  async preflight(owner: OwnerContext, taskKey: string): Promise<AgentReportPreflightResponse> {
+    const task = isAgentReportTaskKey(taskKey) ? findModelTask(taskKey) : null;
+    if (!isAgentReportTaskKey(taskKey) || !task) throw new DomainError('AGENT_REPORT_TASK_NOT_ALLOWED', TASK_NOT_ALLOWED, 'taskKey');
+    const { organizationId } = owner;
+    const now = this.clock.now();
+    const queuedLimit = new Date(now.getTime() - AGENT_REPORT_QUEUED_EXPIRY_SECONDS * 1000).toISOString();
+    const [facts, statusRows, [pendingRow]] = await Promise.all([
+      loadModelCallFacts(this.db, { organizationId, agentKey: task.agentKey, now }),
+      loadModelProviderStatus(this.db, organizationId),
+      // Rapporto in corso, come lo vedrebbe la richiesta: quelli rimasti a metà (lease o coda scaduti) non contano,
+      // perché la richiesta li chiude prima di accodare.
+      this.db
+        .select({ id: agentReports.id, status: agentReports.status, requestedAt: agentReports.requestedAt })
+        .from(agentReports)
+        .where(
+          and(
+            eq(agentReports.organizationId, organizationId),
+            eq(agentReports.taskKey, taskKey),
+            or(
+              and(eq(agentReports.status, 'running'), gte(agentReports.leaseUntil, now.toISOString())),
+              and(eq(agentReports.status, 'queued'), gte(agentReports.requestedAt, queuedLimit)),
+            ),
+          ),
+        )
+        .limit(1),
+    ]);
+    const routes = routeConnections(statusRows, isoOrNull);
+    const assignment = facts.assignment;
+    const base = {
+      agentKey: task.agentKey,
+      taskKey,
+      assignment,
+      entries: facts.entries,
+      overrides: facts.overrides,
+      now,
+    };
+    const real = decideModelCall({ ...base, emergencyStopActive: facts.emergencyStopActive, agent: facts.agent });
+    // Senza arresto: che cosa resterebbe da sistemare anche dopo la ripresa, e quale voce verrebbe usata.
+    const probe = decideModelCall({ ...base, emergencyStopActive: false, agent: facts.agent });
+    const entryRows = await this.entries(organizationId, assignment ? [assignment.primaryEntryId, assignment.fallbackEntryId] : []);
+
+    const slots = assignment
+      ? [
+          { role: 'primary' as const, entryId: assignment.primaryEntryId },
+          ...(assignment.fallbackEntryId && assignment.fallbackEntryId !== assignment.primaryEntryId
+            ? [{ role: 'fallback' as const, entryId: assignment.fallbackEntryId }]
+            : []),
+        ]
+      : [];
+    const candidates: AgentReportPreflightCandidate[] = slots.map(({ role, entryId }) => {
+      const row = entryRows.get(entryId) ?? null;
+      const entry = row ? modelEntryOf(row) : null;
+      const connection = entryConnectionState(
+        { route: row?.route ?? '', endpoint: entry?.endpoint ?? null },
+        row ? routes.find((r) => r.route === row.route) : null,
+      );
+      const chosen = probe.allowed ? probe.candidates.find((c) => c.role === role) : undefined;
+      const rejected = probe.rejected.find((r) => r.role === role);
+      const region = (chosen?.region ?? rejected?.region ?? (row ? modelRegion(row.route, row.modelId, row.routeConfig) : null)) as ModelDataRegion | null;
+      return {
+        role,
+        entry:
+          row && entry
+            ? {
+                ...entry,
+                active: row.active,
+                inputPricePerMTok: formatPrice(row.inputPricePerMtok),
+                outputPricePerMTok: formatPrice(row.outputPricePerMtok),
+                priceCurrency: row.priceCurrency as ModelPriceCurrencyValue,
+                pricesAsOf: row.pricesAsOf,
+                structuredOutput: (row.capabilities as { structured_output?: unknown } | null)?.structured_output === true,
+              }
+            : null,
+        region,
+        status: chosen ? (chosen.forcedBy ? 'forced' : 'allowed') : 'denied',
+        denyCode: chosen ? null : ((rejected?.code ?? (probe.allowed ? 'MODEL_INACTIVE' : null)) as ModelCandidateRejection | null),
+        connection,
+        routeState: routeStateOf(connection),
+      };
+    });
+    // Senza decisione ammessa (per esempio agente inattivo) le voci restano «scartate» senza un codice proprio.
+    const blockers = preflightBlockers({
+      emergencyStopActive: facts.emergencyStopActive,
+      agentExists: facts.agent !== null,
+      probe,
+      candidates,
+      pending: pendingRow !== undefined,
+    });
+    return {
+      taskKey,
+      taskLabel: task.label,
+      agentKey: task.agentKey,
+      dataClass: task.dataClass,
+      allowedRegions: [...ALLOWED_REGIONS[task.dataClass]],
+      emergencyStopActive: facts.emergencyStopActive,
+      agent: { exists: facts.agent !== null, active: facts.agent?.active ?? false },
+      decision: { allowed: real.allowed, denyCode: real.allowed ? null : (real.code as ModelDenyCodeValue) },
+      candidates,
+      willUse: probe.allowed ? willUseOf(candidates) : null,
+      pending: pendingRow
+        ? { id: pendingRow.id, status: pendingRow.status as 'queued' | 'running', requestedAt: new Date(pendingRow.requestedAt).toISOString() }
+        : null,
+      dataGroups: [...SYSTEM_REPORT_DATA_GROUPS],
+      blockers,
+      canStart: blockers.length === 0,
+    };
+  }
+}
