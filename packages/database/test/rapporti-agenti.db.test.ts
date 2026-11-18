@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { AGENT_REPORT_LEASE_SECONDS, AGENT_REPORT_QUEUED_EXPIRY_SECONDS, type SystemReportOutput } from '@iconweave/contracts';
 import { payloadHash } from '@iconweave/core';
 import postgres from 'postgres';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import {
   AgentReportError,
   claimAgentReport,
@@ -68,16 +68,34 @@ async function rejection(promise: Promise<unknown>): Promise<string> {
 
 type Owner = typeof A;
 
-/** Riga `queued` inserita a mano (le prove dei vincoli non passano dalla funzione di richiesta). */
+/**
+ * Riga `queued` inserita a mano (le prove dei vincoli non passano dalla funzione di richiesta). L'istante della
+ * richiesta è esplicito e un minuto nel passato: i tempi successivi (`started_at`, `finished_at`) li scrive questo
+ * processo con `new Date()`, quindi non si confrontano mai con il `now()` del database, che ha i microsecondi e un
+ * orologio suo (nello stesso millisecondo `started_at` risultava prima di `requested_at`).
+ */
 async function queued(owner: Owner = A, fields: Record<string, unknown> = {}): Promise<string> {
   const [row] = await sql`insert into agent_reports ${sql({
     organization_id: owner.org,
     agent_id: owner.agents.cto as string,
     task_key: TASK,
     requested_by: owner.user,
+    requested_at: new Date(Date.now() - 60_000),
     ...fields,
   })} returning id`;
   return row?.id as string;
+}
+
+/**
+ * Chiude le righe ancora in coda o in corso delle due aziende, così una prova di vincoli che fallisce a metà non lascia
+ * una riga attiva che faccia fallire a cascata le successive (indice unico parziale). Non tocca le asserzioni.
+ */
+async function closeActive(): Promise<void> {
+  await sql`update agent_reports set status = 'failed', outcome_code = 'QUEUE_EXPIRED', finished_at = now() + interval '1 second'
+    where organization_id in (${A.org}, ${B.org}) and status = 'queued'`;
+  await sql`update agent_reports set status = 'failed', outcome_code = 'TIMEOUT', lease_until = null,
+      finished_at = greatest(now(), started_at) + interval '1 second'
+    where organization_id in (${A.org}, ${B.org}) and status = 'running'`;
 }
 
 const set = (id: string, fields: Record<string, unknown>) => sql`update agent_reports set ${sql(fields as never)} where id = ${id}`;
@@ -147,6 +165,8 @@ describe('schema', () => {
 });
 
 describe('nascita', () => {
+  afterEach(closeActive);
+
   it('nasce queued, senza dati né esito', async () => {
     const id = await queued();
     const [row] = await sql`select * from agent_reports where id = ${id}`;
@@ -189,6 +209,8 @@ describe('nascita', () => {
 });
 
 describe('transizioni', () => {
+  afterEach(closeActive);
+
   it('queued → completed non ammessa; queued → running solo con dati, impronta e lease', async () => {
     const id = await queued();
     expect(await rejection(set(id, { status: 'completed' }))).toMatch(/transizione queued → completed non ammessa/);
