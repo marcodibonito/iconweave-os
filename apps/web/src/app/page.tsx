@@ -3,7 +3,7 @@ import { DashboardShell } from '../components/shell';
 import { firstName } from '../lib/greeting';
 import { requireOwner } from '../lib/session';
 import { LogoutButton } from './logout-button';
-import { ApprovalsCard, CrmCard, HomeTiles, InvoiceRings, NextDeadlineCard, TasksCard, WatchCard, WeekCard } from './home-cards';
+import { ApprovalsCard, BriefingCard, CrmCard, HomeTiles, InvoiceRings, NextDeadlineCard, TasksCard, WatchCard, WeekCard } from './home-cards';
 import { ServiceUnavailable } from './service-unavailable';
 
 export const dynamic = 'force-dynamic';
@@ -24,6 +24,8 @@ export default async function HomePage() {
           </p>
         </section>
         <HomeTiles />
+
+        <BriefingCard className="home-briefing" />
 
         <WatchCard className="home-watch" />
         <CrmCard className="home-crm" />

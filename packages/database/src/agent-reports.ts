@@ -1,10 +1,10 @@
 import {
   AGENT_REPORT_LEASE_SECONDS,
   AGENT_REPORT_QUEUED_EXPIRY_SECONDS,
+  type AgentReportOutput,
   type AgentReportRequestErrorCode,
   type AgentReportTaskKey,
   isAgentReportTaskKey,
-  type SystemReportOutput,
 } from '@iconweave/contracts';
 import { type DataRegion, findModelTask, type JsonObject, payloadHash } from '@iconweave/core';
 import { and, eq, inArray, lt, sql } from 'drizzle-orm';
@@ -180,7 +180,7 @@ export async function claimAgentReport(db: Database, claim: ClaimAgentReportInpu
 export type AgentReportOutcome =
   | {
       status: 'completed';
-      output: SystemReportOutput;
+      output: AgentReportOutput;
       modelCallIds: string[];
       modelEntryId: string;
       region: DataRegion;

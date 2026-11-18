@@ -59,16 +59,16 @@ export interface ModelTaskDefinition {
 export const MODEL_TASK_KEY_PATTERN = /^[a-z][a-z0-9_]{0,29}\.[a-z][a-z0-9_]{0,39}$/;
 
 /**
- * Registro dei compiti che possono usare un modello. Oggi solo `cto.system_report` è usato dal codice applicativo (il
- * rapporto tecnico del CTO, chiesto a mano dal proprietario); gli altri sono i compiti dei prossimi passi, con la loro
- * classe dei dati. Un agente senza compiti (per esempio `notifier`) non può avere un modello.
+ * Registro dei compiti che possono usare un modello. Oggi il codice applicativo usa `cto.system_report` (il rapporto
+ * tecnico del CTO) e `ceo.briefing` (il briefing del mattino del CEO), entrambi chiesti a mano dal proprietario; gli
+ * altri sono i compiti dei prossimi passi, con la loro classe dei dati. Un agente senza compiti (per esempio `notifier`) non può avere un modello.
  */
 export const MODEL_TASKS = {
   'ceo.briefing': {
     agentKey: 'ceo',
-    label: 'Riepilogo del mattino e della sera',
+    label: 'Briefing del mattino',
     dataClass: 'confidential',
-    needs: { structuredOutput: false },
+    needs: { structuredOutput: true },
   },
   'cfo.commentary': {
     agentKey: 'cfo',

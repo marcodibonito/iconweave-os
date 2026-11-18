@@ -756,8 +756,26 @@ campo per campo e JSON esatto, impronta copiabile, modello, regione, costo stima
 o non riusciti in parole; aggiornamento automatico mentre è in corso); riga in «Da guardare» della Home per i rapporti
 «attenzione» o «critico» degli ultimi 7 giorni; demo in `/anteprima-stile`. Etichette in `lib/agent-report-labels.ts`,
 componenti in `components/agent-reports.tsx`.
-Prove: 2307 senza database (core 297, governor 88, contratti 142, integrations 275, API 125, worker 79, interfaccia 1301),
-1045 su PostgreSQL reale (database 339, integrations 130, API 425, worker 151). Tutto il resto indicato qui
+Briefing del mattino del CEO (18/11/2026, nessun briefing vero ancora chiesto; oggi il CEO non ha un modello assegnato):
+compito `ceo.briefing` (agente `ceo`, dati `confidential`, quindi solo modelli `local` o `eu` salvo forzatura, risposta
+strutturata richiesta), stessa tabella, coda e regole del rapporto del CTO, nessuna migrazione. Registro dei compiti di
+rapporto in `packages/contracts/src/agent-report-tasks.ts` (schema dei dati, schema della risposta, gruppi di dati) e nel
+worker `apps/worker/src/agent-reports/tasks.ts` (lettura, controllo, istruzioni); `AGENT_REPORT_TASK_KEYS =
+['cto.system_report', 'ceo.briefing']`. Dati: `readBriefingFacts` (`packages/database/src/briefing-facts.ts`, una
+transazione `repeatable read, read only` che riusa dentro di sé le letture del cruscotto e del riepilogo delle
+provvigioni), forma chiusa `briefingFactsSchema` (`packages/contracts/src/briefing-report.ts`): scadenze scadute, di oggi
+e dei prossimi 7 giorni per tipo, crediti e debiti, cassa attesa, segnali del cruscotto, lead e trattative, candidati
+della posta, bozze F24, provvigioni, consensi, azioni incerte, email in uscita, ultime esecuzioni dei collegamenti; solo
+conteggi, codici chiusi (sconosciuti ⇒ `OTHER`), date, ore e somme esatte in euro (le altre valute solo contate), mai
+nomi, email, oggetti, numeri di documento, partite IVA, note o testi liberi. Istruzioni fisse `BRIEFING_INSTRUCTIONS`
+(autonomia A: osserva e suggerisce, non decide; solo i numeri ricevuti); risposta `briefingReportSchema` (sintesi,
+stato, priorità ≤5, punti da guardare ≤8, suggerimenti ≤6). Interfaccia: `/rapporti` con una scheda per compito (prima
+il briefing), ognuna con conferma e Server Action proprie, elenco con filtro `?compito=`; `/rapporti/{id}` secondo il
+compito; il blocco per regione spiega dove si possono trattare i dati e la forzatura (`/impostazioni/modelli/ceo`); in
+Home la scheda «Briefing di oggi» con la sintesi dell'ultimo briefing completato oggi (Europe/Rome), come testo semplice
+con l'avvertenza, altrimenti il rimando a chiederlo. Il testo del modello non va mai in Telegram né nelle notifiche.
+Prove: 2328 senza database (core 297, governor 88, contratti 149, integrations 275, API 126, worker 83, interfaccia 1310),
+1058 su PostgreSQL reale (database 348, integrations 130, API 429, worker 151). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

@@ -119,7 +119,7 @@ describe('compiti', () => {
     expect(
       Object.entries(MODEL_TASKS).map(([key, t]) => [key, t.agentKey, t.dataClass, t.needs.structuredOutput]),
     ).toEqual([
-      ['ceo.briefing', 'ceo', 'confidential', false],
+      ['ceo.briefing', 'ceo', 'confidential', true],
       ['cfo.commentary', 'cfo', 'confidential', false],
       ['cmo.mail_triage', 'cmo', 'personal', true],
       ['cmo.drafting', 'cmo', 'personal', false],

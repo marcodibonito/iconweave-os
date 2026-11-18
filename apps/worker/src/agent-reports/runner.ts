@@ -1,10 +1,4 @@
-import {
-  type AgentReportJob,
-  type SystemReportFacts,
-  systemReportFactsSchema,
-  type SystemReportOutput,
-  systemReportOutputSchema,
-} from '@iconweave/contracts';
+import { AGENT_REPORT_TASKS, type AgentReportJob, type AgentReportOutput, type AgentReportTaskSpec } from '@iconweave/contracts';
 import { findModelTask, type JsonObject } from '@iconweave/core';
 import {
   type AgentReportOutcome,
@@ -16,20 +10,19 @@ import {
   failQueuedAgentReport,
   finishAgentReport,
   loadAgentReport,
-  readSystemReportFacts,
 } from '@iconweave/database';
 import type { ModelGateway, ModelRunResult } from '@iconweave/integrations';
 import type { QueueLogger } from '../fic/queue.js';
-import { buildSystemReportRequest } from './system-report.js';
+import { WORKER_REPORT_TASKS } from './tasks.js';
 
-// Esecuzione di un rapporto degli agenti (lavoro `agent-report` `{organizationId, reportId}`), oggi solo il rapporto
-// tecnico del CTO. Il lavoro è consegnato almeno una volta: è idempotente perché tutto passa da compare-and-set sullo
+// Esecuzione di un rapporto degli agenti (lavoro `agent-report` `{organizationId, reportId}`): rapporto tecnico del CTO
+// o briefing del mattino del CEO, con dati, schemi e istruzioni scelti dal registro dei compiti (`tasks.ts`). Il lavoro è consegnato almeno una volta: è idempotente perché tutto passa da compare-and-set sullo
 // stato del rapporto.
 // 1. chiude i rapporti dell'azienda rimasti a metà (lease scaduto ⇒ `failed LEASE_EXPIRED`, mai una nuova chiamata);
 // 2. se il rapporto non è `queued` (già preso da un'altra consegna, finito, di un'altra azienda) non fa nulla;
-// 3. legge i dati (`readSystemReportFacts`, transazione di sola lettura) e li ricontrolla con lo schema chiuso;
+// 3. legge i dati del compito (transazione di sola lettura) e li ricontrolla con lo schema chiuso del compito;
 // 4. presa in carico: `queued → running` con dati, impronta e lease nella stessa transazione, poi chiusa;
-// 5. chiama `ModelGateway.run` (agente `cto`) SENZA transazioni aperte; nessun nuovo tentativo dopo;
+// 5. chiama `ModelGateway.run` (agente del compito) SENZA transazioni aperte; nessun nuovo tentativo dopo;
 // 6. ricontrolla la risposta con lo schema e salva l'esito con un compare-and-set su `running`.
 // I log portano solo identificativi, stati e codici: mai i dati né il rapporto.
 
@@ -76,10 +69,11 @@ export class AgentReportRunner {
     const task = taskKey ? findModelTask(taskKey) : null;
     if (!taskKey || !task) return this.failQueued(report, 'TASK_UNKNOWN');
 
+    const spec = WORKER_REPORT_TASKS[taskKey];
     // Dati in ingresso: forma chiusa, ricontrollata qui prima di partire (ai limiti la forma si ricontrolla).
-    let facts: SystemReportFacts;
+    let facts: Record<string, unknown>;
     try {
-      facts = systemReportFactsSchema.parse(await readSystemReportFacts(this.db, { organizationId, now: this.clock.now() }));
+      facts = spec.checkFacts(await spec.readFacts(this.db, { organizationId, now: this.clock.now() }));
     } catch (error) {
       // Un dato fuori forma: nulla parte verso il modello. Il database spento invece si rilancia (il lease non c'è
       // ancora: il rapporto resta in coda e scade da sé).
@@ -105,9 +99,9 @@ export class AgentReportRunner {
         organizationId,
         agentKey: task.agentKey,
         taskKey,
-        request: buildSystemReportRequest(facts),
+        request: spec.buildRequest(facts),
       });
-      outcome = outcomeOf(result);
+      outcome = outcomeOf(result, AGENT_REPORT_TASKS[taskKey].outputSchema);
     } catch {
       // La porta d'ingresso non dovrebbe lanciare (errori del fornitore già tradotti); se succede (database), esito
       // generico e nessun nuovo tentativo.
@@ -137,14 +131,17 @@ export class AgentReportRunner {
   }
 }
 
-/** Esito della porta d'ingresso ⇒ esito del rapporto. La risposta si ricontrolla con lo schema qui, all'arrivo. */
-export function outcomeOf(result: ModelRunResult<SystemReportOutput>): AgentReportOutcome {
+/**
+ * Esito della porta d'ingresso ⇒ esito del rapporto. La risposta si ricontrolla qui, all'arrivo, con lo schema del
+ * compito: fuori forma ⇒ `OUTPUT_INVALID`, nessun nuovo tentativo.
+ */
+export function outcomeOf(result: ModelRunResult<AgentReportOutput>, outputSchema: AgentReportTaskSpec['outputSchema']): AgentReportOutcome {
   const modelCallIds = [...result.callIds];
   if (result.status === 'denied') return { status: 'denied', outcomeCode: result.code, modelCallIds };
   const target = { modelEntryId: result.candidate.entryId, region: result.candidate.region, forced: result.forced };
   if (result.status === 'refused') return { status: 'failed', outcomeCode: 'MODEL_REFUSED', modelCallIds, ...target };
   if (result.status === 'failed') return { status: 'failed', outcomeCode: result.code, modelCallIds, ...target };
-  const checked = systemReportOutputSchema.safeParse(result.parsed);
+  const checked = outputSchema.safeParse(result.parsed);
   if (!checked.success) return { status: 'failed', outcomeCode: 'OUTPUT_INVALID', modelCallIds, ...target };
   return {
     status: 'completed',

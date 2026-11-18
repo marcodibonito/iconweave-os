@@ -33,23 +33,23 @@ describe('richiesta al modello', () => {
 describe('esito della porta d’ingresso ⇒ esito del rapporto', () => {
   it('negato, rifiutato, fallito, completato e completato fuori schema', () => {
     const base = { callIds: ['c1'], forced: false, candidate };
-    expect(outcomeOf({ status: 'denied', code: 'EMERGENCY_STOP', callIds: ['c1'] } as unknown as ModelRunResult<SystemReportOutput>)).toEqual({
+    expect(outcomeOf({ status: 'denied', code: 'EMERGENCY_STOP', callIds: ['c1'] } as unknown as ModelRunResult<SystemReportOutput>, systemReportOutputSchema)).toEqual({
       status: 'denied',
       outcomeCode: 'EMERGENCY_STOP',
       modelCallIds: ['c1'],
     });
-    expect(outcomeOf({ ...base, status: 'refused' } as unknown as ModelRunResult<SystemReportOutput>)).toMatchObject({
+    expect(outcomeOf({ ...base, status: 'refused' } as unknown as ModelRunResult<SystemReportOutput>, systemReportOutputSchema)).toMatchObject({
       status: 'failed',
       outcomeCode: 'MODEL_REFUSED',
       modelEntryId: candidate.entryId,
       region: 'eu',
     });
-    expect(outcomeOf({ ...base, status: 'failed', code: 'TIMEOUT' } as unknown as ModelRunResult<SystemReportOutput>)).toMatchObject({
+    expect(outcomeOf({ ...base, status: 'failed', code: 'TIMEOUT' } as unknown as ModelRunResult<SystemReportOutput>, systemReportOutputSchema)).toMatchObject({
       status: 'failed',
       outcomeCode: 'TIMEOUT',
     });
     const completed = { ...base, status: 'completed', parsed: REPORT, estimatedCost: '0.0100', currency: 'USD' };
-    expect(outcomeOf(completed as unknown as ModelRunResult<SystemReportOutput>)).toEqual({
+    expect(outcomeOf(completed as unknown as ModelRunResult<SystemReportOutput>, systemReportOutputSchema)).toEqual({
       status: 'completed',
       output: REPORT,
       modelCallIds: ['c1'],
@@ -61,7 +61,7 @@ describe('esito della porta d’ingresso ⇒ esito del rapporto', () => {
     });
     // Ricontrollo all'arrivo: una risposta che non passa lo schema non diventa mai un rapporto.
     for (const parsed of [null, { ...REPORT, status: 'perfetto' }, { ...REPORT, summary: '<script>x</script>' }]) {
-      expect(outcomeOf({ ...completed, parsed } as unknown as ModelRunResult<SystemReportOutput>)).toMatchObject({
+      expect(outcomeOf({ ...completed, parsed } as unknown as ModelRunResult<SystemReportOutput>, systemReportOutputSchema)).toMatchObject({
         status: 'failed',
         outcomeCode: 'OUTPUT_INVALID',
       });

@@ -66,9 +66,24 @@ describe('ragioni per cui non partirebbe', () => {
 describe('rapporto salvato', () => {
   it('ricontrollato con lo schema: fuori forma (anche con HTML) ⇒ null', () => {
     const good = { summary: 'Tutto bene.', status: 'ok', findings: [], suggestions: [] };
-    expect(storedOutput(good)).toEqual(good);
-    expect(storedOutput({ ...good, summary: '<b>Tutto</b> bene.' })).toBeNull();
-    expect(storedOutput({ ...good, extra: 1 })).toBeNull();
-    expect(storedOutput(null)).toBeNull();
+    expect(storedOutput('cto.system_report', good)).toEqual(good);
+    expect(storedOutput('cto.system_report', { ...good, summary: '<b>Tutto</b> bene.' })).toBeNull();
+    expect(storedOutput('cto.system_report', { ...good, extra: 1 })).toBeNull();
+    expect(storedOutput('cto.system_report', null)).toBeNull();
+  });
+
+  it('ogni rapporto con lo schema del suo compito: un briefing non vale come rapporto tecnico e viceversa', () => {
+    const technical = { summary: 'Tutto bene.', status: 'ok', findings: [], suggestions: [] };
+    const briefing = {
+      summary: 'Giornata tranquilla.',
+      status: 'attention',
+      priorities: [{ area: 'deadlines', text: 'Due scadenze oggi.' }],
+      watchItems: [{ severity: 'warning', area: 'receivables', text: 'Crediti scaduti.' }],
+      suggestions: [],
+    };
+    expect(storedOutput('ceo.briefing', briefing)).toEqual(briefing);
+    expect(storedOutput('ceo.briefing', technical)).toBeNull();
+    expect(storedOutput('cto.system_report', briefing)).toBeNull();
+    expect(storedOutput('cto.coding', technical)).toBeNull();
   });
 });

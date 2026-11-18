@@ -20,10 +20,13 @@ import {
   type ModelRouteValue,
 } from './models.js';
 import { NOTIFICATION_MESSAGE_STATUSES } from './notifications.js';
+import type { BriefingDataGroup, BriefingReportOutput } from './briefing-report.js';
 
-// Rapporti degli agenti (migrazione 0023): oggi solo il rapporto tecnico del CTO (`cto.system_report`), chiesto a mano
-// dal proprietario. Il CTO riceve un riassunto dello stato del sistema fatto SOLO di numeri, booleani, date e codici di
-// insiemi chiusi, e scrive un rapporto da leggere: nessun LLM decide nulla (regola 1).
+// Rapporti degli agenti (migrazione 0023), chiesti a mano dal proprietario: il rapporto tecnico del CTO
+// (`cto.system_report`) e il briefing del mattino del CEO (`ceo.briefing`, schemi in `briefing-report.ts`). L'agente
+// riceve un riassunto fatto SOLO di numeri, booleani, date, somme esatte e codici di insiemi chiusi, e scrive un
+// rapporto da leggere: nessun LLM decide nulla (regola 1). Il registro dei compiti (dati, risposta, gruppi) è in
+// `agent-report-tasks.ts`.
 //
 // Perché gli schemi stanno qui (e non in `@iconweave/core`): sono schemi Zod, condivisi da database (che li usa per
 // ricontrollare ciò che legge), worker (che li ricontrolla prima di mandare i dati al modello e all'arrivo della
@@ -35,7 +38,7 @@ import { NOTIFICATION_MESSAGE_STATUSES } from './notifications.js';
 // ---------------------------------------------------------------------------------------------------------------
 
 /** Compiti per cui oggi si può chiedere un rapporto (sottoinsieme di `MODEL_TASKS`). */
-export const AGENT_REPORT_TASK_KEYS = ['cto.system_report'] as const;
+export const AGENT_REPORT_TASK_KEYS = ['cto.system_report', 'ceo.briefing'] as const;
 export type AgentReportTaskKey = (typeof AGENT_REPORT_TASK_KEYS)[number];
 
 export function isAgentReportTaskKey(value: unknown): value is AgentReportTaskKey {
@@ -391,7 +394,7 @@ const CONTROL = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/;
  * `maxLength` nello schema JSON: alcune strade non accettano `maxLength` nelle risposte strutturate; il limite è
  * scritto nella descrizione per il modello e ricontrollato qui all'arrivo.
  */
-const plainText = (max: number, description: string) =>
+export const reportPlainText = (max: number, description: string) =>
   z
     .string()
     .describe(`${description} Testo semplice, senza HTML né Markdown, al massimo ${max} caratteri.`)
@@ -400,26 +403,26 @@ const plainText = (max: number, description: string) =>
     .refine((value) => !HTML_TAG.test(value), 'Niente HTML: testo semplice')
     .refine((value) => !CONTROL.test(value), 'Caratteri di controllo non ammessi');
 
-const limitedArray = <T extends z.ZodType>(item: T, max: number, description: string) =>
+export const reportLimitedArray = <T extends z.ZodType>(item: T, max: number, description: string) =>
   z
     .array(item)
     .describe(`${description} Al massimo ${max} voci.`)
     .refine((items) => items.length <= max, `Al massimo ${max} voci`);
 
 export const systemReportOutputSchema = z.strictObject({
-  summary: plainText(SYSTEM_REPORT_LIMITS.summary, 'Sintesi dello stato del sistema in italiano.'),
+  summary: reportPlainText(SYSTEM_REPORT_LIMITS.summary, 'Sintesi dello stato del sistema in italiano.'),
   status: z.enum(SYSTEM_REPORT_LEVELS).describe('ok: niente da guardare; attention: qualcosa da guardare; critical: problema serio.'),
-  findings: limitedArray(
+  findings: reportLimitedArray(
     z.strictObject({
       severity: z.enum(SYSTEM_REPORT_SEVERITIES),
       area: z.enum(SYSTEM_REPORT_AREAS),
-      text: plainText(SYSTEM_REPORT_LIMITS.findingText, 'Che cosa si osserva nei dati, in italiano.'),
+      text: reportPlainText(SYSTEM_REPORT_LIMITS.findingText, 'Che cosa si osserva nei dati, in italiano.'),
     }),
     SYSTEM_REPORT_LIMITS.findings,
     'Problemi e cose da guardare.',
   ),
-  suggestions: limitedArray(
-    plainText(SYSTEM_REPORT_LIMITS.suggestion, 'Una cosa che il proprietario può controllare o fare, in italiano.'),
+  suggestions: reportLimitedArray(
+    reportPlainText(SYSTEM_REPORT_LIMITS.suggestion, 'Una cosa che il proprietario può controllare o fare, in italiano.'),
     SYSTEM_REPORT_LIMITS.suggestions,
     'Suggerimenti per il proprietario.',
   ),
@@ -438,6 +441,11 @@ export type SystemReportLevel = (typeof SYSTEM_REPORT_LEVELS)[number];
 export type SystemReportSeverity = (typeof SYSTEM_REPORT_SEVERITIES)[number];
 export type SystemReportArea = (typeof SYSTEM_REPORT_AREAS)[number];
 
+/** Risposta di un rapporto: quella del rapporto tecnico o quella del briefing, secondo il compito. */
+export type AgentReportOutput = SystemReportOutput | BriefingReportOutput;
+/** Gruppi di dati inviati, di qualunque compito. */
+export type AgentReportDataGroup = SystemReportDataGroup | BriefingDataGroup;
+
 /**
  * Chiave del compito nella richiesta: qualunque chiave ben formata. Un compito che non produce rapporti non è un errore
  * di forma (400) ma una richiesta non ammessa: 422 `AGENT_REPORT_TASK_NOT_ALLOWED` con `field: 'taskKey'`.
@@ -445,7 +453,7 @@ export type SystemReportArea = (typeof SYSTEM_REPORT_AREAS)[number];
 const reportTaskKeySchema = z
   .string('Compito non valido')
   .trim()
-  .regex(/^[a-z][a-z0-9_]{0,29}\.[a-z][a-z0-9_]{0,39}$/, 'Compito non valido: per esempio cto.system_report');
+  .regex(/^[a-z][a-z0-9_]{0,29}\.[a-z][a-z0-9_]{0,39}$/, 'Compito non valido: per esempio ceo.briefing o cto.system_report');
 
 export const agentReportCreateSchema = z.strictObject({ taskKey: reportTaskKeySchema });
 export type AgentReportCreateRequest = z.output<typeof agentReportCreateSchema>;
@@ -453,7 +461,7 @@ export type AgentReportCreateRequest = z.output<typeof agentReportCreateSchema>;
 export const agentReportListQuerySchema = z.strictObject({
   limit: listQueryShape.limit,
   offset: listQueryShape.offset,
-  taskKey: z.enum(AGENT_REPORT_TASK_KEYS, 'Compito non valido: cto.system_report').optional(),
+  taskKey: z.enum(AGENT_REPORT_TASK_KEYS, 'Compito non valido: cto.system_report o ceo.briefing').optional(),
   status: z.enum(AGENT_REPORT_STATUSES, 'Stato non valido: queued, running, completed, failed o denied').optional(),
 });
 export type AgentReportListQuery = z.output<typeof agentReportListQuerySchema>;
@@ -482,7 +490,7 @@ export interface AgentReportListItem {
   outcomeCode: string | null;
   /** Stato scritto nel rapporto (solo `completed`): ok, attention, critical. */
   reportStatus: SystemReportLevel | null;
-  /** Osservazioni nel rapporto, per gravità (solo `completed`). */
+  /** Osservazioni nel rapporto (punti da guardare nel briefing), per gravità (solo `completed`). */
   findings: { critical: number; warning: number; info: number } | null;
   /** Voce del modello che ha risposto (o l'ultima provata); null se nessuna chiamata è partita. */
   model: AgentReportModelEntry | null;
@@ -507,8 +515,8 @@ export interface AgentReportResponse extends AgentReportListItem {
   input: Record<string, unknown> | null;
   /** SHA-256 del JSON canonico di `input`. */
   inputHash: string | null;
-  /** Rapporto validato (solo `completed`). */
-  output: SystemReportOutput | null;
+  /** Rapporto validato con lo schema del suo compito (solo `completed`). */
+  output: AgentReportOutput | null;
 }
 
 /**
@@ -572,8 +580,8 @@ export interface AgentReportPreflightResponse {
   willUse: ModelRole | null;
   /** Rapporto dello stesso compito già in coda o in corso. */
   pending: { id: string; status: 'queued' | 'running'; requestedAt: string } | null;
-  /** Gruppi di dati che verranno inviati (le chiavi dello schema; i dati non si leggono qui). */
-  dataGroups: SystemReportDataGroup[];
+  /** Gruppi di dati che verranno inviati (le chiavi dello schema del compito; i dati non si leggono qui). */
+  dataGroups: AgentReportDataGroup[];
   /** Vuoto ⇒ il rapporto partirebbe. In ordine: arresto, agente e modello, strada, rapporto in corso. */
   blockers: AgentReportBlocker[];
   canStart: boolean;

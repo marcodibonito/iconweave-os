@@ -1,7 +1,8 @@
-// Rapporti degli agenti visti dall'interfaccia (oggi il rapporto tecnico del CTO): stati, esiti, ragioni per cui non
-// partirebbe, aree e gravità del rapporto, gruppi e campi dei dati inviati al modello, in parole. Qui non si decide
-// nulla: chi scriverebbe il rapporto, se partirebbe e perché no lo dice l'API (`/agent-reports/preflight`), con la stessa
-// decisione della porta d'ingresso dei modelli. Logica pura, provata in agent-report-labels.test.ts.
+// Rapporti degli agenti visti dall'interfaccia (il briefing del mattino del CEO e il rapporto tecnico del CTO): compiti,
+// stati, esiti, ragioni per cui non partirebbe, aree e gravità del rapporto, gruppi e campi dei dati inviati al modello,
+// in parole. Qui non si decide nulla: chi scriverebbe il rapporto, se partirebbe e perché no lo dice l'API
+// (`/agent-reports/preflight`), con la stessa decisione della porta d'ingresso dei modelli. Logica pura, provata in
+// agent-report-labels.test.ts.
 import type {
   AgentReportBlocker,
   AgentReportListItem,
@@ -10,29 +11,42 @@ import type {
   AgentReportPreflightResponse,
   AgentReportRouteState,
   AgentReportStatus,
+  AgentReportTaskKey,
+  BriefingArea,
+  BriefingDataGroup,
+  FinanceMeasure,
+  ModelDataRegion,
   ModelRouteValue,
   SystemReportArea,
   SystemReportDataGroup,
   SystemReportLevel,
   SystemReportSeverity,
 } from '@iconweave/contracts';
+import { DEADLINE_KIND } from './accounting-labels';
+import { zonedParts } from './calendar';
 import type { Label } from './crm-labels';
+import { formatEuro, measureText, REASON_SHORT, SIGNAL_TITLE } from './finance-labels';
 import { countLabel, formatDate, formatDateTime } from './format';
-import { CHATGPT_REAUTHORIZE_COMMAND, REGION_TEXT, regionPlace, ROLE_TEXT, ROUTE_TEXT } from './model-labels';
+import { agentText, CHATGPT_REAUTHORIZE_COMMAND, dataClassText, REGION_TEXT, regionPlace, ROLE_TEXT, ROUTE_TEXT } from './model-labels';
 
-/** Il solo compito con un rapporto, oggi. */
 export const SYSTEM_REPORT_TASK = 'cto.system_report';
+export const BRIEFING_TASK = 'ceo.briefing';
 export const REPORTS_HREF = '/rapporti';
 export const reportHref = (id: string): string => `${REPORTS_HREF}/${encodeURIComponent(id)}`;
 export const modelCallHref = (id: string): string => `/impostazioni/modelli/chiamate/${encodeURIComponent(id)}`;
 export const catalogEntryHref = (id: string): string => `/impostazioni/modelli/catalogo/${encodeURIComponent(id)}`;
 export const CTO_MODEL_HREF = '/impostazioni/modelli/cto';
+export const CEO_MODEL_HREF = '/impostazioni/modelli/ceo';
 
 /** Nota fissa sopra ogni rapporto. */
 export const MODEL_TEXT_NOTE = 'È un testo scritto da un modello: verificalo; il sistema non lo usa per decidere nulla.';
 
-/** Che cosa parte verso il modello, sempre detto con le stesse parole. */
+/** Che cosa parte verso il modello con il rapporto tecnico, sempre detto con le stesse parole. */
 export const DATA_SCOPE_NOTE = 'solo conteggi, stati e codici: nessun nome, email, importo o testo';
+
+/** Che cosa parte verso il modello con il briefing del mattino. */
+export const BRIEFING_DATA_SCOPE_NOTE =
+  'solo conteggi, stati, codici, date, ore e somme in euro: nessun nome, email, oggetto, numero di documento, partita IVA, nota o testo';
 
 // ——— Stati ———
 
@@ -104,153 +118,195 @@ export interface OutcomeExplanation {
 }
 
 const RETRY: ReportFix = { text: 'Riprova più tardi chiedendo un nuovo rapporto: il sistema non riprova da solo.' };
-const MODELS_FIX: ReportFix = { text: 'Controlla il modello del CTO.', href: CTO_MODEL_HREF, linkLabel: 'Modello del CTO' };
 const CATALOG_FIX: ReportFix = { text: 'Controlla la voce nel catalogo dei modelli.', href: '/impostazioni/modelli/catalogo', linkLabel: 'Catalogo dei modelli' };
 const CONNECTIONS_FIX: ReportFix = { text: 'Guarda i collegamenti dei modelli e i passi per configurare la strada nel worker.', href: '/impostazioni/modelli', linkLabel: 'Modelli degli agenti' };
 
-/** Ogni codice d'esito di un rapporto negato o non riuscito, in parole, con che cosa fare. */
-export const OUTCOME_TEXT: Readonly<Record<AgentReportOutcomeCode, OutcomeExplanation>> = {
-  EMERGENCY_STOP: {
-    title: 'Arresto di emergenza attivo',
-    text: 'L’arresto di emergenza era attivo: nessuna chiamata è partita.',
-    fix: { text: 'Quando l’arresto è tolto, chiedi un nuovo rapporto.', href: '/impostazioni', linkLabel: 'Arresto di emergenza' },
-  },
-  AGENT_INACTIVE: {
-    title: 'Agente disattivato',
-    text: 'Il CTO è disattivato (o non registrato in questa azienda): nessuna chiamata è partita.',
-    fix: { text: 'Controlla l’agente nelle Impostazioni.', href: '/impostazioni/agenti', linkLabel: 'Agenti e permessi' },
-  },
-  TASK_UNKNOWN: {
-    title: 'Compito non registrato',
-    text: 'Il compito del rapporto non è registrato nel codice: è un difetto del programma, non dei dati.',
-    fix: { text: 'Segnalalo: nessuna impostazione lo risolve.' },
-  },
-  TASK_NOT_OF_AGENT: {
-    title: 'Compito di un altro agente',
-    text: 'Il compito non appartiene all’agente che doveva scriverlo: è un difetto del programma.',
-    fix: { text: 'Segnalalo: nessuna impostazione lo risolve.' },
-  },
-  MODEL_NOT_ASSIGNED: { title: 'Nessun modello assegnato', text: 'Il CTO non ha un modello: nessuna chiamata è partita.', fix: { ...MODELS_FIX, text: 'Assegna un modello al CTO.' } },
-  MODEL_INACTIVE: { title: 'Voce disattivata', text: 'La voce del catalogo assegnata al CTO è disattivata.', fix: { ...MODELS_FIX, text: 'Riattiva la voce o assegna un altro modello al CTO.' } },
-  MODEL_REGION_UNKNOWN: { title: 'Regione non calcolabile', text: 'Il sistema non sa calcolare dove la voce tratta i dati, quindi non la usa.', fix: CATALOG_FIX },
-  MODEL_CAPABILITY_MISSING: {
-    title: 'Mancano le risposte strutturate',
-    text: 'Il rapporto chiede risposte strutturate (JSON controllato) e la voce assegnata non le ha.',
-    fix: { ...CATALOG_FIX, text: 'Indica la capacità nella voce, se il modello la offre, o assegna un altro modello.' },
-  },
-  MODEL_DATA_CLASS_DENIED: {
-    title: 'Regione non ammessa',
-    text: 'La classe dei dati del rapporto non ammette la regione della voce assegnata.',
-    fix: { ...MODELS_FIX, text: 'Assegna al CTO un modello che tratta i dati in una regione ammessa.' },
-  },
-  PROVIDER_NOT_CONFIGURED: {
-    title: 'Strada non configurata',
-    text: 'Il worker non ha le credenziali della strada della voce (o del suo endpoint): nessuna richiesta è partita.',
-    fix: CONNECTIONS_FIX,
-  },
-  RATE_LIMITED: {
-    title: 'Troppe richieste',
-    text: 'Il fornitore ha rifiutato la richiesta per troppe richieste o per l’uso esaurito; anche la riserva, se c’era, non è riuscita.',
-    fix: RETRY,
-  },
-  OVERLOADED: { title: 'Fornitore sovraccarico', text: 'Il fornitore era sovraccarico e non ha risposto.', fix: RETRY },
-  TIMEOUT: { title: 'Tempo scaduto', text: 'Il modello non ha risposto entro il tempo massimo.', fix: RETRY },
-  CONTEXT_TOO_LONG: {
-    title: 'Dati troppo lunghi',
-    text: 'I dati superano il contesto che la voce accetta.',
-    fix: { ...MODELS_FIX, text: 'Assegna al CTO un modello con un contesto più ampio.' },
-  },
-  AUTH: {
-    title: 'Credenziali rifiutate',
-    text: 'Il fornitore ha rifiutato le credenziali del worker.',
-    fix: { ...CONNECTIONS_FIX, text: 'Controlla le credenziali della strada nel .env del worker (mai qui) e riavvialo.' },
-  },
-  INVALID_REQUEST: {
-    title: 'Richiesta rifiutata',
-    text: 'Il fornitore ha rifiutato la richiesta (per esempio un identificativo del modello che non riconosce).',
-    fix: { ...CATALOG_FIX, text: 'Controlla l’identificativo del modello nella voce del catalogo.' },
-  },
-  NETWORK: { title: 'Rete non raggiungibile', text: 'Il worker non è riuscito a raggiungere il fornitore.', fix: RETRY },
-  OUTPUT_INVALID: {
-    title: 'Risposta non valida',
-    text: 'Il modello ha risposto in una forma non valida: nulla è stato salvato del suo testo.',
-    fix: { text: 'Chiedi un nuovo rapporto; se si ripete, prova un altro modello.', href: CTO_MODEL_HREF, linkLabel: 'Modello del CTO' },
-  },
-  UNKNOWN: { title: 'Errore inatteso', text: 'Errore inatteso durante la chiamata al modello.', fix: { text: 'Controlla i log del worker, poi chiedi un nuovo rapporto.' } },
-  MODEL_REFUSED: {
-    title: 'Il modello ha rifiutato',
-    text: 'Il modello ha rifiutato di rispondere: nulla è stato salvato.',
-    fix: { text: 'Chiedi un nuovo rapporto; se si ripete, prova un altro modello.', href: CTO_MODEL_HREF, linkLabel: 'Modello del CTO' },
-  },
-  LEASE_EXPIRED: {
-    title: 'Interrotto a metà',
-    text: 'Il lavoro si è interrotto a metà (worker fermato o chiamata troppo lunga). Il sistema non riprova da solo: un secondo tentativo sarebbe una seconda chiamata.',
-    fix: { text: 'Controlla che il worker sia avviato, poi chiedi un nuovo rapporto. La chiamata partita resta nel registro.' },
-  },
-  QUEUE_EXPIRED: {
-    title: 'Mai partito',
-    text: 'È rimasto in coda oltre un’ora: il worker non l’ha mai preso in carico.',
-    fix: { text: 'Avvia il worker (pnpm dev:worker), poi chiedi un nuovo rapporto.', command: 'pnpm dev:worker' },
-  },
-  INPUT_INVALID: {
-    title: 'Dati fuori forma',
-    text: 'I dati letti non rispettavano la forma chiusa prevista: nulla è partito verso il modello.',
-    fix: { text: 'È un difetto del programma, non dei dati: segnalalo.' },
-  },
-};
+/** Agente del compito, per le frasi degli esiti: nome e pagina del suo modello. */
+export interface ReportAgentText {
+  name: string;
+  modelHref: string;
+}
+
+/** Ogni codice d'esito di un rapporto negato o non riuscito, in parole, con che cosa fare, per l'agente del compito. */
+export function outcomeTexts(agent: ReportAgentText): Readonly<Record<AgentReportOutcomeCode, OutcomeExplanation>> {
+  const MODELS_FIX: ReportFix = { text: `Controlla il modello del ${agent.name}.`, href: agent.modelHref, linkLabel: `Modello del ${agent.name}` };
+  return {
+    EMERGENCY_STOP: {
+      title: 'Arresto di emergenza attivo',
+      text: 'L’arresto di emergenza era attivo: nessuna chiamata è partita.',
+      fix: { text: 'Quando l’arresto è tolto, chiedi un nuovo rapporto.', href: '/impostazioni', linkLabel: 'Arresto di emergenza' },
+    },
+    AGENT_INACTIVE: {
+      title: 'Agente disattivato',
+      text: `Il ${agent.name} è disattivato (o non registrato in questa azienda): nessuna chiamata è partita.`,
+      fix: { text: 'Controlla l’agente nelle Impostazioni.', href: '/impostazioni/agenti', linkLabel: 'Agenti e permessi' },
+    },
+    TASK_UNKNOWN: {
+      title: 'Compito non registrato',
+      text: 'Il compito del rapporto non è registrato nel codice: è un difetto del programma, non dei dati.',
+      fix: { text: 'Segnalalo: nessuna impostazione lo risolve.' },
+    },
+    TASK_NOT_OF_AGENT: {
+      title: 'Compito di un altro agente',
+      text: 'Il compito non appartiene all’agente che doveva scriverlo: è un difetto del programma.',
+      fix: { text: 'Segnalalo: nessuna impostazione lo risolve.' },
+    },
+    MODEL_NOT_ASSIGNED: { title: 'Nessun modello assegnato', text: `Il ${agent.name} non ha un modello: nessuna chiamata è partita.`, fix: { ...MODELS_FIX, text: `Assegna un modello al ${agent.name}.` } },
+    MODEL_INACTIVE: { title: 'Voce disattivata', text: `La voce del catalogo assegnata al ${agent.name} è disattivata.`, fix: { ...MODELS_FIX, text: `Riattiva la voce o assegna un altro modello al ${agent.name}.` } },
+    MODEL_REGION_UNKNOWN: { title: 'Regione non calcolabile', text: 'Il sistema non sa calcolare dove la voce tratta i dati, quindi non la usa.', fix: CATALOG_FIX },
+    MODEL_CAPABILITY_MISSING: {
+      title: 'Mancano le risposte strutturate',
+      text: 'Il rapporto chiede risposte strutturate (JSON controllato) e la voce assegnata non le ha.',
+      fix: { ...CATALOG_FIX, text: 'Indica la capacità nella voce, se il modello la offre, o assegna un altro modello.' },
+    },
+    MODEL_DATA_CLASS_DENIED: {
+      title: 'Regione non ammessa',
+      text: 'La classe dei dati del rapporto non ammette la regione della voce assegnata.',
+      fix: { ...MODELS_FIX, text: `Assegna al ${agent.name} un modello che tratta i dati in una regione ammessa.` },
+    },
+    PROVIDER_NOT_CONFIGURED: {
+      title: 'Strada non configurata',
+      text: 'Il worker non ha le credenziali della strada della voce (o del suo endpoint): nessuna richiesta è partita.',
+      fix: CONNECTIONS_FIX,
+    },
+    RATE_LIMITED: {
+      title: 'Troppe richieste',
+      text: 'Il fornitore ha rifiutato la richiesta per troppe richieste o per l’uso esaurito; anche la riserva, se c’era, non è riuscita.',
+      fix: RETRY,
+    },
+    OVERLOADED: { title: 'Fornitore sovraccarico', text: 'Il fornitore era sovraccarico e non ha risposto.', fix: RETRY },
+    TIMEOUT: { title: 'Tempo scaduto', text: 'Il modello non ha risposto entro il tempo massimo.', fix: RETRY },
+    CONTEXT_TOO_LONG: {
+      title: 'Dati troppo lunghi',
+      text: 'I dati superano il contesto che la voce accetta.',
+      fix: { ...MODELS_FIX, text: `Assegna al ${agent.name} un modello con un contesto più ampio.` },
+    },
+    AUTH: {
+      title: 'Credenziali rifiutate',
+      text: 'Il fornitore ha rifiutato le credenziali del worker.',
+      fix: { ...CONNECTIONS_FIX, text: 'Controlla le credenziali della strada nel .env del worker (mai qui) e riavvialo.' },
+    },
+    INVALID_REQUEST: {
+      title: 'Richiesta rifiutata',
+      text: 'Il fornitore ha rifiutato la richiesta (per esempio un identificativo del modello che non riconosce).',
+      fix: { ...CATALOG_FIX, text: 'Controlla l’identificativo del modello nella voce del catalogo.' },
+    },
+    NETWORK: { title: 'Rete non raggiungibile', text: 'Il worker non è riuscito a raggiungere il fornitore.', fix: RETRY },
+    OUTPUT_INVALID: {
+      title: 'Risposta non valida',
+      text: 'Il modello ha risposto in una forma non valida: nulla è stato salvato del suo testo.',
+      fix: { text: 'Chiedi un nuovo rapporto; se si ripete, prova un altro modello.', href: agent.modelHref, linkLabel: `Modello del ${agent.name}` },
+    },
+    UNKNOWN: { title: 'Errore inatteso', text: 'Errore inatteso durante la chiamata al modello.', fix: { text: 'Controlla i log del worker, poi chiedi un nuovo rapporto.' } },
+    MODEL_REFUSED: {
+      title: 'Il modello ha rifiutato',
+      text: 'Il modello ha rifiutato di rispondere: nulla è stato salvato.',
+      fix: { text: 'Chiedi un nuovo rapporto; se si ripete, prova un altro modello.', href: agent.modelHref, linkLabel: `Modello del ${agent.name}` },
+    },
+    LEASE_EXPIRED: {
+      title: 'Interrotto a metà',
+      text: 'Il lavoro si è interrotto a metà (worker fermato o chiamata troppo lunga). Il sistema non riprova da solo: un secondo tentativo sarebbe una seconda chiamata.',
+      fix: { text: 'Controlla che il worker sia avviato, poi chiedi un nuovo rapporto. La chiamata partita resta nel registro.' },
+    },
+    QUEUE_EXPIRED: {
+      title: 'Mai partito',
+      text: 'È rimasto in coda oltre un’ora: il worker non l’ha mai preso in carico.',
+      fix: { text: 'Avvia il worker (pnpm dev:worker), poi chiedi un nuovo rapporto.', command: 'pnpm dev:worker' },
+    },
+    INPUT_INVALID: {
+      title: 'Dati fuori forma',
+      text: 'I dati letti non rispettavano la forma chiusa prevista: nulla è partito verso il modello.',
+      fix: { text: 'È un difetto del programma, non dei dati: segnalalo.' },
+    },
+  };
+}
+
+export const CTO_TEXT: ReportAgentText = { name: 'CTO', modelHref: CTO_MODEL_HREF };
+export const CEO_TEXT: ReportAgentText = { name: 'CEO', modelHref: CEO_MODEL_HREF };
+
+/** Esiti con le parole del rapporto tecnico del CTO. */
+export const OUTCOME_TEXT = outcomeTexts(CTO_TEXT);
 
 /**
- * Esito in parole; il limite d'uso del piano ChatGPT si dice per quello che è. Un codice che l'interfaccia non conosce
- * si dice per quello che è.
+ * Esito in parole, con le parole dell'agente del compito (predefinito: il rapporto tecnico del CTO); il limite d'uso
+ * del piano ChatGPT si dice per quello che è. Un codice che l'interfaccia non conosce si dice per quello che è.
  */
-export function outcomeExplanation(code: string | null, route: ModelRouteValue | null = null): OutcomeExplanation | null {
+export function outcomeExplanation(code: string | null, route: ModelRouteValue | null = null, taskKey: string = SYSTEM_REPORT_TASK): OutcomeExplanation | null {
   if (code === null) return null;
+  const agent = reportTask(taskKey).agent;
+  const texts = outcomeTexts(agent);
   if (code === 'RATE_LIMITED' && route === 'openai_chatgpt') {
     return {
       title: 'Uso del piano esaurito',
       text: 'L’uso incluso nel piano ChatGPT è finito: il sistema non riprova con ChatGPT e la riserva, se c’era, non è riuscita.',
-      fix: { text: 'Riprova quando il piano si rinnova, o assegna al CTO una riserva su un’altra strada.', href: CTO_MODEL_HREF, linkLabel: 'Modello del CTO' },
+      fix: { text: `Riprova quando il piano si rinnova, o assegna al ${agent.name} una riserva su un’altra strada.`, href: agent.modelHref, linkLabel: `Modello del ${agent.name}` },
     };
   }
   if (code === 'AUTH' && route === 'openai_chatgpt') {
-    return { ...OUTCOME_TEXT.AUTH, fix: { text: 'Rifai l’accesso nel tuo terminale:', command: CHATGPT_REAUTHORIZE_COMMAND } };
+    return { ...texts.AUTH, fix: { text: 'Rifai l’accesso nel tuo terminale:', command: CHATGPT_REAUTHORIZE_COMMAND } };
   }
-  if (Object.hasOwn(OUTCOME_TEXT, code)) return OUTCOME_TEXT[code as AgentReportOutcomeCode];
+  if (Object.hasOwn(texts, code)) return texts[code as AgentReportOutcomeCode];
   return { title: `Esito ${code}`, text: `Codice senza descrizione nell'interfaccia (${code}).`, fix: { text: 'Controlla i log del worker.' } };
 }
 
-/** Esito breve per l'elenco. */
-export function shortOutcome(report: Pick<AgentReportListItem, 'status' | 'outcomeCode' | 'reportStatus' | 'findings' | 'model'>): string {
+/** Esito breve per l'elenco: nel rapporto tecnico «osservazioni», nel briefing «punti da guardare». */
+export function shortOutcome(report: Pick<AgentReportListItem, 'taskKey' | 'status' | 'outcomeCode' | 'reportStatus' | 'findings' | 'model'>): string {
   if (report.status === 'queued') return 'In attesa del worker';
   if (report.status === 'running') return 'Il modello sta scrivendo';
+  const task = reportTask(report.taskKey);
   if (report.status === 'completed') {
     const level = report.reportStatus ? REPORT_LEVEL[report.reportStatus].label : 'Rapporto da leggere';
     const findings = report.findings ? report.findings.critical + report.findings.warning + report.findings.info : 0;
-    return `${level} · ${countLabel(findings, 'osservazione', 'osservazioni')}`;
+    return `${level} · ${countLabel(findings, task.observation[0], task.observation[1])}`;
   }
-  return outcomeExplanation(report.outcomeCode, report.model?.route ?? null)?.title ?? REPORT_STATUS[report.status].label;
+  return outcomeExplanation(report.outcomeCode, report.model?.route ?? null, report.taskKey)?.title ?? REPORT_STATUS[report.status].label;
 }
 
 // ——— Prima di partire ———
 
-/** Perché il rapporto non partirebbe adesso, con il rimando che lo risolve. */
-export function blockerFix(blocker: AgentReportBlocker, preflight: Pick<AgentReportPreflightResponse, 'pending' | 'candidates'>): ReportFix {
+/** Luoghi ammessi in una frase: «sui nostri server o nell'Unione europea». */
+const allowedPlaces = (regions: readonly ModelDataRegion[]): string => regions.map((region) => regionPlace(region)).join(' o ');
+
+/** Perché il rapporto non partirebbe adesso, con il rimando che lo risolve; le parole sono quelle dell'agente del compito. */
+export function blockerFix(
+  blocker: AgentReportBlocker,
+  preflight: Pick<AgentReportPreflightResponse, 'taskKey' | 'pending' | 'candidates' | 'dataClass' | 'allowedRegions'>,
+): ReportFix {
+  const { agent } = reportTask(preflight.taskKey);
+  const name = agent.name;
+  // Dati che non possono andare ovunque (riservati o personali): si dice dove possono andare, e che la forzatura c'è.
+  const restricted = !preflight.allowedRegions.includes('us');
   switch (blocker) {
     case 'EMERGENCY_STOP':
       return { text: 'L’arresto di emergenza è attivo: nessun modello viene chiamato.', href: '/impostazioni', linkLabel: 'Arresto di emergenza' };
     case 'AGENT_MISSING':
-      return { text: 'Il CTO non è registrato in questa azienda.', href: '/impostazioni/agenti', linkLabel: 'Agenti e permessi' };
+      return { text: `Il ${name} non è registrato in questa azienda.`, href: '/impostazioni/agenti', linkLabel: 'Agenti e permessi' };
     case 'AGENT_INACTIVE':
-      return { text: 'Il CTO è disattivato.', href: '/impostazioni/agenti', linkLabel: 'Agenti e permessi' };
+      return { text: `Il ${name} è disattivato.`, href: '/impostazioni/agenti', linkLabel: 'Agenti e permessi' };
     case 'TASK_UNKNOWN':
     case 'TASK_NOT_OF_AGENT':
-      return { text: 'Il compito del rapporto non è registrato per il CTO: è un difetto del programma.' };
+      return { text: `Il compito del rapporto non è registrato per il ${name}: è un difetto del programma.` };
     case 'MODEL_NOT_ASSIGNED':
-      return { text: 'Il CTO non ha un modello.', href: CTO_MODEL_HREF, linkLabel: 'Assegna un modello al CTO' };
+      return {
+        text: restricted
+          ? `Il ${name} non ha un modello. Questi dati sono ${dataClassText(preflight.dataClass)}: scegli una voce che li tratti ${allowedPlaces(preflight.allowedRegions)}.`
+          : `Il ${name} non ha un modello.`,
+        href: agent.modelHref,
+        linkLabel: `Assegna un modello al ${name}`,
+      };
     case 'MODEL_INACTIVE':
-      return { text: 'La voce assegnata al CTO è disattivata.', href: CTO_MODEL_HREF, linkLabel: 'Modello del CTO' };
-    case 'MODEL_DATA_CLASS_DENIED':
-      return { text: 'La regione della voce assegnata non è ammessa per questi dati.', href: CTO_MODEL_HREF, linkLabel: 'Modello del CTO' };
+      return { text: `La voce assegnata al ${name} è disattivata.`, href: agent.modelHref, linkLabel: `Modello del ${name}` };
+    case 'MODEL_DATA_CLASS_DENIED': {
+      const denied = preflight.candidates.find((c) => c.denyCode === 'MODEL_DATA_CLASS_DENIED') ?? null;
+      const where = denied ? ` (la voce assegnata li tratterebbe ${regionPlace(denied.region)})` : '';
+      return {
+        text:
+          `Questi dati sono ${dataClassText(preflight.dataClass)} e si possono trattare solo ${allowedPlaces(preflight.allowedRegions)}${where}. ` +
+          `Assegna al ${name} un modello in una di queste regioni, oppure forza la voce in Impostazioni · Modelli (solo tu, con un motivo e una seconda conferma, per 30 giorni).`,
+        href: agent.modelHref,
+        linkLabel: `Modello del ${name}`,
+      };
+    }
     case 'MODEL_REGION_UNKNOWN':
     case 'MODEL_CAPABILITY_MISSING': {
       const entry = preflight.candidates.find((c) => c.denyCode === blocker)?.entry ?? null;
@@ -306,19 +362,38 @@ export function plannedCandidates(preflight: Pick<AgentReportPreflightResponse, 
 }
 
 /** Testo della conferma: chi lo scrive, con quale strada, dove, che cosa parte, quanto costa. */
-export function requestConfirmMessage(preflight: Pick<AgentReportPreflightResponse, 'candidates' | 'willUse' | 'dataGroups'>): string {
+export function requestConfirmMessage(preflight: Pick<AgentReportPreflightResponse, 'taskKey' | 'candidates' | 'willUse' | 'dataGroups'>): string {
   const { first, then } = plannedCandidates(preflight);
-  const groups = preflight.dataGroups.map((group) => DATA_GROUP_TEXT[group] ?? group).join(', ');
+  const task = reportTask(preflight.taskKey);
+  const groups = dataGroupsText(preflight.taskKey, preflight.dataGroups);
   const parts: string[] = [];
   if (first?.entry) {
     parts.push(`Lo scriverà ${entryLine(first.entry)}.`);
     parts.push(`Il modello tratta i dati ${regionPlace(first.region)}${first.status === 'forced' ? ', ammesso solo da una forzatura' : ''}.`);
     if (then?.entry) parts.push(`Se non risponde o rifiuta, ci prova la riserva ${entryLine(then.entry)}, ${regionPlace(then.region)}.`);
   }
-  parts.push(`Verranno inviati: ${groups}. Sono ${DATA_SCOPE_NOTE}.`);
+  parts.push(`Verranno inviati: ${groups}. Sono ${task.scopeNote}.`);
   if (first?.entry) parts.push(costText(first.entry));
-  parts.push('Il sistema non riprova da solo e non usa il rapporto per decidere nulla.');
+  parts.push(`Il sistema non riprova da solo e non usa ${task.the} per decidere nulla.`);
   return parts.join(' ');
+}
+
+/**
+ * Candidato da mostrare nel riepilogo: quello che verrebbe provato per primo o, se nessuno è ammesso, il primo assegnato
+ * (anche se negato), così dove tratterebbe i dati e la strada non restano muti. Null solo senza candidati.
+ */
+export function shownCandidate(preflight: Pick<AgentReportPreflightResponse, 'candidates' | 'willUse'>): AgentReportPreflightCandidate | null {
+  return plannedCandidates(preflight).first ?? preflight.candidates[0] ?? null;
+}
+
+/** «Dove tratta i dati» del riepilogo: la regione del candidato mostrato e, se negato, il perché in breve; «—» senza candidati. */
+export function preflightPlaceText(preflight: Pick<AgentReportPreflightResponse, 'candidates' | 'willUse'>): string {
+  const candidate = shownCandidate(preflight);
+  if (!candidate) return '—';
+  const place = regionPlace(candidate.region);
+  if (candidate.status !== 'denied') return place;
+  if (candidate.denyCode === 'MODEL_DATA_CLASS_DENIED') return `${place} (non ammessa per questi dati)`;
+  return `${place} (voce non utilizzabile ora)`;
 }
 
 /** Riga della voce per il riepilogo prima di partire. */
@@ -465,7 +540,8 @@ export const FACT_FIELD_TEXT: Readonly<Record<string, string>> = {
 };
 
 /** Etichetta di un percorso; un campo senza etichetta (forma più nuova dell'interfaccia) si mostra col suo nome. */
-export const factFieldText = (path: string): string => FACT_FIELD_TEXT[path] ?? path.split('.').at(-1) ?? path;
+export const factFieldText = (path: string, taskKey: string = SYSTEM_REPORT_TASK): string =>
+  reportTask(taskKey).fieldText[path] ?? path.split('.').at(-1) ?? path;
 
 const ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/;
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -494,15 +570,22 @@ export type FactNode =
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
-/** Albero dei dati inviati con le etichette, nell'ordine dei gruppi dello schema (poi gli altri campi). */
-export function factTree(value: Record<string, unknown>, order: readonly string[] = Object.keys(DATA_GROUP_TEXT)): FactNode[] {
+/**
+ * Albero dei dati inviati con le etichette del compito, nell'ordine dei gruppi dello schema (poi gli altri campi). Il
+ * compito può dire in parole alcuni valori (somme in euro, tipi, fasce, segnali); gli altri restano come sono.
+ */
+export function factTree(value: Record<string, unknown>, taskKey: string = SYSTEM_REPORT_TASK): FactNode[] {
+  const task = reportTask(taskKey);
+  const order = Object.keys(task.groupText);
   const keys = [...order.filter((key) => key in value), ...Object.keys(value).filter((key) => !order.includes(key))];
-  return keys.map((key) => factNode(key, value[key]));
+  return keys.map((key) => factNode(task, key, value[key]));
 }
 
-function factNode(path: string, value: unknown): FactNode {
-  const label = factFieldText(path);
-  if (isRecord(value)) return { kind: 'group', path, label, children: Object.keys(value).map((key) => factNode(`${path}.${key}`, value[key])) };
+function factNode(task: ReportTaskText, path: string, value: unknown): FactNode {
+  const label = task.fieldText[path] ?? path.split('.').at(-1) ?? path;
+  const own = task.valueText?.(path, value) ?? null;
+  if (own !== null) return { kind: 'value', path, label, text: own };
+  if (isRecord(value)) return { kind: 'group', path, label, children: Object.keys(value).map((key) => factNode(task, `${path}.${key}`, value[key])) };
   if (Array.isArray(value)) {
     if (value.every((item) => !isRecord(item) && !Array.isArray(item))) {
       return { kind: 'value', path, label, text: value.length === 0 ? 'nessuno' : value.map(factValueText).join(', ') };
@@ -512,8 +595,310 @@ function factNode(path: string, value: unknown): FactNode {
       path,
       label,
       empty: value.length === 0,
-      items: value.map((item) => (isRecord(item) ? Object.keys(item).map((key) => factNode(`${path}[].${key}`, item[key])) : [factNode(`${path}[]`, item)])),
+      items: value.map((item) => (isRecord(item) ? Object.keys(item).map((key) => factNode(task, `${path}[].${key}`, item[key])) : [factNode(task, `${path}[]`, item)])),
     };
   }
   return { kind: 'value', path, label, text: factValueText(value) };
+}
+
+// ——— Briefing del mattino del CEO ———
+
+/** Aree del briefing in parole. */
+export const BRIEFING_AREA_TEXT: Readonly<Record<BriefingArea, string>> = {
+  deadlines: 'Scadenze',
+  receivables: 'Crediti',
+  payables: 'Debiti',
+  cash: 'Cassa attesa',
+  tax: 'F24 e imposte',
+  sales: 'Vendite',
+  mail: 'Posta',
+  commissions: 'Provvigioni',
+  approvals: 'Consensi',
+  actions: 'Azioni da chiarire',
+  connections: 'Collegamenti',
+  other: 'Altro',
+};
+
+export const BRIEFING_DATA_GROUP_TEXT: Readonly<Record<BriefingDataGroup, string>> = {
+  schemaVersion: 'Versione della forma dei dati',
+  generatedAt: 'Letti il',
+  today: 'Giorno (fuso di Roma)',
+  currency: 'Valuta delle somme',
+  emergencyStop: 'Arresto di emergenza',
+  deadlines: 'Scadenze aperte',
+  receivables: 'Crediti (fatture emesse)',
+  payables: 'Debiti (fatture ricevute)',
+  cashOutlook: 'Cassa attesa (non è un saldo di banca)',
+  signals: 'Segnali del cruscotto',
+  sales: 'Vendite',
+  mail: 'Posta',
+  taxPayments: 'Bozze di F24',
+  commissions: 'Provvigioni',
+  approvals: 'Consensi',
+  actions: 'Azioni con esito incerto',
+  outboundEmails: 'Email in uscita',
+  connections: 'Collegamenti',
+};
+
+const deadlineWindow = (prefix: string, title: string): Record<string, string> => ({
+  [prefix]: title,
+  [`${prefix}.total`]: 'Quante',
+  [`${prefix}.byKind`]: 'Per tipo',
+  [`${prefix}.byKind[].kind`]: 'Tipo',
+  [`${prefix}.byKind[].count`]: 'Quante',
+  [`${prefix}.byKind[].amount`]: 'Somma in euro',
+  [`${prefix}.byKind[].withAmount`]: 'Con un importo in euro',
+  [`${prefix}.byKind[].otherCurrency`]: 'In un’altra valuta (solo contate)',
+});
+
+const aging = (prefix: string): Record<string, string> => ({
+  [`${prefix}.open`]: 'Da pagare in tutto',
+  [`${prefix}.openInstallments`]: 'Rate da pagare',
+  [`${prefix}.overdue`]: 'Scaduto',
+  [`${prefix}.overdueInstallments`]: 'Rate scadute',
+  [`${prefix}.overdueBuckets`]: 'Scaduto per fascia',
+  [`${prefix}.overdueBuckets[].code`]: 'Fascia',
+  [`${prefix}.overdueBuckets[].amount`]: 'Somma',
+  [`${prefix}.overdueBuckets[].installments`]: 'Rate',
+  [`${prefix}.dueNext7Days`]: 'In scadenza nei prossimi 7 giorni',
+  [`${prefix}.dueNext7Days.amount`]: 'Somma',
+  [`${prefix}.dueNext7Days.installments`]: 'Rate',
+  [`${prefix}.dueNext30Days`]: 'In scadenza nei prossimi 30 giorni',
+  [`${prefix}.dueNext30Days.amount`]: 'Somma',
+  [`${prefix}.dueNext30Days.installments`]: 'Rate',
+  [`${prefix}.undatedInstallments`]: 'Rate senza scadenza',
+  [`${prefix}.otherCurrencyInstallments`]: 'Rate in un’altra valuta (solo contate)',
+  [`${prefix}.paymentsNotRecorded`]: 'Pagamenti non registrati (numeri non affidabili)',
+});
+
+const briefingRun = (prefix: string, title: string): Record<string, string> => ({
+  [prefix]: title,
+  [`${prefix}.active`]: 'Esecuzione in coda o in corso',
+  [`${prefix}.lastRun`]: 'Ultima esecuzione',
+  [`${prefix}.lastRun.status`]: 'Stato',
+  [`${prefix}.lastRun.outcomeCode`]: 'Codice d’esito',
+  [`${prefix}.lastRun.hoursSinceRequested`]: 'Ore dalla richiesta',
+  [`${prefix}.lastRun.hoursSinceFinished`]: 'Ore dalla fine',
+});
+
+/** Etichetta di ogni campo dei dati del briefing, per percorso; una prova la confronta con lo schema dei contratti. */
+export const BRIEFING_FACT_FIELD_TEXT: Readonly<Record<string, string>> = {
+  ...BRIEFING_DATA_GROUP_TEXT,
+  'emergencyStop.active': 'Attivo',
+  'emergencyStop.since': 'Attivo dal',
+  ...deadlineWindow('deadlines.overdue', 'Scadute'),
+  ...deadlineWindow('deadlines.dueToday', 'In scadenza oggi'),
+  ...deadlineWindow('deadlines.next7Days', 'Nei prossimi 7 giorni'),
+  ...aging('receivables'),
+  ...aging('payables'),
+  'cashOutlook.windows': 'Finestre da oggi',
+  'cashOutlook.windows[].days': 'Giorni',
+  'cashOutlook.windows[].inflows': 'Entrate attese',
+  'cashOutlook.windows[].outflows': 'Uscite attese',
+  'cashOutlook.windows[].balance': 'Saldo atteso',
+  'cashOutlook.alreadyOverdue': 'Già scaduto',
+  'cashOutlook.alreadyOverdue.receivables': 'Da incassare',
+  'cashOutlook.alreadyOverdue.payables': 'Da pagare ai fornitori',
+  'cashOutlook.alreadyOverdue.taxPayments': 'F24',
+  'cashOutlook.alreadyOverdue.taxPaymentCount': 'F24 scaduti',
+  'cashOutlook.taxPaymentsToComplete': 'F24 da completare',
+  'cashOutlook.commissionsPayable': 'Provvigioni da pagare',
+  'signals.active': 'Scattati',
+  'signals.active[].code': 'Segnale',
+  'signals.active[].severity': 'Gravità',
+  'signals.active[].trigger': 'Condizione',
+  'signals.active[].measured': 'Misurato',
+  'signals.active[].threshold': 'Soglia',
+  'signals.notEvaluated': 'Non valutati',
+  'signals.notEvaluated[].code': 'Segnale',
+  'signals.notEvaluated[].reason': 'Motivo',
+  'sales.leads': 'Lead',
+  'sales.leads.new': 'Nuovi',
+  'sales.leads.qualifying': 'In qualifica',
+  'sales.leads.qualified': 'Qualificati',
+  'sales.leads.discarded': 'Scartati',
+  'sales.leads.converted': 'Convertiti',
+  'sales.leads.createdLast7Days': 'Arrivati negli ultimi 7 giorni',
+  'sales.opportunities': 'Trattative',
+  'sales.opportunities.open': 'Aperte',
+  'sales.opportunities.openValue': 'Valore stimato delle aperte',
+  'sales.opportunities.openWithoutValue': 'Aperte senza valore',
+  'sales.opportunities.openOtherCurrency': 'Aperte in un’altra valuta',
+  'sales.opportunities.closingWithin30Days': 'Chiusura prevista entro 30 giorni',
+  'sales.opportunities.closingWithin30Days.count': 'Quante',
+  'sales.opportunities.closingWithin30Days.value': 'Valore in euro',
+  'sales.opportunities.expectedCloseOverdue': 'Chiusura prevista già passata',
+  'mail.candidatesPending': 'Lead dalla posta da guardare',
+  'taxPayments.draftsToConfirm': 'Bozze da confermare',
+  'taxPayments.draftsToComplete': 'Bozze da compilare',
+  'commissions.toPayNow': 'Da pagare adesso',
+  'commissions.payableRows': 'Righe liquidabili',
+  'commissions.agentsToPay': 'Agenti da pagare',
+  'commissions.toRecover': 'Da restituire',
+  'commissions.openReviews': 'Esami aperti',
+  'approvals.pending': 'In attesa della tua decisione',
+  'approvals.oldestPendingHours': 'Ore dalla più vecchia in attesa',
+  'approvals.approvedExpiringWithin24h': 'Approvate che scadono entro 24 ore',
+  'actions.uncertain': 'Con esito incerto',
+  'actions.uncertainOver24h': 'Incerte da oltre 24 ore',
+  'outboundEmails.uncertain': 'Con esito incerto',
+  'outboundEmails.approvedNotSent': 'Approvate ma non partite',
+  ...briefingRun('connections.fattureInCloud', 'Fatture in Cloud'),
+  ...briefingRun('connections.mailLeads', 'Posta: lead'),
+  ...briefingRun('connections.mailF24', 'Posta: F24'),
+  ...briefingRun('connections.calendar', 'Calendario'),
+};
+
+const BUCKET_TEXT: Readonly<Record<string, string>> = {
+  days_1_30: 'da 1 a 30 giorni',
+  days_31_60: 'da 31 a 60 giorni',
+  days_61_90: 'da 61 a 90 giorni',
+  days_over_90: 'oltre 90 giorni',
+};
+
+const EURO_STRING = /^-?\d{1,13}\.\d{2}$/;
+
+/** Codice con la sua parola accanto, se l'interfaccia la conosce: «Incasso fattura (invoice_collection)». */
+const withCode = (words: Readonly<Record<string, string>>, code: string): string => (Object.hasOwn(words, code) ? `${words[code]} (${code})` : code);
+
+/**
+ * Valori del briefing in parole: somme in euro nel formato italiano (come arrivano, mai ricalcolate), misure dei segnali
+ * nella loro unità, tipi di scadenza, fasce, segnali e motivi con la parola accanto al codice. Null ⇒ come gli altri.
+ */
+export function briefingValueText(path: string, value: unknown): string | null {
+  if (isRecord(value) && typeof value.unit === 'string' && 'value' in value) {
+    try {
+      return measureText(value as unknown as FinanceMeasure);
+    } catch {
+      return null;
+    }
+  }
+  if (typeof value !== 'string') return null;
+  if (path.endsWith('.byKind[].kind')) return value === 'OTHER' ? 'Altro tipo (OTHER)' : withCode(DEADLINE_KIND, value);
+  if (path.endsWith('.overdueBuckets[].code')) return withCode(BUCKET_TEXT, value);
+  if (path === 'signals.active[].code' || path === 'signals.notEvaluated[].code') return withCode(SIGNAL_TITLE, value);
+  if (path === 'signals.notEvaluated[].reason') return withCode(REASON_SHORT, value);
+  if (path === 'signals.active[].severity') return value === 'warning' ? 'Allarme' : value === 'attention' ? 'Attenzione' : value;
+  if (EURO_STRING.test(value)) return formatEuro(value);
+  return null;
+}
+
+// ——— Compiti ———
+
+/** Parole di un compito di rapporto: titolo, agente, richiesta, conferma, dati inviati. */
+export interface ReportTaskText {
+  taskKey: string;
+  title: string;
+  agent: ReportAgentText;
+  /** Che cosa fa, in due righe, sopra la richiesta. */
+  intro: string;
+  requestLabel: string;
+  confirmTitle: string;
+  confirmLabel: string;
+  /** Messaggio dopo l'accodamento. */
+  queued: string;
+  /** «il briefing», «il rapporto». */
+  the: string;
+  /** Voci del rapporto per gravità: singolare e plurale. */
+  observation: readonly [string, string];
+  observationsTitle: string;
+  scopeNote: string;
+  groupText: Readonly<Record<string, string>>;
+  fieldText: Readonly<Record<string, string>>;
+  valueText?: (path: string, value: unknown) => string | null;
+}
+
+export const REPORT_TASKS: Readonly<Record<AgentReportTaskKey, ReportTaskText>> = {
+  'ceo.briefing': {
+    taskKey: BRIEFING_TASK,
+    title: 'Briefing del mattino del CEO',
+    agent: CEO_TEXT,
+    intro:
+      'Il CEO riceve un riassunto della giornata (scadenze, crediti e debiti, cassa attesa, segnali del cruscotto, vendite, posta, ' +
+      'F24, provvigioni, consensi, azioni da chiarire, collegamenti) fatto di conteggi, codici, date, ore e somme in euro, e scrive ' +
+      'priorità, punti da guardare e suggerimenti. È in autonomia A, osservatore: suggerisce e non decide. Lo chiedi tu, quando vuoi.',
+    requestLabel: 'Chiedi il briefing',
+    confirmTitle: 'Chiedere il briefing del mattino al CEO?',
+    confirmLabel: 'Chiedi il briefing',
+    queued: 'Briefing in coda: lo scrive il worker, chiamando il modello del CEO. Lo stato si aggiorna da sé; se il worker non è avviato, resta in coda.',
+    the: 'il briefing',
+    observation: ['punto da guardare', 'punti da guardare'],
+    observationsTitle: 'Punti da guardare',
+    scopeNote: BRIEFING_DATA_SCOPE_NOTE,
+    groupText: BRIEFING_DATA_GROUP_TEXT,
+    fieldText: BRIEFING_FACT_FIELD_TEXT,
+    valueText: briefingValueText,
+  },
+  'cto.system_report': {
+    taskKey: SYSTEM_REPORT_TASK,
+    title: 'Rapporto tecnico del CTO',
+    agent: CTO_TEXT,
+    intro:
+      'Il CTO riceve un riassunto dello stato del sistema (collegamenti, registro delle azioni, consensi, notifiche, modelli, ' +
+      'scadenze) fatto solo di conteggi, stati e codici, e scrive un rapporto da leggere. Il rapporto non decide nulla: i ' +
+      'controlli restano quelli deterministici del sistema.',
+    requestLabel: 'Chiedi un rapporto tecnico',
+    confirmTitle: 'Chiedere un rapporto tecnico al CTO?',
+    confirmLabel: 'Chiedi il rapporto',
+    queued: 'Rapporto in coda: lo scrive il worker, chiamando il modello del CTO. Lo stato si aggiorna da sé; se il worker non è avviato, resta in coda.',
+    the: 'il rapporto',
+    observation: ['osservazione', 'osservazioni'],
+    observationsTitle: 'Osservazioni',
+    scopeNote: DATA_SCOPE_NOTE,
+    groupText: DATA_GROUP_TEXT,
+    fieldText: FACT_FIELD_TEXT,
+  },
+};
+
+/** Ordine delle schede in `/rapporti`: prima il briefing, poi il rapporto tecnico. */
+export const REPORT_TASK_ORDER: readonly AgentReportTaskKey[] = [BRIEFING_TASK, SYSTEM_REPORT_TASK];
+
+/** Parole del compito; uno che l'interfaccia non conosce si dice per quello che è. */
+export function reportTask(taskKey: string): ReportTaskText {
+  if (Object.hasOwn(REPORT_TASKS, taskKey)) return REPORT_TASKS[taskKey as AgentReportTaskKey];
+  const agentKey = taskKey.split('.')[0] ?? taskKey;
+  const name = agentText(agentKey);
+  return {
+    taskKey,
+    title: `Rapporto ${taskKey}`,
+    agent: { name, modelHref: `/impostazioni/modelli/${encodeURIComponent(agentKey)}` },
+    intro: '',
+    requestLabel: 'Chiedi il rapporto',
+    confirmTitle: 'Chiedere il rapporto?',
+    confirmLabel: 'Chiedi il rapporto',
+    queued: 'Rapporto in coda.',
+    the: 'il rapporto',
+    observation: ['osservazione', 'osservazioni'],
+    observationsTitle: 'Osservazioni',
+    scopeNote: 'dati in forma chiusa',
+    groupText: {},
+    fieldText: {},
+  };
+}
+
+/** Gruppi di dati in parole, con le etichette del compito. */
+export const dataGroupsText = (taskKey: string, groups: readonly string[]): string => {
+  const text = reportTask(taskKey).groupText;
+  return groups.map((group) => text[group] ?? group).join(', ');
+};
+
+/** Area di una voce del rapporto, con le parole del compito. */
+export function reportAreaText(taskKey: string, area: string): string {
+  if (taskKey === BRIEFING_TASK) return Object.hasOwn(BRIEFING_AREA_TEXT, area) ? BRIEFING_AREA_TEXT[area as BriefingArea] : area;
+  return areaText(area);
+}
+
+// ——— Home: briefing di oggi ———
+
+const romeDay = (date: Date): string => {
+  const parts = zonedParts(date);
+  return `${parts.year}-${String(parts.month).padStart(2, '0')}-${String(parts.day).padStart(2, '0')}`;
+};
+
+/** Il briefing completato è di oggi (finito oggi nel fuso di Roma)? Solo allora la Home ne mostra la sintesi. */
+export function isTodayBriefing(latest: Pick<AgentReportListItem, 'taskKey' | 'status' | 'finishedAt'> | null | undefined, now: Date): boolean {
+  if (!latest || latest.taskKey !== BRIEFING_TASK || latest.status !== 'completed' || latest.finishedAt === null) return false;
+  const finished = new Date(latest.finishedAt);
+  if (Number.isNaN(finished.getTime())) return false;
+  return romeDay(finished) === romeDay(now);
 }

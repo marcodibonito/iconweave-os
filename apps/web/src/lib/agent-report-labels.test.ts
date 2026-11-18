@@ -4,6 +4,11 @@ import {
   AGENT_REPORT_ROUTE_STATES,
   AGENT_REPORT_STATUSES,
   type AgentReportListItem,
+  AGENT_REPORT_TASK_KEYS,
+  BRIEFING_AREAS,
+  BRIEFING_DATA_GROUPS,
+  briefingFactsSchema,
+  briefingReportSchema,
   SYSTEM_REPORT_AREAS,
   SYSTEM_REPORT_DATA_GROUPS,
   SYSTEM_REPORT_LEVELS,
@@ -13,6 +18,10 @@ import {
 } from '@iconweave/contracts';
 import { describe, expect, it } from 'vitest';
 import {
+  DEMO_BRIEFING_DONE,
+  DEMO_BRIEFING_FACTS,
+  DEMO_BRIEFING_OUTPUT,
+  DEMO_BRIEFING_PREFLIGHT_DENIED,
   DEMO_REPORT_DENIED,
   DEMO_REPORT_DONE,
   DEMO_REPORT_FACTS,
@@ -24,6 +33,17 @@ import {
   AREA_TEXT,
   areaText,
   blockerFix,
+  BRIEFING_AREA_TEXT,
+  BRIEFING_DATA_GROUP_TEXT,
+  BRIEFING_DATA_SCOPE_NOTE,
+  BRIEFING_FACT_FIELD_TEXT,
+  briefingValueText,
+  CEO_MODEL_HREF,
+  isTodayBriefing,
+  REPORT_TASK_ORDER,
+  REPORT_TASKS,
+  reportAreaText,
+  reportTask,
   costText,
   CTO_MODEL_HREF,
   DATA_GROUP_TEXT,
@@ -161,5 +181,82 @@ describe('etichette dei rapporti degli agenti', () => {
   it('i dati dimostrativi passano gli schemi dei contratti', () => {
     expect(systemReportFactsSchema.safeParse(DEMO_REPORT_FACTS).success).toBe(true);
     expect(systemReportOutputSchema.safeParse(DEMO_REPORT_OUTPUT).success).toBe(true);
+  });
+});
+
+describe('briefing del mattino del CEO', () => {
+  it('ogni compito ha le sue parole; prima il briefing, poi il rapporto tecnico; un compito sconosciuto resta leggibile', () => {
+    expect(Object.keys(REPORT_TASKS).sort()).toEqual([...AGENT_REPORT_TASK_KEYS].sort());
+    expect(REPORT_TASK_ORDER).toEqual(['ceo.briefing', 'cto.system_report']);
+    expect(reportTask('ceo.briefing').title).toBe('Briefing del mattino del CEO');
+    expect(reportTask('cto.system_report').title).toBe('Rapporto tecnico del CTO');
+    expect(reportTask('cfo.altro').agent).toEqual({ name: 'CFO', modelHref: '/impostazioni/modelli/cfo' });
+    for (const area of BRIEFING_AREAS) expect(reportAreaText('ceo.briefing', area)).toBe(BRIEFING_AREA_TEXT[area]);
+    expect(Object.keys(BRIEFING_AREA_TEXT).sort()).toEqual([...BRIEFING_AREAS].sort());
+    expect(reportAreaText('cto.system_report', 'ledger')).toBe(AREA_TEXT.ledger);
+  });
+
+  it('ogni gruppo e ogni campo dello schema dei dati del briefing ha un\'etichetta', () => {
+    expect(Object.keys(BRIEFING_DATA_GROUP_TEXT).sort()).toEqual([...BRIEFING_DATA_GROUPS].sort());
+    const paths: string[] = [];
+    schemaPaths(defOf(briefingFactsSchema), '', paths);
+    expect(paths.length).toBeGreaterThan(100);
+    expect(paths.filter((path) => !Object.hasOwn(BRIEFING_FACT_FIELD_TEXT, path))).toEqual([]);
+  });
+
+  it('valori in parole: somme in euro come arrivano, misure, tipi, fasce, segnali e motivi accanto al codice', () => {
+    expect(briefingValueText('receivables.open', '12400.00')).toMatch(/^12\.400,00\s€$/);
+    expect(briefingValueText('cashOutlook.windows[].balance', '-250.50')).toContain('250,50');
+    expect(briefingValueText('signals.active[].measured', { unit: 'percent', value: '14.8' })).toBe('14,8%');
+    expect(briefingValueText('deadlines.overdue.byKind[].kind', 'f24')).toBe('F24 (f24)');
+    expect(briefingValueText('deadlines.overdue.byKind[].kind', 'OTHER')).toContain('Altro');
+    expect(briefingValueText('receivables.overdueBuckets[].code', 'days_over_90')).toBe('oltre 90 giorni (days_over_90)');
+    expect(briefingValueText('signals.notEvaluated[].reason', 'INSUFFICIENT_DATA')).toContain('dati insufficienti');
+    expect(briefingValueText('today', '2026-11-18')).toBeNull();
+    expect(briefingValueText('approvals.pending', 2)).toBeNull();
+    const tree = factTree(DEMO_BRIEFING_FACTS as unknown as Record<string, unknown>, 'ceo.briefing');
+    expect(tree.map((node) => node.path)).toEqual([...BRIEFING_DATA_GROUPS]);
+    expect(tree.every((node) => node.label !== node.path)).toBe(true);
+  });
+
+  it('prima di partire: dati riservati, solo in Europa o in locale, con la forzatura; conferma con le parole del briefing', () => {
+    const fix = blockerFix('MODEL_DATA_CLASS_DENIED', DEMO_BRIEFING_PREFLIGHT_DENIED);
+    expect(fix.href).toBe(CEO_MODEL_HREF);
+    expect(fix.text).toContain('riservati');
+    expect(fix.text).toContain("sui nostri server o nell'Unione europea");
+    expect(fix.text).toContain('negli Stati Uniti');
+    expect(fix.text).toContain('forza la voce');
+    const none = blockerFix('MODEL_NOT_ASSIGNED', { ...DEMO_BRIEFING_PREFLIGHT_DENIED, candidates: [] });
+    expect(none.text).toContain('Il CEO non ha un modello');
+    expect(none.text).toContain("nell'Unione europea");
+    expect(blockerFix('MODEL_NOT_ASSIGNED', DEMO_REPORT_PREFLIGHT).text).toBe('Il CTO non ha un modello.');
+    const allowed = {
+      ...DEMO_BRIEFING_PREFLIGHT_DENIED,
+      candidates: DEMO_REPORT_PREFLIGHT.candidates,
+      willUse: 'primary' as const,
+    };
+    const message = requestConfirmMessage(allowed);
+    expect(message).toContain(BRIEFING_DATA_SCOPE_NOTE);
+    expect(message).toContain(BRIEFING_DATA_GROUP_TEXT.receivables);
+    expect(message).toContain('non usa il briefing');
+    expect(outcomeExplanation('MODEL_NOT_ASSIGNED', null, 'ceo.briefing')?.text).toContain('Il CEO');
+    expect(outcomeExplanation('MODEL_NOT_ASSIGNED')?.text).toContain('Il CTO');
+  });
+
+  it('esito breve con «punti da guardare»; la Home mostra solo un briefing completato oggi a Roma', () => {
+    expect(shortOutcome(DEMO_BRIEFING_DONE)).toBe('Da guardare · 3 punti da guardare');
+    const now = new Date('2026-11-18T12:00:00.000Z');
+    expect(isTodayBriefing(DEMO_BRIEFING_DONE, now)).toBe(true);
+    // 23:30 UTC del 17 è già il 18 a Roma; 22:59 UTC del 17 è ancora il 17.
+    expect(isTodayBriefing({ ...DEMO_BRIEFING_DONE, finishedAt: '2026-11-17T23:30:00.000Z' }, now)).toBe(true);
+    expect(isTodayBriefing({ ...DEMO_BRIEFING_DONE, finishedAt: '2026-11-17T22:59:00.000Z' }, now)).toBe(false);
+    expect(isTodayBriefing({ ...DEMO_BRIEFING_DONE, status: 'failed' }, now)).toBe(false);
+    expect(isTodayBriefing(DEMO_REPORT_DONE, now)).toBe(false);
+    expect(isTodayBriefing(null, now)).toBe(false);
+  });
+
+  it('i dati dimostrativi del briefing passano gli schemi dei contratti', () => {
+    expect(briefingFactsSchema.safeParse(DEMO_BRIEFING_FACTS).success).toBe(true);
+    expect(briefingReportSchema.safeParse(DEMO_BRIEFING_OUTPUT).success).toBe(true);
   });
 });

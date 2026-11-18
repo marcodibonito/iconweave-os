@@ -4,6 +4,7 @@
 // il blocco (il resto della Home resta visibile). Nessun numero, nome o testo inventato.
 import {
   type AgentReportListItem,
+  type AgentReportResponse,
   type ApprovalResponse,
   type ApprovalSummaryResponse,
   type CalendarConnectionResponse,
@@ -33,7 +34,7 @@ import { WeekStrip } from '../components/week-strip';
 import { buttonClass, EmptyState, Pill, Ring } from '../components/ui';
 import { DEADLINE_KIND, deadlineDayMarks, dueText, originHref } from '../lib/accounting-labels';
 import { deadlineSummary } from '../lib/accounting-lookups';
-import { reportWatch } from '../lib/agent-report-labels';
+import { BRIEFING_TASK, isTodayBriefing, MODEL_TEXT_NOTE, REPORT_LEVEL, reportHref, REPORTS_HREF, reportWatch, SYSTEM_REPORT_TASK } from '../lib/agent-report-labels';
 import { apiGet } from '../lib/api-data';
 import { isoDate, zonedParts } from '../lib/calendar';
 import { attentionTotal } from '../lib/calendar-labels';
@@ -223,8 +224,9 @@ export async function WatchCard({ className }: { className: string }) {
     // assegnazioni sono una riga per agente, quindi l'elenco è completo).
     apiGet<ModelConnectionResponse>('/models/connection'),
     apiGet<ModelAssignmentsResponse>('/models/assignments'),
-    // Rapporto tecnico del CTO: solo se l'ultimo completato dice «da guardare» o «critico» e ha al più 7 giorni.
-    apiGet<ListResponse<AgentReportListItem>>('/agent-reports?status=completed&limit=1'),
+    // Rapporto tecnico del CTO: solo se l'ultimo completato dice «da guardare» o «critico» e ha al più 7 giorni (il
+    // briefing del CEO ha la sua scheda).
+    apiGet<ListResponse<AgentReportListItem>>(`/agent-reports?taskKey=${SYSTEM_REPORT_TASK}&status=completed&limit=1`),
   ]);
   const items: WatchItem[] = [];
   if (approvals.kind === 'ok' && approvals.data.pending > 0) {
@@ -396,6 +398,48 @@ export async function WatchCard({ className }: { className: string }) {
             </li>
           ))}
         </ul>
+      )}
+    </HomeCard>
+  );
+}
+
+// ——— Briefing di oggi ———
+
+/**
+ * Sintesi dell'ultimo briefing del mattino del CEO completato oggi (fuso di Roma), come testo semplice e con la nota che
+ * l'ha scritta un modello; senza un briefing di oggi, il rimando per chiederlo. Il testo non va mai nelle notifiche.
+ */
+export async function BriefingCard({ className }: { className: string }) {
+  const latest = await apiGet<ListResponse<AgentReportListItem>>(`/agent-reports?taskKey=${BRIEFING_TASK}&status=completed&limit=1`);
+  const item = latest.kind === 'ok' ? latest.data.items[0] : undefined;
+  const today = isTodayBriefing(item, new Date());
+  const detail = today && item ? await apiGet<AgentReportResponse>(`/agent-reports/${encodeURIComponent(item.id)}`) : null;
+  const output = detail?.kind === 'ok' && detail.data.output !== null && 'priorities' in detail.data.output ? detail.data.output : null;
+  return (
+    <HomeCard
+      title="Briefing di oggi"
+      className={className}
+      id="briefing-di-oggi"
+      action={<HeadLink href={output && item ? reportHref(item.id) : REPORTS_HREF}>{output ? 'Leggi il briefing' : 'Rapporti'}</HeadLink>}
+    >
+      {latest.kind !== 'ok' ? (
+        <Unreachable />
+      ) : output && item ? (
+        <div className="home-briefing-body">
+          <p className="report-note">{MODEL_TEXT_NOTE}</p>
+          <p className="home-briefing-level">
+            <Pill tone={REPORT_LEVEL[output.status].tone}>{REPORT_LEVEL[output.status].label}</Pill>{' '}
+            <span className="ui-item-detail">Scritto dal CEO alle {formatDateTime(item.finishedAt)}</span>
+          </p>
+          <p className="report-plain">{output.summary}</p>
+          <Link href={reportHref(item.id)} className="ui-row-link">
+            Priorità, punti da guardare e suggerimenti
+          </Link>
+        </div>
+      ) : (
+        <EmptyState icon={<ReportIcon size={24} />} title="Nessun briefing di oggi">
+          Il briefing del mattino lo scrive il CEO quando lo chiedi tu. <Link href={REPORTS_HREF}>Chiedi il briefing</Link>
+        </EmptyState>
       )}
     </HomeCard>
   );
