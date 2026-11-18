@@ -228,6 +228,8 @@ export const AGENT_TEXT: Readonly<Record<string, string>> = {
   cmo: 'CMO',
   cto: 'CTO',
   rnd: 'Ricerca',
+  // Le chiamate del confronto tra modelli (D03) non sono di un agente: le fa il proprietario dalla pagina del confronto.
+  benchmark: 'Confronto tra modelli',
 };
 
 export const agentText = (key: string): string => AGENT_TEXT[key] ?? key;

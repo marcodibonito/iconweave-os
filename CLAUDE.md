@@ -433,7 +433,7 @@ Database non raggiungibile (15/11/2026, difetto osservato dal proprietario: con 
 scriveva nel registro l'intero `DrizzleQueryError`, query e parametri compresi, cioè l'email del proprietario): ogni
 indirizzo, accesso e guardia `OwnerSessionGuard` compresi, risponde 503 `{ statusCode, code: 'DATABASE_UNAVAILABLE',
 message }` (`DATABASE_UNAVAILABLE_CODE` in `@iconweave/contracts`), mai 401 né 500. Riconoscimento in un punto solo,
-`databaseUnavailableCode` in `apps/api/src/common/database-failure.ts` (catena di `cause` e `AggregateError.errors`):
+`databaseUnavailableCode` in `packages/database/src/database-failure.ts` (spostato dall'API il 18/11/2026, lo usa anche il worker; catena di `cause` e `AggregateError.errors`):
 codici di rete `ECONNREFUSED`, `ECONNRESET`, `ETIMEDOUT`, `ENOTFOUND`, `EHOSTUNREACH`, `ENETUNREACH`, `EAI_AGAIN`,
 `EPIPE`; del driver `postgres` `CONNECTION_CLOSED`, `CONNECTION_ENDED`, `CONNECTION_DESTROYED`, `CONNECT_TIMEOUT`;
 SQLSTATE classe `08`, `57P01`, `57P02`, `57P03`, `53300`. Lo usano `ApiErrorFilter` e `GovernanceErrorFilter` (un audit
@@ -452,7 +452,18 @@ Interfaccia: con il 503 del database `/login` (entrambi i passi) e le pagine ris
 raggiungibile: i dati non sono disponibili in questo momento» con una riga che invita a riprovare, senza codici né
 dettagli e senza ritorno a `/login` (la sessione resta); la causa la annotano le letture nella richiesta
 (`lib/unavailable-cause.ts`, `cache` di React) e la legge `ServiceUnavailable`; i moduli la mostrano in cima e
-conservano ciò che è stato scritto. Il worker non è cambiato.
+conservano ciò che è stato scritto.
+Migrazioni non applicate (18/11/2026, difetto osservato: con la 0026 non applicata il worker cadeva all'avvio su una tabella
+mancante e l'API rispondeva 500): API e worker all'avvio chiamano `checkMigrationsAtStartup`
+(`packages/database/src/migrations.ts`), che confronta il registro `drizzle/meta/_journal.json` con
+`drizzle.__drizzle_migrations` con lo stesso criterio del migratore di Drizzle (da applicare = voci con `when` maggiore
+del `created_at` più alto; l'hash non decide) e, se ne mancano o la tabella non esiste, scrive una sola riga «Database non
+aggiornato: N migrazioni da applicare (ultima: <tag>). Esegui pnpm db:migrate e riavvia.»; non applica mai nulla, non
+lancia, tace col database non raggiungibile (l'API non lo aspetta). Nel worker i passi di pulizia e di dichiarazione
+dell'avvio sono indipendenti (`runStartupStep` in `apps/worker/src/safe-steps.ts`: avviso col nome del passo e il solo
+SQLSTATE o codice, gli altri passi e le code proseguono) e i gestori pg-boss sono avvolti da `guardedHandler` (avviso col
+codice, poi un `WorkerStepError` senza dati: pg-boss ritenta come prima, ma nell'esito salvato non finiscono query né
+parametri); la descrizione breve è `safeErrorLabel` di `database-failure.ts`.
 Invio di email con il consenso del proprietario (15/11/2026, prima azione L2 reale; provato sulla casella vera il
 16/11/2026: una email inviata al primo tentativo, arrivata corretta; la verifica di un esito incerto non è ancora
 scattata sul vero; interfaccia provata nel browser su un database usa e getta con il Gmail finto): due origini, `manual` (agente `cmo`, dalla scheda di cliente, referente,
@@ -824,8 +835,51 @@ anteprima dall'API e conferma, spegnimento con conferma, valori proposti 07:30 l
 del lunedì per il CTO (mai applicati da soli), colonna e filtro «Pianificato»/«Chiesto a mano»; tipo e gruppo nuovi
 nelle notifiche; demo in `/anteprima-stile`. Etichette in `lib/report-schedule-labels.ts`, componenti in
 `components/report-schedules.tsx`.
-Prove: 2422 senza database (core 343, governor 88, contratti 161, integrations 275, API 132, worker 85, interfaccia 1338),
-1122 su PostgreSQL reale (database 375, integrations 138, API 448, worker 161). Tutto il resto indicato qui
+Confronto tra modelli (18/11/2026, strumento per D03, che resta aperta; nessun confronto vero ancora fatto): il
+proprietario sceglie da 2 a 4 voci attive del catalogo e i casi, il worker le chiama alla cieca sugli stessi dati
+inventati (classe `public`), il codice controlla gli errori gravi, il proprietario vota, il riepilogo conta e non
+sceglie (nessun vincitore; nota fissa: D03 la decide il proprietario, i dati veri chiedono DPA e DPIA). Cinque casi in
+`packages/contracts/src/model-comparison-cases.ts` (`lead_qualification`, `offer_draft`, `mail_triage`,
+`source_synthesis`, `financial_review`; due ingressi ciascuno, istruzioni fisse con `BENCHMARK_PREAMBLE`, schema Zod,
+tetti di token e tempo, griglia di criteri da 1 a 5; impronta della raccolta da `benchmarkSuiteDescriptor`); il sesto,
+«Issue con test», è solo mostrato come non disponibile finché manca D01. Controlli deterministici in
+`model-comparison-checks.ts` (schema, numeri che l'ingresso non dà, riferimenti mai dati, azioni affermate, etichetta
+giusta della posta), riepilogo puro `summarizeComparison` in `model-comparison-summary.ts` (mai salvato: controlli
+superati, errori gravi per tipo, voto medio per caso e in tutto con i mancanti, tempo mediano, token, costo stimato,
+prenotato e addebitato). Regole pure in `packages/core/src/comparison-rules.ts` (`blindAssignment`, `decideComparisonCall`,
+`comparisonCapAllows`, `PROPOSED_COMPARISON_CAP_EUR` = 100 € proposto, mai applicato). La migrazione 0026 aggiunge
+`model_comparisons`, `model_comparison_entries`, `model_comparison_items` (una riga per voce × caso × ingresso, unica;
+una sola in corso per confronto; risposta solo da completata, al più 64 KiB) e `model_comparison_votes` (compare-and-set
+sulla versione, `after_reveal` dal trigger): 54 tabelle; transizioni, completezza (controllo differito), etichette in
+fila, scoperta una volta sola con `revealed_early` calcolato, righe finite immutabili, nessuna cancellazione; su
+`model_calls` `comparison_item_id` (chiamate con `agent_key = 'benchmark'`, agente e assegnazione nulli, compito
+`benchmark.<caso>`, una per riga), il controllo del tetto del confronto nel trigger sotto il lock del tetto di spesa;
+audit `model_comparison_created`, `model_comparison_revealed`, `model_comparison_cancelled` (del proprietario).
+`ModelGateway.runComparisonCall` chiama la voce indicata senza riserva, con il tetto di spesa generale e quello del
+confronto (non ci sta ⇒ riga «saltata» `COMPARISON_CAP_REACHED`, nessuna chiamata). Funzioni in
+`packages/database/src/model-comparisons.ts`. Worker (`apps/worker/src/model-comparisons/`): coda `model-comparison`
+con `retryLimit: 0`, una riga per lavoro presa con compare-and-set e lease di 240 s, chiamata senza transazioni aperte,
+lavoro successivo accodato nella stessa transazione della chiusura, ordine casuale delle voci dentro ogni coppia
+caso–ingresso, controllo `model-comparison-expiry` ogni 5 minuti (lease scaduto ⇒ `LEASE_EXPIRED`, mai un secondo
+tentativo); il testo delle risposte non va nei log né in `model_calls`. API (sotto `OwnerSessionGuard`, altra azienda ⇒
+404): `GET /models/comparisons` (pagine, filtro `status`), `GET /models/comparisons/cases`, `POST
+/models/comparisons/preview` (costo massimo per voce e in tutto con `maxCallCostEur`, blocchi per voce
+`MODEL_COMPARISON_ENTRY_BLOCKERS` e generali, avvisi sul residuo del tetto), `POST /models/comparisons` (202, lavoro
+accodato nella stessa transazione; costo diverso da `expectedMaxCostEur` ⇒ 409 `MODEL_COMPARISON_COST_CHANGED`, tetto
+sotto il massimo senza `acceptCapBelowMax` ⇒ 422, blocchi ⇒ 422 `MODEL_COMPARISON_BLOCKED` con `blockers` ed
+`entryBlockers`), `GET /models/comparisons/{id}`, `PUT /models/comparisons/{id}/items/{itemId}/vote` (tutti i criteri
+del caso, `expectedVersion`), `POST /models/comparisons/{id}/reveal` (`confirmEarly` se anticipata), `POST
+/models/comparisons/{id}/cancel` (righe non partite); prima della scoperta la risposta non porta la voce delle
+etichette, il loro costo massimo, la chiamata di ogni riga né i suoi istanti (`apps/api/src/model-comparisons/comparison-view.ts`).
+Interfaccia: scheda «Confronto» in Modelli (`/impostazioni/modelli/confronto`, elenco a pagine), `/nuovo` (voci e casi
+in un modulo GET, anteprima del costo dall'API, tetto scritto dal proprietario, conferma che ripete voci, casi, chiamate,
+costo massimo e tetto) e `/{id}` (avanzamento con aggiornamento automatico, risposte come testo semplice con
+l'avvertenza, controlli in parole, voto per criterio, «Scopri i nomi» con conferma, annullamento, riepilogo); etichette
+in `lib/model-comparison-labels.ts`, moduli in `lib/model-comparison-forms.ts`, componenti in
+`components/model-comparisons.tsx` e `model-comparison-forms.tsx`; il registro delle chiamate dice «Confronto tra
+modelli» e il caso; demo in `/anteprima-stile`.
+Prove: 2517 senza database (core 353, governor 88, contratti 197, database 57, integrations 275, API 95, worker 93, interfaccia
+1359), 1169 su PostgreSQL reale (database 393, integrations 146, API 465, worker 165). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

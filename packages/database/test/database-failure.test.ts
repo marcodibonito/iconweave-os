@@ -8,7 +8,7 @@ import {
   requestLabel,
   summarizeDatabaseFailure,
   UNAVAILABLE_SQLSTATES,
-} from './database-failure.js';
+} from '../src/database-failure.js';
 
 // Difetto del 15/11/2026: con PostgreSQL spento il registro dell'API conteneva l'intero DrizzleQueryError, con la
 // query e i parametri (un indirizzo email). Qui la regola pura: che cosa è «database non raggiungibile» e che cosa di

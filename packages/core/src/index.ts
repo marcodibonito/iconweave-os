@@ -2,12 +2,13 @@
 // e delle provvigioni, regole della posta (lettura e invio), del calendario, delle notifiche Telegram e della scelta del
 // modello per agente (classe dei dati, regione calcolata, decisione sulla chiamata, costo stimato), del tetto di spesa
 // dei modelli (costo massimo, prenotazione, mese e giorno a Roma, soglie) e della pianificazione dei rapporti degli
-// agenti (turno dovuto, prossima esecuzione, stima della spesa del mese). Nessuna dipendenza da framework, database,
-// rete o LLM.
+// agenti (turno dovuto, prossima esecuzione, stima della spesa del mese) e del confronto tra modelli (voce scelta, ordine
+// cieco, tetto del confronto). Nessuna dipendenza da framework, database, rete o LLM.
 export * from './budget-rules.js';
 export * from './calendar-rules.js';
 export * from './canonical.js';
 export * from './commission-rules.js';
+export * from './comparison-rules.js';
 export * from './deadline-rules.js';
 export * from './finance-rules.js';
 export * from './levels.js';

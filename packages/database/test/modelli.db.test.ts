@@ -132,12 +132,16 @@ describe('schema e agenti', () => {
   it('cinque tabelle nuove', async () => {
     const rows = await sql`select table_name from information_schema.tables where table_schema = 'public'
       and table_name like 'model\\_%' order by 1`;
-    // più `model_budget_versions` della migrazione 0024 (tetto di spesa)
+    // più `model_budget_versions` della migrazione 0024 (tetto di spesa) e le quattro del confronto (0026)
     expect(rows.map((r) => r.table_name)).toEqual([
       'model_assignments',
       'model_budget_versions',
       'model_calls',
       'model_catalog_entries',
+      'model_comparison_entries',
+      'model_comparison_items',
+      'model_comparison_votes',
+      'model_comparisons',
       'model_data_class_overrides',
       'model_provider_status',
     ]);

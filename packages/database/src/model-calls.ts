@@ -184,20 +184,49 @@ export function loadModelCallFacts(
   return db.transaction((tx) => readModelCallFacts(tx, input), MODEL_READ_TRANSACTION);
 }
 
+/** Fatti di una chiamata del confronto tra modelli: arresto di emergenza e la voce scelta dal proprietario. */
+export interface ComparisonCallFacts {
+  emergencyStopActive: boolean;
+  entry: ModelCatalogEntryFacts | null;
+}
+
+/**
+ * Come `loadModelCallFacts` per il confronto (migrazione 0026), in una transazione breve di sola lettura: nessun agente,
+ * nessuna assegnazione, nessuna forzatura; solo l'arresto e la voce indicata, della stessa azienda.
+ */
+export function loadComparisonCallFacts(db: Database, input: { organizationId: string; entryId: string }): Promise<ComparisonCallFacts> {
+  return db.transaction(async (tx) => {
+    const [control] = await tx
+      .select({ active: organizationControls.emergencyStopActive })
+      .from(organizationControls)
+      .where(eq(organizationControls.organizationId, input.organizationId))
+      .limit(1);
+    const [row] = await tx
+      .select()
+      .from(modelCatalogEntries)
+      .where(and(eq(modelCatalogEntries.organizationId, input.organizationId), eq(modelCatalogEntries.id, input.entryId)))
+      .limit(1);
+    return { emergencyStopActive: control?.active ?? false, entry: row ? catalogEntryFacts(row) : null };
+  }, MODEL_READ_TRANSACTION);
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // Registro delle chiamate
 // ---------------------------------------------------------------------------------------------------------------
 
 export interface ModelCallTarget {
-  agentId: string;
+  /** Agente e assegnazione: nulli solo per le chiamate del confronto tra modelli (`comparisonItemId`, migrazione 0026). */
+  agentId: string | null;
   dataClass: DataClass;
-  assignmentId: string;
+  assignmentId: string | null;
   entryId: string;
   route: ModelRoute;
   modelId: string;
   region: DataRegion;
   overrideId: string | null;
   attempt: 1 | 2;
+  /** Riga del confronto tra modelli a cui la chiamata appartiene (agente `benchmark`), altrimenti assente. */
+  comparisonItemId?: string | null;
 }
 
 /** Chiamata negata dai controlli (o candidato senza fornitore configurato): riga già chiusa, `denied`. */
@@ -214,6 +243,8 @@ export async function recordDeniedModelCall(
     target?: ModelCallTarget | null;
     /** Versione del tetto di spesa letta quando la negazione è per il tetto (`BUDGET_*`), se c'era. */
     budgetVersionId?: string | null;
+    /** Riga del confronto tra modelli, anche senza un bersaglio (negata prima di scegliere la voce). */
+    comparisonItemId?: string | null;
   },
 ): Promise<string> {
   const at = input.now.toISOString();
@@ -233,6 +264,7 @@ export async function recordDeniedModelCall(
       region: target?.region ?? null,
       overrideId: target?.overrideId ?? null,
       attempt: target?.attempt ?? null,
+      comparisonItemId: target?.comparisonItemId ?? input.comparisonItemId ?? null,
       status: 'denied',
       denyCode: input.denyCode,
       budgetVersionId: input.budgetVersionId ?? null,
@@ -277,6 +309,7 @@ export async function recordStartedModelCall(
       region: target.region,
       overrideId: target.overrideId,
       attempt: target.attempt,
+      comparisonItemId: target.comparisonItemId ?? null,
       status: 'started',
       startedAt: input.now.toISOString(),
       budgetVersionId: input.reservation.budgetVersionId,

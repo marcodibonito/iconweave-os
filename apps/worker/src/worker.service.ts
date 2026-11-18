@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { hostname } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { Inject, Injectable, Logger, type OnApplicationBootstrap, type OnApplicationShutdown } from '@nestjs/common';
-import { createDatabase, type Database, sql } from '@iconweave/database';
+import { checkMigrationsAtStartup, createDatabase, type Database, sql } from '@iconweave/database';
 import {
   FattureInCloudProvider,
   GmailProvider,
@@ -15,6 +15,8 @@ import { PgBoss } from 'pg-boss';
 import { sendAgentReportInTransaction, startAgentReportWorkers } from './agent-reports/queue.js';
 import { AgentReportRunner } from './agent-reports/runner.js';
 import { AgentReportScheduler, startAgentReportScheduleWorkers } from './agent-reports/scheduler.js';
+import { sendModelComparisonInTransaction, startModelComparisonWorkers } from './model-comparisons/queue.js';
+import { ModelComparisonRunner } from './model-comparisons/runner.js';
 import { ApprovalExecutor } from './approvals/executor.js';
 import { startApprovalWorkers } from './approvals/queue.js';
 import { type CalendarWorkerConfig, readCalendarConfig } from './calendar/config.js';
@@ -33,6 +35,7 @@ import { Notifier } from './notifications/notifier.js';
 import { startNotificationWorkers } from './notifications/queue.js';
 import { startVerificationWorkers } from './reconciliation/queue.js';
 import { LedgerVerifier } from './reconciliation/verifier.js';
+import { runStartupStep } from './safe-steps.js';
 
 export const WORKER_OPTIONS = Symbol('WORKER_OPTIONS');
 
@@ -88,6 +91,8 @@ export class WorkerService implements OnApplicationBootstrap, OnApplicationShutd
       throw error;
     }
     const { db } = this.connection;
+    // Migrazioni del repository non ancora applicate: una riga d'avviso, mai un'applicazione (solo pnpm db:migrate).
+    await checkMigrationsAtStartup(db, (message) => this.logger.warn(message));
     const provider = new FattureInCloudProvider({
       credentials: config.credentials,
       ...(this.options.fetch ? { fetch: this.options.fetch } : {}),
@@ -172,9 +177,12 @@ export class WorkerService implements OnApplicationBootstrap, OnApplicationShutd
     boss.on('error', (error: unknown) => this.logger.error(`Coda: errore ${error instanceof Error ? error.name : 'sconosciuto'}`));
     await boss.start();
     this.boss = boss;
-    await importer.closeAbandoned(null);
-    await mailImporter.closeAbandoned(null);
-    await calendarSync.closeAbandoned(null);
+    // Passi di pulizia e di dichiarazione dell'avvio: indipendenti. Uno che non riesce (per esempio una tabella mancante
+    // con il database non aggiornato) scrive un avviso col nome e il solo codice; gli altri e le code proseguono.
+    const step = (name: string, run: () => Promise<unknown>) => runStartupStep(this.logger, name, run);
+    await step('importazioni da Fatture in Cloud rimaste a metà', () => importer.closeAbandoned(null));
+    await step('letture della posta rimaste a metà', () => mailImporter.closeAbandoned(null));
+    await step('sincronizzazioni del calendario rimaste a metà', () => calendarSync.closeAbandoned(null));
     await startFicWorkers({
       boss,
       db,
@@ -200,14 +208,18 @@ export class WorkerService implements OnApplicationBootstrap, OnApplicationShutd
     await startVerificationWorkers({ boss, verifier, logger: this.logger });
     // Dichiarazione per azienda (una riga alla prima volta, poi solo se cambia), poi il controllo periodico se
     // configurato. Nessun consumatore di aggiornamenti di Telegram: il bot non ascolta.
-    await notifier.declare(new Date());
+    await step('dichiarazione del canale delle notifiche', () => notifier.declare(new Date()));
     await startNotificationWorkers({ boss, notifier, schedule: notificationConfig.schedule, logger: this.logger });
-    await declareModelRoutes(db, models.declarations, new Date());
-    await agentReports.expire();
+    await step('dichiarazione delle strade dei modelli', () => declareModelRoutes(db, models.declarations, new Date()));
+    await step('rapporti degli agenti rimasti a metà', () => agentReports.expire());
     await startAgentReportWorkers({ boss, runner: agentReports, logger: this.logger });
     // Rapporti pianificati: giro ogni minuto; accendere o spegnere lo decide il proprietario dalla dashboard.
     const scheduler = new AgentReportScheduler({ db, send: sendAgentReportInTransaction(boss), logger: this.logger });
     await startAgentReportScheduleWorkers({ boss, scheduler, logger: this.logger });
+    // Confronto tra modelli (D03): stessa porta d'ingresso, la voce scelta e nessun nuovo tentativo automatico.
+    const comparisons = new ModelComparisonRunner({ db, gateway: this.modelGateway, send: sendModelComparisonInTransaction(boss), logger: this.logger });
+    await step('confronti tra modelli rimasti a metà', () => comparisons.expire());
+    await startModelComparisonWorkers({ boss, runner: comparisons, logger: this.logger });
     // Solo «configurato / non configurato»: mai i valori.
     this.logger.log(
       `Worker avviato: database e coda collegati; Fatture in Cloud ${provider.configured ? 'configurato' : 'non configurato (FIC_ACCESS_TOKEN o FIC_COMPANY_ID mancanti)'}; ` +

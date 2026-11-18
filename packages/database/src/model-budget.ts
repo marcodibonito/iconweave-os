@@ -3,6 +3,7 @@ import {
   type BudgetDenyCode,
   type BudgetLimits,
   budgetLimitsOf,
+  comparisonCapAllows,
   decideBudget,
   formatEurAmount,
   type MaxCostResult,
@@ -133,7 +134,32 @@ export type ModelReservation =
       /** Versione del tetto letta, se c'era. */
       limits: BudgetLimits | null;
       reservationEur: bigint | null;
+    }
+  | {
+      /** Confronto tra modelli: la chiamata non ci sta nel tetto del confronto; nessuna riga scritta, nessuna rete. */
+      status: 'skipped';
+      /** Nessuna riga nel registro. */
+      callId: null;
+      code: 'COMPARISON_CAP_REACHED';
+      limits: BudgetLimits;
+      reservationEur: bigint;
+      /** Speso più prenotato del confronto prima di questa chiamata, in decimillesimi di euro. */
+      comparisonCommittedEur: bigint;
     };
+
+/**
+ * Speso più prenotato delle chiamate di un confronto tra modelli (migrazione 0026), in decimillesimi di euro: costo in
+ * euro delle chiamate chiuse, prenotazione di quelle ancora `started`. Lo stesso conto del trigger
+ * `model_calls_comparison_guard`.
+ */
+export async function readComparisonCommitted(db: Executor, input: { organizationId: string; comparisonId: string }): Promise<bigint> {
+  const [row] = await db.execute<{ committed: string }>(sql`
+    select coalesce(sum(case when m.status = 'started' then coalesce(m.reserved_eur, 0) else coalesce(m.cost_eur, 0) end), 0)::text as committed
+    from model_calls m
+    join model_comparison_items i on i.organization_id = m.organization_id and i.id = m.comparison_item_id
+    where m.organization_id = ${input.organizationId} and i.comparison_id = ${input.comparisonId}`);
+  return parseEurAmount(row?.committed ?? '0');
+}
 
 /**
  * Prenotazione di un tentativo: in una transazione breve, sotto il lock consultivo dell'azienda, rilegge l'ultima
@@ -150,6 +176,11 @@ export async function reserveModelCall(
     target: ModelCallTarget;
     now: Date;
     cost: (usdEurRate: bigint) => MaxCostResult;
+    /**
+     * Chiamata di un confronto tra modelli: tetto del confronto in decimillesimi di euro. Sotto lo stesso lock, se speso
+     * più prenotato del confronto più la prenotazione supera il tetto, la chiamata non parte (`skipped`).
+     */
+    comparison?: { comparisonId: string; capEur: bigint };
   },
 ): Promise<ModelReservation> {
   const { organizationId, target, now } = input;
@@ -163,6 +194,12 @@ export async function reserveModelCall(
       committed = { month: usage.month.committed, day: usage.day.committed };
     }
     const decision = decideBudget({ limits, cost: limits ? input.cost(limits.usdEurRate) : null, committed });
+    if (input.comparison && limits && decision.reservationEur !== null) {
+      const comparisonCommittedEur = await readComparisonCommitted(tx, { organizationId, comparisonId: input.comparison.comparisonId });
+      if (!comparisonCapAllows({ capEur: input.comparison.capEur, committedEur: comparisonCommittedEur, reservationEur: decision.reservationEur })) {
+        return { status: 'skipped', callId: null, code: 'COMPARISON_CAP_REACHED', limits, reservationEur: decision.reservationEur, comparisonCommittedEur };
+      }
+    }
     if (!decision.allowed) {
       const callId = await recordDeniedModelCall(tx, {
         organizationId,
@@ -191,6 +228,7 @@ export async function reserveModelCall(
         region: target.region,
         overrideId: target.overrideId,
         attempt: target.attempt,
+        comparisonItemId: target.comparisonItemId ?? null,
         status: 'started',
         startedAt: now.toISOString(),
         budgetVersionId: limits.versionId,
