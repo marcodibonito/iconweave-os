@@ -77,7 +77,7 @@ describe('parole della qualificazione', () => {
     expect(message).toContain("nell'Unione europea");
     expect(message).toContain('solo il dominio logistica-esempio.example');
     expect(message).toContain('che c’è un telefono (non il numero)');
-    expect(message).toContain('Costo massimo: 0,1100 €');
+    expect(message).toContain('Costo massimo: 0,11 €');
     expect(message).toContain('Mai l’indirizzo intero');
     expect(message).not.toMatch(/@/);
     expect(leadFactsSentence(null)).toContain('solo il dominio');

@@ -52,7 +52,7 @@ export const marginReasonTitle = (code: string): string =>
 export function marginPercentText(percent: MarginPercentResponse | null): string {
   if (percent === null) return '—';
   if (percent.value === null) return percent.reason === 'NON_POSITIVE_BASE' ? 'non calcolabile' : '—';
-  return `${percent.value.replace('.', ',')}%`;
+  return `${percent.value.replace('.', ',').replace(/^-/, '−')}%`;
 }
 
 /** Soglia come arriva («25.00») ⇒ «25%», «12,5%». */

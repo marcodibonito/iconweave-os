@@ -31,7 +31,7 @@ import { zonedParts } from './calendar';
 import type { Label } from './crm-labels';
 import { formatEuro, measureText, REASON_SHORT, SIGNAL_TITLE } from './finance-labels';
 import { countLabel, formatDate, formatDateTime } from './format';
-import { BUDGET_DENY_FIX, BUDGET_DENY_TEXT, BUDGET_DENY_TITLE, BUDGET_HREF } from './model-budget-labels';
+import { BUDGET_DENY_FIX, BUDGET_DENY_TEXT, BUDGET_DENY_TITLE, BUDGET_HREF, eurText } from './model-budget-labels';
 import {
   CMO_MODEL_HREF,
   LEAD_DATA_GROUP_TEXT,
@@ -525,7 +525,7 @@ export function requestConfirmMessage(
   else if (preflight.taskKey === ESTIMATE_TASK) parts.push(estimateFactsSentence(preflight.facts ?? null));
   else parts.push(`Verranno inviati: ${groups}. Sono ${task.scopeNote}.`);
   if (first?.entry) parts.push(costText(first.entry));
-  if (preflight.budget?.maxCostEur) parts.push(`Costo massimo: ${preflight.budget.maxCostEur.replace('.', ',')} € (prenotato sul tetto di spesa).`);
+  if (preflight.budget?.maxCostEur) parts.push(`Costo massimo: ${eurText(preflight.budget.maxCostEur)} (prenotato sul tetto di spesa).`);
   parts.push(`Il sistema non riprova da solo e non usa ${task.the} per decidere nulla.`);
   return parts.join(' ');
 }

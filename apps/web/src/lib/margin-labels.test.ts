@@ -33,7 +33,7 @@ describe('etichette del margine', () => {
 
   it('importi e percentuali come arrivano, anche negativi', () => {
     expect(moneyText('-1200.50')).toMatch(/^−1\.200,50\s€$/);
-    expect(marginPercentText({ value: '-12.3', reason: null })).toBe('-12,3%');
+    expect(marginPercentText({ value: '-12.3', reason: null })).toBe('−12,3%');
     expect(marginPercentText({ value: null, reason: 'NON_POSITIVE_BASE' })).toBe('non calcolabile');
     expect(thresholdText('25.00')).toBe('25%');
     expect(thresholdText('12.50')).toBe('12,5%');
