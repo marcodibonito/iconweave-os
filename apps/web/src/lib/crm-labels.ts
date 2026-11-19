@@ -126,7 +126,8 @@ export interface ProposalMove {
 const PROPOSAL_MOVE: Partial<Record<ProposalStatus, { label: string; confirm: string }>> = {
   sent: {
     label: 'Segna come inviata',
-    confirm: "Registra che l'offerta è già stata inviata al cliente: il sistema non invia nulla. Non si torna alla bozza.",
+    confirm:
+      "Registra che hai già inviato tu l'offerta, fuori da Iconweave OS: da qui non parte nulla. Per farla partire dalla casella collegata, con il tuo consenso, usa invece «Prepara l'invio». Non si torna alla bozza.",
   },
   accepted: { label: 'Segna come accettata', confirm: "L'offerta diventa accettata: è uno stato finale." },
   rejected: { label: 'Segna come rifiutata', confirm: "L'offerta diventa rifiutata: è uno stato finale." },
@@ -162,6 +163,7 @@ const OUTCOMES: Record<string, string> = {
   rinnovato: 'Rinnovo registrato: la scadenza corrente è chiusa con l\'evidenza e la successiva è aperta.',
   pagato: 'Pagamento registrato: la scadenza dell\'F24 è chiusa con la quietanza come evidenza.',
   'versione-creata': 'Versione dell\'offerta creata come bozza: gli importi delle righe vengono dal listino.',
+  'invio-in-attesa': 'Per questa versione c’è già una email in attesa del consenso: decidi quella dalla richiesta, oppure aspetta che la versione torni in bozza.',
 };
 
 /** Messaggio di conferma per il parametro `?esito=` lasciato da una Server Action; `null` se sconosciuto. */

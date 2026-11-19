@@ -4,6 +4,8 @@
 // ritardo e testo dei solleciti li calcola l'API. L'interfaccia sceglie solo il tono e una spiegazione più lunga.
 // Provato in outbound-email-labels.test.ts.
 import {
+  type OutboundEmailResponse,
+  type OutboundProposalRef,
   OUTBOUND_EMAIL_ORIGINS,
   OUTBOUND_EMAIL_STATE_FILTERS,
   type MailSendConnectionResponse,
@@ -35,6 +37,11 @@ export const OUTBOUND_ORIGIN: Record<OutboundEmailOrigin, { label: string; text:
     label: 'Sollecito di pagamento',
     text: 'Sollecito composto dal modello confermato con le rate scadute; parte a nome dell’agente amministrativo (cfo).',
     agent: 'cfo',
+  },
+  proposal: {
+    label: 'Offerta',
+    text: 'Email di una versione dell’offerta, composta dal sistema con oggetto, testo, voci, totale e validità; parte a nome dell’agente commerciale (cmo) solo dopo il tuo consenso.',
+    agent: 'cmo',
   },
 };
 
@@ -125,6 +132,8 @@ const COUNTERPARTY_PARAMS = [
   { param: 'referente', apiParam: 'contactId' },
   { param: 'lead', apiParam: 'leadId' },
   { param: 'fornitore', apiParam: 'supplierId' },
+  // non è una controparte ma si filtra allo stesso modo: le email delle versioni dell'offerta di una trattativa
+  { param: 'trattativa', apiParam: 'opportunityId' },
 ] as const;
 
 /**
@@ -324,4 +333,82 @@ export function outboundEmailIdOf(logicalActionId: string): string | null {
   if (!logicalActionId.startsWith(prefix)) return null;
   const id = logicalActionId.slice(prefix.length);
   return isUuid(id) ? id : null;
+}
+
+// ——— Email di una versione dell'offerta ———
+
+/** Scheda della trattativa, all'altezza della versione dell'offerta. */
+export const proposalHref = (proposal: Pick<OutboundProposalRef, 'opportunityId' | 'proposalId'>): string =>
+  `/crm/trattative/${encodeURIComponent(proposal.opportunityId)}#offerta-${encodeURIComponent(proposal.proposalId)}`;
+
+/** Pagina «Prepara l'invio» di una versione. */
+export const proposalSendHref = (opportunityId: string, proposalId: string): string =>
+  `/crm/trattative/${encodeURIComponent(opportunityId)}/offerta/${encodeURIComponent(proposalId)}/invio`;
+
+/** Elenco delle email in uscita di una trattativa. */
+export const opportunityEmailsHref = (opportunityId: string): string => `/posta/inviate?trattativa=${encodeURIComponent(opportunityId)}`;
+
+/**
+ * Email più recente di ogni versione (l'elenco dell'API arriva dalla più recente): è quella che dice a che punto è
+ * l'invio. Le precedenti restano nell'elenco della posta.
+ */
+export function latestEmailByProposal(emails: readonly OutboundEmailResponse[]): Map<string, OutboundEmailResponse> {
+  const latest = new Map<string, OutboundEmailResponse>();
+  for (const email of emails) {
+    const id = email.proposal?.proposalId;
+    if (!id) continue;
+    const seen = latest.get(id);
+    if (!seen || email.createdAt > seen.createdAt) latest.set(id, email);
+  }
+  return latest;
+}
+
+/** Testi della pagina «Prepara l'invio» e dei blocchi che l'API restituisce in parole (il messaggio è dell'API). */
+export const PROPOSAL_SEND_NOTE =
+  'L’email non parte adesso: diventa una richiesta di consenso con questo oggetto e questo testo esatti, e la versione passa «In approvazione». Parte solo dopo che l’hai approvata, una volta sola.';
+
+/** Si può preparare l'invio di una versione? Solo una bozza, su una trattativa aperta, con oggetto, testo e voci. */
+export function proposalSendReadiness(
+  proposal: { status: string; subject: string | null; body: string | null; items: readonly unknown[] },
+  opportunityOpen: boolean,
+): { ok: true } | { ok: false; reason: string } | null {
+  if (!opportunityOpen || proposal.status !== 'draft') return null;
+  if (!proposal.subject?.trim() || !proposal.body?.trim() || proposal.items.length === 0) {
+    return {
+      ok: false,
+      reason: 'Per prepararne l’invio servono oggetto, testo e almeno una voce: creali con una nuova versione dell’offerta.',
+    };
+  }
+  return { ok: true };
+}
+
+/**
+ * A che punto è l'invio di una versione, in parole, dallo stato della versione e dall'ultima sua email (stato
+ * calcolato dall'API). `null` se la versione non è mai passata dalla casella collegata.
+ */
+export function proposalSendSituation(
+  proposalStatus: string,
+  email: Pick<OutboundEmailResponse, 'state'> | undefined,
+): { tone: 'info' | 'error' | 'success'; text: string } | null {
+  if (!email) {
+    return proposalStatus === 'pending_approval'
+      ? { tone: 'info', text: 'In attesa del consenso sulla sua email: la trovi in Approvazioni.' }
+      : null;
+  }
+  const label = email.state.label;
+  if (proposalStatus === 'pending_approval') {
+    return email.state.code === 'uncertain'
+      ? { tone: 'error', text: `Email: ${label}. La versione resta «In approvazione» finché l’esito non si chiarisce dal registro delle azioni; non viene rimandata.` }
+      : { tone: 'info', text: `Email: ${label}. La versione diventa «Inviata» solo quando l’invio riesce.` };
+  }
+  if (proposalStatus === 'draft') {
+    return {
+      tone: 'info',
+      text: `L’ultima email di questa versione non è partita (${label.toLowerCase()}): la versione è tornata in bozza. Puoi prepararne una nuova.`,
+    };
+  }
+  if (proposalStatus === 'sent' && (email.state.code === 'sent' || email.state.code === 'sent_manual')) {
+    return { tone: 'success', text: `Inviata dalla casella collegata (${label.toLowerCase()}).` };
+  }
+  return null;
 }

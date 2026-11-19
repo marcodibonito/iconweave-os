@@ -29,6 +29,7 @@ const email: OutboundEmailResponse = {
   sendResult: null,
   state: { code: 'approved_not_sent', label: 'Approvata, non partita', final: false, reason: { code: 'RECIPIENT_NOT_IN_REGISTRY', text: HOSTILE } },
   reminder: null,
+  proposal: null,
 };
 
 const hrefs = (html: string) => [...html.matchAll(/href="([^"]*)"/g)].map((match) => match[1]);

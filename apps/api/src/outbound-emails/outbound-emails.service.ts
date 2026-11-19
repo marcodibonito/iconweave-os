@@ -26,6 +26,12 @@ import {
   outboundLogicalActionId,
   outboundMailPayload,
   PAYMENT_REMINDER_RECENT_DAYS,
+  PROPOSAL_EMAIL_BLOCKER_CODES,
+  type ProposalEmailBlocker,
+  type ProposalEmailCreate,
+  type ProposalEmailPreviewRequest,
+  type ProposalEmailPreviewResponse,
+  type ProposalStatus,
   type PaymentReminderCandidate,
   type PaymentReminderCandidatesResponse,
   type PaymentReminderPrepareRequest,
@@ -44,6 +50,7 @@ import {
   canonicalSubject,
   checkOutboundContent,
   checkReminderTemplate,
+  composeProposalEmail,
   DEFAULT_PAYMENT_REMINDER_TEMPLATE,
   formatCents,
   normalizeRecipient,
@@ -59,7 +66,18 @@ import {
   romeDate,
   trailingPeriod,
 } from '@iconweave/core';
-import { and, counterpartyAddress, desc, eq, type SQL, schema, sql } from '@iconweave/database';
+import {
+  and,
+  counterpartyAddress,
+  desc,
+  eq,
+  OPEN_OPPORTUNITY_STAGE_CODES,
+  type ProposalForEmail,
+  readProposalForEmail,
+  type SQL,
+  schema,
+  sql,
+} from '@iconweave/database';
 import { approvalTimeExpired, evaluate } from '@iconweave/governor';
 import { loadContext, proposeApprovalAction } from '@iconweave/integrations';
 import { readAfterApproval } from '../approvals/approval-evaluation.js';
@@ -106,6 +124,30 @@ type EmailRow = {
   remote_operation_id: string | null;
   ledger_result: unknown;
   ledger_updated_at: string | Date | null;
+  proposal_id: string | null;
+  proposal_opportunity_id: string | null;
+  proposal_version: number | null;
+  proposal_status: ProposalStatus | null;
+  proposal_approval_request_id: string | null;
+  opportunity_title: string | null;
+};
+
+/** Riferimento all'anagrafica di un destinatario. */
+type CounterpartyRef = {
+  kind: OutboundCounterpartyKind;
+  clientId: string | null;
+  clientContactId: string | null;
+  leadId: string | null;
+  supplierId: string | null;
+};
+
+/** Esito del controllo di una versione dell'offerta da inviare: testo composto, blocchi, destinatario ammesso. */
+type ProposalCheck = {
+  subject: string | null;
+  body: string | null;
+  contentHash: string | null;
+  blockers: ProposalEmailBlocker[];
+  recipient: { to: string; ref: CounterpartyRef } | null;
 };
 
 const isoOf = (value: string | Date | null): string | null => (value === null ? null : new Date(value).toISOString());
@@ -174,7 +216,9 @@ export class OutboundEmailsService {
         e.total_amount::text as total_amount, e.logical_action_id, e.approval_id, e.payload_hash, e.created_by, e.created_at,
         ap.status as approval_status, ap.expires_at as approval_expires_at,
         l.id as ledger_id, l.status as ledger_status, l.last_error as ledger_error, (l.reconciled_by is not null) as ledger_manual,
-        l.remote_operation_id, l.result as ledger_result, l.updated_at as ledger_updated_at
+        l.remote_operation_id, l.result as ledger_result, l.updated_at as ledger_updated_at,
+        e.proposal_id, pr.opportunity_id as proposal_opportunity_id, pr.version as proposal_version, pr.status as proposal_status,
+        pr.approval_request_id as proposal_approval_request_id, op.title as opportunity_title
       from outbound_emails e
       join approvals ap on ap.organization_id = e.organization_id and ap.id = e.approval_id
       left join external_action_ledger l on l.organization_id = e.organization_id and l.approval_id = e.approval_id
@@ -183,6 +227,8 @@ export class OutboundEmailsService {
       left join leads ld on ld.organization_id = e.organization_id and ld.id = e.lead_id
       left join suppliers s on s.organization_id = e.organization_id and s.id = e.supplier_id
       left join email_templates t on t.organization_id = e.organization_id and t.id = e.template_id
+      left join proposals pr on pr.organization_id = e.organization_id and pr.id = e.proposal_id
+      left join opportunities op on op.organization_id = pr.organization_id and op.id = pr.opportunity_id
       where e.organization_id = ${organizationId} and ${where}
       order by e.created_at desc, e.id desc
       ${page ? sql`limit ${page.limit} offset ${page.offset}` : sql``}`);
@@ -247,6 +293,17 @@ export class OutboundEmailsService {
                 installmentCount: row.item_count ?? 0,
               }
             : null,
+        proposal:
+          row.origin === 'proposal' && row.proposal_id && row.proposal_opportunity_id && row.proposal_version !== null && row.proposal_status
+            ? {
+                proposalId: row.proposal_id,
+                opportunityId: row.proposal_opportunity_id,
+                version: row.proposal_version,
+                opportunityTitle: row.opportunity_title ?? '',
+                proposalStatus: row.proposal_status,
+                current: row.proposal_approval_request_id === row.approval_id,
+              }
+            : null,
       };
     });
   }
@@ -258,6 +315,11 @@ export class OutboundEmailsService {
     if (query.contactId) conditions.push(sql`e.client_contact_id = ${query.contactId}`);
     if (query.leadId) conditions.push(sql`e.lead_id = ${query.leadId}`);
     if (query.supplierId) conditions.push(sql`e.supplier_id = ${query.supplierId}`);
+    if (query.proposalId) conditions.push(sql`e.proposal_id = ${query.proposalId}`);
+    if (query.opportunityId) {
+      conditions.push(sql`e.proposal_id in (select p.id from proposals p
+        where p.organization_id = e.organization_id and p.opportunity_id = ${query.opportunityId})`);
+    }
     const state = stateCondition(query.state);
     if (state) conditions.push(state);
     const where = sql.join(conditions, sql` and `);
@@ -321,6 +383,13 @@ export class OutboundEmailsService {
       if (address) options.push({ counterpartyKind: kind, counterpartyId: id, clientId, label, isPrimaryContact: primary, address });
       else withoutAddress.push({ counterpartyKind: kind, counterpartyId: id, label });
     };
+    if (query.opportunityId) {
+      const [opportunity] = await this.db.execute<{ id: string }>(
+        sql`select id from opportunities where organization_id = ${org} and id = ${query.opportunityId}`,
+      );
+      if (!opportunity) throw notFound('Trattativa non trovata.');
+      return this.opportunityRecipients(this.db, org, opportunity.id);
+    }
     if (query.clientId) {
       const [client] = await this.db.execute<{ id: string; name: string; email: string | null }>(
         sql`select id, name, email from clients where organization_id = ${org} and id = ${query.clientId}`,
@@ -345,6 +414,168 @@ export class OutboundEmailsService {
       add('supplier', supplier.id, null, supplier.name, supplier.email);
     }
     return { options, withoutAddress };
+  }
+
+  /**
+   * Indirizzi di una trattativa: il suo cliente, i referenti del cliente e il lead da cui è nata (se c'è). Sono gli unici
+   * destinatari di una email d'offerta (lo ricontrolla anche il database).
+   */
+  private async opportunityRecipients(executor: Pick<Transaction, 'execute'>, org: string, opportunityId: string): Promise<OutboundRecipientsResponse> {
+    const options: OutboundRecipientsResponse['options'] = [];
+    const withoutAddress: OutboundRecipientsResponse['withoutAddress'] = [];
+    const add = (kind: OutboundCounterpartyKind, id: string, clientId: string | null, label: string, email: string | null, primary = false) => {
+      const address = normalizeRecipient(email);
+      if (address) options.push({ counterpartyKind: kind, counterpartyId: id, clientId, label, isPrimaryContact: primary, address });
+      else withoutAddress.push({ counterpartyKind: kind, counterpartyId: id, label });
+    };
+    const [row] = await executor.execute<{
+      client_id: string;
+      client_name: string;
+      client_email: string | null;
+      lead_id: string | null;
+      lead_label: string | null;
+      lead_email: string | null;
+    }>(sql`
+      select c.id as client_id, c.name as client_name, c.email as client_email, l.id as lead_id,
+        coalesce(nullif(btrim(coalesce(l.contact_name, '')), ''), l.company_name) as lead_label, l.email as lead_email
+      from opportunities o
+      join clients c on c.organization_id = o.organization_id and c.id = o.client_id
+      left join leads l on l.organization_id = o.organization_id and l.id = o.lead_id
+      where o.organization_id = ${org} and o.id = ${opportunityId}`);
+    if (!row) return { options, withoutAddress };
+    add('client', row.client_id, row.client_id, row.client_name, row.client_email);
+    const contacts = await executor.execute<{ id: string; full_name: string; role: string | null; email: string | null; is_primary: boolean }>(sql`
+      select id, full_name, role, email, is_primary from client_contacts
+      where organization_id = ${org} and client_id = ${row.client_id} order by is_primary desc, full_name, id`);
+    for (const k of contacts) add('client_contact', k.id, row.client_id, k.role ? `${k.full_name} (${k.role})` : k.full_name, k.email, k.is_primary);
+    if (row.lead_id) add('lead', row.lead_id, null, row.lead_label ?? 'Lead', row.lead_email);
+    return { options, withoutAddress };
+  }
+
+  // --- email di una versione dell'offerta ---------------------------------------------------------------------------
+
+  /**
+   * Controllo di una versione da inviare: in bozza, trattativa aperta, contenuto componibile (oggetto, testo, voci,
+   * validità non passata a Roma, tetti delle email) e, se indicato, destinatario tra gli indirizzi della trattativa.
+   * Il testo lo compone il codice (`composeProposalEmail`): il client non lo manda.
+   */
+  private async checkProposal(
+    executor: Pick<Transaction, 'execute'>,
+    org: string,
+    proposal: ProposalForEmail,
+    to: string | undefined,
+  ): Promise<ProposalCheck> {
+    const blockers: ProposalEmailBlocker[] = [];
+    if (proposal.status === 'pending_approval') {
+      blockers.push({
+        code: PROPOSAL_EMAIL_BLOCKER_CODES.pending,
+        field: 'proposalId',
+        message: 'Questa versione aspetta già il tuo consenso per una sua email: decidi quella prima di prepararne un’altra.',
+      });
+    } else if (proposal.status !== 'draft') {
+      blockers.push({
+        code: PROPOSAL_EMAIL_BLOCKER_CODES.notDraft,
+        field: 'proposalId',
+        message: 'Si invia solo una versione in bozza: questa non lo è più. Per un nuovo invio crea una nuova versione.',
+      });
+    }
+    if (!OPEN_OPPORTUNITY_STAGE_CODES.includes(proposal.opportunityStage)) {
+      blockers.push({ code: PROPOSAL_EMAIL_BLOCKER_CODES.opportunityClosed, field: 'proposalId', message: 'La trattativa è chiusa: non riceve più offerte.' });
+    }
+    const composed = composeProposalEmail(proposal.content, romeDate(this.clock.now()));
+    if (!composed.ok) blockers.push(...composed.blockers.map((b) => ({ code: b.code, field: b.field, message: b.message })));
+    let recipient: ProposalCheck['recipient'] = null;
+    if (to !== undefined && to.trim() !== '') {
+      const address = normalizeRecipient(to);
+      const { options } = await this.opportunityRecipients(executor, org, proposal.opportunityId);
+      const option = address ? options.find((item) => item.address === address) : undefined;
+      if (!option || !address) {
+        blockers.push({
+          code: PROPOSAL_EMAIL_BLOCKER_CODES.recipient,
+          field: 'to',
+          message: 'Il destinatario non è un indirizzo della trattativa in anagrafica (cliente, suoi referenti o lead).',
+        });
+      } else {
+        recipient = {
+          to: address,
+          ref: {
+            kind: option.counterpartyKind,
+            clientId: option.counterpartyKind === 'lead' ? null : option.clientId,
+            clientContactId: option.counterpartyKind === 'client_contact' ? option.counterpartyId : null,
+            leadId: option.counterpartyKind === 'lead' ? option.counterpartyId : null,
+            supplierId: null,
+          },
+        };
+      }
+    }
+    return {
+      subject: composed.ok ? composed.subject : null,
+      body: composed.ok ? composed.body : null,
+      contentHash: composed.ok ? composed.contentHash : null,
+      blockers,
+      recipient,
+    };
+  }
+
+  /** Anteprima esatta della email di una versione (oggetto e testo come partirebbero) e i blocchi; non crea nulla. */
+  async proposalPreview(owner: OwnerContext, input: ProposalEmailPreviewRequest): Promise<ProposalEmailPreviewResponse> {
+    const org = owner.organizationId;
+    const proposal = await readProposalForEmail(this.db, org, input.proposalId);
+    if (!proposal) throw notFound('Offerta non trovata.');
+    const check = await this.checkProposal(this.db, org, proposal, input.to);
+    return {
+      proposalId: proposal.id,
+      opportunityId: proposal.opportunityId,
+      version: proposal.content.version,
+      proposalStatus: proposal.status as ProposalStatus,
+      subject: check.subject,
+      body: check.body,
+      contentHash: check.contentHash,
+      blockers: check.blockers,
+      to: check.recipient?.to ?? null,
+    };
+  }
+
+  /**
+   * Email di una versione dell'offerta: nella stessa transazione la richiesta di consenso L2 sul testo composto, la
+   * versione in attesa del consenso (con la sua impronta) e la email. Trattativa e versione restano bloccate fino al
+   * commit, così un cambio di stato a mano o una seconda preparazione aspettano. Negata dal Governor ⇒ nulla cambia
+   * (resta l'audit della decisione) e 422 `OUTBOUND_EMAIL_DENIED`.
+   */
+  async createProposal(owner: OwnerContext, input: ProposalEmailCreate): Promise<OutboundEmailCreateResponse> {
+    const org = owner.organizationId;
+    const outcome = await this.db.transaction(async (tx) => {
+      const [located] = await tx.execute<{ opportunity_id: string }>(
+        sql`select opportunity_id from proposals where organization_id = ${org} and id = ${input.proposalId}`,
+      );
+      if (!located) throw invalidReference('proposalId', 'Offerta non trovata.');
+      await tx.execute(sql`select id from opportunities where organization_id = ${org} and id = ${located.opportunity_id} for update`);
+      const proposal = await readProposalForEmail(tx, org, input.proposalId, { lock: true });
+      if (!proposal) throw invalidReference('proposalId', 'Offerta non trovata.');
+      const check = await this.checkProposal(tx, org, proposal, input.to);
+      const [first] = check.blockers;
+      if (first) {
+        if (first.code === PROPOSAL_EMAIL_BLOCKER_CODES.pending) throw new DomainError('PROPOSAL_SEND_PENDING', first.message, 'proposalId');
+        if (first.code === PROPOSAL_EMAIL_BLOCKER_CODES.recipient) throw new DomainError('RECIPIENT_NOT_ALLOWED', first.message, 'to');
+        throw new DomainError('PROPOSAL_NOT_SENDABLE', first.message, first.field);
+      }
+      if (!check.recipient || check.subject === null || check.body === null || check.contentHash === null) {
+        throw new DomainError('RECIPIENT_NOT_ALLOWED', 'Scegli il destinatario tra gli indirizzi della trattativa.', 'to');
+      }
+      return this.propose(tx, owner, {
+        origin: 'proposal',
+        ref: check.recipient.ref,
+        to: check.recipient.to,
+        subject: check.subject,
+        body: check.body,
+        reminder: null,
+        proposal: { id: proposal.id, contentHash: check.contentHash },
+      });
+    });
+    if (outcome.kind === 'denied') {
+      throw new DomainError('OUTBOUND_EMAIL_DENIED', deniedMessage(outcome.ruleCode, outcome.reason), undefined, undefined, outcome.ruleCode);
+    }
+    return { email: await this.detail(owner, outcome.emailId), approvalId: outcome.approvalId };
   }
 
   // --- email scritta dal proprietario -------------------------------------------------------------------------------
@@ -382,6 +613,7 @@ export class OutboundEmailsService {
         subject,
         body,
         reminder: null,
+        proposal: null,
       });
     });
     if (outcome.kind === 'denied') {
@@ -421,11 +653,13 @@ export class OutboundEmailsService {
     owner: OwnerContext,
     input: {
       origin: OutboundEmailOrigin;
-      ref: { kind: OutboundCounterpartyKind; clientId: string | null; clientContactId: string | null; leadId: string | null; supplierId: string | null };
+      ref: CounterpartyRef;
       to: string;
       subject: string;
       body: string;
       reminder: { templateId: string; items: readonly ReminderInstallment[]; totalCents: bigint } | null;
+      /** Versione dell'offerta (origine `proposal`): passa in attesa del consenso prima della email. */
+      proposal: { id: string; contentHash: string } | null;
     },
   ): Promise<{ kind: 'created'; emailId: string; approvalId: string } | { kind: 'denied'; ruleCode: string; reason: string }> {
     const emailId = randomUUID();
@@ -448,6 +682,17 @@ export class OutboundEmailsService {
     if (proposal.status !== 'APPROVAL_REQUIRED' || !proposal.created) {
       throw new Error('Richiesta di consenso non creata per una email nuova');
     }
+    if (input.proposal) {
+      // Bozza → in attesa del consenso, con il consenso e la sua impronta (compare-and-set sullo stato).
+      const [moved] = await tx.execute<{ id: string }>(sql`
+        update proposals set status = 'pending_approval', approval_request_id = ${proposal.approval.id},
+          payload_hash = ${proposal.approval.payloadHash}, updated_at = ${this.clock.now().toISOString()}
+        where organization_id = ${owner.organizationId} and id = ${input.proposal.id} and status = 'draft'
+        returning id`);
+      if (!moved) {
+        throw new DomainError('PROPOSAL_SEND_PENDING', 'La versione non è più in bozza: rileggi la trattativa.', 'proposalId');
+      }
+    }
     await tx.insert(outboundEmails).values({
       id: emailId,
       organizationId: owner.organizationId,
@@ -467,6 +712,8 @@ export class OutboundEmailsService {
       logicalActionId,
       approvalId: proposal.approval.id,
       payloadHash: proposal.approval.payloadHash,
+      proposalId: input.proposal?.id ?? null,
+      proposalContentHash: input.proposal?.contentHash ?? null,
       createdBy: owner.userId,
     });
     if (input.reminder) {
@@ -904,6 +1151,7 @@ export class OutboundEmailsService {
           subject: rendered.subject,
           body: rendered.body,
           reminder: { templateId: inUse.id, items: installments, totalCents: rendered.totalCents },
+          proposal: null,
         });
         if (created.kind === 'denied') {
           return { outcome: 'denied' as const, message: deniedMessage(created.ruleCode, created.reason), ruleCode: created.ruleCode };

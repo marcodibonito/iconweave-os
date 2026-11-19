@@ -4,6 +4,7 @@ import { idSchema, listQueryShape } from './common.js';
 import type { FinanceDataQuality } from './finance.js';
 import type { LedgerStatus } from './governance.js';
 import { MAIL_RESOURCE } from './mail.js';
+import type { ProposalStatus } from './opportunities.js';
 
 // ---------------------------------------------------------------------------------------------------------------
 // Invio di email con il consenso del proprietario (puntata 21): il primo caso reale di azione L2.
@@ -23,11 +24,19 @@ import { MAIL_RESOURCE } from './mail.js';
 /** Operazione del registro che invia (L2). */
 export const OUTBOUND_MAIL_OPERATION = 'mail.message.send';
 
-export const OUTBOUND_EMAIL_ORIGINS = ['manual', 'payment_reminder'] as const;
+/**
+ * Origini: scritta a mano (`manual`), sollecito dal modello (`payment_reminder`), versione dell'offerta composta dal
+ * codice (`proposal`, puntata 37: testo dalla versione, destinatario tra gli indirizzi della trattativa).
+ */
+export const OUTBOUND_EMAIL_ORIGINS = ['manual', 'payment_reminder', 'proposal'] as const;
 export type OutboundEmailOrigin = (typeof OUTBOUND_EMAIL_ORIGINS)[number];
 
 /** Agente a nome del quale parte la email, per origine: ognuno ha bisogno della propria capability L2. */
-export const OUTBOUND_EMAIL_AGENT_KEYS: Readonly<Record<OutboundEmailOrigin, string>> = { manual: 'cmo', payment_reminder: 'cfo' };
+export const OUTBOUND_EMAIL_AGENT_KEYS: Readonly<Record<OutboundEmailOrigin, string>> = {
+  manual: 'cmo',
+  payment_reminder: 'cfo',
+  proposal: 'cmo',
+};
 
 /** Il record dell'anagrafica a cui appartiene l'indirizzo del destinatario. */
 export const OUTBOUND_COUNTERPARTY_KINDS = ['client', 'client_contact', 'lead', 'supplier'] as const;
@@ -206,6 +215,33 @@ export function outboundEmailState(input: OutboundEmailStateInput): OutboundEmai
   }
 }
 
+/**
+ * Dove va la versione dell'offerta secondo lo stato della sua email (la stessa regola applicata dal database,
+ * migrazione 0030, nella transazione che cambia il consenso o la riga del registro): `sent` per un invio riuscito,
+ * `draft` per un'email che non partirà più, `pending_approval` finché c'è da aspettare (consenso in attesa o dato,
+ * invio in corso, esito incerto). Un consenso approvato e fermato da una condizione prima dell'invio
+ * (`approved_not_sent` con `blockedBy`) riporta la versione in bozza; uno negato dal Governor alla rivalutazione no
+ * (si può rilanciare finché il consenso vale).
+ */
+export function proposalSendTarget(state: OutboundEmailState, blockedByPrecondition: boolean): ProposalStatus {
+  switch (state.code) {
+    case 'sent':
+    case 'sent_manual':
+      return 'sent';
+    case 'rejected':
+    case 'approval_expired':
+    case 'approval_revoked':
+    case 'failed':
+    case 'not_sent_manual':
+    case 'cancelled':
+      return 'draft';
+    case 'approved_not_sent':
+      return blockedByPrecondition ? 'draft' : 'pending_approval';
+    default:
+      return 'pending_approval';
+  }
+}
+
 /** Filtro dell'elenco per gruppi di stato (lo stato preciso è nella risposta). */
 export const OUTBOUND_EMAIL_STATE_FILTERS = ['awaiting_approval', 'approved', 'sent', 'uncertain', 'not_sent'] as const;
 export type OutboundEmailStateFilter = (typeof OUTBOUND_EMAIL_STATE_FILTERS)[number];
@@ -231,22 +267,52 @@ export type OutboundEmailCreateInput = z.input<typeof outboundEmailCreateSchema>
 export const outboundEmailListQuerySchema = z.strictObject({
   limit: listQueryShape.limit,
   offset: listQueryShape.offset,
-  origin: z.enum(OUTBOUND_EMAIL_ORIGINS, 'Origine non valida: manual o payment_reminder').optional(),
+  origin: z.enum(OUTBOUND_EMAIL_ORIGINS, 'Origine non valida: manual, payment_reminder o proposal').optional(),
   state: z.enum(OUTBOUND_EMAIL_STATE_FILTERS, 'Stato non valido').optional(),
   clientId: idSchema.optional(),
   contactId: idSchema.optional(),
   leadId: idSchema.optional(),
   supplierId: idSchema.optional(),
+  /** Email delle offerte di una trattativa, o di una sola versione. */
+  opportunityId: idSchema.optional(),
+  proposalId: idSchema.optional(),
 });
 export type OutboundEmailListQuery = z.output<typeof outboundEmailListQuerySchema>;
 
-/** Indirizzi ammessi di una controparte: esattamente uno tra cliente (con i suoi referenti), lead, fornitore. */
+/**
+ * Indirizzi ammessi di una controparte: esattamente uno tra cliente (con i suoi referenti), lead, fornitore e trattativa
+ * (il cliente della trattativa, i suoi referenti e il lead da cui è nata).
+ */
 export const outboundRecipientsQuerySchema = z
-  .strictObject({ clientId: idSchema.optional(), leadId: idSchema.optional(), supplierId: idSchema.optional() })
-  .refine((value) => [value.clientId, value.leadId, value.supplierId].filter(Boolean).length === 1, {
-    message: 'Indica esattamente uno tra clientId, leadId e supplierId',
+  .strictObject({
+    clientId: idSchema.optional(),
+    leadId: idSchema.optional(),
+    supplierId: idSchema.optional(),
+    opportunityId: idSchema.optional(),
+  })
+  .refine((value) => [value.clientId, value.leadId, value.supplierId, value.opportunityId].filter(Boolean).length === 1, {
+    message: 'Indica esattamente uno tra clientId, leadId, supplierId e opportunityId',
   });
 export type OutboundRecipientsQuery = z.output<typeof outboundRecipientsQuerySchema>;
+
+/**
+ * Email di una versione dell'offerta: il client manda solo la versione e il destinatario; oggetto e testo li compone
+ * l'API dalla versione (`composeProposalEmail` di `@iconweave/core`), così il consenso riguarda esattamente ciò che il
+ * codice compone.
+ */
+export const proposalEmailCreateSchema = z.strictObject({
+  proposalId: idSchema,
+  to: z.string().trim().min(1, 'Scegli il destinatario').max(320, 'Indirizzo troppo lungo'),
+});
+export type ProposalEmailCreate = z.output<typeof proposalEmailCreateSchema>;
+export type ProposalEmailCreateInput = z.input<typeof proposalEmailCreateSchema>;
+
+/** Anteprima: il destinatario è facoltativo (il testo non dipende da lui); se c'è, si controlla. */
+export const proposalEmailPreviewSchema = z.strictObject({
+  proposalId: idSchema,
+  to: z.string().trim().max(320, 'Indirizzo troppo lungo').optional(),
+});
+export type ProposalEmailPreviewRequest = z.output<typeof proposalEmailPreviewSchema>;
 
 export const paymentReminderPreviewSchema = z.strictObject({ clientId: idSchema });
 export type PaymentReminderPreviewRequest = z.output<typeof paymentReminderPreviewSchema>;
@@ -297,6 +363,19 @@ export interface OutboundReminderSummary {
   installmentCount: number;
 }
 
+/** Versione dell'offerta di una email `proposal`. */
+export interface OutboundProposalRef {
+  proposalId: string;
+  opportunityId: string;
+  version: number;
+  /** Titolo attuale della trattativa. */
+  opportunityTitle: string;
+  /** Stato attuale della versione. */
+  proposalStatus: ProposalStatus;
+  /** Vero se è ancora la email in corso della versione (la versione la aspetta o l'ha inviata con lei). */
+  current: boolean;
+}
+
 export interface OutboundEmailResponse {
   id: string;
   origin: OutboundEmailOrigin;
@@ -321,6 +400,8 @@ export interface OutboundEmailResponse {
   /** Stato calcolato con `outboundEmailState`. */
   state: OutboundEmailState;
   reminder: OutboundReminderSummary | null;
+  /** Solo per l'origine `proposal`. */
+  proposal: OutboundProposalRef | null;
 }
 
 export interface OutboundReminderItemResponse {
@@ -362,6 +443,39 @@ export interface OutboundRecipientsResponse {
   options: OutboundRecipientOption[];
   /** Record senza un indirizzo valido: a loro non si scrive. */
   withoutAddress: Array<{ counterpartyKind: OutboundCounterpartyKind; counterpartyId: string; label: string }>;
+}
+
+/** Perché una versione non si può inviare adesso: codice stabile, campo e parole. */
+export interface ProposalEmailBlocker {
+  code: string;
+  field: string;
+  message: string;
+}
+
+/** Codici dei blocchi che non vengono dal contenuto della versione. */
+export const PROPOSAL_EMAIL_BLOCKER_CODES = {
+  notDraft: 'PROPOSAL_NOT_DRAFT',
+  pending: 'PROPOSAL_SEND_PENDING',
+  opportunityClosed: 'OPPORTUNITY_CLOSED',
+  recipient: 'RECIPIENT_NOT_ALLOWED',
+} as const;
+
+/**
+ * Anteprima della email di una versione: oggetto e testo esatti (null se la versione non si può comporre), i blocchi
+ * e l'impronta del contenuto della versione.
+ */
+export interface ProposalEmailPreviewResponse {
+  proposalId: string;
+  opportunityId: string;
+  version: number;
+  proposalStatus: ProposalStatus;
+  subject: string | null;
+  body: string | null;
+  contentHash: string | null;
+  /** Vuoto ⇒ si può preparare (con un destinatario ammesso). */
+  blockers: ProposalEmailBlocker[];
+  /** Destinatario indicato, se ammesso; null se non indicato o non ammesso (in quel caso c'è il blocco). */
+  to: string | null;
 }
 
 export interface PaymentReminderRecipient {

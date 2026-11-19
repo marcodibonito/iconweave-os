@@ -151,9 +151,11 @@ describe('email scritta dal proprietario', () => {
     expect(audit.n).toBe(1);
     const connection = (await api<MailSendConnectionResponse>('/mail/send-connection')).body;
     expect(connection).toMatchObject({ resource: MAIL_RESOURCE, configured: 'unknown', configuredAt: null });
-    expect(connection.senders.map((s) => [s.agentKey, s.allowed, s.ruleCode])).toEqual([
-      ['cmo', false, 'CAPABILITY_MISSING'],
-      ['cfo', false, 'CAPABILITY_MISSING'],
+    // un mittente per origine: email scritte a mano e offerte (cmo), solleciti (cfo)
+    expect(connection.senders.map((s) => [s.origin, s.agentKey, s.allowed, s.ruleCode])).toEqual([
+      ['manual', 'cmo', false, 'CAPABILITY_MISSING'],
+      ['payment_reminder', 'cfo', false, 'CAPABILITY_MISSING'],
+      ['proposal', 'cmo', false, 'CAPABILITY_MISSING'],
     ]);
   });
 

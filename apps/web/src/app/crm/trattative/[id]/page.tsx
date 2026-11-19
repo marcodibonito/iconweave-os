@@ -1,4 +1,4 @@
-import type { OpportunityDetailResponse, ProposalResponse } from '@iconweave/contracts';
+import type { ListResponse, OpportunityDetailResponse, OutboundEmailResponse, ProposalResponse } from '@iconweave/contracts';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ActionForm, DialogButton, DialogCancel, FormActions, SubmitButton, TextAreaField } from '../../../../components/form';
@@ -20,6 +20,13 @@ import { formatAmount, formatDate, formatDateTime, formatDay, formatOptionalAmou
 import type { SearchParams } from '../../../../lib/list-params';
 import { clientNames, supplierNames } from '../../../../lib/lookups';
 import { newProposalHref } from '../../../../lib/offer-draft-labels';
+import {
+  latestEmailByProposal,
+  opportunityEmailsHref,
+  proposalSendHref,
+  proposalSendReadiness,
+  proposalSendSituation,
+} from '../../../../lib/outbound-email-labels';
 import { requireOwner } from '../../../../lib/session';
 import { ServiceUnavailable } from '../../../service-unavailable';
 import { closeOpportunity, setProposalStatus } from '../../actions';
@@ -37,10 +44,16 @@ export default async function OpportunityPage({ params, searchParams }: { params
   if (result.kind === 'not-found') notFound();
   if (result.kind !== 'ok') return <ServiceUnavailable retryHref={href} />;
   const opportunity = result.data;
-  const [clients, agents] = await Promise.all([
+  const [clients, agents, emailsRead] = await Promise.all([
     clientNames([opportunity.clientId]),
     opportunity.salesAgentId ? supplierNames([opportunity.salesAgentId]) : Promise.resolve(new Map<string, string>()),
+    // Email delle versioni (dalla più recente): dicono a che punto è l'invio di ciascuna.
+    opportunity.proposals.length > 0
+      ? apiGet<ListResponse<OutboundEmailResponse>>(`/outbound-emails?origin=proposal&opportunityId=${encodeURIComponent(opportunity.id)}&limit=100`)
+      : Promise.resolve(null),
   ]);
+  const emails = emailsRead?.kind === 'ok' ? latestEmailByProposal(emailsRead.data.items) : new Map<string, OutboundEmailResponse>();
+  const emailsUnknown = emailsRead !== null && emailsRead.kind !== 'ok';
   const clientName = clients.get(opportunity.clientId) ?? 'Cliente';
   const agentName = opportunity.salesAgentId ? (agents.get(opportunity.salesAgentId) ?? 'Agente di vendita') : null;
   const open = isOpportunityOpen(opportunity.stage);
@@ -126,16 +139,23 @@ export default async function OpportunityPage({ params, searchParams }: { params
         >
           {proposals.length === 0 ? (
             <EmptyState icon={<NoteIcon size={26} />} title="Nessuna offerta">
-              {open ? 'Crea la prima versione: nasce come bozza e la segni come inviata quando l\'hai mandata.' : 'La trattativa è chiusa senza offerte.'}
+              {open
+                ? 'Crea la prima versione: nasce come bozza; da lì prepari l\'invio con il tuo consenso, o la segni come inviata se l\'hai mandata tu.'
+                : 'La trattativa è chiusa senza offerte.'}
             </EmptyState>
           ) : (
             <ol className="ui-versions" aria-label="Versioni dell'offerta, dalla più recente">
               {proposals.map((proposal, index) => (
-                <ProposalItem key={proposal.id} proposal={proposal} latest={index === 0} opportunity={opportunity} />
+                <ProposalItem key={proposal.id} proposal={proposal} latest={index === 0} opportunity={opportunity} email={emails.get(proposal.id)} />
               ))}
             </ol>
           )}
-          <p className="card-note">Il sistema non invia nulla: &quot;inviata&quot; registra un invio già fatto da te.</p>
+          {emailsUnknown && <Notice tone="error">Stato degli invii non disponibile adesso: riprova più tardi.</Notice>}
+          <p className="card-note">
+            «Prepara l&apos;invio» fa partire una bozza dalla casella collegata, solo dopo il tuo consenso sul testo esatto; «Segna come inviata»
+            registra invece un invio già fatto da te fuori dal sistema.{' '}
+            {emails.size > 0 && <Link href={opportunityEmailsHref(opportunity.id)}>Email delle offerte di questa trattativa</Link>}
+          </p>
         </Card>
 
         <Card title="Bozza d’offerta del CMO" className="span-12">
@@ -146,16 +166,29 @@ export default async function OpportunityPage({ params, searchParams }: { params
   );
 }
 
-function ProposalItem({ proposal, latest, opportunity }: { proposal: ProposalResponse; latest: boolean; opportunity: OpportunityDetailResponse }) {
+function ProposalItem({
+  proposal,
+  latest,
+  opportunity,
+  email,
+}: {
+  proposal: ProposalResponse;
+  latest: boolean;
+  opportunity: OpportunityDetailResponse;
+  email: OutboundEmailResponse | undefined;
+}) {
   const status = PROPOSAL_STATUS[proposal.status];
   const moves = proposalMoves(proposal.status, opportunity.stage);
+  const readiness = proposalSendReadiness(proposal, isOpportunityOpen(opportunity.stage));
+  const situation = proposalSendSituation(proposal.status, email);
+  const approvalId = proposal.approvalRequestId ?? email?.approvalId ?? null;
   const details = [
     proposal.validUntil ? `valida fino al ${formatDate(proposal.validUntil)}` : null,
     proposal.sentAt ? `inviata il ${formatDateTime(proposal.sentAt)}` : null,
     `creata il ${formatDay(proposal.createdAt)}`,
   ].filter(Boolean);
   return (
-    <li className={latest ? 'ui-version ui-version-latest' : 'ui-version'}>
+    <li id={`offerta-${proposal.id}`} className={latest ? 'ui-version ui-version-latest' : 'ui-version'}>
       <div className="ui-version-head">
         <span className="ui-version-number">v{proposal.version}</span>
         <span className="ui-version-amount">{formatAmount(proposal.amount, proposal.currency)}</span>
@@ -164,8 +197,22 @@ function ProposalItem({ proposal, latest, opportunity }: { proposal: ProposalRes
       <p className="ui-item-detail">{details.join(' · ')}</p>
       {proposal.documentRef && <p className="ui-item-detail ui-break">Documento: {proposal.documentRef}</p>}
       <ProposalContent proposal={proposal} />
-      {moves.length > 0 && (
+      {situation && (
+        <Notice tone={situation.tone}>
+          {situation.text}{' '}
+          {email && <Link href={`/posta/inviate/${encodeURIComponent(email.id)}`}>Apri l’email</Link>}
+          {email && approvalId && ' · '}
+          {approvalId && <Link href={`/approvazioni/${encodeURIComponent(approvalId)}`}>Apri la richiesta di consenso</Link>}
+        </Notice>
+      )}
+      {readiness && !readiness.ok && <p className="ui-item-detail">{readiness.reason}</p>}
+      {(moves.length > 0 || readiness?.ok) && (
         <div className="ui-button-row">
+          {readiness?.ok && (
+            <ButtonLink href={proposalSendHref(opportunity.id, proposal.id)} variant="primary" size="sm">
+              Prepara l’invio
+            </ButtonLink>
+          )}
           {moves.map((move) => (
             <DialogButton key={move.status} label={move.label} variant="secondary" title={`Offerta v${proposal.version}: ${move.label.toLowerCase()}`} description={move.confirm}>
               <ActionForm action={setProposalStatus.bind(null, opportunity.id, proposal.id, move.status)} label={move.label}>

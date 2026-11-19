@@ -10,7 +10,8 @@ import { WorkPage } from '../../../../components/work-page';
 import { apiGet } from '../../../../lib/api-data';
 import { countLabel, formatAmount, formatDate } from '../../../../lib/format';
 import { LEDGER_STATUS, RULE_TEXT } from '../../../../lib/governance-labels';
-import { changesByItself, isUuid, needsReconciliation, OUTBOUND_ORIGIN, OUTBOUND_STATE } from '../../../../lib/outbound-email-labels';
+import { PROPOSAL_STATUS } from '../../../../lib/crm-labels';
+import { changesByItself, isUuid, needsReconciliation, OUTBOUND_ORIGIN, OUTBOUND_STATE, proposalHref } from '../../../../lib/outbound-email-labels';
 import { requireOwner } from '../../../../lib/session';
 import { ServiceUnavailable } from '../../../service-unavailable';
 
@@ -111,6 +112,29 @@ export default async function OutboundEmailPage({ params }: { params: Promise<{ 
             </p>
           )}
         </Card>
+
+        {email.proposal && (
+          <Card title="Offerta" className="span-12">
+            <DataList
+              items={[
+                {
+                  label: 'Versione',
+                  value: (
+                    <Link href={proposalHref(email.proposal)}>
+                      Offerta v{email.proposal.version} — <span className="mail-text">{email.proposal.opportunityTitle}</span>
+                    </Link>
+                  ),
+                },
+                { label: 'Stato della versione', value: PROPOSAL_STATUS[email.proposal.proposalStatus].label },
+              ]}
+            />
+            <p className="card-note">
+              {email.proposal.current
+                ? 'È l’email che decide lo stato della versione: diventa «Inviata» solo quando l’invio riesce, torna in bozza se non partirà più.'
+                : 'Non decide più lo stato della versione: non è partita e la versione è tornata in bozza (da lì si può preparare una nuova email).'}
+            </p>
+          </Card>
+        )}
 
         {email.origin === 'payment_reminder' && (
           <Card title="Rate comprese nel sollecito" className="span-12">

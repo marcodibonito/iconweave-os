@@ -19,6 +19,11 @@ import {
   type PaymentReminderPreviewRequest,
   type PaymentReminderPreviewResponse,
   paymentReminderPreviewSchema,
+  type ProposalEmailCreate,
+  proposalEmailCreateSchema,
+  type ProposalEmailPreviewRequest,
+  type ProposalEmailPreviewResponse,
+  proposalEmailPreviewSchema,
   type ReminderTemplateConfirm,
   reminderTemplateConfirmSchema,
   type ReminderTemplateResponse,
@@ -53,6 +58,28 @@ export class OutboundEmailsController {
     @Query({ schema: outboundEmailListQuerySchema }) query: OutboundEmailListQuery,
   ): Promise<ListResponse<OutboundEmailResponse>> {
     return this.emails.list(owner, query);
+  }
+
+  /**
+   * Email di una versione dell'offerta: il client manda solo versione e destinatario, il testo lo compone l'API. Nasce
+   * con la richiesta di consenso e la versione passa in attesa; parte solo dopo l'approvazione.
+   */
+  @Post('proposal')
+  createProposal(
+    @CurrentOwner() owner: OwnerContext,
+    @Body({ schema: proposalEmailCreateSchema }) body: ProposalEmailCreate,
+  ): Promise<OutboundEmailCreateResponse> {
+    return this.emails.createProposal(owner, body);
+  }
+
+  /** Anteprima esatta della email di una versione (oggetto, testo, blocchi). Non crea nulla. */
+  @Post('proposal-preview')
+  @HttpCode(200)
+  proposalPreview(
+    @CurrentOwner() owner: OwnerContext,
+    @Body({ schema: proposalEmailPreviewSchema }) body: ProposalEmailPreviewRequest,
+  ): Promise<ProposalEmailPreviewResponse> {
+    return this.emails.proposalPreview(owner, body);
   }
 
   /** Indirizzi a cui si può scrivere per un record dell'anagrafica (prima di `:id`, che altrimenti li catturerebbe). */

@@ -12,7 +12,7 @@ import { apiGet } from '../../../lib/api-data';
 import { formatDateTime } from '../../../lib/format';
 import { centsText, findOperationInfo, LEDGER_STATUS, operationLabel } from '../../../lib/governance-labels';
 import type { SearchParams } from '../../../lib/list-params';
-import { outboundEmailIdOf } from '../../../lib/outbound-email-labels';
+import { outboundEmailIdOf, proposalHref } from '../../../lib/outbound-email-labels';
 import { requireOwner } from '../../../lib/session';
 import { ServiceUnavailable } from '../../service-unavailable';
 import { approveApproval, rejectApproval, requeueApproval, revokeApproval } from '../actions';
@@ -205,6 +205,16 @@ function EmailResponsibility({ email }: { email: OutboundEmailDetailResponse | n
         <li>
           Parte dalla tua casella, a <span className="mail-text">{email.to}</span>, a nome dell&apos;agente {email.agentKey}.
         </li>
+        {email.proposal && (
+          <li>
+            È l&apos;email della{' '}
+            <Link href={proposalHref(email.proposal)}>
+              versione {email.proposal.version} dell&apos;offerta «<span className="mail-text">{email.proposal.opportunityTitle}</span>»
+            </Link>
+            : oggetto e testo li ha composti il sistema dal contenuto della versione. Se approvi e l&apos;invio riesce, la versione diventa «Inviata»; se
+            rifiuti, revochi o il consenso scade, torna in bozza.
+          </li>
+        )}
       </ul>
       <p>
         <Link href={`/posta/inviate/${encodeURIComponent(email.id)}`}>Apri l&apos;email in uscita</Link> · stato: <OutboundStatePill state={email.state} />

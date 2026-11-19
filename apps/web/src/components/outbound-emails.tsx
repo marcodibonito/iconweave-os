@@ -69,7 +69,7 @@ export function OutboundEmailsTable({ rows, caption, compact = false }: { rows: 
     },
     ...(compact ? [] : [{ header: 'A chi', cell: (email: OutboundEmailResponse) => <OutboundRecipient email={email} /> }]),
     { header: 'Oggetto', cell: (email) => <MailSubject subject={email.subject} /> },
-    { header: 'Origine', cell: (email) => OUTBOUND_ORIGIN[email.origin]?.label ?? email.origin },
+    { header: 'Origine', cell: (email) => (email.proposal ? `Offerta v${email.proposal.version}` : (OUTBOUND_ORIGIN[email.origin]?.label ?? email.origin)) },
     { header: 'Stato', cell: (email) => <OutboundStateCell state={email.state} /> },
   ];
   return <DataTable caption={caption} rows={rows} columns={columns} rowKey={(email) => email.id} />;

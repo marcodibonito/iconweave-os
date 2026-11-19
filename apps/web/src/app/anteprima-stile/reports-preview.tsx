@@ -2,14 +2,17 @@
 // modello: un briefing del mattino completato e uno che non partirebbe per la regione, un rapporto tecnico completato,
 // uno negato e uno in preparazione, due qualificazioni di un lead del CMO (controlli superati e non), lo smistamento della
 // posta del CMO (lotto, verifica, rapporti e celle accanto ai candidati), la bozza d'offerta del CMO (controlli superati e
-// non, listino vuoto) e una versione dell'offerta con righe, con testi dichiarati come dimostrativi.
+// non, listino vuoto), una versione dell'offerta con righe e il suo «Prepara l'invio» (anteprima, destinatario, blocco), con
+// testi dichiarati come dimostrativi.
 import { ReportFacts, ReportModel, ReportOutcome, ReportPreflight, ReportRequestButton, ReportsTable, ReportText } from '../../components/agent-reports';
 import { MailTriageCell } from '../../components/mail-triage';
 import { MailTriageBatchPanel } from '../../components/mail-triage-section';
 import { ProposalContent } from '../../components/proposal-content';
+import { ProposalSendPreview } from '../../components/proposal-send';
+import { ProposalSendForm } from '../../components/proposal-send-form';
 import { ReportSchedulePanel } from '../../components/report-schedules';
 import { Card } from '../../components/ui';
-import { previewReportRequest, previewReportSchedule } from './actions';
+import { previewProposalSend, previewReportRequest, previewReportSchedule } from './actions';
 import {
   DEMO_BRIEFING_DONE,
   DEMO_BRIEFING_FACTS,
@@ -29,6 +32,9 @@ import {
   DEMO_OFFER_PREFLIGHT,
   DEMO_OFFER_PREFLIGHT_EMPTY,
   DEMO_PROPOSAL,
+  DEMO_PROPOSAL_EMAIL_BLOCKED,
+  DEMO_PROPOSAL_EMAIL_PREVIEW,
+  DEMO_PROPOSAL_RECIPIENTS,
   DEMO_REPORT_DENIED,
   DEMO_REPORT_DONE,
   DEMO_REPORT_FACTS,
@@ -133,6 +139,20 @@ export function ReportsPreview() {
           <ProposalContent proposal={DEMO_PROPOSAL} />
         </li>
       </ol>
+      <h3 className="model-subtitle">Prepara l’invio della versione: anteprima esatta composta dal sistema (demo)</h3>
+      <ProposalSendPreview preview={DEMO_PROPOSAL_EMAIL_PREVIEW} />
+      <h3 className="model-subtitle">Scelta del destinatario (demo: la conferma non prepara nulla e risponde come un permesso mancante)</h3>
+      <ProposalSendForm
+        opportunityId={DEMO_PROPOSAL.opportunityId}
+        proposalId={DEMO_PROPOSAL.id}
+        version={DEMO_PROPOSAL.version}
+        options={DEMO_PROPOSAL_RECIPIENTS}
+        operationType="mail.message.send"
+        resource="mail:casella-configurata"
+        action={previewProposalSend}
+      />
+      <h3 className="model-subtitle">Versione non inviabile: validità passata (demo)</h3>
+      <ProposalSendPreview preview={DEMO_PROPOSAL_EMAIL_BLOCKED} />
     </Card>
   );
 }

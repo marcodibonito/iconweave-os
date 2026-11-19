@@ -109,6 +109,21 @@ export const PROPOSAL_TRANSITIONS: Readonly<Record<ProposalStatus, readonly Prop
   expired: [],
 };
 
+/**
+ * Transizioni dell'invio con il consenso (puntata 37, migrazione 0030), mai fatte a mano: le fa il sistema insieme
+ * alla email dell'offerta.
+ * - bozza → in attesa del consenso: alla creazione della email (stessa transazione, con il consenso e la sua impronta);
+ * - in attesa → inviata: quando l'invio è riuscito (anche chiuso a mano come avvenuto);
+ * - in attesa → bozza: consenso rifiutato, scaduto o revocato; invio annullato, non riuscito con errore certo, chiuso a
+ *   mano come non avvenuto, o fermato da una condizione prima dell'invio.
+ * Con l'esito incerto la versione resta in attesa finché la riconciliazione non conclude. `approved` non si usa: lo
+ * stato del consenso sta nella email (approvata non vuol dire inviata).
+ */
+export const PROPOSAL_SEND_TRANSITIONS: Readonly<Partial<Record<ProposalStatus, readonly ProposalStatus[]>>> = {
+  draft: ['pending_approval'],
+  pending_approval: ['sent', 'draft'],
+};
+
 /** Tetti del contenuto di una versione dell'offerta (li impone anche il database, migrazione 0029). */
 export const PROPOSAL_CONTENT_LIMITS = { subject: 250, body: 20_000, items: 100 } as const;
 
@@ -232,6 +247,11 @@ export interface ProposalResponse {
   body: string | null;
   /** Righe, in ordine di posizione; vuoto per le versioni con l'importo scritto a mano. */
   items: ProposalItemResponse[];
+  /**
+   * Consenso della email dell'offerta: quello in attesa (stato `pending_approval`) o quello dell'invio riuscito (`sent`
+   * dal sistema); null in bozza e per gli invii segnati a mano.
+   */
+  approvalRequestId: string | null;
   sentAt: string | null;
   createdAt: string;
   updatedAt: string;
