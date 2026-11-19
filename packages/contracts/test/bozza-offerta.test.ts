@@ -9,8 +9,10 @@ import {
   isSchedulableReportTaskKey,
   OFFER_DRAFT_DATA_GROUPS,
   type OfferDraftFacts,
+  OFFER_DRAFT_ITEMS_PLACEHOLDER,
   offerDraftFactsSchema,
   offerDraftOutputSchema,
+  offerDraftTexts,
   type OfferDraftReportOutput,
   offerDraftQuantityText,
   parseAgentReportChecks,
@@ -230,6 +232,19 @@ describe('bozza d’offerta: controlli', () => {
   it('azioni affermate', () => {
     const checks = checkOfferDraft({ ...OUTPUT, body: 'Le abbiamo già inviato il contratto.\nIl team commerciale' }, FACTS);
     expect(checks.graveErrors).toEqual(['ACTION_CLAIM']);
+  });
+
+  it('il segnaposto {{voci}} non fa scattare i controlli e la bozza resta valida', () => {
+    const body = 'Buongiorno,\n\nle proponiamo il gestionale.\n\n{{voci}}\n\nCordiali saluti,\nIl team commerciale';
+    const output = { ...OUTPUT, body };
+    expect(OFFER_DRAFT_ITEMS_PLACEHOLDER).toBe('{{voci}}');
+    expect(offerDraftOutputSchema.safeParse(output).success).toBe(true);
+    expect(offerDraftTexts(output)[1]).not.toContain('{{voci}}');
+    const checks = checkOfferDraft(output, FACTS);
+    expect(checks.passed).toBe(true);
+    expect(checks.results.every((result) => result.count === 0)).toBe(true);
+    // Il segnaposto non nasconde il resto: un numero inventato accanto resta un errore.
+    expect(checkOfferDraft({ ...OUTPUT, body: `${body}\nConsegna in 45 giorni.` }, FACTS).graveErrors).toEqual(['INVENTED_NUMBER']);
   });
 
   it('esito salvato fuori forma ⇒ null', () => {

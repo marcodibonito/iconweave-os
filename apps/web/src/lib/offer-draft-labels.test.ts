@@ -1,7 +1,7 @@
 import { offerDraftFactsSchema, offerDraftOutputSchema, parseOfferDraftChecks } from '@iconweave/contracts';
 import { describe, expect, it } from 'vitest';
 import { DEMO_CATALOG, DEMO_OFFER_BAD_OUTPUT, DEMO_OFFER_FACTS, DEMO_OFFER_OUTPUT as DEMO_OFFER_OUTPUT_FOR_TEST, DEMO_CATALOG_HOSTING_ID, DEMO_CATALOG_TRAINING_ID, DEMO_CATALOG_WEB_ID, DEMO_OFFER_BAD, DEMO_OFFER_DONE, DEMO_OPPORTUNITY_ID } from '../app/anteprima-stile/reports-preview-data';
-import { type CatalogChoice, newProposalHref, offerChecksSummary, offerDraftOffer, offerDraftUse, offerFactsSentence } from './offer-draft-labels';
+import { type CatalogChoice, newProposalHref, PROPOSAL_BODY_HINT, offerChecksSummary, offerDraftOffer, offerDraftUse, offerFactsSentence } from './offer-draft-labels';
 
 // La bozza del CMO si usa solo dopo la nuova verifica della pagina: completata, della stessa trattativa, controlli
 // superati, voci ancora attive nella valuta. Le righe portano voce e quantità, mai un importo del modello.
@@ -13,6 +13,9 @@ describe('uso della bozza d’offerta', () => {
     expect(use.usable).toBe(true);
     if (!use.usable) return;
     expect(use.subject).toBe(DEMO_OFFER_DONE.output && 'subject' in DEMO_OFFER_DONE.output ? DEMO_OFFER_DONE.output.subject : '');
+    // Il testo passa com'è, segnaposto {{voci}} compreso: all'invio il codice ci mette le voci.
+    expect(use.body).toBe(DEMO_OFFER_OUTPUT_FOR_TEST.body);
+    expect(use.body.split('\n')).toContain('{{voci}}');
     expect(use.rows).toEqual([
       { catalogItemId: DEMO_CATALOG_WEB_ID, quantity: '1' },
       { catalogItemId: DEMO_CATALOG_HOSTING_ID, quantity: '12' },
@@ -63,5 +66,14 @@ describe('dati dimostrativi della bozza', () => {
     expect(offerDraftOutputSchema.safeParse(DEMO_OFFER_BAD_OUTPUT).success).toBe(true);
     expect(parseOfferDraftChecks(DEMO_OFFER_DONE.checks)?.passed).toBe(true);
     expect(parseOfferDraftChecks(DEMO_OFFER_BAD.checks)?.graveErrors).toEqual(expect.arrayContaining(['UNKNOWN_CODE', 'DISCOUNT_TERMS', 'ACTION_CLAIM']));
+  });
+});
+
+describe('aiuto del testo della versione', () => {
+  it('spiega il segnaposto e la regola senza segnaposto', () => {
+    expect(PROPOSAL_BODY_HINT).toContain('{{voci}}');
+    expect(PROPOSAL_BODY_HINT).toContain('una volta su una riga sua');
+    expect(PROPOSAL_BODY_HINT).toContain('al più 3 righe e 120 caratteri');
+    expect(PROPOSAL_BODY_HINT).toContain('altrimenti in fondo');
   });
 });

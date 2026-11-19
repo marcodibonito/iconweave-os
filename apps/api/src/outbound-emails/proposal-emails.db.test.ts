@@ -142,6 +142,8 @@ describe('destinatari e anteprima', () => {
     expect(reply.body.body).toContain('2. ASS · Assistenza: 2,5 ore × 60,00 EUR = 150,00 EUR');
     expect(reply.body.body).toContain('Totale: 1.650,00 EUR');
     expect(reply.body.body).toContain('Offerta valida fino al 31/12/2026.');
+    // Senza segnaposto la firma breve resta in fondo, dopo le voci.
+    expect(reply.body.body?.endsWith('Offerta valida fino al 31/12/2026.\n\nIl team commerciale')).toBe(true);
     const stranger = await api<ProposalEmailPreviewResponse>('/outbound-emails/proposal-preview', {
       body: { proposalId: proposal.id, to: 'conti@fornitore.example' },
     });
@@ -157,6 +159,31 @@ describe('destinatari e anteprima', () => {
     const old = await version(opportunityId, { validUntil: '2026-11-12' });
     const expired = await api<ProposalEmailPreviewResponse>('/outbound-emails/proposal-preview', { body: { proposalId: old.id } });
     expect(expired.body.blockers.map((b) => [b.code, b.field])).toEqual([['VALIDITY_EXPIRED', 'validUntil']]);
+  });
+});
+
+describe('segnaposto {{voci}}', () => {
+  it('anteprima: il blocco al posto del segnaposto, la firma dopo', async () => {
+    const proposal = await version(opportunityId, { body: 'Buongiorno,\necco la proposta.\n{{voci}}\nResto a disposizione.\nIl team commerciale' });
+    const reply = await api<ProposalEmailPreviewResponse>('/outbound-emails/proposal-preview', { body: { proposalId: proposal.id } });
+    expect(reply.body.blockers).toEqual([]);
+    expect(reply.body.body).not.toContain('{{voci}}');
+    expect(reply.body.body?.startsWith('Buongiorno,\necco la proposta.\n\nOfferta n. ')).toBe(true);
+    expect(reply.body.body?.endsWith('Offerta valida fino al 31/12/2026.\n\nResto a disposizione.\nIl team commerciale')).toBe(true);
+  });
+
+  it('segnaposto ripetuto o non da solo ⇒ blocco in anteprima e 422 PROPOSAL_NOT_SENDABLE sul testo', async () => {
+    const twice = await version(opportunityId, { body: 'Buongiorno,\n{{voci}}\n\n{{voci}}\nIl team commerciale' });
+    const preview = await api<ProposalEmailPreviewResponse>('/outbound-emails/proposal-preview', { body: { proposalId: twice.id } });
+    expect(preview.body).toMatchObject({ subject: null, body: null });
+    expect(preview.body.blockers.map((b) => [b.code, b.field])).toEqual([['ITEMS_PLACEHOLDER_REPEATED', 'body']]);
+    const reply = await prepare(twice.id);
+    expect(reply.status).toBe(422);
+    expect(reply.body).toMatchObject({ code: 'PROPOSAL_NOT_SENDABLE', field: 'body' });
+    expect(reply.body.message).toContain('{{voci}}');
+    const inline = await version(opportunityId, { body: 'Buongiorno, ecco le voci: {{voci}}\n\nIl team commerciale' });
+    expect((await prepare(inline.id)).body).toMatchObject({ code: 'PROPOSAL_NOT_SENDABLE', field: 'body' });
+    expect((await proposalOf(opportunityId, inline.id)).status).toBe('draft');
   });
 });
 

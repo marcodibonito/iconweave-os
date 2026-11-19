@@ -10,7 +10,7 @@ import { apiGet } from '../../../../../../lib/api-data';
 import { canAddProposal } from '../../../../../../lib/crm-labels';
 import { readDraftParam } from '../../../../../../lib/lead-qualification-labels';
 import type { SearchParams } from '../../../../../../lib/list-params';
-import { CATALOG_HREF, type CatalogChoice, newProposalHref, offerDraftUse, opportunityHref } from '../../../../../../lib/offer-draft-labels';
+import { CATALOG_HREF, PROPOSAL_BODY_HINT, type CatalogChoice, newProposalHref, offerDraftUse, opportunityHref } from '../../../../../../lib/offer-draft-labels';
 import { requireOwner } from '../../../../../../lib/session';
 import { ServiceUnavailable } from '../../../../../service-unavailable';
 import { addProposal } from '../../../../actions';
@@ -97,7 +97,7 @@ export default async function NewProposalPage({ params, searchParams }: { params
           </p>
           <div className="ui-form-grid">
             <TextField name="subject" label="Oggetto" wide maxLength={250} defaultValue={draft?.subject ?? null} hint="Una riga." />
-            <TextAreaField name="body" label="Testo dell’offerta" rows={10} maxLength={20_000} defaultValue={draft?.body ?? null} />
+            <TextAreaField name="body" label="Testo dell’offerta" rows={10} maxLength={20_000} defaultValue={draft?.body ?? null} hint={PROPOSAL_BODY_HINT} />
           </div>
           <h3 className="report-subtitle">Righe</h3>
           <ProposalItemsEditor catalog={catalog} currency={currency} initialRows={draft?.rows ?? []} />

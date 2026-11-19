@@ -37,6 +37,26 @@ durante lo sviluppo.
 Verifica: typecheck, build, prove e prove su PostgreSQL; prova nel browser. Riferisci l'esito reale.
 ```
 
+### Prompt 2 — Le voci prima della firma
+
+Origine: richiesta del proprietario del 19/11/2026 («Sì, correggi qui»). Nell'anteprima l'elenco delle voci e il totale
+comparivano dopo la firma «Il team commerciale», che sta nel testo della versione. Eseguito da un agente con il modello
+Opus 5.5.
+
+```text
+Nella email d'offerta composta dal codice l'elenco delle voci, il totale e la validità devono stare prima dei saluti e
+della firma, non dopo.
+
+1. Se il testo della versione contiene il segnaposto {{voci}} (una sola volta, su una riga sua), il blocco dell'offerta
+   va lì. Più di un segnaposto ⇒ la versione non si può inviare, con il motivo.
+2. Senza segnaposto, il blocco va prima dell'ultimo paragrafo quando questo è una chiusura breve (saluti e firma);
+   altrimenti in fondo, come oggi. Regola pura e deterministica, con prove.
+3. Il modulo della versione spiega il segnaposto; la bozza del CMO lo usa prima dei saluti, e il segnaposto non conta
+   come numero inventato.
+
+Verifica: typecheck, build, prove e prove su PostgreSQL; prova nel browser. Riferisci l'esito reale.
+```
+
 ## Scaletta
 
 - **0:00–1:00** · La milestone dello Sprint 3: una proposta pronta per il consenso.
