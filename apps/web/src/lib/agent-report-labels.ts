@@ -1,5 +1,5 @@
 // Rapporti degli agenti visti dall'interfaccia (il briefing del mattino del CEO, il rapporto tecnico del CTO, la
-// qualificazione di un lead e lo smistamento della posta del CMO): compiti,
+// qualificazione di un lead, lo smistamento della posta e la bozza d'offerta del CMO): compiti,
 // stati, esiti, ragioni per cui non partirebbe, aree e gravità del rapporto, gruppi e campi dei dati inviati al modello,
 // in parole. Qui non si decide nulla: chi scriverebbe il rapporto, se partirebbe e perché no lo dice l'API
 // (`/agent-reports/preflight`), con la stessa decisione della porta d'ingresso dei modelli. Logica pura, provata in
@@ -50,6 +50,15 @@ import {
   mailTriageValueText,
   POSTA_HREF,
 } from './mail-triage-labels';
+import {
+  CATALOG_HREF,
+  OFFER_DATA_GROUP_TEXT,
+  OFFER_DATA_SCOPE_NOTE,
+  OFFER_FACT_FIELD_TEXT,
+  OFFER_TASK,
+  offerFactsSentence,
+  offerValueText,
+} from './offer-draft-labels';
 import { agentText, CHATGPT_REAUTHORIZE_COMMAND, dataClassText, REGION_TEXT, regionPlace, ROLE_TEXT, ROUTE_TEXT } from './model-labels';
 
 export const SYSTEM_REPORT_TASK = 'cto.system_report';
@@ -60,7 +69,7 @@ export const modelCallHref = (id: string): string => `/impostazioni/modelli/chia
 export const catalogEntryHref = (id: string): string => `/impostazioni/modelli/catalogo/${encodeURIComponent(id)}`;
 export const CTO_MODEL_HREF = '/impostazioni/modelli/cto';
 export const CEO_MODEL_HREF = '/impostazioni/modelli/ceo';
-export { CMO_MODEL_HREF, LEAD_TASK, MAIL_TASK };
+export { CMO_MODEL_HREF, LEAD_TASK, MAIL_TASK, OFFER_TASK };
 
 /** Nota fissa sopra ogni rapporto. */
 export const MODEL_TEXT_NOTE = 'È un testo scritto da un modello: verificalo; il sistema non lo usa per decidere nulla.';
@@ -253,6 +262,21 @@ export function outcomeTexts(agent: ReportAgentText): Readonly<Record<AgentRepor
       text: 'Il candidato della posta era già stato accettato o scartato: lo smistamento non serve più e nessuna chiamata è partita.',
       fix: { text: 'Niente da fare: la decisione è già presa.', href: POSTA_HREF, linkLabel: 'Posta' },
     },
+    SUBJECT_CLOSED: {
+      title: 'Trattativa chiusa',
+      text: 'La trattativa era già chiusa (vinta o persa): la bozza d’offerta non serve più e nessuna chiamata è partita.',
+      fix: { text: 'Niente da fare: la trattativa è chiusa.', href: '/crm/trattative', linkLabel: 'Trattative' },
+    },
+    CATALOG_EMPTY: {
+      title: 'Listino vuoto',
+      text: 'Nel listino non c’era nessuna voce attiva nella valuta della trattativa: il CMO non ha da dove scegliere e nessuna chiamata è partita.',
+      fix: { text: 'Aggiungi o riattiva le voci del listino, poi chiedi una nuova bozza.', href: CATALOG_HREF, linkLabel: 'Listino' },
+    },
+    CATALOG_TOO_LARGE: {
+      title: 'Listino troppo lungo',
+      text: 'Il listino attivo nella valuta della trattativa aveva più di 100 voci: non si manda al modello e nessuna chiamata è partita.',
+      fix: { text: 'Disattiva le voci che non usi più, poi chiedi una nuova bozza.', href: CATALOG_HREF, linkLabel: 'Listino' },
+    },
     INPUT_INVALID: {
       title: 'Dati fuori forma',
       text: 'I dati letti non rispettavano la forma chiusa prevista: nulla è partito verso il modello.',
@@ -314,6 +338,13 @@ export function outcomeExplanation(code: string | null, route: ModelRouteValue |
       fix: { text: 'Controlla la posta, poi chiedi un nuovo smistamento.', href: POSTA_HREF, linkLabel: 'Posta' },
     };
   }
+  if (code === 'SUBJECT_MISSING' && taskKey === OFFER_TASK) {
+    return {
+      title: 'Trattativa non più leggibile',
+      text: 'La trattativa non si leggeva più in questa azienda: nessuna chiamata è partita.',
+      fix: { text: 'Controlla le trattative nel CRM.', href: '/crm/trattative', linkLabel: 'Trattative' },
+    };
+  }
   if (Object.hasOwn(texts, code)) return texts[code as AgentReportOutcomeCode];
   return { title: `Esito ${code}`, text: `Codice senza descrizione nell'interfaccia (${code}).`, fix: { text: 'Controlla i log del worker.' } };
 }
@@ -325,6 +356,7 @@ export function shortOutcome(report: Pick<AgentReportListItem, 'taskKey' | 'stat
   const task = reportTask(report.taskKey);
   if (report.status === 'completed' && report.taskKey === LEAD_TASK) return 'Qualificazione da leggere';
   if (report.status === 'completed' && report.taskKey === MAIL_TASK) return 'Smistamento da leggere';
+  if (report.status === 'completed' && report.taskKey === OFFER_TASK) return 'Bozza d’offerta da leggere';
   if (report.status === 'completed') {
     const level = report.reportStatus ? REPORT_LEVEL[report.reportStatus].label : 'Rapporto da leggere';
     const findings = report.findings ? report.findings.critical + report.findings.warning + report.findings.info : 0;
@@ -403,6 +435,16 @@ export function blockerFix(
       return budgetFix(blocker);
     case 'SUBJECT_NOT_PENDING':
       return { text: 'Il candidato è già stato accettato o scartato: lo smistamento non serve più.', href: POSTA_HREF, linkLabel: 'Posta' };
+    case 'SUBJECT_CLOSED':
+      return { text: 'La trattativa è chiusa (vinta o persa): niente bozza d’offerta.', href: '/crm/trattative', linkLabel: 'Trattative' };
+    case 'CATALOG_EMPTY':
+      return {
+        text: 'Il listino non ha voci attive nella valuta della trattativa: il CMO sceglie solo dal listino.',
+        href: CATALOG_HREF,
+        linkLabel: 'Aggiungi le voci al listino',
+      };
+    case 'CATALOG_TOO_LARGE':
+      return { text: 'Il listino attivo ha più di 100 voci in questa valuta: disattiva quelle che non usi più.', href: CATALOG_HREF, linkLabel: 'Listino' };
     case 'NOTHING_TO_TRIAGE':
       return { text: 'Nessun candidato in attesa da smistare: sono tutti già smistati, in corso o decisi.', href: POSTA_HREF, linkLabel: 'Posta' };
     case 'REPORT_PENDING':
@@ -463,6 +505,7 @@ export function requestConfirmMessage(
   }
   if (preflight.taskKey === LEAD_TASK) parts.push(leadFactsSentence(preflight.facts ?? null));
   else if (preflight.taskKey === MAIL_TASK) parts.push(mailFactsSentence(preflight.facts ?? null));
+  else if (preflight.taskKey === OFFER_TASK) parts.push(offerFactsSentence(preflight.facts ?? null));
   else parts.push(`Verranno inviati: ${groups}. Sono ${task.scopeNote}.`);
   if (first?.entry) parts.push(costText(first.entry));
   if (preflight.budget?.maxCostEur) parts.push(`Costo massimo: ${preflight.budget.maxCostEur.replace('.', ',')} € (prenotato sul tetto di spesa).`);
@@ -980,6 +1023,26 @@ export const REPORT_TASKS: Readonly<Record<AgentReportTaskKey, ReportTaskText>> 
     fieldText: MAIL_FACT_FIELD_TEXT,
     valueText: mailTriageValueText,
   },
+  'cmo.offer_draft': {
+    taskKey: OFFER_TASK,
+    title: 'Bozza d’offerta del CMO',
+    agent: CMO_TEXT,
+    intro:
+      'Il CMO riceve i dati minimi di una trattativa aperta e il listino attivo nella sua valuta, e propone oggetto, testo e voci del ' +
+      'listino con le quantità, più le domande ancora aperte. È in autonomia A: non scrive prezzi né condizioni, non crea versioni e non ' +
+      'invia nulla. Si chiede dalla scheda della trattativa; gli importi li mette il sistema dal listino.',
+    requestLabel: 'Chiedi la bozza al CMO',
+    confirmTitle: 'Chiedere al CMO una bozza d’offerta per questa trattativa?',
+    confirmLabel: 'Chiedi la bozza',
+    queued: 'Bozza in coda: la scrive il worker, chiamando il modello del CMO. La sezione si aggiorna da sé; se il worker non è avviato, resta in coda.',
+    the: 'la bozza',
+    observation: ['controllo', 'controlli'],
+    observationsTitle: 'Controlli',
+    scopeNote: OFFER_DATA_SCOPE_NOTE,
+    groupText: OFFER_DATA_GROUP_TEXT,
+    fieldText: OFFER_FACT_FIELD_TEXT,
+    valueText: offerValueText,
+  },
 };
 
 /**
@@ -988,8 +1051,11 @@ export const REPORT_TASKS: Readonly<Record<AgentReportTaskKey, ReportTaskText>> 
  */
 export const REPORT_TASK_ORDER: readonly SchedulableReportTaskKey[] = [BRIEFING_TASK, SYSTEM_REPORT_TASK];
 
-/** Compiti nel filtro dell'elenco di `/rapporti`: tutti, quelli del CMO (su un lead, su un candidato della posta) per ultimi. */
-export const REPORT_FILTER_ORDER: readonly AgentReportTaskKey[] = [BRIEFING_TASK, SYSTEM_REPORT_TASK, LEAD_TASK, MAIL_TASK];
+/**
+ * Compiti nel filtro dell'elenco di `/rapporti`: tutti, quelli del CMO (su un lead, su un candidato della posta, su una
+ * trattativa) per ultimi.
+ */
+export const REPORT_FILTER_ORDER: readonly AgentReportTaskKey[] = [BRIEFING_TASK, SYSTEM_REPORT_TASK, LEAD_TASK, MAIL_TASK, OFFER_TASK];
 
 /** Parole del compito; uno che l'interfaccia non conosce si dice per quello che è. */
 export function reportTask(taskKey: string): ReportTaskText {

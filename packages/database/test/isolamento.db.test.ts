@@ -17,8 +17,6 @@ beforeAll(async () => {
   sql = postgres(testDb.url, { max: 1, onnotice: () => undefined });
   a = await seedGraph(sql, 'Azienda A');
   b = await seedGraph(sql, 'Azienda B');
-  // versione diversa da quella di B: il vincolo (opportunity_id, version) non interferisce con la prova
-  await sql`update proposals set version = 2 where id = ${a.proposals ?? null}`;
   // Le provvigioni non si modificano liberamente (trigger della 0009: accordi con righe fissi, importi e origine
   // fissi, pagamenti in sola aggiunta, esami chiusi finali; provati in provvigioni.db.test.ts). Qui si prova solo la
   // chiave esterna composta: i trigger scritti da noi si spengono in questo database usa e getta; restano attivi
@@ -31,10 +29,14 @@ beforeAll(async () => {
     'commission_credit_note_reviews',
     'mail_runs',
     'mail_lead_candidates',
+    // 0029: la versione di un'offerta è fissa (guardiano); qui serve cambiarla per la prova.
+    'proposals',
   ];
   for (const table of guarded) {
     await sql`alter table ${sql(table)} disable trigger user`;
   }
+  // versione diversa da quella di B: il vincolo (opportunity_id, version) non interferisce con la prova
+  await sql`update proposals set version = 2 where id = ${a.proposals ?? null}`;
 });
 
 afterAll(async () => {

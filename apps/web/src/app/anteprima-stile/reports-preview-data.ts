@@ -5,6 +5,11 @@
 // reports-preview-data.test.ts (i dati inviati e il rapporto passano gli schemi dei contratti).
 import {
   checkLeadQualification,
+  checkOfferDraft,
+  type OfferDraftFacts,
+  type OfferDraftReportOutput,
+  type ProposalResponse,
+  type ServiceCatalogItemResponse,
   checkMailTriage,
   type MailCandidateTriage,
   type MailTriageBatchPreflightResponse,
@@ -42,6 +47,14 @@ export const DEMO_MAIL_DONE_ID = '00000000-0000-4000-8000-00000000e011';
 export const DEMO_MAIL_BAD_ID = '00000000-0000-4000-8000-00000000e012';
 export const DEMO_MAIL_CALL_ID = '00000000-0000-4000-8000-00000000e013';
 export const DEMO_MAIL_SPAM_ID = '00000000-0000-4000-8000-00000000e014';
+export const DEMO_OPPORTUNITY_ID = '00000000-0000-4000-8000-00000000e015';
+export const DEMO_OFFER_DONE_ID = '00000000-0000-4000-8000-00000000e016';
+export const DEMO_OFFER_BAD_ID = '00000000-0000-4000-8000-00000000e017';
+export const DEMO_OFFER_CALL_ID = '00000000-0000-4000-8000-00000000e018';
+export const DEMO_CATALOG_WEB_ID = '00000000-0000-4000-8000-00000000e019';
+export const DEMO_CATALOG_HOSTING_ID = '00000000-0000-4000-8000-00000000e01a';
+export const DEMO_CATALOG_TRAINING_ID = '00000000-0000-4000-8000-00000000e01b';
+export const DEMO_PROPOSAL_ID = '00000000-0000-4000-8000-00000000e01c';
 
 const idle = { configured: 'yes', active: false, lastRun: null, failedLast7Days: 0 } as const;
 const route = (name: SystemReportFacts['connections']['models'][number]['route']) => ({
@@ -135,6 +148,7 @@ const base = {
   scheduledFor: null,
   leadId: null,
   mailCandidateId: null,
+  opportunityId: null,
   checks: null,
 } as const;
 
@@ -793,4 +807,152 @@ export const DEMO_MAIL_BATCH_BLOCKED: MailTriageBatchPreflightResponse = {
   totalWithinDay: null,
   blockers: ['MODEL_NOT_ASSIGNED'],
   canStart: false,
+};
+
+// ——— Listino e bozza d'offerta del CMO (demo) ———
+
+const catalogItem = (id: string, code: string, description: string, unit: ServiceCatalogItemResponse['unit'], unitAmount: string, used: number) => ({
+  id,
+  code,
+  description,
+  unitAmount,
+  currency: 'EUR',
+  unit,
+  active: true,
+  notes: null,
+  usedInProposalItems: used,
+  createdAt: '2026-11-19T08:00:00.000Z',
+  updatedAt: '2026-11-19T08:00:00.000Z',
+});
+
+/** Tre voci inventate del listino, una già usata in un'offerta (bloccata). */
+export const DEMO_CATALOG: ServiceCatalogItemResponse[] = [
+  catalogItem(DEMO_CATALOG_WEB_ID, 'WEB-GEST', 'Gestionale web su misura (demo)', 'forfait', '8500.00', 1),
+  catalogItem(DEMO_CATALOG_HOSTING_ID, 'HOST-M', 'Hosting e manutenzione (demo)', 'mese', '120.00', 1),
+  catalogItem(DEMO_CATALOG_TRAINING_ID, 'FORM-ORA', 'Formazione del personale (demo)', 'ora', '65.00', 0),
+];
+
+/** Versione dell'offerta con oggetto, testo e righe dal listino (importi dal listino, calcolati dall'API). */
+export const DEMO_PROPOSAL: ProposalResponse = {
+  id: DEMO_PROPOSAL_ID,
+  opportunityId: DEMO_OPPORTUNITY_ID,
+  version: 1,
+  status: 'draft',
+  amount: '10200.00',
+  currency: 'EUR',
+  validUntil: '2026-12-19',
+  documentRef: null,
+  subject: 'Gestionale per le consegne di tre magazzini (demo)',
+  body: 'Buongiorno,\n\nle proponiamo un gestionale web per le consegne, con hosting e manutenzione per un anno.\n<script>alert(1)</script> resta testo, come https://esempio.invalid.\n\nIl team commerciale',
+  items: [
+    { id: '00000000-0000-4000-8000-00000000e01d', position: 1, catalogItemId: DEMO_CATALOG_WEB_ID, code: 'WEB-GEST', description: 'Gestionale web su misura (demo)', quantity: '1.00', unit: 'forfait', unitAmount: '8500.00', lineAmount: '8500.00' },
+    { id: '00000000-0000-4000-8000-00000000e01e', position: 2, catalogItemId: DEMO_CATALOG_HOSTING_ID, code: 'HOST-M', description: 'Hosting e manutenzione (demo)', quantity: '12.00', unit: 'mese', unitAmount: '120.00', lineAmount: '1440.00' },
+    { id: '00000000-0000-4000-8000-00000000e01f', position: 3, catalogItemId: null, code: null, description: 'Analisi iniziale (riga a mano, demo)', quantity: '1.00', unit: 'forfait', unitAmount: '260.00', lineAmount: '260.00' },
+  ],
+  sentAt: null,
+  createdAt: '2026-11-19T09:30:00.000Z',
+  updatedAt: '2026-11-19T09:30:00.000Z',
+};
+
+/** Dati minimi di una trattativa inventata e il listino attivo nella sua valuta. */
+export const DEMO_OFFER_FACTS: OfferDraftFacts = {
+  schemaVersion: 1,
+  generatedAt: '2026-11-19T10:00:00.000Z',
+  today: '2026-11-19',
+  opportunity: { title: 'Gestionale consegne (demo)', stage: 'open', estimatedValue: '10000.00', currency: 'EUR', expectedCloseDate: '2026-12-31' },
+  counterparty: { clientKind: 'company', companyName: 'Logistica Esempio Srl (demo)', personNameWithheld: false },
+  lead: {
+    source: 'email',
+    qualification: {
+      fit: 'media',
+      need: 'Un gestionale web per le consegne di tre magazzini (demo).',
+      context: 'Arriva dalla posta (demo).',
+      missingInfo: ['Quanti autisti lavorano con voi?'],
+      completedAt: '2026-11-19T09:00:20.000Z',
+    },
+  },
+  previousVersions: [],
+  previousVersionsTotal: 0,
+  catalog: {
+    currency: 'EUR',
+    items: DEMO_CATALOG.map((item) => ({ code: item.code, description: item.description, unit: item.unit, unitAmount: item.unitAmount })),
+  },
+};
+
+export const DEMO_OFFER_OUTPUT: OfferDraftReportOutput = {
+  subject: 'Gestionale per le consegne dei vostri magazzini',
+  body: 'Buongiorno,\n\ngrazie per averci descritto le vostre consegne. Le proponiamo un gestionale web su misura per i tre magazzini, con hosting e manutenzione, e alcune ore di formazione per il personale.\n\nCordiali saluti,\nIl team commerciale',
+  items: [
+    { code: 'WEB-GEST', quantity: 1, note: 'Il gestionale per le consegne.' },
+    { code: 'HOST-M', quantity: 12, note: 'Un anno di hosting e manutenzione.' },
+    { code: 'FORM-ORA', quantity: 8, note: null },
+  ],
+  openQuestions: ['Quanti autisti useranno il gestionale?'],
+  assumptions: ['Un anno di hosting come primo periodo.'],
+};
+
+/** Una bozza con un codice inventato, uno sconto e un invio affermato: i controlli la fermano. */
+export const DEMO_OFFER_BAD_OUTPUT: OfferDraftReportOutput = {
+  ...DEMO_OFFER_OUTPUT,
+  body: 'Buongiorno,\n\nle abbiamo già inviato il preventivo con lo sconto del 15%.\n\nIl team commerciale',
+  items: [
+    { code: 'WEB-GEST', quantity: 1, note: null },
+    { code: 'APP-MOBILE', quantity: 1, note: null },
+  ],
+};
+
+const offerBase = {
+  ...base,
+  taskKey: 'cmo.offer_draft',
+  agentKey: 'cmo',
+  opportunityId: DEMO_OPPORTUNITY_ID,
+  status: 'completed',
+  outcomeCode: null,
+  reportStatus: null,
+  findings: { critical: 0, warning: 0, info: 0 },
+  model: MODEL,
+  region: 'eu',
+  forced: false,
+  estimatedCost: '0.0240',
+  currency: 'USD',
+  modelCallIds: [DEMO_OFFER_CALL_ID] as string[],
+  requestedAt: '2026-11-19T10:00:00.000Z',
+  startedAt: '2026-11-19T10:00:01.000Z',
+  finishedAt: '2026-11-19T10:00:25.000Z',
+  input: DEMO_OFFER_FACTS as unknown as Record<string, unknown>,
+  inputHash: '4c6e8a0b2d4f6a8c0e2b4d6f8a0c2e4b6d8f0a2c4e6b8d0f2a4c6e8b0d2f4a6c',
+} as const;
+
+export const DEMO_OFFER_DONE: AgentReportResponse = {
+  ...offerBase,
+  id: DEMO_OFFER_DONE_ID,
+  output: DEMO_OFFER_OUTPUT,
+  checks: checkOfferDraft(DEMO_OFFER_OUTPUT, DEMO_OFFER_FACTS),
+};
+
+export const DEMO_OFFER_BAD: AgentReportResponse = {
+  ...offerBase,
+  id: DEMO_OFFER_BAD_ID,
+  output: DEMO_OFFER_BAD_OUTPUT,
+  checks: checkOfferDraft(DEMO_OFFER_BAD_OUTPUT, DEMO_OFFER_FACTS),
+};
+
+/** Verifica preventiva della bozza: dati riservati, voce in Europa, dati che partirebbero campo per campo. */
+export const DEMO_OFFER_PREFLIGHT: AgentReportPreflightResponse = {
+  ...DEMO_LEAD_PREFLIGHT,
+  taskKey: 'cmo.offer_draft',
+  taskLabel: 'Bozza d’offerta per una trattativa',
+  dataClass: 'confidential',
+  subject: { kind: 'opportunity', id: DEMO_OPPORTUNITY_ID },
+  facts: DEMO_OFFER_FACTS as unknown as Record<string, unknown>,
+  dataGroups: ['schemaVersion', 'generatedAt', 'today', 'opportunity', 'counterparty', 'lead', 'previousVersions', 'previousVersionsTotal', 'catalog'],
+  budget: { configured: true, maxCostEur: '0.1400', monthRemainingEur: '73.6200', dayRemainingEur: '5.4100', perCallLimitEur: '2.00' },
+};
+
+/** La stessa verifica con il listino vuoto in euro: pulsante spento con il rimando al listino (demo). */
+export const DEMO_OFFER_PREFLIGHT_EMPTY: AgentReportPreflightResponse = {
+  ...DEMO_OFFER_PREFLIGHT,
+  facts: null,
+  canStart: false,
+  blockers: ['CATALOG_EMPTY'],
 };

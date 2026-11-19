@@ -3,6 +3,7 @@
 export * from './common.js';
 export * from './clients.js';
 export * from './suppliers.js';
+export * from './service-catalog.js';
 export * from './opportunities.js';
 export * from './leads.js';
 export * from './deadlines.js';
@@ -26,6 +27,7 @@ export * from './agent-reports.js';
 export * from './briefing-report.js';
 export * from './lead-qualification.js';
 export * from './mail-triage.js';
+export * from './offer-draft.js';
 export * from './agent-report-tasks.js';
 export * from './agent-report-schedules.js';
 export * from './model-comparison-checks.js';

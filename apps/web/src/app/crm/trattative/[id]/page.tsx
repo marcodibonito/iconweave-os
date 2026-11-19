@@ -1,9 +1,11 @@
 import type { OpportunityDetailResponse, ProposalResponse } from '@iconweave/contracts';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { ActionForm, DialogButton, DialogCancel, FormActions, SubmitButton, TextAreaField, TextField } from '../../../../components/form';
+import { ActionForm, DialogButton, DialogCancel, FormActions, SubmitButton, TextAreaField } from '../../../../components/form';
 import { NoteIcon } from '../../../../components/icons';
 import { ButtonLink, Card, DataList, EmptyState, Notice, PageHeader, Pill } from '../../../../components/ui';
+import { OfferDraftSection } from '../../../../components/offer-draft-section';
+import { ProposalContent } from '../../../../components/proposal-content';
 import { WorkPage } from '../../../../components/work-page';
 import { apiGet } from '../../../../lib/api-data';
 import {
@@ -17,9 +19,10 @@ import {
 import { formatAmount, formatDate, formatDateTime, formatDay, formatOptionalAmount } from '../../../../lib/format';
 import type { SearchParams } from '../../../../lib/list-params';
 import { clientNames, supplierNames } from '../../../../lib/lookups';
+import { newProposalHref } from '../../../../lib/offer-draft-labels';
 import { requireOwner } from '../../../../lib/session';
 import { ServiceUnavailable } from '../../../service-unavailable';
-import { addProposal, closeOpportunity, setProposalStatus } from '../../actions';
+import { closeOpportunity, setProposalStatus } from '../../actions';
 import { CrmTabs } from '../../crm-tabs';
 
 export const dynamic = 'force-dynamic';
@@ -115,32 +118,9 @@ export default async function OpportunityPage({ params, searchParams }: { params
           className="span-7"
           action={
             canAddProposal(opportunity.stage) ? (
-              <DialogButton
-                label={proposals.length === 0 ? 'Prima offerta' : 'Nuova versione'}
-                variant="primary"
-                title={proposals.length === 0 ? 'Prima offerta' : `Versione ${proposals.length + 1} dell'offerta`}
-                description="Nasce come bozza. Le versioni precedenti restano come sono."
-              >
-                <ActionForm action={addProposal.bind(null, opportunity.id)} spec="proposalCreate" label="Nuova versione dell'offerta">
-                  <div className="ui-form-grid">
-                    <TextField
-                      name="amount"
-                      label="Importo"
-                      required
-                      inputMode="decimal"
-                      hint="Per esempio 1.250,00"
-                      defaultValue={proposals[0]?.amount.replace('.', ',')}
-                    />
-                    <TextField name="currency" label="Valuta" defaultValue={proposals[0]?.currency ?? opportunity.currency} hint="Codice di 3 lettere." maxLength={3} />
-                    <TextField name="validUntil" label="Valida fino al" type="date" />
-                    <TextField name="documentRef" label="Documento" hint="Percorso o indirizzo del PDF dell'offerta." maxLength={500} />
-                  </div>
-                  <FormActions>
-                    <SubmitButton>Crea la bozza</SubmitButton>
-                    <DialogCancel />
-                  </FormActions>
-                </ActionForm>
-              </DialogButton>
+              <ButtonLink href={newProposalHref(opportunity.id)} variant="primary">
+                {proposals.length === 0 ? 'Prima offerta' : 'Nuova versione'}
+              </ButtonLink>
             ) : undefined
           }
         >
@@ -156,6 +136,10 @@ export default async function OpportunityPage({ params, searchParams }: { params
             </ol>
           )}
           <p className="card-note">Il sistema non invia nulla: &quot;inviata&quot; registra un invio già fatto da te.</p>
+        </Card>
+
+        <Card title="Bozza d’offerta del CMO" className="span-12">
+          <OfferDraftSection opportunityId={opportunity.id} open={open} />
         </Card>
       </div>
     </WorkPage>
@@ -179,6 +163,7 @@ function ProposalItem({ proposal, latest, opportunity }: { proposal: ProposalRes
       </div>
       <p className="ui-item-detail">{details.join(' · ')}</p>
       {proposal.documentRef && <p className="ui-item-detail ui-break">Documento: {proposal.documentRef}</p>}
+      <ProposalContent proposal={proposal} />
       {moves.length > 0 && (
         <div className="ui-button-row">
           {moves.map((move) => (

@@ -1,5 +1,5 @@
-// Rapporti degli agenti (il briefing del mattino del CEO, il rapporto tecnico del CTO, la qualificazione di un lead e lo
-// smistamento della posta del CMO): richiesta con la conferma,
+// Rapporti degli agenti (il briefing del mattino del CEO, il rapporto tecnico del CTO, la qualificazione di un lead, lo
+// smistamento della posta e la bozza d'offerta del CMO): richiesta con la conferma,
 // elenco, esito, rapporto e dati inviati al modello. Il testo del rapporto lo scrive un modello: è un dato, non un'istruzione. Si mostra sempre come
 // testo semplice: React rende i figli come testo, qui non si usa dangerouslySetInnerHTML, non si interpreta Markdown e
 // non si trasformano indirizzi in collegamenti. Provato in agent-reports.test.tsx.
@@ -13,6 +13,7 @@ import {
   isBriefingOutput,
   isLeadQualificationOutput,
   isMailTriageOutput,
+  isOfferDraftOutput,
   parseMailTriageChecks,
   type SystemReportOutput,
 } from '@iconweave/contracts';
@@ -55,6 +56,7 @@ import { ActionForm, SubmitButton } from './form';
 import { AlertIcon, AttentionIcon, CheckIcon, InfoIcon, ReportIcon } from './icons';
 import { LeadQualificationText } from './lead-qualification';
 import { MailTriageText } from './mail-triage';
+import { OfferDraftText } from './offer-draft';
 import { type Column, DataList, DataTable, EmptyState, Pill } from './ui';
 
 const ICONS = { check: CheckIcon, attention: AttentionIcon, alert: AlertIcon, info: InfoIcon } as const;
@@ -249,7 +251,8 @@ export function ReportOutcome({ report }: { report: Pick<AgentReportResponse, 't
 
 /**
  * Il rapporto del suo compito: il briefing con priorità e punti da guardare, il rapporto tecnico con le osservazioni, la
- * qualificazione di un lead con i controlli e la bozza (con `report`, anche «Usa la bozza»).
+ * qualificazione di un lead con i controlli e la bozza (con `report`, anche «Usa la bozza»), la bozza d'offerta con le voci
+ * e i controlli (con `report`, anche «Crea la versione dalla bozza»).
  */
 export function ReportText({
   output,
@@ -258,8 +261,9 @@ export function ReportText({
 }: {
   output: AgentReportOutput;
   taskKey?: string;
-  report?: Pick<AgentReportResponse, 'id' | 'taskKey' | 'leadId' | 'status' | 'output' | 'checks'>;
+  report?: Pick<AgentReportResponse, 'id' | 'taskKey' | 'leadId' | 'opportunityId' | 'status' | 'output' | 'checks'>;
 }) {
+  if (isOfferDraftOutput(output)) return report ? <OfferDraftText output={output} report={report} /> : <OfferDraftText output={output} />;
   if (isLeadQualificationOutput(output)) return report ? <LeadQualificationText output={output} report={report} /> : <LeadQualificationText output={output} />;
   if (isMailTriageOutput(output)) return <MailTriageText output={output} checks={parseMailTriageChecks(report?.checks ?? null)} />;
   return isBriefingOutput(output) ? <BriefingText output={output} /> : <SystemReportText output={output} taskKey={taskKey} />;

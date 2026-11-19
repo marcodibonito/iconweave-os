@@ -27,6 +27,14 @@ import {
   type MailTriageReportOutput,
   parseMailTriageChecks,
 } from './mail-triage.js';
+import {
+  isOfferDraftOutput,
+  OFFER_DRAFT_DATA_GROUPS,
+  offerDraftFactsSchema,
+  offerDraftOutputSchema,
+  type OfferDraftReportOutput,
+  parseOfferDraftChecks,
+} from './offer-draft.js';
 
 // Registro dei compiti di rapporto: per ognuno lo schema chiuso dei dati inviati, lo schema della risposta e i gruppi
 // di dati. Database, worker, API e interfaccia scelgono da qui invece di condizioni sparse sul compito. Le istruzioni
@@ -63,6 +71,7 @@ export const AGENT_REPORT_TASKS: {
   readonly 'ceo.briefing': AgentReportTaskSpec<BriefingReportOutput>;
   readonly 'cmo.lead_qualification': AgentReportTaskSpec<LeadQualificationReportOutput>;
   readonly 'cmo.mail_triage': AgentReportTaskSpec<MailTriageReportOutput>;
+  readonly 'cmo.offer_draft': AgentReportTaskSpec<OfferDraftReportOutput>;
 } = {
   'cto.system_report': {
     factsSchema: systemReportFactsSchema,
@@ -92,6 +101,13 @@ export const AGENT_REPORT_TASKS: {
     maxInputBytes: AGENT_REPORT_MAX_INPUT_BYTES,
     maxOutputTokens: MAIL_TRIAGE_MAX_OUTPUT_TOKENS,
   },
+  'cmo.offer_draft': {
+    factsSchema: offerDraftFactsSchema,
+    outputSchema: offerDraftOutputSchema,
+    dataGroups: OFFER_DRAFT_DATA_GROUPS,
+    maxInputBytes: AGENT_REPORT_MAX_INPUT_BYTES,
+    maxOutputTokens: AGENT_REPORT_MAX_OUTPUT_TOKENS,
+  },
 };
 
 export function agentReportTask(taskKey: AgentReportTaskKey): AgentReportTaskSpec {
@@ -109,9 +125,14 @@ export function isBriefingOutput(output: AgentReportOutput): output is BriefingR
   return 'priorities' in output;
 }
 
-/** Stato scritto nel rapporto (ok, attention, critical); la qualificazione di un lead e lo smistamento non ne hanno. */
+/** I compiti del CMO (qualificazione, smistamento, bozza d'offerta): niente stato né osservazioni con gravità. */
+function isCmoOutput(output: AgentReportOutput): output is LeadQualificationReportOutput | MailTriageReportOutput | OfferDraftReportOutput {
+  return isLeadQualificationOutput(output) || isMailTriageOutput(output) || isOfferDraftOutput(output);
+}
+
+/** Stato scritto nel rapporto (ok, attention, critical); qualificazione, smistamento e bozza d'offerta non ne hanno. */
 export function reportLevelOf(output: AgentReportOutput): SystemReportOutput['status'] | null {
-  return isLeadQualificationOutput(output) || isMailTriageOutput(output) ? null : output.status;
+  return isCmoOutput(output) ? null : output.status;
 }
 
 /**
@@ -121,6 +142,7 @@ export function reportLevelOf(output: AgentReportOutput): SystemReportOutput['st
 export function parseAgentReportChecks(taskKey: string, value: unknown): AgentReportChecks | null {
   if (taskKey === 'cmo.lead_qualification') return parseLeadQualificationChecks(value);
   if (taskKey === 'cmo.mail_triage') return parseMailTriageChecks(value);
+  if (taskKey === 'cmo.offer_draft') return parseOfferDraftChecks(value);
   return null;
 }
 
@@ -129,6 +151,6 @@ export function parseAgentReportChecks(taskKey: string, value: unknown): AgentRe
  * osservazioni con gravità (ha rischi, che non si contano così).
  */
 export function reportObservations(output: AgentReportOutput): ReadonlyArray<{ severity: SystemReportSeverity }> {
-  if (isLeadQualificationOutput(output) || isMailTriageOutput(output)) return [];
+  if (isCmoOutput(output)) return [];
   return isBriefingOutput(output) ? output.watchItems : output.findings;
 }

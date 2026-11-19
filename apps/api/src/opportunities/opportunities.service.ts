@@ -12,12 +12,15 @@ import {
   type OpportunityUpdate,
   PROPOSAL_TRANSITIONS,
   type ProposalCreate,
+  type ProposalItemResponse,
   type ProposalResponse,
   type ProposalStatus,
   type ProposalStatusChange,
   RESERVED_PROPOSAL_STATUSES,
+  type ServiceUnit,
 } from '@iconweave/contracts';
-import { and, asc, count, desc, eq, max, schema } from '@iconweave/database';
+import { computeProposalAmounts, ProposalRuleError, sameAmount } from '@iconweave/core';
+import { and, asc, count, desc, eq, inArray, max, schema } from '@iconweave/database';
 import type { OwnerContext } from '../auth/auth.service.js';
 import { CLOCK, type Clock } from '../auth/clock.js';
 import { ClientsService } from '../clients/clients.service.js';
@@ -26,10 +29,11 @@ import { type Executor, iso, isoOrNull, isUuid, textSearch } from '../common/per
 import { DatabaseService } from '../database/database.service.js';
 import { SuppliersService } from '../suppliers/suppliers.service.js';
 
-const { leads, opportunities, proposals } = schema;
+const { leads, opportunities, proposals, proposalItems, serviceCatalogItems } = schema;
 
 type OpportunityRow = typeof opportunities.$inferSelect;
 type ProposalRow = typeof proposals.$inferSelect;
+type ProposalItemRow = typeof proposalItems.$inferSelect;
 
 export function toOpportunityResponse(row: OpportunityRow): OpportunityResponse {
   return {
@@ -48,7 +52,21 @@ export function toOpportunityResponse(row: OpportunityRow): OpportunityResponse 
   };
 }
 
-function toProposalResponse(row: ProposalRow): ProposalResponse {
+function toProposalItemResponse(row: ProposalItemRow): ProposalItemResponse {
+  return {
+    id: row.id,
+    position: row.position,
+    catalogItemId: row.catalogItemId,
+    code: row.code,
+    description: row.description,
+    quantity: row.quantity,
+    unit: row.unit as ServiceUnit,
+    unitAmount: row.unitAmount,
+    lineAmount: row.lineAmount,
+  };
+}
+
+function toProposalResponse(row: ProposalRow, items: readonly ProposalItemRow[]): ProposalResponse {
   return {
     id: row.id,
     opportunityId: row.opportunityId,
@@ -58,10 +76,44 @@ function toProposalResponse(row: ProposalRow): ProposalResponse {
     currency: row.currency,
     validUntil: row.validUntil,
     documentRef: row.documentRef,
+    subject: row.subject,
+    body: row.body,
+    items: items.map(toProposalItemResponse),
     sentAt: isoOrNull(row.sentAt),
     createdAt: iso(row.createdAt),
     updatedAt: iso(row.updatedAt),
   };
+}
+
+/** Righe di più versioni in una lettura, per versione e in ordine di posizione. */
+async function itemsByProposal(
+  executor: Executor,
+  organizationId: string,
+  proposalIds: readonly string[],
+): Promise<Map<string, ProposalItemRow[]>> {
+  const grouped = new Map<string, ProposalItemRow[]>();
+  if (proposalIds.length === 0) return grouped;
+  const rows = await executor
+    .select()
+    .from(proposalItems)
+    .where(and(eq(proposalItems.organizationId, organizationId), inArray(proposalItems.proposalId, [...proposalIds])))
+    .orderBy(asc(proposalItems.proposalId), asc(proposalItems.position));
+  for (const row of rows) {
+    const list = grouped.get(row.proposalId) ?? [];
+    list.push(row);
+    grouped.set(row.proposalId, list);
+  }
+  return grouped;
+}
+
+/** Riga da salvare, già risolta: dal listino (istantanea della voce) o scritta a mano. */
+interface ResolvedItem {
+  catalogItemId: string | null;
+  code: string | null;
+  description: string;
+  quantity: string;
+  unit: string;
+  unitAmount: string;
 }
 
 const OPPORTUNITY_NOT_FOUND = 'Trattativa non trovata.';
@@ -140,7 +192,12 @@ export class OpportunitiesService {
       .from(proposals)
       .where(and(eq(proposals.opportunityId, opportunity.id), eq(proposals.organizationId, owner.organizationId)))
       .orderBy(asc(proposals.version));
-    return { ...toOpportunityResponse(opportunity), proposals: rows.map(toProposalResponse) };
+    const items = await itemsByProposal(
+      this.db,
+      owner.organizationId,
+      rows.map((row) => row.id),
+    );
+    return { ...toOpportunityResponse(opportunity), proposals: rows.map((row) => toProposalResponse(row, items.get(row.id) ?? [])) };
   }
 
   async create(owner: OwnerContext, input: OpportunityCreate): Promise<OpportunityResponse> {
@@ -227,11 +284,40 @@ export class OpportunitiesService {
   /**
    * Nuova versione dell'offerta: numero successivo all'ultimo, stato `draft`; le versioni precedenti non si toccano.
    * La trattativa bloccata serializza le versioni; alla prima offerta passa da `open` a `proposal`.
+   *
+   * Con le righe l'importo della versione è la loro somma, calcolata qui (`computeProposalAmounts`, half-up al
+   * centesimo) e ricontrollata dal database a fine transazione: un `amount` indicato deve coincidere (altrimenti 422 sul
+   * campo `amount`). Una riga dal listino copia codice, descrizione, unità e importo della voce (istantanea): voce
+   * inesistente, non attiva o in un'altra valuta ⇒ 422 su `items.N.catalogItemId`. Le voci restano bloccate in
+   * condivisione fino al commit, così una modifica concorrente del listino aspetta.
    */
   async addProposal(owner: OwnerContext, opportunityId: string, input: ProposalCreate): Promise<ProposalResponse> {
     return this.db.transaction(async (tx) => {
       const opportunity = await this.find(tx, owner, opportunityId, true);
       this.assertOpen(opportunity);
+      const currency = input.currency ?? opportunity.currency;
+      const resolved = await this.resolveItems(tx, owner, input.items ?? [], currency);
+      let amount = input.amount;
+      let lineAmounts: string[] = [];
+      if (resolved.length > 0) {
+        let computed: { lines: string[]; total: string };
+        try {
+          computed = computeProposalAmounts(resolved);
+        } catch (error) {
+          if (error instanceof ProposalRuleError) throw new DomainError('DATA_INVALID', error.message, 'items');
+          throw error;
+        }
+        if (amount !== undefined && !sameAmount(amount, computed.total)) {
+          throw new DomainError(
+            'DATA_INVALID',
+            `L'importo indicato (${amount}) non è la somma delle righe (${computed.total}): con le righe l'importo lo calcola il sistema.`,
+            'amount',
+          );
+        }
+        amount = computed.total;
+        lineAmounts = computed.lines;
+      }
+      if (amount === undefined) throw new DomainError('DATA_INVALID', "Senza righe l'importo è obbligatorio.", 'amount');
       const [last] = await tx
         .select({ version: max(proposals.version) })
         .from(proposals)
@@ -244,22 +330,101 @@ export class OpportunitiesService {
           opportunityId: opportunity.id,
           version: (last?.version ?? 0) + 1,
           status: 'draft',
-          amount: input.amount,
-          currency: input.currency ?? opportunity.currency,
+          amount,
+          currency,
           validUntil: input.validUntil ?? null,
           documentRef: input.documentRef ?? null,
+          subject: input.subject ?? null,
+          body: input.body ?? null,
           createdAt: now,
           updatedAt: now,
         })
         .returning();
       if (!row) throw new Error('Inserimento dell\'offerta senza risultato');
+      const items =
+        resolved.length === 0
+          ? []
+          : await tx
+              .insert(proposalItems)
+              .values(
+                resolved.map((item, index) => ({
+                  organizationId: owner.organizationId,
+                  proposalId: row.id,
+                  position: index + 1,
+                  catalogItemId: item.catalogItemId,
+                  code: item.code,
+                  description: item.description,
+                  quantity: item.quantity,
+                  unit: item.unit,
+                  unitAmount: item.unitAmount,
+                  lineAmount: lineAmounts[index] as string,
+                  createdAt: now,
+                })),
+              )
+              .returning();
       if (opportunity.stage === 'open') {
         await tx
           .update(opportunities)
           .set({ stage: 'proposal', updatedAt: now })
           .where(eq(opportunities.id, opportunity.id));
       }
-      return toProposalResponse(row);
+      return toProposalResponse(
+        row,
+        [...items].sort((a, b) => a.position - b.position),
+      );
+    });
+  }
+
+  /** Righe della richiesta ⇒ righe da salvare: le voci del listino lette (bloccate in condivisione) e copiate. */
+  private async resolveItems(
+    tx: Executor,
+    owner: OwnerContext,
+    items: NonNullable<ProposalCreate['items']>,
+    currency: string,
+  ): Promise<ResolvedItem[]> {
+    const ids = [...new Set(items.flatMap((item) => (item.catalogItemId === undefined ? [] : [item.catalogItemId])))];
+    const catalog = new Map<string, typeof serviceCatalogItems.$inferSelect>();
+    if (ids.length > 0) {
+      const rows = await tx
+        .select()
+        .from(serviceCatalogItems)
+        .where(and(eq(serviceCatalogItems.organizationId, owner.organizationId), inArray(serviceCatalogItems.id, ids)))
+        .orderBy(asc(serviceCatalogItems.id))
+        .for('share');
+      for (const row of rows) catalog.set(row.id, row);
+    }
+    return items.map((item, index) => {
+      const field = `items.${index}.catalogItemId`;
+      if (item.catalogItemId === undefined) {
+        return {
+          catalogItemId: null,
+          code: item.code ?? null,
+          description: item.description as string,
+          quantity: item.quantity,
+          unit: item.unit as string,
+          unitAmount: item.unitAmount as string,
+        };
+      }
+      const entry = catalog.get(item.catalogItemId);
+      if (!entry) throw invalidReference(field, `Riga ${index + 1}: la voce del listino indicata non esiste.`);
+      if (!entry.active) {
+        throw new DomainError('DATA_INVALID', `Riga ${index + 1}: la voce ${entry.code} del listino non è attiva.`, field);
+      }
+      if (entry.currency !== currency) {
+        throw new DomainError(
+          'DATA_INVALID',
+          `Riga ${index + 1}: la voce ${entry.code} è in ${entry.currency} e l'offerta in ${currency}.`,
+          field,
+        );
+      }
+      return {
+        catalogItemId: entry.id,
+        code: entry.code,
+        description: entry.description,
+        quantity: item.quantity,
+        unit: entry.unit,
+        unitAmount: entry.unitAmount,
+      };
     });
   }
 
@@ -315,7 +480,8 @@ export class OpportunitiesService {
         .where(eq(proposals.id, proposal.id))
         .returning();
       if (!row) throw notFound(PROPOSAL_NOT_FOUND);
-      return toProposalResponse(row);
+      const items = await itemsByProposal(tx, owner.organizationId, [row.id]);
+      return toProposalResponse(row, items.get(row.id) ?? []);
     });
   }
 }

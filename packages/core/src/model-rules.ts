@@ -93,6 +93,16 @@ export const MODEL_TASKS = {
     dataClass: 'personal',
     needs: { structuredOutput: true },
   },
+  // Bozza d'offerta del CMO (Sprint 3, 19/11/2026): il CMO riceve i dati commerciali di UNA trattativa (titolo, stadio,
+  // valore stimato, ragione sociale del cliente, qualificazione del lead, versioni precedenti) e il listino attivo, e
+  // propone oggetto, testo e voci SOLO per codice del listino e quantità: gli importi li mette il codice dal listino
+  // (regola 1). Nessun dato personale di contatto ⇒ dati riservati dell'azienda, solo `local` o `eu`.
+  'cmo.offer_draft': {
+    agentKey: 'cmo',
+    label: 'Bozza d’offerta per una trattativa',
+    dataClass: 'confidential',
+    needs: { structuredOutput: true },
+  },
   'cmo.drafting': {
     agentKey: 'cmo',
     label: 'Bozze di offerte ed email',

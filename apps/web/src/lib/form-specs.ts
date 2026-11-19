@@ -1,6 +1,7 @@
 // Tutti i moduli che una pagina può indicare per nome al modulo nel browser (components/form.tsx):
 // anagrafiche e CRM, contratti, abbonamenti, F24 e scadenze, governo delle azioni (arresto e policy), fatture,
-// provvigioni, posta (lettura e invio con il consenso), consensi sulle azioni L2, riconciliazione delle azioni incerte, tema dell'interfaccia, modelli per agente.
+// provvigioni, posta (lettura e invio con il consenso), consensi sulle azioni L2, riconciliazione delle azioni incerte, tema dell'interfaccia, modelli per agente,
+// listino dei servizi.
 import { ACCOUNTING_FORM_SPECS } from './accounting-forms';
 import { APPROVAL_FORM_SPECS } from './approval-forms';
 import { COMMISSION_FORM_SPECS } from './commission-forms';
@@ -12,12 +13,13 @@ import { MODEL_FORM_SPECS } from './model-forms';
 import { NOTIFICATION_FORM_SPECS } from './notification-forms';
 import { OUTBOUND_EMAIL_FORM_SPECS } from './outbound-email-forms';
 import { RECONCILIATION_FORM_SPECS } from './reconciliation-forms';
+import { SERVICE_CATALOG_FORM_SPECS } from './service-catalog-forms';
 import { THEME_FORM_SPECS } from './theme-forms';
 
 export const FORM_SPECS = {
   ...CRM_FORM_SPECS, ...ACCOUNTING_FORM_SPECS, ...GOVERNANCE_FORM_SPECS, ...INVOICE_FORM_SPECS,
   ...COMMISSION_FORM_SPECS, ...MAIL_FORM_SPECS, ...APPROVAL_FORM_SPECS, ...RECONCILIATION_FORM_SPECS,
-  ...OUTBOUND_EMAIL_FORM_SPECS, ...NOTIFICATION_FORM_SPECS, ...THEME_FORM_SPECS, ...MODEL_FORM_SPECS,
+  ...OUTBOUND_EMAIL_FORM_SPECS, ...NOTIFICATION_FORM_SPECS, ...THEME_FORM_SPECS, ...MODEL_FORM_SPECS, ...SERVICE_CATALOG_FORM_SPECS,
 } as const;
 
 export type FormSpecName = keyof typeof FORM_SPECS;

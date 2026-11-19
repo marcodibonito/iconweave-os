@@ -9,7 +9,15 @@ import {
 } from '@iconweave/contracts';
 import { type DataRegion, findModelTask, type JsonObject, payloadHash } from '@iconweave/core';
 import { and, desc, eq, inArray, isNull, lt, sql } from 'drizzle-orm';
-import { agentReports, agentReportSchedules, agentReportScheduleTurns, agents, leads, mailLeadCandidates } from './generated/schema.js';
+import {
+  agentReports,
+  agentReportSchedules,
+  agentReportScheduleTurns,
+  agents,
+  leads,
+  mailLeadCandidates,
+  opportunities,
+} from './generated/schema.js';
 import type { Database } from './index.js';
 
 // Rapporti degli agenti (migrazione 0023), condivisi da API (richiesta del proprietario) e worker (presa in carico,
@@ -57,6 +65,11 @@ export type RequestAgentReportInput = {
        * gli altri; deve essere ancora in attesa.
        */
       mailCandidateId?: string | null;
+      /**
+       * Trattativa soggetto del rapporto (migrazione 0029): obbligatoria per `cmo.offer_draft`, vietata per gli altri;
+       * deve essere aperta.
+       */
+      opportunityId?: string | null;
     }
   | {
       origin: 'scheduled';
@@ -93,27 +106,43 @@ const isUniqueViolation = (error: unknown): boolean => {
   return false;
 };
 
-/** Soggetto della richiesta, controllato contro il compito: lead, candidato della posta o nessuno. */
-function requestSubject(input: RequestAgentReportInput, taskKey: string): { leadId: string | null; mailCandidateId: string | null } {
+interface RequestSubject {
+  leadId: string | null;
+  mailCandidateId: string | null;
+  opportunityId: string | null;
+}
+
+/** Soggetto della richiesta, controllato contro il compito: lead, candidato della posta, trattativa o nessuno. */
+function requestSubject(input: RequestAgentReportInput, taskKey: string): RequestSubject {
   const subjectKind = reportSubjectKind(taskKey);
-  const leadId = input.origin === 'scheduled' ? null : (input.leadId ?? null);
-  const mailCandidateId = input.origin === 'scheduled' ? null : (input.mailCandidateId ?? null);
+  const manual = input.origin === 'scheduled' ? null : input;
+  const subject: RequestSubject = {
+    leadId: manual?.leadId ?? null,
+    mailCandidateId: manual?.mailCandidateId ?? null,
+    opportunityId: manual?.opportunityId ?? null,
+  };
   if (subjectKind !== null && input.origin === 'scheduled') {
     throw new AgentReportError('AGENT_REPORT_TASK_NOT_ALLOWED', 'Questo rapporto si chiede a mano, soggetto per soggetto: non si pianifica.');
   }
-  if (subjectKind === 'lead' && leadId === null) {
+  if (subjectKind === 'lead' && subject.leadId === null) {
     throw new AgentReportError('AGENT_REPORT_SUBJECT_REQUIRED', 'Indica il lead da qualificare.');
   }
-  if (subjectKind === 'mail_candidate' && mailCandidateId === null) {
+  if (subjectKind === 'mail_candidate' && subject.mailCandidateId === null) {
     throw new AgentReportError('AGENT_REPORT_SUBJECT_REQUIRED', 'Indica il candidato della posta da smistare.');
   }
-  if (subjectKind !== 'lead' && leadId !== null) {
+  if (subjectKind === 'opportunity' && subject.opportunityId === null) {
+    throw new AgentReportError('AGENT_REPORT_SUBJECT_REQUIRED', 'Indica la trattativa per cui preparare la bozza d’offerta.');
+  }
+  if (subjectKind !== 'lead' && subject.leadId !== null) {
     throw new AgentReportError('AGENT_REPORT_SUBJECT_NOT_ALLOWED', 'Questo rapporto non riguarda un lead.');
   }
-  if (subjectKind !== 'mail_candidate' && mailCandidateId !== null) {
+  if (subjectKind !== 'mail_candidate' && subject.mailCandidateId !== null) {
     throw new AgentReportError('AGENT_REPORT_SUBJECT_NOT_ALLOWED', 'Questo rapporto non riguarda un candidato della posta.');
   }
-  return { leadId, mailCandidateId };
+  if (subjectKind !== 'opportunity' && subject.opportunityId !== null) {
+    throw new AgentReportError('AGENT_REPORT_SUBJECT_NOT_ALLOWED', 'Questo rapporto non riguarda una trattativa.');
+  }
+  return subject;
 }
 
 /**
@@ -124,7 +153,8 @@ function requestSubject(input: RequestAgentReportInput, taskKey: string): { lead
  * pianificazione), uno già in coda o in corso (`AGENT_REPORT_PENDING`; per i compiti con soggetto: per lo stesso
  * soggetto), agente non registrato nell'azienda (`AGENT_REPORT_AGENT_MISSING`), soggetto mancante, di troppo o non
  * trovato nell'azienda (`AGENT_REPORT_SUBJECT_REQUIRED`, `AGENT_REPORT_SUBJECT_NOT_ALLOWED`,
- * `AGENT_REPORT_SUBJECT_NOT_FOUND`), candidato della posta non più in attesa (`AGENT_REPORT_SUBJECT_NOT_PENDING`).
+ * `AGENT_REPORT_SUBJECT_NOT_FOUND`), candidato della posta non più in attesa (`AGENT_REPORT_SUBJECT_NOT_PENDING`),
+ * trattativa chiusa (`AGENT_REPORT_SUBJECT_CLOSED`).
  */
 export async function requestAgentReport(db: Database, send: AgentReportSend, input: RequestAgentReportInput): Promise<AgentReportRow> {
   // Errori di forma prima di aprire la transazione.
@@ -160,8 +190,8 @@ export async function requestAgentReportIn(tx: Transaction, send: AgentReportSen
   const taskKey = checkedTaskKey(input.taskKey);
   const task = findModelTask(taskKey);
   if (!task) throw new AgentReportError('AGENT_REPORT_TASK_NOT_ALLOWED', 'Rapporto non previsto per questo compito.');
-  const { leadId, mailCandidateId } = requestSubject(input, taskKey);
-  const subjectId = leadId ?? mailCandidateId;
+  const { leadId, mailCandidateId, opportunityId } = requestSubject(input, taskKey);
+  const subjectId = leadId ?? mailCandidateId ?? opportunityId;
   await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${agentReportLockKey(organizationId, taskKey, subjectId)}))`);
   await expireStaleReports(tx, { organizationId, taskKey, now });
   if (mailCandidateId !== null) {
@@ -188,6 +218,20 @@ export async function requestAgentReportIn(tx: Transaction, send: AgentReportSen
       .for('share')
       .limit(1);
     if (!lead) throw new AgentReportError('AGENT_REPORT_SUBJECT_NOT_FOUND', 'Lead non trovato.');
+  }
+  if (opportunityId !== null) {
+    // La trattativa dell'azienda, ancora aperta; la riga resta bloccata in condivisione fino alla fine, così non si
+    // chiude sotto la richiesta (la chiusura la blocca in scrittura e aspetta).
+    const [opportunity] = await tx
+      .select({ id: opportunities.id, stage: opportunities.stage })
+      .from(opportunities)
+      .where(and(eq(opportunities.organizationId, organizationId), eq(opportunities.id, opportunityId)))
+      .for('share')
+      .limit(1);
+    if (!opportunity) throw new AgentReportError('AGENT_REPORT_SUBJECT_NOT_FOUND', 'Trattativa non trovata.');
+    if (opportunity.stage !== 'open' && opportunity.stage !== 'proposal') {
+      throw new AgentReportError('AGENT_REPORT_SUBJECT_CLOSED', 'La trattativa è chiusa: niente bozza d’offerta.');
+    }
   }
   let requestedBy: string;
   if (input.origin === 'scheduled') {
@@ -229,6 +273,7 @@ export async function requestAgentReportIn(tx: Transaction, send: AgentReportSen
         eq(agentReports.taskKey, taskKey),
         leadId === null ? isNull(agentReports.leadId) : eq(agentReports.leadId, leadId),
         mailCandidateId === null ? isNull(agentReports.mailCandidateId) : eq(agentReports.mailCandidateId, mailCandidateId),
+        opportunityId === null ? isNull(agentReports.opportunityId) : eq(agentReports.opportunityId, opportunityId),
         inArray(agentReports.status, ['queued', 'running']),
       ),
     )
@@ -255,6 +300,7 @@ export async function requestAgentReportIn(tx: Transaction, send: AgentReportSen
       scheduledFor: scheduled ? scheduled.scheduledFor : null,
       leadId,
       mailCandidateId,
+      opportunityId,
     })
     .returning();
   if (!row) throw new Error('Rapporto non accodato');

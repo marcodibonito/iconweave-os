@@ -1,10 +1,12 @@
 // Scheda «Rapporti» con dati dimostrativi (anteprima dello stile, solo in sviluppo). Nessuna chiamata all'API né a un
 // modello: un briefing del mattino completato e uno che non partirebbe per la regione, un rapporto tecnico completato,
 // uno negato e uno in preparazione, due qualificazioni di un lead del CMO (controlli superati e non), lo smistamento della
-// posta del CMO (lotto, verifica, rapporti e celle accanto ai candidati), con testi dichiarati come dimostrativi.
+// posta del CMO (lotto, verifica, rapporti e celle accanto ai candidati), la bozza d'offerta del CMO (controlli superati e
+// non, listino vuoto) e una versione dell'offerta con righe, con testi dichiarati come dimostrativi.
 import { ReportFacts, ReportModel, ReportOutcome, ReportPreflight, ReportRequestButton, ReportsTable, ReportText } from '../../components/agent-reports';
 import { MailTriageCell } from '../../components/mail-triage';
 import { MailTriageBatchPanel } from '../../components/mail-triage-section';
+import { ProposalContent } from '../../components/proposal-content';
 import { ReportSchedulePanel } from '../../components/report-schedules';
 import { Card } from '../../components/ui';
 import { previewReportRequest, previewReportSchedule } from './actions';
@@ -22,6 +24,11 @@ import {
   DEMO_MAIL_DONE,
   DEMO_MAIL_PREFLIGHT,
   DEMO_MAIL_TRIAGES,
+  DEMO_OFFER_BAD,
+  DEMO_OFFER_DONE,
+  DEMO_OFFER_PREFLIGHT,
+  DEMO_OFFER_PREFLIGHT_EMPTY,
+  DEMO_PROPOSAL,
   DEMO_REPORT_DENIED,
   DEMO_REPORT_DONE,
   DEMO_REPORT_FACTS,
@@ -107,6 +114,25 @@ export function ReportsPreview() {
       </ul>
       <h3 className="model-subtitle">Dati inviati per lo smistamento (demo)</h3>
       <ReportFacts input={DEMO_MAIL_DONE.input ?? {}} inputHash={DEMO_MAIL_DONE.inputHash} taskKey="cmo.mail_triage" />
+      <h3 className="model-subtitle">Bozza d’offerta del CMO: prima di partire (demo: la conferma non accoda nulla)</h3>
+      <ReportPreflight preflight={DEMO_OFFER_PREFLIGHT} />
+      <div className="report-request">
+        <ReportRequestButton preflight={DEMO_OFFER_PREFLIGHT} action={previewReportRequest} />
+      </div>
+      <h3 className="model-subtitle">Listino vuoto nella valuta della trattativa (demo: pulsante spento con il rimando)</h3>
+      <ReportPreflight preflight={DEMO_OFFER_PREFLIGHT_EMPTY} />
+      <h3 className="model-subtitle">Bozza completata, controlli superati (demo: «Crea la versione dalla bozza» porta a una trattativa finta)</h3>
+      {DEMO_OFFER_DONE.output && <ReportText output={DEMO_OFFER_DONE.output} report={DEMO_OFFER_DONE} />}
+      <h3 className="model-subtitle">Bozza con errori gravi: codice inventato, sconto e invio affermato (demo)</h3>
+      {DEMO_OFFER_BAD.output && <ReportText output={DEMO_OFFER_BAD.output} report={DEMO_OFFER_BAD} />}
+      <h3 className="model-subtitle">Dati inviati per la bozza (demo)</h3>
+      <ReportFacts input={DEMO_OFFER_DONE.input ?? {}} inputHash={DEMO_OFFER_DONE.inputHash} taskKey="cmo.offer_draft" />
+      <h3 className="model-subtitle">Versione dell’offerta con righe (demo: il testo resta testo semplice)</h3>
+      <ol className="ui-versions" aria-label="Versione dimostrativa">
+        <li className="ui-version ui-version-latest">
+          <ProposalContent proposal={DEMO_PROPOSAL} />
+        </li>
+      </ol>
     </Card>
   );
 }

@@ -129,6 +129,7 @@ export function toListItem(row: AgentReportRow, agentKey: string, entry: ModelCa
     origin: row.origin === 'scheduled' ? 'scheduled' : 'manual',
     leadId: row.leadId,
     mailCandidateId: row.mailCandidateId,
+    opportunityId: row.opportunityId,
     scheduledFor: row.scheduledFor,
     requestedBy: row.requestedBy,
     requestedAt: iso(row.requestedAt),

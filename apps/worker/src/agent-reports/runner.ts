@@ -35,7 +35,19 @@ import { WORKER_REPORT_TASKS } from './tasks.js';
 // I log portano solo identificativi, stati e codici: mai i dati né il rapporto.
 
 /** Errori della lettura dei dati che dicono «soggetto non più leggibile» (`SUBJECT_MISSING`). */
-const SUBJECT_MISSING_ERRORS = new Set(['ReportSubjectMissing', 'LeadQualificationSubjectMissing', 'MailTriageSubjectMissing']);
+const SUBJECT_MISSING_ERRORS = new Set([
+  'ReportSubjectMissing',
+  'LeadQualificationSubjectMissing',
+  'MailTriageSubjectMissing',
+  'OfferDraftSubjectMissing',
+]);
+/** Soggetto presente ma non più adatto al compito: il rapporto si nega con il codice, senza chiamare il modello. */
+const SUBJECT_DENIED_ERRORS: Readonly<Record<string, string>> = {
+  MailTriageSubjectNotPending: 'SUBJECT_NOT_PENDING',
+  OfferDraftSubjectClosed: 'SUBJECT_CLOSED',
+  OfferDraftCatalogEmpty: 'CATALOG_EMPTY',
+  OfferDraftCatalogTooLarge: 'CATALOG_TOO_LARGE',
+};
 
 export interface AgentReportRunnerOptions {
   db: Database;
@@ -85,7 +97,13 @@ export class AgentReportRunner {
     let facts: Record<string, unknown>;
     try {
       facts = spec.checkFacts(
-        await spec.readFacts(this.db, { organizationId, now: this.clock.now(), leadId: report.leadId, mailCandidateId: report.mailCandidateId }),
+        await spec.readFacts(this.db, {
+          organizationId,
+          now: this.clock.now(),
+          leadId: report.leadId,
+          mailCandidateId: report.mailCandidateId,
+          opportunityId: report.opportunityId,
+        }),
       );
     } catch (error) {
       // Un dato fuori forma: nulla parte verso il modello. Il database spento invece si rilancia (il lease non c'è
@@ -93,8 +111,10 @@ export class AgentReportRunner {
       if (error instanceof Error && error.name === 'ZodError') return this.failQueued(report, 'INPUT_INVALID');
       // Soggetto (il lead, il candidato) assente o non più leggibile in questa azienda: nulla parte.
       if (error instanceof Error && SUBJECT_MISSING_ERRORS.has(error.name)) return this.failQueued(report, 'SUBJECT_MISSING');
-      // Candidato della posta già deciso dal proprietario: lo smistamento si nega, senza chiamare il modello.
-      if (error instanceof Error && error.name === 'MailTriageSubjectNotPending') return this.failQueued(report, 'SUBJECT_NOT_PENDING', 'denied');
+      // Candidato della posta già deciso dal proprietario, trattativa chiusa, listino vuoto o troppo lungo: si nega, senza
+      // chiamare il modello.
+      const deniedCode = error instanceof Error ? SUBJECT_DENIED_ERRORS[error.name] : undefined;
+      if (deniedCode !== undefined) return this.failQueued(report, deniedCode, 'denied');
       throw error;
     }
     // Richiesta più grande di quella su cui la verifica preliminare stima il costo massimo: non parte.

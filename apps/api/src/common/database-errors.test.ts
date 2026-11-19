@@ -58,6 +58,16 @@ describe('traduzione degli errori del database', () => {
     expect(translateDatabaseError(raised('23514', 'altro_ck'))).toMatchObject({ code: 'DATA_INVALID' });
   });
 
+  it('listino (0029): voce usata ⇒ 409 SERVICE_ITEM_IN_USE; codice doppio ⇒ 409 sul codice', () => {
+    const raised = (code: string, message: string) =>
+      new Error('query fallita', { cause: Object.assign(new Error(message), { code }) });
+    expect(translateDatabaseError(raised('23001', 'service_catalog_items_guard: la voce è già usata…'))).toMatchObject({
+      code: 'SERVICE_ITEM_IN_USE',
+      status: 409,
+    });
+    expect(translateDatabaseError(wrapped('23505', 'service_catalog_items_code_uq'))).toMatchObject({ code: 'DUPLICATE', field: 'code' });
+  });
+
   it('gli altri errori non si traducono', () => {
     expect(translateDatabaseError(wrapped('40001'))).toBeNull();
     expect(translateDatabaseError(new Error('rete'))).toBeNull();

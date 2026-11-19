@@ -14,9 +14,17 @@ import type {
   MailTriageBatchPreflightResponse,
   MailTriageBatchResponse,
   MailTriageReportOutput,
+  OfferDraftReportOutput,
   SystemReportOutput,
 } from '@iconweave/contracts';
-import { AGENT_REPORT_QUEUE, BRIEFING_DATA_GROUPS, checkLeadQualification, checkMailTriage, SYSTEM_REPORT_DATA_GROUPS } from '@iconweave/contracts';
+import {
+  AGENT_REPORT_QUEUE,
+  BRIEFING_DATA_GROUPS,
+  checkLeadQualification,
+  checkMailTriage,
+  checkOfferDraft,
+  SYSTEM_REPORT_DATA_GROUPS,
+} from '@iconweave/contracts';
 import { type JsonObject, payloadHash } from '@iconweave/core';
 import {
   and,
@@ -28,6 +36,7 @@ import {
   readBriefingFacts,
   readLeadQualificationFacts,
   readMailTriageFacts,
+  readOfferDraftFacts,
   readSystemReportFacts,
   recordDeniedModelCall,
   recordStartedModelCall,
@@ -971,3 +980,146 @@ async function cmoAssignment(): Promise<string> {
     .where(and(eq(schema.modelAssignments.organizationId, h.organizationA), eq(schema.modelAssignments.agentId, await agentId('cmo'))));
   return row?.id as string;
 }
+
+describe('bozza d’offerta del CMO', () => {
+  const OFFER_TASK = 'cmo.offer_draft';
+  let opportunityA = '';
+  let opportunityOther = '';
+  let opportunityChf = '';
+  let opportunityB = '';
+  let draftId = '';
+  const preflightOffer = (opportunityId: string, session?: string) =>
+    api<Reply<AgentReportPreflightResponse>>(`/agent-reports/preflight?taskKey=${OFFER_TASK}&opportunityId=${opportunityId}`, session ? { session } : {});
+  const newOpportunity = async (organizationId: string, fields: Partial<typeof schema.opportunities.$inferInsert> = {}) => {
+    const [client] = await h.db
+      .insert(schema.clients)
+      .values({ organizationId, kind: 'company', name: 'Zefiro Logistica Srl', email: 'acquisti@zefiro-logistica.it' })
+      .returning({ id: schema.clients.id });
+    const [row] = await h.db
+      .insert(schema.opportunities)
+      .values({ organizationId, clientId: client?.id as string, title: 'Gestionale consegne', stage: 'open', ...fields })
+      .returning({ id: schema.opportunities.id });
+    return row?.id as string;
+  };
+  const draft: OfferDraftReportOutput = {
+    subject: 'Proposta per il gestionale delle consegne',
+    body: 'Buongiorno,\n\nle proponiamo lo sviluppo del gestionale.\n\nIl team commerciale',
+    items: [{ code: 'SVIL-GEST', quantity: 1, note: null }],
+    openQuestions: [],
+    assumptions: [],
+  };
+
+  beforeAll(async () => {
+    opportunityA = await newOpportunity(h.organizationA);
+    opportunityOther = await newOpportunity(h.organizationA, { title: 'Sito vetrina' });
+    opportunityChf = await newOpportunity(h.organizationA, { title: 'In franchi', currency: 'CHF' });
+    opportunityB = await newOpportunity(h.organizationB);
+  });
+
+  it('trattativa obbligatoria per la bozza e vietata altrove (422 su opportunityId); altra azienda ⇒ 404 o 422', async () => {
+    expect((await api<ErrorResponse>(`/agent-reports/preflight?taskKey=${OFFER_TASK}`)).body).toMatchObject({
+      code: 'AGENT_REPORT_SUBJECT_REQUIRED',
+      field: 'opportunityId',
+    });
+    expect((await api<ErrorResponse>(`/agent-reports/preflight?taskKey=${TASK}&opportunityId=${opportunityA}`)).body).toMatchObject({
+      code: 'AGENT_REPORT_SUBJECT_NOT_ALLOWED',
+      field: 'opportunityId',
+    });
+    expect((await preflightOffer(opportunityB)).status).toBe(404);
+    expect((await preflightOffer(missingId())).status).toBe(404);
+    expect((await api(`/agent-reports/preflight?taskKey=${OFFER_TASK}&opportunityId=123`)).status).toBe(400);
+    expect((await ask({ taskKey: OFFER_TASK })).body).toMatchObject({ code: 'AGENT_REPORT_SUBJECT_REQUIRED', field: 'opportunityId' });
+    expect((await ask({ taskKey: 'cmo.lead_qualification', opportunityId: opportunityA })).body).toMatchObject({
+      code: 'AGENT_REPORT_SUBJECT_NOT_ALLOWED',
+      field: 'opportunityId',
+    });
+    const other = await ask({ taskKey: OFFER_TASK, opportunityId: opportunityB });
+    expect(other.status).toBe(422);
+    expect(other.body).toMatchObject({ code: 'AGENT_REPORT_SUBJECT_NOT_FOUND', field: 'opportunityId' });
+    expect(await h.db.select().from(schema.agentReports).where(eq(schema.agentReports.taskKey, OFFER_TASK))).toEqual([]);
+  });
+
+  it('verifica preventiva: listino vuoto ⇒ CATALOG_EMPTY; con il listino i dati campo per campo, mai l’email del cliente', async () => {
+    const empty = await preflightOffer(opportunityA);
+    expect(empty.body).toMatchObject({ dataClass: 'confidential', allowedRegions: ['local', 'eu'], subject: { kind: 'opportunity', id: opportunityA }, facts: null });
+    expect(empty.body.blockers).toContain('CATALOG_EMPTY');
+    expect(empty.body.canStart).toBe(false);
+    expect(
+      (await api('/service-catalog', { body: { code: 'SVIL-GEST', description: 'Sviluppo del gestionale', unitAmount: '9000', unit: 'forfait' } })).status,
+    ).toBe(201);
+    const ready = await preflightOffer(opportunityA);
+    expect(ready.body).toMatchObject({ canStart: true, blockers: [], pending: null });
+    expect(ready.body.facts).toMatchObject({
+      opportunity: { title: 'Gestionale consegne', stage: 'open', currency: 'EUR' },
+      counterparty: { clientKind: 'company', companyName: 'Zefiro Logistica Srl' },
+      catalog: { currency: 'EUR', items: [{ code: 'SVIL-GEST', unitAmount: '9000.00' }] },
+    });
+    expect(JSON.stringify(ready.body.facts)).not.toContain('acquisti@');
+    // listino solo in euro: la trattativa in franchi non parte
+    expect((await preflightOffer(opportunityChf)).body.blockers).toContain('CATALOG_EMPTY');
+    expect((await ask({ taskKey: OFFER_TASK, opportunityId: opportunityChf })).status).toBe(202);
+  });
+
+  it('richiesta: 202, una sola in corso per la stessa trattativa (409 con il rapporto); un’altra sì; chiusa ⇒ 422 SUBJECT_CLOSED', async () => {
+    const reply = await ask({ taskKey: OFFER_TASK, opportunityId: opportunityA });
+    expect(reply.status).toBe(202);
+    expect(reply.body).toMatchObject({ taskKey: OFFER_TASK, agentKey: 'cmo', status: 'queued', opportunityId: opportunityA, leadId: null, checks: null });
+    draftId = reply.body.id;
+    const again = await ask({ taskKey: OFFER_TASK, opportunityId: opportunityA });
+    expect(again).toMatchObject({ status: 409, body: { code: 'AGENT_REPORT_PENDING', reportId: draftId } });
+    expect((await preflightOffer(opportunityA)).body).toMatchObject({ blockers: ['REPORT_PENDING'], pending: { id: draftId } });
+    expect((await ask({ taskKey: OFFER_TASK, opportunityId: opportunityOther })).status).toBe(202);
+    const closed = await newOpportunity(h.organizationA, { title: 'Persa', stage: 'lost', lostReason: 'Prezzo' });
+    expect((await preflightOffer(closed)).body.blockers).toContain('SUBJECT_CLOSED');
+    const denied = await ask({ taskKey: OFFER_TASK, opportunityId: closed });
+    expect(denied).toMatchObject({ status: 422, body: { code: 'AGENT_REPORT_SUBJECT_CLOSED', field: 'opportunityId' } });
+  });
+
+  it('completata: controlli nella scheda, elenco filtrato per trattativa', async () => {
+    const facts = (await readOfferDraftFacts(h.db, { organizationId: h.organizationA, opportunityId: opportunityA, now: new Date(NOW) })) as unknown as JsonObject;
+    expect(await claimAgentReport(h.db, { organizationId: h.organizationA, reportId: draftId, input: facts, now: new Date(NOW) })).not.toBeNull();
+    const callId = await recordStartedModelCall(h.db, {
+      reservation: { budgetVersionId: budgetA, reservedEur: '0.0500' },
+      organizationId: h.organizationA,
+      agentKey: 'cmo',
+      taskKey: OFFER_TASK,
+      target: {
+        agentId: await agentId('cmo'),
+        dataClass: 'confidential',
+        assignmentId: await cmoAssignment(),
+        entryId: entryA,
+        route: 'anthropic_bedrock',
+        modelId: 'eu.anthropic.fable-5-2',
+        region: 'eu',
+        overrideId: null,
+        attempt: 1,
+      },
+      now: new Date(NOW),
+    });
+    const checks = checkOfferDraft(draft, facts);
+    await finishAgentReport(h.db, {
+      organizationId: h.organizationA,
+      reportId: draftId,
+      now: new Date(Date.parse(NOW) + 20_000),
+      outcome: {
+        status: 'completed',
+        output: draft,
+        modelCallIds: [callId],
+        modelEntryId: entryA,
+        region: 'eu',
+        forced: false,
+        estimatedCost: '0.0200',
+        currency: 'USD',
+        outputChecks: checks as unknown as JsonObject,
+      },
+    });
+    const detail = await api<AgentReportResponse>(`/agent-reports/${draftId}`);
+    expect(detail.body).toMatchObject({ status: 'completed', opportunityId: opportunityA, reportStatus: null, output: draft, checks: { passed: true } });
+    const list = await api<ListResponse<AgentReportListItem>>(`/agent-reports?opportunityId=${opportunityA}`);
+    expect(list.body.items.map((r) => [r.id, r.opportunityId])).toEqual([[draftId, opportunityA]]);
+    expect((await api<ListResponse<AgentReportListItem>>(`/agent-reports?opportunityId=${opportunityB}`)).body.total).toBe(0);
+    // Il CMO non cambia la trattativa e non crea versioni.
+    const [row] = await h.db.select({ stage: schema.opportunities.stage }).from(schema.opportunities).where(eq(schema.opportunities.id, opportunityA));
+    expect(row?.stage).toBe('open');
+  });
+});
