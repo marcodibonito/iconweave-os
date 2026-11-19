@@ -66,7 +66,7 @@ export type RequestAgentReportInput = {
        */
       mailCandidateId?: string | null;
       /**
-       * Trattativa soggetto del rapporto (migrazione 0029): obbligatoria per `cmo.offer_draft`, vietata per gli altri;
+       * Trattativa soggetto del rapporto (migrazioni 0029 e 0031): obbligatoria per `cmo.offer_draft` e `cto.offer_estimate`, vietata per gli altri;
        * deve essere aperta.
        */
       opportunityId?: string | null;
@@ -131,7 +131,7 @@ function requestSubject(input: RequestAgentReportInput, taskKey: string): Reques
     throw new AgentReportError('AGENT_REPORT_SUBJECT_REQUIRED', 'Indica il candidato della posta da smistare.');
   }
   if (subjectKind === 'opportunity' && subject.opportunityId === null) {
-    throw new AgentReportError('AGENT_REPORT_SUBJECT_REQUIRED', 'Indica la trattativa per cui preparare la bozza d’offerta.');
+    throw new AgentReportError('AGENT_REPORT_SUBJECT_REQUIRED', 'Indica la trattativa del rapporto.');
   }
   if (subjectKind !== 'lead' && subject.leadId !== null) {
     throw new AgentReportError('AGENT_REPORT_SUBJECT_NOT_ALLOWED', 'Questo rapporto non riguarda un lead.');
@@ -230,7 +230,7 @@ export async function requestAgentReportIn(tx: Transaction, send: AgentReportSen
       .limit(1);
     if (!opportunity) throw new AgentReportError('AGENT_REPORT_SUBJECT_NOT_FOUND', 'Trattativa non trovata.');
     if (opportunity.stage !== 'open' && opportunity.stage !== 'proposal') {
-      throw new AgentReportError('AGENT_REPORT_SUBJECT_CLOSED', 'La trattativa è chiusa: niente bozza d’offerta.');
+      throw new AgentReportError('AGENT_REPORT_SUBJECT_CLOSED', 'La trattativa è chiusa: niente bozza d’offerta né stima.');
     }
   }
   let requestedBy: string;

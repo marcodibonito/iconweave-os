@@ -65,5 +65,6 @@ Il prompt ottimizzato si scrive **prima** di eseguire l'operazione, non dopo. La
 | 35 | Lo smistamento della posta | [it](it/puntata-35-lo-smistamento-della-posta.md) | [en](en/episode-35-mail-triage.md) | Scritta |
 | 36 | La bozza d'offerta | [it](it/puntata-36-la-bozza-d-offerta.md) | [en](en/episode-36-the-offer-draft.md) | Scritta |
 | 37 | L'offerta parte | [it](it/puntata-37-l-offerta-parte.md) | [en](en/episode-37-the-offer-goes-out.md) | Scritta |
+| 38 | Stima e margine | [it](it/puntata-38-stima-e-margine.md) | [en](en/episode-38-estimate-and-margin.md) | Scritta |
 
 L'elenco delle puntate successive segue l'ordine dei passi di sviluppo e si aggiorna man mano.

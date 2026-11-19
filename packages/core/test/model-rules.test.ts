@@ -127,6 +127,7 @@ describe('compiti', () => {
       ['cmo.drafting', 'cmo', 'personal', false],
       ['cto.coding', 'cto', 'internal', false],
       ['cto.system_report', 'cto', 'internal', true],
+      ['cto.offer_estimate', 'cto', 'confidential', true],
       ['rnd.research', 'rnd', 'public', false],
     ]);
   });
@@ -141,7 +142,7 @@ describe('compiti', () => {
 
   it('compiti per agente, in ordine; notifier non ne ha', () => {
     expect(tasksOfAgent('cmo').map((t) => t.key)).toEqual(['cmo.drafting', 'cmo.lead_qualification', 'cmo.mail_triage', 'cmo.offer_draft']);
-    expect(tasksOfAgent('cto').map((t) => t.key)).toEqual(['cto.coding', 'cto.system_report']);
+    expect(tasksOfAgent('cto').map((t) => t.key)).toEqual(['cto.coding', 'cto.offer_estimate', 'cto.system_report']);
     expect(tasksOfAgent('notifier')).toEqual([]);
     expect(tasksOfAgent('sconosciuto')).toEqual([]);
     expect(MODEL_AGENT_KEYS).toEqual(['ceo', 'cfo', 'cmo', 'cto', 'rnd']);
@@ -499,7 +500,11 @@ describe('controllo di un’assegnazione proposta', () => {
 
   it('dati pubblici o interni ⇒ nessuna violazione; voce senza regione ⇒ violazione con regione nulla', () => {
     expect(assignmentViolations('rnd', apiEntry, null)).toEqual([]);
-    expect(assignmentViolations('cto', apiEntry, euEntry)).toEqual([]);
+    expect(assignmentViolations('cto', euEntry, euEntry)).toEqual([]);
+    // la stima su una trattativa (dati riservati) non va negli Stati Uniti: solo quel compito del CTO è in violazione
+    expect(assignmentViolations('cto', apiEntry, euEntry)).toEqual([
+      { taskKey: 'cto.offer_estimate', dataClass: 'confidential', entryId: 'voce-api', role: 'primary', region: 'us' },
+    ]);
     expect(assignmentViolations('rnd', { ...apiEntry, route: 'openai' }, null)).toEqual([
       { taskKey: 'rnd.research', dataClass: 'public', entryId: 'voce-api', role: 'primary', region: null },
     ]);

@@ -4,7 +4,7 @@
 // dei modelli (costo massimo, prenotazione, mese e giorno a Roma, soglie) e della pianificazione dei rapporti degli
 // agenti (turno dovuto, prossima esecuzione, stima della spesa del mese) e del confronto tra modelli (voce scelta, ordine
 // cieco, tetto del confronto) e della qualificazione dei lead (dominio, casella generica, ragione sociale normalizzata) e del contenuto delle offerte
-// (importo di riga e totale in centesimi esatti). Nessuna dipendenza da framework, database, rete o LLM.
+// (importo di riga e totale in centesimi esatti) e del margine di un'offerta (giornate stimate per costo giornaliero). Nessuna dipendenza da framework, database, rete o LLM.
 export * from './budget-rules.js';
 export * from './calendar-rules.js';
 export * from './canonical.js';
@@ -15,6 +15,7 @@ export * from './finance-rules.js';
 export * from './lead-rules.js';
 export * from './levels.js';
 export * from './mail-rules.js';
+export * from './margin-rules.js';
 export * from './model-rules.js';
 export * from './notification-rules.js';
 export * from './operations.js';

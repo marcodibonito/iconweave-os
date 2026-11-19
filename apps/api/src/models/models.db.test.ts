@@ -155,7 +155,7 @@ describe('compiti e strade', () => {
   it('i sei compiti con agente, classe, regioni ammesse e bisogni', async () => {
     const reply = await api<ListResponse<ModelTaskResponse>>('/models/tasks');
     expect(reply.status).toBe(200);
-    expect(reply.body.items.map((t) => t.key)).toEqual(['ceo.briefing', 'cfo.commentary', 'cmo.drafting', 'cmo.lead_qualification', 'cmo.mail_triage', 'cmo.offer_draft', 'cto.coding', 'cto.system_report', 'rnd.research']);
+    expect(reply.body.items.map((t) => t.key)).toEqual(['ceo.briefing', 'cfo.commentary', 'cmo.drafting', 'cmo.lead_qualification', 'cmo.mail_triage', 'cmo.offer_draft', 'cto.coding', 'cto.offer_estimate', 'cto.system_report', 'rnd.research']);
     expect(reply.body.items.find((t) => t.key === 'cmo.mail_triage')).toEqual({
       key: 'cmo.mail_triage',
       agentKey: 'cmo',
@@ -512,11 +512,13 @@ describe('assegnazioni', () => {
   });
 
   it('due PUT concorrenti con la stessa versione: uno solo vince', async () => {
-    const body = { primaryEntryId: ids.us, fallbackEntryId: null, effort: 'low', expectedVersion: 0 };
+    // Voce europea: dalla stima delle trattative (`cto.offer_estimate`, dati riservati) il CTO non va più su una voce US
+    // senza forzatura.
+    const body = { primaryEntryId: ids.eu, fallbackEntryId: null, effort: 'low', expectedVersion: 0 };
     const replies = await Promise.all([put('cto', body), put('cto', { ...body, effort: 'high' })]);
     expect(replies.map((r) => r.status).sort()).toEqual([200, 409]);
     expect(replies.find((r) => r.status === 409)?.body.code).toBe('MODEL_ASSIGNMENT_VERSION_CONFLICT');
-    const cto = (await versionsOf(h.organizationA)).filter((r) => r.version === 1 && r.primaryEntryId === ids.us && r.fallbackEntryId === null);
+    const cto = (await versionsOf(h.organizationA)).filter((r) => r.version === 1 && r.primaryEntryId === ids.eu && r.fallbackEntryId === null);
     expect(cto.length).toBeGreaterThanOrEqual(1);
     expect((await agentOf('cto')).version).toBe(1);
   });
@@ -661,10 +663,10 @@ describe('arresto di emergenza e voce disattivata', () => {
 
   it('disattivare una voce usata è ammesso e la risposta dice per chi; poi le chiamate sono negate MODEL_INACTIVE', async () => {
     const entry = (await api<ModelCatalogEntryResponse>(`/models/catalog/${ids.eu}`)).body;
-    expect(entry.usedBy.map((u) => u.agentKey)).toEqual(['ceo', 'cfo', 'cmo']);
+    expect(entry.usedBy.map((u) => u.agentKey)).toEqual(['ceo', 'cfo', 'cmo', 'cto']);
     const reply = await api<ModelCatalogUpdateResponse>(`/models/catalog/${ids.eu}`, { method: 'PATCH', body: { expectedVersion: entry.version, active: false } });
     expect(reply.status).toBe(200);
-    expect(reply.body).toMatchObject({ active: false, deactivatedInUseBy: ['ceo', 'cfo', 'cmo'] });
+    expect(reply.body).toMatchObject({ active: false, deactivatedInUseBy: ['ceo', 'cfo', 'cmo', 'cto'] });
     const cfo = await agentOf('cfo');
     expect(cfo.tasks[0]?.candidates[0]).toMatchObject({ status: 'denied', denyCode: 'MODEL_INACTIVE' });
     expect(cfo.tasks[0]?.decision).toEqual({ allowed: false, denyCode: 'MODEL_INACTIVE' });
@@ -945,7 +947,7 @@ describe('ChatGPT con l’abbonamento (azienda B)', () => {
     expect(rows.map((row) => [row.key, row.routeConfig, row.label])).toEqual([['chatgpt-plan', {}, 'GPT-5.1 (piano ChatGPT)']]);
   });
 
-  it('assegnata a cmo (dati personali) ⇒ violazione; assegnata a cto (cto.coding e cto.system_report, dati interni) ⇒ ammessa', async () => {
+  it('assegnata a cmo (dati personali) ⇒ violazione; assegnata a rnd (ricerca, dati pubblici) ⇒ ammessa; a cto solo la stima delle trattative (riservata) la blocca', async () => {
     const before = (await versionsOf(h.organizationB)).length;
     const denied = await put('cmo', { primaryEntryId: entryId, fallbackEntryId: null, effort: 'medium', expectedVersion: 1 }, h.sessionB);
     expect(denied.status).toBe(409);
@@ -958,13 +960,19 @@ describe('ChatGPT con l’abbonamento (azienda B)', () => {
     ]);
     expect(await versionsOf(h.organizationB)).toHaveLength(before);
 
-    const allowed = await put('cto', { primaryEntryId: entryId, fallbackEntryId: null, effort: 'high', expectedVersion: 0 }, h.sessionB);
+    const cto = await put('cto', { primaryEntryId: entryId, fallbackEntryId: null, effort: 'high', expectedVersion: 0 }, h.sessionB);
+    expect(cto.status).toBe(409);
+    expect(cto.body.violations?.map((v) => [v.taskKey, v.dataClass, v.region, v.role])).toEqual([
+      ['cto.offer_estimate', 'confidential', 'us', 'primary'],
+    ]);
+    expect(await versionsOf(h.organizationB)).toHaveLength(before);
+
+    const allowed = await put('rnd', { primaryEntryId: entryId, fallbackEntryId: null, effort: 'high', expectedVersion: 0 }, h.sessionB);
     expect(allowed.status).toBe(200);
     expect(allowed.body.createdOverrides).toEqual([]);
     expect(allowed.body.assignment.current?.primary).toMatchObject({ id: entryId, route: 'openai_chatgpt', endpoint: null, region: 'us' });
     expect(allowed.body.assignment.tasks.map((t) => [t.taskKey, t.candidates[0]?.status, t.decision.allowed])).toEqual([
-      ['cto.coding', 'allowed', true],
-      ['cto.system_report', 'allowed', true],
+      ['rnd.research', 'allowed', true],
     ]);
   });
 

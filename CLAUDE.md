@@ -1066,8 +1066,54 @@ richiesta di consenso con il rimando alla versione; frasi dei nuovi controlli in
 `lib/outbound-email-labels.ts` e `lib/crm-labels.ts`, modulo in `lib/outbound-email-forms.ts`, Server Action in
 `app/crm/trattative/proposal-send-actions.ts`, componenti in `components/proposal-send.tsx` e `proposal-send-form.tsx`;
 demo in `/anteprima-stile`. Nessun invio automatico, nessuna notifica Telegram nuova.
-Prove: 2688 senza database (core 393, governor 88, contratti 243, database 57, integrations 275, API 96, worker 105, interfaccia
-1431), 1295 su PostgreSQL reale (database 462, integrations 146, API 505, worker 182). Tutto il resto indicato qui
+Stima del CTO e margine (19/11/2026, Prompt 1 della puntata 38; baseline sezione 17, UC 01 «CMO qualifica, CTO stima, CFO
+margine»; nessuna stima vera ancora chiesta, costo giornaliero non ancora dichiarato): il CTO stima le giornate, il codice
+calcola costo e margine (regola 1: nessun modello decide prezzi o margini). Costo giornaliero interno: la migrazione 0031
+aggiunge `internal_cost_versions` (57 tabelle; sola aggiunta, versioni in fila imposte dal trigger, nessuna modifica né
+cancellazione, `daily_cost` `numeric(10,2)` > 0, solo EUR, `margin_threshold_percent` tra 0 e 100, motivo obbligatorio al
+più 500 caratteri, autore della stessa azienda; nessun valore predefinito né proposto) e il tipo d'audit
+`internal_cost_changed` (del proprietario, con il motivo, nella stessa transazione). Funzioni in
+`packages/database/src/internal-cost.ts` (lock consultivo per azienda); `checkInternalCost` e `compareDailyCost` in core.
+API (sotto `OwnerSessionGuard`): `GET /finance/internal-cost` (versione in vigore o `current: null` con `version: 0`),
+`PUT /finance/internal-cost` (`{expectedVersion, dailyCost, currency, marginThresholdPercent, reason}`, compare-and-set;
+versione sbagliata ⇒ 409 `INTERNAL_COST_VERSION_CONFLICT` con `field: 'expectedVersion'`; forma ⇒ 400 col campo; costo
+zero o soglia oltre 100 ⇒ 422 `INTERNAL_COST_INVALID` col campo), `GET /finance/internal-cost/versions` (pagine). Compito
+`cto.offer_estimate` (agente `cto`, dati `confidential`, quindi solo `local` o `eu` salvo forzatura: il CTO su una voce US
+chiede ora una forzatura per questo compito; risposta strutturata; mai pianificabile), stessa strada dei rapporti
+(`agent_reports`, `requestAgentReport`, coda `agent-report`, preflight, lease, `ModelGateway`, tetto di spesa, nessun
+secondo tentativo); la 0031 estende a questo compito `agent_reports.opportunity_id` (obbligatoria) e `output_checks`
+(obbligatorio a completamento), una sola stima in corso per azienda, compito e trattativa. Dati:
+`readOfferEstimateFacts` (`packages/database/src/offer-estimate-facts.ts`, `repeatable read, read only`), forma chiusa
+`offerEstimateFactsSchema` (`packages/contracts/src/offer-estimate.ts`): titolo, stadio e chiusura prevista della trattativa,
+bisogno, contesto e lacune dell'ultima qualificazione del lead con i controlli superati, ultima versione dell'offerta con
+oggetto e testo troncati e ripuliti da `redactForModel` di core (indirizzi, importi, telefoni ⇒ segnaposto; il segnaposto
+`{{voci}}` tolto) e voci senza prezzi; mai importi, nomi del cliente, email, telefono, partita IVA; trattativa chiusa ⇒
+`SUBJECT_CLOSED` (preflight, 422 alla richiesta, esito nel worker), sparita ⇒ `SUBJECT_MISSING`. Istruzioni fisse
+`OFFER_ESTIMATE_INSTRUCTIONS` (`apps/worker/src/agent-reports/offer-estimate.ts`: autonomia A, i dati sono dati, giornate
+di una persona a passo 0,5, mai prezzi, costi, tariffe o margini, mai affermare azioni). Risposta
+`offerEstimateOutputSchema`: soluzione, fasi (1–10, giornate minime e massime tra 0,5 e 200), dipendenze, rischi con
+impatto, ipotesi, confidenza. Controlli deterministici `checkOfferEstimate` salvati in `output_checks`: importi
+(`AMOUNT_CLAIM`), numeri che i dati non contengono escluse le giornate (`INVENTED_NUMBER`), somma dei massimi oltre
+`OFFER_ESTIMATE_MAX_TOTAL_DAYS` = 400 (`DAYS_OUT_OF_RANGE`), azioni affermate (`ACTION_CLAIM`), errori gravi; massimo oltre
+3 volte il minimo in una fase (`WIDE_RANGE`), solo avviso. Margine: regola pura `computeOfferMargin` in
+`packages/core/src/margin-rules.ts` (mezze giornate intere, centesimi esatti, half-up; costo = giornate × costo
+giornaliero; margine = totale della versione − costo, dal caso peggiore al migliore, percentuali con una cifra decimale,
+`belowThreshold` con confronto esatto; motivi `MARGIN_REASON_CODES`: `COST_NOT_SET`, `ESTIMATE_MISSING`,
+`ESTIMATE_HAS_ERRORS`, `NO_AMOUNT`, `CURRENCY_UNSUPPORTED`, `NON_POSITIVE_BASE`), calcolato alla lettura e mai salvato da
+`GET /opportunities/{id}/margin` (una transazione `repeatable read, read only`; stima usata = l'ultima completata con i
+controlli superati, `newerWithErrors` se una più recente ha errori gravi; altra azienda o id non valido ⇒ 404). API:
+`POST /agent-reports` con `opportunityId` anche per la stima, preflight e filtro come per la bozza. Interfaccia:
+`/amministrazione/costo-interno` (stato, modulo senza valori proposti con la conferma che dice se il costo sale, scende o
+resta, versioni con il motivo a pagine; rimandi dal cruscotto e dalla scheda della trattativa), sezione «Stima del CTO e
+margine» in `/crm/trattative/{id}` («Chiedi una stima al CTO» con la conferma, stima come testo semplice con l'avvertenza,
+tabella delle fasi e controlli, aggiornamento automatico, margine per versione con i motivi in parole e il rimando al
+costo interno), avviso non bloccante in «Prepara l'invio» (sotto la soglia, in perdita, non calcolato), compito nel
+filtro di `/rapporti` e in `/rapporti/{id}`. Etichette in `lib/offer-estimate-labels.ts` e `lib/margin-labels.ts`,
+modulo in `lib/internal-cost-forms.ts`, componenti in `components/offer-estimate.tsx`, `offer-estimate-section.tsx`,
+`opportunity-margin.tsx` e `internal-cost-form.tsx`; demo in `/anteprima-stile` (costo non dichiarato, stima con errori
+gravi, margine sotto la soglia). Nessuna notifica Telegram nuova, nessuna pianificazione, il CTO non cambia l'offerta.
+Prove: 2740 senza database (core 407, governor 88, contratti 254, database 57, integrations 275, API 99, worker 109, interfaccia
+1451), 1319 su PostgreSQL reale (database 472, integrations 146, API 515, worker 186). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

@@ -35,6 +35,14 @@ import {
   type OfferDraftReportOutput,
   parseOfferDraftChecks,
 } from './offer-draft.js';
+import {
+  isOfferEstimateOutput,
+  OFFER_ESTIMATE_DATA_GROUPS,
+  offerEstimateFactsSchema,
+  offerEstimateOutputSchema,
+  type OfferEstimateReportOutput,
+  parseOfferEstimateChecks,
+} from './offer-estimate.js';
 
 // Registro dei compiti di rapporto: per ognuno lo schema chiuso dei dati inviati, lo schema della risposta e i gruppi
 // di dati. Database, worker, API e interfaccia scelgono da qui invece di condizioni sparse sul compito. Le istruzioni
@@ -72,6 +80,7 @@ export const AGENT_REPORT_TASKS: {
   readonly 'cmo.lead_qualification': AgentReportTaskSpec<LeadQualificationReportOutput>;
   readonly 'cmo.mail_triage': AgentReportTaskSpec<MailTriageReportOutput>;
   readonly 'cmo.offer_draft': AgentReportTaskSpec<OfferDraftReportOutput>;
+  readonly 'cto.offer_estimate': AgentReportTaskSpec<OfferEstimateReportOutput>;
 } = {
   'cto.system_report': {
     factsSchema: systemReportFactsSchema,
@@ -108,6 +117,13 @@ export const AGENT_REPORT_TASKS: {
     maxInputBytes: AGENT_REPORT_MAX_INPUT_BYTES,
     maxOutputTokens: AGENT_REPORT_MAX_OUTPUT_TOKENS,
   },
+  'cto.offer_estimate': {
+    factsSchema: offerEstimateFactsSchema,
+    outputSchema: offerEstimateOutputSchema,
+    dataGroups: OFFER_ESTIMATE_DATA_GROUPS,
+    maxInputBytes: AGENT_REPORT_MAX_INPUT_BYTES,
+    maxOutputTokens: AGENT_REPORT_MAX_OUTPUT_TOKENS,
+  },
 };
 
 export function agentReportTask(taskKey: AgentReportTaskKey): AgentReportTaskSpec {
@@ -125,14 +141,19 @@ export function isBriefingOutput(output: AgentReportOutput): output is BriefingR
   return 'priorities' in output;
 }
 
-/** I compiti del CMO (qualificazione, smistamento, bozza d'offerta): niente stato né osservazioni con gravità. */
-function isCmoOutput(output: AgentReportOutput): output is LeadQualificationReportOutput | MailTriageReportOutput | OfferDraftReportOutput {
-  return isLeadQualificationOutput(output) || isMailTriageOutput(output) || isOfferDraftOutput(output);
+/**
+ * I compiti con un soggetto (qualificazione, smistamento, bozza d'offerta del CMO, stima del CTO): niente stato né
+ * osservazioni con gravità.
+ */
+function isSubjectOutput(
+  output: AgentReportOutput,
+): output is LeadQualificationReportOutput | MailTriageReportOutput | OfferDraftReportOutput | OfferEstimateReportOutput {
+  return isLeadQualificationOutput(output) || isMailTriageOutput(output) || isOfferDraftOutput(output) || isOfferEstimateOutput(output);
 }
 
-/** Stato scritto nel rapporto (ok, attention, critical); qualificazione, smistamento e bozza d'offerta non ne hanno. */
+/** Stato scritto nel rapporto (ok, attention, critical); qualificazione, smistamento, bozza d'offerta e stima non ne hanno. */
 export function reportLevelOf(output: AgentReportOutput): SystemReportOutput['status'] | null {
-  return isCmoOutput(output) ? null : output.status;
+  return isSubjectOutput(output) ? null : output.status;
 }
 
 /**
@@ -143,6 +164,7 @@ export function parseAgentReportChecks(taskKey: string, value: unknown): AgentRe
   if (taskKey === 'cmo.lead_qualification') return parseLeadQualificationChecks(value);
   if (taskKey === 'cmo.mail_triage') return parseMailTriageChecks(value);
   if (taskKey === 'cmo.offer_draft') return parseOfferDraftChecks(value);
+  if (taskKey === 'cto.offer_estimate') return parseOfferEstimateChecks(value);
   return null;
 }
 
@@ -151,6 +173,6 @@ export function parseAgentReportChecks(taskKey: string, value: unknown): AgentRe
  * osservazioni con gravità (ha rischi, che non si contano così).
  */
 export function reportObservations(output: AgentReportOutput): ReadonlyArray<{ severity: SystemReportSeverity }> {
-  if (isCmoOutput(output)) return [];
+  if (isSubjectOutput(output)) return [];
   return isBriefingOutput(output) ? output.watchItems : output.findings;
 }

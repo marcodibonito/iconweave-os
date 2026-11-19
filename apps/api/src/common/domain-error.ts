@@ -45,6 +45,8 @@ export type DomainErrorCode =
   | 'MODEL_OVERRIDE_NOT_RENEWABLE'
   | 'MODEL_BUDGET_VERSION_CONFLICT'
   | 'MODEL_BUDGET_INVALID'
+  | 'INTERNAL_COST_VERSION_CONFLICT'
+  | 'INTERNAL_COST_INVALID'
   // rapporti degli agenti
   | 'AGENT_REPORT_PENDING'
   | 'AGENT_REPORT_TASK_NOT_ALLOWED'
@@ -115,6 +117,8 @@ const statusByCode: Record<DomainErrorCode, number> = {
   MODEL_OVERRIDE_NOT_RENEWABLE: 409,
   MODEL_BUDGET_VERSION_CONFLICT: 409,
   MODEL_BUDGET_INVALID: 422,
+  INTERNAL_COST_VERSION_CONFLICT: 409,
+  INTERNAL_COST_INVALID: 422,
   // un rapporto dello stesso compito è già in coda o in corso (corpo con `reportId`)
   AGENT_REPORT_PENDING: 409,
   // compito che non produce rapporti (`field: 'taskKey'`)

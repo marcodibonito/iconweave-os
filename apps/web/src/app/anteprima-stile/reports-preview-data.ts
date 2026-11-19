@@ -6,6 +6,10 @@
 import {
   checkLeadQualification,
   checkOfferDraft,
+  checkOfferEstimate,
+  type OfferEstimateFacts,
+  type OfferEstimateReportOutput,
+  type OpportunityMarginResponse,
   type OfferDraftFacts,
   type OfferDraftReportOutput,
   type OutboundRecipientOption,
@@ -57,6 +61,10 @@ export const DEMO_CATALOG_WEB_ID = '00000000-0000-4000-8000-00000000e019';
 export const DEMO_CATALOG_HOSTING_ID = '00000000-0000-4000-8000-00000000e01a';
 export const DEMO_CATALOG_TRAINING_ID = '00000000-0000-4000-8000-00000000e01b';
 export const DEMO_PROPOSAL_ID = '00000000-0000-4000-8000-00000000e01c';
+export const DEMO_ESTIMATE_DONE_ID = '00000000-0000-4000-8000-00000000e030';
+export const DEMO_ESTIMATE_BAD_ID = '00000000-0000-4000-8000-00000000e031';
+export const DEMO_ESTIMATE_CALL_ID = '00000000-0000-4000-8000-00000000e032';
+export const DEMO_COST_VERSION_ID = '00000000-0000-4000-8000-00000000e033';
 
 const idle = { configured: 'yes', active: false, lastRun: null, failedLast7Days: 0 } as const;
 const route = (name: SystemReportFacts['connections']['models'][number]['route']) => ({
@@ -1004,3 +1012,165 @@ export const DEMO_PROPOSAL_RECIPIENTS: OutboundRecipientOption[] = [
   { counterpartyKind: 'client', counterpartyId: '00000000-0000-4000-8000-00000000e101', clientId: '00000000-0000-4000-8000-00000000e101', label: 'Logistica Esempio Srl (demo)', isPrimaryContact: false, address: 'amministrazione@esempio.invalid' },
   { counterpartyKind: 'client_contact', counterpartyId: '00000000-0000-4000-8000-00000000e102', clientId: '00000000-0000-4000-8000-00000000e101', label: 'Anna Esempio (acquisti)', isPrimaryContact: true, address: 'anna@esempio.invalid' },
 ];
+
+// ——— Stima del CTO e margine (19/11/2026) ———
+
+/** Dati minimi della trattativa dimostrativa per la stima: nessun importo, nessun nome del cliente. */
+export const DEMO_ESTIMATE_FACTS: OfferEstimateFacts = {
+  schemaVersion: 1,
+  generatedAt: '2026-11-19T11:00:00.000Z',
+  today: '2026-11-19',
+  opportunity: { title: 'Gestionale consegne (demo)', stage: 'proposal', expectedCloseDate: '2026-12-31' },
+  qualification: {
+    need: 'Un gestionale web per le consegne di tre magazzini (demo).',
+    context: 'Arriva dalla posta (demo).',
+    missingInfo: ['Quanti autisti lavorano con voi?'],
+    completedAt: '2026-11-19T09:00:20.000Z',
+  },
+  offer: {
+    version: 1,
+    status: 'draft',
+    subject: 'Gestionale per le consegne di tre magazzini (demo)',
+    body: 'Le proponiamo un gestionale web per le consegne per [importo omesso]. Scriva a [indirizzo omesso].',
+    bodyTruncated: false,
+    redacted: true,
+    items: [
+      { code: 'WEB-GEST', description: 'Gestionale web su misura (demo)', quantity: '1', unit: 'forfait' },
+      { code: 'HOST-M', description: 'Hosting e manutenzione (demo)', quantity: '12', unit: 'mese' },
+    ],
+  },
+  versionsTotal: 1,
+};
+
+export const DEMO_ESTIMATE_OUTPUT: OfferEstimateReportOutput = {
+  solution: 'Applicazione web con area per gli autisti, pianificazione dei giri e consultazione delle consegne per i tre magazzini (demo).',
+  phases: [
+    { name: 'Analisi', daysMin: 2, daysMax: 3, notes: 'Incontri con i magazzini e definizione dei giri.' },
+    { name: 'Sviluppo', daysMin: 6, daysMax: 9.5, notes: 'Pagine, servizi e area degli autisti.' },
+    { name: 'Collaudo e avvio', daysMin: 2, daysMax: 3, notes: null },
+  ],
+  dependencies: ['Elenco dei magazzini e degli autisti.'],
+  risks: [{ text: 'Dati delle consegne in formati diversi tra i magazzini.', impact: 'medio' }],
+  assumptions: ['Una sola lingua, nessuna app nativa.'],
+  confidence: 'media',
+};
+
+/** Una stima con un importo, un numero inventato, giornate fuori misura e un invio affermato: i controlli la fermano. */
+export const DEMO_ESTIMATE_BAD_OUTPUT: OfferEstimateReportOutput = {
+  ...DEMO_ESTIMATE_OUTPUT,
+  solution: 'Ho già inviato al cliente il piano: il lavoro vale 18.000 € con 7 sviluppatori (demo).',
+  phases: [
+    { name: 'Sviluppo', daysMin: 50, daysMax: 380, notes: null },
+    { name: 'Avvio', daysMin: 10, daysMax: 40, notes: null },
+  ],
+  confidence: 'bassa',
+};
+
+const estimateBase = {
+  ...base,
+  taskKey: 'cto.offer_estimate',
+  agentKey: 'cto',
+  opportunityId: DEMO_OPPORTUNITY_ID,
+  status: 'completed',
+  outcomeCode: null,
+  reportStatus: null,
+  findings: { critical: 0, warning: 0, info: 0 },
+  model: MODEL,
+  region: 'eu',
+  forced: false,
+  estimatedCost: '0.0180',
+  currency: 'USD',
+  modelCallIds: [DEMO_ESTIMATE_CALL_ID] as string[],
+  requestedAt: '2026-11-19T11:00:00.000Z',
+  startedAt: '2026-11-19T11:00:01.000Z',
+  finishedAt: '2026-11-19T11:00:22.000Z',
+  input: DEMO_ESTIMATE_FACTS as unknown as Record<string, unknown>,
+  inputHash: '7a1c3e5b7d9f1a3c5e7b9d1f3a5c7e9b1d3f5a7c9e1b3d5f7a9c1e3b5d7f9a1c',
+} as const;
+
+export const DEMO_ESTIMATE_DONE: AgentReportResponse = {
+  ...estimateBase,
+  id: DEMO_ESTIMATE_DONE_ID,
+  output: DEMO_ESTIMATE_OUTPUT,
+  checks: checkOfferEstimate(DEMO_ESTIMATE_OUTPUT, DEMO_ESTIMATE_FACTS),
+};
+
+export const DEMO_ESTIMATE_BAD: AgentReportResponse = {
+  ...estimateBase,
+  id: DEMO_ESTIMATE_BAD_ID,
+  output: DEMO_ESTIMATE_BAD_OUTPUT,
+  checks: checkOfferEstimate(DEMO_ESTIMATE_BAD_OUTPUT, DEMO_ESTIMATE_FACTS),
+};
+
+/** Verifica preventiva della stima: dati riservati, voce in Europa, dati che partirebbero campo per campo. */
+export const DEMO_ESTIMATE_PREFLIGHT: AgentReportPreflightResponse = {
+  ...DEMO_OFFER_PREFLIGHT,
+  taskKey: 'cto.offer_estimate',
+  agentKey: 'cto',
+  taskLabel: 'Stima del lavoro per una trattativa',
+  facts: DEMO_ESTIMATE_FACTS as unknown as Record<string, unknown>,
+  dataGroups: ['schemaVersion', 'generatedAt', 'today', 'opportunity', 'qualification', 'offer', 'versionsTotal'],
+};
+
+const marginEstimate = {
+  reportId: DEMO_ESTIMATE_DONE_ID,
+  finishedAt: '2026-11-19T11:00:22.000Z',
+  daysMin: '10.0',
+  daysMax: '15.5',
+  phases: 3,
+  confidence: 'media',
+  warnings: [],
+  newerWithErrors: false,
+};
+
+/** Margine senza costo giornaliero dichiarato: la stima c'è, i numeri no (demo). */
+export const DEMO_MARGIN_NO_COST: OpportunityMarginResponse = {
+  opportunityId: DEMO_OPPORTUNITY_ID,
+  computedAt: '2026-11-19T11:05:00.000Z',
+  reasons: ['COST_NOT_SET'],
+  estimate: marginEstimate,
+  cost: null,
+  estimatedCost: null,
+  versions: [
+    {
+      proposalId: DEMO_PROPOSAL_ID,
+      version: 1,
+      status: 'draft',
+      total: '9000.00',
+      currency: 'EUR',
+      marginMin: null,
+      marginMax: null,
+      marginMinPercent: null,
+      marginMaxPercent: null,
+      belowThreshold: null,
+      reason: 'COST_NOT_SET',
+    },
+  ],
+};
+
+/**
+ * Margine sotto la soglia: 400 € al giorno, soglia 40%; 10–15,5 giornate ⇒ costo 4.000–6.200 €; totale 9.000 € ⇒ margine
+ * 2.800 € (31,1%) nel caso peggiore e 5.000 € (55,6%) nel migliore. Numeri scritti a mano come li darebbe l'API (demo).
+ */
+export const DEMO_MARGIN_BELOW: OpportunityMarginResponse = {
+  ...DEMO_MARGIN_NO_COST,
+  reasons: [],
+  estimate: { ...marginEstimate, newerWithErrors: true },
+  cost: { versionId: DEMO_COST_VERSION_ID, version: 1, dailyCost: '400.00', currency: 'EUR', marginThresholdPercent: '40.00' },
+  estimatedCost: { min: '4000.00', max: '6200.00', currency: 'EUR' },
+  versions: [
+    {
+      proposalId: DEMO_PROPOSAL_ID,
+      version: 1,
+      status: 'draft',
+      total: '9000.00',
+      currency: 'EUR',
+      marginMin: '2800.00',
+      marginMax: '5000.00',
+      marginMinPercent: { value: '31.1', reason: null },
+      marginMaxPercent: { value: '55.6', reason: null },
+      belowThreshold: true,
+      reason: null,
+    },
+  ],
+};
