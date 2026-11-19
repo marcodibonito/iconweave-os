@@ -23,6 +23,9 @@ export type DomainErrorCode =
   | 'TEMPLATE_NOT_CONFIRMED'
   | 'TEMPLATE_INVALID'
   | 'TEMPLATE_VERSION_CONFLICT'
+  // invio dell'offerta
+  | 'PROPOSAL_NOT_SENDABLE'
+  | 'PROPOSAL_SEND_PENDING'
   // notifiche Telegram
   | 'NOTIFICATION_SETTINGS_VERSION_CONFLICT'
   | 'NOTIFICATIONS_NOT_CONFIGURED'
@@ -81,6 +84,11 @@ const statusByCode: Record<DomainErrorCode, number> = {
   TEMPLATE_NOT_CONFIRMED: 409,
   TEMPLATE_INVALID: 422,
   TEMPLATE_VERSION_CONFLICT: 409,
+  // versione dell'offerta che non si può inviare (senza oggetto, testo o voci, validità passata, trattativa chiusa,
+  // non in bozza, testo oltre i tetti): `field` dice quale dato
+  PROPOSAL_NOT_SENDABLE: 422,
+  // la versione aspetta già il consenso di una sua email: una sola alla volta
+  PROPOSAL_SEND_PENDING: 409,
   // preferenze delle notifiche cambiate da un'altra pagina: rileggerle
   NOTIFICATION_SETTINGS_VERSION_CONFLICT: 409,
   // il worker non ha dichiarato le notifiche configurate (token o conversazione mancanti)

@@ -12,7 +12,7 @@ import { ActionForm, FieldMessage, FormActions, SubmitButton, TextAreaField, Tex
 import { Pill } from './ui';
 
 /** Rimando accanto a un rifiuto del Governor: permesso da concedere, arresto di emergenza, altro. */
-function DeniedHelp({ operationType, resource }: { operationType: string; resource: string }) {
+export function DeniedHelp({ operationType, resource, keeps = true }: { operationType: string; resource: string; keeps?: boolean }) {
   const state = useFormResult();
   if (state.status !== 'error' || state.errorCode !== 'OUTBOUND_EMAIL_DENIED') return null;
   const kind = deniedKind(state.ruleCode);
@@ -22,19 +22,19 @@ function DeniedHelp({ operationType, resource }: { operationType: string; resour
         <p>
           Nessuna email preparata: l&apos;agente commerciale <strong>cmo</strong> non ha il permesso d&apos;invio. Concedilo (o riattivalo, se è sospeso) in{' '}
           <Link href="/impostazioni/agenti">Impostazioni · Agenti e permessi</Link>: operazione <code className="gov-code">{operationType}</code>, livello
-          L2, risorsa <code className="gov-code">{resource}</code>. Poi invia di nuovo questo modulo: il testo è rimasto qui.
+          L2, risorsa <code className="gov-code">{resource}</code>. Poi invia di nuovo questo modulo{keeps ? ': il testo è rimasto qui' : ''}.
         </p>
       )}
       {kind === 'emergency-stop' && (
         <p>
           Nessuna email preparata: l&apos;arresto di emergenza è attivo e il Governor nega tutto. Lo stato è in{' '}
-          <Link href="/impostazioni">Impostazioni</Link>; quando lo togli, invia di nuovo questo modulo: il testo è rimasto qui.
+          <Link href="/impostazioni">Impostazioni</Link>; quando lo togli, invia di nuovo questo modulo{keeps ? ': il testo è rimasto qui' : ''}.
         </p>
       )}
       {kind === 'other' && (
         <p>
           Nessuna email preparata: il Governor ha negato la richiesta{state.ruleCode ? ` (regola ${state.ruleCode})` : ''}. Le regole in parole sono
-          nell&apos;<Link href="/impostazioni/audit">audit</Link>. Il testo è rimasto qui.
+          nell&apos;<Link href="/impostazioni/audit">audit</Link>.{keeps ? ' Il testo è rimasto qui.' : ''}
         </p>
       )}
     </div>

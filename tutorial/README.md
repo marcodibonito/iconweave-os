@@ -64,5 +64,6 @@ Il prompt ottimizzato si scrive **prima** di eseguire l'operazione, non dopo. La
 | 34 | L'agente commerciale | [it](it/puntata-34-l-agente-commerciale.md) | [en](en/episode-34-the-sales-agent.md) | Scritta |
 | 35 | Lo smistamento della posta | [it](it/puntata-35-lo-smistamento-della-posta.md) | [en](en/episode-35-mail-triage.md) | Scritta |
 | 36 | La bozza d'offerta | [it](it/puntata-36-la-bozza-d-offerta.md) | [en](en/episode-36-the-offer-draft.md) | Scritta |
+| 37 | L'offerta parte | [it](it/puntata-37-l-offerta-parte.md) | [en](en/episode-37-the-offer-goes-out.md) | Scritta |
 
 L'elenco delle puntate successive segue l'ordine dei passi di sviluppo e si aggiorna man mano.

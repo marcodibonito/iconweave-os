@@ -19,5 +19,6 @@ export * from './model-rules.js';
 export * from './notification-rules.js';
 export * from './operations.js';
 export * from './outbound-mail-rules.js';
+export * from './proposal-mail-rules.js';
 export * from './proposal-rules.js';
 export * from './report-schedule-rules.js';

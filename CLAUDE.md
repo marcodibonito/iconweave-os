@@ -1013,8 +1013,52 @@ modulo vuoto. Il compito è nel filtro e nella scheda di `/rapporti`; etichette 
 `lib/service-catalog-labels.ts`, moduli in `lib/service-catalog-forms.ts` e `lib/crm-forms.ts`; demo in
 `/anteprima-stile`. Nessun invio, nessuna notifica Telegram, nessuna pianificazione, il CMO non cambia lo stato di
 trattative e offerte.
-Prove: 2635 senza database (core 366, governor 88, contratti 237, database 57, integrations 275, API 96, worker 105, interfaccia
-1411), 1254 su PostgreSQL reale (database 441, integrations 146, API 489, worker 178). Tutto il resto indicato qui
+Invio dell'offerta con il consenso (19/11/2026, Prompt 1 della puntata 37; nessuna offerta vera ancora inviata, nessuna
+chiamata vera a Gmail; interfaccia non ancora provata nel browser): terza origine delle email in uscita, `proposal`, a
+nome del `cmo`, sulla stessa strada dell'invio (`proposeApprovalAction`, consenso L2 `mail.message.send` nella stessa
+transazione, azione logica `mail:send:<id>`, coda `approval-execution`, `GmailSendProvider`, `outboundEmailState`;
+senza capability 422 `OUTBOUND_EMAIL_DENIED`). Il client manda solo `{proposalId, to}`: oggetto e testo li compone il
+codice, `composeProposalEmail` in `packages/core/src/proposal-mail-rules.ts` (puro e deterministico: testo della
+versione, riga «Offerta n. <versione> — <titolo>», una riga per voce con quantità, unità, importo unitario e di riga in
+formato italiano, «Totale», valuta, «Offerta valida fino al gg/mm/aaaa»; tetti delle email rispettati; impronta del
+contenuto `proposalContentHash`; oggetto, testo o voci mancanti, totale diverso dalla somma, validità passata nel fuso
+Europe/Rome ⇒ blocchi). Destinatario solo tra gli indirizzi della trattativa (cliente, suoi referenti, lead), altrimenti
+422 `RECIPIENT_NOT_ALLOWED` con `field: 'to'`; versione non componibile, non in bozza o trattativa chiusa ⇒ 422
+`PROPOSAL_NOT_SENDABLE` con `field`; una sola email in attesa per versione ⇒ 409 `PROPOSAL_SEND_PENDING`. Stati della
+versione legati all'email (`PROPOSAL_SEND_TRANSITIONS`, distinte da quelle a mano, che restano compreso `draft → sent`):
+alla creazione `draft → pending_approval` (compare-and-set sulla bozza, consenso e impronta salvati sulla versione); di
+nuovo `draft` se il consenso è rifiutato, scaduto o revocato, se la prenotazione è bloccata da una condizione o
+annullata, se l'invio fallisce con un errore certo o è chiuso a mano come non avvenuto; `sent` (con `sent_at`) a invio
+riuscito, anche dopo la verifica o la chiusura a mano come avvenuto; esito incerto ⇒ resta `pending_approval`; un
+rifiuto del Governor alla rivalutazione non la cambia (il consenso resta rilanciabile). Lo stato `approved` delle
+versioni non si usa più (vietato dal database). Le transizioni le fanno i trigger del database (funzione idempotente
+`proposal_send_sync`, da `approvals`, `external_action_ledger` e dall'audit `action_result` `PRECONDITION_FAILED`), così
+ogni strada aggiorna la versione nella stessa transazione senza toccare Gateway né motore delle approvazioni.
+Precondizione d'invio per l'origine (`checkOutboundEmailSend`): versione ancora in attesa di questo consenso, contenuto
+con la stessa impronta, validità non passata (ora del database, Europe/Rome), trattativa aperta, destinatario ancora
+della trattativa (`PROPOSAL_NOT_PENDING`, `PROPOSAL_CONTENT_CHANGED`, `PROPOSAL_VALIDITY_EXPIRED`, `OPPORTUNITY_CLOSED`,
+`RECIPIENT_NOT_IN_OPPORTUNITY`). La migrazione 0030 (nessuna tabella nuova: 56) aggiunge `outbound_emails.proposal_id`
+(chiave esterna composta, obbligatoria per `proposal` e vietata per le altre origini, immutabile) e
+`proposal_content_hash`, la chiave esterna di `proposals.approval_request_id` verso `approvals`, i controlli sulla
+versione in attesa, la guardia delle versioni rifatta (ingresso in attesa solo dalla bozza con un consenso `PENDING` della
+stessa impronta, uscita solo dalla sincronizzazione), la guardia dell'email d'offerta (versione in attesa di questo
+consenso, trattativa aperta, destinatario della trattativa) e i tre trigger. API: `POST /outbound-emails/proposal`,
+`POST /outbound-emails/proposal-preview` (oggetto e testo esatti, blocchi, impronta; non crea nulla),
+`GET /outbound-emails/recipients?opportunityId=`, filtri `opportunityId` e `proposalId` dell'elenco, `proposal`
+(versione, trattativa, stato, `current`) in ogni email, `approvalRequestId` nelle offerte, mittente `proposal` in
+`/mail/send-connection`. Interfaccia: «Prepara l'invio» per una bozza con oggetto, testo e voci su una trattativa aperta
+(`/crm/trattative/{id}/offerta/{proposalId}/invio`: anteprima esatta dall'API come testo semplice, blocchi in parole,
+destinatario scelto solo tra gli indirizzi della trattativa, avviso fisso, conferma, poi
+`/approvazioni/{id}?esito=email-preparata`; rifiuto del Governor spiegato in cima; 409 ⇒ scheda della trattativa con
+`?esito=invio-in-attesa`); nella scheda della trattativa per versione lo stato dell'invio in parole
+(`proposalSendSituation`) con i rimandi all'email e alla richiesta, e il rimando alle email della trattativa; origine
+«Offerta» e filtro `?trattativa=` in `/posta/inviate`; scheda dell'email con la versione e il suo stato; scheda della
+richiesta di consenso con il rimando alla versione; frasi dei nuovi controlli in `PRECONDITION_TEXT`. Etichette in
+`lib/outbound-email-labels.ts` e `lib/crm-labels.ts`, modulo in `lib/outbound-email-forms.ts`, Server Action in
+`app/crm/trattative/proposal-send-actions.ts`, componenti in `components/proposal-send.tsx` e `proposal-send-form.tsx`;
+demo in `/anteprima-stile`. Nessun invio automatico, nessuna notifica Telegram nuova.
+Prove: 2672 senza database (core 379, governor 88, contratti 242, database 57, integrations 275, API 96, worker 105, interfaccia
+1430), 1293 su PostgreSQL reale (database 462, integrations 146, API 503, worker 182). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

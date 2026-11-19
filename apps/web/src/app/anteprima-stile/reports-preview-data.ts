@@ -8,6 +8,8 @@ import {
   checkOfferDraft,
   type OfferDraftFacts,
   type OfferDraftReportOutput,
+  type OutboundRecipientOption,
+  type ProposalEmailPreviewResponse,
   type ProposalResponse,
   type ServiceCatalogItemResponse,
   checkMailTriage,
@@ -850,6 +852,7 @@ export const DEMO_PROPOSAL: ProposalResponse = {
     { id: '00000000-0000-4000-8000-00000000e01f', position: 3, catalogItemId: null, code: null, description: 'Analisi iniziale (riga a mano, demo)', quantity: '1.00', unit: 'forfait', unitAmount: '260.00', lineAmount: '260.00' },
   ],
   sentAt: null,
+  approvalRequestId: null,
   createdAt: '2026-11-19T09:30:00.000Z',
   updatedAt: '2026-11-19T09:30:00.000Z',
 };
@@ -956,3 +959,48 @@ export const DEMO_OFFER_PREFLIGHT_EMPTY: AgentReportPreflightResponse = {
   canStart: false,
   blockers: ['CATALOG_EMPTY'],
 };
+
+/** Anteprima della email della versione dimostrativa, come la comporrebbe l'API (testo dichiarato dimostrativo). */
+export const DEMO_PROPOSAL_EMAIL_PREVIEW: ProposalEmailPreviewResponse = {
+  proposalId: DEMO_PROPOSAL_ID,
+  opportunityId: DEMO_OPPORTUNITY_ID,
+  version: 1,
+  proposalStatus: 'draft',
+  subject: 'Gestionale per le consegne di tre magazzini (demo)',
+  body: [
+    'Buongiorno,',
+    '',
+    'le proponiamo un gestionale web per le consegne, con hosting e manutenzione per un anno.',
+    '<script>alert(1)</script> resta testo, come https://esempio.invalid.',
+    '',
+    'Il team commerciale',
+    '',
+    'Offerta n. 1 — Gestionale consegne (demo)',
+    '',
+    '1. WEB-GEST · Gestionale web su misura (demo): 1 forfait × 8.500,00 EUR = 8.500,00 EUR',
+    '2. HOST-M · Hosting e manutenzione (demo): 12 mesi × 120,00 EUR = 1.440,00 EUR',
+    '3. Analisi iniziale (riga a mano, demo): 1 forfait × 260,00 EUR = 260,00 EUR',
+    '',
+    'Totale: 10.200,00 EUR',
+    'Importi in EUR.',
+    'Offerta valida fino al 19/12/2026.',
+  ].join('\n'),
+  contentHash: 'd'.repeat(64),
+  blockers: [],
+  to: null,
+};
+
+/** La stessa versione con la validità passata: l'API la blocca (demo). */
+export const DEMO_PROPOSAL_EMAIL_BLOCKED: ProposalEmailPreviewResponse = {
+  ...DEMO_PROPOSAL_EMAIL_PREVIEW,
+  subject: null,
+  body: null,
+  contentHash: null,
+  blockers: [{ code: 'VALIDITY_EXPIRED', field: 'validUntil', message: 'La validità dell’offerta è già passata: crea una nuova versione con una data futura (demo).' }],
+};
+
+/** Indirizzi della trattativa dimostrativa: cliente e referente principale (inventati). */
+export const DEMO_PROPOSAL_RECIPIENTS: OutboundRecipientOption[] = [
+  { counterpartyKind: 'client', counterpartyId: '00000000-0000-4000-8000-00000000e101', clientId: '00000000-0000-4000-8000-00000000e101', label: 'Logistica Esempio Srl (demo)', isPrimaryContact: false, address: 'amministrazione@esempio.invalid' },
+  { counterpartyKind: 'client_contact', counterpartyId: '00000000-0000-4000-8000-00000000e102', clientId: '00000000-0000-4000-8000-00000000e101', label: 'Anna Esempio (acquisti)', isPrimaryContact: true, address: 'anna@esempio.invalid' },
+];

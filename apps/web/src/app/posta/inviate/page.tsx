@@ -33,7 +33,8 @@ export default async function OutboundEmailsPage({ searchParams }: { searchParam
   const origin = params.filters.origine;
   const state = params.filters.stato;
   const counterparty = COUNTERPARTY_FILTER_PARAMS.find((name) => params.filters[name] !== undefined);
-  const counterpartyName = counterparty && emails.kind === 'ok' ? emails.data.items[0]?.counterparty.name : undefined;
+  const first = emails.kind === 'ok' ? emails.data.items[0] : undefined;
+  const counterpartyName = counterparty === 'trattativa' ? first?.proposal?.opportunityTitle : counterparty ? first?.counterparty.name : undefined;
   const withoutCounterparty = Object.fromEntries(COUNTERPARTY_FILTER_PARAMS.map((name) => [name, undefined]));
   // Si aggiorna finché una email della pagina è in coda o in invio: lo stato cambia senza una tua decisione.
   const refreshing = emails.kind === 'ok' && emails.data.items.some((email) => changesByItself(email.state.code));
@@ -47,7 +48,7 @@ export default async function OutboundEmailsPage({ searchParams }: { searchParam
           title="Email in uscita"
           meta={
             <>
-              <span>Email scritte da te e solleciti: ognuna parte solo dopo il tuo consenso sul testo esatto.</span>
+              <span>Email scritte da te, solleciti e offerte: ognuna parte solo dopo il tuo consenso sul testo esatto.</span>
               <MailTabs active="sent" />
             </>
           }
@@ -68,11 +69,13 @@ export default async function OutboundEmailsPage({ searchParams }: { searchParam
         <Card title="Email" className="span-12">
           <p className="card-note">
             Per scrivere apri la scheda di un <Link href="/clienti">cliente</Link>, di un <Link href="/crm">lead</Link> o di un{' '}
-            <Link href="/fornitori">fornitore</Link> e usa «Scrivi una email». Oggetto e testo si mostrano come testo semplice.
+            <Link href="/fornitori">fornitore</Link> e usa «Scrivi una email»; per inviare un&apos;offerta, «Prepara l&apos;invio» dalla versione nella
+            scheda della <Link href="/crm/trattative">trattativa</Link>. Oggetto e testo si mostrano come testo semplice.
           </p>
           {counterparty && (
             <Notice tone="info">
-              Solo le email verso {counterpartyName ? <span className="mail-text">{counterpartyName}</span> : 'il record scelto'}
+              {counterparty === 'trattativa' ? 'Solo le email delle offerte della trattativa ' : 'Solo le email verso '}
+              {counterpartyName ? <span className="mail-text">{counterpartyName}</span> : counterparty === 'trattativa' ? 'scelta' : 'il record scelto'}
               {counterparty === 'cliente' ? ' e i suoi referenti' : ''}.{' '}
               <Link href={listHref(BASE, params, { filters: withoutCounterparty })}>Mostra tutte</Link>
             </Notice>

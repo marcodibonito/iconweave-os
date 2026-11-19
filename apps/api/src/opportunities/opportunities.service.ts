@@ -79,6 +79,7 @@ function toProposalResponse(row: ProposalRow, items: readonly ProposalItemRow[])
     subject: row.subject,
     body: row.body,
     items: items.map(toProposalItemResponse),
+    approvalRequestId: row.approvalRequestId,
     sentAt: isoOrNull(row.sentAt),
     createdAt: iso(row.createdAt),
     updatedAt: iso(row.updatedAt),

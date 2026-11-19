@@ -69,3 +69,18 @@ export async function previewReportSchedule(): Promise<FormState> {
   if (process.env.NODE_ENV === 'production') notFound();
   return { status: 'success', fieldErrors: {}, message: 'Esempio: pianificazione controllata (demo, nulla è stato salvato).' };
 }
+
+/**
+ * «Prepara l'invio» di una versione dell'offerta della sola anteprima: nessuna chiamata all'API, nessuna email e nessuna
+ * richiesta di consenso; risponde come il rifiuto del Governor per permesso mancante, così si vede il rimando.
+ */
+export async function previewProposalSend(): Promise<FormState> {
+  if (process.env.NODE_ENV === 'production') notFound();
+  return {
+    status: 'error',
+    formError: 'Esempio: il Governor ha negato la richiesta (permesso mancante). Nulla è stato preparato (demo).',
+    fieldErrors: {},
+    errorCode: 'OUTBOUND_EMAIL_DENIED',
+    ruleCode: 'CAPABILITY_MISSING',
+  };
+}

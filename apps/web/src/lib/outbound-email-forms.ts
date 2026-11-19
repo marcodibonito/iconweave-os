@@ -7,6 +7,8 @@ import {
   type OutboundEmailCreateInput,
   outboundEmailCreateSchema,
   type PaymentReminderPrepareRequest,
+  type ProposalEmailCreate,
+  proposalEmailCreateSchema,
   paymentReminderPrepareSchema,
   type ReminderTemplateConfirm,
   reminderTemplateConfirmSchema,
@@ -95,8 +97,34 @@ export const paymentReminderPrepareSpec: FormSpec<PaymentReminderPrepareRequest>
   read: (form) => ({ clientIds: form.getAll('clientIds').filter((value): value is string => typeof value === 'string') }),
 };
 
+/**
+ * Email di una versione dell'offerta: il modulo manda solo la versione (campo nascosto) e il destinatario scelto;
+ * oggetto e testo li compone l'API. Il destinatario è la stessa scelta di «Scrivi una email» (`recipient`).
+ */
+const proposalEmailSchema: ContractSchema = {
+  safeParse(value: unknown) {
+    const input = value as Partial<ProposalEmailCreate>;
+    if (!input.to) return { success: false, error: { issues: [{ path: ['recipient'], message: 'Scegli a quale indirizzo inviare l’offerta.' }] } };
+    const result = proposalEmailCreateSchema.safeParse(value);
+    if (result.success) return { success: true };
+    const issues: SchemaIssue[] = result.error.issues.map((issue) =>
+      issue.path[0] === 'to'
+        ? { path: ['recipient'], message: 'Destinatario non valido: scegline uno dall’elenco.' }
+        : { path: [], message: 'Versione dell’offerta non riconosciuta: ricarica la pagina.' },
+    );
+    return { success: false, error: { issues } };
+  },
+};
+
+export const proposalEmailCreateSpec: FormSpec<ProposalEmailCreate> = {
+  fields: ['recipient'],
+  schema: proposalEmailSchema,
+  read: (form) => ({ proposalId: text(form, 'proposalId').trim(), to: parseRecipientValue(text(form, 'recipient'))?.to ?? '' }),
+};
+
 export const OUTBOUND_EMAIL_FORM_SPECS = {
   outboundEmailCreate: outboundEmailCreateSpec,
+  proposalEmailCreate: proposalEmailCreateSpec,
   reminderTemplateUpdate: reminderTemplateUpdateSpec,
   reminderTemplateConfirm: reminderTemplateConfirmSpec,
   paymentReminderPrepare: paymentReminderPrepareSpec,

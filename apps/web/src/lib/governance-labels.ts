@@ -274,6 +274,15 @@ export const PRECONDITION_TEXT: Record<string, string> = {
     "Il destinatario non è più l'indirizzo del record in anagrafica (tolto o cambiato dopo la preparazione): l'email non parte. Serve una nuova email.",
   REMINDER_INSTALLMENTS_CHANGED:
     'Una o più rate del sollecito risultano ora pagate, stornate o non più presenti: il sollecito non parte. Se serve, preparane uno nuovo.',
+  PROPOSAL_NOT_PENDING:
+    "La versione dell'offerta non aspetta più questa email (è cambiata nel frattempo): l'email non parte e la versione torna in bozza.",
+  PROPOSAL_CONTENT_CHANGED:
+    "Il contenuto della versione dell'offerta non è più quello dell'email preparata: l'email non parte e la versione torna in bozza.",
+  PROPOSAL_VALIDITY_EXPIRED:
+    "La validità dell'offerta è passata prima dell'invio: l'email non parte e la versione torna in bozza. Per un nuovo invio crea una versione con una data futura.",
+  OPPORTUNITY_CLOSED: "La trattativa è stata chiusa prima dell'invio: l'offerta non parte e la versione torna in bozza.",
+  RECIPIENT_NOT_IN_OPPORTUNITY:
+    "Il destinatario non è più un indirizzo della trattativa in anagrafica (cliente, suoi referenti o lead): l'offerta non parte e la versione torna in bozza.",
 };
 
 /** Frase di un controllo; un codice che l'interfaccia non conosce si dice per quello che è. */

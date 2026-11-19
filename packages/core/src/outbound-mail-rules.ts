@@ -303,7 +303,7 @@ export interface RenderedReminder {
 }
 
 /** Valore su una sola riga: caratteri di controllo e a capo diventano spazi (un nome in anagrafica non spezza l'oggetto). */
-const oneLine = (value: string): string =>
+export const oneLine = (value: string): string =>
   value
     .normalize('NFC')
     .replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u206f\ufeff\ufff9-\ufffb]/gu, ' ')
