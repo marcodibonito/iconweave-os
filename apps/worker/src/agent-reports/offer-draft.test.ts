@@ -1,4 +1,11 @@
-import { AGENT_REPORT_MODEL_TIMEOUT_MS, AGENT_REPORT_TASKS, type OfferDraftReportOutput, offerDraftOutputSchema } from '@iconweave/contracts';
+import {
+  AGENT_REPORT_MODEL_TIMEOUT_MS,
+  AGENT_REPORT_TASKS,
+  OFFER_DRAFT_ITEMS_PLACEHOLDER,
+  type OfferDraftReportOutput,
+  offerDraftOutputSchema,
+} from '@iconweave/contracts';
+import { PROPOSAL_ITEMS_PLACEHOLDER } from '@iconweave/core';
 import type { ModelRunResult } from '@iconweave/integrations';
 import { describe, expect, it } from 'vitest';
 import { LEAD_QUALIFICATION_INSTRUCTIONS } from './lead-qualification.js';
@@ -10,7 +17,7 @@ import { ReportSubjectMissing, WORKER_REPORT_TASKS } from './tasks.js';
 
 const OUTPUT: OfferDraftReportOutput = {
   subject: 'Proposta per il gestionale delle consegne',
-  body: 'Buongiorno,\n\nle proponiamo lo sviluppo del gestionale e un anno di assistenza.\n\nCordiali saluti,\nIl team commerciale',
+  body: 'Buongiorno,\n\nle proponiamo lo sviluppo del gestionale e un anno di assistenza.\n\n{{voci}}\n\nCordiali saluti,\nIl team commerciale',
   items: [
     { code: 'SVIL-GEST', quantity: 1, note: 'Sviluppo del gestionale' },
     { code: 'ASSIST-MESE', quantity: 12, note: null },
@@ -31,6 +38,10 @@ describe('istruzioni della bozza d’offerta', () => {
     expect(OFFER_DRAFT_INSTRUCTIONS).toMatch(/Mai un rifiuto commerciale/);
     expect(OFFER_DRAFT_INSTRUCTIONS).toMatch(/Non dire mai che hai fatto qualcosa/);
     expect(OFFER_DRAFT_INSTRUCTIONS).toMatch(/Il team commerciale/);
+    // Il segnaposto delle voci, prima dei saluti, scritto come lo cerca la composizione della email.
+    expect(OFFER_DRAFT_INSTRUCTIONS).toContain(`il segnaposto ${PROPOSAL_ITEMS_PLACEHOLDER} scritto esattamente così`);
+    expect(OFFER_DRAFT_INSTRUCTIONS).toMatch(/Prima dei saluti e della firma/);
+    expect(OFFER_DRAFT_ITEMS_PLACEHOLDER).toBe(PROPOSAL_ITEMS_PLACEHOLDER);
     expect(OFFER_DRAFT_INSTRUCTIONS).not.toBe(LEAD_QUALIFICATION_INSTRUCTIONS);
   });
 

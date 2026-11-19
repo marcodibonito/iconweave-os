@@ -5,7 +5,11 @@ import {
   formatQuantityIt,
   type ProposalMailInput,
   proposalContentHash,
+  isShortClosing,
+  placeProposalBlock,
+  PROPOSAL_ITEMS_PLACEHOLDER,
   proposalItemLine,
+  proposalOfferBlock,
   proposalValidityExpired,
   unitWordIt,
 } from '../src/index.js';
@@ -61,8 +65,6 @@ describe('composeProposalEmail', () => {
         'Gentile cliente,',
         'le inviamo la nostra offerta.',
         '',
-        'Il team commerciale',
-        '',
         'Offerta n. 2 — Sito vetrina',
         '',
         '1. SITO-BASE · Sito vetrina: 1 forfait × 2.000,00 EUR = 2.000,00 EUR',
@@ -71,6 +73,8 @@ describe('composeProposalEmail', () => {
         'Totale: 2.150,50 EUR',
         'Importi in EUR.',
         'Offerta valida fino al 31/12/2026.',
+        '',
+        'Il team commerciale',
       ].join('\n'),
     );
     expect(result.contentHash).toMatch(/^[0-9a-f]{64}$/);
@@ -146,5 +150,119 @@ describe('proposalContentHash', () => {
     expect(proposalContentHash(base({ validUntil: null }))).not.toBe(h);
     const items = base().items.map((item) => (item.position === 2 ? { ...item, description: 'Assistenza' } : item));
     expect(proposalContentHash(base({ items }))).not.toBe(h);
+  });
+});
+
+describe('placeProposalBlock: dove va il blocco dell’offerta', () => {
+  const BLOCK = 'BLOCCO\n\nRIGA';
+
+  it('segnaposto su una riga sua (spazi ammessi) ⇒ il blocco al suo posto, una riga vuota prima e dopo', () => {
+    const result = placeProposalBlock('Gentile cliente,\necco la proposta.\n  {{voci}}  \nCordiali saluti,\nIl team commerciale', BLOCK);
+    expect(result).toEqual({
+      ok: true,
+      placement: 'placeholder',
+      text: 'Gentile cliente,\necco la proposta.\n\nBLOCCO\n\nRIGA\n\nCordiali saluti,\nIl team commerciale',
+    });
+  });
+
+  it('segnaposto con righe vuote in eccesso intorno ⇒ mai due righe vuote di fila', () => {
+    const result = placeProposalBlock('Testo.\n\n\n\n{{voci}}\n\n\nSaluti', BLOCK);
+    expect(result.ok && result.text).toBe('Testo.\n\nBLOCCO\n\nRIGA\n\nSaluti');
+  });
+
+  it('segnaposto in testa o in coda ⇒ nessuna riga vuota in testa o in coda', () => {
+    expect(placeProposalBlock('{{voci}}\n\nSaluti', BLOCK)).toMatchObject({ ok: true, text: 'BLOCCO\n\nRIGA\n\nSaluti' });
+    expect(placeProposalBlock('Testo lungo che non chiude.\n{{voci}}', BLOCK)).toMatchObject({ ok: true, text: 'Testo lungo che non chiude.\n\nBLOCCO\n\nRIGA' });
+  });
+
+  it('segnaposto vince sulla chiusura breve', () => {
+    const result = placeProposalBlock('Gentile cliente,\n{{voci}}\nAltro paragrafo.\n\nIl team commerciale', BLOCK);
+    expect(result.ok && result.placement).toBe('placeholder');
+    expect(result.ok && result.text).toBe('Gentile cliente,\n\nBLOCCO\n\nRIGA\n\nAltro paragrafo.\n\nIl team commerciale');
+  });
+
+  it('segnaposto doppio, anche in grafie diverse ⇒ errore', () => {
+    const twice = placeProposalBlock('{{voci}}\nTesto\n{{voci}}', BLOCK);
+    expect(!twice.ok && twice.code).toBe('ITEMS_PLACEHOLDER_REPEATED');
+    expect(!twice.ok && twice.message).toContain('2 volte');
+    const variants = placeProposalBlock('{{voci}}\nTesto {{ Voci }}', BLOCK);
+    expect(!variants.ok && variants.code).toBe('ITEMS_PLACEHOLDER_REPEATED');
+  });
+
+  it('segnaposto non da solo sulla riga, o scritto diverso ⇒ errore', () => {
+    const inline = placeProposalBlock('Ecco le voci: {{voci}}\n\nSaluti', BLOCK);
+    expect(!inline.ok && inline.code).toBe('ITEMS_PLACEHOLDER_NOT_ALONE');
+    const spaced = placeProposalBlock('Testo\n{{ voci }}\n\nSaluti', BLOCK);
+    expect(!spaced.ok && spaced.code).toBe('ITEMS_PLACEHOLDER_NOT_ALONE');
+  });
+
+  it('senza segnaposto, ultimo paragrafo breve ⇒ il blocco prima della chiusura', () => {
+    const result = placeProposalBlock('Gentile cliente,\nle proponiamo il sito.\n\nCordiali saluti,\nIl team commerciale', BLOCK);
+    expect(result).toEqual({
+      ok: true,
+      placement: 'before_closing',
+      text: 'Gentile cliente,\nle proponiamo il sito.\n\nBLOCCO\n\nRIGA\n\nCordiali saluti,\nIl team commerciale',
+    });
+  });
+
+  it('senza segnaposto, righe vuote in eccesso fra i paragrafi ⇒ una sola intorno al blocco', () => {
+    const result = placeProposalBlock('Primo paragrafo.\n\n\nSecondo.\n\n\n\nSaluti', BLOCK);
+    expect(result.ok && result.text).toBe('Primo paragrafo.\n\n\nSecondo.\n\nBLOCCO\n\nRIGA\n\nSaluti');
+  });
+
+  it('ultimo paragrafo lungo (oltre 3 righe o 120 caratteri) ⇒ il blocco in fondo', () => {
+    const fourLines = placeProposalBlock('Testo.\n\nuno\ndue\ntre\nquattro', BLOCK);
+    expect(fourLines).toEqual({ ok: true, placement: 'end', text: 'Testo.\n\nuno\ndue\ntre\nquattro\n\nBLOCCO\n\nRIGA' });
+    const long = placeProposalBlock(`Testo.\n\n${'a'.repeat(121)}`, BLOCK);
+    expect(long.ok && long.placement).toBe('end');
+    const edge = placeProposalBlock(`Testo.\n\n${'a'.repeat(60)}\n${'b'.repeat(60)}`, BLOCK);
+    expect(edge.ok && edge.placement).toBe('before_closing');
+  });
+
+  it('testo di un solo paragrafo ⇒ il blocco in fondo, anche se breve', () => {
+    expect(placeProposalBlock('Gentile cliente,\necco la proposta.\nIl team commerciale', BLOCK)).toEqual({
+      ok: true,
+      placement: 'end',
+      text: 'Gentile cliente,\necco la proposta.\nIl team commerciale\n\nBLOCCO\n\nRIGA',
+    });
+  });
+
+  it('chiusura breve: soglie dichiarate', () => {
+    expect(isShortClosing(['Cordiali saluti,', 'Il team commerciale'])).toBe(true);
+    expect(isShortClosing(['a', 'b', 'c'])).toBe(true);
+    expect(isShortClosing(['a', 'b', 'c', 'd'])).toBe(false);
+    expect(isShortClosing(['x'.repeat(120)])).toBe(true);
+    expect(isShortClosing(['x'.repeat(121)])).toBe(false);
+    expect(PROPOSAL_ITEMS_PLACEHOLDER).toBe('{{voci}}');
+  });
+});
+
+describe('composeProposalEmail con il segnaposto', () => {
+  it('il blocco va al posto del segnaposto e l’impronta resta quella della versione', () => {
+    const input = base({ body: 'Gentile cliente,\nle inviamo la nostra offerta.\n{{voci}}\nResto a disposizione per ogni chiarimento e per una chiamata.\nCordiali saluti\nIl team commerciale\nIdeaware' });
+    const result = composeProposalEmail(input, '2026-11-19');
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.body).toBe(
+      `Gentile cliente,\nle inviamo la nostra offerta.\n\n${proposalOfferBlock(input)}\n\nResto a disposizione per ogni chiarimento e per una chiamata.\nCordiali saluti\nIl team commerciale\nIdeaware`,
+    );
+    expect(result.body.includes('{{voci}}')).toBe(false);
+    expect(result.contentHash).toBe(proposalContentHash(input));
+    expect(composeProposalEmail(input, '2026-11-19')).toEqual(result);
+  });
+
+  it('segnaposto doppio o non da solo ⇒ blocco sul testo, insieme agli altri', () => {
+    const twice = composeProposalEmail(base({ body: 'Testo\n{{voci}}\n{{voci}}' }));
+    expect(!twice.ok && twice.blockers.map((b) => [b.code, b.field])).toEqual([['ITEMS_PLACEHOLDER_REPEATED', 'body']]);
+    const inline = composeProposalEmail(base({ subject: null, body: 'Le voci: {{voci}}' }));
+    expect(!inline.ok && inline.blockers.map((b) => [b.code, b.field])).toEqual([
+      ['SUBJECT_MISSING', 'subject'],
+      ['ITEMS_PLACEHOLDER_NOT_ALONE', 'body'],
+    ]);
+  });
+
+  it('il solo segnaposto non è un testo', () => {
+    const result = composeProposalEmail(base({ body: '\n {{voci}} \n' }));
+    expect(!result.ok && result.blockers.map((b) => b.code)).toEqual(['BODY_MISSING']);
   });
 });

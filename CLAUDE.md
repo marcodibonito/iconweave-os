@@ -1022,7 +1022,16 @@ codice, `composeProposalEmail` in `packages/core/src/proposal-mail-rules.ts` (pu
 versione, riga «Offerta n. <versione> — <titolo>», una riga per voce con quantità, unità, importo unitario e di riga in
 formato italiano, «Totale», valuta, «Offerta valida fino al gg/mm/aaaa»; tetti delle email rispettati; impronta del
 contenuto `proposalContentHash`; oggetto, testo o voci mancanti, totale diverso dalla somma, validità passata nel fuso
-Europe/Rome ⇒ blocchi). Destinatario solo tra gli indirizzi della trattativa (cliente, suoi referenti, lead), altrimenti
+Europe/Rome ⇒ blocchi). Il blocco dell'offerta (dalla riga «Offerta n.» alla validità) lo colloca `placeProposalBlock`
+(Prompt 2): al posto del segnaposto `{{voci}}` (`PROPOSAL_ITEMS_PLACEHOLDER`) se compare una volta su una riga sua
+(spazi ammessi); scritto più volte, in qualunque grafia, o non da solo sulla riga ⇒ blocchi `ITEMS_PLACEHOLDER_REPEATED`
+o `ITEMS_PLACEHOLDER_NOT_ALONE` su `body` (422 `PROPOSAL_NOT_SENDABLE`, detto nell'anteprima); il solo segnaposto non è
+un testo; senza segnaposto prima dell'ultimo paragrafo se il testo ne ha almeno due e l'ultimo è una chiusura breve (al
+più `PROPOSAL_CLOSING_MAX_LINES` = 3 righe e `PROPOSAL_CLOSING_MAX_CHARS` = 120 caratteri), altrimenti in fondo; una sola
+riga vuota prima e dopo il blocco, il resto del testo invariato; impronta del contenuto invariata (sul testo della
+versione, segnaposto compreso). La bozza del CMO mette `{{voci}}` su una riga sua prima dei saluti (istruzioni), i
+controlli lo tolgono prima di cercare numeri e azioni (`OFFER_DRAFT_ITEMS_PLACEHOLDER`), «Crea la versione» lo conserva;
+il modulo della versione lo spiega sotto il testo (`PROPOSAL_BODY_HINT`). Destinatario solo tra gli indirizzi della trattativa (cliente, suoi referenti, lead), altrimenti
 422 `RECIPIENT_NOT_ALLOWED` con `field: 'to'`; versione non componibile, non in bozza o trattativa chiusa ⇒ 422
 `PROPOSAL_NOT_SENDABLE` con `field`; una sola email in attesa per versione ⇒ 409 `PROPOSAL_SEND_PENDING`. Stati della
 versione legati all'email (`PROPOSAL_SEND_TRANSITIONS`, distinte da quelle a mano, che restano compreso `draft → sent`):
@@ -1057,8 +1066,8 @@ richiesta di consenso con il rimando alla versione; frasi dei nuovi controlli in
 `lib/outbound-email-labels.ts` e `lib/crm-labels.ts`, modulo in `lib/outbound-email-forms.ts`, Server Action in
 `app/crm/trattative/proposal-send-actions.ts`, componenti in `components/proposal-send.tsx` e `proposal-send-form.tsx`;
 demo in `/anteprima-stile`. Nessun invio automatico, nessuna notifica Telegram nuova.
-Prove: 2672 senza database (core 379, governor 88, contratti 242, database 57, integrations 275, API 96, worker 105, interfaccia
-1430), 1293 su PostgreSQL reale (database 462, integrations 146, API 503, worker 182). Tutto il resto indicato qui
+Prove: 2688 senza database (core 393, governor 88, contratti 243, database 57, integrations 275, API 96, worker 105, interfaccia
+1431), 1295 su PostgreSQL reale (database 462, integrations 146, API 505, worker 182). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

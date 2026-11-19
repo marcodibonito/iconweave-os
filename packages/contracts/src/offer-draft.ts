@@ -152,7 +152,7 @@ const subjectSchema = z
 const bodySchema = z
   .string()
   .describe(
-    `Testo dell’offerta rivolto al cliente, in italiano, testo semplice (niente HTML né Markdown), senza importi, al massimo ${OFFER_DRAFT_LIMITS.body} caratteri.`,
+    `Testo dell’offerta rivolto al cliente, in italiano, testo semplice (niente HTML né Markdown), senza importi, al massimo ${OFFER_DRAFT_LIMITS.body} caratteri, con il segnaposto {{voci}} una volta, su una riga sua, prima dei saluti.`,
   )
   .refine((value) => value.trim() !== '', 'Testo vuoto')
   .refine((value) => !FORBIDDEN.test(value.replace(/\r\n?/g, '\n')) && !HTML_TAG.test(value), 'Caratteri o markup non ammessi nel testo')
@@ -267,11 +267,20 @@ export function totalClaims(texts: readonly string[]): string[] {
   return matchesOf(texts, TOTAL_PATTERN);
 }
 
-/** Testi liberi della risposta (dove si cercano numeri, sconti, totali e azioni). */
+/**
+ * Segnaposto del blocco dell'offerta nel testo (lo stesso `PROPOSAL_ITEMS_PLACEHOLDER` di `@iconweave/core`, che qui non
+ * si importa): quando la email parte il codice ci mette l'elenco delle voci, il totale e la validità.
+ */
+export const OFFER_DRAFT_ITEMS_PLACEHOLDER = '{{voci}}';
+
+/**
+ * Testi liberi della risposta (dove si cercano numeri, sconti, totali e azioni). Il segnaposto `{{voci}}` del testo non
+ * è un testo del modello: si toglie prima dei controlli, così non conta mai come numero, riferimento o markup.
+ */
 export function offerDraftTexts(output: OfferDraftReportOutput): string[] {
   return [
     output.subject,
-    output.body,
+    output.body.split(OFFER_DRAFT_ITEMS_PLACEHOLDER).join(''),
     ...output.items.flatMap((item) => (item.note === null ? [] : [item.note])),
     ...output.openQuestions,
     ...output.assumptions,

@@ -35,6 +35,25 @@ Add sending an offer version to the customer, with the owner's L2 consent. No re
 Verification: typecheck, build, tests and PostgreSQL tests; check in the browser. Report the real outcome.
 ```
 
+### Prompt 2 — Items before the signature
+
+Origin: owner's request of 19/11/2026 ("Yes, fix it here"). In the preview the item list and the total appeared after
+the "Il team commerciale" signature, which is part of the version's text. Run by an agent on the Opus 5.5 model.
+
+```text
+In the offer email composed by the code, the item list, the total and the validity must come before the greetings and
+the signature, not after.
+
+1. If the version's text contains the placeholder {{voci}} (once, on its own line), the offer block goes there. More
+   than one placeholder ⇒ the version cannot be sent, with the reason.
+2. Without a placeholder, the block goes before the last paragraph when it is a short closing (greetings and
+   signature); otherwise at the end, as today. Pure, deterministic rule, with tests.
+3. The version form explains the placeholder; the CMO draft uses it before the greetings, and the placeholder does not
+   count as an invented number.
+
+Verification: typecheck, build, tests and PostgreSQL tests; check in the browser. Report the real outcome.
+```
+
 ## Outline
 
 - **0:00–1:00** · Sprint 3's milestone: a proposal ready for consent.

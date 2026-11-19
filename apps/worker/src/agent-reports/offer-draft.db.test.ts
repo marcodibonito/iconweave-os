@@ -38,7 +38,7 @@ let entryId = '';
 const CLIENT_EMAIL = 'acquisti@zefiro-logistica.it';
 const OUTPUT: OfferDraftReportOutput = {
   subject: 'Proposta per il gestionale delle consegne',
-  body: 'Buongiorno,\n\nle proponiamo lo sviluppo del gestionale e l’assistenza per un anno.\n\nCordiali saluti,\nIl team commerciale',
+  body: 'Buongiorno,\n\nle proponiamo lo sviluppo del gestionale e l’assistenza per un anno.\n\n{{voci}}\n\nCordiali saluti,\nIl team commerciale',
   items: [
     { code: 'SVIL-GEST', quantity: 1, note: 'Sviluppo del gestionale' },
     { code: 'ASSIST-MESE', quantity: 12, note: null },

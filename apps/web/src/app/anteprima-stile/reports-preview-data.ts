@@ -884,7 +884,7 @@ export const DEMO_OFFER_FACTS: OfferDraftFacts = {
 
 export const DEMO_OFFER_OUTPUT: OfferDraftReportOutput = {
   subject: 'Gestionale per le consegne dei vostri magazzini',
-  body: 'Buongiorno,\n\ngrazie per averci descritto le vostre consegne. Le proponiamo un gestionale web su misura per i tre magazzini, con hosting e manutenzione, e alcune ore di formazione per il personale.\n\nCordiali saluti,\nIl team commerciale',
+  body: 'Buongiorno,\n\ngrazie per averci descritto le vostre consegne. Le proponiamo un gestionale web su misura per i tre magazzini, con hosting e manutenzione, e alcune ore di formazione per il personale.\n\n{{voci}}\n\nCordiali saluti,\nIl team commerciale',
   items: [
     { code: 'WEB-GEST', quantity: 1, note: 'Il gestionale per le consegne.' },
     { code: 'HOST-M', quantity: 12, note: 'Un anno di hosting e manutenzione.' },
@@ -973,8 +973,6 @@ export const DEMO_PROPOSAL_EMAIL_PREVIEW: ProposalEmailPreviewResponse = {
     'le proponiamo un gestionale web per le consegne, con hosting e manutenzione per un anno.',
     '<script>alert(1)</script> resta testo, come https://esempio.invalid.',
     '',
-    'Il team commerciale',
-    '',
     'Offerta n. 1 — Gestionale consegne (demo)',
     '',
     '1. WEB-GEST · Gestionale web su misura (demo): 1 forfait × 8.500,00 EUR = 8.500,00 EUR',
@@ -984,6 +982,8 @@ export const DEMO_PROPOSAL_EMAIL_PREVIEW: ProposalEmailPreviewResponse = {
     'Totale: 10.200,00 EUR',
     'Importi in EUR.',
     'Offerta valida fino al 19/12/2026.',
+    '',
+    'Il team commerciale',
   ].join('\n'),
   contentHash: 'd'.repeat(64),
   blockers: [],

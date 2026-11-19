@@ -6,6 +6,7 @@
 import {
   type AgentReportResponse,
   isOfferDraftOutput,
+  OFFER_DRAFT_ITEMS_PLACEHOLDER,
   OFFER_DRAFT_TASK,
   type OfferDraftCheckKind,
   type OfferDraftChecks,
@@ -20,6 +21,15 @@ import { countLabel } from './format';
 
 export const OFFER_TASK = OFFER_DRAFT_TASK;
 export const CATALOG_HREF = '/crm/listino';
+
+/**
+ * Aiuto sotto il testo della versione: dove va l'elenco delle voci nella email (regola di `placeProposalBlock` in
+ * `@iconweave/core`, ripetuta qui in parole; l'anteprima dell'invio resta quella dell'API).
+ */
+export const PROPOSAL_BODY_HINT =
+  `Nella email l’elenco delle voci, il totale e la validità vanno al posto di ${OFFER_DRAFT_ITEMS_PLACEHOLDER}, scritto una volta su una riga sua ` +
+  '(per esempio prima dei saluti). Senza segnaposto vanno prima dell’ultimo paragrafo se è una chiusura breve ' +
+  '(al più 3 righe e 120 caratteri, con almeno due paragrafi), altrimenti in fondo.';
 export const opportunityHref = (id: string): string => `/crm/trattative/${encodeURIComponent(id)}`;
 
 /** Modulo della nuova versione dell'offerta; con la bozza (`?bozza=`) la pagina rilegge il rapporto e lo ricontrolla. */
