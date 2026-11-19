@@ -6,12 +6,15 @@ import {
   checkLeadQualification,
   checkMailTriage,
   checkOfferDraft,
+  checkOfferEstimate,
   type LeadQualificationFacts,
   type LeadQualificationReportOutput,
   type MailTriageFacts,
   type MailTriageReportOutput,
   type OfferDraftFacts,
   type OfferDraftReportOutput,
+  type OfferEstimateFacts,
+  type OfferEstimateReportOutput,
   type SystemReportFacts,
 } from '@iconweave/contracts';
 import {
@@ -20,6 +23,7 @@ import {
   readLeadQualificationFacts,
   readMailTriageFacts,
   readOfferDraftFacts,
+  readOfferEstimateFacts,
   readSystemReportFacts,
 } from '@iconweave/database';
 import type { ModelRequest } from '@iconweave/integrations';
@@ -27,6 +31,7 @@ import { buildBriefingRequest } from './briefing.js';
 import { buildLeadQualificationRequest } from './lead-qualification.js';
 import { buildMailTriageRequest } from './mail-triage.js';
 import { buildOfferDraftRequest } from './offer-draft.js';
+import { buildOfferEstimateRequest } from './offer-estimate.js';
 import { buildSystemReportRequest } from './system-report.js';
 
 // Registro dei compiti di rapporto nel worker: per ogni compito la lettura dei dati (una transazione di sola lettura
@@ -104,5 +109,16 @@ export const WORKER_REPORT_TASKS: Readonly<Record<AgentReportTaskKey, WorkerRepo
     checkFacts: (facts) => AGENT_REPORT_TASKS['cmo.offer_draft'].factsSchema.parse(facts),
     buildRequest: (facts) => buildOfferDraftRequest(facts as OfferDraftFacts),
     checkOutput: (output, facts) => ({ ...checkOfferDraft(output as OfferDraftReportOutput, facts) }),
+  },
+  'cto.offer_estimate': {
+    readFacts: async (db, { organizationId, now, opportunityId }) => {
+      if (opportunityId === null) throw new ReportSubjectMissing();
+      // Trattativa sparita ⇒ `OfferEstimateSubjectMissing`; chiusa ⇒ `OfferEstimateSubjectClosed` (il runner nega, senza
+      // chiamare il modello).
+      return readOfferEstimateFacts(db, { organizationId, now, opportunityId });
+    },
+    checkFacts: (facts) => AGENT_REPORT_TASKS['cto.offer_estimate'].factsSchema.parse(facts),
+    buildRequest: (facts) => buildOfferEstimateRequest(facts as OfferEstimateFacts),
+    checkOutput: (output, facts) => ({ ...checkOfferEstimate(output as OfferEstimateReportOutput, facts) }),
   },
 };

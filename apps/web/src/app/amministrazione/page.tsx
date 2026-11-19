@@ -40,6 +40,7 @@ import { apiGet } from '../../lib/api-data';
 import { comparableLabel, periodText, QUARTER_STATUS, vatBalanceWord } from '../../lib/finance-labels';
 import { countLabel, formatDate, formatDateTime } from '../../lib/format';
 import { readFinanceYear } from '../../lib/finance-links';
+import { INTERNAL_COST_HREF } from '../../lib/margin-labels';
 import type { SearchParams } from '../../lib/list-params';
 import { requireOwner } from '../../lib/session';
 import { ServiceUnavailable } from '../service-unavailable';
@@ -100,6 +101,7 @@ function Header({ data }: { data: FinanceDashboardResponse }) {
             Dati al {formatDate(data.today, 'long')} · {when}
           </span>
           <span>Calcolato il {formatDateTime(data.generatedAt)}</span>
+          <Link href={INTERNAL_COST_HREF}>Costo giornaliero interno</Link>
         </>
       }
       actions={
@@ -800,6 +802,10 @@ function HowToRead({ data }: { data: FinanceDashboardResponse }) {
         </li>
         <li>
           «Oggi» è il {formatDate(data.today, 'long')} a Roma: scaduto, finestre e trimestri si contano da lì.
+        </li>
+        <li>
+          Il margine delle trattative (giornate stimate dal CTO per il <Link href={INTERNAL_COST_HREF}>costo giornaliero interno</Link> che
+          dichiari tu) si calcola nella scheda di ogni trattativa, alla lettura, e non entra in questi numeri.
         </li>
         <li>
           Un numero che i dati non permettono di calcolare si dice con il motivo (per esempio «dati insufficienti»), mai con

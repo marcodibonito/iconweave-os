@@ -2,6 +2,7 @@ import {
   MAIL_RESOURCE,
   type MailSendConnectionResponse,
   type OpportunityDetailResponse,
+  type OpportunityMarginResponse,
   OUTBOUND_MAIL_OPERATION,
   type OutboundRecipientsResponse,
   type ProposalEmailPreviewResponse,
@@ -16,6 +17,7 @@ import { WorkPage } from '../../../../../../../components/work-page';
 import { apiGet, apiSend } from '../../../../../../../lib/api-data';
 import { PROPOSAL_STATUS } from '../../../../../../../lib/crm-labels';
 import { formatAmount, formatDate } from '../../../../../../../lib/format';
+import { sendMarginWarning } from '../../../../../../../lib/margin-labels';
 import { opportunityHref } from '../../../../../../../lib/offer-draft-labels';
 import { addAddressHref, COUNTERPARTY_KIND, isUuid, proposalSendHref } from '../../../../../../../lib/outbound-email-labels';
 import { requireOwner } from '../../../../../../../lib/session';
@@ -42,11 +44,14 @@ export default async function ProposalSendPage({ params }: { params: Promise<{ i
   // La versione deve essere di questa trattativa: altrimenti la pagina non esiste.
   const proposal = opportunity.proposals.find((item) => item.id === proposalId);
   if (!proposal) notFound();
-  const [preview, recipients, connection] = await Promise.all([
+  const [preview, recipients, connection, marginRead] = await Promise.all([
     apiSend<ProposalEmailPreviewResponse>('/outbound-emails/proposal-preview', 'POST', { proposalId }, { fields: [] }),
     apiGet<OutboundRecipientsResponse>(`/outbound-emails/recipients?opportunityId=${encodeURIComponent(id)}`),
     apiGet<MailSendConnectionResponse>('/mail/send-connection'),
+    // Margine calcolato dall'API: solo un avviso, mai un blocco dell'invio.
+    apiGet<OpportunityMarginResponse>(`/opportunities/${encodeURIComponent(id)}/margin`),
   ]);
+  const marginWarning = marginRead.kind === 'ok' ? sendMarginWarning(marginRead.data, proposalId, marginRead.data.cost?.marginThresholdPercent ?? null) : null;
   if (recipients.kind === 'unreachable') return <ServiceUnavailable retryHref={href} />;
   const status = PROPOSAL_STATUS[proposal.status];
   const header = (
@@ -79,6 +84,11 @@ export default async function ProposalSendPage({ params }: { params: Promise<{ i
 
   return (
     <WorkPage section="crm" header={header}>
+      {marginWarning && (
+        <Notice tone={marginWarning.tone}>
+          {marginWarning.text} <Link href={marginWarning.href}>{marginWarning.linkLabel}</Link>
+        </Notice>
+      )}
       <div className="grid">
         <Card title="Anteprima esatta" className="span-7">
           <p className="card-note">

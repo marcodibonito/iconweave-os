@@ -136,3 +136,29 @@ export function truncateText(value: string, max: number): { text: string; trunca
   const chars = Array.from(value);
   return chars.length <= max ? { text: value, truncated: false } : { text: chars.slice(0, max).join(''), truncated: true };
 }
+
+/** Indirizzi email in un testo libero. */
+const EMAIL_IN_TEXT = /[^\s<>()[\]{}"',;:]+@[^\s<>()[\]{}"',;:]+\.[^\s<>()[\]{}"',;:]+/gu;
+/** Telefoni (e partite IVA, codici lunghi): almeno sette cifre, anche separate da spazi, punti, trattini o col «+». */
+const PHONE_IN_TEXT = /\+?\d(?:[\s.-]?\d){6,}/gu;
+/** Importi con la valuta prima o dopo: «€ 1.200», «1.200,50 euro», «EUR 300», «$40». */
+const AMOUNT_IN_TEXT =
+  /(?:(?:€|\$|£|(?<![\p{L}])(?:eur|euro|usd)(?![\p{L}]))\s*\d(?:[\d.,']*\d)?|\d(?:[\d.,']*\d)?\s*(?:€|\$|£|(?<![\p{L}])(?:eur|euro|usd|k€)(?![\p{L}])))/giu;
+
+/**
+ * Toglie da un testo libero (oggetto e testo di un'offerta scritti dal proprietario) ciò che verso un modello non esce:
+ * indirizzi email, telefoni e codici lunghi, importi con la valuta. Ognuno diventa un segnaposto in parole. I nomi di
+ * persona non si riconoscono qui: chi scrive il testo lo sa (la scheda della trattativa lo dice).
+ */
+export function redactForModel(value: string): { text: string; redacted: boolean } {
+  let redacted = false;
+  const mark = (replacement: string) => () => {
+    redacted = true;
+    return replacement;
+  };
+  const text = value
+    .replace(EMAIL_IN_TEXT, mark('[indirizzo omesso]'))
+    .replace(AMOUNT_IN_TEXT, mark('[importo omesso]'))
+    .replace(PHONE_IN_TEXT, mark('[numero omesso]'));
+  return { text, redacted };
+}

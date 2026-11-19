@@ -218,6 +218,13 @@
       "when": 1795110000000,
       "tag": "0030_invio_offerta",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1795120000000,
+      "tag": "0031_stima_margine",
+      "breakpoints": true
     }
   ]
 }

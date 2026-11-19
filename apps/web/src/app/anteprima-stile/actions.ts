@@ -4,6 +4,7 @@
 import { notFound } from 'next/navigation';
 import { prepare } from '../../lib/crm-forms';
 import type { FormState } from '../../lib/form-state';
+import { internalCostSpec } from '../../lib/internal-cost-forms';
 import { type AssignmentResult, modelBudgetSpec, modelCatalogCreateSpec } from '../../lib/model-forms';
 import { DEMO_VIOLATIONS } from './models-preview-data';
 
@@ -83,4 +84,12 @@ export async function previewProposalSend(): Promise<FormState> {
     errorCode: 'OUTBOUND_EMAIL_DENIED',
     ruleCode: 'CAPABILITY_MISSING',
   };
+}
+
+/** Costo giornaliero interno della sola anteprima: controlla il modulo con lo stesso schema della pagina vera e non salva nulla. */
+export async function previewInternalCost(form: FormData): Promise<FormState> {
+  if (process.env.NODE_ENV === 'production') notFound();
+  const prepared = prepare(internalCostSpec, form);
+  if (!prepared.ok) return prepared.state;
+  return { status: 'success', fieldErrors: {}, message: 'Esempio: costo controllato (demo, nulla è stato salvato).' };
 }

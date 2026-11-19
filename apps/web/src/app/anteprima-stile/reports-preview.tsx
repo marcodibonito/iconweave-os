@@ -2,22 +2,29 @@
 // modello: un briefing del mattino completato e uno che non partirebbe per la regione, un rapporto tecnico completato,
 // uno negato e uno in preparazione, due qualificazioni di un lead del CMO (controlli superati e non), lo smistamento della
 // posta del CMO (lotto, verifica, rapporti e celle accanto ai candidati), la bozza d'offerta del CMO (controlli superati e
-// non, listino vuoto), una versione dell'offerta con righe e il suo «Prepara l'invio» (anteprima, destinatario, blocco), con
-// testi dichiarati come dimostrativi.
+// non, listino vuoto), una versione dell'offerta con righe e il suo «Prepara l'invio» (anteprima, destinatario, blocco), la
+// stima del CTO (controlli superati e con errori gravi) con il margine (costo non dichiarato, sotto la soglia) e il modulo
+// del costo giornaliero, con testi dichiarati come dimostrativi.
 import { ReportFacts, ReportModel, ReportOutcome, ReportPreflight, ReportRequestButton, ReportsTable, ReportText } from '../../components/agent-reports';
+import { InternalCostForm } from '../../components/internal-cost-form';
 import { MailTriageCell } from '../../components/mail-triage';
 import { MailTriageBatchPanel } from '../../components/mail-triage-section';
+import { OpportunityMarginView } from '../../components/opportunity-margin';
 import { ProposalContent } from '../../components/proposal-content';
 import { ProposalSendPreview } from '../../components/proposal-send';
 import { ProposalSendForm } from '../../components/proposal-send-form';
 import { ReportSchedulePanel } from '../../components/report-schedules';
-import { Card } from '../../components/ui';
-import { previewProposalSend, previewReportRequest, previewReportSchedule } from './actions';
+import { Card, Notice } from '../../components/ui';
+import { sendMarginWarning } from '../../lib/margin-labels';
+import { previewInternalCost, previewProposalSend, previewReportRequest, previewReportSchedule } from './actions';
 import {
   DEMO_BRIEFING_DONE,
   DEMO_BRIEFING_FACTS,
   DEMO_BRIEFING_OUTPUT,
   DEMO_BRIEFING_PREFLIGHT_DENIED,
+  DEMO_ESTIMATE_BAD,
+  DEMO_ESTIMATE_DONE,
+  DEMO_ESTIMATE_PREFLIGHT,
   DEMO_LEAD_BAD,
   DEMO_LEAD_DONE,
   DEMO_LEAD_PREFLIGHT,
@@ -27,6 +34,8 @@ import {
   DEMO_MAIL_DONE,
   DEMO_MAIL_PREFLIGHT,
   DEMO_MAIL_TRIAGES,
+  DEMO_MARGIN_BELOW,
+  DEMO_MARGIN_NO_COST,
   DEMO_OFFER_BAD,
   DEMO_OFFER_DONE,
   DEMO_OFFER_PREFLIGHT,
@@ -153,6 +162,28 @@ export function ReportsPreview() {
       />
       <h3 className="model-subtitle">Versione non inviabile: validità passata (demo)</h3>
       <ProposalSendPreview preview={DEMO_PROPOSAL_EMAIL_BLOCKED} />
+      <h3 className="model-subtitle">Stima del CTO: prima di partire (demo: la conferma non accoda nulla)</h3>
+      <ReportPreflight preflight={DEMO_ESTIMATE_PREFLIGHT} />
+      <div className="report-request">
+        <ReportRequestButton preflight={DEMO_ESTIMATE_PREFLIGHT} action={previewReportRequest} />
+      </div>
+      <h3 className="model-subtitle">Stima completata, controlli superati (demo)</h3>
+      {DEMO_ESTIMATE_DONE.output && <ReportText output={DEMO_ESTIMATE_DONE.output} report={DEMO_ESTIMATE_DONE} />}
+      <h3 className="model-subtitle">Stima con errori gravi: importo, numero inventato, giornate fuori misura, invio affermato (demo)</h3>
+      {DEMO_ESTIMATE_BAD.output && <ReportText output={DEMO_ESTIMATE_BAD.output} report={DEMO_ESTIMATE_BAD} />}
+      <h3 className="model-subtitle">Dati inviati per la stima (demo: nessun importo, nessun nome del cliente)</h3>
+      <ReportFacts input={DEMO_ESTIMATE_DONE.input ?? {}} inputHash={DEMO_ESTIMATE_DONE.inputHash} taskKey="cto.offer_estimate" />
+      <h3 className="model-subtitle">Margine con il costo giornaliero non dichiarato (demo)</h3>
+      <OpportunityMarginView margin={DEMO_MARGIN_NO_COST} />
+      <h3 className="model-subtitle">Margine sotto la soglia, con una stima più recente scartata per errori gravi (demo)</h3>
+      <OpportunityMarginView margin={DEMO_MARGIN_BELOW} />
+      <h3 className="model-subtitle">Avviso in «Prepara l’invio» (demo: non blocca)</h3>
+      {(() => {
+        const warning = sendMarginWarning(DEMO_MARGIN_BELOW, DEMO_PROPOSAL.id, DEMO_MARGIN_BELOW.cost?.marginThresholdPercent ?? null);
+        return warning ? <Notice tone={warning.tone}>{warning.text}</Notice> : null;
+      })()}
+      <h3 className="model-subtitle">Costo giornaliero interno non dichiarato: il modulo vuoto (demo: controlla e non salva)</h3>
+      <InternalCostForm cost={{ current: null, version: 0 }} action={previewInternalCost} />
     </Card>
   );
 }

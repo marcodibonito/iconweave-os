@@ -28,6 +28,8 @@ export * from './briefing-report.js';
 export * from './lead-qualification.js';
 export * from './mail-triage.js';
 export * from './offer-draft.js';
+export * from './offer-estimate.js';
+export * from './internal-cost.js';
 export * from './agent-report-tasks.js';
 export * from './agent-report-schedules.js';
 export * from './model-comparison-checks.js';

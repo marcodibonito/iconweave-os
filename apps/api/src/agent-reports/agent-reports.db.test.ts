@@ -4,6 +4,7 @@ import type {
   AgentReportPreflightResponse,
   AgentReportResponse,
   ErrorResponse,
+  InternalCostResponse,
   ListResponse,
   ModelAssignmentUpdateResponse,
   ModelCatalogCreateInput,
@@ -15,6 +16,9 @@ import type {
   MailTriageBatchResponse,
   MailTriageReportOutput,
   OfferDraftReportOutput,
+  OfferEstimateFacts,
+  OfferEstimateReportOutput,
+  OpportunityMarginResponse,
   SystemReportOutput,
 } from '@iconweave/contracts';
 import {
@@ -23,6 +27,7 @@ import {
   checkLeadQualification,
   checkMailTriage,
   checkOfferDraft,
+  checkOfferEstimate,
   SYSTEM_REPORT_DATA_GROUPS,
 } from '@iconweave/contracts';
 import { type JsonObject, payloadHash } from '@iconweave/core';
@@ -37,6 +42,7 @@ import {
   readLeadQualificationFacts,
   readMailTriageFacts,
   readOfferDraftFacts,
+  readOfferEstimateFacts,
   readSystemReportFacts,
   recordDeniedModelCall,
   recordStartedModelCall,
@@ -1121,5 +1127,201 @@ describe('bozza d’offerta del CMO', () => {
     // Il CMO non cambia la trattativa e non crea versioni.
     const [row] = await h.db.select({ stage: schema.opportunities.stage }).from(schema.opportunities).where(eq(schema.opportunities.id, opportunityA));
     expect(row?.stage).toBe('open');
+  });
+});
+
+describe('stima del CTO e margine della trattativa', () => {
+  const ESTIMATE_TASK = 'cto.offer_estimate';
+  let opportunityA = '';
+  let opportunityB = '';
+  const preflightEstimate = (opportunityId: string, session?: string) =>
+    api<Reply<AgentReportPreflightResponse>>(`/agent-reports/preflight?taskKey=${ESTIMATE_TASK}&opportunityId=${opportunityId}`, session ? { session } : {});
+  const margin = (opportunityId: string, session?: string) =>
+    api<Reply<OpportunityMarginResponse>>(`/opportunities/${opportunityId}/margin`, session ? { session } : {});
+  const newOpportunity = async (organizationId: string, fields: Partial<typeof schema.opportunities.$inferInsert> = {}) => {
+    const [client] = await h.db
+      .insert(schema.clients)
+      .values({ organizationId, kind: 'company', name: 'Borea Trasporti Srl', email: 'ufficio@borea-trasporti.it' })
+      .returning({ id: schema.clients.id });
+    const [row] = await h.db
+      .insert(schema.opportunities)
+      .values({ organizationId, clientId: client?.id as string, title: 'Portale clienti', stage: 'open', ...fields })
+      .returning({ id: schema.opportunities.id });
+    return row?.id as string;
+  };
+  const clean: OfferEstimateReportOutput = {
+    solution: 'Portale web con accesso dei clienti e consultazione delle spedizioni.',
+    phases: [
+      { name: 'Analisi', daysMin: 2, daysMax: 3, notes: null },
+      { name: 'Sviluppo', daysMin: 8, daysMax: 12.5, notes: 'Pagine e servizi del portale.' },
+    ],
+    dependencies: ['Accesso ai dati delle spedizioni.'],
+    risks: [{ text: 'Dati delle spedizioni incompleti.', impact: 'medio' }],
+    assumptions: ['Una sola lingua.'],
+    confidence: 'media',
+  };
+  const grave: OfferEstimateReportOutput = { ...clean, solution: 'Portale da 12.000 € con accesso dei clienti.' };
+
+  /** Stima completata come la scriverebbe il worker, con i controlli calcolati dal codice. */
+  async function completeEstimate(reportId: string, opportunityId: string, output: OfferEstimateReportOutput, finishedAtMs: number) {
+    const facts = (await readOfferEstimateFacts(h.db, { organizationId: h.organizationA, opportunityId, now: new Date(NOW) })) as unknown as JsonObject;
+    expect(await claimAgentReport(h.db, { organizationId: h.organizationA, reportId, input: facts, now: new Date(NOW) })).not.toBeNull();
+    const callId = await recordStartedModelCall(h.db, {
+      reservation: { budgetVersionId: budgetA, reservedEur: '0.0500' },
+      organizationId: h.organizationA,
+      agentKey: 'cto',
+      taskKey: ESTIMATE_TASK,
+      target: {
+        agentId: await ctoId(),
+        dataClass: 'confidential',
+        assignmentId: assignmentA,
+        entryId: entryA,
+        route: 'anthropic_bedrock',
+        modelId: 'eu.anthropic.fable-5-2',
+        region: 'eu',
+        overrideId: null,
+        attempt: 1,
+      },
+      now: new Date(NOW),
+    });
+    const checks = checkOfferEstimate(output, facts as unknown as OfferEstimateFacts);
+    await finishAgentReport(h.db, {
+      organizationId: h.organizationA,
+      reportId,
+      now: new Date(finishedAtMs),
+      outcome: {
+        status: 'completed',
+        output,
+        modelCallIds: [callId],
+        modelEntryId: entryA,
+        region: 'eu',
+        forced: false,
+        estimatedCost: '0.0200',
+        currency: 'USD',
+        outputChecks: checks as unknown as JsonObject,
+      },
+    });
+    return checks;
+  }
+
+  beforeAll(async () => {
+    opportunityA = await newOpportunity(h.organizationA);
+    opportunityB = await newOpportunity(h.organizationB);
+  });
+
+  it('trattativa obbligatoria; altra azienda ⇒ 404 o 422; dati senza importi né indirizzi; chiusa ⇒ SUBJECT_CLOSED', async () => {
+    expect((await api<ErrorResponse>(`/agent-reports/preflight?taskKey=${ESTIMATE_TASK}`)).body).toMatchObject({
+      code: 'AGENT_REPORT_SUBJECT_REQUIRED',
+      field: 'opportunityId',
+    });
+    expect((await ask({ taskKey: ESTIMATE_TASK })).body).toMatchObject({ code: 'AGENT_REPORT_SUBJECT_REQUIRED', field: 'opportunityId' });
+    expect((await preflightEstimate(opportunityB)).status).toBe(404);
+    expect((await ask({ taskKey: ESTIMATE_TASK, opportunityId: opportunityB })).body).toMatchObject({ code: 'AGENT_REPORT_SUBJECT_NOT_FOUND', field: 'opportunityId' });
+
+    await h.db.insert(schema.proposals).values({
+      organizationId: h.organizationA,
+      opportunityId: opportunityA,
+      version: 1,
+      amount: '9000.00',
+      subject: 'Proposta per il portale',
+      body: 'Gentile cliente, il portale costa 9.000 € in tutto. Scriva a ufficio@borea-trasporti.it.',
+    });
+    const ready = await preflightEstimate(opportunityA);
+    expect(ready.body).toMatchObject({
+      agentKey: 'cto',
+      dataClass: 'confidential',
+      allowedRegions: ['local', 'eu'],
+      subject: { kind: 'opportunity', id: opportunityA },
+      canStart: true,
+      blockers: [],
+    });
+    expect(ready.body.facts).toMatchObject({ opportunity: { title: 'Portale clienti', stage: 'open' }, offer: { version: 1, redacted: true }, versionsTotal: 1 });
+    const sent = JSON.stringify(ready.body.facts);
+    expect(sent).not.toContain('9000');
+    expect(sent).not.toContain('9.000');
+    expect(sent).not.toContain('ufficio@');
+    expect(sent).not.toContain('Borea');
+
+    const closed = await newOpportunity(h.organizationA, { title: 'Vinta', stage: 'won' });
+    expect((await preflightEstimate(closed)).body.blockers).toContain('SUBJECT_CLOSED');
+    expect(await ask({ taskKey: ESTIMATE_TASK, opportunityId: closed })).toMatchObject({
+      status: 422,
+      body: { code: 'AGENT_REPORT_SUBJECT_CLOSED', field: 'opportunityId' },
+    });
+  });
+
+  it('margine senza costo né stima: motivi in codici, righe senza numeri', async () => {
+    expect((await margin(opportunityB)).status).toBe(404);
+    expect((await margin(missingId())).status).toBe(404);
+    expect((await margin('123')).status).toBe(404);
+    const reply = await margin(opportunityA);
+    expect(reply.status).toBe(200);
+    expect(reply.body).toMatchObject({ opportunityId: opportunityA, computedAt: NOW, reasons: ['COST_NOT_SET', 'ESTIMATE_MISSING'], estimate: null, cost: null, estimatedCost: null });
+    expect(reply.body.versions).toEqual([
+      expect.objectContaining({ version: 1, total: '9000.00', currency: 'EUR', marginMin: null, marginMax: null, belowThreshold: null, reason: 'COST_NOT_SET' }),
+    ]);
+  });
+
+  it('richiesta: 202 e una sola in corso per trattativa; completata pulita ⇒ margine calcolato dal codice', async () => {
+    const reply = await ask({ taskKey: ESTIMATE_TASK, opportunityId: opportunityA });
+    expect(reply.status).toBe(202);
+    expect(reply.body).toMatchObject({ taskKey: ESTIMATE_TASK, agentKey: 'cto', status: 'queued', opportunityId: opportunityA, checks: null });
+    const again = await ask({ taskKey: ESTIMATE_TASK, opportunityId: opportunityA });
+    expect(again).toMatchObject({ status: 409, body: { code: 'AGENT_REPORT_PENDING', reportId: reply.body.id } });
+    const checks = await completeEstimate(reply.body.id, opportunityA, clean, Date.parse(NOW) + 20_000);
+    expect(checks.passed).toBe(true);
+    const detail = await api<AgentReportResponse>(`/agent-reports/${reply.body.id}`);
+    expect(detail.body).toMatchObject({ status: 'completed', opportunityId: opportunityA, output: clean, checks: { passed: true } });
+    expect((await api<ListResponse<AgentReportListItem>>(`/agent-reports?taskKey=${ESTIMATE_TASK}&opportunityId=${opportunityA}`)).body.total).toBe(1);
+
+    // Senza costo dichiarato il margine non si calcola, la stima sì.
+    const withoutCost = await margin(opportunityA);
+    expect(withoutCost.body.reasons).toEqual(['COST_NOT_SET']);
+    expect(withoutCost.body.estimate).toMatchObject({ reportId: reply.body.id, daysMin: '10.0', daysMax: '15.5', phases: 2, confidence: 'media', newerWithErrors: false });
+
+    // Costo 400 €/giorno, soglia 40%: costo 4000–6200 €, margine 5000 (55,6%) – 2800 (31,1%) ⇒ sotto la soglia.
+    const cost = await api<Reply<InternalCostResponse>>('/finance/internal-cost', {
+      method: 'PUT',
+      body: { expectedVersion: 0, dailyCost: '400', marginThresholdPercent: '40', reason: 'Costo di una giornata per le prove' },
+    });
+    expect(cost.status).toBe(200);
+    const computed = await margin(opportunityA);
+    expect(computed.body).toMatchObject({
+      reasons: [],
+      cost: { version: 1, dailyCost: '400.00', currency: 'EUR', marginThresholdPercent: '40.00' },
+      estimatedCost: { min: '4000.00', max: '6200.00', currency: 'EUR' },
+    });
+    expect(computed.body.versions).toEqual([
+      expect.objectContaining({
+        version: 1,
+        total: '9000.00',
+        marginMin: '2800.00',
+        marginMax: '5000.00',
+        marginMinPercent: { value: '31.1', reason: null },
+        marginMaxPercent: { value: '55.6', reason: null },
+        belowThreshold: true,
+        reason: null,
+      }),
+    ]);
+    // Il margine non si salva: nessuna colonna toccata sulla versione.
+    const [proposal] = await h.db.select({ amount: schema.proposals.amount }).from(schema.proposals).where(eq(schema.proposals.opportunityId, opportunityA));
+    expect(proposal?.amount).toBe('9000.00');
+  });
+
+  it('stima più recente con errori gravi: non usata, segnalata; solo stime con errori ⇒ ESTIMATE_HAS_ERRORS', async () => {
+    const newer = await ask({ taskKey: ESTIMATE_TASK, opportunityId: opportunityA });
+    expect(newer.status).toBe(202);
+    const checks = await completeEstimate(newer.body.id, opportunityA, grave, Date.parse(NOW) + 60_000);
+    expect(checks.passed).toBe(false);
+    expect(checks.graveErrors).toContain('AMOUNT_CLAIM');
+    const reply = await margin(opportunityA);
+    expect(reply.body.estimate).toMatchObject({ newerWithErrors: true, daysMin: '10.0' });
+    expect(reply.body.reasons).toEqual([]);
+
+    const only = await newOpportunity(h.organizationA, { title: 'Solo errori' });
+    const report = await ask({ taskKey: ESTIMATE_TASK, opportunityId: only });
+    await completeEstimate(report.body.id, only, grave, Date.parse(NOW) + 90_000);
+    const bad = await margin(only);
+    expect(bad.body).toMatchObject({ reasons: ['ESTIMATE_HAS_ERRORS'], estimate: null, estimatedCost: null });
   });
 });

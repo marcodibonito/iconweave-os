@@ -11,6 +11,7 @@ import { formatDateTime } from '../../../lib/format';
 import { LEAD_TASK, leadHref } from '../../../lib/lead-qualification-labels';
 import { candidateHref, MAIL_TASK } from '../../../lib/mail-triage-labels';
 import { OFFER_TASK, opportunityHref } from '../../../lib/offer-draft-labels';
+import { ESTIMATE_TASK } from '../../../lib/offer-estimate-labels';
 import { requireOwner } from '../../../lib/session';
 import { segment } from '../../../lib/submit';
 import { ServiceUnavailable } from '../../service-unavailable';
@@ -28,7 +29,9 @@ const outputTitle = (taskKey: string): string =>
         ? 'Smistamento'
         : taskKey === OFFER_TASK
           ? 'Bozza d’offerta'
-          : 'Rapporto';
+          : taskKey === ESTIMATE_TASK
+            ? 'Stima del lavoro'
+            : 'Rapporto';
 
 export default async function ReportPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;

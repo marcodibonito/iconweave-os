@@ -40,11 +40,13 @@ const SUBJECT_MISSING_ERRORS = new Set([
   'LeadQualificationSubjectMissing',
   'MailTriageSubjectMissing',
   'OfferDraftSubjectMissing',
+  'OfferEstimateSubjectMissing',
 ]);
 /** Soggetto presente ma non più adatto al compito: il rapporto si nega con il codice, senza chiamare il modello. */
 const SUBJECT_DENIED_ERRORS: Readonly<Record<string, string>> = {
   MailTriageSubjectNotPending: 'SUBJECT_NOT_PENDING',
   OfferDraftSubjectClosed: 'SUBJECT_CLOSED',
+  OfferEstimateSubjectClosed: 'SUBJECT_CLOSED',
   OfferDraftCatalogEmpty: 'CATALOG_EMPTY',
   OfferDraftCatalogTooLarge: 'CATALOG_TOO_LARGE',
 };

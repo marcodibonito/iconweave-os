@@ -7,6 +7,7 @@ import {
   opportunityCreateSchema,
   type OpportunityDetailResponse,
   type OpportunityListQuery,
+  type OpportunityMarginResponse,
   opportunityListQuerySchema,
   type OpportunityResponse,
   type OpportunityUpdate,
@@ -20,12 +21,16 @@ import {
 import type { OwnerContext } from '../auth/auth.service.js';
 import { CurrentOwner, OwnerSessionGuard } from '../auth/owner-session.guard.js';
 import { OpportunitiesService } from './opportunities.service.js';
+import { OpportunityMarginService } from './opportunity-margin.service.js';
 
 /** Trattative e offerte, riservate al proprietario. Nessuna cancellazione: si chiudono come vinte o perse. */
 @Controller('opportunities')
 @UseGuards(OwnerSessionGuard)
 export class OpportunitiesController {
-  constructor(@Inject(OpportunitiesService) private readonly opportunities: OpportunitiesService) {}
+  constructor(
+    @Inject(OpportunitiesService) private readonly opportunities: OpportunitiesService,
+    @Inject(OpportunityMarginService) private readonly margins: OpportunityMarginService,
+  ) {}
 
   @Get()
   list(
@@ -46,6 +51,12 @@ export class OpportunitiesController {
   @Get(':id')
   get(@CurrentOwner() owner: OwnerContext, @Param('id') id: string): Promise<OpportunityDetailResponse> {
     return this.opportunities.get(owner, id);
+  }
+
+  /** Margine per versione dell'offerta, calcolato alla lettura dalla stima del CTO e dal costo interno (mai salvato). */
+  @Get(':id/margin')
+  margin(@CurrentOwner() owner: OwnerContext, @Param('id') id: string): Promise<OpportunityMarginResponse> {
+    return this.margins.margin(owner, id);
   }
 
   @Patch(':id')

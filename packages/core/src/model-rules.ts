@@ -124,6 +124,16 @@ export const MODEL_TASKS = {
     dataClass: 'internal',
     needs: { structuredOutput: true },
   },
+  // Stima del CTO su una trattativa (19/11/2026, baseline sezione 17, UC 01: «CTO stima»): il CTO riceve titolo e stadio
+  // della trattativa, bisogno e contesto dalla qualificazione del lead e le voci dell'ultima versione dell'offerta SENZA
+  // importi, e stima soluzione, fasi e giornate. Il costo e il margine li calcola il codice (regola 1). Dati commerciali
+  // dell'azienda, senza contatti ⇒ riservati, solo `local` o `eu`.
+  'cto.offer_estimate': {
+    agentKey: 'cto',
+    label: 'Stima del lavoro per una trattativa',
+    dataClass: 'confidential',
+    needs: { structuredOutput: true },
+  },
   'rnd.research': {
     agentKey: 'rnd',
     label: 'Ricerca su fonti pubbliche',
