@@ -24,13 +24,15 @@ import { NOTIFICATION_MESSAGE_STATUSES } from './notifications.js';
 import type { BriefingDataGroup, BriefingReportOutput } from './briefing-report.js';
 import type { LeadQualificationChecks, LeadQualificationDataGroup, LeadQualificationReportOutput } from './lead-qualification.js';
 import type { MailTriageChecks, MailTriageDataGroup, MailTriageReportOutput } from './mail-triage.js';
+import type { OfferDraftChecks, OfferDraftDataGroup, OfferDraftReportOutput } from './offer-draft.js';
 
 // Rapporti degli agenti (migrazione 0023), chiesti a mano dal proprietario: il rapporto tecnico del CTO
 // (`cto.system_report`), il briefing del mattino del CEO (`ceo.briefing`, schemi in `briefing-report.ts`) e la
 // qualificazione di un lead del CMO (`cmo.lead_qualification`, schemi in `lead-qualification.ts`, migrazione 0027: il
 // rapporto ha un soggetto, il lead, e i dati non sono più solo numeri e codici ma i dati minimi del lead) e lo
 // smistamento di un candidato della posta del CMO (`cmo.mail_triage`, schemi in `mail-triage.ts`, migrazione 0028: il
-// soggetto è il candidato). L'agente
+// soggetto è il candidato) e la bozza d'offerta del CMO (`cmo.offer_draft`, schemi in `offer-draft.ts`, migrazione 0029: il
+// soggetto è la trattativa). L'agente
 // riceve un riassunto fatto SOLO di numeri, booleani, date, somme esatte e codici di insiemi chiusi, e scrive un
 // rapporto da leggere: nessun LLM decide nulla (regola 1). Il registro dei compiti (dati, risposta, gruppi) è in
 // `agent-report-tasks.ts`.
@@ -45,7 +47,7 @@ import type { MailTriageChecks, MailTriageDataGroup, MailTriageReportOutput } fr
 // ---------------------------------------------------------------------------------------------------------------
 
 /** Compiti per cui oggi si può chiedere un rapporto (sottoinsieme di `MODEL_TASKS`). */
-export const AGENT_REPORT_TASK_KEYS = ['cto.system_report', 'ceo.briefing', 'cmo.lead_qualification', 'cmo.mail_triage'] as const;
+export const AGENT_REPORT_TASK_KEYS = ['cto.system_report', 'ceo.briefing', 'cmo.lead_qualification', 'cmo.mail_triage', 'cmo.offer_draft'] as const;
 export type AgentReportTaskKey = (typeof AGENT_REPORT_TASK_KEYS)[number];
 
 export function isAgentReportTaskKey(value: unknown): value is AgentReportTaskKey {
@@ -54,7 +56,7 @@ export function isAgentReportTaskKey(value: unknown): value is AgentReportTaskKe
 
 /**
  * Compiti che si possono pianificare (migrazione 0025): solo quelli senza soggetto. La qualificazione di un lead e lo
- * smistamento di un candidato della posta si chiedono a mano, soggetto per soggetto; il database lo impone anche (`agent_report_schedules_task_key_ck`, `agent_reports_subject_origin_ck`).
+ * smistamento di un candidato della posta e la bozza d'offerta di una trattativa si chiedono a mano, soggetto per soggetto; il database lo impone anche (`agent_report_schedules_task_key_ck`, `agent_reports_subject_origin_ck`).
  */
 export const SCHEDULABLE_REPORT_TASK_KEYS = ['cto.system_report', 'ceo.briefing'] as const satisfies readonly AgentReportTaskKey[];
 export type SchedulableReportTaskKey = (typeof SCHEDULABLE_REPORT_TASK_KEYS)[number];
@@ -65,21 +67,23 @@ export function isSchedulableReportTaskKey(value: unknown): value is Schedulable
 
 /**
  * Soggetto del rapporto: il lead per la qualificazione (migrazione 0027), il candidato della posta per lo smistamento
- * (migrazione 0028), nessuno per gli altri compiti. Obbligatorio dove c'è, vietato dove non c'è (lo impone anche il
+ * (migrazione 0028), la trattativa per la bozza d'offerta (migrazione 0029), nessuno per gli altri compiti. Obbligatorio dove c'è, vietato dove non c'è (lo impone anche il
  * database). Un rapporto in corso alla volta per azienda, compito e soggetto.
  */
-export type AgentReportSubjectKind = 'lead' | 'mail_candidate';
+export type AgentReportSubjectKind = 'lead' | 'mail_candidate' | 'opportunity';
 
 export function reportSubjectKind(taskKey: string): AgentReportSubjectKind | null {
   if (taskKey === 'cmo.lead_qualification') return 'lead';
   if (taskKey === 'cmo.mail_triage') return 'mail_candidate';
+  if (taskKey === 'cmo.offer_draft') return 'opportunity';
   return null;
 }
 
 /** Campo della richiesta che indica il soggetto (per `field` negli errori). */
-export const REPORT_SUBJECT_FIELD: Readonly<Record<AgentReportSubjectKind, 'leadId' | 'mailCandidateId'>> = {
+export const REPORT_SUBJECT_FIELD: Readonly<Record<AgentReportSubjectKind, 'leadId' | 'mailCandidateId' | 'opportunityId'>> = {
   lead: 'leadId',
   mail_candidate: 'mailCandidateId',
+  opportunity: 'opportunityId',
 };
 
 /**
@@ -151,6 +155,12 @@ export const AGENT_REPORT_OUTCOME_CODES = [
   'SUBJECT_MISSING',
   /** Il candidato della posta non è più in attesa (accettato o scartato): lo smistamento si nega senza chiamare il modello. */
   'SUBJECT_NOT_PENDING',
+  /** La trattativa è chiusa (vinta o persa): la bozza d'offerta si nega senza chiamare il modello. */
+  'SUBJECT_CLOSED',
+  /** Nessuna voce attiva nel listino nella valuta della trattativa: la bozza non ha da dove scegliere. */
+  'CATALOG_EMPTY',
+  /** Più voci attive di quante se ne mandano (`OFFER_DRAFT_INPUT_LIMITS.catalogItems`): nessuna scelta a caso, si nega. */
+  'CATALOG_TOO_LARGE',
   ...MODEL_BUDGET_DENY_CODE_VALUES,
 ] as const;
 export type AgentReportOutcomeCode = (typeof AGENT_REPORT_OUTCOME_CODES)[number];
@@ -172,6 +182,8 @@ export const AGENT_REPORT_REQUEST_ERRORS = [
   'AGENT_REPORT_SUBJECT_NOT_FOUND',
   /** Il candidato della posta non è più in attesa: non si smista. */
   'AGENT_REPORT_SUBJECT_NOT_PENDING',
+  /** La trattativa è chiusa (vinta o persa): niente bozza d'offerta. */
+  'AGENT_REPORT_SUBJECT_CLOSED',
 ] as const;
 export type AgentReportRequestErrorCode = (typeof AGENT_REPORT_REQUEST_ERRORS)[number];
 
@@ -511,12 +523,22 @@ export type SystemReportSeverity = (typeof SYSTEM_REPORT_SEVERITIES)[number];
 export type SystemReportArea = (typeof SYSTEM_REPORT_AREAS)[number];
 
 /** Risposta di un rapporto: quella del rapporto tecnico, del briefing o della qualificazione, secondo il compito. */
-export type AgentReportOutput = SystemReportOutput | BriefingReportOutput | LeadQualificationReportOutput | MailTriageReportOutput;
+export type AgentReportOutput =
+  | SystemReportOutput
+  | BriefingReportOutput
+  | LeadQualificationReportOutput
+  | MailTriageReportOutput
+  | OfferDraftReportOutput;
 /** Gruppi di dati inviati, di qualunque compito. */
-export type AgentReportDataGroup = SystemReportDataGroup | BriefingDataGroup | LeadQualificationDataGroup | MailTriageDataGroup;
+export type AgentReportDataGroup =
+  | SystemReportDataGroup
+  | BriefingDataGroup
+  | LeadQualificationDataGroup
+  | MailTriageDataGroup
+  | OfferDraftDataGroup;
 
-/** Controlli deterministici salvati con il rapporto: della qualificazione di un lead o dello smistamento della posta. */
-export type AgentReportChecks = LeadQualificationChecks | MailTriageChecks;
+/** Controlli deterministici salvati con il rapporto: qualificazione di un lead, smistamento della posta, bozza d'offerta. */
+export type AgentReportChecks = LeadQualificationChecks | MailTriageChecks | OfferDraftChecks;
 
 /**
  * Chiave del compito nella richiesta: qualunque chiave ben formata. Un compito che non produce rapporti non è un errore
@@ -531,24 +553,31 @@ const reportTaskKeySchema = z
 const reportLeadIdSchema = idSchema.optional();
 /** Candidato della posta soggetto del rapporto: solo per `cmo.mail_triage` (obbligatorio lì, vietato altrove: 422). */
 const reportMailCandidateIdSchema = idSchema.optional();
+/** Trattativa soggetto del rapporto: solo per `cmo.offer_draft` (obbligatoria lì, vietata altrove: 422). */
+const reportOpportunityIdSchema = idSchema.optional();
 
 export const agentReportCreateSchema = z.strictObject({
   taskKey: reportTaskKeySchema,
   leadId: reportLeadIdSchema,
   mailCandidateId: reportMailCandidateIdSchema,
+  opportunityId: reportOpportunityIdSchema,
 });
 export type AgentReportCreateRequest = z.output<typeof agentReportCreateSchema>;
 
 export const agentReportListQuerySchema = z.strictObject({
   limit: listQueryShape.limit,
   offset: listQueryShape.offset,
-  taskKey: z.enum(AGENT_REPORT_TASK_KEYS, 'Compito non valido: cto.system_report, ceo.briefing, cmo.lead_qualification o cmo.mail_triage').optional(),
+  taskKey: z
+    .enum(AGENT_REPORT_TASK_KEYS, 'Compito non valido: cto.system_report, ceo.briefing, cmo.lead_qualification, cmo.mail_triage o cmo.offer_draft')
+    .optional(),
   status: z.enum(AGENT_REPORT_STATUSES, 'Stato non valido: queued, running, completed, failed o denied').optional(),
   origin: z.enum(AGENT_REPORT_ORIGINS, 'Origine non valida: manual o scheduled').optional(),
   /** Solo i rapporti di questo lead (qualificazioni). */
   leadId: reportLeadIdSchema,
   /** Solo i rapporti di questo candidato della posta (smistamenti). */
   mailCandidateId: reportMailCandidateIdSchema,
+  /** Solo i rapporti di questa trattativa (bozze d'offerta). */
+  opportunityId: reportOpportunityIdSchema,
 });
 export type AgentReportListQuery = z.output<typeof agentReportListQuerySchema>;
 
@@ -556,6 +585,7 @@ export const agentReportPreflightQuerySchema = z.strictObject({
   taskKey: reportTaskKeySchema,
   leadId: reportLeadIdSchema,
   mailCandidateId: reportMailCandidateIdSchema,
+  opportunityId: reportOpportunityIdSchema,
 });
 export type AgentReportPreflightQuery = z.output<typeof agentReportPreflightQuerySchema>;
 
@@ -584,6 +614,8 @@ export interface AgentReportListItem {
   leadId: string | null;
   /** Candidato della posta soggetto del rapporto (solo `cmo.mail_triage`). */
   mailCandidateId: string | null;
+  /** Trattativa soggetto del rapporto (solo `cmo.offer_draft`). */
+  opportunityId: string | null;
   /** Codice d'esito di `failed` e `denied`; null altrimenti. */
   outcomeCode: string | null;
   /** Stato scritto nel rapporto (solo `completed`): ok, attention, critical; null per qualificazione e smistamento. */
@@ -647,6 +679,12 @@ export const AGENT_REPORT_BLOCKERS = [
   'SUBJECT_NOT_PENDING',
   /** Lotto dello smistamento: nessun candidato in attesa da smistare. */
   'NOTHING_TO_TRIAGE',
+  /** La trattativa della bozza d'offerta è chiusa (vinta o persa). */
+  'SUBJECT_CLOSED',
+  /** Nessuna voce attiva del listino nella valuta della trattativa. */
+  'CATALOG_EMPTY',
+  /** Troppe voci attive nel listino per mandarle tutte. */
+  'CATALOG_TOO_LARGE',
 ] as const;
 export type AgentReportBlocker = (typeof AGENT_REPORT_BLOCKERS)[number];
 

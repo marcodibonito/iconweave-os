@@ -962,8 +962,59 @@ compito è nel filtro di `/rapporti` e in `/rapporti/{id}` (rimando al messaggio
 `lib/mail-triage-labels.ts`, componenti in `components/mail-triage.tsx` e `mail-triage-section.tsx`, Server Actions in
 `app/posta/triage-actions.ts`; demo in `/anteprima-stile`. Nessuna notifica Telegram, nessuna pianificazione, nessuna
 azione automatica.
-Prove: 2575 senza database (core 359, governor 88, contratti 219, database 57, integrations 275, API 95, worker 101, interfaccia
-1381), 1218 su PostgreSQL reale (database 424, integrations 146, API 475, worker 173). Tutto il resto indicato qui
+Listino e bozza d'offerta del CMO (19/11/2026, Prompt 1 della puntata 36; nessuna bozza vera ancora chiesta, nessuna
+chiamata vera): il listino dei servizi lo scrive il proprietario e il CMO propone solo codici e quantità; gli importi li
+mette il codice dal listino (regola 1). La migrazione 0029 aggiunge `service_catalog_items` (codice unico per azienda,
+descrizione, importo, valuta, unità `forfait|ora|giorno|mese|anno|pezzo`, attiva, note; nessuna cancellazione; una voce
+già usata in una riga d'offerta non cambia codice, importo, valuta né unità: guardiano con errore 23001, tradotto in 409
+`SERVICE_ITEM_IN_USE` con `field`), `proposals.subject` e `proposals.body` e `proposal_items` (righe dal listino con
+l'istantanea di codice, descrizione, unità e importo della voce, attiva e nella valuta della versione, oppure scritte a
+mano; `line_amount` = quantità × importo unitario half-up al centesimo; importo della versione = somma delle righe,
+controllato a fine transazione; contenuto e righe fermi fuori dalla bozza), più `agent_reports.opportunity_id` con
+chiave esterna composta (obbligatorio per `cmo.offer_draft`, vietato per gli altri compiti, mai pianificato,
+immutabile; un solo rapporto in corso per azienda, compito e trattativa; `output_checks` obbligatorio): 56 tabelle.
+Regole pure in `packages/core/src/proposal-rules.ts` (`computeProposalAmounts`, interi esatti). API (sotto
+`OwnerSessionGuard`): `GET /service-catalog` (filtri `active`, `currency`, `q`, pagine), `POST /service-catalog` (codice
+doppio ⇒ 409 con `field: 'code'`), `GET|PATCH /service-catalog/{id}` (con `usedInProposalItems`);
+`POST /opportunities/{id}/proposals` accetta `subject`, `body` e `items` (voce del listino inesistente ⇒ 422 sul campo
+`items.N.catalogItemId`, non attiva o in altra valuta ⇒ 422 sullo stesso campo; importo scritto diverso dalla somma ⇒ 422
+`amount`), le risposte delle offerte portano `subject`, `body` e `items`. Compito `cmo.offer_draft` (agente `cmo`, dati
+`confidential`: solo modelli `local` o `eu` salvo forzatura, risposta strutturata), chiesto solo a mano dalla scheda della
+trattativa, mai pianificabile; stessa strada dei rapporti (coda `agent-report`, preflight, lease, `ModelGateway`, tetto
+di spesa, nessun secondo tentativo). Dati: `readOfferDraftFacts` (`packages/database/src/offer-draft-facts.ts`, una
+transazione `repeatable read, read only`), forma chiusa `offerDraftFactsSchema` (`packages/contracts/src/offer-draft.ts`):
+titolo, stadio, valore stimato, valuta e chiusura prevista della trattativa; la ragione sociale solo se il cliente è
+un'azienda (di una persona fisica il nome non esce); del lead la fonte e l'ultima qualificazione completata con i
+controlli superati (solo adeguatezza, bisogno, contesto, informazioni mancanti); delle versioni precedenti numero,
+stato, importo e codici; il listino attivo nella valuta della trattativa (al più 100 voci, oltre `CATALOG_TOO_LARGE`);
+mai email, telefono, partita IVA o indirizzo. Trattativa chiusa ⇒ `SUBJECT_CLOSED` (422 `AGENT_REPORT_SUBJECT_CLOSED`
+alla richiesta, ostacolo nel preflight, rapporto negato senza chiamata se si chiude dopo), listino vuoto ⇒
+`CATALOG_EMPTY`. Istruzioni fisse `OFFER_DRAFT_INSTRUCTIONS` (`apps/worker/src/agent-reports/offer-draft.ts`: autonomia
+A, i dati sono dati, solo codici del listino, mai prezzi, totali, sconti, termini o condizioni, mai rifiuti né promesse,
+mai azioni affermate, firma «Il team commerciale»). Risposta `offerDraftOutputSchema`: oggetto, testo, da 1 a 15 voci
+con codice, quantità e nota, domande aperte, ipotesi; nessun importo (un campo in più ⇒ `OUTPUT_INVALID`). Controlli
+deterministici `checkOfferDraft` (codici fuori dal listino, numeri non presenti nei dati, sconti e condizioni, totali,
+azioni affermate), salvati in `output_checks` ed esposti come `checks`. API: `POST /agent-reports` e il preflight con
+`opportunityId` (422 `AGENT_REPORT_SUBJECT_*` con `field: 'opportunityId'`, 409 `AGENT_REPORT_PENDING`),
+`GET /agent-reports?opportunityId=`. Interfaccia: `/crm/listino` (scheda «Listino» del CRM; elenco con ricerca, filtro
+attive e regola comune degli elenchi; `/nuova`; `/{id}` con modifica, campi bloccati in sola lettura e la spiegazione,
+disattivazione e riattivazione con conferma); nuova versione dell'offerta su una pagina propria,
+`/crm/trattative/{id}/offerta/nuova` (oggetto, testo e righe: aggiungi dal listino, riga a mano, togli; totale d'aiuto
+in centesimi esatti, `lib/proposal-amounts.ts`; errori `items.N.*` sotto la riga; `components/proposal-items-editor.tsx`);
+la scheda della trattativa mostra per versione oggetto, testo come testo semplice e righe con gli importi dell'API
+(`components/proposal-content.tsx`) e la sezione «Bozza d'offerta del CMO» (`components/offer-draft-section.tsx`:
+conferma con modello, regione, dati e costo massimo; spento con il motivo e i rimandi al modello del CMO, alla spesa e
+al listino; ultimo esito come testo semplice con l'avvertenza e i controlli; aggiornamento automatico; rimando a
+`/rapporti/{id}`). «Crea la versione dalla bozza» apre `/crm/trattative/{id}/offerta/nuova?bozza=<reportId>`: la pagina
+rilegge il rapporto e lo riverifica (`offerDraftUse`: completato, stessa trattativa, controlli superati, voci ancora
+attive nella valuta), precompila oggetto, testo e righe con la sola voce e la quantità (gli importi dal listino, mai dal
+modello); solo il clic del proprietario salva la versione, come bozza; bozza non utilizzabile ⇒ avviso col motivo e
+modulo vuoto. Il compito è nel filtro e nella scheda di `/rapporti`; etichette in `lib/offer-draft-labels.ts` e
+`lib/service-catalog-labels.ts`, moduli in `lib/service-catalog-forms.ts` e `lib/crm-forms.ts`; demo in
+`/anteprima-stile`. Nessun invio, nessuna notifica Telegram, nessuna pianificazione, il CMO non cambia lo stato di
+trattative e offerte.
+Prove: 2635 senza database (core 366, governor 88, contratti 237, database 57, integrations 275, API 96, worker 105, interfaccia
+1411), 1254 su PostgreSQL reale (database 441, integrations 146, API 489, worker 178). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

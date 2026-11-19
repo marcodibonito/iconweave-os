@@ -2573,6 +2573,17 @@ a.calv-item-event:hover { text-decoration: underline; }
   .theme-preview-body { padding: var(--space-3); }
 }
 
+/* ——— Righe dell'offerta (nuova versione e scheda della trattativa) ——— */
+.proposal-item-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-3); }
+.proposal-item { border: 1px solid var(--divider); border-radius: var(--radius-sm); padding: var(--space-3); display: grid; gap: var(--space-2); }
+.proposal-item-head { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+.proposal-item-head strong { flex: 1 1 12rem; overflow-wrap: anywhere; }
+.proposal-item-line { align-self: end; }
+.proposal-items { display: grid; gap: var(--space-3); }
+.proposal-items-add { display: grid; gap: var(--space-2); }
+.proposal-items-total { color: var(--text); font-weight: 600; }
+.proposal-text { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
+
 /* ——— Titoli: un solo elenco ———
  * Decisione del proprietario (17/11/2026): titoli e intestazioni in Barlow Condensed, peso 500; il resto è testo in
  * Quicksand (body). Questo è l'unico elenco di ciò che è un titolo: elementi di intestazione, titoli di pagina, schede,

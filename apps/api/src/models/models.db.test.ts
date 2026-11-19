@@ -155,7 +155,7 @@ describe('compiti e strade', () => {
   it('i sei compiti con agente, classe, regioni ammesse e bisogni', async () => {
     const reply = await api<ListResponse<ModelTaskResponse>>('/models/tasks');
     expect(reply.status).toBe(200);
-    expect(reply.body.items.map((t) => t.key)).toEqual(['ceo.briefing', 'cfo.commentary', 'cmo.drafting', 'cmo.lead_qualification', 'cmo.mail_triage', 'cto.coding', 'cto.system_report', 'rnd.research']);
+    expect(reply.body.items.map((t) => t.key)).toEqual(['ceo.briefing', 'cfo.commentary', 'cmo.drafting', 'cmo.lead_qualification', 'cmo.mail_triage', 'cmo.offer_draft', 'cto.coding', 'cto.system_report', 'rnd.research']);
     expect(reply.body.items.find((t) => t.key === 'cmo.mail_triage')).toEqual({
       key: 'cmo.mail_triage',
       agentKey: 'cmo',
@@ -301,6 +301,7 @@ describe('assegnazioni', () => {
       ['cmo.drafting', 0, { allowed: false, denyCode: 'MODEL_NOT_ASSIGNED' }],
       ['cmo.lead_qualification', 0, { allowed: false, denyCode: 'MODEL_NOT_ASSIGNED' }],
       ['cmo.mail_triage', 0, { allowed: false, denyCode: 'MODEL_NOT_ASSIGNED' }],
+      ['cmo.offer_draft', 0, { allowed: false, denyCode: 'MODEL_NOT_ASSIGNED' }],
     ]);
     expect(await summary()).toEqual({
       emergencyStopActive: false,
@@ -373,6 +374,7 @@ describe('assegnazioni', () => {
       { taskKey: 'cmo.drafting', taskLabel: 'Bozze di offerte ed email', dataClass: 'personal', entryId: ids.us, entryKey: 'opus-api', entryLabel: 'Opus 5.5 (API diretta)', region: 'us', role: 'primary' },
       { taskKey: 'cmo.lead_qualification', taskLabel: 'Qualificazione di un lead con bozza di risposta', dataClass: 'personal', entryId: ids.us, entryKey: 'opus-api', entryLabel: 'Opus 5.5 (API diretta)', region: 'us', role: 'primary' },
       { taskKey: 'cmo.mail_triage', taskLabel: 'Smistamento della posta in arrivo', dataClass: 'personal', entryId: ids.us, entryKey: 'opus-api', entryLabel: 'Opus 5.5 (API diretta)', region: 'us', role: 'primary' },
+      { taskKey: 'cmo.offer_draft', taskLabel: 'Bozza d’offerta per una trattativa', dataClass: 'confidential', entryId: ids.us, entryKey: 'opus-api', entryLabel: 'Opus 5.5 (API diretta)', region: 'us', role: 'primary' },
     ]);
     expect((await versionsOf(h.organizationA)).length).toBe(1);
     expect(await overrideRows()).toHaveLength(0);
@@ -388,7 +390,7 @@ describe('assegnazioni', () => {
     });
     expect(partial.status).toBe(409);
     expect(partial.body).toMatchObject({ code: 'MODEL_FORCE_MISMATCH', field: 'force.violations' });
-    expect(partial.body.violations).toHaveLength(3);
+    expect(partial.body.violations).toHaveLength(4);
     const extra = await put('cmo', {
       primaryEntryId: ids.us,
       fallbackEntryId: null,
@@ -436,33 +438,36 @@ describe('assegnazioni', () => {
         reason: 'Prova di qualità con dati finti, per un mese',
         violations: [
           { taskKey: 'cmo.mail_triage', entryId: ids.us, role: 'primary' },
+          { taskKey: 'cmo.offer_draft', entryId: ids.us, role: 'primary' },
           { taskKey: 'cmo.lead_qualification', entryId: ids.us, role: 'primary' },
           { taskKey: 'cmo.drafting', entryId: ids.us, role: 'primary' },
         ],
       },
     });
     expect(reply.status).toBe(200);
-    expect(reply.body.createdOverrides).toHaveLength(3);
+    expect(reply.body.createdOverrides).toHaveLength(4);
     expect(reply.body.reusedOverrides).toEqual([]);
     const tasks = reply.body.assignment.tasks;
     expect(tasks.map((t) => [t.taskKey, t.candidates[0]?.status, t.decision.allowed])).toEqual([
       ['cmo.drafting', 'forced', true],
       ['cmo.lead_qualification', 'forced', true],
       ['cmo.mail_triage', 'forced', true],
+      ['cmo.offer_draft', 'forced', true],
     ]);
     expect(tasks[0]?.candidates[0]?.override).toMatchObject({ reason: 'Prova di qualità con dati finti, per un mese', createdAt: NOW, expiresAt: at(30), status: 'active' });
     const rows = await overrideRows();
-    expect(rows).toHaveLength(3);
+    expect(rows).toHaveLength(4);
     expect(rows.every((r) => r.assignmentId === reply.body.assignment.current?.id)).toBe(true);
     const created = await audits('model_override_created');
-    expect(created).toHaveLength(3);
+    expect(created).toHaveLength(4);
     expect(created.every((a) => a.reason === 'Prova di qualità con dati finti, per un mese' && a.agentKey === 'cmo')).toBe(true);
     const changed = (await audits('model_assignment_changed')).find((a) => a.agentKey === 'cmo');
     expect(changed?.details).toMatchObject({ version: 1, previousVersion: 0, createdOverrides: reply.body.createdOverrides });
-    expect(await summary()).toMatchObject({ forcedActive: 3, deniedByDataClass: 0, agentsWithoutModel: 3 });
+    expect(await summary()).toMatchObject({ forcedActive: 4, deniedByDataClass: 0, agentsWithoutModel: 3 });
     ids.overrideDrafting = rows.find((r) => r.taskKey === 'cmo.drafting')?.id ?? '';
     ids.overrideLead = rows.find((r) => r.taskKey === 'cmo.lead_qualification')?.id ?? '';
     ids.overrideTriage = rows.find((r) => r.taskKey === 'cmo.mail_triage')?.id ?? '';
+    ids.overrideOffer = rows.find((r) => r.taskKey === 'cmo.offer_draft')?.id ?? '';
   });
 
   it('stessa terna ancora valida ⇒ forzatura riusata, non duplicata', async () => {
@@ -477,14 +482,15 @@ describe('assegnazioni', () => {
           { taskKey: 'cmo.drafting', entryId: ids.us, role: 'primary' },
           { taskKey: 'cmo.lead_qualification', entryId: ids.us, role: 'primary' },
           { taskKey: 'cmo.mail_triage', entryId: ids.us, role: 'primary' },
+          { taskKey: 'cmo.offer_draft', entryId: ids.us, role: 'primary' },
         ],
       },
     });
     expect(reply.status).toBe(200);
     expect(reply.body.createdOverrides).toEqual([]);
-    expect(reply.body.reusedOverrides.sort()).toEqual([ids.overrideDrafting, ids.overrideLead, ids.overrideTriage].sort());
+    expect(reply.body.reusedOverrides.sort()).toEqual([ids.overrideDrafting, ids.overrideLead, ids.overrideTriage, ids.overrideOffer].sort());
     expect(reply.body.assignment.version).toBe(2);
-    expect(await overrideRows()).toHaveLength(3);
+    expect(await overrideRows()).toHaveLength(4);
   });
 
   it('riserva forzata separatamente: la principale resta ammessa', async () => {
@@ -521,9 +527,9 @@ describe('assegnazioni', () => {
     expect(reply.body.total).toBe(2);
     expect(reply.body.items.map((i) => [i.version, i.effort, i.overrides.length])).toEqual([
       [2, 'high', 0],
-      [1, 'medium', 3],
+      [1, 'medium', 4],
     ]);
-    expect(reply.body.items[1]?.overrides.map((o) => o.taskKey)).toEqual(['cmo.drafting', 'cmo.lead_qualification', 'cmo.mail_triage']);
+    expect(reply.body.items[1]?.overrides.map((o) => o.taskKey)).toEqual(['cmo.drafting', 'cmo.lead_qualification', 'cmo.mail_triage', 'cmo.offer_draft']);
     const page = await api<ListResponse<ModelAssignmentHistoryItem>>('/models/assignments/cmo/history?limit=1&offset=1');
     expect(page.body.items.map((i) => i.version)).toEqual([1]);
     expect((await api<ListResponse<ModelAssignmentHistoryItem>>('/models/assignments/cmo/history', { session: h.sessionB })).body.total).toBe(0);
@@ -533,7 +539,7 @@ describe('assegnazioni', () => {
 describe('forzature', () => {
   it('elenco con stato e filtri; altra azienda o id non valido ⇒ 404', async () => {
     const all = await api<ListResponse<ModelOverrideResponse>>('/models/overrides');
-    expect(all.body.total).toBe(4);
+    expect(all.body.total).toBe(5);
     expect(all.body.items.every((o) => o.status === 'active')).toBe(true);
     const detail = await api<ModelOverrideResponse>(`/models/overrides/${ids.overrideDrafting}`);
     expect(detail.body).toMatchObject({
@@ -559,7 +565,7 @@ describe('forzature', () => {
     expect(reply.status).toBe(200);
     expect(reply.body.assignment.tasks.every((t) => t.candidates[0]?.status === 'allowed')).toBe(true);
     const superseded = await api<ListResponse<ModelOverrideResponse>>('/models/overrides?status=superseded');
-    expect(superseded.body.items.map((o) => o.id).sort()).toEqual([ids.overrideDrafting, ids.overrideLead, ids.overrideTriage].sort());
+    expect(superseded.body.items.map((o) => o.id).sort()).toEqual([ids.overrideDrafting, ids.overrideLead, ids.overrideTriage, ids.overrideOffer].sort());
     expect(superseded.body.items[0]?.renewal).toEqual({ allowed: false, blockedBy: 'NOT_IN_ASSIGNMENT' });
     expect((await api<ListResponse<ModelOverrideResponse>>('/models/overrides?status=active')).body.total).toBe(1);
     expect(await summary()).toMatchObject({ forcedActive: 1 });
@@ -615,10 +621,10 @@ describe('forzature', () => {
     expect(ceo.tasks[0]?.decision).toEqual({ allowed: true, denyCode: null });
     expect(await summary()).toMatchObject({ forcedActive: 0, blockedByExpiry: 1, deniedByDataClass: 1 });
     expect((await assignmentsOf()).blockedByExpiry).toBe(1);
-    // la scadenza viene prima di «superata»: anche quelle di cmo.drafting e cmo.lead_qualification (voce non più
+    // la scadenza viene prima di «superata»: anche quelle di cmo.drafting, cmo.lead_qualification e cmo.offer_draft (voce non più
     // assegnata) ora sono scadute
     expect((await api<ListResponse<ModelOverrideResponse>>('/models/overrides?status=expired')).body.items.map((o) => o.id).sort()).toEqual(
-      [ids.overrideCeo, ids.overrideDrafting, ids.overrideLead].sort(),
+      [ids.overrideCeo, ids.overrideDrafting, ids.overrideLead, ids.overrideOffer].sort(),
     );
     expect((await api<ListResponse<ModelOverrideResponse>>('/models/overrides?status=superseded')).body.total).toBe(0);
   });
@@ -825,6 +831,7 @@ describe('strade compatibili OpenAI (azienda B, da zero)', () => {
       ['cmo.drafting', 'personal', 'us', 'primary'],
       ['cmo.lead_qualification', 'personal', 'us', 'primary'],
       ['cmo.mail_triage', 'personal', 'us', 'primary'],
+      ['cmo.offer_draft', 'confidential', 'us', 'primary'],
     ]);
     expect(await versionsOf(h.organizationB)).toHaveLength(0);
 
@@ -947,6 +954,7 @@ describe('ChatGPT con l’abbonamento (azienda B)', () => {
       ['cmo.drafting', 'personal', 'us', 'primary'],
       ['cmo.lead_qualification', 'personal', 'us', 'primary'],
       ['cmo.mail_triage', 'personal', 'us', 'primary'],
+      ['cmo.offer_draft', 'confidential', 'us', 'primary'],
     ]);
     expect(await versionsOf(h.organizationB)).toHaveLength(before);
 

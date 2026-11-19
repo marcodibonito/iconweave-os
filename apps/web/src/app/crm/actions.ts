@@ -111,7 +111,7 @@ export async function addProposal(opportunityId: string, form: FormData): Promis
   );
   if (!result.ok) return result.state;
   refreshPages();
-  return success(`Versione ${result.data.version} dell'offerta creata come bozza.`);
+  redirect(`/crm/trattative/${segment(opportunityId)}?esito=versione-creata`);
 }
 
 /**

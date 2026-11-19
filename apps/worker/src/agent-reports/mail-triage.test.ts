@@ -44,7 +44,7 @@ describe('istruzioni dello smistamento', () => {
 describe('registro dei compiti nel worker', () => {
   it('senza candidato la lettura non parte; dati fuori forma ⇒ eccezione; controlli registrati', async () => {
     const spec = WORKER_REPORT_TASKS['cmo.mail_triage'];
-    await expect(spec.readFacts({} as never, { organizationId: 'x', now: new Date(), leadId: null, mailCandidateId: null })).rejects.toBeInstanceOf(
+    await expect(spec.readFacts({} as never, { organizationId: 'x', now: new Date(), leadId: null, mailCandidateId: null, opportunityId: null })).rejects.toBeInstanceOf(
       ReportSubjectMissing,
     );
     expect(() => spec.checkFacts({ schemaVersion: 1 })).toThrow();

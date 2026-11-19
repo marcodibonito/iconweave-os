@@ -66,6 +66,7 @@ const uniqueConstraints: Record<string, { field: string; message: string }> = {
     field: 'key',
     message: 'Esiste già una voce del catalogo con questa chiave.',
   },
+  service_catalog_items_code_uq: { field: 'code', message: 'Esiste già una voce del listino con questo codice.' },
   proposals_opportunity_id_version_key: {
     field: 'version',
     message: 'Un\'altra versione dell\'offerta è stata appena creata: riprova.',
@@ -99,13 +100,21 @@ export function translateDatabaseError(error: unknown): DomainError | null {
       return new DomainError('REFERENCE_INVALID', 'Il record collegato non esiste.');
     case '23001':
       // trigger della 0015: l'API controlla prima, con la riga bloccata; qui arriva solo una scrittura che non lo fa
-      return raisedBy(pg, 'suppliers_kind_guard')
-        ? new DomainError(
-            'SUPPLIER_KIND_IN_USE',
-            'Resta agente di vendita: ha ancora accordi di provvigione, righe di provvigione, pagamenti o trattative seguite.',
-            'kind',
-          )
-        : null;
+      if (raisedBy(pg, 'suppliers_kind_guard')) {
+        return new DomainError(
+          'SUPPLIER_KIND_IN_USE',
+          'Resta agente di vendita: ha ancora accordi di provvigione, righe di provvigione, pagamenti o trattative seguite.',
+          'kind',
+        );
+      }
+      // trigger della 0029: anche qui l'API controlla prima; il campo preciso lo dà il servizio
+      if (raisedBy(pg, 'service_catalog_items_guard')) {
+        return new DomainError(
+          'SERVICE_ITEM_IN_USE',
+          'La voce è già usata in un\'offerta: codice, importo, valuta e unità non cambiano. Crea una voce nuova.',
+        );
+      }
+      return null;
     case '23514':
       if (raisedBy(pg, 'sales_agent_required')) {
         return new DomainError('REFERENCE_INVALID', 'Il fornitore indicato non è (più) un agente di vendita.');

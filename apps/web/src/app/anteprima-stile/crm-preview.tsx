@@ -23,9 +23,13 @@ import {
   Pill,
   SearchBar,
 } from '../../components/ui';
+import type { ServiceCatalogItemResponse } from '@iconweave/contracts';
+import { ProposalItemsEditor } from '../../components/proposal-items-editor';
 import { formatAmount } from '../../lib/format';
+import { activeLabel, CATALOG_NOTE, isLocked, lockedNote, unitLabel } from '../../lib/service-catalog-labels';
 import { listPagination, readListParams } from '../../lib/list-params';
 import { previewSubmit } from './actions';
+import { DEMO_CATALOG, DEMO_CATALOG_HOSTING_ID, DEMO_CATALOG_WEB_ID } from './reports-preview-data';
 
 interface DemoRow {
   id: string;
@@ -39,6 +43,22 @@ const ROWS: readonly DemoRow[] = [
   { id: '1', name: 'Rossi Impianti Srl (demo)', city: 'Pozzuoli (NA)', value: '12400.00', status: { label: 'Attivo', tone: 'success' } },
   { id: '2', name: 'Studio Bianchi (demo)', city: 'Napoli (NA)', value: '3800.50', status: { label: 'Potenziale', tone: 'medium' } },
   { id: '3', name: 'Verdi Srl (demo)', city: 'Caserta (CE)', value: '950.00', status: { label: 'Disattivato', tone: 'neutral' } },
+];
+
+const catalogColumns: ReadonlyArray<Column<ServiceCatalogItemResponse>> = [
+  { header: 'Codice', primary: true, cell: (item) => <span className="ui-row-link">{item.code}</span> },
+  { header: 'Descrizione', cell: (item) => item.description },
+  { header: 'Unità', cell: (item) => unitLabel(item.unit) },
+  { header: 'Importo', numeric: true, cell: (item) => formatAmount(item.unitAmount, item.currency) },
+  {
+    header: 'Stato',
+    cell: (item) => (
+      <>
+        <Pill tone={activeLabel(item.active).tone}>{activeLabel(item.active).label}</Pill>
+        {isLocked(item) && <span className="ui-item-detail"> · usata in offerta</span>}
+      </>
+    ),
+  },
 ];
 
 const columns: ReadonlyArray<Column<DemoRow>> = [
@@ -144,6 +164,28 @@ export function CrmPreview() {
                 <DialogCancel>Chiudi</DialogCancel>
               </FormActions>
             </DialogButton>
+          </FormActions>
+        </ActionForm>
+      </Card>
+
+      <Card title="Listino dei servizi (demo)" className="span-12">
+        <p className="card-note">{CATALOG_NOTE}</p>
+        <DataTable caption="Voci del listino (demo)" rows={DEMO_CATALOG} columns={catalogColumns} rowKey={(item) => item.id} />
+        {DEMO_CATALOG[0] && <Notice>{lockedNote(DEMO_CATALOG[0])}</Notice>}
+      </Card>
+
+      <Card title="Nuova versione dell’offerta: righe (demo)" className="span-12">
+        <ActionForm action={previewSubmit} label="Righe dell'offerta (demo)">
+          <ProposalItemsEditor
+            catalog={DEMO_CATALOG}
+            currency="EUR"
+            initialRows={[
+              { catalogItemId: DEMO_CATALOG_WEB_ID, quantity: '1' },
+              { catalogItemId: DEMO_CATALOG_HOSTING_ID, quantity: '12' },
+            ]}
+          />
+          <FormActions>
+            <SubmitButton>Invia (risponde con un errore dimostrativo)</SubmitButton>
           </FormActions>
         </ActionForm>
       </Card>

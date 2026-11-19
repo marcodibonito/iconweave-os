@@ -13,6 +13,8 @@ export type DomainErrorCode =
   | 'STATE_CONFLICT'
   | 'PROPOSAL_STATUS_RESERVED'
   | 'SUPPLIER_KIND_IN_USE'
+  // listino e contenuto delle offerte
+  | 'SERVICE_ITEM_IN_USE'
   // invio di email
   | 'OUTBOUND_EMAIL_DENIED'
   | 'RECIPIENT_NOT_ALLOWED'
@@ -52,6 +54,7 @@ export type DomainErrorCode =
   | 'AGENT_REPORT_SUBJECT_NOT_ALLOWED'
   | 'AGENT_REPORT_SUBJECT_NOT_FOUND'
   | 'AGENT_REPORT_SUBJECT_NOT_PENDING'
+  | 'AGENT_REPORT_SUBJECT_CLOSED'
   // confronto tra modelli (D03)
   | ModelComparisonErrorCode
   | CommissionRuleCode;
@@ -65,6 +68,8 @@ const statusByCode: Record<DomainErrorCode, number> = {
   PROPOSAL_STATUS_RESERVED: 422,
   // l'agente di vendita ha ancora accordi, provvigioni, pagamenti o trattative: non torna fornitore
   SUPPLIER_KIND_IN_USE: 409,
+  // voce del listino già usata in un'offerta: codice, importo, valuta e unità bloccati
+  SERVICE_ITEM_IN_USE: 409,
   // il Governor nega l'invio (per esempio capability mancante): nessuna email, nessuna richiesta di consenso
   OUTBOUND_EMAIL_DENIED: 422,
   // destinatario che non è l'indirizzo del record in anagrafica
@@ -122,6 +127,8 @@ const statusByCode: Record<DomainErrorCode, number> = {
   AGENT_REPORT_SUBJECT_NOT_FOUND: 422,
   // smistamento della posta: il candidato è già stato accettato o scartato (`field: 'mailCandidateId'`)
   AGENT_REPORT_SUBJECT_NOT_PENDING: 422,
+  // trattativa chiusa (vinta o persa): niente bozza d'offerta
+  AGENT_REPORT_SUBJECT_CLOSED: 422,
   // confronto tra modelli: voci o condizioni generali che lo fermano (corpo con `blockers` ed `entryBlockers`)
   MODEL_COMPARISON_BLOCKED: 422,
   // prezzi o cambio cambiati dopo l'anteprima: rileggerla

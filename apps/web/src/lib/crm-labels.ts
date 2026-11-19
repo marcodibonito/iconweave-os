@@ -161,6 +161,7 @@ const OUTCOMES: Record<string, string> = {
   'da-posta': 'Lead creato dal messaggio di posta: controlla i dati e qualificalo.',
   rinnovato: 'Rinnovo registrato: la scadenza corrente è chiusa con l\'evidenza e la successiva è aperta.',
   pagato: 'Pagamento registrato: la scadenza dell\'F24 è chiusa con la quietanza come evidenza.',
+  'versione-creata': 'Versione dell\'offerta creata come bozza: gli importi delle righe vengono dal listino.',
 };
 
 /** Messaggio di conferma per il parametro `?esito=` lasciato da una Server Action; `null` se sconosciuto. */

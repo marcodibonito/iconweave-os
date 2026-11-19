@@ -12,7 +12,7 @@ import { REPORT_SCHEDULE_FIELDS, reportScheduleSpec, scheduleAnchor } from '../.
 import { refreshPages } from '../../lib/submit';
 
 /** Il compito non arriva dal browser: ogni compito ha la sua azione, con il compito scritto qui. */
-async function requestReport(taskKey: Exclude<AgentReportTaskKey, 'cmo.lead_qualification'>): Promise<FormState> {
+async function requestReport(taskKey: Exclude<AgentReportTaskKey, 'cmo.lead_qualification' | 'cmo.mail_triage' | 'cmo.offer_draft'>): Promise<FormState> {
   const result = await apiSend<AgentReportResponse>('/agent-reports', 'POST', { taskKey }, { fields: [] });
   // Anche un rifiuto (per esempio un rapporto già in corso) ricarica la pagina: la verifica preventiva lo mostra.
   refreshPages();

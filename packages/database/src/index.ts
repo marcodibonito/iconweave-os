@@ -25,6 +25,7 @@ export * from './model-budget.js';
 export * from './model-calls.js';
 export * from './model-comparisons.js';
 export * from './notifications.js';
+export * from './offer-draft-facts.js';
 export * from './outbound-emails.js';
 export * from './system-report-facts.js';
 export { seedOwner, SYSTEM_AGENTS, type OwnerSeed, type OwnerSeedResult } from './seed.js';

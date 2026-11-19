@@ -65,7 +65,11 @@ export class AgentReportsController {
     @CurrentOwner() owner: OwnerContext,
     @Query({ schema: agentReportPreflightQuerySchema }) query: AgentReportPreflightQuery,
   ): Promise<AgentReportPreflightResponse> {
-    return this.reports.preflight(owner, query.taskKey, { leadId: query.leadId, mailCandidateId: query.mailCandidateId });
+    return this.reports.preflight(owner, query.taskKey, {
+      leadId: query.leadId,
+      mailCandidateId: query.mailCandidateId,
+      opportunityId: query.opportunityId,
+    });
   }
 
   /**

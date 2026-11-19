@@ -67,7 +67,7 @@ const amount = (form: FormData, name: string): string => normalizeAmountInput(te
 /** Messaggio dello schema per gli importi sostituito con uno adatto a chi scrive in formato italiano. */
 export const AMOUNT_MESSAGE = 'Importo non valido: per esempio 1.250,00 (al massimo 2 decimali, non negativo)';
 
-const AMOUNT_FIELDS = ['amount', 'estimatedValue', 'opportunity.estimatedValue', 'totalAmount'];
+const AMOUNT_FIELDS = ['amount', 'estimatedValue', 'opportunity.estimatedValue', 'totalAmount', 'unitAmount'];
 
 /**
  * Controlla l'input con lo schema dei contratti: `null` se va bene, altrimenti lo stato con gli errori di campo.
@@ -376,15 +376,63 @@ export const opportunityCloseSpec: FormSpec<OpportunityCloseInput> = {
     text(form, 'outcome') === 'lost' ? { outcome: 'lost', reason: text(form, 'reason') } : { outcome: 'won' },
 };
 
+/** Righe di una versione al massimo (come lo schema dei contratti). */
+export const PROPOSAL_ITEM_FIELDS = ['catalogItemId', 'quantity', 'code', 'description', 'unit', 'unitAmount'] as const;
+
+/** Testo facoltativo: assente se vuoto. */
+const present = (form: FormData, name: string): string | undefined => optionalText(form, name);
+
+/**
+ * Righe della versione dal modulo: `itemCount` dice quante, ognuna con i campi `items.N.*`. Con la voce del listino
+ * (`items.N.catalogItemId`) si manda solo la quantità: codice, descrizione, unità e importo li prende l'API dalla voce.
+ * Una riga scritta a mano manda descrizione, unità, importo e il codice se c'è. Le quantità e gli importi si scrivono
+ * anche con la virgola.
+ */
+export function readProposalItems(form: FormData): NonNullable<ProposalCreateInput['items']> {
+  const count = Number.parseInt(text(form, 'itemCount'), 10);
+  if (!Number.isInteger(count) || count <= 0) return [];
+  const items: NonNullable<ProposalCreateInput['items']> = [];
+  for (let index = 0; index < Math.min(count, 101); index++) {
+    const prefix = `items.${index}.`;
+    const quantity = normalizeAmountInput(text(form, `${prefix}quantity`));
+    const catalogItemId = present(form, `${prefix}catalogItemId`);
+    if (catalogItemId !== undefined) {
+      items.push({ catalogItemId, quantity });
+      continue;
+    }
+    const code = present(form, `${prefix}code`);
+    const description = present(form, `${prefix}description`);
+    const unit = present(form, `${prefix}unit`);
+    const unitAmount = amount(form, `${prefix}unitAmount`);
+    items.push({
+      quantity,
+      ...(code === undefined ? {} : { code }),
+      ...(description === undefined ? {} : { description }),
+      ...(unit === undefined ? {} : { unit: unit as NonNullable<ProposalCreateInput['items']>[number]['unit'] }),
+      ...(unitAmount === '' ? {} : { unitAmount }),
+    });
+  }
+  return items;
+}
+
 export const proposalCreateSpec: FormSpec<ProposalCreateInput> = {
-  fields: ['amount', 'currency', 'validUntil', 'documentRef'],
+  fields: ['amount', 'currency', 'validUntil', 'documentRef', 'subject', 'body', 'items', 'items.*'],
   schema: proposalCreateSchema,
-  read: (form) => ({
-    amount: amount(form, 'amount'),
-    currency: text(form, 'currency'),
-    validUntil: text(form, 'validUntil'),
-    documentRef: text(form, 'documentRef'),
-  }),
+  read: (form) => {
+    const items = readProposalItems(form);
+    const typed = amount(form, 'amount');
+    return {
+      // Si manda solo se scritto: con le righe lo calcola l'API (se scritto deve coincidere con la somma), senza righe
+      // lo schema lo chiede.
+      ...(typed === '' ? {} : { amount: typed }),
+      currency: text(form, 'currency'),
+      validUntil: text(form, 'validUntil'),
+      documentRef: text(form, 'documentRef'),
+      subject: text(form, 'subject'),
+      body: text(form, 'body'),
+      ...(items.length > 0 ? { items } : {}),
+    };
+  },
 };
 
 /** Moduli che una pagina (componente server) può indicare per nome al modulo nel browser. */

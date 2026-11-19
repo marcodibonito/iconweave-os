@@ -51,6 +51,10 @@ import {
   latestModelBudget,
   MailTriageSubjectMissing,
   MailTriageSubjectNotPending,
+  OfferDraftCatalogEmpty,
+  OfferDraftCatalogTooLarge,
+  OfferDraftSubjectClosed,
+  OfferDraftSubjectMissing,
   planMailTriageBatch,
   loadModelCallFacts,
   loadModelProviderStatus,
@@ -59,6 +63,7 @@ import {
   readLeadQualificationFacts,
   readMailTriageFacts,
   readModelBudgetUsage,
+  readOfferDraftFacts,
   requestAgentReport,
   requestMailTriageBatch,
   schema,
@@ -76,26 +81,34 @@ const { agentReports, agents, modelCatalogEntries: catalog } = schema;
 
 const REPORT_NOT_FOUND = 'Rapporto non trovato.';
 const TASK_NOT_ALLOWED =
-  'Per questo compito non si chiede un rapporto: oggi solo il briefing del mattino del CEO (ceo.briefing), il rapporto tecnico del CTO (cto.system_report), la qualificazione di un lead (cmo.lead_qualification) e lo smistamento di un candidato della posta (cmo.mail_triage) del CMO.';
+  'Per questo compito non si chiede un rapporto: oggi solo il briefing del mattino del CEO (ceo.briefing), il rapporto tecnico del CTO (cto.system_report), la qualificazione di un lead (cmo.lead_qualification), lo smistamento di un candidato della posta (cmo.mail_triage) e la bozza d’offerta di una trattativa (cmo.offer_draft) del CMO.';
 const SUBJECT_NOT_FOUND: Readonly<Record<AgentReportSubjectKind, string>> = {
   lead: 'Lead non trovato.',
   mail_candidate: 'Candidato della posta non trovato.',
+  opportunity: 'Trattativa non trovata.',
 };
 const SUBJECT_REQUIRED: Readonly<Record<AgentReportSubjectKind, string>> = {
   lead: 'Per la qualificazione serve il lead (leadId).',
   mail_candidate: 'Per lo smistamento serve il candidato della posta (mailCandidateId).',
+  opportunity: 'Per la bozza d’offerta serve la trattativa (opportunityId).',
 };
 const SUBJECT_NOT_ALLOWED: Readonly<Record<AgentReportSubjectKind, string>> = {
   lead: 'Questo compito non riguarda un lead: leadId non si indica.',
   mail_candidate: 'Questo compito non riguarda un candidato della posta: mailCandidateId non si indica.',
+  opportunity: 'Questo compito non riguarda una trattativa: opportunityId non si indica.',
 };
 const SUBJECT_NOT_PENDING = 'Il candidato è già stato accettato o scartato: non si smista più.';
+const SUBJECT_CLOSED = 'La trattativa è chiusa (vinta o persa): niente bozza d’offerta.';
 
-/** Soggetto del rapporto (lead o candidato della posta) indicato nella richiesta. */
+/** Soggetto del rapporto (lead, candidato della posta o trattativa) indicato nella richiesta. */
 export interface ReportSubjectIds {
   leadId?: string | undefined;
   mailCandidateId?: string | undefined;
+  opportunityId?: string | undefined;
 }
+
+const subjectIdOf = (kind: AgentReportSubjectKind, ids: ReportSubjectIds): string | undefined =>
+  kind === 'lead' ? ids.leadId : kind === 'mail_candidate' ? ids.mailCandidateId : ids.opportunityId;
 
 type Subject = { kind: AgentReportSubjectKind; id: string } | null;
 
@@ -105,12 +118,13 @@ function subjectOf(taskKey: AgentReportTaskKey, ids: ReportSubjectIds): Subject 
   const given: Array<[AgentReportSubjectKind, string | undefined]> = [
     ['lead', ids.leadId],
     ['mail_candidate', ids.mailCandidateId],
+    ['opportunity', ids.opportunityId],
   ];
   for (const [other, id] of given) {
     if (other !== kind && id) throw new DomainError('AGENT_REPORT_SUBJECT_NOT_ALLOWED', SUBJECT_NOT_ALLOWED[other], REPORT_SUBJECT_FIELD[other]);
   }
   if (kind === null) return null;
-  const id = kind === 'lead' ? ids.leadId : ids.mailCandidateId;
+  const id = subjectIdOf(kind, ids);
   if (!id) throw new DomainError('AGENT_REPORT_SUBJECT_REQUIRED', SUBJECT_REQUIRED[kind], REPORT_SUBJECT_FIELD[kind]);
   return { kind, id };
 }
@@ -147,6 +161,7 @@ export class AgentReportsService {
         taskKey: body.taskKey,
         leadId: subject?.kind === 'lead' ? subject.id : null,
         mailCandidateId: subject?.kind === 'mail_candidate' ? subject.id : null,
+        opportunityId: subject?.kind === 'opportunity' ? subject.id : null,
         now: this.clock.now(),
       });
     } catch (error) {
@@ -157,6 +172,7 @@ export class AgentReportsService {
         const field = subject ? REPORT_SUBJECT_FIELD[subject.kind] : 'taskKey';
         if (error.code === 'AGENT_REPORT_SUBJECT_NOT_FOUND' && subject) throw new DomainError(error.code, SUBJECT_NOT_FOUND[subject.kind], field);
         if (error.code === 'AGENT_REPORT_SUBJECT_NOT_PENDING') throw new DomainError(error.code, SUBJECT_NOT_PENDING, field);
+        if (error.code === 'AGENT_REPORT_SUBJECT_CLOSED') throw new DomainError(error.code, SUBJECT_CLOSED, field);
         if (error.code === 'AGENT_REPORT_SUBJECT_REQUIRED' || error.code === 'AGENT_REPORT_SUBJECT_NOT_ALLOWED') {
           throw new DomainError(error.code, error.message, field);
         }
@@ -241,6 +257,7 @@ export class AgentReportsService {
       query.origin ? eq(agentReports.origin, query.origin) : undefined,
       query.leadId ? eq(agentReports.leadId, query.leadId) : undefined,
       query.mailCandidateId ? eq(agentReports.mailCandidateId, query.mailCandidateId) : undefined,
+      query.opportunityId ? eq(agentReports.opportunityId, query.opportunityId) : undefined,
     );
     const [rows, [total], keys] = await Promise.all([
       this.db
@@ -299,12 +316,24 @@ export class AgentReportsService {
         subjectFacts = AGENT_REPORT_TASKS[taskKey].factsSchema.parse(
           await readMailTriageFacts(this.db, { organizationId, candidateId: subject.id, now }),
         ) as Record<string, unknown>;
+      } else if (subject?.kind === 'opportunity') {
+        subjectFacts = AGENT_REPORT_TASKS[taskKey].factsSchema.parse(
+          await readOfferDraftFacts(this.db, { organizationId, opportunityId: subject.id, now }),
+        ) as Record<string, unknown>;
       }
     } catch (error) {
-      if (subject && (error instanceof LeadQualificationSubjectMissing || error instanceof MailTriageSubjectMissing)) {
+      if (
+        subject &&
+        (error instanceof LeadQualificationSubjectMissing ||
+          error instanceof MailTriageSubjectMissing ||
+          error instanceof OfferDraftSubjectMissing)
+      ) {
         throw notFound(SUBJECT_NOT_FOUND[subject.kind]);
       }
       if (error instanceof MailTriageSubjectNotPending) subjectBlockers.push('SUBJECT_NOT_PENDING');
+      else if (error instanceof OfferDraftSubjectClosed) subjectBlockers.push('SUBJECT_CLOSED');
+      else if (error instanceof OfferDraftCatalogEmpty) subjectBlockers.push('CATALOG_EMPTY');
+      else if (error instanceof OfferDraftCatalogTooLarge) subjectBlockers.push('CATALOG_TOO_LARGE');
       else throw error;
     }
     return this.preflightOf(owner, taskKey, subject, subjectFacts, subjectBlockers);
@@ -328,6 +357,7 @@ export class AgentReportsService {
     const queuedLimit = new Date(now.getTime() - AGENT_REPORT_QUEUED_EXPIRY_SECONDS * 1000).toISOString();
     const leadId = subject?.kind === 'lead' ? subject.id : null;
     const mailCandidateId = subject?.kind === 'mail_candidate' ? subject.id : null;
+    const opportunityId = subject?.kind === 'opportunity' ? subject.id : null;
     const [facts, statusRows, budgetRow, usage, [pendingRow]] = await Promise.all([
       loadModelCallFacts(this.db, { organizationId, agentKey: task.agentKey, now }),
       loadModelProviderStatus(this.db, organizationId),
@@ -344,6 +374,7 @@ export class AgentReportsService {
             eq(agentReports.taskKey, taskKey),
             leadId === null ? isNull(agentReports.leadId) : eq(agentReports.leadId, leadId),
             mailCandidateId === null ? isNull(agentReports.mailCandidateId) : eq(agentReports.mailCandidateId, mailCandidateId),
+            opportunityId === null ? isNull(agentReports.opportunityId) : eq(agentReports.opportunityId, opportunityId),
             or(
               and(eq(agentReports.status, 'running'), gte(agentReports.leaseUntil, now.toISOString())),
               and(eq(agentReports.status, 'queued'), gte(agentReports.requestedAt, queuedLimit)),

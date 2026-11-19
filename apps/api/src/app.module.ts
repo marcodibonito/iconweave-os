@@ -23,6 +23,7 @@ import { NotificationsModule } from './notifications/notifications.module.js';
 import { OpportunitiesModule } from './opportunities/opportunities.module.js';
 import { OutboundEmailsModule } from './outbound-emails/outbound-emails.module.js';
 import { SubscriptionsModule } from './subscriptions/subscriptions.module.js';
+import { ServiceCatalogModule } from './service-catalog/service-catalog.module.js';
 import { SuppliersModule } from './suppliers/suppliers.module.js';
 import { TaxPaymentsModule } from './tax-payments/tax-payments.module.js';
 import { ThemeModule } from './theme/theme.module.js';
@@ -38,6 +39,7 @@ export class AppModule {
         CoreModule.register(options),
         ClientsModule,
         SuppliersModule,
+        ServiceCatalogModule,
         OpportunitiesModule,
         LeadsModule,
         DeadlinesModule,

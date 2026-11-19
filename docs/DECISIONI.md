@@ -915,6 +915,30 @@ Scelte dell'assistente, da confermare:
 - **Limite dichiarato.** Finché il proprietario non applica la 0027 sul database vero, l'avvio di API e worker dà solo
   l'avviso «Database non aggiornato», ma le letture di `/agent-reports` falliscono su quel database.
 
+## Listino dei servizi e bozza d'offerta del CMO (19 novembre 2026)
+
+Stato: *Proposta* (realizzata nel codice con la migrazione 0029, da confermare dal proprietario). Nessuna bozza vera
+ancora chiesta. Scelte dell'assistente:
+
+- **Un listino nel Core, scritto a mano.** Nuova entità `service_catalog_items` (codice unico per azienda, descrizione,
+  importo, valuta, unità, attiva, note), non presente nella baseline né nei tracciati della sezione 36: il nome, i campi
+  e le sei unità (`forfait`, `ora`, `giorno`, `mese`, `anno`, `pezzo`) sono una proposta. Motivo: senza prezzi scritti
+  dal proprietario un agente dovrebbe inventarli, e la regola 1 lo vieta. Il listino non si importa da Fatture in Cloud
+  (che ha un suo catalogo di prodotti): resta da decidere se collegarli (rapporto con C01 e C05).
+- **Voce usata ⇒ immutabile nei campi che contano.** Dopo la prima riga d'offerta codice, importo, valuta e unità non
+  cambiano (guardiano nel database, 409 dall'API): un prezzo nuovo è una voce nuova, la vecchia si disattiva. Le righe
+  conservano comunque l'istantanea della voce, così un'offerta già fatta resta leggibile anche se la voce cambia
+  descrizione. Nessuna cancellazione.
+- **Contenuto dell'offerta.** Oggetto, testo e righe stanno sulla versione (`proposals.subject`, `proposals.body`,
+  `proposal_items`); importo di riga = quantità × importo unitario half-up al centesimo, importo della versione = somma
+  delle righe, controllato dal database a fine transazione; una versione non più in bozza non cambia. Le versioni senza
+  righe tengono l'importo scritto a mano. Non ci sono ancora IVA, sconti di riga né condizioni di pagamento: sconti e
+  condizioni sono decisioni commerciali del proprietario (rifiuti e impegni verso i clienti restano L3).
+- **Il CMO propone, il codice prezza.** La bozza (`cmo.offer_draft`, dati `confidential`) riceve il listino attivo nella
+  valuta della trattativa e restituisce solo codici, quantità e testo; gli importi li copia il sistema dal listino quando
+  il proprietario crea la versione, dopo una nuova verifica della bozza nella pagina. Listino oltre 100 voci attive ⇒ la
+  bozza si nega invece di scegliere quali mandare (soglia proposta).
+
 ## Stato al 12 novembre 2026
 
 - **Sviluppo ripartito da zero** (decisione del 12/11/2026): non esiste ancora codice del nuovo progetto. Nessuno
