@@ -122,6 +122,7 @@ describe('compiti', () => {
       ['ceo.briefing', 'ceo', 'confidential', true],
       ['cfo.commentary', 'cfo', 'confidential', false],
       ['cmo.mail_triage', 'cmo', 'personal', true],
+      ['cmo.lead_qualification', 'cmo', 'personal', true],
       ['cmo.drafting', 'cmo', 'personal', false],
       ['cto.coding', 'cto', 'internal', false],
       ['cto.system_report', 'cto', 'internal', true],
@@ -138,7 +139,7 @@ describe('compiti', () => {
   });
 
   it('compiti per agente, in ordine; notifier non ne ha', () => {
-    expect(tasksOfAgent('cmo').map((t) => t.key)).toEqual(['cmo.drafting', 'cmo.mail_triage']);
+    expect(tasksOfAgent('cmo').map((t) => t.key)).toEqual(['cmo.drafting', 'cmo.lead_qualification', 'cmo.mail_triage']);
     expect(tasksOfAgent('cto').map((t) => t.key)).toEqual(['cto.coding', 'cto.system_report']);
     expect(tasksOfAgent('notifier')).toEqual([]);
     expect(tasksOfAgent('sconosciuto')).toEqual([]);
@@ -463,9 +464,10 @@ describe('controllo di un’assegnazione proposta', () => {
     routeConfig: { awsRegion: 'eu-west-1' },
   };
 
-  it('CMO sull’API diretta ⇒ entrambi i compiti personali, in ordine', () => {
+  it('CMO sull’API diretta ⇒ tutti i compiti personali, in ordine', () => {
     expect(assignmentViolations('cmo', apiEntry, null)).toEqual([
       { taskKey: 'cmo.drafting', dataClass: 'personal', entryId: 'voce-api', role: 'primary', region: 'us' },
+      { taskKey: 'cmo.lead_qualification', dataClass: 'personal', entryId: 'voce-api', role: 'primary', region: 'us' },
       { taskKey: 'cmo.mail_triage', dataClass: 'personal', entryId: 'voce-api', role: 'primary', region: 'us' },
     ]);
   });
@@ -473,6 +475,7 @@ describe('controllo di un’assegnazione proposta', () => {
   it('principale in UE e riserva negli Stati Uniti ⇒ solo la riserva', () => {
     expect(assignmentViolations('cmo', euEntry, apiEntry)).toEqual([
       { taskKey: 'cmo.drafting', dataClass: 'personal', entryId: 'voce-api', role: 'fallback', region: 'us' },
+      { taskKey: 'cmo.lead_qualification', dataClass: 'personal', entryId: 'voce-api', role: 'fallback', region: 'us' },
       { taskKey: 'cmo.mail_triage', dataClass: 'personal', entryId: 'voce-api', role: 'fallback', region: 'us' },
     ]);
   });
@@ -482,6 +485,8 @@ describe('controllo di un’assegnazione proposta', () => {
     expect(assignmentViolations('cmo', apiEntry, usEntry).map((v) => [v.taskKey, v.role])).toEqual([
       ['cmo.drafting', 'primary'],
       ['cmo.drafting', 'fallback'],
+      ['cmo.lead_qualification', 'primary'],
+      ['cmo.lead_qualification', 'fallback'],
       ['cmo.mail_triage', 'primary'],
       ['cmo.mail_triage', 'fallback'],
     ]);

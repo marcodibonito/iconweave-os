@@ -17,6 +17,7 @@ export * from './derived-deadlines.js';
 export * from './finance-composition.js';
 export * from './finance-dashboard.js';
 export * from './import-runs.js';
+export * from './lead-qualification-facts.js';
 export * from './mail-runs.js';
 export * from './migrations.js';
 export * from './model-budget.js';

@@ -1,12 +1,12 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
-  AGENT_REPORT_TASK_KEYS,
+  SCHEDULABLE_REPORT_TASK_KEYS,
   type AgentReportSchedulePreviewQuery,
   type AgentReportSchedulePreviewResponse,
   type AgentReportScheduleResponse,
   type AgentReportSchedulesResponse,
   type AgentReportScheduleUpdate,
-  type AgentReportTaskKey,
+  type SchedulableReportTaskKey,
   isAgentReportScheduleTask,
   PROPOSED_REPORT_SCHEDULES,
 } from '@iconweave/contracts';
@@ -69,7 +69,7 @@ export class AgentReportSchedulesService {
     ]);
     const items: AgentReportScheduleResponse[] = [];
     let budgetConfigured = false;
-    for (const taskKey of AGENT_REPORT_TASK_KEYS) {
+    for (const taskKey of SCHEDULABLE_REPORT_TASK_KEYS) {
       const preflight = await this.reports.preflight(owner, taskKey);
       budgetConfigured = preflight.budget.configured;
       const row = schedules.get(taskKey);
@@ -156,7 +156,7 @@ export class AgentReportSchedulesService {
   }
 
   private response(
-    taskKey: AgentReportTaskKey,
+    taskKey: SchedulableReportTaskKey,
     row: AgentReportScheduleRow | undefined,
     lastTurn: AgentReportScheduleResponse['lastTurn'],
     preflight: Awaited<ReturnType<AgentReportsService['preflight']>>,

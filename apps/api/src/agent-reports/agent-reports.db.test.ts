@@ -9,9 +9,10 @@ import type {
   ModelCatalogCreateInput,
   ModelCatalogEntryResponse,
   BriefingReportOutput,
+  LeadQualificationReportOutput,
   SystemReportOutput,
 } from '@iconweave/contracts';
-import { AGENT_REPORT_QUEUE, BRIEFING_DATA_GROUPS, SYSTEM_REPORT_DATA_GROUPS } from '@iconweave/contracts';
+import { AGENT_REPORT_QUEUE, BRIEFING_DATA_GROUPS, checkLeadQualification, SYSTEM_REPORT_DATA_GROUPS } from '@iconweave/contracts';
 import { type JsonObject, payloadHash } from '@iconweave/core';
 import {
   and,
@@ -21,6 +22,7 @@ import {
   finishAgentReport,
   insertModelBudgetVersion,
   readBriefingFacts,
+  readLeadQualificationFacts,
   readSystemReportFacts,
   recordDeniedModelCall,
   recordStartedModelCall,
@@ -581,3 +583,162 @@ describe('briefing del mattino del CEO', () => {
     expect((await preflightBriefing()).body).toMatchObject({ pending: null, canStart: true });
   });
 });
+
+describe('qualificazione di un lead del CMO', () => {
+  const LEAD_TASK = 'cmo.lead_qualification';
+  let leadA = '';
+  let leadOther = '';
+  let leadB = '';
+  let qualificationId = '';
+  const preflightLead = (leadId: string, session?: string) =>
+    api<Reply<AgentReportPreflightResponse>>(`/agent-reports/preflight?taskKey=${LEAD_TASK}&leadId=${leadId}`, session ? { session } : {});
+  const newLead = async (organizationId: string, fields: Partial<typeof schema.leads.$inferInsert> = {}) => {
+    const [row] = await h.db
+      .insert(schema.leads)
+      .values({
+        organizationId,
+        source: 'site_form',
+        receivedAt: NOW,
+        contactName: 'Laura Fenzi',
+        companyName: 'Zefiro Logistica Srl',
+        email: 'laura.fenzi@zefiro-logistica.it',
+        phone: '+39 081 7654321',
+        message: 'Cerchiamo un gestionale per le consegne.',
+        legalBasis: 'Richiesta del contatto',
+        ...fields,
+      })
+      .returning({ id: schema.leads.id });
+    return row?.id as string;
+  };
+  const lead: LeadQualificationReportOutput = {
+    fit: 'media',
+    need: 'Un gestionale per le consegne.',
+    context: 'Nessun doppione.',
+    missingInfo: ['Quanti autisti lavorano con voi?'],
+    nextStep: 'chiedere_informazioni',
+    risks: [],
+    draft: { subject: 'La sua richiesta', body: 'Buongiorno,\n\nci può dire quanti autisti lavorano con voi?\n\nIl team commerciale' },
+  };
+
+  beforeAll(async () => {
+    leadA = await newLead(h.organizationA);
+    leadOther = await newLead(h.organizationA, { contactName: 'Altro contatto', email: 'altro@esempio-diverso.it', phone: null });
+    leadB = await newLead(h.organizationB);
+  });
+
+  it('lead obbligatorio per la qualificazione e vietato per gli altri compiti (422 con il campo); lead dell’altra azienda ⇒ 404 o 422', async () => {
+    expect((await api<ErrorResponse>(`/agent-reports/preflight?taskKey=${LEAD_TASK}`)).body).toMatchObject({
+      code: 'AGENT_REPORT_SUBJECT_REQUIRED',
+      field: 'leadId',
+    });
+    expect((await api<ErrorResponse>(`/agent-reports/preflight?taskKey=${TASK}&leadId=${leadA}`)).body).toMatchObject({
+      code: 'AGENT_REPORT_SUBJECT_NOT_ALLOWED',
+      field: 'leadId',
+    });
+    expect((await preflightLead(leadB)).status).toBe(404);
+    expect((await api(`/agent-reports/preflight?taskKey=${LEAD_TASK}&leadId=123`)).status).toBe(400);
+    const missing = await ask({ taskKey: LEAD_TASK });
+    expect(missing.status).toBe(422);
+    expect(missing.body).toMatchObject({ code: 'AGENT_REPORT_SUBJECT_REQUIRED', field: 'leadId' });
+    const notAllowed = await ask({ taskKey: 'ceo.briefing', leadId: leadA });
+    expect(notAllowed.body).toMatchObject({ code: 'AGENT_REPORT_SUBJECT_NOT_ALLOWED', field: 'leadId' });
+    const other = await ask({ taskKey: LEAD_TASK, leadId: leadB });
+    expect(other.status).toBe(422);
+    expect(other.body).toMatchObject({ code: 'AGENT_REPORT_SUBJECT_NOT_FOUND', field: 'leadId' });
+    const rows = await h.db.select().from(schema.agentReports).where(eq(schema.agentReports.taskKey, LEAD_TASK));
+    expect(rows).toEqual([]);
+  });
+
+  it('verifica preventiva per il lead: dati personali (solo Europa o locale), dati che partirebbero campo per campo, mai l’indirizzo né il telefono', async () => {
+    const before = await preflightLead(leadA);
+    expect(before.body).toMatchObject({ dataClass: 'personal', allowedRegions: ['local', 'eu'], blockers: ['MODEL_NOT_ASSIGNED'], subject: { kind: 'lead', id: leadA } });
+    const assigned = await api<Reply<ModelAssignmentUpdateResponse>>('/models/assignments/cmo', {
+      method: 'PUT',
+      body: { primaryEntryId: entryA, fallbackEntryId: null, effort: 'medium', expectedVersion: 0 },
+    });
+    expect(assigned.status).toBe(200);
+    const ready = await preflightLead(leadA);
+    expect(ready.body).toMatchObject({ canStart: true, blockers: [], willUse: 'primary', pending: null });
+    expect(ready.body.candidates.map((c) => [c.status, c.region])).toEqual([['allowed', 'eu']]);
+    expect(ready.body.dataGroups).toEqual(['schemaVersion', 'generatedAt', 'today', 'lead', 'mail', 'checks']);
+    expect(ready.body.facts).toMatchObject({ lead: { contactName: 'Laura Fenzi', email: { domain: 'zefiro-logistica.it', generic: false }, hasPhone: true } });
+    const text = JSON.stringify(ready.body.facts);
+    expect(text).not.toContain('laura.fenzi@');
+    expect(text).not.toContain('7654321');
+    expect(ready.body.budget.maxCostEur).not.toBeNull();
+  });
+
+  it('richiesta: 202, una sola in corso per lo stesso lead (409 con il rapporto), un altro lead sì; preflight del lead lo dice', async () => {
+    const reply = await ask({ taskKey: LEAD_TASK, leadId: leadA });
+    expect(reply.status).toBe(202);
+    expect(reply.body).toMatchObject({ taskKey: LEAD_TASK, agentKey: 'cmo', status: 'queued', leadId: leadA, checks: null, origin: 'manual' });
+    qualificationId = reply.body.id;
+    const again = await ask({ taskKey: LEAD_TASK, leadId: leadA });
+    expect(again.status).toBe(409);
+    expect(again.body).toMatchObject({ code: 'AGENT_REPORT_PENDING', reportId: qualificationId });
+    expect((await preflightLead(leadA)).body).toMatchObject({ blockers: ['REPORT_PENDING'], pending: { id: qualificationId } });
+    expect((await preflightLead(leadOther)).body).toMatchObject({ blockers: [], pending: null });
+    const other = await ask({ taskKey: LEAD_TASK, leadId: leadOther });
+    expect(other.status).toBe(202);
+    // Gli altri compiti restano come prima: il rapporto del CTO non è bloccato dalle qualificazioni.
+    expect((await preflight()).body.blockers).not.toContain('REPORT_PENDING');
+  });
+
+  it('completata: controlli nella scheda, elenco filtrato per lead, nessuno stato del rapporto', async () => {
+    const facts = (await readLeadQualificationFacts(h.db, { organizationId: h.organizationA, leadId: leadA, now: new Date(NOW) })) as unknown as JsonObject;
+    expect(await claimAgentReport(h.db, { organizationId: h.organizationA, reportId: qualificationId, input: facts, now: new Date(NOW) })).not.toBeNull();
+    const callId = await recordStartedModelCall(h.db, {
+      reservation: { budgetVersionId: budgetA, reservedEur: '0.0500' },
+      organizationId: h.organizationA,
+      agentKey: 'cmo',
+      taskKey: LEAD_TASK,
+      target: {
+        agentId: await agentId('cmo'),
+        dataClass: 'personal',
+        assignmentId: await cmoAssignment(),
+        entryId: entryA,
+        route: 'anthropic_bedrock',
+        modelId: 'eu.anthropic.fable-5-2',
+        region: 'eu',
+        overrideId: null,
+        attempt: 1,
+      },
+      now: new Date(NOW),
+    });
+    const checks = checkLeadQualification(lead, facts);
+    await finishAgentReport(h.db, {
+      organizationId: h.organizationA,
+      reportId: qualificationId,
+      now: new Date(Date.parse(NOW) + 20_000),
+      outcome: {
+        status: 'completed',
+        output: lead,
+        modelCallIds: [callId],
+        modelEntryId: entryA,
+        region: 'eu',
+        forced: false,
+        estimatedCost: '0.0200',
+        currency: 'USD',
+        outputChecks: checks as unknown as JsonObject,
+      },
+    });
+    const detail = await api<AgentReportResponse>(`/agent-reports/${qualificationId}`);
+    expect(detail.body).toMatchObject({ status: 'completed', leadId: leadA, reportStatus: null, findings: { critical: 0, warning: 0, info: 0 }, output: lead, checks });
+    expect(detail.body.input).toEqual(facts);
+    const list = await api<ListResponse<AgentReportListItem>>(`/agent-reports?taskKey=${LEAD_TASK}&leadId=${leadA}`);
+    expect(list.body.items.map((r) => [r.id, r.leadId])).toEqual([[qualificationId, leadA]]);
+    expect((await api<ListResponse<AgentReportListItem>>(`/agent-reports?leadId=${leadB}`)).body.total).toBe(0);
+    expect((await api(`/agent-reports/${qualificationId}`, { session: h.sessionB })).status).toBe(404);
+    // Il CMO non cambia lo stato del lead.
+    const [row] = await h.db.select({ status: schema.leads.status }).from(schema.leads).where(eq(schema.leads.id, leadA));
+    expect(row?.status).toBe('new');
+  });
+});
+
+async function cmoAssignment(): Promise<string> {
+  const [row] = await h.db
+    .select({ id: schema.modelAssignments.id })
+    .from(schema.modelAssignments)
+    .where(and(eq(schema.modelAssignments.organizationId, h.organizationA), eq(schema.modelAssignments.agentId, await agentId('cmo'))));
+  return row?.id as string;
+}

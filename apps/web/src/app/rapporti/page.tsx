@@ -6,15 +6,15 @@ import {
   type AgentReportSchedulePreviewResponse,
   type AgentReportSchedulesResponse,
   AGENT_REPORT_ORIGINS,
-  type AgentReportTaskKey,
   type ListResponse,
+  type SchedulableReportTaskKey,
 } from '@iconweave/contracts';
 import { ReportPreflight, ReportRequestButton, ReportsEmpty, ReportsTable } from '../../components/agent-reports';
 import { AutoRefresh } from '../../components/auto-refresh';
 import { ReportSchedulePanel } from '../../components/report-schedules';
 import { Card, FilterLinks, Notice, PageHeader, Pagination } from '../../components/ui';
 import { WorkPage } from '../../components/work-page';
-import { isActiveReport, REPORT_STATUS, REPORT_TASK_ORDER, reportTask } from '../../lib/agent-report-labels';
+import { isActiveReport, REPORT_FILTER_ORDER, REPORT_STATUS, REPORT_TASK_ORDER, reportTask } from '../../lib/agent-report-labels';
 import { apiGet, type ApiRead } from '../../lib/api-data';
 import { apiListQuery, type FilterSpec, listHref, type ListParams, listPagination, readListParams, type SearchParams } from '../../lib/list-params';
 import {
@@ -41,12 +41,18 @@ const FILTERS: readonly FilterSpec[] = [
   ORIGIN_FILTER,
 ];
 
-/** Azione di richiesta di ogni compito: il compito è scritto nella Server Action, non arriva dal browser. */
-const REQUEST_ACTIONS = { 'ceo.briefing': requestBriefing, 'cto.system_report': requestSystemReport } as const satisfies Record<AgentReportTaskKey, unknown>;
+/**
+ * Azione di richiesta di ogni compito con una scheda qui: il compito è scritto nella Server Action, non arriva dal browser.
+ * La qualificazione di un lead si chiede dalla scheda del lead (`/crm/lead/{id}`).
+ */
+const REQUEST_ACTIONS = { 'ceo.briefing': requestBriefing, 'cto.system_report': requestSystemReport } as const satisfies Record<
+  SchedulableReportTaskKey,
+  unknown
+>;
 
 /** Salvataggio della pianificazione di ogni compito, con il compito scritto nella Server Action. */
 const SCHEDULE_ACTIONS = { 'ceo.briefing': saveBriefingSchedule, 'cto.system_report': saveSystemReportSchedule } as const satisfies Record<
-  AgentReportTaskKey,
+  SchedulableReportTaskKey,
   unknown
 >;
 
@@ -70,7 +76,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
   const status = params.filters.stato;
   const task = params.filters.compito;
   const origin = params.filters.origine;
-  const previewFor = (taskKey: AgentReportTaskKey): { data: AgentReportSchedulePreviewResponse | null; error: string | null } => {
+  const previewFor = (taskKey: SchedulableReportTaskKey): { data: AgentReportSchedulePreviewResponse | null; error: string | null } => {
     if (previewRequest.kind === 'none' || previewRequest.taskKey !== taskKey) return { data: null, error: null };
     if (previewRequest.kind === 'invalid') return { data: null, error: previewRequest.message };
     if (preview?.kind === 'ok') return { data: preview.data, error: null };
@@ -125,7 +131,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
               label="Filtra per rapporto"
               items={[
                 { label: 'Tutti', href: listHref(BASE, params, { filters: { compito: undefined } }), active: !task },
-                ...REPORT_TASK_ORDER.map((value) => ({
+                ...REPORT_FILTER_ORDER.map((value) => ({
                   label: reportTask(value).title,
                   href: listHref(BASE, params, { filters: { compito: value } }),
                   active: task === value,
@@ -174,7 +180,7 @@ function TaskCard({
   preflight,
   children,
 }: {
-  taskKey: AgentReportTaskKey;
+  taskKey: SchedulableReportTaskKey;
   preflight: ApiRead<AgentReportPreflightResponse> | undefined;
   children: ReactNode;
 }) {

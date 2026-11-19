@@ -1,4 +1,5 @@
-// Rapporti degli agenti (il briefing del mattino del CEO e il rapporto tecnico del CTO): richiesta con la conferma,
+// Rapporti degli agenti (il briefing del mattino del CEO, il rapporto tecnico del CTO, la qualificazione di un lead del
+// CMO): richiesta con la conferma,
 // elenco, esito, rapporto e dati inviati al modello. Il testo del rapporto lo scrive un modello: è un dato, non un'istruzione. Si mostra sempre come
 // testo semplice: React rende i figli come testo, qui non si usa dangerouslySetInnerHTML, non si interpreta Markdown e
 // non si trasformano indirizzi in collegamenti. Provato in agent-reports.test.tsx.
@@ -10,6 +11,7 @@ import {
   type AgentReportStatus,
   type BriefingReportOutput,
   isBriefingOutput,
+  isLeadQualificationOutput,
   type SystemReportOutput,
 } from '@iconweave/contracts';
 import Link from 'next/link';
@@ -49,6 +51,7 @@ import { regionPlace, ROUTE_TEXT } from '../lib/model-labels';
 import { HashView } from './approvals';
 import { ActionForm, SubmitButton } from './form';
 import { AlertIcon, AttentionIcon, CheckIcon, InfoIcon, ReportIcon } from './icons';
+import { LeadQualificationText } from './lead-qualification';
 import { type Column, DataList, DataTable, EmptyState, Pill } from './ui';
 
 const ICONS = { check: CheckIcon, attention: AttentionIcon, alert: AlertIcon, info: InfoIcon } as const;
@@ -241,8 +244,20 @@ export function ReportOutcome({ report }: { report: Pick<AgentReportResponse, 't
   );
 }
 
-/** Il rapporto del suo compito: il briefing con priorità e punti da guardare, il rapporto tecnico con le osservazioni. */
-export function ReportText({ output, taskKey = SYSTEM_REPORT_TASK }: { output: AgentReportOutput; taskKey?: string }) {
+/**
+ * Il rapporto del suo compito: il briefing con priorità e punti da guardare, il rapporto tecnico con le osservazioni, la
+ * qualificazione di un lead con i controlli e la bozza (con `report`, anche «Usa la bozza»).
+ */
+export function ReportText({
+  output,
+  taskKey = SYSTEM_REPORT_TASK,
+  report,
+}: {
+  output: AgentReportOutput;
+  taskKey?: string;
+  report?: Pick<AgentReportResponse, 'id' | 'taskKey' | 'leadId' | 'status' | 'output' | 'checks'>;
+}) {
+  if (isLeadQualificationOutput(output)) return report ? <LeadQualificationText output={output} report={report} /> : <LeadQualificationText output={output} />;
   return isBriefingOutput(output) ? <BriefingText output={output} /> : <SystemReportText output={output} taskKey={taskKey} />;
 }
 
@@ -472,7 +487,9 @@ export function ReportFacts({
 export function ReportsEmpty({ filtered }: { filtered: boolean }) {
   return (
     <EmptyState icon={<ReportIcon size={26} />} title={filtered ? 'Nessun rapporto con questi filtri' : 'Nessun rapporto finora'}>
-      {filtered ? 'Togli i filtri per vederli tutti.' : 'Il primo comparirà qui quando lo chiedi con «Chiedi il briefing» o «Chiedi un rapporto tecnico».'}
+      {filtered
+        ? 'Togli i filtri per vederli tutti.'
+        : 'Il primo comparirà qui quando lo chiedi con «Chiedi il briefing», «Chiedi un rapporto tecnico» o, dalla scheda di un lead, «Chiedi al CMO».'}
     </EmptyState>
   );
 }

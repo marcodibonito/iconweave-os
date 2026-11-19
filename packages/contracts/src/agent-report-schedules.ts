@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { AGENT_REPORT_TASK_KEYS, type AgentReportBlocker, type AgentReportStatus, type AgentReportTaskKey, type SystemReportLevel } from './agent-reports.js';
+import { type AgentReportBlocker, type AgentReportStatus, type SchedulableReportTaskKey, SCHEDULABLE_REPORT_TASK_KEYS, type SystemReportLevel } from './agent-reports.js';
 import type { ModelDataRegion, ModelRole } from './models.js';
 
 // Pianificazione dei rapporti degli agenti (migrazione 0025): il proprietario accende per un compito di rapporto
@@ -39,7 +39,7 @@ export const REPORT_SCHEDULE_TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
  * Valori proposti alla prima accensione (mai applicati da soli): briefing del mattino alle 07:30 dal lunedì al venerdì
  * (baseline: «briefing 07:30»), rapporto tecnico del CTO spento (con un'ora e un giorno proposti se lo si accende).
  */
-export const PROPOSED_REPORT_SCHEDULES: Readonly<Record<AgentReportTaskKey, { enabled: boolean; time: string; weekdays: readonly number[] }>> = {
+export const PROPOSED_REPORT_SCHEDULES: Readonly<Record<SchedulableReportTaskKey, { enabled: boolean; time: string; weekdays: readonly number[] }>> = {
   'ceo.briefing': { enabled: true, time: '07:30', weekdays: [1, 2, 3, 4, 5] },
   'cto.system_report': { enabled: false, time: '08:00', weekdays: [1] },
 };
@@ -89,8 +89,9 @@ export const agentReportSchedulePreviewQuerySchema = z.strictObject({
 });
 export type AgentReportSchedulePreviewQuery = z.output<typeof agentReportSchedulePreviewQuerySchema>;
 
-export function isAgentReportScheduleTask(value: unknown): value is AgentReportTaskKey {
-  return typeof value === 'string' && (AGENT_REPORT_TASK_KEYS as readonly string[]).includes(value);
+/** Compito che si può pianificare: solo quelli senza soggetto (non la qualificazione di un lead). */
+export function isAgentReportScheduleTask(value: unknown): value is SchedulableReportTaskKey {
+  return typeof value === 'string' && (SCHEDULABLE_REPORT_TASK_KEYS as readonly string[]).includes(value);
 }
 
 /** Modello che scriverebbe il rapporto adesso (dalla stessa verifica preventiva dei rapporti chiesti a mano). */
@@ -132,7 +133,7 @@ export interface AgentReportScheduleTurn {
 }
 
 export interface AgentReportScheduleResponse {
-  taskKey: AgentReportTaskKey;
+  taskKey: SchedulableReportTaskKey;
   taskLabel: string;
   agentKey: string;
   /** 0 = mai salvata: spenta. */
@@ -173,7 +174,7 @@ export interface AgentReportSchedulesResponse {
 
 /** Anteprima di ora e giorni non ancora salvati: le stesse regole del giro, nessuna scrittura. */
 export interface AgentReportSchedulePreviewResponse {
-  taskKey: AgentReportTaskKey;
+  taskKey: SchedulableReportTaskKey;
   time: string;
   weekdays: number[];
   nextRun: { date: string; at: string } | null;

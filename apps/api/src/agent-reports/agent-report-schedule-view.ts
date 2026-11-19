@@ -8,6 +8,7 @@ import {
   type AgentReportScheduleTurn,
   type AgentReportSkipCode,
   type AgentReportStatus,
+  reportLevelOf,
 } from '@iconweave/contracts';
 import {
   formatEurAmount,
@@ -107,7 +108,7 @@ export function scheduleTurnOf(turn: {
           id: turn.report.id,
           status: turn.report.status as AgentReportStatus,
           outcomeCode: turn.report.outcomeCode,
-          reportStatus: output?.status ?? null,
+          reportStatus: output ? reportLevelOf(output) : null,
         }
       : null,
     firstAt: iso(turn.firstAt),

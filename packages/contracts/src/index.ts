@@ -24,6 +24,7 @@ export * from './models.js';
 export * from './model-budget.js';
 export * from './agent-reports.js';
 export * from './briefing-report.js';
+export * from './lead-qualification.js';
 export * from './agent-report-tasks.js';
 export * from './agent-report-schedules.js';
 export * from './model-comparison-checks.js';

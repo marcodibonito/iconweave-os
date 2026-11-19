@@ -45,10 +45,13 @@ export function OutboundEmailForm({
   options,
   operationType,
   resource,
+  draft = null,
 }: {
   options: readonly OutboundRecipientOption[];
   operationType: string;
   resource: string;
+  /** Bozza da precompilare (per esempio quella della qualificazione del CMO): oggetto e testo restano modificabili. */
+  draft?: { subject: string; body: string } | null;
 }) {
   // Con un solo indirizzo la scelta è già fatta; con più indirizzi la fai tu.
   const preset = options.length === 1 ? recipientValue(options[0] as OutboundRecipientOption) : null;
@@ -79,13 +82,23 @@ export function OutboundEmailForm({
         </ul>
       </fieldset>
       <div className="ui-form-grid">
-        <TextField name="subject" label="Oggetto" required wide counter={SUBJECT_COUNTER} hint="Una sola riga." autoComplete="off" />
+        <TextField
+          name="subject"
+          label="Oggetto"
+          required
+          wide
+          counter={SUBJECT_COUNTER}
+          hint="Una sola riga."
+          autoComplete="off"
+          defaultValue={draft?.subject ?? null}
+        />
         <TextAreaField
           name="body"
           label="Testo"
           required
           rows={12}
           counter={BODY_COUNTER}
+          defaultValue={draft?.body ?? null}
           hint="Testo semplice: parte esattamente come lo scrivi, senza formattazione né allegati. Gli indirizzi web restano testo."
         />
       </div>

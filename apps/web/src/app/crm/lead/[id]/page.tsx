@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ActionForm, DialogButton, DialogCancel, FormActions, SubmitButton, TextAreaField } from '../../../../components/form';
 import { ButtonLink, Card, DataList, Notice, PageHeader, Pill } from '../../../../components/ui';
+import { LeadQualificationSection } from '../../../../components/lead-qualification-section';
 import { CounterpartyEmails } from '../../../../components/outbound-emails';
 import { WorkPage } from '../../../../components/work-page';
 import { apiGet } from '../../../../lib/api-data';
@@ -132,6 +133,10 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
               ]}
             />
           )}
+        </Card>
+
+        <Card title="Qualificazione del CMO" className="span-12">
+          <LeadQualificationSection leadId={lead.id} />
         </Card>
 
         <Card title="Email" className="span-12">

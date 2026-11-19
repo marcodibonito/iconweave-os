@@ -3,24 +3,48 @@ import {
   type AgentReportOutput,
   type AgentReportTaskKey,
   type BriefingFacts,
+  checkLeadQualification,
+  type LeadQualificationFacts,
+  type LeadQualificationReportOutput,
   type SystemReportFacts,
 } from '@iconweave/contracts';
-import { type Database, readBriefingFacts, readSystemReportFacts } from '@iconweave/database';
+import { type Database, readBriefingFacts, readLeadQualificationFacts, readSystemReportFacts } from '@iconweave/database';
 import type { ModelRequest } from '@iconweave/integrations';
 import { buildBriefingRequest } from './briefing.js';
+import { buildLeadQualificationRequest } from './lead-qualification.js';
 import { buildSystemReportRequest } from './system-report.js';
 
 // Registro dei compiti di rapporto nel worker: per ogni compito la lettura dei dati (una transazione di sola lettura
 // del database), lo schema chiuso che li ricontrolla, e la richiesta al modello (istruzioni fisse, dati, schema della
 // risposta). Il runner sceglie da qui, senza condizioni sparse sul compito.
 
+/** Lettura dei dati: l'azienda, l'istante e il soggetto del rapporto (il lead, per i compiti che ne hanno uno). */
+export interface WorkerReportFactsInput {
+  organizationId: string;
+  now: Date;
+  leadId: string | null;
+}
+
+/** Il rapporto chiede un soggetto che non ha (riga incoerente): nulla parte verso il modello. */
+export class ReportSubjectMissing extends Error {
+  constructor() {
+    super('Soggetto del rapporto assente');
+    this.name = 'ReportSubjectMissing';
+  }
+}
+
 export interface WorkerReportTask {
   /** Legge i dati dell'azienda (forma chiusa). */
-  readFacts(db: Database, input: { organizationId: string; now: Date }): Promise<Record<string, unknown>>;
+  readFacts(db: Database, input: WorkerReportFactsInput): Promise<Record<string, unknown>>;
   /** Ricontrolla i dati con lo schema chiuso del compito: fuori forma ⇒ eccezione (`ZodError`). */
   checkFacts(facts: unknown): Record<string, unknown>;
   /** Richiesta al modello: istruzioni fisse, i dati, lo schema della risposta e i tetti. */
   buildRequest(facts: Record<string, unknown>): ModelRequest<AgentReportOutput>;
+  /**
+   * Controlli deterministici sulla risposta già validata (facoltativi): l'esito si salva con il rapporto completato
+   * (`output_checks`) e si mostra; non cambia l'esito del rapporto.
+   */
+  checkOutput?(output: AgentReportOutput, facts: Record<string, unknown>): Record<string, unknown>;
 }
 
 export const WORKER_REPORT_TASKS: Readonly<Record<AgentReportTaskKey, WorkerReportTask>> = {
@@ -33,5 +57,14 @@ export const WORKER_REPORT_TASKS: Readonly<Record<AgentReportTaskKey, WorkerRepo
     readFacts: (db, input) => readBriefingFacts(db, input),
     checkFacts: (facts) => AGENT_REPORT_TASKS['ceo.briefing'].factsSchema.parse(facts),
     buildRequest: (facts) => buildBriefingRequest(facts as BriefingFacts),
+  },
+  'cmo.lead_qualification': {
+    readFacts: async (db, { organizationId, now, leadId }) => {
+      if (leadId === null) throw new ReportSubjectMissing();
+      return readLeadQualificationFacts(db, { organizationId, now, leadId });
+    },
+    checkFacts: (facts) => AGENT_REPORT_TASKS['cmo.lead_qualification'].factsSchema.parse(facts),
+    buildRequest: (facts) => buildLeadQualificationRequest(facts as LeadQualificationFacts),
+    checkOutput: (output, facts) => ({ ...checkLeadQualification(output as LeadQualificationReportOutput, facts) }),
   },
 };
