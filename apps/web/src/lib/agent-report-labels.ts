@@ -1,4 +1,5 @@
-// Rapporti degli agenti visti dall'interfaccia (il briefing del mattino del CEO e il rapporto tecnico del CTO): compiti,
+// Rapporti degli agenti visti dall'interfaccia (il briefing del mattino del CEO, il rapporto tecnico del CTO e la
+// qualificazione di un lead del CMO): compiti,
 // stati, esiti, ragioni per cui non partirebbe, aree e gravità del rapporto, gruppi e campi dei dati inviati al modello,
 // in parole. Qui non si decide nulla: chi scriverebbe il rapporto, se partirebbe e perché no lo dice l'API
 // (`/agent-reports/preflight`), con la stessa decisione della porta d'ingresso dei modelli. Logica pura, provata in
@@ -13,6 +14,7 @@ import type {
   AgentReportStatus,
   AgentReportTaskKey,
   BriefingArea,
+  SchedulableReportTaskKey,
   BriefingDataGroup,
   FinanceMeasure,
   ModelBudgetDenyCode,
@@ -30,6 +32,15 @@ import type { Label } from './crm-labels';
 import { formatEuro, measureText, REASON_SHORT, SIGNAL_TITLE } from './finance-labels';
 import { countLabel, formatDate, formatDateTime } from './format';
 import { BUDGET_DENY_FIX, BUDGET_DENY_TEXT, BUDGET_DENY_TITLE, BUDGET_HREF } from './model-budget-labels';
+import {
+  CMO_MODEL_HREF,
+  LEAD_DATA_GROUP_TEXT,
+  LEAD_DATA_SCOPE_NOTE,
+  LEAD_FACT_FIELD_TEXT,
+  LEAD_TASK,
+  leadFactsSentence,
+  leadValueText,
+} from './lead-qualification-labels';
 import { agentText, CHATGPT_REAUTHORIZE_COMMAND, dataClassText, REGION_TEXT, regionPlace, ROLE_TEXT, ROUTE_TEXT } from './model-labels';
 
 export const SYSTEM_REPORT_TASK = 'cto.system_report';
@@ -40,6 +51,7 @@ export const modelCallHref = (id: string): string => `/impostazioni/modelli/chia
 export const catalogEntryHref = (id: string): string => `/impostazioni/modelli/catalogo/${encodeURIComponent(id)}`;
 export const CTO_MODEL_HREF = '/impostazioni/modelli/cto';
 export const CEO_MODEL_HREF = '/impostazioni/modelli/ceo';
+export { CMO_MODEL_HREF, LEAD_TASK };
 
 /** Nota fissa sopra ogni rapporto. */
 export const MODEL_TEXT_NOTE = 'È un testo scritto da un modello: verificalo; il sistema non lo usa per decidere nulla.';
@@ -222,6 +234,11 @@ export function outcomeTexts(agent: ReportAgentText): Readonly<Record<AgentRepor
       fix: { text: 'È un limite del programma, non un errore dei dati: segnalalo.' },
     },
     ...budgetOutcomes(),
+    SUBJECT_MISSING: {
+      title: 'Lead non più leggibile',
+      text: 'Il lead da qualificare non si leggeva più in questa azienda: nessuna chiamata è partita.',
+      fix: { text: 'Controlla il lead nel CRM, poi chiedi una nuova qualificazione.', href: '/crm', linkLabel: 'CRM' },
+    },
     INPUT_INVALID: {
       title: 'Dati fuori forma',
       text: 'I dati letti non rispettavano la forma chiusa prevista: nulla è partito verso il modello.',
@@ -253,6 +270,7 @@ function budgetOutcomes(): Record<ModelBudgetDenyCode, OutcomeExplanation> {
 
 export const CTO_TEXT: ReportAgentText = { name: 'CTO', modelHref: CTO_MODEL_HREF };
 export const CEO_TEXT: ReportAgentText = { name: 'CEO', modelHref: CEO_MODEL_HREF };
+export const CMO_TEXT: ReportAgentText = { name: 'CMO', modelHref: CMO_MODEL_HREF };
 
 /** Esiti con le parole del rapporto tecnico del CTO. */
 export const OUTCOME_TEXT = outcomeTexts(CTO_TEXT);
@@ -284,6 +302,7 @@ export function shortOutcome(report: Pick<AgentReportListItem, 'taskKey' | 'stat
   if (report.status === 'queued') return 'In attesa del worker';
   if (report.status === 'running') return 'Il modello sta scrivendo';
   const task = reportTask(report.taskKey);
+  if (report.status === 'completed' && report.taskKey === LEAD_TASK) return 'Qualificazione da leggere';
   if (report.status === 'completed') {
     const level = report.reportStatus ? REPORT_LEVEL[report.reportStatus].label : 'Rapporto da leggere';
     const findings = report.findings ? report.findings.critical + report.findings.warning + report.findings.info : 0;
@@ -398,8 +417,15 @@ export function plannedCandidates(preflight: Pick<AgentReportPreflightResponse, 
   return { first, then };
 }
 
-/** Testo della conferma: chi lo scrive, con quale strada, dove, che cosa parte, quanto costa. */
-export function requestConfirmMessage(preflight: Pick<AgentReportPreflightResponse, 'taskKey' | 'candidates' | 'willUse' | 'dataGroups'>): string {
+/**
+ * Testo della conferma: chi lo scrive, con quale strada, dove, che cosa parte, quanto costa. Per un compito con un
+ * soggetto (la qualificazione di un lead) i dati si dicono in parole da quelli che partirebbero (`facts`), mai
+ * l'indirizzo intero né il telefono; il costo massimo, se l'API lo calcola, si ripete.
+ */
+export function requestConfirmMessage(
+  preflight: Pick<AgentReportPreflightResponse, 'taskKey' | 'candidates' | 'willUse' | 'dataGroups'> &
+    Partial<Pick<AgentReportPreflightResponse, 'facts' | 'budget'>>,
+): string {
   const { first, then } = plannedCandidates(preflight);
   const task = reportTask(preflight.taskKey);
   const groups = dataGroupsText(preflight.taskKey, preflight.dataGroups);
@@ -409,8 +435,10 @@ export function requestConfirmMessage(preflight: Pick<AgentReportPreflightRespon
     parts.push(`Il modello tratta i dati ${regionPlace(first.region)}${first.status === 'forced' ? ', ammesso solo da una forzatura' : ''}.`);
     if (then?.entry) parts.push(`Se non risponde o rifiuta, ci prova la riserva ${entryLine(then.entry)}, ${regionPlace(then.region)}.`);
   }
-  parts.push(`Verranno inviati: ${groups}. Sono ${task.scopeNote}.`);
+  if (preflight.taskKey === LEAD_TASK) parts.push(leadFactsSentence(preflight.facts ?? null));
+  else parts.push(`Verranno inviati: ${groups}. Sono ${task.scopeNote}.`);
   if (first?.entry) parts.push(costText(first.entry));
+  if (preflight.budget?.maxCostEur) parts.push(`Costo massimo: ${preflight.budget.maxCostEur.replace('.', ',')} € (prenotato sul tetto di spesa).`);
   parts.push(`Il sistema non riprova da solo e non usa ${task.the} per decidere nulla.`);
   return parts.join(' ');
 }
@@ -885,10 +913,36 @@ export const REPORT_TASKS: Readonly<Record<AgentReportTaskKey, ReportTaskText>> 
     groupText: DATA_GROUP_TEXT,
     fieldText: FACT_FIELD_TEXT,
   },
+  'cmo.lead_qualification': {
+    taskKey: LEAD_TASK,
+    title: 'Qualificazione di un lead del CMO',
+    agent: CMO_TEXT,
+    intro:
+      'Il CMO riceve i dati minimi di un lead e i controlli del codice su doppioni e trattative, e propone quanto il lead sembra adatto, ' +
+      'che cosa manca, il prossimo passo e, se serve chiedere qualcosa o proporre una chiamata, una bozza di email. È in autonomia A: ' +
+      'non cambia lo stato del lead e non invia nulla. Si chiede dalla scheda del lead.',
+    requestLabel: 'Chiedi al CMO',
+    confirmTitle: 'Chiedere al CMO di qualificare questo lead?',
+    confirmLabel: 'Chiedi al CMO',
+    queued: 'Qualificazione in coda: la scrive il worker, chiamando il modello del CMO. La sezione si aggiorna da sé; se il worker non è avviato, resta in coda.',
+    the: 'la qualificazione',
+    observation: ['rischio', 'rischi'],
+    observationsTitle: 'Rischi',
+    scopeNote: LEAD_DATA_SCOPE_NOTE,
+    groupText: LEAD_DATA_GROUP_TEXT,
+    fieldText: LEAD_FACT_FIELD_TEXT,
+    valueText: leadValueText,
+  },
 };
 
-/** Ordine delle schede in `/rapporti`: prima il briefing, poi il rapporto tecnico. */
-export const REPORT_TASK_ORDER: readonly AgentReportTaskKey[] = [BRIEFING_TASK, SYSTEM_REPORT_TASK];
+/**
+ * Ordine delle schede di richiesta e pianificazione in `/rapporti`: prima il briefing, poi il rapporto tecnico. La
+ * qualificazione di un lead non ha scheda qui: si chiede dalla scheda del lead e non si pianifica.
+ */
+export const REPORT_TASK_ORDER: readonly SchedulableReportTaskKey[] = [BRIEFING_TASK, SYSTEM_REPORT_TASK];
+
+/** Compiti nel filtro dell'elenco di `/rapporti`: tutti, la qualificazione dei lead per ultima. */
+export const REPORT_FILTER_ORDER: readonly AgentReportTaskKey[] = [BRIEFING_TASK, SYSTEM_REPORT_TASK, LEAD_TASK];
 
 /** Parole del compito; uno che l'interfaccia non conosce si dice per quello che è. */
 export function reportTask(taskKey: string): ReportTaskText {

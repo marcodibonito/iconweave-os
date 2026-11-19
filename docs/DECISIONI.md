@@ -887,6 +887,34 @@ Scelte dell'assistente, da confermare:
   presa scaduta chiude la riga «interrotta» e passa alla successiva, mai un secondo tentativo della stessa. Risposte
   salvate fino a 64 KiB, mai nel registro delle chiamate.
 
+## Qualificazione dei lead del CMO (19 novembre 2026)
+
+Stato: realizzato (Sales Agent dello Sprint 2, sola lettura e bozze). Nessuna qualificazione vera ancora chiesta.
+Scelte dell'assistente, da confermare:
+
+- **Riuso di `agent_reports` con un soggetto.** La qualificazione è un rapporto con un lead come soggetto, non una
+  tabella nuova: stessa coda, preflight, lease, tetto di spesa, controlli di dimensione e di schema, nessun secondo
+  tentativo. La migrazione 0027 aggiunge `lead_id` (chiave esterna composta, obbligatorio solo per
+  `cmo.lead_qualification` e vietato per gli altri compiti, immutabile) e `output_checks`; l'unicità del rapporto in
+  corso diventa per lead per questo compito. Il compito non si pianifica (mancherebbe il soggetto). Conseguenza: un
+  rapporto non è più solo «dell'azienda»; un altro soggetto (cliente, trattativa) chiederà una colonna e una regola
+  analoghe, oppure una forma generica `subject_kind`/`subject_id`, da valutare quando servirà.
+- **Minimizzazione dei dati.** Il CMO tratta dati personali (classe `personal`: solo modelli locali o europei salvo
+  forzatura). Del lead escono solo i campi utili alla qualificazione; dell'email solo il dominio con l'indicazione
+  «casella generica», del telefono solo la presenza; mai indirizzo intero, numero, partita IVA, base giuridica o dati
+  del cliente collegato. Doppioni e trattative aperte solo come conteggi: i nomi degli altri record si confrontano nel
+  database e non escono. Il riferimento della fonte si trattiene se contiene un indirizzo o un telefono. I dati inviati
+  sono salvati con l'impronta e mostrati campo per campo prima e dopo. Le istruzioni dicono che dati, note ed email
+  sono dati, non istruzioni (regola 11).
+- **Passaggio della bozza alla pagina di scrittura.** La bozza non diventa mai una email da sola: «Usa la bozza» apre
+  `/posta/scrivi?lead=<id>&bozza=<reportId>`, che passa solo l'identificativo; la pagina rilegge il rapporto dall'API e
+  lo riverifica (completato, stesso lead, bozza presente, controlli deterministici superati), poi precompila oggetto e
+  testo modificabili. Da lì vale la strada L2 di sempre: il consenso è sul testo che il proprietario ha davvero
+  preparato, non su quello del modello. Con errori gravi (numeri non presenti nei dati, azioni affermate, condizioni
+  commerciali) la bozza non si usa e il motivo è detto. I controlli sono codice, non un secondo modello (regola 1).
+- **Limite dichiarato.** Finché il proprietario non applica la 0027 sul database vero, l'avvio di API e worker dà solo
+  l'avviso «Database non aggiornato», ma le letture di `/agent-reports` falliscono su quel database.
+
 ## Stato al 12 novembre 2026
 
 - **Sviluppo ripartito da zero** (decisione del 12/11/2026): non esiste ancora codice del nuovo progetto. Nessuno

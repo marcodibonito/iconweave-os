@@ -1,4 +1,10 @@
-import { MAIL_RESOURCE, type MailSendConnectionResponse, OUTBOUND_MAIL_OPERATION, type OutboundRecipientsResponse } from '@iconweave/contracts';
+import {
+  type AgentReportResponse,
+  MAIL_RESOURCE,
+  type MailSendConnectionResponse,
+  OUTBOUND_MAIL_OPERATION,
+  type OutboundRecipientsResponse,
+} from '@iconweave/contracts';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { MailTabs } from '../../../components/mail';
@@ -6,7 +12,9 @@ import { OutboundEmailForm } from '../../../components/outbound-email-form';
 import { PermissionLine } from '../../../components/outbound-emails';
 import { Card, Notice, PageHeader } from '../../../components/ui';
 import { WorkPage } from '../../../components/work-page';
+import { MODEL_TEXT_NOTE, reportHref } from '../../../lib/agent-report-labels';
 import { apiGet } from '../../../lib/api-data';
+import { draftUse, readDraftParam, usableDraft } from '../../../lib/lead-qualification-labels';
 import type { SearchParams } from '../../../lib/list-params';
 import {
   addAddressHref,
@@ -24,16 +32,26 @@ export const metadata = { title: 'Scrivi una email · Iconweave OS' };
 const KIND_LABEL = { cliente: 'cliente', lead: 'lead', fornitore: 'fornitore' } as const;
 
 export default async function ComposePage({ searchParams }: { searchParams: Promise<SearchParams> }) {
-  const target = readComposeTarget(await searchParams);
+  const search = await searchParams;
+  const target = readComposeTarget(search);
   // Si scrive solo dalla scheda di un record: senza un record valido la pagina non esiste.
   if (!target) notFound();
-  const href = `/posta/scrivi?${target.kind}=${encodeURIComponent(target.id)}`;
+  // Bozza della qualificazione del CMO (`?bozza=<rapporto>`): solo per un lead; la pagina rilegge il rapporto dall'API e
+  // controlla che sia una qualificazione completata di QUESTO lead, con una bozza e i controlli superati.
+  const draftId = target.kind === 'lead' ? readDraftParam(search) : null;
+  const href = `/posta/scrivi?${target.kind}=${encodeURIComponent(target.id)}${draftId ? `&bozza=${encodeURIComponent(draftId)}` : ''}`;
   const owner = await requireOwner();
   if (!owner) return <ServiceUnavailable retryHref={href} />;
-  const [recipients, connection] = await Promise.all([
+  const [recipients, connection, draftReport] = await Promise.all([
     apiGet<OutboundRecipientsResponse>(`/outbound-emails/recipients?${COMPOSE_API_PARAM[target.kind]}=${encodeURIComponent(target.id)}`),
     apiGet<MailSendConnectionResponse>('/mail/send-connection'),
+    draftId ? apiGet<AgentReportResponse>(`/agent-reports/${encodeURIComponent(draftId)}`) : Promise.resolve(null),
   ]);
+  const report = draftReport?.kind === 'ok' ? draftReport.data : null;
+  const draft = draftId ? usableDraft(report, target.id) : null;
+  const use = report ? draftUse(report, target.id) : null;
+  const draftProblem =
+    draftId && draft === null ? (use !== null && !use.usable ? use.reason : 'Non riesco a leggere la qualificazione del CMO (o non è di questa azienda).') : null;
   if (recipients.kind === 'not-found') notFound();
   if (recipients.kind === 'unreachable') return <ServiceUnavailable retryHref={href} />;
   const back = { href: composeBackHref(target), label: `Scheda del ${KIND_LABEL[target.kind]}` };
@@ -78,6 +96,15 @@ export default async function ComposePage({ searchParams }: { searchParams: Prom
       ) : (
         <div className="grid">
           <Card title="Nuova email" className="span-7">
+            {draft && draftId && (
+              <div className="em-denied" role="note">
+                <p>
+                  Oggetto e testo vengono dalla bozza della <Link href={reportHref(draftId)}>qualificazione del CMO</Link>. {MODEL_TEXT_NOTE} Rileggili e
+                  cambiali come vuoi: parte solo il testo che approvi.
+                </p>
+              </div>
+            )}
+            {draftProblem && <Notice tone="error">{`La bozza del CMO non si usa: ${draftProblem} Il modulo è vuoto.`}</Notice>}
             {sender && !sender.allowed && connection.kind === 'ok' && (
               <div className="em-denied" role="note">
                 <p>
@@ -93,6 +120,7 @@ export default async function ComposePage({ searchParams }: { searchParams: Prom
               options={options}
               operationType={connection.kind === 'ok' ? connection.data.operationType : OUTBOUND_MAIL_OPERATION}
               resource={connection.kind === 'ok' ? connection.data.resource : MAIL_RESOURCE}
+              draft={draft}
             />
           </Card>
           <Card title="Come parte" className="span-5">

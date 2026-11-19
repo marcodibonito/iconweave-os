@@ -22,9 +22,12 @@ import {
 } from './models.js';
 import { NOTIFICATION_MESSAGE_STATUSES } from './notifications.js';
 import type { BriefingDataGroup, BriefingReportOutput } from './briefing-report.js';
+import type { LeadQualificationChecks, LeadQualificationDataGroup, LeadQualificationReportOutput } from './lead-qualification.js';
 
 // Rapporti degli agenti (migrazione 0023), chiesti a mano dal proprietario: il rapporto tecnico del CTO
-// (`cto.system_report`) e il briefing del mattino del CEO (`ceo.briefing`, schemi in `briefing-report.ts`). L'agente
+// (`cto.system_report`), il briefing del mattino del CEO (`ceo.briefing`, schemi in `briefing-report.ts`) e la
+// qualificazione di un lead del CMO (`cmo.lead_qualification`, schemi in `lead-qualification.ts`, migrazione 0027: il
+// rapporto ha un soggetto, il lead, e i dati non sono più solo numeri e codici ma i dati minimi del lead). L'agente
 // riceve un riassunto fatto SOLO di numeri, booleani, date, somme esatte e codici di insiemi chiusi, e scrive un
 // rapporto da leggere: nessun LLM decide nulla (regola 1). Il registro dei compiti (dati, risposta, gruppi) è in
 // `agent-report-tasks.ts`.
@@ -39,11 +42,33 @@ import type { BriefingDataGroup, BriefingReportOutput } from './briefing-report.
 // ---------------------------------------------------------------------------------------------------------------
 
 /** Compiti per cui oggi si può chiedere un rapporto (sottoinsieme di `MODEL_TASKS`). */
-export const AGENT_REPORT_TASK_KEYS = ['cto.system_report', 'ceo.briefing'] as const;
+export const AGENT_REPORT_TASK_KEYS = ['cto.system_report', 'ceo.briefing', 'cmo.lead_qualification'] as const;
 export type AgentReportTaskKey = (typeof AGENT_REPORT_TASK_KEYS)[number];
 
 export function isAgentReportTaskKey(value: unknown): value is AgentReportTaskKey {
   return typeof value === 'string' && (AGENT_REPORT_TASK_KEYS as readonly string[]).includes(value);
+}
+
+/**
+ * Compiti che si possono pianificare (migrazione 0025): solo quelli senza soggetto. La qualificazione di un lead si chiede
+ * a mano, lead per lead; il database lo impone anche (`agent_report_schedules_task_key_ck`, `agent_reports_subject_origin_ck`).
+ */
+export const SCHEDULABLE_REPORT_TASK_KEYS = ['cto.system_report', 'ceo.briefing'] as const satisfies readonly AgentReportTaskKey[];
+export type SchedulableReportTaskKey = (typeof SCHEDULABLE_REPORT_TASK_KEYS)[number];
+
+export function isSchedulableReportTaskKey(value: unknown): value is SchedulableReportTaskKey {
+  return typeof value === 'string' && (SCHEDULABLE_REPORT_TASK_KEYS as readonly string[]).includes(value);
+}
+
+/**
+ * Soggetto del rapporto (migrazione 0027): il lead per la qualificazione, nessuno per gli altri compiti. Obbligatorio
+ * dove c'è, vietato dove non c'è (lo impone anche il database). Un rapporto in corso alla volta per azienda, compito e
+ * soggetto.
+ */
+export type AgentReportSubjectKind = 'lead';
+
+export function reportSubjectKind(taskKey: string): AgentReportSubjectKind | null {
+  return taskKey === 'cmo.lead_qualification' ? 'lead' : null;
 }
 
 /**
@@ -111,6 +136,8 @@ export const AGENT_REPORT_OUTCOME_CODES = [
   'INPUT_INVALID',
   /** La richiesta supera la dimensione massima del compito (`maxInputBytes`): il costo non sarebbe più limitato. */
   'INPUT_TOO_LARGE',
+  /** Il soggetto del rapporto (il lead da qualificare) non si legge più nell'azienda: nulla parte verso il modello. */
+  'SUBJECT_MISSING',
   ...MODEL_BUDGET_DENY_CODE_VALUES,
 ] as const;
 export type AgentReportOutcomeCode = (typeof AGENT_REPORT_OUTCOME_CODES)[number];
@@ -124,6 +151,12 @@ export const AGENT_REPORT_REQUEST_ERRORS = [
   'AGENT_REPORT_ALREADY_SCHEDULED',
   /** Rapporto pianificato: la versione letta dal giro non è più quella in uso, o è spenta. Nulla nasce. */
   'AGENT_REPORT_SCHEDULE_CHANGED',
+  /** Il compito ha un soggetto (il lead) e la richiesta non lo indica. */
+  'AGENT_REPORT_SUBJECT_REQUIRED',
+  /** Il compito non ha soggetto e la richiesta ne indica uno. */
+  'AGENT_REPORT_SUBJECT_NOT_ALLOWED',
+  /** Il soggetto (il lead) non esiste in questa azienda. */
+  'AGENT_REPORT_SUBJECT_NOT_FOUND',
 ] as const;
 export type AgentReportRequestErrorCode = (typeof AGENT_REPORT_REQUEST_ERRORS)[number];
 
@@ -462,10 +495,10 @@ export type SystemReportLevel = (typeof SYSTEM_REPORT_LEVELS)[number];
 export type SystemReportSeverity = (typeof SYSTEM_REPORT_SEVERITIES)[number];
 export type SystemReportArea = (typeof SYSTEM_REPORT_AREAS)[number];
 
-/** Risposta di un rapporto: quella del rapporto tecnico o quella del briefing, secondo il compito. */
-export type AgentReportOutput = SystemReportOutput | BriefingReportOutput;
+/** Risposta di un rapporto: quella del rapporto tecnico, del briefing o della qualificazione, secondo il compito. */
+export type AgentReportOutput = SystemReportOutput | BriefingReportOutput | LeadQualificationReportOutput;
 /** Gruppi di dati inviati, di qualunque compito. */
-export type AgentReportDataGroup = SystemReportDataGroup | BriefingDataGroup;
+export type AgentReportDataGroup = SystemReportDataGroup | BriefingDataGroup | LeadQualificationDataGroup;
 
 /**
  * Chiave del compito nella richiesta: qualunque chiave ben formata. Un compito che non produce rapporti non è un errore
@@ -476,19 +509,24 @@ const reportTaskKeySchema = z
   .trim()
   .regex(/^[a-z][a-z0-9_]{0,29}\.[a-z][a-z0-9_]{0,39}$/, 'Compito non valido: per esempio ceo.briefing o cto.system_report');
 
-export const agentReportCreateSchema = z.strictObject({ taskKey: reportTaskKeySchema });
+/** Lead soggetto del rapporto: solo per `cmo.lead_qualification` (obbligatorio lì, vietato altrove: 422). */
+const reportLeadIdSchema = idSchema.optional();
+
+export const agentReportCreateSchema = z.strictObject({ taskKey: reportTaskKeySchema, leadId: reportLeadIdSchema });
 export type AgentReportCreateRequest = z.output<typeof agentReportCreateSchema>;
 
 export const agentReportListQuerySchema = z.strictObject({
   limit: listQueryShape.limit,
   offset: listQueryShape.offset,
-  taskKey: z.enum(AGENT_REPORT_TASK_KEYS, 'Compito non valido: cto.system_report o ceo.briefing').optional(),
+  taskKey: z.enum(AGENT_REPORT_TASK_KEYS, 'Compito non valido: cto.system_report, ceo.briefing o cmo.lead_qualification').optional(),
   status: z.enum(AGENT_REPORT_STATUSES, 'Stato non valido: queued, running, completed, failed o denied').optional(),
   origin: z.enum(AGENT_REPORT_ORIGINS, 'Origine non valida: manual o scheduled').optional(),
+  /** Solo i rapporti di questo lead (qualificazioni). */
+  leadId: reportLeadIdSchema,
 });
 export type AgentReportListQuery = z.output<typeof agentReportListQuerySchema>;
 
-export const agentReportPreflightQuerySchema = z.strictObject({ taskKey: reportTaskKeySchema });
+export const agentReportPreflightQuerySchema = z.strictObject({ taskKey: reportTaskKeySchema, leadId: reportLeadIdSchema });
 export type AgentReportPreflightQuery = z.output<typeof agentReportPreflightQuerySchema>;
 
 /** Voce del catalogo usata (o che verrebbe usata) per un rapporto. */
@@ -512,9 +550,11 @@ export interface AgentReportListItem {
   origin: AgentReportOrigin;
   /** Solo per i pianificati: giorno di Roma del turno (`AAAA-MM-GG`). */
   scheduledFor: string | null;
+  /** Lead soggetto del rapporto (solo `cmo.lead_qualification`). */
+  leadId: string | null;
   /** Codice d'esito di `failed` e `denied`; null altrimenti. */
   outcomeCode: string | null;
-  /** Stato scritto nel rapporto (solo `completed`): ok, attention, critical. */
+  /** Stato scritto nel rapporto (solo `completed`): ok, attention, critical; null per la qualificazione di un lead. */
   reportStatus: SystemReportLevel | null;
   /** Osservazioni nel rapporto (punti da guardare nel briefing), per gravità (solo `completed`). */
   findings: { critical: number; warning: number; info: number } | null;
@@ -544,6 +584,11 @@ export interface AgentReportResponse extends AgentReportListItem {
   inputHash: string | null;
   /** Rapporto validato con lo schema del suo compito (solo `completed`). */
   output: AgentReportOutput | null;
+  /**
+   * Controlli deterministici della risposta, salvati con il rapporto (solo qualificazione di un lead completata). Con un
+   * errore grave la bozza resta da leggere ma non si usa per scrivere.
+   */
+  checks: LeadQualificationChecks | null;
 }
 
 /**
@@ -614,10 +659,18 @@ export interface AgentReportPreflightResponse {
   candidates: AgentReportPreflightCandidate[];
   /** Voce che verrebbe provata per prima; la riserva solo dopo un rifiuto o un errore temporaneo della principale. */
   willUse: ModelRole | null;
-  /** Rapporto dello stesso compito già in coda o in corso. */
+  /** Rapporto dello stesso compito (e dello stesso soggetto, se il compito ne ha uno) già in coda o in corso. */
   pending: { id: string; status: 'queued' | 'running'; requestedAt: string } | null;
-  /** Gruppi di dati che verranno inviati (le chiavi dello schema del compito; i dati non si leggono qui). */
+  /** Gruppi di dati che verranno inviati (le chiavi dello schema del compito). */
   dataGroups: AgentReportDataGroup[];
+  /** Soggetto del rapporto (il lead), se il compito ne ha uno. */
+  subject: { kind: AgentReportSubjectKind; id: string } | null;
+  /**
+   * Solo per i compiti con un soggetto: i dati che partirebbero adesso, letti con la stessa funzione del worker e
+   * ricontrollati con lo schema chiuso (per mostrarli campo per campo prima di chiedere); null per gli altri compiti o se
+   * non si leggono. Il worker li rilegge alla presa in carico: possono cambiare se il lead cambia.
+   */
+  facts: Record<string, unknown> | null;
   /**
    * Tetto di spesa adesso: configurato o no, costo massimo della voce che verrebbe usata (o della principale), quanto
    * resta nel mese e nel giorno (euro, quattro decimali; null senza tetto). La stima massima usa `maxInputBytes` e

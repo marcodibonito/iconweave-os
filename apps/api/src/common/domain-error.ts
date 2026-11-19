@@ -48,6 +48,9 @@ export type DomainErrorCode =
   | 'AGENT_REPORT_SCHEDULE_CHANGED'
   | 'AGENT_REPORT_SCHEDULE_VERSION_CONFLICT'
   | 'AGENT_REPORT_SCHEDULE_BLOCKED'
+  | 'AGENT_REPORT_SUBJECT_REQUIRED'
+  | 'AGENT_REPORT_SUBJECT_NOT_ALLOWED'
+  | 'AGENT_REPORT_SUBJECT_NOT_FOUND'
   // confronto tra modelli (D03)
   | ModelComparisonErrorCode
   | CommissionRuleCode;
@@ -111,6 +114,11 @@ const statusByCode: Record<DomainErrorCode, number> = {
   AGENT_REPORT_SCHEDULE_VERSION_CONFLICT: 409,
   // accensione impossibile adesso (tetto di spesa, agente, modello): corpo con `blockers`
   AGENT_REPORT_SCHEDULE_BLOCKED: 422,
+  // qualificazione di un lead: il lead è obbligatorio (`field: 'leadId'`), vietato per gli altri compiti, e deve
+  // esistere nell'azienda (riferimento inesistente ⇒ 422 come per gli altri riferimenti)
+  AGENT_REPORT_SUBJECT_REQUIRED: 422,
+  AGENT_REPORT_SUBJECT_NOT_ALLOWED: 422,
+  AGENT_REPORT_SUBJECT_NOT_FOUND: 422,
   // confronto tra modelli: voci o condizioni generali che lo fermano (corpo con `blockers` ed `entryBlockers`)
   MODEL_COMPARISON_BLOCKED: 422,
   // prezzi o cambio cambiati dopo l'anteprima: rileggerla

@@ -61,5 +61,6 @@ Il prompt ottimizzato si scrive **prima** di eseguire l'operazione, non dopo. La
 | 31 | Il tetto di spesa | [it](it/puntata-31-il-tetto-di-spesa.md) | [en](en/episode-31-the-spending-cap.md) | Scritta |
 | 32 | Il briefing arriva da solo | [it](it/puntata-32-il-briefing-arriva-da-solo.md) | [en](en/episode-32-the-briefing-arrives-on-its-own.md) | Scritta |
 | 33 | Il confronto tra modelli | [it](it/puntata-33-il-confronto-tra-modelli.md) | [en](en/episode-33-the-model-comparison.md) | Scritta |
+| 34 | L'agente commerciale | [it](it/puntata-34-l-agente-commerciale.md) | [en](en/episode-34-the-sales-agent.md) | Scritta |
 
 L'elenco delle puntate successive segue l'ordine dei passi di sviluppo e si aggiorna man mano.

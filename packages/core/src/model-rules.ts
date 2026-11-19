@@ -60,7 +60,8 @@ export const MODEL_TASK_KEY_PATTERN = /^[a-z][a-z0-9_]{0,29}\.[a-z][a-z0-9_]{0,3
 
 /**
  * Registro dei compiti che possono usare un modello. Oggi il codice applicativo usa `cto.system_report` (il rapporto
- * tecnico del CTO) e `ceo.briefing` (il briefing del mattino del CEO), entrambi chiesti a mano dal proprietario; gli
+ * tecnico del CTO), `ceo.briefing` (il briefing del mattino del CEO) e `cmo.lead_qualification` (la qualificazione di un
+ * lead), chiesti a mano dal proprietario (i primi due anche pianificati); gli
  * altri sono i compiti dei prossimi passi, con la loro classe dei dati. Un agente senza compiti (per esempio `notifier`) non può avere un modello.
  */
 export const MODEL_TASKS = {
@@ -79,6 +80,16 @@ export const MODEL_TASKS = {
   'cmo.mail_triage': {
     agentKey: 'cmo',
     label: 'Smistamento della posta in arrivo',
+    dataClass: 'personal',
+    needs: { structuredOutput: true },
+  },
+  // Sales Agent in sola lettura e bozze (Sprint 2, 19/11/2026): il CMO riceve i dati minimi di UN lead (nome, azienda,
+  // fonte, note, stato, data; dell'email solo il dominio; mai telefono né partita IVA) e i controlli fatti dal codice
+  // (doppioni contati, trattative aperte), e propone una qualificazione e, se serve, una bozza di email che il
+  // proprietario può usare. Non decide e non cambia nulla (regola 1); dati personali ⇒ solo `local` o `eu`.
+  'cmo.lead_qualification': {
+    agentKey: 'cmo',
+    label: 'Qualificazione di un lead con bozza di risposta',
     dataClass: 'personal',
     needs: { structuredOutput: true },
   },

@@ -3,7 +3,7 @@ import * as notifications from '../../core/src/notification-rules.js';
 import * as rules from '../../core/src/report-schedule-rules.js';
 import {
   AGENT_REPORT_SCHEDULE_ENABLE_BLOCKERS,
-  AGENT_REPORT_TASK_KEYS,
+  SCHEDULABLE_REPORT_TASK_KEYS,
   agentReportListQuerySchema,
   agentReportSchedulePreviewQuerySchema,
   agentReportScheduleUpdateSchema,
@@ -25,13 +25,13 @@ describe('pianificazione dei rapporti: contratti', () => {
   it('copie dei livelli e dei motivi degli avvisi uguali a quelle di core; tipo d’audit nuovo', () => {
     expect(NOTIFICATION_REPORT_LEVELS).toEqual(notifications.REPORT_NOTICE_LEVELS);
     expect(NOTIFICATION_REPORT_REASONS).toEqual(notifications.REPORT_FAILURE_REASONS);
-    expect([...notifications.REPORT_NOTICE_TASK_KEYS].sort()).toEqual([...AGENT_REPORT_TASK_KEYS].sort());
+    expect([...notifications.REPORT_NOTICE_TASK_KEYS].sort()).toEqual([...SCHEDULABLE_REPORT_TASK_KEYS].sort());
     expect(AUDIT_KINDS).toContain('agent_report_schedule_changed');
     expect(AGENT_REPORT_SCHEDULE_ENABLE_BLOCKERS).toEqual(['BUDGET_NOT_SET', 'AGENT_MISSING', 'MODEL_NOT_ASSIGNED']);
   });
 
   it('valori proposti validi per le regole pure: briefing alle 07:30 dal lunedì al venerdì, CTO spento', () => {
-    for (const key of AGENT_REPORT_TASK_KEYS) {
+    for (const key of SCHEDULABLE_REPORT_TASK_KEYS) {
       const proposed = PROPOSED_REPORT_SCHEDULES[key];
       expect(proposed.time).toMatch(REPORT_SCHEDULE_TIME_PATTERN);
       const [h, m] = proposed.time.split(':').map(Number) as [number, number];

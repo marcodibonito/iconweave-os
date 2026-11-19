@@ -14,6 +14,8 @@ import {
   type ModelRole,
   type ModelRouteValue,
   parseAgentReportOutput,
+  parseLeadQualificationChecks,
+  reportLevelOf,
   reportObservations,
 } from '@iconweave/contracts';
 import { type ModelCallDecision, routeEndpoint } from '@iconweave/core';
@@ -116,7 +118,7 @@ export function toListItem(row: AgentReportRow, agentKey: string, entry: ModelCa
     agentKey,
     status: row.status as AgentReportStatus,
     outcomeCode: row.outcomeCode,
-    reportStatus: output?.status ?? null,
+    reportStatus: output ? reportLevelOf(output) : null,
     findings: findingCounts(output),
     model: entry ? modelEntryOf(entry) : null,
     region: row.region as ModelDataRegion | null,
@@ -125,6 +127,7 @@ export function toListItem(row: AgentReportRow, agentKey: string, entry: ModelCa
     currency: row.currency as ModelPriceCurrencyValue | null,
     modelCallIds: [...row.modelCallIds],
     origin: row.origin === 'scheduled' ? 'scheduled' : 'manual',
+    leadId: row.leadId,
     scheduledFor: row.scheduledFor,
     requestedBy: row.requestedBy,
     requestedAt: iso(row.requestedAt),
@@ -141,5 +144,7 @@ export function toReportResponse(row: AgentReportRow, agentKey: string, entry: M
     input: asObject(row.input),
     inputHash: row.inputHash,
     output: row.status === 'completed' ? storedOutput(row.taskKey, row.output) : null,
+    // Esito dei controlli deterministici (solo la qualificazione di un lead), ricontrollato con il suo schema.
+    checks: row.status === 'completed' ? parseLeadQualificationChecks(row.outputChecks) : null,
   };
 }

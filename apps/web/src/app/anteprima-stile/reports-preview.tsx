@@ -1,6 +1,7 @@
 // Scheda «Rapporti» con dati dimostrativi (anteprima dello stile, solo in sviluppo). Nessuna chiamata all'API né a un
 // modello: un briefing del mattino completato e uno che non partirebbe per la regione, un rapporto tecnico completato,
-// uno negato e uno in preparazione, con testi dichiarati come dimostrativi.
+// uno negato e uno in preparazione, due qualificazioni di un lead del CMO (controlli superati e non), con testi dichiarati
+// come dimostrativi.
 import { ReportFacts, ReportModel, ReportOutcome, ReportPreflight, ReportRequestButton, ReportsTable, ReportText } from '../../components/agent-reports';
 import { ReportSchedulePanel } from '../../components/report-schedules';
 import { Card } from '../../components/ui';
@@ -10,6 +11,9 @@ import {
   DEMO_BRIEFING_FACTS,
   DEMO_BRIEFING_OUTPUT,
   DEMO_BRIEFING_PREFLIGHT_DENIED,
+  DEMO_LEAD_BAD,
+  DEMO_LEAD_DONE,
+  DEMO_LEAD_PREFLIGHT,
   DEMO_REPORT_DENIED,
   DEMO_REPORT_DONE,
   DEMO_REPORT_FACTS,
@@ -61,6 +65,17 @@ export function ReportsPreview() {
       <ReportOutcome report={DEMO_REPORT_DENIED} />
       <h3 className="model-subtitle">Rapporto in preparazione (demo)</h3>
       <ReportOutcome report={DEMO_REPORT_RUNNING} />
+      <h3 className="model-subtitle">Qualificazione di un lead del CMO: prima di partire (demo: la conferma non accoda nulla)</h3>
+      <ReportPreflight preflight={DEMO_LEAD_PREFLIGHT} />
+      <div className="report-request">
+        <ReportRequestButton preflight={DEMO_LEAD_PREFLIGHT} action={previewReportRequest} />
+      </div>
+      <h3 className="model-subtitle">Qualificazione completata, controlli superati (demo: «Usa la bozza» porta a un lead finto)</h3>
+      {DEMO_LEAD_DONE.output && <ReportText output={DEMO_LEAD_DONE.output} report={DEMO_LEAD_DONE} />}
+      <h3 className="model-subtitle">Qualificazione con errori gravi (demo: «Usa la bozza» spento con il motivo)</h3>
+      {DEMO_LEAD_BAD.output && <ReportText output={DEMO_LEAD_BAD.output} report={DEMO_LEAD_BAD} />}
+      <h3 className="model-subtitle">Dati inviati per la qualificazione (demo)</h3>
+      <ReportFacts input={DEMO_LEAD_DONE.input ?? {}} inputHash={DEMO_LEAD_DONE.inputHash} taskKey="cmo.lead_qualification" />
     </Card>
   );
 }

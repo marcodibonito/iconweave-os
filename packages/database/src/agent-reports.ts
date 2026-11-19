@@ -5,10 +5,11 @@ import {
   type AgentReportRequestErrorCode,
   type AgentReportTaskKey,
   isAgentReportTaskKey,
+  reportSubjectKind,
 } from '@iconweave/contracts';
 import { type DataRegion, findModelTask, type JsonObject, payloadHash } from '@iconweave/core';
-import { and, desc, eq, inArray, lt, sql } from 'drizzle-orm';
-import { agentReports, agentReportSchedules, agentReportScheduleTurns, agents } from './generated/schema.js';
+import { and, desc, eq, inArray, isNull, lt, sql } from 'drizzle-orm';
+import { agentReports, agentReportSchedules, agentReportScheduleTurns, agents, leads } from './generated/schema.js';
 import type { Database } from './index.js';
 
 // Rapporti degli agenti (migrazione 0023), condivisi da API (richiesta del proprietario) e worker (presa in carico,
@@ -47,6 +48,11 @@ export type RequestAgentReportInput = {
       origin?: 'manual';
       /** Proprietario che lo chiede (utente della stessa azienda). */
       userId: string;
+      /**
+       * Lead soggetto del rapporto (migrazione 0027): obbligatorio per i compiti con un soggetto
+       * (`cmo.lead_qualification`), vietato per gli altri.
+       */
+      leadId?: string | null;
     }
   | {
       origin: 'scheduled';
@@ -60,8 +66,12 @@ export type RequestAgentReportInput = {
 /** Accoda il lavoro nella transazione indicata (pg-boss con `fromDrizzle(tx, sql)`). */
 export type AgentReportSend = (tx: Transaction, job: { organizationId: string; reportId: string }) => Promise<void>;
 
-/** Lock consultivo per azienda e compito: richieste di rapporto e modifiche della pianificazione in fila. */
-export const agentReportLockKey = (organizationId: string, taskKey: string): string => `agent-report:${organizationId}:${taskKey}`;
+/**
+ * Lock consultivo per azienda e compito (e soggetto, se il compito ne ha uno): richieste di rapporto e modifiche della
+ * pianificazione in fila. Due lead diversi non si aspettano a vicenda.
+ */
+export const agentReportLockKey = (organizationId: string, taskKey: string, subjectId: string | null = null): string =>
+  subjectId === null ? `agent-report:${organizationId}:${taskKey}` : `agent-report:${organizationId}:${taskKey}:${subjectId}`;
 
 /** Nome del vincolo (o indice) unico violato, se si legge. */
 const uniqueConstraintOf = (error: unknown): string | null => {
@@ -83,8 +93,10 @@ const isUniqueViolation = (error: unknown): boolean => {
  * Chiede un rapporto: riga `queued` e lavoro accodato nella stessa transazione, richieste concorrenti in fila (lock
  * consultivo per azienda e compito). Prima chiude i rapporti rimasti a metà della stessa azienda e compito (lease
  * scaduto, coda persa), così un lavoro morto non blocca per sempre le richieste.
- * Errori: compito non ammesso (`AGENT_REPORT_TASK_NOT_ALLOWED`), uno già in coda o in corso (`AGENT_REPORT_PENDING`),
- * agente non registrato nell'azienda (`AGENT_REPORT_AGENT_MISSING`).
+ * Errori: compito non ammesso (`AGENT_REPORT_TASK_NOT_ALLOWED`, anche un compito con soggetto chiesto dalla
+ * pianificazione), uno già in coda o in corso (`AGENT_REPORT_PENDING`; per i compiti con soggetto: per lo stesso lead),
+ * agente non registrato nell'azienda (`AGENT_REPORT_AGENT_MISSING`), soggetto mancante, di troppo o non trovato
+ * nell'azienda (`AGENT_REPORT_SUBJECT_REQUIRED`, `AGENT_REPORT_SUBJECT_NOT_ALLOWED`, `AGENT_REPORT_SUBJECT_NOT_FOUND`).
  */
 export async function requestAgentReport(db: Database, send: AgentReportSend, input: RequestAgentReportInput): Promise<AgentReportRow> {
   const { organizationId, taskKey, now } = input;
@@ -93,10 +105,32 @@ export async function requestAgentReport(db: Database, send: AgentReportSend, in
   }
   const task = findModelTask(taskKey);
   if (!task) throw new AgentReportError('AGENT_REPORT_TASK_NOT_ALLOWED', 'Rapporto non previsto per questo compito.');
+  const subjectKind = reportSubjectKind(taskKey);
+  const leadId = input.origin === 'scheduled' ? null : (input.leadId ?? null);
+  if (subjectKind !== null && input.origin === 'scheduled') {
+    throw new AgentReportError('AGENT_REPORT_TASK_NOT_ALLOWED', 'Questo rapporto si chiede a mano, lead per lead: non si pianifica.');
+  }
+  if (subjectKind === 'lead' && leadId === null) {
+    throw new AgentReportError('AGENT_REPORT_SUBJECT_REQUIRED', 'Indica il lead da qualificare.');
+  }
+  if (subjectKind === null && leadId !== null) {
+    throw new AgentReportError('AGENT_REPORT_SUBJECT_NOT_ALLOWED', 'Questo rapporto non riguarda un lead.');
+  }
   try {
     return await db.transaction(async (tx) => {
-      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${agentReportLockKey(organizationId, taskKey)}))`);
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${agentReportLockKey(organizationId, taskKey, leadId)}))`);
       await expireStaleReports(tx, { organizationId, taskKey, now });
+      if (leadId !== null) {
+        // Il lead dell'azienda (un altro, o di un'altra azienda, non si trova); la riga resta bloccata in condivisione
+        // fino alla fine, così non sparisce sotto la richiesta (i lead non si cancellano, ma il vincolo lo dice comunque).
+        const [lead] = await tx
+          .select({ id: leads.id })
+          .from(leads)
+          .where(and(eq(leads.organizationId, organizationId), eq(leads.id, leadId)))
+          .for('share')
+          .limit(1);
+        if (!lead) throw new AgentReportError('AGENT_REPORT_SUBJECT_NOT_FOUND', 'Lead non trovato.');
+      }
       let requestedBy: string;
       if (input.origin === 'scheduled') {
         // Pianificazione ancora quella letta dal giro, e accesa (sotto lo stesso lock della sua modifica).
@@ -135,6 +169,7 @@ export async function requestAgentReport(db: Database, send: AgentReportSend, in
           and(
             eq(agentReports.organizationId, organizationId),
             eq(agentReports.taskKey, taskKey),
+            leadId === null ? isNull(agentReports.leadId) : eq(agentReports.leadId, leadId),
             inArray(agentReports.status, ['queued', 'running']),
           ),
         )
@@ -159,6 +194,7 @@ export async function requestAgentReport(db: Database, send: AgentReportSend, in
           requestedAt: now.toISOString(),
           origin: scheduled ? 'scheduled' : 'manual',
           scheduledFor: scheduled ? scheduled.scheduledFor : null,
+          leadId,
         })
         .returning();
       if (!row) throw new Error('Rapporto non accodato');
@@ -201,12 +237,23 @@ export async function requestAgentReport(db: Database, send: AgentReportSend, in
 /**
  * Chiude i rapporti rimasti a metà: `running` con il lease scaduto ⇒ `failed LEASE_EXPIRED`; `queued` da oltre
  * `AGENT_REPORT_QUEUED_EXPIRY_SECONDS` ⇒ `failed QUEUE_EXPIRED`. Mai una nuova chiamata al modello. Senza azienda:
- * tutte le aziende (controllo periodico del worker). Restituisce le righe chiuse.
+ * tutte le aziende (controllo periodico del worker). Restituisce le righe chiuse, solo con le colonne che servono ai
+ * log (così il controllo all'avvio del worker funziona anche su un database con colonne nuove non ancora migrate).
  */
+export type ExpiredAgentReport = Pick<AgentReportRow, 'id' | 'organizationId' | 'taskKey' | 'status' | 'outcomeCode'>;
+
+const EXPIRED_COLUMNS = {
+  id: agentReports.id,
+  organizationId: agentReports.organizationId,
+  taskKey: agentReports.taskKey,
+  status: agentReports.status,
+  outcomeCode: agentReports.outcomeCode,
+};
+
 export async function expireStaleReports(
   db: Pick<Transaction, 'update'>,
   input: { organizationId?: string; taskKey?: string; now: Date; queuedExpirySeconds?: number },
-): Promise<AgentReportRow[]> {
+): Promise<ExpiredAgentReport[]> {
   const nowIso = input.now.toISOString();
   const queuedLimit = new Date(input.now.getTime() - (input.queuedExpirySeconds ?? AGENT_REPORT_QUEUED_EXPIRY_SECONDS) * 1000).toISOString();
   const scope = and(
@@ -217,12 +264,12 @@ export async function expireStaleReports(
     .update(agentReports)
     .set({ status: 'failed', outcomeCode: 'LEASE_EXPIRED', finishedAt: nowIso, leaseUntil: null })
     .where(and(scope, eq(agentReports.status, 'running'), lt(agentReports.leaseUntil, nowIso)))
-    .returning();
+    .returning(EXPIRED_COLUMNS);
   const queueExpired = await db
     .update(agentReports)
     .set({ status: 'failed', outcomeCode: 'QUEUE_EXPIRED', finishedAt: nowIso })
     .where(and(scope, eq(agentReports.status, 'queued'), lt(agentReports.requestedAt, queuedLimit)))
-    .returning();
+    .returning(EXPIRED_COLUMNS);
   return [...leaseExpired, ...queueExpired];
 }
 
@@ -280,6 +327,8 @@ export type AgentReportOutcome =
       forced: boolean;
       estimatedCost: string;
       currency: 'USD' | 'EUR';
+      /** Esito dei controlli deterministici sulla risposta (obbligatorio per la qualificazione di un lead). */
+      outputChecks?: JsonObject | null;
     }
   | {
       status: 'failed' | 'denied';
@@ -312,6 +361,7 @@ export async function finishAgentReport(
           forced: outcome.forced,
           estimatedCost: outcome.estimatedCost,
           currency: outcome.currency,
+          outputChecks: outcome.outputChecks ?? null,
         }
       : {
           ...common,

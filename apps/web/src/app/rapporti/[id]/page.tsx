@@ -1,4 +1,5 @@
 import type { AgentReportResponse } from '@iconweave/contracts';
+import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ReportFacts, ReportModel, ReportOutcome, ReportStatusPill, ReportText } from '../../../components/agent-reports';
 import { AutoRefresh } from '../../../components/auto-refresh';
@@ -7,12 +8,16 @@ import { WorkPage } from '../../../components/work-page';
 import { isActiveReport, reportTask, REPORTS_HREF } from '../../../lib/agent-report-labels';
 import { apiGet } from '../../../lib/api-data';
 import { formatDateTime } from '../../../lib/format';
+import { LEAD_TASK, leadHref } from '../../../lib/lead-qualification-labels';
 import { requireOwner } from '../../../lib/session';
 import { segment } from '../../../lib/submit';
 import { ServiceUnavailable } from '../../service-unavailable';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Rapporto · Iconweave OS' };
+
+/** Titolo della scheda del testo, secondo il compito. */
+const outputTitle = (taskKey: string): string => (taskKey === 'ceo.briefing' ? 'Briefing' : taskKey === LEAD_TASK ? 'Qualificazione' : 'Rapporto');
 
 export default async function ReportPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -44,8 +49,15 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
     >
       <AutoRefresh active={isActiveReport(report.status)} />
       <div className="grid">
-        <Card title={report.output ? (report.taskKey === 'ceo.briefing' ? 'Briefing' : 'Rapporto') : 'Esito'} className="span-7">
-          {report.output ? <ReportText output={report.output} taskKey={report.taskKey} /> : <ReportOutcome report={report} />}
+        <Card title={report.output ? outputTitle(report.taskKey) : 'Esito'} className="span-7">
+          {report.output ? <ReportText output={report.output} taskKey={report.taskKey} report={report} /> : <ReportOutcome report={report} />}
+          {report.leadId !== null && (
+            <p className="card-note">
+              <Link href={leadHref(report.leadId)} className="ui-row-link">
+                Apri la scheda del lead
+              </Link>
+            </p>
+          )}
         </Card>
         <Card title="Modello" className="span-5">
           <ReportModel report={report} />

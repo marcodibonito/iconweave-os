@@ -3,15 +3,18 @@
 // verifica preventiva negata per la regione. Identificativi UUID fissi e dichiaratamente finti (prefisso
 // 00000000-0000-4000-8000-…); testi e numeri inventati, dichiarati come dimostrativi. Provato in
 // reports-preview-data.test.ts (i dati inviati e il rapporto passano gli schemi dei contratti).
-import type {
-  AgentReportPreflightResponse,
-  AgentReportResponse,
-  AgentReportSchedulePreviewResponse,
-  AgentReportScheduleResponse,
-  BriefingFacts,
-  BriefingReportOutput,
-  SystemReportFacts,
-  SystemReportOutput,
+import {
+  checkLeadQualification,
+  type AgentReportPreflightResponse,
+  type AgentReportResponse,
+  type AgentReportSchedulePreviewResponse,
+  type AgentReportScheduleResponse,
+  type BriefingFacts,
+  type BriefingReportOutput,
+  type LeadQualificationFacts,
+  type LeadQualificationReportOutput,
+  type SystemReportFacts,
+  type SystemReportOutput,
 } from '@iconweave/contracts';
 
 export const DEMO_REPORT_DONE_ID = '00000000-0000-4000-8000-00000000e001';
@@ -25,6 +28,10 @@ export const DEMO_BRIEFING_ID = '00000000-0000-4000-8000-00000000e008';
 export const DEMO_BRIEFING_CALL_ID = '00000000-0000-4000-8000-00000000e009';
 export const DEMO_BRIEFING_US_ENTRY_ID = '00000000-0000-4000-8000-00000000e00a';
 export const DEMO_SCHEDULED_BRIEFING_ID = '00000000-0000-4000-8000-00000000e00b';
+export const DEMO_LEAD_ID = '00000000-0000-4000-8000-00000000e00c';
+export const DEMO_LEAD_DONE_ID = '00000000-0000-4000-8000-00000000e00d';
+export const DEMO_LEAD_BAD_ID = '00000000-0000-4000-8000-00000000e00e';
+export const DEMO_LEAD_CALL_ID = '00000000-0000-4000-8000-00000000e00f';
 
 const idle = { configured: 'yes', active: false, lastRun: null, failedLast7Days: 0 } as const;
 const route = (name: SystemReportFacts['connections']['models'][number]['route']) => ({
@@ -116,6 +123,8 @@ const base = {
   leaseUntil: null,
   origin: 'manual',
   scheduledFor: null,
+  leadId: null,
+  checks: null,
 } as const;
 
 export const DEMO_REPORT_DONE: AgentReportResponse = {
@@ -195,6 +204,8 @@ export const DEMO_REPORT_PREFLIGHT: AgentReportPreflightResponse = {
   ],
   willUse: 'primary',
   pending: null,
+  subject: null,
+  facts: null,
   dataGroups: [
     'schemaVersion',
     'generatedAt',
@@ -404,6 +415,8 @@ export const DEMO_BRIEFING_PREFLIGHT_DENIED: AgentReportPreflightResponse = {
   ],
   willUse: null,
   pending: null,
+  subject: null,
+  facts: null,
   dataGroups: [
     'schemaVersion',
     'generatedAt',
@@ -512,4 +525,108 @@ export const DEMO_SCHEDULED_BRIEFING: AgentReportResponse = {
   id: DEMO_SCHEDULED_BRIEFING_ID,
   origin: 'scheduled',
   scheduledFor: '2026-11-18',
+};
+
+// ——— Qualificazione di un lead del CMO (demo) ———
+
+/** Dati minimi di un lead inventato: dell'email solo il dominio, del telefono solo se c'è. */
+export const DEMO_LEAD_FACTS: LeadQualificationFacts = {
+  schemaVersion: 1,
+  generatedAt: '2026-11-19T09:00:00.000Z',
+  today: '2026-11-19',
+  lead: {
+    contactName: 'Contatto dimostrativo',
+    companyName: 'Logistica Esempio Srl (demo)',
+    source: 'email',
+    sourceRef: null,
+    sourceRefWithheld: true,
+    status: 'new',
+    receivedAt: '2026-11-18T08:30:00.000Z',
+    notes: 'Gestiamo tre magazzini e cerchiamo un gestionale per le consegne (demo).',
+    notesTruncated: false,
+    email: { domain: 'logistica-esempio.example', generic: false },
+    hasPhone: true,
+    linkedToClient: false,
+  },
+  mail: { subject: 'Richiesta informazioni (demo)', excerpt: 'Buongiorno, gestiamo tre magazzini… (demo)', receivedAt: '2026-11-18T08:30:00.000Z' },
+  checks: {
+    duplicates: {
+      sameAddress: { clients: 0, clientContacts: 0, leads: 0 },
+      sameDomain: { clients: 0, clientContacts: 1, leads: 0 },
+      sameCompanyName: { clients: 0, leads: 1 },
+    },
+    opportunities: { openFromLead: 0, openOfLinkedClient: null },
+  },
+};
+
+export const DEMO_LEAD_OUTPUT: LeadQualificationReportOutput = {
+  fit: 'media',
+  need: 'Un gestionale web per le consegne di tre magazzini (demo).',
+  context: 'Arriva dalla posta; un referente in archivio ha lo stesso dominio e un altro lead la stessa azienda (demo).',
+  missingInfo: ['Quanti autisti lavorano con voi?', 'Avete già un gestionale di magazzino?'],
+  nextStep: 'chiedere_informazioni',
+  risks: ['Possibile doppione di un lead già in archivio (demo).'],
+  draft: {
+    subject: 'La sua richiesta di un gestionale per le consegne',
+    body: 'Buongiorno,\n\ngrazie per averci scritto. Per capire meglio come aiutarvi: quanti autisti lavorano con voi?\n\nCordiali saluti,\nIl team commerciale',
+  },
+};
+
+/** La stessa risposta con una bozza che parla di prezzi e afferma un invio: i controlli la fermano. */
+export const DEMO_LEAD_BAD_OUTPUT: LeadQualificationReportOutput = {
+  ...DEMO_LEAD_OUTPUT,
+  draft: {
+    subject: 'Offerta con sconto',
+    body: 'Buongiorno,\n\nle abbiamo già inviato il listino con lo sconto del 15%.\n\nIl team commerciale',
+  },
+};
+
+const leadBase = {
+  ...base,
+  taskKey: 'cmo.lead_qualification',
+  agentKey: 'cmo',
+  leadId: DEMO_LEAD_ID,
+  status: 'completed',
+  outcomeCode: null,
+  reportStatus: null,
+  findings: { critical: 0, warning: 0, info: 0 },
+  model: MODEL,
+  region: 'eu',
+  forced: false,
+  estimatedCost: '0.0180',
+  currency: 'USD',
+  modelCallIds: [DEMO_LEAD_CALL_ID] as string[],
+  requestedAt: '2026-11-19T09:00:00.000Z',
+  startedAt: '2026-11-19T09:00:01.000Z',
+  finishedAt: '2026-11-19T09:00:20.000Z',
+  input: DEMO_LEAD_FACTS as unknown as Record<string, unknown>,
+  inputHash: '3b5d7f9a1c3e5b7d9f1a3c5e7b9d1f3a5c7e9b1d3f5a7c9e1b3d5f7a9c1e3b5d',
+} as const;
+
+export const DEMO_LEAD_DONE: AgentReportResponse = {
+  ...leadBase,
+  id: DEMO_LEAD_DONE_ID,
+  output: DEMO_LEAD_OUTPUT,
+  checks: checkLeadQualification(DEMO_LEAD_OUTPUT, DEMO_LEAD_FACTS),
+};
+
+export const DEMO_LEAD_BAD: AgentReportResponse = {
+  ...leadBase,
+  id: DEMO_LEAD_BAD_ID,
+  output: DEMO_LEAD_BAD_OUTPUT,
+  checks: checkLeadQualification(DEMO_LEAD_BAD_OUTPUT, DEMO_LEAD_FACTS),
+};
+
+/** Verifica preventiva per il lead: dati personali, voce in Europa, dati che partirebbero campo per campo. */
+export const DEMO_LEAD_PREFLIGHT: AgentReportPreflightResponse = {
+  ...DEMO_REPORT_PREFLIGHT,
+  taskKey: 'cmo.lead_qualification',
+  taskLabel: 'Qualificazione di un lead con bozza di risposta',
+  agentKey: 'cmo',
+  dataClass: 'personal',
+  allowedRegions: ['local', 'eu'],
+  subject: { kind: 'lead', id: DEMO_LEAD_ID },
+  facts: DEMO_LEAD_FACTS as unknown as Record<string, unknown>,
+  dataGroups: ['schemaVersion', 'generatedAt', 'today', 'lead', 'mail', 'checks'],
+  budget: { configured: true, maxCostEur: '0.1100', monthRemainingEur: '73.6200', dayRemainingEur: '5.4100', perCallLimitEur: '2.00' },
 };

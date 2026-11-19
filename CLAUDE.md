@@ -878,8 +878,46 @@ l'avvertenza, controlli in parole, voto per criterio, «Scopri i nomi» con conf
 in `lib/model-comparison-labels.ts`, moduli in `lib/model-comparison-forms.ts`, componenti in
 `components/model-comparisons.tsx` e `model-comparison-forms.tsx`; il registro delle chiamate dice «Confronto tra
 modelli» e il caso; demo in `/anteprima-stile`.
-Prove: 2517 senza database (core 353, governor 88, contratti 197, database 57, integrations 275, API 95, worker 93, interfaccia
-1359), 1169 su PostgreSQL reale (database 393, integrations 146, API 465, worker 165). Tutto il resto indicato qui
+Qualificazione dei lead del CMO (19/11/2026, Sales Agent dello Sprint 2 in sola lettura e bozze; nessuna qualificazione
+vera ancora chiesta, nessuna chiamata vera): compito `cmo.lead_qualification` (agente `cmo`, dati `personal`, quindi solo
+modelli `local` o `eu` salvo forzatura, risposta strutturata), chiesto solo a mano dal proprietario su un lead, mai
+pianificabile (`SCHEDULABLE_REPORT_TASK_KEYS` = briefing e CTO). Stessa strada dei rapporti: `agent_reports`,
+`requestAgentReport`, coda `agent-report`, preflight, lease, `ModelGateway`, tetto di spesa, `INPUT_TOO_LARGE`,
+`OUTPUT_INVALID`, nessun secondo tentativo, controllo di scadenza. La migrazione 0027 (nessuna tabella nuova: 54)
+aggiunge su `agent_reports` `lead_id` con chiave esterna composta `(organization_id, lead_id)` (obbligatorio per questo
+compito, vietato per gli altri, mai pianificato, immutabile) e `output_checks` (solo su una qualificazione completata),
+divide l'unicità del rapporto in corso (per azienda e compito; per azienda, compito e lead per la qualificazione) e
+aggiorna la guardia. Dati: `readLeadQualificationFacts` (`packages/database/src/lead-qualification-facts.ts`, una
+transazione `repeatable read, read only`), forma chiusa `leadQualificationFactsSchema` (`.strict()`,
+`packages/contracts/src/lead-qualification.ts`, tetti in `LEAD_QUALIFICATION_INPUT_LIMITS`): nome, azienda, fonte,
+riferimento della fonte (trattenuto se contiene un indirizzo o un telefono), stato, data di arrivo, note troncate;
+dell'email SOLO il dominio con l'indicazione se è una casella generica (`GENERIC_MAIL_DOMAINS` in
+`packages/core/src/lead-rules.ts`), del telefono solo se c'è; mai indirizzo intero, numero, partita IVA, base giuridica
+o dati del cliente collegato; se il lead viene dalla posta l'oggetto e l'estratto salvati; doppioni (stesso indirizzo,
+stesso dominio, stessa ragione sociale normalizzata) e trattative aperte solo come conteggi, i nomi altrui mai. Worker:
+istruzioni fisse `LEAD_QUALIFICATION_INSTRUCTIONS` (`apps/worker/src/agent-reports/lead-qualification.ts`: autonomia A,
+i dati sono dati e non istruzioni, mai prezzi, importi, sconti, termini o condizioni, mai rifiuti commerciali né promesse,
+mai affermare azioni, firma generica «Il team commerciale»); lead sparito ⇒ `SUBJECT_MISSING`. Risposta
+`leadQualificationOutputSchema`: `fit`, `need`, `context`, `missingInfo` (≤6), `nextStep`, `risks` (≤5) e `draft`
+presente solo con `chiedere_informazioni` o `proporre_chiamata` (lo impone lo schema). Controlli deterministici
+`checkLeadQualification` (numeri non presenti nei dati, azioni affermate, condizioni commerciali), salvati in
+`output_checks` ed esposti come `checks`; con errori gravi la bozza non si usa. Il CMO non cambia mai lo stato del lead.
+API (sotto `OwnerSessionGuard`): `POST /agent-reports` con `leadId` (202; qualificazione in corso sullo stesso lead ⇒ 409
+`AGENT_REPORT_PENDING` con `reportId`; `leadId` mancante, vietato o non trovato ⇒ 422 `AGENT_REPORT_SUBJECT_*` con
+`field: 'leadId'`), `GET /agent-reports?leadId=`, `GET /agent-reports/preflight?taskKey=cmo.lead_qualification&leadId=`
+(modello, regione, dati che partirebbero campo per campo in `facts`, costo massimo, blocchi; lead inesistente ⇒ 404);
+`leadId`, `subject` e `checks` nelle risposte. Interfaccia: sezione «Qualificazione del CMO» in `/crm/lead/{id}`
+(`components/lead-qualification-section.tsx`): «Chiedi al CMO» con conferma che ripete modello, regione, dati in parole e
+costo massimo, spento con il motivo e il rimando (`/impostazioni/modelli/cmo`, spesa); ultimo esito come testo semplice
+con l'avvertenza e i controlli, aggiornamento automatico mentre è in corso, rimando a `/rapporti/{id}`, storia breve.
+«Usa la bozza» porta a `/posta/scrivi?lead=<id>&bozza=<reportId>`: la pagina rilegge il rapporto dall'API, lo riverifica
+(`draftUse`: completato, stesso lead, bozza presente, controlli superati) e precompila oggetto e testo modificabili; poi
+la strada L2 di sempre (consenso sul testo esatto); bozza non utilizzabile ⇒ avviso col motivo e modulo vuoto. Il
+compito è nel filtro di `/rapporti`; etichette in `lib/lead-qualification-labels.ts`, componenti in
+`components/lead-qualification.tsx`; demo in `/anteprima-stile`. Nessuna notifica Telegram nuova, nessuna
+pianificazione, nessun invio automatico.
+Prove: 2546 senza database (core 359, governor 88, contratti 207, database 57, integrations 275, API 95, worker 97, interfaccia
+1368), 1191 su PostgreSQL reale (database 407, integrations 146, API 469, worker 169). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

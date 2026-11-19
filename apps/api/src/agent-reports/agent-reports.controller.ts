@@ -24,7 +24,8 @@ import { AgentReportSchedulesService } from './agent-report-schedules.service.js
 import { AgentReportsService } from './agent-reports.service.js';
 
 /**
- * Rapporti degli agenti (briefing del mattino del CEO e rapporto tecnico del CTO), riservati al proprietario; l'azienda viene dalla sessione.
+ * Rapporti degli agenti (briefing del mattino del CEO, rapporto tecnico del CTO, qualificazione di un lead del CMO), riservati
+ * al proprietario; l'azienda viene dalla sessione.
  * La richiesta accoda soltanto: il modello lo chiama il worker. Nessun `DELETE`: un rapporto non si cancella.
  */
 @Controller('agent-reports')
@@ -59,7 +60,7 @@ export class AgentReportsController {
     @CurrentOwner() owner: OwnerContext,
     @Query({ schema: agentReportPreflightQuerySchema }) query: AgentReportPreflightQuery,
   ): Promise<AgentReportPreflightResponse> {
-    return this.reports.preflight(owner, query.taskKey);
+    return this.reports.preflight(owner, query.taskKey, query.leadId);
   }
 
   /** Pianificazione per compito: stato, ora, giorni, prossima esecuzione, stima del mese, ultimo turno. */

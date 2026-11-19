@@ -10,6 +10,13 @@ import {
   type SystemReportSeverity,
 } from './agent-reports.js';
 import { BRIEFING_DATA_GROUPS, briefingFactsSchema, briefingReportSchema, type BriefingReportOutput } from './briefing-report.js';
+import {
+  isLeadQualificationOutput,
+  LEAD_QUALIFICATION_DATA_GROUPS,
+  leadQualificationFactsSchema,
+  leadQualificationOutputSchema,
+  type LeadQualificationReportOutput,
+} from './lead-qualification.js';
 
 // Registro dei compiti di rapporto: per ognuno lo schema chiuso dei dati inviati, lo schema della risposta e i gruppi
 // di dati. Database, worker, API e interfaccia scelgono da qui invece di condizioni sparse sul compito. Le istruzioni
@@ -38,6 +45,7 @@ export const AGENT_REPORT_MAX_OUTPUT_TOKENS = 4096;
 export const AGENT_REPORT_TASKS: {
   readonly 'cto.system_report': AgentReportTaskSpec<SystemReportOutput>;
   readonly 'ceo.briefing': AgentReportTaskSpec<BriefingReportOutput>;
+  readonly 'cmo.lead_qualification': AgentReportTaskSpec<LeadQualificationReportOutput>;
 } = {
   'cto.system_report': {
     factsSchema: systemReportFactsSchema,
@@ -50,6 +58,13 @@ export const AGENT_REPORT_TASKS: {
     factsSchema: briefingFactsSchema,
     outputSchema: briefingReportSchema,
     dataGroups: BRIEFING_DATA_GROUPS,
+    maxInputBytes: AGENT_REPORT_MAX_INPUT_BYTES,
+    maxOutputTokens: AGENT_REPORT_MAX_OUTPUT_TOKENS,
+  },
+  'cmo.lead_qualification': {
+    factsSchema: leadQualificationFactsSchema,
+    outputSchema: leadQualificationOutputSchema,
+    dataGroups: LEAD_QUALIFICATION_DATA_GROUPS,
     maxInputBytes: AGENT_REPORT_MAX_INPUT_BYTES,
     maxOutputTokens: AGENT_REPORT_MAX_OUTPUT_TOKENS,
   },
@@ -70,7 +85,16 @@ export function isBriefingOutput(output: AgentReportOutput): output is BriefingR
   return 'priorities' in output;
 }
 
-/** Osservazioni di un rapporto (punti da guardare nel briefing), per gravità. */
+/** Stato scritto nel rapporto (ok, attention, critical); la qualificazione di un lead non ne ha. */
+export function reportLevelOf(output: AgentReportOutput): SystemReportOutput['status'] | null {
+  return isLeadQualificationOutput(output) ? null : output.status;
+}
+
+/**
+ * Osservazioni di un rapporto (punti da guardare nel briefing), per gravità; la qualificazione di un lead non ha
+ * osservazioni con gravità (ha rischi, che non si contano così).
+ */
 export function reportObservations(output: AgentReportOutput): ReadonlyArray<{ severity: SystemReportSeverity }> {
+  if (isLeadQualificationOutput(output)) return [];
   return isBriefingOutput(output) ? output.watchItems : output.findings;
 }

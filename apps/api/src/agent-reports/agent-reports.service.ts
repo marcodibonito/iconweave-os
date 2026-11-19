@@ -13,6 +13,7 @@ import {
   entryConnectionState,
   isAgentReportTaskKey,
   type ListResponse,
+  reportSubjectKind,
   type ModelCandidateRejection,
   type ModelDataRegion,
   type ModelDenyCodeValue,
@@ -38,11 +39,14 @@ import {
   eq,
   gte,
   inArray,
+  isNull,
+  LeadQualificationSubjectMissing,
   latestModelBudget,
   loadModelCallFacts,
   loadModelProviderStatus,
   type ModelCatalogEntryRow,
   or,
+  readLeadQualificationFacts,
   readModelBudgetUsage,
   requestAgentReport,
   schema,
@@ -60,7 +64,18 @@ const { agentReports, agents, modelCatalogEntries: catalog } = schema;
 
 const REPORT_NOT_FOUND = 'Rapporto non trovato.';
 const TASK_NOT_ALLOWED =
-  'Per questo compito non si chiede un rapporto: oggi solo il briefing del mattino del CEO (ceo.briefing) e il rapporto tecnico del CTO (cto.system_report).';
+  'Per questo compito non si chiede un rapporto: oggi solo il briefing del mattino del CEO (ceo.briefing), il rapporto tecnico del CTO (cto.system_report) e la qualificazione di un lead del CMO (cmo.lead_qualification).';
+const LEAD_NOT_FOUND = 'Lead non trovato.';
+const SUBJECT_REQUIRED = 'Per la qualificazione serve il lead (leadId).';
+const SUBJECT_NOT_ALLOWED = 'Questo compito non riguarda un lead: leadId non si indica.';
+
+/** Il lead del compito: obbligatorio per i compiti con un soggetto, vietato per gli altri. */
+function subjectOf(taskKey: Parameters<typeof reportSubjectKind>[0], leadId: string | undefined): string | null {
+  const kind = reportSubjectKind(taskKey);
+  if (kind === 'lead' && !leadId) throw new DomainError('AGENT_REPORT_SUBJECT_REQUIRED', SUBJECT_REQUIRED, 'leadId');
+  if (kind === null && leadId) throw new DomainError('AGENT_REPORT_SUBJECT_NOT_ALLOWED', SUBJECT_NOT_ALLOWED, 'leadId');
+  return kind === 'lead' ? (leadId ?? null) : null;
+}
 
 /**
  * Rapporti degli agenti visti dal proprietario: richiesta (riga `queued` e lavoro pg-boss nella stessa transazione),
@@ -88,12 +103,17 @@ export class AgentReportsService {
         organizationId: owner.organizationId,
         userId: owner.userId,
         taskKey: body.taskKey,
+        leadId: subjectOf(body.taskKey, body.leadId),
         now: this.clock.now(),
       });
     } catch (error) {
       if (error instanceof AgentReportError) {
         if (error.code === 'AGENT_REPORT_PENDING') {
           throw new DomainError(error.code, error.message, undefined, undefined, undefined, { reportId: error.reportId });
+        }
+        if (error.code === 'AGENT_REPORT_SUBJECT_NOT_FOUND') throw new DomainError(error.code, LEAD_NOT_FOUND, 'leadId');
+        if (error.code === 'AGENT_REPORT_SUBJECT_REQUIRED' || error.code === 'AGENT_REPORT_SUBJECT_NOT_ALLOWED') {
+          throw new DomainError(error.code, error.message, 'leadId');
         }
         throw new DomainError(error.code, error.message, 'taskKey');
       }
@@ -128,6 +148,7 @@ export class AgentReportsService {
       query.taskKey ? eq(agentReports.taskKey, query.taskKey) : undefined,
       query.status ? eq(agentReports.status, query.status) : undefined,
       query.origin ? eq(agentReports.origin, query.origin) : undefined,
+      query.leadId ? eq(agentReports.leadId, query.leadId) : undefined,
     );
     const [rows, [total], keys] = await Promise.all([
       this.db
@@ -167,12 +188,26 @@ export class AgentReportsService {
    * Prima di partire: chi lo scriverebbe e dove, se partirebbe e, se no, perché. Stesse letture e stessa decisione
    * della porta d'ingresso (`loadModelCallFacts`, `decideModelCall`); i dati del rapporto non si leggono qui.
    */
-  async preflight(owner: OwnerContext, taskKey: string): Promise<AgentReportPreflightResponse> {
+  async preflight(owner: OwnerContext, taskKey: string, leadIdParam?: string): Promise<AgentReportPreflightResponse> {
     const task = isAgentReportTaskKey(taskKey) ? findModelTask(taskKey) : null;
     if (!isAgentReportTaskKey(taskKey) || !task) throw new DomainError('AGENT_REPORT_TASK_NOT_ALLOWED', TASK_NOT_ALLOWED, 'taskKey');
+    const leadId = subjectOf(taskKey, leadIdParam);
     const { organizationId } = owner;
     const now = this.clock.now();
     const queuedLimit = new Date(now.getTime() - AGENT_REPORT_QUEUED_EXPIRY_SECONDS * 1000).toISOString();
+    // Dati del soggetto: letti con la stessa funzione del worker (transazione di sola lettura, forma chiusa), per
+    // mostrarli prima di chiedere. Lead di un'altra azienda o inesistente ⇒ 404.
+    let subjectFacts: Record<string, unknown> | null = null;
+    if (leadId !== null) {
+      try {
+        subjectFacts = AGENT_REPORT_TASKS[taskKey].factsSchema.parse(
+          await readLeadQualificationFacts(this.db, { organizationId, leadId, now }),
+        ) as Record<string, unknown>;
+      } catch (error) {
+        if (error instanceof LeadQualificationSubjectMissing) throw notFound(LEAD_NOT_FOUND);
+        throw error;
+      }
+    }
     const [facts, statusRows, budgetRow, usage, [pendingRow]] = await Promise.all([
       loadModelCallFacts(this.db, { organizationId, agentKey: task.agentKey, now }),
       loadModelProviderStatus(this.db, organizationId),
@@ -187,6 +222,7 @@ export class AgentReportsService {
           and(
             eq(agentReports.organizationId, organizationId),
             eq(agentReports.taskKey, taskKey),
+            leadId === null ? isNull(agentReports.leadId) : eq(agentReports.leadId, leadId),
             or(
               and(eq(agentReports.status, 'running'), gte(agentReports.leaseUntil, now.toISOString())),
               and(eq(agentReports.status, 'queued'), gte(agentReports.requestedAt, queuedLimit)),
@@ -294,6 +330,8 @@ export class AgentReportsService {
         ? { id: pendingRow.id, status: pendingRow.status as 'queued' | 'running', requestedAt: new Date(pendingRow.requestedAt).toISOString() }
         : null,
       dataGroups: [...AGENT_REPORT_TASKS[taskKey].dataGroups] as AgentReportDataGroup[],
+      subject: leadId === null ? null : { kind: 'lead', id: leadId },
+      facts: subjectFacts,
       budget: {
         configured: limits !== null,
         maxCostEur: budgetCandidate?.budget?.maxCostEur ?? null,

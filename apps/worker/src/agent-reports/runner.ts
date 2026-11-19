@@ -12,6 +12,7 @@ import {
   agentReportTaskKey,
   claimAgentReport,
   type Database,
+  type ExpiredAgentReport,
   expireStaleReports,
   failQueuedAgentReport,
   finishAgentReport,
@@ -21,8 +22,8 @@ import { type ModelGateway, modelRequestInputBytes, type ModelRequest, type Mode
 import type { QueueLogger } from '../fic/queue.js';
 import { WORKER_REPORT_TASKS } from './tasks.js';
 
-// Esecuzione di un rapporto degli agenti (lavoro `agent-report` `{organizationId, reportId}`): rapporto tecnico del CTO
-// o briefing del mattino del CEO, con dati, schemi e istruzioni scelti dal registro dei compiti (`tasks.ts`). Il lavoro è consegnato almeno una volta: è idempotente perché tutto passa da compare-and-set sullo
+// Esecuzione di un rapporto degli agenti (lavoro `agent-report` `{organizationId, reportId}`): rapporto tecnico del CTO,
+// briefing del mattino del CEO o qualificazione di un lead del CMO, con dati, schemi e istruzioni scelti dal registro dei compiti (`tasks.ts`). Il lavoro è consegnato almeno una volta: è idempotente perché tutto passa da compare-and-set sullo
 // stato del rapporto.
 // 1. chiude i rapporti dell'azienda rimasti a metà (lease scaduto ⇒ `failed LEASE_EXPIRED`, mai una nuova chiamata);
 // 2. se il rapporto non è `queued` (già preso da un'altra consegna, finito, di un'altra azienda) non fa nulla;
@@ -54,7 +55,7 @@ export class AgentReportRunner {
   }
 
   /** Controllo periodico (tutte le aziende): rapporti `running` oltre il lease e `queued` da troppo. */
-  async expire(): Promise<AgentReportRow[]> {
+  async expire(): Promise<ExpiredAgentReport[]> {
     const closed = await expireStaleReports(this.db, { now: this.clock.now() });
     for (const row of closed) this.logger.warn(`Rapporto ${row.id}: ${row.status} (${row.outcomeCode ?? '-'})`);
     return closed;
@@ -80,11 +81,15 @@ export class AgentReportRunner {
     // Dati in ingresso: forma chiusa, ricontrollata qui prima di partire (ai limiti la forma si ricontrolla).
     let facts: Record<string, unknown>;
     try {
-      facts = spec.checkFacts(await spec.readFacts(this.db, { organizationId, now: this.clock.now() }));
+      facts = spec.checkFacts(await spec.readFacts(this.db, { organizationId, now: this.clock.now(), leadId: report.leadId }));
     } catch (error) {
       // Un dato fuori forma: nulla parte verso il modello. Il database spento invece si rilancia (il lease non c'è
       // ancora: il rapporto resta in coda e scade da sé).
       if (error instanceof Error && error.name === 'ZodError') return this.failQueued(report, 'INPUT_INVALID');
+      // Soggetto (il lead) assente o non più leggibile in questa azienda: nulla parte.
+      if (error instanceof Error && (error.name === 'ReportSubjectMissing' || error.name === 'LeadQualificationSubjectMissing')) {
+        return this.failQueued(report, 'SUBJECT_MISSING');
+      }
       throw error;
     }
     // Richiesta più grande di quella su cui la verifica preliminare stima il costo massimo: non parte.
@@ -112,6 +117,10 @@ export class AgentReportRunner {
         request,
       });
       outcome = outcomeOf(result, AGENT_REPORT_TASKS[taskKey].outputSchema);
+      // Controlli deterministici sulla risposta (solo i compiti che ne hanno): salvati con il rapporto, mai decisivi.
+      if (outcome.status === 'completed' && spec.checkOutput) {
+        outcome = { ...outcome, outputChecks: spec.checkOutput(outcome.output, facts) as JsonObject };
+      }
     } catch {
       // La porta d'ingresso non dovrebbe lanciare (errori del fornitore già tradotti); se succede (database), esito
       // generico e nessun nuovo tentativo.
