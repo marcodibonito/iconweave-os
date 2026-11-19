@@ -916,8 +916,54 @@ la strada L2 di sempre (consenso sul testo esatto); bozza non utilizzabile ⇒ a
 compito è nel filtro di `/rapporti`; etichette in `lib/lead-qualification-labels.ts`, componenti in
 `components/lead-qualification.tsx`; demo in `/anteprima-stile`. Nessuna notifica Telegram nuova, nessuna
 pianificazione, nessun invio automatico.
-Prove: 2546 senza database (core 359, governor 88, contratti 207, database 57, integrations 275, API 95, worker 97, interfaccia
-1368), 1191 su PostgreSQL reale (database 407, integrations 146, API 469, worker 169). Tutto il resto indicato qui
+Smistamento della posta del CMO (19/11/2026, Prompt 1 della puntata 35, gemello della qualificazione dei lead; nessuno
+smistamento vero ancora chiesto, nessuna chiamata vera): compito `cmo.mail_triage` (agente `cmo`, dati `personal`, solo
+modelli `local` o `eu` salvo forzatura, risposta strutturata), un rapporto per candidato della posta, chiesto solo a mano
+(uno dalla scheda o un lotto), mai pianificabile. Stessa strada dei rapporti (`agent_reports`, `requestAgentReport`, coda
+`agent-report`, preflight, lease, `ModelGateway`, tetto di spesa, nessun secondo tentativo). La migrazione 0028 (nessuna
+tabella nuova: 54) aggiunge `agent_reports.mail_candidate_id` con chiave esterna composta verso `mail_lead_candidates`
+(obbligatorio per il compito, vietato per gli altri, mai pianificato, fisso nel guardiano), `output_checks` obbligatorio
+anche qui, l'unicità del rapporto in corso per azienda, compito e candidato (`agent_reports_active_mail_candidate_uq`;
+`agent_reports_active_uq` ora per le righe senza nessun soggetto) e l'indice `agent_reports_mail_candidate_idx` per
+l'ultimo smistamento. Insiemi chiusi in `packages/contracts/src/mail-triage.ts` (etichette, sicurezza `alta|media|bassa`,
+azioni `accetta_come_lead|scarta|guarda_a_mano`, condivisi con il caso del confronto tramite il modulo foglia
+`mail-triage-sets.ts`, che evita un ciclo di import con `mail.ts`). Dati: `readMailTriageFacts`
+(`packages/database/src/mail-triage.ts`, una transazione `repeatable read, read only`), forma chiusa
+`mailTriageFactsSchema`: oggetto ed estratto salvati, data, SOLO il dominio del mittente con `genericMailbox`
+(`GENERIC_MAIL_DOMAINS`), nome visualizzato trattenuto se contiene un indirizzo o un telefono; conteggi di clienti,
+referenti, fornitori e lead con lo stesso dominio (null con `GENERIC_MAILBOX`/`NO_DOMAIN`), lead con lo stesso indirizzo
+e altri candidati in attesa dallo stesso indirizzo; mai l'indirizzo intero né i nomi altrui. Candidato sparito ⇒
+`SUBJECT_MISSING`; deciso dopo la richiesta ⇒ rapporto negato `SUBJECT_NOT_PENDING` senza chiamare il modello (la
+richiesta stessa risponde 422 `AGENT_REPORT_SUBJECT_NOT_PENDING`). Risposta `mailTriageOutputSchema` (etichetta,
+sicurezza, motivo ≤500, azione, `discardReason` ≤300 solo con «scarta», altrimenti null); istruzioni fisse
+`MAIL_TRIAGE_INSTRUCTIONS` nel worker (`apps/worker/src/agent-reports/mail-triage.ts`); controlli deterministici
+`checkMailTriage` (numeri inventati, azioni affermate, coerenza: `accetta_come_lead`+`spam` e `scarta`+`richiesta_offerta`
+⇒ grave) salvati in `output_checks` ed esposti come `checks`. «Ultimo smistamento» = il rapporto più recente del
+candidato: il filtro `?triage=<etichetta>` vuole l'ultimo completato con quell'etichetta, `pending` l'ultimo in coda o in
+corso, `none` nessuno o l'ultimo non riuscito o negato (gli stessi che il lotto prende). API (sotto `OwnerSessionGuard`):
+`POST /agent-reports` e il preflight con `mailCandidateId` (422 `AGENT_REPORT_SUBJECT_*` con `field: 'mailCandidateId'`,
+409 `AGENT_REPORT_PENDING`; candidato deciso ⇒ preflight senza dati con l'ostacolo `SUBJECT_NOT_PENDING`),
+`GET /agent-reports?mailCandidateId=`, `POST /agent-reports/mail-triage/batch` (202, corpo vuoto: in una transazione un
+rapporto per ogni candidato in attesa senza smistamento completato né in corso, dal più recente, al più
+`MAIL_TRIAGE_BATCH_MAX` = 20, sotto un lock consultivo del lotto; risponde creati e saltati per motivo `ALREADY_TRIAGED`,
+`IN_PROGRESS`, `OVER_LIMIT`, `NOT_PENDING`), `GET /agent-reports/mail-triage/batch/preflight` (verifica del compito,
+quanti partirebbero, costo massimo per candidato e in tutto in decimillesimi esatti, se sta nel residuo del mese e del
+giorno, ostacoli più `NOTHING_TO_TRIAGE`, `canStart`); `GET /mail/candidates` e `/mail/candidates/{id}` (e le risposte
+di accettazione e scarto) portano `triage` (ultimo smistamento con etichetta, sicurezza, motivo, azione, motivo di scarto
+e controlli) e il filtro `?triage=`. Interfaccia: in `/posta` la colonna «Smistamento del CMO» (etichetta in parole,
+sicurezza, motivo come testo semplice con l'avvertenza, azione suggerita, controlli non superati, rimando a
+`/rapporti/{id}`), il filtro `?smistamento=` con la regola comune degli elenchi, l'aggiornamento automatico mentre uno
+smistamento è in corso e il pannello «Smista con il CMO» (quanti, lasciati fuori, costo massimo, verifica del compito,
+conferma con modello, regione, numero, dati in parole e costo; spento con il motivo e il rimando al modello del CMO o
+alla spesa); in `/posta/{id}` la sezione con la richiesta per il solo candidato e l'ultimo esito, e lo scarto con il
+motivo proposto precompilato solo da uno smistamento completato con «scarta» e i controlli superati, sempre modificabile
+e confermato dal proprietario. Accettare e scartare restano invariati: il CMO non cambia mai lo stato del candidato. Il
+compito è nel filtro di `/rapporti` e in `/rapporti/{id}` (rimando al messaggio). Etichette in
+`lib/mail-triage-labels.ts`, componenti in `components/mail-triage.tsx` e `mail-triage-section.tsx`, Server Actions in
+`app/posta/triage-actions.ts`; demo in `/anteprima-stile`. Nessuna notifica Telegram, nessuna pianificazione, nessuna
+azione automatica.
+Prove: 2575 senza database (core 359, governor 88, contratti 219, database 57, integrations 275, API 95, worker 101, interfaccia
+1381), 1218 su PostgreSQL reale (database 424, integrations 146, API 475, worker 173). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

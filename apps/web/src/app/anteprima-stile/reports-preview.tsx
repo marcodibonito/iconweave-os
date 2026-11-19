@@ -1,8 +1,10 @@
 // Scheda «Rapporti» con dati dimostrativi (anteprima dello stile, solo in sviluppo). Nessuna chiamata all'API né a un
 // modello: un briefing del mattino completato e uno che non partirebbe per la regione, un rapporto tecnico completato,
-// uno negato e uno in preparazione, due qualificazioni di un lead del CMO (controlli superati e non), con testi dichiarati
-// come dimostrativi.
+// uno negato e uno in preparazione, due qualificazioni di un lead del CMO (controlli superati e non), lo smistamento della
+// posta del CMO (lotto, verifica, rapporti e celle accanto ai candidati), con testi dichiarati come dimostrativi.
 import { ReportFacts, ReportModel, ReportOutcome, ReportPreflight, ReportRequestButton, ReportsTable, ReportText } from '../../components/agent-reports';
+import { MailTriageCell } from '../../components/mail-triage';
+import { MailTriageBatchPanel } from '../../components/mail-triage-section';
 import { ReportSchedulePanel } from '../../components/report-schedules';
 import { Card } from '../../components/ui';
 import { previewReportRequest, previewReportSchedule } from './actions';
@@ -14,6 +16,12 @@ import {
   DEMO_LEAD_BAD,
   DEMO_LEAD_DONE,
   DEMO_LEAD_PREFLIGHT,
+  DEMO_MAIL_BAD,
+  DEMO_MAIL_BATCH,
+  DEMO_MAIL_BATCH_BLOCKED,
+  DEMO_MAIL_DONE,
+  DEMO_MAIL_PREFLIGHT,
+  DEMO_MAIL_TRIAGES,
   DEMO_REPORT_DENIED,
   DEMO_REPORT_DONE,
   DEMO_REPORT_FACTS,
@@ -76,6 +84,29 @@ export function ReportsPreview() {
       {DEMO_LEAD_BAD.output && <ReportText output={DEMO_LEAD_BAD.output} report={DEMO_LEAD_BAD} />}
       <h3 className="model-subtitle">Dati inviati per la qualificazione (demo)</h3>
       <ReportFacts input={DEMO_LEAD_DONE.input ?? {}} inputHash={DEMO_LEAD_DONE.inputHash} taskKey="cmo.lead_qualification" />
+      <h3 className="model-subtitle">Smistamento della posta del CMO: il lotto (demo: la conferma non accoda nulla)</h3>
+      <MailTriageBatchPanel batch={DEMO_MAIL_BATCH} action={previewReportRequest} />
+      <h3 className="model-subtitle">Lotto che non partirebbe: il CMO non ha un modello (demo)</h3>
+      <MailTriageBatchPanel batch={DEMO_MAIL_BATCH_BLOCKED} action={previewReportRequest} />
+      <h3 className="model-subtitle">Smistamento di un candidato: prima di partire (demo)</h3>
+      <ReportPreflight preflight={DEMO_MAIL_PREFLIGHT} />
+      <div className="report-request">
+        <ReportRequestButton preflight={DEMO_MAIL_PREFLIGHT} action={previewReportRequest} />
+      </div>
+      <h3 className="model-subtitle">Smistamento completato, controlli superati (demo)</h3>
+      {DEMO_MAIL_DONE.output && <ReportText output={DEMO_MAIL_DONE.output} report={DEMO_MAIL_DONE} />}
+      <h3 className="model-subtitle">Smistamento con errori gravi: «spam» e «accettarlo come lead», azione affermata (demo)</h3>
+      {DEMO_MAIL_BAD.output && <ReportText output={DEMO_MAIL_BAD.output} report={DEMO_MAIL_BAD} />}
+      <h3 className="model-subtitle">Accanto ai candidati nella posta (demo)</h3>
+      <ul className="report-suggestions">
+        {DEMO_MAIL_TRIAGES.map((item) => (
+          <li key={item.title}>
+            <span className="ui-item-detail">{item.title}</span> <MailTriageCell triage={item.triage} />
+          </li>
+        ))}
+      </ul>
+      <h3 className="model-subtitle">Dati inviati per lo smistamento (demo)</h3>
+      <ReportFacts input={DEMO_MAIL_DONE.input ?? {}} inputHash={DEMO_MAIL_DONE.inputHash} taskKey="cmo.mail_triage" />
     </Card>
   );
 }

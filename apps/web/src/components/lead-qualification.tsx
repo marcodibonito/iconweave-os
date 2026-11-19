@@ -3,7 +3,7 @@
 // mostra sempre come testo semplice (React rende i figli come testo, nessun dangerouslySetInnerHTML, nessun Markdown,
 // nessun indirizzo trasformato in collegamento). «Usa la bozza» c'è solo se `draftUse` lo ammette; altrimenti è spento
 // con il motivo. Provato in lead-qualification.test.tsx.
-import type { AgentReportResponse, LeadQualificationChecks, LeadQualificationReportOutput } from '@iconweave/contracts';
+import { type AgentReportResponse, type LeadQualificationChecks, type LeadQualificationReportOutput, parseLeadQualificationChecks } from '@iconweave/contracts';
 import { MODEL_TEXT_NOTE } from '../lib/agent-report-labels';
 import {
   CHECK_TEXT,
@@ -131,7 +131,7 @@ export function LeadQualificationText({
         </div>
       )}
       <h3 className="report-subtitle">Controlli del codice sulla risposta</h3>
-      <LeadQualificationChecksView checks={report?.checks ?? null} />
+      <LeadQualificationChecksView checks={parseLeadQualificationChecks(report?.checks ?? null)} />
       <p className="card-note">{LEAD_QUALIFICATION_LIMITS_NOTE}</p>
     </div>
   );

@@ -51,6 +51,7 @@ export type DomainErrorCode =
   | 'AGENT_REPORT_SUBJECT_REQUIRED'
   | 'AGENT_REPORT_SUBJECT_NOT_ALLOWED'
   | 'AGENT_REPORT_SUBJECT_NOT_FOUND'
+  | 'AGENT_REPORT_SUBJECT_NOT_PENDING'
   // confronto tra modelli (D03)
   | ModelComparisonErrorCode
   | CommissionRuleCode;
@@ -119,6 +120,8 @@ const statusByCode: Record<DomainErrorCode, number> = {
   AGENT_REPORT_SUBJECT_REQUIRED: 422,
   AGENT_REPORT_SUBJECT_NOT_ALLOWED: 422,
   AGENT_REPORT_SUBJECT_NOT_FOUND: 422,
+  // smistamento della posta: il candidato è già stato accettato o scartato (`field: 'mailCandidateId'`)
+  AGENT_REPORT_SUBJECT_NOT_PENDING: 422,
   // confronto tra modelli: voci o condizioni generali che lo fermano (corpo con `blockers` ed `entryBlockers`)
   MODEL_COMPARISON_BLOCKED: 422,
   // prezzi o cambio cambiati dopo l'anteprima: rileggerla

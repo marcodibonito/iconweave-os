@@ -9,7 +9,7 @@ import {
 } from '@iconweave/contracts';
 import { type DataRegion, findModelTask, type JsonObject, payloadHash } from '@iconweave/core';
 import { and, desc, eq, inArray, isNull, lt, sql } from 'drizzle-orm';
-import { agentReports, agentReportSchedules, agentReportScheduleTurns, agents, leads } from './generated/schema.js';
+import { agentReports, agentReportSchedules, agentReportScheduleTurns, agents, leads, mailLeadCandidates } from './generated/schema.js';
 import type { Database } from './index.js';
 
 // Rapporti degli agenti (migrazione 0023), condivisi da API (richiesta del proprietario) e worker (presa in carico,
@@ -49,10 +49,14 @@ export type RequestAgentReportInput = {
       /** Proprietario che lo chiede (utente della stessa azienda). */
       userId: string;
       /**
-       * Lead soggetto del rapporto (migrazione 0027): obbligatorio per i compiti con un soggetto
-       * (`cmo.lead_qualification`), vietato per gli altri.
+       * Lead soggetto del rapporto (migrazione 0027): obbligatorio per `cmo.lead_qualification`, vietato per gli altri.
        */
       leadId?: string | null;
+      /**
+       * Candidato della posta soggetto del rapporto (migrazione 0028): obbligatorio per `cmo.mail_triage`, vietato per
+       * gli altri; deve essere ancora in attesa.
+       */
+      mailCandidateId?: string | null;
     }
   | {
       origin: 'scheduled';
@@ -89,139 +93,44 @@ const isUniqueViolation = (error: unknown): boolean => {
   return false;
 };
 
+/** Soggetto della richiesta, controllato contro il compito: lead, candidato della posta o nessuno. */
+function requestSubject(input: RequestAgentReportInput, taskKey: string): { leadId: string | null; mailCandidateId: string | null } {
+  const subjectKind = reportSubjectKind(taskKey);
+  const leadId = input.origin === 'scheduled' ? null : (input.leadId ?? null);
+  const mailCandidateId = input.origin === 'scheduled' ? null : (input.mailCandidateId ?? null);
+  if (subjectKind !== null && input.origin === 'scheduled') {
+    throw new AgentReportError('AGENT_REPORT_TASK_NOT_ALLOWED', 'Questo rapporto si chiede a mano, soggetto per soggetto: non si pianifica.');
+  }
+  if (subjectKind === 'lead' && leadId === null) {
+    throw new AgentReportError('AGENT_REPORT_SUBJECT_REQUIRED', 'Indica il lead da qualificare.');
+  }
+  if (subjectKind === 'mail_candidate' && mailCandidateId === null) {
+    throw new AgentReportError('AGENT_REPORT_SUBJECT_REQUIRED', 'Indica il candidato della posta da smistare.');
+  }
+  if (subjectKind !== 'lead' && leadId !== null) {
+    throw new AgentReportError('AGENT_REPORT_SUBJECT_NOT_ALLOWED', 'Questo rapporto non riguarda un lead.');
+  }
+  if (subjectKind !== 'mail_candidate' && mailCandidateId !== null) {
+    throw new AgentReportError('AGENT_REPORT_SUBJECT_NOT_ALLOWED', 'Questo rapporto non riguarda un candidato della posta.');
+  }
+  return { leadId, mailCandidateId };
+}
+
 /**
  * Chiede un rapporto: riga `queued` e lavoro accodato nella stessa transazione, richieste concorrenti in fila (lock
  * consultivo per azienda e compito). Prima chiude i rapporti rimasti a metà della stessa azienda e compito (lease
  * scaduto, coda persa), così un lavoro morto non blocca per sempre le richieste.
  * Errori: compito non ammesso (`AGENT_REPORT_TASK_NOT_ALLOWED`, anche un compito con soggetto chiesto dalla
- * pianificazione), uno già in coda o in corso (`AGENT_REPORT_PENDING`; per i compiti con soggetto: per lo stesso lead),
- * agente non registrato nell'azienda (`AGENT_REPORT_AGENT_MISSING`), soggetto mancante, di troppo o non trovato
- * nell'azienda (`AGENT_REPORT_SUBJECT_REQUIRED`, `AGENT_REPORT_SUBJECT_NOT_ALLOWED`, `AGENT_REPORT_SUBJECT_NOT_FOUND`).
+ * pianificazione), uno già in coda o in corso (`AGENT_REPORT_PENDING`; per i compiti con soggetto: per lo stesso
+ * soggetto), agente non registrato nell'azienda (`AGENT_REPORT_AGENT_MISSING`), soggetto mancante, di troppo o non
+ * trovato nell'azienda (`AGENT_REPORT_SUBJECT_REQUIRED`, `AGENT_REPORT_SUBJECT_NOT_ALLOWED`,
+ * `AGENT_REPORT_SUBJECT_NOT_FOUND`), candidato della posta non più in attesa (`AGENT_REPORT_SUBJECT_NOT_PENDING`).
  */
 export async function requestAgentReport(db: Database, send: AgentReportSend, input: RequestAgentReportInput): Promise<AgentReportRow> {
-  const { organizationId, taskKey, now } = input;
-  if (!isAgentReportTaskKey(taskKey)) {
-    throw new AgentReportError('AGENT_REPORT_TASK_NOT_ALLOWED', 'Rapporto non previsto per questo compito.');
-  }
-  const task = findModelTask(taskKey);
-  if (!task) throw new AgentReportError('AGENT_REPORT_TASK_NOT_ALLOWED', 'Rapporto non previsto per questo compito.');
-  const subjectKind = reportSubjectKind(taskKey);
-  const leadId = input.origin === 'scheduled' ? null : (input.leadId ?? null);
-  if (subjectKind !== null && input.origin === 'scheduled') {
-    throw new AgentReportError('AGENT_REPORT_TASK_NOT_ALLOWED', 'Questo rapporto si chiede a mano, lead per lead: non si pianifica.');
-  }
-  if (subjectKind === 'lead' && leadId === null) {
-    throw new AgentReportError('AGENT_REPORT_SUBJECT_REQUIRED', 'Indica il lead da qualificare.');
-  }
-  if (subjectKind === null && leadId !== null) {
-    throw new AgentReportError('AGENT_REPORT_SUBJECT_NOT_ALLOWED', 'Questo rapporto non riguarda un lead.');
-  }
+  // Errori di forma prima di aprire la transazione.
+  requestSubject(input, checkedTaskKey(input.taskKey));
   try {
-    return await db.transaction(async (tx) => {
-      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${agentReportLockKey(organizationId, taskKey, leadId)}))`);
-      await expireStaleReports(tx, { organizationId, taskKey, now });
-      if (leadId !== null) {
-        // Il lead dell'azienda (un altro, o di un'altra azienda, non si trova); la riga resta bloccata in condivisione
-        // fino alla fine, così non sparisce sotto la richiesta (i lead non si cancellano, ma il vincolo lo dice comunque).
-        const [lead] = await tx
-          .select({ id: leads.id })
-          .from(leads)
-          .where(and(eq(leads.organizationId, organizationId), eq(leads.id, leadId)))
-          .for('share')
-          .limit(1);
-        if (!lead) throw new AgentReportError('AGENT_REPORT_SUBJECT_NOT_FOUND', 'Lead non trovato.');
-      }
-      let requestedBy: string;
-      if (input.origin === 'scheduled') {
-        // Pianificazione ancora quella letta dal giro, e accesa (sotto lo stesso lock della sua modifica).
-        const [schedule] = await tx
-          .select({ id: agentReportSchedules.id, enabled: agentReportSchedules.enabled, createdBy: agentReportSchedules.createdBy })
-          .from(agentReportSchedules)
-          .where(and(eq(agentReportSchedules.organizationId, organizationId), eq(agentReportSchedules.taskKey, taskKey)))
-          .orderBy(desc(agentReportSchedules.version))
-          .limit(1);
-        if (!schedule || schedule.id !== input.scheduleId || !schedule.enabled) {
-          throw new AgentReportError('AGENT_REPORT_SCHEDULE_CHANGED', 'La pianificazione è cambiata: il turno si rilegge al prossimo giro.');
-        }
-        const [already] = await tx
-          .select({ id: agentReports.id })
-          .from(agentReports)
-          .where(
-            and(
-              eq(agentReports.organizationId, organizationId),
-              eq(agentReports.taskKey, taskKey),
-              eq(agentReports.origin, 'scheduled'),
-              eq(agentReports.scheduledFor, input.scheduledFor),
-            ),
-          )
-          .limit(1);
-        if (already) {
-          throw new AgentReportError('AGENT_REPORT_ALREADY_SCHEDULED', 'Il rapporto pianificato di questo giorno esiste già.', already.id);
-        }
-        requestedBy = schedule.createdBy;
-      } else {
-        requestedBy = input.userId;
-      }
-      const [pending] = await tx
-        .select({ id: agentReports.id })
-        .from(agentReports)
-        .where(
-          and(
-            eq(agentReports.organizationId, organizationId),
-            eq(agentReports.taskKey, taskKey),
-            leadId === null ? isNull(agentReports.leadId) : eq(agentReports.leadId, leadId),
-            inArray(agentReports.status, ['queued', 'running']),
-          ),
-        )
-        .limit(1);
-      if (pending) {
-        throw new AgentReportError('AGENT_REPORT_PENDING', 'C’è già un rapporto in coda o in preparazione: aspetta il suo esito.', pending.id);
-      }
-      const [agent] = await tx
-        .select({ id: agents.id })
-        .from(agents)
-        .where(and(eq(agents.organizationId, organizationId), eq(agents.key, task.agentKey)))
-        .limit(1);
-      if (!agent) throw new AgentReportError('AGENT_REPORT_AGENT_MISSING', 'L’agente del compito non è registrato in questa azienda.');
-      const scheduled = input.origin === 'scheduled' ? input : null;
-      const [row] = await tx
-        .insert(agentReports)
-        .values({
-          organizationId,
-          agentId: agent.id,
-          taskKey,
-          requestedBy,
-          requestedAt: now.toISOString(),
-          origin: scheduled ? 'scheduled' : 'manual',
-          scheduledFor: scheduled ? scheduled.scheduledFor : null,
-          leadId,
-        })
-        .returning();
-      if (!row) throw new Error('Rapporto non accodato');
-      if (scheduled) {
-        // Turno del giorno: creato, nella stessa transazione del rapporto (da saltato, se lo era).
-        const nowIso = now.toISOString();
-        await tx
-          .insert(agentReportScheduleTurns)
-          .values({
-            organizationId,
-            taskKey,
-            scheduledFor: scheduled.scheduledFor,
-            scheduleId: scheduled.scheduleId,
-            status: 'created',
-            reportId: row.id,
-            firstAt: nowIso,
-            updatedAt: nowIso,
-          })
-          .onConflictDoUpdate({
-            target: [agentReportScheduleTurns.organizationId, agentReportScheduleTurns.taskKey, agentReportScheduleTurns.scheduledFor],
-            set: { status: 'created', reportId: row.id, skipCode: null, scheduleId: scheduled.scheduleId, updatedAt: nowIso },
-            setWhere: eq(agentReportScheduleTurns.status, 'skipped'),
-          });
-      }
-      await send(tx, { organizationId, reportId: row.id });
-      return row;
-    });
+    return await db.transaction((tx) => requestAgentReportIn(tx, send, input));
   } catch (error) {
     // Due richieste in corsa nonostante il lock (per esempio su connessioni diverse senza lock): vince l'indice unico.
     if (isUniqueViolation(error) && input.origin === 'scheduled' && uniqueConstraintOf(error) === 'agent_reports_scheduled_uq') {
@@ -232,6 +141,146 @@ export async function requestAgentReport(db: Database, send: AgentReportSend, in
     }
     throw error;
   }
+}
+
+function checkedTaskKey(taskKey: string): AgentReportTaskKey {
+  if (!isAgentReportTaskKey(taskKey) || !findModelTask(taskKey)) {
+    throw new AgentReportError('AGENT_REPORT_TASK_NOT_ALLOWED', 'Rapporto non previsto per questo compito.');
+  }
+  return taskKey;
+}
+
+/**
+ * La richiesta dentro una transazione già aperta (la usa anche il lotto dello smistamento, che crea più rapporti nella
+ * stessa transazione): lock consultivo per azienda, compito e soggetto, chiusura dei rapporti rimasti a metà, controlli,
+ * riga e lavoro accodato. Gli errori sono quelli di `requestAgentReport` (l'indice unico, qui, arriva com'è).
+ */
+export async function requestAgentReportIn(tx: Transaction, send: AgentReportSend, input: RequestAgentReportInput): Promise<AgentReportRow> {
+  const { organizationId, now } = input;
+  const taskKey = checkedTaskKey(input.taskKey);
+  const task = findModelTask(taskKey);
+  if (!task) throw new AgentReportError('AGENT_REPORT_TASK_NOT_ALLOWED', 'Rapporto non previsto per questo compito.');
+  const { leadId, mailCandidateId } = requestSubject(input, taskKey);
+  const subjectId = leadId ?? mailCandidateId;
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${agentReportLockKey(organizationId, taskKey, subjectId)}))`);
+  await expireStaleReports(tx, { organizationId, taskKey, now });
+  if (mailCandidateId !== null) {
+    // Il candidato dell'azienda, ancora in attesa; la riga resta bloccata in condivisione fino alla fine, così non
+    // cambia stato sotto la richiesta (accettarlo o scartarlo la blocca in scrittura e aspetta).
+    const [candidate] = await tx
+      .select({ id: mailLeadCandidates.id, status: mailLeadCandidates.status })
+      .from(mailLeadCandidates)
+      .where(and(eq(mailLeadCandidates.organizationId, organizationId), eq(mailLeadCandidates.id, mailCandidateId)))
+      .for('share')
+      .limit(1);
+    if (!candidate) throw new AgentReportError('AGENT_REPORT_SUBJECT_NOT_FOUND', 'Candidato della posta non trovato.');
+    if (candidate.status !== 'pending') {
+      throw new AgentReportError('AGENT_REPORT_SUBJECT_NOT_PENDING', 'Il candidato è già stato deciso: non si smista più.');
+    }
+  }
+  if (leadId !== null) {
+    // Il lead dell'azienda (un altro, o di un'altra azienda, non si trova); la riga resta bloccata in condivisione
+    // fino alla fine, così non sparisce sotto la richiesta (i lead non si cancellano, ma il vincolo lo dice comunque).
+    const [lead] = await tx
+      .select({ id: leads.id })
+      .from(leads)
+      .where(and(eq(leads.organizationId, organizationId), eq(leads.id, leadId)))
+      .for('share')
+      .limit(1);
+    if (!lead) throw new AgentReportError('AGENT_REPORT_SUBJECT_NOT_FOUND', 'Lead non trovato.');
+  }
+  let requestedBy: string;
+  if (input.origin === 'scheduled') {
+    // Pianificazione ancora quella letta dal giro, e accesa (sotto lo stesso lock della sua modifica).
+    const [schedule] = await tx
+      .select({ id: agentReportSchedules.id, enabled: agentReportSchedules.enabled, createdBy: agentReportSchedules.createdBy })
+      .from(agentReportSchedules)
+      .where(and(eq(agentReportSchedules.organizationId, organizationId), eq(agentReportSchedules.taskKey, taskKey)))
+      .orderBy(desc(agentReportSchedules.version))
+      .limit(1);
+    if (!schedule || schedule.id !== input.scheduleId || !schedule.enabled) {
+      throw new AgentReportError('AGENT_REPORT_SCHEDULE_CHANGED', 'La pianificazione è cambiata: il turno si rilegge al prossimo giro.');
+    }
+    const [already] = await tx
+      .select({ id: agentReports.id })
+      .from(agentReports)
+      .where(
+        and(
+          eq(agentReports.organizationId, organizationId),
+          eq(agentReports.taskKey, taskKey),
+          eq(agentReports.origin, 'scheduled'),
+          eq(agentReports.scheduledFor, input.scheduledFor),
+        ),
+      )
+      .limit(1);
+    if (already) {
+      throw new AgentReportError('AGENT_REPORT_ALREADY_SCHEDULED', 'Il rapporto pianificato di questo giorno esiste già.', already.id);
+    }
+    requestedBy = schedule.createdBy;
+  } else {
+    requestedBy = input.userId;
+  }
+  const [pending] = await tx
+    .select({ id: agentReports.id })
+    .from(agentReports)
+    .where(
+      and(
+        eq(agentReports.organizationId, organizationId),
+        eq(agentReports.taskKey, taskKey),
+        leadId === null ? isNull(agentReports.leadId) : eq(agentReports.leadId, leadId),
+        mailCandidateId === null ? isNull(agentReports.mailCandidateId) : eq(agentReports.mailCandidateId, mailCandidateId),
+        inArray(agentReports.status, ['queued', 'running']),
+      ),
+    )
+    .limit(1);
+  if (pending) {
+    throw new AgentReportError('AGENT_REPORT_PENDING', 'C’è già un rapporto in coda o in preparazione: aspetta il suo esito.', pending.id);
+  }
+  const [agent] = await tx
+    .select({ id: agents.id })
+    .from(agents)
+    .where(and(eq(agents.organizationId, organizationId), eq(agents.key, task.agentKey)))
+    .limit(1);
+  if (!agent) throw new AgentReportError('AGENT_REPORT_AGENT_MISSING', 'L’agente del compito non è registrato in questa azienda.');
+  const scheduled = input.origin === 'scheduled' ? input : null;
+  const [row] = await tx
+    .insert(agentReports)
+    .values({
+      organizationId,
+      agentId: agent.id,
+      taskKey,
+      requestedBy,
+      requestedAt: now.toISOString(),
+      origin: scheduled ? 'scheduled' : 'manual',
+      scheduledFor: scheduled ? scheduled.scheduledFor : null,
+      leadId,
+      mailCandidateId,
+    })
+    .returning();
+  if (!row) throw new Error('Rapporto non accodato');
+  if (scheduled) {
+    // Turno del giorno: creato, nella stessa transazione del rapporto (da saltato, se lo era).
+    const nowIso = now.toISOString();
+    await tx
+      .insert(agentReportScheduleTurns)
+      .values({
+        organizationId,
+        taskKey,
+        scheduledFor: scheduled.scheduledFor,
+        scheduleId: scheduled.scheduleId,
+        status: 'created',
+        reportId: row.id,
+        firstAt: nowIso,
+        updatedAt: nowIso,
+      })
+      .onConflictDoUpdate({
+        target: [agentReportScheduleTurns.organizationId, agentReportScheduleTurns.taskKey, agentReportScheduleTurns.scheduledFor],
+        set: { status: 'created', reportId: row.id, skipCode: null, scheduleId: scheduled.scheduleId, updatedAt: nowIso },
+        setWhere: eq(agentReportScheduleTurns.status, 'skipped'),
+      });
+  }
+  await send(tx, { organizationId, reportId: row.id });
+  return row;
 }
 
 /**
@@ -387,15 +436,16 @@ export async function finishAgentReport(
 
 /**
  * Chiude senza chiamare il modello un rapporto ancora `queued` (per esempio dati in ingresso non validi): compare-and-set
- * `queued → failed`. Null se non è più `queued`.
+ * `queued → failed`, oppure `queued → denied` (`status: 'denied'`, per esempio il candidato della posta non è più in
+ * attesa). Null se non è più `queued`.
  */
 export async function failQueuedAgentReport(
   db: Database,
-  input: { organizationId: string; reportId: string; now: Date; outcomeCode: string },
+  input: { organizationId: string; reportId: string; now: Date; outcomeCode: string; status?: 'failed' | 'denied' },
 ): Promise<AgentReportRow | null> {
   const [row] = await db
     .update(agentReports)
-    .set({ status: 'failed', outcomeCode: input.outcomeCode, finishedAt: input.now.toISOString() })
+    .set({ status: input.status ?? 'failed', outcomeCode: input.outcomeCode, finishedAt: input.now.toISOString() })
     .where(
       and(
         eq(agentReports.organizationId, input.organizationId),

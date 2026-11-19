@@ -23,7 +23,7 @@ import type { QueueLogger } from '../fic/queue.js';
 import { WORKER_REPORT_TASKS } from './tasks.js';
 
 // Esecuzione di un rapporto degli agenti (lavoro `agent-report` `{organizationId, reportId}`): rapporto tecnico del CTO,
-// briefing del mattino del CEO o qualificazione di un lead del CMO, con dati, schemi e istruzioni scelti dal registro dei compiti (`tasks.ts`). Il lavoro è consegnato almeno una volta: è idempotente perché tutto passa da compare-and-set sullo
+// briefing del mattino del CEO, qualificazione di un lead o smistamento di un candidato della posta del CMO, con dati, schemi e istruzioni scelti dal registro dei compiti (`tasks.ts`). Il lavoro è consegnato almeno una volta: è idempotente perché tutto passa da compare-and-set sullo
 // stato del rapporto.
 // 1. chiude i rapporti dell'azienda rimasti a metà (lease scaduto ⇒ `failed LEASE_EXPIRED`, mai una nuova chiamata);
 // 2. se il rapporto non è `queued` (già preso da un'altra consegna, finito, di un'altra azienda) non fa nulla;
@@ -33,6 +33,9 @@ import { WORKER_REPORT_TASKS } from './tasks.js';
 // 5. chiama `ModelGateway.run` (agente del compito) SENZA transazioni aperte; nessun nuovo tentativo dopo;
 // 6. ricontrolla la risposta con lo schema e salva l'esito con un compare-and-set su `running`.
 // I log portano solo identificativi, stati e codici: mai i dati né il rapporto.
+
+/** Errori della lettura dei dati che dicono «soggetto non più leggibile» (`SUBJECT_MISSING`). */
+const SUBJECT_MISSING_ERRORS = new Set(['ReportSubjectMissing', 'LeadQualificationSubjectMissing', 'MailTriageSubjectMissing']);
 
 export interface AgentReportRunnerOptions {
   db: Database;
@@ -81,15 +84,17 @@ export class AgentReportRunner {
     // Dati in ingresso: forma chiusa, ricontrollata qui prima di partire (ai limiti la forma si ricontrolla).
     let facts: Record<string, unknown>;
     try {
-      facts = spec.checkFacts(await spec.readFacts(this.db, { organizationId, now: this.clock.now(), leadId: report.leadId }));
+      facts = spec.checkFacts(
+        await spec.readFacts(this.db, { organizationId, now: this.clock.now(), leadId: report.leadId, mailCandidateId: report.mailCandidateId }),
+      );
     } catch (error) {
       // Un dato fuori forma: nulla parte verso il modello. Il database spento invece si rilancia (il lease non c'è
       // ancora: il rapporto resta in coda e scade da sé).
       if (error instanceof Error && error.name === 'ZodError') return this.failQueued(report, 'INPUT_INVALID');
-      // Soggetto (il lead) assente o non più leggibile in questa azienda: nulla parte.
-      if (error instanceof Error && (error.name === 'ReportSubjectMissing' || error.name === 'LeadQualificationSubjectMissing')) {
-        return this.failQueued(report, 'SUBJECT_MISSING');
-      }
+      // Soggetto (il lead, il candidato) assente o non più leggibile in questa azienda: nulla parte.
+      if (error instanceof Error && SUBJECT_MISSING_ERRORS.has(error.name)) return this.failQueued(report, 'SUBJECT_MISSING');
+      // Candidato della posta già deciso dal proprietario: lo smistamento si nega, senza chiamare il modello.
+      if (error instanceof Error && error.name === 'MailTriageSubjectNotPending') return this.failQueued(report, 'SUBJECT_NOT_PENDING', 'denied');
       throw error;
     }
     // Richiesta più grande di quella su cui la verifica preliminare stima il costo massimo: non parte.
@@ -138,14 +143,15 @@ export class AgentReportRunner {
     return finished;
   }
 
-  private async failQueued(report: AgentReportRow, outcomeCode: string): Promise<AgentReportRow | null> {
+  private async failQueued(report: AgentReportRow, outcomeCode: string, status: 'failed' | 'denied' = 'failed'): Promise<AgentReportRow | null> {
     const row = await failQueuedAgentReport(this.db, {
       organizationId: report.organizationId,
       reportId: report.id,
       now: this.clock.now(),
       outcomeCode,
+      status,
     });
-    this.logger.warn(`Rapporto ${report.id}: failed (${outcomeCode}) senza chiamare il modello`);
+    this.logger.warn(`Rapporto ${report.id}: ${status} (${outcomeCode}) senza chiamare il modello`);
     return row;
   }
 }

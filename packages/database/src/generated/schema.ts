@@ -146,7 +146,7 @@ export const subscriptions = pgTable("subscriptions", {
 	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
 	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
 }, (table) => [
-	index("subscriptions_renewal_idx").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.direction.asc().nullsLast().op("date_ops"), table.status.asc().nullsLast().op("uuid_ops"), table.nextRenewalOn.asc().nullsLast().op("date_ops")),
+	index("subscriptions_renewal_idx").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.direction.asc().nullsLast().op("uuid_ops"), table.status.asc().nullsLast().op("uuid_ops"), table.nextRenewalOn.asc().nullsLast().op("date_ops")),
 	foreignKey({
 			columns: [table.organizationId, table.clientId],
 			foreignColumns: [clients.organizationId, clients.id],
@@ -191,7 +191,7 @@ export const invoicePayments = pgTable("invoice_payments", {
 	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
 	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
 }, (table) => [
-	index("invoice_payments_due_idx").using("btree", table.organizationId.asc().nullsLast().op("date_ops"), table.status.asc().nullsLast().op("uuid_ops"), table.dueDate.asc().nullsLast().op("date_ops")),
+	index("invoice_payments_due_idx").using("btree", table.organizationId.asc().nullsLast().op("date_ops"), table.status.asc().nullsLast().op("text_ops"), table.dueDate.asc().nullsLast().op("date_ops")),
 	index("invoice_payments_invoice_idx").using("btree", table.invoiceId.asc().nullsLast().op("uuid_ops")),
 	foreignKey({
 			columns: [table.organizationId, table.invoiceId],
@@ -383,8 +383,8 @@ export const deadlines = pgTable("deadlines", {
 	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
 	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
 }, (table) => [
-	index("deadlines_due_idx").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.status.asc().nullsLast().op("uuid_ops"), table.dueOn.asc().nullsLast().op("date_ops")),
-	uniqueIndex("deadlines_origin_uq").using("btree", table.organizationId.asc().nullsLast().op("text_ops"), table.kind.asc().nullsLast().op("uuid_ops"), table.originTable.asc().nullsLast().op("text_ops"), table.originId.asc().nullsLast().op("date_ops"), table.dueOn.asc().nullsLast().op("text_ops")).where(sql`((origin_id IS NOT NULL) AND (status <> 'cancelled'::text))`),
+	index("deadlines_due_idx").using("btree", table.organizationId.asc().nullsLast().op("text_ops"), table.status.asc().nullsLast().op("uuid_ops"), table.dueOn.asc().nullsLast().op("date_ops")),
+	uniqueIndex("deadlines_origin_uq").using("btree", table.organizationId.asc().nullsLast().op("date_ops"), table.kind.asc().nullsLast().op("date_ops"), table.originTable.asc().nullsLast().op("uuid_ops"), table.originId.asc().nullsLast().op("date_ops"), table.dueOn.asc().nullsLast().op("date_ops")).where(sql`((origin_id IS NOT NULL) AND (status <> 'cancelled'::text))`),
 	foreignKey({
 			columns: [table.organizationId, table.closedBy],
 			foreignColumns: [users.organizationId, users.id],
@@ -513,7 +513,7 @@ export const invoices = pgTable("invoices", {
 	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
 	missingSince: timestamp("missing_since", { withTimezone: true, mode: 'string' }),
 }, (table) => [
-	index("invoices_due_idx").using("btree", table.organizationId.asc().nullsLast().op("date_ops"), table.direction.asc().nullsLast().op("date_ops"), table.dueDate.asc().nullsLast().op("text_ops")),
+	index("invoices_due_idx").using("btree", table.organizationId.asc().nullsLast().op("date_ops"), table.direction.asc().nullsLast().op("uuid_ops"), table.dueDate.asc().nullsLast().op("text_ops")),
 	foreignKey({
 			columns: [table.organizationId, table.clientId],
 			foreignColumns: [clients.organizationId, clients.id],
@@ -578,7 +578,7 @@ export const importRuns = pgTable("import_runs", {
 	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
 	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
 }, (table) => [
-	uniqueIndex("import_runs_one_running_uq").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.source.asc().nullsLast().op("uuid_ops")).where(sql`(status = 'running'::text)`),
+	uniqueIndex("import_runs_one_running_uq").using("btree", table.organizationId.asc().nullsLast().op("text_ops"), table.source.asc().nullsLast().op("uuid_ops")).where(sql`(status = 'running'::text)`),
 	index("import_runs_recent_idx").using("btree", table.organizationId.asc().nullsLast().op("timestamptz_ops"), table.requestedAt.desc().nullsFirst().op("timestamptz_ops")),
 	foreignKey({
 			columns: [table.organizationId],
@@ -626,7 +626,7 @@ export const clients = pgTable("clients", {
 	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
 	importRunId: uuid("import_run_id"),
 }, (table) => [
-	uniqueIndex("clients_fic_uq").using("btree", table.organizationId.asc().nullsLast().op("text_ops"), table.ficClientId.asc().nullsLast().op("text_ops")).where(sql`(fic_client_id IS NOT NULL)`),
+	uniqueIndex("clients_fic_uq").using("btree", table.organizationId.asc().nullsLast().op("text_ops"), table.ficClientId.asc().nullsLast().op("uuid_ops")).where(sql`(fic_client_id IS NOT NULL)`),
 	uniqueIndex("clients_vat_uq").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.vatNumber.asc().nullsLast().op("uuid_ops")).where(sql`(vat_number IS NOT NULL)`),
 	foreignKey({
 			columns: [table.organizationId, table.importRunId],
@@ -659,7 +659,7 @@ export const suppliers = pgTable("suppliers", {
 	importRunId: uuid("import_run_id"),
 }, (table) => [
 	uniqueIndex("suppliers_fic_uq").using("btree", table.organizationId.asc().nullsLast().op("text_ops"), table.ficSupplierId.asc().nullsLast().op("text_ops")).where(sql`(fic_supplier_id IS NOT NULL)`),
-	uniqueIndex("suppliers_vat_uq").using("btree", table.organizationId.asc().nullsLast().op("text_ops"), table.vatNumber.asc().nullsLast().op("uuid_ops")).where(sql`(vat_number IS NOT NULL)`),
+	uniqueIndex("suppliers_vat_uq").using("btree", table.organizationId.asc().nullsLast().op("text_ops"), table.vatNumber.asc().nullsLast().op("text_ops")).where(sql`(vat_number IS NOT NULL)`),
 	foreignKey({
 			columns: [table.organizationId, table.importRunId],
 			foreignColumns: [importRuns.organizationId, importRuns.id],
@@ -744,7 +744,7 @@ export const commissionCreditNoteReviews = pgTable("commission_credit_note_revie
 	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
 	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
 }, (table) => [
-	index("commission_credit_note_reviews_status_idx").using("btree", table.organizationId.asc().nullsLast().op("text_ops"), table.status.asc().nullsLast().op("text_ops"), table.openedAt.asc().nullsLast().op("text_ops")),
+	index("commission_credit_note_reviews_status_idx").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.status.asc().nullsLast().op("text_ops"), table.openedAt.asc().nullsLast().op("text_ops")),
 	foreignKey({
 			columns: [table.organizationId, table.clientId],
 			foreignColumns: [clients.organizationId, clients.id],
@@ -799,7 +799,7 @@ export const commissions = pgTable("commissions", {
 	uniqueIndex("commissions_accrual_payment_uq").using("btree", table.agreementId.asc().nullsLast().op("uuid_ops"), table.invoicePaymentId.asc().nullsLast().op("uuid_ops")).where(sql`((kind = 'accrual'::text) AND (invoice_payment_id IS NOT NULL))`),
 	uniqueIndex("commissions_accrual_uq").using("btree", table.agreementId.asc().nullsLast().op("uuid_ops"), table.invoiceId.asc().nullsLast().op("uuid_ops")).where(sql`((kind = 'accrual'::text) AND (invoice_id IS NOT NULL) AND (invoice_payment_id IS NULL))`),
 	uniqueIndex("commissions_reversal_review_uq").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.creditNoteReviewId.asc().nullsLast().op("uuid_ops"), table.reversesId.asc().nullsLast().op("uuid_ops")).where(sql`(kind = 'reversal'::text)`),
-	index("commissions_supplier_idx").using("btree", table.organizationId.asc().nullsLast().op("date_ops"), table.supplierId.asc().nullsLast().op("date_ops"), table.status.asc().nullsLast().op("uuid_ops"), table.accruedOn.asc().nullsLast().op("text_ops")),
+	index("commissions_supplier_idx").using("btree", table.organizationId.asc().nullsLast().op("date_ops"), table.supplierId.asc().nullsLast().op("text_ops"), table.status.asc().nullsLast().op("date_ops"), table.accruedOn.asc().nullsLast().op("date_ops")),
 	foreignKey({
 			columns: [table.organizationId, table.agreementId],
 			foreignColumns: [commissionAgreements.organizationId, commissionAgreements.id],
@@ -931,7 +931,7 @@ export const mailRuns = pgTable("mail_runs", {
 	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
 	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
 }, (table) => [
-	uniqueIndex("mail_runs_one_running_uq").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.purpose.asc().nullsLast().op("uuid_ops")).where(sql`(status = 'running'::text)`),
+	uniqueIndex("mail_runs_one_running_uq").using("btree", table.organizationId.asc().nullsLast().op("text_ops"), table.purpose.asc().nullsLast().op("uuid_ops")).where(sql`(status = 'running'::text)`),
 	index("mail_runs_recent_idx").using("btree", table.organizationId.asc().nullsLast().op("timestamptz_ops"), table.requestedAt.desc().nullsFirst().op("timestamptz_ops")),
 	foreignKey({
 			columns: [table.organizationId],
@@ -977,7 +977,7 @@ export const mailLeadCandidates = pgTable("mail_lead_candidates", {
 	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
 }, (table) => [
 	uniqueIndex("mail_lead_candidates_lead_uq").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.leadId.asc().nullsLast().op("uuid_ops")).where(sql`(lead_id IS NOT NULL)`),
-	index("mail_lead_candidates_status_idx").using("btree", table.organizationId.asc().nullsLast().op("timestamptz_ops"), table.status.asc().nullsLast().op("uuid_ops"), table.receivedAt.desc().nullsFirst().op("text_ops")),
+	index("mail_lead_candidates_status_idx").using("btree", table.organizationId.asc().nullsLast().op("text_ops"), table.status.asc().nullsLast().op("text_ops"), table.receivedAt.desc().nullsFirst().op("text_ops")),
 	foreignKey({
 			columns: [table.organizationId, table.decidedBy],
 			foreignColumns: [users.organizationId, users.id],
@@ -1028,9 +1028,9 @@ export const taxPayments = pgTable("tax_payments", {
 	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
 	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
 }, (table) => [
-	index("tax_payments_due_idx").using("btree", table.organizationId.asc().nullsLast().op("text_ops"), table.status.asc().nullsLast().op("uuid_ops"), table.dueOn.asc().nullsLast().op("uuid_ops")),
-	uniqueIndex("tax_payments_email_document_uq").using("btree", table.organizationId.asc().nullsLast().op("text_ops"), table.sourceRef.asc().nullsLast().op("uuid_ops"), table.documentRef.asc().nullsLast().op("uuid_ops")).where(sql`((source = 'email'::text) AND (document_checksum IS NULL))`),
-	uniqueIndex("tax_payments_source_uq").using("btree", table.organizationId.asc().nullsLast().op("text_ops"), table.sourceRef.asc().nullsLast().op("uuid_ops"), table.documentChecksum.asc().nullsLast().op("uuid_ops")).where(sql`(source_ref IS NOT NULL)`),
+	index("tax_payments_due_idx").using("btree", table.organizationId.asc().nullsLast().op("date_ops"), table.status.asc().nullsLast().op("uuid_ops"), table.dueOn.asc().nullsLast().op("text_ops")),
+	uniqueIndex("tax_payments_email_document_uq").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.sourceRef.asc().nullsLast().op("uuid_ops"), table.documentRef.asc().nullsLast().op("text_ops")).where(sql`((source = 'email'::text) AND (document_checksum IS NULL))`),
+	uniqueIndex("tax_payments_source_uq").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.sourceRef.asc().nullsLast().op("uuid_ops"), table.documentChecksum.asc().nullsLast().op("uuid_ops")).where(sql`(source_ref IS NOT NULL)`),
 	foreignKey({
 			columns: [table.organizationId, table.confirmedBy],
 			foreignColumns: [users.organizationId, users.id],
@@ -1366,8 +1366,8 @@ export const outboundEmails = pgTable("outbound_emails", {
 	createdBy: uuid("created_by").notNull(),
 	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
 }, (table) => [
-	index("outbound_emails_client_idx").using("btree", table.organizationId.asc().nullsLast().op("text_ops"), table.clientId.asc().nullsLast().op("text_ops"), table.origin.asc().nullsLast().op("text_ops")),
-	index("outbound_emails_created_idx").using("btree", table.organizationId.asc().nullsLast().op("timestamptz_ops"), table.createdAt.desc().nullsFirst().op("timestamptz_ops")),
+	index("outbound_emails_client_idx").using("btree", table.organizationId.asc().nullsLast().op("text_ops"), table.clientId.asc().nullsLast().op("uuid_ops"), table.origin.asc().nullsLast().op("text_ops")),
+	index("outbound_emails_created_idx").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.createdAt.desc().nullsFirst().op("timestamptz_ops")),
 	foreignKey({
 			columns: [table.organizationId, table.approvalId],
 			foreignColumns: [approvals.organizationId, approvals.id],
@@ -1524,7 +1524,7 @@ export const modelAssignments = pgTable("model_assignments", {
 	createdBy: uuid("created_by").notNull(),
 	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
 }, (table) => [
-	index("model_assignments_current_idx").using("btree", table.organizationId.asc().nullsLast().op("int4_ops"), table.agentId.asc().nullsLast().op("int4_ops"), table.version.desc().nullsFirst().op("uuid_ops")),
+	index("model_assignments_current_idx").using("btree", table.organizationId.asc().nullsLast().op("int4_ops"), table.agentId.asc().nullsLast().op("uuid_ops"), table.version.desc().nullsFirst().op("uuid_ops")),
 	foreignKey({
 			columns: [table.organizationId, table.agentId],
 			foreignColumns: [agents.organizationId, agents.id],
@@ -1572,7 +1572,7 @@ export const modelDataClassOverrides = pgTable("model_data_class_overrides", {
 	revokedBy: uuid("revoked_by"),
 	revokeNote: text("revoke_note"),
 }, (table) => [
-	index("model_data_class_overrides_active_idx").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.agentId.asc().nullsLast().op("uuid_ops"), table.taskKey.asc().nullsLast().op("text_ops"), table.entryId.asc().nullsLast().op("text_ops")).where(sql`(revoked_at IS NULL)`),
+	index("model_data_class_overrides_active_idx").using("btree", table.organizationId.asc().nullsLast().op("text_ops"), table.agentId.asc().nullsLast().op("uuid_ops"), table.taskKey.asc().nullsLast().op("uuid_ops"), table.entryId.asc().nullsLast().op("uuid_ops")).where(sql`(revoked_at IS NULL)`),
 	foreignKey({
 			columns: [table.organizationId, table.agentId],
 			foreignColumns: [agents.organizationId, agents.id],
@@ -1732,7 +1732,7 @@ export const agentReportScheduleTurns = pgTable("agent_report_schedule_turns", {
 	firstAt: timestamp("first_at", { withTimezone: true, mode: 'string' }).notNull(),
 	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).notNull(),
 }, (table) => [
-	index("agent_report_schedule_turns_recent_idx").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.taskKey.asc().nullsLast().op("text_ops"), table.scheduledFor.desc().nullsFirst().op("uuid_ops")),
+	index("agent_report_schedule_turns_recent_idx").using("btree", table.organizationId.asc().nullsLast().op("date_ops"), table.taskKey.asc().nullsLast().op("date_ops"), table.scheduledFor.desc().nullsFirst().op("date_ops")),
 	foreignKey({
 			columns: [table.organizationId],
 			foreignColumns: [organizations.id],
@@ -1815,9 +1815,9 @@ export const notifications = pgTable("notifications", {
 	reportLevel: text("report_level"),
 	reportReason: text("report_reason"),
 }, (table) => [
-	index("notifications_created_idx").using("btree", table.organizationId.asc().nullsLast().op("timestamptz_ops"), table.createdAt.desc().nullsFirst().op("timestamptz_ops"), table.id.asc().nullsLast().op("timestamptz_ops")),
+	index("notifications_created_idx").using("btree", table.organizationId.asc().nullsLast().op("timestamptz_ops"), table.createdAt.desc().nullsFirst().op("timestamptz_ops"), table.id.asc().nullsLast().op("uuid_ops")),
 	index("notifications_message_idx").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.messageId.asc().nullsLast().op("uuid_ops")),
-	index("notifications_status_idx").using("btree", table.organizationId.asc().nullsLast().op("text_ops"), table.status.asc().nullsLast().op("text_ops"), table.dueAt.asc().nullsLast().op("text_ops")),
+	index("notifications_status_idx").using("btree", table.organizationId.asc().nullsLast().op("text_ops"), table.status.asc().nullsLast().op("timestamptz_ops"), table.dueAt.asc().nullsLast().op("uuid_ops")),
 	foreignKey({
 			columns: [table.organizationId, table.messageId],
 			foreignColumns: [notificationMessages.organizationId, notificationMessages.id],
@@ -1968,7 +1968,7 @@ export const modelComparisonItems = pgTable("model_comparison_items", {
 	output: jsonb(),
 }, (table) => [
 	index("model_comparison_items_lease_idx").using("btree", table.leaseUntil.asc().nullsLast().op("timestamptz_ops")).where(sql`(status = 'running'::text)`),
-	index("model_comparison_items_pending_idx").using("btree", table.comparisonId.asc().nullsLast().op("uuid_ops"), table.position.asc().nullsLast().op("int4_ops")).where(sql`(status = 'pending'::text)`),
+	index("model_comparison_items_pending_idx").using("btree", table.comparisonId.asc().nullsLast().op("uuid_ops"), table.position.asc().nullsLast().op("uuid_ops")).where(sql`(status = 'pending'::text)`),
 	uniqueIndex("model_comparison_items_running_uq").using("btree", table.comparisonId.asc().nullsLast().op("uuid_ops")).where(sql`(status = 'running'::text)`),
 	foreignKey({
 			columns: [table.organizationId, table.comparisonId],
@@ -2070,7 +2070,7 @@ export const modelCalls = pgTable("model_calls", {
 	index("model_calls_agent_idx").using("btree", table.organizationId.asc().nullsLast().op("timestamptz_ops"), table.agentId.asc().nullsLast().op("uuid_ops"), table.startedAt.desc().nullsFirst().op("uuid_ops")).where(sql`(agent_id IS NOT NULL)`),
 	index("model_calls_budget_open_idx").using("btree", table.organizationId.asc().nullsLast().op("timestamptz_ops"), table.startedAt.asc().nullsLast().op("timestamptz_ops")).where(sql`(status = 'started'::text)`),
 	uniqueIndex("model_calls_comparison_item_uq").using("btree", table.comparisonItemId.asc().nullsLast().op("uuid_ops")).where(sql`(comparison_item_id IS NOT NULL)`),
-	index("model_calls_recent_idx").using("btree", table.organizationId.asc().nullsLast().op("timestamptz_ops"), table.startedAt.desc().nullsFirst().op("timestamptz_ops")),
+	index("model_calls_recent_idx").using("btree", table.organizationId.asc().nullsLast().op("timestamptz_ops"), table.startedAt.desc().nullsFirst().op("uuid_ops")),
 	foreignKey({
 			columns: [table.organizationId, table.agentId],
 			foreignColumns: [agents.organizationId, agents.id],
@@ -2148,8 +2148,8 @@ export const auditEvents = pgTable("audit_events", {
 	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).default(sql`clock_timestamp()`).notNull(),
 	approvalId: uuid("approval_id"),
 }, (table) => [
-	index("audit_events_approval_idx").using("btree", table.organizationId.asc().nullsLast().op("timestamptz_ops"), table.approvalId.asc().nullsLast().op("uuid_ops"), table.createdAt.asc().nullsLast().op("uuid_ops")).where(sql`(approval_id IS NOT NULL)`),
-	index("audit_events_ledger_idx").using("btree", table.organizationId.asc().nullsLast().op("timestamptz_ops"), table.ledgerId.asc().nullsLast().op("timestamptz_ops"), table.createdAt.asc().nullsLast().op("timestamptz_ops")).where(sql`(ledger_id IS NOT NULL)`),
+	index("audit_events_approval_idx").using("btree", table.organizationId.asc().nullsLast().op("timestamptz_ops"), table.approvalId.asc().nullsLast().op("uuid_ops"), table.createdAt.asc().nullsLast().op("timestamptz_ops")).where(sql`(approval_id IS NOT NULL)`),
+	index("audit_events_ledger_idx").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.ledgerId.asc().nullsLast().op("timestamptz_ops"), table.createdAt.asc().nullsLast().op("uuid_ops")).where(sql`(ledger_id IS NOT NULL)`),
 	index("audit_events_recent_idx").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.createdAt.desc().nullsFirst().op("timestamptz_ops")),
 	foreignKey({
 			columns: [table.organizationId, table.actorUserId],
@@ -2221,13 +2221,16 @@ export const agentReports = pgTable("agent_reports", {
 	scheduledFor: date("scheduled_for"),
 	leadId: uuid("lead_id"),
 	outputChecks: jsonb("output_checks"),
+	mailCandidateId: uuid("mail_candidate_id"),
 }, (table) => [
-	uniqueIndex("agent_reports_active_subject_uq").using("btree", table.organizationId.asc().nullsLast().op("text_ops"), table.taskKey.asc().nullsLast().op("text_ops"), table.leadId.asc().nullsLast().op("uuid_ops")).where(sql`((status = ANY (ARRAY['queued'::text, 'running'::text])) AND (lead_id IS NOT NULL))`),
-	uniqueIndex("agent_reports_active_uq").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.taskKey.asc().nullsLast().op("uuid_ops")).where(sql`((status = ANY (ARRAY['queued'::text, 'running'::text])) AND (lead_id IS NULL))`),
+	uniqueIndex("agent_reports_active_mail_candidate_uq").using("btree", table.organizationId.asc().nullsLast().op("text_ops"), table.taskKey.asc().nullsLast().op("text_ops"), table.mailCandidateId.asc().nullsLast().op("uuid_ops")).where(sql`((status = ANY (ARRAY['queued'::text, 'running'::text])) AND (mail_candidate_id IS NOT NULL))`),
+	uniqueIndex("agent_reports_active_subject_uq").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.taskKey.asc().nullsLast().op("uuid_ops"), table.leadId.asc().nullsLast().op("uuid_ops")).where(sql`((status = ANY (ARRAY['queued'::text, 'running'::text])) AND (lead_id IS NOT NULL))`),
+	uniqueIndex("agent_reports_active_uq").using("btree", table.organizationId.asc().nullsLast().op("text_ops"), table.taskKey.asc().nullsLast().op("text_ops")).where(sql`((status = ANY (ARRAY['queued'::text, 'running'::text])) AND (lead_id IS NULL) AND (mail_candidate_id IS NULL))`),
 	index("agent_reports_lead_idx").using("btree", table.organizationId.asc().nullsLast().op("timestamptz_ops"), table.leadId.asc().nullsLast().op("uuid_ops"), table.requestedAt.desc().nullsFirst().op("timestamptz_ops")).where(sql`(lead_id IS NOT NULL)`),
-	index("agent_reports_recent_idx").using("btree", table.organizationId.asc().nullsLast().op("timestamptz_ops"), table.requestedAt.desc().nullsFirst().op("uuid_ops")),
+	index("agent_reports_mail_candidate_idx").using("btree", table.organizationId.asc().nullsLast().op("timestamptz_ops"), table.mailCandidateId.asc().nullsLast().op("timestamptz_ops"), table.requestedAt.desc().nullsFirst().op("uuid_ops"), table.id.desc().nullsFirst().op("uuid_ops")).where(sql`(mail_candidate_id IS NOT NULL)`),
+	index("agent_reports_recent_idx").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.requestedAt.desc().nullsFirst().op("timestamptz_ops")),
 	index("agent_reports_running_idx").using("btree", table.leaseUntil.asc().nullsLast().op("timestamptz_ops")).where(sql`(status = 'running'::text)`),
-	uniqueIndex("agent_reports_scheduled_uq").using("btree", table.organizationId.asc().nullsLast().op("date_ops"), table.taskKey.asc().nullsLast().op("date_ops"), table.scheduledFor.asc().nullsLast().op("text_ops")).where(sql`(origin = 'scheduled'::text)`),
+	uniqueIndex("agent_reports_scheduled_uq").using("btree", table.organizationId.asc().nullsLast().op("date_ops"), table.taskKey.asc().nullsLast().op("text_ops"), table.scheduledFor.asc().nullsLast().op("uuid_ops")).where(sql`(origin = 'scheduled'::text)`),
 	foreignKey({
 			columns: [table.organizationId, table.agentId],
 			foreignColumns: [agents.organizationId, agents.id],
@@ -2237,6 +2240,11 @@ export const agentReports = pgTable("agent_reports", {
 			columns: [table.organizationId, table.leadId],
 			foreignColumns: [leads.organizationId, leads.id],
 			name: "agent_reports_lead_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId, table.mailCandidateId],
+			foreignColumns: [mailLeadCandidates.organizationId, mailLeadCandidates.id],
+			name: "agent_reports_mail_candidate_id_fkey"
 		}),
 	foreignKey({
 			columns: [table.organizationId, table.modelEntryId],
@@ -2262,13 +2270,13 @@ export const agentReports = pgTable("agent_reports", {
 	check("agent_reports_model_ck", sql`((status <> 'completed'::text) OR ((model_entry_id IS NOT NULL) AND (region IS NOT NULL) AND (forced IS NOT NULL) AND (estimated_cost IS NOT NULL) AND (cardinality(model_call_ids) >= 1))) AND ((status <> ALL (ARRAY['queued'::text, 'running'::text])) OR ((model_entry_id IS NULL) AND (region IS NULL) AND (forced IS NULL) AND (estimated_cost IS NULL) AND (cardinality(model_call_ids) = 0)))`),
 	check("agent_reports_origin_ck", sql`(origin = ANY (ARRAY['manual'::text, 'scheduled'::text])) AND ((origin = 'scheduled'::text) = (scheduled_for IS NOT NULL))`),
 	check("agent_reports_outcome_ck", sql`((status = ANY (ARRAY['failed'::text, 'denied'::text])) = (outcome_code IS NOT NULL)) AND ((outcome_code IS NULL) OR (outcome_code ~ '^[A-Z][A-Z0-9_]{0,59}$'::text))`),
-	check("agent_reports_output_checks_ck", sql`((output_checks IS NULL) OR ((status = 'completed'::text) AND (jsonb_typeof(output_checks) = 'object'::text))) AND ((task_key <> 'cmo.lead_qualification'::text) OR (status <> 'completed'::text) OR (output_checks IS NOT NULL))`),
+	check("agent_reports_output_checks_ck", sql`((output_checks IS NULL) OR ((status = 'completed'::text) AND (jsonb_typeof(output_checks) = 'object'::text))) AND ((task_key <> ALL (ARRAY['cmo.lead_qualification'::text, 'cmo.mail_triage'::text])) OR (status <> 'completed'::text) OR (output_checks IS NOT NULL))`),
 	check("agent_reports_output_ck", sql`((status = 'completed'::text) = (output IS NOT NULL)) AND ((output IS NULL) OR (jsonb_typeof(output) = 'object'::text))`),
 	check("agent_reports_region_ck", sql`(region IS NULL) OR (region = ANY (ARRAY['local'::text, 'eu'::text, 'us'::text]))`),
 	check("agent_reports_started_ck", sql`((status <> 'queued'::text) OR (started_at IS NULL)) AND ((status <> ALL (ARRAY['running'::text, 'completed'::text])) OR (started_at IS NOT NULL))`),
 	check("agent_reports_status_ck", sql`status = ANY (ARRAY['queued'::text, 'running'::text, 'completed'::text, 'failed'::text, 'denied'::text])`),
-	check("agent_reports_subject_ck", sql`(task_key = 'cmo.lead_qualification'::text) = (lead_id IS NOT NULL)`),
-	check("agent_reports_subject_origin_ck", sql`(lead_id IS NULL) OR (origin = 'manual'::text)`),
+	check("agent_reports_subject_ck", sql`((task_key = 'cmo.lead_qualification'::text) = (lead_id IS NOT NULL)) AND ((task_key = 'cmo.mail_triage'::text) = (mail_candidate_id IS NOT NULL))`),
+	check("agent_reports_subject_origin_ck", sql`((lead_id IS NULL) AND (mail_candidate_id IS NULL)) OR (origin = 'manual'::text)`),
 	check("agent_reports_task_key_ck", sql`task_key ~ '^[a-z][a-z0-9_]{0,29}\.[a-z][a-z0-9_]{0,39}$'::text`),
 	check("agent_reports_times_ck", sql`((started_at IS NULL) OR (started_at >= requested_at)) AND ((finished_at IS NULL) OR (finished_at >= COALESCE(started_at, requested_at))) AND ((lease_until IS NULL) OR (lease_until > started_at))`),
 ]);

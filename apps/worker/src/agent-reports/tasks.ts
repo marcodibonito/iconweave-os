@@ -4,25 +4,30 @@ import {
   type AgentReportTaskKey,
   type BriefingFacts,
   checkLeadQualification,
+  checkMailTriage,
   type LeadQualificationFacts,
   type LeadQualificationReportOutput,
+  type MailTriageFacts,
+  type MailTriageReportOutput,
   type SystemReportFacts,
 } from '@iconweave/contracts';
-import { type Database, readBriefingFacts, readLeadQualificationFacts, readSystemReportFacts } from '@iconweave/database';
+import { type Database, readBriefingFacts, readLeadQualificationFacts, readMailTriageFacts, readSystemReportFacts } from '@iconweave/database';
 import type { ModelRequest } from '@iconweave/integrations';
 import { buildBriefingRequest } from './briefing.js';
 import { buildLeadQualificationRequest } from './lead-qualification.js';
+import { buildMailTriageRequest } from './mail-triage.js';
 import { buildSystemReportRequest } from './system-report.js';
 
 // Registro dei compiti di rapporto nel worker: per ogni compito la lettura dei dati (una transazione di sola lettura
 // del database), lo schema chiuso che li ricontrolla, e la richiesta al modello (istruzioni fisse, dati, schema della
 // risposta). Il runner sceglie da qui, senza condizioni sparse sul compito.
 
-/** Lettura dei dati: l'azienda, l'istante e il soggetto del rapporto (il lead, per i compiti che ne hanno uno). */
+/** Lettura dei dati: l'azienda, l'istante e il soggetto del rapporto (il lead o il candidato della posta, se c'è). */
 export interface WorkerReportFactsInput {
   organizationId: string;
   now: Date;
   leadId: string | null;
+  mailCandidateId: string | null;
 }
 
 /** Il rapporto chiede un soggetto che non ha (riga incoerente): nulla parte verso il modello. */
@@ -66,5 +71,15 @@ export const WORKER_REPORT_TASKS: Readonly<Record<AgentReportTaskKey, WorkerRepo
     checkFacts: (facts) => AGENT_REPORT_TASKS['cmo.lead_qualification'].factsSchema.parse(facts),
     buildRequest: (facts) => buildLeadQualificationRequest(facts as LeadQualificationFacts),
     checkOutput: (output, facts) => ({ ...checkLeadQualification(output as LeadQualificationReportOutput, facts) }),
+  },
+  'cmo.mail_triage': {
+    readFacts: async (db, { organizationId, now, mailCandidateId }) => {
+      if (mailCandidateId === null) throw new ReportSubjectMissing();
+      // Candidato sparito ⇒ `MailTriageSubjectMissing`; non più in attesa ⇒ `MailTriageSubjectNotPending` (il runner nega).
+      return readMailTriageFacts(db, { organizationId, now, candidateId: mailCandidateId });
+    },
+    checkFacts: (facts) => AGENT_REPORT_TASKS['cmo.mail_triage'].factsSchema.parse(facts),
+    buildRequest: (facts) => buildMailTriageRequest(facts as MailTriageFacts),
+    checkOutput: (output, facts) => ({ ...checkMailTriage(output as MailTriageReportOutput, facts) }),
   },
 };

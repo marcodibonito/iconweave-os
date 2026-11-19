@@ -9,6 +9,7 @@ import { isActiveReport, reportTask, REPORTS_HREF } from '../../../lib/agent-rep
 import { apiGet } from '../../../lib/api-data';
 import { formatDateTime } from '../../../lib/format';
 import { LEAD_TASK, leadHref } from '../../../lib/lead-qualification-labels';
+import { candidateHref, MAIL_TASK } from '../../../lib/mail-triage-labels';
 import { requireOwner } from '../../../lib/session';
 import { segment } from '../../../lib/submit';
 import { ServiceUnavailable } from '../../service-unavailable';
@@ -17,7 +18,8 @@ export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Rapporto · Iconweave OS' };
 
 /** Titolo della scheda del testo, secondo il compito. */
-const outputTitle = (taskKey: string): string => (taskKey === 'ceo.briefing' ? 'Briefing' : taskKey === LEAD_TASK ? 'Qualificazione' : 'Rapporto');
+const outputTitle = (taskKey: string): string =>
+  taskKey === 'ceo.briefing' ? 'Briefing' : taskKey === LEAD_TASK ? 'Qualificazione' : taskKey === MAIL_TASK ? 'Smistamento' : 'Rapporto';
 
 export default async function ReportPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -55,6 +57,13 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
             <p className="card-note">
               <Link href={leadHref(report.leadId)} className="ui-row-link">
                 Apri la scheda del lead
+              </Link>
+            </p>
+          )}
+          {report.mailCandidateId !== null && (
+            <p className="card-note">
+              <Link href={candidateHref(report.mailCandidateId)} className="ui-row-link">
+                Apri il messaggio nella posta
               </Link>
             </p>
           )}

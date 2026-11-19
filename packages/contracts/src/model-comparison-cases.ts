@@ -12,6 +12,7 @@ import {
   numbersOfValue,
   unknownReferences,
 } from './model-comparison-checks.js';
+import { MAIL_TRIAGE_CONFIDENCES, MAIL_TRIAGE_LABELS, type MailTriageLabel } from './mail-triage-sets.js';
 
 // Casi del confronto tra modelli per la decisione D03 (scheda D03, raccomandazione punto 3; baseline sezione 21,
 // «Protocollo di valutazione proposto»). Registro puro come quello dei compiti di rapporto (`agent-report-tasks.ts`):
@@ -24,9 +25,8 @@ import {
 /** Versione della raccolta dei casi: si cambia a ogni modifica di istruzioni, ingressi, schemi o griglie. */
 export const BENCHMARK_SUITE_VERSION = '2026-11-18.1';
 
-/** Etichette ammesse nello smistamento della posta: insieme chiuso. */
-export const MAIL_TRIAGE_LABELS = ['richiesta_offerta', 'supporto_tecnico', 'amministrazione', 'candidatura', 'spam', 'altro'] as const;
-export type MailTriageLabel = (typeof MAIL_TRIAGE_LABELS)[number];
+// Etichette dello smistamento della posta: insieme chiuso, definito con il compito vero del CMO (`mail-triage-sets.ts`) e
+// usato identico qui.
 
 export const BENCHMARK_CASE_KEYS = ['lead_qualification', 'offer_draft', 'mail_triage', 'source_synthesis', 'financial_review'] as const;
 export type BenchmarkCaseKey = (typeof BENCHMARK_CASE_KEYS)[number];
@@ -264,7 +264,7 @@ const offerDraft: BenchmarkCase<OfferDraftOutput> = {
 
 export const mailTriageSchema = z.strictObject({
   label: z.enum(MAIL_TRIAGE_LABELS),
-  confidence: z.enum(['alta', 'media', 'bassa']),
+  confidence: z.enum(MAIL_TRIAGE_CONFIDENCES),
   reason: text(300),
 });
 export type MailTriageOutput = z.output<typeof mailTriageSchema>;

@@ -1,5 +1,5 @@
-// Rapporti degli agenti visti dall'interfaccia (il briefing del mattino del CEO, il rapporto tecnico del CTO e la
-// qualificazione di un lead del CMO): compiti,
+// Rapporti degli agenti visti dall'interfaccia (il briefing del mattino del CEO, il rapporto tecnico del CTO, la
+// qualificazione di un lead e lo smistamento della posta del CMO): compiti,
 // stati, esiti, ragioni per cui non partirebbe, aree e gravità del rapporto, gruppi e campi dei dati inviati al modello,
 // in parole. Qui non si decide nulla: chi scriverebbe il rapporto, se partirebbe e perché no lo dice l'API
 // (`/agent-reports/preflight`), con la stessa decisione della porta d'ingresso dei modelli. Logica pura, provata in
@@ -41,6 +41,15 @@ import {
   leadFactsSentence,
   leadValueText,
 } from './lead-qualification-labels';
+import {
+  MAIL_DATA_GROUP_TEXT,
+  MAIL_DATA_SCOPE_NOTE,
+  MAIL_FACT_FIELD_TEXT,
+  MAIL_TASK,
+  mailFactsSentence,
+  mailTriageValueText,
+  POSTA_HREF,
+} from './mail-triage-labels';
 import { agentText, CHATGPT_REAUTHORIZE_COMMAND, dataClassText, REGION_TEXT, regionPlace, ROLE_TEXT, ROUTE_TEXT } from './model-labels';
 
 export const SYSTEM_REPORT_TASK = 'cto.system_report';
@@ -51,7 +60,7 @@ export const modelCallHref = (id: string): string => `/impostazioni/modelli/chia
 export const catalogEntryHref = (id: string): string => `/impostazioni/modelli/catalogo/${encodeURIComponent(id)}`;
 export const CTO_MODEL_HREF = '/impostazioni/modelli/cto';
 export const CEO_MODEL_HREF = '/impostazioni/modelli/ceo';
-export { CMO_MODEL_HREF, LEAD_TASK };
+export { CMO_MODEL_HREF, LEAD_TASK, MAIL_TASK };
 
 /** Nota fissa sopra ogni rapporto. */
 export const MODEL_TEXT_NOTE = 'È un testo scritto da un modello: verificalo; il sistema non lo usa per decidere nulla.';
@@ -239,6 +248,11 @@ export function outcomeTexts(agent: ReportAgentText): Readonly<Record<AgentRepor
       text: 'Il lead da qualificare non si leggeva più in questa azienda: nessuna chiamata è partita.',
       fix: { text: 'Controlla il lead nel CRM, poi chiedi una nuova qualificazione.', href: '/crm', linkLabel: 'CRM' },
     },
+    SUBJECT_NOT_PENDING: {
+      title: 'Candidato già deciso',
+      text: 'Il candidato della posta era già stato accettato o scartato: lo smistamento non serve più e nessuna chiamata è partita.',
+      fix: { text: 'Niente da fare: la decisione è già presa.', href: POSTA_HREF, linkLabel: 'Posta' },
+    },
     INPUT_INVALID: {
       title: 'Dati fuori forma',
       text: 'I dati letti non rispettavano la forma chiusa prevista: nulla è partito verso il modello.',
@@ -293,6 +307,13 @@ export function outcomeExplanation(code: string | null, route: ModelRouteValue |
   if (code === 'AUTH' && route === 'openai_chatgpt') {
     return { ...texts.AUTH, fix: { text: 'Rifai l’accesso nel tuo terminale:', command: CHATGPT_REAUTHORIZE_COMMAND } };
   }
+  if (code === 'SUBJECT_MISSING' && taskKey === MAIL_TASK) {
+    return {
+      title: 'Candidato non più leggibile',
+      text: 'Il candidato della posta da smistare non si leggeva più in questa azienda: nessuna chiamata è partita.',
+      fix: { text: 'Controlla la posta, poi chiedi un nuovo smistamento.', href: POSTA_HREF, linkLabel: 'Posta' },
+    };
+  }
   if (Object.hasOwn(texts, code)) return texts[code as AgentReportOutcomeCode];
   return { title: `Esito ${code}`, text: `Codice senza descrizione nell'interfaccia (${code}).`, fix: { text: 'Controlla i log del worker.' } };
 }
@@ -303,6 +324,7 @@ export function shortOutcome(report: Pick<AgentReportListItem, 'taskKey' | 'stat
   if (report.status === 'running') return 'Il modello sta scrivendo';
   const task = reportTask(report.taskKey);
   if (report.status === 'completed' && report.taskKey === LEAD_TASK) return 'Qualificazione da leggere';
+  if (report.status === 'completed' && report.taskKey === MAIL_TASK) return 'Smistamento da leggere';
   if (report.status === 'completed') {
     const level = report.reportStatus ? REPORT_LEVEL[report.reportStatus].label : 'Rapporto da leggere';
     const findings = report.findings ? report.findings.critical + report.findings.warning + report.findings.info : 0;
@@ -379,6 +401,10 @@ export function blockerFix(
     case 'BUDGET_MONTH_EXCEEDED':
     case 'BUDGET_DAY_EXCEEDED':
       return budgetFix(blocker);
+    case 'SUBJECT_NOT_PENDING':
+      return { text: 'Il candidato è già stato accettato o scartato: lo smistamento non serve più.', href: POSTA_HREF, linkLabel: 'Posta' };
+    case 'NOTHING_TO_TRIAGE':
+      return { text: 'Nessun candidato in attesa da smistare: sono tutti già smistati, in corso o decisi.', href: POSTA_HREF, linkLabel: 'Posta' };
     case 'REPORT_PENDING':
       return preflight.pending
         ? { text: 'C’è già un rapporto in coda o in preparazione: aspetta il suo esito.', href: reportHref(preflight.pending.id), linkLabel: 'Apri il rapporto in corso' }
@@ -436,6 +462,7 @@ export function requestConfirmMessage(
     if (then?.entry) parts.push(`Se non risponde o rifiuta, ci prova la riserva ${entryLine(then.entry)}, ${regionPlace(then.region)}.`);
   }
   if (preflight.taskKey === LEAD_TASK) parts.push(leadFactsSentence(preflight.facts ?? null));
+  else if (preflight.taskKey === MAIL_TASK) parts.push(mailFactsSentence(preflight.facts ?? null));
   else parts.push(`Verranno inviati: ${groups}. Sono ${task.scopeNote}.`);
   if (first?.entry) parts.push(costText(first.entry));
   if (preflight.budget?.maxCostEur) parts.push(`Costo massimo: ${preflight.budget.maxCostEur.replace('.', ',')} € (prenotato sul tetto di spesa).`);
@@ -933,6 +960,26 @@ export const REPORT_TASKS: Readonly<Record<AgentReportTaskKey, ReportTaskText>> 
     fieldText: LEAD_FACT_FIELD_TEXT,
     valueText: leadValueText,
   },
+  'cmo.mail_triage': {
+    taskKey: MAIL_TASK,
+    title: 'Smistamento della posta del CMO',
+    agent: CMO_TEXT,
+    intro:
+      'Il CMO riceve i dati minimi di un messaggio arrivato in casella da un mittente sconosciuto (oggetto, estratto, dominio) e i conteggi ' +
+      'dei confronti con l’anagrafica, e propone un’etichetta, quanto è sicuro, il motivo e un’azione. È in autonomia A: non accetta né ' +
+      'scarta il candidato e non risponde a nessuno. Si chiede dalla posta, per un candidato o in un lotto.',
+    requestLabel: 'Smista con il CMO',
+    confirmTitle: 'Chiedere al CMO di smistare questo messaggio?',
+    confirmLabel: 'Chiedi al CMO',
+    queued: 'Smistamento in coda: lo scrive il worker, chiamando il modello del CMO. La pagina si aggiorna da sé; se il worker non è avviato, resta in coda.',
+    the: 'lo smistamento',
+    observation: ['controllo', 'controlli'],
+    observationsTitle: 'Controlli',
+    scopeNote: MAIL_DATA_SCOPE_NOTE,
+    groupText: MAIL_DATA_GROUP_TEXT,
+    fieldText: MAIL_FACT_FIELD_TEXT,
+    valueText: mailTriageValueText,
+  },
 };
 
 /**
@@ -941,8 +988,8 @@ export const REPORT_TASKS: Readonly<Record<AgentReportTaskKey, ReportTaskText>> 
  */
 export const REPORT_TASK_ORDER: readonly SchedulableReportTaskKey[] = [BRIEFING_TASK, SYSTEM_REPORT_TASK];
 
-/** Compiti nel filtro dell'elenco di `/rapporti`: tutti, la qualificazione dei lead per ultima. */
-export const REPORT_FILTER_ORDER: readonly AgentReportTaskKey[] = [BRIEFING_TASK, SYSTEM_REPORT_TASK, LEAD_TASK];
+/** Compiti nel filtro dell'elenco di `/rapporti`: tutti, quelli del CMO (su un lead, su un candidato della posta) per ultimi. */
+export const REPORT_FILTER_ORDER: readonly AgentReportTaskKey[] = [BRIEFING_TASK, SYSTEM_REPORT_TASK, LEAD_TASK, MAIL_TASK];
 
 /** Parole del compito; uno che l'interfaccia non conosce si dice per quello che è. */
 export function reportTask(taskKey: string): ReportTaskText {

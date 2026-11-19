@@ -10,6 +10,8 @@ import {
   type AgentReportPreflightCandidate,
   type AgentReportPreflightResponse,
   type AgentReportResponse,
+  type AgentReportSubjectKind,
+  type AgentReportTaskKey,
   entryConnectionState,
   isAgentReportTaskKey,
   type ListResponse,
@@ -18,6 +20,10 @@ import {
   type ModelDataRegion,
   type ModelDenyCodeValue,
   type ModelPriceCurrencyValue,
+  MAIL_TRIAGE_TASK,
+  type MailTriageBatchPreflightResponse,
+  type MailTriageBatchResponse,
+  REPORT_SUBJECT_FIELD,
 } from '@iconweave/contracts';
 import {
   ALLOWED_REGIONS,
@@ -28,6 +34,7 @@ import {
   formatEurAmount,
   maxCallCostEur,
   modelRegion,
+  parseEurAmount,
 } from '@iconweave/core';
 import {
   AgentReportError,
@@ -42,13 +49,18 @@ import {
   isNull,
   LeadQualificationSubjectMissing,
   latestModelBudget,
+  MailTriageSubjectMissing,
+  MailTriageSubjectNotPending,
+  planMailTriageBatch,
   loadModelCallFacts,
   loadModelProviderStatus,
   type ModelCatalogEntryRow,
   or,
   readLeadQualificationFacts,
+  readMailTriageFacts,
   readModelBudgetUsage,
   requestAgentReport,
+  requestMailTriageBatch,
   schema,
 } from '@iconweave/database';
 import type { OwnerContext } from '../auth/auth.service.js';
@@ -64,18 +76,47 @@ const { agentReports, agents, modelCatalogEntries: catalog } = schema;
 
 const REPORT_NOT_FOUND = 'Rapporto non trovato.';
 const TASK_NOT_ALLOWED =
-  'Per questo compito non si chiede un rapporto: oggi solo il briefing del mattino del CEO (ceo.briefing), il rapporto tecnico del CTO (cto.system_report) e la qualificazione di un lead del CMO (cmo.lead_qualification).';
-const LEAD_NOT_FOUND = 'Lead non trovato.';
-const SUBJECT_REQUIRED = 'Per la qualificazione serve il lead (leadId).';
-const SUBJECT_NOT_ALLOWED = 'Questo compito non riguarda un lead: leadId non si indica.';
+  'Per questo compito non si chiede un rapporto: oggi solo il briefing del mattino del CEO (ceo.briefing), il rapporto tecnico del CTO (cto.system_report), la qualificazione di un lead (cmo.lead_qualification) e lo smistamento di un candidato della posta (cmo.mail_triage) del CMO.';
+const SUBJECT_NOT_FOUND: Readonly<Record<AgentReportSubjectKind, string>> = {
+  lead: 'Lead non trovato.',
+  mail_candidate: 'Candidato della posta non trovato.',
+};
+const SUBJECT_REQUIRED: Readonly<Record<AgentReportSubjectKind, string>> = {
+  lead: 'Per la qualificazione serve il lead (leadId).',
+  mail_candidate: 'Per lo smistamento serve il candidato della posta (mailCandidateId).',
+};
+const SUBJECT_NOT_ALLOWED: Readonly<Record<AgentReportSubjectKind, string>> = {
+  lead: 'Questo compito non riguarda un lead: leadId non si indica.',
+  mail_candidate: 'Questo compito non riguarda un candidato della posta: mailCandidateId non si indica.',
+};
+const SUBJECT_NOT_PENDING = 'Il candidato è già stato accettato o scartato: non si smista più.';
 
-/** Il lead del compito: obbligatorio per i compiti con un soggetto, vietato per gli altri. */
-function subjectOf(taskKey: Parameters<typeof reportSubjectKind>[0], leadId: string | undefined): string | null {
-  const kind = reportSubjectKind(taskKey);
-  if (kind === 'lead' && !leadId) throw new DomainError('AGENT_REPORT_SUBJECT_REQUIRED', SUBJECT_REQUIRED, 'leadId');
-  if (kind === null && leadId) throw new DomainError('AGENT_REPORT_SUBJECT_NOT_ALLOWED', SUBJECT_NOT_ALLOWED, 'leadId');
-  return kind === 'lead' ? (leadId ?? null) : null;
+/** Soggetto del rapporto (lead o candidato della posta) indicato nella richiesta. */
+export interface ReportSubjectIds {
+  leadId?: string | undefined;
+  mailCandidateId?: string | undefined;
 }
+
+type Subject = { kind: AgentReportSubjectKind; id: string } | null;
+
+/** Il soggetto del compito: obbligatorio per i compiti con un soggetto (quello giusto), vietato per gli altri. */
+function subjectOf(taskKey: AgentReportTaskKey, ids: ReportSubjectIds): Subject {
+  const kind = reportSubjectKind(taskKey);
+  const given: Array<[AgentReportSubjectKind, string | undefined]> = [
+    ['lead', ids.leadId],
+    ['mail_candidate', ids.mailCandidateId],
+  ];
+  for (const [other, id] of given) {
+    if (other !== kind && id) throw new DomainError('AGENT_REPORT_SUBJECT_NOT_ALLOWED', SUBJECT_NOT_ALLOWED[other], REPORT_SUBJECT_FIELD[other]);
+  }
+  if (kind === null) return null;
+  const id = kind === 'lead' ? ids.leadId : ids.mailCandidateId;
+  if (!id) throw new DomainError('AGENT_REPORT_SUBJECT_REQUIRED', SUBJECT_REQUIRED[kind], REPORT_SUBJECT_FIELD[kind]);
+  return { kind, id };
+}
+
+/** Testo decimale in euro (anche negativo, come i residui oltre il tetto) ⇒ decimillesimi. */
+const eurUnits = (text: string): bigint => (text.startsWith('-') ? -parseEurAmount(text.slice(1)) : parseEurAmount(text));
 
 /**
  * Rapporti degli agenti visti dal proprietario: richiesta (riga `queued` e lavoro pg-boss nella stessa transazione),
@@ -96,6 +137,7 @@ export class AgentReportsService {
 
   async request(owner: OwnerContext, body: AgentReportCreateRequest): Promise<AgentReportResponse> {
     if (!isAgentReportTaskKey(body.taskKey)) throw new DomainError('AGENT_REPORT_TASK_NOT_ALLOWED', TASK_NOT_ALLOWED, 'taskKey');
+    const subject = subjectOf(body.taskKey, body);
     const send = await this.queue.readyAgentReports();
     let row: AgentReportRow;
     try {
@@ -103,7 +145,8 @@ export class AgentReportsService {
         organizationId: owner.organizationId,
         userId: owner.userId,
         taskKey: body.taskKey,
-        leadId: subjectOf(body.taskKey, body.leadId),
+        leadId: subject?.kind === 'lead' ? subject.id : null,
+        mailCandidateId: subject?.kind === 'mail_candidate' ? subject.id : null,
         now: this.clock.now(),
       });
     } catch (error) {
@@ -111,15 +154,63 @@ export class AgentReportsService {
         if (error.code === 'AGENT_REPORT_PENDING') {
           throw new DomainError(error.code, error.message, undefined, undefined, undefined, { reportId: error.reportId });
         }
-        if (error.code === 'AGENT_REPORT_SUBJECT_NOT_FOUND') throw new DomainError(error.code, LEAD_NOT_FOUND, 'leadId');
+        const field = subject ? REPORT_SUBJECT_FIELD[subject.kind] : 'taskKey';
+        if (error.code === 'AGENT_REPORT_SUBJECT_NOT_FOUND' && subject) throw new DomainError(error.code, SUBJECT_NOT_FOUND[subject.kind], field);
+        if (error.code === 'AGENT_REPORT_SUBJECT_NOT_PENDING') throw new DomainError(error.code, SUBJECT_NOT_PENDING, field);
         if (error.code === 'AGENT_REPORT_SUBJECT_REQUIRED' || error.code === 'AGENT_REPORT_SUBJECT_NOT_ALLOWED') {
-          throw new DomainError(error.code, error.message, 'leadId');
+          throw new DomainError(error.code, error.message, field);
         }
         throw new DomainError(error.code, error.message, 'taskKey');
       }
       throw error;
     }
     return this.respond(row);
+  }
+
+  /**
+   * Lotto dello smistamento della posta: un rapporto per ogni candidato in attesa il cui ultimo smistamento non è
+   * completato né in corso, dal più recente, al più `MAIL_TRIAGE_BATCH_MAX`, tutti nella stessa transazione con i loro
+   * lavori. Come la richiesta di uno solo, accoda soltanto: il tetto di spesa vale poi per ogni chiamata.
+   */
+  async requestMailTriageBatch(owner: OwnerContext): Promise<MailTriageBatchResponse> {
+    const send = await this.queue.readyAgentReports();
+    try {
+      const result = await requestMailTriageBatch(this.db, send, {
+        organizationId: owner.organizationId,
+        userId: owner.userId,
+        now: this.clock.now(),
+      });
+      return { created: result.rows.length, reportIds: result.rows.map((row) => row.id), skipped: result.skipped, limit: result.limit };
+    } catch (error) {
+      if (error instanceof AgentReportError) throw new DomainError(error.code, error.message, 'taskKey');
+      throw error;
+    }
+  }
+
+  /** Prima del lotto: chi smisterebbe e dove, quanti partirebbero, quanti no e perché, costo massimo per candidato e in tutto. */
+  async mailTriageBatchPreflight(owner: OwnerContext): Promise<MailTriageBatchPreflightResponse> {
+    const [preflight, plan] = await Promise.all([
+      this.preflightOf(owner, MAIL_TRIAGE_TASK, null, null, []),
+      planMailTriageBatch(this.db, { organizationId: owner.organizationId }),
+    ]);
+    const eligible = plan.eligibleIds.length;
+    const perCandidate = preflight.budget.maxCostEur;
+    const total = perCandidate === null ? null : eurUnits(perCandidate) * BigInt(eligible);
+    const within = (remaining: string | null): boolean | null => (total === null || remaining === null ? null : total <= eurUnits(remaining));
+    const blockers = [...preflight.blockers, ...(eligible === 0 ? (['NOTHING_TO_TRIAGE'] as const) : [])];
+    return {
+      preflight,
+      eligible,
+      eligibleTotal: plan.eligibleTotal,
+      skipped: plan.skipped,
+      limit: plan.limit,
+      maxCostPerCandidateEur: perCandidate,
+      maxCostTotalEur: total === null ? null : formatEurAmount(total),
+      totalWithinMonth: within(preflight.budget.monthRemainingEur),
+      totalWithinDay: within(preflight.budget.dayRemainingEur),
+      blockers,
+      canStart: blockers.length === 0,
+    };
   }
 
   private async agentKeys(organizationId: string): Promise<Map<string, string>> {
@@ -149,6 +240,7 @@ export class AgentReportsService {
       query.status ? eq(agentReports.status, query.status) : undefined,
       query.origin ? eq(agentReports.origin, query.origin) : undefined,
       query.leadId ? eq(agentReports.leadId, query.leadId) : undefined,
+      query.mailCandidateId ? eq(agentReports.mailCandidateId, query.mailCandidateId) : undefined,
     );
     const [rows, [total], keys] = await Promise.all([
       this.db
@@ -188,26 +280,54 @@ export class AgentReportsService {
    * Prima di partire: chi lo scriverebbe e dove, se partirebbe e, se no, perché. Stesse letture e stessa decisione
    * della porta d'ingresso (`loadModelCallFacts`, `decideModelCall`); i dati del rapporto non si leggono qui.
    */
-  async preflight(owner: OwnerContext, taskKey: string, leadIdParam?: string): Promise<AgentReportPreflightResponse> {
-    const task = isAgentReportTaskKey(taskKey) ? findModelTask(taskKey) : null;
-    if (!isAgentReportTaskKey(taskKey) || !task) throw new DomainError('AGENT_REPORT_TASK_NOT_ALLOWED', TASK_NOT_ALLOWED, 'taskKey');
-    const leadId = subjectOf(taskKey, leadIdParam);
+  async preflight(owner: OwnerContext, taskKey: string, ids: ReportSubjectIds = {}): Promise<AgentReportPreflightResponse> {
+    if (!isAgentReportTaskKey(taskKey) || !findModelTask(taskKey)) throw new DomainError('AGENT_REPORT_TASK_NOT_ALLOWED', TASK_NOT_ALLOWED, 'taskKey');
+    const subject = subjectOf(taskKey, ids);
+    const { organizationId } = owner;
+    const now = this.clock.now();
+    // Dati del soggetto: letti con la stessa funzione del worker (transazione di sola lettura, forma chiusa), per
+    // mostrarli prima di chiedere. Soggetto di un'altra azienda o inesistente ⇒ 404. Candidato già deciso ⇒ niente dati
+    // e il motivo tra gli ostacoli.
+    let subjectFacts: Record<string, unknown> | null = null;
+    const subjectBlockers: AgentReportPreflightResponse['blockers'] = [];
+    try {
+      if (subject?.kind === 'lead') {
+        subjectFacts = AGENT_REPORT_TASKS[taskKey].factsSchema.parse(
+          await readLeadQualificationFacts(this.db, { organizationId, leadId: subject.id, now }),
+        ) as Record<string, unknown>;
+      } else if (subject?.kind === 'mail_candidate') {
+        subjectFacts = AGENT_REPORT_TASKS[taskKey].factsSchema.parse(
+          await readMailTriageFacts(this.db, { organizationId, candidateId: subject.id, now }),
+        ) as Record<string, unknown>;
+      }
+    } catch (error) {
+      if (subject && (error instanceof LeadQualificationSubjectMissing || error instanceof MailTriageSubjectMissing)) {
+        throw notFound(SUBJECT_NOT_FOUND[subject.kind]);
+      }
+      if (error instanceof MailTriageSubjectNotPending) subjectBlockers.push('SUBJECT_NOT_PENDING');
+      else throw error;
+    }
+    return this.preflightOf(owner, taskKey, subject, subjectFacts, subjectBlockers);
+  }
+
+  /**
+   * Verifica preventiva del compito, con il soggetto già controllato (o nessuno: compiti senza soggetto e lotto dello
+   * smistamento) e i suoi dati già letti.
+   */
+  private async preflightOf(
+    owner: OwnerContext,
+    taskKey: AgentReportTaskKey,
+    subject: Subject,
+    subjectFacts: Record<string, unknown> | null,
+    subjectBlockers: AgentReportPreflightResponse['blockers'],
+  ): Promise<AgentReportPreflightResponse> {
+    const task = findModelTask(taskKey);
+    if (!task) throw new DomainError('AGENT_REPORT_TASK_NOT_ALLOWED', TASK_NOT_ALLOWED, 'taskKey');
     const { organizationId } = owner;
     const now = this.clock.now();
     const queuedLimit = new Date(now.getTime() - AGENT_REPORT_QUEUED_EXPIRY_SECONDS * 1000).toISOString();
-    // Dati del soggetto: letti con la stessa funzione del worker (transazione di sola lettura, forma chiusa), per
-    // mostrarli prima di chiedere. Lead di un'altra azienda o inesistente ⇒ 404.
-    let subjectFacts: Record<string, unknown> | null = null;
-    if (leadId !== null) {
-      try {
-        subjectFacts = AGENT_REPORT_TASKS[taskKey].factsSchema.parse(
-          await readLeadQualificationFacts(this.db, { organizationId, leadId, now }),
-        ) as Record<string, unknown>;
-      } catch (error) {
-        if (error instanceof LeadQualificationSubjectMissing) throw notFound(LEAD_NOT_FOUND);
-        throw error;
-      }
-    }
+    const leadId = subject?.kind === 'lead' ? subject.id : null;
+    const mailCandidateId = subject?.kind === 'mail_candidate' ? subject.id : null;
     const [facts, statusRows, budgetRow, usage, [pendingRow]] = await Promise.all([
       loadModelCallFacts(this.db, { organizationId, agentKey: task.agentKey, now }),
       loadModelProviderStatus(this.db, organizationId),
@@ -223,6 +343,7 @@ export class AgentReportsService {
             eq(agentReports.organizationId, organizationId),
             eq(agentReports.taskKey, taskKey),
             leadId === null ? isNull(agentReports.leadId) : eq(agentReports.leadId, leadId),
+            mailCandidateId === null ? isNull(agentReports.mailCandidateId) : eq(agentReports.mailCandidateId, mailCandidateId),
             or(
               and(eq(agentReports.status, 'running'), gte(agentReports.leaseUntil, now.toISOString())),
               and(eq(agentReports.status, 'queued'), gte(agentReports.requestedAt, queuedLimit)),
@@ -315,6 +436,7 @@ export class AgentReportsService {
       candidates,
       pending: pendingRow !== undefined,
     });
+    blockers.push(...subjectBlockers);
     return {
       taskKey,
       taskLabel: task.label,
@@ -330,7 +452,7 @@ export class AgentReportsService {
         ? { id: pendingRow.id, status: pendingRow.status as 'queued' | 'running', requestedAt: new Date(pendingRow.requestedAt).toISOString() }
         : null,
       dataGroups: [...AGENT_REPORT_TASKS[taskKey].dataGroups] as AgentReportDataGroup[],
-      subject: leadId === null ? null : { kind: 'lead', id: leadId },
+      subject,
       facts: subjectFacts,
       budget: {
         configured: limits !== null,
