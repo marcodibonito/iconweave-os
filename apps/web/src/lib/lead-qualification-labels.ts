@@ -14,6 +14,7 @@ import {
   type LeadQualificationDataGroup,
   type LeadQualificationGraveError,
   type LeadQualificationReportOutput,
+  parseLeadQualificationChecks,
 } from '@iconweave/contracts';
 import type { Label } from './crm-labels';
 import { countLabel } from './format';
@@ -92,7 +93,7 @@ export const GRAVE_ERROR_TEXT: Readonly<Record<LeadQualificationGraveError, stri
 const graveText = (code: string): string => (Object.hasOwn(GRAVE_ERROR_TEXT, code) ? GRAVE_ERROR_TEXT[code as LeadQualificationGraveError] : code);
 
 /** Riassunto dei controlli in una riga. */
-export function checksSummary(checks: LeadQualificationChecks | null): Label {
+export function checksSummary(checks: Pick<LeadQualificationChecks, 'passed'> & { graveErrors: readonly string[] } | null): Label {
   if (checks === null) return { label: 'Controlli non disponibili', tone: 'neutral' };
   if (checks.passed) return { label: 'Controlli superati', tone: 'success' };
   return { label: `Errori gravi: ${checks.graveErrors.map(graveText).join(', ')}`, tone: 'danger' };
@@ -116,9 +117,10 @@ export function draftUse(
     return { usable: false, reason: 'La qualificazione non è completata.' };
   }
   if (report.output.draft === null) return { usable: false, reason: 'Il CMO non ha proposto una bozza per questo prossimo passo.' };
-  if (report.checks === null) return { usable: false, reason: 'Mancano i controlli sulla risposta: la bozza non si usa.' };
-  if (!report.checks.passed) {
-    return { usable: false, reason: `I controlli hanno trovato errori gravi (${report.checks.graveErrors.map(graveText).join(', ')}): la bozza non si usa. Scrivi l’email da te.` };
+  const checks = parseLeadQualificationChecks(report.checks);
+  if (checks === null) return { usable: false, reason: 'Mancano i controlli sulla risposta: la bozza non si usa.' };
+  if (!checks.passed) {
+    return { usable: false, reason: `I controlli hanno trovato errori gravi (${checks.graveErrors.map(graveText).join(', ')}): la bozza non si usa. Scrivi l’email da te.` };
   }
   return { usable: true };
 }

@@ -13,8 +13,8 @@ import {
   type ModelPriceCurrencyValue,
   type ModelRole,
   type ModelRouteValue,
+  parseAgentReportChecks,
   parseAgentReportOutput,
-  parseLeadQualificationChecks,
   reportLevelOf,
   reportObservations,
 } from '@iconweave/contracts';
@@ -128,6 +128,7 @@ export function toListItem(row: AgentReportRow, agentKey: string, entry: ModelCa
     modelCallIds: [...row.modelCallIds],
     origin: row.origin === 'scheduled' ? 'scheduled' : 'manual',
     leadId: row.leadId,
+    mailCandidateId: row.mailCandidateId,
     scheduledFor: row.scheduledFor,
     requestedBy: row.requestedBy,
     requestedAt: iso(row.requestedAt),
@@ -144,7 +145,7 @@ export function toReportResponse(row: AgentReportRow, agentKey: string, entry: M
     input: asObject(row.input),
     inputHash: row.inputHash,
     output: row.status === 'completed' ? storedOutput(row.taskKey, row.output) : null,
-    // Esito dei controlli deterministici (solo la qualificazione di un lead), ricontrollato con il suo schema.
-    checks: row.status === 'completed' ? parseLeadQualificationChecks(row.outputChecks) : null,
+    // Esito dei controlli deterministici (qualificazione di un lead, smistamento), ricontrollato con lo schema del compito.
+    checks: row.status === 'completed' ? parseAgentReportChecks(row.taskKey, row.outputChecks) : null,
   };
 }

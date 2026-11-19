@@ -10,9 +10,13 @@ import type {
   ModelCatalogEntryResponse,
   BriefingReportOutput,
   LeadQualificationReportOutput,
+  MailCandidateResponse,
+  MailTriageBatchPreflightResponse,
+  MailTriageBatchResponse,
+  MailTriageReportOutput,
   SystemReportOutput,
 } from '@iconweave/contracts';
-import { AGENT_REPORT_QUEUE, BRIEFING_DATA_GROUPS, checkLeadQualification, SYSTEM_REPORT_DATA_GROUPS } from '@iconweave/contracts';
+import { AGENT_REPORT_QUEUE, BRIEFING_DATA_GROUPS, checkLeadQualification, checkMailTriage, SYSTEM_REPORT_DATA_GROUPS } from '@iconweave/contracts';
 import { type JsonObject, payloadHash } from '@iconweave/core';
 import {
   and,
@@ -23,6 +27,7 @@ import {
   insertModelBudgetVersion,
   readBriefingFacts,
   readLeadQualificationFacts,
+  readMailTriageFacts,
   readSystemReportFacts,
   recordDeniedModelCall,
   recordStartedModelCall,
@@ -732,6 +737,230 @@ describe('qualificazione di un lead del CMO', () => {
     // Il CMO non cambia lo stato del lead.
     const [row] = await h.db.select({ status: schema.leads.status }).from(schema.leads).where(eq(schema.leads.id, leadA));
     expect(row?.status).toBe('new');
+  });
+});
+
+describe('smistamento della posta del CMO', () => {
+  const MAIL_TASK = 'cmo.mail_triage';
+  const ADDRESS = 'laura.fenzi@zefiro-logistica.it';
+  let runA = '';
+  let runB = '';
+  let newest = '';
+  let older = '';
+  let decided = '';
+  let theirs = '';
+  let triageId = '';
+  let sequence = 0;
+  const preflightMail = (id: string, session?: string) =>
+    api<Reply<AgentReportPreflightResponse>>(`/agent-reports/preflight?taskKey=${MAIL_TASK}&mailCandidateId=${id}`, session ? { session } : {});
+  const batchPreflight = (session?: string) =>
+    api<Reply<MailTriageBatchPreflightResponse>>('/agent-reports/mail-triage/batch/preflight', session ? { session } : {});
+  const batch = (body: unknown = {}, session?: string) =>
+    api<Reply<MailTriageBatchResponse>>('/agent-reports/mail-triage/batch', { method: 'POST', body, ...(session ? { session } : {}) });
+  const candidates = (query = '', session?: string) =>
+    api<Reply<ListResponse<MailCandidateResponse>>>(`/mail/candidates${query}`, session ? { session } : {});
+  const newRun = async (organizationId: string, userId: string) => {
+    const [row] = await h.db
+      .insert(schema.mailRuns)
+      .values({ organizationId, purpose: 'leads', trigger: 'manual', requestedBy: userId })
+      .returning({ id: schema.mailRuns.id });
+    return row?.id as string;
+  };
+  const newCandidate = async (organizationId: string, runId: string, fields: Partial<typeof schema.mailLeadCandidates.$inferInsert> = {}) => {
+    sequence += 1;
+    const [row] = await h.db
+      .insert(schema.mailLeadCandidates)
+      .values({
+        organizationId,
+        runId,
+        messageId: `triage-${sequence}`,
+        threadId: `triage-t${sequence}`,
+        senderAddress: ADDRESS,
+        senderName: 'Laura Fenzi',
+        subject: 'Richiesta di preventivo',
+        excerpt: 'Vorremmo un gestionale per le consegne.',
+        receivedAt: new Date(Date.parse(NOW) - 86_400_000 + sequence * 60_000).toISOString(),
+        ...fields,
+      })
+      .returning({ id: schema.mailLeadCandidates.id });
+    return row?.id as string;
+  };
+  const triage: MailTriageReportOutput = {
+    label: 'spam',
+    confidence: 'alta',
+    reason: 'Pubblicità non chiesta.',
+    suggestedAction: 'scarta',
+    discardReason: 'Pubblicità',
+  };
+
+  beforeAll(async () => {
+    runA = await newRun(h.organizationA, h.userA);
+    runB = await newRun(h.organizationB, h.userB);
+    older = await newCandidate(h.organizationA, runA);
+    newest = await newCandidate(h.organizationA, runA, { senderAddress: 'mario@gmail.com' });
+    decided = await newCandidate(h.organizationA, runA);
+    await h.db
+      .update(schema.mailLeadCandidates)
+      .set({ status: 'discarded', decidedBy: h.userA, decidedAt: NOW })
+      .where(eq(schema.mailLeadCandidates.id, decided));
+    theirs = await newCandidate(h.organizationB, runB);
+  });
+
+  it('candidato obbligatorio e vietato altrove (422 con il campo mailCandidateId); altra azienda ⇒ 404 o 422; già deciso ⇒ 422', async () => {
+    expect((await api<ErrorResponse>(`/agent-reports/preflight?taskKey=${MAIL_TASK}`)).body).toMatchObject({
+      code: 'AGENT_REPORT_SUBJECT_REQUIRED',
+      field: 'mailCandidateId',
+    });
+    expect((await api<ErrorResponse>(`/agent-reports/preflight?taskKey=${TASK}&mailCandidateId=${older}`)).body).toMatchObject({
+      code: 'AGENT_REPORT_SUBJECT_NOT_ALLOWED',
+      field: 'mailCandidateId',
+    });
+    expect((await api<ErrorResponse>(`/agent-reports/preflight?taskKey=${MAIL_TASK}&leadId=${missingId()}&mailCandidateId=${older}`)).body).toMatchObject({
+      code: 'AGENT_REPORT_SUBJECT_NOT_ALLOWED',
+      field: 'leadId',
+    });
+    expect((await preflightMail(theirs)).status).toBe(404);
+    expect((await api(`/agent-reports/preflight?taskKey=${MAIL_TASK}&mailCandidateId=123`)).status).toBe(400);
+    expect((await ask({ taskKey: MAIL_TASK })).body).toMatchObject({ code: 'AGENT_REPORT_SUBJECT_REQUIRED', field: 'mailCandidateId' });
+    expect((await ask({ taskKey: 'cmo.lead_qualification', mailCandidateId: older })).body).toMatchObject({
+      code: 'AGENT_REPORT_SUBJECT_NOT_ALLOWED',
+      field: 'mailCandidateId',
+    });
+    const other = await ask({ taskKey: MAIL_TASK, mailCandidateId: theirs });
+    expect(other.status).toBe(422);
+    expect(other.body).toMatchObject({ code: 'AGENT_REPORT_SUBJECT_NOT_FOUND', field: 'mailCandidateId' });
+    const done = await ask({ taskKey: MAIL_TASK, mailCandidateId: decided });
+    expect(done.status).toBe(422);
+    expect(done.body).toMatchObject({ code: 'AGENT_REPORT_SUBJECT_NOT_PENDING', field: 'mailCandidateId' });
+    const rows = await h.db.select().from(schema.agentReports).where(eq(schema.agentReports.taskKey, MAIL_TASK));
+    expect(rows).toEqual([]);
+  });
+
+  it('verifica preventiva del candidato: dati personali, dati campo per campo senza l’indirizzo; già deciso ⇒ SUBJECT_NOT_PENDING', async () => {
+    const ready = await preflightMail(older);
+    expect(ready.body).toMatchObject({
+      dataClass: 'personal',
+      allowedRegions: ['local', 'eu'],
+      canStart: true,
+      blockers: [],
+      subject: { kind: 'mail_candidate', id: older },
+      dataGroups: ['schemaVersion', 'generatedAt', 'today', 'message', 'sender', 'checks'],
+    });
+    expect(ready.body.facts).toMatchObject({ sender: { domain: 'zefiro-logistica.it', genericMailbox: false, displayName: 'Laura Fenzi' } });
+    expect(JSON.stringify(ready.body.facts)).not.toContain(ADDRESS);
+    const done = await preflightMail(decided);
+    expect(done.body).toMatchObject({ facts: null, canStart: false, blockers: ['SUBJECT_NOT_PENDING'] });
+  });
+
+  it('lotto, prima: quanti partirebbero, costo per candidato e in tutto; poi la richiesta di uno solo lo toglie dal lotto', async () => {
+    const before = await batchPreflight();
+    expect(before.status).toBe(200);
+    expect(before.body).toMatchObject({ eligible: 2, eligibleTotal: 2, limit: 20, canStart: true, blockers: [], skipped: { ALREADY_TRIAGED: 0, IN_PROGRESS: 0 } });
+    expect(before.body.preflight).toMatchObject({ taskKey: MAIL_TASK, subject: null, facts: null });
+    const perCandidate = before.body.maxCostPerCandidateEur;
+    expect(perCandidate).not.toBeNull();
+    expect(Number(before.body.maxCostTotalEur)).toBeCloseTo(Number(perCandidate) * 2, 4);
+    expect(before.body).toMatchObject({ totalWithinMonth: true, totalWithinDay: true });
+
+    const reply = await ask({ taskKey: MAIL_TASK, mailCandidateId: older });
+    expect(reply.status).toBe(202);
+    expect(reply.body).toMatchObject({ taskKey: MAIL_TASK, status: 'queued', mailCandidateId: older, leadId: null, checks: null });
+    triageId = reply.body.id;
+    const again = await ask({ taskKey: MAIL_TASK, mailCandidateId: older });
+    expect(again.status).toBe(409);
+    expect(again.body).toMatchObject({ code: 'AGENT_REPORT_PENDING', reportId: triageId });
+    expect((await preflightMail(older)).body).toMatchObject({ blockers: ['REPORT_PENDING'], pending: { id: triageId } });
+    expect((await batchPreflight()).body).toMatchObject({ eligible: 1, skipped: { IN_PROGRESS: 1 } });
+  });
+
+  it('candidati con l’ultimo smistamento e il filtro (in corso, da smistare); altra azienda esclusa', async () => {
+    const all = await candidates('?status=pending');
+    const byId = new Map(all.body.items.map((item) => [item.id, item]));
+    expect(byId.get(older)?.triage).toMatchObject({ reportId: triageId, status: 'queued', label: null, checks: null });
+    expect(byId.get(newest)?.triage).toBeNull();
+    expect((await candidates('?triage=pending')).body.items.map((item) => item.id)).toEqual([older]);
+    expect((await candidates('?status=pending&triage=none')).body.items.map((item) => item.id)).toEqual([newest]);
+    expect((await candidates('?triage=urgente')).status).toBe(400);
+    expect((await candidates('?triage=pending', h.sessionB)).body.total).toBe(0);
+  });
+
+  it('lotto: 202 con un rapporto per ogni candidato rimasto e il lavoro accodato; poi niente da smistare', async () => {
+    const reply = await batch();
+    expect(reply.status).toBe(202);
+    expect(reply.body).toMatchObject({ created: 1, limit: 20, skipped: { ALREADY_TRIAGED: 0, IN_PROGRESS: 1, OVER_LIMIT: 0, NOT_PENDING: 0 } });
+    const [created] = reply.body.reportIds;
+    const [row] = await h.db.select().from(schema.agentReports).where(eq(schema.agentReports.id, created as string));
+    expect(row).toMatchObject({ mailCandidateId: newest, status: 'queued', origin: 'manual', requestedBy: h.userA });
+    const jobs = await h.db.execute<{ data: Record<string, unknown> }>(sql`select data from pgboss.job where name = ${AGENT_REPORT_QUEUE}`);
+    expect(jobs.map((j) => j.data)).toContainEqual({ organizationId: h.organizationA, reportId: created });
+    expect((await batch({ limit: 5 })).status).toBe(400);
+    const empty = await batchPreflight();
+    expect(empty.body).toMatchObject({ eligible: 0, canStart: false, blockers: ['NOTHING_TO_TRIAGE'], maxCostTotalEur: '0.0000' });
+    expect((await batch()).body).toMatchObject({ created: 0, reportIds: [] });
+    // L'altra azienda ha il suo lotto, con i suoi candidati.
+    expect((await batchPreflight(h.sessionB)).body).toMatchObject({ eligible: 1 });
+  });
+
+  it('completato: etichetta, motivo e controlli accanto al candidato e nella scheda; filtro per etichetta; lo stato del candidato non cambia', async () => {
+    const facts = (await readMailTriageFacts(h.db, { organizationId: h.organizationA, candidateId: older, now: new Date(NOW) })) as unknown as JsonObject;
+    expect(await claimAgentReport(h.db, { organizationId: h.organizationA, reportId: triageId, input: facts, now: new Date(NOW) })).not.toBeNull();
+    const callId = await recordStartedModelCall(h.db, {
+      reservation: { budgetVersionId: budgetA, reservedEur: '0.0500' },
+      organizationId: h.organizationA,
+      agentKey: 'cmo',
+      taskKey: MAIL_TASK,
+      target: {
+        agentId: await agentId('cmo'),
+        dataClass: 'personal',
+        assignmentId: await cmoAssignment(),
+        entryId: entryA,
+        route: 'anthropic_bedrock',
+        modelId: 'eu.anthropic.fable-5-2',
+        region: 'eu',
+        overrideId: null,
+        attempt: 1,
+      },
+      now: new Date(NOW),
+    });
+    const checks = checkMailTriage(triage, facts);
+    await finishAgentReport(h.db, {
+      organizationId: h.organizationA,
+      reportId: triageId,
+      now: new Date(Date.parse(NOW) + 20_000),
+      outcome: {
+        status: 'completed',
+        output: triage,
+        modelCallIds: [callId],
+        modelEntryId: entryA,
+        region: 'eu',
+        forced: false,
+        estimatedCost: '0.0050',
+        currency: 'USD',
+        outputChecks: checks as unknown as JsonObject,
+      },
+    });
+    const detail = await api<AgentReportResponse>(`/agent-reports/${triageId}`);
+    expect(detail.body).toMatchObject({ status: 'completed', mailCandidateId: older, leadId: null, reportStatus: null, output: triage, checks });
+    const card = await api<MailCandidateResponse>(`/mail/candidates/${older}`);
+    expect(card.body.status).toBe('pending');
+    expect(card.body.triage).toMatchObject({
+      reportId: triageId,
+      status: 'completed',
+      label: 'spam',
+      confidence: 'alta',
+      reason: 'Pubblicità non chiesta.',
+      suggestedAction: 'scarta',
+      discardReason: 'Pubblicità',
+      checks: { passed: true },
+    });
+    expect((await candidates('?triage=spam')).body.items.map((item) => item.id)).toEqual([older]);
+    expect((await candidates('?triage=altro')).body.total).toBe(0);
+    const list = await api<ListResponse<AgentReportListItem>>(`/agent-reports?taskKey=${MAIL_TASK}&mailCandidateId=${older}`);
+    expect(list.body.items.map((r) => [r.id, r.mailCandidateId])).toEqual([[triageId, older]]);
+    // Lo scarto resta del proprietario, con il suo motivo: lo smistamento non lo fa e non lo cambia.
+    const discarded = await api<MailCandidateResponse>(`/mail/candidates/${older}/discard`, { method: 'POST', body: { reason: 'Deciso da me' } });
+    expect(discarded.body).toMatchObject({ status: 'discarded', discardedReason: 'Deciso da me', triage: { reportId: triageId, label: 'spam' } });
+    expect((await api(`/mail/candidates/${older}`, { session: h.sessionB })).status).toBe(404);
   });
 });
 

@@ -197,6 +197,13 @@
       "when": 1795085982114,
       "tag": "0027_qualificazione_lead",
       "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1795091628369,
+      "tag": "0028_smistamento_posta",
+      "breakpoints": true
     }
   ]
 }

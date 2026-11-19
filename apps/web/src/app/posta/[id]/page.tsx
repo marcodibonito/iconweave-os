@@ -4,10 +4,12 @@ import { notFound } from 'next/navigation';
 import { ActionForm, DialogButton, DialogCancel, FormActions, SubmitButton, TextAreaField, TextField } from '../../../components/form';
 import { CandidateStatusPill, MailTabs } from '../../../components/mail';
 import { MailExcerpt, MailSender, MailSubject } from '../../../components/mail-text';
+import { MailTriageSection } from '../../../components/mail-triage-section';
 import { ButtonLink, Card, DataList, PageHeader } from '../../../components/ui';
 import { WorkPage } from '../../../components/work-page';
 import { apiGet } from '../../../lib/api-data';
 import { formatDateTime } from '../../../lib/format';
+import { suggestedDiscardReason } from '../../../lib/mail-triage-labels';
 import { requireOwner } from '../../../lib/session';
 import { ServiceUnavailable } from '../../service-unavailable';
 import { acceptCandidate, discardCandidate } from '../actions';
@@ -93,12 +95,19 @@ export default async function CandidatePage({ params }: { params: Promise<{ id: 
             </>
           )}
         </Card>
+
+        <Card title="Smistamento del CMO" className="span-12">
+          <MailTriageSection candidate={candidate} />
+        </Card>
       </div>
     </WorkPage>
   );
 }
 
 function Decision({ candidate }: { candidate: MailCandidateResponse }) {
+  // Motivo di scarto proposto dal CMO (solo da uno smistamento completato, con «scarta» e i controlli superati): precompila
+  // il campo, che resta modificabile; lo scarto lo conferma sempre il proprietario.
+  const suggested = suggestedDiscardReason(candidate.triage);
   return (
     <div className="ui-steps">
       <p className="card-note">
@@ -145,7 +154,18 @@ function Decision({ candidate }: { candidate: MailCandidateResponse }) {
           description="Il candidato resta consultabile come scartato, con il motivo. Lo scarto è definitivo."
         >
           <ActionForm action={discardCandidate.bind(null, candidate.id)} spec="mailCandidateDiscard" label="Scarta il candidato">
-            <TextAreaField name="reason" label="Motivo" rows={3} maxLength={500} hint="Facoltativo. Per esempio: pubblicità, richiesta fuori ambito." />
+            <TextAreaField
+              name="reason"
+              label="Motivo"
+              rows={3}
+              maxLength={500}
+              defaultValue={suggested}
+              hint={
+                suggested
+                  ? 'Proposto dal CMO (testo scritto da un modello): rileggilo e cambialo come vuoi. Facoltativo.'
+                  : 'Facoltativo. Per esempio: pubblicità, richiesta fuori ambito.'
+              }
+            />
             <FormActions>
               <SubmitButton pendingLabel="Attendi…">Scarta</SubmitButton>
               <DialogCancel>Indietro</DialogCancel>

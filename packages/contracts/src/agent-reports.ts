@@ -23,11 +23,14 @@ import {
 import { NOTIFICATION_MESSAGE_STATUSES } from './notifications.js';
 import type { BriefingDataGroup, BriefingReportOutput } from './briefing-report.js';
 import type { LeadQualificationChecks, LeadQualificationDataGroup, LeadQualificationReportOutput } from './lead-qualification.js';
+import type { MailTriageChecks, MailTriageDataGroup, MailTriageReportOutput } from './mail-triage.js';
 
 // Rapporti degli agenti (migrazione 0023), chiesti a mano dal proprietario: il rapporto tecnico del CTO
 // (`cto.system_report`), il briefing del mattino del CEO (`ceo.briefing`, schemi in `briefing-report.ts`) e la
 // qualificazione di un lead del CMO (`cmo.lead_qualification`, schemi in `lead-qualification.ts`, migrazione 0027: il
-// rapporto ha un soggetto, il lead, e i dati non sono più solo numeri e codici ma i dati minimi del lead). L'agente
+// rapporto ha un soggetto, il lead, e i dati non sono più solo numeri e codici ma i dati minimi del lead) e lo
+// smistamento di un candidato della posta del CMO (`cmo.mail_triage`, schemi in `mail-triage.ts`, migrazione 0028: il
+// soggetto è il candidato). L'agente
 // riceve un riassunto fatto SOLO di numeri, booleani, date, somme esatte e codici di insiemi chiusi, e scrive un
 // rapporto da leggere: nessun LLM decide nulla (regola 1). Il registro dei compiti (dati, risposta, gruppi) è in
 // `agent-report-tasks.ts`.
@@ -42,7 +45,7 @@ import type { LeadQualificationChecks, LeadQualificationDataGroup, LeadQualifica
 // ---------------------------------------------------------------------------------------------------------------
 
 /** Compiti per cui oggi si può chiedere un rapporto (sottoinsieme di `MODEL_TASKS`). */
-export const AGENT_REPORT_TASK_KEYS = ['cto.system_report', 'ceo.briefing', 'cmo.lead_qualification'] as const;
+export const AGENT_REPORT_TASK_KEYS = ['cto.system_report', 'ceo.briefing', 'cmo.lead_qualification', 'cmo.mail_triage'] as const;
 export type AgentReportTaskKey = (typeof AGENT_REPORT_TASK_KEYS)[number];
 
 export function isAgentReportTaskKey(value: unknown): value is AgentReportTaskKey {
@@ -50,8 +53,8 @@ export function isAgentReportTaskKey(value: unknown): value is AgentReportTaskKe
 }
 
 /**
- * Compiti che si possono pianificare (migrazione 0025): solo quelli senza soggetto. La qualificazione di un lead si chiede
- * a mano, lead per lead; il database lo impone anche (`agent_report_schedules_task_key_ck`, `agent_reports_subject_origin_ck`).
+ * Compiti che si possono pianificare (migrazione 0025): solo quelli senza soggetto. La qualificazione di un lead e lo
+ * smistamento di un candidato della posta si chiedono a mano, soggetto per soggetto; il database lo impone anche (`agent_report_schedules_task_key_ck`, `agent_reports_subject_origin_ck`).
  */
 export const SCHEDULABLE_REPORT_TASK_KEYS = ['cto.system_report', 'ceo.briefing'] as const satisfies readonly AgentReportTaskKey[];
 export type SchedulableReportTaskKey = (typeof SCHEDULABLE_REPORT_TASK_KEYS)[number];
@@ -61,15 +64,23 @@ export function isSchedulableReportTaskKey(value: unknown): value is Schedulable
 }
 
 /**
- * Soggetto del rapporto (migrazione 0027): il lead per la qualificazione, nessuno per gli altri compiti. Obbligatorio
- * dove c'è, vietato dove non c'è (lo impone anche il database). Un rapporto in corso alla volta per azienda, compito e
- * soggetto.
+ * Soggetto del rapporto: il lead per la qualificazione (migrazione 0027), il candidato della posta per lo smistamento
+ * (migrazione 0028), nessuno per gli altri compiti. Obbligatorio dove c'è, vietato dove non c'è (lo impone anche il
+ * database). Un rapporto in corso alla volta per azienda, compito e soggetto.
  */
-export type AgentReportSubjectKind = 'lead';
+export type AgentReportSubjectKind = 'lead' | 'mail_candidate';
 
 export function reportSubjectKind(taskKey: string): AgentReportSubjectKind | null {
-  return taskKey === 'cmo.lead_qualification' ? 'lead' : null;
+  if (taskKey === 'cmo.lead_qualification') return 'lead';
+  if (taskKey === 'cmo.mail_triage') return 'mail_candidate';
+  return null;
 }
+
+/** Campo della richiesta che indica il soggetto (per `field` negli errori). */
+export const REPORT_SUBJECT_FIELD: Readonly<Record<AgentReportSubjectKind, 'leadId' | 'mailCandidateId'>> = {
+  lead: 'leadId',
+  mail_candidate: 'mailCandidateId',
+};
 
 /**
  * - `queued`: chiesto, il worker non l'ha ancora preso;
@@ -136,8 +147,10 @@ export const AGENT_REPORT_OUTCOME_CODES = [
   'INPUT_INVALID',
   /** La richiesta supera la dimensione massima del compito (`maxInputBytes`): il costo non sarebbe più limitato. */
   'INPUT_TOO_LARGE',
-  /** Il soggetto del rapporto (il lead da qualificare) non si legge più nell'azienda: nulla parte verso il modello. */
+  /** Il soggetto del rapporto (il lead, il candidato della posta) non si legge più nell'azienda: nulla parte verso il modello. */
   'SUBJECT_MISSING',
+  /** Il candidato della posta non è più in attesa (accettato o scartato): lo smistamento si nega senza chiamare il modello. */
+  'SUBJECT_NOT_PENDING',
   ...MODEL_BUDGET_DENY_CODE_VALUES,
 ] as const;
 export type AgentReportOutcomeCode = (typeof AGENT_REPORT_OUTCOME_CODES)[number];
@@ -155,8 +168,10 @@ export const AGENT_REPORT_REQUEST_ERRORS = [
   'AGENT_REPORT_SUBJECT_REQUIRED',
   /** Il compito non ha soggetto e la richiesta ne indica uno. */
   'AGENT_REPORT_SUBJECT_NOT_ALLOWED',
-  /** Il soggetto (il lead) non esiste in questa azienda. */
+  /** Il soggetto (il lead, il candidato) non esiste in questa azienda. */
   'AGENT_REPORT_SUBJECT_NOT_FOUND',
+  /** Il candidato della posta non è più in attesa: non si smista. */
+  'AGENT_REPORT_SUBJECT_NOT_PENDING',
 ] as const;
 export type AgentReportRequestErrorCode = (typeof AGENT_REPORT_REQUEST_ERRORS)[number];
 
@@ -496,9 +511,12 @@ export type SystemReportSeverity = (typeof SYSTEM_REPORT_SEVERITIES)[number];
 export type SystemReportArea = (typeof SYSTEM_REPORT_AREAS)[number];
 
 /** Risposta di un rapporto: quella del rapporto tecnico, del briefing o della qualificazione, secondo il compito. */
-export type AgentReportOutput = SystemReportOutput | BriefingReportOutput | LeadQualificationReportOutput;
+export type AgentReportOutput = SystemReportOutput | BriefingReportOutput | LeadQualificationReportOutput | MailTriageReportOutput;
 /** Gruppi di dati inviati, di qualunque compito. */
-export type AgentReportDataGroup = SystemReportDataGroup | BriefingDataGroup | LeadQualificationDataGroup;
+export type AgentReportDataGroup = SystemReportDataGroup | BriefingDataGroup | LeadQualificationDataGroup | MailTriageDataGroup;
+
+/** Controlli deterministici salvati con il rapporto: della qualificazione di un lead o dello smistamento della posta. */
+export type AgentReportChecks = LeadQualificationChecks | MailTriageChecks;
 
 /**
  * Chiave del compito nella richiesta: qualunque chiave ben formata. Un compito che non produce rapporti non è un errore
@@ -511,22 +529,34 @@ const reportTaskKeySchema = z
 
 /** Lead soggetto del rapporto: solo per `cmo.lead_qualification` (obbligatorio lì, vietato altrove: 422). */
 const reportLeadIdSchema = idSchema.optional();
+/** Candidato della posta soggetto del rapporto: solo per `cmo.mail_triage` (obbligatorio lì, vietato altrove: 422). */
+const reportMailCandidateIdSchema = idSchema.optional();
 
-export const agentReportCreateSchema = z.strictObject({ taskKey: reportTaskKeySchema, leadId: reportLeadIdSchema });
+export const agentReportCreateSchema = z.strictObject({
+  taskKey: reportTaskKeySchema,
+  leadId: reportLeadIdSchema,
+  mailCandidateId: reportMailCandidateIdSchema,
+});
 export type AgentReportCreateRequest = z.output<typeof agentReportCreateSchema>;
 
 export const agentReportListQuerySchema = z.strictObject({
   limit: listQueryShape.limit,
   offset: listQueryShape.offset,
-  taskKey: z.enum(AGENT_REPORT_TASK_KEYS, 'Compito non valido: cto.system_report, ceo.briefing o cmo.lead_qualification').optional(),
+  taskKey: z.enum(AGENT_REPORT_TASK_KEYS, 'Compito non valido: cto.system_report, ceo.briefing, cmo.lead_qualification o cmo.mail_triage').optional(),
   status: z.enum(AGENT_REPORT_STATUSES, 'Stato non valido: queued, running, completed, failed o denied').optional(),
   origin: z.enum(AGENT_REPORT_ORIGINS, 'Origine non valida: manual o scheduled').optional(),
   /** Solo i rapporti di questo lead (qualificazioni). */
   leadId: reportLeadIdSchema,
+  /** Solo i rapporti di questo candidato della posta (smistamenti). */
+  mailCandidateId: reportMailCandidateIdSchema,
 });
 export type AgentReportListQuery = z.output<typeof agentReportListQuerySchema>;
 
-export const agentReportPreflightQuerySchema = z.strictObject({ taskKey: reportTaskKeySchema, leadId: reportLeadIdSchema });
+export const agentReportPreflightQuerySchema = z.strictObject({
+  taskKey: reportTaskKeySchema,
+  leadId: reportLeadIdSchema,
+  mailCandidateId: reportMailCandidateIdSchema,
+});
 export type AgentReportPreflightQuery = z.output<typeof agentReportPreflightQuerySchema>;
 
 /** Voce del catalogo usata (o che verrebbe usata) per un rapporto. */
@@ -552,9 +582,11 @@ export interface AgentReportListItem {
   scheduledFor: string | null;
   /** Lead soggetto del rapporto (solo `cmo.lead_qualification`). */
   leadId: string | null;
+  /** Candidato della posta soggetto del rapporto (solo `cmo.mail_triage`). */
+  mailCandidateId: string | null;
   /** Codice d'esito di `failed` e `denied`; null altrimenti. */
   outcomeCode: string | null;
-  /** Stato scritto nel rapporto (solo `completed`): ok, attention, critical; null per la qualificazione di un lead. */
+  /** Stato scritto nel rapporto (solo `completed`): ok, attention, critical; null per qualificazione e smistamento. */
   reportStatus: SystemReportLevel | null;
   /** Osservazioni nel rapporto (punti da guardare nel briefing), per gravità (solo `completed`). */
   findings: { critical: number; warning: number; info: number } | null;
@@ -585,10 +617,11 @@ export interface AgentReportResponse extends AgentReportListItem {
   /** Rapporto validato con lo schema del suo compito (solo `completed`). */
   output: AgentReportOutput | null;
   /**
-   * Controlli deterministici della risposta, salvati con il rapporto (solo qualificazione di un lead completata). Con un
-   * errore grave la bozza resta da leggere ma non si usa per scrivere.
+   * Controlli deterministici della risposta, salvati con il rapporto (solo qualificazione di un lead o smistamento di un
+   * candidato, completati), ricontrollati con lo schema del compito. Con un errore grave la bozza della qualificazione non
+   * si usa per scrivere e il motivo di scarto dello smistamento non precompila lo scarto.
    */
-  checks: LeadQualificationChecks | null;
+  checks: AgentReportChecks | null;
 }
 
 /**
@@ -598,6 +631,8 @@ export interface AgentReportResponse extends AgentReportListItem {
  * - `ROUTE_NOT_CONFIGURED`: nessuna voce ammessa ha la strada (o l'endpoint) configurata nel worker;
  * - `ROUTE_REAUTHORIZATION_REQUIRED`: la strada della voce ammessa va riautorizzata (ChatGPT con l'abbonamento);
  * - `REPORT_PENDING`: un rapporto dello stesso compito è già in coda o in corso;
+ * - `SUBJECT_NOT_PENDING`: il candidato della posta da smistare non è più in attesa;
+ * - `NOTHING_TO_TRIAGE`: nel lotto dello smistamento, nessun candidato in attesa senza smistamento;
  * - i rifiuti del tetto di spesa (`MODEL_BUDGET_DENY_CODE_VALUES`), solo quando nessuna voce pronta entra nel tetto
  *   (con la regola pura `decideBudget` sulla stima massima del compito e l'impegnato di adesso).
  */
@@ -608,6 +643,10 @@ export const AGENT_REPORT_BLOCKERS = [
   'ROUTE_REAUTHORIZATION_REQUIRED',
   'REPORT_PENDING',
   ...MODEL_BUDGET_DENY_CODE_VALUES,
+  /** Il candidato della posta non è più in attesa: non si smista. */
+  'SUBJECT_NOT_PENDING',
+  /** Lotto dello smistamento: nessun candidato in attesa da smistare. */
+  'NOTHING_TO_TRIAGE',
 ] as const;
 export type AgentReportBlocker = (typeof AGENT_REPORT_BLOCKERS)[number];
 
@@ -663,7 +702,7 @@ export interface AgentReportPreflightResponse {
   pending: { id: string; status: 'queued' | 'running'; requestedAt: string } | null;
   /** Gruppi di dati che verranno inviati (le chiavi dello schema del compito). */
   dataGroups: AgentReportDataGroup[];
-  /** Soggetto del rapporto (il lead), se il compito ne ha uno. */
+  /** Soggetto del rapporto (il lead, il candidato della posta), se il compito ne ha uno. */
   subject: { kind: AgentReportSubjectKind; id: string } | null;
   /**
    * Solo per i compiti con un soggetto: i dati che partirebbero adesso, letti con la stessa funzione del worker e

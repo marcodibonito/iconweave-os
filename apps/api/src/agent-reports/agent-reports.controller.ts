@@ -17,6 +17,10 @@ import {
   type AgentReportScheduleUpdate,
   agentReportScheduleUpdateSchema,
   type ListResponse,
+  type MailTriageBatchPreflightResponse,
+  type MailTriageBatchRequest,
+  type MailTriageBatchResponse,
+  mailTriageBatchSchema,
 } from '@iconweave/contracts';
 import type { OwnerContext } from '../auth/auth.service.js';
 import { CurrentOwner, OwnerSessionGuard } from '../auth/owner-session.guard.js';
@@ -24,7 +28,8 @@ import { AgentReportSchedulesService } from './agent-report-schedules.service.js
 import { AgentReportsService } from './agent-reports.service.js';
 
 /**
- * Rapporti degli agenti (briefing del mattino del CEO, rapporto tecnico del CTO, qualificazione di un lead del CMO), riservati
+ * Rapporti degli agenti (briefing del mattino del CEO, rapporto tecnico del CTO, qualificazione di un lead e smistamento
+ * della posta del CMO), riservati
  * al proprietario; l'azienda viene dalla sessione.
  * La richiesta accoda soltanto: il modello lo chiama il worker. Nessun `DELETE`: un rapporto non si cancella.
  */
@@ -60,7 +65,26 @@ export class AgentReportsController {
     @CurrentOwner() owner: OwnerContext,
     @Query({ schema: agentReportPreflightQuerySchema }) query: AgentReportPreflightQuery,
   ): Promise<AgentReportPreflightResponse> {
-    return this.reports.preflight(owner, query.taskKey, query.leadId);
+    return this.reports.preflight(owner, query.taskKey, { leadId: query.leadId, mailCandidateId: query.mailCandidateId });
+  }
+
+  /**
+   * Lotto dello smistamento della posta: un rapporto per ogni candidato in attesa senza smistamento completato né in
+   * corso, dal più recente, al più `MAIL_TRIAGE_BATCH_MAX`, nella stessa transazione con i lavori. Accoda soltanto.
+   */
+  @Post('mail-triage/batch')
+  @HttpCode(202)
+  requestMailTriageBatch(
+    @CurrentOwner() owner: OwnerContext,
+    @Body({ schema: mailTriageBatchSchema }) _body: MailTriageBatchRequest,
+  ): Promise<MailTriageBatchResponse> {
+    return this.reports.requestMailTriageBatch(owner);
+  }
+
+  /** Prima del lotto: modello, regione, quanti partirebbero e quanti no, costo massimo per candidato e in tutto, ostacoli. */
+  @Get('mail-triage/batch/preflight')
+  mailTriageBatchPreflight(@CurrentOwner() owner: OwnerContext): Promise<MailTriageBatchPreflightResponse> {
+    return this.reports.mailTriageBatchPreflight(owner);
   }
 
   /** Pianificazione per compito: stato, ora, giorni, prossima esecuzione, stima del mese, ultimo turno. */

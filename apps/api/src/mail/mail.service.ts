@@ -17,6 +17,7 @@ import {
   type MailCandidateListQuery,
   type MailCandidateResponse,
   type MailCandidateStatus,
+  type MailCandidateTriage,
   type MailConnectionResponse,
   type MailEnqueue,
   type MailEnqueueResponse,
@@ -28,8 +29,25 @@ import {
   type MailTrigger,
   type MailWarning,
   mailListPayload,
+  mailTriageOutputSchema,
+  parseMailTriageChecks,
 } from '@iconweave/contracts';
-import { activeMailRuns, and, count, desc, enqueueMailRun, eq, inArray, isNull, type MailRunRow, or, schema } from '@iconweave/database';
+import {
+  activeMailRuns,
+  type AgentReportRow,
+  and,
+  count,
+  desc,
+  enqueueMailRun,
+  eq,
+  inArray,
+  isNull,
+  latestMailTriages,
+  mailTriageFilterCondition,
+  type MailRunRow,
+  or,
+  schema,
+} from '@iconweave/database';
 import { evaluate } from '@iconweave/governor';
 import { loadContext } from '@iconweave/integrations';
 import type { OwnerContext } from '../auth/auth.service.js';
@@ -76,7 +94,26 @@ export function toMailRunResponse(row: MailRunRow): MailRunResponse {
   };
 }
 
-export function toMailCandidateResponse(row: CandidateRow): MailCandidateResponse {
+/** Ultimo smistamento del candidato: esito, e per uno completato etichetta, motivo, azione e controlli ricontrollati. */
+export function toMailCandidateTriage(report: AgentReportRow): MailCandidateTriage {
+  const parsed = report.status === 'completed' ? mailTriageOutputSchema.safeParse(report.output) : null;
+  const output = parsed?.success ? parsed.data : null;
+  return {
+    reportId: report.id,
+    status: report.status as MailCandidateTriage['status'],
+    outcomeCode: report.outcomeCode,
+    label: output?.label ?? null,
+    confidence: output?.confidence ?? null,
+    reason: output?.reason ?? null,
+    suggestedAction: output?.suggestedAction ?? null,
+    discardReason: output?.discardReason ?? null,
+    checks: report.status === 'completed' ? parseMailTriageChecks(report.outputChecks) : null,
+    requestedAt: iso(report.requestedAt),
+    finishedAt: isoOrNull(report.finishedAt),
+  };
+}
+
+export function toMailCandidateResponse(row: CandidateRow, triage: AgentReportRow | undefined = undefined): MailCandidateResponse {
   return {
     id: row.id,
     runId: row.runId,
@@ -93,6 +130,7 @@ export function toMailCandidateResponse(row: CandidateRow): MailCandidateRespons
     decidedAt: isoOrNull(row.decidedAt),
     leadId: row.leadId,
     createdAt: iso(row.createdAt),
+    triage: triage ? toMailCandidateTriage(triage) : null,
   };
 }
 
@@ -258,6 +296,7 @@ export class MailService {
     const where = and(
       eq(mailLeadCandidates.organizationId, owner.organizationId),
       query.status ? eq(mailLeadCandidates.status, query.status) : undefined,
+      query.triage ? mailTriageFilterCondition(query.triage) : undefined,
     );
     const [total] = await this.db.select({ n: count() }).from(mailLeadCandidates).where(where);
     const rows = await this.db
@@ -267,7 +306,19 @@ export class MailService {
       .orderBy(desc(mailLeadCandidates.receivedAt), desc(mailLeadCandidates.id))
       .limit(query.limit)
       .offset(query.offset);
-    return { items: rows.map(toMailCandidateResponse), total: total?.n ?? 0, limit: query.limit, offset: query.offset };
+    const triages = await latestMailTriages(this.db, owner.organizationId, rows.map((row) => row.id));
+    return {
+      items: rows.map((row) => toMailCandidateResponse(row, triages.get(row.id))),
+      total: total?.n ?? 0,
+      limit: query.limit,
+      offset: query.offset,
+    };
+  }
+
+  /** Il candidato con il suo ultimo smistamento. */
+  private async withTriage(row: CandidateRow): Promise<MailCandidateResponse> {
+    const triages = await latestMailTriages(this.db, row.organizationId, [row.id]);
+    return toMailCandidateResponse(row, triages.get(row.id));
   }
 
   private async findCandidate(executor: Executor, owner: OwnerContext, id: string, lock = false): Promise<CandidateRow> {
@@ -282,7 +333,7 @@ export class MailService {
   }
 
   async getCandidate(owner: OwnerContext, id: string): Promise<MailCandidateResponse> {
-    return toMailCandidateResponse(await this.findCandidate(this.db, owner, id));
+    return this.withTriage(await this.findCandidate(this.db, owner, id));
   }
 
   private assertPending(row: CandidateRow): void {
@@ -296,7 +347,7 @@ export class MailService {
    * candidato passa ad `accepted`. Un lead con lo stesso messaggio esiste già ⇒ 409 (`leads_source_uq`).
    */
   async accept(owner: OwnerContext, id: string, input: MailCandidateAccept): Promise<MailCandidateAcceptResponse> {
-    return this.db.transaction(async (tx) => {
+    const result = await this.db.transaction(async (tx) => {
       const candidate = await this.findCandidate(tx, owner, id, true);
       this.assertPending(candidate);
       const now = this.clock.now().toISOString();
@@ -326,12 +377,13 @@ export class MailService {
         .where(and(eq(mailLeadCandidates.organizationId, owner.organizationId), eq(mailLeadCandidates.id, candidate.id)))
         .returning();
       if (!updated) throw new Error('Aggiornamento del candidato senza risultato');
-      return { candidate: toMailCandidateResponse(updated), lead: toLeadResponse(lead) };
+      return { candidate: updated, lead: toLeadResponse(lead) };
     });
+    return { candidate: await this.withTriage(result.candidate), lead: result.lead };
   }
 
   async discard(owner: OwnerContext, id: string, input: MailCandidateDiscard): Promise<MailCandidateResponse> {
-    return this.db.transaction(async (tx) => {
+    const updated = await this.db.transaction(async (tx) => {
       const candidate = await this.findCandidate(tx, owner, id, true);
       this.assertPending(candidate);
       const now = this.clock.now().toISOString();
@@ -341,7 +393,8 @@ export class MailService {
         .where(and(eq(mailLeadCandidates.organizationId, owner.organizationId), eq(mailLeadCandidates.id, candidate.id)))
         .returning();
       if (!updated) throw new Error('Aggiornamento del candidato senza risultato');
-      return toMailCandidateResponse(updated);
+      return updated;
     });
+    return this.withTriage(updated);
   }
 }

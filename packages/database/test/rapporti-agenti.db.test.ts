@@ -157,13 +157,15 @@ describe('schema', () => {
     expect(keys.map((k) => [k.conname, k.def])).toEqual([
       ['agent_reports_agent_id_fkey', 'FOREIGN KEY (organization_id, agent_id) REFERENCES agents(organization_id, id)'],
       ['agent_reports_lead_id_fkey', 'FOREIGN KEY (organization_id, lead_id) REFERENCES leads(organization_id, id)'],
+      ['agent_reports_mail_candidate_id_fkey', 'FOREIGN KEY (organization_id, mail_candidate_id) REFERENCES mail_lead_candidates(organization_id, id)'],
       ['agent_reports_model_entry_id_fkey', 'FOREIGN KEY (organization_id, model_entry_id) REFERENCES model_catalog_entries(organization_id, id)'],
       ['agent_reports_organization_id_fkey', 'FOREIGN KEY (organization_id) REFERENCES organizations(id)'],
       ['agent_reports_requested_by_fkey', 'FOREIGN KEY (organization_id, requested_by) REFERENCES users(organization_id, id)'],
     ]);
-    // dalla 0027 l'indice vale per i compiti senza soggetto; quelli con un lead hanno il loro (qualificazione dei lead)
+    // dalla 0027 l'indice vale per i compiti senza soggetto; quelli con un lead (0027) o un candidato della posta (0028)
+    // hanno il loro
     expect(index?.indexdef).toMatch(
-      /UNIQUE INDEX .* \(organization_id, task_key\) WHERE \(\(status = ANY \(ARRAY\['queued'::text, 'running'::text\]\)\) AND \(lead_id IS NULL\)\)/,
+      /UNIQUE INDEX .* \(organization_id, task_key\) WHERE \(\(status = ANY \(ARRAY\['queued'::text, 'running'::text\]\)\) AND \(lead_id IS NULL\) AND \(mail_candidate_id IS NULL\)\)/,
     );
   });
 });

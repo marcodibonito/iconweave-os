@@ -62,5 +62,6 @@ Il prompt ottimizzato si scrive **prima** di eseguire l'operazione, non dopo. La
 | 32 | Il briefing arriva da solo | [it](it/puntata-32-il-briefing-arriva-da-solo.md) | [en](en/episode-32-the-briefing-arrives-on-its-own.md) | Scritta |
 | 33 | Il confronto tra modelli | [it](it/puntata-33-il-confronto-tra-modelli.md) | [en](en/episode-33-the-model-comparison.md) | Scritta |
 | 34 | L'agente commerciale | [it](it/puntata-34-l-agente-commerciale.md) | [en](en/episode-34-the-sales-agent.md) | Scritta |
+| 35 | Lo smistamento della posta | [it](it/puntata-35-lo-smistamento-della-posta.md) | [en](en/episode-35-mail-triage.md) | Scritta |
 
 L'elenco delle puntate successive segue l'ordine dei passi di sviluppo e si aggiorna man mano.

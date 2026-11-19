@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { type ErrorResponse, idSchema, listQueryShape } from './common.js';
-import { BENCHMARK_CASE_KEYS, type BenchmarkCaseKey, BENCHMARK_SCORE_MAX, BENCHMARK_SCORE_MIN, type MailTriageLabel } from './model-comparison-cases.js';
+import { BENCHMARK_CASE_KEYS, type BenchmarkCaseKey, BENCHMARK_SCORE_MAX, BENCHMARK_SCORE_MIN } from './model-comparison-cases.js';
+import type { MailTriageLabel } from './mail-triage-sets.js';
 import type { BenchmarkCheckKind, BenchmarkItemChecks } from './model-comparison-checks.js';
 import type { ComparisonLabelSummary } from './model-comparison-summary.js';
 import type { ModelDataRegion, ModelEndpointValue, ModelEntryConnection, ModelPriceCurrencyValue, ModelRouteValue } from './models.js';

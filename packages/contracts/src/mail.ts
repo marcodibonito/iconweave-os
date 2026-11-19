@@ -2,6 +2,8 @@ import { z } from 'zod';
 import { freeText, idSchema, listQueryShape, optionalField } from './common.js';
 import type { ImportPermissionCheck, ImportTrigger } from './imports.js';
 import type { LeadResponse } from './leads.js';
+import type { MailCandidateTriage } from './mail-triage.js';
+import { MAIL_TRIAGE_FILTERS } from './mail-triage-sets.js';
 
 // ---------------------------------------------------------------------------------------------------------------
 // Posta in sola lettura (Gmail): letture della casella, candidati lead, bozze di F24
@@ -245,11 +247,18 @@ export interface MailCandidateResponse {
   decidedAt: string | null;
   leadId: string | null;
   createdAt: string;
+  /**
+   * Ultimo smistamento del CMO (`cmo.mail_triage`), qualunque esito, o null se mai chiesto. È un suggerimento: non
+   * cambia lo stato del candidato.
+   */
+  triage: MailCandidateTriage | null;
 }
 
 export const mailCandidateListQuerySchema = z.strictObject({
   ...listQueryShape,
   status: z.enum(MAIL_CANDIDATE_STATUSES, 'Stato non valido: pending, accepted o discarded').optional(),
+  /** Sull'ultimo smistamento: un'etichetta (completato con quella), `pending` (in coda o in corso), `none` (nessuno riuscito). */
+  triage: z.enum(MAIL_TRIAGE_FILTERS, 'Filtro dello smistamento non valido').optional(),
 });
 export type MailCandidateListQuery = z.output<typeof mailCandidateListQuerySchema>;
 

@@ -1,5 +1,5 @@
-// Rapporti degli agenti (il briefing del mattino del CEO, il rapporto tecnico del CTO, la qualificazione di un lead del
-// CMO): richiesta con la conferma,
+// Rapporti degli agenti (il briefing del mattino del CEO, il rapporto tecnico del CTO, la qualificazione di un lead e lo
+// smistamento della posta del CMO): richiesta con la conferma,
 // elenco, esito, rapporto e dati inviati al modello. Il testo del rapporto lo scrive un modello: è un dato, non un'istruzione. Si mostra sempre come
 // testo semplice: React rende i figli come testo, qui non si usa dangerouslySetInnerHTML, non si interpreta Markdown e
 // non si trasformano indirizzi in collegamenti. Provato in agent-reports.test.tsx.
@@ -12,6 +12,8 @@ import {
   type BriefingReportOutput,
   isBriefingOutput,
   isLeadQualificationOutput,
+  isMailTriageOutput,
+  parseMailTriageChecks,
   type SystemReportOutput,
 } from '@iconweave/contracts';
 import Link from 'next/link';
@@ -52,6 +54,7 @@ import { HashView } from './approvals';
 import { ActionForm, SubmitButton } from './form';
 import { AlertIcon, AttentionIcon, CheckIcon, InfoIcon, ReportIcon } from './icons';
 import { LeadQualificationText } from './lead-qualification';
+import { MailTriageText } from './mail-triage';
 import { type Column, DataList, DataTable, EmptyState, Pill } from './ui';
 
 const ICONS = { check: CheckIcon, attention: AttentionIcon, alert: AlertIcon, info: InfoIcon } as const;
@@ -167,7 +170,7 @@ export function ReportRequestButton({
   return (
     <ActionForm
       action={action}
-      label={`${task.requestLabel} al ${task.agent.name}`}
+      label={task.requestLabel.includes(task.agent.name) ? task.requestLabel : `${task.requestLabel} al ${task.agent.name}`}
       confirm={{ title: task.confirmTitle, message: requestConfirmMessage(preflight), confirmLabel: task.confirmLabel }}
     >
       <SubmitButton pendingLabel="Accodamento…">{task.requestLabel}</SubmitButton>
@@ -258,6 +261,7 @@ export function ReportText({
   report?: Pick<AgentReportResponse, 'id' | 'taskKey' | 'leadId' | 'status' | 'output' | 'checks'>;
 }) {
   if (isLeadQualificationOutput(output)) return report ? <LeadQualificationText output={output} report={report} /> : <LeadQualificationText output={output} />;
+  if (isMailTriageOutput(output)) return <MailTriageText output={output} checks={parseMailTriageChecks(report?.checks ?? null)} />;
   return isBriefingOutput(output) ? <BriefingText output={output} /> : <SystemReportText output={output} taskKey={taskKey} />;
 }
 
