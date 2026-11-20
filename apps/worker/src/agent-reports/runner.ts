@@ -41,12 +41,15 @@ const SUBJECT_MISSING_ERRORS = new Set([
   'MailTriageSubjectMissing',
   'OfferDraftSubjectMissing',
   'OfferEstimateSubjectMissing',
+  'OfferReviewSubjectMissing',
 ]);
 /** Soggetto presente ma non più adatto al compito: il rapporto si nega con il codice, senza chiamare il modello. */
 const SUBJECT_DENIED_ERRORS: Readonly<Record<string, string>> = {
   MailTriageSubjectNotPending: 'SUBJECT_NOT_PENDING',
   OfferDraftSubjectClosed: 'SUBJECT_CLOSED',
   OfferEstimateSubjectClosed: 'SUBJECT_CLOSED',
+  OfferReviewSubjectClosed: 'SUBJECT_CLOSED',
+  OfferReviewMarginNotAvailable: 'MARGIN_NOT_AVAILABLE',
   OfferDraftCatalogEmpty: 'CATALOG_EMPTY',
   OfferDraftCatalogTooLarge: 'CATALOG_TOO_LARGE',
 };
@@ -113,8 +116,8 @@ export class AgentReportRunner {
       if (error instanceof Error && error.name === 'ZodError') return this.failQueued(report, 'INPUT_INVALID');
       // Soggetto (il lead, il candidato) assente o non più leggibile in questa azienda: nulla parte.
       if (error instanceof Error && SUBJECT_MISSING_ERRORS.has(error.name)) return this.failQueued(report, 'SUBJECT_MISSING');
-      // Candidato della posta già deciso dal proprietario, trattativa chiusa, listino vuoto o troppo lungo: si nega, senza
-      // chiamare il modello.
+      // Candidato della posta già deciso dal proprietario, trattativa chiusa, listino vuoto o troppo lungo, margine
+      // dell'ultima versione non più calcolato (parere del CFO): si nega, senza chiamare il modello.
       const deniedCode = error instanceof Error ? SUBJECT_DENIED_ERRORS[error.name] : undefined;
       if (deniedCode !== undefined) return this.failQueued(report, deniedCode, 'denied');
       throw error;

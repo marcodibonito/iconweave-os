@@ -232,6 +232,13 @@
       "when": 1795130000000,
       "tag": "0032_tipo_voce",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1795178838462,
+      "tag": "0033_parere_cfo",
+      "breakpoints": true
     }
   ]
 }

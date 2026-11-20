@@ -18,6 +18,7 @@ import type {
   OfferDraftReportOutput,
   OfferEstimateFacts,
   OfferEstimateReportOutput,
+  OfferReviewReportOutput,
   OpportunityMarginResponse,
   ProposalResponse,
   ServiceCatalogItemResponse,
@@ -30,6 +31,7 @@ import {
   checkMailTriage,
   checkOfferDraft,
   checkOfferEstimate,
+  checkOfferReview,
   SYSTEM_REPORT_DATA_GROUPS,
 } from '@iconweave/contracts';
 import { type JsonObject, payloadHash } from '@iconweave/core';
@@ -45,6 +47,7 @@ import {
   readMailTriageFacts,
   readOfferDraftFacts,
   readOfferEstimateFacts,
+  readOfferReviewFacts,
   readSystemReportFacts,
   recordDeniedModelCall,
   recordStartedModelCall,
@@ -1384,5 +1387,173 @@ describe('stima del CTO e margine della trattativa', () => {
     const detail = await api<{ proposals: ProposalResponse[] }>(`/opportunities/${opportunityA}`);
     const legacyRow = detail.body.proposals.find((proposal) => proposal.id === unknown.id)?.items[0];
     expect(legacyRow).toMatchObject({ kind: 'work', kindSource: 'catalog' });
+  });
+});
+
+describe('parere del CFO sull’offerta', () => {
+  const REVIEW_TASK = 'cfo.offer_review';
+  const preflightReview = (opportunityId: string) =>
+    api<Reply<AgentReportPreflightResponse>>(`/agent-reports/preflight?taskKey=${REVIEW_TASK}&opportunityId=${opportunityId}`);
+  let vat = 9_876_543_210;
+  const newOpportunity = async (organizationId: string, fields: Partial<typeof schema.opportunities.$inferInsert> = {}) => {
+    vat += 1;
+    const [client] = await h.db
+      .insert(schema.clients)
+      .values({ organizationId, kind: 'company', name: 'Libeccio Servizi Srl', email: 'conti@libeccio-servizi.it', vatNumber: String(vat).padStart(11, '0') })
+      .returning({ id: schema.clients.id });
+    const [row] = await h.db
+      .insert(schema.opportunities)
+      .values({ organizationId, clientId: client?.id as string, title: 'App prenotazioni', stage: 'open', ...fields })
+      .returning({ id: schema.opportunities.id });
+    return row?.id as string;
+  };
+  const estimate: OfferEstimateReportOutput = {
+    solution: 'App web per le prenotazioni.',
+    phases: [{ name: 'Sviluppo', daysMin: 10, daysMax: 15, notes: null }],
+    dependencies: [],
+    risks: [],
+    assumptions: [],
+    confidence: 'media',
+  };
+  const review: OfferReviewReportOutput = {
+    summary: 'Offerta coerente con la stima.',
+    assessment: 'rilievi',
+    findings: [{ topic: 'stima', severity: 'attenzione', text: 'Intervallo delle giornate da confermare.' }],
+    questions: [],
+    suggestions: [],
+  };
+
+  /** Stima del CTO completata come la scriverebbe il worker. */
+  async function completeEstimate(opportunityId: string) {
+    const queued = await ask({ taskKey: 'cto.offer_estimate', opportunityId });
+    expect(queued.status).toBe(202);
+    const facts = (await readOfferEstimateFacts(h.db, { organizationId: h.organizationA, opportunityId, now: new Date(NOW) })) as unknown as JsonObject;
+    expect(await claimAgentReport(h.db, { organizationId: h.organizationA, reportId: queued.body.id, input: facts, now: new Date(NOW) })).not.toBeNull();
+    const callId = await recordDeniedModelCall(h.db, {
+      organizationId: h.organizationA,
+      agentKey: 'cto',
+      taskKey: 'cto.offer_estimate',
+      denyCode: 'MODEL_NOT_ASSIGNED',
+      agentId: await ctoId(),
+      now: new Date(NOW),
+    });
+    await finishAgentReport(h.db, {
+      organizationId: h.organizationA,
+      reportId: queued.body.id,
+      now: new Date(Date.parse(NOW) + 10_000),
+      outcome: {
+        status: 'completed',
+        output: estimate,
+        modelCallIds: [callId],
+        modelEntryId: entryA,
+        region: 'eu',
+        forced: false,
+        estimatedCost: '0.0200',
+        currency: 'USD',
+        outputChecks: checkOfferEstimate(estimate, facts as unknown as OfferEstimateFacts) as unknown as JsonObject,
+      },
+    });
+  }
+
+  it('trattativa obbligatoria; altra azienda ⇒ 404 o 422; chiusa ⇒ SUBJECT_CLOSED; senza margine ⇒ MARGIN_NOT_AVAILABLE con i motivi', async () => {
+    expect((await api<ErrorResponse>(`/agent-reports/preflight?taskKey=${REVIEW_TASK}`)).body).toMatchObject({ code: 'AGENT_REPORT_SUBJECT_REQUIRED', field: 'opportunityId' });
+    expect((await ask({ taskKey: REVIEW_TASK })).body).toMatchObject({ code: 'AGENT_REPORT_SUBJECT_REQUIRED', field: 'opportunityId' });
+    const other = await newOpportunity(h.organizationB);
+    expect((await preflightReview(other)).status).toBe(404);
+    expect((await ask({ taskKey: REVIEW_TASK, opportunityId: other })).body).toMatchObject({ code: 'AGENT_REPORT_SUBJECT_NOT_FOUND', field: 'opportunityId' });
+    const closed = await newOpportunity(h.organizationA, { stage: 'lost', lostReason: 'Prezzo' });
+    expect((await preflightReview(closed)).body.blockers).toContain('SUBJECT_CLOSED');
+    expect(await ask({ taskKey: REVIEW_TASK, opportunityId: closed })).toMatchObject({ status: 422, body: { code: 'AGENT_REPORT_SUBJECT_CLOSED', field: 'opportunityId' } });
+
+    const empty = await newOpportunity(h.organizationA);
+    const blocked = await preflightReview(empty);
+    expect(blocked.status).toBe(200);
+    expect(blocked.body).toMatchObject({ agentKey: 'cfo', dataClass: 'confidential', canStart: false, facts: null, margin: { available: false, version: null } });
+    expect(blocked.body.blockers).toContain('MARGIN_NOT_AVAILABLE');
+    expect(blocked.body.margin?.reasons).toContain('ESTIMATE_MISSING');
+    expect(await ask({ taskKey: REVIEW_TASK, opportunityId: empty })).toMatchObject({
+      status: 422,
+      body: { code: 'AGENT_REPORT_SUBJECT_MARGIN_NOT_AVAILABLE', field: 'opportunityId' },
+    });
+    expect((await api<ListResponse<AgentReportListItem>>(`/agent-reports?taskKey=${REVIEW_TASK}&opportunityId=${empty}`)).body.total).toBe(0);
+  });
+
+  it('con margine: dati campo per campo senza nome, email né partita IVA; 202, una in corso; completato con i controlli', async () => {
+    const current = await api<InternalCostResponse>('/finance/internal-cost');
+    const cost = await api<Reply<InternalCostResponse>>('/finance/internal-cost', {
+      method: 'PUT',
+      body: { expectedVersion: current.body.version, dailyCost: '400', marginThresholdPercent: '40', reason: 'Costo per il parere del CFO' },
+    });
+    expect(cost.status).toBe(200);
+    const opportunityId = await newOpportunity(h.organizationA);
+    await h.db.transaction(async (tx) => {
+      const [proposal] = await tx
+        .insert(schema.proposals)
+        .values({ organizationId: h.organizationA, opportunityId, version: 1, amount: '9000.00', subject: 'Offerta', body: 'Testo' })
+        .returning({ id: schema.proposals.id });
+      await tx.insert(schema.proposalItems).values({
+        organizationId: h.organizationA,
+        proposalId: proposal?.id as string,
+        position: 1,
+        code: 'APP',
+        description: 'Sviluppo dell’app',
+        quantity: '1',
+        unit: 'forfait',
+        unitAmount: '9000.00',
+        lineAmount: '9000.00',
+        kind: 'work',
+      });
+    });
+    await completeEstimate(opportunityId);
+
+    const ready = await preflightReview(opportunityId);
+    expect(ready.body).toMatchObject({ agentKey: 'cfo', subject: { kind: 'opportunity', id: opportunityId }, margin: { available: true, version: 1, reasons: [] } });
+    expect(ready.body.blockers).not.toContain('MARGIN_NOT_AVAILABLE');
+    // Costo 4.000–6.000 €, margine 3.000–5.000 €: sotto la soglia del 40%.
+    expect(ready.body.facts).toMatchObject({
+      offer: { version: 1, total: '9000.00' },
+      margin: { workTotal: '9000.00', costMin: '4000.00', costMax: '6000.00', marginMin: '3000.00', marginMax: '5000.00', belowThreshold: true },
+      client: { overdueInstallments: 0, overdueAmount: '0.00' },
+    });
+    const sent = JSON.stringify(ready.body.facts);
+    for (const secret of ['Libeccio', 'conti@', String(vat).padStart(11, '0')]) expect(sent).not.toContain(secret);
+
+    const reply = await ask({ taskKey: REVIEW_TASK, opportunityId });
+    expect(reply.status).toBe(202);
+    expect(reply.body).toMatchObject({ taskKey: REVIEW_TASK, agentKey: 'cfo', status: 'queued', opportunityId, checks: null });
+    expect(await ask({ taskKey: REVIEW_TASK, opportunityId })).toMatchObject({ status: 409, body: { code: 'AGENT_REPORT_PENDING', reportId: reply.body.id } });
+
+    const facts = (await readOfferReviewFacts(h.db, { organizationId: h.organizationA, opportunityId, now: new Date(NOW) })) as unknown as JsonObject;
+    expect(await claimAgentReport(h.db, { organizationId: h.organizationA, reportId: reply.body.id, input: facts, now: new Date(NOW) })).not.toBeNull();
+    const callId = await recordDeniedModelCall(h.db, {
+      organizationId: h.organizationA,
+      agentKey: 'cfo',
+      taskKey: REVIEW_TASK,
+      denyCode: 'MODEL_NOT_ASSIGNED',
+      agentId: await agentId('cfo'),
+      now: new Date(NOW),
+    });
+    await finishAgentReport(h.db, {
+      organizationId: h.organizationA,
+      reportId: reply.body.id,
+      now: new Date(Date.parse(NOW) + 30_000),
+      outcome: {
+        status: 'completed',
+        output: review,
+        modelCallIds: [callId],
+        modelEntryId: entryA,
+        region: 'eu',
+        forced: false,
+        estimatedCost: '0.0200',
+        currency: 'USD',
+        outputChecks: checkOfferReview(review, facts) as unknown as JsonObject,
+      },
+    });
+    const detail = await api<AgentReportResponse>(`/agent-reports/${reply.body.id}`);
+    expect(detail.body).toMatchObject({ status: 'completed', opportunityId, output: review, checks: { passed: true, graveErrors: [], warnings: [] } });
+    const list = await api<ListResponse<AgentReportListItem>>(`/agent-reports?taskKey=${REVIEW_TASK}&opportunityId=${opportunityId}`);
+    expect(list.body.total).toBe(1);
+    // Il filtro per compito non confonde il parere con la stima della stessa trattativa.
+    expect((await api<ListResponse<AgentReportListItem>>(`/agent-reports?opportunityId=${opportunityId}`)).body.total).toBe(2);
   });
 });

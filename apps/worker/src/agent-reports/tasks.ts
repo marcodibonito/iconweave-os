@@ -7,6 +7,7 @@ import {
   checkMailTriage,
   checkOfferDraft,
   checkOfferEstimate,
+  checkOfferReview,
   type LeadQualificationFacts,
   type LeadQualificationReportOutput,
   type MailTriageFacts,
@@ -15,6 +16,8 @@ import {
   type OfferDraftReportOutput,
   type OfferEstimateFacts,
   type OfferEstimateReportOutput,
+  type OfferReviewFacts,
+  type OfferReviewReportOutput,
   type SystemReportFacts,
 } from '@iconweave/contracts';
 import {
@@ -24,6 +27,7 @@ import {
   readMailTriageFacts,
   readOfferDraftFacts,
   readOfferEstimateFacts,
+  readOfferReviewFacts,
   readSystemReportFacts,
 } from '@iconweave/database';
 import type { ModelRequest } from '@iconweave/integrations';
@@ -32,6 +36,7 @@ import { buildLeadQualificationRequest } from './lead-qualification.js';
 import { buildMailTriageRequest } from './mail-triage.js';
 import { buildOfferDraftRequest } from './offer-draft.js';
 import { buildOfferEstimateRequest } from './offer-estimate.js';
+import { buildOfferReviewRequest } from './offer-review.js';
 import { buildSystemReportRequest } from './system-report.js';
 
 // Registro dei compiti di rapporto nel worker: per ogni compito la lettura dei dati (una transazione di sola lettura
@@ -120,5 +125,16 @@ export const WORKER_REPORT_TASKS: Readonly<Record<AgentReportTaskKey, WorkerRepo
     checkFacts: (facts) => AGENT_REPORT_TASKS['cto.offer_estimate'].factsSchema.parse(facts),
     buildRequest: (facts) => buildOfferEstimateRequest(facts as OfferEstimateFacts),
     checkOutput: (output, facts) => ({ ...checkOfferEstimate(output as OfferEstimateReportOutput, facts) }),
+  },
+  'cfo.offer_review': {
+    readFacts: async (db, { organizationId, now, opportunityId }) => {
+      if (opportunityId === null) throw new ReportSubjectMissing();
+      // Trattativa sparita ⇒ `OfferReviewSubjectMissing`; chiusa ⇒ `OfferReviewSubjectClosed`; senza versioni o con il
+      // margine dell'ultima non calcolato ⇒ `OfferReviewMarginNotAvailable` (il runner nega, senza chiamare il modello).
+      return readOfferReviewFacts(db, { organizationId, now, opportunityId });
+    },
+    checkFacts: (facts) => AGENT_REPORT_TASKS['cfo.offer_review'].factsSchema.parse(facts),
+    buildRequest: (facts) => buildOfferReviewRequest(facts as OfferReviewFacts),
+    checkOutput: (output, facts) => ({ ...checkOfferReview(output as OfferReviewReportOutput, facts) }),
   },
 };

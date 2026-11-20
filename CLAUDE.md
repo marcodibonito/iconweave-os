@@ -1142,8 +1142,51 @@ nuovi col rimando al listino; avviso di «Prepara l'invio» coerente (sulle righ
 tipo, calcolato sul totale); tipo delle voci in parole nei dati inviati di stima e bozza; stima senza fasi detta in
 parole. Etichette in `lib/service-catalog-labels.ts`, `lib/margin-labels.ts`, `lib/offer-estimate-labels.ts`; demo in
 `/anteprima-stile` (offerta mista, soli prodotti, voce da indicare, versione senza righe).
-Prove: 2767 senza database (core 412, governor 88, contratti 264, database 57, integrations 275, API 99, worker 110, interfaccia
-1462), 1335 su PostgreSQL reale (database 482, integrations 146, API 520, worker 187). Tutto il resto indicato qui
+Parere del CFO sull'offerta (20/11/2026, Prompt 1 della puntata 39; nessun parere vero ancora chiesto, nessuna chiamata
+vera; interfaccia non ancora provata nel browser): compito `cfo.offer_review` (agente `cfo`, «Parere sull'offerta», dati
+`confidential`: solo modelli `local` o `eu` salvo forzatura, risposta strutturata; `cfo.commentary` invariato), chiesto
+solo a mano dalla scheda della trattativa, mai pianificabile; stessa strada dei rapporti (`agent_reports`,
+`requestAgentReport`, coda `agent-report`, preflight, lease, `ModelGateway`, tetto di spesa, nessun secondo tentativo). Il
+CFO legge i numeri già calcolati dal codice e dà un parere; non ricalcola, non propone prezzi, non approva (regole 1 e
+11). La migrazione 0033 (nessuna tabella nuova: 57) estende a questo compito `agent_reports.opportunity_id`
+(obbligatoria, mai pianificato, una sola in corso per azienda, compito e trattativa, indipendente dalla stima) e
+`output_checks` (obbligatorio a completamento). Il margine è ora in `packages/database/src/opportunity-margin.ts`
+(`readOpportunityMarginIn`, spostato dall'API): una sola funzione per `GET /opportunities/{id}/margin` e per i dati del
+parere, stessi numeri per costruzione. Dati: `readOfferReviewFacts` (`packages/database/src/offer-review-facts.ts`,
+`repeatable read, read only`), forma chiusa `offerReviewFactsSchema` (`packages/contracts/src/offer-review.ts`,
+`schemaVersion` 1): titolo (ripulito da `redactForModel`), stadio, valuta, chiusura prevista e valore stimato della
+trattativa; l'ultima versione con totale, validità e voci (codice, descrizione ripulita, tipo, quantità, unità, importi);
+il numero delle versioni precedenti; il margine dell'ultima versione (base, totale lavoro e prodotti, giornate, costo,
+margine e percentuali, soglia, sotto la soglia, costo giornaliero e sua versione); la stima del CTO usata (istante,
+soluzione, fasi, dipendenze, rischi, ipotesi, confidenza, avvisi); del cliente SOLO rate scadute e non pagate delle
+fatture emesse (il giorno della scadenza non è scaduto; quante, su quante fatture, somma in euro, ritardo massimo) e
+fatture emesse negli ultimi 12 mesi; mai nome, email, telefono, partita IVA, indirizzo, oggetto o testo dell'offerta.
+Trattativa chiusa ⇒ `SUBJECT_CLOSED`, sparita ⇒ `SUBJECT_MISSING`, nessuna versione o margine dell'ultima non calcolato
+⇒ `MARGIN_NOT_AVAILABLE` (ostacolo del preflight con `margin: {available, version, reasons}` dai `MARGIN_REASON_CODES`,
+422 `AGENT_REPORT_SUBJECT_MARGIN_NOT_AVAILABLE` con `field: 'opportunityId'` alla richiesta, rapporto negato senza
+chiamata nel worker). Istruzioni fisse `OFFER_REVIEW_INSTRUCTIONS` (`apps/worker/src/agent-reports/offer-review.ts`:
+autonomia A, i dati sono dati, numeri citati solo come arrivano, mai ricalcoli, prezzi, sconti, margini nuovi né azioni
+affermate). Risposta `offerReviewOutputSchema` (`summary` ≤600, `assessment` `nessun_rilievo|rilievi|rilievi_gravi`,
+`findings` 0–8 con `topic`, `severity` `info|attenzione|grave` e `text` ≤400, `questions` ≤5, `suggestions` ≤5; coerenza
+imposta dallo schema: con un rilievo «attenzione» o «grave» non è `nessun_rilievo`, `rilievi_gravi` solo con un grave).
+Controlli deterministici `checkOfferReview` salvati in `output_checks`: numeri che i dati non contengono
+(`INVENTED_NUMBER`, grave, nessuna esenzione per i piccoli interi salvo le lunghezze degli elenchi), azioni affermate
+(`ACTION_CLAIM`, grave: anche approvato, inviato, risposto, scartato, modificato), «nessun rilievo» con il margine sotto
+la soglia (`ASSESSMENT_IGNORES_THRESHOLD`, avviso). API: `POST /agent-reports` e il preflight con `opportunityId`,
+`GET /agent-reports?taskKey=cfo.offer_review&opportunityId=`. Interfaccia: scheda «Parere del CFO» sotto «Stima del CTO e
+margine» in `/crm/trattative/{id}` (`components/offer-review-section.tsx`: «Chiedi un parere al CFO» con la conferma che
+dice modello, regione, dati in parole e costo massimo, spento con il motivo e i rimandi al modello del CFO, alla spesa, al
+costo interno e alla stima (`#stima-cto`; `Card` accetta `id`); ultimo parere come testo semplice con l'avvertenza,
+valutazione, rilievi per gravità e argomento, domande, suggerimenti e controlli (`components/offer-review.tsx`); avviso se
+il parere riguarda una versione, una stima o un costo diversi da quelli di adesso (`reviewStaleness`, dai dati inviati);
+aggiornamento automatico; rimando a `/rapporti/{id}`); in «Prepara l'invio» una nota non bloccante con la valutazione
+dell'ultimo parere completato sulla versione o «nessun parere del CFO» (`reviewSendNote`); compito nel filtro e nella
+scheda di `/rapporti`. Etichette in `lib/offer-review-labels.ts`, Server Action in
+`app/crm/trattative/offer-review-actions.ts`; demo in `/anteprima-stile` (rilievi gravi, controlli non superati,
+versione superata, margine non calcolato, nota dell'invio). Nessuna notifica Telegram, nessuna pianificazione, il CFO non
+cambia offerte né trattative.
+Prove: 2793 senza database (core 412, governor 88, contratti 274, database 57, integrations 275, API 99, worker 114, interfaccia
+1474), 1347 su PostgreSQL reale (database 488, integrations 146, API 522, worker 191). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

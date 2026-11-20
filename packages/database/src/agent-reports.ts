@@ -5,6 +5,7 @@ import {
   type AgentReportRequestErrorCode,
   type AgentReportTaskKey,
   isAgentReportTaskKey,
+  OFFER_REVIEW_TASK,
   reportSubjectKind,
 } from '@iconweave/contracts';
 import { type DataRegion, findModelTask, type JsonObject, payloadHash } from '@iconweave/core';
@@ -19,6 +20,7 @@ import {
   opportunities,
 } from './generated/schema.js';
 import type { Database } from './index.js';
+import { readOfferReviewMarginStateIn } from './offer-review-facts.js';
 
 // Rapporti degli agenti (migrazione 0023), condivisi da API (richiesta del proprietario) e worker (presa in carico,
 // esito, scadenza). Come importazioni e sincronizzazioni: la riga e il lavoro in coda nascono nella stessa transazione.
@@ -66,8 +68,9 @@ export type RequestAgentReportInput = {
        */
       mailCandidateId?: string | null;
       /**
-       * Trattativa soggetto del rapporto (migrazioni 0029 e 0031): obbligatoria per `cmo.offer_draft` e `cto.offer_estimate`, vietata per gli altri;
-       * deve essere aperta.
+       * Trattativa soggetto del rapporto (migrazioni 0029, 0031 e 0033): obbligatoria per `cmo.offer_draft`,
+       * `cto.offer_estimate` e `cfo.offer_review`, vietata per gli altri; deve essere aperta. Per il parere del CFO
+       * l'ultima versione dell'offerta deve avere il margine calcolato.
        */
       opportunityId?: string | null;
     }
@@ -154,7 +157,8 @@ function requestSubject(input: RequestAgentReportInput, taskKey: string): Reques
  * soggetto), agente non registrato nell'azienda (`AGENT_REPORT_AGENT_MISSING`), soggetto mancante, di troppo o non
  * trovato nell'azienda (`AGENT_REPORT_SUBJECT_REQUIRED`, `AGENT_REPORT_SUBJECT_NOT_ALLOWED`,
  * `AGENT_REPORT_SUBJECT_NOT_FOUND`), candidato della posta non più in attesa (`AGENT_REPORT_SUBJECT_NOT_PENDING`),
- * trattativa chiusa (`AGENT_REPORT_SUBJECT_CLOSED`).
+ * trattativa chiusa (`AGENT_REPORT_SUBJECT_CLOSED`), parere del CFO senza il margine dell'ultima versione
+ * (`AGENT_REPORT_SUBJECT_MARGIN_NOT_AVAILABLE`).
  */
 export async function requestAgentReport(db: Database, send: AgentReportSend, input: RequestAgentReportInput): Promise<AgentReportRow> {
   // Errori di forma prima di aprire la transazione.
@@ -230,7 +234,20 @@ export async function requestAgentReportIn(tx: Transaction, send: AgentReportSen
       .limit(1);
     if (!opportunity) throw new AgentReportError('AGENT_REPORT_SUBJECT_NOT_FOUND', 'Trattativa non trovata.');
     if (opportunity.stage !== 'open' && opportunity.stage !== 'proposal') {
-      throw new AgentReportError('AGENT_REPORT_SUBJECT_CLOSED', 'La trattativa è chiusa: niente bozza d’offerta né stima.');
+      throw new AgentReportError('AGENT_REPORT_SUBJECT_CLOSED', 'La trattativa è chiusa: niente bozza d’offerta, stima né parere.');
+    }
+    if (taskKey === OFFER_REVIEW_TASK) {
+      // Il parere del CFO parte solo con il margine dell'ultima versione calcolato (la stessa funzione dell'API): senza,
+      // non avrebbe i numeri su cui dare un parere.
+      const { state } = await readOfferReviewMarginStateIn(tx, { organizationId, opportunityId, now });
+      if (!state.available) {
+        throw new AgentReportError(
+          'AGENT_REPORT_SUBJECT_MARGIN_NOT_AVAILABLE',
+          state.version === null
+            ? 'La trattativa non ha ancora una versione dell’offerta: il CFO non ha un margine da guardare.'
+            : 'Il margine dell’ultima versione dell’offerta non si calcola: il CFO non ha i numeri da guardare.',
+        );
+      }
     }
   }
   let requestedBy: string;

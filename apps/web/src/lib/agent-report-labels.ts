@@ -1,5 +1,6 @@
 // Rapporti degli agenti visti dall'interfaccia (il briefing del mattino del CEO, il rapporto tecnico del CTO, la
-// qualificazione di un lead, lo smistamento della posta e la bozza d'offerta del CMO): compiti,
+// qualificazione di un lead, lo smistamento della posta e la bozza d'offerta del CMO, la stima del CTO e il parere del
+// CFO su una trattativa): compiti,
 // stati, esiti, ragioni per cui non partirebbe, aree e gravità del rapporto, gruppi e campi dei dati inviati al modello,
 // in parole. Qui non si decide nulla: chi scriverebbe il rapporto, se partirebbe e perché no lo dice l'API
 // (`/agent-reports/preflight`), con la stessa decisione della porta d'ingresso dei modelli. Logica pura, provata in
@@ -67,6 +68,16 @@ import {
   estimateFactsSentence,
   estimateValueText,
 } from './offer-estimate-labels';
+import {
+  CFO_MODEL_HREF,
+  marginNotAvailableText,
+  REVIEW_DATA_GROUP_TEXT,
+  REVIEW_DATA_SCOPE_NOTE,
+  REVIEW_FACT_FIELD_TEXT,
+  REVIEW_TASK,
+  reviewFactsSentence,
+  reviewValueText,
+} from './offer-review-labels';
 import { agentText, CHATGPT_REAUTHORIZE_COMMAND, dataClassText, REGION_TEXT, regionPlace, ROLE_TEXT, ROUTE_TEXT } from './model-labels';
 
 export const SYSTEM_REPORT_TASK = 'cto.system_report';
@@ -77,7 +88,7 @@ export const modelCallHref = (id: string): string => `/impostazioni/modelli/chia
 export const catalogEntryHref = (id: string): string => `/impostazioni/modelli/catalogo/${encodeURIComponent(id)}`;
 export const CTO_MODEL_HREF = '/impostazioni/modelli/cto';
 export const CEO_MODEL_HREF = '/impostazioni/modelli/ceo';
-export { CMO_MODEL_HREF, ESTIMATE_TASK, LEAD_TASK, MAIL_TASK, OFFER_TASK };
+export { CFO_MODEL_HREF, CMO_MODEL_HREF, ESTIMATE_TASK, LEAD_TASK, MAIL_TASK, OFFER_TASK, REVIEW_TASK };
 
 /** Nota fissa sopra ogni rapporto. */
 export const MODEL_TEXT_NOTE = 'È un testo scritto da un modello: verificalo; il sistema non lo usa per decidere nulla.';
@@ -285,6 +296,11 @@ export function outcomeTexts(agent: ReportAgentText): Readonly<Record<AgentRepor
       text: 'Il listino attivo nella valuta della trattativa aveva più di 100 voci: non si manda al modello e nessuna chiamata è partita.',
       fix: { text: 'Disattiva le voci che non usi più, poi chiedi una nuova bozza.', href: CATALOG_HREF, linkLabel: 'Listino' },
     },
+    MARGIN_NOT_AVAILABLE: {
+      title: 'Margine non calcolato',
+      text: 'Il margine dell’ultima versione dell’offerta non si calcolava più (costo giornaliero, stima del CTO o tipo delle righe): il parere non ha numeri su cui lavorare e nessuna chiamata è partita.',
+      fix: { text: 'Controlla il margine nella scheda della trattativa, poi chiedi un nuovo parere.', href: '/crm/trattative', linkLabel: 'Trattative' },
+    },
     INPUT_INVALID: {
       title: 'Dati fuori forma',
       text: 'I dati letti non rispettavano la forma chiusa prevista: nulla è partito verso il modello.',
@@ -317,6 +333,7 @@ function budgetOutcomes(): Record<ModelBudgetDenyCode, OutcomeExplanation> {
 export const CTO_TEXT: ReportAgentText = { name: 'CTO', modelHref: CTO_MODEL_HREF };
 export const CEO_TEXT: ReportAgentText = { name: 'CEO', modelHref: CEO_MODEL_HREF };
 export const CMO_TEXT: ReportAgentText = { name: 'CMO', modelHref: CMO_MODEL_HREF };
+export const CFO_TEXT: ReportAgentText = { name: 'CFO', modelHref: CFO_MODEL_HREF };
 
 /** Esiti con le parole del rapporto tecnico del CTO. */
 export const OUTCOME_TEXT = outcomeTexts(CTO_TEXT);
@@ -353,7 +370,14 @@ export function outcomeExplanation(code: string | null, route: ModelRouteValue |
       fix: { text: 'Niente da fare: la trattativa è chiusa.', href: '/crm/trattative', linkLabel: 'Trattative' },
     };
   }
-  if (code === 'SUBJECT_MISSING' && (taskKey === OFFER_TASK || taskKey === ESTIMATE_TASK)) {
+  if (code === 'SUBJECT_CLOSED' && taskKey === REVIEW_TASK) {
+    return {
+      title: 'Trattativa chiusa',
+      text: 'La trattativa era già chiusa (vinta o persa): il parere non serve più e nessuna chiamata è partita.',
+      fix: { text: 'Niente da fare: la trattativa è chiusa.', href: '/crm/trattative', linkLabel: 'Trattative' },
+    };
+  }
+  if (code === 'SUBJECT_MISSING' && (taskKey === OFFER_TASK || taskKey === ESTIMATE_TASK || taskKey === REVIEW_TASK)) {
     return {
       title: 'Trattativa non più leggibile',
       text: 'La trattativa non si leggeva più in questa azienda: nessuna chiamata è partita.',
@@ -373,6 +397,7 @@ export function shortOutcome(report: Pick<AgentReportListItem, 'taskKey' | 'stat
   if (report.status === 'completed' && report.taskKey === MAIL_TASK) return 'Smistamento da leggere';
   if (report.status === 'completed' && report.taskKey === OFFER_TASK) return 'Bozza d’offerta da leggere';
   if (report.status === 'completed' && report.taskKey === ESTIMATE_TASK) return 'Stima da leggere';
+  if (report.status === 'completed' && report.taskKey === REVIEW_TASK) return 'Parere da leggere';
   if (report.status === 'completed') {
     const level = report.reportStatus ? REPORT_LEVEL[report.reportStatus].label : 'Rapporto da leggere';
     const findings = report.findings ? report.findings.critical + report.findings.warning + report.findings.info : 0;
@@ -389,7 +414,8 @@ const allowedPlaces = (regions: readonly ModelDataRegion[]): string => regions.m
 /** Perché il rapporto non partirebbe adesso, con il rimando che lo risolve; le parole sono quelle dell'agente del compito. */
 export function blockerFix(
   blocker: AgentReportBlocker,
-  preflight: Pick<AgentReportPreflightResponse, 'taskKey' | 'pending' | 'candidates' | 'dataClass' | 'allowedRegions'>,
+  preflight: Pick<AgentReportPreflightResponse, 'taskKey' | 'pending' | 'candidates' | 'dataClass' | 'allowedRegions'> &
+    Partial<Pick<AgentReportPreflightResponse, 'margin'>>,
 ): ReportFix {
   const { agent } = reportTask(preflight.taskKey);
   const name = agent.name;
@@ -452,7 +478,12 @@ export function blockerFix(
     case 'SUBJECT_NOT_PENDING':
       return { text: 'Il candidato è già stato accettato o scartato: lo smistamento non serve più.', href: POSTA_HREF, linkLabel: 'Posta' };
     case 'SUBJECT_CLOSED':
-      return { text: 'La trattativa è chiusa (vinta o persa): niente bozza d’offerta né stima.', href: '/crm/trattative', linkLabel: 'Trattative' };
+      return { text: 'La trattativa è chiusa (vinta o persa): niente bozza d’offerta, stima né parere.', href: '/crm/trattative', linkLabel: 'Trattative' };
+    case 'MARGIN_NOT_AVAILABLE': {
+      const margin = marginNotAvailableText(preflight.margin);
+      const link = margin.links[0];
+      return link ? { text: margin.text, href: link.href, linkLabel: link.label } : { text: margin.text };
+    }
     case 'CATALOG_EMPTY':
       return {
         text: 'Il listino non ha voci attive nella valuta della trattativa: il CMO sceglie solo dal listino.',
@@ -523,6 +554,7 @@ export function requestConfirmMessage(
   else if (preflight.taskKey === MAIL_TASK) parts.push(mailFactsSentence(preflight.facts ?? null));
   else if (preflight.taskKey === OFFER_TASK) parts.push(offerFactsSentence(preflight.facts ?? null));
   else if (preflight.taskKey === ESTIMATE_TASK) parts.push(estimateFactsSentence(preflight.facts ?? null));
+  else if (preflight.taskKey === REVIEW_TASK) parts.push(reviewFactsSentence(preflight.facts ?? null));
   else parts.push(`Verranno inviati: ${groups}. Sono ${task.scopeNote}.`);
   if (first?.entry) parts.push(costText(first.entry));
   if (preflight.budget?.maxCostEur) parts.push(`Costo massimo: ${eurText(preflight.budget.maxCostEur)} (prenotato sul tetto di spesa).`);
@@ -1081,6 +1113,27 @@ export const REPORT_TASKS: Readonly<Record<AgentReportTaskKey, ReportTaskText>> 
     fieldText: ESTIMATE_FACT_FIELD_TEXT,
     valueText: estimateValueText,
   },
+  'cfo.offer_review': {
+    taskKey: REVIEW_TASK,
+    title: 'Parere del CFO su un’offerta',
+    agent: CFO_TEXT,
+    intro:
+      'Il CFO riceve i numeri già calcolati dal sistema per l’ultima versione dell’offerta di una trattativa aperta (voci e importi, ' +
+      'margine con il costo giornaliero e la soglia, stima del CTO usata, pagamenti del cliente in soli conteggi e somme) e dà un parere ' +
+      'su costi, margine, ipotesi e rischi. È in autonomia A: non ricalcola, non propone prezzi né sconti, non approva e non invia nulla. ' +
+      'Si chiede dalla scheda della trattativa, quando il margine è calcolato.',
+    requestLabel: 'Chiedi un parere al CFO',
+    confirmTitle: 'Chiedere al CFO un parere su questa offerta?',
+    confirmLabel: 'Chiedi il parere',
+    queued: 'Parere in coda: lo scrive il worker, chiamando il modello del CFO. La sezione si aggiorna da sé; se il worker non è avviato, resta in coda.',
+    the: 'il parere',
+    observation: ['rilievo', 'rilievi'],
+    observationsTitle: 'Rilievi',
+    scopeNote: REVIEW_DATA_SCOPE_NOTE,
+    groupText: REVIEW_DATA_GROUP_TEXT,
+    fieldText: REVIEW_FACT_FIELD_TEXT,
+    valueText: reviewValueText,
+  },
 };
 
 /**
@@ -1091,9 +1144,9 @@ export const REPORT_TASK_ORDER: readonly SchedulableReportTaskKey[] = [BRIEFING_
 
 /**
  * Compiti nel filtro dell'elenco di `/rapporti`: tutti, quelli del CMO (su un lead, su un candidato della posta, su una
- * trattativa) e la stima del CTO su una trattativa per ultimi.
+ * trattativa), la stima del CTO e il parere del CFO su una trattativa per ultimi.
  */
-export const REPORT_FILTER_ORDER: readonly AgentReportTaskKey[] = [BRIEFING_TASK, SYSTEM_REPORT_TASK, LEAD_TASK, MAIL_TASK, OFFER_TASK, ESTIMATE_TASK];
+export const REPORT_FILTER_ORDER: readonly AgentReportTaskKey[] = [BRIEFING_TASK, SYSTEM_REPORT_TASK, LEAD_TASK, MAIL_TASK, OFFER_TASK, ESTIMATE_TASK, REVIEW_TASK];
 
 /** Parole del compito; uno che l'interfaccia non conosce si dice per quello che è. */
 export function reportTask(taskKey: string): ReportTaskText {
