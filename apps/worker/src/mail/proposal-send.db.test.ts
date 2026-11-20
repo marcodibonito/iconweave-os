@@ -1,9 +1,18 @@
+import { createHash } from 'node:crypto';
 import 'reflect-metadata';
 import { MAIL_RESOURCE, outboundLogicalActionId, outboundMailPayload } from '@iconweave/contracts';
 import { composeProposalEmail } from '@iconweave/core';
-import { createDatabase, type Database, eq, readProposalForEmail, schema, seedOwner, sql } from '@iconweave/database';
+import { createDatabase, type Database, eq, insertOutboundEmailAttachment, readProposalForEmail, schema, seedOwner, sql } from '@iconweave/database';
 import { createTestDatabase, type TestDatabase } from '@iconweave/database/testing';
-import { changePolicy, currentPolicy, decideApproval, expireApprovals, proposeApprovalAction, ToolGateway } from '@iconweave/integrations';
+import {
+  changePolicy,
+  currentPolicy,
+  decideApproval,
+  expireApprovals,
+  proposeApprovalAction,
+  renderProposalPdf,
+  ToolGateway,
+} from '@iconweave/integrations';
 import { FakeGmail } from '@iconweave/integrations/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ApprovalExecutor } from '../approvals/executor.js';
@@ -77,7 +86,7 @@ afterAll(async () => {
 });
 
 /** Versione in bozza e la sua email, creata come fa l'API: consenso, versione in attesa ed email nella stessa transazione. */
-async function newProposalEmail(): Promise<{ proposalId: string; approvalId: string; logicalActionId: string }> {
+async function newProposalEmail(): Promise<{ proposalId: string; approvalId: string; logicalActionId: string; emailId: string; sha256: string }> {
   versionNumber += 1;
   const proposalId = await db.transaction(async (tx) => {
     const [p] = await tx.execute<{ id: string }>(sql`insert into proposals (organization_id, opportunity_id, version, amount, subject, body)
@@ -89,6 +98,14 @@ async function newProposalEmail(): Promise<{ proposalId: string; approvalId: str
   const loaded = await readProposalForEmail(db, org, proposalId);
   const composed = composeProposalEmail(loaded!.content);
   if (!composed.ok) throw new Error('versione non componibile');
+  const pdf = await renderProposalPdf({
+    organizationName: loaded!.organizationName,
+    clientName: loaded!.clientName,
+    content: loaded!.content,
+    createdAt: loaded!.createdAt,
+  });
+  if (!pdf.ok) throw new Error('PDF non generato');
+  const attachment = { filename: pdf.filename, contentType: pdf.contentType, sizeBytes: pdf.sizeBytes, sha256: pdf.sha256 };
   const emailId = crypto.randomUUID();
   const logicalActionId = outboundLogicalActionId(emailId);
   return db.transaction(async (tx) => {
@@ -100,7 +117,7 @@ async function newProposalEmail(): Promise<{ proposalId: string; approvalId: str
         agentKey: 'cmo',
         logicalActionId,
         operationType: 'mail.message.send',
-        payload: outboundMailPayload({ to: 'amm@rossi.example', subject: composed.subject, body: composed.body }),
+        payload: outboundMailPayload({ to: 'amm@rossi.example', subject: composed.subject, body: composed.body, attachments: [attachment] }),
         maxCostCents: 0,
       },
       new Date(),
@@ -125,7 +142,8 @@ async function newProposalEmail(): Promise<{ proposalId: string; approvalId: str
       proposalContentHash: composed.contentHash,
       createdBy: user,
     });
-    return { proposalId, approvalId: proposal.approval.id, logicalActionId };
+    await insertOutboundEmailAttachment(tx, { organizationId: org, outboundEmailId: emailId, ...attachment, content: pdf.bytes });
+    return { proposalId, approvalId: proposal.approval.id, logicalActionId, emailId, sha256: pdf.sha256 };
   });
 }
 
@@ -142,9 +160,15 @@ async function approve(approvalId: string, now = new Date()) {
 const proposalStatus = async (id: string) =>
   (await db.select({ status: schema.proposals.status, sentAt: schema.proposals.sentAt }).from(schema.proposals).where(eq(schema.proposals.id, id)))[0];
 
-function setup() {
+function setup(options: { withDb?: boolean } = {}) {
   const fake = new FakeGmail({ ...READ, sendRefreshToken: SEND_TOKEN });
-  const send = mailSendSetup({ sendCredentials: SEND, readCredentials: READ, fetch: fake.fetch, timeoutMs: 300 });
+  const send = mailSendSetup({
+    sendCredentials: SEND,
+    readCredentials: READ,
+    fetch: fake.fetch,
+    timeoutMs: 300,
+    ...(options.withDb === false ? {} : { db }),
+  });
   if (!send.provider) throw new Error('fornitore atteso');
   const gateway = new ToolGateway({ db, providers: [send.provider], executorId: 'worker-prova', timeoutMs: 2_000, preconditions: send.preconditions });
   return { fake, executor: new ApprovalExecutor({ db, gateway }), verifier: new LedgerVerifier({ db, gateway }) };
@@ -160,6 +184,12 @@ describe('email della versione dell’offerta nel worker', () => {
     expect((await executor.run(job)).status).toBe('COMPLETED');
     expect(fake.sent).toHaveLength(1);
     expect(fake.sent[0]?.headers.to).toBe('amm@rossi.example');
+    // multipart con il PDF salvato, byte per byte (mai rigenerato)
+    const raw = fake.sent[0]?.raw ?? '';
+    expect(raw).toMatch(/Content-Type: multipart\/mixed;\s+boundary=/);
+    const pdfPart = raw.split('Content-Disposition: attachment; filename="')[1] ?? '';
+    const base64 = pdfPart.split('\r\n\r\n')[1]?.split('\r\n--')[0]?.replace(/\r\n/g, '') ?? '';
+    expect(createHash('sha256').update(Buffer.from(base64, 'base64')).digest('hex')).toBe(email.sha256);
     const after = await proposalStatus(email.proposalId);
     expect(after?.status).toBe('sent');
     expect(after?.sentAt).not.toBeNull();
@@ -190,6 +220,42 @@ describe('email della versione dell’offerta nel worker', () => {
     expect((await executor.run({ organizationId: org, approvalId: email.approvalId })).status).toBe('FAILED');
     expect((await proposalStatus(email.proposalId))?.status).toBe('draft');
     expect(fake.sent).toHaveLength(0);
+  });
+
+  it('allegato cambiato dopo il consenso ⇒ PROPOSAL_ATTACHMENT_CHANGED: non parte, versione di nuovo in bozza', async () => {
+    const { fake, executor } = setup();
+    const email = await newProposalEmail();
+    await approve(email.approvalId);
+    // manomissione simulata: i trigger della tabella impedirebbero qualunque modifica
+    await db.transaction(async (tx) => {
+      await tx.execute(sql`alter table outbound_email_attachments disable trigger outbound_email_attachments_immutable`);
+      await tx.execute(sql`alter table outbound_email_attachments drop constraint outbound_email_attachments_sha256_ck`);
+      await tx.execute(sql`update outbound_email_attachments set content = content || decode('00', 'hex'), size_bytes = size_bytes + 1
+        where outbound_email_id = ${email.emailId}`);
+      await tx.execute(sql`alter table outbound_email_attachments enable trigger outbound_email_attachments_immutable`);
+      await tx.execute(sql`alter table outbound_email_attachments add constraint outbound_email_attachments_sha256_ck
+        check (sha256 ~ '^[0-9a-f]{64}$') not valid`);
+    });
+    const result = await executor.run({ organizationId: org, approvalId: email.approvalId });
+    expect(['BLOCKED', 'CANCELLED']).toContain(result.status);
+    expect(fake.sent).toHaveLength(0);
+    expect((await proposalStatus(email.proposalId))?.status).toBe('draft');
+    const audits = await db.execute<{ details: unknown; reason: string | null }>(sql`select details, reason from audit_events
+      where organization_id = ${org} and logical_action_id = ${email.logicalActionId} and kind = 'action_result'`);
+    expect(JSON.stringify(audits)).toContain('PROPOSAL_ATTACHMENT_CHANGED');
+    // il vincolo originale torna per le prove successive
+    await db.execute(sql`alter table outbound_email_attachments drop constraint outbound_email_attachments_sha256_ck`);
+    await db.execute(sql`alter table outbound_email_attachments add constraint outbound_email_attachments_sha256_ck
+      check (sha256 ~ '^[0-9a-f]{64}$' and sha256 = encode(sha256(content), 'hex')) not valid`);
+  });
+
+  it('fornitore senza accesso agli allegati salvati ⇒ errore certo, nessun invio', async () => {
+    const { fake, executor } = setup({ withDb: false });
+    const email = await newProposalEmail();
+    await approve(email.approvalId);
+    expect((await executor.run({ organizationId: org, approvalId: email.approvalId })).status).toBe('FAILED');
+    expect(fake.sent).toHaveLength(0);
+    expect((await proposalStatus(email.proposalId))?.status).toBe('draft');
   });
 
   it('consenso scaduto dal controllo periodico ⇒ di nuovo bozza', async () => {

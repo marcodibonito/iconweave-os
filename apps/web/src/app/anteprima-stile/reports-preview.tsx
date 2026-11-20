@@ -13,6 +13,7 @@ import { MailTriageCell } from '../../components/mail-triage';
 import { MailTriageBatchPanel } from '../../components/mail-triage-section';
 import { OpportunityMarginView } from '../../components/opportunity-margin';
 import { ProposalContent } from '../../components/proposal-content';
+import { EmailAttachmentFacts, ProposalPdfPreview } from '../../components/email-attachment';
 import { ProposalSendPreview } from '../../components/proposal-send';
 import { ProposalSendForm } from '../../components/proposal-send-form';
 import { ReportSchedulePanel } from '../../components/report-schedules';
@@ -51,7 +52,9 @@ import {
   DEMO_OFFER_PREFLIGHT_EMPTY,
   DEMO_PROPOSAL,
   DEMO_PROPOSAL_PRODUCTS,
+  DEMO_EMAIL_ATTACHMENT,
   DEMO_PROPOSAL_EMAIL_BLOCKED,
+  DEMO_PROPOSAL_EMAIL_PDF_BLOCKED,
   DEMO_PROPOSAL_EMAIL_PREVIEW,
   DEMO_PROPOSAL_RECIPIENTS,
   DEMO_REPORT_DENIED,
@@ -176,8 +179,14 @@ export function ReportsPreview() {
         resource="mail:casella-configurata"
         action={previewProposalSend}
       />
+      <ProposalPdfPreview preview={DEMO_PROPOSAL_EMAIL_PREVIEW} previewHref="/anteprima-stile#pdf-demo" />
       <h3 className="model-subtitle">Versione non inviabile: validità passata (demo)</h3>
       <ProposalSendPreview preview={DEMO_PROPOSAL_EMAIL_BLOCKED} />
+      <h3 className="model-subtitle">PDF non generabile: carattere che il PDF non sa scrivere (demo)</h3>
+      <ProposalSendPreview preview={DEMO_PROPOSAL_EMAIL_PDF_BLOCKED} />
+      <ProposalPdfPreview preview={DEMO_PROPOSAL_EMAIL_PDF_BLOCKED} previewHref="/anteprima-stile#pdf-demo" />
+      <h3 className="model-subtitle" id="pdf-demo">Allegato nella scheda dell’email e nella richiesta di consenso (demo: nessun file da scaricare)</h3>
+      <EmailAttachmentFacts attachment={DEMO_EMAIL_ATTACHMENT} downloadHref={null} />
       <h3 className="model-subtitle">Stima del CTO: prima di partire (demo: la conferma non accoda nulla)</h3>
       <ReportPreflight preflight={DEMO_ESTIMATE_PREFLIGHT} />
       <div className="report-request">

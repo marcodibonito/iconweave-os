@@ -13,6 +13,7 @@ import {
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { PermissionLine } from '../../../../../../../components/outbound-emails';
+import { ProposalPdfPreview } from '../../../../../../../components/email-attachment';
 import { ProposalSendPreview, previewBlockers } from '../../../../../../../components/proposal-send';
 import { ProposalSendForm } from '../../../../../../../components/proposal-send-form';
 import { Card, Notice, PageHeader, Pill } from '../../../../../../../components/ui';
@@ -24,7 +25,7 @@ import { sendMarginWarning } from '../../../../../../../lib/margin-labels';
 import { reportHref } from '../../../../../../../lib/agent-report-labels';
 import { opportunityHref } from '../../../../../../../lib/offer-draft-labels';
 import { REVIEW_TASK, reviewSendNote } from '../../../../../../../lib/offer-review-labels';
-import { addAddressHref, COUNTERPARTY_KIND, isUuid, proposalSendHref } from '../../../../../../../lib/outbound-email-labels';
+import { addAddressHref, COUNTERPARTY_KIND, isUuid, proposalPdfPreviewHref, proposalSendHref } from '../../../../../../../lib/outbound-email-labels';
 import { requireOwner } from '../../../../../../../lib/session';
 import { ServiceUnavailable } from '../../../../../../service-unavailable';
 
@@ -113,9 +114,10 @@ export default async function ProposalSendPage({ params }: { params: Promise<{ i
         <Card title="Anteprima esatta" className="span-7">
           <p className="card-note">
             Ciò che riceverebbe il destinatario, come testo semplice: oggetto e testo li compone il sistema dal contenuto della versione (testo, voci,
-            totale, valuta e validità), senza un modello. Per cambiare una virgola crea una nuova versione.
+            totale, valuta e validità), senza un modello, con il PDF dell&apos;offerta allegato. Per cambiare una virgola crea una nuova versione.
           </p>
           <ProposalSendPreview preview={preview.data} />
+          <ProposalPdfPreview preview={preview.data} previewHref={proposalPdfPreviewHref(opportunity.id, proposal.id)} />
         </Card>
 
         <Card title="A chi inviarla" className="span-5">
@@ -176,13 +178,13 @@ export default async function ProposalSendPage({ params }: { params: Promise<{ i
         <Card title="Come parte" className="span-12">
           <ul className="em-facts">
             <li>Un solo destinatario, scelto tra gli indirizzi della trattativa in anagrafica (cliente, suoi referenti, lead): nessun indirizzo scritto a mano.</li>
-            <li>Testo semplice, senza allegati, dalla casella collegata, a nome dell&apos;agente commerciale (cmo).</li>
+            <li>Testo semplice con un solo allegato, il PDF dell&apos;offerta generato dal sistema, dalla casella collegata, a nome dell&apos;agente commerciale (cmo).</li>
             <li>
               «Prepara per il consenso» crea una richiesta in <Link href="/approvazioni">Approvazioni</Link> e la versione passa «In approvazione»: parte
-              solo se approvi, una volta sola, con questo testo esatto.
+              solo se approvi, una volta sola, con questo testo esatto e questo PDF.
             </li>
             <li>Inviata davvero ⇒ la versione diventa «Inviata». Rifiutata, revocata, scaduta o non partita ⇒ torna in bozza. Esito incerto ⇒ resta in approvazione finché non si chiarisce.</li>
-            <li>Prima di partire si ricontrolla che versione, trattativa e destinatario siano ancora quelli di adesso.</li>
+            <li>Prima di partire si ricontrolla che versione, trattativa e destinatario siano ancora quelli di adesso e che il PDF salvato sia quello approvato.</li>
           </ul>
         </Card>
       </div>

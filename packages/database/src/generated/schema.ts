@@ -1,3 +1,4 @@
+import { bytea } from '../bytea.js';
 import { pgTable, uuid, text, timestamp, foreignKey, unique, uniqueIndex, boolean, check, date, integer, numeric, char, index, bigint, jsonb, smallint, primaryKey, pgView } from "drizzle-orm/pg-core"
 import { sql } from "drizzle-orm"
 
@@ -2193,6 +2194,37 @@ export const outboundEmails = pgTable("outbound_emails", {
 	check("outbound_emails_reminder_ck", sql`((origin = ANY (ARRAY['manual'::text, 'proposal'::text])) AND (template_id IS NULL) AND (item_count IS NULL) AND (total_amount IS NULL)) OR ((origin = 'payment_reminder'::text) AND (counterparty_kind = ANY (ARRAY['client'::text, 'client_contact'::text])) AND (template_id IS NOT NULL) AND (item_count >= 1) AND (total_amount > (0)::numeric))`),
 	check("outbound_emails_subject_ck", sql`(btrim(subject) <> ''::text) AND (char_length(subject) <= 250) AND (subject !~ '[\r\n]'::text)`),
 ]);
+
+export const outboundEmailAttachments = pgTable("outbound_email_attachments", {
+	id: uuid().defaultRandom().primaryKey().notNull(),
+	organizationId: uuid("organization_id").notNull(),
+	outboundEmailId: uuid("outbound_email_id").notNull(),
+	filename: text().notNull(),
+	contentType: text("content_type").notNull(),
+	sizeBytes: integer("size_bytes").notNull(),
+	sha256: text().notNull(),
+	content: bytea("content").notNull(),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+}, (table) => [
+	foreignKey({
+			columns: [table.organizationId, table.outboundEmailId],
+			foreignColumns: [outboundEmails.organizationId, outboundEmails.id],
+			name: "outbound_email_attachments_email_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId],
+			foreignColumns: [organizations.id],
+			name: "outbound_email_attachments_organization_id_fkey"
+		}),
+	unique("outbound_email_attachments_organization_id_id_uq").on(table.id, table.organizationId),
+	unique("outbound_email_attachments_email_uq").on(table.outboundEmailId),
+	check("outbound_email_attachments_content_type_ck", sql`content_type = 'application/pdf'::text`),
+	check("outbound_email_attachments_filename_ck", sql`(char_length(filename) <= 80) AND (filename ~ '^[a-z0-9]+(-[a-z0-9]+)*\.pdf$'::text)`),
+	check("outbound_email_attachments_pdf_ck", sql`SUBSTRING(content FROM 1 FOR 5) = '\x255044462d'::bytea`),
+	check("outbound_email_attachments_sha256_ck", sql`(sha256 ~ '^[0-9a-f]{64}$'::text) AND (sha256 = encode(sha256(content), 'hex'::text))`),
+	check("outbound_email_attachments_size_ck", sql`((size_bytes >= 1) AND (size_bytes <= 2097152)) AND (size_bytes = octet_length(content))`),
+]);
+
 
 export const proposals = pgTable("proposals", {
 	id: uuid().defaultRandom().primaryKey().notNull(),

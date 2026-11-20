@@ -3,6 +3,8 @@
 // 2. Chiavi esterne composte (organization_id, <colonna>): drizzle-kit ordina le colonne dei due lati ciascuna per
 //    posizione nella tabella, e le coppie possono uscire scambiate (organizationId con id). Le si rimette in coppia:
 //    stessa colonna con stessa colonna (organizationId con organizationId), le altre in ordine. Lo schema nel database è giusto; si corregge solo la sua descrizione.
+// 3. Colonne `bytea`, che drizzle-kit non riconosce (`unknown` con un TODO): le si scrive con il tipo `bytea` di
+//    `src/bytea.ts`, importato in testa allo schema.
 // Le relazioni (`relations.ts`) non si generano più: con le chiavi composte drizzle-kit le scrive sbagliate.
 import { readdir, readFile, rm, writeFile } from 'node:fs/promises';
 
@@ -26,6 +28,12 @@ const pairForeignKeys = (source) =>
     return `columns: [${localList}],${space}foreignColumns: [${ordered.join(', ')}]`;
   });
 
+const fixBytea = (source) => {
+  const replaced = source.replace(/\t\/\/ TODO: failed to parse database type 'bytea'\n(\t\w+: )unknown\(/g, '$1bytea(');
+  if (replaced === source || replaced.includes("from '../bytea.js'")) return replaced;
+  return `import { bytea } from '../bytea.js';\n${replaced}`;
+};
+
 for (const name of await readdir(dir)) {
   if (!name.endsWith('.ts')) continue;
   const file = new URL(name, dir);
@@ -33,7 +41,7 @@ for (const name of await readdir(dir)) {
   const withExtensions = source.replace(/(from\s+["'])(\.{1,2}\/[^"']+?)(["'])/g, (match, start, path, end) =>
     /\.[cm]?js$/.test(path) ? match : `${start}${path}.js${end}`,
   );
-  const fixed = name === 'schema.ts' ? pairForeignKeys(withExtensions) : withExtensions;
+  const fixed = name === 'schema.ts' ? fixBytea(pairForeignKeys(withExtensions)) : withExtensions;
   if (fixed !== source) {
     await writeFile(file, fixed);
     console.log(`Corretto src/generated/${name}`);

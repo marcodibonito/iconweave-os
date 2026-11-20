@@ -239,6 +239,13 @@
       "when": 1795178838462,
       "tag": "0033_parere_cfo",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1795182868381,
+      "tag": "0034_offerta_pdf",
+      "breakpoints": true
     }
   ]
 }

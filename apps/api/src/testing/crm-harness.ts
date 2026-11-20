@@ -26,6 +26,8 @@ export interface Harness {
   databaseUrl: string;
   /** Chiamata come proprietario dell'azienda A (predefinita) o con la sessione indicata (`null` = senza). */
   api: Api;
+  /** Come `api`, ma restituisce la risposta grezza (per i file, per esempio il PDF di un'offerta). */
+  raw: (path: string, options?: { method?: string; body?: unknown; session?: string | null }) => Promise<Response>;
   sessionA: string;
   sessionB: string;
   organizationA: string;
@@ -88,16 +90,19 @@ export async function startHarness(): Promise<Harness> {
       .set({ expiresAt: new Date(now.getTime() + 12 * 3_600_000).toISOString() });
   };
 
-  const api: Api = async (path, options = {}) => {
+  const raw: Harness['raw'] = (path, options = {}) => {
     const headers: Record<string, string> = {};
     if (options.body !== undefined) headers['content-type'] = 'application/json';
     const session = options.session === undefined ? sessionA : options.session;
     if (session !== null) headers.cookie = `iw_session=${session}`;
-    const response = await fetch(`${baseUrl}/api/v1${path}`, {
+    return fetch(`${baseUrl}/api/v1${path}`, {
       method: options.method ?? (options.body === undefined ? 'GET' : 'POST'),
       headers,
       ...(options.body === undefined ? {} : { body: JSON.stringify(options.body) }),
     });
+  };
+  const api: Api = async (path, options = {}) => {
+    const response = await raw(path, options);
     const text = await response.text();
     return { status: response.status, body: (text ? JSON.parse(text) : {}) as never };
   };
@@ -106,6 +111,7 @@ export async function startHarness(): Promise<Harness> {
     db,
     databaseUrl: testDb.url,
     api,
+    raw,
     sessionA,
     sessionB,
     organizationA: a.organizationId,

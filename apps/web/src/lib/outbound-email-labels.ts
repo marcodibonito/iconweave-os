@@ -412,3 +412,39 @@ export function proposalSendSituation(
   }
   return null;
 }
+
+// ——— PDF dell'offerta allegato (puntata 40) ———
+/** Codici dei blocchi dell'anteprima che riguardano il PDF (il messaggio in parole lo dà l'API, con U+XXXX). */
+export const PDF_BLOCKER_CODES: readonly string[] = ['PDF_UNSUPPORTED_CHARACTER', 'PDF_TOO_LARGE'];
+
+export const isPdfBlocker = (blocker: { code: string }): boolean => PDF_BLOCKER_CODES.includes(blocker.code);
+
+/** Spiegazione breve di un blocco del PDF, accanto al messaggio dell'API. */
+export const PDF_BLOCKER_TEXT: Record<string, string> = {
+  PDF_UNSUPPORTED_CHARACTER:
+    'Il PDF usa un carattere standard che non sa scrivere questo segno: il sistema non lo sostituisce da solo. Togli o cambia il carattere con una nuova versione.',
+  PDF_TOO_LARGE: 'Il PDF supererebbe i 2 MB ammessi per l’allegato: accorcia il testo o le voci con una nuova versione.',
+};
+
+const BYTES_FORMAT = new Intl.NumberFormat('it-IT', { maximumFractionDigits: 0 });
+const KB_FORMAT = new Intl.NumberFormat('it-IT', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+
+/** Dimensione in parole: «812 byte», «48,2 KB (49.357 byte)», «1,5 MB (1.572.864 byte)». Mai arrotondata a zero. */
+export function fileSizeText(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes < 0) return 'dimensione non nota';
+  const exact = `${BYTES_FORMAT.format(bytes)} byte`;
+  if (bytes < 1024) return exact;
+  if (bytes < 1024 * 1024) return `${KB_FORMAT.format(bytes / 1024)} KB (${exact})`;
+  return `${KB_FORMAT.format(bytes / (1024 * 1024))} MB (${exact})`;
+}
+
+/** PDF allegato a un'email in uscita, scaricato tramite la route dell'interfaccia (nessuna logica, solo inoltro). */
+export const attachmentDownloadHref = (emailId: string): string => `/posta/inviate/${encodeURIComponent(emailId)}/allegato`;
+
+/** Anteprima del PDF di una versione (non salva nulla), tramite la route dell'interfaccia. */
+export const proposalPdfPreviewHref = (opportunityId: string, proposalId: string): string =>
+  `${proposalSendHref(opportunityId, proposalId)}/anteprima-pdf`;
+
+/** Nota fissa sull'allegato: generato dal codice, coperto dal consenso, mai rigenerato all'invio. */
+export const ATTACHMENT_NOTE =
+  'Il PDF lo genera il sistema dal contenuto della versione, senza un modello. Il consenso copre anche questo file (nome, dimensione e impronta): all’invio parte il file salvato, ricontrollato, mai uno rigenerato.';

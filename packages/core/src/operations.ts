@@ -171,8 +171,9 @@ export const OPERATIONS: readonly OperationDefinition[] = deepFreeze([
     type: 'mail.message.send',
     provider: 'gmail',
     // Realizzata dal fornitore di invio di Gmail (permesso `gmail.send`, distinto dalla lettura): un solo destinatario
-    // in `to`, oggetto e testo semplice esatti. Sempre L2: parte solo con il consenso del proprietario sul payload.
-    description: 'Invio di una email di solo testo a un destinatario (consenso del proprietario sul testo esatto)',
+    // in `to`, oggetto e testo semplice esatti; per l'email di un'offerta anche un PDF dichiarato nel payload (nome, tipo,
+    // dimensione, impronta: mai i byte). Sempre L2: parte solo con il consenso del proprietario sul payload.
+    description: 'Invio di una email di testo a un destinatario, al più con un PDF (consenso del proprietario sul testo e sull’allegato esatti)',
     baseLevel: 'L2',
     effect: 'effect',
     requiredFields: ['mailbox', 'to', 'subject', 'body'],

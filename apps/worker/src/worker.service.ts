@@ -108,6 +108,7 @@ export class WorkerService implements OnApplicationBootstrap, OnApplicationShutd
     // Invio di email: solo con il permesso d'invio; la verifica di un invio incerto usa la lettura della stessa casella.
     const mailSend = mailSendSetup({
       sendCredentials,
+      db,
       readCredentials: mailConfig.credentials,
       ...(this.options.fetch ? { fetch: this.options.fetch } : {}),
     });

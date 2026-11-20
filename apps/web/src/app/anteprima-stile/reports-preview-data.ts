@@ -1020,6 +1020,7 @@ export const DEMO_PROPOSAL_EMAIL_PREVIEW: ProposalEmailPreviewResponse = {
   contentHash: 'd'.repeat(64),
   blockers: [],
   to: null,
+  attachment: { filename: 'offerta-1-gestionale-consegne-demo.pdf', sizeBytes: 3_412, sha256: 'e'.repeat(64) },
 };
 
 /** La stessa versione con la validità passata: l'API la blocca (demo). */
@@ -1029,7 +1030,24 @@ export const DEMO_PROPOSAL_EMAIL_BLOCKED: ProposalEmailPreviewResponse = {
   body: null,
   contentHash: null,
   blockers: [{ code: 'VALIDITY_EXPIRED', field: 'validUntil', message: 'La validità dell’offerta è già passata: crea una nuova versione con una data futura (demo).' }],
+  attachment: null,
 };
+
+/** Versione con un carattere che il PDF non sa scrivere: l'email si comporrebbe, il PDF no (demo). */
+export const DEMO_PROPOSAL_EMAIL_PDF_BLOCKED: ProposalEmailPreviewResponse = {
+  ...DEMO_PROPOSAL_EMAIL_PREVIEW,
+  attachment: null,
+  blockers: [
+    {
+      code: 'PDF_UNSUPPORTED_CHARACTER',
+      field: 'body',
+      message: 'Il testo contiene il carattere «✓» (U+2713), che il PDF non sa scrivere: toglilo o sostituiscilo con una nuova versione (demo).',
+    },
+  ],
+};
+
+/** Allegato di un'email d'offerta già preparata, come lo dà l'API (demo: il file non esiste). */
+export const DEMO_EMAIL_ATTACHMENT = { filename: 'offerta-1-gestionale-consegne-demo.pdf', sizeBytes: 3_412, sha256: 'e'.repeat(64) };
 
 /** Indirizzi della trattativa dimostrativa: cliente e referente principale (inventati). */
 export const DEMO_PROPOSAL_RECIPIENTS: OutboundRecipientOption[] = [

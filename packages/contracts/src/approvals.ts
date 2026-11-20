@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { idSchema, listQueryShape, optionalField, requiredText } from './common.js';
 import type { AuditEventResponse, DecisionOutcome, LedgerEntryResponse, LedgerStatus } from './governance.js';
+import type { OutboundMailAttachmentRef } from './outbound-emails.js';
 
 // ---------------------------------------------------------------------------------------------------------------
 // Motore delle approvazioni: il consenso del proprietario su un'azione L2, sul payload esatto (hash), una sola volta,
@@ -127,6 +128,11 @@ export interface ApprovalDetailResponse extends ApprovalResponse {
   history: AuditEventResponse[];
   /** La riga del ledger collegata, se il consenso è stato consumato. */
   ledger: LedgerEntryResponse | null;
+  /**
+   * Allegati dichiarati nel payload (oggi solo il PDF di un'email d'offerta: nome, tipo, dimensione, impronta); lista
+   * vuota altrimenti. I byte si scaricano da `GET /outbound-emails/{id}/attachment`.
+   */
+  attachments: OutboundMailAttachmentRef[];
 }
 
 export interface ApprovalSummaryResponse {

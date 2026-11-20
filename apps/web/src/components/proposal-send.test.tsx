@@ -19,6 +19,7 @@ const preview: ProposalEmailPreviewResponse = {
   contentHash: 'a'.repeat(64),
   blockers: [],
   to: null,
+  attachment: { filename: 'offerta-2-gestionale.pdf', sizeBytes: 48_213, sha256: 'b'.repeat(64) },
 };
 const hrefs = (html: string) => [...html.matchAll(/href="([^"]*)"/g)].map((match) => match[1]);
 

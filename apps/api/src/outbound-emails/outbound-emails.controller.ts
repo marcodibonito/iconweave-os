@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Inject, Param, Post, Put, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Header, HttpCode, Inject, Param, Post, Put, Query, StreamableFile, UseGuards } from '@nestjs/common';
 import {
   type ListResponse,
   type MailSendConnectionResponse,
@@ -82,6 +82,22 @@ export class OutboundEmailsController {
     return this.emails.proposalPreview(owner, body);
   }
 
+  /**
+   * Il PDF che verrebbe allegato alla email della versione (stesso corpo dell'anteprima), senza salvare nulla.
+   * Versione non componibile o PDF non generabile ⇒ 422 `PROPOSAL_NOT_SENDABLE` col campo.
+   */
+  @Post('proposal-preview/pdf')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  @Header('X-Content-Type-Options', 'nosniff')
+  async proposalPreviewPdf(
+    @CurrentOwner() owner: OwnerContext,
+    @Body({ schema: proposalEmailPreviewSchema }) body: ProposalEmailPreviewRequest,
+  ): Promise<StreamableFile> {
+    const pdf = await this.emails.proposalPreviewPdf(owner, body);
+    return pdfFile(pdf.bytes, pdf.filename);
+  }
+
   /** Indirizzi a cui si può scrivere per un record dell'anagrafica (prima di `:id`, che altrimenti li catturerebbe). */
   @Get('recipients')
   recipients(
@@ -91,10 +107,29 @@ export class OutboundEmailsController {
     return this.emails.recipients(owner, query);
   }
 
+  /** I byte esatti del PDF allegato a un'email (quelli salvati e coperti dal consenso). Senza allegato ⇒ 404. */
+  @Get(':id/attachment')
+  @Header('Cache-Control', 'no-store')
+  @Header('X-Content-Type-Options', 'nosniff')
+  async attachment(@CurrentOwner() owner: OwnerContext, @Param('id') id: string): Promise<StreamableFile> {
+    const file = await this.emails.attachment(owner, id);
+    return pdfFile(file.bytes, file.filename);
+  }
+
   @Get(':id')
   detail(@CurrentOwner() owner: OwnerContext, @Param('id') id: string): Promise<OutboundEmailDetailResponse> {
     return this.emails.detail(owner, id);
   }
+}
+
+/** Risposta con un PDF da scaricare: il nome è già sicuro (ASCII, senza spazi né virgolette), lo si ricontrolla. */
+function pdfFile(bytes: Uint8Array, filename: string): StreamableFile {
+  const safe = /^[a-z0-9]+(?:-[a-z0-9]+)*\.pdf$/.test(filename) ? filename : 'offerta.pdf';
+  return new StreamableFile(Buffer.from(bytes), {
+    type: 'application/pdf',
+    disposition: `attachment; filename="${safe}"`,
+    length: bytes.length,
+  });
 }
 
 /** Solleciti di pagamento: il proprietario sceglie i clienti, il sistema compone il testo dal modello confermato. */

@@ -1,7 +1,16 @@
 import { MAIL_RESOURCE } from '@iconweave/contracts';
-import { checkOutboundContent, normalizeAddress } from '@iconweave/core';
+import { createHash } from 'node:crypto';
+import { checkOutboundAttachments, checkOutboundContent, normalizeAddress, type OutboundAttachmentRef } from '@iconweave/core';
 import { ProviderError, type ProviderRequest, type ProviderSuccess, type ToolProvider, type VerificationResult } from '../tool-provider.js';
-import { composeMessage, isPlainAddress, MessageCompositionError, OUTBOUND_MARKER_HEADER, outboundMarker, toRaw } from './message.js';
+import {
+  composeMessage,
+  isPlainAddress,
+  MessageCompositionError,
+  OUTBOUND_MARKER_HEADER,
+  type OutboundMessageAttachment,
+  outboundMarker,
+  toRaw,
+} from './message.js';
 import {
   errorReason,
   GMAIL_API_BASE_URL,
@@ -42,6 +51,10 @@ import {
 // Trovato ⇒ `found` con l'id di Gmail e il Message-ID vero letto dalle intestazioni; altrimenti `inconclusive` con i
 // messaggi guardati e la finestra, mai `absent`: una ricerca vuota non prova che l'invio non sia avvenuto. Senza
 // credenziali di lettura la verifica non c'è (`unsupported`).
+// Allegati (dal 20/11/2026, solo il PDF di un'email d'offerta): il payload ne dichiara nome, tipo, dimensione e impronta;
+// i byte li dà il worker (`attachments`, letti dalla tabella degli allegati per la riga del registro, mai rigenerati).
+// Prima dell'invio il fornitore ricalcola dimensione e impronta: un allegato non dichiarato, mancante o diverso è un
+// errore certo (FAILED, nessuna richiesta a Gmail).
 
 export const GMAIL_SEND_SCOPE = 'https://www.googleapis.com/auth/gmail.send';
 /** Permessi ammessi nel token d'invio, oltre a `gmail.send`: solo l'identità, per riconoscere la casella. */
@@ -75,6 +88,11 @@ export interface GmailSendProviderOptions {
   unitsPerMinute?: number;
   /** Orologio in millisecondi (data del messaggio, quota, scadenza del token). */
   now?: () => number;
+  /**
+   * Byte degli allegati dell'azione (dalla riga del registro), letti subito prima dell'invio senza transazioni aperte.
+   * Senza, un payload che dichiara un allegato non parte.
+   */
+  attachments?: (request: ProviderRequest) => Promise<readonly OutboundMessageAttachment[]>;
 }
 
 /**
@@ -96,13 +114,14 @@ interface SendInput {
   to: string;
   subject: string;
   body: string;
+  attachments: OutboundAttachmentRef[];
 }
 
 const reject = (detail: string) => new ProviderError('REQUEST_REJECTED', `Invio non valido: ${detail}.`, true);
 
 function sendInput(payload: Record<string, unknown>): SendInput {
   for (const key of Object.keys(payload)) {
-    if (!['mailbox', 'to', 'subject', 'body'].includes(key)) throw reject(`campo ${key.slice(0, 40)} non previsto`);
+    if (!['mailbox', 'to', 'subject', 'body', 'attachments'].includes(key)) throw reject(`campo ${key.slice(0, 40)} non previsto`);
   }
   if (payload.mailbox !== MAIL_RESOURCE) throw reject('casella diversa da quella configurata nel worker');
   const { to, subject, body } = payload;
@@ -112,7 +131,28 @@ function sendInput(payload: Record<string, unknown>): SendInput {
   if (typeof subject !== 'string' || typeof body !== 'string') throw reject('oggetto e testo devono essere testo');
   const issues = checkOutboundContent({ subject, body });
   if (issues.length > 0) throw reject(`contenuto non ammesso (${issues.map((i) => i.code).join(', ')})`);
-  return { to: address, subject, body };
+  const attachmentIssues = checkOutboundAttachments(payload.attachments, { allowed: true });
+  if (attachmentIssues.length > 0) throw reject(`allegato non ammesso (${attachmentIssues.map((i) => i.code).join(', ')})`);
+  const attachments = (payload.attachments ?? []) as OutboundAttachmentRef[];
+  return { to: address, subject, body, attachments };
+}
+
+/** I byte da allegare devono essere esattamente quelli dichiarati nel payload (nome, tipo, dimensione, impronta). */
+function matchAttachments(
+  declared: readonly OutboundAttachmentRef[],
+  loaded: readonly OutboundMessageAttachment[],
+): OutboundMessageAttachment[] {
+  if (loaded.length !== declared.length) {
+    throw reject(loaded.length > declared.length ? 'allegati non dichiarati nel consenso' : 'allegato dichiarato ma non trovato');
+  }
+  return declared.map((ref, index) => {
+    const file = loaded[index] as OutboundMessageAttachment;
+    const sha256 = createHash('sha256').update(file.content).digest('hex');
+    if (file.filename !== ref.filename || file.contentType !== ref.contentType || file.content.length !== ref.sizeBytes || sha256 !== ref.sha256) {
+      throw reject("l'allegato non è quello approvato (impronta o dimensione diverse)");
+    }
+    return file;
+  });
 }
 
 /** Token d'accesso di una delle due credenziali, in memoria. */
@@ -267,8 +307,10 @@ export class GmailSendProvider implements ToolProvider {
   private readonly timeoutMs: number;
   private readonly now: () => number;
   private readonly quota: QuotaBucket;
+  private readonly loadAttachments: GmailSendProviderOptions['attachments'] | null;
 
   constructor(options: GmailSendProviderOptions) {
+    this.loadAttachments = options.attachments ?? null;
     const complete = (c: GmailCredentials | null | undefined): c is GmailCredentials =>
       !!c && [c.clientId, c.clientSecret, c.refreshToken, c.mailbox].every((v) => v.trim() !== '');
     this.fetchFn = options.fetch ?? ((input, init) => fetch(input, init));
@@ -313,6 +355,7 @@ export class GmailSendProvider implements ToolProvider {
     const mailbox = normalizeAddress(this.sender.credentials.mailbox);
     if (!mailbox) throw new ProviderError('NOT_CONFIGURED', 'GMAIL_MAILBOX non è un indirizzo valido.', true);
     const marker = outboundMarker(key);
+    const attachments = await this.attachmentsFor(request, input.attachments);
     let raw: string;
     try {
       raw = toRaw(
@@ -323,6 +366,7 @@ export class GmailSendProvider implements ToolProvider {
           body: input.body,
           date: new Date(this.now()),
           marker,
+          ...(attachments.length > 0 ? { attachments } : {}),
         }),
       );
     } catch (error) {
@@ -338,6 +382,21 @@ export class GmailSendProvider implements ToolProvider {
       result,
       costCents: 0,
     };
+  }
+
+  /** Byte degli allegati dichiarati, dal worker; un errore di lettura è certo (nessuna email partita). */
+  private async attachmentsFor(request: ProviderRequest, declared: readonly OutboundAttachmentRef[]): Promise<OutboundMessageAttachment[]> {
+    if (!this.loadAttachments) {
+      if (declared.length > 0) throw reject('allegato dichiarato ma il worker non sa leggerlo');
+      return [];
+    }
+    let loaded: readonly OutboundMessageAttachment[];
+    try {
+      loaded = await this.loadAttachments(request);
+    } catch {
+      throw new ProviderError('ATTACHMENT_UNAVAILABLE', 'Allegato non leggibile prima dell’invio: nessuna email inviata.', true);
+    }
+    return matchAttachments(declared, loaded);
   }
 
   private reserve(units: number): void {

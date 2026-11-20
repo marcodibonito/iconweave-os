@@ -46,25 +46,93 @@ export type OutboundCounterpartyKind = (typeof OUTBOUND_COUNTERPARTY_KINDS)[numb
 export const OUTBOUND_EMAIL_LIMITS = { subjectChars: 250, bodyChars: 20_000, bodyLines: 1_000 } as const;
 
 /**
+ * Allegato di un'email in uscita (gli stessi valori di `@iconweave/core`, controllati da una prova): uno solo, solo PDF,
+ * solo per l'email di un'offerta, al più 2 MiB, nome del file ASCII di al più 80 caratteri.
+ */
+export const OUTBOUND_ATTACHMENT_LIMITS = { maxCount: 1, maxBytes: 2 * 1024 * 1024, filenameChars: 80, contentType: 'application/pdf' } as const;
+
+/**
  * Note da mostrare a chi approva, anche nella scheda della email: la responsabilità del contenuto resta sua.
  */
 export const OUTBOUND_EMAIL_NOTES: readonly string[] = Object.freeze([
-  'Il sistema non legge né interpreta il testo: parte esattamente ciò che approvi, a un solo destinatario, come testo semplice.',
+  'Il sistema non legge né interpreta il testo: parte esattamente ciò che approvi, a un solo destinatario, come testo semplice; l’email di un’offerta porta anche il suo PDF, quello esatto di cui vedi nome, dimensione e impronta.',
   'Un rifiuto commerciale a un cliente è riservato al proprietario (L3): il sistema non sa riconoscerlo dal testo, quindi la responsabilità del contenuto resta di chi approva.',
   'Approvata non vuol dire inviata: il worker la invia una volta sola e, se l’esito è incerto, non la rimanda ma la cerca tra gli inviati.',
 ]);
 
-/** Payload dell'azione `mail.message.send`: la casella è l'alias del worker, un solo destinatario. */
+/**
+ * Allegato dichiarato nel payload dell'invio (puntata 40): nome, tipo, dimensione e impronta SHA-256 del file salvato in
+ * `outbound_email_attachments`, mai i byte. Il consenso copre quindi anche l'allegato esatto.
+ */
+export interface OutboundMailAttachmentRef {
+  [key: string]: string | number;
+  filename: string;
+  contentType: 'application/pdf';
+  sizeBytes: number;
+  sha256: string;
+}
+
+/**
+ * Payload dell'azione `mail.message.send`: la casella è l'alias del worker, un solo destinatario. `attachments` c'è solo
+ * per l'email di un'offerta (un PDF); per le altre origini il payload resta quello di sempre (stessa impronta).
+ */
 export interface OutboundMailPayload {
-  [key: string]: string | string[];
+  [key: string]: string | string[] | OutboundMailAttachmentRef[];
   mailbox: string;
   to: string[];
   subject: string;
   body: string;
 }
 
-export function outboundMailPayload(input: { to: string; subject: string; body: string }): OutboundMailPayload {
-  return { mailbox: MAIL_RESOURCE, to: [input.to], subject: input.subject, body: input.body };
+export function outboundMailPayload(input: {
+  to: string;
+  subject: string;
+  body: string;
+  attachments?: readonly OutboundMailAttachmentRef[];
+}): OutboundMailPayload {
+  const payload: OutboundMailPayload = { mailbox: MAIL_RESOURCE, to: [input.to], subject: input.subject, body: input.body };
+  if (input.attachments && input.attachments.length > 0) {
+    payload.attachments = input.attachments.map((a) => ({
+      filename: a.filename,
+      contentType: a.contentType,
+      sizeBytes: a.sizeBytes,
+      sha256: a.sha256,
+    }));
+  }
+  return payload;
+}
+
+/**
+ * Allegati dichiarati in un payload d'invio, letti con cautela (il payload viene dal database): solo le voci con la
+ * forma attesa. Lista vuota se non ce ne sono.
+ */
+export function readOutboundMailAttachments(payload: unknown): OutboundMailAttachmentRef[] {
+  if (typeof payload !== 'object' || payload === null || Array.isArray(payload)) return [];
+  const list = (payload as Record<string, unknown>).attachments;
+  if (!Array.isArray(list)) return [];
+  return list.flatMap((item): OutboundMailAttachmentRef[] => {
+    if (typeof item !== 'object' || item === null) return [];
+    const v = item as Record<string, unknown>;
+    if (
+      typeof v.filename !== 'string' ||
+      v.contentType !== 'application/pdf' ||
+      typeof v.sizeBytes !== 'number' ||
+      typeof v.sha256 !== 'string' ||
+      !/^[0-9a-f]{64}$/.test(v.sha256)
+    ) {
+      return [];
+    }
+    return [{ filename: v.filename.slice(0, 200), contentType: 'application/pdf', sizeBytes: v.sizeBytes, sha256: v.sha256 }];
+  });
+}
+
+/** Allegato di un'email in uscita come lo restituisce l'API (i byte si scaricano a parte). */
+export interface OutboundEmailAttachmentResponse {
+  filename: string;
+  contentType: 'application/pdf';
+  sizeBytes: number;
+  /** Impronta SHA-256 dei byte (64 cifre esadecimali minuscole), la stessa del consenso. */
+  sha256: string;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -402,6 +470,8 @@ export interface OutboundEmailResponse {
   reminder: OutboundReminderSummary | null;
   /** Solo per l'origine `proposal`. */
   proposal: OutboundProposalRef | null;
+  /** Il PDF allegato (solo email d'offerta preparate dal 20/11/2026); null se l'email non ha allegati. */
+  attachment: OutboundEmailAttachmentResponse | null;
 }
 
 export interface OutboundReminderItemResponse {
@@ -476,6 +546,11 @@ export interface ProposalEmailPreviewResponse {
   blockers: ProposalEmailBlocker[];
   /** Destinatario indicato, se ammesso; null se non indicato o non ammesso (in quel caso c'è il blocco). */
   to: string | null;
+  /**
+   * Il PDF che verrebbe allegato (nome, dimensione, impronta), null se la versione non si compone o il PDF non si genera
+   * (allora tra i blocchi ci sono `PDF_UNSUPPORTED_CHARACTER` o `PDF_TOO_LARGE`). I byte: `POST /outbound-emails/proposal-preview/pdf`.
+   */
+  attachment: Omit<OutboundEmailAttachmentResponse, 'contentType'> | null;
 }
 
 export interface PaymentReminderRecipient {

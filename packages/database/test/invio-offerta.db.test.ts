@@ -2,7 +2,15 @@ import { createHash, randomBytes } from 'node:crypto';
 import { composeProposalEmail, proposalContentHash } from '@iconweave/core';
 import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { checkOutboundEmailSend, createDatabase, type Database, OUTBOUND_SEND_BLOCK_CODES, readProposalForEmail } from '../src/index.js';
+import {
+  checkOutboundEmailSend,
+  createDatabase,
+  type Database,
+  loadOutboundSendAttachments,
+  OUTBOUND_SEND_BLOCK_CODES,
+  readOutboundEmailAttachment,
+  readProposalForEmail,
+} from '../src/index.js';
 import { seedOwner } from '../src/seed.js';
 import { createTestDatabase, type TestDatabase } from '../src/testing.js';
 
@@ -97,7 +105,19 @@ interface PrepareOptions {
   email?: Record<string, unknown>;
   setPending?: boolean;
   contentHash?: string;
+  /** Allegato PDF (migrazione 0034): `false` ⇒ nessuno salvato (il payload lo dichiara comunque). */
+  attachment?: false | Record<string, unknown>;
+  /** Allegati dichiarati nel payload, al posto di quello del file; `null` ⇒ chiave assente. */
+  declared?: unknown;
+  /** Eseguita nella transazione dopo l'email e prima dell'allegato. */
+  beforeAttachment?: (tx: postgres.TransactionSql) => Promise<unknown>;
 }
+
+/** Un «PDF» di prova: inizia con %PDF- (come vuole il database) e cambia a ogni chiamata. */
+function fakePdf(): Buffer {
+  return Buffer.concat([Buffer.from('%PDF-1.7\n', 'latin1'), randomBytes(64)]);
+}
+const sha = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex');
 
 /** Email d'offerta come la crea l'API: consenso in attesa, versione in attesa, email, tutto in una transazione. */
 async function prepare(t: Org, options: PrepareOptions = {}): Promise<Prepared> {
@@ -107,6 +127,8 @@ async function prepare(t: Org, options: PrepareOptions = {}): Promise<Prepared> 
   const composed = composeProposalEmail(loaded.content);
   if (!composed.ok) throw new Error('versione non componibile');
   const to = options.to ?? 'amm@rossi.example';
+  const pdf = fakePdf();
+  const attachmentRef = { filename: 'offerta-1-sito-vetrina.pdf', contentType: 'application/pdf', sizeBytes: pdf.length, sha256: sha(pdf) };
   return sql.begin(async (tx) => {
     const logical = `mail:send:${randomBytes(6).toString('hex')}`;
     const payloadHash = hex();
@@ -117,7 +139,13 @@ async function prepare(t: Org, options: PrepareOptions = {}): Promise<Prepared> 
       operation_type: 'mail.message.send',
       provider: 'gmail',
       agent_id: t.cmo,
-      payload: tx.json({ mailbox: MAILBOX, to: [to], subject: composed.subject, body: composed.body }),
+      payload: tx.json({
+        mailbox: MAILBOX,
+        to: [to],
+        subject: composed.subject,
+        body: composed.body,
+        ...(options.declared === null ? {} : { attachments: (options.declared ?? [attachmentRef]) as never }),
+      }),
       payload_hash: payloadHash,
       risk_level: 'L2',
       policy_version: 1,
@@ -147,7 +175,21 @@ async function prepare(t: Org, options: PrepareOptions = {}): Promise<Prepared> 
       ...options.counterparty,
       ...options.email,
     } as never)} returning id`;
-    return { emailId: e?.id as string, approvalId, proposalId, logical };
+    const emailId = e?.id as string;
+    await options.beforeAttachment?.(tx);
+    if (options.attachment !== false) {
+      await tx`insert into outbound_email_attachments ${tx({
+        organization_id: t.org,
+        outbound_email_id: emailId,
+        filename: attachmentRef.filename,
+        content_type: attachmentRef.contentType,
+        size_bytes: attachmentRef.sizeBytes,
+        sha256: attachmentRef.sha256,
+        content: pdf,
+        ...(options.attachment ?? {}),
+      } as never)}`;
+    }
+    return { emailId, approvalId, proposalId, logical };
   });
 }
 
@@ -438,5 +480,160 @@ describe('condizione d’invio (checkOutboundEmailSend)', () => {
     expect(loaded?.content.items).toHaveLength(1);
     expect(proposalContentHash(loaded!.content)).toBe(proposalContentHash({ ...loaded!.content, amount: '1500' }));
     expect(await readProposalForEmail(db, B.org, proposalId)).toBeNull();
+  });
+});
+
+describe('PDF allegato all’email dell’offerta (migrazione 0034)', () => {
+  const payloadOf = async (p: Prepared) => {
+    const [a] = await sql`select payload from approvals where id = ${p.approvalId}`;
+    return a?.payload as Record<string, unknown>;
+  };
+
+  it('nasce con l’email, uguale al payload; immutabile e mai cancellato; uno solo per email', async () => {
+    const p = await prepare(A);
+    const stored = await readOutboundEmailAttachment(db, A.org, p.emailId);
+    const [declared] = (await payloadOf(p)).attachments as Array<Record<string, unknown>>;
+    expect(stored).toMatchObject({ filename: declared?.filename, sizeBytes: declared?.sizeBytes, sha256: declared?.sha256, contentType: 'application/pdf' });
+    expect(createHash('sha256').update(stored!.content).digest('hex')).toBe(declared?.sha256);
+    expect(await rejection(sql`update outbound_email_attachments set filename = 'altro.pdf' where outbound_email_id = ${p.emailId}`)).toMatch(
+      /outbound_email_attachments_immutable/,
+    );
+    expect(await rejection(sql`delete from outbound_email_attachments where outbound_email_id = ${p.emailId}`)).toMatch(
+      /outbound_email_attachments_immutable/,
+    );
+    const pdf = fakePdf();
+    expect(
+      await rejection(sql`insert into outbound_email_attachments (organization_id, outbound_email_id, filename, content_type, size_bytes, sha256, content)
+        values (${A.org}, ${p.emailId}, 'offerta-1-x.pdf', 'application/pdf', ${pdf.length}, ${sha(pdf)}, ${pdf})`),
+    ).toMatch(/solo nella transazione che crea l'email|outbound_email_attachments_email_uq/);
+    expect(await readOutboundEmailAttachment(db, B.org, p.emailId)).toBeNull();
+  });
+
+  it('dimensione, impronta, tipo, nome e firma PDF verificati sui byte', async () => {
+    expect(await rejection(prepare(A, { attachment: { size_bytes: 10 } }))).toMatch(/outbound_email_attachments_size_ck/);
+    expect(await rejection(prepare(A, { attachment: { sha256: hex() } }))).toMatch(/outbound_email_attachments_sha256_ck/);
+    expect(await rejection(prepare(A, { attachment: { content_type: 'text/html' } }))).toMatch(/outbound_email_attachments_content_type_ck/);
+    expect(await rejection(prepare(A, { attachment: { filename: '../offerta.pdf' } }))).toMatch(/outbound_email_attachments_filename_ck/);
+    const html = Buffer.from('<html>non un pdf</html>');
+    expect(
+      await rejection(prepare(A, { attachment: { content: html, size_bytes: html.length, sha256: sha(html) } })),
+    ).toMatch(/outbound_email_attachments_pdf_ck/);
+  });
+
+  it('l’allegato deve essere quello dichiarato nel consenso, con il consenso in attesa', async () => {
+    const other = fakePdf();
+    expect(
+      await rejection(prepare(A, { declared: [{ filename: 'offerta-1-sito-vetrina.pdf', contentType: 'application/pdf', sizeBytes: other.length, sha256: sha(other) }] })),
+    ).toMatch(/non è quello dichiarato nel consenso/);
+    expect(
+      await rejection(
+        prepare(A, {
+          beforeAttachment: (tx) =>
+            tx`update approvals set status = 'REJECTED', version = 2, decided_by = ${A.user}, decided_at = now(), decision_reason = 'No'
+              where organization_id = ${A.org} and status = 'PENDING' and payload -> 'attachments' is not null
+                and id = (select approval_id from outbound_emails order by created_at desc limit 1)`,
+        }),
+      ),
+    ).toMatch(/non PENDING/);
+  });
+
+  it('email d’offerta: allegato obbligatorio nel payload (uno) e salvato entro la fine della transazione', async () => {
+    expect(await rejection(prepare(A, { declared: null }))).toMatch(/la email non corrisponde al consenso/);
+    const pdf = fakePdf();
+    const ref = { filename: 'offerta-1-a.pdf', contentType: 'application/pdf', sizeBytes: pdf.length, sha256: sha(pdf) };
+    expect(await rejection(prepare(A, { declared: [ref, ref] }))).toMatch(/la email non corrisponde al consenso/);
+    expect(await rejection(prepare(A, { attachment: false }))).toMatch(/outbound_emails_attachment_complete/);
+  });
+
+  it('un’email non d’offerta non porta allegati (né nel payload né salvati)', async () => {
+    const pdf = fakePdf();
+    const ref = { filename: 'offerta-1-a.pdf', contentType: 'application/pdf', sizeBytes: pdf.length, sha256: sha(pdf) };
+    const manual = (payload: Record<string, unknown>, attach: boolean) =>
+      sql.begin(async (tx) => {
+        const logical = `mail:send:${randomBytes(6).toString('hex')}`;
+        const payloadHash = hex();
+        const [a] = await tx`insert into approvals ${tx({
+          organization_id: A.org,
+          logical_action_id: logical,
+          idempotency_key: hex(),
+          operation_type: 'mail.message.send',
+          provider: 'gmail',
+          agent_id: A.cmo,
+          payload: tx.json(payload as never),
+          payload_hash: payloadHash,
+          risk_level: 'L2',
+          policy_version: 1,
+          max_cost_cents: 0,
+        })} returning id`;
+        const [e] = await tx`insert into outbound_emails ${tx({
+          organization_id: A.org,
+          origin: 'manual',
+          agent_key: 'cmo',
+          counterparty_kind: 'client',
+          client_id: A.client,
+          recipient: 'amm@rossi.example',
+          subject: 'Ciao',
+          body: 'Testo',
+          logical_action_id: logical,
+          approval_id: a?.id as string,
+          payload_hash: payloadHash,
+          created_by: A.user,
+        } as never)} returning id`;
+        if (attach) {
+          await tx`insert into outbound_email_attachments (organization_id, outbound_email_id, filename, content_type, size_bytes, sha256, content)
+            values (${A.org}, ${e?.id as string}, ${ref.filename}, 'application/pdf', ${pdf.length}, ${ref.sha256}, ${pdf})`;
+        }
+      });
+    const base = { mailbox: MAILBOX, to: ['amm@rossi.example'], subject: 'Ciao', body: 'Testo' };
+    await manual(base, false);
+    expect(await rejection(manual({ ...base, attachments: [ref] }, false))).toMatch(/la email non corrisponde al consenso/);
+    expect(await rejection(manual(base, true))).toMatch(/solo l'email di un'offerta porta un allegato/);
+  });
+
+  it('condizione d’invio: file uguale ⇒ parte; file cambiato o mancante ⇒ PROPOSAL_ATTACHMENT_CHANGED', async () => {
+    const ok = await prepare(A);
+    expect(await checkOutboundEmailSend(db, A.org, ok.logical, await payloadOf(ok))).toEqual({ ok: true });
+
+    // Manomissione (solo in prova): il trigger d'immutabilità spento per riscrivere il file con un altro PDF valido.
+    const tampered = await prepare(A);
+    const other = fakePdf();
+    await sql.begin(async (tx) => {
+      await tx`alter table outbound_email_attachments disable trigger outbound_email_attachments_immutable`;
+      await tx`update outbound_email_attachments set content = ${other}, size_bytes = ${other.length}, sha256 = ${sha(other)}
+        where outbound_email_id = ${tampered.emailId}`;
+      await tx`alter table outbound_email_attachments enable trigger outbound_email_attachments_immutable`;
+    });
+    expect(await checkOutboundEmailSend(db, A.org, tampered.logical, await payloadOf(tampered))).toMatchObject({
+      ok: false,
+      code: OUTBOUND_SEND_BLOCK_CODES.proposalAttachmentChanged,
+    });
+
+    const removed = await prepare(A);
+    await sql.begin(async (tx) => {
+      await tx`alter table outbound_email_attachments disable trigger outbound_email_attachments_immutable`;
+      await tx`delete from outbound_email_attachments where outbound_email_id = ${removed.emailId}`;
+      await tx`alter table outbound_email_attachments enable trigger outbound_email_attachments_immutable`;
+    });
+    expect(await checkOutboundEmailSend(db, A.org, removed.logical, await payloadOf(removed))).toMatchObject({
+      ok: false,
+      code: OUTBOUND_SEND_BLOCK_CODES.proposalAttachmentChanged,
+    });
+    // Payload che non dichiara l'allegato salvato (azione diversa da quella approvata) ⇒ non parte.
+    const { attachments: _omitted, ...withoutAttachment } = await payloadOf(ok);
+    expect(await checkOutboundEmailSend(db, A.org, ok.logical, withoutAttachment)).toMatchObject({
+      ok: false,
+      code: OUTBOUND_SEND_BLOCK_CODES.proposalAttachmentChanged,
+    });
+  });
+
+  it('il fornitore legge i byte dalla riga del registro (stessa azienda, mai rigenerati)', async () => {
+    const p = await prepare(A);
+    await approve(p, A);
+    const ledgerId = await reserve(p);
+    const [found] = await loadOutboundSendAttachments(db, A.org, ledgerId);
+    const stored = await readOutboundEmailAttachment(db, A.org, p.emailId);
+    expect(found?.sha256).toBe(stored?.sha256);
+    expect(Buffer.from(found!.content).equals(Buffer.from(stored!.content))).toBe(true);
+    expect(await loadOutboundSendAttachments(db, B.org, ledgerId)).toEqual([]);
   });
 });

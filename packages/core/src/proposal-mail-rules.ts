@@ -175,10 +175,9 @@ function trimBlankLines(lines: readonly string[]): string[] {
   return lines.slice(start, end);
 }
 
-/** Unisce testo prima, blocco e testo dopo con una sola riga vuota fra le parti non vuote. */
-function joinAround(before: readonly string[], block: string, after: readonly string[]): string {
-  const parts = [trimBlankLines(before).join('\n'), block, trimBlankLines(after).join('\n')].filter((part) => part !== '');
-  return parts.join('\n\n');
+/** Testo prima e dopo il blocco, senza righe vuote in testa o in coda. */
+function around(before: readonly string[], after: readonly string[]): { before: string; after: string } {
+  return { before: trimBlankLines(before).join('\n'), after: trimBlankLines(after).join('\n') };
 }
 
 /** Paragrafi del testo: gruppi di righe non vuote separati da una o più righe vuote, con la riga d'inizio. */
@@ -221,6 +220,22 @@ export function proposalBodyIsEmpty(body: string): boolean {
  * com'è.
  */
 export function placeProposalBlock(body: string, block: string): ProposalBlockResult {
+  const split = splitProposalBody(body);
+  if (!split.ok) return split;
+  const parts = [split.before, block, split.after].filter((part) => part !== '');
+  return { ok: true, text: parts.join('\n\n'), placement: split.placement };
+}
+
+export type ProposalBodySplit =
+  | { ok: true; before: string; after: string; placement: ProposalBlockPlacement }
+  | { ok: false; code: ProposalPlaceholderIssueCode; message: string };
+
+/**
+ * Dove va il blocco dell'offerta, senza il blocco: il testo prima e quello dopo (senza righe vuote in testa o in coda,
+ * il segnaposto tolto), con la stessa regola di `placeProposalBlock`, che la usa. Serve anche al PDF, dove il blocco è
+ * una tabella: email e PDF mettono le voci nello stesso punto del testo.
+ */
+export function splitProposalBody(body: string): ProposalBodySplit {
   const occurrences = [...body.matchAll(PLACEHOLDER_ANY)].length;
   const lines = body.split('\n');
   if (occurrences > 1) {
@@ -239,14 +254,14 @@ export function placeProposalBlock(body: string, block: string): ProposalBlockRe
         message: `Il segnaposto ${PROPOSAL_ITEMS_PLACEHOLDER} deve stare da solo su una riga, scritto esattamente così. Crea una nuova versione con il testo corretto.`,
       };
     }
-    return { ok: true, text: joinAround(lines.slice(0, index), block, lines.slice(index + 1)), placement: 'placeholder' };
+    return { ok: true, ...around(lines.slice(0, index), lines.slice(index + 1)), placement: 'placeholder' };
   }
   const paragraphs = paragraphsOf(lines);
   const last = paragraphs.at(-1);
   if (paragraphs.length >= 2 && last && isShortClosing(last.lines)) {
-    return { ok: true, text: joinAround(lines.slice(0, last.start), block, lines.slice(last.start)), placement: 'before_closing' };
+    return { ok: true, ...around(lines.slice(0, last.start), lines.slice(last.start)), placement: 'before_closing' };
   }
-  return { ok: true, text: joinAround(lines, block, []), placement: 'end' };
+  return { ok: true, ...around(lines, []), placement: 'end' };
 }
 
 /** Blocco dell'offerta: «Offerta n. …», le voci in ordine di posizione, il totale, la valuta e la validità. */

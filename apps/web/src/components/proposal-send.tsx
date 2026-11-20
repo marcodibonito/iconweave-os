@@ -2,6 +2,7 @@
 // (nessun markup interpretato, gli indirizzi web non sono collegamenti), e i blocchi in parole come li dà l'API. Qui non
 // si compone né si ricalcola nulla. Provato in proposal-send.test.tsx.
 import type { ProposalEmailPreviewResponse } from '@iconweave/contracts';
+import { isPdfBlocker } from '../lib/outbound-email-labels';
 import { PlainText } from './approvals';
 import { DataList } from './ui';
 
@@ -10,10 +11,13 @@ export const previewBlockers = (preview: Pick<ProposalEmailPreviewResponse, 'blo
   preview.blockers.filter((blocker) => blocker.field !== 'to');
 
 export function ProposalSendPreview({ preview }: { preview: Pick<ProposalEmailPreviewResponse, 'subject' | 'body' | 'blockers' | 'version'> }) {
-  const blockers = previewBlockers(preview);
+  const all = previewBlockers(preview);
+  // I blocchi del PDF si spiegano nella riga «Allegato» (ProposalPdfPreview); qui solo il rimando.
+  const blockers = all.filter((blocker) => !isPdfBlocker(blocker));
+  const pdfBlocked = all.length > blockers.length;
   return (
     <>
-      {blockers.length > 0 && (
+      {all.length > 0 && (
         <div className="em-denied" role="note">
           <p>Questa versione non si può preparare per l&apos;invio:</p>
           <ul className="inv-issues">
@@ -22,6 +26,7 @@ export function ProposalSendPreview({ preview }: { preview: Pick<ProposalEmailPr
                 <span className="mail-text">{blocker.message}</span> <code className="gov-code">{blocker.code}</code>
               </li>
             ))}
+            {pdfBlocked && <li>Il PDF dell&apos;offerta non si genera: il motivo è sotto, in «Allegato».</li>}
           </ul>
         </div>
       )}
