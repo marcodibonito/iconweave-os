@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { type ProposalMailInput, type ProposalMailUnit, proposalContentHash, proposalValidityExpired, romeDate } from '@iconweave/core';
 import { type SQL, sql } from 'drizzle-orm';
 import type { Database } from './index.js';
@@ -32,6 +33,8 @@ export const OUTBOUND_SEND_BLOCK_CODES = {
   proposalExpired: 'PROPOSAL_VALIDITY_EXPIRED',
   opportunityClosed: 'OPPORTUNITY_CLOSED',
   recipientOutside: 'RECIPIENT_NOT_IN_OPPORTUNITY',
+  // PDF allegato all'email dell'offerta (migrazione 0034)
+  proposalAttachmentChanged: 'PROPOSAL_ATTACHMENT_CHANGED',
 } as const;
 
 export type OutboundSendCheck = { ok: true } | { ok: false; code: string; reason: string };
@@ -79,6 +82,11 @@ export interface ProposalForEmail {
   opportunityStage: string;
   clientId: string;
   leadId: string | null;
+  /** Nome attuale del cliente della trattativa e dell'azienda (servono al PDF). */
+  clientName: string;
+  organizationName: string;
+  /** Istante di creazione della versione (ISO): data del PDF e date dei suoi metadati. */
+  createdAt: string;
   /** Contenuto da comporre con `composeProposalEmail` (titolo attuale della trattativa). */
   content: ProposalMailInput;
 }
@@ -110,11 +118,17 @@ export async function readProposalForEmail(
     stage: string;
     client_id: string;
     lead_id: string | null;
+    client_name: string;
+    organization_name: string;
+    created_at: string | Date;
   }>(sql`
     select p.id, p.opportunity_id, p.version, p.status, p.subject, p.body, p.amount::text as amount, p.currency,
-      p.valid_until::text as valid_until, p.approval_request_id, p.payload_hash, o.title, o.stage, o.client_id, o.lead_id
+      p.valid_until::text as valid_until, p.approval_request_id, p.payload_hash, o.title, o.stage, o.client_id, o.lead_id,
+      c.name as client_name, org.name as organization_name, p.created_at
     from proposals p
     join opportunities o on o.organization_id = p.organization_id and o.id = p.opportunity_id
+    join clients c on c.organization_id = o.organization_id and c.id = o.client_id
+    join organizations org on org.id = p.organization_id
     where p.organization_id = ${organizationId} and p.id = ${proposalId}${lock}`);
   if (!row) return null;
   const items = await executor.execute<{
@@ -138,6 +152,9 @@ export async function readProposalForEmail(
     opportunityStage: row.stage,
     clientId: row.client_id,
     leadId: row.lead_id,
+    clientName: row.client_name,
+    organizationName: row.organization_name,
+    createdAt: new Date(row.created_at).toISOString(),
     content: {
       opportunityTitle: row.title,
       version: row.version,
@@ -236,6 +253,8 @@ export async function checkOutboundEmailSend(
     }
   }
   if (email.origin === 'proposal' && email.proposal_id) {
+    const attached = await checkProposalAttachment(executor, organizationId, email.id, payload);
+    if (!attached.ok) return attached;
     return checkProposalEmail(executor, organizationId, {
       approvalId: email.approval_id,
       proposalId: email.proposal_id,
@@ -301,6 +320,119 @@ async function checkProposalEmail(
       code: OUTBOUND_SEND_BLOCK_CODES.recipientOutside,
       reason: "Il destinatario non appartiene più alla trattativa: l'offerta non parte.",
     };
+  }
+  return { ok: true };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// PDF allegato all'email dell'offerta (migrazione 0034)
+// ---------------------------------------------------------------------------------------------------------------
+
+/** Allegato dichiarato nel payload, letto con cautela: null se manca o non ha la forma attesa. */
+function declaredAttachment(payload: Record<string, unknown>): { filename: string; contentType: string; sizeBytes: number; sha256: string } | null {
+  const list = payload.attachments;
+  if (!Array.isArray(list) || list.length !== 1) return null;
+  const item = list[0] as Record<string, unknown> | null;
+  if (typeof item !== 'object' || item === null) return null;
+  const { filename, contentType, sizeBytes, sha256 } = item;
+  if (typeof filename !== 'string' || typeof contentType !== 'string' || typeof sizeBytes !== 'number' || typeof sha256 !== 'string') {
+    return null;
+  }
+  return { filename, contentType, sizeBytes, sha256 };
+}
+
+/** Allegato salvato di un'email (metadati e byte). */
+export interface OutboundEmailAttachmentRow {
+  outboundEmailId: string;
+  filename: string;
+  contentType: string;
+  sizeBytes: number;
+  sha256: string;
+  content: Uint8Array;
+}
+
+type AttachmentDbRow = { outbound_email_id: string; filename: string; content_type: string; size_bytes: number; sha256: string; content: Uint8Array };
+
+const toAttachment = (row: AttachmentDbRow): OutboundEmailAttachmentRow => ({
+  outboundEmailId: row.outbound_email_id,
+  filename: row.filename,
+  contentType: row.content_type,
+  sizeBytes: row.size_bytes,
+  sha256: row.sha256,
+  content: new Uint8Array(row.content),
+});
+
+/** Allegato di un'email della stessa azienda, con i byte; null se l'email non ne ha. */
+export async function readOutboundEmailAttachment(
+  executor: OutboundEmailExecutor,
+  organizationId: string,
+  outboundEmailId: string,
+): Promise<OutboundEmailAttachmentRow | null> {
+  const [row] = await executor.execute<AttachmentDbRow>(sql`
+    select outbound_email_id, filename, content_type, size_bytes, sha256, content from outbound_email_attachments
+    where organization_id = ${organizationId} and outbound_email_id = ${outboundEmailId}`);
+  return row ? toAttachment(row) : null;
+}
+
+/**
+ * Allegati da mandare con l'azione d'invio registrata nella riga del registro indicata (stessa azienda): quelli
+ * dell'email della stessa azione logica. Lettura breve, fuori da ogni transazione del Gateway: la chiama il fornitore
+ * subito prima della richiesta di rete. Il fornitore ne ricontrolla impronta e dimensione contro il payload.
+ */
+export async function loadOutboundSendAttachments(
+  executor: OutboundEmailExecutor,
+  organizationId: string,
+  ledgerId: string,
+): Promise<OutboundEmailAttachmentRow[]> {
+  const rows = await executor.execute<AttachmentDbRow>(sql`
+    select x.outbound_email_id, x.filename, x.content_type, x.size_bytes, x.sha256, x.content
+    from external_action_ledger l
+    join outbound_emails e on e.organization_id = l.organization_id and e.logical_action_id = l.logical_action_id
+    join outbound_email_attachments x on x.organization_id = e.organization_id and x.outbound_email_id = e.id
+    where l.organization_id = ${organizationId} and l.id = ${ledgerId}`);
+  return rows.map(toAttachment);
+}
+
+/** Salva l'allegato di un'email d'offerta nella transazione che la crea (il database ricontrolla tutto). */
+export async function insertOutboundEmailAttachment(
+  executor: OutboundEmailExecutor,
+  input: { organizationId: string; outboundEmailId: string; filename: string; contentType: string; sizeBytes: number; sha256: string; content: Uint8Array },
+): Promise<void> {
+  await executor.execute(sql`
+    insert into outbound_email_attachments (organization_id, outbound_email_id, filename, content_type, size_bytes, sha256, content)
+    values (${input.organizationId}, ${input.outboundEmailId}, ${input.filename}, ${input.contentType}, ${input.sizeBytes},
+      ${input.sha256}, ${Buffer.from(input.content)})`);
+}
+
+/**
+ * Condizione d'invio dell'allegato di un'email d'offerta: il payload dichiara un allegato e il file salvato c'è, con lo
+ * stesso nome e tipo, e la dimensione e l'impronta ricalcolate qui sui byte sono quelle del consenso. Altrimenti
+ * `PROPOSAL_ATTACHMENT_CHANGED` (la versione torna in bozza con la sincronizzazione della 0030). Un'email d'offerta
+ * preparata prima della 0034 (nessun allegato dichiarato né salvato) passa com'era.
+ */
+async function checkProposalAttachment(
+  executor: OutboundEmailExecutor,
+  organizationId: string,
+  emailId: string,
+  payload: Record<string, unknown>,
+): Promise<OutboundSendCheck> {
+  const declared = declaredAttachment(payload);
+  const stored = await readOutboundEmailAttachment(executor, organizationId, emailId);
+  if (!declared && payload.attachments === undefined && !stored) return { ok: true };
+  const changed: OutboundSendCheck = {
+    ok: false,
+    code: OUTBOUND_SEND_BLOCK_CODES.proposalAttachmentChanged,
+    reason: "Il PDF allegato non è più quello approvato (mancante o con un'impronta diversa): l'offerta non parte. Prepara di nuovo l'invio.",
+  };
+  if (!declared || !stored) return changed;
+  const sha256 = createHash('sha256').update(stored.content).digest('hex');
+  if (
+    stored.filename !== declared.filename ||
+    stored.contentType !== declared.contentType ||
+    stored.content.length !== declared.sizeBytes ||
+    sha256 !== declared.sha256
+  ) {
+    return changed;
   }
   return { ok: true };
 }

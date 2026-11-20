@@ -283,6 +283,8 @@ export const PRECONDITION_TEXT: Record<string, string> = {
   OPPORTUNITY_CLOSED: "La trattativa è stata chiusa prima dell'invio: l'offerta non parte e la versione torna in bozza.",
   RECIPIENT_NOT_IN_OPPORTUNITY:
     "Il destinatario non è più un indirizzo della trattativa in anagrafica (cliente, suoi referenti o lead): l'offerta non parte e la versione torna in bozza.",
+  PROPOSAL_ATTACHMENT_CHANGED:
+    "Il PDF dell'offerta salvato non è più quello approvato (manca, o nome, dimensione o impronta sono diversi): l'email non parte e la versione torna in bozza. Preparane una nuova.",
 };
 
 /** Frase di un controllo; un codice che l'interfaccia non conosce si dice per quello che è. */

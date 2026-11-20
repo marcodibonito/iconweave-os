@@ -11,6 +11,7 @@ import {
   type ApprovalSummaryResponse,
   type LedgerStatus,
   type ListResponse,
+  readOutboundMailAttachments,
 } from '@iconweave/contracts';
 import { and, asc, count, desc, eq, gt, schema, sql } from '@iconweave/database';
 import { approvalTimeExpired } from '@iconweave/governor';
@@ -178,6 +179,7 @@ export class ApprovalsService {
       payload: row.approval.payload as Record<string, unknown>,
       history: history.map(toAuditEventResponse),
       ledger: ledgerEntry,
+      attachments: readOutboundMailAttachments(row.approval.payload),
     };
   }
 

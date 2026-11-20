@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { PlainText } from '../../../../components/approvals';
 import { AutoRefresh } from '../../../../components/auto-refresh';
+import { EmailAttachmentFacts } from '../../../../components/email-attachment';
 import { MailTabs } from '../../../../components/mail';
 import { OutboundEmailFacts, OutboundStatePill } from '../../../../components/outbound-emails';
 import { ButtonLink, Card, type Column, DataList, DataTable, Notice, PageHeader } from '../../../../components/ui';
@@ -11,7 +12,7 @@ import { apiGet } from '../../../../lib/api-data';
 import { countLabel, formatAmount, formatDate } from '../../../../lib/format';
 import { LEDGER_STATUS, RULE_TEXT } from '../../../../lib/governance-labels';
 import { PROPOSAL_STATUS } from '../../../../lib/crm-labels';
-import { changesByItself, isUuid, needsReconciliation, OUTBOUND_ORIGIN, OUTBOUND_STATE, proposalHref } from '../../../../lib/outbound-email-labels';
+import { attachmentDownloadHref, changesByItself, isUuid, needsReconciliation, OUTBOUND_ORIGIN, OUTBOUND_STATE, proposalHref } from '../../../../lib/outbound-email-labels';
 import { requireOwner } from '../../../../lib/session';
 import { ServiceUnavailable } from '../../../service-unavailable';
 
@@ -112,6 +113,12 @@ export default async function OutboundEmailPage({ params }: { params: Promise<{ 
             </p>
           )}
         </Card>
+
+        {email.attachment && (
+          <Card title="Allegato" className="span-12">
+            <EmailAttachmentFacts attachment={email.attachment} downloadHref={attachmentDownloadHref(email.id)} />
+          </Card>
+        )}
 
         {email.proposal && (
           <Card title="Offerta" className="span-12">

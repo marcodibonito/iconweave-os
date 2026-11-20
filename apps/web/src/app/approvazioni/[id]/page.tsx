@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation';
 import { ApprovalHistory, ApprovalRequeue, HashView, PayloadView, PlainText, TextValues } from '../../../components/approvals';
 import { ActionForm, DialogButton, DialogCancel, FormActions, SubmitButton, TextAreaField } from '../../../components/form';
 import { JsonBlock, LedgerStatusPill, LevelPill, OperationName } from '../../../components/governance';
+import { EmailAttachmentFacts } from '../../../components/email-attachment';
 import { ButtonLink, Card, DataList, Notice, PageHeader, Pill } from '../../../components/ui';
 import { OutboundStatePill } from '../../../components/outbound-emails';
 import { WorkPage } from '../../../components/work-page';
@@ -12,7 +13,7 @@ import { apiGet } from '../../../lib/api-data';
 import { formatDateTime } from '../../../lib/format';
 import { centsText, findOperationInfo, LEDGER_STATUS, operationLabel } from '../../../lib/governance-labels';
 import type { SearchParams } from '../../../lib/list-params';
-import { outboundEmailIdOf, proposalHref } from '../../../lib/outbound-email-labels';
+import { attachmentDownloadHref, outboundEmailIdOf, proposalHref } from '../../../lib/outbound-email-labels';
 import { requireOwner } from '../../../lib/session';
 import { ServiceUnavailable } from '../../service-unavailable';
 import { approveApproval, rejectApproval, requeueApproval, revokeApproval } from '../actions';
@@ -125,6 +126,12 @@ export default async function ApprovalPage({ params, searchParams }: { params: P
             ]}
           />
         </Card>
+
+        {approval.attachments.map((attachment) => (
+          <Card key={attachment.sha256} title="Allegato coperto dal consenso" className="span-12">
+            <EmailAttachmentFacts attachment={attachment} downloadHref={emailId ? attachmentDownloadHref(emailId) : null} />
+          </Card>
+        ))}
 
         <Card title="Decisione e scadenza" className="span-6">
           <DataList

@@ -5,6 +5,10 @@ import { createHash } from 'node:crypto';
 // senza controllo (niente a capo, niente caratteri di controllo, indirizzi in forma semplice). Oggetto non ASCII o
 // lungo in parole codificate RFC 2047 (base64, UTF-8, mai una sequenza spezzata); testo in base64 a righe di 76
 // caratteri, quindi nessuna riga oltre i limiti della RFC 5322 e nessun problema con i punti a inizio riga.
+// Allegati (dal 20/11/2026, solo il PDF di un'offerta): con un allegato il messaggio diventa `multipart/mixed` (parte di
+// testo come sempre, poi la parte `application/pdf` in base64 a righe di 76 caratteri con `Content-Disposition:
+// attachment`), con un confine deterministico derivato dal contrassegno; senza allegati il messaggio è byte per byte
+// quello di prima.
 // Nessun Message-ID (dal 16/11/2026): Gmail sostituisce comunque quello fornito con uno proprio, senza conservarlo
 // (osservato sulla casella vera). Il messaggio si ritrova con il contrassegno `X-Iconweave-Action`, che Gmail conserva.
 
@@ -22,7 +26,7 @@ const MAX_HEADER_LINE = 78;
 
 export class MessageCompositionError extends Error {
   constructor(
-    readonly field: 'from' | 'to' | 'subject' | 'body' | 'marker',
+    readonly field: 'from' | 'to' | 'subject' | 'body' | 'marker' | 'attachment',
     message: string,
   ) {
     super(message);
@@ -39,7 +43,20 @@ export interface OutboundMessage {
   date: Date;
   /** Contrassegno dell'azione (`X-Iconweave-Action`), da `outboundMarker`. */
   marker: string;
+  /** Allegati (oggi al più il PDF dell'offerta). Assente o vuoto ⇒ messaggio di solo testo, come prima. */
+  attachments?: readonly OutboundMessageAttachment[];
 }
+
+export interface OutboundMessageAttachment {
+  /** Nome sicuro: minuscole ASCII, cifre e trattini, `.pdf`. */
+  filename: string;
+  contentType: 'application/pdf';
+  content: Uint8Array;
+}
+
+/** Tetto del messaggio composto (Gmail ne accetta 25 MB; il nostro allegato ne pesa al più 2). */
+export const OUTBOUND_MESSAGE_MAX_BYTES = 10 * 1024 * 1024;
+const ATTACHMENT_FILENAME = /^[a-z0-9]+(?:-[a-z0-9]+)*\.pdf$/;
 
 /** Nome dell'intestazione con il contrassegno dell'azione: serve a ritrovare il messaggio inviato. */
 export const OUTBOUND_MARKER_HEADER = 'X-Iconweave-Action';
@@ -91,30 +108,66 @@ export function encodeSubject(subject: string): string {
   return words.map((word) => `=?UTF-8?B?${Buffer.from(word, 'utf8').toString('base64')}?=`).join(`${CRLF} `);
 }
 
+/** Byte in base64 a righe di 76 caratteri, a capo CRLF. */
+function base64Lines(bytes: Uint8Array): string {
+  const encoded = Buffer.from(bytes).toString('base64');
+  return (encoded.match(/.{1,76}/g) ?? ['']).join(CRLF);
+}
+
 /** Testo in base64 a righe di 76 caratteri, a capo CRLF. */
 function encodeBody(body: string): string {
   if (BODY_FORBIDDEN.test(body)) throw new MessageCompositionError('body', 'Il testo contiene caratteri di controllo.');
   const normalized = body.replace(/\r\n?/g, '\n').replace(/\n/g, CRLF);
-  const encoded = Buffer.from(normalized, 'utf8').toString('base64');
-  return (encoded.match(/.{1,76}/g) ?? ['']).join(CRLF);
+  return base64Lines(Buffer.from(normalized, 'utf8'));
 }
+
+/** Confine delle parti: deterministico, dal contrassegno (i caratteri del base64 non lo contengono mai). */
+export const multipartBoundary = (marker: string): string => `iconweave-${marker}`;
 
 /** Messaggio completo (intestazioni, riga vuota, testo), righe terminate da CRLF. */
 export function composeMessage(message: OutboundMessage): string {
   if (!isPlainAddress(message.from)) throw new MessageCompositionError('from', 'Mittente non valido.');
   if (!isPlainAddress(message.to)) throw new MessageCompositionError('to', 'Destinatario non valido: un solo indirizzo, senza nome.');
   if (!/^[0-9a-f]{40}$/.test(message.marker)) throw new MessageCompositionError('marker', 'Contrassegno non valido.');
-  const headers = [
+  const common = [
     `From: ${message.from}`,
     `To: ${message.to}`,
     `Subject: ${encodeSubject(message.subject)}`,
     `Date: ${rfc5322Date(message.date)}`,
     `${OUTBOUND_MARKER_HEADER}: ${message.marker}`,
     'MIME-Version: 1.0',
-    'Content-Type: text/plain; charset=utf-8',
-    'Content-Transfer-Encoding: base64',
   ];
-  return `${headers.join(CRLF)}${CRLF}${CRLF}${encodeBody(message.body)}${CRLF}`;
+  const textHeaders = ['Content-Type: text/plain; charset=utf-8', 'Content-Transfer-Encoding: base64'];
+  const attachments = message.attachments ?? [];
+  if (attachments.length === 0) {
+    return `${[...common, ...textHeaders].join(CRLF)}${CRLF}${CRLF}${encodeBody(message.body)}${CRLF}`;
+  }
+  if (attachments.length > 1) throw new MessageCompositionError('attachment', 'Al più un allegato.');
+  const boundary = multipartBoundary(message.marker);
+  const parts = [`--${boundary}${CRLF}${textHeaders.join(CRLF)}${CRLF}${CRLF}${encodeBody(message.body)}${CRLF}`];
+  for (const attachment of attachments) {
+    if (attachment.contentType !== 'application/pdf') throw new MessageCompositionError('attachment', 'Si allega solo un PDF.');
+    if (attachment.filename.length > 80 || !ATTACHMENT_FILENAME.test(attachment.filename)) {
+      throw new MessageCompositionError('attachment', 'Nome del file dell’allegato non ammesso.');
+    }
+    if (attachment.content.length === 0) throw new MessageCompositionError('attachment', 'Allegato vuoto.');
+    parts.push(
+      `--${boundary}${CRLF}` +
+        [
+          `Content-Type: application/pdf; name="${attachment.filename}"`,
+          `Content-Disposition: attachment; filename="${attachment.filename}"`,
+          'Content-Transfer-Encoding: base64',
+        ].join(CRLF) +
+        `${CRLF}${CRLF}${base64Lines(attachment.content)}${CRLF}`,
+    );
+  }
+  // Intestazione ripiegata: con il confine sarebbe oltre i 78 caratteri raccomandati.
+  const head = [...common, `Content-Type: multipart/mixed;${CRLF} boundary="${boundary}"`].join(CRLF);
+  const composed = `${head}${CRLF}${CRLF}${parts.join('')}--${boundary}--${CRLF}`;
+  if (Buffer.byteLength(composed, 'utf8') > OUTBOUND_MESSAGE_MAX_BYTES) {
+    throw new MessageCompositionError('attachment', 'Messaggio oltre la dimensione ammessa.');
+  }
+  return composed;
 }
 
 /** Il messaggio nella forma che chiede `users.messages.send` (`raw`, base64url). */

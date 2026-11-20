@@ -13,6 +13,8 @@ import {
   OUTBOUND_MAIL_OPERATION,
   type OutboundCounterparty,
   type OutboundCounterpartyKind,
+  type OutboundEmailAttachmentResponse,
+  type OutboundMailAttachmentRef,
   type OutboundEmailCreate,
   type OutboundEmailCreateResponse,
   type OutboundEmailDetailResponse,
@@ -71,6 +73,8 @@ import {
   counterpartyAddress,
   desc,
   eq,
+  insertOutboundEmailAttachment,
+  readOutboundEmailAttachment,
   OPEN_OPPORTUNITY_STAGE_CODES,
   type ProposalForEmail,
   readProposalForEmail,
@@ -79,7 +83,7 @@ import {
   sql,
 } from '@iconweave/database';
 import { approvalTimeExpired, evaluate } from '@iconweave/governor';
-import { loadContext, proposeApprovalAction } from '@iconweave/integrations';
+import { loadContext, proposeApprovalAction, renderProposalPdf } from '@iconweave/integrations';
 import { readAfterApproval } from '../approvals/approval-evaluation.js';
 import type { OwnerContext } from '../auth/auth.service.js';
 import { CLOCK, type Clock } from '../auth/clock.js';
@@ -130,7 +134,13 @@ type EmailRow = {
   proposal_status: ProposalStatus | null;
   proposal_approval_request_id: string | null;
   opportunity_title: string | null;
+  attachment_filename: string | null;
+  attachment_size_bytes: number | null;
+  attachment_sha256: string | null;
 };
+
+/** PDF dell'offerta generato per l'email (byte e metadati). */
+type ProposalPdf = { filename: string; contentType: 'application/pdf'; bytes: Uint8Array; sizeBytes: number; sha256: string };
 
 /** Riferimento all'anagrafica di un destinatario. */
 type CounterpartyRef = {
@@ -148,7 +158,16 @@ type ProposalCheck = {
   contentHash: string | null;
   blockers: ProposalEmailBlocker[];
   recipient: { to: string; ref: CounterpartyRef } | null;
+  /** Il PDF da allegare: null se la versione non si compone o il PDF non si genera (allora c'è il blocco). */
+  pdf: ProposalPdf | null;
 };
+
+const attachmentRef = (pdf: ProposalPdf): OutboundMailAttachmentRef => ({
+  filename: pdf.filename,
+  contentType: pdf.contentType,
+  sizeBytes: pdf.sizeBytes,
+  sha256: pdf.sha256,
+});
 
 const isoOf = (value: string | Date | null): string | null => (value === null ? null : new Date(value).toISOString());
 
@@ -218,7 +237,8 @@ export class OutboundEmailsService {
         l.id as ledger_id, l.status as ledger_status, l.last_error as ledger_error, (l.reconciled_by is not null) as ledger_manual,
         l.remote_operation_id, l.result as ledger_result, l.updated_at as ledger_updated_at,
         e.proposal_id, pr.opportunity_id as proposal_opportunity_id, pr.version as proposal_version, pr.status as proposal_status,
-        pr.approval_request_id as proposal_approval_request_id, op.title as opportunity_title
+        pr.approval_request_id as proposal_approval_request_id, op.title as opportunity_title,
+        att.filename as attachment_filename, att.size_bytes as attachment_size_bytes, att.sha256 as attachment_sha256
       from outbound_emails e
       join approvals ap on ap.organization_id = e.organization_id and ap.id = e.approval_id
       left join external_action_ledger l on l.organization_id = e.organization_id and l.approval_id = e.approval_id
@@ -229,6 +249,7 @@ export class OutboundEmailsService {
       left join email_templates t on t.organization_id = e.organization_id and t.id = e.template_id
       left join proposals pr on pr.organization_id = e.organization_id and pr.id = e.proposal_id
       left join opportunities op on op.organization_id = pr.organization_id and op.id = pr.opportunity_id
+      left join outbound_email_attachments att on att.organization_id = e.organization_id and att.outbound_email_id = e.id
       where e.organization_id = ${organizationId} and ${where}
       order by e.created_at desc, e.id desc
       ${page ? sql`limit ${page.limit} offset ${page.offset}` : sql``}`);
@@ -304,8 +325,23 @@ export class OutboundEmailsService {
                 current: row.proposal_approval_request_id === row.approval_id,
               }
             : null,
+        attachment:
+          row.attachment_filename !== null && row.attachment_size_bytes !== null && row.attachment_sha256 !== null
+            ? { filename: row.attachment_filename, contentType: 'application/pdf', sizeBytes: row.attachment_size_bytes, sha256: row.attachment_sha256 }
+            : null,
       };
     });
+  }
+
+  /**
+   * Byte del PDF allegato a un'email dell'azienda (quello salvato, mai rigenerato). Email inesistente, di un'altra
+   * azienda o senza allegato ⇒ 404.
+   */
+  async attachment(owner: OwnerContext, id: string): Promise<OutboundEmailAttachmentResponse & { bytes: Uint8Array }> {
+    if (!isUuid(id)) throw notFound(NOT_FOUND);
+    const row = await readOutboundEmailAttachment(this.db, owner.organizationId, id);
+    if (!row) throw notFound('Questa email non ha un allegato.');
+    return { filename: row.filename, contentType: 'application/pdf', sizeBytes: row.sizeBytes, sha256: row.sha256, bytes: row.content };
   }
 
   async list(owner: OwnerContext, query: OutboundEmailListQuery): Promise<ListResponse<OutboundEmailResponse>> {
@@ -508,13 +544,55 @@ export class OutboundEmailsService {
         };
       }
     }
+    const pdf = composed.ok ? await this.proposalPdf(proposal) : null;
+    if (pdf && !pdf.ok) blockers.push(...pdf.blockers);
     return {
       subject: composed.ok ? composed.subject : null,
       body: composed.ok ? composed.body : null,
       contentHash: composed.ok ? composed.contentHash : null,
       blockers,
       recipient,
+      pdf: pdf?.ok ? pdf.pdf : null,
     };
+  }
+
+  /**
+   * PDF della versione, generato dal codice (`renderProposalPdf`): deterministico, con la data e i metadati
+   * dall'istante di creazione della versione, mai dall'orologio.
+   */
+  private async proposalPdf(proposal: ProposalForEmail): Promise<{ ok: true; pdf: ProposalPdf } | { ok: false; blockers: ProposalEmailBlocker[] }> {
+    const result = await renderProposalPdf({
+      organizationName: proposal.organizationName,
+      clientName: proposal.clientName,
+      content: proposal.content,
+      createdAt: proposal.createdAt,
+    });
+    if (!result.ok) return { ok: false, blockers: result.blockers.map((b) => ({ code: b.code, field: b.field, message: b.message })) };
+    return {
+      ok: true,
+      pdf: { filename: result.filename, contentType: result.contentType, bytes: result.bytes, sizeBytes: result.sizeBytes, sha256: result.sha256 },
+    };
+  }
+
+  /**
+   * Il PDF che verrebbe allegato alla email della versione, senza salvare nulla. La versione deve comporsi (oggetto,
+   * testo, voci) e il PDF generarsi; stato e destinatario non contano (è un'anteprima). Altrimenti 422
+   * `PROPOSAL_NOT_SENDABLE` col campo del primo blocco.
+   */
+  async proposalPreviewPdf(owner: OwnerContext, input: ProposalEmailPreviewRequest): Promise<ProposalPdf> {
+    const proposal = await readProposalForEmail(this.db, owner.organizationId, input.proposalId);
+    if (!proposal) throw notFound('Offerta non trovata.');
+    const composed = composeProposalEmail(proposal.content, romeDate(this.clock.now()));
+    if (!composed.ok) {
+      const [first] = composed.blockers;
+      throw new DomainError('PROPOSAL_NOT_SENDABLE', first?.message ?? 'La versione non si può comporre.', first?.field);
+    }
+    const pdf = await this.proposalPdf(proposal);
+    if (!pdf.ok) {
+      const [first] = pdf.blockers;
+      throw new DomainError('PROPOSAL_NOT_SENDABLE', first?.message ?? 'Il PDF non si può generare.', first?.field);
+    }
+    return pdf.pdf;
   }
 
   /** Anteprima esatta della email di una versione (oggetto e testo come partirebbero) e i blocchi; non crea nulla. */
@@ -533,6 +611,7 @@ export class OutboundEmailsService {
       contentHash: check.contentHash,
       blockers: check.blockers,
       to: check.recipient?.to ?? null,
+      attachment: check.pdf ? { filename: check.pdf.filename, sizeBytes: check.pdf.sizeBytes, sha256: check.pdf.sha256 } : null,
     };
   }
 
@@ -562,6 +641,7 @@ export class OutboundEmailsService {
       if (!check.recipient || check.subject === null || check.body === null || check.contentHash === null) {
         throw new DomainError('RECIPIENT_NOT_ALLOWED', 'Scegli il destinatario tra gli indirizzi della trattativa.', 'to');
       }
+      if (!check.pdf) throw new DomainError('PROPOSAL_NOT_SENDABLE', 'Il PDF dell’offerta non si può generare.', 'attachment');
       return this.propose(tx, owner, {
         origin: 'proposal',
         ref: check.recipient.ref,
@@ -570,6 +650,7 @@ export class OutboundEmailsService {
         body: check.body,
         reminder: null,
         proposal: { id: proposal.id, contentHash: check.contentHash },
+        attachment: check.pdf,
       });
     });
     if (outcome.kind === 'denied') {
@@ -614,6 +695,7 @@ export class OutboundEmailsService {
         body,
         reminder: null,
         proposal: null,
+        attachment: null,
       });
     });
     if (outcome.kind === 'denied') {
@@ -660,6 +742,8 @@ export class OutboundEmailsService {
       reminder: { templateId: string; items: readonly ReminderInstallment[]; totalCents: bigint } | null;
       /** Versione dell'offerta (origine `proposal`): passa in attesa del consenso prima della email. */
       proposal: { id: string; contentHash: string } | null;
+      /** PDF dell'offerta: dichiarato nel payload (mai i byte) e salvato dopo la email, nella stessa transazione. */
+      attachment: ProposalPdf | null;
     },
   ): Promise<{ kind: 'created'; emailId: string; approvalId: string } | { kind: 'denied'; ruleCode: string; reason: string }> {
     const emailId = randomUUID();
@@ -673,7 +757,12 @@ export class OutboundEmailsService {
         agentKey,
         logicalActionId,
         operationType: OUTBOUND_MAIL_OPERATION,
-        payload: outboundMailPayload({ to: input.to, subject: input.subject, body: input.body }),
+        payload: outboundMailPayload({
+          to: input.to,
+          subject: input.subject,
+          body: input.body,
+          ...(input.attachment ? { attachments: [attachmentRef(input.attachment)] } : {}),
+        }),
         maxCostCents: 0,
       },
       this.clock.now(),
@@ -716,6 +805,17 @@ export class OutboundEmailsService {
       proposalContentHash: input.proposal?.contentHash ?? null,
       createdBy: owner.userId,
     });
+    if (input.attachment) {
+      await insertOutboundEmailAttachment(tx, {
+        organizationId: owner.organizationId,
+        outboundEmailId: emailId,
+        filename: input.attachment.filename,
+        contentType: input.attachment.contentType,
+        sizeBytes: input.attachment.sizeBytes,
+        sha256: input.attachment.sha256,
+        content: input.attachment.bytes,
+      });
+    }
     if (input.reminder) {
       let position = 1;
       for (const item of input.reminder.items) {
@@ -1152,6 +1252,7 @@ export class OutboundEmailsService {
           body: rendered.body,
           reminder: { templateId: inUse.id, items: installments, totalCents: rendered.totalCents },
           proposal: null,
+          attachment: null,
         });
         if (created.kind === 'denied') {
           return { outcome: 'denied' as const, message: deniedMessage(created.ruleCode, created.reason), ruleCode: created.ruleCode };

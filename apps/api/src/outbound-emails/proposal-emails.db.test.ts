@@ -11,9 +11,10 @@ import type {
   ProposalResponse,
 } from '@iconweave/contracts';
 import { MAIL_RESOURCE } from '@iconweave/contracts';
+import { createHash } from 'node:crypto';
 import { composeProposalEmail } from '@iconweave/core';
-import { checkOutboundEmailSend, readProposalForEmail, sql } from '@iconweave/database';
-import { approvedActionRequest, changePolicy, currentPolicy, GmailSendProvider, ToolGateway } from '@iconweave/integrations';
+import { checkOutboundEmailSend, loadOutboundSendAttachments, readProposalForEmail, sql } from '@iconweave/database';
+import { approvedActionRequest, changePolicy, currentPolicy, extractPdfText, GmailSendProvider, ToolGateway } from '@iconweave/integrations';
 import { FakeGmail } from '@iconweave/integrations/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { type Api, type Harness, missingId, NOW, startHarness } from '../testing/crm-harness.js';
@@ -215,7 +216,10 @@ describe('preparazione', () => {
       ledgerId: null,
     });
     const approval = (await api<ApprovalDetailResponse>(`/approvals/${reply.body.approvalId}`)).body;
-    expect(approval.payload).toEqual({ mailbox: MAIL_RESOURCE, to: ['mario@rossi.example'], subject: preview.subject, body: preview.body });
+    const attachment = { filename: preview.attachment?.filename, contentType: 'application/pdf', sizeBytes: preview.attachment?.sizeBytes, sha256: preview.attachment?.sha256 };
+    expect(approval.payload).toEqual({ mailbox: MAIL_RESOURCE, to: ['mario@rossi.example'], subject: preview.subject, body: preview.body, attachments: [attachment] });
+    expect(approval.attachments).toEqual([attachment]);
+    expect(reply.body.email.attachment).toEqual(attachment);
     const after = await proposalOf(opportunityId, proposal.id);
     expect(after).toMatchObject({ status: 'pending_approval', approvalRequestId: reply.body.approvalId });
   });
@@ -295,6 +299,79 @@ describe('preparazione', () => {
   });
 });
 
+describe('PDF dell’offerta (puntata 40)', () => {
+  const sha = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
+  const pdfOf = async (path: string, body?: unknown, session?: string) => {
+    const response = await h.raw(path, { ...(body === undefined ? {} : { body }), ...(session ? { session } : {}) });
+    return { response, bytes: new Uint8Array(await response.arrayBuffer()) };
+  };
+
+  it('anteprima: nome, dimensione e impronta; il PDF dell’anteprima è quello che parte, salvato e coperto dal consenso', async () => {
+    await grant(h.organizationA, h.userA).catch(() => undefined);
+    const proposal = await version();
+    const preview = (await api<ProposalEmailPreviewResponse>('/outbound-emails/proposal-preview', { body: { proposalId: proposal.id } })).body;
+    expect(preview.attachment).toMatchObject({ filename: `offerta-${proposal.version}-sito-vetrina.pdf` });
+    const pdf = await pdfOf('/outbound-emails/proposal-preview/pdf', { proposalId: proposal.id });
+    expect(pdf.response.status).toBe(200);
+    expect(pdf.response.headers.get('content-type')).toBe('application/pdf');
+    expect(pdf.response.headers.get('content-disposition')).toBe(`attachment; filename="${preview.attachment?.filename}"`);
+    expect(pdf.response.headers.get('cache-control')).toBe('no-store');
+    expect(sha(pdf.bytes)).toBe(preview.attachment?.sha256);
+    expect(pdf.bytes.length).toBe(preview.attachment?.sizeBytes);
+    // l'anteprima non salva nulla
+    expect((await one<{ n: number }>(sql`select count(*)::int as n from outbound_emails where proposal_id = ${proposal.id}`)).n).toBe(0);
+    const text = await extractPdfText(pdf.bytes, { maxBytes: 3_000_000, maxPages: 20, timeoutMs: 20_000 });
+    expect(text.status).toBe('ok');
+    if (text.status === 'ok') {
+      const flat = text.text.replace(/\s+/g, ' ');
+      for (const part of ['Rossi S.r.l.', `Offerta n. ${proposal.version} — Sito vetrina`, 'Totale', '1.650,00 EUR', 'Offerta valida fino al 31/12/2026.']) {
+        expect(flat).toContain(part);
+      }
+    }
+
+    const created = (await prepare(proposal.id)).body;
+    expect(created.email.attachment).toMatchObject({ filename: preview.attachment?.filename, sha256: preview.attachment?.sha256 });
+    const download = await pdfOf(`/outbound-emails/${created.email.id}/attachment`);
+    expect(download.response.status).toBe(200);
+    expect(download.response.headers.get('content-type')).toBe('application/pdf');
+    expect(Buffer.from(download.bytes).equals(Buffer.from(pdf.bytes))).toBe(true);
+    // altra azienda ⇒ 404, email senza allegato o inesistente ⇒ 404
+    expect((await pdfOf(`/outbound-emails/${created.email.id}/attachment`, undefined, h.sessionB)).response.status).toBe(404);
+    expect((await pdfOf(`/outbound-emails/${missingId()}/attachment`)).response.status).toBe(404);
+    expect((await pdfOf('/outbound-emails/non-un-id/attachment')).response.status).toBe(404);
+    expect((await pdfOf('/outbound-emails/proposal-preview/pdf', { proposalId: proposal.id }, h.sessionB)).response.status).toBe(404);
+    expect((await h.raw(`/outbound-emails/${created.email.id}/attachment`, { session: null })).status).toBe(401);
+  });
+
+  it('carattere che il PDF non sa scrivere ⇒ blocco nell’anteprima col campo e U+XXXX; 422 alla preparazione e all’anteprima del PDF', async () => {
+    const proposal = await version(opportunityId, { body: 'Buongiorno ✓,\nla proposta.\n\nIl team commerciale' });
+    const preview = (await api<ProposalEmailPreviewResponse>('/outbound-emails/proposal-preview', { body: { proposalId: proposal.id } })).body;
+    expect(preview.subject).not.toBeNull();
+    expect(preview.attachment).toBeNull();
+    expect(preview.blockers).toEqual([expect.objectContaining({ code: 'PDF_UNSUPPORTED_CHARACTER', field: 'body' })]);
+    expect(preview.blockers[0]?.message).toContain('U+2713');
+    const reply = await prepare(proposal.id);
+    expect(reply.status).toBe(422);
+    expect(reply.body).toMatchObject({ code: 'PROPOSAL_NOT_SENDABLE', field: 'body' });
+    const pdf = await api<ErrorResponse>('/outbound-emails/proposal-preview/pdf', { body: { proposalId: proposal.id } });
+    expect(pdf.status).toBe(422);
+    expect(pdf.body).toMatchObject({ code: 'PROPOSAL_NOT_SENDABLE', field: 'body' });
+    expect((await proposalOf(opportunityId, proposal.id)).status).toBe('draft');
+  });
+
+  it('le email scritte a mano restano senza allegato, con il payload di sempre', async () => {
+    const reply = await api<OutboundEmailCreateResponse>('/outbound-emails', {
+      body: { counterpartyKind: 'client', counterpartyId: clientId, to: 'amm@rossi.example', subject: 'Ciao', body: 'Testo' },
+    });
+    expect(reply.status).toBe(201);
+    expect(reply.body.email.attachment).toBeNull();
+    const approval = (await api<ApprovalDetailResponse>(`/approvals/${reply.body.approvalId}`)).body;
+    expect(Object.keys(approval.payload).sort()).toEqual(['body', 'mailbox', 'subject', 'to']);
+    expect(approval.attachments).toEqual([]);
+    expect((await h.raw(`/outbound-emails/${reply.body.email.id}/attachment`)).status).toBe(404);
+  });
+});
+
 describe('dopo il consenso (Gateway con il fornitore d’invio e Gmail finto, come nel worker)', () => {
   const CREDENTIALS = {
     clientId: 'client-FINTO.apps.googleusercontent.com',
@@ -311,7 +388,20 @@ describe('dopo il consenso (Gateway con il fornitore d’invio e Gmail finto, co
     gateway = new ToolGateway({
       db: h.db,
       providers: [
-        new GmailSendProvider({ credentials: { ...CREDENTIALS, refreshToken: SEND_TOKEN }, readCredentials: CREDENTIALS, fetch: fake.fetch, timeoutMs: 300 }),
+        new GmailSendProvider({
+          credentials: { ...CREDENTIALS, refreshToken: SEND_TOKEN },
+          readCredentials: CREDENTIALS,
+          fetch: fake.fetch,
+          timeoutMs: 300,
+          attachments: async (request) =>
+            request.ledgerId
+              ? (await loadOutboundSendAttachments(h.db, request.organizationId, request.ledgerId)).map((row) => ({
+                  filename: row.filename,
+                  contentType: 'application/pdf' as const,
+                  content: row.content,
+                }))
+              : [],
+        }),
       ],
       executorId: 'worker-prova',
       clock: { now: () => new Date(NOW) },
@@ -339,6 +429,13 @@ describe('dopo il consenso (Gateway con il fornitore d’invio e Gmail finto, co
     expect(fake.sent).toHaveLength(1);
     const email = (await api<OutboundEmailDetailResponse>(`/outbound-emails/${created.email.id}`)).body;
     expect(email).toMatchObject({ state: { code: 'sent' }, proposal: { proposalStatus: 'sent', current: true } });
+    // il messaggio partito è multipart con il PDF salvato, byte per byte
+    const raw = fake.sent[0]?.raw ?? '';
+    expect(raw).toMatch(/Content-Type: multipart\/mixed;\s+boundary=/);
+    expect(raw).toContain(`Content-Disposition: attachment; filename="${email.attachment?.filename}"`);
+    const part = raw.split(`filename="${email.attachment?.filename}"`)[1] ?? '';
+    const base64 = part.split('\r\n\r\n')[1]?.split('\r\n--')[0]?.replace(/\r\n/g, '') ?? '';
+    expect(createHash('sha256').update(Buffer.from(base64, 'base64')).digest('hex')).toBe(email.attachment?.sha256);
     // riconsegna dello stesso lavoro: nessun secondo invio, versione invariata
     expect((await run(created.approvalId)).status).toBe('COMPLETED');
     expect(fake.sent).toHaveLength(1);

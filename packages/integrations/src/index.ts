@@ -1,10 +1,11 @@
 // Tool Gateway e servizi di governo: l'unico passaggio verso l'esterno.
 // Connettori reali: Fatture in Cloud e Gmail, in sola lettura; Google Calendar, con scritture sul solo calendario
 // dedicato alle scadenze; Telegram, solo invio di notifiche al proprietario (il bot non legge nulla). Estrazione del testo dai PDF non fidati in un processo
-// isolato. Modelli: porta d'ingresso `ModelGateway` e adattatore Anthropic (nessun agente li usa ancora).
+// isolato. PDF dell'offerta generato dal codice (`renderProposalPdf`, pdf-lib). Modelli: porta d'ingresso `ModelGateway` e adattatore Anthropic (nessun agente li usa ancora).
 // Per le prove: `FakeProvider`, `FakeFattureInCloud`, `FakeGmail`, `FakeGoogleCalendar`, `FakeTelegram` e
 // `FakeLLMProvider` in `@iconweave/integrations/testing`.
 export * from './approvals.js';
+export * from './documents/proposal-pdf.js';
 export * from './emergency-stop.js';
 export * from './errors.js';
 export * from './fatture-in-cloud/index.js';

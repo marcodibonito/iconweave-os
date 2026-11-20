@@ -474,7 +474,7 @@ dal lavoro `approval-execution`. Testo o destinatario diversi ⇒ nuova email, n
 nuovo consenso. Capability L2 per agente sulla risorsa `mail:casella-configurata`, non concessa: senza, la email non
 nasce (422 `OUTBOUND_EMAIL_DENIED` con `ruleCode`). Destinatari: solo un indirizzo già in anagrafica (email di cliente,
 referente, lead o fornitore indicato, confronto in minuscolo e senza spazi), controllato alla creazione (422
-`RECIPIENT_NOT_ALLOWED`, `field: 'to'`) e di nuovo prima dell'invio; uno solo, niente cc, bcc, allegati o HTML, testo
+`RECIPIENT_NOT_ALLOWED`, `field: 'to'`) e di nuovo prima dell'invio; uno solo, niente cc, bcc, allegati (salvo il PDF dell'offerta, dal 20/11/2026, più sotto) o HTML, testo
 semplice UTF-8, oggetto su una riga fino a 250 caratteri, testo fino a 20000 caratteri e 1000 righe
 (`packages/core/src/outbound-mail-rules.ts`). Il testo è un dato: un rifiuto commerciale resta L3 ma non si riconosce dal
 testo (`OUTBOUND_EMAIL_NOTES`). Stato della email mai salvato: `outboundEmailState` in
@@ -1185,8 +1185,50 @@ scheda di `/rapporti`. Etichette in `lib/offer-review-labels.ts`, Server Action 
 `app/crm/trattative/offer-review-actions.ts`; demo in `/anteprima-stile` (rilievi gravi, controlli non superati,
 versione superata, margine non calcolato, nota dell'invio). Nessuna notifica Telegram, nessuna pianificazione, il CFO non
 cambia offerte né trattative.
-Prove: 2793 senza database (core 412, governor 88, contratti 274, database 57, integrations 275, API 99, worker 114, interfaccia
-1474), 1347 su PostgreSQL reale (database 488, integrations 146, API 522, worker 191). Tutto il resto indicato qui
+Offerta in PDF (20/11/2026, Prompt 1 della puntata 40; nessun invio vero, nessuna chiamata vera a Gmail; interfaccia non
+ancora provata nel browser): l'email di una versione dell'offerta (origine `proposal`) parte con il PDF dell'offerta
+allegato, coperto dallo stesso consenso L2; le origini `manual` e `payment_reminder` restano senza allegati, con il
+payload e l'impronta di sempre. Generazione pura e deterministica in `packages/integrations/src/documents/proposal-pdf.ts`
+(`renderProposalPdf`, `pdf-lib` 1.17.1, Helvetica standard WinAnsi, nessun carattere incorporato, date dei metadati dalla
+creazione della versione, nessun identificativo casuale: stesso ingresso ⇒ stessi byte): azienda, cliente, «Offerta n.
+<versione> — <titolo>», data, oggetto, testo della versione con la tabella delle voci (descrizione, quantità, unità,
+importo unitario e di riga in formato italiano), il totale, «Importi in EUR» e «Offerta valida fino al gg/mm/aaaa» nello
+stesso punto in cui l'email mette il blocco dell'offerta: al posto di `{{voci}}`, altrimenti prima dell'ultimo paragrafo
+se è una chiusura breve, altrimenti in fondo (`splitProposalBody` di `proposal-mail-rules.ts`, usata anche da
+`placeProposalBlock`; per il PDF `proposalPdfBodyParts`; segnaposto sbagliato ⇒ lo stesso blocco dell'email); a capo e
+più pagine con «Pagina N di M». Regole pure in `packages/core/src/proposal-pdf-rules.ts`: carattere non scrivibile ⇒ blocco
+`PDF_UNSUPPORTED_CHARACTER` col campo (`subject`, `body`, `items.N.description`, …) e il punto di codice U+XXXX, mai
+sostituito; oltre `PROPOSAL_PDF_MAX_BYTES` = 2 MB ⇒ `PDF_TOO_LARGE`; nome `offerta-<versione>-<titolo>.pdf` ASCII, al più
+80 caratteri; `checkOutboundAttachments` (un solo allegato, solo PDF, solo dove ammesso). Il payload di
+`mail.message.send` dell'offerta aggiunge `attachments: [{filename, contentType, sizeBytes, sha256}]` (mai i byte;
+`outboundMailPayload`, `readOutboundMailAttachments`, `OUTBOUND_ATTACHMENT_LIMITS`). La migrazione 0034 aggiunge
+`outbound_email_attachments` (58 tabelle; byte in `bytea`, tipo `bytea` in `src/bytea.ts` e in `fix-generated.mjs`): al più
+un allegato per email, solo per l'origine `proposal`, solo PDF anche nei primi byte, nome sicuro, dimensione e impronta
+verificate sui byte dal database, inserimento solo nella transazione che crea l'email con il consenso `PENDING` e
+l'allegato uguale a quello del payload, nessuna modifica né cancellazione; la guardia delle email chiede la chiave
+`attachments` (un elemento) per `proposal` e la vieta alle altre origini; vincolo differito: un'email d'offerta nuova ha
+esattamente il suo allegato (quelle di prima della 0034 restano senza). `POST /outbound-emails/proposal` genera e salva il
+PDF nella stessa transazione; `checkOutboundEmailSend` rilegge il file e ne ricalcola dimensione e impronta (diverso o
+mancante ⇒ `PROPOSAL_ATTACHMENT_CHANGED`, la versione torna in bozza con la sincronizzazione di sempre). Il worker passa al
+`GmailSendProvider` i byte salvati (`loadOutboundSendAttachments` per riga del registro, opzione `attachments` di
+`mailSendSetup` con `db`), mai rigenerati; il fornitore rifiuta con errore certo, senza chiamare Gmail, un allegato non
+dichiarato, diverso o mancante; `gmail/message.ts` compone `multipart/mixed` (testo in base64 come prima, PDF in base64 a
+righe di 76, `Content-Disposition: attachment`, confine `iconweave-<contrassegno>`) solo con un allegato: senza, il
+messaggio è byte per byte quello di prima. La verifica di un esito incerto non cambia. API (sotto `OwnerSessionGuard`):
+`attachment` in `GET /outbound-emails` e `/{id}` (`OutboundEmailAttachmentResponse`), `attachments` nella scheda della
+richiesta di consenso, `GET /outbound-emails/{id}/attachment` (byte, `application/pdf`, `attachment`, `no-store`; senza
+allegato o altra azienda ⇒ 404), `POST /outbound-emails/proposal-preview/pdf` (il PDF che partirebbe, senza salvare
+nulla; non generabile ⇒ 422 `PROPOSAL_NOT_SENDABLE` col campo); l'anteprima `proposal-preview` porta `attachment` (nome,
+dimensione, impronta) e i blocchi del PDF. Interfaccia: due route di solo inoltro, `app/posta/inviate/[id]/allegato/route.ts`
+e `app/crm/trattative/[id]/offerta/[proposalId]/invio/anteprima-pdf/route.ts` (solo GET, cookie inoltrato, nessuna cache,
+nessuna logica di dominio; l'anteprima converte versione e `?destinatario=` nel corpo del POST; regole pure in
+`lib/pdf-proxy.ts`; il proxy chiede la sessione come per le pagine riservate); in «Prepara l'invio» la riga «Allegato» con
+nome, dimensione in parole e «Scarica l'anteprima del PDF», o i blocchi del PDF in parole; in `/approvazioni/{id}` e
+`/posta/inviate/{id}` nome, dimensione, impronta intera copiabile e «Scarica il PDF allegato»
+(`components/email-attachment.tsx`); frase di `PROPOSAL_ATTACHMENT_CHANGED` in `PRECONDITION_TEXT`; etichette in
+`lib/outbound-email-labels.ts`; demo in `/anteprima-stile`. Nessun invio automatico, nessuna notifica Telegram nuova.
+Prove: 2837 senza database (core 424, governor 88, contratti 276, database 57, integrations 294, API 99, worker 114, interfaccia
+1485), 1359 su PostgreSQL reale (database 495, integrations 146, API 525, worker 193). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.
@@ -1272,7 +1314,9 @@ Proposte da confermare con il proprietario:
 
 - Governor, approvazioni e ledger restano indipendenti da NestJS, così si provano senza avviare il framework.
 - Next.js non contiene logica di dominio né API proprie (la route `illustrazioni-tema` serve un'immagine statica
-  dell'interfaccia, non dati: non è un'eccezione).
+  dell'interfaccia, non dati: non è un'eccezione; le due route del PDF dell'offerta, `posta/inviate/[id]/allegato` e
+  `crm/trattative/[id]/offerta/[proposalId]/invio/anteprima-pdf`, inoltrano soltanto all'API con il cookie, solo GET e
+  senza cache: nemmeno queste sono un'eccezione).
 - Ogni tabella porta `organization_id` fin dal primo giorno, in vista del SaaS.
 
 Flusso di un'azione (da realizzare): agente → coda → Tool Gateway → Governor

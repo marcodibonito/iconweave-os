@@ -1,13 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import * as core from '../../core/src/outbound-mail-rules.js';
+import { payloadHash } from '../../core/src/canonical.js';
+import * as pdfRules from '../../core/src/proposal-pdf-rules.js';
 import {
   type ApprovalEvaluation,
   OUTBOUND_EMAIL_LIMITS,
   outboundEmailCreateSchema,
   outboundEmailState,
   type OutboundEmailStateInput,
+  OUTBOUND_ATTACHMENT_LIMITS,
   outboundMailPayload,
   outboundRecipientsQuerySchema,
+  readOutboundMailAttachments,
   paymentReminderPrepareSchema,
   reminderTemplateConfirmSchema,
 } from '../src/index.js';
@@ -105,6 +109,30 @@ describe('richieste', () => {
       to: ['a@b.example'],
       subject: 's',
       body: 'b',
+    });
+  });
+
+  it('allegato (puntata 40): solo se c’è; senza allegati payload e impronta di sempre', () => {
+    const plain = outboundMailPayload({ to: 'a@b.example', subject: 's', body: 'b' });
+    expect(outboundMailPayload({ to: 'a@b.example', subject: 's', body: 'b', attachments: [] })).toEqual(plain);
+    expect(Object.keys(plain)).toEqual(['mailbox', 'to', 'subject', 'body']);
+    // impronta di un payload a quattro chiavi scritta prima della 0034: invariata
+    expect(payloadHash(plain)).toBe(payloadHash({ mailbox: 'mail:casella-configurata', to: ['a@b.example'], subject: 's', body: 'b' }));
+    const ref = { filename: 'offerta-1-x.pdf', contentType: 'application/pdf' as const, sizeBytes: 10, sha256: 'a'.repeat(64) };
+    const withPdf = outboundMailPayload({ to: 'a@b.example', subject: 's', body: 'b', attachments: [ref] });
+    expect(withPdf.attachments).toEqual([ref]);
+    expect(payloadHash(withPdf)).not.toBe(payloadHash(plain));
+    expect(readOutboundMailAttachments(withPdf)).toEqual([ref]);
+    expect(readOutboundMailAttachments(plain)).toEqual([]);
+    expect(readOutboundMailAttachments({ attachments: 'x' })).toEqual([]);
+  });
+
+  it('i tetti dell’allegato coincidono con quelli di @iconweave/core', () => {
+    expect(OUTBOUND_ATTACHMENT_LIMITS).toEqual({
+      maxCount: pdfRules.OUTBOUND_MAX_ATTACHMENTS,
+      maxBytes: pdfRules.PROPOSAL_PDF_MAX_BYTES,
+      filenameChars: pdfRules.PROPOSAL_PDF_FILENAME_MAX,
+      contentType: pdfRules.PROPOSAL_PDF_CONTENT_TYPE,
     });
   });
 
