@@ -77,6 +77,12 @@ export const MODEL_TASKS = {
     dataClass: 'confidential',
     needs: { structuredOutput: false },
   },
+  'cfo.offer_review': {
+    agentKey: 'cfo',
+    label: 'Parere sull’offerta',
+    dataClass: 'confidential',
+    needs: { structuredOutput: true },
+  },
   'cmo.mail_triage': {
     agentKey: 'cmo',
     label: 'Smistamento della posta in arrivo',

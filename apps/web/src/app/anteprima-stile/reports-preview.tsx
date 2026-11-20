@@ -4,7 +4,8 @@
 // posta del CMO (lotto, verifica, rapporti e celle accanto ai candidati), la bozza d'offerta del CMO (controlli superati e
 // non, listino vuoto), una versione dell'offerta con righe e il suo «Prepara l'invio» (anteprima, destinatario, blocco), la
 // stima del CTO (controlli superati e con errori gravi) con il margine (costo non dichiarato, sotto la soglia) e il modulo
-// del costo giornaliero, con testi dichiarati come dimostrativi.
+// del costo giornaliero, il parere del CFO (rilievi gravi, controlli non superati, versione superata, margine non
+// calcolato) e la sua nota in «Prepara l'invio», con testi dichiarati come dimostrativi.
 import Link from 'next/link';
 import { ReportFacts, ReportModel, ReportOutcome, ReportPreflight, ReportRequestButton, ReportsTable, ReportText } from '../../components/agent-reports';
 import { InternalCostForm } from '../../components/internal-cost-form';
@@ -17,6 +18,7 @@ import { ProposalSendForm } from '../../components/proposal-send-form';
 import { ReportSchedulePanel } from '../../components/report-schedules';
 import { Card, Notice } from '../../components/ui';
 import { sendMarginWarning } from '../../lib/margin-labels';
+import { marginNotAvailableText, reviewSendNote, reviewStaleness } from '../../lib/offer-review-labels';
 import { previewInternalCost, previewProposalSend, previewReportRequest, previewReportSchedule } from './actions';
 import {
   DEMO_BRIEFING_DONE,
@@ -26,6 +28,11 @@ import {
   DEMO_ESTIMATE_BAD,
   DEMO_ESTIMATE_DONE,
   DEMO_ESTIMATE_PREFLIGHT,
+  DEMO_MARGIN_SUPERSEDED,
+  DEMO_REVIEW_BAD,
+  DEMO_REVIEW_DONE,
+  DEMO_REVIEW_PREFLIGHT,
+  DEMO_REVIEW_PREFLIGHT_BLOCKED,
   DEMO_LEAD_BAD,
   DEMO_LEAD_DONE,
   DEMO_LEAD_PREFLIGHT,
@@ -199,6 +206,41 @@ export function ReportsPreview() {
       })}
       <h3 className="model-subtitle">Costo giornaliero interno non dichiarato: il modulo vuoto (demo: controlla e non salva)</h3>
       <InternalCostForm cost={{ current: null, version: 0 }} action={previewInternalCost} />
+      <h3 className="model-subtitle">Parere del CFO: prima di partire (demo: la conferma non accoda nulla)</h3>
+      <ReportPreflight preflight={DEMO_REVIEW_PREFLIGHT} />
+      <div className="report-request">
+        <ReportRequestButton preflight={DEMO_REVIEW_PREFLIGHT} action={previewReportRequest} />
+      </div>
+      <h3 className="model-subtitle">Parere del CFO con il margine non calcolato: pulsante spento con i rimandi (demo)</h3>
+      <ReportPreflight preflight={DEMO_REVIEW_PREFLIGHT_BLOCKED} />
+      <Notice tone="info">
+        {marginNotAvailableText(DEMO_REVIEW_PREFLIGHT_BLOCKED.margin).text}{' '}
+        {marginNotAvailableText(DEMO_REVIEW_PREFLIGHT_BLOCKED.margin).links.map((link) => (
+          <Link key={link.href} href={link.href}>
+            {link.label}
+          </Link>
+        ))}
+      </Notice>
+      <div className="report-request">
+        <ReportRequestButton preflight={DEMO_REVIEW_PREFLIGHT_BLOCKED} action={previewReportRequest} />
+      </div>
+      <h3 className="model-subtitle">Parere completato con rilievi gravi, controlli superati (demo)</h3>
+      {DEMO_REVIEW_DONE.output && <ReportText output={DEMO_REVIEW_DONE.output} report={DEMO_REVIEW_DONE} />}
+      <h3 className="model-subtitle">Parere su una versione superata: avviso sopra il testo (demo)</h3>
+      <Notice tone="info">
+        Il parere è stato scritto su dati diversi da quelli di adesso: {reviewStaleness(DEMO_REVIEW_DONE.input, DEMO_MARGIN_SUPERSEDED).join(' ')} Puoi
+        chiederne uno nuovo.
+      </Notice>
+      <h3 className="model-subtitle">Parere con un numero ricalcolato e un’approvazione affermata: non affidabile (demo)</h3>
+      {DEMO_REVIEW_BAD.output && <ReportText output={DEMO_REVIEW_BAD.output} report={DEMO_REVIEW_BAD} />}
+      <h3 className="model-subtitle">Dati inviati per il parere (demo: numeri del sistema, nessun nome del cliente)</h3>
+      <ReportFacts input={DEMO_REVIEW_DONE.input ?? {}} inputHash={DEMO_REVIEW_DONE.inputHash} taskKey="cfo.offer_review" />
+      <h3 className="model-subtitle">Nota del parere in «Prepara l’invio» (demo: non blocca)</h3>
+      {[reviewSendNote(DEMO_REVIEW_DONE, 1), reviewSendNote(DEMO_REVIEW_DONE, 2), reviewSendNote(null, 1)].map((note, index) => (
+        <Notice key={index} tone={note.tone}>
+          {note.text}
+        </Notice>
+      ))}
     </Card>
   );
 }

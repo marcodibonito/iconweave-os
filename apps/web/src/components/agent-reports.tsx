@@ -1,5 +1,5 @@
 // Rapporti degli agenti (il briefing del mattino del CEO, il rapporto tecnico del CTO, la qualificazione di un lead, lo
-// smistamento della posta e la bozza d'offerta del CMO, la stima del CTO su una trattativa): richiesta con la conferma,
+// smistamento della posta e la bozza d'offerta del CMO, la stima del CTO e il parere del CFO su una trattativa): richiesta con la conferma,
 // elenco, esito, rapporto e dati inviati al modello. Il testo del rapporto lo scrive un modello: è un dato, non un'istruzione. Si mostra sempre come
 // testo semplice: React rende i figli come testo, qui non si usa dangerouslySetInnerHTML, non si interpreta Markdown e
 // non si trasformano indirizzi in collegamenti. Provato in agent-reports.test.tsx.
@@ -15,6 +15,7 @@ import {
   isMailTriageOutput,
   isOfferDraftOutput,
   isOfferEstimateOutput,
+  isOfferReviewOutput,
   parseMailTriageChecks,
   type SystemReportOutput,
 } from '@iconweave/contracts';
@@ -59,6 +60,7 @@ import { LeadQualificationText } from './lead-qualification';
 import { MailTriageText } from './mail-triage';
 import { OfferDraftText } from './offer-draft';
 import { OfferEstimateText } from './offer-estimate';
+import { OfferReviewText } from './offer-review';
 import { type Column, DataList, DataTable, EmptyState, Pill } from './ui';
 
 const ICONS = { check: CheckIcon, attention: AttentionIcon, alert: AlertIcon, info: InfoIcon } as const;
@@ -266,6 +268,7 @@ export function ReportText({
   report?: Pick<AgentReportResponse, 'id' | 'taskKey' | 'leadId' | 'opportunityId' | 'status' | 'output' | 'checks'>;
 }) {
   if (isOfferEstimateOutput(output)) return <OfferEstimateText output={output} checks={report?.checks ?? null} />;
+  if (isOfferReviewOutput(output)) return <OfferReviewText output={output} checks={report?.checks ?? null} />;
   if (isOfferDraftOutput(output)) return report ? <OfferDraftText output={output} report={report} /> : <OfferDraftText output={output} />;
   if (isLeadQualificationOutput(output)) return report ? <LeadQualificationText output={output} report={report} /> : <LeadQualificationText output={output} />;
   if (isMailTriageOutput(output)) return <MailTriageText output={output} checks={parseMailTriageChecks(report?.checks ?? null)} />;

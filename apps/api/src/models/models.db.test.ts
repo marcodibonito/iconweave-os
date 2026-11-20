@@ -155,7 +155,7 @@ describe('compiti e strade', () => {
   it('i sei compiti con agente, classe, regioni ammesse e bisogni', async () => {
     const reply = await api<ListResponse<ModelTaskResponse>>('/models/tasks');
     expect(reply.status).toBe(200);
-    expect(reply.body.items.map((t) => t.key)).toEqual(['ceo.briefing', 'cfo.commentary', 'cmo.drafting', 'cmo.lead_qualification', 'cmo.mail_triage', 'cmo.offer_draft', 'cto.coding', 'cto.offer_estimate', 'cto.system_report', 'rnd.research']);
+    expect(reply.body.items.map((t) => t.key)).toEqual(['ceo.briefing', 'cfo.commentary', 'cfo.offer_review', 'cmo.drafting', 'cmo.lead_qualification', 'cmo.mail_triage', 'cmo.offer_draft', 'cto.coding', 'cto.offer_estimate', 'cto.system_report', 'rnd.research']);
     expect(reply.body.items.find((t) => t.key === 'cmo.mail_triage')).toEqual({
       key: 'cmo.mail_triage',
       agentKey: 'cmo',

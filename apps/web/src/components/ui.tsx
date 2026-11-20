@@ -17,13 +17,15 @@ interface CardProps {
   /** Azione in alto a destra (pulsante, collegamento). */
   action?: ReactNode;
   className?: string;
+  /** Identificativo per un rimando dentro la pagina (`#…`). */
+  id?: string;
   children: ReactNode;
 }
 
 /** Scheda bianca ad angoli ampi, con titolo in alto a sinistra e azione opzionale in alto a destra. */
-export function Card({ title, action, className, children }: CardProps) {
+export function Card({ title, action, className, id, children }: CardProps) {
   return (
-    <section className={cx('ui-card', className)}>
+    <section className={cx('ui-card', className)} id={id}>
       {(title ?? action) !== undefined && (
         <header className="ui-card-head">
           {title !== undefined && <h2 className="ui-card-title">{title}</h2>}

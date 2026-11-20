@@ -121,6 +121,7 @@ describe('compiti', () => {
     ).toEqual([
       ['ceo.briefing', 'ceo', 'confidential', true],
       ['cfo.commentary', 'cfo', 'confidential', false],
+      ['cfo.offer_review', 'cfo', 'confidential', true],
       ['cmo.mail_triage', 'cmo', 'personal', true],
       ['cmo.lead_qualification', 'cmo', 'personal', true],
       ['cmo.offer_draft', 'cmo', 'confidential', true],

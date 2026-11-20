@@ -60,6 +60,7 @@ export type DomainErrorCode =
   | 'AGENT_REPORT_SUBJECT_NOT_FOUND'
   | 'AGENT_REPORT_SUBJECT_NOT_PENDING'
   | 'AGENT_REPORT_SUBJECT_CLOSED'
+  | 'AGENT_REPORT_SUBJECT_MARGIN_NOT_AVAILABLE'
   // confronto tra modelli (D03)
   | ModelComparisonErrorCode
   | CommissionRuleCode;
@@ -141,6 +142,7 @@ const statusByCode: Record<DomainErrorCode, number> = {
   AGENT_REPORT_SUBJECT_NOT_PENDING: 422,
   // trattativa chiusa (vinta o persa): niente bozza d'offerta
   AGENT_REPORT_SUBJECT_CLOSED: 422,
+  AGENT_REPORT_SUBJECT_MARGIN_NOT_AVAILABLE: 422,
   // confronto tra modelli: voci o condizioni generali che lo fermano (corpo con `blockers` ed `entryBlockers`)
   MODEL_COMPARISON_BLOCKED: 422,
   // prezzi o cambio cambiati dopo l'anteprima: rileggerla

@@ -8,6 +8,9 @@ import {
   checkLeadQualification,
   checkOfferDraft,
   checkOfferEstimate,
+  checkOfferReview,
+  type OfferReviewFacts,
+  type OfferReviewReportOutput,
   type OfferEstimateFacts,
   type OfferEstimateReportOutput,
   type OpportunityMarginResponse,
@@ -1279,5 +1282,141 @@ export const DEMO_PROPOSAL_PRODUCTS: ProposalResponse = {
   items: [
     { id: '00000000-0000-4000-8000-00000000e0e1', position: 1, catalogItemId: DEMO_CATALOG_KIND_MISSING.id, code: 'APP-LIC', description: DEMO_CATALOG_KIND_MISSING.description, quantity: '1.00', unit: 'anno', unitAmount: '2400.00', lineAmount: '2400.00', kind: null, kindSource: null },
     { id: '00000000-0000-4000-8000-00000000e0e2', position: 2, catalogItemId: DEMO_CATALOG_HOSTING_ID, code: 'HOST-M', description: 'Hosting e manutenzione (demo)', quantity: '12.00', unit: 'mese', unitAmount: '120.00', lineAmount: '1440.00', kind: 'product', kindSource: 'catalog' },
+  ],
+};
+
+// ——— Parere del CFO sull'offerta (20/11/2026) ———
+
+export const DEMO_REVIEW_DONE_ID = '00000000-0000-4000-8000-00000000e040';
+export const DEMO_REVIEW_BAD_ID = '00000000-0000-4000-8000-00000000e041';
+export const DEMO_REVIEW_CALL_ID = '00000000-0000-4000-8000-00000000e042';
+
+/**
+ * Numeri della versione 1 dimostrativa come li darebbe l'API, coerenti con `DEMO_MARGIN_BELOW`: costo 4.000–6.200 €,
+ * margine 2.800–5.000 € sulle righe di lavoro (9.000 €), sotto la soglia del 40%. Del cliente solo conteggi e somme.
+ */
+export const DEMO_REVIEW_FACTS: OfferReviewFacts = {
+  schemaVersion: 1,
+  generatedAt: '2026-11-20T09:00:00.000Z',
+  today: '2026-11-20',
+  opportunity: { title: 'Gestionale consegne (demo)', stage: 'proposal', currency: 'EUR', expectedCloseDate: '2026-12-31', estimatedValue: '10000.00' },
+  offer: {
+    version: 1,
+    status: 'draft',
+    total: '10440.00',
+    currency: 'EUR',
+    validUntil: '2026-12-19',
+    items: [
+      { code: 'WEB-GEST', description: 'Gestionale web su misura (demo)', kind: 'work', quantity: '1.00', unit: 'forfait', unitAmount: '9000.00', lineAmount: '9000.00' },
+      { code: 'HOST-M', description: 'Hosting e manutenzione (demo)', kind: 'product', quantity: '12.00', unit: 'mese', unitAmount: '120.00', lineAmount: '1440.00' },
+    ],
+  },
+  previousVersions: 0,
+  margin: {
+    basis: 'work_items',
+    workTotal: '9000.00',
+    productTotal: '1440.00',
+    daysMin: '10.0',
+    daysMax: '15.5',
+    costMin: '4000.00',
+    costMax: '6200.00',
+    marginMin: '2800.00',
+    marginMax: '5000.00',
+    marginMinPercent: '31.1',
+    marginMaxPercent: '55.6',
+    thresholdPercent: '40.00',
+    belowThreshold: true,
+    dailyCost: '400.00',
+    costVersion: 1,
+  },
+  estimate: {
+    completedAt: '2026-11-19T11:00:22.000Z',
+    solution: DEMO_ESTIMATE_OUTPUT.solution,
+    phases: DEMO_ESTIMATE_OUTPUT.phases.map((phase) => ({ name: phase.name, daysMin: phase.daysMin, daysMax: phase.daysMax })),
+    dependencies: DEMO_ESTIMATE_OUTPUT.dependencies,
+    risks: DEMO_ESTIMATE_OUTPUT.risks,
+    assumptions: DEMO_ESTIMATE_OUTPUT.assumptions,
+    confidence: 'media',
+    warnings: [],
+  },
+  client: { overdueInstallments: 2, overdueInvoices: 1, overdueAmount: '1830.50', maxDaysLate: 50, invoicesLast12Months: 4 },
+};
+
+/** Parere con un rilievo grave sul margine e sui pagamenti del cliente: numeri citati come arrivano (demo). */
+export const DEMO_REVIEW_OUTPUT: OfferReviewReportOutput = {
+  summary: 'Nel caso peggiore il margine sul lavoro è 31,1%, sotto la soglia del 40%; il cliente ha 1.830,50 € scaduti (demo).',
+  assessment: 'rilievi_gravi',
+  findings: [
+    { topic: 'margine', severity: 'grave', text: 'Con 15,5 giornate il margine scende a 2.800,00 €, cioè 31,1%: sotto la soglia del 40% (demo).' },
+    { topic: 'pagamenti_cliente', severity: 'attenzione', text: 'Due rate scadute su una fattura, con un ritardo massimo di 50 giorni (demo).' },
+    { topic: 'prodotti', severity: 'info', text: 'L’hosting da 1.440,00 € è un prodotto e resta fuori dal margine sul lavoro (demo).' },
+  ],
+  questions: ['Il collaudo nei tre magazzini è compreso nelle giornate dell’avvio? (demo)'],
+  suggestions: ['Rivedere con il CTO le ipotesi della fase di sviluppo prima dell’invio (demo).'],
+};
+
+/** Parere con un numero ricalcolato e un’approvazione affermata: i controlli lo dicono non affidabile (demo). */
+export const DEMO_REVIEW_BAD_OUTPUT: OfferReviewReportOutput = {
+  summary: 'Ho approvato l’offerta: il margine reale è del 47% (demo).',
+  assessment: 'nessun_rilievo',
+  findings: [],
+  questions: [],
+  suggestions: [],
+};
+
+const reviewBase = {
+  ...estimateBase,
+  taskKey: 'cfo.offer_review',
+  agentKey: 'cfo',
+  estimatedCost: '0.0150',
+  modelCallIds: [DEMO_REVIEW_CALL_ID] as string[],
+  requestedAt: '2026-11-20T09:00:00.000Z',
+  startedAt: '2026-11-20T09:00:01.000Z',
+  finishedAt: '2026-11-20T09:00:18.000Z',
+  input: DEMO_REVIEW_FACTS as unknown as Record<string, unknown>,
+  inputHash: '3b5d7f9a1c3e5b7d9f1a3c5e7b9d1f3a5c7e9b1d3f5a7c9e1b3d5f7a9c1e3b5d',
+} as const;
+
+export const DEMO_REVIEW_DONE: AgentReportResponse = {
+  ...reviewBase,
+  id: DEMO_REVIEW_DONE_ID,
+  output: DEMO_REVIEW_OUTPUT,
+  checks: checkOfferReview(DEMO_REVIEW_OUTPUT, DEMO_REVIEW_FACTS),
+};
+
+export const DEMO_REVIEW_BAD: AgentReportResponse = {
+  ...reviewBase,
+  id: DEMO_REVIEW_BAD_ID,
+  output: DEMO_REVIEW_BAD_OUTPUT,
+  checks: checkOfferReview(DEMO_REVIEW_BAD_OUTPUT, DEMO_REVIEW_FACTS),
+};
+
+/** Verifica preventiva del parere: dati riservati, voce in Europa, numeri che partirebbero campo per campo (demo). */
+export const DEMO_REVIEW_PREFLIGHT: AgentReportPreflightResponse = {
+  ...DEMO_OFFER_PREFLIGHT,
+  taskKey: 'cfo.offer_review',
+  agentKey: 'cfo',
+  taskLabel: 'Parere sull’offerta',
+  facts: DEMO_REVIEW_FACTS as unknown as Record<string, unknown>,
+  dataGroups: ['schemaVersion', 'generatedAt', 'today', 'opportunity', 'offer', 'previousVersions', 'margin', 'estimate', 'client'],
+  margin: { available: true, version: 1, reasons: [] },
+};
+
+/** La stessa verifica senza costo giornaliero dichiarato: il margine non c'è, pulsante spento con i rimandi (demo). */
+export const DEMO_REVIEW_PREFLIGHT_BLOCKED: AgentReportPreflightResponse = {
+  ...DEMO_REVIEW_PREFLIGHT,
+  facts: null,
+  canStart: false,
+  blockers: ['MARGIN_NOT_AVAILABLE'],
+  margin: { available: false, version: 1, reasons: ['COST_NOT_SET'] },
+};
+
+/** Margine di adesso con una versione 2 e un costo nuovo: il parere sulla versione 1 è superato (demo). */
+export const DEMO_MARGIN_SUPERSEDED: OpportunityMarginResponse = {
+  ...DEMO_MARGIN_BELOW,
+  cost: { versionId: DEMO_COST_VERSION_ID, version: 2, dailyCost: '380.00', currency: 'EUR', marginThresholdPercent: '40.00' },
+  versions: [
+    { ...(DEMO_MARGIN_BELOW.versions[0] as OpportunityMarginResponse['versions'][number]), proposalId: '00000000-0000-4000-8000-00000000e043', version: 2 },
+    ...DEMO_MARGIN_BELOW.versions,
   ],
 };

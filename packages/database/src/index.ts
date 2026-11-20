@@ -28,6 +28,8 @@ export * from './model-comparisons.js';
 export * from './notifications.js';
 export * from './offer-draft-facts.js';
 export * from './offer-estimate-facts.js';
+export * from './offer-review-facts.js';
+export * from './opportunity-margin.js';
 export * from './outbound-emails.js';
 export * from './system-report-facts.js';
 export { seedOwner, SYSTEM_AGENTS, type OwnerSeed, type OwnerSeedResult } from './seed.js';

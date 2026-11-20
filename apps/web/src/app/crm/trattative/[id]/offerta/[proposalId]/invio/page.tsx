@@ -1,4 +1,7 @@
 import {
+  type AgentReportListItem,
+  type AgentReportResponse,
+  type ListResponse,
   MAIL_RESOURCE,
   type MailSendConnectionResponse,
   type OpportunityDetailResponse,
@@ -18,7 +21,9 @@ import { apiGet, apiSend } from '../../../../../../../lib/api-data';
 import { PROPOSAL_STATUS } from '../../../../../../../lib/crm-labels';
 import { formatAmount, formatDate } from '../../../../../../../lib/format';
 import { sendMarginWarning } from '../../../../../../../lib/margin-labels';
+import { reportHref } from '../../../../../../../lib/agent-report-labels';
 import { opportunityHref } from '../../../../../../../lib/offer-draft-labels';
+import { REVIEW_TASK, reviewSendNote } from '../../../../../../../lib/offer-review-labels';
 import { addAddressHref, COUNTERPARTY_KIND, isUuid, proposalSendHref } from '../../../../../../../lib/outbound-email-labels';
 import { requireOwner } from '../../../../../../../lib/session';
 import { ServiceUnavailable } from '../../../../../../service-unavailable';
@@ -44,13 +49,22 @@ export default async function ProposalSendPage({ params }: { params: Promise<{ i
   // La versione deve essere di questa trattativa: altrimenti la pagina non esiste.
   const proposal = opportunity.proposals.find((item) => item.id === proposalId);
   if (!proposal) notFound();
-  const [preview, recipients, connection, marginRead] = await Promise.all([
+  const [preview, recipients, connection, marginRead, reviewList] = await Promise.all([
     apiSend<ProposalEmailPreviewResponse>('/outbound-emails/proposal-preview', 'POST', { proposalId }, { fields: [] }),
     apiGet<OutboundRecipientsResponse>(`/outbound-emails/recipients?opportunityId=${encodeURIComponent(id)}`),
     apiGet<MailSendConnectionResponse>('/mail/send-connection'),
     // Margine calcolato dall'API: solo un avviso, mai un blocco dell'invio.
     apiGet<OpportunityMarginResponse>(`/opportunities/${encodeURIComponent(id)}/margin`),
+    // Ultimo parere del CFO completato sulla trattativa: solo una nota, mai un blocco dell'invio.
+    apiGet<ListResponse<AgentReportListItem>>(`/agent-reports?taskKey=${REVIEW_TASK}&opportunityId=${encodeURIComponent(id)}&status=completed&limit=1`),
   ]);
+  const reviewItem = reviewList.kind === 'ok' ? (reviewList.data.items[0] ?? null) : null;
+  const reviewRead = reviewItem ? await apiGet<AgentReportResponse>(`/agent-reports/${encodeURIComponent(reviewItem.id)}`) : null;
+  // Senza lettura (API giù o errore) nessuna nota: non si dice «nessun parere» se non lo si sa.
+  const reviewNote =
+    reviewList.kind !== 'ok' || (reviewRead !== null && reviewRead.kind !== 'ok')
+      ? null
+      : reviewSendNote(reviewRead?.kind === 'ok' ? reviewRead.data : null, proposal.version);
   const marginWarning = marginRead.kind === 'ok' ? sendMarginWarning(marginRead.data, proposalId, marginRead.data.cost?.marginThresholdPercent ?? null) : null;
   if (recipients.kind === 'unreachable') return <ServiceUnavailable retryHref={href} />;
   const status = PROPOSAL_STATUS[proposal.status];
@@ -87,6 +101,12 @@ export default async function ProposalSendPage({ params }: { params: Promise<{ i
       {marginWarning && (
         <Notice tone={marginWarning.tone}>
           {marginWarning.text} <Link href={marginWarning.href}>{marginWarning.linkLabel}</Link>
+        </Notice>
+      )}
+      {reviewNote && (
+        <Notice tone={reviewNote.tone}>
+          {reviewNote.text}{' '}
+          {reviewNote.reportId ? <Link href={reportHref(reviewNote.reportId)}>Apri il parere</Link> : <Link href={`${back}#parere-cfo`}>Parere del CFO</Link>}
         </Notice>
       )}
       <div className="grid">
