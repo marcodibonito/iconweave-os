@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { prepare } from './crm-forms';
 import { serviceItemCreateSpec, serviceItemUpdateSpec } from './service-catalog-forms';
+import { VAT_RATE_REQUIRED_MESSAGE } from './vat-labels';
 import {
   activeConfirm,
   activeLabel,
@@ -55,7 +56,7 @@ describe('moduli del listino', () => {
   it('nuova voce: importo in formato italiano, schema dei contratti', () => {
     const result = prepare(
       serviceItemCreateSpec,
-      form({ code: 'WEB-ECOM', description: 'Sito e-commerce', unitAmount: '1.250,00', currency: 'EUR', unit: 'forfait', kind: 'work', notes: '' }),
+      form({ code: 'WEB-ECOM', description: 'Sito e-commerce', unitAmount: '1.250,00', currency: 'EUR', unit: 'forfait', kind: 'work', vatRate: '22', notes: '' }),
     );
     expect(result.ok).toBe(true);
     if (result.ok) expect(result.input.unitAmount).toBe('1250.00');
@@ -93,6 +94,36 @@ describe('moduli del listino', () => {
     const empty = prepare(serviceItemUpdateSpec, form({ locked: 'true', description: 'D', kind: '', notes: '' }));
     expect(empty.ok).toBe(true);
     if (empty.ok) expect(empty.input).not.toHaveProperty('kind');
+  });
+});
+
+describe('IVA nei moduli del listino (migrazione 0035)', () => {
+  const base = { code: 'WEB', description: 'X', unitAmount: '10', currency: 'EUR', unit: 'ora', kind: 'work', notes: '' };
+
+  it('nuova voce senza aliquota ⇒ errore sul campo, prima di inviare', () => {
+    const result = prepare(serviceItemCreateSpec, form({ ...base, vatRate: '' }));
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.state.fieldErrors.vatRate).toBe(VAT_RATE_REQUIRED_MESSAGE);
+  });
+
+  it('aliquota 0: la natura si manda ed è obbligatoria; con 22 la natura del modulo non si manda', () => {
+    const exempt = prepare(serviceItemCreateSpec, form({ ...base, vatRate: '0', vatNature: 'N4' }));
+    expect(exempt.ok).toBe(true);
+    if (exempt.ok) expect(exempt.input).toMatchObject({ vatRate: '0', vatNature: 'N4' });
+    const ordinary = prepare(serviceItemCreateSpec, form({ ...base, vatRate: '22', vatNature: 'N4' }));
+    expect(ordinary.ok).toBe(true);
+    if (ordinary.ok) expect(ordinary.input).toMatchObject({ vatRate: '22', vatNature: null });
+    const bad = prepare(serviceItemCreateSpec, form({ ...base, vatRate: '21' }));
+    expect(bad.ok).toBe(false);
+  });
+
+  it('modifica: l’aliquota si manda anche su una voce bloccata; vuota ⇒ non si manda', () => {
+    const locked = prepare(serviceItemUpdateSpec, form({ locked: 'true', description: 'D', vatRate: '10', notes: '' }));
+    expect(locked.ok).toBe(true);
+    if (locked.ok) expect(locked.input).toMatchObject({ vatRate: '10', vatNature: null });
+    const empty = prepare(serviceItemUpdateSpec, form({ locked: 'true', description: 'D', vatRate: '', notes: '' }));
+    expect(empty.ok).toBe(true);
+    if (empty.ok) expect(empty.input).not.toHaveProperty('vatRate');
   });
 });
 

@@ -72,8 +72,8 @@ const content = (fields: Record<string, unknown> = {}) => ({
   body: 'Buongiorno,\nle inviamo la nostra proposta.\n\nIl team commerciale',
   validUntil: '2026-12-31',
   items: [
-    { description: 'Sito vetrina', quantity: '1', unit: 'forfait', unitAmount: '1500', kind: 'work' },
-    { code: 'ASS', description: 'Assistenza', quantity: '2.5', unit: 'ora', unitAmount: '60', kind: 'work' },
+    { description: 'Sito vetrina', quantity: '1', unit: 'forfait', unitAmount: '1500', kind: 'work', vatRate: '22' },
+    { code: 'ASS', description: 'Assistenza', quantity: '2.5', unit: 'ora', unitAmount: '60', kind: 'work', vatRate: '22' },
   ],
   ...fields,
 });
@@ -141,7 +141,9 @@ describe('destinatari e anteprima', () => {
     if (!expected.ok) return;
     expect(reply.body).toMatchObject({ subject: expected.subject, body: expected.body, contentHash: expected.contentHash, blockers: [], to: null });
     expect(reply.body.body).toContain('2. ASS · Assistenza: 2,5 ore × 60,00 EUR = 150,00 EUR');
-    expect(reply.body.body).toContain('Totale: 1.650,00 EUR');
+    expect(reply.body.body).toContain('Imponibile: 1.650,00 EUR');
+    expect(reply.body.body).toContain('IVA 22% su 1.650,00 EUR: 363,00 EUR');
+    expect(reply.body.body).toContain('Totale: 2.013,00 EUR');
     expect(reply.body.body).toContain('Offerta valida fino al 31/12/2026.');
     // Senza segnaposto la firma breve resta in fondo, dopo le voci.
     expect(reply.body.body?.endsWith('Offerta valida fino al 31/12/2026.\n\nIl team commerciale')).toBe(true);
@@ -463,5 +465,48 @@ describe('dopo il consenso (Gateway con il fornitore d’invio e Gmail finto, co
     fake.script({ on: 'send', kind: 'lost', after: 'network' });
     expect((await run(created.approvalId)).status).toBe('UNKNOWN');
     expect((await proposalOf(opportunityId, proposal.id)).status).toBe('pending_approval');
+  });
+});
+
+describe('IVA nella email dell’offerta (migrazione 0035)', () => {
+  it('sconto e IVA per aliquota nel testo composto; impronta che cambia con lo sconto', async () => {
+    const proposal = await version(opportunityId, {
+      items: [
+        { description: 'Sito vetrina', quantity: '1', unit: 'forfait', unitAmount: '1500', kind: 'work', vatRate: '22', discountPercent: '10' },
+        { description: 'Corso', quantity: '1', unit: 'giorno', unitAmount: '400', kind: 'work', vatRate: '0', vatNature: 'N4' },
+      ],
+    });
+    expect(proposal).toMatchObject({ amount: '1750.00', vatAmount: '297.00', grossAmount: '2047.00' });
+    const reply = await api<ProposalEmailPreviewResponse>('/outbound-emails/proposal-preview', { body: { proposalId: proposal.id } });
+    expect(reply.body.blockers).toEqual([]);
+    expect(reply.body.body).toContain('1. Sito vetrina: 1 forfait × 1.500,00 EUR = 1.500,00 EUR, sconto 10% = 1.350,00 EUR, IVA 22%');
+    expect(reply.body.body).toContain('senza IVA, natura N4');
+    expect(reply.body.body).toContain('Imponibile: 1.750,00 EUR');
+    expect(reply.body.body).toContain('IVA 22% su 1.350,00 EUR: 297,00 EUR');
+    expect(reply.body.body).toContain('Operazione senza IVA, natura N4, su 400,00 EUR');
+    expect(reply.body.body).toContain('Totale: 2.047,00 EUR');
+  });
+
+  it('versione nata prima dell’IVA ⇒ VAT_MISSING in anteprima e 422 PROPOSAL_NOT_SENDABLE sul campo della voce', async () => {
+    await grant(h.organizationA, h.userA).catch(() => undefined);
+    const proposal = await version();
+    // Simula una versione di prima della 0035: aliquote, IVA e totale tolti con i guardiani spenti.
+    await h.db.execute(sql`alter table proposal_items disable trigger user`);
+    await h.db.execute(sql`alter table proposals disable trigger user`);
+    await h.db.execute(sql`update proposal_items set vat_rate = null, vat_nature = null where proposal_id = ${proposal.id}`);
+    await h.db.execute(sql`update proposals set vat_amount = null, gross_amount = null where id = ${proposal.id}`);
+    await h.db.execute(sql`alter table proposals enable trigger user`);
+    await h.db.execute(sql`alter table proposal_items enable trigger user`);
+    const reply = await api<ProposalEmailPreviewResponse>('/outbound-emails/proposal-preview', { body: { proposalId: proposal.id } });
+    expect(reply.body.blockers.map((b) => [b.code, b.field])).toEqual([
+      ['VAT_MISSING', 'items.0.vatRate'],
+      ['VAT_MISSING', 'items.1.vatRate'],
+    ]);
+    expect(reply.body).toMatchObject({ subject: null, body: null, attachment: null });
+    const prepared = await prepare(proposal.id);
+    expect(prepared).toMatchObject({ status: 422, body: { code: 'PROPOSAL_NOT_SENDABLE', field: 'items.0.vatRate' } });
+    const detail = await proposalOf(opportunityId, proposal.id);
+    expect(detail).toMatchObject({ status: 'draft', vatAmount: null, grossAmount: null, vatSummary: [] });
+    expect(detail.items[0]).toMatchObject({ vatRate: null, vatNature: null });
   });
 });

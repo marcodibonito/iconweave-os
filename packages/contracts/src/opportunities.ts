@@ -18,6 +18,11 @@ import {
   serviceItemKindSchema,
   serviceUnitSchema,
   type ServiceUnit,
+  type VatNature,
+  vatNatureSchema,
+  type VatRate,
+  vatRateOf,
+  vatRateSchema,
 } from './service-catalog.js';
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -142,6 +147,13 @@ export const quantitySchema = z
   .regex(/^\d{1,8}(\.\d{1,2})?$/, 'Quantità non valida: stringa decimale con il punto, al massimo 2 decimali (per esempio "1.5")')
   .refine((value) => Number(value) > 0, 'La quantità è maggiore di zero');
 
+/** Sconto di riga: percentuale tra 0 e 100 con il punto e al più 2 decimali (`numeric(5,2)`), «0» se non indicato. */
+export const discountPercentSchema = z
+  .string()
+  .trim()
+  .regex(/^\d{1,3}(\.\d{1,2})?$/, 'Sconto non valido: percentuale tra 0 e 100 con il punto, al massimo 2 decimali (per esempio "10" o "12.5")')
+  .refine((value) => Number(value) <= 100, 'Lo sconto è al più 100%');
+
 /**
  * Riga di una versione: dal listino (`catalogItemId` e `quantity`: codice, descrizione, unità, importo e tipo li copia
  * l'API dalla voce, attiva e nella valuta della versione) oppure libera (`description`, `quantity`, `unit`, `unitAmount`
@@ -157,10 +169,18 @@ export const proposalItemInputSchema = z
     unit: serviceUnitSchema.optional(),
     unitAmount: amountSchema.optional(),
     kind: serviceItemKindSchema.optional(),
+    /** Sconto in percentuale (migrazione 0035): facoltativo, 0 se non indicato; vale anche per le righe dal listino. */
+    discountPercent: discountPercentSchema.optional(),
+    /**
+     * Aliquota IVA e natura: per una riga scritta a mano le dichiara il proprietario (aliquota obbligatoria, natura solo
+     * con lo 0); per una riga dal listino le copia l'API dalla voce (voce senza aliquota ⇒ 422 sul campo della riga).
+     */
+    vatRate: vatRateSchema.optional(),
+    vatNature: vatNatureSchema.optional(),
   })
   .superRefine((value, ctx) => {
     if (value.catalogItemId !== undefined) {
-      for (const field of ['code', 'description', 'unit', 'unitAmount', 'kind'] as const) {
+      for (const field of ['code', 'description', 'unit', 'unitAmount', 'kind', 'vatRate', 'vatNature'] as const) {
         if (value[field] !== undefined) {
           ctx.addIssue({ code: 'custom', path: [field], message: 'Una riga dal listino prende questo dato dalla voce: non si indica' });
         }
@@ -174,6 +194,13 @@ export const proposalItemInputSchema = z
     }
     if (value.kind === undefined) {
       ctx.addIssue({ code: 'custom', path: ['kind'], message: 'Indica se la riga è un prodotto o un lavoro' });
+    }
+    if (value.vatRate === undefined) {
+      ctx.addIssue({ code: 'custom', path: ['vatRate'], message: "Indica l'aliquota IVA della riga" });
+    } else if (value.vatRate === '0' && value.vatNature === undefined) {
+      ctx.addIssue({ code: 'custom', path: ['vatNature'], message: "Con l'aliquota 0 indica la natura dell'operazione" });
+    } else if (value.vatRate !== '0' && value.vatNature !== undefined) {
+      ctx.addIssue({ code: 'custom', path: ['vatNature'], message: "La natura dell'operazione si indica solo con l'aliquota 0" });
     }
   });
 
@@ -241,8 +268,16 @@ export interface ProposalItemResponse {
   quantity: string;
   unit: ServiceUnit;
   unitAmount: string;
-  /** Quantità × importo unitario, half-up al centesimo, calcolato dall'API e controllato dal database. */
+  /** Quantità × importo unitario, half-up al centesimo, prima dello sconto; calcolato dall'API e controllato dal database. */
   lineAmount: string;
+  /** Sconto in percentuale («0.00» per le righe nate prima della migrazione 0035). */
+  discountPercent: string;
+  /** Imponibile di riga: importo di riga meno lo sconto, half-up al centesimo (uguale all'importo di riga senza sconto). */
+  lineNetAmount: string;
+  /** Aliquota IVA della riga (istantanea); null per le righe nate prima della migrazione 0035. */
+  vatRate: VatRate | null;
+  /** Natura dell'operazione, solo con l'aliquota 0. */
+  vatNature: VatNature | null;
   /**
    * Prodotto o lavoro (migrazione 0032): il tipo della riga (istantanea), altrimenti quello attuale della voce del
    * listino collegata (righe nate prima della 0032 o da una voce ancora da indicare), altrimenti null («da indicare»).
@@ -271,8 +306,16 @@ export interface ProposalResponse {
   opportunityId: string;
   version: number;
   status: ProposalStatus;
-  /** Con righe: la loro somma. Senza righe: l'importo scritto a mano. */
+  /** Imponibile. Con righe: la somma degli imponibili di riga (dopo lo sconto). Senza righe: l'importo scritto a mano. */
   amount: string;
+  /**
+   * IVA della versione (somma delle IVA per aliquota) e totale (imponibile + IVA), calcolati dal codice e ricontrollati
+   * dal database; null per le versioni senza righe, nate prima della migrazione 0035 o con righe senza aliquota.
+   */
+  vatAmount: string | null;
+  grossAmount: string | null;
+  /** Riepilogo per aliquota (e natura per lo 0), dalla più alta; vuoto quando `vatAmount` è null. */
+  vatSummary: ProposalVatSummary[];
   currency: string;
   validUntil: string | null;
   documentRef: string | null;
@@ -289,6 +332,21 @@ export interface ProposalResponse {
   sentAt: string | null;
   createdAt: string;
   updatedAt: string;
+}
+
+/** Una voce del riepilogo IVA di una versione. */
+export interface ProposalVatSummary {
+  vatRate: VatRate;
+  vatNature: VatNature | null;
+  /** Somma degli imponibili di riga con questa aliquota. */
+  taxableAmount: string;
+  /** Imponibile × aliquota / 100, half-up al centesimo. */
+  vatAmount: string;
+}
+
+/** Aliquota di una riga come la salva il database («22.00») ⇒ forma dell'elenco; null resta null. */
+export function proposalItemVatRate(value: string | null): VatRate | null {
+  return vatRateOf(value);
 }
 
 export interface OpportunityResponse {

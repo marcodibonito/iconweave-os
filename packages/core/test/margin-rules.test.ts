@@ -142,8 +142,8 @@ describe('computeOfferMargin', () => {
           amount: '8400.00',
           currency: 'EUR',
           items: [
-            { kind: 'product', lineAmount: '2400.00' },
-            { kind: 'work', lineAmount: '6000.00' },
+            { kind: 'product', netAmount: '2400.00' },
+            { kind: 'work', netAmount: '6000.00' },
           ],
         },
       ],
@@ -171,7 +171,7 @@ describe('computeOfferMargin', () => {
     const result = computeOfferMargin({
       cost: null,
       estimate: { status: 'missing' },
-      versions: [{ id: 'a', version: 1, amount: '2400.00', currency: 'EUR', items: [{ kind: 'product', lineAmount: '2400.00' }] }],
+      versions: [{ id: 'a', version: 1, amount: '2400.00', currency: 'EUR', items: [{ kind: 'product', netAmount: '2400.00' }] }],
     });
     expect(result.versions[0]).toMatchObject({
       reason: 'NO_WORK_ITEMS',
@@ -194,8 +194,8 @@ describe('computeOfferMargin', () => {
           amount: '8400.00',
           currency: 'EUR',
           items: [
-            { kind: null, lineAmount: '2400.00' },
-            { kind: 'work', lineAmount: '6000.00' },
+            { kind: null, netAmount: '2400.00' },
+            { kind: 'work', netAmount: '6000.00' },
           ],
         },
       ],
@@ -214,8 +214,8 @@ describe('computeOfferMargin', () => {
           amount: '100.00',
           currency: 'EUR',
           items: [
-            { kind: 'product', lineAmount: '100.00' },
-            { kind: 'work', lineAmount: '0.00' },
+            { kind: 'product', netAmount: '100.00' },
+            { kind: 'work', netAmount: '0.00' },
           ],
         },
       ],
@@ -225,7 +225,7 @@ describe('computeOfferMargin', () => {
     const noPhases = computeOfferMargin({
       cost: COST,
       estimate: { status: 'ok', phases: [] },
-      versions: [{ id: 'a', version: 1, amount: '500.00', currency: 'EUR', items: [{ kind: 'work', lineAmount: '500.00' }] }],
+      versions: [{ id: 'a', version: 1, amount: '500.00', currency: 'EUR', items: [{ kind: 'work', netAmount: '500.00' }] }],
     });
     expect(noPhases.days).toEqual({ min: '0.0', max: '0.0' });
     expect(noPhases.cost).toEqual({ min: '0.00', max: '0.00', currency: 'EUR' });
@@ -237,10 +237,10 @@ describe('computeOfferMargin', () => {
       cost: null,
       estimate: { status: 'missing' },
       versions: [
-        { id: 'a', version: 1, amount: '500.00', currency: 'USD', items: [{ kind: null, lineAmount: '500.00' }] },
-        { id: 'b', version: 2, amount: '500.00', currency: 'EUR', items: [{ kind: null, lineAmount: '500.00' }] },
-        { id: 'c', version: 3, amount: '500.00', currency: 'EUR', items: [{ kind: 'product', lineAmount: '500.00' }] },
-        { id: 'd', version: 4, amount: '500.00', currency: 'EUR', items: [{ kind: 'work', lineAmount: '500.00' }] },
+        { id: 'a', version: 1, amount: '500.00', currency: 'USD', items: [{ kind: null, netAmount: '500.00' }] },
+        { id: 'b', version: 2, amount: '500.00', currency: 'EUR', items: [{ kind: null, netAmount: '500.00' }] },
+        { id: 'c', version: 3, amount: '500.00', currency: 'EUR', items: [{ kind: 'product', netAmount: '500.00' }] },
+        { id: 'd', version: 4, amount: '500.00', currency: 'EUR', items: [{ kind: 'work', netAmount: '500.00' }] },
       ],
     });
     expect(result.versions.map((v) => v.reason)).toEqual(['CURRENCY_UNSUPPORTED', 'ITEM_KIND_UNKNOWN', 'NO_WORK_ITEMS', 'COST_NOT_SET']);

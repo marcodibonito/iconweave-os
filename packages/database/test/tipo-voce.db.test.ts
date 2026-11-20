@@ -88,8 +88,10 @@ beforeAll(async () => {
   }
   await sql`update proposals set status = 'sent', sent_at = now() where id = ${legacy.sent}`;
 
-  // La 0032 sui dati esistenti.
+  // La 0032 sui dati esistenti (e le successive: dalla 0035 una riga nuova ha l'aliquota, qui 0 con la natura N2.2, così
+  // l'IVA delle versioni di prova è zero e il totale è l'imponibile).
   await migrate(drizzle(sql), { migrationsFolder });
+  await sql`update service_catalog_items set vat_rate = 0, vat_nature = 'N2.2' where organization_id = ${A.org}`;
   const full = createDatabase(url, { max: 2 });
   db = full.db;
   closeDb = full.close;
@@ -119,8 +121,8 @@ describe('migrazione 0032 sui dati esistenti', () => {
 describe('tipo della voce del listino', () => {
   it('una voce nuova lo dichiara; valori fuori dall’insieme respinti', async () => {
     const insert = (kind: string | null) =>
-      sql`insert into service_catalog_items (organization_id, code, description, unit_amount, unit, kind, created_by, updated_by)
-        values (${A.org}, ${`NUOVA-${randomBytes(3).toString('hex').toUpperCase()}`}, 'Voce', '10', 'pezzo', ${kind}, ${A.user}, ${A.user})`;
+      sql`insert into service_catalog_items (organization_id, code, description, unit_amount, unit, kind, vat_rate, created_by, updated_by)
+        values (${A.org}, ${`NUOVA-${randomBytes(3).toString('hex').toUpperCase()}`}, 'Voce', '10', 'pezzo', ${kind}, 22, ${A.user}, ${A.user})`;
     expect(await rejection(insert(null))).toMatch(/una voce nuova dichiara il tipo.*23514/);
     expect(await rejection(insert('servizio'))).toMatch(/service_catalog_items_kind_ck/);
     await insert('product');
@@ -144,12 +146,13 @@ describe('tipo della riga d’offerta', () => {
   async function draftWith(items: Array<Record<string, unknown>>, amount: string): Promise<string> {
     return sql.begin(async (tx) => {
       const [max] = await tx`select coalesce(max(version), 0) + 1 as next from proposals where opportunity_id = ${legacy.opportunity}`;
-      const [row] = await tx`insert into proposals (organization_id, opportunity_id, version, amount)
-        values (${A.org}, ${legacy.opportunity}, ${max?.next as number}, ${amount}) returning id`;
+      const [row] = await tx`insert into proposals (organization_id, opportunity_id, version, amount, vat_amount, gross_amount)
+        values (${A.org}, ${legacy.opportunity}, ${max?.next as number}, ${amount}, '0.00', ${amount}) returning id`;
       let position = 0;
       for (const item of items) {
         position += 1;
-        await tx`insert into proposal_items ${tx({ organization_id: A.org, proposal_id: row?.id as string, position, ...item } as never)}`;
+        const vat = { vat_rate: 0, vat_nature: 'N2.2', line_net_amount: item.line_amount };
+        await tx`insert into proposal_items ${tx({ organization_id: A.org, proposal_id: row?.id as string, position, ...vat, ...item } as never)}`;
       }
       return row?.id as string;
     }) as Promise<string>;
@@ -171,12 +174,12 @@ describe('tipo della riga d’offerta', () => {
 
   it('una riga dal listino copia il tipo della voce, anche nullo se la voce è ancora da indicare', async () => {
     const conf = { catalog_item_id: legacy.usedItem, code: 'CONF', description: 'Configurazione', quantity: '1', unit: 'giorno', unit_amount: '450.00', line_amount: '450.00' };
-    expect(await rejection(draftWith([{ ...conf, kind: 'product' }], '450.00'))).toMatch(/copia codice, descrizione, unità, importo e tipo/);
-    expect(await rejection(draftWith([{ ...conf, kind: null }], '450.00'))).toMatch(/copia codice, descrizione, unità, importo e tipo/);
+    expect(await rejection(draftWith([{ ...conf, kind: 'product' }], '450.00'))).toMatch(/copia codice, descrizione, unità, importo, tipo/);
+    expect(await rejection(draftWith([{ ...conf, kind: null }], '450.00'))).toMatch(/copia codice, descrizione, unità, importo, tipo/);
     await draftWith([{ ...conf, kind: 'work' }], '450.00');
 
-    const [pending] = await sql`insert into service_catalog_items (organization_id, code, description, unit_amount, unit, kind, created_by, updated_by)
-      values (${A.org}, 'DA-INDICARE', 'Voce da indicare', '10', 'pezzo', 'product', ${A.user}, ${A.user}) returning id`;
+    const [pending] = await sql`insert into service_catalog_items (organization_id, code, description, unit_amount, unit, kind, vat_rate, vat_nature, created_by, updated_by)
+      values (${A.org}, 'DA-INDICARE', 'Voce da indicare', '10', 'pezzo', 'product', 0, 'N2.2', ${A.user}, ${A.user}) returning id`;
     // Una voce da indicare può nascere solo prima della 0032: qui la si simula togliendo il tipo con il guardiano spento.
     await sql`alter table service_catalog_items disable trigger service_catalog_items_guard`;
     await sql`update service_catalog_items set kind = null where id = ${pending?.id as string}`;
@@ -210,11 +213,11 @@ describe('dati dei modelli', () => {
     const [pending] = await sql`select id from service_catalog_items where code = 'DA-INDICARE' and organization_id = ${A.org}`;
     await sql.begin(async (tx) => {
       const [max] = await tx`select coalesce(max(version), 0) + 1 as next from proposals where opportunity_id = ${legacy.opportunity}`;
-      const [row] = await tx`insert into proposals (organization_id, opportunity_id, version, amount)
-        values (${A.org}, ${legacy.opportunity}, ${max?.next as number}, '460.00') returning id`;
-      await tx`insert into proposal_items (organization_id, proposal_id, position, catalog_item_id, code, description, quantity, unit, unit_amount, line_amount, kind)
-        values (${A.org}, ${row?.id as string}, 1, ${legacy.usedItem}, 'CONF', 'Configurazione', '1', 'giorno', '450.00', '450.00', 'work'),
-               (${A.org}, ${row?.id as string}, 2, ${pending?.id as string}, 'DA-INDICARE', 'Voce da indicare', '1', 'pezzo', '10.00', '10.00', null)`;
+      const [row] = await tx`insert into proposals (organization_id, opportunity_id, version, amount, vat_amount, gross_amount)
+        values (${A.org}, ${legacy.opportunity}, ${max?.next as number}, '460.00', '0.00', '460.00') returning id`;
+      await tx`insert into proposal_items (organization_id, proposal_id, position, catalog_item_id, code, description, quantity, unit, unit_amount, line_amount, kind, line_net_amount, vat_rate, vat_nature)
+        values (${A.org}, ${row?.id as string}, 1, ${legacy.usedItem}, 'CONF', 'Configurazione', '1', 'giorno', '450.00', '450.00', 'work', '450.00', 0, 'N2.2'),
+               (${A.org}, ${row?.id as string}, 2, ${pending?.id as string}, 'DA-INDICARE', 'Voce da indicare', '1', 'pezzo', '10.00', '10.00', null, '10.00', 0, 'N2.2')`;
     });
     // La voce della riga 1 cambia tipo dopo: la riga tiene la sua istantanea.
     await sql`update service_catalog_items set kind = 'product' where id = ${legacy.usedItem}`;

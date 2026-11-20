@@ -8,9 +8,14 @@ import {
   type ServiceCatalogUpdate,
   type ServiceItemLockedField,
   type ServiceUnit,
+  isVatNature,
+  type VatNature,
+  type VatRate,
+  vatNatureIssue,
+  vatRateOf,
 } from '@iconweave/contracts';
 import { sameAmount } from '@iconweave/core';
-import { and, asc, count, eq, inArray, isNull, schema } from '@iconweave/database';
+import { and, asc, count, eq, inArray, isNull, schema, sql } from '@iconweave/database';
 import type { OwnerContext } from '../auth/auth.service.js';
 import { CLOCK, type Clock } from '../auth/clock.js';
 import { DomainError, notFound } from '../common/domain-error.js';
@@ -31,6 +36,27 @@ const LOCKED_FIELD_TEXT: Readonly<Record<ServiceItemLockedField, string>> = {
   unit: 'l’unità',
 };
 
+const VAT_RATE_REQUIRED =
+  "Indica l'aliquota IVA della voce (22, 10, 5, 4 o 0; con 0 anche la natura dell'operazione).";
+
+/** Aliquota come la salva il database (`numeric(4,2)`): «22» ⇒ «22.00». */
+function vatRateNumeric(rate: VatRate): string {
+  return `${rate}.00`;
+}
+
+/**
+ * IVA dopo la modifica, o null se la modifica non la tocca. Aliquota diversa da 0 senza natura nel corpo ⇒ natura
+ * tolta; natura mandata senza aliquota ⇒ si controlla con l'aliquota salvata (una voce senza aliquota la chiede).
+ */
+function nextVat(current: CatalogRow, patch: ServiceCatalogUpdate): { rate: VatRate; nature: VatNature | null } | null {
+  if (patch.vatRate === undefined && patch.vatNature === undefined) return null;
+  const rate = patch.vatRate ?? vatRateOf(current.vatRate);
+  if (rate === null) throw new DomainError('DATA_INVALID', VAT_RATE_REQUIRED, 'vatRate');
+  const saved = isVatNature(current.vatNature) ? current.vatNature : null;
+  const nature = patch.vatNature !== undefined ? patch.vatNature : rate === '0' ? saved : null;
+  return { rate, nature };
+}
+
 export function toServiceCatalogItemResponse(row: CatalogRow, usedInProposalItems: number): ServiceCatalogItemResponse {
   return {
     id: row.id,
@@ -40,6 +66,8 @@ export function toServiceCatalogItemResponse(row: CatalogRow, usedInProposalItem
     currency: row.currency,
     unit: row.unit as ServiceUnit,
     kind: isServiceItemKind(row.kind) ? row.kind : null,
+    vatRate: vatRateOf(row.vatRate),
+    vatNature: isVatNature(row.vatNature) ? row.vatNature : null,
     active: row.active,
     notes: row.notes,
     usedInProposalItems,
@@ -88,13 +116,21 @@ export class ServiceCatalogService {
         : query.kind === 'missing'
           ? isNull(serviceCatalogItems.kind)
           : eq(serviceCatalogItems.kind, query.kind),
+      query.vat === undefined
+        ? undefined
+        : query.vat === 'missing'
+          ? isNull(serviceCatalogItems.vatRate)
+          : eq(serviceCatalogItems.vatRate, vatRateNumeric(query.vat)),
       textSearch(query.q, [serviceCatalogItems.code, serviceCatalogItems.description]),
     );
     const [totalRow] = await this.db.select({ n: count() }).from(serviceCatalogItems).where(where);
     const [missingRow] = await this.db
-      .select({ n: count() })
+      .select({
+        n: count(sql`case when ${serviceCatalogItems.kind} is null then 1 end`),
+        vat: count(sql`case when ${serviceCatalogItems.vatRate} is null then 1 end`),
+      })
       .from(serviceCatalogItems)
-      .where(and(eq(serviceCatalogItems.organizationId, owner.organizationId), isNull(serviceCatalogItems.kind)));
+      .where(eq(serviceCatalogItems.organizationId, owner.organizationId));
     const rows = await this.db
       .select()
       .from(serviceCatalogItems)
@@ -113,6 +149,7 @@ export class ServiceCatalogService {
       limit: query.limit,
       offset: query.offset,
       kindMissing: missingRow?.n ?? 0,
+      vatMissing: missingRow?.vat ?? 0,
     };
   }
 
@@ -136,6 +173,12 @@ export class ServiceCatalogService {
         'kind',
       );
     }
+    if (input.vatRate === undefined) {
+      throw new DomainError('DATA_INVALID', VAT_RATE_REQUIRED, 'vatRate');
+    }
+    const vatNature = input.vatNature ?? null;
+    const natureIssue = vatNatureIssue(input.vatRate, vatNature);
+    if (natureIssue) throw new DomainError('DATA_INVALID', natureIssue.message, natureIssue.field);
     const now = this.clock.now().toISOString();
     const [row] = await this.db
       .insert(serviceCatalogItems)
@@ -147,6 +190,8 @@ export class ServiceCatalogService {
         currency: input.currency,
         unit: input.unit,
         kind: input.kind,
+        vatRate: vatRateNumeric(input.vatRate),
+        vatNature,
         active: true,
         notes: input.notes ?? null,
         createdBy: owner.userId,
@@ -189,6 +234,13 @@ export class ServiceCatalogService {
           );
         }
       }
+      // IVA: aliquota e natura si cambiano anche su una voce usata (le righe d'offerta hanno l'istantanea). Un'aliquota
+      // diversa da 0 toglie da sé la natura; con 0 la natura serve (mandata ora o già salvata).
+      const vat = nextVat(current, patch);
+      if (vat) {
+        const natureIssue = vatNatureIssue(vat.rate, vat.nature);
+        if (natureIssue) throw new DomainError('DATA_INVALID', natureIssue.message, natureIssue.field);
+      }
       const values: Partial<typeof serviceCatalogItems.$inferInsert> = {
         updatedBy: owner.userId,
         updatedAt: this.clock.now().toISOString(),
@@ -199,6 +251,10 @@ export class ServiceCatalogService {
       if (patch.currency !== undefined) values.currency = patch.currency;
       if (patch.unit !== undefined) values.unit = patch.unit;
       if (patch.kind !== undefined) values.kind = patch.kind;
+      if (vat) {
+        values.vatRate = vatRateNumeric(vat.rate);
+        values.vatNature = vat.nature;
+      }
       if (patch.notes !== undefined) values.notes = patch.notes;
       if (patch.active !== undefined) values.active = patch.active;
       const [row] = await tx.update(serviceCatalogItems).set(values).where(scope).returning();

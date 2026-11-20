@@ -5,7 +5,8 @@
 // - giornate minime e massime = somma delle fasi (a mezze giornate esatte);
 // - costo minimo e massimo = giornate × costo giornaliero, in centesimi esatti, arrotondato half-up al centesimo;
 // - per ogni versione dell'offerta in euro con righe: totale del lavoro (righe `work`) e totale dei prodotti (righe
-//   `product`, migrazione 0032); il costo del lavoro si confronta con il SOLO totale del lavoro: margine minimo = totale
+//   `product`, migrazione 0032), sugli imponibili di riga dopo lo sconto e mai con l'IVA (migrazione 0035: l'IVA non è
+//   un ricavo); il costo del lavoro si confronta con il SOLO totale del lavoro: margine minimo = totale
 //   del lavoro − costo massimo, margine massimo = totale del lavoro − costo minimo; percentuali sul totale del lavoro con
 //   una cifra decimale half-up (base zero o negativa ⇒ null `NON_POSITIVE_BASE`). I prodotti esistono già: non entrano
 //   nel margine del lavoro e si mostrano a parte. Solo prodotti ⇒ `NO_WORK_ITEMS`; almeno una riga senza tipo ⇒
@@ -132,14 +133,14 @@ export type MarginItemKind = 'product' | 'work' | null;
 export interface MarginItemInput {
   /** Tipo come si legge (riga, altrimenti voce del listino collegata), null se da indicare. */
   kind: MarginItemKind;
-  /** Importo di riga (stringa decimale con il punto, due decimali). */
-  lineAmount: string;
+  /** Imponibile di riga dopo lo sconto, senza IVA (stringa decimale con il punto, due decimali). */
+  netAmount: string;
 }
 
 export interface MarginVersionInput {
   id: string;
   version: number;
-  /** Totale della versione (stringa decimale con il punto, due decimali). */
+  /** Imponibile della versione, senza IVA (stringa decimale con il punto, due decimali). */
   amount: string;
   currency: string;
   /** Righe della versione; vuoto per una versione con l'importo scritto a mano. */
@@ -196,7 +197,7 @@ export function itemTotalsByKind(items: readonly MarginItemInput[]): {
   let productItems = 0;
   let unknown = 0;
   for (const item of items) {
-    const amount = parseCents(item.lineAmount);
+    const amount = parseCents(item.netAmount);
     if (item.kind === 'work') {
       work += amount;
       workItems += 1;

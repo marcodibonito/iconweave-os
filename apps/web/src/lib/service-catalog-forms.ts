@@ -1,7 +1,7 @@
 // Moduli del listino dei servizi: come si leggono i campi e con quale schema dei contratti si controllano. Le regole
 // sono solo quelle di @iconweave/contracts; l'autorità resta l'API (codice doppio ⇒ 409 su `code`, voce già usata in
-// un'offerta ⇒ 409 `SERVICE_ITEM_IN_USE` sul campo bloccato; tipo mancante alla creazione ⇒ 422 su `kind`, chiesto
-// anche qui prima di inviare). Provato in service-catalog-forms.test.ts.
+// un'offerta ⇒ 409 `SERVICE_ITEM_IN_USE` sul campo bloccato; tipo o aliquota mancanti alla creazione ⇒ 422 su `kind` o
+// `vatRate`, chiesti anche qui prima di inviare; natura con l'aliquota 0 ⇒ 422 su `vatNature`). Provato in service-catalog-forms.test.ts.
 import {
   type ServiceCatalogCreateInput,
   serviceCatalogCreateSchema,
@@ -10,14 +10,26 @@ import {
 } from '@iconweave/contracts';
 import { type ContractSchema, type FormSpec, text } from './crm-forms';
 import { SERVICE_KIND_REQUIRED_MESSAGE } from './service-catalog-labels';
+import { VAT_RATE_REQUIRED_MESSAGE } from './vat-labels';
 import { normalizeAmountInput } from './format';
 
-export const SERVICE_ITEM_FIELDS = ['code', 'description', 'unitAmount', 'currency', 'unit', 'kind', 'notes'] as const;
+export const SERVICE_ITEM_FIELDS = ['code', 'description', 'unitAmount', 'currency', 'unit', 'kind', 'vatRate', 'vatNature', 'notes'] as const;
 
 /** Tipo scelto nel modulo; vuoto ⇒ assente (nessun valore predefinito silenzioso). */
 function kindOf(form: FormData): ServiceCatalogCreateInput['kind'] {
   const value = text(form, 'kind');
   return value === '' ? undefined : (value as ServiceCatalogCreateInput['kind']);
+}
+
+/** Aliquota scelta nel modulo; vuota ⇒ assente. */
+function vatRateOf(form: FormData): ServiceCatalogCreateInput['vatRate'] {
+  const value = text(form, 'vatRate');
+  return value === '' ? undefined : (value as ServiceCatalogCreateInput['vatRate']);
+}
+
+/** Natura: solo con l'aliquota 0 (il campo compare solo lì); altrimenti null, così l'API la toglie. */
+function vatNatureOf(form: FormData, rate: string | undefined): string | null {
+  return rate === '0' ? text(form, 'vatNature') : null;
 }
 
 /**
@@ -27,10 +39,13 @@ function kindOf(form: FormData): ServiceCatalogCreateInput['kind'] {
 const createSchemaWithKind: ContractSchema = {
   safeParse(value: unknown) {
     const parsed = serviceCatalogCreateSchema.safeParse(value);
-    const kindMissing = (value as { kind?: unknown } | null)?.kind === undefined;
-    if (!kindMissing) return parsed.success ? { success: true } : { success: false, error: { issues: parsed.error.issues } };
-    const issue = { path: ['kind'], message: SERVICE_KIND_REQUIRED_MESSAGE };
-    return { success: false, error: { issues: [...(parsed.success ? [] : parsed.error.issues), issue] } };
+    const record = value as { kind?: unknown; vatRate?: unknown } | null;
+    const extra = [
+      ...(record?.kind === undefined ? [{ path: ['kind'], message: SERVICE_KIND_REQUIRED_MESSAGE }] : []),
+      ...(record?.vatRate === undefined ? [{ path: ['vatRate'], message: VAT_RATE_REQUIRED_MESSAGE }] : []),
+    ];
+    if (extra.length === 0) return parsed.success ? { success: true } : { success: false, error: { issues: parsed.error.issues } };
+    return { success: false, error: { issues: [...(parsed.success ? [] : parsed.error.issues), ...extra] } };
   },
 };
 
@@ -44,6 +59,8 @@ export const serviceItemCreateSpec: FormSpec<ServiceCatalogCreateInput> = {
     currency: text(form, 'currency'),
     unit: text(form, 'unit') as ServiceCatalogCreateInput['unit'],
     kind: kindOf(form),
+    vatRate: vatRateOf(form),
+    vatNature: vatNatureOf(form, vatRateOf(form)),
     notes: text(form, 'notes'),
   }),
 };
@@ -69,6 +86,8 @@ export const serviceItemUpdateSpec: FormSpec<ServiceCatalogUpdateInput> = {
       description: text(form, 'description'),
       // Il tipo si cambia anche su una voce usata; vuoto (voce ancora da indicare lasciata così) ⇒ non si manda.
       ...(kindOf(form) === undefined ? {} : { kind: kindOf(form) }),
+      // L'aliquota si cambia anche su una voce usata; vuota (voce ancora senza aliquota lasciata così) ⇒ non si manda.
+      ...(vatRateOf(form) === undefined ? {} : { vatRate: vatRateOf(form), vatNature: vatNatureOf(form, vatRateOf(form)) }),
       notes: text(form, 'notes'),
     };
   },

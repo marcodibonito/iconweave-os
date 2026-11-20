@@ -1227,8 +1227,52 @@ nome, dimensione in parole e «Scarica l'anteprima del PDF», o i blocchi del PD
 `/posta/inviate/{id}` nome, dimensione, impronta intera copiabile e «Scarica il PDF allegato»
 (`components/email-attachment.tsx`); frase di `PROPOSAL_ATTACHMENT_CHANGED` in `PRECONDITION_TEXT`; etichette in
 `lib/outbound-email-labels.ts`; demo in `/anteprima-stile`. Nessun invio automatico, nessuna notifica Telegram nuova.
-Prove: 2837 senza database (core 424, governor 88, contratti 276, database 57, integrations 294, API 99, worker 114, interfaccia
-1485), 1359 su PostgreSQL reale (database 495, integrations 146, API 525, worker 193). Tutto il resto indicato qui
+IVA e sconti nelle offerte (20/11/2026, Prompt 1 della puntata 41; nessun invio vero, nessuna chiamata vera a Gmail o a
+un modello; interfaccia non ancora provata nel browser): sconto per riga e IVA li calcola il codice (regola 1), mai un
+modello. Aliquote `VAT_RATES` = 22, 10, 5, 4, 0 in `packages/contracts/src/service-catalog.ts` (uguali a
+`PROPOSAL_VAT_RATES` di core e al CHECK del database); con lo 0 la natura dell'operazione è obbligatoria, con le altre
+vietata: `VAT_NATURES` N1, N2.1, N2.2, N3.1–N3.6, N4, N5, N6.1–N6.9, N7 (fonte: Agenzia delle Entrate, «Allegato A —
+Specifiche tecniche» FatturaPA versione 1.6, campo 2.2.1.14 Natura; N2, N3 e N6 generici non più ammessi dal 2021),
+descrizioni in parole in `apps/web/src/lib/vat-labels.ts`. La migrazione 0035 (nessuna tabella nuova: 58) aggiunge
+`service_catalog_items.vat_rate` `numeric(4,2)` e `vat_nature` (obbligatori per le voci nuove dal guardiano, mai di
+nuovo nulli, modificabili anche su una voce usata; le voci di prima restano nulle, «da indicare», con l'indice
+`service_catalog_items_vat_missing_idx`), su `proposal_items` `discount_percent` `numeric(5,2)` tra 0 e 100 (predefinito
+0), `vat_rate`, `vat_nature` (istantanea della voce del listino o dichiarate a mano; obbligatorie all'inserimento, il
+guardiano le confronta con la voce solo all'inserimento o se cambiano) e `line_net_amount` (le righe di prima prendono
+`line_amount`), su `proposals` `vat_amount` e `gross_amount` (`amount` resta l'imponibile; nulli senza righe, per le
+versioni di prima o con una riga senza aliquota; immutabili fuori dalla bozza) e rifà il controllo di fine transazione
+(importo = somma degli imponibili di riga, IVA per aliquota e natura arrotondata half-up, totale = imponibile + IVA).
+Regola pura in `packages/core/src/proposal-rules.ts`: `computeProposalAmounts` (importo di riga half-up, sconto half-up,
+imponibile, errori con l'indice e il campo della riga) e `computeProposalVat` (somma degli imponibili per aliquota e
+natura, IVA del gruppo half-up, riepilogo dall'aliquota più alta); la stessa regola in centesimi esatti nell'aiuto del
+modulo (`apps/web/src/lib/proposal-amounts.ts`) e nel database. API: `vatRate` obbligatoria alla creazione della voce
+(422 `DATA_INVALID` su `vatRate`; natura sbagliata ⇒ 422 su `vatNature`), modificabile (un'aliquota diversa da 0 toglie
+la natura), filtro `vat` (`22|10|5|4|0|missing`) e conteggio `vatMissing` nell'elenco; `POST
+/opportunities/{id}/proposals` accetta per riga `discountPercent` (facoltativo, 0) e per la riga a mano `vatRate` e
+`vatNature` (errori di schema su `items.N.*`); la riga dal listino prende aliquota e natura dalla voce (voce senza
+aliquota ⇒ 422 su `items.N.catalogItemId`); un `amount` indicato è l'imponibile (diverso ⇒ 422 su `amount`); le risposte
+portano per riga `discountPercent`, `lineNetAmount`, `vatRate`, `vatNature` e per versione `vatAmount`, `grossAmount`,
+`vatSummary`. Email e PDF: una riga senza aliquota ⇒ blocco `VAT_MISSING` su `items.N.vatRate` (422
+`PROPOSAL_NOT_SENDABLE`, detto nell'anteprima); il blocco dell'email dice per riga lo sconto (se c'è) e l'aliquota o la
+natura, poi «Imponibile», «IVA <aliquota>% su …» o «Operazione senza IVA, natura N…, su …» per gruppo e «Totale» con
+l'IVA; il PDF ha la colonna «Sconto» solo se una riga ne ha uno, la colonna «IVA», imponibile, una riga per aliquota e
+il totale; `proposalContentHash` comprende sconti, imponibili, aliquote, nature, IVA e totale (le versioni senza sconto né
+IVA conservano l'impronta di prima). Margine sull'imponibile dopo lo sconto, mai sull'IVA (`MarginItemInput.netAmount`,
+`line_net_amount`); i dati del parere del CFO passano a `schemaVersion` 2 con sconto, imponibile, aliquota e natura per
+voce, IVA e totale della versione (solo come dati); quelli della stima del CTO non cambiano (non hanno importi). La bozza
+del CMO resta codici e quantità: «Crea la versione dalla bozza» prende l'aliquota dalla voce e lo sconto 0; una voce
+senza aliquota rende la bozza non utilizzabile con il motivo. Interfaccia: colonna e filtro «IVA» in `/crm/listino`
+(«Da indicare» evidenziato, avviso col conteggio e il rimando `?iva=missing`), aliquota e natura (visibile solo con lo 0,
+`components/vat-fields.tsx`) nel modulo della voce e nella scheda; nella nuova versione sconto % per riga, aliquota in
+sola lettura per le righe dal listino e scelta per quelle a mano, imponibile di riga, riepilogo d'aiuto (imponibile, IVA
+per aliquota, totale); contenuto della versione con sconto, IVA e imponibile di riga dall'API (`data-label` su ogni
+cella), imponibile, IVA per aliquota e totale (`ProposalTotals`), «IVA non indicata (versione precedente)» per le versioni
+di prima; righe della versione e tabella del margine in `.ui-card-table` (container query `card-table`: sotto 56rem di
+riquadro forma a schede con i `data-label`; voce `ui-cell-item` larga almeno 12rem, a capo solo tra le parole; dettagli
+come «prima dello sconto …» e la base del margine su una riga loro, `ui-cell-detail`); in «Prepara l'invio» imponibile e totale dall'API; demo in `/anteprima-stile` (sconto e due aliquote con
+un'operazione esente, voce da indicare, bozza non utilizzabile, blocco `VAT_MISSING`).
+Prove: 2880 senza database (core 439, governor 88, contratti 284, database 57, integrations 296, API 99, worker 114, interfaccia
+1503), 1375 su PostgreSQL reale (database 506, integrations 146, API 530, worker 193). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

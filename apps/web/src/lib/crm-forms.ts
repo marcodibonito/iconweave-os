@@ -377,7 +377,20 @@ export const opportunityCloseSpec: FormSpec<OpportunityCloseInput> = {
 };
 
 /** Righe di una versione al massimo (come lo schema dei contratti). */
-export const PROPOSAL_ITEM_FIELDS = ['catalogItemId', 'quantity', 'code', 'description', 'unit', 'unitAmount', 'kind'] as const;
+export const PROPOSAL_ITEM_FIELDS = [
+  'catalogItemId',
+  'quantity',
+  'code',
+  'description',
+  'unit',
+  'unitAmount',
+  'kind',
+  'discountPercent',
+  'vatRate',
+  'vatNature',
+] as const;
+
+type ProposalItemInput = NonNullable<ProposalCreateInput['items']>[number];
 
 /** Testo facoltativo: assente se vuoto. */
 const present = (form: FormData, name: string): string | undefined => optionalText(form, name);
@@ -387,7 +400,9 @@ const present = (form: FormData, name: string): string | undefined => optionalTe
  * (`items.N.catalogItemId`) si manda solo la quantità: codice, descrizione, unità e importo li prende l'API dalla voce.
  * Una riga scritta a mano manda descrizione, unità, importo, tipo (prodotto o lavoro, scelto: nessun valore
  * predefinito) e il codice se c'è; la riga dal listino non manda il tipo (lo copia l'API dalla voce). Le quantità e gli importi si scrivono
- * anche con la virgola.
+ * anche con la virgola. Sconto e IVA (migrazione 0035): lo sconto in percentuale per ogni riga (vuoto ⇒ non si manda,
+ * vale 0); aliquota e natura solo per la riga scritta a mano (la natura solo con l'aliquota 0); la riga dal listino le
+ * prende dalla voce.
  */
 export function readProposalItems(form: FormData): NonNullable<ProposalCreateInput['items']> {
   const count = Number.parseInt(text(form, 'itemCount'), 10);
@@ -396,9 +411,11 @@ export function readProposalItems(form: FormData): NonNullable<ProposalCreateInp
   for (let index = 0; index < Math.min(count, 101); index++) {
     const prefix = `items.${index}.`;
     const quantity = normalizeAmountInput(text(form, `${prefix}quantity`));
+    const discount = present(form, `${prefix}discountPercent`);
+    const discountPercent = discount === undefined ? {} : { discountPercent: discount.replace(',', '.') };
     const catalogItemId = present(form, `${prefix}catalogItemId`);
     if (catalogItemId !== undefined) {
-      items.push({ catalogItemId, quantity });
+      items.push({ catalogItemId, quantity, ...discountPercent });
       continue;
     }
     const code = present(form, `${prefix}code`);
@@ -406,13 +423,18 @@ export function readProposalItems(form: FormData): NonNullable<ProposalCreateInp
     const unit = present(form, `${prefix}unit`);
     const unitAmount = amount(form, `${prefix}unitAmount`);
     const kind = present(form, `${prefix}kind`);
+    const vatRate = present(form, `${prefix}vatRate`);
+    const vatNature = vatRate === '0' ? present(form, `${prefix}vatNature`) : undefined;
     items.push({
       quantity,
       ...(code === undefined ? {} : { code }),
       ...(description === undefined ? {} : { description }),
       ...(unit === undefined ? {} : { unit: unit as NonNullable<ProposalCreateInput['items']>[number]['unit'] }),
       ...(unitAmount === '' ? {} : { unitAmount }),
-      ...(kind === undefined ? {} : { kind: kind as NonNullable<ProposalCreateInput['items']>[number]['kind'] }),
+      ...(kind === undefined ? {} : { kind: kind as ProposalItemInput['kind'] }),
+      ...discountPercent,
+      ...(vatRate === undefined ? {} : { vatRate }),
+      ...(vatNature === undefined ? {} : { vatNature: vatNature as ProposalItemInput['vatNature'] }),
     });
   }
   return items;

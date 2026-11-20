@@ -113,10 +113,10 @@ function VersionsBody({ data, params }: { data: ListResponse<InternalCostVersion
         <thead>
           <tr>
             <th scope="col">Versione</th>
-            <th scope="col" className="num">
+            <th scope="col" className="ui-num">
               Costo di una giornata
             </th>
-            <th scope="col" className="num">
+            <th scope="col" className="ui-num">
               Soglia
             </th>
             <th scope="col">Motivo</th>
@@ -127,8 +127,8 @@ function VersionsBody({ data, params }: { data: ListResponse<InternalCostVersion
           {data.items.map((version) => (
             <tr key={version.id}>
               <td>{version.version}</td>
-              <td className="num">{moneyText(version.dailyCost, version.currency)}</td>
-              <td className="num">{thresholdText(version.marginThresholdPercent)}</td>
+              <td className="ui-num">{moneyText(version.dailyCost, version.currency)}</td>
+              <td className="ui-num">{thresholdText(version.marginThresholdPercent)}</td>
               <td className="report-plain">{version.reason}</td>
               <td>{formatDateTime(version.createdAt)}</td>
             </tr>

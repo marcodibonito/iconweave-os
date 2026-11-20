@@ -259,7 +259,9 @@ export const REVIEW_FACT_FIELD_TEXT: Readonly<Record<string, string>> = {
   offer: 'Ultima versione dell’offerta',
   'offer.version': 'Versione',
   'offer.status': 'Stato',
-  'offer.total': 'Totale',
+  'offer.total': 'Imponibile (totale senza IVA)',
+  'offer.vatAmount': 'IVA',
+  'offer.grossAmount': 'Totale con l’IVA',
   'offer.currency': 'Valuta',
   'offer.validUntil': 'Valida fino al',
   'offer.items': 'Voci',
@@ -269,7 +271,11 @@ export const REVIEW_FACT_FIELD_TEXT: Readonly<Record<string, string>> = {
   'offer.items[].quantity': 'Quantità',
   'offer.items[].unit': 'Unità',
   'offer.items[].unitAmount': 'Importo unitario',
-  'offer.items[].lineAmount': 'Importo di riga',
+  'offer.items[].lineAmount': 'Importo di riga prima dello sconto',
+  'offer.items[].discountPercent': 'Sconto (%)',
+  'offer.items[].lineNetAmount': 'Imponibile di riga',
+  'offer.items[].vatRate': 'Aliquota IVA (%)',
+  'offer.items[].vatNature': 'Natura dell’operazione',
   previousVersions: 'Versioni precedenti',
   margin: 'Margine calcolato dal sistema',
   'margin.basis': 'Base del margine',
@@ -326,6 +332,9 @@ export function reviewValueText(path: string, value: unknown): string | null {
   if ((path === 'opportunity.expectedCloseDate' || path === 'offer.validUntil') && value === null) return 'non indicata';
   if (path === 'opportunity.estimatedValue' && value === null) return 'non indicato';
   if (path === 'offer.items[].code' && value === null) return 'riga scritta a mano';
+  if ((path === 'offer.vatAmount' || path === 'offer.grossAmount') && value === null) return 'IVA non indicata (versione precedente)';
+  if (path === 'offer.items[].vatRate' && value === null) return 'non indicata (versione precedente)';
+  if (path === 'offer.items[].vatNature' && value === null) return 'nessuna (solo con l’aliquota 0)';
   if (path === 'offer.items[].kind' && typeof value === 'string') return KIND_TEXT[value] ?? value;
   if (path === 'margin.basis' && typeof value === 'string') return BASIS_TEXT[value] ?? value;
   if ((path === 'margin.workTotal' || path === 'margin.productTotal') && value === null) return 'versione senza righe';

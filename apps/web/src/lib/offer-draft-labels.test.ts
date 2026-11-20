@@ -38,6 +38,15 @@ describe('uso della bozza d’offerta', () => {
     if (!bad.usable) expect(bad.reason).toContain('errori gravi');
   });
 
+  it('voce senza aliquota IVA nel listino (migrazione 0035) ⇒ non si usa, con il codice e il rimedio', () => {
+    const withoutVat = CATALOG.map((item) => (item.code === 'HOST-M' ? { ...item, vatRate: null, vatNature: null } : item));
+    const use = offerDraftUse(DEMO_OFFER_DONE, DEMO_OPPORTUNITY_ID, withoutVat, 'EUR');
+    expect(use).toEqual({ usable: false, reason: 'La voce HOST-M non ha ancora l’aliquota IVA nel listino: indicala nel listino, poi usa la bozza.' });
+    // Con l'aliquota le righe restano solo voce e quantità: IVA e sconto li mette il sistema (sconto 0).
+    const ok = offerDraftUse(DEMO_OFFER_DONE, DEMO_OPPORTUNITY_ID, CATALOG, 'EUR');
+    if (ok.usable) for (const row of ok.rows) expect(row).not.toHaveProperty('discountPercent');
+  });
+
   it('voce disattivata o in altra valuta dopo la bozza ⇒ non si usa, con il codice', () => {
     const inactive = CATALOG.map((item) => (item.code === 'HOST-M' ? { ...item, active: false } : item));
     const use = offerDraftUse(DEMO_OFFER_DONE, DEMO_OPPORTUNITY_ID, inactive, 'EUR');

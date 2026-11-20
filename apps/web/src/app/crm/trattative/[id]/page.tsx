@@ -201,7 +201,11 @@ function ProposalItem({
     <li id={`offerta-${proposal.id}`} className={latest ? 'ui-version ui-version-latest' : 'ui-version'}>
       <div className="ui-version-head">
         <span className="ui-version-number">v{proposal.version}</span>
-        <span className="ui-version-amount">{formatAmount(proposal.amount, proposal.currency)}</span>
+        <span className="ui-version-amount">
+          {proposal.grossAmount !== null
+            ? `${formatAmount(proposal.grossAmount, proposal.currency)} IVA inclusa`
+            : `${formatAmount(proposal.amount, proposal.currency)}${proposal.items.length > 0 ? ' senza IVA' : ''}`}
+        </span>
         <Pill tone={status.tone}>{status.label}</Pill>
       </div>
       <p className="ui-item-detail">{details.join(' · ')}</p>

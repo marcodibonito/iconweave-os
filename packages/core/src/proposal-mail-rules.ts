@@ -8,6 +8,12 @@
 //
 // L'impronta del contenuto (`proposalContentHash`) fissa oggetto, testo, voci, totale, valuta e validità della versione
 // al momento della preparazione: prima dell'invio si ricalcola e deve coincidere.
+//
+// Sconto e IVA (migrazione 0035, puntata 41): ogni riga mostra lo sconto se diverso da zero e l'aliquota; in fondo
+// «Imponibile», una riga per aliquota («IVA 22% su …» oppure «Operazione senza IVA, natura N…») e «Totale» (imponibile +
+// IVA). Il riepilogo per aliquota lo ricalcola `computeProposalVat` dagli imponibili salvati e deve coincidere con l'IVA
+// salvata sulla versione. Una riga senza aliquota (versioni nate prima della 0035) ⇒ blocco `VAT_MISSING`: la
+// versione non si invia né si allega.
 
 import { payloadHash } from './canonical.js';
 import { formatCents } from './commission-rules.js';
@@ -19,7 +25,16 @@ import {
   oneLine,
   type OutboundContentIssueCode,
 } from './outbound-mail-rules.js';
-import { parseProposalAmountCents, parseQuantityHundredths } from './proposal-rules.js';
+import {
+  canonicalVatRate,
+  computeProposalVat,
+  parseDiscountHundredths,
+  parseProposalAmountCents,
+  parseQuantityHundredths,
+  type ProposalVatSummaryEntry,
+  type ProposalVatTotals,
+  ProposalRuleError,
+} from './proposal-rules.js';
 
 /** Unità del listino e delle righe (le stesse della migrazione 0029). */
 export type ProposalMailUnit = 'forfait' | 'ora' | 'giorno' | 'mese' | 'anno' | 'pezzo';
@@ -32,7 +47,16 @@ export interface ProposalMailItem {
   quantity: string;
   unit: ProposalMailUnit;
   unitAmount: string;
+  /** Quantità × importo unitario, prima dello sconto. */
   lineAmount: string;
+  /** Sconto in percentuale («0.00» per le righe senza sconto o nate prima della migrazione 0035). */
+  discountPercent: string;
+  /** Imponibile di riga dopo lo sconto. */
+  lineNetAmount: string;
+  /** Aliquota IVA; null per le righe nate prima della migrazione 0035. */
+  vatRate: string | null;
+  /** Natura dell'operazione, solo con l'aliquota 0. */
+  vatNature: string | null;
 }
 
 /** La versione dell'offerta da comporre. */
@@ -42,7 +66,11 @@ export interface ProposalMailInput {
   subject: string | null;
   body: string | null;
   currency: string;
+  /** Imponibile della versione (somma degli imponibili di riga). */
   amount: string;
+  /** IVA e totale salvati sulla versione; null per le versioni senza IVA indicata. */
+  vatAmount: string | null;
+  grossAmount: string | null;
   validUntil: string | null;
   items: readonly ProposalMailItem[];
 }
@@ -52,6 +80,7 @@ export type ProposalMailBlockerCode =
   | 'BODY_MISSING'
   | 'ITEMS_MISSING'
   | 'AMOUNT_MISMATCH'
+  | 'VAT_MISSING'
   | 'VALIDITY_EXPIRED'
   | ProposalPlaceholderIssueCode
   | OutboundContentIssueCode;
@@ -59,7 +88,8 @@ export type ProposalMailBlockerCode =
 /** Perché la versione non si invia: codice stabile, campo della versione e parole. */
 export interface ProposalMailBlocker {
   code: ProposalMailBlockerCode;
-  field: 'subject' | 'body' | 'items' | 'amount' | 'validUntil';
+  /** `subject`, `body`, `items`, `amount`, `vatAmount`, `validUntil` oppure `items.N.vatRate`. */
+  field: 'subject' | 'body' | 'items' | 'amount' | 'vatAmount' | 'validUntil' | `items.${number}.vatRate`;
   message: string;
 }
 
@@ -98,37 +128,104 @@ export function unitWordIt(unit: ProposalMailUnit, quantity: string): string {
   return parseQuantityHundredths(quantity) === 100n ? words.one : words.many;
 }
 
-/** Riga dell'elenco: «1. SITO-BASE · Sito vetrina: 2 giorni × 450,00 EUR = 900,00 EUR». */
-export function proposalItemLine(item: ProposalMailItem, index: number, currency: string): string {
-  const label = item.code ? `${item.code} · ${oneLine(item.description)}` : oneLine(item.description);
-  return `${index + 1}. ${label}: ${formatQuantityIt(item.quantity)} ${unitWordIt(item.unit, item.quantity)} × ${formatProposalAmountIt(item.unitAmount, currency)} = ${formatProposalAmountIt(item.lineAmount, currency)}`;
+/** Percentuale («10.50») in italiano senza zeri inutili: «10,5». */
+export function formatPercentIt(percent: string): string {
+  const value = parseDiscountHundredths(percent);
+  const integer = (value / 100n).toString();
+  const decimals = (value % 100n).toString().padStart(2, '0').replace(/0+$/u, '');
+  return decimals === '' ? integer : `${integer},${decimals}`;
 }
 
-/** Forma normalizzata del contenuto (importi e quantità con due decimali, righe in ordine di posizione). */
+/** Aliquota della riga in parole: «IVA 22%», «senza IVA, natura N2.2», «IVA non indicata». */
+export function vatLabelIt(vatRate: string | null, vatNature: string | null): string {
+  const rate = canonicalVatRate(vatRate);
+  if (rate === null) return 'IVA non indicata';
+  if (rate === '0') return `senza IVA, natura ${vatNature ?? '?'}`;
+  return `IVA ${rate}%`;
+}
+
+/** Riga del riepilogo IVA: «IVA 22% su 1.000,00 EUR: 220,00 EUR» o «Operazione senza IVA, natura N2.2, su 500,00 EUR». */
+export function proposalVatSummaryLine(entry: ProposalVatSummaryEntry, currency: string): string {
+  if (entry.vatRate === '0') {
+    return `Operazione senza IVA, natura ${entry.vatNature ?? '?'}, su ${formatProposalAmountIt(entry.taxableAmount, currency)}`;
+  }
+  return `IVA ${entry.vatRate}% su ${formatProposalAmountIt(entry.taxableAmount, currency)}: ${formatProposalAmountIt(entry.vatAmount, currency)}`;
+}
+
+const hasDiscount = (item: ProposalMailItem) => parseDiscountHundredths(item.discountPercent) !== 0n;
+
+/**
+ * Riga dell'elenco: «1. SITO-BASE · Sito vetrina: 2 giorni × 450,00 EUR = 900,00 EUR, IVA 22%»; con lo sconto
+ * «… = 900,00 EUR, sconto 10% = 810,00 EUR, IVA 22%».
+ */
+export function proposalItemLine(item: ProposalMailItem, index: number, currency: string): string {
+  const label = item.code ? `${item.code} · ${oneLine(item.description)}` : oneLine(item.description);
+  const discount = hasDiscount(item)
+    ? `, sconto ${formatPercentIt(item.discountPercent)}% = ${formatProposalAmountIt(item.lineNetAmount, currency)}`
+    : '';
+  return `${index + 1}. ${label}: ${formatQuantityIt(item.quantity)} ${unitWordIt(item.unit, item.quantity)} × ${formatProposalAmountIt(item.unitAmount, currency)} = ${formatProposalAmountIt(item.lineAmount, currency)}${discount}, ${vatLabelIt(item.vatRate, item.vatNature)}`;
+}
+
+/** Riepilogo IVA ricalcolato dagli imponibili salvati; null se una riga non ha l'aliquota. */
+export function proposalVatTotals(input: Pick<ProposalMailInput, 'items'>): ProposalVatTotals | null {
+  const items = [...input.items].sort((a, b) => a.position - b.position);
+  return computeProposalVat(items.map((item) => ({ netAmount: item.lineNetAmount, vatRate: item.vatRate, vatNature: item.vatNature })));
+}
+
+const two = (value: string) => formatCents(parseProposalAmountCents(value));
+
+/** Vero se la versione è nella forma di prima della migrazione 0035: nessuno sconto, nessuna aliquota, nessuna IVA. */
+function legacyContent(input: Omit<ProposalMailInput, 'opportunityTitle' | 'version'>): boolean {
+  return (
+    input.vatAmount === null &&
+    input.grossAmount === null &&
+    input.items.every((item) => item.vatRate === null && item.vatNature === null && !hasDiscount(item) && two(item.lineNetAmount) === two(item.lineAmount))
+  );
+}
+
+/**
+ * Forma normalizzata del contenuto (importi e quantità con due decimali, righe in ordine di posizione). Una versione
+ * senza sconti né IVA (nata prima della migrazione 0035) mantiene la forma di prima, così l'impronta delle email già
+ * preparate non cambia; altrimenti la forma comprende sconto, imponibile, aliquota e natura di ogni riga, IVA e totale.
+ */
 function normalizedContent(input: Omit<ProposalMailInput, 'opportunityTitle' | 'version'>) {
   const items = [...input.items].sort((a, b) => a.position - b.position);
-  return {
+  const legacy = legacyContent(input);
+  const base = {
     subject: input.subject,
     body: input.body,
     currency: input.currency,
-    amount: formatCents(parseProposalAmountCents(input.amount)),
+    amount: two(input.amount),
     validUntil: input.validUntil,
+  };
+  const baseItem = (item: ProposalMailItem) => ({
+    position: item.position,
+    code: item.code,
+    description: item.description,
+    quantity: formatCents(parseQuantityHundredths(item.quantity)),
+    unit: item.unit,
+    unitAmount: two(item.unitAmount),
+    lineAmount: two(item.lineAmount),
+  });
+  if (legacy) return { ...base, items: items.map(baseItem) };
+  return {
+    ...base,
+    vatAmount: input.vatAmount === null ? null : two(input.vatAmount),
+    grossAmount: input.grossAmount === null ? null : two(input.grossAmount),
     items: items.map((item) => ({
-      position: item.position,
-      code: item.code,
-      description: item.description,
-      quantity: formatCents(parseQuantityHundredths(item.quantity)),
-      unit: item.unit,
-      unitAmount: formatCents(parseProposalAmountCents(item.unitAmount)),
-      lineAmount: formatCents(parseProposalAmountCents(item.lineAmount)),
+      ...baseItem(item),
+      discountPercent: formatCents(parseDiscountHundredths(item.discountPercent)),
+      lineNetAmount: two(item.lineNetAmount),
+      vatRate: canonicalVatRate(item.vatRate),
+      vatNature: item.vatNature,
     })),
   };
 }
 
 /**
- * Impronta del contenuto della versione: oggetto, testo, valuta, totale, validità e righe (con la posizione). Non
- * dipende dal titolo della trattativa né dal destinatario: il testo composto li contiene, ma ciò che fissa l'offerta è
- * la versione.
+ * Impronta del contenuto della versione: oggetto, testo, valuta, imponibile, IVA, totale, validità e righe (con la
+ * posizione, lo sconto e l'aliquota). Non dipende dal titolo della trattativa né dal destinatario: il testo composto li
+ * contiene, ma ciò che fissa l'offerta è la versione.
  */
 export function proposalContentHash(input: Omit<ProposalMailInput, 'opportunityTitle' | 'version'>): string {
   return payloadHash(normalizedContent(input));
@@ -264,23 +361,74 @@ export function splitProposalBody(body: string): ProposalBodySplit {
   return { ok: true, ...around(lines, []), placement: 'end' };
 }
 
-/** Blocco dell'offerta: «Offerta n. …», le voci in ordine di posizione, il totale, la valuta e la validità. */
+/**
+ * Blocco dell'offerta: «Offerta n. …», le voci in ordine di posizione, l'imponibile, il riepilogo per aliquota, il
+ * totale, la valuta e la validità. Senza IVA indicata (versioni vecchie: la email non parte, `VAT_MISSING`) il totale è
+ * l'imponibile, come prima.
+ */
 export function proposalOfferBlock(input: ProposalMailInput): string {
   const items = [...input.items].sort((a, b) => a.position - b.position);
+  let vat: ProposalVatTotals | null = null;
+  try {
+    vat = proposalVatTotals(input);
+  } catch (error) {
+    if (!(error instanceof ProposalRuleError)) throw error;
+  }
+  const totals =
+    vat === null
+      ? [`Totale: ${formatProposalAmountIt(input.amount, input.currency)}`]
+      : [
+          `Imponibile: ${formatProposalAmountIt(input.amount, input.currency)}`,
+          ...vat.summary.map((entry) => proposalVatSummaryLine(entry, input.currency)),
+          `Totale: ${formatProposalAmountIt(vat.grossAmount, input.currency)}`,
+        ];
   return [
     `Offerta n. ${input.version} — ${oneLine(input.opportunityTitle)}`,
     '',
     ...items.map((item, index) => proposalItemLine(item, index, input.currency)),
     '',
-    `Totale: ${formatProposalAmountIt(input.amount, input.currency)}`,
+    ...totals,
     `Importi in ${input.currency}.`,
     ...(input.validUntil ? [`Offerta valida fino al ${formatDateIt(input.validUntil)}.`] : []),
   ].join('\n');
 }
 
 /**
+ * Blocchi dell'IVA di una versione con righe: riga senza aliquota ⇒ `VAT_MISSING` su `items.N.vatRate` (una per riga);
+ * IVA o totale salvati diversi dal ricalcolo ⇒ `AMOUNT_MISMATCH` su `vatAmount`.
+ */
+export function proposalVatBlockers(input: Pick<ProposalMailInput, 'items' | 'amount' | 'vatAmount' | 'grossAmount'>): ProposalMailBlocker[] {
+  const items = [...input.items].sort((a, b) => a.position - b.position);
+  const missing = items.flatMap((item, index) => (item.vatRate === null ? [index] : []));
+  if (missing.length > 0) {
+    return missing.map((index) => ({
+      code: 'VAT_MISSING' as const,
+      field: `items.${index}.vatRate` as const,
+      message: `La voce ${index + 1} non ha l'aliquota IVA (versione nata prima dell'IVA nelle offerte): crea una nuova versione con l'aliquota di ogni voce.`,
+    }));
+  }
+  let vat: ProposalVatTotals | null;
+  try {
+    vat = proposalVatTotals(input);
+  } catch {
+    vat = null;
+  }
+  if (
+    vat === null ||
+    input.vatAmount === null ||
+    input.grossAmount === null ||
+    parseProposalAmountCents(vat.vatAmount) !== parseProposalAmountCents(input.vatAmount) ||
+    parseProposalAmountCents(vat.grossAmount) !== parseProposalAmountCents(input.grossAmount)
+  ) {
+    return [{ code: 'AMOUNT_MISMATCH', field: 'vatAmount', message: "L'IVA o il totale della versione non coincidono con il riepilogo per aliquota." }];
+  }
+  return [];
+}
+
+/**
  * Compone oggetto e testo della email dell'offerta. Deterministico: la stessa versione dà sempre lo stesso testo.
- * Mancano oggetto, testo (il solo segnaposto non è un testo) o righe, il totale non è la somma delle righe, oppure il
+ * Mancano oggetto, testo (il solo segnaposto non è un testo) o righe, l'imponibile non è la somma delle righe, una riga
+ * non ha l'aliquota (`VAT_MISSING`), l'IVA salvata non è quella del riepilogo, oppure il
  * segnaposto `{{voci}}` è ripetuto o non sta da solo sulla riga ⇒ blocchi con il campo; il testo
  * composto oltre i tetti delle email in uscita ⇒ blocchi sul campo dell'email (`subject` o `body`).
  */
@@ -297,10 +445,11 @@ export function composeProposalEmail(input: ProposalMailInput, today?: string): 
   if (input.items.length === 0) {
     blockers.push({ code: 'ITEMS_MISSING', field: 'items', message: 'La versione non ha voci: crea una nuova versione con le voci e gli importi.' });
   } else {
-    const sum = input.items.reduce((total, item) => total + parseProposalAmountCents(item.lineAmount), 0n);
+    const sum = input.items.reduce((total, item) => total + parseProposalAmountCents(item.lineNetAmount), 0n);
     if (sum !== parseProposalAmountCents(input.amount)) {
-      blockers.push({ code: 'AMOUNT_MISMATCH', field: 'amount', message: 'Il totale della versione non è la somma delle voci.' });
+      blockers.push({ code: 'AMOUNT_MISMATCH', field: 'amount', message: "L'imponibile della versione non è la somma delle voci." });
     }
+    blockers.push(...proposalVatBlockers(input));
   }
   if (today !== undefined && proposalValidityExpired(input.validUntil, today)) {
     blockers.push({

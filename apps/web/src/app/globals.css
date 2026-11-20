@@ -1743,6 +1743,26 @@ a.cal-day.cal-today:hover { background: var(--base-hover); }
   .inv-table .ui-table .ui-table-total > :is(*, :first-child, :last-child) { padding: 2px 0; border-top: 0; border-radius: 0; background: none; }
   .inv-table .ui-table .ui-table-total-pad { display: none; }
 }
+/* Tabelle delle righe di una versione dell'offerta e del margine (scheda della trattativa): la voce ha una larghezza
+   minima e va a capo tra le parole, mai dentro una parola; il dettaglio di una cella («prima dello sconto …», la base del
+   margine) sta su una riga sua sotto il valore. Sotto 56rem di riquadro (circa 1100 px di finestra con la fascia) le
+   sette o otto colonne non entrano senza spezzare le parole: passa alla forma a schede con le etichette data-label,
+   come la tabella delle fatture. */
+.ui-card-table { container: card-table / inline-size; }
+.ui-table .ui-cell-item { min-width: 12rem; overflow-wrap: break-word; }
+.ui-cell-detail { display: block; margin-top: 2px; white-space: normal; }
+@container card-table (max-width: 56rem) {
+  .ui-card-table .ui-table, .ui-card-table .ui-table tbody, .ui-card-table .ui-table tr, .ui-card-table .ui-table td { display: block; }
+  .ui-card-table .ui-table thead { display: none; }
+  .ui-card-table .ui-table tbody tr { padding: var(--space-3) 0; border-top: 1px solid var(--divider); }
+  .ui-card-table .ui-table tbody tr:hover { background: none; }
+  .ui-card-table .ui-table td:is(:first-child, :not(:first-child)) { padding: 2px 0; border-top: 0; }
+  .ui-card-table .ui-table td { display: grid; grid-template-columns: minmax(6rem, min(40%, 12rem)) minmax(0, 1fr); gap: var(--space-3); overflow-wrap: break-word; }
+  .ui-card-table .ui-table td::before { content: attr(data-label); color: var(--text-3); font-size: var(--text-sm); }
+  .ui-card-table .ui-table .ui-cell-item { min-width: 0; }
+  .ui-card-table .ui-table .ui-num { text-align: left; }
+  .ui-card-table .ui-table td .ui-pill { justify-self: start; }
+}
 .inv-void { color: var(--text-3); text-decoration: line-through; }
 .inv-excluded { margin-top: var(--space-5); padding-top: var(--space-4); border-top: 1px solid var(--divider); }
 .inv-connection { display: grid; gap: var(--space-3); }
@@ -2581,7 +2601,12 @@ a.calv-item-event:hover { text-decoration: underline; }
 .proposal-item-line { align-self: end; }
 .proposal-items { display: grid; gap: var(--space-3); }
 .proposal-items-add { display: grid; gap: var(--space-2); }
-.proposal-items-total { color: var(--text); font-weight: 600; }
+.proposal-items-total { color: var(--text); font-weight: 600; display: grid; gap: var(--space-2); }
+.proposal-items-total p { margin: 0; }
+/* Riepilogo di imponibile, IVA per aliquota e totale (aiuto del modulo e contenuto della versione) */
+.proposal-items-summary { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-1) var(--space-3); margin: 0; max-width: 36rem; }
+.proposal-items-summary dt { overflow-wrap: anywhere; font-weight: 500; }
+.proposal-items-summary dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .proposal-text { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
 
 /* ——— Titoli: un solo elenco ———

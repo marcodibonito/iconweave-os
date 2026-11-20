@@ -20,7 +20,8 @@ export const PROPOSAL_PDF_FILENAME_MAX = 80;
 export const PROPOSAL_PDF_FILENAME_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*\.pdf$/;
 
 /** Codici dei blocchi del PDF; quelli del segnaposto sono gli stessi dell'email (la versione non si compone). */
-export type ProposalPdfBlockerCode = 'PDF_UNSUPPORTED_CHARACTER' | 'PDF_TOO_LARGE' | ProposalPlaceholderIssueCode;
+/** `VAT_MISSING` (migrazione 0035): una riga senza aliquota, come per l'email; il PDF non si genera. */
+export type ProposalPdfBlockerCode = 'PDF_UNSUPPORTED_CHARACTER' | 'PDF_TOO_LARGE' | 'VAT_MISSING' | ProposalPlaceholderIssueCode;
 
 /** Perché il PDF non si genera: codice stabile, campo (anche `items.N.description`) e parole. */
 export interface ProposalPdfBlocker {

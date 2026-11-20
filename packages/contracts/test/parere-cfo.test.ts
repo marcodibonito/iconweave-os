@@ -29,7 +29,7 @@ import {
 // (valutazione e gravità dei rilievi), controlli deterministici su numeri inventati, azioni affermate e soglia ignorata.
 
 const FACTS: OfferReviewFacts = {
-  schemaVersion: 1,
+  schemaVersion: 2,
   generatedAt: '2026-11-20T09:00:00.000Z',
   today: '2026-11-20',
   opportunity: { title: 'Gestionale consegne', stage: 'proposal', currency: 'EUR', expectedCloseDate: '2026-12-31', estimatedValue: '9000.00' },
@@ -37,11 +37,13 @@ const FACTS: OfferReviewFacts = {
     version: 2,
     status: 'draft',
     total: '7660.00',
+    vatAmount: '1685.20',
+    grossAmount: '9345.20',
     currency: 'EUR',
     validUntil: '2026-12-15',
     items: [
-      { code: 'WEB-ECOM', description: 'Negozio online', kind: 'work', quantity: '1.00', unit: 'forfait', unitAmount: '7500.00', lineAmount: '7500.00' },
-      { code: 'HOST', description: 'Hosting annuale', kind: 'product', quantity: '1.00', unit: 'anno', unitAmount: '160.00', lineAmount: '160.00' },
+      { code: 'WEB-ECOM', description: 'Negozio online', kind: 'work', quantity: '1.00', unit: 'forfait', unitAmount: '7500.00', lineAmount: '7500.00', discountPercent: '0.00', lineNetAmount: '7500.00', vatRate: '22', vatNature: null },
+      { code: 'HOST', description: 'Hosting annuale', kind: 'product', quantity: '1.00', unit: 'anno', unitAmount: '160.00', lineAmount: '160.00', discountPercent: '0.00', lineNetAmount: '160.00', vatRate: '22', vatNature: null },
     ],
   },
   previousVersions: 1,
@@ -114,7 +116,7 @@ describe('dati inviati: forma chiusa', () => {
     expect(offerReviewFactsSchema.safeParse({ ...FACTS, opportunity: { ...FACTS.opportunity, stage: 'won' } }).success).toBe(false);
     expect(offerReviewFactsSchema.safeParse({ ...FACTS, opportunity: { ...FACTS.opportunity, title: 'x'.repeat(201) } }).success).toBe(false);
     expect(offerReviewFactsSchema.safeParse({ ...FACTS, margin: { ...FACTS.margin, marginMin: '1025' } }).success).toBe(false);
-    expect(offerReviewFactsSchema.safeParse({ ...FACTS, schemaVersion: 2 }).success).toBe(false);
+    expect(offerReviewFactsSchema.safeParse({ ...FACTS, schemaVersion: 1 }).success).toBe(false);
     expect(offerReviewFactsSchema.safeParse({ ...FACTS, client: null }).success).toBe(true);
     expect(offerReviewFactsSchema.safeParse({ ...FACTS, margin: { ...FACTS.margin, marginMin: '-620.00', marginMinPercent: '-620.0' } }).success).toBe(true);
   });

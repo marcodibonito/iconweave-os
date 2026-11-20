@@ -79,10 +79,10 @@ export function OfferEstimateText({ output, checks }: { output: OfferEstimateRep
         <thead>
           <tr>
             <th scope="col">Fase</th>
-            <th scope="col" className="num">
+            <th scope="col" className="ui-num">
               Minimo
             </th>
-            <th scope="col" className="num">
+            <th scope="col" className="ui-num">
               Massimo
             </th>
             <th scope="col">Note</th>
@@ -92,8 +92,8 @@ export function OfferEstimateText({ output, checks }: { output: OfferEstimateRep
           {output.phases.map((phase, index) => (
             <tr key={index}>
               <td className="report-plain">{phase.name}</td>
-              <td className="num">{daysText(phase.daysMin)}</td>
-              <td className="num">{daysText(phase.daysMax)}</td>
+              <td className="ui-num">{daysText(phase.daysMin)}</td>
+              <td className="ui-num">{daysText(phase.daysMax)}</td>
               <td className="report-plain">{phase.notes ?? '—'}</td>
             </tr>
           ))}
@@ -101,8 +101,8 @@ export function OfferEstimateText({ output, checks }: { output: OfferEstimateRep
         <tfoot>
           <tr>
             <th scope="row">Somma delle fasi</th>
-            <td className="num">{daysText(total.min)}</td>
-            <td className="num">{daysText(total.max)}</td>
+            <td className="ui-num">{daysText(total.min)}</td>
+            <td className="ui-num">{daysText(total.max)}</td>
             <td>giornate di una persona</td>
           </tr>
         </tfoot>

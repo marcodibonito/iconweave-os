@@ -46,6 +46,96 @@ export function modelItemKind(kind: string | null | undefined): ModelItemKind {
 export const SERVICE_ITEM_KIND_FILTERS = ['product', 'work', 'missing'] as const;
 export type ServiceItemKindFilter = (typeof SERVICE_ITEM_KIND_FILTERS)[number];
 
+/**
+ * Aliquote IVA ammesse (migrazione 0035, puntata 41): insieme chiuso, come stringhe decimali senza zeri inutili. Lo
+ * stesso elenco è `PROPOSAL_VAT_RATES` di `@iconweave/core` (una prova li confronta) e il CHECK del database.
+ */
+export const VAT_RATES = ['22', '10', '5', '4', '0'] as const;
+export type VatRate = (typeof VAT_RATES)[number];
+
+/**
+ * Natura dell'operazione, obbligatoria con l'aliquota 0 e vietata con le altre: i codici del campo «Natura» della
+ * fattura elettronica. Fonte: Agenzia delle Entrate, «Allegato A - Specifiche tecniche» del formato FatturaPA, versione
+ * 1.6, campo 2.2.1.14 Natura (dal 2021 i codici generici N2, N3 e N6 non sono più ammessi, solo le sottovoci). Le
+ * etichette in parole stanno nell'interfaccia (`apps/web/src/lib/vat-labels.ts`).
+ */
+export const VAT_NATURES = [
+  'N1',
+  'N2.1',
+  'N2.2',
+  'N3.1',
+  'N3.2',
+  'N3.3',
+  'N3.4',
+  'N3.5',
+  'N3.6',
+  'N4',
+  'N5',
+  'N6.1',
+  'N6.2',
+  'N6.3',
+  'N6.4',
+  'N6.5',
+  'N6.6',
+  'N6.7',
+  'N6.8',
+  'N6.9',
+  'N7',
+] as const;
+export type VatNature = (typeof VAT_NATURES)[number];
+
+export function isVatRate(value: unknown): value is VatRate {
+  return typeof value === 'string' && (VAT_RATES as readonly string[]).includes(value);
+}
+
+export function isVatNature(value: unknown): value is VatNature {
+  return typeof value === 'string' && (VAT_NATURES as readonly string[]).includes(value);
+}
+
+/**
+ * Aliquota come la salva il database (`numeric(4,2)`, «22.00») ⇒ forma dell'elenco («22»); null o valore estraneo ⇒
+ * null.
+ */
+export function vatRateOf(value: string | null | undefined): VatRate | null {
+  if (value === null || value === undefined) return null;
+  const match = /^(\d{1,2})(?:\.0{1,2})?$/.exec(value.trim());
+  const rate = match ? String(Number(match[1])) : null;
+  return isVatRate(rate) ? rate : null;
+}
+
+/** Aliquota: accetta «22» o «22.00» e restituisce la forma dell'elenco. */
+export const vatRateSchema = z
+  .string(`Aliquota IVA non valida: ${VAT_RATES.join(', ')}`)
+  .trim()
+  .transform((value, ctx) => {
+    const rate = vatRateOf(value);
+    if (rate === null) {
+      ctx.addIssue({ code: 'custom', message: `Aliquota IVA non valida: ${VAT_RATES.join(', ')}` });
+      return z.NEVER;
+    }
+    return rate;
+  });
+
+export const vatNatureSchema = z.enum(VAT_NATURES, `Natura dell'operazione non valida: ${VAT_NATURES.join(', ')}`);
+
+/** Filtro dell'elenco per aliquota: una delle aliquote, oppure `missing` (voci ancora da indicare). */
+export const SERVICE_ITEM_VAT_FILTERS = [...VAT_RATES, 'missing'] as const;
+export type ServiceItemVatFilter = (typeof SERVICE_ITEM_VAT_FILTERS)[number];
+
+/**
+ * Coerenza di aliquota e natura per i messaggi dell'API (422 con il campo): con lo zero la natura è obbligatoria, con le
+ * altre è vietata. Null se tutto torna.
+ */
+export function vatNatureIssue(rate: VatRate, nature: VatNature | null): { field: 'vatNature'; message: string } | null {
+  if (rate === '0' && nature === null) {
+    return { field: 'vatNature', message: "Con l'aliquota 0 indica la natura dell'operazione (codice N… della fattura elettronica)." };
+  }
+  if (rate !== '0' && nature !== null) {
+    return { field: 'vatNature', message: "La natura dell'operazione si indica solo con l'aliquota 0." };
+  }
+  return null;
+}
+
 /** Codice di una voce: maiuscole, cifre e trattini, al più 40 caratteri, comincia con una lettera o una cifra. */
 export const SERVICE_CODE_PATTERN = /^[A-Z0-9][A-Z0-9-]{0,39}$/;
 
@@ -80,6 +170,13 @@ export const serviceCatalogCreateSchema = z.strictObject({
    * `field: 'kind'` e il messaggio in parole (il database lo impone comunque all'inserimento).
    */
   kind: serviceItemKindSchema.optional(),
+  /**
+   * Aliquota IVA (migrazione 0035): obbligatoria per una voce nuova; facoltativa nello schema per il 422 `DATA_INVALID`
+   * con `field: 'vatRate'` e il messaggio in parole (il database la impone comunque all'inserimento).
+   */
+  vatRate: vatRateSchema.optional(),
+  /** Natura dell'operazione: obbligatoria con l'aliquota 0, vietata con le altre (422 con `field: 'vatNature'`). */
+  vatNature: optionalField(vatNatureSchema),
   notes: optionalField(freeText(SERVICE_CATALOG_LIMITS.notes)),
 });
 
@@ -95,6 +192,13 @@ export const serviceCatalogUpdateSchema = z.strictObject({
   unit: serviceUnitSchema.optional(),
   /** Il tipo si cambia anche su una voce usata; una volta indicato non torna «da indicare» (null non è ammesso). */
   kind: serviceItemKindSchema.optional(),
+  /**
+   * Aliquota IVA: si cambia anche su una voce già usata (le righe d'offerta hanno la loro istantanea); una volta
+   * indicata non torna «da indicare». Passando a un'aliquota diversa da 0 la natura si toglie da sé.
+   */
+  vatRate: vatRateSchema.optional(),
+  /** Natura dell'operazione (solo con l'aliquota 0); null la toglie. */
+  vatNature: optionalField(vatNatureSchema),
   notes: optionalField(freeText(SERVICE_CATALOG_LIMITS.notes)),
   active: z.boolean('Attiva: vero o falso').optional(),
 });
@@ -109,6 +213,8 @@ export const serviceCatalogListQuerySchema = z.strictObject({
   currency: optionalNotNull(currencySchema),
   /** `product`, `work` o `missing` (le voci ancora da indicare); assente tutte. */
   kind: z.enum(SERVICE_ITEM_KIND_FILTERS, `Filtro del tipo non valido: ${SERVICE_ITEM_KIND_FILTERS.join(', ')}`).optional(),
+  /** Aliquota (`22`, `10`, `5`, `4`, `0`) o `missing` (le voci con l'aliquota ancora da indicare); assente tutte. */
+  vat: z.enum(SERVICE_ITEM_VAT_FILTERS, `Filtro dell'IVA non valido: ${SERVICE_ITEM_VAT_FILTERS.join(', ')}`).optional(),
 });
 
 export type ServiceCatalogCreate = z.output<typeof serviceCatalogCreateSchema>;
@@ -130,6 +236,10 @@ export interface ServiceCatalogItemResponse {
   unit: ServiceUnit;
   /** Prodotto o lavoro; null se la voce è nata prima della migrazione 0032 e il tipo è ancora da indicare. */
   kind: ServiceItemKind | null;
+  /** Aliquota IVA; null se la voce è nata prima della migrazione 0035 e l'aliquota è ancora da indicare. */
+  vatRate: VatRate | null;
+  /** Natura dell'operazione (solo con l'aliquota 0). */
+  vatNature: VatNature | null;
   active: boolean;
   notes: string | null;
   /** Righe d'offerta che usano la voce: con almeno una, codice, importo, valuta e unità sono bloccati. */
@@ -141,6 +251,8 @@ export interface ServiceCatalogItemResponse {
 /** Elenco del listino: in più il conteggio delle voci dell'azienda ancora da indicare (su tutto il listino, non sul filtro). */
 export interface ServiceCatalogListResponse extends ListResponse<ServiceCatalogItemResponse> {
   kindMissing: number;
+  /** Voci dell'azienda con l'aliquota IVA ancora da indicare (su tutto il listino, non sul filtro). */
+  vatMissing: number;
 }
 
 /** Identificativo di una voce del listino (riga d'offerta dal listino). */

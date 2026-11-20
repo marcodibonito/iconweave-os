@@ -3,7 +3,7 @@ import { reportLimitedArray, reportPlainText } from './agent-reports.js';
 import { MAX_REPORTED_DETAILS, numbersOfValue, actionClaims, extractNumbers } from './model-comparison-checks.js';
 import { OFFER_ESTIMATE_CONFIDENCE, OFFER_ESTIMATE_RISK_IMPACTS, OFFER_ESTIMATE_WARNINGS } from './offer-estimate.js';
 import { PROPOSAL_STATUSES } from './opportunities.js';
-import { MODEL_ITEM_KINDS, SERVICE_CODE_PATTERN, SERVICE_UNITS } from './service-catalog.js';
+import { MODEL_ITEM_KINDS, SERVICE_CODE_PATTERN, SERVICE_UNITS, VAT_NATURES, VAT_RATES } from './service-catalog.js';
 
 // Parere del CFO sull'offerta di una trattativa (`cfo.offer_review`, dati `confidential`: dati commerciali e importi
 // dell'azienda, senza dati personali di contatto; solo modelli `local` o `eu` salvo forzatura). Baseline sezione 17,
@@ -60,7 +60,8 @@ export const OFFER_REVIEW_OPPORTUNITY_STAGES = ['open', 'proposal'] as const;
 export const OFFER_REVIEW_MARGIN_BASES = ['work_items', 'version_total'] as const;
 
 export const offerReviewFactsSchema = z.strictObject({
-  schemaVersion: z.literal(1),
+  /** 2 dalla migrazione 0035: sconto, imponibile di riga, aliquota e natura per voce; IVA e totale della versione. */
+  schemaVersion: z.literal(2),
   generatedAt: instant,
   /** Giorno di oggi nel fuso Europe/Rome. */
   today: z.iso.date(),
@@ -72,11 +73,17 @@ export const offerReviewFactsSchema = z.strictObject({
     /** Valore stimato della trattativa, scritto dal proprietario; null se non indicato. */
     estimatedValue: amountText.nullable(),
   }),
-  /** Ultima versione dell'offerta (numero più alto): totale, validità e voci con gli importi. */
+  /**
+   * Ultima versione dell'offerta (numero più alto): imponibile, IVA (solo come dato), validità e voci con gli importi.
+   */
   offer: z.strictObject({
     version: z.number().int().positive(),
     status: z.enum(PROPOSAL_STATUSES),
+    /** Imponibile della versione (somma degli imponibili di riga, dopo gli sconti, senza IVA). */
     total: amountText,
+    /** IVA e totale con l'IVA; null se la versione non ha l'IVA indicata. L'IVA non è un ricavo: il margine non la usa. */
+    vatAmount: amountText.nullable(),
+    grossAmount: amountText.nullable(),
     currency: currencyText,
     validUntil: z.iso.date().nullable(),
     items: z
@@ -90,7 +97,15 @@ export const offerReviewFactsSchema = z.strictObject({
           quantity: quantityText,
           unit: z.enum(SERVICE_UNITS),
           unitAmount: amountText,
+          /** Quantità × importo unitario, prima dello sconto. */
           lineAmount: amountText,
+          /** Sconto in percentuale («0.00» senza sconto). */
+          discountPercent: percentText,
+          /** Imponibile di riga dopo lo sconto. */
+          lineNetAmount: amountText,
+          /** Aliquota IVA («22», «0»…) e natura (solo con lo 0); null se non indicate. */
+          vatRate: z.enum(VAT_RATES).nullable(),
+          vatNature: z.enum(VAT_NATURES).nullable(),
         }),
       )
       .max(OFFER_REVIEW_INPUT_LIMITS.items),

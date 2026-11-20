@@ -34,7 +34,7 @@ let counter = 0;
 async function newItem(body: Record<string, unknown> = {}, session?: string): Promise<ServiceCatalogItemResponse> {
   counter += 1;
   const reply = await api<ServiceCatalogItemResponse>('/service-catalog', {
-    body: { code: `VOCE-${counter}`, description: `Servizio ${counter}`, unitAmount: '100', unit: 'forfait', kind: 'work', ...body },
+    body: { code: `VOCE-${counter}`, description: `Servizio ${counter}`, unitAmount: '100', unit: 'forfait', kind: 'work', vatRate: '22', ...body },
     ...(session ? { session } : {}),
   });
   expect(reply.status, JSON.stringify(reply.body)).toBe(201);
@@ -86,7 +86,7 @@ describe('listino dei servizi', () => {
     expect(negative.status).toBe(400);
     const first = await newItem();
     const twin = await api<ErrorResponse>('/service-catalog', {
-      body: { code: first.code.toLowerCase(), description: 'Doppione', unitAmount: '1', unit: 'ora', kind: 'work' },
+      body: { code: first.code.toLowerCase(), description: 'Doppione', unitAmount: '1', unit: 'ora', kind: 'work', vatRate: '22' },
     });
     expect(twin).toMatchObject({ status: 409, body: { code: 'DUPLICATE', field: 'code' } });
     const renamed = await patchItem((await newItem()).id, { code: first.code });
@@ -172,7 +172,7 @@ describe('tipo della voce (migrazione 0032)', () => {
 
   it('riga scritta a mano senza tipo ⇒ 400 col motivo; riga dal listino con il tipo ⇒ 400', async () => {
     const opportunity = await newOpportunity();
-    const free = await addProposal(opportunity.id, { items: [{ description: 'Formazione', quantity: '1', unit: 'ora', unitAmount: '80' }] });
+    const free = await addProposal(opportunity.id, { items: [{ description: 'Formazione', quantity: '1', unit: 'ora', unitAmount: '80', vatRate: '22' }] });
     expect(free).toMatchObject({ status: 400, body: { code: 'REQUEST_INVALID', issues: ['Indica se la riga è un prodotto o un lavoro'] } });
     const item = await newItem();
     const fromCatalog = await addProposal(opportunity.id, { items: [{ catalogItemId: item.id, quantity: '1', kind: 'product' }] });
@@ -189,7 +189,7 @@ describe('righe delle offerte', () => {
       body: 'Buongiorno,\n<script>alert(1)</script> resta testo.\n\nIl team commerciale',
       items: [
         { catalogItemId: hours.id, quantity: '1.5' },
-        { description: 'Licenza annuale', quantity: '2', unit: 'anno', unitAmount: '120', code: 'lic-anno', kind: 'product' },
+        { description: 'Licenza annuale', quantity: '2', unit: 'anno', unitAmount: '120', code: 'lic-anno', kind: 'product', vatRate: '22' },
       ],
     });
     expect(reply.status, JSON.stringify(reply.body)).toBe(201);
@@ -197,13 +197,16 @@ describe('righe delle offerte', () => {
       version: 1,
       status: 'draft',
       amount: '308.33',
+      vatAmount: '67.83',
+      grossAmount: '376.16',
+      vatSummary: [{ vatRate: '22', vatNature: null, taxableAmount: '308.33', vatAmount: '67.83' }],
       currency: 'EUR',
       subject: 'Offerta per il gestionale',
       body: 'Buongiorno,\n<script>alert(1)</script> resta testo.\n\nIl team commerciale',
     });
     expect(reply.body.items).toMatchObject([
-      { position: 1, catalogItemId: hours.id, code: 'ORE-SVIL', description: 'Ore di sviluppo', quantity: '1.50', unit: 'ora', unitAmount: '45.55', lineAmount: '68.33', kind: 'work', kindSource: 'item' },
-      { position: 2, catalogItemId: null, code: 'LIC-ANNO', description: 'Licenza annuale', quantity: '2.00', unit: 'anno', unitAmount: '120.00', lineAmount: '240.00', kind: 'product', kindSource: 'item' },
+      { position: 1, catalogItemId: hours.id, code: 'ORE-SVIL', description: 'Ore di sviluppo', quantity: '1.50', unit: 'ora', unitAmount: '45.55', lineAmount: '68.33', discountPercent: '0.00', lineNetAmount: '68.33', vatRate: '22', vatNature: null, kind: 'work', kindSource: 'item' },
+      { position: 2, catalogItemId: null, code: 'LIC-ANNO', description: 'Licenza annuale', quantity: '2.00', unit: 'anno', unitAmount: '120.00', lineAmount: '240.00', discountPercent: '0.00', lineNetAmount: '240.00', vatRate: '22', vatNature: null, kind: 'product', kindSource: 'item' },
     ]);
     const detail = await api<OpportunityDetailResponse>(`/opportunities/${opportunity.id}`);
     expect(detail.body.stage).toBe('proposal');
@@ -249,7 +252,10 @@ describe('righe delle offerte', () => {
       [{ catalogItemId: active.id, quantity: '0' }],
       [{ catalogItemId: active.id, quantity: '1.234' }],
       [{ catalogItemId: active.id, quantity: '1', unitAmount: '1' }],
-      [{ description: 'Senza importo', quantity: '1', unit: 'ora', kind: 'work' }],
+      [{ description: 'Senza importo', quantity: '1', unit: 'ora', kind: 'work', vatRate: '22' }],
+      [{ description: 'Senza aliquota', quantity: '1', unit: 'ora', unitAmount: '1', kind: 'work' }],
+      [{ catalogItemId: active.id, quantity: '1', discountPercent: '100.01' }],
+      [{ catalogItemId: active.id, quantity: '1', vatRate: '22' }],
       Array.from({ length: 101 }, () => ({ catalogItemId: active.id, quantity: '1' })),
     ]) {
       expect((await addProposal(opportunity.id, { items })).status, JSON.stringify(items)).toBe(400);
@@ -298,5 +304,95 @@ describe('righe delle offerte', () => {
     expect((sent.body as unknown as ProposalResponse).items).toHaveLength(1);
     await expect(h.db.execute(sql`update proposals set subject = 'Cambiato' where id = ${proposal.id}`)).rejects.toThrow();
     await expect(h.db.execute(sql`update proposal_items set quantity = 5 where proposal_id = ${proposal.id}`)).rejects.toThrow();
+  });
+});
+
+describe('IVA e sconti (migrazione 0035)', () => {
+  it('voce del listino: aliquota obbligatoria (422 su vatRate), natura solo con 0 (422 su vatNature)', async () => {
+    const base = { description: 'X', unitAmount: '10', unit: 'ora', kind: 'work' };
+    const noRate = await api<ErrorResponse>('/service-catalog', { body: { ...base, code: 'IVA-SENZA' } });
+    expect(noRate).toMatchObject({ status: 422, body: { code: 'DATA_INVALID', field: 'vatRate' } });
+    const zero = await api<ErrorResponse>('/service-catalog', { body: { ...base, code: 'IVA-ZERO', vatRate: '0' } });
+    expect(zero).toMatchObject({ status: 422, body: { field: 'vatNature' } });
+    const extra = await api<ErrorResponse>('/service-catalog', { body: { ...base, code: 'IVA-NAT', vatRate: '22', vatNature: 'N4' } });
+    expect(extra).toMatchObject({ status: 422, body: { field: 'vatNature' } });
+    expect((await api('/service-catalog', { body: { ...base, code: 'IVA-STRANA', vatRate: '21' } })).status).toBe(400);
+    expect((await api('/service-catalog', { body: { ...base, code: 'IVA-N2', vatRate: '0', vatNature: 'N2' } })).status).toBe(400);
+    const exempt = await newItem({ code: 'IVA-ESENTE', vatRate: '0', vatNature: 'N4' });
+    expect(exempt).toMatchObject({ vatRate: '0', vatNature: 'N4' });
+    const ten = await newItem({ code: 'IVA-DIECI', vatRate: '10.00' });
+    expect(ten).toMatchObject({ vatRate: '10', vatNature: null });
+    // L'aliquota diversa da 0 toglie la natura; tornare a 0 senza natura ⇒ 422.
+    expect((await patchItem(exempt.id, { vatRate: '22' })).body).toMatchObject({ vatRate: '22', vatNature: null });
+    expect((await patchItem(exempt.id, { vatRate: '0' })).body).toMatchObject({ field: 'vatNature' });
+    expect((await patchItem(exempt.id, { vatRate: '0', vatNature: 'N2.2' })).body).toMatchObject({ vatRate: '0', vatNature: 'N2.2' });
+    expect((await patchItem(exempt.id, { vatNature: 'N3.1' })).body).toMatchObject({ vatRate: '0', vatNature: 'N3.1' });
+    expect((await patchItem(ten.id, { vatNature: 'N4' })).body).toMatchObject({ field: 'vatNature' });
+  });
+
+  it('filtro per aliquota e conteggio delle voci senza IVA; l’IVA si cambia anche su una voce usata', async () => {
+    await newItem({ code: 'FIVA-QUATTRO', description: 'Filtro IVA 4', vatRate: '4' });
+    const old = await newItem({ code: 'FIVA-VECCHIA', description: 'Filtro IVA vecchia' });
+    await h.db.execute(sql`alter table service_catalog_items disable trigger service_catalog_items_guard`);
+    await h.db.execute(sql`update service_catalog_items set vat_rate = null where id = ${old.id}`);
+    await h.db.execute(sql`alter table service_catalog_items enable trigger service_catalog_items_guard`);
+    const codes = async (vat: string) =>
+      (await api<ServiceCatalogListResponse>(`/service-catalog?q=FIVA&vat=${vat}`)).body.items.map((item) => item.code);
+    expect(await codes('4')).toEqual(['FIVA-QUATTRO']);
+    expect(await codes('missing')).toEqual(['FIVA-VECCHIA']);
+    expect((await api('/service-catalog?vat=21')).status).toBe(400);
+    expect((await api<ServiceCatalogListResponse>('/service-catalog?q=FIVA-QUATTRO')).body).toMatchObject({ total: 1, vatMissing: 1 });
+    // Voce senza aliquota in una riga ⇒ 422 sul campo della riga.
+    const opportunity = await newOpportunity();
+    const blocked = await addProposal(opportunity.id, { items: [{ catalogItemId: old.id, quantity: '1' }] });
+    expect(blocked).toMatchObject({ status: 422, body: { code: 'DATA_INVALID', field: 'items.0.catalogItemId' } });
+    expect(blocked.body.message).toContain('aliquota');
+    expect((await patchItem(old.id, { vatRate: '10' })).body.vatRate).toBe('10');
+    expect((await api<ServiceCatalogListResponse>('/service-catalog')).body.vatMissing).toBe(0);
+    const used = await addProposal(opportunity.id, { items: [{ catalogItemId: old.id, quantity: '1' }] });
+    expect(used.status).toBe(201);
+    expect((await patchItem(old.id, { vatRate: '22' })).status).toBe(200);
+    const detail = await api<OpportunityDetailResponse>(`/opportunities/${opportunity.id}`);
+    expect(detail.body.proposals.at(-1)?.items[0]).toMatchObject({ vatRate: '10' });
+  });
+
+  it('sconto per riga e due aliquote più un’operazione senza IVA: imponibile, IVA per aliquota e totale dall’API', async () => {
+    const dev = await newItem({ code: 'SC-SVIL', unitAmount: '800', vatRate: '22' });
+    const opportunity = await newOpportunity();
+    const reply = await addProposal(opportunity.id, {
+      items: [
+        { catalogItemId: dev.id, quantity: '1', discountPercent: '10' },
+        { description: 'Pubblicazione', quantity: '1', unit: 'pezzo', unitAmount: '300', kind: 'product', vatRate: '10' },
+        { description: 'Corso', quantity: '2', unit: 'giorno', unitAmount: '100', kind: 'work', vatRate: '0', vatNature: 'N4', discountPercent: '12.5' },
+      ],
+    });
+    expect(reply.status, JSON.stringify(reply.body)).toBe(201);
+    // 800 − 10% = 720; 300; 200 − 12,5% = 175. IVA 22% su 720 = 158,40; 10% su 300 = 30.
+    expect(reply.body).toMatchObject({
+      amount: '1195.00',
+      vatAmount: '188.40',
+      grossAmount: '1383.40',
+      vatSummary: [
+        { vatRate: '22', vatNature: null, taxableAmount: '720.00', vatAmount: '158.40' },
+        { vatRate: '10', vatNature: null, taxableAmount: '300.00', vatAmount: '30.00' },
+        { vatRate: '0', vatNature: 'N4', taxableAmount: '175.00', vatAmount: '0.00' },
+      ],
+    });
+    expect(reply.body.items.map((item) => [item.lineAmount, item.discountPercent, item.lineNetAmount, item.vatRate, item.vatNature])).toEqual([
+      ['800.00', '10.00', '720.00', '22', null],
+      ['300.00', '0.00', '300.00', '10', null],
+      ['200.00', '12.50', '175.00', '0', 'N4'],
+    ]);
+    // L'importo indicato è l'imponibile: il lordo ⇒ 422 su amount.
+    const gross = await addProposal(opportunity.id, { amount: '880.00', items: [{ catalogItemId: dev.id, quantity: '1', discountPercent: '10' }] });
+    expect(gross).toMatchObject({ status: 422, body: { field: 'amount' } });
+    // Riga a mano con natura e aliquota 22 ⇒ 400 di schema.
+    const bad = await addProposal(opportunity.id, {
+      items: [{ description: 'X', quantity: '1', unit: 'ora', unitAmount: '1', kind: 'work', vatRate: '22', vatNature: 'N4' }],
+    });
+    expect(bad.status).toBe(400);
+    // Versione senza righe: nessuna IVA.
+    const plain = await addProposal(opportunity.id, { amount: '1000' });
+    expect(plain.body).toMatchObject({ vatAmount: null, grossAmount: null, vatSummary: [] });
   });
 });

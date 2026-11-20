@@ -147,11 +147,11 @@ async function reviewable(): Promise<string> {
   await db.transaction(async (tx) => {
     const [proposal] = await tx
       .insert(schema.proposals)
-      .values({ organizationId: A.org, opportunityId, version: 1, amount: '7660.00', subject: 'Offerta', body: `Scrivere a ${CLIENT_EMAIL}` })
+      .values({ organizationId: A.org, opportunityId, version: 1, amount: '7660.00', vatAmount: '0.00', grossAmount: '7660.00', subject: 'Offerta', body: `Scrivere a ${CLIENT_EMAIL}` })
       .returning({ id: schema.proposals.id });
     await tx.insert(schema.proposalItems).values([
-      { organizationId: A.org, proposalId: proposal?.id as string, position: 1, code: 'WEB', description: 'Sviluppo', quantity: '1', unit: 'forfait', unitAmount: '7500.00', lineAmount: '7500.00', kind: 'work' },
-      { organizationId: A.org, proposalId: proposal?.id as string, position: 2, code: 'HOST', description: 'Hosting', quantity: '1', unit: 'anno', unitAmount: '160.00', lineAmount: '160.00', kind: 'product' },
+      { organizationId: A.org, proposalId: proposal?.id as string, position: 1, code: 'WEB', description: 'Sviluppo', quantity: '1', unit: 'forfait', unitAmount: '7500.00', lineAmount: '7500.00', lineNetAmount: '7500.00', vatRate: '0', vatNature: 'N2.2', kind: 'work' },
+      { organizationId: A.org, proposalId: proposal?.id as string, position: 2, code: 'HOST', description: 'Hosting', quantity: '1', unit: 'anno', unitAmount: '160.00', lineAmount: '160.00', lineNetAmount: '160.00', vatRate: '0', vatNature: 'N2.2', kind: 'product' },
     ]);
   });
   const estimate = await request(opportunityId, 'cto.offer_estimate');
@@ -253,10 +253,10 @@ describe('parere del CFO', () => {
     await db.transaction(async (tx) => {
       const [proposal] = await tx
         .insert(schema.proposals)
-        .values({ organizationId: A.org, opportunityId: changed, version: 2, amount: '160.00' })
+        .values({ organizationId: A.org, opportunityId: changed, version: 2, amount: '160.00', vatAmount: '0.00', grossAmount: '160.00' })
         .returning({ id: schema.proposals.id });
       await tx.insert(schema.proposalItems).values([
-        { organizationId: A.org, proposalId: proposal?.id as string, position: 1, description: 'Hosting', quantity: '1', unit: 'anno', unitAmount: '160.00', lineAmount: '160.00', kind: 'product' },
+        { organizationId: A.org, proposalId: proposal?.id as string, position: 1, description: 'Hosting', quantity: '1', unit: 'anno', unitAmount: '160.00', lineAmount: '160.00', lineNetAmount: '160.00', vatRate: '0', vatNature: 'N2.2', kind: 'product' },
       ]);
     });
     expect(await runner.run({ organizationId: A.org, reportId: second.id })).toMatchObject({ status: 'denied', outcomeCode: 'MARGIN_NOT_AVAILABLE', input: null });

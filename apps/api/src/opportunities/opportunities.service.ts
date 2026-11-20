@@ -18,9 +18,12 @@ import {
   type ProposalStatus,
   type ProposalStatusChange,
   RESERVED_PROPOSAL_STATUSES,
+  type ProposalVatSummary,
   type ServiceUnit,
+  isVatNature,
+  vatRateOf,
 } from '@iconweave/contracts';
-import { computeProposalAmounts, ProposalRuleError, sameAmount } from '@iconweave/core';
+import { computeProposalAmounts, computeProposalVat, type ProposalLineAmounts, ProposalRuleError, sameAmount } from '@iconweave/core';
 import { and, asc, count, desc, eq, inArray, max, schema } from '@iconweave/database';
 import type { OwnerContext } from '../auth/auth.service.js';
 import { CLOCK, type Clock } from '../auth/clock.js';
@@ -65,8 +68,29 @@ function toProposalItemResponse(row: ProposalItemRow): ProposalItemResponse {
     unit: row.unit as ServiceUnit,
     unitAmount: row.unitAmount,
     lineAmount: row.lineAmount,
+    discountPercent: row.discountPercent,
+    lineNetAmount: row.lineNetAmount,
+    vatRate: vatRateOf(row.vatRate),
+    vatNature: isVatNature(row.vatNature) ? row.vatNature : null,
     ...effectiveProposalItemKind(row.kind, row.catalogKind),
   };
+}
+
+/**
+ * Riepilogo per aliquota delle righe salvate, con la stessa regola pura che ha calcolato `vat_amount`
+ * (`computeProposalVat`); vuoto quando la versione non ha l'IVA (righe senza aliquota, nessuna riga).
+ */
+function vatSummaryOf(row: ProposalRow, items: readonly ProposalItemRow[]): ProposalVatSummary[] {
+  if (row.vatAmount === null || items.length === 0) return [];
+  const vat = computeProposalVat(
+    items.map((item) => ({ netAmount: item.lineNetAmount, vatRate: vatRateOf(item.vatRate), vatNature: item.vatNature })),
+  );
+  return (vat?.summary ?? []).map((entry) => ({
+    vatRate: vatRateOf(entry.vatRate) as NonNullable<ReturnType<typeof vatRateOf>>,
+    vatNature: isVatNature(entry.vatNature) ? entry.vatNature : null,
+    taxableAmount: entry.taxableAmount,
+    vatAmount: entry.vatAmount,
+  }));
 }
 
 function toProposalResponse(row: ProposalRow, items: readonly ProposalItemRow[]): ProposalResponse {
@@ -76,6 +100,9 @@ function toProposalResponse(row: ProposalRow, items: readonly ProposalItemRow[])
     version: row.version,
     status: row.status as ProposalStatus,
     amount: row.amount,
+    vatAmount: row.vatAmount,
+    grossAmount: row.grossAmount,
+    vatSummary: vatSummaryOf(row, items),
     currency: row.currency,
     validUntil: row.validUntil,
     documentRef: row.documentRef,
@@ -127,6 +154,11 @@ interface ResolvedItem {
   unitAmount: string;
   /** Riga dal listino: il tipo della voce (anche null, se ancora da indicare); riga a mano: dichiarato. */
   kind: string | null;
+  /** Sconto in percentuale («0» se non indicato). */
+  discountPercent: string;
+  /** Riga dal listino: aliquota e natura della voce (istantanea); riga a mano: dichiarate. */
+  vatRate: string;
+  vatNature: string | null;
 }
 
 const OPPORTUNITY_NOT_FOUND = 'Trattativa non trovata.';
@@ -300,8 +332,10 @@ export class OpportunitiesService {
    *
    * Con le righe l'importo della versione è la loro somma, calcolata qui (`computeProposalAmounts`, half-up al
    * centesimo) e ricontrollata dal database a fine transazione: un `amount` indicato deve coincidere (altrimenti 422 sul
-   * campo `amount`). Una riga dal listino copia codice, descrizione, unità, importo e tipo della voce (istantanea): voce
-   * inesistente, non attiva o in un'altra valuta ⇒ 422 su `items.N.catalogItemId`. Le voci restano bloccate in
+   * campo `amount`). Una riga dal listino copia codice, descrizione, unità, importo, tipo, aliquota e natura della voce
+   * (istantanea): voce inesistente, non attiva, in un'altra valuta o senza aliquota ⇒ 422 su `items.N.catalogItemId`.
+   * Sconto e IVA (migrazione 0035): l'importo è l'imponibile (righe dopo lo sconto); IVA per aliquota e totale li calcola
+   * `computeProposalAmounts`; un errore di riga ⇒ 422 su `items.N.<campo>`. Le voci restano bloccate in
    * condivisione fino al commit, così una modifica concorrente del listino aspetta.
    */
   async addProposal(owner: OwnerContext, opportunityId: string, input: ProposalCreate): Promise<ProposalResponse> {
@@ -311,13 +345,15 @@ export class OpportunitiesService {
       const currency = input.currency ?? opportunity.currency;
       const resolved = await this.resolveItems(tx, owner, input.items ?? [], currency);
       let amount = input.amount;
-      let lineAmounts: string[] = [];
+      let computed: ProposalLineAmounts | null = null;
       if (resolved.length > 0) {
-        let computed: { lines: string[]; total: string };
         try {
           computed = computeProposalAmounts(resolved);
         } catch (error) {
-          if (error instanceof ProposalRuleError) throw new DomainError('DATA_INVALID', error.message, 'items');
+          if (error instanceof ProposalRuleError) {
+            const field = error.index !== null && error.field !== null ? `items.${error.index}.${error.field}` : 'items';
+            throw new DomainError('DATA_INVALID', error.message, field);
+          }
           throw error;
         }
         if (amount !== undefined && !sameAmount(amount, computed.total)) {
@@ -328,7 +364,6 @@ export class OpportunitiesService {
           );
         }
         amount = computed.total;
-        lineAmounts = computed.lines;
       }
       if (amount === undefined) throw new DomainError('DATA_INVALID', "Senza righe l'importo è obbligatorio.", 'amount');
       const [last] = await tx
@@ -344,6 +379,9 @@ export class OpportunitiesService {
           version: (last?.version ?? 0) + 1,
           status: 'draft',
           amount,
+          // IVA e totale (migrazione 0035): dalla regola pura, ricontrollati dal database a fine transazione.
+          vatAmount: computed?.vat?.vatAmount ?? null,
+          grossAmount: computed?.vat?.grossAmount ?? null,
           currency,
           validUntil: input.validUntil ?? null,
           documentRef: input.documentRef ?? null,
@@ -370,7 +408,11 @@ export class OpportunitiesService {
                   quantity: item.quantity,
                   unit: item.unit,
                   unitAmount: item.unitAmount,
-                  lineAmount: lineAmounts[index] as string,
+                  lineAmount: computed?.lines[index] as string,
+                  discountPercent: item.discountPercent,
+                  lineNetAmount: computed?.netLines[index] as string,
+                  vatRate: item.vatRate,
+                  vatNature: item.vatNature,
                   kind: item.kind,
                   createdAt: now,
                 })),
@@ -421,6 +463,9 @@ export class OpportunitiesService {
           unit: item.unit as string,
           unitAmount: item.unitAmount as string,
           kind: item.kind ?? null,
+          discountPercent: item.discountPercent ?? '0',
+          vatRate: item.vatRate as string,
+          vatNature: item.vatNature ?? null,
         };
       }
       const entry = catalog.get(item.catalogItemId);
@@ -435,6 +480,14 @@ export class OpportunitiesService {
           field,
         );
       }
+      const vatRate = vatRateOf(entry.vatRate);
+      if (vatRate === null) {
+        throw new DomainError(
+          'DATA_INVALID',
+          `Riga ${index + 1}: la voce ${entry.code} del listino non ha l'aliquota IVA: indicala nel listino prima di usarla.`,
+          field,
+        );
+      }
       return {
         catalogItemId: entry.id,
         code: entry.code,
@@ -443,6 +496,9 @@ export class OpportunitiesService {
         unit: entry.unit,
         unitAmount: entry.unitAmount,
         kind: entry.kind,
+        discountPercent: item.discountPercent ?? '0',
+        vatRate,
+        vatNature: vatRate === '0' ? entry.vatNature : null,
       };
     });
   }

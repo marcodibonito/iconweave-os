@@ -15,10 +15,36 @@ const content: ProposalMailInput = {
   body: 'Gentile cliente,\nle inviamo la nostra proposta per il sito.\n\n{{voci}}\n\nCordiali saluti,\nIl team commerciale',
   currency: 'EUR',
   amount: '2150.50',
+  vatAmount: '473.11',
+  grossAmount: '2623.61',
   validUntil: '2026-12-31',
   items: [
-    { position: 2, code: null, description: 'Manutenzione annuale', quantity: '1', unit: 'anno', unitAmount: '250.50', lineAmount: '250.50' },
-    { position: 1, code: 'SITO-BASE', description: 'Sito vetrina con cinque pagine', quantity: '2', unit: 'giorno', unitAmount: '950', lineAmount: '1900' },
+    {
+      position: 2,
+      code: null,
+      description: 'Manutenzione annuale',
+      quantity: '1',
+      unit: 'anno',
+      unitAmount: '250.50',
+      lineAmount: '250.50',
+      discountPercent: '0',
+      lineNetAmount: '250.50',
+      vatRate: '22',
+      vatNature: null,
+    },
+    {
+      position: 1,
+      code: 'SITO-BASE',
+      description: 'Sito vetrina con cinque pagine',
+      quantity: '2',
+      unit: 'giorno',
+      unitAmount: '950',
+      lineAmount: '1900',
+      discountPercent: '0',
+      lineNetAmount: '1900',
+      vatRate: '22',
+      vatNature: null,
+    },
   ],
 };
 const input = { organizationName: 'Ideaware Srls', clientName: 'Rossi Costruzioni S.p.A.', content, createdAt: '2026-11-20T09:15:00.000Z' };
@@ -47,7 +73,7 @@ describe('renderProposalPdf', () => {
     const base = await renderProposalPdf(input);
     const variants = await Promise.all([
       renderProposalPdf({ ...input, content: { ...content, body: `${content.body}.` } }),
-      renderProposalPdf({ ...input, content: { ...content, items: [{ ...content.items[0]!, quantity: '2', lineAmount: '501' }, content.items[1]!], amount: '2401' } }),
+      renderProposalPdf({ ...input, content: { ...content, items: [{ ...content.items[0]!, quantity: '2', lineAmount: '501', lineNetAmount: '501' }, content.items[1]!], amount: '2401', vatAmount: '528.22', grossAmount: '2929.22' } }),
       renderProposalPdf({ ...input, createdAt: '2026-11-21T09:15:00.000Z' }),
       renderProposalPdf({ ...input, clientName: 'Bianchi Srl' }),
     ]);
@@ -90,8 +116,12 @@ describe('renderProposalPdf', () => {
       '250,50 EUR',
       'giorni',
       'anno',
-      'Totale',
+      'Imponibile',
       '2.150,50 EUR',
+      'IVA 22% su 2.150,50 EUR',
+      '473,11 EUR',
+      'Totale',
+      '2.623,61 EUR',
       'Importi in EUR.',
       'Offerta valida fino al 31/12/2026.',
       'Pagina 1 di 1',
@@ -156,8 +186,12 @@ describe('renderProposalPdf', () => {
       unit: 'pezzo' as const,
       unitAmount: '10',
       lineAmount: '10',
+      discountPercent: '0',
+      lineNetAmount: '10',
+      vatRate: '22',
+      vatNature: null,
     }));
-    const result = await renderProposalPdf({ ...input, content: { ...content, body: long, items, amount: '150' } });
+    const result = await renderProposalPdf({ ...input, content: { ...content, body: long, items, amount: '150', vatAmount: '33', grossAmount: '183' } });
     if (!result.ok) throw new Error('PDF atteso');
     const { pages, text } = await textOf(result.bytes);
     expect(pages).toBeGreaterThan(2);
@@ -201,6 +235,58 @@ describe('renderProposalPdf', () => {
   it('oltre il tetto della dimensione ⇒ PDF_TOO_LARGE', async () => {
     const result = await renderProposalPdf(input, { maxBytes: 500 });
     expect(result).toMatchObject({ ok: false, blockers: [{ code: 'PDF_TOO_LARGE', field: 'attachment' }] });
+  });
+
+  it('IVA e sconti (migrazione 0035): colonna «Sconto» solo se c’è, IVA per riga, riepilogo per aliquota, totale', async () => {
+    const plain = await renderProposalPdf(input);
+    if (!plain.ok) throw new Error('PDF atteso');
+    const plainText = (await textOf(plain.bytes)).text;
+    expect(plainText).not.toContain('Sconto');
+    expect(plainText).toContain('22%');
+
+    const mixed: ProposalMailInput = {
+      ...content,
+      amount: '1220',
+      vatAmount: '188.40',
+      grossAmount: '1408.40',
+      items: [
+        { ...content.items[1]!, quantity: '1', unitAmount: '800', lineAmount: '800', discountPercent: '10', lineNetAmount: '720' },
+        { ...content.items[0]!, quantity: '1', unitAmount: '300', lineAmount: '300', lineNetAmount: '300', vatRate: '10' },
+        { ...content.items[0]!, position: 3, description: 'Corso di formazione', unitAmount: '200', lineAmount: '200', lineNetAmount: '200', vatRate: '0', vatNature: 'N4' },
+      ],
+    };
+    const result = await renderProposalPdf({ ...input, content: mixed });
+    if (!result.ok) throw new Error('PDF atteso');
+    const { text } = await textOf(result.bytes);
+    for (const expected of [
+      'Sconto',
+      '10%',
+      '720,00 EUR',
+      '0% N4',
+      'Imponibile',
+      '1.220,00 EUR',
+      'IVA 22% su 720,00 EUR',
+      '158,40 EUR',
+      'IVA 10% su 300,00 EUR',
+      '30,00 EUR',
+      'Operazione senza IVA, natura N4,',
+      'su 200,00 EUR',
+      'Totale',
+      '1.408,40 EUR',
+    ]) {
+      expect(text).toContain(expected);
+    }
+    expect(text.indexOf('IVA 22% su')).toBeLessThan(text.indexOf('IVA 10% su'));
+    expect(text.indexOf('IVA 10% su')).toBeLessThan(text.indexOf('Operazione senza IVA'));
+    expect(text.indexOf('Operazione senza IVA')).toBeLessThan(text.indexOf('Totale'));
+  });
+
+  it('una voce senza aliquota (versione precedente) ⇒ VAT_MISSING sul campo della voce, nessun PDF', async () => {
+    const result = await renderProposalPdf({
+      ...input,
+      content: { ...content, vatAmount: null, grossAmount: null, items: [content.items[0]!, { ...content.items[1]!, vatRate: null }] },
+    });
+    expect(result).toMatchObject({ ok: false, blockers: [{ code: 'VAT_MISSING', field: 'items.0.vatRate' }] });
   });
 
   it('nome del file dalla versione e dal titolo, ASCII e senza spazi', async () => {

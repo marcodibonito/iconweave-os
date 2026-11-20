@@ -68,5 +68,6 @@ Il prompt ottimizzato si scrive **prima** di eseguire l'operazione, non dopo. La
 | 38 | Stima e margine | [it](it/puntata-38-stima-e-margine.md) | [en](en/episode-38-estimate-and-margin.md) | Scritta |
 | 39 | Il parere del CFO | [it](it/puntata-39-il-parere-del-cfo.md) | [en](en/episode-39-the-cfo-opinion.md) | Scritta |
 | 40 | L'offerta in PDF | [it](it/puntata-40-l-offerta-in-pdf.md) | [en](en/episode-40-the-offer-as-pdf.md) | Scritta |
+| 41 | IVA e sconti | [it](it/puntata-41-iva-e-sconti.md) | [en](en/episode-41-vat-and-discounts.md) | Scritta |
 
 L'elenco delle puntate successive segue l'ordine dei passi di sviluppo e si aggiorna man mano.

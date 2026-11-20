@@ -19,6 +19,7 @@ import { ProposalSendForm } from '../../components/proposal-send-form';
 import { ReportSchedulePanel } from '../../components/report-schedules';
 import { Card, Notice } from '../../components/ui';
 import { sendMarginWarning } from '../../lib/margin-labels';
+import { type CatalogChoice, offerDraftUse } from '../../lib/offer-draft-labels';
 import { marginNotAvailableText, reviewSendNote, reviewStaleness } from '../../lib/offer-review-labels';
 import { previewInternalCost, previewProposalSend, previewReportRequest, previewReportSchedule } from './actions';
 import {
@@ -55,6 +56,11 @@ import {
   DEMO_EMAIL_ATTACHMENT,
   DEMO_PROPOSAL_EMAIL_BLOCKED,
   DEMO_PROPOSAL_EMAIL_PDF_BLOCKED,
+  DEMO_PROPOSAL_EMAIL_VAT_MISSING,
+  DEMO_PROPOSAL_DISCOUNT,
+  DEMO_CATALOG,
+  DEMO_CATALOG_KIND_MISSING,
+  DEMO_OPPORTUNITY_ID,
   DEMO_PROPOSAL_EMAIL_PREVIEW,
   DEMO_PROPOSAL_RECIPIENTS,
   DEMO_REPORT_DENIED,
@@ -161,7 +167,15 @@ export function ReportsPreview() {
           <ProposalContent proposal={DEMO_PROPOSAL} />
         </li>
       </ol>
-      <h3 className="model-subtitle">Versione di soli prodotti, con una voce dal tipo da indicare (demo)</h3>
+      <h3 className="model-subtitle">Versione con lo sconto, due aliquote e un’operazione senza IVA (demo: importi dall’API, mai ricalcolati)</h3>
+      <ol className="ui-versions" aria-label="Versione dimostrativa con sconto e IVA">
+        <li className="ui-version">
+          <ProposalContent proposal={DEMO_PROPOSAL_DISCOUNT} />
+        </li>
+      </ol>
+      <h3 className="model-subtitle">Bozza del CMO con una voce senza aliquota nel listino (demo: la bozza non si usa)</h3>
+      <Notice tone="info">{draftVatMissingReason()}</Notice>
+      <h3 className="model-subtitle">Versione di soli prodotti nata prima del tipo e dell’IVA: tipo e IVA da indicare (demo)</h3>
       <ol className="ui-versions" aria-label="Versione dimostrativa di soli prodotti">
         <li className="ui-version">
           <ProposalContent proposal={DEMO_PROPOSAL_PRODUCTS} />
@@ -182,6 +196,8 @@ export function ReportsPreview() {
       <ProposalPdfPreview preview={DEMO_PROPOSAL_EMAIL_PREVIEW} previewHref="/anteprima-stile#pdf-demo" />
       <h3 className="model-subtitle">Versione non inviabile: validità passata (demo)</h3>
       <ProposalSendPreview preview={DEMO_PROPOSAL_EMAIL_BLOCKED} />
+      <h3 className="model-subtitle">Prepara l’invio di una versione senza aliquota: blocco VAT_MISSING (demo)</h3>
+      <ProposalSendPreview preview={DEMO_PROPOSAL_EMAIL_VAT_MISSING} />
       <h3 className="model-subtitle">PDF non generabile: carattere che il PDF non sa scrivere (demo)</h3>
       <ProposalSendPreview preview={DEMO_PROPOSAL_EMAIL_PDF_BLOCKED} />
       <ProposalPdfPreview preview={DEMO_PROPOSAL_EMAIL_PDF_BLOCKED} previewHref="/anteprima-stile#pdf-demo" />
@@ -252,4 +268,25 @@ export function ReportsPreview() {
       ))}
     </Card>
   );
+}
+
+/**
+ * Motivo per cui la bozza completata della demo non si userebbe se la voce del gestionale non avesse l'aliquota: la regola
+ * vera di «Crea la versione dalla bozza» (`offerDraftUse`) sul listino dimostrativo con l'IVA tolta al gestionale.
+ */
+function draftVatMissingReason(): string {
+  const catalog: CatalogChoice[] = [...DEMO_CATALOG, DEMO_CATALOG_KIND_MISSING].map((item) => ({
+    id: item.id,
+    code: item.code,
+    description: item.description,
+    unit: item.unit,
+    unitAmount: item.unitAmount,
+    currency: item.currency,
+    active: item.active,
+    kind: item.kind,
+    vatRate: item.code === 'WEB-GEST' ? null : item.vatRate,
+    vatNature: item.vatNature,
+  }));
+  const use = offerDraftUse(DEMO_OFFER_DONE, DEMO_OPPORTUNITY_ID, catalog, 'EUR');
+  return use.usable ? 'La bozza si userebbe (demo).' : use.reason;
 }
