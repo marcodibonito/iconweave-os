@@ -86,6 +86,9 @@ async function catalogItem(owner: Owner, fields: Record<string, unknown> = {}): 
     currency: 'EUR',
     unit: 'forfait',
     kind: 'work',
+    // Dalla migrazione 0035 una voce nuova ha l'aliquota: qui 0 con la natura N2.2 (IVA zero, totale = imponibile).
+    vat_rate: 0,
+    vat_nature: 'N2.2',
     created_by: owner.user,
     updated_by: owner.user,
     ...fields,
@@ -139,12 +142,15 @@ async function proposalWithItems(
       version: versionCounter,
       amount,
       currency,
+      vat_amount: '0.00',
+      gross_amount: amount,
     } as never)} returning id`;
     const id = row?.id as string;
     let position = 0;
     for (const item of items) {
       position += 1;
-      await tx`insert into proposal_items ${tx({ organization_id: owner.org, proposal_id: id, position, ...item } as never)}`;
+      const vat = { vat_rate: 0, vat_nature: 'N2.2', line_net_amount: item.line_amount };
+      await tx`insert into proposal_items ${tx({ organization_id: owner.org, proposal_id: id, position, ...vat, ...item } as never)}`;
     }
     return id;
   }) as Promise<string>;
@@ -157,6 +163,9 @@ const free = (fields: Record<string, unknown> = {}) => ({
   unit_amount: '80.00',
   line_amount: '160.00',
   kind: 'work',
+  vat_rate: 0,
+  vat_nature: 'N2.2',
+  line_net_amount: (fields.line_amount as string | undefined) ?? '160.00',
   ...fields,
 });
 
@@ -229,7 +238,7 @@ describe('contenuto delle offerte', () => {
     const snapshot = { catalog_item_id: item.id, kind: 'work', code: item.code, description: 'Hosting', quantity: '12', unit: 'mese', unit_amount: '75.00', line_amount: '900.00' };
     await proposalWithItems(A, op, '900.00', [snapshot]);
     expect(await rejection(proposalWithItems(A, op, '960.00', [{ ...snapshot, unit_amount: '80.00', line_amount: '960.00' }]))).toMatch(
-      /copia codice, descrizione, unità, importo e tipo/,
+      /copia codice, descrizione, unità, importo, tipo/,
     );
     const usd = await catalogItem(A, { currency: 'USD' });
     expect(
@@ -262,8 +271,8 @@ describe('contenuto delle offerte', () => {
     const id = await proposalWithItems(A, op, '160.00', [free()]);
     // In bozza le righe cambiano (con il totale coerente a fine transazione).
     await sql.begin(async (tx) => {
-      await tx`update proposal_items set quantity = '1', line_amount = '80.00' where proposal_id = ${id}`;
-      await tx`update proposals set amount = '80.00' where id = ${id}`;
+      await tx`update proposal_items set quantity = '1', line_amount = '80.00', line_net_amount = '80.00' where proposal_id = ${id}`;
+      await tx`update proposals set amount = '80.00', gross_amount = '80.00' where id = ${id}`;
     });
     await sql`update proposals set status = 'sent', sent_at = now() where id = ${id}`;
     expect(await rejection(sql`update proposals set subject = 'Nuovo' where id = ${id}`)).toMatch(/non è più una bozza/);
@@ -527,8 +536,8 @@ describe('dati della trattativa inviati al modello', () => {
       OfferDraftCatalogEmpty,
     );
     const gbp = await opportunity(A, { currency: 'GBP' });
-    await sql`insert into service_catalog_items (organization_id, code, description, unit_amount, currency, unit, kind, created_by, updated_by)
-      select ${A.org}, 'GBP-' || g, 'Voce ' || g, 1, 'GBP', 'pezzo', 'product', ${A.user}, ${A.user} from generate_series(1, 101) as g`;
+    await sql`insert into service_catalog_items (organization_id, code, description, unit_amount, currency, unit, kind, vat_rate, created_by, updated_by)
+      select ${A.org}, 'GBP-' || g, 'Voce ' || g, 1, 'GBP', 'pezzo', 'product', 22, ${A.user}, ${A.user} from generate_series(1, 101) as g`;
     await expect(readOfferDraftFacts(db, { organizationId: A.org, opportunityId: gbp, now: new Date() })).rejects.toBeInstanceOf(
       OfferDraftCatalogTooLarge,
     );

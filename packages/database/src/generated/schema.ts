@@ -2031,6 +2031,8 @@ export const serviceCatalogItems = pgTable("service_catalog_items", {
 	active: boolean().default(true).notNull(),
 	notes: text(),
 	kind: text(),
+	vatRate: numeric("vat_rate", { precision: 4, scale:  2 }),
+	vatNature: text("vat_nature"),
 	createdBy: uuid("created_by").notNull(),
 	updatedBy: uuid("updated_by").notNull(),
 	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
@@ -2038,6 +2040,7 @@ export const serviceCatalogItems = pgTable("service_catalog_items", {
 }, (table) => [
 	index("service_catalog_items_active_idx").using("btree", table.organizationId.asc().nullsLast().op("text_ops"), table.active.asc().nullsLast().op("uuid_ops"), table.code.asc().nullsLast().op("uuid_ops")),
 	index("service_catalog_items_kind_missing_idx").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops")).where(sql`(kind IS NULL)`),
+	index("service_catalog_items_vat_missing_idx").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops")).where(sql`(vat_rate IS NULL)`),
 	foreignKey({
 			columns: [table.organizationId, table.createdBy],
 			foreignColumns: [users.organizationId, users.id],
@@ -2061,6 +2064,8 @@ export const serviceCatalogItems = pgTable("service_catalog_items", {
 	check("service_catalog_items_notes_ck", sql`(notes IS NULL) OR ((btrim(notes) <> ''::text) AND (char_length(notes) <= 1000))`),
 	check("service_catalog_items_unit_amount_ck", sql`unit_amount >= (0)::numeric`),
 	check("service_catalog_items_unit_ck", sql`unit = ANY (ARRAY['forfait'::text, 'ora'::text, 'giorno'::text, 'mese'::text, 'anno'::text, 'pezzo'::text])`),
+	check("service_catalog_items_vat_rate_ck", sql`(vat_rate IS NULL) OR (vat_rate = ANY (ARRAY[(22)::numeric, (10)::numeric, (5)::numeric, (4)::numeric, (0)::numeric]))`),
+	check("service_catalog_items_vat_nature_ck", sql`((vat_rate IS NULL) AND (vat_nature IS NULL)) OR ((vat_rate = (0)::numeric) AND (vat_nature IS NOT NULL) AND (vat_nature = ANY (ARRAY['N1'::text, 'N2.1'::text, 'N2.2'::text, 'N3.1'::text, 'N3.2'::text, 'N3.3'::text, 'N3.4'::text, 'N3.5'::text, 'N3.6'::text, 'N4'::text, 'N5'::text, 'N6.1'::text, 'N6.2'::text, 'N6.3'::text, 'N6.4'::text, 'N6.5'::text, 'N6.6'::text, 'N6.7'::text, 'N6.8'::text, 'N6.9'::text, 'N7'::text]))) OR ((vat_rate <> (0)::numeric) AND (vat_nature IS NULL))`),
 	check("service_catalog_items_kind_ck", sql`(kind IS NULL) OR (kind = ANY (ARRAY['product'::text, 'work'::text]))`),
 ]);
 
@@ -2077,6 +2082,10 @@ export const proposalItems = pgTable("proposal_items", {
 	unitAmount: numeric("unit_amount", { precision: 14, scale:  2 }).notNull(),
 	lineAmount: numeric("line_amount", { precision: 14, scale:  2 }).notNull(),
 	kind: text(),
+	discountPercent: numeric("discount_percent", { precision: 5, scale:  2 }).default('0').notNull(),
+	vatRate: numeric("vat_rate", { precision: 4, scale:  2 }),
+	vatNature: text("vat_nature"),
+	lineNetAmount: numeric("line_net_amount", { precision: 14, scale:  2 }).notNull(),
 	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
 }, (table) => [
 	index("proposal_items_catalog_item_idx").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.catalogItemId.asc().nullsLast().op("uuid_ops")).where(sql`(catalog_item_id IS NOT NULL)`),
@@ -2100,11 +2109,15 @@ export const proposalItems = pgTable("proposal_items", {
 	check("proposal_items_catalog_code_ck", sql`(catalog_item_id IS NULL) OR (code IS NOT NULL)`),
 	check("proposal_items_code_ck", sql`(code IS NULL) OR (code ~ '^[A-Z0-9][A-Z0-9-]{0,39}$'::text)`),
 	check("proposal_items_description_ck", sql`(btrim(description) <> ''::text) AND (char_length(description) <= 200) AND (description !~ '[\r\n]'::text)`),
+	check("proposal_items_discount_percent_ck", sql`(discount_percent >= (0)::numeric) AND (discount_percent <= (100)::numeric)`),
 	check("proposal_items_line_amount_ck", sql`line_amount = round((quantity * unit_amount), 2)`),
+	check("proposal_items_line_net_amount_ck", sql`line_net_amount = round(((line_amount * ((100)::numeric - discount_percent)) / (100)::numeric), 2)`),
 	check("proposal_items_position_ck", sql`("position" >= 1) AND ("position" <= 100)`),
 	check("proposal_items_quantity_ck", sql`quantity > (0)::numeric`),
 	check("proposal_items_unit_amount_ck", sql`unit_amount >= (0)::numeric`),
 	check("proposal_items_unit_ck", sql`unit = ANY (ARRAY['forfait'::text, 'ora'::text, 'giorno'::text, 'mese'::text, 'anno'::text, 'pezzo'::text])`),
+	check("proposal_items_vat_rate_ck", sql`(vat_rate IS NULL) OR (vat_rate = ANY (ARRAY[(22)::numeric, (10)::numeric, (5)::numeric, (4)::numeric, (0)::numeric]))`),
+	check("proposal_items_vat_nature_ck", sql`((vat_rate IS NULL) AND (vat_nature IS NULL)) OR ((vat_rate = (0)::numeric) AND (vat_nature IS NOT NULL) AND (vat_nature = ANY (ARRAY['N1'::text, 'N2.1'::text, 'N2.2'::text, 'N3.1'::text, 'N3.2'::text, 'N3.3'::text, 'N3.4'::text, 'N3.5'::text, 'N3.6'::text, 'N4'::text, 'N5'::text, 'N6.1'::text, 'N6.2'::text, 'N6.3'::text, 'N6.4'::text, 'N6.5'::text, 'N6.6'::text, 'N6.7'::text, 'N6.8'::text, 'N6.9'::text, 'N7'::text]))) OR ((vat_rate <> (0)::numeric) AND (vat_nature IS NULL))`),
 	check("proposal_items_kind_ck", sql`(kind IS NULL) OR (kind = ANY (ARRAY['product'::text, 'work'::text]))`),
 ]);
 
@@ -2243,6 +2256,8 @@ export const proposals = pgTable("proposals", {
 	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
 	subject: text(),
 	body: text(),
+	vatAmount: numeric("vat_amount", { precision: 14, scale:  2 }),
+	grossAmount: numeric("gross_amount", { precision: 14, scale:  2 }),
 }, (table) => [
 	foreignKey({
 			columns: [table.organizationId, table.approvalRequestId],
@@ -2266,6 +2281,7 @@ export const proposals = pgTable("proposals", {
 	check("proposals_pending_ck", sql`(status <> 'pending_approval'::text) OR ((approval_request_id IS NOT NULL) AND (payload_hash IS NOT NULL))`),
 	check("proposals_status_check", sql`status = ANY (ARRAY['draft'::text, 'pending_approval'::text, 'approved'::text, 'sent'::text, 'accepted'::text, 'rejected'::text, 'expired'::text])`),
 	check("proposals_subject_ck", sql`(subject IS NULL) OR ((btrim(subject) <> ''::text) AND (char_length(subject) <= 250) AND (subject !~ '[\r\n]'::text))`),
+	check("proposals_vat_ck", sql`((vat_amount IS NULL) AND (gross_amount IS NULL)) OR ((vat_amount >= (0)::numeric) AND (gross_amount = (amount + vat_amount)))`),
 ]);
 
 export const internalCostVersions = pgTable("internal_cost_versions", {

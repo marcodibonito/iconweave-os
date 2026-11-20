@@ -81,25 +81,26 @@ export function OpportunityMarginView({ margin }: { margin: OpportunityMarginRes
       {margin.versions.length === 0 ? (
         <p className="card-note">Nessuna versione dell’offerta: il margine si calcola sul totale di ogni versione, quando c’è.</p>
       ) : (
+        <div className="ui-table-wrap ui-card-table">
         <table className="ui-table opportunity-margin">
           <caption className="sr-only">Margine di ogni versione dell’offerta, dal caso peggiore (giornate massime) al migliore (giornate minime)</caption>
           <thead>
             <tr>
               <th scope="col">Versione</th>
-              <th scope="col" className="num">
+              <th scope="col" className="ui-num">
                 Totale
               </th>
-              <th scope="col" className="num">
+              <th scope="col" className="ui-num">
                 Lavoro
               </th>
-              <th scope="col" className="num">
+              <th scope="col" className="ui-num">
                 Prodotti
               </th>
               <th scope="col">Margine</th>
-              <th scope="col" className="num">
+              <th scope="col" className="ui-num">
                 Nel caso peggiore
               </th>
-              <th scope="col" className="num">
+              <th scope="col" className="ui-num">
                 Nel caso migliore
               </th>
               <th scope="col">Rispetto alla soglia</th>
@@ -111,18 +112,20 @@ export function OpportunityMarginView({ margin }: { margin: OpportunityMarginRes
               return (
                 <tr key={version.proposalId}>
                   <td data-label="Versione">v{version.version}</td>
-                  <td data-label="Totale" className="num">{moneyText(version.total, version.currency)}</td>
-                  <td data-label="Lavoro" className="num">{partText(version.workTotal, version)}</td>
-                  <td data-label="Prodotti" className="num">{partText(version.productTotal, version)}</td>
+                  <td data-label="Totale" className="ui-num">{moneyText(version.total, version.currency)}</td>
+                  <td data-label="Lavoro" className="ui-num">{partText(version.workTotal, version)}</td>
+                  <td data-label="Prodotti" className="ui-num">{partText(version.productTotal, version)}</td>
                   <td data-label="Margine">
-                    {marginRangeText(version)}
-                    {marginBasisNote(version) !== null && <span className="ui-item-detail"> {marginBasisNote(version)}</span>}
-                    {version.itemsKindUnknown > 0 && (
-                      <span className="ui-item-detail"> {version.itemsKindUnknown === 1 ? '1 riga senza tipo.' : `${version.itemsKindUnknown} righe senza tipo.`}</span>
-                    )}
+                    <span>
+                      {marginRangeText(version)}
+                      {marginBasisNote(version) !== null && <span className="ui-item-detail ui-cell-detail">{marginBasisNote(version)}</span>}
+                      {version.itemsKindUnknown > 0 && (
+                        <span className="ui-item-detail ui-cell-detail">{version.itemsKindUnknown === 1 ? '1 riga senza tipo.' : `${version.itemsKindUnknown} righe senza tipo.`}</span>
+                      )}
+                    </span>
                   </td>
-                  <td data-label="Nel caso peggiore" className="num">{marginPercentText(version.marginMinPercent)}</td>
-                  <td data-label="Nel caso migliore" className="num">{marginPercentText(version.marginMaxPercent)}</td>
+                  <td data-label="Nel caso peggiore" className="ui-num">{marginPercentText(version.marginMinPercent)}</td>
+                  <td data-label="Nel caso migliore" className="ui-num">{marginPercentText(version.marginMaxPercent)}</td>
                   <td data-label="Rispetto alla soglia">
                     <Pill tone={state.tone}>{state.label}</Pill>
                     {version.reason && version.belowThreshold === null && <span className="sr-only"> ({marginReasonTitle(version.reason)})</span>}
@@ -132,6 +135,7 @@ export function OpportunityMarginView({ margin }: { margin: OpportunityMarginRes
             })}
           </tbody>
         </table>
+        </div>
       )}
       <p className="card-note">
         Il margine è il totale delle righe di lavoro meno il costo stimato del lavoro (giornate × costo giornaliero): i prodotti già pronti non si

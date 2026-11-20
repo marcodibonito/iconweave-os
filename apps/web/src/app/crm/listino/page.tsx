@@ -29,6 +29,7 @@ import {
   serviceItemHref,
   unitLabel,
 } from '../../../lib/service-catalog-labels';
+import { VAT_FILTER_OPTIONS, vatLabel, vatMissingNote } from '../../../lib/vat-labels';
 import { requireOwner } from '../../../lib/session';
 import { ServiceUnavailable } from '../../service-unavailable';
 import { CrmTabs } from '../crm-tabs';
@@ -40,6 +41,7 @@ const BASE = CATALOG_BASE;
 const FILTERS: readonly FilterSpec[] = [
   { param: 'attive', apiParam: 'active', values: ['true', 'false'] },
   { param: 'tipo', apiParam: 'kind', values: ['product', 'work', 'missing'] },
+  { param: 'iva', apiParam: 'vat', values: VAT_FILTER_OPTIONS.map((option) => option.value) },
 ];
 
 export default async function CatalogPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
@@ -48,9 +50,10 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
   const params = readListParams(await searchParams, FILTERS);
   const result = await apiGet<ServiceCatalogListResponse>(`/service-catalog${apiListQuery(params, FILTERS)}`);
   if (result.kind === 'unreachable' || result.kind === 'not-found') return <ServiceUnavailable retryHref={CATALOG_BASE} />;
-  const { attive, tipo } = params.filters;
-  const filtered = Boolean(params.q || attive || tipo);
+  const { attive, tipo, iva } = params.filters;
+  const filtered = Boolean(params.q || attive || tipo || iva);
   const missingNote = result.kind === 'ok' ? kindMissingNote(result.data.kindMissing) : null;
+  const vatNote = result.kind === 'ok' ? vatMissingNote(result.data.vatMissing) : null;
 
   return (
     <WorkPage
@@ -76,6 +79,12 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
             {tipo !== 'missing' && <Link href={listHref(CATALOG_BASE, params, { filters: { tipo: 'missing' } })}>Mostra le voci da indicare</Link>}
           </Notice>
         )}
+        {vatNote && (
+          <Notice tone="info">
+            {vatNote}{' '}
+            {iva !== 'missing' && <Link href={listHref(CATALOG_BASE, params, { filters: { iva: 'missing' } })}>Mostra le voci senza aliquota</Link>}
+          </Notice>
+        )}
         <div className="ui-toolbar">
           <SearchBar action={CATALOG_BASE} label="Cerca nel listino" placeholder="Codice o descrizione" value={params.q} keep={keepFields(params, params.filters)} />
           <FilterLinks
@@ -94,6 +103,17 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
                 label: option.label,
                 href: listHref(CATALOG_BASE, params, { filters: { tipo: option.value } }),
                 active: tipo === option.value,
+              })),
+            ]}
+          />
+          <FilterLinks
+            label="Filtra per IVA"
+            items={[
+              { label: 'Ogni aliquota', href: listHref(CATALOG_BASE, params, { filters: { iva: undefined } }), active: !iva },
+              ...VAT_FILTER_OPTIONS.map((option) => ({
+                label: option.label,
+                href: listHref(CATALOG_BASE, params, { filters: { iva: option.value } }),
+                active: iva === option.value,
               })),
             ]}
           />
@@ -140,6 +160,10 @@ function ListBody({ data, params }: { data: ServiceCatalogListResponse; params: 
     {
       header: 'Tipo',
       cell: (item) => <Pill tone={kindLabel(item.kind).tone}>{kindLabel(item.kind).label}</Pill>,
+    },
+    {
+      header: 'IVA',
+      cell: (item) => <Pill tone={vatLabel(item.vatRate, item.vatNature).tone}>{vatLabel(item.vatRate, item.vatNature).label}</Pill>,
     },
     { header: 'Unità', cell: (item) => unitLabel(item.unit) },
     { header: 'Importo', numeric: true, cell: (item) => formatAmount(item.unitAmount, item.currency) },

@@ -833,11 +833,15 @@ const catalogItem = (
   unitAmount: string,
   used: number,
   kind: ServiceCatalogItemResponse['kind'],
+  vatRate: ServiceCatalogItemResponse['vatRate'] = '22',
+  vatNature: ServiceCatalogItemResponse['vatNature'] = null,
 ): ServiceCatalogItemResponse => ({
   id,
   code,
   description,
   kind,
+  vatRate,
+  vatNature,
   unitAmount,
   currency: 'EUR',
   unit,
@@ -855,7 +859,7 @@ export const DEMO_CATALOG: ServiceCatalogItemResponse[] = [
   catalogItem(DEMO_CATALOG_TRAINING_ID, 'FORM-ORA', 'Formazione del personale (demo)', 'ora', '65.00', 0, 'work'),
 ];
 
-/** Voce nata prima della migrazione 0032: il tipo è ancora da indicare (demo). */
+/** Voce nata prima delle migrazioni 0032 e 0035: tipo e aliquota IVA ancora da indicare (demo). */
 export const DEMO_CATALOG_KIND_MISSING: ServiceCatalogItemResponse = catalogItem(
   '00000000-0000-4000-8000-00000000e0c4',
   'APP-LIC',
@@ -864,6 +868,20 @@ export const DEMO_CATALOG_KIND_MISSING: ServiceCatalogItemResponse = catalogItem
   '2400.00',
   1,
   null,
+  null,
+);
+
+/** Voce esente da IVA: aliquota 0 con la natura N4 (demo). */
+export const DEMO_CATALOG_EXEMPT: ServiceCatalogItemResponse = catalogItem(
+  '00000000-0000-4000-8000-00000000e0c5',
+  'CORSO-FIN',
+  'Corso di formazione finanziato (demo)',
+  'giorno',
+  '400.00',
+  0,
+  'work',
+  '0',
+  'N4',
 );
 
 /** Versione dell'offerta con oggetto, testo e righe dal listino (importi dal listino, calcolati dall'API). */
@@ -873,15 +891,18 @@ export const DEMO_PROPOSAL: ProposalResponse = {
   version: 1,
   status: 'draft',
   amount: '10440.00',
+  vatAmount: '2296.80',
+  grossAmount: '12736.80',
+  vatSummary: [{ vatRate: '22', vatNature: null, taxableAmount: '10440.00', vatAmount: '2296.80' }],
   currency: 'EUR',
   validUntil: '2026-12-19',
   documentRef: null,
   subject: 'Gestionale per le consegne di tre magazzini (demo)',
   body: 'Buongiorno,\n\nle proponiamo un gestionale web per le consegne, con hosting e manutenzione per un anno.\n<script>alert(1)</script> resta testo, come https://esempio.invalid.\n\nIl team commerciale',
   items: [
-    { id: '00000000-0000-4000-8000-00000000e01d', position: 1, catalogItemId: DEMO_CATALOG_WEB_ID, code: 'WEB-GEST', description: 'Gestionale web su misura (demo)', quantity: '1.00', unit: 'forfait', unitAmount: '8500.00', lineAmount: '8500.00', kind: 'work', kindSource: 'item' },
-    { id: '00000000-0000-4000-8000-00000000e01e', position: 2, catalogItemId: DEMO_CATALOG_HOSTING_ID, code: 'HOST-M', description: 'Hosting e manutenzione (demo)', quantity: '12.00', unit: 'mese', unitAmount: '120.00', lineAmount: '1440.00', kind: 'product', kindSource: 'item' },
-    { id: '00000000-0000-4000-8000-00000000e01f', position: 3, catalogItemId: null, code: null, description: 'Analisi iniziale (riga a mano, demo)', quantity: '1.00', unit: 'forfait', unitAmount: '500.00', lineAmount: '500.00', kind: 'work', kindSource: 'item' },
+    { id: '00000000-0000-4000-8000-00000000e01d', position: 1, catalogItemId: DEMO_CATALOG_WEB_ID, code: 'WEB-GEST', description: 'Gestionale web su misura (demo)', quantity: '1.00', unit: 'forfait', unitAmount: '8500.00', lineAmount: '8500.00', discountPercent: '0.00', lineNetAmount: '8500.00', vatRate: '22', vatNature: null, kind: 'work', kindSource: 'item' },
+    { id: '00000000-0000-4000-8000-00000000e01e', position: 2, catalogItemId: DEMO_CATALOG_HOSTING_ID, code: 'HOST-M', description: 'Hosting e manutenzione (demo)', quantity: '12.00', unit: 'mese', unitAmount: '120.00', lineAmount: '1440.00', discountPercent: '0.00', lineNetAmount: '1440.00', vatRate: '22', vatNature: null, kind: 'product', kindSource: 'item' },
+    { id: '00000000-0000-4000-8000-00000000e01f', position: 3, catalogItemId: null, code: null, description: 'Analisi iniziale (riga a mano, demo)', quantity: '1.00', unit: 'forfait', unitAmount: '500.00', lineAmount: '500.00', discountPercent: '0.00', lineNetAmount: '500.00', vatRate: '22', vatNature: null, kind: 'work', kindSource: 'item' },
   ],
   sentAt: null,
   approvalRequestId: null,
@@ -1007,11 +1028,14 @@ export const DEMO_PROPOSAL_EMAIL_PREVIEW: ProposalEmailPreviewResponse = {
     '',
     'Offerta n. 1 — Gestionale consegne (demo)',
     '',
-    '1. WEB-GEST · Gestionale web su misura (demo): 1 forfait × 8.500,00 EUR = 8.500,00 EUR',
-    '2. HOST-M · Hosting e manutenzione (demo): 12 mesi × 120,00 EUR = 1.440,00 EUR',
-    '3. Analisi iniziale (riga a mano, demo): 1 forfait × 260,00 EUR = 260,00 EUR',
+    '1. WEB-GEST · Gestionale web su misura (demo): 1 forfait × 8.500,00 EUR = 8.500,00 EUR, sconto 10% = 7.650,00 EUR, IVA 22%',
+    '2. HOST-M · Hosting e manutenzione (demo): 12 mesi × 120,00 EUR = 1.440,00 EUR, IVA 22%',
+    '3. Corso di formazione finanziato (demo): 1 giorno × 260,00 EUR = 260,00 EUR, senza IVA, natura N4',
     '',
-    'Totale: 10.200,00 EUR',
+    'Imponibile: 9.350,00 EUR',
+    'IVA 22% su 9.090,00 EUR: 1.999,80 EUR',
+    'Operazione senza IVA, natura N4, su 260,00 EUR',
+    'Totale: 11.349,80 EUR',
     'Importi in EUR.',
     'Offerta valida fino al 19/12/2026.',
     '',
@@ -1031,6 +1055,22 @@ export const DEMO_PROPOSAL_EMAIL_BLOCKED: ProposalEmailPreviewResponse = {
   contentHash: null,
   blockers: [{ code: 'VALIDITY_EXPIRED', field: 'validUntil', message: 'La validità dell’offerta è già passata: crea una nuova versione con una data futura (demo).' }],
   attachment: null,
+};
+
+/** Versione nata prima dell'IVA nelle offerte: una voce senza aliquota, nessuna email né PDF (demo). */
+export const DEMO_PROPOSAL_EMAIL_VAT_MISSING: ProposalEmailPreviewResponse = {
+  ...DEMO_PROPOSAL_EMAIL_PREVIEW,
+  subject: null,
+  body: null,
+  contentHash: null,
+  attachment: null,
+  blockers: [
+    {
+      code: 'VAT_MISSING',
+      field: 'items.0.vatRate',
+      message: "La voce 1 non ha l'aliquota IVA (versione nata prima dell'IVA nelle offerte): crea una nuova versione con l'aliquota di ogni voce.",
+    },
+  ],
 };
 
 /** Versione con un carattere che il PDF non sa scrivere: l'email si comporrebbe, il PDF no (demo). */
@@ -1295,11 +1335,40 @@ export const DEMO_PROPOSAL_PRODUCTS: ProposalResponse = {
   id: '00000000-0000-4000-8000-00000000e0d2',
   version: 2,
   amount: '3840.00',
+  // Versione nata prima della migrazione 0035: righe senza aliquota, niente IVA né totale.
+  vatAmount: null,
+  grossAmount: null,
+  vatSummary: [],
   subject: 'Abbonamento annuale all’app degli autisti (demo)',
   body: 'Buongiorno,\n\nle proponiamo l’abbonamento annuale all’app, con hosting e manutenzione.\n\nIl team commerciale',
   items: [
-    { id: '00000000-0000-4000-8000-00000000e0e1', position: 1, catalogItemId: DEMO_CATALOG_KIND_MISSING.id, code: 'APP-LIC', description: DEMO_CATALOG_KIND_MISSING.description, quantity: '1.00', unit: 'anno', unitAmount: '2400.00', lineAmount: '2400.00', kind: null, kindSource: null },
-    { id: '00000000-0000-4000-8000-00000000e0e2', position: 2, catalogItemId: DEMO_CATALOG_HOSTING_ID, code: 'HOST-M', description: 'Hosting e manutenzione (demo)', quantity: '12.00', unit: 'mese', unitAmount: '120.00', lineAmount: '1440.00', kind: 'product', kindSource: 'catalog' },
+    { id: '00000000-0000-4000-8000-00000000e0e1', position: 1, catalogItemId: DEMO_CATALOG_KIND_MISSING.id, code: 'APP-LIC', description: DEMO_CATALOG_KIND_MISSING.description, quantity: '1.00', unit: 'anno', unitAmount: '2400.00', lineAmount: '2400.00', discountPercent: '0.00', lineNetAmount: '2400.00', vatRate: null, vatNature: null, kind: null, kindSource: null },
+    { id: '00000000-0000-4000-8000-00000000e0e2', position: 2, catalogItemId: DEMO_CATALOG_HOSTING_ID, code: 'HOST-M', description: 'Hosting e manutenzione (demo)', quantity: '12.00', unit: 'mese', unitAmount: '120.00', lineAmount: '1440.00', discountPercent: '0.00', lineNetAmount: '1440.00', vatRate: null, vatNature: null, kind: 'product', kindSource: 'catalog' },
+  ],
+};
+
+/**
+ * Versione con lo sconto e due aliquote più un'operazione senza IVA (demo, migrazione 0035): 8.500 € − 10% = 7.650 € al
+ * 22%; abbonamento a 150 € al 4%; corso esente (N4) 800 € − 12,5% = 700 €. Imponibile 8.500 €, IVA 1.689 €.
+ */
+export const DEMO_PROPOSAL_DISCOUNT: ProposalResponse = {
+  ...DEMO_PROPOSAL,
+  id: '00000000-0000-4000-8000-00000000e0d3',
+  version: 3,
+  amount: '8500.00',
+  vatAmount: '1689.00',
+  grossAmount: '10189.00',
+  vatSummary: [
+    { vatRate: '22', vatNature: null, taxableAmount: '7650.00', vatAmount: '1683.00' },
+    { vatRate: '4', vatNature: null, taxableAmount: '150.00', vatAmount: '6.00' },
+    { vatRate: '0', vatNature: 'N4', taxableAmount: '700.00', vatAmount: '0.00' },
+  ],
+  subject: 'Gestionale con sconto e corso esente (demo)',
+  body: 'Buongiorno,\n\nle proponiamo il gestionale con uno sconto del 10% e il corso di formazione finanziato.\n\n{{voci}}\n\nIl team commerciale',
+  items: [
+    { id: '00000000-0000-4000-8000-00000000e0f1', position: 1, catalogItemId: DEMO_CATALOG_WEB_ID, code: 'WEB-GEST', description: 'Gestionale web su misura (demo)', quantity: '1.00', unit: 'forfait', unitAmount: '8500.00', lineAmount: '8500.00', discountPercent: '10.00', lineNetAmount: '7650.00', vatRate: '22', vatNature: null, kind: 'work', kindSource: 'item' },
+    { id: '00000000-0000-4000-8000-00000000e0f2', position: 2, catalogItemId: null, code: null, description: 'Abbonamento alla rivista di settore (riga a mano, demo)', quantity: '1.00', unit: 'anno', unitAmount: '150.00', lineAmount: '150.00', discountPercent: '0.00', lineNetAmount: '150.00', vatRate: '4', vatNature: null, kind: 'product', kindSource: 'item' },
+    { id: '00000000-0000-4000-8000-00000000e0f3', position: 3, catalogItemId: DEMO_CATALOG_EXEMPT.id, code: 'CORSO-FIN', description: 'Corso di formazione finanziato (demo)', quantity: '2.00', unit: 'giorno', unitAmount: '400.00', lineAmount: '800.00', discountPercent: '12.50', lineNetAmount: '700.00', vatRate: '0', vatNature: 'N4', kind: 'work', kindSource: 'item' },
   ],
 };
 
@@ -1314,7 +1383,7 @@ export const DEMO_REVIEW_CALL_ID = '00000000-0000-4000-8000-00000000e042';
  * margine 2.800–5.000 € sulle righe di lavoro (9.000 €), sotto la soglia del 40%. Del cliente solo conteggi e somme.
  */
 export const DEMO_REVIEW_FACTS: OfferReviewFacts = {
-  schemaVersion: 1,
+  schemaVersion: 2,
   generatedAt: '2026-11-20T09:00:00.000Z',
   today: '2026-11-20',
   opportunity: { title: 'Gestionale consegne (demo)', stage: 'proposal', currency: 'EUR', expectedCloseDate: '2026-12-31', estimatedValue: '10000.00' },
@@ -1322,11 +1391,13 @@ export const DEMO_REVIEW_FACTS: OfferReviewFacts = {
     version: 1,
     status: 'draft',
     total: '10440.00',
+    vatAmount: '2296.80',
+    grossAmount: '12736.80',
     currency: 'EUR',
     validUntil: '2026-12-19',
     items: [
-      { code: 'WEB-GEST', description: 'Gestionale web su misura (demo)', kind: 'work', quantity: '1.00', unit: 'forfait', unitAmount: '9000.00', lineAmount: '9000.00' },
-      { code: 'HOST-M', description: 'Hosting e manutenzione (demo)', kind: 'product', quantity: '12.00', unit: 'mese', unitAmount: '120.00', lineAmount: '1440.00' },
+      { code: 'WEB-GEST', description: 'Gestionale web su misura (demo)', kind: 'work', quantity: '1.00', unit: 'forfait', unitAmount: '9000.00', lineAmount: '9000.00', discountPercent: '0.00', lineNetAmount: '9000.00', vatRate: '22', vatNature: null },
+      { code: 'HOST-M', description: 'Hosting e manutenzione (demo)', kind: 'product', quantity: '12.00', unit: 'mese', unitAmount: '120.00', lineAmount: '1440.00', discountPercent: '0.00', lineNetAmount: '1440.00', vatRate: '22', vatNature: null },
     ],
   },
   previousVersions: 0,

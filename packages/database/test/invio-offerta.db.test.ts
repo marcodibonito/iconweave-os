@@ -79,14 +79,16 @@ async function draft(t: Org, opportunityId = t.opportunity, fields: Record<strin
       opportunity_id: opportunityId,
       version,
       amount: '1500.00',
+      vat_amount: '330.00',
+      gross_amount: '1830.00',
       subject: 'Offerta sito',
       body: 'Gentile cliente,\necco la proposta.',
       valid_until: '2099-12-31',
       ...fields,
     } as never)} returning id`;
     const id = row?.id as string;
-    await tx`insert into proposal_items (organization_id, proposal_id, position, description, quantity, unit, unit_amount, line_amount, kind)
-      values (${t.org}, ${id}, 1, 'Sito vetrina', 1, 'forfait', 1500, 1500, 'work')`;
+    await tx`insert into proposal_items (organization_id, proposal_id, position, description, quantity, unit, unit_amount, line_amount, kind, line_net_amount, vat_rate)
+      values (${t.org}, ${id}, 1, 'Sito vetrina', 1, 'forfait', 1500, 1500, 'work', 1500, 22)`;
     return id;
   });
 }

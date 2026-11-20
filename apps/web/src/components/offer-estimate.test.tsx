@@ -86,4 +86,17 @@ describe('margine della trattativa', () => {
     expect(html).toContain('1 riga senza tipo');
     expect(html).toContain('calcolato sul totale');
   });
+
+  it('tabella del margine: contenitore a schede, importi in ui-num, dettagli su una riga loro, ogni cella con un solo elemento', () => {
+    const html = renderToStaticMarkup(<OpportunityMarginView margin={DEMO_MARGIN_KINDS} />);
+    expect(html).toContain('class="ui-table-wrap ui-card-table"');
+    expect(html).not.toContain('class="num"');
+    expect(html).toContain('<span class="ui-item-detail ui-cell-detail">1 riga senza tipo.</span>');
+    const cells = html.match(/<td\b[^>]*>[\s\S]*?<\/td>/g) ?? [];
+    expect(cells.length).toBeGreaterThan(0);
+    for (const cell of cells) {
+      expect(cell).toContain('data-label=');
+      expect(cell.replace(/^<td\b[^>]*>|<\/td>$/g, '').replace(/<span class="sr-only">[\s\S]*?<\/span>$/, '')).toMatch(/^(<(\w+)\b[\s\S]*<\/\2>|[^<]*)$/);
+    }
+  });
 });

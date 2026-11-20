@@ -1056,7 +1056,7 @@ describe('bozza d’offerta del CMO', () => {
     expect(empty.body.blockers).toContain('CATALOG_EMPTY');
     expect(empty.body.canStart).toBe(false);
     expect(
-      (await api('/service-catalog', { body: { code: 'SVIL-GEST', description: 'Sviluppo del gestionale', unitAmount: '9000', unit: 'forfait', kind: 'work' } })).status,
+      (await api('/service-catalog', { body: { code: 'SVIL-GEST', description: 'Sviluppo del gestionale', unitAmount: '9000', unit: 'forfait', kind: 'work', vatRate: '22' } })).status,
     ).toBe(201);
     const ready = await preflightOffer(opportunityA);
     expect(ready.body).toMatchObject({ canStart: true, blockers: [], pending: null });
@@ -1332,7 +1332,7 @@ describe('stima del CTO e margine della trattativa', () => {
 
   it('tipo delle voci: il costo del lavoro contro il solo totale del lavoro; solo prodotti o tipo mancante ⇒ motivo', async () => {
     const newItem = async (code: string, unitAmount: string, unit: string, kind: string) => {
-      const reply = await api<ServiceCatalogItemResponse>('/service-catalog', { body: { code, description: code, unitAmount, unit, kind } });
+      const reply = await api<ServiceCatalogItemResponse>('/service-catalog', { body: { code, description: code, unitAmount, unit, kind, vatRate: '22' } });
       expect(reply.status, JSON.stringify(reply.body)).toBe(201);
       return reply.body;
     };
@@ -1345,7 +1345,7 @@ describe('stima del CTO e margine della trattativa', () => {
     // Prodotto 2.400 € + lavoro scritto a mano 9.000 €: costo 4.000–6.200 € contro i soli 9.000 € del lavoro.
     const mixed = await version([
       { catalogItemId: product.id, quantity: '1' },
-      { description: 'Sviluppo del portale', quantity: '1', unit: 'forfait', unitAmount: '9000', kind: 'work' },
+      { description: 'Sviluppo del portale', quantity: '1', unit: 'forfait', unitAmount: '9000', kind: 'work', vatRate: '22' },
     ]);
     expect(mixed.items.map((item) => [item.kind, item.kindSource])).toEqual([
       ['product', 'item'],
@@ -1489,7 +1489,7 @@ describe('parere del CFO sull’offerta', () => {
     await h.db.transaction(async (tx) => {
       const [proposal] = await tx
         .insert(schema.proposals)
-        .values({ organizationId: h.organizationA, opportunityId, version: 1, amount: '9000.00', subject: 'Offerta', body: 'Testo' })
+        .values({ organizationId: h.organizationA, opportunityId, version: 1, amount: '9000.00', vatAmount: '0.00', grossAmount: '9000.00', subject: 'Offerta', body: 'Testo' })
         .returning({ id: schema.proposals.id });
       await tx.insert(schema.proposalItems).values({
         organizationId: h.organizationA,
@@ -1501,6 +1501,9 @@ describe('parere del CFO sull’offerta', () => {
         unit: 'forfait',
         unitAmount: '9000.00',
         lineAmount: '9000.00',
+        lineNetAmount: '9000.00',
+        vatRate: '0',
+        vatNature: 'N2.2',
         kind: 'work',
       });
     });

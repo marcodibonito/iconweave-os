@@ -321,12 +321,12 @@ describe('dati della trattativa inviati al CTO', () => {
     // Due versioni: esce solo l'ultima, con le voci senza importi e il testo senza segnaposto, contatti e importi.
     await sql`insert into proposals (organization_id, opportunity_id, version, amount) values (${A.org}, ${op}, 1, '5000')`;
     await sql.begin(async (tx) => {
-      const [row] = await tx`insert into proposals (organization_id, opportunity_id, version, amount, subject, body)
-        values (${A.org}, ${op}, 2, '7660.00', 'Offerta per Zefiro', ${'Gentile cliente,\nscriva a laura@zefiro.it o al 333 1112223.\nPrezzo concordato 7.660 €.\n\n{{voci}}\n\nIl team commerciale'})
+      const [row] = await tx`insert into proposals (organization_id, opportunity_id, version, amount, vat_amount, gross_amount, subject, body)
+        values (${A.org}, ${op}, 2, '7660.00', '0.00', '7660.00', 'Offerta per Zefiro', ${'Gentile cliente,\nscriva a laura@zefiro.it o al 333 1112223.\nPrezzo concordato 7.660 €.\n\n{{voci}}\n\nIl team commerciale'})
         returning id`;
-      await tx`insert into proposal_items (organization_id, proposal_id, position, code, description, quantity, unit, unit_amount, line_amount, kind)
-        values (${A.org}, ${row?.id as string}, 1, 'WEB-ECOM', 'Negozio online', '1', 'forfait', '7500.00', '7500.00', 'work'),
-               (${A.org}, ${row?.id as string}, 2, null, 'Formazione', '2', 'ora', '80.00', '160.00', 'work')`;
+      await tx`insert into proposal_items (organization_id, proposal_id, position, code, description, quantity, unit, unit_amount, line_amount, kind, line_net_amount, vat_rate, vat_nature)
+        values (${A.org}, ${row?.id as string}, 1, 'WEB-ECOM', 'Negozio online', '1', 'forfait', '7500.00', '7500.00', 'work', '7500.00', 0, 'N2.2'),
+               (${A.org}, ${row?.id as string}, 2, null, 'Formazione', '2', 'ora', '80.00', '160.00', 'work', '160.00', 0, 'N2.2')`;
     });
 
     const facts = await readOfferEstimateFacts(db, { organizationId: A.org, opportunityId: op, now });

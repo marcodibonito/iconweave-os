@@ -29,10 +29,14 @@ import { formatAmount } from '../../lib/format';
 import { activeLabel, CATALOG_NOTE, isLocked, kindLabel, kindMissingNote, lockedNote, unitLabel } from '../../lib/service-catalog-labels';
 import { listPagination, readListParams } from '../../lib/list-params';
 import { previewSubmit } from './actions';
-import { DEMO_CATALOG, DEMO_CATALOG_HOSTING_ID, DEMO_CATALOG_KIND_MISSING, DEMO_CATALOG_WEB_ID } from './reports-preview-data';
+import { vatLabel, vatMissingNote } from '../../lib/vat-labels';
+import { DEMO_CATALOG, DEMO_CATALOG_EXEMPT, DEMO_CATALOG_HOSTING_ID, DEMO_CATALOG_KIND_MISSING, DEMO_CATALOG_WEB_ID } from './reports-preview-data';
 
-/** Listino della demo con la voce ancora «da indicare» (nata prima della migrazione 0032). */
-const CATALOG_WITH_MISSING: readonly ServiceCatalogItemResponse[] = [...DEMO_CATALOG, DEMO_CATALOG_KIND_MISSING];
+/**
+ * Listino della demo con la voce esente (aliquota 0, natura N4) e quella ancora «da indicare» per tipo e IVA (nata prima
+ * delle migrazioni 0032 e 0035).
+ */
+const CATALOG_WITH_MISSING: readonly ServiceCatalogItemResponse[] = [...DEMO_CATALOG, DEMO_CATALOG_EXEMPT, DEMO_CATALOG_KIND_MISSING];
 
 interface DemoRow {
   id: string;
@@ -52,6 +56,7 @@ const catalogColumns: ReadonlyArray<Column<ServiceCatalogItemResponse>> = [
   { header: 'Codice', primary: true, cell: (item) => <span className="ui-row-link">{item.code}</span> },
   { header: 'Descrizione', cell: (item) => item.description },
   { header: 'Tipo', cell: (item) => <Pill tone={kindLabel(item.kind).tone}>{kindLabel(item.kind).label}</Pill> },
+  { header: 'IVA', cell: (item) => <Pill tone={vatLabel(item.vatRate, item.vatNature).tone}>{vatLabel(item.vatRate, item.vatNature).label}</Pill> },
   { header: 'Unità', cell: (item) => unitLabel(item.unit) },
   { header: 'Importo', numeric: true, cell: (item) => formatAmount(item.unitAmount, item.currency) },
   {
@@ -175,6 +180,7 @@ export function CrmPreview() {
       <Card title="Listino dei servizi (demo)" className="span-12">
         <p className="card-note">{CATALOG_NOTE}</p>
         <Notice tone="info">{kindMissingNote(1)}</Notice>
+        <Notice tone="info">{vatMissingNote(1)}</Notice>
         <DataTable caption="Voci del listino (demo)" rows={CATALOG_WITH_MISSING} columns={catalogColumns} rowKey={(item) => item.id} />
         {DEMO_CATALOG[0] && <Notice>{lockedNote(DEMO_CATALOG[0])}</Notice>}
       </Card>
@@ -187,6 +193,7 @@ export function CrmPreview() {
             initialRows={[
               { catalogItemId: DEMO_CATALOG_WEB_ID, quantity: '1' },
               { catalogItemId: DEMO_CATALOG_HOSTING_ID, quantity: '12' },
+              { catalogItemId: DEMO_CATALOG_EXEMPT.id, quantity: '2' },
               { catalogItemId: DEMO_CATALOG_KIND_MISSING.id, quantity: '1' },
             ]}
           />

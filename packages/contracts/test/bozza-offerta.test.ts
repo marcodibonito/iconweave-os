@@ -105,7 +105,7 @@ describe('contenuto di una versione', () => {
       body: 'Testo',
       items: [
         { catalogItemId: '00000000-0000-4000-8000-000000000001', quantity: '1' },
-        { description: 'Formazione', quantity: '2.5', unit: 'ora', unitAmount: '80', kind: 'work' },
+        { description: 'Formazione', quantity: '2.5', unit: 'ora', unitAmount: '80', kind: 'work', vatRate: '22' },
       ],
     });
     expect(parsed.items).toHaveLength(2);
@@ -123,13 +123,13 @@ describe('contenuto di una versione', () => {
   });
 
   it('quantità positiva con due decimali, oggetto su una riga, al più 100 righe', () => {
-    const bad = (quantity: string) => proposalCreateSchema.safeParse({ items: [{ description: 'x', quantity, unit: 'ora', unitAmount: '1', kind: 'work' }] }).success;
+    const bad = (quantity: string) => proposalCreateSchema.safeParse({ items: [{ description: 'x', quantity, unit: 'ora', unitAmount: '1', kind: 'work', vatRate: '22' }] }).success;
     expect(bad('0')).toBe(false);
     expect(bad('1.234')).toBe(false);
     expect(bad('-1')).toBe(false);
     expect(bad('0.01')).toBe(true);
     expect(proposalCreateSchema.safeParse({ amount: '1', subject: 'a\nb' }).success).toBe(false);
-    const many = Array.from({ length: 101 }, () => ({ description: 'x', quantity: '1', unit: 'ora', unitAmount: '1', kind: 'work' }));
+    const many = Array.from({ length: 101 }, () => ({ description: 'x', quantity: '1', unit: 'ora', unitAmount: '1', kind: 'work', vatRate: '22' }));
     expect(proposalCreateSchema.safeParse({ items: many }).success).toBe(false);
   });
 });

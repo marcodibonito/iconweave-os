@@ -14,6 +14,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { PermissionLine } from '../../../../../../../components/outbound-emails';
 import { ProposalPdfPreview } from '../../../../../../../components/email-attachment';
+import { ProposalTotals } from '../../../../../../../components/proposal-content';
 import { ProposalSendPreview, previewBlockers } from '../../../../../../../components/proposal-send';
 import { ProposalSendForm } from '../../../../../../../components/proposal-send-form';
 import { Card, Notice, PageHeader, Pill } from '../../../../../../../components/ui';
@@ -77,7 +78,10 @@ export default async function ProposalSendPage({ params }: { params: Promise<{ i
       meta={
         <>
           <Pill tone={status.tone}>{status.label}</Pill>
-          <span>{formatAmount(proposal.amount, proposal.currency)}</span>
+          <span>
+            imponibile {formatAmount(proposal.amount, proposal.currency)}
+            {proposal.grossAmount !== null && ` · totale ${formatAmount(proposal.grossAmount, proposal.currency)} IVA inclusa`}
+          </span>
           {proposal.validUntil && <span>valida fino al {formatDate(proposal.validUntil)}</span>}
         </>
       }
@@ -113,10 +117,12 @@ export default async function ProposalSendPage({ params }: { params: Promise<{ i
       <div className="grid">
         <Card title="Anteprima esatta" className="span-7">
           <p className="card-note">
-            Ciò che riceverebbe il destinatario, come testo semplice: oggetto e testo li compone il sistema dal contenuto della versione (testo, voci,
-            totale, valuta e validità), senza un modello, con il PDF dell&apos;offerta allegato. Per cambiare una virgola crea una nuova versione.
+            Ciò che riceverebbe il destinatario, come testo semplice: oggetto e testo li compone il sistema dal contenuto della versione (testo, voci
+            con sconto e IVA, imponibile, IVA per aliquota, totale, valuta e validità), senza un modello, con il PDF dell&apos;offerta allegato. Per
+            cambiare una virgola crea una nuova versione.
           </p>
           <ProposalSendPreview preview={preview.data} />
+          <ProposalTotals proposal={proposal} />
           <ProposalPdfPreview preview={preview.data} previewHref={proposalPdfPreviewHref(opportunity.id, proposal.id)} />
         </Card>
 

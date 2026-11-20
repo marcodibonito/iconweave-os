@@ -145,7 +145,7 @@ export async function readOpportunityMarginIn(
   return { response, usedEstimate: picked.status === 'ok' ? picked.used : null };
 }
 
-/** Righe delle versioni (una lettura), con il tipo come si legge e l'importo di riga. */
+/** Righe delle versioni (una lettura), con il tipo come si legge e l'imponibile di riga (dopo lo sconto, senza IVA). */
 async function marginItems(tx: Executor, organizationId: string, proposalIds: readonly string[]): Promise<Map<string, MarginItemInput[]>> {
   const grouped = new Map<string, MarginItemInput[]>();
   if (proposalIds.length === 0) return grouped;
@@ -154,7 +154,7 @@ async function marginItems(tx: Executor, organizationId: string, proposalIds: re
       proposalId: proposalItems.proposalId,
       kind: proposalItems.kind,
       catalogKind: serviceCatalogItems.kind,
-      lineAmount: proposalItems.lineAmount,
+      netAmount: proposalItems.lineNetAmount,
     })
     .from(proposalItems)
     .leftJoin(
@@ -165,7 +165,7 @@ async function marginItems(tx: Executor, organizationId: string, proposalIds: re
     .orderBy(asc(proposalItems.proposalId), asc(proposalItems.position));
   for (const row of rows) {
     const list = grouped.get(row.proposalId) ?? [];
-    list.push({ kind: effectiveProposalItemKind(row.kind, row.catalogKind).kind, lineAmount: row.lineAmount });
+    list.push({ kind: effectiveProposalItemKind(row.kind, row.catalogKind).kind, netAmount: row.netAmount });
     grouped.set(row.proposalId, list);
   }
   return grouped;

@@ -1,11 +1,13 @@
 import {
   effectiveProposalItemKind,
+  isVatNature,
   type MarginReasonCodeValue,
   modelItemKind,
   OFFER_REVIEW_INPUT_LIMITS,
   type OfferReviewFacts,
   offerReviewFactsSchema,
   type OpportunityMarginResponse,
+  vatRateOf,
 } from '@iconweave/contracts';
 import { formatCents, overdueReminderInstallments, parseCents, redactForModel, romeDate, truncateText } from '@iconweave/core';
 import { and, asc, desc, eq, sql } from 'drizzle-orm';
@@ -204,6 +206,8 @@ export async function readOfferReviewFactsIn(tx: Transaction, input: OfferReview
       version: proposals.version,
       status: proposals.status,
       amount: proposals.amount,
+      vatAmount: proposals.vatAmount,
+      grossAmount: proposals.grossAmount,
       currency: proposals.currency,
       validUntil: proposals.validUntil,
     })
@@ -222,6 +226,10 @@ export async function readOfferReviewFactsIn(tx: Transaction, input: OfferReview
       unit: proposalItems.unit,
       unitAmount: proposalItems.unitAmount,
       lineAmount: proposalItems.lineAmount,
+      discountPercent: proposalItems.discountPercent,
+      lineNetAmount: proposalItems.lineNetAmount,
+      vatRate: proposalItems.vatRate,
+      vatNature: proposalItems.vatNature,
     })
     .from(proposalItems)
     .leftJoin(
@@ -235,7 +243,7 @@ export async function readOfferReviewFactsIn(tx: Transaction, input: OfferReview
   type Offer = OfferReviewFacts['offer'];
   const output = used.output;
   const facts: OfferReviewFacts = {
-    schemaVersion: 1,
+    schemaVersion: 2,
     generatedAt: now.toISOString(),
     today,
     opportunity: {
@@ -249,6 +257,8 @@ export async function readOfferReviewFactsIn(tx: Transaction, input: OfferReview
       version: latest.version,
       status: latest.status as Offer['status'],
       total: latest.amount,
+      vatAmount: latest.vatAmount,
+      grossAmount: latest.grossAmount,
       currency: latest.currency,
       validUntil: latest.validUntil,
       items: items.map((item) => ({
@@ -259,6 +269,10 @@ export async function readOfferReviewFactsIn(tx: Transaction, input: OfferReview
         unit: item.unit as Offer['items'][number]['unit'],
         unitAmount: item.unitAmount,
         lineAmount: item.lineAmount,
+        discountPercent: item.discountPercent,
+        lineNetAmount: item.lineNetAmount,
+        vatRate: vatRateOf(item.vatRate),
+        vatNature: isVatNature(item.vatNature) ? item.vatNature : null,
       })),
     },
     previousVersions: Math.max(0, margin.versions.length - 1),

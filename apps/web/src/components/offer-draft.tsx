@@ -72,7 +72,7 @@ export function OfferDraftText({
         <thead>
           <tr>
             <th scope="col">Codice</th>
-            <th scope="col" className="num">
+            <th scope="col" className="ui-num">
               Quantità
             </th>
             <th scope="col">Nota</th>
@@ -82,7 +82,7 @@ export function OfferDraftText({
           {output.items.map((item, index) => (
             <tr key={index}>
               <td className="report-plain">{item.code}</td>
-              <td className="num">{offerDraftQuantityText(item.quantity).replace('.', ',')}</td>
+              <td className="ui-num">{offerDraftQuantityText(item.quantity).replace('.', ',')}</td>
               <td className="report-plain">{item.note ?? '—'}</td>
             </tr>
           ))}

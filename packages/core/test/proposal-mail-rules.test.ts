@@ -12,6 +12,7 @@ import {
   proposalOfferBlock,
   proposalValidityExpired,
   unitWordIt,
+  payloadHash,
 } from '../src/index.js';
 
 // Email dell'offerta (puntata 37): testo composto dal codice dalla versione, deterministico, importi esatti in italiano.
@@ -23,10 +24,12 @@ const base = (over: Partial<ProposalMailInput> = {}): ProposalMailInput => ({
   body: 'Gentile cliente,\nle inviamo la nostra offerta.\n\nIl team commerciale',
   currency: 'EUR',
   amount: '2150.50',
+  vatAmount: '473.11',
+  grossAmount: '2623.61',
   validUntil: '2026-12-31',
   items: [
-    { position: 2, code: null, description: 'Supporto', quantity: '1.50', unit: 'ora', unitAmount: '100.33', lineAmount: '150.50' },
-    { position: 1, code: 'SITO-BASE', description: 'Sito vetrina', quantity: '1', unit: 'forfait', unitAmount: '2000', lineAmount: '2000.00' },
+    { position: 2, code: null, description: 'Supporto', quantity: '1.50', unit: 'ora', unitAmount: '100.33', lineAmount: '150.50', discountPercent: '0.00', lineNetAmount: '150.50', vatRate: '22.00', vatNature: null },
+    { position: 1, code: 'SITO-BASE', description: 'Sito vetrina', quantity: '1', unit: 'forfait', unitAmount: '2000', lineAmount: '2000.00', discountPercent: '0', lineNetAmount: '2000.00', vatRate: '22', vatNature: null },
   ],
   ...over,
 });
@@ -49,8 +52,8 @@ describe('formato in italiano', () => {
   });
 
   it('riga dell’elenco con codice, descrizione, quantità, importo unitario e di riga', () => {
-    expect(proposalItemLine(base().items[1]!, 0, 'EUR')).toBe('1. SITO-BASE · Sito vetrina: 1 forfait × 2.000,00 EUR = 2.000,00 EUR');
-    expect(proposalItemLine(base().items[0]!, 1, 'EUR')).toBe('2. Supporto: 1,5 ore × 100,33 EUR = 150,50 EUR');
+    expect(proposalItemLine(base().items[1]!, 0, 'EUR')).toBe('1. SITO-BASE · Sito vetrina: 1 forfait × 2.000,00 EUR = 2.000,00 EUR, IVA 22%');
+    expect(proposalItemLine(base().items[0]!, 1, 'EUR')).toBe('2. Supporto: 1,5 ore × 100,33 EUR = 150,50 EUR, IVA 22%');
   });
 });
 
@@ -67,10 +70,12 @@ describe('composeProposalEmail', () => {
         '',
         'Offerta n. 2 — Sito vetrina',
         '',
-        '1. SITO-BASE · Sito vetrina: 1 forfait × 2.000,00 EUR = 2.000,00 EUR',
-        '2. Supporto: 1,5 ore × 100,33 EUR = 150,50 EUR',
+        '1. SITO-BASE · Sito vetrina: 1 forfait × 2.000,00 EUR = 2.000,00 EUR, IVA 22%',
+        '2. Supporto: 1,5 ore × 100,33 EUR = 150,50 EUR, IVA 22%',
         '',
-        'Totale: 2.150,50 EUR',
+        'Imponibile: 2.150,50 EUR',
+        'IVA 22% su 2.150,50 EUR: 473,11 EUR',
+        'Totale: 2.623,61 EUR',
         'Importi in EUR.',
         'Offerta valida fino al 31/12/2026.',
         '',
@@ -264,5 +269,88 @@ describe('composeProposalEmail con il segnaposto', () => {
   it('il solo segnaposto non è un testo', () => {
     const result = composeProposalEmail(base({ body: '\n {{voci}} \n' }));
     expect(!result.ok && result.blockers.map((b) => b.code)).toEqual(['BODY_MISSING']);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// Sconto e IVA (migrazione 0035, puntata 41)
+// ---------------------------------------------------------------------------------------------------------------
+
+const mixed = (over: Partial<ProposalMailInput> = {}): ProposalMailInput =>
+  base({
+    // 1000 al 22%, sconto 10% su 800 ⇒ 720 al 10%, 500 senza IVA (N2.2): imponibile 2220, IVA 220 + 72 = 292.
+    amount: '2220.00',
+    vatAmount: '292.00',
+    grossAmount: '2512.00',
+    items: [
+      { position: 1, code: 'SITO', description: 'Sito', quantity: '1', unit: 'forfait', unitAmount: '1000', lineAmount: '1000.00', discountPercent: '0', lineNetAmount: '1000.00', vatRate: '22', vatNature: null },
+      { position: 2, code: null, description: 'Libri', quantity: '2', unit: 'pezzo', unitAmount: '400', lineAmount: '800.00', discountPercent: '10.00', lineNetAmount: '720.00', vatRate: '10', vatNature: null },
+      { position: 3, code: null, description: 'Servizio estero', quantity: '1', unit: 'forfait', unitAmount: '500', lineAmount: '500.00', discountPercent: '0', lineNetAmount: '500.00', vatRate: '0', vatNature: 'N2.2' },
+    ],
+    ...over,
+  });
+
+describe('email con sconto e IVA', () => {
+  it('lo sconto si scrive solo se diverso da zero, poi imponibile, IVA per aliquota e totale', () => {
+    const result = composeProposalEmail(mixed(), '2026-11-19');
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.body).toContain('1. SITO · Sito: 1 forfait × 1.000,00 EUR = 1.000,00 EUR, IVA 22%');
+    expect(result.body).toContain('2. Libri: 2 pezzi × 400,00 EUR = 800,00 EUR, sconto 10% = 720,00 EUR, IVA 10%');
+    expect(result.body).toContain('3. Servizio estero: 1 forfait × 500,00 EUR = 500,00 EUR, senza IVA, natura N2.2');
+    expect(result.body).toContain(
+      ['Imponibile: 2.220,00 EUR', 'IVA 22% su 1.000,00 EUR: 220,00 EUR', 'IVA 10% su 720,00 EUR: 72,00 EUR', 'Operazione senza IVA, natura N2.2, su 500,00 EUR', 'Totale: 2.512,00 EUR'].join('\n'),
+    );
+    expect(composeProposalEmail(mixed(), '2026-11-19')).toEqual(result);
+  });
+
+  it('riga senza aliquota ⇒ VAT_MISSING sul campo della riga', () => {
+    const items = base().items.map((item) => (item.position === 2 ? { ...item, vatRate: null } : item));
+    const result = composeProposalEmail(base({ items, vatAmount: null, grossAmount: null }));
+    expect(!result.ok && result.blockers.map((b) => [b.code, b.field])).toEqual([['VAT_MISSING', 'items.1.vatRate']]);
+  });
+
+  it('IVA salvata diversa dal riepilogo ⇒ AMOUNT_MISMATCH su vatAmount', () => {
+    const result = composeProposalEmail(mixed({ vatAmount: '292.01', grossAmount: '2512.01' }));
+    expect(!result.ok && result.blockers.map((b) => [b.code, b.field])).toEqual([['AMOUNT_MISMATCH', 'vatAmount']]);
+  });
+
+  it('l’impronta comprende sconto, aliquota, natura e IVA', () => {
+    const h = proposalContentHash(mixed());
+    const swap = (patch: Partial<ProposalMailInput['items'][number]>, position = 3) =>
+      mixed({ items: mixed().items.map((item) => (item.position === position ? { ...item, ...patch } : item)) });
+    expect(proposalContentHash(swap({ vatNature: 'N2.1' }))).not.toBe(h);
+    expect(proposalContentHash(swap({ discountPercent: '10.00', lineNetAmount: '720.00' }, 2))).toBe(h);
+    expect(proposalContentHash(swap({ discountPercent: '15', lineNetAmount: '680.00' }, 2))).not.toBe(h);
+    expect(proposalContentHash(mixed({ vatAmount: '292.01' }))).not.toBe(h);
+  });
+
+  it('una versione senza sconti né IVA (prima della 0035) ha l’impronta di prima', () => {
+    const legacy = base({
+      vatAmount: null,
+      grossAmount: null,
+      items: base().items.map((item) => ({ ...item, vatRate: null, discountPercent: '0.00' })),
+    });
+    // Valore calcolato con la forma della puntata 37 (senza i campi nuovi): le email già preparate restano valide.
+    const { vatAmount: _v, grossAmount: _g, ...rest } = legacy;
+    const oldForm = {
+      subject: rest.subject,
+      body: rest.body,
+      currency: rest.currency,
+      amount: '2150.50',
+      validUntil: rest.validUntil,
+      items: [...rest.items]
+        .sort((a, b) => a.position - b.position)
+        .map((item) => ({
+          position: item.position,
+          code: item.code,
+          description: item.description,
+          quantity: item.position === 1 ? '1.00' : '1.50',
+          unit: item.unit,
+          unitAmount: item.position === 1 ? '2000.00' : '100.33',
+          lineAmount: item.lineAmount,
+        })),
+    };
+    expect(proposalContentHash(legacy)).toBe(payloadHash(oldForm));
   });
 });

@@ -139,11 +139,11 @@ describe('stima del CTO', () => {
     await db.transaction(async (tx) => {
       const [proposal] = await tx
         .insert(schema.proposals)
-        .values({ organizationId: A.org, opportunityId, version: 1, amount: '9150.00', subject: 'Offerta', body: 'Testo\n\n{{voci}}\n\nSaluti' })
+        .values({ organizationId: A.org, opportunityId, version: 1, amount: '9150.00', vatAmount: '0.00', grossAmount: '9150.00', subject: 'Offerta', body: 'Testo\n\n{{voci}}\n\nSaluti' })
         .returning({ id: schema.proposals.id });
       await tx.insert(schema.proposalItems).values([
-        { organizationId: A.org, proposalId: proposal?.id as string, position: 1, code: 'SVIL-GEST', description: 'Sviluppo', quantity: '1', unit: 'forfait', unitAmount: '9000.00', lineAmount: '9000.00', kind: 'work' },
-        { organizationId: A.org, proposalId: proposal?.id as string, position: 2, description: 'Formazione', quantity: '1', unit: 'ora', unitAmount: '150.00', lineAmount: '150.00', kind: 'work' },
+        { organizationId: A.org, proposalId: proposal?.id as string, position: 1, code: 'SVIL-GEST', description: 'Sviluppo', quantity: '1', unit: 'forfait', unitAmount: '9000.00', lineAmount: '9000.00', lineNetAmount: '9000.00', vatRate: '0', vatNature: 'N2.2', kind: 'work' },
+        { organizationId: A.org, proposalId: proposal?.id as string, position: 2, description: 'Formazione', quantity: '1', unit: 'ora', unitAmount: '150.00', lineAmount: '150.00', lineNetAmount: '150.00', vatRate: '0', vatNature: 'N2.2', kind: 'work' },
       ]);
     });
     const report = await request(opportunityId);
@@ -208,10 +208,10 @@ describe('stima del CTO', () => {
     await db.transaction(async (tx) => {
       const [proposal] = await tx
         .insert(schema.proposals)
-        .values({ organizationId: A.org, opportunityId: productsOnly, version: 1, amount: '2400.00' })
+        .values({ organizationId: A.org, opportunityId: productsOnly, version: 1, amount: '2400.00', vatAmount: '0.00', grossAmount: '2400.00' })
         .returning({ id: schema.proposals.id });
       await tx.insert(schema.proposalItems).values([
-        { organizationId: A.org, proposalId: proposal?.id as string, position: 1, code: 'BANQ-PRO', description: 'Banqueting Pro', quantity: '1', unit: 'anno', unitAmount: '2400.00', lineAmount: '2400.00', kind: 'product' },
+        { organizationId: A.org, proposalId: proposal?.id as string, position: 1, code: 'BANQ-PRO', description: 'Banqueting Pro', quantity: '1', unit: 'anno', unitAmount: '2400.00', lineAmount: '2400.00', lineNetAmount: '2400.00', vatRate: '0', vatNature: 'N2.2', kind: 'product' },
       ]);
     });
     const noPhases: OfferEstimateReportOutput = { ...OUTPUT, solution: 'Il prodotto esiste già: nessuno sviluppo.', phases: [], assumptions: [] };
@@ -227,10 +227,10 @@ describe('stima del CTO', () => {
     await db.transaction(async (tx) => {
       const [proposal] = await tx
         .insert(schema.proposals)
-        .values({ organizationId: A.org, opportunityId: withWork, version: 1, amount: '450.00' })
+        .values({ organizationId: A.org, opportunityId: withWork, version: 1, amount: '450.00', vatAmount: '0.00', grossAmount: '450.00' })
         .returning({ id: schema.proposals.id });
       await tx.insert(schema.proposalItems).values([
-        { organizationId: A.org, proposalId: proposal?.id as string, position: 1, description: 'Configurazione', quantity: '1', unit: 'giorno', unitAmount: '450.00', lineAmount: '450.00', kind: 'work' },
+        { organizationId: A.org, proposalId: proposal?.id as string, position: 1, description: 'Configurazione', quantity: '1', unit: 'giorno', unitAmount: '450.00', lineAmount: '450.00', lineNetAmount: '450.00', vatRate: '0', vatNature: 'N2.2', kind: 'work' },
       ]);
     });
     const second = await request(withWork);

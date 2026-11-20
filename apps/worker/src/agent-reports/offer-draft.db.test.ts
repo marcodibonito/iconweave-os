@@ -56,6 +56,7 @@ async function catalogItem(code: string, fields: Partial<typeof schema.serviceCa
     currency: 'EUR',
     unit: 'forfait',
     kind: 'work',
+    vatRate: '22',
     createdBy: A.user,
     updatedBy: A.user,
     ...fields,

@@ -7,6 +7,7 @@ import { apiGet } from '../../../../lib/api-data';
 import { outcomeMessage } from '../../../../lib/crm-labels';
 import { formatAmount, formatDay } from '../../../../lib/format';
 import type { SearchParams } from '../../../../lib/list-params';
+import { vatLabel, vatLongText } from '../../../../lib/vat-labels';
 import { activeConfirm, activeLabel, CATALOG_BASE, isLocked, KIND_TEXT, kindLabel, lockedNote, serviceItemHref, unitLabel } from '../../../../lib/service-catalog-labels';
 import { requireOwner } from '../../../../lib/session';
 import { ServiceUnavailable } from '../../../service-unavailable';
@@ -65,6 +66,15 @@ export default async function ServiceItemPage({ params, searchParams }: { params
                 ) : (
                   <Pill tone={kindLabel(null).tone}>{kindLabel(null).label}</Pill>
                 ),
+              },
+              {
+                label: 'IVA',
+                value:
+                  item.vatRate === null ? (
+                    <Pill tone={vatLabel(null, null).tone}>{vatLabel(null, null).label}</Pill>
+                  ) : (
+                    vatLongText(item.vatRate, item.vatNature)
+                  ),
               },
               { label: 'Usata in', value: locked ? `${item.usedInProposalItems} ${item.usedInProposalItems === 1 ? 'riga d’offerta' : 'righe d’offerta'}` : 'nessuna offerta' },
               { label: 'Note', value: item.notes },

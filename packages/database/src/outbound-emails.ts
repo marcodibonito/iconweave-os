@@ -110,6 +110,8 @@ export async function readProposalForEmail(
     subject: string | null;
     body: string | null;
     amount: string;
+    vat_amount: string | null;
+    gross_amount: string | null;
     currency: string;
     valid_until: string | null;
     approval_request_id: string | null;
@@ -122,7 +124,8 @@ export async function readProposalForEmail(
     organization_name: string;
     created_at: string | Date;
   }>(sql`
-    select p.id, p.opportunity_id, p.version, p.status, p.subject, p.body, p.amount::text as amount, p.currency,
+    select p.id, p.opportunity_id, p.version, p.status, p.subject, p.body, p.amount::text as amount,
+      p.vat_amount::text as vat_amount, p.gross_amount::text as gross_amount, p.currency,
       p.valid_until::text as valid_until, p.approval_request_id, p.payload_hash, o.title, o.stage, o.client_id, o.lead_id,
       c.name as client_name, org.name as organization_name, p.created_at
     from proposals p
@@ -139,9 +142,14 @@ export async function readProposalForEmail(
     unit: ProposalMailUnit;
     unit_amount: string;
     line_amount: string;
+    discount_percent: string;
+    line_net_amount: string;
+    vat_rate: string | null;
+    vat_nature: string | null;
   }>(sql`
     select position, code, description, quantity::text as quantity, unit, unit_amount::text as unit_amount,
-      line_amount::text as line_amount
+      line_amount::text as line_amount, discount_percent::text as discount_percent,
+      line_net_amount::text as line_net_amount, vat_rate::text as vat_rate, vat_nature
     from proposal_items where organization_id = ${organizationId} and proposal_id = ${proposalId} order by position`);
   return {
     id: row.id,
@@ -162,6 +170,8 @@ export async function readProposalForEmail(
       body: row.body,
       currency: row.currency.trim(),
       amount: row.amount,
+      vatAmount: row.vat_amount,
+      grossAmount: row.gross_amount,
       validUntil: row.valid_until,
       items: items.map((item) => ({
         position: item.position,
@@ -171,6 +181,10 @@ export async function readProposalForEmail(
         unit: item.unit,
         unitAmount: item.unit_amount,
         lineAmount: item.line_amount,
+        discountPercent: item.discount_percent,
+        lineNetAmount: item.line_net_amount,
+        vatRate: item.vat_rate,
+        vatNature: item.vat_nature,
       })),
     },
   };

@@ -190,13 +190,14 @@ async function version(owner: Owner, opportunityId: string, number: number, fiel
   const product = fields.product ?? '160.00';
   const total = (Number(work) + Number(product)).toFixed(2);
   return sql.begin(async (tx) => {
-    const [row] = await tx`insert into proposals (organization_id, opportunity_id, version, amount, valid_until, subject, body)
-      values (${owner.org}, ${opportunityId}, ${number}, ${total}, '2026-12-15', 'Offerta per Zefiro', 'Scriva a laura@zefiro.it')
+    // IVA zero (natura N2.2): il totale con l'IVA è l'imponibile.
+    const [row] = await tx`insert into proposals (organization_id, opportunity_id, version, amount, vat_amount, gross_amount, valid_until, subject, body)
+      values (${owner.org}, ${opportunityId}, ${number}, ${total}, '0.00', ${total}, '2026-12-15', 'Offerta per Zefiro', 'Scriva a laura@zefiro.it')
       returning id`;
     const id = row?.id as string;
-    await tx`insert into proposal_items (organization_id, proposal_id, position, code, description, quantity, unit, unit_amount, line_amount, kind)
-      values (${owner.org}, ${id}, 1, 'WEB-ECOM', 'Negozio online, info 333 1112223', '1', 'forfait', ${work}, ${work}, 'work'),
-             (${owner.org}, ${id}, 2, 'HOST', 'Hosting annuale', '1', 'anno', ${product}, ${product}, 'product')`;
+    await tx`insert into proposal_items (organization_id, proposal_id, position, code, description, quantity, unit, unit_amount, line_amount, kind, line_net_amount, vat_rate, vat_nature)
+      values (${owner.org}, ${id}, 1, 'WEB-ECOM', 'Negozio online, info 333 1112223', '1', 'forfait', ${work}, ${work}, 'work', ${work}, 0, 'N2.2'),
+             (${owner.org}, ${id}, 2, 'HOST', 'Hosting annuale', '1', 'anno', ${product}, ${product}, 'product', ${product}, 0, 'N2.2')`;
     return id;
   });
 }
@@ -386,6 +387,8 @@ describe('dati del parere inviati al CFO', () => {
       version: 2,
       status: 'draft',
       total: '7660.00',
+      vatAmount: '0.00',
+      grossAmount: '7660.00',
       currency: 'EUR',
       validUntil: '2026-12-15',
       items: [
@@ -397,8 +400,24 @@ describe('dati del parere inviati al CFO', () => {
           unit: 'forfait',
           unitAmount: '7500.00',
           lineAmount: '7500.00',
+          discountPercent: '0.00',
+          lineNetAmount: '7500.00',
+          vatRate: '0',
+          vatNature: 'N2.2',
         },
-        { code: 'HOST', description: 'Hosting annuale', kind: 'product', quantity: '1.00', unit: 'anno', unitAmount: '160.00', lineAmount: '160.00' },
+        {
+          code: 'HOST',
+          description: 'Hosting annuale',
+          kind: 'product',
+          quantity: '1.00',
+          unit: 'anno',
+          unitAmount: '160.00',
+          lineAmount: '160.00',
+          discountPercent: '0.00',
+          lineNetAmount: '160.00',
+          vatRate: '0',
+          vatNature: 'N2.2',
+        },
       ],
     });
     expect(facts.previousVersions).toBe(1);
@@ -439,8 +458,8 @@ describe('dati del parere inviati al CFO', () => {
     await sql.begin(async (tx) => {
       const [row] = await tx`insert into proposals (organization_id, opportunity_id, version, amount) values (${A.org}, ${unknownKind}, 1, '100.00') returning id`;
       await tx`set local session_replication_role = replica`;
-      await tx`insert into proposal_items (organization_id, proposal_id, position, code, description, quantity, unit, unit_amount, line_amount, kind)
-        values (${A.org}, ${row?.id as string}, 1, null, 'Riga vecchia', '1', 'forfait', '100.00', '100.00', null)`;
+      await tx`insert into proposal_items (organization_id, proposal_id, position, code, description, quantity, unit, unit_amount, line_amount, kind, line_net_amount)
+        values (${A.org}, ${row?.id as string}, 1, null, 'Riga vecchia', '1', 'forfait', '100.00', '100.00', null, '100.00')`;
     });
     const unknown = await readOfferReviewFacts(db, { organizationId: A.org, opportunityId: unknownKind, now: new Date() }).catch((error: unknown) => error);
     expect((unknown as OfferReviewMarginNotAvailable).state).toEqual({ available: false, version: 1, reasons: ['ITEM_KIND_UNKNOWN'] });

@@ -1,11 +1,14 @@
 import { createHash } from 'node:crypto';
 import {
   canonicalBody,
+  canonicalVatRate,
   firstUnsupportedCharacter,
   formatDateIt,
   formatProposalAmountIt,
+  formatPercentIt,
   formatQuantityIt,
   oneLine,
+  parseDiscountHundredths,
   PROPOSAL_PDF_CONTENT_TYPE,
   PROPOSAL_PDF_MAX_BYTES,
   type ProposalMailInput,
@@ -13,6 +16,9 @@ import {
   codePointLabel,
   proposalPdfBodyParts,
   proposalPdfFilename,
+  proposalVatBlockers,
+  proposalVatSummaryLine,
+  proposalVatTotals,
   romeDate,
   unitWordIt,
 } from '@iconweave/core';
@@ -26,8 +32,10 @@ import { type PDFFont, PDFDocument, type PDFPage, rgb, StandardFonts } from 'pdf
 // resta senza dipendenze; l'API la usa per l'anteprima e per la preparazione, il worker non rigenera mai il file.
 //
 // Contenuto: azienda; cliente; «Offerta n. <versione> — <titolo>», data della versione (a Roma); oggetto; testo della
-// versione senza il segnaposto `{{voci}}`; tabella delle voci (descrizione, quantità, unità, importo unitario, importo
-// di riga); totale e valuta; «Offerta valida fino al gg/mm/aaaa». Importi con le stesse funzioni dell'email. A capo
+// versione senza il segnaposto `{{voci}}`; tabella delle voci (descrizione, quantità, unità, importo unitario, sconto
+// solo se almeno una riga ne ha uno, IVA della riga, imponibile di riga); imponibile, riepilogo per aliquota, totale e
+// valuta (migrazione 0035); «Offerta valida fino al gg/mm/aaaa». Una riga senza aliquota ⇒ `VAT_MISSING`, nessun PDF.
+// Importi con le stesse funzioni dell'email. A capo
 // automatico, più pagine con l'intestazione della tabella ripetuta, «Pagina N di M» in fondo a ogni pagina.
 
 export interface ProposalPdfInput {
@@ -62,15 +70,33 @@ const MUTED = rgb(0.4, 0.4, 0.4);
 const RULE = rgb(0.75, 0.75, 0.75);
 const TAB = '    ';
 
-/** Colonne della tabella: larghezza e allineamento (somma = larghezza utile). */
-const COLUMNS = [
-  { key: 'description', title: 'Descrizione', width: 205, align: 'left' },
-  { key: 'quantity', title: 'Quantità', width: 50, align: 'right' },
-  { key: 'unit', title: 'Unità', width: 60, align: 'left' },
-  { key: 'unitAmount', title: 'Importo unitario', width: 90, align: 'right' },
-  { key: 'lineAmount', title: 'Importo', width: 90, align: 'right' },
-] as const;
-type ColumnKey = (typeof COLUMNS)[number]['key'];
+/** Colonne della tabella: larghezza e allineamento (somma = larghezza utile, 495). */
+type ColumnKey = 'description' | 'quantity' | 'unit' | 'unitAmount' | 'discount' | 'vat' | 'lineAmount';
+interface Column {
+  key: ColumnKey;
+  title: string;
+  width: number;
+  align: 'left' | 'right';
+}
+/** Senza sconti: la colonna «Sconto» non c'è. */
+const COLUMNS_PLAIN: readonly Column[] = [
+  { key: 'description', title: 'Descrizione', width: 185, align: 'left' },
+  { key: 'quantity', title: 'Quantità', width: 45, align: 'right' },
+  { key: 'unit', title: 'Unità', width: 50, align: 'left' },
+  { key: 'unitAmount', title: 'Importo unitario', width: 85, align: 'right' },
+  { key: 'vat', title: 'IVA', width: 45, align: 'right' },
+  { key: 'lineAmount', title: 'Imponibile', width: 85, align: 'right' },
+];
+/** Con almeno uno sconto: la colonna «Sconto» prima dell'IVA. */
+const COLUMNS_DISCOUNT: readonly Column[] = [
+  { key: 'description', title: 'Descrizione', width: 150, align: 'left' },
+  { key: 'quantity', title: 'Quantità', width: 45, align: 'right' },
+  { key: 'unit', title: 'Unità', width: 45, align: 'left' },
+  { key: 'unitAmount', title: 'Importo unitario', width: 80, align: 'right' },
+  { key: 'discount', title: 'Sconto', width: 45, align: 'right' },
+  { key: 'vat', title: 'IVA', width: 45, align: 'right' },
+  { key: 'lineAmount', title: 'Imponibile', width: 85, align: 'right' },
+];
 const CELL_PAD = 4;
 
 const sha256Hex = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex');
@@ -149,16 +175,16 @@ class Layout {
   }
 
   /** Una riga della tabella: celle già spezzate in righe; i numeri solo sulla prima. */
-  row(cells: Record<ColumnKey, string[]>, options: { size: number; bold?: boolean }): void {
+  row(columns: readonly Column[], cells: Partial<Record<ColumnKey, string[]>>, options: { size: number; bold?: boolean }): void {
     const font = options.bold ? this.bold : this.regular;
     const lineHeight = options.size * 1.35;
-    const count = Math.max(...COLUMNS.map((c) => cells[c.key].length));
+    const count = Math.max(...columns.map((c) => cells[c.key]?.length ?? 0));
     for (let line = 0; line < count; line++) {
       this.ensure(lineHeight + 4);
       this.y -= lineHeight;
       let x = MARGIN;
-      for (const column of COLUMNS) {
-        const value = cells[column.key][line] ?? '';
+      for (const column of columns) {
+        const value = cells[column.key]?.[line] ?? '';
         if (value !== '') {
           const width = font.widthOfTextAtSize(value, options.size);
           const at = column.align === 'right' ? x + column.width - CELL_PAD - width : x + CELL_PAD;
@@ -182,6 +208,7 @@ function fieldWords(field: string): { where: string; fix: string } {
   if (field === 'opportunityTitle') return { where: 'nel titolo della trattativa', fix: 'cambialo nel titolo della trattativa' };
   if (field === 'subject') return { where: 'nell’oggetto', fix: FIX_IN_VERSION };
   if (field === 'body') return { where: 'nel testo', fix: FIX_IN_VERSION };
+  if (/^items\.\d+\.vatRate$/.test(field)) return { where: 'nell’aliquota della voce', fix: FIX_IN_VERSION };
   const item = /^items\.(\d+)\.(description|code)$/.exec(field);
   if (item) {
     return {
@@ -246,7 +273,16 @@ export async function renderProposalPdf(input: ProposalPdfInput, options: { maxB
       message: `Il carattere «${found.char}» (${codePointLabel(found.codePoint)}) ${where} non si può scrivere nel PDF con i caratteri standard: ${fix}.`,
     });
   }
+  // Sconto e IVA (migrazione 0035): ogni riga ha l'aliquota, altrimenti niente PDF (come per l'email).
+  for (const blocker of proposalVatBlockers(content)) {
+    if (blocker.code === 'VAT_MISSING') blockers.push({ code: 'VAT_MISSING', field: blocker.field, message: blocker.message });
+  }
   if (blockers.length > 0) return { ok: false, blockers };
+  const vat = proposalVatTotals(content);
+  if (vat === null) throw new RangeError('Riepilogo IVA non calcolabile');
+  const withDiscount = items.some((item) => parseDiscountHundredths(item.discountPercent) !== 0n);
+  const columns = withDiscount ? COLUMNS_DISCOUNT : COLUMNS_PLAIN;
+  const descriptionWidth = (columns[0] as Column).width - 2 * CELL_PAD;
 
   const layout = new Layout(doc, regular, bold);
   layout.text(organization, { size: 16, bold: true, gap: 2 });
@@ -265,31 +301,46 @@ export async function renderProposalPdf(input: ProposalPdfInput, options: { maxB
   }
 
   const header = () => {
-    const cells = Object.fromEntries(COLUMNS.map((c) => [c.key, [c.title]])) as Record<ColumnKey, string[]>;
-    layout.row(cells, { size: 9, bold: true });
+    const cells = Object.fromEntries(columns.map((c) => [c.key, [c.title]])) as Partial<Record<ColumnKey, string[]>>;
+    layout.row(columns, cells, { size: 9, bold: true });
   };
   layout.ensure(40);
   header();
   layout.onNewPage = header;
   items.forEach((item) => {
     const label = item.code ? `${oneLine(item.code)} · ${oneLine(item.description)}` : oneLine(item.description);
-    const descriptionWidth = (COLUMNS[0].width as number) - 2 * CELL_PAD;
+    const discount = parseDiscountHundredths(item.discountPercent) === 0n ? '' : `${formatPercentIt(item.discountPercent)}%`;
+    // «22%»; senza IVA «0% N2.2» (la natura per esteso sta nel riepilogo).
+    const rate = canonicalVatRate(item.vatRate);
+    const vatCell = rate === null ? '' : rate === '0' ? `0% ${item.vatNature ?? '?'}` : `${rate}%`;
     layout.row(
+      columns,
       {
         description: wrap(label, regular, 9, descriptionWidth),
         quantity: [formatQuantityIt(item.quantity)],
         unit: [unitWordIt(item.unit, item.quantity)],
         unitAmount: [formatProposalAmountIt(item.unitAmount, content.currency)],
-        lineAmount: [formatProposalAmountIt(item.lineAmount, content.currency)],
+        discount: [discount],
+        vat: [vatCell],
+        lineAmount: [formatProposalAmountIt(item.lineNetAmount, content.currency)],
       },
       { size: 9 },
     );
   });
   layout.onNewPage = null;
-  layout.row(
-    { description: ['Totale'], quantity: [], unit: [], unitAmount: [], lineAmount: [formatProposalAmountIt(content.amount, content.currency)] },
-    { size: 10, bold: true },
-  );
+  // Riepilogo: imponibile, una riga per aliquota (la descrizione dice aliquota e imponibile del gruppo), totale.
+  const summaryRow = (text: string, amount: string, strong = false) =>
+    layout.row(
+      columns,
+      { description: wrap(text, strong ? bold : regular, strong ? 10 : 9, descriptionWidth), lineAmount: [amount] },
+      { size: strong ? 10 : 9, bold: strong },
+    );
+  summaryRow('Imponibile', formatProposalAmountIt(content.amount, content.currency));
+  for (const entry of vat.summary) {
+    const label = proposalVatSummaryLine(entry, content.currency).replace(/: [^:]*$/u, '');
+    summaryRow(label, formatProposalAmountIt(entry.vatAmount, content.currency));
+  }
+  summaryRow('Totale', formatProposalAmountIt(vat.grossAmount, content.currency), true);
   layout.space(8);
   layout.text(`Importi in ${content.currency}.`, { size: 10 });
   if (content.validUntil) layout.text(`Offerta valida fino al ${formatDateIt(content.validUntil)}.`, { size: 10, bold: true });

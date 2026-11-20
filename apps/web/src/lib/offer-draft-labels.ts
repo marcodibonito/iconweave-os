@@ -16,6 +16,8 @@ import {
   offerDraftQuantityText,
   parseOfferDraftChecks,
   type ServiceItemKind,
+  type VatNature,
+  type VatRate,
 } from '@iconweave/contracts';
 import type { Label } from './crm-labels';
 import { countLabel } from './format';
@@ -115,6 +117,9 @@ export interface CatalogChoice {
   active: boolean;
   /** Prodotto o lavoro (migrazione 0032); null = voce vecchia ancora «da indicare». */
   kind: ServiceItemKind | null;
+  /** Aliquota IVA e natura (migrazione 0035); null = voce vecchia ancora senza aliquota: non entra nelle offerte. */
+  vatRate: VatRate | null;
+  vatNature: VatNature | null;
 }
 
 /** Riga precompilata: la voce del listino e la quantità; l'importo lo prende il sistema dalla voce. */
@@ -154,6 +159,14 @@ export function offerDraftUse(report: DraftReport | null, opportunityId: string,
     return {
       usable: false,
       reason: `${missing.length === 1 ? 'La voce' : 'Le voci'} ${missing.join(', ')} non ${missing.length === 1 ? 'è più attiva' : 'sono più attive'} nel listino in ${currency}: la bozza non si usa. Chiedi una nuova bozza o scrivi l’offerta da te.`,
+    };
+  }
+  // IVA (migrazione 0035): l'aliquota la prende il sistema dalla voce; una voce senza aliquota non entra in un'offerta.
+  const withoutVat = [...new Set(report.output.items.map((item) => item.code).filter((code) => byCode.get(code)?.vatRate === null))];
+  if (withoutVat.length > 0) {
+    return {
+      usable: false,
+      reason: `${withoutVat.length === 1 ? 'La voce' : 'Le voci'} ${withoutVat.join(', ')} non ${withoutVat.length === 1 ? 'ha' : 'hanno'} ancora l’aliquota IVA nel listino: indicala nel listino, poi usa la bozza.`,
     };
   }
   return {

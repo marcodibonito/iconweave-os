@@ -88,7 +88,7 @@ describe('tipo della voce', () => {
   });
 
   it('riga scritta a mano: tipo obbligatorio; riga dal listino: il tipo non si indica', () => {
-    const free = proposalCreateSchema.safeParse({ items: [{ description: 'Configurazione', quantity: '1', unit: 'forfait', unitAmount: '500' }] });
+    const free = proposalCreateSchema.safeParse({ items: [{ description: 'Configurazione', quantity: '1', unit: 'forfait', unitAmount: '500', vatRate: '22' }] });
     expect(free.success).toBe(false);
     expect(free.error?.issues.map((issue) => issue.path)).toEqual([['items', 0, 'kind']]);
     const fromCatalog = proposalCreateSchema.safeParse({
