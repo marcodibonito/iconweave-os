@@ -25,7 +25,7 @@ import {
 // prezzi; il codice controlla importi, numeri inventati, giornate fuori misura e azioni affermate.
 
 const FACTS: OfferEstimateFacts = {
-  schemaVersion: 1,
+  schemaVersion: 2,
   generatedAt: '2026-11-19T09:00:00.000Z',
   today: '2026-11-19',
   opportunity: { title: 'Gestionale consegne', stage: 'proposal', expectedCloseDate: '2026-12-31' },
@@ -42,7 +42,7 @@ const FACTS: OfferEstimateFacts = {
     body: 'Gentile cliente, ecco la proposta.',
     bodyTruncated: false,
     redacted: false,
-    items: [{ code: 'SVIL-GG', description: 'Sviluppo', quantity: '12.00', unit: 'giorno' }],
+    items: [{ code: 'SVIL-GG', description: 'Sviluppo', quantity: '12.00', unit: 'giorno', kind: 'work' }],
   },
   versionsTotal: 2,
 };
@@ -83,7 +83,7 @@ describe('dati della stima', () => {
 });
 
 describe('risposta della stima', () => {
-  it('valida; passo 0,5, minimo ≤ massimo, tra 0,5 e 200, da 1 a 10 fasi', () => {
+  it('valida; passo 0,5, minimo ≤ massimo, tra 0,5 e 200, da 0 a 10 fasi', () => {
     expect(offerEstimateOutputSchema.parse(OUTPUT)).toEqual(OUTPUT);
     const phase = (daysMin: number, daysMax: number) => ({ ...OUTPUT, phases: [{ name: 'Fase', daysMin, daysMax, notes: null }] });
     for (const [min, max] of [
@@ -95,7 +95,8 @@ describe('risposta della stima', () => {
       expect(offerEstimateOutputSchema.safeParse(phase(min, max)).success).toBe(false);
     }
     expect(offerEstimateOutputSchema.safeParse(phase(0.5, 200)).success).toBe(true);
-    expect(offerEstimateOutputSchema.safeParse({ ...OUTPUT, phases: [] }).success).toBe(false);
+    // Dalla migrazione 0032 zero fasi sono ammesse dallo schema (offerta di soli prodotti); i controlli le valutano.
+    expect(offerEstimateOutputSchema.safeParse({ ...OUTPUT, phases: [] }).success).toBe(true);
     expect(offerEstimateOutputSchema.safeParse({ ...OUTPUT, phases: Array.from({ length: 11 }, () => OUTPUT.phases[0]) }).success).toBe(false);
     expect(offerEstimateOutputSchema.safeParse({ ...OUTPUT, price: '100.00' }).success).toBe(false);
     expect(offerEstimateOutputSchema.safeParse({ ...OUTPUT, confidence: 'certa' }).success).toBe(false);

@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
+  effectiveProposalItemKind,
   type ListResponse,
   OPEN_OPPORTUNITY_STAGES,
   type OpportunityClose,
@@ -33,7 +34,8 @@ const { leads, opportunities, proposals, proposalItems, serviceCatalogItems } = 
 
 type OpportunityRow = typeof opportunities.$inferSelect;
 type ProposalRow = typeof proposals.$inferSelect;
-type ProposalItemRow = typeof proposalItems.$inferSelect;
+/** Riga d'offerta con il tipo attuale della voce del listino collegata (per il ripiego delle righe senza tipo). */
+type ProposalItemRow = typeof proposalItems.$inferSelect & { catalogKind: string | null };
 
 export function toOpportunityResponse(row: OpportunityRow): OpportunityResponse {
   return {
@@ -63,6 +65,7 @@ function toProposalItemResponse(row: ProposalItemRow): ProposalItemResponse {
     unit: row.unit as ServiceUnit,
     unitAmount: row.unitAmount,
     lineAmount: row.lineAmount,
+    ...effectiveProposalItemKind(row.kind, row.catalogKind),
   };
 }
 
@@ -86,8 +89,11 @@ function toProposalResponse(row: ProposalRow, items: readonly ProposalItemRow[])
   };
 }
 
-/** Righe di più versioni in una lettura, per versione e in ordine di posizione. */
-async function itemsByProposal(
+/**
+ * Righe di più versioni in una lettura, per versione e in ordine di posizione, con il tipo attuale della voce del listino
+ * collegata (le righe senza tipo, nate prima della migrazione 0032, ripiegano su quello).
+ */
+export async function itemsByProposal(
   executor: Executor,
   organizationId: string,
   proposalIds: readonly string[],
@@ -95,14 +101,18 @@ async function itemsByProposal(
   const grouped = new Map<string, ProposalItemRow[]>();
   if (proposalIds.length === 0) return grouped;
   const rows = await executor
-    .select()
+    .select({ item: proposalItems, catalogKind: serviceCatalogItems.kind })
     .from(proposalItems)
+    .leftJoin(
+      serviceCatalogItems,
+      and(eq(serviceCatalogItems.organizationId, proposalItems.organizationId), eq(serviceCatalogItems.id, proposalItems.catalogItemId)),
+    )
     .where(and(eq(proposalItems.organizationId, organizationId), inArray(proposalItems.proposalId, [...proposalIds])))
     .orderBy(asc(proposalItems.proposalId), asc(proposalItems.position));
-  for (const row of rows) {
-    const list = grouped.get(row.proposalId) ?? [];
-    list.push(row);
-    grouped.set(row.proposalId, list);
+  for (const { item, catalogKind } of rows) {
+    const list = grouped.get(item.proposalId) ?? [];
+    list.push({ ...item, catalogKind });
+    grouped.set(item.proposalId, list);
   }
   return grouped;
 }
@@ -115,6 +125,8 @@ interface ResolvedItem {
   quantity: string;
   unit: string;
   unitAmount: string;
+  /** Riga dal listino: il tipo della voce (anche null, se ancora da indicare); riga a mano: dichiarato. */
+  kind: string | null;
 }
 
 const OPPORTUNITY_NOT_FOUND = 'Trattativa non trovata.';
@@ -288,7 +300,7 @@ export class OpportunitiesService {
    *
    * Con le righe l'importo della versione è la loro somma, calcolata qui (`computeProposalAmounts`, half-up al
    * centesimo) e ricontrollata dal database a fine transazione: un `amount` indicato deve coincidere (altrimenti 422 sul
-   * campo `amount`). Una riga dal listino copia codice, descrizione, unità e importo della voce (istantanea): voce
+   * campo `amount`). Una riga dal listino copia codice, descrizione, unità, importo e tipo della voce (istantanea): voce
    * inesistente, non attiva o in un'altra valuta ⇒ 422 su `items.N.catalogItemId`. Le voci restano bloccate in
    * condivisione fino al commit, così una modifica concorrente del listino aspetta.
    */
@@ -359,6 +371,7 @@ export class OpportunitiesService {
                   unit: item.unit,
                   unitAmount: item.unitAmount,
                   lineAmount: lineAmounts[index] as string,
+                  kind: item.kind,
                   createdAt: now,
                 })),
               )
@@ -369,9 +382,12 @@ export class OpportunitiesService {
           .set({ stage: 'proposal', updatedAt: now })
           .where(eq(opportunities.id, opportunity.id));
       }
+      const catalogKindOf = new Map(resolved.flatMap((item) => (item.catalogItemId === null ? [] : [[item.catalogItemId, item.kind] as const])));
       return toProposalResponse(
         row,
-        [...items].sort((a, b) => a.position - b.position),
+        [...items]
+          .sort((a, b) => a.position - b.position)
+          .map((item) => ({ ...item, catalogKind: item.catalogItemId === null ? null : (catalogKindOf.get(item.catalogItemId) ?? null) })),
       );
     });
   }
@@ -404,6 +420,7 @@ export class OpportunitiesService {
           quantity: item.quantity,
           unit: item.unit as string,
           unitAmount: item.unitAmount as string,
+          kind: item.kind ?? null,
         };
       }
       const entry = catalog.get(item.catalogItemId);
@@ -425,6 +442,7 @@ export class OpportunitiesService {
         quantity: item.quantity,
         unit: entry.unit,
         unitAmount: entry.unitAmount,
+        kind: entry.kind,
       };
     });
   }

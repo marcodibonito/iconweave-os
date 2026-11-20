@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   internalCostConfirmText,
   MARGIN_REASON_TEXT,
+  marginBasisNote,
   marginPercentText,
   marginRangeText,
   marginState,
@@ -15,8 +16,12 @@ const row: OpportunityMarginVersion = {
   proposalId: 'p1',
   version: 2,
   status: 'draft',
-  total: '9000.00',
+  total: '10440.00',
   currency: 'EUR',
+  basis: 'work_items',
+  workTotal: '9000.00',
+  productTotal: '1440.00',
+  itemsKindUnknown: 0,
   marginMin: '2800.00',
   marginMax: '5000.00',
   marginMinPercent: { value: '31.1', reason: null },
@@ -59,12 +64,29 @@ describe('etichette del margine', () => {
 
   it('avviso dell’invio: sotto la soglia, in perdita, non calcolato; niente sopra la soglia', () => {
     const margin = { opportunityId: 'o1', versions: [row] };
-    expect(sendMarginWarning(margin, 'p1', '40.00')).toMatchObject({ tone: 'info', text: expect.stringContaining('31,1%, sotto la soglia del 40%') });
+    expect(sendMarginWarning(margin, 'p1', '40.00')).toMatchObject({ tone: 'info', text: expect.stringContaining('31,1% sulle righe di lavoro, sotto la soglia del 40%') });
     expect(sendMarginWarning({ ...margin, versions: [{ ...row, marginMin: '-5.00' }] }, 'p1', '40.00')?.tone).toBe('error');
     expect(sendMarginWarning({ ...margin, versions: [{ ...row, belowThreshold: null, reason: 'COST_NOT_SET' }] }, 'p1', null)).toMatchObject({
       href: '/amministrazione/costo-interno',
     });
     expect(sendMarginWarning({ ...margin, versions: [{ ...row, belowThreshold: false }] }, 'p1', '40.00')).toBeNull();
     expect(sendMarginWarning(margin, 'altra', '40.00')).toBeNull();
+  });
+
+  it('tipo delle voci (0032): motivi con il rimando al listino, base del margine detta, avviso dell’invio coerente', () => {
+    expect(MARGIN_REASON_TEXT.ITEM_KIND_UNKNOWN.href).toBe('/crm/listino?tipo=missing');
+    expect(MARGIN_REASON_TEXT.NO_WORK_ITEMS.text).toContain('solo di prodotti');
+    expect(marginState({ ...row, belowThreshold: null, reason: 'NO_WORK_ITEMS' }).label).toBe('Solo prodotti');
+    expect(marginBasisNote(row)).toMatch(/^I prodotti \(1\.440,00\s€\) restano fuori/);
+    expect(marginBasisNote({ ...row, productTotal: '0.00' })).toBeNull();
+    expect(marginBasisNote({ ...row, basis: 'version_total', productTotal: null })).toContain('calcolato sul totale');
+    const margin = { opportunityId: 'o1', versions: [row] };
+    expect(sendMarginWarning({ ...margin, versions: [{ ...row, belowThreshold: null, reason: 'ITEM_KIND_UNKNOWN' }] }, 'p1', null)).toMatchObject({
+      href: '/crm/listino?tipo=missing',
+      text: expect.stringContaining('righe senza tipo'),
+    });
+    expect(sendMarginWarning({ ...margin, versions: [{ ...row, belowThreshold: null, reason: 'NO_WORK_ITEMS' }] }, 'p1', null)?.text).toContain('solo prodotti');
+    expect(sendMarginWarning({ ...margin, versions: [{ ...row, basis: 'version_total', belowThreshold: false }] }, 'p1', '40.00')?.text).toContain('calcolato sul totale');
+    expect(sendMarginWarning({ ...margin, versions: [{ ...row, basis: 'version_total' }] }, 'p1', '40.00')?.text).toContain('sul totale (versione senza righe)');
   });
 });

@@ -7,6 +7,7 @@ import {
   DEMO_ESTIMATE_FACTS,
   DEMO_ESTIMATE_OUTPUT,
   DEMO_MARGIN_BELOW,
+  DEMO_MARGIN_KINDS,
   DEMO_MARGIN_NO_COST,
 } from '../app/anteprima-stile/reports-preview-data';
 import { ReportText } from './agent-reports';
@@ -72,5 +73,17 @@ describe('margine della trattativa', () => {
     expect(html).toContain('55,6%');
     expect(html).toContain('Sotto la soglia');
     expect(html).toContain('non è usata');
+  });
+
+  it('tipo delle voci (0032): totale lavoro e prodotti, motivi nuovi, versione calcolata sul totale', () => {
+    const html = renderToStaticMarkup(<OpportunityMarginView margin={DEMO_MARGIN_KINDS} />);
+    expect(html).toContain('>Lavoro<');
+    expect(html).toContain('>Prodotti<');
+    expect(html).toContain('9.000,00');
+    expect(html).toContain('restano fuori dal confronto');
+    expect(html).toContain('Solo prodotti');
+    expect(html).toContain('Righe senza tipo');
+    expect(html).toContain('1 riga senza tipo');
+    expect(html).toContain('calcolato sul totale');
   });
 });

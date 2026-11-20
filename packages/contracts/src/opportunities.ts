@@ -10,7 +10,15 @@ import {
   optionalNotNull,
   requiredText,
 } from './common.js';
-import { serviceCatalogItemIdSchema, serviceCodeSchema, serviceDescriptionSchema, serviceUnitSchema, type ServiceUnit } from './service-catalog.js';
+import {
+  serviceCatalogItemIdSchema,
+  serviceCodeSchema,
+  serviceDescriptionSchema,
+  type ServiceItemKind,
+  serviceItemKindSchema,
+  serviceUnitSchema,
+  type ServiceUnit,
+} from './service-catalog.js';
 
 // ---------------------------------------------------------------------------------------------------------------
 // Trattative
@@ -135,9 +143,10 @@ export const quantitySchema = z
   .refine((value) => Number(value) > 0, 'La quantità è maggiore di zero');
 
 /**
- * Riga di una versione: dal listino (`catalogItemId` e `quantity`: codice, descrizione, unità e importo li copia l'API
- * dalla voce, attiva e nella valuta della versione) oppure libera (`description`, `quantity`, `unit`, `unitAmount`, con
- * `code` facoltativo). L'importo di riga lo calcola l'API (quantità × importo unitario, half-up al centesimo).
+ * Riga di una versione: dal listino (`catalogItemId` e `quantity`: codice, descrizione, unità, importo e tipo li copia
+ * l'API dalla voce, attiva e nella valuta della versione) oppure libera (`description`, `quantity`, `unit`, `unitAmount`
+ * e `kind`, prodotto o lavoro, dichiarato dal proprietario; `code` facoltativo). L'importo di riga lo calcola l'API
+ * (quantità × importo unitario, half-up al centesimo).
  */
 export const proposalItemInputSchema = z
   .strictObject({
@@ -147,10 +156,11 @@ export const proposalItemInputSchema = z
     description: serviceDescriptionSchema.optional(),
     unit: serviceUnitSchema.optional(),
     unitAmount: amountSchema.optional(),
+    kind: serviceItemKindSchema.optional(),
   })
   .superRefine((value, ctx) => {
     if (value.catalogItemId !== undefined) {
-      for (const field of ['code', 'description', 'unit', 'unitAmount'] as const) {
+      for (const field of ['code', 'description', 'unit', 'unitAmount', 'kind'] as const) {
         if (value[field] !== undefined) {
           ctx.addIssue({ code: 'custom', path: [field], message: 'Una riga dal listino prende questo dato dalla voce: non si indica' });
         }
@@ -161,6 +171,9 @@ export const proposalItemInputSchema = z
       if (value[field] === undefined) {
         ctx.addIssue({ code: 'custom', path: [field], message: 'Campo obbligatorio per una riga scritta a mano' });
       }
+    }
+    if (value.kind === undefined) {
+      ctx.addIssue({ code: 'custom', path: ['kind'], message: 'Indica se la riga è un prodotto o un lavoro' });
     }
   });
 
@@ -230,6 +243,27 @@ export interface ProposalItemResponse {
   unitAmount: string;
   /** Quantità × importo unitario, half-up al centesimo, calcolato dall'API e controllato dal database. */
   lineAmount: string;
+  /**
+   * Prodotto o lavoro (migrazione 0032): il tipo della riga (istantanea), altrimenti quello attuale della voce del
+   * listino collegata (righe nate prima della 0032 o da una voce ancora da indicare), altrimenti null («da indicare»).
+   */
+  kind: ServiceItemKind | null;
+  /** Da dove viene `kind`: `item` (la riga), `catalog` (la voce del listino, oggi), null se da indicare. */
+  kindSource: ProposalItemKindSource | null;
+}
+
+/** Fonte del tipo di una riga d'offerta. */
+export const PROPOSAL_ITEM_KIND_SOURCES = ['item', 'catalog'] as const;
+export type ProposalItemKindSource = (typeof PROPOSAL_ITEM_KIND_SOURCES)[number];
+
+/** Tipo di una riga come si legge: la riga, altrimenti la voce del listino collegata, altrimenti da indicare. */
+export function effectiveProposalItemKind(
+  itemKind: string | null,
+  catalogKind: string | null,
+): { kind: ServiceItemKind | null; kindSource: ProposalItemKindSource | null } {
+  if (itemKind === 'product' || itemKind === 'work') return { kind: itemKind, kindSource: 'item' };
+  if (catalogKind === 'product' || catalogKind === 'work') return { kind: catalogKind, kindSource: 'catalog' };
+  return { kind: null, kindSource: null };
 }
 
 export interface ProposalResponse {

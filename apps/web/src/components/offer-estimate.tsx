@@ -12,6 +12,7 @@ import {
   ESTIMATE_LIMITS_NOTE,
   estimateChecksSummary,
   estimateUseText,
+  NO_PHASES_TEXT,
   phasesTotal,
   RISK_IMPACT_TEXT,
 } from '../lib/offer-estimate-labels';
@@ -70,6 +71,9 @@ export function OfferEstimateText({ output, checks }: { output: OfferEstimateRep
       <h3 className="report-subtitle">Soluzione proposta</h3>
       <p className="approval-text">{output.solution}</p>
       <h3 className="report-subtitle">Fasi e giornate</h3>
+      {output.phases.length === 0 ? (
+        <p className="card-note">{NO_PHASES_TEXT}.</p>
+      ) : (
       <table className="ui-table offer-estimate-phases">
         <caption className="sr-only">Fasi del lavoro stimate dal CTO, con le giornate minime e massime di una persona</caption>
         <thead>
@@ -103,6 +107,7 @@ export function OfferEstimateText({ output, checks }: { output: OfferEstimateRep
           </tr>
         </tfoot>
       </table>
+      )}
       <EstimateList title="Dipendenze" empty="Nessuna dipendenza dichiarata." items={output.dependencies} />
       <h3 className="report-subtitle">Rischi</h3>
       {output.risks.length === 0 ? (

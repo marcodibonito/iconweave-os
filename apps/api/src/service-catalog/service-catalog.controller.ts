@@ -1,11 +1,11 @@
 import { Body, Controller, Get, Inject, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import {
-  type ListResponse,
   type ServiceCatalogCreate,
   serviceCatalogCreateSchema,
   type ServiceCatalogItemResponse,
   type ServiceCatalogListQuery,
   serviceCatalogListQuerySchema,
+  type ServiceCatalogListResponse,
   type ServiceCatalogUpdate,
   serviceCatalogUpdateSchema,
 } from '@iconweave/contracts';
@@ -23,7 +23,7 @@ export class ServiceCatalogController {
   list(
     @CurrentOwner() owner: OwnerContext,
     @Query({ schema: serviceCatalogListQuerySchema }) query: ServiceCatalogListQuery,
-  ): Promise<ListResponse<ServiceCatalogItemResponse>> {
+  ): Promise<ServiceCatalogListResponse> {
     return this.catalog.list(owner, query);
   }
 

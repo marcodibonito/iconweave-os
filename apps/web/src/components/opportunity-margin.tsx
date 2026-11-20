@@ -9,6 +9,7 @@ import { formatDateTime } from '../lib/format';
 import {
   INTERNAL_COST_HREF,
   MARGIN_REASON_TEXT,
+  marginBasisNote,
   marginPercentText,
   marginRangeText,
   marginReasonTitle,
@@ -88,6 +89,12 @@ export function OpportunityMarginView({ margin }: { margin: OpportunityMarginRes
               <th scope="col" className="num">
                 Totale
               </th>
+              <th scope="col" className="num">
+                Lavoro
+              </th>
+              <th scope="col" className="num">
+                Prodotti
+              </th>
               <th scope="col">Margine</th>
               <th scope="col" className="num">
                 Nel caso peggiore
@@ -103,12 +110,20 @@ export function OpportunityMarginView({ margin }: { margin: OpportunityMarginRes
               const state = marginState(version);
               return (
                 <tr key={version.proposalId}>
-                  <td>v{version.version}</td>
-                  <td className="num">{moneyText(version.total, version.currency)}</td>
-                  <td>{marginRangeText(version)}</td>
-                  <td className="num">{marginPercentText(version.marginMinPercent)}</td>
-                  <td className="num">{marginPercentText(version.marginMaxPercent)}</td>
-                  <td>
+                  <td data-label="Versione">v{version.version}</td>
+                  <td data-label="Totale" className="num">{moneyText(version.total, version.currency)}</td>
+                  <td data-label="Lavoro" className="num">{partText(version.workTotal, version)}</td>
+                  <td data-label="Prodotti" className="num">{partText(version.productTotal, version)}</td>
+                  <td data-label="Margine">
+                    {marginRangeText(version)}
+                    {marginBasisNote(version) !== null && <span className="ui-item-detail"> {marginBasisNote(version)}</span>}
+                    {version.itemsKindUnknown > 0 && (
+                      <span className="ui-item-detail"> {version.itemsKindUnknown === 1 ? '1 riga senza tipo.' : `${version.itemsKindUnknown} righe senza tipo.`}</span>
+                    )}
+                  </td>
+                  <td data-label="Nel caso peggiore" className="num">{marginPercentText(version.marginMinPercent)}</td>
+                  <td data-label="Nel caso migliore" className="num">{marginPercentText(version.marginMaxPercent)}</td>
+                  <td data-label="Rispetto alla soglia">
                     <Pill tone={state.tone}>{state.label}</Pill>
                     {version.reason && version.belowThreshold === null && <span className="sr-only"> ({marginReasonTitle(version.reason)})</span>}
                   </td>
@@ -119,9 +134,15 @@ export function OpportunityMarginView({ margin }: { margin: OpportunityMarginRes
         </table>
       )}
       <p className="card-note">
-        Il margine è totale della versione meno il costo stimato del lavoro (giornate × costo giornaliero), calcolato dal sistema a ogni lettura e mai
-        salvato; le percentuali sono sul totale, con una cifra decimale. Sotto la soglia è un avviso: l’offerta la decidi tu.
+        Il margine è il totale delle righe di lavoro meno il costo stimato del lavoro (giornate × costo giornaliero): i prodotti già pronti non si
+        sviluppano e restano fuori dal confronto. Una versione senza righe si calcola sul totale, con l’avvertenza. Il sistema lo calcola a ogni
+        lettura e non lo salva; le percentuali sono sulla stessa base, con una cifra decimale. Sotto la soglia è un avviso: l’offerta la decidi tu.
       </p>
     </div>
   );
+}
+
+/** Totale del lavoro o dei prodotti: «—» senza righe o con righe senza tipo (l'API non dà totali parziali). */
+function partText(amount: string | null, version: { currency: string }): string {
+  return amount === null ? '—' : moneyText(amount, version.currency);
 }

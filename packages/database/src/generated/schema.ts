@@ -2029,12 +2029,14 @@ export const serviceCatalogItems = pgTable("service_catalog_items", {
 	unit: text().notNull(),
 	active: boolean().default(true).notNull(),
 	notes: text(),
+	kind: text(),
 	createdBy: uuid("created_by").notNull(),
 	updatedBy: uuid("updated_by").notNull(),
 	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
 	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
 }, (table) => [
 	index("service_catalog_items_active_idx").using("btree", table.organizationId.asc().nullsLast().op("text_ops"), table.active.asc().nullsLast().op("uuid_ops"), table.code.asc().nullsLast().op("uuid_ops")),
+	index("service_catalog_items_kind_missing_idx").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops")).where(sql`(kind IS NULL)`),
 	foreignKey({
 			columns: [table.organizationId, table.createdBy],
 			foreignColumns: [users.organizationId, users.id],
@@ -2058,6 +2060,7 @@ export const serviceCatalogItems = pgTable("service_catalog_items", {
 	check("service_catalog_items_notes_ck", sql`(notes IS NULL) OR ((btrim(notes) <> ''::text) AND (char_length(notes) <= 1000))`),
 	check("service_catalog_items_unit_amount_ck", sql`unit_amount >= (0)::numeric`),
 	check("service_catalog_items_unit_ck", sql`unit = ANY (ARRAY['forfait'::text, 'ora'::text, 'giorno'::text, 'mese'::text, 'anno'::text, 'pezzo'::text])`),
+	check("service_catalog_items_kind_ck", sql`(kind IS NULL) OR (kind = ANY (ARRAY['product'::text, 'work'::text]))`),
 ]);
 
 export const proposalItems = pgTable("proposal_items", {
@@ -2072,6 +2075,7 @@ export const proposalItems = pgTable("proposal_items", {
 	unit: text().notNull(),
 	unitAmount: numeric("unit_amount", { precision: 14, scale:  2 }).notNull(),
 	lineAmount: numeric("line_amount", { precision: 14, scale:  2 }).notNull(),
+	kind: text(),
 	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
 }, (table) => [
 	index("proposal_items_catalog_item_idx").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.catalogItemId.asc().nullsLast().op("uuid_ops")).where(sql`(catalog_item_id IS NOT NULL)`),
@@ -2100,6 +2104,7 @@ export const proposalItems = pgTable("proposal_items", {
 	check("proposal_items_quantity_ck", sql`quantity > (0)::numeric`),
 	check("proposal_items_unit_amount_ck", sql`unit_amount >= (0)::numeric`),
 	check("proposal_items_unit_ck", sql`unit = ANY (ARRAY['forfait'::text, 'ora'::text, 'giorno'::text, 'mese'::text, 'anno'::text, 'pezzo'::text])`),
+	check("proposal_items_kind_ck", sql`(kind IS NULL) OR (kind = ANY (ARRAY['product'::text, 'work'::text]))`),
 ]);
 
 export const outboundEmails = pgTable("outbound_emails", {

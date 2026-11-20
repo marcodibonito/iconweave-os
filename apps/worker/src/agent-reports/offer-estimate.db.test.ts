@@ -142,8 +142,8 @@ describe('stima del CTO', () => {
         .values({ organizationId: A.org, opportunityId, version: 1, amount: '9150.00', subject: 'Offerta', body: 'Testo\n\n{{voci}}\n\nSaluti' })
         .returning({ id: schema.proposals.id });
       await tx.insert(schema.proposalItems).values([
-        { organizationId: A.org, proposalId: proposal?.id as string, position: 1, code: 'SVIL-GEST', description: 'Sviluppo', quantity: '1', unit: 'forfait', unitAmount: '9000.00', lineAmount: '9000.00' },
-        { organizationId: A.org, proposalId: proposal?.id as string, position: 2, description: 'Formazione', quantity: '1', unit: 'ora', unitAmount: '150.00', lineAmount: '150.00' },
+        { organizationId: A.org, proposalId: proposal?.id as string, position: 1, code: 'SVIL-GEST', description: 'Sviluppo', quantity: '1', unit: 'forfait', unitAmount: '9000.00', lineAmount: '9000.00', kind: 'work' },
+        { organizationId: A.org, proposalId: proposal?.id as string, position: 2, description: 'Formazione', quantity: '1', unit: 'ora', unitAmount: '150.00', lineAmount: '150.00', kind: 'work' },
       ]);
     });
     const report = await request(opportunityId);
@@ -157,7 +157,7 @@ describe('stima del CTO', () => {
       passed: true,
       graveErrors: [],
       warnings: [],
-      results: ['amounts', 'numbers', 'total_days', 'spread', 'actions'].map((check) => ({
+      results: ['amounts', 'numbers', 'total_days', 'spread', 'actions', 'work_phases'].map((check) => ({
         check,
         severity: check === 'spread' ? 'warning' : 'grave',
         passed: true,
@@ -201,6 +201,43 @@ describe('stima del CTO', () => {
       graveErrors: ['AMOUNT_CLAIM', 'INVENTED_NUMBER', 'DAYS_OUT_OF_RANGE', 'ACTION_CLAIM'],
       warnings: ['WIDE_RANGE'],
     });
+  });
+
+  it('offerta di soli prodotti: il CTO riceve il tipo e può rispondere senza fasi; con una voce di lavoro no', async () => {
+    const productsOnly = await newOpportunity();
+    await db.transaction(async (tx) => {
+      const [proposal] = await tx
+        .insert(schema.proposals)
+        .values({ organizationId: A.org, opportunityId: productsOnly, version: 1, amount: '2400.00' })
+        .returning({ id: schema.proposals.id });
+      await tx.insert(schema.proposalItems).values([
+        { organizationId: A.org, proposalId: proposal?.id as string, position: 1, code: 'BANQ-PRO', description: 'Banqueting Pro', quantity: '1', unit: 'anno', unitAmount: '2400.00', lineAmount: '2400.00', kind: 'product' },
+      ]);
+    });
+    const noPhases: OfferEstimateReportOutput = { ...OUTPUT, solution: 'Il prodotto esiste già: nessuno sviluppo.', phases: [], assumptions: [] };
+    const report = await request(productsOnly);
+    provider.program({ kind: 'complete', text: JSON.stringify(noPhases) });
+    const row = await runner.run({ organizationId: A.org, reportId: report.id });
+    expect(row?.status).toBe('completed');
+    expect((row?.input as { offer: { items: { kind: string }[] } }).offer.items.map((item) => item.kind)).toEqual(['product']);
+    expect(provider.requests.at(-1)?.messages[0]?.text).toContain('"kind":"product"');
+    expect(row?.outputChecks).toMatchObject({ passed: true, graveErrors: [] });
+
+    const withWork = await newOpportunity();
+    await db.transaction(async (tx) => {
+      const [proposal] = await tx
+        .insert(schema.proposals)
+        .values({ organizationId: A.org, opportunityId: withWork, version: 1, amount: '450.00' })
+        .returning({ id: schema.proposals.id });
+      await tx.insert(schema.proposalItems).values([
+        { organizationId: A.org, proposalId: proposal?.id as string, position: 1, description: 'Configurazione', quantity: '1', unit: 'giorno', unitAmount: '450.00', lineAmount: '450.00', kind: 'work' },
+      ]);
+    });
+    const second = await request(withWork);
+    provider.program({ kind: 'complete', text: JSON.stringify(noPhases) });
+    const bad = await runner.run({ organizationId: A.org, reportId: second.id });
+    expect(bad?.status).toBe('completed');
+    expect(bad?.outputChecks).toMatchObject({ passed: false, graveErrors: ['WORK_NOT_ESTIMATED'] });
   });
 
   it('prezzi nella risposta ⇒ failed OUTPUT_INVALID, nessun nuovo tentativo', async () => {

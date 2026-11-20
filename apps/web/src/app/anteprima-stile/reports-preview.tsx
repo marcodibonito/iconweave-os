@@ -5,6 +5,7 @@
 // non, listino vuoto), una versione dell'offerta con righe e il suo «Prepara l'invio» (anteprima, destinatario, blocco), la
 // stima del CTO (controlli superati e con errori gravi) con il margine (costo non dichiarato, sotto la soglia) e il modulo
 // del costo giornaliero, con testi dichiarati come dimostrativi.
+import Link from 'next/link';
 import { ReportFacts, ReportModel, ReportOutcome, ReportPreflight, ReportRequestButton, ReportsTable, ReportText } from '../../components/agent-reports';
 import { InternalCostForm } from '../../components/internal-cost-form';
 import { MailTriageCell } from '../../components/mail-triage';
@@ -35,12 +36,14 @@ import {
   DEMO_MAIL_PREFLIGHT,
   DEMO_MAIL_TRIAGES,
   DEMO_MARGIN_BELOW,
+  DEMO_MARGIN_KINDS,
   DEMO_MARGIN_NO_COST,
   DEMO_OFFER_BAD,
   DEMO_OFFER_DONE,
   DEMO_OFFER_PREFLIGHT,
   DEMO_OFFER_PREFLIGHT_EMPTY,
   DEMO_PROPOSAL,
+  DEMO_PROPOSAL_PRODUCTS,
   DEMO_PROPOSAL_EMAIL_BLOCKED,
   DEMO_PROPOSAL_EMAIL_PREVIEW,
   DEMO_PROPOSAL_RECIPIENTS,
@@ -148,6 +151,12 @@ export function ReportsPreview() {
           <ProposalContent proposal={DEMO_PROPOSAL} />
         </li>
       </ol>
+      <h3 className="model-subtitle">Versione di soli prodotti, con una voce dal tipo da indicare (demo)</h3>
+      <ol className="ui-versions" aria-label="Versione dimostrativa di soli prodotti">
+        <li className="ui-version">
+          <ProposalContent proposal={DEMO_PROPOSAL_PRODUCTS} />
+        </li>
+      </ol>
       <h3 className="model-subtitle">Prepara l’invio della versione: anteprima esatta composta dal sistema (demo)</h3>
       <ProposalSendPreview preview={DEMO_PROPOSAL_EMAIL_PREVIEW} />
       <h3 className="model-subtitle">Scelta del destinatario (demo: la conferma non prepara nulla e risponde come un permesso mancante)</h3>
@@ -177,11 +186,17 @@ export function ReportsPreview() {
       <OpportunityMarginView margin={DEMO_MARGIN_NO_COST} />
       <h3 className="model-subtitle">Margine sotto la soglia, con una stima più recente scartata per errori gravi (demo)</h3>
       <OpportunityMarginView margin={DEMO_MARGIN_BELOW} />
+      <h3 className="model-subtitle">Margine e tipo delle voci: offerta mista, soli prodotti, voce da indicare, versione senza righe (demo)</h3>
+      <OpportunityMarginView margin={DEMO_MARGIN_KINDS} />
       <h3 className="model-subtitle">Avviso in «Prepara l’invio» (demo: non blocca)</h3>
-      {(() => {
-        const warning = sendMarginWarning(DEMO_MARGIN_BELOW, DEMO_PROPOSAL.id, DEMO_MARGIN_BELOW.cost?.marginThresholdPercent ?? null);
-        return warning ? <Notice tone={warning.tone}>{warning.text}</Notice> : null;
-      })()}
+      {DEMO_MARGIN_KINDS.versions.slice(0, 3).map((version) => {
+        const warning = sendMarginWarning(DEMO_MARGIN_KINDS, version.proposalId, DEMO_MARGIN_KINDS.cost?.marginThresholdPercent ?? null);
+        return warning ? (
+          <Notice key={version.proposalId} tone={warning.tone}>
+            {warning.text} <Link href={warning.href}>{warning.linkLabel}</Link>
+          </Notice>
+        ) : null;
+      })}
       <h3 className="model-subtitle">Costo giornaliero interno non dichiarato: il modulo vuoto (demo: controlla e non salva)</h3>
       <InternalCostForm cost={{ current: null, version: 0 }} action={previewInternalCost} />
     </Card>

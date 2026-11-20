@@ -1,6 +1,8 @@
 import {
+  effectiveProposalItemKind,
   LEAD_QUALIFICATION_TASK,
   leadQualificationOutputSchema,
+  modelItemKind,
   OFFER_DRAFT_ITEMS_PLACEHOLDER,
   OFFER_ESTIMATE_INPUT_LIMITS,
   type OfferEstimateFacts,
@@ -9,14 +11,15 @@ import {
 } from '@iconweave/contracts';
 import { redactForModel, romeDate, truncateText } from '@iconweave/core';
 import { and, asc, count, desc, eq, isNotNull } from 'drizzle-orm';
-import { agentReports, opportunities, proposalItems, proposals } from './generated/schema.js';
+import { agentReports, opportunities, proposalItems, proposals, serviceCatalogItems } from './generated/schema.js';
 import type { Database } from './index.js';
 
 // Dati in ingresso della stima del CTO (`cto.offer_estimate`, dati riservati): i dati MINIMI di una trattativa aperta,
 // SENZA prezzi (la stima non si ancora al prezzo) e senza dati di contatto. Della trattativa titolo, stadio e data di
 // chiusura prevista (mai il valore stimato); dall'ultima qualificazione COMPLETATA del lead con i controlli superati solo
 // bisogno, contesto e informazioni mancanti; dell'ultima versione dell'offerta numero, stato, voci (codice, descrizione,
-// quantità, unità; mai importi) e oggetto e testo troncati, senza il segnaposto `{{voci}}` e con indirizzi, telefoni e
+// quantità, unità e tipo: quello della riga, altrimenti quello attuale della voce del listino, altrimenti `unknown`;
+// mai importi) e oggetto e testo troncati, senza il segnaposto `{{voci}}` e con indirizzi, telefoni e
 // importi tolti (`redactForModel`). Mai il cliente, email, telefoni, partite IVA, importi, totale.
 //
 // Una transazione `repeatable read, read only`; la forma chiusa `offerEstimateFactsSchema` (`.strict()`) ricontrolla
@@ -129,8 +132,19 @@ export async function readOfferEstimateFactsIn(tx: Transaction, input: OfferEsti
   let offer: OfferEstimateFacts['offer'] = null;
   if (latest) {
     const items = await tx
-      .select({ code: proposalItems.code, description: proposalItems.description, quantity: proposalItems.quantity, unit: proposalItems.unit })
+      .select({
+        code: proposalItems.code,
+        description: proposalItems.description,
+        quantity: proposalItems.quantity,
+        unit: proposalItems.unit,
+        kind: proposalItems.kind,
+        catalogKind: serviceCatalogItems.kind,
+      })
       .from(proposalItems)
+      .leftJoin(
+        serviceCatalogItems,
+        and(eq(serviceCatalogItems.organizationId, proposalItems.organizationId), eq(serviceCatalogItems.id, proposalItems.catalogItemId)),
+      )
       .where(and(eq(proposalItems.organizationId, organizationId), eq(proposalItems.proposalId, latest.id)))
       .orderBy(asc(proposalItems.position))
       .limit(OFFER_ESTIMATE_INPUT_LIMITS.items);
@@ -150,13 +164,14 @@ export async function readOfferEstimateFactsIn(tx: Transaction, input: OfferEsti
           description: truncateText(description === '' ? '-' : description, OFFER_ESTIMATE_INPUT_LIMITS.itemDescription).text,
           quantity: item.quantity,
           unit: item.unit as NonNullable<OfferEstimateFacts['offer']>['items'][number]['unit'],
+          kind: modelItemKind(effectiveProposalItemKind(item.kind, item.catalogKind).kind),
         };
       }),
     };
   }
 
   const facts: OfferEstimateFacts = {
-    schemaVersion: 1,
+    schemaVersion: 2,
     generatedAt: now.toISOString(),
     today: romeDate(now),
     opportunity: {

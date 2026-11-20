@@ -9,7 +9,7 @@ import { useId, useState } from 'react';
 import type { CatalogChoice, PrefilledRow } from '../lib/offer-draft-labels';
 import { formatAmount } from '../lib/format';
 import { helperTotal } from '../lib/proposal-amounts';
-import { UNIT_OPTIONS, unitLabel } from '../lib/service-catalog-labels';
+import { KIND_OPTIONS, KIND_TEXT, UNIT_OPTIONS, unitLabel } from '../lib/service-catalog-labels';
 import { FieldMessage } from './form';
 import { Button } from './ui';
 
@@ -18,7 +18,7 @@ const MAX_ROWS = 100;
 
 type Row =
   | { key: number; kind: 'catalog'; catalogItemId: string; quantity: string }
-  | { key: number; kind: 'free'; quantity: string; code: string; description: string; unit: string; unitAmount: string };
+  | { key: number; kind: 'free'; quantity: string; code: string; description: string; unit: string; unitAmount: string; itemKind: string };
 
 export interface ProposalItemsEditorProps {
   /** Voci attive del listino nella valuta della trattativa, lette dall'API. */
@@ -42,7 +42,7 @@ export function ProposalItemsEditor({ catalog, currency, initialRows = [] }: Pro
     setRows((current) => [...current, { ...row, key: nextKey } as Row]);
     setNextKey((key) => key + 1);
   };
-  const update = (key: number, patch: Partial<Record<'quantity' | 'code' | 'description' | 'unit' | 'unitAmount', string>>) =>
+  const update = (key: number, patch: Partial<Record<'quantity' | 'code' | 'description' | 'unit' | 'unitAmount' | 'itemKind', string>>) =>
     setRows((current) => current.map((row) => (row.key === key ? ({ ...row, ...patch } as Row) : row)));
   const remove = (key: number) => setRows((current) => current.filter((row) => row.key !== key));
 
@@ -77,6 +77,7 @@ export function ProposalItemsEditor({ catalog, currency, initialRows = [] }: Pro
                       <p className="ui-item-detail">
                         {item ? `${unitLabel(item.unit)} · ${formatAmount(item.unitAmount, item.currency)} (importo dal listino)` : 'La voce non è più attiva nel listino: toglila.'}
                       </p>
+                      {item && <p className="ui-item-detail">{catalogKindText(item.kind)}</p>}
                     </>
                   ) : (
                     <>
@@ -108,6 +109,30 @@ export function ProposalItemsEditor({ catalog, currency, initialRows = [] }: Pro
                           ))}
                         </select>
                         <FieldMessage name={`${prefix}unit`} />
+                      </div>
+                      <div className="ui-field">
+                        <label htmlFor={`${id}-${row.key}-kind`} className="ui-label">
+                          Tipo
+                          <span className="ui-required" aria-hidden="true">
+                            {' '}*
+                          </span>
+                        </label>
+                        <select
+                          id={`${id}-${row.key}-kind`}
+                          name={`${prefix}kind`}
+                          className="ui-input ui-select"
+                          value={row.itemKind}
+                          aria-required
+                          onChange={(event) => update(row.key, { itemKind: event.currentTarget.value })}
+                        >
+                          <option value="">Scegli prodotto o lavoro</option>
+                          {KIND_OPTIONS.map((option) => (
+                            <option key={option.value} value={option.value}>
+                              {option.label}
+                            </option>
+                          ))}
+                        </select>
+                        <FieldMessage name={`${prefix}kind`} />
                       </div>
                       <SmallField
                         id={`${id}-${row.key}-unitAmount`}
@@ -167,7 +192,7 @@ export function ProposalItemsEditor({ catalog, currency, initialRows = [] }: Pro
             variant="secondary"
             size="sm"
             disabled={rows.length >= MAX_ROWS}
-            onClick={() => add({ kind: 'free', quantity: '1', code: '', description: '', unit: 'forfait', unitAmount: '' })}
+            onClick={() => add({ kind: 'free', quantity: '1', code: '', description: '', unit: 'forfait', unitAmount: '', itemKind: '' })}
           >
             Aggiungi una riga a mano
           </Button>
@@ -183,6 +208,13 @@ export function ProposalItemsEditor({ catalog, currency, initialRows = [] }: Pro
       </p>
     </div>
   );
+}
+
+/** Tipo di una voce del listino, in sola lettura nella riga: lo copia l'API dalla voce. */
+function catalogKindText(kind: CatalogChoice['kind']): string {
+  return kind === null
+    ? 'Tipo da indicare nel listino: finché manca, il margine di questa versione non si calcola.'
+    : `Tipo: ${KIND_TEXT[kind].label.toLowerCase()} (dal listino)`;
 }
 
 function SmallField({

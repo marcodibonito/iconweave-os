@@ -15,9 +15,11 @@ import {
   type OfferDraftReportOutput,
   offerDraftQuantityText,
   parseOfferDraftChecks,
+  type ServiceItemKind,
 } from '@iconweave/contracts';
 import type { Label } from './crm-labels';
 import { countLabel } from './format';
+import { ITEM_KIND_FACT_TEXT } from './offer-estimate-labels';
 
 export const OFFER_TASK = OFFER_DRAFT_TASK;
 export const CATALOG_HREF = '/crm/listino';
@@ -111,6 +113,8 @@ export interface CatalogChoice {
   unitAmount: string;
   currency: string;
   active: boolean;
+  /** Prodotto o lavoro (migrazione 0032); null = voce vecchia ancora «da indicare». */
+  kind: ServiceItemKind | null;
 }
 
 /** Riga precompilata: la voce del listino e la quantità; l'importo lo prende il sistema dalla voce. */
@@ -211,6 +215,7 @@ export const OFFER_FACT_FIELD_TEXT: Readonly<Record<string, string>> = {
   catalog: 'Listino',
   'catalog.currency': 'Valuta',
   'catalog.items': 'Voci',
+  'catalog.items[].kind': 'Tipo',
 };
 
 const STAGE_TEXT: Readonly<Record<string, string>> = { open: 'aperta', proposal: 'in offerta' };
@@ -224,6 +229,7 @@ export function offerValueText(path: string, value: unknown): string | null {
   if (path === 'lead' && value === null) return 'la trattativa non viene da un lead';
   if (path === 'lead.qualification' && value === null) return 'nessuna qualificazione completata e controllata';
   if (path === 'opportunity.estimatedValue' && value === null) return 'non indicato';
+  if (path === 'catalog.items[].kind' && typeof value === 'string') return ITEM_KIND_FACT_TEXT[value] ?? value;
   return null;
 }
 

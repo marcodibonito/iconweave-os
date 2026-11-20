@@ -82,8 +82,8 @@ async function newProposalEmail(): Promise<{ proposalId: string; approvalId: str
   const proposalId = await db.transaction(async (tx) => {
     const [p] = await tx.execute<{ id: string }>(sql`insert into proposals (organization_id, opportunity_id, version, amount, subject, body)
       values (${org}, ${opportunity}, ${versionNumber}, 800, 'Offerta gestionale', 'Buongiorno,\nla nostra proposta.') returning id`);
-    await tx.execute(sql`insert into proposal_items (organization_id, proposal_id, position, description, quantity, unit, unit_amount, line_amount)
-      values (${org}, ${p?.id}, 1, 'Analisi', 2, 'giorno', 400, 800)`);
+    await tx.execute(sql`insert into proposal_items (organization_id, proposal_id, position, description, quantity, unit, unit_amount, line_amount, kind)
+      values (${org}, ${p?.id}, 1, 'Analisi', 2, 'giorno', 400, 800, 'work')`);
     return p?.id as string;
   });
   const loaded = await readProposalForEmail(db, org, proposalId);

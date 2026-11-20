@@ -324,9 +324,9 @@ describe('dati della trattativa inviati al CTO', () => {
       const [row] = await tx`insert into proposals (organization_id, opportunity_id, version, amount, subject, body)
         values (${A.org}, ${op}, 2, '7660.00', 'Offerta per Zefiro', ${'Gentile cliente,\nscriva a laura@zefiro.it o al 333 1112223.\nPrezzo concordato 7.660 €.\n\n{{voci}}\n\nIl team commerciale'})
         returning id`;
-      await tx`insert into proposal_items (organization_id, proposal_id, position, code, description, quantity, unit, unit_amount, line_amount)
-        values (${A.org}, ${row?.id as string}, 1, 'WEB-ECOM', 'Negozio online', '1', 'forfait', '7500.00', '7500.00'),
-               (${A.org}, ${row?.id as string}, 2, null, 'Formazione', '2', 'ora', '80.00', '160.00')`;
+      await tx`insert into proposal_items (organization_id, proposal_id, position, code, description, quantity, unit, unit_amount, line_amount, kind)
+        values (${A.org}, ${row?.id as string}, 1, 'WEB-ECOM', 'Negozio online', '1', 'forfait', '7500.00', '7500.00', 'work'),
+               (${A.org}, ${row?.id as string}, 2, null, 'Formazione', '2', 'ora', '80.00', '160.00', 'work')`;
     });
 
     const facts = await readOfferEstimateFacts(db, { organizationId: A.org, opportunityId: op, now });
@@ -349,8 +349,8 @@ describe('dati della trattativa inviati al CTO', () => {
       bodyTruncated: false,
       redacted: true,
       items: [
-        { code: 'WEB-ECOM', description: 'Negozio online', quantity: '1.00', unit: 'forfait' },
-        { code: null, description: 'Formazione', quantity: '2.00', unit: 'ora' },
+        { code: 'WEB-ECOM', description: 'Negozio online', quantity: '1.00', unit: 'forfait', kind: 'work' },
+        { code: null, description: 'Formazione', quantity: '2.00', unit: 'ora', kind: 'work' },
       ],
     });
     expect(facts.versionsTotal).toBe(2);

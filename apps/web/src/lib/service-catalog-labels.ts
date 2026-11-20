@@ -2,7 +2,14 @@
 // spiegazione del blocco di una voce già usata in un'offerta. I prezzi li scrive il proprietario; il CMO propone solo
 // codici e quantità e gli importi delle righe li copia l'API dalla voce. Logica pura, provata in
 // service-catalog-labels.test.ts.
-import { SERVICE_UNITS, type ServiceCatalogItemResponse, type ServiceUnit } from '@iconweave/contracts';
+import {
+  SERVICE_ITEM_KINDS,
+  SERVICE_UNITS,
+  type ServiceCatalogItemResponse,
+  type ServiceItemKind,
+  type ServiceItemKindFilter,
+  type ServiceUnit,
+} from '@iconweave/contracts';
 import type { Label } from './crm-labels';
 import { countLabel } from './format';
 
@@ -29,6 +36,67 @@ export function quantityText(quantity: string, unit: string): string {
 }
 
 export const UNIT_OPTIONS: ReadonlyArray<{ value: ServiceUnit; label: string }> = SERVICE_UNITS.map((value) => ({ value, label: UNIT_TEXT[value].label }));
+
+// ——— Tipo della voce: prodotto o lavoro (migrazione 0032) ———
+
+/** Tipo in parole, con la spiegazione breve. */
+export const KIND_TEXT: Readonly<Record<ServiceItemKind, { label: string; hint: string }>> = {
+  product: { label: 'Prodotto', hint: 'Prodotto, abbonamento, licenza o servizio già pronto: non si sviluppa.' },
+  work: { label: 'Lavoro', hint: 'Lavoro da fare: sviluppo, configurazione, formazione…' },
+};
+
+/** Etichetta di chi non ha ancora il tipo. */
+export const KIND_MISSING_LABEL: Label = { label: 'Da indicare', tone: 'warning' };
+
+/** Tipo in parole come etichetta; null ⇒ «Da indicare», evidenziato. */
+export function kindLabel(kind: string | null): Label {
+  if (kind === 'product') return { label: KIND_TEXT.product.label, tone: 'neutral' };
+  if (kind === 'work') return { label: KIND_TEXT.work.label, tone: 'accent' };
+  return KIND_MISSING_LABEL;
+}
+
+export const KIND_OPTIONS: ReadonlyArray<{ value: ServiceItemKind; label: string }> = SERVICE_ITEM_KINDS.map((value) => ({
+  value,
+  label: `${KIND_TEXT[value].label} — ${KIND_TEXT[value].hint}`,
+}));
+
+/** Filtro dell'elenco per tipo. */
+export const KIND_FILTER_OPTIONS: ReadonlyArray<{ value: ServiceItemKindFilter; label: string }> = [
+  { value: 'product', label: 'Prodotti' },
+  { value: 'work', label: 'Lavori' },
+  { value: 'missing', label: 'Da indicare' },
+];
+
+export const isKindFilter = (value: string | undefined): value is ServiceItemKindFilter =>
+  value === 'product' || value === 'work' || value === 'missing';
+
+/** Messaggio del tipo mancante (lo stesso del 422 dell'API, detto prima di inviare). */
+export const SERVICE_KIND_REQUIRED_MESSAGE =
+  'Indica il tipo della voce: prodotto (abbonamento, licenza, servizio già pronto) o lavoro da fare (sviluppo, configurazione, formazione…).';
+
+/** Spiegazione del campo «Tipo» nel modulo della voce. */
+export const KIND_FIELD_HINT =
+  'Il CTO stima giornate solo per il lavoro e il margine confronta il costo del lavoro con le sole voci di lavoro: un prodotto ' +
+  'già pronto non si sviluppa. Si può cambiare anche dopo, anche su una voce già usata.';
+
+/**
+ * Tipo di una riga d'offerta come lo dice l'API (`kind`, `kindSource`): della riga, ripreso dalla voce del listino (righe
+ * scritte prima della migrazione 0032) o da indicare. `note` dice da dove viene quando non è della riga.
+ */
+export function proposalItemKindLabel(item: { kind: string | null; kindSource: string | null }): Label & { note: string | null } {
+  const base = kindLabel(item.kind);
+  if (item.kind === null) return { ...base, note: 'Da indicare nel listino: senza tipo il margine non si calcola.' };
+  return { ...base, note: item.kindSource === 'catalog' ? 'Ripreso dal listino di oggi: la riga è nata prima del tipo.' : null };
+}
+
+/** Avviso in cima al listino: voci ancora da indicare. */
+export function kindMissingNote(count: number): string | null {
+  if (count <= 0) return null;
+  return (
+    `${countLabel(count, 'voce del listino non ha', 'voci del listino non hanno')} ancora il tipo (prodotto o lavoro). Finché manca, ` +
+    'il CTO la riceve come «non indicata» e il margine delle offerte che la usano non si calcola.'
+  );
+}
 
 export const ACTIVE_LABEL: Readonly<Record<'true' | 'false', Label>> = {
   true: { label: 'Attiva', tone: 'success' },

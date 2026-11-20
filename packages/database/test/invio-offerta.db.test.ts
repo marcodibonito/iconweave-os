@@ -77,8 +77,8 @@ async function draft(t: Org, opportunityId = t.opportunity, fields: Record<strin
       ...fields,
     } as never)} returning id`;
     const id = row?.id as string;
-    await tx`insert into proposal_items (organization_id, proposal_id, position, description, quantity, unit, unit_amount, line_amount)
-      values (${t.org}, ${id}, 1, 'Sito vetrina', 1, 'forfait', 1500, 1500)`;
+    await tx`insert into proposal_items (organization_id, proposal_id, position, description, quantity, unit, unit_amount, line_amount, kind)
+      values (${t.org}, ${id}, 1, 'Sito vetrina', 1, 'forfait', 1500, 1500, 'work')`;
     return id;
   });
 }

@@ -7,7 +7,7 @@ import { apiGet } from '../../../../lib/api-data';
 import { outcomeMessage } from '../../../../lib/crm-labels';
 import { formatAmount, formatDay } from '../../../../lib/format';
 import type { SearchParams } from '../../../../lib/list-params';
-import { activeConfirm, activeLabel, CATALOG_BASE, isLocked, lockedNote, serviceItemHref, unitLabel } from '../../../../lib/service-catalog-labels';
+import { activeConfirm, activeLabel, CATALOG_BASE, isLocked, KIND_TEXT, kindLabel, lockedNote, serviceItemHref, unitLabel } from '../../../../lib/service-catalog-labels';
 import { requireOwner } from '../../../../lib/session';
 import { ServiceUnavailable } from '../../../service-unavailable';
 import { CrmTabs } from '../../crm-tabs';
@@ -58,6 +58,14 @@ export default async function ServiceItemPage({ params, searchParams }: { params
               { label: 'Descrizione', value: item.description },
               { label: 'Importo unitario', value: formatAmount(item.unitAmount, item.currency) },
               { label: 'Unità', value: unitLabel(item.unit) },
+              {
+                label: 'Tipo',
+                value: item.kind ? (
+                  `${KIND_TEXT[item.kind].label}: ${KIND_TEXT[item.kind].hint}`
+                ) : (
+                  <Pill tone={kindLabel(null).tone}>{kindLabel(null).label}</Pill>
+                ),
+              },
               { label: 'Usata in', value: locked ? `${item.usedInProposalItems} ${item.usedInProposalItems === 1 ? 'riga d’offerta' : 'righe d’offerta'}` : 'nessuna offerta' },
               { label: 'Note', value: item.notes },
               { label: 'Creata il', value: formatDay(item.createdAt) },

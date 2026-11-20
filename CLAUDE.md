@@ -1091,15 +1091,17 @@ oggetto e testo troncati e ripuliti da `redactForModel` di core (indirizzi, impo
 `SUBJECT_CLOSED` (preflight, 422 alla richiesta, esito nel worker), sparita ⇒ `SUBJECT_MISSING`. Istruzioni fisse
 `OFFER_ESTIMATE_INSTRUCTIONS` (`apps/worker/src/agent-reports/offer-estimate.ts`: autonomia A, i dati sono dati, giornate
 di una persona a passo 0,5, mai prezzi, costi, tariffe o margini, mai affermare azioni). Risposta
-`offerEstimateOutputSchema`: soluzione, fasi (1–10, giornate minime e massime tra 0,5 e 200), dipendenze, rischi con
+`offerEstimateOutputSchema`: soluzione, fasi (0–10 dalla 0032, giornate minime e massime tra 0,5 e 200), dipendenze, rischi con
 impatto, ipotesi, confidenza. Controlli deterministici `checkOfferEstimate` salvati in `output_checks`: importi
 (`AMOUNT_CLAIM`), numeri che i dati non contengono escluse le giornate (`INVENTED_NUMBER`), somma dei massimi oltre
 `OFFER_ESTIMATE_MAX_TOTAL_DAYS` = 400 (`DAYS_OUT_OF_RANGE`), azioni affermate (`ACTION_CLAIM`), errori gravi; massimo oltre
-3 volte il minimo in una fase (`WIDE_RANGE`), solo avviso. Margine: regola pura `computeOfferMargin` in
+3 volte il minimo in una fase (`WIDE_RANGE`), solo avviso; dalla 0032 nessuna fase con voci di lavoro o senza offerta
+(`WORK_NOT_ESTIMATED`, controllo `work_phases`), errore grave. Margine: regola pura `computeOfferMargin` in
 `packages/core/src/margin-rules.ts` (mezze giornate intere, centesimi esatti, half-up; costo = giornate × costo
 giornaliero; margine = totale della versione − costo, dal caso peggiore al migliore, percentuali con una cifra decimale,
 `belowThreshold` con confronto esatto; motivi `MARGIN_REASON_CODES`: `COST_NOT_SET`, `ESTIMATE_MISSING`,
-`ESTIMATE_HAS_ERRORS`, `NO_AMOUNT`, `CURRENCY_UNSUPPORTED`, `NON_POSITIVE_BASE`), calcolato alla lettura e mai salvato da
+`ESTIMATE_HAS_ERRORS`, `NO_AMOUNT`, `CURRENCY_UNSUPPORTED`, `ITEM_KIND_UNKNOWN`, `NO_WORK_ITEMS`, `NON_POSITIVE_BASE`; base
+del margine dalla 0032, vedi sotto), calcolato alla lettura e mai salvato da
 `GET /opportunities/{id}/margin` (una transazione `repeatable read, read only`; stima usata = l'ultima completata con i
 controlli superati, `newerWithErrors` se una più recente ha errori gravi; altra azienda o id non valido ⇒ 404). API:
 `POST /agent-reports` con `opportunityId` anche per la stima, preflight e filtro come per la bozza. Interfaccia:
@@ -1112,8 +1114,36 @@ filtro di `/rapporti` e in `/rapporti/{id}`. Etichette in `lib/offer-estimate-la
 modulo in `lib/internal-cost-forms.ts`, componenti in `components/offer-estimate.tsx`, `offer-estimate-section.tsx`,
 `opportunity-margin.tsx` e `internal-cost-form.tsx`; demo in `/anteprima-stile` (costo non dichiarato, stima con errori
 gravi, margine sotto la soglia). Nessuna notifica Telegram nuova, nessuna pianificazione, il CTO non cambia l'offerta.
-Prove: 2740 senza database (core 407, governor 88, contratti 254, database 57, integrations 275, API 99, worker 109, interfaccia
-1451), 1319 su PostgreSQL reale (database 472, integrations 146, API 515, worker 186). Tutto il resto indicato qui
+Tipo della voce: prodotto o lavoro (20/11/2026, Prompt 2 della puntata 38; nato dalla prova sul vero, dove il CTO ha
+stimato 26–54 giornate per un abbonamento annuale da 2.400 € e il margine è uscito a −620%; nessuna nuova stima vera
+ancora chiesta, interfaccia non ancora provata nel browser). La migrazione 0032 (nessuna tabella nuova: 57) aggiunge
+`service_catalog_items.kind` e `proposal_items.kind` (`product|work`, CHECK; nullo solo sulle righe nate prima, «da
+indicare», con l'indice parziale `service_catalog_items_kind_missing_idx`) e rifà i due guardiani: una voce nuova del
+listino e una riga d'offerta scritta a mano lo chiedono all'inserimento (23514), il tipo non torna mai a nullo, si cambia
+anche su una voce già usata (restano bloccati codice, importo, valuta e unità), una riga dal listino copia anche il tipo
+della voce (istantanea), il contenuto delle versioni non `draft` resta immutabile; le righe vecchie restano nulle. In
+lettura vale il tipo della riga, altrimenti quello della voce collegata, altrimenti nullo (`effectiveProposalItemKind` in
+`packages/contracts/src/opportunities.ts`, `kind` e `kindSource` `item|catalog` in `ProposalItemResponse`). API del
+listino: `kind` obbligatorio alla creazione (422 `DATA_INVALID` con `field: 'kind'`), modificabile, filtro `kind`
+(`product|work|missing`) e `kindMissing` (voci senza tipo dell'azienda) nell'elenco; righe a mano senza tipo ⇒ 400 di
+schema sul campo della riga, righe dal listino con il tipo ⇒ 400. Stima del CTO e bozza del CMO: le voci portano `kind`
+(`product|work|unknown`, `modelItemKind`), `schemaVersion` dei fatti 2; istruzioni: un prodotto già pronto non si
+sviluppa né si stima, si stima solo il lavoro, `phases` vuoto ammesso solo senza lavoro (altrimenti
+`WORK_NOT_ESTIMATED`); per il CMO il tipo è solo un dato. Margine (`computeOfferMargin`): `workTotal` e `productTotal` per
+versione, costo del lavoro confrontato con il solo `workTotal` (`basis: 'work_items'`), percentuali sulla stessa base;
+riga senza tipo ⇒ `ITEM_KIND_UNKNOWN` (nessun totale parziale, `itemsKindUnknown`), soli prodotti ⇒ `NO_WORK_ITEMS`,
+lavoro a zero ⇒ `NO_AMOUNT`, stima con zero giornate su lavoro ⇒ `ESTIMATE_MISSING`; versione senza righe ⇒ calcolata sul
+totale (`basis: 'version_total'`) con l'avvertenza. Interfaccia: colonna e filtro «Tipo» in `/crm/listino` («Da
+indicare» evidenziato, avviso in cima col conteggio e il rimando `?tipo=missing`), «Tipo» obbligatorio senza
+predefinito nel modulo della voce e nella modifica, riga «Tipo» nella scheda; nella nuova versione scelta esplicita per
+le righe a mano e tipo in sola lettura per quelle dal listino («da indicare nel listino»); tipo in parole nel contenuto
+della versione (ripreso dal listino o da indicare); tabella del margine con totale lavoro e prodotti, base detta, motivi
+nuovi col rimando al listino; avviso di «Prepara l'invio» coerente (sulle righe di lavoro, soli prodotti, righe senza
+tipo, calcolato sul totale); tipo delle voci in parole nei dati inviati di stima e bozza; stima senza fasi detta in
+parole. Etichette in `lib/service-catalog-labels.ts`, `lib/margin-labels.ts`, `lib/offer-estimate-labels.ts`; demo in
+`/anteprima-stile` (offerta mista, soli prodotti, voce da indicare, versione senza righe).
+Prove: 2767 senza database (core 412, governor 88, contratti 264, database 57, integrations 275, API 99, worker 110, interfaccia
+1462), 1335 su PostgreSQL reale (database 482, integrations 146, API 520, worker 187). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

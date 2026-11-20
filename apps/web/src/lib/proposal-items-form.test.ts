@@ -52,4 +52,20 @@ describe('righe della nuova versione dell’offerta', () => {
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.state.fieldErrors.subject).toMatch(/una riga/);
   });
+
+  it('tipo (0032): riga a mano con il tipo scelto; senza ⇒ errore sotto il campo; dal listino non si manda', () => {
+    const items = readProposalItems(
+      form({ itemCount: '1', 'items.0.description': 'Analisi', 'items.0.unit': 'ora', 'items.0.unitAmount': '50', 'items.0.quantity': '3', 'items.0.kind': 'work' }),
+    );
+    expect(items).toEqual([{ description: 'Analisi', unit: 'ora', unitAmount: '50', quantity: '3', kind: 'work' }]);
+    const missing = prepare(
+      proposalCreateSpec,
+      form({ itemCount: '1', 'items.0.description': 'Analisi', 'items.0.unit': 'ora', 'items.0.unitAmount': '50', 'items.0.quantity': '3', subject: 'Offerta' }),
+    );
+    expect(missing.ok).toBe(false);
+    if (!missing.ok) expect(missing.state.fieldErrors['items.0.kind']).toMatch(/prodotto o un lavoro/);
+    expect(readProposalItems(form({ itemCount: '1', 'items.0.catalogItemId': CATALOG_ID, 'items.0.quantity': '1', 'items.0.kind': 'product' }))).toEqual([
+      { catalogItemId: CATALOG_ID, quantity: '1' },
+    ]);
+  });
 });

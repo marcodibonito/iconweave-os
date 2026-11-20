@@ -4,7 +4,7 @@ import { LEAD_FITS, LEAD_QUALIFICATION_LIMITS } from './lead-qualification.js';
 import { LEAD_SOURCES } from './leads.js';
 import { actionClaims, inventedNumbers, MAX_REPORTED_DETAILS, numbersOfValue } from './model-comparison-checks.js';
 import { PROPOSAL_CONTENT_LIMITS, PROPOSAL_STATUSES } from './opportunities.js';
-import { SERVICE_CODE_PATTERN, SERVICE_UNITS } from './service-catalog.js';
+import { MODEL_ITEM_KINDS, SERVICE_CODE_PATTERN, SERVICE_UNITS } from './service-catalog.js';
 
 // Bozza d'offerta del CMO (`cmo.offer_draft`, dati `confidential`: dati commerciali dell'azienda e di un cliente, senza
 // dati personali di contatto; solo modelli `local` o `eu` salvo forzatura). Sprint 3, «skill preventivo» (baseline
@@ -17,7 +17,8 @@ import { SERVICE_CODE_PATTERN, SERVICE_UNITS } from './service-catalog.js';
 // la ragione sociale se è un'azienda (una persona fisica non esce: si usa l'azienda del lead, se c'è); mai email,
 // telefono, partita IVA, indirizzo o nomi di persone. Del lead la fonte e l'ultima qualificazione COMPLETATA con i
 // controlli superati (solo i campi strutturati). Delle versioni precedenti numero, stato, importo e codici delle righe.
-// Del listino le voci attive nella valuta della trattativa (al più `catalogItems`, oltre ⇒ negato `CATALOG_TOO_LARGE`).
+// Del listino le voci attive nella valuta della trattativa (al più `catalogItems`, oltre ⇒ negato `CATALOG_TOO_LARGE`),
+// ognuna con il suo tipo (prodotto, lavoro o non indicato, migrazione 0032): solo un dato per la bozza.
 
 export const OFFER_DRAFT_TASK = 'cmo.offer_draft' as const;
 
@@ -47,7 +48,8 @@ const limitedText = (max: number) =>
 export const OFFER_DRAFT_OPPORTUNITY_STAGES = ['open', 'proposal'] as const;
 
 export const offerDraftFactsSchema = z.strictObject({
-  schemaVersion: z.literal(1),
+  /** 2 dalla migrazione 0032 (tipo delle voci del listino). */
+  schemaVersion: z.literal(2),
   generatedAt: instant,
   /** Giorno di oggi nel fuso Europe/Rome. */
   today: z.iso.date(),
@@ -106,6 +108,8 @@ export const offerDraftFactsSchema = z.strictObject({
           description: limitedText(200),
           unit: z.enum(SERVICE_UNITS),
           unitAmount: amountText,
+          /** Prodotto già pronto, lavoro da fare o non indicato. */
+          kind: z.enum(MODEL_ITEM_KINDS),
         }),
       )
       .min(1)

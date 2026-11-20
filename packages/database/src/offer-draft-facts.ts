@@ -1,6 +1,7 @@
 import {
   LEAD_QUALIFICATION_TASK,
   leadQualificationOutputSchema,
+  modelItemKind,
   OFFER_DRAFT_INPUT_LIMITS,
   type OfferDraftFacts,
   offerDraftFactsSchema,
@@ -107,6 +108,7 @@ export async function readOfferDraftFactsIn(tx: Transaction, input: OfferDraftFa
       description: serviceCatalogItems.description,
       unit: serviceCatalogItems.unit,
       unitAmount: serviceCatalogItems.unitAmount,
+      kind: serviceCatalogItems.kind,
     })
     .from(serviceCatalogItems)
     .where(catalogWhere)
@@ -198,7 +200,7 @@ export async function readOfferDraftFactsIn(tx: Transaction, input: OfferDraftFa
 
   const isCompany = client?.kind !== 'person';
   const facts: OfferDraftFacts = {
-    schemaVersion: 1,
+    schemaVersion: 2,
     generatedAt: now.toISOString(),
     today: romeDate(now),
     opportunity: {
@@ -229,6 +231,7 @@ export async function readOfferDraftFactsIn(tx: Transaction, input: OfferDraftFa
         description: item.description,
         unit: item.unit as OfferDraftFacts['catalog']['items'][number]['unit'],
         unitAmount: item.unitAmount,
+        kind: modelItemKind(item.kind),
       })),
     },
   };

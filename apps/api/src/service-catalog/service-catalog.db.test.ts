@@ -6,6 +6,7 @@ import type {
   OpportunityResponse,
   ProposalResponse,
   ServiceCatalogItemResponse,
+  ServiceCatalogListResponse,
 } from '@iconweave/contracts';
 import { sql } from '@iconweave/database';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -33,7 +34,7 @@ let counter = 0;
 async function newItem(body: Record<string, unknown> = {}, session?: string): Promise<ServiceCatalogItemResponse> {
   counter += 1;
   const reply = await api<ServiceCatalogItemResponse>('/service-catalog', {
-    body: { code: `VOCE-${counter}`, description: `Servizio ${counter}`, unitAmount: '100', unit: 'forfait', ...body },
+    body: { code: `VOCE-${counter}`, description: `Servizio ${counter}`, unitAmount: '100', unit: 'forfait', kind: 'work', ...body },
     ...(session ? { session } : {}),
   });
   expect(reply.status, JSON.stringify(reply.body)).toBe(201);
@@ -66,6 +67,7 @@ describe('listino dei servizi', () => {
       unitAmount: '4500.50',
       currency: 'EUR',
       unit: 'forfait',
+      kind: 'work',
       active: true,
       notes: 'Chiavi in mano',
       usedInProposalItems: 0,
@@ -84,7 +86,7 @@ describe('listino dei servizi', () => {
     expect(negative.status).toBe(400);
     const first = await newItem();
     const twin = await api<ErrorResponse>('/service-catalog', {
-      body: { code: first.code.toLowerCase(), description: 'Doppione', unitAmount: '1', unit: 'ora' },
+      body: { code: first.code.toLowerCase(), description: 'Doppione', unitAmount: '1', unit: 'ora', kind: 'work' },
     });
     expect(twin).toMatchObject({ status: 409, body: { code: 'DUPLICATE', field: 'code' } });
     const renamed = await patchItem((await newItem()).id, { code: first.code });
@@ -123,6 +125,61 @@ describe('listino dei servizi', () => {
   });
 });
 
+describe('tipo della voce (migrazione 0032)', () => {
+  it('obbligatorio alla creazione ⇒ 422 sul campo kind; valore fuori dall’insieme ⇒ 400', async () => {
+    const missing = await api<ErrorResponse>('/service-catalog', { body: { code: 'SENZA-TIPO', description: 'X', unitAmount: '1', unit: 'ora' } });
+    expect(missing).toMatchObject({ status: 422, body: { code: 'DATA_INVALID', field: 'kind' } });
+    const wrong = await api<ErrorResponse>('/service-catalog', { body: { code: 'TIPO-STRANO', description: 'X', unitAmount: '1', unit: 'ora', kind: 'servizio' } });
+    expect(wrong.status).toBe(400);
+    expect((await api<ListResponse<ServiceCatalogItemResponse>>('/service-catalog?q=SENZA-TIPO')).body.total).toBe(0);
+  });
+
+  it('filtro per tipo e conteggio delle voci da indicare su tutto il listino', async () => {
+    await newItem({ code: 'FILTRO-PRODOTTO', description: 'Filtro prodotto', kind: 'product' });
+    const work = await newItem({ code: 'FILTRO-LAVORO', description: 'Filtro lavoro', kind: 'work' });
+    const pending = await newItem({ code: 'FILTRO-VECCHIA', description: 'Filtro vecchia', kind: 'work' });
+    // Una voce «di prima» della 0032, senza tipo: simulata togliendolo con il guardiano spento.
+    await h.db.execute(sql`alter table service_catalog_items disable trigger service_catalog_items_guard`);
+    await h.db.execute(sql`update service_catalog_items set kind = null where id = ${pending.id}`);
+    await h.db.execute(sql`alter table service_catalog_items enable trigger service_catalog_items_guard`);
+    const codes = async (kind: string) =>
+      (await api<ServiceCatalogListResponse>(`/service-catalog?q=FILTRO&kind=${kind}`)).body.items.map((item) => item.code);
+    expect(await codes('product')).toEqual(['FILTRO-PRODOTTO']);
+    expect(await codes('work')).toEqual(['FILTRO-LAVORO']);
+    expect(await codes('missing')).toEqual(['FILTRO-VECCHIA']);
+    expect((await api(`/service-catalog?kind=unknown`)).status).toBe(400);
+    const list = await api<ServiceCatalogListResponse>('/service-catalog?q=FILTRO-LAVORO');
+    expect(list.body).toMatchObject({ total: 1, kindMissing: 1 });
+    expect((await api<ServiceCatalogItemResponse>(`/service-catalog/${pending.id}`)).body.kind).toBeNull();
+    // Indicato il tipo, il conteggio scende; tornare a «da indicare» non si può (null ⇒ 400).
+    expect((await patchItem(pending.id, { kind: 'product' })).body.kind).toBe('product');
+    expect((await api<ServiceCatalogListResponse>('/service-catalog')).body.kindMissing).toBe(0);
+    expect((await patchItem(pending.id, { kind: null })).status).toBe(400);
+    expect(work.kind).toBe('work');
+  });
+
+  it('il tipo si cambia anche su una voce usata; la riga tiene la sua istantanea', async () => {
+    const item = await newItem({ code: 'TIPO-USATA', kind: 'work' });
+    const opportunity = await newOpportunity();
+    const reply = await addProposal(opportunity.id, { items: [{ catalogItemId: item.id, quantity: '1' }] });
+    expect(reply.body.items[0]).toMatchObject({ kind: 'work', kindSource: 'item' });
+    const changed = await patchItem(item.id, { kind: 'product' });
+    expect(changed).toMatchObject({ status: 200, body: { kind: 'product', usedInProposalItems: 1 } });
+    expect((await patchItem(item.id, { unitAmount: '1' })).status).toBe(409);
+    const detail = await api<OpportunityDetailResponse>(`/opportunities/${opportunity.id}`);
+    expect(detail.body.proposals[0]?.items[0]).toMatchObject({ kind: 'work', kindSource: 'item' });
+  });
+
+  it('riga scritta a mano senza tipo ⇒ 400 col motivo; riga dal listino con il tipo ⇒ 400', async () => {
+    const opportunity = await newOpportunity();
+    const free = await addProposal(opportunity.id, { items: [{ description: 'Formazione', quantity: '1', unit: 'ora', unitAmount: '80' }] });
+    expect(free).toMatchObject({ status: 400, body: { code: 'REQUEST_INVALID', issues: ['Indica se la riga è un prodotto o un lavoro'] } });
+    const item = await newItem();
+    const fromCatalog = await addProposal(opportunity.id, { items: [{ catalogItemId: item.id, quantity: '1', kind: 'product' }] });
+    expect(fromCatalog).toMatchObject({ status: 400, body: { code: 'REQUEST_INVALID' } });
+  });
+});
+
 describe('righe delle offerte', () => {
   it('dal listino (istantanea) e scritte a mano: importi half-up e totale calcolati dall’API', async () => {
     const hours = await newItem({ code: 'ORE-SVIL', description: 'Ore di sviluppo', unitAmount: '45.55', unit: 'ora' });
@@ -132,7 +189,7 @@ describe('righe delle offerte', () => {
       body: 'Buongiorno,\n<script>alert(1)</script> resta testo.\n\nIl team commerciale',
       items: [
         { catalogItemId: hours.id, quantity: '1.5' },
-        { description: 'Licenza annuale', quantity: '2', unit: 'anno', unitAmount: '120', code: 'lic-anno' },
+        { description: 'Licenza annuale', quantity: '2', unit: 'anno', unitAmount: '120', code: 'lic-anno', kind: 'product' },
       ],
     });
     expect(reply.status, JSON.stringify(reply.body)).toBe(201);
@@ -145,8 +202,8 @@ describe('righe delle offerte', () => {
       body: 'Buongiorno,\n<script>alert(1)</script> resta testo.\n\nIl team commerciale',
     });
     expect(reply.body.items).toMatchObject([
-      { position: 1, catalogItemId: hours.id, code: 'ORE-SVIL', description: 'Ore di sviluppo', quantity: '1.50', unit: 'ora', unitAmount: '45.55', lineAmount: '68.33' },
-      { position: 2, catalogItemId: null, code: 'LIC-ANNO', description: 'Licenza annuale', quantity: '2.00', unit: 'anno', unitAmount: '120.00', lineAmount: '240.00' },
+      { position: 1, catalogItemId: hours.id, code: 'ORE-SVIL', description: 'Ore di sviluppo', quantity: '1.50', unit: 'ora', unitAmount: '45.55', lineAmount: '68.33', kind: 'work', kindSource: 'item' },
+      { position: 2, catalogItemId: null, code: 'LIC-ANNO', description: 'Licenza annuale', quantity: '2.00', unit: 'anno', unitAmount: '120.00', lineAmount: '240.00', kind: 'product', kindSource: 'item' },
     ]);
     const detail = await api<OpportunityDetailResponse>(`/opportunities/${opportunity.id}`);
     expect(detail.body.stage).toBe('proposal');
@@ -192,7 +249,7 @@ describe('righe delle offerte', () => {
       [{ catalogItemId: active.id, quantity: '0' }],
       [{ catalogItemId: active.id, quantity: '1.234' }],
       [{ catalogItemId: active.id, quantity: '1', unitAmount: '1' }],
-      [{ description: 'Senza importo', quantity: '1', unit: 'ora' }],
+      [{ description: 'Senza importo', quantity: '1', unit: 'ora', kind: 'work' }],
       Array.from({ length: 101 }, () => ({ catalogItemId: active.id, quantity: '1' })),
     ]) {
       expect((await addProposal(opportunity.id, { items })).status, JSON.stringify(items)).toBe(400);

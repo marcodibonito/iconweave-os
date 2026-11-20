@@ -4,8 +4,14 @@
 //
 // - giornate minime e massime = somma delle fasi (a mezze giornate esatte);
 // - costo minimo e massimo = giornate × costo giornaliero, in centesimi esatti, arrotondato half-up al centesimo;
-// - per ogni versione dell'offerta in euro: margine minimo = totale − costo massimo, margine massimo = totale − costo
-//   minimo; percentuali sul totale con una cifra decimale half-up (base zero o negativa ⇒ null `NON_POSITIVE_BASE`);
+// - per ogni versione dell'offerta in euro con righe: totale del lavoro (righe `work`) e totale dei prodotti (righe
+//   `product`, migrazione 0032); il costo del lavoro si confronta con il SOLO totale del lavoro: margine minimo = totale
+//   del lavoro − costo massimo, margine massimo = totale del lavoro − costo minimo; percentuali sul totale del lavoro con
+//   una cifra decimale half-up (base zero o negativa ⇒ null `NON_POSITIVE_BASE`). I prodotti esistono già: non entrano
+//   nel margine del lavoro e si mostrano a parte. Solo prodotti ⇒ `NO_WORK_ITEMS`; almeno una riga senza tipo ⇒
+//   `ITEM_KIND_UNKNOWN` (nessun calcolo parziale);
+// - una versione senza righe (solo l'importo, come prima della 0029) si confronta, come prima, con il suo totale, ma con
+//   l'avvertenza che il tipo delle voci non è noto (`basis: 'version_total'`);
 // - `belowThreshold` se il margine minimo, in percentuale ESATTA (non arrotondata), è strettamente sotto la soglia.
 //
 // Calcolato alla lettura, mai salvato. Tutto in interi (BigInt), mai in virgola mobile: importi e soglie entrano come
@@ -21,9 +27,15 @@ export const MARGIN_CURRENCY = 'EUR';
  * - `COST_NOT_SET`: il proprietario non ha ancora dichiarato il costo giornaliero interno;
  * - `ESTIMATE_MISSING`: nessuna stima del CTO completata per la trattativa;
  * - `ESTIMATE_HAS_ERRORS`: le stime completate hanno errori gravi nei controlli (non si usano);
- * - `NO_AMOUNT`: la versione non ha un importo (zero);
+ * - `NO_AMOUNT`: la versione non ha un importo (zero), o le sue righe di lavoro sommano zero;
  * - `CURRENCY_UNSUPPORTED`: la versione non è in euro;
+ * - `ITEM_KIND_UNKNOWN`: almeno una riga della versione non ha il tipo (prodotto o lavoro): va indicato nel listino o
+ *   nella riga;
+ * - `NO_WORK_ITEMS`: la versione è solo di prodotti: il margine del lavoro non è calcolabile;
  * - `NON_POSITIVE_BASE`: percentuale su una base zero o negativa.
+ *
+ * Per una versione con righe di lavoro e una stima senza fasi (zero giornate) il motivo è `ESTIMATE_MISSING`: la stima
+ * usata non ha stimato il lavoro di questa versione.
  */
 export const MARGIN_REASON_CODES = [
   'COST_NOT_SET',
@@ -31,6 +43,8 @@ export const MARGIN_REASON_CODES = [
   'ESTIMATE_HAS_ERRORS',
   'NO_AMOUNT',
   'CURRENCY_UNSUPPORTED',
+  'ITEM_KIND_UNKNOWN',
+  'NO_WORK_ITEMS',
   'NON_POSITIVE_BASE',
 ] as const;
 export type MarginReasonCode = (typeof MARGIN_REASON_CODES)[number];
@@ -112,13 +126,31 @@ export function marginBelowThreshold(marginCents: bigint, totalCents: bigint, th
   return marginCents * 10000n < thresholdHundredths * totalCents;
 }
 
+/** Tipo di una riga d'offerta per il margine: prodotto, lavoro o null (da indicare). */
+export type MarginItemKind = 'product' | 'work' | null;
+
+export interface MarginItemInput {
+  /** Tipo come si legge (riga, altrimenti voce del listino collegata), null se da indicare. */
+  kind: MarginItemKind;
+  /** Importo di riga (stringa decimale con il punto, due decimali). */
+  lineAmount: string;
+}
+
 export interface MarginVersionInput {
   id: string;
   version: number;
   /** Totale della versione (stringa decimale con il punto, due decimali). */
   amount: string;
   currency: string;
+  /** Righe della versione; vuoto per una versione con l'importo scritto a mano. */
+  items: readonly MarginItemInput[];
 }
+
+/**
+ * Su che cosa si calcola il margine della versione: `work_items` (il totale delle sole righe di lavoro) o
+ * `version_total` (versione senza righe: il totale scritto a mano, con l'avvertenza che il tipo delle voci non è noto).
+ */
+export type MarginBasis = 'work_items' | 'version_total';
 
 export interface MarginInput {
   /** Costo giornaliero interno in vigore; null se non dichiarato. */
@@ -141,6 +173,41 @@ export interface MarginVersionResult {
   /** Margine minimo sotto la soglia (confronto esatto); null se non si calcola. */
   belowThreshold: boolean | null;
   reason: Exclude<MarginReasonCode, 'NON_POSITIVE_BASE'> | null;
+  /** Base del margine (vedi `MarginBasis`). */
+  basis: MarginBasis;
+  /** Somma delle righe di lavoro e dei prodotti; null senza righe o con righe senza tipo. */
+  workTotal: string | null;
+  productTotal: string | null;
+  /** Righe senza tipo (da indicare). */
+  itemsKindUnknown: number;
+}
+
+/** Totali per tipo delle righe di una versione; con righe senza tipo i totali non si danno. */
+export function itemTotalsByKind(items: readonly MarginItemInput[]): {
+  work: bigint;
+  product: bigint;
+  workItems: number;
+  productItems: number;
+  unknown: number;
+} {
+  let work = 0n;
+  let product = 0n;
+  let workItems = 0;
+  let productItems = 0;
+  let unknown = 0;
+  for (const item of items) {
+    const amount = parseCents(item.lineAmount);
+    if (item.kind === 'work') {
+      work += amount;
+      workItems += 1;
+    } else if (item.kind === 'product') {
+      product += amount;
+      productItems += 1;
+    } else {
+      unknown += 1;
+    }
+  }
+  return { work, product, workItems, productItems, unknown };
 }
 
 export interface MarginResult {
@@ -176,24 +243,40 @@ export function computeOfferMargin(input: MarginInput): MarginResult {
   if (input.cost !== null) threshold = parseThresholdHundredths(input.cost.marginThresholdPercent);
 
   const firstGlobal = reasons[0] ?? null;
+  const estimatedNoWork = halfDays !== null && halfDays.max === 0n;
   const versions = input.versions.map((version): MarginVersionResult => {
     const base = { id: version.id, version: version.version, total: version.amount, currency: version.currency };
     const empty = { marginMin: null, marginMax: null, marginMinPercent: null, marginMaxPercent: null, belowThreshold: null };
-    if (version.currency !== MARGIN_CURRENCY) return { ...base, ...empty, reason: 'CURRENCY_UNSUPPORTED' };
+    const hasItems = version.items.length > 0;
+    const totals = itemTotalsByKind(version.items);
+    const known = hasItems && totals.unknown === 0;
+    const parts = {
+      basis: (hasItems ? 'work_items' : 'version_total') as MarginBasis,
+      workTotal: known ? formatCents(totals.work) : null,
+      productTotal: known ? formatCents(totals.product) : null,
+      itemsKindUnknown: totals.unknown,
+    };
+    if (version.currency !== MARGIN_CURRENCY) return { ...base, ...empty, ...parts, reason: 'CURRENCY_UNSUPPORTED' };
     const total = parseCents(version.amount);
-    if (total <= 0n) return { ...base, ...empty, reason: 'NO_AMOUNT' };
+    if (total <= 0n) return { ...base, ...empty, ...parts, reason: 'NO_AMOUNT' };
+    if (hasItems && totals.unknown > 0) return { ...base, ...empty, ...parts, reason: 'ITEM_KIND_UNKNOWN' };
+    if (hasItems && totals.workItems === 0) return { ...base, ...empty, ...parts, reason: 'NO_WORK_ITEMS' };
+    const marginBase = hasItems ? totals.work : total;
+    if (marginBase <= 0n) return { ...base, ...empty, ...parts, reason: 'NO_AMOUNT' };
     if (firstGlobal !== null || costCents === null || threshold === null) {
-      return { ...base, ...empty, reason: firstGlobal ?? 'COST_NOT_SET' };
+      return { ...base, ...empty, ...parts, reason: firstGlobal ?? 'COST_NOT_SET' };
     }
-    const marginMin = total - costCents.max;
-    const marginMax = total - costCents.min;
+    if (estimatedNoWork) return { ...base, ...empty, ...parts, reason: 'ESTIMATE_MISSING' };
+    const marginMin = marginBase - costCents.max;
+    const marginMax = marginBase - costCents.min;
     return {
       ...base,
+      ...parts,
       marginMin: formatCents(marginMin),
       marginMax: formatCents(marginMax),
-      marginMinPercent: marginPercent(marginMin, total),
-      marginMaxPercent: marginPercent(marginMax, total),
-      belowThreshold: marginBelowThreshold(marginMin, total, threshold),
+      marginMinPercent: marginPercent(marginMin, marginBase),
+      marginMaxPercent: marginPercent(marginMax, marginBase),
+      belowThreshold: marginBelowThreshold(marginMin, marginBase, threshold),
       reason: null,
     };
   });
