@@ -74,6 +74,8 @@ export const MARGIN_REASON_CODE_VALUES = [
   'ESTIMATE_HAS_ERRORS',
   'NO_AMOUNT',
   'CURRENCY_UNSUPPORTED',
+  'ITEM_KIND_UNKNOWN',
+  'NO_WORK_ITEMS',
   'NON_POSITIVE_BASE',
 ] as const;
 export type MarginReasonCodeValue = (typeof MARGIN_REASON_CODE_VALUES)[number];
@@ -85,6 +87,14 @@ export interface MarginPercentResponse {
   reason: 'NON_POSITIVE_BASE' | null;
 }
 
+/**
+ * Base del margine di una versione: `work_items` (il totale delle sole righe di lavoro: i prodotti esistono già e non
+ * entrano nel margine del lavoro) o `version_total` (versione senza righe: il totale scritto a mano, con l'avvertenza che
+ * il tipo delle voci non è noto). Copia di `MarginBasis` di core.
+ */
+export const MARGIN_BASIS_VALUES = ['work_items', 'version_total'] as const;
+export type MarginBasisValue = (typeof MARGIN_BASIS_VALUES)[number];
+
 export interface OpportunityMarginVersion {
   proposalId: string;
   version: number;
@@ -92,11 +102,17 @@ export interface OpportunityMarginVersion {
   /** Totale della versione, come salvato. */
   total: string;
   currency: string;
+  basis: MarginBasisValue;
+  /** Somma delle righe di lavoro e dei prodotti (lavoro ⇒ base del margine); null senza righe o con righe senza tipo. */
+  workTotal: string | null;
+  productTotal: string | null;
+  /** Righe senza tipo (da indicare nel listino o nella riga). */
+  itemsKindUnknown: number;
   marginMin: string | null;
   marginMax: string | null;
   marginMinPercent: MarginPercentResponse | null;
   marginMaxPercent: MarginPercentResponse | null;
-  /** Margine minimo sotto la soglia (confronto esatto); null se non si calcola. */
+  /** Margine minimo sotto la soglia (confronto esatto), in percentuale sulla base; null se non si calcola. */
   belowThreshold: boolean | null;
   reason: Exclude<MarginReasonCodeValue, 'NON_POSITIVE_BASE'> | null;
 }

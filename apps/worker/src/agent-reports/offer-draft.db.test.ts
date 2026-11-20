@@ -55,6 +55,7 @@ async function catalogItem(code: string, fields: Partial<typeof schema.serviceCa
     unitAmount: '100.00',
     currency: 'EUR',
     unit: 'forfait',
+    kind: 'work',
     createdBy: A.user,
     updatedBy: A.user,
     ...fields,
@@ -114,7 +115,7 @@ beforeAll(async () => {
     createdBy: A.user,
   });
   await catalogItem('SVIL-GEST', { unitAmount: '9000.00' });
-  await catalogItem('ASSIST-MESE', { unitAmount: '150.00', unit: 'mese' });
+  await catalogItem('ASSIST-MESE', { unitAmount: '150.00', unit: 'mese', kind: 'product' });
   await catalogItem('VECCHIA', { active: false });
   runner = new AgentReportRunner({ db, gateway: new ModelGateway({ db, providers: [provider], clock }), logger, clock });
 });

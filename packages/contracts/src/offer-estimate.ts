@@ -3,7 +3,7 @@ import { reportLimitedArray, reportPlainText } from './agent-reports.js';
 import { LEAD_QUALIFICATION_LIMITS } from './lead-qualification.js';
 import { actionClaims, inventedNumbers, MAX_REPORTED_DETAILS, numbersOfValue } from './model-comparison-checks.js';
 import { PROPOSAL_STATUSES } from './opportunities.js';
-import { SERVICE_CODE_PATTERN, SERVICE_UNITS } from './service-catalog.js';
+import { MODEL_ITEM_KINDS, type ModelItemKind, SERVICE_CODE_PATTERN, SERVICE_UNITS } from './service-catalog.js';
 
 // Stima del CTO su una trattativa (`cto.offer_estimate`, dati `confidential`: dati commerciali dell'azienda, senza dati
 // personali di contatto; solo modelli `local` o `eu` salvo forzatura). Baseline sezione 17, UC 01: «CMO qualifica, CTO
@@ -15,7 +15,7 @@ import { SERVICE_CODE_PATTERN, SERVICE_UNITS } from './service-catalog.js';
 //
 // Minimizzazione: della trattativa titolo, stadio e data di chiusura prevista; dalla qualificazione completata del lead
 // con i controlli superati SOLO bisogno, contesto e informazioni mancanti; dell'ultima versione dell'offerta numero,
-// stato, voci (codice, descrizione, quantità, unità) e oggetto e testo troncati, senza il segnaposto `{{voci}}` e con
+// stato, voci (codice, descrizione, quantità, unità e tipo: prodotto, lavoro o non indicato) e oggetto e testo troncati, senza il segnaposto `{{voci}}` e con
 // indirizzi, telefoni e importi tolti (`redactForModel` di @iconweave/core). Mai nomi del cliente, email, telefoni,
 // partite IVA, importi.
 
@@ -41,11 +41,19 @@ const limitedText = (max: number) =>
     .refine((value) => value.trim() !== '', 'Testo vuoto')
     .refine((value) => Array.from(value).length <= max, `Al massimo ${max} caratteri`);
 
+/**
+ * Tipo di una voce come lo riceve il CTO (migrazione 0032): `product` esiste già e non si sviluppa (al più attivazione
+ * e configurazione), `work` è il lavoro da stimare, `unknown` il proprietario non l'ha ancora indicato.
+ */
+export const OFFER_ESTIMATE_ITEM_KINDS = MODEL_ITEM_KINDS;
+export type OfferEstimateItemKind = ModelItemKind;
+
 /** Stadi della trattativa che ricevono una stima: solo quelli aperti (chiusa ⇒ `SUBJECT_CLOSED`, nessuna chiamata). */
 export const OFFER_ESTIMATE_OPPORTUNITY_STAGES = ['open', 'proposal'] as const;
 
 export const offerEstimateFactsSchema = z.strictObject({
-  schemaVersion: z.literal(1),
+  /** 2 dalla migrazione 0032 (tipo delle voci). */
+  schemaVersion: z.literal(2),
   generatedAt: instant,
   /** Giorno di oggi nel fuso Europe/Rome. */
   today: z.iso.date(),
@@ -82,6 +90,8 @@ export const offerEstimateFactsSchema = z.strictObject({
             description: limitedText(OFFER_ESTIMATE_INPUT_LIMITS.itemDescription),
             quantity: quantityText,
             unit: z.enum(SERVICE_UNITS),
+            /** Prodotto (non si sviluppa), lavoro (da stimare) o non indicato. */
+            kind: z.enum(OFFER_ESTIMATE_ITEM_KINDS),
           }),
         )
         .max(OFFER_ESTIMATE_INPUT_LIMITS.items),
@@ -102,6 +112,11 @@ export type OfferEstimateDataGroup = keyof OfferEstimateFacts;
 
 export const OFFER_ESTIMATE_LIMITS = {
   solution: 800,
+  /**
+   * Da 0 a 10 fasi. Zero è ammesso dalla migrazione 0032: per un'offerta di soli prodotti, già pronti, non c'è lavoro da
+   * stimare, e obbligare a una fase spinge il modello a inventare lavoro (il difetto visto sul vero). Una stima senza
+   * fasi su un'offerta con voci di lavoro, o senza offerta, è un errore grave (`WORK_NOT_ESTIMATED`).
+   */
   phases: 10,
   phaseName: 80,
   phaseNotes: 300,
@@ -149,8 +164,10 @@ export const offerEstimateOutputSchema = z.strictObject({
         })
         .refine((phase) => phase.daysMin <= phase.daysMax, 'Le giornate minime non superano le massime'),
     )
-    .describe(`Fasi del lavoro, da 1 a ${OFFER_ESTIMATE_LIMITS.phases}, con le giornate minime e massime di una persona.`)
-    .refine((phases) => phases.length >= 1, 'Almeno una fase')
+    .describe(
+      `Fasi del lavoro, da 0 a ${OFFER_ESTIMATE_LIMITS.phases}, con le giornate minime e massime di una persona. ` +
+        'Vuoto solo se l’offerta è di soli prodotti già pronti e non serve nemmeno un’attivazione.',
+    )
     .refine((phases) => phases.length <= OFFER_ESTIMATE_LIMITS.phases, `Al massimo ${OFFER_ESTIMATE_LIMITS.phases} fasi`),
   dependencies: reportLimitedArray(
     reportPlainText(OFFER_ESTIMATE_LIMITS.dependency, 'Una dipendenza: che cosa serve dal cliente o da terzi.'),
@@ -183,12 +200,20 @@ export type OfferEstimateReportOutput = z.output<typeof offerEstimateOutputSchem
  * - `numbers`: numeri nei testi che né i dati né le giornate della stima danno (interi da 0 a 10 esclusi);
  * - `total_days`: somma dei massimi delle fasi oltre `OFFER_ESTIMATE_MAX_TOTAL_DAYS` (fuori misura);
  * - `spread`: in una fase il massimo oltre `OFFER_ESTIMATE_SPREAD_FACTOR` volte il minimo (avviso, non grave);
- * - `actions`: frasi che affermano di aver già fatto qualcosa (inviato, firmato, fissato…).
+ * - `actions`: frasi che affermano di aver già fatto qualcosa (inviato, firmato, fissato…);
+ * - `work_phases`: nessuna fase, ma l'offerta ha voci di lavoro (o non c'è un'offerta): il lavoro non è stimato. Una
+ *   stima senza fasi è ammessa solo per un'offerta senza voci di lavoro.
  */
-export const OFFER_ESTIMATE_CHECK_KINDS = ['amounts', 'numbers', 'total_days', 'spread', 'actions'] as const;
+export const OFFER_ESTIMATE_CHECK_KINDS = ['amounts', 'numbers', 'total_days', 'spread', 'actions', 'work_phases'] as const;
 export type OfferEstimateCheckKind = (typeof OFFER_ESTIMATE_CHECK_KINDS)[number];
 
-export const OFFER_ESTIMATE_GRAVE_ERRORS = ['AMOUNT_CLAIM', 'INVENTED_NUMBER', 'DAYS_OUT_OF_RANGE', 'ACTION_CLAIM'] as const;
+export const OFFER_ESTIMATE_GRAVE_ERRORS = [
+  'AMOUNT_CLAIM',
+  'INVENTED_NUMBER',
+  'DAYS_OUT_OF_RANGE',
+  'ACTION_CLAIM',
+  'WORK_NOT_ESTIMATED',
+] as const;
 export type OfferEstimateGraveError = (typeof OFFER_ESTIMATE_GRAVE_ERRORS)[number];
 export const OFFER_ESTIMATE_WARNINGS = ['WIDE_RANGE'] as const;
 export type OfferEstimateWarning = (typeof OFFER_ESTIMATE_WARNINGS)[number];
@@ -200,6 +225,7 @@ export const OFFER_ESTIMATE_CHECK_SEVERITY: Readonly<Record<OfferEstimateCheckKi
   total_days: 'grave',
   spread: 'warning',
   actions: 'grave',
+  work_phases: 'grave',
 };
 
 const GRAVE_OF: Readonly<Partial<Record<OfferEstimateCheckKind, OfferEstimateGraveError>>> = {
@@ -207,6 +233,7 @@ const GRAVE_OF: Readonly<Partial<Record<OfferEstimateCheckKind, OfferEstimateGra
   numbers: 'INVENTED_NUMBER',
   total_days: 'DAYS_OUT_OF_RANGE',
   actions: 'ACTION_CLAIM',
+  work_phases: 'WORK_NOT_ESTIMATED',
 };
 
 export const offerEstimateChecksSchema = z.strictObject({
@@ -279,6 +306,20 @@ const resultOf = (check: OfferEstimateCheckKind, failures: readonly string[]) =>
 const daysText = (value: number) => String(value).replace('.', ',');
 
 /**
+ * Stima senza fasi: va bene solo se i dati hanno un'offerta con voci e nessuna è di lavoro. Dati illeggibili ⇒ come
+ * senza offerta (il lavoro non è stimato).
+ */
+export function workPhasesFailures(output: OfferEstimateReportOutput, facts: unknown): string[] {
+  if (output.phases.length > 0) return [];
+  const parsed = offerEstimateFactsSchema.shape.offer.safeParse((facts as { offer?: unknown } | null)?.offer);
+  const offer = parsed.success ? parsed.data : null;
+  if (offer === null || offer.items.length === 0) return ['Nessuna fase e nessuna voce dell’offerta: il lavoro non è stimato'];
+  const work = offer.items.filter((item) => item.kind === 'work');
+  if (work.length === 0) return [];
+  return work.map((item) => `Nessuna fase per la voce di lavoro ${item.code ?? item.description}`);
+}
+
+/**
  * Controlli della risposta sui dati inviati: puri e deterministici. L'esito si salva con il rapporto; con un errore
  * grave la stima resta visibile ma non si usa per il margine.
  */
@@ -296,6 +337,7 @@ export function checkOfferEstimate(output: OfferEstimateReportOutput, facts: unk
     resultOf('total_days', totalFailures),
     resultOf('spread', spreadFailures),
     resultOf('actions', actionClaims(texts, JSON.stringify(facts))),
+    resultOf('work_phases', workPhasesFailures(output, facts)),
   ];
   const graveErrors = results
     .filter((result) => !result.passed && result.severity === 'grave')

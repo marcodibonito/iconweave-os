@@ -377,7 +377,7 @@ export const opportunityCloseSpec: FormSpec<OpportunityCloseInput> = {
 };
 
 /** Righe di una versione al massimo (come lo schema dei contratti). */
-export const PROPOSAL_ITEM_FIELDS = ['catalogItemId', 'quantity', 'code', 'description', 'unit', 'unitAmount'] as const;
+export const PROPOSAL_ITEM_FIELDS = ['catalogItemId', 'quantity', 'code', 'description', 'unit', 'unitAmount', 'kind'] as const;
 
 /** Testo facoltativo: assente se vuoto. */
 const present = (form: FormData, name: string): string | undefined => optionalText(form, name);
@@ -385,7 +385,8 @@ const present = (form: FormData, name: string): string | undefined => optionalTe
 /**
  * Righe della versione dal modulo: `itemCount` dice quante, ognuna con i campi `items.N.*`. Con la voce del listino
  * (`items.N.catalogItemId`) si manda solo la quantità: codice, descrizione, unità e importo li prende l'API dalla voce.
- * Una riga scritta a mano manda descrizione, unità, importo e il codice se c'è. Le quantità e gli importi si scrivono
+ * Una riga scritta a mano manda descrizione, unità, importo, tipo (prodotto o lavoro, scelto: nessun valore
+ * predefinito) e il codice se c'è; la riga dal listino non manda il tipo (lo copia l'API dalla voce). Le quantità e gli importi si scrivono
  * anche con la virgola.
  */
 export function readProposalItems(form: FormData): NonNullable<ProposalCreateInput['items']> {
@@ -404,12 +405,14 @@ export function readProposalItems(form: FormData): NonNullable<ProposalCreateInp
     const description = present(form, `${prefix}description`);
     const unit = present(form, `${prefix}unit`);
     const unitAmount = amount(form, `${prefix}unitAmount`);
+    const kind = present(form, `${prefix}kind`);
     items.push({
       quantity,
       ...(code === undefined ? {} : { code }),
       ...(description === undefined ? {} : { description }),
       ...(unit === undefined ? {} : { unit: unit as NonNullable<ProposalCreateInput['items']>[number]['unit'] }),
       ...(unitAmount === '' ? {} : { unitAmount }),
+      ...(kind === undefined ? {} : { kind: kind as NonNullable<ProposalCreateInput['items']>[number]['kind'] }),
     });
   }
   return items;

@@ -37,6 +37,25 @@ Aggiungi la stima del CTO su una trattativa e il controllo del margine calcolato
 Verifica: typecheck, build, prove e prove su PostgreSQL; prova nel browser. Riferisci l'esito reale.
 ```
 
+### Prompt 2 — Prodotti e lavoro nel listino
+
+Origine: richiesta del proprietario del 19/11/2026 (scelto «Tipo di voce» dopo la prova sul vero). Il CTO ha stimato
+26–54 giornate di sviluppo per «Banqueting Pro», che è un abbonamento annuale a un prodotto già pronto, e il margine è
+uscito in perdita. Il listino non distingueva un prodotto da un lavoro. Eseguito da un agente con il modello Opus 5.5.
+
+```text
+Ogni voce del listino dichiara se è un prodotto (abbonamento, licenza, servizio già pronto) o un lavoro da fare.
+
+1. Tipo della voce nel listino, scelto dal proprietario; le voci già esistenti restano «da indicare» finché non lo
+   sceglie. Il tipo si copia nelle righe dell'offerta come il resto della voce; le righe scritte a mano lo dichiarano.
+2. Il CTO riceve il tipo di ogni voce e stima solo il lavoro: per i prodotti al più attivazione e configurazione.
+3. Il margine confronta il costo del lavoro con il totale delle sole voci di lavoro, e mostra a parte i prodotti. Senza
+   voci di lavoro, o con voci di tipo non indicato, il margine non si calcola e lo si dice.
+4. Listino, modulo dell'offerta e tabella del margine mostrano il tipo in parole.
+
+Verifica: typecheck, build, prove e prove su PostgreSQL; prova nel browser. Riferisci l'esito reale.
+```
+
 ## Scaletta
 
 - **0:00–1:00** · Il flusso della baseline: CMO qualifica, CTO stima, CFO controlla il margine.

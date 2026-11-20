@@ -1,4 +1,4 @@
-import type { ListResponse, ServiceCatalogItemResponse } from '@iconweave/contracts';
+import type { ServiceCatalogItemResponse, ServiceCatalogListResponse } from '@iconweave/contracts';
 import Link from 'next/link';
 import { NoteIcon, PlusIcon } from '../../../components/icons';
 import {
@@ -18,7 +18,17 @@ import { WorkPage } from '../../../components/work-page';
 import { apiGet } from '../../../lib/api-data';
 import { formatAmount } from '../../../lib/format';
 import { apiListQuery, type FilterSpec, keepFields, listHref, listPagination, type ListParams, readListParams, type SearchParams } from '../../../lib/list-params';
-import { activeLabel, CATALOG_BASE, CATALOG_NOTE, isLocked, serviceItemHref, unitLabel } from '../../../lib/service-catalog-labels';
+import {
+  activeLabel,
+  CATALOG_BASE,
+  CATALOG_NOTE,
+  isLocked,
+  KIND_FILTER_OPTIONS,
+  kindLabel,
+  kindMissingNote,
+  serviceItemHref,
+  unitLabel,
+} from '../../../lib/service-catalog-labels';
 import { requireOwner } from '../../../lib/session';
 import { ServiceUnavailable } from '../../service-unavailable';
 import { CrmTabs } from '../crm-tabs';
@@ -27,16 +37,20 @@ export const dynamic = 'force-dynamic';
 export const metadata = { title: 'CRM · Listino · Iconweave OS' };
 
 const BASE = CATALOG_BASE;
-const FILTERS: readonly FilterSpec[] = [{ param: 'attive', apiParam: 'active', values: ['true', 'false'] }];
+const FILTERS: readonly FilterSpec[] = [
+  { param: 'attive', apiParam: 'active', values: ['true', 'false'] },
+  { param: 'tipo', apiParam: 'kind', values: ['product', 'work', 'missing'] },
+];
 
 export default async function CatalogPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const owner = await requireOwner();
   if (!owner) return <ServiceUnavailable retryHref={CATALOG_BASE} />;
   const params = readListParams(await searchParams, FILTERS);
-  const result = await apiGet<ListResponse<ServiceCatalogItemResponse>>(`/service-catalog${apiListQuery(params, FILTERS)}`);
+  const result = await apiGet<ServiceCatalogListResponse>(`/service-catalog${apiListQuery(params, FILTERS)}`);
   if (result.kind === 'unreachable' || result.kind === 'not-found') return <ServiceUnavailable retryHref={CATALOG_BASE} />;
-  const { attive } = params.filters;
-  const filtered = Boolean(params.q || attive);
+  const { attive, tipo } = params.filters;
+  const filtered = Boolean(params.q || attive || tipo);
+  const missingNote = result.kind === 'ok' ? kindMissingNote(result.data.kindMissing) : null;
 
   return (
     <WorkPage
@@ -56,6 +70,12 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
     >
       <Card>
         <p className="card-note">{CATALOG_NOTE}</p>
+        {missingNote && (
+          <Notice tone="info">
+            {missingNote}{' '}
+            {tipo !== 'missing' && <Link href={listHref(CATALOG_BASE, params, { filters: { tipo: 'missing' } })}>Mostra le voci da indicare</Link>}
+          </Notice>
+        )}
         <div className="ui-toolbar">
           <SearchBar action={CATALOG_BASE} label="Cerca nel listino" placeholder="Codice o descrizione" value={params.q} keep={keepFields(params, params.filters)} />
           <FilterLinks
@@ -64,6 +84,17 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
               { label: 'Tutte', href: listHref(CATALOG_BASE, params, { filters: { attive: undefined } }), active: !attive },
               { label: 'Attive', href: listHref(CATALOG_BASE, params, { filters: { attive: 'true' } }), active: attive === 'true' },
               { label: 'Non attive', href: listHref(CATALOG_BASE, params, { filters: { attive: 'false' } }), active: attive === 'false' },
+            ]}
+          />
+          <FilterLinks
+            label="Filtra per tipo"
+            items={[
+              { label: 'Ogni tipo', href: listHref(CATALOG_BASE, params, { filters: { tipo: undefined } }), active: !tipo },
+              ...KIND_FILTER_OPTIONS.map((option) => ({
+                label: option.label,
+                href: listHref(CATALOG_BASE, params, { filters: { tipo: option.value } }),
+                active: tipo === option.value,
+              })),
             ]}
           />
         </div>
@@ -94,7 +125,7 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
   );
 }
 
-function ListBody({ data, params }: { data: ListResponse<ServiceCatalogItemResponse>; params: ListParams }) {
+function ListBody({ data, params }: { data: ServiceCatalogListResponse; params: ListParams }) {
   const columns: ReadonlyArray<Column<ServiceCatalogItemResponse>> = [
     {
       header: 'Codice',
@@ -106,6 +137,10 @@ function ListBody({ data, params }: { data: ListResponse<ServiceCatalogItemRespo
       ),
     },
     { header: 'Descrizione', cell: (item) => item.description },
+    {
+      header: 'Tipo',
+      cell: (item) => <Pill tone={kindLabel(item.kind).tone}>{kindLabel(item.kind).label}</Pill>,
+    },
     { header: 'Unità', cell: (item) => unitLabel(item.unit) },
     { header: 'Importo', numeric: true, cell: (item) => formatAmount(item.unitAmount, item.currency) },
     {

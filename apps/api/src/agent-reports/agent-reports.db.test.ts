@@ -19,6 +19,8 @@ import type {
   OfferEstimateFacts,
   OfferEstimateReportOutput,
   OpportunityMarginResponse,
+  ProposalResponse,
+  ServiceCatalogItemResponse,
   SystemReportOutput,
 } from '@iconweave/contracts';
 import {
@@ -1051,7 +1053,7 @@ describe('bozza d’offerta del CMO', () => {
     expect(empty.body.blockers).toContain('CATALOG_EMPTY');
     expect(empty.body.canStart).toBe(false);
     expect(
-      (await api('/service-catalog', { body: { code: 'SVIL-GEST', description: 'Sviluppo del gestionale', unitAmount: '9000', unit: 'forfait' } })).status,
+      (await api('/service-catalog', { body: { code: 'SVIL-GEST', description: 'Sviluppo del gestionale', unitAmount: '9000', unit: 'forfait', kind: 'work' } })).status,
     ).toBe(201);
     const ready = await preflightOffer(opportunityA);
     expect(ready.body).toMatchObject({ canStart: true, blockers: [], pending: null });
@@ -1323,5 +1325,64 @@ describe('stima del CTO e margine della trattativa', () => {
     await completeEstimate(report.body.id, only, grave, Date.parse(NOW) + 90_000);
     const bad = await margin(only);
     expect(bad.body).toMatchObject({ reasons: ['ESTIMATE_HAS_ERRORS'], estimate: null, estimatedCost: null });
+  });
+
+  it('tipo delle voci: il costo del lavoro contro il solo totale del lavoro; solo prodotti o tipo mancante ⇒ motivo', async () => {
+    const newItem = async (code: string, unitAmount: string, unit: string, kind: string) => {
+      const reply = await api<ServiceCatalogItemResponse>('/service-catalog', { body: { code, description: code, unitAmount, unit, kind } });
+      expect(reply.status, JSON.stringify(reply.body)).toBe(201);
+      return reply.body;
+    };
+    const version = async (items: unknown[]) => {
+      const reply = await api<ProposalResponse>(`/opportunities/${opportunityA}/proposals`, { body: { items } });
+      expect(reply.status, JSON.stringify(reply.body)).toBe(201);
+      return reply.body;
+    };
+    const product = await newItem('BANQ-PRO', '2400', 'anno', 'product');
+    // Prodotto 2.400 € + lavoro scritto a mano 9.000 €: costo 4.000–6.200 € contro i soli 9.000 € del lavoro.
+    const mixed = await version([
+      { catalogItemId: product.id, quantity: '1' },
+      { description: 'Sviluppo del portale', quantity: '1', unit: 'forfait', unitAmount: '9000', kind: 'work' },
+    ]);
+    expect(mixed.items.map((item) => [item.kind, item.kindSource])).toEqual([
+      ['product', 'item'],
+      ['work', 'item'],
+    ]);
+    const onlyProducts = await version([{ catalogItemId: product.id, quantity: '1' }]);
+
+    // Una voce «di prima», senza tipo (simulata togliendolo con il guardiano spento), in una versione nuova.
+    const legacy = await newItem('VECCHIA-VOCE', '3000', 'forfait', 'work');
+    await h.db.execute(sql`alter table service_catalog_items disable trigger service_catalog_items_guard`);
+    await h.db.execute(sql`update service_catalog_items set kind = null where id = ${legacy.id}`);
+    await h.db.execute(sql`alter table service_catalog_items enable trigger service_catalog_items_guard`);
+    const unknown = await version([{ catalogItemId: legacy.id, quantity: '1' }]);
+    expect(unknown.items[0]).toMatchObject({ kind: null, kindSource: null });
+
+    const byVersion = async () => new Map((await margin(opportunityA)).body.versions.map((row) => [row.version, row]));
+    let rows = await byVersion();
+    expect(rows.get(mixed.version)).toMatchObject({
+      total: '11400.00',
+      basis: 'work_items',
+      workTotal: '9000.00',
+      productTotal: '2400.00',
+      itemsKindUnknown: 0,
+      marginMin: '2800.00',
+      marginMax: '5000.00',
+      marginMinPercent: { value: '31.1', reason: null },
+      belowThreshold: true,
+      reason: null,
+    });
+    expect(rows.get(onlyProducts.version)).toMatchObject({ reason: 'NO_WORK_ITEMS', marginMin: null, workTotal: '0.00', productTotal: '2400.00' });
+    expect(rows.get(unknown.version)).toMatchObject({ reason: 'ITEM_KIND_UNKNOWN', itemsKindUnknown: 1, workTotal: null });
+    // La versione 1, senza righe, resta sul totale con la base dichiarata.
+    expect(rows.get(1)).toMatchObject({ basis: 'version_total', workTotal: null, reason: null });
+
+    // Indicato il tipo nel listino, la riga senza tipo ripiega su quello della voce.
+    expect((await api(`/service-catalog/${legacy.id}`, { method: 'PATCH', body: { kind: 'work' } })).status).toBe(200);
+    rows = await byVersion();
+    expect(rows.get(unknown.version)).toMatchObject({ reason: null, workTotal: '3000.00', marginMin: '-3200.00' });
+    const detail = await api<{ proposals: ProposalResponse[] }>(`/opportunities/${opportunityA}`);
+    const legacyRow = detail.body.proposals.find((proposal) => proposal.id === unknown.id)?.items[0];
+    expect(legacyRow).toMatchObject({ kind: 'work', kindSource: 'catalog' });
   });
 });

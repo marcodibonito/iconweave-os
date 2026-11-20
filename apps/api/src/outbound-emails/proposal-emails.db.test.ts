@@ -71,8 +71,8 @@ const content = (fields: Record<string, unknown> = {}) => ({
   body: 'Buongiorno,\nle inviamo la nostra proposta.\n\nIl team commerciale',
   validUntil: '2026-12-31',
   items: [
-    { description: 'Sito vetrina', quantity: '1', unit: 'forfait', unitAmount: '1500' },
-    { code: 'ASS', description: 'Assistenza', quantity: '2.5', unit: 'ora', unitAmount: '60' },
+    { description: 'Sito vetrina', quantity: '1', unit: 'forfait', unitAmount: '1500', kind: 'work' },
+    { code: 'ASS', description: 'Assistenza', quantity: '2.5', unit: 'ora', unitAmount: '60', kind: 'work' },
   ],
   ...fields,
 });

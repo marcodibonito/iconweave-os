@@ -10,9 +10,13 @@ import {
   ESTIMATE_TASK,
   estimateChecksSummary,
   estimateFactsSentence,
+  estimateLine,
   estimateValueText,
+  NO_PHASES_TEXT,
   phasesTotal,
 } from './offer-estimate-labels';
+import { factTree } from './agent-report-labels';
+import { offerValueText } from './offer-draft-labels';
 
 describe('etichette della stima del CTO', () => {
   it('ogni controllo, errore grave e gruppo di dati ha le sue parole', () => {
@@ -58,5 +62,24 @@ describe('etichette della stima del CTO', () => {
     const message = requestConfirmMessage({ taskKey: ESTIMATE_TASK, candidates: [], willUse: null, dataGroups: [], facts: { opportunity: { title: 'Portale' }, offer: null } });
     expect(message).toContain('«Portale»');
     expect(message).toContain('la stima');
+  });
+});
+
+describe('tipo delle voci nella stima (migrazione 0032)', () => {
+  it('stima senza fasi: lavoro non stimato in parole, riga breve dell’elenco', () => {
+    expect(ESTIMATE_GRAVE_ERROR_TEXT.WORK_NOT_ESTIMATED).toBe('lavoro non stimato');
+    expect(ESTIMATE_CHECK_TEXT.work_phases.failed).toContain('voci di lavoro');
+    expect(
+      estimateLine({ solution: 'x', phases: [], dependencies: [], risks: [], assumptions: [], confidence: 'alta' } as unknown as Parameters<typeof estimateLine>[0]),
+    ).toBe(NO_PHASES_TEXT);
+  });
+
+  it('tipo di ogni voce detto in parole nei dati inviati al CTO e al CMO', () => {
+    expect(estimateValueText('offer.items[].kind', 'product')).toBe('prodotto già pronto (product)');
+    expect(estimateValueText('offer.items[].kind', 'unknown')).toBe('non indicato (unknown)');
+    expect(offerValueText('catalog.items[].kind', 'work')).toBe('lavoro da fare (work)');
+    const tree = factTree({ offer: { version: 1, items: [{ code: 'A', kind: 'work' }] } }, ESTIMATE_TASK);
+    expect(JSON.stringify(tree)).toContain('lavoro da fare (work)');
+    expect(JSON.stringify(tree)).toContain('"label":"Tipo"');
   });
 });

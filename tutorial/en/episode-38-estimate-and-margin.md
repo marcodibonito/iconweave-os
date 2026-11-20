@@ -36,6 +36,25 @@ Add the CTO's estimate on a deal and the margin check computed by the code. No r
 Verification: typecheck, build, tests and PostgreSQL tests; check in the browser. Report the real outcome.
 ```
 
+### Prompt 2 — Products and work in the price list
+
+Origin: owner's request of 19/11/2026 (chose "Item type" after the real run). The CTO estimated 26–54 days of
+development for "Banqueting Pro", which is an annual subscription to a ready product, and the margin came out as a
+loss. The price list did not tell a product from work. Run by an agent on the Opus 5.5 model.
+
+```text
+Each price-list item declares whether it is a product (subscription, licence, ready service) or work to be done.
+
+1. Item type in the price list, chosen by the owner; existing items stay "to be stated" until they choose. The type is
+   copied into offer lines like the rest of the item; hand-written lines declare it.
+2. The CTO receives each item's type and estimates only the work: for products at most activation and configuration.
+3. The margin compares the work cost with the total of work items only, and shows products separately. Without work
+   items, or with items of unstated type, the margin is not computed and the page says so.
+4. Price list, offer form and margin table show the type in words.
+
+Verification: typecheck, build, tests and PostgreSQL tests; check in the browser. Report the real outcome.
+```
+
 ## Outline
 
 - **0:00–1:00** · The baseline flow: CMO qualifies, CTO estimates, CFO checks the margin.

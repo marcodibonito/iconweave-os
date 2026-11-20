@@ -9,6 +9,9 @@ import { formatAmount } from './format';
 
 export const INTERNAL_COST_HREF = '/amministrazione/costo-interno';
 
+/** Listino filtrato sulle voci senza tipo. */
+export const KIND_MISSING_HREF = '/crm/listino?tipo=missing';
+
 /** Che cosa dice la pagina del costo interno, in cima. */
 export const INTERNAL_COST_INTRO =
   'Il costo di una giornata di lavoro di una persona e la soglia di margine sotto la quale vuoi un avviso. Li decidi tu: nessun valore ' +
@@ -33,7 +36,19 @@ export const MARGIN_REASON_TEXT: Readonly<Record<MarginReasonCodeValue, { title:
   },
   NO_AMOUNT: {
     title: 'Versione senza totale',
-    text: 'La versione ha totale zero: il margine non si calcola.',
+    text: 'La versione ha totale zero, o le sue righe di lavoro sommano zero: il margine non si calcola.',
+  },
+  ITEM_KIND_UNKNOWN: {
+    title: 'Righe senza tipo',
+    text:
+      'Almeno una riga non dice se è un prodotto o un lavoro: il margine confronta il costo del lavoro con le sole righe di lavoro, ' +
+      'quindi senza il tipo non si calcola. Indicalo nella voce del listino (le righe nuove a mano lo chiedono già).',
+    href: KIND_MISSING_HREF,
+    linkLabel: 'Voci del listino da indicare',
+  },
+  NO_WORK_ITEMS: {
+    title: 'Solo prodotti',
+    text: 'L’offerta è fatta solo di prodotti: non c’è lavoro da confrontare con il costo delle giornate, quindi il margine sul lavoro non si calcola.',
   },
   CURRENCY_UNSUPPORTED: {
     title: 'Valuta diversa dall’euro',
@@ -52,7 +67,7 @@ export const marginReasonTitle = (code: string): string =>
 export function marginPercentText(percent: MarginPercentResponse | null): string {
   if (percent === null) return '—';
   if (percent.value === null) return percent.reason === 'NON_POSITIVE_BASE' ? 'non calcolabile' : '—';
-  return `${percent.value.replace('.', ',')}%`;
+  return `${percent.value.replace('.', ',').replace(/^-/, '−')}%`;
 }
 
 /** Soglia come arriva («25.00») ⇒ «25%», «12,5%». */
@@ -64,6 +79,20 @@ export function thresholdText(value: string): string {
 /** Importo dell'API anche negativo («-1200.00» ⇒ «−1.200,00 €»): il segno resta, le cifre non passano da un float. */
 export function moneyText(amount: string, currency = 'EUR'): string {
   return amount.startsWith('-') ? `−${formatAmount(amount.slice(1), currency)}` : formatAmount(amount, currency);
+}
+
+/**
+ * Su che cosa si calcola il margine della versione: le sole righe di lavoro, oppure il totale (versione senza righe,
+ * scritta a mano: non si sa che cosa contiene, avvertenza). Null quando non c'è niente da dire.
+ */
+export function marginBasisNote(version: Pick<OpportunityMarginVersion, 'basis' | 'productTotal' | 'currency'>): string | null {
+  if (version.basis === 'version_total') {
+    return 'Versione senza righe: il margine è calcolato sul totale, come se fosse tutto lavoro. Con le righe si distinguono prodotti e lavoro.';
+  }
+  if (version.productTotal !== null && version.productTotal !== '0.00') {
+    return `I prodotti (${moneyText(version.productTotal, version.currency)}) restano fuori dal confronto con il costo del lavoro.`;
+  }
+  return null;
 }
 
 /** Margine di una versione in una riga: dal peggiore al migliore, o il motivo. */
@@ -132,11 +161,12 @@ export interface SendMarginWarning {
 }
 
 /**
- * Avviso non bloccante sopra l'invio di una versione: margine sotto la soglia o in perdita nel caso peggiore, oppure
- * margine non calcolato col motivo. Null se il margine è sopra la soglia (niente da dire) o la versione non c'è.
+ * Avviso non bloccante sopra l'invio di una versione: margine sotto la soglia o in perdita nel caso peggiore, margine
+ * non calcolato col motivo (tipo delle righe da indicare ⇒ rimando al listino; soli prodotti), oppure margine calcolato
+ * sul totale di una versione senza righe. Null se il margine è sopra la soglia sulle righe di lavoro o la versione non c'è.
  */
 export function sendMarginWarning(
-  margin: { opportunityId: string; versions: readonly Pick<OpportunityMarginVersion, 'proposalId' | 'version' | 'marginMin' | 'marginMinPercent' | 'belowThreshold' | 'reason' | 'currency'>[] },
+  margin: { opportunityId: string; versions: readonly Pick<OpportunityMarginVersion, 'proposalId' | 'version' | 'marginMin' | 'marginMinPercent' | 'belowThreshold' | 'reason' | 'currency' | 'basis'>[] },
   proposalId: string,
   thresholdPercent: string | null,
 ): SendMarginWarning | null {
@@ -163,7 +193,15 @@ export function sendMarginWarning(
   if (row.belowThreshold) {
     return {
       tone: 'info',
-      text: `Nel caso peggiore della stima il margine della versione ${row.version} è ${marginPercentText(row.marginMinPercent)}, sotto la soglia${thresholdPercent ? ` del ${thresholdText(thresholdPercent)}` : ''}. È un avviso: l’invio lo decidi tu.`,
+      text: `Nel caso peggiore della stima il margine della versione ${row.version} è ${marginPercentText(row.marginMinPercent)}${row.basis === 'work_items' ? ' sulle righe di lavoro' : ' sul totale (versione senza righe)'}, sotto la soglia${thresholdPercent ? ` del ${thresholdText(thresholdPercent)}` : ''}. È un avviso: l’invio lo decidi tu.`,
+      href: opportunity,
+      linkLabel: 'Stima del CTO e margine',
+    };
+  }
+  if (row.basis === 'version_total') {
+    return {
+      tone: 'info',
+      text: `La versione ${row.version} non ha righe: il margine è calcolato sul totale, come se fosse tutto lavoro, e i prodotti non si distinguono. È un avviso: l’invio lo decidi tu.`,
       href: opportunity,
       linkLabel: 'Stima del CTO e margine',
     };

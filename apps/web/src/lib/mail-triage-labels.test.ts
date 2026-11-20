@@ -67,7 +67,7 @@ describe('dati e conferme', () => {
   it('conferma di uno smistamento e del lotto: modello, regione, dati, costo massimo', () => {
     const one = requestConfirmMessage(DEMO_MAIL_PREFLIGHT);
     expect(one).toContain('solo il dominio');
-    expect(one).toContain('Costo massimo: 0,0300 €');
+    expect(one).toContain('Costo massimo: 0,03 €');
     const batch = batchConfirmMessage(DEMO_MAIL_BATCH, '«Modello demo»', 'nell’Unione europea');
     expect(batch).toContain('20 candidati in attesa');
     expect(batch).toContain('Gli altri 3 restano per il prossimo lotto');

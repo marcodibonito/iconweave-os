@@ -225,6 +225,13 @@
       "when": 1795120000000,
       "tag": "0031_stima_margine",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1795130000000,
+      "tag": "0032_tipo_voce",
+      "breakpoints": true
     }
   ]
 }

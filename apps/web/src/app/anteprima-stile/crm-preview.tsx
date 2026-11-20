@@ -26,10 +26,13 @@ import {
 import type { ServiceCatalogItemResponse } from '@iconweave/contracts';
 import { ProposalItemsEditor } from '../../components/proposal-items-editor';
 import { formatAmount } from '../../lib/format';
-import { activeLabel, CATALOG_NOTE, isLocked, lockedNote, unitLabel } from '../../lib/service-catalog-labels';
+import { activeLabel, CATALOG_NOTE, isLocked, kindLabel, kindMissingNote, lockedNote, unitLabel } from '../../lib/service-catalog-labels';
 import { listPagination, readListParams } from '../../lib/list-params';
 import { previewSubmit } from './actions';
-import { DEMO_CATALOG, DEMO_CATALOG_HOSTING_ID, DEMO_CATALOG_WEB_ID } from './reports-preview-data';
+import { DEMO_CATALOG, DEMO_CATALOG_HOSTING_ID, DEMO_CATALOG_KIND_MISSING, DEMO_CATALOG_WEB_ID } from './reports-preview-data';
+
+/** Listino della demo con la voce ancora «da indicare» (nata prima della migrazione 0032). */
+const CATALOG_WITH_MISSING: readonly ServiceCatalogItemResponse[] = [...DEMO_CATALOG, DEMO_CATALOG_KIND_MISSING];
 
 interface DemoRow {
   id: string;
@@ -48,6 +51,7 @@ const ROWS: readonly DemoRow[] = [
 const catalogColumns: ReadonlyArray<Column<ServiceCatalogItemResponse>> = [
   { header: 'Codice', primary: true, cell: (item) => <span className="ui-row-link">{item.code}</span> },
   { header: 'Descrizione', cell: (item) => item.description },
+  { header: 'Tipo', cell: (item) => <Pill tone={kindLabel(item.kind).tone}>{kindLabel(item.kind).label}</Pill> },
   { header: 'Unità', cell: (item) => unitLabel(item.unit) },
   { header: 'Importo', numeric: true, cell: (item) => formatAmount(item.unitAmount, item.currency) },
   {
@@ -170,18 +174,20 @@ export function CrmPreview() {
 
       <Card title="Listino dei servizi (demo)" className="span-12">
         <p className="card-note">{CATALOG_NOTE}</p>
-        <DataTable caption="Voci del listino (demo)" rows={DEMO_CATALOG} columns={catalogColumns} rowKey={(item) => item.id} />
+        <Notice tone="info">{kindMissingNote(1)}</Notice>
+        <DataTable caption="Voci del listino (demo)" rows={CATALOG_WITH_MISSING} columns={catalogColumns} rowKey={(item) => item.id} />
         {DEMO_CATALOG[0] && <Notice>{lockedNote(DEMO_CATALOG[0])}</Notice>}
       </Card>
 
       <Card title="Nuova versione dell’offerta: righe (demo)" className="span-12">
         <ActionForm action={previewSubmit} label="Righe dell'offerta (demo)">
           <ProposalItemsEditor
-            catalog={DEMO_CATALOG}
+            catalog={CATALOG_WITH_MISSING}
             currency="EUR"
             initialRows={[
               { catalogItemId: DEMO_CATALOG_WEB_ID, quantity: '1' },
               { catalogItemId: DEMO_CATALOG_HOSTING_ID, quantity: '12' },
+              { catalogItemId: DEMO_CATALOG_KIND_MISSING.id, quantity: '1' },
             ]}
           />
           <FormActions>

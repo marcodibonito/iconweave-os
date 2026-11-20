@@ -85,6 +85,7 @@ async function catalogItem(owner: Owner, fields: Record<string, unknown> = {}): 
     unit_amount: '100.00',
     currency: 'EUR',
     unit: 'forfait',
+    kind: 'work',
     created_by: owner.user,
     updated_by: owner.user,
     ...fields,
@@ -155,6 +156,7 @@ const free = (fields: Record<string, unknown> = {}) => ({
   unit: 'ora',
   unit_amount: '80.00',
   line_amount: '160.00',
+  kind: 'work',
   ...fields,
 });
 
@@ -184,7 +186,7 @@ describe('listino dei servizi', () => {
     const item = await catalogItem(A, { unit_amount: '50.00', description: 'Assistenza' });
     const op = await opportunity(A);
     await proposalWithItems(A, op, '100.00', [
-      { catalog_item_id: item.id, code: item.code, description: 'Assistenza', quantity: '2', unit: 'forfait', unit_amount: '50.00', line_amount: '100.00' },
+      { catalog_item_id: item.id, kind: 'work', code: item.code, description: 'Assistenza', quantity: '2', unit: 'forfait', unit_amount: '50.00', line_amount: '100.00' },
     ]);
     for (const change of [{ unit_amount: '60.00' }, { code: `${item.code}-X` }, { currency: 'USD' }, { unit: 'ora' }]) {
       expect(await rejection(sql`update service_catalog_items set ${sql(change as never)} where id = ${item.id}`)).toMatch(/già usata.*23001/s);
@@ -224,16 +226,16 @@ describe('contenuto delle offerte', () => {
   it('una riga dal listino copia la voce: attiva, nella valuta della versione, con codice, descrizione, unità e importo', async () => {
     const op = await opportunity(A);
     const item = await catalogItem(A, { unit_amount: '75.00', description: 'Hosting', unit: 'mese' });
-    const snapshot = { catalog_item_id: item.id, code: item.code, description: 'Hosting', quantity: '12', unit: 'mese', unit_amount: '75.00', line_amount: '900.00' };
+    const snapshot = { catalog_item_id: item.id, kind: 'work', code: item.code, description: 'Hosting', quantity: '12', unit: 'mese', unit_amount: '75.00', line_amount: '900.00' };
     await proposalWithItems(A, op, '900.00', [snapshot]);
     expect(await rejection(proposalWithItems(A, op, '960.00', [{ ...snapshot, unit_amount: '80.00', line_amount: '960.00' }]))).toMatch(
-      /copia codice, descrizione, unità e importo/,
+      /copia codice, descrizione, unità, importo e tipo/,
     );
     const usd = await catalogItem(A, { currency: 'USD' });
     expect(
       await rejection(
         proposalWithItems(A, op, '100.00', [
-          { catalog_item_id: usd.id, code: usd.code, description: `Servizio ${codeCounter}`, quantity: '1', unit: 'forfait', unit_amount: '100.00', line_amount: '100.00' },
+          { catalog_item_id: usd.id, kind: 'work', code: usd.code, description: `Servizio ${codeCounter}`, quantity: '1', unit: 'forfait', unit_amount: '100.00', line_amount: '100.00' },
         ]),
       ),
     ).toMatch(/è in USD e l'offerta in EUR/);
@@ -241,7 +243,7 @@ describe('contenuto delle offerte', () => {
     expect(
       await rejection(
         proposalWithItems(A, op, '100.00', [
-          { catalog_item_id: inactive.id, code: inactive.code, description: `Servizio ${codeCounter}`, quantity: '1', unit: 'forfait', unit_amount: '100.00', line_amount: '100.00' },
+          { catalog_item_id: inactive.id, kind: 'work', code: inactive.code, description: `Servizio ${codeCounter}`, quantity: '1', unit: 'forfait', unit_amount: '100.00', line_amount: '100.00' },
         ]),
       ),
     ).toMatch(/inesistente o non attiva/);
@@ -249,7 +251,7 @@ describe('contenuto delle offerte', () => {
     expect(
       await rejection(
         proposalWithItems(A, op, '100.00', [
-          { catalog_item_id: other.id, code: other.code, description: `Servizio ${codeCounter}`, quantity: '1', unit: 'forfait', unit_amount: '100.00', line_amount: '100.00' },
+          { catalog_item_id: other.id, kind: 'work', code: other.code, description: `Servizio ${codeCounter}`, quantity: '1', unit: 'forfait', unit_amount: '100.00', line_amount: '100.00' },
         ]),
       ),
     ).toMatch(/proposal_items_catalog_item_id_fkey|inesistente o non attiva/);
@@ -473,11 +475,11 @@ describe('dati della trattativa inviati al modello', () => {
 
     // Listino in franchi (le altre prove usano gli euro): attive e non, altre valute.
     const web = await catalogItem(A, { code: 'WEB-ECOM', description: 'Negozio online', unit_amount: '7500.00', currency: 'CHF' });
-    await catalogItem(A, { code: 'MAN-12', description: 'Manutenzione', unit: 'mese', unit_amount: '150.00', currency: 'CHF' });
+    await catalogItem(A, { code: 'MAN-12', description: 'Manutenzione', unit: 'mese', unit_amount: '150.00', currency: 'CHF', kind: 'product' });
     await catalogItem(A, { code: 'VECCHIA', active: false, currency: 'CHF' });
     await catalogItem(A, { code: 'IN-DOLLARI', currency: 'USD' });
     await proposalWithItems(A, op, '7660.00', [
-      { catalog_item_id: web.id, code: 'WEB-ECOM', description: 'Negozio online', quantity: '1', unit: 'forfait', unit_amount: '7500.00', line_amount: '7500.00' },
+      { catalog_item_id: web.id, kind: 'work', code: 'WEB-ECOM', description: 'Negozio online', quantity: '1', unit: 'forfait', unit_amount: '7500.00', line_amount: '7500.00' },
       free({ description: 'Riga libera senza codice' }),
     ], 'CHF');
 
@@ -497,8 +499,8 @@ describe('dati della trattativa inviati al modello', () => {
     expect(facts.catalog).toEqual({
       currency: 'CHF',
       items: [
-        { code: 'MAN-12', description: 'Manutenzione', unit: 'mese', unitAmount: '150.00' },
-        { code: 'WEB-ECOM', description: 'Negozio online', unit: 'forfait', unitAmount: '7500.00' },
+        { code: 'MAN-12', description: 'Manutenzione', unit: 'mese', unitAmount: '150.00', kind: 'product' },
+        { code: 'WEB-ECOM', description: 'Negozio online', unit: 'forfait', unitAmount: '7500.00', kind: 'work' },
       ],
     });
     expect(facts.today).toBe('2026-11-19');
@@ -525,8 +527,8 @@ describe('dati della trattativa inviati al modello', () => {
       OfferDraftCatalogEmpty,
     );
     const gbp = await opportunity(A, { currency: 'GBP' });
-    await sql`insert into service_catalog_items (organization_id, code, description, unit_amount, currency, unit, created_by, updated_by)
-      select ${A.org}, 'GBP-' || g, 'Voce ' || g, 1, 'GBP', 'pezzo', ${A.user}, ${A.user} from generate_series(1, 101) as g`;
+    await sql`insert into service_catalog_items (organization_id, code, description, unit_amount, currency, unit, kind, created_by, updated_by)
+      select ${A.org}, 'GBP-' || g, 'Voce ' || g, 1, 'GBP', 'pezzo', 'product', ${A.user}, ${A.user} from generate_series(1, 101) as g`;
     await expect(readOfferDraftFacts(db, { organizationId: A.org, opportunityId: gbp, now: new Date() })).rejects.toBeInstanceOf(
       OfferDraftCatalogTooLarge,
     );

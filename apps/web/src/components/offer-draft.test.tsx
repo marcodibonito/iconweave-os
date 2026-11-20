@@ -1,6 +1,16 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { DEMO_OFFER_BAD, DEMO_OFFER_DONE, DEMO_OFFER_OUTPUT, DEMO_PROPOSAL } from '../app/anteprima-stile/reports-preview-data';
+import {
+  DEMO_CATALOG,
+  DEMO_CATALOG_HOSTING_ID,
+  DEMO_CATALOG_KIND_MISSING,
+  DEMO_OFFER_BAD,
+  DEMO_OFFER_DONE,
+  DEMO_OFFER_OUTPUT,
+  DEMO_PROPOSAL,
+  DEMO_PROPOSAL_PRODUCTS,
+} from '../app/anteprima-stile/reports-preview-data';
+import { ProposalItemsEditor } from './proposal-items-editor';
 import { ReportText } from './agent-reports';
 import { OfferDraftText } from './offer-draft';
 import { ProposalContent } from './proposal-content';
@@ -47,11 +57,38 @@ describe('contenuto di una versione', () => {
     expect(html).not.toContain('href="https://esempio.invalid');
     expect(html).toContain('&lt;script&gt;');
     expect(html).toContain('1.440,00');
-    expect(html).toContain('10.200,00');
+    expect(html).toContain('10.440,00');
+    expect(html).toContain('Lavoro');
+    expect(html).toContain('Prodotto');
     expect(html).toContain('12 mesi');
   });
 
   it('versione senza contenuto (prima della 0029) ⇒ niente', () => {
     expect(renderToStaticMarkup(<ProposalContent proposal={{ ...DEMO_PROPOSAL, subject: null, body: null, items: [] }} />)).toBe('');
+  });
+
+  it('tipo di ogni riga (0032): ripreso dal listino e da indicare detti in parole', () => {
+    const html = renderToStaticMarkup(<ProposalContent proposal={DEMO_PROPOSAL_PRODUCTS} />);
+    expect(html).toContain('Da indicare');
+    expect(html).toContain('Da indicare nel listino');
+    expect(html).toContain('Ripreso dal listino');
+  });
+});
+
+describe('righe della nuova versione: tipo (0032)', () => {
+  it('righe dal listino: tipo in sola lettura, «da indicare» detto; nessun campo del tipo da inviare', () => {
+    const html = renderToStaticMarkup(
+      <ProposalItemsEditor
+        catalog={[...DEMO_CATALOG, DEMO_CATALOG_KIND_MISSING]}
+        currency="EUR"
+        initialRows={[
+          { catalogItemId: DEMO_CATALOG_HOSTING_ID, quantity: '12' },
+          { catalogItemId: DEMO_CATALOG_KIND_MISSING.id, quantity: '1' },
+        ]}
+      />,
+    );
+    expect(html).toContain('Tipo: prodotto (dal listino)');
+    expect(html).toContain('Tipo da indicare nel listino');
+    expect(html).not.toContain('name="items.0.kind"');
   });
 });

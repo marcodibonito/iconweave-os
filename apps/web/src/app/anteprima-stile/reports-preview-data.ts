@@ -4,6 +4,7 @@
 // 00000000-0000-4000-8000-…); testi e numeri inventati, dichiarati come dimostrativi. Provato in
 // reports-preview-data.test.ts (i dati inviati e il rapporto passano gli schemi dei contratti).
 import {
+  modelItemKind,
   checkLeadQualification,
   checkOfferDraft,
   checkOfferEstimate,
@@ -821,10 +822,19 @@ export const DEMO_MAIL_BATCH_BLOCKED: MailTriageBatchPreflightResponse = {
 
 // ——— Listino e bozza d'offerta del CMO (demo) ———
 
-const catalogItem = (id: string, code: string, description: string, unit: ServiceCatalogItemResponse['unit'], unitAmount: string, used: number) => ({
+const catalogItem = (
+  id: string,
+  code: string,
+  description: string,
+  unit: ServiceCatalogItemResponse['unit'],
+  unitAmount: string,
+  used: number,
+  kind: ServiceCatalogItemResponse['kind'],
+): ServiceCatalogItemResponse => ({
   id,
   code,
   description,
+  kind,
   unitAmount,
   currency: 'EUR',
   unit,
@@ -835,12 +845,23 @@ const catalogItem = (id: string, code: string, description: string, unit: Servic
   updatedAt: '2026-11-19T08:00:00.000Z',
 });
 
-/** Tre voci inventate del listino, una già usata in un'offerta (bloccata). */
+/** Tre voci inventate del listino, una già usata in un'offerta (bloccata): due lavori e un prodotto (l'hosting). */
 export const DEMO_CATALOG: ServiceCatalogItemResponse[] = [
-  catalogItem(DEMO_CATALOG_WEB_ID, 'WEB-GEST', 'Gestionale web su misura (demo)', 'forfait', '8500.00', 1),
-  catalogItem(DEMO_CATALOG_HOSTING_ID, 'HOST-M', 'Hosting e manutenzione (demo)', 'mese', '120.00', 1),
-  catalogItem(DEMO_CATALOG_TRAINING_ID, 'FORM-ORA', 'Formazione del personale (demo)', 'ora', '65.00', 0),
+  catalogItem(DEMO_CATALOG_WEB_ID, 'WEB-GEST', 'Gestionale web su misura (demo)', 'forfait', '8500.00', 1, 'work'),
+  catalogItem(DEMO_CATALOG_HOSTING_ID, 'HOST-M', 'Hosting e manutenzione (demo)', 'mese', '120.00', 1, 'product'),
+  catalogItem(DEMO_CATALOG_TRAINING_ID, 'FORM-ORA', 'Formazione del personale (demo)', 'ora', '65.00', 0, 'work'),
 ];
+
+/** Voce nata prima della migrazione 0032: il tipo è ancora da indicare (demo). */
+export const DEMO_CATALOG_KIND_MISSING: ServiceCatalogItemResponse = catalogItem(
+  '00000000-0000-4000-8000-00000000e0c4',
+  'APP-LIC',
+  'Licenza annuale dell’app per gli autisti (demo)',
+  'anno',
+  '2400.00',
+  1,
+  null,
+);
 
 /** Versione dell'offerta con oggetto, testo e righe dal listino (importi dal listino, calcolati dall'API). */
 export const DEMO_PROPOSAL: ProposalResponse = {
@@ -848,16 +869,16 @@ export const DEMO_PROPOSAL: ProposalResponse = {
   opportunityId: DEMO_OPPORTUNITY_ID,
   version: 1,
   status: 'draft',
-  amount: '10200.00',
+  amount: '10440.00',
   currency: 'EUR',
   validUntil: '2026-12-19',
   documentRef: null,
   subject: 'Gestionale per le consegne di tre magazzini (demo)',
   body: 'Buongiorno,\n\nle proponiamo un gestionale web per le consegne, con hosting e manutenzione per un anno.\n<script>alert(1)</script> resta testo, come https://esempio.invalid.\n\nIl team commerciale',
   items: [
-    { id: '00000000-0000-4000-8000-00000000e01d', position: 1, catalogItemId: DEMO_CATALOG_WEB_ID, code: 'WEB-GEST', description: 'Gestionale web su misura (demo)', quantity: '1.00', unit: 'forfait', unitAmount: '8500.00', lineAmount: '8500.00' },
-    { id: '00000000-0000-4000-8000-00000000e01e', position: 2, catalogItemId: DEMO_CATALOG_HOSTING_ID, code: 'HOST-M', description: 'Hosting e manutenzione (demo)', quantity: '12.00', unit: 'mese', unitAmount: '120.00', lineAmount: '1440.00' },
-    { id: '00000000-0000-4000-8000-00000000e01f', position: 3, catalogItemId: null, code: null, description: 'Analisi iniziale (riga a mano, demo)', quantity: '1.00', unit: 'forfait', unitAmount: '260.00', lineAmount: '260.00' },
+    { id: '00000000-0000-4000-8000-00000000e01d', position: 1, catalogItemId: DEMO_CATALOG_WEB_ID, code: 'WEB-GEST', description: 'Gestionale web su misura (demo)', quantity: '1.00', unit: 'forfait', unitAmount: '8500.00', lineAmount: '8500.00', kind: 'work', kindSource: 'item' },
+    { id: '00000000-0000-4000-8000-00000000e01e', position: 2, catalogItemId: DEMO_CATALOG_HOSTING_ID, code: 'HOST-M', description: 'Hosting e manutenzione (demo)', quantity: '12.00', unit: 'mese', unitAmount: '120.00', lineAmount: '1440.00', kind: 'product', kindSource: 'item' },
+    { id: '00000000-0000-4000-8000-00000000e01f', position: 3, catalogItemId: null, code: null, description: 'Analisi iniziale (riga a mano, demo)', quantity: '1.00', unit: 'forfait', unitAmount: '500.00', lineAmount: '500.00', kind: 'work', kindSource: 'item' },
   ],
   sentAt: null,
   approvalRequestId: null,
@@ -867,7 +888,7 @@ export const DEMO_PROPOSAL: ProposalResponse = {
 
 /** Dati minimi di una trattativa inventata e il listino attivo nella sua valuta. */
 export const DEMO_OFFER_FACTS: OfferDraftFacts = {
-  schemaVersion: 1,
+  schemaVersion: 2,
   generatedAt: '2026-11-19T10:00:00.000Z',
   today: '2026-11-19',
   opportunity: { title: 'Gestionale consegne (demo)', stage: 'open', estimatedValue: '10000.00', currency: 'EUR', expectedCloseDate: '2026-12-31' },
@@ -886,7 +907,7 @@ export const DEMO_OFFER_FACTS: OfferDraftFacts = {
   previousVersionsTotal: 0,
   catalog: {
     currency: 'EUR',
-    items: DEMO_CATALOG.map((item) => ({ code: item.code, description: item.description, unit: item.unit, unitAmount: item.unitAmount })),
+    items: DEMO_CATALOG.map((item) => ({ code: item.code, description: item.description, unit: item.unit, unitAmount: item.unitAmount, kind: modelItemKind(item.kind) })),
   },
 };
 
@@ -1017,7 +1038,7 @@ export const DEMO_PROPOSAL_RECIPIENTS: OutboundRecipientOption[] = [
 
 /** Dati minimi della trattativa dimostrativa per la stima: nessun importo, nessun nome del cliente. */
 export const DEMO_ESTIMATE_FACTS: OfferEstimateFacts = {
-  schemaVersion: 1,
+  schemaVersion: 2,
   generatedAt: '2026-11-19T11:00:00.000Z',
   today: '2026-11-19',
   opportunity: { title: 'Gestionale consegne (demo)', stage: 'proposal', expectedCloseDate: '2026-12-31' },
@@ -1035,8 +1056,8 @@ export const DEMO_ESTIMATE_FACTS: OfferEstimateFacts = {
     bodyTruncated: false,
     redacted: true,
     items: [
-      { code: 'WEB-GEST', description: 'Gestionale web su misura (demo)', quantity: '1', unit: 'forfait' },
-      { code: 'HOST-M', description: 'Hosting e manutenzione (demo)', quantity: '12', unit: 'mese' },
+      { code: 'WEB-GEST', description: 'Gestionale web su misura (demo)', quantity: '1', unit: 'forfait', kind: 'work' },
+      { code: 'HOST-M', description: 'Hosting e manutenzione (demo)', quantity: '12', unit: 'mese', kind: 'product' },
     ],
   },
   versionsTotal: 1,
@@ -1136,8 +1157,12 @@ export const DEMO_MARGIN_NO_COST: OpportunityMarginResponse = {
       proposalId: DEMO_PROPOSAL_ID,
       version: 1,
       status: 'draft',
-      total: '9000.00',
+      total: '10440.00',
       currency: 'EUR',
+      basis: 'work_items',
+      workTotal: '9000.00',
+      productTotal: '1440.00',
+      itemsKindUnknown: 0,
       marginMin: null,
       marginMax: null,
       marginMinPercent: null,
@@ -1149,7 +1174,8 @@ export const DEMO_MARGIN_NO_COST: OpportunityMarginResponse = {
 };
 
 /**
- * Margine sotto la soglia: 400 € al giorno, soglia 40%; 10–15,5 giornate ⇒ costo 4.000–6.200 €; totale 9.000 € ⇒ margine
+ * Margine sotto la soglia: 400 € al giorno, soglia 40%; 10–15,5 giornate ⇒ costo 4.000–6.200 €; righe di lavoro 9.000 €
+ * (l'hosting da 1.440 € è un prodotto e resta fuori) ⇒ margine
  * 2.800 € (31,1%) nel caso peggiore e 5.000 € (55,6%) nel migliore. Numeri scritti a mano come li darebbe l'API (demo).
  */
 export const DEMO_MARGIN_BELOW: OpportunityMarginResponse = {
@@ -1163,8 +1189,12 @@ export const DEMO_MARGIN_BELOW: OpportunityMarginResponse = {
       proposalId: DEMO_PROPOSAL_ID,
       version: 1,
       status: 'draft',
-      total: '9000.00',
+      total: '10440.00',
       currency: 'EUR',
+      basis: 'work_items',
+      workTotal: '9000.00',
+      productTotal: '1440.00',
+      itemsKindUnknown: 0,
       marginMin: '2800.00',
       marginMax: '5000.00',
       marginMinPercent: { value: '31.1', reason: null },
@@ -1172,5 +1202,82 @@ export const DEMO_MARGIN_BELOW: OpportunityMarginResponse = {
       belowThreshold: true,
       reason: null,
     },
+  ],
+};
+
+/**
+ * Margine e tipo delle voci (migrazione 0032): v2 di soli prodotti (nessun lavoro da confrontare), v3 con una riga
+ * della voce ancora da indicare nel listino, v4 senza righe (calcolata sul totale, con l'avvertenza). Demo.
+ */
+export const DEMO_MARGIN_KINDS: OpportunityMarginResponse = {
+  ...DEMO_MARGIN_BELOW,
+  estimate: { ...marginEstimate },
+  versions: [
+    ...DEMO_MARGIN_BELOW.versions,
+    {
+      proposalId: '00000000-0000-4000-8000-00000000e0d2',
+      version: 2,
+      status: 'draft',
+      total: '2400.00',
+      currency: 'EUR',
+      basis: 'work_items',
+      workTotal: '0.00',
+      productTotal: '2400.00',
+      itemsKindUnknown: 0,
+      marginMin: null,
+      marginMax: null,
+      marginMinPercent: null,
+      marginMaxPercent: null,
+      belowThreshold: null,
+      reason: 'NO_WORK_ITEMS',
+    },
+    {
+      proposalId: '00000000-0000-4000-8000-00000000e0d3',
+      version: 3,
+      status: 'draft',
+      total: '10900.00',
+      currency: 'EUR',
+      basis: 'work_items',
+      workTotal: null,
+      productTotal: null,
+      itemsKindUnknown: 1,
+      marginMin: null,
+      marginMax: null,
+      marginMinPercent: null,
+      marginMaxPercent: null,
+      belowThreshold: null,
+      reason: 'ITEM_KIND_UNKNOWN',
+    },
+    {
+      proposalId: '00000000-0000-4000-8000-00000000e0d4',
+      version: 4,
+      status: 'draft',
+      total: '12000.00',
+      currency: 'EUR',
+      basis: 'version_total',
+      workTotal: null,
+      productTotal: null,
+      itemsKindUnknown: 0,
+      marginMin: '5800.00',
+      marginMax: '8000.00',
+      marginMinPercent: { value: '48.3', reason: null },
+      marginMaxPercent: { value: '66.7', reason: null },
+      belowThreshold: false,
+      reason: null,
+    },
+  ],
+};
+
+/** Versione di soli prodotti: l'abbonamento annuale e l'hosting (demo). */
+export const DEMO_PROPOSAL_PRODUCTS: ProposalResponse = {
+  ...DEMO_PROPOSAL,
+  id: '00000000-0000-4000-8000-00000000e0d2',
+  version: 2,
+  amount: '3840.00',
+  subject: 'Abbonamento annuale all’app degli autisti (demo)',
+  body: 'Buongiorno,\n\nle proponiamo l’abbonamento annuale all’app, con hosting e manutenzione.\n\nIl team commerciale',
+  items: [
+    { id: '00000000-0000-4000-8000-00000000e0e1', position: 1, catalogItemId: DEMO_CATALOG_KIND_MISSING.id, code: 'APP-LIC', description: DEMO_CATALOG_KIND_MISSING.description, quantity: '1.00', unit: 'anno', unitAmount: '2400.00', lineAmount: '2400.00', kind: null, kindSource: null },
+    { id: '00000000-0000-4000-8000-00000000e0e2', position: 2, catalogItemId: DEMO_CATALOG_HOSTING_ID, code: 'HOST-M', description: 'Hosting e manutenzione (demo)', quantity: '12.00', unit: 'mese', unitAmount: '120.00', lineAmount: '1440.00', kind: 'product', kindSource: 'catalog' },
   ],
 };

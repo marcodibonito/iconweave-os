@@ -34,7 +34,7 @@ import {
 // numeri non presenti nei dati, sconti, totali e azioni affermate.
 
 export const FACTS: OfferDraftFacts = {
-  schemaVersion: 1,
+  schemaVersion: 2,
   generatedAt: '2026-11-19T09:00:00.000Z',
   today: '2026-11-19',
   opportunity: { title: 'Gestionale consegne', stage: 'open', estimatedValue: '12000.00', currency: 'EUR', expectedCloseDate: '2026-12-31' },
@@ -54,8 +54,8 @@ export const FACTS: OfferDraftFacts = {
   catalog: {
     currency: 'EUR',
     items: [
-      { code: 'WEB-ECOM', description: 'Negozio online con catalogo', unit: 'forfait', unitAmount: '7500.00' },
-      { code: 'MAN-12', description: 'Manutenzione per 12 mesi', unit: 'mese', unitAmount: '150.00' },
+      { code: 'WEB-ECOM', description: 'Negozio online con catalogo', unit: 'forfait', unitAmount: '7500.00', kind: 'work' },
+      { code: 'MAN-12', description: 'Manutenzione per 12 mesi', unit: 'mese', unitAmount: '150.00', kind: 'product' },
     ],
   },
 };
@@ -105,7 +105,7 @@ describe('contenuto di una versione', () => {
       body: 'Testo',
       items: [
         { catalogItemId: '00000000-0000-4000-8000-000000000001', quantity: '1' },
-        { description: 'Formazione', quantity: '2.5', unit: 'ora', unitAmount: '80' },
+        { description: 'Formazione', quantity: '2.5', unit: 'ora', unitAmount: '80', kind: 'work' },
       ],
     });
     expect(parsed.items).toHaveLength(2);
@@ -123,13 +123,13 @@ describe('contenuto di una versione', () => {
   });
 
   it('quantità positiva con due decimali, oggetto su una riga, al più 100 righe', () => {
-    const bad = (quantity: string) => proposalCreateSchema.safeParse({ items: [{ description: 'x', quantity, unit: 'ora', unitAmount: '1' }] }).success;
+    const bad = (quantity: string) => proposalCreateSchema.safeParse({ items: [{ description: 'x', quantity, unit: 'ora', unitAmount: '1', kind: 'work' }] }).success;
     expect(bad('0')).toBe(false);
     expect(bad('1.234')).toBe(false);
     expect(bad('-1')).toBe(false);
     expect(bad('0.01')).toBe(true);
     expect(proposalCreateSchema.safeParse({ amount: '1', subject: 'a\nb' }).success).toBe(false);
-    const many = Array.from({ length: 101 }, () => ({ description: 'x', quantity: '1', unit: 'ora', unitAmount: '1' }));
+    const many = Array.from({ length: 101 }, () => ({ description: 'x', quantity: '1', unit: 'ora', unitAmount: '1', kind: 'work' }));
     expect(proposalCreateSchema.safeParse({ items: many }).success).toBe(false);
   });
 });

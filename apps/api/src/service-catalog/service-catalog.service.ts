@@ -1,15 +1,16 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
-  type ListResponse,
+  isServiceItemKind,
   type ServiceCatalogCreate,
   type ServiceCatalogItemResponse,
   type ServiceCatalogListQuery,
+  type ServiceCatalogListResponse,
   type ServiceCatalogUpdate,
   type ServiceItemLockedField,
   type ServiceUnit,
 } from '@iconweave/contracts';
 import { sameAmount } from '@iconweave/core';
-import { and, asc, count, eq, inArray, schema } from '@iconweave/database';
+import { and, asc, count, eq, inArray, isNull, schema } from '@iconweave/database';
 import type { OwnerContext } from '../auth/auth.service.js';
 import { CLOCK, type Clock } from '../auth/clock.js';
 import { DomainError, notFound } from '../common/domain-error.js';
@@ -38,6 +39,7 @@ export function toServiceCatalogItemResponse(row: CatalogRow, usedInProposalItem
     unitAmount: row.unitAmount,
     currency: row.currency,
     unit: row.unit as ServiceUnit,
+    kind: isServiceItemKind(row.kind) ? row.kind : null,
     active: row.active,
     notes: row.notes,
     usedInProposalItems,
@@ -72,14 +74,27 @@ export class ServiceCatalogService {
     return new Map(rows.filter((row) => row.id !== null).map((row) => [row.id as string, row.n]));
   }
 
-  async list(owner: OwnerContext, query: ServiceCatalogListQuery): Promise<ListResponse<ServiceCatalogItemResponse>> {
+  /**
+   * Elenco con filtri (attive, valuta, tipo, ricerca) e pagine; `kindMissing` conta le voci dell'azienda ancora da
+   * indicare su tutto il listino, non sul filtro (per l'avviso in cima).
+   */
+  async list(owner: OwnerContext, query: ServiceCatalogListQuery): Promise<ServiceCatalogListResponse> {
     const where = and(
       eq(serviceCatalogItems.organizationId, owner.organizationId),
       query.active === undefined ? undefined : eq(serviceCatalogItems.active, query.active),
       query.currency ? eq(serviceCatalogItems.currency, query.currency) : undefined,
+      query.kind === undefined
+        ? undefined
+        : query.kind === 'missing'
+          ? isNull(serviceCatalogItems.kind)
+          : eq(serviceCatalogItems.kind, query.kind),
       textSearch(query.q, [serviceCatalogItems.code, serviceCatalogItems.description]),
     );
     const [totalRow] = await this.db.select({ n: count() }).from(serviceCatalogItems).where(where);
+    const [missingRow] = await this.db
+      .select({ n: count() })
+      .from(serviceCatalogItems)
+      .where(and(eq(serviceCatalogItems.organizationId, owner.organizationId), isNull(serviceCatalogItems.kind)));
     const rows = await this.db
       .select()
       .from(serviceCatalogItems)
@@ -97,6 +112,7 @@ export class ServiceCatalogService {
       total: totalRow?.n ?? 0,
       limit: query.limit,
       offset: query.offset,
+      kindMissing: missingRow?.n ?? 0,
     };
   }
 
@@ -111,7 +127,15 @@ export class ServiceCatalogService {
     return toServiceCatalogItemResponse(row, used.get(id) ?? 0);
   }
 
+  /** Nuova voce: il tipo (prodotto o lavoro) è obbligatorio, altrimenti 422 con `field: 'kind'`. */
   async create(owner: OwnerContext, input: ServiceCatalogCreate): Promise<ServiceCatalogItemResponse> {
+    if (input.kind === undefined) {
+      throw new DomainError(
+        'DATA_INVALID',
+        'Indica il tipo della voce: prodotto (abbonamento, licenza, servizio già pronto) o lavoro da fare (sviluppo, configurazione, formazione…).',
+        'kind',
+      );
+    }
     const now = this.clock.now().toISOString();
     const [row] = await this.db
       .insert(serviceCatalogItems)
@@ -122,6 +146,7 @@ export class ServiceCatalogService {
         unitAmount: input.unitAmount,
         currency: input.currency,
         unit: input.unit,
+        kind: input.kind,
         active: true,
         notes: input.notes ?? null,
         createdBy: owner.userId,
@@ -137,7 +162,8 @@ export class ServiceCatalogService {
   /**
    * Modifica. La riga resta bloccata per la transazione: una riga d'offerta che la usa in corsa aspetta (il database la
    * legge `for share`). Se la voce è già usata, cambiare codice, importo, valuta o unità ⇒ 409 `SERVICE_ITEM_IN_USE` con
-   * il campo, e nulla cambia; rimandare lo stesso valore non è un cambio.
+   * il campo, e nulla cambia; rimandare lo stesso valore non è un cambio. Il tipo (prodotto o lavoro) non è bloccato: si
+   * cambia anche su una voce usata (le righe d'offerta hanno la loro istantanea).
    */
   async update(owner: OwnerContext, id: string, patch: ServiceCatalogUpdate): Promise<ServiceCatalogItemResponse> {
     if (!isUuid(id)) throw notFound(ITEM_NOT_FOUND);
@@ -172,6 +198,7 @@ export class ServiceCatalogService {
       if (patch.unitAmount !== undefined) values.unitAmount = patch.unitAmount;
       if (patch.currency !== undefined) values.currency = patch.currency;
       if (patch.unit !== undefined) values.unit = patch.unit;
+      if (patch.kind !== undefined) values.kind = patch.kind;
       if (patch.notes !== undefined) values.notes = patch.notes;
       if (patch.active !== undefined) values.active = patch.active;
       const [row] = await tx.update(serviceCatalogItems).set(values).where(scope).returning();

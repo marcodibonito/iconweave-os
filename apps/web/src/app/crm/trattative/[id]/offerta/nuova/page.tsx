@@ -62,6 +62,7 @@ export default async function NewProposalPage({ params, searchParams }: { params
           unitAmount: item.unitAmount,
           currency: item.currency,
           active: item.active,
+          kind: item.kind,
         }))
       : [];
   const report = draftResult?.kind === 'ok' ? draftResult.data : null;
