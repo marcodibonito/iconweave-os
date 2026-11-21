@@ -96,6 +96,14 @@ import {
   eveningAreaText,
   eveningValueText,
 } from './evening-report-labels';
+import {
+  COMMENTARY_DATA_GROUP_TEXT,
+  COMMENTARY_DATA_SCOPE_NOTE,
+  COMMENTARY_FACT_FIELD_TEXT,
+  COMMENTARY_TASK,
+  commentaryFactsSentence,
+  commentaryValueText,
+} from './cfo-commentary-labels';
 import { agentText, CHATGPT_REAUTHORIZE_COMMAND, dataClassText, REGION_TEXT, regionPlace, ROLE_TEXT, ROUTE_TEXT } from './model-labels';
 
 export const SYSTEM_REPORT_TASK = 'cto.system_report';
@@ -106,7 +114,7 @@ export const modelCallHref = (id: string): string => `/impostazioni/modelli/chia
 export const catalogEntryHref = (id: string): string => `/impostazioni/modelli/catalogo/${encodeURIComponent(id)}`;
 export const CTO_MODEL_HREF = '/impostazioni/modelli/cto';
 export const CEO_MODEL_HREF = '/impostazioni/modelli/ceo';
-export { ASSESSMENT_TASK, CFO_MODEL_HREF, EVENING_AREA_TEXT, EVENING_TASK, CMO_MODEL_HREF, ESTIMATE_TASK, LEAD_TASK, MAIL_TASK, OFFER_TASK, REVIEW_TASK };
+export { ASSESSMENT_TASK, CFO_MODEL_HREF, COMMENTARY_TASK, EVENING_AREA_TEXT, EVENING_TASK, CMO_MODEL_HREF, ESTIMATE_TASK, LEAD_TASK, MAIL_TASK, OFFER_TASK, REVIEW_TASK };
 
 /** Nota fissa sopra ogni rapporto. */
 export const MODEL_TEXT_NOTE = 'È un testo scritto da un modello: verificalo; il sistema non lo usa per decidere nulla.';
@@ -427,6 +435,7 @@ export function shortOutcome(report: Pick<AgentReportListItem, 'taskKey' | 'stat
   if (report.status === 'completed' && report.taskKey === ESTIMATE_TASK) return 'Stima da leggere';
   if (report.status === 'completed' && report.taskKey === REVIEW_TASK) return 'Parere da leggere';
   if (report.status === 'completed' && report.taskKey === ASSESSMENT_TASK) return 'Valutazione da leggere';
+  if (report.status === 'completed' && report.taskKey === COMMENTARY_TASK) return 'Commento da leggere';
   if (report.status === 'completed') {
     const level = report.reportStatus ? REPORT_LEVEL[report.reportStatus].label : 'Rapporto da leggere';
     const findings = report.findings ? report.findings.critical + report.findings.warning + report.findings.info : 0;
@@ -586,6 +595,7 @@ export function requestConfirmMessage(
   else if (preflight.taskKey === ESTIMATE_TASK) parts.push(estimateFactsSentence(preflight.facts ?? null));
   else if (preflight.taskKey === REVIEW_TASK) parts.push(reviewFactsSentence(preflight.facts ?? null));
   else if (preflight.taskKey === ASSESSMENT_TASK) parts.push(assessmentFactsSentence(preflight.facts ?? null));
+  else if (preflight.taskKey === COMMENTARY_TASK) parts.push(commentaryFactsSentence(preflight.facts ?? null));
   else parts.push(`Verranno inviati: ${groups}. Sono ${task.scopeNote}.`);
   if (first?.entry) parts.push(costText(first.entry));
   if (preflight.budget?.maxCostEur) parts.push(`Costo massimo: ${eurText(preflight.budget.maxCostEur)} (prenotato sul tetto di spesa).`);
@@ -1207,6 +1217,27 @@ export const REPORT_TASKS: Readonly<Record<AgentReportTaskKey, ReportTaskText>> 
     fieldText: ASSESSMENT_FACT_FIELD_TEXT,
     valueText: assessmentValueText,
   },
+  'cfo.commentary': {
+    taskKey: COMMENTARY_TASK,
+    title: 'Commento del CFO ai numeri del cruscotto',
+    agent: CFO_TEXT,
+    intro:
+      'Il CFO riceve i numeri del cruscotto dell’amministrazione di un anno, già calcolati dal sistema (andamento, crediti e debiti, cassa ' +
+      'attesa, IVA stimata, concentrazione, ricorrente, vendite in arrivo, provvigioni, segnali) senza nomi, e li commenta: che cosa ' +
+      'osservare, i segnali, le domande e i suggerimenti. È in autonomia A: non ricalcola, non sollecita, non paga e non decide nulla. Si ' +
+      'chiede dal cruscotto, solo a mano.',
+    requestLabel: 'Chiedi un commento al CFO',
+    confirmTitle: 'Chiedere al CFO un commento ai numeri del cruscotto?',
+    confirmLabel: 'Chiedi il commento',
+    queued: 'Commento in coda: lo scrive il worker, chiamando il modello del CFO. La sezione si aggiorna da sé; se il worker non è avviato, resta in coda.',
+    the: 'il commento',
+    observation: ['osservazione', 'osservazioni'],
+    observationsTitle: 'Osservazioni',
+    scopeNote: COMMENTARY_DATA_SCOPE_NOTE,
+    groupText: COMMENTARY_DATA_GROUP_TEXT,
+    fieldText: COMMENTARY_FACT_FIELD_TEXT,
+    valueText: commentaryValueText,
+  },
 };
 
 /**
@@ -1230,6 +1261,7 @@ export const REPORT_FILTER_ORDER: readonly AgentReportTaskKey[] = [
   ESTIMATE_TASK,
   REVIEW_TASK,
   ASSESSMENT_TASK,
+  COMMENTARY_TASK,
 ];
 
 /** Parole del compito; uno che l'interfaccia non conosce si dice per quello che è. */

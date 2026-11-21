@@ -137,31 +137,33 @@ export interface FinanceLink {
  * - `ESTIMATED_VALUE`: valore stimato della trattativa; `CLOSED_BY_LAST_UPDATE`: la data di chiusura di una trattativa
  *   è il suo ultimo aggiornamento (una trattativa chiusa non si modifica più), a Roma.
  */
-export type FinanceBasisCode =
-  | 'NET_AMOUNT'
-  | 'VAT_AMOUNT'
-  | 'BY_ISSUE_DATE'
-  | 'BY_DUE_DATE'
-  | 'BY_PAYMENT_DATE'
-  | 'CREDIT_NOTES_SUBTRACTED'
-  | 'CREDIT_NOTES_EXCLUDED'
-  | 'EUR_ONLY'
-  | 'MISSING_DOCUMENTS_INCLUDED'
-  | 'VALID_INSTALLMENTS'
-  | 'TODAY_ROME'
-  | 'INVOICES_ONLY'
-  | 'NOT_BANK_BALANCE'
-  | 'SUBSCRIPTIONS_EXCLUDED'
-  | 'TAX_PAYMENTS_DRAFTS_INCLUDED'
-  | 'COMMISSIONS_PAYABLE_DUE_NOW'
-  | 'COMMISSIONS_SAME_AS_SUMMARY'
-  | 'COMMISSIONS_ACCRUED_NOT_PAYABLE'
-  | 'COMMISSIONS_NOT_COMPENSATED'
-  | 'NOT_VAT_SETTLEMENT'
-  | 'ACTIVE_SUBSCRIPTIONS'
-  | 'ANNUALIZED'
-  | 'ESTIMATED_VALUE'
-  | 'CLOSED_BY_LAST_UPDATE';
+export const FINANCE_BASIS_CODES = [
+  'NET_AMOUNT',
+  'VAT_AMOUNT',
+  'BY_ISSUE_DATE',
+  'BY_DUE_DATE',
+  'BY_PAYMENT_DATE',
+  'CREDIT_NOTES_SUBTRACTED',
+  'CREDIT_NOTES_EXCLUDED',
+  'EUR_ONLY',
+  'MISSING_DOCUMENTS_INCLUDED',
+  'VALID_INSTALLMENTS',
+  'TODAY_ROME',
+  'INVOICES_ONLY',
+  'NOT_BANK_BALANCE',
+  'SUBSCRIPTIONS_EXCLUDED',
+  'TAX_PAYMENTS_DRAFTS_INCLUDED',
+  'COMMISSIONS_PAYABLE_DUE_NOW',
+  'COMMISSIONS_SAME_AS_SUMMARY',
+  'COMMISSIONS_ACCRUED_NOT_PAYABLE',
+  'COMMISSIONS_NOT_COMPENSATED',
+  'NOT_VAT_SETTLEMENT',
+  'ACTIVE_SUBSCRIPTIONS',
+  'ANNUALIZED',
+  'ESTIMATED_VALUE',
+  'CLOSED_BY_LAST_UPDATE',
+] as const;
+export type FinanceBasisCode = (typeof FINANCE_BASIS_CODES)[number];
 
 /**
  * Cosa è escluso, con quanti record:
@@ -174,13 +176,15 @@ export type FinanceBasisCode =
  *   finestre dei rinnovi;
  * - `CREDIT_NOTES`: rate di note di credito escluse dai tempi medi.
  */
-export type FinanceExclusionCode =
-  | 'OTHER_CURRENCY'
-  | 'NO_VALID_INSTALLMENTS'
-  | 'TAX_PAYMENT_TO_COMPLETE'
-  | 'NO_ESTIMATED_VALUE'
-  | 'RENEWAL_DATE_PASSED'
-  | 'CREDIT_NOTES';
+export const FINANCE_EXCLUSION_CODES = [
+  'OTHER_CURRENCY',
+  'NO_VALID_INSTALLMENTS',
+  'TAX_PAYMENT_TO_COMPLETE',
+  'NO_ESTIMATED_VALUE',
+  'RENEWAL_DATE_PASSED',
+  'CREDIT_NOTES',
+] as const;
+export type FinanceExclusionCode = (typeof FINANCE_EXCLUSION_CODES)[number];
 
 export interface FinanceExclusion {
   code: FinanceExclusionCode;
@@ -261,7 +265,8 @@ export interface FinanceTrend {
 // 2–3. Crediti e debiti
 // ---------------------------------------------------------------------------------------------------------------
 
-export type FinanceAgingBucketCode = 'days_1_30' | 'days_31_60' | 'days_61_90' | 'days_over_90';
+export const FINANCE_AGING_BUCKET_CODES = ['days_1_30', 'days_31_60', 'days_61_90', 'days_over_90'] as const;
+export type FinanceAgingBucketCode = (typeof FINANCE_AGING_BUCKET_CODES)[number];
 
 export interface FinanceAgingBucket {
   code: FinanceAgingBucketCode;
@@ -617,18 +622,20 @@ export type FinanceMeasure =
  * `TAX_PAYMENTS_OVERDUE` (allarme) o `SUPPLIER_OVERDUE` (attenzione) (OVERDUE_PAYABLES), `NO_PAID_INSTALLMENTS`
  * (PAYMENTS_NOT_RECORDED).
  */
-export type FinanceSignalTrigger =
-  | 'OVERDUE_SHARE'
-  | 'TOP_CLIENT_SHARE'
-  | 'GROWTH_GAP'
-  | 'AVERAGE_DAYS'
-  | 'WORSENING_DAYS'
-  | 'NEGATIVE_BALANCE'
-  | 'REVENUE_CHANGE'
-  | 'RENEWALS_COUNT'
-  | 'TAX_PAYMENTS_OVERDUE'
-  | 'SUPPLIER_OVERDUE'
-  | 'NO_PAID_INSTALLMENTS';
+export const FINANCE_SIGNAL_TRIGGERS = [
+  'OVERDUE_SHARE',
+  'TOP_CLIENT_SHARE',
+  'GROWTH_GAP',
+  'AVERAGE_DAYS',
+  'WORSENING_DAYS',
+  'NEGATIVE_BALANCE',
+  'REVENUE_CHANGE',
+  'RENEWALS_COUNT',
+  'TAX_PAYMENTS_OVERDUE',
+  'SUPPLIER_OVERDUE',
+  'NO_PAID_INSTALLMENTS',
+] as const;
+export type FinanceSignalTrigger = (typeof FINANCE_SIGNAL_TRIGGERS)[number];
 
 export interface FinanceSignal {
   code: FinanceSignalCode;

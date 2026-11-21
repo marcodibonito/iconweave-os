@@ -26,6 +26,7 @@ export * from './model-budget.js';
 export * from './agent-reports.js';
 export * from './briefing-report.js';
 export * from './evening-report.js';
+export * from './cfo-commentary.js';
 export * from './lead-qualification.js';
 export * from './mail-triage.js';
 export * from './offer-draft.js';

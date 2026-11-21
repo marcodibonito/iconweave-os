@@ -36,6 +36,7 @@ import { CommissionsBlock, CommissionsKeyFigure } from '../../components/finance
 import { buttonClass, Notice, PageHeader, Pill } from '../../components/ui';
 import { WorkPage } from '../../components/work-page';
 import { SUBSCRIPTION_PERIOD } from '../../lib/accounting-labels';
+import { CfoCommentarySection } from '../../components/cfo-commentary-section';
 import { apiGet } from '../../lib/api-data';
 import { comparableLabel, periodText, QUARTER_STATUS, vatBalanceWord } from '../../lib/finance-labels';
 import { countLabel, formatDate, formatDateTime } from '../../lib/format';
@@ -79,6 +80,13 @@ export default async function FinanceDashboardPage({ searchParams }: { searchPar
       <ConcentrationBlock data={data} />
       <RecurringBlock data={data} />
       <PipelineBlock data={data} />
+      <FinBlock
+        id="commento-cfo"
+        title={`Commento del CFO sul ${data.year}`}
+        lead="Il CFO legge i numeri di questa pagina, già calcolati dal sistema e senza nomi, e li commenta. È un dato da leggere: non decide nulla."
+      >
+        <CfoCommentarySection dashboard={data} />
+      </FinBlock>
       <HowToRead data={data} />
     </WorkPage>
   );

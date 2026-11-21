@@ -90,11 +90,13 @@ export const MODEL_TASKS = {
     dataClass: 'confidential',
     needs: { structuredOutput: true },
   },
+  // Commento ai numeri del cruscotto dell'amministrazione (21/11/2026): un rapporto con risposta strutturata, come gli
+  // altri compiti di rapporto (`cfoCommentaryOutputSchema` in `@iconweave/contracts`).
   'cfo.commentary': {
     agentKey: 'cfo',
     label: 'Commento ai numeri del cruscotto',
     dataClass: 'confidential',
-    needs: { structuredOutput: false },
+    needs: { structuredOutput: true },
   },
   'cfo.offer_review': {
     agentKey: 'cfo',

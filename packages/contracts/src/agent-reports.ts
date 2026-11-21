@@ -30,6 +30,7 @@ import type { MarginReasonCodeValue } from './internal-cost.js';
 import type { OfferReviewChecks, OfferReviewDataGroup, OfferReviewReportOutput } from './offer-review.js';
 import type { OfferAssessmentChecks, OfferAssessmentDataGroup, OfferAssessmentReportOutput } from './offer-assessment.js';
 import type { EveningReportChecks, EveningReportDataGroup, EveningReportOutput } from './evening-report.js';
+import type { CfoCommentaryChecks, CfoCommentaryDataGroup, CfoCommentaryOutput } from './cfo-commentary.js';
 
 // Rapporti degli agenti (migrazione 0023), chiesti a mano dal proprietario: il rapporto tecnico del CTO
 // (`cto.system_report`), il briefing del mattino del CEO (`ceo.briefing`, schemi in `briefing-report.ts`) e la
@@ -41,7 +42,8 @@ import type { EveningReportChecks, EveningReportDataGroup, EveningReportOutput }
 // migrazione 0031: il soggetto è la trattativa) e il parere del CFO sull'offerta (`cfo.offer_review`, schemi in
 // `offer-review.ts`, migrazione 0033: il soggetto è la trattativa) e la valutazione del CEO sull'offerta
 // (`ceo.offer_assessment`, schemi in `offer-assessment.ts`, migrazione 0036: il soggetto è la trattativa) e il rapporto
-// della sera del CEO (`ceo.evening_report`, schemi in `evening-report.ts`, migrazione 0039: senza soggetto). L'agente
+// della sera del CEO (`ceo.evening_report`, schemi in `evening-report.ts`, migrazione 0039: senza soggetto) e il commento
+// del CFO ai numeri del cruscotto (`cfo.commentary`, schemi in `cfo-commentary.ts`, migrazione 0040: su un anno). L'agente
 // riceve un riassunto fatto SOLO di numeri, booleani, date, somme esatte e codici di insiemi chiusi, e scrive un
 // rapporto da leggere: nessun LLM decide nulla (regola 1). Il registro dei compiti (dati, risposta, gruppi) è in
 // `agent-report-tasks.ts`.
@@ -66,6 +68,7 @@ export const AGENT_REPORT_TASK_KEYS = [
   'cfo.offer_review',
   'ceo.offer_assessment',
   'ceo.evening_report',
+  'cfo.commentary',
 ] as const;
 export type AgentReportTaskKey = (typeof AGENT_REPORT_TASK_KEYS)[number];
 
@@ -104,6 +107,17 @@ export function reportSubjectKind(taskKey: string): AgentReportSubjectKind | nul
     return 'opportunity';
   }
   return null;
+}
+
+/**
+ * Compiti su un anno (migrazione 0040): il commento del CFO ai numeri del cruscotto di quell'anno. L'anno non è un
+ * soggetto (un solo commento in corso per azienda e compito, qualunque sia l'anno) ma fa parte dell'identità del rapporto:
+ * obbligatorio per questi compiti, vietato per gli altri, mai pianificato (lo impone anche il database).
+ */
+export const PERIOD_REPORT_TASK_KEYS = ['cfo.commentary'] as const satisfies readonly AgentReportTaskKey[];
+
+export function reportNeedsPeriod(taskKey: string): boolean {
+  return (PERIOD_REPORT_TASK_KEYS as readonly string[]).includes(taskKey);
 }
 
 /** Campo della richiesta che indica il soggetto (per `field` negli errori). */
@@ -215,6 +229,12 @@ export const AGENT_REPORT_REQUEST_ERRORS = [
   'AGENT_REPORT_SUBJECT_CLOSED',
   /** Parere del CFO e valutazione del CEO: nessuna versione dell'offerta, o il margine dell'ultima non si calcola. */
   'AGENT_REPORT_SUBJECT_MARGIN_NOT_AVAILABLE',
+  /** Il compito è su un anno (commento del CFO) e la richiesta non lo indica. */
+  'AGENT_REPORT_PERIOD_REQUIRED',
+  /** Il compito non è su un anno e la richiesta ne indica uno. */
+  'AGENT_REPORT_PERIOD_NOT_ALLOWED',
+  /** L'anno indicato è fuori dall'intervallo 2000–2099. */
+  'AGENT_REPORT_PERIOD_INVALID',
 ] as const;
 export type AgentReportRequestErrorCode = (typeof AGENT_REPORT_REQUEST_ERRORS)[number];
 
@@ -563,7 +583,8 @@ export type AgentReportOutput =
   | OfferEstimateReportOutput
   | OfferReviewReportOutput
   | OfferAssessmentReportOutput
-  | EveningReportOutput;
+  | EveningReportOutput
+  | CfoCommentaryOutput;
 /** Gruppi di dati inviati, di qualunque compito. */
 export type AgentReportDataGroup =
   | SystemReportDataGroup
@@ -574,7 +595,8 @@ export type AgentReportDataGroup =
   | OfferEstimateDataGroup
   | OfferReviewDataGroup
   | OfferAssessmentDataGroup
-  | EveningReportDataGroup;
+  | EveningReportDataGroup
+  | CfoCommentaryDataGroup;
 
 /** Controlli deterministici salvati con il rapporto: qualificazione di un lead, smistamento della posta, bozza d'offerta. */
 export type AgentReportChecks =
@@ -584,7 +606,8 @@ export type AgentReportChecks =
   | OfferEstimateChecks
   | OfferReviewChecks
   | OfferAssessmentChecks
-  | EveningReportChecks;
+  | EveningReportChecks
+  | CfoCommentaryChecks;
 
 /**
  * Chiave del compito nella richiesta: qualunque chiave ben formata. Un compito che non produce rapporti non è un errore
@@ -601,12 +624,26 @@ const reportLeadIdSchema = idSchema.optional();
 const reportMailCandidateIdSchema = idSchema.optional();
 /** Trattativa soggetto del rapporto: solo per `cmo.offer_draft`, `cto.offer_estimate`, `cfo.offer_review` e `ceo.offer_assessment` (obbligatoria lì, vietata altrove: 422). */
 const reportOpportunityIdSchema = idSchema.optional();
+/**
+ * Anno del commento del CFO: solo per `cfo.commentary`, predefinito l'anno in corso a Roma. Lo schema chiede un intero;
+ * l'intervallo 2000–2099 (come il cruscotto) lo controlla la richiesta (422 `AGENT_REPORT_PERIOD_INVALID` con `field:
+ * 'year'`), perché gli errori di forma del corpo non portano il campo.
+ */
+const reportYearSchema = z.number('Anno non valido').int('Anno non valido: un numero intero').optional();
+/** Lo stesso anno nell'indirizzo (quattro cifre). */
+const reportYearQuerySchema = z
+  .string('Anno non valido')
+  .regex(/^\d{4}$/, 'Anno non valido: quattro cifre (per esempio 2026)')
+  .transform(Number)
+  .pipe(z.number().int().min(2000, 'Anno non valido: dal 2000').max(2099, 'Anno non valido: fino al 2099'))
+  .optional();
 
 export const agentReportCreateSchema = z.strictObject({
   taskKey: reportTaskKeySchema,
   leadId: reportLeadIdSchema,
   mailCandidateId: reportMailCandidateIdSchema,
   opportunityId: reportOpportunityIdSchema,
+  year: reportYearSchema,
 });
 export type AgentReportCreateRequest = z.output<typeof agentReportCreateSchema>;
 
@@ -614,7 +651,7 @@ export const agentReportListQuerySchema = z.strictObject({
   limit: listQueryShape.limit,
   offset: listQueryShape.offset,
   taskKey: z
-    .enum(AGENT_REPORT_TASK_KEYS, 'Compito non valido: cto.system_report, ceo.briefing, cmo.lead_qualification, cmo.mail_triage, cmo.offer_draft, cto.offer_estimate, cfo.offer_review, ceo.offer_assessment o ceo.evening_report')
+    .enum(AGENT_REPORT_TASK_KEYS, 'Compito non valido: cto.system_report, ceo.briefing, cmo.lead_qualification, cmo.mail_triage, cmo.offer_draft, cto.offer_estimate, cfo.offer_review, ceo.offer_assessment, ceo.evening_report o cfo.commentary')
     .optional(),
   status: z.enum(AGENT_REPORT_STATUSES, 'Stato non valido: queued, running, completed, failed o denied').optional(),
   origin: z.enum(AGENT_REPORT_ORIGINS, 'Origine non valida: manual o scheduled').optional(),
@@ -624,6 +661,8 @@ export const agentReportListQuerySchema = z.strictObject({
   mailCandidateId: reportMailCandidateIdSchema,
   /** Solo i rapporti di questa trattativa (bozze d'offerta, stime del CTO e pareri del CFO). */
   opportunityId: reportOpportunityIdSchema,
+  /** Solo i rapporti su questo anno (commenti del CFO al cruscotto). */
+  year: reportYearQuerySchema,
 });
 export type AgentReportListQuery = z.output<typeof agentReportListQuerySchema>;
 
@@ -632,6 +671,7 @@ export const agentReportPreflightQuerySchema = z.strictObject({
   leadId: reportLeadIdSchema,
   mailCandidateId: reportMailCandidateIdSchema,
   opportunityId: reportOpportunityIdSchema,
+  year: reportYearQuerySchema,
 });
 export type AgentReportPreflightQuery = z.output<typeof agentReportPreflightQuerySchema>;
 
@@ -662,6 +702,8 @@ export interface AgentReportListItem {
   mailCandidateId: string | null;
   /** Trattativa soggetto del rapporto (solo `cmo.offer_draft`, `cto.offer_estimate`, `cfo.offer_review` e `ceo.offer_assessment`). */
   opportunityId: string | null;
+  /** Anno del cruscotto commentato (solo `cfo.commentary`). */
+  periodYear: number | null;
   /** Codice d'esito di `failed` e `denied`; null altrimenti. */
   outcomeCode: string | null;
   /** Stato scritto nel rapporto (solo `completed`): ok, attention, critical; null per qualificazione e smistamento. */
@@ -790,6 +832,8 @@ export interface AgentReportPreflightResponse {
   dataGroups: AgentReportDataGroup[];
   /** Soggetto del rapporto (il lead, il candidato della posta), se il compito ne ha uno. */
   subject: { kind: AgentReportSubjectKind; id: string } | null;
+  /** Anno del rapporto, per i compiti su un anno (commento del CFO); null per gli altri. */
+  periodYear: number | null;
   /**
    * Solo per i compiti con un soggetto: i dati che partirebbero adesso, letti con la stessa funzione del worker e
    * ricontrollati con lo schema chiuso (per mostrarli campo per campo prima di chiedere); null per gli altri compiti o se

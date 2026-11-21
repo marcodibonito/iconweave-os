@@ -329,7 +329,7 @@ describe('richiesta, presa in carico, esito e scadenza', () => {
 
   it('compito non ammesso ⇒ AGENT_REPORT_TASK_NOT_ALLOWED, nulla scritto', async () => {
     const before = await sql`select count(*)::int as n from agent_reports`;
-    for (const taskKey of ['cto.coding', 'ceo.commentary', 'cfo.commentary', '__proto__', 'sconosciuto']) {
+    for (const taskKey of ['cto.coding', 'ceo.commentary', '__proto__', 'sconosciuto']) {
       expect(await code(requestAgentReport(db, send, { organizationId: A.org, userId: A.user, taskKey, now: now() }))).toBe(
         'AGENT_REPORT_TASK_NOT_ALLOWED',
       );

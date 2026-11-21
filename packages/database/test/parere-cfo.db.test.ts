@@ -225,7 +225,7 @@ describe('parere con la trattativa (vincoli)', () => {
     const opB = await opportunity(B);
     expect(await rejection(queued(A, { opportunity_id: opB }))).toMatch(/agent_reports_opportunity_id_fkey/);
     // Il vecchio commento ai numeri del cruscotto resta senza trattativa.
-    expect(await rejection(queued(A, { task_key: 'cfo.commentary', opportunity_id: op }))).toMatch(/agent_reports_subject_ck/);
+    expect(await rejection(queued(A, { task_key: 'cfo.commentary', opportunity_id: op, period_year: 2026 }))).toMatch(/agent_reports_subject_ck/);
   });
 
   it('un parere in corso per trattativa, indipendente dalla stima del CTO; mai pianificato; trattativa immutabile', async () => {

@@ -169,6 +169,7 @@ const base = {
   leadId: null,
   mailCandidateId: null,
   opportunityId: null,
+  periodYear: null,
   checks: null,
 } as const;
 
@@ -250,6 +251,7 @@ export const DEMO_REPORT_PREFLIGHT: AgentReportPreflightResponse = {
   willUse: 'primary',
   pending: null,
   subject: null,
+  periodYear: null,
   facts: null,
   dataGroups: [
     'schemaVersion',
@@ -461,6 +463,7 @@ export const DEMO_BRIEFING_PREFLIGHT_DENIED: AgentReportPreflightResponse = {
   willUse: null,
   pending: null,
   subject: null,
+  periodYear: null,
   facts: null,
   dataGroups: [
     'schemaVersion',

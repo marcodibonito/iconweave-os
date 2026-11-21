@@ -281,6 +281,13 @@
       "when": 1795281505069,
       "tag": "0039_rapporto_serale",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1795285312904,
+      "tag": "0040_commento_cfo",
+      "breakpoints": true
     }
   ]
 }

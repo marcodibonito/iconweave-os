@@ -108,6 +108,7 @@ export class AgentReportRunner {
           leadId: report.leadId,
           mailCandidateId: report.mailCandidateId,
           opportunityId: report.opportunityId,
+          periodYear: report.periodYear,
         }),
       );
     } catch (error) {
