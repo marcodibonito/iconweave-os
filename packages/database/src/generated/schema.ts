@@ -2363,6 +2363,7 @@ export const auditEvents = pgTable("audit_events", {
 		}),
 	check("audit_events_actor_kind_ck", sql`actor_kind = ANY (ARRAY['owner'::text, 'agent'::text, 'system'::text])`),
 	check("audit_events_agent_report_schedule_ck", sql`(kind <> 'agent_report_schedule_changed'::text) OR (actor_kind = 'owner'::text)`),
+	check("audit_events_agent_report_verdict_ck", sql`(kind <> 'agent_report_verdict'::text) OR (actor_kind = 'owner'::text)`),
 	check("audit_events_approval_ck", sql`(kind !~~ 'approval\_%'::text) OR (approval_id IS NOT NULL)`),
 	check("audit_events_approval_owner_ck", sql`(kind <> ALL (ARRAY['approval_approved'::text, 'approval_rejected'::text, 'approval_revoked'::text, 'approval_requeued'::text])) OR (actor_kind = 'owner'::text)`),
 	check("audit_events_approval_reason_ck", sql`(kind <> ALL (ARRAY['approval_rejected'::text, 'approval_revoked'::text])) OR (btrim(COALESCE(reason, ''::text)) <> ''::text)`),
@@ -2370,7 +2371,8 @@ export const auditEvents = pgTable("audit_events", {
 	check("audit_events_approval_system_ck", sql`(kind <> ALL (ARRAY['approval_consumed'::text, 'approval_expired'::text])) OR (actor_kind = 'system'::text)`),
 	check("audit_events_decision_ck", sql`(kind <> 'governor_decision'::text) OR ((outcome IS NOT NULL) AND (rule_code IS NOT NULL) AND (policy_version IS NOT NULL) AND (agent_key IS NOT NULL))`),
 	check("audit_events_internal_cost_ck", sql`(kind <> 'internal_cost_changed'::text) OR ((actor_kind = 'owner'::text) AND (btrim(COALESCE(reason, ''::text)) <> ''::text))`),
-	check("audit_events_kind_ck", sql`kind = ANY (ARRAY['governor_decision'::text, 'action_result'::text, 'reconciliation'::text, 'policy_changed'::text, 'policy_change_rejected'::text, 'emergency_stop_activated'::text, 'emergency_stop_released'::text, 'approval_requested'::text, 'approval_approved'::text, 'approval_rejected'::text, 'approval_revoked'::text, 'approval_consumed'::text, 'approval_expired'::text, 'approval_requeued'::text, 'reconciliation_requested'::text, 'reconciliation_manual'::text, 'model_catalog_changed'::text, 'model_assignment_changed'::text, 'model_override_created'::text, 'model_override_revoked'::text, 'model_budget_changed'::text, 'agent_report_schedule_changed'::text, 'model_comparison_created'::text, 'model_comparison_revealed'::text, 'model_comparison_cancelled'::text, 'internal_cost_changed'::text])`),
+	check("audit_events_kind_ck", sql`kind = ANY (ARRAY['governor_decision'::text, 'action_result'::text, 'reconciliation'::text, 'policy_changed'::text, 'policy_change_rejected'::text, 'emergency_stop_activated'::text, 'emergency_stop_released'::text, 'approval_requested'::text, 'approval_approved'::text, 'approval_rejected'::text, 'approval_revoked'::text, 'approval_consumed'::text, 'approval_expired'::text, 'approval_requeued'::text, 'reconciliation_requested'::text, 'reconciliation_manual'::text, 'model_catalog_changed'::text, 'model_assignment_changed'::text, 'model_override_created'::text, 'model_override_revoked'::text, 'model_budget_changed'::text, 'agent_report_schedule_changed'::text, 'model_comparison_created'::text, 'model_comparison_revealed'::text, 'model_comparison_cancelled'::text, 'internal_cost_changed'::text, 'agent_report_verdict'::text, 'manual_baseline_changed'::text])`),
+	check("audit_events_manual_baseline_ck", sql`(kind <> 'manual_baseline_changed'::text) OR ((actor_kind = 'owner'::text) AND (btrim(COALESCE(reason, ''::text)) <> ''::text))`),
 	check("audit_events_model_budget_ck", sql`(kind <> 'model_budget_changed'::text) OR ((actor_kind = 'owner'::text) AND (btrim(COALESCE(reason, ''::text)) <> ''::text))`),
 	check("audit_events_model_comparison_ck", sql`(kind <> ALL (ARRAY['model_comparison_created'::text, 'model_comparison_revealed'::text, 'model_comparison_cancelled'::text])) OR (actor_kind = 'owner'::text)`),
 	check("audit_events_model_override_reason_ck", sql`(kind <> 'model_override_created'::text) OR (btrim(COALESCE(reason, ''::text)) <> ''::text)`),
@@ -2563,3 +2565,69 @@ export const invoiceBalances = pgView("invoice_balances", {	invoiceId: uuid("inv
 	nextDueDate: date("next_due_date"),
 	paymentStatus: text("payment_status"),
 }).as(sql`SELECT i.id AS invoice_id, i.organization_id, i.direction, i.total_amount, CASE WHEN count(p.id) = 0 THEN i.total_amount ELSE sum(p.amount) END::numeric(14,2) AS due_amount, COALESCE(sum(p.amount) FILTER (WHERE p.status = 'paid'::text), 0::numeric)::numeric(14,2) AS paid_amount, CASE WHEN count(p.id) = 0 THEN i.total_amount ELSE COALESCE(sum(p.amount) FILTER (WHERE p.status = 'not_paid'::text), 0::numeric) END::numeric(14,2) AS open_amount, max(p.paid_on) FILTER (WHERE p.status = 'paid'::text) AS last_paid_on, min(p.due_date) FILTER (WHERE p.status = 'not_paid'::text) AS next_due_date, CASE WHEN count(p.id) FILTER (WHERE p.status = 'paid'::text) > 0 AND count(p.id) FILTER (WHERE p.status = 'not_paid'::text) = 0 THEN 'paid'::text WHEN count(p.id) FILTER (WHERE p.status = 'paid'::text) > 0 AND count(p.id) FILTER (WHERE p.status = 'not_paid'::text) > 0 THEN 'partial'::text ELSE 'unpaid'::text END AS payment_status FROM invoices i LEFT JOIN invoice_payments p ON p.organization_id = i.organization_id AND p.invoice_id = i.id AND p.removed_at IS NULL AND p.status <> 'reversed'::text GROUP BY i.id`);
+
+export const agentReportVerdicts = pgTable("agent_report_verdicts", {
+	id: uuid().defaultRandom().primaryKey().notNull(),
+	organizationId: uuid("organization_id").notNull(),
+	reportId: uuid("report_id").notNull(),
+	version: integer().notNull(),
+	verdict: text().notNull(),
+	note: text(),
+	decidedBy: uuid("decided_by").notNull(),
+	decidedAt: timestamp("decided_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+}, (table) => [
+	foreignKey({
+			columns: [table.organizationId, table.decidedBy],
+			foreignColumns: [users.organizationId, users.id],
+			name: "agent_report_verdicts_decided_by_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId],
+			foreignColumns: [organizations.id],
+			name: "agent_report_verdicts_organization_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId, table.reportId],
+			foreignColumns: [agentReports.organizationId, agentReports.id],
+			name: "agent_report_verdicts_report_id_fkey"
+		}),
+	unique("agent_report_verdicts_organization_id_id_uq").on(table.id, table.organizationId),
+	unique("agent_report_verdicts_version_uq").on(table.organizationId, table.reportId, table.version),
+	check("agent_report_verdicts_note_ck", sql`(note IS NULL) OR ((btrim(note) <> ''::text) AND (char_length(note) <= 500))`),
+	check("agent_report_verdicts_verdict_ck", sql`verdict = ANY (ARRAY['accepted'::text, 'rework'::text, 'rejected'::text])`),
+	check("agent_report_verdicts_version_ck", sql`version >= 1`),
+]);
+
+export const manualBaselineVersions = pgTable("manual_baseline_versions", {
+	id: uuid().defaultRandom().primaryKey().notNull(),
+	organizationId: uuid("organization_id").notNull(),
+	taskKey: text("task_key").notNull(),
+	version: integer().notNull(),
+	minutesPerResult: integer("minutes_per_result").notNull(),
+	hourlyCost: numeric("hourly_cost", { precision: 10, scale:  2 }),
+	currency: char({ length: 3 }).default('EUR').notNull(),
+	sample: text().notNull(),
+	reason: text().notNull(),
+	createdBy: uuid("created_by").notNull(),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+}, (table) => [
+	foreignKey({
+			columns: [table.organizationId, table.createdBy],
+			foreignColumns: [users.organizationId, users.id],
+			name: "manual_baseline_versions_created_by_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId],
+			foreignColumns: [organizations.id],
+			name: "manual_baseline_versions_organization_id_fkey"
+		}),
+	unique("manual_baseline_versions_organization_id_id_uq").on(table.id, table.organizationId),
+	unique("manual_baseline_versions_version_uq").on(table.organizationId, table.taskKey, table.version),
+	check("manual_baseline_versions_currency_ck", sql`currency = 'EUR'::bpchar`),
+	check("manual_baseline_versions_hourly_cost_ck", sql`(hourly_cost IS NULL) OR (hourly_cost > (0)::numeric)`),
+	check("manual_baseline_versions_minutes_ck", sql`(minutes_per_result >= 1) AND (minutes_per_result <= 6000)`),
+	check("manual_baseline_versions_reason_ck", sql`(btrim(reason) <> ''::text) AND (char_length(reason) <= 500)`),
+	check("manual_baseline_versions_sample_ck", sql`(btrim(sample) <> ''::text) AND (char_length(sample) <= 500)`),
+	check("manual_baseline_versions_task_key_ck", sql`task_key = ANY (ARRAY['cto.system_report'::text, 'ceo.briefing'::text, 'cmo.lead_qualification'::text, 'cmo.mail_triage'::text, 'cmo.offer_draft'::text, 'cto.offer_estimate'::text, 'cfo.offer_review'::text, 'ceo.offer_assessment'::text, 'ceo.evening_report'::text, 'cfo.commentary'::text])`),
+	check("manual_baseline_versions_version_ck", sql`version >= 1`),
+]);

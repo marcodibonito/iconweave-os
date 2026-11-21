@@ -1,14 +1,19 @@
 import type { AgentReportResponse } from '@iconweave/contracts';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { VerdictHistory, VerdictPill } from '../../../components/agent-cost';
+import { VerdictForm } from '../../../components/agent-cost-forms';
 import { ReportFacts, ReportModel, ReportOutcome, ReportStatusPill, ReportText } from '../../../components/agent-reports';
 import { AutoRefresh } from '../../../components/auto-refresh';
 import { Card, Notice, PageHeader } from '../../../components/ui';
+import { AGENT_COSTS_HREF, VERDICT_OUTCOMES, verdictLabel } from '../../../lib/agent-cost-labels';
 import { WorkPage } from '../../../components/work-page';
 import { EVENING_TASK, isActiveReport, reportTask, REPORTS_HREF } from '../../../lib/agent-report-labels';
 import { apiGet } from '../../../lib/api-data';
 import { COMMENTARY_TASK, commentaryHref } from '../../../lib/cfo-commentary-labels';
 import { formatDateTime } from '../../../lib/format';
+import type { SearchParams } from '../../../lib/list-params';
+import { readOutcome } from '../../../lib/model-forms';
 import { LEAD_TASK, leadHref } from '../../../lib/lead-qualification-labels';
 import { candidateHref, MAIL_TASK } from '../../../lib/mail-triage-labels';
 import { OFFER_TASK, opportunityHref } from '../../../lib/offer-draft-labels';
@@ -18,6 +23,7 @@ import { REVIEW_TASK } from '../../../lib/offer-review-labels';
 import { requireOwner } from '../../../lib/session';
 import { segment } from '../../../lib/submit';
 import { ServiceUnavailable } from '../../service-unavailable';
+import { saveReportVerdict } from '../verdict-actions';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Rapporto · Iconweave OS' };
@@ -36,8 +42,9 @@ const OUTPUT_TITLES: Readonly<Record<string, string>> = {
 };
 const outputTitle = (taskKey: string): string => (Object.hasOwn(OUTPUT_TITLES, taskKey) ? (OUTPUT_TITLES[taskKey] as string) : 'Rapporto');
 
-export default async function ReportPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function ReportPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<SearchParams> }) {
   const { id } = await params;
+  const outcome = readOutcome(VERDICT_OUTCOMES, (await searchParams).esito);
   const href = `${REPORTS_HREF}/${segment(id)}`;
   const owner = await requireOwner();
   if (!owner) return <ServiceUnavailable retryHref={href} />;
@@ -65,6 +72,7 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
       }
     >
       <AutoRefresh active={isActiveReport(report.status)} />
+      {outcome && <Notice tone={VERDICT_OUTCOMES[outcome].tone}>{VERDICT_OUTCOMES[outcome].text}</Notice>}
       <div className="grid">
         <Card title={report.output ? outputTitle(report.taskKey) : 'Esito'} className="span-7">
           {report.output ? <ReportText output={report.output} taskKey={report.taskKey} report={report} /> : <ReportOutcome report={report} />}
@@ -100,6 +108,19 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
         <Card title="Modello" className="span-5">
           <ReportModel report={report} />
         </Card>
+        {report.status === 'completed' && (
+          <Card title="Il tuo giudizio" id="giudizio" className="span-12" action={<VerdictPill verdict={report.verdict} />}>
+            <p className="card-note">
+              {report.verdict === null
+                ? 'Non ancora giudicato. Il giudizio serve agli indicatori del '
+                : `${verdictLabel(report.verdict.verdict).text} Vale l’ultimo giudizio; entra negli indicatori del `}
+              <Link href={AGENT_COSTS_HREF}>costo degli agenti</Link>. Non cambia il rapporto né avvia nulla.
+            </p>
+            <VerdictForm current={report.verdict} version={report.verdict?.version ?? 0} action={saveReportVerdict.bind(null, report.id)} />
+            <h3 className="report-subtitle">Storia del giudizio</h3>
+            <VerdictHistory history={report.verdictHistory} />
+          </Card>
+        )}
         <Card title="Dati inviati al modello" className="span-12">
           {report.input ? (
             <ReportFacts input={report.input} inputHash={report.inputHash} taskKey={report.taskKey} />

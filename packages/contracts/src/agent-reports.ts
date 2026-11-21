@@ -144,6 +144,28 @@ export type AgentReportStatus = (typeof AGENT_REPORT_STATUSES)[number];
 export const AGENT_REPORT_ORIGINS = ['manual', 'scheduled'] as const;
 export type AgentReportOrigin = (typeof AGENT_REPORT_ORIGINS)[number];
 
+/**
+ * Giudizio del proprietario su un rapporto completato (migrazione 0041): `accepted` (accettato), `rework` (da rifare),
+ * `rejected` (scartato). Copia di `AGENT_REPORT_VERDICTS` di `@iconweave/core` (controllata da una prova). Vale l'ultimo
+ * giudizio; la storia resta (sola aggiunta). Lo dà solo il proprietario: nessun agente giudica.
+ */
+export const AGENT_REPORT_VERDICT_VALUES = ['accepted', 'rework', 'rejected'] as const;
+export type AgentReportVerdictValue = (typeof AGENT_REPORT_VERDICT_VALUES)[number];
+/** Filtro dell'elenco per ultimo giudizio; `none` = senza giudizio (anche i rapporti non completati). */
+export const AGENT_REPORT_VERDICT_FILTERS = [...AGENT_REPORT_VERDICT_VALUES, 'none'] as const;
+export type AgentReportVerdictFilter = (typeof AGENT_REPORT_VERDICT_FILTERS)[number];
+
+/** Un giudizio (una versione). */
+export interface AgentReportVerdictResponse {
+  id: string;
+  /** In fila per rapporto: 1, 2, 3… */
+  version: number;
+  verdict: AgentReportVerdictValue;
+  note: string | null;
+  decidedBy: string;
+  decidedAt: string;
+}
+
 /** Coda pg-boss del lavoro: MAI ritentativi automatici (un secondo tentativo sarebbe una seconda chiamata al modello). */
 export const AGENT_REPORT_QUEUE = 'agent-report';
 export const AGENT_REPORT_QUEUE_OPTIONS = { retryLimit: 0, expireInSeconds: 900 } as const;
@@ -663,6 +685,8 @@ export const agentReportListQuerySchema = z.strictObject({
   opportunityId: reportOpportunityIdSchema,
   /** Solo i rapporti su questo anno (commenti del CFO al cruscotto). */
   year: reportYearQuerySchema,
+  /** Solo i rapporti con questo ultimo giudizio del proprietario, o senza (`none`). */
+  verdict: z.enum(AGENT_REPORT_VERDICT_FILTERS, 'Giudizio non valido: accepted, rework, rejected o none').optional(),
 });
 export type AgentReportListQuery = z.output<typeof agentReportListQuerySchema>;
 
@@ -726,6 +750,8 @@ export interface AgentReportListItem {
   finishedAt: string | null;
   /** Scadenza della presa in carico (solo `running`). */
   leaseUntil: string | null;
+  /** Ultimo giudizio del proprietario (solo sui completati); null se non giudicato. */
+  verdict: AgentReportVerdictResponse | null;
 }
 
 /** Scheda del rapporto: in più i dati inviati al modello, esatti, con l'impronta, e il rapporto. */
@@ -742,6 +768,8 @@ export interface AgentReportResponse extends AgentReportListItem {
    * si usa per scrivere e il motivo di scarto dello smistamento non precompila lo scarto.
    */
   checks: AgentReportChecks | null;
+  /** Giudizi del proprietario, dal più recente (il primo è `verdict`); vuoto se non giudicato. */
+  verdictHistory: AgentReportVerdictResponse[];
 }
 
 /**

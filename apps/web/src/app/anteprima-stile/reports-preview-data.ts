@@ -30,6 +30,7 @@ import {
   type MailTriageReportOutput,
   type AgentReportPreflightResponse,
   type AgentReportResponse,
+  type AgentReportVerdictResponse,
   type AgentReportSchedulePreviewResponse,
   type AgentReportScheduleResponse,
   type BriefingFacts,
@@ -171,6 +172,8 @@ const base = {
   opportunityId: null,
   periodYear: null,
   checks: null,
+  verdict: null,
+  verdictHistory: [] as AgentReportVerdictResponse[],
 } as const;
 
 export const DEMO_REPORT_DONE: AgentReportResponse = {

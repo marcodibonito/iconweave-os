@@ -1,5 +1,8 @@
 import { Body, Controller, Get, HttpCode, Inject, Param, Post, Put, Query, UseGuards } from '@nestjs/common';
 import {
+  type AgentCostQuery,
+  agentCostQuerySchema,
+  type AgentCostResponse,
   type AgentReportCreateRequest,
   agentReportCreateSchema,
   type AgentReportListItem,
@@ -16,14 +19,23 @@ import {
   type AgentReportSchedulesResponse,
   type AgentReportScheduleUpdate,
   agentReportScheduleUpdateSchema,
+  agentReportVerdictUpdateSchema,
   type ListResponse,
   type MailTriageBatchPreflightResponse,
   type MailTriageBatchRequest,
   type MailTriageBatchResponse,
   mailTriageBatchSchema,
+  type ManualBaselinesResponse,
+  type ManualBaselineState,
+  manualBaselineUpdateSchema,
+  type ManualBaselineVersionResponse,
+  type ManualBaselineVersionsQuery,
+  manualBaselineVersionsQuerySchema,
 } from '@iconweave/contracts';
 import type { OwnerContext } from '../auth/auth.service.js';
 import { CurrentOwner, OwnerSessionGuard } from '../auth/owner-session.guard.js';
+import { parseBody } from '../models/model-view.js';
+import { AgentCostService } from './agent-cost.service.js';
 import { AgentReportSchedulesService } from './agent-report-schedules.service.js';
 import { AgentReportsService } from './agent-reports.service.js';
 
@@ -39,6 +51,7 @@ export class AgentReportsController {
   constructor(
     @Inject(AgentReportsService) private readonly reports: AgentReportsService,
     @Inject(AgentReportSchedulesService) private readonly schedules: AgentReportSchedulesService,
+    @Inject(AgentCostService) private readonly costs: AgentCostService,
   ) {}
 
   /** Chiede un rapporto: riga `queued` e lavoro accodato nella stessa transazione. */
@@ -116,6 +129,50 @@ export class AgentReportsController {
     @Body({ schema: agentReportScheduleUpdateSchema }) body: AgentReportScheduleUpdate,
   ): Promise<AgentReportScheduleResponse> {
     return this.schedules.update(owner, taskKey, body);
+  }
+
+  /** Indicatori di costo e di esito per compito e in tutto, del mese o dell'anno (fuso Europe/Rome): calcolati, mai salvati. */
+  @Get('costs')
+  agentCosts(
+    @CurrentOwner() owner: OwnerContext,
+    @Query({ schema: agentCostQuerySchema }) query: AgentCostQuery,
+  ): Promise<AgentCostResponse> {
+    return this.costs.costs(owner, query);
+  }
+
+  /** Riferimento manuale in vigore per ogni compito (`current: null`, `version: 0` se non dichiarato). */
+  @Get('manual-baselines')
+  manualBaselines(@CurrentOwner() owner: OwnerContext): Promise<ManualBaselinesResponse> {
+    return this.costs.baselines(owner);
+  }
+
+  /** Versione nuova del riferimento di un compito (`expectedVersion`), audit con il motivo nella stessa transazione. */
+  @Put('manual-baselines/:taskKey')
+  updateManualBaseline(
+    @CurrentOwner() owner: OwnerContext,
+    @Param('taskKey') taskKey: string,
+    @Body() body: unknown,
+  ): Promise<ManualBaselineState> {
+    return this.costs.updateBaseline(owner, taskKey, parseBody(manualBaselineUpdateSchema, body));
+  }
+
+  @Get('manual-baselines/:taskKey/versions')
+  manualBaselineVersions(
+    @CurrentOwner() owner: OwnerContext,
+    @Param('taskKey') taskKey: string,
+    @Query({ schema: manualBaselineVersionsQuerySchema }) query: ManualBaselineVersionsQuery,
+  ): Promise<ListResponse<ManualBaselineVersionResponse>> {
+    return this.costs.baselineVersions(owner, taskKey, query);
+  }
+
+  /** Giudizio del proprietario su un rapporto completato (`expectedVersion`), audit nella stessa transazione; forma 400 col campo. */
+  @Put(':id/verdict')
+  verdict(
+    @CurrentOwner() owner: OwnerContext,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ): Promise<AgentReportResponse> {
+    return this.costs.verdict(owner, id, parseBody(agentReportVerdictUpdateSchema, body));
   }
 
   @Get(':id')

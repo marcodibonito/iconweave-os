@@ -43,6 +43,7 @@ const PAGED_LISTS = [
   'provvigioni/da-esaminare/page.tsx',
   'provvigioni/pagamenti/page.tsx',
   'provvigioni/page.tsx',
+  'rapporti/costi/riferimento/page.tsx',
   'rapporti/page.tsx',
   'scadenze/page.tsx',
 ];

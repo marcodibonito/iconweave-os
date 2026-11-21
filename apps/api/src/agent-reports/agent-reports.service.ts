@@ -77,9 +77,13 @@ import {
   readOfferEstimateFacts,
   readOfferAssessmentFacts,
   readOfferReviewFacts,
+  latestAgentReportVerdicts,
+  listAgentReportVerdicts,
   requestAgentReport,
   requestMailTriageBatch,
   schema,
+  verdictFilterSql,
+  verdictResponse,
 } from '@iconweave/database';
 import type { OwnerContext } from '../auth/auth.service.js';
 import { CLOCK, type Clock } from '../auth/clock.js';
@@ -284,9 +288,19 @@ export class AgentReportsService {
     return new Map(rows.map((row) => [row.id, row]));
   }
 
-  private async respond(row: AgentReportRow): Promise<AgentReportResponse> {
-    const [keys, entries] = await Promise.all([this.agentKeys(row.organizationId), this.entries(row.organizationId, [row.modelEntryId])]);
-    return toReportResponse(row, keys.get(row.agentId) ?? '?', row.modelEntryId ? (entries.get(row.modelEntryId) ?? null) : null);
+  /** Scheda del rapporto con i giudizi del proprietario (dal più recente). */
+  async respond(row: AgentReportRow): Promise<AgentReportResponse> {
+    const [keys, entries, verdicts] = await Promise.all([
+      this.agentKeys(row.organizationId),
+      this.entries(row.organizationId, [row.modelEntryId]),
+      row.status === 'completed' ? listAgentReportVerdicts(this.db, row.organizationId, row.id) : Promise.resolve([]),
+    ]);
+    return toReportResponse(
+      row,
+      keys.get(row.agentId) ?? '?',
+      row.modelEntryId ? (entries.get(row.modelEntryId) ?? null) : null,
+      verdicts.map(verdictResponse),
+    );
   }
 
   async list(owner: OwnerContext, query: AgentReportListQuery): Promise<ListResponse<AgentReportListItem>> {
@@ -299,6 +313,7 @@ export class AgentReportsService {
       query.mailCandidateId ? eq(agentReports.mailCandidateId, query.mailCandidateId) : undefined,
       query.opportunityId ? eq(agentReports.opportunityId, query.opportunityId) : undefined,
       query.year !== undefined ? eq(agentReports.periodYear, query.year) : undefined,
+      query.verdict ? verdictFilterSql(owner.organizationId, query.verdict) : undefined,
     );
     const [rows, [total], keys] = await Promise.all([
       this.db
@@ -311,12 +326,27 @@ export class AgentReportsService {
       this.db.select({ n: count() }).from(agentReports).where(where),
       this.agentKeys(owner.organizationId),
     ]);
-    const entries = await this.entries(
-      owner.organizationId,
-      rows.map((row) => row.modelEntryId),
-    );
+    const [entries, verdicts] = await Promise.all([
+      this.entries(
+        owner.organizationId,
+        rows.map((row) => row.modelEntryId),
+      ),
+      latestAgentReportVerdicts(
+        this.db,
+        owner.organizationId,
+        rows.filter((row) => row.status === 'completed').map((row) => row.id),
+      ),
+    ]);
     return {
-      items: rows.map((row) => toListItem(row, keys.get(row.agentId) ?? '?', row.modelEntryId ? (entries.get(row.modelEntryId) ?? null) : null)),
+      items: rows.map((row) => {
+        const verdict = verdicts.get(row.id);
+        return toListItem(
+          row,
+          keys.get(row.agentId) ?? '?',
+          row.modelEntryId ? (entries.get(row.modelEntryId) ?? null) : null,
+          verdict ? verdictResponse(verdict) : null,
+        );
+      }),
       total: total?.n ?? 0,
       limit: query.limit,
       offset: query.offset,

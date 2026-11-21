@@ -23,6 +23,7 @@ import {
   type SystemReportOutput,
 } from '@iconweave/contracts';
 import Link from 'next/link';
+import { VerdictPill } from './agent-cost';
 import type { ReactNode } from 'react';
 import {
   type FactNode,
@@ -225,6 +226,10 @@ export function ReportsTable({ reports }: { reports: readonly AgentReportListIte
         ),
     },
     { header: 'Modello', cell: (report) => (report.model ? report.model.label : '—') },
+    {
+      header: 'Giudizio',
+      cell: (report) => (report.status === 'completed' ? <VerdictPill verdict={report.verdict} /> : '—'),
+    },
   ];
   return <DataTable rows={reports} columns={columns} rowKey={(report) => report.id} caption="Rapporti degli agenti" />;
 }

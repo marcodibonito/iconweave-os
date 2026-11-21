@@ -46,6 +46,9 @@ export const AUDIT_KINDS = [
   'model_budget_changed',
   // pianificazione dei rapporti degli agenti (migrazione 0025): atto del proprietario, motivo facoltativo
   'agent_report_schedule_changed',
+  // giudizio del proprietario su un rapporto e riferimento manuale per compito (migrazione 0041): atti del proprietario
+  'agent_report_verdict',
+  'manual_baseline_changed',
 ] as const;
 export type AuditKind = (typeof AUDIT_KINDS)[number];
 
