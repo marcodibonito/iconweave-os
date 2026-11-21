@@ -12,7 +12,8 @@ import {
 import { ReportPreflight, ReportRequestButton, ReportsEmpty, ReportsTable } from '../../components/agent-reports';
 import { AutoRefresh } from '../../components/auto-refresh';
 import { ReportSchedulePanel } from '../../components/report-schedules';
-import { Card, FilterLinks, Notice, PageHeader, Pagination } from '../../components/ui';
+import Link from 'next/link';
+import { buttonClass, Card, FilterLinks, Notice, PageHeader, Pagination } from '../../components/ui';
 import { WorkPage } from '../../components/work-page';
 import { isActiveReport, REPORT_FILTER_ORDER, REPORT_STATUS, REPORT_TASK_ORDER, reportTask } from '../../lib/agent-report-labels';
 import { apiGet, type ApiRead } from '../../lib/api-data';
@@ -25,6 +26,7 @@ import {
   REPORT_ORIGIN,
   SCHEDULE_OUTCOMES,
 } from '../../lib/report-schedule-labels';
+import { AGENT_COSTS_HREF, MANUAL_BASELINE_HREF, VERDICT_FILTER, VERDICT_FILTER_LABEL } from '../../lib/agent-cost-labels';
 import { requireOwner } from '../../lib/session';
 import { ServiceUnavailable } from '../service-unavailable';
 import {
@@ -46,6 +48,7 @@ const FILTERS: readonly FilterSpec[] = [
   { param: 'compito', apiParam: 'taskKey', values: AGENT_REPORT_TASK_KEYS },
   { param: 'stato', apiParam: 'status', values: AGENT_REPORT_STATUSES },
   ORIGIN_FILTER,
+  VERDICT_FILTER,
 ];
 
 /**
@@ -91,6 +94,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
   const status = params.filters.stato;
   const task = params.filters.compito;
   const origin = params.filters.origine;
+  const verdict = params.filters.giudizio;
   const previewFor = (taskKey: SchedulableReportTaskKey): { data: AgentReportSchedulePreviewResponse | null; error: string | null } => {
     if (previewRequest.kind === 'none' || previewRequest.taskKey !== taskKey) return { data: null, error: null };
     if (previewRequest.kind === 'invalid') return { data: null, error: previewRequest.message };
@@ -105,7 +109,22 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
   return (
     <WorkPage
       section="rapporti"
-      header={<PageHeader eyebrow="Giornata · scritti dagli agenti, letti da te" title="Rapporti" />}
+      header={
+        <PageHeader
+          eyebrow="Giornata · scritti dagli agenti, letti da te"
+          title="Rapporti"
+          actions={
+            <>
+              <Link href={AGENT_COSTS_HREF} className={buttonClass('secondary', 'sm')}>
+                Costo degli agenti
+              </Link>
+              <Link href={MANUAL_BASELINE_HREF} className={buttonClass('ghost', 'sm')}>
+                Riferimento manuale
+              </Link>
+            </>
+          }
+        />
+      }
     >
       <AutoRefresh active={refreshing && previewRequest.kind === 'none'} />
       <div className="grid">
@@ -165,6 +184,17 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
               ]}
             />
             <FilterLinks
+              label="Filtra per giudizio"
+              items={[
+                { label: 'Tutti', href: listHref(BASE, params, { filters: { giudizio: undefined } }), active: !verdict },
+                ...VERDICT_FILTER.values.map((value) => ({
+                  label: VERDICT_FILTER_LABEL[value as keyof typeof VERDICT_FILTER_LABEL],
+                  href: listHref(BASE, params, { filters: { giudizio: value } }),
+                  active: verdict === value,
+                })),
+              ]}
+            />
+            <FilterLinks
               label="Filtra per stato"
               items={[
                 { label: 'Tutti', href: listHref(BASE, params, { filters: { stato: undefined } }), active: !status },
@@ -179,7 +209,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
           {reports.kind === 'error' ? (
             <Notice tone="error">{reports.message}</Notice>
           ) : reports.data.items.length === 0 ? (
-            <ReportsEmpty filtered={Boolean(status) || Boolean(task) || Boolean(origin)} />
+            <ReportsEmpty filtered={Boolean(status) || Boolean(task) || Boolean(origin) || Boolean(verdict)} />
           ) : (
             <ReportsBody reports={reports.data} params={params} />
           )}

@@ -7,6 +7,7 @@ import {
   type AgentReportResponse,
   type AgentReportRouteState,
   type AgentReportStatus,
+  type AgentReportVerdictResponse,
   type ModelDataRegion,
   type ModelEndpointValue,
   type ModelEntryConnection,
@@ -110,7 +111,12 @@ function findingCounts(output: AgentReportOutput | null): AgentReportListItem['f
 const asObject = (value: unknown): Record<string, unknown> | null =>
   typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
 
-export function toListItem(row: AgentReportRow, agentKey: string, entry: ModelCatalogEntryRow | null): AgentReportListItem {
+export function toListItem(
+  row: AgentReportRow,
+  agentKey: string,
+  entry: ModelCatalogEntryRow | null,
+  verdict: AgentReportVerdictResponse | null = null,
+): AgentReportListItem {
   const output = row.status === 'completed' ? storedOutput(row.taskKey, row.output) : null;
   return {
     id: row.id,
@@ -137,17 +143,26 @@ export function toListItem(row: AgentReportRow, agentKey: string, entry: ModelCa
     startedAt: isoOrNull(row.startedAt),
     finishedAt: isoOrNull(row.finishedAt),
     leaseUntil: isoOrNull(row.leaseUntil),
+    // Il giudizio vale solo su un rapporto completato (lo impone il database).
+    verdict: row.status === 'completed' ? verdict : null,
   };
 }
 
-export function toReportResponse(row: AgentReportRow, agentKey: string, entry: ModelCatalogEntryRow | null): AgentReportResponse {
+export function toReportResponse(
+  row: AgentReportRow,
+  agentKey: string,
+  entry: ModelCatalogEntryRow | null,
+  verdictHistory: readonly AgentReportVerdictResponse[] = [],
+): AgentReportResponse {
+  const history = row.status === 'completed' ? [...verdictHistory] : [];
   return {
-    ...toListItem(row, agentKey, entry),
+    ...toListItem(row, agentKey, entry, history[0] ?? null),
     // I dati inviati si restituiscono esattamente come sono stati salvati (e come sono partiti verso il modello).
     input: asObject(row.input),
     inputHash: row.inputHash,
     output: row.status === 'completed' ? storedOutput(row.taskKey, row.output) : null,
     // Esito dei controlli deterministici (qualificazione di un lead, smistamento), ricontrollato con lo schema del compito.
     checks: row.status === 'completed' ? parseAgentReportChecks(row.taskKey, row.outputChecks) : null,
+    verdictHistory: history,
   };
 }

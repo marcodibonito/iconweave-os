@@ -74,5 +74,6 @@ Il prompt ottimizzato si scrive **prima** di eseguire l'operazione, non dopo. La
 | 44 | Il consuntivo dell'offerta | [it](it/puntata-44-il-consuntivo-dell-offerta.md) | [en](en/episode-44-the-offer-outcome.md) | Scritta |
 | 45 | Il rapporto serale del CEO | [it](it/puntata-45-il-rapporto-serale-del-ceo.md) | [en](en/episode-45-the-ceo-evening-report.md) | Scritta |
 | 46 | Il commento del CFO al cruscotto | [it](it/puntata-46-il-commento-del-cfo.md) | [en](en/episode-46-the-cfo-commentary.md) | Scritta |
+| 47 | Quanto costa un agente rispetto al lavoro fatto a mano | [it](it/puntata-47-costo-degli-agenti-e-lavoro-manuale.md) | [en](en/episode-47-agent-cost-and-manual-work.md) | Scritta |
 
 L'elenco delle puntate successive segue l'ordine dei passi di sviluppo e si aggiorna man mano.

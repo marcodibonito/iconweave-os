@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { ImportsModule } from '../imports/imports.module.js';
+import { AgentCostService } from './agent-cost.service.js';
 import { AgentReportsController } from './agent-reports.controller.js';
 import { AgentReportSchedulesService } from './agent-report-schedules.service.js';
 import { AgentReportsService } from './agent-reports.service.js';
@@ -8,6 +9,6 @@ import { AgentReportsService } from './agent-reports.service.js';
 @Module({
   imports: [ImportsModule],
   controllers: [AgentReportsController],
-  providers: [AgentReportsService, AgentReportSchedulesService],
+  providers: [AgentReportsService, AgentReportSchedulesService, AgentCostService],
 })
 export class AgentReportsModule {}

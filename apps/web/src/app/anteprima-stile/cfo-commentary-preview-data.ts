@@ -5,6 +5,7 @@
 import {
   type AgentReportPreflightResponse,
   type AgentReportResponse,
+  type AgentReportVerdictResponse,
   type CfoCommentaryOutput,
   CFO_COMMENTARY_DATA_GROUPS,
   cfoCommentaryFactsFromDashboard,
@@ -261,6 +262,8 @@ export const DEMO_COMMENTARY_BAD_OUTPUT: CfoCommentaryOutput = {
 
 const commentaryBase = {
   taskKey: 'cfo.commentary',
+  verdict: null,
+  verdictHistory: [] as AgentReportVerdictResponse[],
   agentKey: 'cfo',
   requestedBy: '00000000-0000-4000-8000-00000000e007',
   leaseUntil: null,

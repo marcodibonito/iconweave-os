@@ -64,6 +64,11 @@ export type DomainErrorCode =
   | 'AGENT_REPORT_SUBJECT_NOT_PENDING'
   | 'AGENT_REPORT_SUBJECT_CLOSED'
   | 'AGENT_REPORT_SUBJECT_MARGIN_NOT_AVAILABLE'
+  // giudizio del proprietario e riferimento manuale (costo degli agenti)
+  | 'AGENT_REPORT_VERDICT_VERSION_CONFLICT'
+  | 'AGENT_REPORT_NOT_COMPLETED'
+  | 'MANUAL_BASELINE_VERSION_CONFLICT'
+  | 'MANUAL_BASELINE_INVALID'
   // confronto tra modelli (D03)
   | ModelComparisonErrorCode
   | CommissionRuleCode;
@@ -149,6 +154,13 @@ const statusByCode: Record<DomainErrorCode, number> = {
   // trattativa chiusa (vinta o persa): niente bozza d'offerta
   AGENT_REPORT_SUBJECT_CLOSED: 422,
   AGENT_REPORT_SUBJECT_MARGIN_NOT_AVAILABLE: 422,
+  // giudizio cambiato da un'altra pagina: rileggerlo
+  AGENT_REPORT_VERDICT_VERSION_CONFLICT: 409,
+  // si giudica solo un rapporto completato: in coda, in corso, negato o non riuscito è un conflitto di stato
+  AGENT_REPORT_NOT_COMPLETED: 409,
+  // riferimento manuale cambiato da un'altra pagina: rileggerlo
+  MANUAL_BASELINE_VERSION_CONFLICT: 409,
+  MANUAL_BASELINE_INVALID: 422,
   // confronto tra modelli: voci o condizioni generali che lo fermano (corpo con `blockers` ed `entryBlockers`)
   MODEL_COMPARISON_BLOCKED: 422,
   // prezzi o cambio cambiati dopo l'anteprima: rileggerla

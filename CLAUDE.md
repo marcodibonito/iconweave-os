@@ -1403,8 +1403,40 @@ commento superato; aggiornamento automatico; storia e rimando a `/rapporti/{id}`
 `components/cfo-commentary.tsx` e `cfo-commentary-section.tsx`, Server Action in
 `app/amministrazione/cfo-commentary-actions.ts`; demo in `/anteprima-stile`. Il testo del modello non va mai in
 Telegram né nelle notifiche.
-Prove: 3002 senza database (core 455, governor 88, contratti 322, database 57, integrations 296, API 101, worker 124, interfaccia
-1559), 1439 su PostgreSQL reale (database 541, integrations 146, API 543, worker 209). Tutto il resto indicato qui
+Costo degli agenti e lavoro manuale (21/11/2026, Prompt 1 della puntata 47; baseline sezione 26, «Cost per accepted
+task», «Task success rate», «Rework rate», «Human intervention rate» e regole di calcolo; Sprint 4 «costo per task
+confrontato con la baseline manuale»; nessun giudizio né riferimento vero ancora dati; interfaccia provata solo su
+`/anteprima-stile`): solo letture e calcoli del codice, nessun modello. La migrazione 0041 aggiunge
+`agent_report_verdicts` (giudizio del proprietario `accepted|rework|rejected` con nota facoltativa ≤500, solo su un
+rapporto `completed` della stessa azienda, versioni in fila per rapporto dal trigger, sola aggiunta, vale l'ultima) e
+`manual_baseline_versions` (per azienda e compito di `AGENT_REPORT_TASK_KEYS`: minuti per risultato 1–6000 con
+preparazione, revisione e rilavorazione, costo orario facoltativo > 0 solo EUR, campione e motivo obbligatori, versioni
+in sola aggiunta, nessun valore proposto) più i tipi d'audit `agent_report_verdict` e `manual_baseline_changed` (del
+proprietario, nella stessa transazione): 60 tabelle. Regole pure in `packages/core/src/agent-cost-rules.ts` (interi esatti,
+half-up, `AGENT_COST_MIN_SAMPLE` = 3 proposto, motivi `AGENT_COST_REASON_CODES`), lettura in
+`packages/database/src/agent-cost.ts` (`repeatable read, read only`), schemi in `packages/contracts/src/agent-cost.ts`.
+Indicatori calcolati alla lettura e mai salvati, per compito e in totale, periodo per `requested_at` nel fuso
+Europe/Rome: rapporti chiesti (a mano e pianificati), completati, negati, non riusciti, giudicati per esito e non
+giudicati; tassi di accettazione e di rilavorazione con numeratore e denominatore (sotto la soglia null
+`INSUFFICIENT_DATA`); addebitato `cost_eur` e prenotato aperto delle chiamate dei rapporti (confronti esclusi); costo per
+accettato (null `NO_ACCEPTED`/`INSUFFICIENT_DATA`); dal riferimento in vigore minuti manuali equivalenti, costo manuale
+per risultato (solo col costo orario, `HOURLY_COST_NOT_SET`) e differenza stimata (`BASELINE_NOT_SET` senza
+riferimento); interventi del proprietario solo come conteggi, mai minuti né sommati ai costi. API (sotto
+`OwnerSessionGuard`, servizio `AgentCostService`, rotte prima di `GET :id`): `PUT /agent-reports/{id}/verdict`
+(`expectedVersion`; 409 `AGENT_REPORT_VERDICT_VERSION_CONFLICT` o `AGENT_REPORT_NOT_COMPLETED`; altra azienda ⇒ 404),
+`verdict` nell'elenco e nella scheda (con `verdictHistory`) e filtro `?verdict=accepted|rework|rejected|none`;
+`GET /agent-reports/manual-baselines`, `PUT /agent-reports/manual-baselines/{taskKey}` (409
+`MANUAL_BASELINE_VERSION_CONFLICT`, 422 `MANUAL_BASELINE_INVALID` con `field`, compito sconosciuto ⇒ 404),
+`GET /agent-reports/manual-baselines/{taskKey}/versions`; `GET /agent-reports/costs?year=&month=`. Interfaccia:
+`/rapporti/costi` (periodo in `?anno=&mese=` con prima e dopo, tabella per compito in `.ui-card-table`, motivi in parole,
+nota fissa sulla stima e sul tempo del proprietario non misurato; mai «risparmio», solo «differenza stimata», controllato
+da una prova), `/rapporti/costi/riferimento` (modulo per compito con conferma, storia a pagine con `?compito=`), sezione
+«Il tuo giudizio» in `/rapporti/{id}` di un rapporto completato con la storia breve, colonna e filtro `?giudizio=` in
+`/rapporti`. Etichette in `lib/agent-cost-labels.ts`, moduli in `lib/agent-cost-forms.ts`, componenti in
+`components/agent-cost.tsx` e `agent-cost-forms.tsx`; demo in `/anteprima-stile`. Nota: con `incremental: true`
+`pnpm typecheck` di `apps/web` può non vedere errori nei file non toccati; la CI parte pulita.
+Prove: 3040 senza database (core 470, governor 88, contratti 329, database 57, integrations 296, API 102, worker 124, interfaccia
+1574), 1462 su PostgreSQL reale (database 549, integrations 146, API 558, worker 209). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.
