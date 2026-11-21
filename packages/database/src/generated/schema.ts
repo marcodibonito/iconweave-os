@@ -1662,6 +1662,7 @@ export const notificationSettings = pgTable("notification_settings", {
 	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
 	modelBudgetEnabled: boolean("model_budget_enabled").default(true).notNull(),
 	agentReportsEnabled: boolean("agent_reports_enabled").default(true).notNull(),
+	modelOverridesEnabled: boolean("model_overrides_enabled").default(true).notNull(),
 }, (table) => [
 	foreignKey({
 			columns: [table.organizationId],
@@ -1747,9 +1748,10 @@ CASE kind
     WHEN 'test'::text THEN 'test'::text
     WHEN 'agent_report_ready'::text THEN 'agent-report'::text
     WHEN 'agent_report_failed'::text THEN 'agent-report'::text
+    WHEN 'model_override_expiring'::text THEN 'model-override-expiring'::text
     ELSE NULL::text
 END || ':'::text) || (subject_id)::text)))`),
-	check("notifications_kind_ck", sql`kind = ANY (ARRAY['approval_pending'::text, 'action_uncertain'::text, 'action_uncertain_24h'::text, 'import_failed'::text, 'mail_failed'::text, 'calendar_failed'::text, 'emergency_stop_activated'::text, 'emergency_stop_released'::text, 'digest'::text, 'test'::text, 'model_budget_threshold'::text, 'agent_report_ready'::text, 'agent_report_failed'::text])`),
+	check("notifications_kind_ck", sql`kind = ANY (ARRAY['approval_pending'::text, 'action_uncertain'::text, 'action_uncertain_24h'::text, 'import_failed'::text, 'mail_failed'::text, 'calendar_failed'::text, 'emergency_stop_activated'::text, 'emergency_stop_released'::text, 'digest'::text, 'test'::text, 'model_budget_threshold'::text, 'agent_report_ready'::text, 'agent_report_failed'::text, 'model_override_expiring'::text])`),
 	check("notifications_message_ck", sql`(status <> ALL (ARRAY['sending'::text, 'sent'::text, 'uncertain'::text])) OR (message_id IS NOT NULL)`),
 	check("notifications_report_ck", sql`((kind = ANY (ARRAY['agent_report_ready'::text, 'agent_report_failed'::text])) = (report_task_key IS NOT NULL)) AND ((report_task_key IS NULL) OR (report_task_key = ANY (ARRAY['ceo.briefing'::text, 'cto.system_report'::text]))) AND ((report_level IS NULL) OR ((kind = 'agent_report_ready'::text) AND (report_level = ANY (ARRAY['ok'::text, 'attention'::text, 'critical'::text])))) AND ((kind = 'agent_report_failed'::text) = (report_reason IS NOT NULL)) AND ((report_reason IS NULL) OR (report_reason = ANY (ARRAY['budget'::text, 'emergency_stop'::text, 'model'::text, 'region'::text, 'provider'::text, 'output'::text, 'expired'::text, 'input'::text, 'other'::text])))`),
 	check("notifications_status_ck", sql`status = ANY (ARRAY['pending'::text, 'sending'::text, 'sent'::text, 'uncertain'::text, 'failed'::text, 'obsolete'::text, 'skipped'::text])`),

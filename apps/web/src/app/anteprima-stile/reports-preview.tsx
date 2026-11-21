@@ -169,12 +169,18 @@ export function ReportsPreview() {
       <h3 className="model-subtitle">Versione dell’offerta con righe (demo: il testo resta testo semplice)</h3>
       <ol className="ui-versions" aria-label="Versione dimostrativa">
         <li className="ui-version ui-version-latest">
+          <div className="ui-version-head">
+            <span className="ui-version-number">v{DEMO_PROPOSAL.version}</span>
+          </div>
           <ProposalContent proposal={DEMO_PROPOSAL} />
         </li>
       </ol>
       <h3 className="model-subtitle">Versione con lo sconto, due aliquote e un’operazione senza IVA (demo: importi dall’API, mai ricalcolati)</h3>
       <ol className="ui-versions" aria-label="Versione dimostrativa con sconto e IVA">
         <li className="ui-version">
+          <div className="ui-version-head">
+            <span className="ui-version-number">v{DEMO_PROPOSAL_DISCOUNT.version}</span>
+          </div>
           <ProposalContent proposal={DEMO_PROPOSAL_DISCOUNT} />
         </li>
       </ol>
@@ -183,6 +189,9 @@ export function ReportsPreview() {
       <h3 className="model-subtitle">Versione di soli prodotti nata prima del tipo e dell’IVA: tipo e IVA da indicare (demo)</h3>
       <ol className="ui-versions" aria-label="Versione dimostrativa di soli prodotti">
         <li className="ui-version">
+          <div className="ui-version-head">
+            <span className="ui-version-number">v{DEMO_PROPOSAL_PRODUCTS.version}</span>
+          </div>
           <ProposalContent proposal={DEMO_PROPOSAL_PRODUCTS} />
         </li>
       </ol>

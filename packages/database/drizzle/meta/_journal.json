@@ -260,6 +260,13 @@
       "when": 1795195000000,
       "tag": "0036_valutazione_ceo",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1795201000000,
+      "tag": "0037_avviso_forzature",
+      "breakpoints": true
     }
   ]
 }

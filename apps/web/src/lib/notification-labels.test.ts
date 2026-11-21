@@ -94,7 +94,15 @@ describe('tipi, gruppi e filtri', () => {
       'digestEnabled',
       'modelBudgetEnabled',
       'agentReportsEnabled',
+      'modelOverridesEnabled',
     ]);
+  });
+
+  it('forzature in scadenza: tipo in parole e gruppo con la finestra del rinnovo, mai il motivo né il modello', () => {
+    expect(kindLabel('model_override_expiring')).toBe('Forzatura dei modelli in scadenza');
+    expect(NOTIFICATION_GROUP.model_overrides.text).toContain('ultimi 7 giorni');
+    expect(NOTIFICATION_GROUP.model_overrides.text).toContain('Mai il motivo');
+    expect(NOTIFICATION_GROUP.model_overrides.text).toContain('silenzio notturno');
   });
 
   it("l'arresto di emergenza non dipende dall'interruttore degli errori: lo dice", () => {

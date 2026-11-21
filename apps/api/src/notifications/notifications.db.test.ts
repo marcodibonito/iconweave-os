@@ -168,6 +168,7 @@ describe('preferenze', () => {
       digestEnabled: true,
       modelBudgetEnabled: true,
       agentReportsEnabled: true,
+      modelOverridesEnabled: true,
       quietStart: '21:00',
       quietEnd: '07:00',
       digestAt: '07:30',
@@ -216,6 +217,28 @@ describe('preferenze', () => {
       body: settingsBody({ expectedVersion: 4, failuresEnabled: false, quietStart: '22:30', modelBudgetEnabled: true }),
     });
     expect(reportsKept.body).toMatchObject({ version: 5, agentReportsEnabled: false, modelBudgetEnabled: true });
+    // Avvisi delle forzature dei modelli in scadenza: stessa regola, indipendente dagli altri due.
+    const overridesOff = await call<NotificationSettingsResponse>('/notifications/settings', {
+      method: 'PUT',
+      session: h.sessionB,
+      body: settingsBody({ expectedVersion: 5, failuresEnabled: false, quietStart: '22:30', modelOverridesEnabled: false }),
+    });
+    expect(overridesOff.body).toMatchObject({ version: 6, modelOverridesEnabled: false, agentReportsEnabled: false, modelBudgetEnabled: true });
+    const overridesKept = await call<NotificationSettingsResponse>('/notifications/settings', {
+      method: 'PUT',
+      session: h.sessionB,
+      body: settingsBody({ expectedVersion: 6, failuresEnabled: false, quietStart: '22:30', agentReportsEnabled: true }),
+    });
+    expect(overridesKept.body).toMatchObject({ version: 7, modelOverridesEnabled: false, agentReportsEnabled: true });
+    expect(
+      (await api('/notifications/settings', { method: 'PUT', session: h.sessionB, body: settingsBody({ expectedVersion: 7, modelOverridesEnabled: 'no' }) })).status,
+    ).toBe(400);
+    const stale6 = await call('/notifications/settings', {
+      method: 'PUT',
+      session: h.sessionB,
+      body: settingsBody({ expectedVersion: 6, modelOverridesEnabled: true }),
+    });
+    expect(stale6).toMatchObject({ status: 409, body: { code: 'NOTIFICATION_SETTINGS_VERSION_CONFLICT', field: 'expectedVersion' } });
     // L'altra azienda resta ai valori predefiniti.
     expect((await call<NotificationSettingsResponse>('/notifications/settings')).body).toMatchObject({ version: 0, isDefault: true });
   });
@@ -267,6 +290,8 @@ describe('avvisi', () => {
     const filtered = await call<ListResponse<NotificationResponse>>('/notifications?status=skipped');
     expect(filtered.body.items.map((item) => item.id)).toEqual([skipped.id]);
     expect((await call<ListResponse<NotificationResponse>>('/notifications?kind=import_failed')).body.total).toBe(1);
+    // Il tipo nuovo delle forzature in scadenza è un filtro ammesso (nessun avviso di questo tipo qui).
+    expect(await call<ListResponse<NotificationResponse>>('/notifications?kind=model_override_expiring')).toMatchObject({ status: 200, body: { total: 0 } });
     for (const query of ['kind=altro', 'status=letto', 'limit=1001', 'chatId=1']) {
       expect((await api(`/notifications?${query}`)).status, query).toBe(400);
     }

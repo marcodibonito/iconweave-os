@@ -13,6 +13,7 @@ import {
   MODEL_RETENTION_VALUES,
   MODEL_ROUTE_VALUES,
   MODEL_TASK_KEYS,
+  OVERRIDE_RENEW_WINDOW_DAYS as CONTRACT_RENEW_WINDOW_DAYS,
 } from '@iconweave/contracts';
 import {
   DATA_CLASSES,
@@ -27,6 +28,7 @@ import {
   MODEL_RETENTIONS,
   MODEL_ROUTES,
   MODEL_TASKS,
+  OVERRIDE_RENEW_WINDOW_DAYS,
   OVERRIDE_TTL_DAYS,
 } from '@iconweave/core';
 import { describe, expect, it } from 'vitest';
@@ -50,6 +52,8 @@ describe('contratti allineati a @iconweave/core', () => {
     expect(MODEL_DENY_CODE_VALUES).toEqual(MODEL_DENY_CODES);
     expect(MODEL_CANDIDATE_REJECTIONS.every((code) => (MODEL_DENY_CODES as readonly string[]).includes(code))).toBe(true);
     expect(MODEL_OVERRIDE_TTL_DAYS).toBe(OVERRIDE_TTL_DAYS);
+    // La finestra del rinnovo è la stessa dell'avviso Telegram della forzatura in scadenza.
+    expect(CONTRACT_RENEW_WINDOW_DAYS).toBe(OVERRIDE_RENEW_WINDOW_DAYS);
   });
 });
 

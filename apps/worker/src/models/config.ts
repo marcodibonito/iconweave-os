@@ -16,8 +16,8 @@ import {
   readCredentialsFile,
 } from '@iconweave/integrations';
 
-// Strade verso i modelli, lette solo dal worker (file `.env` della radice). Oggi nessun lavoro chiama un modello: il
-// worker registra gli adattatori nella porta d'ingresso e dichiara per azienda quali strade sono configurate.
+// Strade verso i modelli, lette solo dal worker (file `.env` della radice). Il worker registra gli
+// adattatori nella porta d'ingresso e dichiara per azienda quali strade sono configurate.
 // - `ANTHROPIC_API_KEY`: API diretta di Anthropic (`anthropic_api`). Assente ⇒ strada non configurata.
 // - `AWS_REGION`: Claude in Amazon Bedrock (`anthropic_bedrock`). Assente o malformata ⇒ strada non configurata.
 //   Le credenziali seguono la catena standard di AWS (`AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY`/`AWS_SESSION_TOKEN`,
@@ -211,7 +211,7 @@ export function modelProvidersSetup(
   const status =
     names.length === 0
       ? `modelli non configurati (nessuna chiave o strada impostata)${rejected}`
-      : `modelli: strade configurate ${names.join(', ')} (nessun lavoro li usa ancora)${rejected}`;
+      : `modelli: strade configurate ${names.join(', ')}${rejected}`;
   return { providers, routes, declarations, status };
 }
 

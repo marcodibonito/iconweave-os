@@ -628,24 +628,32 @@ a.ui-segment { text-decoration: none; }
 /* Versioni dell'offerta */
 .ui-versions { display: grid; gap: var(--space-3); margin: 0; padding: 0; list-style: none; }
 .ui-version {
-  position: relative;
+  --version-dot-size: 0.4375rem;
+  --version-dot-left: 0.6875rem;
   padding: var(--space-3) var(--space-4) var(--space-3) var(--space-6);
   border-radius: var(--radius-md);
   background: var(--surface-soft);
 }
-.ui-version::before {
+.ui-version-latest { background: var(--tint); }
+.ui-version-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2) var(--space-3); }
+/*
+ * Pallino della versione (21/11/2026: con `top` fisso restava sopra «v2», perché la prima riga porta l'importo grande).
+ * È un elemento della riga di testa, centrato sulla prima riga con `align-self: center` a ogni larghezza; i margini lo
+ * portano nell'imbottitura sinistra e la sua larghezza esterna, gap compreso, è zero, così il testo resta dov'era.
+ * Decorativo: un ::before senza testo non viene letto.
+ */
+.ui-version-head::before {
   content: '';
-  position: absolute;
-  left: 0.6875rem;
-  top: 1.125rem;
-  width: 0.4375rem;
-  height: 0.4375rem;
+  flex: none;
+  align-self: center;
+  width: var(--version-dot-size);
+  height: var(--version-dot-size);
+  margin-inline: calc(var(--version-dot-left) - var(--space-6))
+    calc(var(--space-6) - var(--version-dot-left) - var(--version-dot-size) - var(--space-3));
   border-radius: 50%;
   background: var(--text-3);
 }
-.ui-version-latest { background: var(--tint); }
-.ui-version-latest::before { background: var(--base-strong); }
-.ui-version-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2) var(--space-3); }
+.ui-version-latest .ui-version-head::before { background: var(--base-strong); }
 .ui-version-number { color: var(--text-2); font-size: var(--text-sm); font-weight: 700; font-variant-numeric: tabular-nums; }
 .ui-version-amount { font-size: calc(1.625rem * var(--font-scale)); font-variant-numeric: tabular-nums; }
 .ui-version .ui-item-detail { margin-top: var(--space-1); }
@@ -2002,6 +2010,12 @@ a.inv-month:hover { background: var(--surface-hover); }
 .report-blockers { padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); background: var(--surface-soft); min-width: 0; }
 .report-blockers-title, .report-outcome-title, .report-note, .report-level { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: 0; }
 .report-blockers-title, .report-outcome-title { font-weight: 600; }
+/*
+ * Etichette dei rapporti (esiti dei controlli, giudizi): il testo è variabile e può essere lungo («Errori gravi: …»).
+ * Con il nowrap comune delle etichette a 375 px la pagina diventava larga 634 px (21/11/2026): qui vanno a capo tra le
+ * parole e non superano la riga. Le etichette brevi altrove restano su una riga.
+ */
+.report-level .ui-pill { min-width: 0; max-width: 100%; white-space: normal; }
 .report-blockers-list { display: grid; gap: var(--space-1); margin: var(--space-2) 0 0; padding-left: 1.25rem; }
 .report-fix { overflow-wrap: anywhere; }
 .report-request { margin-top: var(--space-3); }

@@ -120,6 +120,7 @@ function toSettings(loaded: Awaited<ReturnType<typeof loadNotificationSettings>>
     digestEnabled: settings.enabled.digest,
     modelBudgetEnabled: settings.enabled.model_budget,
     agentReportsEnabled: settings.enabled.agent_reports,
+    modelOverridesEnabled: settings.enabled.model_overrides,
     quietStart: formatClockTime(settings.quietStartMinute),
     quietEnd: formatClockTime(settings.quietEndMinute),
     digestAt: formatClockTime(settings.digestMinute),
@@ -192,8 +193,8 @@ export class NotificationsService {
    * li supera il worker al giro successivo (non partono).
    */
   async updateSettings(owner: OwnerContext, body: NotificationSettingsUpdate): Promise<NotificationSettingsResponse> {
-    // `modelBudgetEnabled` e `agentReportsEnabled` assenti ⇒ resta il valore salvato (letto sotto il lock della riga, nella
-    // transazione).
+    // `modelBudgetEnabled`, `agentReportsEnabled` e `modelOverridesEnabled` assenti ⇒ resta il valore salvato (letto sotto
+    // il lock della riga, nella transazione).
     const next: NotificationSettings = {
       enabled: {
         approvals: body.approvalsEnabled,
@@ -202,6 +203,7 @@ export class NotificationsService {
         digest: body.digestEnabled,
         model_budget: body.modelBudgetEnabled ?? true,
         agent_reports: body.agentReportsEnabled ?? true,
+        model_overrides: body.modelOverridesEnabled ?? true,
       },
       quietStartMinute: parseClockTime(body.quietStart) as number,
       quietEndMinute: parseClockTime(body.quietEnd) as number,
@@ -224,6 +226,9 @@ export class NotificationsService {
       if (body.agentReportsEnabled === undefined && current) {
         next.enabled = { ...next.enabled, agent_reports: current.agentReportsEnabled };
       }
+      if (body.modelOverridesEnabled === undefined && current) {
+        next.enabled = { ...next.enabled, model_overrides: current.modelOverridesEnabled };
+      }
       if (version !== body.expectedVersion) {
         throw new DomainError(
           'NOTIFICATION_SETTINGS_VERSION_CONFLICT',
@@ -238,6 +243,7 @@ export class NotificationsService {
         digestEnabled: next.enabled.digest,
         modelBudgetEnabled: next.enabled.model_budget,
         agentReportsEnabled: next.enabled.agent_reports,
+        modelOverridesEnabled: next.enabled.model_overrides,
         quietStartMinute: next.quietStartMinute,
         quietEndMinute: next.quietEndMinute,
         digestMinute: next.digestMinute,

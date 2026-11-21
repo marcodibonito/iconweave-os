@@ -45,7 +45,7 @@ describe('configurazione dei modelli', () => {
     const setup = modelProvidersSetup(readModelConfig({ ANTHROPIC_API_KEY: ` ${FAKE_KEY} ` }));
     expect(setup.providers.map((p) => p.route)).toEqual(['anthropic_api']);
     expect(setup.routes).toEqual({ ...NONE, anthropic_api: true });
-    expect(setup.status).toBe('modelli: strade configurate anthropic_api (nessun lavoro li usa ancora)');
+    expect(setup.status).toBe('modelli: strade configurate anthropic_api');
     expect(setup.status).not.toContain(FAKE_KEY);
     expect(JSON.stringify(setup.providers)).not.toContain(FAKE_KEY);
   });
@@ -56,7 +56,7 @@ describe('configurazione dei modelli', () => {
     expect(readModelConfig({ AWS_REGION: '  ' }).bedrock).toBe(false);
     const setup = modelProvidersSetup(readModelConfig({ ANTHROPIC_API_KEY: FAKE_KEY, AWS_REGION: 'eu-west-1' }));
     expect(setup.providers.map((p) => p.route)).toEqual(['anthropic_api', 'anthropic_bedrock']);
-    expect(setup.status).toBe('modelli: strade configurate anthropic_api, anthropic_bedrock (nessun lavoro li usa ancora)');
+    expect(setup.status).toBe('modelli: strade configurate anthropic_api, anthropic_bedrock');
     expect(setup.status).not.toContain('eu-west-1');
   });
 });
@@ -69,7 +69,7 @@ describe('strade compatibili OpenAI', () => {
     const [provider] = setup.providers;
     expect(provider?.supportsRouteConfig?.({ endpoint: 'global' })).toBe(true);
     expect(provider?.supportsRouteConfig?.({ endpoint: 'eu' })).toBe(false);
-    expect(setup.status).toBe('modelli: strade configurate openai (solo global) (nessun lavoro li usa ancora)');
+    expect(setup.status).toBe('modelli: strade configurate openai (solo global)');
     expect(setup.status).not.toContain(FAKE_KEY);
   });
 
@@ -80,7 +80,7 @@ describe('strade compatibili OpenAI', () => {
     expect(euOnly.status).toContain('openai (solo eu)');
     const both = modelProvidersSetup(readModelConfig({ OPENAI_API_KEY: FAKE_KEY, OPENAI_EU_API_KEY: FAKE_EU_KEY }));
     expect(both.declarations.openai).toEqual({ configured: true, endpoints: ['eu', 'global'], reauthorizationRequired: false });
-    expect(both.status).toBe('modelli: strade configurate openai (nessun lavoro li usa ancora)');
+    expect(both.status).toBe('modelli: strade configurate openai');
     expect(JSON.stringify(both)).not.toContain(FAKE_KEY);
     expect(JSON.stringify(both)).not.toContain(FAKE_EU_KEY);
   });
@@ -127,7 +127,7 @@ describe('strade compatibili OpenAI', () => {
       }),
     );
     expect(setup.providers.map((p) => p.route)).toEqual(['anthropic_api', 'openai', 'openrouter', 'lmstudio']);
-    expect(setup.status).toBe('modelli: strade configurate anthropic_api, openai, openrouter, lmstudio (nessun lavoro li usa ancora)');
+    expect(setup.status).toBe('modelli: strade configurate anthropic_api, openai, openrouter, lmstudio');
   });
 });
 

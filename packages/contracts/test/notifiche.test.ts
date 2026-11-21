@@ -58,3 +58,24 @@ describe('notifiche Telegram: contratti', () => {
     expect(notificationTestSchema.safeParse({ text: 'ciao' }).success).toBe(false);
   });
 });
+
+describe('avviso della forzatura dei modelli in scadenza', () => {
+  it('tipo e gruppo nuovi; preferenza facoltativa: assente ⇒ resta il valore salvato', () => {
+    expect(NOTIFICATION_KIND_VALUES).toContain('model_override_expiring');
+    expect(NOTIFICATION_GROUP_VALUES).toContain('model_overrides');
+    const base = {
+      expectedVersion: 1,
+      approvalsEnabled: true,
+      uncertainEnabled: true,
+      failuresEnabled: true,
+      digestEnabled: true,
+      quietStart: '21:00',
+      quietEnd: '07:00',
+      digestAt: '07:30',
+    };
+    expect(notificationSettingsUpdateSchema.parse(base)).not.toHaveProperty('modelOverridesEnabled');
+    expect(notificationSettingsUpdateSchema.parse({ ...base, modelOverridesEnabled: false })).toMatchObject({ modelOverridesEnabled: false });
+    expect(notificationSettingsUpdateSchema.safeParse({ ...base, modelOverridesEnabled: 'no' }).success).toBe(false);
+    expect(notificationListQuerySchema.parse({ kind: 'model_override_expiring' })).toMatchObject({ kind: 'model_override_expiring' });
+  });
+});
