@@ -1144,7 +1144,7 @@ parole. Etichette in `lib/service-catalog-labels.ts`, `lib/margin-labels.ts`, `l
 `/anteprima-stile` (offerta mista, soli prodotti, voce da indicare, versione senza righe).
 Parere del CFO sull'offerta (20/11/2026, Prompt 1 della puntata 39; nessun parere vero ancora chiesto, nessuna chiamata
 vera; interfaccia non ancora provata nel browser): compito `cfo.offer_review` (agente `cfo`, «Parere sull'offerta», dati
-`confidential`: solo modelli `local` o `eu` salvo forzatura, risposta strutturata; `cfo.commentary` invariato), chiesto
+`confidential`: solo modelli `local` o `eu` salvo forzatura, risposta strutturata; `cfo.commentary` è il commento al cruscotto, puntata 46), chiesto
 solo a mano dalla scheda della trattativa, mai pianificabile; stessa strada dei rapporti (`agent_reports`,
 `requestAgentReport`, coda `agent-report`, preflight, lease, `ModelGateway`, tetto di spesa, nessun secondo tentativo). Il
 CFO legge i numeri già calcolati dal codice e dà un parere; non ricalcola, non propone prezzi, non approva (regole 1 e
@@ -1374,8 +1374,37 @@ arresto di emergenza; solo conteggi, codici, ore e somme, mai nomi, email, ogget
 Interfaccia: scheda e pianificazione in `/rapporti`, il rapporto secondo il compito in `/rapporti/{id}`, in Home la
 scheda «Briefing e rapporto della sera di oggi» con due parti indipendenti; etichette in `lib/evening-report-labels.ts`,
 componenti in `components/evening-report.tsx`; demo in `/anteprima-stile`.
-Prove: 2972 senza database (core 455, governor 88, contratti 310, database 57, integrations 296, API 101, worker 121, interfaccia
-1544), 1425 su PostgreSQL reale (database 533, integrations 146, API 541, worker 205). Tutto il resto indicato qui
+Commento del CFO al cruscotto (21/11/2026, Prompt 1 della puntata 46; baseline sezione 20, UC 04: fatturato, incassato e
+ricavi stimati restano distinti; nessun commento vero ancora chiesto, nessuna chiamata vera; interfaccia provata solo con
+il rendering delle prove): compito `cfo.commentary` (agente `cfo`, dati `confidential`: solo modelli `local` o `eu` salvo
+forzatura; ora `structuredOutput: true`, quindi una voce senza risposta strutturata non è più idonea), su UN anno del
+cruscotto, chiesto solo a mano, mai pianificabile (chiesto pianificato ⇒ `TASK_NOT_ALLOWED`); stessa strada dei rapporti
+(coda `agent-report`, preflight, lease, `ModelGateway`, tetto di spesa, 64 KiB d'ingresso, nessun secondo tentativo). La
+migrazione 0040 (nessuna tabella nuova: 58) aggiunge `agent_reports.period_year` (CHECK `agent_reports_period_year_ck`:
+obbligatorio per il compito e vietato per gli altri, 2000–2099, solo `manual`; immutabile nel guardiano), l'indice
+`agent_reports_period_idx` e il compito in `agent_reports_output_checks_ck`; un solo commento in corso per azienda,
+qualunque sia l'anno (`agent_reports_active_uq`). Dati: `readCfoCommentaryFacts`
+(`packages/database/src/cfo-commentary-facts.ts`: `readFinanceFacts` e `readCommissionSummary` in una transazione
+`repeatable read, read only`, poi `composeFinanceDashboard` e la funzione pura `cfoCommentaryFactsFromDashboard`), forma
+chiusa `cfoCommentaryFactsSchema` (`packages/contracts/src/cfo-commentary.ts`): solo importi, conteggi, codici, date e
+posizioni nei primi elenchi; mai nomi, id, rimandi (`FinanceLink`), messaggi, testi o soglie. Istruzioni fisse
+`CFO_COMMENTARY_INSTRUCTIONS` (`apps/worker/src/agent-reports/cfo-commentary.ts`); risposta `cfoCommentaryOutputSchema`
+(sintesi, stato, osservazioni per blocco con gravità, segnali, domande, suggerimenti); controlli `checkCfoCommentary` in
+`output_checks` (`INVENTED_NUMBER` e `ACTION_CLAIM` gravi; `REVENUE_CONFUSION` e `CASH_AS_BANK_BALANCE` avvisi).
+`cfoCommentaryStaleness` confronta 16 numeri chiave dei dati inviati con quelli del cruscotto di adesso (`current`,
+`changed` con i valori di allora e di adesso, `other_year`, `unknown`; il solo cambio del giorno non conta). API:
+`year` facoltativo in `POST /agent-reports` (predefinito l'anno in corso a Roma; fuori intervallo ⇒ 422
+`AGENT_REPORT_PERIOD_INVALID` con `field: 'year'`, su altro compito ⇒ 422 `AGENT_REPORT_PERIOD_NOT_ALLOWED`), nel
+preflight e nel filtro; `periodYear` nelle risposte. Interfaccia: blocco «Commento del CFO» (`id="commento-cfo"`) in
+`/amministrazione` per l'anno della pagina, prima di «Come leggere questi numeri» (conferma con modello, regione, dati e
+costo massimo; spento con il motivo e i rimandi; commento come testo semplice con l'avvertenza e i controlli; avviso di
+commento superato; aggiornamento automatico; storia e rimando a `/rapporti/{id}`); compito nel filtro e nella scheda di
+`/rapporti` con «Apri il cruscotto del AAAA». Etichette in `lib/cfo-commentary-labels.ts`, componenti in
+`components/cfo-commentary.tsx` e `cfo-commentary-section.tsx`, Server Action in
+`app/amministrazione/cfo-commentary-actions.ts`; demo in `/anteprima-stile`. Il testo del modello non va mai in
+Telegram né nelle notifiche.
+Prove: 3002 senza database (core 455, governor 88, contratti 322, database 57, integrations 296, API 101, worker 124, interfaccia
+1559), 1439 su PostgreSQL reale (database 541, integrations 146, API 543, worker 209). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

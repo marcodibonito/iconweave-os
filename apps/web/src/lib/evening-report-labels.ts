@@ -159,6 +159,7 @@ export const EVENING_TASK_NAME: Readonly<Record<string, string>> = {
   'cfo.offer_review': 'Parere del CFO',
   'ceo.offer_assessment': 'Valutazione del CEO',
   'ceo.evening_report': 'Rapporto della sera',
+  'cfo.commentary': 'Commento del CFO al cruscotto',
   OTHER: 'Altro compito',
 };
 

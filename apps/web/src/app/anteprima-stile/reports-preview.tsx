@@ -19,6 +19,15 @@ import { ProposalSendPreview } from '../../components/proposal-send';
 import { ProposalSendForm } from '../../components/proposal-send-form';
 import { ReportSchedulePanel } from '../../components/report-schedules';
 import { Card, Notice } from '../../components/ui';
+import { cfoCommentaryFactsFromDashboard, cfoCommentaryStaleness } from '@iconweave/contracts';
+import { commentaryStalenessText } from '../../lib/cfo-commentary-labels';
+import {
+  DEMO_COMMENTARY_BAD,
+  DEMO_COMMENTARY_DASHBOARD_LATER,
+  DEMO_COMMENTARY_DONE,
+  DEMO_COMMENTARY_PREFLIGHT,
+  DEMO_COMMENTARY_PREFLIGHT_BUDGET,
+} from './cfo-commentary-preview-data';
 import { sendMarginWarning } from '../../lib/margin-labels';
 import { type CatalogChoice, offerDraftUse } from '../../lib/offer-draft-labels';
 import { assessmentMarginNotAvailableText, assessmentSendNote, assessmentStaleness } from '../../lib/offer-assessment-labels';
@@ -331,6 +340,26 @@ export function ReportsPreview() {
           {note.text}
         </Notice>
       ))}
+      <h3 className="model-subtitle">Commento del CFO ai numeri del cruscotto: prima di partire (demo: la conferma non accoda nulla)</h3>
+      <ReportPreflight preflight={DEMO_COMMENTARY_PREFLIGHT} />
+      <div className="report-request">
+        <ReportRequestButton preflight={DEMO_COMMENTARY_PREFLIGHT} action={previewReportRequest} />
+      </div>
+      <h3 className="model-subtitle">Commento del CFO con il giorno al tetto di spesa: pulsante spento con il rimando (demo)</h3>
+      <ReportPreflight preflight={DEMO_COMMENTARY_PREFLIGHT_BUDGET} />
+      <div className="report-request">
+        <ReportRequestButton preflight={DEMO_COMMENTARY_PREFLIGHT_BUDGET} action={previewReportRequest} />
+      </div>
+      <h3 className="model-subtitle">Commento del CFO con i controlli superati (demo)</h3>
+      {DEMO_COMMENTARY_DONE.output && <ReportText output={DEMO_COMMENTARY_DONE.output} report={DEMO_COMMENTARY_DONE} />}
+      <h3 className="model-subtitle">Commento del CFO con un numero inventato e la cassa detta «saldo in banca»: non affidabile (demo)</h3>
+      {DEMO_COMMENTARY_BAD.output && <ReportText output={DEMO_COMMENTARY_BAD.output} report={DEMO_COMMENTARY_BAD} />}
+      <h3 className="model-subtitle">Commento del CFO superato: i numeri del cruscotto sono cambiati (demo)</h3>
+      <Notice tone="info">
+        {commentaryStalenessText(cfoCommentaryStaleness(DEMO_COMMENTARY_DONE.input, cfoCommentaryFactsFromDashboard(DEMO_COMMENTARY_DASHBOARD_LATER)))}
+      </Notice>
+      <h3 className="model-subtitle">Dati inviati per il commento del CFO (demo: numeri del cruscotto, nessun nome)</h3>
+      <ReportFacts input={DEMO_COMMENTARY_DONE.input ?? {}} inputHash={DEMO_COMMENTARY_DONE.inputHash} taskKey="cfo.commentary" />
     </Card>
   );
 }

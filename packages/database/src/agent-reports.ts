@@ -4,9 +4,12 @@ import {
   type AgentReportOutput,
   type AgentReportRequestErrorCode,
   type AgentReportTaskKey,
+  CFO_COMMENTARY_MAX_YEAR,
+  CFO_COMMENTARY_MIN_YEAR,
   isAgentReportTaskKey,
   OFFER_ASSESSMENT_TASK,
   OFFER_REVIEW_TASK,
+  reportNeedsPeriod,
   reportSubjectKind,
 } from '@iconweave/contracts';
 import { type DataRegion, findModelTask, type JsonObject, payloadHash } from '@iconweave/core';
@@ -74,6 +77,11 @@ export type RequestAgentReportInput = {
        * il parere del CFO e la valutazione del CEO l'ultima versione dell'offerta deve avere il margine calcolato.
        */
       opportunityId?: string | null;
+      /**
+       * Anno del rapporto (migrazione 0040): obbligatorio per `cfo.commentary` (l'anno del cruscotto commentato, 2000–2099),
+       * vietato per gli altri. Non è un soggetto: un solo commento in coda o in corso per azienda, qualunque sia l'anno.
+       */
+      periodYear?: number | null;
     }
   | {
       origin: 'scheduled';
@@ -149,6 +157,30 @@ function requestSubject(input: RequestAgentReportInput, taskKey: string): Reques
   return subject;
 }
 
+/** Anno della richiesta, controllato contro il compito (solo `cfo.commentary`, solo a mano). */
+function requestPeriod(input: RequestAgentReportInput, taskKey: string): number | null {
+  const needsPeriod = reportNeedsPeriod(taskKey);
+  if (input.origin === 'scheduled') {
+    if (needsPeriod) {
+      throw new AgentReportError('AGENT_REPORT_TASK_NOT_ALLOWED', 'Il commento del CFO si chiede a mano, anno per anno: non si pianifica.');
+    }
+    return null;
+  }
+  const periodYear = input.periodYear ?? null;
+  if (needsPeriod) {
+    if (periodYear === null) throw new AgentReportError('AGENT_REPORT_PERIOD_REQUIRED', 'Indica l’anno del cruscotto da commentare.');
+    if (!Number.isInteger(periodYear) || periodYear < CFO_COMMENTARY_MIN_YEAR || periodYear > CFO_COMMENTARY_MAX_YEAR) {
+      throw new AgentReportError(
+        'AGENT_REPORT_PERIOD_INVALID',
+        `Anno non valido: tra il ${CFO_COMMENTARY_MIN_YEAR} e il ${CFO_COMMENTARY_MAX_YEAR}.`,
+      );
+    }
+    return periodYear;
+  }
+  if (periodYear !== null) throw new AgentReportError('AGENT_REPORT_PERIOD_NOT_ALLOWED', 'Questo rapporto non riguarda un anno.');
+  return null;
+}
+
 /**
  * Chiede un rapporto: riga `queued` e lavoro accodato nella stessa transazione, richieste concorrenti in fila (lock
  * consultivo per azienda e compito). Prima chiude i rapporti rimasti a metà della stessa azienda e compito (lease
@@ -164,6 +196,7 @@ function requestSubject(input: RequestAgentReportInput, taskKey: string): Reques
 export async function requestAgentReport(db: Database, send: AgentReportSend, input: RequestAgentReportInput): Promise<AgentReportRow> {
   // Errori di forma prima di aprire la transazione.
   requestSubject(input, checkedTaskKey(input.taskKey));
+  requestPeriod(input, checkedTaskKey(input.taskKey));
   try {
     return await db.transaction((tx) => requestAgentReportIn(tx, send, input));
   } catch (error) {
@@ -196,6 +229,7 @@ export async function requestAgentReportIn(tx: Transaction, send: AgentReportSen
   const task = findModelTask(taskKey);
   if (!task) throw new AgentReportError('AGENT_REPORT_TASK_NOT_ALLOWED', 'Rapporto non previsto per questo compito.');
   const { leadId, mailCandidateId, opportunityId } = requestSubject(input, taskKey);
+  const periodYear = requestPeriod(input, taskKey);
   const subjectId = leadId ?? mailCandidateId ?? opportunityId;
   await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${agentReportLockKey(organizationId, taskKey, subjectId)}))`);
   await expireStaleReports(tx, { organizationId, taskKey, now });
@@ -320,6 +354,7 @@ export async function requestAgentReportIn(tx: Transaction, send: AgentReportSen
       leadId,
       mailCandidateId,
       opportunityId,
+      periodYear,
     })
     .returning();
   if (!row) throw new Error('Rapporto non accodato');

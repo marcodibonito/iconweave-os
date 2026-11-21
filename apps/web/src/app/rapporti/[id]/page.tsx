@@ -7,6 +7,7 @@ import { Card, Notice, PageHeader } from '../../../components/ui';
 import { WorkPage } from '../../../components/work-page';
 import { EVENING_TASK, isActiveReport, reportTask, REPORTS_HREF } from '../../../lib/agent-report-labels';
 import { apiGet } from '../../../lib/api-data';
+import { COMMENTARY_TASK, commentaryHref } from '../../../lib/cfo-commentary-labels';
 import { formatDateTime } from '../../../lib/format';
 import { LEAD_TASK, leadHref } from '../../../lib/lead-qualification-labels';
 import { candidateHref, MAIL_TASK } from '../../../lib/mail-triage-labels';
@@ -31,6 +32,7 @@ const OUTPUT_TITLES: Readonly<Record<string, string>> = {
   [ESTIMATE_TASK]: 'Stima del lavoro',
   [REVIEW_TASK]: 'Parere del CFO',
   [ASSESSMENT_TASK]: 'Valutazione del CEO',
+  [COMMENTARY_TASK]: 'Commento del CFO',
 };
 const outputTitle = (taskKey: string): string => (Object.hasOwn(OUTPUT_TITLES, taskKey) ? (OUTPUT_TITLES[taskKey] as string) : 'Rapporto');
 
@@ -77,6 +79,13 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
             <p className="card-note">
               <Link href={opportunityHref(report.opportunityId)} className="ui-row-link">
                 Apri la scheda della trattativa
+              </Link>
+            </p>
+          )}
+          {report.periodYear !== null && (
+            <p className="card-note">
+              <Link href={commentaryHref(report.periodYear)} className="ui-row-link">
+                Apri il cruscotto del {report.periodYear}
               </Link>
             </p>
           )}

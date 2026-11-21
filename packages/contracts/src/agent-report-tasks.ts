@@ -67,6 +67,14 @@ import {
   isEveningReportOutput,
   parseEveningReportChecks,
 } from './evening-report.js';
+import {
+  CFO_COMMENTARY_DATA_GROUPS,
+  cfoCommentaryFactsSchema,
+  cfoCommentaryOutputSchema,
+  type CfoCommentaryOutput,
+  isCfoCommentaryOutput,
+  parseCfoCommentaryChecks,
+} from './cfo-commentary.js';
 
 // Registro dei compiti di rapporto: per ognuno lo schema chiuso dei dati inviati, lo schema della risposta e i gruppi
 // di dati. Database, worker, API e interfaccia scelgono da qui invece di condizioni sparse sul compito. Le istruzioni
@@ -108,6 +116,7 @@ export const AGENT_REPORT_TASKS: {
   readonly 'cfo.offer_review': AgentReportTaskSpec<OfferReviewReportOutput>;
   readonly 'ceo.offer_assessment': AgentReportTaskSpec<OfferAssessmentReportOutput>;
   readonly 'ceo.evening_report': AgentReportTaskSpec<EveningReportOutput>;
+  readonly 'cfo.commentary': AgentReportTaskSpec<CfoCommentaryOutput>;
 } = {
   'cto.system_report': {
     factsSchema: systemReportFactsSchema,
@@ -172,6 +181,13 @@ export const AGENT_REPORT_TASKS: {
     maxInputBytes: AGENT_REPORT_MAX_INPUT_BYTES,
     maxOutputTokens: AGENT_REPORT_MAX_OUTPUT_TOKENS,
   },
+  'cfo.commentary': {
+    factsSchema: cfoCommentaryFactsSchema,
+    outputSchema: cfoCommentaryOutputSchema,
+    dataGroups: CFO_COMMENTARY_DATA_GROUPS,
+    maxInputBytes: AGENT_REPORT_MAX_INPUT_BYTES,
+    maxOutputTokens: AGENT_REPORT_MAX_OUTPUT_TOKENS,
+  },
 };
 
 export function agentReportTask(taskKey: AgentReportTaskKey): AgentReportTaskSpec {
@@ -184,6 +200,13 @@ export function parseAgentReportOutput(taskKey: string, value: unknown): AgentRe
   const parsed = AGENT_REPORT_TASKS[taskKey].outputSchema.safeParse(value);
   return parsed.success ? parsed.data : null;
 }
+
+/** Gravità delle osservazioni del commento del CFO, nelle parole delle osservazioni degli altri rapporti. */
+const COMMENTARY_SEVERITY: Readonly<Record<CfoCommentaryOutput['observations'][number]['severity'], SystemReportSeverity>> = {
+  info: 'info',
+  attenzione: 'warning',
+  grave: 'critical',
+};
 
 export function isBriefingOutput(output: AgentReportOutput): output is BriefingReportOutput {
   return 'priorities' in output;
@@ -223,6 +246,7 @@ export function parseAgentReportChecks(taskKey: string, value: unknown): AgentRe
   if (taskKey === 'cfo.offer_review') return parseOfferReviewChecks(value);
   if (taskKey === 'ceo.offer_assessment') return parseOfferAssessmentChecks(value);
   if (taskKey === 'ceo.evening_report') return parseEveningReportChecks(value);
+  if (taskKey === 'cfo.commentary') return parseCfoCommentaryChecks(value);
   return null;
 }
 
@@ -233,5 +257,6 @@ export function parseAgentReportChecks(taskKey: string, value: unknown): AgentRe
 export function reportObservations(output: AgentReportOutput): ReadonlyArray<{ severity: SystemReportSeverity }> {
   if (isSubjectOutput(output)) return [];
   if (isEveningReportOutput(output)) return output.stillOpen;
+  if (isCfoCommentaryOutput(output)) return output.observations.map((item) => ({ severity: COMMENTARY_SEVERITY[item.severity] }));
   return isBriefingOutput(output) ? output.watchItems : output.findings;
 }

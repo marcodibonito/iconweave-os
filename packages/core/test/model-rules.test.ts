@@ -122,7 +122,7 @@ describe('compiti', () => {
       ['ceo.briefing', 'ceo', 'confidential', true],
       ['ceo.evening_report', 'ceo', 'confidential', true],
       ['ceo.offer_assessment', 'ceo', 'confidential', true],
-      ['cfo.commentary', 'cfo', 'confidential', false],
+      ['cfo.commentary', 'cfo', 'confidential', true],
       ['cfo.offer_review', 'cfo', 'confidential', true],
       ['cmo.mail_triage', 'cmo', 'personal', true],
       ['cmo.lead_qualification', 'cmo', 'personal', true],

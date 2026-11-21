@@ -56,6 +56,9 @@ export type DomainErrorCode =
   | 'AGENT_REPORT_SCHEDULE_VERSION_CONFLICT'
   | 'AGENT_REPORT_SCHEDULE_BLOCKED'
   | 'AGENT_REPORT_SUBJECT_REQUIRED'
+  | 'AGENT_REPORT_PERIOD_REQUIRED'
+  | 'AGENT_REPORT_PERIOD_NOT_ALLOWED'
+  | 'AGENT_REPORT_PERIOD_INVALID'
   | 'AGENT_REPORT_SUBJECT_NOT_ALLOWED'
   | 'AGENT_REPORT_SUBJECT_NOT_FOUND'
   | 'AGENT_REPORT_SUBJECT_NOT_PENDING'
@@ -136,6 +139,9 @@ const statusByCode: Record<DomainErrorCode, number> = {
   // qualificazione di un lead: il lead è obbligatorio (`field: 'leadId'`), vietato per gli altri compiti, e deve
   // esistere nell'azienda (riferimento inesistente ⇒ 422 come per gli altri riferimenti)
   AGENT_REPORT_SUBJECT_REQUIRED: 422,
+  AGENT_REPORT_PERIOD_REQUIRED: 422,
+  AGENT_REPORT_PERIOD_NOT_ALLOWED: 422,
+  AGENT_REPORT_PERIOD_INVALID: 422,
   AGENT_REPORT_SUBJECT_NOT_ALLOWED: 422,
   AGENT_REPORT_SUBJECT_NOT_FOUND: 422,
   // smistamento della posta: il candidato è già stato accettato o scartato (`field: 'mailCandidateId'`)

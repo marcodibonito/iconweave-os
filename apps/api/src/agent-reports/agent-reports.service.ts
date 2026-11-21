@@ -23,7 +23,10 @@ import {
   MAIL_TRIAGE_TASK,
   type MailTriageBatchPreflightResponse,
   type MailTriageBatchResponse,
+  CFO_COMMENTARY_MAX_YEAR,
+  CFO_COMMENTARY_MIN_YEAR,
   REPORT_SUBJECT_FIELD,
+  reportNeedsPeriod,
 } from '@iconweave/contracts';
 import {
   ALLOWED_REGIONS,
@@ -35,6 +38,7 @@ import {
   maxCallCostEur,
   modelRegion,
   parseEurAmount,
+  romeDate,
 } from '@iconweave/core';
 import {
   AgentReportError,
@@ -65,6 +69,7 @@ import {
   loadModelProviderStatus,
   type ModelCatalogEntryRow,
   or,
+  readCfoCommentaryFacts,
   readLeadQualificationFacts,
   readMailTriageFacts,
   readModelBudgetUsage,
@@ -89,7 +94,8 @@ const { agentReports, agents, modelCatalogEntries: catalog } = schema;
 
 const REPORT_NOT_FOUND = 'Rapporto non trovato.';
 const TASK_NOT_ALLOWED =
-  'Per questo compito non si chiede un rapporto: oggi solo il briefing del mattino del CEO (ceo.briefing), il rapporto della sera del CEO (ceo.evening_report), il rapporto tecnico del CTO (cto.system_report), la qualificazione di un lead (cmo.lead_qualification), lo smistamento di un candidato della posta (cmo.mail_triage) e la bozza d’offerta di una trattativa (cmo.offer_draft) del CMO, la stima di una trattativa del CTO (cto.offer_estimate), il parere del CFO sull’offerta di una trattativa (cfo.offer_review) e la valutazione del CEO sull’offerta di una trattativa (ceo.offer_assessment).';
+  'Per questo compito non si chiede un rapporto: oggi solo il briefing del mattino del CEO (ceo.briefing), il rapporto della sera del CEO (ceo.evening_report), il rapporto tecnico del CTO (cto.system_report), la qualificazione di un lead (cmo.lead_qualification), lo smistamento di un candidato della posta (cmo.mail_triage) e la bozza d’offerta di una trattativa (cmo.offer_draft) del CMO, la stima di una trattativa del CTO (cto.offer_estimate), il parere del CFO sull’offerta di una trattativa (cfo.offer_review) e la valutazione del CEO sull’offerta di una trattativa (ceo.offer_assessment) e il commento del CFO ai numeri del cruscotto di un anno (cfo.commentary).';
+const PERIOD_NOT_ALLOWED = 'Questo compito non riguarda un anno: year non si indica.';
 const SUBJECT_NOT_FOUND: Readonly<Record<AgentReportSubjectKind, string>> = {
   lead: 'Lead non trovato.',
   mail_candidate: 'Candidato della posta non trovato.',
@@ -113,6 +119,8 @@ export interface ReportSubjectIds {
   leadId?: string | undefined;
   mailCandidateId?: string | undefined;
   opportunityId?: string | undefined;
+  /** Anno del rapporto: solo per il commento del CFO (predefinito l'anno in corso a Roma). */
+  year?: number | undefined;
 }
 
 const subjectIdOf = (kind: AgentReportSubjectKind, ids: ReportSubjectIds): string | undefined =>
@@ -135,6 +143,23 @@ function subjectOf(taskKey: AgentReportTaskKey, ids: ReportSubjectIds): Subject 
   const id = subjectIdOf(kind, ids);
   if (!id) throw new DomainError('AGENT_REPORT_SUBJECT_REQUIRED', SUBJECT_REQUIRED[kind], REPORT_SUBJECT_FIELD[kind]);
   return { kind, id };
+}
+
+/**
+ * Anno del rapporto: per il commento del CFO quello indicato o, se manca, l'anno in corso a Roma (come il cruscotto);
+ * per gli altri compiti nessuno (indicarlo ⇒ 422 sul campo `year`). Fuori da 2000–2099 ⇒ 422 sul campo `year` (nel
+ * corpo; nell'indirizzo lo schema risponde già 400 con il campo).
+ */
+function periodOf(taskKey: AgentReportTaskKey, year: number | undefined, now: Date): number | null {
+  if (!reportNeedsPeriod(taskKey)) {
+    if (year !== undefined) throw new DomainError('AGENT_REPORT_PERIOD_NOT_ALLOWED', PERIOD_NOT_ALLOWED, 'year');
+    return null;
+  }
+  const period = year ?? Number(romeDate(now).slice(0, 4));
+  if (period < CFO_COMMENTARY_MIN_YEAR || period > CFO_COMMENTARY_MAX_YEAR) {
+    throw new DomainError('AGENT_REPORT_PERIOD_INVALID', `Anno non valido: tra il ${CFO_COMMENTARY_MIN_YEAR} e il ${CFO_COMMENTARY_MAX_YEAR}.`, 'year');
+  }
+  return period;
 }
 
 /** Testo decimale in euro (anche negativo, come i residui oltre il tetto) ⇒ decimillesimi. */
@@ -160,6 +185,8 @@ export class AgentReportsService {
   async request(owner: OwnerContext, body: AgentReportCreateRequest): Promise<AgentReportResponse> {
     if (!isAgentReportTaskKey(body.taskKey)) throw new DomainError('AGENT_REPORT_TASK_NOT_ALLOWED', TASK_NOT_ALLOWED, 'taskKey');
     const subject = subjectOf(body.taskKey, body);
+    const now = this.clock.now();
+    const periodYear = periodOf(body.taskKey, body.year, now);
     const send = await this.queue.readyAgentReports();
     let row: AgentReportRow;
     try {
@@ -170,7 +197,8 @@ export class AgentReportsService {
         leadId: subject?.kind === 'lead' ? subject.id : null,
         mailCandidateId: subject?.kind === 'mail_candidate' ? subject.id : null,
         opportunityId: subject?.kind === 'opportunity' ? subject.id : null,
-        now: this.clock.now(),
+        periodYear,
+        now,
       });
     } catch (error) {
       if (error instanceof AgentReportError) {
@@ -182,6 +210,9 @@ export class AgentReportsService {
         if (error.code === 'AGENT_REPORT_SUBJECT_NOT_PENDING') throw new DomainError(error.code, SUBJECT_NOT_PENDING, field);
         if (error.code === 'AGENT_REPORT_SUBJECT_CLOSED') throw new DomainError(error.code, SUBJECT_CLOSED, field);
         if (error.code === 'AGENT_REPORT_SUBJECT_MARGIN_NOT_AVAILABLE') throw new DomainError(error.code, error.message, field);
+        if (error.code === 'AGENT_REPORT_PERIOD_REQUIRED' || error.code === 'AGENT_REPORT_PERIOD_NOT_ALLOWED' || error.code === 'AGENT_REPORT_PERIOD_INVALID') {
+          throw new DomainError(error.code, error.message, 'year');
+        }
         if (error.code === 'AGENT_REPORT_SUBJECT_REQUIRED' || error.code === 'AGENT_REPORT_SUBJECT_NOT_ALLOWED') {
           throw new DomainError(error.code, error.message, field);
         }
@@ -267,6 +298,7 @@ export class AgentReportsService {
       query.leadId ? eq(agentReports.leadId, query.leadId) : undefined,
       query.mailCandidateId ? eq(agentReports.mailCandidateId, query.mailCandidateId) : undefined,
       query.opportunityId ? eq(agentReports.opportunityId, query.opportunityId) : undefined,
+      query.year !== undefined ? eq(agentReports.periodYear, query.year) : undefined,
     );
     const [rows, [total], keys] = await Promise.all([
       this.db
@@ -311,6 +343,7 @@ export class AgentReportsService {
     const subject = subjectOf(taskKey, ids);
     const { organizationId } = owner;
     const now = this.clock.now();
+    const periodYear = periodOf(taskKey, ids.year, now);
     // Dati del soggetto: letti con la stessa funzione del worker (transazione di sola lettura, forma chiusa), per
     // mostrarli prima di chiedere. Soggetto di un'altra azienda o inesistente ⇒ 404. Candidato già deciso ⇒ niente dati
     // e il motivo tra gli ostacoli.
@@ -318,7 +351,12 @@ export class AgentReportsService {
     const subjectBlockers: AgentReportPreflightResponse['blockers'] = [];
     let margin: AgentReportPreflightResponse['margin'] = null;
     try {
-      if (subject?.kind === 'lead') {
+      if (periodYear !== null) {
+        // Commento del CFO: i numeri del cruscotto dell'anno, con la stessa funzione del worker.
+        subjectFacts = AGENT_REPORT_TASKS[taskKey].factsSchema.parse(
+          await readCfoCommentaryFacts(this.db, { organizationId, now, year: periodYear }),
+        ) as Record<string, unknown>;
+      } else if (subject?.kind === 'lead') {
         subjectFacts = AGENT_REPORT_TASKS[taskKey].factsSchema.parse(
           await readLeadQualificationFacts(this.db, { organizationId, leadId: subject.id, now }),
         ) as Record<string, unknown>;
@@ -373,7 +411,7 @@ export class AgentReportsService {
         throw error;
       }
     }
-    return { ...(await this.preflightOf(owner, taskKey, subject, subjectFacts, subjectBlockers)), margin };
+    return { ...(await this.preflightOf(owner, taskKey, subject, subjectFacts, subjectBlockers)), periodYear, margin };
   }
 
   /**
@@ -521,6 +559,7 @@ export class AgentReportsService {
         : null,
       dataGroups: [...AGENT_REPORT_TASKS[taskKey].dataGroups] as AgentReportDataGroup[],
       subject,
+      periodYear: null,
       facts: subjectFacts,
       budget: {
         configured: limits !== null,

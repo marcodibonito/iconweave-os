@@ -11,6 +11,7 @@ import type {
   ModelCatalogCreateInput,
   ModelCatalogEntryResponse,
   BriefingReportOutput,
+  CfoCommentaryOutput,
   EveningReportOutput,
   LeadQualificationReportOutput,
   MailCandidateResponse,
@@ -30,6 +31,8 @@ import type {
 import {
   AGENT_REPORT_QUEUE,
   BRIEFING_DATA_GROUPS,
+  CFO_COMMENTARY_DATA_GROUPS,
+  checkCfoCommentary,
   checkEveningReport,
   EVENING_REPORT_DATA_GROUPS,
   checkLeadQualification,
@@ -49,6 +52,7 @@ import {
   finishAgentReport,
   insertModelBudgetVersion,
   readBriefingFacts,
+  readCfoCommentaryFacts,
   readEveningReportFacts,
   readLeadQualificationFacts,
   readMailTriageFacts,
@@ -1895,5 +1899,90 @@ describe('valutazione del CEO sull’offerta', () => {
     expect(list.body.total).toBe(1);
     // Il filtro per compito non confonde la valutazione con la stima e il parere della stessa trattativa.
     expect((await api<ListResponse<AgentReportListItem>>(`/agent-reports?taskKey=${REVIEW_TASK}&opportunityId=${opportunityId}`)).body.total).toBe(1);
+  });
+});
+
+describe('commento del CFO ai numeri del cruscotto', () => {
+  const COMMENTARY = 'cfo.commentary';
+  const preflightCommentary = (query = '') => api<Reply<AgentReportPreflightResponse>>(`/agent-reports/preflight?taskKey=${COMMENTARY}${query}`);
+  const commentary: CfoCommentaryOutput = {
+    summary: 'I numeri dell’anno non mostrano problemi.',
+    status: 'ok',
+    observations: [{ block: 'trend', severity: 'info', text: 'Andamento senza scostamenti da segnalare.' }],
+    signals: [],
+    questions: [],
+    suggestions: [],
+  };
+
+  it('anno: predefinito quello in corso a Roma; fuori dall’intervallo ⇒ 400 o 422 su year; su un altro compito ⇒ 422 su year', async () => {
+    const reply = await preflightCommentary();
+    expect(reply.status).toBe(200);
+    expect(reply.body).toMatchObject({ taskKey: COMMENTARY, taskLabel: 'Commento ai numeri del cruscotto', agentKey: 'cfo', dataClass: 'confidential', subject: null, periodYear: 2026 });
+    expect(reply.body.dataGroups).toEqual([...CFO_COMMENTARY_DATA_GROUPS]);
+    expect(reply.body.facts).toMatchObject({ schemaVersion: 1, year: 2026, currency: 'EUR' });
+    expect((await preflightCommentary('&year=2025')).body).toMatchObject({ periodYear: 2025, facts: { year: 2025 } });
+    for (const year of ['1999', '2100', 'anno']) {
+      const bad = await preflightCommentary(`&year=${year}`);
+      expect(bad.status, year).toBe(400);
+      expect(bad.body, year).toMatchObject({ code: 'REQUEST_INVALID', field: 'year' });
+    }
+    for (const year of [1999, 2100]) {
+      expect(await ask({ taskKey: COMMENTARY, year }), String(year)).toMatchObject({ status: 422, body: { code: 'AGENT_REPORT_PERIOD_INVALID', field: 'year' } });
+    }
+    for (const year of ['2026', 2026.5]) expect((await ask({ taskKey: COMMENTARY, year })).status, String(year)).toBe(400);
+    expect(await ask({ taskKey: 'ceo.evening_report', year: 2026 })).toMatchObject({ status: 422, body: { code: 'AGENT_REPORT_PERIOD_NOT_ALLOWED', field: 'year' } });
+    expect((await api<ErrorResponse>('/agent-reports/preflight?taskKey=ceo.evening_report&year=2026')).body).toMatchObject({ code: 'AGENT_REPORT_PERIOD_NOT_ALLOWED', field: 'year' });
+    // Un soggetto resta vietato.
+    expect(await ask({ taskKey: COMMENTARY, opportunityId: missingId() })).toMatchObject({ status: 422, body: { field: 'opportunityId' } });
+  });
+
+  it('richiesta: 202 con l’anno; una sola in corso per azienda anche su un altro anno (409); completato con i controlli; filtro per anno', async () => {
+    const reply = await ask({ taskKey: COMMENTARY, year: 2025 });
+    expect(reply.status).toBe(202);
+    expect(reply.body).toMatchObject({ taskKey: COMMENTARY, agentKey: 'cfo', status: 'queued', origin: 'manual', periodYear: 2025, opportunityId: null, checks: null });
+    expect(await ask({ taskKey: COMMENTARY })).toMatchObject({ status: 409, body: { code: 'AGENT_REPORT_PENDING', reportId: reply.body.id } });
+    expect((await preflightCommentary('&year=2026')).body).toMatchObject({ pending: { id: reply.body.id }, blockers: expect.arrayContaining(['REPORT_PENDING']) });
+
+    const facts = (await readCfoCommentaryFacts(h.db, { organizationId: h.organizationA, now: new Date(NOW), year: 2025 })) as unknown as JsonObject;
+    expect(await claimAgentReport(h.db, { organizationId: h.organizationA, reportId: reply.body.id, input: facts, now: new Date(NOW) })).not.toBeNull();
+    const callId = await recordDeniedModelCall(h.db, {
+      organizationId: h.organizationA,
+      agentKey: 'cfo',
+      taskKey: COMMENTARY,
+      denyCode: 'MODEL_NOT_ASSIGNED',
+      agentId: await agentId('cfo'),
+      now: new Date(NOW),
+    });
+    const checks = checkCfoCommentary(commentary, facts);
+    await finishAgentReport(h.db, {
+      organizationId: h.organizationA,
+      reportId: reply.body.id,
+      now: new Date(Date.parse(NOW) + 20_000),
+      outcome: {
+        status: 'completed',
+        output: commentary,
+        outputChecks: checks as unknown as JsonObject,
+        modelCallIds: [callId],
+        modelEntryId: entryA,
+        region: 'eu',
+        forced: false,
+        estimatedCost: '0.0200',
+        currency: 'USD',
+      },
+    });
+    const detail = await api<AgentReportResponse>(`/agent-reports/${reply.body.id}`);
+    expect(detail.body).toMatchObject({ status: 'completed', periodYear: 2025, reportStatus: 'ok', findings: { critical: 0, warning: 0, info: 1 }, output: commentary, checks });
+    expect(detail.body.input).toEqual(facts);
+
+    const second = await ask({ taskKey: COMMENTARY });
+    expect(second).toMatchObject({ status: 202, body: { periodYear: 2026 } });
+    const of2025 = await api<ListResponse<AgentReportListItem>>(`/agent-reports?taskKey=${COMMENTARY}&year=2025`);
+    expect(of2025.body.items.map((r) => [r.id, r.periodYear])).toEqual([[reply.body.id, 2025]]);
+    expect((await api<ListResponse<AgentReportListItem>>(`/agent-reports?taskKey=${COMMENTARY}&year=2026`)).body.items.map((r) => r.id)).toEqual([second.body.id]);
+    expect((await api<ListResponse<AgentReportListItem>>(`/agent-reports?taskKey=${COMMENTARY}`)).body.total).toBe(2);
+    // Gli altri rapporti non hanno un anno.
+    expect((await api<ListResponse<AgentReportListItem>>(`/agent-reports?taskKey=${TASK}`)).body.items.every((r) => r.periodYear === null)).toBe(true);
+    // L'altra azienda non vede i commenti di A.
+    expect((await api<ListResponse<AgentReportListItem>>(`/agent-reports?taskKey=${COMMENTARY}`, { session: h.sessionB })).body.total).toBe(0);
   });
 });

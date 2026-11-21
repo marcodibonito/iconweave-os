@@ -11,6 +11,7 @@ import {
   type AgentReportStatus,
   type BriefingReportOutput,
   isBriefingOutput,
+  isCfoCommentaryOutput,
   isEveningReportOutput,
   isLeadQualificationOutput,
   isMailTriageOutput,
@@ -58,6 +59,7 @@ import { regionPlace, ROUTE_TEXT } from '../lib/model-labels';
 import { HashView } from './approvals';
 import { ActionForm, SubmitButton } from './form';
 import { AlertIcon, AttentionIcon, CheckIcon, InfoIcon, ReportIcon } from './icons';
+import { CfoCommentaryText } from './cfo-commentary';
 import { EveningReportText } from './evening-report';
 import { LeadQualificationText } from './lead-qualification';
 import { MailTriageText } from './mail-triage';
@@ -278,6 +280,7 @@ export function ReportText({
   if (isOfferDraftOutput(output)) return report ? <OfferDraftText output={output} report={report} /> : <OfferDraftText output={output} />;
   if (isLeadQualificationOutput(output)) return report ? <LeadQualificationText output={output} report={report} /> : <LeadQualificationText output={output} />;
   if (isMailTriageOutput(output)) return <MailTriageText output={output} checks={parseMailTriageChecks(report?.checks ?? null)} />;
+  if (isCfoCommentaryOutput(output)) return <CfoCommentaryText output={output} checks={report?.checks ?? null} />;
   if (isEveningReportOutput(output)) return report ? <EveningReportText output={output} checks={report.checks} /> : <EveningReportText output={output} />;
   return isBriefingOutput(output) ? <BriefingText output={output} /> : <SystemReportText output={output} taskKey={taskKey} />;
 }

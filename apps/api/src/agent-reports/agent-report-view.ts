@@ -130,6 +130,7 @@ export function toListItem(row: AgentReportRow, agentKey: string, entry: ModelCa
     leadId: row.leadId,
     mailCandidateId: row.mailCandidateId,
     opportunityId: row.opportunityId,
+    periodYear: row.periodYear,
     scheduledFor: row.scheduledFor,
     requestedBy: row.requestedBy,
     requestedAt: iso(row.requestedAt),

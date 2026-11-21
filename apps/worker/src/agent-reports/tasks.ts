@@ -3,6 +3,9 @@ import {
   type AgentReportOutput,
   type AgentReportTaskKey,
   type BriefingFacts,
+  type CfoCommentaryFacts,
+  type CfoCommentaryOutput,
+  checkCfoCommentary,
   checkEveningReport,
   type EveningReportFacts,
   type EveningReportOutput,
@@ -29,6 +32,7 @@ import {
 import {
   type Database,
   readBriefingFacts,
+  readCfoCommentaryFacts,
   readEveningReportFacts,
   readLeadQualificationFacts,
   readMailTriageFacts,
@@ -40,6 +44,7 @@ import {
 } from '@iconweave/database';
 import type { ModelRequest } from '@iconweave/integrations';
 import { buildBriefingRequest } from './briefing.js';
+import { buildCfoCommentaryRequest } from './cfo-commentary.js';
 import { buildEveningReportRequest } from './evening-report.js';
 import { buildLeadQualificationRequest } from './lead-qualification.js';
 import { buildMailTriageRequest } from './mail-triage.js';
@@ -60,6 +65,8 @@ export interface WorkerReportFactsInput {
   leadId: string | null;
   mailCandidateId: string | null;
   opportunityId: string | null;
+  /** Anno del rapporto (solo il commento del CFO ai numeri del cruscotto). */
+  periodYear: number | null;
 }
 
 /** Il rapporto chiede un soggetto che non ha (riga incoerente): nulla parte verso il modello. */
@@ -164,5 +171,15 @@ export const WORKER_REPORT_TASKS: Readonly<Record<AgentReportTaskKey, WorkerRepo
     checkFacts: (facts) => AGENT_REPORT_TASKS['ceo.evening_report'].factsSchema.parse(facts),
     buildRequest: (facts) => buildEveningReportRequest(facts as EveningReportFacts),
     checkOutput: (output, facts) => ({ ...checkEveningReport(output as EveningReportOutput, facts) }),
+  },
+  'cfo.commentary': {
+    readFacts: async (db, { organizationId, now, periodYear }) => {
+      // Senza anno la riga è incoerente (il database lo vieta): nulla parte verso il modello.
+      if (periodYear === null) throw new ReportSubjectMissing();
+      return readCfoCommentaryFacts(db, { organizationId, now, year: periodYear });
+    },
+    checkFacts: (facts) => AGENT_REPORT_TASKS['cfo.commentary'].factsSchema.parse(facts),
+    buildRequest: (facts) => buildCfoCommentaryRequest(facts as CfoCommentaryFacts),
+    checkOutput: (output, facts) => ({ ...checkCfoCommentary(output as CfoCommentaryOutput, facts) }),
   },
 };
