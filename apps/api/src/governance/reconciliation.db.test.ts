@@ -8,7 +8,7 @@ import {
   type ListResponse,
 } from '@iconweave/contracts';
 import { approvedActionRequest, changePolicy, currentPolicy, setEmergencyStop, ToolGateway } from '@iconweave/integrations';
-import { FakeProvider } from '@iconweave/integrations/testing';
+import { FakeProvider, presentIfQueuedForTests } from '@iconweave/integrations/testing';
 import { PgBoss } from 'pg-boss';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { type Api, type Harness, missingId, NOW, startHarness } from '../testing/crm-harness.js';
@@ -395,6 +395,7 @@ describe('consenso usato con esito incerto', () => {
     });
     if (requested.status !== 'APPROVAL_REQUIRED') throw new Error('atteso APPROVAL_REQUIRED');
     const approvalId = requested.approvalId;
+    await presentIfQueuedForTests(h.db, approvalId); // fuori dal tetto giornaliero, che qui non si prova
     const current = (await api<ApprovalDetailResponse>(`/approvals/${approvalId}`)).body;
     const decided = await api(`/approvals/${approvalId}/decision`, {
       method: 'POST',

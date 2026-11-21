@@ -8,17 +8,28 @@ import { EmailAttachmentFacts } from '../../../components/email-attachment';
 import { ButtonLink, Card, DataList, Notice, PageHeader, Pill } from '../../../components/ui';
 import { OutboundStatePill } from '../../../components/outbound-emails';
 import { WorkPage } from '../../../components/work-page';
-import { APPROVAL_OUTCOMES, APPROVAL_STATUS, approvalSituation, canRequeue, canRevoke, readApprovalOutcome } from '../../../lib/approval-labels';
+import {
+  APPROVAL_OUTCOMES,
+  APPROVAL_STATUS,
+  approvalSituation,
+  canRequeue,
+  canRevoke,
+  expectedDayText,
+  isQueued,
+  queueText,
+  readApprovalOutcome,
+  resolveApprovalOutcome,
+} from '../../../lib/approval-labels';
 import { apiGet } from '../../../lib/api-data';
 import { readAssessmentNote } from '../../../lib/offer-assessment-note';
 import { reportHref } from '../../../lib/agent-report-labels';
 import { formatDateTime } from '../../../lib/format';
-import { centsText, findOperationInfo, LEDGER_STATUS, operationLabel } from '../../../lib/governance-labels';
+import { APPROVAL_PRESENTATION, centsText, findOperationInfo, LEDGER_STATUS, operationLabel } from '../../../lib/governance-labels';
 import type { SearchParams } from '../../../lib/list-params';
 import { attachmentDownloadHref, outboundEmailIdOf, proposalHref } from '../../../lib/outbound-email-labels';
 import { requireOwner } from '../../../lib/session';
 import { ServiceUnavailable } from '../../service-unavailable';
-import { approveApproval, rejectApproval, requeueApproval, revokeApproval } from '../actions';
+import { approveApproval, presentApproval, rejectApproval, requeueApproval, revokeApproval } from '../actions';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Richiesta di consenso · Iconweave OS' };
@@ -41,7 +52,9 @@ export default async function ApprovalPage({ params, searchParams }: { params: P
   }
   const approval = result.data;
   const situation = approvalSituation(approval);
-  const outcome = readApprovalOutcome((await searchParams).esito);
+  const queued = isQueued(approval);
+  // dopo «email preparata» l'esito dice anche se la richiesta è nata in coda (dai dati di adesso)
+  const outcome = resolveApprovalOutcome(readApprovalOutcome((await searchParams).esito), approval);
   const info = findOperationInfo(approval.operationType);
   // Una richiesta d'invio di email ha la sua email in uscita (azione logica `mail:send:<id>`): note e rimando.
   const emailId = approval.operationType === OUTBOUND_MAIL_OPERATION ? outboundEmailIdOf(approval.logicalActionId) : null;
@@ -88,7 +101,12 @@ export default async function ApprovalPage({ params, searchParams }: { params: P
       )}
 
       <div className="grid">
-        {approval.status === 'PENDING' && (
+        {approval.status === 'PENDING' && queued && (
+          <Card title="In coda per il tetto giornaliero" className="span-12">
+            <PresentNow approval={approval} />
+          </Card>
+        )}
+        {approval.status === 'PENDING' && !queued && (
           <Card title="Decisione" className="span-12">
             <Decision approval={approval} />
           </Card>
@@ -147,6 +165,13 @@ export default async function ApprovalPage({ params, searchParams }: { params: P
           <DataList
             items={[
               { label: 'Chiesta il', value: formatDateTime(approval.requestedAt) },
+              {
+                label: queued ? 'In coda' : 'Presentata il',
+                value: queued
+                  ? queueText(approval)
+                  : approval.presentedAt &&
+                    `${formatDateTime(approval.presentedAt)}${approval.presentation ? ` · ${APPROVAL_PRESENTATION[approval.presentation].toLowerCase()}` : ''}`,
+              },
               { label: 'Decisa il', value: approval.decidedAt && formatDateTime(approval.decidedAt) },
               { label: approval.status === 'REJECTED' ? 'Motivo del rifiuto' : 'Nota della decisione', value: approval.decisionReason && <PlainText value={approval.decisionReason} /> },
               {
@@ -307,6 +332,42 @@ function Decision({ approval }: { approval: ApprovalDetailResponse }) {
           </ActionForm>
         </DialogButton>
       </div>
+    </div>
+  );
+}
+
+/**
+ * Richiesta in coda: non si decide finché non è presentata. «Guarda adesso» la presenta subito sulla versione letta,
+ * fuori dal tetto del giorno; non approva e non fa partire nulla. Un 409 ricarica la scheda e lo dice in parole.
+ */
+function PresentNow({ approval }: { approval: ApprovalDetailResponse }) {
+  const day = expectedDayText(approval.expectedPresentationDay, undefined);
+  return (
+    <div className="ui-steps">
+      <p className="card-note">
+        Oggi il tetto delle richieste presentate è raggiunto, così questa è rimasta in coda. Puoi leggerne il contenuto qui sotto, ma
+        approvarla o rifiutarla si può solo dopo che è stata presentata
+        {day ? `: il sistema la presenterà ${day} se il tetto resta questo` : ''}. «Guarda adesso» la presenta subito, fuori dal
+        tetto del giorno: non la approva e non fa partire nulla, la decisione resta tua. Resta nell&apos;audit.
+      </p>
+      <ActionForm
+        action={presentApproval.bind(null, approval.id)}
+        spec="approvalPresent"
+        label="Guarda adesso la richiesta"
+        confirm={{
+          title: 'La guardi adesso?',
+          message:
+            'La richiesta viene presentata subito, fuori dal tetto del giorno. Non è un consenso: dopo puoi approvarla o rifiutarla come le altre.',
+          confirmLabel: 'Guarda adesso',
+        }}
+      >
+        <input type="hidden" name="expectedVersion" value={String(approval.version)} />
+        <FormActions>
+          <SubmitButton pendingLabel="Attendi…" variant="secondary">
+            Guarda adesso
+          </SubmitButton>
+        </FormActions>
+      </ActionForm>
     </div>
   );
 }

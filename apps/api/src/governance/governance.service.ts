@@ -20,7 +20,7 @@ import type {
   RiskLevel,
 } from '@iconweave/contracts';
 import { and, asc, count, desc, eq, inArray, or, schema, sql } from '@iconweave/database';
-import type { PolicyDocument } from '@iconweave/governor';
+import { dailyDecisionCapOf, type PolicyDocument } from '@iconweave/governor';
 import {
   changePolicy,
   closeManually,
@@ -46,9 +46,15 @@ const capabilities = (document: PolicyDocument): CapabilityResponse[] =>
     (a, b) => a.agentKey.localeCompare(b.agentKey) || a.operationType.localeCompare(b.operationType),
   );
 
+/** Il tetto delle decisioni come vale: quello indicato o, se manca, il valore proposto. */
+const limits = (document: PolicyDocument): PolicyResponse['limits'] => {
+  const { cap, proposed } = dailyDecisionCapOf(document);
+  return { dailyDecisionCap: cap, dailyDecisionCapIsProposed: proposed };
+};
+
 const toVersion = (record: PolicyVersionRecord): PolicyVersionResponse => {
   const { document, ...rest } = record;
-  return { ...rest, capabilities: capabilities(document) };
+  return { ...rest, capabilities: capabilities(document), limits: limits(document) };
 };
 
 /** Evento d'audit nella forma dell'API (lo usano anche le schede dei consensi). */
@@ -111,7 +117,7 @@ export class GovernanceService {
 
   async policy(owner: OwnerContext): Promise<PolicyResponse> {
     const snapshot = await currentPolicy(this.db, owner.organizationId);
-    return { version: snapshot.version, capabilities: capabilities(snapshot.document) };
+    return { version: snapshot.version, capabilities: capabilities(snapshot.document), limits: limits(snapshot.document) };
   }
 
   async policyHistory(owner: OwnerContext, query: PolicyHistoryQuery): Promise<ListResponse<PolicyVersionResponse>> {

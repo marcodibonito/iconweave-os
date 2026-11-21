@@ -71,13 +71,16 @@ const PATH_TO_FIELD: Readonly<Record<string, string>> = {
   'command.capability.allowedRecipients': 'recipients',
   'command.capability.maxCostCentsPerAction': 'maxCost',
   'command.capability.expiresAt': 'expiresAt',
+  'command.cap': 'cap',
   // La sospensione ha due motivi nello schema (della modifica e della sospensione): nel modulo sono un campo solo.
   'command.reason': 'reason',
   reason: 'reason',
   evidence: 'evidence',
 };
 
-const MESSAGE_FOR_FIELD: Readonly<Record<string, string>> = { maxCost: MAX_COST_MESSAGE, expiresAt: EXPIRY_MESSAGE };
+export const DAILY_CAP_MESSAGE = 'Tetto non valido: un numero intero di richieste al giorno, da 1 a 50';
+
+const MESSAGE_FOR_FIELD: Readonly<Record<string, string>> = { maxCost: MAX_COST_MESSAGE, expiresAt: EXPIRY_MESSAGE, cap: DAILY_CAP_MESSAGE };
 
 /** Il percorso di un problema tradotto nel campo del modulo; le voci delle liste ("…allowedRecipients.2") vanno alla lista. */
 function mapIssue(issue: SchemaIssue): SchemaIssue {
@@ -186,6 +189,28 @@ export const capabilityRevokeSpec: FormSpec<PolicyChangeInput> = {
   }),
 };
 
+/** Numero di richieste al giorno scritto nel modulo; un valore che non è un intero lo respinge lo schema. */
+function capField(form: FormData): number {
+  const value = text(form, 'cap').trim();
+  return /^\d{1,3}$/.test(value) ? Number(value) : -1;
+}
+
+/**
+ * Tetto giornaliero delle richieste di consenso presentate (regola 6). Abbassarlo è una restrizione (basta il motivo);
+ * alzarlo, o fissare per la prima volta il valore proposto, è un allentamento e chiede le evidenze: lo decide il
+ * Governor, che conosce il valore in vigore, e il suo rifiuto (`POLICY_EVIDENCE_REQUIRED`) compare accanto al campo.
+ */
+export const dailyDecisionCapSpec: FormSpec<PolicyChangeInput> = {
+  fields: ['cap', 'reason', 'evidence'],
+  schema: policySchema(),
+  read: (form) => ({
+    expectedVersion: versionField(form),
+    command: { kind: 'set_daily_decision_cap', cap: capField(form) },
+    reason: text(form, 'reason'),
+    evidence: text(form, 'evidence'),
+  }),
+};
+
 /** Arresto di emergenza e ripresa: solo il motivo. */
 export const emergencyStopSpec: FormSpec<EmergencyStopInput> = {
   fields: ['reason'],
@@ -211,5 +236,6 @@ export const GOVERNANCE_FORM_SPECS = {
   capabilitySuspend: capabilitySuspendSpec,
   capabilityReactivate: capabilityReactivateSpec,
   capabilityRevoke: capabilityRevokeSpec,
+  dailyDecisionCap: dailyDecisionCapSpec,
   emergencyStop: emergencyStopSpec,
 } as const;

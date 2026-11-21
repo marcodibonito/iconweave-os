@@ -213,6 +213,8 @@ describe('dati del rapporto della sera', () => {
       policy_version: 1,
       max_cost_cents: 0,
       requested_at: INSIDE,
+      presented_at: INSIDE,
+      presentation: 'urgent', // presentata: fuori dal tetto, non è il caso provato qui
     } as never)}`;
     // Azienda B: una scadenza scaduta e un lead di oggi, che A non deve vedere.
     await deadline(B, { due_on: addDays(TODAY, -2) });

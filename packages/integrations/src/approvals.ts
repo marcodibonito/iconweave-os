@@ -1,14 +1,23 @@
-import type { JsonObject } from '@iconweave/core';
-import { and, type Database, eq, lte, schema, sql } from '@iconweave/database';
+import { type JsonObject, romeDate } from '@iconweave/core';
+import { and, asc, type Database, eq, isNull, lte, schema, sql } from '@iconweave/database';
 import {
   type ActionRequest,
   type ApprovalSnapshot,
   type ApprovalStatus,
   approvalExpiresAt,
   approvalTimeExpired,
+  decidePresentation,
+  decisionClassOf,
   type GovernorDecision,
   isApprovalStatus,
 } from '@iconweave/governor';
+import {
+  dailyDecisionCap,
+  lockPresentation,
+  presentationAtCreation,
+  presentedOutsideCapOn,
+  presentedWithinCapOn,
+} from './approval-presentation.js';
 import { GovernanceError } from './errors.js';
 import { type AuditInsert, type Executor, isUuid, type Transaction, writeAudit } from './store.js';
 
@@ -108,7 +117,8 @@ export function approvalAudit(
     | 'approval_revoked'
     | 'approval_consumed'
     | 'approval_expired'
-    | 'approval_requeued',
+    | 'approval_requeued'
+    | 'approval_presented',
   actor: { kind: 'owner'; userId: string } | { kind: 'agent'; agentKey: string } | { kind: 'system' },
   reason: string,
   details: JsonObject = {},
@@ -169,6 +179,9 @@ export async function requestApproval(
     .where(and(eq(ledger.organizationId, organizationId), eq(ledger.logicalActionId, action.logicalActionId)))
     .limit(1);
   if (booked) return { kind: 'conflict', row: null, ledgerId: booked.id };
+  // Tetto giornaliero (regola 6): presentata subito se c'è posto oggi (o se urgente), altrimenti in coda. In coda resta
+  // PENDING: non è approvata, non scade e non si decide finché non è presentata.
+  const presented = await presentationAtCreation(tx, organizationId, decision.operationType, input.now);
   const [created] = await tx
     .insert(approvals)
     .values({
@@ -188,6 +201,8 @@ export async function requestApproval(
       recipients: decision.recipients,
       requestedAt: input.now.toISOString(),
       updatedAt: input.now.toISOString(),
+      presentedAt: presented.presentedAt,
+      presentation: presented.presentation,
     })
     .onConflictDoNothing()
     .returning();
@@ -280,6 +295,12 @@ export async function decideApproval(db: Database, input: DecideApprovalInput, e
     const { row } = loaded;
     if (row.payloadHash !== input.expectedPayloadHash.trim().toLowerCase()) {
       throw new GovernanceError('APPROVAL_HASH_MISMATCH', "L'impronta del payload non è quella della richiesta: nessuna decisione.");
+    }
+    if (row.status === 'PENDING' && row.presentedAt === null) {
+      throw new GovernanceError(
+        'APPROVAL_NOT_PRESENTED',
+        'La richiesta è ancora in coda per il tetto giornaliero: guardala prima («Guarda adesso»), poi decidi.',
+      );
     }
     if (row.status !== 'PENDING') {
       throw new GovernanceError('APPROVAL_STATE_CONFLICT', `La richiesta è ${row.status}: si decide solo una richiesta in attesa.`);
@@ -412,4 +433,156 @@ export async function expireApprovals(db: Database, input: { now: Date; organiza
     }
     return expired.map((row) => row.id);
   });
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Tetto giornaliero: coda e presentazione
+// ---------------------------------------------------------------------------------------------------------------
+
+/** Quante richieste in coda guarda al più un giro di presentazione per azienda. */
+const PRESENT_BATCH = 200;
+
+/**
+ * Presenta le richieste in coda in ordine di arrivo fino al tetto del giorno di Roma di `now` (le urgenti sempre), con
+ * l'audit `approval_presented` del sistema, una transazione per azienda sotto il lock della presentazione. Ripetibile
+ * (lavoro at-least-once): una richiesta già presentata non si tocca e il conteggio si rilegge sotto il lock.
+ * Senza azienda, per tutte quelle con richieste in coda. Restituisce gli identificativi presentati.
+ */
+export async function presentQueuedApprovals(db: Database, input: { now: Date; organizationId?: string }): Promise<string[]> {
+  const organizations = input.organizationId
+    ? [input.organizationId]
+    : (
+        await db
+          .selectDistinct({ id: approvals.organizationId })
+          .from(approvals)
+          .where(and(eq(approvals.status, 'PENDING'), isNull(approvals.presentedAt)))
+      ).map((row) => row.id);
+  const presented: string[] = [];
+  for (const organizationId of organizations) {
+    const ids = await db.transaction(async (tx) => {
+      await lockPresentation(tx, organizationId);
+      const { cap } = await dailyDecisionCap(tx, organizationId);
+      let used = await presentedWithinCapOn(tx, organizationId, input.now);
+      const queue = await tx
+        .select()
+        .from(approvals)
+        .where(and(eq(approvals.organizationId, organizationId), eq(approvals.status, 'PENDING'), isNull(approvals.presentedAt)))
+        .orderBy(asc(approvals.requestedAt), asc(approvals.id))
+        .limit(PRESENT_BATCH)
+        .for('update');
+      const done: string[] = [];
+      for (const row of queue) {
+        const decision = decidePresentation({ decisionClass: decisionClassOf(row.operationType), presentedToday: used, cap });
+        if (decision.kind === 'queue') continue;
+        // mai prima della richiesta (orologi di API e worker diversi)
+        const at = new Date(Math.max(input.now.getTime(), Date.parse(row.requestedAt))).toISOString();
+        const [updated] = await tx
+          .update(approvals)
+          .set({ presentedAt: at, presentation: decision.presentation })
+          .where(
+            and(
+              eq(approvals.organizationId, organizationId),
+              eq(approvals.id, row.id),
+              eq(approvals.version, row.version),
+              eq(approvals.status, 'PENDING'),
+              isNull(approvals.presentedAt),
+            ),
+          )
+          .returning();
+        if (!updated) continue;
+        if (decision.presentation === 'cap') used += 1;
+        await writeAudit(
+          tx,
+          approvalAudit(
+            updated,
+            'approval_presented',
+            { kind: 'system' },
+            decision.presentation === 'cap' ? 'Presentata dalla coda entro il tetto del giorno' : 'Presentata subito: urgente',
+            { presentation: decision.presentation, dailyDecisionCap: cap },
+          ),
+        );
+        done.push(updated.id);
+      }
+      return done;
+    });
+    presented.push(...ids);
+  }
+  return presented;
+}
+
+/**
+ * «Guarda adesso»: il proprietario presenta subito una richiesta in coda, oltre il tetto e senza consumarlo
+ * (`owner_early`: è una sua scelta esplicita, contata a parte). Sulla versione letta; già presentata ⇒
+ * `APPROVAL_ALREADY_PRESENTED`. Audit del proprietario nella stessa transazione. Non decide nulla e, come la
+ * presentazione dalla coda, non cambia la versione: impronta e versione lette restano quelle su cui si decide.
+ */
+export async function presentApprovalEarly(
+  db: Database,
+  input: { organizationId: string; userId: string; approvalId: string; expectedVersion: number; now: Date },
+): Promise<ApprovalRow> {
+  return db.transaction(async (tx) => {
+    const loaded = await loadApproval(tx, input.organizationId, input.approvalId, { lock: true });
+    if (!loaded) throw new GovernanceError('APPROVAL_NOT_FOUND', 'Richiesta di consenso non trovata.');
+    const { row } = loaded;
+    if (row.presentedAt !== null || row.status !== 'PENDING') {
+      throw new GovernanceError('APPROVAL_ALREADY_PRESENTED', 'La richiesta è già davanti a te: non è più in coda.');
+    }
+    if (row.version !== input.expectedVersion) {
+      throw new GovernanceError(
+        'APPROVAL_VERSION_CONFLICT',
+        `La richiesta è alla versione ${row.version}, non ${input.expectedVersion}: rileggila.`,
+      );
+    }
+    const at = new Date(Math.max(input.now.getTime(), Date.parse(row.requestedAt))).toISOString();
+    const [updated] = await tx
+      .update(approvals)
+      .set({ presentedAt: at, presentation: 'owner_early' })
+      .where(and(eq(approvals.organizationId, row.organizationId), eq(approvals.id, row.id), eq(approvals.version, row.version)))
+      .returning();
+    if (!updated) throw new GovernanceError('APPROVAL_VERSION_CONFLICT', 'La richiesta è cambiata nel frattempo: rileggila.');
+    await writeAudit(
+      tx,
+      approvalAudit(updated, 'approval_presented', { kind: 'owner', userId: input.userId }, 'Guardata prima del suo turno dal proprietario', {
+        presentation: 'owner_early',
+      }),
+    );
+    return updated;
+  });
+}
+
+/** Stato della coda di un'azienda: tetto in uso, conteggi del giorno di Roma e posizione di ogni richiesta in coda. */
+export interface ApprovalQueueState {
+  /** Oggi nel fuso Europe/Rome. */
+  today: string;
+  dailyCap: number;
+  /** Vero se la policy non indica il tetto: vale il valore proposto. */
+  capIsProposed: boolean;
+  /** Presentate oggi entro il tetto. */
+  presentedToday: number;
+  /** Presentate oggi fuori dal tetto (urgenti o guardate prima dal proprietario). */
+  presentedTodayOutsideCap: number;
+  /** Richieste in coda (PENDING non presentate). */
+  queued: number;
+  /** Posizione (da 1, in ordine di arrivo) di ogni richiesta in coda. */
+  positions: ReadonlyMap<string, number>;
+}
+
+export async function approvalQueueState(db: Executor, organizationId: string, now: Date): Promise<ApprovalQueueState> {
+  const { cap, proposed } = await dailyDecisionCap(db, organizationId);
+  const presentedToday = await presentedWithinCapOn(db, organizationId, now);
+  const presentedTodayOutsideCap = await presentedOutsideCapOn(db, organizationId, now);
+  const queue = await db
+    .select({ id: approvals.id })
+    .from(approvals)
+    .where(and(eq(approvals.organizationId, organizationId), eq(approvals.status, 'PENDING'), isNull(approvals.presentedAt)))
+    .orderBy(asc(approvals.requestedAt), asc(approvals.id));
+  return {
+    today: romeDate(now),
+    dailyCap: cap,
+    capIsProposed: proposed,
+    presentedToday,
+    presentedTodayOutsideCap,
+    queued: queue.length,
+    positions: new Map(queue.map((row, index) => [row.id, index + 1])),
+  };
 }

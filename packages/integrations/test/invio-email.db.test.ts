@@ -12,7 +12,7 @@ import {
   ToolGateway,
 } from '../src/index.js';
 import { FakeGmail } from '../src/testing/index.js';
-import { type Bench, grant, ownerGrant, START, startBench, uniqueId } from './setup.js';
+import { type Bench, grant, ownerGrant, presentIfQueued, START, startBench, uniqueId } from './setup.js';
 
 // Invio di email nel Tool Gateway, su PostgreSQL reale, con il fornitore d'invio vero contro Gmail finto. Il Governor
 // non si simula. Catalogo della baseline (sezione 27): T01 (L2 senza consenso), T04 (riconsegna, un solo effetto),
@@ -98,6 +98,7 @@ const approvalRow = async (id: string) => {
 };
 
 async function approve(approvalId: string) {
+  await presentIfQueued(bench.db, bench.orgA, bench.userA, approvalId, bench.clock.now());
   const row = await approvalRow(approvalId);
   return decideApproval(
     bench.db,

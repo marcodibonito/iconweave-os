@@ -30,6 +30,7 @@ import {
   digestFromRow,
   eq,
   inArray,
+  isNotNull,
   latestModelBudget,
   loadFinanceDashboard,
   loadNotificationChannel,
@@ -283,7 +284,14 @@ export class Notifier {
     const approvals = await tx
       .select({ id: schema.approvals.id })
       .from(schema.approvals)
-      .where(and(eq(schema.approvals.organizationId, organizationId), eq(schema.approvals.status, 'PENDING')));
+      .where(
+        and(
+          eq(schema.approvals.organizationId, organizationId),
+          eq(schema.approvals.status, 'PENDING'),
+          // tetto giornaliero: si avvisa solo di una richiesta presentata, mai di una in coda
+          isNotNull(schema.approvals.presentedAt),
+        ),
+      );
     // Azioni incerte, escluse le notifiche stesse: un invio incerto non genera un avviso di «azione da chiarire».
     const uncertain = await tx
       .select({ id: ledger.id, updatedAt: ledger.updatedAt, operationType: ledger.operationType })

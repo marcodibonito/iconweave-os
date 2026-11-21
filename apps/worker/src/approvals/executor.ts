@@ -1,5 +1,12 @@
 import { and, type Database, eq, schema } from '@iconweave/database';
-import { approvedActionRequest, expireApprovals, GovernanceError, type GatewayResult, type ToolGateway } from '@iconweave/integrations';
+import {
+  approvedActionRequest,
+  expireApprovals,
+  GovernanceError,
+  type GatewayResult,
+  presentQueuedApprovals,
+  type ToolGateway,
+} from '@iconweave/integrations';
 import type { QueueLogger } from '../fic/queue.js';
 
 // Esecuzione di un'azione approvata dal proprietario. Il lavoro `{organizationId, approvalId}` arriva almeno una
@@ -60,6 +67,14 @@ export class ApprovalExecutor {
   /** Segna scaduti i consensi oltre il termine, in tutte le aziende (ripetibile). */
   expire(now: Date): Promise<string[]> {
     return expireApprovals(this.db, { now });
+  }
+
+  /**
+   * Presenta al proprietario le richieste in coda per il tetto giornaliero, in ordine di arrivo fino al tetto del giorno
+   * di Roma, in tutte le aziende (ripetibile: lock per azienda, una richiesta presentata non si tocca). Non decide mai.
+   */
+  present(now: Date): Promise<string[]> {
+    return presentQueuedApprovals(this.db, { now });
   }
 }
 

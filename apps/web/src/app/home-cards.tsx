@@ -207,7 +207,7 @@ interface WatchItem {
 export async function WatchCard({ className }: { className: string }) {
   const [approvals, latestApproval, ledger, mail, drafts, calendar, reviews, anomalies, finance, uncertainEmails, approvedEmails, notifications, models, modelConnection, modelAssignments, latestReport] = await Promise.all([
     apiGet<ApprovalSummaryResponse>('/approvals/summary'),
-    apiGet<ListResponse<ApprovalResponse>>('/approvals?status=PENDING&limit=1'),
+    apiGet<ListResponse<ApprovalResponse>>('/approvals?status=PENDING&presentationState=presented&limit=1'),
     apiGet<LedgerSummaryResponse>('/ledger/summary'),
     apiGet<ListResponse<MailCandidateResponse>>('/mail/candidates?status=pending&limit=1'),
     apiGet<ListResponse<TaxPaymentResponse>>('/tax-payments?status=draft&limit=1'),

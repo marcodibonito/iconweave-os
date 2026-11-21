@@ -992,6 +992,8 @@ async function requestConsentWithAudit(
         maxCostCents: outcome.row.maxCostCents,
         resource: outcome.row.resource,
         recipients: decision.recipients.length,
+        // tetto giornaliero: presentata subito (`cap`, `urgent`) o in coda (null)
+        presentation: outcome.row.presentation,
       }),
     );
   }

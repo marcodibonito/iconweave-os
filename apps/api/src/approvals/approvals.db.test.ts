@@ -10,7 +10,7 @@ import {
 import { eq, schema, sql } from '@iconweave/database';
 import { APPROVAL_STATUSES as GOVERNOR_APPROVAL_STATUSES, APPROVAL_TTL_MS } from '@iconweave/governor';
 import { approvedActionRequest, changePolicy, currentPolicy, setEmergencyStop, ToolGateway } from '@iconweave/integrations';
-import { FakeProvider } from '@iconweave/integrations/testing';
+import { FakeProvider, presentIfQueuedForTests } from '@iconweave/integrations/testing';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { type Api, type Harness, missingId, NOW, startHarness } from '../testing/crm-harness.js';
 
@@ -74,6 +74,8 @@ async function requested(organizationId = h.organizationA, subject = 'Offerta'):
     maxCostCents: 0,
   });
   if (result.status !== 'APPROVAL_REQUIRED') throw new Error(`atteso APPROVAL_REQUIRED, ricevuto ${result.status}`);
+  // queste prove non riguardano il tetto giornaliero: la richiesta in coda la si guarda subito
+  await presentIfQueuedForTests(h.db, result.approvalId, new Date(NOW));
   return result.approvalId;
 }
 

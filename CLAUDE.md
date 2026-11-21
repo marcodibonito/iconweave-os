@@ -143,7 +143,7 @@ senza cambiarlo; stato non ammesso ⇒ 409 `APPROVAL_NOT_REQUEUEABLE`, versione 
 c'è ancora resta negata; rilanci concorrenti ⇒ un solo effetto e un solo consumo). Ogni consenso nell'elenco e nella
 scheda porta `ledgerStatus`, `lastEvaluation` (`{outcome, ruleCode, at, providerNotRegistered}`, ultima decisione del
 Governor dopo l'ultima approvazione, dall'audit, una lettura per pagina) e `lastRequeuedAt`; `AuditEventResponse`
-espone `approvalId`. Approvare accoda e non esegue. Mancano `POST /actions` e il tetto giornaliero delle decisioni.
+espone `approvalId`. Approvare accoda e non esegue. Manca `POST /actions`; il tetto giornaliero delle decisioni è arrivato con la puntata 48.
 Interfaccia delle approvazioni: voce «Approvazioni» nel gruppo Giornata (numero delle richieste in attesa da
 `/approvals/summary`), `/approvazioni` (senza filtro: in attesa in cima, poi i consensi dati e non ancora usati, una
 lettura per stato, poi tutte le richieste a pagine dalla più recente; filtro per stato; per ognuna agente, operazione
@@ -1434,9 +1434,36 @@ da una prova), `/rapporti/costi/riferimento` (modulo per compito con conferma, s
 «Il tuo giudizio» in `/rapporti/{id}` di un rapporto completato con la storia breve, colonna e filtro `?giudizio=` in
 `/rapporti`. Etichette in `lib/agent-cost-labels.ts`, moduli in `lib/agent-cost-forms.ts`, componenti in
 `components/agent-cost.tsx` e `agent-cost-forms.tsx`; demo in `/anteprima-stile`. Nota: con `incremental: true`
-`pnpm typecheck` di `apps/web` può non vedere errori nei file non toccati; la CI parte pulita.
-Prove: 3040 senza database (core 470, governor 88, contratti 329, database 57, integrations 296, API 102, worker 124, interfaccia
-1574), 1462 su PostgreSQL reale (database 549, integrations 146, API 558, worker 209). Tutto il resto indicato qui
+`pnpm typecheck` di `apps/web` può non vedere errori nei file non toccati; la CI parte pulita (controllo completo:
+`pnpm -C apps/web exec tsc --noEmit --incremental false`).
+Tetto giornaliero delle richieste di consenso (21/11/2026, Prompt 1 della puntata 48; regola 6, baseline «Vincoli
+iniziali proposti», D11; non ancora osservato sul vero): nella policy a versioni `limits.dailyDecisionCap` (intero 1–50;
+se manca vale `PROPOSED_DAILY_DECISION_CAP` = 5, proposto e non approvato), regole pure in
+`packages/governor/src/decision-cap.ts` (presentare subito o in coda, giorno previsto, classe `ordinary|urgent`
+dell'operazione: oggi tutte ordinarie, le urgenti non contano). Cambio con `POST /policy/changes`
+(`set_daily_decision_cap`): alzarlo, o fissare un valore dove la policy non lo indicava, è un allentamento (solo il
+proprietario, con le evidenze); abbassarlo è una restrizione. La migrazione 0042 (nessuna tabella nuova: 60) aggiunge su
+`approvals` `presented_at` (null = in coda; ordine di arrivo da `requested_at`) e `presentation` (`cap|urgent|owner_early`),
+segna presentate entro il tetto le richieste esistenti, impone che si presenti una volta sola e solo da `PENDING`, senza
+cambiare la versione, che si decida solo una richiesta presentata (`approvals_decided_presented_ck` e trigger) e che il
+tetto del giorno di Roma non si superi nemmeno in corsa (`approvals_check_daily_cap`, stesso lock consultivo
+`iconweave:approval-presentation:<azienda>` del codice), più il CHECK del tetto nella policy e il tipo d'audit
+`approval_presented` (del sistema dalla coda, del proprietario per `owner_early`). Alla nascita la richiesta è
+presentata se il tetto lo permette, altrimenti in coda: resta `PENDING`, non scade, non è approvata; il giro
+`approval-expiry` del worker (ogni 10 minuti) la presenta nei giorni successivi in ordine di arrivo fino al tetto;
+l'avviso Telegram `approval_pending` parte solo alla presentazione. «Guarda adesso»: `POST /approvals/{id}/present`
+(`{expectedVersion}`, `owner_early`, fuori dal tetto e contato a parte; già presentata ⇒ 409
+`APPROVAL_ALREADY_PRESENTED`); decisione su una richiesta in coda ⇒ 409 `APPROVAL_NOT_PRESENTED`. API: `presentedAt`,
+`presentation`, `queuePosition`, `expectedPresentationDay` nelle approvazioni; `GET /approvals/summary` con
+`presentedToday`, `presentedTodayOutsideCap`, `dailyCap`, `capIsProposed`, `queued` e `pending` delle sole presentate.
+Interfaccia: in `/approvazioni` «Oggi: N di M richieste presentate (tetto proposto)» e il gruppo «In coda» con posizione
+e giorno previsto; scheda di una richiesta in coda con la spiegazione e «Guarda adesso» (conferma), senza Approva o
+Rifiuta; `?esito=gia-presentata|non-presentata`; `email-preparata` dice se è nata in coda; il numero sull'icona e in
+Home contano solo le presentate; scheda del tetto con «Proposto» e «Cambia il tetto» in `/impostazioni/policy`; demo.
+I dati del briefing e del rapporto della sera contano ancora tutte le `PENDING`, anche in coda. Gli aiuti di prova
+`presentIfQueuedForTests` (in `@iconweave/integrations/testing`) presentano in anticipo: mai in produzione.
+Prove: 3064 senza database (core 470, governor 101, contratti 329, database 57, integrations 296, API 102, worker 124,
+interfaccia 1585), 1489 su PostgreSQL reale (database 560, integrations 152, API 566, worker 211). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

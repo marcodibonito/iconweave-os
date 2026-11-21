@@ -16,7 +16,7 @@ import { MAIL_RESOURCE } from '@iconweave/contracts';
 import { DEFAULT_PAYMENT_REMINDER_TEMPLATE } from '@iconweave/core';
 import { checkOutboundEmailSend, sql } from '@iconweave/database';
 import { approvedActionRequest, changePolicy, currentPolicy, GMAIL_PROVIDER_NAME, GmailSendProvider, ToolGateway } from '@iconweave/integrations';
-import { FakeGmail } from '@iconweave/integrations/testing';
+import { FakeGmail, presentIfQueuedForTests } from '@iconweave/integrations/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { type Api, type Harness, missingId, NOW, startHarness } from '../testing/crm-harness.js';
 
@@ -105,6 +105,7 @@ const count = async (table: string, organizationId = h.organizationA) =>
   (await one<{ n: number }>(sql`select count(*)::int as n from ${sql.identifier(table)} where organization_id = ${organizationId}`)).n;
 
 async function decide(approvalId: string, decision: 'approve' | 'reject', extra: Record<string, unknown> = {}) {
+  await presentIfQueuedForTests(h.db, approvalId); // fuori dal tetto giornaliero, che qui non si prova
   const current = (await api<ApprovalDetailResponse>(`/approvals/${approvalId}`)).body;
   return api<ApprovalDetailResponse>(`/approvals/${approvalId}/decision`, {
     body: { decision, expectedPayloadHash: current.payloadHash, expectedVersion: current.version, ...extra },

@@ -12,7 +12,8 @@ import { guardedHandler } from '../safe-steps.js';
 import { type ApprovalExecutor, describeOutcome } from './executor.js';
 
 // Code del motore delle approvazioni su pg-boss: l'esecuzione dell'azione approvata (accodata dall'API nella stessa
-// transazione dell'approvazione) e la pianificazione periodica che segna scaduti i consensi oltre il termine.
+// transazione dell'approvazione) e la pianificazione periodica che segna scaduti i consensi oltre il termine e
+// presenta al proprietario le richieste in coda per il tetto giornaliero (regola 6), fino al tetto del giorno.
 
 export async function createApprovalQueues(boss: PgBoss): Promise<void> {
   for (const name of [APPROVAL_EXECUTION_QUEUE, APPROVAL_EXPIRY_QUEUE]) {
@@ -24,7 +25,10 @@ export async function startApprovalWorkers(options: {
   boss: PgBoss;
   executor: ApprovalExecutor;
   logger: QueueLogger;
-  /** Espressione cron della scadenza dei consensi; null = spenta (la sicurezza non dipende da lei: decide il Governor). */
+  /**
+   * Espressione cron della scadenza dei consensi e della presentazione dalla coda; null = spenta (la sicurezza non
+   * dipende da lei: decide il Governor; senza, le richieste in coda restano in coda finché il proprietario non le guarda).
+   */
   expirySchedule?: string | null;
   clock?: { now(): Date };
 }): Promise<void> {
@@ -51,8 +55,11 @@ export async function startApprovalWorkers(options: {
     await boss.work<unknown>(
       APPROVAL_EXPIRY_QUEUE,
       guardedHandler(logger, APPROVAL_EXPIRY_QUEUE, async () => {
-        const expired = await executor.expire(clock.now());
+        const now = clock.now();
+        const expired = await executor.expire(now);
         if (expired.length > 0) logger.log(`Consensi scaduti: ${expired.length}`);
+        const presented = await executor.present(now);
+        if (presented.length > 0) logger.log(`Richieste di consenso presentate dalla coda: ${presented.length}`);
       }),
     );
   } else {

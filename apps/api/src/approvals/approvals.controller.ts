@@ -5,6 +5,8 @@ import {
   type ApprovalDetailResponse,
   type ApprovalListQuery,
   approvalListQuerySchema,
+  type ApprovalPresentRequest,
+  approvalPresentSchema,
   type ApprovalRequeueRequest,
   approvalRequeueSchema,
   type ApprovalResponse,
@@ -64,6 +66,19 @@ export class ApprovalsController {
     @Body({ schema: approvalRevokeSchema }) body: ApprovalRevokeRequest,
   ): Promise<ApprovalDetailResponse> {
     return this.approvals.revoke(owner, id, body);
+  }
+
+  /**
+   * «Guarda adesso»: presenta subito una richiesta in coda per il tetto giornaliero, sulla versione letta. Non decide.
+   */
+  @Post(':id/present')
+  @HttpCode(200)
+  present(
+    @CurrentOwner() owner: OwnerContext,
+    @Param('id') id: string,
+    @Body({ schema: approvalPresentSchema }) body: ApprovalPresentRequest,
+  ): Promise<ApprovalDetailResponse> {
+    return this.approvals.present(owner, id, body);
   }
 
   /**

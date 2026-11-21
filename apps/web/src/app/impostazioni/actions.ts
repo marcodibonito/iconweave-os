@@ -11,6 +11,7 @@ import {
   capabilityReactivateSpec,
   capabilityRevokeSpec,
   capabilitySuspendSpec,
+  dailyDecisionCapSpec,
   emergencyStopSpec,
   GOVERNANCE_CODE_FIELDS,
   versionConflictMessage,
@@ -49,6 +50,7 @@ const SPECS = {
   suspend: capabilitySuspendSpec,
   reactivate: capabilityReactivateSpec,
   revoke: capabilityRevokeSpec,
+  dailyCap: dailyDecisionCapSpec,
 } as const satisfies Record<string, FormSpec<unknown>>;
 
 export type PolicyAction = keyof typeof SPECS;
@@ -58,6 +60,7 @@ const DONE: Record<PolicyAction, string> = {
   suspend: 'Permesso sospeso',
   reactivate: 'Permesso riattivato',
   revoke: 'Permesso revocato',
+  dailyCap: 'Tetto giornaliero delle richieste di consenso cambiato',
 };
 
 /**
@@ -81,6 +84,9 @@ export async function changePolicy(action: PolicyAction, form: FormData): Promis
     return formError(versionConflictMessage(current.kind === 'ok' ? current.data.version : null));
   }
   refreshPages();
+  if (action === 'dailyCap') {
+    return success(`${DONE[action]}: ${result.data.limits.dailyDecisionCap} al giorno. La policy è ora alla versione ${result.data.version}.`);
+  }
   const operation = operationLabel(String(form.get('operationType') ?? ''));
   return success(`${DONE[action]}: ${operation}. La policy è ora alla versione ${result.data.version}.`);
 }

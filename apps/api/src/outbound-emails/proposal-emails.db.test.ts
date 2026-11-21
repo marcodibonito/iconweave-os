@@ -15,7 +15,7 @@ import { createHash } from 'node:crypto';
 import { composeProposalEmail } from '@iconweave/core';
 import { checkOutboundEmailSend, loadOutboundSendAttachments, readProposalForEmail, sql } from '@iconweave/database';
 import { approvedActionRequest, changePolicy, currentPolicy, extractPdfText, GmailSendProvider, ToolGateway } from '@iconweave/integrations';
-import { FakeGmail } from '@iconweave/integrations/testing';
+import { FakeGmail, presentIfQueuedForTests } from '@iconweave/integrations/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { type Api, type Harness, missingId, NOW, startHarness } from '../testing/crm-harness.js';
 
@@ -91,6 +91,7 @@ const prepare = (proposalId: string, to = 'amm@rossi.example', session?: string)
   api<OutboundEmailCreateResponse & ErrorResponse>('/outbound-emails/proposal', { body: { proposalId, to }, ...(session ? { session } : {}) });
 
 async function decide(approvalId: string, decision: 'approve' | 'reject') {
+  await presentIfQueuedForTests(h.db, approvalId); // fuori dal tetto giornaliero, che qui non si prova
   const current = (await api<ApprovalDetailResponse>(`/approvals/${approvalId}`)).body;
   return api<ApprovalDetailResponse>(`/approvals/${approvalId}/decision`, {
     body: { decision, expectedPayloadHash: current.payloadHash, expectedVersion: current.version, ...(decision === 'reject' ? { reason: 'Non ora' } : {}) },

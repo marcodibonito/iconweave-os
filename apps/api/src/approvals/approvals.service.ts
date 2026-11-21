@@ -4,6 +4,8 @@ import {
   type ApprovalDecisionRequest,
   type ApprovalDetailResponse,
   type ApprovalListQuery,
+  type ApprovalPresentationValue,
+  type ApprovalPresentRequest,
   type ApprovalRequeueRequest,
   type ApprovalResponse,
   type ApprovalRevokeRequest,
@@ -13,9 +15,18 @@ import {
   type ListResponse,
   readOutboundMailAttachments,
 } from '@iconweave/contracts';
-import { and, asc, count, desc, eq, gt, schema, sql } from '@iconweave/database';
-import { approvalTimeExpired } from '@iconweave/governor';
-import { type ApprovalRow, decideApproval, GovernanceError, requeueApproval, revokeApproval } from '@iconweave/integrations';
+import { and, asc, count, desc, eq, gt, isNotNull, isNull, schema } from '@iconweave/database';
+import { approvalTimeExpired, expectedPresentationDay } from '@iconweave/governor';
+import {
+  type ApprovalQueueState,
+  approvalQueueState,
+  type ApprovalRow,
+  decideApproval,
+  GovernanceError,
+  presentApprovalEarly,
+  requeueApproval,
+  revokeApproval,
+} from '@iconweave/integrations';
 import type { OwnerContext } from '../auth/auth.service.js';
 import { CLOCK, type Clock } from '../auth/clock.js';
 import { isoOrNull, isUuid } from '../common/persistence.js';
@@ -54,9 +65,11 @@ export class ApprovalsService {
     return this.database.db;
   }
 
-  private toResponse(linked: LinkedRow, after: AfterApproval): ApprovalResponse {
+  private toResponse(linked: LinkedRow, after: AfterApproval, queue: ApprovalQueueState): ApprovalResponse {
     const { approval: row, agentKey, ledgerId } = linked;
     const expiresAt = isoOrNull(row.expiresAt);
+    // In coda: posizione e giorno previsto, calcolati alla lettura (mai salvati) dal tetto in uso.
+    const position = row.status === 'PENDING' && row.presentedAt === null ? (queue.positions.get(row.id) ?? null) : null;
     return {
       id: row.id,
       status: row.status as ApprovalStatusValue,
@@ -88,6 +101,13 @@ export class ApprovalsService {
       ledgerStatus: linked.ledgerStatus as LedgerStatus | null,
       lastEvaluation: after.lastEvaluation,
       lastRequeuedAt: after.lastRequeuedAt,
+      presentedAt: isoOrNull(row.presentedAt),
+      presentation: row.presentation as ApprovalPresentationValue | null,
+      queuePosition: position,
+      expectedPresentationDay:
+        position === null
+          ? null
+          : expectedPresentationDay({ today: queue.today, cap: queue.dailyCap, presentedToday: queue.presentedToday, position }),
     };
   }
 
@@ -97,7 +117,8 @@ export class ApprovalsService {
 
   private async responses(organizationId: string, rows: readonly LinkedRow[]): Promise<ApprovalResponse[]> {
     const after = await this.afterApproval(organizationId, rows.map((row) => row.approval.id));
-    return rows.map((row) => this.toResponse(row, after.get(row.approval.id) ?? NOTHING_AFTER));
+    const queue = await approvalQueueState(this.db, organizationId, this.clock.now());
+    return rows.map((row) => this.toResponse(row, after.get(row.approval.id) ?? NOTHING_AFTER, queue));
   }
 
   private listQuery() {
@@ -109,12 +130,19 @@ export class ApprovalsService {
   }
 
   async list(owner: OwnerContext, query: ApprovalListQuery): Promise<ListResponse<ApprovalResponse>> {
-    const where = and(eq(approvals.organizationId, owner.organizationId), query.status ? eq(approvals.status, query.status) : undefined);
+    const queuedOnly = query.presentationState === 'queued';
+    const where = and(
+      eq(approvals.organizationId, owner.organizationId),
+      query.status ? eq(approvals.status, query.status) : undefined,
+      queuedOnly ? and(eq(approvals.status, 'PENDING'), isNull(approvals.presentedAt)) : undefined,
+      query.presentationState === 'presented' ? isNotNull(approvals.presentedAt) : undefined,
+    );
     const [total] = await this.db.select({ n: count() }).from(approvals).where(where);
-    // Ordine totale e stabile: le richieste più recenti prima, a parità di istante per identificativo.
+    // Ordine totale e stabile: le richieste più recenti prima, a parità di istante per identificativo; quelle in coda
+    // in ordine di arrivo, cioè nell'ordine in cui saranno presentate.
     const rows = await this.listQuery()
       .where(where)
-      .orderBy(desc(approvals.requestedAt), asc(approvals.id))
+      .orderBy(...(queuedOnly ? [asc(approvals.requestedAt), asc(approvals.id)] : [desc(approvals.requestedAt), asc(approvals.id)]))
       .limit(query.limit)
       .offset(query.offset);
     return {
@@ -143,7 +171,18 @@ export class ApprovalsService {
           gt(approvals.expiresAt, this.clock.now().toISOString()),
         ),
       );
-    return { pending: byStatus.PENDING, approvedUsable: usable?.n ?? 0, byStatus };
+    const queue = await approvalQueueState(this.db, owner.organizationId, this.clock.now());
+    return {
+      pending: byStatus.PENDING - queue.queued,
+      queued: queue.queued,
+      today: queue.today,
+      presentedToday: queue.presentedToday,
+      presentedTodayOutsideCap: queue.presentedTodayOutsideCap,
+      dailyCap: queue.dailyCap,
+      capIsProposed: queue.capIsProposed,
+      approvedUsable: usable?.n ?? 0,
+      byStatus,
+    };
   }
 
   async detail(owner: OwnerContext, id: string): Promise<ApprovalDetailResponse> {
@@ -211,6 +250,22 @@ export class ApprovalsService {
       approvalId: id,
       expectedVersion: body.expectedVersion,
       reason: body.reason,
+      now: this.clock.now(),
+    });
+    return this.detail(owner, id);
+  }
+
+  /**
+   * «Guarda adesso»: presenta subito una richiesta in coda, oltre il tetto del giorno e senza consumarlo, sulla versione
+   * letta. Non decide nulla; già presentata ⇒ 409 `APPROVAL_ALREADY_PRESENTED`.
+   */
+  async present(owner: OwnerContext, id: string, body: ApprovalPresentRequest): Promise<ApprovalDetailResponse> {
+    if (!isUuid(id)) throw new GovernanceError('APPROVAL_NOT_FOUND', NOT_FOUND);
+    await presentApprovalEarly(this.db, {
+      organizationId: owner.organizationId,
+      userId: owner.userId,
+      approvalId: id,
+      expectedVersion: body.expectedVersion,
       now: this.clock.now(),
     });
     return this.detail(owner, id);

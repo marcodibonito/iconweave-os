@@ -4,6 +4,7 @@
 // isolato. PDF dell'offerta generato dal codice (`renderProposalPdf`, pdf-lib). Modelli: porta d'ingresso `ModelGateway` e adattatore Anthropic (nessun agente li usa ancora).
 // Per le prove: `FakeProvider`, `FakeFattureInCloud`, `FakeGmail`, `FakeGoogleCalendar`, `FakeTelegram` e
 // `FakeLLMProvider` in `@iconweave/integrations/testing`.
+export * from './approval-presentation.js';
 export * from './approvals.js';
 export * from './documents/proposal-pdf.js';
 export * from './emergency-stop.js';

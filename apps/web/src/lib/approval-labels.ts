@@ -7,12 +7,13 @@ import {
   APPROVAL_STATUSES,
   type ApprovalResponse,
   type ApprovalStatusValue,
+  type ApprovalSummaryResponse,
   type AuditEventResponse,
   type LedgerEntryResponse,
   type LedgerStatus,
 } from '@iconweave/contracts';
 import type { Label } from './crm-labels';
-import { formatDateTime } from './format';
+import { formatDate, formatDateTime } from './format';
 import { LEDGER_STATUS, preconditionText, ruleText } from './governance-labels';
 import { type FilterSpec, type ListParams, readListParams, type SearchParams } from './list-params';
 
@@ -49,6 +50,7 @@ export const APPROVAL_STATUS_OPTIONS = APPROVAL_STATUSES.map((status) => ({ valu
 // ——— Situazione di una richiesta ———
 
 export type ApprovalSituationKey =
+  | 'queued'
   | 'pending'
   | 'approved-waiting'
   | 'approved-requeued'
@@ -84,6 +86,43 @@ export interface ApprovalSituation extends Label {
   seeLedger?: boolean;
 }
 
+/**
+ * In coda per il tetto giornaliero: in attesa e non ancora presentata (lo dice l'API con `presentedAt` null). Una
+ * risposta senza il campo conta come presentata.
+ */
+export const isQueued = (approval: Pick<ApprovalResponse, 'status'> & Partial<Pick<ApprovalResponse, 'presentedAt'>>): boolean =>
+  approval.status === 'PENDING' && approval.presentedAt === null;
+
+/** Giorno previsto per la presentazione, in parole: «oggi», «domani» o la data. */
+export function expectedDayText(day: string | null | undefined, today: string | null | undefined): string | null {
+  if (!day) return null;
+  if (today && day === today) return 'oggi';
+  if (today) {
+    const next = new Date(`${today}T00:00:00Z`);
+    next.setUTCDate(next.getUTCDate() + 1);
+    if (next.toISOString().slice(0, 10) === day) return 'domani';
+  }
+  return `il ${formatDate(day, 'long')}`;
+}
+
+/** Posizione nella coda e giorno previsto, dai dati dell'API. */
+export function queueText(approval: Partial<Pick<ApprovalResponse, 'queuePosition' | 'expectedPresentationDay'>>, today?: string): string {
+  const position = approval.queuePosition ? `È ${approval.queuePosition}ª in coda.` : 'È in coda.';
+  const day = expectedDayText(approval.expectedPresentationDay, today);
+  return day ? `${position} Sarà presentata ${day}, se il tetto resta questo.` : position;
+}
+
+/**
+ * Riga del tetto giornaliero in cima alla pagina: «Oggi: N di M richieste presentate (tetto proposto)». Le richieste
+ * guardate prima dal proprietario non consumano il tetto e si dicono a parte.
+ */
+export function dailyCapLine(summary: Pick<ApprovalSummaryResponse, 'presentedToday' | 'dailyCap' | 'capIsProposed' | 'presentedTodayOutsideCap'>): string {
+  const cap = summary.capIsProposed ? 'tetto proposto' : 'tetto della policy';
+  const base = `Oggi: ${summary.presentedToday} di ${summary.dailyCap} ${summary.dailyCap === 1 ? 'richiesta presentata' : 'richieste presentate'} (${cap})`;
+  const outside = summary.presentedTodayOutsideCap;
+  return outside > 0 ? `${base}, più ${outside} ${outside === 1 ? 'guardata' : 'guardate'} da te fuori dal tetto` : base;
+}
+
 const until = (expiresAt: string | null): string => (expiresAt === null ? '' : ` fino al ${formatDateTime(expiresAt)}`);
 
 /**
@@ -93,7 +132,9 @@ const until = (expiresAt: string | null): string => (expiresAt === null ? '' : `
 export type SituationInput = Pick<
   ApprovalResponse,
   'status' | 'expiredByTime' | 'expiresAt' | 'ledgerStatus' | 'lastEvaluation' | 'lastRequeuedAt'
-> & { ledger?: (Pick<LedgerEntryResponse, 'lastError'> & { reconciliation?: Pick<LedgerEntryResponse['reconciliation'], 'manual'> }) | null };
+> &
+  // presentazione al proprietario (tetto giornaliero): `presentedAt` null = in coda; assente = non nota, presentata
+  Partial<Pick<ApprovalResponse, 'presentedAt' | 'queuePosition' | 'expectedPresentationDay'>> & { ledger?: (Pick<LedgerEntryResponse, 'lastError'> & { reconciliation?: Pick<LedgerEntryResponse['reconciliation'], 'manual'> }) | null };
 
 type Evaluation = NonNullable<ApprovalResponse['lastEvaluation']>;
 
@@ -141,6 +182,15 @@ const requeuedSinceEvaluation = (approval: SituationInput): boolean =>
 export function approvalSituation(approval: SituationInput): ApprovalSituation {
   switch (approval.status) {
     case 'PENDING':
+      if (isQueued(approval)) {
+        return {
+          key: 'queued',
+          label: 'In coda',
+          tone: 'neutral',
+          notice: 'info',
+          text: `${queueText(approval)} Non è approvata e non è ancora davanti a te: la presenterà il sistema nei prossimi giorni, in ordine di arrivo, entro il tetto delle richieste al giorno. Non scade e non parte nulla finché non la presenti e non decidi. Se vuoi guardarla subito, «Guarda adesso» la presenta fuori dal tetto.`,
+        };
+      }
       return {
         key: 'pending',
         label: 'In attesa della tua decisione',
@@ -338,7 +388,23 @@ export const APPROVAL_OUTCOMES = {
   },
   'email-preparata': {
     tone: 'success',
-    text: 'Email preparata: è diventata questa richiesta di consenso, con il testo esatto qui sotto. Non è partita: parte solo dopo che l’hai approvata, una volta sola, dalla tua casella.',
+    text: 'Email preparata: è diventata questa richiesta di consenso, con il testo esatto qui sotto, ed è già davanti a te. Non è partita: parte solo dopo che l’hai approvata, una volta sola, dalla tua casella.',
+  },
+  'email-preparata-in-coda': {
+    tone: 'success',
+    text: 'Email preparata: è diventata questa richiesta di consenso, con il testo esatto qui sotto, ma oggi il tetto delle richieste presentate è raggiunto e la richiesta è in coda. Non è partita e non si può ancora approvare: la presenterà il sistema nei prossimi giorni, oppure «Guarda adesso» la presenta subito.',
+  },
+  presentata: {
+    tone: 'success',
+    text: 'Richiesta presentata adesso, fuori dal tetto del giorno: ora puoi decidere. Non è approvata e non è partita nulla.',
+  },
+  'gia-presentata': {
+    tone: 'error',
+    text: 'La richiesta era già stata presentata (dal sistema o da un’altra scheda) oppure non è più in attesa: non è cambiato nulla. La scheda mostra ora lo stato aggiornato.',
+  },
+  'non-presentata': {
+    tone: 'error',
+    text: 'La richiesta è ancora in coda per il tetto giornaliero: la decisione non è stata registrata. Prima «Guarda adesso», poi decidi.',
   },
   'non-rilanciabile': {
     tone: 'error',
@@ -353,6 +419,17 @@ export function readApprovalOutcome(value: string | string[] | undefined): Appro
   return text !== undefined && Object.hasOwn(APPROVAL_OUTCOMES, text) ? (text as ApprovalOutcome) : null;
 }
 
+/**
+ * Esito da mostrare sulla scheda, con i dati di adesso: dopo «email preparata» dice se la richiesta è nata in coda.
+ */
+export function resolveApprovalOutcome(
+  outcome: ApprovalOutcome | null,
+  approval: Pick<ApprovalResponse, 'status'> & Partial<Pick<ApprovalResponse, 'presentedAt'>>,
+): ApprovalOutcome | null {
+  if (outcome === 'email-preparata' && isQueued(approval)) return 'email-preparata-in-coda';
+  return outcome;
+}
+
 /** Codice di un 409 dell'API ⇒ esito da mostrare dopo il ricaricamento; altri codici ⇒ null (errore nel modulo). */
 export function conflictOutcome(code: string | undefined): ApprovalOutcome | null {
   switch (code) {
@@ -364,6 +441,10 @@ export function conflictOutcome(code: string | undefined): ApprovalOutcome | nul
       return 'non-decidibile';
     case 'APPROVAL_NOT_REQUEUEABLE':
       return 'non-rilanciabile';
+    case 'APPROVAL_ALREADY_PRESENTED':
+      return 'gia-presentata';
+    case 'APPROVAL_NOT_PRESENTED':
+      return 'non-presentata';
     default:
       return null;
   }

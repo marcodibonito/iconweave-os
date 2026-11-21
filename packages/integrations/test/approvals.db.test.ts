@@ -15,7 +15,19 @@ import {
   ToolGateway,
   type ToolGatewayOptions,
 } from '../src/index.js';
-import { type Bench, calendarEvent, emailAction, fakeProviders, grant, ownerGrant, START, startBench, uniqueId, waitFor } from './setup.js';
+import {
+  type Bench,
+  calendarEvent,
+  emailAction,
+  fakeProviders,
+  grant,
+  ownerGrant,
+  presentIfQueued,
+  START,
+  startBench,
+  uniqueId,
+  waitFor,
+} from './setup.js';
 
 // Motore delle approvazioni nel Tool Gateway, su PostgreSQL reale con fornitori simulati. Il Governor non si simula.
 // ID dei test dal catalogo della baseline (sezione 27): T01, T02, T04, T05, T07.
@@ -77,6 +89,7 @@ function expectStatus<S extends GatewayResult['status']>(result: GatewayResult, 
 /** L'agente chiede l'azione L2: nasce (o si ritrova) la richiesta di consenso. */
 async function request(gw: ToolGateway, action = emailAction(bench.orgA)) {
   const result = expectStatus(await gw.execute(bench.orgA, action), 'APPROVAL_REQUIRED');
+  await presentIfQueued(bench.db, bench.orgA, bench.userA, result.approvalId, bench.clock.now());
   return { action, approvalId: result.approvalId, result };
 }
 

@@ -219,6 +219,8 @@ async function prepareEmail(t: Org, proposalId: string): Promise<string> {
       policy_version: 1,
       max_cost_cents: 0,
       requested_at: new Date(Date.now() - 50 * HOUR),
+      presented_at: new Date(Date.now() - 50 * HOUR),
+      presentation: 'urgent', // presentata: fuori dal tetto, non è il caso provato qui
     })} returning id`;
     const approvalId = a?.id as string;
     await tx`update proposals set status = 'pending_approval', approval_request_id = ${approvalId}, payload_hash = ${hash} where id = ${proposalId}`;

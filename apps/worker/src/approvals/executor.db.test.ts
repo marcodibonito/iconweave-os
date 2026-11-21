@@ -12,7 +12,7 @@ import {
   setEmergencyStop,
   ToolGateway,
 } from '@iconweave/integrations';
-import { FakeProvider } from '@iconweave/integrations/testing';
+import { FakeProvider, presentIfQueuedForTests } from '@iconweave/integrations/testing';
 import { fromDrizzle, PgBoss } from 'pg-boss';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { WorkerModule } from '../worker.module.js';
@@ -93,6 +93,7 @@ async function requested(gateway: ToolGateway): Promise<string> {
 }
 
 async function approve(approvalId: string, enqueue: EnqueueApproved = async () => undefined) {
+  await presentIfQueuedForTests(db, approvalId, clock.now());
   const [row] = await db.select().from(schema.approvals).where(eq(schema.approvals.id, approvalId));
   if (!row) throw new Error('consenso non trovato');
   return decideApproval(
@@ -416,5 +417,55 @@ describe('coda pg-boss', () => {
       await sender.stop({ graceful: true });
       await app.close();
     }
+  });
+});
+
+describe('tetto giornaliero: presentazione dalla coda nel controllo periodico', () => {
+  it('il giorno dopo presenta in ordine di arrivo fino al tetto; ripetibile; mai una decisione', async () => {
+    now = new Date('2026-11-13T08:00:00.000Z');
+    const seeded = await seedOwner(db, { organizationName: 'Tetto', email: 'tetto@example.test', fullName: 'T' });
+    const target = seeded.organizationId;
+    const policyChange = async (command: Parameters<typeof changePolicy>[1]['command']) => {
+      const { version } = await currentPolicy(db, target);
+      await changePolicy(db, {
+        organizationId: target,
+        actor: { kind: 'owner', userId: seeded.userId },
+        expectedVersion: version,
+        command,
+        reason: 'Prova',
+        evidence: 'Banco di prova',
+        now: clock.now(),
+      });
+    };
+    await policyChange({
+      kind: 'grant',
+      capability: { agentKey: 'cmo', operationType: 'mail.message.send', maxLevel: 'L2', allowedResources: null, allowedRecipients: null, maxCostCentsPerAction: 0, expiresAt: null },
+    });
+    await policyChange({ kind: 'set_daily_decision_cap', cap: 1 });
+    const { gateway, executor } = setup();
+    const ids: string[] = [];
+    for (let i = 0; i < 3; i++) {
+      // un minuto fra una richiesta e l'altra: l'ordine di arrivo è quello di creazione (a parità di istante decide l'id)
+      now = new Date(Date.parse('2026-11-13T08:00:00.000Z') + (i + 1) * 60_000);
+      const result = await gateway.execute(target, { ...emailAction(), organizationId: target });
+      if (result.status !== 'APPROVAL_REQUIRED') throw new Error(result.status);
+      ids.push(result.approvalId);
+    }
+    const presentation = async (id: string) =>
+      (await db.select({ p: schema.approvals.presentation, s: schema.approvals.status }).from(schema.approvals).where(eq(schema.approvals.id, id)))[0];
+    expect(await presentation(ids[0] as string)).toEqual({ p: 'cap', s: 'PENDING' });
+    expect(await presentation(ids[1] as string)).toEqual({ p: null, s: 'PENDING' });
+    // stesso giorno: niente; il giorno dopo a Roma (dalle 23:00 UTC): la seconda, una volta sola
+    expect((await executor.present(clock.now())).filter((id) => ids.includes(id))).toEqual([]);
+    const nextDay = new Date('2026-11-13T23:10:00.000Z');
+    expect((await executor.present(nextDay)).filter((id) => ids.includes(id))).toEqual([ids[1]]);
+    expect((await executor.present(nextDay)).filter((id) => ids.includes(id))).toEqual([]);
+    expect(await presentation(ids[1] as string)).toEqual({ p: 'cap', s: 'PENDING' });
+    expect(await presentation(ids[2] as string)).toEqual({ p: null, s: 'PENDING' });
+    const [event] = await db
+      .select()
+      .from(schema.auditEvents)
+      .where(and(eq(schema.auditEvents.approvalId, ids[1] as string), eq(schema.auditEvents.kind, 'approval_presented')));
+    expect(event).toMatchObject({ actorKind: 'system', details: { presentation: 'cap' } });
   });
 });

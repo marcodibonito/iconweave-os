@@ -13,6 +13,21 @@ import type { OutboundMailAttachmentRef } from './outbound-emails.js';
 export const APPROVAL_STATUSES = ['PENDING', 'APPROVED', 'REJECTED', 'EXPIRED', 'REVOKED', 'CONSUMED'] as const;
 export type ApprovalStatusValue = (typeof APPROVAL_STATUSES)[number];
 
+/**
+ * Come una richiesta è arrivata davanti al proprietario (tetto giornaliero, regola 6): entro il tetto del giorno,
+ * urgente (fuori dal tetto), guardata prima del suo turno dal proprietario. Copia di `APPROVAL_PRESENTATIONS` di
+ * `@iconweave/governor`, controllata da una prova.
+ */
+export const APPROVAL_PRESENTATIONS = ['cap', 'urgent', 'owner_early'] as const;
+export type ApprovalPresentationValue = (typeof APPROVAL_PRESENTATIONS)[number];
+
+/** Filtro dell'elenco: richieste in coda (in attesa, non ancora presentate) o presentate. */
+export const APPROVAL_PRESENTATION_STATES = ['queued', 'presented'] as const;
+export type ApprovalPresentationState = (typeof APPROVAL_PRESENTATION_STATES)[number];
+
+/** Tetto proposto (copia di `PROPOSED_DAILY_DECISION_CAP` del Governor, controllata da una prova). */
+export const PROPOSED_DAILY_DECISION_CAP = 5;
+
 const payloadHashSchema = z.string().trim().toLowerCase().regex(/^[0-9a-f]{64}$/, 'Impronta del payload non valida');
 const versionSchema = z.number().int('Versione non valida').min(1, 'Versione non valida');
 
@@ -20,6 +35,11 @@ export const approvalListQuerySchema = z.strictObject({
   limit: listQueryShape.limit,
   offset: listQueryShape.offset,
   status: z.enum(APPROVAL_STATUSES, 'Stato non valido').optional(),
+  /**
+   * In coda o presentate. Le richieste in coda si elencano in ordine di arrivo (quello in cui saranno presentate),
+   * tutte le altre dalla più recente.
+   */
+  presentationState: z.enum(APPROVAL_PRESENTATION_STATES, 'Stato di presentazione non valido: queued o presented').optional(),
 });
 export type ApprovalListQuery = z.output<typeof approvalListQuerySchema>;
 
@@ -60,6 +80,14 @@ export type ApprovalRevokeInput = z.input<typeof approvalRevokeSchema>;
 export const approvalRequeueSchema = z.strictObject({ expectedVersion: versionSchema });
 export type ApprovalRequeueRequest = z.output<typeof approvalRequeueSchema>;
 export type ApprovalRequeueInput = z.input<typeof approvalRequeueSchema>;
+
+/**
+ * «Guarda adesso»: il proprietario presenta subito una richiesta in coda, oltre il tetto del giorno e senza consumarlo,
+ * sulla versione letta. Non decide nulla: dopo, approvare o rifiutare resta una scelta a parte.
+ */
+export const approvalPresentSchema = z.strictObject({ expectedVersion: versionSchema });
+export type ApprovalPresentRequest = z.output<typeof approvalPresentSchema>;
+export type ApprovalPresentInput = z.input<typeof approvalPresentSchema>;
 
 // ---------------------------------------------------------------------------------------------------------------
 // Risposte
@@ -106,6 +134,16 @@ export interface ApprovalResponse {
   lastEvaluation: ApprovalEvaluation | null;
   /** Ultimo rilancio dell'esecuzione chiesto dal proprietario (null se mai chiesto). */
   lastRequeuedAt: string | null;
+  /** Quando è arrivata davanti al proprietario; null = in coda per il tetto giornaliero (si decide solo dopo). */
+  presentedAt: string | null;
+  presentation: ApprovalPresentationValue | null;
+  /** Solo in coda: posizione da 1 in ordine di arrivo. Calcolata alla lettura, mai salvata. */
+  queuePosition: number | null;
+  /**
+   * Solo in coda: giorno previsto di presentazione (`AAAA-MM-GG`, fuso Europe/Rome) dal tetto in uso e dalla
+   * posizione. Una stima, calcolata alla lettura: cambia se cambia il tetto.
+   */
+  expectedPresentationDay: string | null;
 }
 
 export interface ApprovalEvaluation {
@@ -136,8 +174,20 @@ export interface ApprovalDetailResponse extends ApprovalResponse {
 }
 
 export interface ApprovalSummaryResponse {
-  /** Richieste in attesa della decisione del proprietario. */
+  /** Richieste presentate e in attesa della decisione del proprietario (quelle in coda sono in `queued`). */
   pending: number;
+  /** Richieste in attesa ma ancora in coda per il tetto giornaliero: non si decidono finché non sono presentate. */
+  queued: number;
+  /** Oggi nel fuso Europe/Rome (`AAAA-MM-GG`). */
+  today: string;
+  /** Richieste presentate oggi entro il tetto. */
+  presentedToday: number;
+  /** Richieste presentate oggi fuori dal tetto: urgenti o guardate prima dal proprietario. */
+  presentedTodayOutsideCap: number;
+  /** Tetto giornaliero in uso. */
+  dailyCap: number;
+  /** Vero se la policy non indica il tetto: vale il valore proposto, non approvato. */
+  capIsProposed: boolean;
   /** Consensi dati, non ancora usati e non oltre la scadenza. */
   approvedUsable: number;
   /** Conteggi per stato registrato. */

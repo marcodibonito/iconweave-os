@@ -231,6 +231,8 @@ async function seedA(): Promise<void> {
       policy_version: 1,
       max_cost_cents: 0,
       requested_at: requestedAt,
+      presented_at: requestedAt,
+      presentation: 'urgent', // presentata: fuori dal tetto, non è il caso provato qui
     })} returning id, version`;
     return row as { id: string; version: number };
   };

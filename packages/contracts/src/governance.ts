@@ -1,6 +1,10 @@
 import { z } from 'zod';
 import { dateTimeSchema, idSchema, listQueryShape, optionalField, requiredText } from './common.js';
 
+/** Tetto giornaliero ammesso nella policy (copie di `DAILY_DECISION_CAP_MIN/MAX` del Governor, controllate da una prova). */
+export const DAILY_DECISION_CAP_MIN = 1;
+export const DAILY_DECISION_CAP_MAX = 50;
+
 // ---------------------------------------------------------------------------------------------------------------
 // Governo delle azioni: arresto di emergenza, policy a versioni con capability, agenti, audit e ledger.
 // L'azienda e l'autore vengono sempre dalla sessione del proprietario, mai dal corpo della richiesta.
@@ -35,6 +39,8 @@ export const AUDIT_KINDS = [
   'approval_consumed',
   'approval_expired',
   'approval_requeued',
+  // tetto giornaliero (migrazione 0042): presentazione dalla coda (sistema) o «guarda adesso» (proprietario)
+  'approval_presented',
   'reconciliation_requested',
   'reconciliation_manual',
   // modelli per agente (migrazione 0020): atti del proprietario, gli stessi di `MODEL_AUDIT_KINDS` in models.ts
@@ -89,8 +95,17 @@ export const policyCommandSchema = z.discriminatedUnion(
     z.strictObject({ kind: z.literal('suspend'), ...capabilityRef, reason: requiredText(1000) }),
     z.strictObject({ kind: z.literal('reactivate'), ...capabilityRef }),
     z.strictObject({ kind: z.literal('revoke'), ...capabilityRef }),
+    // tetto giornaliero delle richieste di consenso: alzarlo è un allentamento (con le evidenze), abbassarlo una restrizione
+    z.strictObject({
+      kind: z.literal('set_daily_decision_cap'),
+      cap: z
+        .number()
+        .int('Il tetto è un numero intero')
+        .min(DAILY_DECISION_CAP_MIN, `Il tetto è almeno ${DAILY_DECISION_CAP_MIN}`)
+        .max(DAILY_DECISION_CAP_MAX, `Il tetto è al massimo ${DAILY_DECISION_CAP_MAX}`),
+    }),
   ],
-  { error: 'Comando non valido: grant, suspend, reactivate o revoke' },
+  { error: 'Comando non valido: grant, suspend, reactivate, revoke o set_daily_decision_cap' },
 );
 
 /**
@@ -207,15 +222,25 @@ export interface CapabilityResponse {
   suspension: { reason: string; at: string } | null;
 }
 
+/** Limiti della policy come valgono: il tetto indicato o, se manca, quello proposto. */
+export interface PolicyLimitsResponse {
+  /** Richieste di consenso ordinarie presentate al giorno (fuso Europe/Rome). */
+  dailyDecisionCap: number;
+  /** Vero se la policy non lo indica: vale il valore proposto, non approvato. */
+  dailyDecisionCapIsProposed: boolean;
+}
+
 /** Policy vigente; versione 0 = nessuna versione salvata, nessuna capability. */
 export interface PolicyResponse {
   version: number;
   capabilities: CapabilityResponse[];
+  limits: PolicyLimitsResponse;
 }
 
 export interface PolicyVersionResponse {
   version: number;
   capabilities: CapabilityResponse[];
+  limits: PolicyLimitsResponse;
   changeKind: 'loosening' | 'restriction';
   actorKind: 'owner' | 'agent';
   actorUserId: string | null;
