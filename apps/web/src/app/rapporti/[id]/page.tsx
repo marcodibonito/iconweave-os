@@ -12,6 +12,7 @@ import { LEAD_TASK, leadHref } from '../../../lib/lead-qualification-labels';
 import { candidateHref, MAIL_TASK } from '../../../lib/mail-triage-labels';
 import { OFFER_TASK, opportunityHref } from '../../../lib/offer-draft-labels';
 import { ESTIMATE_TASK } from '../../../lib/offer-estimate-labels';
+import { ASSESSMENT_TASK } from '../../../lib/offer-assessment-labels';
 import { REVIEW_TASK } from '../../../lib/offer-review-labels';
 import { requireOwner } from '../../../lib/session';
 import { segment } from '../../../lib/submit';
@@ -34,7 +35,9 @@ const outputTitle = (taskKey: string): string =>
             ? 'Stima del lavoro'
             : taskKey === REVIEW_TASK
               ? 'Parere del CFO'
-              : 'Rapporto';
+              : taskKey === ASSESSMENT_TASK
+                ? 'Valutazione del CEO'
+                : 'Rapporto';
 
 export default async function ReportPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;

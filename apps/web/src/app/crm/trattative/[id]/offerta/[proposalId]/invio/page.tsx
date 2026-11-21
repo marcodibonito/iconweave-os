@@ -24,6 +24,7 @@ import { PROPOSAL_STATUS } from '../../../../../../../lib/crm-labels';
 import { formatAmount, formatDate } from '../../../../../../../lib/format';
 import { sendMarginWarning } from '../../../../../../../lib/margin-labels';
 import { reportHref } from '../../../../../../../lib/agent-report-labels';
+import { readAssessmentNote } from '../../../../../../../lib/offer-assessment-note';
 import { opportunityHref } from '../../../../../../../lib/offer-draft-labels';
 import { REVIEW_TASK, reviewSendNote } from '../../../../../../../lib/offer-review-labels';
 import { addAddressHref, COUNTERPARTY_KIND, isUuid, proposalPdfPreviewHref, proposalSendHref } from '../../../../../../../lib/outbound-email-labels';
@@ -51,7 +52,7 @@ export default async function ProposalSendPage({ params }: { params: Promise<{ i
   // La versione deve essere di questa trattativa: altrimenti la pagina non esiste.
   const proposal = opportunity.proposals.find((item) => item.id === proposalId);
   if (!proposal) notFound();
-  const [preview, recipients, connection, marginRead, reviewList] = await Promise.all([
+  const [preview, recipients, connection, marginRead, reviewList, assessmentNote] = await Promise.all([
     apiSend<ProposalEmailPreviewResponse>('/outbound-emails/proposal-preview', 'POST', { proposalId }, { fields: [] }),
     apiGet<OutboundRecipientsResponse>(`/outbound-emails/recipients?opportunityId=${encodeURIComponent(id)}`),
     apiGet<MailSendConnectionResponse>('/mail/send-connection'),
@@ -59,6 +60,8 @@ export default async function ProposalSendPage({ params }: { params: Promise<{ i
     apiGet<OpportunityMarginResponse>(`/opportunities/${encodeURIComponent(id)}/margin`),
     // Ultimo parere del CFO completato sulla trattativa: solo una nota, mai un blocco dell'invio.
     apiGet<ListResponse<AgentReportListItem>>(`/agent-reports?taskKey=${REVIEW_TASK}&opportunityId=${encodeURIComponent(id)}&status=completed&limit=1`),
+    // Ultima valutazione del CEO completata sulla trattativa: solo una nota, mai un blocco dell'invio.
+    readAssessmentNote(id, proposal.version),
   ]);
   const reviewItem = reviewList.kind === 'ok' ? (reviewList.data.items[0] ?? null) : null;
   const reviewRead = reviewItem ? await apiGet<AgentReportResponse>(`/agent-reports/${encodeURIComponent(reviewItem.id)}`) : null;
@@ -112,6 +115,16 @@ export default async function ProposalSendPage({ params }: { params: Promise<{ i
         <Notice tone={reviewNote.tone}>
           {reviewNote.text}{' '}
           {reviewNote.reportId ? <Link href={reportHref(reviewNote.reportId)}>Apri il parere</Link> : <Link href={`${back}#parere-cfo`}>Parere del CFO</Link>}
+        </Notice>
+      )}
+      {assessmentNote && (
+        <Notice tone={assessmentNote.tone}>
+          {assessmentNote.text}{' '}
+          {assessmentNote.reportId ? (
+            <Link href={reportHref(assessmentNote.reportId)}>Apri la valutazione</Link>
+          ) : (
+            <Link href={`${back}#valutazione-ceo`}>Valutazione del CEO</Link>
+          )}
         </Notice>
       )}
       <div className="grid">

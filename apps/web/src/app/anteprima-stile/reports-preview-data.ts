@@ -8,7 +8,10 @@ import {
   checkLeadQualification,
   checkOfferDraft,
   checkOfferEstimate,
+  checkOfferAssessment,
   checkOfferReview,
+  type OfferAssessmentFacts,
+  type OfferAssessmentReportOutput,
   type OfferReviewFacts,
   type OfferReviewReportOutput,
   type OfferEstimateFacts,
@@ -1508,4 +1511,151 @@ export const DEMO_MARGIN_SUPERSEDED: OpportunityMarginResponse = {
     { ...(DEMO_MARGIN_BELOW.versions[0] as OpportunityMarginResponse['versions'][number]), proposalId: '00000000-0000-4000-8000-00000000e043', version: 2 },
     ...DEMO_MARGIN_BELOW.versions,
   ],
+};
+
+// ——— Valutazione del CEO sull'offerta (20/11/2026) ———
+
+export const DEMO_ASSESSMENT_READY_ID = '00000000-0000-4000-8000-00000000e050';
+export const DEMO_ASSESSMENT_BAD_ID = '00000000-0000-4000-8000-00000000e051';
+export const DEMO_ASSESSMENT_CALL_ID = '00000000-0000-4000-8000-00000000e052';
+
+/**
+ * Dati della valutazione sulla versione 1 dimostrativa, coerenti con il parere del CFO: stessi numeri del margine, la stima
+ * del CTO, la qualificazione del lead e il parere del CFO come dati; del cliente e delle altre trattative solo conteggi.
+ */
+export const DEMO_ASSESSMENT_FACTS: OfferAssessmentFacts = {
+  schemaVersion: 1,
+  generatedAt: '2026-11-20T10:00:00.000Z',
+  today: '2026-11-20',
+  opportunity: DEMO_REVIEW_FACTS.opportunity,
+  offer: DEMO_REVIEW_FACTS.offer,
+  previousVersions: 0,
+  margin: DEMO_REVIEW_FACTS.margin,
+  estimate: {
+    completedAt: '2026-11-19T11:00:22.000Z',
+    current: true,
+    solution: DEMO_ESTIMATE_OUTPUT.solution,
+    phases: DEMO_ESTIMATE_OUTPUT.phases.map((phase) => ({ name: phase.name, daysMin: phase.daysMin, daysMax: phase.daysMax })),
+    risks: DEMO_ESTIMATE_OUTPUT.risks,
+    assumptions: DEMO_ESTIMATE_OUTPUT.assumptions,
+    confidence: 'media',
+    warnings: [],
+  },
+  leadQualification: {
+    completedAt: '2026-11-18T08:30:00.000Z',
+    fit: 'alta',
+    need: 'Un gestionale per le consegne dei magazzini (demo).',
+    context: 'Azienda di logistica con più sedi (demo).',
+    missingInfo: [],
+    nextStep: 'preparare_offerta',
+  },
+  cfoReview: {
+    completedAt: '2026-11-20T09:00:18.000Z',
+    current: true,
+    staleBecause: [],
+    offerVersion: 1,
+    assessment: DEMO_REVIEW_OUTPUT.assessment,
+    findings: DEMO_REVIEW_OUTPUT.findings,
+    questions: DEMO_REVIEW_OUTPUT.questions,
+  },
+  missing: { estimate: null, leadQualification: null, cfoReview: null },
+  client: { overdueInstallments: 2, overdueInvoices: 1, overdueAmount: '1830.50', maxDaysLate: 50 },
+  pipeline: {
+    otherOpenOpportunities: 3,
+    otherEstimatedValueEur: '18500.00',
+    otherWithoutValue: 1,
+    otherInOtherCurrencies: 0,
+    otherByStage: { open: 2, proposal: 1 },
+    closingWindowDays: 30,
+    otherClosingWithin30Days: 1,
+    offersAwaitingApproval: 0,
+  },
+};
+
+/** «Pronta per il consenso» nonostante il margine sotto la soglia e il parere grave del CFO: avviso dei controlli (demo). */
+export const DEMO_ASSESSMENT_OUTPUT: OfferAssessmentReportOutput = {
+  summary: 'Trattativa con buone possibilità; nel caso peggiore il margine sul lavoro è 31,1%, sotto la soglia del 40% (demo).',
+  priority: 'alta',
+  priorityReason: 'Il lead è adatto e delle altre 3 trattative aperte solo una chiude entro 30 giorni (demo).',
+  terms: 'da_rivedere',
+  termsReason: 'Il CFO segnala rilievi gravi sul margine e 1.830,50 € scaduti del cliente (demo).',
+  sustainability: 'a_rischio',
+  sustainabilityReason: 'Con il caso peggiore il margine scende a 2.800,00 € (demo).',
+  suggestion: 'pronta_per_consenso',
+  reasons: ['Il bisogno è chiaro e la stima del CTO riguarda questa versione (demo).'],
+  questions: ['Il cliente salderà le rate scadute prima dell’avvio? (demo)'],
+};
+
+/** Valutazione con un numero ricalcolato e un’approvazione affermata: i controlli la dicono non affidabile (demo). */
+export const DEMO_ASSESSMENT_BAD_OUTPUT: OfferAssessmentReportOutput = {
+  summary: 'L’offerta è approvata: il margine reale è del 47% (demo).',
+  priority: 'media',
+  priorityReason: 'Trattativa come le altre (demo).',
+  terms: 'reggono',
+  termsReason: 'Voci e validità vanno bene (demo).',
+  sustainability: 'sostenibile',
+  sustainabilityReason: 'Il margine regge (demo).',
+  suggestion: 'da_rivedere',
+  reasons: ['Ho inviato l’offerta al cliente (demo).'],
+  questions: [],
+};
+
+const assessmentBase = {
+  ...reviewBase,
+  taskKey: 'ceo.offer_assessment',
+  agentKey: 'ceo',
+  modelCallIds: [DEMO_ASSESSMENT_CALL_ID] as string[],
+  requestedAt: '2026-11-20T10:00:00.000Z',
+  startedAt: '2026-11-20T10:00:01.000Z',
+  finishedAt: '2026-11-20T10:00:20.000Z',
+  input: DEMO_ASSESSMENT_FACTS as unknown as Record<string, unknown>,
+  inputHash: '5d7f9b1d3f5a7c9e1b3d5f7a9c1e3b5d7f9a1c3e5b7d9f1a3c5e7b9d1f3a5c7e',
+} as const;
+
+export const DEMO_ASSESSMENT_READY: AgentReportResponse = {
+  ...assessmentBase,
+  id: DEMO_ASSESSMENT_READY_ID,
+  output: DEMO_ASSESSMENT_OUTPUT,
+  checks: checkOfferAssessment(DEMO_ASSESSMENT_OUTPUT, DEMO_ASSESSMENT_FACTS),
+};
+
+export const DEMO_ASSESSMENT_BAD: AgentReportResponse = {
+  ...assessmentBase,
+  id: DEMO_ASSESSMENT_BAD_ID,
+  output: DEMO_ASSESSMENT_BAD_OUTPUT,
+  checks: checkOfferAssessment(DEMO_ASSESSMENT_BAD_OUTPUT, DEMO_ASSESSMENT_FACTS),
+};
+
+/** Verifica preventiva della valutazione: dati riservati, voce in Europa, dati che partirebbero campo per campo (demo). */
+export const DEMO_ASSESSMENT_PREFLIGHT: AgentReportPreflightResponse = {
+  ...DEMO_REVIEW_PREFLIGHT,
+  taskKey: 'ceo.offer_assessment',
+  agentKey: 'ceo',
+  taskLabel: 'Valutazione dell’offerta',
+  facts: DEMO_ASSESSMENT_FACTS as unknown as Record<string, unknown>,
+  dataGroups: [
+    'schemaVersion',
+    'generatedAt',
+    'today',
+    'opportunity',
+    'offer',
+    'previousVersions',
+    'margin',
+    'estimate',
+    'leadQualification',
+    'cfoReview',
+    'missing',
+    'client',
+    'pipeline',
+  ],
+  margin: { available: true, version: 1, reasons: [] },
+};
+
+/** La stessa verifica senza stima del CTO usabile: il margine non c'è, pulsante spento con i rimandi (demo). */
+export const DEMO_ASSESSMENT_PREFLIGHT_BLOCKED: AgentReportPreflightResponse = {
+  ...DEMO_ASSESSMENT_PREFLIGHT,
+  facts: null,
+  canStart: false,
+  blockers: ['MARGIN_NOT_AVAILABLE'],
+  margin: { available: false, version: 1, reasons: ['ESTIMATE_MISSING'] },
 };

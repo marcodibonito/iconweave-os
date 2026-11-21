@@ -70,6 +70,7 @@ import {
   readModelBudgetUsage,
   readOfferDraftFacts,
   readOfferEstimateFacts,
+  readOfferAssessmentFacts,
   readOfferReviewFacts,
   requestAgentReport,
   requestMailTriageBatch,
@@ -88,7 +89,7 @@ const { agentReports, agents, modelCatalogEntries: catalog } = schema;
 
 const REPORT_NOT_FOUND = 'Rapporto non trovato.';
 const TASK_NOT_ALLOWED =
-  'Per questo compito non si chiede un rapporto: oggi solo il briefing del mattino del CEO (ceo.briefing), il rapporto tecnico del CTO (cto.system_report), la qualificazione di un lead (cmo.lead_qualification), lo smistamento di un candidato della posta (cmo.mail_triage) e la bozza d’offerta di una trattativa (cmo.offer_draft) del CMO, la stima di una trattativa del CTO (cto.offer_estimate) e il parere del CFO sull’offerta di una trattativa (cfo.offer_review).';
+  'Per questo compito non si chiede un rapporto: oggi solo il briefing del mattino del CEO (ceo.briefing), il rapporto tecnico del CTO (cto.system_report), la qualificazione di un lead (cmo.lead_qualification), lo smistamento di un candidato della posta (cmo.mail_triage) e la bozza d’offerta di una trattativa (cmo.offer_draft) del CMO, la stima di una trattativa del CTO (cto.offer_estimate) il parere del CFO sull’offerta di una trattativa (cfo.offer_review) e la valutazione del CEO sull’offerta di una trattativa (ceo.offer_assessment).';
 const SUBJECT_NOT_FOUND: Readonly<Record<AgentReportSubjectKind, string>> = {
   lead: 'Lead non trovato.',
   mail_candidate: 'Candidato della posta non trovato.',
@@ -97,7 +98,7 @@ const SUBJECT_NOT_FOUND: Readonly<Record<AgentReportSubjectKind, string>> = {
 const SUBJECT_REQUIRED: Readonly<Record<AgentReportSubjectKind, string>> = {
   lead: 'Per la qualificazione serve il lead (leadId).',
   mail_candidate: 'Per lo smistamento serve il candidato della posta (mailCandidateId).',
-  opportunity: 'Per la bozza d’offerta, la stima e il parere del CFO serve la trattativa (opportunityId).',
+  opportunity: 'Per la bozza d’offerta, la stima, il parere del CFO e la valutazione del CEO serve la trattativa (opportunityId).',
 };
 const SUBJECT_NOT_ALLOWED: Readonly<Record<AgentReportSubjectKind, string>> = {
   lead: 'Questo compito non riguarda un lead: leadId non si indica.',
@@ -105,7 +106,7 @@ const SUBJECT_NOT_ALLOWED: Readonly<Record<AgentReportSubjectKind, string>> = {
   opportunity: 'Questo compito non riguarda una trattativa: opportunityId non si indica.',
 };
 const SUBJECT_NOT_PENDING = 'Il candidato è già stato accettato o scartato: non si smista più.';
-const SUBJECT_CLOSED = 'La trattativa è chiusa (vinta o persa): niente bozza d’offerta, stima né parere.';
+const SUBJECT_CLOSED = 'La trattativa è chiusa (vinta o persa): niente bozza d’offerta, stima, parere né valutazione.';
 
 /** Soggetto del rapporto (lead, candidato della posta o trattativa) indicato nella richiesta. */
 export interface ReportSubjectIds {
@@ -328,6 +329,13 @@ export class AgentReportsService {
       } else if (subject?.kind === 'opportunity' && taskKey === 'cfo.offer_review') {
         subjectFacts = AGENT_REPORT_TASKS[taskKey].factsSchema.parse(
           await readOfferReviewFacts(this.db, { organizationId, opportunityId: subject.id, now }),
+        ) as Record<string, unknown>;
+        const offer = subjectFacts.offer as { version?: unknown } | undefined;
+        margin = { available: true, version: typeof offer?.version === 'number' ? offer.version : null, reasons: [] };
+      } else if (subject?.kind === 'opportunity' && taskKey === 'ceo.offer_assessment') {
+        // Stessi errori del parere del CFO: la valutazione riparte dai suoi dati.
+        subjectFacts = AGENT_REPORT_TASKS[taskKey].factsSchema.parse(
+          await readOfferAssessmentFacts(this.db, { organizationId, opportunityId: subject.id, now }),
         ) as Record<string, unknown>;
         const offer = subjectFacts.offer as { version?: unknown } | undefined;
         margin = { available: true, version: typeof offer?.version === 'number' ? offer.version : null, reasons: [] };

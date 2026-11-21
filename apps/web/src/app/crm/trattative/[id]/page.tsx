@@ -6,6 +6,7 @@ import { NoteIcon } from '../../../../components/icons';
 import { ButtonLink, Card, DataList, EmptyState, Notice, PageHeader, Pill } from '../../../../components/ui';
 import { OfferDraftSection } from '../../../../components/offer-draft-section';
 import { OfferEstimateSection } from '../../../../components/offer-estimate-section';
+import { OfferAssessmentSection } from '../../../../components/offer-assessment-section';
 import { OfferReviewSection } from '../../../../components/offer-review-section';
 import { ProposalContent } from '../../../../components/proposal-content';
 import { WorkPage } from '../../../../components/work-page';
@@ -170,6 +171,10 @@ export default async function OpportunityPage({ params, searchParams }: { params
 
         <Card title="Parere del CFO" className="span-12" id="parere-cfo">
           <OfferReviewSection opportunityId={opportunity.id} open={open} />
+        </Card>
+
+        <Card title="Valutazione del CEO" className="span-12" id="valutazione-ceo">
+          <OfferAssessmentSection opportunityId={opportunity.id} open={open} />
         </Card>
       </div>
     </WorkPage>

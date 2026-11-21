@@ -1271,8 +1271,48 @@ di prima; righe della versione e tabella del margine in `.ui-card-table` (contai
 riquadro forma a schede con i `data-label`; voce `ui-cell-item` larga almeno 12rem, a capo solo tra le parole; dettagli
 come «prima dello sconto …» e la base del margine su una riga loro, `ui-cell-detail`); in «Prepara l'invio» imponibile e totale dall'API; demo in `/anteprima-stile` (sconto e due aliquote con
 un'operazione esente, voce da indicare, bozza non utilizzabile, blocco `VAT_MISSING`).
-Prove: 2880 senza database (core 439, governor 88, contratti 284, database 57, integrations 296, API 99, worker 114, interfaccia
-1503), 1375 su PostgreSQL reale (database 506, integrations 146, API 530, worker 193). Tutto il resto indicato qui
+Valutazione del CEO sull'offerta (20/11/2026, Prompt 1 della puntata 42; baseline sezione 17, UC 01: «Offerta
+versionata, CEO valuta», «priorità, condizioni e sostenibilità»; nessuna valutazione vera ancora chiesta, nessuna chiamata
+vera; interfaccia provata solo con il rendering delle prove): compito `ceo.offer_assessment` (agente `ceo`, «Valutazione
+dell’offerta», dati `confidential`: solo modelli `local` o `eu` salvo forzatura, quindi la riserva US del CEO chiede ora
+una forzatura per due compiti; risposta strutturata), chiesto solo a mano dalla scheda della trattativa, mai
+pianificabile; stessa strada dei rapporti (`agent_reports`, `requestAgentReport`, coda `agent-report`, preflight, lease,
+`ModelGateway`, tetto di spesa, nessun secondo tentativo). Il CEO è in autonomia A: osserva e suggerisce, non approva,
+non invia, non cambia offerte né trattative (regole 1, 9 e 11). La migrazione 0036 (nessuna tabella nuova: 58) estende a
+questo compito `agent_reports.opportunity_id` (obbligatoria, mai pianificato, una sola in corso per azienda, compito e
+trattativa) e `output_checks` (obbligatorio a completamento). Dati: `readOfferAssessmentFacts`
+(`packages/database/src/offer-assessment-facts.ts`, nella stessa transazione `repeatable read, read only` e con la stessa
+funzione del margine del parere del CFO), forma chiusa `offerAssessmentFactsSchema` (`packages/contracts/src/offer-assessment.ts`,
+`schemaVersion` 1): trattativa (titolo ripulito da `redactForModel`, stadio, valuta, valore stimato, chiusura prevista),
+ultima versione con imponibile, IVA, totale, validità e voci (sconto, imponibile di riga, aliquota o natura, tipo), numero
+delle versioni precedenti, margine di `readOpportunityMarginIn`; ultima stima del CTO, ultima qualificazione del lead e
+ultimo parere del CFO SOLO se completati con i controlli superati, ciascuno con l'istante e `current` (riguarda ancora la
+versione e il costo di adesso), altrimenti null; del cliente solo lo scaduto in conteggi e somme; per la priorità le altre
+trattative aperte solo come conteggio, somma in euro (altre valute contate), conteggio per stadio, chiusure entro 30
+giorni, e le offerte in attesa di consenso; mai nomi, email, telefono, partita IVA, indirizzo, oggetto o testo
+dell'offerta; il testo degli altri agenti è un dato, con tetti. Trattativa chiusa ⇒ `SUBJECT_CLOSED`, sparita ⇒
+`SUBJECT_MISSING`, nessuna versione o margine non calcolato ⇒ `MARGIN_NOT_AVAILABLE` (come per il CFO: ostacolo del
+preflight, 422 alla richiesta, rapporto negato senza chiamata nel worker). Istruzioni fisse `OFFER_ASSESSMENT_INSTRUCTIONS`
+(`apps/worker/src/agent-reports/offer-assessment.ts`). Risposta `offerAssessmentOutputSchema`: `summary`, `priority`
+`alta|media|bassa`, `terms` `reggono|da_rivedere|critiche`, `sustainability` `sostenibile|a_rischio|non_sostenibile`,
+ciascuno col motivo, `suggestion` `pronta_per_consenso|da_rivedere|informazioni_mancanti`, `reasons` 1–5, `questions` ≤5.
+Controlli deterministici `checkOfferAssessment` salvati in `output_checks`: numeri non nei dati (`INVENTED_NUMBER`, grave,
+regola del CFO), azioni affermate (`ACTION_CLAIM`, grave, anche approvato, firmato, accettato, scontato, inviato),
+«pronta» con il margine sotto la soglia o con un parere attuale del CFO con rilievi gravi (`SUGGESTION_IGNORES_RISK`,
+avviso), «pronta» senza parere o stima o con stima o parere non attuali (`SUGGESTION_ON_STALE_INPUT`, avviso). API:
+`POST /agent-reports` e il preflight con `opportunityId`, `GET /agent-reports?taskKey=ceo.offer_assessment&opportunityId=`.
+Interfaccia: scheda «Valutazione del CEO» (`id="valutazione-ceo"`) sotto il parere del CFO in `/crm/trattative/{id}`
+(`components/offer-assessment-section.tsx` e `offer-assessment.tsx`: richiesta con la conferma che dice modello, regione,
+dati e costo massimo, spenta con il motivo e i rimandi; valutazione come testo semplice con l'avvertenza, i tre giudizi e il
+suggerimento in parole, motivi, domande e controlli; avviso se superata per versione, stima, costo o parere diversi;
+aggiornamento automatico; rimando a `/rapporti/{id}`); nota non bloccante con il suggerimento in «Prepara l'invio» e nella
+scheda `/approvazioni/{id}` di un invio d'offerta (solo se la valutazione riguarda quella versione e i dati di adesso;
+`lib/offer-assessment-note.ts`); compito nel filtro e nella scheda di `/rapporti`. Etichette in
+`lib/offer-assessment-labels.ts`, Server Action in `app/crm/trattative/offer-assessment-actions.ts`; demo in
+`/anteprima-stile`. Nessuna notifica Telegram, nessuna pianificazione. Con questo il primo caso d'uso (UC 01) ha tutti i
+passi fino al consenso.
+Prove: 2924 senza database (core 439, governor 88, contratti 294, database 57, integrations 296, API 99, worker 118, interfaccia
+1513), 1387 su PostgreSQL reale (database 512, integrations 146, API 532, worker 197). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.
