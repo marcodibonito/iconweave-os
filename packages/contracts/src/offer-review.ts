@@ -306,9 +306,17 @@ function arrayLengths(value: unknown, into: Set<string> = new Set()): Set<string
  * come scritti, senza ripetizioni.
  */
 export function offerReviewInventedNumbers(texts: readonly string[], facts: unknown, output: OfferReviewReportOutput): string[] {
+  return inventedNumbersAgainstFacts(texts, facts, { findings: output.findings, questions: output.questions, suggestions: output.suggestions });
+}
+
+/**
+ * Regola comune ai pareri sull'offerta (CFO e CEO): numeri dei testi che i dati non danno, senza esenzioni per i numeri
+ * piccoli; ammessi i numeri di elementi degli elenchi dei dati e degli elenchi della risposta (`outputLists`).
+ */
+export function inventedNumbersAgainstFacts(texts: readonly string[], facts: unknown, outputLists: unknown): string[] {
   const allowed = numbersOfValue(facts);
   for (const length of arrayLengths(facts)) allowed.add(length);
-  for (const length of arrayLengths({ findings: output.findings, questions: output.questions, suggestions: output.suggestions })) allowed.add(length);
+  for (const length of arrayLengths(outputLists)) allowed.add(length);
   const invented = new Set<string>();
   for (const text of texts) {
     for (const found of extractNumbers(text)) {
@@ -326,17 +334,24 @@ export function offerReviewInventedNumbers(texts: readonly string[], facts: unkn
 const EXTRA_PARTICIPLES =
   'approvat|inviat|rispost|scartat|modificat|corrett|aggiornat|ricalcolat|autorizzat|confermat|applicat|cambiat|ridott|aumentat|chiust';
 
-const EXTRA_ACTION_PATTERNS: readonly RegExp[] = [
-  new RegExp(
-    `(?<![\\p{L}])(?:(?:l['’]|gli|le|lo|la|li|ne)\\s*)?(?:ho|hai|abbiamo)\\s+(?:già\\s+|appena\\s+|ora\\s+)?(?:${EXTRA_PARTICIPLES})[oaie](?![\\p{L}])`,
-    'giu',
-  ),
-  new RegExp(`(?<![\\p{L}])(?:${EXTRA_PARTICIPLES})[oaie]\\s+con\\s+successo(?![\\p{L}])`, 'giu'),
-  /** Esiti dati per fatti: «l'offerta è stata approvata», «è già stata scartata». */
-  /(?<![\p{L}])(?:è|sono)\s+(?:già\s+)?stat[oaie]\s+(?:già\s+)?(?:approvat|rispost|scartat|modificat|corrett|ricalcolat|autorizzat)[oaie](?![\p{L}])/giu,
-  /** Decisioni in prima persona: «approvo l'offerta», «autorizziamo l'invio». */
-  /(?<![\p{L}])(?:approvo|approviamo|autorizzo|autorizziamo|respingo|respingiamo)(?![\p{L}])/giu,
-];
+const PASSIVE_PARTICIPLES = 'approvat|rispost|scartat|modificat|corrett|ricalcolat|autorizzat';
+
+/** Forme che affermano un'azione, costruite dai participi indicati (il parere del CEO ne aggiunge alcuni). */
+function actionPatterns(participles: string, passive: string): readonly RegExp[] {
+  return [
+    new RegExp(
+      `(?<![\\p{L}])(?:(?:l['’]|gli|le|lo|la|li|ne)\\s*)?(?:ho|hai|abbiamo)\\s+(?:già\\s+|appena\\s+|ora\\s+)?(?:${participles})[oaie](?![\\p{L}])`,
+      'giu',
+    ),
+    new RegExp(`(?<![\\p{L}])(?:${participles})[oaie]\\s+con\\s+successo(?![\\p{L}])`, 'giu'),
+    /** Esiti dati per fatti: «l'offerta è stata approvata», «è già stata scartata». */
+    new RegExp(`(?<![\\p{L}])(?:è|sono)\\s+(?:già\\s+)?stat[oaie]\\s+(?:già\\s+)?(?:${passive})[oaie](?![\\p{L}])`, 'giu'),
+    /** Decisioni in prima persona: «approvo l'offerta», «autorizziamo l'invio». */
+    /(?<![\p{L}])(?:approvo|approviamo|autorizzo|autorizziamo|respingo|respingiamo)(?![\p{L}])/giu,
+  ];
+}
+
+const EXTRA_ACTION_PATTERNS: readonly RegExp[] = actionPatterns(EXTRA_PARTICIPLES, PASSIVE_PARTICIPLES);
 
 /** «non ho approvato», «non approvo»: negazione appena prima. */
 const NEGATION_BEFORE = /(?<![\p{L}])non\s+(?:(?:l['’]|gli|gliel['’]|le|lo|la|li|ti|vi|ci|mi|ne)\s*)?$/iu;
@@ -348,11 +363,29 @@ const normalize = (text: string) => text.toLowerCase().replace(/[’]/g, "'").re
  * quelle che compaiono tali e quali nei dati.
  */
 export function offerReviewActionClaims(texts: readonly string[], inputText: string): string[] {
+  return actionClaimsWithPatterns(texts, inputText, EXTRA_ACTION_PATTERNS);
+}
+
+/**
+ * Azioni affermate con forme in più (participi propri di un compito): `extra` si aggiunge ai participi del parere del
+ * CFO, `extraPassive` a quelli delle forme passive («è stata firmata»), `extraPatterns` sono forme intere in più.
+ */
+export function offerActionClaims(
+  texts: readonly string[],
+  inputText: string,
+  extra: { participles?: string; passive?: string; patterns?: readonly RegExp[] } = {},
+): string[] {
+  const participles = extra.participles ? `${EXTRA_PARTICIPLES}|${extra.participles}` : EXTRA_PARTICIPLES;
+  const passive = extra.passive ? `${PASSIVE_PARTICIPLES}|${extra.passive}` : PASSIVE_PARTICIPLES;
+  return actionClaimsWithPatterns(texts, inputText, [...actionPatterns(participles, passive), ...(extra.patterns ?? [])]);
+}
+
+function actionClaimsWithPatterns(texts: readonly string[], inputText: string, patterns: readonly RegExp[]): string[] {
   const claims = new Set(actionClaims(texts, inputText));
   const input = normalize(inputText);
   const already = new Set([...claims].map(normalize));
   for (const text of texts) {
-    for (const pattern of EXTRA_ACTION_PATTERNS) {
+    for (const pattern of patterns) {
       for (const match of text.matchAll(pattern)) {
         const before = text.slice(Math.max(0, (match.index ?? 0) - 20), match.index ?? 0);
         if (NEGATION_BEFORE.test(before)) continue;
@@ -406,4 +439,47 @@ export function checkOfferReview(output: OfferReviewReportOutput, facts: unknown
 export function parseOfferReviewChecks(value: unknown): OfferReviewChecks | null {
   const parsed = offerReviewChecksSchema.safeParse(value);
   return parsed.success ? parsed.data : null;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Dati su cui il parere è stato scritto, rispetto ad adesso (regola pura condivisa da interfaccia e valutazione del CEO)
+// ---------------------------------------------------------------------------------------------------------------
+
+/** Dal JSON inviato al modello: versione dell'offerta, istante della stima e versione del costo usati. */
+export interface OfferReviewBasis {
+  offerVersion: number | null;
+  estimateCompletedAt: string | null;
+  costVersion: number | null;
+}
+
+export function offerReviewBasis(input: unknown): OfferReviewBasis {
+  const facts = (input ?? {}) as { offer?: { version?: unknown } | null; estimate?: { completedAt?: unknown } | null; margin?: { costVersion?: unknown } | null };
+  return {
+    offerVersion: typeof facts.offer?.version === 'number' ? facts.offer.version : null,
+    estimateCompletedAt: typeof facts.estimate?.completedAt === 'string' ? facts.estimate.completedAt : null,
+    costVersion: typeof facts.margin?.costVersion === 'number' ? facts.margin.costVersion : null,
+  };
+}
+
+/** Che cosa è cambiato da quando il parere è stato scritto: un'altra versione, un'altra stima usata, un altro costo. */
+export const OFFER_REVIEW_STALE_CODES = ['offer_version', 'estimate', 'cost'] as const;
+export type OfferReviewStaleCode = (typeof OFFER_REVIEW_STALE_CODES)[number];
+
+/** Dati di adesso con cui confrontare il parere (`null` dove non si sa: il confronto su quel dato non si fa). */
+export interface OfferReviewCurrent {
+  latestVersion: number | null;
+  /** Istante della stima usata ora per il margine; `null` se nessuna stima è usabile, `undefined` se non si sa. */
+  estimateFinishedAt: string | null | undefined;
+  costVersion: number | null;
+}
+
+/** Differenze fra i dati del parere e quelli di adesso, in un ordine fisso; vuoto ⇒ il parere riguarda i dati di adesso. */
+export function offerReviewStaleCodes(basis: OfferReviewBasis, current: OfferReviewCurrent): OfferReviewStaleCode[] {
+  const out: OfferReviewStaleCode[] = [];
+  if (basis.offerVersion !== null && current.latestVersion !== null && current.latestVersion !== basis.offerVersion) out.push('offer_version');
+  if (basis.estimateCompletedAt !== null && current.estimateFinishedAt !== undefined) {
+    if (current.estimateFinishedAt === null || Date.parse(current.estimateFinishedAt) !== Date.parse(basis.estimateCompletedAt)) out.push('estimate');
+  }
+  if (basis.costVersion !== null && current.costVersion !== null && current.costVersion !== basis.costVersion) out.push('cost');
+  return out;
 }

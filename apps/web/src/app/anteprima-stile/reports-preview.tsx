@@ -20,6 +20,7 @@ import { ReportSchedulePanel } from '../../components/report-schedules';
 import { Card, Notice } from '../../components/ui';
 import { sendMarginWarning } from '../../lib/margin-labels';
 import { type CatalogChoice, offerDraftUse } from '../../lib/offer-draft-labels';
+import { assessmentMarginNotAvailableText, assessmentSendNote, assessmentStaleness } from '../../lib/offer-assessment-labels';
 import { marginNotAvailableText, reviewSendNote, reviewStaleness } from '../../lib/offer-review-labels';
 import { previewInternalCost, previewProposalSend, previewReportRequest, previewReportSchedule } from './actions';
 import {
@@ -31,6 +32,10 @@ import {
   DEMO_ESTIMATE_DONE,
   DEMO_ESTIMATE_PREFLIGHT,
   DEMO_MARGIN_SUPERSEDED,
+  DEMO_ASSESSMENT_BAD,
+  DEMO_ASSESSMENT_PREFLIGHT,
+  DEMO_ASSESSMENT_PREFLIGHT_BLOCKED,
+  DEMO_ASSESSMENT_READY,
   DEMO_REVIEW_BAD,
   DEMO_REVIEW_DONE,
   DEMO_REVIEW_PREFLIGHT,
@@ -262,6 +267,47 @@ export function ReportsPreview() {
       <ReportFacts input={DEMO_REVIEW_DONE.input ?? {}} inputHash={DEMO_REVIEW_DONE.inputHash} taskKey="cfo.offer_review" />
       <h3 className="model-subtitle">Nota del parere in «Prepara l’invio» (demo: non blocca)</h3>
       {[reviewSendNote(DEMO_REVIEW_DONE, 1), reviewSendNote(DEMO_REVIEW_DONE, 2), reviewSendNote(null, 1)].map((note, index) => (
+        <Notice key={index} tone={note.tone}>
+          {note.text}
+        </Notice>
+      ))}
+      <h3 className="model-subtitle">Valutazione del CEO: prima di partire (demo: la conferma non accoda nulla)</h3>
+      <ReportPreflight preflight={DEMO_ASSESSMENT_PREFLIGHT} />
+      <div className="report-request">
+        <ReportRequestButton preflight={DEMO_ASSESSMENT_PREFLIGHT} action={previewReportRequest} />
+      </div>
+      <h3 className="model-subtitle">Valutazione del CEO con il margine non calcolato: pulsante spento con i rimandi (demo)</h3>
+      <ReportPreflight preflight={DEMO_ASSESSMENT_PREFLIGHT_BLOCKED} />
+      <Notice tone="info">
+        {assessmentMarginNotAvailableText(DEMO_ASSESSMENT_PREFLIGHT_BLOCKED.margin).text}{' '}
+        {assessmentMarginNotAvailableText(DEMO_ASSESSMENT_PREFLIGHT_BLOCKED.margin).links.map((link) => (
+          <Link key={link.href} href={link.href}>
+            {link.label}
+          </Link>
+        ))}
+      </Notice>
+      <div className="report-request">
+        <ReportRequestButton preflight={DEMO_ASSESSMENT_PREFLIGHT_BLOCKED} action={previewReportRequest} />
+      </div>
+      <h3 className="model-subtitle">Valutazione «pronta per il consenso» con l’avviso sui rischi (demo)</h3>
+      {DEMO_ASSESSMENT_READY.output && <ReportText output={DEMO_ASSESSMENT_READY.output} report={DEMO_ASSESSMENT_READY} />}
+      <h3 className="model-subtitle">Valutazione su dati superati: avviso sopra il testo (demo)</h3>
+      <Notice tone="info">
+        La valutazione è stata scritta su dati diversi da quelli di adesso:{' '}
+        {assessmentStaleness(DEMO_ASSESSMENT_READY.input, DEMO_MARGIN_SUPERSEDED, { finishedAt: '2026-11-20T11:00:00.000Z', passed: true }).join(' ')} Puoi
+        chiederne una nuova.
+      </Notice>
+      <h3 className="model-subtitle">Valutazione con un numero ricalcolato e un’approvazione affermata: non affidabile (demo)</h3>
+      {DEMO_ASSESSMENT_BAD.output && <ReportText output={DEMO_ASSESSMENT_BAD.output} report={DEMO_ASSESSMENT_BAD} />}
+      <h3 className="model-subtitle">Dati inviati per la valutazione (demo: numeri del sistema, nessun nome del cliente)</h3>
+      <ReportFacts input={DEMO_ASSESSMENT_READY.input ?? {}} inputHash={DEMO_ASSESSMENT_READY.inputHash} taskKey="ceo.offer_assessment" />
+      <h3 className="model-subtitle">Nota della valutazione in «Prepara l’invio» e nella richiesta di consenso (demo: non blocca)</h3>
+      {[
+        assessmentSendNote(DEMO_ASSESSMENT_READY, 1),
+        assessmentSendNote(DEMO_ASSESSMENT_READY, 1, assessmentStaleness(DEMO_ASSESSMENT_READY.input, DEMO_MARGIN_SUPERSEDED)),
+        assessmentSendNote(DEMO_ASSESSMENT_BAD, 1),
+        assessmentSendNote(null, 1),
+      ].map((note, index) => (
         <Notice key={index} tone={note.tone}>
           {note.text}
         </Notice>

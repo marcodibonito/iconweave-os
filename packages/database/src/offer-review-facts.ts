@@ -162,6 +162,17 @@ async function clientFacts(tx: Transaction, organizationId: string, clientId: st
 }
 
 export async function readOfferReviewFactsIn(tx: Transaction, input: OfferReviewFactsInput): Promise<OfferReviewFacts> {
+  return (await readOfferReviewFactsWithMarginIn(tx, input)).facts;
+}
+
+/**
+ * Dati del parere e margine letto (con la stima usata), nella stessa transazione: la valutazione del CEO
+ * (`offer-assessment-facts.ts`) riparte da qui, così trattativa, offerta, margine e scaduto sono gli stessi per costruzione.
+ */
+export async function readOfferReviewFactsWithMarginIn(
+  tx: Transaction,
+  input: OfferReviewFactsInput,
+): Promise<{ facts: OfferReviewFacts; read: OpportunityMarginRead }> {
   const { organizationId, opportunityId, now } = input;
   const today = romeDate(now);
   const [opportunity] = await tx
@@ -310,5 +321,5 @@ export async function readOfferReviewFactsIn(tx: Transaction, input: OfferReview
     client: await clientFacts(tx, organizationId, opportunity.clientId, today),
   };
   // Forma chiusa: nessun campo in più, nessun testo oltre i tetti.
-  return offerReviewFactsSchema.parse(facts);
+  return { facts: offerReviewFactsSchema.parse(facts), read };
 }

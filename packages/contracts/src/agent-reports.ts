@@ -28,6 +28,7 @@ import type { OfferDraftChecks, OfferDraftDataGroup, OfferDraftReportOutput } fr
 import type { OfferEstimateChecks, OfferEstimateDataGroup, OfferEstimateReportOutput } from './offer-estimate.js';
 import type { MarginReasonCodeValue } from './internal-cost.js';
 import type { OfferReviewChecks, OfferReviewDataGroup, OfferReviewReportOutput } from './offer-review.js';
+import type { OfferAssessmentChecks, OfferAssessmentDataGroup, OfferAssessmentReportOutput } from './offer-assessment.js';
 
 // Rapporti degli agenti (migrazione 0023), chiesti a mano dal proprietario: il rapporto tecnico del CTO
 // (`cto.system_report`), il briefing del mattino del CEO (`ceo.briefing`, schemi in `briefing-report.ts`) e la
@@ -37,7 +38,8 @@ import type { OfferReviewChecks, OfferReviewDataGroup, OfferReviewReportOutput }
 // soggetto è il candidato) e la bozza d'offerta del CMO (`cmo.offer_draft`, schemi in `offer-draft.ts`, migrazione 0029: il
 // soggetto è la trattativa) e la stima del CTO su una trattativa (`cto.offer_estimate`, schemi in `offer-estimate.ts`,
 // migrazione 0031: il soggetto è la trattativa) e il parere del CFO sull'offerta (`cfo.offer_review`, schemi in
-// `offer-review.ts`, migrazione 0033: il soggetto è la trattativa). L'agente
+// `offer-review.ts`, migrazione 0033: il soggetto è la trattativa) e la valutazione del CEO sull'offerta
+// (`ceo.offer_assessment`, schemi in `offer-assessment.ts`, migrazione 0036: il soggetto è la trattativa). L'agente
 // riceve un riassunto fatto SOLO di numeri, booleani, date, somme esatte e codici di insiemi chiusi, e scrive un
 // rapporto da leggere: nessun LLM decide nulla (regola 1). Il registro dei compiti (dati, risposta, gruppi) è in
 // `agent-report-tasks.ts`.
@@ -60,6 +62,7 @@ export const AGENT_REPORT_TASK_KEYS = [
   'cmo.offer_draft',
   'cto.offer_estimate',
   'cfo.offer_review',
+  'ceo.offer_assessment',
 ] as const;
 export type AgentReportTaskKey = (typeof AGENT_REPORT_TASK_KEYS)[number];
 
@@ -69,7 +72,7 @@ export function isAgentReportTaskKey(value: unknown): value is AgentReportTaskKe
 
 /**
  * Compiti che si possono pianificare (migrazione 0025): solo quelli senza soggetto. La qualificazione di un lead e lo
- * smistamento di un candidato della posta, la bozza d'offerta, la stima del CTO e il parere del CFO di una trattativa si chiedono a mano, soggetto per soggetto; il database lo impone anche (`agent_report_schedules_task_key_ck`, `agent_reports_subject_origin_ck`).
+ * smistamento di un candidato della posta, la bozza d'offerta, la stima del CTO, il parere del CFO e la valutazione del CEO di una trattativa si chiedono a mano, soggetto per soggetto; il database lo impone anche (`agent_report_schedules_task_key_ck`, `agent_reports_subject_origin_ck`).
  */
 export const SCHEDULABLE_REPORT_TASK_KEYS = ['cto.system_report', 'ceo.briefing'] as const satisfies readonly AgentReportTaskKey[];
 export type SchedulableReportTaskKey = (typeof SCHEDULABLE_REPORT_TASK_KEYS)[number];
@@ -81,7 +84,7 @@ export function isSchedulableReportTaskKey(value: unknown): value is Schedulable
 /**
  * Soggetto del rapporto: il lead per la qualificazione (migrazione 0027), il candidato della posta per lo smistamento
  * (migrazione 0028), la trattativa per la bozza d'offerta (migrazione 0029), per la stima del CTO (migrazione 0031) e per
- * il parere del CFO (migrazione 0033), nessuno per gli altri compiti. Obbligatorio dove c'è, vietato dove non c'è (lo impone anche il
+ * il parere del CFO (migrazione 0033) e per la valutazione del CEO (migrazione 0036), nessuno per gli altri compiti. Obbligatorio dove c'è, vietato dove non c'è (lo impone anche il
  * database). Un rapporto in corso alla volta per azienda, compito e soggetto.
  */
 export type AgentReportSubjectKind = 'lead' | 'mail_candidate' | 'opportunity';
@@ -89,7 +92,14 @@ export type AgentReportSubjectKind = 'lead' | 'mail_candidate' | 'opportunity';
 export function reportSubjectKind(taskKey: string): AgentReportSubjectKind | null {
   if (taskKey === 'cmo.lead_qualification') return 'lead';
   if (taskKey === 'cmo.mail_triage') return 'mail_candidate';
-  if (taskKey === 'cmo.offer_draft' || taskKey === 'cto.offer_estimate' || taskKey === 'cfo.offer_review') return 'opportunity';
+  if (
+    taskKey === 'cmo.offer_draft' ||
+    taskKey === 'cto.offer_estimate' ||
+    taskKey === 'cfo.offer_review' ||
+    taskKey === 'ceo.offer_assessment'
+  ) {
+    return 'opportunity';
+  }
   return null;
 }
 
@@ -175,7 +185,7 @@ export const AGENT_REPORT_OUTCOME_CODES = [
   'CATALOG_EMPTY',
   /** Più voci attive di quante se ne mandano (`OFFER_DRAFT_INPUT_LIMITS.catalogItems`): nessuna scelta a caso, si nega. */
   'CATALOG_TOO_LARGE',
-  /** Parere del CFO: nessuna versione dell'offerta, o il margine dell'ultima non si calcola. Nulla parte verso il modello. */
+  /** Parere del CFO e valutazione del CEO: nessuna versione dell'offerta, o il margine dell'ultima non si calcola. Nulla parte verso il modello. */
   'MARGIN_NOT_AVAILABLE',
   ...MODEL_BUDGET_DENY_CODE_VALUES,
 ] as const;
@@ -198,9 +208,9 @@ export const AGENT_REPORT_REQUEST_ERRORS = [
   'AGENT_REPORT_SUBJECT_NOT_FOUND',
   /** Il candidato della posta non è più in attesa: non si smista. */
   'AGENT_REPORT_SUBJECT_NOT_PENDING',
-  /** La trattativa è chiusa (vinta o persa): niente bozza d'offerta, stima né parere. */
+  /** La trattativa è chiusa (vinta o persa): niente bozza d'offerta, stima, parere né valutazione. */
   'AGENT_REPORT_SUBJECT_CLOSED',
-  /** Parere del CFO: nessuna versione dell'offerta, o il margine dell'ultima non si calcola. */
+  /** Parere del CFO e valutazione del CEO: nessuna versione dell'offerta, o il margine dell'ultima non si calcola. */
   'AGENT_REPORT_SUBJECT_MARGIN_NOT_AVAILABLE',
 ] as const;
 export type AgentReportRequestErrorCode = (typeof AGENT_REPORT_REQUEST_ERRORS)[number];
@@ -548,7 +558,8 @@ export type AgentReportOutput =
   | MailTriageReportOutput
   | OfferDraftReportOutput
   | OfferEstimateReportOutput
-  | OfferReviewReportOutput;
+  | OfferReviewReportOutput
+  | OfferAssessmentReportOutput;
 /** Gruppi di dati inviati, di qualunque compito. */
 export type AgentReportDataGroup =
   | SystemReportDataGroup
@@ -557,10 +568,11 @@ export type AgentReportDataGroup =
   | MailTriageDataGroup
   | OfferDraftDataGroup
   | OfferEstimateDataGroup
-  | OfferReviewDataGroup;
+  | OfferReviewDataGroup
+  | OfferAssessmentDataGroup;
 
 /** Controlli deterministici salvati con il rapporto: qualificazione di un lead, smistamento della posta, bozza d'offerta. */
-export type AgentReportChecks = LeadQualificationChecks | MailTriageChecks | OfferDraftChecks | OfferEstimateChecks | OfferReviewChecks;
+export type AgentReportChecks = LeadQualificationChecks | MailTriageChecks | OfferDraftChecks | OfferEstimateChecks | OfferReviewChecks | OfferAssessmentChecks;
 
 /**
  * Chiave del compito nella richiesta: qualunque chiave ben formata. Un compito che non produce rapporti non è un errore
@@ -575,7 +587,7 @@ const reportTaskKeySchema = z
 const reportLeadIdSchema = idSchema.optional();
 /** Candidato della posta soggetto del rapporto: solo per `cmo.mail_triage` (obbligatorio lì, vietato altrove: 422). */
 const reportMailCandidateIdSchema = idSchema.optional();
-/** Trattativa soggetto del rapporto: solo per `cmo.offer_draft`, `cto.offer_estimate` e `cfo.offer_review` (obbligatoria lì, vietata altrove: 422). */
+/** Trattativa soggetto del rapporto: solo per `cmo.offer_draft`, `cto.offer_estimate`, `cfo.offer_review` e `ceo.offer_assessment` (obbligatoria lì, vietata altrove: 422). */
 const reportOpportunityIdSchema = idSchema.optional();
 
 export const agentReportCreateSchema = z.strictObject({
@@ -590,7 +602,7 @@ export const agentReportListQuerySchema = z.strictObject({
   limit: listQueryShape.limit,
   offset: listQueryShape.offset,
   taskKey: z
-    .enum(AGENT_REPORT_TASK_KEYS, 'Compito non valido: cto.system_report, ceo.briefing, cmo.lead_qualification, cmo.mail_triage, cmo.offer_draft, cto.offer_estimate o cfo.offer_review')
+    .enum(AGENT_REPORT_TASK_KEYS, 'Compito non valido: cto.system_report, ceo.briefing, cmo.lead_qualification, cmo.mail_triage, cmo.offer_draft, cto.offer_estimate, cfo.offer_review o ceo.offer_assessment')
     .optional(),
   status: z.enum(AGENT_REPORT_STATUSES, 'Stato non valido: queued, running, completed, failed o denied').optional(),
   origin: z.enum(AGENT_REPORT_ORIGINS, 'Origine non valida: manual o scheduled').optional(),
@@ -636,7 +648,7 @@ export interface AgentReportListItem {
   leadId: string | null;
   /** Candidato della posta soggetto del rapporto (solo `cmo.mail_triage`). */
   mailCandidateId: string | null;
-  /** Trattativa soggetto del rapporto (solo `cmo.offer_draft`, `cto.offer_estimate` e `cfo.offer_review`). */
+  /** Trattativa soggetto del rapporto (solo `cmo.offer_draft`, `cto.offer_estimate`, `cfo.offer_review` e `ceo.offer_assessment`). */
   opportunityId: string | null;
   /** Codice d'esito di `failed` e `denied`; null altrimenti. */
   outcomeCode: string | null;
@@ -707,7 +719,7 @@ export const AGENT_REPORT_BLOCKERS = [
   'CATALOG_EMPTY',
   /** Troppe voci attive nel listino per mandarle tutte. */
   'CATALOG_TOO_LARGE',
-  /** Parere del CFO: nessuna versione dell'offerta, o il margine dell'ultima non si calcola (motivi in `margin`). */
+  /** Parere del CFO e valutazione del CEO: nessuna versione dell'offerta, o il margine dell'ultima non si calcola (motivi in `margin`). */
   'MARGIN_NOT_AVAILABLE',
 ] as const;
 export type AgentReportBlocker = (typeof AGENT_REPORT_BLOCKERS)[number];
@@ -773,7 +785,7 @@ export interface AgentReportPreflightResponse {
    */
   facts: Record<string, unknown> | null;
   /**
-   * Solo per il parere del CFO (`cfo.offer_review`): il margine dell'ultima versione si calcola? Se no, perché: nessuna
+   * Solo per il parere del CFO (`cfo.offer_review`) e la valutazione del CEO (`ceo.offer_assessment`): il margine dell'ultima versione si calcola? Se no, perché: nessuna
    * versione (`version` null) e/o i motivi di `computeOfferMargin` (`MARGIN_REASON_CODES`), quelli globali e quello della
    * versione. Null per gli altri compiti.
    */

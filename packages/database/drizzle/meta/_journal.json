@@ -253,6 +253,13 @@
       "when": 1795188880156,
       "tag": "0035_iva_sconti",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1795195000000,
+      "tag": "0036_valutazione_ceo",
+      "breakpoints": true
     }
   ]
 }

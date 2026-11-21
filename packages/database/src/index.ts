@@ -29,6 +29,7 @@ export * from './notifications.js';
 export * from './offer-draft-facts.js';
 export * from './offer-estimate-facts.js';
 export * from './offer-review-facts.js';
+export * from './offer-assessment-facts.js';
 export * from './opportunity-margin.js';
 export * from './outbound-emails.js';
 export * from './system-report-facts.js';

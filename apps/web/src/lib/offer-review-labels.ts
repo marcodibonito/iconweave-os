@@ -16,6 +16,7 @@ import {
   type OfferReviewSeverity,
   type OfferReviewTopic,
   type OfferReviewWarning,
+  offerReviewBasis,
   type OpportunityMarginResponse,
 } from '@iconweave/contracts';
 import type { Label } from './crm-labels';
@@ -138,12 +139,7 @@ export interface ReviewBasis {
 }
 
 export function reviewBasis(input: unknown): ReviewBasis {
-  const facts = (input ?? {}) as { offer?: { version?: unknown } | null; estimate?: { completedAt?: unknown } | null; margin?: { costVersion?: unknown } | null };
-  return {
-    offerVersion: typeof facts.offer?.version === 'number' ? facts.offer.version : null,
-    estimateCompletedAt: typeof facts.estimate?.completedAt === 'string' ? facts.estimate.completedAt : null,
-    costVersion: typeof facts.margin?.costVersion === 'number' ? facts.margin.costVersion : null,
-  };
+  return offerReviewBasis(input);
 }
 
 /**
@@ -208,7 +204,10 @@ export function reviewSendNote(
 // ——— Prima di partire ———
 
 /** Margine non disponibile per il parere: i motivi in parole, con il rimando che li risolve. */
-export function marginNotAvailableText(margin: { version: number | null; reasons: readonly MarginReasonCodeValue[] } | null | undefined): {
+export function marginNotAvailableText(
+  margin: { version: number | null; reasons: readonly MarginReasonCodeValue[] } | null | undefined,
+  closing = 'Il CFO dà il parere solo sui numeri calcolati dal sistema.',
+): {
   text: string;
   links: { href: string; label: string }[];
 } {
@@ -225,7 +224,7 @@ export function marginNotAvailableText(margin: { version: number | null; reasons
   }
   if (reasons.includes('ESTIMATE_MISSING') || reasons.includes('ESTIMATE_HAS_ERRORS')) links.push({ href: '#stima-cto', label: 'Chiedi una stima al CTO' });
   return {
-    text: `${intro}${titles.length > 0 ? `: ${titles.join(', ')}` : ''}. Il CFO dà il parere solo sui numeri calcolati dal sistema.`,
+    text: `${intro}${titles.length > 0 ? `: ${titles.join(', ')}` : ''}. ${closing}`,
     links,
   };
 }

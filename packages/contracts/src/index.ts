@@ -30,6 +30,7 @@ export * from './mail-triage.js';
 export * from './offer-draft.js';
 export * from './offer-estimate.js';
 export * from './offer-review.js';
+export * from './offer-assessment.js';
 export * from './internal-cost.js';
 export * from './agent-report-tasks.js';
 export * from './agent-report-schedules.js';

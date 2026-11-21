@@ -5,6 +5,7 @@ import {
   type AgentReportRequestErrorCode,
   type AgentReportTaskKey,
   isAgentReportTaskKey,
+  OFFER_ASSESSMENT_TASK,
   OFFER_REVIEW_TASK,
   reportSubjectKind,
 } from '@iconweave/contracts';
@@ -68,9 +69,9 @@ export type RequestAgentReportInput = {
        */
       mailCandidateId?: string | null;
       /**
-       * Trattativa soggetto del rapporto (migrazioni 0029, 0031 e 0033): obbligatoria per `cmo.offer_draft`,
-       * `cto.offer_estimate` e `cfo.offer_review`, vietata per gli altri; deve essere aperta. Per il parere del CFO
-       * l'ultima versione dell'offerta deve avere il margine calcolato.
+       * Trattativa soggetto del rapporto (migrazioni 0029, 0031, 0033 e 0036): obbligatoria per `cmo.offer_draft`,
+       * `cto.offer_estimate`, `cfo.offer_review` e `ceo.offer_assessment`, vietata per gli altri; deve essere aperta. Per
+       * il parere del CFO e la valutazione del CEO l'ultima versione dell'offerta deve avere il margine calcolato.
        */
       opportunityId?: string | null;
     }
@@ -234,18 +235,19 @@ export async function requestAgentReportIn(tx: Transaction, send: AgentReportSen
       .limit(1);
     if (!opportunity) throw new AgentReportError('AGENT_REPORT_SUBJECT_NOT_FOUND', 'Trattativa non trovata.');
     if (opportunity.stage !== 'open' && opportunity.stage !== 'proposal') {
-      throw new AgentReportError('AGENT_REPORT_SUBJECT_CLOSED', 'La trattativa è chiusa: niente bozza d’offerta, stima né parere.');
+      throw new AgentReportError('AGENT_REPORT_SUBJECT_CLOSED', 'La trattativa è chiusa: niente bozza d’offerta, stima, parere né valutazione.');
     }
-    if (taskKey === OFFER_REVIEW_TASK) {
-      // Il parere del CFO parte solo con il margine dell'ultima versione calcolato (la stessa funzione dell'API): senza,
-      // non avrebbe i numeri su cui dare un parere.
+    if (taskKey === OFFER_REVIEW_TASK || taskKey === OFFER_ASSESSMENT_TASK) {
+      // Il parere del CFO e la valutazione del CEO partono solo con il margine dell'ultima versione calcolato (la stessa
+      // funzione dell'API): senza, non avrebbero i numeri su cui dare un parere.
       const { state } = await readOfferReviewMarginStateIn(tx, { organizationId, opportunityId, now });
       if (!state.available) {
+        const who = taskKey === OFFER_REVIEW_TASK ? 'CFO' : 'CEO';
         throw new AgentReportError(
           'AGENT_REPORT_SUBJECT_MARGIN_NOT_AVAILABLE',
           state.version === null
-            ? 'La trattativa non ha ancora una versione dell’offerta: il CFO non ha un margine da guardare.'
-            : 'Il margine dell’ultima versione dell’offerta non si calcola: il CFO non ha i numeri da guardare.',
+            ? `La trattativa non ha ancora una versione dell’offerta: il ${who} non ha un margine da guardare.`
+            : `Il margine dell’ultima versione dell’offerta non si calcola: il ${who} non ha i numeri da guardare.`,
         );
       }
     }

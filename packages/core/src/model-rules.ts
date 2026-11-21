@@ -71,6 +71,16 @@ export const MODEL_TASKS = {
     dataClass: 'confidential',
     needs: { structuredOutput: true },
   },
+  // Valutazione del CEO sull'offerta (20/11/2026, baseline sezione 17, UC 01: «Offerta versionata, CEO valuta»): il CEO
+  // riceve i numeri già calcolati dal codice (ultima versione, margine), gli esiti degli altri agenti (qualificazione,
+  // stima, parere del CFO) come dati e le altre trattative solo come conteggi, e ne valuta priorità, condizioni e
+  // sostenibilità. Non decide e non approva (autonomia A, regola 1). Dati commerciali dell'azienda ⇒ solo `local` o `eu`.
+  'ceo.offer_assessment': {
+    agentKey: 'ceo',
+    label: 'Valutazione dell’offerta',
+    dataClass: 'confidential',
+    needs: { structuredOutput: true },
+  },
   'cfo.commentary': {
     agentKey: 'cfo',
     label: 'Commento ai numeri del cruscotto',

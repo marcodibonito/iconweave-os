@@ -10,6 +10,8 @@ import { OutboundStatePill } from '../../../components/outbound-emails';
 import { WorkPage } from '../../../components/work-page';
 import { APPROVAL_OUTCOMES, APPROVAL_STATUS, approvalSituation, canRequeue, canRevoke, readApprovalOutcome } from '../../../lib/approval-labels';
 import { apiGet } from '../../../lib/api-data';
+import { readAssessmentNote } from '../../../lib/offer-assessment-note';
+import { reportHref } from '../../../lib/agent-report-labels';
 import { formatDateTime } from '../../../lib/format';
 import { centsText, findOperationInfo, LEDGER_STATUS, operationLabel } from '../../../lib/governance-labels';
 import type { SearchParams } from '../../../lib/list-params';
@@ -45,6 +47,9 @@ export default async function ApprovalPage({ params, searchParams }: { params: P
   const emailId = approval.operationType === OUTBOUND_MAIL_OPERATION ? outboundEmailIdOf(approval.logicalActionId) : null;
   const emailRead = emailId ? await apiGet<OutboundEmailDetailResponse>(`/outbound-emails/${encodeURIComponent(emailId)}`) : null;
   const email = emailRead?.kind === 'ok' && emailRead.data.approvalId === approval.id ? emailRead.data : null;
+  // Email d'offerta: la valutazione del CEO su quella versione, solo se riguarda i dati di adesso. Una nota, mai un blocco.
+  const assessmentRead = email?.origin === 'proposal' && email.proposal ? await readAssessmentNote(email.proposal.opportunityId, email.proposal.version) : null;
+  const assessmentNote = assessmentRead?.current ? assessmentRead : null;
 
   return (
     <WorkPage
@@ -76,6 +81,11 @@ export default async function ApprovalPage({ params, searchParams }: { params: P
       </Notice>
 
       {emailId && <EmailResponsibility email={email} />}
+      {assessmentNote && (
+        <Notice tone={assessmentNote.tone}>
+          {assessmentNote.text} {assessmentNote.reportId && <Link href={reportHref(assessmentNote.reportId)}>Apri la valutazione</Link>}
+        </Notice>
+      )}
 
       <div className="grid">
         {approval.status === 'PENDING' && (
