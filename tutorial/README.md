@@ -72,5 +72,6 @@ Il prompt ottimizzato si scrive **prima** di eseguire l'operazione, non dopo. La
 | 42 | La valutazione del CEO | [it](it/puntata-42-la-valutazione-del-ceo.md) | [en](en/episode-42-the-ceo-assessment.md) | Scritta |
 | 43 | Piccole correzioni | [it](it/puntata-43-piccole-correzioni.md) | [en](en/episode-43-small-fixes.md) | Scritta |
 | 44 | Il consuntivo dell'offerta | [it](it/puntata-44-il-consuntivo-dell-offerta.md) | [en](en/episode-44-the-offer-outcome.md) | Scritta |
+| 45 | Il rapporto serale del CEO | [it](it/puntata-45-il-rapporto-serale-del-ceo.md) | [en](en/episode-45-the-ceo-evening-report.md) | Scritta |
 
 L'elenco delle puntate successive segue l'ordine dei passi di sviluppo e si aggiorna man mano.

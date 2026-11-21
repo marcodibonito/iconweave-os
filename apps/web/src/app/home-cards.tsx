@@ -23,6 +23,7 @@ import {
   type NotificationSummaryResponse,
   type OpportunityResponse,
   type OutboundEmailResponse,
+  type SystemReportLevel,
   type TaxPaymentResponse,
 } from '@iconweave/contracts';
 import Link from 'next/link';
@@ -34,7 +35,7 @@ import { WeekStrip } from '../components/week-strip';
 import { buttonClass, EmptyState, Pill, Ring } from '../components/ui';
 import { DEADLINE_KIND, deadlineDayMarks, dueText, originHref } from '../lib/accounting-labels';
 import { deadlineSummary } from '../lib/accounting-lookups';
-import { BRIEFING_TASK, isTodayBriefing, MODEL_TEXT_NOTE, REPORT_LEVEL, reportHref, REPORTS_HREF, reportWatch, SYSTEM_REPORT_TASK } from '../lib/agent-report-labels';
+import { BRIEFING_TASK, EVENING_TASK, isTodayBriefing, MODEL_TEXT_NOTE, REPORT_LEVEL, reportHref, REPORTS_HREF, reportWatch, SYSTEM_REPORT_TASK } from '../lib/agent-report-labels';
 import { apiGet } from '../lib/api-data';
 import { isoDate, zonedParts } from '../lib/calendar';
 import { attentionTotal } from '../lib/calendar-labels';
@@ -47,6 +48,7 @@ import { BUDGET_HREF, budgetWatch } from '../lib/model-budget-labels';
 import { chatgptReauthorizationWatch, modelWatch } from '../lib/model-labels';
 import { notificationWatch } from '../lib/notification-labels';
 import { UNREACHABLE_MESSAGE } from '../lib/unreachable';
+import { isTodayEveningReport } from '../lib/evening-report-labels';
 import { DeadlineActions } from './scadenze/deadline-actions';
 import { LOOKUP_LIMIT } from '../lib/list-params';
 
@@ -416,45 +418,100 @@ export async function WatchCard({ className }: { className: string }) {
   );
 }
 
-// ——— Briefing di oggi ———
+// ——— Briefing e rapporto della sera di oggi ———
 
 /**
- * Sintesi dell'ultimo briefing del mattino del CEO completato oggi (fuso di Roma), come testo semplice e con la nota che
- * l'ha scritta un modello; senza un briefing di oggi, il rimando per chiederlo. Il testo non va mai nelle notifiche.
+ * Sintesi dell'ultimo briefing del mattino e dell'ultimo rapporto della sera del CEO completati oggi (fuso di Roma), come
+ * testo semplice e con la nota che li ha scritti un modello; senza un rapporto di oggi, il rimando per chiederlo. Se l'API
+ * non risponde per uno dei due, l'altro resta. Il testo non va mai nelle notifiche.
  */
 export async function BriefingCard({ className }: { className: string }) {
-  const latest = await apiGet<ListResponse<AgentReportListItem>>(`/agent-reports?taskKey=${BRIEFING_TASK}&status=completed&limit=1`);
-  const item = latest.kind === 'ok' ? latest.data.items[0] : undefined;
-  const today = isTodayBriefing(item, new Date());
-  const detail = today && item ? await apiGet<AgentReportResponse>(`/agent-reports/${encodeURIComponent(item.id)}`) : null;
-  const output = detail?.kind === 'ok' && detail.data.output !== null && 'priorities' in detail.data.output ? detail.data.output : null;
+  const [briefing, evening] = await Promise.all([
+    todayReport(BRIEFING_TASK, isTodayBriefing, (output) => 'priorities' in output),
+    todayReport(EVENING_TASK, isTodayEveningReport, (output) => 'happened' in output),
+  ]);
+  const briefingHref = briefing.output && briefing.item ? reportHref(briefing.item.id) : REPORTS_HREF;
   return (
     <HomeCard
-      title="Briefing di oggi"
+      title="Briefing e rapporto della sera di oggi"
       className={className}
       id="briefing-di-oggi"
-      action={<HeadLink href={output && item ? reportHref(item.id) : REPORTS_HREF}>{output ? 'Leggi il briefing' : 'Rapporti'}</HeadLink>}
+      action={<HeadLink href={briefingHref}>{briefing.output ? 'Leggi il briefing' : 'Rapporti'}</HeadLink>}
     >
-      {latest.kind !== 'ok' ? (
-        <Unreachable />
-      ) : output && item ? (
-        <div className="home-briefing-body">
-          <p className="report-note">{MODEL_TEXT_NOTE}</p>
-          <p className="home-briefing-level">
-            <Pill tone={REPORT_LEVEL[output.status].tone}>{REPORT_LEVEL[output.status].label}</Pill>{' '}
-            <span className="ui-item-detail">Scritto dal CEO alle {formatDateTime(item.finishedAt)}</span>
-          </p>
-          <p className="report-plain">{output.summary}</p>
-          <Link href={reportHref(item.id)} className="ui-row-link">
-            Priorità, punti da guardare e suggerimenti
-          </Link>
-        </div>
-      ) : (
-        <EmptyState icon={<ReportIcon size={24} />} title="Nessun briefing di oggi">
-          Il briefing del mattino lo scrive il CEO quando lo chiedi tu. <Link href={REPORTS_HREF}>Chiedi il briefing</Link>
-        </EmptyState>
-      )}
+      <div className="home-briefing-pair">
+        <section className="home-briefing-part" aria-label="Briefing del mattino">
+          <h3 className="report-subtitle">Briefing del mattino</h3>
+          {!briefing.reachable ? (
+            <Unreachable />
+          ) : briefing.output && briefing.item ? (
+            <TodaySummary item={briefing.item} status={briefing.output.status} summary={briefing.output.summary} more="Priorità, punti da guardare e suggerimenti" />
+          ) : (
+            <EmptyState icon={<ReportIcon size={24} />} title="Nessun briefing di oggi">
+              Il briefing del mattino lo scrive il CEO quando lo chiedi tu. <Link href={REPORTS_HREF}>Chiedi il briefing</Link>
+            </EmptyState>
+          )}
+        </section>
+        <section className="home-briefing-part" aria-label="Rapporto della sera">
+          <h3 className="report-subtitle">Rapporto della sera</h3>
+          {!evening.reachable ? (
+            <Unreachable />
+          ) : evening.output && evening.item ? (
+            <TodaySummary
+              item={evening.item}
+              status={evening.output.status}
+              summary={evening.output.summary}
+              more="Che cosa è successo, che cosa resta aperto e che cosa guardare domani"
+            />
+          ) : (
+            <EmptyState icon={<ReportIcon size={24} />} title="Nessun rapporto della sera di oggi">
+              Il rapporto della sera lo scrive il CEO quando lo chiedi tu o all’ora della pianificazione.{' '}
+              <Link href={REPORTS_HREF}>Chiedi il rapporto della sera</Link>
+            </EmptyState>
+          )}
+        </section>
+      </div>
     </HomeCard>
+  );
+}
+
+interface TodayReport {
+  reachable: boolean;
+  item: AgentReportListItem | undefined;
+  output: { status: SystemReportLevel; summary: string } | null;
+}
+
+/** Ultimo rapporto completato di un compito, solo se è di oggi, con la sua sintesi; l'API che non risponde lo dice. */
+async function todayReport(
+  taskKey: string,
+  isToday: (item: AgentReportListItem | undefined, now: Date) => boolean,
+  isOfTask: (output: object) => boolean,
+): Promise<TodayReport> {
+  const latest = await apiGet<ListResponse<AgentReportListItem>>(`/agent-reports?taskKey=${encodeURIComponent(taskKey)}&status=completed&limit=1`);
+  if (latest.kind !== 'ok') return { reachable: false, item: undefined, output: null };
+  const item = latest.data.items[0];
+  if (!isToday(item, new Date()) || !item) return { reachable: true, item, output: null };
+  const detail = await apiGet<AgentReportResponse>(`/agent-reports/${encodeURIComponent(item.id)}`);
+  const output = detail.kind === 'ok' && detail.data.output !== null && isOfTask(detail.data.output) ? detail.data.output : null;
+  return {
+    reachable: true,
+    item,
+    output: output && 'status' in output && 'summary' in output ? { status: output.status as SystemReportLevel, summary: output.summary } : null,
+  };
+}
+
+function TodaySummary({ item, status, summary, more }: { item: AgentReportListItem; status: SystemReportLevel; summary: string; more: string }) {
+  return (
+    <div className="home-briefing-body">
+      <p className="report-note">{MODEL_TEXT_NOTE}</p>
+      <p className="home-briefing-level">
+        <Pill tone={REPORT_LEVEL[status].tone}>{REPORT_LEVEL[status].label}</Pill>{' '}
+        <span className="ui-item-detail">Scritto dal CEO alle {formatDateTime(item.finishedAt)}</span>
+      </p>
+      <p className="report-plain">{summary}</p>
+      <Link href={reportHref(item.id)} className="ui-row-link">
+        {more}
+      </Link>
+    </div>
   );
 }
 

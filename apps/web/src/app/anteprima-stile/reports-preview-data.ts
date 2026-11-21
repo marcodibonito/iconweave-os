@@ -34,6 +34,9 @@ import {
   type AgentReportScheduleResponse,
   type BriefingFacts,
   type BriefingReportOutput,
+  checkEveningReport,
+  type EveningReportFacts,
+  type EveningReportOutput,
   type LeadQualificationFacts,
   type LeadQualificationReportOutput,
   type SystemReportFacts,
@@ -1658,4 +1661,88 @@ export const DEMO_ASSESSMENT_PREFLIGHT_BLOCKED: AgentReportPreflightResponse = {
   canStart: false,
   blockers: ['MARGIN_NOT_AVAILABLE'],
   margin: { available: false, version: 1, reasons: ['ESTIMATE_MISSING'] },
+};
+
+// ——— Rapporto della sera del CEO (demo) ———
+
+export const DEMO_EVENING_ID = '00000000-0000-4000-8000-00000000e201';
+export const DEMO_EVENING_BAD_ID = '00000000-0000-4000-8000-00000000e202';
+export const DEMO_EVENING_CALL_ID = '00000000-0000-4000-8000-00000000e203';
+
+const noRunToday = { total: 0, byStatus: [], outcomes: [], warnings: [] };
+
+/** La giornata del 20/11/2026 a Roma, inventata: solo conteggi, codici e somme della spesa dei modelli. */
+export const DEMO_EVENING_FACTS: EveningReportFacts = {
+  schemaVersion: 1,
+  generatedAt: '2026-11-20T18:00:00.000Z',
+  day: { date: '2026-11-20', timeZone: 'Europe/Rome', start: '2026-11-19T23:00:00.000Z', end: '2026-11-20T23:00:00.000Z', generatedAtLocalTime: '19:00' },
+  tomorrow: '2026-11-21',
+  currency: 'EUR',
+  emergencyStop: { active: false, since: null },
+  deadlines: {
+    closedToday: { total: 3, byKind: [{ code: 'invoice_collection', count: 2 }, { code: 'f24', count: 1 }] },
+    overdueOpen: { total: 2, byKind: [{ code: 'invoice_collection', count: 2 }] },
+    dueTomorrow: { total: 1, byKind: [{ code: 'subscription_renewal', count: 1 }] },
+  },
+  approvals: { requestedToday: 2, approvedToday: 1, rejectedToday: 0, revokedToday: 0, expiredToday: 0, consumedToday: 1, pending: 1 },
+  outboundEmails: { createdToday: { total: 2, byOrigin: [{ code: 'proposal', count: 1 }, { code: 'payment_reminder', count: 1 }] }, sentToday: 1, failedToday: 0, uncertain: 0 },
+  ledger: { createdToday: { total: 5, byStatus: [{ code: 'COMPLETED', count: 5 }] }, uncertain: 0, uncertainOver24h: 0, uncertainThresholdHours: 24 },
+  connections: {
+    fattureInCloud: { total: 1, byStatus: [{ code: 'completed', count: 1 }], outcomes: [], warnings: [] },
+    mailLeads: { total: 1, byStatus: [{ code: 'completed', count: 1 }], outcomes: [], warnings: [] },
+    mailF24: noRunToday,
+    calendar: { total: 1, byStatus: [{ code: 'failed', count: 1 }], outcomes: [{ code: 'RATE_LIMITED', count: 1 }], warnings: [] },
+  },
+  sales: { leadsCreatedToday: { total: 1, bySource: [{ code: 'email', count: 1 }] }, mailCandidatesToday: 3, opportunitiesWonToday: 0, opportunitiesLostToday: 0, proposalsSentToday: 1 },
+  agentReports: [{ taskKey: 'ceo.briefing', completed: 1, denied: 0, failed: 0 }],
+  modelSpend: { budgetSet: true, spent: '0.4200', reserved: '0.0000', dailyLimit: '5.0000', remaining: '4.5800' },
+};
+
+/** Rapporto con soli numeri dei dati e in forma impersonale: i controlli passano. */
+export const DEMO_EVENING_OUTPUT: EveningReportOutput = {
+  summary: 'Testo dimostrativo, non scritto da un modello. Giornata ordinata: 3 scadenze chiuse, 1 email partita, nessuna azione incerta; resta 1 consenso in attesa.',
+  status: 'attention',
+  happened: [
+    { area: 'deadlines', text: 'Oggi sono state chiuse 3 scadenze, 2 di incasso e 1 di F24 (demo).' },
+    { area: 'emails', text: 'È partita 1 email; risulta 1 versione d’offerta inviata (demo).' },
+    { area: 'connections', text: 'La sincronizzazione del calendario non è riuscita per un limite di richieste (demo).' },
+  ],
+  stillOpen: [
+    { severity: 'warning', area: 'deadlines', text: 'Restano 2 scadenze di incasso scadute e aperte (demo).' },
+    { severity: 'info', area: 'approvals', text: 'Resta 1 richiesta di consenso in attesa (demo).' },
+  ],
+  tomorrow: [{ area: 'deadlines', text: 'Domani scade 1 rinnovo di abbonamento (demo).' }],
+  suggestions: ['Decidere la richiesta di consenso in attesa (demo).', 'Rilanciare la sincronizzazione del calendario (demo).'],
+};
+
+/** Rapporto con un numero che i dati non contengono (7 lead) e un’azione affermata: errori gravi. */
+export const DEMO_EVENING_OUTPUT_BAD: EveningReportOutput = {
+  ...DEMO_EVENING_OUTPUT,
+  summary: 'Testo dimostrativo, non scritto da un modello. Oggi sono arrivati 7 lead e ho inviato i solleciti.',
+  happened: [{ area: 'sales', text: 'Sono arrivati 7 lead dalla posta (demo).' }],
+};
+
+export const DEMO_EVENING_CHECKS = checkEveningReport(DEMO_EVENING_OUTPUT, DEMO_EVENING_FACTS);
+export const DEMO_EVENING_CHECKS_BAD = checkEveningReport(DEMO_EVENING_OUTPUT_BAD, DEMO_EVENING_FACTS);
+
+export const DEMO_EVENING_DONE: AgentReportResponse = {
+  ...DEMO_BRIEFING_DONE,
+  taskKey: 'ceo.evening_report',
+  id: DEMO_EVENING_ID,
+  findings: { critical: 0, warning: 1, info: 1 },
+  modelCallIds: [DEMO_EVENING_CALL_ID],
+  requestedAt: '2026-11-20T17:59:50.000Z',
+  startedAt: '2026-11-20T18:00:00.000Z',
+  finishedAt: '2026-11-20T18:00:40.000Z',
+  input: DEMO_EVENING_FACTS as unknown as Record<string, unknown>,
+  inputHash: '3c5e7a9b1d3f5a7c9e1b3d5f7a9c1e3b5d7f9a1c3e5b7d9f1a3c5e7b9d1f3a5c',
+  output: DEMO_EVENING_OUTPUT,
+  checks: DEMO_EVENING_CHECKS,
+};
+
+export const DEMO_EVENING_BAD: AgentReportResponse = {
+  ...DEMO_EVENING_DONE,
+  id: DEMO_EVENING_BAD_ID,
+  output: DEMO_EVENING_OUTPUT_BAD,
+  checks: DEMO_EVENING_CHECKS_BAD,
 };

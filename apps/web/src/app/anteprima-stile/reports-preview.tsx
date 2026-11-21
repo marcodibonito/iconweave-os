@@ -5,7 +5,8 @@
 // non, listino vuoto), una versione dell'offerta con righe e il suo «Prepara l'invio» (anteprima, destinatario, blocco), la
 // stima del CTO (controlli superati e con errori gravi) con il margine (costo non dichiarato, sotto la soglia) e il modulo
 // del costo giornaliero, il parere del CFO (rilievi gravi, controlli non superati, versione superata, margine non
-// calcolato) e la sua nota in «Prepara l'invio», con testi dichiarati come dimostrativi.
+// calcolato) e la sua nota in «Prepara l'invio», il rapporto della sera del CEO (controlli superati, numero inventato),
+// con testi dichiarati come dimostrativi.
 import Link from 'next/link';
 import { ReportFacts, ReportModel, ReportOutcome, ReportPreflight, ReportRequestButton, ReportsTable, ReportText } from '../../components/agent-reports';
 import { InternalCostForm } from '../../components/internal-cost-form';
@@ -28,6 +29,9 @@ import {
   DEMO_BRIEFING_FACTS,
   DEMO_BRIEFING_OUTPUT,
   DEMO_BRIEFING_PREFLIGHT_DENIED,
+  DEMO_EVENING_BAD,
+  DEMO_EVENING_DONE,
+  DEMO_EVENING_FACTS,
   DEMO_ESTIMATE_BAD,
   DEMO_ESTIMATE_DONE,
   DEMO_ESTIMATE_PREFLIGHT,
@@ -93,6 +97,12 @@ export function ReportsPreview() {
       <ReportText output={DEMO_BRIEFING_OUTPUT} taskKey="ceo.briefing" />
       <h3 className="model-subtitle">Dati inviati per il briefing (demo)</h3>
       <ReportFacts input={DEMO_BRIEFING_FACTS as unknown as Record<string, unknown>} inputHash={DEMO_BRIEFING_DONE.inputHash} taskKey="ceo.briefing" />
+      <h3 className="model-subtitle">Rapporto della sera completato, controlli superati (demo)</h3>
+      {DEMO_EVENING_DONE.output && <ReportText output={DEMO_EVENING_DONE.output} report={DEMO_EVENING_DONE} />}
+      <h3 className="model-subtitle">Rapporto della sera con un numero inventato e un’azione affermata (demo)</h3>
+      {DEMO_EVENING_BAD.output && <ReportText output={DEMO_EVENING_BAD.output} report={DEMO_EVENING_BAD} />}
+      <h3 className="model-subtitle">Dati inviati per il rapporto della sera (demo)</h3>
+      <ReportFacts input={DEMO_EVENING_FACTS as unknown as Record<string, unknown>} inputHash={DEMO_EVENING_DONE.inputHash} taskKey="ceo.evening_report" />
       <h3 className="model-subtitle">Prima di partire (demo: la conferma non accoda nulla)</h3>
       <ReportPreflight preflight={DEMO_REPORT_PREFLIGHT} />
       <div className="report-request">

@@ -29,6 +29,7 @@ import type { OfferEstimateChecks, OfferEstimateDataGroup, OfferEstimateReportOu
 import type { MarginReasonCodeValue } from './internal-cost.js';
 import type { OfferReviewChecks, OfferReviewDataGroup, OfferReviewReportOutput } from './offer-review.js';
 import type { OfferAssessmentChecks, OfferAssessmentDataGroup, OfferAssessmentReportOutput } from './offer-assessment.js';
+import type { EveningReportChecks, EveningReportDataGroup, EveningReportOutput } from './evening-report.js';
 
 // Rapporti degli agenti (migrazione 0023), chiesti a mano dal proprietario: il rapporto tecnico del CTO
 // (`cto.system_report`), il briefing del mattino del CEO (`ceo.briefing`, schemi in `briefing-report.ts`) e la
@@ -39,7 +40,8 @@ import type { OfferAssessmentChecks, OfferAssessmentDataGroup, OfferAssessmentRe
 // soggetto è la trattativa) e la stima del CTO su una trattativa (`cto.offer_estimate`, schemi in `offer-estimate.ts`,
 // migrazione 0031: il soggetto è la trattativa) e il parere del CFO sull'offerta (`cfo.offer_review`, schemi in
 // `offer-review.ts`, migrazione 0033: il soggetto è la trattativa) e la valutazione del CEO sull'offerta
-// (`ceo.offer_assessment`, schemi in `offer-assessment.ts`, migrazione 0036: il soggetto è la trattativa). L'agente
+// (`ceo.offer_assessment`, schemi in `offer-assessment.ts`, migrazione 0036: il soggetto è la trattativa) e il rapporto
+// della sera del CEO (`ceo.evening_report`, schemi in `evening-report.ts`, migrazione 0039: senza soggetto). L'agente
 // riceve un riassunto fatto SOLO di numeri, booleani, date, somme esatte e codici di insiemi chiusi, e scrive un
 // rapporto da leggere: nessun LLM decide nulla (regola 1). Il registro dei compiti (dati, risposta, gruppi) è in
 // `agent-report-tasks.ts`.
@@ -63,6 +65,7 @@ export const AGENT_REPORT_TASK_KEYS = [
   'cto.offer_estimate',
   'cfo.offer_review',
   'ceo.offer_assessment',
+  'ceo.evening_report',
 ] as const;
 export type AgentReportTaskKey = (typeof AGENT_REPORT_TASK_KEYS)[number];
 
@@ -74,7 +77,7 @@ export function isAgentReportTaskKey(value: unknown): value is AgentReportTaskKe
  * Compiti che si possono pianificare (migrazione 0025): solo quelli senza soggetto. La qualificazione di un lead e lo
  * smistamento di un candidato della posta, la bozza d'offerta, la stima del CTO, il parere del CFO e la valutazione del CEO di una trattativa si chiedono a mano, soggetto per soggetto; il database lo impone anche (`agent_report_schedules_task_key_ck`, `agent_reports_subject_origin_ck`).
  */
-export const SCHEDULABLE_REPORT_TASK_KEYS = ['cto.system_report', 'ceo.briefing'] as const satisfies readonly AgentReportTaskKey[];
+export const SCHEDULABLE_REPORT_TASK_KEYS = ['cto.system_report', 'ceo.briefing', 'ceo.evening_report'] as const satisfies readonly AgentReportTaskKey[];
 export type SchedulableReportTaskKey = (typeof SCHEDULABLE_REPORT_TASK_KEYS)[number];
 
 export function isSchedulableReportTaskKey(value: unknown): value is SchedulableReportTaskKey {
@@ -559,7 +562,8 @@ export type AgentReportOutput =
   | OfferDraftReportOutput
   | OfferEstimateReportOutput
   | OfferReviewReportOutput
-  | OfferAssessmentReportOutput;
+  | OfferAssessmentReportOutput
+  | EveningReportOutput;
 /** Gruppi di dati inviati, di qualunque compito. */
 export type AgentReportDataGroup =
   | SystemReportDataGroup
@@ -569,10 +573,18 @@ export type AgentReportDataGroup =
   | OfferDraftDataGroup
   | OfferEstimateDataGroup
   | OfferReviewDataGroup
-  | OfferAssessmentDataGroup;
+  | OfferAssessmentDataGroup
+  | EveningReportDataGroup;
 
 /** Controlli deterministici salvati con il rapporto: qualificazione di un lead, smistamento della posta, bozza d'offerta. */
-export type AgentReportChecks = LeadQualificationChecks | MailTriageChecks | OfferDraftChecks | OfferEstimateChecks | OfferReviewChecks | OfferAssessmentChecks;
+export type AgentReportChecks =
+  | LeadQualificationChecks
+  | MailTriageChecks
+  | OfferDraftChecks
+  | OfferEstimateChecks
+  | OfferReviewChecks
+  | OfferAssessmentChecks
+  | EveningReportChecks;
 
 /**
  * Chiave del compito nella richiesta: qualunque chiave ben formata. Un compito che non produce rapporti non è un errore
@@ -602,7 +614,7 @@ export const agentReportListQuerySchema = z.strictObject({
   limit: listQueryShape.limit,
   offset: listQueryShape.offset,
   taskKey: z
-    .enum(AGENT_REPORT_TASK_KEYS, 'Compito non valido: cto.system_report, ceo.briefing, cmo.lead_qualification, cmo.mail_triage, cmo.offer_draft, cto.offer_estimate, cfo.offer_review o ceo.offer_assessment')
+    .enum(AGENT_REPORT_TASK_KEYS, 'Compito non valido: cto.system_report, ceo.briefing, cmo.lead_qualification, cmo.mail_triage, cmo.offer_draft, cto.offer_estimate, cfo.offer_review, ceo.offer_assessment o ceo.evening_report')
     .optional(),
   status: z.enum(AGENT_REPORT_STATUSES, 'Stato non valido: queued, running, completed, failed o denied').optional(),
   origin: z.enum(AGENT_REPORT_ORIGINS, 'Origine non valida: manual o scheduled').optional(),

@@ -3,6 +3,9 @@ import {
   type AgentReportOutput,
   type AgentReportTaskKey,
   type BriefingFacts,
+  checkEveningReport,
+  type EveningReportFacts,
+  type EveningReportOutput,
   checkLeadQualification,
   checkMailTriage,
   checkOfferDraft,
@@ -26,6 +29,7 @@ import {
 import {
   type Database,
   readBriefingFacts,
+  readEveningReportFacts,
   readLeadQualificationFacts,
   readMailTriageFacts,
   readOfferDraftFacts,
@@ -36,6 +40,7 @@ import {
 } from '@iconweave/database';
 import type { ModelRequest } from '@iconweave/integrations';
 import { buildBriefingRequest } from './briefing.js';
+import { buildEveningReportRequest } from './evening-report.js';
 import { buildLeadQualificationRequest } from './lead-qualification.js';
 import { buildMailTriageRequest } from './mail-triage.js';
 import { buildOfferDraftRequest } from './offer-draft.js';
@@ -153,5 +158,11 @@ export const WORKER_REPORT_TASKS: Readonly<Record<AgentReportTaskKey, WorkerRepo
     checkFacts: (facts) => AGENT_REPORT_TASKS['ceo.offer_assessment'].factsSchema.parse(facts),
     buildRequest: (facts) => buildOfferAssessmentRequest(facts as OfferAssessmentFacts),
     checkOutput: (output, facts) => ({ ...checkOfferAssessment(output as OfferAssessmentReportOutput, facts) }),
+  },
+  'ceo.evening_report': {
+    readFacts: (db, input) => readEveningReportFacts(db, input),
+    checkFacts: (facts) => AGENT_REPORT_TASKS['ceo.evening_report'].factsSchema.parse(facts),
+    buildRequest: (facts) => buildEveningReportRequest(facts as EveningReportFacts),
+    checkOutput: (output, facts) => ({ ...checkEveningReport(output as EveningReportOutput, facts) }),
   },
 };

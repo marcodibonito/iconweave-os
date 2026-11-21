@@ -120,6 +120,7 @@ describe('compiti', () => {
       Object.entries(MODEL_TASKS).map(([key, t]) => [key, t.agentKey, t.dataClass, t.needs.structuredOutput]),
     ).toEqual([
       ['ceo.briefing', 'ceo', 'confidential', true],
+      ['ceo.evening_report', 'ceo', 'confidential', true],
       ['ceo.offer_assessment', 'ceo', 'confidential', true],
       ['cfo.commentary', 'cfo', 'confidential', false],
       ['cfo.offer_review', 'cfo', 'confidential', true],
