@@ -301,6 +301,7 @@ export interface ScheduledReportFact {
 /** Compiti di rapporto che possono avvisare, con il loro nome fisso nel messaggio. */
 export const REPORT_NOTICE_TASK_NAMES: Readonly<Record<string, string>> = Object.freeze({
   'ceo.briefing': 'Briefing del mattino',
+  'ceo.evening_report': 'Rapporto della sera',
   'cto.system_report': 'Rapporto tecnico del CTO',
 });
 export const REPORT_NOTICE_TASK_KEYS = Object.keys(REPORT_NOTICE_TASK_NAMES) as readonly string[];

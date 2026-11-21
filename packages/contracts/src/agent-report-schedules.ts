@@ -3,7 +3,7 @@ import { type AgentReportBlocker, type AgentReportStatus, type SchedulableReport
 import type { ModelDataRegion, ModelRole } from './models.js';
 
 // Pianificazione dei rapporti degli agenti (migrazione 0025): il proprietario accende per un compito di rapporto
-// (briefing del mattino del CEO, rapporto tecnico del CTO) un'ora locale di Roma e i giorni della settimana; il worker,
+// (briefing del mattino e rapporto della sera del CEO, rapporto tecnico del CTO) un'ora locale di Roma e i giorni della settimana; il worker,
 // con un giro ogni minuto, crea il rapporto dovuto con la stessa funzione e la stessa transazione dei rapporti chiesti a
 // mano. Regole pure dei turni in `report-schedule-rules.ts` di `@iconweave/core` (finestra di due ore, nessun
 // recupero). Le versioni della pianificazione sono in sola aggiunta; senza un tetto di spesa non si accende.
@@ -37,11 +37,13 @@ export const REPORT_SCHEDULE_TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 /**
  * Valori proposti alla prima accensione (mai applicati da soli): briefing del mattino alle 07:30 dal lunedì al venerdì
- * (baseline: «briefing 07:30»), rapporto tecnico del CTO spento (con un'ora e un giorno proposti se lo si accende).
+ * (baseline: «briefing 07:30»), rapporto della sera del CEO alle 19:00 dal lunedì al venerdì (baseline: «report 19:00»),
+ * rapporto tecnico del CTO spento (con un'ora e un giorno proposti se lo si accende).
  */
 export const PROPOSED_REPORT_SCHEDULES: Readonly<Record<SchedulableReportTaskKey, { enabled: boolean; time: string; weekdays: readonly number[] }>> = {
   'ceo.briefing': { enabled: true, time: '07:30', weekdays: [1, 2, 3, 4, 5] },
   'cto.system_report': { enabled: false, time: '08:00', weekdays: [1] },
+  'ceo.evening_report': { enabled: true, time: '19:00', weekdays: [1, 2, 3, 4, 5] },
 };
 
 const scheduleTime = z.string('Ora non valida').trim().regex(REPORT_SCHEDULE_TIME_PATTERN, 'Ora non valida: HH:MM, per esempio 07:30');

@@ -71,6 +71,15 @@ export const MODEL_TASKS = {
     dataClass: 'confidential',
     needs: { structuredOutput: true },
   },
+  // Rapporto della sera del CEO (21/11/2026, baseline sezione 8: «Briefing 07:30, report 19:00»): gemello del briefing
+  // del mattino, la giornata di oggi in soli conteggi e codici; chiesto a mano o pianificato. Dati dell'azienda ⇒ solo
+  // `local` o `eu`.
+  'ceo.evening_report': {
+    agentKey: 'ceo',
+    label: 'Rapporto della sera',
+    dataClass: 'confidential',
+    needs: { structuredOutput: true },
+  },
   // Valutazione del CEO sull'offerta (20/11/2026, baseline sezione 17, UC 01: «Offerta versionata, CEO valuta»): il CEO
   // riceve i numeri già calcolati dal codice (ultima versione, margine), gli esiti degli altri agenti (qualificazione,
   // stima, parere del CFO) come dati e le altre trattative solo come conteggi, e ne valuta priorità, condizioni e

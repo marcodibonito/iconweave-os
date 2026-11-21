@@ -274,6 +274,13 @@
       "when": 1795278202510,
       "tag": "0038_data_chiusura",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1795281505069,
+      "tag": "0039_rapporto_serale",
+      "breakpoints": true
     }
   ]
 }

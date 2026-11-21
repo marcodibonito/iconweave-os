@@ -2,17 +2,17 @@
 
 // Server Action dei rapporti degli agenti: inoltra all'API con il cookie del proprietario. Il rapporto lo scrive il
 // worker, chiamando il modello dalla porta d'ingresso dei modelli: qui si chiede soltanto di accodarlo.
-import type { AgentReportResponse, AgentReportScheduleResponse, AgentReportTaskKey, SchedulableReportTaskKey } from '@iconweave/contracts';
+import type { AgentReportResponse, AgentReportScheduleResponse, SchedulableReportTaskKey } from '@iconweave/contracts';
 import { redirect } from 'next/navigation';
 import { apiSend } from '../../lib/api-data';
-import { BRIEFING_TASK, reportTask, SYSTEM_REPORT_TASK } from '../../lib/agent-report-labels';
+import { BRIEFING_TASK, EVENING_TASK, reportTask, SYSTEM_REPORT_TASK } from '../../lib/agent-report-labels';
 import { prepare } from '../../lib/crm-forms';
 import { type FormState, success } from '../../lib/form-state';
 import { REPORT_SCHEDULE_FIELDS, reportScheduleSpec, scheduleAnchor } from '../../lib/report-schedule-labels';
 import { refreshPages } from '../../lib/submit';
 
 /** Il compito non arriva dal browser: ogni compito ha la sua azione, con il compito scritto qui. */
-async function requestReport(taskKey: Exclude<AgentReportTaskKey, 'cmo.lead_qualification' | 'cmo.mail_triage' | 'cmo.offer_draft' | 'cto.offer_estimate' | 'cfo.offer_review' | 'ceo.offer_assessment'>): Promise<FormState> {
+async function requestReport(taskKey: SchedulableReportTaskKey): Promise<FormState> {
   const result = await apiSend<AgentReportResponse>('/agent-reports', 'POST', { taskKey }, { fields: [] });
   // Anche un rifiuto (per esempio un rapporto già in corso) ricarica la pagina: la verifica preventiva lo mostra.
   refreshPages();
@@ -23,6 +23,11 @@ async function requestReport(taskKey: Exclude<AgentReportTaskKey, 'cmo.lead_qual
 /** Briefing del mattino del CEO, chiesto a mano. */
 export async function requestBriefing(): Promise<FormState> {
   return requestReport(BRIEFING_TASK);
+}
+
+/** Rapporto della sera del CEO, chiesto a mano. */
+export async function requestEveningReport(): Promise<FormState> {
+  return requestReport(EVENING_TASK);
 }
 
 /** Rapporto tecnico del CTO. */
@@ -54,6 +59,11 @@ async function saveSchedule(taskKey: SchedulableReportTaskKey, form: FormData): 
 /** Pianificazione del briefing del mattino. */
 export async function saveBriefingSchedule(form: FormData): Promise<FormState> {
   return saveSchedule(BRIEFING_TASK, form);
+}
+
+/** Pianificazione del rapporto della sera del CEO. */
+export async function saveEveningReportSchedule(form: FormData): Promise<FormState> {
+  return saveSchedule(EVENING_TASK, form);
 }
 
 /** Pianificazione del rapporto tecnico del CTO. */

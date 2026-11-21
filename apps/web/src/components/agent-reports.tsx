@@ -11,6 +11,7 @@ import {
   type AgentReportStatus,
   type BriefingReportOutput,
   isBriefingOutput,
+  isEveningReportOutput,
   isLeadQualificationOutput,
   isMailTriageOutput,
   isOfferDraftOutput,
@@ -57,6 +58,7 @@ import { regionPlace, ROUTE_TEXT } from '../lib/model-labels';
 import { HashView } from './approvals';
 import { ActionForm, SubmitButton } from './form';
 import { AlertIcon, AttentionIcon, CheckIcon, InfoIcon, ReportIcon } from './icons';
+import { EveningReportText } from './evening-report';
 import { LeadQualificationText } from './lead-qualification';
 import { MailTriageText } from './mail-triage';
 import { OfferDraftText } from './offer-draft';
@@ -256,7 +258,8 @@ export function ReportOutcome({ report }: { report: Pick<AgentReportResponse, 't
 }
 
 /**
- * Il rapporto del suo compito: il briefing con priorità e punti da guardare, il rapporto tecnico con le osservazioni, la
+ * Il rapporto del suo compito: il briefing con priorità e punti da guardare, il rapporto della sera con che cosa è
+ * successo, che cosa resta aperto e che cosa guardare domani (con `report`, anche i controlli), il rapporto tecnico con le osservazioni, la
  * qualificazione di un lead con i controlli e la bozza (con `report`, anche «Usa la bozza»), la bozza d'offerta con le voci
  * e i controlli (con `report`, anche «Crea la versione dalla bozza»).
  */
@@ -275,6 +278,7 @@ export function ReportText({
   if (isOfferDraftOutput(output)) return report ? <OfferDraftText output={output} report={report} /> : <OfferDraftText output={output} />;
   if (isLeadQualificationOutput(output)) return report ? <LeadQualificationText output={output} report={report} /> : <LeadQualificationText output={output} />;
   if (isMailTriageOutput(output)) return <MailTriageText output={output} checks={parseMailTriageChecks(report?.checks ?? null)} />;
+  if (isEveningReportOutput(output)) return report ? <EveningReportText output={output} checks={report.checks} /> : <EveningReportText output={output} />;
   return isBriefingOutput(output) ? <BriefingText output={output} /> : <SystemReportText output={output} taskKey={taskKey} />;
 }
 

@@ -27,7 +27,14 @@ import {
 } from '../../lib/report-schedule-labels';
 import { requireOwner } from '../../lib/session';
 import { ServiceUnavailable } from '../service-unavailable';
-import { requestBriefing, requestSystemReport, saveBriefingSchedule, saveSystemReportSchedule } from './actions';
+import {
+  requestBriefing,
+  requestEveningReport,
+  requestSystemReport,
+  saveBriefingSchedule,
+  saveEveningReportSchedule,
+  saveSystemReportSchedule,
+} from './actions';
 
 import type { ReactNode } from 'react';
 
@@ -45,13 +52,21 @@ const FILTERS: readonly FilterSpec[] = [
  * Azione di richiesta di ogni compito con una scheda qui: il compito è scritto nella Server Action, non arriva dal browser.
  * La qualificazione di un lead si chiede dalla scheda del lead (`/crm/lead/{id}`).
  */
-const REQUEST_ACTIONS = { 'ceo.briefing': requestBriefing, 'cto.system_report': requestSystemReport } as const satisfies Record<
+const REQUEST_ACTIONS = {
+  'ceo.briefing': requestBriefing,
+  'ceo.evening_report': requestEveningReport,
+  'cto.system_report': requestSystemReport,
+} as const satisfies Record<
   SchedulableReportTaskKey,
   unknown
 >;
 
 /** Salvataggio della pianificazione di ogni compito, con il compito scritto nella Server Action. */
-const SCHEDULE_ACTIONS = { 'ceo.briefing': saveBriefingSchedule, 'cto.system_report': saveSystemReportSchedule } as const satisfies Record<
+const SCHEDULE_ACTIONS = {
+  'ceo.briefing': saveBriefingSchedule,
+  'ceo.evening_report': saveEveningReportSchedule,
+  'cto.system_report': saveSystemReportSchedule,
+} as const satisfies Record<
   SchedulableReportTaskKey,
   unknown
 >;

@@ -21,6 +21,7 @@ let h: Harness;
 let api: Api;
 type Reply<T> = T & ErrorResponse;
 const TASK = 'ceo.briefing';
+const EVENING = 'ceo.evening_report';
 
 const schedules = (session?: string) => api<Reply<AgentReportSchedulesResponse>>('/agent-reports/schedules', session ? { session } : {});
 const put = (body: unknown, task = TASK, session?: string) =>
@@ -83,7 +84,8 @@ describe('pianificazione', () => {
     expect(reply.status).toBe(200);
     expect(reply.body.now).toBe(NOW);
     expect(reply.body.budgetConfigured).toBe(true);
-    expect(reply.body.items.map((i) => i.taskKey)).toEqual(['cto.system_report', 'ceo.briefing']);
+    expect(reply.body.items.map((i) => i.taskKey)).toEqual(['cto.system_report', 'ceo.briefing', 'ceo.evening_report']);
+    expect(itemOf(reply, EVENING)).toMatchObject({ version: 0, enabled: false, proposed: { enabled: true, time: '19:00', weekdays: [1, 2, 3, 4, 5] } });
     expect(itemOf(reply)).toMatchObject({
       version: 0,
       enabled: false,
@@ -185,6 +187,28 @@ describe('pianificazione', () => {
     });
     expect((await api(`/agent-reports/schedules/${TASK}/preview?time=8&weekdays=6`)).status).toBe(400);
     expect((await schedules()).body.items.find((i) => i.taskKey === TASK)?.version).toBe(2);
+  });
+
+  it('rapporto della sera: si accende alle 19:00 con lo stesso modello del CEO; la sua fila di versioni è separata', async () => {
+    const preview = await api<Reply<AgentReportSchedulePreviewResponse>>(`/agent-reports/schedules/${EVENING}/preview?time=19:00&weekdays=1,2,3,4,5`);
+    expect(preview.status).toBe(200);
+    // Venerdì 13 alle 09:00: il turno di stasera alle 19:00 di Roma è il prossimo e si conta tra i rimasti.
+    expect(preview.body).toMatchObject({ taskKey: EVENING, nextRun: { date: '2026-11-13', at: '2026-11-13T18:00:00.000Z' }, enableBlockers: [] });
+    const saved = await put({ expectedVersion: 0, enabled: true, time: '19:00', weekdays: [1, 2, 3, 4, 5], reason: 'Sera' }, EVENING);
+    expect(saved.status).toBe(200);
+    expect(saved.body).toMatchObject({
+      taskKey: EVENING,
+      version: 1,
+      enabled: true,
+      time: '19:00',
+      nextRun: { date: '2026-11-13', at: '2026-11-13T18:00:00.000Z' },
+      dueNow: null,
+      // 13, 16–20, 23–27 e 30 novembre.
+      estimate: { remainingRuns: 12, month: '2026-11' },
+      canEnable: true,
+    });
+    expect(itemOf(await schedules())?.version).toBe(2);
+    expect((await put({ expectedVersion: 0, enabled: false, time: '19:00', weekdays: [] }, EVENING)).status).toBe(409);
   });
 
   it('isolamento: l’altra azienda vede la sua (mai salvata, senza tetto); non si accende senza tetto', async () => {

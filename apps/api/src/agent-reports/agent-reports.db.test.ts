@@ -11,6 +11,7 @@ import type {
   ModelCatalogCreateInput,
   ModelCatalogEntryResponse,
   BriefingReportOutput,
+  EveningReportOutput,
   LeadQualificationReportOutput,
   MailCandidateResponse,
   MailTriageBatchPreflightResponse,
@@ -29,6 +30,8 @@ import type {
 import {
   AGENT_REPORT_QUEUE,
   BRIEFING_DATA_GROUPS,
+  checkEveningReport,
+  EVENING_REPORT_DATA_GROUPS,
   checkLeadQualification,
   checkMailTriage,
   checkOfferDraft,
@@ -46,6 +49,7 @@ import {
   finishAgentReport,
   insertModelBudgetVersion,
   readBriefingFacts,
+  readEveningReportFacts,
   readLeadQualificationFacts,
   readMailTriageFacts,
   readOfferDraftFacts,
@@ -518,8 +522,9 @@ describe('briefing del mattino del CEO', () => {
     const refused = await api<Reply<{ code: string; violations: Array<{ taskKey: string }> }>>('/models/assignments/ceo', { method: 'PUT', body });
     expect(refused.status).toBe(409);
     expect(refused.body.code).toBe('MODEL_DATA_CLASS_VIOLATION');
-    // Anche la valutazione dell'offerta (dati riservati) chiede la forzatura: il CEO ha due compiti riservati.
-    expect(refused.body.violations.map((v) => v.taskKey)).toEqual([BRIEFING, 'ceo.offer_assessment']);
+    // Anche il rapporto della sera e la valutazione dell'offerta (dati riservati) chiedono la forzatura: il CEO ha tre
+    // compiti riservati.
+    expect(refused.body.violations.map((v) => v.taskKey)).toEqual([BRIEFING, 'ceo.evening_report', 'ceo.offer_assessment']);
     const forced = await api<Reply<ModelAssignmentUpdateResponse>>('/models/assignments/ceo', {
       method: 'PUT',
       body: {
@@ -528,6 +533,7 @@ describe('briefing del mattino del CEO', () => {
           reason: 'Prova del briefing',
           violations: [
             { taskKey: BRIEFING, entryId: usEntry, role: 'primary' },
+            { taskKey: 'ceo.evening_report', entryId: usEntry, role: 'primary' },
             { taskKey: 'ceo.offer_assessment', entryId: usEntry, role: 'primary' },
           ],
         },
@@ -620,6 +626,106 @@ describe('briefing del mattino del CEO', () => {
     const technical = await api<ListResponse<AgentReportListItem>>(`/agent-reports?taskKey=${TASK}`);
     expect(technical.body.items.every((r) => r.taskKey === TASK)).toBe(true);
     expect((await preflightBriefing()).body).toMatchObject({ pending: null, canStart: true });
+  });
+});
+
+describe('rapporto della sera del CEO', () => {
+  const EVENING = 'ceo.evening_report';
+  const preflightEvening = (session?: string) => api<Reply<AgentReportPreflightResponse>>(`/agent-reports/preflight?taskKey=${EVENING}`, session ? { session } : {});
+  let eveningId = '';
+
+  it('verifica preventiva: dati riservati del CEO, solo Europa o locale, i gruppi della giornata; con la voce europea parte', async () => {
+    const reply = await preflightEvening();
+    expect(reply.status).toBe(200);
+    expect(reply.body).toMatchObject({
+      taskKey: EVENING,
+      taskLabel: 'Rapporto della sera',
+      agentKey: 'ceo',
+      dataClass: 'confidential',
+      allowedRegions: ['local', 'eu'],
+      willUse: 'primary',
+      blockers: [],
+      canStart: true,
+    });
+    expect(reply.body.dataGroups).toEqual([...EVENING_REPORT_DATA_GROUPS]);
+    // Nell'altra azienda il CEO non ha un modello.
+    expect((await preflightEvening(h.sessionB)).body).toMatchObject({ blockers: expect.arrayContaining(['MODEL_NOT_ASSIGNED']), canStart: false });
+  });
+
+  it('richiesta: 202 senza soggetto, una sola in corso (409 con il rapporto), indipendente dal briefing; un soggetto è vietato', async () => {
+    const withLead = await ask({ taskKey: EVENING, leadId: missingId() });
+    expect(withLead.status).toBe(422);
+    expect(withLead.body).toMatchObject({ field: 'leadId' });
+    const reply = await ask({ taskKey: EVENING });
+    expect(reply.status).toBe(202);
+    expect(reply.body).toMatchObject({ taskKey: EVENING, agentKey: 'ceo', status: 'queued', origin: 'manual', leadId: null, opportunityId: null });
+    eveningId = reply.body.id;
+    const again = await ask({ taskKey: EVENING });
+    expect(again.status).toBe(409);
+    expect(again.body).toMatchObject({ code: 'AGENT_REPORT_PENDING', reportId: eveningId });
+    expect((await preflightEvening()).body).toMatchObject({ blockers: ['REPORT_PENDING'], pending: { id: eveningId } });
+  });
+
+  it('completato: dati inviati esatti, rapporto e controlli nella scheda; filtro per compito', async () => {
+    const facts = (await readEveningReportFacts(h.db, { organizationId: h.organizationA, now: new Date(NOW) })) as unknown as JsonObject;
+    expect(await claimAgentReport(h.db, { organizationId: h.organizationA, reportId: eveningId, input: facts, now: new Date(NOW) })).not.toBeNull();
+    const ceoId = await agentId('ceo');
+    const assignments = await h.db
+      .select({ id: schema.modelAssignments.id, version: schema.modelAssignments.version })
+      .from(schema.modelAssignments)
+      .where(and(eq(schema.modelAssignments.organizationId, h.organizationA), eq(schema.modelAssignments.agentId, ceoId)));
+    const ceoAssignmentId = assignments.sort((a, b) => b.version - a.version)[0]?.id ?? '';
+    const callId = await recordStartedModelCall(h.db, {
+      reservation: { budgetVersionId: budgetA, reservedEur: '0.0500' },
+      organizationId: h.organizationA,
+      agentKey: 'ceo',
+      taskKey: EVENING,
+      target: {
+        agentId: ceoId,
+        dataClass: 'confidential',
+        assignmentId: ceoAssignmentId,
+        entryId: entryA,
+        route: 'anthropic_bedrock',
+        modelId: 'eu.anthropic.fable-5-2',
+        region: 'eu',
+        overrideId: null,
+        attempt: 1,
+      },
+      now: new Date(NOW),
+    });
+    const evening: EveningReportOutput = {
+      summary: 'Giornata senza novità.',
+      status: 'ok',
+      happened: [],
+      stillOpen: [{ severity: 'warning', area: 'approvals', text: 'Guardare i consensi in attesa.' }],
+      tomorrow: [{ area: 'deadlines', text: 'Guardare lo scadenzario.' }],
+      suggestions: [],
+    };
+    const checks = checkEveningReport(evening, facts);
+    await finishAgentReport(h.db, {
+      organizationId: h.organizationA,
+      reportId: eveningId,
+      now: new Date(Date.parse(NOW) + 20_000),
+      outcome: {
+        status: 'completed',
+        output: evening,
+        outputChecks: checks as unknown as JsonObject,
+        modelCallIds: [callId],
+        modelEntryId: entryA,
+        region: 'eu',
+        forced: false,
+        estimatedCost: '0.0200',
+        currency: 'USD',
+      },
+    });
+    const detail = await api<AgentReportResponse>(`/agent-reports/${eveningId}`);
+    expect(detail.status).toBe(200);
+    expect(detail.body).toMatchObject({ taskKey: EVENING, status: 'completed', reportStatus: 'ok', findings: { critical: 0, warning: 1, info: 0 }, output: evening, checks });
+    expect(detail.body.input).toEqual(facts);
+    expect(Object.keys(detail.body.input ?? {}).sort()).toEqual([...EVENING_REPORT_DATA_GROUPS].sort());
+    const list = await api<ListResponse<AgentReportListItem>>(`/agent-reports?taskKey=${EVENING}`);
+    expect(list.body.items.map((r) => r.id)).toEqual([eveningId]);
+    expect((await preflightEvening()).body).toMatchObject({ pending: null, canStart: true });
   });
 });
 

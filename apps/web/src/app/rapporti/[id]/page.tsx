@@ -5,7 +5,7 @@ import { ReportFacts, ReportModel, ReportOutcome, ReportStatusPill, ReportText }
 import { AutoRefresh } from '../../../components/auto-refresh';
 import { Card, Notice, PageHeader } from '../../../components/ui';
 import { WorkPage } from '../../../components/work-page';
-import { isActiveReport, reportTask, REPORTS_HREF } from '../../../lib/agent-report-labels';
+import { EVENING_TASK, isActiveReport, reportTask, REPORTS_HREF } from '../../../lib/agent-report-labels';
 import { apiGet } from '../../../lib/api-data';
 import { formatDateTime } from '../../../lib/format';
 import { LEAD_TASK, leadHref } from '../../../lib/lead-qualification-labels';
@@ -22,22 +22,17 @@ export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Rapporto · Iconweave OS' };
 
 /** Titolo della scheda del testo, secondo il compito. */
-const outputTitle = (taskKey: string): string =>
-  taskKey === 'ceo.briefing'
-    ? 'Briefing'
-    : taskKey === LEAD_TASK
-      ? 'Qualificazione'
-      : taskKey === MAIL_TASK
-        ? 'Smistamento'
-        : taskKey === OFFER_TASK
-          ? 'Bozza d’offerta'
-          : taskKey === ESTIMATE_TASK
-            ? 'Stima del lavoro'
-            : taskKey === REVIEW_TASK
-              ? 'Parere del CFO'
-              : taskKey === ASSESSMENT_TASK
-                ? 'Valutazione del CEO'
-                : 'Rapporto';
+const OUTPUT_TITLES: Readonly<Record<string, string>> = {
+  'ceo.briefing': 'Briefing',
+  [EVENING_TASK]: 'Rapporto della sera',
+  [LEAD_TASK]: 'Qualificazione',
+  [MAIL_TASK]: 'Smistamento',
+  [OFFER_TASK]: 'Bozza d’offerta',
+  [ESTIMATE_TASK]: 'Stima del lavoro',
+  [REVIEW_TASK]: 'Parere del CFO',
+  [ASSESSMENT_TASK]: 'Valutazione del CEO',
+};
+const outputTitle = (taskKey: string): string => (Object.hasOwn(OUTPUT_TITLES, taskKey) ? (OUTPUT_TITLES[taskKey] as string) : 'Rapporto');
 
 export default async function ReportPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;

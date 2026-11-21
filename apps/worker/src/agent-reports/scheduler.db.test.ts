@@ -187,6 +187,38 @@ describe('giro della pianificazione', () => {
     expect(await queuedJobs(reports[0]?.id as string)).toBe(1);
   });
 
+  it('rapporto della sera alle 19:00: il turno nasce per il suo compito, accanto al briefing del mattino', async () => {
+    const a = await owner('sera', true);
+    await insertReportScheduleVersion(db, {
+      organizationId: a.org,
+      taskKey: 'ceo.evening_report',
+      version: 1,
+      enabled: true,
+      minute: 19 * 60,
+      weekdays: [1, 2, 3, 4, 5],
+      reason: null,
+      userId: a.user,
+      now: new Date('2026-11-01T00:00:00.000Z'),
+    });
+    // 18:59 di Roma: prima dell'ora, niente sera (e il briefing è fuori finestra).
+    expect((await scheduler.tick(new Date('2026-11-18T17:59:00.000Z'))).results.filter((r) => r.organizationId === a.org)).toEqual([]);
+    // 19:01 di Roma.
+    const result = await scheduler.tick(new Date('2026-11-18T18:01:00.000Z'));
+    const mine = result.results.filter((r) => r.organizationId === a.org);
+    expect(mine).toHaveLength(1);
+    expect(mine[0]).toMatchObject({ taskKey: 'ceo.evening_report', result: { status: 'created' } });
+    const reports = await db
+      .select({ id: schema.agentReports.id, taskKey: schema.agentReports.taskKey, scheduledFor: schema.agentReports.scheduledFor })
+      .from(schema.agentReports)
+      .where(and(eq(schema.agentReports.organizationId, a.org), eq(schema.agentReports.origin, 'scheduled')));
+    expect(reports).toEqual([{ id: expect.any(String), taskKey: 'ceo.evening_report', scheduledFor: '2026-11-18' }]);
+    expect(await queuedJobs(reports[0]?.id as string)).toBe(1);
+    expect(await loadScheduleTurn(db, { organizationId: a.org, taskKey: 'ceo.evening_report', scheduledFor: '2026-11-18' })).toMatchObject({
+      status: 'created',
+      skipCode: null,
+    });
+  });
+
   it('coda del giro: `stately`, nessun ritentativo; spenta con schedule null', async () => {
     await startAgentReportScheduleWorkers({ boss, scheduler, logger, schedule: null });
     expect(await boss.getQueue(AGENT_REPORT_SCHEDULE_QUEUE)).toMatchObject({ name: AGENT_REPORT_SCHEDULE_QUEUE, policy: 'stately', retryLimit: 0 });

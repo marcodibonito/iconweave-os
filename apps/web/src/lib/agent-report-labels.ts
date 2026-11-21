@@ -1,4 +1,4 @@
-// Rapporti degli agenti visti dall'interfaccia (il briefing del mattino del CEO, il rapporto tecnico del CTO, la
+// Rapporti degli agenti visti dall'interfaccia (il briefing del mattino e il rapporto della sera del CEO, il rapporto tecnico del CTO, la
 // qualificazione di un lead, lo smistamento della posta e la bozza d'offerta del CMO, la stima del CTO e il parere del
 // CFO su una trattativa): compiti,
 // stati, esiti, ragioni per cui non partirebbe, aree e gravità del rapporto, gruppi e campi dei dati inviati al modello,
@@ -87,6 +87,15 @@ import {
   assessmentMarginNotAvailableText,
   assessmentValueText,
 } from './offer-assessment-labels';
+import {
+  EVENING_AREA_TEXT,
+  EVENING_DATA_GROUP_TEXT,
+  EVENING_DATA_SCOPE_NOTE,
+  EVENING_FACT_FIELD_TEXT,
+  EVENING_TASK,
+  eveningAreaText,
+  eveningValueText,
+} from './evening-report-labels';
 import { agentText, CHATGPT_REAUTHORIZE_COMMAND, dataClassText, REGION_TEXT, regionPlace, ROLE_TEXT, ROUTE_TEXT } from './model-labels';
 
 export const SYSTEM_REPORT_TASK = 'cto.system_report';
@@ -97,7 +106,7 @@ export const modelCallHref = (id: string): string => `/impostazioni/modelli/chia
 export const catalogEntryHref = (id: string): string => `/impostazioni/modelli/catalogo/${encodeURIComponent(id)}`;
 export const CTO_MODEL_HREF = '/impostazioni/modelli/cto';
 export const CEO_MODEL_HREF = '/impostazioni/modelli/ceo';
-export { ASSESSMENT_TASK, CFO_MODEL_HREF, CMO_MODEL_HREF, ESTIMATE_TASK, LEAD_TASK, MAIL_TASK, OFFER_TASK, REVIEW_TASK };
+export { ASSESSMENT_TASK, CFO_MODEL_HREF, EVENING_AREA_TEXT, EVENING_TASK, CMO_MODEL_HREF, ESTIMATE_TASK, LEAD_TASK, MAIL_TASK, OFFER_TASK, REVIEW_TASK };
 
 /** Nota fissa sopra ogni rapporto. */
 export const MODEL_TEXT_NOTE = 'È un testo scritto da un modello: verificalo; il sistema non lo usa per decidere nulla.';
@@ -1035,6 +1044,27 @@ export const REPORT_TASKS: Readonly<Record<AgentReportTaskKey, ReportTaskText>> 
     fieldText: BRIEFING_FACT_FIELD_TEXT,
     valueText: briefingValueText,
   },
+  'ceo.evening_report': {
+    taskKey: EVENING_TASK,
+    title: 'Rapporto della sera del CEO',
+    agent: CEO_TEXT,
+    intro:
+      'Il CEO riceve la giornata di oggi (scadenze chiuse, scadute e di domani, consensi, email in uscita, azioni esterne, collegamenti, ' +
+      'lead e trattative chiuse, rapporti degli agenti, spesa dei modelli) fatta di conteggi, codici, date e ore, e scrive che cosa è ' +
+      'successo, che cosa resta aperto e che cosa guardare domani. È in autonomia A, osservatore: racconta e suggerisce, non decide. Lo ' +
+      'chiedi tu, quando vuoi, oppure parte da solo se accendi la pianificazione (proposta alle 19:00 dal lunedì al venerdì).',
+    requestLabel: 'Chiedi il rapporto della sera',
+    confirmTitle: 'Chiedere il rapporto della sera al CEO?',
+    confirmLabel: 'Chiedi il rapporto',
+    queued: 'Rapporto della sera in coda: lo scrive il worker, chiamando il modello del CEO. Lo stato si aggiorna da sé; se il worker non è avviato, resta in coda.',
+    the: 'il rapporto della sera',
+    observation: ['punto aperto', 'punti aperti'],
+    observationsTitle: 'Che cosa resta aperto',
+    scopeNote: EVENING_DATA_SCOPE_NOTE,
+    groupText: EVENING_DATA_GROUP_TEXT,
+    fieldText: EVENING_FACT_FIELD_TEXT,
+    valueText: eveningValueText,
+  },
   'cto.system_report': {
     taskKey: SYSTEM_REPORT_TASK,
     title: 'Rapporto tecnico del CTO',
@@ -1180,10 +1210,11 @@ export const REPORT_TASKS: Readonly<Record<AgentReportTaskKey, ReportTaskText>> 
 };
 
 /**
- * Ordine delle schede di richiesta e pianificazione in `/rapporti`: prima il briefing, poi il rapporto tecnico. La
+ * Ordine delle schede di richiesta e pianificazione in `/rapporti`: prima il briefing, poi il rapporto della sera, poi il
+ * rapporto tecnico. La
  * qualificazione di un lead non ha scheda qui: si chiede dalla scheda del lead e non si pianifica.
  */
-export const REPORT_TASK_ORDER: readonly SchedulableReportTaskKey[] = [BRIEFING_TASK, SYSTEM_REPORT_TASK];
+export const REPORT_TASK_ORDER: readonly SchedulableReportTaskKey[] = [BRIEFING_TASK, EVENING_TASK, SYSTEM_REPORT_TASK];
 
 /**
  * Compiti nel filtro dell'elenco di `/rapporti`: tutti, quelli del CMO (su un lead, su un candidato della posta, su una
@@ -1191,6 +1222,7 @@ export const REPORT_TASK_ORDER: readonly SchedulableReportTaskKey[] = [BRIEFING_
  */
 export const REPORT_FILTER_ORDER: readonly AgentReportTaskKey[] = [
   BRIEFING_TASK,
+  EVENING_TASK,
   SYSTEM_REPORT_TASK,
   LEAD_TASK,
   MAIL_TASK,
@@ -1232,6 +1264,7 @@ export const dataGroupsText = (taskKey: string, groups: readonly string[]): stri
 /** Area di una voce del rapporto, con le parole del compito. */
 export function reportAreaText(taskKey: string, area: string): string {
   if (taskKey === BRIEFING_TASK) return Object.hasOwn(BRIEFING_AREA_TEXT, area) ? BRIEFING_AREA_TEXT[area as BriefingArea] : area;
+  if (taskKey === EVENING_TASK) return eveningAreaText(area);
   return areaText(area);
 }
 

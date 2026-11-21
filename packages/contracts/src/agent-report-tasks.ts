@@ -59,6 +59,14 @@ import {
   type OfferAssessmentReportOutput,
   parseOfferAssessmentChecks,
 } from './offer-assessment.js';
+import {
+  EVENING_REPORT_DATA_GROUPS,
+  eveningReportFactsSchema,
+  eveningReportOutputSchema,
+  type EveningReportOutput,
+  isEveningReportOutput,
+  parseEveningReportChecks,
+} from './evening-report.js';
 
 // Registro dei compiti di rapporto: per ognuno lo schema chiuso dei dati inviati, lo schema della risposta e i gruppi
 // di dati. Database, worker, API e interfaccia scelgono da qui invece di condizioni sparse sul compito. Le istruzioni
@@ -99,6 +107,7 @@ export const AGENT_REPORT_TASKS: {
   readonly 'cto.offer_estimate': AgentReportTaskSpec<OfferEstimateReportOutput>;
   readonly 'cfo.offer_review': AgentReportTaskSpec<OfferReviewReportOutput>;
   readonly 'ceo.offer_assessment': AgentReportTaskSpec<OfferAssessmentReportOutput>;
+  readonly 'ceo.evening_report': AgentReportTaskSpec<EveningReportOutput>;
 } = {
   'cto.system_report': {
     factsSchema: systemReportFactsSchema,
@@ -156,6 +165,13 @@ export const AGENT_REPORT_TASKS: {
     maxInputBytes: AGENT_REPORT_MAX_INPUT_BYTES,
     maxOutputTokens: AGENT_REPORT_MAX_OUTPUT_TOKENS,
   },
+  'ceo.evening_report': {
+    factsSchema: eveningReportFactsSchema,
+    outputSchema: eveningReportOutputSchema,
+    dataGroups: EVENING_REPORT_DATA_GROUPS,
+    maxInputBytes: AGENT_REPORT_MAX_INPUT_BYTES,
+    maxOutputTokens: AGENT_REPORT_MAX_OUTPUT_TOKENS,
+  },
 };
 
 export function agentReportTask(taskKey: AgentReportTaskKey): AgentReportTaskSpec {
@@ -206,14 +222,16 @@ export function parseAgentReportChecks(taskKey: string, value: unknown): AgentRe
   if (taskKey === 'cto.offer_estimate') return parseOfferEstimateChecks(value);
   if (taskKey === 'cfo.offer_review') return parseOfferReviewChecks(value);
   if (taskKey === 'ceo.offer_assessment') return parseOfferAssessmentChecks(value);
+  if (taskKey === 'ceo.evening_report') return parseEveningReportChecks(value);
   return null;
 }
 
 /**
- * Osservazioni di un rapporto (punti da guardare nel briefing), per gravità; la qualificazione di un lead non ha
+ * Osservazioni di un rapporto (punti da guardare nel briefing, ciò che resta aperto nel rapporto della sera), per gravità; la qualificazione di un lead non ha
  * osservazioni con gravità (ha rischi, che non si contano così).
  */
 export function reportObservations(output: AgentReportOutput): ReadonlyArray<{ severity: SystemReportSeverity }> {
   if (isSubjectOutput(output)) return [];
+  if (isEveningReportOutput(output)) return output.stillOpen;
   return isBriefingOutput(output) ? output.watchItems : output.findings;
 }

@@ -1353,8 +1353,29 @@ condivisa da più trattative dello stesso lead è contata in ognuna, `LEAD_QUALI
 `/crm/consuntivi?anno=AAAA` con anno prima e dopo, indicatori col valore o il motivo, soglia detta proposta, elenco con
 i rimandi; etichette in `lib/outcome-labels.ts`, componenti in `components/opportunity-outcome.tsx`; demo in
 `/anteprima-stile`.
-Prove: 2948 senza database (core 455, governor 88, contratti 299, database 57, integrations 296, API 101, worker 118, interfaccia
-1534), 1412 su PostgreSQL reale (database 528, integrations 146, API 537, worker 201). Tutto il resto indicato qui
+Rapporto della sera del CEO (21/11/2026, Prompt 1 della puntata 45; baseline sezione 8, «Briefing 07:30, report 19:00»;
+nessun rapporto vero ancora chiesto, nessuna chiamata vera; interfaccia provata solo su `/anteprima-stile`): compito
+`ceo.evening_report` (agente `ceo`, «Rapporto della sera», dati `confidential`: solo modelli `local` o `eu` salvo
+forzatura, quindi la riserva US del CEO chiede ora una forzatura per tre compiti; risposta strutturata, senza soggetto),
+chiesto a mano o pianificato (`SCHEDULABLE_REPORT_TASK_KEYS` = briefing, sera, CTO; valori proposti 19:00 dal lunedì al
+venerdì, mai applicati da soli); stessa strada dei rapporti (coda `agent-report`, preflight, lease, `ModelGateway`, tetto
+di spesa, nessun secondo tentativo, avvisi Telegram dei pianificati con testo fisso). La migrazione 0039 (nessuna tabella
+nuova: 58) allarga `agent_report_schedules_task_key_ck`, `notifications_report_ck` e `agent_reports_output_checks_ck`
+(controlli obbligatori a completamento). Dati: `readEveningReportFacts` (`packages/database/src/evening-report-facts.ts`,
+`repeatable read, read only`, solo la giornata di oggi nel fuso Europe/Rome), forma chiusa `eveningReportFactsSchema`
+(`packages/contracts/src/evening-report.ts`, `schemaVersion` 1): scadenze chiuse oggi, scadute aperte e di domani per
+tipo, consensi chiesti, decisi, revocati e scaduti, email in uscita per origine ed esito, registro per stato e incerte,
+esecuzioni di oggi di importazioni, posta e calendario per esito, lead e candidati arrivati, trattative chiuse oggi
+(`closed_at`), versioni inviate, rapporti per compito ed esito, spesa dei modelli di oggi rispetto al tetto del giorno,
+arresto di emergenza; solo conteggi, codici, ore e somme, mai nomi, email, oggetti o testi. Istruzioni fisse
+`EVENING_REPORT_INSTRUCTIONS` (`apps/worker/src/agent-reports/evening-report.ts`); risposta `eveningReportOutputSchema`
+(sintesi, stato, `happened`, `stillOpen`, `tomorrow`, `suggestions`); controlli `checkEveningReport` (`INVENTED_NUMBER` e
+`ACTION_CLAIM` gravi; le azioni si cercano in prima persona, il passivo è ammesso) salvati in `output_checks`.
+Interfaccia: scheda e pianificazione in `/rapporti`, il rapporto secondo il compito in `/rapporti/{id}`, in Home la
+scheda «Briefing e rapporto della sera di oggi» con due parti indipendenti; etichette in `lib/evening-report-labels.ts`,
+componenti in `components/evening-report.tsx`; demo in `/anteprima-stile`.
+Prove: 2972 senza database (core 455, governor 88, contratti 310, database 57, integrations 296, API 101, worker 121, interfaccia
+1544), 1425 su PostgreSQL reale (database 533, integrations 146, API 541, worker 205). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.
