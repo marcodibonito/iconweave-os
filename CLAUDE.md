@@ -1327,8 +1327,34 @@ silenzio notturno; non più attiva ⇒ `obsolete`. La migrazione 0037 (nessuna t
 trigger `notifications_override_guard` (forzatura della stessa azienda, non revocata, che scade entro 168 ore da
 `matured_at`). API: `modelOverridesEnabled` in `GET|PUT /notifications/settings` (facoltativo nel PUT); interfaccia: gruppo
 «Forzature dei modelli in scadenza» nelle preferenze e tipo in parole nell'elenco.
-Prove: 2917 senza database (core 444, governor 88, contratti 295, database 57, integrations 296, API 99, worker 118, interfaccia
-1520), 1396 su PostgreSQL reale (database 517, integrations 146, API 532, worker 201). Tutto il resto indicato qui
+Consuntivo della trattativa (21/11/2026, Prompt 1 della puntata 44; baseline sezione 17, UC 01 «CRM e consuntivo (prova e
+metriche)»; interfaccia provata solo su `/anteprima-stile`): solo letture e calcoli del codice, nessun modello. La
+migrazione 0038 (nessuna tabella nuova: 58) aggiunge `opportunities.closed_at`, scritto solo dal trigger
+`opportunities_closed_at_guard` (entrando in `won`/`lost` l'ora della transazione, restando chiusa quella di prima, fuori
+nullo; CHECK `opportunities_closed_at_ck`); le trattative chiuse prima restano senza data (`CLOSED_AT_MISSING`), mai
+`updated_at` al suo posto. Regole pure in `packages/core/src/outcome-rules.ts` (tempi in ore e giorni con una cifra
+half-up, costi in euro a quattro decimali, `OUTCOME_MIN_SAMPLE` = 3 proposto, motivi `OUTCOME_REASON_CODES`), lettura in
+`packages/database/src/opportunity-outcome.ts` (`repeatable read, read only`, margine da `readOpportunityMarginIn` nella
+stessa transazione), schemi in `packages/contracts/src/opportunity-outcome.ts`. Consuntivo calcolato alla lettura e mai
+salvato: percorso (arrivo del lead da `leads.created_at`, trattativa, prime qualificazione, bozza, stima, parere e
+valutazione completate, versioni, primo invio, chiusura), tempi (qualificazione, arrivo → primo invio, primo invio →
+chiusura, null col motivo), costo degli agenti per compito dalle chiamate di `agent_reports.model_call_ids` dei rapporti
+della trattativa e della qualificazione del suo lead (addebitato `cost_eur`, ancora prenotato `reserved_eur` delle
+chiamate `started`; esclusi confronti e smistamento della posta; un rapporto in corso non ha ancora le chiamate
+collegate), interventi del proprietario (versioni create, consensi delle email d'offerta approvati, rifiutati o revocati,
+rapporti chiesti a mano), margine previsto della versione inviata più recente come arriva, margine effettivo sempre
+null `ACTUALS_NOT_TRACKED`; un'offerta inviata non è un ricavo. API (sotto `OwnerSessionGuard`, altra azienda ⇒ 404):
+`GET /opportunities/{id}/outcome`, `GET /opportunities/outcomes/summary?year=AAAA` (2000–2099, altrimenti 400 con
+`field`; chiuse nell'anno per `closed_at` a Roma, chiuse senza data contate a parte; conversione, costo per offerta
+accettata = addebitato ÷ vinte con il prenotato a parte, tempo medio di qualificazione, interventi medi, margine previsto
+medio delle vinte; sotto la soglia `INSUFFICIENT_DATA`; elenco delle trattative contate a pagine; una qualificazione
+condivisa da più trattative dello stesso lead è contata in ognuna, `LEAD_QUALIFICATION_SHARED`). Interfaccia: sezione
+«Consuntivo» (`id="consuntivo"`) in `/crm/trattative/{id}` sotto la valutazione del CEO, scheda «Consuntivi» del CRM
+`/crm/consuntivi?anno=AAAA` con anno prima e dopo, indicatori col valore o il motivo, soglia detta proposta, elenco con
+i rimandi; etichette in `lib/outcome-labels.ts`, componenti in `components/opportunity-outcome.tsx`; demo in
+`/anteprima-stile`.
+Prove: 2948 senza database (core 455, governor 88, contratti 299, database 57, integrations 296, API 101, worker 118, interfaccia
+1534), 1412 su PostgreSQL reale (database 528, integrations 146, API 537, worker 201). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

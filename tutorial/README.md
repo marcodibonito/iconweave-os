@@ -71,5 +71,6 @@ Il prompt ottimizzato si scrive **prima** di eseguire l'operazione, non dopo. La
 | 41 | IVA e sconti | [it](it/puntata-41-iva-e-sconti.md) | [en](en/episode-41-vat-and-discounts.md) | Scritta |
 | 42 | La valutazione del CEO | [it](it/puntata-42-la-valutazione-del-ceo.md) | [en](en/episode-42-the-ceo-assessment.md) | Scritta |
 | 43 | Piccole correzioni | [it](it/puntata-43-piccole-correzioni.md) | [en](en/episode-43-small-fixes.md) | Scritta |
+| 44 | Il consuntivo dell'offerta | [it](it/puntata-44-il-consuntivo-dell-offerta.md) | [en](en/episode-44-the-offer-outcome.md) | Scritta |
 
 L'elenco delle puntate successive segue l'ordine dei passi di sviluppo e si aggiorna man mano.

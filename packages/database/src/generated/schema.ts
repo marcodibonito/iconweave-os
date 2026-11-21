@@ -310,6 +310,7 @@ export const opportunities = pgTable("opportunities", {
 	lostReason: text("lost_reason"),
 	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
 	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	closedAt: timestamp("closed_at", { withTimezone: true, mode: 'string' }),
 }, (table) => [
 	foreignKey({
 			columns: [table.organizationId, table.clientId],
@@ -332,6 +333,7 @@ export const opportunities = pgTable("opportunities", {
 			name: "opportunities_sales_agent_id_fkey"
 		}),
 	unique("opportunities_organization_id_id_uq").on(table.id, table.organizationId),
+	check("opportunities_closed_at_ck", sql`(closed_at IS NULL) OR (stage = ANY (ARRAY['won'::text, 'lost'::text]))`),
 	check("opportunities_lost_reason_ck", sql`(stage <> 'lost'::text) OR (btrim(COALESCE(lost_reason, ''::text)) <> ''::text)`),
 	check("opportunities_stage_check", sql`stage = ANY (ARRAY['open'::text, 'proposal'::text, 'won'::text, 'lost'::text])`),
 ]);

@@ -32,6 +32,7 @@ import { CrmPreview } from './crm-preview';
 import { GovernancePreview } from './governance-preview';
 import { InvoicePreview } from './invoice-preview';
 import { ModelsPreview } from './models-preview';
+import { OutcomePreview } from './outcome-preview';
 import { ReportsPreview } from './reports-preview';
 
 export const dynamic = 'force-dynamic';
@@ -260,6 +261,7 @@ export default function StylePreviewPage() {
           <ModelsPreview />
           <ReportsPreview />
           <ComparisonPreview />
+          <OutcomePreview />
         </div>
       </div>
     </DashboardShell>

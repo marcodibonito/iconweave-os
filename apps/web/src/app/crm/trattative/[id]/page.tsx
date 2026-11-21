@@ -8,6 +8,7 @@ import { OfferDraftSection } from '../../../../components/offer-draft-section';
 import { OfferEstimateSection } from '../../../../components/offer-estimate-section';
 import { OfferAssessmentSection } from '../../../../components/offer-assessment-section';
 import { OfferReviewSection } from '../../../../components/offer-review-section';
+import { OpportunityOutcomeSection } from '../../../../components/opportunity-outcome';
 import { ProposalContent } from '../../../../components/proposal-content';
 import { WorkPage } from '../../../../components/work-page';
 import { apiGet } from '../../../../lib/api-data';
@@ -175,6 +176,10 @@ export default async function OpportunityPage({ params, searchParams }: { params
 
         <Card title="Valutazione del CEO" className="span-12" id="valutazione-ceo">
           <OfferAssessmentSection opportunityId={opportunity.id} open={open} />
+        </Card>
+
+        <Card title="Consuntivo" className="span-12" id="consuntivo">
+          <OpportunityOutcomeSection opportunityId={opportunity.id} />
         </Card>
       </div>
     </WorkPage>

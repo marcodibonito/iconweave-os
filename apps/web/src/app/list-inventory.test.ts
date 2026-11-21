@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest';
 
 const APP = fileURLToPath(new URL('.', import.meta.url));
 
-/** Gli elenchi a pagine dell'interfaccia (17/11/2026: più i quattro dei modelli per agente; 18/11/2026: più i rapporti e il confronto tra modelli; 19/11/2026: più il listino dei servizi e le versioni del costo giornaliero interno). */
+/** Gli elenchi a pagine dell'interfaccia (17/11/2026: più i quattro dei modelli per agente; 18/11/2026: più i rapporti e il confronto tra modelli; 19/11/2026: più il listino dei servizi e le versioni del costo giornaliero interno; 21/11/2026: più le trattative contate nei consuntivi). */
 const PAGED_LISTS = [
   'abbonamenti/page.tsx',
   'amministrazione/costo-interno/page.tsx',
@@ -18,6 +18,7 @@ const PAGED_LISTS = [
   'calendario/sincronizzazioni/page.tsx',
   'clienti/page.tsx',
   'contratti/page.tsx',
+  'crm/consuntivi/page.tsx',
   'crm/listino/page.tsx',
   'crm/page.tsx',
   'crm/trattative/page.tsx',
