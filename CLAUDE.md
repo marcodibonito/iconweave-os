@@ -739,8 +739,8 @@ ChatGPT, il gateway passa alla riserva. La migrazione 0022 ammette la strada e a
 `reauthorizationRequired` nei collegamenti e nella voce. Interfaccia: note della strada (`CHATGPT_PLAN_NOTES`), stato
 autorizzato / da riautorizzare / non configurato con il comando, riga «ChatGPT da riautorizzare» in «Da guardare»
 della Home se una voce della strada è assegnata, nota fissa che l'abbonamento a Claude non si collega (termini di
-Anthropic, `CLAUDE_PLAN_NOTE`). Restano al secondo blocco: prenotazione del budget,
-confronto tra modelli, avviso Telegram della forzatura in scadenza.
+Anthropic, `CLAUDE_PLAN_NOTE`). Del secondo blocco sono poi arrivati il tetto di spesa, il confronto tra modelli e
+l'avviso Telegram della forzatura in scadenza (puntata 43).
 Rapporti degli agenti (18/11/2026, primo agente che usa davvero un modello; nessun rapporto vero ancora chiesto): il
 rapporto tecnico del CTO, compito `cto.system_report` (agente `cto`, dati `internal`, risposta strutturata), chiesto solo
 a mano dal proprietario (nessuna pianificazione finché manca il tetto di spesa, D06). I dati li costruisce il codice:
@@ -1311,8 +1311,24 @@ scheda `/approvazioni/{id}` di un invio d'offerta (solo se la valutazione riguar
 `lib/offer-assessment-labels.ts`, Server Action in `app/crm/trattative/offer-assessment-actions.ts`; demo in
 `/anteprima-stile`. Nessuna notifica Telegram, nessuna pianificazione. Con questo il primo caso d'uso (UC 01) ha tutti i
 passi fino al consenso.
-Prove: 2924 senza database (core 439, governor 88, contratti 294, database 57, integrations 296, API 99, worker 118, interfaccia
-1513), 1387 su PostgreSQL reale (database 512, integrations 146, API 532, worker 197). Tutto il resto indicato qui
+Piccole correzioni (21/11/2026, Prompt 1 della puntata 43; nessun invio Telegram vero): le etichette lunghe dei controlli
+dei rapporti («Errori gravi: …») vanno a capo tra le parole (`.report-level .ui-pill`, `white-space: normal`; `.ui-pill`
+resta `nowrap`), così sul telefono la pagina non supera più lo schermo; il pallino delle versioni dell'offerta è
+`.ui-version-head::before`, centrato sulla prima riga a ogni larghezza (variabili `--version-dot-size` e
+`--version-dot-left`); prove in `apps/web/src/app/narrow-layout-style.test.ts`. La riga d'avvio del worker dice solo
+«modelli: strade configurate …». Avviso Telegram della forzatura in scadenza: `OVERRIDE_RENEW_WINDOW_DAYS` = 7,
+`OVERRIDE_RENEW_WINDOW_MS` e `overrideInRenewWindow` in `packages/core/src/model-rules.ts` (la costante dei contratti è una
+copia controllata da una prova); tipo `model_override_expiring`, gruppo spegnibile `model_overrides` (acceso per
+difetto), chiave `model-override-expiring:<id>`, link `/impostazioni/modelli/forzature`; un avviso per forzatura attiva
+(non revocata, non scaduta, voce ancora nell'assegnazione, nessuna forzatura più recente sulla stessa terna) nella
+finestra del rinnovo; testo fisso con il solo conteggio, mai motivo, modello né agente; più avvisi del giro in una riga;
+silenzio notturno; non più attiva ⇒ `obsolete`. La migrazione 0037 (nessuna tabella nuova: 58) aggiunge
+`notification_settings.model_overrides_enabled`, rifà `notifications_kind_ck` e `notifications_key_ck` e aggiunge il
+trigger `notifications_override_guard` (forzatura della stessa azienda, non revocata, che scade entro 168 ore da
+`matured_at`). API: `modelOverridesEnabled` in `GET|PUT /notifications/settings` (facoltativo nel PUT); interfaccia: gruppo
+«Forzature dei modelli in scadenza» nelle preferenze e tipo in parole nell'elenco.
+Prove: 2917 senza database (core 444, governor 88, contratti 295, database 57, integrations 296, API 99, worker 118, interfaccia
+1520), 1396 su PostgreSQL reale (database 517, integrations 146, API 532, worker 201). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

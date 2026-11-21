@@ -12,7 +12,7 @@ import type {
   NotificationSummaryResponse,
 } from '@iconweave/contracts';
 import type { FilterSpec } from './list-params';
-import { NOTIFICATION_KIND_VALUES, NOTIFICATION_STATUSES } from '@iconweave/contracts';
+import { NOTIFICATION_KIND_VALUES, NOTIFICATION_STATUSES, OVERRIDE_RENEW_WINDOW_DAYS } from '@iconweave/contracts';
 import type { Label } from './crm-labels';
 import { countLabel, formatDateTime } from './format';
 import { notificationErrorText, ruleText } from './governance-labels';
@@ -34,6 +34,7 @@ export const NOTIFICATION_KIND: Record<NotificationKindValue, string> = {
   model_budget_threshold: 'Soglia della spesa dei modelli',
   agent_report_ready: 'Rapporto pianificato pronto',
   agent_report_failed: 'Rapporto pianificato non riuscito',
+  model_override_expiring: 'Forzatura dei modelli in scadenza',
 };
 
 /** Parola di un tipo; un tipo che l'interfaccia non conosce si mostra così com'è. */
@@ -43,7 +44,7 @@ export const kindLabel = (kind: string): string => NOTIFICATION_KIND[kind as Not
 export const NOTIFICATION_GROUP: Record<
   NotificationGroupValue,
   {
-    field: 'approvalsEnabled' | 'uncertainEnabled' | 'failuresEnabled' | 'digestEnabled' | 'modelBudgetEnabled' | 'agentReportsEnabled';
+    field: 'approvalsEnabled' | 'uncertainEnabled' | 'failuresEnabled' | 'digestEnabled' | 'modelBudgetEnabled' | 'agentReportsEnabled' | 'modelOverridesEnabled';
     label: string;
     text: string;
   }
@@ -77,6 +78,11 @@ export const NOTIFICATION_GROUP: Record<
     field: 'agentReportsEnabled',
     label: 'Rapporti pianificati',
     text: 'Quando un rapporto partito da solo (briefing del mattino, rapporto tecnico del CTO) è pronto o non è riuscito: un avviso per rapporto, con lo stato in tre parole (nessun problema, da guardare, critico) o il motivo in un codice chiuso e il link alla sua scheda. Mai il testo scritto dal modello. I rapporti chiesti a mano non avvisano. Rispetta il silenzio notturno.',
+  },
+  model_overrides: {
+    field: 'modelOverridesEnabled',
+    label: 'Forzature dei modelli in scadenza',
+    text: `Quando una forzatura della classe dei dati ancora attiva entra negli ultimi ${OVERRIDE_RENEW_WINDOW_DAYS} giorni prima della scadenza, cioè quando si può rinnovare: un avviso per forzatura, una volta sola, con il solo numero e il link alle forzature. Mai il motivo, il modello o l’agente. Una forzatura rinnovata è nuova e avviserà a sua volta. Rispetta il silenzio notturno.`,
   },
 };
 
@@ -259,6 +265,7 @@ const LINK_PAGE: Record<string, string> = {
   '/scadenze': 'Scadenze',
   '/amministrazione': 'Cruscotto',
   '/impostazioni/modelli/spesa': 'Modelli · Spesa',
+  '/impostazioni/modelli/forzature': 'Modelli · Forzature',
   '/rapporti': 'Rapporti',
 };
 

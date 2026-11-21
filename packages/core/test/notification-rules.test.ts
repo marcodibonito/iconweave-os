@@ -29,6 +29,10 @@ import {
   romeMinuteOfDay,
   stillRelevant,
   TELEGRAM_TEXT_MAX,
+  OVERRIDE_RENEW_WINDOW_DAYS,
+  OVERRIDE_RENEW_WINDOW_MS,
+  OVERRIDE_TTL_MS,
+  overrideInRenewWindow,
   validatePublicWebUrl,
 } from '../src/index.js';
 
@@ -135,7 +139,7 @@ describe('silenzio notturno 21:00–07:00', () => {
   });
 
   it('un tipo spento dopo la maturazione non parte; arresto e prova non si spengono', () => {
-    const off: NotificationSettings = { ...S, enabled: { approvals: false, uncertain: false, failures: false, digest: false, model_budget: false, agent_reports: false } };
+    const off: NotificationSettings = { ...S, enabled: { approvals: false, uncertain: false, failures: false, digest: false, model_budget: false, agent_reports: false, model_overrides: false } };
     const dueAt = rome('2026-11-16', '10:00');
     const pending = NOTIFICATION_KINDS.map((kind, i) => ({ id: String(i), kind, dueAt }));
     expect(deliverableNotices(pending, rome('2026-11-16', '12:00'), off).map((n) => n.kind).sort()).toEqual([
@@ -220,7 +224,7 @@ describe('avvisi dovuti', () => {
   });
 
   it('un tipo spento nasce «skipped»; arresto e prova non si spengono', () => {
-    const off: NotificationSettings = { ...S, enabled: { approvals: false, uncertain: true, failures: false, digest: true, model_budget: true, agent_reports: true } };
+    const off: NotificationSettings = { ...S, enabled: { approvals: false, uncertain: true, failures: false, digest: true, model_budget: true, agent_reports: true, model_overrides: true } };
     const drafts = planNotifications({
       facts: {
         ...noFacts,
@@ -483,5 +487,82 @@ describe('avvisi di soglia della spesa dei modelli', () => {
     expect(notificationText(blocked, null)).toBe(
       'Iconweave OS\nSpesa dei modelli: tetto del mese 2026-11 raggiunto (1.234,50 € su 120,00 €). Le nuove chiamate a pagamento sono bloccate.',
     );
+  });
+});
+
+describe('avvisi della forzatura dei modelli in scadenza', () => {
+  const O1 = '77777777-7777-4777-8777-777777777777';
+  const O2 = '88888888-8888-4888-8888-888888888888';
+  const noon = rome('2026-11-16', '12:00');
+
+  it('la finestra è quella del rinnovo: 7 giorni esatti in ore prima della scadenza, mai dopo la scadenza', () => {
+    expect(OVERRIDE_RENEW_WINDOW_DAYS).toBe(7);
+    expect(OVERRIDE_RENEW_WINDOW_MS).toBe(168 * 3_600_000);
+    const expiresAt = new Date(noon.getTime() + OVERRIDE_RENEW_WINDOW_MS);
+    expect(overrideInRenewWindow(expiresAt, noon)).toBe(true);
+    expect(overrideInRenewWindow(new Date(expiresAt.getTime() + 1), noon)).toBe(false);
+    expect(overrideInRenewWindow(new Date(noon.getTime() + 1), noon)).toBe(true);
+    expect(overrideInRenewWindow(noon, noon)).toBe(false);
+    expect(overrideInRenewWindow(new Date(noon.getTime() + OVERRIDE_TTL_MS), noon)).toBe(false);
+  });
+
+  it('uno per forzatura, una volta sola, con la chiave della forzatura; gruppo spegnibile', () => {
+    const drafts = planNotifications({ facts: { ...noFacts, expiringOverrideIds: [O1, O2] }, existingKeys: new Set(), settings: S, now: noon });
+    expect(drafts.map((d) => [d.kind, d.key, d.subjectId, d.status])).toEqual([
+      ['model_override_expiring', `model-override-expiring:${O1}`, O1, 'pending'],
+      ['model_override_expiring', `model-override-expiring:${O2}`, O2, 'pending'],
+    ]);
+    expect(notificationKey('model_override_expiring', O1)).toBe(`model-override-expiring:${O1}`);
+    const again = planNotifications({
+      facts: { ...noFacts, expiringOverrideIds: [O1, O2] },
+      existingKeys: new Set(drafts.map((d) => d.key)),
+      settings: S,
+      now: noon,
+    });
+    expect(again).toEqual([]);
+    const off = { ...S, enabled: { ...S.enabled, model_overrides: false } };
+    expect(planNotifications({ facts: { ...noFacts, expiringOverrideIds: [O1] }, existingKeys: new Set(), settings: off, now: noon })[0]?.status).toBe(
+      'skipped',
+    );
+    expect(kindDisabled('model_override_expiring', off)).toBe(true);
+    expect(DEFAULT_NOTIFICATION_SETTINGS.enabled.model_overrides).toBe(true);
+    // Senza il fatto, nessun avviso.
+    expect(planNotifications({ facts: noFacts, existingKeys: new Set(), settings: S, now: noon })).toEqual([]);
+  });
+
+  it('di notte aspetta la fine del silenzio', () => {
+    const night = rome('2026-11-16', '23:00');
+    const [draft] = planNotifications({ facts: { ...noFacts, expiringOverrideIds: [O1] }, existingKeys: new Set(), settings: S, now: night });
+    expect(iso(draft?.dueAt as Date)).toBe(iso(rome('2026-11-17', '07:00')));
+    expect(deliverableNotices([{ id: '1', kind: 'model_override_expiring', dueAt: night }], night, S)).toEqual([]);
+  });
+
+  it('non è più vero se la forzatura non è più attiva in scadenza (revocata, rinnovata, superata, scaduta)', () => {
+    const notice = { kind: 'model_override_expiring' as const, subjectId: O1 };
+    expect(stillRelevant(notice, { ...noFacts, expiringOverrideIds: [O1] })).toBe(true);
+    expect(stillRelevant(notice, { ...noFacts, expiringOverrideIds: [O2] })).toBe(false);
+    expect(stillRelevant(notice, noFacts)).toBe(false);
+    expect(stillRelevant({ ...notice, subjectId: null }, { ...noFacts, expiringOverrideIds: [O1] })).toBe(false);
+  });
+
+  it('il messaggio dice solo il conteggio, in una riga, con il link alle forzature', () => {
+    const content = messageContent([
+      { kind: 'model_override_expiring', subjectId: O1, digest: null },
+      { kind: 'model_override_expiring', subjectId: O2, digest: null },
+      { kind: 'approval_pending', subjectId: A1, digest: null },
+    ]);
+    expect(content.lines).toEqual([
+      { kind: 'approval_pending', count: 1 },
+      { kind: 'model_override_expiring', count: 2 },
+    ]);
+    expect(notificationText(content, 'https://os.example.it')).toBe(
+      [
+        'Iconweave OS',
+        'Una richiesta di consenso ti aspetta. https://os.example.it/approvazioni',
+        '2 forzature dei modelli scadono entro 7 giorni: si possono rinnovare. https://os.example.it/impostazioni/modelli/forzature',
+      ].join('\n'),
+    );
+    expect(lineText({ kind: 'model_override_expiring', count: 1 })).toBe('Una forzatura dei modelli scade entro 7 giorni: si può rinnovare.');
+    expect(NOTIFICATION_LINK_PATH.model_override_expiring).toBe('/impostazioni/modelli/forzature');
   });
 });

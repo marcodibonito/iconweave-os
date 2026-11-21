@@ -104,7 +104,10 @@ export const MODEL_AUDIT_KINDS = [
 ] as const;
 export type ModelAuditKind = (typeof MODEL_AUDIT_KINDS)[number];
 
-/** Giorni prima della scadenza da cui una forzatura ancora attiva si può rinnovare. */
+/**
+ * Giorni prima della scadenza da cui una forzatura ancora attiva si può rinnovare (copia di `OVERRIDE_RENEW_WINDOW_DAYS`
+ * di core, controllata da una prova; la stessa finestra fa partire l'avviso Telegram della forzatura in scadenza).
+ */
 export const OVERRIDE_RENEW_WINDOW_DAYS = 7;
 /** Durata di una forzatura (copia di `OVERRIDE_TTL_DAYS`). */
 export const MODEL_OVERRIDE_TTL_DAYS = 30;

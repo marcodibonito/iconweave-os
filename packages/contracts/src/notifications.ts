@@ -44,6 +44,8 @@ export const NOTIFICATION_KIND_VALUES = [
   // rapporti pianificati degli agenti (migrazione 0025): pronto o non riuscito, uno per rapporto
   'agent_report_ready',
   'agent_report_failed',
+  // forzature dei modelli in scadenza (migrazione 0037): una per forzatura, quando il rinnovo diventa possibile
+  'model_override_expiring',
 ] as const;
 export type NotificationKindValue = (typeof NOTIFICATION_KIND_VALUES)[number];
 
@@ -55,7 +57,7 @@ export const NOTIFICATION_REPORT_REASONS = ['budget', 'emergency_stop', 'model',
 export type NotificationReportReason = (typeof NOTIFICATION_REPORT_REASONS)[number];
 
 /** Gruppi delle preferenze (copia di `NOTIFICATION_GROUPS` di `@iconweave/core`). */
-export const NOTIFICATION_GROUP_VALUES = ['approvals', 'uncertain', 'failures', 'digest', 'model_budget', 'agent_reports'] as const;
+export const NOTIFICATION_GROUP_VALUES = ['approvals', 'uncertain', 'failures', 'digest', 'model_budget', 'agent_reports', 'model_overrides'] as const;
 export type NotificationGroupValue = (typeof NOTIFICATION_GROUP_VALUES)[number];
 
 /**
@@ -126,6 +128,11 @@ export const notificationSettingsUpdateSchema = z.strictObject({
    * precedente: assente ⇒ resta il valore salvato.
    */
   agentReportsEnabled: z.boolean().optional(),
+  /**
+   * Avvisi delle forzature dei modelli in scadenza (migrazione 0037). Facoltativo come i precedenti: assente ⇒ resta il
+   * valore salvato.
+   */
+  modelOverridesEnabled: z.boolean().optional(),
   /** Inizio del silenzio notturno, ora di Roma. Uguale alla fine ⇒ nessun silenzio. */
   quietStart: clockTime('Inizio del silenzio'),
   quietEnd: clockTime('Fine del silenzio'),
@@ -144,6 +151,7 @@ export interface NotificationSettingsResponse {
   digestEnabled: boolean;
   modelBudgetEnabled: boolean;
   agentReportsEnabled: boolean;
+  modelOverridesEnabled: boolean;
   quietStart: string;
   quietEnd: string;
   digestAt: string;

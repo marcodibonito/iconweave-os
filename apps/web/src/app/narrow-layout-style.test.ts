@@ -115,3 +115,54 @@ describe('calendari a griglia a 320 px', () => {
     expect(guide).toContain('Eccezione dichiarata: giorni dei calendari a griglia');
   });
 });
+
+// Etichette dei rapporti con testo lungo e variabile («Errori gravi: …», 21/11/2026): a 375 px la pagina diventava
+// larga 634 px. Vanno a capo solo dentro i rapporti; le altre etichette restano su una riga.
+describe('etichette lunghe dei rapporti', () => {
+  it('dentro .report-level vanno a capo tra le parole e non superano la riga', () => {
+    const pill = rule('.report-level .ui-pill');
+    expect(pill).toContain('white-space: normal');
+    expect(pill).toContain('max-width: 100%');
+    expect(pill).toContain('min-width: 0');
+    expect(pill).not.toMatch(/word-break|overflow-wrap: anywhere/);
+  });
+
+  it('la regola comune delle etichette resta su una riga', () => {
+    expect(rule('.ui-pill')).toContain('white-space: nowrap');
+  });
+
+  it('nessun\'altra regola cambia il nowrap delle etichette in generale', () => {
+    const offending = [...code.matchAll(/white-space:\s*normal/g)]
+      .map((match) => selectorAt(match.index ?? 0))
+      .filter((selector) => /\.ui-pill\b/.test(selector) && selector !== '.report-level .ui-pill');
+    expect(offending).toEqual([]);
+  });
+});
+
+// Pallino delle versioni (21/11/2026): non più un `top` fisso sulla scheda, ma un elemento della riga di testa centrato
+// sulla prima riga, che porta l'importo grande.
+describe('pallino delle versioni', () => {
+  it('la scheda non ha più un pallino posizionato con top fisso', () => {
+    expect(rule('.ui-version::before')).toBe('');
+    expect(rule('.ui-version')).not.toContain('position: relative');
+  });
+
+  it('il pallino è nella riga di testa, centrato sulla prima riga e senza testo', () => {
+    const dot = rule('.ui-version-head::before');
+    expect(dot).toContain("content: ''");
+    expect(dot).toContain('align-self: center');
+    expect(dot).toContain('flex: none');
+    expect(dot).toContain('border-radius: 50%');
+    expect(dot).toContain('background: var(--text-3)');
+    expect(rule('.ui-version-latest .ui-version-head::before')).toContain('background: var(--base-strong)');
+  });
+
+  it('i margini lo portano nell\'imbottitura sinistra e la sua larghezza esterna con il gap è zero', () => {
+    const dot = rule('.ui-version-head::before');
+    expect(dot).toMatch(
+      /margin-inline: calc\(var\(--version-dot-left\) - var\(--space-6\)\)\s+calc\(var\(--space-6\) - var\(--version-dot-left\) - var\(--version-dot-size\) - var\(--space-3\)\)/,
+    );
+    expect(rule('.ui-version')).toContain('var(--space-6)');
+    expect(rule('.ui-version-head')).toContain('gap: var(--space-2) var(--space-3)');
+  });
+});

@@ -1,4 +1,5 @@
 import { addDays, BUSINESS_TIME_ZONE, romeDate } from './deadline-rules.js';
+import { OVERRIDE_RENEW_WINDOW_DAYS } from './model-rules.js';
 
 // Regole pure delle notifiche Telegram al proprietario (puntata 22). Dai fatti (conteggi e identificativi di ciò che
 // aspetta) agli avvisi dovuti con la loro chiave; silenzio notturno e ora di consegna nel fuso Europe/Rome;
@@ -22,6 +23,7 @@ export const NOTIFICATION_KINDS = [
   'model_budget_threshold',
   'agent_report_ready',
   'agent_report_failed',
+  'model_override_expiring',
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
@@ -29,7 +31,7 @@ export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
  * Gruppi che il proprietario accende o spegne nelle preferenze. L'arresto di emergenza e la prova non hanno gruppo:
  * partono sempre (anche di notte).
  */
-export const NOTIFICATION_GROUPS = ['approvals', 'uncertain', 'failures', 'digest', 'model_budget', 'agent_reports'] as const;
+export const NOTIFICATION_GROUPS = ['approvals', 'uncertain', 'failures', 'digest', 'model_budget', 'agent_reports', 'model_overrides'] as const;
 export type NotificationGroup = (typeof NOTIFICATION_GROUPS)[number];
 
 export const NOTIFICATION_KIND_GROUP: Readonly<Record<NotificationKind, NotificationGroup | null>> = {
@@ -46,6 +48,7 @@ export const NOTIFICATION_KIND_GROUP: Readonly<Record<NotificationKind, Notifica
   model_budget_threshold: 'model_budget',
   agent_report_ready: 'agent_reports',
   agent_report_failed: 'agent_reports',
+  model_override_expiring: 'model_overrides',
 };
 
 /** Tipi che partono subito anche nel silenzio notturno e anche con il loro gruppo spento. */
@@ -67,6 +70,8 @@ export const NOTIFICATION_KEY_PREFIX: Readonly<Record<NotificationKind, string>>
   // Una sola chiave per rapporto, qualunque sia l'esito: al più un avviso per rapporto pianificato.
   agent_report_ready: 'agent-report',
   agent_report_failed: 'agent-report',
+  // Una sola chiave per forzatura: una forzatura rinnovata è una riga nuova, con il suo avviso.
+  model_override_expiring: 'model-override-expiring',
 };
 
 /** Soglia del secondo avviso su un'azione incerta: la stessa di `UNCERTAIN_ESCALATION_HOURS` dell'API. */
@@ -103,6 +108,7 @@ export const NOTIFICATION_LINK_PATH: Readonly<Record<NotificationKind, string>> 
   // Il messaggio porta alla scheda del rapporto (`/rapporti/<id>`); questo è il rimando generico (elenco).
   agent_report_ready: '/rapporti',
   agent_report_failed: '/rapporti',
+  model_override_expiring: '/impostazioni/modelli/forzature',
 };
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -121,7 +127,7 @@ export interface NotificationSettings {
 
 /** Valori predefiniti: tutto acceso, silenzio 21:00–07:00, riepilogo alle 07:30 (roadmap: «briefing 07:30»). */
 export const DEFAULT_NOTIFICATION_SETTINGS: NotificationSettings = Object.freeze({
-  enabled: Object.freeze({ approvals: true, uncertain: true, failures: true, digest: true, model_budget: true, agent_reports: true }),
+  enabled: Object.freeze({ approvals: true, uncertain: true, failures: true, digest: true, model_budget: true, agent_reports: true, model_overrides: true }),
   quietStartMinute: 21 * 60,
   quietEndMinute: 7 * 60,
   digestMinute: 7 * 60 + 30,
@@ -269,6 +275,12 @@ export interface NotificationFacts {
    * mano): un avviso per rapporto. Facoltativo: assente ⇒ nessun avviso di rapporto.
    */
   scheduledReports?: readonly ScheduledReportFact[] | null;
+  /**
+   * Forzature dei modelli ATTIVE (non revocate, non superate da un cambio d'assegnazione né da una forzatura più recente
+   * della stessa terna, non scadute) entrate nella finestra del rinnovo: un avviso per forzatura, solo il conteggio nel
+   * messaggio. Facoltativo: assente ⇒ nessun avviso, e un avviso in attesa di questo tipo non è più vero.
+   */
+  expiringOverrideIds?: readonly string[] | null;
 }
 
 /** Un rapporto pianificato finito: solo identificativo, compito e codici chiusi (mai il testo del modello). */
@@ -477,14 +489,23 @@ export function planNotifications(input: {
       reason: ready ? null : reportFailureReason(fact.outcomeCode),
     });
   }
+  // Forzature in scadenza: un avviso per forzatura (chiave `model-override-expiring:<id>`), una volta sola.
+  for (const id of facts.expiringOverrideIds ?? []) add('model_override_expiring', id, id);
   return drafts;
 }
 
 /**
- * Un avviso in attesa è ancora vero? Consenso non più in attesa o azione non più incerta ⇒ no (diventa `obsolete` e non
- * parte: il messaggio direbbe una cosa falsa). Errori, arresto, riepilogo e prova restano veri.
+ * Un avviso in attesa è ancora vero? Consenso non più in attesa, azione non più incerta o forzatura non più attiva in
+ * scadenza (revocata, rinnovata, superata, già scaduta) ⇒ no (diventa `obsolete` e non parte: il messaggio direbbe una
+ * cosa falsa). Errori, arresto, riepilogo e prova restano veri.
  */
-export function stillRelevant(notice: { kind: NotificationKind; subjectId: string | null }, facts: Pick<NotificationFacts, 'pendingApprovalIds' | 'uncertainActions'>): boolean {
+export function stillRelevant(
+  notice: { kind: NotificationKind; subjectId: string | null },
+  facts: Pick<NotificationFacts, 'pendingApprovalIds' | 'uncertainActions' | 'expiringOverrideIds'>,
+): boolean {
+  if (notice.kind === 'model_override_expiring') {
+    return notice.subjectId !== null && (facts.expiringOverrideIds ?? []).includes(notice.subjectId);
+  }
   if (notice.kind === 'approval_pending') return notice.subjectId !== null && facts.pendingApprovalIds.includes(notice.subjectId);
   if (notice.kind === 'action_uncertain' || notice.kind === 'action_uncertain_24h') {
     return notice.subjectId !== null && facts.uncertainActions.some((action) => action.ledgerId === notice.subjectId);
@@ -555,6 +576,7 @@ const LINE_ORDER: readonly NotificationKind[] = [
   'mail_failed',
   'calendar_failed',
   'model_budget_threshold',
+  'model_override_expiring',
   'agent_report_ready',
   'agent_report_failed',
   'test',
@@ -639,6 +661,12 @@ export function lineText(line: NotificationLine): string {
       return plural(n, 'Arresto di emergenza attivato.', (c) => `Arresto di emergenza attivato ${c} volte.`);
     case 'emergency_stop_released':
       return plural(n, 'Arresto di emergenza tolto.', (c) => `Arresto di emergenza tolto ${c} volte.`);
+    case 'model_override_expiring':
+      return plural(
+        n,
+        `Una forzatura dei modelli scade entro ${OVERRIDE_RENEW_WINDOW_DAYS} giorni: si può rinnovare.`,
+        (c) => `${c} forzature dei modelli scadono entro ${OVERRIDE_RENEW_WINDOW_DAYS} giorni: si possono rinnovare.`,
+      );
     case 'test':
       return 'Prova di collegamento: le notifiche di Iconweave OS arrivano qui.';
   }

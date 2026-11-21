@@ -422,6 +422,20 @@ export function overrideExpiresAt(createdAt: Date): Date {
   return new Date(createdAt.getTime() + OVERRIDE_TTL_MS);
 }
 
+/**
+ * Giorni prima della scadenza da cui una forzatura ancora attiva si può rinnovare (la stessa finestra fa partire
+ * l'avviso Telegram della forzatura in scadenza). `@iconweave/contracts` ne ha una copia, controllata da una prova.
+ */
+export const OVERRIDE_RENEW_WINDOW_DAYS = 7;
+/** In ore esatte, come il database (`interval '168 hours'`). */
+export const OVERRIDE_RENEW_WINDOW_MS = OVERRIDE_RENEW_WINDOW_DAYS * 24 * 60 * 60 * 1000;
+
+/** Vero se la forzatura, non ancora scaduta, è entrata nella finestra del rinnovo (scade entro 7 giorni da `now`). */
+export function overrideInRenewWindow(expiresAt: Date, now: Date): boolean {
+  const remaining = expiresAt.getTime() - now.getTime();
+  return remaining > 0 && remaining <= OVERRIDE_RENEW_WINDOW_MS;
+}
+
 /** Conservazione dichiarata dal fornitore, scelta del proprietario nel catalogo (non verificabile dal codice). */
 export const MODEL_RETENTIONS = ['standard', 'zero'] as const;
 export type ModelRetention = (typeof MODEL_RETENTIONS)[number];

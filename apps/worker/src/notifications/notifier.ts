@@ -10,6 +10,7 @@ import {
   type DigestCounts,
   messageContent,
   NOTIFICATION_EVENT_LOOKBACK_HOURS,
+  OVERRIDE_RENEW_WINDOW_MS,
   type NotificationFacts,
   type NotificationKind,
   type NotificationSettings,
@@ -315,6 +316,26 @@ export class Notifier {
       select id, task_key, status, output->>'status' as level, outcome_code from agent_reports
         where organization_id = ${organizationId} and origin = 'scheduled' and status in ('completed', 'failed', 'denied')
           and finished_at >= ${cutoff}::timestamptz`);
+    // Forzature dei modelli ATTIVE entrate nella finestra del rinnovo: non revocate, non scadute, con la voce ancora
+    // nell'assegnazione corrente dell'agente (non superate) e senza una forzatura più recente valida per la stessa terna
+    // agente–compito–voce (un rinnovo lascia la vecchia riga attiva fino alla sua scadenza). Solo gli identificativi.
+    const windowEnd = new Date(now.getTime() + OVERRIDE_RENEW_WINDOW_MS).toISOString();
+    const expiring = await tx.execute<{ id: string }>(sql`
+      select o.id from model_data_class_overrides o
+        where o.organization_id = ${organizationId} and o.revoked_at is null
+          and o.expires_at > ${now.toISOString()}::timestamptz and o.expires_at <= ${windowEnd}::timestamptz
+          and exists (
+            select 1 from (
+              select m.primary_entry_id, m.fallback_entry_id from model_assignments m
+                where m.organization_id = o.organization_id and m.agent_id = o.agent_id
+                order by m.version desc limit 1
+            ) c
+            where o.entry_id in (c.primary_entry_id, c.fallback_entry_id))
+          and not exists (
+            select 1 from model_data_class_overrides n
+              where n.organization_id = o.organization_id and n.agent_id = o.agent_id and n.task_key = o.task_key
+                and n.entry_id = o.entry_id and n.id <> o.id and n.revoked_at is null and n.expires_at > o.expires_at)
+        order by o.expires_at, o.id`);
     let digest: DigestCounts | null = null;
     const digestDate = digestDueDate(now, settings);
     if (digestDate !== null) {
@@ -359,6 +380,7 @@ export class Notifier {
         level: row.level,
         outcomeCode: row.outcome_code,
       })),
+      expiringOverrideIds: [...expiring].map((row) => row.id),
     };
   }
 

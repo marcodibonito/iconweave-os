@@ -560,6 +560,143 @@ describe('rapporti pianificati', () => {
   });
 });
 
+describe('forzature dei modelli in scadenza', () => {
+  const HOUR = 3_600_000;
+  const DAY = 24 * HOUR;
+
+  /** Una voce del catalogo con la chiave data. */
+  async function catalogEntry(org: string, user: string, key: string): Promise<string> {
+    const [entry] = await db
+      .insert(schema.modelCatalogEntries)
+      .values({
+        organizationId: org,
+        key,
+        label: `Voce ${key}`,
+        route: 'anthropic_api',
+        modelId: 'claude-opus-5-5',
+        routeConfig: {},
+        retention: 'standard',
+        dpa: true,
+        inputPricePerMtok: '3',
+        outputPricePerMtok: '15',
+        priceCurrency: 'USD',
+        pricesAsOf: '2026-11-17',
+        capabilities: { structured_output: true, max_context_tokens: 200000 },
+        version: 1,
+        createdBy: user,
+      })
+      .returning();
+    return entry?.id as string;
+  }
+
+  /** Assegnazione del CEO alla voce data (versione successiva). */
+  async function assignCeo(org: string, user: string, entryId: string): Promise<string> {
+    const [agent] = await db.select().from(schema.agents).where(and(eq(schema.agents.organizationId, org), eq(schema.agents.key, 'ceo')));
+    const [last] = await db.execute<{ v: number }>(sql`select coalesce(max(version), 0)::int as v from model_assignments
+      where organization_id = ${org} and agent_id = ${agent?.id as string}`);
+    const [row] = await db
+      .insert(schema.modelAssignments)
+      .values({ organizationId: org, agentId: agent?.id as string, version: (last?.v ?? 0) + 1, primaryEntryId: entryId, effort: 'high', createdBy: user })
+      .returning();
+    return row?.id as string;
+  }
+
+  /** Una forzatura del briefing (dati riservati su una voce US) che scade fra `left` millisecondi da `now`. */
+  async function forced(org: string, user: string, entryId: string, assignmentId: string, now: Date, left: number): Promise<string> {
+    const [agent] = await db.select().from(schema.agents).where(and(eq(schema.agents.organizationId, org), eq(schema.agents.key, 'ceo')));
+    const expiresAt = new Date(now.getTime() + left);
+    const createdAt = new Date(expiresAt.getTime() - 720 * HOUR);
+    const [row] = await db.execute<{ id: string }>(sql`
+      insert into model_data_class_overrides (organization_id, agent_id, task_key, entry_id, assignment_id, reason, created_by,
+        created_at, expires_at)
+      values (${org}, ${agent?.id as string}, 'ceo.briefing', ${entryId}, ${assignmentId}, 'Motivo riservato <b>Rossi</b>', ${user},
+        ${createdAt.toISOString()}::timestamptz, ${expiresAt.toISOString()}::timestamptz)
+      returning id`);
+    return row?.id as string;
+  }
+
+  it('una forzatura attiva negli ultimi 7 giorni ⇒ un avviso, una volta sola, con il solo conteggio e il link', async () => {
+    const { org, user } = await company();
+    const setup = notifierFor(bench);
+    const now = new Date();
+    const entry = await catalogEntry(org, user, 'us-1');
+    const assignment = await assignCeo(org, user, entry);
+    const far = await forced(org, user, entry, assignment, now, 7 * DAY + HOUR);
+    // Più di 7 giorni alla scadenza: il rinnovo non è ancora possibile, nessun avviso.
+    expect(await setup.notifier.tickOrganization(org, now)).toMatchObject({ created: 0, messagesCreated: 0 });
+    const near = await forced(org, user, entry, assignment, now, 3 * DAY);
+    // La seconda è più vicina alla scadenza ma la prima scade dopo, sulla stessa terna: la seconda non è la più recente.
+    expect(await setup.notifier.tickOrganization(org, now)).toMatchObject({ created: 0, messagesCreated: 0 });
+    // Entrata nella finestra la prima (sei giorni dopo): un avviso per la prima sola.
+    const later = new Date(now.getTime() + DAY - HOUR + 1);
+    expect(await setup.notifier.tickOrganization(org, later)).toMatchObject({ created: 1, messagesCreated: 1, sent: ['COMPLETED'] });
+    expect(sends(setup.service).map((m) => m.text)).toEqual([
+      'Iconweave OS\nUna forzatura dei modelli scade entro 7 giorni: si può rinnovare. https://os.example.it/impostazioni/modelli/forzature',
+    ]);
+    expect(await noticesOf(org)).toMatchObject([{ kind: 'model_override_expiring', key: `model-override-expiring:${far}`, subjectId: far, status: 'sent' }]);
+    expect((await noticesOf(org)).map((n) => n.subjectId)).not.toContain(near);
+    // Stesso stato al giro dopo: nessun nuovo avviso.
+    expect(await setup.notifier.tickOrganization(org, later)).toMatchObject({ created: 0, messagesCreated: 0 });
+    expect(sends(setup.service).at(-1)?.text).not.toMatch(/Rossi|Motivo|ceo|claude|briefing/i);
+  });
+
+  it('più forzature nello stesso giro ⇒ una riga sola con il numero', async () => {
+    const { org, user } = await company();
+    const setup = notifierFor(bench);
+    const now = new Date();
+    const a = await catalogEntry(org, user, 'us-a');
+    const assignment = await assignCeo(org, user, a);
+    await forced(org, user, a, assignment, now, 2 * DAY);
+    const [agent] = await db.select().from(schema.agents).where(and(eq(schema.agents.organizationId, org), eq(schema.agents.key, 'ceo')));
+    // Seconda forzatura su un altro compito dello stesso agente, stessa voce.
+    const expiresAt = new Date(now.getTime() + 5 * DAY);
+    await db.execute(sql`
+      insert into model_data_class_overrides (organization_id, agent_id, task_key, entry_id, assignment_id, reason, created_by,
+        created_at, expires_at)
+      values (${org}, ${agent?.id as string}, 'ceo.offer_assessment', ${a}, ${assignment}, 'Altro motivo', ${user},
+        ${new Date(expiresAt.getTime() - 720 * HOUR).toISOString()}::timestamptz, ${expiresAt.toISOString()}::timestamptz)`);
+    expect(await setup.notifier.tickOrganization(org, now)).toMatchObject({ created: 2, messagesCreated: 1, sent: ['COMPLETED'] });
+    expect(sends(setup.service).map((m) => m.text)).toEqual([
+      'Iconweave OS\n2 forzature dei modelli scadono entro 7 giorni: si possono rinnovare. https://os.example.it/impostazioni/modelli/forzature',
+    ]);
+  });
+
+  it('revocata, superata da un cambio di assegnazione o già scaduta ⇒ nessun avviso; revocata nel silenzio ⇒ superata, non parte', async () => {
+    const { org, user } = await company({ settings: { quietStart: 21 * 60, quietEnd: 7 * 60, digestAt: 7 * 60 + 30 } });
+    const setup = notifierFor(bench);
+    const day = addDays(romeDate(new Date()), 3);
+    const night = romeInstant(day, 22 * 60);
+    const entry = await catalogEntry(org, user, 'us-n');
+    const assignment = await assignCeo(org, user, entry);
+    const id = await forced(org, user, entry, assignment, night, 2 * DAY);
+    await forced(org, user, entry, assignment, night, -HOUR); // già scaduta: nessun avviso
+    // Di notte matura e aspetta le 07:00.
+    expect(await setup.notifier.tickOrganization(org, night)).toMatchObject({ created: 1, messagesCreated: 0 });
+    await db.execute(sql`update model_data_class_overrides set revoked_at = ${night.toISOString()}::timestamptz, revoked_by = ${user} where id = ${id}`);
+    const morning = romeInstant(addDays(day, 1), 7 * 60);
+    expect(await setup.notifier.tickOrganization(org, morning)).toMatchObject({ messagesCreated: 0, obsolete: 1 });
+    expect(sends(setup.service)).toEqual([]);
+    // Superata: l'assegnazione corrente non usa più la voce.
+    const other = await catalogEntry(org, user, 'eu-n');
+    const firstAssignment = await assignCeo(org, user, entry);
+    await forced(org, user, entry, firstAssignment, morning, 2 * DAY);
+    await assignCeo(org, user, other);
+    expect(await setup.notifier.tickOrganization(org, morning)).toMatchObject({ created: 0, messagesCreated: 0 });
+  });
+
+  it('avvisi delle forzature spenti ⇒ maturano «saltati» e non partono', async () => {
+    const { org, user } = await company({ settings: { modelOverrides: false } });
+    const setup = notifierFor(bench);
+    const now = new Date();
+    const entry = await catalogEntry(org, user, 'us-off');
+    const assignment = await assignCeo(org, user, entry);
+    await forced(org, user, entry, assignment, now, DAY);
+    await setup.notifier.tickOrganization(org, now);
+    expect((await noticesOf(org)).map((n) => [n.kind, n.status])).toEqual([['model_override_expiring', 'skipped']]);
+    expect(sends(setup.service)).toEqual([]);
+  });
+});
+
 describe('Governor e permessi', () => {
   it('capability mancante ⇒ avvisi fermi con il motivo, nessuna chiamata, nessuna riga nel registro o nell\'audit a ogni giro', async () => {
     const { org, user } = await company({ notifier: false });
