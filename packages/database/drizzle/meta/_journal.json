@@ -267,6 +267,13 @@
       "when": 1795201000000,
       "tag": "0037_avviso_forzature",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1795278202510,
+      "tag": "0038_data_chiusura",
+      "breakpoints": true
     }
   ]
 }

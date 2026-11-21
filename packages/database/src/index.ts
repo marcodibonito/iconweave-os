@@ -31,6 +31,7 @@ export * from './offer-estimate-facts.js';
 export * from './offer-review-facts.js';
 export * from './offer-assessment-facts.js';
 export * from './opportunity-margin.js';
+export * from './opportunity-outcome.js';
 export * from './outbound-emails.js';
 export * from './system-report-facts.js';
 export { seedOwner, SYSTEM_AGENTS, type OwnerSeed, type OwnerSeedResult } from './seed.js';
