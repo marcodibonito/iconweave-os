@@ -302,6 +302,13 @@
       "when": 1795295049588,
       "tag": "0042_tetto_decisioni",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1795340533114,
+      "tag": "0043_iniziative",
+      "breakpoints": true
     }
   ]
 }

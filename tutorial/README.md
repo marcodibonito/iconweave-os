@@ -76,5 +76,6 @@ Il prompt ottimizzato si scrive **prima** di eseguire l'operazione, non dopo. La
 | 46 | Il commento del CFO al cruscotto | [it](it/puntata-46-il-commento-del-cfo.md) | [en](en/episode-46-the-cfo-commentary.md) | Scritta |
 | 47 | Quanto costa un agente rispetto al lavoro fatto a mano | [it](it/puntata-47-costo-degli-agenti-e-lavoro-manuale.md) | [en](en/episode-47-agent-cost-and-manual-work.md) | Scritta |
 | 48 | Il tetto giornaliero delle decisioni | [it](it/puntata-48-il-tetto-delle-decisioni.md) | [en](en/episode-48-the-daily-decision-cap.md) | Scritta |
+| 49 | Le iniziative e i loro tetti | [it](it/puntata-49-le-iniziative-e-i-loro-tetti.md) | [en](en/episode-49-initiatives-and-their-caps.md) | Scritta |
 
 L'elenco delle puntate successive segue l'ordine dei passi di sviluppo e si aggiorna man mano.

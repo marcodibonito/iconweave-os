@@ -1,10 +1,21 @@
-import { DAILY_DECISION_CAP_MAX, DAILY_DECISION_CAP_MIN, type ListResponse, type PolicyResponse, type PolicyVersionResponse } from '@iconweave/contracts';
+import {
+  CONCURRENT_RESEARCH_CAP_MAX,
+  CONCURRENT_RESEARCH_CAP_MIN,
+  DAILY_DECISION_CAP_MAX,
+  DAILY_DECISION_CAP_MIN,
+  DAILY_INITIATIVE_CAP_MAX,
+  DAILY_INITIATIVE_CAP_MIN,
+  type ListResponse,
+  type PolicyResponse,
+  type PolicyVersionResponse,
+} from '@iconweave/contracts';
 import { ActionForm, DialogButton, DialogCancel, FormActions, SubmitButton, TextAreaField, TextField } from '../../../components/form';
 import { NoteIcon } from '../../../components/icons';
 import { Card, DataList, EmptyState, Notice, Pagination, Pill } from '../../../components/ui';
 import { apiGet } from '../../../lib/api-data';
 import { countLabel, formatDateTime } from '../../../lib/format';
 import { CHANGE_KIND, dailyCapText, policyAuthor } from '../../../lib/governance-labels';
+import { CAPS_NOTE, CEO_GRADE_NOTE, concurrentResearchCapText, dailyInitiativeCapText } from '../../../lib/initiative-labels';
 import { apiListQuery, listHref, listPagination, readListParams, type SearchParams } from '../../../lib/list-params';
 import { requireOwner } from '../../../lib/session';
 import { ServiceUnavailable } from '../../service-unavailable';
@@ -41,6 +52,9 @@ export default async function PolicyHistoryPage({ searchParams }: { searchParams
       </Notice>
       <Card title="Tetto giornaliero delle richieste di consenso">
         {policy.kind === 'error' ? <Notice tone="error">{policy.message}</Notice> : <DailyCap policy={policy.data} />}
+      </Card>
+      <Card title="Tetti delle iniziative">
+        {policy.kind === 'error' ? <Notice tone="error">{policy.message}</Notice> : <InitiativeCaps policy={policy.data} />}
       </Card>
       <Card>
         {result.kind === 'error' ? (
@@ -121,6 +135,121 @@ function DailyCap({ policy }: { policy: PolicyResponse }) {
         </DialogButton>
       </div>
     </div>
+  );
+}
+
+/**
+ * Tetti delle iniziative (regola 6: tre iniziative autonome al giorno, due di ricerca contemporanee; proposti e non
+ * approvati, applicati comunque). Stesso flusso della policy: abbassarli è una restrizione, alzarli o fissarli per la
+ * prima volta è un allentamento e chiede le evidenze (lo decide il Governor).
+ */
+function InitiativeCaps({ policy }: { policy: PolicyResponse }) {
+  const { limits } = policy;
+  return (
+    <div className="ui-steps">
+      <p className="card-note">
+        {CAPS_NOTE} {CEO_GRADE_NOTE}
+      </p>
+      <section aria-label="Iniziative autonome al giorno">
+        <DataList
+          items={[
+            {
+              label: 'Iniziative autonome',
+              value: limits.dailyInitiativeCapIsProposed ? <><Pill tone="warning">Proposto</Pill> {dailyInitiativeCapText(limits)}</> : dailyInitiativeCapText(limits),
+            },
+            { label: 'Che cosa conta', value: 'Le iniziative nate da un agente (CEO o R&D) nel giorno, fuso Europe/Rome. Quelle che scrivi tu non contano.' },
+          ]}
+        />
+        <div className="ui-button-row">
+          <CapDialog
+            action="initiativeCap"
+            spec="dailyInitiativeCap"
+            title="Cambia il tetto delle iniziative autonome"
+            label="Cambia il tetto"
+            unit="Iniziative autonome al giorno"
+            min={DAILY_INITIATIVE_CAP_MIN}
+            max={DAILY_INITIATIVE_CAP_MAX}
+            current={limits.dailyInitiativeCap}
+            version={policy.version}
+          />
+        </div>
+      </section>
+      <section aria-label="Iniziative di ricerca contemporanee">
+        <DataList
+          items={[
+            {
+              label: 'Ricerca contemporanea',
+              value: limits.concurrentResearchCapIsProposed ? <><Pill tone="warning">Proposto</Pill> {concurrentResearchCapText(limits)}</> : concurrentResearchCapText(limits),
+            },
+            { label: 'Che cosa conta', value: 'Le iniziative di ricerca autorizzate, in corso, in revisione o bloccate. Oltre il tetto l’autorizzazione è rifiutata.' },
+          ]}
+        />
+        <div className="ui-button-row">
+          <CapDialog
+            action="researchCap"
+            spec="concurrentResearchCap"
+            title="Cambia il tetto della ricerca contemporanea"
+            label="Cambia il tetto"
+            unit="Iniziative di ricerca alla volta"
+            min={CONCURRENT_RESEARCH_CAP_MIN}
+            max={CONCURRENT_RESEARCH_CAP_MAX}
+            current={limits.concurrentResearchCap}
+            version={policy.version}
+          />
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function CapDialog({
+  action,
+  spec,
+  title,
+  label,
+  unit,
+  min,
+  max,
+  current,
+  version,
+}: {
+  action: 'initiativeCap' | 'researchCap';
+  spec: 'dailyInitiativeCap' | 'concurrentResearchCap';
+  title: string;
+  label: string;
+  unit: string;
+  min: number;
+  max: number;
+  current: number;
+  version: number;
+}) {
+  return (
+    <DialogButton
+      label={label}
+      variant="secondary"
+      title={title}
+      description={`Da ${min} a ${max}. Abbassarlo è una restrizione: basta la motivazione. Alzarlo, o fissare per la prima volta il valore proposto, allenta la policy: servono anche le evidenze.`}
+    >
+      <ActionForm
+        action={changePolicy.bind(null, action)}
+        spec={spec}
+        label={title}
+        confirm={{
+          title: 'Cambi il tetto?',
+          message: 'La policy passa a una versione nuova con il tetto indicato. Vale da subito per le richieste che arrivano; non cambia le iniziative già autorizzate.',
+          confirmLabel: 'Cambia',
+        }}
+      >
+        <input type="hidden" name="expectedVersion" value={String(version)} />
+        <TextField name="cap" label={unit} required inputMode="numeric" defaultValue={String(current)} hint={`Un numero intero da ${min} a ${max}.`} />
+        <TextAreaField name="reason" label="Motivazione" required rows={2} maxLength={1000} />
+        <TextAreaField name="evidence" label="Evidenze" rows={3} maxLength={4000} hint="Obbligatorie se alzi il tetto o fissi il valore proposto: su cosa ti basi." />
+        <FormActions>
+          <SubmitButton>Cambia</SubmitButton>
+          <DialogCancel />
+        </FormActions>
+      </ActionForm>
+    </DialogButton>
   );
 }
 

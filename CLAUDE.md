@@ -1462,8 +1462,41 @@ Rifiuta; `?esito=gia-presentata|non-presentata`; `email-preparata` dice se è na
 Home contano solo le presentate; scheda del tetto con «Proposto» e «Cambia il tetto» in `/impostazioni/policy`; demo.
 I dati del briefing e del rapporto della sera contano ancora tutte le `PENDING`, anche in coda. Gli aiuti di prova
 `presentIfQueuedForTests` (in `@iconweave/integrations/testing`) presentano in anticipo: mai in produzione.
-Prove: 3064 senza database (core 470, governor 101, contratti 329, database 57, integrations 296, API 102, worker 124,
-interfaccia 1585), 1489 su PostgreSQL reale (database 560, integrations 152, API 566, worker 211). Tutto il resto indicato qui
+Registro delle iniziative (22/11/2026, Prompt 1 della puntata 49; baseline sezioni 6, 16 e 19; regola 6, D11; nessuna
+iniziativa vera ancora inserita; interfaccia provata solo su `/anteprima-stile`): un'iniziativa è un'ipotesi strategica o
+di ricerca, distinta da lead e trattative (collegabili con `lead_id`/`opportunity_id`, mai generate in automatico). La
+migrazione 0043 aggiunge `initiatives` e `initiative_transitions` (62 tabelle): origine `owner|ceo|rnd` e tipo
+`strategic|research` immutabili, obiettivo, agente responsabile (sempre un agente attivo del registro: il proprietario
+rivede, così revisore ≠ esecutore), evidenze jsonb (≤20, fonte, certezza `fact|inference|hypothesis`, nota), rischi e
+alternative (≤10), costo massimo, scadenza, ambiente, criterio di conclusione, regola di arresto, consuntivo (`outcome`
+`goal_met|goal_not_met|stopped`, costo effettivo, `decision` `continue_with_new_decision|stop`, testo, `reviewed_by`,
+`completed_at`: tutto presente solo in COMPLETED); `created_by` solo per `owner`; versione in fila, nessuna cancellazione.
+Ciclo della baseline imposto dal trigger: DRAFT→PROPOSED→EVALUATING→AUTHORIZED|REJECTED, AUTHORIZED→IN_PROGRESS,
+IN_PROGRESS→UNDER_REVIEW|BLOCKED, BLOCKED→IN_PROGRESS, UNDER_REVIEW→COMPLETED|IN_PROGRESS (revisione negativa), CANCELLED
+da ogni stato non finale; motivo obbligatorio per REJECTED, BLOCKED, CANCELLED e revisione negativa; contenuto modificabile
+solo in DRAFT, PROPOSED, EVALUATING; per AUTHORIZED almeno 3 alternative, costo massimo, scadenza non passata
+(Europe/Rome), regola di arresto, criterio di conclusione e un'evidenza. Storia in sola aggiunta, imposta da un trigger
+differito (stato e versione combaciano; la creazione è dell'autore, la chiusura del revisore). Tetti nella policy:
+`limits.dailyInitiativeCap` (1–20, `PROPOSED_DAILY_INITIATIVE_CAP` = 3: iniziative con origine diversa da `owner` create
+nel giorno di Roma) e `limits.concurrentResearchCap` (1–10, `PROPOSED_CONCURRENT_RESEARCH_CAP` = 2: `research` in
+AUTHORIZED, IN_PROGRESS, UNDER_REVIEW, BLOCKED, controllato all'ingresso in AUTHORIZED), con CHECK sulla policy e trigger
+sotto il lock consultivo `iconweave:initiative-caps:<azienda>` anche nel codice; oltre ⇒ rifiuto, mai coda. Modifiche
+`set_daily_initiative_cap` e `set_concurrent_research_cap` in `planPolicyChange` (alzare o fissare = allentamento,
+abbassare = restrizione). Regole pure in `packages/core/src/initiative-rules.ts` (`INITIATIVE_TRANSITIONS`,
+`INITIATIVE_BLOCKER_CODES`, `overBudget`, `overdue`) e `packages/governor/src/initiative-caps.ts`; funzioni in
+`packages/database/src/initiatives.ts`; schemi in `packages/contracts/src/initiatives.ts`. API (sotto
+`OwnerSessionGuard`, altra azienda ⇒ 404): `GET /initiatives` (filtri `status`, `kind`, `origin`, `caps`),
+`GET /initiatives/summary`, `POST /initiatives` (sempre `origin: 'owner'`; nessuna strada per gli agenti: il CEO è al
+grado A), `GET|PATCH /initiatives/{id}` (409 `INITIATIVE_NOT_EDITABLE`, `INITIATIVE_VERSION_CONFLICT`),
+`POST /initiatives/{id}/transitions` (409 `INITIATIVE_TRANSITION_NOT_ALLOWED`, 422 `INITIATIVE_REQUIREMENTS_MISSING` con
+`blockers`, 409 `INITIATIVE_RESEARCH_CAP_REACHED`/`INITIATIVE_DAILY_CAP_REACHED` con `counts`); i limiti in `GET /policy`.
+Interfaccia: voce «Iniziative» nel gruppo Giornata, `/iniziative` (filtri, fascia dei tetti «proposti», nota sul grado
+A), `/iniziative/nuova`, `/iniziative/{id}` (contenuto come testo semplice, storia, comandi ammessi con conferma, requisiti
+mancanti, rifiuto del tetto con `?esito=tetto-ricerca`, consuntivo), `/iniziative/{id}/modifica`, scheda «Tetti delle
+iniziative» in `/impostazioni/policy`; etichette in `lib/initiative-labels.ts`, moduli in `lib/initiative-forms.ts`,
+componenti in `components/initiatives.tsx`; demo in `/anteprima-stile`.
+Prove: 3127 senza database (core 485, governor 114, contratti 339, database 57, integrations 296, API 103, worker 124,
+interfaccia 1609), 1531 su PostgreSQL reale (database 584, integrations 152, API 584, worker 211). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

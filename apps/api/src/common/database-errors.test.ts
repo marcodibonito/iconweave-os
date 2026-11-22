@@ -68,6 +68,28 @@ describe('traduzione degli errori del database', () => {
     expect(translateDatabaseError(wrapped('23505', 'service_catalog_items_code_uq'))).toMatchObject({ code: 'DUPLICATE', field: 'code' });
   });
 
+  it('iniziative (0043): tetti ⇒ 409 con i numeri, requisiti ⇒ 422, transizioni ⇒ 409 (T11)', () => {
+    const raised = (code: string, message: string) =>
+      new Error('query fallita', { cause: Object.assign(new Error(message), { code }) });
+    expect(
+      translateDatabaseError(raised('23514', 'initiatives_research_cap: tetto di 2 iniziative di ricerca contemporanee già raggiunto (org)')),
+    ).toMatchObject({ code: 'INITIATIVE_RESEARCH_CAP_REACHED', status: 409, field: 'to', counts: { cap: 2, used: 2 } });
+    expect(
+      translateDatabaseError(raised('23514', 'initiatives_daily_cap: tetto di 3 iniziative autonome già raggiunto il 2026-11-22 (org)')),
+    ).toMatchObject({ code: 'INITIATIVE_DAILY_CAP_REACHED', status: 409, counts: { cap: 3, used: 3 } });
+    expect(translateDatabaseError(raised('23514', 'initiatives_update_guard: per autorizzare servono tre alternative…'))).toMatchObject({
+      code: 'INITIATIVE_REQUIREMENTS_MISSING',
+      status: 422,
+    });
+    expect(translateDatabaseError(raised('23514', 'initiatives_update_guard: transizione DRAFT → COMPLETED non ammessa'))).toMatchObject({
+      code: 'INITIATIVE_TRANSITION_NOT_ALLOWED',
+      status: 409,
+    });
+    expect(
+      translateDatabaseError(raised('23514', 'initiatives_update_guard: il contenuto si modifica solo in DRAFT, PROPOSED o EVALUATING, non in AUTHORIZED')),
+    ).toMatchObject({ code: 'INITIATIVE_NOT_EDITABLE', status: 409 });
+  });
+
   it('gli altri errori non si traducono', () => {
     expect(translateDatabaseError(wrapped('40001'))).toBeNull();
     expect(translateDatabaseError(new Error('rete'))).toBeNull();

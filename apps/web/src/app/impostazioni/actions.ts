@@ -17,6 +17,7 @@ import {
   versionConflictMessage,
 } from '../../lib/governance-forms';
 import { operationLabel } from '../../lib/governance-labels';
+import { concurrentResearchCapSpec, dailyInitiativeCapSpec } from '../../lib/initiative-forms';
 import { refreshPages } from '../../lib/submit';
 
 async function sendStop(path: string, form: FormData, done: string): Promise<FormState> {
@@ -51,6 +52,8 @@ const SPECS = {
   reactivate: capabilityReactivateSpec,
   revoke: capabilityRevokeSpec,
   dailyCap: dailyDecisionCapSpec,
+  initiativeCap: dailyInitiativeCapSpec,
+  researchCap: concurrentResearchCapSpec,
 } as const satisfies Record<string, FormSpec<unknown>>;
 
 export type PolicyAction = keyof typeof SPECS;
@@ -61,6 +64,8 @@ const DONE: Record<PolicyAction, string> = {
   reactivate: 'Permesso riattivato',
   revoke: 'Permesso revocato',
   dailyCap: 'Tetto giornaliero delle richieste di consenso cambiato',
+  initiativeCap: 'Tetto delle iniziative autonome al giorno cambiato',
+  researchCap: 'Tetto delle iniziative di ricerca contemporanee cambiato',
 };
 
 /**
@@ -68,7 +73,7 @@ const DONE: Record<PolicyAction, string> = {
  * lo dice e si ricarica con la versione corrente: la modifica non è applicata e va ripensata su quella.
  */
 export async function changePolicy(action: PolicyAction, form: FormData): Promise<FormState> {
-  // La Server Action si può chiamare anche fuori dall'interfaccia: il comando deve essere uno dei quattro.
+  // La Server Action si può chiamare anche fuori dall'interfaccia: il comando deve essere uno di quelli noti.
   if (!Object.hasOwn(SPECS, action)) return formError('Operazione sulla policy non riconosciuta.');
   const spec = SPECS[action];
   const prepared = prepare(spec, form);
@@ -86,6 +91,12 @@ export async function changePolicy(action: PolicyAction, form: FormData): Promis
   refreshPages();
   if (action === 'dailyCap') {
     return success(`${DONE[action]}: ${result.data.limits.dailyDecisionCap} al giorno. La policy è ora alla versione ${result.data.version}.`);
+  }
+  if (action === 'initiativeCap') {
+    return success(`${DONE[action]}: ${result.data.limits.dailyInitiativeCap} al giorno. La policy è ora alla versione ${result.data.version}.`);
+  }
+  if (action === 'researchCap') {
+    return success(`${DONE[action]}: ${result.data.limits.concurrentResearchCap} alla volta. La policy è ora alla versione ${result.data.version}.`);
   }
   const operation = operationLabel(String(form.get('operationType') ?? ''));
   return success(`${DONE[action]}: ${operation}. La policy è ora alla versione ${result.data.version}.`);

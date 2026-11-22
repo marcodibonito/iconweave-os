@@ -1,5 +1,5 @@
 import type { CommissionRuleCode } from '@iconweave/core';
-import type { ModelComparisonErrorCode } from '@iconweave/contracts';
+import type { InitiativeErrorCode, ModelComparisonErrorCode } from '@iconweave/contracts';
 
 /**
  * Errori di dominio. Il codice decide la risposta HTTP. Le violazioni delle regole delle provvigioni
@@ -71,6 +71,8 @@ export type DomainErrorCode =
   | 'MANUAL_BASELINE_INVALID'
   // confronto tra modelli (D03)
   | ModelComparisonErrorCode
+  // registro delle iniziative (tetti della regola 6)
+  | InitiativeErrorCode
   | CommissionRuleCode;
 
 const statusByCode: Record<DomainErrorCode, number> = {
@@ -172,6 +174,16 @@ const statusByCode: Record<DomainErrorCode, number> = {
   MODEL_COMPARISON_NOT_VOTABLE: 409,
   MODEL_COMPARISON_VOTE_INVALID: 422,
   MODEL_COMPARISON_VOTE_VERSION_CONFLICT: 409,
+  // iniziative: contenuto fermo fuori da DRAFT, PROPOSED, EVALUATING; versione cambiata da un'altra pagina
+  INITIATIVE_NOT_EDITABLE: 409,
+  INITIATIVE_VERSION_CONFLICT: 409,
+  // transizione non nel ciclo, o da uno stato finale
+  INITIATIVE_TRANSITION_NOT_ALLOWED: 409,
+  // requisiti mancanti per entrare nello stato (corpo con `blockers`, `field` = il primo)
+  INITIATIVE_REQUIREMENTS_MISSING: 422,
+  // tetti della regola 6 (corpo con `counts: {cap, used}`): rifiutato, mai in coda
+  INITIATIVE_DAILY_CAP_REACHED: 409,
+  INITIATIVE_RESEARCH_CAP_REACHED: 409,
   AMOUNT_INVALID: 422,
   RATE_INVALID: 422,
   MEASURE_INVALID: 422,

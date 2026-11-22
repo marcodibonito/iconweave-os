@@ -24,6 +24,7 @@ import {
   IdCard,
   Info,
   Landmark,
+  Lightbulb,
   LogOut,
   Mail,
   Package,
@@ -126,3 +127,5 @@ export const AttentionIcon = fromLucide(CircleExclamationPoint, 'AttentionIcon')
 export const InfoIcon = fromLucide(Info, 'InfoIcon');
 /** Rapporti degli agenti: documento con le barre. */
 export const ReportIcon = fromLucide(FileChartColumn, 'ReportIcon');
+/** Iniziative: lampadina (un'idea da provare, con tetti e criteri). */
+export const InitiativeIcon = fromLucide(Lightbulb, 'InitiativeIcon');

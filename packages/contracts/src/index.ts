@@ -42,3 +42,4 @@ export * from './model-comparison-summary.js';
 export * from './model-comparisons.js';
 export * from './opportunity-outcome.js';
 export * from './agent-cost.js';
+export * from './initiatives.js';

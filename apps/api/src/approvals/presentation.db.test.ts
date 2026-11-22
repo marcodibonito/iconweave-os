@@ -99,7 +99,7 @@ describe('contratti', () => {
 describe('tetto nella policy', () => {
   it('non indicato ⇒ 5 proposto; abbassarlo non chiede evidenze, alzarlo sì', async () => {
     const before = (await api<PolicyResponse>('/policy')).body;
-    expect(before.limits).toEqual({ dailyDecisionCap: 5, dailyDecisionCapIsProposed: true });
+    expect(before.limits).toEqual({ dailyDecisionCap: 5, dailyDecisionCapIsProposed: true, dailyInitiativeCap: 3, dailyInitiativeCapIsProposed: true, concurrentResearchCap: 2, concurrentResearchCapIsProposed: true });
     expect((await summary()).capIsProposed).toBe(true);
 
     const lowered = await policyChange({
@@ -109,7 +109,7 @@ describe('tetto nella policy', () => {
     });
     expect(lowered.status, JSON.stringify(lowered.body)).toBe(201);
     const after = (await api<PolicyResponse>('/policy')).body;
-    expect(after.limits).toEqual({ dailyDecisionCap: 2, dailyDecisionCapIsProposed: false });
+    expect(after.limits).toEqual({ dailyDecisionCap: 2, dailyDecisionCapIsProposed: false, dailyInitiativeCap: 3, dailyInitiativeCapIsProposed: true, concurrentResearchCap: 2, concurrentResearchCapIsProposed: true });
 
     const raised = await policyChange({
       expectedVersion: after.version,

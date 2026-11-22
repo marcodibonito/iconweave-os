@@ -1,5 +1,11 @@
 import { z } from 'zod';
 import { dateTimeSchema, idSchema, listQueryShape, optionalField, requiredText } from './common.js';
+import {
+  CONCURRENT_RESEARCH_CAP_MAX,
+  CONCURRENT_RESEARCH_CAP_MIN,
+  DAILY_INITIATIVE_CAP_MAX,
+  DAILY_INITIATIVE_CAP_MIN,
+} from './initiatives.js';
 
 /** Tetto giornaliero ammesso nella policy (copie di `DAILY_DECISION_CAP_MIN/MAX` del Governor, controllate da una prova). */
 export const DAILY_DECISION_CAP_MIN = 1;
@@ -104,8 +110,28 @@ export const policyCommandSchema = z.discriminatedUnion(
         .min(DAILY_DECISION_CAP_MIN, `Il tetto è almeno ${DAILY_DECISION_CAP_MIN}`)
         .max(DAILY_DECISION_CAP_MAX, `Il tetto è al massimo ${DAILY_DECISION_CAP_MAX}`),
     }),
+    // tetti delle iniziative (regola 6): nuove iniziative autonome al giorno e ricerca contemporanea, stessa regola
+    z.strictObject({
+      kind: z.literal('set_daily_initiative_cap'),
+      cap: z
+        .number()
+        .int('Il tetto è un numero intero')
+        .min(DAILY_INITIATIVE_CAP_MIN, `Il tetto è almeno ${DAILY_INITIATIVE_CAP_MIN}`)
+        .max(DAILY_INITIATIVE_CAP_MAX, `Il tetto è al massimo ${DAILY_INITIATIVE_CAP_MAX}`),
+    }),
+    z.strictObject({
+      kind: z.literal('set_concurrent_research_cap'),
+      cap: z
+        .number()
+        .int('Il tetto è un numero intero')
+        .min(CONCURRENT_RESEARCH_CAP_MIN, `Il tetto è almeno ${CONCURRENT_RESEARCH_CAP_MIN}`)
+        .max(CONCURRENT_RESEARCH_CAP_MAX, `Il tetto è al massimo ${CONCURRENT_RESEARCH_CAP_MAX}`),
+    }),
   ],
-  { error: 'Comando non valido: grant, suspend, reactivate, revoke o set_daily_decision_cap' },
+  {
+    error:
+      'Comando non valido: grant, suspend, reactivate, revoke, set_daily_decision_cap, set_daily_initiative_cap o set_concurrent_research_cap',
+  },
 );
 
 /**
@@ -228,6 +254,12 @@ export interface PolicyLimitsResponse {
   dailyDecisionCap: number;
   /** Vero se la policy non lo indica: vale il valore proposto, non approvato. */
   dailyDecisionCapIsProposed: boolean;
+  /** Nuove iniziative autonome al giorno (fuso Europe/Rome). */
+  dailyInitiativeCap: number;
+  dailyInitiativeCapIsProposed: boolean;
+  /** Iniziative di ricerca contemporanee. */
+  concurrentResearchCap: number;
+  concurrentResearchCapIsProposed: boolean;
 }
 
 /** Policy vigente; versione 0 = nessuna versione salvata, nessuna capability. */

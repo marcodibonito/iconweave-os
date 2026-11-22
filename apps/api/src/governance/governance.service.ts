@@ -20,7 +20,7 @@ import type {
   RiskLevel,
 } from '@iconweave/contracts';
 import { and, asc, count, desc, eq, inArray, or, schema, sql } from '@iconweave/database';
-import { dailyDecisionCapOf, type PolicyDocument } from '@iconweave/governor';
+import { concurrentResearchCapOf, dailyDecisionCapOf, dailyInitiativeCapOf, type PolicyDocument } from '@iconweave/governor';
 import {
   changePolicy,
   closeManually,
@@ -49,7 +49,16 @@ const capabilities = (document: PolicyDocument): CapabilityResponse[] =>
 /** Il tetto delle decisioni come vale: quello indicato o, se manca, il valore proposto. */
 const limits = (document: PolicyDocument): PolicyResponse['limits'] => {
   const { cap, proposed } = dailyDecisionCapOf(document);
-  return { dailyDecisionCap: cap, dailyDecisionCapIsProposed: proposed };
+  const initiatives = dailyInitiativeCapOf(document);
+  const research = concurrentResearchCapOf(document);
+  return {
+    dailyDecisionCap: cap,
+    dailyDecisionCapIsProposed: proposed,
+    dailyInitiativeCap: initiatives.cap,
+    dailyInitiativeCapIsProposed: initiatives.proposed,
+    concurrentResearchCap: research.cap,
+    concurrentResearchCapIsProposed: research.proposed,
+  };
 };
 
 const toVersion = (record: PolicyVersionRecord): PolicyVersionResponse => {

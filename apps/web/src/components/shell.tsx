@@ -19,6 +19,7 @@ import {
   MailIcon,
   PlusIcon,
   RepeatIcon,
+  InitiativeIcon,
   ReportIcon,
   SearchIcon,
   SettingsIcon,
@@ -40,6 +41,7 @@ export type Section =
   | 'posta'
   | 'approvazioni'
   | 'rapporti'
+  | 'iniziative'
   | 'clienti'
   | 'fornitori'
   | 'crm'
@@ -106,6 +108,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         count: { path: '/approvals/summary', field: 'pending', one: 'richiesta in attesa', many: 'richieste in attesa' },
       },
       { key: 'rapporti', href: '/rapporti', label: 'Rapporti', Icon: ReportIcon },
+      { key: 'iniziative', href: '/iniziative', label: 'Iniziative', Icon: InitiativeIcon },
     ],
   },
   {
