@@ -100,6 +100,8 @@ async function approval(owner: Owner, payload: object, requestedAt: Date) {
     policy_version: 1,
     max_cost_cents: 0,
     requested_at: requestedAt,
+    presented_at: requestedAt,
+    presentation: 'urgent', // presentata: fuori dal tetto, non è il caso provato qui
   };
   const id = await one(sql`insert into approvals ${sql({ ...row, payload: sql.json(payload as never) })} returning id`);
   return { id, ...row };

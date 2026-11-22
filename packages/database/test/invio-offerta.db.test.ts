@@ -153,6 +153,8 @@ async function prepare(t: Org, options: PrepareOptions = {}): Promise<Prepared> 
       policy_version: 1,
       max_cost_cents: 0,
       requested_at: new Date(Date.now() - 50 * 3_600_000),
+      presented_at: new Date(Date.now() - 50 * 3_600_000),
+      presentation: 'urgent', // presentata: fuori dal tetto, non è il caso provato qui
     })} returning id`;
     const approvalId = a?.id as string;
     if (options.setPending !== false) {
@@ -566,6 +568,7 @@ describe('PDF allegato all’email dell’offerta (migrazione 0034)', () => {
           risk_level: 'L2',
           policy_version: 1,
           max_cost_cents: 0,
+          presented_at: new Date(Date.now() + 60_000), presentation: 'urgent', // presentata: fuori dal tetto, non è il caso provato qui
         })} returning id`;
         const [e] = await tx`insert into outbound_emails ${tx({
           organization_id: A.org,

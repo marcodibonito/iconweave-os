@@ -18,7 +18,15 @@ import {
   sql,
 } from '@iconweave/database';
 import { createTestDatabase, type TestDatabase } from '@iconweave/database/testing';
-import { closeManually, decideApproval, setEmergencyStop, type ToolGateway } from '@iconweave/integrations';
+import {
+  changePolicy,
+  closeManually,
+  currentPolicy,
+  decideApproval,
+  presentApprovalEarly,
+  setEmergencyStop,
+  type ToolGateway,
+} from '@iconweave/integrations';
 import { FAKE_TELEGRAM_CHAT_ID, FAKE_TELEGRAM_TOKEN, FakeTelegram } from '@iconweave/integrations/testing';
 import { PgBoss } from 'pg-boss';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -149,6 +157,31 @@ describe('avvisi e messaggi', () => {
     expect(ledgerRow?.payload).toEqual({ chat: 'telegram:proprietario', text: message?.text });
     const [current] = await db.select().from(schema.approvals).where(eq(schema.approvals.id, approval.id));
     expect(current?.status).toBe('PENDING');
+  });
+
+  it('tetto giornaliero: si avvisa solo delle richieste presentate, mai di quelle in coda', async () => {
+    const { org, user } = await company();
+    const { version } = await currentPolicy(db, org);
+    await changePolicy(db, {
+      organizationId: org,
+      actor: { kind: 'owner', userId: user },
+      expectedVersion: version,
+      command: { kind: 'set_daily_decision_cap', cap: 1 },
+      reason: 'Prova',
+      evidence: null,
+      now: new Date(),
+    });
+    const setup = notifierFor(bench);
+    const presented = await pendingApproval(setup.gateway, org);
+    const queued = await pendingApproval(setup.gateway, org);
+    expect(presented.presentedAt).not.toBeNull();
+    expect(queued.presentedAt).toBeNull();
+    expect(await setup.notifier.tickOrganization(org, new Date())).toMatchObject({ created: 1, messagesCreated: 1 });
+    expect((await noticesOf(org)).map((n) => n.key)).toEqual([`approval:${presented.id}`]);
+    // presentata dopo (il proprietario la guarda, o il giorno dopo il controllo periodico) ⇒ avvisata allora
+    await presentApprovalEarly(db, { organizationId: org, userId: user, approvalId: queued.id, expectedVersion: queued.version, now: new Date() });
+    expect(await setup.notifier.tickOrganization(org, new Date())).toMatchObject({ created: 1 });
+    expect((await noticesOf(org)).map((n) => n.key).sort()).toEqual([`approval:${presented.id}`, `approval:${queued.id}`].sort());
   });
 
   it('raggruppa nello stesso messaggio ciò che matura nello stesso giro, una riga per tipo', async () => {

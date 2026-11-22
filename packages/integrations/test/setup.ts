@@ -1,7 +1,7 @@
-import { createDatabase, type Database, seedOwner } from '@iconweave/database';
+import { and, createDatabase, type Database, eq, schema, seedOwner } from '@iconweave/database';
 import { createTestDatabase, type TestDatabase } from '@iconweave/database/testing';
 import type { ActionRequest, CapabilityGrant } from '@iconweave/governor';
-import { changePolicy, currentPolicy } from '../src/index.js';
+import { changePolicy, currentPolicy, presentApprovalEarly } from '../src/index.js';
 import { FakeProvider } from '../src/testing/index.js';
 
 // Banco di prova del Gateway: PostgreSQL reale (database usa e getta), due aziende con gli attori di sistema,
@@ -91,6 +91,20 @@ export async function ownerGrant(bench: Bench, organizationId: string, userId: s
     evidence: 'Banco di prova',
     now: bench.clock.now(),
   });
+}
+
+/**
+ * Le prove che non riguardano il tetto giornaliero creano più di cinque richieste nello stesso giorno: il proprietario
+ * le «guarda adesso» (presentazione senza consumo del tetto e senza cambio di versione), così si decidono come prima.
+ * Le prove del tetto sono in `approvals.db.test.ts` («tetto giornaliero»).
+ */
+export async function presentIfQueued(db: Database, organizationId: string, userId: string, approvalId: string, now: Date) {
+  const [row] = await db
+    .select({ presentedAt: schema.approvals.presentedAt, status: schema.approvals.status, version: schema.approvals.version })
+    .from(schema.approvals)
+    .where(and(eq(schema.approvals.organizationId, organizationId), eq(schema.approvals.id, approvalId)));
+  if (!row || row.presentedAt !== null || row.status !== 'PENDING') return;
+  await presentApprovalEarly(db, { organizationId, userId, approvalId, expectedVersion: row.version, now });
 }
 
 let sequence = 0;

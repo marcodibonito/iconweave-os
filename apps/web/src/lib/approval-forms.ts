@@ -1,9 +1,12 @@
-// Moduli dei consensi: approvare, rifiutare (con motivo obbligatorio), revocare (con motivo), rilanciare l'esecuzione. L'impronta del payload e
+// Moduli dei consensi: approvare, rifiutare (con motivo obbligatorio), revocare (con motivo), rilanciare l'esecuzione,
+// guardare subito una richiesta in coda. L'impronta del payload e
 // la versione della richiesta sono quelle che la scheda ha mostrato (campi nascosti): l'API le confronta con le sue e,
 // se sono cambiate, rifiuta con 409. Gli schemi sono quelli di @iconweave/contracts. Provato in approval-forms.test.ts.
 import {
   type ApprovalDecisionInput,
   approvalDecisionSchema,
+  type ApprovalPresentInput,
+  approvalPresentSchema,
   type ApprovalRequeueInput,
   approvalRequeueSchema,
   type ApprovalRevokeInput,
@@ -52,6 +55,16 @@ export const approvalRequeueSpec: FormSpec<ApprovalRequeueInput> = {
   read: (form) => ({ expectedVersion: versionField(form) }),
 };
 
+/**
+ * «Guarda adesso» su una richiesta in coda per il tetto giornaliero: solo la versione letta. Non decide nulla e non
+ * consuma il tetto del giorno; la richiesta resta in attesa della decisione.
+ */
+export const approvalPresentSpec: FormSpec<ApprovalPresentInput> = {
+  fields: [],
+  schema: approvalPresentSchema,
+  read: (form) => ({ expectedVersion: versionField(form) }),
+};
+
 /** Codici d'errore dell'API senza `field` che riguardano il motivo. */
 export const APPROVAL_CODE_FIELDS: Readonly<Record<string, string>> = { APPROVAL_REASON_REQUIRED: 'reason' };
 
@@ -60,4 +73,5 @@ export const APPROVAL_FORM_SPECS = {
   approvalReject: approvalRejectSpec,
   approvalRevoke: approvalRevokeSpec,
   approvalRequeue: approvalRequeueSpec,
+  approvalPresent: approvalPresentSpec,
 } as const;

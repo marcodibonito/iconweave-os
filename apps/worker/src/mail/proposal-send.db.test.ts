@@ -13,7 +13,7 @@ import {
   renderProposalPdf,
   ToolGateway,
 } from '@iconweave/integrations';
-import { FakeGmail } from '@iconweave/integrations/testing';
+import { FakeGmail, presentIfQueuedForTests } from '@iconweave/integrations/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ApprovalExecutor } from '../approvals/executor.js';
 import { LedgerVerifier } from '../reconciliation/verifier.js';
@@ -148,6 +148,7 @@ async function newProposalEmail(): Promise<{ proposalId: string; approvalId: str
 }
 
 async function approve(approvalId: string, now = new Date()) {
+  await presentIfQueuedForTests(db, approvalId, now);
   const [row] = await db.select().from(schema.approvals).where(eq(schema.approvals.id, approvalId));
   if (!row) throw new Error('consenso non trovato');
   await decideApproval(

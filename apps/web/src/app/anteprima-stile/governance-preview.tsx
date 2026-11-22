@@ -14,7 +14,9 @@ import {
   OutcomePill,
   RuleText,
 } from '../../components/governance';
-import { Button, Card } from '../../components/ui';
+import { Button, Card, DataList, Notice, Pill } from '../../components/ui';
+import { APPROVAL_OUTCOMES, approvalSituation, dailyCapLine, queueText } from '../../lib/approval-labels';
+import { APPROVAL_PRESENTATION, dailyCapText } from '../../lib/governance-labels';
 
 const STOP: EmergencyStopResponse = {
   active: true,
@@ -112,7 +114,51 @@ export function GovernancePreview() {
           </Button>
         </div>
         <HonestStatus />
+        <DecisionCapPreview />
       </div>
     </Card>
+  );
+}
+
+/**
+ * Tetto giornaliero delle richieste di consenso (demo): riga del giorno, richiesta in coda con posizione e giorno
+ * previsto e «Guarda adesso» spento, esiti in parole, tetto proposto della policy.
+ */
+function DecisionCapPreview() {
+  const queued = approvalSituation({
+    status: 'PENDING',
+    expiredByTime: false,
+    expiresAt: null,
+    ledgerStatus: null,
+    lastEvaluation: null,
+    lastRequeuedAt: null,
+    presentedAt: null,
+    queuePosition: 2,
+    expectedPresentationDay: '2026-11-14',
+  });
+  return (
+    <div className="sampler">
+      <p className="card-note">
+        {dailyCapLine({ presentedToday: 5, dailyCap: 5, capIsProposed: true, presentedTodayOutsideCap: 1 })} · 3 richieste in attesa · 2 in coda (demo)
+      </p>
+      <div className="sampler-row">
+        <Pill tone={queued.tone}>{queued.label}</Pill>
+        <span>{queueText({ queuePosition: 2, expectedPresentationDay: '2026-11-14' }, '2026-11-13')}</span>
+      </div>
+      <Notice tone={queued.notice}>{queued.text}</Notice>
+      <Notice tone={APPROVAL_OUTCOMES['email-preparata-in-coda'].tone}>{APPROVAL_OUTCOMES['email-preparata-in-coda'].text}</Notice>
+      <Notice tone={APPROVAL_OUTCOMES['non-presentata'].tone}>{APPROVAL_OUTCOMES['non-presentata'].text}</Notice>
+      <DataList
+        items={[
+          { label: 'Presentata il', value: `13 nov 2026, 09:30 · ${APPROVAL_PRESENTATION.owner_early.toLowerCase()}` },
+          { label: 'Tetto in vigore', value: <><Pill tone="warning">Proposto</Pill> {dailyCapText({ dailyDecisionCap: 5, dailyDecisionCapIsProposed: true })}</> },
+        ]}
+      />
+      <div className="sampler-row">
+        <Button variant="secondary" disabled>
+          Guarda adesso
+        </Button>
+      </div>
+    </div>
   );
 }

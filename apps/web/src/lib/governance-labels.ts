@@ -3,6 +3,7 @@
 // Governor (packages/governor) e le decide l'API; l'interfaccia sceglie solo come mostrarle.
 // Provato in governance-labels.test.ts (che confronta anche il catalogo con quello di packages/core).
 import type {
+  ApprovalPresentationValue,
   AuditKind,
   DecisionOutcome,
   GrantableLevel,
@@ -360,6 +361,7 @@ export const AUDIT_KIND: Record<AuditKind, string> = {
   approval_consumed: 'Consenso usato',
   approval_expired: 'Consenso scaduto',
   approval_requeued: 'Esecuzione rilanciata',
+  approval_presented: 'Richiesta presentata',
   model_catalog_changed: 'Catalogo dei modelli modificato',
   model_assignment_changed: 'Modello di un agente cambiato',
   model_override_created: 'Forzatura della classe dei dati',
@@ -398,6 +400,30 @@ export const LEDGER_STATUS: Record<LedgerStatus, Label & { text: string }> = {
 
 /** Stati da chiarire, mostrati in cima al registro. */
 export const ATTENTION_STATUSES: readonly LedgerStatus[] = ['UNKNOWN', 'RECONCILING'];
+
+// ——— Tetto giornaliero delle richieste di consenso ———
+
+/** Come una richiesta di consenso è arrivata davanti al proprietario (`presentation` dell'API). */
+export const APPROVAL_PRESENTATION: Record<ApprovalPresentationValue, string> = {
+  cap: 'Presentata entro il tetto del giorno',
+  urgent: 'Presentata subito perché urgente, fuori dal tetto',
+  owner_early: 'Guardata prima da te, fuori dal tetto',
+};
+
+/** Codici dell'API sulla presentazione, in parole (non sono regole del Governor: non stanno in `RULE_TEXT`). */
+export const APPROVAL_PRESENTATION_CODE_TEXT: Readonly<Record<string, string>> = {
+  APPROVAL_NOT_PRESENTED: 'La richiesta è in coda per il tetto giornaliero: si decide solo dopo che è stata presentata.',
+  APPROVAL_ALREADY_PRESENTED: 'La richiesta era già stata presentata, oppure non è più in attesa.',
+};
+
+/**
+ * Tetto giornaliero dalla policy, in parole: «5 al giorno (proposto, non approvato)» se la policy non lo fissa.
+ * Il valore proposto è quello della regola 6, applicato comunque come tetto.
+ */
+export function dailyCapText(limits: { dailyDecisionCap: number; dailyDecisionCapIsProposed: boolean }): string {
+  const value = `${limits.dailyDecisionCap} ${limits.dailyDecisionCap === 1 ? 'richiesta' : 'richieste'} al giorno`;
+  return limits.dailyDecisionCapIsProposed ? `${value} (proposto, non approvato: la policy non lo fissa)` : `${value} (fissato nella policy)`;
+}
 
 // ——— Policy ———
 

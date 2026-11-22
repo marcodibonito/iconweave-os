@@ -53,6 +53,9 @@ const request = (fields: Record<string, unknown> = {}) => ({
   policy_version: 1,
   max_cost_cents: 0,
   requested_at: T0,
+  // presentata alla nascita, fuori dal tetto: il tetto del giorno ha le sue prove (tetto-decisioni.db.test.ts)
+  presented_at: T0,
+  presentation: 'urgent',
   ...fields,
 });
 

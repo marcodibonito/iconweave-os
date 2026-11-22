@@ -1,4 +1,10 @@
 import { compareLevels, findOperation, GRANTABLE_LEVELS, type GrantableLevel } from '@iconweave/core';
+import {
+  DAILY_DECISION_CAP_MAX,
+  DAILY_DECISION_CAP_MIN,
+  dailyDecisionCapOf,
+  isValidDailyDecisionCap,
+} from './decision-cap.js';
 
 /**
  * Capability: permesso di un agente su un'operazione. Senza capability l'azione è negata, anche se L0.
@@ -19,8 +25,18 @@ export interface Capability {
   suspension: { reason: string; at: string } | null;
 }
 
+/**
+ * Limiti dell'azienda. Ogni campo è facoltativo: se manca vale il valore proposto (per il tetto delle decisioni
+ * `PROPOSED_DAILY_DECISION_CAP`). Le policy salvate prima del campo restano valide.
+ */
+export interface PolicyLimits {
+  /** Richieste di consenso ordinarie presentate al proprietario al giorno (fuso Europe/Rome), da 1 a 50. */
+  dailyDecisionCap?: number;
+}
+
 export interface PolicyDocument {
   capabilities: Capability[];
+  limits?: PolicyLimits;
 }
 
 /** Policy vigente: versione 0 = nessuna versione salvata, nessuna capability. */
@@ -70,7 +86,17 @@ export function validatePolicyDocument(value: unknown): ValidationResult {
   const issues: PolicyIssue[] = [];
   const add = (path: string, message: string) => issues.push({ path, message });
   if (!isPlainObject(value)) return { ok: false, issues: [{ path: '$', message: 'Il documento non è un oggetto' }] };
-  for (const key of Object.keys(value)) if (key !== 'capabilities') add(`$.${key}`, 'Campo ignoto');
+  for (const key of Object.keys(value)) if (key !== 'capabilities' && key !== 'limits') add(`$.${key}`, 'Campo ignoto');
+  if ('limits' in value) {
+    const limits = value.limits;
+    if (!isPlainObject(limits)) add('$.limits', 'I limiti non sono un oggetto');
+    else {
+      for (const key of Object.keys(limits)) if (key !== 'dailyDecisionCap') add(`$.limits.${key}`, 'Campo ignoto');
+      if ('dailyDecisionCap' in limits && !isValidDailyDecisionCap(limits.dailyDecisionCap)) {
+        add('$.limits.dailyDecisionCap', `Tetto delle decisioni: intero da ${DAILY_DECISION_CAP_MIN} a ${DAILY_DECISION_CAP_MAX}`);
+      }
+    }
+  }
   const list = value.capabilities;
   if (!Array.isArray(list)) return { ok: false, issues: [...issues, { path: '$.capabilities', message: 'Manca la lista' }] };
   const seen = new Set<string>();
@@ -193,6 +219,18 @@ export function classifyPolicyChange(before: PolicyDocument, after: PolicyDocume
     if (b.suspension && !a.suspension) loosenings.push(`${name}: riattivata`);
     if (!b.suspension && a.suspension) restrictions.push(`${name}: sospesa`);
   }
+  // Tetto delle decisioni: più richieste al giorno è un allentamento, meno è una restrizione. Fissare per la prima volta
+  // il valore proposto (da assente a 5) non cambia il numero ma lo rende approvato: è una scelta del proprietario, quindi
+  // si tratta come un allentamento (un agente non può far passare per approvato un parametro proposto).
+  const capBefore = dailyDecisionCapOf(before);
+  const capAfter = dailyDecisionCapOf(after);
+  if (capAfter.cap > capBefore.cap) loosenings.push(`tetto delle decisioni giornaliere: ${capBefore.cap} → ${capAfter.cap}`);
+  else if (capAfter.cap < capBefore.cap) restrictions.push(`tetto delle decisioni giornaliere: ${capBefore.cap} → ${capAfter.cap}`);
+  else if (capBefore.proposed && !capAfter.proposed) {
+    loosenings.push(`tetto delle decisioni giornaliere: ${capAfter.cap} fissato (prima proposto)`);
+  } else if (!capBefore.proposed && capAfter.proposed) {
+    restrictions.push(`tetto delle decisioni giornaliere: ${capAfter.cap} tornato al valore proposto`);
+  }
   const kind: ChangeKind = loosenings.length > 0 ? 'loosening' : restrictions.length > 0 ? 'restriction' : 'none';
   return { kind, loosenings, restrictions };
 }
@@ -207,7 +245,9 @@ export type PolicyCommand =
   | { kind: 'grant'; capability: CapabilityGrant }
   | { kind: 'suspend'; agentKey: string; operationType: string; reason: string }
   | { kind: 'reactivate'; agentKey: string; operationType: string }
-  | { kind: 'revoke'; agentKey: string; operationType: string };
+  | { kind: 'revoke'; agentKey: string; operationType: string }
+  /** Tetto giornaliero delle richieste di consenso: alzarlo è un allentamento, abbassarlo una restrizione. */
+  | { kind: 'set_daily_decision_cap'; cap: number };
 
 /** Chi chiede la modifica: il proprietario (dalla sessione) o un agente. */
 export type PolicyActor = { kind: 'owner'; userId: string } | { kind: 'agent'; agentKey: string };
@@ -262,6 +302,16 @@ function applyCommand(
   now: Date,
   knownAgentKeys: readonly string[],
 ): { ok: true; document: PolicyDocument } | Extract<PolicyChangePlan, { ok: false }> {
+  if (command.kind === 'set_daily_decision_cap') {
+    if (!isValidDailyDecisionCap(command.cap)) {
+      return {
+        ok: false,
+        code: 'POLICY_INVALID',
+        message: `Il tetto delle decisioni è un intero da ${DAILY_DECISION_CAP_MIN} a ${DAILY_DECISION_CAP_MAX}.`,
+      };
+    }
+    return { ok: true, document: { ...document, limits: { ...document.limits, dailyDecisionCap: command.cap } } };
+  }
   const target = command.kind === 'grant' ? command.capability : command;
   const operation = findOperation(target.operationType);
   if (!operation) return { ok: false, code: 'OPERATION_UNKNOWN', message: 'Operazione non dichiarata.' };
@@ -289,20 +339,20 @@ function applyCommand(
         expiresAt: c.expiresAt === null ? null : new Date(c.expiresAt).toISOString(),
         suspension: null,
       };
-      return { ok: true, document: { capabilities: [...others, capability] } };
+      return { ok: true, document: { ...document, capabilities: [...others, capability] } };
     }
     case 'suspend':
     case 'reactivate':
     case 'revoke': {
       if (!existing) return { ok: false, code: 'CAPABILITY_NOT_FOUND', message: 'Capability inesistente.' };
-      if (command.kind === 'revoke') return { ok: true, document: { capabilities: others } };
+      if (command.kind === 'revoke') return { ok: true, document: { ...document, capabilities: others } };
       const suspension = command.kind === 'suspend' ? { reason: command.reason.trim(), at: now.toISOString() } : null;
       if (command.kind === 'suspend' && blank(command.reason)) {
         return { ok: false, code: 'POLICY_REASON_REQUIRED', message: 'La sospensione richiede un motivo.' };
       }
       // Una capability già sospesa resta com'è: risospenderla non è una modifica.
       const next = command.kind === 'suspend' && existing.suspension ? existing : { ...existing, suspension };
-      return { ok: true, document: { capabilities: [...others, next] } };
+      return { ok: true, document: { ...document, capabilities: [...others, next] } };
     }
   }
 }

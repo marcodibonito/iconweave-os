@@ -5,7 +5,14 @@ import { FilterForm, OperationName } from '../../components/governance';
 import { StampIcon } from '../../components/icons';
 import { Card, type Column, DataTable, EmptyState, Notice, PageHeader, Pagination } from '../../components/ui';
 import { WorkPage } from '../../components/work-page';
-import { APPROVAL_FILTERS, APPROVAL_STATUS, APPROVAL_STATUS_OPTIONS, readApprovalParams } from '../../lib/approval-labels';
+import {
+  APPROVAL_FILTERS,
+  APPROVAL_STATUS,
+  APPROVAL_STATUS_OPTIONS,
+  dailyCapLine,
+  expectedDayText,
+  readApprovalParams,
+} from '../../lib/approval-labels';
 import { type ApiRead, apiGet } from '../../lib/api-data';
 import { countLabel, formatDateTime } from '../../lib/format';
 import { hasFilters } from '../../lib/governance-params';
@@ -31,16 +38,18 @@ export default async function ApprovalsPage({ searchParams }: { searchParams: Pr
   if (!owner) return <ServiceUnavailable retryHref={BASE} />;
   const params = readApprovalParams(await searchParams);
   const filtered = hasFilters(params);
-  // Senza filtro: prima le richieste in attesa, poi i consensi dati e non ancora usati (due letture per stato,
-  // ciascuna nell'ordine dell'API), poi tutte le richieste a pagine. L'interfaccia non riordina pagine parziali.
-  const [result, summary, pending, approved] = await Promise.all([
+  // Senza filtro: prima le richieste in attesa già presentate, poi quelle in coda per il tetto giornaliero (in ordine di
+  // arrivo), poi i consensi dati e non ancora usati (una lettura per gruppo, ciascuna nell'ordine dell'API), poi tutte le
+  // richieste a pagine. L'interfaccia non riordina pagine parziali.
+  const [result, summary, pending, queued, approved] = await Promise.all([
     apiGet<List>(`/approvals${apiListQuery(params, APPROVAL_FILTERS)}`),
     apiGet<ApprovalSummaryResponse>('/approvals/summary'),
-    filtered ? null : apiGet<List>(`/approvals?status=PENDING&limit=${GROUP_LIMIT}&offset=0`),
+    filtered ? null : apiGet<List>(`/approvals?status=PENDING&presentationState=presented&limit=${GROUP_LIMIT}&offset=0`),
+    filtered ? null : apiGet<List>(`/approvals?status=PENDING&presentationState=queued&limit=${GROUP_LIMIT}&offset=0`),
     filtered ? null : apiGet<List>(`/approvals?status=APPROVED&limit=${GROUP_LIMIT}&offset=0`),
   ]);
   const down = (read: ApiRead<unknown> | null) => read !== null && (read.kind === 'unreachable' || read.kind === 'not-found');
-  if (result.kind === 'unreachable' || result.kind === 'not-found' || [summary, pending, approved].some(down)) {
+  if (result.kind === 'unreachable' || result.kind === 'not-found' || [summary, pending, queued, approved].some(down)) {
     return <ServiceUnavailable retryHref={BASE} />;
   }
   const nothingAtAll = !filtered && result.kind === 'ok' && result.data.total === 0;
@@ -55,7 +64,9 @@ export default async function ApprovalsPage({ searchParams }: { searchParams: Pr
           meta={
             summary.kind === 'ok' ? (
               <>
+                <span>{dailyCapLine(summary.data)}</span>
                 <span>{countLabel(summary.data.pending, 'richiesta in attesa', 'richieste in attesa')}</span>
+                {summary.data.queued > 0 && <span>{countLabel(summary.data.queued, 'in coda', 'in coda')}</span>}
                 <span>{countLabel(summary.data.approvedUsable, 'consenso valido non ancora usato', 'consensi validi non ancora usati')}</span>
               </>
             ) : undefined
@@ -66,7 +77,10 @@ export default async function ApprovalsPage({ searchParams }: { searchParams: Pr
       <Notice tone="info">
         Un&apos;azione L2 parte solo con il tuo consenso sul contenuto esatto (la sua impronta), una volta sola. Il consenso vale 48 ore
         dall&apos;approvazione; una richiesta in attesa non scade. Approvare non esegue: l&apos;azione riparte dal worker e il Governor la
-        rivaluta. Rifiutate, revocate e scadute non si riusano.
+        rivaluta. Rifiutate, revocate e scadute non si riusano. Ogni giorno ti arrivano al massimo
+        {summary.kind === 'ok' ? ` ${summary.data.dailyCap}` : ''} richieste nuove (il tetto delle decisioni ordinarie): le altre
+        restano in coda, in attesa e senza scadenza, e il sistema le presenta nei giorni seguenti in ordine di arrivo. Puoi guardarne
+        una prima con «Guarda adesso» dalla sua scheda.
       </Notice>
 
       {summary.kind === 'error' && <Notice tone="error">{summary.message}</Notice>}
@@ -80,13 +94,22 @@ export default async function ApprovalsPage({ searchParams }: { searchParams: Pr
         </Card>
       ) : (
         <>
-          {pending && approved && (
+          {pending && queued && approved && (
             <>
               <Group
                 title="In attesa della tua decisione"
                 read={pending}
                 empty="Nessuna richiesta in attesa."
                 caption="Richieste in attesa, dalla più recente"
+              />
+              <Group
+                title="In coda"
+                read={queued}
+                empty="Nessuna richiesta in coda: tutte quelle in attesa sono già davanti a te."
+                caption="Richieste in coda per il tetto giornaliero, in ordine di arrivo"
+                note="Richieste arrivate oltre il tetto del giorno: non sono approvate, non scadono e non si decidono finché non sono presentate. Il giorno previsto vale se il tetto resta questo."
+                columns={queuedColumns(summary.kind === 'ok' ? summary.data.today : undefined)}
+                more="Mostrate le prime {shown} su {total} in ordine di arrivo: le altre sono nell'elenco completo qui sotto."
               />
               <Group
                 title="Consensi dati, non ancora usati"
@@ -130,7 +153,23 @@ export default async function ApprovalsPage({ searchParams }: { searchParams: Pr
 const statusLabel = (value: string | undefined): string =>
   value !== undefined && Object.hasOwn(APPROVAL_STATUS, value) ? APPROVAL_STATUS[value as keyof typeof APPROVAL_STATUS].label.toLowerCase() : '';
 
-function Group({ title, read, empty, caption, note }: { title: string; read: ApiRead<List>; empty: string; caption: string; note?: string }) {
+function Group({
+  title,
+  read,
+  empty,
+  caption,
+  note,
+  columns = COLUMNS,
+  more = 'Mostrate le {shown} più recenti su {total}: le altre sono nell\'elenco completo qui sotto.',
+}: {
+  title: string;
+  read: ApiRead<List>;
+  empty: string;
+  caption: string;
+  note?: string;
+  columns?: ReadonlyArray<Column<ApprovalResponse>>;
+  more?: string;
+}) {
   return (
     <Card title={title} action={read.kind === 'ok' ? <span className="gov-count">{countLabel(read.data.total, 'richiesta', 'richieste')}</span> : undefined}>
       {note && <p className="card-note">{note}</p>}
@@ -140,11 +179,9 @@ function Group({ title, read, empty, caption, note }: { title: string; read: Api
         <p className="gov-empty">{empty}</p>
       ) : (
         <>
-          <DataTable rows={read.data.items} columns={COLUMNS} rowKey={(approval) => approval.id} caption={caption} />
+          <DataTable rows={read.data.items} columns={columns} rowKey={(approval) => approval.id} caption={caption} />
           {read.data.total > read.data.items.length && (
-            <p className="card-note">
-              Mostrate le {read.data.items.length} più recenti su {read.data.total}: le altre sono nell&apos;elenco completo qui sotto.
-            </p>
+            <p className="card-note">{more.replace('{shown}', String(read.data.items.length)).replace('{total}', String(read.data.total))}</p>
           )}
         </>
       )}
@@ -192,6 +229,24 @@ const COLUMNS: ReadonlyArray<Column<ApprovalResponse>> = [
   },
   { header: 'Costo massimo', numeric: true, cell: (approval) => centsText(approval.maxCostCents) },
 ];
+
+/** Colonne del gruppo «In coda»: posizione e giorno previsto dall'API, al posto di stato e costo. */
+function queuedColumns(today: string | undefined): ReadonlyArray<Column<ApprovalResponse>> {
+  const [first, , operation, resource] = COLUMNS as [Column<ApprovalResponse>, Column<ApprovalResponse>, Column<ApprovalResponse>, Column<ApprovalResponse>];
+  return [
+    first,
+    { header: 'Posizione', numeric: true, cell: (approval) => (approval.queuePosition === null ? '—' : `${approval.queuePosition}ª`) },
+    {
+      header: 'Presentazione prevista',
+      cell: (approval) => {
+        const day = expectedDayText(approval.expectedPresentationDay, today);
+        return day === null ? '—' : day.charAt(0).toUpperCase() + day.slice(1);
+      },
+    },
+    operation,
+    resource,
+  ];
+}
 
 function ApprovalTable({ data, params }: { data: List; params: ListParams }) {
   const summary = listPagination(BASE, params, data.total, data.items.length);

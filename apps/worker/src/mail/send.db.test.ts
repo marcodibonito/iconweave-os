@@ -15,7 +15,7 @@ import {
   setEmergencyStop,
   ToolGateway,
 } from '@iconweave/integrations';
-import { FakeGmail } from '@iconweave/integrations/testing';
+import { FakeGmail, presentIfQueuedForTests } from '@iconweave/integrations/testing';
 import { fromDrizzle, PgBoss } from 'pg-boss';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ApprovalExecutor } from '../approvals/executor.js';
@@ -135,6 +135,7 @@ async function newEmail(body = 'Buongiorno,\necco la proposta.'): Promise<{ emai
 }
 
 async function approve(approvalId: string, enqueue: EnqueueApproved = async () => undefined) {
+  await presentIfQueuedForTests(db, approvalId, new Date());
   const [row] = await db.select().from(schema.approvals).where(eq(schema.approvals.id, approvalId));
   if (!row) throw new Error('consenso non trovato');
   await decideApproval(
