@@ -52,6 +52,7 @@ const SUBJECT_DENIED_ERRORS: Readonly<Record<string, string>> = {
   OfferReviewMarginNotAvailable: 'MARGIN_NOT_AVAILABLE',
   OfferDraftCatalogEmpty: 'CATALOG_EMPTY',
   OfferDraftCatalogTooLarge: 'CATALOG_TOO_LARGE',
+  WeeklyReviewNothingToReview: 'NOTHING_TO_REVIEW',
 };
 
 export interface AgentReportRunnerOptions {

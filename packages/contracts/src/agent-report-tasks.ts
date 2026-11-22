@@ -75,6 +75,14 @@ import {
   isCfoCommentaryOutput,
   parseCfoCommentaryChecks,
 } from './cfo-commentary.js';
+import {
+  isWeeklyReviewOutput,
+  parseWeeklyReviewChecks,
+  WEEKLY_REVIEW_DATA_GROUPS,
+  weeklyReviewFactsSchema,
+  weeklyReviewOutputSchema,
+  type WeeklyReviewOutput,
+} from './weekly-review.js';
 
 // Registro dei compiti di rapporto: per ognuno lo schema chiuso dei dati inviati, lo schema della risposta e i gruppi
 // di dati. Database, worker, API e interfaccia scelgono da qui invece di condizioni sparse sul compito. Le istruzioni
@@ -117,6 +125,7 @@ export const AGENT_REPORT_TASKS: {
   readonly 'ceo.offer_assessment': AgentReportTaskSpec<OfferAssessmentReportOutput>;
   readonly 'ceo.evening_report': AgentReportTaskSpec<EveningReportOutput>;
   readonly 'cfo.commentary': AgentReportTaskSpec<CfoCommentaryOutput>;
+  readonly 'rnd.weekly_review': AgentReportTaskSpec<WeeklyReviewOutput>;
 } = {
   'cto.system_report': {
     factsSchema: systemReportFactsSchema,
@@ -188,6 +197,13 @@ export const AGENT_REPORT_TASKS: {
     maxInputBytes: AGENT_REPORT_MAX_INPUT_BYTES,
     maxOutputTokens: AGENT_REPORT_MAX_OUTPUT_TOKENS,
   },
+  'rnd.weekly_review': {
+    factsSchema: weeklyReviewFactsSchema,
+    outputSchema: weeklyReviewOutputSchema,
+    dataGroups: WEEKLY_REVIEW_DATA_GROUPS,
+    maxInputBytes: AGENT_REPORT_MAX_INPUT_BYTES,
+    maxOutputTokens: AGENT_REPORT_MAX_OUTPUT_TOKENS,
+  },
 };
 
 export function agentReportTask(taskKey: AgentReportTaskKey): AgentReportTaskSpec {
@@ -247,6 +263,7 @@ export function parseAgentReportChecks(taskKey: string, value: unknown): AgentRe
   if (taskKey === 'ceo.offer_assessment') return parseOfferAssessmentChecks(value);
   if (taskKey === 'ceo.evening_report') return parseEveningReportChecks(value);
   if (taskKey === 'cfo.commentary') return parseCfoCommentaryChecks(value);
+  if (taskKey === 'rnd.weekly_review') return parseWeeklyReviewChecks(value);
   return null;
 }
 
@@ -258,5 +275,8 @@ export function reportObservations(output: AgentReportOutput): ReadonlyArray<{ s
   if (isSubjectOutput(output)) return [];
   if (isEveningReportOutput(output)) return output.stillOpen;
   if (isCfoCommentaryOutput(output)) return output.observations.map((item) => ({ severity: COMMENTARY_SEVERITY[item.severity] }));
+  if (isWeeklyReviewOutput(output)) {
+    return output.initiatives.flatMap((item) => item.risks.map((risk) => ({ severity: COMMENTARY_SEVERITY[risk.severity] })));
+  }
   return isBriefingOutput(output) ? output.watchItems : output.findings;
 }

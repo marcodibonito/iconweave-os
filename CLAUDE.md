@@ -1517,8 +1517,47 @@ campi secondo il tipo, voci a pagine con `paginaDiario`/`perPaginaDiario`, «Sto
 della differenza; righe «Dal diario» e «Diverso dal diario» nel consuntivo; colonna «Speso» in `/iniziative`.
 Etichette in `lib/initiative-journal-labels.ts`, componenti in `components/initiative-journal.tsx` e
 `initiative-journal-form.tsx`; demo in `/anteprima-stile`.
-Prove: 3184 senza database (core 498, governor 114, contratti 349, database 57, integrations 296, API 104, worker 124,
-interfaccia 1642), 1563 su PostgreSQL reale (database 601, integrations 152, API 599, worker 211). Tutto il resto indicato qui
+Rassegna settimanale della ricerca (22/11/2026, Prompt 1 della puntata 51; baseline sezioni 8 «Head of R&D, lunedì», 19
+e 31 «Ricerca settimanale»; nessuna rassegna vera ancora chiesta, nessuna chiamata vera; interfaccia provata solo su
+`/anteprima-stile`): primo compito dell'agente R&D, `rnd.weekly_review` (agente `rnd`, «Rassegna settimanale della
+ricerca», dati `confidential`: solo modelli `local` o `eu` salvo forzatura, quindi una voce US assegnata a `rnd` chiede ora
+una forzatura; risposta strutturata, senza soggetto), chiesto a mano o pianificato (`SCHEDULABLE_REPORT_TASK_KEYS` =
+briefing, sera, CTO, rassegna; proposto lunedì alle 09:00, mai applicato da solo); stessa strada dei rapporti (coda
+`agent-report`, preflight, lease, `ModelGateway`, tetto di spesa, nessun secondo tentativo, avvisi Telegram dei
+pianificati con testo fisso). `rnd.research` resta invariato. La migrazione 0045 (nessuna tabella nuova: 63) allarga i
+CHECK dei compiti, delle pianificazioni, delle notifiche e dei controlli obbligatori a completamento e aggiunge il motivo
+di salto `NOTHING_TO_REVIEW`. Regole pure in `packages/core/src/weekly-review-rules.ts` (finestra di 7 giorni nel fuso
+Europe/Rome, stati inclusi, giorni alla scadenza, riferimenti «I1…»). Dati: `readWeeklyReviewFacts`
+(`packages/database/src/weekly-review-facts.ts`, `repeatable read, read only`), forma chiusa `weeklyReviewFactsSchema`
+(`packages/contracts/src/weekly-review.ts`, `schemaVersion` 1): iniziative AUTHORIZED, IN_PROGRESS, BLOCKED,
+UNDER_REVIEW e quelle chiuse negli ultimi 7 giorni (al più 20, le altre contate) con `ref`, `initiativeId` (solo per il
+rimando dell'interfaccia), tipo, stato, testi ripuliti da `redactForModel` e troncati, giorni alla scadenza, costo
+massimo, speso, residuo e superamento con le funzioni del diario; voci del diario degli ultimi 7 giorni (al più 10 per
+iniziativa, le altre contate); tetti in uso; tetto di 40 KB. Nessuna iniziativa ⇒ ostacolo `NOTHING_TO_REVIEW` del
+preflight, 422 `AGENT_REPORT_NOTHING_TO_REVIEW` con `field: 'taskKey'`, turno pianificato saltato, rapporto negato senza
+chiamata se spariscono dopo la richiesta. Istruzioni fisse `WEEKLY_REVIEW_INSTRUCTIONS`
+(`apps/worker/src/agent-reports/weekly-review.ts`: osserva e suggerisce, non crea, non autorizza, non chiude; fatti,
+inferenze e ipotesi distinti). Risposta `weeklyReviewOutputSchema` (sintesi, stato, per iniziativa avanzamento, punti
+accertati, ipotesi aperte e rischi `deadline|cost|stop_rule|blocked|other` con gravità, domande, suggerimenti tra cui
+`fermarsi`); controlli `checkWeeklyReview` in `output_checks` (`INVENTED_NUMBER`, `ACTION_CLAIM`, `UNKNOWN_REF` gravi;
+`RISK_NOT_MENTIONED` e `HYPOTHESIS_AS_FACT`, euristico, avvisi). Interfaccia: scheda e pianificazione in `/rapporti`,
+rassegna in `/rapporti/{id}` con titolo e rimando a `/iniziative/{id}` presi dai dati inviati (mai dal modello; un
+riferimento sconosciuto resta testo), scheda «Ultima rassegna della ricerca» in `/iniziative`, nella scheda
+dell'iniziativa ciò che ne dice l'ultima rassegna completata che la cita (tra le ultime 5) con l'avviso se ha più di 7
+giorni; etichette in `lib/weekly-review-labels.ts`, letture in `lib/weekly-review-data.ts`, componenti in
+`components/weekly-review.tsx`; demo in `/anteprima-stile`. Il testo del modello non va mai in Telegram né nelle
+notifiche.
+Schede comprimibili in `/rapporti` (22/11/2026, Prompt 2 della puntata 51, richiesta del proprietario): la scheda di ogni
+compito è un `<details>` nativo (`CollapsibleCard` in `components/collapsible-card.tsx`, client, classe `ui-card` più
+`.ui-collapsible-*` in `globals.css`; `ReportTaskCard` in `components/report-task-card.tsx`), chiusa all'apertura, con
+nella riga il nome e lo stato in breve (rapporto in coda o in preparazione, può partire o richiesta spenta,
+pianificazione accesa o spenta, lettura non riuscita). Si apre da sola (`taskCardOpen` in `lib/report-task-card.ts`) con
+un rapporto in corso, una lettura non riuscita, l'anteprima `?pianifica=` del compito o `?scheda=<compito>` (aggiunto
+all'esito della pianificazione e ai rimandi, `reportTaskCardHref`); apre anche la scheda che contiene l'elemento
+dell'ancora, al caricamento e su `hashchange`. Dentro nulla cambia; l'elenco dei rapporti resta sempre aperto.
+`--card-padding` vale due misure: in un `padding` va sempre da sola (prova in `narrow-layout-style.test.ts`).
+Prove: 3243 senza database (core 503, governor 114, contratti 359, database 61, integrations 296, API 104, worker 127,
+interfaccia 1679), 1575 su PostgreSQL reale (database 607, integrations 152, API 600, worker 216). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

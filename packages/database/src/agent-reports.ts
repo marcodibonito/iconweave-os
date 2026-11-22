@@ -11,6 +11,7 @@ import {
   OFFER_REVIEW_TASK,
   reportNeedsPeriod,
   reportSubjectKind,
+  WEEKLY_REVIEW_TASK,
 } from '@iconweave/contracts';
 import { type DataRegion, findModelTask, type JsonObject, payloadHash } from '@iconweave/core';
 import { and, desc, eq, inArray, isNull, lt, sql } from 'drizzle-orm';
@@ -25,6 +26,7 @@ import {
 } from './generated/schema.js';
 import type { Database } from './index.js';
 import { readOfferReviewMarginStateIn } from './offer-review-facts.js';
+import { countWeeklyReviewInitiatives } from './weekly-review-facts.js';
 
 // Rapporti degli agenti (migrazione 0023), condivisi da API (richiesta del proprietario) e worker (presa in carico,
 // esito, scadenza). Come importazioni e sincronizzazioni: la riga e il lavoro in coda nascono nella stessa transazione.
@@ -333,6 +335,14 @@ export async function requestAgentReportIn(tx: Transaction, send: AgentReportSen
     .limit(1);
   if (pending) {
     throw new AgentReportError('AGENT_REPORT_PENDING', 'C’è già un rapporto in coda o in preparazione: aspetta il suo esito.', pending.id);
+  }
+  if (taskKey === WEEKLY_REVIEW_TASK && (await countWeeklyReviewInitiatives(tx, organizationId, now)) === 0) {
+    // La rassegna della ricerca senza iniziative della settimana non ha niente da guardare: nulla nasce (il turno
+    // pianificato si salta con `NOTHING_TO_REVIEW`).
+    throw new AgentReportError(
+      'AGENT_REPORT_NOTHING_TO_REVIEW',
+      'Nessuna iniziativa da esaminare: né aperte né chiuse negli ultimi 7 giorni.',
+    );
   }
   const [agent] = await tx
     .select({ id: agents.id })

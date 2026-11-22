@@ -16,6 +16,7 @@ import { InitiativeJournalTable, InitiativeSpendingSummary } from '../../../comp
 import { JournalEntryForm, ReportCostField } from '../../../components/initiative-journal-form';
 import { ButtonLink, Card, Notice, PageHeader, Pagination, Pill } from '../../../components/ui';
 import { WorkPage } from '../../../components/work-page';
+import { WeeklyReviewMentionView } from '../../../components/weekly-review';
 import { apiGet } from '../../../lib/api-data';
 import {
   blockerLines,
@@ -33,6 +34,12 @@ import {
 import { JOURNAL_ANCHOR, JOURNAL_LIST_NAMES, journalClosedText, romeToday } from '../../../lib/initiative-journal-labels';
 import { apiListQuery, listPagination, readListParams, type SearchParams } from '../../../lib/list-params';
 import { requireOwner } from '../../../lib/session';
+import { reportHref } from '../../../lib/agent-report-labels';
+import { formatDateTime } from '../../../lib/format';
+import { readWeeklyReviewCitation, WEEKLY_REVIEW_MENTION_LOOKBACK } from '../../../lib/weekly-review-data';
+import { WEEKLY_REVIEW_REQUEST_HREF, weeklyReviewStaleText } from '../../../lib/weekly-review-labels';
+import { parseWeeklyReviewChecks } from '@iconweave/contracts';
+import Link from 'next/link';
 import { ServiceUnavailable } from '../../service-unavailable';
 import { addJournalEntry, reverseJournalEntry, transitionInitiative } from '../actions';
 
@@ -47,10 +54,12 @@ export default async function InitiativePage({ params: route, searchParams }: { 
   const params = readListParams(query, [], JOURNAL_LIST_NAMES);
   const owner = await requireOwner();
   if (!owner) return <ServiceUnavailable retryHref={href} />;
-  const [result, journal] = await Promise.all([
+  const [result, journal, citation] = await Promise.all([
     apiGet<InitiativeDetailResponse>(`/initiatives/${encodeURIComponent(id)}`),
     apiGet<InitiativeJournalListResponse>(`/initiatives/${encodeURIComponent(id)}/journal${apiListQuery(params)}`),
+    readWeeklyReviewCitation(id),
   ]);
+  const now = new Date();
   if (result.kind === 'not-found') notFound();
   if (result.kind !== 'ok') return <ServiceUnavailable retryHref={href} />;
   const initiative = result.data;
@@ -135,6 +144,32 @@ export default async function InitiativePage({ params: route, searchParams }: { 
             </>
           ) : (
             <Notice tone="error">Le voci del diario non sono disponibili in questo momento: ricarica la pagina tra poco.</Notice>
+          )}
+        </Card>
+        <Card title="Che cosa ne dice la rassegna della ricerca" className="span-12" id="rassegna">
+          {!citation.ok ? (
+            <p className="card-note">Non riesco a leggere ora le rassegne della ricerca: riprova più tardi.</p>
+          ) : citation.data === null ? (
+            <p className="card-note">
+              Nessuna delle ultime {WEEKLY_REVIEW_MENTION_LOOKBACK} rassegne completate cita questa iniziativa.{' '}
+              <Link href={WEEKLY_REVIEW_REQUEST_HREF} className="ui-row-link">
+                Chiedi una rassegna
+              </Link>
+            </p>
+          ) : (
+            <>
+              <p className="card-note">
+                Dalla rassegna finita il {formatDateTime(citation.data.report.finishedAt)} ({citation.data.mention.ref} nei dati inviati).{' '}
+                <Link href={reportHref(citation.data.report.id)} className="ui-row-link">
+                  Apri la rassegna
+                </Link>
+              </p>
+              <WeeklyReviewMentionView
+                mention={citation.data.mention}
+                checks={parseWeeklyReviewChecks(citation.data.report.checks)}
+                staleText={weeklyReviewStaleText(citation.data.report.finishedAt, now)}
+              />
+            </>
           )}
         </Card>
         <Card title="Storia" className="span-12">

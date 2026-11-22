@@ -30,6 +30,7 @@ import type { MarginReasonCodeValue } from './internal-cost.js';
 import type { OfferReviewChecks, OfferReviewDataGroup, OfferReviewReportOutput } from './offer-review.js';
 import type { OfferAssessmentChecks, OfferAssessmentDataGroup, OfferAssessmentReportOutput } from './offer-assessment.js';
 import type { EveningReportChecks, EveningReportDataGroup, EveningReportOutput } from './evening-report.js';
+import type { WeeklyReviewChecks, WeeklyReviewDataGroup, WeeklyReviewOutput } from './weekly-review.js';
 import type { CfoCommentaryChecks, CfoCommentaryDataGroup, CfoCommentaryOutput } from './cfo-commentary.js';
 
 // Rapporti degli agenti (migrazione 0023), chiesti a mano dal proprietario: il rapporto tecnico del CTO
@@ -43,7 +44,9 @@ import type { CfoCommentaryChecks, CfoCommentaryDataGroup, CfoCommentaryOutput }
 // `offer-review.ts`, migrazione 0033: il soggetto è la trattativa) e la valutazione del CEO sull'offerta
 // (`ceo.offer_assessment`, schemi in `offer-assessment.ts`, migrazione 0036: il soggetto è la trattativa) e il rapporto
 // della sera del CEO (`ceo.evening_report`, schemi in `evening-report.ts`, migrazione 0039: senza soggetto) e il commento
-// del CFO ai numeri del cruscotto (`cfo.commentary`, schemi in `cfo-commentary.ts`, migrazione 0040: su un anno). L'agente
+// del CFO ai numeri del cruscotto (`cfo.commentary`, schemi in `cfo-commentary.ts`, migrazione 0040: su un anno) e la
+// rassegna settimanale della ricerca (`rnd.weekly_review`, schemi in `weekly-review.ts`, migrazione 0045: senza soggetto,
+// sulle iniziative della settimana). L'agente
 // riceve un riassunto fatto SOLO di numeri, booleani, date, somme esatte e codici di insiemi chiusi, e scrive un
 // rapporto da leggere: nessun LLM decide nulla (regola 1). Il registro dei compiti (dati, risposta, gruppi) è in
 // `agent-report-tasks.ts`.
@@ -69,6 +72,7 @@ export const AGENT_REPORT_TASK_KEYS = [
   'ceo.offer_assessment',
   'ceo.evening_report',
   'cfo.commentary',
+  'rnd.weekly_review',
 ] as const;
 export type AgentReportTaskKey = (typeof AGENT_REPORT_TASK_KEYS)[number];
 
@@ -80,7 +84,7 @@ export function isAgentReportTaskKey(value: unknown): value is AgentReportTaskKe
  * Compiti che si possono pianificare (migrazione 0025): solo quelli senza soggetto. La qualificazione di un lead e lo
  * smistamento di un candidato della posta, la bozza d'offerta, la stima del CTO, il parere del CFO e la valutazione del CEO di una trattativa si chiedono a mano, soggetto per soggetto; il database lo impone anche (`agent_report_schedules_task_key_ck`, `agent_reports_subject_origin_ck`).
  */
-export const SCHEDULABLE_REPORT_TASK_KEYS = ['cto.system_report', 'ceo.briefing', 'ceo.evening_report'] as const satisfies readonly AgentReportTaskKey[];
+export const SCHEDULABLE_REPORT_TASK_KEYS = ['cto.system_report', 'ceo.briefing', 'ceo.evening_report', 'rnd.weekly_review'] as const satisfies readonly AgentReportTaskKey[];
 export type SchedulableReportTaskKey = (typeof SCHEDULABLE_REPORT_TASK_KEYS)[number];
 
 export function isSchedulableReportTaskKey(value: unknown): value is SchedulableReportTaskKey {
@@ -226,6 +230,8 @@ export const AGENT_REPORT_OUTCOME_CODES = [
   'CATALOG_TOO_LARGE',
   /** Parere del CFO e valutazione del CEO: nessuna versione dell'offerta, o il margine dell'ultima non si calcola. Nulla parte verso il modello. */
   'MARGIN_NOT_AVAILABLE',
+  /** Rassegna della ricerca: nessuna iniziativa da esaminare (aperte o chiuse negli ultimi 7 giorni). Nulla parte verso il modello. */
+  'NOTHING_TO_REVIEW',
   ...MODEL_BUDGET_DENY_CODE_VALUES,
 ] as const;
 export type AgentReportOutcomeCode = (typeof AGENT_REPORT_OUTCOME_CODES)[number];
@@ -257,6 +263,8 @@ export const AGENT_REPORT_REQUEST_ERRORS = [
   'AGENT_REPORT_PERIOD_NOT_ALLOWED',
   /** L'anno indicato è fuori dall'intervallo 2000–2099. */
   'AGENT_REPORT_PERIOD_INVALID',
+  /** Rassegna della ricerca: nessuna iniziativa da esaminare (aperte o chiuse negli ultimi 7 giorni). */
+  'AGENT_REPORT_NOTHING_TO_REVIEW',
 ] as const;
 export type AgentReportRequestErrorCode = (typeof AGENT_REPORT_REQUEST_ERRORS)[number];
 
@@ -606,7 +614,8 @@ export type AgentReportOutput =
   | OfferReviewReportOutput
   | OfferAssessmentReportOutput
   | EveningReportOutput
-  | CfoCommentaryOutput;
+  | CfoCommentaryOutput
+  | WeeklyReviewOutput;
 /** Gruppi di dati inviati, di qualunque compito. */
 export type AgentReportDataGroup =
   | SystemReportDataGroup
@@ -618,7 +627,8 @@ export type AgentReportDataGroup =
   | OfferReviewDataGroup
   | OfferAssessmentDataGroup
   | EveningReportDataGroup
-  | CfoCommentaryDataGroup;
+  | CfoCommentaryDataGroup
+  | WeeklyReviewDataGroup;
 
 /** Controlli deterministici salvati con il rapporto: qualificazione di un lead, smistamento della posta, bozza d'offerta. */
 export type AgentReportChecks =
@@ -629,7 +639,8 @@ export type AgentReportChecks =
   | OfferReviewChecks
   | OfferAssessmentChecks
   | EveningReportChecks
-  | CfoCommentaryChecks;
+  | CfoCommentaryChecks
+  | WeeklyReviewChecks;
 
 /**
  * Chiave del compito nella richiesta: qualunque chiave ben formata. Un compito che non produce rapporti non è un errore
@@ -673,7 +684,7 @@ export const agentReportListQuerySchema = z.strictObject({
   limit: listQueryShape.limit,
   offset: listQueryShape.offset,
   taskKey: z
-    .enum(AGENT_REPORT_TASK_KEYS, 'Compito non valido: cto.system_report, ceo.briefing, cmo.lead_qualification, cmo.mail_triage, cmo.offer_draft, cto.offer_estimate, cfo.offer_review, ceo.offer_assessment, ceo.evening_report o cfo.commentary')
+    .enum(AGENT_REPORT_TASK_KEYS, 'Compito non valido: cto.system_report, ceo.briefing, cmo.lead_qualification, cmo.mail_triage, cmo.offer_draft, cto.offer_estimate, cfo.offer_review, ceo.offer_assessment, ceo.evening_report, cfo.commentary o rnd.weekly_review')
     .optional(),
   status: z.enum(AGENT_REPORT_STATUSES, 'Stato non valido: queued, running, completed, failed o denied').optional(),
   origin: z.enum(AGENT_REPORT_ORIGINS, 'Origine non valida: manual o scheduled').optional(),
@@ -781,6 +792,7 @@ export interface AgentReportResponse extends AgentReportListItem {
  * - `REPORT_PENDING`: un rapporto dello stesso compito è già in coda o in corso;
  * - `SUBJECT_NOT_PENDING`: il candidato della posta da smistare non è più in attesa;
  * - `NOTHING_TO_TRIAGE`: nel lotto dello smistamento, nessun candidato in attesa senza smistamento;
+ * - `NOTHING_TO_REVIEW`: rassegna della ricerca senza iniziative da esaminare;
  * - i rifiuti del tetto di spesa (`MODEL_BUDGET_DENY_CODE_VALUES`), solo quando nessuna voce pronta entra nel tetto
  *   (con la regola pura `decideBudget` sulla stima massima del compito e l'impegnato di adesso).
  */
@@ -803,6 +815,8 @@ export const AGENT_REPORT_BLOCKERS = [
   'CATALOG_TOO_LARGE',
   /** Parere del CFO e valutazione del CEO: nessuna versione dell'offerta, o il margine dell'ultima non si calcola (motivi in `margin`). */
   'MARGIN_NOT_AVAILABLE',
+  /** Rassegna della ricerca: nessuna iniziativa da esaminare (aperte o chiuse negli ultimi 7 giorni). */
+  'NOTHING_TO_REVIEW',
 ] as const;
 export type AgentReportBlocker = (typeof AGENT_REPORT_BLOCKERS)[number];
 

@@ -134,8 +134,40 @@ describe('etichette lunghe dei rapporti', () => {
   it('nessun\'altra regola cambia il nowrap delle etichette in generale', () => {
     const offending = [...code.matchAll(/white-space:\s*normal/g)]
       .map((match) => selectorAt(match.index ?? 0))
-      .filter((selector) => /\.ui-pill\b/.test(selector) && selector !== '.report-level .ui-pill');
+      .filter((selector) => /\.ui-pill\b/.test(selector) && selector !== '.report-level .ui-pill' && selector !== '.ui-collapsible-status .ui-pill');
     expect(offending).toEqual([]);
+  });
+});
+
+// Schede comprimibili di `/rapporti` (22/11/2026): a 375 px la riga chiusa con titolo ed etichette non supera lo schermo.
+describe('scheda comprimibile a 375 px', () => {
+  it('la riga chiusa va a capo: titolo che cede e si spezza, etichette su più righe', () => {
+    const summary = rule('.ui-collapsible-sum');
+    expect(summary).toContain('flex-wrap: wrap');
+    expect(summary).toContain('min-width: 0');
+    expect(summary).toContain('list-style: none');
+    expect(summary).toContain('cursor: pointer');
+    const title = rule('.ui-collapsible-title');
+    expect(title).toContain('min-width: 0');
+    expect(title).toContain('overflow-wrap: anywhere');
+    const status = rule('.ui-collapsible-status');
+    expect(status).toContain('flex-wrap: wrap');
+    expect(status).toContain('max-width: 100%');
+    expect(status).toContain('min-width: 0');
+  });
+
+  it('le etichette dello stato vanno a capo tra le parole e non superano la riga', () => {
+    const pill = rule('.ui-collapsible-status .ui-pill');
+    expect(pill).toContain('white-space: normal');
+    expect(pill).toContain('max-width: 100%');
+    expect(pill).toContain('min-width: 0');
+  });
+
+  it('resta una scheda bianca: il riquadro è .ui-card, il contenuto ha la sua imbottitura', () => {
+    expect(rule('.ui-collapsible-card')).toContain('padding: 0');
+    expect(rule('.ui-collapsible-body')).toContain('padding: var(--card-padding)');
+    expect(rule('.ui-collapsible-body')).toContain('min-width: 0');
+    expect(rule('.ui-collapsible-card[open] > .ui-collapsible-sum .ui-collapsible-arrow')).toContain('rotate(90deg)');
   });
 });
 
@@ -177,5 +209,22 @@ describe('diario delle iniziative a 375 px', () => {
     const source = readFileSync(fileURLToPath(new URL('../components/initiative-journal.tsx', import.meta.url)), 'utf8');
     expect(source).toContain('className="ui-table-wrap ui-card-table"');
     expect(rule('.ui-card-table')).toContain('container: card-table / inline-size');
+  });
+});
+
+// 22/11/2026: `--card-padding` vale due misure («1.5rem 1.625rem»). Messa dentro un `padding` con altri valori
+// (`0 var(--card-padding) var(--card-padding)`) dà più di quattro misure: la dichiarazione non è valida e il browser la
+// scarta, lasciando il contenuto attaccato al bordo (visto sul corpo delle schede comprimibili).
+describe('variabile --card-padding', () => {
+  it('compare in `padding` sempre da sola, mai insieme ad altre misure', () => {
+    const uses = [...code.matchAll(/padding\s*:\s*([^;}]*var\(--card-padding\)[^;}]*)/g)].map((match) => match[1]?.trim());
+    expect(uses.length).toBeGreaterThan(0);
+    for (const value of uses) expect(value).toBe('var(--card-padding)');
+  });
+
+  it('il corpo della scheda comprimibile ha il margine interno della scheda, senza quello in alto', () => {
+    const body = rule('.ui-collapsible-body');
+    expect(body).toContain('padding: var(--card-padding)');
+    expect(body).toContain('padding-top: 0');
   });
 });

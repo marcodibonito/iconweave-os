@@ -3,10 +3,12 @@ import { InitiativeIcon, PlusIcon } from '../../components/icons';
 import { InitiativeCapsBand, InitiativeTable } from '../../components/initiatives';
 import { ButtonLink, Card, EmptyState, FilterLinks, Notice, PageHeader, Pagination } from '../../components/ui';
 import { WorkPage } from '../../components/work-page';
+import { LatestWeeklyReviewView } from '../../components/weekly-review';
 import { apiGet } from '../../lib/api-data';
 import { INITIATIVE_BASE, INITIATIVE_KIND, INITIATIVE_ORIGIN, INITIATIVE_STATUS } from '../../lib/initiative-labels';
 import { apiListQuery, type FilterSpec, listHref, listPagination, type ListParams, readListParams, type SearchParams } from '../../lib/list-params';
 import { requireOwner } from '../../lib/session';
+import { readLatestWeeklyReview } from '../../lib/weekly-review-data';
 import { ServiceUnavailable } from '../service-unavailable';
 
 export const dynamic = 'force-dynamic';
@@ -24,7 +26,7 @@ export default async function InitiativesPage({ searchParams }: { searchParams: 
   if (!owner) return <ServiceUnavailable retryHref={BASE} />;
   const params = readListParams(await searchParams, FILTERS);
   params.q = '';
-  const result = await apiGet<InitiativeListResponse>(`/initiatives${apiListQuery(params, FILTERS)}`);
+  const [result, review] = await Promise.all([apiGet<InitiativeListResponse>(`/initiatives${apiListQuery(params, FILTERS)}`), readLatestWeeklyReview()]);
   if (result.kind === 'unreachable' || result.kind === 'not-found') return <ServiceUnavailable retryHref={BASE} />;
   const { stato, tipo, origine } = params.filters;
   const filtered = Boolean(stato || tipo || origine);
@@ -49,6 +51,9 @@ export default async function InitiativesPage({ searchParams }: { searchParams: 
           <InitiativeCapsBand caps={result.data.caps} />
         </Card>
       )}
+      <Card title="Ultima rassegna della ricerca">
+        <LatestWeeklyReviewView latest={review.ok ? review.data : null} now={new Date()} />
+      </Card>
       <Card>
         <div className="ui-toolbar">
           <FilterLinks

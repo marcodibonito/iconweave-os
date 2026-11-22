@@ -27,6 +27,7 @@ import type {
   ProposalResponse,
   ServiceCatalogItemResponse,
   SystemReportOutput,
+  WeeklyReviewOutput,
 } from '@iconweave/contracts';
 import {
   AGENT_REPORT_QUEUE,
@@ -42,14 +43,18 @@ import {
   checkOfferAssessment,
   checkOfferReview,
   SYSTEM_REPORT_DATA_GROUPS,
+  checkWeeklyReview,
+  WEEKLY_REVIEW_DATA_GROUPS,
 } from '@iconweave/contracts';
 import { type JsonObject, payloadHash } from '@iconweave/core';
 import {
   and,
+  applyInitiativeTransition,
   claimAgentReport,
   declareModelProviderStatus,
   eq,
   finishAgentReport,
+  insertInitiative,
   insertModelBudgetVersion,
   readBriefingFacts,
   readCfoCommentaryFacts,
@@ -61,6 +66,7 @@ import {
   readOfferAssessmentFacts,
   readOfferReviewFacts,
   readSystemReportFacts,
+  readWeeklyReviewFacts,
   recordDeniedModelCall,
   recordStartedModelCall,
   schema,
@@ -1984,5 +1990,81 @@ describe('commento del CFO ai numeri del cruscotto', () => {
     expect((await api<ListResponse<AgentReportListItem>>(`/agent-reports?taskKey=${TASK}`)).body.items.every((r) => r.periodYear === null)).toBe(true);
     // L'altra azienda non vede i commenti di A.
     expect((await api<ListResponse<AgentReportListItem>>(`/agent-reports?taskKey=${COMMENTARY}`, { session: h.sessionB })).body.total).toBe(0);
+  });
+});
+
+describe('rassegna settimanale della ricerca', () => {
+  const WEEKLY = 'rnd.weekly_review';
+  const preflightWeekly = () => api<Reply<AgentReportPreflightResponse>>(`/agent-reports/preflight?taskKey=${WEEKLY}`);
+
+  it('senza iniziative: ostacolo NOTHING_TO_REVIEW nella verifica e 422 alla richiesta; con una ricerca aperta parte', async () => {
+    const before = await preflightWeekly();
+    expect(before.status).toBe(200);
+    expect(before.body).toMatchObject({ taskKey: WEEKLY, agentKey: 'rnd', dataClass: 'confidential', allowedRegions: ['local', 'eu'], canStart: false });
+    expect(before.body.blockers).toContain('NOTHING_TO_REVIEW');
+    expect(before.body.dataGroups).toEqual([...WEEKLY_REVIEW_DATA_GROUPS]);
+    const refused = await ask({ taskKey: WEEKLY });
+    expect(refused).toMatchObject({ status: 422, body: { code: 'AGENT_REPORT_NOTHING_TO_REVIEW', field: 'taskKey' } });
+
+    const at = new Date(NOW);
+    let row = await h.db.transaction((tx) =>
+      insertInitiative(tx, {
+        organizationId: h.organizationA, origin: 'owner', kind: 'research', title: 'Prova di un modello locale', objective: 'Capire',
+        responsibleAgentKey: 'rnd', evidence: [{ source: 'Colloqui', certainty: 'fact', note: null }], risks: [],
+        alternatives: ['Uno', 'Due', 'Tre'], maxCostEur: '50.00', deadline: '2030-12-31', environment: null, completionCriterion: 'Fatto',
+        stopRule: 'Oltre 50 euro', leadId: null, opportunityId: null, createdBy: h.userA, now: at,
+      }),
+    );
+    for (const to of ['PROPOSED', 'EVALUATING', 'AUTHORIZED']) {
+      const next = await h.db.transaction((tx) =>
+        applyInitiativeTransition(tx, {
+          organizationId: h.organizationA, id: row.id, expectedVersion: row.version, from: row.status, to, reason: null,
+          actor: { userId: h.userA }, now: at,
+        }),
+      );
+      if (!next) throw new Error('Transizione non applicata');
+      row = next;
+    }
+    expect((await preflightWeekly()).body.blockers).not.toContain('NOTHING_TO_REVIEW');
+    // L'altra azienda non ha iniziative: per lei resta l'ostacolo.
+    expect((await api<Reply<AgentReportPreflightResponse>>(`/agent-reports/preflight?taskKey=${WEEKLY}`, { session: h.sessionB })).body.blockers).toContain(
+      'NOTHING_TO_REVIEW',
+    );
+
+    const reply = await ask({ taskKey: WEEKLY });
+    expect(reply.status).toBe(202);
+    expect(reply.body).toMatchObject({ taskKey: WEEKLY, agentKey: 'rnd', status: 'queued', origin: 'manual', leadId: null, opportunityId: null, periodYear: null });
+    expect(await ask({ taskKey: WEEKLY })).toMatchObject({ status: 409, body: { code: 'AGENT_REPORT_PENDING', reportId: reply.body.id } });
+
+    // Completata come la scriverebbe il worker: rischi contati per gravità, controlli nella scheda, filtro per compito.
+    const facts = (await readWeeklyReviewFacts(h.db, { organizationId: h.organizationA, now: new Date(NOW) })) as unknown as JsonObject;
+    expect(await claimAgentReport(h.db, { organizationId: h.organizationA, reportId: reply.body.id, input: facts, now: new Date(NOW) })).not.toBeNull();
+    const callId = await recordDeniedModelCall(h.db, {
+      organizationId: h.organizationA, agentKey: 'rnd', taskKey: WEEKLY, denyCode: 'MODEL_NOT_ASSIGNED', agentId: await agentId('rnd'),
+      dataClass: 'confidential', now: new Date(NOW),
+    });
+    const output: WeeklyReviewOutput = {
+      summary: 'Una ricerca autorizzata, I1.',
+      status: 'attention',
+      initiatives: [{ ref: 'I1', progress: 'Autorizzata.', settled: [], openHypotheses: [], risks: [{ kind: 'other', severity: 'attenzione', text: 'Non è ancora partita.' }] }],
+      questions: [],
+      suggestions: [{ kind: 'chiarire', ref: 'I1', text: 'Decidere quando parte.' }],
+    };
+    const checks = checkWeeklyReview(output, facts);
+    await finishAgentReport(h.db, {
+      organizationId: h.organizationA,
+      reportId: reply.body.id,
+      now: new Date(Date.parse(NOW) + 20_000),
+      outcome: {
+        status: 'completed', output, outputChecks: checks as unknown as JsonObject, modelCallIds: [callId], modelEntryId: entryA, region: 'eu',
+        forced: false, estimatedCost: '0.0200', currency: 'USD',
+      },
+    });
+    const detail = await api<AgentReportResponse>(`/agent-reports/${reply.body.id}`);
+    expect(detail.body).toMatchObject({ status: 'completed', reportStatus: 'attention', findings: { critical: 0, warning: 1, info: 0 }, output, checks });
+    expect(detail.body.input).toEqual(facts);
+    const list = await api<ListResponse<AgentReportListItem>>(`/agent-reports?taskKey=${WEEKLY}`);
+    expect(list.body.items.map((r) => r.id)).toEqual([reply.body.id]);
+    expect((await api<ListResponse<AgentReportListItem>>(`/agent-reports?taskKey=${WEEKLY}`, { session: h.sessionB })).body.total).toBe(0);
   });
 });

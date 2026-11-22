@@ -357,7 +357,7 @@ describe('indicatori del costo degli agenti', () => {
     });
     expect(january.total).toMatchObject({ completed: 4, chargedEur: '0.6400', judged: { total: 3, accepted: 2 } });
     // gli altri compiti ci sono, vuoti
-    expect(january.tasks).toHaveLength(10);
+    expect(january.tasks).toHaveLength(11);
     expect(january.tasks.find((task) => task.taskKey === 'ceo.briefing')).toMatchObject({ requested: { total: 0 }, costPerAccepted: { reason: 'INSUFFICIENT_DATA' } });
 
     // con il riferimento (quello in vigore oggi)

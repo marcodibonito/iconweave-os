@@ -78,5 +78,6 @@ Il prompt ottimizzato si scrive **prima** di eseguire l'operazione, non dopo. La
 | 48 | Il tetto giornaliero delle decisioni | [it](it/puntata-48-il-tetto-delle-decisioni.md) | [en](en/episode-48-the-daily-decision-cap.md) | Scritta |
 | 49 | Le iniziative e i loro tetti | [it](it/puntata-49-le-iniziative-e-i-loro-tetti.md) | [en](en/episode-49-initiatives-and-their-caps.md) | Scritta |
 | 50 | Il diario dell'iniziativa | [it](it/puntata-50-il-diario-dell-iniziativa.md) | [en](en/episode-50-the-initiative-journal.md) | Scritta |
+| 51 | La rassegna settimanale della ricerca | [it](it/puntata-51-la-rassegna-settimanale-della-ricerca.md) | [en](en/episode-51-the-weekly-research-review.md) | Scritta |
 
 L'elenco delle puntate successive segue l'ordine dei passi di sviluppo e si aggiorna man mano.

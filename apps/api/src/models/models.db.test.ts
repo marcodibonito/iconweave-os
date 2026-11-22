@@ -155,7 +155,7 @@ describe('compiti e strade', () => {
   it('i sei compiti con agente, classe, regioni ammesse e bisogni', async () => {
     const reply = await api<ListResponse<ModelTaskResponse>>('/models/tasks');
     expect(reply.status).toBe(200);
-    expect(reply.body.items.map((t) => t.key)).toEqual(['ceo.briefing', 'ceo.evening_report', 'ceo.offer_assessment', 'cfo.commentary', 'cfo.offer_review', 'cmo.drafting', 'cmo.lead_qualification', 'cmo.mail_triage', 'cmo.offer_draft', 'cto.coding', 'cto.offer_estimate', 'cto.system_report', 'rnd.research']);
+    expect(reply.body.items.map((t) => t.key)).toEqual(['ceo.briefing', 'ceo.evening_report', 'ceo.offer_assessment', 'cfo.commentary', 'cfo.offer_review', 'cmo.drafting', 'cmo.lead_qualification', 'cmo.mail_triage', 'cmo.offer_draft', 'cto.coding', 'cto.offer_estimate', 'cto.system_report', 'rnd.research', 'rnd.weekly_review']);
     expect(reply.body.items.find((t) => t.key === 'cmo.mail_triage')).toEqual({
       key: 'cmo.mail_triage',
       agentKey: 'cmo',
@@ -673,17 +673,18 @@ describe('arresto di emergenza e voce disattivata', () => {
     expect(state.emergencyStopActive).toBe(true);
     expect(state.items.find((i) => i.agent.key === 'cfo')?.tasks[0]?.decision).toEqual({ allowed: false, denyCode: 'EMERGENCY_STOP' });
     expect((await api<ModelConnectionResponse>('/models/connection')).body.emergencyStopActive).toBe(true);
-    const reply = await put('rnd', { primaryEntryId: ids.us, fallbackEntryId: null, effort: 'low', expectedVersion: 0 });
+    // La voce europea: la rassegna della ricerca (dati riservati) non va negli Stati Uniti.
+    const reply = await put('rnd', { primaryEntryId: ids.eu, fallbackEntryId: null, effort: 'low', expectedVersion: 0 });
     expect(reply.status).toBe(200);
     expect((await api('/company/emergency-stop/resume', { body: { reason: 'Fine prova' } })).status).toBe(200);
   });
 
   it('disattivare una voce usata è ammesso e la risposta dice per chi; poi le chiamate sono negate MODEL_INACTIVE', async () => {
     const entry = (await api<ModelCatalogEntryResponse>(`/models/catalog/${ids.eu}`)).body;
-    expect(entry.usedBy.map((u) => u.agentKey)).toEqual(['ceo', 'cfo', 'cmo', 'cto']);
+    expect(entry.usedBy.map((u) => u.agentKey)).toEqual(['ceo', 'cfo', 'cmo', 'cto', 'rnd']);
     const reply = await api<ModelCatalogUpdateResponse>(`/models/catalog/${ids.eu}`, { method: 'PATCH', body: { expectedVersion: entry.version, active: false } });
     expect(reply.status).toBe(200);
-    expect(reply.body).toMatchObject({ active: false, deactivatedInUseBy: ['ceo', 'cfo', 'cmo', 'cto'] });
+    expect(reply.body).toMatchObject({ active: false, deactivatedInUseBy: ['ceo', 'cfo', 'cmo', 'cto', 'rnd'] });
     const cfo = await agentOf('cfo');
     expect(cfo.tasks[0]?.candidates[0]).toMatchObject({ status: 'denied', denyCode: 'MODEL_INACTIVE' });
     expect(cfo.tasks[0]?.decision).toEqual({ allowed: false, denyCode: 'MODEL_INACTIVE' });
@@ -964,7 +965,7 @@ describe('ChatGPT con l’abbonamento (azienda B)', () => {
     expect(rows.map((row) => [row.key, row.routeConfig, row.label])).toEqual([['chatgpt-plan', {}, 'GPT-5.1 (piano ChatGPT)']]);
   });
 
-  it('assegnata a cmo (dati personali) ⇒ violazione; assegnata a rnd (ricerca, dati pubblici) ⇒ ammessa; a cto solo la stima delle trattative (riservata) la blocca', async () => {
+  it('assegnata a cmo (dati personali) ⇒ violazione; a rnd solo la rassegna (riservata) la blocca, la ricerca pubblica resta ammessa; a cto solo la stima delle trattative (riservata) la blocca', async () => {
     const before = (await versionsOf(h.organizationB)).length;
     const denied = await put('cmo', { primaryEntryId: entryId, fallbackEntryId: null, effort: 'medium', expectedVersion: 1 }, h.sessionB);
     expect(denied.status).toBe(409);
@@ -984,12 +985,26 @@ describe('ChatGPT con l’abbonamento (azienda B)', () => {
     ]);
     expect(await versionsOf(h.organizationB)).toHaveLength(before);
 
-    const allowed = await put('rnd', { primaryEntryId: entryId, fallbackEntryId: null, effort: 'high', expectedVersion: 0 }, h.sessionB);
+    const rnd = await put('rnd', { primaryEntryId: entryId, fallbackEntryId: null, effort: 'high', expectedVersion: 0 }, h.sessionB);
+    expect(rnd.status).toBe(409);
+    expect(rnd.body.violations?.map((v) => [v.taskKey, v.dataClass, v.region, v.role])).toEqual([
+      ['rnd.weekly_review', 'confidential', 'us', 'primary'],
+    ]);
+    // Con la forzatura della sola rassegna l'assegnazione passa; la ricerca pubblica è ammessa senza forzatura.
+    const allowed = await put(
+      'rnd',
+      {
+        primaryEntryId: entryId, fallbackEntryId: null, effort: 'high', expectedVersion: 0,
+        force: { reason: 'Prova del piano ChatGPT', violations: [{ taskKey: 'rnd.weekly_review', entryId, role: 'primary' }] },
+      },
+      h.sessionB,
+    );
     expect(allowed.status).toBe(200);
-    expect(allowed.body.createdOverrides).toEqual([]);
+    expect(allowed.body.createdOverrides).toHaveLength(1);
     expect(allowed.body.assignment.current?.primary).toMatchObject({ id: entryId, route: 'openai_chatgpt', endpoint: null, region: 'us' });
     expect(allowed.body.assignment.tasks.map((t) => [t.taskKey, t.candidates[0]?.status, t.decision.allowed])).toEqual([
       ['rnd.research', 'allowed', true],
+      ['rnd.weekly_review', 'forced', true],
     ]);
   });
 

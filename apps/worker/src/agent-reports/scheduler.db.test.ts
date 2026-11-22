@@ -1,9 +1,11 @@
 import { AGENT_REPORT_QUEUE, AGENT_REPORT_SCHEDULE_QUEUE } from '@iconweave/contracts';
 import {
   and,
+  applyInitiativeTransition,
   createDatabase,
   type Database,
   eq,
+  insertInitiative,
   insertModelBudgetVersion,
   insertReportScheduleVersion,
   loadScheduleTurn,
@@ -217,6 +219,52 @@ describe('giro della pianificazione', () => {
       status: 'created',
       skipCode: null,
     });
+  });
+
+  it('rassegna della ricerca il lunedì alle 09:00: senza iniziative turno saltato NOTHING_TO_REVIEW, poi il rapporto nasce', async () => {
+    const a = await owner('ricerca', true);
+    await insertReportScheduleVersion(db, {
+      organizationId: a.org,
+      taskKey: 'rnd.weekly_review',
+      version: 1,
+      enabled: true,
+      minute: 9 * 60,
+      weekdays: [1],
+      reason: null,
+      userId: a.user,
+      now: new Date('2026-11-01T00:00:00.000Z'),
+    });
+    // Lunedì 23/11/2026 alle 09:01 di Roma: nessuna iniziativa da esaminare.
+    const first = await scheduler.tick(new Date('2026-11-23T08:01:00.000Z'));
+    const weekly = (r: typeof first) => r.results.filter((x) => x.organizationId === a.org && x.taskKey === 'rnd.weekly_review');
+    expect(weekly(first)).toEqual([expect.objectContaining({ result: { status: 'skipped', code: 'NOTHING_TO_REVIEW', changed: true } })]);
+    expect(await loadScheduleTurn(db, { organizationId: a.org, taskKey: 'rnd.weekly_review', scheduledFor: '2026-11-23' })).toMatchObject({
+      status: 'skipped',
+      skipCode: 'NOTHING_TO_REVIEW',
+    });
+    // Un'iniziativa aperta arriva: al giro dopo, nella stessa finestra, il rapporto nasce con il suo lavoro.
+    const at = new Date('2026-11-23T08:02:00.000Z');
+    let row = await db.transaction((tx) =>
+      insertInitiative(tx, {
+        organizationId: a.org, origin: 'owner', kind: 'research', title: 'Prova', objective: 'Capire', responsibleAgentKey: 'rnd',
+        evidence: [{ source: 'Colloqui', certainty: 'fact', note: null }], risks: [], alternatives: ['Uno', 'Due', 'Tre'], maxCostEur: '50.00',
+        deadline: '2030-12-31', environment: null, completionCriterion: 'Fatto', stopRule: 'Oltre 50 euro', leadId: null, opportunityId: null,
+        createdBy: a.user, now: at,
+      }),
+    );
+    for (const to of ['PROPOSED', 'EVALUATING', 'AUTHORIZED']) {
+      const next = await db.transaction((tx) =>
+        applyInitiativeTransition(tx, {
+          organizationId: a.org, id: row.id, expectedVersion: row.version, from: row.status, to, reason: null, actor: { userId: a.user }, now: at,
+        }),
+      );
+      if (!next) throw new Error('Transizione non applicata');
+      row = next;
+    }
+    const second = await scheduler.tick(new Date('2026-11-23T08:03:00.000Z'));
+    expect(weekly(second)).toEqual([expect.objectContaining({ result: { status: 'created', reportId: expect.any(String) } })]);
+    const created = weekly(second)[0]?.result as { reportId: string };
+    expect(await queuedJobs(created.reportId)).toBe(1);
   });
 
   it('coda del giro: `stately`, nessun ritentativo; spenta con schedule null', async () => {

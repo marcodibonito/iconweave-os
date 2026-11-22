@@ -29,3 +29,4 @@ export * from './proposal-mail-rules.js';
 export * from './proposal-pdf-rules.js';
 export * from './proposal-rules.js';
 export * from './report-schedule-rules.js';
+export * from './weekly-review-rules.js';
