@@ -1762,6 +1762,16 @@ a.cal-day.cal-today:hover { background: var(--base-hover); }
    alternative, rischi, storia), che vanno a capo anche su parole lunghe a 375 px. */
 .ini-band { display: grid; gap: var(--space-2); }
 .ini-band .card-note { margin: 0; }
+/* Diario delle iniziative (22/11/2026): riepilogo dello speso, superamento del costo massimo in rosso, voci a schede sotto
+   56rem come le altre tabelle (`.ui-card-table`), avviso del costo del consuntivo diverso dal diario. */
+.ini-spending { display: grid; gap: var(--space-2); }
+.ini-spending .card-note { margin: 0; }
+.ini-over { color: var(--danger-text); font-weight: 600; }
+.ini-stop-rule { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ini-reversed { text-decoration: line-through; }
+.ini-journal-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.ini-cost-field { display: grid; gap: var(--space-1); }
+.ini-cost-warning { margin: 0; color: var(--warning-text); }
 .ui-plain-list { display: grid; gap: var(--space-2); margin: var(--space-2) 0 0; padding-left: 1.125rem; overflow-wrap: anywhere; }
 .ini-evidence-row { display: grid; gap: var(--space-3); grid-template-columns: minmax(0, 2fr) minmax(8rem, 1fr) minmax(0, 2fr); align-items: start; }
 @media (max-width: 40em) { .ini-evidence-row { grid-template-columns: minmax(0, 1fr); } }

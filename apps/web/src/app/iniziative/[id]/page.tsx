@@ -1,6 +1,6 @@
-import type { InitiativeDetailResponse, InitiativeNextTransition } from '@iconweave/contracts';
+import type { InitiativeDetailResponse, InitiativeJournalListResponse, InitiativeNextTransition } from '@iconweave/contracts';
 import { notFound } from 'next/navigation';
-import { ActionForm, DialogButton, DialogCancel, FormActions, SelectField, SubmitButton, TextAreaField, TextField } from '../../../components/form';
+import { ActionForm, DialogButton, DialogCancel, FormActions, SelectField, SubmitButton, TextAreaField } from '../../../components/form';
 import {
   InitiativeAlternatives,
   InitiativeBlockers,
@@ -12,7 +12,9 @@ import {
   InitiativeRisks,
   InitiativeStatusPill,
 } from '../../../components/initiatives';
-import { ButtonLink, Card, Notice, PageHeader, Pill } from '../../../components/ui';
+import { InitiativeJournalTable, InitiativeSpendingSummary } from '../../../components/initiative-journal';
+import { JournalEntryForm, ReportCostField } from '../../../components/initiative-journal-form';
+import { ButtonLink, Card, Notice, PageHeader, Pagination, Pill } from '../../../components/ui';
 import { WorkPage } from '../../../components/work-page';
 import { apiGet } from '../../../lib/api-data';
 import {
@@ -22,29 +24,39 @@ import {
   INITIATIVE_KIND,
   INITIATIVE_STATUS,
   initiativeHref,
+  INITIATIVE_ERROR_OUTCOMES,
   initiativeOutcomeMessage,
   initiativeWarnings,
   OUTCOME_OPTIONS,
   transitionCommand,
 } from '../../../lib/initiative-labels';
-import type { SearchParams } from '../../../lib/list-params';
+import { JOURNAL_ANCHOR, JOURNAL_LIST_NAMES, journalClosedText, romeToday } from '../../../lib/initiative-journal-labels';
+import { apiListQuery, listPagination, readListParams, type SearchParams } from '../../../lib/list-params';
 import { requireOwner } from '../../../lib/session';
 import { ServiceUnavailable } from '../../service-unavailable';
-import { transitionInitiative } from '../actions';
+import { addJournalEntry, reverseJournalEntry, transitionInitiative } from '../actions';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Iniziativa · Iconweave OS' };
 
-export default async function InitiativePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<SearchParams> }) {
-  const { id } = await params;
+export default async function InitiativePage({ params: route, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<SearchParams> }) {
+  const { id } = await route;
   const href = initiativeHref(id);
+  const BASE = href;
+  const query = await searchParams;
+  const params = readListParams(query, [], JOURNAL_LIST_NAMES);
   const owner = await requireOwner();
   if (!owner) return <ServiceUnavailable retryHref={href} />;
-  const result = await apiGet<InitiativeDetailResponse>(`/initiatives/${encodeURIComponent(id)}`);
+  const [result, journal] = await Promise.all([
+    apiGet<InitiativeDetailResponse>(`/initiatives/${encodeURIComponent(id)}`),
+    apiGet<InitiativeJournalListResponse>(`/initiatives/${encodeURIComponent(id)}/journal${apiListQuery(params)}`),
+  ]);
   if (result.kind === 'not-found') notFound();
   if (result.kind !== 'ok') return <ServiceUnavailable retryHref={href} />;
   const initiative = result.data;
-  const outcome = initiativeOutcomeMessage((await searchParams).esito);
+  const outcome = initiativeOutcomeMessage(query.esito);
+  const summary = journal.kind === 'ok' ? listPagination(BASE, params, journal.data.total, journal.data.items.length) : null;
+  const journalOpen = journal.kind === 'ok' ? journal.data.open : initiative.journalOpen;
   const warnings = initiativeWarnings(initiative);
   const forward = initiative.allowedTransitions.find((next) => next.to !== 'CANCELLED' && next.to !== 'REJECTED');
 
@@ -61,7 +73,9 @@ export default async function InitiativePage({ params, searchParams }: { params:
         />
       }
     >
-      {outcome && <Notice tone={outcome.key === 'tetto-ricerca' ? 'error' : outcome.key === 'versione-cambiata' ? 'info' : 'success'}>{outcome.text}</Notice>}
+      {outcome && (
+        <Notice tone={INITIATIVE_ERROR_OUTCOMES.includes(outcome.key) ? 'error' : outcome.key === 'versione-cambiata' ? 'info' : 'success'}>{outcome.text}</Notice>
+      )}
       {warnings.map((warning) => (
         <Notice key={warning} tone="error">
           {warning}
@@ -104,6 +118,25 @@ export default async function InitiativePage({ params, searchParams }: { params:
             <InitiativeReport initiative={initiative} />
           </Card>
         )}
+        <Card title="Diario" className="span-12" id={JOURNAL_ANCHOR}>
+          <InitiativeSpendingSummary spending={journal.kind === 'ok' ? journal.data.spending : initiative.spending} stopRule={initiative.stopRule} />
+          {journalOpen ? (
+            <JournalEntryForm action={addJournalEntry.bind(null, initiative.id)} today={romeToday()} />
+          ) : (
+            <p className="card-note">{journalClosedText(journal.kind === 'ok' ? journal.data.status : initiative.status)}</p>
+          )}
+          {journal.kind === 'ok' && summary ? (
+            <>
+              <InitiativeJournalTable
+                items={journal.data.items}
+                reverseAction={journalOpen ? (entryId) => reverseJournalEntry.bind(null, initiative.id, entryId) : undefined}
+              />
+              <Pagination {...summary} />
+            </>
+          ) : (
+            <Notice tone="error">Le voci del diario non sono disponibili in questo momento: ricarica la pagina tra poco.</Notice>
+          )}
+        </Card>
         <Card title="Storia" className="span-12">
           <InitiativeHistory transitions={initiative.transitions} />
         </Card>
@@ -141,7 +174,7 @@ function TransitionButton({ initiative, next }: { initiative: InitiativeDetailRe
         {next.reportRequired && (
           <div className="ui-form-grid">
             <SelectField name="report.outcome" label="Esito" required options={OUTCOME_OPTIONS} defaultValue="" placeholder="Scegli l’esito" />
-            <TextField name="report.actualCostEur" label="Costo effettivo (€)" required inputMode="decimal" hint="Anche 0." />
+            <ReportCostField spentEur={initiative.spending.spentEur} />
             <SelectField name="report.decision" label="Decisione" required options={DECISION_OPTIONS} defaultValue="" placeholder="Scegli la decisione" />
             <TextAreaField name="report.report" label="Resoconto" required rows={4} maxLength={2000} hint="Che cosa è successo, rispetto al criterio di completamento." />
           </div>

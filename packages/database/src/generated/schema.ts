@@ -2574,6 +2574,54 @@ export const initiativeTransitions = pgTable("initiative_transitions", {
 	check("initiative_transitions_version_ck", sql`version >= 1`),
 ]);
 
+export const initiativeJournalEntries = pgTable("initiative_journal_entries", {
+	id: uuid().defaultRandom().primaryKey().notNull(),
+	organizationId: uuid("organization_id").notNull(),
+	initiativeId: uuid("initiative_id").notNull(),
+	kind: text().notNull(),
+	text: text().notNull(),
+	source: text(),
+	certainty: text(),
+	amountEur: numeric("amount_eur", { precision: 12, scale:  2 }),
+	spentOn: date("spent_on"),
+	reversesId: uuid("reverses_id"),
+	createdBy: uuid("created_by").notNull(),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+}, (table) => [
+	index("initiative_journal_entries_initiative_idx").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.initiativeId.asc().nullsLast().op("uuid_ops"), table.createdAt.asc().nullsLast().op("uuid_ops")),
+	uniqueIndex("initiative_journal_entries_reversal_uq").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.reversesId.asc().nullsLast().op("uuid_ops")).where(sql`(reverses_id IS NOT NULL)`),
+	foreignKey({
+			columns: [table.organizationId],
+			foreignColumns: [organizations.id],
+			name: "initiative_journal_entries_organization_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId, table.initiativeId],
+			foreignColumns: [initiatives.organizationId, initiatives.id],
+			name: "initiative_journal_entries_initiative_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId, table.initiativeId, table.reversesId],
+			foreignColumns: [table.organizationId, table.initiativeId, table.id],
+			name: "initiative_journal_entries_reverses_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId, table.createdBy],
+			foreignColumns: [users.organizationId, users.id],
+			name: "initiative_journal_entries_created_by_fkey"
+		}),
+	unique("initiative_journal_entries_organization_id_id_uq").on(table.id, table.organizationId),
+	unique("initiative_journal_entries_initiative_entry_uq").on(table.id, table.organizationId, table.initiativeId),
+	check("initiative_journal_entries_kind_ck", sql`kind = ANY (ARRAY['note'::text, 'finding'::text, 'expense'::text, 'expense_reversal'::text])`),
+	check("initiative_journal_entries_text_ck", sql`(btrim(text) <> ''::text) AND (char_length(text) <= 2000)`),
+	check("initiative_journal_entries_finding_ck", sql`((kind = 'finding'::text) AND (source IS NOT NULL) AND (certainty IS NOT NULL)) OR ((kind <> 'finding'::text) AND (source IS NULL) AND (certainty IS NULL))`),
+	check("initiative_journal_entries_source_ck", sql`(source IS NULL) OR ((btrim(source) <> ''::text) AND (char_length(source) <= 500))`),
+	check("initiative_journal_entries_certainty_ck", sql`(certainty IS NULL) OR (certainty = ANY (ARRAY['fact'::text, 'inference'::text, 'hypothesis'::text]))`),
+	check("initiative_journal_entries_amount_ck", sql`((kind = ANY (ARRAY['expense'::text, 'expense_reversal'::text])) AND (amount_eur IS NOT NULL) AND (amount_eur > (0)::numeric) AND (spent_on IS NOT NULL)) OR ((kind = ANY (ARRAY['note'::text, 'finding'::text])) AND (amount_eur IS NULL) AND (spent_on IS NULL))`),
+	check("initiative_journal_entries_reverses_ck", sql`(kind = 'expense_reversal'::text) = (reverses_id IS NOT NULL)`),
+	check("initiative_journal_entries_reverses_self_ck", sql`(reverses_id IS NULL) OR (reverses_id <> id)`),
+]);
+
 export const policyVersions = pgTable("policy_versions", {
 	id: uuid().defaultRandom().primaryKey().notNull(),
 	organizationId: uuid("organization_id").notNull(),

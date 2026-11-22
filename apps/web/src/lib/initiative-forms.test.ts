@@ -6,6 +6,8 @@ import {
   evidenceRows,
   initiativeCreateSpec,
   initiativeFieldOf,
+  initiativeJournalReversalSpec,
+  initiativeJournalSpec,
   initiativeTransitionSpec,
   initiativeUpdateSpec,
   lines,
@@ -98,5 +100,46 @@ describe('tetti nella policy', () => {
     const research = prepare(concurrentResearchCapSpec, form({ expectedVersion: '3', cap: '11', reason: 'Di più' }));
     expect(research.ok).toBe(false);
     if (!research.ok) expect(research.state.fieldErrors.cap).toBeDefined();
+  });
+});
+
+describe('modulo del diario', () => {
+  it('nota: solo tipo e testo, gli altri campi non si mandano', () => {
+    const ok = prepare(initiativeJournalSpec, form({ kind: 'note', text: 'Avviato', source: 'x', amountEur: '10' }));
+    expect(ok).toEqual({ ok: true, input: { kind: 'note', text: 'Avviato' } });
+  });
+
+  it('risultato: fonte e certezza obbligatorie', () => {
+    const ok = prepare(initiativeJournalSpec, form({ kind: 'finding', text: 'Più veloce', source: 'Prova', certainty: 'fact' }));
+    expect(ok).toEqual({ ok: true, input: { kind: 'finding', text: 'Più veloce', source: 'Prova', certainty: 'fact' } });
+    const missing = prepare(initiativeJournalSpec, form({ kind: 'finding', text: 'Più veloce', source: '', certainty: '' }));
+    expect(missing.ok).toBe(false);
+    if (!missing.ok) expect(Object.keys(missing.state.fieldErrors).sort()).toEqual(['certainty', 'source']);
+  });
+
+  it('spesa: importo in formato italiano, maggiore di zero, con il giorno', () => {
+    const ok = prepare(initiativeJournalSpec, form({ kind: 'expense', text: 'Licenza', amountEur: '1.234,50', spentOn: '2026-11-20' }));
+    expect(ok).toEqual({ ok: true, input: { kind: 'expense', text: 'Licenza', amountEur: '1234.50', spentOn: '2026-11-20' } });
+    const zero = prepare(initiativeJournalSpec, form({ kind: 'expense', text: 'Licenza', amountEur: '0,00', spentOn: '' }));
+    expect(zero.ok).toBe(false);
+    if (!zero.ok) expect(Object.keys(zero.state.fieldErrors).sort()).toEqual(['amountEur', 'spentOn']);
+  });
+
+  it('tipo mancante o storno scritto a mano: errore sul tipo', () => {
+    for (const kind of ['', 'expense_reversal']) {
+      const result = prepare(initiativeJournalSpec, form({ kind, text: 'x' }));
+      expect(result.ok).toBe(false);
+      if (!result.ok) expect(result.state.fieldErrors.kind).toBeDefined();
+    }
+  });
+
+  it('testo oltre il tetto e storno senza motivo: errore sul campo', () => {
+    const long = prepare(initiativeJournalSpec, form({ kind: 'note', text: 'x'.repeat(2001) }));
+    expect(long.ok).toBe(false);
+    if (!long.ok) expect(long.state.fieldErrors.text).toBeDefined();
+    const reason = prepare(initiativeJournalReversalSpec, form({ reason: '  ' }));
+    expect(reason.ok).toBe(false);
+    if (!reason.ok) expect(reason.state.fieldErrors.reason).toBeDefined();
+    expect(prepare(initiativeJournalReversalSpec, form({ reason: 'Doppione' }))).toEqual({ ok: true, input: { reason: 'Doppione' } });
   });
 });

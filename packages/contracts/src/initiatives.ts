@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { dateSchema, freeText, idSchema, listQueryShape, type ListResponse, optionalField, requiredText } from './common.js';
+import type { InitiativeSpendingResponse } from './initiative-journal.js';
 
 // Registro delle iniziative (migrazione 0043; baseline v3.2 sezioni 6, 16 e 19): ipotesi strategiche o di ricerca,
 // distinte da lead e trattative (si possono collegare, mai generare in automatico). Ciclo di vita, requisiti e tetti li
@@ -245,6 +246,8 @@ export interface InitiativeResponse {
   overBudget: boolean;
   /** Scadenza passata su un'iniziativa non finale (fuso Europe/Rome): calcolato alla lettura, mai salvato. */
   overdue: boolean;
+  /** Totale speso dal diario (spese meno storni) e residuo rispetto al costo massimo: calcolati alla lettura. */
+  spending: InitiativeSpendingResponse;
 }
 
 export interface InitiativeTransitionResponse {
@@ -279,6 +282,13 @@ export interface InitiativeDetailResponse extends InitiativeResponse {
   lead: { id: string; name: string } | null;
   opportunity: { id: string; title: string } | null;
   caps: InitiativeCapsResponse;
+  /** Il diario si scrive adesso: AUTHORIZED, IN_PROGRESS, BLOCKED o UNDER_REVIEW. */
+  journalOpen: boolean;
+  /**
+   * Solo per un'iniziativa conclusa: costo effettivo dichiarato meno totale del diario (esatto). Null negli altri stati.
+   * Il costo effettivo lo dichiara il proprietario: la differenza si mostra, non blocca nulla.
+   */
+  costDifference: { differenceEur: string; matches: boolean } | null;
 }
 
 export interface InitiativeListResponse extends ListResponse<InitiativeResponse> {

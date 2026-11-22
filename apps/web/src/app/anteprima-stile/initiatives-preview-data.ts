@@ -1,7 +1,14 @@
 // Dati dimostrativi delle iniziative (anteprima dello stile, solo in sviluppo): tetti proposti con la ricerca al tetto,
 // un elenco con un'iniziativa scaduta e una oltre il costo massimo, una in valutazione con i requisiti mancanti e una
-// conclusa con il consuntivo e la storia. Nessuna chiamata all'API.
-import type { InitiativeCapsResponse, InitiativeDetailResponse, InitiativeResponse } from '@iconweave/contracts';
+// conclusa con il consuntivo e la storia; il diario di un'iniziativa in corso oltre il costo massimo (nota, risultato, spesa
+// stornata) e di una conclusa con il costo dichiarato diverso dal diario. Nessuna chiamata all'API.
+import type {
+  InitiativeCapsResponse,
+  InitiativeDetailResponse,
+  InitiativeJournalEntryResponse,
+  InitiativeResponse,
+  InitiativeSpendingResponse,
+} from '@iconweave/contracts';
 
 export const DEMO_INITIATIVE_CAPS: InitiativeCapsResponse = {
   dailyInitiativeCap: 3,
@@ -43,10 +50,32 @@ const base: InitiativeResponse = {
   updatedAt: '2026-11-10T09:00:00.000Z',
   overBudget: false,
   overdue: false,
+  spending: {
+    spentEur: '0.00',
+    expensesEur: '0.00',
+    reversalsEur: '0.00',
+    maxCostEur: '1500.00',
+    remainingEur: '1500.00',
+    overMaxCost: false,
+    expenseCount: 0,
+    reversedCount: 0,
+  },
+};
+
+/** Diario oltre il costo massimo: 1.650 € di spese, 120 € stornati, su 1.500 €. */
+export const DEMO_SPENDING_OVER: InitiativeSpendingResponse = {
+  spentEur: '1530.00',
+  expensesEur: '1650.00',
+  reversalsEur: '120.00',
+  maxCostEur: '1500.00',
+  remainingEur: '-30.00',
+  overMaxCost: true,
+  expenseCount: 2,
+  reversedCount: 1,
 };
 
 export const DEMO_INITIATIVES: InitiativeResponse[] = [
-  base,
+  { ...base, stopRule: 'Fermarsi se il costo supera 1.500 € <script>alert(1)</script> o https://esempio.it/stop', spending: DEMO_SPENDING_OVER },
   {
     ...base,
     id: '00000000-0000-4000-8000-000000000102',
@@ -58,8 +87,9 @@ export const DEMO_INITIATIVES: InitiativeResponse[] = [
     deadline: '2026-11-15',
     overdue: true,
     version: 3,
+    spending: { ...base.spending, maxCostEur: null, remainingEur: null },
   },
-  { ...base, id: '00000000-0000-4000-8000-000000000103', title: 'Prova di un modello locale', status: 'COMPLETED', actualCostEur: '1800.00', overBudget: true },
+  { ...base, id: '00000000-0000-4000-8000-000000000103', title: 'Prova di un modello locale', status: 'COMPLETED', actualCostEur: '1800.00', overBudget: true, spending: { ...base.spending, spentEur: '1650.00', expensesEur: '1650.00', remainingEur: '-150.00', overMaxCost: true, expenseCount: 3 } },
 ];
 
 const transition = (version: number, fromStatus: InitiativeResponse['status'] | null, toStatus: InitiativeResponse['status'], reason: string | null = null) => ({
@@ -92,6 +122,8 @@ export const DEMO_INITIATIVE_EVALUATING: InitiativeDetailResponse = {
   lead: null,
   opportunity: null,
   caps,
+  journalOpen: false,
+  costDifference: null,
 };
 
 export const DEMO_INITIATIVE_COMPLETED: InitiativeDetailResponse = {
@@ -126,4 +158,47 @@ export const DEMO_INITIATIVE_COMPLETED: InitiativeDetailResponse = {
   lead: null,
   opportunity: null,
   caps,
+  journalOpen: false,
+  costDifference: { differenceEur: '150.00', matches: false },
 };
+
+const entry = (id: number, fields: Partial<InitiativeJournalEntryResponse>): InitiativeJournalEntryResponse => ({
+  id: `00000000-0000-4000-8000-00000000030${id}`,
+  initiativeId: base.id,
+  kind: 'note',
+  text: '',
+  source: null,
+  certainty: null,
+  amountEur: null,
+  spentOn: null,
+  reversesId: null,
+  reverses: null,
+  reversedBy: null,
+  createdBy: '00000000-0000-4000-8000-000000000001',
+  createdAt: `2026-11-1${id}T10:00:00.000Z`,
+  ...fields,
+});
+
+const EXPENSE_WRONG = entry(2, { kind: 'expense', text: 'Licenza annuale (importo sbagliato)', amountEur: '120.00', spentOn: '2026-11-12' });
+const REVERSAL = entry(5, {
+  kind: 'expense_reversal',
+  text: 'Doppione della fattura del fornitore <b>non è markup</b>',
+  amountEur: '120.00',
+  spentOn: '2026-11-15',
+  reversesId: EXPENSE_WRONG.id,
+  reverses: { id: EXPENSE_WRONG.id, text: EXPENSE_WRONG.text, amountEur: '120.00', spentOn: '2026-11-12' },
+});
+
+/** Voci del diario, dalla più recente: storno, spesa, risultato, spesa stornata, nota. */
+export const DEMO_JOURNAL: InitiativeJournalEntryResponse[] = [
+  REVERSAL,
+  entry(4, { kind: 'expense', text: 'Mac mini per il modello locale', amountEur: '1530.00', spentOn: '2026-11-14' }),
+  entry(3, {
+    kind: 'finding',
+    text: 'Il modello locale prepara una bozza in 40 secondi\nsu dieci offerte di prova',
+    source: 'Prova del 13/11 https://esempio.it/misure <script>x</script>',
+    certainty: 'inference',
+  }),
+  { ...EXPENSE_WRONG, reversedBy: { id: REVERSAL.id, text: REVERSAL.text, spentOn: '2026-11-15', createdAt: REVERSAL.createdAt } },
+  entry(1, { text: 'Avviato il lavoro: prima riunione con il CTO' }),
+];

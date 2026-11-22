@@ -309,6 +309,13 @@
       "when": 1795340533114,
       "tag": "0043_iniziative",
       "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1795359944023,
+      "tag": "0044_diario_iniziative",
+      "breakpoints": true
     }
   ]
 }

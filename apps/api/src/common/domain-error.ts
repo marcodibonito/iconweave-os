@@ -1,5 +1,5 @@
 import type { CommissionRuleCode } from '@iconweave/core';
-import type { InitiativeErrorCode, ModelComparisonErrorCode } from '@iconweave/contracts';
+import type { InitiativeErrorCode, InitiativeJournalErrorCode, ModelComparisonErrorCode } from '@iconweave/contracts';
 
 /**
  * Errori di dominio. Il codice decide la risposta HTTP. Le violazioni delle regole delle provvigioni
@@ -73,6 +73,8 @@ export type DomainErrorCode =
   | ModelComparisonErrorCode
   // registro delle iniziative (tetti della regola 6)
   | InitiativeErrorCode
+  // diario delle iniziative
+  | InitiativeJournalErrorCode
   | CommissionRuleCode;
 
 const statusByCode: Record<DomainErrorCode, number> = {
@@ -184,6 +186,14 @@ const statusByCode: Record<DomainErrorCode, number> = {
   // tetti della regola 6 (corpo con `counts: {cap, used}`): rifiutato, mai in coda
   INITIATIVE_DAILY_CAP_REACHED: 409,
   INITIATIVE_RESEARCH_CAP_REACHED: 409,
+  // diario: iniziativa non in AUTHORIZED, IN_PROGRESS, BLOCKED o UNDER_REVIEW (corpo con `status`)
+  INITIATIVE_JOURNAL_CLOSED: 409,
+  // dato ben formato ma non ammesso (giorno della spesa nel futuro, `field: 'spentOn'`)
+  INITIATIVE_JOURNAL_INVALID: 422,
+  // si storna solo una spesa
+  INITIATIVE_JOURNAL_NOT_REVERSIBLE: 422,
+  // la spesa ha già il suo storno
+  INITIATIVE_JOURNAL_ALREADY_REVERSED: 409,
   AMOUNT_INVALID: 422,
   RATE_INVALID: 422,
   MEASURE_INVALID: 422,

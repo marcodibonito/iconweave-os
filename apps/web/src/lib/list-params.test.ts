@@ -155,3 +155,28 @@ describe('paginazione di un elenco', () => {
     expect(capNotice(pageSummary(1001, 2, 0, 1000), 'tutti')).toBeNull();
   });
 });
+
+describe('elenco in una sezione con i suoi parametri', () => {
+  const NAMES = { page: 'paginaDiario', perPage: 'perPaginaDiario', anchor: 'diario' };
+
+  it('legge pagina e scelta dai nomi propri, ignorando quelli comuni', () => {
+    const params = readListParams({ pagina: '4', perPagina: '25', paginaDiario: '2', perPaginaDiario: '100' }, [], NAMES);
+    expect(params.page).toBe(2);
+    expect(params.perPage).toBe('100');
+    expect(apiListQuery(params)).toBe('?limit=100&offset=100');
+  });
+
+  it('i collegamenti usano i nomi propri e tornano alla sezione', () => {
+    const params = readListParams({ paginaDiario: '2' }, [], NAMES);
+    const pagination = listPagination('/iniziative/abc', params, 120, 50);
+    expect(pagination.prevHref).toBe('/iniziative/abc#diario');
+    expect(pagination.nextHref).toBe('/iniziative/abc?paginaDiario=3#diario');
+    expect(pagination.perPage.find((link) => link.value === '25')?.href).toBe('/iniziative/abc?perPaginaDiario=25#diario');
+  });
+
+  it('senza nomi propri resta tutto come prima', () => {
+    const params = readListParams({ pagina: '2' });
+    expect(params.names).toBeUndefined();
+    expect(listHref('/clienti', params, { page: 3 })).toBe('/clienti?pagina=3');
+  });
+});

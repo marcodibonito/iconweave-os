@@ -5,6 +5,10 @@
 import {
   type InitiativeCreateInput,
   initiativeCreateSchema,
+  type InitiativeJournalCreateInput,
+  initiativeJournalCreateSchema,
+  type InitiativeJournalReversalInput,
+  initiativeJournalReversalSchema,
   type InitiativeEvidenceInput,
   type InitiativeTransitionInput,
   initiativeTransitionSchema,
@@ -175,7 +179,39 @@ const capSpec = (kind: 'set_daily_initiative_cap' | 'set_concurrent_research_cap
 export const dailyInitiativeCapSpec = capSpec('set_daily_initiative_cap');
 export const concurrentResearchCapSpec = capSpec('set_concurrent_research_cap');
 
+/**
+ * Nuova voce del diario: si mandano solo i campi del tipo scelto (lo schema rifiuta quelli in più); un tipo non scelto
+ * lo dice lo schema sul campo `kind`.
+ */
+export const initiativeJournalSpec: FormSpec<InitiativeJournalCreateInput> = {
+  fields: ['kind', 'text', 'source', 'certainty', 'amountEur', 'spentOn'],
+  schema: initiativeJournalCreateSchema,
+  read: (form) => {
+    const kind = text(form, 'kind');
+    const body = text(form, 'text');
+    if (kind === 'finding') {
+      return {
+        kind,
+        text: body,
+        source: text(form, 'source'),
+        certainty: text(form, 'certainty') as Extract<InitiativeJournalCreateInput, { kind: 'finding' }>['certainty'],
+      };
+    }
+    if (kind === 'expense') return { kind, text: body, amountEur: normalizeAmountInput(text(form, 'amountEur')), spentOn: text(form, 'spentOn') };
+    return { kind: kind as 'note', text: body };
+  },
+};
+
+/** Storno di una spesa: solo il motivo (importo e giorno li mette l'API). */
+export const initiativeJournalReversalSpec: FormSpec<InitiativeJournalReversalInput> = {
+  fields: ['reason'],
+  schema: initiativeJournalReversalSchema,
+  read: (form) => ({ reason: text(form, 'reason') }),
+};
+
 export const INITIATIVE_FORM_SPECS = {
+  initiativeJournal: initiativeJournalSpec,
+  initiativeJournalReversal: initiativeJournalReversalSpec,
   initiativeCreate: initiativeCreateSpec,
   initiativeUpdate: initiativeUpdateSpec,
   initiativeTransition: initiativeTransitionSpec,
