@@ -170,6 +170,7 @@ const base = {
   leadId: null,
   mailCandidateId: null,
   opportunityId: null,
+  initiativeId: null,
   periodYear: null,
   checks: null,
   verdict: null,

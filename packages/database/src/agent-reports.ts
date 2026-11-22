@@ -27,6 +27,7 @@ import {
 import type { Database } from './index.js';
 import { readOfferReviewMarginStateIn } from './offer-review-facts.js';
 import { countWeeklyReviewInitiatives } from './weekly-review-facts.js';
+import { readInitiativeDossierSubject } from './initiative-dossier-facts.js';
 
 // Rapporti degli agenti (migrazione 0023), condivisi da API (richiesta del proprietario) e worker (presa in carico,
 // esito, scadenza). Come importazioni e sincronizzazioni: la riga e il lavoro in coda nascono nella stessa transazione.
@@ -80,6 +81,11 @@ export type RequestAgentReportInput = {
        */
       opportunityId?: string | null;
       /**
+       * Iniziativa soggetto del rapporto (migrazione 0046): obbligatoria per `rnd.initiative_dossier`, vietata per gli
+       * altri; non deve essere in uno stato finale (COMPLETED, REJECTED, CANCELLED).
+       */
+      initiativeId?: string | null;
+      /**
        * Anno del rapporto (migrazione 0040): obbligatorio per `cfo.commentary` (l'anno del cruscotto commentato, 2000–2099),
        * vietato per gli altri. Non è un soggetto: un solo commento in coda o in corso per azienda, qualunque sia l'anno.
        */
@@ -124,6 +130,7 @@ interface RequestSubject {
   leadId: string | null;
   mailCandidateId: string | null;
   opportunityId: string | null;
+  initiativeId: string | null;
 }
 
 /** Soggetto della richiesta, controllato contro il compito: lead, candidato della posta, trattativa o nessuno. */
@@ -134,6 +141,7 @@ function requestSubject(input: RequestAgentReportInput, taskKey: string): Reques
     leadId: manual?.leadId ?? null,
     mailCandidateId: manual?.mailCandidateId ?? null,
     opportunityId: manual?.opportunityId ?? null,
+    initiativeId: manual?.initiativeId ?? null,
   };
   if (subjectKind !== null && input.origin === 'scheduled') {
     throw new AgentReportError('AGENT_REPORT_TASK_NOT_ALLOWED', 'Questo rapporto si chiede a mano, soggetto per soggetto: non si pianifica.');
@@ -147,6 +155,9 @@ function requestSubject(input: RequestAgentReportInput, taskKey: string): Reques
   if (subjectKind === 'opportunity' && subject.opportunityId === null) {
     throw new AgentReportError('AGENT_REPORT_SUBJECT_REQUIRED', 'Indica la trattativa del rapporto.');
   }
+  if (subjectKind === 'initiative' && subject.initiativeId === null) {
+    throw new AgentReportError('AGENT_REPORT_SUBJECT_REQUIRED', 'Indica l’iniziativa del dossier.');
+  }
   if (subjectKind !== 'lead' && subject.leadId !== null) {
     throw new AgentReportError('AGENT_REPORT_SUBJECT_NOT_ALLOWED', 'Questo rapporto non riguarda un lead.');
   }
@@ -155,6 +166,9 @@ function requestSubject(input: RequestAgentReportInput, taskKey: string): Reques
   }
   if (subjectKind !== 'opportunity' && subject.opportunityId !== null) {
     throw new AgentReportError('AGENT_REPORT_SUBJECT_NOT_ALLOWED', 'Questo rapporto non riguarda una trattativa.');
+  }
+  if (subjectKind !== 'initiative' && subject.initiativeId !== null) {
+    throw new AgentReportError('AGENT_REPORT_SUBJECT_NOT_ALLOWED', 'Questo rapporto non riguarda un’iniziativa.');
   }
   return subject;
 }
@@ -192,7 +206,7 @@ function requestPeriod(input: RequestAgentReportInput, taskKey: string): number 
  * soggetto), agente non registrato nell'azienda (`AGENT_REPORT_AGENT_MISSING`), soggetto mancante, di troppo o non
  * trovato nell'azienda (`AGENT_REPORT_SUBJECT_REQUIRED`, `AGENT_REPORT_SUBJECT_NOT_ALLOWED`,
  * `AGENT_REPORT_SUBJECT_NOT_FOUND`), candidato della posta non più in attesa (`AGENT_REPORT_SUBJECT_NOT_PENDING`),
- * trattativa chiusa (`AGENT_REPORT_SUBJECT_CLOSED`), parere del CFO senza il margine dell'ultima versione
+ * trattativa chiusa o iniziativa in uno stato finale (`AGENT_REPORT_SUBJECT_CLOSED`), parere del CFO senza il margine dell'ultima versione
  * (`AGENT_REPORT_SUBJECT_MARGIN_NOT_AVAILABLE`).
  */
 export async function requestAgentReport(db: Database, send: AgentReportSend, input: RequestAgentReportInput): Promise<AgentReportRow> {
@@ -230,9 +244,9 @@ export async function requestAgentReportIn(tx: Transaction, send: AgentReportSen
   const taskKey = checkedTaskKey(input.taskKey);
   const task = findModelTask(taskKey);
   if (!task) throw new AgentReportError('AGENT_REPORT_TASK_NOT_ALLOWED', 'Rapporto non previsto per questo compito.');
-  const { leadId, mailCandidateId, opportunityId } = requestSubject(input, taskKey);
+  const { leadId, mailCandidateId, opportunityId, initiativeId } = requestSubject(input, taskKey);
   const periodYear = requestPeriod(input, taskKey);
-  const subjectId = leadId ?? mailCandidateId ?? opportunityId;
+  const subjectId = leadId ?? mailCandidateId ?? opportunityId ?? initiativeId;
   await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${agentReportLockKey(organizationId, taskKey, subjectId)}))`);
   await expireStaleReports(tx, { organizationId, taskKey, now });
   if (mailCandidateId !== null) {
@@ -288,6 +302,15 @@ export async function requestAgentReportIn(tx: Transaction, send: AgentReportSen
       }
     }
   }
+  if (initiativeId !== null) {
+    // L'iniziativa dell'azienda, non in uno stato finale; la riga resta bloccata in condivisione fino alla fine, così
+    // non si chiude sotto la richiesta (una transizione la blocca in scrittura e aspetta).
+    const subject = await readInitiativeDossierSubject(tx, organizationId, initiativeId, { lock: true });
+    if (subject === null) throw new AgentReportError('AGENT_REPORT_SUBJECT_NOT_FOUND', 'Iniziativa non trovata.');
+    if (!subject.allowed) {
+      throw new AgentReportError('AGENT_REPORT_SUBJECT_CLOSED', 'L’iniziativa è conclusa, respinta o annullata: niente dossier.');
+    }
+  }
   let requestedBy: string;
   if (input.origin === 'scheduled') {
     // Pianificazione ancora quella letta dal giro, e accesa (sotto lo stesso lock della sua modifica).
@@ -329,6 +352,7 @@ export async function requestAgentReportIn(tx: Transaction, send: AgentReportSen
         leadId === null ? isNull(agentReports.leadId) : eq(agentReports.leadId, leadId),
         mailCandidateId === null ? isNull(agentReports.mailCandidateId) : eq(agentReports.mailCandidateId, mailCandidateId),
         opportunityId === null ? isNull(agentReports.opportunityId) : eq(agentReports.opportunityId, opportunityId),
+        initiativeId === null ? isNull(agentReports.initiativeId) : eq(agentReports.initiativeId, initiativeId),
         inArray(agentReports.status, ['queued', 'running']),
       ),
     )
@@ -364,6 +388,7 @@ export async function requestAgentReportIn(tx: Transaction, send: AgentReportSen
       leadId,
       mailCandidateId,
       opportunityId,
+      initiativeId,
       periodYear,
     })
     .returning();

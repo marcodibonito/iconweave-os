@@ -2227,18 +2227,21 @@ export const agentReports = pgTable("agent_reports", {
 	mailCandidateId: uuid("mail_candidate_id"),
 	opportunityId: uuid("opportunity_id"),
 	periodYear: smallint("period_year"),
+	initiativeId: uuid("initiative_id"),
 }, (table) => [
+	uniqueIndex("agent_reports_active_initiative_uq").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.taskKey.asc().nullsLast().op("text_ops"), table.initiativeId.asc().nullsLast().op("uuid_ops")).where(sql`((status = ANY (ARRAY['queued'::text, 'running'::text])) AND (initiative_id IS NOT NULL))`),
 	uniqueIndex("agent_reports_active_mail_candidate_uq").using("btree", table.organizationId.asc().nullsLast().op("text_ops"), table.taskKey.asc().nullsLast().op("uuid_ops"), table.mailCandidateId.asc().nullsLast().op("text_ops")).where(sql`((status = ANY (ARRAY['queued'::text, 'running'::text])) AND (mail_candidate_id IS NOT NULL))`),
-	uniqueIndex("agent_reports_active_opportunity_uq").using("btree", table.organizationId.asc().nullsLast().op("text_ops"), table.taskKey.asc().nullsLast().op("uuid_ops"), table.opportunityId.asc().nullsLast().op("text_ops")).where(sql`((status = ANY (ARRAY['queued'::text, 'running'::text])) AND (opportunity_id IS NOT NULL))`),
-	uniqueIndex("agent_reports_active_subject_uq").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.taskKey.asc().nullsLast().op("text_ops"), table.leadId.asc().nullsLast().op("uuid_ops")).where(sql`((status = ANY (ARRAY['queued'::text, 'running'::text])) AND (lead_id IS NOT NULL))`),
-	uniqueIndex("agent_reports_active_uq").using("btree", table.organizationId.asc().nullsLast().op("text_ops"), table.taskKey.asc().nullsLast().op("text_ops")).where(sql`((status = ANY (ARRAY['queued'::text, 'running'::text])) AND (lead_id IS NULL) AND (mail_candidate_id IS NULL) AND (opportunity_id IS NULL))`),
-	index("agent_reports_lead_idx").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.leadId.asc().nullsLast().op("uuid_ops"), table.requestedAt.desc().nullsFirst().op("timestamptz_ops")).where(sql`(lead_id IS NOT NULL)`),
-	index("agent_reports_mail_candidate_idx").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.mailCandidateId.asc().nullsLast().op("timestamptz_ops"), table.requestedAt.desc().nullsFirst().op("timestamptz_ops"), table.id.desc().nullsFirst().op("uuid_ops")).where(sql`(mail_candidate_id IS NOT NULL)`),
-	index("agent_reports_opportunity_idx").using("btree", table.organizationId.asc().nullsLast().op("timestamptz_ops"), table.opportunityId.asc().nullsLast().op("timestamptz_ops"), table.requestedAt.desc().nullsFirst().op("timestamptz_ops"), table.id.desc().nullsFirst().op("timestamptz_ops")).where(sql`(opportunity_id IS NOT NULL)`),
-	index("agent_reports_period_idx").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.taskKey.asc().nullsLast().op("text_ops"), table.periodYear.asc().nullsLast().op("int2_ops"), table.requestedAt.desc().nullsFirst().op("uuid_ops"), table.id.desc().nullsFirst().op("uuid_ops")).where(sql`(period_year IS NOT NULL)`),
-	index("agent_reports_recent_idx").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.requestedAt.desc().nullsFirst().op("timestamptz_ops")),
+	uniqueIndex("agent_reports_active_opportunity_uq").using("btree", table.organizationId.asc().nullsLast().op("text_ops"), table.taskKey.asc().nullsLast().op("text_ops"), table.opportunityId.asc().nullsLast().op("text_ops")).where(sql`((status = ANY (ARRAY['queued'::text, 'running'::text])) AND (opportunity_id IS NOT NULL))`),
+	uniqueIndex("agent_reports_active_subject_uq").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.taskKey.asc().nullsLast().op("uuid_ops"), table.leadId.asc().nullsLast().op("uuid_ops")).where(sql`((status = ANY (ARRAY['queued'::text, 'running'::text])) AND (lead_id IS NOT NULL))`),
+	uniqueIndex("agent_reports_active_uq").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.taskKey.asc().nullsLast().op("uuid_ops")).where(sql`((status = ANY (ARRAY['queued'::text, 'running'::text])) AND (lead_id IS NULL) AND (mail_candidate_id IS NULL) AND (opportunity_id IS NULL) AND (initiative_id IS NULL))`),
+	index("agent_reports_initiative_idx").using("btree", table.organizationId.asc().nullsLast().op("timestamptz_ops"), table.initiativeId.asc().nullsLast().op("uuid_ops"), table.requestedAt.desc().nullsFirst().op("uuid_ops"), table.id.desc().nullsFirst().op("uuid_ops")).where(sql`(initiative_id IS NOT NULL)`),
+	index("agent_reports_lead_idx").using("btree", table.organizationId.asc().nullsLast().op("timestamptz_ops"), table.leadId.asc().nullsLast().op("uuid_ops"), table.requestedAt.desc().nullsFirst().op("timestamptz_ops")).where(sql`(lead_id IS NOT NULL)`),
+	index("agent_reports_mail_candidate_idx").using("btree", table.organizationId.asc().nullsLast().op("timestamptz_ops"), table.mailCandidateId.asc().nullsLast().op("timestamptz_ops"), table.requestedAt.desc().nullsFirst().op("uuid_ops"), table.id.desc().nullsFirst().op("timestamptz_ops")).where(sql`(mail_candidate_id IS NOT NULL)`),
+	index("agent_reports_opportunity_idx").using("btree", table.organizationId.asc().nullsLast().op("timestamptz_ops"), table.opportunityId.asc().nullsLast().op("uuid_ops"), table.requestedAt.desc().nullsFirst().op("uuid_ops"), table.id.desc().nullsFirst().op("uuid_ops")).where(sql`(opportunity_id IS NOT NULL)`),
+	index("agent_reports_period_idx").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.taskKey.asc().nullsLast().op("text_ops"), table.periodYear.asc().nullsLast().op("text_ops"), table.requestedAt.desc().nullsFirst().op("timestamptz_ops"), table.id.desc().nullsFirst().op("uuid_ops")).where(sql`(period_year IS NOT NULL)`),
+	index("agent_reports_recent_idx").using("btree", table.organizationId.asc().nullsLast().op("timestamptz_ops"), table.requestedAt.desc().nullsFirst().op("timestamptz_ops")),
 	index("agent_reports_running_idx").using("btree", table.leaseUntil.asc().nullsLast().op("timestamptz_ops")).where(sql`(status = 'running'::text)`),
-	uniqueIndex("agent_reports_scheduled_uq").using("btree", table.organizationId.asc().nullsLast().op("date_ops"), table.taskKey.asc().nullsLast().op("date_ops"), table.scheduledFor.asc().nullsLast().op("date_ops")).where(sql`(origin = 'scheduled'::text)`),
+	uniqueIndex("agent_reports_scheduled_uq").using("btree", table.organizationId.asc().nullsLast().op("text_ops"), table.taskKey.asc().nullsLast().op("uuid_ops"), table.scheduledFor.asc().nullsLast().op("date_ops")).where(sql`(origin = 'scheduled'::text)`),
 	foreignKey({
 			columns: [table.organizationId],
 			foreignColumns: [organizations.id],
@@ -2274,6 +2277,11 @@ export const agentReports = pgTable("agent_reports", {
 			foreignColumns: [opportunities.organizationId, opportunities.id],
 			name: "agent_reports_opportunity_id_fkey"
 		}),
+	foreignKey({
+			columns: [table.organizationId, table.initiativeId],
+			foreignColumns: [initiatives.organizationId, initiatives.id],
+			name: "agent_reports_initiative_id_fkey"
+		}),
 	unique("agent_reports_organization_id_id_uq").on(table.id, table.organizationId),
 	check("agent_reports_task_key_ck", sql`task_key ~ '^[a-z][a-z0-9_]{0,29}\.[a-z][a-z0-9_]{0,39}$'::text`),
 	check("agent_reports_status_ck", sql`status = ANY (ARRAY['queued'::text, 'running'::text, 'completed'::text, 'failed'::text, 'denied'::text])`),
@@ -2289,10 +2297,10 @@ export const agentReports = pgTable("agent_reports", {
 	check("agent_reports_model_ck", sql`((status <> 'completed'::text) OR ((model_entry_id IS NOT NULL) AND (region IS NOT NULL) AND (forced IS NOT NULL) AND (estimated_cost IS NOT NULL) AND (cardinality(model_call_ids) >= 1))) AND ((status <> ALL (ARRAY['queued'::text, 'running'::text])) OR ((model_entry_id IS NULL) AND (region IS NULL) AND (forced IS NULL) AND (estimated_cost IS NULL) AND (cardinality(model_call_ids) = 0)))`),
 	check("agent_reports_calls_ck", sql`(cardinality(model_call_ids) <= 10) AND (array_position(model_call_ids, NULL::uuid) IS NULL)`),
 	check("agent_reports_origin_ck", sql`(origin = ANY (ARRAY['manual'::text, 'scheduled'::text])) AND ((origin = 'scheduled'::text) = (scheduled_for IS NOT NULL))`),
-	check("agent_reports_subject_origin_ck", sql`((lead_id IS NULL) AND (mail_candidate_id IS NULL) AND (opportunity_id IS NULL)) OR (origin = 'manual'::text)`),
 	check("agent_reports_period_year_ck", sql`((task_key = 'cfo.commentary'::text) = (period_year IS NOT NULL)) AND ((period_year IS NULL) OR (((period_year >= 2000) AND (period_year <= 2099)) AND (origin = 'manual'::text)))`),
-	check("agent_reports_subject_ck", sql`((task_key = 'cmo.lead_qualification'::text) = (lead_id IS NOT NULL)) AND ((task_key = 'cmo.mail_triage'::text) = (mail_candidate_id IS NOT NULL)) AND ((task_key = ANY (ARRAY['cmo.offer_draft'::text, 'cto.offer_estimate'::text, 'cfo.offer_review'::text, 'ceo.offer_assessment'::text])) = (opportunity_id IS NOT NULL))`),
-	check("agent_reports_output_checks_ck", sql`((output_checks IS NULL) OR ((status = 'completed'::text) AND (jsonb_typeof(output_checks) = 'object'::text))) AND ((task_key <> ALL (ARRAY['cmo.lead_qualification'::text, 'cmo.mail_triage'::text, 'cmo.offer_draft'::text, 'cto.offer_estimate'::text, 'cfo.offer_review'::text, 'ceo.offer_assessment'::text, 'ceo.evening_report'::text, 'cfo.commentary'::text, 'rnd.weekly_review'::text])) OR (status <> 'completed'::text) OR (output_checks IS NOT NULL))`),
+	check("agent_reports_subject_ck", sql`((task_key = 'cmo.lead_qualification'::text) = (lead_id IS NOT NULL)) AND ((task_key = 'cmo.mail_triage'::text) = (mail_candidate_id IS NOT NULL)) AND ((task_key = ANY (ARRAY['cmo.offer_draft'::text, 'cto.offer_estimate'::text, 'cfo.offer_review'::text, 'ceo.offer_assessment'::text])) = (opportunity_id IS NOT NULL)) AND ((task_key = 'rnd.initiative_dossier'::text) = (initiative_id IS NOT NULL))`),
+	check("agent_reports_subject_origin_ck", sql`((lead_id IS NULL) AND (mail_candidate_id IS NULL) AND (opportunity_id IS NULL) AND (initiative_id IS NULL)) OR (origin = 'manual'::text)`),
+	check("agent_reports_output_checks_ck", sql`((output_checks IS NULL) OR ((status = 'completed'::text) AND (jsonb_typeof(output_checks) = 'object'::text))) AND ((task_key <> ALL (ARRAY['cmo.lead_qualification'::text, 'cmo.mail_triage'::text, 'cmo.offer_draft'::text, 'cto.offer_estimate'::text, 'cfo.offer_review'::text, 'ceo.offer_assessment'::text, 'ceo.evening_report'::text, 'cfo.commentary'::text, 'rnd.weekly_review'::text, 'rnd.initiative_dossier'::text])) OR (status <> 'completed'::text) OR (output_checks IS NOT NULL))`),
 ]);
 
 export const agentReportVerdicts = pgTable("agent_report_verdicts", {
@@ -2353,12 +2361,12 @@ export const manualBaselineVersions = pgTable("manual_baseline_versions", {
 	unique("manual_baseline_versions_organization_id_id_uq").on(table.id, table.organizationId),
 	unique("manual_baseline_versions_version_uq").on(table.organizationId, table.taskKey, table.version),
 	check("manual_baseline_versions_version_ck", sql`version >= 1`),
-	check("manual_baseline_versions_task_key_ck", sql`task_key = ANY (ARRAY['cto.system_report'::text, 'ceo.briefing'::text, 'cmo.lead_qualification'::text, 'cmo.mail_triage'::text, 'cmo.offer_draft'::text, 'cto.offer_estimate'::text, 'cfo.offer_review'::text, 'ceo.offer_assessment'::text, 'ceo.evening_report'::text, 'cfo.commentary'::text, 'rnd.weekly_review'::text])`),
 	check("manual_baseline_versions_minutes_ck", sql`(minutes_per_result >= 1) AND (minutes_per_result <= 6000)`),
 	check("manual_baseline_versions_hourly_cost_ck", sql`(hourly_cost IS NULL) OR (hourly_cost > (0)::numeric)`),
 	check("manual_baseline_versions_currency_ck", sql`currency = 'EUR'::bpchar`),
 	check("manual_baseline_versions_sample_ck", sql`(btrim(sample) <> ''::text) AND (char_length(sample) <= 500)`),
 	check("manual_baseline_versions_reason_ck", sql`(btrim(reason) <> ''::text) AND (char_length(reason) <= 500)`),
+	check("manual_baseline_versions_task_key_ck", sql`task_key = ANY (ARRAY['cto.system_report'::text, 'ceo.briefing'::text, 'cmo.lead_qualification'::text, 'cmo.mail_triage'::text, 'cmo.offer_draft'::text, 'cto.offer_estimate'::text, 'cfo.offer_review'::text, 'ceo.offer_assessment'::text, 'ceo.evening_report'::text, 'cfo.commentary'::text, 'rnd.weekly_review'::text, 'rnd.initiative_dossier'::text])`),
 ]);
 
 export const approvals = pgTable("approvals", {

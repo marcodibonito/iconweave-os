@@ -181,13 +181,19 @@ describe('tetto di spesa', () => {
     expect(entry.status).toBe(201);
     const assigned = await api<ModelAssignmentUpdateResponse>('/models/assignments/rnd', {
       method: 'PUT',
-      // La Ricerca ha anche la rassegna settimanale (dati riservati): su una voce US serve la forzatura per quel compito.
+      // La Ricerca ha anche la rassegna settimanale e il dossier (dati riservati): su una voce US servono le forzature per quei compiti.
       body: {
         primaryEntryId: entry.body.id,
         fallbackEntryId: null,
         effort: 'high',
         expectedVersion: 0,
-        force: { reason: 'Prova del tetto di spesa', violations: [{ taskKey: 'rnd.weekly_review', entryId: entry.body.id, role: 'primary' }] },
+        force: {
+          reason: 'Prova del tetto di spesa',
+          violations: [
+            { taskKey: 'rnd.initiative_dossier', entryId: entry.body.id, role: 'primary' },
+            { taskKey: 'rnd.weekly_review', entryId: entry.body.id, role: 'primary' },
+          ],
+        },
       },
     });
     expect(assigned.status).toBe(200);

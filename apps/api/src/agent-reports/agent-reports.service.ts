@@ -86,6 +86,9 @@ import {
   verdictFilterSql,
   verdictResponse,
   countWeeklyReviewInitiatives,
+  InitiativeDossierSubjectClosed,
+  InitiativeDossierSubjectMissing,
+  readInitiativeDossierFacts,
 } from '@iconweave/database';
 import type { OwnerContext } from '../auth/auth.service.js';
 import { CLOCK, type Clock } from '../auth/clock.js';
@@ -100,37 +103,44 @@ const { agentReports, agents, modelCatalogEntries: catalog } = schema;
 
 const REPORT_NOT_FOUND = 'Rapporto non trovato.';
 const TASK_NOT_ALLOWED =
-  'Per questo compito non si chiede un rapporto: oggi solo il briefing del mattino del CEO (ceo.briefing), il rapporto della sera del CEO (ceo.evening_report), il rapporto tecnico del CTO (cto.system_report), la qualificazione di un lead (cmo.lead_qualification), lo smistamento di un candidato della posta (cmo.mail_triage) e la bozza d’offerta di una trattativa (cmo.offer_draft) del CMO, la stima di una trattativa del CTO (cto.offer_estimate), il parere del CFO sull’offerta di una trattativa (cfo.offer_review) e la valutazione del CEO sull’offerta di una trattativa (ceo.offer_assessment) il commento del CFO ai numeri del cruscotto di un anno (cfo.commentary) e la rassegna settimanale della ricerca (rnd.weekly_review).';
+  'Per questo compito non si chiede un rapporto: oggi solo il briefing del mattino del CEO (ceo.briefing), il rapporto della sera del CEO (ceo.evening_report), il rapporto tecnico del CTO (cto.system_report), la qualificazione di un lead (cmo.lead_qualification), lo smistamento di un candidato della posta (cmo.mail_triage) e la bozza d’offerta di una trattativa (cmo.offer_draft) del CMO, la stima di una trattativa del CTO (cto.offer_estimate), il parere del CFO sull’offerta di una trattativa (cfo.offer_review) e la valutazione del CEO sull’offerta di una trattativa (ceo.offer_assessment) il commento del CFO ai numeri del cruscotto di un anno (cfo.commentary) la rassegna settimanale della ricerca (rnd.weekly_review) e il dossier di un’iniziativa dell’R&D (rnd.initiative_dossier).';
 const PERIOD_NOT_ALLOWED = 'Questo compito non riguarda un anno: year non si indica.';
 const SUBJECT_NOT_FOUND: Readonly<Record<AgentReportSubjectKind, string>> = {
   lead: 'Lead non trovato.',
   mail_candidate: 'Candidato della posta non trovato.',
   opportunity: 'Trattativa non trovata.',
+  initiative: 'Iniziativa non trovata.',
 };
 const SUBJECT_REQUIRED: Readonly<Record<AgentReportSubjectKind, string>> = {
   lead: 'Per la qualificazione serve il lead (leadId).',
   mail_candidate: 'Per lo smistamento serve il candidato della posta (mailCandidateId).',
   opportunity: 'Per la bozza d’offerta, la stima, il parere del CFO e la valutazione del CEO serve la trattativa (opportunityId).',
+  initiative: 'Per il dossier dell’R&D serve l’iniziativa (initiativeId).',
 };
 const SUBJECT_NOT_ALLOWED: Readonly<Record<AgentReportSubjectKind, string>> = {
   lead: 'Questo compito non riguarda un lead: leadId non si indica.',
   mail_candidate: 'Questo compito non riguarda un candidato della posta: mailCandidateId non si indica.',
   opportunity: 'Questo compito non riguarda una trattativa: opportunityId non si indica.',
+  initiative: 'Questo compito non riguarda un’iniziativa: initiativeId non si indica.',
 };
 const SUBJECT_NOT_PENDING = 'Il candidato è già stato accettato o scartato: non si smista più.';
-const SUBJECT_CLOSED = 'La trattativa è chiusa (vinta o persa): niente bozza d’offerta, stima, parere né valutazione.';
+const SUBJECT_CLOSED: Readonly<Partial<Record<AgentReportSubjectKind, string>>> = {
+  opportunity: 'La trattativa è chiusa (vinta o persa): niente bozza d’offerta, stima, parere né valutazione.',
+  initiative: 'L’iniziativa è conclusa, respinta o annullata: niente dossier.',
+};
 
-/** Soggetto del rapporto (lead, candidato della posta o trattativa) indicato nella richiesta. */
+/** Soggetto del rapporto (lead, candidato della posta, trattativa o iniziativa) indicato nella richiesta. */
 export interface ReportSubjectIds {
   leadId?: string | undefined;
   mailCandidateId?: string | undefined;
   opportunityId?: string | undefined;
+  initiativeId?: string | undefined;
   /** Anno del rapporto: solo per il commento del CFO (predefinito l'anno in corso a Roma). */
   year?: number | undefined;
 }
 
 const subjectIdOf = (kind: AgentReportSubjectKind, ids: ReportSubjectIds): string | undefined =>
-  kind === 'lead' ? ids.leadId : kind === 'mail_candidate' ? ids.mailCandidateId : ids.opportunityId;
+  kind === 'lead' ? ids.leadId : kind === 'mail_candidate' ? ids.mailCandidateId : kind === 'opportunity' ? ids.opportunityId : ids.initiativeId;
 
 type Subject = { kind: AgentReportSubjectKind; id: string } | null;
 
@@ -141,6 +151,7 @@ function subjectOf(taskKey: AgentReportTaskKey, ids: ReportSubjectIds): Subject 
     ['lead', ids.leadId],
     ['mail_candidate', ids.mailCandidateId],
     ['opportunity', ids.opportunityId],
+    ['initiative', ids.initiativeId],
   ];
   for (const [other, id] of given) {
     if (other !== kind && id) throw new DomainError('AGENT_REPORT_SUBJECT_NOT_ALLOWED', SUBJECT_NOT_ALLOWED[other], REPORT_SUBJECT_FIELD[other]);
@@ -203,6 +214,7 @@ export class AgentReportsService {
         leadId: subject?.kind === 'lead' ? subject.id : null,
         mailCandidateId: subject?.kind === 'mail_candidate' ? subject.id : null,
         opportunityId: subject?.kind === 'opportunity' ? subject.id : null,
+        initiativeId: subject?.kind === 'initiative' ? subject.id : null,
         periodYear,
         now,
       });
@@ -214,7 +226,9 @@ export class AgentReportsService {
         const field = subject ? REPORT_SUBJECT_FIELD[subject.kind] : 'taskKey';
         if (error.code === 'AGENT_REPORT_SUBJECT_NOT_FOUND' && subject) throw new DomainError(error.code, SUBJECT_NOT_FOUND[subject.kind], field);
         if (error.code === 'AGENT_REPORT_SUBJECT_NOT_PENDING') throw new DomainError(error.code, SUBJECT_NOT_PENDING, field);
-        if (error.code === 'AGENT_REPORT_SUBJECT_CLOSED') throw new DomainError(error.code, SUBJECT_CLOSED, field);
+        if (error.code === 'AGENT_REPORT_SUBJECT_CLOSED') {
+          throw new DomainError(error.code, (subject && SUBJECT_CLOSED[subject.kind]) ?? error.message, field);
+        }
         if (error.code === 'AGENT_REPORT_SUBJECT_MARGIN_NOT_AVAILABLE') throw new DomainError(error.code, error.message, field);
         if (error.code === 'AGENT_REPORT_NOTHING_TO_REVIEW') throw new DomainError(error.code, error.message, 'taskKey');
         if (error.code === 'AGENT_REPORT_PERIOD_REQUIRED' || error.code === 'AGENT_REPORT_PERIOD_NOT_ALLOWED' || error.code === 'AGENT_REPORT_PERIOD_INVALID') {
@@ -315,6 +329,7 @@ export class AgentReportsService {
       query.leadId ? eq(agentReports.leadId, query.leadId) : undefined,
       query.mailCandidateId ? eq(agentReports.mailCandidateId, query.mailCandidateId) : undefined,
       query.opportunityId ? eq(agentReports.opportunityId, query.opportunityId) : undefined,
+      query.initiativeId ? eq(agentReports.initiativeId, query.initiativeId) : undefined,
       query.year !== undefined ? eq(agentReports.periodYear, query.year) : undefined,
       query.verdict ? verdictFilterSql(owner.organizationId, query.verdict) : undefined,
     );
@@ -414,6 +429,10 @@ export class AgentReportsService {
         subjectFacts = AGENT_REPORT_TASKS[taskKey].factsSchema.parse(
           await readOfferEstimateFacts(this.db, { organizationId, opportunityId: subject.id, now }),
         ) as Record<string, unknown>;
+      } else if (subject?.kind === 'initiative') {
+        subjectFacts = AGENT_REPORT_TASKS[taskKey].factsSchema.parse(
+          await readInitiativeDossierFacts(this.db, { organizationId, initiativeId: subject.id, now }),
+        ) as Record<string, unknown>;
       } else if (subject?.kind === 'opportunity') {
         subjectFacts = AGENT_REPORT_TASKS[taskKey].factsSchema.parse(
           await readOfferDraftFacts(this.db, { organizationId, opportunityId: subject.id, now }),
@@ -426,12 +445,18 @@ export class AgentReportsService {
           error instanceof MailTriageSubjectMissing ||
           error instanceof OfferDraftSubjectMissing ||
           error instanceof OfferEstimateSubjectMissing ||
-          error instanceof OfferReviewSubjectMissing)
+          error instanceof OfferReviewSubjectMissing ||
+          error instanceof InitiativeDossierSubjectMissing)
       ) {
         throw notFound(SUBJECT_NOT_FOUND[subject.kind]);
       }
       if (error instanceof MailTriageSubjectNotPending) subjectBlockers.push('SUBJECT_NOT_PENDING');
-      else if (error instanceof OfferDraftSubjectClosed || error instanceof OfferEstimateSubjectClosed || error instanceof OfferReviewSubjectClosed) {
+      else if (
+        error instanceof OfferDraftSubjectClosed ||
+        error instanceof OfferEstimateSubjectClosed ||
+        error instanceof OfferReviewSubjectClosed ||
+        error instanceof InitiativeDossierSubjectClosed
+      ) {
         subjectBlockers.push('SUBJECT_CLOSED');
       } else if (error instanceof OfferReviewMarginNotAvailable) {
         subjectBlockers.push('MARGIN_NOT_AVAILABLE');
@@ -470,6 +495,7 @@ export class AgentReportsService {
     const leadId = subject?.kind === 'lead' ? subject.id : null;
     const mailCandidateId = subject?.kind === 'mail_candidate' ? subject.id : null;
     const opportunityId = subject?.kind === 'opportunity' ? subject.id : null;
+    const initiativeId = subject?.kind === 'initiative' ? subject.id : null;
     const [facts, statusRows, budgetRow, usage, [pendingRow]] = await Promise.all([
       loadModelCallFacts(this.db, { organizationId, agentKey: task.agentKey, now }),
       loadModelProviderStatus(this.db, organizationId),
@@ -487,6 +513,7 @@ export class AgentReportsService {
             leadId === null ? isNull(agentReports.leadId) : eq(agentReports.leadId, leadId),
             mailCandidateId === null ? isNull(agentReports.mailCandidateId) : eq(agentReports.mailCandidateId, mailCandidateId),
             opportunityId === null ? isNull(agentReports.opportunityId) : eq(agentReports.opportunityId, opportunityId),
+            initiativeId === null ? isNull(agentReports.initiativeId) : eq(agentReports.initiativeId, initiativeId),
             or(
               and(eq(agentReports.status, 'running'), gte(agentReports.leaseUntil, now.toISOString())),
               and(eq(agentReports.status, 'queued'), gte(agentReports.requestedAt, queuedLimit)),

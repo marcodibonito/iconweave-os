@@ -29,6 +29,9 @@ import {
   type OfferReviewReportOutput,
   type SystemReportFacts,
   checkWeeklyReview,
+  checkInitiativeDossier,
+  type InitiativeDossierFacts,
+  type InitiativeDossierOutput,
   type WeeklyReviewFacts,
   type WeeklyReviewOutput,
 } from '@iconweave/contracts';
@@ -45,6 +48,7 @@ import {
   readOfferReviewFacts,
   readSystemReportFacts,
   readWeeklyReviewFacts,
+  readInitiativeDossierFacts,
 } from '@iconweave/database';
 import type { ModelRequest } from '@iconweave/integrations';
 import { buildBriefingRequest } from './briefing.js';
@@ -58,18 +62,21 @@ import { buildOfferAssessmentRequest } from './offer-assessment.js';
 import { buildOfferReviewRequest } from './offer-review.js';
 import { buildSystemReportRequest } from './system-report.js';
 import { buildWeeklyReviewRequest } from './weekly-review.js';
+import { buildInitiativeDossierRequest } from './initiative-dossier.js';
 
 // Registro dei compiti di rapporto nel worker: per ogni compito la lettura dei dati (una transazione di sola lettura
 // del database), lo schema chiuso che li ricontrolla, e la richiesta al modello (istruzioni fisse, dati, schema della
 // risposta). Il runner sceglie da qui, senza condizioni sparse sul compito.
 
-/** Lettura dei dati: l'azienda, l'istante e il soggetto del rapporto (lead, candidato della posta o trattativa, se c'è). */
+/** Lettura dei dati: l'azienda, l'istante e il soggetto del rapporto (lead, candidato della posta, trattativa o iniziativa, se c'è). */
 export interface WorkerReportFactsInput {
   organizationId: string;
   now: Date;
   leadId: string | null;
   mailCandidateId: string | null;
   opportunityId: string | null;
+  /** Iniziativa soggetto del dossier dell'R&D. */
+  initiativeId: string | null;
   /** Anno del rapporto (solo il commento del CFO ai numeri del cruscotto). */
   periodYear: number | null;
 }
@@ -194,5 +201,16 @@ export const WORKER_REPORT_TASKS: Readonly<Record<AgentReportTaskKey, WorkerRepo
     checkFacts: (facts) => AGENT_REPORT_TASKS['rnd.weekly_review'].factsSchema.parse(facts),
     buildRequest: (facts) => buildWeeklyReviewRequest(facts as WeeklyReviewFacts),
     checkOutput: (output, facts) => ({ ...checkWeeklyReview(output as WeeklyReviewOutput, facts) }),
+  },
+  'rnd.initiative_dossier': {
+    // Iniziativa sparita ⇒ `InitiativeDossierSubjectMissing` (`SUBJECT_MISSING`); arrivata in uno stato finale dopo la
+    // richiesta ⇒ `InitiativeDossierSubjectClosed`: il runner nega con `SUBJECT_CLOSED`, senza chiamare il modello.
+    readFacts: async (db, { organizationId, now, initiativeId }) => {
+      if (initiativeId === null) throw new ReportSubjectMissing();
+      return readInitiativeDossierFacts(db, { organizationId, now, initiativeId });
+    },
+    checkFacts: (facts) => AGENT_REPORT_TASKS['rnd.initiative_dossier'].factsSchema.parse(facts),
+    buildRequest: (facts) => buildInitiativeDossierRequest(facts as InitiativeDossierFacts),
+    checkOutput: (output, facts) => ({ ...checkInitiativeDossier(output as InitiativeDossierOutput, facts) }),
   },
 };

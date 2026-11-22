@@ -112,6 +112,15 @@ import {
   WEEKLY_REVIEW_TASK,
   weeklyValueText,
 } from './weekly-review-labels';
+import {
+  DOSSIER_CLOSED_TEXT,
+  DOSSIER_DATA_GROUP_TEXT,
+  DOSSIER_DATA_SCOPE_NOTE,
+  DOSSIER_FACT_FIELD_TEXT,
+  dossierFactsSentence,
+  dossierValueText,
+  INITIATIVE_DOSSIER_TASK,
+} from './initiative-dossier-labels';
 import { agentText, CHATGPT_REAUTHORIZE_COMMAND, dataClassText, REGION_TEXT, regionPlace, ROLE_TEXT, ROUTE_TEXT } from './model-labels';
 
 export const SYSTEM_REPORT_TASK = 'cto.system_report';
@@ -426,6 +435,20 @@ export function outcomeExplanation(code: string | null, route: ModelRouteValue |
       fix: { text: 'Niente da fare: la trattativa è chiusa.', href: '/crm/trattative', linkLabel: 'Trattative' },
     };
   }
+  if (code === 'SUBJECT_CLOSED' && taskKey === INITIATIVE_DOSSIER_TASK) {
+    return {
+      title: 'Iniziativa chiusa',
+      text: 'L’iniziativa era già conclusa, respinta o annullata: il dossier non serve più e nessuna chiamata è partita.',
+      fix: { text: 'Niente da fare: l’iniziativa è chiusa.', href: '/iniziative', linkLabel: 'Iniziative' },
+    };
+  }
+  if (code === 'SUBJECT_MISSING' && taskKey === INITIATIVE_DOSSIER_TASK) {
+    return {
+      title: 'Iniziativa non più leggibile',
+      text: 'L’iniziativa non si leggeva più in questa azienda: nessuna chiamata è partita.',
+      fix: { text: 'Controlla le iniziative.', href: '/iniziative', linkLabel: 'Iniziative' },
+    };
+  }
   if (
     code === 'SUBJECT_MISSING' &&
     (taskKey === OFFER_TASK || taskKey === ESTIMATE_TASK || taskKey === REVIEW_TASK || taskKey === ASSESSMENT_TASK)
@@ -452,6 +475,7 @@ export function shortOutcome(report: Pick<AgentReportListItem, 'taskKey' | 'stat
   if (report.status === 'completed' && report.taskKey === REVIEW_TASK) return 'Parere da leggere';
   if (report.status === 'completed' && report.taskKey === ASSESSMENT_TASK) return 'Valutazione da leggere';
   if (report.status === 'completed' && report.taskKey === COMMENTARY_TASK) return 'Commento da leggere';
+  if (report.status === 'completed' && report.taskKey === INITIATIVE_DOSSIER_TASK) return 'Dossier da leggere';
   if (report.status === 'completed' && report.taskKey === WEEKLY_REVIEW_TASK) {
     const level = report.reportStatus ? REPORT_LEVEL[report.reportStatus].label : 'Rassegna da leggere';
     const risks = report.findings ? report.findings.critical + report.findings.warning + report.findings.info : 0;
@@ -537,7 +561,9 @@ export function blockerFix(
     case 'SUBJECT_NOT_PENDING':
       return { text: 'Il candidato è già stato accettato o scartato: lo smistamento non serve più.', href: POSTA_HREF, linkLabel: 'Posta' };
     case 'SUBJECT_CLOSED':
-      return { text: 'La trattativa è chiusa (vinta o persa): niente bozza d’offerta, stima, parere né valutazione.', href: '/crm/trattative', linkLabel: 'Trattative' };
+      return preflight.taskKey === INITIATIVE_DOSSIER_TASK
+        ? { text: DOSSIER_CLOSED_TEXT, href: '/iniziative', linkLabel: 'Iniziative' }
+        : { text: 'La trattativa è chiusa (vinta o persa): niente bozza d’offerta, stima, parere né valutazione.', href: '/crm/trattative', linkLabel: 'Trattative' };
     case 'MARGIN_NOT_AVAILABLE': {
       const margin =
         preflight.taskKey === ASSESSMENT_TASK ? assessmentMarginNotAvailableText(preflight.margin) : marginNotAvailableText(preflight.margin);
@@ -623,6 +649,7 @@ export function requestConfirmMessage(
   else if (preflight.taskKey === REVIEW_TASK) parts.push(reviewFactsSentence(preflight.facts ?? null));
   else if (preflight.taskKey === ASSESSMENT_TASK) parts.push(assessmentFactsSentence(preflight.facts ?? null));
   else if (preflight.taskKey === COMMENTARY_TASK) parts.push(commentaryFactsSentence(preflight.facts ?? null));
+  else if (preflight.taskKey === INITIATIVE_DOSSIER_TASK) parts.push(dossierFactsSentence(preflight.facts ?? null));
   else parts.push(`Verranno inviati: ${groups}. Sono ${task.scopeNote}.`);
   if (first?.entry) parts.push(costText(first.entry));
   if (preflight.budget?.maxCostEur) parts.push(`Costo massimo: ${eurText(preflight.budget.maxCostEur)} (prenotato sul tetto di spesa).`);
@@ -1124,6 +1151,27 @@ export const REPORT_TASKS: Readonly<Record<AgentReportTaskKey, ReportTaskText>> 
     fieldText: WEEKLY_FACT_FIELD_TEXT,
     valueText: weeklyValueText,
   },
+  'rnd.initiative_dossier': {
+    taskKey: INITIATIVE_DOSSIER_TASK,
+    title: 'Dossier dell’iniziativa',
+    agent: RND_TEXT,
+    intro:
+      'L’agente R&D riceve UNA iniziativa con le evidenze, i rischi e le alternative che hai scritto, gli ultimi risultati e note del ' +
+      'diario e i totali delle spese, e scrive il dossier: fatti con la fonte, inferenze, ipotesi con il modo di provarle, limiti e da ' +
+      'tre a cinque alternative, una delle quali è non procedere. È in autonomia A: prepara il materiale, non decide e non tocca ' +
+      'l’iniziativa. Lo chiedi dalla scheda dell’iniziativa; non si pianifica.',
+    requestLabel: 'Chiedi un dossier all’R&D',
+    confirmTitle: 'Chiedere un dossier all’agente R&D?',
+    confirmLabel: 'Chiedi il dossier',
+    queued: 'Dossier in coda: lo scrive il worker, chiamando il modello dell’agente R&D. Lo stato si aggiorna da sé; se il worker non è avviato, resta in coda.',
+    the: 'il dossier',
+    observation: ['alternativa', 'alternative'],
+    observationsTitle: 'Alternative',
+    scopeNote: DOSSIER_DATA_SCOPE_NOTE,
+    groupText: DOSSIER_DATA_GROUP_TEXT,
+    fieldText: DOSSIER_FACT_FIELD_TEXT,
+    valueText: dossierValueText,
+  },
   'cto.system_report': {
     taskKey: SYSTEM_REPORT_TASK,
     title: 'Rapporto tecnico del CTO',
@@ -1312,6 +1360,7 @@ export const REPORT_FILTER_ORDER: readonly AgentReportTaskKey[] = [
   REVIEW_TASK,
   ASSESSMENT_TASK,
   COMMENTARY_TASK,
+  INITIATIVE_DOSSIER_TASK,
 ];
 
 /** Parole del compito; uno che l'interfaccia non conosce si dice per quello che è. */

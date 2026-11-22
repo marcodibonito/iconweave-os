@@ -155,7 +155,7 @@ describe('compiti e strade', () => {
   it('i sei compiti con agente, classe, regioni ammesse e bisogni', async () => {
     const reply = await api<ListResponse<ModelTaskResponse>>('/models/tasks');
     expect(reply.status).toBe(200);
-    expect(reply.body.items.map((t) => t.key)).toEqual(['ceo.briefing', 'ceo.evening_report', 'ceo.offer_assessment', 'cfo.commentary', 'cfo.offer_review', 'cmo.drafting', 'cmo.lead_qualification', 'cmo.mail_triage', 'cmo.offer_draft', 'cto.coding', 'cto.offer_estimate', 'cto.system_report', 'rnd.research', 'rnd.weekly_review']);
+    expect(reply.body.items.map((t) => t.key)).toEqual(['ceo.briefing', 'ceo.evening_report', 'ceo.offer_assessment', 'cfo.commentary', 'cfo.offer_review', 'cmo.drafting', 'cmo.lead_qualification', 'cmo.mail_triage', 'cmo.offer_draft', 'cto.coding', 'cto.offer_estimate', 'cto.system_report', 'rnd.initiative_dossier', 'rnd.research', 'rnd.weekly_review']);
     expect(reply.body.items.find((t) => t.key === 'cmo.mail_triage')).toEqual({
       key: 'cmo.mail_triage',
       agentKey: 'cmo',
@@ -965,7 +965,7 @@ describe('ChatGPT con l’abbonamento (azienda B)', () => {
     expect(rows.map((row) => [row.key, row.routeConfig, row.label])).toEqual([['chatgpt-plan', {}, 'GPT-5.1 (piano ChatGPT)']]);
   });
 
-  it('assegnata a cmo (dati personali) ⇒ violazione; a rnd solo la rassegna (riservata) la blocca, la ricerca pubblica resta ammessa; a cto solo la stima delle trattative (riservata) la blocca', async () => {
+  it('assegnata a cmo (dati personali) ⇒ violazione; a rnd la rassegna e il dossier (riservati) la bloccano, la ricerca pubblica resta ammessa; a cto solo la stima delle trattative (riservata) la blocca', async () => {
     const before = (await versionsOf(h.organizationB)).length;
     const denied = await put('cmo', { primaryEntryId: entryId, fallbackEntryId: null, effort: 'medium', expectedVersion: 1 }, h.sessionB);
     expect(denied.status).toBe(409);
@@ -988,21 +988,29 @@ describe('ChatGPT con l’abbonamento (azienda B)', () => {
     const rnd = await put('rnd', { primaryEntryId: entryId, fallbackEntryId: null, effort: 'high', expectedVersion: 0 }, h.sessionB);
     expect(rnd.status).toBe(409);
     expect(rnd.body.violations?.map((v) => [v.taskKey, v.dataClass, v.region, v.role])).toEqual([
+      ['rnd.initiative_dossier', 'confidential', 'us', 'primary'],
       ['rnd.weekly_review', 'confidential', 'us', 'primary'],
     ]);
-    // Con la forzatura della sola rassegna l'assegnazione passa; la ricerca pubblica è ammessa senza forzatura.
+    // Con la forzatura della rassegna e del dossier l'assegnazione passa; la ricerca pubblica è ammessa senza forzatura.
     const allowed = await put(
       'rnd',
       {
         primaryEntryId: entryId, fallbackEntryId: null, effort: 'high', expectedVersion: 0,
-        force: { reason: 'Prova del piano ChatGPT', violations: [{ taskKey: 'rnd.weekly_review', entryId, role: 'primary' }] },
+        force: {
+          reason: 'Prova del piano ChatGPT',
+          violations: [
+            { taskKey: 'rnd.initiative_dossier', entryId, role: 'primary' },
+            { taskKey: 'rnd.weekly_review', entryId, role: 'primary' },
+          ],
+        },
       },
       h.sessionB,
     );
     expect(allowed.status).toBe(200);
-    expect(allowed.body.createdOverrides).toHaveLength(1);
+    expect(allowed.body.createdOverrides).toHaveLength(2);
     expect(allowed.body.assignment.current?.primary).toMatchObject({ id: entryId, route: 'openai_chatgpt', endpoint: null, region: 'us' });
     expect(allowed.body.assignment.tasks.map((t) => [t.taskKey, t.candidates[0]?.status, t.decision.allowed])).toEqual([
+      ['rnd.initiative_dossier', 'forced', true],
       ['rnd.research', 'allowed', true],
       ['rnd.weekly_review', 'forced', true],
     ]);

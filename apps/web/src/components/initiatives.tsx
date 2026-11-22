@@ -26,6 +26,7 @@ import {
   transitionText,
 } from '../lib/initiative-labels';
 import { costDifferenceText, spendingCell } from '../lib/initiative-journal-labels';
+import { evidenceAnchor } from '../lib/initiative-dossier-labels';
 import { DataList, Pill } from './ui';
 
 /** Fascia dei tetti della regola 6 con la nota sul grado del CEO. */
@@ -179,7 +180,7 @@ export function InitiativeEvidenceList({ initiative }: { initiative: Pick<Initia
       {initiative.evidence.map((item, index) => {
         const certainty = EVIDENCE_CERTAINTY[item.certainty];
         return (
-          <li key={`${index}-${item.source}`}>
+          <li key={`${index}-${item.source}`} id={evidenceAnchor(index)}>
             <Pill tone={certainty.tone}>{certainty.label}</Pill> {item.source}
             {item.note && <span className="ui-cell-detail">{item.note}</span>}
           </li>

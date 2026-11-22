@@ -83,6 +83,14 @@ import {
   weeklyReviewOutputSchema,
   type WeeklyReviewOutput,
 } from './weekly-review.js';
+import {
+  INITIATIVE_DOSSIER_DATA_GROUPS,
+  initiativeDossierFactsSchema,
+  initiativeDossierOutputSchema,
+  isInitiativeDossierOutput,
+  parseInitiativeDossierChecks,
+  type InitiativeDossierOutput,
+} from './initiative-dossier.js';
 
 // Registro dei compiti di rapporto: per ognuno lo schema chiuso dei dati inviati, lo schema della risposta e i gruppi
 // di dati. Database, worker, API e interfaccia scelgono da qui invece di condizioni sparse sul compito. Le istruzioni
@@ -126,6 +134,7 @@ export const AGENT_REPORT_TASKS: {
   readonly 'ceo.evening_report': AgentReportTaskSpec<EveningReportOutput>;
   readonly 'cfo.commentary': AgentReportTaskSpec<CfoCommentaryOutput>;
   readonly 'rnd.weekly_review': AgentReportTaskSpec<WeeklyReviewOutput>;
+  readonly 'rnd.initiative_dossier': AgentReportTaskSpec<InitiativeDossierOutput>;
 } = {
   'cto.system_report': {
     factsSchema: systemReportFactsSchema,
@@ -204,6 +213,13 @@ export const AGENT_REPORT_TASKS: {
     maxInputBytes: AGENT_REPORT_MAX_INPUT_BYTES,
     maxOutputTokens: AGENT_REPORT_MAX_OUTPUT_TOKENS,
   },
+  'rnd.initiative_dossier': {
+    factsSchema: initiativeDossierFactsSchema,
+    outputSchema: initiativeDossierOutputSchema,
+    dataGroups: INITIATIVE_DOSSIER_DATA_GROUPS,
+    maxInputBytes: AGENT_REPORT_MAX_INPUT_BYTES,
+    maxOutputTokens: AGENT_REPORT_MAX_OUTPUT_TOKENS,
+  },
 };
 
 export function agentReportTask(taskKey: AgentReportTaskKey): AgentReportTaskSpec {
@@ -234,8 +250,9 @@ export function isBriefingOutput(output: AgentReportOutput): output is BriefingR
  */
 function isSubjectOutput(
   output: AgentReportOutput,
-): output is LeadQualificationReportOutput | MailTriageReportOutput | OfferDraftReportOutput | OfferEstimateReportOutput | OfferReviewReportOutput | OfferAssessmentReportOutput {
+): output is LeadQualificationReportOutput | MailTriageReportOutput | OfferDraftReportOutput | OfferEstimateReportOutput | OfferReviewReportOutput | OfferAssessmentReportOutput | InitiativeDossierOutput {
   return (
+    isInitiativeDossierOutput(output) ||
     isLeadQualificationOutput(output) ||
     isMailTriageOutput(output) ||
     isOfferDraftOutput(output) ||
@@ -264,6 +281,7 @@ export function parseAgentReportChecks(taskKey: string, value: unknown): AgentRe
   if (taskKey === 'ceo.evening_report') return parseEveningReportChecks(value);
   if (taskKey === 'cfo.commentary') return parseCfoCommentaryChecks(value);
   if (taskKey === 'rnd.weekly_review') return parseWeeklyReviewChecks(value);
+  if (taskKey === 'rnd.initiative_dossier') return parseInitiativeDossierChecks(value);
   return null;
 }
 

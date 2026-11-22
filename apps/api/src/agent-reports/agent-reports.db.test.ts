@@ -28,6 +28,7 @@ import type {
   ServiceCatalogItemResponse,
   SystemReportOutput,
   WeeklyReviewOutput,
+  InitiativeDossierOutput,
 } from '@iconweave/contracts';
 import {
   AGENT_REPORT_QUEUE,
@@ -45,6 +46,8 @@ import {
   SYSTEM_REPORT_DATA_GROUPS,
   checkWeeklyReview,
   WEEKLY_REVIEW_DATA_GROUPS,
+  checkInitiativeDossier,
+  INITIATIVE_DOSSIER_DATA_GROUPS,
 } from '@iconweave/contracts';
 import { type JsonObject, payloadHash } from '@iconweave/core';
 import {
@@ -67,6 +70,8 @@ import {
   readOfferReviewFacts,
   readSystemReportFacts,
   readWeeklyReviewFacts,
+  readInitiativeDossierFacts,
+  insertInitiativeJournalEntry,
   recordDeniedModelCall,
   recordStartedModelCall,
   schema,
@@ -2066,5 +2071,142 @@ describe('rassegna settimanale della ricerca', () => {
     const list = await api<ListResponse<AgentReportListItem>>(`/agent-reports?taskKey=${WEEKLY}`);
     expect(list.body.items.map((r) => r.id)).toEqual([reply.body.id]);
     expect((await api<ListResponse<AgentReportListItem>>(`/agent-reports?taskKey=${WEEKLY}`, { session: h.sessionB })).body.total).toBe(0);
+  });
+});
+
+describe('dossier dell’iniziativa dell’R&D', () => {
+  const DOSSIER = 'rnd.initiative_dossier';
+  const preflightDossier = (initiativeId: string, session?: string) =>
+    api<Reply<AgentReportPreflightResponse>>(`/agent-reports/preflight?taskKey=${DOSSIER}&initiativeId=${initiativeId}`, session ? { session } : {});
+  const newInitiative = async (organizationId: string, userId: string, path: readonly string[], title = 'Nuovo servizio di assistenza') => {
+    const at = new Date(NOW);
+    let row = await h.db.transaction((tx) =>
+      insertInitiative(tx, {
+        organizationId, origin: 'owner', kind: 'strategic', title, objective: 'Capire se conviene, chiedendo a mario@esempio-riconoscibile.it',
+        responsibleAgentKey: 'rnd', evidence: [{ source: 'Richieste dei clienti', certainty: 'fact', note: null }], risks: ['Poca domanda'],
+        alternatives: ['Uno', 'Due', 'Tre'], maxCostEur: '80.00', deadline: '2030-12-31', environment: null, completionCriterion: 'Tre clienti',
+        stopRule: 'Nessun interesse in un mese', leadId: null, opportunityId: null, createdBy: userId, now: at,
+      }),
+    );
+    for (const to of path) {
+      const next = await h.db.transaction((tx) =>
+        applyInitiativeTransition(tx, {
+          organizationId, id: row.id, expectedVersion: row.version, from: row.status, to, reason: to === 'CANCELLED' ? 'Non serve' : null,
+          actor: { userId }, now: at,
+        }),
+      );
+      if (!next) throw new Error('Transizione non applicata');
+      row = next;
+    }
+    return row;
+  };
+  let initiativeA = '';
+  let initiativeOther = '';
+  let initiativeB = '';
+
+  beforeAll(async () => {
+    initiativeA = (await newInitiative(h.organizationA, h.userA, ['PROPOSED'])).id;
+    initiativeOther = (await newInitiative(h.organizationA, h.userA, [], 'Bozza di un’altra idea')).id;
+    initiativeB = (await newInitiative(h.organizationB, h.userB, ['PROPOSED'])).id;
+    await h.db.transaction((tx) =>
+      insertInitiativeJournalEntry(tx, {
+        organizationId: h.organizationA, initiativeId: initiativeA, kind: 'note', text: 'Prima telefonata', source: null, certainty: null,
+        amountEur: null, spentOn: null, reversesId: null, createdBy: h.userA, now: new Date(NOW),
+      }),
+    ).catch(() => undefined);
+  });
+
+  it('iniziativa obbligatoria per il dossier e vietata altrove (422 su initiativeId); altra azienda o inesistente ⇒ 404 o 422', async () => {
+    expect((await api<ErrorResponse>(`/agent-reports/preflight?taskKey=${DOSSIER}`)).body).toMatchObject({ code: 'AGENT_REPORT_SUBJECT_REQUIRED', field: 'initiativeId' });
+    expect((await api<ErrorResponse>(`/agent-reports/preflight?taskKey=${TASK}&initiativeId=${initiativeA}`)).body).toMatchObject({
+      code: 'AGENT_REPORT_SUBJECT_NOT_ALLOWED',
+      field: 'initiativeId',
+    });
+    expect((await preflightDossier(initiativeB)).status).toBe(404);
+    expect((await preflightDossier(missingId())).status).toBe(404);
+    expect((await api(`/agent-reports/preflight?taskKey=${DOSSIER}&initiativeId=123`)).status).toBe(400);
+    expect((await ask({ taskKey: DOSSIER })).body).toMatchObject({ code: 'AGENT_REPORT_SUBJECT_REQUIRED', field: 'initiativeId' });
+    expect((await ask({ taskKey: 'rnd.weekly_review', initiativeId: initiativeA })).body).toMatchObject({ code: 'AGENT_REPORT_SUBJECT_NOT_ALLOWED', field: 'initiativeId' });
+    const other = await ask({ taskKey: DOSSIER, initiativeId: initiativeB });
+    expect(other).toMatchObject({ status: 422, body: { code: 'AGENT_REPORT_SUBJECT_NOT_FOUND', field: 'initiativeId' } });
+    expect(await h.db.select().from(schema.agentReports).where(eq(schema.agentReports.taskKey, DOSSIER))).toEqual([]);
+  });
+
+  it('verifica preventiva: dati riservati dell’R&D, solo Europa o locale, dati campo per campo senza indirizzi; chiusa ⇒ SUBJECT_CLOSED', async () => {
+    const ready = await preflightDossier(initiativeA);
+    expect(ready.status).toBe(200);
+    expect(ready.body).toMatchObject({
+      taskKey: DOSSIER, agentKey: 'rnd', dataClass: 'confidential', allowedRegions: ['local', 'eu'], subject: { kind: 'initiative', id: initiativeA },
+    });
+    expect(ready.body.dataGroups).toEqual([...INITIATIVE_DOSSIER_DATA_GROUPS]);
+    expect(ready.body.blockers).not.toContain('SUBJECT_CLOSED');
+    expect(ready.body.facts).toMatchObject({
+      initiative: { initiativeId: initiativeA, status: 'PROPOSED', title: 'Nuovo servizio di assistenza' },
+      evidence: { items: [{ ref: 'E1', source: 'Richieste dei clienti' }] },
+    });
+    expect(JSON.stringify(ready.body.facts)).not.toContain('mario@');
+    const closed = await newInitiative(h.organizationA, h.userA, ['CANCELLED'], 'Annullata');
+    const blocked = await preflightDossier(closed.id);
+    expect(blocked.status).toBe(200);
+    expect(blocked.body).toMatchObject({ facts: null, canStart: false });
+    expect(blocked.body.blockers).toContain('SUBJECT_CLOSED');
+    expect(await ask({ taskKey: DOSSIER, initiativeId: closed.id })).toMatchObject({
+      status: 422,
+      body: { code: 'AGENT_REPORT_SUBJECT_CLOSED', field: 'initiativeId' },
+    });
+  });
+
+  it('richiesta: 202, una sola in corso per iniziativa (409 con il rapporto), un’altra sì; completato con i controlli; filtro per iniziativa', async () => {
+    const reply = await ask({ taskKey: DOSSIER, initiativeId: initiativeA });
+    expect(reply.status).toBe(202);
+    expect(reply.body).toMatchObject({ taskKey: DOSSIER, agentKey: 'rnd', status: 'queued', origin: 'manual', initiativeId: initiativeA, opportunityId: null, checks: null });
+    const id = reply.body.id;
+    expect(await ask({ taskKey: DOSSIER, initiativeId: initiativeA })).toMatchObject({ status: 409, body: { code: 'AGENT_REPORT_PENDING', reportId: id } });
+    expect((await preflightDossier(initiativeA)).body).toMatchObject({ pending: { id } });
+    expect((await preflightDossier(initiativeA)).body.blockers).toContain('REPORT_PENDING');
+    const second = await ask({ taskKey: DOSSIER, initiativeId: initiativeOther });
+    expect(second.status).toBe(202);
+
+    const facts = (await readInitiativeDossierFacts(h.db, { organizationId: h.organizationA, initiativeId: initiativeA, now: new Date(NOW) })) as unknown as JsonObject;
+    expect(await claimAgentReport(h.db, { organizationId: h.organizationA, reportId: id, input: facts, now: new Date(NOW) })).not.toBeNull();
+    const callId = await recordDeniedModelCall(h.db, {
+      organizationId: h.organizationA, agentKey: 'rnd', taskKey: DOSSIER, denyCode: 'MODEL_NOT_ASSIGNED', agentId: await agentId('rnd'),
+      dataClass: 'confidential', now: new Date(NOW),
+    });
+    const output: InitiativeDossierOutput = {
+      summary: 'Un’iniziativa proposta, con una fonte sola.',
+      problem: 'Capire se un servizio di assistenza conviene.',
+      facts: [{ text: 'Alcuni clienti hanno chiesto assistenza.', sources: ['E1'] }],
+      inferences: [],
+      hypotheses: [{ text: 'Ci sarebbe domanda.', howToTest: 'Chiedere a tre clienti.' }],
+      limits: ['I dati non bastano.'],
+      alternatives: [
+        { kind: 'procedere', title: 'Proseguire', pros: [], cons: [], risks: [] },
+        { kind: 'variante', title: 'Solo per i clienti attuali', pros: [], cons: [], risks: [] },
+        { kind: 'non_procedere', title: 'Fermarsi', pros: [], cons: [], risks: [] },
+      ],
+      evidenceToGather: [],
+      questions: [],
+    };
+    const checks = checkInitiativeDossier(output, facts);
+    await finishAgentReport(h.db, {
+      organizationId: h.organizationA,
+      reportId: id,
+      now: new Date(Date.parse(NOW) + 20_000),
+      outcome: {
+        status: 'completed', output, outputChecks: checks as unknown as JsonObject, modelCallIds: [callId], modelEntryId: entryA, region: 'eu',
+        forced: false, estimatedCost: '0.0200', currency: 'USD',
+      },
+    });
+    const detail = await api<AgentReportResponse>(`/agent-reports/${id}`);
+    expect(detail.body).toMatchObject({ status: 'completed', initiativeId: initiativeA, output, checks });
+    expect(detail.body.input).toEqual(facts);
+    const list = await api<ListResponse<AgentReportListItem>>(`/agent-reports?taskKey=${DOSSIER}&initiativeId=${initiativeA}`);
+    expect(list.body.items.map((r) => [r.id, r.initiativeId])).toEqual([[id, initiativeA]]);
+    expect((await api<ListResponse<AgentReportListItem>>(`/agent-reports?initiativeId=${initiativeOther}`)).body.items.map((r) => r.id)).toEqual([second.body.id]);
+    expect((await api<ListResponse<AgentReportListItem>>(`/agent-reports?taskKey=${DOSSIER}`, { session: h.sessionB })).body.total).toBe(0);
+    // L'iniziativa non cambia per il dossier.
+    const [after] = await h.db.select({ status: schema.initiatives.status }).from(schema.initiatives).where(eq(schema.initiatives.id, initiativeA));
+    expect(after?.status).toBe('PROPOSED');
   });
 });

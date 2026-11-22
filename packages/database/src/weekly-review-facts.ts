@@ -137,8 +137,11 @@ export function redactNames(text: string, names: readonly string[]): { text: str
   return { text: result, redacted };
 }
 
-/** Testo ripulito (importi, indirizzi, telefoni, nomi) e troncato; vuoto ⇒ null. */
-function cleanText(value: string | null, max: number, names: readonly string[]): { text: string | null; redacted: boolean } {
+/**
+ * Testo ripulito (importi, indirizzi, telefoni, nomi) e troncato; vuoto ⇒ null. Usato anche dal dossier dell'iniziativa
+ * (`initiative-dossier-facts.ts`).
+ */
+export function cleanReportText(value: string | null, max: number, names: readonly string[]): { text: string | null; redacted: boolean } {
   if (value === null || value.trim() === '') return { text: null, redacted: false };
   const first = redactForModel(value);
   const second = redactNames(first.text, names);
@@ -256,15 +259,15 @@ export async function readWeeklyReviewFactsIn(tx: Transaction, input: WeeklyRevi
 
   const initiatives: WeeklyReviewInitiative[] = chosen.map((row, index) => {
     const status = row.status as InitiativeStatus;
-    const title = cleanText(row.title, L.title, names);
-    const objective = cleanText(row.objective, L.objective, names);
-    const criterion = cleanText(row.completion_criterion, L.completionCriterion, names);
-    const stopRule = cleanText(row.stop_rule, L.stopRule, names);
+    const title = cleanReportText(row.title, L.title, names);
+    const objective = cleanReportText(row.objective, L.objective, names);
+    const criterion = cleanReportText(row.completion_criterion, L.completionCriterion, names);
+    const stopRule = cleanReportText(row.stop_rule, L.stopRule, names);
     let redacted = title.redacted || objective.redacted || criterion.redacted || stopRule.redacted;
     const own = entryRows.filter((entry) => entry.initiative_id === row.id);
     const entries = own.slice(0, L.journalEntriesPerInitiative).map((entry) => {
-      const text = cleanText(entry.text, L.entryText, names);
-      const source = entry.kind === 'finding' ? cleanText(entry.source, L.entrySource, names) : { text: null, redacted: false };
+      const text = cleanReportText(entry.text, L.entryText, names);
+      const source = entry.kind === 'finding' ? cleanReportText(entry.source, L.entrySource, names) : { text: null, redacted: false };
       redacted = redacted || text.redacted || source.redacted;
       const money = entry.kind === 'expense' || entry.kind === 'expense_reversal';
       return {

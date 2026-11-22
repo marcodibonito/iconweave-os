@@ -9,7 +9,8 @@ import { Card, Notice, PageHeader } from '../../../components/ui';
 import { AGENT_COSTS_HREF, VERDICT_OUTCOMES, verdictLabel } from '../../../lib/agent-cost-labels';
 import { WorkPage } from '../../../components/work-page';
 import { EVENING_TASK, isActiveReport, reportTask, REPORTS_HREF, WEEKLY_REVIEW_TASK } from '../../../lib/agent-report-labels';
-import { INITIATIVE_BASE } from '../../../lib/initiative-labels';
+import { INITIATIVE_BASE, initiativeHref } from '../../../lib/initiative-labels';
+import { DOSSIER_ANCHOR, dossierSubjectText, INITIATIVE_DOSSIER_TASK } from '../../../lib/initiative-dossier-labels';
 import { apiGet } from '../../../lib/api-data';
 import { COMMENTARY_TASK, commentaryHref } from '../../../lib/cfo-commentary-labels';
 import { formatDateTime } from '../../../lib/format';
@@ -41,6 +42,7 @@ const OUTPUT_TITLES: Readonly<Record<string, string>> = {
   [ASSESSMENT_TASK]: 'Valutazione del CEO',
   [COMMENTARY_TASK]: 'Commento del CFO',
   [WEEKLY_REVIEW_TASK]: 'Rassegna della ricerca',
+  [INITIATIVE_DOSSIER_TASK]: 'Dossier dell’iniziativa',
 };
 const outputTitle = (taskKey: string): string => (Object.hasOwn(OUTPUT_TITLES, taskKey) ? (OUTPUT_TITLES[taskKey] as string) : 'Rapporto');
 
@@ -103,6 +105,16 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
             <p className="card-note">
               <Link href={INITIATIVE_BASE} className="ui-row-link">
                 Apri le iniziative
+              </Link>
+            </p>
+          )}
+          {report.initiativeId !== null && (
+            <p className="card-note">
+              <Link href={`${initiativeHref(report.initiativeId)}#${DOSSIER_ANCHOR}`} className="ui-row-link">
+                {(() => {
+                  const subject = dossierSubjectText(report.input);
+                  return subject === null ? 'Apri la scheda dell’iniziativa' : `Apri l’iniziativa «${subject.title}»`;
+                })()}
               </Link>
             </p>
           )}
