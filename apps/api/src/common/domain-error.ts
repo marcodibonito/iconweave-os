@@ -64,6 +64,7 @@ export type DomainErrorCode =
   | 'AGENT_REPORT_SUBJECT_NOT_PENDING'
   | 'AGENT_REPORT_SUBJECT_CLOSED'
   | 'AGENT_REPORT_SUBJECT_MARGIN_NOT_AVAILABLE'
+  | 'AGENT_REPORT_NOTHING_TO_REVIEW'
   // giudizio del proprietario e riferimento manuale (costo degli agenti)
   | 'AGENT_REPORT_VERDICT_VERSION_CONFLICT'
   | 'AGENT_REPORT_NOT_COMPLETED'
@@ -158,6 +159,7 @@ const statusByCode: Record<DomainErrorCode, number> = {
   // trattativa chiusa (vinta o persa): niente bozza d'offerta
   AGENT_REPORT_SUBJECT_CLOSED: 422,
   AGENT_REPORT_SUBJECT_MARGIN_NOT_AVAILABLE: 422,
+  AGENT_REPORT_NOTHING_TO_REVIEW: 422,
   // giudizio cambiato da un'altra pagina: rileggerlo
   AGENT_REPORT_VERDICT_VERSION_CONFLICT: 409,
   // si giudica solo un rapporto completato: in coda, in corso, negato o non riuscito è un conflitto di stato

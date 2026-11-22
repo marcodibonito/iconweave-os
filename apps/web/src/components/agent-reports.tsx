@@ -19,11 +19,13 @@ import {
   isOfferEstimateOutput,
   isOfferAssessmentOutput,
   isOfferReviewOutput,
+  isWeeklyReviewOutput,
   parseMailTriageChecks,
   type SystemReportOutput,
 } from '@iconweave/contracts';
 import Link from 'next/link';
 import { VerdictPill } from './agent-cost';
+import { WeeklyReviewText } from './weekly-review';
 import type { ReactNode } from 'react';
 import {
   type FactNode,
@@ -268,7 +270,8 @@ export function ReportOutcome({ report }: { report: Pick<AgentReportResponse, 't
  * Il rapporto del suo compito: il briefing con priorità e punti da guardare, il rapporto della sera con che cosa è
  * successo, che cosa resta aperto e che cosa guardare domani (con `report`, anche i controlli), il rapporto tecnico con le osservazioni, la
  * qualificazione di un lead con i controlli e la bozza (con `report`, anche «Usa la bozza»), la bozza d'offerta con le voci
- * e i controlli (con `report`, anche «Crea la versione dalla bozza»).
+ * e i controlli (con `report`, anche «Crea la versione dalla bozza»), la rassegna della ricerca per iniziativa con i
+ * rimandi alle schede dai dati inviati (con `report`, anche i controlli).
  */
 export function ReportText({
   output,
@@ -277,8 +280,10 @@ export function ReportText({
 }: {
   output: AgentReportOutput;
   taskKey?: string;
-  report?: Pick<AgentReportResponse, 'id' | 'taskKey' | 'leadId' | 'opportunityId' | 'status' | 'output' | 'checks'>;
+  report?: Pick<AgentReportResponse, 'id' | 'taskKey' | 'leadId' | 'opportunityId' | 'status' | 'output' | 'checks'> &
+    Partial<Pick<AgentReportResponse, 'input'>>;
 }) {
+  if (isWeeklyReviewOutput(output)) return report ? <WeeklyReviewText output={output} checks={report.checks} input={report.input ?? null} /> : <WeeklyReviewText output={output} />;
   if (isOfferEstimateOutput(output)) return <OfferEstimateText output={output} checks={report?.checks ?? null} />;
   if (isOfferReviewOutput(output)) return <OfferReviewText output={output} checks={report?.checks ?? null} />;
   if (isOfferAssessmentOutput(output)) return <OfferAssessmentText output={output} checks={report?.checks ?? null} />;

@@ -202,6 +202,8 @@ export async function runScheduledReportTurn(
         return skipTurn(db, { schedule, scheduledFor, now, code: 'REPORT_PENDING' });
       case 'AGENT_REPORT_AGENT_MISSING':
         return skipTurn(db, { schedule, scheduledFor, now, code: 'AGENT_MISSING' });
+      case 'AGENT_REPORT_NOTHING_TO_REVIEW':
+        return skipTurn(db, { schedule, scheduledFor, now, code: 'NOTHING_TO_REVIEW' });
       case 'AGENT_REPORT_ALREADY_SCHEDULED':
         return { status: 'already' };
       case 'AGENT_REPORT_SCHEDULE_CHANGED':

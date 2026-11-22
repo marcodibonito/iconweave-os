@@ -1455,7 +1455,7 @@ export const agentReportScheduleTurns = pgTable("agent_report_schedule_turns", {
 	unique("agent_report_schedule_turns_day_uq").on(table.organizationId, table.taskKey, table.scheduledFor),
 	check("agent_report_schedule_turns_status_ck", sql`status = ANY (ARRAY['created'::text, 'skipped'::text])`),
 	check("agent_report_schedule_turns_outcome_ck", sql`((status = 'created'::text) = (report_id IS NOT NULL)) AND ((status = 'skipped'::text) = (skip_code IS NOT NULL))`),
-	check("agent_report_schedule_turns_skip_ck", sql`(skip_code IS NULL) OR (skip_code = ANY (ARRAY['BUDGET_NOT_SET'::text, 'EMERGENCY_STOP'::text, 'REPORT_PENDING'::text, 'AGENT_MISSING'::text]))`),
+	check("agent_report_schedule_turns_skip_ck", sql`(skip_code IS NULL) OR (skip_code = ANY (ARRAY['BUDGET_NOT_SET'::text, 'EMERGENCY_STOP'::text, 'REPORT_PENDING'::text, 'AGENT_MISSING'::text, 'NOTHING_TO_REVIEW'::text]))`),
 	check("agent_report_schedule_turns_times_ck", sql`updated_at >= first_at`),
 ]);
 
@@ -2117,7 +2117,7 @@ export const agentReportSchedules = pgTable("agent_report_schedules", {
 	check("agent_report_schedules_minute_ck", sql`(run_minute >= 0) AND (run_minute <= 1439)`),
 	check("agent_report_schedules_weekdays_ck", sql`agent_report_weekdays_valid(weekdays) AND ((NOT enabled) OR (cardinality(weekdays) >= 1))`),
 	check("agent_report_schedules_reason_ck", sql`(reason IS NULL) OR ((btrim(reason) <> ''::text) AND (char_length(reason) <= 500))`),
-	check("agent_report_schedules_task_key_ck", sql`task_key = ANY (ARRAY['ceo.briefing'::text, 'cto.system_report'::text, 'ceo.evening_report'::text])`),
+	check("agent_report_schedules_task_key_ck", sql`task_key = ANY (ARRAY['ceo.briefing'::text, 'cto.system_report'::text, 'ceo.evening_report'::text, 'rnd.weekly_review'::text])`),
 ]);
 
 export const notifications = pgTable("notifications", {
@@ -2196,7 +2196,7 @@ CASE kind
     WHEN 'model_override_expiring'::text THEN 'model-override-expiring'::text
     ELSE NULL::text
 END || ':'::text) || (subject_id)::text)))`),
-	check("notifications_report_ck", sql`((kind = ANY (ARRAY['agent_report_ready'::text, 'agent_report_failed'::text])) = (report_task_key IS NOT NULL)) AND ((report_task_key IS NULL) OR (report_task_key = ANY (ARRAY['ceo.briefing'::text, 'cto.system_report'::text, 'ceo.evening_report'::text]))) AND ((report_level IS NULL) OR ((kind = 'agent_report_ready'::text) AND (report_level = ANY (ARRAY['ok'::text, 'attention'::text, 'critical'::text])))) AND ((kind = 'agent_report_failed'::text) = (report_reason IS NOT NULL)) AND ((report_reason IS NULL) OR (report_reason = ANY (ARRAY['budget'::text, 'emergency_stop'::text, 'model'::text, 'region'::text, 'provider'::text, 'output'::text, 'expired'::text, 'input'::text, 'other'::text])))`),
+	check("notifications_report_ck", sql`((kind = ANY (ARRAY['agent_report_ready'::text, 'agent_report_failed'::text])) = (report_task_key IS NOT NULL)) AND ((report_task_key IS NULL) OR (report_task_key = ANY (ARRAY['ceo.briefing'::text, 'cto.system_report'::text, 'ceo.evening_report'::text, 'rnd.weekly_review'::text]))) AND ((report_level IS NULL) OR ((kind = 'agent_report_ready'::text) AND (report_level = ANY (ARRAY['ok'::text, 'attention'::text, 'critical'::text])))) AND ((kind = 'agent_report_failed'::text) = (report_reason IS NOT NULL)) AND ((report_reason IS NULL) OR (report_reason = ANY (ARRAY['budget'::text, 'emergency_stop'::text, 'model'::text, 'region'::text, 'provider'::text, 'output'::text, 'expired'::text, 'input'::text, 'other'::text])))`),
 ]);
 
 export const agentReports = pgTable("agent_reports", {
@@ -2292,7 +2292,7 @@ export const agentReports = pgTable("agent_reports", {
 	check("agent_reports_subject_origin_ck", sql`((lead_id IS NULL) AND (mail_candidate_id IS NULL) AND (opportunity_id IS NULL)) OR (origin = 'manual'::text)`),
 	check("agent_reports_period_year_ck", sql`((task_key = 'cfo.commentary'::text) = (period_year IS NOT NULL)) AND ((period_year IS NULL) OR (((period_year >= 2000) AND (period_year <= 2099)) AND (origin = 'manual'::text)))`),
 	check("agent_reports_subject_ck", sql`((task_key = 'cmo.lead_qualification'::text) = (lead_id IS NOT NULL)) AND ((task_key = 'cmo.mail_triage'::text) = (mail_candidate_id IS NOT NULL)) AND ((task_key = ANY (ARRAY['cmo.offer_draft'::text, 'cto.offer_estimate'::text, 'cfo.offer_review'::text, 'ceo.offer_assessment'::text])) = (opportunity_id IS NOT NULL))`),
-	check("agent_reports_output_checks_ck", sql`((output_checks IS NULL) OR ((status = 'completed'::text) AND (jsonb_typeof(output_checks) = 'object'::text))) AND ((task_key <> ALL (ARRAY['cmo.lead_qualification'::text, 'cmo.mail_triage'::text, 'cmo.offer_draft'::text, 'cto.offer_estimate'::text, 'cfo.offer_review'::text, 'ceo.offer_assessment'::text, 'ceo.evening_report'::text, 'cfo.commentary'::text])) OR (status <> 'completed'::text) OR (output_checks IS NOT NULL))`),
+	check("agent_reports_output_checks_ck", sql`((output_checks IS NULL) OR ((status = 'completed'::text) AND (jsonb_typeof(output_checks) = 'object'::text))) AND ((task_key <> ALL (ARRAY['cmo.lead_qualification'::text, 'cmo.mail_triage'::text, 'cmo.offer_draft'::text, 'cto.offer_estimate'::text, 'cfo.offer_review'::text, 'ceo.offer_assessment'::text, 'ceo.evening_report'::text, 'cfo.commentary'::text, 'rnd.weekly_review'::text])) OR (status <> 'completed'::text) OR (output_checks IS NOT NULL))`),
 ]);
 
 export const agentReportVerdicts = pgTable("agent_report_verdicts", {
@@ -2353,7 +2353,7 @@ export const manualBaselineVersions = pgTable("manual_baseline_versions", {
 	unique("manual_baseline_versions_organization_id_id_uq").on(table.id, table.organizationId),
 	unique("manual_baseline_versions_version_uq").on(table.organizationId, table.taskKey, table.version),
 	check("manual_baseline_versions_version_ck", sql`version >= 1`),
-	check("manual_baseline_versions_task_key_ck", sql`task_key = ANY (ARRAY['cto.system_report'::text, 'ceo.briefing'::text, 'cmo.lead_qualification'::text, 'cmo.mail_triage'::text, 'cmo.offer_draft'::text, 'cto.offer_estimate'::text, 'cfo.offer_review'::text, 'ceo.offer_assessment'::text, 'ceo.evening_report'::text, 'cfo.commentary'::text])`),
+	check("manual_baseline_versions_task_key_ck", sql`task_key = ANY (ARRAY['cto.system_report'::text, 'ceo.briefing'::text, 'cmo.lead_qualification'::text, 'cmo.mail_triage'::text, 'cmo.offer_draft'::text, 'cto.offer_estimate'::text, 'cfo.offer_review'::text, 'ceo.offer_assessment'::text, 'ceo.evening_report'::text, 'cfo.commentary'::text, 'rnd.weekly_review'::text])`),
 	check("manual_baseline_versions_minutes_ck", sql`(minutes_per_result >= 1) AND (minutes_per_result <= 6000)`),
 	check("manual_baseline_versions_hourly_cost_ck", sql`(hourly_cost IS NULL) OR (hourly_cost > (0)::numeric)`),
 	check("manual_baseline_versions_currency_ck", sql`currency = 'EUR'::bpchar`),

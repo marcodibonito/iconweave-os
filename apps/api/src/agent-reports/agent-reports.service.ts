@@ -27,6 +27,7 @@ import {
   CFO_COMMENTARY_MIN_YEAR,
   REPORT_SUBJECT_FIELD,
   reportNeedsPeriod,
+  WEEKLY_REVIEW_TASK,
 } from '@iconweave/contracts';
 import {
   ALLOWED_REGIONS,
@@ -84,6 +85,7 @@ import {
   schema,
   verdictFilterSql,
   verdictResponse,
+  countWeeklyReviewInitiatives,
 } from '@iconweave/database';
 import type { OwnerContext } from '../auth/auth.service.js';
 import { CLOCK, type Clock } from '../auth/clock.js';
@@ -98,7 +100,7 @@ const { agentReports, agents, modelCatalogEntries: catalog } = schema;
 
 const REPORT_NOT_FOUND = 'Rapporto non trovato.';
 const TASK_NOT_ALLOWED =
-  'Per questo compito non si chiede un rapporto: oggi solo il briefing del mattino del CEO (ceo.briefing), il rapporto della sera del CEO (ceo.evening_report), il rapporto tecnico del CTO (cto.system_report), la qualificazione di un lead (cmo.lead_qualification), lo smistamento di un candidato della posta (cmo.mail_triage) e la bozza d’offerta di una trattativa (cmo.offer_draft) del CMO, la stima di una trattativa del CTO (cto.offer_estimate), il parere del CFO sull’offerta di una trattativa (cfo.offer_review) e la valutazione del CEO sull’offerta di una trattativa (ceo.offer_assessment) e il commento del CFO ai numeri del cruscotto di un anno (cfo.commentary).';
+  'Per questo compito non si chiede un rapporto: oggi solo il briefing del mattino del CEO (ceo.briefing), il rapporto della sera del CEO (ceo.evening_report), il rapporto tecnico del CTO (cto.system_report), la qualificazione di un lead (cmo.lead_qualification), lo smistamento di un candidato della posta (cmo.mail_triage) e la bozza d’offerta di una trattativa (cmo.offer_draft) del CMO, la stima di una trattativa del CTO (cto.offer_estimate), il parere del CFO sull’offerta di una trattativa (cfo.offer_review) e la valutazione del CEO sull’offerta di una trattativa (ceo.offer_assessment) il commento del CFO ai numeri del cruscotto di un anno (cfo.commentary) e la rassegna settimanale della ricerca (rnd.weekly_review).';
 const PERIOD_NOT_ALLOWED = 'Questo compito non riguarda un anno: year non si indica.';
 const SUBJECT_NOT_FOUND: Readonly<Record<AgentReportSubjectKind, string>> = {
   lead: 'Lead non trovato.',
@@ -214,6 +216,7 @@ export class AgentReportsService {
         if (error.code === 'AGENT_REPORT_SUBJECT_NOT_PENDING') throw new DomainError(error.code, SUBJECT_NOT_PENDING, field);
         if (error.code === 'AGENT_REPORT_SUBJECT_CLOSED') throw new DomainError(error.code, SUBJECT_CLOSED, field);
         if (error.code === 'AGENT_REPORT_SUBJECT_MARGIN_NOT_AVAILABLE') throw new DomainError(error.code, error.message, field);
+        if (error.code === 'AGENT_REPORT_NOTHING_TO_REVIEW') throw new DomainError(error.code, error.message, 'taskKey');
         if (error.code === 'AGENT_REPORT_PERIOD_REQUIRED' || error.code === 'AGENT_REPORT_PERIOD_NOT_ALLOWED' || error.code === 'AGENT_REPORT_PERIOD_INVALID') {
           throw new DomainError(error.code, error.message, 'year');
         }
@@ -440,6 +443,10 @@ export class AgentReportsService {
       } else {
         throw error;
       }
+    }
+    // Rassegna della ricerca: senza iniziative della settimana non c'è niente da guardare (stessa funzione della richiesta).
+    if (taskKey === WEEKLY_REVIEW_TASK && (await countWeeklyReviewInitiatives(this.db, organizationId, now)) === 0) {
+      subjectBlockers.push('NOTHING_TO_REVIEW');
     }
     return { ...(await this.preflightOf(owner, taskKey, subject, subjectFacts, subjectBlockers)), periodYear, margin };
   }

@@ -161,6 +161,16 @@ export const MODEL_TASKS = {
     dataClass: 'confidential',
     needs: { structuredOutput: true },
   },
+  // Rassegna settimanale della ricerca (22/11/2026, baseline sezioni 8 e 19: Head of R&D, «Lunedì»; Sprint 5 «Ricerca
+  // settimanale»): primo compito dell'agente R&D. Riceve le iniziative aperte e quelle chiuse da poco con i numeri del
+  // diario calcolati dal codice e le voci della settimana, e scrive avanzamento, punti fermi, ipotesi da verificare e
+  // rischi. Osserva e suggerisce, non decide (autonomia A). Dati dell'azienda ⇒ solo `local` o `eu`.
+  'rnd.weekly_review': {
+    agentKey: 'rnd',
+    label: 'Rassegna settimanale della ricerca',
+    dataClass: 'confidential',
+    needs: { structuredOutput: true },
+  },
   'rnd.research': {
     agentKey: 'rnd',
     label: 'Ricerca su fonti pubbliche',

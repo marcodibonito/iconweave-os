@@ -8,7 +8,8 @@ import { AutoRefresh } from '../../../components/auto-refresh';
 import { Card, Notice, PageHeader } from '../../../components/ui';
 import { AGENT_COSTS_HREF, VERDICT_OUTCOMES, verdictLabel } from '../../../lib/agent-cost-labels';
 import { WorkPage } from '../../../components/work-page';
-import { EVENING_TASK, isActiveReport, reportTask, REPORTS_HREF } from '../../../lib/agent-report-labels';
+import { EVENING_TASK, isActiveReport, reportTask, REPORTS_HREF, WEEKLY_REVIEW_TASK } from '../../../lib/agent-report-labels';
+import { INITIATIVE_BASE } from '../../../lib/initiative-labels';
 import { apiGet } from '../../../lib/api-data';
 import { COMMENTARY_TASK, commentaryHref } from '../../../lib/cfo-commentary-labels';
 import { formatDateTime } from '../../../lib/format';
@@ -39,6 +40,7 @@ const OUTPUT_TITLES: Readonly<Record<string, string>> = {
   [REVIEW_TASK]: 'Parere del CFO',
   [ASSESSMENT_TASK]: 'Valutazione del CEO',
   [COMMENTARY_TASK]: 'Commento del CFO',
+  [WEEKLY_REVIEW_TASK]: 'Rassegna della ricerca',
 };
 const outputTitle = (taskKey: string): string => (Object.hasOwn(OUTPUT_TITLES, taskKey) ? (OUTPUT_TITLES[taskKey] as string) : 'Rapporto');
 
@@ -94,6 +96,13 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
             <p className="card-note">
               <Link href={commentaryHref(report.periodYear)} className="ui-row-link">
                 Apri il cruscotto del {report.periodYear}
+              </Link>
+            </p>
+          )}
+          {report.taskKey === WEEKLY_REVIEW_TASK && (
+            <p className="card-note">
+              <Link href={INITIATIVE_BASE} className="ui-row-link">
+                Apri le iniziative
               </Link>
             </p>
           )}

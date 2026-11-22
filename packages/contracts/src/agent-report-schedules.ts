@@ -15,10 +15,11 @@ export const AGENT_REPORT_SCHEDULE_QUEUE_OPTIONS = { policy: 'stately', retryLim
 
 /**
  * Perché un turno dovuto non ha creato il rapporto (registro dei turni, una riga per compito e giorno): tetto di spesa
- * assente, arresto di emergenza attivo, un rapporto dello stesso compito ancora in coda o in corso, agente non registrato.
+ * assente, arresto di emergenza attivo, un rapporto dello stesso compito ancora in coda o in corso, agente non registrato,
+ * nessuna iniziativa da esaminare (solo la rassegna della ricerca).
  * Dentro la finestra il turno si riprova a ogni giro; la riga si riscrive solo se il motivo cambia.
  */
-export const AGENT_REPORT_SKIP_CODES = ['BUDGET_NOT_SET', 'EMERGENCY_STOP', 'REPORT_PENDING', 'AGENT_MISSING'] as const;
+export const AGENT_REPORT_SKIP_CODES = ['BUDGET_NOT_SET', 'EMERGENCY_STOP', 'REPORT_PENDING', 'AGENT_MISSING', 'NOTHING_TO_REVIEW'] as const;
 export type AgentReportSkipCode = (typeof AGENT_REPORT_SKIP_CODES)[number];
 
 /**
@@ -38,12 +39,14 @@ export const REPORT_SCHEDULE_TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
 /**
  * Valori proposti alla prima accensione (mai applicati da soli): briefing del mattino alle 07:30 dal lunedì al venerdì
  * (baseline: «briefing 07:30»), rapporto della sera del CEO alle 19:00 dal lunedì al venerdì (baseline: «report 19:00»),
- * rapporto tecnico del CTO spento (con un'ora e un giorno proposti se lo si accende).
+ * rapporto tecnico del CTO spento (con un'ora e un giorno proposti se lo si accende), rassegna settimanale della ricerca
+ * alle 09:00 del lunedì.
  */
 export const PROPOSED_REPORT_SCHEDULES: Readonly<Record<SchedulableReportTaskKey, { enabled: boolean; time: string; weekdays: readonly number[] }>> = {
   'ceo.briefing': { enabled: true, time: '07:30', weekdays: [1, 2, 3, 4, 5] },
   'cto.system_report': { enabled: false, time: '08:00', weekdays: [1] },
   'ceo.evening_report': { enabled: true, time: '19:00', weekdays: [1, 2, 3, 4, 5] },
+  'rnd.weekly_review': { enabled: true, time: '09:00', weekdays: [1] },
 };
 
 const scheduleTime = z.string('Ora non valida').trim().regex(REPORT_SCHEDULE_TIME_PATTERN, 'Ora non valida: HH:MM, per esempio 07:30');

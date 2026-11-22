@@ -132,6 +132,7 @@ export const SKIP_TEXT: Readonly<Record<AgentReportSkipCode, string>> = {
   EMERGENCY_STOP: 'l’arresto di emergenza era attivo',
   REPORT_PENDING: 'un altro rapporto dello stesso tipo era in coda o in preparazione',
   AGENT_MISSING: 'l’agente non è registrato in questa azienda',
+  NOTHING_TO_REVIEW: 'non c’era nessuna iniziativa da esaminare (nessuna aperta né chiusa negli ultimi 7 giorni)',
 };
 
 export const ENABLE_BLOCKER_TEXT: Readonly<Record<AgentReportScheduleEnableBlocker, { text: string; href: string; linkLabel: string }>> = {

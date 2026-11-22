@@ -28,6 +28,9 @@ import {
   type OfferReviewFacts,
   type OfferReviewReportOutput,
   type SystemReportFacts,
+  checkWeeklyReview,
+  type WeeklyReviewFacts,
+  type WeeklyReviewOutput,
 } from '@iconweave/contracts';
 import {
   type Database,
@@ -41,6 +44,7 @@ import {
   readOfferAssessmentFacts,
   readOfferReviewFacts,
   readSystemReportFacts,
+  readWeeklyReviewFacts,
 } from '@iconweave/database';
 import type { ModelRequest } from '@iconweave/integrations';
 import { buildBriefingRequest } from './briefing.js';
@@ -53,6 +57,7 @@ import { buildOfferEstimateRequest } from './offer-estimate.js';
 import { buildOfferAssessmentRequest } from './offer-assessment.js';
 import { buildOfferReviewRequest } from './offer-review.js';
 import { buildSystemReportRequest } from './system-report.js';
+import { buildWeeklyReviewRequest } from './weekly-review.js';
 
 // Registro dei compiti di rapporto nel worker: per ogni compito la lettura dei dati (una transazione di sola lettura
 // del database), lo schema chiuso che li ricontrolla, e la richiesta al modello (istruzioni fisse, dati, schema della
@@ -181,5 +186,13 @@ export const WORKER_REPORT_TASKS: Readonly<Record<AgentReportTaskKey, WorkerRepo
     checkFacts: (facts) => AGENT_REPORT_TASKS['cfo.commentary'].factsSchema.parse(facts),
     buildRequest: (facts) => buildCfoCommentaryRequest(facts as CfoCommentaryFacts),
     checkOutput: (output, facts) => ({ ...checkCfoCommentary(output as CfoCommentaryOutput, facts) }),
+  },
+  'rnd.weekly_review': {
+    // Senza iniziative della settimana (sparite dopo la richiesta) ⇒ `WeeklyReviewNothingToReview`: il runner nega con
+    // `NOTHING_TO_REVIEW`, senza chiamare il modello.
+    readFacts: (db, { organizationId, now }) => readWeeklyReviewFacts(db, { organizationId, now }),
+    checkFacts: (facts) => AGENT_REPORT_TASKS['rnd.weekly_review'].factsSchema.parse(facts),
+    buildRequest: (facts) => buildWeeklyReviewRequest(facts as WeeklyReviewFacts),
+    checkOutput: (output, facts) => ({ ...checkWeeklyReview(output as WeeklyReviewOutput, facts) }),
   },
 };

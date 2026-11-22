@@ -39,6 +39,7 @@ export * from './opportunity-margin.js';
 export * from './opportunity-outcome.js';
 export * from './outbound-emails.js';
 export * from './system-report-facts.js';
+export * from './weekly-review-facts.js';
 export { seedOwner, SYSTEM_AGENTS, type OwnerSeed, type OwnerSeedResult } from './seed.js';
 
 export interface DatabaseOptions {

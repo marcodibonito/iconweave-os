@@ -104,6 +104,14 @@ import {
   commentaryFactsSentence,
   commentaryValueText,
 } from './cfo-commentary-labels';
+import {
+  RND_MODEL_HREF,
+  WEEKLY_DATA_GROUP_TEXT,
+  WEEKLY_DATA_SCOPE_NOTE,
+  WEEKLY_FACT_FIELD_TEXT,
+  WEEKLY_REVIEW_TASK,
+  weeklyValueText,
+} from './weekly-review-labels';
 import { agentText, CHATGPT_REAUTHORIZE_COMMAND, dataClassText, REGION_TEXT, regionPlace, ROLE_TEXT, ROUTE_TEXT } from './model-labels';
 
 export const SYSTEM_REPORT_TASK = 'cto.system_report';
@@ -114,6 +122,7 @@ export const modelCallHref = (id: string): string => `/impostazioni/modelli/chia
 export const catalogEntryHref = (id: string): string => `/impostazioni/modelli/catalogo/${encodeURIComponent(id)}`;
 export const CTO_MODEL_HREF = '/impostazioni/modelli/cto';
 export const CEO_MODEL_HREF = '/impostazioni/modelli/ceo';
+export { RND_MODEL_HREF, WEEKLY_REVIEW_TASK };
 export { ASSESSMENT_TASK, CFO_MODEL_HREF, COMMENTARY_TASK, EVENING_AREA_TEXT, EVENING_TASK, CMO_MODEL_HREF, ESTIMATE_TASK, LEAD_TASK, MAIL_TASK, OFFER_TASK, REVIEW_TASK };
 
 /** Nota fissa sopra ogni rapporto. */
@@ -327,6 +336,11 @@ export function outcomeTexts(agent: ReportAgentText): Readonly<Record<AgentRepor
       text: 'Il margine dell’ultima versione dell’offerta non si calcolava più (costo giornaliero, stima del CTO o tipo delle righe): il parere o la valutazione non hanno numeri su cui lavorare e nessuna chiamata è partita.',
       fix: { text: 'Controlla il margine nella scheda della trattativa, poi chiedi di nuovo.', href: '/crm/trattative', linkLabel: 'Trattative' },
     },
+    NOTHING_TO_REVIEW: {
+      title: 'Nessuna iniziativa da esaminare',
+      text: 'Non c’era nessuna iniziativa aperta né chiusa negli ultimi 7 giorni: la rassegna non ha nulla da leggere e nessuna chiamata è partita.',
+      fix: { text: 'Quando c’è un’iniziativa autorizzata, in corso, bloccata o in revisione, chiedi una nuova rassegna.', href: '/iniziative', linkLabel: 'Iniziative' },
+    },
     INPUT_INVALID: {
       title: 'Dati fuori forma',
       text: 'I dati letti non rispettavano la forma chiusa prevista: nulla è partito verso il modello.',
@@ -360,6 +374,8 @@ export const CTO_TEXT: ReportAgentText = { name: 'CTO', modelHref: CTO_MODEL_HRE
 export const CEO_TEXT: ReportAgentText = { name: 'CEO', modelHref: CEO_MODEL_HREF };
 export const CMO_TEXT: ReportAgentText = { name: 'CMO', modelHref: CMO_MODEL_HREF };
 export const CFO_TEXT: ReportAgentText = { name: 'CFO', modelHref: CFO_MODEL_HREF };
+/** L'agente della Ricerca: nelle frasi «il modello della Ricerca» si legge «del Ricerca», quindi il nome è «R&D». */
+export const RND_TEXT: ReportAgentText = { name: 'R&D', modelHref: RND_MODEL_HREF };
 
 /** Esiti con le parole del rapporto tecnico del CTO. */
 export const OUTCOME_TEXT = outcomeTexts(CTO_TEXT);
@@ -436,6 +452,11 @@ export function shortOutcome(report: Pick<AgentReportListItem, 'taskKey' | 'stat
   if (report.status === 'completed' && report.taskKey === REVIEW_TASK) return 'Parere da leggere';
   if (report.status === 'completed' && report.taskKey === ASSESSMENT_TASK) return 'Valutazione da leggere';
   if (report.status === 'completed' && report.taskKey === COMMENTARY_TASK) return 'Commento da leggere';
+  if (report.status === 'completed' && report.taskKey === WEEKLY_REVIEW_TASK) {
+    const level = report.reportStatus ? REPORT_LEVEL[report.reportStatus].label : 'Rassegna da leggere';
+    const risks = report.findings ? report.findings.critical + report.findings.warning + report.findings.info : 0;
+    return `${level} · ${countLabel(risks, 'rischio', 'rischi')}`;
+  }
   if (report.status === 'completed') {
     const level = report.reportStatus ? REPORT_LEVEL[report.reportStatus].label : 'Rapporto da leggere';
     const findings = report.findings ? report.findings.critical + report.findings.warning + report.findings.info : 0;
@@ -531,6 +552,12 @@ export function blockerFix(
       };
     case 'CATALOG_TOO_LARGE':
       return { text: 'Il listino attivo ha più di 100 voci in questa valuta: disattiva quelle che non usi più.', href: CATALOG_HREF, linkLabel: 'Listino' };
+    case 'NOTHING_TO_REVIEW':
+      return {
+        text: 'Nessuna iniziativa da esaminare: nessuna è autorizzata, in corso, bloccata o in revisione, e nessuna si è chiusa negli ultimi 7 giorni.',
+        href: '/iniziative',
+        linkLabel: 'Iniziative',
+      };
     case 'NOTHING_TO_TRIAGE':
       return { text: 'Nessun candidato in attesa da smistare: sono tutti già smistati, in corso o decisi.', href: POSTA_HREF, linkLabel: 'Posta' };
     case 'REPORT_PENDING':
@@ -1075,6 +1102,28 @@ export const REPORT_TASKS: Readonly<Record<AgentReportTaskKey, ReportTaskText>> 
     fieldText: EVENING_FACT_FIELD_TEXT,
     valueText: eveningValueText,
   },
+  'rnd.weekly_review': {
+    taskKey: WEEKLY_REVIEW_TASK,
+    title: 'Rassegna settimanale della ricerca',
+    agent: RND_TEXT,
+    intro:
+      'L’agente R&D riceve le iniziative aperte e quelle chiuse negli ultimi 7 giorni (obiettivo, regola di arresto, scadenza, speso ' +
+      'e costo massimo dal diario, voci del diario della settimana) e scrive per ognuna che cosa è successo, che cosa si è accertato, ' +
+      'quali ipotesi restano aperte e quali rischi vede, con domande e suggerimenti. È in autonomia A: osserva e suggerisce, non ' +
+      'autorizza, non ferma e non chiude nulla. La chiedi tu, quando vuoi, oppure parte da sola se accendi la pianificazione (proposta ' +
+      'il lunedì alle 09:00).',
+    requestLabel: 'Chiedi la rassegna',
+    confirmTitle: 'Chiedere la rassegna settimanale della ricerca?',
+    confirmLabel: 'Chiedi la rassegna',
+    queued: 'Rassegna in coda: la scrive il worker, chiamando il modello dell’agente R&D. Lo stato si aggiorna da sé; se il worker non è avviato, resta in coda.',
+    the: 'la rassegna',
+    observation: ['rischio', 'rischi'],
+    observationsTitle: 'Rischi',
+    scopeNote: WEEKLY_DATA_SCOPE_NOTE,
+    groupText: WEEKLY_DATA_GROUP_TEXT,
+    fieldText: WEEKLY_FACT_FIELD_TEXT,
+    valueText: weeklyValueText,
+  },
   'cto.system_report': {
     taskKey: SYSTEM_REPORT_TASK,
     title: 'Rapporto tecnico del CTO',
@@ -1242,10 +1291,10 @@ export const REPORT_TASKS: Readonly<Record<AgentReportTaskKey, ReportTaskText>> 
 
 /**
  * Ordine delle schede di richiesta e pianificazione in `/rapporti`: prima il briefing, poi il rapporto della sera, poi il
- * rapporto tecnico. La
+ * rapporto tecnico, infine la rassegna settimanale della ricerca. La
  * qualificazione di un lead non ha scheda qui: si chiede dalla scheda del lead e non si pianifica.
  */
-export const REPORT_TASK_ORDER: readonly SchedulableReportTaskKey[] = [BRIEFING_TASK, EVENING_TASK, SYSTEM_REPORT_TASK];
+export const REPORT_TASK_ORDER: readonly SchedulableReportTaskKey[] = [BRIEFING_TASK, EVENING_TASK, SYSTEM_REPORT_TASK, WEEKLY_REVIEW_TASK];
 
 /**
  * Compiti nel filtro dell'elenco di `/rapporti`: tutti, quelli del CMO (su un lead, su un candidato della posta, su una
@@ -1255,6 +1304,7 @@ export const REPORT_FILTER_ORDER: readonly AgentReportTaskKey[] = [
   BRIEFING_TASK,
   EVENING_TASK,
   SYSTEM_REPORT_TASK,
+  WEEKLY_REVIEW_TASK,
   LEAD_TASK,
   MAIL_TASK,
   OFFER_TASK,

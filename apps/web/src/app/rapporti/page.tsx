@@ -33,9 +33,11 @@ import {
   requestBriefing,
   requestEveningReport,
   requestSystemReport,
+  requestWeeklyReview,
   saveBriefingSchedule,
   saveEveningReportSchedule,
   saveSystemReportSchedule,
+  saveWeeklyReviewSchedule,
 } from './actions';
 
 import type { ReactNode } from 'react';
@@ -59,6 +61,7 @@ const REQUEST_ACTIONS = {
   'ceo.briefing': requestBriefing,
   'ceo.evening_report': requestEveningReport,
   'cto.system_report': requestSystemReport,
+  'rnd.weekly_review': requestWeeklyReview,
 } as const satisfies Record<
   SchedulableReportTaskKey,
   unknown
@@ -69,6 +72,7 @@ const SCHEDULE_ACTIONS = {
   'ceo.briefing': saveBriefingSchedule,
   'ceo.evening_report': saveEveningReportSchedule,
   'cto.system_report': saveSystemReportSchedule,
+  'rnd.weekly_review': saveWeeklyReviewSchedule,
 } as const satisfies Record<
   SchedulableReportTaskKey,
   unknown

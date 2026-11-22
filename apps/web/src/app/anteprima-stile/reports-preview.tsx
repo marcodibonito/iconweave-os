@@ -18,6 +18,16 @@ import { EmailAttachmentFacts, ProposalPdfPreview } from '../../components/email
 import { ProposalSendPreview } from '../../components/proposal-send';
 import { ProposalSendForm } from '../../components/proposal-send-form';
 import { ReportSchedulePanel } from '../../components/report-schedules';
+import { LatestWeeklyReviewView, WeeklyReviewMentionView } from '../../components/weekly-review';
+import { weeklyReviewMention, weeklyReviewStaleText } from '../../lib/weekly-review-labels';
+import { isWeeklyReviewOutput, parseWeeklyReviewChecks } from '@iconweave/contracts';
+import {
+  DEMO_WEEKLY_BAD,
+  DEMO_WEEKLY_DONE,
+  DEMO_WEEKLY_FACTS,
+  DEMO_WEEKLY_INITIATIVE_ID,
+  DEMO_WEEKLY_PREFLIGHT_EMPTY,
+} from './weekly-review-preview-data';
 import { Card, Notice } from '../../components/ui';
 import { cfoCommentaryFactsFromDashboard, cfoCommentaryStaleness } from '@iconweave/contracts';
 import { commentaryStalenessText } from '../../lib/cfo-commentary-labels';
@@ -112,6 +122,7 @@ export function ReportsPreview() {
       {DEMO_EVENING_BAD.output && <ReportText output={DEMO_EVENING_BAD.output} report={DEMO_EVENING_BAD} />}
       <h3 className="model-subtitle">Dati inviati per il rapporto della sera (demo)</h3>
       <ReportFacts input={DEMO_EVENING_FACTS as unknown as Record<string, unknown>} inputHash={DEMO_EVENING_DONE.inputHash} taskKey="ceo.evening_report" />
+      <WeeklyReviewPreview />
       <h3 className="model-subtitle">Prima di partire (demo: la conferma non accoda nulla)</h3>
       <ReportPreflight preflight={DEMO_REPORT_PREFLIGHT} />
       <div className="report-request">
@@ -383,4 +394,38 @@ function draftVatMissingReason(): string {
   }));
   const use = offerDraftUse(DEMO_OFFER_DONE, DEMO_OPPORTUNITY_ID, catalog, 'EUR');
   return use.usable ? 'La bozza si userebbe (demo).' : use.reason;
+}
+
+/** Rassegna della ricerca: completata con i rischi, con errori gravi, senza iniziative, e come la vedono le iniziative. */
+function WeeklyReviewPreview() {
+  const now = new Date('2026-11-23T09:00:00.000Z');
+  const output = DEMO_WEEKLY_DONE.output;
+  const mention = output && isWeeklyReviewOutput(output) ? weeklyReviewMention(output, DEMO_WEEKLY_FACTS, DEMO_WEEKLY_INITIATIVE_ID) : null;
+  return (
+    <>
+      <h3 className="model-subtitle">Rassegna della ricerca: non partirebbe, nessuna iniziativa da esaminare (demo)</h3>
+      <ReportPreflight preflight={DEMO_WEEKLY_PREFLIGHT_EMPTY} />
+      <div className="report-request">
+        <ReportRequestButton preflight={DEMO_WEEKLY_PREFLIGHT_EMPTY} action={previewReportRequest} />
+      </div>
+      <h3 className="model-subtitle">Rassegna della ricerca completata, con i rischi e i controlli superati (demo)</h3>
+      {DEMO_WEEKLY_DONE.output && <ReportText output={DEMO_WEEKLY_DONE.output} report={DEMO_WEEKLY_DONE} />}
+      <h3 className="model-subtitle">Rassegna con un numero inventato, un’azione affermata, un’iniziativa sconosciuta e un rischio taciuto (demo)</h3>
+      {DEMO_WEEKLY_BAD.output && <ReportText output={DEMO_WEEKLY_BAD.output} report={DEMO_WEEKLY_BAD} />}
+      <h3 className="model-subtitle">Dati inviati per la rassegna (demo)</h3>
+      <ReportFacts input={DEMO_WEEKLY_FACTS as unknown as Record<string, unknown>} inputHash={DEMO_WEEKLY_DONE.inputHash} taskKey="rnd.weekly_review" />
+      <h3 className="model-subtitle">In «Iniziative»: ultima rassegna della ricerca (demo)</h3>
+      <LatestWeeklyReviewView latest={{ completed: DEMO_WEEKLY_DONE, pending: null }} now={now} />
+      <h3 className="model-subtitle">In «Iniziative»: nessuna rassegna ancora (demo)</h3>
+      <LatestWeeklyReviewView latest={{ completed: null, pending: null }} now={now} />
+      <h3 className="model-subtitle">Nella scheda dell’iniziativa, rassegna di più di 7 giorni fa (demo)</h3>
+      {mention && (
+        <WeeklyReviewMentionView
+          mention={mention}
+          checks={parseWeeklyReviewChecks(DEMO_WEEKLY_DONE.checks)}
+          staleText={weeklyReviewStaleText(DEMO_WEEKLY_DONE.finishedAt, new Date('2026-12-04T09:00:00.000Z'))}
+        />
+      )}
+    </>
+  );
 }
