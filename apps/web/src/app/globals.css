@@ -1758,6 +1758,13 @@ a.cal-day.cal-today:hover { background: var(--base-hover); }
    margine) sta su una riga sua sotto il valore. Sotto 56rem di riquadro (circa 1100 px di finestra con la fascia) le
    sette o otto colonne non entrano senza spezzare le parole: passa alla forma a schede con le etichette data-label,
    come la tabella delle fatture. */
+/* Iniziative (22/11/2026): fascia dei tetti e requisiti mancanti, elenchi di testi scritti dal proprietario (evidenze,
+   alternative, rischi, storia), che vanno a capo anche su parole lunghe a 375 px. */
+.ini-band { display: grid; gap: var(--space-2); }
+.ini-band .card-note { margin: 0; }
+.ui-plain-list { display: grid; gap: var(--space-2); margin: var(--space-2) 0 0; padding-left: 1.125rem; overflow-wrap: anywhere; }
+.ini-evidence-row { display: grid; gap: var(--space-3); grid-template-columns: minmax(0, 2fr) minmax(8rem, 1fr) minmax(0, 2fr); align-items: start; }
+@media (max-width: 40em) { .ini-evidence-row { grid-template-columns: minmax(0, 1fr); } }
 .ui-card-table { container: card-table / inline-size; }
 .ui-table .ui-cell-item { min-width: 12rem; overflow-wrap: break-word; }
 .ui-cell-detail { display: block; margin-top: 2px; white-space: normal; }

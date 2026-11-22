@@ -5,6 +5,16 @@ import {
   dailyDecisionCapOf,
   isValidDailyDecisionCap,
 } from './decision-cap.js';
+import {
+  CONCURRENT_RESEARCH_CAP_MAX,
+  CONCURRENT_RESEARCH_CAP_MIN,
+  concurrentResearchCapOf,
+  DAILY_INITIATIVE_CAP_MAX,
+  DAILY_INITIATIVE_CAP_MIN,
+  dailyInitiativeCapOf,
+  isValidConcurrentResearchCap,
+  isValidDailyInitiativeCap,
+} from './initiative-caps.js';
 
 /**
  * Capability: permesso di un agente su un'operazione. Senza capability l'azione è negata, anche se L0.
@@ -32,7 +42,30 @@ export interface Capability {
 export interface PolicyLimits {
   /** Richieste di consenso ordinarie presentate al proprietario al giorno (fuso Europe/Rome), da 1 a 50. */
   dailyDecisionCap?: number;
+  /** Nuove iniziative autonome (origine diversa dal proprietario) al giorno (fuso Europe/Rome), da 1 a 20. */
+  dailyInitiativeCap?: number;
+  /** Iniziative di ricerca contemporanee (autorizzate e non concluse), da 1 a 10. */
+  concurrentResearchCap?: number;
 }
+
+/** I campi ammessi in `limits`, con la loro regola e il messaggio. */
+const LIMIT_RULES: ReadonlyArray<{ key: keyof PolicyLimits; valid: (value: unknown) => boolean; message: string }> = [
+  {
+    key: 'dailyDecisionCap',
+    valid: isValidDailyDecisionCap,
+    message: `Tetto delle decisioni: intero da ${DAILY_DECISION_CAP_MIN} a ${DAILY_DECISION_CAP_MAX}`,
+  },
+  {
+    key: 'dailyInitiativeCap',
+    valid: isValidDailyInitiativeCap,
+    message: `Tetto delle iniziative autonome al giorno: intero da ${DAILY_INITIATIVE_CAP_MIN} a ${DAILY_INITIATIVE_CAP_MAX}`,
+  },
+  {
+    key: 'concurrentResearchCap',
+    valid: isValidConcurrentResearchCap,
+    message: `Tetto della ricerca contemporanea: intero da ${CONCURRENT_RESEARCH_CAP_MIN} a ${CONCURRENT_RESEARCH_CAP_MAX}`,
+  },
+];
 
 export interface PolicyDocument {
   capabilities: Capability[];
@@ -91,9 +124,11 @@ export function validatePolicyDocument(value: unknown): ValidationResult {
     const limits = value.limits;
     if (!isPlainObject(limits)) add('$.limits', 'I limiti non sono un oggetto');
     else {
-      for (const key of Object.keys(limits)) if (key !== 'dailyDecisionCap') add(`$.limits.${key}`, 'Campo ignoto');
-      if ('dailyDecisionCap' in limits && !isValidDailyDecisionCap(limits.dailyDecisionCap)) {
-        add('$.limits.dailyDecisionCap', `Tetto delle decisioni: intero da ${DAILY_DECISION_CAP_MIN} a ${DAILY_DECISION_CAP_MAX}`);
+      for (const key of Object.keys(limits)) {
+        if (!LIMIT_RULES.some((rule) => rule.key === key)) add(`$.limits.${key}`, 'Campo ignoto');
+      }
+      for (const rule of LIMIT_RULES) {
+        if (rule.key in limits && !rule.valid(limits[rule.key])) add(`$.limits.${rule.key}`, rule.message);
       }
     }
   }
@@ -180,6 +215,13 @@ function compareSets(before: string[] | null, after: string[] | null): { looser:
   return { looser: [...a].some((x) => !b.has(x)), stricter: [...b].some((x) => !a.has(x)) };
 }
 
+/** I tetti della policy, con le parole per la classificazione. */
+const CAP_READERS: ReadonlyArray<readonly [string, (document: PolicyDocument) => { cap: number; proposed: boolean }]> = [
+  ['tetto delle decisioni giornaliere', dailyDecisionCapOf],
+  ['tetto delle iniziative autonome al giorno', dailyInitiativeCapOf],
+  ['tetto della ricerca contemporanea', concurrentResearchCapOf],
+];
+
 const expiryTime = (value: string | null) => (value === null ? Number.POSITIVE_INFINITY : Date.parse(value));
 
 /**
@@ -219,17 +261,20 @@ export function classifyPolicyChange(before: PolicyDocument, after: PolicyDocume
     if (b.suspension && !a.suspension) loosenings.push(`${name}: riattivata`);
     if (!b.suspension && a.suspension) restrictions.push(`${name}: sospesa`);
   }
-  // Tetto delle decisioni: più richieste al giorno è un allentamento, meno è una restrizione. Fissare per la prima volta
-  // il valore proposto (da assente a 5) non cambia il numero ma lo rende approvato: è una scelta del proprietario, quindi
-  // si tratta come un allentamento (un agente non può far passare per approvato un parametro proposto).
-  const capBefore = dailyDecisionCapOf(before);
-  const capAfter = dailyDecisionCapOf(after);
-  if (capAfter.cap > capBefore.cap) loosenings.push(`tetto delle decisioni giornaliere: ${capBefore.cap} → ${capAfter.cap}`);
-  else if (capAfter.cap < capBefore.cap) restrictions.push(`tetto delle decisioni giornaliere: ${capBefore.cap} → ${capAfter.cap}`);
-  else if (capBefore.proposed && !capAfter.proposed) {
-    loosenings.push(`tetto delle decisioni giornaliere: ${capAfter.cap} fissato (prima proposto)`);
-  } else if (!capBefore.proposed && capAfter.proposed) {
-    restrictions.push(`tetto delle decisioni giornaliere: ${capAfter.cap} tornato al valore proposto`);
+  // Tetti (decisioni, iniziative autonome, ricerca contemporanea): un numero più alto è un allentamento, più basso una
+  // restrizione. Fissare per la prima volta il valore proposto (da assente al suo valore) non cambia il numero ma lo rende
+  // approvato: è una scelta del proprietario, quindi si tratta come un allentamento (un agente non può far passare per
+  // approvato un parametro proposto).
+  for (const [label, capOf] of CAP_READERS) {
+    const capBefore = capOf(before);
+    const capAfter = capOf(after);
+    if (capAfter.cap > capBefore.cap) loosenings.push(`${label}: ${capBefore.cap} → ${capAfter.cap}`);
+    else if (capAfter.cap < capBefore.cap) restrictions.push(`${label}: ${capBefore.cap} → ${capAfter.cap}`);
+    else if (capBefore.proposed && !capAfter.proposed) {
+      loosenings.push(`${label}: ${capAfter.cap} fissato (prima proposto)`);
+    } else if (!capBefore.proposed && capAfter.proposed) {
+      restrictions.push(`${label}: ${capAfter.cap} tornato al valore proposto`);
+    }
   }
   const kind: ChangeKind = loosenings.length > 0 ? 'loosening' : restrictions.length > 0 ? 'restriction' : 'none';
   return { kind, loosenings, restrictions };
@@ -247,7 +292,11 @@ export type PolicyCommand =
   | { kind: 'reactivate'; agentKey: string; operationType: string }
   | { kind: 'revoke'; agentKey: string; operationType: string }
   /** Tetto giornaliero delle richieste di consenso: alzarlo è un allentamento, abbassarlo una restrizione. */
-  | { kind: 'set_daily_decision_cap'; cap: number };
+  | { kind: 'set_daily_decision_cap'; cap: number }
+  /** Nuove iniziative autonome al giorno: alzarlo è un allentamento, abbassarlo una restrizione. */
+  | { kind: 'set_daily_initiative_cap'; cap: number }
+  /** Iniziative di ricerca contemporanee: alzarlo è un allentamento, abbassarlo una restrizione. */
+  | { kind: 'set_concurrent_research_cap'; cap: number };
 
 /** Chi chiede la modifica: il proprietario (dalla sessione) o un agente. */
 export type PolicyActor = { kind: 'owner'; userId: string } | { kind: 'agent'; agentKey: string };
@@ -311,6 +360,26 @@ function applyCommand(
       };
     }
     return { ok: true, document: { ...document, limits: { ...document.limits, dailyDecisionCap: command.cap } } };
+  }
+  if (command.kind === 'set_daily_initiative_cap') {
+    if (!isValidDailyInitiativeCap(command.cap)) {
+      return {
+        ok: false,
+        code: 'POLICY_INVALID',
+        message: `Il tetto delle iniziative autonome è un intero da ${DAILY_INITIATIVE_CAP_MIN} a ${DAILY_INITIATIVE_CAP_MAX}.`,
+      };
+    }
+    return { ok: true, document: { ...document, limits: { ...document.limits, dailyInitiativeCap: command.cap } } };
+  }
+  if (command.kind === 'set_concurrent_research_cap') {
+    if (!isValidConcurrentResearchCap(command.cap)) {
+      return {
+        ok: false,
+        code: 'POLICY_INVALID',
+        message: `Il tetto della ricerca contemporanea è un intero da ${CONCURRENT_RESEARCH_CAP_MIN} a ${CONCURRENT_RESEARCH_CAP_MAX}.`,
+      };
+    }
+    return { ok: true, document: { ...document, limits: { ...document.limits, concurrentResearchCap: command.cap } } };
   }
   const target = command.kind === 'grant' ? command.capability : command;
   const operation = findOperation(target.operationType);

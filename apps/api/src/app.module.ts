@@ -14,6 +14,7 @@ import { GovernanceModule } from './governance/governance.module.js';
 import { HealthController } from './health/health.controller.js';
 import { HealthService } from './health/health.service.js';
 import { ImportsModule } from './imports/imports.module.js';
+import { InitiativesModule } from './initiatives/initiatives.module.js';
 import { InvoicesModule } from './invoices/invoices.module.js';
 import { LeadsModule } from './leads/leads.module.js';
 import { MailModule } from './mail/mail.module.js';
@@ -60,6 +61,7 @@ export class AppModule {
         ModelsModule,
         AgentReportsModule,
         ModelComparisonsModule,
+        InitiativesModule,
       ],
       controllers: [HealthController, AuthController, MeController],
       providers: [HealthService],

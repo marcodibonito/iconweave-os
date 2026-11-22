@@ -73,6 +73,50 @@ const uniqueConstraints: Record<string, { field: string; message: string }> = {
   },
 };
 
+/** Primo numero dopo «tetto di» nel messaggio dei trigger dei tetti della 0043. */
+const capInMessage = (message: string | undefined): number => {
+  const match = /tetto di (\d+)/.exec(message ?? '');
+  return match ? Number(match[1]) : 0;
+};
+
+/**
+ * Trigger della 0043 (registro delle iniziative). L'API controlla prima sotto lo stesso lock consultivo, quindi qui arriva
+ * solo una scrittura che non lo fa (o una corsa che il lock non copre): stesso codice e stessi numeri del servizio.
+ */
+function initiativeError(pg: PostgresErrorLike): DomainError | null {
+  if (raisedBy(pg, 'initiatives_research_cap')) {
+    const cap = capInMessage(pg.message);
+    return new DomainError(
+      'INITIATIVE_RESEARCH_CAP_REACHED',
+      `Tetto di ${cap} iniziative di ricerca contemporanee già raggiunto: chiudine o annullane una prima di autorizzarne un’altra.`,
+      'to',
+      { cap, used: cap },
+    );
+  }
+  if (raisedBy(pg, 'initiatives_daily_cap')) {
+    const cap = capInMessage(pg.message);
+    return new DomainError(
+      'INITIATIVE_DAILY_CAP_REACHED',
+      `Tetto di ${cap} iniziative autonome al giorno già raggiunto: la richiesta è rifiutata, non messa in coda.`,
+      undefined,
+      { cap, used: cap },
+    );
+  }
+  if (raisedBy(pg, 'initiatives_update_guard')) {
+    const message = pg.message ?? '';
+    if (message.includes('per autorizzare servono')) {
+      return new DomainError('INITIATIVE_REQUIREMENTS_MISSING', 'Mancano i requisiti per autorizzare l’iniziativa.');
+    }
+    if (message.includes('non ammessa') || message.includes('è finale')) {
+      return new DomainError('INITIATIVE_TRANSITION_NOT_ALLOWED', 'Questo cambio di stato non è ammesso.', 'to');
+    }
+    if (message.includes('si modifica solo')) {
+      return new DomainError('INITIATIVE_NOT_EDITABLE', 'Il contenuto si modifica solo in bozza, proposta o valutazione.');
+    }
+  }
+  return null;
+}
+
 /**
  * Traduce gli errori previsti dei vincoli del database in errori di dominio:
  * doppione ⇒ 409 con il campo, riferimento inesistente o dato incoerente ⇒ 422. Gli altri restano come sono.
@@ -80,6 +124,8 @@ const uniqueConstraints: Record<string, { field: string; message: string }> = {
 export function translateDatabaseError(error: unknown): DomainError | null {
   const pg = findPostgresError(error);
   if (!pg) return null;
+  const initiative = initiativeError(pg);
+  if (initiative) return initiative;
   switch (pg.code) {
     case '23505': {
       const known = pg.constraint_name ? uniqueConstraints[pg.constraint_name] : undefined;

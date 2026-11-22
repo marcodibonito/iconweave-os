@@ -2446,6 +2446,134 @@ export const approvals = pgTable("approvals", {
 	check("approvals_decided_presented_ck", sql`(status = 'PENDING'::text) OR (presented_at IS NOT NULL)`),
 ]);
 
+export const initiatives = pgTable("initiatives", {
+	id: uuid().defaultRandom().primaryKey().notNull(),
+	organizationId: uuid("organization_id").notNull(),
+	origin: text().notNull(),
+	kind: text().notNull(),
+	title: text().notNull(),
+	objective: text().notNull(),
+	responsibleAgentKey: text("responsible_agent_key").notNull(),
+	evidence: jsonb().default([]).notNull(),
+	risks: jsonb().default([]).notNull(),
+	alternatives: jsonb().default([]).notNull(),
+	maxCostEur: numeric("max_cost_eur", { precision: 12, scale:  2 }),
+	deadline: date(),
+	environment: text(),
+	completionCriterion: text("completion_criterion"),
+	stopRule: text("stop_rule"),
+	leadId: uuid("lead_id"),
+	opportunityId: uuid("opportunity_id"),
+	status: text().default('DRAFT').notNull(),
+	outcome: text(),
+	actualCostEur: numeric("actual_cost_eur", { precision: 12, scale:  2 }),
+	decision: text(),
+	report: text(),
+	reviewedBy: uuid("reviewed_by"),
+	completedAt: timestamp("completed_at", { withTimezone: true, mode: 'string' }),
+	version: integer().default(1).notNull(),
+	createdBy: uuid("created_by"),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+}, (table) => [
+	index("initiatives_autonomous_idx").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.createdAt.asc().nullsLast().op("uuid_ops")).where(sql`(origin <> 'owner'::text)`),
+	index("initiatives_research_active_idx").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops")).where(sql`((kind = 'research'::text) AND (status = ANY (ARRAY['AUTHORIZED'::text, 'IN_PROGRESS'::text, 'UNDER_REVIEW'::text, 'BLOCKED'::text])))`),
+	index("initiatives_status_idx").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.status.asc().nullsLast().op("timestamptz_ops"), table.createdAt.desc().nullsFirst().op("uuid_ops")),
+	foreignKey({
+			columns: [table.organizationId, table.createdBy],
+			foreignColumns: [users.organizationId, users.id],
+			name: "initiatives_created_by_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId, table.leadId],
+			foreignColumns: [leads.organizationId, leads.id],
+			name: "initiatives_lead_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId, table.opportunityId],
+			foreignColumns: [opportunities.organizationId, opportunities.id],
+			name: "initiatives_opportunity_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId],
+			foreignColumns: [organizations.id],
+			name: "initiatives_organization_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId, table.responsibleAgentKey],
+			foreignColumns: [agents.organizationId, agents.key],
+			name: "initiatives_responsible_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId, table.reviewedBy],
+			foreignColumns: [users.organizationId, users.id],
+			name: "initiatives_reviewed_by_fkey"
+		}),
+	unique("initiatives_organization_id_id_uq").on(table.id, table.organizationId),
+	check("initiatives_actual_cost_ck", sql`(actual_cost_eur IS NULL) OR (actual_cost_eur >= (0)::numeric)`),
+	check("initiatives_alternatives_ck", sql`CHECK (initiative_text_list_valid(alternatives, 10, 500`),
+	check("initiatives_completion_ck", sql`((status = 'COMPLETED'::text) AND (outcome IS NOT NULL) AND (actual_cost_eur IS NOT NULL) AND (decision IS NOT NULL) AND (report IS NOT NULL) AND (reviewed_by IS NOT NULL) AND (completed_at IS NOT NULL)) OR ((status <> 'COMPLETED'::text) AND (outcome IS NULL) AND (actual_cost_eur IS NULL) AND (decision IS NULL) AND (report IS NULL) AND (reviewed_by IS NULL) AND (completed_at IS NULL))`),
+	check("initiatives_completion_criterion_ck", sql`(completion_criterion IS NULL) OR ((btrim(completion_criterion) <> ''::text) AND (char_length(completion_criterion) <= 1000))`),
+	check("initiatives_created_by_ck", sql`(origin = 'owner'::text) = (created_by IS NOT NULL)`),
+	check("initiatives_decision_ck", sql`(decision IS NULL) OR (decision = ANY (ARRAY['continue_with_new_decision'::text, 'stop'::text]))`),
+	check("initiatives_environment_ck", sql`(environment IS NULL) OR ((btrim(environment) <> ''::text) AND (char_length(environment) <= 1000))`),
+	check("initiatives_evidence_ck", sql`CHECK (initiative_evidence_valid(evidence`),
+	check("initiatives_kind_ck", sql`kind = ANY (ARRAY['strategic'::text, 'research'::text])`),
+	check("initiatives_max_cost_ck", sql`(max_cost_eur IS NULL) OR (max_cost_eur > (0)::numeric)`),
+	check("initiatives_objective_ck", sql`(btrim(objective) <> ''::text) AND (char_length(objective) <= 1000)`),
+	check("initiatives_origin_ck", sql`origin = ANY (ARRAY['owner'::text, 'ceo'::text, 'rnd'::text])`),
+	check("initiatives_outcome_ck", sql`(outcome IS NULL) OR (outcome = ANY (ARRAY['goal_met'::text, 'goal_not_met'::text, 'stopped'::text]))`),
+	check("initiatives_report_ck", sql`(report IS NULL) OR ((btrim(report) <> ''::text) AND (char_length(report) <= 2000))`),
+	check("initiatives_risks_ck", sql`CHECK (initiative_text_list_valid(risks, 10, 500`),
+	check("initiatives_status_ck", sql`status = ANY (ARRAY['DRAFT'::text, 'PROPOSED'::text, 'EVALUATING'::text, 'AUTHORIZED'::text, 'IN_PROGRESS'::text, 'UNDER_REVIEW'::text, 'BLOCKED'::text, 'COMPLETED'::text, 'REJECTED'::text, 'CANCELLED'::text])`),
+	check("initiatives_stop_rule_ck", sql`(stop_rule IS NULL) OR ((btrim(stop_rule) <> ''::text) AND (char_length(stop_rule) <= 1000))`),
+	check("initiatives_title_ck", sql`(btrim(title) <> ''::text) AND (char_length(title) <= 200)`),
+	check("initiatives_version_ck", sql`version >= 1`),
+]);
+
+export const initiativeTransitions = pgTable("initiative_transitions", {
+	id: uuid().defaultRandom().primaryKey().notNull(),
+	organizationId: uuid("organization_id").notNull(),
+	initiativeId: uuid("initiative_id").notNull(),
+	version: integer().notNull(),
+	fromStatus: text("from_status"),
+	toStatus: text("to_status").notNull(),
+	reason: text(),
+	actorUserId: uuid("actor_user_id"),
+	actorAgentKey: text("actor_agent_key"),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+}, (table) => [
+	index("initiative_transitions_initiative_idx").using("btree", table.organizationId.asc().nullsLast().op("int4_ops"), table.initiativeId.asc().nullsLast().op("uuid_ops"), table.version.asc().nullsLast().op("uuid_ops")),
+	foreignKey({
+			columns: [table.organizationId, table.actorAgentKey],
+			foreignColumns: [agents.organizationId, agents.key],
+			name: "initiative_transitions_actor_agent_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId, table.actorUserId],
+			foreignColumns: [users.organizationId, users.id],
+			name: "initiative_transitions_actor_user_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId, table.initiativeId],
+			foreignColumns: [initiatives.organizationId, initiatives.id],
+			name: "initiative_transitions_initiative_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId],
+			foreignColumns: [organizations.id],
+			name: "initiative_transitions_organization_id_fkey"
+		}),
+	unique("initiative_transitions_organization_id_id_uq").on(table.id, table.organizationId),
+	unique("initiative_transitions_version_uq").on(table.organizationId, table.initiativeId, table.version),
+	check("initiative_transitions_actor_ck", sql`(actor_user_id IS NULL) <> (actor_agent_key IS NULL)`),
+	check("initiative_transitions_creation_ck", sql`(from_status IS NULL) = ((to_status = 'DRAFT'::text) AND (version = 1))`),
+	check("initiative_transitions_reason_ck", sql`(reason IS NULL) OR ((btrim(reason) <> ''::text) AND (char_length(reason) <= 500))`),
+	check("initiative_transitions_reason_required_ck", sql`(reason IS NOT NULL) OR (NOT ((to_status = ANY (ARRAY['REJECTED'::text, 'BLOCKED'::text, 'CANCELLED'::text])) OR ((from_status = 'UNDER_REVIEW'::text) AND (to_status = 'IN_PROGRESS'::text))))`),
+	check("initiative_transitions_status_ck", sql`((from_status IS NULL) OR (from_status = ANY (ARRAY['DRAFT'::text, 'PROPOSED'::text, 'EVALUATING'::text, 'AUTHORIZED'::text, 'IN_PROGRESS'::text, 'UNDER_REVIEW'::text, 'BLOCKED'::text, 'COMPLETED'::text, 'REJECTED'::text, 'CANCELLED'::text]))) AND (to_status = ANY (ARRAY['DRAFT'::text, 'PROPOSED'::text, 'EVALUATING'::text, 'AUTHORIZED'::text, 'IN_PROGRESS'::text, 'UNDER_REVIEW'::text, 'BLOCKED'::text, 'COMPLETED'::text, 'REJECTED'::text, 'CANCELLED'::text]))`),
+	check("initiative_transitions_version_ck", sql`version >= 1`),
+]);
+
 export const policyVersions = pgTable("policy_versions", {
 	id: uuid().defaultRandom().primaryKey().notNull(),
 	organizationId: uuid("organization_id").notNull(),
@@ -2485,7 +2613,9 @@ export const policyVersions = pgTable("policy_versions", {
 	check("policy_versions_loosening_ck", sql`(change_kind <> 'loosening'::text) OR ((actor_kind = 'owner'::text) AND (btrim(COALESCE(evidence, ''::text)) <> ''::text))`),
 	check("policy_versions_document_ck", sql`jsonb_typeof((document -> 'capabilities'::text)) = 'array'::text`),
 	check("policy_versions_no_l3_ck", sql`NOT jsonb_path_exists(document, '$."capabilities"[*]?(@."maxLevel" == "L3")'::jsonpath)`),
+	check("policy_versions_concurrent_research_cap_ck", sql`(((document -> 'limits'::text) -> 'concurrentResearchCap'::text) IS NULL) OR ((jsonb_typeof(((document -> 'limits'::text) -> 'concurrentResearchCap'::text)) = 'number'::text) AND (((((document -> 'limits'::text) ->> 'concurrentResearchCap'::text))::numeric >= (1)::numeric) AND ((((document -> 'limits'::text) ->> 'concurrentResearchCap'::text))::numeric <= (10)::numeric)) AND ((((document -> 'limits'::text) ->> 'concurrentResearchCap'::text))::numeric = trunc((((document -> 'limits'::text) ->> 'concurrentResearchCap'::text))::numeric)))`),
 	check("policy_versions_daily_decision_cap_ck", sql`(((document -> 'limits'::text) -> 'dailyDecisionCap'::text) IS NULL) OR ((jsonb_typeof(((document -> 'limits'::text) -> 'dailyDecisionCap'::text)) = 'number'::text) AND (((((document -> 'limits'::text) ->> 'dailyDecisionCap'::text))::numeric >= (1)::numeric) AND ((((document -> 'limits'::text) ->> 'dailyDecisionCap'::text))::numeric <= (50)::numeric)) AND ((((document -> 'limits'::text) ->> 'dailyDecisionCap'::text))::numeric = trunc((((document -> 'limits'::text) ->> 'dailyDecisionCap'::text))::numeric)))`),
+	check("policy_versions_daily_initiative_cap_ck", sql`(((document -> 'limits'::text) -> 'dailyInitiativeCap'::text) IS NULL) OR ((jsonb_typeof(((document -> 'limits'::text) -> 'dailyInitiativeCap'::text)) = 'number'::text) AND (((((document -> 'limits'::text) ->> 'dailyInitiativeCap'::text))::numeric >= (1)::numeric) AND ((((document -> 'limits'::text) ->> 'dailyInitiativeCap'::text))::numeric <= (20)::numeric)) AND ((((document -> 'limits'::text) ->> 'dailyInitiativeCap'::text))::numeric = trunc((((document -> 'limits'::text) ->> 'dailyInitiativeCap'::text))::numeric)))`),
 ]);
 
 export const auditEvents = pgTable("audit_events", {
