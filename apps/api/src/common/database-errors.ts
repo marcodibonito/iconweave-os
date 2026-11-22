@@ -117,6 +117,37 @@ function initiativeError(pg: PostgresErrorLike): DomainError | null {
   return null;
 }
 
+/** Stato dell'iniziativa alla fine del messaggio del trigger della 0044 («… non in CANCELLED»). */
+const statusInMessage = (message: string | undefined): string | null => /non in ([A-Z_]+)\s*$/.exec(message ?? '')?.[1] ?? null;
+
+/**
+ * Trigger e indice della 0044 (diario delle iniziative). L'API controlla prima, con l'iniziativa letta `for share` e la
+ * spesa `for update`; qui arriva solo una scrittura che non lo fa: stessi codici del servizio.
+ */
+function initiativeJournalError(pg: PostgresErrorLike): DomainError | null {
+  if (raisedBy(pg, 'initiative_journal_closed')) {
+    const status = statusInMessage(pg.message);
+    return new DomainError(
+      'INITIATIVE_JOURNAL_CLOSED',
+      'Il diario si scrive solo con l’iniziativa autorizzata, in corso, bloccata o in revisione.',
+      undefined,
+      undefined,
+      undefined,
+      status ? { status } : undefined,
+    );
+  }
+  if (raisedBy(pg, 'initiative_journal_future_date')) {
+    return new DomainError('INITIATIVE_JOURNAL_INVALID', 'Il giorno della spesa è nel futuro: si registra una spesa già sostenuta.', 'spentOn');
+  }
+  if (raisedBy(pg, 'initiative_journal_not_reversible')) {
+    return new DomainError('INITIATIVE_JOURNAL_NOT_REVERSIBLE', 'Si storna solo una spesa della stessa iniziativa, con lo stesso importo.');
+  }
+  if (pg.code === '23505' && pg.constraint_name === 'initiative_journal_entries_reversal_uq') {
+    return new DomainError('INITIATIVE_JOURNAL_ALREADY_REVERSED', 'La spesa è già stornata: ogni spesa si storna una volta sola.');
+  }
+  return null;
+}
+
 /**
  * Traduce gli errori previsti dei vincoli del database in errori di dominio:
  * doppione ⇒ 409 con il campo, riferimento inesistente o dato incoerente ⇒ 422. Gli altri restano come sono.
@@ -126,6 +157,8 @@ export function translateDatabaseError(error: unknown): DomainError | null {
   if (!pg) return null;
   const initiative = initiativeError(pg);
   if (initiative) return initiative;
+  const journal = initiativeJournalError(pg);
+  if (journal) return journal;
   switch (pg.code) {
     case '23505': {
       const known = pg.constraint_name ? uniqueConstraints[pg.constraint_name] : undefined;

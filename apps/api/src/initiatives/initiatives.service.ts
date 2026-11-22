@@ -29,6 +29,8 @@ import {
   initiativeReasonRequired,
   isEditableInitiativeStatus,
   isFinalInitiativeStatus,
+  isInitiativeJournalOpen,
+  reportCostDifference,
   romeDate,
 } from '@iconweave/core';
 import {
@@ -44,8 +46,10 @@ import {
   type InitiativeContent,
   type InitiativeRow,
   type InitiativeTransitionRow,
+  type InitiativeSpendingSums,
   insertInitiative,
   lockInitiativeCaps,
+  readInitiativeSpendingSums,
   schema,
   updateInitiativeContent,
 } from '@iconweave/database';
@@ -60,6 +64,7 @@ import { CLOCK, type Clock } from '../auth/clock.js';
 import { DomainError, invalidReference, notFound } from '../common/domain-error.js';
 import { type Executor, iso, isoOrNull, isUuid, type Transaction } from '../common/persistence.js';
 import { DatabaseService } from '../database/database.service.js';
+import { spendingResponse } from './initiative-journal.service.js';
 
 const { initiatives, agents, leads, opportunities } = schema;
 
@@ -93,7 +98,7 @@ function stringsOf(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [];
 }
 
-function toResponse(row: InitiativeRow, today: string): InitiativeResponse {
+function toResponse(row: InitiativeRow, today: string, sums?: InitiativeSpendingSums): InitiativeResponse {
   const status = row.status as InitiativeStatus;
   return {
     id: row.id,
@@ -125,6 +130,7 @@ function toResponse(row: InitiativeRow, today: string): InitiativeResponse {
     updatedAt: iso(row.updatedAt),
     overBudget: initiativeOverBudget(row.maxCostEur, row.actualCostEur),
     overdue: initiativeOverdue(row.deadline, status, today),
+    spending: spendingResponse(row.maxCostEur, sums),
   };
 }
 
@@ -203,8 +209,14 @@ export class InitiativesService {
       .limit(query.limit)
       .offset(query.offset);
     const today = this.today();
+    // totale speso del diario per le iniziative della pagina: una sola lettura aggregata, mai una per riga
+    const sums = await readInitiativeSpendingSums(
+      this.db,
+      owner.organizationId,
+      rows.map((row) => row.id),
+    );
     return {
-      items: rows.map((row) => toResponse(row, today)),
+      items: rows.map((row) => toResponse(row, today, sums.get(row.id))),
       total: total?.n ?? 0,
       limit: query.limit,
       offset: query.offset,
@@ -324,8 +336,10 @@ export class InitiativesService {
           .where(and(eq(opportunities.organizationId, owner.organizationId), eq(opportunities.id, row.opportunityId)))
       : [];
     const history = await initiativeHistory(this.db, owner.organizationId, row.id);
+    const sums = await readInitiativeSpendingSums(this.db, owner.organizationId, [row.id]);
+    const response = toResponse(row, today, sums.get(row.id));
     return {
-      ...toResponse(row, today),
+      ...response,
       transitions: history.map(toTransition),
       allowedTransitions,
       blockers: forward && forward !== 'COMPLETED' ? initiativeBlockers(requirements, forward, { today }) : [],
@@ -333,6 +347,9 @@ export class InitiativesService {
       lead: lead ? { id: lead.id, name: lead.companyName ?? lead.contactName ?? 'Lead senza nome' } : null,
       opportunity: opportunity ? { id: opportunity.id, title: opportunity.title } : null,
       caps: await this.caps(this.db, owner.organizationId),
+      journalOpen: isInitiativeJournalOpen(status),
+      costDifference:
+        status === 'COMPLETED' && row.actualCostEur !== null ? reportCostDifference(row.actualCostEur, response.spending.spentEur) : null,
     };
   }
 

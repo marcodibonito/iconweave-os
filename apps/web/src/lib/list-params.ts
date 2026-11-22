@@ -25,8 +25,8 @@ export const LOOKUP_LIMIT = 100;
 const first = (value: string | string[] | undefined): string => (Array.isArray(value) ? (value[0] ?? '') : (value ?? ''));
 
 /** Scelta dall'indirizzo; un valore assente o non ammesso vale come la predefinita, senza errore. */
-export function readPerPage(searchParams: SearchParams): PerPage {
-  const value = first(searchParams[PER_PAGE_PARAM]).trim().toLowerCase();
+export function readPerPage(searchParams: SearchParams, param: string = PER_PAGE_PARAM): PerPage {
+  const value = first(searchParams[param]).trim().toLowerCase();
   return (PER_PAGE_CHOICES as readonly string[]).includes(value) ? (value as PerPage) : DEFAULT_PER_PAGE;
 }
 
@@ -47,6 +47,19 @@ export interface FilterSpec {
   values: readonly string[];
 }
 
+/**
+ * Nomi dei parametri della pagina e della scelta degli elementi per pagina, per un elenco che sta in una sezione di una
+ * pagina con altro (per esempio il diario nella scheda di un'iniziativa): così non si scontra con un altro elenco. Con
+ * `anchor` i collegamenti tornano alla sezione (`#diario`).
+ */
+export interface ListParamNames {
+  page: string;
+  perPage: string;
+  anchor?: string;
+}
+
+export const DEFAULT_LIST_PARAM_NAMES: Readonly<ListParamNames> = Object.freeze({ page: 'pagina', perPage: PER_PAGE_PARAM });
+
 export interface ListParams {
   q: string;
   page: number;
@@ -54,22 +67,30 @@ export interface ListParams {
   perPage: PerPage;
   /** Valori dei filtri validi, per nome nell'indirizzo della pagina. */
   filters: Record<string, string>;
+  /** Nomi propri dei parametri di pagina e di scelta (assenti: `pagina` e `perPagina`). */
+  names?: ListParamNames;
 }
 
 /**
  * Legge ricerca, pagina, scelta degli elementi per pagina e filtri dall'indirizzo. Un valore non ammesso o malformato
  * si ignora: la pagina mostra l'elenco senza quel filtro (o con la scelta predefinita) invece di un errore.
  */
-export function readListParams(searchParams: SearchParams, filters: readonly FilterSpec[] = []): ListParams {
+export function readListParams(searchParams: SearchParams, filters: readonly FilterSpec[] = [], names?: ListParamNames): ListParams {
   const q = first(searchParams.q).trim().slice(0, MAX_QUERY_LENGTH);
-  const pageText = first(searchParams.pagina);
+  const pageText = first(searchParams[names?.page ?? DEFAULT_LIST_PARAM_NAMES.page]);
   const page = /^\d{1,6}$/.test(pageText) && Number(pageText) >= 1 ? Number(pageText) : 1;
   const values: Record<string, string> = {};
   for (const filter of filters) {
     const value = first(searchParams[filter.param]);
     if (filter.values.includes(value)) values[filter.param] = value;
   }
-  return { q, page, perPage: readPerPage(searchParams), filters: values };
+  return {
+    q,
+    page,
+    perPage: readPerPage(searchParams, names?.perPage ?? DEFAULT_LIST_PARAM_NAMES.perPage),
+    filters: values,
+    ...(names ? { names } : {}),
+  };
 }
 
 /**
@@ -108,10 +129,12 @@ export function listHref(base: string, params: ListParams, changes: ListHrefChan
   const query = new URLSearchParams();
   if (q) query.set('q', q);
   for (const [name, value] of Object.entries(filters)) if (value) query.set(name, value);
-  if (perPage !== DEFAULT_PER_PAGE) query.set(PER_PAGE_PARAM, perPage);
-  if (page > 1) query.set('pagina', String(page));
+  const names = params.names ?? DEFAULT_LIST_PARAM_NAMES;
+  if (perPage !== DEFAULT_PER_PAGE) query.set(names.perPage, perPage);
+  if (page > 1) query.set(names.page, String(page));
   const text = query.toString();
-  return text ? `${base}?${text}` : base;
+  const anchor = names.anchor ? `#${names.anchor}` : '';
+  return `${text ? `${base}?${text}` : base}${anchor}`;
 }
 
 /**

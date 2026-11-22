@@ -166,3 +166,16 @@ describe('pallino delle versioni', () => {
     expect(rule('.ui-version-head')).toContain('gap: var(--space-2) var(--space-3)');
   });
 });
+
+describe('diario delle iniziative a 375 px', () => {
+  it('testi delle voci e regola di stop vanno a capo anche su parole lunghe e indirizzi', () => {
+    expect(rule('.ini-journal-text')).toContain('overflow-wrap: anywhere');
+    expect(rule('.ini-stop-rule')).toContain('overflow-wrap: anywhere');
+  });
+
+  it('le voci stanno in una tabella che passa a schede (`.ui-card-table`)', () => {
+    const source = readFileSync(fileURLToPath(new URL('../components/initiative-journal.tsx', import.meta.url)), 'utf8');
+    expect(source).toContain('className="ui-table-wrap ui-card-table"');
+    expect(rule('.ui-card-table')).toContain('container: card-table / inline-size');
+  });
+});

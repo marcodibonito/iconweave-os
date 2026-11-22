@@ -15,6 +15,7 @@ import {
   DEFAULT_LIMIT,
   deadlineListQuerySchema,
   importListQuerySchema,
+  initiativeJournalListQuerySchema,
   invoiceListQuerySchema,
   leadListQuerySchema,
   ledgerListQuerySchema,
@@ -55,6 +56,7 @@ const LIST_SCHEMAS: ReadonlyArray<[string, z.ZodType]> = [
   ['esami delle note di credito', commissionReviewListQuerySchema],
   ['pagamenti delle provvigioni', commissionPaymentListQuerySchema],
   ['rapporti degli agenti', agentReportListQuerySchema],
+  ['diario delle iniziative', initiativeJournalListQuerySchema],
 ];
 
 describe('tetto degli elenchi', () => {

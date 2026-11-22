@@ -1495,8 +1495,30 @@ A), `/iniziative/nuova`, `/iniziative/{id}` (contenuto come testo semplice, stor
 mancanti, rifiuto del tetto con `?esito=tetto-ricerca`, consuntivo), `/iniziative/{id}/modifica`, scheda «Tetti delle
 iniziative» in `/impostazioni/policy`; etichette in `lib/initiative-labels.ts`, moduli in `lib/initiative-forms.ts`,
 componenti in `components/initiatives.tsx`; demo in `/anteprima-stile`.
-Prove: 3127 senza database (core 485, governor 114, contratti 339, database 57, integrations 296, API 103, worker 124,
-interfaccia 1609), 1531 su PostgreSQL reale (database 584, integrations 152, API 584, worker 211). Tutto il resto indicato qui
+Diario dell'iniziativa (22/11/2026, Prompt 1 della puntata 50; baseline sezioni 16 e 19; nessuna voce vera ancora
+scritta; interfaccia provata solo su `/anteprima-stile`): la migrazione 0044 aggiunge `initiative_journal_entries` (63
+tabelle), voci `note`, `finding` (con `source` e `certainty` `fact|inference|hypothesis`), `expense` (`amount_eur` > 0 e
+`spent_on` non nel futuro, Europe/Rome) ed `expense_reversal` (collegata con `reverses_id` a una spesa della stessa
+iniziativa, stesso importo, al più uno storno per spesa con l'indice unico parziale, uno storno non si storna); testo
+obbligatorio (la nota, il risultato, la descrizione o il motivo dello storno); scrittura solo con l'iniziativa in
+AUTHORIZED, IN_PROGRESS, BLOCKED o UNDER_REVIEW (stato letto `for share`); sola aggiunta. Regole pure in
+`packages/core/src/initiative-journal-rules.ts` (`computeInitiativeSpending`, `spendingFromTotals`,
+`reportCostDifference`, centesimi esatti; `overMaxCost` solo oltre il massimo, uguale non conta; calcolato alla lettura,
+mai salvato); funzioni in `packages/database/src/initiative-journal.ts`, schemi in
+`packages/contracts/src/initiative-journal.ts`. API: `GET /initiatives/{id}/journal` (pagine, filtro `kind`, `spending`,
+`open`), `POST /initiatives/{id}/journal` (201 con `{entry, spending}`; 409 `INITIATIVE_JOURNAL_CLOSED`, 422
+`INITIATIVE_JOURNAL_INVALID` su `spentOn`), `POST /initiatives/{id}/journal/{entryId}/reversal` (`{reason}`, giorno di oggi
+a Roma; 422 `INITIATIVE_JOURNAL_NOT_REVERSIBLE`, 409 `INITIATIVE_JOURNAL_ALREADY_REVERSED`, storni in corsa ⇒ uno solo);
+`spending` in `GET /initiatives` (una lettura aggregata per pagina) e nella scheda, con `journalOpen` e `costDifference`
+(solo COMPLETED). Una spesa oltre il costo massimo si registra comunque e si segnala con la regola di arresto.
+Interfaccia: sezione «Diario» (`id="diario"`) nella scheda dell'iniziativa (speso, costo massimo, residuo, modulo con i
+campi secondo il tipo, voci a pagine con `paginaDiario`/`perPaginaDiario`, «Storna» con motivo e conferma, esiti
+`?esito=diario-chiuso|gia-stornata`); «Costo effettivo» del consuntivo precompilato dal diario con l'avviso non bloccante
+della differenza; righe «Dal diario» e «Diverso dal diario» nel consuntivo; colonna «Speso» in `/iniziative`.
+Etichette in `lib/initiative-journal-labels.ts`, componenti in `components/initiative-journal.tsx` e
+`initiative-journal-form.tsx`; demo in `/anteprima-stile`.
+Prove: 3184 senza database (core 498, governor 114, contratti 349, database 57, integrations 296, API 104, worker 124,
+interfaccia 1642), 1563 su PostgreSQL reale (database 601, integrations 152, API 599, worker 211). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

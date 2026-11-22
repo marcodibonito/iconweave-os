@@ -184,7 +184,13 @@ const OUTCOMES: Readonly<Record<string, string>> = {
     'Autorizzazione rifiutata: il tetto delle iniziative di ricerca contemporanee è già raggiunto. Non è in coda: chiudi o annulla un’altra ricerca, oppure cambia il tetto nella policy, poi riprova.',
   'versione-cambiata': 'L’iniziativa era stata cambiata nel frattempo: la pagina mostra ora la versione aggiornata. Controlla e riprova.',
   'non-modificabile': 'Il contenuto non si modifica più: l’iniziativa è oltre la valutazione.',
+  'diario-chiuso':
+    'Il diario non si scrive più: l’iniziativa ha cambiato stato nel frattempo. La pagina mostra ora lo stato aggiornato; la voce non è stata aggiunta.',
+  'gia-stornata': 'La spesa era già stornata: ogni spesa si storna una volta sola. La pagina mostra ora lo storno esistente.',
 };
+
+/** Esiti che la scheda mostra come errore (gli altri come informazione o conferma). */
+export const INITIATIVE_ERROR_OUTCOMES: readonly string[] = ['tetto-ricerca', 'diario-chiuso', 'gia-stornata'];
 
 export function initiativeOutcomeMessage(value: string | string[] | undefined): { key: string; text: string } | null {
   const key = Array.isArray(value) ? value[0] : value;

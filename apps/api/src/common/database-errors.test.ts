@@ -90,6 +90,30 @@ describe('traduzione degli errori del database', () => {
     ).toMatchObject({ code: 'INITIATIVE_NOT_EDITABLE', status: 409 });
   });
 
+  it('diario delle iniziative (0044): chiuso ⇒ 409 con lo stato, giorno futuro ⇒ 422 sul campo, storni ⇒ 422 e 409', () => {
+    const raised = (code: string, message: string) =>
+      new Error('query fallita', { cause: Object.assign(new Error(message), { code }) });
+    const closed = translateDatabaseError(
+      raised('23514', "initiative_journal_closed: il diario si scrive solo con l'iniziativa autorizzata, in corso, bloccata o in revisione, non in CANCELLED"),
+    );
+    expect(closed).toMatchObject({ code: 'INITIATIVE_JOURNAL_CLOSED', status: 409, extra: { status: 'CANCELLED' } });
+    expect(translateDatabaseError(raised('23514', 'initiative_journal_future_date: il giorno della spesa (2099-01-01) è nel futuro'))).toMatchObject({
+      code: 'INITIATIVE_JOURNAL_INVALID',
+      status: 422,
+      field: 'spentOn',
+    });
+    expect(translateDatabaseError(raised('23514', 'initiative_journal_not_reversible: si storna solo una spesa'))).toMatchObject({
+      code: 'INITIATIVE_JOURNAL_NOT_REVERSIBLE',
+      status: 422,
+    });
+    expect(translateDatabaseError(wrapped('23505', 'initiative_journal_entries_reversal_uq'))).toMatchObject({
+      code: 'INITIATIVE_JOURNAL_ALREADY_REVERSED',
+      status: 409,
+    });
+    // un altro doppione resta il doppione generico
+    expect(translateDatabaseError(wrapped('23505', 'initiative_journal_entries_organization_id_id_uq'))).toMatchObject({ code: 'DUPLICATE' });
+  });
+
   it('gli altri errori non si traducono', () => {
     expect(translateDatabaseError(wrapped('40001'))).toBeNull();
     expect(translateDatabaseError(new Error('rete'))).toBeNull();

@@ -25,6 +25,7 @@ import {
   transitionActor,
   transitionText,
 } from '../lib/initiative-labels';
+import { costDifferenceText, spendingCell } from '../lib/initiative-journal-labels';
 import { DataList, Pill } from './ui';
 
 /** Fascia dei tetti della regola 6 con la nota sul grado del CEO. */
@@ -68,6 +69,9 @@ export function InitiativeTable({ items }: { items: readonly InitiativeResponse[
             <th scope="col" className="ui-num">
               Costo massimo
             </th>
+            <th scope="col" className="ui-num">
+              Speso
+            </th>
             <th scope="col">Responsabile</th>
             <th scope="col">Origine</th>
           </tr>
@@ -100,6 +104,9 @@ export function InitiativeTable({ items }: { items: readonly InitiativeResponse[
                   </span>
                 )}
               </td>
+              <td data-label="Speso" className="ui-num">
+                <SpentCell item={item} />
+              </td>
               <td data-label="Responsabile">{item.responsibleAgentKey.toUpperCase()}</td>
               <td data-label="Origine">{INITIATIVE_ORIGIN[item.origin]}</td>
             </tr>
@@ -107,6 +114,21 @@ export function InitiativeTable({ items }: { items: readonly InitiativeResponse[
         </tbody>
       </table>
     </div>
+  );
+}
+
+/** Speso dal diario nell'elenco, con «oltre il massimo» quando supera il costo massimo. */
+function SpentCell({ item }: { item: InitiativeResponse }) {
+  const cell = spendingCell(item.spending);
+  return (
+    <>
+      {cell.text}
+      {cell.over && (
+        <span className="ui-cell-detail">
+          <Pill tone="danger">Oltre il massimo</Pill>
+        </span>
+      )}
+    </>
   );
 }
 
@@ -195,11 +217,14 @@ export function InitiativeBlockers({ blockers, title }: { blockers: readonly Ini
 /** Consuntivo di un'iniziativa conclusa. */
 export function InitiativeReport({ initiative }: { initiative: InitiativeDetailResponse }) {
   if (initiative.status !== 'COMPLETED') return null;
+  const difference = costDifferenceText(initiative.costDifference, initiative.spending.spentEur);
   return (
     <DataList
       items={[
         { label: 'Esito', value: initiative.outcome ? INITIATIVE_OUTCOME[initiative.outcome] : null },
         { label: 'Costo effettivo', value: initiative.actualCostEur === null ? null : formatAmount(initiative.actualCostEur, 'EUR') },
+        { label: 'Dal diario', value: formatAmount(initiative.spending.spentEur, 'EUR') },
+        ...(difference ? [{ label: 'Diverso dal diario', value: <span className="ini-over">{difference}</span> }] : []),
         { label: 'Decisione', value: initiative.decision ? INITIATIVE_DECISION[initiative.decision] : null },
         { label: 'Resoconto', value: initiative.report },
         { label: 'Firmato da', value: initiative.reviewedBy ? 'il proprietario' : null },
