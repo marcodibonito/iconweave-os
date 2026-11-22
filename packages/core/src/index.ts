@@ -14,6 +14,7 @@ export * from './commission-rules.js';
 export * from './comparison-rules.js';
 export * from './deadline-rules.js';
 export * from './finance-rules.js';
+export * from './initiative-dossier-rules.js';
 export * from './initiative-journal-rules.js';
 export * from './initiative-rules.js';
 export * from './lead-rules.js';

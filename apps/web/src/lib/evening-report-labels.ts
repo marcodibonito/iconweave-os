@@ -161,6 +161,7 @@ export const EVENING_TASK_NAME: Readonly<Record<string, string>> = {
   'ceo.evening_report': 'Rapporto della sera',
   'cfo.commentary': 'Commento del CFO al cruscotto',
   'rnd.weekly_review': 'Rassegna settimanale della ricerca',
+  'rnd.initiative_dossier': 'Dossier dell’iniziativa',
   OTHER: 'Altro compito',
 };
 

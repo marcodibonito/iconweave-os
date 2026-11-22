@@ -17,6 +17,8 @@ import { JournalEntryForm, ReportCostField } from '../../../components/initiativ
 import { ButtonLink, Card, Notice, PageHeader, Pagination, Pill } from '../../../components/ui';
 import { WorkPage } from '../../../components/work-page';
 import { WeeklyReviewMentionView } from '../../../components/weekly-review';
+import { InitiativeDossierSection } from '../../../components/initiative-dossier-section';
+import { DOSSIER_ANCHOR, isFinalInitiativeStatus } from '../../../lib/initiative-dossier-labels';
 import { apiGet } from '../../../lib/api-data';
 import {
   blockerLines,
@@ -171,6 +173,9 @@ export default async function InitiativePage({ params: route, searchParams }: { 
               />
             </>
           )}
+        </Card>
+        <Card title="Dossier dell’R&D" className="span-12" id={DOSSIER_ANCHOR}>
+          <InitiativeDossierSection initiativeId={initiative.id} version={initiative.version} open={!isFinalInitiativeStatus(initiative.status)} />
         </Card>
         <Card title="Storia" className="span-12">
           <InitiativeHistory transitions={initiative.transitions} />

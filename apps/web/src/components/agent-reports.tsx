@@ -13,6 +13,7 @@ import {
   isBriefingOutput,
   isCfoCommentaryOutput,
   isEveningReportOutput,
+  isInitiativeDossierOutput,
   isLeadQualificationOutput,
   isMailTriageOutput,
   isOfferDraftOutput,
@@ -26,6 +27,7 @@ import {
 import Link from 'next/link';
 import { VerdictPill } from './agent-cost';
 import { WeeklyReviewText } from './weekly-review';
+import { InitiativeDossierText } from './initiative-dossier';
 import type { ReactNode } from 'react';
 import {
   type FactNode,
@@ -283,6 +285,7 @@ export function ReportText({
   report?: Pick<AgentReportResponse, 'id' | 'taskKey' | 'leadId' | 'opportunityId' | 'status' | 'output' | 'checks'> &
     Partial<Pick<AgentReportResponse, 'input'>>;
 }) {
+  if (isInitiativeDossierOutput(output)) return <InitiativeDossierText output={output} checks={report?.checks ?? null} input={report?.input ?? null} />;
   if (isWeeklyReviewOutput(output)) return report ? <WeeklyReviewText output={output} checks={report.checks} input={report.input ?? null} /> : <WeeklyReviewText output={output} />;
   if (isOfferEstimateOutput(output)) return <OfferEstimateText output={output} checks={report?.checks ?? null} />;
   if (isOfferReviewOutput(output)) return <OfferReviewText output={output} checks={report?.checks ?? null} />;

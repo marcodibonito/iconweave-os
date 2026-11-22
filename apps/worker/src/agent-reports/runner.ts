@@ -42,6 +42,7 @@ const SUBJECT_MISSING_ERRORS = new Set([
   'OfferDraftSubjectMissing',
   'OfferEstimateSubjectMissing',
   'OfferReviewSubjectMissing',
+  'InitiativeDossierSubjectMissing',
 ]);
 /** Soggetto presente ma non più adatto al compito: il rapporto si nega con il codice, senza chiamare il modello. */
 const SUBJECT_DENIED_ERRORS: Readonly<Record<string, string>> = {
@@ -53,6 +54,7 @@ const SUBJECT_DENIED_ERRORS: Readonly<Record<string, string>> = {
   OfferDraftCatalogEmpty: 'CATALOG_EMPTY',
   OfferDraftCatalogTooLarge: 'CATALOG_TOO_LARGE',
   WeeklyReviewNothingToReview: 'NOTHING_TO_REVIEW',
+  InitiativeDossierSubjectClosed: 'SUBJECT_CLOSED',
 };
 
 export interface AgentReportRunnerOptions {
@@ -109,6 +111,7 @@ export class AgentReportRunner {
           leadId: report.leadId,
           mailCandidateId: report.mailCandidateId,
           opportunityId: report.opportunityId,
+          initiativeId: report.initiativeId,
           periodYear: report.periodYear,
         }),
       );

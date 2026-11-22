@@ -136,6 +136,7 @@ export function toListItem(
     leadId: row.leadId,
     mailCandidateId: row.mailCandidateId,
     opportunityId: row.opportunityId,
+    initiativeId: row.initiativeId,
     periodYear: row.periodYear,
     scheduledFor: row.scheduledFor,
     requestedBy: row.requestedBy,

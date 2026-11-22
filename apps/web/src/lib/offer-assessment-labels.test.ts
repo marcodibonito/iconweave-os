@@ -75,7 +75,7 @@ describe('valutazione del CEO in parole', () => {
   });
 
   it('compito registrato: filtro, esito breve, blocchi ed esiti in parole del CEO', () => {
-    expect(REPORT_FILTER_ORDER.at(-2)).toBe('ceo.offer_assessment');
+    expect(REPORT_FILTER_ORDER.at(-3)).toBe('ceo.offer_assessment');
     expect(reportTask('ceo.offer_assessment')).toMatchObject({ title: 'Valutazione del CEO su un’offerta', requestLabel: 'Chiedi una valutazione al CEO' });
     expect(shortOutcome({ taskKey: 'ceo.offer_assessment', status: 'completed', outcomeCode: null, reportStatus: null, findings: null, model: null })).toBe(
       'Valutazione da leggere',

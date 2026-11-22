@@ -132,6 +132,7 @@ describe('compiti', () => {
       ['cto.system_report', 'cto', 'internal', true],
       ['cto.offer_estimate', 'cto', 'confidential', true],
       ['rnd.weekly_review', 'rnd', 'confidential', true],
+      ['rnd.initiative_dossier', 'rnd', 'confidential', true],
       ['rnd.research', 'rnd', 'public', false],
     ]);
   });
@@ -504,8 +505,9 @@ describe('controllo di un’assegnazione proposta', () => {
 
   it('dati pubblici o interni ⇒ nessuna violazione; voce senza regione ⇒ violazione con regione nulla', () => {
     expect(assignmentViolations('rnd', euEntry, null)).toEqual([]);
-    // la rassegna settimanale della ricerca (dati riservati) non va negli Stati Uniti; la ricerca pubblica sì
+    // la rassegna settimanale e il dossier dell'iniziativa (dati riservati) non vanno negli Stati Uniti; la ricerca pubblica sì
     expect(assignmentViolations('rnd', apiEntry, null)).toEqual([
+      { taskKey: 'rnd.initiative_dossier', dataClass: 'confidential', entryId: 'voce-api', role: 'primary', region: 'us' },
       { taskKey: 'rnd.weekly_review', dataClass: 'confidential', entryId: 'voce-api', role: 'primary', region: 'us' },
     ]);
     expect(assignmentViolations('cto', euEntry, euEntry)).toEqual([]);
@@ -514,6 +516,7 @@ describe('controllo di un’assegnazione proposta', () => {
       { taskKey: 'cto.offer_estimate', dataClass: 'confidential', entryId: 'voce-api', role: 'primary', region: 'us' },
     ]);
     expect(assignmentViolations('rnd', { ...apiEntry, route: 'openai' }, null)).toEqual([
+      { taskKey: 'rnd.initiative_dossier', dataClass: 'confidential', entryId: 'voce-api', role: 'primary', region: null },
       { taskKey: 'rnd.research', dataClass: 'public', entryId: 'voce-api', role: 'primary', region: null },
       { taskKey: 'rnd.weekly_review', dataClass: 'confidential', entryId: 'voce-api', role: 'primary', region: null },
     ]);

@@ -1556,8 +1556,36 @@ un rapporto in corso, una lettura non riuscita, l'anteprima `?pianifica=` del co
 all'esito della pianificazione e ai rimandi, `reportTaskCardHref`); apre anche la scheda che contiene l'elemento
 dell'ancora, al caricamento e su `hashchange`. Dentro nulla cambia; l'elenco dei rapporti resta sempre aperto.
 `--card-padding` vale due misure: in un `padding` va sempre da sola (prova in `narrow-layout-style.test.ts`).
-Prove: 3243 senza database (core 503, governor 114, contratti 359, database 61, integrations 296, API 104, worker 127,
-interfaccia 1679), 1575 su PostgreSQL reale (database 607, integrations 152, API 600, worker 216). Tutto il resto indicato qui
+Dossier dell'iniziativa (22/11/2026, Prompt 1 della puntata 52; baseline sezione 19 «R&D produce un dossier con fonti,
+limiti e confronto di almeno tre alternative», sezione 8; nessun dossier vero ancora chiesto, nessuna chiamata vera;
+interfaccia provata solo su `/anteprima-stile`): secondo compito dell'agente R&D, `rnd.initiative_dossier` (agente `rnd`,
+dati `confidential`: solo `local` o `eu` salvo forzatura, quindi una voce US assegnata a `rnd` chiede ora una forzatura
+per due compiti; risposta strutturata), su una sola iniziativa, chiesto solo a mano dalla scheda, mai pianificabile;
+stessa strada dei rapporti (coda `agent-report`, preflight, lease, `ModelGateway`, tetto di spesa, nessun secondo
+tentativo). La migrazione 0046 (nessuna tabella nuova: 63) aggiunge `agent_reports.initiative_id` con chiave esterna
+composta verso `initiatives` (obbligatoria per il compito, vietata per gli altri, solo `manual`, immutabile nel
+guardiano), `agent_reports_active_initiative_uq` (un solo dossier in corso per azienda, compito e iniziativa;
+`agent_reports_active_uq` ora per le sole righe senza soggetto), `agent_reports_initiative_idx` e il compito nei CHECK
+dei controlli e del riferimento manuale. Dati: `readInitiativeDossierFacts`
+(`packages/database/src/initiative-dossier-facts.ts`, `repeatable read, read only`), forma chiusa
+`initiativeDossierFactsSchema` (`packages/contracts/src/initiative-dossier.ts`, `schemaVersion` 1): iniziativa (testi
+ripuliti e troncati, costo massimo, giorni alla scadenza), evidenze «E1…» (al più 20), rischi e alternative del
+proprietario, risultati e note del diario «F1…» (al più 30, dalla più recente), spese solo come totali con le funzioni del
+diario, per ogni ref l'identificativo del rimando (il modello usa solo i ref), tetto di 40 KB. Iniziativa conclusa,
+respinta o annullata ⇒ `SUBJECT_CLOSED` (preflight, 422 su `initiativeId`, rapporto negato senza chiamata). Istruzioni
+fisse `INITIATIVE_DOSSIER_INSTRUCTIONS` (`apps/worker/src/agent-reports/initiative-dossier.ts`). Risposta
+`initiativeDossierOutputSchema`: sintesi, problema, fatti con 1–3 fonti, inferenze, ipotesi con come verificarle, limiti,
+3–5 alternative con esattamente una `non_procedere` (imposto dallo schema), evidenze da raccogliere, domande; nessun
+importo. Controlli `checkInitiativeDossier` in `output_checks` (`INVENTED_NUMBER`, `ACTION_CLAIM`, `UNKNOWN_REF`,
+`AMOUNT_CLAIM` gravi; `FACT_ON_HYPOTHESIS` avviso, sulla sola certezza dichiarata della fonte). API: `initiativeId` in
+`POST /agent-reports`, nel preflight e nel filtro. Interfaccia: sezione «Dossier dell'R&D» (`id="dossier-rnd"`) in
+`/iniziative/{id}` (conferma con modello, regione, dati e costo massimo; dossier come testo semplice con l'avvertenza
+che non dimostra la domanda di mercato; fonti come rimandi a `#evidenza-N` e `#voce-<id>`; «non procedere» in evidenza;
+avviso se l'iniziativa o il diario sono cambiati; aggiornamento automatico; storia), compito nel filtro e nella scheda di
+`/rapporti`; etichette in `lib/initiative-dossier-labels.ts`, componenti in `components/initiative-dossier.tsx` e
+`initiative-dossier-section.tsx`, Server Action in `app/iniziative/dossier-actions.ts`; demo in `/anteprima-stile`.
+Prove: 3276 senza database (core 507, governor 114, contratti 371, database 61, integrations 296, API 104, worker 130,
+interfaccia 1693), 1589 su PostgreSQL reale (database 614, integrations 152, API 603, worker 220). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

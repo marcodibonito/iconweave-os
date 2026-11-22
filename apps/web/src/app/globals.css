@@ -2074,6 +2074,9 @@ a.inv-month:hover { background: var(--surface-hover); }
 .report-findings { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
 .report-finding { display: grid; gap: var(--space-1); padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); background: var(--surface-soft); min-width: 0; }
 .report-finding-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+/* Dossier dell'iniziativa: «non procedere» segnato sul bordo, fonti citate che vanno a capo tra le parole. */
+.report-finding.dossier-stop { box-shadow: inset 0.25rem 0 0 var(--danger-mark); }
+.dossier-sources { display: block; overflow-wrap: anywhere; }
 .report-suggestions { display: grid; gap: var(--space-1); margin: 0; padding-left: 1.25rem; }
 .report-hash { display: grid; gap: var(--space-2); min-width: 0; }
 

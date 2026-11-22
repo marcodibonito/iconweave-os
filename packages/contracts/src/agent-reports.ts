@@ -32,6 +32,7 @@ import type { OfferAssessmentChecks, OfferAssessmentDataGroup, OfferAssessmentRe
 import type { EveningReportChecks, EveningReportDataGroup, EveningReportOutput } from './evening-report.js';
 import type { WeeklyReviewChecks, WeeklyReviewDataGroup, WeeklyReviewOutput } from './weekly-review.js';
 import type { CfoCommentaryChecks, CfoCommentaryDataGroup, CfoCommentaryOutput } from './cfo-commentary.js';
+import type { InitiativeDossierChecks, InitiativeDossierDataGroup, InitiativeDossierOutput } from './initiative-dossier.js';
 
 // Rapporti degli agenti (migrazione 0023), chiesti a mano dal proprietario: il rapporto tecnico del CTO
 // (`cto.system_report`), il briefing del mattino del CEO (`ceo.briefing`, schemi in `briefing-report.ts`) e la
@@ -46,7 +47,8 @@ import type { CfoCommentaryChecks, CfoCommentaryDataGroup, CfoCommentaryOutput }
 // della sera del CEO (`ceo.evening_report`, schemi in `evening-report.ts`, migrazione 0039: senza soggetto) e il commento
 // del CFO ai numeri del cruscotto (`cfo.commentary`, schemi in `cfo-commentary.ts`, migrazione 0040: su un anno) e la
 // rassegna settimanale della ricerca (`rnd.weekly_review`, schemi in `weekly-review.ts`, migrazione 0045: senza soggetto,
-// sulle iniziative della settimana). L'agente
+// sulle iniziative della settimana) e il dossier di un'iniziativa dell'R&D (`rnd.initiative_dossier`, schemi in
+// `initiative-dossier.ts`, migrazione 0046: il soggetto è l'iniziativa). L'agente
 // riceve un riassunto fatto SOLO di numeri, booleani, date, somme esatte e codici di insiemi chiusi, e scrive un
 // rapporto da leggere: nessun LLM decide nulla (regola 1). Il registro dei compiti (dati, risposta, gruppi) è in
 // `agent-report-tasks.ts`.
@@ -73,6 +75,7 @@ export const AGENT_REPORT_TASK_KEYS = [
   'ceo.evening_report',
   'cfo.commentary',
   'rnd.weekly_review',
+  'rnd.initiative_dossier',
 ] as const;
 export type AgentReportTaskKey = (typeof AGENT_REPORT_TASK_KEYS)[number];
 
@@ -82,7 +85,7 @@ export function isAgentReportTaskKey(value: unknown): value is AgentReportTaskKe
 
 /**
  * Compiti che si possono pianificare (migrazione 0025): solo quelli senza soggetto. La qualificazione di un lead e lo
- * smistamento di un candidato della posta, la bozza d'offerta, la stima del CTO, il parere del CFO e la valutazione del CEO di una trattativa si chiedono a mano, soggetto per soggetto; il database lo impone anche (`agent_report_schedules_task_key_ck`, `agent_reports_subject_origin_ck`).
+ * smistamento di un candidato della posta, la bozza d'offerta, la stima del CTO, il parere del CFO e la valutazione del CEO di una trattativa e il dossier di un'iniziativa si chiedono a mano, soggetto per soggetto; il database lo impone anche (`agent_report_schedules_task_key_ck`, `agent_reports_subject_origin_ck`).
  */
 export const SCHEDULABLE_REPORT_TASK_KEYS = ['cto.system_report', 'ceo.briefing', 'ceo.evening_report', 'rnd.weekly_review'] as const satisfies readonly AgentReportTaskKey[];
 export type SchedulableReportTaskKey = (typeof SCHEDULABLE_REPORT_TASK_KEYS)[number];
@@ -94,10 +97,11 @@ export function isSchedulableReportTaskKey(value: unknown): value is Schedulable
 /**
  * Soggetto del rapporto: il lead per la qualificazione (migrazione 0027), il candidato della posta per lo smistamento
  * (migrazione 0028), la trattativa per la bozza d'offerta (migrazione 0029), per la stima del CTO (migrazione 0031) e per
- * il parere del CFO (migrazione 0033) e per la valutazione del CEO (migrazione 0036), nessuno per gli altri compiti. Obbligatorio dove c'è, vietato dove non c'è (lo impone anche il
+ * il parere del CFO (migrazione 0033) e per la valutazione del CEO (migrazione 0036), l'iniziativa per il dossier dell'R&D
+ * (migrazione 0046), nessuno per gli altri compiti. Obbligatorio dove c'è, vietato dove non c'è (lo impone anche il
  * database). Un rapporto in corso alla volta per azienda, compito e soggetto.
  */
-export type AgentReportSubjectKind = 'lead' | 'mail_candidate' | 'opportunity';
+export type AgentReportSubjectKind = 'lead' | 'mail_candidate' | 'opportunity' | 'initiative';
 
 export function reportSubjectKind(taskKey: string): AgentReportSubjectKind | null {
   if (taskKey === 'cmo.lead_qualification') return 'lead';
@@ -110,6 +114,7 @@ export function reportSubjectKind(taskKey: string): AgentReportSubjectKind | nul
   ) {
     return 'opportunity';
   }
+  if (taskKey === 'rnd.initiative_dossier') return 'initiative';
   return null;
 }
 
@@ -125,10 +130,11 @@ export function reportNeedsPeriod(taskKey: string): boolean {
 }
 
 /** Campo della richiesta che indica il soggetto (per `field` negli errori). */
-export const REPORT_SUBJECT_FIELD: Readonly<Record<AgentReportSubjectKind, 'leadId' | 'mailCandidateId' | 'opportunityId'>> = {
+export const REPORT_SUBJECT_FIELD: Readonly<Record<AgentReportSubjectKind, 'leadId' | 'mailCandidateId' | 'opportunityId' | 'initiativeId'>> = {
   lead: 'leadId',
   mail_candidate: 'mailCandidateId',
   opportunity: 'opportunityId',
+  initiative: 'initiativeId',
 };
 
 /**
@@ -615,7 +621,8 @@ export type AgentReportOutput =
   | OfferAssessmentReportOutput
   | EveningReportOutput
   | CfoCommentaryOutput
-  | WeeklyReviewOutput;
+  | WeeklyReviewOutput
+  | InitiativeDossierOutput;
 /** Gruppi di dati inviati, di qualunque compito. */
 export type AgentReportDataGroup =
   | SystemReportDataGroup
@@ -628,7 +635,8 @@ export type AgentReportDataGroup =
   | OfferAssessmentDataGroup
   | EveningReportDataGroup
   | CfoCommentaryDataGroup
-  | WeeklyReviewDataGroup;
+  | WeeklyReviewDataGroup
+  | InitiativeDossierDataGroup;
 
 /** Controlli deterministici salvati con il rapporto: qualificazione di un lead, smistamento della posta, bozza d'offerta. */
 export type AgentReportChecks =
@@ -640,7 +648,8 @@ export type AgentReportChecks =
   | OfferAssessmentChecks
   | EveningReportChecks
   | CfoCommentaryChecks
-  | WeeklyReviewChecks;
+  | WeeklyReviewChecks
+  | InitiativeDossierChecks;
 
 /**
  * Chiave del compito nella richiesta: qualunque chiave ben formata. Un compito che non produce rapporti non è un errore
@@ -657,6 +666,8 @@ const reportLeadIdSchema = idSchema.optional();
 const reportMailCandidateIdSchema = idSchema.optional();
 /** Trattativa soggetto del rapporto: solo per `cmo.offer_draft`, `cto.offer_estimate`, `cfo.offer_review` e `ceo.offer_assessment` (obbligatoria lì, vietata altrove: 422). */
 const reportOpportunityIdSchema = idSchema.optional();
+/** Iniziativa soggetto del rapporto: solo per `rnd.initiative_dossier` (obbligatoria lì, vietata altrove: 422). */
+const reportInitiativeIdSchema = idSchema.optional();
 /**
  * Anno del commento del CFO: solo per `cfo.commentary`, predefinito l'anno in corso a Roma. Lo schema chiede un intero;
  * l'intervallo 2000–2099 (come il cruscotto) lo controlla la richiesta (422 `AGENT_REPORT_PERIOD_INVALID` con `field:
@@ -676,6 +687,7 @@ export const agentReportCreateSchema = z.strictObject({
   leadId: reportLeadIdSchema,
   mailCandidateId: reportMailCandidateIdSchema,
   opportunityId: reportOpportunityIdSchema,
+  initiativeId: reportInitiativeIdSchema,
   year: reportYearSchema,
 });
 export type AgentReportCreateRequest = z.output<typeof agentReportCreateSchema>;
@@ -684,7 +696,7 @@ export const agentReportListQuerySchema = z.strictObject({
   limit: listQueryShape.limit,
   offset: listQueryShape.offset,
   taskKey: z
-    .enum(AGENT_REPORT_TASK_KEYS, 'Compito non valido: cto.system_report, ceo.briefing, cmo.lead_qualification, cmo.mail_triage, cmo.offer_draft, cto.offer_estimate, cfo.offer_review, ceo.offer_assessment, ceo.evening_report, cfo.commentary o rnd.weekly_review')
+    .enum(AGENT_REPORT_TASK_KEYS, 'Compito non valido: cto.system_report, ceo.briefing, cmo.lead_qualification, cmo.mail_triage, cmo.offer_draft, cto.offer_estimate, cfo.offer_review, ceo.offer_assessment, ceo.evening_report, cfo.commentary, rnd.weekly_review o rnd.initiative_dossier')
     .optional(),
   status: z.enum(AGENT_REPORT_STATUSES, 'Stato non valido: queued, running, completed, failed o denied').optional(),
   origin: z.enum(AGENT_REPORT_ORIGINS, 'Origine non valida: manual o scheduled').optional(),
@@ -694,6 +706,8 @@ export const agentReportListQuerySchema = z.strictObject({
   mailCandidateId: reportMailCandidateIdSchema,
   /** Solo i rapporti di questa trattativa (bozze d'offerta, stime del CTO e pareri del CFO). */
   opportunityId: reportOpportunityIdSchema,
+  /** Solo i rapporti di questa iniziativa (dossier dell'R&D). */
+  initiativeId: reportInitiativeIdSchema,
   /** Solo i rapporti su questo anno (commenti del CFO al cruscotto). */
   year: reportYearQuerySchema,
   /** Solo i rapporti con questo ultimo giudizio del proprietario, o senza (`none`). */
@@ -706,6 +720,7 @@ export const agentReportPreflightQuerySchema = z.strictObject({
   leadId: reportLeadIdSchema,
   mailCandidateId: reportMailCandidateIdSchema,
   opportunityId: reportOpportunityIdSchema,
+  initiativeId: reportInitiativeIdSchema,
   year: reportYearQuerySchema,
 });
 export type AgentReportPreflightQuery = z.output<typeof agentReportPreflightQuerySchema>;
@@ -737,6 +752,8 @@ export interface AgentReportListItem {
   mailCandidateId: string | null;
   /** Trattativa soggetto del rapporto (solo `cmo.offer_draft`, `cto.offer_estimate`, `cfo.offer_review` e `ceo.offer_assessment`). */
   opportunityId: string | null;
+  /** Iniziativa soggetto del rapporto (solo `rnd.initiative_dossier`). */
+  initiativeId: string | null;
   /** Anno del cruscotto commentato (solo `cfo.commentary`). */
   periodYear: number | null;
   /** Codice d'esito di `failed` e `denied`; null altrimenti. */
@@ -807,7 +824,7 @@ export const AGENT_REPORT_BLOCKERS = [
   'SUBJECT_NOT_PENDING',
   /** Lotto dello smistamento: nessun candidato in attesa da smistare. */
   'NOTHING_TO_TRIAGE',
-  /** La trattativa della bozza d'offerta o della stima è chiusa (vinta o persa). */
+  /** La trattativa della bozza d'offerta o della stima è chiusa (vinta o persa), o l'iniziativa del dossier è conclusa, respinta o annullata. */
   'SUBJECT_CLOSED',
   /** Nessuna voce attiva del listino nella valuta della trattativa. */
   'CATALOG_EMPTY',

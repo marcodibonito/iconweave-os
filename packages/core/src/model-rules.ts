@@ -171,6 +171,17 @@ export const MODEL_TASKS = {
     dataClass: 'confidential',
     needs: { structuredOutput: true },
   },
+  // Dossier dell'iniziativa (22/11/2026, baseline sezione 19: «R&D produce un dossier con fonti, limiti e confronto di
+  // almeno tre alternative»): secondo compito dell'agente R&D, su UNA iniziativa. Riceve l'iniziativa con le evidenze
+  // (E1…), i rischi e le alternative del proprietario, i risultati e le note del diario (F1…) e i numeri del diario
+  // calcolati dal codice, e scrive fatti con la fonte, inferenze, ipotesi, limiti e almeno tre alternative (una è non
+  // procedere). Osserva e suggerisce, non decide (autonomia A). Dati dell'azienda ⇒ solo `local` o `eu`.
+  'rnd.initiative_dossier': {
+    agentKey: 'rnd',
+    label: 'Dossier dell’iniziativa',
+    dataClass: 'confidential',
+    needs: { structuredOutput: true },
+  },
   'rnd.research': {
     agentKey: 'rnd',
     label: 'Ricerca su fonti pubbliche',

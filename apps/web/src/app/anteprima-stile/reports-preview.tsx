@@ -21,7 +21,7 @@ import { ReportSchedulePanel } from '../../components/report-schedules';
 import { ReportTaskCard } from '../../components/report-task-card';
 import { LatestWeeklyReviewView, WeeklyReviewMentionView } from '../../components/weekly-review';
 import { weeklyReviewMention, weeklyReviewStaleText } from '../../lib/weekly-review-labels';
-import { isWeeklyReviewOutput, parseWeeklyReviewChecks } from '@iconweave/contracts';
+import { isInitiativeDossierOutput, isWeeklyReviewOutput, parseWeeklyReviewChecks } from '@iconweave/contracts';
 import {
   DEMO_WEEKLY_BAD,
   DEMO_WEEKLY_DONE,
@@ -29,6 +29,9 @@ import {
   DEMO_WEEKLY_INITIATIVE_ID,
   DEMO_WEEKLY_PREFLIGHT_EMPTY,
 } from './weekly-review-preview-data';
+import { DEMO_DOSSIER_BAD, DEMO_DOSSIER_DONE, DEMO_DOSSIER_FACTS, DEMO_DOSSIER_PREFLIGHT_CLOSED } from './dossier-preview-data';
+import { InitiativeDossierText } from '../../components/initiative-dossier';
+import { dossierStaleness } from '../../lib/initiative-dossier-labels';
 import { Card, Notice } from '../../components/ui';
 import { cfoCommentaryFactsFromDashboard, cfoCommentaryStaleness } from '@iconweave/contracts';
 import { commentaryStalenessText } from '../../lib/cfo-commentary-labels';
@@ -124,6 +127,7 @@ export function ReportsPreview() {
       <h3 className="model-subtitle">Dati inviati per il rapporto della sera (demo)</h3>
       <ReportFacts input={DEMO_EVENING_FACTS as unknown as Record<string, unknown>} inputHash={DEMO_EVENING_DONE.inputHash} taskKey="ceo.evening_report" />
       <WeeklyReviewPreview />
+      <InitiativeDossierPreview />
       <h3 className="model-subtitle">Prima di partire (demo: la conferma non accoda nulla)</h3>
       <ReportPreflight preflight={DEMO_REPORT_PREFLIGHT} />
       <div className="report-request">
@@ -454,6 +458,32 @@ function WeeklyReviewPreview() {
           staleText={weeklyReviewStaleText(DEMO_WEEKLY_DONE.finishedAt, new Date('2026-12-04T09:00:00.000Z'))}
         />
       )}
+    </>
+  );
+}
+
+/** Dossier dell'iniziativa: completo, con errori gravi, superato, e spento su un'iniziativa conclusa. */
+function InitiativeDossierPreview() {
+  const done = DEMO_DOSSIER_DONE.output;
+  const bad = DEMO_DOSSIER_BAD.output;
+  const stale = dossierStaleness(DEMO_DOSSIER_FACTS, { version: 4, journalTotal: 5, lastEntryAt: '2026-11-23T10:00:00.000Z' });
+  return (
+    <>
+      <h3 className="model-subtitle">Dossier dell’iniziativa: non partirebbe, l’iniziativa è conclusa (demo)</h3>
+      <ReportPreflight preflight={DEMO_DOSSIER_PREFLIGHT_CLOSED} />
+      <div className="report-request">
+        <ReportRequestButton preflight={DEMO_DOSSIER_PREFLIGHT_CLOSED} action={previewReportRequest} />
+      </div>
+      <h3 className="model-subtitle">Dossier completo, con le fonti, le alternative e i controlli superati (demo)</h3>
+      {done && isInitiativeDossierOutput(done) && (
+        <InitiativeDossierText output={done} checks={DEMO_DOSSIER_DONE.checks} input={DEMO_DOSSIER_DONE.input} onInitiativePage />
+      )}
+      <h3 className="model-subtitle">Dossier superato: l’iniziativa e il diario sono cambiati (demo)</h3>
+      <Notice tone="info">Il dossier è stato scritto su dati diversi da quelli di adesso: {stale.join(' ')} Puoi chiederne uno nuovo.</Notice>
+      <h3 className="model-subtitle">Dossier con un numero inventato, un importo, un’azione affermata, una fonte sconosciuta e un fatto su un’ipotesi (demo)</h3>
+      {bad && <ReportText output={bad} report={DEMO_DOSSIER_BAD} />}
+      <h3 className="model-subtitle">Dati inviati per il dossier (demo)</h3>
+      <ReportFacts input={DEMO_DOSSIER_FACTS as unknown as Record<string, unknown>} inputHash={DEMO_DOSSIER_DONE.inputHash} taskKey="rnd.initiative_dossier" />
     </>
   );
 }

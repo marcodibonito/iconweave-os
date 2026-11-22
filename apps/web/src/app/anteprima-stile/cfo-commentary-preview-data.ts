@@ -272,6 +272,7 @@ const commentaryBase = {
   leadId: null,
   mailCandidateId: null,
   opportunityId: null,
+  initiativeId: null,
   periodYear: 2026,
   status: 'completed',
   outcomeCode: null,

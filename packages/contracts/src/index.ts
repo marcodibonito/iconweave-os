@@ -27,6 +27,7 @@ export * from './agent-reports.js';
 export * from './briefing-report.js';
 export * from './evening-report.js';
 export * from './weekly-review.js';
+export * from './initiative-dossier.js';
 export * from './cfo-commentary.js';
 export * from './lead-qualification.js';
 export * from './mail-triage.js';

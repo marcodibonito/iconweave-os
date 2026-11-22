@@ -49,7 +49,7 @@ describe('registro dei compiti nel worker', () => {
   it('senza trattativa la lettura non parte; dati fuori forma ⇒ eccezione; controlli presenti', async () => {
     const spec = WORKER_REPORT_TASKS['ceo.offer_assessment'];
     await expect(
-      spec.readFacts({} as never, { organizationId: 'x', now: new Date(), leadId: null, mailCandidateId: null, opportunityId: null, periodYear: null }),
+      spec.readFacts({} as never, { organizationId: 'x', now: new Date(), leadId: null, mailCandidateId: null, opportunityId: null, initiativeId: null, periodYear: null }),
     ).rejects.toBeInstanceOf(ReportSubjectMissing);
     expect(() => spec.checkFacts({ schemaVersion: 1 })).toThrow();
     expect(spec.checkOutput?.(OUTPUT, {})).toMatchObject({ passed: true, graveErrors: [], warnings: [] });

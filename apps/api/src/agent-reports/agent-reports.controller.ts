@@ -82,6 +82,7 @@ export class AgentReportsController {
       leadId: query.leadId,
       mailCandidateId: query.mailCandidateId,
       opportunityId: query.opportunityId,
+      initiativeId: query.initiativeId,
       year: query.year,
     });
   }
