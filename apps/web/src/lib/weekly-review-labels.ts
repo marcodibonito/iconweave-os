@@ -182,8 +182,11 @@ export function weeklyRiskCountText(output: Pick<WeeklyReviewOutput, 'initiative
   return parts.length === 0 ? 'Nessun rischio segnalato' : `Rischi: ${parts.join(', ')}`;
 }
 
-/** Dove si chiede la rassegna e se ne accende la pianificazione. */
-export const WEEKLY_REVIEW_REQUEST_HREF = '/rapporti#pianificazione-rnd-weekly_review';
+/**
+ * Dove si chiede la rassegna e se ne accende la pianificazione, con la sua scheda aperta (`?scheda=`: l'ancora non arriva
+ * al server). Scritto qui per non importare `report-task-card.ts`; una prova lo confronta con `reportTaskCardHref`.
+ */
+export const WEEKLY_REVIEW_REQUEST_HREF = '/rapporti?scheda=rnd.weekly_review#pianificazione-rnd-weekly_review';
 
 // ——— Iniziative citate ———
 

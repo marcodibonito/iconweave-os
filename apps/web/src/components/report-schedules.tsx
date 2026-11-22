@@ -11,6 +11,7 @@ import type {
 import Link from 'next/link';
 import { blockerFix, reportHref, reportTask } from '../lib/agent-report-labels';
 import type { FormState } from '../lib/form-state';
+import { reportTaskCardHref } from '../lib/report-task-card';
 import {
   ENABLE_BLOCKER_TEXT,
   ESTIMATE_NOTE,
@@ -203,7 +204,7 @@ function PreviewConfirm({
           <TextAreaField name="reason" label="Motivo (facoltativo)" rows={2} maxLength={500} hint="Finisce nell'audit con la versione nuova." />
           <FormActions>
             <SubmitButton pendingLabel="Salvataggio…">{schedule.enabled ? 'Salva il cambio' : 'Accendi la pianificazione'}</SubmitButton>
-            <Link href={`/rapporti#${scheduleAnchor(schedule.taskKey)}`} className="ui-button ui-button-ghost">
+            <Link href={reportTaskCardHref(schedule.taskKey)} className="ui-button ui-button-ghost">
               Annulla
             </Link>
           </FormActions>

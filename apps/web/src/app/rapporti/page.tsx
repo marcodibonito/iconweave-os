@@ -4,19 +4,22 @@ import {
   type AgentReportListItem,
   type AgentReportPreflightResponse,
   type AgentReportSchedulePreviewResponse,
+  type AgentReportScheduleResponse,
   type AgentReportSchedulesResponse,
   AGENT_REPORT_ORIGINS,
   type ListResponse,
   type SchedulableReportTaskKey,
 } from '@iconweave/contracts';
-import { ReportPreflight, ReportRequestButton, ReportsEmpty, ReportsTable } from '../../components/agent-reports';
+import { ReportsEmpty, ReportsTable } from '../../components/agent-reports';
 import { AutoRefresh } from '../../components/auto-refresh';
 import { ReportSchedulePanel } from '../../components/report-schedules';
+import { ReportTaskCard } from '../../components/report-task-card';
 import Link from 'next/link';
 import { buttonClass, Card, FilterLinks, Notice, PageHeader, Pagination } from '../../components/ui';
 import { WorkPage } from '../../components/work-page';
 import { isActiveReport, REPORT_FILTER_ORDER, REPORT_STATUS, REPORT_TASK_ORDER, reportTask } from '../../lib/agent-report-labels';
-import { apiGet, type ApiRead } from '../../lib/api-data';
+import { apiGet } from '../../lib/api-data';
+import { type CardRead, readOpenTaskParam, REPORT_TASK_CARD_PARAM, taskCardOpen } from '../../lib/report-task-card';
 import { apiListQuery, type FilterSpec, listHref, type ListParams, listPagination, readListParams, type SearchParams } from '../../lib/list-params';
 import {
   ORIGIN_FILTER,
@@ -39,8 +42,6 @@ import {
   saveSystemReportSchedule,
   saveWeeklyReviewSchedule,
 } from './actions';
-
-import type { ReactNode } from 'react';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Rapporti · Iconweave OS' };
@@ -86,6 +87,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
   params.q = '';
   const outcome = readScheduleOutcome(search.esito);
   const previewRequest = readSchedulePreview(search);
+  const openTaskKey = readOpenTaskParam(search[REPORT_TASK_CARD_PARAM]);
   const [reports, schedules, preview, ...preflights] = await Promise.all([
     apiGet<ListResponse<AgentReportListItem>>(`/agent-reports${apiListQuery(params, FILTERS)}`),
     apiGet<AgentReportSchedulesResponse>('/agent-reports/schedules'),
@@ -138,15 +140,24 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
           </div>
         )}
         {REPORT_TASK_ORDER.map((taskKey, index) => {
-          const schedule = schedules.kind === 'ok' ? (schedules.data.items.find((item) => item.taskKey === taskKey) ?? null) : null;
+          const found = schedules.kind === 'ok' ? schedules.data.items.find((item) => item.taskKey === taskKey) : undefined;
+          const schedule: CardRead<AgentReportScheduleResponse> = found ? { kind: 'ok', data: found } : { kind: 'failed' };
+          const read = preflights[index];
+          const preflight: CardRead<AgentReportPreflightResponse> = read?.kind === 'ok' ? { kind: 'ok', data: read.data } : { kind: 'failed' };
           const own = previewFor(taskKey);
-          const preflight = preflights[index];
+          const open = taskCardOpen({
+            taskKey,
+            preflight,
+            schedule,
+            previewTaskKey: previewRequest.kind === 'none' ? null : previewRequest.taskKey,
+            openTaskKey,
+          });
           return (
-            <TaskCard key={taskKey} taskKey={taskKey} preflight={preflight}>
-              {schedule ? (
+            <ReportTaskCard key={taskKey} taskKey={taskKey} preflight={preflight} schedule={schedule} open={open} action={REQUEST_ACTIONS[taskKey]}>
+              {schedule.kind === 'ok' ? (
                 <ReportSchedulePanel
-                  schedule={schedule}
-                  preflight={preflight?.kind === 'ok' ? preflight.data : null}
+                  schedule={schedule.data}
+                  preflight={preflight.kind === 'ok' ? preflight.data : null}
                   preview={own.data}
                   previewError={own.error}
                   action={SCHEDULE_ACTIONS[taskKey]}
@@ -154,7 +165,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
               ) : (
                 <Notice tone="error">Non riesco a leggere ora la pianificazione: riprova più tardi.</Notice>
               )}
-            </TaskCard>
+            </ReportTaskCard>
           );
         })}
         {refreshing && (
@@ -220,35 +231,6 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
         </Card>
       </div>
     </WorkPage>
-  );
-}
-
-/** Scheda di un compito: che cosa fa, chi lo scriverebbe e dove, che cosa parte, quanto costa, e il suo pulsante. */
-function TaskCard({
-  taskKey,
-  preflight,
-  children,
-}: {
-  taskKey: SchedulableReportTaskKey;
-  preflight: ApiRead<AgentReportPreflightResponse> | undefined;
-  children: ReactNode;
-}) {
-  const task = reportTask(taskKey);
-  return (
-    <Card title={task.title} className="span-12">
-      <p className="card-note">{task.intro}</p>
-      {preflight?.kind === 'ok' ? (
-        <>
-          <ReportPreflight preflight={preflight.data} />
-          <div className="report-request">
-            <ReportRequestButton preflight={preflight.data} action={REQUEST_ACTIONS[taskKey]} />
-          </div>
-        </>
-      ) : (
-        <Notice tone="error">Non riesco a sapere ora chi scriverebbe {task.the}: riprova più tardi.</Notice>
-      )}
-      {children}
-    </Card>
   );
 }
 

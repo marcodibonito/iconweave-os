@@ -60,6 +60,27 @@ vera.
 Verifica: typecheck, build, prove e prove su PostgreSQL; prova nel browser. Riferisci l'esito reale.
 ```
 
+### Prompt 2 — Schede comprimibili nei rapporti
+
+Origine: richiesta del proprietario del 22/11/2026 («inserisci anche nei rapporti la possibilita di fare il
+collapsable»), dopo aver visto la pagina `/rapporti` allungarsi con la quarta scheda. Esegue un agente con il modello
+Opus 5.5.
+
+```text
+In `/rapporti` rendi comprimibile la scheda di ogni compito (briefing, rapporto della sera, rapporto del CTO, rassegna
+della ricerca), come i permessi in Impostazioni · Agenti: un `<details>` nativo con la freccia, che si apre e si chiude
+dalla tastiera.
+
+1. Da chiusa, la riga dice il nome del compito e lo stato in breve: rapporto in corso, può partire oppure spento, e la
+   pianificazione accesa o spenta.
+2. All'apertura della pagina le schede sono chiuse. Si apre da sola la scheda di un compito con un rapporto in corso,
+   quella dell'anteprima o dell'esito di una pianificazione appena cambiata e quella con una lettura non riuscita.
+3. Dentro la scheda nulla cambia: conferma, pianificazione e avvisi restano quelli di prima. L'elenco dei rapporti resta
+   sempre aperto.
+
+Verifica: typecheck, build, prove; prova nel browser, anche a 375 px. Riferisci l'esito reale.
+```
+
 ## Scaletta
 
 - **0:00–1:00** · Il lunedì dell'R&D: chi guarda le iniziative tutte insieme?

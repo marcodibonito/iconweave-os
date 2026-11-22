@@ -58,6 +58,25 @@ Add the weekly research review, the first task of the R&D agent. Fake providers 
 Check: typecheck, build, tests and PostgreSQL tests; test in the browser. Report the real outcome.
 ```
 
+### Prompt 2 — Collapsible cards in the reports page
+
+Source: owner request of 22/11/2026 («inserisci anche nei rapporti la possibilita di fare il collapsable»), after
+seeing the `/rapporti` page grow longer with the fourth card. Run by an agent using the Opus 5.5 model.
+
+```text
+In `/rapporti` make each task card collapsible (briefing, evening report, CTO report, research review), like the
+permissions in Settings · Agents: a native `<details>` with the arrow, opened and closed from the keyboard.
+
+1. When closed, the row shows the task name and a short status: report in progress, can start or disabled, and
+   scheduling on or off.
+2. When the page opens the cards are closed. A card opens on its own when its task has a report in progress, when it
+   holds the preview or the outcome of a scheduling change just made, or when a read failed.
+3. Nothing changes inside the card: confirmation, scheduling and notices stay as before. The report list is always
+   open.
+
+Check: typecheck, build, tests; test in the browser, also at 375 px. Report the real outcome.
+```
+
 ## Outline
 
 - **0:00–1:00** · R&D's Monday: who looks at all the initiatives together?

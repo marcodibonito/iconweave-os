@@ -1547,8 +1547,17 @@ dell'iniziativa ciò che ne dice l'ultima rassegna completata che la cita (tra l
 giorni; etichette in `lib/weekly-review-labels.ts`, letture in `lib/weekly-review-data.ts`, componenti in
 `components/weekly-review.tsx`; demo in `/anteprima-stile`. Il testo del modello non va mai in Telegram né nelle
 notifiche.
-Prove: 3223 senza database (core 503, governor 114, contratti 359, database 61, integrations 296, API 104, worker 127,
-interfaccia 1659), 1575 su PostgreSQL reale (database 607, integrations 152, API 600, worker 216). Tutto il resto indicato qui
+Schede comprimibili in `/rapporti` (22/11/2026, Prompt 2 della puntata 51, richiesta del proprietario): la scheda di ogni
+compito è un `<details>` nativo (`CollapsibleCard` in `components/collapsible-card.tsx`, client, classe `ui-card` più
+`.ui-collapsible-*` in `globals.css`; `ReportTaskCard` in `components/report-task-card.tsx`), chiusa all'apertura, con
+nella riga il nome e lo stato in breve (rapporto in coda o in preparazione, può partire o richiesta spenta,
+pianificazione accesa o spenta, lettura non riuscita). Si apre da sola (`taskCardOpen` in `lib/report-task-card.ts`) con
+un rapporto in corso, una lettura non riuscita, l'anteprima `?pianifica=` del compito o `?scheda=<compito>` (aggiunto
+all'esito della pianificazione e ai rimandi, `reportTaskCardHref`); apre anche la scheda che contiene l'elemento
+dell'ancora, al caricamento e su `hashchange`. Dentro nulla cambia; l'elenco dei rapporti resta sempre aperto.
+`--card-padding` vale due misure: in un `padding` va sempre da sola (prova in `narrow-layout-style.test.ts`).
+Prove: 3243 senza database (core 503, governor 114, contratti 359, database 61, integrations 296, API 104, worker 127,
+interfaccia 1679), 1575 su PostgreSQL reale (database 607, integrations 152, API 600, worker 216). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

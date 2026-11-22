@@ -9,6 +9,7 @@ import { BRIEFING_TASK, EVENING_TASK, reportTask, SYSTEM_REPORT_TASK, WEEKLY_REV
 import { prepare } from '../../lib/crm-forms';
 import { type FormState, success } from '../../lib/form-state';
 import { REPORT_SCHEDULE_FIELDS, reportScheduleSpec, scheduleAnchor } from '../../lib/report-schedule-labels';
+import { REPORT_TASK_CARD_PARAM } from '../../lib/report-task-card';
 import { refreshPages } from '../../lib/submit';
 
 /** Il compito non arriva dal browser: ogni compito ha la sua azione, con il compito scritto qui. */
@@ -51,7 +52,8 @@ async function saveSchedule(taskKey: SchedulableReportTaskKey, form: FormData): 
   const result = await apiSend<AgentReportScheduleResponse>(`/agent-reports/schedules/${encodeURIComponent(taskKey)}`, 'PUT', prepared.input, {
     fields: REPORT_SCHEDULE_FIELDS,
   });
-  const anchor = `#${scheduleAnchor(taskKey)}`;
+  // Il compito nell'indirizzo riapre la sua scheda (l'ancora non arriva al server).
+  const anchor = `&${REPORT_TASK_CARD_PARAM}=${encodeURIComponent(taskKey)}#${scheduleAnchor(taskKey)}`;
   if (!result.ok) {
     if (result.code !== 'AGENT_REPORT_SCHEDULE_VERSION_CONFLICT') return result.state;
     refreshPages();

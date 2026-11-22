@@ -101,7 +101,7 @@ describe('rassegna della ricerca nelle pagine delle iniziative', () => {
     expect(old).toContain('giorni fa');
     const none = renderToStaticMarkup(<LatestWeeklyReviewView latest={{ completed: null, pending: null }} now={NOW} />);
     expect(none).toContain('Nessuna rassegna ancora');
-    expect(none).toContain('/rapporti#pianificazione-rnd-weekly_review');
+    expect(none).toContain('/rapporti?scheda=rnd.weekly_review#pianificazione-rnd-weekly_review');
     const pending = renderToStaticMarkup(<LatestWeeklyReviewView latest={{ completed: null, pending: { ...DEMO_WEEKLY_DONE, status: 'queued' } }} now={NOW} />);
     expect(pending).toContain('in coda');
     expect(renderToStaticMarkup(<LatestWeeklyReviewView latest={null} now={NOW} />)).toContain('Non riesco a leggere');

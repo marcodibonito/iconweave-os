@@ -18,6 +18,7 @@ import { EmailAttachmentFacts, ProposalPdfPreview } from '../../components/email
 import { ProposalSendPreview } from '../../components/proposal-send';
 import { ProposalSendForm } from '../../components/proposal-send-form';
 import { ReportSchedulePanel } from '../../components/report-schedules';
+import { ReportTaskCard } from '../../components/report-task-card';
 import { LatestWeeklyReviewView, WeeklyReviewMentionView } from '../../components/weekly-review';
 import { weeklyReviewMention, weeklyReviewStaleText } from '../../lib/weekly-review-labels';
 import { isWeeklyReviewOutput, parseWeeklyReviewChecks } from '@iconweave/contracts';
@@ -138,6 +139,33 @@ export function ReportsPreview() {
       <ReportSchedulePanel schedule={DEMO_SCHEDULE_ON} preflight={null} preview={DEMO_SCHEDULE_PREVIEW} previewError={null} action={previewReportSchedule} />
       <h3 className="model-subtitle">Mai pianificato, turno saltato senza tetto (demo)</h3>
       <ReportSchedulePanel schedule={DEMO_SCHEDULE_OFF} preflight={null} preview={null} previewError={null} action={previewReportSchedule} />
+      <h3 className="model-subtitle">Schede dei compiti comprimibili: chiusa e aperta da sola con un rapporto in preparazione (demo)</h3>
+      <div className="grid">
+        <ReportTaskCard
+          taskKey="cto.system_report"
+          preflight={{ kind: 'ok', data: DEMO_REPORT_PREFLIGHT }}
+          schedule={{ kind: 'ok', data: DEMO_SCHEDULE_OFF }}
+          open={false}
+          action={previewReportRequest}
+        >
+          <ReportSchedulePanel schedule={DEMO_SCHEDULE_OFF} preflight={DEMO_REPORT_PREFLIGHT} preview={null} previewError={null} action={previewReportSchedule} />
+        </ReportTaskCard>
+        <ReportTaskCard
+          taskKey="cto.system_report"
+          preflight={{ kind: 'ok', data: DEMO_REPORT_PREFLIGHT_PENDING }}
+          schedule={{ kind: 'ok', data: { ...DEMO_SCHEDULE_ON, taskKey: 'cto.system_report' } }}
+          open
+          action={previewReportRequest}
+        >
+          <ReportSchedulePanel
+            schedule={{ ...DEMO_SCHEDULE_ON, taskKey: 'cto.system_report' }}
+            preflight={DEMO_REPORT_PREFLIGHT_PENDING}
+            preview={null}
+            previewError={null}
+            action={previewReportSchedule}
+          />
+        </ReportTaskCard>
+      </div>
       <h3 className="model-subtitle">Elenco (demo)</h3>
       <ReportsTable reports={[DEMO_REPORT_RUNNING, DEMO_SCHEDULED_BRIEFING, DEMO_BRIEFING_DONE, DEMO_REPORT_DONE, DEMO_REPORT_DENIED]} />
       <h3 className="model-subtitle">Rapporto completato (demo)</h3>
