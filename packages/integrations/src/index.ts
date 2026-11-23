@@ -6,6 +6,7 @@
 // `FakeLLMProvider` in `@iconweave/integrations/testing`.
 export * from './approval-presentation.js';
 export * from './approvals.js';
+export * from './documents/camt053.js';
 export * from './documents/proposal-pdf.js';
 export * from './emergency-stop.js';
 export * from './errors.js';

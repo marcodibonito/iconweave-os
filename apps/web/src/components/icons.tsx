@@ -40,6 +40,7 @@ import {
   StickyNote,
   TriangleExclamationPoint,
   Users,
+  Wallet,
 } from 'lucide-react';
 
 type IconProps = Omit<SVGProps<SVGSVGElement>, 'children'> & { size?: number };
@@ -129,3 +130,5 @@ export const InfoIcon = fromLucide(Info, 'InfoIcon');
 export const ReportIcon = fromLucide(FileChartColumn, 'ReportIcon');
 /** Iniziative: lampadina (un'idea da provare, con tetti e criteri). */
 export const InitiativeIcon = fromLucide(Lightbulb, 'InitiativeIcon');
+/** Banca: il portafoglio (conti ed estratti conto). */
+export const BankIcon = fromLucide(Wallet, 'BankIcon');

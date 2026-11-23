@@ -25,6 +25,7 @@
     "@iconweave/core": "workspace:*",
     "@iconweave/database": "workspace:*",
     "@iconweave/governor": "workspace:*",
+    "fast-xml-parser": "5.11.2",
     "jose": "6.2.17",
     "openai": "7.45.1",
     "pdf-lib": "1.17.1",

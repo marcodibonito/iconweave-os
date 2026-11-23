@@ -1645,8 +1645,35 @@ conferma finale) e `/impostazioni/gate/{G}/verbali/{id}` (verbale stampabile con
 riepilogo di Impostazioni; etichette in `lib/gate-labels.ts` (titoli delle prove come nella sezione 27), moduli in
 `lib/gate-forms.ts`, componenti in `components/gates.tsx` e `gate-decision-form.tsx`; demo in `/anteprima-stile`. Il
 vecchio `docs/gate/G1-verbale.md` resta solo storico.
-Prove: 3349 senza database (core 528, governor 114, contratti 387, database 61, integrations 296, API 107, worker 133,
-interfaccia 1723), 1627 su PostgreSQL reale (database 632, integrations 152, API 618, worker 225). Tutto il resto indicato qui
+Conti bancari ed estratti conto (23/11/2026, Prompt 1 della puntata 55; primo passo del blocco banca, spese,
+riconciliazione, scrittura su Fatture in Cloud con il consenso e bilancio gestionale, scelte del proprietario in
+`docs/DECISIONI.md`; nessun estratto vero ancora caricato; pagine vere non aperte nel browser, provate solo su
+`/anteprima-stile`): l'estratto lo scarica il proprietario dall'home banking e lo carica (nessuna credenziale bancaria,
+nessun collegamento PSD2, nessun Tool Gateway: è un dato inserito da lui). Formato CAMT.053 (`camt.053.001.02`–`001.08`);
+CSV, XLSX e PDF verranno dopo. Regole pure in `packages/core/src/iban-rules.ts` (normalizzazione, mod 97, lunghezze per
+paese, mascheramento) e `camt053-rules.ts` (saldo iniziale più movimenti uguale al finale in centesimi esatti, solo EUR,
+solo movimenti `BOOK`, impronta di deduplica: conto più `AcctSvcrRef`, altrimenti SHA-256 dei campi con un ordinale);
+lettore in `packages/integrations/src/documents/camt053.ts` con `fast-xml-parser` 5.11.2 (`processEntities: false`;
+`<!DOCTYPE` o `<!ENTITY` ⇒ `CAMT_DTD_FORBIDDEN` prima di leggere; tetti 10 MB e 20000 movimenti; codici `CAMT_*`). La
+migrazione 0049 aggiunge `bank_accounts` (IBAN unico per azienda, solo EUR, IBAN immutabile dopo il primo estratto,
+nessuna cancellazione), `bank_statement_imports` (impronta del file unica per azienda, periodo, saldi, conteggi, autore;
+il file non si conserva) e `bank_transactions` (importo col segno, verso coerente, controparte, IBAN della controparte,
+causale, riferimenti, chiave di deduplica unica per conto; immutabili e mai cancellati): 67 tabelle. API (sotto
+`OwnerSessionGuard`, schemi in `packages/contracts/src/bank.ts`): `GET|POST /bank-accounts`, `GET|PATCH
+/bank-accounts/{id}` (IBAN non valido ⇒ 422, doppio o già usato ⇒ 409, `field: 'iban'`), `POST /bank-statements`
+(corpo `application/xml`, nome nell'intestazione `x-file-name`, tetto applicato in streaming, altri tipi ⇒ 415; in una
+transazione caricamento e movimenti nuovi sotto un lock consultivo per conto; 422 `BANK_STATEMENT_INVALID` con
+`reason`, 422 `BANK_ACCOUNT_UNKNOWN` con l'IBAN mascherato, 409 `BANK_STATEMENT_DUPLICATE` col caricamento di prima),
+`GET /bank-statements`, `GET /bank-statements/{id}`, `GET /bank-transactions` (filtri conto, periodo, verso, ricerca,
+caricamento; `totals` su tutto il filtrato), `GET /bank-transactions/{id}`. Interfaccia: voce «Banca» nel gruppo
+Amministrazione, `/banca` (conti con IBAN mascherato e saldo dall'ultimo estratto), `/banca/conti/nuovo`,
+`/banca/conti/{id}`, `/banca/carica` (esito in parole: nuovi, già presenti, non contabilizzati), `/banca/movimenti` (regola
+comune degli elenchi, totali in `<tfoot>`, uscite in rosso col meno), `/banca/movimenti/{id}`, `/banca/caricamenti`;
+`next.config.ts` alza a 11 MB il corpo delle Server Actions e del proxy. Gli IBAN delle controparti sono dati personali:
+mai verso i modelli, le notifiche o i log. Etichette in `lib/bank-labels.ts`, moduli in `lib/bank-forms.ts`, parametri
+in `lib/bank-params.ts`, componenti in `components/bank.tsx`; demo in `/anteprima-stile`.
+Prove: 3477 senza database (core 584, governor 114, contratti 387, database 61, integrations 321, API 111, worker 133,
+interfaccia 1766), 1669 su PostgreSQL reale (database 654, integrations 152, API 638, worker 225). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

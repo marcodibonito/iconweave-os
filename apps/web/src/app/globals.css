@@ -525,6 +525,7 @@ button, input, select, textarea { font: inherit; }
   transition: border-color var(--transition), box-shadow var(--transition);
 }
 .ui-input::placeholder { color: var(--text-3); }
+.ui-input-file { min-height: auto; padding: var(--space-3); max-width: 100%; }
 .ui-input:focus-visible { border-color: var(--base-strong); outline-offset: 2px; }
 .ui-input-code { letter-spacing: 0.4em; font-variant-numeric: tabular-nums; }
 .ui-error { color: var(--danger-text); font-size: var(--text-note); }
@@ -1745,6 +1746,13 @@ a.cal-day.cal-today:hover { background: var(--base-hover); }
 .inv-vat { display: inline-block; white-space: nowrap; color: var(--text-2); font-weight: 400; }
 /* Importi negativi in pagina (note di credito, totali negativi): rosso del testo di pericolo, con il segno meno */
 .inv-negative { color: var(--danger-text); font-weight: 600; }
+/* Banca (puntata 55): causali e nomi della banca vanno a capo anche dentro le parole lunghe (riferimenti senza spazi),
+   così a 375px la pagina non scorre in orizzontale; l'IBAN non si spezza */
+.bank-text { overflow-wrap: anywhere; word-break: normal; }
+.bank-remittance { display: inline-block; max-width: 32rem; }
+.bank-iban { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.bank-note { color: var(--text-2); font-weight: 400; font-size: var(--text-sm); }
+.bank-upload-links { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
 .inv-vat .inv-negative { font-weight: 400; }
 .ui-table-total .inv-negative { font-weight: 700; }
 .ui-table-total .inv-vat .inv-negative { font-weight: 400; }

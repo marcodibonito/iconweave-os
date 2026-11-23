@@ -27,6 +27,7 @@ import {
 import { Button, buttonClass, Card, CheckRow, EmptyState, IconTile, ItemRow, List, Pill, Ring, Segmented } from '../../components/ui';
 import { isoDate, zonedParts } from '../../lib/calendar';
 import { AccountingPreview } from './accounting-preview';
+import { BankPreview } from './bank-preview';
 import { ComparisonPreview } from './comparison-preview';
 import { CrmPreview } from './crm-preview';
 import { GatesPreview } from './gates-preview';
@@ -259,6 +260,7 @@ export default function StylePreviewPage() {
 
           <AccountingPreview />
           <InvoicePreview />
+          <BankPreview />
           <CrmPreview />
           <GovernancePreview />
           <ModelsPreview />

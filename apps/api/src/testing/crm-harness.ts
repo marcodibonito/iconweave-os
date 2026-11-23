@@ -22,6 +22,8 @@ export type Api = <T = Record<string, unknown>>(
 
 export interface Harness {
   db: Database;
+  /** Indirizzo dell'API in ascolto (per le richieste con un corpo che non è JSON, per esempio un file). */
+  baseUrl: string;
   /** Indirizzo del database usa e getta (per una coda pg-boss che fa da worker nelle prove). */
   databaseUrl: string;
   /** Chiamata come proprietario dell'azienda A (predefinita) o con la sessione indicata (`null` = senza). */
@@ -109,6 +111,7 @@ export async function startHarness(): Promise<Harness> {
 
   return {
     db,
+    baseUrl,
     databaseUrl: testDb.url,
     api,
     raw,

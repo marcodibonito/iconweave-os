@@ -1,0 +1,52 @@
+import { describe, expect, it } from 'vitest';
+import { ACCOUNT_FILTERS, importFilters, transactionFilters } from './bank-params';
+import { apiListQuery, readListParams } from './list-params';
+
+const ACCOUNT = '11111111-2222-4333-8444-555555555555';
+const IMPORT = '66666666-7777-4888-9999-000000000000';
+
+describe('filtri dei movimenti bancari', () => {
+  it('conto, caricamento, verso e giorni validi vanno all’API con i nomi dell’API', () => {
+    const raw = { conto: ACCOUNT, caricamento: IMPORT, verso: 'outgoing', dal: '2026-10-01', al: '2026-10-31', q: 'hosting' };
+    const filters = transactionFilters(raw);
+    const params = readListParams(raw, filters);
+    const query = new URLSearchParams(apiListQuery(params, filters).slice(1));
+    expect(query.get('accountId')).toBe(ACCOUNT);
+    expect(query.get('importId')).toBe(IMPORT);
+    expect(query.get('direction')).toBe('outgoing');
+    expect(query.get('from')).toBe('2026-10-01');
+    expect(query.get('to')).toBe('2026-10-31');
+    expect(query.get('q')).toBe('hosting');
+  });
+
+  it('valori malformati si ignorano: nessun filtro, nessun errore', () => {
+    const raw = { conto: 'non-un-id', caricamento: '1; drop', verso: 'tutti', dal: '2026-02-30', al: '31/10/2026' };
+    const filters = transactionFilters(raw);
+    const params = readListParams(raw, filters);
+    expect(params.filters).toEqual({});
+    const query = new URLSearchParams(apiListQuery(params, filters).slice(1));
+    for (const name of ['accountId', 'importId', 'direction', 'from', 'to']) expect(query.has(name)).toBe(false);
+  });
+
+  it('un valore ripetuto nell’indirizzo vale il primo', () => {
+    const raw = { conto: [ACCOUNT, 'altro'] };
+    const params = readListParams(raw, transactionFilters(raw));
+    expect(params.filters.conto).toBe(ACCOUNT);
+  });
+});
+
+describe('filtri dei caricamenti e dei conti', () => {
+  it('caricamenti: solo il conto', () => {
+    const raw = { conto: ACCOUNT, verso: 'incoming' };
+    const filters = importFilters(raw);
+    const params = readListParams(raw, filters);
+    expect(apiListQuery(params, filters)).toBe(`?limit=50&offset=0&accountId=${ACCOUNT}`);
+  });
+
+  it('conti: stato attivo o disattivato, altro ignorato', () => {
+    expect(readListParams({ stato: 'false' }, ACCOUNT_FILTERS).filters).toEqual({ stato: 'false' });
+    expect(readListParams({ stato: 'forse' }, ACCOUNT_FILTERS).filters).toEqual({});
+    const params = readListParams({ stato: 'true' }, ACCOUNT_FILTERS);
+    expect(apiListQuery(params, ACCOUNT_FILTERS)).toContain('active=true');
+  });
+});

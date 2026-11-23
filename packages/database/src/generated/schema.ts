@@ -2879,3 +2879,136 @@ export const invoiceBalances = pgView("invoice_balances", {	invoiceId: uuid("inv
 	nextDueDate: date("next_due_date"),
 	paymentStatus: text("payment_status"),
 }).as(sql`SELECT i.id AS invoice_id, i.organization_id, i.direction, i.total_amount, CASE WHEN count(p.id) = 0 THEN i.total_amount ELSE sum(p.amount) END::numeric(14,2) AS due_amount, COALESCE(sum(p.amount) FILTER (WHERE p.status = 'paid'::text), 0::numeric)::numeric(14,2) AS paid_amount, CASE WHEN count(p.id) = 0 THEN i.total_amount ELSE COALESCE(sum(p.amount) FILTER (WHERE p.status = 'not_paid'::text), 0::numeric) END::numeric(14,2) AS open_amount, max(p.paid_on) FILTER (WHERE p.status = 'paid'::text) AS last_paid_on, min(p.due_date) FILTER (WHERE p.status = 'not_paid'::text) AS next_due_date, CASE WHEN count(p.id) FILTER (WHERE p.status = 'paid'::text) > 0 AND count(p.id) FILTER (WHERE p.status = 'not_paid'::text) = 0 THEN 'paid'::text WHEN count(p.id) FILTER (WHERE p.status = 'paid'::text) > 0 AND count(p.id) FILTER (WHERE p.status = 'not_paid'::text) > 0 THEN 'partial'::text ELSE 'unpaid'::text END AS payment_status FROM invoices i LEFT JOIN invoice_payments p ON p.organization_id = i.organization_id AND p.invoice_id = i.id AND p.removed_at IS NULL AND p.status <> 'reversed'::text GROUP BY i.id`);
+
+export const bankAccounts = pgTable("bank_accounts", {
+	id: uuid().defaultRandom().primaryKey().notNull(),
+	organizationId: uuid("organization_id").notNull(),
+	name: text().notNull(),
+	iban: text().notNull(),
+	currency: char({ length: 3 }).default('EUR').notNull(),
+	active: boolean().default(true).notNull(),
+	createdBy: uuid("created_by").notNull(),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+}, (table) => [
+	foreignKey({
+			columns: [table.organizationId],
+			foreignColumns: [organizations.id],
+			name: "bank_accounts_organization_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId, table.createdBy],
+			foreignColumns: [users.organizationId, users.id],
+			name: "bank_accounts_created_by_fkey"
+		}),
+	unique("bank_accounts_organization_id_id_uq").on(table.id, table.organizationId),
+	unique("bank_accounts_iban_uq").on(table.organizationId, table.iban),
+	check("bank_accounts_name_ck", sql`(btrim(name) <> ''::text) AND (char_length(name) <= 120)`),
+	check("bank_accounts_iban_ck", sql`iban ~ '^[A-Z]{2}[0-9]{2}[0-9A-Z]{11,30}$'::text`),
+	check("bank_accounts_currency_ck", sql`currency = 'EUR'::bpchar`),
+]);
+
+export const bankStatementImports = pgTable("bank_statement_imports", {
+	id: uuid().defaultRandom().primaryKey().notNull(),
+	organizationId: uuid("organization_id").notNull(),
+	accountId: uuid("account_id").notNull(),
+	fileName: text("file_name").notNull(),
+	fileSha256: text("file_sha256").notNull(),
+	statementIndex: smallint("statement_index").notNull(),
+	statementCount: smallint("statement_count").notNull(),
+	camtVersion: text("camt_version").notNull(),
+	messageId: text("message_id"),
+	statementRef: text("statement_ref"),
+	periodFrom: date("period_from").notNull(),
+	periodTo: date("period_to").notNull(),
+	openingBalance: numeric("opening_balance", { precision: 14, scale:  2 }).notNull(),
+	closingBalance: numeric("closing_balance", { precision: 14, scale:  2 }).notNull(),
+	currency: char({ length: 3 }).default('EUR').notNull(),
+	entriesRead: integer("entries_read").notNull(),
+	entriesNew: integer("entries_new").notNull(),
+	entriesExisting: integer("entries_existing").notNull(),
+	pendingSkipped: integer("pending_skipped").notNull(),
+	uploadedBy: uuid("uploaded_by").notNull(),
+	uploadedAt: timestamp("uploaded_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
+	insertedXact: bigint("inserted_xact", { mode: "number" }).default(0).notNull(),
+}, (table) => [
+	index("bank_statement_imports_account_idx").using("btree", table.organizationId.asc().nullsLast().op("timestamptz_ops"), table.accountId.asc().nullsLast().op("uuid_ops"), table.periodTo.desc().nullsFirst().op("timestamptz_ops"), table.uploadedAt.desc().nullsFirst().op("date_ops")),
+	foreignKey({
+			columns: [table.organizationId],
+			foreignColumns: [organizations.id],
+			name: "bank_statement_imports_organization_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId, table.accountId],
+			foreignColumns: [bankAccounts.organizationId, bankAccounts.id],
+			name: "bank_statement_imports_account_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId, table.uploadedBy],
+			foreignColumns: [users.organizationId, users.id],
+			name: "bank_statement_imports_uploaded_by_fkey"
+		}),
+	unique("bank_statement_imports_organization_id_id_uq").on(table.id, table.organizationId),
+	unique("bank_statement_imports_account_uq").on(table.id, table.organizationId, table.accountId),
+	unique("bank_statement_imports_file_uq").on(table.organizationId, table.fileSha256, table.statementIndex),
+	check("bank_statement_imports_sha_ck", sql`file_sha256 ~ '^[0-9a-f]{64}$'::text`),
+	check("bank_statement_imports_file_name_ck", sql`(btrim(file_name) <> ''::text) AND (char_length(file_name) <= 255) AND (file_name !~ '[/\\[:cntrl:]]'::text)`),
+	check("bank_statement_imports_index_ck", sql`((statement_count >= 1) AND (statement_count <= 1000)) AND (statement_index >= 0) AND (statement_index < statement_count)`),
+	check("bank_statement_imports_version_ck", sql`camt_version = ANY (ARRAY['001.02'::text, '001.03'::text, '001.04'::text, '001.05'::text, '001.06'::text, '001.07'::text, '001.08'::text])`),
+	check("bank_statement_imports_refs_ck", sql`((message_id IS NULL) OR ((btrim(message_id) <> ''::text) AND (char_length(message_id) <= 140))) AND ((statement_ref IS NULL) OR ((btrim(statement_ref) <> ''::text) AND (char_length(statement_ref) <= 140)))`),
+	check("bank_statement_imports_period_ck", sql`period_from <= period_to`),
+	check("bank_statement_imports_currency_ck", sql`currency = 'EUR'::bpchar`),
+	check("bank_statement_imports_counts_ck", sql`(entries_read >= 0) AND (entries_new >= 0) AND (entries_existing >= 0) AND (pending_skipped >= 0) AND ((entries_new + entries_existing) = entries_read)`),
+]);
+
+export const bankTransactions = pgTable("bank_transactions", {
+	id: uuid().defaultRandom().primaryKey().notNull(),
+	organizationId: uuid("organization_id").notNull(),
+	accountId: uuid("account_id").notNull(),
+	importId: uuid("import_id").notNull(),
+	bookingDate: date("booking_date").notNull(),
+	valueDate: date("value_date"),
+	amount: numeric({ precision: 14, scale:  2 }).notNull(),
+	currency: char({ length: 3 }).default('EUR').notNull(),
+	direction: text().notNull(),
+	reversal: boolean().default(false).notNull(),
+	batchCount: integer("batch_count").default(1).notNull(),
+	counterpartyName: text("counterparty_name"),
+	counterpartyIban: text("counterparty_iban"),
+	remittance: text(),
+	creditorReference: text("creditor_reference"),
+	accountServicerRef: text("account_servicer_ref"),
+	endToEndId: text("end_to_end_id"),
+	transactionId: text("transaction_id"),
+	bankTransactionCode: text("bank_transaction_code"),
+	dedupKey: text("dedup_key").notNull(),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+}, (table) => [
+	index("bank_transactions_account_booking_idx").using("btree", table.organizationId.asc().nullsLast().op("date_ops"), table.accountId.asc().nullsLast().op("uuid_ops"), table.bookingDate.desc().nullsFirst().op("uuid_ops"), table.id.asc().nullsLast().op("date_ops")),
+	index("bank_transactions_import_idx").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.importId.asc().nullsLast().op("uuid_ops")),
+	foreignKey({
+			columns: [table.organizationId],
+			foreignColumns: [organizations.id],
+			name: "bank_transactions_organization_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId, table.accountId],
+			foreignColumns: [bankAccounts.organizationId, bankAccounts.id],
+			name: "bank_transactions_account_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId, table.accountId, table.importId],
+			foreignColumns: [bankStatementImports.organizationId, bankStatementImports.accountId, bankStatementImports.id],
+			name: "bank_transactions_import_id_fkey"
+		}),
+	unique("bank_transactions_organization_id_id_uq").on(table.id, table.organizationId),
+	unique("bank_transactions_dedup_uq").on(table.organizationId, table.accountId, table.dedupKey),
+	check("bank_transactions_amount_ck", sql`amount <> (0)::numeric`),
+	check("bank_transactions_direction_ck", sql`(direction = ANY (ARRAY['incoming'::text, 'outgoing'::text])) AND ((direction = 'incoming'::text) = (amount > (0)::numeric))`),
+	check("bank_transactions_currency_ck", sql`currency = 'EUR'::bpchar`),
+	check("bank_transactions_batch_ck", sql`batch_count >= 0`),
+	check("bank_transactions_counterparty_iban_ck", sql`(counterparty_iban IS NULL) OR (counterparty_iban ~ '^[A-Z]{2}[0-9]{2}[0-9A-Z]{11,30}$'::text)`),
+	check("bank_transactions_texts_ck", sql`((counterparty_name IS NULL) OR ((btrim(counterparty_name) <> ''::text) AND (char_length(counterparty_name) <= 200))) AND ((remittance IS NULL) OR ((btrim(remittance) <> ''::text) AND (char_length(remittance) <= 2000))) AND ((creditor_reference IS NULL) OR ((btrim(creditor_reference) <> ''::text) AND (char_length(creditor_reference) <= 140))) AND ((account_servicer_ref IS NULL) OR ((btrim(account_servicer_ref) <> ''::text) AND (char_length(account_servicer_ref) <= 140))) AND ((end_to_end_id IS NULL) OR ((btrim(end_to_end_id) <> ''::text) AND (char_length(end_to_end_id) <= 140))) AND ((transaction_id IS NULL) OR ((btrim(transaction_id) <> ''::text) AND (char_length(transaction_id) <= 140))) AND ((bank_transaction_code IS NULL) OR ((btrim(bank_transaction_code) <> ''::text) AND (char_length(bank_transaction_code) <= 70)))`),
+	check("bank_transactions_dedup_key_ck", sql`dedup_key ~ '^(svcr:[^[:space:]].{0,139}|hash:[0-9a-f]{64})$'::text`),
+]);
