@@ -1,5 +1,5 @@
 import type { CommissionRuleCode } from '@iconweave/core';
-import type { GateErrorCode, InitiativeErrorCode, InitiativeJournalErrorCode, ModelComparisonErrorCode } from '@iconweave/contracts';
+import type { BankErrorCode, GateErrorCode, InitiativeErrorCode, InitiativeJournalErrorCode, ModelComparisonErrorCode } from '@iconweave/contracts';
 
 /**
  * Errori di dominio. Il codice decide la risposta HTTP. Le violazioni delle regole delle provvigioni
@@ -78,6 +78,8 @@ export type DomainErrorCode =
   | InitiativeJournalErrorCode
   // verbali dei gate G1–G5
   | GateErrorCode
+  // conti bancari ed estratti conto
+  | BankErrorCode
   | CommissionRuleCode;
 
 const statusByCode: Record<DomainErrorCode, number> = {
@@ -206,6 +208,20 @@ const statusByCode: Record<DomainErrorCode, number> = {
   GATE_ATTESTATION_INVALID: 422,
   // campo incoerente con la decisione o con le date (`field`)
   GATE_DECISION_INVALID: 422,
+  // conti bancari: IBAN che non passa il controllo (`field: 'iban'`); IBAN fisso dopo il primo estratto
+  BANK_ACCOUNT_IBAN_INVALID: 422,
+  BANK_ACCOUNT_IBAN_LOCKED: 409,
+  // estratto di un conto non registrato o non attivo (corpo con `ibanMasked` e `statementIndex`)
+  BANK_ACCOUNT_UNKNOWN: 422,
+  // file che non si legge (corpo con `reason`, uno di `BANK_STATEMENT_ERROR_REASONS`, e `details`)
+  BANK_STATEMENT_INVALID: 422,
+  // stesso file già caricato (corpo con `importId` del caricamento di prima, se noto)
+  BANK_STATEMENT_DUPLICATE: 409,
+  BANK_STATEMENT_FILE_NAME_INVALID: 422,
+  // profilo di lettura CSV o Excel cambiato nel frattempo (`field: 'expectedVersion'`, o al caricamento senza campo)
+  BANK_PROFILE_VERSION_CONFLICT: 409,
+  // file CSV o Excel su un conto senza profilo di lettura per quel formato (`field: 'accountId'`, corpo con `format`)
+  BANK_PROFILE_MISSING: 422,
   AMOUNT_INVALID: 422,
   RATE_INVALID: 422,
   MEASURE_INVALID: 422,

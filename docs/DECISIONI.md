@@ -939,6 +939,28 @@ ancora chiesta. Scelte dell'assistente:
   il proprietario crea la versione, dopo una nuova verifica della bozza nella pagina. Listino oltre 100 voci attive ⇒ la
   bozza si nega invece di scegliere quali mandare (soglia proposta).
 
+## Banca, spese, riconciliazione e bilancio gestionale (23 novembre 2026)
+
+Richiesta del proprietario: oltre alle fatture emesse e ricevute servono le spese, la lettura degli estratti conto, la
+riconciliazione delle fatture con incassi e pagamenti, la registrazione dei pagamenti su Fatture in Cloud e la vista
+del bilancio. Scelte del proprietario lo stesso giorno:
+
+- **Estratti conto da file esportato** dall'home banking e caricato dal proprietario: nessuna credenziale bancaria nel
+  sistema, nessun collegamento PSD2. La banca esporta CAMT.053, CSV, XLSX e PDF: si parte da **CAMT.053** (ISO 20022),
+  il più affidabile; CSV e XLSX si aggiungono tarati sulle colonne della banca, il PDF solo se serve.
+- **Spese**: dai movimenti bancari (uscite senza fattura, da classificare), inserite a mano con la ricevuta, e le
+  fatture ricevute lette da Fatture in Cloud, contate senza doppioni.
+- **Riconciliazione** calcolata dal codice (regola 1), mai da un modello; gli abbinamenti li conferma il proprietario.
+- **Scrittura degli incassi e dei pagamenti su Fatture in Cloud con il consenso**: ogni scrittura passa dal Tool
+  Gateway come azione L2 sul contenuto esatto. Serve un token FIC con i permessi di scrittura, da configurare dal
+  proprietario quando si arriva a quel passo. Registrare un incasso o un pagamento già avvenuto non è eseguire un
+  pagamento (L3 resta il pagamento vero, che il sistema non fa).
+- **Bilancio gestionale**: conto economico per competenza e per cassa, saldi dei conti, crediti e debiti aperti, per mese
+  e per anno. Non è il bilancio civilistico, che resta del commercialista.
+
+Ordine proposto: conti ed estratti conto (puntata 55), spese, riconciliazione, scrittura su Fatture in Cloud, bilancio.
+Restano aperti C01 (rapporto con Finance) e C02 (inserimento dei dati) per ciò che queste scelte non coprono.
+
 ## Stato al 12 novembre 2026
 
 - **Sviluppo ripartito da zero** (decisione del 12/11/2026): non esiste ancora codice del nuovo progetto. Nessuno

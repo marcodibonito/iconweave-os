@@ -171,6 +171,11 @@ export function useFormResult(): FormState {
 /** Errore generale in cima al modulo, oppure conferma dopo un invio riuscito. */
 function FormMessages() {
   const { state } = useContext(FormContext);
+  return <FormStateMessages state={state} />;
+}
+
+/** I messaggi di un esito del modulo, senza il modulo (li usa anche l'anteprima dello stile con esiti dimostrativi). */
+export function FormStateMessages({ state }: { state: FormState }) {
   const fieldCount = Object.keys(state.fieldErrors).length;
   if (state.status === 'success' && (state.message || state.results)) {
     return (
@@ -190,16 +195,20 @@ function FormMessages() {
     );
   }
   return (
-    <div className="ui-form-error" role="alert" tabIndex={-1}>
-      <p>{state.formError}</p>
-      {state.formErrorDetails && (
-        <ul>
-          {state.formErrorDetails.map((detail) => (
-            <li key={detail}>{detail}</li>
-          ))}
-        </ul>
-      )}
-    </div>
+    <>
+      <div className="ui-form-error" role="alert" tabIndex={-1}>
+        <p>{state.formError}</p>
+        {state.formErrorDetails && (
+          <ul>
+            {state.formErrorDetails.map((detail) => (
+              <li key={detail}>{detail}</li>
+            ))}
+          </ul>
+        )}
+      </div>
+      {/* rimandi che aiutano a rimediare (per esempio «Registra il conto» dopo un estratto di un conto sconosciuto) */}
+      {state.results && state.results.length > 0 && <ResultRows rows={state.results} />}
+    </>
   );
 }
 
@@ -567,6 +576,25 @@ export function FieldMessage({ name }: { name: string }) {
 }
 
 /** Gruppo di campi con un titolo (per esempio "Dati fiscali"). */
+/** Scelta di un file da caricare (per esempio un estratto conto): il file lo legge la Server Action, mai il browser. */
+export function FileField({ name, label, hint, required, wide = true, accept }: FieldBase & { accept?: string }) {
+  const { id, error, hintId, errorId } = useField(name);
+  return (
+    <FieldFrame id={id} label={label} required={required} hint={hint} hintId={hintId} error={error} errorId={errorId} wide={wide}>
+      <input
+        id={id}
+        name={name}
+        type="file"
+        className="ui-input ui-input-file"
+        accept={accept}
+        aria-required={required || undefined}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={describedBy(hint, hintId, error, errorId)}
+      />
+    </FieldFrame>
+  );
+}
+
 export function FieldGroup({ legend, children }: { legend: string; children: ReactNode }) {
   return (
     <fieldset className="ui-fieldset">

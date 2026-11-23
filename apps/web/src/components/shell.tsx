@@ -10,6 +10,7 @@ import {
   CalendarIcon,
   ChartIcon,
   ClientsIcon,
+  BankIcon,
   CommissionIcon,
   ContractIcon,
   DeadlineIcon,
@@ -50,6 +51,7 @@ export type Section =
   | 'f24'
   | 'fatture'
   | 'provvigioni'
+  | 'banca'
   | 'amministrazione'
   | 'impostazioni';
 
@@ -82,7 +84,7 @@ interface NavGroup {
  *   non un'impostazione; la sesta voce, come nel gruppo Amministrazione);
  * - le persone con cui si lavora: Clienti, Fornitori, CRM;
  * - i documenti che impegnano l'azienda: Cruscotto dell'amministrazione (numeri dall'API), Contratti, Abbonamenti, F24,
- *   Fatture, Provvigioni degli agenti di vendita.
+ *   Fatture, Provvigioni degli agenti di vendita, Banca (conti ed estratti conto caricati dal proprietario).
  */
 export const NAV_GROUPS: readonly NavGroup[] = [
   {
@@ -138,6 +140,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
       },
       { key: 'fatture', href: '/fatture', label: 'Fatture', Icon: InvoiceIcon },
       { key: 'provvigioni', href: '/provvigioni', label: 'Provvigioni', Icon: CommissionIcon },
+      { key: 'banca', href: '/banca', label: 'Banca', Icon: BankIcon },
     ],
   },
 ];

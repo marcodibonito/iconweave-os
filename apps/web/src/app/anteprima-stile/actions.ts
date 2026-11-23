@@ -9,6 +9,10 @@ import { gateDecisionSpec } from '../../lib/gate-forms';
 import { internalCostSpec } from '../../lib/internal-cost-forms';
 import { type AssignmentResult, modelBudgetSpec, modelCatalogCreateSpec } from '../../lib/model-forms';
 import { DEMO_VIOLATIONS } from './models-preview-data';
+import type { BankPreviewOutcome } from '../banca/actions';
+import { uploadSuccessState } from '../../lib/bank-labels';
+import { profileFromForm } from '../../lib/bank-profile-forms';
+import { DEMO_BANK_CSV_UPLOAD, DEMO_BANK_FILE_PREVIEW, DEMO_BANK_FILE_ROW_ERROR } from './bank-preview-data';
 
 export async function previewSubmit(): Promise<FormState> {
   if (process.env.NODE_ENV === 'production') notFound();
@@ -118,4 +122,30 @@ export async function previewGateDecision(form: FormData): Promise<FormState> {
   const prepared = prepare(gateDecisionSpec, form);
   if (!prepared.ok) return prepared.state;
   return { status: 'success', fieldErrors: {}, message: 'Esempio: verbale controllato (demo, nulla è stato firmato).' };
+}
+
+/**
+ * Anteprima del profilo di lettura della sola anteprima dello stile: il file non si legge (nessuna chiamata all'API);
+ * il profilo del modulo si controlla con lo stesso schema della pagina vera e si risponde con le righe dimostrative.
+ * Senza «righe da saltare in fondo» la riga del totale dà l'errore di riga, come farebbe il file vero.
+ */
+export async function previewBankFileDemo(form: FormData): Promise<BankPreviewOutcome> {
+  if (process.env.NODE_ENV === 'production') notFound();
+  const profile = profileFromForm(form, 'csv');
+  if (!profile.ok) return { status: 'ok', preview: { ...DEMO_BANK_FILE_PREVIEW, interpretation: null }, profileErrors: profile.fieldErrors };
+  return { status: 'ok', preview: profile.config.skipBottom > 0 ? DEMO_BANK_FILE_PREVIEW : DEMO_BANK_FILE_ROW_ERROR, profileErrors: null };
+}
+
+/** Salvataggio del profilo della sola anteprima: nulla si salva. */
+export async function previewBankProfileSave(form: FormData): Promise<FormState> {
+  if (process.env.NODE_ENV === 'production') notFound();
+  const profile = profileFromForm(form, 'csv');
+  if (!profile.ok) return { status: 'error', fieldErrors: profile.fieldErrors, formError: 'Controlla i campi segnati.' };
+  return { status: 'success', fieldErrors: {}, message: 'Esempio: profilo valido (demo, nulla è stato salvato).' };
+}
+
+/** Caricamento della sola anteprima: risponde come un CSV caricato senza saldi. */
+export async function previewBankUpload(): Promise<FormState> {
+  if (process.env.NODE_ENV === 'production') notFound();
+  return uploadSuccessState(DEMO_BANK_CSV_UPLOAD);
 }

@@ -67,6 +67,7 @@ const uniqueConstraints: Record<string, { field: string; message: string }> = {
     message: 'Esiste già una voce del catalogo con questa chiave.',
   },
   service_catalog_items_code_uq: { field: 'code', message: 'Esiste già una voce del listino con questo codice.' },
+  bank_accounts_iban_uq: { field: 'iban', message: 'Esiste già un conto con questo IBAN.' },
   proposals_opportunity_id_version_key: {
     field: 'version',
     message: 'Un\'altra versione dell\'offerta è stata appena creata: riprova.',
@@ -149,6 +150,29 @@ function initiativeJournalError(pg: PostgresErrorLike): DomainError | null {
 }
 
 /**
+ * Trigger e vincoli della 0049 (conti ed estratti conto). L'API controlla prima, con il conto bloccato; qui arriva solo
+ * una scrittura che non lo fa o una corsa: stessi codici del servizio.
+ */
+function bankError(pg: PostgresErrorLike): DomainError | null {
+  if (pg.code === '23001' && raisedBy(pg, 'bank_accounts_guard')) {
+    return new DomainError('BANK_ACCOUNT_IBAN_LOCKED', 'Il conto ha già estratti caricati: l\'IBAN non si cambia più.', 'iban');
+  }
+  if (raisedBy(pg, 'bank_statement_imports_profile_stale')) {
+    return new DomainError('BANK_PROFILE_VERSION_CONFLICT', 'Il profilo di lettura è cambiato mentre caricavi il file: ricaricalo.');
+  }
+  if (raisedBy(pg, 'bank_import_profiles_guard') && pg.code === '23514') {
+    return new DomainError('BANK_PROFILE_VERSION_CONFLICT', 'Il profilo di lettura è cambiato nel frattempo: ricarica la pagina.', 'expectedVersion');
+  }
+  if (raisedBy(pg, 'bank_statement_imports_guard') && pg.code === '23514') {
+    return new DomainError('BANK_ACCOUNT_UNKNOWN', 'Il conto dell\'estratto non è registrato o non è attivo.');
+  }
+  if (pg.code === '23505' && pg.constraint_name === 'bank_statement_imports_file_uq') {
+    return new DomainError('BANK_STATEMENT_DUPLICATE', 'Questo file è già stato caricato.');
+  }
+  return null;
+}
+
+/**
  * Traduce gli errori previsti dei vincoli del database in errori di dominio:
  * doppione ⇒ 409 con il campo, riferimento inesistente o dato incoerente ⇒ 422. Gli altri restano come sono.
  */
@@ -159,6 +183,8 @@ export function translateDatabaseError(error: unknown): DomainError | null {
   if (initiative) return initiative;
   const journal = initiativeJournalError(pg);
   if (journal) return journal;
+  const bank = bankError(pg);
+  if (bank) return bank;
   switch (pg.code) {
     case '23505': {
       const known = pg.constraint_name ? uniqueConstraints[pg.constraint_name] : undefined;

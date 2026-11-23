@@ -1,0 +1,41 @@
+// Filtri degli elenchi della Banca (puntata 55) nella regola comune degli elenchi (`FilterSpec`): i valori ammessi
+// dei filtri liberi (conto, caricamento, giorni) sono quello scritto nell'indirizzo, se ha la forma giusta; altrimenti
+// il filtro si ignora (come ogni valore non ammesso). Logica pura, provata in bank-params.test.ts.
+import { BANK_TRANSACTION_DIRECTIONS } from '@iconweave/contracts';
+import type { FilterSpec, SearchParams } from './list-params';
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+const first = (value: string | string[] | undefined): string => (Array.isArray(value) ? (value[0] ?? '') : (value ?? '')).trim();
+
+const validDay = (value: string): boolean => {
+  if (!DAY.test(value)) return false;
+  const date = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+};
+
+/** Un filtro il cui solo valore ammesso è quello dell'indirizzo, se passa il controllo. */
+function freeFilter(searchParams: SearchParams, param: string, apiParam: string, accept: (value: string) => boolean): FilterSpec {
+  const value = first(searchParams[param]);
+  return { param, apiParam, values: value !== '' && accept(value) ? [value] : [] };
+}
+
+/** Filtri dei movimenti: conto, caricamento, verso, dal giorno, al giorno. */
+export function transactionFilters(searchParams: SearchParams): FilterSpec[] {
+  return [
+    freeFilter(searchParams, 'conto', 'accountId', (value) => UUID.test(value)),
+    freeFilter(searchParams, 'caricamento', 'importId', (value) => UUID.test(value)),
+    { param: 'verso', apiParam: 'direction', values: BANK_TRANSACTION_DIRECTIONS },
+    freeFilter(searchParams, 'dal', 'from', validDay),
+    freeFilter(searchParams, 'al', 'to', validDay),
+  ];
+}
+
+/** Filtro dei caricamenti: il conto. */
+export function importFilters(searchParams: SearchParams): FilterSpec[] {
+  return [freeFilter(searchParams, 'conto', 'accountId', (value) => UUID.test(value))];
+}
+
+/** Filtro dei conti: lo stato. */
+export const ACCOUNT_FILTERS: readonly FilterSpec[] = [{ param: 'stato', apiParam: 'active', values: ['true', 'false'] }];
