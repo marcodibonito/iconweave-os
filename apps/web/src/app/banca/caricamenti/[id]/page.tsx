@@ -6,12 +6,23 @@ import { BalanceAmount } from '../../../../components/bank';
 import { ButtonLink, Card, DataList, PageHeader } from '../../../../components/ui';
 import { WorkPage } from '../../../../components/work-page';
 import { apiGet } from '../../../../lib/api-data';
+import { balanceSourceText, importFormatText } from '../../../../lib/bank-labels';
 import { countLabel, formatDate, formatDateTime } from '../../../../lib/format';
 import { requireOwner } from '../../../../lib/session';
 import { ServiceUnavailable } from '../../../service-unavailable';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Caricamento di un estratto · Iconweave OS' };
+
+function balanceView(amount: string | null, source: string | null) {
+  if (amount === null) return source ?? '—';
+  return (
+    <>
+      <BalanceAmount amount={amount} />
+      {source && <span className="bank-note"> · {source}</span>}
+    </>
+  );
+}
 
 export default async function BankImportPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -48,8 +59,8 @@ export default async function BankImportPage({ params }: { params: Promise<{ id:
           items={[
             { label: 'Conto', value: <Link href={`/banca/conti/${row.accountId}`}>{`${row.accountName} · ${row.ibanMasked}`}</Link> },
             { label: 'Periodo', value: `dal ${formatDate(row.periodFrom)} al ${formatDate(row.periodTo)}` },
-            { label: 'Saldo iniziale', value: <BalanceAmount amount={row.openingBalance} /> },
-            { label: 'Saldo finale', value: <BalanceAmount amount={row.closingBalance} /> },
+            { label: 'Saldo iniziale', value: balanceView(row.openingBalance, balanceSourceText(row, 'opening')) },
+            { label: 'Saldo finale', value: balanceView(row.closingBalance, balanceSourceText(row, 'closing')) },
             { label: 'Movimenti letti', value: countLabel(row.entriesRead, 'movimento', 'movimenti') },
             { label: 'Nuovi', value: row.entriesNew > 0 ? <Link href={`/banca/movimenti?caricamento=${row.id}`}>{String(row.entriesNew)}</Link> : '0' },
             { label: 'Già presenti, non ripetuti', value: String(row.entriesExisting) },
@@ -63,9 +74,23 @@ export default async function BankImportPage({ params }: { params: Promise<{ id:
             { label: 'Nome del file', value: plain(row.fileName) },
             { label: 'Estratto nel file', value: row.statementCount > 1 ? `${row.statementIndex + 1} di ${row.statementCount}` : 'L’unico del file' },
             { label: 'Impronta SHA-256 del file', value: <HashView hash={row.fileSha256} /> },
-            { label: 'Formato', value: `CAMT.053 versione ${row.camtVersion}` },
-            { label: 'Identificativo del messaggio', value: plain(row.messageId) },
-            { label: 'Riferimento dell’estratto', value: plain(row.statementRef) },
+            {
+              label: 'Formato',
+              value:
+                row.format !== 'camt053' && row.profileVersion !== null ? (
+                  <>
+                    {importFormatText(row)} · <Link href={`/banca/conti/${row.accountId}/profilo?formato=${row.format}`}>profilo del conto</Link>
+                  </>
+                ) : (
+                  importFormatText(row)
+                ),
+            },
+            ...(row.format === 'camt053'
+              ? [
+                  { label: 'Identificativo del messaggio', value: plain(row.messageId) },
+                  { label: 'Riferimento dell’estratto', value: plain(row.statementRef) },
+                ]
+              : []),
           ]}
         />
         <p className="ui-form-note">Il file non si conserva: restano i movimenti, il periodo, i saldi e la sua impronta.</p>

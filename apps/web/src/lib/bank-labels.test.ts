@@ -1,6 +1,6 @@
 import { BANK_STATEMENT_ERROR_REASONS, type BankStatementUploadResponse } from '@iconweave/contracts';
 import { describe, expect, it } from 'vitest';
-import { groupIban, statementErrorText, uploadErrorState, uploadPrecheck, uploadSuccessState } from './bank-labels';
+import { balanceSourceText, groupIban, importFormatText, statementErrorText, uploadErrorState, uploadPrecheck, uploadSuccessState } from './bank-labels';
 
 describe('motivi del rifiuto di un estratto', () => {
   it.each(BANK_STATEMENT_ERROR_REASONS)('%s ha una frase in parole', (reason) => {
@@ -29,7 +29,44 @@ describe('motivi del rifiuto di un estratto', () => {
   });
 });
 
+describe('errori dei file CSV ed Excel: riga e colonna in parole', () => {
+  it('data non valida con riga, colonna e campo', () => {
+    const text = statementErrorText('ROW_DATE_INVALID', { row: 6, column: 'A', field: 'bookingDate' });
+    expect(text).toContain('alla riga 6, colonna A');
+    expect(text).toContain('data dell’operazione');
+    expect(text).toMatch(/formato della data/);
+  });
+
+  it('saldi scritti che non tornano', () => {
+    const text = statementErrorText('BALANCE_MISMATCH', { openingBalance: '100.00', movementsTotal: '20.00', closingBalance: '130.00' });
+    expect(text).toMatch(/100,00/);
+    expect(text).toMatch(/130,00/);
+  });
+
+  it('dare e avere pieni insieme, solo la riga', () => {
+    expect(statementErrorText('ROW_BOTH_DEBIT_CREDIT', { row: 4 })).toContain('alla riga 4');
+  });
+});
+
 describe('risposta d’errore dell’API in parole', () => {
+  it('profilo mancante: rimando al profilo del formato, errore sul conto', () => {
+    const id = '11111111-2222-4333-8444-555555555555';
+    const state = uploadErrorState(422, { code: 'BANK_PROFILE_MISSING', accountId: id, format: 'xlsx' });
+    expect(state.formError).toMatch(/Excel/);
+    expect(state.fieldErrors.accountId).toBeTruthy();
+    expect(state.results?.[0]?.href).toBe(`/banca/conti/${id}/profilo?formato=xlsx`);
+    expect(uploadErrorState(422, { code: 'BANK_PROFILE_MISSING', accountId: '../x', format: 'csv' }).results).toBeUndefined();
+  });
+
+  it('profilo cambiato durante il caricamento', () => {
+    expect(uploadErrorState(409, { code: 'BANK_PROFILE_VERSION_CONFLICT' }).formError).toMatch(/carica di nuovo/);
+  });
+
+  it('saldo scritto male: errore accanto al campo', () => {
+    const state = uploadErrorState(400, { code: 'DATA_INVALID', field: 'openingBalance', message: 'Un importo come 1234,56' });
+    expect(state.fieldErrors.openingBalance).toBe('Un importo come 1234,56');
+  });
+
   it('estratto non valido: motivo noto in parole e codice del motivo', () => {
     const state = uploadErrorState(422, { code: 'BANK_STATEMENT_INVALID', reason: 'CAMT_DTD_FORBIDDEN', details: {} });
     expect(state.status).toBe('error');
@@ -89,6 +126,10 @@ describe('esito di un caricamento riuscito', () => {
     fileSha256: 'a'.repeat(64),
     statementIndex: 0,
     statementCount: 1,
+    format: 'camt053' as const,
+    profileId: null,
+    profileVersion: null,
+    declaredBalances: null,
     camtVersion: '001.02',
     messageId: null,
     statementRef: null,
@@ -128,5 +169,20 @@ describe('IBAN a gruppi di quattro', () => {
   it('spazi tolti e rimessi', () => {
     expect(groupIban('IT60X0542811101000000123456')).toBe('IT60 X054 2811 1010 0000 0123 456');
     expect(groupIban('IT60 X054 2811101000000123456')).toBe('IT60 X054 2811 1010 0000 0123 456');
+  });
+});
+
+describe('formato e saldi di un caricamento', () => {
+  it('CAMT.053 con la versione, CSV con il profilo', () => {
+    expect(importFormatText({ format: 'camt053', camtVersion: '001.02', profileVersion: null })).toBe('CAMT.053 versione 001.02');
+    expect(importFormatText({ format: 'csv', camtVersion: null, profileVersion: 3 })).toMatch(/profilo di lettura versione 3/);
+  });
+
+  it('da dove viene il saldo', () => {
+    expect(balanceSourceText({ format: 'camt053', declaredBalances: null }, 'opening')).toBeNull();
+    expect(balanceSourceText({ format: 'csv', declaredBalances: null }, 'closing')).toMatch(/Non scritto/);
+    expect(balanceSourceText({ format: 'xlsx', declaredBalances: 'both' }, 'opening')).toMatch(/Scritto da te/);
+    expect(balanceSourceText({ format: 'csv', declaredBalances: 'closing' }, 'opening')).toMatch(/Ricavato dal saldo finale/);
+    expect(balanceSourceText({ format: 'csv', declaredBalances: 'opening' }, 'closing')).toMatch(/Ricavato dal saldo iniziale/);
   });
 });

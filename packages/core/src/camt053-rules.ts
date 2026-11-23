@@ -485,6 +485,7 @@ export const BANK_DEDUP_KEY_PATTERN = /^(svcr:[^\s].{0,139}|hash:[0-9a-f]{64})$/
 
 /** Contenuto del movimento che entra nell'impronta quando la banca non dà `AcctSvcrRef`. */
 export function bankEntryFingerprint(iban: string, entry: BankEntry, ordinal: number): string {
+  // anche per i movimenti letti da CSV ed Excel (`bank-file-profile-rules.ts`): nessun `AcctSvcrRef`, sempre l'impronta
   const content = canonicalJson({
     account: normalizeIban(iban),
     bookingDate: entry.bookingDate,
@@ -514,7 +515,7 @@ export function bankEntryFingerprint(iban: string, entry: BankEntry, ordinal: nu
  *   successivi entrano come nuovi (corretto); se la banca cambia il testo della causale tra due esportazioni, lo stesso
  *   movimento senza riferimento entra due volte.
  */
-export function bankDedupKeys(statements: readonly BankStatement[]): string[][] {
+export function bankDedupKeys(statements: ReadonlyArray<Pick<BankStatement, 'iban' | 'entries'>>): string[][] {
   const svcrCount = new Map<string, number>();
   for (const statement of statements) {
     for (const entry of statement.entries) {

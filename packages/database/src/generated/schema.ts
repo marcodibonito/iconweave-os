@@ -2908,6 +2908,39 @@ export const bankAccounts = pgTable("bank_accounts", {
 	check("bank_accounts_currency_ck", sql`currency = 'EUR'::bpchar`),
 ]);
 
+export const bankImportProfiles = pgTable("bank_import_profiles", {
+	id: uuid().defaultRandom().primaryKey().notNull(),
+	organizationId: uuid("organization_id").notNull(),
+	accountId: uuid("account_id").notNull(),
+	format: text().notNull(),
+	version: integer().notNull(),
+	config: jsonb().notNull(),
+	createdBy: uuid("created_by").notNull(),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+}, (table) => [
+	foreignKey({
+			columns: [table.organizationId],
+			foreignColumns: [organizations.id],
+			name: "bank_import_profiles_organization_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId, table.accountId],
+			foreignColumns: [bankAccounts.organizationId, bankAccounts.id],
+			name: "bank_import_profiles_account_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId, table.createdBy],
+			foreignColumns: [users.organizationId, users.id],
+			name: "bank_import_profiles_created_by_fkey"
+		}),
+	unique("bank_import_profiles_organization_id_id_uq").on(table.id, table.organizationId),
+	unique("bank_import_profiles_account_format_uq").on(table.id, table.organizationId, table.accountId, table.format),
+	unique("bank_import_profiles_version_uq").on(table.organizationId, table.accountId, table.format, table.version),
+	check("bank_import_profiles_version_ck", sql`version >= 1`),
+	check("bank_import_profiles_config_ck", sql`CHECK (COALESCE(((jsonb_typeof(config) = 'object'::text) AND (octet_length((config)::text) <= 16384) AND ((config ->> 'format'::text) = format) AND (jsonb_typeof((config -> 'columns'::text)) = 'object'::text) AND (jsonb_typeof(((config -> 'columns'::text) -> 'bookingDate'::text)) = 'object'::text) AND (jsonb_typeof(((config -> 'columns'::text) -> 'amount'::text)) = 'object'::text) AND ((((config -> 'columns'::text) -> 'amount'::text) ->> 'mode'::text) = ANY (ARRAY['single'::text, 'debit_credit'::text])) AND (jsonb_typeof((config -> 'headerRow'::text)) = ANY (ARRAY['null'::text, 'number'::text])) AND (jsonb_typeof((config -> 'skipTop'::text)) = 'number'::text) AND (jsonb_typeof((config -> 'skipBottom'::text)) = 'number'::text) AND ((config ->> 'dateFormat'::text) = ANY (ARRAY['dd/mm/yyyy'::text, 'dd-mm-yyyy'::text, 'dd.mm.yyyy'::text, 'yyyy-mm-dd'::text, 'dd/mm/yy'::text, 'excel_serial'::text])) AND ((config ->> 'decimalSeparator'::text) = ANY (ARRAY[','::text, '.'::text])) AND ((config ->> 'thousandsSeparator'::text) = ANY (ARRAY['none'::text, '.'::text, ','::text, ' '::text, ''''::text])) AND ((format <> 'csv'::text) OR (((config ->> 'delimiter'::text) = ANY (ARRAY[';'::text, ','::text, '	'::text, '|'::text])) AND ((config ->> 'encoding'::text) = ANY (ARRAY['utf-8'::text, 'windows-1252'::text, 'iso-8859-1'::text])))) AND ((format <> 'xlsx'::text) OR ((jsonb_typeof((config -> 'sheet'::text)) = 'object'::text) AND (((config -> 'sheet'::text) ->> 'kind'::text) = ANY (ARRAY['index'::text, 'name'::text]))))), false`),
+	check("bank_import_profiles_format_ck", sql`format = ANY (ARRAY['csv'::text, 'xlsx'::text])`),
+]);
+
 export const bankStatementImports = pgTable("bank_statement_imports", {
 	id: uuid().defaultRandom().primaryKey().notNull(),
 	organizationId: uuid("organization_id").notNull(),
@@ -2916,13 +2949,13 @@ export const bankStatementImports = pgTable("bank_statement_imports", {
 	fileSha256: text("file_sha256").notNull(),
 	statementIndex: smallint("statement_index").notNull(),
 	statementCount: smallint("statement_count").notNull(),
-	camtVersion: text("camt_version").notNull(),
+	camtVersion: text("camt_version"),
 	messageId: text("message_id"),
 	statementRef: text("statement_ref"),
 	periodFrom: date("period_from").notNull(),
 	periodTo: date("period_to").notNull(),
-	openingBalance: numeric("opening_balance", { precision: 14, scale:  2 }).notNull(),
-	closingBalance: numeric("closing_balance", { precision: 14, scale:  2 }).notNull(),
+	openingBalance: numeric("opening_balance", { precision: 14, scale:  2 }),
+	closingBalance: numeric("closing_balance", { precision: 14, scale:  2 }),
 	currency: char({ length: 3 }).default('EUR').notNull(),
 	entriesRead: integer("entries_read").notNull(),
 	entriesNew: integer("entries_new").notNull(),
@@ -2932,8 +2965,17 @@ export const bankStatementImports = pgTable("bank_statement_imports", {
 	uploadedAt: timestamp("uploaded_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
 	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
 	insertedXact: bigint("inserted_xact", { mode: "number" }).default(0).notNull(),
+	format: text().default('camt053').notNull(),
+	profileId: uuid("profile_id"),
+	declaredBalances: text("declared_balances"),
 }, (table) => [
 	index("bank_statement_imports_account_idx").using("btree", table.organizationId.asc().nullsLast().op("timestamptz_ops"), table.accountId.asc().nullsLast().op("uuid_ops"), table.periodTo.desc().nullsFirst().op("timestamptz_ops"), table.uploadedAt.desc().nullsFirst().op("date_ops")),
+	index("bank_statement_imports_profile_idx").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.profileId.asc().nullsLast().op("uuid_ops")).where(sql`(profile_id IS NOT NULL)`),
+	foreignKey({
+			columns: [table.organizationId, table.accountId, table.format, table.profileId],
+			foreignColumns: [bankImportProfiles.organizationId, bankImportProfiles.accountId, bankImportProfiles.format, bankImportProfiles.id],
+			name: "bank_statement_imports_profile_id_fkey"
+		}),
 	foreignKey({
 			columns: [table.organizationId],
 			foreignColumns: [organizations.id],
@@ -2955,11 +2997,11 @@ export const bankStatementImports = pgTable("bank_statement_imports", {
 	check("bank_statement_imports_sha_ck", sql`file_sha256 ~ '^[0-9a-f]{64}$'::text`),
 	check("bank_statement_imports_file_name_ck", sql`(btrim(file_name) <> ''::text) AND (char_length(file_name) <= 255) AND (file_name !~ '[/\\[:cntrl:]]'::text)`),
 	check("bank_statement_imports_index_ck", sql`((statement_count >= 1) AND (statement_count <= 1000)) AND (statement_index >= 0) AND (statement_index < statement_count)`),
-	check("bank_statement_imports_version_ck", sql`camt_version = ANY (ARRAY['001.02'::text, '001.03'::text, '001.04'::text, '001.05'::text, '001.06'::text, '001.07'::text, '001.08'::text])`),
 	check("bank_statement_imports_refs_ck", sql`((message_id IS NULL) OR ((btrim(message_id) <> ''::text) AND (char_length(message_id) <= 140))) AND ((statement_ref IS NULL) OR ((btrim(statement_ref) <> ''::text) AND (char_length(statement_ref) <= 140)))`),
 	check("bank_statement_imports_period_ck", sql`period_from <= period_to`),
 	check("bank_statement_imports_currency_ck", sql`currency = 'EUR'::bpchar`),
 	check("bank_statement_imports_counts_ck", sql`(entries_read >= 0) AND (entries_new >= 0) AND (entries_existing >= 0) AND (pending_skipped >= 0) AND ((entries_new + entries_existing) = entries_read)`),
+	check("bank_statement_imports_format_ck", sql`CHECK (COALESCE((((format = 'camt053'::text) AND (camt_version = ANY (ARRAY['001.02'::text, '001.03'::text, '001.04'::text, '001.05'::text, '001.06'::text, '001.07'::text, '001.08'::text])) AND (profile_id IS NULL) AND (declared_balances IS NULL) AND (opening_balance IS NOT NULL) AND (closing_balance IS NOT NULL)) OR ((format = ANY (ARRAY['csv'::text, 'xlsx'::text])) AND (camt_version IS NULL) AND (profile_id IS NOT NULL) AND (statement_index = 0) AND (statement_count = 1) AND (message_id IS NULL) AND (statement_ref IS NULL) AND (pending_skipped = 0) AND (((opening_balance IS NULL) AND (closing_balance IS NULL) AND (declared_balances IS NULL)) OR ((opening_balance IS NOT NULL) AND (closing_balance IS NOT NULL) AND (declared_balances = ANY (ARRAY['opening'::text, 'closing'::text, 'both'::text])))))), false`),
 ]);
 
 export const bankTransactions = pgTable("bank_transactions", {

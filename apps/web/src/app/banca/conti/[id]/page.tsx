@@ -6,7 +6,7 @@ import { ActionForm, FormActions, SubmitButton } from '../../../../components/fo
 import { ButtonLink, Card, DataList, Notice, PageHeader, Pill } from '../../../../components/ui';
 import { WorkPage } from '../../../../components/work-page';
 import { apiGet } from '../../../../lib/api-data';
-import { groupIban } from '../../../../lib/bank-labels';
+import { BANK_FORMAT_LABEL, bankProfileHref, groupIban } from '../../../../lib/bank-labels';
 import { outcomeMessage } from '../../../../lib/crm-labels';
 import { countLabel, formatDate, formatDateTime } from '../../../../lib/format';
 import type { SearchParams } from '../../../../lib/list-params';
@@ -41,7 +41,7 @@ export default async function BankAccountPage({ params, searchParams }: { params
           meta={account.active ? <Pill tone="success">Attivo</Pill> : <Pill tone="neutral">Disattivato</Pill>}
           actions={
             account.active ? (
-              <ButtonLink href="/banca/carica" variant="primary">
+              <ButtonLink href={`/banca/carica?conto=${account.id}`} variant="primary">
                 Carica un estratto
               </ButtonLink>
             ) : undefined
@@ -65,7 +65,26 @@ export default async function BankAccountPage({ params, searchParams }: { params
                 'Nessun estratto caricato'
               ),
             },
-            { label: 'Ultimo caricamento', value: last ? <Link href={`/banca/caricamenti/${last.importId}`}>{formatDateTime(last.uploadedAt)}</Link> : '—' },
+            {
+              label: 'Ultimo caricamento',
+              value: account.lastImport ? (
+                <>
+                  <Link href={`/banca/caricamenti/${account.lastImport.importId}`}>{formatDateTime(account.lastImport.uploadedAt)}</Link> ·{' '}
+                  {BANK_FORMAT_LABEL[account.lastImport.format]}
+                  {!account.lastImport.hasBalances && ', senza saldi: il saldo qui sopra resta quello dell’ultimo estratto che li aveva'}
+                </>
+              ) : (
+                '—'
+              ),
+            },
+            ...(['csv', 'xlsx'] as const).map((format) => ({
+              label: `Profilo ${BANK_FORMAT_LABEL[format]}`,
+              value: (
+                <Link href={bankProfileHref(account.id, format)}>
+                  {account.importProfiles[format] === null ? 'Non ancora scritto: scrivilo' : `Versione ${account.importProfiles[format]}`}
+                </Link>
+              ),
+            })),
             {
               label: 'Movimenti',
               value: account.transactionCount > 0 ? <Link href={`/banca/movimenti?conto=${account.id}`}>{countLabel(account.transactionCount, 'movimento', 'movimenti')}</Link> : 'Nessuno',

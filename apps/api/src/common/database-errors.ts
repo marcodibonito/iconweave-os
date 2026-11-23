@@ -157,6 +157,12 @@ function bankError(pg: PostgresErrorLike): DomainError | null {
   if (pg.code === '23001' && raisedBy(pg, 'bank_accounts_guard')) {
     return new DomainError('BANK_ACCOUNT_IBAN_LOCKED', 'Il conto ha già estratti caricati: l\'IBAN non si cambia più.', 'iban');
   }
+  if (raisedBy(pg, 'bank_statement_imports_profile_stale')) {
+    return new DomainError('BANK_PROFILE_VERSION_CONFLICT', 'Il profilo di lettura è cambiato mentre caricavi il file: ricaricalo.');
+  }
+  if (raisedBy(pg, 'bank_import_profiles_guard') && pg.code === '23514') {
+    return new DomainError('BANK_PROFILE_VERSION_CONFLICT', 'Il profilo di lettura è cambiato nel frattempo: ricarica la pagina.', 'expectedVersion');
+  }
   if (raisedBy(pg, 'bank_statement_imports_guard') && pg.code === '23514') {
     return new DomainError('BANK_ACCOUNT_UNKNOWN', 'Il conto dell\'estratto non è registrato o non è attivo.');
   }

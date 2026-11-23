@@ -79,7 +79,7 @@ export const importColumns: ReadonlyArray<Column<BankStatementImportResponse>> =
     header: 'Movimenti',
     cell: (row) => `${countLabel(row.entriesNew, 'nuovo', 'nuovi')}, ${countLabel(row.entriesExisting, 'già presente', 'già presenti')}`,
   },
-  { header: 'Saldo finale', numeric: true, cell: (row) => <BalanceAmount amount={row.closingBalance} /> },
+  { header: 'Saldo finale', numeric: true, cell: (row) => (row.closingBalance === null ? <span className="bank-note">non scritto</span> : <BalanceAmount amount={row.closingBalance} />) },
 ];
 
 /** Colonne dei movimenti; senza il conto quando l'elenco è già di un conto solo. */

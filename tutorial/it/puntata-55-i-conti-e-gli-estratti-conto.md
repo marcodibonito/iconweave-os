@@ -64,6 +64,40 @@ carica il proprietario.
 Verifica: typecheck, build, prove e prove su PostgreSQL; prova nel browser. Riferisci l'esito reale.
 ```
 
+### Prompt 2 — Estratti conto in CSV ed Excel
+
+Origine: richiesta del proprietario del 23/11/2026 («inserisci anche la possibilita di caricare un csv e/o Excel»). La
+sua banca esporta anche CSV e XLSX, e le colonne cambiano da banca a banca.
+
+```text
+Aggiungi il caricamento degli estratti conto in CSV e in Excel (XLSX), accanto al CAMT.053. Nessun servizio esterno.
+
+1. Profilo di lettura per conto, scritto dal proprietario e a versioni:
+   - riga delle intestazioni e righe da saltare;
+   - separatore e codifica per il CSV, foglio per l'Excel;
+   - formato della data, separatore dei decimali;
+   - colonne di data contabile, data valuta, importo unico col segno oppure dare e avere, causale, controparte,
+     riferimento.
+   Il proprietario lo prepara guardando un'anteprima delle prime righe del suo file, che il sistema legge senza
+   salvare nulla.
+2. Lettura sicura:
+   - tetti di dimensione, righe e colonne; protezione dagli archivi compressi gonfiati per l'Excel;
+   - formule mai eseguite, solo valori;
+   - celle che iniziano con `=`, `+`, `-` o `@` trattate come testo;
+   - importi esatti mai in virgola mobile, date controllate;
+   - una riga che non si legge ferma il caricamento con il numero della riga e il motivo.
+3. Stessa strada del CAMT.053:
+   - stesso file due volte ⇒ 409;
+   - movimenti deduplicati con l'impronta dei campi, immutabili;
+   - saldo finale facoltativo: se il proprietario lo indica, il saldo deve tornare.
+4. Interfaccia:
+   - in «Carica» la scelta del formato;
+   - il profilo del conto con l'anteprima delle colonne e la conferma;
+   - esito in parole come per il CAMT.053.
+
+Verifica: typecheck, build, prove e prove su PostgreSQL; prova nel browser. Riferisci l'esito reale.
+```
+
 ## Scaletta
 
 - **0:00–1:30** · La richiesta: spese, banca, riconciliazione, Fatture in Cloud, bilancio. Le scelte e l'ordine.

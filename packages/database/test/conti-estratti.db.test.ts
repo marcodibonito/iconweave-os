@@ -191,7 +191,7 @@ describe('caricamenti', () => {
     await expect(base({ name: 'c:\\estratto.xml' })).rejects.toMatchObject({ constraint_name: 'bank_statement_imports_file_name_ck' });
     await expect(base({ name: 'a\nb.xml' })).rejects.toMatchObject({ constraint_name: 'bank_statement_imports_file_name_ck' });
     await expect(base({ sha: 'ABC' })).rejects.toMatchObject({ constraint_name: 'bank_statement_imports_sha_ck' });
-    await expect(base({ version: '001.09' })).rejects.toMatchObject({ constraint_name: 'bank_statement_imports_version_ck' });
+    await expect(base({ version: '001.09' })).rejects.toMatchObject({ constraint_name: 'bank_statement_imports_format_ck' });
     await expect(base({ from: '2026-11-01' })).rejects.toMatchObject({ constraint_name: 'bank_statement_imports_period_ck' });
     await expect(base({ index: 1, count: 1 })).rejects.toMatchObject({ constraint_name: 'bank_statement_imports_index_ck' });
   });

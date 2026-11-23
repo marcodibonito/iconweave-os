@@ -64,6 +64,40 @@ file.
 Check: typecheck, build, tests and PostgreSQL tests; test in the browser. Report the real outcome.
 ```
 
+### Prompt 2 — Statements in CSV and Excel
+
+Source: owner request of 23/11/2026 («also add the ability to upload a CSV and/or Excel»). His bank also exports CSV and
+XLSX, and the columns change from bank to bank.
+
+```text
+Add the upload of bank statements in CSV and Excel (XLSX), alongside CAMT.053. No external service.
+
+1. Reading profile per account, written by the owner and versioned:
+   - header row and rows to skip;
+   - separator and encoding for CSV, sheet for Excel;
+   - date format, decimal separator;
+   - columns for booking date, value date, a single signed amount or debit and credit, remittance information,
+     counterparty, reference.
+   The owner prepares it looking at a preview of the first rows of his file, which the system reads without saving
+   anything.
+2. Safe reading:
+   - caps on size, rows and columns; protection against inflated compressed archives for Excel;
+   - formulas never executed, values only;
+   - cells starting with `=`, `+`, `-` or `@` treated as text;
+   - exact amounts never in floating point, dates checked;
+   - a row that cannot be read stops the upload with the row number and the reason.
+3. Same path as CAMT.053:
+   - same file twice ⇒ 409;
+   - transactions deduplicated with the hash of the fields, immutable;
+   - optional closing balance: if the owner states it, the balance must add up.
+4. Interface:
+   - in «Carica» the choice of format;
+   - the account's profile with the column preview and confirmation;
+   - outcome in words as for CAMT.053.
+
+Check: typecheck, build, tests and PostgreSQL tests; test in the browser. Report the real outcome.
+```
+
 ## Outline
 
 - **0:00–1:30** · The request: expenses, bank, reconciliation, Fatture in Cloud, accounts. The choices and the order.

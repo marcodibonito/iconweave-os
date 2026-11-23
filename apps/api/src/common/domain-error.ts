@@ -218,6 +218,10 @@ const statusByCode: Record<DomainErrorCode, number> = {
   // stesso file già caricato (corpo con `importId` del caricamento di prima, se noto)
   BANK_STATEMENT_DUPLICATE: 409,
   BANK_STATEMENT_FILE_NAME_INVALID: 422,
+  // profilo di lettura CSV o Excel cambiato nel frattempo (`field: 'expectedVersion'`, o al caricamento senza campo)
+  BANK_PROFILE_VERSION_CONFLICT: 409,
+  // file CSV o Excel su un conto senza profilo di lettura per quel formato (`field: 'accountId'`, corpo con `format`)
+  BANK_PROFILE_MISSING: 422,
   AMOUNT_INVALID: 422,
   RATE_INVALID: 422,
   MEASURE_INVALID: 422,

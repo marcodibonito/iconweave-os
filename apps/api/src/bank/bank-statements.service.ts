@@ -1,14 +1,18 @@
 import { createHash } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import {
-  BANK_STATEMENT_DEFAULT_FILE_NAME,
+  BANK_DEFAULT_FILE_NAMES,
   BANK_STATEMENT_FILE_NAME_MAX,
+  type BankDeclaredBalances,
+  type BankFileFormat,
+  bankFileUploadOptionsSchema,
+  type BankStatementFormat,
   type BankStatementImportResponse,
   type BankStatementListQuery,
   type BankStatementUploadResponse,
   type ListResponse,
 } from '@iconweave/contracts';
-import { type BankStatement, bankDedupKeys, maskIban } from '@iconweave/core';
+import { type BankEntry, type BankStatement, bankDedupKeys, checkBankFileBalances, maskIban } from '@iconweave/core';
 import { and, asc, count, desc, eq, inArray, schema, sql } from '@iconweave/database';
 import { readCamt053 } from '@iconweave/integrations';
 import type { OwnerContext } from '../auth/auth.service.js';
@@ -17,9 +21,11 @@ import { findPostgresError } from '../common/database-errors.js';
 import { DomainError, notFound } from '../common/domain-error.js';
 import { isUuid, type Transaction } from '../common/persistence.js';
 import { DatabaseService } from '../database/database.service.js';
+import { fileError, interpretRows, readRawBankFile } from './bank-file-reading.js';
+import { readLatestProfile } from './bank-import-profiles.service.js';
 import { bankAccountLockKey, toBankImportResponse } from './bank-records.js';
 
-const { bankAccounts, bankStatementImports, bankTransactions } = schema;
+const { bankAccounts, bankImportProfiles, bankStatementImports, bankTransactions } = schema;
 
 const IMPORT_NOT_FOUND = 'Caricamento non trovato.';
 /** Righe per istruzione d'inserimento dei movimenti (un file arriva a 20 000 movimenti). */
@@ -27,10 +33,12 @@ const INSERT_CHUNK = 500;
 
 /**
  * Nome del file dichiarato nell'intestazione `x-file-name` (`encodeURIComponent`): solo il nome, senza percorso né
- * caratteri di controllo, al più 255 caratteri; assente o vuoto ⇒ `estratto-conto.xml`. Codifica rotta ⇒ 422.
+ * caratteri di controllo, al più 255 caratteri; assente o vuoto ⇒ `estratto-conto.xml` (`.csv`, `.xlsx` secondo il
+ * formato). Codifica rotta ⇒ 422.
  */
-export function cleanStatementFileName(header: string | undefined): string {
-  if (header === undefined || header.trim() === '') return BANK_STATEMENT_DEFAULT_FILE_NAME;
+export function cleanStatementFileName(header: string | undefined, format: BankStatementFormat = 'camt053'): string {
+  const fallback = BANK_DEFAULT_FILE_NAMES[format];
+  if (header === undefined || header.trim() === '') return fallback;
   let decoded: string;
   try {
     decoded = decodeURIComponent(header);
@@ -39,7 +47,7 @@ export function cleanStatementFileName(header: string | undefined): string {
   }
   const base = decoded.slice(Math.max(decoded.lastIndexOf('/'), decoded.lastIndexOf('\\')) + 1);
   const clean = base.replace(/[\u0000-\u001f\u007f-\u009f]/g, '').trim();
-  if (clean === '') return BANK_STATEMENT_DEFAULT_FILE_NAME;
+  if (clean === '') return fallback;
   return Array.from(clean).slice(0, BANK_STATEMENT_FILE_NAME_MAX).join('');
 }
 
@@ -53,10 +61,43 @@ const duplicateError = (importId: string | null) =>
     importId ? { importId } : undefined,
   );
 
+/** Estratto da inserire: uno del CAMT.053, o il solo estratto di un file CSV o Excel (saldi forse assenti). */
+type InsertableStatement = Pick<BankStatement, 'index' | 'statementId' | 'periodFrom' | 'periodTo' | 'pendingSkipped'> & {
+  entries: BankEntry[];
+  openingBalance: string | null;
+  closingBalance: string | null;
+};
+
 interface PlannedStatement {
-  statement: BankStatement;
+  statement: InsertableStatement;
   keys: string[];
   account: { id: string; name: string; iban: string };
+}
+
+/** Intestazioni del caricamento CSV ed Excel, ancora come testo. */
+export interface BankFileUploadHeaders {
+  accountId: string | undefined;
+  openingBalance: string | undefined;
+  closingBalance: string | undefined;
+}
+
+/** Saldo validato (`"-12.30"`) ⇒ centesimi col segno. */
+const balanceCents = (value: string | undefined): bigint | null => (value === undefined ? null : BigInt(value.replace('.', '')));
+
+const FIELD_OF_OPTION: Readonly<Record<string, string>> = { accountId: 'accountId', openingBalance: 'openingBalance', closingBalance: 'closingBalance' };
+
+function uploadResponse(fileSha256: string, fileName: string, imports: BankStatementImportResponse[]): BankStatementUploadResponse {
+  return {
+    fileSha256,
+    fileName,
+    imports,
+    totals: {
+      entriesRead: imports.reduce((sum, row) => sum + row.entriesRead, 0),
+      entriesNew: imports.reduce((sum, row) => sum + row.entriesNew, 0),
+      entriesExisting: imports.reduce((sum, row) => sum + row.entriesExisting, 0),
+      pendingSkipped: imports.reduce((sum, row) => sum + row.pendingSkipped, 0),
+    },
+  };
 }
 
 /**
@@ -109,8 +150,11 @@ export class BankStatementsService {
               fileName,
               fileSha256,
               statementCount: document.statements.length,
+              format: 'camt053',
               version: document.version,
               messageId: document.messageId,
+              profile: null,
+              declared: null,
               uploadedAt,
               seen: accountSeen,
             }),
@@ -118,19 +162,120 @@ export class BankStatementsService {
         }
         return responses;
       });
-      return {
-        fileSha256,
-        fileName,
-        imports,
-        totals: {
-          entriesRead: imports.reduce((sum, row) => sum + row.entriesRead, 0),
-          entriesNew: imports.reduce((sum, row) => sum + row.entriesNew, 0),
-          entriesExisting: imports.reduce((sum, row) => sum + row.entriesExisting, 0),
-          pendingSkipped: imports.reduce((sum, row) => sum + row.pendingSkipped, 0),
-        },
-      };
+      return uploadResponse(fileSha256, fileName, imports);
     } catch (error) {
       // stesso file caricato in corsa da un'altra richiesta: l'unicità della riga 0 lo ferma; si rilegge il caricamento
+      const pg = findPostgresError(error);
+      if (pg?.code === '23505' && pg.constraint_name === 'bank_statement_imports_file_uq') {
+        throw duplicateError(await this.findPrevious(this.db, org, fileSha256));
+      }
+      throw error;
+    }
+  }
+
+  /**
+   * Caricamento di un estratto CSV o Excel (puntata 56): il conto lo indica il proprietario (il file non porta l'IBAN),
+   * le colonne le dice l'ultimo profilo di lettura del conto per il formato (mancante ⇒ 422 `BANK_PROFILE_MISSING`), i
+   * saldi sono facoltativi (scritti dal proprietario; con tutti e due, iniziale + movimenti = finale). Come il CAMT.053:
+   * stesso file mai due volte, movimenti senza doppioni (`bankDedupKeys`), una transazione, un caricamento alla volta per
+   * conto. Il profilo cambiato mentre si caricava ⇒ 409 `BANK_PROFILE_VERSION_CONFLICT` (anche dal database).
+   */
+  async uploadFile(
+    owner: OwnerContext,
+    format: BankFileFormat,
+    bytes: Uint8Array,
+    fileName: string,
+    headers: BankFileUploadHeaders,
+  ): Promise<BankStatementUploadResponse> {
+    if (headers.accountId === undefined || headers.accountId.trim() === '') {
+      throw new DomainError('REFERENCE_INVALID', 'Scegli il conto dell\'estratto: un file CSV o Excel non lo dice.', 'accountId');
+    }
+    const parsed = bankFileUploadOptionsSchema.safeParse({
+      accountId: headers.accountId.trim(),
+      ...(headers.openingBalance?.trim() ? { openingBalance: headers.openingBalance } : {}),
+      ...(headers.closingBalance?.trim() ? { closingBalance: headers.closingBalance } : {}),
+    });
+    if (!parsed.success) {
+      const [issue] = parsed.error.issues;
+      const key = String(issue?.path[0] ?? 'accountId');
+      throw new DomainError(key === 'accountId' ? 'REFERENCE_INVALID' : 'DATA_INVALID', key === 'accountId' ? 'Il conto indicato non esiste.' : (issue?.message ?? 'Saldo non valido.'), FIELD_OF_OPTION[key] ?? 'accountId');
+    }
+    const options = parsed.data;
+    const org = owner.organizationId;
+    const [account] = await this.db
+      .select({ id: bankAccounts.id, name: bankAccounts.name, iban: bankAccounts.iban, active: bankAccounts.active })
+      .from(bankAccounts)
+      .where(and(eq(bankAccounts.organizationId, org), eq(bankAccounts.id, options.accountId)));
+    if (!account || !account.active) {
+      throw new DomainError(
+        'BANK_ACCOUNT_UNKNOWN',
+        account ? 'Il conto scelto non è attivo: riattivalo per caricare il file.' : 'Il conto scelto non è registrato.',
+        'accountId',
+        undefined,
+        undefined,
+        { accountId: account?.id ?? null, statementIndex: 0 },
+      );
+    }
+    const profile = await readLatestProfile(this.db, org, account.id, format);
+    if (!profile) {
+      throw new DomainError(
+        'BANK_PROFILE_MISSING',
+        `Il conto non ha ancora un profilo di lettura per i file ${format === 'csv' ? 'CSV' : 'Excel'}: scrivilo prima di caricare.`,
+        'accountId',
+        undefined,
+        undefined,
+        { format, accountId: account.id },
+      );
+    }
+    const raw = readRawBankFile(format, bytes, profile.config);
+    const read = interpretRows(profile.config, raw);
+    const balances = checkBankFileBalances(read.movements, balanceCents(options.openingBalance), balanceCents(options.closingBalance));
+    if (!balances.ok) throw fileError(balances.error);
+    const entries: BankEntry[] = read.movements.map(({ row: _row, ...entry }) => entry);
+    const [keys = []] = bankDedupKeys([{ iban: account.iban, entries }]);
+    const fileSha256 = createHash('sha256').update(bytes).digest('hex');
+    const plan: PlannedStatement = {
+      statement: {
+        index: 0,
+        statementId: null,
+        periodFrom: read.periodFrom,
+        periodTo: read.periodTo,
+        pendingSkipped: 0,
+        entries,
+        openingBalance: balances.openingBalance,
+        closingBalance: balances.closingBalance,
+      },
+      keys,
+      account: { id: account.id, name: account.name, iban: account.iban },
+    };
+    try {
+      const imports = await this.db.transaction(async (tx) => {
+        const previous = await this.findPrevious(tx, org, fileSha256);
+        if (previous) throw duplicateError(previous);
+        await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${bankAccountLockKey(org, account.id)}, 0))`);
+        const raced = await this.findPrevious(tx, org, fileSha256);
+        if (raced) throw duplicateError(raced);
+        const latest = await readLatestProfile(tx, org, account.id, format);
+        if (latest?.id !== profile.id) {
+          throw new DomainError('BANK_PROFILE_VERSION_CONFLICT', 'Il profilo di lettura è cambiato mentre caricavi il file: ricaricalo.');
+        }
+        return [
+          await this.insertStatement(tx, owner, plan, {
+            fileName,
+            fileSha256,
+            statementCount: 1,
+            format,
+            version: null,
+            messageId: null,
+            profile: { id: profile.id, version: profile.version },
+            declared: balances.declared,
+            uploadedAt: this.clock.now().toISOString(),
+            seen: new Set<string>(),
+          }),
+        ];
+      });
+      return uploadResponse(fileSha256, fileName, imports);
+    } catch (error) {
       const pg = findPostgresError(error);
       if (pg?.code === '23505' && pg.constraint_name === 'bank_statement_imports_file_uq') {
         throw duplicateError(await this.findPrevious(this.db, org, fileSha256));
@@ -189,8 +334,11 @@ export class BankStatementsService {
       fileName: string;
       fileSha256: string;
       statementCount: number;
-      version: string;
+      format: BankStatementFormat;
+      version: string | null;
       messageId: string | null;
+      profile: { id: string; version: number } | null;
+      declared: BankDeclaredBalances | null;
       uploadedAt: string;
       seen: Set<string>;
     },
@@ -222,7 +370,10 @@ export class BankStatementsService {
         fileSha256: file.fileSha256,
         statementIndex: statement.index,
         statementCount: file.statementCount,
+        format: file.format,
         camtVersion: file.version,
+        profileId: file.profile?.id ?? null,
+        declaredBalances: file.declared,
         messageId: file.messageId,
         statementRef: statement.statementId,
         periodFrom: statement.periodFrom,
@@ -272,7 +423,7 @@ export class BankStatementsService {
     }
     // sotto il lock del conto nessun altro scrive: un numero diverso è un difetto, e la transazione si annulla
     if (written !== fresh.length) throw new Error('Movimenti inseriti diversi da quelli previsti');
-    return toBankImportResponse(inserted, account);
+    return toBankImportResponse(inserted, account, file.profile?.version ?? null);
   }
 
   async list(owner: OwnerContext, query: BankStatementListQuery): Promise<ListResponse<BankStatementImportResponse>> {
@@ -285,18 +436,22 @@ export class BankStatementsService {
     );
     const [totalRow] = await this.db.select({ n: count() }).from(bankStatementImports).where(where);
     const rows = await this.db
-      .select({ row: bankStatementImports, name: bankAccounts.name, iban: bankAccounts.iban })
+      .select({ row: bankStatementImports, name: bankAccounts.name, iban: bankAccounts.iban, profileVersion: bankImportProfiles.version })
       .from(bankStatementImports)
       .innerJoin(
         bankAccounts,
         and(eq(bankAccounts.organizationId, bankStatementImports.organizationId), eq(bankAccounts.id, bankStatementImports.accountId)),
+      )
+      .leftJoin(
+        bankImportProfiles,
+        and(eq(bankImportProfiles.organizationId, bankStatementImports.organizationId), eq(bankImportProfiles.id, bankStatementImports.profileId)),
       )
       .where(where)
       .orderBy(desc(bankStatementImports.uploadedAt), asc(bankStatementImports.fileSha256), asc(bankStatementImports.statementIndex))
       .limit(query.limit)
       .offset(query.offset);
     return {
-      items: rows.map(({ row, name, iban }) => toBankImportResponse(row, { name, iban })),
+      items: rows.map(({ row, name, iban, profileVersion }) => toBankImportResponse(row, { name, iban }, profileVersion)),
       total: totalRow?.n ?? 0,
       limit: query.limit,
       offset: query.offset,
@@ -306,14 +461,18 @@ export class BankStatementsService {
   async get(owner: OwnerContext, id: string): Promise<BankStatementImportResponse> {
     if (!isUuid(id)) throw notFound(IMPORT_NOT_FOUND);
     const [found] = await this.db
-      .select({ row: bankStatementImports, name: bankAccounts.name, iban: bankAccounts.iban })
+      .select({ row: bankStatementImports, name: bankAccounts.name, iban: bankAccounts.iban, profileVersion: bankImportProfiles.version })
       .from(bankStatementImports)
       .innerJoin(
         bankAccounts,
         and(eq(bankAccounts.organizationId, bankStatementImports.organizationId), eq(bankAccounts.id, bankStatementImports.accountId)),
       )
+      .leftJoin(
+        bankImportProfiles,
+        and(eq(bankImportProfiles.organizationId, bankStatementImports.organizationId), eq(bankImportProfiles.id, bankStatementImports.profileId)),
+      )
       .where(and(eq(bankStatementImports.organizationId, owner.organizationId), eq(bankStatementImports.id, id)));
     if (!found) throw notFound(IMPORT_NOT_FOUND);
-    return toBankImportResponse(found.row, { name: found.name, iban: found.iban });
+    return toBankImportResponse(found.row, { name: found.name, iban: found.iban }, found.profileVersion);
   }
 }

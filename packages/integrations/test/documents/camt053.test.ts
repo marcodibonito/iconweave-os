@@ -167,6 +167,7 @@ describe('copie delle costanti nei contratti', () => {
   it('tetti e codici uguali a quelli di core', () => {
     expect(BANK_STATEMENT_MAX_BYTES).toBe(CORE_MAX_BYTES);
     expect(BANK_STATEMENT_MAX_ENTRIES).toBe(CORE_MAX_ENTRIES);
-    expect([...BANK_STATEMENT_ERROR_REASONS]).toEqual([...CAMT_ERROR_CODES]);
+    // i motivi dei file CSV ed Excel (puntata 56) vengono dopo quelli del CAMT.053: la loro copia la controlla bank-files.test.ts
+    expect([...BANK_STATEMENT_ERROR_REASONS].slice(0, CAMT_ERROR_CODES.length)).toEqual([...CAMT_ERROR_CODES]);
   });
 });

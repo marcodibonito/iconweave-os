@@ -1,9 +1,13 @@
-// Parole dell'area Banca (puntata 55): motivi del rifiuto di un estratto, esito di un caricamento, verso dei movimenti.
+// Parole dell'area Banca (puntate 55 e 56): motivi del rifiuto di un estratto (CAMT.053, CSV, Excel), esito di un
+// caricamento, verso dei movimenti, formati.
 // Logica pura, provata in bank-labels.test.ts. I numeri e i nomi arrivano dall'API: qui non si calcola nulla.
 import {
   BANK_STATEMENT_ERROR_REASONS,
   BANK_STATEMENT_MAX_BYTES,
+  type BankFileFormat,
   type BankStatementErrorReason,
+  type BankStatementFormat,
+  type BankStatementImportResponse,
   type BankStatementUploadResponse,
   type BankTransactionDirection,
 } from '@iconweave/contracts';
@@ -17,9 +21,38 @@ export const BANK_DIRECTION: Record<BankTransactionDirection, string> = {
 
 /** Avviso fisso della pagina di caricamento. */
 export const BANK_UPLOAD_NOTICE =
-  'Carica l’estratto conto in formato CAMT.053 (XML) esportato dall’home banking. Il file si legge qui, in memoria: ' +
-  'nessun servizio esterno, nessuna credenziale della banca. Non si conserva il file, solo i movimenti, il periodo, i saldi ' +
-  'e la sua impronta. Lo stesso movimento caricato due volte non si duplica.';
+  'Carica l’estratto conto esportato dall’home banking: CAMT.053 (XML), CSV o Excel (.xlsx). Il file si legge qui, in ' +
+  'memoria: nessun servizio esterno, nessuna credenziale della banca. Non si conserva il file, solo i movimenti, il ' +
+  'periodo, i saldi e la sua impronta. Lo stesso movimento caricato due volte non si duplica.';
+
+/** Nome del formato in parole. */
+export const BANK_FORMAT_LABEL: Readonly<Record<BankStatementFormat, string>> = {
+  camt053: 'CAMT.053 (XML)',
+  csv: 'CSV',
+  xlsx: 'Excel (.xlsx)',
+};
+
+/** Perché un estratto CSV o Excel può non avere i saldi, e che cosa vuol dire per il saldo del conto. */
+export const BANK_FILE_BALANCES_NOTE =
+  'Un file CSV o Excel non porta i saldi in modo sicuro: se li scrivi tu (presi dall’estratto della banca), il sistema ' +
+  'li controlla con i movimenti; con uno solo ricava l’altro. Senza saldi i movimenti entrano lo stesso, ma il saldo del ' +
+  'conto resta quello dell’ultimo estratto che ne ha uno.';
+
+/** Il profilo di lettura in breve: che cos'è e che cosa decide. */
+export const BANK_PROFILE_NOTE =
+  'Ogni banca esporta le colonne a modo suo: il profilo dice al sistema dove sono la data, l’importo e la causale, come ' +
+  'sono scritti date e numeri e quali righe saltare. Si scrive una volta per conto e formato; ogni modifica è una ' +
+  'versione nuova e i caricamenti di prima restano legati alla loro.';
+
+/** Campi del modulo di caricamento. */
+export const BANK_FORMAT_FIELD = 'formato';
+export const BANK_ACCOUNT_FIELD = 'accountId';
+export const BANK_OPENING_FIELD = 'openingBalance';
+export const BANK_CLOSING_FIELD = 'closingBalance';
+
+/** Indirizzo della pagina del profilo di lettura di un conto per un formato. */
+export const bankProfileHref = (accountId: string, format: BankFileFormat): string =>
+  `/banca/conti/${encodeURIComponent(accountId)}/profilo?formato=${format}`;
 
 export const BANK_IBAN_LOCK_NOTE =
   'L’IBAN non si cambia più: il conto ha già estratti caricati. Se il conto è un altro, registralo come conto nuovo.';
@@ -47,6 +80,39 @@ function where(details: Details): string {
   );
   return parts.length > 0 ? ` (${parts.join(' dell’')})` : '';
 }
+
+/** Dove, in un file CSV o Excel: «alla riga 3, colonna C» (righe del file da 1, colonne a lettere), se l'API lo dice. */
+function cell(details: Details): string {
+  const row = detail(details, 'row');
+  const column = detail(details, 'column');
+  if (row !== null && column !== null) return ` alla riga ${row}, colonna ${column}`;
+  if (row !== null) return ` alla riga ${row}`;
+  if (column !== null) return ` nella colonna ${column}`;
+  return '';
+}
+
+const FIELD_WORDS: Readonly<Record<string, string>> = {
+  bookingDate: 'data dell’operazione',
+  valueDate: 'data valuta',
+  amount: 'importo',
+  debit: 'dare',
+  credit: 'avere',
+  description: 'causale',
+  counterparty: 'controparte',
+  reference: 'riferimento',
+};
+
+/** Quale colonna del profilo: « (data valuta)», se l'API lo dice. */
+const fieldWord = (details: Details): string => {
+  const field = detail(details, 'field');
+  const word = field === null ? undefined : FIELD_WORDS[field];
+  return word ? ` (${word})` : '';
+};
+
+const quoted = (details: Details, key: string): string => {
+  const value = detail(details, key);
+  return value === null || value === '' ? '' : ` («${value.slice(0, 60)}»)`;
+};
 
 /** Motivo del rifiuto in parole, con i valori che l'API dà. */
 export function statementErrorText(reason: BankStatementErrorReason, details: Details = {}): string {
@@ -83,6 +149,55 @@ export function statementErrorText(reason: BankStatementErrorReason, details: De
         `movimenti ${amount(detail(details, 'movementsTotal'))}, saldo finale ${amount(detail(details, 'closingBalance'))}. ` +
         'Il file è incompleto o non è quello della banca: non si carica nulla.'
       );
+    // file CSV ed Excel (puntata 56)
+    case 'FILE_EMPTY':
+      return 'Il file è vuoto.';
+    case 'FILE_TOO_LARGE':
+      return `Il file supera il tetto di ${MAX_MB} MB: esporta un periodo più corto.`;
+    case 'FILE_MALFORMED':
+      return `Il file non si legge${cell(details)}: forse è rovinato, incompleto, non è del formato scelto o è un vecchio .xls (salvalo come .xlsx).`;
+    case 'ENCODING_INVALID':
+      return 'Il testo del file non è nella codifica del profilo: prova un’altra codifica (per esempio Windows-1252 al posto di UTF-8).';
+    case 'XLSX_ZIP_BOMB':
+      return 'Il file Excel, scompattato, sarebbe troppo grande o è compresso in modo anomalo: per sicurezza non si legge. Esporta di nuovo dall’home banking.';
+    case 'XLSX_MACRO_FORBIDDEN':
+      return 'Il file Excel contiene macro: per sicurezza non si legge. Salvalo come cartella di lavoro senza macro (.xlsx).';
+    case 'SHEET_NOT_FOUND':
+      return 'Il file non ha il foglio indicato nel profilo: scegli uno dei fogli del file.';
+    case 'TOO_MANY_ROWS':
+      return `Il file ha troppe righe${detail(details, 'max') ? ` (al più ${detail(details, 'max')})` : ''}: esporta un periodo più corto.`;
+    case 'TOO_MANY_COLUMNS':
+      return `Il file ha troppe colonne${detail(details, 'max') ? ` (al più ${detail(details, 'max')})` : ''}${cell(details)}: forse il separatore del profilo è sbagliato.`;
+    case 'CELL_TOO_LONG':
+      return `Una cella è troppo lunga${cell(details)}: forse una virgoletta non è chiusa o il separatore è sbagliato.`;
+    case 'HEADER_ROW_MISSING':
+      return `Il file non ha la riga delle intestazioni indicata nel profilo${detail(details, 'row') ? ` (riga ${detail(details, 'row')})` : ''}: controlla il profilo o indica le colonne per lettera.`;
+    case 'COLUMN_MISSING':
+      return detail(details, 'header') !== null
+        ? `Nella riga delle intestazioni${detail(details, 'row') ? ` (riga ${detail(details, 'row')})` : ''} non c’è la colonna${quoted(details, 'header')}${fieldWord(details)}: controlla come è scritta nel file.`
+        : `La colonna ${detail(details, 'column') ?? ''}${fieldWord(details)} non c’è nel file.`;
+    case 'COLUMN_AMBIGUOUS':
+      return `Più colonne hanno la stessa intestazione${quoted(details, 'header')}${fieldWord(details)}: indica le colonne per lettera.`;
+    case 'ROWS_EMPTY':
+      return 'Dopo le righe saltate non resta nessun movimento: controlla la riga delle intestazioni e le righe da saltare.';
+    case 'ROW_DATE_INVALID':
+      return `Data non valida${cell(details)}${fieldWord(details)}: controlla il formato della data nel profilo.`;
+    case 'ROW_AMOUNT_INVALID':
+      return `Importo non valido${cell(details)}${fieldWord(details)}: controlla i separatori dei decimali e delle migliaia nel profilo.`;
+    case 'ROW_AMOUNT_ZERO':
+      return `Importo a zero${cell(details)}: un movimento ha sempre un importo.`;
+    case 'ROW_BOTH_DEBIT_CREDIT':
+      return `Dare e avere tutti e due pieni${cell(details)}: un movimento ne ha uno solo.`;
+    case 'ROW_NO_AMOUNT':
+      return `Nessun importo${cell(details)}: la riga non ha né l’importo né il dare o l’avere. Se è una riga di totale, saltala nel profilo.`;
+    case 'ROW_FORMULA_WITHOUT_VALUE':
+      return `Una cella contiene una formula senza il valore calcolato${cell(details)}${fieldWord(details)}: le formule non si calcolano qui. Apri il file in Excel, salvalo e riprova.`;
+    case 'BALANCE_MISMATCH':
+      return (
+        `I saldi non tornano: saldo iniziale ${amount(detail(details, 'openingBalance'))}, movimenti ` +
+        `${amount(detail(details, 'movementsTotal'))}, saldo finale scritto ${amount(detail(details, 'closingBalance'))} ` +
+        `(dai movimenti verrebbe ${amount(detail(details, 'expectedClosing'))}). Controlla i saldi o il file: non si carica nulla.`
+      );
   }
 }
 
@@ -102,6 +217,34 @@ export function uploadErrorState(status: number, body: unknown): FormState {
   const code = data.code;
   if (code === 'BANK_STATEMENT_INVALID' && isReason(data.reason)) {
     return { ...formError('Il file non si carica.', [statementErrorText(data.reason, objectOf(data.details))]), errorCode: data.reason };
+  }
+  const field = typeof data.field === 'string' ? data.field : null;
+  if (code === 'BANK_PROFILE_MISSING') {
+    const accountId = typeof data.accountId === 'string' && UUID.test(data.accountId) ? data.accountId : null;
+    const format: BankFileFormat = data.format === 'xlsx' ? 'xlsx' : 'csv';
+    return {
+      status: 'error',
+      formError: `Il conto non ha ancora un profilo di lettura per i file ${BANK_FORMAT_LABEL[format]}: scrivilo, poi carica di nuovo il file. Non si è caricato nulla.`,
+      fieldErrors: { [BANK_ACCOUNT_FIELD]: 'Manca il profilo di lettura per questo formato.' },
+      errorCode: 'BANK_PROFILE_MISSING',
+      ...(accountId
+        ? { results: [{ key: 'profilo', tone: 'info', title: 'Profilo da scrivere', text: 'Carica un file di prova, guarda le colonne e scegli dove sono data e importo.', href: bankProfileHref(accountId, format), hrefLabel: 'Scrivi il profilo' }] }
+        : {}),
+    };
+  }
+  if (code === 'BANK_PROFILE_VERSION_CONFLICT') {
+    return { ...formError('Il profilo di lettura è cambiato mentre caricavi il file: carica di nuovo il file. Non si è caricato nulla.'), errorCode: 'BANK_PROFILE_VERSION_CONFLICT' };
+  }
+  if ((code === 'REFERENCE_INVALID' || code === 'DATA_INVALID') && (field === BANK_ACCOUNT_FIELD || field === BANK_OPENING_FIELD || field === BANK_CLOSING_FIELD)) {
+    const message = typeof data.message === 'string' ? data.message : 'Valore non valido.';
+    return { status: 'error', fieldErrors: { [field]: message } };
+  }
+  if (code === 'BANK_ACCOUNT_UNKNOWN' && field === BANK_ACCOUNT_FIELD) {
+    return {
+      status: 'error',
+      fieldErrors: { [BANK_ACCOUNT_FIELD]: 'Il conto scelto non è registrato o non è attivo.' },
+      errorCode: 'BANK_ACCOUNT_UNKNOWN',
+    };
   }
   if (code === 'BANK_ACCOUNT_UNKNOWN') {
     const masked = typeof data.ibanMasked === 'string' && /^[A-Z0-9 •]{4,40}$/.test(data.ibanMasked) ? data.ibanMasked : null;
@@ -136,7 +279,7 @@ export function uploadErrorState(status: number, body: unknown): FormState {
   }
   if (code === 'BANK_STATEMENT_FILE_NAME_INVALID') return formError('Il nome del file non è leggibile: rinominalo e riprova.');
   if (status === 413) return formError(statementErrorText('CAMT_TOO_LARGE'));
-  if (status === 415) return formError('Il file si carica come XML.');
+  if (status === 415) return formError('Questo tipo di file non si carica: scegli un CAMT.053 (XML), un CSV o un Excel .xlsx (senza macro).');
   const message = typeof data.message === 'string' ? data.message : null;
   return formError(message ?? 'Il caricamento non è riuscito: riprova.');
 }
@@ -169,7 +312,9 @@ export function uploadSuccessState(response: BankStatementUploadResponse): FormS
       `Dal ${formatDate(row.periodFrom)} al ${formatDate(row.periodTo)}: ${countLabel(row.entriesRead, 'movimento letto', 'movimenti letti')}, ` +
       `${row.entriesNew} ${row.entriesNew === 1 ? 'nuovo' : 'nuovi'}, ${row.entriesExisting} già ${row.entriesExisting === 1 ? 'presente' : 'presenti'}` +
       (row.pendingSkipped > 0 ? `, ${countLabel(row.pendingSkipped, 'non contabilizzato saltato', 'non contabilizzati saltati')}` : '') +
-      `. Saldo finale ${formatAmount(row.closingBalance.replace(/^-/, ''))}${row.closingBalance.startsWith('-') ? ' a debito' : ''}.`,
+      (row.closingBalance === null
+        ? '. Senza saldi: il saldo del conto resta quello dell’ultimo estratto che ne ha uno.'
+        : `. Saldo finale ${amount(row.closingBalance)}${row.declaredBalances === 'opening' ? ' (ricavato dai movimenti)' : ''}.`),
     href: `/banca/caricamenti/${row.id}`,
     hrefLabel: 'Apri il caricamento',
   }));
@@ -178,3 +323,20 @@ export function uploadSuccessState(response: BankStatementUploadResponse): FormS
 
 /** IBAN dell'azienda a gruppi di quattro, per leggerlo (`IT60 X054 2811 …`). */
 export const groupIban = (iban: string): string => iban.replace(/\s+/g, '').replace(/(.{4})(?=.)/g, '$1 ');
+
+/** Formato di un caricamento in parole: versione del CAMT.053 o profilo di lettura con la sua versione. */
+export function importFormatText(row: Pick<BankStatementImportResponse, 'format' | 'camtVersion' | 'profileVersion'>): string {
+  if (row.format === 'camt053') return row.camtVersion ? `CAMT.053 versione ${row.camtVersion}` : 'CAMT.053';
+  return row.profileVersion === null ? `${BANK_FORMAT_LABEL[row.format]}, profilo di lettura` : `${BANK_FORMAT_LABEL[row.format]}, profilo di lettura versione ${row.profileVersion}`;
+}
+
+/** Da dove viene un saldo del caricamento: dal file, scritto dal proprietario, ricavato dai movimenti, o assente. */
+export function balanceSourceText(row: Pick<BankStatementImportResponse, 'format' | 'declaredBalances'>, which: 'opening' | 'closing'): string | null {
+  if (row.format === 'camt053') return null;
+  const declared = row.declaredBalances;
+  if (declared === null) return 'Non scritto al caricamento: il file CSV o Excel non porta i saldi.';
+  if (declared === 'both' || declared === which) return 'Scritto da te al caricamento.';
+  return which === 'opening'
+    ? 'Ricavato dal saldo finale scritto da te, togliendo i movimenti del file.'
+    : 'Ricavato dal saldo iniziale scritto da te, sommando i movimenti del file.';
+}
