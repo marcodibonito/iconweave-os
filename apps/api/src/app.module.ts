@@ -10,6 +10,7 @@ import { ContractsModule } from './contracts/contracts.module.js';
 import { CoreModule, type CoreOptions } from './core.module.js';
 import { DeadlinesModule } from './deadlines/deadlines.module.js';
 import { FinanceModule } from './finance/finance.module.js';
+import { GatesModule } from './gates/gates.module.js';
 import { GovernanceModule } from './governance/governance.module.js';
 import { HealthController } from './health/health.controller.js';
 import { HealthService } from './health/health.service.js';
@@ -62,6 +63,7 @@ export class AppModule {
         AgentReportsModule,
         ModelComparisonsModule,
         InitiativesModule,
+        GatesModule,
       ],
       controllers: [HealthController, AuthController, MeController],
       providers: [HealthService],

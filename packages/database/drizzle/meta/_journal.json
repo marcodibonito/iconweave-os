@@ -337,6 +337,13 @@
       "when": 1795370744023,
       "tag": "0047_pareri_iniziativa",
       "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1795374344023,
+      "tag": "0048_gate_verbali",
+      "breakpoints": true
     }
   ]
 }

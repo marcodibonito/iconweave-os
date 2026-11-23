@@ -29,6 +29,7 @@ import { isoDate, zonedParts } from '../../lib/calendar';
 import { AccountingPreview } from './accounting-preview';
 import { ComparisonPreview } from './comparison-preview';
 import { CrmPreview } from './crm-preview';
+import { GatesPreview } from './gates-preview';
 import { GovernancePreview } from './governance-preview';
 import { InvoicePreview } from './invoice-preview';
 import { ModelsPreview } from './models-preview';
@@ -266,6 +267,7 @@ export default function StylePreviewPage() {
           <OutcomePreview />
           <AgentCostPreview />
           <InitiativesPreview />
+          <GatesPreview />
         </div>
       </div>
     </DashboardShell>

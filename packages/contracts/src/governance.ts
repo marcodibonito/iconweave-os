@@ -61,6 +61,8 @@ export const AUDIT_KINDS = [
   // giudizio del proprietario su un rapporto e riferimento manuale per compito (migrazione 0041): atti del proprietario
   'agent_report_verdict',
   'manual_baseline_changed',
+  // verbale di decisione di un gate G1–G5 (migrazione 0048): atto del proprietario, un documento che non cambia nulla
+  'gate_decision_recorded',
 ] as const;
 export type AuditKind = (typeof AUDIT_KINDS)[number];
 

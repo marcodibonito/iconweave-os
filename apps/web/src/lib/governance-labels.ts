@@ -370,6 +370,7 @@ export const AUDIT_KIND: Record<AuditKind, string> = {
   agent_report_schedule_changed: 'Pianificazione di un rapporto cambiata',
   agent_report_verdict: 'Giudizio su un rapporto',
   manual_baseline_changed: 'Riferimento manuale di un compito cambiato',
+  gate_decision_recorded: 'Verbale di un gate firmato',
 };
 
 export const ACTOR_KIND: Record<'owner' | 'agent' | 'system', string> = {
