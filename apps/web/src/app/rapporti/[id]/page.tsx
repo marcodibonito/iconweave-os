@@ -11,6 +11,7 @@ import { WorkPage } from '../../../components/work-page';
 import { EVENING_TASK, isActiveReport, reportTask, REPORTS_HREF, WEEKLY_REVIEW_TASK } from '../../../lib/agent-report-labels';
 import { INITIATIVE_BASE, initiativeHref } from '../../../lib/initiative-labels';
 import { DOSSIER_ANCHOR, dossierSubjectText, INITIATIVE_DOSSIER_TASK } from '../../../lib/initiative-dossier-labels';
+import { isOpinionTask, opinionAnchor, opinionSubjectText } from '../../../lib/initiative-review-labels';
 import { apiGet } from '../../../lib/api-data';
 import { COMMENTARY_TASK, commentaryHref } from '../../../lib/cfo-commentary-labels';
 import { formatDateTime } from '../../../lib/format';
@@ -43,6 +44,10 @@ const OUTPUT_TITLES: Readonly<Record<string, string>> = {
   [COMMENTARY_TASK]: 'Commento del CFO',
   [WEEKLY_REVIEW_TASK]: 'Rassegna della ricerca',
   [INITIATIVE_DOSSIER_TASK]: 'Dossier dell’iniziativa',
+  'cmo.initiative_review': 'Parere del CMO',
+  'cto.initiative_review': 'Parere del CTO',
+  'cfo.initiative_review': 'Parere del CFO',
+  'ceo.initiative_recommendation': 'Raccomandazione del CEO',
 };
 const outputTitle = (taskKey: string): string => (Object.hasOwn(OUTPUT_TITLES, taskKey) ? (OUTPUT_TITLES[taskKey] as string) : 'Rapporto');
 
@@ -110,9 +115,13 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
           )}
           {report.initiativeId !== null && (
             <p className="card-note">
-              <Link href={`${initiativeHref(report.initiativeId)}#${DOSSIER_ANCHOR}`} className="ui-row-link">
+              <Link
+                href={`${initiativeHref(report.initiativeId)}#${isOpinionTask(report.taskKey) ? opinionAnchor(report.taskKey) : DOSSIER_ANCHOR}`}
+                className="ui-row-link"
+              >
                 {(() => {
-                  const subject = dossierSubjectText(report.input);
+                  // Titolo dai dati inviati, mai dal modello.
+                  const subject = isOpinionTask(report.taskKey) ? opinionSubjectText(report.taskKey, report.input) : dossierSubjectText(report.input);
                   return subject === null ? 'Apri la scheda dell’iniziativa' : `Apri l’iniziativa «${subject.title}»`;
                 })()}
               </Link>

@@ -6,6 +6,7 @@
 // stima del CTO (controlli superati e con errori gravi) con il margine (costo non dichiarato, sotto la soglia) e il modulo
 // del costo giornaliero, il parere del CFO (rilievi gravi, controlli non superati, versione superata, margine non
 // calcolato) e la sua nota in «Prepara l'invio», il rapporto della sera del CEO (controlli superati, numero inventato),
+// i pareri sull'iniziativa (raccomandazione del CEO con un avviso, parere superato, errori gravi, richiesta spenta),
 // con testi dichiarati come dimostrativi.
 import Link from 'next/link';
 import { ReportFacts, ReportModel, ReportOutcome, ReportPreflight, ReportRequestButton, ReportsTable, ReportText } from '../../components/agent-reports';
@@ -21,7 +22,7 @@ import { ReportSchedulePanel } from '../../components/report-schedules';
 import { ReportTaskCard } from '../../components/report-task-card';
 import { LatestWeeklyReviewView, WeeklyReviewMentionView } from '../../components/weekly-review';
 import { weeklyReviewMention, weeklyReviewStaleText } from '../../lib/weekly-review-labels';
-import { isInitiativeDossierOutput, isWeeklyReviewOutput, parseWeeklyReviewChecks } from '@iconweave/contracts';
+import { isInitiativeDossierOutput, isInitiativeOpinionOutput, isWeeklyReviewOutput, parseWeeklyReviewChecks } from '@iconweave/contracts';
 import {
   DEMO_WEEKLY_BAD,
   DEMO_WEEKLY_DONE,
@@ -31,8 +32,17 @@ import {
 } from './weekly-review-preview-data';
 import { DEMO_DOSSIER_BAD, DEMO_DOSSIER_DONE, DEMO_DOSSIER_FACTS, DEMO_DOSSIER_PREFLIGHT_CLOSED } from './dossier-preview-data';
 import { InitiativeDossierText } from '../../components/initiative-dossier';
+import { InitiativeOpinionText } from '../../components/initiative-review';
+import { opinionCardStatus, opinionJudgments, opinionStaleness } from '../../lib/initiative-review-labels';
+import {
+  DEMO_OPINION_CEO,
+  DEMO_OPINION_CFO_BAD,
+  DEMO_OPINION_CMO_STALE,
+  DEMO_OPINION_FACTS,
+  DEMO_OPINION_PREFLIGHT_DENIED,
+} from './initiative-review-preview-data';
 import { dossierStaleness } from '../../lib/initiative-dossier-labels';
-import { Card, Notice } from '../../components/ui';
+import { Card, Notice, Pill } from '../../components/ui';
 import { cfoCommentaryFactsFromDashboard, cfoCommentaryStaleness } from '@iconweave/contracts';
 import { commentaryStalenessText } from '../../lib/cfo-commentary-labels';
 import {
@@ -128,6 +138,7 @@ export function ReportsPreview() {
       <ReportFacts input={DEMO_EVENING_FACTS as unknown as Record<string, unknown>} inputHash={DEMO_EVENING_DONE.inputHash} taskKey="ceo.evening_report" />
       <WeeklyReviewPreview />
       <InitiativeDossierPreview />
+      <InitiativeOpinionsPreview />
       <h3 className="model-subtitle">Prima di partire (demo: la conferma non accoda nulla)</h3>
       <ReportPreflight preflight={DEMO_REPORT_PREFLIGHT} />
       <div className="report-request">
@@ -484,6 +495,55 @@ function InitiativeDossierPreview() {
       {bad && <ReportText output={bad} report={DEMO_DOSSIER_BAD} />}
       <h3 className="model-subtitle">Dati inviati per il dossier (demo)</h3>
       <ReportFacts input={DEMO_DOSSIER_FACTS as unknown as Record<string, unknown>} inputHash={DEMO_DOSSIER_DONE.inputHash} taskKey="rnd.initiative_dossier" />
+    </>
+  );
+}
+
+/** Pareri sull'iniziativa: raccomandazione del CEO con l'avviso, parere superato, parere con errori gravi, richiesta spenta. */
+function InitiativeOpinionsPreview() {
+  const ceo = DEMO_OPINION_CEO.output;
+  const cmo = DEMO_OPINION_CMO_STALE.output;
+  const cfo = DEMO_OPINION_CFO_BAD.output;
+  const stale = opinionStaleness('cmo.initiative_review', DEMO_OPINION_CMO_STALE.input, DEMO_OPINION_FACTS, {
+    version: 3,
+    journalTotal: 3,
+    lastEntryAt: '2026-11-20T15:00:00.000Z',
+  });
+  const staleStatus =
+    cmo && isInitiativeOpinionOutput(cmo)
+      ? opinionCardStatus({
+          preflight: { kind: 'ok', data: { pending: null, canStart: true } },
+          latest: { status: 'completed' },
+          judgments: opinionJudgments(cmo),
+          stale: stale.length > 0,
+          checksPassed: true,
+        })
+      : [];
+  return (
+    <>
+      <h3 className="model-subtitle">Parere del CTO sull’iniziativa: richiesta spenta, il modello tratta i dati negli Stati Uniti (demo)</h3>
+      <ReportPreflight preflight={DEMO_OPINION_PREFLIGHT_DENIED} />
+      <div className="report-request">
+        <ReportRequestButton preflight={DEMO_OPINION_PREFLIGHT_DENIED} action={previewReportRequest} />
+      </div>
+      <h3 className="model-subtitle">Raccomandazione del CEO: procedere con un parere del CTO «non fattibile» (demo)</h3>
+      {ceo && isInitiativeOpinionOutput(ceo) && (
+        <InitiativeOpinionText output={ceo} checks={DEMO_OPINION_CEO.checks} input={DEMO_OPINION_CEO.input} onInitiativePage />
+      )}
+      <h3 className="model-subtitle">Parere del CMO superato: l’iniziativa e il diario sono cambiati (demo)</h3>
+      <p className="report-level">
+        {staleStatus.map((item) => (
+          <Pill key={item.label} tone={item.tone}>
+            {item.label}
+          </Pill>
+        ))}
+      </p>
+      <Notice tone="info">Il parere è stato scritto su dati diversi da quelli di adesso: {stale.join(' ')} Puoi chiederne uno nuovo.</Notice>
+      {cmo && isInitiativeOpinionOutput(cmo) && (
+        <InitiativeOpinionText output={cmo} checks={DEMO_OPINION_CMO_STALE.checks} input={DEMO_OPINION_CMO_STALE.input} onInitiativePage />
+      )}
+      <h3 className="model-subtitle">Parere del CFO con un importo, un numero inventato, un’azione affermata e una fonte sconosciuta (demo)</h3>
+      {cfo && <ReportText output={cfo} report={DEMO_OPINION_CFO_BAD} />}
     </>
   );
 }

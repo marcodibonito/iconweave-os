@@ -18,6 +18,8 @@ import { ButtonLink, Card, Notice, PageHeader, Pagination, Pill } from '../../..
 import { WorkPage } from '../../../components/work-page';
 import { WeeklyReviewMentionView } from '../../../components/weekly-review';
 import { InitiativeDossierSection } from '../../../components/initiative-dossier-section';
+import { InitiativeReviewSection } from '../../../components/initiative-review-section';
+import { OPINION_LIMITS_NOTE, OPINIONS_ANCHOR } from '../../../lib/initiative-review-labels';
 import { DOSSIER_ANCHOR, isFinalInitiativeStatus } from '../../../lib/initiative-dossier-labels';
 import { apiGet } from '../../../lib/api-data';
 import {
@@ -176,6 +178,13 @@ export default async function InitiativePage({ params: route, searchParams }: { 
         </Card>
         <Card title="Dossier dell’R&D" className="span-12" id={DOSSIER_ANCHOR}>
           <InitiativeDossierSection initiativeId={initiative.id} version={initiative.version} open={!isFinalInitiativeStatus(initiative.status)} />
+        </Card>
+        <Card title="Pareri" className="span-12" id={OPINIONS_ANCHOR}>
+          <p className="card-note">
+            Il CMO guarda il problema e l’interesse, il CTO la fattibilità, il CFO l’investimento e la sostenibilità; il CEO legge il dossier e i
+            tre pareri e raccomanda. {OPINION_LIMITS_NOTE}
+          </p>
+          <InitiativeReviewSection initiativeId={initiative.id} version={initiative.version} open={!isFinalInitiativeStatus(initiative.status)} />
         </Card>
         <Card title="Storia" className="span-12">
           <InitiativeHistory transitions={initiative.transitions} />

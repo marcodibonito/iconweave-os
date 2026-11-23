@@ -91,6 +91,26 @@ import {
   parseInitiativeDossierChecks,
   type InitiativeDossierOutput,
 } from './initiative-dossier.js';
+import {
+  CEO_INITIATIVE_RECOMMENDATION_DATA_GROUPS,
+  CFO_INITIATIVE_REVIEW_DATA_GROUPS,
+  ceoInitiativeRecommendationFactsSchema,
+  ceoInitiativeRecommendationOutputSchema,
+  type CeoInitiativeRecommendationOutput,
+  cfoInitiativeReviewFactsSchema,
+  cfoInitiativeReviewOutputSchema,
+  type CfoInitiativeReviewOutput,
+  cmoInitiativeReviewOutputSchema,
+  type CmoInitiativeReviewOutput,
+  ctoInitiativeReviewOutputSchema,
+  type CtoInitiativeReviewOutput,
+  INITIATIVE_REVIEW_DATA_GROUPS,
+  initiativeReviewFactsSchema,
+  isInitiativeOpinionOutput,
+  isInitiativeOpinionTaskKey,
+  type InitiativeOpinionOutput,
+  parseInitiativeReviewChecks,
+} from './initiative-review.js';
 
 // Registro dei compiti di rapporto: per ognuno lo schema chiuso dei dati inviati, lo schema della risposta e i gruppi
 // di dati. Database, worker, API e interfaccia scelgono da qui invece di condizioni sparse sul compito. Le istruzioni
@@ -135,6 +155,10 @@ export const AGENT_REPORT_TASKS: {
   readonly 'cfo.commentary': AgentReportTaskSpec<CfoCommentaryOutput>;
   readonly 'rnd.weekly_review': AgentReportTaskSpec<WeeklyReviewOutput>;
   readonly 'rnd.initiative_dossier': AgentReportTaskSpec<InitiativeDossierOutput>;
+  readonly 'cmo.initiative_review': AgentReportTaskSpec<CmoInitiativeReviewOutput>;
+  readonly 'cto.initiative_review': AgentReportTaskSpec<CtoInitiativeReviewOutput>;
+  readonly 'cfo.initiative_review': AgentReportTaskSpec<CfoInitiativeReviewOutput>;
+  readonly 'ceo.initiative_recommendation': AgentReportTaskSpec<CeoInitiativeRecommendationOutput>;
 } = {
   'cto.system_report': {
     factsSchema: systemReportFactsSchema,
@@ -220,6 +244,34 @@ export const AGENT_REPORT_TASKS: {
     maxInputBytes: AGENT_REPORT_MAX_INPUT_BYTES,
     maxOutputTokens: AGENT_REPORT_MAX_OUTPUT_TOKENS,
   },
+  'cmo.initiative_review': {
+    factsSchema: initiativeReviewFactsSchema,
+    outputSchema: cmoInitiativeReviewOutputSchema,
+    dataGroups: INITIATIVE_REVIEW_DATA_GROUPS,
+    maxInputBytes: AGENT_REPORT_MAX_INPUT_BYTES,
+    maxOutputTokens: AGENT_REPORT_MAX_OUTPUT_TOKENS,
+  },
+  'cto.initiative_review': {
+    factsSchema: initiativeReviewFactsSchema,
+    outputSchema: ctoInitiativeReviewOutputSchema,
+    dataGroups: INITIATIVE_REVIEW_DATA_GROUPS,
+    maxInputBytes: AGENT_REPORT_MAX_INPUT_BYTES,
+    maxOutputTokens: AGENT_REPORT_MAX_OUTPUT_TOKENS,
+  },
+  'cfo.initiative_review': {
+    factsSchema: cfoInitiativeReviewFactsSchema,
+    outputSchema: cfoInitiativeReviewOutputSchema,
+    dataGroups: CFO_INITIATIVE_REVIEW_DATA_GROUPS,
+    maxInputBytes: AGENT_REPORT_MAX_INPUT_BYTES,
+    maxOutputTokens: AGENT_REPORT_MAX_OUTPUT_TOKENS,
+  },
+  'ceo.initiative_recommendation': {
+    factsSchema: ceoInitiativeRecommendationFactsSchema,
+    outputSchema: ceoInitiativeRecommendationOutputSchema,
+    dataGroups: CEO_INITIATIVE_RECOMMENDATION_DATA_GROUPS,
+    maxInputBytes: AGENT_REPORT_MAX_INPUT_BYTES,
+    maxOutputTokens: AGENT_REPORT_MAX_OUTPUT_TOKENS,
+  },
 };
 
 export function agentReportTask(taskKey: AgentReportTaskKey): AgentReportTaskSpec {
@@ -250,9 +302,10 @@ export function isBriefingOutput(output: AgentReportOutput): output is BriefingR
  */
 function isSubjectOutput(
   output: AgentReportOutput,
-): output is LeadQualificationReportOutput | MailTriageReportOutput | OfferDraftReportOutput | OfferEstimateReportOutput | OfferReviewReportOutput | OfferAssessmentReportOutput | InitiativeDossierOutput {
+): output is LeadQualificationReportOutput | MailTriageReportOutput | OfferDraftReportOutput | OfferEstimateReportOutput | OfferReviewReportOutput | OfferAssessmentReportOutput | InitiativeDossierOutput | InitiativeOpinionOutput {
   return (
     isInitiativeDossierOutput(output) ||
+    isInitiativeOpinionOutput(output) ||
     isLeadQualificationOutput(output) ||
     isMailTriageOutput(output) ||
     isOfferDraftOutput(output) ||
@@ -282,6 +335,7 @@ export function parseAgentReportChecks(taskKey: string, value: unknown): AgentRe
   if (taskKey === 'cfo.commentary') return parseCfoCommentaryChecks(value);
   if (taskKey === 'rnd.weekly_review') return parseWeeklyReviewChecks(value);
   if (taskKey === 'rnd.initiative_dossier') return parseInitiativeDossierChecks(value);
+  if (isInitiativeOpinionTaskKey(taskKey)) return parseInitiativeReviewChecks(value);
   return null;
 }
 

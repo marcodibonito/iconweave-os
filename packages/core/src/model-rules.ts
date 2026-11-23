@@ -182,6 +182,34 @@ export const MODEL_TASKS = {
     dataClass: 'confidential',
     needs: { structuredOutput: true },
   },
+  // Pareri sull'iniziativa (22/11/2026, baseline sezione 19, UC 03: «Il CMO valuta problema e interesse potenziale; il CTO
+  // valuta fattibilità; il CFO stima investimento e sostenibilità. Il CEO formula una raccomandazione con opzione di non
+  // procedere»): su UNA iniziativa, con la stessa base del dossier e l'ultimo dossier come dato; il CEO riceve anche i tre
+  // pareri. Osservano e suggeriscono, non decidono (autonomia A). Dati dell'azienda ⇒ solo `local` o `eu`.
+  'cmo.initiative_review': {
+    agentKey: 'cmo',
+    label: 'Parere del CMO sull’iniziativa',
+    dataClass: 'confidential',
+    needs: { structuredOutput: true },
+  },
+  'cto.initiative_review': {
+    agentKey: 'cto',
+    label: 'Parere del CTO sull’iniziativa',
+    dataClass: 'confidential',
+    needs: { structuredOutput: true },
+  },
+  'cfo.initiative_review': {
+    agentKey: 'cfo',
+    label: 'Parere del CFO sull’iniziativa',
+    dataClass: 'confidential',
+    needs: { structuredOutput: true },
+  },
+  'ceo.initiative_recommendation': {
+    agentKey: 'ceo',
+    label: 'Raccomandazione del CEO sull’iniziativa',
+    dataClass: 'confidential',
+    needs: { structuredOutput: true },
+  },
   'rnd.research': {
     agentKey: 'rnd',
     label: 'Ricerca su fonti pubbliche',

@@ -79,7 +79,7 @@ const iso = (value: Timestamp): string | null => (value === null || value === un
 const oneOf = <T extends readonly string[]>(values: T, value: unknown): T[number] | null =>
   typeof value === 'string' && (values as readonly string[]).includes(value) ? (value as T[number]) : null;
 
-/** Byte UTF-8 del JSON canonico. */
+/** Byte UTF-8 del JSON canonico (anche dei dati dei pareri, che partono dagli stessi). */
 export function initiativeDossierFactsBytes(facts: InitiativeDossierFacts): number {
   return new TextEncoder().encode(canonicalJson(facts)).length;
 }
@@ -88,11 +88,8 @@ export function initiativeDossierFactsBytes(facts: InitiativeDossierFacts): numb
  * Riduce i dati sotto `maxBytes`: toglie la voce del diario più vecchia (l'ultima dell'elenco), poi, finite le voci,
  * l'ultima evidenza. I riferimenti restano in fila («E1»…, «F1»…) perché si toglie sempre dalla coda. Pura.
  */
-export function fitInitiativeDossierFacts(
-  facts: InitiativeDossierFacts,
-  maxBytes: number = INITIATIVE_DOSSIER_FACTS_MAX_BYTES,
-): InitiativeDossierFacts {
-  const result: InitiativeDossierFacts = {
+export function fitInitiativeDossierFacts<T extends InitiativeDossierFacts>(facts: T, maxBytes: number = INITIATIVE_DOSSIER_FACTS_MAX_BYTES): T {
+  const result: T = {
     ...facts,
     evidence: { items: [...facts.evidence.items], omitted: facts.evidence.omitted },
     journal: { ...facts.journal, entries: [...facts.journal.entries] },

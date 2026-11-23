@@ -48,6 +48,11 @@ import {
   WEEKLY_REVIEW_DATA_GROUPS,
   checkInitiativeDossier,
   INITIATIVE_DOSSIER_DATA_GROUPS,
+  CEO_INITIATIVE_RECOMMENDATION_DATA_GROUPS,
+  CFO_INITIATIVE_REVIEW_DATA_GROUPS,
+  checkInitiativeReview,
+  INITIATIVE_OPINION_TASK_KEYS,
+  INITIATIVE_REVIEW_DATA_GROUPS,
 } from '@iconweave/contracts';
 import { type JsonObject, payloadHash } from '@iconweave/core';
 import {
@@ -71,6 +76,7 @@ import {
   readSystemReportFacts,
   readWeeklyReviewFacts,
   readInitiativeDossierFacts,
+  readInitiativeReviewFacts,
   insertInitiativeJournalEntry,
   recordDeniedModelCall,
   recordStartedModelCall,
@@ -537,9 +543,9 @@ describe('briefing del mattino del CEO', () => {
     const refused = await api<Reply<{ code: string; violations: Array<{ taskKey: string }> }>>('/models/assignments/ceo', { method: 'PUT', body });
     expect(refused.status).toBe(409);
     expect(refused.body.code).toBe('MODEL_DATA_CLASS_VIOLATION');
-    // Anche il rapporto della sera e la valutazione dell'offerta (dati riservati) chiedono la forzatura: il CEO ha tre
-    // compiti riservati.
-    expect(refused.body.violations.map((v) => v.taskKey)).toEqual([BRIEFING, 'ceo.evening_report', 'ceo.offer_assessment']);
+    // Anche il rapporto della sera, la raccomandazione sull'iniziativa e la valutazione dell'offerta (dati riservati) chiedono
+    // la forzatura: il CEO ha quattro compiti riservati.
+    expect(refused.body.violations.map((v) => v.taskKey)).toEqual([BRIEFING, 'ceo.evening_report', 'ceo.initiative_recommendation', 'ceo.offer_assessment']);
     const forced = await api<Reply<ModelAssignmentUpdateResponse>>('/models/assignments/ceo', {
       method: 'PUT',
       body: {
@@ -549,6 +555,7 @@ describe('briefing del mattino del CEO', () => {
           violations: [
             { taskKey: BRIEFING, entryId: usEntry, role: 'primary' },
             { taskKey: 'ceo.evening_report', entryId: usEntry, role: 'primary' },
+            { taskKey: 'ceo.initiative_recommendation', entryId: usEntry, role: 'primary' },
             { taskKey: 'ceo.offer_assessment', entryId: usEntry, role: 'primary' },
           ],
         },
@@ -2206,6 +2213,92 @@ describe('dossier dell’iniziativa dell’R&D', () => {
     expect((await api<ListResponse<AgentReportListItem>>(`/agent-reports?initiativeId=${initiativeOther}`)).body.items.map((r) => r.id)).toEqual([second.body.id]);
     expect((await api<ListResponse<AgentReportListItem>>(`/agent-reports?taskKey=${DOSSIER}`, { session: h.sessionB })).body.total).toBe(0);
     // L'iniziativa non cambia per il dossier.
+    const [after] = await h.db.select({ status: schema.initiatives.status }).from(schema.initiatives).where(eq(schema.initiatives.id, initiativeA));
+    expect(after?.status).toBe('PROPOSED');
+  });
+
+  it('pareri del CMO, del CTO, del CFO e raccomandazione del CEO: iniziativa obbligatoria, dati riservati, uno in corso per compito e iniziativa, filtro per iniziativa', async () => {
+    const groups: Record<string, readonly string[]> = {
+      'cmo.initiative_review': INITIATIVE_REVIEW_DATA_GROUPS,
+      'cto.initiative_review': INITIATIVE_REVIEW_DATA_GROUPS,
+      'cfo.initiative_review': CFO_INITIATIVE_REVIEW_DATA_GROUPS,
+      'ceo.initiative_recommendation': CEO_INITIATIVE_RECOMMENDATION_DATA_GROUPS,
+    };
+    const closed = await newInitiative(h.organizationA, h.userA, ['CANCELLED'], 'Annullata per i pareri');
+    const ids: Record<string, string> = {};
+    for (const taskKey of INITIATIVE_OPINION_TASK_KEYS) {
+      const agentKey = taskKey.split('.')[0];
+      const preflight = (initiativeId: string) =>
+        api<Reply<AgentReportPreflightResponse>>(`/agent-reports/preflight?taskKey=${taskKey}&initiativeId=${initiativeId}`);
+      expect((await api<ErrorResponse>(`/agent-reports/preflight?taskKey=${taskKey}`)).body, taskKey).toMatchObject({
+        code: 'AGENT_REPORT_SUBJECT_REQUIRED', field: 'initiativeId',
+      });
+      expect((await preflight(initiativeB)).status, taskKey).toBe(404);
+      const ready = await preflight(initiativeA);
+      expect(ready.status, taskKey).toBe(200);
+      expect(ready.body, taskKey).toMatchObject({
+        taskKey, agentKey, dataClass: 'confidential', allowedRegions: ['local', 'eu'], subject: { kind: 'initiative', id: initiativeA },
+      });
+      expect(ready.body.dataGroups, taskKey).toEqual([...(groups[taskKey] ?? [])]);
+      // Il dossier completato con i controlli superati arriva nei dati, con la sua attualità.
+      expect(ready.body.facts, taskKey).toMatchObject({ initiative: { initiativeId: initiativeA }, dossier: { current: true }, dossierMissing: null });
+      expect(JSON.stringify(ready.body.facts)).not.toContain('mario@');
+      const blocked = await preflight(closed.id);
+      expect(blocked.body, taskKey).toMatchObject({ facts: null, canStart: false });
+      expect(blocked.body.blockers, taskKey).toContain('SUBJECT_CLOSED');
+      expect(await ask({ taskKey, initiativeId: closed.id }), taskKey).toMatchObject({ status: 422, body: { code: 'AGENT_REPORT_SUBJECT_CLOSED', field: 'initiativeId' } });
+      expect(await ask({ taskKey }), taskKey).toMatchObject({ status: 422, body: { code: 'AGENT_REPORT_SUBJECT_REQUIRED', field: 'initiativeId' } });
+      expect(await ask({ taskKey, initiativeId: initiativeB }), taskKey).toMatchObject({ status: 422, body: { code: 'AGENT_REPORT_SUBJECT_NOT_FOUND', field: 'initiativeId' } });
+      const reply = await ask({ taskKey, initiativeId: initiativeA });
+      expect(reply.status, taskKey).toBe(202);
+      expect(reply.body, taskKey).toMatchObject({ taskKey, agentKey, status: 'queued', origin: 'manual', initiativeId: initiativeA, checks: null });
+      ids[taskKey] = reply.body.id;
+      expect(await ask({ taskKey, initiativeId: initiativeA }), taskKey).toMatchObject({ status: 409, body: { code: 'AGENT_REPORT_PENDING', reportId: reply.body.id } });
+      expect((await preflight(initiativeA)).body.blockers, taskKey).toContain('REPORT_PENDING');
+    }
+    // Il CFO ha anche la ricerca attiva rispetto al tetto; il CEO i pareri (ancora nessuno completato), le altre iniziative e i tetti.
+    const cfoFacts = await readInitiativeReviewFacts(h.db, { organizationId: h.organizationA, initiativeId: initiativeA, taskKey: 'cfo.initiative_review', now: new Date(NOW) });
+    expect(cfoFacts).toMatchObject({ research: { includesThis: false } });
+    const ceoFacts = (await readInitiativeReviewFacts(h.db, {
+      organizationId: h.organizationA, initiativeId: initiativeA, taskKey: 'ceo.initiative_recommendation', now: new Date(NOW),
+    })) as unknown as JsonObject;
+    expect(ceoFacts).toMatchObject({ reviews: { cmo: null, cto: null, cfo: null }, reviewsMissing: { cmo: 'NONE', cto: 'NONE', cfo: 'NONE' } });
+
+    // Il parere del CTO completato con i controlli: lo dice la scheda, il filtro per iniziativa lo trova.
+    const ctoId = ids['cto.initiative_review'] ?? '';
+    const facts = (await readInitiativeReviewFacts(h.db, {
+      organizationId: h.organizationA, initiativeId: initiativeA, taskKey: 'cto.initiative_review', now: new Date(NOW),
+    })) as unknown as JsonObject;
+    expect(await claimAgentReport(h.db, { organizationId: h.organizationA, reportId: ctoId, input: facts, now: new Date(NOW) })).not.toBeNull();
+    const callId = await recordDeniedModelCall(h.db, {
+      organizationId: h.organizationA, agentKey: 'cto', taskKey: 'cto.initiative_review', denyCode: 'MODEL_NOT_ASSIGNED', agentId: await agentId('cto'),
+      dataClass: 'confidential', now: new Date(NOW),
+    });
+    const output = {
+      summary: 'Fattibile con un modello locale.', feasibility: 'con_riserve' as const,
+      reasons: [{ text: 'Alcuni clienti hanno chiesto assistenza.', refs: ['E1'] }], technicalRisks: [], dependencies: [], questions: [],
+    };
+    const checks = checkInitiativeReview(output, facts);
+    expect(checks.passed).toBe(true);
+    await finishAgentReport(h.db, {
+      organizationId: h.organizationA, reportId: ctoId, now: new Date(Date.parse(NOW) + 20_000),
+      outcome: {
+        status: 'completed', output, outputChecks: checks as unknown as JsonObject, modelCallIds: [callId], modelEntryId: entryA, region: 'eu',
+        forced: false, estimatedCost: '0.0200', currency: 'USD',
+      },
+    });
+    const detail = await api<AgentReportResponse>(`/agent-reports/${ctoId}`);
+    expect(detail.body).toMatchObject({ status: 'completed', initiativeId: initiativeA, output, checks });
+    const list = await api<ListResponse<AgentReportListItem>>(`/agent-reports?taskKey=cto.initiative_review&initiativeId=${initiativeA}`);
+    expect(list.body.items.map((r) => r.id)).toEqual([ctoId]);
+    const all = await api<ListResponse<AgentReportListItem>>(`/agent-reports?initiativeId=${initiativeA}&limit=100`);
+    expect(new Set(all.body.items.map((r) => r.taskKey))).toEqual(new Set(['rnd.initiative_dossier', ...INITIATIVE_OPINION_TASK_KEYS]));
+    expect((await api<ListResponse<AgentReportListItem>>(`/agent-reports?taskKey=ceo.initiative_recommendation`, { session: h.sessionB })).body.total).toBe(0);
+    // Il CEO vede ora il parere del CTO, attuale.
+    const ceoAfter = await readInitiativeReviewFacts(h.db, {
+      organizationId: h.organizationA, initiativeId: initiativeA, taskKey: 'ceo.initiative_recommendation', now: new Date(Date.parse(NOW) + 30_000),
+    });
+    expect(ceoAfter).toMatchObject({ reviews: { cto: { reportId: ctoId, current: true, feasibility: 'con_riserve' } }, reviewsMissing: { cto: null } });
     const [after] = await h.db.select({ status: schema.initiatives.status }).from(schema.initiatives).where(eq(schema.initiatives.id, initiativeA));
     expect(after?.status).toBe('PROPOSED');
   });

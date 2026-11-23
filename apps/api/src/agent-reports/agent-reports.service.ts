@@ -28,6 +28,7 @@ import {
   REPORT_SUBJECT_FIELD,
   reportNeedsPeriod,
   WEEKLY_REVIEW_TASK,
+  isInitiativeOpinionTaskKey,
 } from '@iconweave/contracts';
 import {
   ALLOWED_REGIONS,
@@ -89,6 +90,7 @@ import {
   InitiativeDossierSubjectClosed,
   InitiativeDossierSubjectMissing,
   readInitiativeDossierFacts,
+  readInitiativeReviewFacts,
 } from '@iconweave/database';
 import type { OwnerContext } from '../auth/auth.service.js';
 import { CLOCK, type Clock } from '../auth/clock.js';
@@ -103,7 +105,7 @@ const { agentReports, agents, modelCatalogEntries: catalog } = schema;
 
 const REPORT_NOT_FOUND = 'Rapporto non trovato.';
 const TASK_NOT_ALLOWED =
-  'Per questo compito non si chiede un rapporto: oggi solo il briefing del mattino del CEO (ceo.briefing), il rapporto della sera del CEO (ceo.evening_report), il rapporto tecnico del CTO (cto.system_report), la qualificazione di un lead (cmo.lead_qualification), lo smistamento di un candidato della posta (cmo.mail_triage) e la bozza d’offerta di una trattativa (cmo.offer_draft) del CMO, la stima di una trattativa del CTO (cto.offer_estimate), il parere del CFO sull’offerta di una trattativa (cfo.offer_review) e la valutazione del CEO sull’offerta di una trattativa (ceo.offer_assessment) il commento del CFO ai numeri del cruscotto di un anno (cfo.commentary) la rassegna settimanale della ricerca (rnd.weekly_review) e il dossier di un’iniziativa dell’R&D (rnd.initiative_dossier).';
+  'Per questo compito non si chiede un rapporto: oggi solo il briefing del mattino del CEO (ceo.briefing), il rapporto della sera del CEO (ceo.evening_report), il rapporto tecnico del CTO (cto.system_report), la qualificazione di un lead (cmo.lead_qualification), lo smistamento di un candidato della posta (cmo.mail_triage) e la bozza d’offerta di una trattativa (cmo.offer_draft) del CMO, la stima di una trattativa del CTO (cto.offer_estimate), il parere del CFO sull’offerta di una trattativa (cfo.offer_review) e la valutazione del CEO sull’offerta di una trattativa (ceo.offer_assessment) il commento del CFO ai numeri del cruscotto di un anno (cfo.commentary) la rassegna settimanale della ricerca (rnd.weekly_review), il dossier di un’iniziativa dell’R&D (rnd.initiative_dossier) e i pareri sull’iniziativa di CMO, CTO e CFO (cmo.initiative_review, cto.initiative_review, cfo.initiative_review) con la raccomandazione del CEO (ceo.initiative_recommendation).';
 const PERIOD_NOT_ALLOWED = 'Questo compito non riguarda un anno: year non si indica.';
 const SUBJECT_NOT_FOUND: Readonly<Record<AgentReportSubjectKind, string>> = {
   lead: 'Lead non trovato.',
@@ -115,7 +117,7 @@ const SUBJECT_REQUIRED: Readonly<Record<AgentReportSubjectKind, string>> = {
   lead: 'Per la qualificazione serve il lead (leadId).',
   mail_candidate: 'Per lo smistamento serve il candidato della posta (mailCandidateId).',
   opportunity: 'Per la bozza d’offerta, la stima, il parere del CFO e la valutazione del CEO serve la trattativa (opportunityId).',
-  initiative: 'Per il dossier dell’R&D serve l’iniziativa (initiativeId).',
+  initiative: 'Per il dossier dell’R&D e per i pareri sull’iniziativa serve l’iniziativa (initiativeId).',
 };
 const SUBJECT_NOT_ALLOWED: Readonly<Record<AgentReportSubjectKind, string>> = {
   lead: 'Questo compito non riguarda un lead: leadId non si indica.',
@@ -126,7 +128,7 @@ const SUBJECT_NOT_ALLOWED: Readonly<Record<AgentReportSubjectKind, string>> = {
 const SUBJECT_NOT_PENDING = 'Il candidato è già stato accettato o scartato: non si smista più.';
 const SUBJECT_CLOSED: Readonly<Partial<Record<AgentReportSubjectKind, string>>> = {
   opportunity: 'La trattativa è chiusa (vinta o persa): niente bozza d’offerta, stima, parere né valutazione.',
-  initiative: 'L’iniziativa è conclusa, respinta o annullata: niente dossier.',
+  initiative: 'L’iniziativa è conclusa, respinta o annullata: niente dossier né pareri.',
 };
 
 /** Soggetto del rapporto (lead, candidato della posta, trattativa o iniziativa) indicato nella richiesta. */
@@ -428,6 +430,11 @@ export class AgentReportsService {
       } else if (subject?.kind === 'opportunity' && taskKey === 'cto.offer_estimate') {
         subjectFacts = AGENT_REPORT_TASKS[taskKey].factsSchema.parse(
           await readOfferEstimateFacts(this.db, { organizationId, opportunityId: subject.id, now }),
+        ) as Record<string, unknown>;
+      } else if (subject?.kind === 'initiative' && isInitiativeOpinionTaskKey(taskKey)) {
+        // Pareri sull'iniziativa: la base del dossier più i dati del compito, con gli stessi errori.
+        subjectFacts = AGENT_REPORT_TASKS[taskKey].factsSchema.parse(
+          await readInitiativeReviewFacts(this.db, { organizationId, initiativeId: subject.id, taskKey, now }),
         ) as Record<string, unknown>;
       } else if (subject?.kind === 'initiative') {
         subjectFacts = AGENT_REPORT_TASKS[taskKey].factsSchema.parse(

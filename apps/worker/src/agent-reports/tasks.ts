@@ -30,6 +30,10 @@ import {
   type SystemReportFacts,
   checkWeeklyReview,
   checkInitiativeDossier,
+  checkInitiativeReview,
+  type InitiativeOpinionFacts,
+  type InitiativeOpinionOutput,
+  type InitiativeOpinionTaskKey,
   type InitiativeDossierFacts,
   type InitiativeDossierOutput,
   type WeeklyReviewFacts,
@@ -49,6 +53,7 @@ import {
   readSystemReportFacts,
   readWeeklyReviewFacts,
   readInitiativeDossierFacts,
+  readInitiativeReviewFacts,
 } from '@iconweave/database';
 import type { ModelRequest } from '@iconweave/integrations';
 import { buildBriefingRequest } from './briefing.js';
@@ -63,6 +68,7 @@ import { buildOfferReviewRequest } from './offer-review.js';
 import { buildSystemReportRequest } from './system-report.js';
 import { buildWeeklyReviewRequest } from './weekly-review.js';
 import { buildInitiativeDossierRequest } from './initiative-dossier.js';
+import { buildInitiativeReviewRequest } from './initiative-review.js';
 
 // Registro dei compiti di rapporto nel worker: per ogni compito la lettura dei dati (una transazione di sola lettura
 // del database), lo schema chiuso che li ricontrolla, e la richiesta al modello (istruzioni fisse, dati, schema della
@@ -213,4 +219,25 @@ export const WORKER_REPORT_TASKS: Readonly<Record<AgentReportTaskKey, WorkerRepo
     buildRequest: (facts) => buildInitiativeDossierRequest(facts as InitiativeDossierFacts),
     checkOutput: (output, facts) => ({ ...checkInitiativeDossier(output as InitiativeDossierOutput, facts) }),
   },
+  'cmo.initiative_review': initiativeReviewTask('cmo.initiative_review'),
+  'cto.initiative_review': initiativeReviewTask('cto.initiative_review'),
+  'cfo.initiative_review': initiativeReviewTask('cfo.initiative_review'),
+  'ceo.initiative_recommendation': initiativeReviewTask('ceo.initiative_recommendation'),
 };
+
+/**
+ * Pareri sull'iniziativa (CMO, CTO, CFO) e raccomandazione del CEO: stessa base del dossier e stessi errori (iniziativa
+ * sparita ⇒ `InitiativeDossierSubjectMissing`, `SUBJECT_MISSING`; in uno stato finale dopo la richiesta ⇒
+ * `InitiativeDossierSubjectClosed`: il runner nega con `SUBJECT_CLOSED`, senza chiamare il modello).
+ */
+function initiativeReviewTask(taskKey: InitiativeOpinionTaskKey): WorkerReportTask {
+  return {
+    readFacts: async (db, { organizationId, now, initiativeId }) => {
+      if (initiativeId === null) throw new ReportSubjectMissing();
+      return readInitiativeReviewFacts(db, { organizationId, now, initiativeId, taskKey });
+    },
+    checkFacts: (facts) => AGENT_REPORT_TASKS[taskKey].factsSchema.parse(facts),
+    buildRequest: (facts) => buildInitiativeReviewRequest(taskKey, facts as InitiativeOpinionFacts),
+    checkOutput: (output, facts) => ({ ...checkInitiativeReview(output as InitiativeOpinionOutput, facts) }),
+  };
+}

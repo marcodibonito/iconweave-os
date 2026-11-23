@@ -6,6 +6,7 @@
 // (`/agent-reports/preflight`), con la stessa decisione della porta d'ingresso dei modelli. Logica pura, provata in
 // agent-report-labels.test.ts.
 import type {
+  InitiativeOpinionTaskKey,
   AgentReportBlocker,
   AgentReportListItem,
   AgentReportOutcomeCode,
@@ -121,6 +122,19 @@ import {
   dossierValueText,
   INITIATIVE_DOSSIER_TASK,
 } from './initiative-dossier-labels';
+import {
+  CEO_RECOMMENDATION_TASK,
+  CFO_REVIEW_TASK,
+  CMO_REVIEW_TASK,
+  CTO_REVIEW_TASK,
+  isOpinionTask,
+  OPINION_CLOSED_TEXT,
+  OPINION_DATA_GROUP_TEXT,
+  OPINION_DATA_SCOPE_NOTE,
+  OPINION_FACT_FIELD_TEXT,
+  opinionFactsSentence,
+  opinionValueText,
+} from './initiative-review-labels';
 import { agentText, CHATGPT_REAUTHORIZE_COMMAND, dataClassText, REGION_TEXT, regionPlace, ROLE_TEXT, ROUTE_TEXT } from './model-labels';
 
 export const SYSTEM_REPORT_TASK = 'cto.system_report';
@@ -435,14 +449,14 @@ export function outcomeExplanation(code: string | null, route: ModelRouteValue |
       fix: { text: 'Niente da fare: la trattativa è chiusa.', href: '/crm/trattative', linkLabel: 'Trattative' },
     };
   }
-  if (code === 'SUBJECT_CLOSED' && taskKey === INITIATIVE_DOSSIER_TASK) {
+  if (code === 'SUBJECT_CLOSED' && (taskKey === INITIATIVE_DOSSIER_TASK || isOpinionTask(taskKey))) {
     return {
       title: 'Iniziativa chiusa',
-      text: 'L’iniziativa era già conclusa, respinta o annullata: il dossier non serve più e nessuna chiamata è partita.',
+      text: `L’iniziativa era già conclusa, respinta o annullata: ${reportTask(taskKey).the} non serve più e nessuna chiamata è partita.`,
       fix: { text: 'Niente da fare: l’iniziativa è chiusa.', href: '/iniziative', linkLabel: 'Iniziative' },
     };
   }
-  if (code === 'SUBJECT_MISSING' && taskKey === INITIATIVE_DOSSIER_TASK) {
+  if (code === 'SUBJECT_MISSING' && (taskKey === INITIATIVE_DOSSIER_TASK || isOpinionTask(taskKey))) {
     return {
       title: 'Iniziativa non più leggibile',
       text: 'L’iniziativa non si leggeva più in questa azienda: nessuna chiamata è partita.',
@@ -476,6 +490,8 @@ export function shortOutcome(report: Pick<AgentReportListItem, 'taskKey' | 'stat
   if (report.status === 'completed' && report.taskKey === ASSESSMENT_TASK) return 'Valutazione da leggere';
   if (report.status === 'completed' && report.taskKey === COMMENTARY_TASK) return 'Commento da leggere';
   if (report.status === 'completed' && report.taskKey === INITIATIVE_DOSSIER_TASK) return 'Dossier da leggere';
+  if (report.status === 'completed' && report.taskKey === CEO_RECOMMENDATION_TASK) return 'Raccomandazione da leggere';
+  if (report.status === 'completed' && isOpinionTask(report.taskKey)) return 'Parere da leggere';
   if (report.status === 'completed' && report.taskKey === WEEKLY_REVIEW_TASK) {
     const level = report.reportStatus ? REPORT_LEVEL[report.reportStatus].label : 'Rassegna da leggere';
     const risks = report.findings ? report.findings.critical + report.findings.warning + report.findings.info : 0;
@@ -563,6 +579,8 @@ export function blockerFix(
     case 'SUBJECT_CLOSED':
       return preflight.taskKey === INITIATIVE_DOSSIER_TASK
         ? { text: DOSSIER_CLOSED_TEXT, href: '/iniziative', linkLabel: 'Iniziative' }
+        : isOpinionTask(preflight.taskKey)
+          ? { text: OPINION_CLOSED_TEXT, href: '/iniziative', linkLabel: 'Iniziative' }
         : { text: 'La trattativa è chiusa (vinta o persa): niente bozza d’offerta, stima, parere né valutazione.', href: '/crm/trattative', linkLabel: 'Trattative' };
     case 'MARGIN_NOT_AVAILABLE': {
       const margin =
@@ -650,6 +668,7 @@ export function requestConfirmMessage(
   else if (preflight.taskKey === ASSESSMENT_TASK) parts.push(assessmentFactsSentence(preflight.facts ?? null));
   else if (preflight.taskKey === COMMENTARY_TASK) parts.push(commentaryFactsSentence(preflight.facts ?? null));
   else if (preflight.taskKey === INITIATIVE_DOSSIER_TASK) parts.push(dossierFactsSentence(preflight.facts ?? null));
+  else if (isOpinionTask(preflight.taskKey)) parts.push(opinionFactsSentence(preflight.taskKey, preflight.facts ?? null));
   else parts.push(`Verranno inviati: ${groups}. Sono ${task.scopeNote}.`);
   if (first?.entry) parts.push(costText(first.entry));
   if (preflight.budget?.maxCostEur) parts.push(`Costo massimo: ${eurText(preflight.budget.maxCostEur)} (prenotato sul tetto di spesa).`);
@@ -1087,6 +1106,28 @@ export interface ReportTaskText {
   valueText?: (path: string, value: unknown) => string | null;
 }
 
+/** Parole di un parere sull'iniziativa (o della raccomandazione del CEO): stessa forma per i quattro compiti. */
+function opinionTaskText(taskKey: InitiativeOpinionTaskKey, agent: ReportAgentText, title: string, intro: string): ReportTaskText {
+  const ceo = taskKey === CEO_RECOMMENDATION_TASK;
+  return {
+    taskKey,
+    title,
+    agent,
+    intro,
+    requestLabel: ceo ? 'Chiedi la raccomandazione al CEO' : `Chiedi un parere al ${agent.name}`,
+    confirmTitle: ceo ? 'Chiedere la raccomandazione al CEO?' : `Chiedere un parere al ${agent.name}?`,
+    confirmLabel: ceo ? 'Chiedi la raccomandazione' : 'Chiedi il parere',
+    queued: `${ceo ? 'Raccomandazione' : 'Parere'} in coda: lo scrive il worker, chiamando il modello del ${agent.name}. Lo stato si aggiorna da sé; se il worker non è avviato, resta in coda.`,
+    the: ceo ? 'la raccomandazione' : 'il parere',
+    observation: ['motivo', 'motivi'],
+    observationsTitle: 'Motivi',
+    scopeNote: OPINION_DATA_SCOPE_NOTE[taskKey],
+    groupText: OPINION_DATA_GROUP_TEXT,
+    fieldText: OPINION_FACT_FIELD_TEXT,
+    valueText: opinionValueText,
+  };
+}
+
 export const REPORT_TASKS: Readonly<Record<AgentReportTaskKey, ReportTaskText>> = {
   'ceo.briefing': {
     taskKey: BRIEFING_TASK,
@@ -1172,6 +1213,26 @@ export const REPORT_TASKS: Readonly<Record<AgentReportTaskKey, ReportTaskText>> 
     fieldText: DOSSIER_FACT_FIELD_TEXT,
     valueText: dossierValueText,
   },
+  'cmo.initiative_review': opinionTaskText(CMO_REVIEW_TASK, CMO_TEXT, 'Parere del CMO sull’iniziativa',
+    'Il CMO riceve UNA iniziativa (con le evidenze, il diario e l’ultimo dossier dell’R&D con i controlli superati) e dice quanto ' +
+      'conta il problema per i clienti possibili e se nei dati c’è una prova d’interesse, con i motivi e le fonti, le prove che ' +
+      'mancano, i rischi commerciali e le domande. È in autonomia A: suggerisce, non decide e non tocca l’iniziativa. Lo chiedi dalla ' +
+      'scheda dell’iniziativa; non si pianifica.'),
+  'cto.initiative_review': opinionTaskText(CTO_REVIEW_TASK, CTO_TEXT, 'Parere del CTO sull’iniziativa',
+    'Il CTO riceve UNA iniziativa (con le evidenze, il diario e l’ultimo dossier dell’R&D con i controlli superati) e dice se è ' +
+      'fattibile tecnicamente, con i motivi e le fonti, i rischi tecnici con la gravità, le dipendenze e le domande. È in autonomia ' +
+      'A: suggerisce, non decide e non tocca l’iniziativa. Lo chiedi dalla scheda dell’iniziativa; non si pianifica.'),
+  'cfo.initiative_review': opinionTaskText(CFO_REVIEW_TASK, CFO_TEXT, 'Parere del CFO sull’iniziativa',
+    'Il CFO riceve UNA iniziativa (con il costo massimo, lo speso e il residuo dal diario, le ricerche attive rispetto al tetto e ' +
+      'l’ultimo dossier dell’R&D con i controlli superati) e dice se l’investimento è sostenibile, con i motivi e le fonti, i rischi ' +
+      'economici e le domande. Cita solo i numeri ricevuti, non ne calcola di nuovi. È in autonomia A: suggerisce, non decide e non ' +
+      'tocca l’iniziativa. Lo chiedi dalla scheda dell’iniziativa; non si pianifica.'),
+  'ceo.initiative_recommendation': opinionTaskText(CEO_RECOMMENDATION_TASK, CEO_TEXT, 'Raccomandazione del CEO sull’iniziativa',
+    'Il CEO riceve UNA iniziativa con l’ultimo dossier dell’R&D e i pareri del CMO, del CTO e del CFO (solo quelli con i controlli ' +
+      'superati, ognuno detto attuale o no), le altre iniziative aperte solo come conteggi e i tetti in uso, e raccomanda di ' +
+      'procedere, procedere con condizioni, non procedere o raccogliere altre informazioni. È una raccomandazione, non una ' +
+      'decisione: il CEO è in autonomia A e non autorizza, non ferma e non tocca l’iniziativa. La chiedi dalla scheda ' +
+      'dell’iniziativa; non si pianifica.'),
   'cto.system_report': {
     taskKey: SYSTEM_REPORT_TASK,
     title: 'Rapporto tecnico del CTO',
@@ -1361,6 +1422,10 @@ export const REPORT_FILTER_ORDER: readonly AgentReportTaskKey[] = [
   ASSESSMENT_TASK,
   COMMENTARY_TASK,
   INITIATIVE_DOSSIER_TASK,
+  CMO_REVIEW_TASK,
+  CTO_REVIEW_TASK,
+  CFO_REVIEW_TASK,
+  CEO_RECOMMENDATION_TASK,
 ];
 
 /** Parole del compito; uno che l'interfaccia non conosce si dice per quello che è. */

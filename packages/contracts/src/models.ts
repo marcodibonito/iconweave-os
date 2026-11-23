@@ -50,7 +50,7 @@ export type ModelPriceCurrencyValue = (typeof MODEL_PRICE_CURRENCY_VALUES)[numbe
 export const MODEL_PRICE_TEXT_PATTERN = /^\d{1,6}(?:\.\d{1,6})?$/;
 
 /** Chiavi dei compiti (copia delle chiavi di `MODEL_TASKS`). */
-export const MODEL_TASK_KEYS = ['ceo.briefing', 'ceo.evening_report', 'ceo.offer_assessment', 'cfo.commentary', 'cfo.offer_review', 'cmo.drafting', 'cmo.lead_qualification', 'cmo.mail_triage', 'cmo.offer_draft', 'cto.coding', 'cto.offer_estimate', 'cto.system_report', 'rnd.initiative_dossier', 'rnd.research', 'rnd.weekly_review'] as const;
+export const MODEL_TASK_KEYS = ['ceo.briefing', 'ceo.evening_report', 'ceo.initiative_recommendation', 'ceo.offer_assessment', 'cfo.commentary', 'cfo.initiative_review', 'cfo.offer_review', 'cmo.drafting', 'cmo.initiative_review', 'cmo.lead_qualification', 'cmo.mail_triage', 'cmo.offer_draft', 'cto.coding', 'cto.initiative_review', 'cto.offer_estimate', 'cto.system_report', 'rnd.initiative_dossier', 'rnd.research', 'rnd.weekly_review'] as const;
 export type ModelTaskKeyValue = (typeof MODEL_TASK_KEYS)[number];
 
 /** Agenti che possono avere un modello (copia di `MODEL_AGENT_KEYS`). */

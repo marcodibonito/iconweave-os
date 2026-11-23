@@ -80,5 +80,6 @@ Il prompt ottimizzato si scrive **prima** di eseguire l'operazione, non dopo. La
 | 50 | Il diario dell'iniziativa | [it](it/puntata-50-il-diario-dell-iniziativa.md) | [en](en/episode-50-the-initiative-journal.md) | Scritta |
 | 51 | La rassegna settimanale della ricerca | [it](it/puntata-51-la-rassegna-settimanale-della-ricerca.md) | [en](en/episode-51-the-weekly-research-review.md) | Scritta |
 | 52 | Il dossier dell'iniziativa | [it](it/puntata-52-il-dossier-dell-iniziativa.md) | [en](en/episode-52-the-initiative-dossier.md) | Scritta |
+| 53 | I pareri sull'iniziativa | [it](it/puntata-53-i-pareri-sull-iniziativa.md) | [en](en/episode-53-the-initiative-reviews.md) | Scritta |
 
 L'elenco delle puntate successive segue l'ordine dei passi di sviluppo e si aggiorna man mano.

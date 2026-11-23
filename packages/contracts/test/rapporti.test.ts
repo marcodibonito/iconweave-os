@@ -181,7 +181,7 @@ describe('briefing in uscita', () => {
 
 describe('registro dei compiti di rapporto', () => {
   it('ogni compito ha schema dei dati, schema della risposta e gruppi; tutti i compiti nell’elenco', () => {
-    expect(AGENT_REPORT_TASK_KEYS).toEqual(['cto.system_report', 'ceo.briefing', 'cmo.lead_qualification', 'cmo.mail_triage', 'cmo.offer_draft', 'cto.offer_estimate', 'cfo.offer_review', 'ceo.offer_assessment', 'ceo.evening_report', 'cfo.commentary', 'rnd.weekly_review', 'rnd.initiative_dossier']);
+    expect(AGENT_REPORT_TASK_KEYS).toEqual(['cto.system_report', 'ceo.briefing', 'cmo.lead_qualification', 'cmo.mail_triage', 'cmo.offer_draft', 'cto.offer_estimate', 'cfo.offer_review', 'ceo.offer_assessment', 'ceo.evening_report', 'cfo.commentary', 'rnd.weekly_review', 'rnd.initiative_dossier', 'cmo.initiative_review', 'cto.initiative_review', 'cfo.initiative_review', 'ceo.initiative_recommendation']);
     expect(Object.keys(AGENT_REPORT_TASKS).sort()).toEqual([...AGENT_REPORT_TASK_KEYS].sort());
     expect(AGENT_REPORT_TASKS['ceo.briefing'].dataGroups).toEqual(BRIEFING_DATA_GROUPS);
     expect(AGENT_REPORT_TASKS['cto.system_report'].dataGroups).toEqual(SYSTEM_REPORT_DATA_GROUPS);

@@ -82,7 +82,7 @@ describe('commento del CFO: etichette', () => {
     const task = reportTask(COMMENTARY_TASK);
     expect(task.title).toBe('Commento del CFO ai numeri del cruscotto');
     expect(task.agent).toEqual({ name: 'CFO', modelHref: '/impostazioni/modelli/cfo' });
-    expect(REPORT_FILTER_ORDER.at(-2)).toBe(COMMENTARY_TASK);
+    expect(REPORT_FILTER_ORDER.at(-6)).toBe(COMMENTARY_TASK);
     expect(REPORT_TASK_ORDER as readonly string[]).not.toContain(COMMENTARY_TASK);
     expect(EVENING_TASK_NAME[COMMENTARY_TASK]).toBeDefined();
     expect(commentaryHref(2026)).toBe('/amministrazione?anno=2026#commento-cfo');

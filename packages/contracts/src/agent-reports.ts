@@ -33,6 +33,7 @@ import type { EveningReportChecks, EveningReportDataGroup, EveningReportOutput }
 import type { WeeklyReviewChecks, WeeklyReviewDataGroup, WeeklyReviewOutput } from './weekly-review.js';
 import type { CfoCommentaryChecks, CfoCommentaryDataGroup, CfoCommentaryOutput } from './cfo-commentary.js';
 import type { InitiativeDossierChecks, InitiativeDossierDataGroup, InitiativeDossierOutput } from './initiative-dossier.js';
+import type { InitiativeOpinionDataGroup, InitiativeOpinionOutput, InitiativeReviewChecks } from './initiative-review.js';
 
 // Rapporti degli agenti (migrazione 0023), chiesti a mano dal proprietario: il rapporto tecnico del CTO
 // (`cto.system_report`), il briefing del mattino del CEO (`ceo.briefing`, schemi in `briefing-report.ts`) e la
@@ -76,6 +77,10 @@ export const AGENT_REPORT_TASK_KEYS = [
   'cfo.commentary',
   'rnd.weekly_review',
   'rnd.initiative_dossier',
+  'cmo.initiative_review',
+  'cto.initiative_review',
+  'cfo.initiative_review',
+  'ceo.initiative_recommendation',
 ] as const;
 export type AgentReportTaskKey = (typeof AGENT_REPORT_TASK_KEYS)[number];
 
@@ -98,7 +103,7 @@ export function isSchedulableReportTaskKey(value: unknown): value is Schedulable
  * Soggetto del rapporto: il lead per la qualificazione (migrazione 0027), il candidato della posta per lo smistamento
  * (migrazione 0028), la trattativa per la bozza d'offerta (migrazione 0029), per la stima del CTO (migrazione 0031) e per
  * il parere del CFO (migrazione 0033) e per la valutazione del CEO (migrazione 0036), l'iniziativa per il dossier dell'R&D
- * (migrazione 0046), nessuno per gli altri compiti. Obbligatorio dove c'è, vietato dove non c'è (lo impone anche il
+ * (migrazione 0046) e per i pareri sull'iniziativa di CMO, CTO, CFO e CEO (migrazione 0047), nessuno per gli altri compiti. Obbligatorio dove c'è, vietato dove non c'è (lo impone anche il
  * database). Un rapporto in corso alla volta per azienda, compito e soggetto.
  */
 export type AgentReportSubjectKind = 'lead' | 'mail_candidate' | 'opportunity' | 'initiative';
@@ -114,7 +119,15 @@ export function reportSubjectKind(taskKey: string): AgentReportSubjectKind | nul
   ) {
     return 'opportunity';
   }
-  if (taskKey === 'rnd.initiative_dossier') return 'initiative';
+  if (
+    taskKey === 'rnd.initiative_dossier' ||
+    taskKey === 'cmo.initiative_review' ||
+    taskKey === 'cto.initiative_review' ||
+    taskKey === 'cfo.initiative_review' ||
+    taskKey === 'ceo.initiative_recommendation'
+  ) {
+    return 'initiative';
+  }
   return null;
 }
 
@@ -622,7 +635,8 @@ export type AgentReportOutput =
   | EveningReportOutput
   | CfoCommentaryOutput
   | WeeklyReviewOutput
-  | InitiativeDossierOutput;
+  | InitiativeDossierOutput
+  | InitiativeOpinionOutput;
 /** Gruppi di dati inviati, di qualunque compito. */
 export type AgentReportDataGroup =
   | SystemReportDataGroup
@@ -636,7 +650,8 @@ export type AgentReportDataGroup =
   | EveningReportDataGroup
   | CfoCommentaryDataGroup
   | WeeklyReviewDataGroup
-  | InitiativeDossierDataGroup;
+  | InitiativeDossierDataGroup
+  | InitiativeOpinionDataGroup;
 
 /** Controlli deterministici salvati con il rapporto: qualificazione di un lead, smistamento della posta, bozza d'offerta. */
 export type AgentReportChecks =
@@ -649,7 +664,8 @@ export type AgentReportChecks =
   | EveningReportChecks
   | CfoCommentaryChecks
   | WeeklyReviewChecks
-  | InitiativeDossierChecks;
+  | InitiativeDossierChecks
+  | InitiativeReviewChecks;
 
 /**
  * Chiave del compito nella richiesta: qualunque chiave ben formata. Un compito che non produce rapporti non è un errore
@@ -666,7 +682,7 @@ const reportLeadIdSchema = idSchema.optional();
 const reportMailCandidateIdSchema = idSchema.optional();
 /** Trattativa soggetto del rapporto: solo per `cmo.offer_draft`, `cto.offer_estimate`, `cfo.offer_review` e `ceo.offer_assessment` (obbligatoria lì, vietata altrove: 422). */
 const reportOpportunityIdSchema = idSchema.optional();
-/** Iniziativa soggetto del rapporto: solo per `rnd.initiative_dossier` (obbligatoria lì, vietata altrove: 422). */
+/** Iniziativa soggetto del rapporto: solo per il dossier dell'R&D e i pareri sull'iniziativa (obbligatoria lì, vietata altrove: 422). */
 const reportInitiativeIdSchema = idSchema.optional();
 /**
  * Anno del commento del CFO: solo per `cfo.commentary`, predefinito l'anno in corso a Roma. Lo schema chiede un intero;
@@ -696,7 +712,7 @@ export const agentReportListQuerySchema = z.strictObject({
   limit: listQueryShape.limit,
   offset: listQueryShape.offset,
   taskKey: z
-    .enum(AGENT_REPORT_TASK_KEYS, 'Compito non valido: cto.system_report, ceo.briefing, cmo.lead_qualification, cmo.mail_triage, cmo.offer_draft, cto.offer_estimate, cfo.offer_review, ceo.offer_assessment, ceo.evening_report, cfo.commentary, rnd.weekly_review o rnd.initiative_dossier')
+    .enum(AGENT_REPORT_TASK_KEYS, 'Compito non valido: cto.system_report, ceo.briefing, cmo.lead_qualification, cmo.mail_triage, cmo.offer_draft, cto.offer_estimate, cfo.offer_review, ceo.offer_assessment, ceo.evening_report, cfo.commentary, rnd.weekly_review, rnd.initiative_dossier, cmo.initiative_review, cto.initiative_review, cfo.initiative_review o ceo.initiative_recommendation')
     .optional(),
   status: z.enum(AGENT_REPORT_STATUSES, 'Stato non valido: queued, running, completed, failed o denied').optional(),
   origin: z.enum(AGENT_REPORT_ORIGINS, 'Origine non valida: manual o scheduled').optional(),
@@ -706,7 +722,7 @@ export const agentReportListQuerySchema = z.strictObject({
   mailCandidateId: reportMailCandidateIdSchema,
   /** Solo i rapporti di questa trattativa (bozze d'offerta, stime del CTO e pareri del CFO). */
   opportunityId: reportOpportunityIdSchema,
-  /** Solo i rapporti di questa iniziativa (dossier dell'R&D). */
+  /** Solo i rapporti di questa iniziativa (dossier dell'R&D e pareri). */
   initiativeId: reportInitiativeIdSchema,
   /** Solo i rapporti su questo anno (commenti del CFO al cruscotto). */
   year: reportYearQuerySchema,
@@ -752,7 +768,7 @@ export interface AgentReportListItem {
   mailCandidateId: string | null;
   /** Trattativa soggetto del rapporto (solo `cmo.offer_draft`, `cto.offer_estimate`, `cfo.offer_review` e `ceo.offer_assessment`). */
   opportunityId: string | null;
-  /** Iniziativa soggetto del rapporto (solo `rnd.initiative_dossier`). */
+  /** Iniziativa soggetto del rapporto (dossier dell'R&D e pareri sull'iniziativa). */
   initiativeId: string | null;
   /** Anno del cruscotto commentato (solo `cfo.commentary`). */
   periodYear: number | null;

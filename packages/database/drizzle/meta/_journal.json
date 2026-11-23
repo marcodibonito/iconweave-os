@@ -330,6 +330,13 @@
       "when": 1795367144023,
       "tag": "0046_dossier_iniziativa",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1795370744023,
+      "tag": "0047_pareri_iniziativa",
+      "breakpoints": true
     }
   ]
 }

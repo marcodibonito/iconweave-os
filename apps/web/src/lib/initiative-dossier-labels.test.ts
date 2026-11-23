@@ -166,7 +166,7 @@ describe('dossier dell’iniziativa: etichette', () => {
 
 describe('dossier dell’iniziativa: compito registrato', () => {
   it('nel filtro di /rapporti, mai tra le schede (ha un soggetto); esito breve, esiti e ostacoli in parole', () => {
-    expect(REPORT_FILTER_ORDER.at(-1)).toBe(INITIATIVE_DOSSIER_TASK);
+    expect(REPORT_FILTER_ORDER.at(-5)).toBe(INITIATIVE_DOSSIER_TASK);
     expect(REPORT_TASK_ORDER as readonly string[]).not.toContain(INITIATIVE_DOSSIER_TASK);
     expect(reportTask(INITIATIVE_DOSSIER_TASK)).toMatchObject({ agent: { name: 'R&D' } });
     expect(shortOutcome({ taskKey: INITIATIVE_DOSSIER_TASK, status: 'completed', outcomeCode: null, reportStatus: null, findings: null, model: null })).toBe(

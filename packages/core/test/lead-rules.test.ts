@@ -18,7 +18,7 @@ describe('qualificazione dei lead: regole pure', () => {
       dataClass: 'personal',
       needs: { structuredOutput: true },
     });
-    expect(tasksOfAgent('cmo').map((task) => task.key)).toEqual(['cmo.drafting', 'cmo.lead_qualification', 'cmo.mail_triage', 'cmo.offer_draft']);
+    expect(tasksOfAgent('cmo').map((task) => task.key)).toEqual(['cmo.drafting', 'cmo.initiative_review', 'cmo.lead_qualification', 'cmo.mail_triage', 'cmo.offer_draft']);
   });
 
   it("dell'indirizzo esce solo il dominio, in minuscolo", () => {

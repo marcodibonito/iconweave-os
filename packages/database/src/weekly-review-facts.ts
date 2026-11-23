@@ -182,7 +182,7 @@ export function fitWeeklyReviewFacts(facts: WeeklyReviewFacts, maxBytes: number 
 }
 
 /** Tetto in uso: quello della policy se intero nell'intervallo ammesso, altrimenti il proposto (stessa regola del Governor). */
-function capInUse(value: unknown, min: number, max: number, proposed: number): { limit: number; proposed: boolean } {
+export function capInUse(value: unknown, min: number, max: number, proposed: number): { limit: number; proposed: boolean } {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= min && value <= max
     ? { limit: value, proposed: false }
     : { limit: proposed, proposed: true };

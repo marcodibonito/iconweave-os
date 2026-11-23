@@ -133,6 +133,10 @@ describe('compiti', () => {
       ['cto.offer_estimate', 'cto', 'confidential', true],
       ['rnd.weekly_review', 'rnd', 'confidential', true],
       ['rnd.initiative_dossier', 'rnd', 'confidential', true],
+      ['cmo.initiative_review', 'cmo', 'confidential', true],
+      ['cto.initiative_review', 'cto', 'confidential', true],
+      ['cfo.initiative_review', 'cfo', 'confidential', true],
+      ['ceo.initiative_recommendation', 'ceo', 'confidential', true],
       ['rnd.research', 'rnd', 'public', false],
     ]);
   });
@@ -146,8 +150,8 @@ describe('compiti', () => {
   });
 
   it('compiti per agente, in ordine; notifier non ne ha', () => {
-    expect(tasksOfAgent('cmo').map((t) => t.key)).toEqual(['cmo.drafting', 'cmo.lead_qualification', 'cmo.mail_triage', 'cmo.offer_draft']);
-    expect(tasksOfAgent('cto').map((t) => t.key)).toEqual(['cto.coding', 'cto.offer_estimate', 'cto.system_report']);
+    expect(tasksOfAgent('cmo').map((t) => t.key)).toEqual(['cmo.drafting', 'cmo.initiative_review', 'cmo.lead_qualification', 'cmo.mail_triage', 'cmo.offer_draft']);
+    expect(tasksOfAgent('cto').map((t) => t.key)).toEqual(['cto.coding', 'cto.initiative_review', 'cto.offer_estimate', 'cto.system_report']);
     expect(tasksOfAgent('notifier')).toEqual([]);
     expect(tasksOfAgent('sconosciuto')).toEqual([]);
     expect(MODEL_AGENT_KEYS).toEqual(['ceo', 'cfo', 'cmo', 'cto', 'rnd']);
@@ -474,6 +478,7 @@ describe('controllo di un’assegnazione proposta', () => {
   it('CMO sull’API diretta ⇒ tutti i compiti personali e riservati, in ordine', () => {
     expect(assignmentViolations('cmo', apiEntry, null)).toEqual([
       { taskKey: 'cmo.drafting', dataClass: 'personal', entryId: 'voce-api', role: 'primary', region: 'us' },
+      { taskKey: 'cmo.initiative_review', dataClass: 'confidential', entryId: 'voce-api', role: 'primary', region: 'us' },
       { taskKey: 'cmo.lead_qualification', dataClass: 'personal', entryId: 'voce-api', role: 'primary', region: 'us' },
       { taskKey: 'cmo.mail_triage', dataClass: 'personal', entryId: 'voce-api', role: 'primary', region: 'us' },
       { taskKey: 'cmo.offer_draft', dataClass: 'confidential', entryId: 'voce-api', role: 'primary', region: 'us' },
@@ -483,6 +488,7 @@ describe('controllo di un’assegnazione proposta', () => {
   it('principale in UE e riserva negli Stati Uniti ⇒ solo la riserva', () => {
     expect(assignmentViolations('cmo', euEntry, apiEntry)).toEqual([
       { taskKey: 'cmo.drafting', dataClass: 'personal', entryId: 'voce-api', role: 'fallback', region: 'us' },
+      { taskKey: 'cmo.initiative_review', dataClass: 'confidential', entryId: 'voce-api', role: 'fallback', region: 'us' },
       { taskKey: 'cmo.lead_qualification', dataClass: 'personal', entryId: 'voce-api', role: 'fallback', region: 'us' },
       { taskKey: 'cmo.mail_triage', dataClass: 'personal', entryId: 'voce-api', role: 'fallback', region: 'us' },
       { taskKey: 'cmo.offer_draft', dataClass: 'confidential', entryId: 'voce-api', role: 'fallback', region: 'us' },
@@ -494,6 +500,8 @@ describe('controllo di un’assegnazione proposta', () => {
     expect(assignmentViolations('cmo', apiEntry, usEntry).map((v) => [v.taskKey, v.role])).toEqual([
       ['cmo.drafting', 'primary'],
       ['cmo.drafting', 'fallback'],
+      ['cmo.initiative_review', 'primary'],
+      ['cmo.initiative_review', 'fallback'],
       ['cmo.lead_qualification', 'primary'],
       ['cmo.lead_qualification', 'fallback'],
       ['cmo.mail_triage', 'primary'],
@@ -511,8 +519,9 @@ describe('controllo di un’assegnazione proposta', () => {
       { taskKey: 'rnd.weekly_review', dataClass: 'confidential', entryId: 'voce-api', role: 'primary', region: 'us' },
     ]);
     expect(assignmentViolations('cto', euEntry, euEntry)).toEqual([]);
-    // la stima su una trattativa (dati riservati) non va negli Stati Uniti: solo quel compito del CTO è in violazione
+    // la stima su una trattativa e il parere sull'iniziativa (dati riservati) non vanno negli Stati Uniti: solo quei compiti del CTO sono in violazione
     expect(assignmentViolations('cto', apiEntry, euEntry)).toEqual([
+      { taskKey: 'cto.initiative_review', dataClass: 'confidential', entryId: 'voce-api', role: 'primary', region: 'us' },
       { taskKey: 'cto.offer_estimate', dataClass: 'confidential', entryId: 'voce-api', role: 'primary', region: 'us' },
     ]);
     expect(assignmentViolations('rnd', { ...apiEntry, route: 'openai' }, null)).toEqual([
