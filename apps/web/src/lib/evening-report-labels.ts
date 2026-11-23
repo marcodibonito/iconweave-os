@@ -162,6 +162,10 @@ export const EVENING_TASK_NAME: Readonly<Record<string, string>> = {
   'cfo.commentary': 'Commento del CFO al cruscotto',
   'rnd.weekly_review': 'Rassegna settimanale della ricerca',
   'rnd.initiative_dossier': 'Dossier dell’iniziativa',
+  'cmo.initiative_review': 'Parere del CMO sull’iniziativa',
+  'cto.initiative_review': 'Parere del CTO sull’iniziativa',
+  'cfo.initiative_review': 'Parere del CFO sull’iniziativa',
+  'ceo.initiative_recommendation': 'Raccomandazione del CEO sull’iniziativa',
   OTHER: 'Altro compito',
 };
 

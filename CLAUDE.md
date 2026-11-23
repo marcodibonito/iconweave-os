@@ -1584,8 +1584,39 @@ che non dimostra la domanda di mercato; fonti come rimandi a `#evidenza-N` e `#v
 avviso se l'iniziativa o il diario sono cambiati; aggiornamento automatico; storia), compito nel filtro e nella scheda di
 `/rapporti`; etichette in `lib/initiative-dossier-labels.ts`, componenti in `components/initiative-dossier.tsx` e
 `initiative-dossier-section.tsx`, Server Action in `app/iniziative/dossier-actions.ts`; demo in `/anteprima-stile`.
-Prove: 3276 senza database (core 507, governor 114, contratti 371, database 61, integrations 296, API 104, worker 130,
-interfaccia 1693), 1589 su PostgreSQL reale (database 614, integrations 152, API 603, worker 220). Tutto il resto indicato qui
+Pareri sull'iniziativa (23/11/2026, Prompt 1 della puntata 53; baseline sezione 19, UC 03: «Il CMO valuta problema e
+interesse potenziale; il CTO valuta fattibilità; il CFO stima investimento e sostenibilità. Il CEO formula una
+raccomandazione con opzione di non procedere»; nessun parere vero ancora chiesto, nessuna chiamata vera; interfaccia
+provata solo su `/anteprima-stile`): quattro compiti su una sola iniziativa, `cmo.initiative_review` (problema e
+interesse), `cto.initiative_review` (fattibilità), `cfo.initiative_review` (investimento e sostenibilità) e
+`ceo.initiative_recommendation` (raccomandazione), dati `confidential` (solo `local` o `eu` salvo forzatura), risposta
+strutturata, chiesti solo a mano dalla scheda, mai pianificabili; stessa strada del dossier (`initiative_id`, coda
+`agent-report`, preflight, lease, `ModelGateway`, tetto di spesa, nessun secondo tentativo; un solo rapporto in corso per
+azienda, compito e iniziativa, così un parere del CMO in corso non ferma quello del CTO; iniziativa conclusa, respinta o
+annullata ⇒ `SUBJECT_CLOSED`, sparita ⇒ `SUBJECT_MISSING`). La migrazione 0047 (nessuna tabella nuova: 63) allarga
+`agent_reports_subject_ck`, `agent_reports_output_checks_ck` e `manual_baseline_versions_task_key_ck`. Dati:
+`packages/database/src/initiative-review-facts.ts` (`repeatable read, read only`), forme chiuse in
+`packages/contracts/src/initiative-review.ts`: per tutti la base del dossier (iniziativa ripulita, evidenze E1…, voci del
+diario F1…, spese come totali) e l'ultimo dossier completato con i controlli superati, come dato, con `current`; il CFO
+in più le iniziative di ricerca attive rispetto al tetto; il CEO in più i tre pareri (solo completati con i controlli
+superati, con `current`), le altre iniziative aperte come conteggi e i tetti in uso; mai importi nuovi né nomi. Giudizi
+chiusi: CMO rilevanza `alta|media|bassa|non_chiara` e prove d'interesse `presente|debole|assente`; CTO
+`fattibile|con_riserve|non_fattibile`; CFO `sostenibile|a_rischio|non_sostenibile`; CEO
+`procedere|procedere_con_condizioni|non_procedere|servono_informazioni` (condizioni obbligatorie solo con la seconda,
+imposto dallo schema); motivi con i ref, rischi, domande. Istruzioni fisse in `apps/worker/src/agent-reports/initiative-review.ts`.
+Controlli `checkInitiativeReview` in `output_checks` (`INVENTED_NUMBER`, `AMOUNT_CLAIM`, `ACTION_CLAIM`, `UNKNOWN_REF`
+gravi; per il CEO gli avvisi `RECOMMENDATION_IGNORES_NEGATIVE`, procedere con un parere attuale negativo, e
+`RECOMMENDATION_ON_MISSING_INPUT`, senza dossier o senza tutti e tre i pareri attuali). Nessun agente cambia lo stato
+dell'iniziativa; il testo dei pareri non va mai in Telegram né nelle notifiche. Interfaccia: sezione «Pareri»
+(`id="pareri"`) in `/iniziative/{id}` dopo il dossier, una `CollapsibleCard` per agente chiusa all'apertura con lo stato in
+breve nella riga (aperta da sola con un parere in corso o un preflight non riuscito), conferma con modello, regione, dati e
+costo massimo, richiesta spenta col motivo e i rimandi, parere come testo semplice con l'avvertenza, fonti verso
+`#evidenza-N` e `#voce-<id>`, controlli, avviso di parere superato (iniziativa, diario, dossier o, per il CEO, pareri
+diversi), aggiornamento automatico; compiti nel filtro e nella scheda di `/rapporti`. Etichette in
+`lib/initiative-review-labels.ts`, componenti in `components/initiative-review.tsx` e `initiative-review-section.tsx`,
+Server Action in `app/iniziative/review-actions.ts`; demo in `/anteprima-stile`.
+Prove: 3304 senza database (core 507, governor 114, contratti 383, database 61, integrations 296, API 104, worker 133,
+interfaccia 1706), 1602 su PostgreSQL reale (database 621, integrations 152, API 604, worker 225). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

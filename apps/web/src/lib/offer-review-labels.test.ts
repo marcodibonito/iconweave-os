@@ -98,7 +98,7 @@ describe('parere del CFO nei rapporti', () => {
   it('compito registrato: agente CFO, filtro di /rapporti, esito breve, esiti e ostacoli con le parole del CFO', () => {
     const task = reportTask('cfo.offer_review');
     expect(task).toMatchObject({ title: 'Parere del CFO su un’offerta', agent: { name: 'CFO', modelHref: '/impostazioni/modelli/cfo' } });
-    expect(REPORT_FILTER_ORDER.at(-4)).toBe('cfo.offer_review');
+    expect(REPORT_FILTER_ORDER.at(-8)).toBe('cfo.offer_review');
     const item = { taskKey: 'cfo.offer_review', status: 'completed', outcomeCode: null, reportStatus: null, findings: null, model: null } as const;
     expect(shortOutcome(item)).toBe('Parere da leggere');
     expect(outcomeExplanation('MARGIN_NOT_AVAILABLE', null, 'cfo.offer_review')?.title).toBe('Margine non calcolato');

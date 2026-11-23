@@ -81,8 +81,9 @@ export type RequestAgentReportInput = {
        */
       opportunityId?: string | null;
       /**
-       * Iniziativa soggetto del rapporto (migrazione 0046): obbligatoria per `rnd.initiative_dossier`, vietata per gli
-       * altri; non deve essere in uno stato finale (COMPLETED, REJECTED, CANCELLED).
+       * Iniziativa soggetto del rapporto (migrazioni 0046 e 0047): obbligatoria per `rnd.initiative_dossier` e per i pareri
+       * sull'iniziativa (`cmo.initiative_review`, `cto.initiative_review`, `cfo.initiative_review`,
+       * `ceo.initiative_recommendation`), vietata per gli altri; non deve essere in uno stato finale (COMPLETED, REJECTED, CANCELLED).
        */
       initiativeId?: string | null;
       /**
@@ -156,7 +157,7 @@ function requestSubject(input: RequestAgentReportInput, taskKey: string): Reques
     throw new AgentReportError('AGENT_REPORT_SUBJECT_REQUIRED', 'Indica la trattativa del rapporto.');
   }
   if (subjectKind === 'initiative' && subject.initiativeId === null) {
-    throw new AgentReportError('AGENT_REPORT_SUBJECT_REQUIRED', 'Indica l’iniziativa del dossier.');
+    throw new AgentReportError('AGENT_REPORT_SUBJECT_REQUIRED', 'Indica l’iniziativa del rapporto.');
   }
   if (subjectKind !== 'lead' && subject.leadId !== null) {
     throw new AgentReportError('AGENT_REPORT_SUBJECT_NOT_ALLOWED', 'Questo rapporto non riguarda un lead.');
@@ -308,7 +309,7 @@ export async function requestAgentReportIn(tx: Transaction, send: AgentReportSen
     const subject = await readInitiativeDossierSubject(tx, organizationId, initiativeId, { lock: true });
     if (subject === null) throw new AgentReportError('AGENT_REPORT_SUBJECT_NOT_FOUND', 'Iniziativa non trovata.');
     if (!subject.allowed) {
-      throw new AgentReportError('AGENT_REPORT_SUBJECT_CLOSED', 'L’iniziativa è conclusa, respinta o annullata: niente dossier.');
+      throw new AgentReportError('AGENT_REPORT_SUBJECT_CLOSED', 'L’iniziativa è conclusa, respinta o annullata: niente dossier né pareri.');
     }
   }
   let requestedBy: string;
