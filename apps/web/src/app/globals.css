@@ -2673,6 +2673,46 @@ a.calv-item-event:hover { text-decoration: underline; }
 .proposal-items-summary dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .proposal-text { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
 
+/* ——— Gate G1–G5 e verbali (/impostazioni/gate) ———
+ * Riquadri dei gate in una griglia che va a capo da sola; la revisione scaduta ha il bordo rosso e la scritta
+ * «Revisione scaduta» (il colore non è l'unico segnale). Evidenze in un elenco senza tabella, così a 375px nulla esce
+ * dallo schermo: l'esito sta in una pillola con il simbolo e la parola. Il verbale si stampa da solo (@media print):
+ * via fascia, intestazione, schede, pulsanti e copia; restano il documento e la fotografia.
+ */
+.gate-note { margin: 0; padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); background: var(--surface-soft); font-size: var(--text-note); color: var(--text-2); }
+.gate-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr)); gap: var(--gap); }
+.gate-card { display: grid; gap: var(--space-3); align-content: start; min-width: 0; }
+.gate-card > .ui-button { justify-self: start; }
+.gate-card-overdue { box-shadow: var(--shadow-card), inset 0.25rem 0 0 var(--danger-mark); }
+.gate-min { margin: 0; font-size: var(--text-note); color: var(--text-2); overflow-wrap: anywhere; }
+.gate-counts { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); margin: 0; padding: 0; list-style: none; font-size: var(--text-note); }
+.gate-overdue { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.gate-evidence { display: grid; gap: var(--space-3); margin: 0; padding: 0; list-style: none; }
+.gate-evidence-item { display: grid; gap: var(--space-1); min-width: 0; padding: var(--space-3) 0; border-top: 1px solid var(--divider); }
+.gate-evidence-item:first-child { border-top: 0; padding-top: 0; }
+.gate-evidence-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+.gate-evidence-title { font-weight: 600; overflow-wrap: anywhere; }
+.gate-evidence-kind { font-size: var(--text-sm); color: var(--text-3); }
+.gate-evidence-text, .gate-evidence-reason, .gate-evidence-counts, .gate-evidence-ref { margin: 0; font-size: var(--text-note); overflow-wrap: anywhere; }
+.gate-evidence-reason { color: var(--text); }
+.gate-evidence-counts, .gate-evidence-ref { color: var(--text-3); }
+.gate-plain-list { margin: 0; padding-left: 1.1rem; overflow-wrap: anywhere; }
+.gate-attest { display: grid; gap: var(--space-2); min-width: 0; }
+.gate-facts { margin-top: var(--space-3); font-size: var(--text-note); }
+.gate-facts-title { margin: 0 0 var(--space-2); font-size: var(--text-note); font-weight: 600; }
+.gate-document { display: grid; gap: var(--gap); min-width: 0; }
+.gate-print-actions { display: flex; justify-content: flex-end; }
+.gate-document .approval-hash { flex-wrap: wrap; min-width: 0; }
+.gate-document .gov-code { overflow-wrap: anywhere; word-break: break-all; }
+@media print {
+  body:has(.gate-document) :is(.sidebar, .topbar, .gov-tabs, .skip-link, .gov-stop-banner, .gate-print-actions, .ui-copy, .ui-notice, .ui-back) { display: none; }
+  body:has(.gate-document) .panel { display: block; background: none; }
+  body:has(.gate-document) .shell-main { max-width: none; padding: 0; }
+  body:has(.gate-document) { background: none; }
+  .gate-document .ui-card { box-shadow: none; border: 1px solid var(--divider); break-inside: avoid-page; }
+  .gate-document .gate-evidence-item { break-inside: avoid; }
+}
+
 /* ——— Titoli: un solo elenco ———
  * Decisione del proprietario (17/11/2026): titoli e intestazioni in Barlow Condensed, peso 500; il resto è testo in
  * Quicksand (body). Questo è l'unico elenco di ciò che è un titolo: elementi di intestazione, titoli di pagina, schede,

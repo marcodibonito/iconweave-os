@@ -81,5 +81,6 @@ Il prompt ottimizzato si scrive **prima** di eseguire l'operazione, non dopo. La
 | 51 | La rassegna settimanale della ricerca | [it](it/puntata-51-la-rassegna-settimanale-della-ricerca.md) | [en](en/episode-51-the-weekly-research-review.md) | Scritta |
 | 52 | Il dossier dell'iniziativa | [it](it/puntata-52-il-dossier-dell-iniziativa.md) | [en](en/episode-52-the-initiative-dossier.md) | Scritta |
 | 53 | I pareri sull'iniziativa | [it](it/puntata-53-i-pareri-sull-iniziativa.md) | [en](en/episode-53-the-initiative-reviews.md) | Scritta |
+| 54 | I gate e i verbali | [it](it/puntata-54-i-gate-e-i-verbali.md) | [en](en/episode-54-the-gates-and-the-records.md) | Scritta |
 
 L'elenco delle puntate successive segue l'ordine dei passi di sviluppo e si aggiorna man mano.

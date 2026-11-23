@@ -1,5 +1,6 @@
 import type {
   EmergencyStopResponse,
+  GateListResponse,
   LedgerSummaryResponse,
   ModelConnectionResponse,
   ModelSummaryResponse,
@@ -15,6 +16,7 @@ import { countLabel, formatDateTime } from '../../lib/format';
 import { getAgents, getEmergencyStop, getPolicy } from '../../lib/governance-data';
 import { modelSummaryText } from '../../lib/model-labels';
 import { BUDGET_HREF, budgetSummaryText } from '../../lib/model-budget-labels';
+import { gateSummaryText } from '../../lib/gate-labels';
 import { requireOwner } from '../../lib/session';
 import { getThemeSettings } from '../../lib/theme-data';
 import { THEME_NAME } from '../../lib/theme-labels';
@@ -30,7 +32,7 @@ const BASE = '/impostazioni';
 export default async function SettingsPage() {
   const owner = await requireOwner();
   if (!owner) return <ServiceUnavailable retryHref={BASE} />;
-  const [stop, policy, agents, ledger, telegram, theme, models, modelConnection] = await Promise.all([
+  const [stop, policy, agents, ledger, telegram, theme, models, modelConnection, gates] = await Promise.all([
     getEmergencyStop(),
     getPolicy(),
     getAgents(),
@@ -39,6 +41,7 @@ export default async function SettingsPage() {
     getThemeSettings(),
     apiGet<ModelSummaryResponse>('/models/summary'),
     apiGet<ModelConnectionResponse>('/models/connection'),
+    apiGet<GateListResponse>('/gates'),
   ]);
   if (stop.kind === 'unreachable' || policy.kind === 'unreachable' || agents.kind === 'unreachable') {
     return <ServiceUnavailable retryHref={BASE} />;
@@ -97,6 +100,10 @@ export default async function SettingsPage() {
                 {
                   label: 'Tetto di spesa dei modelli',
                   value: models.kind !== 'ok' ? 'Non disponibile' : <Link href={BUDGET_HREF}>{budgetSummaryText(models.data.budget)}</Link>,
+                },
+                {
+                  label: 'Gate e verbali',
+                  value: gates.kind !== 'ok' ? 'Non disponibile' : <Link href="/impostazioni/gate">{gateSummaryText(gates.data)}</Link>,
                 },
                 {
                   label: "Tema dell'interfaccia",

@@ -1615,8 +1615,38 @@ costo massimo, richiesta spenta col motivo e i rimandi, parere come testo sempli
 diversi), aggiornamento automatico; compiti nel filtro e nella scheda di `/rapporti`. Etichette in
 `lib/initiative-review-labels.ts`, componenti in `components/initiative-review.tsx` e `initiative-review-section.tsx`,
 Server Action in `app/iniziative/review-actions.ts`; demo in `/anteprima-stile`.
-Prove: 3304 senza database (core 507, governor 114, contratti 383, database 61, integrations 296, API 104, worker 133,
-interfaccia 1706), 1602 su PostgreSQL reale (database 621, integrations 152, API 604, worker 225). Tutto il resto indicato qui
+Gate e verbali (23/11/2026, Prompt 1 della puntata 54; baseline sezioni 27, 28 e 29; nessun verbale vero ancora
+firmato; pagine vere non aperte nel browser, provate solo su `/anteprima-stile`): registro dei gate G1–G5 con i verbali
+di decisione del proprietario. Il codice mostra le evidenze e non dice mai «gate superato»; il verbale è un documento e
+non cambia policy, capability, budget, tetti né autonomia. Regole pure in `packages/core/src/gate-rules.ts`
+(`GATE_KEYS`, catalogo chiuso delle evidenze per gate, `system` valutate da `evaluateGateEvidence` con esito
+`met|not_met|not_assessable` e motivo, `owner` attestate dal proprietario): G1 prove T01–T07 e ripresa dopo crash
+(attestate), policy a versioni, almeno un consenso L2 consumato, nessuna azione incerta da oltre 24 ore; G2 offerta
+inviata con consenso, rapporto accettato, costi misurati (tetto e almeno una chiamata con costo), modifica di codice
+accettata e revisione indipendente (attestate); G3 almeno due strade di modelli attive, confronto scoperto con voti,
+riserva per ogni agente assegnato, dati e permessi equivalenti (attestata); G4 tasso di accettazione disponibile, costi
+misurati, nessun invio ripetuto (`remote_operation_id` doppio tra gli invii completati), L2 non autorizzati bloccati e
+risultati Sales/Dev (attestate); G5 arresto di emergenza attivato e rilasciato, Telegram funzionante, nessuna azione
+incerta da oltre 24 ore, ripristino (T12), kill switch in volo (T16) e owner operativi (attestate). Fatti solo conteggi
+in `packages/database/src/gate-facts.ts` (`repeatable read, read only`). La migrazione 0048 aggiunge `gate_decisions`
+(64 tabelle; versioni in fila per azienda e gate dal trigger, sola aggiunta, decisione `go|go_limited|no_go`, versione
+rilasciata, evidenze attestate con la nota, voci non soddisfatte confermate, difetti residui, capability consentite come
+testo non applicato, budget approvato, delega fino a, owner, condizioni di revoca, data di revisione, condizioni per
+ripresentarsi solo con `no_go`, motivo, fotografia delle evidenze con l'impronta canonica, autore della stessa azienda) e
+il tipo d'audit `gate_decision_recorded`. API (sotto `OwnerSessionGuard`, altra azienda ⇒ 404; schemi in
+`packages/contracts/src/gates.ts`): `GET /gates`, `GET /gates/{gateKey}`, `GET /gates/{gateKey}/decisions`,
+`GET /gates/{gateKey}/decisions/{id}`, `POST /gates/{gateKey}/decisions` (lock consultivo per azienda e gate, evidenze
+rivalutate e fotografate nella stessa transazione con l'audit; versione ⇒ 409 `GATE_DECISION_VERSION_CONFLICT`; Go o Go
+limitato con evidenze del sistema non soddisfatte o non valutabili ⇒ 422 `GATE_UNMET_NOT_ACKNOWLEDGED` con `unmet`,
+salvo la conferma dell'elenco esatto; No-Go senza condizioni ⇒ 422 col campo). Interfaccia: nona scheda di Impostazioni
+«Gate» (`/impostazioni/gate`: un riquadro per gate con conteggi, ultimo verbale e revisione scaduta), `/impostazioni/gate/{G}`
+(evidenze in parole con i rimandi, storia a pagine, modulo del verbale con attestazioni, conferme voce per voce e
+conferma finale) e `/impostazioni/gate/{G}/verbali/{id}` (verbale stampabile con la fotografia e l'impronta); riga nel
+riepilogo di Impostazioni; etichette in `lib/gate-labels.ts` (titoli delle prove come nella sezione 27), moduli in
+`lib/gate-forms.ts`, componenti in `components/gates.tsx` e `gate-decision-form.tsx`; demo in `/anteprima-stile`. Il
+vecchio `docs/gate/G1-verbale.md` resta solo storico.
+Prove: 3349 senza database (core 528, governor 114, contratti 387, database 61, integrations 296, API 107, worker 133,
+interfaccia 1723), 1627 su PostgreSQL reale (database 632, integrations 152, API 618, worker 225). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

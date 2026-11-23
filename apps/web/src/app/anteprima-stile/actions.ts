@@ -5,6 +5,7 @@ import { notFound } from 'next/navigation';
 import { prepare } from '../../lib/crm-forms';
 import type { FormState } from '../../lib/form-state';
 import { manualBaselineSpec, verdictSpec } from '../../lib/agent-cost-forms';
+import { gateDecisionSpec } from '../../lib/gate-forms';
 import { internalCostSpec } from '../../lib/internal-cost-forms';
 import { type AssignmentResult, modelBudgetSpec, modelCatalogCreateSpec } from '../../lib/model-forms';
 import { DEMO_VIOLATIONS } from './models-preview-data';
@@ -109,4 +110,12 @@ export async function previewManualBaseline(form: FormData): Promise<FormState> 
   const prepared = prepare(manualBaselineSpec, form);
   if (!prepared.ok) return prepared.state;
   return { status: 'success', fieldErrors: {}, message: 'Esempio: riferimento controllato (demo, nulla è stato salvato).' };
+}
+
+/** Verbale di un gate della sola anteprima: controlla il modulo con lo stesso schema della pagina vera, non salva nulla. */
+export async function previewGateDecision(form: FormData): Promise<FormState> {
+  if (process.env.NODE_ENV === 'production') notFound();
+  const prepared = prepare(gateDecisionSpec, form);
+  if (!prepared.ok) return prepared.state;
+  return { status: 'success', fieldErrors: {}, message: 'Esempio: verbale controllato (demo, nulla è stato firmato).' };
 }

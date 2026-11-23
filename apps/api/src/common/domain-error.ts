@@ -1,5 +1,5 @@
 import type { CommissionRuleCode } from '@iconweave/core';
-import type { InitiativeErrorCode, InitiativeJournalErrorCode, ModelComparisonErrorCode } from '@iconweave/contracts';
+import type { GateErrorCode, InitiativeErrorCode, InitiativeJournalErrorCode, ModelComparisonErrorCode } from '@iconweave/contracts';
 
 /**
  * Errori di dominio. Il codice decide la risposta HTTP. Le violazioni delle regole delle provvigioni
@@ -76,6 +76,8 @@ export type DomainErrorCode =
   | InitiativeErrorCode
   // diario delle iniziative
   | InitiativeJournalErrorCode
+  // verbali dei gate G1–G5
+  | GateErrorCode
   | CommissionRuleCode;
 
 const statusByCode: Record<DomainErrorCode, number> = {
@@ -196,6 +198,14 @@ const statusByCode: Record<DomainErrorCode, number> = {
   INITIATIVE_JOURNAL_NOT_REVERSIBLE: 422,
   // la spesa ha già il suo storno
   INITIATIVE_JOURNAL_ALREADY_REVERSED: 409,
+  // verbali dei gate: versione del gate cambiata da un'altra pagina
+  GATE_DECISION_VERSION_CONFLICT: 409,
+  // Go con evidenze del sistema non soddisfatte non confermate tutte (corpo con `unmet`, l'elenco esatto)
+  GATE_UNMET_NOT_ACKNOWLEDGED: 422,
+  // evidenza attestata sconosciuta, non del proprietario o ripetuta
+  GATE_ATTESTATION_INVALID: 422,
+  // campo incoerente con la decisione o con le date (`field`)
+  GATE_DECISION_INVALID: 422,
   AMOUNT_INVALID: 422,
   RATE_INVALID: 422,
   MEASURE_INVALID: 422,

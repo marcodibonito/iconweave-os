@@ -2369,6 +2369,58 @@ export const manualBaselineVersions = pgTable("manual_baseline_versions", {
 	check("manual_baseline_versions_task_key_ck", sql`task_key = ANY (ARRAY['cto.system_report'::text, 'ceo.briefing'::text, 'cmo.lead_qualification'::text, 'cmo.mail_triage'::text, 'cmo.offer_draft'::text, 'cto.offer_estimate'::text, 'cfo.offer_review'::text, 'ceo.offer_assessment'::text, 'ceo.evening_report'::text, 'cfo.commentary'::text, 'rnd.weekly_review'::text, 'rnd.initiative_dossier'::text, 'cmo.initiative_review'::text, 'cto.initiative_review'::text, 'cfo.initiative_review'::text, 'ceo.initiative_recommendation'::text])`),
 ]);
 
+export const gateDecisions = pgTable("gate_decisions", {
+	id: uuid().defaultRandom().primaryKey().notNull(),
+	organizationId: uuid("organization_id").notNull(),
+	gateKey: text("gate_key").notNull(),
+	version: integer().notNull(),
+	decision: text().notNull(),
+	releasedVersion: text("released_version").notNull(),
+	attested: jsonb().default([]).notNull(),
+	acknowledgedUnmet: jsonb("acknowledged_unmet").default([]).notNull(),
+	residualDefects: text("residual_defects"),
+	allowedCapabilities: text("allowed_capabilities"),
+	approvedBudgetEur: numeric("approved_budget_eur", { precision: 10, scale:  2 }),
+	delegationUntil: date("delegation_until"),
+	ownerName: text("owner_name").notNull(),
+	revocationConditions: text("revocation_conditions"),
+	reviewOn: date("review_on").notNull(),
+	resubmitConditions: text("resubmit_conditions"),
+	reason: text().notNull(),
+	evidenceSnapshot: jsonb("evidence_snapshot").notNull(),
+	evidenceHash: text("evidence_hash").notNull(),
+	decidedBy: uuid("decided_by").notNull(),
+	decidedAt: timestamp("decided_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+}, (table) => [
+	foreignKey({
+			columns: [table.organizationId, table.decidedBy],
+			foreignColumns: [users.organizationId, users.id],
+			name: "gate_decisions_decided_by_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId],
+			foreignColumns: [organizations.id],
+			name: "gate_decisions_organization_id_fkey"
+		}),
+	unique("gate_decisions_organization_id_id_uq").on(table.id, table.organizationId),
+	unique("gate_decisions_version_uq").on(table.organizationId, table.gateKey, table.version),
+	check("gate_decisions_acknowledged_ck", sql`gate_codes_valid(acknowledged_unmet) AND ((decision <> 'no_go'::text) OR (acknowledged_unmet = '[]'::jsonb))`),
+	check("gate_decisions_allowed_capabilities_ck", sql`(allowed_capabilities IS NULL) OR ((btrim(allowed_capabilities) <> ''::text) AND (char_length(allowed_capabilities) <= 2000))`),
+	check("gate_decisions_attested_ck", sql`CHECK (gate_attested_valid(attested`),
+	check("gate_decisions_budget_ck", sql`(approved_budget_eur IS NULL) OR (approved_budget_eur > (0)::numeric)`),
+	check("gate_decisions_decision_ck", sql`decision = ANY (ARRAY['go'::text, 'go_limited'::text, 'no_go'::text])`),
+	check("gate_decisions_gate_key_ck", sql`gate_key = ANY (ARRAY['G1'::text, 'G2'::text, 'G3'::text, 'G4'::text, 'G5'::text])`),
+	check("gate_decisions_hash_ck", sql`evidence_hash ~ '^[0-9a-f]{64}$'::text`),
+	check("gate_decisions_owner_name_ck", sql`(btrim(owner_name) <> ''::text) AND (char_length(owner_name) <= 200)`),
+	check("gate_decisions_reason_ck", sql`(btrim(reason) <> ''::text) AND (char_length(reason) <= 2000)`),
+	check("gate_decisions_released_version_ck", sql`(btrim(released_version) <> ''::text) AND (char_length(released_version) <= 100)`),
+	check("gate_decisions_residual_defects_ck", sql`(residual_defects IS NULL) OR ((btrim(residual_defects) <> ''::text) AND (char_length(residual_defects) <= 2000))`),
+	check("gate_decisions_resubmit_ck", sql`((decision = 'no_go'::text) = (resubmit_conditions IS NOT NULL)) AND ((resubmit_conditions IS NULL) OR ((btrim(resubmit_conditions) <> ''::text) AND (char_length(resubmit_conditions) <= 2000)))`),
+	check("gate_decisions_revocation_conditions_ck", sql`(revocation_conditions IS NULL) OR ((btrim(revocation_conditions) <> ''::text) AND (char_length(revocation_conditions) <= 2000))`),
+	check("gate_decisions_snapshot_ck", sql`CHECK (COALESCE(((jsonb_typeof(evidence_snapshot) = 'object'::text) AND ((evidence_snapshot ->> 'gateKey'::text) = gate_key) AND (jsonb_typeof((evidence_snapshot -> 'facts'::text)) = 'object'::text) AND (jsonb_typeof((evidence_snapshot -> 'evidence'::text)) = 'array'::text)), false`),
+	check("gate_decisions_version_ck", sql`version >= 1`),
+]);
+
 export const approvals = pgTable("approvals", {
 	id: uuid().defaultRandom().primaryKey().notNull(),
 	organizationId: uuid("organization_id").notNull(),
@@ -2742,7 +2794,8 @@ export const auditEvents = pgTable("audit_events", {
 	check("audit_events_internal_cost_ck", sql`(kind <> 'internal_cost_changed'::text) OR ((actor_kind = 'owner'::text) AND (btrim(COALESCE(reason, ''::text)) <> ''::text))`),
 	check("audit_events_agent_report_verdict_ck", sql`(kind <> 'agent_report_verdict'::text) OR (actor_kind = 'owner'::text)`),
 	check("audit_events_manual_baseline_ck", sql`(kind <> 'manual_baseline_changed'::text) OR ((actor_kind = 'owner'::text) AND (btrim(COALESCE(reason, ''::text)) <> ''::text))`),
-	check("audit_events_kind_ck", sql`kind = ANY (ARRAY['governor_decision'::text, 'action_result'::text, 'reconciliation'::text, 'policy_changed'::text, 'policy_change_rejected'::text, 'emergency_stop_activated'::text, 'emergency_stop_released'::text, 'approval_requested'::text, 'approval_approved'::text, 'approval_rejected'::text, 'approval_revoked'::text, 'approval_consumed'::text, 'approval_expired'::text, 'approval_requeued'::text, 'approval_presented'::text, 'reconciliation_requested'::text, 'reconciliation_manual'::text, 'model_catalog_changed'::text, 'model_assignment_changed'::text, 'model_override_created'::text, 'model_override_revoked'::text, 'model_budget_changed'::text, 'agent_report_schedule_changed'::text, 'model_comparison_created'::text, 'model_comparison_revealed'::text, 'model_comparison_cancelled'::text, 'internal_cost_changed'::text, 'agent_report_verdict'::text, 'manual_baseline_changed'::text])`),
+	check("audit_events_kind_ck", sql`kind = ANY (ARRAY['governor_decision'::text, 'action_result'::text, 'reconciliation'::text, 'policy_changed'::text, 'policy_change_rejected'::text, 'emergency_stop_activated'::text, 'emergency_stop_released'::text, 'approval_requested'::text, 'approval_approved'::text, 'approval_rejected'::text, 'approval_revoked'::text, 'approval_consumed'::text, 'approval_expired'::text, 'approval_requeued'::text, 'approval_presented'::text, 'reconciliation_requested'::text, 'reconciliation_manual'::text, 'model_catalog_changed'::text, 'model_assignment_changed'::text, 'model_override_created'::text, 'model_override_revoked'::text, 'model_budget_changed'::text, 'agent_report_schedule_changed'::text, 'model_comparison_created'::text, 'model_comparison_revealed'::text, 'model_comparison_cancelled'::text, 'internal_cost_changed'::text, 'agent_report_verdict'::text, 'manual_baseline_changed'::text, 'gate_decision_recorded'::text])`),
+	check("audit_events_gate_decision_ck", sql`(kind <> 'gate_decision_recorded'::text) OR ((actor_kind = 'owner'::text) AND (actor_user_id IS NOT NULL) AND COALESCE(((details ->> 'gateKey'::text) = ANY (ARRAY['G1'::text, 'G2'::text, 'G3'::text, 'G4'::text, 'G5'::text])), false) AND (btrim(COALESCE(reason, ''::text)) <> ''::text))`),
 	check("audit_events_approval_presented_ck", sql`(kind <> 'approval_presented'::text) OR (((details ->> 'presentation'::text) = ANY (ARRAY['cap'::text, 'urgent'::text, 'owner_early'::text])) AND ((actor_kind = 'owner'::text) = ((details ->> 'presentation'::text) = 'owner_early'::text)) AND (actor_kind = ANY (ARRAY['owner'::text, 'system'::text])))`),
 ]);
 

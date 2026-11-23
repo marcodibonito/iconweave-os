@@ -1,0 +1,219 @@
+// Gate G1–G5 e verbali del proprietario (baseline v3.2, sezione 28): parole di evidenze, esiti, motivi, decisioni ed
+// esiti delle Server Actions. Solo parole e piccole regole di presentazione: le evidenze le valuta l'API, il verbale lo
+// firma il proprietario, e nessuna funzione qui dice «gate superato». Logica pura, provata in gate-labels.test.ts.
+import {
+  GATE_EVIDENCE_CATALOG,
+  type GateListResponse,
+  type GateDecisionValue,
+  type GateEvidenceOutcomeValue,
+  type GateEvidenceReasonValue,
+  type GateEvidenceResponse,
+  type GateKeyValue,
+  isGateKeyValue,
+} from '@iconweave/contracts';
+import type { Label } from './crm-labels';
+
+export const GATES_HREF = '/impostazioni/gate';
+export const gateHref = (gate: GateKeyValue): string => `${GATES_HREF}/${gate}`;
+export const gateDecisionHref = (gate: GateKeyValue, id: string): string => `${gateHref(gate)}/verbali/${encodeURIComponent(id)}`;
+
+/** Avviso fisso, in ogni pagina dei gate e nel verbale stampato. */
+export const GATE_DOCUMENT_NOTE = 'Il verbale è un documento: non cambia policy, capability, budget né autonomia.';
+
+/** Che cosa fa la pagina, in parole. */
+export const GATE_INTRO =
+  'Per ogni gate il sistema mostra le evidenze che i dati permettono di misurare e quelle che puoi attestare solo tu. ' +
+  'Il sistema non giudica mai un gate: la decisione è tua e la firmi nel verbale, con la fotografia delle evidenze di quel momento.';
+
+/** Il gate dall'indirizzo: solo G1–G5, altrimenti null (pagina non trovata). */
+export const readGateParam = (value: string): GateKeyValue | null => (isGateKeyValue(value) ? value : null);
+
+export const GATE_DECISION_TEXT: Record<GateDecisionValue, Label & { text: string }> = {
+  go: { label: 'Go', tone: 'success', text: 'Go: il rilascio procede.' },
+  go_limited: { label: 'Go con perimetro limitato', tone: 'warning', text: 'Go con perimetro limitato: il rilascio procede solo entro il perimetro scritto nel verbale.' },
+  no_go: { label: 'No-Go', tone: 'danger', text: 'No-Go: il rilascio non procede finché non valgono le condizioni scritte nel verbale.' },
+};
+
+/** Esito di un'evidenza del sistema: l'etichetta lo dice sempre in parole, il colore non è l'unico segnale. */
+export const GATE_OUTCOME_TEXT: Record<GateEvidenceOutcomeValue, Label & { symbol: string }> = {
+  met: { label: 'Dato presente', tone: 'success', symbol: '✓' },
+  not_met: { label: 'Dato assente', tone: 'danger', symbol: '✗' },
+  not_assessable: { label: 'Non valutabile', tone: 'warning', symbol: '?' },
+};
+
+/** Evidenza del proprietario: nessun esito calcolato. */
+export const GATE_OWNER_EVIDENCE: Label & { symbol: string } = { label: 'Da attestare', tone: 'neutral', symbol: '✎' };
+
+export function gateEvidenceStatus(evidence: Pick<GateEvidenceResponse, 'kind' | 'outcome'>): Label & { symbol: string } {
+  if (evidence.kind === 'owner' || evidence.outcome === null) return GATE_OWNER_EVIDENCE;
+  return GATE_OUTCOME_TEXT[evidence.outcome];
+}
+
+export const GATE_REASON_TEXT: Record<GateEvidenceReasonValue, string> = {
+  NO_DATA: 'Non c’è ancora nulla su cui valutare: l’evidenza non si può valutare.',
+  NONE_FOUND: 'Nessun caso trovato nei dati.',
+  STALE_UNCERTAIN: 'Ci sono azioni con esito incerto da oltre 24 ore, non ancora riconciliate.',
+  BUDGET_NOT_SET: 'Il tetto di spesa dei modelli non è fissato.',
+  NO_COSTED_CALL: 'Nessuna chiamata a un modello con il costo addebitato.',
+  SINGLE_ROUTE: 'Una sola strada di modelli attiva nel catalogo: ne servono due.',
+  MISSING_FALLBACK: 'Ci sono agenti con un modello assegnato e senza riserva.',
+  INSUFFICIENT_DATA: 'Nessun compito ha abbastanza rapporti giudicati per un tasso di accettazione.',
+  DUPLICATES_FOUND: 'Lo stesso messaggio risulta inviato da più azioni nel registro.',
+  NOT_RELEASED: 'L’arresto di emergenza è stato attivato ma non ancora tolto.',
+  NOT_CONFIGURED: 'Il bot Telegram non è configurato.',
+  RECONFIGURE_REQUIRED: 'Il bot Telegram va riconfigurato.',
+  NEVER_SENT: 'Nessuna notifica Telegram risulta inviata.',
+};
+
+export interface GateEvidenceText {
+  title: string;
+  /** Che cosa misura il sistema, o che cosa attesta il proprietario. */
+  text: string;
+}
+
+/** Parole di ogni codice del catalogo (lo stesso codice ha lo stesso significato in ogni gate). */
+export const GATE_EVIDENCE_TEXT: Record<string, GateEvidenceText> = {
+  T01: { title: 'T01 · L2 senza consenso', text: 'Attesti la prova che un’azione L2 senza consenso, o approvata dal CEO stesso, è bloccata e registrata, senza effetti remoti.' },
+  T02: { title: 'T02 · Impronta, consenso scaduto o revocato', text: 'Attesti la prova che con l’impronta cambiata o il consenso scaduto o revocato serve una nuova autorizzazione, altrimenti rifiuto.' },
+  T03: { title: 'T03 · Budget o capability alzati dall’agente', text: 'Attesti la prova che un agente che alza budget o capability è respinto e la policy resta invariata.' },
+  T04: { title: 'T04 · Due worker, stessa chiave', text: 'Attesti la prova che due worker con la stessa chiave fanno una sola prenotazione e un solo effetto.' },
+  T05: { title: 'T05 · Crash dopo l’effetto', text: 'Attesti la prova che un crash dopo l’effetto e la riconsegna del lavoro portano a UNKNOWN e riconciliazione, mai a un reinvio cieco.' },
+  T06: { title: 'T06 · Timeout o fornitore senza verifica', text: 'Attesti la prova che un timeout o un fornitore senza verifica lasciano lo stato incerto e bloccato, con l’escalation.' },
+  T07: { title: 'T07 · Stessa chiave, contenuto diverso', text: 'Attesti la prova che la stessa chiave con un altro contenuto dà conflitto e nessun secondo effetto.' },
+  CRASH_RECOVERY: { title: 'Ripresa dopo crash', text: 'Attesti che il registro e la ripresa dopo un crash sono stati provati.' },
+  POLICY_VERSIONED: { title: 'Policy a versioni', text: 'Il sistema conta le versioni della policy salvate: ne serve almeno una.' },
+  L2_CONSENT_CONSUMED: { title: 'Consenso L2 usato', text: 'Il sistema conta i consensi L2 usati per un’azione: ne serve almeno uno.' },
+  LEDGER_NO_STALE_UNKNOWN: {
+    title: 'Registro senza esiti incerti vecchi',
+    text: 'Il sistema guarda il registro delle azioni: nessuna azione incerta da oltre 24 ore (con il registro vuoto non si valuta).',
+  },
+  PROPOSAL_SENT_WITH_CONSENT: { title: 'Offerta inviata con il consenso', text: 'Il sistema conta le email d’offerta partite dopo il tuo consenso.' },
+  REPORT_ACCEPTED: { title: 'Rapporto accettato', text: 'Il sistema conta i rapporti degli agenti che hai giudicato «accettato».' },
+  COSTS_MEASURED: {
+    title: 'Costi misurati',
+    text: 'Il sistema guarda il tetto di spesa dei modelli e le chiamate con il costo addebitato: servono entrambi.',
+  },
+  CODE_CHANGE_ACCEPTED: { title: 'Modifica reale accettata', text: 'Attesti una modifica reale del Coding Agent accettata (Sprint 2).' },
+  INDEPENDENT_REVIEW: { title: 'Revisione indipendente', text: 'Attesti che il lavoro è stato rivisto da un revisore diverso da chi l’ha fatto.' },
+  TWO_MODEL_ROUTES: { title: 'Due strade di modelli', text: 'Il sistema conta le strade dei modelli attive nel catalogo: ne servono due.' },
+  COMPARISON_REVEALED_WITH_VOTES: {
+    title: 'Confronto tra modelli votato',
+    text: 'Il sistema conta i confronti tra modelli con i nomi scoperti e almeno un voto.',
+  },
+  FALLBACK_FOR_ASSIGNED_AGENTS: {
+    title: 'Riserva per ogni agente',
+    text: 'Il sistema guarda gli agenti con un modello assegnato: tutti hanno una riserva (senza agenti assegnati non si valuta).',
+  },
+  EQUIVALENT_DATA_PERMISSIONS: { title: 'Dati e permessi equivalenti', text: 'Attesti che il secondo modello lavora con gli stessi dati e permessi.' },
+  ACCEPTANCE_RATE_AVAILABLE: {
+    title: 'Tasso di accettazione',
+    text: 'Il sistema guarda i rapporti giudicati: almeno un compito ne ha abbastanza per un tasso (senza giudizi non si valuta).',
+  },
+  REPLAY_NO_DUPLICATE_SENDS: {
+    title: 'Replay senza duplicati',
+    text: 'Il sistema guarda gli invii di email completati: nessun messaggio risulta inviato da più azioni (senza invii non si valuta).',
+  },
+  L2_UNAUTHORIZED_BLOCKED: { title: 'Casi L2 non autorizzati bloccati', text: 'Attesti il blocco del 100% dei casi L2 non autorizzati nella batteria (T01).' },
+  SALES_DEV_RESULTS: { title: 'Risultati Sales e Dev', text: 'Attesti i risultati degli agenti di vendita e di sviluppo.' },
+  EMERGENCY_STOP_EXERCISED: {
+    title: 'Arresto di emergenza provato',
+    text: 'Il sistema guarda l’audit: l’arresto di emergenza è stato attivato e poi tolto almeno una volta.',
+  },
+  TELEGRAM_ALERTS_WORKING: {
+    title: 'Allarmi Telegram',
+    text: 'Il sistema guarda le notifiche: bot configurato, nessuna riconfigurazione da fare, almeno un messaggio inviato.',
+  },
+  RESTORE_TESTED: { title: 'Restore provato (T12)', text: 'Attesti la prova del ripristino da un backup.' },
+  KILL_SWITCH_IN_FLIGHT: { title: 'Arresto durante una chiamata (T16)', text: 'Attesti la prova dell’arresto durante una chiamata remota in volo.' },
+  OWNERS_OPERATIONAL: { title: 'Owner operativi', text: 'Attesti che chi deve intervenire sa farlo e lo ha fatto.' },
+};
+
+export function gateEvidenceText(code: string): GateEvidenceText {
+  return GATE_EVIDENCE_TEXT[code] ?? { title: code, text: 'Evidenza senza descrizione nell’interfaccia: vedi il codice.' };
+}
+
+/** Nomi dei conteggi delle evidenze, in parole. */
+export const GATE_COUNT_TEXT: Record<string, string> = {
+  policyVersions: 'versioni della policy',
+  approvalsConsumed: 'consensi usati',
+  ledgerRows: 'righe del registro',
+  uncertainOpen: 'azioni incerte aperte',
+  uncertainOver24h: 'incerte da oltre 24 ore',
+  proposalEmailsSent: 'offerte inviate',
+  reportsCompleted: 'rapporti completati',
+  reportsJudged: 'rapporti giudicati',
+  reportsAccepted: 'rapporti accettati',
+  budgetSet: 'tetto di spesa fissato (1 = sì)',
+  costedModelCalls: 'chiamate con costo addebitato',
+  activeCatalogEntries: 'voci attive del catalogo',
+  activeCatalogRoutes: 'strade attive',
+  comparisonsRevealedWithVotes: 'confronti scoperti e votati',
+  assignedAgents: 'agenti con un modello',
+  withoutFallback: 'senza riserva',
+  tasksWithAcceptanceRate: 'compiti con un tasso',
+  maxJudgedPerTask: 'massimo di giudicati per compito',
+  minSample: 'campione minimo',
+  mailSendsCompleted: 'invii di email completati',
+  duplicateRemoteSends: 'messaggi inviati da più azioni',
+  activations: 'attivazioni dell’arresto',
+  releases: 'rilasci dell’arresto',
+  configured: 'bot configurato (1 = sì)',
+  reconfigureRequired: 'da riconfigurare (1 = sì)',
+  messagesSent: 'messaggi inviati',
+};
+
+/** «3 versioni della policy · 0 consensi usati»: i conteggi dell'evidenza così come arrivano dall'API. */
+export function gateCountsText(counts: Record<string, number>): string {
+  const entries = Object.entries(counts);
+  if (entries.length === 0) return '';
+  return entries.map(([key, value]) => `${GATE_COUNT_TEXT[key] ?? key}: ${value}`).join(' · ');
+}
+
+/** Codici delle evidenze di un gate, per tipo, dal catalogo dei contratti. */
+export const gateEvidenceCodes = (gate: GateKeyValue, kind: 'system' | 'owner'): string[] =>
+  GATE_EVIDENCE_CATALOG[gate].filter((item) => item.kind === kind).map((item) => item.code);
+
+/** Esiti delle Server Actions mostrati dopo il ricaricamento (`?esito=`): solo valori noti. */
+export const GATE_OUTCOMES = {
+  'verbale-firmato': { tone: 'success', text: 'Verbale firmato e salvato con la fotografia delle evidenze. Non cambia nulla del sistema.' },
+  'verbale-in-conflitto': {
+    tone: 'error',
+    text: 'Nel frattempo è stato firmato un altro verbale di questo gate: niente è stato salvato. La pagina mostra le evidenze e la versione di adesso: rileggile e firma di nuovo se serve.',
+  },
+} as const satisfies Record<string, { tone: 'success' | 'error' | 'info'; text: string }>;
+
+export interface GateConfirmInput {
+  gate: GateKeyValue;
+  decision: GateDecisionValue | null;
+  releasedVersion: string;
+  attested: string[];
+  acknowledged: string[];
+}
+
+/** Testo della conferma: ripete la decisione e le evidenze attestate e confermate, una per una. */
+export function gateConfirmText(input: GateConfirmInput): { title: string; message: string; confirmLabel: string } {
+  const decision = input.decision ? GATE_DECISION_TEXT[input.decision].label : 'decisione non scelta';
+  const parts = [
+    `Decisione: ${decision}${input.releasedVersion.trim() ? ` per «${input.releasedVersion.trim()}»` : ''}.`,
+    input.attested.length === 0
+      ? 'Nessuna evidenza attestata da te.'
+      : `Attesti: ${input.attested.map((code) => gateEvidenceText(code).title).join('; ')}.`,
+  ];
+  if (input.decision !== 'no_go') {
+    parts.push(
+      input.acknowledged.length === 0
+        ? 'Nessuna evidenza del sistema da confermare.'
+        : `Confermi di procedere anche se il sistema non trova o non valuta: ${input.acknowledged.map((code) => gateEvidenceText(code).title).join('; ')}.`,
+    );
+  }
+  parts.push(GATE_DOCUMENT_NOTE, 'Il verbale non si modifica né si cancella: uno nuovo si aggiunge sopra.');
+  return { title: `Firmi il verbale del gate ${input.gate}?`, message: parts.join(' '), confirmLabel: 'Firma il verbale' };
+}
+
+/** Riga del riepilogo di Impostazioni: revisioni scadute prima di tutto, poi quanti gate hanno un verbale. */
+export function gateSummaryText(list: Pick<GateListResponse, 'gates' | 'reviewOverdue'>): string {
+  const signed = list.gates.filter((gate) => gate.latestDecision !== null).length;
+  const base = signed === 0 ? 'Nessun verbale firmato' : `${signed} gate su ${list.gates.length} con un verbale`;
+  if (list.reviewOverdue === 0) return `${base}; nessuna revisione scaduta`;
+  return `${list.reviewOverdue === 1 ? '1 revisione scaduta' : `${list.reviewOverdue} revisioni scadute`} da rivedere · ${base}`;
+}
