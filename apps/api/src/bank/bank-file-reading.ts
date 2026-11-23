@@ -10,6 +10,7 @@ import {
 import {
   type BankFileError,
   type BankFileMovement,
+  type BankFileSkipped,
   type BankRawRow,
   readBankFileRows,
   rawCellText,
@@ -56,7 +57,16 @@ export function readRawBankFile(format: BankFileFormat, bytes: Uint8Array, profi
 }
 
 /** Le righe come movimenti con il profilo; un errore di una riga ferma tutto (422 con riga e colonna). */
-export function interpretRows(profile: BankImportProfileConfig, raw: RawBankFile): { movements: BankFileMovement[]; periodFrom: string; periodTo: string } {
+export function interpretRows(
+  profile: BankImportProfileConfig,
+  raw: RawBankFile,
+): {
+  movements: BankFileMovement[];
+  periodFrom: string;
+  periodTo: string;
+  skipped: BankFileSkipped;
+  fileBalances: { openingBalance: string; closingBalance: string } | null;
+} {
   const result = readBankFileRows(profile, raw.rows, { date1904: raw.date1904 });
   if (!result.ok) throw fileError(result.error);
   return result;
@@ -91,7 +101,14 @@ export function previewBankFile(format: BankFileFormat, bytes: Uint8Array, profi
           counterpartyName: m.counterpartyName,
           remittance: m.remittance,
           reference: m.transactionId,
+          entryKind: m.entryKind,
+          originalAmount: m.originalAmount,
+          originalCurrency: m.originalCurrency,
+          providerTransactionId: m.providerTransactionId,
+          providerType: m.providerType,
         })),
+        skipped: result.skipped,
+        fileBalances: result.fileBalances,
       };
     } else {
       interpretation = { ok: false, reason: result.error.code, message: result.error.message, details: { ...result.error.details } };

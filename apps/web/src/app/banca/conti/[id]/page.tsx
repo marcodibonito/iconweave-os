@@ -6,7 +6,7 @@ import { ActionForm, FormActions, SubmitButton } from '../../../../components/fo
 import { ButtonLink, Card, DataList, Notice, PageHeader, Pill } from '../../../../components/ui';
 import { WorkPage } from '../../../../components/work-page';
 import { apiGet } from '../../../../lib/api-data';
-import { BANK_FORMAT_LABEL, bankProfileHref, groupIban } from '../../../../lib/bank-labels';
+import { BANK_ACCOUNT_KIND_LABEL, BANK_FORMAT_LABEL, bankProfileHref, groupIban } from '../../../../lib/bank-labels';
 import { outcomeMessage } from '../../../../lib/crm-labels';
 import { countLabel, formatDate, formatDateTime } from '../../../../lib/format';
 import type { SearchParams } from '../../../../lib/list-params';
@@ -53,7 +53,10 @@ export default async function BankAccountPage({ params, searchParams }: { params
       <Card title="Dati del conto">
         <DataList
           items={[
-            { label: 'IBAN', value: <span className="bank-iban bank-text">{groupIban(account.iban)}</span> },
+            account.iban === null
+              ? { label: 'Codice commerciante PayPal', value: account.providerAccountRef ?? 'Non indicato' }
+              : { label: 'IBAN', value: <span className="bank-iban bank-text">{groupIban(account.iban)}</span> },
+            { label: 'Tipo', value: BANK_ACCOUNT_KIND_LABEL[account.kind] },
             { label: 'Valuta', value: account.currency },
             {
               label: 'Saldo dell’ultimo estratto',

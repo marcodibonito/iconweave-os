@@ -12,7 +12,16 @@ import {
   type BankStatementUploadResponse,
   type ListResponse,
 } from '@iconweave/contracts';
-import { type BankEntry, type BankStatement, bankDedupKeys, checkBankFileBalances, maskIban } from '@iconweave/core';
+import {
+  type BankEntry,
+  type BankFileSkipped,
+  type BankMovementExtras,
+  type BankStatement,
+  bankDedupKeys,
+  bankFileDedupKeys,
+  checkBankFileBalances,
+  maskIban,
+} from '@iconweave/core';
 import { and, asc, count, desc, eq, inArray, schema, sql } from '@iconweave/database';
 import { readCamt053 } from '@iconweave/integrations';
 import type { OwnerContext } from '../auth/auth.service.js';
@@ -23,7 +32,7 @@ import { isUuid, type Transaction } from '../common/persistence.js';
 import { DatabaseService } from '../database/database.service.js';
 import { fileError, interpretRows, readRawBankFile } from './bank-file-reading.js';
 import { readLatestProfile } from './bank-import-profiles.service.js';
-import { bankAccountLockKey, toBankImportResponse } from './bank-records.js';
+import { bankAccountLockKey, skippedCounts, toBankImportResponse } from './bank-records.js';
 
 const { bankAccounts, bankImportProfiles, bankStatementImports, bankTransactions } = schema;
 
@@ -61,18 +70,40 @@ const duplicateError = (importId: string | null) =>
     importId ? { importId } : undefined,
   );
 
+/** Movimento da inserire: del CAMT.053 (senza dati in più) o di un CSV o Excel (commissione, valuta d'origine, codici). */
+type InsertableEntry = BankEntry & { extras?: BankMovementExtras };
+
 /** Estratto da inserire: uno del CAMT.053, o il solo estratto di un file CSV o Excel (saldi forse assenti). */
 type InsertableStatement = Pick<BankStatement, 'index' | 'statementId' | 'periodFrom' | 'periodTo' | 'pendingSkipped'> & {
-  entries: BankEntry[];
+  entries: InsertableEntry[];
   openingBalance: string | null;
   closingBalance: string | null;
+  /** Righe saltate del file (vuoto per il CAMT.053). */
+  skipped: BankFileSkipped;
 };
 
 interface PlannedStatement {
   statement: InsertableStatement;
   keys: string[];
-  account: { id: string; name: string; iban: string };
+  account: { id: string; name: string; iban: string | null; kind: string };
 }
+
+/** Chiave del movimento lordo di una commissione (stesso file), o null per un'operazione. */
+function parentKeyOf(entries: readonly InsertableEntry[], keys: readonly string[], entry: InsertableEntry): string | null {
+  const position = entry.extras?.parentPosition ?? null;
+  if (entry.extras?.entryKind !== 'fee' || position === null) return null;
+  // le posizioni dei movimenti di un file sono i loro indici (0, 1, 2…)
+  return entries[position]?.position === position ? (keys[position] ?? null) : null;
+}
+
+const NO_SKIPPED: BankFileSkipped = { reasons: {}, statuses: {} };
+
+const formatNotAllowed = () =>
+  new DomainError(
+    'BANK_STATEMENT_FORMAT_NOT_ALLOWED',
+    'Il CAMT.053 si carica solo su un conto bancario: un conto PayPal si legge da un file CSV o Excel con il suo profilo.',
+    'accountId',
+  );
 
 /** Intestazioni del caricamento CSV ed Excel, ancora come testo. */
 export interface BankFileUploadHeaders {
@@ -87,7 +118,15 @@ const balanceCents = (value: string | undefined): bigint | null => (value === un
 const FIELD_OF_OPTION: Readonly<Record<string, string>> = { accountId: 'accountId', openingBalance: 'openingBalance', closingBalance: 'closingBalance' };
 
 function uploadResponse(fileSha256: string, fileName: string, imports: BankStatementImportResponse[]): BankStatementUploadResponse {
+  const skipped: BankStatementUploadResponse['skipped'] = { reasons: {}, statuses: {} };
+  for (const row of imports) {
+    for (const [reason, n] of Object.entries(row.skipped.reasons) as Array<[keyof typeof skipped.reasons, number]>) {
+      skipped.reasons[reason] = (skipped.reasons[reason] ?? 0) + n;
+    }
+    for (const [status, n] of Object.entries(row.skipped.statuses)) skipped.statuses[status] = (skipped.statuses[status] ?? 0) + n;
+  }
   return {
+    skipped,
     fileSha256,
     fileName,
     imports,
@@ -115,7 +154,18 @@ export class BankStatementsService {
     return this.database.db;
   }
 
-  async upload(owner: OwnerContext, bytes: Uint8Array, fileName: string): Promise<BankStatementUploadResponse> {
+  /**
+   * `accountId` (intestazione facoltativa): se indicato deve essere un conto bancario; un conto PayPal ⇒ 422
+   * `BANK_STATEMENT_FORMAT_NOT_ALLOWED` (anche dal database). Il conto vero lo dice l'IBAN dell'estratto.
+   */
+  async upload(owner: OwnerContext, bytes: Uint8Array, fileName: string, accountId?: string): Promise<BankStatementUploadResponse> {
+    if (accountId !== undefined && accountId.trim() !== '' && isUuid(accountId.trim())) {
+      const [chosen] = await this.db
+        .select({ kind: bankAccounts.kind })
+        .from(bankAccounts)
+        .where(and(eq(bankAccounts.organizationId, owner.organizationId), eq(bankAccounts.id, accountId.trim())));
+      if (chosen && chosen.kind !== 'bank') throw formatNotAllowed();
+    }
     const read = readCamt053(bytes);
     if (!read.ok) {
       throw new DomainError('BANK_STATEMENT_INVALID', read.error.message, undefined, undefined, undefined, {
@@ -203,7 +253,7 @@ export class BankStatementsService {
     const options = parsed.data;
     const org = owner.organizationId;
     const [account] = await this.db
-      .select({ id: bankAccounts.id, name: bankAccounts.name, iban: bankAccounts.iban, active: bankAccounts.active })
+      .select({ id: bankAccounts.id, name: bankAccounts.name, iban: bankAccounts.iban, kind: bankAccounts.kind, active: bankAccounts.active })
       .from(bankAccounts)
       .where(and(eq(bankAccounts.organizationId, org), eq(bankAccounts.id, options.accountId)));
     if (!account || !account.active) {
@@ -229,10 +279,16 @@ export class BankStatementsService {
     }
     const raw = readRawBankFile(format, bytes, profile.config);
     const read = interpretRows(profile.config, raw);
-    const balances = checkBankFileBalances(read.movements, balanceCents(options.openingBalance), balanceCents(options.closingBalance));
+    const balances = checkBankFileBalances(read.movements, balanceCents(options.openingBalance), balanceCents(options.closingBalance), read.fileBalances);
     if (!balances.ok) throw fileError(balances.error);
-    const entries: BankEntry[] = read.movements.map(({ row: _row, ...entry }) => entry);
-    const [keys = []] = bankDedupKeys([{ iban: account.iban, entries }]);
+    const entries: InsertableEntry[] = read.movements.map(
+      ({ row: _row, entryKind, parentPosition, originalAmount, originalCurrency, providerTransactionId, providerReferenceId, providerType, ...entry }) => ({
+        ...entry,
+        extras: { entryKind, parentPosition, originalAmount, originalCurrency, providerTransactionId, providerReferenceId, providerType },
+      }),
+    );
+    // chiave del conto nell'impronta: l'IBAN, o per un conto senza IBAN (PayPal) una chiave stabile del conto
+    const keys = bankFileDedupKeys(account.iban ?? `PAYPAL:${account.id}`, read.movements);
     const fileSha256 = createHash('sha256').update(bytes).digest('hex');
     const plan: PlannedStatement = {
       statement: {
@@ -244,9 +300,10 @@ export class BankStatementsService {
         entries,
         openingBalance: balances.openingBalance,
         closingBalance: balances.closingBalance,
+        skipped: read.skipped,
       },
       keys,
-      account: { id: account.id, name: account.name, iban: account.iban },
+      account: { id: account.id, name: account.name, iban: account.iban, kind: account.kind },
     };
     try {
       const imports = await this.db.transaction(async (tx) => {
@@ -303,7 +360,7 @@ export class BankStatementsService {
   ): Promise<PlannedStatement[]> {
     const ibans = [...new Set(statements.map((statement) => statement.iban))];
     const rows = await tx
-      .select({ id: bankAccounts.id, name: bankAccounts.name, iban: bankAccounts.iban, active: bankAccounts.active })
+      .select({ id: bankAccounts.id, name: bankAccounts.name, iban: bankAccounts.iban, kind: bankAccounts.kind, active: bankAccounts.active })
       .from(bankAccounts)
       .where(and(eq(bankAccounts.organizationId, org), inArray(bankAccounts.iban, ibans)))
       .for('share');
@@ -322,7 +379,11 @@ export class BankStatementsService {
           { ibanMasked: maskIban(statement.iban), statementIndex: index, accountId: account?.id ?? null },
         );
       }
-      return { statement, keys: keysByStatement[index] ?? [], account: { id: account.id, name: account.name, iban: account.iban } };
+      return {
+        statement: { ...statement, skipped: NO_SKIPPED },
+        keys: keysByStatement[index] ?? [],
+        account: { id: account.id, name: account.name, iban: account.iban, kind: account.kind },
+      };
     });
   }
 
@@ -355,7 +416,7 @@ export class BankStatementsService {
       for (const row of rows) existing.add(row.key);
     }
     const fresh = statement.entries
-      .map((entry, position) => ({ entry, key: keys[position] ?? '' }))
+      .map((entry, position) => ({ entry, key: keys[position] ?? '', parentKey: parentKeyOf(statement.entries, keys, entry) }))
       .filter(({ key }) => {
         if (existing.has(key) || file.seen.has(key)) return false;
         file.seen.add(key);
@@ -384,17 +445,30 @@ export class BankStatementsService {
         entriesNew: fresh.length,
         entriesExisting: statement.entries.length - fresh.length,
         pendingSkipped: statement.pendingSkipped,
+        skippedRows: statement.skipped.reasons,
+        skippedStatuses: statement.skipped.statuses,
         uploadedBy: owner.userId,
         uploadedAt: file.uploadedAt,
       })
       .returning();
     if (!inserted) throw new Error('Inserimento del caricamento senza risultato');
+    // prima le operazioni, poi le commissioni (PayPal) con il loro lordo: nuovo in questo file o già presente
+    const idByKey = new Map<string, string>();
+    const operations = fresh.filter(({ entry }) => entry.extras?.entryKind !== 'fee');
+    const fees = fresh.filter(({ entry }) => entry.extras?.entryKind === 'fee');
+    const missingParents = [...new Set(fees.map(({ parentKey }) => parentKey).filter((key): key is string => key !== null))];
     let written = 0;
-    for (let start = 0; start < fresh.length; start += INSERT_CHUNK) {
-      const rows = await tx
-        .insert(bankTransactions)
-        .values(
-          fresh.slice(start, start + INSERT_CHUNK).map(({ entry, key }) => ({
+    const insertRows = async (batch: typeof fresh) => {
+      for (let start = 0; start < batch.length; start += INSERT_CHUNK) {
+        const rows = await tx
+          .insert(bankTransactions)
+          .values(
+            batch.slice(start, start + INSERT_CHUNK).map(({ entry, key, parentKey }) => {
+              const parentTransactionId = parentKey === null ? null : (idByKey.get(parentKey) ?? null);
+              if (entry.extras?.entryKind === 'fee' && parentTransactionId === null) {
+                throw new Error('Commissione senza il suo movimento lordo');
+              }
+              return {
             organizationId: org,
             accountId: account.id,
             importId: inserted.id,
@@ -414,13 +488,40 @@ export class BankStatementsService {
             transactionId: entry.transactionId,
             bankTransactionCode: entry.bankTransactionCode,
             dedupKey: key,
+            entryKind: entry.extras?.entryKind ?? 'transaction',
+            parentTransactionId,
+            originalAmount: entry.extras?.originalAmount ?? null,
+            originalCurrency: entry.extras?.originalCurrency ?? null,
+            providerTransactionId: entry.extras?.providerTransactionId ?? null,
+            providerReferenceId: entry.extras?.providerReferenceId ?? null,
+            providerType: entry.extras?.providerType ?? null,
             createdAt: file.uploadedAt,
-          })),
-        )
-        .onConflictDoNothing({ target: [bankTransactions.organizationId, bankTransactions.accountId, bankTransactions.dedupKey] })
-        .returning({ id: bankTransactions.id });
-      written += rows.length;
+              };
+            }),
+          )
+          .onConflictDoNothing({ target: [bankTransactions.organizationId, bankTransactions.accountId, bankTransactions.dedupKey] })
+          .returning({ id: bankTransactions.id, key: bankTransactions.dedupKey });
+        for (const row of rows) idByKey.set(row.key, row.id);
+        written += rows.length;
+      }
+    };
+    await insertRows(operations);
+    const unresolved = missingParents.filter((key) => !idByKey.has(key));
+    for (let start = 0; start < unresolved.length; start += 1000) {
+      const rows = await tx
+        .select({ id: bankTransactions.id, key: bankTransactions.dedupKey })
+        .from(bankTransactions)
+        .where(
+          and(
+            eq(bankTransactions.organizationId, org),
+            eq(bankTransactions.accountId, account.id),
+            eq(bankTransactions.entryKind, 'transaction'),
+            inArray(bankTransactions.dedupKey, unresolved.slice(start, start + 1000)),
+          ),
+        );
+      for (const row of rows) idByKey.set(row.key, row.id);
     }
+    await insertRows(fees);
     // sotto il lock del conto nessun altro scrive: un numero diverso è un difetto, e la transazione si annulla
     if (written !== fresh.length) throw new Error('Movimenti inseriti diversi da quelli previsti');
     return toBankImportResponse(inserted, account, file.profile?.version ?? null);
@@ -436,7 +537,7 @@ export class BankStatementsService {
     );
     const [totalRow] = await this.db.select({ n: count() }).from(bankStatementImports).where(where);
     const rows = await this.db
-      .select({ row: bankStatementImports, name: bankAccounts.name, iban: bankAccounts.iban, profileVersion: bankImportProfiles.version })
+      .select({ row: bankStatementImports, name: bankAccounts.name, iban: bankAccounts.iban, kind: bankAccounts.kind, profileVersion: bankImportProfiles.version })
       .from(bankStatementImports)
       .innerJoin(
         bankAccounts,
@@ -451,7 +552,7 @@ export class BankStatementsService {
       .limit(query.limit)
       .offset(query.offset);
     return {
-      items: rows.map(({ row, name, iban, profileVersion }) => toBankImportResponse(row, { name, iban }, profileVersion)),
+      items: rows.map(({ row, name, iban, kind, profileVersion }) => toBankImportResponse(row, { name, iban, kind }, profileVersion)),
       total: totalRow?.n ?? 0,
       limit: query.limit,
       offset: query.offset,
@@ -461,7 +562,7 @@ export class BankStatementsService {
   async get(owner: OwnerContext, id: string): Promise<BankStatementImportResponse> {
     if (!isUuid(id)) throw notFound(IMPORT_NOT_FOUND);
     const [found] = await this.db
-      .select({ row: bankStatementImports, name: bankAccounts.name, iban: bankAccounts.iban, profileVersion: bankImportProfiles.version })
+      .select({ row: bankStatementImports, name: bankAccounts.name, iban: bankAccounts.iban, kind: bankAccounts.kind, profileVersion: bankImportProfiles.version })
       .from(bankStatementImports)
       .innerJoin(
         bankAccounts,
@@ -473,6 +574,6 @@ export class BankStatementsService {
       )
       .where(and(eq(bankStatementImports.organizationId, owner.organizationId), eq(bankStatementImports.id, id)));
     if (!found) throw notFound(IMPORT_NOT_FOUND);
-    return toBankImportResponse(found.row, { name: found.name, iban: found.iban }, found.profileVersion);
+    return toBankImportResponse(found.row, { name: found.name, iban: found.iban, kind: found.kind }, found.profileVersion);
   }
 }

@@ -1,6 +1,6 @@
 import { BANK_STATEMENT_ERROR_REASONS, type BankStatementUploadResponse } from '@iconweave/contracts';
 import { describe, expect, it } from 'vitest';
-import { balanceSourceText, groupIban, importFormatText, statementErrorText, uploadErrorState, uploadPrecheck, uploadSuccessState } from './bank-labels';
+import { accountLabel, balanceSourceText, groupIban, skippedText, importFormatText, statementErrorText, uploadErrorState, uploadPrecheck, uploadSuccessState } from './bank-labels';
 
 describe('motivi del rifiuto di un estratto', () => {
   it.each(BANK_STATEMENT_ERROR_REASONS)('%s ha una frase in parole', (reason) => {
@@ -121,6 +121,7 @@ describe('esito di un caricamento riuscito', () => {
     id: '66666666-7777-4888-9999-000000000000',
     accountId: '11111111-2222-4333-8444-555555555555',
     accountName: 'Conto principale',
+    accountKind: 'bank' as const,
     ibanMasked: 'IT60 •••• 3456',
     fileName: 'ottobre.xml',
     fileSha256: 'a'.repeat(64),
@@ -141,6 +142,7 @@ describe('esito di un caricamento riuscito', () => {
     entriesNew: 1,
     entriesExisting: 2,
     pendingSkipped: 1,
+    skipped: { reasons: {}, statuses: {} },
     uploadedAt: '2026-11-02T09:00:00.000Z',
   };
   const response: BankStatementUploadResponse = {
@@ -148,6 +150,7 @@ describe('esito di un caricamento riuscito', () => {
     fileName: 'ottobre.xml',
     imports: [imported],
     totals: { entriesRead: 3, entriesNew: 1, entriesExisting: 2, pendingSkipped: 1 },
+    skipped: { reasons: {}, statuses: {} },
   };
 
   it('nuovi e già presenti detti in parole, rimando al caricamento', () => {
@@ -184,5 +187,32 @@ describe('formato e saldi di un caricamento', () => {
     expect(balanceSourceText({ format: 'xlsx', declaredBalances: 'both' }, 'opening')).toMatch(/Scritto da te/);
     expect(balanceSourceText({ format: 'csv', declaredBalances: 'closing' }, 'opening')).toMatch(/Ricavato dal saldo finale/);
     expect(balanceSourceText({ format: 'csv', declaredBalances: 'opening' }, 'closing')).toMatch(/Ricavato dal saldo iniziale/);
+  });
+});
+
+describe('conto PayPal e rapporto delle attività (puntata 56)', () => {
+  it('conto senza IBAN: il nome e PayPal', () => {
+    expect(accountLabel({ name: 'PayPal aziendale', ibanMasked: null })).toBe('PayPal aziendale · PayPal');
+    expect(accountLabel({ name: 'Principale', ibanMasked: 'IT60 •••• 3456' })).toBe('Principale · IT60 •••• 3456');
+  });
+
+  it('saldo progressivo che non torna: riga, atteso e trovato', () => {
+    const text = statementErrorText('RUNNING_BALANCE_MISMATCH', { row: 7, column: 'L', expected: '412.30', found: '398.10' });
+    expect(text).toContain('alla riga 7');
+    expect(text).toMatch(/412,30/);
+    expect(text).toMatch(/398,10/);
+  });
+
+  it('righe saltate per motivo, con gli stati non completati', () => {
+    expect(skippedText({ reasons: {}, statuses: {} })).toBeNull();
+    const text = skippedText({ reasons: { STATUS_NOT_COMPLETED: 2, FOREIGN_CURRENCY_NOT_CONVERTED: 1 }, statuses: { 'In sospeso': 2 } });
+    expect(text).toMatch(/^3 righe saltate: /);
+    expect(text).toContain('In sospeso: 2');
+    expect(text).toContain('senza conversione');
+  });
+
+  it('saldi dal saldo progressivo del file', () => {
+    expect(balanceSourceText({ format: 'csv', declaredBalances: 'file' }, 'opening')).toMatch(/saldo progressivo/);
+    expect(balanceSourceText({ format: 'csv', declaredBalances: 'file' }, 'closing')).toMatch(/ultima riga/);
   });
 });

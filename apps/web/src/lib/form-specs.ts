@@ -1,7 +1,7 @@
 // Tutti i moduli che una pagina può indicare per nome al modulo nel browser (components/form.tsx):
 // anagrafiche e CRM, contratti, abbonamenti, F24 e scadenze, governo delle azioni (arresto e policy), fatture,
 // provvigioni, posta (lettura e invio con il consenso), consensi sulle azioni L2, riconciliazione delle azioni incerte, tema dell'interfaccia, modelli per agente,
-// listino dei servizi, costo giornaliero interno, giudizio sui rapporti e riferimento manuale degli agenti, iniziative e loro tetti, verbali dei gate, conti bancari.
+// listino dei servizi, costo giornaliero interno, giudizio sui rapporti e riferimento manuale degli agenti, iniziative e loro tetti, verbali dei gate, conti bancari e giroconti.
 import { ACCOUNTING_FORM_SPECS } from './accounting-forms';
 import { AGENT_COST_FORM_SPECS } from './agent-cost-forms';
 import { APPROVAL_FORM_SPECS } from './approval-forms';
@@ -12,6 +12,7 @@ import { GATE_FORM_SPECS } from './gate-forms';
 import { GOVERNANCE_FORM_SPECS } from './governance-forms';
 import { INITIATIVE_FORM_SPECS } from './initiative-forms';
 import { INTERNAL_COST_FORM_SPECS } from './internal-cost-forms';
+import { INTERNAL_TRANSFER_FORM_SPECS } from './internal-transfer-forms';
 import { INVOICE_FORM_SPECS } from './invoice-forms';
 import { MAIL_FORM_SPECS } from './mail-forms';
 import { MODEL_FORM_SPECS } from './model-forms';
@@ -26,6 +27,7 @@ export const FORM_SPECS = {
   ...COMMISSION_FORM_SPECS, ...MAIL_FORM_SPECS, ...APPROVAL_FORM_SPECS, ...RECONCILIATION_FORM_SPECS,
   ...OUTBOUND_EMAIL_FORM_SPECS, ...NOTIFICATION_FORM_SPECS, ...THEME_FORM_SPECS, ...MODEL_FORM_SPECS, ...SERVICE_CATALOG_FORM_SPECS,
   ...INTERNAL_COST_FORM_SPECS, ...AGENT_COST_FORM_SPECS, ...INITIATIVE_FORM_SPECS, ...GATE_FORM_SPECS, ...BANK_FORM_SPECS,
+  ...INTERNAL_TRANSFER_FORM_SPECS,
 } as const;
 
 export type FormSpecName = keyof typeof FORM_SPECS;

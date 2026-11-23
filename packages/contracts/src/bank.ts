@@ -35,6 +35,14 @@ export const BANK_FILE_ERROR_REASONS_LIST = [
   'ROW_NO_AMOUNT',
   'ROW_FORMULA_WITHOUT_VALUE',
   'BALANCE_MISMATCH',
+  // attività di PayPal e file con le colonne facoltative della forma 2 (puntata 56, conto PayPal)
+  'ROW_TIME_INVALID',
+  'ROW_CURRENCY_INVALID',
+  'ROW_NET_MISMATCH',
+  'ROW_TRANSACTION_ID_MISSING',
+  'ROW_TRANSACTION_ID_DUPLICATE',
+  'ROW_BALANCE_INVALID',
+  'RUNNING_BALANCE_MISMATCH',
 ] as const;
 
 /** Motivi del rifiuto di un file (`reason` della risposta 422 `BANK_STATEMENT_INVALID`): `CAMT_ERROR_CODES` e i codici dei file CSV ed Excel. */
@@ -69,6 +77,12 @@ export const BANK_ERROR_CODES = [
   // profili di lettura dei file CSV ed Excel (puntata 56)
   'BANK_PROFILE_VERSION_CONFLICT',
   'BANK_PROFILE_MISSING',
+  // conto PayPal e giroconti (puntata 56)
+  'BANK_ACCOUNT_KIND_MISMATCH',
+  'BANK_ACCOUNT_DUPLICATE',
+  'BANK_STATEMENT_FORMAT_NOT_ALLOWED',
+  'INTERNAL_TRANSFER_CONFLICT',
+  'INTERNAL_TRANSFER_INVALID',
 ] as const;
 export type BankErrorCode = (typeof BANK_ERROR_CODES)[number];
 
@@ -84,14 +98,33 @@ export const BANK_STATEMENT_DEFAULT_FILE_NAME = 'estratto-conto.xml';
 export const BANK_ACCOUNT_CURRENCIES = ['EUR'] as const;
 export type BankAccountCurrency = (typeof BANK_ACCOUNT_CURRENCIES)[number];
 
+/** Tipo del conto (fisso dopo la creazione): `bank` con l'IBAN, `paypal` senza IBAN, letto solo da CSV o Excel. */
+export const BANK_ACCOUNT_KINDS = ['bank', 'paypal'] as const;
+export type BankAccountKind = (typeof BANK_ACCOUNT_KINDS)[number];
+
+/** Identificativo del conto commerciante PayPal: lettere maiuscole e cifre (mai l'email). */
+export const BANK_PROVIDER_ACCOUNT_REF_PATTERN = /^[A-Z0-9]{5,32}$/;
+const providerAccountRefInput = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .regex(BANK_PROVIDER_ACCOUNT_REF_PATTERN, 'Da 5 a 32 lettere e cifre, senza spazi (l’identificativo del conto commerciante, mai l’email)');
+
 /** IBAN come scritto dal proprietario: il controllo vero (lunghezza del paese, modulo 97) lo fa l'API, 422 sul campo. */
 const ibanInput = z.string().trim().min(1, 'Campo obbligatorio').max(64, 'Al massimo 64 caratteri');
 
 const booleanQuery = z.enum(['true', 'false'], 'Valore non valido: true o false').transform((value) => value === 'true');
 
+/**
+ * Nuovo conto. `kind` predefinito `bank`. Per un conto bancario l'IBAN è obbligatorio e l'identificativo del conto
+ * commerciante vietato; per un conto PayPal l'IBAN è vietato e il nome (unico tra i conti PayPal) fa da etichetta: le
+ * combinazioni sbagliate le rifiuta l'API con 422 `BANK_ACCOUNT_KIND_MISMATCH` sul campo.
+ */
 export const bankAccountCreateSchema = z.strictObject({
+  kind: z.enum(BANK_ACCOUNT_KINDS, 'Tipo non ammesso: bank o paypal').optional().transform((value) => value ?? 'bank'),
   name: requiredText(120),
-  iban: ibanInput,
+  iban: ibanInput.optional(),
+  providerAccountRef: providerAccountRefInput.nullable().optional().transform((value) => value ?? null),
   currency: z.enum(BANK_ACCOUNT_CURRENCIES, 'Valuta non ammessa: per ora solo EUR').optional().transform((value) => value ?? 'EUR'),
   active: z.boolean().optional().transform((value) => value ?? true),
 });
@@ -100,12 +133,15 @@ export const bankAccountCreateSchema = z.strictObject({
 export const bankAccountUpdateSchema = z.strictObject({
   name: requiredText(120).optional(),
   iban: ibanInput.optional(),
+  /** Solo per un conto PayPal e finché non ha caricamenti; null lo toglie. */
+  providerAccountRef: providerAccountRefInput.nullable().optional(),
   active: z.boolean().optional(),
 });
 
 export const bankAccountListQuerySchema = z.strictObject({
   ...listQueryShape,
   active: booleanQuery.optional(),
+  kind: z.enum(BANK_ACCOUNT_KINDS, 'Tipo non ammesso: bank o paypal').optional(),
 });
 
 export type BankAccountCreate = z.output<typeof bankAccountCreateSchema>;
@@ -132,11 +168,14 @@ export interface BankAccountLastImport {
 
 export interface BankAccountResponse {
   id: string;
+  kind: BankAccountKind;
   name: string;
-  /** IBAN intero: è il conto dell'azienda. */
-  iban: string;
-  /** IBAN coperto (`IT60 •••• •••• 3456`), per gli elenchi. */
-  ibanMasked: string;
+  /** IBAN intero: è il conto dell'azienda. Null per un conto PayPal. */
+  iban: string | null;
+  /** IBAN coperto (`IT60 •••• •••• 3456`), per gli elenchi. Null per un conto PayPal. */
+  ibanMasked: string | null;
+  /** Identificativo del conto commerciante PayPal, facoltativo; sempre null per un conto bancario. */
+  providerAccountRef: string | null;
   currency: BankAccountCurrency;
   active: boolean;
   /** Il conto ha almeno un estratto: l'IBAN non si cambia più. */
@@ -167,7 +206,8 @@ export interface BankStatementImportResponse {
   id: string;
   accountId: string;
   accountName: string;
-  ibanMasked: string;
+  accountKind: BankAccountKind;
+  ibanMasked: string | null;
   /** Nome del file (senza percorso); senza nome dichiarato `estratto-conto.xml` (`.csv`, `.xlsx`). */
   fileName: string;
   fileSha256: string;
@@ -195,7 +235,18 @@ export interface BankStatementImportResponse {
   entriesNew: number;
   entriesExisting: number;
   pendingSkipped: number;
+  /** Righe del file saltate (CSV ed Excel): per motivo e, per lo stato non completato, per testo dello stato. */
+  skipped: BankFileSkippedCounts;
   uploadedAt: string;
+}
+
+/** Motivi per cui una riga di un CSV o Excel non diventa movimento (copia di `BANK_FILE_SKIP_REASONS` di core). */
+export const BANK_FILE_SKIP_REASONS = ['STATUS_NOT_COMPLETED', 'FOREIGN_CURRENCY_CONVERTED', 'FOREIGN_CURRENCY_NOT_CONVERTED', 'ZERO_AMOUNT'] as const;
+export type BankFileSkipReason = (typeof BANK_FILE_SKIP_REASONS)[number];
+
+export interface BankFileSkippedCounts {
+  reasons: Partial<Record<BankFileSkipReason, number>>;
+  statuses: Record<string, number>;
 }
 
 /** Esito di `POST /bank-statements` (201). */
@@ -204,6 +255,8 @@ export interface BankStatementUploadResponse {
   fileName: string;
   imports: BankStatementImportResponse[];
   totals: { entriesRead: number; entriesNew: number; entriesExisting: number; pendingSkipped: number };
+  /** Righe saltate del file (vuoto per il CAMT.053). */
+  skipped: BankFileSkippedCounts;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -212,6 +265,29 @@ export interface BankStatementUploadResponse {
 
 export const BANK_TRANSACTION_DIRECTIONS = ['incoming', 'outgoing'] as const;
 export type BankTransactionDirection = (typeof BANK_TRANSACTION_DIRECTIONS)[number];
+export const BANK_TRANSACTION_TRANSFER_FILTERS = ['none', 'confirmed'] as const;
+export type BankTransactionTransferFilter = (typeof BANK_TRANSACTION_TRANSFER_FILTERS)[number];
+/** `transaction`: l'operazione (per PayPal il lordo); `fee`: la commissione PayPal, movimento collegato al lordo. */
+export const BANK_TRANSACTION_ENTRY_KINDS = ['transaction', 'fee'] as const;
+export type BankTransactionEntryKind = (typeof BANK_TRANSACTION_ENTRY_KINDS)[number];
+
+/** Giroconto confermato che coinvolge il movimento, visto dal movimento. */
+export interface BankTransactionInternalTransfer {
+  id: string;
+  /** Il movimento è l'uscita (`outgoing`) o l'entrata (`incoming`) del giroconto. */
+  side: BankTransactionDirection;
+  otherTransactionId: string;
+  otherAccountId: string;
+  otherAccountName: string;
+  otherBookingDate: string;
+  createdAt: string;
+}
+
+/** Commissione collegata a un movimento lordo (PayPal). */
+export interface BankTransactionFee {
+  id: string;
+  amount: string;
+}
 
 export const bankTransactionListQuerySchema = z
   .strictObject({
@@ -221,6 +297,8 @@ export const bankTransactionListQuerySchema = z
     from: dateSchema.optional(),
     to: dateSchema.optional(),
     direction: z.enum(BANK_TRANSACTION_DIRECTIONS, 'Verso non valido: incoming o outgoing').optional(),
+    /** Giroconto: `none` i movimenti senza giroconto confermato, `confirmed` quelli con. */
+    transfer: z.enum(BANK_TRANSACTION_TRANSFER_FILTERS, 'Valore non valido: none o confirmed').optional(),
   })
   .refine((value) => !value.from || !value.to || value.from <= value.to, {
     message: 'Intervallo non valido: from deve precedere to',
@@ -251,6 +329,21 @@ export interface BankTransactionResponse {
   endToEndId: string | null;
   transactionId: string | null;
   bankTransactionCode: string | null;
+  /** Conto PayPal e giroconti (puntata 56). */
+  accountKind: BankAccountKind;
+  entryKind: BankTransactionEntryKind;
+  /** Per una commissione: il movimento lordo a cui appartiene. */
+  parentTransactionId: string | null;
+  /** Per un movimento lordo: la sua commissione, se c'è. */
+  fee: BankTransactionFee | null;
+  /** Importo e valuta d'origine di un pagamento in un'altra valuta convertito in euro (solo informazione). */
+  originalAmount: string | null;
+  originalCurrency: string | null;
+  /** Codici e tipo dell'operazione come li dà PayPal. */
+  providerTransactionId: string | null;
+  providerReferenceId: string | null;
+  providerType: string | null;
+  internalTransfer: BankTransactionInternalTransfer | null;
   createdAt: string;
 }
 
@@ -288,7 +381,8 @@ export const BANK_DATE_FORMATS = ['dd/mm/yyyy', 'dd-mm-yyyy', 'dd.mm.yyyy', 'yyy
 export type BankDateFormat = (typeof BANK_DATE_FORMATS)[number];
 export const BANK_DECIMAL_SEPARATORS = [',', '.'] as const;
 export const BANK_THOUSANDS_SEPARATORS = ['none', '.', ',', ' ', "'"] as const;
-export const BANK_DECLARED_BALANCES = ['opening', 'closing', 'both'] as const;
+/** `file`: saldi ricavati dal saldo progressivo del file (rapporto delle attività PayPal). */
+export const BANK_DECLARED_BALANCES = ['opening', 'closing', 'both', 'file'] as const;
 export type BankDeclaredBalances = (typeof BANK_DECLARED_BALANCES)[number];
 
 /** Tetti dei file CSV ed Excel (copie di core). */
@@ -299,6 +393,12 @@ export const BANK_PREVIEW_ROWS = 20;
 export const BANK_PROFILE_MAX_SKIP = 100;
 export const BANK_PROFILE_MAX_HEADER_ROW = 100;
 export const BANK_PROFILE_HEADER_MAX_LENGTH = 120;
+/** Colonne facoltative della forma 2 (rapporto delle attività, PayPal): copia di `BANK_ACTIVITY_COLUMNS` di core. */
+export const BANK_ACTIVITY_COLUMNS = ['time', 'fee', 'net', 'status', 'type', 'currency', 'transactionId', 'referenceId', 'balance'] as const;
+export type BankActivityColumn = (typeof BANK_ACTIVITY_COLUMNS)[number];
+/** Tetti degli stati considerati completati (copia di core). */
+export const BANK_PROFILE_MAX_STATUSES = 20;
+export const BANK_PROFILE_STATUS_MAX_LENGTH = 60;
 
 /** Tipi del corpo di `POST /bank-statements` e `POST /bank-statements/preview` per CSV ed Excel. */
 export const BANK_CSV_CONTENT_TYPE = 'text/csv';
@@ -362,6 +462,9 @@ const amountColumnsSchema = z.discriminatedUnion('mode', [
   z.strictObject({ mode: z.literal('debit_credit'), debit: bankColumnRefSchema, credit: bankColumnRefSchema }),
 ]);
 
+/** Colonna facoltativa nuova: assente nei profili salvati prima, vale null. */
+const optionalColumn = bankColumnRefSchema.nullable().optional().transform((value) => value ?? null);
+
 const columnsSchema = z.strictObject({
   bookingDate: bankColumnRefSchema,
   valueDate: bankColumnRefSchema.nullable(),
@@ -369,7 +472,24 @@ const columnsSchema = z.strictObject({
   description: bankColumnRefSchema.nullable(),
   counterparty: bankColumnRefSchema.nullable(),
   reference: bankColumnRefSchema.nullable(),
+  // forma 2: rapporto delle attività (PayPal). Con almeno una di queste il file si legge riga per riga con stato,
+  // commissione, valuta, codici e saldo progressivo (`bank-file-profile-rules.ts` di core).
+  time: optionalColumn,
+  fee: optionalColumn,
+  net: optionalColumn,
+  status: optionalColumn,
+  type: optionalColumn,
+  currency: optionalColumn,
+  transactionId: optionalColumn,
+  referenceId: optionalColumn,
+  balance: optionalColumn,
 });
+
+const completedStatusesSchema = z
+  .array(z.string().trim().min(1, 'Uno stato non può essere vuoto').max(BANK_PROFILE_STATUS_MAX_LENGTH, `Al massimo ${BANK_PROFILE_STATUS_MAX_LENGTH} caratteri`))
+  .max(BANK_PROFILE_MAX_STATUSES, `Al massimo ${BANK_PROFILE_MAX_STATUSES} stati`)
+  .optional()
+  .transform((value) => value ?? []);
 
 const count = (max: number, message: string) => z.int(message).min(0, message).max(max, `Al massimo ${max}`);
 
@@ -381,6 +501,8 @@ const commonShape = {
   decimalSeparator: z.enum(BANK_DECIMAL_SEPARATORS, 'Separatore dei decimali non ammesso: virgola o punto'),
   thousandsSeparator: z.enum(BANK_THOUSANDS_SEPARATORS, 'Separatore delle migliaia non ammesso'),
   columns: columnsSchema,
+  /** Stati che contano come completati (solo con la colonna dello stato): le altre righe si saltano e si contano. */
+  completedStatuses: completedStatusesSchema,
 };
 
 const sheetSchema = z.discriminatedUnion('kind', [
@@ -392,7 +514,10 @@ type ColumnsOutput = z.output<typeof columnsSchema>;
 type ProfileIssueContext = { addIssue: (issue: { code: 'custom'; message: string; path: Array<string | number> }) => void };
 
 /** Regole tra i campi del profilo: intestazioni solo con la riga delle intestazioni, separatori diversi, dare ≠ avere. */
-function checkProfile(value: { headerRow: number | null; decimalSeparator: string; thousandsSeparator: string; columns: ColumnsOutput }, context: ProfileIssueContext): void {
+function checkProfile(
+  value: { headerRow: number | null; decimalSeparator: string; thousandsSeparator: string; columns: ColumnsOutput; completedStatuses: string[] },
+  context: ProfileIssueContext,
+): void {
   if (value.decimalSeparator === value.thousandsSeparator) {
     context.addIssue({ code: 'custom', message: 'Il separatore delle migliaia deve essere diverso da quello dei decimali', path: ['thousandsSeparator'] });
   }
@@ -408,7 +533,14 @@ function checkProfile(value: { headerRow: number | null; decimalSeparator: strin
     [['columns', 'description'], value.columns.description],
     [['columns', 'counterparty'], value.columns.counterparty],
     [['columns', 'reference'], value.columns.reference],
+    ...BANK_ACTIVITY_COLUMNS.map((name): [string[], BankColumnRef | null] => [['columns', name], value.columns[name]]),
   ];
+  if (value.columns.status !== null && value.completedStatuses.length === 0) {
+    context.addIssue({ code: 'custom', message: 'Con la colonna dello stato indica almeno uno stato completato (per esempio «Completata»)', path: ['completedStatuses'] });
+  }
+  if (value.columns.status === null && value.completedStatuses.length > 0) {
+    context.addIssue({ code: 'custom', message: 'Gli stati completati servono solo con la colonna dello stato', path: ['completedStatuses'] });
+  }
   if (value.headerRow === null) {
     for (const [path, ref] of refs) {
       if (ref?.kind === 'header') {
@@ -506,6 +638,12 @@ export interface BankPreviewMovement {
   counterpartyName: string | null;
   remittance: string | null;
   reference: string | null;
+  /** Commissione collegata (PayPal) o operazione. */
+  entryKind: BankTransactionEntryKind;
+  originalAmount: string | null;
+  originalCurrency: string | null;
+  providerTransactionId: string | null;
+  providerType: string | null;
 }
 
 export type BankPreviewInterpretation =
@@ -517,6 +655,10 @@ export type BankPreviewInterpretation =
       totals: { incoming: string; outgoing: string; net: string };
       /** I primi `BANK_PREVIEW_ROWS` movimenti. */
       movements: BankPreviewMovement[];
+      /** Righe saltate per motivo e per stato. */
+      skipped: BankFileSkippedCounts;
+      /** Saldi ricavati dal saldo progressivo del file; null senza la colonna del saldo. */
+      fileBalances: { openingBalance: string; closingBalance: string } | null;
     }
   | { ok: false; reason: BankStatementErrorReason; message: string; details: Record<string, string | number> };
 
@@ -535,3 +677,68 @@ export interface BankStatementPreviewResponse {
   /** Movimenti letti con il profilo indicato, o il primo errore; null senza profilo. */
   interpretation: BankPreviewInterpretation | null;
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// Profilo proposto per il rapporto delle attività di PayPal (puntata 56)
+// ---------------------------------------------------------------------------------------------------------------
+// Intestazioni scritte da come PayPal descrive il rapporto «Attività» in CSV, in italiano e in inglese: NON verificate
+// su un file vero. L'interfaccia lo dice e il proprietario le controlla con l'anteprima prima di salvare il profilo.
+// Nessuna colonna dell'email (dato personale che non serve). Le date in inglese degli Stati Uniti (mese/giorno/anno) non
+// sono ammesse: con quel formato il profilo va cambiato a mano.
+
+export const BANK_PAYPAL_PRESET_LANGUAGES = ['it', 'en'] as const;
+export type BankPaypalPresetLanguage = (typeof BANK_PAYPAL_PRESET_LANGUAGES)[number];
+
+const presetHeader = (header: string): BankColumnRef => ({ kind: 'header', header });
+
+function paypalPreset(language: BankPaypalPresetLanguage): z.output<typeof bankCsvProfileSchema> {
+  const words =
+    language === 'it'
+      ? {
+          date: 'Data', time: 'Ora', name: 'Nome', type: 'Tipo', status: 'Stato', currency: 'Valuta', gross: 'Lordo', fee: 'Tariffa',
+          net: 'Netto', id: 'Codice transazione', ref: 'Codice transazione di riferimento', balance: 'Saldo', completed: 'Completata',
+        }
+      : {
+          date: 'Date', time: 'Time', name: 'Name', type: 'Type', status: 'Status', currency: 'Currency', gross: 'Gross', fee: 'Fee',
+          net: 'Net', id: 'Transaction ID', ref: 'Reference Txn ID', balance: 'Balance', completed: 'Completed',
+        };
+  return {
+    format: 'csv',
+    delimiter: ',',
+    encoding: 'utf-8',
+    headerRow: 1,
+    skipTop: 0,
+    skipBottom: 0,
+    dateFormat: 'dd/mm/yyyy',
+    decimalSeparator: language === 'it' ? ',' : '.',
+    thousandsSeparator: language === 'it' ? '.' : ',',
+    columns: {
+      bookingDate: presetHeader(words.date),
+      valueDate: null,
+      amount: { mode: 'single', amount: presetHeader(words.gross) },
+      description: null,
+      counterparty: presetHeader(words.name),
+      reference: null,
+      time: presetHeader(words.time),
+      fee: presetHeader(words.fee),
+      net: presetHeader(words.net),
+      status: presetHeader(words.status),
+      type: presetHeader(words.type),
+      currency: presetHeader(words.currency),
+      transactionId: presetHeader(words.id),
+      referenceId: presetHeader(words.ref),
+      balance: presetHeader(words.balance),
+    },
+    completedStatuses: [words.completed],
+  };
+}
+
+/** Profili CSV proposti per PayPal, per lingua del rapporto: intestazioni non verificate su un file vero. */
+export const BANK_PAYPAL_PRESETS: Readonly<Record<BankPaypalPresetLanguage, z.output<typeof bankCsvProfileSchema>>> = {
+  it: paypalPreset('it'),
+  en: paypalPreset('en'),
+};
+
+/** Avvertenza fissa mostrata con il profilo proposto. */
+export const BANK_PAYPAL_PRESET_NOTE =
+  'Profilo proposto: le intestazioni vengono dalla descrizione del rapporto «Attività» di PayPal e non sono state verificate su un file vero. Prima di salvarlo controlla con l’anteprima che colonne, separatori e formato della data corrispondano al tuo file.';

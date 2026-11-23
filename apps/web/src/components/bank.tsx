@@ -3,10 +3,11 @@
 // testo: un markup nella causale resta lettere).
 import type { BankAccountResponse, BankStatementImportResponse, BankTransactionResponse, BankTransactionTotals } from '@iconweave/contracts';
 import Link from 'next/link';
-import { BANK_DIRECTION } from '../lib/bank-labels';
+import { BANK_DIRECTION, accountLabel } from '../lib/bank-labels';
 import { isNegative } from '../lib/commission-labels';
 import { countLabel, formatAmount, formatDate, formatDateTime } from '../lib/format';
 import { BankIcon } from './icons';
+import type { ReactNode } from 'react';
 import { type Column, IconTile, Pill } from './ui';
 
 /** Importo col segno: in uscita rosso con il meno, detto «meno» ai lettori di schermo. */
@@ -48,7 +49,7 @@ export const accountColumns: ReadonlyArray<Column<BankAccountResponse>> = [
       </span>
     ),
   },
-  { header: 'IBAN', cell: (account) => <span className="bank-iban">{account.ibanMasked}</span> },
+  { header: 'IBAN', cell: (account) => (account.ibanMasked === null ? 'Senza IBAN (PayPal)' : <span className="bank-iban">{account.ibanMasked}</span>) },
   {
     header: 'Saldo dell’ultimo estratto',
     numeric: true,
@@ -72,7 +73,7 @@ export const importColumns: ReadonlyArray<Column<BankStatementImportResponse>> =
       </Link>
     ),
   },
-  { header: 'Conto', cell: (row) => `${row.accountName} · ${row.ibanMasked}` },
+  { header: 'Conto', cell: (row) => accountLabel({ name: row.accountName, ibanMasked: row.ibanMasked }) },
   { header: 'File', cell: (row) => <span className="bank-text">{row.statementCount > 1 ? `${row.fileName} (estratto ${row.statementIndex + 1} di ${row.statementCount})` : row.fileName}</span> },
   { header: 'Periodo', cell: (row) => `${formatDate(row.periodFrom)} – ${formatDate(row.periodTo)}` },
   {
@@ -98,11 +99,46 @@ export function transactionColumns(withAccount: boolean): ReadonlyArray<Column<B
       header: 'Controparte',
       cell: (row) => <span className="bank-text">{row.counterpartyName ?? (row.batchCount > 1 ? `Movimento cumulativo (${row.batchCount})` : '—')}</span>,
     },
-    { header: 'Causale', cell: (row) => <span className="bank-text bank-remittance">{row.remittance ?? '—'}</span> },
-    { header: 'Importo', numeric: true, cell: (row) => <SignedAmount amount={row.amount} /> },
+    {
+      header: 'Causale',
+      cell: (row) => (
+        <>
+          <span className="bank-text bank-remittance">{row.remittance ?? (row.entryKind === 'fee' ? 'Commissione PayPal' : '—')}</span>
+          <TransactionMarkers row={row} />
+        </>
+      ),
+    },
+    {
+      header: 'Importo',
+      numeric: true,
+      cell: (row) => (
+        <>
+          <SignedAmount amount={row.amount} />
+          {row.originalAmount !== null && row.originalCurrency !== null && (
+            <span className="bank-note bank-original"> (in origine {formatAmount(row.originalAmount.replace(/^-/, ''), row.originalCurrency)})</span>
+          )}
+        </>
+      ),
+    },
   ];
   if (withAccount) columns.splice(1, 0, { header: 'Conto', cell: (row) => row.accountName });
   return columns;
+}
+
+/** Segni accanto alla causale: commissione collegata, movimento con commissione, giroconto confermato. */
+export function TransactionMarkers({ row }: { row: BankTransactionResponse }) {
+  const marks: Array<{ key: string; node: ReactNode }> = [];
+  if (row.entryKind === 'fee') marks.push({ key: 'fee', node: <Pill tone="neutral">Commissione</Pill> });
+  if (row.fee) marks.push({ key: 'with-fee', node: <Pill tone="neutral">Con commissione</Pill> });
+  if (row.internalTransfer) marks.push({ key: 'transfer', node: <Pill tone="accent">Giroconto</Pill> });
+  if (marks.length === 0) return null;
+  return (
+    <span className="bank-markers">
+      {marks.map((mark) => (
+        <span key={mark.key}>{mark.node}</span>
+      ))}
+    </span>
+  );
 }
 
 /** Totali di tutti i movimenti filtrati (dall'API): entrate, uscite e saldo, una riga ciascuno. */

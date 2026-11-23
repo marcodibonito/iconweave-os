@@ -274,6 +274,14 @@ describe('copie delle costanti nei contratti', () => {
       core.BANK_PROFILE_MAX_HEADER_ROW,
       core.BANK_PROFILE_HEADER_MAX_LENGTH,
     ]);
+    // conto PayPal e giroconti (puntata 56)
+    expect([...contracts.BANK_ACTIVITY_COLUMNS]).toEqual([...core.BANK_ACTIVITY_COLUMNS]);
+    expect([contracts.BANK_PROFILE_MAX_STATUSES, contracts.BANK_PROFILE_STATUS_MAX_LENGTH]).toEqual([core.BANK_PROFILE_MAX_STATUSES, core.BANK_PROFILE_STATUS_MAX_LENGTH]);
+    expect([...contracts.BANK_FILE_SKIP_REASONS]).toEqual([...core.BANK_FILE_SKIP_REASONS]);
+    expect(contracts.INTERNAL_TRANSFER_MAX_DAYS).toBe(core.INTERNAL_TRANSFER_MAX_DAYS);
+    expect([...contracts.INTERNAL_TRANSFER_INVALID_REASONS]).toEqual([...core.INTERNAL_TRANSFER_INVALID_REASONS]);
+    expect([...contracts.INTERNAL_TRANSFER_SCORE_REASONS]).toEqual([...core.INTERNAL_TRANSFER_SCORE_REASONS]);
+    expect(String(contracts.BANK_PROVIDER_ACCOUNT_REF_PATTERN)).toBe('/^[A-Z0-9]{5,32}$/');
     for (let index = 0; index < 60; index += 1) {
       expect(contracts.bankColumnLetter(index)).toBe(core.columnLetter(index));
       expect(contracts.bankColumnIndex(core.columnLetter(index))).toBe(index);
@@ -306,5 +314,25 @@ describe('copie delle costanti nei contratti', () => {
     expect(read.ok).toBe(true);
     const result = readBankFileRows(profile, read.ok ? read.rows : []);
     expect(result.ok && result.movements.map((m) => m.amount)).toEqual(['-12.30']);
+  });
+
+  it('profilo proposto per PayPal (italiano) su un CSV costruito a mano, con BOM e virgolette', async () => {
+    const { BANK_PAYPAL_PRESETS, bankImportProfileConfigSchema } = await import('@iconweave/contracts');
+    const { readBankFileRows } = await import('@iconweave/core');
+    const profile = bankImportProfileConfigSchema.parse(BANK_PAYPAL_PRESETS.it);
+    const text =
+      '\uFEFF"Data","Ora","Fuso orario","Nome","Tipo","Stato","Valuta","Lordo","Tariffa","Netto","Codice transazione","Codice transazione di riferimento","Saldo"\n' +
+      '"01/11/2026","09:00:00","CET","Cliente Alfa","Pagamento","Completata","EUR","1.000,00","-34,15","965,85","TX1","","1.965,85"\n' +
+      '"02/11/2026","10:00:00","CET","Cliente Beta","Pagamento","In sospeso","EUR","5,00","0,00","5,00","TX2","","1.965,85"\n';
+    const read = readBankCsv(new TextEncoder().encode(text), { delimiter: ',', encoding: 'utf-8' });
+    expect(read.ok).toBe(true);
+    const result = readBankFileRows(profile, read.ok ? read.rows : []);
+    if (!result.ok) throw new Error(result.error.message);
+    expect(result.movements.map((m) => [m.entryKind, m.amount])).toEqual([
+      ['transaction', '1000.00'],
+      ['fee', '-34.15'],
+    ]);
+    expect(result.skipped.statuses).toEqual({ 'In sospeso': 1 });
+    expect(result.fileBalances).toEqual({ openingBalance: '1000.00', closingBalance: '1965.85' });
   });
 });

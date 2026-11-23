@@ -169,6 +169,32 @@ function bankError(pg: PostgresErrorLike): DomainError | null {
   if (pg.code === '23505' && pg.constraint_name === 'bank_statement_imports_file_uq') {
     return new DomainError('BANK_STATEMENT_DUPLICATE', 'Questo file è già stato caricato.');
   }
+  // conto PayPal e giroconti (0051)
+  if (raisedBy(pg, 'bank_statement_imports_camt_kind')) {
+    return new DomainError('BANK_STATEMENT_FORMAT_NOT_ALLOWED', 'Il CAMT.053 si carica solo su un conto bancario: un conto PayPal si legge da CSV o Excel.', 'accountId');
+  }
+  if (pg.code === '23505' && pg.constraint_name === 'bank_accounts_paypal_name_uq') {
+    return new DomainError('BANK_ACCOUNT_DUPLICATE', 'Esiste già un conto PayPal con questo nome.', 'name');
+  }
+  if (pg.code === '23505' && pg.constraint_name === 'bank_accounts_paypal_ref_uq') {
+    return new DomainError('BANK_ACCOUNT_DUPLICATE', 'Esiste già un conto PayPal con questo identificativo.', 'providerAccountRef');
+  }
+  if (
+    pg.code === '23505' &&
+    (pg.constraint_name === 'internal_transfers_outgoing_confirmed_uq' ||
+      pg.constraint_name === 'internal_transfers_incoming_confirmed_uq' ||
+      pg.constraint_name === 'internal_transfers_discarded_uq')
+  ) {
+    return new DomainError(
+      'INTERNAL_TRANSFER_CONFLICT',
+      pg.constraint_name === 'internal_transfers_discarded_uq'
+        ? 'Questa coppia è già stata scartata.'
+        : 'Uno dei due movimenti è già in un giroconto confermato.',
+    );
+  }
+  if (raisedBy(pg, 'internal_transfers_guard') && pg.code === '23514') {
+    return new DomainError('INTERNAL_TRANSFER_INVALID', 'I due movimenti non formano un giroconto.');
+  }
   return null;
 }
 

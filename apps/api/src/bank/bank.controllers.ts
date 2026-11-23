@@ -48,6 +48,18 @@ import {
   type BankTransactionListResponse,
   bankTransactionListQuerySchema,
   type BankTransactionResponse,
+  type InternalTransferCancel,
+  internalTransferCancelSchema,
+  type InternalTransferCreate,
+  internalTransferCreateSchema,
+  type InternalTransferDiscard,
+  internalTransferDiscardSchema,
+  type InternalTransferListQuery,
+  internalTransferListQuerySchema,
+  type InternalTransferProposalListResponse,
+  type InternalTransferProposalQuery,
+  internalTransferProposalQuerySchema,
+  type InternalTransferResponse,
   type ListResponse,
 } from '@iconweave/contracts';
 import type { OwnerContext } from '../auth/auth.service.js';
@@ -58,6 +70,7 @@ import { previewBankFile } from './bank-file-reading.js';
 import { BankImportProfilesService } from './bank-import-profiles.service.js';
 import { BankStatementsService, cleanStatementFileName } from './bank-statements.service.js';
 import { BankTransactionsService } from './bank-transactions.service.js';
+import { InternalTransfersService } from './internal-transfers.service.js';
 
 /** Conti bancari dell'azienda, riservati al proprietario. Mai cancellati: si disattivano. */
 @Controller('bank-accounts')
@@ -236,7 +249,7 @@ export class BankStatementsController {
     const fileName = cleanStatementFileName(headerValue(request, BANK_STATEMENT_FILE_NAME_HEADER), format);
     if (format === 'camt053') {
       const bytes = await readRequestBytes(request);
-      return this.statements.upload(owner, bytes, fileName);
+      return this.statements.upload(owner, bytes, fileName, headerValue(request, BANK_STATEMENT_ACCOUNT_HEADER));
     }
     const bytes = await readRequestBytes(request, BANK_STATEMENT_MAX_BYTES, 'FILE_TOO_LARGE');
     return this.statements.uploadFile(owner, format, bytes, fileName, {
@@ -290,5 +303,56 @@ export class BankTransactionsController {
   @Get(':id')
   get(@CurrentOwner() owner: OwnerContext, @Param('id') id: string): Promise<BankTransactionResponse> {
     return this.transactions.get(owner, id);
+  }
+}
+
+/**
+ * Giroconti tra conti dell'azienda (puntata 56): proposte calcolate dal codice, conferma, scarto e annullamento solo del
+ * proprietario. Nessuna conferma automatica.
+ */
+@Controller('internal-transfers')
+@UseGuards(OwnerSessionGuard)
+export class InternalTransfersController {
+  constructor(@Inject(InternalTransfersService) private readonly transfers: InternalTransfersService) {}
+
+  @Get('proposals')
+  proposals(
+    @CurrentOwner() owner: OwnerContext,
+    @Query({ schema: internalTransferProposalQuerySchema }) query: InternalTransferProposalQuery,
+  ): Promise<InternalTransferProposalListResponse> {
+    return this.transfers.proposals(owner, query);
+  }
+
+  @Get()
+  list(
+    @CurrentOwner() owner: OwnerContext,
+    @Query({ schema: internalTransferListQuerySchema }) query: InternalTransferListQuery,
+  ): Promise<ListResponse<InternalTransferResponse>> {
+    return this.transfers.list(owner, query);
+  }
+
+  @Post()
+  create(@CurrentOwner() owner: OwnerContext, @Body({ schema: internalTransferCreateSchema }) body: InternalTransferCreate): Promise<InternalTransferResponse> {
+    return this.transfers.create(owner, body);
+  }
+
+  @Post('discard')
+  discard(@CurrentOwner() owner: OwnerContext, @Body({ schema: internalTransferDiscardSchema }) body: InternalTransferDiscard): Promise<InternalTransferResponse> {
+    return this.transfers.discard(owner, body);
+  }
+
+  @Get(':id')
+  get(@CurrentOwner() owner: OwnerContext, @Param('id') id: string): Promise<InternalTransferResponse> {
+    return this.transfers.get(owner, id);
+  }
+
+  @Post(':id/cancel')
+  @HttpCode(200)
+  cancel(
+    @CurrentOwner() owner: OwnerContext,
+    @Param('id') id: string,
+    @Body({ schema: internalTransferCancelSchema }) body: InternalTransferCancel,
+  ): Promise<InternalTransferResponse> {
+    return this.transfers.cancel(owner, id, body);
   }
 }

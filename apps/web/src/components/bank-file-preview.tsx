@@ -3,9 +3,9 @@
 // importi e totali arrivano dall'API. Le celle sono testo semplice (una formula o un markup restano lettere). La
 // tabella scorre dentro il suo riquadro, la pagina no.
 import { bankColumnLetter, type BankPreviewInterpretation, type BankStatementPreviewResponse } from '@iconweave/contracts';
-import { statementErrorText } from '../lib/bank-labels';
-import { countLabel, formatDate } from '../lib/format';
-import { SignedAmount } from './bank';
+import { skippedText, statementErrorText } from '../lib/bank-labels';
+import { countLabel, formatAmount, formatDate } from '../lib/format';
+import { BalanceAmount, SignedAmount } from './bank';
 import { Notice } from './ui';
 
 const CELL_MAX = 80;
@@ -69,6 +69,7 @@ export function BankPreviewInterpretationView({ interpretation }: { interpretati
       </Notice>
     );
   }
+  const activity = interpretation.movements.some((movement) => movement.providerTransactionId !== null || movement.providerType !== null);
   return (
     <div className="bank-preview">
       <Notice tone="success">
@@ -76,6 +77,13 @@ export function BankPreviewInterpretationView({ interpretation }: { interpretati
         {formatDate(interpretation.periodTo)}: entrate <SignedAmount amount={interpretation.totals.incoming} />, uscite{' '}
         <SignedAmount amount={interpretation.totals.outgoing} />, saldo dei movimenti <SignedAmount amount={interpretation.totals.net} />.
       </Notice>
+      {interpretation.fileBalances && (
+        <p className="ui-form-note">
+          Saldo progressivo del file controllato riga per riga: iniziale <BalanceAmount amount={interpretation.fileBalances.openingBalance} />, finale{' '}
+          <BalanceAmount amount={interpretation.fileBalances.closingBalance} />. Al caricamento valgono questi.
+        </p>
+      )}
+      {skippedText(interpretation.skipped) && <p className="ui-form-note">{skippedText(interpretation.skipped)}</p>}
       <div className="bank-preview-scroll" role="region" aria-label="Movimenti letti" tabIndex={0}>
         <table className="bank-preview-table">
           <caption className="sr-only">Primi movimenti letti con il profilo</caption>
@@ -90,20 +98,27 @@ export function BankPreviewInterpretationView({ interpretation }: { interpretati
               <th scope="col">Controparte</th>
               <th scope="col">Causale</th>
               <th scope="col">Riferimento</th>
+              {activity && <th scope="col">Transazione</th>}
             </tr>
           </thead>
           <tbody>
             {interpretation.movements.map((movement) => (
-              <tr key={movement.row}>
+              <tr key={`${movement.row}-${movement.entryKind}`}>
                 <th scope="row">{movement.row}</th>
                 <td>{formatDate(movement.bookingDate)}</td>
                 <td>{movement.valueDate ? formatDate(movement.valueDate) : '—'}</td>
                 <td className="bank-preview-number">
                   <SignedAmount amount={movement.amount} />
+                  {movement.originalAmount !== null && movement.originalCurrency !== null && (
+                    <span className="bank-note bank-original">
+                      in origine {formatAmount(movement.originalAmount.replace(/^-/, ''), movement.originalCurrency)}
+                    </span>
+                  )}
                 </td>
                 <td>{cellText(movement.counterpartyName ?? '—')}</td>
-                <td>{cellText(movement.remittance ?? '—')}</td>
+                <td>{movement.entryKind === 'fee' ? 'Commissione della riga' : cellText(movement.remittance ?? '—')}</td>
                 <td>{cellText(movement.reference ?? '—')}</td>
+                {activity && <td>{cellText([movement.providerType, movement.providerTransactionId].filter(Boolean).join(' · ') || '—')}</td>}
               </tr>
             ))}
           </tbody>

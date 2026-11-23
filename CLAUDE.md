@@ -1696,8 +1696,32 @@ qualunque formato è `lastImport`. Interfaccia: in `/banca/carica` la scelta del
 (anteprima del file d'esempio, campi del profilo con valori comuni proposti e non salvati finché il proprietario non
 conferma, movimenti interpretati o errore in parole, storia); componenti in `components/bank-profile-editor.tsx`,
 `bank-file-preview.tsx`, `bank-upload-form.tsx`, moduli in `lib/bank-profile-forms.ts`; demo in `/anteprima-stile`.
-Prove: 3563 senza database (core 602, governor 114, contratti 394, database 61, integrations 344, API 111, worker 133,
-interfaccia 1804), 1703 su PostgreSQL reale (database 665, integrations 152, API 661, worker 225). Tutto il resto indicato qui
+Conto PayPal e giroconti (23/11/2026, Prompt 1 della puntata 56, domanda del proprietario sui pagamenti PayPal in banca;
+nessun file PayPal vero ancora caricato, intestazioni del profilo proposto non verificate su un file vero; demo provate
+nel browser anche a 375 px): PayPal è un conto con estratto da file (rapporto delle attività in CSV o XLSX, nessuna API
+PayPal). La migrazione 0051 aggiunge `bank_accounts.kind` `bank|paypal` (IBAN obbligatorio per la banca e vietato per
+PayPal, nome unico tra i conti PayPal, codice commerciante facoltativo di sole maiuscole e cifre, CAMT.053 solo sulla
+banca), sui movimenti `entry_kind` `transaction|fee` con il movimento padre della commissione, importo e valuta
+d'origine, codici e tipo PayPal, i saldi dal file (`declared_balances = 'file'`) e la tabella `internal_transfers` (69
+tabelle). Rapporto delle attività (regole in `packages/core/src/bank-file-profile-rules.ts`): importo = lordo, commissione
+come movimento `fee` collegato, lordo più commissione uguale al netto, deduplica sul codice della transazione
+(`txid:<id>`, `:fee`), solo stati completati (gli altri contati per motivo), le righe in altra valuta passano importo e
+valuta d'origine alla riga in euro della conversione (senza conversione ⇒ `FOREIGN_CURRENCY_NOT_CONVERTED`), saldo
+progressivo controllato riga per riga (`RUNNING_BALANCE_MISMATCH`); profili proposti in italiano e in inglese
+(`?proposto=paypal-it|paypal-en`), da confermare sull'anteprima; il formato di data `mm/dd/yyyy` non è ancora letto.
+Giroconti: regole pure in `packages/core/src/internal-transfer-rules.ts` (uscita e entrata su conti diversi, stessa
+valuta, stesso importo, date entro `INTERNAL_TRANSFER_MAX_DAYS` = 5 proposto, punteggio solo per ordinare, coppie ambigue
+segnate, tetto di 5000 candidati), proposte calcolate alla lettura e mai confermate da sole; un movimento in un solo
+giroconto confermato; scarto e annullamento con motivo, in sola aggiunta. API: `GET /internal-transfers/proposals`,
+`GET /internal-transfers`, `POST /internal-transfers` (409 `INTERNAL_TRANSFER_CONFLICT`, 422 `INTERNAL_TRANSFER_INVALID`),
+`POST /internal-transfers/discard`, `POST /internal-transfers/{id}/cancel`; i movimenti portano `internalTransfer` e il
+filtro `transfer=none|confirmed`. Interfaccia: conti divisi per tipo, nuovo conto con la scelta del tipo, profilo PayPal
+proposto, movimenti con commissione, importo d'origine e giroconto, `/banca/giroconti` (proposte con «Conferma» e
+«Scarta») e `/banca/giroconti/elenco` (confermati, «Annulla» con motivo). I giroconti confermati non saranno né spese né
+incassi. Etichette in `lib/internal-transfer-labels.ts`, moduli in `lib/internal-transfer-forms.ts`, componenti in
+`components/internal-transfers.tsx`; demo in `/anteprima-stile`.
+Prove: 3616 senza database (core 618, governor 114, contratti 399, database 61, integrations 345, API 111, worker 133,
+interfaccia 1835), 1734 su PostgreSQL reale (database 685, integrations 152, API 672, worker 225). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

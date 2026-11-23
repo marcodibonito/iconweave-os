@@ -4,7 +4,10 @@
 import {
   BANK_STATEMENT_ERROR_REASONS,
   BANK_STATEMENT_MAX_BYTES,
+  type BankAccountKind,
   type BankFileFormat,
+  type BankFileSkippedCounts,
+  type BankFileSkipReason,
   type BankStatementErrorReason,
   type BankStatementFormat,
   type BankStatementImportResponse,
@@ -18,6 +21,51 @@ export const BANK_DIRECTION: Record<BankTransactionDirection, string> = {
   incoming: 'Entrata',
   outgoing: 'Uscita',
 };
+
+/** Tipo del conto in parole (puntata 56). */
+export const BANK_ACCOUNT_KIND_LABEL: Readonly<Record<BankAccountKind, string>> = {
+  bank: 'Conto bancario',
+  paypal: 'Conto PayPal',
+};
+
+/** Gruppi della pagina dei conti. */
+export const BANK_ACCOUNT_KIND_GROUP: Readonly<Record<BankAccountKind, string>> = {
+  bank: 'Conti bancari',
+  paypal: 'Conti PayPal',
+};
+
+/** Conto in breve: nome e IBAN coperto, o il tipo per un conto senza IBAN (PayPal). */
+export function accountLabel(row: { name: string; ibanMasked: string | null }): string {
+  return row.ibanMasked === null ? `${row.name} · PayPal` : `${row.name} · ${row.ibanMasked}`;
+}
+
+/** Che cosa è un conto PayPal qui: niente collegamento, si carica il rapporto delle attività. */
+export const BANK_PAYPAL_ACCOUNT_NOTE =
+  'Un conto PayPal non ha IBAN: il nome fa da etichetta (unico tra i conti PayPal). I movimenti si caricano dal rapporto ' +
+  '«Attività» esportato da PayPal in CSV o Excel, con il suo profilo di lettura: nessun collegamento con PayPal, nessuna ' +
+  'credenziale. Il CAMT.053 vale solo per i conti bancari.';
+
+/** Motivi delle righe saltate in parole. */
+export const BANK_SKIP_REASON_LABEL: Readonly<Record<BankFileSkipReason, string>> = {
+  STATUS_NOT_COMPLETED: 'con uno stato non completato',
+  FOREIGN_CURRENCY_CONVERTED: 'in un’altra valuta, convertite in euro (il movimento è la riga in euro)',
+  FOREIGN_CURRENCY_NOT_CONVERTED: 'in un’altra valuta senza conversione in euro (non entrano: il conto è in euro)',
+  ZERO_AMOUNT: 'senza importo né commissione',
+};
+
+/** Righe saltate in una frase («3 righe saltate: 1 con uno stato non completato (In sospeso: 1), …»); nessuna ⇒ null. */
+export function skippedText(skipped: BankFileSkippedCounts): string | null {
+  const entries = (Object.entries(skipped.reasons) as Array<[BankFileSkipReason, number]>).filter(([, n]) => n > 0);
+  if (entries.length === 0) return null;
+  const total = entries.reduce((sum, [, n]) => sum + n, 0);
+  const statuses = Object.entries(skipped.statuses)
+    .map(([status, n]) => `${status.slice(0, 60)}: ${n}`)
+    .join(', ');
+  const parts = entries.map(([reason, n]) =>
+    reason === 'STATUS_NOT_COMPLETED' && statuses !== '' ? `${n} ${BANK_SKIP_REASON_LABEL[reason]} (${statuses})` : `${n} ${BANK_SKIP_REASON_LABEL[reason]}`,
+  );
+  return `${countLabel(total, 'riga saltata', 'righe saltate')}: ${parts.join('; ')}.`;
+}
 
 /** Avviso fisso della pagina di caricamento. */
 export const BANK_UPLOAD_NOTICE =
@@ -100,6 +148,15 @@ const FIELD_WORDS: Readonly<Record<string, string>> = {
   description: 'causale',
   counterparty: 'controparte',
   reference: 'riferimento',
+  time: 'ora',
+  fee: 'commissione',
+  net: 'netto',
+  status: 'stato',
+  type: 'tipo',
+  currency: 'valuta',
+  transactionId: 'codice della transazione',
+  referenceId: 'codice di riferimento',
+  balance: 'saldo',
 };
 
 /** Quale colonna del profilo: « (data valuta)», se l'API lo dice. */
@@ -198,6 +255,27 @@ export function statementErrorText(reason: BankStatementErrorReason, details: De
         `${amount(detail(details, 'movementsTotal'))}, saldo finale scritto ${amount(detail(details, 'closingBalance'))} ` +
         `(dai movimenti verrebbe ${amount(detail(details, 'expectedClosing'))}). Controlla i saldi o il file: non si carica nulla.`
       );
+    // rapporto delle attività (PayPal) e colonne facoltative del profilo (puntata 56)
+    case 'ROW_TIME_INVALID':
+      return `Ora non valida${cell(details)}: si legge come 10:30 o 10:30:00.`;
+    case 'ROW_CURRENCY_INVALID':
+      return `Valuta non valida${cell(details)}: serve il codice di tre lettere (EUR, USD…).`;
+    case 'ROW_NET_MISMATCH':
+      return (
+        `Il netto non torna${cell(details)}: lordo ${amount(detail(details, 'gross'))} più commissione ` +
+        `${amount(detail(details, 'fee'))} non dà il netto ${amount(detail(details, 'net'))}. Controlla le colonne nel profilo.`
+      );
+    case 'ROW_TRANSACTION_ID_MISSING':
+      return `Manca il codice della transazione${cell(details)}: ogni riga del rapporto ne ha uno.`;
+    case 'ROW_TRANSACTION_ID_DUPLICATE':
+      return `Il codice della transazione si ripete${cell(details)}${detail(details, 'firstRow') ? ` (c’è già alla riga ${detail(details, 'firstRow')})` : ''}: forse il file è stato unito a mano.`;
+    case 'ROW_BALANCE_INVALID':
+      return `Saldo mancante o non valido${cell(details)}.`;
+    case 'RUNNING_BALANCE_MISMATCH':
+      return (
+        `Il saldo progressivo non torna${cell(details)}: atteso ${amount(detail(details, 'expected'))}, nel file ` +
+        `${amount(detail(details, 'found'))}. Forse mancano righe o il file è filtrato: esporta tutte le attività del periodo.`
+      );
   }
 }
 
@@ -278,6 +356,14 @@ export function uploadErrorState(status: number, body: unknown): FormState {
     };
   }
   if (code === 'BANK_STATEMENT_FILE_NAME_INVALID') return formError('Il nome del file non è leggibile: rinominalo e riprova.');
+  if (code === 'BANK_STATEMENT_FORMAT_NOT_ALLOWED') {
+    return {
+      status: 'error',
+      formError: 'Il CAMT.053 si carica solo su un conto bancario: per un conto PayPal carica il rapporto delle attività in CSV o Excel. Non si è caricato nulla.',
+      fieldErrors: { [BANK_ACCOUNT_FIELD]: 'Conto PayPal: solo CSV o Excel con il profilo di lettura.' },
+      errorCode: 'BANK_STATEMENT_FORMAT_NOT_ALLOWED',
+    };
+  }
   if (status === 413) return formError(statementErrorText('CAMT_TOO_LARGE'));
   if (status === 415) return formError('Questo tipo di file non si carica: scegli un CAMT.053 (XML), un CSV o un Excel .xlsx (senza macro).');
   const message = typeof data.message === 'string' ? data.message : null;
@@ -307,14 +393,15 @@ export function uploadSuccessState(response: BankStatementUploadResponse): FormS
   const results: FormResultRow[] = response.imports.map((row) => ({
     key: row.id,
     tone: 'success',
-    title: `${row.accountName} · ${row.ibanMasked}`,
+    title: accountLabel({ name: row.accountName, ibanMasked: row.ibanMasked }),
     text:
       `Dal ${formatDate(row.periodFrom)} al ${formatDate(row.periodTo)}: ${countLabel(row.entriesRead, 'movimento letto', 'movimenti letti')}, ` +
       `${row.entriesNew} ${row.entriesNew === 1 ? 'nuovo' : 'nuovi'}, ${row.entriesExisting} già ${row.entriesExisting === 1 ? 'presente' : 'presenti'}` +
       (row.pendingSkipped > 0 ? `, ${countLabel(row.pendingSkipped, 'non contabilizzato saltato', 'non contabilizzati saltati')}` : '') +
       (row.closingBalance === null
         ? '. Senza saldi: il saldo del conto resta quello dell’ultimo estratto che ne ha uno.'
-        : `. Saldo finale ${amount(row.closingBalance)}${row.declaredBalances === 'opening' ? ' (ricavato dai movimenti)' : ''}.`),
+        : `. Saldo finale ${amount(row.closingBalance)}${row.declaredBalances === 'opening' ? ' (ricavato dai movimenti)' : row.declaredBalances === 'file' ? ' (dal saldo progressivo del file)' : ''}.`) +
+      (skippedText(row.skipped) ? ` ${skippedText(row.skipped)}` : ''),
     href: `/banca/caricamenti/${row.id}`,
     hrefLabel: 'Apri il caricamento',
   }));
@@ -335,6 +422,11 @@ export function balanceSourceText(row: Pick<BankStatementImportResponse, 'format
   if (row.format === 'camt053') return null;
   const declared = row.declaredBalances;
   if (declared === null) return 'Non scritto al caricamento: il file CSV o Excel non porta i saldi.';
+  if (declared === 'file') {
+    return which === 'opening'
+      ? 'Dal saldo progressivo del file: il saldo della prima riga meno il suo netto (controllato riga per riga).'
+      : 'Dal saldo progressivo del file: il saldo dell’ultima riga (controllato riga per riga).';
+  }
   if (declared === 'both' || declared === which) return 'Scritto da te al caricamento.';
   return which === 'opening'
     ? 'Ricavato dal saldo finale scritto da te, togliendo i movimenti del file.'

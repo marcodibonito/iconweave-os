@@ -1,4 +1,4 @@
-import type { BankAccountResponse, BankFileFormat, BankImportProfilesResponse } from '@iconweave/contracts';
+import { BANK_PAYPAL_PRESET_NOTE, type BankAccountResponse, type BankFileFormat, type BankImportProfilesResponse } from '@iconweave/contracts';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { BankProfileEditor } from '../../../../../components/bank-profile-editor';
@@ -6,7 +6,7 @@ import { Card, Notice, PageHeader, Pill } from '../../../../../components/ui';
 import { WorkPage } from '../../../../../components/work-page';
 import { apiGet } from '../../../../../lib/api-data';
 import { BANK_FORMAT_LABEL, BANK_PROFILE_NOTE, bankProfileHref } from '../../../../../lib/bank-labels';
-import { describeProfile, profileFormValues } from '../../../../../lib/bank-profile-forms';
+import { describeProfile, paypalPresetConfig, presetLanguageOf, profileFormValues } from '../../../../../lib/bank-profile-forms';
 import { formatDateTime } from '../../../../../lib/format';
 import type { SearchParams } from '../../../../../lib/list-params';
 import { requireOwner } from '../../../../../lib/session';
@@ -45,6 +45,9 @@ export default async function BankImportProfilePage({ params, searchParams }: { 
   const otherVersion = profiles.data.profiles[other].version;
   const esito = first(query.esito);
   const outcome = esito !== undefined && Object.hasOwn(OUTCOMES, esito) ? OUTCOMES[esito] : undefined;
+  // profilo proposto per il rapporto delle attività di PayPal: solo sui conti PayPal, mai salvato da solo
+  const presetLanguage = account.data.kind === 'paypal' ? presetLanguageOf(first(query.proposto)) : null;
+  const presetHref = (language: 'it' | 'en') => `${bankProfileHref(id, format)}&proposto=paypal-${language}`;
 
   return (
     <WorkPage
@@ -64,11 +67,36 @@ export default async function BankImportProfilePage({ params, searchParams }: { 
         Profilo {BANK_FORMAT_LABEL[other]}: {otherVersion > 0 ? `versione ${otherVersion}` : 'non ancora scritto'} ·{' '}
         <Link href={bankProfileHref(id, other)}>{otherVersion > 0 ? 'guardalo' : 'scrivilo'}</Link>
       </p>
+      {account.data.kind === 'paypal' && (
+        <Card title="Profilo proposto per PayPal">
+          <p className="ui-form-note">
+            Riempie i campi con le colonne del rapporto «Attività» di PayPal: data, ora, nome, tipo, stato, valuta, lordo, tariffa, netto, codici della
+            transazione e saldo. Non salva nulla: guarda l’anteprima con il tuo file e poi salva.
+          </p>
+          <p className="ui-form-note">
+            <Link href={presetHref('it')} aria-current={presetLanguage === 'it' ? 'page' : undefined}>
+              Rapporto in italiano
+            </Link>{' '}
+            ·{' '}
+            <Link href={presetHref('en')} aria-current={presetLanguage === 'en' ? 'page' : undefined}>
+              Rapporto in inglese
+            </Link>
+            {presetLanguage && (
+              <>
+                {' '}
+                · <Link href={bankProfileHref(id, format)}>Togli la proposta</Link>
+              </>
+            )}
+          </p>
+          <Notice tone="info">{BANK_PAYPAL_PRESET_NOTE}</Notice>
+          {presetLanguage && <Notice tone="info">Campi riempiti con il profilo proposto ({presetLanguage === 'it' ? 'italiano' : 'inglese'}): non ancora salvato.</Notice>}
+        </Card>
+      )}
       <Card title={state.current ? 'Cambia il profilo' : 'Scrivi il profilo'}>
         <BankProfileEditor
-          key={`${format}-${state.version}`}
+          key={`${format}-${state.version}-${presetLanguage ?? 'salvato'}`}
           format={format}
-          values={profileFormValues(state.current?.config ?? null, format)}
+          values={profileFormValues(presetLanguage ? paypalPresetConfig(presetLanguage, format) : (state.current?.config ?? null), format)}
           version={state.version}
           save={saveBankImportProfile.bind(null, id, format, state.version)}
           preview={previewBankStatement.bind(null, format)}

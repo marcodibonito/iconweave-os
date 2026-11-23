@@ -5,7 +5,10 @@ import { accountColumns, TransactionTotalsFooter, transactionColumns } from '../
 import { BankPreviewInterpretationView, BankRawRowsTable } from '../../components/bank-file-preview';
 import { BankProfileEditor } from '../../components/bank-profile-editor';
 import { BankUploadForm } from '../../components/bank-upload-form';
-import { profileFormValues } from '../../lib/bank-profile-forms';
+import { proposalColumns, transferColumns } from '../../components/internal-transfers';
+import { paypalPresetConfig, profileFormValues } from '../../lib/bank-profile-forms';
+import { BANK_PAYPAL_PRESET_NOTE } from '@iconweave/contracts';
+import { TRANSFER_NOTE } from '../../lib/internal-transfer-labels';
 import { previewBankFileDemo, previewBankProfileSave, previewBankUpload } from './actions';
 import { FormStateMessages } from '../../components/form';
 import { Card, DataTable, Notice } from '../../components/ui';
@@ -22,6 +25,12 @@ import {
   DEMO_BANK_TRANSACTIONS,
   DEMO_BANK_UNKNOWN_ACCOUNT_ERROR,
   DEMO_BANK_UPLOAD,
+  DEMO_PAYPAL_ACCOUNT,
+  DEMO_PAYPAL_RUNNING_BALANCE_ERROR,
+  DEMO_PAYPAL_TRANSACTIONS,
+  DEMO_PAYPAL_UPLOAD,
+  DEMO_TRANSFER_PROPOSALS,
+  DEMO_TRANSFERS,
 } from './bank-preview-data';
 
 export function BankPreview() {
@@ -29,7 +38,7 @@ export function BankPreview() {
   return (
     <>
       <Card title="Banca: conti (demo)" className="span-12">
-        <DataTable caption="Conti (demo)" rows={[DEMO_BANK_ACCOUNT, DEMO_BANK_ACCOUNT_OVERDRAWN]} columns={accountColumns} rowKey={(row) => row.id} />
+        <DataTable caption="Conti (demo)" rows={[DEMO_BANK_ACCOUNT, DEMO_BANK_ACCOUNT_OVERDRAWN, DEMO_PAYPAL_ACCOUNT]} columns={accountColumns} rowKey={(row) => row.id} />
       </Card>
       <Card title="Banca: esito di un caricamento con movimenti già presenti (demo)" className="span-12">
         <Notice tone="info">{BANK_UPLOAD_NOTICE}</Notice>
@@ -71,6 +80,31 @@ export function BankPreview() {
           rowKey={(row) => row.id}
           footer={<TransactionTotalsFooter totals={DEMO_BANK_TOTALS} leading={columns.length - 1} shown={DEMO_BANK_TRANSACTIONS.length} />}
         />
+      </Card>
+      <Card title="PayPal: movimenti con commissione collegata, importo in dollari convertito e giroconto (demo)" className="span-12">
+        <DataTable caption="Movimenti PayPal (demo)" rows={DEMO_PAYPAL_TRANSACTIONS} columns={columns} rowKey={(row) => row.id} />
+      </Card>
+      <Card title="PayPal: caricamento del rapporto delle attività con righe saltate e saldi dal file (demo)" className="span-6">
+        <FormStateMessages state={uploadSuccessState(DEMO_PAYPAL_UPLOAD)} />
+      </Card>
+      <Card title="PayPal: il saldo progressivo non torna (demo)" className="span-6">
+        {DEMO_PAYPAL_RUNNING_BALANCE_ERROR.interpretation && <BankPreviewInterpretationView interpretation={DEMO_PAYPAL_RUNNING_BALANCE_ERROR.interpretation} />}
+      </Card>
+      <Card title="PayPal: profilo proposto per il rapporto in italiano (demo, nulla si salva)" className="span-12">
+        <Notice tone="info">{BANK_PAYPAL_PRESET_NOTE}</Notice>
+        <BankProfileEditor format="csv" values={profileFormValues(paypalPresetConfig('it', 'csv'), 'csv')} version={0} save={previewBankProfileSave} preview={previewBankFileDemo} />
+      </Card>
+      <Card title="Giroconti: proposte, una ambigua (demo, senza comandi)" className="span-12">
+        <Notice tone="info">{TRANSFER_NOTE}</Notice>
+        <DataTable
+          caption="Proposte di giroconto (demo)"
+          rows={DEMO_TRANSFER_PROPOSALS.items}
+          columns={proposalColumns(false)}
+          rowKey={(row) => `${row.outgoing.transactionId}|${row.incoming.transactionId}`}
+        />
+      </Card>
+      <Card title="Giroconti: confermati (demo, senza comandi)" className="span-12">
+        <DataTable caption="Giroconti confermati (demo)" rows={DEMO_TRANSFERS} columns={transferColumns(false)} rowKey={(row) => row.id} />
       </Card>
     </>
   );

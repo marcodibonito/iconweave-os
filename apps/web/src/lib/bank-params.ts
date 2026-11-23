@@ -1,7 +1,7 @@
 // Filtri degli elenchi della Banca (puntata 55) nella regola comune degli elenchi (`FilterSpec`): i valori ammessi
 // dei filtri liberi (conto, caricamento, giorni) sono quello scritto nell'indirizzo, se ha la forma giusta; altrimenti
 // il filtro si ignora (come ogni valore non ammesso). Logica pura, provata in bank-params.test.ts.
-import { BANK_TRANSACTION_DIRECTIONS } from '@iconweave/contracts';
+import { BANK_ACCOUNT_KINDS, BANK_TRANSACTION_DIRECTIONS, BANK_TRANSACTION_TRANSFER_FILTERS, INTERNAL_TRANSFER_STATUSES } from '@iconweave/contracts';
 import type { FilterSpec, SearchParams } from './list-params';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -21,12 +21,13 @@ function freeFilter(searchParams: SearchParams, param: string, apiParam: string,
   return { param, apiParam, values: value !== '' && accept(value) ? [value] : [] };
 }
 
-/** Filtri dei movimenti: conto, caricamento, verso, dal giorno, al giorno. */
+/** Filtri dei movimenti: conto, caricamento, verso, giroconto (puntata 56), dal giorno, al giorno. */
 export function transactionFilters(searchParams: SearchParams): FilterSpec[] {
   return [
     freeFilter(searchParams, 'conto', 'accountId', (value) => UUID.test(value)),
     freeFilter(searchParams, 'caricamento', 'importId', (value) => UUID.test(value)),
     { param: 'verso', apiParam: 'direction', values: BANK_TRANSACTION_DIRECTIONS },
+    { param: 'giroconto', apiParam: 'transfer', values: BANK_TRANSACTION_TRANSFER_FILTERS },
     freeFilter(searchParams, 'dal', 'from', validDay),
     freeFilter(searchParams, 'al', 'to', validDay),
   ];
@@ -37,5 +38,18 @@ export function importFilters(searchParams: SearchParams): FilterSpec[] {
   return [freeFilter(searchParams, 'conto', 'accountId', (value) => UUID.test(value))];
 }
 
-/** Filtro dei conti: lo stato. */
-export const ACCOUNT_FILTERS: readonly FilterSpec[] = [{ param: 'stato', apiParam: 'active', values: ['true', 'false'] }];
+/** Filtri dei conti: lo stato e il tipo (conto bancario o PayPal, puntata 56). */
+export const ACCOUNT_FILTERS: readonly FilterSpec[] = [
+  { param: 'stato', apiParam: 'active', values: ['true', 'false'] },
+  { param: 'tipo', apiParam: 'kind', values: BANK_ACCOUNT_KINDS },
+];
+
+/** Filtri dei giroconti confermati, annullati o scartati: conto e stato. */
+export function transferFilters(searchParams: SearchParams): FilterSpec[] {
+  return [freeFilter(searchParams, 'conto', 'accountId', (value) => UUID.test(value)), { param: 'stato', apiParam: 'status', values: INTERNAL_TRANSFER_STATUSES }];
+}
+
+/** Filtro delle proposte di giroconto: il conto. */
+export function proposalFilters(searchParams: SearchParams): FilterSpec[] {
+  return [freeFilter(searchParams, 'conto', 'accountId', (value) => UUID.test(value))];
+}

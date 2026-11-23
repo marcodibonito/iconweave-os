@@ -32,4 +32,28 @@ describe('modulo dei conti bancari', () => {
     expect(result.ok).toBe(true);
     if (result.ok) expect(result.input).toEqual({ name: 'Conto spese', iban: 'IT02L1234512345123456789012' });
   });
+
+  it('nuovo conto PayPal: tipo, niente IBAN, identificativo vuoto ⇒ null', () => {
+    const result = prepare(bankAccountCreateSpec, form({ kind: 'paypal', name: 'PayPal aziendale', iban: '', providerAccountRef: '', active: 'true' }));
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.input).toEqual({ kind: 'paypal', name: 'PayPal aziendale', providerAccountRef: null, active: true });
+  });
+
+  it('nuovo conto PayPal con l’identificativo del commerciante', () => {
+    const result = prepare(bankAccountCreateSpec, form({ kind: 'paypal', name: 'PayPal', providerAccountRef: 'abc123def' }));
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.input).toEqual({ kind: 'paypal', name: 'PayPal', providerAccountRef: 'abc123def' });
+  });
+
+  it('identificativo con un’email ⇒ errore sul campo', () => {
+    const result = prepare(bankAccountCreateSpec, form({ kind: 'paypal', name: 'PayPal', providerAccountRef: 'nome@esempio.it' }));
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.state.fieldErrors.providerAccountRef).toBeDefined();
+  });
+
+  it('modifica di un conto PayPal: identificativo tolto ⇒ null', () => {
+    const result = prepare(bankAccountUpdateSpec, form({ name: 'PayPal', providerAccountRef: '' }));
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.input).toEqual({ name: 'PayPal', providerAccountRef: null });
+  });
 });

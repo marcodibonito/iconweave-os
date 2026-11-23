@@ -1752,6 +1752,13 @@ a.cal-day.cal-today:hover { background: var(--base-hover); }
 .bank-remittance { display: inline-block; max-width: 32rem; }
 .bank-iban { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .bank-note { color: var(--text-2); font-weight: 400; font-size: var(--text-sm); }
+.bank-account-group { display: grid; gap: var(--space-2); min-width: 0; }
+.bank-account-group + .bank-account-group { margin-top: var(--space-4); }
+.bank-subtitle { font-size: var(--text-md); }
+.bank-transfer-side { display: inline-block; min-width: 0; max-width: 22rem; overflow-wrap: anywhere; }
+.bank-transfer-commands { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.bank-markers { display: flex; flex-wrap: wrap; gap: var(--space-1); margin-top: var(--space-1); }
+.bank-original { display: block; white-space: normal; }
 .bank-upload-links { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
 /* Estratti CSV ed Excel (puntata 56): le righe del file e i movimenti letti scorrono dentro il loro riquadro, mai la
    pagina (a 375px nessuno scorrimento orizzontale); le celle sono testo semplice, accorciate dall'interfaccia */

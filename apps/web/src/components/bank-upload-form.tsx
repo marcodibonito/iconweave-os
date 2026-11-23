@@ -12,6 +12,7 @@ import {
   BANK_ACCOUNT_FIELD,
   BANK_CLOSING_FIELD,
   BANK_FILE_BALANCES_NOTE,
+  accountLabel,
   BANK_FILE_FIELD,
   BANK_FORMAT_FIELD,
   BANK_FORMAT_LABEL,
@@ -21,7 +22,7 @@ import {
 import type { FormState } from '../lib/form-state';
 
 /** Conto come serve al modulo: nome, IBAN coperto, profili di lettura. */
-export type UploadAccount = Pick<BankAccountResponse, 'id' | 'name' | 'ibanMasked' | 'importProfiles'>;
+export type UploadAccount = Pick<BankAccountResponse, 'id' | 'name' | 'ibanMasked' | 'importProfiles'> & Partial<Pick<BankAccountResponse, 'kind'>>;
 
 const ACCEPT: Readonly<Record<BankStatementFormat, string>> = {
   camt053: '.xml,application/xml,text/xml',
@@ -76,7 +77,7 @@ export function BankUploadForm({
         defaultValue={initialFormat}
         options={(Object.keys(BANK_FORMAT_LABEL) as BankStatementFormat[]).map((value) => ({ value, label: BANK_FORMAT_LABEL[value] }))}
         onValueChange={(value) => setFormat(value === 'csv' || value === 'xlsx' ? value : 'camt053')}
-        hint="Se la banca esporta il CAMT.053, usalo: porta l’IBAN e i saldi. CSV ed Excel si leggono con il profilo del conto."
+        hint="Se la banca esporta il CAMT.053, usalo: porta l’IBAN e i saldi. CSV ed Excel si leggono con il profilo del conto. Per un conto PayPal: il rapporto delle attività in CSV o Excel."
       />
       {fileFormat !== null && (
         <SelectField
@@ -85,7 +86,7 @@ export function BankUploadForm({
           required
           defaultValue={initialAccountId}
           placeholder="Scegli il conto"
-          options={accounts.map((item) => ({ value: item.id, label: `${item.name} · ${item.ibanMasked}` }))}
+          options={accounts.map((item) => ({ value: item.id, label: accountLabel(item) }))}
           onValueChange={setAccountId}
           hint="Un file CSV o Excel non dice il conto: sceglilo tu."
           extra={
@@ -102,6 +103,7 @@ export function BankUploadForm({
                     <Link href={bankProfileHref(account.id, fileFormat)}>guardalo o cambialo</Link>.
                   </>
                 )}
+                {account.kind === 'paypal' && ' Conto PayPal: se il profilo legge il saldo progressivo, i saldi vengono dal file e quelli scritti qui devono coincidere.'}
               </p>
             )
           }
