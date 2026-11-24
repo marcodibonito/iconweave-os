@@ -1,0 +1,608 @@
+// Riconciliazione delle rate delle fatture con i movimenti di banca e PayPal (puntata 57). Regole pure e deterministiche
+// (regole 1 e 11: nessun modello): il codice propone gli abbinamenti e li ordina con un punteggio; nessun abbinamento si
+// conferma da solo, la conferma è sempre del proprietario. Importi in centesimi interi (`bigint`), mai in virgola mobile;
+// nessuna data di sistema: le date sono `AAAA-MM-GG` (giorno contabile) e la finestra si misura tra due giorni di
+// calendario, quindi il fuso non entra nel calcolo. Nessun IBAN e nessuna partita IVA: solo nomi, numeri e causali.
+
+import { amountToCents, centsToAmount } from './camt053-rules.js';
+import { daysApart } from './internal-transfer-rules.js';
+
+/** Distanza massima in giorni tra il movimento e la data della rata (pagata il, o scadenza): oltre non si propone (proposta). */
+export const PAYMENT_MATCH_MAX_DAYS = 60;
+/** Entro questi giorni la data «è vicina» (motivo del punteggio). */
+export const PAYMENT_MATCH_NEAR_DAYS = 7;
+/** Rate al più in una proposta multipla (un movimento con più rate). */
+export const PAYMENT_MATCH_MAX_COMBINATION_SIZE = 5;
+/**
+ * Rate della stessa controparte considerate per le combinazioni di un movimento: le più vicine per data. Con 12 rate i
+ * sottoinsiemi da 2 a 5 sono 1573, sotto il tetto qui sotto.
+ */
+export const PAYMENT_MATCH_MAX_COMBINATION_CANDIDATES = 12;
+/** Sottoinsiemi esaminati al più per un movimento: oltre la ricerca si ferma e l'elenco lo dice (`truncated`). */
+export const PAYMENT_MATCH_MAX_COMBINATIONS_PER_MOVEMENT = 2000;
+/** Due proposte che condividono un movimento o una rata con punteggi a questa distanza o meno sono ambigue. */
+export const PAYMENT_MATCH_AMBIGUITY_MARGIN = 10;
+/** Movimenti e rate letti al più per le proposte (come i giroconti): oltre l'elenco lo dice (`truncated`). */
+export const PAYMENT_MATCH_CANDIDATE_LIMIT = 5000;
+
+export type MatchInvoiceDirection = 'issued' | 'received';
+export type MatchDocumentType = 'invoice' | 'credit_note';
+
+/** Movimento come lo leggono le regole della riconciliazione. */
+export interface MatchMovement {
+  id: string;
+  accountId: string;
+  bookingDate: string;
+  /** Importo col segno, in euro, stringa decimale. */
+  amount: string;
+  currency: string;
+  entryKind: 'transaction' | 'fee';
+  /** Importo e valuta d'origine di un pagamento PayPal convertito (mai EUR), col segno. */
+  originalAmount: string | null;
+  originalCurrency: string | null;
+  counterpartyName: string | null;
+  remittance: string | null;
+  /** Riferimento dell'operazione (per PayPal la «N. fattura pro-forma»). */
+  transactionId: string | null;
+  inInternalTransfer: boolean;
+  /** Già assegnato negli abbinamenti non annullati (positivo), nella valuta delle assegnazioni. */
+  allocated: string;
+  /** Valuta delle assegnazioni (una sola per movimento); null se non ce ne sono. */
+  allocatedCurrency: string | null;
+}
+
+/** Rata come la leggono le regole della riconciliazione. */
+export interface MatchInstallment {
+  id: string;
+  invoiceId: string;
+  invoiceNumber: string;
+  direction: MatchInvoiceDirection;
+  documentType: MatchDocumentType;
+  /** Cliente (emesse) o fornitore (ricevute). */
+  counterpartyId: string | null;
+  counterpartyName: string | null;
+  amount: string;
+  currency: string;
+  status: 'paid' | 'not_paid' | 'reversed';
+  paidOn: string | null;
+  dueDate: string | null;
+  removed: boolean;
+  /** Già assegnato negli abbinamenti non annullati, nella valuta della rata. */
+  allocated: string;
+}
+
+const abs = (value: bigint): bigint => (value < 0n ? -value : value);
+
+/** Segno atteso del movimento: fattura emessa o nota di credito ricevuta ⇒ entrata (+1); il resto ⇒ uscita (−1). */
+export function expectedMovementSign(direction: MatchInvoiceDirection, documentType: MatchDocumentType): 1 | -1 {
+  return (direction === 'issued') === (documentType === 'invoice') ? 1 : -1;
+}
+
+/**
+ * Importo del movimento confrontabile con una rata nella valuta `currency`, in centesimi positivi: in euro l'importo
+ * del movimento; in un'altra valuta l'importo d'origine, se il movimento ha proprio quella valuta d'origine; altrimenti
+ * null (non confrontabile).
+ */
+export function comparableCents(movement: Pick<MatchMovement, 'amount' | 'currency' | 'originalAmount' | 'originalCurrency'>, currency: string): bigint | null {
+  if (movement.currency === currency) return abs(amountToCents(movement.amount));
+  if (movement.originalCurrency === currency && movement.originalAmount !== null) return abs(amountToCents(movement.originalAmount));
+  return null;
+}
+
+/** Importo confrontabile di un movimento verso una rata: valuta e verso coerenti, altrimenti null. */
+export function comparableAmount(movement: MatchMovement, installment: Pick<MatchInstallment, 'currency' | 'direction' | 'documentType'>): string | null {
+  const sign = amountToCents(movement.amount) > 0n ? 1 : -1;
+  if (sign !== expectedMovementSign(installment.direction, installment.documentType)) return null;
+  const cents = comparableCents(movement, installment.currency);
+  return cents === null ? null : centsToAmount(cents);
+}
+
+/** Residuo del movimento nella valuta `currency`: confrontabile meno già assegnato; null se non confrontabile o già abbinato in un'altra valuta. */
+export function movementResidualCents(movement: MatchMovement, currency: string): bigint | null {
+  if (movement.allocatedCurrency !== null && movement.allocatedCurrency !== currency) return null;
+  const comparable = comparableCents(movement, currency);
+  if (comparable === null) return null;
+  return comparable - amountToCents(movement.allocated);
+}
+
+/** Residuo della rata: importo meno già assegnato. */
+export function installmentResidualCents(installment: Pick<MatchInstallment, 'amount' | 'allocated'>): bigint {
+  return amountToCents(installment.amount) - amountToCents(installment.allocated);
+}
+
+/** Perché un movimento e una rata non si abbinano (copiati nei contratti). */
+export const PAYMENT_MATCH_INVALID_REASONS = [
+  'MOVEMENT_IS_FEE',
+  'MOVEMENT_IN_TRANSFER',
+  'INSTALLMENT_REMOVED',
+  'INSTALLMENT_REVERSED',
+  'DIRECTION_MISMATCH',
+  'CURRENCY_MISMATCH',
+  'SHAPE_INVALID',
+  'DUPLICATE_PAIR',
+  'MIXED_DIRECTIONS',
+] as const;
+export type PaymentMatchInvalidReason = (typeof PAYMENT_MATCH_INVALID_REASONS)[number];
+
+/** Motivi per cui un movimento e una rata non si possono abbinare, a prescindere dagli importi (vuoto ⇒ ammessi). */
+export function allocationBlockers(movement: MatchMovement, installment: MatchInstallment): PaymentMatchInvalidReason[] {
+  const reasons: PaymentMatchInvalidReason[] = [];
+  if (movement.entryKind !== 'transaction') reasons.push('MOVEMENT_IS_FEE');
+  if (movement.inInternalTransfer) reasons.push('MOVEMENT_IN_TRANSFER');
+  if (installment.removed) reasons.push('INSTALLMENT_REMOVED');
+  if (installment.status === 'reversed') reasons.push('INSTALLMENT_REVERSED');
+  const sign = amountToCents(movement.amount) > 0n ? 1 : -1;
+  if (sign !== expectedMovementSign(installment.direction, installment.documentType)) reasons.push('DIRECTION_MISMATCH');
+  if (comparableCents(movement, installment.currency) === null) reasons.push('CURRENCY_MISMATCH');
+  else if (movement.allocatedCurrency !== null && movement.allocatedCurrency !== installment.currency) reasons.push('CURRENCY_MISMATCH');
+  return reasons;
+}
+
+/** Problemi di un abbinamento chiesto (copiati nei contratti). */
+export const PAYMENT_MATCH_ISSUE_KINDS = ['invalid', 'amount_too_high', 'residual_exceeded'] as const;
+
+export interface PaymentMatchIssue {
+  /** Indice dell'assegnazione (null: l'abbinamento nel suo insieme). */
+  index: number | null;
+  kind: (typeof PAYMENT_MATCH_ISSUE_KINDS)[number];
+  /** Per `invalid`: il motivo; per gli importi: quale limite (movimento o rata). */
+  reason: PaymentMatchInvalidReason | null;
+  limit: 'movement' | 'installment' | null;
+  /** Per gli importi: quanto resta (residuo) o il massimo, stringa decimale. */
+  available: string | null;
+}
+
+export interface PaymentMatchAllocationInput {
+  movement: MatchMovement;
+  installment: MatchInstallment;
+  /** Importo assegnato in centesimi, nella valuta della rata. */
+  amountCents: bigint;
+}
+
+/**
+ * Controlla un abbinamento chiesto: forma (un movimento e N rate o N movimenti e una rata, nessuna coppia ripetuta,
+ * fatture nello stesso verso), coppie ammesse, importi positivi; per ogni movimento e ogni rata la somma delle
+ * assegnazioni chieste non supera il totale (`amount_too_high`) né il residuo (`residual_exceeded`). Vuoto ⇒ ammesso.
+ */
+export function checkPaymentMatch(allocations: readonly PaymentMatchAllocationInput[]): PaymentMatchIssue[] {
+  const issues: PaymentMatchIssue[] = [];
+  const invalid = (index: number | null, reason: PaymentMatchInvalidReason) => issues.push({ index, kind: 'invalid', reason, limit: null, available: null });
+  if (allocations.length === 0) {
+    invalid(null, 'SHAPE_INVALID');
+    return issues;
+  }
+  const movementIds = new Set(allocations.map((a) => a.movement.id));
+  const installmentIds = new Set(allocations.map((a) => a.installment.id));
+  if (movementIds.size > 1 && installmentIds.size > 1) invalid(null, 'SHAPE_INVALID');
+  if (new Set(allocations.map((a) => a.installment.direction)).size > 1) invalid(null, 'MIXED_DIRECTIONS');
+  const seen = new Set<string>();
+  allocations.forEach((allocation, index) => {
+    const pair = `${allocation.movement.id}|${allocation.installment.id}`;
+    if (seen.has(pair)) invalid(index, 'DUPLICATE_PAIR');
+    seen.add(pair);
+    for (const reason of allocationBlockers(allocation.movement, allocation.installment)) invalid(index, reason);
+  });
+  if (issues.length > 0) return issues;
+  // somme per movimento e per rata, nell'ordine delle assegnazioni: l'indice segnalato è quello che supera il limite
+  const movementUsed = new Map<string, bigint>();
+  const installmentUsed = new Map<string, bigint>();
+  allocations.forEach((allocation, index) => {
+    const { movement, installment, amountCents } = allocation;
+    const currency = installment.currency;
+    const comparable = comparableCents(movement, currency) ?? 0n;
+    const movementTotal = (movementUsed.get(movement.id) ?? 0n) + amountCents;
+    movementUsed.set(movement.id, movementTotal);
+    const installmentTotal = (installmentUsed.get(installment.id) ?? 0n) + amountCents;
+    installmentUsed.set(installment.id, installmentTotal);
+    const amount = amountToCents(installment.amount);
+    if (movementTotal > comparable) {
+      issues.push({ index, kind: 'amount_too_high', reason: null, limit: 'movement', available: centsToAmount(comparable) });
+    } else if (movementTotal > comparable - amountToCents(movement.allocated)) {
+      issues.push({ index, kind: 'residual_exceeded', reason: null, limit: 'movement', available: centsToAmount(comparable - amountToCents(movement.allocated)) });
+    }
+    if (installmentTotal > amount) {
+      issues.push({ index, kind: 'amount_too_high', reason: null, limit: 'installment', available: centsToAmount(amount) });
+    } else if (installmentTotal > installmentResidualCents(installment)) {
+      issues.push({ index, kind: 'residual_exceeded', reason: null, limit: 'installment', available: centsToAmount(installmentResidualCents(installment)) });
+    }
+  });
+  return issues;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Nomi e numeri
+// ---------------------------------------------------------------------------------------------------------------
+
+/** Forme societarie e parole vuote tolte dai nomi prima del confronto. */
+export const PAYMENT_MATCH_NAME_STOPWORDS: ReadonlySet<string> = new Set([
+  'srl', 'srls', 'spa', 'sapa', 'sas', 'snc', 'ss', 'scarl', 'scrl', 'scpa', 'coop', 'soc', 'societa', 'unipersonale',
+  'ltd', 'limited', 'llc', 'llp', 'inc', 'corp', 'corporation', 'co', 'company', 'gmbh', 'ag', 'kg', 'bv', 'nv', 'sa',
+  'sarl', 'sl', 'slu', 'plc', 'oy', 'ab', 'as', 'aps', 'pte', 'pty', 'di', 'de', 'del', 'della', 'e', 'and', 'the',
+  'of', 'la', 'il', 'lo', 'le', 'dei', 'des', 'du',
+]);
+
+/**
+ * Parole di un nome per il confronto: minuscole, senza accenti, i punti tolti (così «S.r.l.» diventa «srl»), il resto
+ * della punteggiatura come spazio; tolte forme societarie, parole vuote e lettere isolate.
+ */
+export function nameTokens(value: string | null): string[] {
+  if (value === null) return [];
+  const plain = value
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .replace(/\./g, '')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+  if (plain === '') return [];
+  const tokens = plain.split(' ').filter((token) => token.length > 1 && !PAYMENT_MATCH_NAME_STOPWORDS.has(token));
+  return [...new Set(tokens)];
+}
+
+/** Somiglianza di due nomi da 0 a 100: coefficiente di Dice sulle parole (`nameTokens`), arrotondato per difetto. */
+export function nameSimilarity(a: string | null, b: string | null): number {
+  const left = nameTokens(a);
+  const right = new Set(nameTokens(b));
+  if (left.length === 0 || right.size === 0) return 0;
+  const common = left.filter((token) => right.has(token)).length;
+  return Math.floor((200 * common) / (left.length + right.size));
+}
+
+/** Parole che annunciano un numero di fattura breve («fatt. 12», «n. 3»). */
+const INVOICE_WORDS: ReadonlySet<string> = new Set(['fattura', 'fatture', 'fatt', 'fat', 'ft', 'fa', 'invoice', 'inv', 'n', 'nr', 'num', 'no', 'numero', 'rif']);
+
+/** Numero di fattura normalizzato: minuscolo, senza spazi; per un numero di sole cifre senza zeri in testa. */
+export function invoiceNumberKey(number: string): string {
+  const compact = number.toLowerCase().replace(/\s+/g, '');
+  return /^\d+$/.test(compact) ? compact.replace(/^0+(?=\d)/, '') : compact;
+}
+
+const textTokens = (text: string): string[] =>
+  text
+    .toLowerCase()
+    .split(/[\s,;:()[\]{}"'#]+/)
+    .map((token) => token.replace(/^[.\-]+|[.\-]+$/g, ''))
+    .filter((token) => token !== '');
+
+/**
+ * Il numero della fattura compare come parola intera nel testo (causale o riferimento). Un numero di sole cifre è
+ * confrontato senza zeri in testa e, se ha meno di 3 cifre, conta solo dopo una parola come «fattura», «ft», «n.».
+ */
+export function invoiceNumberInText(number: string, text: string | null): boolean {
+  if (text === null) return false;
+  const key = invoiceNumberKey(number);
+  if (key === '') return false;
+  const numeric = /^\d+$/.test(key);
+  const tokens = textTokens(text);
+  return tokens.some((token, index) => {
+    const candidate = numeric && /^\d+$/.test(token) ? token.replace(/^0+(?=\d)/, '') : token;
+    if (candidate !== key) return false;
+    if (!numeric || key.length >= 3) return true;
+    const previous = tokens[index - 1];
+    return previous !== undefined && INVOICE_WORDS.has(previous);
+  });
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Punteggio
+// ---------------------------------------------------------------------------------------------------------------
+
+/** Motivi del punteggio (copiati nei contratti): perché il codice propone l'abbinamento. */
+export const PAYMENT_MATCH_SCORE_REASONS = [
+  'SAME_DAY',
+  'NEAR_PAYMENT_DATE',
+  'NEAR_DUE_DATE',
+  'NAME_MATCH',
+  'NAME_PARTIAL',
+  'NAME_IN_REMITTANCE',
+  'INVOICE_NUMBER',
+] as const;
+export type PaymentMatchScoreReason = (typeof PAYMENT_MATCH_SCORE_REASONS)[number];
+
+export type PaymentMatchDateBasis = 'paid_on' | 'due_date';
+
+/** Data della rata con cui si confronta il movimento: pagata il, se c'è, altrimenti la scadenza; null se nessuna. */
+export function installmentReferenceDate(installment: Pick<MatchInstallment, 'paidOn' | 'dueDate'>): { date: string; basis: PaymentMatchDateBasis } | null {
+  if (installment.paidOn !== null) return { date: installment.paidOn, basis: 'paid_on' };
+  if (installment.dueDate !== null) return { date: installment.dueDate, basis: 'due_date' };
+  return null;
+}
+
+/**
+ * Punteggio di un movimento con una o più rate (della stessa controparte), solo per ordinare: mai per confermare.
+ * - Data (fino a 30): 30 meno la metà dei giorni (per difetto) dalla data della rata più lontana; `SAME_DAY` a zero
+ *   giorni, `NEAR_PAYMENT_DATE` o `NEAR_DUE_DATE` entro `PAYMENT_MATCH_NEAR_DAYS`.
+ * - Nome (fino a 40): somiglianza tra la controparte del movimento e il cliente o fornitore ≥ 80 ⇒ +40 (`NAME_MATCH`),
+ *   ≥ 50 ⇒ +20 (`NAME_PARTIAL`); altrimenti, se tutte le parole del nome compaiono nella causale, +20 (`NAME_IN_REMITTANCE`).
+ * - Numero (30): il numero di una delle fatture nella causale o nel riferimento del movimento (`INVOICE_NUMBER`).
+ */
+export function scorePaymentMatch(movement: MatchMovement, installments: readonly MatchInstallment[]): { score: number; reasons: PaymentMatchScoreReason[]; daysApart: number } {
+  const reasons: PaymentMatchScoreReason[] = [];
+  const dated = installments.map((installment) => {
+    const reference = installmentReferenceDate(installment);
+    return reference === null ? null : { days: daysApart(movement.bookingDate, reference.date), basis: reference.basis };
+  });
+  const worst = dated.reduce<{ days: number; basis: PaymentMatchDateBasis } | null>(
+    (current, item) => (item === null ? current : current === null || item.days > current.days ? item : current),
+    null,
+  );
+  const days = worst?.days ?? PAYMENT_MATCH_MAX_DAYS;
+  let score = Math.max(0, 30 - Math.floor(days / 2));
+  if (worst !== null) {
+    if (worst.days === 0) reasons.push('SAME_DAY');
+    else if (worst.days <= PAYMENT_MATCH_NEAR_DAYS) reasons.push(dated.every((item) => item?.basis === 'paid_on') ? 'NEAR_PAYMENT_DATE' : 'NEAR_DUE_DATE');
+  }
+  const counterparty = installments[0]?.counterpartyName ?? null;
+  const similarity = nameSimilarity(movement.counterpartyName, counterparty);
+  if (similarity >= 80) {
+    score += 40;
+    reasons.push('NAME_MATCH');
+  } else if (similarity >= 50) {
+    score += 20;
+    reasons.push('NAME_PARTIAL');
+  } else {
+    const wanted = nameTokens(counterparty);
+    const remittance = new Set(nameTokens(movement.remittance));
+    if (wanted.length > 0 && wanted.every((token) => remittance.has(token))) {
+      score += 20;
+      reasons.push('NAME_IN_REMITTANCE');
+    }
+  }
+  if (installments.some((installment) => invoiceNumberInText(installment.invoiceNumber, movement.remittance) || invoiceNumberInText(installment.invoiceNumber, movement.transactionId))) {
+    score += 30;
+    reasons.push('INVOICE_NUMBER');
+  }
+  return { score, reasons, daysApart: days };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Proposte
+// ---------------------------------------------------------------------------------------------------------------
+
+/** Chiave di una proposta (e del suo scarto): movimento e rate in ordine crescente. */
+export function paymentMatchProposalKey(movementId: string, installmentIds: readonly string[]): string {
+  return `${movementId}:${[...installmentIds].sort().join(',')}`;
+}
+
+export interface PaymentMatchProposalLine {
+  installment: MatchInstallment;
+  /** Importo proposto: il residuo della rata, nella sua valuta. */
+  amount: string;
+  daysApart: number | null;
+  dateBasis: PaymentMatchDateBasis | null;
+}
+
+export interface PaymentMatchProposal {
+  key: string;
+  kind: 'single' | 'combination';
+  movement: MatchMovement;
+  lines: PaymentMatchProposalLine[];
+  /** Valuta delle rate (e del confronto). */
+  currency: string;
+  /** Somma proposta, uguale al residuo del movimento nella valuta delle rate. */
+  amount: string;
+  daysApart: number;
+  score: number;
+  scoreReasons: PaymentMatchScoreReason[];
+  /** Un'altra proposta con lo stesso movimento o una stessa rata ha un punteggio vicino: va scelta a mano. */
+  ambiguous: boolean;
+}
+
+export interface PaymentMatchProposalResult {
+  proposals: PaymentMatchProposal[];
+  /** La ricerca delle combinazioni si è fermata al tetto per almeno un movimento. */
+  truncated: boolean;
+}
+
+interface Candidate {
+  installment: MatchInstallment;
+  residual: bigint;
+  days: number;
+  basis: PaymentMatchDateBasis;
+}
+
+/** Rata ancora da abbinare con un residuo e una data: altrimenti null. */
+function candidateOf(movement: MatchMovement, installment: MatchInstallment, maxDays: number): Candidate | null {
+  if (installment.removed || installment.status === 'reversed') return null;
+  const residual = installmentResidualCents(installment);
+  if (residual <= 0n) return null;
+  const reference = installmentReferenceDate(installment);
+  if (reference === null) return null;
+  const days = daysApart(movement.bookingDate, reference.date);
+  if (days > maxDays) return null;
+  return { installment, residual, days, basis: reference.basis };
+}
+
+const byDateThenId = (a: Candidate, b: Candidate): number => (a.days !== b.days ? a.days - b.days : a.installment.id < b.installment.id ? -1 : a.installment.id > b.installment.id ? 1 : 0);
+
+/** Sottoinsiemi di 2..`maxSize` candidati con la somma dei residui uguale a `target`; si ferma dopo `budget` esaminati. */
+function combinations(candidates: readonly Candidate[], target: bigint, maxSize: number, budget: { left: number }): Candidate[][] {
+  const found: Candidate[][] = [];
+  const pick: Candidate[] = [];
+  const walk = (start: number, sum: bigint) => {
+    if (budget.left <= 0) return;
+    for (let i = start; i < candidates.length; i += 1) {
+      const candidate = candidates[i] as Candidate;
+      const next = sum + candidate.residual;
+      if (next > target) continue;
+      pick.push(candidate);
+      budget.left -= 1;
+      if (next === target && pick.length >= 2) found.push([...pick]);
+      else if (next < target && pick.length < maxSize) walk(i + 1, next);
+      pick.pop();
+      if (budget.left <= 0) return;
+    }
+  };
+  walk(0, 0n);
+  return found;
+}
+
+export interface PaymentMatchProposalOptions {
+  maxDays?: number;
+  /** Chiavi delle proposte scartate (`paymentMatchProposalKey`): non si ripropongono. */
+  discarded?: ReadonlySet<string>;
+}
+
+/**
+ * Proposte di abbinamento. Per ogni movimento lordo fuori dai giroconti e per ogni valuta in cui è confrontabile
+ * (l'euro e, se c'è, la valuta d'origine), con il residuo del movimento:
+ * (a) una rata con lo stesso residuo, del verso giusto, entro `maxDays` giorni dalla sua data;
+ * (b) solo se il movimento non ha nessuna proposta (a): da 2 a `PAYMENT_MATCH_MAX_COMBINATION_SIZE` rate della stessa
+ *     controparte (dunque anche della stessa fattura) la cui somma dei residui è uguale, tra le
+ *     `PAYMENT_MATCH_MAX_COMBINATION_CANDIDATES` più vicine per data, esaminando al più
+ *     `PAYMENT_MATCH_MAX_COMBINATIONS_PER_MOVEMENT` sottoinsiemi.
+ * Mai le proposte scartate. Ambigua una proposta che condivide un movimento o una rata con un'altra il cui punteggio
+ * dista al più `PAYMENT_MATCH_AMBIGUITY_MARGIN`. Ordine: punteggio decrescente, data del movimento più recente, chiave.
+ */
+export function proposePaymentMatches(
+  movements: readonly MatchMovement[],
+  installments: readonly MatchInstallment[],
+  options: PaymentMatchProposalOptions = {},
+): PaymentMatchProposalResult {
+  const maxDays = options.maxDays ?? PAYMENT_MATCH_MAX_DAYS;
+  const discarded = options.discarded ?? new Set<string>();
+  const bySignCurrency = new Map<string, MatchInstallment[]>();
+  for (const installment of installments) {
+    const key = `${expectedMovementSign(installment.direction, installment.documentType)}|${installment.currency}`;
+    const list = bySignCurrency.get(key) ?? [];
+    list.push(installment);
+    bySignCurrency.set(key, list);
+  }
+  const proposals: Omit<PaymentMatchProposal, 'ambiguous'>[] = [];
+  let truncated = false;
+  for (const movement of movements) {
+    if (movement.entryKind !== 'transaction' || movement.inInternalTransfer) continue;
+    const sign = amountToCents(movement.amount) > 0n ? 1 : -1;
+    const currencies = [movement.currency, ...(movement.originalCurrency !== null ? [movement.originalCurrency] : [])];
+    const groups: Array<{ currency: string; residual: bigint; candidates: Candidate[] }> = [];
+    for (const currency of currencies) {
+      const residual = movementResidualCents(movement, currency);
+      if (residual === null || residual <= 0n) continue;
+      const candidates = (bySignCurrency.get(`${sign}|${currency}`) ?? [])
+        .map((installment) => candidateOf(movement, installment, maxDays))
+        .filter((candidate): candidate is Candidate => candidate !== null);
+      groups.push({ currency, residual, candidates });
+    }
+    const found: Array<{ currency: string; kind: 'single' | 'combination'; picked: Candidate[] }> = [];
+    for (const group of groups) {
+      for (const candidate of group.candidates) {
+        if (candidate.residual === group.residual) found.push({ currency: group.currency, kind: 'single', picked: [candidate] });
+      }
+    }
+    if (found.length === 0) {
+      for (const group of groups) {
+        const byCounterparty = new Map<string, Candidate[]>();
+        for (const candidate of group.candidates) {
+          if (candidate.residual >= group.residual) continue;
+          const key = candidate.installment.counterpartyId ?? `invoice:${candidate.installment.invoiceId}`;
+          const list = byCounterparty.get(key) ?? [];
+          list.push(candidate);
+          byCounterparty.set(key, list);
+        }
+        const budget = { left: PAYMENT_MATCH_MAX_COMBINATIONS_PER_MOVEMENT };
+        for (const key of [...byCounterparty.keys()].sort()) {
+          const list = (byCounterparty.get(key) ?? []).sort(byDateThenId).slice(0, PAYMENT_MATCH_MAX_COMBINATION_CANDIDATES);
+          if (list.length < 2) continue;
+          for (const picked of combinations(list, group.residual, PAYMENT_MATCH_MAX_COMBINATION_SIZE, budget)) {
+            found.push({ currency: group.currency, kind: 'combination', picked });
+          }
+          if (budget.left <= 0) {
+            truncated = true;
+            break;
+          }
+        }
+      }
+    }
+    for (const item of found) {
+      const ids = item.picked.map((candidate) => candidate.installment.id);
+      const key = paymentMatchProposalKey(movement.id, ids);
+      if (discarded.has(key)) continue;
+      const picked = [...item.picked].sort(byDateThenId);
+      const scored = scorePaymentMatch(movement, picked.map((candidate) => candidate.installment));
+      const total = picked.reduce((sum, candidate) => sum + candidate.residual, 0n);
+      proposals.push({
+        key,
+        kind: item.kind,
+        movement,
+        lines: picked.map((candidate) => ({
+          installment: candidate.installment,
+          amount: centsToAmount(candidate.residual),
+          daysApart: candidate.days,
+          dateBasis: candidate.basis,
+        })),
+        currency: item.currency,
+        amount: centsToAmount(total),
+        daysApart: scored.daysApart,
+        score: scored.score,
+        scoreReasons: scored.reasons,
+      });
+    }
+  }
+  const ambiguous = new Set<string>();
+  const byElement = new Map<string, Array<{ key: string; score: number }>>();
+  const add = (element: string, proposal: { key: string; score: number }) => {
+    const list = byElement.get(element) ?? [];
+    list.push(proposal);
+    byElement.set(element, list);
+  };
+  for (const proposal of proposals) {
+    add(`m:${proposal.movement.id}`, proposal);
+    for (const line of proposal.lines) add(`i:${line.installment.id}`, proposal);
+  }
+  for (const list of byElement.values()) {
+    for (const a of list) {
+      for (const b of list) {
+        if (a.key !== b.key && Math.abs(a.score - b.score) <= PAYMENT_MATCH_AMBIGUITY_MARGIN) ambiguous.add(a.key);
+      }
+    }
+  }
+  const sorted = proposals
+    .map((proposal) => ({ ...proposal, ambiguous: ambiguous.has(proposal.key) }))
+    .sort((a, b) => {
+      if (a.score !== b.score) return b.score - a.score;
+      if (a.movement.bookingDate !== b.movement.bookingDate) return a.movement.bookingDate < b.movement.bookingDate ? 1 : -1;
+      return a.key < b.key ? -1 : a.key > b.key ? 1 : 0;
+    });
+  return { proposals: sorted, truncated };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Situazioni
+// ---------------------------------------------------------------------------------------------------------------
+
+/** Situazione di una rata (copiata nei contratti). */
+export const INSTALLMENT_MATCH_SITUATIONS = ['matched', 'partially_matched', 'paid_in_fic_without_movement', 'paid_at_bank_not_in_fic', 'open'] as const;
+export type InstallmentMatchSituation = (typeof INSTALLMENT_MATCH_SITUATIONS)[number];
+
+/**
+ * Situazione di una rata rispetto ai movimenti; null per una rata rimossa, stornata o a importo zero (fuori dalla
+ * riconciliazione). Da pagare in Fatture in Cloud ma con qualcosa assegnato ⇒ `paid_at_bank_not_in_fic` (il candidato
+ * alla scrittura in Fatture in Cloud della puntata dopo); assegnata tutta ⇒ `matched`; in parte ⇒ `partially_matched`;
+ * pagata in Fatture in Cloud senza nulla assegnato ⇒ `paid_in_fic_without_movement`; altrimenti `open`.
+ */
+export function installmentSituation(installment: Pick<MatchInstallment, 'amount' | 'allocated' | 'status' | 'removed'>): InstallmentMatchSituation | null {
+  if (installment.removed || installment.status === 'reversed') return null;
+  const amount = amountToCents(installment.amount);
+  if (amount <= 0n) return null;
+  const allocated = amountToCents(installment.allocated);
+  if (installment.status === 'not_paid' && allocated > 0n) return 'paid_at_bank_not_in_fic';
+  if (allocated >= amount) return 'matched';
+  if (allocated > 0n) return 'partially_matched';
+  if (installment.status === 'paid') return 'paid_in_fic_without_movement';
+  return 'open';
+}
+
+/** Situazione di un movimento (copiata nei contratti). */
+export const MOVEMENT_MATCH_SITUATIONS = ['matched', 'partially_matched', 'internal_transfer', 'fee', 'unmatched'] as const;
+export type MovementMatchSituation = (typeof MOVEMENT_MATCH_SITUATIONS)[number];
+
+/** Situazione di un movimento: commissione, giroconto, abbinato tutto o in parte (nella valuta delle assegnazioni), senza fattura. */
+export function movementSituation(movement: Pick<MatchMovement, 'entryKind' | 'inInternalTransfer' | 'amount' | 'currency' | 'originalAmount' | 'originalCurrency' | 'allocated' | 'allocatedCurrency'>): MovementMatchSituation {
+  if (movement.entryKind === 'fee') return 'fee';
+  if (movement.inInternalTransfer) return 'internal_transfer';
+  const allocated = amountToCents(movement.allocated);
+  if (allocated <= 0n || movement.allocatedCurrency === null) return 'unmatched';
+  const comparable = comparableCents(movement, movement.allocatedCurrency);
+  if (comparable !== null && allocated >= comparable) return 'matched';
+  return 'partially_matched';
+}

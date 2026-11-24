@@ -3134,3 +3134,106 @@ export const internalTransfers = pgTable("internal_transfers", {
 	check("internal_transfers_discard_reason_ck", sql`(discard_reason IS NULL) OR ((status = 'discarded'::text) AND (btrim(discard_reason) <> ''::text) AND (char_length(discard_reason) <= 500))`),
 	check("internal_transfers_status_ck", sql`CHECK (COALESCE((((status = ANY (ARRAY['confirmed'::text, 'discarded'::text])) AND (cancelled_by IS NULL) AND (cancelled_at IS NULL) AND (cancel_reason IS NULL)) OR ((status = 'cancelled'::text) AND (cancelled_by IS NOT NULL) AND (cancelled_at IS NOT NULL) AND (cancel_reason IS NOT NULL))), false`),
 ]);
+
+export const paymentMatches = pgTable("payment_matches", {
+	id: uuid().defaultRandom().primaryKey().notNull(),
+	organizationId: uuid("organization_id").notNull(),
+	status: text().default('confirmed').notNull(),
+	note: text(),
+	confirmedBy: uuid("confirmed_by").notNull(),
+	confirmedAt: timestamp("confirmed_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	cancelledBy: uuid("cancelled_by"),
+	cancelledAt: timestamp("cancelled_at", { withTimezone: true, mode: 'string' }),
+	cancelReason: text("cancel_reason"),
+	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
+	insertedXact: bigint("inserted_xact", { mode: "number" }).default(0).notNull(),
+}, (table) => [
+	index("payment_matches_confirmed_idx").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.confirmedAt.desc().nullsFirst().op("uuid_ops"), table.id.asc().nullsLast().op("uuid_ops")),
+	foreignKey({
+			columns: [table.organizationId, table.cancelledBy],
+			foreignColumns: [users.organizationId, users.id],
+			name: "payment_matches_cancelled_by_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId, table.confirmedBy],
+			foreignColumns: [users.organizationId, users.id],
+			name: "payment_matches_confirmed_by_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId],
+			foreignColumns: [organizations.id],
+			name: "payment_matches_organization_id_fkey"
+		}),
+	unique("payment_matches_organization_id_id_uq").on(table.id, table.organizationId),
+	check("payment_matches_cancel_reason_ck", sql`(cancel_reason IS NULL) OR ((btrim(cancel_reason) <> ''::text) AND (char_length(cancel_reason) <= 500))`),
+	check("payment_matches_note_ck", sql`(note IS NULL) OR ((btrim(note) <> ''::text) AND (char_length(note) <= 500))`),
+	check("payment_matches_status_ck", sql`CHECK (COALESCE((((status = 'confirmed'::text) AND (cancelled_by IS NULL) AND (cancelled_at IS NULL) AND (cancel_reason IS NULL)) OR ((status = 'cancelled'::text) AND (cancelled_by IS NOT NULL) AND (cancelled_at IS NOT NULL) AND (cancel_reason IS NOT NULL))), false`),
+]);
+
+export const paymentMatchAllocations = pgTable("payment_match_allocations", {
+	id: uuid().defaultRandom().primaryKey().notNull(),
+	organizationId: uuid("organization_id").notNull(),
+	matchId: uuid("match_id").notNull(),
+	bankTransactionId: uuid("bank_transaction_id").notNull(),
+	invoicePaymentId: uuid("invoice_payment_id").notNull(),
+	amount: numeric({ precision: 14, scale:  2 }).notNull(),
+	currency: char({ length: 3 }).notNull(),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+}, (table) => [
+	index("payment_match_allocations_payment_idx").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.invoicePaymentId.asc().nullsLast().op("uuid_ops")),
+	index("payment_match_allocations_transaction_idx").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.bankTransactionId.asc().nullsLast().op("uuid_ops")),
+	foreignKey({
+			columns: [table.organizationId, table.matchId],
+			foreignColumns: [paymentMatches.organizationId, paymentMatches.id],
+			name: "payment_match_allocations_match_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId],
+			foreignColumns: [organizations.id],
+			name: "payment_match_allocations_organization_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId, table.invoicePaymentId],
+			foreignColumns: [invoicePayments.organizationId, invoicePayments.id],
+			name: "payment_match_allocations_payment_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId, table.bankTransactionId],
+			foreignColumns: [bankTransactions.organizationId, bankTransactions.id],
+			name: "payment_match_allocations_transaction_fkey"
+		}),
+	unique("payment_match_allocations_organization_id_id_uq").on(table.id, table.organizationId),
+	unique("payment_match_allocations_pair_uq").on(table.organizationId, table.matchId, table.bankTransactionId, table.invoicePaymentId),
+	check("payment_match_allocations_amount_ck", sql`amount > (0)::numeric`),
+	check("payment_match_allocations_currency_ck", sql`currency ~ '^[A-Z]{3}$'::text`),
+]);
+
+export const paymentMatchDiscards = pgTable("payment_match_discards", {
+	id: uuid().defaultRandom().primaryKey().notNull(),
+	organizationId: uuid("organization_id").notNull(),
+	bankTransactionId: uuid("bank_transaction_id").notNull(),
+	invoicePaymentIds: uuid("invoice_payment_ids").array().notNull(),
+	reason: text().notNull(),
+	createdBy: uuid("created_by").notNull(),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+}, (table) => [
+	uniqueIndex("payment_match_discards_uq").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.bankTransactionId.asc().nullsLast().op("array_ops"), table.invoicePaymentIds.asc().nullsLast().op("array_ops")),
+	foreignKey({
+			columns: [table.organizationId, table.createdBy],
+			foreignColumns: [users.organizationId, users.id],
+			name: "payment_match_discards_created_by_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId],
+			foreignColumns: [organizations.id],
+			name: "payment_match_discards_organization_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId, table.bankTransactionId],
+			foreignColumns: [bankTransactions.organizationId, bankTransactions.id],
+			name: "payment_match_discards_transaction_fkey"
+		}),
+	unique("payment_match_discards_organization_id_id_uq").on(table.id, table.organizationId),
+	check("payment_match_discards_ids_ck", sql`((cardinality(invoice_payment_ids) >= 1) AND (cardinality(invoice_payment_ids) <= 5)) AND (array_position(invoice_payment_ids, NULL::uuid) IS NULL)`),
+	check("payment_match_discards_reason_ck", sql`(btrim(reason) <> ''::text) AND (char_length(reason) <= 500)`),
+]);

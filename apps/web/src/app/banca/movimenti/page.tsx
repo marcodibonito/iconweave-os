@@ -37,8 +37,8 @@ export default async function BankTransactionsPage({ searchParams }: { searchPar
   ]);
   if (result.kind === 'unreachable' || result.kind === 'not-found') return <ServiceUnavailable retryHref={BASE} />;
   const accountList = accounts.kind === 'ok' ? accounts.data.items : [];
-  const { conto, caricamento, verso, giroconto, dal, al } = params.filters;
-  const filtered = Boolean(params.q || conto || caricamento || verso || giroconto || dal || al);
+  const { conto, caricamento, verso, giroconto, abbinamento, dal, al } = params.filters;
+  const filtered = Boolean(params.q || conto || caricamento || verso || giroconto || abbinamento || dal || al);
   const keep = keepFields(params, params.filters);
 
   return (
@@ -53,6 +53,7 @@ export default async function BankTransactionsPage({ searchParams }: { searchPar
           actions={
             <>
               <ButtonLink href="/banca/giroconti">Giroconti</ButtonLink>
+              <ButtonLink href="/banca/riconciliazione">Riconciliazione</ButtonLink>
               <ButtonLink href="/banca/carica" variant="primary">
                 Carica un estratto
               </ButtonLink>
@@ -97,6 +98,17 @@ export default async function BankTransactionsPage({ searchParams }: { searchPar
               options: [
                 { value: 'none', label: 'Esclusi i giroconti confermati' },
                 { value: 'confirmed', label: 'Solo i giroconti confermati' },
+              ],
+            },
+            {
+              name: 'abbinamento',
+              label: 'Fatture',
+              value: abbinamento ?? '',
+              allLabel: 'Tutti i movimenti',
+              options: [
+                { value: 'unmatched', label: 'Senza fattura' },
+                { value: 'partial', label: 'Abbinati in parte' },
+                { value: 'matched', label: 'Abbinati per intero' },
               ],
             },
             { name: 'dal', label: 'Dal giorno', value: dal ?? '', allLabel: '', options: [], type: 'date' },

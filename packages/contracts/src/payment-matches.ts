@@ -1,0 +1,299 @@
+import { z } from 'zod';
+import { amountSchema, dateSchema, idSchema, type ListResponse, listQueryShape } from './common.js';
+import type { BankAccountKind } from './bank.js';
+import type { InstallmentStatus, InvoiceDirection, InvoiceDocumentType } from './invoices.js';
+
+// Riconciliazione delle rate delle fatture con i movimenti di banca e PayPal (puntata 57). Il codice propone gli
+// abbinamenti (`payment-match-rules.ts` di core) e li ordina; la conferma è sempre del proprietario, mai automatica.
+// Un abbinamento è «un movimento e N rate» o «N movimenti e una rata»; si annulla con il motivo, mai si cancella.
+// Nessuna scrittura su Fatture in Cloud: una rata pagata in banca e non in Fatture in Cloud si segnala soltanto.
+// Le costanti sono copie di quelle di core, controllate da una prova.
+
+/** Distanza massima in giorni tra il movimento e la data della rata (proposta). */
+export const PAYMENT_MATCH_MAX_DAYS = 60;
+/** Punteggi a questa distanza o meno su un movimento o una rata comuni ⇒ proposte ambigue. */
+export const PAYMENT_MATCH_AMBIGUITY_MARGIN = 10;
+/** Rate al più in una proposta multipla. */
+export const PAYMENT_MATCH_MAX_COMBINATION_SIZE = 5;
+/** Assegnazioni al più in un abbinamento confermato a mano. */
+export const PAYMENT_MATCH_MAX_ALLOCATIONS = 50;
+export const PAYMENT_MATCH_REASON_MAX = 500;
+
+export const PAYMENT_MATCH_STATUSES = ['confirmed', 'cancelled'] as const;
+export type PaymentMatchStatus = (typeof PAYMENT_MATCH_STATUSES)[number];
+
+/** Perché un movimento e una rata non si abbinano (copia di core). */
+export const PAYMENT_MATCH_INVALID_REASONS = [
+  'MOVEMENT_IS_FEE',
+  'MOVEMENT_IN_TRANSFER',
+  'INSTALLMENT_REMOVED',
+  'INSTALLMENT_REVERSED',
+  'DIRECTION_MISMATCH',
+  'CURRENCY_MISMATCH',
+  'SHAPE_INVALID',
+  'DUPLICATE_PAIR',
+  'MIXED_DIRECTIONS',
+] as const;
+export type PaymentMatchInvalidReason = (typeof PAYMENT_MATCH_INVALID_REASONS)[number];
+
+/** Motivi del punteggio di una proposta (copia di core). */
+export const PAYMENT_MATCH_SCORE_REASONS = [
+  'SAME_DAY',
+  'NEAR_PAYMENT_DATE',
+  'NEAR_DUE_DATE',
+  'NAME_MATCH',
+  'NAME_PARTIAL',
+  'NAME_IN_REMITTANCE',
+  'INVOICE_NUMBER',
+] as const;
+export type PaymentMatchScoreReason = (typeof PAYMENT_MATCH_SCORE_REASONS)[number];
+
+/** Situazione di una rata (copia di core). */
+export const INSTALLMENT_MATCH_SITUATIONS = ['matched', 'partially_matched', 'paid_in_fic_without_movement', 'paid_at_bank_not_in_fic', 'open'] as const;
+export type InstallmentMatchSituation = (typeof INSTALLMENT_MATCH_SITUATIONS)[number];
+
+/** Situazione di un movimento (copia di core). */
+export const MOVEMENT_MATCH_SITUATIONS = ['matched', 'partially_matched', 'internal_transfer', 'fee', 'unmatched'] as const;
+export type MovementMatchSituation = (typeof MOVEMENT_MATCH_SITUATIONS)[number];
+
+/** Codici delle risposte d'errore della riconciliazione. */
+export const PAYMENT_MATCH_ERROR_CODES = [
+  // coppie non ammesse o forma sbagliata (corpo con `reasons`, `field` = la prima assegnazione coinvolta)
+  'PAYMENT_MATCH_INVALID',
+  // importo oltre il totale del movimento o della rata (corpo con `limit` e `available`)
+  'PAYMENT_MATCH_AMOUNT_TOO_HIGH',
+  // importo oltre il residuo: qualcosa è già assegnato (corpo con `limit` e `available`)
+  'PAYMENT_MATCH_RESIDUAL_EXCEEDED',
+  // annullamento di un abbinamento non confermato, proposta già scartata
+  'PAYMENT_MATCH_CONFLICT',
+] as const;
+export type PaymentMatchErrorCode = (typeof PAYMENT_MATCH_ERROR_CODES)[number];
+
+const reasonText = (label: string) =>
+  z.string().trim().min(1, label).max(PAYMENT_MATCH_REASON_MAX, `Al massimo ${PAYMENT_MATCH_REASON_MAX} caratteri`);
+
+const positiveAmount = amountSchema.refine((value) => /[1-9]/.test(value), 'L’importo deve essere maggiore di zero');
+
+const dateRange = <T extends { from?: string | undefined; to?: string | undefined }>(value: T) => !value.from || !value.to || value.from <= value.to;
+const rangeIssue = { message: 'Intervallo non valido: from deve precedere to', path: ['to'] };
+
+export const paymentMatchProposalQuerySchema = z
+  .strictObject({
+    ...listQueryShape,
+    direction: z.enum(['issued', 'received'], 'Verso non valido: issued o received').optional(),
+    accountId: idSchema.optional(),
+    from: dateSchema.optional(),
+    to: dateSchema.optional(),
+  })
+  .refine(dateRange, rangeIssue);
+export type PaymentMatchProposalQuery = z.output<typeof paymentMatchProposalQuerySchema>;
+
+export const paymentMatchListQuerySchema = z.strictObject({
+  ...listQueryShape,
+  status: z.enum(PAYMENT_MATCH_STATUSES, 'Stato non valido: confirmed o cancelled').optional(),
+  direction: z.enum(['issued', 'received'], 'Verso non valido: issued o received').optional(),
+  accountId: idSchema.optional(),
+});
+export type PaymentMatchListQuery = z.output<typeof paymentMatchListQuerySchema>;
+
+/**
+ * `GET /payment-matches/installments`: rate per situazione (`q` cerca per numero o controparte). Con `transactionId` le
+ * sole rate con un residuo che si possono abbinare a quel movimento (verso e valuta), per l'abbinamento a mano.
+ */
+export const paymentMatchInstallmentQuerySchema = z.strictObject({
+  ...listQueryShape,
+  situation: z.enum(INSTALLMENT_MATCH_SITUATIONS, 'Situazione non valida').optional(),
+  direction: z.enum(['issued', 'received'], 'Verso non valido: issued o received').optional(),
+  transactionId: idSchema.optional(),
+});
+export type PaymentMatchInstallmentQuery = z.output<typeof paymentMatchInstallmentQuerySchema>;
+
+export const paymentMatchAllocationSchema = z.strictObject({
+  bankTransactionId: idSchema,
+  invoicePaymentId: idSchema,
+  /** Nella valuta della rata, positivo. */
+  amount: positiveAmount,
+});
+export type PaymentMatchAllocationInput = z.output<typeof paymentMatchAllocationSchema>;
+
+/** `POST /payment-matches`: conferma del proprietario (proposta o scelta a mano). */
+export const paymentMatchCreateSchema = z.strictObject({
+  allocations: z
+    .array(paymentMatchAllocationSchema)
+    .min(1, 'Scegli almeno una rata')
+    .max(PAYMENT_MATCH_MAX_ALLOCATIONS, `Al più ${PAYMENT_MATCH_MAX_ALLOCATIONS} rate in un abbinamento`),
+  note: z
+    .string()
+    .trim()
+    .max(PAYMENT_MATCH_REASON_MAX, `Al massimo ${PAYMENT_MATCH_REASON_MAX} caratteri`)
+    .optional()
+    .transform((value) => (value === undefined || value === '' ? null : value)),
+});
+export type PaymentMatchCreate = z.output<typeof paymentMatchCreateSchema>;
+export type PaymentMatchCreateInput = z.input<typeof paymentMatchCreateSchema>;
+
+/** `POST /payment-matches/discard`: la proposta non è giusta e non torna (motivo obbligatorio). */
+export const paymentMatchDiscardSchema = z.strictObject({
+  bankTransactionId: idSchema,
+  invoicePaymentIds: z
+    .array(idSchema)
+    .min(1, 'Indica almeno una rata')
+    .max(PAYMENT_MATCH_MAX_COMBINATION_SIZE, `Al più ${PAYMENT_MATCH_MAX_COMBINATION_SIZE} rate`)
+    .refine((ids) => new Set(ids).size === ids.length, 'Rate ripetute'),
+  reason: reasonText('Scrivi il motivo dello scarto'),
+});
+export type PaymentMatchDiscard = z.output<typeof paymentMatchDiscardSchema>;
+
+/** `POST /payment-matches/{id}/cancel`: annulla una conferma, con il motivo. */
+export const paymentMatchCancelSchema = z.strictObject({
+  reason: reasonText('Scrivi il motivo dell’annullamento'),
+});
+export type PaymentMatchCancel = z.output<typeof paymentMatchCancelSchema>;
+
+/** Movimento visto dalla riconciliazione. Controparte, causale e riferimento sono testo semplice; mai l'IBAN. */
+export interface PaymentMatchMovementView {
+  transactionId: string;
+  accountId: string;
+  accountName: string;
+  accountKind: BankAccountKind;
+  bookingDate: string;
+  /** Col segno, in euro. */
+  amount: string;
+  currency: 'EUR';
+  originalAmount: string | null;
+  originalCurrency: string | null;
+  counterpartyName: string | null;
+  remittance: string | null;
+  /** Riferimento dell'operazione (per PayPal la «N. fattura pro-forma»). */
+  reference: string | null;
+}
+
+/** Rata vista dalla riconciliazione, con la fattura e la controparte. */
+export interface PaymentMatchInstallmentView {
+  installmentId: string;
+  invoiceId: string;
+  invoiceNumber: string;
+  direction: InvoiceDirection;
+  documentType: InvoiceDocumentType;
+  counterpartyId: string | null;
+  counterpartyName: string | null;
+  amount: string;
+  currency: string;
+  status: InstallmentStatus;
+  paidOn: string | null;
+  dueDate: string | null;
+  removed: boolean;
+  /** Già assegnato negli abbinamenti non annullati. */
+  allocated: string;
+  /** Importo meno assegnato. */
+  residual: string;
+  /** Null per una rata rimossa, stornata o a importo zero. */
+  situation: InstallmentMatchSituation | null;
+}
+
+export interface PaymentMatchProposalLine {
+  installment: PaymentMatchInstallmentView;
+  /** Importo proposto (il residuo della rata). */
+  amount: string;
+  daysApart: number | null;
+  dateBasis: 'paid_on' | 'due_date' | null;
+}
+
+export interface PaymentMatchProposalResponse {
+  /** Movimento e rate: identifica la proposta (e il suo scarto). */
+  key: string;
+  kind: 'single' | 'combination';
+  movement: PaymentMatchMovementView;
+  lines: PaymentMatchProposalLine[];
+  currency: string;
+  amount: string;
+  daysApart: number;
+  /** Solo per l'ordine: mai una conferma. */
+  score: number;
+  scoreReasons: PaymentMatchScoreReason[];
+  ambiguous: boolean;
+}
+
+export interface PaymentMatchProposalListResponse extends ListResponse<PaymentMatchProposalResponse> {
+  maxDays: number;
+  ambiguityMargin: number;
+  /** Troppi movimenti o rate, o la ricerca delle combinazioni si è fermata al tetto (detto in parole). */
+  truncated: boolean;
+}
+
+export interface PaymentMatchAllocationResponse {
+  id: string;
+  amount: string;
+  currency: string;
+  movement: PaymentMatchMovementView;
+  installment: PaymentMatchInstallmentView;
+}
+
+export interface PaymentMatchResponse {
+  id: string;
+  status: PaymentMatchStatus;
+  direction: InvoiceDirection;
+  note: string | null;
+  confirmedAt: string;
+  cancelledAt: string | null;
+  cancelReason: string | null;
+  allocations: PaymentMatchAllocationResponse[];
+}
+
+export interface PaymentMatchDiscardResponse {
+  id: string;
+  bankTransactionId: string;
+  invoicePaymentIds: string[];
+  reason: string;
+  createdAt: string;
+}
+
+/** Conteggio e somme di un gruppo di rate (per valuta: mai sommate tra valute diverse). */
+export interface PaymentMatchInstallmentSummaryRow {
+  direction: InvoiceDirection;
+  situation: InstallmentMatchSituation;
+  currency: string;
+  count: number;
+  amount: string;
+  allocated: string;
+}
+
+/** Conteggio e somma (in euro, col segno) di un gruppo di movimenti. */
+export interface PaymentMatchMovementSummaryRow {
+  direction: 'incoming' | 'outgoing';
+  situation: MovementMatchSituation;
+  count: number;
+  amount: string;
+}
+
+export interface PaymentMatchSummaryResponse {
+  installments: PaymentMatchInstallmentSummaryRow[];
+  movements: PaymentMatchMovementSummaryRow[];
+  confirmedMatches: number;
+}
+
+/** Abbinamento visto da un movimento o da una rata: l'assegnazione e l'altro lato. */
+export interface PaymentMatchLink {
+  matchId: string;
+  confirmedAt: string;
+  amount: string;
+  currency: string;
+}
+
+/** Riconciliazione di un movimento (nella scheda e negli elenchi dei movimenti). */
+export interface BankTransactionReconciliation {
+  situation: MovementMatchSituation;
+  allocated: string;
+  allocatedCurrency: string | null;
+  /** Importo confrontabile nella valuta delle assegnazioni; null senza assegnazioni. */
+  comparable: string | null;
+  matches: Array<PaymentMatchLink & { installment: PaymentMatchInstallmentView }>;
+}
+
+/** Riconciliazione di una rata (nella scheda della fattura). */
+export interface InvoicePaymentReconciliation {
+  situation: InstallmentMatchSituation | null;
+  allocated: string;
+  residual: string;
+  matches: Array<PaymentMatchLink & { movement: PaymentMatchMovementView }>;
+}

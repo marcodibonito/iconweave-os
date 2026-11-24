@@ -1,0 +1,181 @@
+// Dati dimostrativi della riconciliazione (puntata 57) per /anteprima-stile: inventati, nessun dato reale.
+import type {
+  InvoicePaymentReconciliation,
+  PaymentMatchInstallmentView,
+  PaymentMatchMovementView,
+  PaymentMatchProposalListResponse,
+  PaymentMatchResponse,
+  PaymentMatchSummaryResponse,
+  BankTransactionReconciliation,
+} from '@iconweave/contracts';
+
+const BANK = '00000000-0000-4000-8000-0000000000a1';
+const PAYPAL = '00000000-0000-4000-8000-0000000000a2';
+
+const movement = (
+  id: string,
+  accountKind: 'bank' | 'paypal',
+  bookingDate: string,
+  amount: string,
+  counterpartyName: string | null,
+  remittance: string | null,
+): PaymentMatchMovementView => ({
+  transactionId: id,
+  accountId: accountKind === 'bank' ? BANK : PAYPAL,
+  accountName: accountKind === 'bank' ? 'Conto corrente principale' : 'PayPal aziendale',
+  accountKind,
+  bookingDate,
+  amount,
+  currency: 'EUR',
+  originalAmount: null,
+  originalCurrency: null,
+  counterpartyName,
+  remittance,
+  reference: null,
+});
+
+const installment = (
+  id: string,
+  invoiceNumber: string,
+  direction: 'issued' | 'received',
+  amount: string,
+  overrides: Partial<PaymentMatchInstallmentView> = {},
+): PaymentMatchInstallmentView => ({
+  installmentId: id,
+  invoiceId: `00000000-0000-4000-8000-0000000001${id.slice(-2)}`,
+  invoiceNumber,
+  direction,
+  documentType: 'invoice',
+  counterpartyId: null,
+  counterpartyName: direction === 'issued' ? 'Cliente Dimostrativo Srl' : 'Fornitore Esempio Spa',
+  amount,
+  currency: 'EUR',
+  status: 'not_paid',
+  paidOn: null,
+  dueDate: '2026-10-31',
+  removed: false,
+  allocated: '0.00',
+  residual: amount,
+  situation: 'open',
+  ...overrides,
+});
+
+const MOVE_IN = movement('00000000-0000-4000-8000-0000000000e1', 'bank', '2026-10-30', '2400.00', 'Cliente Dimostrativo Srl', 'Saldo fattura 41/2026');
+const MOVE_COMBO = movement('00000000-0000-4000-8000-0000000000e2', 'bank', '2026-10-15', '1500.00', 'Cliente Dimostrativo Srl', 'Bonifico fatture 38 e 39');
+const MOVE_OUT = movement('00000000-0000-4000-8000-0000000000e3', 'paypal', '2026-10-25', '-89.90', 'Fornitore <b>Esempio</b>', '<script>alert(1)</script> canone');
+
+const RATE_41 = installment('00000000-0000-4000-8000-0000000000c1', '41/2026', 'issued', '2400.00', { paidOn: '2026-10-30', status: 'paid', situation: 'paid_in_fic_without_movement' });
+const RATE_38 = installment('00000000-0000-4000-8000-0000000000c2', '38/2026', 'issued', '1000.00');
+const RATE_39 = installment('00000000-0000-4000-8000-0000000000c3', '39/2026', 'issued', '500.00');
+const RATE_40 = installment('00000000-0000-4000-8000-0000000000c4', '40/2026', 'issued', '1500.00', { dueDate: '2026-10-20' });
+const RATE_IN = installment('00000000-0000-4000-8000-0000000000c5', 'A-77', 'received', '89.90', {
+  allocated: '89.90',
+  residual: '0.00',
+  situation: 'paid_at_bank_not_in_fic',
+});
+
+export const DEMO_MATCH_PROPOSALS: PaymentMatchProposalListResponse = {
+  maxDays: 60,
+  ambiguityMargin: 10,
+  truncated: false,
+  total: 3,
+  limit: 50,
+  offset: 0,
+  items: [
+    {
+      key: `${MOVE_IN.transactionId}:${RATE_41.installmentId}`,
+      kind: 'single',
+      movement: MOVE_IN,
+      lines: [{ installment: RATE_41, amount: '2400.00', daysApart: 0, dateBasis: 'paid_on' }],
+      currency: 'EUR',
+      amount: '2400.00',
+      daysApart: 0,
+      score: 160,
+      scoreReasons: ['SAME_DAY', 'NAME_MATCH', 'INVOICE_NUMBER'],
+      ambiguous: false,
+    },
+    {
+      key: `${MOVE_COMBO.transactionId}:${RATE_38.installmentId},${RATE_39.installmentId}`,
+      kind: 'combination',
+      movement: MOVE_COMBO,
+      lines: [
+        { installment: RATE_38, amount: '1000.00', daysApart: 16, dateBasis: 'due_date' },
+        { installment: RATE_39, amount: '500.00', daysApart: 16, dateBasis: 'due_date' },
+      ],
+      currency: 'EUR',
+      amount: '1500.00',
+      daysApart: 16,
+      score: 75,
+      scoreReasons: ['NEAR_DUE_DATE', 'NAME_MATCH'],
+      ambiguous: true,
+    },
+    {
+      key: `${MOVE_COMBO.transactionId}:${RATE_40.installmentId}`,
+      kind: 'single',
+      movement: MOVE_COMBO,
+      lines: [{ installment: RATE_40, amount: '1500.00', daysApart: 5, dateBasis: 'due_date' }],
+      currency: 'EUR',
+      amount: '1500.00',
+      daysApart: 5,
+      score: 80,
+      scoreReasons: ['NEAR_DUE_DATE', 'NAME_MATCH'],
+      ambiguous: true,
+    },
+  ],
+};
+
+export const DEMO_MATCHES: PaymentMatchResponse[] = [
+  {
+    id: '00000000-0000-4000-8000-0000000000f5',
+    status: 'confirmed',
+    direction: 'received',
+    note: 'Canone pagato con PayPal',
+    confirmedAt: '2026-11-03T10:00:00.000Z',
+    cancelledAt: null,
+    cancelReason: null,
+    allocations: [{ id: '00000000-0000-4000-8000-0000000000f6', amount: '89.90', currency: 'EUR', movement: MOVE_OUT, installment: RATE_IN }],
+  },
+  {
+    id: '00000000-0000-4000-8000-0000000000f7',
+    status: 'cancelled',
+    direction: 'issued',
+    note: null,
+    confirmedAt: '2026-11-01T09:00:00.000Z',
+    cancelledAt: '2026-11-02T08:30:00.000Z',
+    cancelReason: 'Rata sbagliata: il bonifico pagava la fattura 40',
+    allocations: [{ id: '00000000-0000-4000-8000-0000000000f8', amount: '1500.00', currency: 'EUR', movement: MOVE_COMBO, installment: RATE_40 }],
+  },
+];
+
+export const DEMO_MATCH_SUMMARY: PaymentMatchSummaryResponse = {
+  confirmedMatches: 1,
+  installments: [
+    { direction: 'issued', situation: 'open', currency: 'EUR', count: 3, amount: '3000.00', allocated: '0.00' },
+    { direction: 'issued', situation: 'paid_in_fic_without_movement', currency: 'EUR', count: 1, amount: '2400.00', allocated: '0.00' },
+    { direction: 'received', situation: 'paid_at_bank_not_in_fic', currency: 'EUR', count: 1, amount: '89.90', allocated: '89.90' },
+  ],
+  movements: [
+    { direction: 'incoming', situation: 'unmatched', count: 2, amount: '3900.00' },
+    { direction: 'outgoing', situation: 'matched', count: 1, amount: '-89.90' },
+  ],
+};
+
+export const DEMO_REVIEW_INSTALLMENTS: PaymentMatchInstallmentView[] = [RATE_41, RATE_IN];
+
+export const DEMO_MOVEMENT_RECONCILIATION: BankTransactionReconciliation = {
+  situation: 'partially_matched',
+  allocated: '1000.00',
+  allocatedCurrency: 'EUR',
+  comparable: '1500.00',
+  matches: [{ matchId: '00000000-0000-4000-8000-0000000000f9', confirmedAt: '2026-11-04T11:00:00.000Z', amount: '1000.00', currency: 'EUR', installment: { ...RATE_38, allocated: '1000.00', residual: '0.00', situation: 'paid_at_bank_not_in_fic' } }],
+};
+
+export const DEMO_INSTALLMENT_RECONCILIATION: InvoicePaymentReconciliation = {
+  situation: 'paid_at_bank_not_in_fic',
+  allocated: '89.90',
+  residual: '0.00',
+  matches: [{ matchId: '00000000-0000-4000-8000-0000000000f5', confirmedAt: '2026-11-03T10:00:00.000Z', amount: '89.90', currency: 'EUR', movement: MOVE_OUT }],
+};
+
+/** Rate proposte nell'abbinamento a mano (residuo del movimento: 500,00 €). */
+export const DEMO_MANUAL_ROWS: PaymentMatchInstallmentView[] = [RATE_39, RATE_40];

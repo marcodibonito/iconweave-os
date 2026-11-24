@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { dateSchema, idSchema, type ListResponse, listQueryShape, requiredText } from './common.js';
+import type { BankTransactionReconciliation } from './payment-matches.js';
 
 // Conti bancari ed estratti conto CAMT.053 (puntata 55). Il proprietario registra i suoi conti e carica i file della
 // banca; il sistema li legge, controlla i saldi e conserva i movimenti senza doppioni. Nessun servizio esterno.
@@ -267,6 +268,9 @@ export const BANK_TRANSACTION_DIRECTIONS = ['incoming', 'outgoing'] as const;
 export type BankTransactionDirection = (typeof BANK_TRANSACTION_DIRECTIONS)[number];
 export const BANK_TRANSACTION_TRANSFER_FILTERS = ['none', 'confirmed'] as const;
 export type BankTransactionTransferFilter = (typeof BANK_TRANSACTION_TRANSFER_FILTERS)[number];
+/** Filtro `match` (riconciliazione, puntata 57): senza fattura, abbinati del tutto, abbinati in parte. */
+export const BANK_TRANSACTION_MATCH_FILTERS = ['unmatched', 'matched', 'partial'] as const;
+export type BankTransactionMatchFilter = (typeof BANK_TRANSACTION_MATCH_FILTERS)[number];
 /** `transaction`: l'operazione (per PayPal il lordo); `fee`: la commissione PayPal, movimento collegato al lordo. */
 export const BANK_TRANSACTION_ENTRY_KINDS = ['transaction', 'fee'] as const;
 export type BankTransactionEntryKind = (typeof BANK_TRANSACTION_ENTRY_KINDS)[number];
@@ -299,6 +303,8 @@ export const bankTransactionListQuerySchema = z
     direction: z.enum(BANK_TRANSACTION_DIRECTIONS, 'Verso non valido: incoming o outgoing').optional(),
     /** Giroconto: `none` i movimenti senza giroconto confermato, `confirmed` quelli con. */
     transfer: z.enum(BANK_TRANSACTION_TRANSFER_FILTERS, 'Valore non valido: none o confirmed').optional(),
+    /** Riconciliazione: `unmatched` senza abbinamenti (commissioni e giroconti esclusi), `matched`, `partial`. */
+    match: z.enum(BANK_TRANSACTION_MATCH_FILTERS, 'Valore non valido: unmatched, matched o partial').optional(),
   })
   .refine((value) => !value.from || !value.to || value.from <= value.to, {
     message: 'Intervallo non valido: from deve precedere to',
@@ -344,6 +350,8 @@ export interface BankTransactionResponse {
   providerReferenceId: string | null;
   providerType: string | null;
   internalTransfer: BankTransactionInternalTransfer | null;
+  /** Riconciliazione con le rate delle fatture (puntata 57). */
+  reconciliation: BankTransactionReconciliation;
   createdAt: string;
 }
 

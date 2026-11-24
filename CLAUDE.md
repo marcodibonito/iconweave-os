@@ -1727,8 +1727,40 @@ proposto, movimenti con commissione, importo d'origine e giroconto, `/banca/giro
 «Scarta») e `/banca/giroconti/elenco` (confermati, «Annulla» con motivo). I giroconti confermati non saranno né spese né
 incassi. Etichette in `lib/internal-transfer-labels.ts`, moduli in `lib/internal-transfer-forms.ts`, componenti in
 `components/internal-transfers.tsx`; demo in `/anteprima-stile`.
-Prove: 3627 senza database (core 629, governor 114, contratti 399, database 61, integrations 345, API 111, worker 133,
-interfaccia 1835), 1735 su PostgreSQL reale (database 685, integrations 152, API 673, worker 225). Tutto il resto indicato qui
+Riconciliazione delle rate con i movimenti (24/11/2026, Prompt 1 della puntata 57, richiesta del proprietario del 23/11 e
+segnalazione del 24/11; nessun abbinamento vero ancora confermato; pagine vere non aperte nel browser, demo provate anche
+a 375 px): il codice propone, il proprietario conferma; nessuna scrittura su Fatture in Cloud (una rata pagata in banca
+e non in FIC si segnala soltanto), nessun modello. La migrazione 0052 aggiunge `payment_matches` (abbinamento confermato
+con nota facoltativa; unica modifica l'annullamento, una volta sola, con autore, ora e motivo obbligatorio; nessuna
+cancellazione), `payment_match_allocations` (quanto di un movimento copre una rata, `amount` > 0 nella valuta della rata,
+immutabili, inserite solo nella transazione dell'abbinamento; a fine transazione almeno una, «un movimento e N rate» o
+«N movimenti e una rata», fatture dello stesso verso) e `payment_match_discards` (scarto di una proposta con motivo, sola
+aggiunta, mai riproposta): 72 tabelle. Il guardiano, sotto il lock consultivo `iconweave:payment-matches:<azienda>` e con
+la riga del movimento bloccata, vuole movimento `transaction` fuori da ogni giroconto confermato, rata non rimossa né
+stornata, verso coerente (emessa ⇒ entrata, ricevuta ⇒ uscita, nota di credito al contrario), valuta (EUR sull'importo
+in euro, altra valuta su `original_amount` del movimento PayPal), somme non oltre il movimento né la rata; il guardiano
+dei giroconti rifiuta un movimento già abbinato. Nessun audit (come i giroconti). Regole pure in
+`packages/core/src/payment-match-rules.ts`: proposte a stesso importo sul residuo, un movimento con fino a 5 rate della
+stessa controparte con la stessa somma, entro `PAYMENT_MATCH_MAX_DAYS` = 60 giorni (proposto) dal pagamento in FIC o
+dalla scadenza; punteggio solo per ordinare (giorno, distanza, nome normalizzato della controparte, numero della fattura
+nella causale o nel riferimento), proposte entro 10 punti sullo stesso movimento o rata «da scegliere»; tetto di 5000
+candidati (`truncated`); situazioni per rata `matched|partially_matched|paid_in_fic_without_movement|paid_at_bank_not_in_fic|open`
+e per movimento `matched|partially_matched|internal_transfer|fee|unmatched`, calcolate alla lettura. Funzioni in
+`packages/database/src/payment-matches.ts`, schemi in `packages/contracts/src/payment-matches.ts`. API (sotto
+`OwnerSessionGuard`, `apps/api/src/payment-matches/`, altra azienda ⇒ 404): `GET /payment-matches/proposals`,
+`POST /payment-matches` (al più 50 assegnazioni; 422 `PAYMENT_MATCH_INVALID` con `reasons` e `field` `allocations.N.*`,
+422 `PAYMENT_MATCH_AMOUNT_TOO_HIGH`, 409 `PAYMENT_MATCH_RESIDUAL_EXCEEDED`, conferme in corsa ⇒ una sola),
+`POST /payment-matches/discard`, `POST /payment-matches/{id}/cancel` (409 `PAYMENT_MATCH_CONFLICT`), `GET /payment-matches`,
+`GET /payment-matches/summary`, `GET /payment-matches/installments?situation=`; filtro `match` e `reconciliation` nei
+movimenti, `reconciliation` per rata nella fattura. Interfaccia: `/banca/riconciliazione` (riepilogo, proposte con
+«Conferma» e «Scarta» con motivo, filtri per verso, conto e giorni), `/banca/riconciliazione/abbinamenti` («Annulla» con
+motivo), `/banca/riconciliazione/da-guardare` (una situazione per volta), sezione «Riconciliazione» con l'abbinamento a
+mano anche parziale in `/banca/movimenti/{id}` e per rata in `/fatture/{id}`, filtro «Fatture» (`?abbinamento=`) nei
+movimenti; esiti `?esito=in-conflitto|non-trovato`. Etichette in `lib/payment-match-labels.ts`, moduli in
+`lib/payment-match-forms.ts`, componenti in `components/payment-matches.tsx` e `payment-match-manual-form.tsx`; demo in
+`/anteprima-stile`.
+Prove: 3675 senza database (core 649, governor 114, contratti 399, database 63, integrations 345, API 111, worker 133,
+interfaccia 1861), 1764 su PostgreSQL reale (database 702, integrations 152, API 685, worker 225). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

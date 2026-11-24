@@ -7,6 +7,7 @@ import type { FormState } from '../../lib/form-state';
 import { manualBaselineSpec, verdictSpec } from '../../lib/agent-cost-forms';
 import { gateDecisionSpec } from '../../lib/gate-forms';
 import { internalCostSpec } from '../../lib/internal-cost-forms';
+import { paymentMatchConfirmSpec } from '../../lib/payment-match-forms';
 import { type AssignmentResult, modelBudgetSpec, modelCatalogCreateSpec } from '../../lib/model-forms';
 import { DEMO_VIOLATIONS } from './models-preview-data';
 import type { BankPreviewOutcome } from '../banca/actions';
@@ -148,4 +149,12 @@ export async function previewBankProfileSave(form: FormData): Promise<FormState>
 export async function previewBankUpload(): Promise<FormState> {
   if (process.env.NODE_ENV === 'production') notFound();
   return uploadSuccessState(DEMO_BANK_CSV_UPLOAD);
+}
+
+/** Abbinamento a mano della sola anteprima: controlla il modulo con lo stesso schema della pagina vera, non salva nulla. */
+export async function previewPaymentMatch(form: FormData): Promise<FormState> {
+  if (process.env.NODE_ENV === 'production') notFound();
+  const prepared = prepare(paymentMatchConfirmSpec, form);
+  if (!prepared.ok) return prepared.state;
+  return { status: 'success', fieldErrors: {}, message: 'Esempio: abbinamento controllato (demo, nulla è stato salvato).' };
 }

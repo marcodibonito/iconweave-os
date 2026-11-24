@@ -1,13 +1,19 @@
 import type { ReactNode } from 'react';
-import type { BankTransactionResponse } from '@iconweave/contracts';
+import type { BankTransactionResponse, ListResponse, PaymentMatchInstallmentView } from '@iconweave/contracts';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { SignedAmount, TransactionMarkers } from '../../../../components/bank';
-import { Card, DataList, PageHeader, Pill } from '../../../../components/ui';
+import { ManualMatchForm } from '../../../../components/payment-match-manual-form';
+import { MovementReconciliation } from '../../../../components/payment-matches';
+import { ButtonLink, Card, DataList, Notice, PageHeader, Pill } from '../../../../components/ui';
+import { confirmManualPaymentMatch } from '../../../banca/riconciliazione/actions';
 import { WorkPage } from '../../../../components/work-page';
 import { apiGet } from '../../../../lib/api-data';
 import { BANK_ACCOUNT_KIND_LABEL, BANK_DIRECTION, groupIban } from '../../../../lib/bank-labels';
 import { formatAmount, formatDate, formatDateTime } from '../../../../lib/format';
+import { LOOKUP_LIMIT } from '../../../../lib/list-params';
+import { manualMatchResidual, manualMatchRows } from '../../../../lib/payment-match-forms';
+import { matchOutcome } from '../../../../lib/payment-match-labels';
 import { requireOwner } from '../../../../lib/session';
 import { ServiceUnavailable } from '../../../service-unavailable';
 
@@ -18,8 +24,9 @@ export const metadata = { title: 'Movimento bancario · Iconweave OS' };
 
 // Scheda di un movimento: tutto ciò che l'estratto diceva, come testo semplice. L'IBAN della controparte è un dato
 // personale: si mostra solo qui.
-export default async function BankTransactionPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function BankTransactionPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const { id } = await params;
+  const raw = await searchParams;
   const href = `/banca/movimenti/${encodeURIComponent(id)}`;
   const owner = await requireOwner();
   if (!owner) return <ServiceUnavailable retryHref={href} />;
@@ -27,6 +34,13 @@ export default async function BankTransactionPage({ params }: { params: Promise<
   if (result.kind === 'not-found') notFound();
   if (result.kind !== 'ok') return <ServiceUnavailable retryHref={href} />;
   const row = result.data;
+  // abbinamento a mano: solo un movimento vero (non una commissione) fuori da un giroconto confermato
+  const matchable = row.entryKind === 'transaction' && row.internalTransfer === null;
+  const candidates = matchable
+    ? await apiGet<ListResponse<PaymentMatchInstallmentView>>(`/payment-matches/installments?transactionId=${encodeURIComponent(row.id)}&limit=${LOOKUP_LIMIT}`)
+    : null;
+  const esito = raw.esito;
+  const outcome = matchOutcome(Array.isArray(esito) ? esito[0] : esito);
   const text = (value: string | null) => (value === null ? null : <span className="bank-text">{value}</span>);
   // righe che esistono solo per i movimenti PayPal (commissione, conversione, giroconto, codici): vuote ⇒ non si mostrano
   const optional = (items: ReadonlyArray<{ label: string; value: ReactNode }>) => items.filter((item) => !(OPTIONAL_ROWS.has(item.label) && item.value === null));
@@ -111,6 +125,12 @@ export default async function BankTransactionPage({ params }: { params: Promise<
           ])}
         />
       </Card>
+      <Card title="Riconciliazione" id="riconciliazione">
+        {outcome && <Notice tone={outcome.tone}>{outcome.text}</Notice>}
+        <MovementReconciliation reconciliation={row.reconciliation} />
+        {matchable && candidates && <ManualMatch row={row} candidates={candidates} />}
+        <ButtonLink href="/banca/riconciliazione">Riconciliazione</ButtonLink>
+      </Card>
       <Card title={row.accountKind === 'paypal' ? 'Riferimenti di PayPal' : 'Riferimenti della banca'}>
         <DataList
           items={optional([
@@ -127,5 +147,27 @@ export default async function BankTransactionPage({ params }: { params: Promise<
         />
       </Card>
     </WorkPage>
+  );
+}
+
+/** Abbinamento a mano: le rate compatibili con un residuo; niente modulo se il movimento è già coperto o non ce ne sono. */
+function ManualMatch({ row, candidates }: { row: BankTransactionResponse; candidates: Awaited<ReturnType<typeof apiGet<ListResponse<PaymentMatchInstallmentView>>>> }) {
+  if (candidates.kind !== 'ok') return <Notice tone="error">Le rate da abbinare non si leggono in questo momento.</Notice>;
+  const rows = manualMatchRows(candidates.data.items);
+  const currency = rows[0]?.currency ?? row.reconciliation.allocatedCurrency ?? row.currency;
+  const residual = manualMatchResidual(row, currency);
+  if (row.reconciliation.situation === 'matched' || residual === '0.00') return <p className="ui-form-note">Il movimento è coperto per intero da rate: per cambiarlo annulla prima un abbinamento.</p>;
+  if (rows.length === 0)
+    return (
+      <p className="ui-form-note">
+        Nessuna rata aperta del verso e della valuta di questo movimento. Può essere una spesa senza fattura o un incasso da chiarire; se la fattura non è
+        ancora stata importata da Fatture in Cloud, importala e torna qui.
+      </p>
+    );
+  return (
+    <>
+      <h3 className="report-subtitle">Abbina a mano</h3>
+      <ManualMatchForm action={confirmManualPaymentMatch.bind(null, row.id)} transactionId={row.id} rows={rows} currency={currency} residual={residual} />
+    </>
   );
 }

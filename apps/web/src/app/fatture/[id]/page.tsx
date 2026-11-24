@@ -12,6 +12,7 @@ import { DeadlineItem, DeadlineList } from '../../../components/deadlines';
 import { ActionForm, FormActions, type Option, SelectField, SubmitButton } from '../../../components/form';
 import { DeadlineIcon, InvoiceIcon } from '../../../components/icons';
 import { DocumentTypePill, MissingPill, PaymentStatusPill } from '../../../components/invoices';
+import { InstallmentReconciliation } from '../../../components/payment-matches';
 import { ButtonLink, Card, type Column, DataList, DataTable, EmptyState, Notice, PageHeader, Pill } from '../../../components/ui';
 import { WorkPage } from '../../../components/work-page';
 import { CONTRACT_STATUS, SUBSCRIPTION_STATUS } from '../../../lib/accounting-labels';
@@ -157,6 +158,33 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
             </>
           )}
         </Card>
+
+        {valid.length > 0 && (
+          <Card
+            title="Riconciliazione"
+            id="riconciliazione"
+            className="span-12"
+            action={
+              <ButtonLink href="/banca/riconciliazione" size="sm">
+                Riconciliazione
+              </ButtonLink>
+            }
+          >
+            <p className="card-note">
+              Movimenti della banca e di PayPal abbinati da te alle rate. Una rata coperta da un movimento resta come la dice Fatture in Cloud: il sistema
+              non scrive là.
+            </p>
+            <DataTable
+              caption="Rate e movimenti abbinati"
+              rows={valid}
+              rowKey={(payment) => payment.id}
+              columns={[
+                { header: 'Rata', primary: true, cell: (payment) => `${formatAmount(payment.amount, payment.currency)} · ${formatDate(payment.dueDate, 'long')}` },
+                { header: 'Movimenti', cell: (payment) => <InstallmentReconciliation reconciliation={payment.reconciliation} currency={payment.currency} /> },
+              ]}
+            />
+          </Card>
+        )}
 
         <Card
           title="Scadenze generate"

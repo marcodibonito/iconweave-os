@@ -1,5 +1,12 @@
 import type { CommissionRuleCode } from '@iconweave/core';
-import type { BankErrorCode, GateErrorCode, InitiativeErrorCode, InitiativeJournalErrorCode, ModelComparisonErrorCode } from '@iconweave/contracts';
+import type {
+  BankErrorCode,
+  GateErrorCode,
+  InitiativeErrorCode,
+  InitiativeJournalErrorCode,
+  ModelComparisonErrorCode,
+  PaymentMatchErrorCode,
+} from '@iconweave/contracts';
 
 /**
  * Errori di dominio. Il codice decide la risposta HTTP. Le violazioni delle regole delle provvigioni
@@ -80,6 +87,8 @@ export type DomainErrorCode =
   | GateErrorCode
   // conti bancari ed estratti conto
   | BankErrorCode
+  // riconciliazione delle rate con i movimenti
+  | PaymentMatchErrorCode
   | CommissionRuleCode;
 
 const statusByCode: Record<DomainErrorCode, number> = {
@@ -232,6 +241,14 @@ const statusByCode: Record<DomainErrorCode, number> = {
   INTERNAL_TRANSFER_CONFLICT: 409,
   // i due movimenti non formano un giroconto (corpo con `reasons`)
   INTERNAL_TRANSFER_INVALID: 422,
+  // riconciliazione: coppie non ammesse o forma sbagliata (corpo con `reasons`, `field`)
+  PAYMENT_MATCH_INVALID: 422,
+  // importo oltre il totale del movimento o della rata (`field`, `limit`, `available`)
+  PAYMENT_MATCH_AMOUNT_TOO_HIGH: 422,
+  // importo oltre il residuo: qualcosa è già assegnato (`field`, `limit`, `available`)
+  PAYMENT_MATCH_RESIDUAL_EXCEEDED: 409,
+  // annullamento di un abbinamento non confermato, proposta già scartata
+  PAYMENT_MATCH_CONFLICT: 409,
   AMOUNT_INVALID: 422,
   RATE_INVALID: 422,
   MEASURE_INVALID: 422,

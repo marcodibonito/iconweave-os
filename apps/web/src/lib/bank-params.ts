@@ -1,7 +1,15 @@
 // Filtri degli elenchi della Banca (puntata 55) nella regola comune degli elenchi (`FilterSpec`): i valori ammessi
 // dei filtri liberi (conto, caricamento, giorni) sono quello scritto nell'indirizzo, se ha la forma giusta; altrimenti
 // il filtro si ignora (come ogni valore non ammesso). Logica pura, provata in bank-params.test.ts.
-import { BANK_ACCOUNT_KINDS, BANK_TRANSACTION_DIRECTIONS, BANK_TRANSACTION_TRANSFER_FILTERS, INTERNAL_TRANSFER_STATUSES } from '@iconweave/contracts';
+import {
+  BANK_ACCOUNT_KINDS,
+  BANK_TRANSACTION_DIRECTIONS,
+  BANK_TRANSACTION_MATCH_FILTERS,
+  BANK_TRANSACTION_TRANSFER_FILTERS,
+  INSTALLMENT_MATCH_SITUATIONS,
+  INTERNAL_TRANSFER_STATUSES,
+  PAYMENT_MATCH_STATUSES,
+} from '@iconweave/contracts';
 import type { FilterSpec, SearchParams } from './list-params';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -21,13 +29,14 @@ function freeFilter(searchParams: SearchParams, param: string, apiParam: string,
   return { param, apiParam, values: value !== '' && accept(value) ? [value] : [] };
 }
 
-/** Filtri dei movimenti: conto, caricamento, verso, giroconto (puntata 56), dal giorno, al giorno. */
+/** Filtri dei movimenti: conto, caricamento, verso, giroconto (puntata 56), abbinamento (puntata 57), dal giorno, al giorno. */
 export function transactionFilters(searchParams: SearchParams): FilterSpec[] {
   return [
     freeFilter(searchParams, 'conto', 'accountId', (value) => UUID.test(value)),
     freeFilter(searchParams, 'caricamento', 'importId', (value) => UUID.test(value)),
     { param: 'verso', apiParam: 'direction', values: BANK_TRANSACTION_DIRECTIONS },
     { param: 'giroconto', apiParam: 'transfer', values: BANK_TRANSACTION_TRANSFER_FILTERS },
+    { param: 'abbinamento', apiParam: 'match', values: BANK_TRANSACTION_MATCH_FILTERS },
     freeFilter(searchParams, 'dal', 'from', validDay),
     freeFilter(searchParams, 'al', 'to', validDay),
   ];
@@ -53,3 +62,30 @@ export function transferFilters(searchParams: SearchParams): FilterSpec[] {
 export function proposalFilters(searchParams: SearchParams): FilterSpec[] {
   return [freeFilter(searchParams, 'conto', 'accountId', (value) => UUID.test(value))];
 }
+
+const INVOICE_DIRECTION_VALUES = ['issued', 'received'] as const;
+
+/** Filtri delle proposte di abbinamento (puntata 57): verso delle fatture, conto, dal giorno, al giorno. */
+export function paymentMatchProposalFilters(searchParams: SearchParams): FilterSpec[] {
+  return [
+    { param: 'verso', apiParam: 'direction', values: INVOICE_DIRECTION_VALUES },
+    freeFilter(searchParams, 'conto', 'accountId', (value) => UUID.test(value)),
+    freeFilter(searchParams, 'dal', 'from', validDay),
+    freeFilter(searchParams, 'al', 'to', validDay),
+  ];
+}
+
+/** Filtri degli abbinamenti confermati o annullati: stato, verso delle fatture, conto. */
+export function paymentMatchFilters(searchParams: SearchParams): FilterSpec[] {
+  return [
+    { param: 'stato', apiParam: 'status', values: PAYMENT_MATCH_STATUSES },
+    { param: 'verso', apiParam: 'direction', values: INVOICE_DIRECTION_VALUES },
+    freeFilter(searchParams, 'conto', 'accountId', (value) => UUID.test(value)),
+  ];
+}
+
+/** Filtri delle rate da guardare: situazione e verso delle fatture. */
+export const PAYMENT_MATCH_INSTALLMENT_FILTERS: readonly FilterSpec[] = [
+  { param: 'situazione', apiParam: 'situation', values: INSTALLMENT_MATCH_SITUATIONS },
+  { param: 'verso', apiParam: 'direction', values: INVOICE_DIRECTION_VALUES },
+];

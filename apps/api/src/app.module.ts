@@ -3,6 +3,7 @@ import { AgentReportsModule } from './agent-reports/agent-reports.module.js';
 import { ModelComparisonsModule } from './model-comparisons/model-comparisons.module.js';
 import { ApprovalsModule } from './approvals/approvals.module.js';
 import { BankModule } from './bank/bank.module.js';
+import { PaymentMatchesModule } from './payment-matches/payment-matches.module.js';
 import { AuthController } from './auth/auth.controller.js';
 import { CalendarModule } from './calendar/calendar.module.js';
 import { ClientsModule } from './clients/clients.module.js';
@@ -66,6 +67,7 @@ export class AppModule {
         InitiativesModule,
         GatesModule,
         BankModule,
+        PaymentMatchesModule,
       ],
       controllers: [HealthController, AuthController, MeController],
       providers: [HealthService],

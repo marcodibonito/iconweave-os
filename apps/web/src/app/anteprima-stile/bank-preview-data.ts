@@ -69,6 +69,7 @@ const base = {
   transactionId: null,
   bankTransactionCode: null,
   createdAt: '2026-11-02T09:14:00.000Z',
+  reconciliation: { situation: 'unmatched' as const, allocated: '0.00', allocatedCurrency: null, comparable: null, matches: [] },
 };
 
 export const DEMO_BANK_TRANSACTIONS: BankTransactionResponse[] = [
@@ -332,6 +333,7 @@ export const DEMO_PAYPAL_TRANSACTIONS: BankTransactionResponse[] = [
     remittance: null,
     entryKind: 'fee',
     parentTransactionId: PAYPAL_SALE_ID,
+    reconciliation: { situation: 'fee', allocated: '0.00', allocatedCurrency: null, comparable: null, matches: [] },
     providerTransactionId: '1AB23456CD789012E',
   },
   {
@@ -359,6 +361,7 @@ export const DEMO_PAYPAL_TRANSACTIONS: BankTransactionResponse[] = [
     remittance: null,
     providerTransactionId: '3CD45678EF901234G',
     providerType: 'Trasferimento avviato dall’utente',
+    reconciliation: { situation: 'internal_transfer', allocated: '0.00', allocatedCurrency: null, comparable: null, matches: [] },
     internalTransfer: {
       id: TRANSFER_ID,
       side: 'outgoing',

@@ -1756,6 +1756,9 @@ a.cal-day.cal-today:hover { background: var(--base-hover); }
 .bank-account-group + .bank-account-group { margin-top: var(--space-4); }
 .bank-subtitle { font-size: var(--text-md); }
 .bank-transfer-side { display: inline-block; min-width: 0; max-width: 22rem; overflow-wrap: anywhere; }
+/* Riconciliazione (puntata 57): più rate o più movimenti in una cella, una riga ciascuno, a capo tra le parole */
+.bank-match-lines { display: grid; gap: var(--space-2); min-width: 0; }
+.bank-match-line { display: block; min-width: 0; overflow-wrap: anywhere; }
 .bank-transfer-commands { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .bank-markers { display: flex; flex-wrap: wrap; gap: var(--space-1); margin-top: var(--space-1); }
 .bank-original { display: block; white-space: normal; }

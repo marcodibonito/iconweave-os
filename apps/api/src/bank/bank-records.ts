@@ -13,11 +13,13 @@ import type {
   BankAccountResponse,
   BankStatementImportResponse,
   BankTransactionDirection,
+  BankTransactionReconciliation,
   BankTransactionResponse,
 } from '@iconweave/contracts';
 import { maskIban } from '@iconweave/core';
 import { and, eq, inArray, schema, sql } from '@iconweave/database';
 import { type Executor, iso } from '../common/persistence.js';
+import { EMPTY_MOVEMENT_RECONCILIATION } from '../payment-matches/payment-match-views.js';
 
 // Letture e forme delle risposte dell'area Banca (puntata 55), condivise dai tre servizi.
 
@@ -253,6 +255,7 @@ export function toBankTransactionResponse(
   row: BankTransactionRow,
   account: { name: string; kind: string },
   links: TransactionLinks | undefined,
+  reconciliation: BankTransactionReconciliation | undefined,
 ): BankTransactionResponse {
   return {
     id: row.id,
@@ -284,6 +287,7 @@ export function toBankTransactionResponse(
     providerReferenceId: row.providerReferenceId,
     providerType: row.providerType,
     internalTransfer: links?.internalTransfer ?? null,
+    reconciliation: reconciliation ?? EMPTY_MOVEMENT_RECONCILIATION,
     createdAt: iso(row.createdAt),
   };
 }

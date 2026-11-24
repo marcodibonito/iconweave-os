@@ -1,0 +1,45 @@
+// Anteprima della riconciliazione (puntata 57): proposte (una combinazione e due ambigue), abbinamenti confermati e
+// annullati, riepilogo, rate da guardare, riconciliazione nella scheda del movimento e della fattura, abbinamento a mano.
+// Dati inventati, nessuna chiamata all'API; tabelle senza comandi.
+import { INSTALLMENT_COLUMNS, InstallmentReconciliation, MatchSummary, matchColumns, matchProposalColumns, MovementReconciliation } from '../../components/payment-matches';
+import { ManualMatchForm } from '../../components/payment-match-manual-form';
+import { Card, DataTable, Notice } from '../../components/ui';
+import { manualMatchRows } from '../../lib/payment-match-forms';
+import { MATCH_NOTE } from '../../lib/payment-match-labels';
+import { previewPaymentMatch } from './actions';
+import {
+  DEMO_INSTALLMENT_RECONCILIATION,
+  DEMO_MANUAL_ROWS,
+  DEMO_MATCH_PROPOSALS,
+  DEMO_MATCH_SUMMARY,
+  DEMO_MATCHES,
+  DEMO_MOVEMENT_RECONCILIATION,
+  DEMO_REVIEW_INSTALLMENTS,
+} from './payment-match-preview-data';
+
+export function PaymentMatchPreview() {
+  return (
+    <>
+      <Card title="Riconciliazione: riepilogo (demo)" className="span-12">
+        <Notice tone="info">{MATCH_NOTE}</Notice>
+        <MatchSummary summary={DEMO_MATCH_SUMMARY} />
+      </Card>
+      <Card title="Riconciliazione: proposte, una combinazione e due da scegliere (demo, senza comandi)" className="span-12">
+        <DataTable caption="Proposte di abbinamento (demo)" rows={DEMO_MATCH_PROPOSALS.items} columns={matchProposalColumns(false)} rowKey={(row) => row.key} />
+      </Card>
+      <Card title="Riconciliazione: abbinamenti confermati e annullati (demo, senza comandi)" className="span-12">
+        <DataTable caption="Abbinamenti (demo)" rows={DEMO_MATCHES} columns={matchColumns(false)} rowKey={(row) => row.id} />
+      </Card>
+      <Card title="Riconciliazione: rate da guardare (demo)" className="span-12">
+        <DataTable caption="Rate da guardare (demo)" rows={DEMO_REVIEW_INSTALLMENTS} columns={INSTALLMENT_COLUMNS} rowKey={(row) => row.installmentId} />
+      </Card>
+      <Card title="Scheda del movimento: riconciliazione e abbinamento a mano (demo)" className="span-7">
+        <MovementReconciliation reconciliation={DEMO_MOVEMENT_RECONCILIATION} />
+        <ManualMatchForm action={previewPaymentMatch} transactionId="00000000-0000-4000-8000-0000000000e2" rows={manualMatchRows(DEMO_MANUAL_ROWS)} currency="EUR" residual="500.00" />
+      </Card>
+      <Card title="Scheda della fattura: riconciliazione della rata (demo)" className="span-5">
+        <InstallmentReconciliation reconciliation={DEMO_INSTALLMENT_RECONCILIATION} currency="EUR" />
+      </Card>
+    </>
+  );
+}

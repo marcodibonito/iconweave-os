@@ -365,6 +365,13 @@
       "when": 1795385144023,
       "tag": "0051_conto_paypal",
       "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1795388744023,
+      "tag": "0052_riconciliazione",
+      "breakpoints": true
     }
   ]
 }
