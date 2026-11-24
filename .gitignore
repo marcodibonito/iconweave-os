@@ -19,4 +19,4 @@ coverage/
 *.log
 
 # documenti privati del proprietario (estratti conto): mai nel repository
-riconciliazione/
+/riconciliazione/
