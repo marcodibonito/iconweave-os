@@ -316,23 +316,30 @@ describe('copie delle costanti nei contratti', () => {
     expect(result.ok && result.movements.map((m) => m.amount)).toEqual(['-12.30']);
   });
 
-  it('profilo proposto per PayPal (italiano) su un CSV costruito a mano, con BOM e virgolette', async () => {
+  it('profilo proposto per PayPal (italiano) sul rapporto con la struttura vera: 18 intestazioni, virgolette, BOM', async () => {
     const { BANK_PAYPAL_PRESETS, bankImportProfileConfigSchema } = await import('@iconweave/contracts');
-    const { readBankFileRows } = await import('@iconweave/core');
+    const { readBankFileRows, checkBankFileBalances } = await import('@iconweave/core');
+    const { paypalActivitySampleRowsIt } = await import('../../src/testing/index.js');
     const profile = bankImportProfileConfigSchema.parse(BANK_PAYPAL_PRESETS.it);
-    const text =
-      '\uFEFF"Data","Ora","Fuso orario","Nome","Tipo","Stato","Valuta","Lordo","Tariffa","Netto","Codice transazione","Codice transazione di riferimento","Saldo"\n' +
-      '"01/11/2026","09:00:00","CET","Cliente Alfa","Pagamento","Completata","EUR","1.000,00","-34,15","965,85","TX1","","1.965,85"\n' +
-      '"02/11/2026","10:00:00","CET","Cliente Beta","Pagamento","In sospeso","EUR","5,00","0,00","5,00","TX2","","1.965,85"\n';
+    // tutte le celle tra virgolette, come nel file vero
+    const text = '\uFEFF' + paypalActivitySampleRowsIt().map((row) => row.map((cell) => `"${cell.replace(/"/g, '""')}"`).join(',')).join('\r\n') + '\r\n';
+    const detected = detectBankCsvOptions(new TextEncoder().encode(text));
+    expect(detected).toMatchObject({ delimiter: ',', encoding: 'utf-8' });
     const read = readBankCsv(new TextEncoder().encode(text), { delimiter: ',', encoding: 'utf-8' });
-    expect(read.ok).toBe(true);
-    const result = readBankFileRows(profile, read.ok ? read.rows : []);
-    if (!result.ok) throw new Error(result.error.message);
-    expect(result.movements.map((m) => [m.entryKind, m.amount])).toEqual([
-      ['transaction', '1000.00'],
-      ['fee', '-34.15'],
+    if (!read.ok) throw new Error(read.error.message);
+    expect(read.rows[0]?.[5]).toBe('Lordo ');
+    const result = readBankFileRows(profile, read.rows);
+    if (!result.ok) throw new Error(`${result.error.code}: ${result.error.message}`);
+    expect(result.movements).toHaveLength(14);
+    expect(result.skipped).toEqual({ reasons: { FOREIGN_CURRENCY_CONVERTED: 8 }, statuses: {} });
+    expect(result.fileBalances).toEqual({ openingBalance: '0.00', closingBalance: '0.00' });
+    expect(checkBankFileBalances(result.movements, null, null, result.fileBalances).ok).toBe(true);
+    const converted = result.movements.filter((m) => m.originalCurrency !== null).map((m) => [m.providerTransactionId, m.amount, m.originalAmount, m.counterpartyName]);
+    expect(converted).toEqual([
+      ['FAKE0000000000006', '-66.70', '-75.49', 'Fornitore Due'],
+      ['FAKE0000000000008', '-18.00', '-20.00', 'Fornitore Sei'],
+      ['FAKE0000000000009', '46.64', '52.58', 'Fornitore Due'],
+      ['FAKE0000000000011', '0.42', '0.47', 'Fornitore Sette'],
     ]);
-    expect(result.skipped.statuses).toEqual({ 'In sospeso': 1 });
-    expect(result.fileBalances).toEqual({ openingBalance: '1000.00', closingBalance: '1965.85' });
   });
 });

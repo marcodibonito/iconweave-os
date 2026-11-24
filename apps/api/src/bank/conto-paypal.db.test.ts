@@ -11,7 +11,7 @@ import {
   type InternalTransferResponse,
   type ListResponse,
 } from '@iconweave/contracts';
-import { BANK_FIXTURE_TYPES, bankCsvBytes, camt053Xml, FIXTURE_IBANS } from '@iconweave/integrations/testing';
+import { BANK_FIXTURE_TYPES, bankCsvBytes, camt053Xml, FIXTURE_IBANS, PAYPAL_ACTIVITY_HEADER_IT, paypalActivitySampleRowsIt } from '@iconweave/integrations/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { type Api, type Harness, startHarness } from '../testing/crm-harness.js';
 
@@ -37,21 +37,21 @@ async function send<T>(path: string, content: Uint8Array | string, contentType: 
   return { status: response.status, body: (text ? JSON.parse(text) : {}) as T };
 }
 
-const header = ['Data', 'Ora', 'Fuso orario', 'Nome', 'Tipo', 'Stato', 'Valuta', 'Lordo', 'Tariffa', 'Netto', 'Codice transazione', 'Codice transazione di riferimento', 'Saldo'];
-const line = (date: string, name: string, type: string, status: string, currency: string, gross: string, fee: string, net: string, id: string, ref: string, balance: string, time = '10:00:00') =>
-  [date, time, 'CET', name, type, status, currency, gross, fee, net, id, ref, balance];
+// struttura vera del rapporto «Attività» in italiano (18 colonne, nessuna colonna di stato; verificata il 24/11/2026)
+const header = [...PAYPAL_ACTIVITY_HEADER_IT];
+const line = (date: string, name: string, type: string, currency: string, gross: string, fee: string, net: string, id: string, ref: string, balance: string, time = '10:00:00') =>
+  [date, time, 'CET', type, currency, gross, fee, net, balance, id, '', name, '', '', '0,00', '0,00', '', ref];
 
 const november = () =>
   bankCsvBytes(
     [
       header,
-      line('01/11/2026', 'Cliente Alfa', 'Pagamento Express Checkout', 'Completata', 'EUR', '100,00', '-3,75', '96,25', 'PPTX0001', '', '196,25'),
-      line('02/11/2026', 'Cliente Beta', 'Pagamento sito web', 'In sospeso', 'EUR', '50,00', '-1,50', '48,50', 'PPTX0002', '', '196,25'),
-      line('03/11/2026', 'Fornitore Gamma', 'Pagamento preautorizzato', 'Completata', 'USD', '-20,00', '0,00', '-20,00', 'PPTX0003', '', '0,00'),
-      line('03/11/2026', '', 'Conversione di valuta generica', 'Completata', 'USD', '20,00', '0,00', '20,00', 'PPTX0004', 'PPTX0003', '0,00'),
-      line('03/11/2026', '', 'Conversione di valuta generica', 'Completata', 'EUR', '-18,50', '0,00', '-18,50', 'PPTX0005', 'PPTX0003', '177,75'),
-      line('04/11/2026', 'Fornitore Delta', 'Pagamento', 'Completata', 'GBP', '-5,00', '0,00', '-5,00', 'PPTX0006', '', '0,00'),
-      line('05/11/2026', '', 'Trasferimento generico', 'Completata', 'EUR', '-150,00', '0,00', '-150,00', 'PPTX0007', '', '27,75'),
+      line('01/11/2026', 'Cliente Alfa', 'Pagamento Express Checkout', 'EUR', '100,00', '-3,75', '96,25', 'PPTX0001', '', '196,25'),
+      line('03/11/2026', '', 'Conversione di valuta generica', 'EUR', '-18,50', '0,00', '-18,50', 'PPTX0005', 'PPTX0003', '177,75'),
+      line('05/11/2026', '', 'Trasferimento generico', 'EUR', '-150,00', '0,00', '-150,00', 'PPTX0007', '', '27,75'),
+      line('03/11/2026', 'Fornitore Gamma', 'Pagamento preautorizzato', 'USD', '-20,00', '0,00', '-20,00', 'PPTX0003', '', '0,00'),
+      line('03/11/2026', '', 'Conversione di valuta generica', 'USD', '20,00', '0,00', '20,00', 'PPTX0004', 'PPTX0003', '0,00'),
+      line('04/11/2026', 'Fornitore Delta', 'Pagamento', 'GBP', '-5,00', '0,00', '-5,00', 'PPTX0006', '', '0,00'),
     ],
     { delimiter: ',', bom: true },
   );
@@ -124,8 +124,8 @@ describe('rapporto delle attività', () => {
       ['transaction', '-150.00', null],
     ]);
     expect(interpretation.skipped).toEqual({
-      reasons: { STATUS_NOT_COMPLETED: 1, FOREIGN_CURRENCY_CONVERTED: 2, FOREIGN_CURRENCY_NOT_CONVERTED: 1 },
-      statuses: { 'In sospeso': 1 },
+      reasons: { FOREIGN_CURRENCY_CONVERTED: 2, FOREIGN_CURRENCY_NOT_CONVERTED: 1 },
+      statuses: {},
     });
     expect(interpretation.fileBalances).toEqual({ openingBalance: '100.00', closingBalance: '27.75' });
   });
@@ -141,7 +141,7 @@ describe('rapporto delle attività', () => {
     const first = await uploadPaypal(november());
     expect(first.status, JSON.stringify(first.body)).toBe(201);
     expect(first.body.totals).toMatchObject({ entriesRead: 4, entriesNew: 4 });
-    expect(first.body.skipped.reasons).toEqual({ STATUS_NOT_COMPLETED: 1, FOREIGN_CURRENCY_CONVERTED: 2, FOREIGN_CURRENCY_NOT_CONVERTED: 1 });
+    expect(first.body.skipped.reasons).toEqual({ FOREIGN_CURRENCY_CONVERTED: 2, FOREIGN_CURRENCY_NOT_CONVERTED: 1 });
     expect(first.body.imports[0]).toMatchObject({ declaredBalances: 'file', openingBalance: '100.00', closingBalance: '27.75', ibanMasked: null, accountKind: 'paypal' });
     const list = await api<BankTransactionListResponse>(`/bank-transactions?accountId=${paypal.id}`);
     const items = list.body.items;
@@ -158,7 +158,7 @@ describe('rapporto delle attività', () => {
     expect(items.find((t) => t.amount === '-18.50')).toMatchObject({ originalAmount: '-20.00', originalCurrency: 'USD', counterpartyName: 'Fornitore Gamma', providerReferenceId: 'PPTX0003' });
     expect(list.body.totals.net).toBe('-72.25');
     // stesso contenuto in un file diverso (ordine dal più recente): tutto già presente
-    const again = bankCsvBytes([header, line('05/11/2026', '', 'Trasferimento generico', 'Completata', 'EUR', '-150,00', '0,00', '-150,00', 'PPTX0007', '', '46,25'), line('01/11/2026', 'Cliente Alfa', 'Pagamento Express Checkout', 'Completata', 'EUR', '100,00', '-3,75', '96,25', 'PPTX0001', '', '196,25')], { delimiter: ',' });
+    const again = bankCsvBytes([header, line('05/11/2026', '', 'Trasferimento generico', 'EUR', '-150,00', '0,00', '-150,00', 'PPTX0007', '', '46,25'), line('01/11/2026', 'Cliente Alfa', 'Pagamento Express Checkout', 'EUR', '100,00', '-3,75', '96,25', 'PPTX0001', '', '196,25')], { delimiter: ',' });
     const second = await uploadPaypal(again);
     expect(second.status, JSON.stringify(second.body)).toBe(201);
     expect(second.body.totals).toMatchObject({ entriesRead: 3, entriesNew: 0, entriesExisting: 3 });
@@ -168,7 +168,7 @@ describe('rapporto delle attività', () => {
     const noFeeColumn = { ...BANK_PAYPAL_PRESETS.it, columns: { ...BANK_PAYPAL_PRESETS.it.columns, fee: null, net: null, balance: null } };
     const account = (await api<BankAccountResponse>('/bank-accounts', { body: { kind: 'paypal', name: 'PayPal secondo' } })).body;
     await api(`/bank-accounts/${account.id}/import-profiles/csv`, { method: 'PUT', body: { expectedVersion: 0, config: noFeeColumn } });
-    const rows = [header, line('10/11/2026', 'Cliente Alfa', 'Pagamento', 'Completata', 'EUR', '40,00', '-1,00', '39,00', 'PPTX0100', '', '39,00')];
+    const rows = [header, line('10/11/2026', 'Cliente Alfa', 'Pagamento', 'EUR', '40,00', '-1,00', '39,00', 'PPTX0100', '', '39,00')];
     const first = await send<BankStatementUploadResponse>('/bank-statements', bankCsvBytes(rows, { delimiter: ',' }), BANK_FIXTURE_TYPES.csv, { 'x-bank-account-id': account.id });
     expect(first.body.totals.entriesNew).toBe(1);
     await api(`/bank-accounts/${account.id}/import-profiles/csv`, { method: 'PUT', body: { expectedVersion: 1, config: BANK_PAYPAL_PRESETS.it } });
@@ -178,6 +178,34 @@ describe('rapporto delle attività', () => {
     const list = await api<BankTransactionListResponse>(`/bank-transactions?accountId=${account.id}`);
     const [gross, fee] = list.body.items;
     expect(fee).toMatchObject({ entryKind: 'fee', parentTransactionId: gross?.id, amount: '-1.00' });
+  });
+});
+
+describe('rapporto con la struttura vera (righe inventate)', () => {
+  it('pagamenti in dollari, rimborsi e ricariche: conversioni collegate, nessuna riga «non convertita», saldi a zero', async () => {
+    const account = (await api<BankAccountResponse>('/bank-accounts', { body: { kind: 'paypal', name: 'PayPal struttura vera' } })).body;
+    const saved = await api(`/bank-accounts/${account.id}/import-profiles/csv`, { method: 'PUT', body: { expectedVersion: 0, config: BANK_PAYPAL_PRESETS.it } });
+    expect(saved.status, JSON.stringify(saved.body)).toBe(200);
+    const upload = await send<BankStatementUploadResponse & ErrorResponse>('/bank-statements', bankCsvBytes(paypalActivitySampleRowsIt(), { delimiter: ',', bom: true }), BANK_FIXTURE_TYPES.csv, {
+      'x-bank-account-id': account.id,
+      'x-file-name': 'attivita-struttura-vera.csv',
+    });
+    expect(upload.status, JSON.stringify(upload.body)).toBe(201);
+    expect(upload.body.totals).toMatchObject({ entriesRead: 14, entriesNew: 14 });
+    expect(upload.body.skipped.reasons).toEqual({ FOREIGN_CURRENCY_CONVERTED: 8 });
+    expect(upload.body.imports[0]).toMatchObject({ declaredBalances: 'file', openingBalance: '0.00', closingBalance: '0.00' });
+    const list = await api<BankTransactionListResponse>(`/bank-transactions?accountId=${account.id}&limit=100`);
+    const converted = list.body.items
+      .filter((t) => t.originalCurrency !== null)
+      .map((t) => [t.amount, t.originalAmount, t.originalCurrency, t.counterpartyName])
+      .sort((a, b) => String(a[0]).localeCompare(String(b[0])));
+    expect(converted).toEqual([
+      ['-18.00', '-20.00', 'USD', 'Fornitore Sei'],
+      ['-66.70', '-75.49', 'USD', 'Fornitore Due'],
+      ['0.42', '0.47', 'USD', 'Fornitore Sette'],
+      ['46.64', '52.58', 'USD', 'Fornitore Due'],
+    ]);
+    expect(list.body.totals.net).toBe('0.00');
   });
 });
 

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   BANK_PAYPAL_PRESETS,
+  BANK_PAYPAL_PRESET_VERIFIED,
   bankAccountCreateSchema,
   bankAccountUpdateSchema,
   bankImportProfileConfigSchema,
@@ -71,8 +72,25 @@ describe('profili', () => {
     for (const preset of Object.values(BANK_PAYPAL_PRESETS)) {
       expect(bankImportProfileConfigSchema.parse(preset)).toEqual(preset);
     }
-    expect(BANK_PAYPAL_PRESETS.it.completedStatuses).toEqual(['Completata']);
-    expect(BANK_PAYPAL_PRESETS.en.completedStatuses).toEqual(['Completed']);
+    // il rapporto «Attività» vero non ha la colonna dello stato (verificato il 24/11/2026): nessuno stato richiesto
+    for (const preset of Object.values(BANK_PAYPAL_PRESETS)) {
+      expect(preset.columns.status).toBeNull();
+      expect(preset.completedStatuses).toEqual([]);
+      expect(preset.columns.type).toEqual(preset.columns.description);
+    }
+    expect(BANK_PAYPAL_PRESETS.it.columns).toMatchObject({
+      amount: { mode: 'single', amount: { kind: 'header', header: 'Lordo' } },
+      fee: { kind: 'header', header: 'Tariffa' },
+      description: { kind: 'header', header: 'Descrizione' },
+      reference: { kind: 'header', header: 'N. fattura pro-forma' },
+      referenceId: { kind: 'header', header: 'Codice transazione di riferimento' },
+    });
+    expect(BANK_PAYPAL_PRESETS.en.columns).toMatchObject({
+      description: { kind: 'header', header: 'Description' },
+      reference: { kind: 'header', header: 'Invoice Number' },
+      referenceId: { kind: 'header', header: 'Reference Txn ID' },
+    });
+    expect(BANK_PAYPAL_PRESET_VERIFIED).toEqual({ it: true, en: false });
   });
 });
 

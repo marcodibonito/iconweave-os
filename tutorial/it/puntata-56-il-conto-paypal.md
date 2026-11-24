@@ -52,6 +52,36 @@ carica il proprietario.
 Verifica: typecheck, build, prove e prove su PostgreSQL; prova nel browser. Riferisci l'esito reale.
 ```
 
+### Prompt 2 — Il profilo PayPal provato su un file vero
+
+Origine: il proprietario ha caricato un rapporto vero delle attività di PayPal e ha chiesto una valutazione («vuoi fare
+una valutazione di questo file per paypal»). L'assistente lo ha letto in locale con il lettore di Iconweave, senza
+salvarlo, e ha trovato due problemi. Il proprietario ha risposto «Sì, correggi». Esegue un agente con il modello Opus 5.5.
+
+```text
+Correggi la lettura del rapporto delle attività di PayPal secondo il file vero. I dati del file non entrano nel
+repository: le prove usano un esempio inventato con la stessa struttura.
+
+1. Profilo proposto in italiano, ora verificato:
+   - nel file non c'è la colonna «Stato» (il rapporto ha solo operazioni completate): il profilo la lascia vuota;
+   - il tipo della transazione sta nella colonna «Descrizione», che fa anche da causale;
+   - «N. fattura pro-forma» (numero d'ordine o di fattura del fornitore) diventa il riferimento del movimento;
+   - le intestazioni «Lordo » e «Tariffa » hanno uno spazio in fondo: devono continuare a funzionare;
+   - il profilo inglese segue la stessa struttura, ma resta dichiarato «non verificato».
+2. Spese in altra valuta:
+   - nel pagamento in dollari il «Codice transazione di riferimento» contiene il codice dell'accordo di addebito o è
+     vuoto; per ogni pagamento ci sono due righe in euro con lo stesso riferimento, la conversione e la ricarica dalla
+     banca, alla stessa data e ora; i rimborsi usano il riferimento del pagamento originale, anche mesi dopo;
+   - la riga in euro della conversione deve ricevere importo e valuta d'origine e il nome del fornitore; la ricarica no;
+   - le righe in dollari collegate si contano come convertite, mai come «non convertite»;
+   - se il collegamento non è sicuro, nessun collegamento e nessun errore.
+3. Prove con esempi inventati: pagamento con accordo di addebito, pagamento senza riferimento, rimborso di un pagamento
+   presente e di uno assente, ricarica con carta, saldo progressivo che torna.
+
+Verifica: typecheck, build, prove e prove su PostgreSQL; riletto il file vero in locale, senza salvarlo. Riferisci
+l'esito reale.
+```
+
 ## Scaletta
 
 - **0:00–1:30** · Il problema: in banca c'è solo «PAYPAL», la spesa vera sta dentro PayPal.

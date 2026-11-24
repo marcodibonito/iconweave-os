@@ -169,7 +169,9 @@ describe('rapporto delle attività (PayPal, puntata 56)', () => {
       const config = paypalPresetConfig('it', format);
       const values = profileFormValues(config, format);
       expect(values.columns.fee).toBe('Tariffa');
-      expect(values.completedStatuses).toBe('Completata');
+      expect(values.columns.type).toBe('Descrizione');
+      expect(values.columns.status).toBe('');
+      expect(values.completedStatuses).toBe('');
       const data: Record<string, string> = {
         headerRow: values.headerRow,
         skipTop: values.skipTop,

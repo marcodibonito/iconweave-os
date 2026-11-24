@@ -677,17 +677,25 @@ export interface BankStatementPreviewResponse {
   /** Movimenti letti con il profilo indicato, o il primo errore; null senza profilo. */
   interpretation: BankPreviewInterpretation | null;
 }
-
 // ---------------------------------------------------------------------------------------------------------------
 // Profilo proposto per il rapporto delle attività di PayPal (puntata 56)
 // ---------------------------------------------------------------------------------------------------------------
-// Intestazioni scritte da come PayPal descrive il rapporto «Attività» in CSV, in italiano e in inglese: NON verificate
-// su un file vero. L'interfaccia lo dice e il proprietario le controlla con l'anteprima prima di salvare il profilo.
-// Nessuna colonna dell'email (dato personale che non serve). Le date in inglese degli Stati Uniti (mese/giorno/anno) non
-// sono ammesse: con quel formato il profilo va cambiato a mano.
+// Italiano: intestazioni verificate su un rapporto «Attività» vero in CSV il 24/11/2026 (virgola, UTF-8, valori tra
+// virgolette, intestazione alla riga 1, 18 colonne: «Data», «Ora», «Fuso orario», «Descrizione», «Valuta», «Lordo »,
+// «Tariffa », «Netto», «Saldo», «Codice transazione», «Indirizzo email mittente», «Nome», «Nome banca», «Conto
+// bancario», «Importo per spedizione e imballaggio», «IVA», «N. fattura pro-forma», «Codice transazione di
+// riferimento»; «Lordo » e «Tariffa » finiscono con uno spazio, che il confronto delle intestazioni ignora). Il rapporto
+// non ha colonne di stato né di tipo: il tipo dell'operazione è nella «Descrizione», che fa anche da causale; il
+// riferimento del movimento è il «N. fattura pro-forma». Inglese: stessa struttura con le intestazioni che PayPal
+// usa in inglese, NON ancora verificate su un file vero: l'interfaccia lo dice e il proprietario le controlla con
+// l'anteprima prima di salvare. Nessuna colonna dell'email, del conto bancario o dell'IVA (dati che non servono). Le
+// date in inglese degli Stati Uniti (mese/giorno/anno) non sono ammesse: con quel formato il profilo va cambiato a mano.
 
 export const BANK_PAYPAL_PRESET_LANGUAGES = ['it', 'en'] as const;
 export type BankPaypalPresetLanguage = (typeof BANK_PAYPAL_PRESET_LANGUAGES)[number];
+
+/** Lingue del profilo proposto verificate su un rapporto vero (le altre vanno controllate con l'anteprima). */
+export const BANK_PAYPAL_PRESET_VERIFIED: Readonly<Record<BankPaypalPresetLanguage, boolean>> = { it: true, en: false };
 
 const presetHeader = (header: string): BankColumnRef => ({ kind: 'header', header });
 
@@ -695,12 +703,12 @@ function paypalPreset(language: BankPaypalPresetLanguage): z.output<typeof bankC
   const words =
     language === 'it'
       ? {
-          date: 'Data', time: 'Ora', name: 'Nome', type: 'Tipo', status: 'Stato', currency: 'Valuta', gross: 'Lordo', fee: 'Tariffa',
-          net: 'Netto', id: 'Codice transazione', ref: 'Codice transazione di riferimento', balance: 'Saldo', completed: 'Completata',
+          date: 'Data', time: 'Ora', name: 'Nome', description: 'Descrizione', currency: 'Valuta', gross: 'Lordo', fee: 'Tariffa', net: 'Netto',
+          id: 'Codice transazione', ref: 'Codice transazione di riferimento', invoice: 'N. fattura pro-forma', balance: 'Saldo',
         }
       : {
-          date: 'Date', time: 'Time', name: 'Name', type: 'Type', status: 'Status', currency: 'Currency', gross: 'Gross', fee: 'Fee',
-          net: 'Net', id: 'Transaction ID', ref: 'Reference Txn ID', balance: 'Balance', completed: 'Completed',
+          date: 'Date', time: 'Time', name: 'Name', description: 'Description', currency: 'Currency', gross: 'Gross', fee: 'Fee', net: 'Net',
+          id: 'Transaction ID', ref: 'Reference Txn ID', invoice: 'Invoice Number', balance: 'Balance',
         };
   return {
     format: 'csv',
@@ -716,24 +724,25 @@ function paypalPreset(language: BankPaypalPresetLanguage): z.output<typeof bankC
       bookingDate: presetHeader(words.date),
       valueDate: null,
       amount: { mode: 'single', amount: presetHeader(words.gross) },
-      description: null,
+      description: presetHeader(words.description),
       counterparty: presetHeader(words.name),
-      reference: null,
+      reference: presetHeader(words.invoice),
       time: presetHeader(words.time),
       fee: presetHeader(words.fee),
       net: presetHeader(words.net),
-      status: presetHeader(words.status),
-      type: presetHeader(words.type),
+      // il rapporto «Attività» non ha la colonna dello stato: contiene solo operazioni completate
+      status: null,
+      type: presetHeader(words.description),
       currency: presetHeader(words.currency),
       transactionId: presetHeader(words.id),
       referenceId: presetHeader(words.ref),
       balance: presetHeader(words.balance),
     },
-    completedStatuses: [words.completed],
+    completedStatuses: [],
   };
 }
 
-/** Profili CSV proposti per PayPal, per lingua del rapporto: intestazioni non verificate su un file vero. */
+/** Profili CSV proposti per PayPal, per lingua del rapporto: l'italiano verificato su un file vero, l'inglese no. */
 export const BANK_PAYPAL_PRESETS: Readonly<Record<BankPaypalPresetLanguage, z.output<typeof bankCsvProfileSchema>>> = {
   it: paypalPreset('it'),
   en: paypalPreset('en'),
@@ -741,4 +750,4 @@ export const BANK_PAYPAL_PRESETS: Readonly<Record<BankPaypalPresetLanguage, z.ou
 
 /** Avvertenza fissa mostrata con il profilo proposto. */
 export const BANK_PAYPAL_PRESET_NOTE =
-  'Profilo proposto: le intestazioni vengono dalla descrizione del rapporto «Attività» di PayPal e non sono state verificate su un file vero. Prima di salvarlo controlla con l’anteprima che colonne, separatori e formato della data corrispondano al tuo file.';
+  'Profilo proposto: le intestazioni in italiano sono state verificate su un rapporto «Attività» vero in CSV il 24/11/2026; quelle in inglese non ancora. In ogni caso, prima di salvarlo controlla con l’anteprima che colonne, separatori e formato della data corrispondano al tuo file.';

@@ -399,11 +399,11 @@ export const DEMO_PAYPAL_UPLOAD: BankStatementUploadResponse = {
       entriesNew: 5,
       entriesExisting: 0,
       pendingSkipped: 0,
-      skipped: { reasons: { STATUS_NOT_COMPLETED: 2, FOREIGN_CURRENCY_CONVERTED: 2 }, statuses: { 'In sospeso': 1, Rimborsata: 1 } },
+      skipped: { reasons: { FOREIGN_CURRENCY_CONVERTED: 4 }, statuses: {} },
     },
   ],
   totals: { entriesRead: 5, entriesNew: 5, entriesExisting: 0, pendingSkipped: 0 },
-  skipped: { reasons: { STATUS_NOT_COMPLETED: 2, FOREIGN_CURRENCY_CONVERTED: 2 }, statuses: { 'In sospeso': 1, Rimborsata: 1 } },
+  skipped: { reasons: { FOREIGN_CURRENCY_CONVERTED: 4 }, statuses: {} },
 };
 
 /** Saldo progressivo che non torna (rapporto filtrato). */

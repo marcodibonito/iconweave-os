@@ -828,15 +828,95 @@ function readActivityRow(input: {
 const chronoKey = (row: ParsedRow) => `${row.bookingDate}T${row.time ?? '00:00:00'}`;
 
 /**
+ * Conversioni di valuta del rapporto delle attività (PayPal), regola deterministica e indipendente dalla lingua del
+ * file. Nel rapporto vero (verificato il 24/11/2026) un pagamento in dollari sono quattro righe dello stesso istante:
+ * il pagamento in valuta (con la controparte; riferimento all'accordo d'addebito o vuoto), la conversione in valuta e,
+ * in euro, la conversione e la ricarica (o, per un rimborso, la conversione e il prelievo), tutte col riferimento al
+ * pagamento; un rimborso porta il riferimento del pagamento originale, anche se quello è mesi prima o non è nel file.
+ * - Gruppi: righe (in euro e in valuta) con la stessa data e ora, unite se una ha come riferimento il codice
+ *   dell'altra o se hanno lo stesso riferimento. Solo dentro lo stesso istante: un rimborso non si mescola con il suo
+ *   pagamento di mesi prima, che ha le sue conversioni.
+ * - Conteggi: ogni riga in valuta di un gruppo con almeno una riga in euro è `FOREIGN_CURRENCY_CONVERTED`, altrimenti
+ *   `FOREIGN_CURRENCY_NOT_CONVERTED`.
+ * - Origine: la sola riga in valuta del gruppo con la controparte (le conversioni di PayPal non ne hanno); se nessuna la
+ *   ha, la sola riga in valuta il cui codice è il riferimento di un'altra riga in valuta del gruppo. Più candidate ⇒
+ *   nessuna origine.
+ * - Conversione in euro: la sola riga in euro del gruppo con lo stesso segno dell'origine (pagamento ⇒ conversione in
+ *   uscita, rimborso ⇒ conversione in entrata); la ricarica o il prelievo ha il segno opposto e resta com'è.
+ * - Solo con un'origine e una conversione certe la riga in euro prende importo d'origine (lordo col segno), valuta e
+ *   controparte; altrimenti nessun collegamento e nessun errore.
+ * Restituisce la mappa riga in euro ⇒ riga d'origine.
+ */
+function linkCurrencyConversions(euro: readonly ParsedRow[], foreign: readonly ParsedRow[], skip: (reason: BankFileSkipReason) => void): Map<ParsedRow, ParsedRow> {
+  const original = new Map<ParsedRow, ParsedRow>();
+  if (foreign.length === 0) return original;
+  const instants = new Map<string, ParsedRow[]>();
+  for (const row of [...euro, ...foreign]) {
+    const key = chronoKey(row);
+    const list = instants.get(key);
+    if (list) list.push(row);
+    else instants.set(key, [row]);
+  }
+  for (const rows of instants.values()) {
+    if (!rows.some((row) => row.currency !== 'EUR')) continue;
+    // union-find sugli indici delle righe dell'istante
+    const parent = rows.map((_, index) => index);
+    const find = (index: number): number => {
+      let at = index;
+      while (parent[at] !== at) {
+        parent[at] = parent[parent[at] as number] as number;
+        at = parent[at] as number;
+      }
+      return at;
+    };
+    const union = (a: number, b: number) => {
+      const [ra, rb] = [find(a), find(b)];
+      if (ra !== rb) parent[Math.max(ra, rb)] = Math.min(ra, rb);
+    };
+    const byTransaction = new Map<string, number[]>();
+    const byReference = new Map<string, number[]>();
+    rows.forEach((row, index) => {
+      if (row.transactionId !== null) byTransaction.set(row.transactionId, [...(byTransaction.get(row.transactionId) ?? []), index]);
+      if (row.referenceId !== null) byReference.set(row.referenceId, [...(byReference.get(row.referenceId) ?? []), index]);
+    });
+    for (const [reference, indexes] of byReference) {
+      for (const index of indexes) union(index, indexes[0] as number);
+      for (const index of byTransaction.get(reference) ?? []) union(index, indexes[0] as number);
+    }
+    const groups = new Map<number, ParsedRow[]>();
+    rows.forEach((row, index) => {
+      const root = find(index);
+      const list = groups.get(root);
+      if (list) list.push(row);
+      else groups.set(root, [row]);
+    });
+    for (const group of groups.values()) {
+      const inCurrency = group.filter((row) => row.currency !== 'EUR');
+      if (inCurrency.length === 0) continue;
+      const inEuro = group.filter((row) => row.currency === 'EUR');
+      for (let index = 0; index < inCurrency.length; index += 1) skip(inEuro.length > 0 ? 'FOREIGN_CURRENCY_CONVERTED' : 'FOREIGN_CURRENCY_NOT_CONVERTED');
+      if (inEuro.length === 0) continue;
+      const named = inCurrency.filter((row) => row.counterpartyName !== null);
+      const referenced = inCurrency.filter((row) => row.transactionId !== null && inCurrency.some((other) => other !== row && other.referenceId === row.transactionId));
+      const source = named.length === 1 ? named[0] : named.length === 0 && referenced.length === 1 ? referenced[0] : undefined;
+      if (source === undefined || source.gross === 0n) continue;
+      const sameSign = inEuro.filter((row) => row.gross !== 0n && row.gross < 0n === source.gross < 0n);
+      if (sameSign.length === 1) original.set(sameSign[0] as ParsedRow, source);
+    }
+  }
+  return original;
+}
+
+/**
  * Rapporto delle attività (PayPal) ⇒ movimenti in euro, in ordine di data e ora. Regole (puntata 56):
  * - solo righe completate (le altre già saltate e contate per stato);
  * - movimento = lordo; commissione diversa da zero ⇒ secondo movimento `fee` col segno, collegato al lordo; il netto,
  *   se c'è, è già stato controllato (lordo + commissione);
- * - valute: i movimenti sono solo in euro. Le righe in un'altra valuta si raggruppano per codice di riferimento (o per
- *   il proprio codice, se non ne hanno): un gruppo con una riga in euro che lo richiama è convertito (le sue righe in
- *   valuta si contano `FOREIGN_CURRENCY_CONVERTED`; se la riga in euro è una sola prende importo, valuta e controparte
- *   della riga d'origine: quella col codice del gruppo, altrimenti la prima del gruppo); senza riga in euro le righe si
- *   contano `FOREIGN_CURRENCY_NOT_CONVERTED`;
+ * - valute: i movimenti sono solo in euro; le righe in un'altra valuta non diventano movimenti. Il collegamento delle
+ *   conversioni è in `linkCurrencyConversions` (regola verificata su un rapporto vero il 24/11/2026): gruppi di righe
+ *   dello stesso istante (data e ora) legate dai codici; le righe in valuta di un gruppo con almeno una riga in euro si
+ *   contano `FOREIGN_CURRENCY_CONVERTED`, le altre `FOREIGN_CURRENCY_NOT_CONVERTED`; la sola riga in euro della
+ *   conversione prende importo, valuta e controparte della riga d'origine, quando è certa;
  * - lordo e commissione entrambi zero ⇒ riga saltata `ZERO_AMOUNT`; lordo zero con una commissione ⇒ `ROW_AMOUNT_ZERO`;
  * - codici della transazione unici tra le righe in euro (`ROW_TRANSACTION_ID_DUPLICATE`);
  * - ordine: per data e ora; se il file è dal più recente (prima riga dopo l'ultima) si rovescia prima, così a parità di
@@ -850,7 +930,7 @@ function buildActivityMovements(
   skip: (reason: BankFileSkipReason) => void,
   movements: BankFileMovement[],
 ): { openingBalance: string; closingBalance: string } | null {
-  const foreignGroups = new Map<string, ParsedRow[]>();
+  const foreign: ParsedRow[] = [];
   const euro: ParsedRow[] = [];
   for (const row of parsed) {
     if (row.currency === 'EUR') {
@@ -861,28 +941,9 @@ function buildActivityMovements(
       euro.push(row);
       continue;
     }
-    const key = row.referenceId ?? row.transactionId ?? `row:${row.row}`;
-    const group = foreignGroups.get(key) ?? [];
-    group.push(row);
-    foreignGroups.set(key, group);
+    foreign.push(row);
   }
-  const euroByGroup = new Map<string, ParsedRow[]>();
-  for (const row of euro) {
-    if (row.referenceId !== null && foreignGroups.has(row.referenceId)) {
-      const list = euroByGroup.get(row.referenceId) ?? [];
-      list.push(row);
-      euroByGroup.set(row.referenceId, list);
-    }
-  }
-  const original = new Map<ParsedRow, ParsedRow>();
-  for (const [key, group] of foreignGroups) {
-    const converted = euroByGroup.get(key);
-    for (let index = 0; index < group.length; index += 1) skip(converted ? 'FOREIGN_CURRENCY_CONVERTED' : 'FOREIGN_CURRENCY_NOT_CONVERTED');
-    if (converted?.length === 1) {
-      const source = group.find((row) => row.transactionId === key) ?? (group[0] as ParsedRow);
-      original.set(converted[0] as ParsedRow, source);
-    }
-  }
+  const original = linkCurrencyConversions(euro, foreign, skip);
   if (activity.transactionId !== undefined) {
     const seen = new Map<string, number>();
     for (const row of euro) {

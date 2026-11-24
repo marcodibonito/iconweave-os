@@ -1,4 +1,4 @@
-import { BANK_PAYPAL_PRESET_NOTE, type BankAccountResponse, type BankFileFormat, type BankImportProfilesResponse } from '@iconweave/contracts';
+import { BANK_PAYPAL_PRESET_NOTE, BANK_PAYPAL_PRESET_VERIFIED, type BankAccountResponse, type BankFileFormat, type BankImportProfilesResponse } from '@iconweave/contracts';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { BankProfileEditor } from '../../../../../components/bank-profile-editor';
@@ -70,8 +70,9 @@ export default async function BankImportProfilePage({ params, searchParams }: { 
       {account.data.kind === 'paypal' && (
         <Card title="Profilo proposto per PayPal">
           <p className="ui-form-note">
-            Riempie i campi con le colonne del rapporto «Attività» di PayPal: data, ora, nome, tipo, stato, valuta, lordo, tariffa, netto, codici della
-            transazione e saldo. Non salva nulla: guarda l’anteprima con il tuo file e poi salva.
+            Riempie i campi con le colonne del rapporto «Attività» di PayPal: data, ora, descrizione (tipo e causale), nome, valuta, lordo, tariffa,
+            netto, saldo, codici della transazione e numero della fattura pro-forma. Il rapporto non ha la colonna dello stato. Non salva nulla: guarda
+            l’anteprima con il tuo file e poi salva.
           </p>
           <p className="ui-form-note">
             <Link href={presetHref('it')} aria-current={presetLanguage === 'it' ? 'page' : undefined}>
@@ -89,7 +90,13 @@ export default async function BankImportProfilePage({ params, searchParams }: { 
             )}
           </p>
           <Notice tone="info">{BANK_PAYPAL_PRESET_NOTE}</Notice>
-          {presetLanguage && <Notice tone="info">Campi riempiti con il profilo proposto ({presetLanguage === 'it' ? 'italiano' : 'inglese'}): non ancora salvato.</Notice>}
+          {presetLanguage && (
+            <Notice tone="info">
+              Campi riempiti con il profilo proposto ({presetLanguage === 'it' ? 'italiano' : 'inglese'},{' '}
+              {BANK_PAYPAL_PRESET_VERIFIED[presetLanguage] ? 'intestazioni verificate su un rapporto vero' : 'intestazioni non ancora verificate su un rapporto vero'}): non ancora
+              salvato.
+            </Notice>
+          )}
         </Card>
       )}
       <Card title={state.current ? 'Cambia il profilo' : 'Scrivi il profilo'}>
