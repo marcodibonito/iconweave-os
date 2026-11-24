@@ -8,6 +8,9 @@ import type {
   BankStatementUploadResponse,
   BankTransactionResponse,
   BankTransactionTotals,
+  InternalTransferProposalListResponse,
+  InternalTransferResponse,
+  InternalTransferSide,
 } from '@iconweave/contracts';
 
 const ACCOUNT_ID = '00000000-0000-4000-8000-0000000000b1';
@@ -15,8 +18,10 @@ const IMPORT_ID = '00000000-0000-4000-8000-0000000000c1';
 
 export const DEMO_BANK_ACCOUNT: BankAccountResponse = {
   id: ACCOUNT_ID,
+  kind: 'bank',
   name: 'Conto corrente principale',
   iban: 'IT60X0542811101000000123456',
+  providerAccountRef: null,
   ibanMasked: 'IT60 •••• 3456',
   currency: 'EUR',
   active: true,
@@ -44,8 +49,18 @@ const base = {
   accountId: ACCOUNT_ID,
   accountName: 'Conto corrente principale',
   importId: IMPORT_ID,
+  accountKind: 'bank' as const,
   currency: 'EUR' as const,
   reversal: false,
+  entryKind: 'transaction' as const,
+  parentTransactionId: null,
+  fee: null,
+  originalAmount: null,
+  originalCurrency: null,
+  providerTransactionId: null,
+  providerReferenceId: null,
+  providerType: null,
+  internalTransfer: null,
   batchCount: 1,
   counterpartyIban: null,
   creditorReference: null,
@@ -101,6 +116,7 @@ export const DEMO_BANK_UPLOAD: BankStatementUploadResponse = {
       id: IMPORT_ID,
       accountId: ACCOUNT_ID,
       accountName: 'Conto corrente principale',
+      accountKind: 'bank',
       ibanMasked: 'IT60 •••• 3456',
       fileName: 'estratto-ottobre-2026.xml',
       fileSha256: 'a3f1c2d4e5b6978877665544332211009988776655443322110099887766554e',
@@ -121,10 +137,12 @@ export const DEMO_BANK_UPLOAD: BankStatementUploadResponse = {
       entriesNew: 38,
       entriesExisting: 3,
       pendingSkipped: 1,
+      skipped: { reasons: {}, statuses: {} },
       uploadedAt: '2026-11-02T09:14:00.000Z',
     },
   ],
   totals: { entriesRead: 41, entriesNew: 38, entriesExisting: 3, pendingSkipped: 1 },
+  skipped: { reasons: {}, statuses: {} },
 };
 
 /** Corpo d'errore dell'API per un estratto i cui saldi non tornano (dimostrativo). */
@@ -172,10 +190,12 @@ export const DEMO_BANK_FILE_PREVIEW: BankStatementPreviewResponse = {
     periodFrom: '2026-10-27',
     periodTo: '2026-10-30',
     totals: { incoming: '2400.00', outgoing: '-1339.90', net: '1060.10' },
+    skipped: { reasons: {}, statuses: {} },
+    fileBalances: null,
     movements: [
-      { row: 3, bookingDate: '2026-10-30', valueDate: '2026-10-30', amount: '2400.00', counterpartyName: null, remittance: 'Bonifico da Cliente Dimostrativo Srl saldo fattura 41/2026', reference: null },
-      { row: 4, bookingDate: '2026-10-28', valueDate: '2026-10-28', amount: '-89.90', counterpartyName: null, remittance: '<b>Canone</b> hosting =SOMMA(A1:A2)', reference: null },
-      { row: 5, bookingDate: '2026-10-27', valueDate: '2026-10-27', amount: '-1250.00', counterpartyName: null, remittance: 'Distinta stipendi', reference: null },
+      { row: 3, bookingDate: '2026-10-30', valueDate: '2026-10-30', amount: '2400.00', counterpartyName: null, entryKind: 'transaction', originalAmount: null, originalCurrency: null, providerTransactionId: null, providerType: null, remittance: 'Bonifico da Cliente Dimostrativo Srl saldo fattura 41/2026', reference: null },
+      { row: 4, bookingDate: '2026-10-28', valueDate: '2026-10-28', amount: '-89.90', counterpartyName: null, entryKind: 'transaction', originalAmount: null, originalCurrency: null, providerTransactionId: null, providerType: null, remittance: '<b>Canone</b> hosting =SOMMA(A1:A2)', reference: null },
+      { row: 5, bookingDate: '2026-10-27', valueDate: '2026-10-27', amount: '-1250.00', counterpartyName: null, entryKind: 'transaction', originalAmount: null, originalCurrency: null, providerTransactionId: null, providerType: null, remittance: 'Distinta stipendi', reference: null },
     ],
   },
 };
@@ -209,7 +229,17 @@ export const DEMO_BANK_PROFILE_CONFIG: BankImportProfileConfig = {
     description: { kind: 'header', header: 'Descrizione' },
     counterparty: null,
     reference: null,
+    time: null,
+    fee: null,
+    net: null,
+    status: null,
+    type: null,
+    currency: null,
+    transactionId: null,
+    referenceId: null,
+    balance: null,
   },
+  completedStatuses: [],
 };
 
 /** Esito di un caricamento CSV senza saldi. */
@@ -240,4 +270,216 @@ export const DEMO_BANK_CSV_UPLOAD: BankStatementUploadResponse = {
     },
   ],
   totals: { entriesRead: 3, entriesNew: 3, entriesExisting: 0, pendingSkipped: 0 },
+  skipped: { reasons: {}, statuses: {} },
 };
+
+// ——— Conto PayPal e giroconti (puntata 56): dati inventati, nessun conto vero ———
+
+const PAYPAL_ACCOUNT_ID = '00000000-0000-4000-8000-0000000000b3';
+const PAYPAL_IMPORT_ID = '00000000-0000-4000-8000-0000000000c3';
+
+export const DEMO_PAYPAL_ACCOUNT: BankAccountResponse = {
+  ...DEMO_BANK_ACCOUNT,
+  id: PAYPAL_ACCOUNT_ID,
+  kind: 'paypal',
+  name: 'PayPal aziendale',
+  iban: null,
+  ibanMasked: null,
+  providerAccountRef: 'DEMO123ABC456',
+  lastStatement: { importId: PAYPAL_IMPORT_ID, periodTo: '2026-10-31', closingBalance: '318.45', uploadedAt: '2026-11-02T09:20:00.000Z' },
+  lastImport: { importId: PAYPAL_IMPORT_ID, format: 'csv', periodTo: '2026-10-31', uploadedAt: '2026-11-02T09:20:00.000Z', hasBalances: true },
+  importProfiles: { csv: 1, xlsx: null },
+  transactionCount: 5,
+};
+
+const paypalBase = {
+  ...base,
+  accountId: PAYPAL_ACCOUNT_ID,
+  accountName: 'PayPal aziendale',
+  accountKind: 'paypal' as const,
+  importId: PAYPAL_IMPORT_ID,
+};
+
+const PAYPAL_SALE_ID = '00000000-0000-4000-8000-0000000000d4';
+const PAYPAL_FEE_ID = '00000000-0000-4000-8000-0000000000d5';
+const PAYPAL_OUT_ID = '00000000-0000-4000-8000-0000000000d6';
+const BANK_IN_ID = '00000000-0000-4000-8000-0000000000d7';
+const TRANSFER_ID = '00000000-0000-4000-8000-0000000000f1';
+
+/** Incasso con la sua commissione, pagamento in dollari convertito, prelievo verso la banca (giroconto confermato). */
+export const DEMO_PAYPAL_TRANSACTIONS: BankTransactionResponse[] = [
+  {
+    ...paypalBase,
+    id: PAYPAL_SALE_ID,
+    bookingDate: '2026-10-29',
+    valueDate: '2026-10-29',
+    amount: '120.00',
+    direction: 'incoming',
+    counterpartyName: 'Cliente Dimostrativo',
+    remittance: null,
+    providerTransactionId: '1AB23456CD789012E',
+    providerType: 'Pagamento Express Checkout',
+    fee: { id: PAYPAL_FEE_ID, amount: '-4.43' },
+  },
+  {
+    ...paypalBase,
+    id: PAYPAL_FEE_ID,
+    bookingDate: '2026-10-29',
+    valueDate: '2026-10-29',
+    amount: '-4.43',
+    direction: 'outgoing',
+    counterpartyName: null,
+    remittance: null,
+    entryKind: 'fee',
+    parentTransactionId: PAYPAL_SALE_ID,
+    providerTransactionId: '1AB23456CD789012E',
+  },
+  {
+    ...paypalBase,
+    id: '00000000-0000-4000-8000-0000000000d8',
+    bookingDate: '2026-10-25',
+    valueDate: '2026-10-25',
+    amount: '-27.12',
+    direction: 'outgoing',
+    counterpartyName: 'Servizio Esempio Inc.',
+    remittance: null,
+    originalAmount: '-29.00',
+    originalCurrency: 'USD',
+    providerTransactionId: '2BC34567DE890123F',
+    providerType: 'Pagamento preautorizzato',
+  },
+  {
+    ...paypalBase,
+    id: PAYPAL_OUT_ID,
+    bookingDate: '2026-10-20',
+    valueDate: '2026-10-20',
+    amount: '-500.00',
+    direction: 'outgoing',
+    counterpartyName: null,
+    remittance: null,
+    providerTransactionId: '3CD45678EF901234G',
+    providerType: 'Trasferimento avviato dall’utente',
+    internalTransfer: {
+      id: TRANSFER_ID,
+      side: 'outgoing',
+      otherTransactionId: BANK_IN_ID,
+      otherAccountId: ACCOUNT_ID,
+      otherAccountName: 'Conto corrente principale',
+      otherBookingDate: '2026-10-21',
+      createdAt: '2026-11-02T10:00:00.000Z',
+    },
+  },
+];
+
+export const DEMO_PAYPAL_UPLOAD: BankStatementUploadResponse = {
+  fileSha256: 'c5f3e4d6a7b8190099887766554433221100998877665544332211009988776a',
+  fileName: 'attivita-paypal-ottobre.csv',
+  imports: [
+    {
+      ...(DEMO_BANK_UPLOAD.imports[0] as BankStatementImportResponse),
+      id: PAYPAL_IMPORT_ID,
+      accountId: PAYPAL_ACCOUNT_ID,
+      accountName: 'PayPal aziendale',
+      accountKind: 'paypal',
+      ibanMasked: null,
+      fileName: 'attivita-paypal-ottobre.csv',
+      fileSha256: 'c5f3e4d6a7b8190099887766554433221100998877665544332211009988776a',
+      format: 'csv',
+      camtVersion: null,
+      profileId: '00000000-0000-4000-8000-0000000000e2',
+      profileVersion: 1,
+      declaredBalances: 'file',
+      messageId: null,
+      statementRef: null,
+      periodFrom: '2026-10-01',
+      periodTo: '2026-10-31',
+      openingBalance: '230.00',
+      closingBalance: '318.45',
+      entriesRead: 5,
+      entriesNew: 5,
+      entriesExisting: 0,
+      pendingSkipped: 0,
+      skipped: { reasons: { FOREIGN_CURRENCY_CONVERTED: 4 }, statuses: {} },
+    },
+  ],
+  totals: { entriesRead: 5, entriesNew: 5, entriesExisting: 0, pendingSkipped: 0 },
+  skipped: { reasons: { FOREIGN_CURRENCY_CONVERTED: 4 }, statuses: {} },
+};
+
+/** Saldo progressivo che non torna (rapporto filtrato). */
+export const DEMO_PAYPAL_RUNNING_BALANCE_ERROR: BankStatementPreviewResponse = {
+  ...DEMO_BANK_FILE_PREVIEW,
+  interpretation: {
+    ok: false,
+    reason: 'RUNNING_BALANCE_MISMATCH',
+    message: 'Il saldo progressivo non torna.',
+    details: { row: 7, column: 'L', field: 'balance', expected: '412.30', found: '398.10' },
+  },
+};
+
+const proposalMovement = (
+  transactionId: string,
+  accountId: string,
+  accountName: string,
+  accountKind: 'bank' | 'paypal',
+  bookingDate: string,
+  amount: string,
+  counterpartyName: string | null,
+  remittance: string | null,
+  providerType: string | null,
+): InternalTransferSide => ({
+  transactionId,
+  accountId,
+  accountName,
+  accountKind,
+  bookingDate,
+  amount,
+  counterpartyName,
+  remittance,
+  providerType,
+});
+
+export const DEMO_TRANSFER_PROPOSALS: InternalTransferProposalListResponse = {
+  maxDays: 5,
+  truncated: false,
+  items: [
+    {
+      outgoing: proposalMovement('00000000-0000-4000-8000-0000000000d9', PAYPAL_ACCOUNT_ID, 'PayPal aziendale', 'paypal', '2026-10-10', '-300.00', null, null, 'Trasferimento avviato dall’utente'),
+      incoming: proposalMovement('00000000-0000-4000-8000-0000000000da', ACCOUNT_ID, 'Conto corrente principale', 'bank', '2026-10-12', '300.00', 'PayPal Europe S.a r.l. et Cie S.C.A.', 'Bonifico da PayPal', null),
+      amount: '300.00',
+      currency: 'EUR',
+      daysApart: 2,
+      score: 130,
+      scoreReasons: ['PAYPAL_IN_BANK_TEXT', 'PAYPAL_TRANSFER_TYPE'],
+      ambiguous: false,
+    },
+    {
+      outgoing: proposalMovement('00000000-0000-4000-8000-0000000000db', ACCOUNT_ID, 'Conto corrente principale', 'bank', '2026-10-03', '-50.00', null, 'Ricarica', null),
+      incoming: proposalMovement('00000000-0000-4000-8000-0000000000dc', PAYPAL_ACCOUNT_ID, 'PayPal aziendale', 'paypal', '2026-10-03', '50.00', null, null, 'Pagamento ricevuto'),
+      amount: '50.00',
+      currency: 'EUR',
+      daysApart: 0,
+      score: 100,
+      scoreReasons: ['SAME_DAY'],
+      ambiguous: true,
+    },
+  ],
+  total: 2,
+  limit: 50,
+  offset: 0,
+};
+
+export const DEMO_TRANSFERS: InternalTransferResponse[] = [
+  {
+    id: TRANSFER_ID,
+    status: 'confirmed',
+    amount: '500.00',
+    currency: 'EUR',
+    outgoing: proposalMovement(PAYPAL_OUT_ID, PAYPAL_ACCOUNT_ID, 'PayPal aziendale', 'paypal', '2026-10-20', '-500.00', null, null, 'Trasferimento avviato dall’utente'),
+    incoming: proposalMovement(BANK_IN_ID, ACCOUNT_ID, 'Conto corrente principale', 'bank', '2026-10-21', '500.00', 'PayPal Europe S.a r.l. et Cie S.C.A.', 'Bonifico da PayPal', null),
+    discardReason: null,
+    createdAt: '2026-11-02T10:00:00.000Z',
+    cancelledAt: null,
+    cancelReason: null,
+  },
+];

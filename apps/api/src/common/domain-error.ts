@@ -222,6 +222,16 @@ const statusByCode: Record<DomainErrorCode, number> = {
   BANK_PROFILE_VERSION_CONFLICT: 409,
   // file CSV o Excel su un conto senza profilo di lettura per quel formato (`field: 'accountId'`, corpo con `format`)
   BANK_PROFILE_MISSING: 422,
+  // conto PayPal: IBAN o identificativo del conto commerciante incoerenti col tipo (`field`)
+  BANK_ACCOUNT_KIND_MISMATCH: 422,
+  // nome di un conto PayPal o identificativo del conto commerciante già usati (`field`)
+  BANK_ACCOUNT_DUPLICATE: 409,
+  // formato non ammesso per il tipo del conto (CAMT.053 su un conto PayPal; `field: 'accountId'`)
+  BANK_STATEMENT_FORMAT_NOT_ALLOWED: 422,
+  // giroconti: un movimento è già in un giroconto confermato, coppia già scartata o giroconto non annullabile
+  INTERNAL_TRANSFER_CONFLICT: 409,
+  // i due movimenti non formano un giroconto (corpo con `reasons`)
+  INTERNAL_TRANSFER_INVALID: 422,
   AMOUNT_INVALID: 422,
   RATE_INVALID: 422,
   MEASURE_INVALID: 422,

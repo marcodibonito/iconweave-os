@@ -2,6 +2,7 @@
 // ritorno (valori iniziali dal profilo salvato), con gli errori sul campo del modulo. Logica pura, provata in
 // bank-profile-forms.test.ts. Il profilo lo valida lo schema dei contratti; la lettura vera la fa l'API.
 import {
+  BANK_ACTIVITY_COLUMNS,
   BANK_CSV_DELIMITERS,
   BANK_CSV_ENCODINGS,
   BANK_DATE_FORMATS,
@@ -11,11 +12,18 @@ import {
   type BankFileFormat,
   type BankImportProfileConfig,
   bankImportProfileConfigSchema,
+  BANK_PAYPAL_PRESETS,
+  type BankPaypalPresetLanguage,
 } from '@iconweave/contracts';
 
-/** Campi delle colonne nel modulo (`col.<nome>`), nell'ordine in cui compaiono. */
-export const PROFILE_COLUMN_FIELDS = ['bookingDate', 'valueDate', 'amount', 'debit', 'credit', 'description', 'counterparty', 'reference'] as const;
+/** Campi delle colonne di base nel modulo (`col.<nome>`), nell'ordine in cui compaiono. */
+export const PROFILE_BASE_COLUMN_FIELDS = ['bookingDate', 'valueDate', 'amount', 'debit', 'credit', 'description', 'counterparty', 'reference'] as const;
+/** Colonne del rapporto delle attività (PayPal, puntata 56): tutte facoltative; con una di loro il file si legge riga per transazione. */
+export const PROFILE_ACTIVITY_FIELDS = BANK_ACTIVITY_COLUMNS;
+export const PROFILE_COLUMN_FIELDS = [...PROFILE_BASE_COLUMN_FIELDS, ...PROFILE_ACTIVITY_FIELDS] as const;
 export type ProfileColumnField = (typeof PROFILE_COLUMN_FIELDS)[number];
+/** Campo degli stati considerati completati: uno per riga. */
+export const PROFILE_STATUSES_FIELD = 'completedStatuses';
 
 export const PROFILE_COLUMN_LABEL: Readonly<Record<ProfileColumnField, string>> = {
   bookingDate: 'Data dell’operazione',
@@ -26,6 +34,28 @@ export const PROFILE_COLUMN_LABEL: Readonly<Record<ProfileColumnField, string>> 
   description: 'Causale o descrizione',
   counterparty: 'Controparte',
   reference: 'Riferimento',
+  time: 'Ora',
+  fee: 'Commissione (col segno)',
+  net: 'Netto (lordo più commissione)',
+  status: 'Stato',
+  type: 'Tipo di transazione',
+  currency: 'Valuta',
+  transactionId: 'Codice della transazione',
+  referenceId: 'Codice di riferimento',
+  balance: 'Saldo progressivo',
+};
+
+/** Che cosa fa ogni colonna del rapporto delle attività (aiuto sotto il campo). */
+export const PROFILE_ACTIVITY_HINT: Readonly<Record<(typeof PROFILE_ACTIVITY_FIELDS)[number], string>> = {
+  time: 'Solo per ordinare le righe dello stesso giorno.',
+  fee: 'Diventa un movimento a parte, collegato al suo (l’importo resta il lordo).',
+  net: 'Se c’è, si controlla che lordo più commissione dia il netto.',
+  status: 'Con lo stato si leggono solo le righe completate: le altre si saltano e si contano.',
+  type: 'Si conserva come dato e aiuta a riconoscere i giroconti.',
+  currency: 'Le righe in un’altra valuta si saltano e si contano; quelle convertite passano l’importo d’origine alla riga in euro.',
+  transactionId: 'Evita i doppioni tra un caricamento e l’altro.',
+  referenceId: 'Collega una riga alla transazione d’origine (conversioni, rimborsi).',
+  balance: 'Si controlla riga per riga e dà i saldi iniziale e finale del caricamento.',
 };
 
 /** Colonne obbligatorie secondo il modo dell'importo; le altre si possono lasciare vuote. */
@@ -83,6 +113,8 @@ export interface ProfileFormValues {
   columnsBy: 'header' | 'letter';
   amountMode: 'single' | 'debit_credit';
   columns: Record<ProfileColumnField, string>;
+  /** Stati completati, uno per riga. */
+  completedStatuses: string;
 }
 
 const emptyColumns = (): Record<ProfileColumnField, string> =>
@@ -106,6 +138,7 @@ export function profileFormValues(profile: BankImportProfileConfig | null, forma
       columnsBy: format === 'csv' ? 'header' : 'letter',
       amountMode: 'single',
       columns: emptyColumns(),
+      completedStatuses: '',
     };
   }
   const columnsBy = profile.columns.bookingDate.kind;
@@ -116,6 +149,7 @@ export function profileFormValues(profile: BankImportProfileConfig | null, forma
   columns.description = text(profile.columns.description);
   columns.counterparty = text(profile.columns.counterparty);
   columns.reference = text(profile.columns.reference);
+  for (const name of PROFILE_ACTIVITY_FIELDS) columns[name] = text(profile.columns[name]);
   if (profile.columns.amount.mode === 'single') columns.amount = text(profile.columns.amount.amount);
   else {
     columns.debit = text(profile.columns.amount.debit);
@@ -136,7 +170,23 @@ export function profileFormValues(profile: BankImportProfileConfig | null, forma
     columnsBy,
     amountMode: profile.columns.amount.mode,
     columns,
+    completedStatuses: profile.completedStatuses.join('\n'),
   };
+}
+
+/** Profilo proposto per il rapporto delle attività di PayPal nel formato della pagina (Excel: primo foglio). */
+export function paypalPresetConfig(language: BankPaypalPresetLanguage, format: BankFileFormat): BankImportProfileConfig {
+  const preset = BANK_PAYPAL_PRESETS[language];
+  if (format === 'csv') return preset;
+  const { delimiter: _delimiter, encoding: _encoding, ...rest } = preset;
+  return { ...rest, format: 'xlsx', sheet: { kind: 'index', index: 1 } };
+}
+
+/** Lingua del profilo proposto chiesta nell'indirizzo (`?proposto=paypal-it|paypal-en`); altro ⇒ nessuna. */
+export function presetLanguageOf(value: string | undefined): BankPaypalPresetLanguage | null {
+  if (value === 'paypal-it') return 'it';
+  if (value === 'paypal-en') return 'en';
+  return null;
 }
 
 const textOf = (form: FormData, name: string): string => {
@@ -195,7 +245,17 @@ export function profileFromForm(form: FormData, format: BankFileFormat): Profile
       description: ref('description'),
       counterparty: ref('counterparty'),
       reference: ref('reference'),
+      ...Object.fromEntries(PROFILE_ACTIVITY_FIELDS.map((name) => [name, ref(name)])),
     },
+    completedStatuses: (() => {
+      const value = form.get(PROFILE_STATUSES_FIELD);
+      return typeof value === 'string'
+        ? value
+            .split(/\r?\n/)
+            .map((line) => line.trim())
+            .filter((line) => line !== '')
+        : [];
+    })(),
   };
   const input =
     format === 'csv'
@@ -231,5 +291,6 @@ export function describeProfile(profile: BankImportProfileConfig): string {
   const where = profile.format === 'csv' ? `${DELIMITER_LABEL[profile.delimiter].replace(/ \(.*\)$/, '').toLowerCase()}, ${profile.encoding.toUpperCase()}` : profile.sheet.kind === 'name' ? `foglio «${profile.sheet.name}»` : `foglio ${profile.sheet.index}`;
   const header = profile.headerRow === null ? 'senza intestazioni' : `intestazioni alla riga ${profile.headerRow}`;
   const amount = profile.columns.amount.mode === 'single' ? 'importo col segno' : 'dare e avere';
-  return `${where}; ${header}; date ${DATE_FORMAT_LABEL[profile.dateFormat]}; ${amount}`;
+  const activity = PROFILE_ACTIVITY_FIELDS.some((name) => profile.columns[name] !== null) ? '; rapporto delle attività (una riga per transazione)' : '';
+  return `${where}; ${header}; date ${DATE_FORMAT_LABEL[profile.dateFormat]}; ${amount}${activity}`;
 }

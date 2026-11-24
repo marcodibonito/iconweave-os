@@ -5,6 +5,7 @@ import { BankIcon } from '../../../components/icons';
 import { ButtonLink, Card, DataTable, EmptyState, Notice, PageHeader, Pagination } from '../../../components/ui';
 import { WorkPage } from '../../../components/work-page';
 import { apiGet } from '../../../lib/api-data';
+import { accountLabel } from '../../../lib/bank-labels';
 import { importFilters } from '../../../lib/bank-params';
 import {
   apiListQuery,
@@ -68,7 +69,7 @@ export default async function BankImportsPage({ searchParams }: { searchParams: 
               label: 'Conto',
               value: conto ?? '',
               allLabel: 'Tutti i conti',
-              options: accountList.map((account) => ({ value: account.id, label: `${account.name} · ${account.ibanMasked}` })),
+              options: accountList.map((account) => ({ value: account.id, label: accountLabel(account) })),
             },
           ]}
         />

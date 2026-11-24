@@ -6,7 +6,7 @@ import { BalanceAmount } from '../../../../components/bank';
 import { ButtonLink, Card, DataList, PageHeader } from '../../../../components/ui';
 import { WorkPage } from '../../../../components/work-page';
 import { apiGet } from '../../../../lib/api-data';
-import { balanceSourceText, importFormatText } from '../../../../lib/bank-labels';
+import { accountLabel, balanceSourceText, importFormatText, skippedText } from '../../../../lib/bank-labels';
 import { countLabel, formatDate, formatDateTime } from '../../../../lib/format';
 import { requireOwner } from '../../../../lib/session';
 import { ServiceUnavailable } from '../../../service-unavailable';
@@ -57,7 +57,7 @@ export default async function BankImportPage({ params }: { params: Promise<{ id:
       <Card title="Estratto">
         <DataList
           items={[
-            { label: 'Conto', value: <Link href={`/banca/conti/${row.accountId}`}>{`${row.accountName} · ${row.ibanMasked}`}</Link> },
+            { label: 'Conto', value: <Link href={`/banca/conti/${row.accountId}`}>{accountLabel({ name: row.accountName, ibanMasked: row.ibanMasked })}</Link> },
             { label: 'Periodo', value: `dal ${formatDate(row.periodFrom)} al ${formatDate(row.periodTo)}` },
             { label: 'Saldo iniziale', value: balanceView(row.openingBalance, balanceSourceText(row, 'opening')) },
             { label: 'Saldo finale', value: balanceView(row.closingBalance, balanceSourceText(row, 'closing')) },
@@ -65,6 +65,7 @@ export default async function BankImportPage({ params }: { params: Promise<{ id:
             { label: 'Nuovi', value: row.entriesNew > 0 ? <Link href={`/banca/movimenti?caricamento=${row.id}`}>{String(row.entriesNew)}</Link> : '0' },
             { label: 'Già presenti, non ripetuti', value: String(row.entriesExisting) },
             { label: 'Non contabilizzati, saltati', value: String(row.pendingSkipped) },
+            ...(skippedText(row.skipped) ? [{ label: 'Righe del file saltate', value: skippedText(row.skipped) }] : []),
           ]}
         />
       </Card>

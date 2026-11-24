@@ -481,7 +481,7 @@ export function mapCamt053Document(document: XmlNode, namespace: string | null):
 // ---------------------------------------------------------------------------------------------------------------
 
 /** Forma della chiave di deduplica (anche nel CHECK del database). */
-export const BANK_DEDUP_KEY_PATTERN = /^(svcr:[^\s].{0,139}|hash:[0-9a-f]{64})$/;
+export const BANK_DEDUP_KEY_PATTERN = /^(svcr:[^\s].{0,139}|hash:[0-9a-f]{64}|txid:[^\s:]{1,120}(:fee)?)$/;
 
 /** Contenuto del movimento che entra nell'impronta quando la banca non dà `AcctSvcrRef`. */
 export function bankEntryFingerprint(iban: string, entry: BankEntry, ordinal: number): string {
@@ -536,4 +536,28 @@ export function bankDedupKeys(statements: ReadonlyArray<Pick<BankStatement, 'iba
       return ordinal === 0 ? base : bankEntryFingerprint(statement.iban, entry, ordinal);
     }),
   );
+}
+
+/** Movimento letto da un file CSV o Excel, con il codice del fornitore se c'è (rapporto delle attività PayPal). */
+export interface BankFileDedupEntry extends BankEntry {
+  entryKind: 'transaction' | 'fee';
+  providerTransactionId: string | null;
+}
+
+/**
+ * Chiavi di deduplica dei movimenti di un file CSV o Excel. Con il codice della transazione del fornitore (unico per
+ * conto, controllato alla lettura) ⇒ `txid:<codice>` e, per la sua commissione, `txid:<codice>:fee`: lo stesso movimento
+ * in due esportazioni ha la stessa chiave anche se cambiano testi o ordine. Senza ⇒ l'impronta di `bankDedupKeys`, con
+ * `accountKey` al posto dell'IBAN (l'IBAN del conto bancario; per un conto senza IBAN una chiave stabile del conto, per
+ * esempio `PAYPAL:<id del conto>`).
+ */
+export function bankFileDedupKeys(accountKey: string, entries: readonly BankFileDedupEntry[]): string[] {
+  const hashed = bankDedupKeys([{ iban: accountKey, entries: entries.filter((entry) => entry.providerTransactionId === null) }])[0] ?? [];
+  let next = 0;
+  return entries.map((entry) => {
+    if (entry.providerTransactionId !== null) return `txid:${entry.providerTransactionId}${entry.entryKind === 'fee' ? ':fee' : ''}`;
+    const key = hashed[next];
+    next += 1;
+    return key as string;
+  });
 }

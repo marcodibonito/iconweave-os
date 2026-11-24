@@ -1,6 +1,6 @@
 import { bankImportProfileConfigSchema } from '@iconweave/contracts';
 import { describe, expect, it } from 'vitest';
-import { describeProfile, profileFieldOf, profileFieldOfApi, profileFormValues, profileFromForm } from './bank-profile-forms';
+import { describeProfile, paypalPresetConfig, presetLanguageOf, profileFieldOf, profileFieldOfApi, profileFormValues, profileFromForm } from './bank-profile-forms';
 
 const form = (values: Record<string, string>): FormData => {
   const data = new FormData();
@@ -141,5 +141,63 @@ describe('percorsi degli errori ⇒ campi del modulo', () => {
     expect(profileFieldOf(['skipTop'])).toBe('skipTop');
     expect(profileFieldOfApi('config.columns.amount.credit.header')).toBe('col.credit');
     expect(profileFieldOfApi('profile.dateFormat')).toBe('dateFormat');
+  });
+});
+
+describe('rapporto delle attività (PayPal, puntata 56)', () => {
+  it('colonne facoltative e stati completati, uno per riga', () => {
+    const result = profileFromForm(
+      form({ ...csvBase, 'col.fee': 'Tariffa', 'col.status': 'Stato', 'col.transactionId': 'Codice transazione', completedStatuses: ' Completata \n\nCompleted\n' }),
+      'csv',
+    );
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.config.columns.fee).toEqual({ kind: 'header', header: 'Tariffa' });
+    expect(result.config.columns.balance).toBeNull();
+    expect(result.config.completedStatuses).toEqual(['Completata', 'Completed']);
+    expect(describeProfile(result.config)).toContain('rapporto delle attività');
+  });
+
+  it('colonna dello stato senza stati completati ⇒ errore sul campo', () => {
+    const result = profileFromForm(form({ ...csvBase, 'col.status': 'Stato' }), 'csv');
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.fieldErrors.completedStatuses).toBeDefined();
+  });
+
+  it('profilo proposto: andata e ritorno dal modulo, anche in Excel', () => {
+    for (const format of ['csv', 'xlsx'] as const) {
+      const config = paypalPresetConfig('it', format);
+      const values = profileFormValues(config, format);
+      expect(values.columns.fee).toBe('Tariffa');
+      expect(values.columns.type).toBe('Descrizione');
+      expect(values.columns.status).toBe('');
+      expect(values.completedStatuses).toBe('');
+      const data: Record<string, string> = {
+        headerRow: values.headerRow,
+        skipTop: values.skipTop,
+        skipBottom: values.skipBottom,
+        dateFormat: values.dateFormat,
+        decimalSeparator: values.decimalSeparator,
+        thousandsSeparator: values.thousandsSeparator,
+        delimiter: values.delimiter,
+        encoding: values.encoding,
+        sheetKind: values.sheetKind,
+        sheetIndex: values.sheetIndex,
+        columnsBy: values.columnsBy,
+        amountMode: values.amountMode,
+        completedStatuses: values.completedStatuses,
+        ...Object.fromEntries(Object.entries(values.columns).filter(([, value]) => value !== '').map(([name, value]) => [`col.${name}`, value])),
+      };
+      const result = profileFromForm(form(data), format);
+      expect(result.ok).toBe(true);
+      if (result.ok) expect(result.config).toEqual(bankImportProfileConfigSchema.parse(config));
+    }
+  });
+
+  it('lingua del profilo proposto dall’indirizzo', () => {
+    expect(presetLanguageOf('paypal-it')).toBe('it');
+    expect(presetLanguageOf('paypal-en')).toBe('en');
+    expect(presetLanguageOf('altro')).toBeNull();
+    expect(presetLanguageOf(undefined)).toBeNull();
   });
 });

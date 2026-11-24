@@ -5,6 +5,7 @@ import { BankIcon } from '../../../components/icons';
 import { ButtonLink, Card, DataTable, EmptyState, Notice, PageHeader, Pagination, SearchBar } from '../../../components/ui';
 import { WorkPage } from '../../../components/work-page';
 import { apiGet } from '../../../lib/api-data';
+import { accountLabel } from '../../../lib/bank-labels';
 import { transactionFilters } from '../../../lib/bank-params';
 import {
   apiListQuery,
@@ -36,8 +37,8 @@ export default async function BankTransactionsPage({ searchParams }: { searchPar
   ]);
   if (result.kind === 'unreachable' || result.kind === 'not-found') return <ServiceUnavailable retryHref={BASE} />;
   const accountList = accounts.kind === 'ok' ? accounts.data.items : [];
-  const { conto, caricamento, verso, dal, al } = params.filters;
-  const filtered = Boolean(params.q || conto || caricamento || verso || dal || al);
+  const { conto, caricamento, verso, giroconto, dal, al } = params.filters;
+  const filtered = Boolean(params.q || conto || caricamento || verso || giroconto || dal || al);
   const keep = keepFields(params, params.filters);
 
   return (
@@ -50,9 +51,12 @@ export default async function BankTransactionsPage({ searchParams }: { searchPar
           back={{ href: '/banca', label: 'Banca' }}
           meta={<span>Movimenti contabilizzati degli estratti caricati, dal più recente. In uscita in rosso, con il meno.</span>}
           actions={
-            <ButtonLink href="/banca/carica" variant="primary">
-              Carica un estratto
-            </ButtonLink>
+            <>
+              <ButtonLink href="/banca/giroconti">Giroconti</ButtonLink>
+              <ButtonLink href="/banca/carica" variant="primary">
+                Carica un estratto
+              </ButtonLink>
+            </>
           }
         />
       }
@@ -73,7 +77,7 @@ export default async function BankTransactionsPage({ searchParams }: { searchPar
               label: 'Conto',
               value: conto ?? '',
               allLabel: 'Tutti i conti',
-              options: accountList.map((account) => ({ value: account.id, label: `${account.name} · ${account.ibanMasked}` })),
+              options: accountList.map((account) => ({ value: account.id, label: accountLabel(account) })),
             },
             {
               name: 'verso',
@@ -83,6 +87,16 @@ export default async function BankTransactionsPage({ searchParams }: { searchPar
               options: [
                 { value: 'incoming', label: 'Entrate' },
                 { value: 'outgoing', label: 'Uscite' },
+              ],
+            },
+            {
+              name: 'giroconto',
+              label: 'Giroconti',
+              value: giroconto ?? '',
+              allLabel: 'Tutti i movimenti',
+              options: [
+                { value: 'none', label: 'Esclusi i giroconti confermati' },
+                { value: 'confirmed', label: 'Solo i giroconti confermati' },
               ],
             },
             { name: 'dal', label: 'Dal giorno', value: dal ?? '', allLabel: '', options: [], type: 'date' },

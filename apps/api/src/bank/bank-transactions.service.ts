@@ -5,11 +5,25 @@ import type { OwnerContext } from '../auth/auth.service.js';
 import { notFound } from '../common/domain-error.js';
 import { isUuid, textSearch } from '../common/persistence.js';
 import { DatabaseService } from '../database/database.service.js';
-import { toBankTransactionResponse } from './bank-records.js';
+import { readTransactionLinks, toBankTransactionResponse } from './bank-records.js';
 
 const { bankAccounts, bankTransactions } = schema;
 
 const TRANSACTION_NOT_FOUND = 'Movimento non trovato.';
+
+/** Giroconto confermato che coinvolge il movimento (per il filtro `transfer`). */
+const confirmedTransfer = sql`
+  select 1 from internal_transfers t
+  where t.organization_id = ${bankTransactions.organizationId} and t.status = 'confirmed'
+    and (t.outgoing_transaction_id = ${bankTransactions.id} or t.incoming_transaction_id = ${bankTransactions.id})`;
+
+/** Ordine: dal più recente; la commissione subito dopo il suo lordo. */
+const transactionOrder = [
+  desc(bankTransactions.bookingDate),
+  desc(bankTransactions.createdAt),
+  sql`coalesce(${bankTransactions.parentTransactionId}, ${bankTransactions.id}) desc`,
+  sql`(${bankTransactions.entryKind} = 'fee') asc`,
+];
 
 const accountJoin = and(eq(bankAccounts.organizationId, bankTransactions.organizationId), eq(bankAccounts.id, bankTransactions.accountId));
 
@@ -46,6 +60,7 @@ export class BankTransactionsService {
       query.direction === 'incoming' ? gt(bankTransactions.amount, '0') : undefined,
       query.direction === 'outgoing' ? lt(bankTransactions.amount, '0') : undefined,
       textSearch(query.q, [bankTransactions.counterpartyName, bankTransactions.remittance]),
+      query.transfer === undefined ? undefined : query.transfer === 'confirmed' ? sql`exists (${confirmedTransfer})` : sql`not exists (${confirmedTransfer})`,
     );
     const [totals] = await this.db
       .select({
@@ -57,15 +72,16 @@ export class BankTransactionsService {
       .from(bankTransactions)
       .where(where);
     const rows = await this.db
-      .select({ row: bankTransactions, name: bankAccounts.name })
+      .select({ row: bankTransactions, name: bankAccounts.name, kind: bankAccounts.kind })
       .from(bankTransactions)
       .innerJoin(bankAccounts, accountJoin)
       .where(where)
-      .orderBy(desc(bankTransactions.bookingDate), desc(bankTransactions.createdAt), desc(bankTransactions.id))
+      .orderBy(...transactionOrder)
       .limit(query.limit)
       .offset(query.offset);
+    const links = await readTransactionLinks(this.db, owner.organizationId, rows.map(({ row }) => row.id));
     return {
-      items: rows.map(({ row, name }) => toBankTransactionResponse(row, name)),
+      items: rows.map(({ row, name, kind }) => toBankTransactionResponse(row, { name, kind }, links.get(row.id))),
       total: totals?.count ?? 0,
       limit: query.limit,
       offset: query.offset,
@@ -82,11 +98,12 @@ export class BankTransactionsService {
   async get(owner: OwnerContext, id: string): Promise<BankTransactionResponse> {
     if (!isUuid(id)) throw notFound(TRANSACTION_NOT_FOUND);
     const [found] = await this.db
-      .select({ row: bankTransactions, name: bankAccounts.name })
+      .select({ row: bankTransactions, name: bankAccounts.name, kind: bankAccounts.kind })
       .from(bankTransactions)
       .innerJoin(bankAccounts, accountJoin)
       .where(and(eq(bankTransactions.organizationId, owner.organizationId), eq(bankTransactions.id, id)));
     if (!found) throw notFound(TRANSACTION_NOT_FOUND);
-    return toBankTransactionResponse(found.row, found.name);
+    const links = await readTransactionLinks(this.db, owner.organizationId, [found.row.id]);
+    return toBankTransactionResponse(found.row, { name: found.name, kind: found.kind }, links.get(found.row.id));
   }
 }

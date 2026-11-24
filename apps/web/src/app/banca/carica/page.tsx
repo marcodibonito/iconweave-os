@@ -48,7 +48,7 @@ export default async function UploadStatementPage({ searchParams }: { searchPara
           <ul className="bank-upload-links">
             {active.map((account) => (
               <li key={account.id}>
-                <Link href={`/banca/conti/${account.id}`}>{account.name}</Link> · <span className="bank-iban">{account.ibanMasked}</span>
+                <Link href={`/banca/conti/${account.id}`}>{account.name}</Link> · <span className="bank-iban">{account.ibanMasked ?? 'PayPal'}</span>
               </li>
             ))}
           </ul>

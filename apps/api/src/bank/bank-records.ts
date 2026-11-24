@@ -1,5 +1,10 @@
 import type {
   BankAccountCurrency,
+  BankAccountKind,
+  BankFileSkippedCounts,
+  BankTransactionEntryKind,
+  BankTransactionFee,
+  BankTransactionInternalTransfer,
   BankAccountLastImport,
   BankAccountLastStatement,
   BankDeclaredBalances,
@@ -118,12 +123,17 @@ export async function readAccountStats(executor: Executor, organizationId: strin
   return stats;
 }
 
+/** IBAN coperto, o null per un conto senza IBAN (PayPal). */
+export const maskedOrNull = (iban: string | null): string | null => (iban === null ? null : maskIban(iban));
+
 export function toBankAccountResponse(row: BankAccountRow, stats: AccountStats | undefined): BankAccountResponse {
   return {
     id: row.id,
+    kind: row.kind as BankAccountKind,
     name: row.name,
     iban: row.iban,
-    ibanMasked: maskIban(row.iban),
+    ibanMasked: maskedOrNull(row.iban),
+    providerAccountRef: row.providerAccountRef,
     currency: row.currency as BankAccountCurrency,
     active: row.active,
     hasStatements: stats?.hasStatements ?? false,
@@ -138,14 +148,15 @@ export function toBankAccountResponse(row: BankAccountRow, stats: AccountStats |
 
 export function toBankImportResponse(
   row: BankImportRow,
-  account: { name: string; iban: string },
+  account: { name: string; iban: string | null; kind: string },
   profileVersion: number | null = null,
 ): BankStatementImportResponse {
   return {
     id: row.id,
     accountId: row.accountId,
     accountName: account.name,
-    ibanMasked: maskIban(account.iban),
+    accountKind: account.kind as BankAccountKind,
+    ibanMasked: maskedOrNull(account.iban),
     fileName: row.fileName,
     fileSha256: row.fileSha256,
     statementIndex: row.statementIndex,
@@ -165,15 +176,88 @@ export function toBankImportResponse(
     entriesNew: row.entriesNew,
     entriesExisting: row.entriesExisting,
     pendingSkipped: row.pendingSkipped,
+    skipped: skippedCounts(row.skippedRows, row.skippedStatuses),
     uploadedAt: iso(row.uploadedAt),
   };
 }
 
-export function toBankTransactionResponse(row: BankTransactionRow, accountName: string): BankTransactionResponse {
+/** Oggetto di conteggi salvato (jsonb, già controllato dal database) ⇒ mappa di numeri; altro ⇒ vuoto. */
+function countsOf(value: unknown): Record<string, number> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return {};
+  return Object.fromEntries(Object.entries(value).filter((entry): entry is [string, number] => typeof entry[1] === 'number'));
+}
+
+export function skippedCounts(rows: unknown, statuses: unknown): BankFileSkippedCounts {
+  return { reasons: countsOf(rows) as BankFileSkippedCounts['reasons'], statuses: countsOf(statuses) };
+}
+
+/** Collegamenti di un movimento: commissione del lordo e giroconto confermato. */
+export interface TransactionLinks {
+  fee: BankTransactionFee | null;
+  internalTransfer: BankTransactionInternalTransfer | null;
+}
+
+/**
+ * Commissioni collegate e giroconti confermati dei movimenti indicati: due letture. Il giroconto riporta l'altro
+ * movimento e il suo conto (solo nome e data: niente controparte né causale).
+ */
+export async function readTransactionLinks(executor: Executor, organizationId: string, ids: string[]): Promise<Map<string, TransactionLinks>> {
+  const links = new Map<string, TransactionLinks>(ids.map((id) => [id, { fee: null, internalTransfer: null }]));
+  if (ids.length === 0) return links;
+  const idList = sql.join(ids.map((id) => sql`${id}`), sql`, `);
+  const fees = await executor.execute<{ parent_transaction_id: string; id: string; amount: string }>(sql`
+    select parent_transaction_id, id, amount::text as amount
+    from bank_transactions
+    where organization_id = ${organizationId} and entry_kind = 'fee' and parent_transaction_id in (${idList})`);
+  for (const row of fees) {
+    const entry = links.get(row.parent_transaction_id);
+    if (entry) entry.fee = { id: row.id, amount: row.amount };
+  }
+  const transfers = await executor.execute<{
+    id: string;
+    transaction_id: string;
+    side: 'outgoing' | 'incoming';
+    other_transaction_id: string;
+    other_account_id: string;
+    other_account_name: string;
+    other_booking_date: string;
+    created_at: string;
+  }>(sql`
+    select t.id, x.transaction_id, x.side, x.other_transaction_id, x.other_account_id, a.name as other_account_name,
+           o.booking_date::text as other_booking_date, t.created_at::text as created_at
+    from internal_transfers t
+    cross join lateral (values
+      (t.outgoing_transaction_id, 'outgoing', t.incoming_transaction_id, t.incoming_account_id),
+      (t.incoming_transaction_id, 'incoming', t.outgoing_transaction_id, t.outgoing_account_id)
+    ) as x(transaction_id, side, other_transaction_id, other_account_id)
+    join bank_transactions o on o.organization_id = t.organization_id and o.id = x.other_transaction_id
+    join bank_accounts a on a.organization_id = t.organization_id and a.id = x.other_account_id
+    where t.organization_id = ${organizationId} and t.status = 'confirmed' and x.transaction_id in (${idList})`);
+  for (const row of transfers) {
+    const entry = links.get(row.transaction_id);
+    if (!entry) continue;
+    entry.internalTransfer = {
+      id: row.id,
+      side: row.side,
+      otherTransactionId: row.other_transaction_id,
+      otherAccountId: row.other_account_id,
+      otherAccountName: row.other_account_name,
+      otherBookingDate: row.other_booking_date,
+      createdAt: iso(row.created_at),
+    };
+  }
+  return links;
+}
+
+export function toBankTransactionResponse(
+  row: BankTransactionRow,
+  account: { name: string; kind: string },
+  links: TransactionLinks | undefined,
+): BankTransactionResponse {
   return {
     id: row.id,
     accountId: row.accountId,
-    accountName,
+    accountName: account.name,
     importId: row.importId,
     bookingDate: row.bookingDate,
     valueDate: row.valueDate,
@@ -190,6 +274,16 @@ export function toBankTransactionResponse(row: BankTransactionRow, accountName: 
     endToEndId: row.endToEndId,
     transactionId: row.transactionId,
     bankTransactionCode: row.bankTransactionCode,
+    accountKind: account.kind as BankAccountKind,
+    entryKind: row.entryKind as BankTransactionEntryKind,
+    parentTransactionId: row.parentTransactionId,
+    fee: links?.fee ?? null,
+    originalAmount: row.originalAmount,
+    originalCurrency: row.originalCurrency,
+    providerTransactionId: row.providerTransactionId,
+    providerReferenceId: row.providerReferenceId,
+    providerType: row.providerType,
+    internalTransfer: links?.internalTransfer ?? null,
     createdAt: iso(row.createdAt),
   };
 }

@@ -274,6 +274,14 @@ describe('copie delle costanti nei contratti', () => {
       core.BANK_PROFILE_MAX_HEADER_ROW,
       core.BANK_PROFILE_HEADER_MAX_LENGTH,
     ]);
+    // conto PayPal e giroconti (puntata 56)
+    expect([...contracts.BANK_ACTIVITY_COLUMNS]).toEqual([...core.BANK_ACTIVITY_COLUMNS]);
+    expect([contracts.BANK_PROFILE_MAX_STATUSES, contracts.BANK_PROFILE_STATUS_MAX_LENGTH]).toEqual([core.BANK_PROFILE_MAX_STATUSES, core.BANK_PROFILE_STATUS_MAX_LENGTH]);
+    expect([...contracts.BANK_FILE_SKIP_REASONS]).toEqual([...core.BANK_FILE_SKIP_REASONS]);
+    expect(contracts.INTERNAL_TRANSFER_MAX_DAYS).toBe(core.INTERNAL_TRANSFER_MAX_DAYS);
+    expect([...contracts.INTERNAL_TRANSFER_INVALID_REASONS]).toEqual([...core.INTERNAL_TRANSFER_INVALID_REASONS]);
+    expect([...contracts.INTERNAL_TRANSFER_SCORE_REASONS]).toEqual([...core.INTERNAL_TRANSFER_SCORE_REASONS]);
+    expect(String(contracts.BANK_PROVIDER_ACCOUNT_REF_PATTERN)).toBe('/^[A-Z0-9]{5,32}$/');
     for (let index = 0; index < 60; index += 1) {
       expect(contracts.bankColumnLetter(index)).toBe(core.columnLetter(index));
       expect(contracts.bankColumnIndex(core.columnLetter(index))).toBe(index);
@@ -306,5 +314,32 @@ describe('copie delle costanti nei contratti', () => {
     expect(read.ok).toBe(true);
     const result = readBankFileRows(profile, read.ok ? read.rows : []);
     expect(result.ok && result.movements.map((m) => m.amount)).toEqual(['-12.30']);
+  });
+
+  it('profilo proposto per PayPal (italiano) sul rapporto con la struttura vera: 18 intestazioni, virgolette, BOM', async () => {
+    const { BANK_PAYPAL_PRESETS, bankImportProfileConfigSchema } = await import('@iconweave/contracts');
+    const { readBankFileRows, checkBankFileBalances } = await import('@iconweave/core');
+    const { paypalActivitySampleRowsIt } = await import('../../src/testing/index.js');
+    const profile = bankImportProfileConfigSchema.parse(BANK_PAYPAL_PRESETS.it);
+    // tutte le celle tra virgolette, come nel file vero
+    const text = '\uFEFF' + paypalActivitySampleRowsIt().map((row) => row.map((cell) => `"${cell.replace(/"/g, '""')}"`).join(',')).join('\r\n') + '\r\n';
+    const detected = detectBankCsvOptions(new TextEncoder().encode(text));
+    expect(detected).toMatchObject({ delimiter: ',', encoding: 'utf-8' });
+    const read = readBankCsv(new TextEncoder().encode(text), { delimiter: ',', encoding: 'utf-8' });
+    if (!read.ok) throw new Error(read.error.message);
+    expect(read.rows[0]?.[5]).toBe('Lordo ');
+    const result = readBankFileRows(profile, read.rows);
+    if (!result.ok) throw new Error(`${result.error.code}: ${result.error.message}`);
+    expect(result.movements).toHaveLength(14);
+    expect(result.skipped).toEqual({ reasons: { FOREIGN_CURRENCY_CONVERTED: 8 }, statuses: {} });
+    expect(result.fileBalances).toEqual({ openingBalance: '0.00', closingBalance: '0.00' });
+    expect(checkBankFileBalances(result.movements, null, null, result.fileBalances).ok).toBe(true);
+    const converted = result.movements.filter((m) => m.originalCurrency !== null).map((m) => [m.providerTransactionId, m.amount, m.originalAmount, m.counterpartyName]);
+    expect(converted).toEqual([
+      ['FAKE0000000000006', '-66.70', '-75.49', 'Fornitore Due'],
+      ['FAKE0000000000008', '-18.00', '-20.00', 'Fornitore Sei'],
+      ['FAKE0000000000009', '46.64', '52.58', 'Fornitore Due'],
+      ['FAKE0000000000011', '0.42', '0.47', 'Fornitore Sette'],
+    ]);
   });
 });

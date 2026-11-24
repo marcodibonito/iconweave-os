@@ -118,3 +118,71 @@ export const BANK_FIXTURE_TYPES = {
   csv: 'text/csv',
   xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
 } as const;
+
+// ---------------------------------------------------------------------------------------------------------------
+// Rapporto «Attività» di PayPal in italiano (puntata 56): le 18 intestazioni vere, verificate su un file vero il
+// 24/11/2026 («Lordo » e «Tariffa » con lo spazio in fondo), con righe INVENTATE: nomi, codici e importi di fantasia.
+// ---------------------------------------------------------------------------------------------------------------
+
+export const PAYPAL_ACTIVITY_HEADER_IT = [
+  'Data', 'Ora', 'Fuso orario', 'Descrizione', 'Valuta', 'Lordo ', 'Tariffa ', 'Netto', 'Saldo', 'Codice transazione', 'Indirizzo email mittente', 'Nome',
+  'Nome banca', 'Conto bancario', 'Importo per spedizione e imballaggio', 'IVA', 'N. fattura pro-forma', 'Codice transazione di riferimento',
+] as const;
+
+/** Riga del rapporto: tariffa sempre 0,00 e netto uguale al lordo, come nel file vero; email e banca vuote. */
+export function paypalActivityRowIt(row: {
+  date: string;
+  time: string;
+  description: string;
+  currency: string;
+  gross: string;
+  balance: string;
+  id: string;
+  name?: string;
+  invoice?: string;
+  ref?: string;
+}): string[] {
+  return [row.date, row.time, 'CET', row.description, row.currency, row.gross, '0,00', row.gross, row.balance, row.id, '', row.name ?? '', '', '', '0,00', '0,00', row.invoice ?? '', row.ref ?? ''];
+}
+
+/**
+ * Rapporto d'esempio con la struttura vera: prima tutte le righe in euro in ordine di tempo, poi tutte quelle in
+ * dollari; saldo progressivo per valuta che torna sempre a zero. Casi: pagamento in euro coperto da un bonifico
+ * (riferimento all'accordo e senza), pagamento in dollari in quattro righe (riferimento all'accordo e vuoto), rimborso a
+ * novembre del pagamento di settembre presente nel file, rimborso di un pagamento che non c'è, ricarica con carta.
+ * In euro 14 movimenti, in dollari 8 righe tutte convertite.
+ */
+export function paypalActivitySampleRowsIt(): string[][] {
+  const r = paypalActivityRowIt;
+  return [
+    [...PAYPAL_ACTIVITY_HEADER_IT],
+    // a) pagamento in euro coperto da un bonifico, con l'accordo d'addebito e senza riferimento
+    r({ date: '5/1/2026', time: '10:00:00', description: 'Pagamento preautorizzato utenza', currency: 'EUR', gross: '-49,41', balance: '-49,41', id: 'FAKE0000000000001', name: 'Fornitore Uno', ref: 'B-FAKEACC1' }),
+    r({ date: '5/1/2026', time: '10:00:00', description: 'Bonifico bancario sul conto PayPal', currency: 'EUR', gross: '49,41', balance: '0,00', id: 'FAKE0000000000002', ref: 'FAKE0000000000001' }),
+    r({ date: '6/1/2026', time: '11:00:00', description: 'Pagamento Express Checkout', currency: 'EUR', gross: '-10,00', balance: '-10,00', id: 'FAKE0000000000003', name: 'Fornitore Cinque' }),
+    r({ date: '6/1/2026', time: '11:00:00', description: 'Bonifico bancario sul conto PayPal', currency: 'EUR', gross: '10,00', balance: '0,00', id: 'FAKE0000000000004', ref: 'FAKE0000000000003' }),
+    // b) pagamento in dollari: bonifico e conversione in euro (riferimento al pagamento)
+    r({ date: '9/9/2026', time: '14:30:00', description: 'Bonifico bancario sul conto PayPal', currency: 'EUR', gross: '66,70', balance: '66,70', id: 'FAKE0000000000005', invoice: 'PF-0001', ref: 'FAKEUSD0000000001' }),
+    r({ date: '9/9/2026', time: '14:30:00', description: 'Conversione di valuta generica', currency: 'EUR', gross: '-66,70', balance: '0,00', id: 'FAKE0000000000006', invoice: 'PF-0001', ref: 'FAKEUSD0000000001' }),
+    r({ date: '10/9/2026', time: '9:15:00', description: 'Bonifico bancario sul conto PayPal', currency: 'EUR', gross: '18,00', balance: '18,00', id: 'FAKE0000000000007', ref: 'FAKEUSD0000000003' }),
+    r({ date: '10/9/2026', time: '9:15:00', description: 'Conversione di valuta generica', currency: 'EUR', gross: '-18,00', balance: '0,00', id: 'FAKE0000000000008', ref: 'FAKEUSD0000000003' }),
+    // c) rimborso a novembre del pagamento di settembre: conversione in entrata e prelievo verso la banca
+    r({ date: '12/11/2026', time: '16:00:00', description: 'Conversione di valuta generica', currency: 'EUR', gross: '46,64', balance: '46,64', id: 'FAKE0000000000009', ref: 'FAKEUSD0000000001' }),
+    r({ date: '12/11/2026', time: '16:00:00', description: 'Trasferimento avviato dall’utente', currency: 'EUR', gross: '-46,64', balance: '0,00', id: 'FAKE0000000000010', ref: 'FAKEUSD0000000001' }),
+    // d) rimborso di un pagamento che non è nel file
+    r({ date: '20/11/2026', time: '8:00:00', description: 'Conversione di valuta generica', currency: 'EUR', gross: '0,42', balance: '0,42', id: 'FAKE0000000000011', ref: 'FAKEUSDASSENTE001' }),
+    r({ date: '20/11/2026', time: '8:00:00', description: 'Trasferimento avviato dall’utente', currency: 'EUR', gross: '-0,42', balance: '0,00', id: 'FAKE0000000000012', ref: 'FAKEUSDASSENTE001' }),
+    // e) ricarica con carta
+    r({ date: '25/11/2026', time: '12:00:00', description: 'Pagamento preautorizzato utenza', currency: 'EUR', gross: '-159,90', balance: '-159,90', id: 'FAKE0000000000013', name: 'Fornitore Quattro', ref: 'B-FAKEACC4' }),
+    r({ date: '25/11/2026', time: '12:00:00', description: 'Versamento generico con carta', currency: 'EUR', gross: '159,90', balance: '0,00', id: 'FAKE0000000000014', ref: 'FAKE0000000000013' }),
+    // righe in dollari, in fondo al file
+    r({ date: '9/9/2026', time: '14:30:00', description: 'Pagamento preautorizzato utenza', currency: 'USD', gross: '-75,49', balance: '-75,49', id: 'FAKEUSD0000000001', name: 'Fornitore Due', invoice: 'PF-0001', ref: 'B-FAKEACC2' }),
+    r({ date: '9/9/2026', time: '14:30:00', description: 'Conversione di valuta generica', currency: 'USD', gross: '75,49', balance: '0,00', id: 'FAKEUSD0000000002', invoice: 'PF-0001', ref: 'FAKEUSD0000000001' }),
+    r({ date: '10/9/2026', time: '9:15:00', description: 'Pagamento preautorizzato utenza', currency: 'USD', gross: '-20,00', balance: '-20,00', id: 'FAKEUSD0000000003', name: 'Fornitore Sei' }),
+    r({ date: '10/9/2026', time: '9:15:00', description: 'Conversione di valuta generica', currency: 'USD', gross: '20,00', balance: '0,00', id: 'FAKEUSD0000000004', ref: 'FAKEUSD0000000003' }),
+    r({ date: '12/11/2026', time: '16:00:00', description: 'Rimborso di pagamento', currency: 'USD', gross: '52,58', balance: '52,58', id: 'FAKEUSD0000000005', name: 'Fornitore Due', ref: 'FAKEUSD0000000001' }),
+    r({ date: '12/11/2026', time: '16:00:00', description: 'Conversione di valuta generica', currency: 'USD', gross: '-52,58', balance: '0,00', id: 'FAKEUSD0000000006', ref: 'FAKEUSD0000000001' }),
+    r({ date: '20/11/2026', time: '8:00:00', description: 'Rimborso di pagamento', currency: 'USD', gross: '0,47', balance: '0,47', id: 'FAKEUSD0000000007', name: 'Fornitore Sette', ref: 'FAKEUSDASSENTE001' }),
+    r({ date: '20/11/2026', time: '8:00:00', description: 'Conversione di valuta generica', currency: 'USD', gross: '-0,47', balance: '0,00', id: 'FAKEUSD0000000008', ref: 'FAKEUSDASSENTE001' }),
+  ];
+}

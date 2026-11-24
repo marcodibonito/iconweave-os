@@ -20,8 +20,12 @@ import {
   DECIMAL_LABEL,
   DELIMITER_LABEL,
   ENCODING_LABEL,
+  PROFILE_ACTIVITY_FIELDS,
+  PROFILE_ACTIVITY_HINT,
+  PROFILE_BASE_COLUMN_FIELDS,
   PROFILE_COLUMN_FIELDS,
   PROFILE_COLUMN_LABEL,
+  PROFILE_STATUSES_FIELD,
   type ProfileColumnField,
   type ProfileFormValues,
   requiredColumns,
@@ -29,7 +33,7 @@ import {
 } from '../lib/bank-profile-forms';
 import { UNREACHABLE_MESSAGE } from '../lib/unreachable';
 import { BankPreviewInterpretationView, BankRawRowsTable } from './bank-file-preview';
-import { ActionForm, FieldGroup, FormActions, type ServerFormAction, SelectField, SubmitButton, TextField } from './form';
+import { ActionForm, FieldGroup, FormActions, type ServerFormAction, SelectField, SubmitButton, TextAreaField, TextField } from './form';
 import { Notice } from './ui';
 
 /** Nomi dei campi del modulo in parole (errori del profilo nell'anteprima). */
@@ -45,6 +49,7 @@ const FIELD_LABEL: Readonly<Record<string, string>> = {
   sheetIndex: 'Numero del foglio',
   sheetName: 'Nome del foglio',
   ...Object.fromEntries(PROFILE_COLUMN_FIELDS.map((name) => [`col.${name}`, PROFILE_COLUMN_LABEL[name]])),
+  [PROFILE_STATUSES_FIELD]: 'Stati completati',
 };
 
 const columnHint = (by: 'header' | 'letter'): string =>
@@ -73,7 +78,7 @@ export function BankProfileEditor({
   const fileRef = useRef<HTMLInputElement>(null);
   const anchor = useRef<HTMLSpanElement>(null);
   const fileId = useId();
-  const columns: ProfileColumnField[] = PROFILE_COLUMN_FIELDS.filter((name) =>
+  const columns: ProfileColumnField[] = PROFILE_BASE_COLUMN_FIELDS.filter((name) =>
     amountMode === 'single' ? name !== 'debit' && name !== 'credit' : name !== 'amount',
   );
   const required = requiredColumns(amountMode);
@@ -246,6 +251,30 @@ export function BankProfileEditor({
               maxLength={columnsBy === 'letter' ? 2 : 120}
             />
           ))}
+        </FieldGroup>
+        <FieldGroup legend="Rapporto delle attività (PayPal, facoltative)">
+          <p className="ui-form-note ui-field-wide">
+            Solo per i file con una riga per transazione, come il rapporto «Attività» di PayPal: con una di queste colonne l’importo è il lordo, la
+            commissione diventa un movimento a parte e il saldo progressivo si controlla riga per riga. Per un estratto bancario lasciale vuote.
+          </p>
+          {PROFILE_ACTIVITY_FIELDS.map((name) => (
+            <TextField
+              key={`${name}-${columnsBy}`}
+              name={`col.${name}`}
+              label={`${PROFILE_COLUMN_LABEL[name]} (facoltativa)`}
+              defaultValue={values.columnsBy === columnsBy ? values.columns[name] : ''}
+              hint={PROFILE_ACTIVITY_HINT[name]}
+              maxLength={columnsBy === 'letter' ? 2 : 120}
+            />
+          ))}
+          <TextAreaField
+            name={PROFILE_STATUSES_FIELD}
+            label="Stati completati"
+            rows={3}
+            maxLength={1300}
+            defaultValue={values.completedStatuses}
+            hint="Uno per riga, scritti come nel file (per esempio «Completata»). Servono solo con la colonna dello stato: le righe con un altro stato si saltano."
+          />
         </FieldGroup>
         <FormActions>
           <button type="button" className="ui-button ui-button-secondary" onClick={runPreview} disabled={pending} aria-busy={pending || undefined}>

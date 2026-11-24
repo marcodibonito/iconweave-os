@@ -20,7 +20,7 @@
 //   cella vuota, esattamente una delle due piena per riga;
 // - i testi (causale, controparte, riferimento) restano testo letterale anche se cominciano con `=`, `+`, `-`, `@`: non
 //   si calcola nulla, si toglie solo ciò che `cleanBankText` toglie (caratteri di controllo, spazi ripetuti).
-import { centsToAmount, cleanBankText, BANK_COUNTERPARTY_MAX_LENGTH, BANK_REFERENCE_MAX_LENGTH, BANK_REMITTANCE_MAX_LENGTH, type BankEntry } from './camt053-rules.js';
+import { amountToCents, centsToAmount, cleanBankText, BANK_COUNTERPARTY_MAX_LENGTH, BANK_REFERENCE_MAX_LENGTH, BANK_REMITTANCE_MAX_LENGTH, type BankEntry } from './camt053-rules.js';
 
 export const BANK_FILE_FORMATS = ['csv', 'xlsx'] as const;
 export type BankFileFormat = (typeof BANK_FILE_FORMATS)[number];
@@ -80,6 +80,14 @@ export const BANK_FILE_ERROR_CODES = [
   'ROW_NO_AMOUNT',
   'ROW_FORMULA_WITHOUT_VALUE',
   'BALANCE_MISMATCH',
+  // attività di PayPal e file con le colonne facoltative della forma 2 (puntata 56, conto PayPal)
+  'ROW_TIME_INVALID',
+  'ROW_CURRENCY_INVALID',
+  'ROW_NET_MISMATCH',
+  'ROW_TRANSACTION_ID_MISSING',
+  'ROW_TRANSACTION_ID_DUPLICATE',
+  'ROW_BALANCE_INVALID',
+  'RUNNING_BALANCE_MISMATCH',
 ] as const;
 export type BankFileErrorCode = (typeof BANK_FILE_ERROR_CODES)[number];
 
@@ -116,7 +124,39 @@ export interface BankProfileColumns {
   description: BankColumnRef | null;
   counterparty: BankColumnRef | null;
   reference: BankColumnRef | null;
+  // Forma 2 (conto PayPal): colonne facoltative. Un profilo salvato prima non le ha e si legge come sempre; basta una di
+  // queste per leggere il file come un rapporto delle attività (`readBankFileRows`, modo «attività»).
+  /** Ora dell'operazione (`10:30` o `10:30:00`): ordina le righe dello stesso giorno. */
+  time?: BankColumnRef | null;
+  /** Commissione col segno (PayPal: negativa): diversa da zero ⇒ un movimento a sé collegato al lordo. */
+  fee?: BankColumnRef | null;
+  /** Netto: se c'è, deve essere lordo + commissione. */
+  net?: BankColumnRef | null;
+  /** Stato: entrano solo le righe con uno stato di `completedStatuses`. */
+  status?: BankColumnRef | null;
+  /** Tipo dell'operazione (testo del fornitore, conservato). */
+  type?: BankColumnRef | null;
+  /** Valuta (codice di tre lettere): i movimenti sono solo in euro. */
+  currency?: BankColumnRef | null;
+  /** Codice della transazione: la chiave di deduplica (`txid:`). */
+  transactionId?: BankColumnRef | null;
+  /** Codice della transazione di riferimento (conversioni di valuta, rimborsi). */
+  referenceId?: BankColumnRef | null;
+  /** Saldo progressivo dopo la riga: per le righe in euro deve tornare riga per riga. */
+  balance?: BankColumnRef | null;
 }
+
+/** Colonne facoltative della forma 2, nell'ordine in cui si risolvono. */
+export const BANK_ACTIVITY_COLUMNS = ['time', 'fee', 'net', 'status', 'type', 'currency', 'transactionId', 'referenceId', 'balance'] as const;
+export type BankActivityColumn = (typeof BANK_ACTIVITY_COLUMNS)[number];
+
+/** Il profilo legge il file come un rapporto delle attività (almeno una colonna della forma 2). */
+export const isActivityProfile = (profile: Pick<BankProfileCommon, 'columns'>): boolean =>
+  BANK_ACTIVITY_COLUMNS.some((name) => (profile.columns[name] ?? null) !== null);
+
+/** Tetti degli stati considerati completati (forma 2). */
+export const BANK_PROFILE_MAX_STATUSES = 20;
+export const BANK_PROFILE_STATUS_MAX_LENGTH = 60;
 
 interface BankProfileCommon {
   /** Riga delle intestazioni (da 1), o null se il file non ne ha. */
@@ -129,6 +169,11 @@ interface BankProfileCommon {
   decimalSeparator: BankDecimalSeparator;
   thousandsSeparator: BankThousandsSeparator;
   columns: BankProfileColumns;
+  /**
+   * Forma 2: testi dello stato che valgono «completata» (confronto senza maiuscole e spazi ripetuti). Con la colonna
+   * dello stato le altre righe si saltano e si contano per stato.
+   */
+  completedStatuses?: readonly string[];
 }
 
 export type BankSheetSelector = { kind: 'index'; index: number } | { kind: 'name'; name: string };
@@ -315,16 +360,61 @@ export function parseBankDateText(raw: string, format: BankDateFormat, date1904 
 // Lettura delle righe con il profilo
 // ---------------------------------------------------------------------------------------------------------------
 
-/** Movimento letto da un file con il profilo: la forma dei movimenti CAMT.053 più la riga del file. */
-export interface BankFileMovement extends BankEntry {
+/** Tipo del movimento: l'operazione (lordo) o la commissione collegata (PayPal). */
+export type BankMovementKind = 'transaction' | 'fee';
+
+/** Dati in più di un movimento letto da un rapporto delle attività (PayPal); per gli altri file sono vuoti. */
+export interface BankMovementExtras {
+  entryKind: BankMovementKind;
+  /** Solo per la commissione: posizione (`position`) del movimento lordo nello stesso elenco. */
+  parentPosition: number | null;
+  /** Importo e valuta d'origine di un pagamento in un'altra valuta convertito in euro (solo informazione). */
+  originalAmount: string | null;
+  originalCurrency: string | null;
+  providerTransactionId: string | null;
+  providerReferenceId: string | null;
+  providerType: string | null;
+}
+
+/** Movimento letto da un file con il profilo: la forma dei movimenti CAMT.053 più la riga del file e i dati in più. */
+export interface BankFileMovement extends BankEntry, BankMovementExtras {
   row: number;
 }
 
+/** Motivi per cui una riga del file non diventa un movimento (si contano, non fermano il caricamento). */
+export const BANK_FILE_SKIP_REASONS = ['STATUS_NOT_COMPLETED', 'FOREIGN_CURRENCY_CONVERTED', 'FOREIGN_CURRENCY_NOT_CONVERTED', 'ZERO_AMOUNT'] as const;
+export type BankFileSkipReason = (typeof BANK_FILE_SKIP_REASONS)[number];
+
+export interface BankFileSkipped {
+  /** Righe saltate per motivo (solo i motivi con almeno una riga). */
+  reasons: Partial<Record<BankFileSkipReason, number>>;
+  /** Righe con uno stato non completato, per testo dello stato come nel file. */
+  statuses: Record<string, number>;
+}
+
 export type BankFileRowsResult =
-  | { ok: true; movements: BankFileMovement[]; periodFrom: string; periodTo: string; dataRows: number }
+  | {
+      ok: true;
+      movements: BankFileMovement[];
+      periodFrom: string;
+      periodTo: string;
+      dataRows: number;
+      skipped: BankFileSkipped;
+      /** Saldi ricavati dal saldo progressivo del file (prima riga in euro meno il suo netto, ultima riga); null senza la colonna. */
+      fileBalances: { openingBalance: string; closingBalance: string } | null;
+    }
   | { ok: false; error: BankFileError };
 
-type FieldName = 'bookingDate' | 'valueDate' | 'amount' | 'debit' | 'credit' | 'description' | 'counterparty' | 'reference';
+type FieldName =
+  | 'bookingDate'
+  | 'valueDate'
+  | 'amount'
+  | 'debit'
+  | 'credit'
+  | 'description'
+  | 'counterparty'
+  | 'reference'
+  | BankActivityColumn;
 
 const FIELD_WORDS: Readonly<Record<FieldName, string>> = {
   bookingDate: 'data contabile',
@@ -335,6 +425,15 @@ const FIELD_WORDS: Readonly<Record<FieldName, string>> = {
   description: 'causale',
   counterparty: 'controparte',
   reference: 'riferimento',
+  time: 'ora',
+  fee: 'commissione',
+  net: 'netto',
+  status: 'stato',
+  type: 'tipo',
+  currency: 'valuta',
+  transactionId: 'codice della transazione',
+  referenceId: 'codice di riferimento',
+  balance: 'saldo',
 };
 
 export class BankFileRowError extends Error {
@@ -421,8 +520,8 @@ function readDate(cell: BankRawCell | undefined, profile: BankImportProfileConfi
   return parsed;
 }
 
-/** Importo di una cella (null se vuota); cella non leggibile ⇒ errore della riga. */
-function readAmount(cell: BankRawCell | undefined, profile: BankImportProfileConfig, context: CellContext): bigint | null {
+/** Importo di una cella (null se vuota); cella non leggibile ⇒ errore della riga (`code`, di solito `ROW_AMOUNT_INVALID`). */
+function readAmount(cell: BankRawCell | undefined, profile: BankImportProfileConfig, context: CellContext, code: BankFileErrorCode = 'ROW_AMOUNT_INVALID'): bigint | null {
   checkComputed(cell, context);
   if (isBlank(cell)) return null;
   const cents =
@@ -431,7 +530,7 @@ function readAmount(cell: BankRawCell | undefined, profile: BankImportProfileCon
       : parseBankAmountText(rawCellText(cell), profile.decimalSeparator, profile.thousandsSeparator);
   if (cents === null) {
     return rowFail(
-      'ROW_AMOUNT_INVALID',
+      code,
       `Riga ${context.row}, colonna ${columnLetter(context.column)} (${FIELD_WORDS[context.field]}): l'importo non è un numero valido con i separatori del profilo.`,
       where(context),
     );
@@ -445,8 +544,42 @@ function readText(cell: BankRawCell | undefined, max: number, context: CellConte
 }
 
 /**
+ * Ora di una cella (`10:30`, `10:30:00`, anche con i decimali dei secondi) ⇒ `HH:MM:SS`; vuota ⇒ null. Una cella numero di
+ * Excel è la frazione del giorno (0,5 = 12:00:00).
+ */
+export function parseBankTimeText(raw: string): string | null {
+  const match = /^(\d{1,2}):(\d{2})(?::(\d{2})(?:\.\d{1,6})?)?$/.exec(raw.trim());
+  if (!match) return null;
+  const [hours, minutes, seconds] = [Number(match[1]), Number(match[2]), Number(match[3] ?? '0')];
+  if (hours > 23 || minutes > 59 || seconds > 59) return null;
+  return [hours, minutes, seconds].map((part) => String(part).padStart(2, '0')).join(':');
+}
+
+function readTime(cell: BankRawCell | undefined, context: CellContext): string | null {
+  checkComputed(cell, context);
+  if (isBlank(cell)) return null;
+  let parsed: string | null;
+  if (typeof cell === 'object' && cell.kind === 'number') {
+    const fraction = Number(cell.text);
+    if (!Number.isFinite(fraction) || fraction < 0) parsed = null;
+    else {
+      const seconds = Math.round((fraction - Math.floor(fraction)) * 86_400) % 86_400;
+      parsed = [Math.floor(seconds / 3600), Math.floor((seconds % 3600) / 60), seconds % 60].map((part) => String(part).padStart(2, '0')).join(':');
+    }
+  } else parsed = parseBankTimeText(rawCellText(cell));
+  if (parsed === null) {
+    return rowFail('ROW_TIME_INVALID', `Riga ${context.row}, colonna ${columnLetter(context.column)}: l'ora non è valida (per esempio 10:30 o 10:30:00).`, where(context));
+  }
+  return parsed;
+}
+
+/** Codice di un fornitore (transazione, riferimento): senza spazi né `:`, al più 120 caratteri; altrimenti null. */
+const providerCode = (value: string | null): string | null => (value !== null && /^[^\s:]{1,120}$/u.test(value) ? value : null);
+
+/**
  * Righe grezze ⇒ movimenti, con il profilo. Mai un'eccezione: l'esito dice il motivo (`BankFileErrorCode`) e dove.
- * `date1904`: il file Excel usa il sistema di date 1904 (lo dichiara il file).
+ * `date1904`: il file Excel usa il sistema di date 1904 (lo dichiara il file). Con una colonna della forma 2 il file si
+ * legge come un rapporto delle attività (vedi `mapActivityRows`).
  */
 export function readBankFileRows(profile: BankImportProfileConfig, rows: readonly BankRawRow[], options: { date1904?: boolean } = {}): BankFileRowsResult {
   try {
@@ -455,6 +588,39 @@ export function readBankFileRows(profile: BankImportProfileConfig, rows: readonl
     if (error instanceof BankFileRowError) return { ok: false, error: error.error };
     throw error;
   }
+}
+
+const NO_EXTRAS: BankMovementExtras = {
+  entryKind: 'transaction',
+  parentPosition: null,
+  originalAmount: null,
+  originalCurrency: null,
+  providerTransactionId: null,
+  providerReferenceId: null,
+  providerType: null,
+};
+
+type ColumnIndexes = Partial<Record<BankActivityColumn, number>>;
+
+/** Una riga letta, prima di diventare movimento (o di essere saltata). */
+interface ParsedRow {
+  row: number;
+  /** Ordine nel file (0, 1, 2…): a parità di data e ora decide il file. */
+  order: number;
+  bookingDate: string;
+  valueDate: string | null;
+  time: string | null;
+  gross: bigint;
+  fee: bigint;
+  currency: string;
+  status: string | null;
+  balance: bigint | null;
+  counterpartyName: string | null;
+  remittance: string | null;
+  reference: string | null;
+  providerType: string | null;
+  transactionId: string | null;
+  referenceId: string | null;
 }
 
 function mapRows(profile: BankImportProfileConfig, rows: readonly BankRawRow[], date1904: boolean) {
@@ -476,6 +642,13 @@ function mapRows(profile: BankImportProfileConfig, rows: readonly BankRawRow[], 
   const descriptionColumn = columns.description ? at(columns.description, 'description') : null;
   const counterpartyColumn = columns.counterparty ? at(columns.counterparty, 'counterparty') : null;
   const referenceColumn = columns.reference ? at(columns.reference, 'reference') : null;
+  const activity: ColumnIndexes = {};
+  for (const name of BANK_ACTIVITY_COLUMNS) {
+    const ref = columns[name] ?? null;
+    if (ref !== null) activity[name] = at(ref, name);
+  }
+  const activityMode = Object.keys(activity).length > 0;
+  const completed = new Set((profile.completedStatuses ?? []).map(normalizeHeader));
 
   const start = (profile.headerRow ?? 0) + profile.skipTop;
   let end = rows.length;
@@ -483,6 +656,11 @@ function mapRows(profile: BankImportProfileConfig, rows: readonly BankRawRow[], 
   end -= profile.skipBottom;
 
   const movements: BankFileMovement[] = [];
+  const parsed: ParsedRow[] = [];
+  const skipped: BankFileSkipped = { reasons: {}, statuses: {} };
+  const skip = (reason: BankFileSkipReason) => {
+    skipped.reasons[reason] = (skipped.reasons[reason] ?? 0) + 1;
+  };
   let dataRows = 0;
   for (let index = start; index < end; index += 1) {
     const row = rows[index] ?? [];
@@ -491,6 +669,18 @@ function mapRows(profile: BankImportProfileConfig, rows: readonly BankRawRow[], 
     const number = index + 1;
     const cell = (column: number) => row[column];
     const context = (column: number, field: FieldName): CellContext => ({ row: number, column, field });
+    const optionalText = (name: BankActivityColumn, max: number): string | null => {
+      const column = activity[name];
+      return column === undefined ? null : readText(cell(column), max, context(column, name));
+    };
+    // stato prima di tutto: una riga non completata si conta e non si legge oltre
+    const status = optionalText('status', BANK_PROFILE_STATUS_MAX_LENGTH * 2);
+    if (activity.status !== undefined && (status === null || !completed.has(normalizeHeader(status)))) {
+      skip('STATUS_NOT_COMPLETED');
+      const label = status ?? '(vuoto)';
+      skipped.statuses[label] = (skipped.statuses[label] ?? 0) + 1;
+      continue;
+    }
     const bookingDate = readDate(cell(bookingColumn), profile, date1904, context(bookingColumn, 'bookingDate'), true) as string;
     const valueDate = valueColumn === null ? null : readDate(cell(valueColumn), profile, date1904, context(valueColumn, 'valueDate'), false);
     let cents: bigint;
@@ -498,9 +688,6 @@ function mapRows(profile: BankImportProfileConfig, rows: readonly BankRawRow[], 
       const amount = readAmount(cell(amountColumns.amount), profile, context(amountColumns.amount, 'amount'));
       if (amount === null) {
         rowFail('ROW_NO_AMOUNT', `Riga ${number}, colonna ${columnLetter(amountColumns.amount)}: manca l'importo.`, where(context(amountColumns.amount, 'amount')));
-      }
-      if (amount === 0n) {
-        rowFail('ROW_AMOUNT_ZERO', `Riga ${number}, colonna ${columnLetter(amountColumns.amount)}: importo zero, non è un movimento.`, where(context(amountColumns.amount, 'amount')));
       }
       cents = amount as bigint;
     } else {
@@ -522,44 +709,357 @@ function mapRows(profile: BankImportProfileConfig, rows: readonly BankRawRow[], 
           field: 'amount',
         });
       }
-      const magnitude = (debitFull ? (debit as bigint) : (credit as bigint));
+      const magnitude = debitFull ? (debit as bigint) : (credit as bigint);
       const absolute = magnitude < 0n ? -magnitude : magnitude;
       cents = debitFull ? -absolute : absolute;
     }
-    movements.push({
-      row: number,
-      position: movements.length,
-      bookingDate,
-      valueDate,
-      amount: centsToAmount(cents),
-      amountCents: cents,
-      currency: 'EUR',
-      reversal: false,
-      batchCount: 1,
-      counterpartyName: counterpartyColumn === null ? null : readText(cell(counterpartyColumn), BANK_COUNTERPARTY_MAX_LENGTH, context(counterpartyColumn, 'counterparty')),
-      counterpartyIban: null,
-      remittance: descriptionColumn === null ? null : readText(cell(descriptionColumn), BANK_REMITTANCE_MAX_LENGTH, context(descriptionColumn, 'description')),
-      creditorReference: null,
-      accountServicerRef: null,
-      endToEndId: null,
-      transactionId: referenceColumn === null ? null : readText(cell(referenceColumn), BANK_REFERENCE_MAX_LENGTH, context(referenceColumn, 'reference')),
-      bankTransactionCode: null,
-    });
+    const counterpartyName = counterpartyColumn === null ? null : readText(cell(counterpartyColumn), BANK_COUNTERPARTY_MAX_LENGTH, context(counterpartyColumn, 'counterparty'));
+    const remittance = descriptionColumn === null ? null : readText(cell(descriptionColumn), BANK_REMITTANCE_MAX_LENGTH, context(descriptionColumn, 'description'));
+    const reference = referenceColumn === null ? null : readText(cell(referenceColumn), BANK_REFERENCE_MAX_LENGTH, context(referenceColumn, 'reference'));
+    if (!activityMode) {
+      if (cents === 0n) {
+        const column = amountColumns.mode === 'single' ? amountColumns.amount : amountColumns.debit;
+        rowFail('ROW_AMOUNT_ZERO', `Riga ${number}, colonna ${columnLetter(column)}: importo zero, non è un movimento.`, where(context(column, 'amount')));
+      }
+      movements.push({
+        ...NO_EXTRAS,
+        row: number,
+        position: movements.length,
+        bookingDate,
+        valueDate,
+        amount: centsToAmount(cents),
+        amountCents: cents,
+        currency: 'EUR',
+        reversal: false,
+        batchCount: 1,
+        counterpartyName,
+        counterpartyIban: null,
+        remittance,
+        creditorReference: null,
+        accountServicerRef: null,
+        endToEndId: null,
+        transactionId: reference,
+        bankTransactionCode: null,
+      });
+      continue;
+    }
+    parsed.push(readActivityRow({ profile, activity, cell, context, number, order: parsed.length, bookingDate, valueDate, gross: cents, counterpartyName, remittance, reference, status, optionalText }));
   }
+  const fileBalances = activityMode ? buildActivityMovements(parsed, activity, skip, movements) : null;
   if (movements.length === 0) {
-    rowFail('ROWS_EMPTY', 'Con questo profilo il file non contiene movimenti: controlla la riga delle intestazioni e le righe da saltare.', {
+    rowFail('ROWS_EMPTY', 'Con questo profilo il file non contiene movimenti: controlla la riga delle intestazioni, le righe da saltare e gli stati completati.', {
       firstRow: start + 1,
+      ...Object.fromEntries(Object.entries(skipped.reasons).map(([reason, count]) => [`skipped_${reason}`, count as number])),
     });
   }
   const dates = movements.map((movement) => movement.bookingDate).sort();
-  return { movements, periodFrom: dates[0] as string, periodTo: dates[dates.length - 1] as string, dataRows };
+  return { movements, periodFrom: dates[0] as string, periodTo: dates[dates.length - 1] as string, dataRows, skipped, fileBalances };
+}
+
+function readActivityRow(input: {
+  profile: BankImportProfileConfig;
+  activity: ColumnIndexes;
+  cell: (column: number) => BankRawCell | undefined;
+  context: (column: number, field: FieldName) => CellContext;
+  number: number;
+  order: number;
+  bookingDate: string;
+  valueDate: string | null;
+  gross: bigint;
+  counterpartyName: string | null;
+  remittance: string | null;
+  reference: string | null;
+  status: string | null;
+  optionalText: (name: BankActivityColumn, max: number) => string | null;
+}): ParsedRow {
+  const { profile, activity, cell, context, number } = input;
+  const time = activity.time === undefined ? null : readTime(cell(activity.time), context(activity.time, 'time'));
+  const fee = activity.fee === undefined ? 0n : (readAmount(cell(activity.fee), profile, context(activity.fee, 'fee')) ?? 0n);
+  if (activity.net !== undefined) {
+    const net = readAmount(cell(activity.net), profile, context(activity.net, 'net'));
+    if (net !== null && net !== input.gross + fee) {
+      rowFail('ROW_NET_MISMATCH', `Riga ${number}: il netto (${centsToAmount(net)}) non è lordo più commissione (${centsToAmount(input.gross + fee)}).`, {
+        ...where(context(activity.net, 'net')),
+        gross: centsToAmount(input.gross),
+        fee: centsToAmount(fee),
+        net: centsToAmount(net),
+      });
+    }
+  }
+  let currency = 'EUR';
+  if (activity.currency !== undefined) {
+    const text = input.optionalText('currency', 10);
+    const code = (text ?? '').toUpperCase();
+    if (!/^[A-Z]{3}$/.test(code)) {
+      rowFail('ROW_CURRENCY_INVALID', `Riga ${number}, colonna ${columnLetter(activity.currency)}: la valuta non è un codice di tre lettere (EUR, USD…).`, where(context(activity.currency, 'currency')));
+    }
+    currency = code;
+  }
+  const balance = activity.balance === undefined ? null : readAmount(cell(activity.balance), profile, context(activity.balance, 'balance'), 'ROW_BALANCE_INVALID');
+  const transactionText = input.optionalText('transactionId', 200);
+  const transactionId = providerCode(transactionText);
+  if (activity.transactionId !== undefined && transactionId === null) {
+    rowFail(
+      'ROW_TRANSACTION_ID_MISSING',
+      `Riga ${number}, colonna ${columnLetter(activity.transactionId)}: manca il codice della transazione (o contiene spazi).`,
+      where(context(activity.transactionId, 'transactionId')),
+    );
+  }
+  return {
+    row: number,
+    order: input.order,
+    bookingDate: input.bookingDate,
+    valueDate: input.valueDate,
+    time,
+    gross: input.gross,
+    fee,
+    currency,
+    status: input.status,
+    balance,
+    counterpartyName: input.counterpartyName,
+    remittance: input.remittance,
+    reference: input.reference,
+    providerType: input.optionalText('type', 120),
+    transactionId,
+    referenceId: providerCode(input.optionalText('referenceId', 200)),
+  };
+}
+
+const chronoKey = (row: ParsedRow) => `${row.bookingDate}T${row.time ?? '00:00:00'}`;
+
+/**
+ * Conversioni di valuta del rapporto delle attività (PayPal), regola deterministica e indipendente dalla lingua del
+ * file. Nel rapporto vero (verificato il 24/11/2026) un pagamento in dollari sono quattro righe dello stesso istante:
+ * il pagamento in valuta (con la controparte; riferimento all'accordo d'addebito o vuoto), la conversione in valuta e,
+ * in euro, la conversione e la ricarica (o, per un rimborso, la conversione e il prelievo), tutte col riferimento al
+ * pagamento; un rimborso porta il riferimento del pagamento originale, anche se quello è mesi prima o non è nel file.
+ * - Gruppi: righe (in euro e in valuta) con la stessa data e ora, unite se una ha come riferimento il codice
+ *   dell'altra o se hanno lo stesso riferimento. Solo dentro lo stesso istante: un rimborso non si mescola con il suo
+ *   pagamento di mesi prima, che ha le sue conversioni.
+ * - Conteggi: ogni riga in valuta di un gruppo con almeno una riga in euro è `FOREIGN_CURRENCY_CONVERTED`, altrimenti
+ *   `FOREIGN_CURRENCY_NOT_CONVERTED`.
+ * - Origine: la sola riga in valuta del gruppo con la controparte (le conversioni di PayPal non ne hanno); se nessuna la
+ *   ha, la sola riga in valuta il cui codice è il riferimento di un'altra riga in valuta del gruppo. Più candidate ⇒
+ *   nessuna origine.
+ * - Conversione in euro: la sola riga in euro del gruppo con lo stesso segno dell'origine (pagamento ⇒ conversione in
+ *   uscita, rimborso ⇒ conversione in entrata); la ricarica o il prelievo ha il segno opposto e resta com'è.
+ * - Solo con un'origine e una conversione certe la riga in euro prende importo d'origine (lordo col segno), valuta e
+ *   controparte; altrimenti nessun collegamento e nessun errore.
+ * Restituisce la mappa riga in euro ⇒ riga d'origine.
+ */
+function linkCurrencyConversions(euro: readonly ParsedRow[], foreign: readonly ParsedRow[], skip: (reason: BankFileSkipReason) => void): Map<ParsedRow, ParsedRow> {
+  const original = new Map<ParsedRow, ParsedRow>();
+  if (foreign.length === 0) return original;
+  const instants = new Map<string, ParsedRow[]>();
+  for (const row of [...euro, ...foreign]) {
+    const key = chronoKey(row);
+    const list = instants.get(key);
+    if (list) list.push(row);
+    else instants.set(key, [row]);
+  }
+  for (const rows of instants.values()) {
+    if (!rows.some((row) => row.currency !== 'EUR')) continue;
+    // union-find sugli indici delle righe dell'istante
+    const parent = rows.map((_, index) => index);
+    const find = (index: number): number => {
+      let at = index;
+      while (parent[at] !== at) {
+        parent[at] = parent[parent[at] as number] as number;
+        at = parent[at] as number;
+      }
+      return at;
+    };
+    const union = (a: number, b: number) => {
+      const [ra, rb] = [find(a), find(b)];
+      if (ra !== rb) parent[Math.max(ra, rb)] = Math.min(ra, rb);
+    };
+    const byTransaction = new Map<string, number[]>();
+    const byReference = new Map<string, number[]>();
+    rows.forEach((row, index) => {
+      if (row.transactionId !== null) byTransaction.set(row.transactionId, [...(byTransaction.get(row.transactionId) ?? []), index]);
+      if (row.referenceId !== null) byReference.set(row.referenceId, [...(byReference.get(row.referenceId) ?? []), index]);
+    });
+    for (const [reference, indexes] of byReference) {
+      for (const index of indexes) union(index, indexes[0] as number);
+      for (const index of byTransaction.get(reference) ?? []) union(index, indexes[0] as number);
+    }
+    const groups = new Map<number, ParsedRow[]>();
+    rows.forEach((row, index) => {
+      const root = find(index);
+      const list = groups.get(root);
+      if (list) list.push(row);
+      else groups.set(root, [row]);
+    });
+    for (const group of groups.values()) {
+      const inCurrency = group.filter((row) => row.currency !== 'EUR');
+      if (inCurrency.length === 0) continue;
+      const inEuro = group.filter((row) => row.currency === 'EUR');
+      for (let index = 0; index < inCurrency.length; index += 1) skip(inEuro.length > 0 ? 'FOREIGN_CURRENCY_CONVERTED' : 'FOREIGN_CURRENCY_NOT_CONVERTED');
+      if (inEuro.length === 0) continue;
+      const named = inCurrency.filter((row) => row.counterpartyName !== null);
+      const referenced = inCurrency.filter((row) => row.transactionId !== null && inCurrency.some((other) => other !== row && other.referenceId === row.transactionId));
+      const source = named.length === 1 ? named[0] : named.length === 0 && referenced.length === 1 ? referenced[0] : undefined;
+      if (source === undefined || source.gross === 0n) continue;
+      const sameSign = inEuro.filter((row) => row.gross !== 0n && row.gross < 0n === source.gross < 0n);
+      if (sameSign.length === 1) original.set(sameSign[0] as ParsedRow, source);
+    }
+  }
+  return original;
+}
+
+/**
+ * Rapporto delle attività (PayPal) ⇒ movimenti in euro, in ordine di data e ora. Regole (puntata 56):
+ * - solo righe completate (le altre già saltate e contate per stato);
+ * - movimento = lordo; commissione diversa da zero ⇒ secondo movimento `fee` col segno, collegato al lordo; il netto,
+ *   se c'è, è già stato controllato (lordo + commissione);
+ * - valute: i movimenti sono solo in euro; le righe in un'altra valuta non diventano movimenti. Il collegamento delle
+ *   conversioni è in `linkCurrencyConversions` (regola verificata su un rapporto vero il 24/11/2026): gruppi di righe
+ *   dello stesso istante (data e ora) legate dai codici; le righe in valuta di un gruppo con almeno una riga in euro si
+ *   contano `FOREIGN_CURRENCY_CONVERTED`, le altre `FOREIGN_CURRENCY_NOT_CONVERTED`; la sola riga in euro della
+ *   conversione prende importo, valuta e controparte della riga d'origine, quando è certa;
+ * - lordo e commissione entrambi zero ⇒ riga saltata `ZERO_AMOUNT`; lordo zero con una commissione ⇒ `ROW_AMOUNT_ZERO`;
+ * - codici della transazione unici tra le righe in euro (`ROW_TRANSACTION_ID_DUPLICATE`);
+ * - ordine: per data e ora; se il file è dal più recente (prima riga dopo l'ultima) si rovescia prima, così a parità di
+ *   data e ora resta l'ordine vero; saldo progressivo (se c'è la colonna) controllato riga per riga sulle righe in euro:
+ *   saldo = saldo di prima + lordo + commissione (`RUNNING_BALANCE_MISMATCH`); i saldi del file sono il primo saldo
+ *   meno il suo netto e l'ultimo saldo.
+ */
+function buildActivityMovements(
+  parsed: ParsedRow[],
+  activity: ColumnIndexes,
+  skip: (reason: BankFileSkipReason) => void,
+  movements: BankFileMovement[],
+): { openingBalance: string; closingBalance: string } | null {
+  const foreign: ParsedRow[] = [];
+  const euro: ParsedRow[] = [];
+  for (const row of parsed) {
+    if (row.currency === 'EUR') {
+      if (row.gross === 0n && row.fee === 0n) {
+        skip('ZERO_AMOUNT');
+        continue;
+      }
+      euro.push(row);
+      continue;
+    }
+    foreign.push(row);
+  }
+  const original = linkCurrencyConversions(euro, foreign, skip);
+  if (activity.transactionId !== undefined) {
+    const seen = new Map<string, number>();
+    for (const row of euro) {
+      const id = row.transactionId as string;
+      const before = seen.get(id);
+      if (before !== undefined) {
+        rowFail('ROW_TRANSACTION_ID_DUPLICATE', `Riga ${row.row}: il codice della transazione compare già alla riga ${before}.`, {
+          row: row.row,
+          column: columnLetter(activity.transactionId),
+          field: 'transactionId',
+          firstRow: before,
+        });
+      }
+      seen.set(id, row.row);
+    }
+  }
+  for (const row of euro) {
+    if (row.gross === 0n) {
+      rowFail('ROW_AMOUNT_ZERO', `Riga ${row.row}: lordo zero con una commissione, non è un movimento.`, { row: row.row, field: 'amount' });
+    }
+  }
+  const descending = euro.length > 1 && chronoKey(euro[0] as ParsedRow) > chronoKey(euro[euro.length - 1] as ParsedRow);
+  const ordered = (descending ? [...euro].reverse() : [...euro])
+    .map((row, index) => ({ row, index }))
+    .sort((a, b) => (chronoKey(a.row) < chronoKey(b.row) ? -1 : chronoKey(a.row) > chronoKey(b.row) ? 1 : a.index - b.index))
+    .map(({ row }) => row);
+
+  let fileBalances: { openingBalance: string; closingBalance: string } | null = null;
+  if (activity.balance !== undefined && ordered.length > 0) {
+    let previous: bigint | null = null;
+    let opening = 0n;
+    for (const row of ordered) {
+      if (row.balance === null) {
+        rowFail('ROW_BALANCE_INVALID', `Riga ${row.row}, colonna ${columnLetter(activity.balance)}: manca il saldo.`, {
+          row: row.row,
+          column: columnLetter(activity.balance),
+          field: 'balance',
+        });
+      }
+      const balance = row.balance as bigint;
+      const net = row.gross + row.fee;
+      if (previous === null) opening = balance - net;
+      else if (previous + net !== balance) {
+        rowFail('RUNNING_BALANCE_MISMATCH', `Riga ${row.row}: il saldo non torna (atteso ${centsToAmount(previous + net)}, nel file ${centsToAmount(balance)}).`, {
+          row: row.row,
+          column: columnLetter(activity.balance),
+          field: 'balance',
+          expected: centsToAmount(previous + net),
+          found: centsToAmount(balance),
+        });
+      }
+      previous = balance;
+    }
+    fileBalances = { openingBalance: centsToAmount(opening), closingBalance: centsToAmount(previous as bigint) };
+  }
+
+  for (const row of ordered) {
+    const source = original.get(row);
+    const position = movements.length;
+    const base = {
+      row: row.row,
+      bookingDate: row.bookingDate,
+      valueDate: row.valueDate,
+      currency: 'EUR' as const,
+      reversal: false,
+      batchCount: 1,
+      counterpartyIban: null,
+      creditorReference: null,
+      accountServicerRef: null,
+      endToEndId: null,
+      bankTransactionCode: null,
+    };
+    movements.push({
+      ...base,
+      position,
+      amount: centsToAmount(row.gross),
+      amountCents: row.gross,
+      counterpartyName: source?.counterpartyName ?? row.counterpartyName,
+      remittance: row.remittance,
+      transactionId: row.reference,
+      entryKind: 'transaction',
+      parentPosition: null,
+      originalAmount: source ? centsToAmount(source.gross) : null,
+      originalCurrency: source ? source.currency : null,
+      providerTransactionId: row.transactionId,
+      providerReferenceId: row.referenceId,
+      providerType: row.providerType,
+    });
+    if (row.fee !== 0n) {
+      movements.push({
+        ...base,
+        position: position + 1,
+        amount: centsToAmount(row.fee),
+        amountCents: row.fee,
+        counterpartyName: null,
+        remittance: null,
+        transactionId: null,
+        entryKind: 'fee',
+        parentPosition: position,
+        originalAmount: null,
+        originalCurrency: null,
+        providerTransactionId: row.transactionId,
+        providerReferenceId: null,
+        providerType: row.providerType,
+      });
+    }
+  }
+  return fileBalances;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
 // Saldi facoltativi
 // ---------------------------------------------------------------------------------------------------------------
 
-export const BANK_DECLARED_BALANCES = ['opening', 'closing', 'both'] as const;
+/** `file`: saldi ricavati dal saldo progressivo del file (rapporto delle attività). */
+export const BANK_DECLARED_BALANCES = ['opening', 'closing', 'both', 'file'] as const;
 export type BankDeclaredBalances = (typeof BANK_DECLARED_BALANCES)[number];
 
 export type BankFileBalancesResult =
@@ -571,9 +1071,34 @@ export type BankFileBalancesResult =
  * caricamento resta senza saldi. Uno solo ⇒ l'altro si ricava dai movimenti. Tutti e due ⇒ iniziale + movimenti =
  * finale al centesimo, altrimenti `BALANCE_MISMATCH` con i quattro valori. Saldi in centesimi col segno.
  */
-export function checkBankFileBalances(movements: readonly BankEntry[], opening: bigint | null, closing: bigint | null): BankFileBalancesResult {
+export function checkBankFileBalances(
+  movements: readonly BankEntry[],
+  opening: bigint | null,
+  closing: bigint | null,
+  fileBalances: { openingBalance: string; closingBalance: string } | null = null,
+): BankFileBalancesResult {
   const total = movements.reduce((sum, movement) => sum + movement.amountCents, 0n);
   const movementsTotal = centsToAmount(total);
+  if (fileBalances !== null) {
+    // saldi dal saldo progressivo del file: già controllati riga per riga; quelli scritti dal proprietario devono coincidere
+    const fileOpening = amountToCents(fileBalances.openingBalance);
+    const fileClosing = amountToCents(fileBalances.closingBalance);
+    const differs = (written: bigint | null, fromFile: bigint) => written !== null && written !== fromFile;
+    if (fileOpening + total !== fileClosing || differs(opening, fileOpening) || differs(closing, fileClosing)) {
+      return {
+        ok: false,
+        error: bankFileError('BALANCE_MISMATCH', 'I saldi indicati non coincidono con il saldo progressivo del file.', {
+          openingBalance: opening === null ? fileBalances.openingBalance : centsToAmount(opening),
+          movementsTotal,
+          closingBalance: closing === null ? fileBalances.closingBalance : centsToAmount(closing),
+          expectedClosing: centsToAmount(fileOpening + total),
+          fileOpeningBalance: fileBalances.openingBalance,
+          fileClosingBalance: fileBalances.closingBalance,
+        }),
+      };
+    }
+    return { ok: true, openingBalance: fileBalances.openingBalance, closingBalance: fileBalances.closingBalance, declared: 'file', movementsTotal };
+  }
   if (opening === null && closing === null) return { ok: true, openingBalance: null, closingBalance: null, declared: null, movementsTotal };
   if (opening !== null && closing !== null) {
     if (opening + total !== closing) {
