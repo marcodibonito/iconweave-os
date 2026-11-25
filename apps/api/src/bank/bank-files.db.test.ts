@@ -402,3 +402,214 @@ describe('caricamento CSV ed Excel', () => {
     expect(reply.body.imports[0]).toMatchObject({ format: 'camt053', camtVersion: '001.02', profileId: null, profileVersion: null, declaredBalances: null });
   });
 });
+
+describe('dettagli dell’operazione (puntata 57, prompt 4)', () => {
+  let intesa: BankAccountResponse;
+  const intesaHeader = ['Data', 'Operazione', 'Dettagli', 'Importo'];
+  const intesaCsv = (rows: string[][]) => bankCsvBytes([intesaHeader, ...rows]);
+  const longDetails = `Bonifico a vostro favore disposto da ALFA SVILUPPO SRL causale SALDO FT 42 DEL 01/10/2026 ${'riferimento operazione '.repeat(10)}`.trim();
+  const intesaProfile = (details: boolean): BankImportProfileConfigInput =>
+    csvProfile({
+      columns: {
+        bookingDate: { kind: 'header', header: 'Data' },
+        valueDate: null,
+        amount: { mode: 'single', amount: { kind: 'header', header: 'Importo' } },
+        description: { kind: 'header', header: 'Operazione' },
+        counterparty: null,
+        reference: details ? null : { kind: 'header', header: 'Dettagli' },
+        details: details ? { kind: 'header', header: 'Dettagli' } : null,
+      },
+    });
+  const shortRow = ['06/10/2026', 'Bonifico a vostro favore', 'SALDO FT 41 ORDINANTE BETA SRL', '300,00'];
+  const longRow = ['07/10/2026', 'Bonifico a vostro favore', longDetails, '1.250,00'];
+
+  beforeAll(async () => {
+    intesa = (await api<BankAccountResponse>('/bank-accounts', { body: { name: 'Conto Intesa', iban: FIXTURE_IBANS.nl } })).body;
+  });
+
+  it('profilo vecchio, dettagli nel riferimento: oltre 140 caratteri ⇒ 422 di riga che invita a usare la colonna dei dettagli', async () => {
+    expect(longDetails.length).toBeGreaterThan(140);
+    expect((await putProfile(intesa.id, 'csv', { expectedVersion: 0, config: intesaProfile(false) })).status).toBe(200);
+    const reply = await uploadCsv<ErrorResponse & { reason: string; details: Record<string, unknown> }>(intesaCsv([shortRow, longRow]), {
+      'x-bank-account-id': intesa.id,
+    });
+    expect(reply.status).toBe(422);
+    expect(reply.body).toMatchObject({ reason: 'ROW_TEXT_TOO_LONG', details: { row: 3, column: 'C', field: 'reference', max: 140 } });
+    expect(reply.body.message).toContain('Dettagli dell');
+    // il movimento corto entra con il profilo vecchio: i dettagli finiscono nel riferimento
+    const first = await uploadCsv(intesaCsv([shortRow]), { 'x-bank-account-id': intesa.id });
+    expect(first.status, JSON.stringify(first.body)).toBe(201);
+    expect(first.body.imports[0]).toMatchObject({ entriesNew: 1, entriesEnriched: 0 });
+    const list = await api<BankTransactionListResponse>(`/bank-transactions?accountId=${intesa.id}`);
+    expect(list.body.items[0]).toMatchObject({ transactionId: 'SALDO FT 41 ORDINANTE BETA SRL', details: null, detailsImportId: null });
+  });
+
+  it('profilo nuovo: dettagli interi, stessa chiave di prima, il movimento già presente si arricchisce una volta sola', async () => {
+    expect((await putProfile(intesa.id, 'csv', { expectedVersion: 1, config: intesaProfile(true) })).status).toBe(200);
+    const preview = await send<BankStatementPreviewResponse>('/bank-statements/preview', intesaCsv([shortRow, longRow]), BANK_FIXTURE_TYPES.csv, {
+      'x-bank-import-profile': encodeURIComponent(JSON.stringify(intesaProfile(true))),
+    });
+    expect(preview.status, JSON.stringify(preview.body)).toBe(200);
+    const interpretation = preview.body.interpretation;
+    expect(interpretation?.ok && interpretation.movements.map((m) => m.details)).toEqual(['SALDO FT 41 ORDINANTE BETA SRL', longDetails]);
+
+    const reply = await uploadCsv(intesaCsv([shortRow, longRow]), { 'x-bank-account-id': intesa.id });
+    expect(reply.status, JSON.stringify(reply.body)).toBe(201);
+    const imported = reply.body.imports[0];
+    expect(imported).toMatchObject({ entriesRead: 2, entriesNew: 1, entriesExisting: 1, entriesEnriched: 1 });
+    expect(reply.body.totals.entriesEnriched).toBe(1);
+    const list = await api<BankTransactionListResponse>(`/bank-transactions?accountId=${intesa.id}`);
+    expect(list.body.items).toHaveLength(2);
+    const old = list.body.items.find((t) => t.bookingDate === '2026-10-06');
+    const fresh = list.body.items.find((t) => t.bookingDate === '2026-10-07');
+    // il riferimento di prima resta: l'arricchimento aggiunge solo i dettagli
+    expect(old).toMatchObject({ transactionId: 'SALDO FT 41 ORDINANTE BETA SRL', details: 'SALDO FT 41 ORDINANTE BETA SRL', detailsImportId: imported?.id });
+    expect(fresh).toMatchObject({ transactionId: null, details: longDetails, detailsImportId: null });
+
+    // un terzo file con gli stessi movimenti: già presenti, nessun arricchimento
+    const again = await uploadCsv(intesaCsv([shortRow, longRow, ['08/10/2026', 'Canone', 'Canone mensile del conto', '-5,00']]), {
+      'x-bank-account-id': intesa.id,
+    });
+    expect(again.status, JSON.stringify(again.body)).toBe(201);
+    expect(again.body.imports[0]).toMatchObject({ entriesNew: 1, entriesExisting: 2, entriesEnriched: 0 });
+    const single = await api(`/bank-statements/${imported?.id}`);
+    expect(single.body).toMatchObject({ entriesEnriched: 1 });
+  });
+
+  it('la ricerca dei movimenti guarda anche nei dettagli', async () => {
+    const found = await api<BankTransactionListResponse>(`/bank-transactions?accountId=${intesa.id}&q=${encodeURIComponent('alfa sviluppo')}`);
+    expect(found.body.items.map((t) => t.bookingDate)).toEqual(['2026-10-07']);
+  });
+
+  it('dettagli oltre 2000 caratteri ⇒ 422 sulla cella (il tetto di ogni cella del file è lo stesso), niente entra', async () => {
+    const reply = await uploadCsv<ErrorResponse & { reason: string; details: Record<string, unknown> }>(
+      intesaCsv([['09/10/2026', 'Bonifico', 'x'.repeat(2001), '1,00']]),
+      { 'x-bank-account-id': intesa.id },
+    );
+    expect(reply.status).toBe(422);
+    expect(reply.body).toMatchObject({ reason: 'CELL_TOO_LONG', details: { row: 2, column: 'C' } });
+    const accountNow = await api<BankAccountResponse>(`/bank-accounts/${intesa.id}`);
+    expect(accountNow.body.transactionCount).toBe(3);
+  });
+});
+
+describe('stesso file con un profilo nuovo (puntata 57, prompt 5)', () => {
+  let reread: BankAccountResponse;
+  let spare: BankAccountResponse;
+  const rereadHeader = ['Data', 'Operazione', 'Dettagli', 'Importo'];
+  const rereadProfile = (details: boolean): BankImportProfileConfigInput =>
+    csvProfile({
+      columns: {
+        bookingDate: { kind: 'header', header: 'Data' },
+        valueDate: null,
+        amount: { mode: 'single', amount: { kind: 'header', header: 'Importo' } },
+        description: { kind: 'header', header: 'Operazione' },
+        counterparty: null,
+        reference: null,
+        details: details ? { kind: 'header', header: 'Dettagli' } : null,
+      },
+    });
+  const sameFile = () =>
+    bankCsvBytes([
+      rereadHeader,
+      ['10/10/2026', 'Bonifico a vostro favore', 'SALDO FT 51 ORDINANTE GAMMA SRL', '400,00'],
+      ['11/10/2026', 'Addebito', 'Canone mensile del servizio', '-12,00'],
+    ]);
+  type Duplicate = ErrorResponse & { reason: string; importId: string; profileVersion?: number; accountId?: string; format?: string };
+  let firstId = '';
+  let secondId = '';
+
+  beforeAll(async () => {
+    reread = (await api<BankAccountResponse>('/bank-accounts', { body: { name: 'Conto da rileggere', iban: 'GB82WEST12345698765432' } })).body;
+    spare = (await api<BankAccountResponse>('/bank-accounts', { body: { name: 'Conto di riserva', iban: 'FR1420041010050500013M02606' } })).body;
+  });
+
+  it('stesso file e stesso profilo ⇒ 409 «già caricato con questo profilo», col caricamento di prima e il profilo', async () => {
+    expect((await putProfile(reread.id, 'csv', { expectedVersion: 0, config: rereadProfile(false) })).status).toBe(200);
+    const first = await uploadCsv(sameFile(), { 'x-bank-account-id': reread.id, 'x-file-name': encodeURIComponent('lista.csv') });
+    expect(first.status, JSON.stringify(first.body)).toBe(201);
+    expect(first.body.imports[0]).toMatchObject({ entriesNew: 2, entriesEnriched: 0, profileVersion: 1, previousImport: null });
+    firstId = first.body.imports[0]?.id ?? '';
+    const again = await uploadCsv<Duplicate>(sameFile(), { 'x-bank-account-id': reread.id });
+    expect(again.status).toBe(409);
+    expect(again.body).toMatchObject({
+      code: 'BANK_STATEMENT_DUPLICATE',
+      reason: 'SAME_PROFILE',
+      importId: firstId,
+      profileVersion: 1,
+      accountId: reread.id,
+      format: 'csv',
+    });
+    expect(again.body.message).toContain('già stato caricato con questo profilo di lettura (versione 1)');
+  });
+
+  it('stesso file e profilo nuovo ⇒ caricato: nessun doppione, dettagli aggiunti, rimando al caricamento di prima', async () => {
+    expect((await putProfile(reread.id, 'csv', { expectedVersion: 1, config: rereadProfile(true) })).status).toBe(200);
+    const reply = await uploadCsv(sameFile(), { 'x-bank-account-id': reread.id, 'x-file-name': encodeURIComponent('lista.csv') });
+    expect(reply.status, JSON.stringify(reply.body)).toBe(201);
+    const row = reply.body.imports[0];
+    expect(row).toMatchObject({ entriesRead: 2, entriesNew: 0, entriesExisting: 2, entriesEnriched: 2, profileVersion: 2 });
+    expect(row?.previousImport).toMatchObject({ id: firstId, profileVersion: 1 });
+    expect(reply.body.totals).toMatchObject({ entriesNew: 0, entriesExisting: 2, entriesEnriched: 2 });
+    secondId = row?.id ?? '';
+    const list = await api<BankTransactionListResponse>(`/bank-transactions?accountId=${reread.id}`);
+    expect(list.body.items).toHaveLength(2);
+    expect(list.body.items.map((t) => t.details).sort()).toEqual(['Canone mensile del servizio', 'SALDO FT 51 ORDINANTE GAMMA SRL']);
+    expect(list.body.items.every((t) => t.detailsImportId === secondId)).toBe(true);
+  });
+
+  it('una terza volta con lo stesso profilo nuovo ⇒ 409 sul caricamento più recente', async () => {
+    const reply = await uploadCsv<Duplicate>(sameFile(), { 'x-bank-account-id': reread.id });
+    expect(reply.status).toBe(409);
+    expect(reply.body).toMatchObject({ reason: 'SAME_PROFILE', importId: secondId, profileVersion: 2 });
+    const list = await api<BankTransactionListResponse>(`/bank-transactions?accountId=${reread.id}`);
+    expect(list.body.items).toHaveLength(2);
+  });
+
+  it('scheda ed elenco dei caricamenti dicono il caricamento precedente dello stesso file', async () => {
+    const second = await api<{ previousImport: unknown; profileVersion: number }>(`/bank-statements/${secondId}`);
+    expect(second.body).toMatchObject({ profileVersion: 2, previousImport: { id: firstId, profileVersion: 1 } });
+    const first = await api<{ previousImport: unknown }>(`/bank-statements/${firstId}`);
+    expect(first.body.previousImport).toBeNull();
+    const list = await api<{ items: Array<{ id: string; previousImport: { id: string } | null }> }>(`/bank-statements?accountId=${reread.id}`);
+    // stessa ora del caricamento (orologio fermo nelle prove): l'ordine dell'elenco non conta, conta il rimando
+    expect(Object.fromEntries(list.body.items.map((item) => [item.id, item.previousImport?.id ?? null]))).toEqual({
+      [secondId]: firstId,
+      [firstId]: null,
+    });
+  });
+
+  it('lo stesso file su un altro conto ⇒ 409 OTHER_ACCOUNT, niente entra', async () => {
+    expect((await putProfile(spare.id, 'csv', { expectedVersion: 0, config: rereadProfile(true) })).status).toBe(200);
+    const reply = await uploadCsv<Duplicate>(sameFile(), { 'x-bank-account-id': spare.id });
+    expect(reply.status).toBe(409);
+    expect(reply.body).toMatchObject({ code: 'BANK_STATEMENT_DUPLICATE', reason: 'OTHER_ACCOUNT' });
+    expect([firstId, secondId]).toContain(reply.body.importId);
+    const accountNow = await api<BankAccountResponse>(`/bank-accounts/${spare.id}`);
+    expect(accountNow.body.transactionCount).toBe(0);
+  });
+
+  it('due caricamenti in corsa dello stesso file con lo stesso profilo ⇒ ne entra uno solo', async () => {
+    const bytes = bankCsvBytes([rereadHeader, ['15/10/2026', 'Bonifico', 'Caricamento in corsa', '9,00']]);
+    const replies = await Promise.all([
+      uploadCsv<BankStatementUploadResponse & Duplicate>(bytes, { 'x-bank-account-id': spare.id }),
+      uploadCsv<BankStatementUploadResponse & Duplicate>(bytes, { 'x-bank-account-id': spare.id }),
+    ]);
+    expect(replies.map((reply) => reply.status).sort()).toEqual([201, 409]);
+    const refused = replies.find((reply) => reply.status === 409);
+    expect(refused?.body).toMatchObject({ code: 'BANK_STATEMENT_DUPLICATE', reason: 'SAME_PROFILE', profileVersion: 1 });
+    const accountNow = await api<BankAccountResponse>(`/bank-accounts/${spare.id}`);
+    expect(accountNow.body.transactionCount).toBe(1);
+  });
+
+  it('il CAMT.053 resta com’era: lo stesso file mai due volte, motivo SAME_FILE', async () => {
+    const xml = camt053Xml({ statements: [{ iban: FIXTURE_IBANS.de, opening: '10.00', closing: '17.00', entries: [{ amount: '7.00', indicator: 'CRDT', bookingDate: '2026-11-02' }] }] });
+    const first = await send<BankStatementUploadResponse>('/bank-statements', xml, 'application/xml');
+    expect(first.status, JSON.stringify(first.body)).toBe(201);
+    expect(first.body.imports[0]?.previousImport).toBeNull();
+    const again = await send<Duplicate>('/bank-statements', xml, 'application/xml');
+    expect(again.status).toBe(409);
+    expect(again.body).toMatchObject({ code: 'BANK_STATEMENT_DUPLICATE', reason: 'SAME_FILE', importId: first.body.imports[0]?.id });
+    expect(again.body.message).toBe('Questo file è già stato caricato: i suoi movimenti ci sono già.');
+  });
+});

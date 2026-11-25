@@ -37,6 +37,7 @@ export default async function BankPage({ searchParams }: { searchParams: Promise
               <ButtonLink href="/banca/movimenti">Movimenti</ButtonLink>
               <ButtonLink href="/banca/caricamenti">Caricamenti</ButtonLink>
               <ButtonLink href="/banca/giroconti">Giroconti</ButtonLink>
+              <ButtonLink href="/banca/riconciliazione">Riconciliazione</ButtonLink>
               <ButtonLink href="/banca/conti/nuovo">
                 <PlusIcon size={18} /> Nuovo conto
               </ButtonLink>

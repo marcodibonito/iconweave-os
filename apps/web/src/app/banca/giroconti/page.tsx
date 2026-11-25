@@ -52,6 +52,7 @@ export default async function InternalTransfersPage({ searchParams }: { searchPa
           actions={
             <>
               <ButtonLink href="/banca/giroconti/elenco">Tutti i giroconti</ButtonLink>
+              <ButtonLink href="/banca/riconciliazione">Riconciliazione</ButtonLink>
               <ButtonLink href="/banca/movimenti?giroconto=confirmed">Movimenti in giroconto</ButtonLink>
             </>
           }

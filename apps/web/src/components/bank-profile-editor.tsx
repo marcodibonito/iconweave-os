@@ -23,6 +23,7 @@ import {
   PROFILE_ACTIVITY_FIELDS,
   PROFILE_ACTIVITY_HINT,
   PROFILE_BASE_COLUMN_FIELDS,
+  PROFILE_BASE_HINT,
   PROFILE_COLUMN_FIELDS,
   PROFILE_COLUMN_LABEL,
   PROFILE_STATUSES_FIELD,
@@ -247,7 +248,7 @@ export function BankProfileEditor({
               label={required.includes(name) ? PROFILE_COLUMN_LABEL[name] : `${PROFILE_COLUMN_LABEL[name]} (facoltativa)`}
               required={required.includes(name)}
               defaultValue={values.columnsBy === columnsBy ? values.columns[name] : ''}
-              hint={name === 'bookingDate' ? columnHint(columnsBy) : undefined}
+              hint={name === 'bookingDate' ? columnHint(columnsBy) : name === 'amount' || name === 'debit' || name === 'credit' ? undefined : PROFILE_BASE_HINT[name]}
               maxLength={columnsBy === 'letter' ? 2 : 120}
             />
           ))}

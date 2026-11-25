@@ -1,6 +1,6 @@
 import { BANK_STATEMENT_ERROR_REASONS, type BankStatementUploadResponse } from '@iconweave/contracts';
 import { describe, expect, it } from 'vitest';
-import { accountLabel, balanceSourceText, groupIban, skippedText, importFormatText, statementErrorText, uploadErrorState, uploadPrecheck, uploadSuccessState } from './bank-labels';
+import { accountLabel, balanceSourceText, groupIban, skippedText, importFormatText, previousImportText, statementErrorText, uploadErrorState, uploadPrecheck, uploadSuccessState } from './bank-labels';
 
 describe('motivi del rifiuto di un estratto', () => {
   it.each(BANK_STATEMENT_ERROR_REASONS)('%s ha una frase in parole', (reason) => {
@@ -99,6 +99,29 @@ describe('risposta d’errore dell’API in parole', () => {
     const state = uploadErrorState(409, { code: 'BANK_STATEMENT_DUPLICATE', importId: id });
     expect(state.formError).toMatch(/già stato caricato/);
     expect(state.results?.[0]?.href).toBe(`/banca/caricamenti/${id}`);
+    expect(state.results).toHaveLength(1);
+  });
+
+  it('stesso file e stesso profilo: «già caricato con questo profilo», rimandi al caricamento e al profilo (puntata 57, prompt 5)', () => {
+    const id = '66666666-7777-4888-9999-000000000000';
+    const accountId = '11111111-2222-4333-8444-555555555555';
+    const state = uploadErrorState(409, { code: 'BANK_STATEMENT_DUPLICATE', reason: 'SAME_PROFILE', importId: id, profileVersion: 3, accountId, format: 'xlsx' });
+    expect(state.formError).toBe(
+      'Questo file è già stato caricato con questo profilo di lettura (versione 3): i suoi movimenti ci sono già. Non si è caricato nulla. ' +
+        'Lo stesso file si carica di nuovo solo dopo aver cambiato il profilo.',
+    );
+    expect(state.results?.map((row) => row.href)).toEqual([`/banca/caricamenti/${id}`, `/banca/conti/${accountId}/profilo?formato=xlsx`]);
+    // valori ostili: nessun collegamento né numero inventato
+    const hostile = uploadErrorState(409, { code: 'BANK_STATEMENT_DUPLICATE', reason: 'SAME_PROFILE', profileVersion: '3<b>', accountId: '../x', format: 'xlsm' });
+    expect(hostile.formError).toContain('con questo profilo di lettura: i suoi');
+    expect(hostile.results).toBeUndefined();
+  });
+
+  it('stesso file su un altro conto; motivo sconosciuto ⇒ il messaggio di sempre', () => {
+    expect(uploadErrorState(409, { code: 'BANK_STATEMENT_DUPLICATE', reason: 'OTHER_ACCOUNT' }).formError).toMatch(/su un altro conto/);
+    expect(uploadErrorState(409, { code: 'BANK_STATEMENT_DUPLICATE', reason: 'ALTRO' }).formError).toBe(
+      'Questo file è già stato caricato: i suoi movimenti ci sono già. Non si è caricato nulla.',
+    );
   });
 
   it('troppo grande e tipo sbagliato', () => {
@@ -141,15 +164,17 @@ describe('esito di un caricamento riuscito', () => {
     entriesRead: 3,
     entriesNew: 1,
     entriesExisting: 2,
+    entriesEnriched: 0,
     pendingSkipped: 1,
     skipped: { reasons: {}, statuses: {} },
     uploadedAt: '2026-11-02T09:00:00.000Z',
+    previousImport: null,
   };
   const response: BankStatementUploadResponse = {
     fileSha256: 'a'.repeat(64),
     fileName: 'ottobre.xml',
     imports: [imported],
-    totals: { entriesRead: 3, entriesNew: 1, entriesExisting: 2, pendingSkipped: 1 },
+    totals: { entriesRead: 3, entriesNew: 1, entriesExisting: 2, entriesEnriched: 0, pendingSkipped: 1 },
     skipped: { reasons: {}, statuses: {} },
   };
 
@@ -165,6 +190,56 @@ describe('esito di un caricamento riuscito', () => {
   it('nessun movimento nuovo', () => {
     const state = uploadSuccessState({ ...response, totals: { ...response.totals, entriesNew: 0, entriesExisting: 3 } });
     expect(state.message).toBe('Caricato «ottobre.xml»: nessun movimento nuovo, 3 erano già presenti.');
+  });
+
+  it('movimenti già presenti arricchiti con i dettagli dell’operazione', () => {
+    const state = uploadSuccessState({
+      ...response,
+      imports: [{ ...imported, entriesEnriched: 2 }],
+      totals: { ...response.totals, entriesNew: 0, entriesExisting: 3, entriesEnriched: 2 },
+    });
+    expect(state.message).toBe(
+      'Caricato «ottobre.xml»: nessun movimento nuovo, 3 erano già presenti. 2 movimenti già presenti hanno ricevuto i dettagli dell’operazione.',
+    );
+    expect(state.results?.[0]?.text).toMatch(/2 arricchiti con i dettagli dell’operazione/);
+    expect(uploadSuccessState({ ...response, totals: { ...response.totals, entriesEnriched: 1 } }).message).toMatch(
+      /1 movimento già presente ha ricevuto i dettagli/,
+    );
+  });
+
+  it('stesso file di un caricamento precedente, letto con il profilo nuovo: detto con il rimando (puntata 57, prompt 5)', () => {
+    const previousId = '77777777-7777-4888-9999-000000000000';
+    const reread = {
+      ...imported,
+      format: 'xlsx' as const,
+      camtVersion: null,
+      profileId: '88888888-7777-4888-9999-000000000000',
+      profileVersion: 3,
+      previousImport: { id: previousId, uploadedAt: '2026-11-01T09:00:00.000Z', profileVersion: 2 },
+    };
+    expect(previousImportText(reread)).toBe('Stesso file di un caricamento precedente, letto con il profilo versione 3 (quello di prima con la versione 2).');
+    expect(previousImportText(imported)).toBeNull();
+    const state = uploadSuccessState({ ...response, imports: [reread] });
+    const row = state.results?.find((item) => item.key === `${imported.id}-prima`);
+    expect(row).toMatchObject({ tone: 'info', href: `/banca/caricamenti/${previousId}` });
+    expect(row?.text).toContain('letto con il profilo versione 3');
+    expect(uploadSuccessState(response).results).toHaveLength(1);
+  });
+});
+
+describe('testo troppo lungo (puntata 57, prompt 4)', () => {
+  it('riferimento oltre il tetto: riga, colonna, lunghezza e invito a usare i dettagli', () => {
+    const text = statementErrorText('ROW_TEXT_TOO_LONG', { row: 4, column: 'C', field: 'reference', max: 140, length: 244 });
+    expect(text).toContain('riga 4');
+    expect(text).toContain('(riferimento)');
+    expect(text).toContain('244 caratteri, al più 140');
+    expect(text).toContain('«Dettagli dell’operazione»');
+  });
+
+  it('dettagli oltre il tetto: nessun invito a spostarli', () => {
+    const text = statementErrorText('ROW_TEXT_TOO_LONG', { row: 2, column: 'D', field: 'details', max: 2000, length: 2001 });
+    expect(text).toContain('(dettagli dell’operazione)');
+    expect(text).not.toContain('«Dettagli dell’operazione»');
   });
 });
 

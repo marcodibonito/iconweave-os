@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ACCOUNT_FILTERS, importFilters, transactionFilters } from './bank-params';
+import { ACCOUNT_FILTERS, importFilters, PAYMENT_MATCH_INSTALLMENT_FILTERS, paymentMatchFilters, paymentMatchProposalFilters, transactionFilters } from './bank-params';
 import { apiListQuery, readListParams } from './list-params';
 
 const ACCOUNT = '11111111-2222-4333-8444-555555555555';
@@ -48,5 +48,48 @@ describe('filtri dei caricamenti e dei conti', () => {
     expect(readListParams({ stato: 'forse' }, ACCOUNT_FILTERS).filters).toEqual({});
     const params = readListParams({ stato: 'true' }, ACCOUNT_FILTERS);
     expect(apiListQuery(params, ACCOUNT_FILTERS)).toContain('active=true');
+  });
+});
+
+describe('filtri della riconciliazione', () => {
+  it('movimenti: abbinamento con i valori ammessi, altro ignorato', () => {
+    for (const value of ['unmatched', 'partial', 'matched']) {
+      const raw = { abbinamento: value };
+      const filters = transactionFilters(raw);
+      const query = new URLSearchParams(apiListQuery(readListParams(raw, filters), filters).slice(1));
+      expect(query.get('match')).toBe(value);
+    }
+    const raw = { abbinamento: 'tutti' };
+    expect(readListParams(raw, transactionFilters(raw)).filters).toEqual({});
+  });
+
+  it('proposte: verso, conto e giorni con i nomi dell’API; malformati ignorati', () => {
+    const raw = { verso: 'issued', conto: ACCOUNT, dal: '2026-10-01', al: '2026-10-31' };
+    const filters = paymentMatchProposalFilters(raw);
+    const query = new URLSearchParams(apiListQuery(readListParams(raw, filters), filters).slice(1));
+    expect(query.get('direction')).toBe('issued');
+    expect(query.get('accountId')).toBe(ACCOUNT);
+    expect(query.get('from')).toBe('2026-10-01');
+    expect(query.get('to')).toBe('2026-10-31');
+    const bad = { verso: 'incoming', conto: 'x', dal: '2026-02-30' };
+    expect(readListParams(bad, paymentMatchProposalFilters(bad)).filters).toEqual({});
+  });
+
+  it('abbinamenti: stato, verso e conto', () => {
+    const raw = { stato: 'cancelled', verso: 'received', conto: ACCOUNT };
+    const filters = paymentMatchFilters(raw);
+    const query = new URLSearchParams(apiListQuery(readListParams(raw, filters), filters).slice(1));
+    expect(query.get('status')).toBe('cancelled');
+    expect(query.get('direction')).toBe('received');
+    expect(query.get('accountId')).toBe(ACCOUNT);
+    const bad = { stato: 'discarded' };
+    expect(readListParams(bad, paymentMatchFilters(bad)).filters).toEqual({});
+  });
+
+  it('rate da guardare: situazione e verso', () => {
+    const raw = { situazione: 'paid_at_bank_not_in_fic', verso: 'issued' };
+    const query = new URLSearchParams(apiListQuery(readListParams(raw, PAYMENT_MATCH_INSTALLMENT_FILTERS), PAYMENT_MATCH_INSTALLMENT_FILTERS).slice(1));
+    expect(query.get('situation')).toBe('paid_at_bank_not_in_fic');
+    expect(query.get('direction')).toBe('issued');
   });
 });

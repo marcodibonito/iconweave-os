@@ -1,15 +1,19 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { BankTransactionListQuery, BankTransactionListResponse, BankTransactionResponse } from '@iconweave/contracts';
-import { and, desc, eq, gt, gte, lt, lte, schema, sql } from '@iconweave/database';
+import { and, desc, eq, gt, gte, lt, lte, movementIdsInSituations, schema, sql } from '@iconweave/database';
 import type { OwnerContext } from '../auth/auth.service.js';
 import { notFound } from '../common/domain-error.js';
 import { isUuid, textSearch } from '../common/persistence.js';
 import { DatabaseService } from '../database/database.service.js';
+import { readMovementReconciliations } from '../payment-matches/payment-match-views.js';
 import { readTransactionLinks, toBankTransactionResponse } from './bank-records.js';
 
 const { bankAccounts, bankTransactions } = schema;
 
 const TRANSACTION_NOT_FOUND = 'Movimento non trovato.';
+
+/** Filtro `match` ⇒ situazioni del movimento (riconciliazione, puntata 57). */
+const MATCH_SITUATIONS = { unmatched: ['unmatched'], matched: ['matched'], partial: ['partially_matched'] } as const;
 
 /** Giroconto confermato che coinvolge il movimento (per il filtro `transfer`). */
 const confirmedTransfer = sql`
@@ -59,8 +63,11 @@ export class BankTransactionsService {
       query.to ? lte(bankTransactions.bookingDate, query.to) : undefined,
       query.direction === 'incoming' ? gt(bankTransactions.amount, '0') : undefined,
       query.direction === 'outgoing' ? lt(bankTransactions.amount, '0') : undefined,
-      textSearch(query.q, [bankTransactions.counterpartyName, bankTransactions.remittance]),
+      textSearch(query.q, [bankTransactions.counterpartyName, bankTransactions.remittance, bankTransactions.details]),
       query.transfer === undefined ? undefined : query.transfer === 'confirmed' ? sql`exists (${confirmedTransfer})` : sql`not exists (${confirmedTransfer})`,
+      query.match === undefined
+        ? undefined
+        : sql`${bankTransactions.id} in (${movementIdsInSituations(owner.organizationId, MATCH_SITUATIONS[query.match])})`,
     );
     const [totals] = await this.db
       .select({
@@ -79,9 +86,11 @@ export class BankTransactionsService {
       .orderBy(...transactionOrder)
       .limit(query.limit)
       .offset(query.offset);
-    const links = await readTransactionLinks(this.db, owner.organizationId, rows.map(({ row }) => row.id));
+    const ids = rows.map(({ row }) => row.id);
+    const links = await readTransactionLinks(this.db, owner.organizationId, ids);
+    const reconciliations = await readMovementReconciliations(this.db, owner.organizationId, ids);
     return {
-      items: rows.map(({ row, name, kind }) => toBankTransactionResponse(row, { name, kind }, links.get(row.id))),
+      items: rows.map(({ row, name, kind }) => toBankTransactionResponse(row, { name, kind }, links.get(row.id), reconciliations.get(row.id))),
       total: totals?.count ?? 0,
       limit: query.limit,
       offset: query.offset,
@@ -104,6 +113,7 @@ export class BankTransactionsService {
       .where(and(eq(bankTransactions.organizationId, owner.organizationId), eq(bankTransactions.id, id)));
     if (!found) throw notFound(TRANSACTION_NOT_FOUND);
     const links = await readTransactionLinks(this.db, owner.organizationId, [found.row.id]);
-    return toBankTransactionResponse(found.row, { name: found.name, kind: found.kind }, links.get(found.row.id));
+    const reconciliations = await readMovementReconciliations(this.db, owner.organizationId, [found.row.id]);
+    return toBankTransactionResponse(found.row, { name: found.name, kind: found.kind }, links.get(found.row.id), reconciliations.get(found.row.id));
   }
 }

@@ -70,6 +70,7 @@ export function BankPreviewInterpretationView({ interpretation }: { interpretati
     );
   }
   const activity = interpretation.movements.some((movement) => movement.providerTransactionId !== null || movement.providerType !== null);
+  const withDetails = interpretation.movements.some((movement) => movement.details !== null);
   return (
     <div className="bank-preview">
       <Notice tone="success">
@@ -98,6 +99,7 @@ export function BankPreviewInterpretationView({ interpretation }: { interpretati
               <th scope="col">Controparte</th>
               <th scope="col">Causale</th>
               <th scope="col">Riferimento</th>
+              {withDetails && <th scope="col">Dettagli dell’operazione</th>}
               {activity && <th scope="col">Transazione</th>}
             </tr>
           </thead>
@@ -118,6 +120,11 @@ export function BankPreviewInterpretationView({ interpretation }: { interpretati
                 <td>{cellText(movement.counterpartyName ?? '—')}</td>
                 <td>{movement.entryKind === 'fee' ? 'Commissione della riga' : cellText(movement.remittance ?? '—')}</td>
                 <td>{cellText(movement.reference ?? '—')}</td>
+                {withDetails && (
+                  <td className="bank-text" title={movement.details !== null && Array.from(movement.details).length > CELL_MAX ? movement.details : undefined}>
+                    {cellText(movement.details ?? '—')}
+                  </td>
+                )}
                 {activity && <td>{cellText([movement.providerType, movement.providerTransactionId].filter(Boolean).join(' · ') || '—')}</td>}
               </tr>
             ))}

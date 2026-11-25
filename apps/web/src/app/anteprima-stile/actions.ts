@@ -7,6 +7,9 @@ import type { FormState } from '../../lib/form-state';
 import { manualBaselineSpec, verdictSpec } from '../../lib/agent-cost-forms';
 import { gateDecisionSpec } from '../../lib/gate-forms';
 import { internalCostSpec } from '../../lib/internal-cost-forms';
+import { paymentMatchBatchSpec, paymentMatchConfirmSpec, paymentMatchDiscardBatchSpec } from '../../lib/payment-match-forms';
+import { batchResultState } from '../../lib/payment-match-labels';
+import { DEMO_BATCH_RESPONSE } from './payment-match-preview-data';
 import { type AssignmentResult, modelBudgetSpec, modelCatalogCreateSpec } from '../../lib/model-forms';
 import { DEMO_VIOLATIONS } from './models-preview-data';
 import type { BankPreviewOutcome } from '../banca/actions';
@@ -148,4 +151,41 @@ export async function previewBankProfileSave(form: FormData): Promise<FormState>
 export async function previewBankUpload(): Promise<FormState> {
   if (process.env.NODE_ENV === 'production') notFound();
   return uploadSuccessState(DEMO_BANK_CSV_UPLOAD);
+}
+
+/** Abbinamento a mano della sola anteprima: controlla il modulo con lo stesso schema della pagina vera, non salva nulla. */
+/** Conferma in blocco dimostrativa: risponde sempre con l'esito misto della demo (nulla è stato salvato). */
+export async function previewPaymentMatchBatch(labels: Readonly<Record<string, string>>, form: FormData): Promise<FormState> {
+  if (process.env.NODE_ENV === 'production') notFound();
+  const prepared = prepare(paymentMatchBatchSpec, form);
+  if (!prepared.ok) return prepared.state;
+  return batchResultState('confirm', DEMO_BATCH_RESPONSE, labels);
+}
+
+/** Scarto in blocco dimostrativo: tutte «scartate» (nulla è stato salvato). */
+export async function previewPaymentMatchDiscardBatch(labels: Readonly<Record<string, string>>, form: FormData): Promise<FormState> {
+  if (process.env.NODE_ENV === 'production') notFound();
+  const prepared = prepare(paymentMatchDiscardBatchSpec, form);
+  if (!prepared.ok) return prepared.state;
+  const results = prepared.input.proposals.map((proposal, index) => ({
+    index,
+    key: `${proposal.bankTransactionId}:${[...proposal.invoicePaymentIds].sort().join(',')}`,
+    ok: true,
+    matchId: null,
+    discardId: `demo-${index}`,
+    code: null,
+    message: null,
+    field: null,
+    reasons: [],
+    limit: null,
+    available: null,
+  }));
+  return batchResultState('discard', { results, succeeded: results.length, failed: 0 }, labels);
+}
+
+export async function previewPaymentMatch(form: FormData): Promise<FormState> {
+  if (process.env.NODE_ENV === 'production') notFound();
+  const prepared = prepare(paymentMatchConfirmSpec, form);
+  if (!prepared.ok) return prepared.state;
+  return { status: 'success', fieldErrors: {}, message: 'Esempio: abbinamento controllato (demo, nulla è stato salvato).' };
 }

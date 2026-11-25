@@ -17,7 +17,7 @@ import {
 } from '@iconweave/contracts';
 
 /** Campi delle colonne di base nel modulo (`col.<nome>`), nell'ordine in cui compaiono. */
-export const PROFILE_BASE_COLUMN_FIELDS = ['bookingDate', 'valueDate', 'amount', 'debit', 'credit', 'description', 'counterparty', 'reference'] as const;
+export const PROFILE_BASE_COLUMN_FIELDS = ['bookingDate', 'valueDate', 'amount', 'debit', 'credit', 'description', 'counterparty', 'reference', 'details'] as const;
 /** Colonne del rapporto delle attività (PayPal, puntata 56): tutte facoltative; con una di loro il file si legge riga per transazione. */
 export const PROFILE_ACTIVITY_FIELDS = BANK_ACTIVITY_COLUMNS;
 export const PROFILE_COLUMN_FIELDS = [...PROFILE_BASE_COLUMN_FIELDS, ...PROFILE_ACTIVITY_FIELDS] as const;
@@ -34,6 +34,7 @@ export const PROFILE_COLUMN_LABEL: Readonly<Record<ProfileColumnField, string>> 
   description: 'Causale o descrizione',
   counterparty: 'Controparte',
   reference: 'Riferimento',
+  details: 'Dettagli dell’operazione',
   time: 'Ora',
   fee: 'Commissione (col segno)',
   net: 'Netto (lordo più commissione)',
@@ -56,6 +57,14 @@ export const PROFILE_ACTIVITY_HINT: Readonly<Record<(typeof PROFILE_ACTIVITY_FIE
   transactionId: 'Evita i doppioni tra un caricamento e l’altro.',
   referenceId: 'Collega una riga alla transazione d’origine (conversioni, rimborsi).',
   balance: 'Si controlla riga per riga e dà i saldi iniziale e finale del caricamento.',
+};
+
+/** Aiuto sotto le colonne di base che ne hanno bisogno (puntata 57, prompt 4: un testo non si tronca mai). */
+export const PROFILE_BASE_HINT: Readonly<Partial<Record<ProfileColumnField, string>>> = {
+  reference: 'Un codice breve, al più 140 caratteri. Una causale lunga va nei dettagli dell’operazione.',
+  details:
+    'La causale lunga dell’estratto (ordinante, «SALDO FT 42»…), fino a 2000 caratteri, letta intera e mai accorciata. Non entra nella chiave dei doppioni: ' +
+    'un file già caricato senza questa colonna si riconosce, e i suoi movimenti ricevono i dettagli una volta sola. Serve alla riconciliazione per trovare numero della fattura e nome del cliente.',
 };
 
 /** Colonne obbligatorie secondo il modo dell'importo; le altre si possono lasciare vuote. */
@@ -149,6 +158,7 @@ export function profileFormValues(profile: BankImportProfileConfig | null, forma
   columns.description = text(profile.columns.description);
   columns.counterparty = text(profile.columns.counterparty);
   columns.reference = text(profile.columns.reference);
+  columns.details = text(profile.columns.details ?? null);
   for (const name of PROFILE_ACTIVITY_FIELDS) columns[name] = text(profile.columns[name]);
   if (profile.columns.amount.mode === 'single') columns.amount = text(profile.columns.amount.amount);
   else {
@@ -187,6 +197,66 @@ export function presetLanguageOf(value: string | undefined): BankPaypalPresetLan
   if (value === 'paypal-it') return 'it';
   if (value === 'paypal-en') return 'en';
   return null;
+}
+
+/** Proposta chiesta nell'indirizzo per un conto bancario: `?proposto=intesa`. */
+export const isIntesaPreset = (value: string | undefined): boolean => value === 'intesa';
+
+/**
+ * Valori comuni proposti per l'estratto di Intesa Sanpaolo in Excel o CSV (colonne «Data», «Operazione», «Dettagli»,
+ * «Importo», importo col segno): mai salvati da soli. Parte dal profilo salvato del formato, se c'è, così restano riga
+ * delle intestazioni, righe saltate, foglio, date e separatori; cambia solo le colonne (descrizione dall'operazione,
+ * dettagli interi, niente riferimento né controparte). Senza un profilo salvato: valori di partenza comuni, da
+ * controllare nell'anteprima con il file vero.
+ */
+export function intesaPresetConfig(format: BankFileFormat, saved: BankImportProfileConfig | null): BankImportProfileConfig {
+  const columns: BankImportProfileConfig['columns'] = {
+    bookingDate: { kind: 'header', header: 'Data' },
+    valueDate: null,
+    amount: { mode: 'single', amount: { kind: 'header', header: 'Importo' } },
+    description: { kind: 'header', header: 'Operazione' },
+    counterparty: null,
+    reference: null,
+    details: { kind: 'header', header: 'Dettagli' },
+    time: null,
+    fee: null,
+    net: null,
+    status: null,
+    type: null,
+    currency: null,
+    transactionId: null,
+    referenceId: null,
+    balance: null,
+  };
+  const base = {
+    headerRow: saved?.headerRow ?? 1,
+    skipTop: saved?.skipTop ?? 0,
+    skipBottom: saved?.skipBottom ?? 0,
+    dateFormat: saved?.dateFormat ?? 'dd/mm/yyyy',
+    decimalSeparator: saved?.decimalSeparator ?? ',',
+    thousandsSeparator: saved?.thousandsSeparator ?? '.',
+    columns,
+    completedStatuses: [] as string[],
+  };
+  // il profilo salvato vale solo se è del formato della pagina (lo è sempre: un profilo per formato)
+  if (format === 'csv') {
+    return { ...base, format, delimiter: saved?.format === 'csv' ? saved.delimiter : ';', encoding: saved?.format === 'csv' ? saved.encoding : 'utf-8' };
+  }
+  return { ...base, format, sheet: saved?.format === 'xlsx' ? saved.sheet : { kind: 'index', index: 1 } };
+}
+
+/**
+ * Avviso per un profilo che legge i dettagli dell'operazione come riferimento (com'era prima della puntata 57): il
+ * riferimento tiene 140 caratteri e un testo più lungo ferma il caricamento. Null se non serve.
+ */
+export function detailsInReferenceWarning(profile: BankImportProfileConfig | null): string | null {
+  if (!profile || (profile.columns.details ?? null) !== null) return null;
+  const reference = profile.columns.reference;
+  if (reference === null || reference.kind !== 'header' || !/dettagl/i.test(reference.header)) return null;
+  return (
+    `Il profilo salvato legge la colonna «${reference.header}» come riferimento, che tiene al più 140 caratteri: una riga più lunga ferma il caricamento. ` +
+    'Indicala invece in «Dettagli dell’operazione», che la legge intera fino a 2000 caratteri; i movimenti già caricati si riconoscono e ricevono i dettagli una volta sola.'
+  );
 }
 
 const textOf = (form: FormData, name: string): string => {
@@ -245,6 +315,7 @@ export function profileFromForm(form: FormData, format: BankFileFormat): Profile
       description: ref('description'),
       counterparty: ref('counterparty'),
       reference: ref('reference'),
+      details: ref('details'),
       ...Object.fromEntries(PROFILE_ACTIVITY_FIELDS.map((name) => [name, ref(name)])),
     },
     completedStatuses: (() => {
@@ -292,5 +363,6 @@ export function describeProfile(profile: BankImportProfileConfig): string {
   const header = profile.headerRow === null ? 'senza intestazioni' : `intestazioni alla riga ${profile.headerRow}`;
   const amount = profile.columns.amount.mode === 'single' ? 'importo col segno' : 'dare e avere';
   const activity = PROFILE_ACTIVITY_FIELDS.some((name) => profile.columns[name] !== null) ? '; rapporto delle attività (una riga per transazione)' : '';
-  return `${where}; ${header}; date ${DATE_FORMAT_LABEL[profile.dateFormat]}; ${amount}${activity}`;
+  const details = (profile.columns.details ?? null) !== null ? '; dettagli dell’operazione' : '';
+  return `${where}; ${header}; date ${DATE_FORMAT_LABEL[profile.dateFormat]}; ${amount}${details}${activity}`;
 }

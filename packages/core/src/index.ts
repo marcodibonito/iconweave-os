@@ -30,6 +30,7 @@ export * from './model-rules.js';
 export * from './notification-rules.js';
 export * from './operations.js';
 export * from './outcome-rules.js';
+export * from './payment-match-rules.js';
 export * from './outbound-mail-rules.js';
 export * from './proposal-mail-rules.js';
 export * from './proposal-pdf-rules.js';

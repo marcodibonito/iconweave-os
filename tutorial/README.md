@@ -84,5 +84,6 @@ Il prompt ottimizzato si scrive **prima** di eseguire l'operazione, non dopo. La
 | 54 | I gate e i verbali | [it](it/puntata-54-i-gate-e-i-verbali.md) | [en](en/episode-54-the-gates-and-the-records.md) | Scritta |
 | 55 | I conti e gli estratti conto | [it](it/puntata-55-i-conti-e-gli-estratti-conto.md) | [en](en/episode-55-the-accounts-and-the-bank-statements.md) | Scritta |
 | 56 | Il conto PayPal | [it](it/puntata-56-il-conto-paypal.md) | [en](en/episode-56-the-paypal-account.md) | Scritta |
+| 57 | La riconciliazione | [it](it/puntata-57-la-riconciliazione.md) | [en](en/episode-57-the-reconciliation.md) | Scritta |
 
 L'elenco delle puntate successive segue l'ordine dei passi di sviluppo e si aggiorna man mano.

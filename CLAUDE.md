@@ -1727,8 +1727,106 @@ proposto, movimenti con commissione, importo d'origine e giroconto, `/banca/giro
 «Scarta») e `/banca/giroconti/elenco` (confermati, «Annulla» con motivo). I giroconti confermati non saranno né spese né
 incassi. Etichette in `lib/internal-transfer-labels.ts`, moduli in `lib/internal-transfer-forms.ts`, componenti in
 `components/internal-transfers.tsx`; demo in `/anteprima-stile`.
-Prove: 3627 senza database (core 629, governor 114, contratti 399, database 61, integrations 345, API 111, worker 133,
-interfaccia 1835), 1735 su PostgreSQL reale (database 685, integrations 152, API 673, worker 225). Tutto il resto indicato qui
+Riconciliazione delle rate con i movimenti (24/11/2026, Prompt 1 della puntata 57, richiesta del proprietario del 23/11 e
+segnalazione del 24/11; nessun abbinamento vero ancora confermato; pagine vere non aperte nel browser, demo provate anche
+a 375 px): il codice propone, il proprietario conferma; nessuna scrittura su Fatture in Cloud (una rata pagata in banca
+e non in FIC si segnala soltanto), nessun modello. La migrazione 0052 aggiunge `payment_matches` (abbinamento confermato
+con nota facoltativa; unica modifica l'annullamento, una volta sola, con autore, ora e motivo obbligatorio; nessuna
+cancellazione), `payment_match_allocations` (quanto di un movimento copre una rata, `amount` > 0 nella valuta della rata,
+immutabili, inserite solo nella transazione dell'abbinamento; a fine transazione almeno una, «un movimento e N rate» o
+«N movimenti e una rata», fatture dello stesso verso) e `payment_match_discards` (scarto di una proposta con motivo, sola
+aggiunta, mai riproposta): 72 tabelle. Il guardiano, sotto il lock consultivo `iconweave:payment-matches:<azienda>` e con
+la riga del movimento bloccata, vuole movimento `transaction` fuori da ogni giroconto confermato, rata non rimossa né
+stornata, verso coerente (emessa ⇒ entrata, ricevuta ⇒ uscita, nota di credito al contrario), valuta (EUR sull'importo
+in euro, altra valuta su `original_amount` del movimento PayPal), somme non oltre il movimento né la rata; il guardiano
+dei giroconti rifiuta un movimento già abbinato. Nessun audit (come i giroconti). Regole pure in
+`packages/core/src/payment-match-rules.ts`: proposte a stesso importo sul residuo, un movimento con fino a 5 rate della
+stessa controparte con la stessa somma, entro `PAYMENT_MATCH_MAX_DAYS` = 60 giorni (proposto) dal pagamento in FIC o
+dalla scadenza; punteggio solo per ordinare (giorno, distanza, nome normalizzato della controparte, numero della fattura
+nella causale o nel riferimento), proposte entro 10 punti sullo stesso movimento o rata «da scegliere»; tetto di 5000
+candidati (`truncated`); situazioni per rata `matched|partially_matched|paid_in_fic_without_movement|paid_at_bank_not_in_fic|open`
+e per movimento `matched|partially_matched|internal_transfer|fee|unmatched`, calcolate alla lettura. Funzioni in
+`packages/database/src/payment-matches.ts`, schemi in `packages/contracts/src/payment-matches.ts`. API (sotto
+`OwnerSessionGuard`, `apps/api/src/payment-matches/`, altra azienda ⇒ 404): `GET /payment-matches/proposals`,
+`POST /payment-matches` (al più 50 assegnazioni; 422 `PAYMENT_MATCH_INVALID` con `reasons` e `field` `allocations.N.*`,
+422 `PAYMENT_MATCH_AMOUNT_TOO_HIGH`, 409 `PAYMENT_MATCH_RESIDUAL_EXCEEDED`, conferme in corsa ⇒ una sola),
+`POST /payment-matches/discard`, `POST /payment-matches/{id}/cancel` (409 `PAYMENT_MATCH_CONFLICT`), `GET /payment-matches`,
+`GET /payment-matches/summary`, `GET /payment-matches/installments?situation=`; filtro `match` e `reconciliation` nei
+movimenti, `reconciliation` per rata nella fattura. Interfaccia: `/banca/riconciliazione` (riepilogo, proposte con
+«Conferma» e «Scarta» con motivo, filtri per verso, conto e giorni), `/banca/riconciliazione/abbinamenti` («Annulla» con
+motivo), `/banca/riconciliazione/da-guardare` (una situazione per volta), sezione «Riconciliazione» con l'abbinamento a
+mano anche parziale in `/banca/movimenti/{id}` e per rata in `/fatture/{id}`, filtro «Fatture» (`?abbinamento=`) nei
+movimenti; esiti `?esito=in-conflitto|non-trovato`. Etichette in `lib/payment-match-labels.ts`, moduli in
+`lib/payment-match-forms.ts`, componenti in `components/payment-matches.tsx` e `payment-match-manual-form.tsx`; demo in
+`/anteprima-stile`.
+Proposte sicure e conferme in blocco (25/11/2026, Prompt 2 della puntata 57, richiesta del proprietario; demo provate
+nel browser anche a 375 px, pagine vere non ancora aperte): grado della proposta `paymentMatchConfidence` in
+`payment-match-rules.ts`, calcolato alla lettura e mai salvato, che ordina ed evidenzia e non conferma nulla: `to_choose`
+se ambigua, `sure` senza motivi, altrimenti `likely` con i motivi `PAYMENT_MATCH_CONFIDENCE_REASONS` (`AMBIGUOUS`,
+`MOVEMENT_IN_OTHER_PROPOSAL`, `INSTALLMENT_IN_OTHER_PROPOSAL`, `DATES_NOT_NEAR` oltre `PAYMENT_MATCH_NEAR_DAYS` = 7,
+`NO_DOCUMENT_EVIDENCE` senza numero della fattura né nome, `SEARCH_INCOMPLETE`); calcolato sull'insieme intero prima dei
+filtri. `GET /payment-matches/proposals` porta `confidence`, `confidenceReasons`, `nearDays`, `byConfidence` e il filtro
+`confidence`; `POST /payment-matches/batch` (1–50 proposte, al più 5 assegnazioni ciascuna) e
+`POST /payment-matches/discard/batch` (1–50, un solo motivo): ogni proposta nella sua transazione con la conferma o lo
+scarto di sempre, esito per elemento (`{results, succeeded, failed}`, 200 anche se falliscono tutte), una che fallisce
+non ferma le altre, altra azienda ⇒ `NOT_FOUND`. Interfaccia: segno «Proposta sicura» con icona e riga in risalto
+(`bank-row-sure`), filtro `?grado=` con i conteggi, caselle solo su sicure e probabili, nessuna spuntata all'apertura,
+«Seleziona le sicure», somma d'aiuto in centesimi esatti, «Conferma le scelte» e «Scarta le scelte» (motivo unico) con
+conferma, esito riga per riga nel modulo (`components/payment-match-batch.tsx`); demo in `/anteprima-stile`.
+Solo rate aperte (25/11/2026, Prompt 3 della puntata 57, richiesta del proprietario «riconcilia solo ciò che è ancora
+aperto; un documento stornato non è più da incassare»; sui dati veri 133 rate già pagate erano candidate, 5 aperte): una
+rata si abbina solo se aperta, regola pura `isInstallmentOpen`/`installmentOpenBlockers` in `payment-match-rules.ts` (e in
+SQL `INSTALLMENT_OPEN_SQL` di `packages/database/src/payment-matches.ts`) usata da proposte, abbinamento a mano, lotti e
+situazioni: `not_paid`, non rimossa né stornata, documento senza `missing_since`, documento non stornato (nessuna sua rata
+non rimossa `reversed`: basta una per stornarlo tutto, lo dice solo Fatture in Cloud, mai dedotto da note di credito
+simili), importo e residuo maggiori di zero. Motivi nuovi di `PAYMENT_MATCH_INVALID`: `INSTALLMENT_PAID_IN_FIC`,
+`DOCUMENT_REVERSED`, `DOCUMENT_MISSING` (`INSTALLMENT_NOT_OPEN_REASONS`, `INSTALLMENT_CLOSED_REASONS`). La migrazione 0053
+(nessuna tabella nuova: 72) rifà `payment_match_allocations_guard()` con le stesse condizioni, solo all'inserimento: gli
+abbinamenti confermati prima restano validi e si annullano come prima. `paid_in_fic_without_movement` non è più «da
+guardare» («Chiusa in Fatture in Cloud», non da riconciliare): il riepilogo conta a parte le rate chiuse in `closed`
+(`{direction, reason, currency, count, amount}`, precedenza stornata, sparita, pagata); da guardare resta solo
+`paid_at_bank_not_in_fic`; rate e riconciliazione nella fattura portano `open` e `notOpenReasons`, e le schede di fattura e
+movimento dicono in parole perché una rata non si abbina.
+Dettagli dell'operazione (25/11/2026, Prompt 4 della puntata 57, segnalazione del proprietario con l'elenco movimenti di
+Intesa in Excel, letto in locale e non salvato: la colonna C «Dettagli», fino a 244 caratteri, finiva nel riferimento da
+140 troncato in silenzio, e il confronto non la guardava): colonna facoltativa `details` («Dettagli dell'operazione») nel
+profilo CSV ed Excel, fino a `BANK_DETAILS_MAX_LENGTH` = 2000; nessun testo dei file CSV ed Excel si tronca più: oltre il
+tetto errore di riga `ROW_TEXT_TOO_LONG` con riga, colonna, campo, tetto e lunghezza, che per i testi brevi invita a usare
+la colonna dei dettagli (il CAMT.053 resta com'era). La migrazione 0054 (nessuna tabella nuova: 72) aggiunge
+`bank_transactions.details` e `details_import_id` (caricamento dello stesso conto che li ha portati) e
+`bank_statement_imports.entries_enriched`; il guardiano dei movimenti ammette una sola modifica, `details` da null a un
+valore con il suo caricamento nella stessa transazione («arricchimento», una volta sola: `bank_transactions_details_once`).
+I dettagli non entrano nella chiave di deduplica: sul file vero di Intesa le 294 chiavi lette con il profilo nuovo sono
+uguali a quelle salvate. Confronto: numero della fattura cercato anche nei dettagli, `NAME_IN_REMITTANCE` sull'unione di
+causale e dettagli. Interfaccia: dettagli nell'elenco (accorciati con il testo intero nel `title`), nella scheda del
+movimento, nelle proposte, nell'abbinamento a mano e nell'anteprima; ricerca anche nei dettagli; arricchiti nel
+caricamento; nel profilo il campo nuovo, l'avviso se il riferimento si chiama «Dettagli…» e i valori comuni proposti per
+Intesa Sanpaolo (`?proposto=intesa`: Data, Operazione, Dettagli, Importo), mai salvati senza conferma.
+Ricaricare lo stesso file con un profilo nuovo (25/11/2026, Prompt 5 della puntata 57: dopo il profilo nuovo l'elenco di
+Intesa era rifiutato come «già caricato» e i dettagli non arrivavano): la migrazione 0055 (nessuna tabella nuova: 72)
+sostituisce il vincolo `bank_statement_imports_file_uq` con due indici unici parziali, lo stesso nome senza profilo
+(CAMT.053, mai due volte) e `bank_statement_imports_file_profile_uq` con `profile_id`, più l'esclusione
+`bank_statement_imports_file_account_ex` (stesso file mai su due conti). Lo stesso CSV o Excel rientra solo sullo stesso
+conto e con una versione del profilo mai usata per quel file; il 409 `BANK_STATEMENT_DUPLICATE` porta `reason`
+(`BANK_STATEMENT_DUPLICATE_REASONS`: `SAME_PROFILE`, `OTHER_ACCOUNT`, `SAME_FILE`) e `importId`; ogni caricamento porta
+`previousImport` (`{id, uploadedAt, profileVersion}`, calcolato alla lettura) e l'interfaccia dice «Stesso file di un
+caricamento precedente, letto con il profilo versione N» con il rimando.
+Fatture citate nei dettagli (25/11/2026, Prompt 6 della puntata 57, segnalazione del proprietario: il movimento del 4/9
+con «SALDO FT 38» era proposto sulla 42, aperta e dello stesso importo, emessa il 2/11; la richiesta di usare l'AI non è
+accolta, perché le riconciliazioni sono solo codice deterministico, sezione 36, e i dettagli hanno nomi e IBAN): regola
+pura `citedInvoices` in `payment-match-rules.ts` su causale più dettagli. Parole forti fattura, fatture, fatt, fat, ft,
+invoice (anche seguite da n, nr, num, numero, no), fino a 3 segni tra parola e numero, numero attaccato, anno (38/2026,
+2026/15), elenchi e intervalli crescenti fino a 10; non contano numeri oltre 8 cifre, cifre attaccate a lettere, importi
+(anche «FT 38,39»), date, percentuali, zero. «n.», «nr», «num», «numero», «rif» da soli sono citazioni deboli: escludono
+indirizzi, telefoni, ordini, rate e importi vicini, e non abbassano mai una proposta se il numero non esiste. Esclusioni
+`PAYMENT_MATCH_EXCLUSION_REASONS`: `CITES_OTHER_INVOICE` (cita un'altra fattura della stessa controparte, anche chiusa o
+stornata) e `BEFORE_ISSUE_DATE` (movimento anteriore all'emissione senza citarla); citazione forte non trovata ⇒ al più
+«da scegliere» (`CITED_INVOICE_NOT_FOUND`). `excludedByReason` nelle proposte, `warnings` per rata nell'abbinamento a mano
+(sempre possibile, con avviso nella conferma); nella scheda del movimento «Paga la fattura 38 … già chiusa in Fatture in
+Cloud» e «Fattura citata nei dettagli» nelle proposte. Sui dati veri, letti in sola lettura: 0 proposte, il movimento del
+4/9 escluso perché cita la 38.
+Prove: 3817 senza database (core 742, governor 114, contratti 404, database 63, integrations 346, API 111, worker 133,
+interfaccia 1904), 1829 su PostgreSQL reale (database 733, integrations 152, API 719, worker 225). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

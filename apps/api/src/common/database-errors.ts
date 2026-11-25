@@ -169,6 +169,13 @@ function bankError(pg: PostgresErrorLike): DomainError | null {
   if (pg.code === '23505' && pg.constraint_name === 'bank_statement_imports_file_uq') {
     return new DomainError('BANK_STATEMENT_DUPLICATE', 'Questo file è già stato caricato.');
   }
+  // ricaricare lo stesso file CSV o Excel con un profilo nuovo (0055): con lo stesso profilo resta un doppione
+  if (pg.code === '23505' && pg.constraint_name === 'bank_statement_imports_file_profile_uq') {
+    return new DomainError('BANK_STATEMENT_DUPLICATE', 'Questo file è già stato caricato con questo profilo di lettura.');
+  }
+  if (pg.code === '23P01' && pg.constraint_name === 'bank_statement_imports_file_account_ex') {
+    return new DomainError('BANK_STATEMENT_DUPLICATE', 'Questo file è già stato caricato su un altro conto.');
+  }
   // conto PayPal e giroconti (0051)
   if (raisedBy(pg, 'bank_statement_imports_camt_kind')) {
     return new DomainError('BANK_STATEMENT_FORMAT_NOT_ALLOWED', 'Il CAMT.053 si carica solo su un conto bancario: un conto PayPal si legge da CSV o Excel.', 'accountId');
@@ -192,8 +199,37 @@ function bankError(pg: PostgresErrorLike): DomainError | null {
         : 'Uno dei due movimenti è già in un giroconto confermato.',
     );
   }
+  if (raisedBy(pg, 'internal_transfers_matched')) {
+    return new DomainError('INTERNAL_TRANSFER_CONFLICT', 'Uno dei due movimenti è già abbinato a una fattura: annulla prima l’abbinamento.');
+  }
   if (raisedBy(pg, 'internal_transfers_guard') && pg.code === '23514') {
     return new DomainError('INTERNAL_TRANSFER_INVALID', 'I due movimenti non formano un giroconto.');
+  }
+  return null;
+}
+
+/** Riconciliazione (0052): i controlli del database che il servizio fa anche prima, in corsa o per sicurezza. */
+function paymentMatchError(pg: PostgresErrorLike): DomainError | null {
+  if (pg.code === '23505' && pg.constraint_name === 'payment_match_discards_uq') {
+    return new DomainError('PAYMENT_MATCH_CONFLICT', 'Questa proposta è già stata scartata.');
+  }
+  if (raisedBy(pg, 'payment_match_movement_exceeded')) {
+    return new DomainError('PAYMENT_MATCH_RESIDUAL_EXCEEDED', 'Le assegnazioni superano quanto resta del movimento: ricarica la pagina.');
+  }
+  if (raisedBy(pg, 'payment_match_installment_exceeded')) {
+    return new DomainError('PAYMENT_MATCH_RESIDUAL_EXCEEDED', 'Le assegnazioni superano quanto resta della rata: ricarica la pagina.');
+  }
+  if (
+    raisedBy(pg, 'payment_match_movement_not_allowed') ||
+    raisedBy(pg, 'payment_match_installment_not_allowed') ||
+    raisedBy(pg, 'payment_match_currency') ||
+    raisedBy(pg, 'payment_match_direction') ||
+    raisedBy(pg, 'payment_matches_complete')
+  ) {
+    return new DomainError('PAYMENT_MATCH_INVALID', 'Il movimento e le rate scelti non si possono abbinare: ricarica la pagina.');
+  }
+  if (raisedBy(pg, 'payment_matches_guard') || raisedBy(pg, 'payment_match_allocations_guard')) {
+    return new DomainError('PAYMENT_MATCH_CONFLICT', 'L’abbinamento è cambiato nel frattempo: ricarica la pagina.');
   }
   return null;
 }
@@ -211,6 +247,8 @@ export function translateDatabaseError(error: unknown): DomainError | null {
   if (journal) return journal;
   const bank = bankError(pg);
   if (bank) return bank;
+  const match = paymentMatchError(pg);
+  if (match) return match;
   switch (pg.code) {
     case '23505': {
       const known = pg.constraint_name ? uniqueConstraints[pg.constraint_name] : undefined;

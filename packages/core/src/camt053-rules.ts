@@ -33,6 +33,11 @@ export const BANK_REMITTANCE_MAX_LENGTH = 2000;
 export const BANK_COUNTERPARTY_MAX_LENGTH = 200;
 /** Lunghezza massima dei riferimenti della banca (ISO: 35; si tiene margine). */
 export const BANK_REFERENCE_MAX_LENGTH = 140;
+/**
+ * Lunghezza massima dei dettagli dell'operazione (puntata 57, prompt 4): la colonna lunga dei file CSV ed Excel con la
+ * causale vera (ordinante, «SALDO FT 42»…). Mai troncata: oltre il tetto la riga non si legge.
+ */
+export const BANK_DETAILS_MAX_LENGTH = 2000;
 
 /** Namespace riconosciuti ⇒ versione. Nessun'altra versione è accettata. */
 export const CAMT053_NAMESPACES: Readonly<Record<string, Camt053Version>> = Object.freeze({
@@ -252,11 +257,20 @@ export function amountToCents(text: string): bigint {
   return match[1] === '-' ? -cents : cents;
 }
 
-/** Spazi ripetuti e a capo ridotti a uno; caratteri di controllo tolti; troncato a `max` punti di codice con «…». */
-export function cleanBankText(value: string | null, max: number): string | null {
+/** Spazi ripetuti e a capo ridotti a uno; caratteri di controllo tolti; vuoto ⇒ null. Mai troncato. */
+export function normalizeBankText(value: string | null): string | null {
   if (value === null) return null;
   const cleaned = value.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/gu, ' ').trim();
-  if (cleaned === '') return null;
+  return cleaned === '' ? null : cleaned;
+}
+
+/**
+ * Come `normalizeBankText`, poi troncato a `max` punti di codice con «…». Solo per il CAMT.053, dove la banca può
+ * concatenare più righe di causale: i file CSV ed Excel non troncano mai (oltre il tetto la riga non si legge).
+ */
+export function cleanBankText(value: string | null, max: number): string | null {
+  const cleaned = normalizeBankText(value);
+  if (cleaned === null) return null;
   const points = Array.from(cleaned);
   return points.length <= max ? cleaned : `${points.slice(0, max - 1).join('')}…`;
 }

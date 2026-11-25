@@ -22,6 +22,7 @@ import { DomainError, invalidReference, notFound } from '../common/domain-error.
 import { type Executor, iso, isoOrNull, isUuid, textSearch } from '../common/persistence.js';
 import { DatabaseService } from '../database/database.service.js';
 import { DeadlinesService } from '../deadlines/deadlines.service.js';
+import { readInstallmentReconciliations } from '../payment-matches/payment-match-views.js';
 
 const { invoices, invoiceBalances, invoicePayments, clients, suppliers, contracts, subscriptions } = schema;
 
@@ -279,6 +280,7 @@ export class InvoicesService {
           .from(subscriptions)
           .where(and(eq(subscriptions.organizationId, owner.organizationId), eq(subscriptions.id, invoice.subscriptionId)))
       : [];
+    const reconciliations = await readInstallmentReconciliations(executor, owner.organizationId, payments.map((payment) => payment.id));
     return {
       ...toInvoiceResponse(row),
       payments: await Promise.all(
@@ -293,6 +295,7 @@ export class InvoicesService {
           method: payment.method,
           removedAt: isoOrNull(payment.removedAt),
           deadlines: await this.deadlines.forOrigin(executor, owner, 'invoice_payments', payment.id),
+          reconciliation: reconciliations.get(payment.id) ?? { situation: null, open: false, notOpenReasons: [], allocated: '0.00', residual: payment.amount, matches: [] },
         })),
       ),
       contract: contract ?? null,

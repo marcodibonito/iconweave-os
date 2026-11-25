@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { dateSchema, idSchema, type ListResponse, listQueryShape } from './common.js';
 import type { DeadlineResponse } from './deadlines.js';
+import type { InvoicePaymentReconciliation } from './payment-matches.js';
 
 // ---------------------------------------------------------------------------------------------------------------
 // Fatture importate da Fatture in Cloud (sola lettura, tranne il collegamento a contratto e abbonamento)
@@ -211,6 +212,8 @@ export interface InvoicePaymentResponse {
   /** Non più presente nel documento in Fatture in Cloud: esce dai calcoli, non si cancella. */
   removedAt: string | null;
   deadlines: DeadlineResponse[];
+  /** Riconciliazione con i movimenti di banca e PayPal (puntata 57). */
+  reconciliation: InvoicePaymentReconciliation;
 }
 
 export interface InvoiceDetailResponse extends InvoiceResponse {

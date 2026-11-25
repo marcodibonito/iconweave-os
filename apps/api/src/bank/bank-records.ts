@@ -11,13 +11,16 @@ import type {
   BankFileFormat,
   BankStatementFormat,
   BankAccountResponse,
+  BankPreviousImport,
   BankStatementImportResponse,
   BankTransactionDirection,
+  BankTransactionReconciliation,
   BankTransactionResponse,
 } from '@iconweave/contracts';
 import { maskIban } from '@iconweave/core';
 import { and, eq, inArray, schema, sql } from '@iconweave/database';
 import { type Executor, iso } from '../common/persistence.js';
+import { EMPTY_MOVEMENT_RECONCILIATION } from '../payment-matches/payment-match-views.js';
 
 // Letture e forme delle risposte dell'area Banca (puntata 55), condivise dai tre servizi.
 
@@ -150,6 +153,7 @@ export function toBankImportResponse(
   row: BankImportRow,
   account: { name: string; iban: string | null; kind: string },
   profileVersion: number | null = null,
+  previousImport: BankPreviousImport | null = null,
 ): BankStatementImportResponse {
   return {
     id: row.id,
@@ -175,10 +179,35 @@ export function toBankImportResponse(
     entriesRead: row.entriesRead,
     entriesNew: row.entriesNew,
     entriesExisting: row.entriesExisting,
+    entriesEnriched: row.entriesEnriched,
     pendingSkipped: row.pendingSkipped,
     skipped: skippedCounts(row.skippedRows, row.skippedStatuses),
     uploadedAt: iso(row.uploadedAt),
+    previousImport,
   };
+}
+
+/**
+ * Caricamento precedente dello stesso file per ogni caricamento indicato (puntata 57, prompt 5): stessa azienda, stessa
+ * impronta e stessa posizione nel file, il più recente caricato prima (ora del caricamento, poi transazione che l'ha
+ * inserito, perché due caricamenti possono avere la stessa ora). Una lettura per pagina; ricavato, mai salvato.
+ */
+export async function readPreviousImports(db: Executor, organizationId: string, importIds: readonly string[]): Promise<Map<string, BankPreviousImport>> {
+  const result = new Map<string, BankPreviousImport>();
+  if (importIds.length === 0) return result;
+  const rows = await db.execute<{ for_id: string; id: string; uploaded_at: string; version: number | null }>(sql`
+    select distinct on (r.id) r.id as for_id, p.id, p.uploaded_at::text as uploaded_at, pr.version
+    from bank_statement_imports r
+    join bank_statement_imports p
+      on p.organization_id = r.organization_id and p.file_sha256 = r.file_sha256 and p.statement_index = r.statement_index
+      and p.id <> r.id and (p.uploaded_at, p.inserted_xact) < (r.uploaded_at, r.inserted_xact)
+    left join bank_import_profiles pr on pr.organization_id = p.organization_id and pr.id = p.profile_id
+    where r.organization_id = ${organizationId} and r.id in ${sql`(${sql.join(importIds.map((id) => sql`${id}::uuid`), sql`, `)})`}
+    order by r.id, p.uploaded_at desc, p.inserted_xact desc`);
+  for (const row of rows) {
+    result.set(row.for_id, { id: row.id, uploadedAt: iso(row.uploaded_at), profileVersion: row.version === null ? null : Number(row.version) });
+  }
+  return result;
 }
 
 /** Oggetto di conteggi salvato (jsonb, già controllato dal database) ⇒ mappa di numeri; altro ⇒ vuoto. */
@@ -253,6 +282,7 @@ export function toBankTransactionResponse(
   row: BankTransactionRow,
   account: { name: string; kind: string },
   links: TransactionLinks | undefined,
+  reconciliation: BankTransactionReconciliation | undefined,
 ): BankTransactionResponse {
   return {
     id: row.id,
@@ -283,7 +313,10 @@ export function toBankTransactionResponse(
     providerTransactionId: row.providerTransactionId,
     providerReferenceId: row.providerReferenceId,
     providerType: row.providerType,
+    details: row.details,
+    detailsImportId: row.detailsImportId,
     internalTransfer: links?.internalTransfer ?? null,
+    reconciliation: reconciliation ?? EMPTY_MOVEMENT_RECONCILIATION,
     createdAt: iso(row.createdAt),
   };
 }
