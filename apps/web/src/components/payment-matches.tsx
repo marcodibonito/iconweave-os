@@ -6,6 +6,7 @@ import {
   type BankTransactionReconciliation,
   type InvoicePaymentReconciliation,
   PAYMENT_MATCH_REASON_MAX,
+  type PaymentMatchCitation,
   type PaymentMatchInstallmentView,
   type PaymentMatchMovementView,
   type PaymentMatchProposalResponse,
@@ -19,6 +20,8 @@ import { formatAmount, formatDate, formatDateTime } from '../lib/format';
 import { amountInputOf, apiCents, centsDecimal } from '../lib/commission-forms';
 import { batchSelectable, proposalLabel } from '../lib/payment-match-forms';
 import {
+  citationNumber,
+  citationSentences,
   confidenceWhy,
   INSTALLMENT_CLOSED,
   INSTALLMENT_SITUATION,
@@ -30,6 +33,7 @@ import {
   matchWhy,
   MOVEMENT_SITUATION,
   OPEN_INSTALLMENT_RULE,
+  toChooseLabel,
 } from '../lib/payment-match-labels';
 import { SignedAmount, TransactionDetails } from './bank';
 import { ShieldIcon } from './icons';
@@ -162,7 +166,7 @@ export function ProposalConfidence({ proposal }: { proposal: Pick<PaymentMatchPr
   if (proposal.confidence === 'to_choose') {
     return (
       <span className="bank-markers">
-        <Pill tone="warning">Da scegliere: il movimento o una rata sono in più proposte</Pill>
+        <Pill tone="warning">{toChooseLabel(proposal.confidenceReasons)}</Pill>
       </span>
     );
   }
@@ -177,6 +181,55 @@ export function ProposalConfidence({ proposal }: { proposal: Pick<PaymentMatchPr
       </span>
       {why && <span className="bank-note bank-original">{why}</span>}
     </>
+  );
+}
+
+/**
+ * «Fatture citate nei dettagli: 38», con il rimando alla fattura quando il numero corrisponde a una sola fattura nel verso
+ * del movimento (altrimenti il numero da solo). Niente senza citazioni.
+ */
+export function CitedInvoices({ citations }: { citations: readonly PaymentMatchCitation[] }) {
+  if (citations.length === 0) return null;
+  return (
+    <span className="bank-note bank-original">
+      {citations.length === 1 ? 'Fattura citata' : 'Fatture citate'} nei dettagli:{' '}
+      {citations.map((citation, index) => {
+        const only = citation.invoices.length === 1 ? citation.invoices[0] : undefined;
+        return (
+          <span key={`${citation.number}|${citation.year ?? ''}`}>
+            {index > 0 && ', '}
+            {only ? (
+              <Link href={`/fatture/${only.invoiceId}`} className="ui-row-link">
+                {citationNumber(citation)}
+              </Link>
+            ) : (
+              citationNumber(citation)
+            )}
+          </span>
+        );
+      })}
+    </span>
+  );
+}
+
+/** Che cosa dicono le citazioni nella scheda del movimento: quale fattura paga e in che stato è, o che il numero non risulta. */
+export function MovementCitations({ citations, incoming }: { citations: readonly PaymentMatchCitation[]; incoming: boolean }) {
+  if (citations.length === 0) return null;
+  return (
+    <div className="bank-citations">
+      <p className="ui-form-note">
+        <CitedInvoices citations={citations} />
+      </p>
+      <ul className="bank-citation-list">
+        {citationSentences(citations, incoming).map((sentence) => (
+          <li key={sentence.key}>
+            {sentence.before}
+            {sentence.link && <Link href={sentence.link.href}>{sentence.link.label}</Link>}
+            {sentence.after}
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
@@ -196,7 +249,15 @@ function ProposalAmount({ proposal, selection }: { proposal: PaymentMatchProposa
 export function matchProposalColumns(options: { selection: boolean; commands: boolean }): ReadonlyArray<Column<PaymentMatchProposalResponse>> {
   const columns: Array<Column<PaymentMatchProposalResponse>> = [
     { header: 'Importo', primary: true, numeric: true, cell: (proposal) => <ProposalAmount proposal={proposal} selection={options.selection} /> },
-    { header: 'Movimento', cell: (proposal) => <MatchMovementView movement={proposal.movement} /> },
+    {
+      header: 'Movimento',
+      cell: (proposal) => (
+        <>
+          <MatchMovementView movement={proposal.movement} />
+          <CitedInvoices citations={proposal.citations} />
+        </>
+      ),
+    },
     { header: 'Rate', cell: (proposal) => <ProposalInstallments proposal={proposal} /> },
     {
       header: 'Perché',
@@ -298,11 +359,15 @@ export const INSTALLMENT_COLUMNS: ReadonlyArray<Column<PaymentMatchInstallmentVi
   { header: 'Residuo', numeric: true, cell: (installment) => money(installment.residual, installment.currency) },
 ];
 
-/** Riconciliazione nella scheda del movimento: situazione e abbinamenti confermati con le rate. */
-export function MovementReconciliation({ reconciliation }: { reconciliation: BankTransactionReconciliation }) {
+/**
+ * Riconciliazione nella scheda del movimento: situazione, abbinamenti confermati con le rate e fatture citate nella
+ * causale e nei dettagli (`incoming`: il movimento è un'entrata, quindi le fatture sono emesse).
+ */
+export function MovementReconciliation({ reconciliation, incoming = true }: { reconciliation: BankTransactionReconciliation; incoming?: boolean }) {
   const situation = MOVEMENT_SITUATION[reconciliation.situation];
   return (
     <>
+      <MovementCitations citations={reconciliation.citations} incoming={incoming} />
       <p className="ui-form-note">
         <Pill tone={situation.tone}>{situation.label}</Pill>
         {reconciliation.allocatedCurrency !== null && (

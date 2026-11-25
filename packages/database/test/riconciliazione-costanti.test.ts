@@ -18,6 +18,7 @@ describe('costanti della riconciliazione: contratti = core', () => {
     expect([...contracts.PAYMENT_MATCH_SCORE_REASONS]).toEqual([...core.PAYMENT_MATCH_SCORE_REASONS]);
     expect([...contracts.PAYMENT_MATCH_CONFIDENCES]).toEqual([...core.PAYMENT_MATCH_CONFIDENCES]);
     expect([...contracts.PAYMENT_MATCH_CONFIDENCE_REASONS]).toEqual([...core.PAYMENT_MATCH_CONFIDENCE_REASONS]);
+    expect([...contracts.PAYMENT_MATCH_EXCLUSION_REASONS]).toEqual([...core.PAYMENT_MATCH_EXCLUSION_REASONS]);
     expect([...contracts.INSTALLMENT_NOT_OPEN_REASONS]).toEqual([...core.INSTALLMENT_NOT_OPEN_REASONS]);
     expect([...contracts.INSTALLMENT_CLOSED_REASONS]).toEqual([...core.INSTALLMENT_CLOSED_REASONS]);
     expect([...contracts.INSTALLMENT_MATCH_SITUATIONS]).toEqual([...core.INSTALLMENT_MATCH_SITUATIONS]);

@@ -1811,8 +1811,22 @@ conto e con una versione del profilo mai usata per quel file; il 409 `BANK_STATE
 (`BANK_STATEMENT_DUPLICATE_REASONS`: `SAME_PROFILE`, `OTHER_ACCOUNT`, `SAME_FILE`) e `importId`; ogni caricamento porta
 `previousImport` (`{id, uploadedAt, profileVersion}`, calcolato alla lettura) e l'interfaccia dice «Stesso file di un
 caricamento precedente, letto con il profilo versione N» con il rimando.
-Prove: 3738 senza database (core 672, governor 114, contratti 404, database 63, integrations 346, API 111, worker 133,
-interfaccia 1895), 1823 su PostgreSQL reale (database 733, integrations 152, API 713, worker 225). Tutto il resto indicato qui
+Fatture citate nei dettagli (25/11/2026, Prompt 6 della puntata 57, segnalazione del proprietario: il movimento del 4/9
+con «SALDO FT 38» era proposto sulla 42, aperta e dello stesso importo, emessa il 2/11; la richiesta di usare l'AI non è
+accolta, perché le riconciliazioni sono solo codice deterministico, sezione 36, e i dettagli hanno nomi e IBAN): regola
+pura `citedInvoices` in `payment-match-rules.ts` su causale più dettagli. Parole forti fattura, fatture, fatt, fat, ft,
+invoice (anche seguite da n, nr, num, numero, no), fino a 3 segni tra parola e numero, numero attaccato, anno (38/2026,
+2026/15), elenchi e intervalli crescenti fino a 10; non contano numeri oltre 8 cifre, cifre attaccate a lettere, importi
+(anche «FT 38,39»), date, percentuali, zero. «n.», «nr», «num», «numero», «rif» da soli sono citazioni deboli: escludono
+indirizzi, telefoni, ordini, rate e importi vicini, e non abbassano mai una proposta se il numero non esiste. Esclusioni
+`PAYMENT_MATCH_EXCLUSION_REASONS`: `CITES_OTHER_INVOICE` (cita un'altra fattura della stessa controparte, anche chiusa o
+stornata) e `BEFORE_ISSUE_DATE` (movimento anteriore all'emissione senza citarla); citazione forte non trovata ⇒ al più
+«da scegliere» (`CITED_INVOICE_NOT_FOUND`). `excludedByReason` nelle proposte, `warnings` per rata nell'abbinamento a mano
+(sempre possibile, con avviso nella conferma); nella scheda del movimento «Paga la fattura 38 … già chiusa in Fatture in
+Cloud» e «Fattura citata nei dettagli» nelle proposte. Sui dati veri, letti in sola lettura: 0 proposte, il movimento del
+4/9 escluso perché cita la 38.
+Prove: 3817 senza database (core 742, governor 114, contratti 404, database 63, integrations 346, API 111, worker 133,
+interfaccia 1904), 1829 su PostgreSQL reale (database 733, integrations 152, API 719, worker 225). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

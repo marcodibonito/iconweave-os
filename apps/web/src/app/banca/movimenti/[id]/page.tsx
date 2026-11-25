@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import type { BankTransactionResponse, ListResponse, PaymentMatchInstallmentView } from '@iconweave/contracts';
+import type { BankTransactionResponse, PaymentMatchInstallmentListResponse } from '@iconweave/contracts';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { SignedAmount, TransactionDetails, TransactionMarkers } from '../../../../components/bank';
@@ -13,7 +13,7 @@ import { BANK_ACCOUNT_KIND_LABEL, BANK_DIRECTION, groupIban } from '../../../../
 import { formatAmount, formatDate, formatDateTime } from '../../../../lib/format';
 import { LOOKUP_LIMIT } from '../../../../lib/list-params';
 import { manualMatchResidual, manualMatchRows } from '../../../../lib/payment-match-forms';
-import { matchOutcome, OPEN_INSTALLMENT_RULE } from '../../../../lib/payment-match-labels';
+import { manualMatchWarningTexts, matchOutcome, OPEN_INSTALLMENT_RULE } from '../../../../lib/payment-match-labels';
 import { requireOwner } from '../../../../lib/session';
 import { ServiceUnavailable } from '../../../service-unavailable';
 
@@ -37,7 +37,7 @@ export default async function BankTransactionPage({ params, searchParams }: { pa
   // abbinamento a mano: solo un movimento vero (non una commissione) fuori da un giroconto confermato
   const matchable = row.entryKind === 'transaction' && row.internalTransfer === null;
   const candidates = matchable
-    ? await apiGet<ListResponse<PaymentMatchInstallmentView>>(`/payment-matches/installments?transactionId=${encodeURIComponent(row.id)}&limit=${LOOKUP_LIMIT}`)
+    ? await apiGet<PaymentMatchInstallmentListResponse>(`/payment-matches/installments?transactionId=${encodeURIComponent(row.id)}&limit=${LOOKUP_LIMIT}`)
     : null;
   const esito = raw.esito;
   const outcome = matchOutcome(Array.isArray(esito) ? esito[0] : esito);
@@ -141,7 +141,7 @@ export default async function BankTransactionPage({ params, searchParams }: { pa
       </Card>
       <Card title="Riconciliazione" id="riconciliazione">
         {outcome && <Notice tone={outcome.tone}>{outcome.text}</Notice>}
-        <MovementReconciliation reconciliation={row.reconciliation} />
+        <MovementReconciliation reconciliation={row.reconciliation} incoming={row.direction === 'incoming'} />
         {matchable && candidates && <ManualMatch row={row} candidates={candidates} />}
         <ButtonLink href="/banca/riconciliazione">Riconciliazione</ButtonLink>
       </Card>
@@ -165,9 +165,11 @@ export default async function BankTransactionPage({ params, searchParams }: { pa
 }
 
 /** Abbinamento a mano: le rate compatibili con un residuo; niente modulo se il movimento è già coperto o non ce ne sono. */
-function ManualMatch({ row, candidates }: { row: BankTransactionResponse; candidates: Awaited<ReturnType<typeof apiGet<ListResponse<PaymentMatchInstallmentView>>>> }) {
+function ManualMatch({ row, candidates }: { row: BankTransactionResponse; candidates: Awaited<ReturnType<typeof apiGet<PaymentMatchInstallmentListResponse>>> }) {
   if (candidates.kind !== 'ok') return <Notice tone="error">Le rate da abbinare non si leggono in questo momento.</Notice>;
-  const rows = manualMatchRows(candidates.data.items);
+  // avvisi per rata (il movimento cita un'altra fattura, o precede l'emissione): la rata resta si può scegliere
+  const warnings = manualMatchWarningTexts(candidates.data.items, candidates.data.warnings, row.reconciliation.citations, row.bookingDate);
+  const rows = manualMatchRows(candidates.data.items, warnings);
   const currency = rows[0]?.currency ?? row.reconciliation.allocatedCurrency ?? row.currency;
   const residual = manualMatchResidual(row, currency);
   if (row.reconciliation.situation === 'matched' || residual === '0.00') return <p className="ui-form-note">Il movimento è coperto per intero da rate: per cambiarlo annulla prima un abbinamento.</p>;
@@ -188,7 +190,7 @@ function ManualMatch({ row, candidates }: { row: BankTransactionResponse; candid
           Dettagli dell’operazione: <TransactionDetails details={row.details} full />
         </p>
       )}
-      <ManualMatchForm action={confirmManualPaymentMatch.bind(null, row.id)} transactionId={row.id} rows={rows} currency={currency} residual={residual} />
+      <ManualMatchForm action={confirmManualPaymentMatch.bind(null, row.id)} transactionId={row.id} rows={rows} currency={currency} residual={residual} warnings={warnings} />
     </>
   );
 }

@@ -15,7 +15,7 @@ import {
   paymentMatchDiscardSchema,
   type PaymentMatchInstallmentQuery,
   paymentMatchInstallmentQuerySchema,
-  type PaymentMatchInstallmentView,
+  type PaymentMatchInstallmentListResponse,
   type PaymentMatchListQuery,
   paymentMatchListQuerySchema,
   type PaymentMatchProposalListResponse,
@@ -55,7 +55,7 @@ export class PaymentMatchesController {
   installments(
     @CurrentOwner() owner: OwnerContext,
     @Query({ schema: paymentMatchInstallmentQuerySchema }) query: PaymentMatchInstallmentQuery,
-  ): Promise<ListResponse<PaymentMatchInstallmentView>> {
+  ): Promise<PaymentMatchInstallmentListResponse> {
     return this.matches.installments(owner, query);
   }
 

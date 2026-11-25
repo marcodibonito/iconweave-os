@@ -12,8 +12,10 @@ import type {
   PaymentMatchDiscardBatch,
   PaymentMatchDiscard,
   PaymentMatchDiscardResponse,
+  PaymentMatchExclusionReason,
+  PaymentMatchInstallmentListResponse,
   PaymentMatchInstallmentQuery,
-  PaymentMatchInstallmentView,
+  PaymentMatchWarning,
   PaymentMatchListQuery,
   PaymentMatchProposalListResponse,
   PaymentMatchProposalQuery,
@@ -37,6 +39,7 @@ import {
   type PaymentMatchAllocationInput,
   paymentMatchProposalKey,
   type PaymentMatchInvalidReason,
+  paymentMatchWarnings,
   proposePaymentMatches,
 } from '@iconweave/core';
 import {
@@ -52,6 +55,7 @@ import {
   readPaymentMatchDiscardKeys,
   readPaymentMatchHeads,
   readPaymentMatchInstallments,
+  readPaymentMatchInvoices,
   readPaymentMatchMovements,
   readPaymentMatchPage,
   readPaymentMatchSummary,
@@ -62,7 +66,7 @@ import { translateDatabaseError } from '../common/database-errors.js';
 import { DomainError, notFound } from '../common/domain-error.js';
 import { isUuid, iso } from '../common/persistence.js';
 import { DatabaseService } from '../database/database.service.js';
-import { installmentView, movementView } from './payment-match-views.js';
+import { installmentView, movementView, readMovementCitations } from './payment-match-views.js';
 
 // Riconciliazione delle rate delle fatture con i movimenti di banca e PayPal (puntata 57). Il codice propone gli
 // abbinamenti (regola pura di core) e li ordina; la conferma è sempre del proprietario. Le scritture passano una alla
@@ -92,11 +96,15 @@ export class PaymentMatchesService {
    * ordina, segna le ambigue e dà il grado; conto, periodo e verso si applicano dopo. Se la lettura completa supera il
    * tetto, si rilegge con i filtri (come prima) e nessuna proposta è sicura (`SEARCH_INCOMPLETE`); `truncated` lo dice.
    * Il grado si filtra per ultimo; `byConfidence` conta per grado con gli altri filtri. Mai le proposte scartate.
+   * Le citazioni del movimento (puntata 57, prompt 6) si confrontano con tutte le fatture delle controparti delle rate
+   * lette, anche chiuse: una proposta che non riguarda la fattura citata, quando questa esiste, non nasce, e nemmeno una
+   * su una fattura emessa dopo il movimento senza citarla; `excludedByReason` le conta con gli stessi filtri.
    */
   async proposals(owner: OwnerContext, query: PaymentMatchProposalQuery): Promise<PaymentMatchProposalListResponse> {
     const base = { limit: query.limit, offset: query.offset, maxDays: PAYMENT_MATCH_MAX_DAYS, nearDays: PAYMENT_MATCH_NEAR_DAYS, ambiguityMargin: PAYMENT_MATCH_AMBIGUITY_MARGIN };
     const noCounts = { sure: 0, likely: 0, to_choose: 0 };
-    if (query.accountId !== undefined && !isUuid(query.accountId)) return { ...base, items: [], total: 0, truncated: false, byConfidence: noCounts };
+    const noExclusions: Record<PaymentMatchExclusionReason, number> = { CITES_OTHER_INVOICE: 0, BEFORE_ISSUE_DATE: 0 };
+    if (query.accountId !== undefined && !isUuid(query.accountId)) return { ...base, items: [], total: 0, truncated: false, byConfidence: noCounts, excludedByReason: noExclusions };
     const org = owner.organizationId;
     const discarded = await readPaymentMatchDiscardKeys(this.db, org);
     const read = async (filtered: boolean) => {
@@ -126,20 +134,31 @@ export class PaymentMatchesService {
     }
     const byMovement = new Map(rows.movements.map((row) => [row.id, row]));
     const byInstallment = new Map(rows.installments.map((row) => [row.id, row]));
-    const { proposals, truncated } = proposePaymentMatches(rows.movements, rows.installments, { discarded, complete: !truncatedRead });
-    const inFilters = proposals.filter(
-      (proposal) =>
-        (query.accountId === undefined || proposal.movement.accountId === query.accountId) &&
-        (query.from === undefined || proposal.movement.bookingDate >= query.from) &&
-        (query.to === undefined || proposal.movement.bookingDate <= query.to) &&
-        (query.direction === undefined || proposal.lines.every((line) => line.installment.direction === query.direction)),
-    );
+    const counterpartyIds = [...new Set(rows.installments.map((row) => row.counterpartyId).filter((id): id is string => id !== null))];
+    const invoices = counterpartyIds.length === 0 ? [] : await readPaymentMatchInvoices(this.db, org, { counterpartyIds });
+    const { proposals, exclusions, truncated } = proposePaymentMatches(rows.movements, rows.installments, { discarded, complete: !truncatedRead, invoices });
+    const passes = (movement: { accountId: string; bookingDate: string }, directions: ReadonlyArray<'issued' | 'received'>) =>
+      (query.accountId === undefined || movement.accountId === query.accountId) &&
+      (query.from === undefined || movement.bookingDate >= query.from) &&
+      (query.to === undefined || movement.bookingDate <= query.to) &&
+      (query.direction === undefined || directions.every((direction) => direction === query.direction));
+    const inFilters = proposals.filter((proposal) => passes(proposal.movement, proposal.lines.map((line) => line.installment.direction)));
     const byConfidence = { ...noCounts };
     for (const proposal of inFilters) byConfidence[proposal.confidence] += 1;
+    const excludedByReason = { ...noExclusions };
+    for (const exclusion of exclusions) {
+      if (passes(exclusion.movement, exclusion.installments.map((installment) => installment.direction))) excludedByReason[exclusion.reason] += 1;
+    }
     const chosen = query.confidence === undefined ? inFilters : inFilters.filter((proposal) => proposal.confidence === query.confidence);
+    const page = chosen.slice(query.offset, query.offset + query.limit);
+    const citations = await readMovementCitations(
+      this.db,
+      org,
+      [...new Set(page.map((proposal) => proposal.movement.id))].map((id) => byMovement.get(id) as PaymentMatchMovementRow),
+    );
     return {
       ...base,
-      items: chosen.slice(query.offset, query.offset + query.limit).map((proposal) => ({
+      items: page.map((proposal) => ({
         key: proposal.key,
         kind: proposal.kind,
         movement: movementView(byMovement.get(proposal.movement.id) as PaymentMatchMovementRow),
@@ -157,9 +176,11 @@ export class PaymentMatchesService {
         ambiguous: proposal.ambiguous,
         confidence: proposal.confidence,
         confidenceReasons: proposal.confidenceReasons,
+        citations: citations.get(proposal.movement.id) ?? [],
       })),
       total: chosen.length,
       byConfidence,
+      excludedByReason,
       truncated: truncated || truncatedRead,
     };
   }
@@ -251,9 +272,11 @@ export class PaymentMatchesService {
 
   /**
    * Rate per situazione. Con `transactionId`: le sole rate aperte (`isInstallmentOpen` di core) che si possono abbinare a quel movimento
-   * (verso e valuta), dalla più vicina per data, per l'abbinamento a mano; movimento assente o di un'altra azienda ⇒ 404.
+   * (verso e valuta), dalla più vicina per data, per l'abbinamento a mano, con gli avvisi per rata (`paymentMatchWarnings`
+   * di core: il movimento cita un'altra fattura, o precede l'emissione; l'abbinamento si fa comunque); movimento assente o
+   * di un'altra azienda ⇒ 404.
    */
-  async installments(owner: OwnerContext, query: PaymentMatchInstallmentQuery): Promise<ListResponse<PaymentMatchInstallmentView>> {
+  async installments(owner: OwnerContext, query: PaymentMatchInstallmentQuery): Promise<PaymentMatchInstallmentListResponse> {
     const org = owner.organizationId;
     const page = { limit: query.limit, offset: query.offset };
     if (query.transactionId === undefined) {
@@ -264,7 +287,7 @@ export class PaymentMatchesService {
       };
       const total = await countPaymentMatchInstallments(this.db, org, filter);
       const rows = await readPaymentMatchInstallments(this.db, org, { ...filter, limit: query.limit, offset: query.offset });
-      return { items: rows.map(installmentView), total, ...page };
+      return { items: rows.map(installmentView), total, ...page, warnings: {} };
     }
     if (!isUuid(query.transactionId)) throw notFound(TRANSACTION_NOT_FOUND);
     const [movement] = await readPaymentMatchMovements(this.db, org, { ids: [query.transactionId] });
@@ -284,7 +307,15 @@ export class PaymentMatchesService {
       .filter((row) => query.situation === undefined || installmentView(row).situation === query.situation)
       .map((row) => ({ row, days: distance(row) }))
       .sort((a, b) => a.days - b.days || (a.row.invoiceNumber < b.row.invoiceNumber ? -1 : a.row.invoiceNumber > b.row.invoiceNumber ? 1 : 0));
-    return { items: usable.slice(query.offset, query.offset + query.limit).map(({ row }) => installmentView(row)), total: usable.length, ...page };
+    const shown = usable.slice(query.offset, query.offset + query.limit).map(({ row }) => row);
+    const counterpartyIds = [...new Set(shown.map((row) => row.counterpartyId).filter((id): id is string => id !== null))];
+    const invoices = counterpartyIds.length === 0 ? [] : await readPaymentMatchInvoices(this.db, org, { counterpartyIds });
+    const warnings: Record<string, PaymentMatchWarning[]> = {};
+    for (const row of shown) {
+      const found = paymentMatchWarnings(movement, row, invoices);
+      if (found.length > 0) warnings[row.id] = found;
+    }
+    return { items: shown.map(installmentView), total: usable.length, ...page, warnings };
   }
 
   /**

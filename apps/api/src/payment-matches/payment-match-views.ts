@@ -1,6 +1,7 @@
 import type {
   BankTransactionReconciliation,
   InvoicePaymentReconciliation,
+  PaymentMatchCitation,
   PaymentMatchInstallmentView,
   PaymentMatchMovementView,
 } from '@iconweave/contracts';
@@ -8,6 +9,10 @@ import {
   amountToCents,
   centsToAmount,
   comparableCents,
+  counterpartyNamedInMovement,
+  expectedMovementSign,
+  invoiceIsCited,
+  movementCitations,
   installmentOpenBlockers,
   installmentResidualCents,
   installmentSituation,
@@ -20,6 +25,7 @@ import {
   type PaymentMatchMovementRow,
   readPaymentMatchAllocations,
   readPaymentMatchInstallments,
+  readPaymentMatchInvoices,
   readPaymentMatchMovements,
 } from '@iconweave/database';
 import { iso } from '../common/persistence.js';
@@ -62,6 +68,7 @@ export function installmentView(row: PaymentMatchInstallmentRow): PaymentMatchIn
     removed: row.removed,
     documentMissing: row.documentMissing,
     documentReversed: row.documentReversed,
+    issueDate: row.issueDate,
     allocated: row.allocated,
     residual: centsToAmount(installmentResidualCents(row)),
     situation: installmentSituation(row),
@@ -79,7 +86,48 @@ export function movementComparable(row: PaymentMatchMovementRow): string | null 
 
 const normalized = (value: string) => centsToAmount(amountToCents(value));
 
-/** Riconciliazione dei movimenti indicati (abbinamenti confermati con le loro rate): tre letture. */
+/**
+ * Fatture citate nella causale e nei dettagli di ogni movimento (regola pura `movementCitations` di core), con le
+ * fatture che hanno quel numero nel verso del movimento: una sola lettura per tutti i movimenti. Le commissioni non
+ * citano nulla. Una citazione senza fatture vuol dire «non risulta».
+ */
+export async function readMovementCitations(
+  executor: PaymentMatchExecutor,
+  organizationId: string,
+  movements: readonly PaymentMatchMovementRow[],
+): Promise<Map<string, PaymentMatchCitation[]>> {
+  const result = new Map<string, PaymentMatchCitation[]>();
+  const cited = movements.map((movement) => ({ movement, citations: movement.entryKind === 'transaction' ? movementCitations(movement) : [] }));
+  const keys = [...new Set(cited.flatMap((item) => item.citations.map((citation) => citation.number)))];
+  const invoices = keys.length === 0 ? [] : await readPaymentMatchInvoices(executor, organizationId, { numberKeys: keys });
+  for (const { movement, citations } of cited) {
+    const sign = amountToCents(movement.amount) > 0n ? 1 : -1;
+    result.set(
+      movement.id,
+      citations.map((citation) => ({
+        number: citation.number,
+        year: citation.year,
+        strength: citation.strength,
+        invoices: invoices
+          .filter((invoice) => expectedMovementSign(invoice.direction, invoice.documentType) === sign && invoiceIsCited(invoice, [citation]))
+          .map((invoice) => ({
+            invoiceId: invoice.invoiceId,
+            invoiceNumber: invoice.invoiceNumber,
+            direction: invoice.direction,
+            documentType: invoice.documentType,
+            issueDate: invoice.issueDate,
+            counterpartyId: invoice.counterpartyId,
+            counterpartyName: invoice.counterpartyName,
+            state: invoice.state,
+            counterpartyInMovement: counterpartyNamedInMovement(movement, invoice.counterpartyName),
+          })),
+      })),
+    );
+  }
+  return result;
+}
+
+/** Riconciliazione dei movimenti indicati (abbinamenti confermati con le loro rate, fatture citate): quattro letture. */
 export async function readMovementReconciliations(
   executor: PaymentMatchExecutor,
   organizationId: string,
@@ -92,8 +140,10 @@ export async function readMovementReconciliations(
   const installments = new Map(
     (await readPaymentMatchInstallments(executor, organizationId, { ids: [...new Set(allocations.map((a) => a.invoicePaymentId))] })).map((row) => [row.id, row]),
   );
+  const citations = await readMovementCitations(executor, organizationId, movements);
   for (const movement of movements) {
     result.set(movement.id, {
+      citations: citations.get(movement.id) ?? [],
       situation: movementSituation(movement),
       allocated: normalized(movement.allocated),
       allocatedCurrency: movement.allocatedCurrency,
@@ -152,4 +202,5 @@ export const EMPTY_MOVEMENT_RECONCILIATION: BankTransactionReconciliation = {
   allocatedCurrency: null,
   comparable: null,
   matches: [],
+  citations: [],
 };

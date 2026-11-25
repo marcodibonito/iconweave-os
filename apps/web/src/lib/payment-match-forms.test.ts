@@ -3,6 +3,7 @@ import type { PaymentMatchInstallmentView } from '@iconweave/contracts';
 import { prepare } from './crm-forms';
 import {
   chosenRates,
+  manualMatchConfirmWarnings,
   manualMatchResidual,
   manualMatchRows,
   paymentMatchCancelSpec,
@@ -103,6 +104,7 @@ const reconciliation = (over: Partial<{ allocated: string; allocatedCurrency: st
   allocatedCurrency: null,
   comparable: null,
   matches: [],
+  citations: [],
   ...over,
 });
 
@@ -136,6 +138,7 @@ describe('abbinamento a mano', () => {
       status: 'not_paid',
       paidOn: null,
       dueDate: '2026-10-31',
+      issueDate: '2026-10-01',
       removed: false,
       documentMissing: false,
       documentReversed: false,
@@ -152,6 +155,17 @@ describe('abbinamento a mano', () => {
     const [credit] = manualMatchRows([{ ...installment, documentType: 'credit_note', paidOn: '2026-10-02', dueDate: null }]);
     expect(credit?.title).toContain('Nota di credito');
     expect(credit?.detail).toContain('pagata in Fatture in Cloud');
+    const [warned] = manualMatchRows([installment], { [RATE_A]: 'Attenzione: il movimento cita la fattura 38, non la 12/2026.' });
+    expect(warned?.detail).toContain('scade il');
+    expect(warned?.detail).toContain('Attenzione: il movimento cita la fattura 38');
+  });
+
+  it('gli avvisi delle rate scelte entrano nella conferma, quelli delle altre no', () => {
+    const warnings = { [RATE_A]: 'Attenzione: uno.', [RATE_B]: 'Attenzione: due.' };
+    expect(manualMatchConfirmWarnings([RATE_A], warnings)).toBe('Attenzione: uno.');
+    expect(manualMatchConfirmWarnings([RATE_A, RATE_B], warnings)).toBe('Attenzione: uno. Attenzione: due.');
+    expect(manualMatchConfirmWarnings(['altra'], warnings)).toBe('');
+    expect(manualMatchConfirmWarnings([], {})).toBe('');
   });
 
   it('solo rate aperte: una rata pagata, stornata o di un documento sparito non diventa una riga', () => {
@@ -168,6 +182,7 @@ describe('abbinamento a mano', () => {
       status: 'not_paid',
       paidOn: null,
       dueDate: '2026-10-31',
+      issueDate: '2026-10-01',
       removed: false,
       documentMissing: false,
       documentReversed: false,

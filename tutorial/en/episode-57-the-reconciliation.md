@@ -183,6 +183,45 @@ not receive the details.
 > 4. **Tests**: same file and same profile ⇒ 409; same file and new profile ⇒ uploaded, no duplicates, details added; a
 >    third time with the same new profile ⇒ 409; CAMT unchanged; concurrent uploads.
 
+### Prompt 6 — The invoice cited in the details
+
+Origin: the owner's report of 25/11/2026. The 4 Sep movement of €4,880 has "SALDO FT 38" in its details, yet the code
+proposes it for invoice 42. Invoice 42 has the same amount, the same client, and is the only instalment still open.
+Invoice 38, however, is paid in Fatture in Cloud on 4 Sep itself, and invoice 42 was issued on 2 Nov, two months after
+the transfer. The owner also asks to use AI to read the text. That is not done: reconciliations are computed only by
+deterministic code (baseline, section 36), and the details contain counterparty names and IBANs, which do not go to
+models. Instead, the code reads the text more carefully.
+
+> A movement whose details cite a specific invoice pays that invoice, not another one with the same amount.
+>
+> 1. **Cited invoices**: a pure rule `citedInvoiceNumbers(text)` in `packages/core/src/payment-match-rules.ts`. It reads
+>    description and details together and finds the numbers that follow an invoice word, in every spelling used in
+>    remittance texts: FT, FT., Fatt, Fatt., Fat, Fat., Fattura, Fatture, Fatt.n., Ft n., n., nr, num, rif, also glued
+>    to the number (FT38, FT.38, FT/38, FT-38, n.38). It also handles lists and short ranges: "FT 38 e 39", "FT 38, 39",
+>    "FT 38-39" when the second is greater and the gap is small. A number with the year (38/2026, 38-2026) counts as 38.
+>    These do not count as invoice numbers:
+>    - dates;
+>    - amounts;
+>    - long codes (COD.DISP., CRO, TRN, IBAN, more than 8 digits);
+>    - numbers not preceded by an invoice word.
+> 2. **Contradiction**: if a movement cites at least one invoice and none of the proposal's instalments belongs to a
+>    cited invoice, the proposal is not created. It is counted apart as "cites another invoice" (`CITES_OTHER_INVOICE`).
+>    If the cited invoices are closed in Fatture in Cloud, the movement page says so: "Pays invoice 38, already closed in
+>    Fatture in Cloud", with a link. If the cited invoice does not exist among the counterparty's invoices in the right
+>    direction, the page says so and the proposal is at most "to choose".
+> 3. **Date**: a movement dated before an invoice's issue date is not proposed for that invoice (`BEFORE_ISSUE_DATE`),
+>    unless it cites it explicitly (advance payment).
+> 4. **Manual matching**: it is always possible, because the choice is the owner's. But if the movement cites another
+>    invoice or comes before the issue date, the confirmation warns in words.
+> 5. **Interface**: proposals, the movement page and manual matching show "Invoices cited in the details: 38", linking
+>    to the invoice when it exists; the summary counts the excluded proposals by reason. Demos with this case,
+>    anonymised.
+> 6. **Tests**: every spelling, glued numbers, lists, ranges, year, long codes and dates that must not count; the 4 Sep
+>    case rebuilt with invented data (cited 38 closed, open 42 with the same amount ⇒ no proposal); a movement with no
+>    citations behaves as before; a test on real PostgreSQL and on the interface.
+>
+> No model: reading the text is pure, repeatable code.
+
 ## Outline
 
 - **0:00–1:30** · The problem: Fatture in Cloud says "paid", but where is the movement?

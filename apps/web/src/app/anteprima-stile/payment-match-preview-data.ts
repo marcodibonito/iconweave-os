@@ -1,6 +1,7 @@
 // Dati dimostrativi della riconciliazione (puntata 57) per /anteprima-stile: inventati, nessun dato reale.
 import type {
   PaymentMatchBatchResponse,
+  PaymentMatchCitation,
   InvoicePaymentReconciliation,
   PaymentMatchInstallmentView,
   PaymentMatchMovementView,
@@ -56,6 +57,7 @@ const installment = (
   status: 'not_paid',
   paidOn: null,
   dueDate: '2026-10-31',
+  issueDate: '2026-10-01',
   removed: false,
   documentMissing: false,
   documentReversed: false,
@@ -119,6 +121,7 @@ export const DEMO_MATCH_PROPOSALS: PaymentMatchProposalListResponse = {
   ambiguityMargin: 10,
   truncated: false,
   byConfidence: { sure: 2, likely: 1, to_choose: 2 },
+  excludedByReason: { CITES_OTHER_INVOICE: 1, BEFORE_ISSUE_DATE: 0 },
   total: 5,
   limit: 50,
   offset: 0,
@@ -136,6 +139,26 @@ export const DEMO_MATCH_PROPOSALS: PaymentMatchProposalListResponse = {
       ambiguous: false,
       confidence: 'sure',
       confidenceReasons: [],
+      citations: [
+        {
+          number: '41',
+          year: 2026,
+          strength: 'strong',
+          invoices: [
+            {
+              invoiceId: RATE_41.invoiceId,
+              invoiceNumber: '41/2026',
+              direction: 'issued',
+              documentType: 'invoice',
+              issueDate: '2026-10-01',
+              counterpartyId: null,
+              counterpartyName: 'Cliente Dimostrativo Srl',
+              state: 'open',
+              counterpartyInMovement: true,
+            },
+          ],
+        },
+      ],
     },
     {
       key: `${MOVE_SURE_OUT.transactionId}:${RATE_A81.installmentId}`,
@@ -150,6 +173,7 @@ export const DEMO_MATCH_PROPOSALS: PaymentMatchProposalListResponse = {
       ambiguous: false,
       confidence: 'sure',
       confidenceReasons: [],
+      citations: [],
     },
     {
       key: `${MOVE_LIKELY.transactionId}:${RATE_42.installmentId}`,
@@ -164,6 +188,7 @@ export const DEMO_MATCH_PROPOSALS: PaymentMatchProposalListResponse = {
       ambiguous: false,
       confidence: 'likely',
       confidenceReasons: ['DATES_NOT_NEAR', 'NO_DOCUMENT_EVIDENCE'],
+      citations: [],
     },
     {
       key: `${MOVE_COMBO.transactionId}:${RATE_38.installmentId},${RATE_39.installmentId}`,
@@ -181,6 +206,7 @@ export const DEMO_MATCH_PROPOSALS: PaymentMatchProposalListResponse = {
       ambiguous: true,
       confidence: 'to_choose',
       confidenceReasons: ['AMBIGUOUS', 'MOVEMENT_IN_OTHER_PROPOSAL', 'NO_DOCUMENT_EVIDENCE'],
+      citations: [],
     },
     {
       key: `${MOVE_COMBO.transactionId}:${RATE_40.installmentId}`,
@@ -195,6 +221,7 @@ export const DEMO_MATCH_PROPOSALS: PaymentMatchProposalListResponse = {
       ambiguous: true,
       confidence: 'to_choose',
       confidenceReasons: ['AMBIGUOUS', 'MOVEMENT_IN_OTHER_PROPOSAL', 'NO_DOCUMENT_EVIDENCE'],
+      citations: [],
     },
   ],
 };
@@ -281,6 +308,7 @@ export const DEMO_MOVEMENT_RECONCILIATION: BankTransactionReconciliation = {
   allocated: '1000.00',
   allocatedCurrency: 'EUR',
   comparable: '1500.00',
+  citations: [],
   matches: [{ matchId: '00000000-0000-4000-8000-0000000000f9', confirmedAt: '2026-11-04T11:00:00.000Z', amount: '1000.00', currency: 'EUR', installment: { ...RATE_38, allocated: '1000.00', residual: '0.00', situation: 'paid_at_bank_not_in_fic' } }],
 };
 
@@ -314,3 +342,48 @@ export const DEMO_CLOSED_INSTALLMENT_RECONCILIATIONS: ReadonlyArray<{ key: strin
 
 /** Rate proposte nell'abbinamento a mano (residuo del movimento: 500,00 €). */
 export const DEMO_MANUAL_ROWS: PaymentMatchInstallmentView[] = [RATE_39, RATE_40];
+
+// Il caso del 4/9 (puntata 57, prompt 6), con dati inventati: un'entrata del 4/9 da 4.880 € con «SALDO FT 38» nei dettagli
+// e un codice di disposizione lungo, che non è un numero di fattura. La fattura 38 dello stesso cliente è già pagata in
+// Fatture in Cloud; la 42, stesso cliente e stesso importo, è emessa il 2/11. Nessuna proposta: la scheda del movimento
+// dice che paga la 38, già chiusa; l'abbinamento a mano con la 42 resta possibile, con l'avviso.
+export const DEMO_CITED_MOVEMENT_DATE = '2026-09-04';
+const RATE_CITED_42 = installment('00000000-0000-4000-8000-0000000000ca', '42', 'issued', '4880.00', {
+  counterpartyName: 'Cliente Esempio Due Srl',
+  issueDate: '2026-11-02',
+  dueDate: '2026-11-02',
+});
+export const DEMO_CITED_MOVEMENT_DETAILS =
+  'COD.DISP. 0000000000000001 CASH NOTPROVIDED SALDO FT 38 Bonifico a vostro favore disposto da CLIENTE ESEMPIO DUE SRL';
+export const DEMO_CITED_CITATIONS: PaymentMatchCitation[] = [
+  {
+    number: '38',
+    year: null,
+    strength: 'strong',
+    invoices: [
+      {
+        invoiceId: '00000000-0000-4000-8000-0000000001cb',
+        invoiceNumber: '38',
+        direction: 'issued',
+        documentType: 'invoice',
+        issueDate: '2026-08-01',
+        counterpartyId: null,
+        counterpartyName: 'Cliente Esempio Due Srl',
+        state: 'paid_in_fic',
+        counterpartyInMovement: true,
+      },
+    ],
+  },
+];
+export const DEMO_CITED_RECONCILIATION: BankTransactionReconciliation = {
+  situation: 'unmatched',
+  allocated: '0.00',
+  allocatedCurrency: null,
+  comparable: null,
+  matches: [],
+  citations: DEMO_CITED_CITATIONS,
+};
+export const DEMO_CITED_MANUAL_ROWS: PaymentMatchInstallmentView[] = [RATE_CITED_42];
+export const DEMO_CITED_WARNINGS: Record<string, ('CITES_OTHER_INVOICE' | 'BEFORE_ISSUE_DATE')[]> = {
+  [RATE_CITED_42.installmentId]: ['CITES_OTHER_INVOICE', 'BEFORE_ISSUE_DATE'],
+};

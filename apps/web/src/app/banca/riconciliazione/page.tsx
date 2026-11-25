@@ -12,7 +12,7 @@ import { PAYMENT_MATCH_CONFIDENCES } from '@iconweave/contracts';
 import Link from 'next/link';
 import { apiListQuery, clearedHref, keepFields, listHref, LOOKUP_LIMIT, listPagination, type ListParams, readListParams, type SearchParams } from '../../../lib/list-params';
 import { batchLabels, batchProposalOf } from '../../../lib/payment-match-forms';
-import { MATCH_CONFIDENCE, MATCH_NOTE, matchOutcome, sureMeaning } from '../../../lib/payment-match-labels';
+import { exclusionsText, MATCH_CONFIDENCE, MATCH_NOTE, matchOutcome, sureMeaning } from '../../../lib/payment-match-labels';
 import { confirmPaymentMatchBatch, discardPaymentMatchBatch } from './actions';
 import { requireOwner } from '../../../lib/session';
 import { ServiceUnavailable } from '../../service-unavailable';
@@ -122,6 +122,7 @@ function ProposalArea({ data, params }: { data: PaymentMatchProposalListResponse
   return (
     <ProposalSelection items={items} confirmAction={confirmPaymentMatchBatch.bind(null, labels)} discardAction={discardPaymentMatchBatch.bind(null, labels)}>
       <ConfidenceCounts data={data} params={params} />
+      <ExcludedCounts data={data} />
       {data.items.length === 0 ? (
         <EmptyState icon={<BankIcon size={26} />} title="Nessuna proposta">
           {params.filters.grado
@@ -133,6 +134,12 @@ function ProposalArea({ data, params }: { data: PaymentMatchProposalListResponse
       )}
     </ProposalSelection>
   );
+}
+
+/** Proposte non nate per motivo (il movimento cita un'altra fattura, o precede l'emissione), con gli stessi filtri. */
+function ExcludedCounts({ data }: { data: PaymentMatchProposalListResponse }) {
+  const text = exclusionsText(data.excludedByReason);
+  return text ? <p className="ui-form-note">{text}</p> : null;
 }
 
 /** Quante proposte per grado (con gli altri filtri), ciascuna con il collegamento al filtro. */

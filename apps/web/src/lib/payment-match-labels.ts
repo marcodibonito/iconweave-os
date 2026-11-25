@@ -3,6 +3,7 @@
 // proposte e i controlli li fa l'API (regole di core), la conferma è sempre del proprietario. Nessuna scrittura su
 // Fatture in Cloud. Logica pura, provata in payment-match-labels.test.ts.
 import {
+  type CitedInvoiceState,
   type InstallmentClosedReason,
   INSTALLMENT_MATCH_SITUATIONS,
   type InstallmentMatchSituation,
@@ -10,17 +11,22 @@ import {
   type MovementMatchSituation,
   type PaymentMatchBatchItemResult,
   type PaymentMatchBatchResponse,
+  type PaymentMatchCitation,
   type PaymentMatchConfidence,
   type PaymentMatchConfidenceReason,
+  PAYMENT_MATCH_EXCLUSION_REASONS,
+  type PaymentMatchExclusionReason,
+  type PaymentMatchInstallmentView,
   PAYMENT_MATCH_INVALID_REASONS,
   type PaymentMatchInvalidReason,
   type PaymentMatchProposalResponse,
   type PaymentMatchScoreReason,
   type PaymentMatchStatus,
+  type PaymentMatchWarning,
 } from '@iconweave/contracts';
 import type { PillTone } from '../components/ui';
 import type { FormResultRow, FormState } from './form-state';
-import { formatAmount } from './format';
+import { formatAmount, formatDate } from './format';
 
 export const MATCH_STATUS: Readonly<Record<PaymentMatchStatus, { label: string; tone: PillTone }>> = {
   confirmed: { label: 'Confermato', tone: 'success' },
@@ -205,11 +211,18 @@ export const MATCH_CONFIDENCE_REASON: Readonly<Record<PaymentMatchConfidenceReas
   DATES_NOT_NEAR: 'le date non sono vicine',
   NO_DOCUMENT_EVIDENCE: 'né il numero della fattura né il nome della controparte compaiono nel movimento',
   SEARCH_INCOMPLETE: 'ci sono troppi movimenti o rate aperti per escludere altre proposte',
+  CITED_INVOICE_NOT_FOUND: 'il movimento cita una fattura che non risulta tra quelle della controparte',
 };
 
 /** Che cosa vuol dire «sicura», con la soglia dei giorni dall'API. */
 export const sureMeaning = (nearDays: number): string =>
   `Sicura vuol dire: il movimento e le rate non compaiono in nessun’altra proposta, le date distano al più ${nearDays} giorni e il movimento cita il numero della fattura o il nome della controparte. Resta una proposta: la confermi tu.`;
+
+/** Perché una proposta è «da scegliere», in breve (pastiglia): la citazione che non torna, oppure le proposte in comune. */
+export function toChooseLabel(reasons: readonly PaymentMatchConfidenceReason[]): string {
+  if (reasons.includes('CITED_INVOICE_NOT_FOUND') && !reasons.includes('AMBIGUOUS')) return 'Da scegliere: il movimento cita un’altra fattura, che non risulta';
+  return 'Da scegliere: il movimento o una rata sono in più proposte';
+}
 
 /** Perché la proposta ha il suo grado, in una frase (vuoto per una sicura: lo dice il segno). */
 export function confidenceWhy(reasons: readonly PaymentMatchConfidenceReason[]): string {
@@ -262,3 +275,123 @@ export function batchResultState(kind: 'confirm' | 'discard', response: PaymentM
 /** Somme per valuta della selezione, già in formato italiano (mai sommate tra valute diverse). */
 export const selectionTotalsText = (totals: ReadonlyArray<{ currency: string; amount: string }>): string =>
   totals.length === 0 ? formatAmount('0.00', 'EUR') : totals.map((total) => formatAmount(total.amount, total.currency)).join(' + ');
+
+// ---------------------------------------------------------------------------------------------------------------
+// Fatture citate nei dettagli (Prompt 6 della puntata 57)
+// ---------------------------------------------------------------------------------------------------------------
+
+/** Perché una proposta con lo stesso importo non nasce (contate nel riepilogo delle proposte). */
+export const MATCH_EXCLUSION_REASON: Readonly<Record<PaymentMatchExclusionReason, { label: string; text: string }>> = {
+  CITES_OTHER_INVOICE: {
+    label: 'Cita un’altra fattura',
+    text: 'il movimento cita nei dettagli o nella causale un’altra fattura della stessa controparte: paga quella, non questa',
+  },
+  BEFORE_ISSUE_DATE: {
+    label: 'Prima dell’emissione',
+    text: 'il movimento è precedente all’emissione della fattura e non la cita (un acconto la cita)',
+  },
+};
+
+/** Le escluse, in una frase per il riepilogo delle proposte; null se non ce n'è nessuna. */
+export function exclusionsText(counts: Readonly<Record<PaymentMatchExclusionReason, number>>): string | null {
+  const parts = PAYMENT_MATCH_EXCLUSION_REASONS.filter((reason) => counts[reason] > 0).map(
+    (reason) => `${counts[reason]} perché ${MATCH_EXCLUSION_REASON[reason].text}`,
+  );
+  if (parts.length === 0) return null;
+  const total = PAYMENT_MATCH_EXCLUSION_REASONS.reduce((sum, reason) => sum + counts[reason], 0);
+  return `${total === 1 ? 'Una proposta con lo stesso importo non è nata' : `${total} proposte con lo stesso importo non sono nate`}: ${parts.join('; ')}. Si può sempre abbinare a mano dalla scheda del movimento.`;
+}
+
+/** Numero citato come si legge: con l'anno se scritto («38/2026»). */
+export const citationNumber = (citation: Pick<PaymentMatchCitation, 'number' | 'year'>): string => (citation.year === null ? citation.number : `${citation.number}/${citation.year}`);
+
+/** «Fatture citate nei dettagli: 38, 39»; null senza citazioni. */
+export function citedNumbersText(citations: readonly Pick<PaymentMatchCitation, 'number' | 'year'>[]): string | null {
+  if (citations.length === 0) return null;
+  return `${citations.length === 1 ? 'Fattura citata' : 'Fatture citate'} nei dettagli: ${citations.map(citationNumber).join(', ')}`;
+}
+
+/** Stato di una fattura citata, in parole. */
+export const CITED_INVOICE_STATE: Readonly<Record<CitedInvoiceState, string>> = {
+  open: 'ancora aperta: si abbina qui sotto',
+  paid_in_fic: 'già chiusa in Fatture in Cloud',
+  reversed: 'stornata in Fatture in Cloud',
+  missing: 'non più presente in Fatture in Cloud',
+};
+
+/** Una frase sulla fattura citata: il testo prima del rimando, il rimando (null se la fattura non risulta), il testo dopo. */
+export interface CitationSentence {
+  key: string;
+  before: string;
+  link: { href: string; label: string } | null;
+  after: string;
+}
+
+const documentWord = (documentType: 'invoice' | 'credit_note') => (documentType === 'credit_note' ? 'la nota di credito' : 'la fattura');
+
+/**
+ * Che cosa dicono le citazioni nella scheda del movimento: «Paga la fattura 38, già chiusa in Fatture in Cloud» per ogni
+ * fattura con quel numero nel verso del movimento (con la controparte e, se ce n'è più d'una, se il nome compare nel
+ * movimento); se non ce n'è nessuna, che il numero non risulta (per «n.» e «rif» da soli: che probabilmente non è una
+ * fattura). `incoming`: il movimento è un'entrata (fatture emesse).
+ */
+export function citationSentences(citations: readonly PaymentMatchCitation[], incoming: boolean): CitationSentence[] {
+  const among = incoming ? 'tra le fatture emesse' : 'tra le fatture ricevute';
+  return citations.flatMap((citation): CitationSentence[] => {
+    const number = citationNumber(citation);
+    if (citation.invoices.length === 0) {
+      return [
+        {
+          key: `${number}|none`,
+          before:
+            citation.strength === 'strong'
+              ? `La fattura ${number} citata nei dettagli non risulta ${among}: controlla il numero, o importa le fatture da Fatture in Cloud. Le proposte su altre fatture restano «da scegliere».`
+              : `Il numero ${number}, scritto dopo «n.» o «rif.», non corrisponde a nessuna fattura ${incoming ? 'emessa' : 'ricevuta'}: probabilmente non è un numero di fattura.`,
+          link: null,
+          after: '',
+        },
+      ];
+    }
+    const many = citation.invoices.length > 1;
+    return citation.invoices.map((invoice) => ({
+      key: `${number}|${invoice.invoiceId}`,
+      before: citation.strength === 'strong' ? 'Paga ' : 'Forse paga ',
+      link: { href: `/fatture/${invoice.invoiceId}`, label: `${documentWord(invoice.documentType)} ${invoice.invoiceNumber}` },
+      after: `${invoice.counterpartyName ? ` di ${invoice.counterpartyName}` : ''}${invoice.issueDate ? ` del ${formatDate(invoice.issueDate)}` : ''}, ${CITED_INVOICE_STATE[invoice.state]}${
+        many && !invoice.counterpartyInMovement ? ' (il nome della controparte non compare nel movimento)' : ''
+      }.`,
+    }));
+  });
+}
+
+/**
+ * Avvisi dell'abbinamento a mano per rata, in parole (l'abbinamento si fa comunque: la scelta è tua): il movimento cita
+ * un'altra fattura, o è precedente all'emissione. Solo le rate con avvisi.
+ */
+export function manualMatchWarningTexts(
+  installments: readonly Pick<PaymentMatchInstallmentView, 'installmentId' | 'invoiceNumber' | 'issueDate'>[],
+  warnings: Readonly<Record<string, readonly PaymentMatchWarning[]>>,
+  citations: readonly Pick<PaymentMatchCitation, 'number' | 'year'>[],
+  bookingDate: string,
+): Record<string, string> {
+  const result: Record<string, string> = {};
+  const cited = citations.map(citationNumber);
+  for (const installment of installments) {
+    const own = Object.hasOwn(warnings, installment.installmentId) ? (warnings[installment.installmentId] ?? []) : [];
+    const parts: string[] = [];
+    if (own.includes('CITES_OTHER_INVOICE')) {
+      parts.push(
+        cited.length > 0
+          ? `il movimento cita ${cited.length === 1 ? 'la fattura' : 'le fatture'} ${cited.join(', ')}, non la ${installment.invoiceNumber}`
+          : `il movimento cita un’altra fattura, non la ${installment.invoiceNumber}`,
+      );
+    }
+    if (own.includes('BEFORE_ISSUE_DATE')) {
+      parts.push(
+        `il movimento del ${formatDate(bookingDate)} è precedente all’emissione della fattura ${installment.invoiceNumber}${installment.issueDate ? ` (${formatDate(installment.issueDate)})` : ''}`,
+      );
+    }
+    if (parts.length > 0) result[installment.installmentId] = `Attenzione: ${parts.join('; ')}.`;
+  }
+  return result;
+}

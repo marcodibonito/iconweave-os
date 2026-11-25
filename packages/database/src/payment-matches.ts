@@ -60,6 +60,8 @@ export interface PaymentMatchInstallmentRow {
   documentMissing: boolean;
   documentReversed: boolean;
   allocated: string;
+  /** Data di emissione della fattura (un movimento precedente non la paga, salvo che la citi). */
+  issueDate: string | null;
 }
 
 /** Somma assegnata a ogni movimento negli abbinamenti confermati, con la sua valuta (una sola per movimento). */
@@ -203,7 +205,7 @@ const installmentSelect = sql.raw(`
   coalesce(i.client_id, i.supplier_id) as counterparty_id, coalesce(c.name, s.name) as counterparty_name,
   p.amount::text as amount, p.currency, p.status, p.paid_on::text as paid_on, p.due_date::text as due_date,
   (p.removed_at is not null) as removed, ${DOCUMENT_MISSING} as document_missing, ${DOCUMENT_REVERSED} as document_reversed,
-  alloc.allocated`);
+  alloc.allocated, i.issue_date::text as issue_date`);
 
 const installmentJoins = sql.raw(`
   join invoices i on i.organization_id = p.organization_id and i.id = p.invoice_id
@@ -227,6 +229,7 @@ type InstallmentSqlRow = {
   document_missing: boolean;
   document_reversed: boolean;
   allocated: string;
+  issue_date: string | null;
 };
 
 const toInstallmentRow = (row: InstallmentSqlRow): PaymentMatchInstallmentRow => ({
@@ -246,6 +249,7 @@ const toInstallmentRow = (row: InstallmentSqlRow): PaymentMatchInstallmentRow =>
   documentMissing: row.document_missing,
   documentReversed: row.document_reversed,
   allocated: row.allocated,
+  issueDate: row.issue_date,
 });
 
 /**
@@ -327,6 +331,87 @@ export async function readPaymentMatchInstallments(
     ${filter.offset ? sql`offset ${filter.offset}` : sql``}
     ${filter.lock ? sql`for share of p` : sql``}`);
   return rows.map(toInstallmentRow);
+}
+
+/** Fattura letta per le citazioni dei movimenti (puntata 57, prompt 6): anche chiusa, con lo stato dalle sue rate. */
+export interface PaymentMatchInvoiceRow {
+  invoiceId: string;
+  invoiceNumber: string;
+  direction: 'issued' | 'received';
+  documentType: 'invoice' | 'credit_note';
+  counterpartyId: string | null;
+  counterpartyName: string | null;
+  issueDate: string | null;
+  /** Dalle rate non rimosse: non più presente, stornata (una rata `reversed`), chiusa (tutte pagate), altrimenti aperta. */
+  state: 'open' | 'paid_in_fic' | 'reversed' | 'missing';
+}
+
+export interface PaymentMatchInvoiceFilter {
+  /** Fatture di queste controparti (cliente o fornitore). */
+  counterpartyIds?: readonly string[];
+  /** Fatture il cui primo gruppo di cifre del numero, senza zeri in testa, è uno di questi (il confronto esatto lo fa core). */
+  numberKeys?: readonly string[];
+  limit?: number;
+}
+
+/**
+ * Fatture per le citazioni: delle controparti indicate o con i numeri indicati (almeno uno dei due filtri; vuoti ⇒
+ * nessuna). Il numero si confronta qui solo in grande (cifre del numero, senza zeri in testa, comprese quelle dopo un
+ * anno «2026/38»): il confronto esatto con le citazioni è `invoiceIsCited` di core.
+ */
+export async function readPaymentMatchInvoices(
+  executor: PaymentMatchExecutor,
+  organizationId: string,
+  filter: PaymentMatchInvoiceFilter,
+): Promise<PaymentMatchInvoiceRow[]> {
+  const conditions: SQL[] = [];
+  const list = (ids: readonly string[]) => sql.join(ids.map((id) => sql`${id}`), sql`, `);
+  if (filter.counterpartyIds && filter.counterpartyIds.length > 0) {
+    conditions.push(sql`coalesce(i.client_id, i.supplier_id) in (${list(filter.counterpartyIds)})`);
+  }
+  if (filter.numberKeys && filter.numberKeys.length > 0) {
+    conditions.push(sql`exists (select 1 from regexp_matches(i.number, '[0-9]+', 'g') as g(part)
+      where ltrim(g.part[1], '0') in (${list(filter.numberKeys)}))`);
+  }
+  if (conditions.length === 0) return [];
+  const rows = await executor.execute<{
+    id: string;
+    number: string;
+    direction: 'issued' | 'received';
+    document_type: 'invoice' | 'credit_note';
+    counterparty_id: string | null;
+    counterparty_name: string | null;
+    issue_date: string | null;
+    state: 'open' | 'paid_in_fic' | 'reversed' | 'missing';
+  }>(sql`
+    select i.id, i.number, i.direction, i.document_type, coalesce(i.client_id, i.supplier_id) as counterparty_id,
+           coalesce(c.name, s.name) as counterparty_name, i.issue_date::text as issue_date,
+           case
+             when i.missing_since is not null then 'missing'
+             when exists (select 1 from invoice_payments q where q.organization_id = i.organization_id and q.invoice_id = i.id
+                            and q.status = 'reversed' and q.removed_at is null) then 'reversed'
+             when exists (select 1 from invoice_payments q where q.organization_id = i.organization_id and q.invoice_id = i.id
+                            and q.removed_at is null)
+              and not exists (select 1 from invoice_payments q where q.organization_id = i.organization_id and q.invoice_id = i.id
+                            and q.removed_at is null and q.status <> 'paid') then 'paid_in_fic'
+             else 'open'
+           end as state
+    from invoices i
+    left join clients c on c.organization_id = i.organization_id and c.id = i.client_id
+    left join suppliers s on s.organization_id = i.organization_id and s.id = i.supplier_id
+    where i.organization_id = ${organizationId} and (${sql.join(conditions, sql` or `)})
+    order by i.issue_date desc, i.number, i.id
+    ${filter.limit !== undefined ? sql`limit ${filter.limit}` : sql``}`);
+  return rows.map((row) => ({
+    invoiceId: row.id,
+    invoiceNumber: row.number,
+    direction: row.direction,
+    documentType: row.document_type,
+    counterpartyId: row.counterparty_id,
+    counterpartyName: row.counterparty_name,
+    issueDate: row.issue_date,
+    state: row.state,
+  }));
 }
 
 /** Quante rate passano il filtro (per la paginazione). */

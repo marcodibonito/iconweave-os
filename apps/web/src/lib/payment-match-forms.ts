@@ -192,6 +192,15 @@ export function selectionSummary(items: readonly Pick<BatchProposal, 'amount' | 
   return { count: items.length, totals, invoices: [...new Set(items.flatMap((item) => item.invoiceNumbers))] };
 }
 
+/**
+ * Avvisi della conferma a mano per le rate scelte (in parole, uno per rata), da aggiungere al messaggio della conferma;
+ * vuoto se nessuna rata scelta ha avvisi.
+ */
+export function manualMatchConfirmWarnings(chosen: Iterable<string>, warnings: Readonly<Record<string, string>>): string {
+  const texts = [...chosen].filter((id) => Object.hasOwn(warnings, id)).map((id) => warnings[id] as string);
+  return texts.join(' ');
+}
+
 /** Etichette delle proposte per chiave, legate alle Server Actions per dire l'esito riga per riga. */
 export const batchLabels = (items: readonly BatchProposal[]): Record<string, string> => Object.fromEntries(items.map((item) => [item.key, item.label]));
 
@@ -220,13 +229,16 @@ export function manualMatchResidual(
 
 /**
  * Rate compatibili (dall'API) come righe del modulo a mano: residuo della rata come massimo proposto. Solo le rate aperte
- * (l'API manda già solo quelle; una non aperta qui si scarta comunque).
+ * (l'API manda già solo quelle; una non aperta qui si scarta comunque). `warnings`: l'avviso in parole per rata
+ * (`manualMatchWarningTexts`), aggiunto ai dettagli della riga; la rata si può scegliere comunque.
  */
-export function manualMatchRows(installments: readonly PaymentMatchInstallmentView[]): PickRow[] {
+export function manualMatchRows(installments: readonly PaymentMatchInstallmentView[], warnings: Readonly<Record<string, string>> = {}): PickRow[] {
   return installments.filter((installment) => installment.open).map((installment) => ({
     id: installment.installmentId,
     title: `${installment.documentType === 'credit_note' ? 'Nota di credito' : 'Fattura'} ${installment.invoiceNumber}${installment.counterpartyName ? ` · ${installment.counterpartyName}` : ''}`,
-    detail: installment.paidOn ? `pagata in Fatture in Cloud il ${formatDate(installment.paidOn)}` : installment.dueDate ? `scade il ${formatDate(installment.dueDate)}` : 'senza data',
+    detail: `${installment.paidOn ? `pagata in Fatture in Cloud il ${formatDate(installment.paidOn)}` : installment.dueDate ? `scade il ${formatDate(installment.dueDate)}` : 'senza data'}${
+      Object.hasOwn(warnings, installment.installmentId) ? ` · ${warnings[installment.installmentId]}` : ''
+    }`,
     max: installment.residual,
     maxLabel: 'residuo',
     currency: installment.currency,

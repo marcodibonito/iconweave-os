@@ -7,10 +7,16 @@ import { ProposalSelection } from '../../components/payment-match-batch';
 import { FormStateMessages } from '../../components/form';
 import { Card, DataTable, Notice } from '../../components/ui';
 import { batchLabels, batchProposalOf, manualMatchRows } from '../../lib/payment-match-forms';
-import { batchResultState, MATCH_NOTE, OPEN_INSTALLMENT_RULE, sureMeaning } from '../../lib/payment-match-labels';
+import { batchResultState, exclusionsText, manualMatchWarningTexts, MATCH_NOTE, OPEN_INSTALLMENT_RULE, sureMeaning } from '../../lib/payment-match-labels';
 import { previewPaymentMatch, previewPaymentMatchBatch, previewPaymentMatchDiscardBatch } from './actions';
 import {
   DEMO_BATCH_RESPONSE,
+  DEMO_CITED_CITATIONS,
+  DEMO_CITED_MANUAL_ROWS,
+  DEMO_CITED_MOVEMENT_DATE,
+  DEMO_CITED_MOVEMENT_DETAILS,
+  DEMO_CITED_RECONCILIATION,
+  DEMO_CITED_WARNINGS,
   DEMO_CLOSED_INSTALLMENT_RECONCILIATIONS,
   DEMO_INSTALLMENT_RECONCILIATION,
   DEMO_MANUAL_ROWS,
@@ -29,9 +35,11 @@ export function PaymentMatchPreview() {
         <MatchSummary summary={DEMO_MATCH_SUMMARY} />
       </Card>
       <Card title="Riconciliazione: proposte, una combinazione e due da scegliere (demo, senza comandi)" className="span-12">
+        <p className="ui-form-note">{exclusionsText(DEMO_MATCH_PROPOSALS.excludedByReason)}</p>
         <DataTable caption="Proposte di abbinamento (demo)" rows={DEMO_MATCH_PROPOSALS.items} columns={matchProposalColumns({ selection: false, commands: false })} rowKey={(row) => row.key} rowClassName={proposalRowClass} />
       </Card>
       <BatchPreview />
+      <CitedMovementPreview />
       <Card title="Riconciliazione: abbinamenti confermati e annullati (demo, senza comandi)" className="span-12">
         <DataTable caption="Abbinamenti (demo)" rows={DEMO_MATCHES} columns={matchColumns(false)} rowKey={(row) => row.id} />
       </Card>
@@ -87,5 +95,24 @@ function BatchPreview() {
         <FormStateMessages state={batchResultState('confirm', DEMO_BATCH_RESPONSE, labels)} />
       </Card>
     </>
+  );
+}
+
+/** Il caso del 4/9 con dati inventati: il movimento cita la fattura 38, già pagata; nessuna proposta sulla 42, abbinamento a mano con l'avviso. */
+function CitedMovementPreview() {
+  const warnings = manualMatchWarningTexts(DEMO_CITED_MANUAL_ROWS, DEMO_CITED_WARNINGS, DEMO_CITED_CITATIONS, DEMO_CITED_MOVEMENT_DATE);
+  return (
+    <Card title="Scheda del movimento: la fattura citata nei dettagli (demo)" className="span-12">
+      <p className="ui-form-note bank-original">Dettagli: {DEMO_CITED_MOVEMENT_DETAILS}</p>
+      <MovementReconciliation reconciliation={DEMO_CITED_RECONCILIATION} incoming />
+      <ManualMatchForm
+        action={previewPaymentMatch}
+        transactionId="00000000-0000-4000-8000-0000000000e6"
+        rows={manualMatchRows(DEMO_CITED_MANUAL_ROWS, warnings)}
+        currency="EUR"
+        residual="4880.00"
+        warnings={warnings}
+      />
+    </Card>
   );
 }

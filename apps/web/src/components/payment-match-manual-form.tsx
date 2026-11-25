@@ -6,6 +6,7 @@
 import { PAYMENT_MATCH_REASON_MAX } from '@iconweave/contracts';
 import { pickedSum, type PickRow, PickRows, usePick } from '../app/provvigioni/pick-rows';
 import { centsDecimal } from '../lib/commission-forms';
+import { manualMatchConfirmWarnings } from '../lib/payment-match-forms';
 import { formatAmount } from '../lib/format';
 import { ActionForm, FormActions, type ServerFormAction, SubmitButton, TextAreaField } from './form';
 
@@ -15,6 +16,7 @@ export function ManualMatchForm({
   rows,
   currency,
   residual,
+  warnings = {},
 }: {
   action: ServerFormAction;
   transactionId: string;
@@ -22,9 +24,12 @@ export function ManualMatchForm({
   currency: string;
   /** Quanto resta del movimento da abbinare, come lo dà l'API. */
   residual: string;
+  /** Avviso in parole per rata (il movimento cita un'altra fattura, o precede l'emissione): ripetuto nella conferma. */
+  warnings?: Readonly<Record<string, string>>;
 }) {
   const [pick, actions] = usePick();
   const sum = pickedSum(pick);
+  const warned = manualMatchConfirmWarnings(pick.checked, warnings);
   return (
     <ActionForm
       action={action}
@@ -32,7 +37,7 @@ export function ManualMatchForm({
       label="Abbinamento a mano"
       confirm={{
         title: 'Confermare l’abbinamento?',
-        message: `Colleghi il movimento a ${sum.count === 1 ? '1 rata' : `${sum.count} rate`} per ${formatAmount(centsDecimal(sum.cents), currency)}. Fatture in Cloud non cambia. Si può annullare dopo, con il motivo.`,
+        message: `Colleghi il movimento a ${sum.count === 1 ? '1 rata' : `${sum.count} rate`} per ${formatAmount(centsDecimal(sum.cents), currency)}.${warned ? ` ${warned} La scelta è tua: l’abbinamento si fa comunque.` : ''} Fatture in Cloud non cambia. Si può annullare dopo, con il motivo.`,
         confirmLabel: 'Conferma l’abbinamento',
       }}
     >

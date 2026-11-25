@@ -184,6 +184,45 @@ movimenti non ricevono i dettagli.
 > 4. **Prove**: stesso file e stesso profilo ⇒ 409; stesso file e profilo nuovo ⇒ caricato, nessun doppione, dettagli
 >    aggiunti; una terza volta con lo stesso profilo nuovo ⇒ 409; il CAMT invariato; caricamenti in corsa.
 
+### Prompt 6 — La fattura citata nei dettagli
+
+Origine: segnalazione del proprietario del 25/11/2026. Il movimento del 4/9 da 4.880 € ha nei dettagli «SALDO FT 38»,
+ma il codice lo propone sulla fattura 42. La 42 ha lo stesso importo, è dello stesso cliente ed è l'unica rata ancora
+aperta. La 38 invece è pagata in Fatture in Cloud proprio il 4/9, e la 42 è emessa il 2/11, due mesi dopo il bonifico.
+Il proprietario chiede anche di usare l'AI per leggere il testo: non si fa, perché le riconciliazioni le calcola solo
+codice deterministico (baseline, sezione 36) e i dettagli contengono nomi e IBAN delle controparti, che non vanno ai
+modelli. La lettura del testo diventa invece più scrupolosa nel codice.
+
+> Un movimento che nei dettagli cita una fattura precisa paga quella fattura, non un'altra con lo stesso importo.
+>
+> 1. **Fatture citate**: regola pura `citedInvoiceNumbers(text)` in `packages/core/src/payment-match-rules.ts`. Legge
+>    descrizione e dettagli insieme e trova i numeri che seguono una parola di fattura, in ogni grafia usata nelle
+>    causali: FT, FT., Fatt, Fatt., Fat, Fat., Fattura, Fatture, Fatt.n., Ft n., n., nr, num, rif, anche attaccate al
+>    numero (FT38, FT.38, FT/38, FT-38, n.38). Gestisce anche gli elenchi e gli intervalli brevi: «FT 38 e 39», «FT 38,
+>    39», «FT 38-39» se il secondo è maggiore e la distanza è piccola. Un numero con l'anno (38/2026, 38-2026) vale come
+>    38. Non conta come numero di fattura:
+>    - le date;
+>    - gli importi;
+>    - i codici lunghi (COD.DISP., CRO, TRN, IBAN, oltre 8 cifre);
+>    - i numeri non preceduti da una parola di fattura.
+> 2. **Contraddizione**: se un movimento cita almeno una fattura e nessuna delle rate della proposta è di una fattura
+>    citata, la proposta non nasce. Si conta a parte come «cita un'altra fattura» (`CITES_OTHER_INVOICE`). Se le fatture
+>    citate sono chiuse in Fatture in Cloud, la scheda del movimento lo dice: «Paga la fattura 38, già chiusa in Fatture
+>    in Cloud», con il rimando. Se la fattura citata non esiste tra le fatture della controparte nel verso giusto, la
+>    scheda lo dice e la proposta resta al più «da scegliere».
+> 3. **Data**: un movimento con data precedente all'emissione della fattura non viene proposto su quella fattura
+>    (`BEFORE_ISSUE_DATE`), salvo che la citi esplicitamente (acconto).
+> 4. **Abbinamento a mano**: si può sempre fare, perché la scelta è del proprietario. Se però il movimento cita
+>    un'altra fattura o precede l'emissione, la conferma lo avvisa in parole.
+> 5. **Interfaccia**: nelle proposte, nella scheda del movimento e nell'abbinamento a mano compare «Fatture citate nei
+>    dettagli: 38», con il rimando alla fattura se esiste; il riepilogo conta le proposte escluse per motivo. Demo con
+>    questo caso, rese anonime.
+> 6. **Prove**: tutte le grafie, numeri attaccati, elenchi, intervalli, anno, codici lunghi e date che non devono
+>    contare; il caso del 4/9 ricostruito con dati inventati (citata la 38 chiusa, aperta la 42 dello stesso importo ⇒
+>    nessuna proposta); un movimento senza citazioni resta come prima; prova su PostgreSQL reale e interfaccia.
+>
+> Nessun modello: la lettura del testo è codice puro e ripetibile.
+
 ## Scaletta
 
 - **0:00–1:30** · Il problema: Fatture in Cloud dice «pagata», ma dov'è il movimento?

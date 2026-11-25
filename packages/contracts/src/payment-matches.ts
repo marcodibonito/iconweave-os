@@ -84,8 +84,18 @@ export const PAYMENT_MATCH_CONFIDENCE_REASONS = [
   'DATES_NOT_NEAR',
   'NO_DOCUMENT_EVIDENCE',
   'SEARCH_INCOMPLETE',
+  'CITED_INVOICE_NOT_FOUND',
 ] as const;
 export type PaymentMatchConfidenceReason = (typeof PAYMENT_MATCH_CONFIDENCE_REASONS)[number];
+
+/**
+ * Perché una proposta con lo stesso importo non nasce (copia di core, puntata 57 prompt 6): il movimento cita un'altra
+ * fattura della stessa controparte (`CITES_OTHER_INVOICE`), o precede l'emissione della fattura senza citarla
+ * (`BEFORE_ISSUE_DATE`). Gli stessi codici sono gli avvisi dell'abbinamento a mano, che si fa comunque.
+ */
+export const PAYMENT_MATCH_EXCLUSION_REASONS = ['CITES_OTHER_INVOICE', 'BEFORE_ISSUE_DATE'] as const;
+export type PaymentMatchExclusionReason = (typeof PAYMENT_MATCH_EXCLUSION_REASONS)[number];
+export type PaymentMatchWarning = PaymentMatchExclusionReason;
 
 /** Situazione di una rata (copia di core). */
 export const INSTALLMENT_MATCH_SITUATIONS = ['matched', 'partially_matched', 'paid_in_fic_without_movement', 'paid_at_bank_not_in_fic', 'open'] as const;
@@ -293,6 +303,8 @@ export interface PaymentMatchInstallmentView {
   documentMissing: boolean;
   /** Il documento è stornato: una sua rata è `reversed` (lo dice Fatture in Cloud). */
   documentReversed: boolean;
+  /** Data di emissione della fattura. */
+  issueDate: string | null;
   /** Già assegnato negli abbinamenti non annullati. */
   allocated: string;
   /** Importo meno assegnato. */
@@ -303,6 +315,39 @@ export interface PaymentMatchInstallmentView {
   open: boolean;
   /** Perché non è aperta, a prescindere dagli importi (vuoto per una rata aperta o con il solo residuo esaurito). */
   notOpenReasons: InstallmentNotOpenReason[];
+}
+
+/**
+ * Stato di una fattura citata, dalle sue rate non rimosse: non più presente in Fatture in Cloud, stornata, chiusa (tutte
+ * pagate in Fatture in Cloud), altrimenti aperta.
+ */
+export const CITED_INVOICE_STATES = ['open', 'paid_in_fic', 'reversed', 'missing'] as const;
+export type CitedInvoiceState = (typeof CITED_INVOICE_STATES)[number];
+
+/** Fattura che ha il numero citato, nel verso del movimento (emessa per un'entrata, ricevuta per un'uscita; note al contrario). */
+export interface PaymentMatchCitedInvoice {
+  invoiceId: string;
+  invoiceNumber: string;
+  direction: InvoiceDirection;
+  documentType: InvoiceDocumentType;
+  issueDate: string | null;
+  counterpartyId: string | null;
+  counterpartyName: string | null;
+  state: CitedInvoiceState;
+  /** Il nome della controparte compare nel movimento (nome simile o nella causale e nei dettagli): solo per dirlo. */
+  counterpartyInMovement: boolean;
+}
+
+/**
+ * Fattura citata nella causale e nei dettagli del movimento (regola pura `citedInvoices` di core): il numero senza zeri
+ * in testa, l'anno se scritto, la forza della parola (`strong` dopo FT, Fatt., Fattura…; `weak` dopo «n.», «nr», «rif»
+ * da soli) e le fatture che hanno quel numero nel verso del movimento (vuoto: non risulta).
+ */
+export interface PaymentMatchCitation {
+  number: string;
+  year: number | null;
+  strength: 'strong' | 'weak';
+  invoices: PaymentMatchCitedInvoice[];
 }
 
 export interface PaymentMatchProposalLine {
@@ -329,6 +374,8 @@ export interface PaymentMatchProposalResponse {
   /** Grado calcolato alla lettura (mai salvato): solo per ordinare ed evidenziare. */
   confidence: PaymentMatchConfidence;
   confidenceReasons: PaymentMatchConfidenceReason[];
+  /** Fatture citate nella causale e nei dettagli del movimento, con le fatture che hanno quel numero. */
+  citations: PaymentMatchCitation[];
 }
 
 export interface PaymentMatchProposalListResponse extends ListResponse<PaymentMatchProposalResponse> {
@@ -337,6 +384,11 @@ export interface PaymentMatchProposalListResponse extends ListResponse<PaymentMa
   ambiguityMargin: number;
   /** Quante proposte per grado, con gli altri filtri ma senza quello del grado. */
   byConfidence: Record<PaymentMatchConfidence, number>;
+  /**
+   * Proposte con lo stesso importo che non nascono, per motivo, con gli stessi filtri dell'elenco (senza quello del grado):
+   * il movimento cita un'altra fattura, o precede l'emissione della fattura.
+   */
+  excludedByReason: Record<PaymentMatchExclusionReason, number>;
   /** Troppi movimenti o rate, o la ricerca delle combinazioni si è fermata al tetto (detto in parole). */
   truncated: boolean;
 }
@@ -423,6 +475,16 @@ export interface BankTransactionReconciliation {
   /** Importo confrontabile nella valuta delle assegnazioni; null senza assegnazioni. */
   comparable: string | null;
   matches: Array<PaymentMatchLink & { installment: PaymentMatchInstallmentView }>;
+  /** Fatture citate nella causale e nei dettagli, con le fatture che hanno quel numero nel verso del movimento. */
+  citations: PaymentMatchCitation[];
+}
+
+/**
+ * `GET /payment-matches/installments`: con `transactionId` anche gli avvisi per rata dell'abbinamento a mano (il movimento
+ * cita un'altra fattura, o precede l'emissione): solo le rate con avvisi; senza `transactionId` vuoto.
+ */
+export interface PaymentMatchInstallmentListResponse extends ListResponse<PaymentMatchInstallmentView> {
+  warnings: Record<string, PaymentMatchWarning[]>;
 }
 
 /** Riconciliazione di una rata (nella scheda della fattura). */
