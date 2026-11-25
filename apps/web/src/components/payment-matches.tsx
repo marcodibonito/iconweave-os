@@ -17,8 +17,19 @@ import { cancelPaymentMatch, confirmPaymentMatch, discardPaymentMatch } from '..
 import { BANK_ACCOUNT_KIND_LABEL } from '../lib/bank-labels';
 import { formatAmount, formatDate, formatDateTime } from '../lib/format';
 import { amountInputOf, apiCents, centsDecimal } from '../lib/commission-forms';
-import { INSTALLMENT_SITUATION, INSTALLMENT_SITUATIONS_TO_REVIEW, MATCH_STATUS, matchWhy, MOVEMENT_SITUATION } from '../lib/payment-match-labels';
+import { batchSelectable, proposalLabel } from '../lib/payment-match-forms';
+import {
+  confidenceWhy,
+  INSTALLMENT_SITUATION,
+  INSTALLMENT_SITUATIONS_TO_REVIEW,
+  MATCH_CONFIDENCE,
+  MATCH_STATUS,
+  matchWhy,
+  MOVEMENT_SITUATION,
+} from '../lib/payment-match-labels';
 import { SignedAmount } from './bank';
+import { ShieldIcon } from './icons';
+import { ProposalCheckbox } from './payment-match-batch';
 import { ActionForm, DialogButton, DialogCancel, FormActions, SubmitButton, TextAreaField } from './form';
 import { type Column, DataTable, Pill } from './ui';
 
@@ -131,35 +142,65 @@ function ProposalInstallments({ proposal }: { proposal: PaymentMatchProposalResp
   );
 }
 
-const PROPOSAL_COLUMNS: ReadonlyArray<Column<PaymentMatchProposalResponse>> = [
-  {
-    header: 'Importo',
-    primary: true,
-    numeric: true,
-    cell: (proposal) => money(proposal.amount, proposal.currency),
-  },
-  { header: 'Movimento', cell: (proposal) => <MatchMovementView movement={proposal.movement} /> },
-  { header: 'Rate', cell: (proposal) => <ProposalInstallments proposal={proposal} /> },
-  {
-    header: 'Perché',
-    cell: (proposal) => (
-      <>
-        {matchWhy(proposal)}
-        {proposal.ambiguous && (
-          <span className="bank-markers">
-            <Pill tone="warning">Da scegliere: il movimento o una rata sono in più proposte</Pill>
-          </span>
-        )}
-      </>
-    ),
-  },
-  { header: 'Comandi', cell: (proposal) => <ProposalCommands proposal={proposal} /> },
-];
-
-/** Colonne delle proposte; senza comandi nella pagina di prova dello stile. */
-export function matchProposalColumns(withCommands: boolean): ReadonlyArray<Column<PaymentMatchProposalResponse>> {
-  return withCommands ? PROPOSAL_COLUMNS : PROPOSAL_COLUMNS.slice(0, -1);
+/** Grado della proposta: «Proposta sicura» con l'icona e il testo (mai solo il colore), probabile con il perché, da scegliere. */
+export function ProposalConfidence({ proposal }: { proposal: Pick<PaymentMatchProposalResponse, 'confidence' | 'confidenceReasons'> }) {
+  const grade = MATCH_CONFIDENCE[proposal.confidence];
+  if (proposal.confidence === 'to_choose') {
+    return (
+      <span className="bank-markers">
+        <Pill tone="warning">Da scegliere: il movimento o una rata sono in più proposte</Pill>
+      </span>
+    );
+  }
+  const why = confidenceWhy(proposal.confidenceReasons);
+  return (
+    <>
+      <span className="bank-markers">
+        <Pill tone={grade.tone}>
+          {proposal.confidence === 'sure' && <ShieldIcon size={14} className="bank-sure-icon" />}
+          {grade.label}
+        </Pill>
+      </span>
+      {why && <span className="bank-note bank-original">{why}</span>}
+    </>
+  );
 }
+
+/** Importo della proposta, con la casella della scelta in blocco per le sicure e le probabili. */
+function ProposalAmount({ proposal, selection }: { proposal: PaymentMatchProposalResponse; selection: boolean }) {
+  const amount = money(proposal.amount, proposal.currency);
+  if (!selection || !batchSelectable(proposal.confidence)) return amount;
+  return (
+    <span className="bank-batch-cell">
+      <ProposalCheckbox proposalKey={proposal.key} label={proposalLabel(proposal)} />
+      <span>{amount}</span>
+    </span>
+  );
+}
+
+/** Colonne delle proposte: con la casella della scelta in blocco (`selection`) e con i comandi di riga (`commands`). */
+export function matchProposalColumns(options: { selection: boolean; commands: boolean }): ReadonlyArray<Column<PaymentMatchProposalResponse>> {
+  const columns: Array<Column<PaymentMatchProposalResponse>> = [
+    { header: 'Importo', primary: true, numeric: true, cell: (proposal) => <ProposalAmount proposal={proposal} selection={options.selection} /> },
+    { header: 'Movimento', cell: (proposal) => <MatchMovementView movement={proposal.movement} /> },
+    { header: 'Rate', cell: (proposal) => <ProposalInstallments proposal={proposal} /> },
+    {
+      header: 'Perché',
+      cell: (proposal) => (
+        <>
+          {matchWhy(proposal)}
+          <ProposalConfidence proposal={proposal} />
+        </>
+      ),
+    },
+  ];
+  if (options.commands) columns.push({ header: 'Comandi', cell: (proposal) => <ProposalCommands proposal={proposal} /> });
+  return columns;
+}
+
+/** Riga in risalto per una proposta sicura (il segno nella colonna «Perché» lo dice anche in parole). */
+export const proposalRowClass = (proposal: Pick<PaymentMatchProposalResponse, 'confidence'>): string | undefined =>
+  proposal.confidence === 'sure' ? 'bank-row-sure' : undefined;
 
 function CancelCommand({ match }: { match: PaymentMatchResponse }) {
   return (

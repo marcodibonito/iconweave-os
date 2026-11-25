@@ -3,11 +3,19 @@
 // Server Actions della riconciliazione (puntata 57): conferma di una proposta o di una scelta a mano, scarto,
 // annullamento, inoltrati all'API con il cookie del proprietario. Nessuna regola qui: verso, valuta e residui li
 // controlla l'API. Un 409 o un 404 ricaricano la pagina con l'esito; un 422 con i motivi li dice nel modulo.
-import type { PaymentMatchDiscardResponse, PaymentMatchResponse } from '@iconweave/contracts';
+import type { PaymentMatchBatchResponse, PaymentMatchDiscardResponse, PaymentMatchResponse } from '@iconweave/contracts';
 import { redirect } from 'next/navigation';
 import type { FormState } from '../../../lib/form-state';
-import { chosenRates, paymentMatchCancelSpec, paymentMatchConfirmSpec, paymentMatchDiscardSpec, paymentMatchFieldName } from '../../../lib/payment-match-forms';
-import { matchConflictEsito, matchInvalidText } from '../../../lib/payment-match-labels';
+import {
+  chosenRates,
+  paymentMatchBatchSpec,
+  paymentMatchCancelSpec,
+  paymentMatchConfirmSpec,
+  paymentMatchDiscardBatchSpec,
+  paymentMatchDiscardSpec,
+  paymentMatchFieldName,
+} from '../../../lib/payment-match-forms';
+import { batchResultState, matchConflictEsito, matchInvalidText } from '../../../lib/payment-match-labels';
 import { refreshPages, segment, submitForm } from '../../../lib/submit';
 
 const BASE = '/banca/riconciliazione';
@@ -59,4 +67,30 @@ export async function cancelPaymentMatch(id: string, form: FormData): Promise<Fo
   if (!result.ok) return failed(result, back);
   refreshPages();
   redirect(withEsito(back, 'annullato'));
+}
+
+/** Etichette arrivate dal browser (legate all'azione): solo testi brevi, mostrati come testo semplice. */
+const safeLabels = (labels: unknown): Record<string, string> =>
+  typeof labels === 'object' && labels !== null
+    ? Object.fromEntries(Object.entries(labels).filter((entry): entry is [string, string] => typeof entry[1] === 'string' && entry[1].length <= 300))
+    : {};
+
+/**
+ * Conferma in blocco delle proposte scelte: l'API conferma ognuna nella sua transazione e risponde con l'esito per
+ * proposta, che il modulo mostra riga per riga con il motivo in parole; la pagina si aggiorna (nessun dato
+ * nell'indirizzo). `labels` dà il nome di ogni proposta (importo, data, fatture).
+ */
+export async function confirmPaymentMatchBatch(labels: Readonly<Record<string, string>>, form: FormData): Promise<FormState> {
+  const result = await submitForm<PaymentMatchBatchResponse>(paymentMatchBatchSpec, form, '/payment-matches/batch', 'POST');
+  if (!result.ok) return result.state;
+  refreshPages();
+  return batchResultState('confirm', result.data, safeLabels(labels));
+}
+
+/** Scarto in blocco con un solo motivo: esito per proposta come per la conferma. */
+export async function discardPaymentMatchBatch(labels: Readonly<Record<string, string>>, form: FormData): Promise<FormState> {
+  const result = await submitForm<PaymentMatchBatchResponse>(paymentMatchDiscardBatchSpec, form, '/payment-matches/discard/batch', 'POST');
+  if (!result.ok) return result.state;
+  refreshPages();
+  return batchResultState('discard', result.data, safeLabels(labels));
 }

@@ -4,6 +4,12 @@
 // l'API.
 import {
   type BankTransactionResponse,
+  type PaymentMatchBatchInput,
+  paymentMatchBatchSchema,
+  type PaymentMatchConfidence,
+  type PaymentMatchDiscardBatch,
+  paymentMatchDiscardBatchSchema,
+  type PaymentMatchProposalResponse,
   type PaymentMatchCancel,
   paymentMatchCancelSchema,
   type PaymentMatchCreateInput,
@@ -15,7 +21,7 @@ import {
 import type { PickRow } from '../app/provvigioni/pick-rows';
 import { apiCents, centsDecimal } from './commission-forms';
 import { type ContractSchema, type FormSpec, text } from './crm-forms';
-import { formatDate, normalizeAmountInput } from './format';
+import { formatAmount, formatDate, normalizeAmountInput } from './format';
 import type { SchemaIssue } from './form-state';
 
 /** Rate scelte (caselle o campi nascosti `rate`), nell'ordine del modulo e senza vuoti. */
@@ -89,10 +95,112 @@ export const paymentMatchCancelSpec: FormSpec<PaymentMatchCancel> = {
   read: (form) => ({ reason: text(form, 'reason') }),
 };
 
+// ——— Operazioni in blocco (Prompt 2 della puntata 57) ———
+
+/** Nome delle caselle (campi nascosti) delle proposte scelte. */
+export const BATCH_CHOICE_FIELD = 'proposta';
+
+/**
+ * Valore della scelta di una proposta: `<movimento>|<rata>=<importo>;<rata>=<importo>`. Gli importi sono quelli della
+ * proposta come li dà l'API; li ricontrolla comunque l'API (verso, valuta, residui).
+ */
+export function proposalChoiceValue(proposal: Pick<PaymentMatchProposalResponse, 'movement' | 'lines'>): string {
+  return `${proposal.movement.transactionId}|${proposal.lines.map((line) => `${line.installment.installmentId}=${line.amount}`).join(';')}`;
+}
+
+/** Scelta letta dal modulo; null se la forma non torna (lo schema la rifiuta). */
+export function readProposalChoice(value: string): { bankTransactionId: string; lines: Array<{ invoicePaymentId: string; amount: string }> } | null {
+  const [movement, rest, extra] = value.split('|');
+  if (!movement || !rest || extra !== undefined) return null;
+  const lines = rest.split(';').map((part) => {
+    const [invoicePaymentId, amount, more] = part.split('=');
+    return invoicePaymentId && amount && more === undefined ? { invoicePaymentId, amount } : null;
+  });
+  if (lines.some((line) => line === null)) return null;
+  return { bankTransactionId: movement, lines: lines as Array<{ invoicePaymentId: string; amount: string }> };
+}
+
+const choicesOf = (form: FormData) =>
+  form
+    .getAll(BATCH_CHOICE_FIELD)
+    .filter((value): value is string => typeof value === 'string' && value !== '')
+    .map(readProposalChoice);
+
+export const paymentMatchBatchSpec: FormSpec<PaymentMatchBatchInput> = {
+  fields: ['proposals'],
+  schema: paymentMatchBatchSchema,
+  read: (form) => ({
+    proposals: choicesOf(form).map((choice) => ({
+      allocations: choice ? choice.lines.map((line) => ({ bankTransactionId: choice.bankTransactionId, invoicePaymentId: line.invoicePaymentId, amount: line.amount })) : [],
+    })),
+  }),
+};
+
+export const paymentMatchDiscardBatchSpec: FormSpec<PaymentMatchDiscardBatch> = {
+  fields: ['proposals', 'reason'],
+  schema: paymentMatchDiscardBatchSchema,
+  read: (form) => ({
+    proposals: choicesOf(form).map((choice) => ({ bankTransactionId: choice?.bankTransactionId ?? '', invoicePaymentIds: choice ? choice.lines.map((line) => line.invoicePaymentId) : [] })),
+    reason: text(form, 'reason'),
+  }),
+};
+
+/** Una proposta come la vede la selezione in blocco (dati serializzabili, passati al componente del browser). */
+export interface BatchProposal {
+  key: string;
+  value: string;
+  confidence: PaymentMatchConfidence;
+  amount: string;
+  currency: string;
+  invoiceNumbers: string[];
+  /** Importo, data e fatture, per la casella, la conferma e l'esito. */
+  label: string;
+}
+
+/** Nome breve di una proposta: importo, data del movimento, fatture. Nessun nome di controparte, nessun IBAN. */
+export function proposalLabel(proposal: Pick<PaymentMatchProposalResponse, 'amount' | 'currency' | 'movement' | 'lines'>): string {
+  const numbers = proposal.lines.map((line) => line.installment.invoiceNumber);
+  return `${formatAmount(proposal.amount, proposal.currency)} del ${formatDate(proposal.movement.bookingDate)} · ${numbers.length === 1 ? 'fattura' : 'fatture'} ${numbers.join(', ')}`;
+}
+
+export function batchProposalOf(proposal: PaymentMatchProposalResponse): BatchProposal {
+  return {
+    key: proposal.key,
+    value: proposalChoiceValue(proposal),
+    confidence: proposal.confidence,
+    amount: proposal.amount,
+    currency: proposal.currency,
+    invoiceNumbers: proposal.lines.map((line) => line.installment.invoiceNumber),
+    label: proposalLabel(proposal),
+  };
+}
+
+/** Si scelgono in blocco solo le sicure e le probabili: le «da scegliere» si decidono una per una. */
+export const batchSelectable = (confidence: PaymentMatchConfidence): boolean => confidence !== 'to_choose';
+
+/** Conteggio, somme per valuta in centesimi esatti (mai in virgola mobile, mai tra valute) e fatture della selezione. */
+export function selectionSummary(items: readonly Pick<BatchProposal, 'amount' | 'currency' | 'invoiceNumbers'>[]): {
+  count: number;
+  totals: Array<{ currency: string; amount: string }>;
+  invoices: string[];
+} {
+  const sums = new Map<string, bigint>();
+  for (const item of items) sums.set(item.currency, (sums.get(item.currency) ?? 0n) + (apiCents(item.amount) ?? 0n));
+  const totals = [...sums.entries()]
+    .sort(([a], [b]) => (a === 'EUR' ? -1 : b === 'EUR' ? 1 : a < b ? -1 : a > b ? 1 : 0))
+    .map(([currency, cents]) => ({ currency, amount: centsDecimal(cents) }));
+  return { count: items.length, totals, invoices: [...new Set(items.flatMap((item) => item.invoiceNumbers))] };
+}
+
+/** Etichette delle proposte per chiave, legate alle Server Actions per dire l'esito riga per riga. */
+export const batchLabels = (items: readonly BatchProposal[]): Record<string, string> => Object.fromEntries(items.map((item) => [item.key, item.label]));
+
 export const PAYMENT_MATCH_FORM_SPECS = {
   paymentMatchConfirm: paymentMatchConfirmSpec,
   paymentMatchDiscard: paymentMatchDiscardSpec,
   paymentMatchCancel: paymentMatchCancelSpec,
+  paymentMatchBatch: paymentMatchBatchSpec,
+  paymentMatchDiscardBatch: paymentMatchDiscardBatchSpec,
 } as const;
 
 /** Quanto del movimento resta da abbinare nella valuta delle rate (centesimi esatti, mai negativo). */

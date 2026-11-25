@@ -386,6 +386,10 @@ export interface PaymentMatchProposal {
   scoreReasons: PaymentMatchScoreReason[];
   /** Un'altra proposta con lo stesso movimento o una stessa rata ha un punteggio vicino: va scelta a mano. */
   ambiguous: boolean;
+  /** Grado della proposta (`paymentMatchConfidence`): solo per ordinare ed evidenziare, mai una conferma. */
+  confidence: PaymentMatchConfidence;
+  /** Perché non è sicura (vuoto per una sicura). */
+  confidenceReasons: PaymentMatchConfidenceReason[];
 }
 
 export interface PaymentMatchProposalResult {
@@ -441,7 +445,76 @@ export interface PaymentMatchProposalOptions {
   maxDays?: number;
   /** Chiavi delle proposte scartate (`paymentMatchProposalKey`): non si ripropongono. */
   discarded?: ReadonlySet<string>;
+  /**
+   * Falso se movimenti o rate letti non sono tutti quelli aperti (lettura oltre il tetto, filtri): un'altra proposta
+   * sullo stesso movimento o sulla stessa rata potrebbe mancare, quindi nessuna è sicura. Predefinito vero.
+   */
+  complete?: boolean;
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// Grado della proposta
+// ---------------------------------------------------------------------------------------------------------------
+
+/** Gradi di una proposta (copiati nei contratti), dal più al meno certo. */
+export const PAYMENT_MATCH_CONFIDENCES = ['sure', 'likely', 'to_choose'] as const;
+export type PaymentMatchConfidence = (typeof PAYMENT_MATCH_CONFIDENCES)[number];
+
+/** Perché una proposta non è sicura (copiati nei contratti); una sicura non ne ha. */
+export const PAYMENT_MATCH_CONFIDENCE_REASONS = [
+  // un'altra proposta sullo stesso movimento o sulla stessa rata ha un punteggio vicino ⇒ da scegliere
+  'AMBIGUOUS',
+  // il movimento compare anche in un'altra proposta
+  'MOVEMENT_IN_OTHER_PROPOSAL',
+  // una delle rate compare anche in un'altra proposta
+  'INSTALLMENT_IN_OTHER_PROPOSAL',
+  // le date distano più di `PAYMENT_MATCH_NEAR_DAYS` giorni (o la rata non ha data)
+  'DATES_NOT_NEAR',
+  // nessun riscontro sul documento: né il numero della fattura, né il nome della controparte uguale o nella causale
+  'NO_DOCUMENT_EVIDENCE',
+  // non tutti i movimenti o le rate aperti sono stati letti: un'altra proposta potrebbe mancare
+  'SEARCH_INCOMPLETE',
+] as const;
+export type PaymentMatchConfidenceReason = (typeof PAYMENT_MATCH_CONFIDENCE_REASONS)[number];
+
+/** Motivi del punteggio che valgono come riscontro sul documento (numero della fattura, nome uguale o nella causale). */
+export const PAYMENT_MATCH_DOCUMENT_EVIDENCE: ReadonlySet<PaymentMatchScoreReason> = new Set(['INVOICE_NUMBER', 'NAME_MATCH', 'NAME_IN_REMITTANCE']);
+
+export interface PaymentMatchConfidenceInput {
+  ambiguous: boolean;
+  /** Il movimento compare in un'altra proposta. */
+  movementShared: boolean;
+  /** Almeno una rata compare in un'altra proposta. */
+  installmentShared: boolean;
+  /** Distanza in giorni dalla data della rata più lontana (`scorePaymentMatch`). */
+  daysApart: number;
+  /** Vero se tutte le rate hanno una data (pagata il o scadenza). */
+  dated: boolean;
+  scoreReasons: readonly PaymentMatchScoreReason[];
+  /** Falso se la lettura non è completa (`PaymentMatchProposalOptions.complete`). */
+  complete: boolean;
+}
+
+/**
+ * Grado di una proposta, solo per ordinare ed evidenziare (non conferma niente: la conferma è sempre del proprietario).
+ * `to_choose` se è ambigua. `sure` solo se non è ambigua, se il movimento e le rate non compaiono in nessun'altra
+ * proposta, se le date distano al più `PAYMENT_MATCH_NEAR_DAYS` giorni, se c'è almeno un riscontro sul documento
+ * (`PAYMENT_MATCH_DOCUMENT_EVIDENCE`) e se la lettura è completa. Altrimenti `likely`. I motivi dicono che cosa manca per
+ * essere sicura, nell'ordine di `PAYMENT_MATCH_CONFIDENCE_REASONS`.
+ */
+export function paymentMatchConfidence(input: PaymentMatchConfidenceInput): { confidence: PaymentMatchConfidence; reasons: PaymentMatchConfidenceReason[] } {
+  const reasons: PaymentMatchConfidenceReason[] = [];
+  if (input.ambiguous) reasons.push('AMBIGUOUS');
+  if (input.movementShared) reasons.push('MOVEMENT_IN_OTHER_PROPOSAL');
+  if (input.installmentShared) reasons.push('INSTALLMENT_IN_OTHER_PROPOSAL');
+  if (!input.dated || input.daysApart > PAYMENT_MATCH_NEAR_DAYS) reasons.push('DATES_NOT_NEAR');
+  if (!input.scoreReasons.some((reason) => PAYMENT_MATCH_DOCUMENT_EVIDENCE.has(reason))) reasons.push('NO_DOCUMENT_EVIDENCE');
+  if (!input.complete) reasons.push('SEARCH_INCOMPLETE');
+  const confidence: PaymentMatchConfidence = input.ambiguous ? 'to_choose' : reasons.length === 0 ? 'sure' : 'likely';
+  return { confidence, reasons };
+}
+
+const CONFIDENCE_ORDER: Readonly<Record<PaymentMatchConfidence, number>> = { sure: 0, likely: 1, to_choose: 2 };
 
 /**
  * Proposte di abbinamento. Per ogni movimento lordo fuori dai giroconti e per ogni valuta in cui è confrontabile
@@ -452,7 +525,9 @@ export interface PaymentMatchProposalOptions {
  *     `PAYMENT_MATCH_MAX_COMBINATION_CANDIDATES` più vicine per data, esaminando al più
  *     `PAYMENT_MATCH_MAX_COMBINATIONS_PER_MOVEMENT` sottoinsiemi.
  * Mai le proposte scartate. Ambigua una proposta che condivide un movimento o una rata con un'altra il cui punteggio
- * dista al più `PAYMENT_MATCH_AMBIGUITY_MARGIN`. Ordine: punteggio decrescente, data del movimento più recente, chiave.
+ * dista al più `PAYMENT_MATCH_AMBIGUITY_MARGIN`. Ogni proposta ha il suo grado (`paymentMatchConfidence`; una ricerca delle
+ * combinazioni fermata al tetto rende la lettura incompleta). Ordine: grado (sicure, probabili, da scegliere), punteggio
+ * decrescente, data del movimento più recente, chiave.
  */
 export function proposePaymentMatches(
   movements: readonly MatchMovement[],
@@ -468,7 +543,7 @@ export function proposePaymentMatches(
     list.push(installment);
     bySignCurrency.set(key, list);
   }
-  const proposals: Omit<PaymentMatchProposal, 'ambiguous'>[] = [];
+  const proposals: Omit<PaymentMatchProposal, 'ambiguous' | 'confidence' | 'confidenceReasons'>[] = [];
   let truncated = false;
   for (const movement of movements) {
     if (movement.entryKind !== 'transaction' || movement.inInternalTransfer) continue;
@@ -556,9 +631,23 @@ export function proposePaymentMatches(
       }
     }
   }
+  const complete = (options.complete ?? true) && !truncated;
   const sorted = proposals
-    .map((proposal) => ({ ...proposal, ambiguous: ambiguous.has(proposal.key) }))
+    .map((proposal) => {
+      const isAmbiguous = ambiguous.has(proposal.key);
+      const graded = paymentMatchConfidence({
+        ambiguous: isAmbiguous,
+        movementShared: (byElement.get(`m:${proposal.movement.id}`)?.length ?? 0) > 1,
+        installmentShared: proposal.lines.some((line) => (byElement.get(`i:${line.installment.id}`)?.length ?? 0) > 1),
+        daysApart: proposal.daysApart,
+        dated: proposal.lines.every((line) => line.daysApart !== null),
+        scoreReasons: proposal.scoreReasons,
+        complete,
+      });
+      return { ...proposal, ambiguous: isAmbiguous, confidence: graded.confidence, confidenceReasons: graded.reasons };
+    })
     .sort((a, b) => {
+      if (a.confidence !== b.confidence) return CONFIDENCE_ORDER[a.confidence] - CONFIDENCE_ORDER[b.confidence];
       if (a.score !== b.score) return b.score - a.score;
       if (a.movement.bookingDate !== b.movement.bookingDate) return a.movement.bookingDate < b.movement.bookingDate ? 1 : -1;
       return a.key < b.key ? -1 : a.key > b.key ? 1 : 0;

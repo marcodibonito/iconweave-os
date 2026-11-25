@@ -8,6 +8,7 @@ import {
   BANK_TRANSACTION_TRANSFER_FILTERS,
   INSTALLMENT_MATCH_SITUATIONS,
   INTERNAL_TRANSFER_STATUSES,
+  PAYMENT_MATCH_CONFIDENCES,
   PAYMENT_MATCH_STATUSES,
 } from '@iconweave/contracts';
 import type { FilterSpec, SearchParams } from './list-params';
@@ -72,6 +73,7 @@ export function paymentMatchProposalFilters(searchParams: SearchParams): FilterS
     freeFilter(searchParams, 'conto', 'accountId', (value) => UUID.test(value)),
     freeFilter(searchParams, 'dal', 'from', validDay),
     freeFilter(searchParams, 'al', 'to', validDay),
+    { param: 'grado', apiParam: 'confidence', values: PAYMENT_MATCH_CONFIDENCES },
   ];
 }
 

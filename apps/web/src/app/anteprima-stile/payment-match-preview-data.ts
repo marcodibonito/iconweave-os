@@ -1,5 +1,6 @@
 // Dati dimostrativi della riconciliazione (puntata 57) per /anteprima-stile: inventati, nessun dato reale.
 import type {
+  PaymentMatchBatchResponse,
   InvoicePaymentReconciliation,
   PaymentMatchInstallmentView,
   PaymentMatchMovementView,
@@ -74,11 +75,18 @@ const RATE_IN = installment('00000000-0000-4000-8000-0000000000c5', 'A-77', 'rec
   situation: 'paid_at_bank_not_in_fic',
 });
 
+const MOVE_SURE_OUT = movement('00000000-0000-4000-8000-0000000000e4', 'paypal', '2026-10-27', '-61.00', 'Fornitore Esempio Spa', 'Fattura A-81');
+const MOVE_LIKELY = movement('00000000-0000-4000-8000-0000000000e5', 'bank', '2026-10-28', '320.00', 'Studio Rossi', 'Bonifico');
+const RATE_A81 = installment('00000000-0000-4000-8000-0000000000c6', 'A-81', 'received', '61.00', { dueDate: '2026-10-26' });
+const RATE_42 = installment('00000000-0000-4000-8000-0000000000c7', '42/2026', 'issued', '320.00', { dueDate: '2026-10-10' });
+
 export const DEMO_MATCH_PROPOSALS: PaymentMatchProposalListResponse = {
   maxDays: 60,
+  nearDays: 7,
   ambiguityMargin: 10,
   truncated: false,
-  total: 3,
+  byConfidence: { sure: 2, likely: 1, to_choose: 2 },
+  total: 5,
   limit: 50,
   offset: 0,
   items: [
@@ -93,6 +101,36 @@ export const DEMO_MATCH_PROPOSALS: PaymentMatchProposalListResponse = {
       score: 160,
       scoreReasons: ['SAME_DAY', 'NAME_MATCH', 'INVOICE_NUMBER'],
       ambiguous: false,
+      confidence: 'sure',
+      confidenceReasons: [],
+    },
+    {
+      key: `${MOVE_SURE_OUT.transactionId}:${RATE_A81.installmentId}`,
+      kind: 'single',
+      movement: MOVE_SURE_OUT,
+      lines: [{ installment: RATE_A81, amount: '61.00', daysApart: 1, dateBasis: 'due_date' }],
+      currency: 'EUR',
+      amount: '61.00',
+      daysApart: 1,
+      score: 140,
+      scoreReasons: ['NEAR_DUE_DATE', 'NAME_MATCH', 'INVOICE_NUMBER'],
+      ambiguous: false,
+      confidence: 'sure',
+      confidenceReasons: [],
+    },
+    {
+      key: `${MOVE_LIKELY.transactionId}:${RATE_42.installmentId}`,
+      kind: 'single',
+      movement: MOVE_LIKELY,
+      lines: [{ installment: RATE_42, amount: '320.00', daysApart: 18, dateBasis: 'due_date' }],
+      currency: 'EUR',
+      amount: '320.00',
+      daysApart: 18,
+      score: 21,
+      scoreReasons: [],
+      ambiguous: false,
+      confidence: 'likely',
+      confidenceReasons: ['DATES_NOT_NEAR', 'NO_DOCUMENT_EVIDENCE'],
     },
     {
       key: `${MOVE_COMBO.transactionId}:${RATE_38.installmentId},${RATE_39.installmentId}`,
@@ -108,6 +146,8 @@ export const DEMO_MATCH_PROPOSALS: PaymentMatchProposalListResponse = {
       score: 75,
       scoreReasons: ['NEAR_DUE_DATE', 'NAME_MATCH'],
       ambiguous: true,
+      confidence: 'to_choose',
+      confidenceReasons: ['AMBIGUOUS', 'MOVEMENT_IN_OTHER_PROPOSAL', 'NO_DOCUMENT_EVIDENCE'],
     },
     {
       key: `${MOVE_COMBO.transactionId}:${RATE_40.installmentId}`,
@@ -120,6 +160,43 @@ export const DEMO_MATCH_PROPOSALS: PaymentMatchProposalListResponse = {
       score: 80,
       scoreReasons: ['NEAR_DUE_DATE', 'NAME_MATCH'],
       ambiguous: true,
+      confidence: 'to_choose',
+      confidenceReasons: ['AMBIGUOUS', 'MOVEMENT_IN_OTHER_PROPOSAL', 'NO_DOCUMENT_EVIDENCE'],
+    },
+  ],
+};
+
+/** Esito misto di una conferma in blocco: una riuscita, una abbinata nel frattempo, una con l'importo oltre il totale. */
+export const DEMO_BATCH_RESPONSE: PaymentMatchBatchResponse = {
+  succeeded: 1,
+  failed: 2,
+  results: [
+    { index: 0, key: `${MOVE_IN.transactionId}:${RATE_41.installmentId}`, ok: true, matchId: '00000000-0000-4000-8000-0000000000f9', discardId: null, code: null, message: null, field: null, reasons: [], limit: null, available: null },
+    {
+      index: 1,
+      key: `${MOVE_SURE_OUT.transactionId}:${RATE_A81.installmentId}`,
+      ok: false,
+      matchId: null,
+      discardId: null,
+      code: 'PAYMENT_MATCH_RESIDUAL_EXCEEDED',
+      message: 'L’importo supera quanto resta del movimento (resta 0.00).',
+      field: 'allocations.0.amount',
+      reasons: [],
+      limit: 'movement',
+      available: '0.00',
+    },
+    {
+      index: 2,
+      key: `${MOVE_LIKELY.transactionId}:${RATE_42.installmentId}`,
+      ok: false,
+      matchId: null,
+      discardId: null,
+      code: 'PAYMENT_MATCH_INVALID',
+      message: 'Il movimento e le rate scelti non si possono abbinare.',
+      field: 'allocations.0.bankTransactionId',
+      reasons: ['MOVEMENT_IN_TRANSFER'],
+      limit: null,
+      available: null,
     },
   ],
 };

@@ -1761,6 +1761,17 @@ a.cal-day.cal-today:hover { background: var(--base-hover); }
 .bank-match-line { display: block; min-width: 0; overflow-wrap: anywhere; }
 .bank-transfer-commands { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .bank-markers { display: flex; flex-wrap: wrap; gap: var(--space-1); margin-top: var(--space-1); }
+.bank-sure-icon { flex: none; margin-right: 0.25rem; vertical-align: -0.125em; }
+/* Riconciliazione: scelta in blocco delle proposte (puntata 57) */
+.bank-batch { display: grid; gap: var(--space-3); min-width: 0; margin-block: var(--space-3); padding: var(--card-padding); border: 1px solid var(--divider); border-radius: var(--radius-md); background: var(--surface-soft); }
+.bank-batch-summary { margin: 0; color: var(--text-2); font-size: var(--text-sm); overflow-wrap: anywhere; }
+.bank-batch-forms { display: grid; gap: var(--space-4); grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); align-items: start; min-width: 0; }
+.bank-batch-cell { display: inline-flex; align-items: center; gap: var(--space-2); }
+.bank-batch-check { flex: none; width: 1.25rem; height: 1.25rem; margin: 0; accent-color: var(--base-strong); }
+.bank-confidence-counts { overflow-wrap: anywhere; }
+.ui-table tr.bank-row-sure > * { background: var(--success-bg); }
+.ui-table tr.bank-row-sure > :first-child { padding-left: var(--space-3); box-shadow: inset 3px 0 0 var(--success-mark); }
+.ui-table tr.bank-row-sure > :last-child { padding-right: var(--space-3); }
 .bank-original { display: block; white-space: normal; }
 .bank-upload-links { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
 /* Estratti CSV ed Excel (puntata 56): le righe del file e i movimenti letti scorrono dentro il loro riquadro, mai la
@@ -2541,6 +2552,9 @@ a.calv-item-event:hover { text-decoration: underline; }
   .ui-table tr.gov-row-uncertain > *, .ui-table tr.gov-row-overdue > *,
   .ui-table tr.gov-row-uncertain > :first-child, .ui-table tr.gov-row-overdue > :first-child,
   .ui-table tr.gov-row-uncertain > :last-child, .ui-table tr.gov-row-overdue > :last-child { background: none; box-shadow: none; padding-left: 0; padding-right: 0; }
+  .ui-table tbody tr.bank-row-sure { padding-left: var(--space-3); padding-right: var(--space-3); background: var(--success-bg); box-shadow: inset 3px 0 0 var(--success-mark); }
+  .ui-table tr.bank-row-sure > *, .ui-table tr.bank-row-sure > :first-child, .ui-table tr.bank-row-sure > :last-child { background: none; box-shadow: none; padding-left: 0; padding-right: 0; }
+  .ui-table .bank-batch-cell { justify-content: flex-start; }
 
   /* Calendario del mese: restano i soli giorni con il punto colorato, le scadenze sono nell'elenco sotto */
   .calv-grid { border-spacing: 2px; }

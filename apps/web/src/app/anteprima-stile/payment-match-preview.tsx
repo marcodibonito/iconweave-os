@@ -1,13 +1,16 @@
 // Anteprima della riconciliazione (puntata 57): proposte (una combinazione e due ambigue), abbinamenti confermati e
 // annullati, riepilogo, rate da guardare, riconciliazione nella scheda del movimento e della fattura, abbinamento a mano.
 // Dati inventati, nessuna chiamata all'API; tabelle senza comandi.
-import { INSTALLMENT_COLUMNS, InstallmentReconciliation, MatchSummary, matchColumns, matchProposalColumns, MovementReconciliation } from '../../components/payment-matches';
+import { INSTALLMENT_COLUMNS, InstallmentReconciliation, MatchSummary, matchColumns, matchProposalColumns, MovementReconciliation, proposalRowClass } from '../../components/payment-matches';
 import { ManualMatchForm } from '../../components/payment-match-manual-form';
+import { ProposalSelection } from '../../components/payment-match-batch';
+import { FormStateMessages } from '../../components/form';
 import { Card, DataTable, Notice } from '../../components/ui';
-import { manualMatchRows } from '../../lib/payment-match-forms';
-import { MATCH_NOTE } from '../../lib/payment-match-labels';
-import { previewPaymentMatch } from './actions';
+import { batchLabels, batchProposalOf, manualMatchRows } from '../../lib/payment-match-forms';
+import { batchResultState, MATCH_NOTE, sureMeaning } from '../../lib/payment-match-labels';
+import { previewPaymentMatch, previewPaymentMatchBatch, previewPaymentMatchDiscardBatch } from './actions';
 import {
+  DEMO_BATCH_RESPONSE,
   DEMO_INSTALLMENT_RECONCILIATION,
   DEMO_MANUAL_ROWS,
   DEMO_MATCH_PROPOSALS,
@@ -25,8 +28,9 @@ export function PaymentMatchPreview() {
         <MatchSummary summary={DEMO_MATCH_SUMMARY} />
       </Card>
       <Card title="Riconciliazione: proposte, una combinazione e due da scegliere (demo, senza comandi)" className="span-12">
-        <DataTable caption="Proposte di abbinamento (demo)" rows={DEMO_MATCH_PROPOSALS.items} columns={matchProposalColumns(false)} rowKey={(row) => row.key} />
+        <DataTable caption="Proposte di abbinamento (demo)" rows={DEMO_MATCH_PROPOSALS.items} columns={matchProposalColumns({ selection: false, commands: false })} rowKey={(row) => row.key} rowClassName={proposalRowClass} />
       </Card>
+      <BatchPreview />
       <Card title="Riconciliazione: abbinamenti confermati e annullati (demo, senza comandi)" className="span-12">
         <DataTable caption="Abbinamenti (demo)" rows={DEMO_MATCHES} columns={matchColumns(false)} rowKey={(row) => row.id} />
       </Card>
@@ -39,6 +43,35 @@ export function PaymentMatchPreview() {
       </Card>
       <Card title="Scheda della fattura: riconciliazione della rata (demo)" className="span-5">
         <InstallmentReconciliation reconciliation={DEMO_INSTALLMENT_RECONCILIATION} currency="EUR" />
+      </Card>
+    </>
+  );
+}
+
+/** Selezione in blocco con le azioni dimostrative (nessuna chiamata all'API) ed esito misto già mostrato. */
+function BatchPreview() {
+  const items = DEMO_MATCH_PROPOSALS.items.map(batchProposalOf);
+  const labels = batchLabels(items);
+  return (
+    <>
+      <Card title="Riconciliazione: proposte sicure e scelta in blocco (demo)" className="span-12">
+        <p className="ui-form-note">{sureMeaning(DEMO_MATCH_PROPOSALS.nearDays)}</p>
+        <ProposalSelection
+          items={items}
+          confirmAction={previewPaymentMatchBatch.bind(null, labels)}
+          discardAction={previewPaymentMatchDiscardBatch.bind(null, labels)}
+        >
+          <DataTable
+            caption="Proposte con la scelta in blocco (demo)"
+            rows={DEMO_MATCH_PROPOSALS.items}
+            columns={matchProposalColumns({ selection: true, commands: false })}
+            rowKey={(row) => row.key}
+            rowClassName={proposalRowClass}
+          />
+        </ProposalSelection>
+      </Card>
+      <Card title="Riconciliazione: esito misto di una conferma in blocco (demo)" className="span-12">
+        <FormStateMessages state={batchResultState('confirm', DEMO_BATCH_RESPONSE, labels)} />
       </Card>
     </>
   );

@@ -10,11 +10,14 @@ describe('costanti della riconciliazione: contratti = core', () => {
     expect(contracts.PAYMENT_MATCH_MAX_DAYS).toBe(core.PAYMENT_MATCH_MAX_DAYS);
     expect(contracts.PAYMENT_MATCH_AMBIGUITY_MARGIN).toBe(core.PAYMENT_MATCH_AMBIGUITY_MARGIN);
     expect(contracts.PAYMENT_MATCH_MAX_COMBINATION_SIZE).toBe(core.PAYMENT_MATCH_MAX_COMBINATION_SIZE);
+    expect(contracts.PAYMENT_MATCH_NEAR_DAYS).toBe(core.PAYMENT_MATCH_NEAR_DAYS);
   });
 
   it('motivi e situazioni', () => {
     expect([...contracts.PAYMENT_MATCH_INVALID_REASONS]).toEqual([...core.PAYMENT_MATCH_INVALID_REASONS]);
     expect([...contracts.PAYMENT_MATCH_SCORE_REASONS]).toEqual([...core.PAYMENT_MATCH_SCORE_REASONS]);
+    expect([...contracts.PAYMENT_MATCH_CONFIDENCES]).toEqual([...core.PAYMENT_MATCH_CONFIDENCES]);
+    expect([...contracts.PAYMENT_MATCH_CONFIDENCE_REASONS]).toEqual([...core.PAYMENT_MATCH_CONFIDENCE_REASONS]);
     expect([...contracts.INSTALLMENT_MATCH_SITUATIONS]).toEqual([...core.INSTALLMENT_MATCH_SITUATIONS]);
     expect([...contracts.MOVEMENT_MATCH_SITUATIONS]).toEqual([...core.MOVEMENT_MATCH_SITUATIONS]);
   });

@@ -11,6 +11,8 @@ import type { InstallmentStatus, InvoiceDirection, InvoiceDocumentType } from '.
 
 /** Distanza massima in giorni tra il movimento e la data della rata (proposta). */
 export const PAYMENT_MATCH_MAX_DAYS = 60;
+/** Entro questi giorni le date «sono vicine» (motivo del punteggio e condizione della proposta sicura). */
+export const PAYMENT_MATCH_NEAR_DAYS = 7;
 /** Punteggi a questa distanza o meno su un movimento o una rata comuni ⇒ proposte ambigue. */
 export const PAYMENT_MATCH_AMBIGUITY_MARGIN = 10;
 /** Rate al più in una proposta multipla. */
@@ -18,6 +20,8 @@ export const PAYMENT_MATCH_MAX_COMBINATION_SIZE = 5;
 /** Assegnazioni al più in un abbinamento confermato a mano. */
 export const PAYMENT_MATCH_MAX_ALLOCATIONS = 50;
 export const PAYMENT_MATCH_REASON_MAX = 500;
+/** Proposte al più in una conferma o in uno scarto in blocco. */
+export const PAYMENT_MATCH_BATCH_MAX = 50;
 
 export const PAYMENT_MATCH_STATUSES = ['confirmed', 'cancelled'] as const;
 export type PaymentMatchStatus = (typeof PAYMENT_MATCH_STATUSES)[number];
@@ -47,6 +51,21 @@ export const PAYMENT_MATCH_SCORE_REASONS = [
   'INVOICE_NUMBER',
 ] as const;
 export type PaymentMatchScoreReason = (typeof PAYMENT_MATCH_SCORE_REASONS)[number];
+
+/** Grado di una proposta (copia di core): solo per ordinare ed evidenziare, mai una conferma. */
+export const PAYMENT_MATCH_CONFIDENCES = ['sure', 'likely', 'to_choose'] as const;
+export type PaymentMatchConfidence = (typeof PAYMENT_MATCH_CONFIDENCES)[number];
+
+/** Perché una proposta non è sicura (copia di core); una sicura non ne ha. */
+export const PAYMENT_MATCH_CONFIDENCE_REASONS = [
+  'AMBIGUOUS',
+  'MOVEMENT_IN_OTHER_PROPOSAL',
+  'INSTALLMENT_IN_OTHER_PROPOSAL',
+  'DATES_NOT_NEAR',
+  'NO_DOCUMENT_EVIDENCE',
+  'SEARCH_INCOMPLETE',
+] as const;
+export type PaymentMatchConfidenceReason = (typeof PAYMENT_MATCH_CONFIDENCE_REASONS)[number];
 
 /** Situazione di una rata (copia di core). */
 export const INSTALLMENT_MATCH_SITUATIONS = ['matched', 'partially_matched', 'paid_in_fic_without_movement', 'paid_at_bank_not_in_fic', 'open'] as const;
@@ -84,6 +103,7 @@ export const paymentMatchProposalQuerySchema = z
     accountId: idSchema.optional(),
     from: dateSchema.optional(),
     to: dateSchema.optional(),
+    confidence: z.enum(PAYMENT_MATCH_CONFIDENCES, 'Grado non valido: sure, likely o to_choose').optional(),
   })
   .refine(dateRange, rangeIssue);
 export type PaymentMatchProposalQuery = z.output<typeof paymentMatchProposalQuerySchema>;
@@ -143,6 +163,66 @@ export const paymentMatchDiscardSchema = z.strictObject({
   reason: reasonText('Scrivi il motivo dello scarto'),
 });
 export type PaymentMatchDiscard = z.output<typeof paymentMatchDiscardSchema>;
+
+/**
+ * `POST /payment-matches/batch`: conferma in blocco del proprietario. Ogni proposta ha le sue assegnazioni (un movimento e
+ * le sue rate, come nell'elenco delle proposte) e la sua transazione; una che non riesce non ferma le altre.
+ */
+export const paymentMatchBatchSchema = z.strictObject({
+  proposals: z
+    .array(
+      z.strictObject({
+        allocations: z
+          .array(paymentMatchAllocationSchema)
+          .min(1, 'Ogni proposta ha almeno una rata')
+          .max(PAYMENT_MATCH_MAX_COMBINATION_SIZE, `Al più ${PAYMENT_MATCH_MAX_COMBINATION_SIZE} rate in una proposta`),
+      }),
+    )
+    .min(1, 'Scegli almeno una proposta')
+    .max(PAYMENT_MATCH_BATCH_MAX, `Al più ${PAYMENT_MATCH_BATCH_MAX} proposte alla volta`),
+});
+export type PaymentMatchBatch = z.output<typeof paymentMatchBatchSchema>;
+export type PaymentMatchBatchInput = z.input<typeof paymentMatchBatchSchema>;
+
+/** `POST /payment-matches/discard/batch`: scarto in blocco, con un solo motivo obbligatorio per tutte. */
+export const paymentMatchDiscardBatchSchema = z.strictObject({
+  proposals: z
+    .array(paymentMatchDiscardSchema.omit({ reason: true }))
+    .min(1, 'Scegli almeno una proposta')
+    .max(PAYMENT_MATCH_BATCH_MAX, `Al più ${PAYMENT_MATCH_BATCH_MAX} proposte alla volta`),
+  reason: reasonText('Scrivi il motivo dello scarto'),
+});
+export type PaymentMatchDiscardBatch = z.output<typeof paymentMatchDiscardBatchSchema>;
+
+/**
+ * Esito di una proposta in un'operazione in blocco, nell'ordine della richiesta. Riuscita ⇒ `ok` con l'abbinamento o lo
+ * scarto creato; rifiutata ⇒ il codice e il messaggio di sempre (gli stessi della conferma o dello scarto singoli:
+ * `PAYMENT_MATCH_INVALID` con `reasons`, `PAYMENT_MATCH_AMOUNT_TOO_HIGH` o `PAYMENT_MATCH_RESIDUAL_EXCEEDED` con
+ * `limit` e `available`, `PAYMENT_MATCH_CONFLICT`, `NOT_FOUND` anche per un movimento o una rata di un'altra azienda).
+ */
+export interface PaymentMatchBatchItemResult {
+  index: number;
+  /** Chiave della proposta (movimento e rate in ordine, come nell'elenco); null se le assegnazioni hanno più movimenti. */
+  key: string | null;
+  ok: boolean;
+  /** Abbinamento creato (conferma riuscita). */
+  matchId: string | null;
+  /** Scarto creato (scarto riuscito). */
+  discardId: string | null;
+  code: string | null;
+  message: string | null;
+  /** Campo della proposta coinvolto, relativo alla proposta (per esempio `allocations.0.amount`). */
+  field: string | null;
+  reasons: PaymentMatchInvalidReason[];
+  limit: 'movement' | 'installment' | null;
+  available: string | null;
+}
+
+export interface PaymentMatchBatchResponse {
+  results: PaymentMatchBatchItemResult[];
+  succeeded: number;
+  failed: number;
+}
 
 /** `POST /payment-matches/{id}/cancel`: annulla una conferma, con il motivo. */
 export const paymentMatchCancelSchema = z.strictObject({
@@ -212,11 +292,17 @@ export interface PaymentMatchProposalResponse {
   score: number;
   scoreReasons: PaymentMatchScoreReason[];
   ambiguous: boolean;
+  /** Grado calcolato alla lettura (mai salvato): solo per ordinare ed evidenziare. */
+  confidence: PaymentMatchConfidence;
+  confidenceReasons: PaymentMatchConfidenceReason[];
 }
 
 export interface PaymentMatchProposalListResponse extends ListResponse<PaymentMatchProposalResponse> {
   maxDays: number;
+  nearDays: number;
   ambiguityMargin: number;
+  /** Quante proposte per grado, con gli altri filtri ma senza quello del grado. */
+  byConfidence: Record<PaymentMatchConfidence, number>;
   /** Troppi movimenti o rate, o la ricerca delle combinazioni si è fermata al tetto (detto in parole). */
   truncated: boolean;
 }

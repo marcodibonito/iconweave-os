@@ -48,6 +48,40 @@ modello, nessuna scrittura su Fatture in Cloud.
 Verifica: typecheck, build, prove e prove su PostgreSQL; prova nel browser anche sul telefono. Riferisci l'esito reale.
 ```
 
+### Prompt 2 — Proposte sicure e conferme in blocco
+
+Origine: richiesta del proprietario del 25/11/2026 («nella riconciliazione evidenzia le fatture associate
+automaticamente; inserisci un check per le operazioni multiple»), con le scelte «proposte sicure in risalto» e
+«conferma e scarta».
+
+> Nella riconciliazione le proposte sono decine e quasi tutte ovvie. Rendi visibili quelle sicure e lascia al
+> proprietario confermarle o scartarle in blocco, senza che il codice decida da solo.
+>
+> 1. **Grado della proposta**, regola pura in `packages/core/src/payment-match-rules.ts`: `confidence` è `sure`,
+>    `likely` o `to_choose`. È `to_choose` ogni proposta ambigua. È `sure` solo se non è ambigua, se il suo movimento e
+>    le sue rate non compaiono in nessun'altra proposta, se le date distano al più `PAYMENT_MATCH_NEAR_DAYS` giorni e se
+>    c'è almeno un riscontro sul documento (numero della fattura nella causale o nel riferimento, oppure nome della
+>    controparte uguale o nella causale). Le altre sono `likely`. Il grado esce nei contratti e nell'API, con i suoi
+>    motivi in codici chiusi. Serve a ordinare e a evidenziare: non conferma niente.
+> 2. **Evidenza**: nell'elenco delle proposte le sicure hanno il segno «Proposta sicura» e la riga in risalto. Il
+>    segno non si affida al solo colore (icona più testo). Le «da scegliere» restano segnate come oggi. C'è un filtro
+>    per grado (`?grado=sure|likely|to_choose`) con la regola comune degli elenchi.
+> 3. **Operazioni multiple**: una casella per ogni proposta sicura o probabile, nessuna spuntata all'apertura; le «da
+>    scegliere» non hanno la casella e si decidono una per una. «Seleziona le sicure» spunta le sole sicure della
+>    pagina; «Togli la selezione»; conteggio e somma delle scelte, in centesimi esatti, solo come aiuto.
+>    «Conferma le scelte» chiede una conferma che ripete quante sono, la somma e le fatture. «Scarta le scelte» chiede
+>    un solo motivo obbligatorio per tutte, più la conferma.
+> 4. **API**: `POST /payment-matches/batch` (al più 50 proposte, ciascuna con le sue assegnazioni) e
+>    `POST /payment-matches/discard/batch` (al più 50, un solo motivo). Ogni proposta ha la sua transazione e le regole
+>    di sempre (guardiani del database, lock consultivo, residui). L'esito è per proposta, riuscita o rifiutata con il
+>    codice: una che fallisce non ferma le altre e non annulla quelle già confermate. Le conferme in corsa non danno
+>    doppi abbinamenti. Le richieste passano sotto `OwnerSessionGuard`, con l'azienda dalla sessione.
+> 5. **Esito**: la pagina ricaricata dice quante confermate, quante scartate e quante non riuscite, con il motivo in
+>    parole per ognuna.
+>
+> Nessun modello, nessuna scrittura su Fatture in Cloud, nessuna conferma automatica. Prove: regola del grado,
+> batch con riuscite e rifiuti misti su PostgreSQL reale, moduli e demo in `/anteprima-stile`, telefono compreso.
+
 ## Scaletta
 
 - **0:00–1:30** · Il problema: Fatture in Cloud dice «pagata», ma dov'è il movimento?

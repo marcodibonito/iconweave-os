@@ -48,6 +48,39 @@ write to Fatture in Cloud.
 Check: typecheck, build, tests and PostgreSQL tests; browser check on a phone too. Report the real outcome.
 ```
 
+### Prompt 2 — Sure proposals and bulk confirmation
+
+Origin: the owner's request of 25/11/2026 ("in the reconciliation, highlight the invoices matched automatically; add
+a checkbox for multiple operations"), with the choices "sure proposals highlighted" and "confirm and discard".
+
+> In the reconciliation there are dozens of proposals and almost all of them are obvious. Make the sure ones visible
+> and let the owner confirm or discard them in bulk, without the code deciding on its own.
+>
+> 1. **Proposal grade**, a pure rule in `packages/core/src/payment-match-rules.ts`: `confidence` is `sure`, `likely`
+>    or `to_choose`. Every ambiguous proposal is `to_choose`. A proposal is `sure` only if it is not ambiguous, its
+>    movement and instalments appear in no other proposal, the dates are at most `PAYMENT_MATCH_NEAR_DAYS` days apart,
+>    and at least one detail matches the document (invoice number in the remittance text or reference, or counterparty
+>    name equal or in the remittance text). The others are `likely`. The grade goes out through the contracts and the
+>    API, with its reasons as closed codes. It is for ordering and highlighting: it confirms nothing.
+> 2. **Highlighting**: in the proposal list the sure ones carry a "Sure proposal" mark and a highlighted row. The mark
+>    does not rely on colour alone (icon plus text). The "to choose" ones stay marked as today. There is a grade filter
+>    (`?grado=sure|likely|to_choose`) following the common list rule.
+> 3. **Bulk operations**: a checkbox on every sure or likely proposal, none ticked on opening; "to choose" ones have no
+>    checkbox and are decided one at a time. "Select the sure ones" ticks only the sure ones on the page; "Clear the
+>    selection"; count and sum of the selection, in exact cents, as an aid only. "Confirm the selection" asks for a
+>    confirmation that repeats how many there are, the sum and the invoices. "Discard the selection" asks for a single
+>    required reason for all of them, plus the confirmation.
+> 4. **API**: `POST /payment-matches/batch` (at most 50 proposals, each with its allocations) and
+>    `POST /payment-matches/discard/batch` (at most 50, one reason). Each proposal gets its own transaction and the
+>    usual rules (database guardians, advisory lock, residuals). The outcome is per proposal, success or rejection with
+>    the code: one that fails does not stop the others or undo those already confirmed. Concurrent confirmations never
+>    give double matches. The requests run under `OwnerSessionGuard`, with the company from the session.
+> 5. **Outcome**: the reloaded page says how many were confirmed, discarded and failed, with the reason in words for
+>    each.
+>
+> No model, no write to Fatture in Cloud, no automatic confirmation. Tests: the grade rule, a batch with mixed
+> successes and rejections on real PostgreSQL, the forms, and demos in `/anteprima-stile`, phone width included.
+
 ## Outline
 
 - **0:00–1:30** · The problem: Fatture in Cloud says "paid", but where is the movement?

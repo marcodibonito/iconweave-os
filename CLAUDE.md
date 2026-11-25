@@ -1759,8 +1759,22 @@ mano anche parziale in `/banca/movimenti/{id}` e per rata in `/fatture/{id}`, fi
 movimenti; esiti `?esito=in-conflitto|non-trovato`. Etichette in `lib/payment-match-labels.ts`, moduli in
 `lib/payment-match-forms.ts`, componenti in `components/payment-matches.tsx` e `payment-match-manual-form.tsx`; demo in
 `/anteprima-stile`.
-Prove: 3675 senza database (core 649, governor 114, contratti 399, database 63, integrations 345, API 111, worker 133,
-interfaccia 1861), 1764 su PostgreSQL reale (database 702, integrations 152, API 685, worker 225). Tutto il resto indicato qui
+Proposte sicure e conferme in blocco (25/11/2026, Prompt 2 della puntata 57, richiesta del proprietario; demo provate
+nel browser anche a 375 px, pagine vere non ancora aperte): grado della proposta `paymentMatchConfidence` in
+`payment-match-rules.ts`, calcolato alla lettura e mai salvato, che ordina ed evidenzia e non conferma nulla: `to_choose`
+se ambigua, `sure` senza motivi, altrimenti `likely` con i motivi `PAYMENT_MATCH_CONFIDENCE_REASONS` (`AMBIGUOUS`,
+`MOVEMENT_IN_OTHER_PROPOSAL`, `INSTALLMENT_IN_OTHER_PROPOSAL`, `DATES_NOT_NEAR` oltre `PAYMENT_MATCH_NEAR_DAYS` = 7,
+`NO_DOCUMENT_EVIDENCE` senza numero della fattura né nome, `SEARCH_INCOMPLETE`); calcolato sull'insieme intero prima dei
+filtri. `GET /payment-matches/proposals` porta `confidence`, `confidenceReasons`, `nearDays`, `byConfidence` e il filtro
+`confidence`; `POST /payment-matches/batch` (1–50 proposte, al più 5 assegnazioni ciascuna) e
+`POST /payment-matches/discard/batch` (1–50, un solo motivo): ogni proposta nella sua transazione con la conferma o lo
+scarto di sempre, esito per elemento (`{results, succeeded, failed}`, 200 anche se falliscono tutte), una che fallisce
+non ferma le altre, altra azienda ⇒ `NOT_FOUND`. Interfaccia: segno «Proposta sicura» con icona e riga in risalto
+(`bank-row-sure`), filtro `?grado=` con i conteggi, caselle solo su sicure e probabili, nessuna spuntata all'apertura,
+«Seleziona le sicure», somma d'aiuto in centesimi esatti, «Conferma le scelte» e «Scarta le scelte» (motivo unico) con
+conferma, esito riga per riga nel modulo (`components/payment-match-batch.tsx`); demo in `/anteprima-stile`.
+Prove: 3696 senza database (core 654, governor 114, contratti 403, database 63, integrations 345, API 111, worker 133,
+interfaccia 1873), 1773 su PostgreSQL reale (database 702, integrations 152, API 694, worker 225). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

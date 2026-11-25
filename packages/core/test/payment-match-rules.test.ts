@@ -14,7 +14,11 @@ import {
   nameTokens,
   PAYMENT_MATCH_AMBIGUITY_MARGIN,
   PAYMENT_MATCH_MAX_COMBINATION_CANDIDATES,
+  PAYMENT_MATCH_CONFIDENCE_REASONS,
+  PAYMENT_MATCH_CONFIDENCES,
   PAYMENT_MATCH_MAX_DAYS,
+  PAYMENT_MATCH_NEAR_DAYS,
+  paymentMatchConfidence,
   paymentMatchProposalKey,
   proposePaymentMatches,
   scorePaymentMatch,
@@ -254,6 +258,82 @@ describe('proposte', () => {
       ['m1:r1', false],
       ['m2:r1', false],
     ]);
+  });
+});
+
+describe('grado della proposta', () => {
+  const base = {
+    ambiguous: false,
+    movementShared: false,
+    installmentShared: false,
+    daysApart: 0,
+    dated: true,
+    scoreReasons: ['SAME_DAY', 'INVOICE_NUMBER'] as const,
+    complete: true,
+  };
+
+  it('codici chiusi e ordine', () => {
+    expect([...PAYMENT_MATCH_CONFIDENCES]).toEqual(['sure', 'likely', 'to_choose']);
+    expect(PAYMENT_MATCH_CONFIDENCE_REASONS).toContain('NO_DOCUMENT_EVIDENCE');
+    expect(PAYMENT_MATCH_NEAR_DAYS).toBe(7);
+  });
+
+  it('sicura: unica, date vicine, un riscontro sul documento', () => {
+    expect(paymentMatchConfidence({ ...base, scoreReasons: [...base.scoreReasons] })).toEqual({ confidence: 'sure', reasons: [] });
+    for (const evidence of ['INVOICE_NUMBER', 'NAME_MATCH', 'NAME_IN_REMITTANCE'] as const) {
+      expect(paymentMatchConfidence({ ...base, scoreReasons: [evidence] }).confidence).toBe('sure');
+    }
+    // al limite dei giorni vicini è ancora sicura; un giorno in più no
+    expect(paymentMatchConfidence({ ...base, scoreReasons: ['NAME_MATCH'], daysApart: PAYMENT_MATCH_NEAR_DAYS }).confidence).toBe('sure');
+    expect(paymentMatchConfidence({ ...base, scoreReasons: ['NAME_MATCH'], daysApart: PAYMENT_MATCH_NEAR_DAYS + 1 })).toEqual({
+      confidence: 'likely',
+      reasons: ['DATES_NOT_NEAR'],
+    });
+  });
+
+  it('probabile: nome solo simile, elemento in un\'altra proposta, senza data, lettura incompleta', () => {
+    expect(paymentMatchConfidence({ ...base, scoreReasons: ['SAME_DAY', 'NAME_PARTIAL'] })).toEqual({ confidence: 'likely', reasons: ['NO_DOCUMENT_EVIDENCE'] });
+    expect(paymentMatchConfidence({ ...base, scoreReasons: ['INVOICE_NUMBER'], movementShared: true }).reasons).toEqual(['MOVEMENT_IN_OTHER_PROPOSAL']);
+    expect(paymentMatchConfidence({ ...base, scoreReasons: ['INVOICE_NUMBER'], installmentShared: true }).reasons).toEqual(['INSTALLMENT_IN_OTHER_PROPOSAL']);
+    expect(paymentMatchConfidence({ ...base, scoreReasons: ['INVOICE_NUMBER'], dated: false }).reasons).toEqual(['DATES_NOT_NEAR']);
+    expect(paymentMatchConfidence({ ...base, scoreReasons: ['INVOICE_NUMBER'], complete: false })).toEqual({ confidence: 'likely', reasons: ['SEARCH_INCOMPLETE'] });
+  });
+
+  it('da scegliere: ogni proposta ambigua, con tutti i motivi in ordine', () => {
+    expect(paymentMatchConfidence({ ...base, scoreReasons: [], ambiguous: true, installmentShared: true, daysApart: 20 })).toEqual({
+      confidence: 'to_choose',
+      reasons: ['AMBIGUOUS', 'INSTALLMENT_IN_OTHER_PROPOSAL', 'DATES_NOT_NEAR', 'NO_DOCUMENT_EVIDENCE'],
+    });
+  });
+
+  it('nelle proposte: sicura, probabile per data lontana, da scegliere; prima le sicure', () => {
+    const movements = [
+      move({ id: 'm1' }),
+      move({ id: 'm2', amount: '80.00', bookingDate: '2026-11-25', remittance: 'BONIFICO', counterpartyName: 'Alfa Sviluppo' }),
+      move({ id: 'm3', amount: '50.00', bookingDate: '2026-11-12', remittance: 'saldo', counterpartyName: 'Beta' }),
+      move({ id: 'm4', amount: '50.00', bookingDate: '2026-11-12', remittance: 'saldo', counterpartyName: 'Beta' }),
+    ];
+    const rates = [
+      rate({ id: 'r1' }),
+      rate({ id: 'r2', amount: '80.00', invoiceNumber: '40/2026', paidOn: null, dueDate: '2026-11-10' }),
+      rate({ id: 'r3', amount: '50.00', invoiceNumber: '41/2026', counterpartyId: 'c3', counterpartyName: 'Beta Spa', paidOn: '2026-11-12' }),
+    ];
+    const { proposals } = proposePaymentMatches(movements, rates);
+    expect(proposals.map((p) => [p.key, p.confidence, p.confidenceReasons])).toEqual([
+      ['m1:r1', 'sure', []],
+      ['m2:r2', 'likely', ['DATES_NOT_NEAR']],
+      ['m3:r3', 'to_choose', ['AMBIGUOUS', 'INSTALLMENT_IN_OTHER_PROPOSAL']],
+      ['m4:r3', 'to_choose', ['AMBIGUOUS', 'INSTALLMENT_IN_OTHER_PROPOSAL']],
+    ]);
+    // stessa rata in due proposte con punteggi lontani: non ambigue, ma nemmeno sicure
+    const far = proposePaymentMatches([move({ id: 'm1' }), move({ id: 'm2', bookingDate: '2026-12-30', counterpartyName: 'Zeta', remittance: null })], [rate({})]);
+    expect(far.proposals.map((p) => [p.key, p.confidence])).toEqual([
+      ['m1:r1', 'likely'],
+      ['m2:r1', 'likely'],
+    ]);
+    expect(far.proposals[0]?.confidenceReasons).toEqual(['INSTALLMENT_IN_OTHER_PROPOSAL']);
+    // lettura dichiarata incompleta: nessuna sicura
+    expect(proposePaymentMatches([move({})], [rate({})], { complete: false }).proposals[0]).toMatchObject({ confidence: 'likely', confidenceReasons: ['SEARCH_INCOMPLETE'] });
   });
 });
 
