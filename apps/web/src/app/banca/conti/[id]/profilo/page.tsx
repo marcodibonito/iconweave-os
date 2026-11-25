@@ -6,7 +6,7 @@ import { Card, Notice, PageHeader, Pill } from '../../../../../components/ui';
 import { WorkPage } from '../../../../../components/work-page';
 import { apiGet } from '../../../../../lib/api-data';
 import { BANK_FORMAT_LABEL, BANK_PROFILE_NOTE, bankProfileHref } from '../../../../../lib/bank-labels';
-import { describeProfile, paypalPresetConfig, presetLanguageOf, profileFormValues } from '../../../../../lib/bank-profile-forms';
+import { describeProfile, detailsInReferenceWarning, intesaPresetConfig, isIntesaPreset, paypalPresetConfig, presetLanguageOf, profileFormValues } from '../../../../../lib/bank-profile-forms';
 import { formatDateTime } from '../../../../../lib/format';
 import type { SearchParams } from '../../../../../lib/list-params';
 import { requireOwner } from '../../../../../lib/session';
@@ -48,6 +48,11 @@ export default async function BankImportProfilePage({ params, searchParams }: { 
   // profilo proposto per il rapporto delle attività di PayPal: solo sui conti PayPal, mai salvato da solo
   const presetLanguage = account.data.kind === 'paypal' ? presetLanguageOf(first(query.proposto)) : null;
   const presetHref = (language: 'it' | 'en') => `${bankProfileHref(id, format)}&proposto=paypal-${language}`;
+  // valori comuni proposti per l'estratto di Intesa Sanpaolo: solo sui conti bancari, mai salvati da soli
+  const intesa = account.data.kind === 'bank' && isIntesaPreset(first(query.proposto));
+  const saved = state.current?.config ?? null;
+  const detailsWarning = detailsInReferenceWarning(saved);
+  const initial = presetLanguage ? paypalPresetConfig(presetLanguage, format) : intesa ? intesaPresetConfig(format, saved) : saved;
 
   return (
     <WorkPage
@@ -99,11 +104,35 @@ export default async function BankImportProfilePage({ params, searchParams }: { 
           )}
         </Card>
       )}
+      {account.data.kind === 'bank' && (
+        <Card title="Valori comuni per Intesa Sanpaolo">
+          <p className="ui-form-note">
+            Riempie le colonne con quelle dell’estratto di Intesa Sanpaolo: «Data» come data dell’operazione, «Operazione» come causale, «Dettagli» come
+            dettagli dell’operazione (letti interi) e «Importo» col segno; niente riferimento né controparte. {saved
+              ? 'Riga delle intestazioni, righe saltate, foglio, date e separatori restano quelli del profilo salvato.'
+              : 'Senza un profilo salvato riga delle intestazioni, date e separatori sono valori di partenza comuni, da controllare nell’anteprima.'}{' '}
+            Non salva nulla: guarda l’anteprima con il tuo file e poi salva.
+          </p>
+          <p className="ui-form-note">
+            <Link href={`${bankProfileHref(id, format)}&proposto=intesa`} aria-current={intesa ? 'page' : undefined}>
+              Usa i valori per Intesa Sanpaolo
+            </Link>
+            {intesa && (
+              <>
+                {' '}
+                · <Link href={bankProfileHref(id, format)}>Togli la proposta</Link>
+              </>
+            )}
+          </p>
+          {intesa && <Notice tone="info">Campi riempiti con i valori comuni per Intesa Sanpaolo: non ancora salvati.</Notice>}
+        </Card>
+      )}
+      {detailsWarning && !intesa && !presetLanguage && <Notice tone="error">{detailsWarning}</Notice>}
       <Card title={state.current ? 'Cambia il profilo' : 'Scrivi il profilo'}>
         <BankProfileEditor
-          key={`${format}-${state.version}-${presetLanguage ?? 'salvato'}`}
+          key={`${format}-${state.version}-${presetLanguage ?? (intesa ? 'intesa' : 'salvato')}`}
           format={format}
-          values={profileFormValues(presetLanguage ? paypalPresetConfig(presetLanguage, format) : (state.current?.config ?? null), format)}
+          values={profileFormValues(initial, format)}
           version={state.version}
           save={saveBankImportProfile.bind(null, id, format, state.version)}
           preview={previewBankStatement.bind(null, format)}

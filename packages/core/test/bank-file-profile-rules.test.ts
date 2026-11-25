@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  BANK_DETAILS_MAX_LENGTH,
   BANK_FILE_MAX_ROWS,
+  BANK_REFERENCE_MAX_LENGTH,
+  isActivityProfile,
   bankDedupKeys,
   type BankCsvProfile,
   type BankRawRow,
@@ -268,6 +271,90 @@ describe('lettura delle righe', () => {
     expect(keys?.[0]).not.toBe(keys?.[1]);
     const again = bankDedupKeys([{ iban: 'IT60X0542811101000000123456', entries: result.movements }]);
     expect(again[0]).toEqual(keys);
+  });
+});
+
+describe('dettagli dell\'operazione (puntata 57, prompt 4)', () => {
+  // estratto in stile Intesa Sanpaolo, inventato: «Operazione» breve, «Dettagli» lunghi con la causale vera
+  const header: BankRawRow = ['Data', 'Operazione', 'Dettagli', 'Importo'];
+  const longDetails = `COD. DISP.: 0126111000123 ${'BONIFICO SEPA ISTANTANEO A VOSTRO FAVORE '.repeat(5)}SALDO FT 42 ORDINANTE ALFA SVILUPPO SRL`;
+  const intesaRows: BankRawRow[] = [
+    header,
+    ['03/11/2026', 'Accredito bonifico istantaneo', longDetails, '122,00'],
+    ['04/11/2026', 'Pagamento POS', '', '-9,90'],
+  ];
+  const withDetails = csvProfile({
+    columns: {
+      bookingDate: { kind: 'header', header: 'Data' },
+      valueDate: null,
+      amount: { mode: 'single', amount: { kind: 'header', header: 'Importo' } },
+      description: { kind: 'header', header: 'Operazione' },
+      details: { kind: 'header', header: 'Dettagli' },
+      counterparty: null,
+      reference: null,
+    },
+  });
+  // profilo vecchio: «Dettagli» nel riferimento (140 caratteri)
+  const oldProfile = csvProfile({ columns: { ...withDetails.columns, details: undefined, reference: { kind: 'header', header: 'Dettagli' } } });
+
+  it('letti interi (oltre i 140 del riferimento), cella vuota ⇒ null; il resto del movimento non cambia', () => {
+    expect(Array.from(longDetails).length).toBeGreaterThan(BANK_REFERENCE_MAX_LENGTH);
+    const result = readBankFileRows(withDetails, intesaRows);
+    if (!result.ok) throw new Error(result.error.message);
+    expect(result.movements.map((m) => [m.remittance, m.details, m.transactionId])).toEqual([
+      ['Accredito bonifico istantaneo', longDetails.trim(), null],
+      ['Pagamento POS', null, null],
+    ]);
+  });
+
+  it('spazi e a capo ridotti come negli altri testi; per lettera come per intestazione', () => {
+    const byLetter = csvProfile({ headerRow: 1, columns: { ...withDetails.columns, details: { kind: 'letter', letter: 'C' } } });
+    const result = readBankFileRows(byLetter, [header, ['03/11/2026', 'Bonifico', '  SALDO\nFT   42  ', '5,00']]);
+    expect(result.ok && result.movements[0]?.details).toBe('SALDO FT 42');
+  });
+
+  it('fino a 2000 caratteri; oltre ⇒ ROW_TEXT_TOO_LONG con riga, colonna e campo, mai troncati', () => {
+    expect(BANK_DETAILS_MAX_LENGTH).toBe(2000);
+    const max = 'x'.repeat(BANK_DETAILS_MAX_LENGTH);
+    const ok = readBankFileRows(withDetails, [header, ['03/11/2026', 'Bonifico', max, '5,00']]);
+    expect(ok.ok && ok.movements[0]?.details).toBe(max);
+    const over = readBankFileRows(withDetails, [header, ['03/11/2026', 'Bonifico', `${max}y`, '5,00']]);
+    expect(over.ok === false && over.error).toMatchObject({
+      code: 'ROW_TEXT_TOO_LONG',
+      details: { row: 2, column: 'C', field: 'details', max: 2000, length: 2001 },
+    });
+  });
+
+  it('i testi brevi non si troncano più: riferimento oltre 140 ⇒ errore che invita a usare i dettagli', () => {
+    const result = readBankFileRows(oldProfile, intesaRows);
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.error).toMatchObject({ code: 'ROW_TEXT_TOO_LONG', details: { row: 2, column: 'C', field: 'reference', max: 140 } });
+    expect(result.error.message).toContain('Dettagli dell');
+    // controparte oltre 200
+    const counterparty = csvProfile({ columns: { ...withDetails.columns, details: null, counterparty: { kind: 'header', header: 'Dettagli' } } });
+    expect(readBankFileRows(counterparty, intesaRows)).toMatchObject({ ok: false, error: { code: 'ROW_TEXT_TOO_LONG', details: { field: 'counterparty', max: 200 } } });
+    // entro il tetto il riferimento si legge come sempre
+    const short = readBankFileRows(oldProfile, [header, ['03/11/2026', 'Bonifico', 'SALDO FT 42', '5,00']]);
+    expect(short.ok && short.movements[0]?.transactionId).toBe('SALDO FT 42');
+  });
+
+  it('deduplica invariata: stesso file con il profilo vecchio (dettagli nel riferimento) e con quello nuovo', () => {
+    const fitting: BankRawRow[] = [header, ['03/11/2026', 'Accredito bonifico', 'SALDO FT 42 ALFA', '122,00'], ['04/11/2026', 'Pagamento POS', '', '-9,90']];
+    const before = readBankFileRows(oldProfile, fitting);
+    const after = readBankFileRows(withDetails, fitting);
+    if (!before.ok || !after.ok) throw new Error('lettura non riuscita');
+    expect(after.movements[0]?.details).toBe('SALDO FT 42 ALFA');
+    expect(before.movements[0]?.details).toBeNull();
+    const iban = 'IT60X0542811101000000123456';
+    expect(bankDedupKeys([{ iban, entries: after.movements }])).toEqual(bankDedupKeys([{ iban, entries: before.movements }]));
+    // i dettagli non entrano nella chiave: cambiarli non cambia l'impronta
+    const changed = after.movements.map((m) => ({ ...m, details: 'altro testo' }));
+    expect(bankDedupKeys([{ iban, entries: changed }])).toEqual(bankDedupKeys([{ iban, entries: after.movements }]));
+  });
+
+  it('la colonna dei dettagli non fa del file un rapporto delle attività', () => {
+    expect(isActivityProfile(withDetails)).toBe(false);
   });
 });
 

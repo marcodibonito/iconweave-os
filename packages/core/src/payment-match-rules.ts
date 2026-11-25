@@ -44,6 +44,11 @@ export interface MatchMovement {
   remittance: string | null;
   /** Riferimento dell'operazione (per PayPal la «N. fattura pro-forma»). */
   transactionId: string | null;
+  /**
+   * Dettagli dell'operazione (la colonna lunga dei file CSV ed Excel, puntata 57 prompt 4): dentro c'è spesso la causale
+   * vera, con l'ordinante e il numero della fattura. Facoltativi: assenti valgono null.
+   */
+  details?: string | null;
   inInternalTransfer: boolean;
   /** Già assegnato negli abbinamenti non annullati (positivo), nella valuta delle assegnazioni. */
   allocated: string;
@@ -366,8 +371,12 @@ export function installmentReferenceDate(installment: Pick<MatchInstallment, 'pa
  * - Data (fino a 30): 30 meno la metà dei giorni (per difetto) dalla data della rata più lontana; `SAME_DAY` a zero
  *   giorni, `NEAR_PAYMENT_DATE` o `NEAR_DUE_DATE` entro `PAYMENT_MATCH_NEAR_DAYS`.
  * - Nome (fino a 40): somiglianza tra la controparte del movimento e il cliente o fornitore ≥ 80 ⇒ +40 (`NAME_MATCH`),
- *   ≥ 50 ⇒ +20 (`NAME_PARTIAL`); altrimenti, se tutte le parole del nome compaiono nella causale, +20 (`NAME_IN_REMITTANCE`).
- * - Numero (30): il numero di una delle fatture nella causale o nel riferimento del movimento (`INVOICE_NUMBER`).
+ *   ≥ 50 ⇒ +20 (`NAME_PARTIAL`); altrimenti, se tutte le parole del nome compaiono nella causale e nei dettagli
+ *   dell'operazione presi insieme, +20 (`NAME_IN_REMITTANCE`).
+ * - Numero (30): il numero di una delle fatture nella causale, nel riferimento o nei dettagli dell'operazione del
+ *   movimento (`INVOICE_NUMBER`), con la regola di `invoiceNumberInText` su ciascun testo.
+ * Numero e nome trovati nei dettagli valgono come riscontro sul documento anche per il grado «sicura»
+ * (`PAYMENT_MATCH_DOCUMENT_EVIDENCE`), come quelli della causale.
  */
 export function scorePaymentMatch(movement: MatchMovement, installments: readonly MatchInstallment[]): { score: number; reasons: PaymentMatchScoreReason[]; daysApart: number } {
   const reasons: PaymentMatchScoreReason[] = [];
@@ -395,13 +404,14 @@ export function scorePaymentMatch(movement: MatchMovement, installments: readonl
     reasons.push('NAME_PARTIAL');
   } else {
     const wanted = nameTokens(counterparty);
-    const remittance = new Set(nameTokens(movement.remittance));
-    if (wanted.length > 0 && wanted.every((token) => remittance.has(token))) {
+    const texts = new Set([...nameTokens(movement.remittance), ...nameTokens(movement.details ?? null)]);
+    if (wanted.length > 0 && wanted.every((token) => texts.has(token))) {
       score += 20;
       reasons.push('NAME_IN_REMITTANCE');
     }
   }
-  if (installments.some((installment) => invoiceNumberInText(installment.invoiceNumber, movement.remittance) || invoiceNumberInText(installment.invoiceNumber, movement.transactionId))) {
+  const numberTexts = [movement.remittance, movement.transactionId, movement.details ?? null];
+  if (installments.some((installment) => numberTexts.some((text) => invoiceNumberInText(installment.invoiceNumber, text)))) {
     score += 30;
     reasons.push('INVOICE_NUMBER');
   }
@@ -522,7 +532,8 @@ export const PAYMENT_MATCH_CONFIDENCE_REASONS = [
   'INSTALLMENT_IN_OTHER_PROPOSAL',
   // le date distano più di `PAYMENT_MATCH_NEAR_DAYS` giorni (o la rata non ha data)
   'DATES_NOT_NEAR',
-  // nessun riscontro sul documento: né il numero della fattura, né il nome della controparte uguale o nella causale
+  // nessun riscontro sul documento: né il numero della fattura, né il nome della controparte uguale o nella causale (o
+  // nei dettagli dell'operazione)
   'NO_DOCUMENT_EVIDENCE',
   // non tutti i movimenti o le rate aperti sono stati letti: un'altra proposta potrebbe mancare
   'SEARCH_INCOMPLETE',

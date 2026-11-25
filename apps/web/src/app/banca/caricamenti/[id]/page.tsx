@@ -64,6 +64,13 @@ export default async function BankImportPage({ params }: { params: Promise<{ id:
             { label: 'Movimenti letti', value: countLabel(row.entriesRead, 'movimento', 'movimenti') },
             { label: 'Nuovi', value: row.entriesNew > 0 ? <Link href={`/banca/movimenti?caricamento=${row.id}`}>{String(row.entriesNew)}</Link> : '0' },
             { label: 'Già presenti, non ripetuti', value: String(row.entriesExisting) },
+            {
+              label: 'Arricchiti con i dettagli dell’operazione',
+              value:
+                row.entriesEnriched > 0
+                  ? `${row.entriesEnriched}: movimenti già presenti senza dettagli che li hanno ricevuti da questo file, una volta sola`
+                  : '0',
+            },
             { label: 'Non contabilizzati, saltati', value: String(row.pendingSkipped) },
             ...(skippedText(row.skipped) ? [{ label: 'Righe del file saltate', value: skippedText(row.skipped) }] : []),
           ]}

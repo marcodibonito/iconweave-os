@@ -174,10 +174,11 @@ describe('migrazione 0053', () => {
   it('applicata sopra la 0052: nessuna tabella nuova (72)', async () => {
     const [{ n }] = await sql`select count(*)::int as n from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE'`;
     expect(n).toBe(72);
-    const [{ last }] = await sql`select max(created_at)::text as last from drizzle.__drizzle_migrations`;
     const journal = JSON.parse(readFileSync(join(migrationsFolder, 'meta', '_journal.json'), 'utf8')) as { entries: Array<{ when: number; tag: string }> };
     const entry = journal.entries.find((item) => item.tag === '0053_rate_aperte');
-    expect(String(entry?.when)).toBe(last);
+    // applicata (le migrazioni successive, dalla 0054, possono seguirla)
+    const [{ n: applied }] = await sql`select count(*)::int as n from drizzle.__drizzle_migrations where created_at = ${String(entry?.when)}`;
+    expect(applied).toBe(1);
   });
 
   it('gli abbinamenti confermati prima restano validi e si annullano come prima', async () => {

@@ -2945,6 +2945,7 @@ export const bankImportProfiles = pgTable("bank_import_profiles", {
 	check("bank_import_profiles_version_ck", sql`version >= 1`),
 	check("bank_import_profiles_config_ck", sql`CHECK (COALESCE(((jsonb_typeof(config) = 'object'::text) AND (octet_length((config)::text) <= 16384) AND ((config ->> 'format'::text) = format) AND (jsonb_typeof((config -> 'columns'::text)) = 'object'::text) AND (jsonb_typeof(((config -> 'columns'::text) -> 'bookingDate'::text)) = 'object'::text) AND (jsonb_typeof(((config -> 'columns'::text) -> 'amount'::text)) = 'object'::text) AND ((((config -> 'columns'::text) -> 'amount'::text) ->> 'mode'::text) = ANY (ARRAY['single'::text, 'debit_credit'::text])) AND (jsonb_typeof((config -> 'headerRow'::text)) = ANY (ARRAY['null'::text, 'number'::text])) AND (jsonb_typeof((config -> 'skipTop'::text)) = 'number'::text) AND (jsonb_typeof((config -> 'skipBottom'::text)) = 'number'::text) AND ((config ->> 'dateFormat'::text) = ANY (ARRAY['dd/mm/yyyy'::text, 'dd-mm-yyyy'::text, 'dd.mm.yyyy'::text, 'yyyy-mm-dd'::text, 'dd/mm/yy'::text, 'excel_serial'::text])) AND ((config ->> 'decimalSeparator'::text) = ANY (ARRAY[','::text, '.'::text])) AND ((config ->> 'thousandsSeparator'::text) = ANY (ARRAY['none'::text, '.'::text, ','::text, ' '::text, ''''::text])) AND ((format <> 'csv'::text) OR (((config ->> 'delimiter'::text) = ANY (ARRAY[';'::text, ','::text, '	'::text, '|'::text])) AND ((config ->> 'encoding'::text) = ANY (ARRAY['utf-8'::text, 'windows-1252'::text, 'iso-8859-1'::text])))) AND ((format <> 'xlsx'::text) OR ((jsonb_typeof((config -> 'sheet'::text)) = 'object'::text) AND (((config -> 'sheet'::text) ->> 'kind'::text) = ANY (ARRAY['index'::text, 'name'::text]))))), false`),
 	check("bank_import_profiles_format_ck", sql`format = ANY (ARRAY['csv'::text, 'xlsx'::text])`),
+	check("bank_import_profiles_details_ck", sql`CHECK (COALESCE(((NOT ((config -> 'columns'::text) ? 'details'::text)) OR (jsonb_typeof(((config -> 'columns'::text) -> 'details'::text)) = ANY (ARRAY['object'::text, 'null'::text]))), false`),
 ]);
 
 export const bankStatementImports = pgTable("bank_statement_imports", {
@@ -2976,6 +2977,7 @@ export const bankStatementImports = pgTable("bank_statement_imports", {
 	declaredBalances: text("declared_balances"),
 	skippedRows: jsonb("skipped_rows").default({}).notNull(),
 	skippedStatuses: jsonb("skipped_statuses").default({}).notNull(),
+	entriesEnriched: integer("entries_enriched").default(0).notNull(),
 }, (table) => [
 	index("bank_statement_imports_account_idx").using("btree", table.organizationId.asc().nullsLast().op("date_ops"), table.accountId.asc().nullsLast().op("uuid_ops"), table.periodTo.desc().nullsFirst().op("date_ops"), table.uploadedAt.desc().nullsFirst().op("uuid_ops")),
 	index("bank_statement_imports_profile_idx").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.profileId.asc().nullsLast().op("uuid_ops")).where(sql`(profile_id IS NOT NULL)`),
@@ -3011,6 +3013,7 @@ export const bankStatementImports = pgTable("bank_statement_imports", {
 	check("bank_statement_imports_refs_ck", sql`((message_id IS NULL) OR ((btrim(message_id) <> ''::text) AND (char_length(message_id) <= 140))) AND ((statement_ref IS NULL) OR ((btrim(statement_ref) <> ''::text) AND (char_length(statement_ref) <= 140)))`),
 	check("bank_statement_imports_sha_ck", sql`file_sha256 ~ '^[0-9a-f]{64}$'::text`),
 	check("bank_statement_imports_skipped_ck", sql`CHECK (COALESCE((bank_counts_valid(skipped_rows, '^[A-Z][A-Z_]{0,59}$'::text) AND bank_counts_valid(skipped_statuses, '^[^[:cntrl:]]*[^[:space:][:cntrl:]][^[:cntrl:]]*$'::text) AND ((format <> 'camt053'::text) OR ((skipped_rows = '{}'::jsonb) AND (skipped_statuses = '{}'::jsonb)))), false`),
+	check("bank_statement_imports_enriched_ck", sql`(entries_enriched >= 0) AND (entries_enriched <= entries_existing)`),
 ]);
 
 export const bankTransactions = pgTable("bank_transactions", {
@@ -3042,8 +3045,11 @@ export const bankTransactions = pgTable("bank_transactions", {
 	providerTransactionId: text("provider_transaction_id"),
 	providerReferenceId: text("provider_reference_id"),
 	providerType: text("provider_type"),
+	details: text(),
+	detailsImportId: uuid("details_import_id"),
 }, (table) => [
 	index("bank_transactions_account_booking_idx").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.accountId.asc().nullsLast().op("date_ops"), table.bookingDate.desc().nullsFirst().op("uuid_ops"), table.id.asc().nullsLast().op("uuid_ops")),
+	index("bank_transactions_details_import_idx").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.detailsImportId.asc().nullsLast().op("uuid_ops")).where(sql`(details_import_id IS NOT NULL)`),
 	index("bank_transactions_import_idx").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.importId.asc().nullsLast().op("uuid_ops")),
 	index("bank_transactions_parent_idx").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.parentTransactionId.asc().nullsLast().op("uuid_ops")).where(sql`(parent_transaction_id IS NOT NULL)`),
 	foreignKey({
@@ -3066,6 +3072,11 @@ export const bankTransactions = pgTable("bank_transactions", {
 			foreignColumns: [table.organizationId, table.accountId, table.id],
 			name: "bank_transactions_parent_fkey"
 		}),
+	foreignKey({
+			columns: [table.organizationId, table.accountId, table.detailsImportId],
+			foreignColumns: [bankStatementImports.organizationId, bankStatementImports.accountId, bankStatementImports.id],
+			name: "bank_transactions_details_import_fkey"
+		}),
 	unique("bank_transactions_organization_id_id_uq").on(table.id, table.organizationId),
 	unique("bank_transactions_account_uq").on(table.id, table.organizationId, table.accountId),
 	unique("bank_transactions_dedup_uq").on(table.organizationId, table.accountId, table.dedupKey),
@@ -3079,6 +3090,8 @@ export const bankTransactions = pgTable("bank_transactions", {
 	check("bank_transactions_original_ck", sql`CHECK (COALESCE((((original_amount IS NULL) AND (original_currency IS NULL)) OR ((original_amount IS NOT NULL) AND (original_amount <> (0)::numeric) AND (original_currency ~ '^[A-Z]{3}$'::text) AND (original_currency <> 'EUR'::bpchar))), false`),
 	check("bank_transactions_provider_ck", sql`((provider_transaction_id IS NULL) OR (provider_transaction_id ~ '^[^[:space:]:]{1,120}$'::text)) AND ((provider_reference_id IS NULL) OR (provider_reference_id ~ '^[^[:space:]:]{1,120}$'::text)) AND ((provider_type IS NULL) OR ((btrim(provider_type) <> ''::text) AND (char_length(provider_type) <= 120)))`),
 	check("bank_transactions_texts_ck", sql`((counterparty_name IS NULL) OR ((btrim(counterparty_name) <> ''::text) AND (char_length(counterparty_name) <= 200))) AND ((remittance IS NULL) OR ((btrim(remittance) <> ''::text) AND (char_length(remittance) <= 2000))) AND ((creditor_reference IS NULL) OR ((btrim(creditor_reference) <> ''::text) AND (char_length(creditor_reference) <= 140))) AND ((account_servicer_ref IS NULL) OR ((btrim(account_servicer_ref) <> ''::text) AND (char_length(account_servicer_ref) <= 140))) AND ((end_to_end_id IS NULL) OR ((btrim(end_to_end_id) <> ''::text) AND (char_length(end_to_end_id) <= 140))) AND ((transaction_id IS NULL) OR ((btrim(transaction_id) <> ''::text) AND (char_length(transaction_id) <= 140))) AND ((bank_transaction_code IS NULL) OR ((btrim(bank_transaction_code) <> ''::text) AND (char_length(bank_transaction_code) <= 70)))`),
+	check("bank_transactions_details_ck", sql`(details IS NULL) OR ((btrim(details) <> ''::text) AND (char_length(details) <= 2000))`),
+	check("bank_transactions_details_import_ck", sql`(details_import_id IS NULL) OR ((details IS NOT NULL) AND (details_import_id <> import_id))`),
 ]);
 export const internalTransfers = pgTable("internal_transfers", {
 	id: uuid().defaultRandom().primaryKey().notNull(),

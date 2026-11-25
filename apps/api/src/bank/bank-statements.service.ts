@@ -134,6 +134,7 @@ function uploadResponse(fileSha256: string, fileName: string, imports: BankState
       entriesRead: imports.reduce((sum, row) => sum + row.entriesRead, 0),
       entriesNew: imports.reduce((sum, row) => sum + row.entriesNew, 0),
       entriesExisting: imports.reduce((sum, row) => sum + row.entriesExisting, 0),
+      entriesEnriched: imports.reduce((sum, row) => sum + row.entriesEnriched, 0),
       pendingSkipped: imports.reduce((sum, row) => sum + row.pendingSkipped, 0),
     },
   };
@@ -282,9 +283,9 @@ export class BankStatementsService {
     const balances = checkBankFileBalances(read.movements, balanceCents(options.openingBalance), balanceCents(options.closingBalance), read.fileBalances);
     if (!balances.ok) throw fileError(balances.error);
     const entries: InsertableEntry[] = read.movements.map(
-      ({ row: _row, entryKind, parentPosition, originalAmount, originalCurrency, providerTransactionId, providerReferenceId, providerType, ...entry }) => ({
+      ({ row: _row, entryKind, parentPosition, originalAmount, originalCurrency, providerTransactionId, providerReferenceId, providerType, details, ...entry }) => ({
         ...entry,
-        extras: { entryKind, parentPosition, originalAmount, originalCurrency, providerTransactionId, providerReferenceId, providerType },
+        extras: { entryKind, parentPosition, originalAmount, originalCurrency, providerTransactionId, providerReferenceId, providerType, details },
       }),
     );
     // chiave del conto nell'impronta: l'IBAN, o per un conto senza IBAN (PayPal) una chiave stabile del conto
@@ -407,13 +408,18 @@ export class BankStatementsService {
     const org = owner.organizationId;
     const { statement, keys, account } = plan;
     const existing = new Set<string>();
+    /** Movimenti già presenti senza i dettagli dell'operazione: possono riceverli una volta sola (migrazione 0054). */
+    const withoutDetails = new Set<string>();
     for (let start = 0; start < keys.length; start += 1000) {
       const chunk = keys.slice(start, start + 1000);
       const rows = await tx
-        .select({ key: bankTransactions.dedupKey })
+        .select({ key: bankTransactions.dedupKey, details: bankTransactions.details })
         .from(bankTransactions)
         .where(and(eq(bankTransactions.organizationId, org), eq(bankTransactions.accountId, account.id), inArray(bankTransactions.dedupKey, chunk)));
-      for (const row of rows) existing.add(row.key);
+      for (const row of rows) {
+        existing.add(row.key);
+        if (row.details === null) withoutDetails.add(row.key);
+      }
     }
     const fresh = statement.entries
       .map((entry, position) => ({ entry, key: keys[position] ?? '', parentKey: parentKeyOf(statement.entries, keys, entry) }))
@@ -422,6 +428,13 @@ export class BankStatementsService {
         file.seen.add(key);
         return true;
       });
+    // arricchimento: un movimento già presente senza dettagli li riceve da questo file (la chiave non li contiene)
+    const enrichment = new Map<string, string>();
+    statement.entries.forEach((entry, position) => {
+      const key = keys[position] ?? '';
+      const details = entry.extras?.details ?? null;
+      if (details !== null && withoutDetails.has(key) && !enrichment.has(key)) enrichment.set(key, details);
+    });
     const [inserted] = await tx
       .insert(bankStatementImports)
       .values({
@@ -444,6 +457,7 @@ export class BankStatementsService {
         entriesRead: statement.entries.length,
         entriesNew: fresh.length,
         entriesExisting: statement.entries.length - fresh.length,
+        entriesEnriched: enrichment.size,
         pendingSkipped: statement.pendingSkipped,
         skippedRows: statement.skipped.reasons,
         skippedStatuses: statement.skipped.statuses,
@@ -495,6 +509,7 @@ export class BankStatementsService {
             providerTransactionId: entry.extras?.providerTransactionId ?? null,
             providerReferenceId: entry.extras?.providerReferenceId ?? null,
             providerType: entry.extras?.providerType ?? null,
+            details: entry.extras?.details ?? null,
             createdAt: file.uploadedAt,
               };
             }),
@@ -524,6 +539,22 @@ export class BankStatementsService {
     await insertRows(fees);
     // sotto il lock del conto nessun altro scrive: un numero diverso è un difetto, e la transazione si annulla
     if (written !== fresh.length) throw new Error('Movimenti inseriti diversi da quelli previsti');
+    // da null a un valore, una volta sola: il guardiano del database ammette solo questa modifica, con questo caricamento
+    const enriched = [...enrichment];
+    let enrichedCount = 0;
+    for (let start = 0; start < enriched.length; start += INSERT_CHUNK) {
+      const values = sql.join(
+        enriched.slice(start, start + INSERT_CHUNK).map(([key, details]) => sql`(${key}, ${details})`),
+        sql`, `,
+      );
+      const rows = await tx.execute<{ id: string }>(sql`
+        update bank_transactions t set details = v.details, details_import_id = ${inserted.id}
+        from (values ${values}) as v(dedup_key, details)
+        where t.organization_id = ${org} and t.account_id = ${account.id} and t.dedup_key = v.dedup_key and t.details is null
+        returning t.id`);
+      enrichedCount += rows.length;
+    }
+    if (enrichedCount !== enrichment.size) throw new Error('Movimenti arricchiti diversi da quelli previsti');
     return toBankImportResponse(inserted, account, file.profile?.version ?? null);
   }
 

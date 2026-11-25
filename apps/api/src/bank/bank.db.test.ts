@@ -147,7 +147,7 @@ describe('caricamento degli estratti', () => {
     const reply = await upload(xml, { fileName: 'C:\\percorso\\ottobre.xml' });
     expect(reply.status, JSON.stringify(reply.body)).toBe(201);
     expect(reply.body.fileName).toBe('ottobre.xml');
-    expect(reply.body.totals).toEqual({ entriesRead: 3, entriesNew: 3, entriesExisting: 0, pendingSkipped: 1 });
+    expect(reply.body.totals).toEqual({ entriesRead: 3, entriesNew: 3, entriesExisting: 0, entriesEnriched: 0, pendingSkipped: 1 });
     const [first] = reply.body.imports;
     if (!first) throw new Error('manca il caricamento');
     firstImport = first;
@@ -194,7 +194,7 @@ describe('caricamento degli estratti', () => {
     });
     const reply = await upload(xml);
     expect(reply.status, JSON.stringify(reply.body)).toBe(201);
-    expect(reply.body.totals).toEqual({ entriesRead: 3, entriesNew: 1, entriesExisting: 2, pendingSkipped: 0 });
+    expect(reply.body.totals).toEqual({ entriesRead: 3, entriesNew: 1, entriesExisting: 2, entriesEnriched: 0, pendingSkipped: 0 });
   });
 
   it('saldi che non tornano ⇒ 422 BANK_STATEMENT_INVALID con i tre valori, nulla salvato', async () => {

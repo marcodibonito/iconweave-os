@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import type { BankTransactionResponse, ListResponse, PaymentMatchInstallmentView } from '@iconweave/contracts';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { SignedAmount, TransactionMarkers } from '../../../../components/bank';
+import { SignedAmount, TransactionDetails, TransactionMarkers } from '../../../../components/bank';
 import { ManualMatchForm } from '../../../../components/payment-match-manual-form';
 import { MovementReconciliation } from '../../../../components/payment-matches';
 import { ButtonLink, Card, DataList, Notice, PageHeader, Pill } from '../../../../components/ui';
@@ -19,7 +19,7 @@ import { ServiceUnavailable } from '../../../service-unavailable';
 
 export const dynamic = 'force-dynamic';
 
-const OPTIONAL_ROWS = new Set(['Importo d’origine', 'Commissione', 'Commissione di', 'Giroconto', 'Codice della transazione', 'Codice di riferimento', 'Tipo di transazione']);
+const OPTIONAL_ROWS = new Set(['Importo d’origine', 'Commissione', 'Commissione di', 'Giroconto', 'Codice della transazione', 'Codice di riferimento', 'Tipo di transazione', 'Dettagli dell’operazione']);
 export const metadata = { title: 'Movimento bancario · Iconweave OS' };
 
 // Scheda di un movimento: tutto ciò che l'estratto diceva, come testo semplice. L'IBAN della controparte è un dato
@@ -120,6 +120,20 @@ export default async function BankTransactionPage({ params, searchParams }: { pa
             },
             { label: 'IBAN della controparte', value: row.counterpartyIban ? <span className="bank-iban bank-text">{groupIban(row.counterpartyIban)}</span> : null },
             { label: 'Causale', value: row.remittance ? <span className="bank-text bank-remittance">{row.remittance}</span> : null },
+            {
+              label: 'Dettagli dell’operazione',
+              value: row.details ? (
+                <>
+                  <TransactionDetails details={row.details} full />
+                  {row.detailsImportId && (
+                    <span className="bank-note">
+                      {' '}
+                      Aggiunti dopo, dal <Link href={`/banca/caricamenti/${row.detailsImportId}`}>caricamento che li ha portati</Link>.
+                    </span>
+                  )}
+                </>
+              ) : null,
+            },
             { label: 'Riferimento del creditore', value: text(row.creditorReference) },
             { label: 'Storno', value: row.reversal ? 'Sì: la banca lo segna come storno di un movimento precedente' : 'No' },
           ])}
@@ -169,6 +183,11 @@ function ManualMatch({ row, candidates }: { row: BankTransactionResponse; candid
     <>
       <h3 className="report-subtitle">Abbina a mano</h3>
       <p className="ui-form-note">{OPEN_INSTALLMENT_RULE}</p>
+      {row.details && (
+        <p className="ui-form-note">
+          Dettagli dell’operazione: <TransactionDetails details={row.details} full />
+        </p>
+      )}
       <ManualMatchForm action={confirmManualPaymentMatch.bind(null, row.id)} transactionId={row.id} rows={rows} currency={currency} residual={residual} />
     </>
   );

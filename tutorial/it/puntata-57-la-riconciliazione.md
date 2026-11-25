@@ -124,6 +124,43 @@ rate segnate `reversed` da Fatture in Cloud.
 > della 0053 su una rata pagata, che resta valido e si annulla; API e interfaccia. Nessun modello, nessuna scrittura su
 > Fatture in Cloud.
 
+### Prompt 4 — I dettagli dell'operazione
+
+Origine: segnalazione del proprietario del 25/11/2026 («la riconciliazione non funziona, ma anche la lettura
+dell'estratto conto: nella colonna C ci sono i dettagli dell'operazione»), con l'elenco movimenti di Intesa in Excel,
+letto in locale e non salvato. Che cosa si vede sui dati veri:
+- la colonna C «Dettagli» (fino a 244 caratteri: causale vera, ordinante, «SALDO FT 42») finisce nel riferimento, che
+  tiene 140 caratteri e tronca senza dirlo;
+- il confronto cerca il nome solo nella colonna «Operazione» e il numero della fattura solo nel riferimento troncato;
+- nessun movimento della banca ha la controparte, perché il nome sta dentro «Operazione».
+
+> Un estratto conto in Excel o CSV ha spesso, oltre alla descrizione breve, una colonna di dettagli lunga con la
+> causale vera. Va letta per intero, conservata, mostrata e usata nella riconciliazione.
+>
+> 1. **Profilo**: nuova colonna facoltativa `details` («Dettagli dell'operazione») nel profilo di lettura CSV ed Excel,
+>    per intestazione o lettera, fino a 2000 caratteri, mai troncata in silenzio: oltre il tetto c'è un errore di riga
+>    con riga e colonna. Anche il riferimento (140 caratteri) e gli altri testi brevi non si troncano più in silenzio:
+>    oltre il tetto c'è un errore. L'anteprima del profilo mostra i dettagli interpretati.
+> 2. **Database**: migrazione nuova 0054 con `bank_transactions.details` (testo, al più 2000 caratteri, non vuoto se
+>    c'è). I dettagli non entrano nella chiave di deduplica: lo stesso file letto con il profilo nuovo riconosce i
+>    movimenti già caricati. Un movimento già presente senza dettagli li riceve una volta sola quando un file li porta
+>    («arricchimento»). È l'unica modifica ammessa sui movimenti, da null a un valore, imposta da un trigger; il resto
+>    resta immutabile. Il caricamento conta e mostra i movimenti arricchiti.
+> 3. **Riconciliazione**: il numero della fattura si cerca anche nei dettagli, con la regola di sempre (`FT 42` vale per
+>    la fattura 42). Il nome della controparte (`NAME_IN_REMITTANCE`) si cerca nella descrizione e nei dettagli insieme.
+>    Il grado «sicura» tiene conto anche di questi riscontri.
+> 4. **Interfaccia**: i dettagli si vedono nell'elenco dei movimenti (troncati alla vista, interi al passaggio o nella
+>    scheda), nella scheda del movimento, nelle proposte e nell'abbinamento a mano; la ricerca dei movimenti cerca anche
+>    nei dettagli. Il profilo ha il campo «Dettagli dell'operazione» con la spiegazione, e i valori comuni proposti per i
+>    file di Intesa Sanpaolo (Data, Operazione, Dettagli, Importo) restano proposti e non salvati finché il proprietario
+>    non conferma.
+> 5. **Prove**: profilo con i dettagli (lunghi, vuoti, oltre il tetto); deduplica invariata tra profilo vecchio e nuovo;
+>    arricchimento una volta sola, e rifiutato se il movimento ha già i dettagli; riconciliazione con il numero della
+>    fattura e il nome solo nei dettagli; interfaccia e demo, telefono compreso. Fixture inventate, mai dati veri.
+>
+> Nessun modello, nessuna scrittura su Fatture in Cloud. Gli IBAN e i nomi delle controparti nei dettagli sono dati
+> personali: mai nei log, nelle notifiche o verso i modelli.
+
 ## Scaletta
 
 - **0:00–1:30** · Il problema: Fatture in Cloud dice «pagata», ma dov'è il movimento?

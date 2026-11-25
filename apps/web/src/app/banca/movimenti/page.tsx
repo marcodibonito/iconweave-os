@@ -64,7 +64,7 @@ export default async function BankTransactionsPage({ searchParams }: { searchPar
     >
       <Card>
         <div className="ui-toolbar">
-          <SearchBar action={BASE} label="Cerca tra i movimenti" placeholder="Controparte o causale" value={params.q} keep={keep} />
+          <SearchBar action={BASE} label="Cerca tra i movimenti" placeholder="Controparte, causale o dettagli" value={params.q} keep={keep} />
         </div>
         <FilterForm
           action={BASE}

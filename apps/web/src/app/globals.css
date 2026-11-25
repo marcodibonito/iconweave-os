@@ -1750,6 +1750,9 @@ a.cal-day.cal-today:hover { background: var(--base-hover); }
    così a 375px la pagina non scorre in orizzontale; l'IBAN non si spezza */
 .bank-text { overflow-wrap: anywhere; word-break: normal; }
 .bank-remittance { display: inline-block; max-width: 32rem; }
+/* Dettagli dell'operazione (puntata 57): sotto la causale, a capo anche nelle parole lunghe; nella scheda interi */
+.bank-details { display: block; max-width: 32rem; }
+.bank-details-full { white-space: pre-line; color: var(--text); }
 .bank-iban { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .bank-note { color: var(--text-2); font-weight: 400; font-size: var(--text-sm); }
 .bank-account-group { display: grid; gap: var(--space-2); min-width: 0; }

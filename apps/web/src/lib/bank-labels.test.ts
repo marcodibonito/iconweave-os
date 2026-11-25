@@ -141,6 +141,7 @@ describe('esito di un caricamento riuscito', () => {
     entriesRead: 3,
     entriesNew: 1,
     entriesExisting: 2,
+    entriesEnriched: 0,
     pendingSkipped: 1,
     skipped: { reasons: {}, statuses: {} },
     uploadedAt: '2026-11-02T09:00:00.000Z',
@@ -149,7 +150,7 @@ describe('esito di un caricamento riuscito', () => {
     fileSha256: 'a'.repeat(64),
     fileName: 'ottobre.xml',
     imports: [imported],
-    totals: { entriesRead: 3, entriesNew: 1, entriesExisting: 2, pendingSkipped: 1 },
+    totals: { entriesRead: 3, entriesNew: 1, entriesExisting: 2, entriesEnriched: 0, pendingSkipped: 1 },
     skipped: { reasons: {}, statuses: {} },
   };
 
@@ -165,6 +166,37 @@ describe('esito di un caricamento riuscito', () => {
   it('nessun movimento nuovo', () => {
     const state = uploadSuccessState({ ...response, totals: { ...response.totals, entriesNew: 0, entriesExisting: 3 } });
     expect(state.message).toBe('Caricato «ottobre.xml»: nessun movimento nuovo, 3 erano già presenti.');
+  });
+
+  it('movimenti già presenti arricchiti con i dettagli dell’operazione', () => {
+    const state = uploadSuccessState({
+      ...response,
+      imports: [{ ...imported, entriesEnriched: 2 }],
+      totals: { ...response.totals, entriesNew: 0, entriesExisting: 3, entriesEnriched: 2 },
+    });
+    expect(state.message).toBe(
+      'Caricato «ottobre.xml»: nessun movimento nuovo, 3 erano già presenti. 2 movimenti già presenti hanno ricevuto i dettagli dell’operazione.',
+    );
+    expect(state.results?.[0]?.text).toMatch(/2 arricchiti con i dettagli dell’operazione/);
+    expect(uploadSuccessState({ ...response, totals: { ...response.totals, entriesEnriched: 1 } }).message).toMatch(
+      /1 movimento già presente ha ricevuto i dettagli/,
+    );
+  });
+});
+
+describe('testo troppo lungo (puntata 57, prompt 4)', () => {
+  it('riferimento oltre il tetto: riga, colonna, lunghezza e invito a usare i dettagli', () => {
+    const text = statementErrorText('ROW_TEXT_TOO_LONG', { row: 4, column: 'C', field: 'reference', max: 140, length: 244 });
+    expect(text).toContain('riga 4');
+    expect(text).toContain('(riferimento)');
+    expect(text).toContain('244 caratteri, al più 140');
+    expect(text).toContain('«Dettagli dell’operazione»');
+  });
+
+  it('dettagli oltre il tetto: nessun invito a spostarli', () => {
+    const text = statementErrorText('ROW_TEXT_TOO_LONG', { row: 2, column: 'D', field: 'details', max: 2000, length: 2001 });
+    expect(text).toContain('(dettagli dell’operazione)');
+    expect(text).not.toContain('«Dettagli dell’operazione»');
   });
 });
 

@@ -44,6 +44,8 @@ export const BANK_FILE_ERROR_REASONS_LIST = [
   'ROW_TRANSACTION_ID_DUPLICATE',
   'ROW_BALANCE_INVALID',
   'RUNNING_BALANCE_MISMATCH',
+  // testo oltre il tetto del suo campo: mai troncato (puntata 57, prompt 4)
+  'ROW_TEXT_TOO_LONG',
 ] as const;
 
 /** Motivi del rifiuto di un file (`reason` della risposta 422 `BANK_STATEMENT_INVALID`): `CAMT_ERROR_CODES` e i codici dei file CSV ed Excel. */
@@ -235,6 +237,11 @@ export interface BankStatementImportResponse {
   entriesRead: number;
   entriesNew: number;
   entriesExisting: number;
+  /**
+   * Movimenti già presenti senza i dettagli dell'operazione che li hanno ricevuti da questo file (arricchimento, puntata
+   * 57 prompt 4): sono tra i già presenti, una volta sola per movimento.
+   */
+  entriesEnriched: number;
   pendingSkipped: number;
   /** Righe del file saltate (CSV ed Excel): per motivo e, per lo stato non completato, per testo dello stato. */
   skipped: BankFileSkippedCounts;
@@ -255,7 +262,7 @@ export interface BankStatementUploadResponse {
   fileSha256: string;
   fileName: string;
   imports: BankStatementImportResponse[];
-  totals: { entriesRead: number; entriesNew: number; entriesExisting: number; pendingSkipped: number };
+  totals: { entriesRead: number; entriesNew: number; entriesExisting: number; entriesEnriched: number; pendingSkipped: number };
   /** Righe saltate del file (vuoto per il CAMT.053). */
   skipped: BankFileSkippedCounts;
 }
@@ -330,6 +337,13 @@ export interface BankTransactionResponse {
   /** IBAN della controparte: dato personale, solo qui e nella scheda. */
   counterpartyIban: string | null;
   remittance: string | null;
+  /**
+   * Dettagli dell'operazione (colonna lunga dei file CSV ed Excel, puntata 57 prompt 4), interi, fino a
+   * `BANK_DETAILS_MAX_LENGTH` caratteri; null se il file non li portava. Possono contenere nomi e IBAN: dati personali.
+   */
+  details: string | null;
+  /** Caricamento da cui vengono i dettagli, se sono arrivati dopo il movimento (arricchimento); null altrimenti. */
+  detailsImportId: string | null;
   creditorReference: string | null;
   accountServicerRef: string | null;
   endToEndId: string | null;
@@ -401,6 +415,11 @@ export const BANK_PREVIEW_ROWS = 20;
 export const BANK_PROFILE_MAX_SKIP = 100;
 export const BANK_PROFILE_MAX_HEADER_ROW = 100;
 export const BANK_PROFILE_HEADER_MAX_LENGTH = 120;
+/** Tetti dei testi di un movimento (copie di core): causale, dettagli dell'operazione, controparte, riferimento. */
+export const BANK_REMITTANCE_MAX_LENGTH = 2000;
+export const BANK_DETAILS_MAX_LENGTH = 2000;
+export const BANK_COUNTERPARTY_MAX_LENGTH = 200;
+export const BANK_REFERENCE_MAX_LENGTH = 140;
 /** Colonne facoltative della forma 2 (rapporto delle attività, PayPal): copia di `BANK_ACTIVITY_COLUMNS` di core. */
 export const BANK_ACTIVITY_COLUMNS = ['time', 'fee', 'net', 'status', 'type', 'currency', 'transactionId', 'referenceId', 'balance'] as const;
 export type BankActivityColumn = (typeof BANK_ACTIVITY_COLUMNS)[number];
@@ -478,6 +497,11 @@ const columnsSchema = z.strictObject({
   valueDate: bankColumnRefSchema.nullable(),
   amount: amountColumnsSchema,
   description: bankColumnRefSchema.nullable(),
+  /**
+   * Dettagli dell'operazione (puntata 57, prompt 4): la colonna lunga con la causale vera, fino a
+   * `BANK_DETAILS_MAX_LENGTH` caratteri, mai troncata. Facoltativa: assente nei profili salvati prima, vale null.
+   */
+  details: optionalColumn,
   counterparty: bankColumnRefSchema.nullable(),
   reference: bankColumnRefSchema.nullable(),
   // forma 2: rapporto delle attività (PayPal). Con almeno una di queste il file si legge riga per riga con stato,
@@ -539,6 +563,7 @@ function checkProfile(
           [['columns', 'amount', 'credit'], value.columns.amount.credit],
         ] as Array<[string[], BankColumnRef]>)),
     [['columns', 'description'], value.columns.description],
+    [['columns', 'details'], value.columns.details],
     [['columns', 'counterparty'], value.columns.counterparty],
     [['columns', 'reference'], value.columns.reference],
     ...BANK_ACTIVITY_COLUMNS.map((name): [string[], BankColumnRef | null] => [['columns', name], value.columns[name]]),
@@ -645,6 +670,8 @@ export interface BankPreviewMovement {
   amount: string;
   counterpartyName: string | null;
   remittance: string | null;
+  /** Dettagli dell'operazione letti dalla colonna `details` del profilo, interi; null senza la colonna o con la cella vuota. */
+  details: string | null;
   reference: string | null;
   /** Commissione collegata (PayPal) o operazione. */
   entryKind: BankTransactionEntryKind;
@@ -733,6 +760,8 @@ function paypalPreset(language: BankPaypalPresetLanguage): z.output<typeof bankC
       valueDate: null,
       amount: { mode: 'single', amount: presetHeader(words.gross) },
       description: presetHeader(words.description),
+      // il rapporto «Attività» non ha una colonna di dettagli lunghi
+      details: null,
       counterparty: presetHeader(words.name),
       reference: presetHeader(words.invoice),
       time: presetHeader(words.time),

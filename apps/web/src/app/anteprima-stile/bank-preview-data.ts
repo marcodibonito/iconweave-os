@@ -68,6 +68,8 @@ const base = {
   endToEndId: null,
   transactionId: null,
   bankTransactionCode: null,
+  details: null,
+  detailsImportId: null,
   createdAt: '2026-11-02T09:14:00.000Z',
   reconciliation: { situation: 'unmatched' as const, allocated: '0.00', allocatedCurrency: null, comparable: null, matches: [] },
 };
@@ -137,12 +139,13 @@ export const DEMO_BANK_UPLOAD: BankStatementUploadResponse = {
       entriesRead: 41,
       entriesNew: 38,
       entriesExisting: 3,
+      entriesEnriched: 0,
       pendingSkipped: 1,
       skipped: { reasons: {}, statuses: {} },
       uploadedAt: '2026-11-02T09:14:00.000Z',
     },
   ],
-  totals: { entriesRead: 41, entriesNew: 38, entriesExisting: 3, pendingSkipped: 1 },
+  totals: { entriesRead: 41, entriesNew: 38, entriesExisting: 3, entriesEnriched: 0, pendingSkipped: 1 },
   skipped: { reasons: {}, statuses: {} },
 };
 
@@ -194,9 +197,9 @@ export const DEMO_BANK_FILE_PREVIEW: BankStatementPreviewResponse = {
     skipped: { reasons: {}, statuses: {} },
     fileBalances: null,
     movements: [
-      { row: 3, bookingDate: '2026-10-30', valueDate: '2026-10-30', amount: '2400.00', counterpartyName: null, entryKind: 'transaction', originalAmount: null, originalCurrency: null, providerTransactionId: null, providerType: null, remittance: 'Bonifico da Cliente Dimostrativo Srl saldo fattura 41/2026', reference: null },
-      { row: 4, bookingDate: '2026-10-28', valueDate: '2026-10-28', amount: '-89.90', counterpartyName: null, entryKind: 'transaction', originalAmount: null, originalCurrency: null, providerTransactionId: null, providerType: null, remittance: '<b>Canone</b> hosting =SOMMA(A1:A2)', reference: null },
-      { row: 5, bookingDate: '2026-10-27', valueDate: '2026-10-27', amount: '-1250.00', counterpartyName: null, entryKind: 'transaction', originalAmount: null, originalCurrency: null, providerTransactionId: null, providerType: null, remittance: 'Distinta stipendi', reference: null },
+      { row: 3, bookingDate: '2026-10-30', valueDate: '2026-10-30', amount: '2400.00', counterpartyName: null, entryKind: 'transaction', originalAmount: null, originalCurrency: null, providerTransactionId: null, providerType: null, details: null, remittance: 'Bonifico da Cliente Dimostrativo Srl saldo fattura 41/2026', reference: null },
+      { row: 4, bookingDate: '2026-10-28', valueDate: '2026-10-28', amount: '-89.90', counterpartyName: null, entryKind: 'transaction', originalAmount: null, originalCurrency: null, providerTransactionId: null, providerType: null, details: null, remittance: '<b>Canone</b> hosting =SOMMA(A1:A2)', reference: null },
+      { row: 5, bookingDate: '2026-10-27', valueDate: '2026-10-27', amount: '-1250.00', counterpartyName: null, entryKind: 'transaction', originalAmount: null, originalCurrency: null, providerTransactionId: null, providerType: null, details: null, remittance: 'Distinta stipendi', reference: null },
     ],
   },
 };
@@ -230,6 +233,7 @@ export const DEMO_BANK_PROFILE_CONFIG: BankImportProfileConfig = {
     description: { kind: 'header', header: 'Descrizione' },
     counterparty: null,
     reference: null,
+    details: null,
     time: null,
     fee: null,
     net: null,
@@ -270,7 +274,7 @@ export const DEMO_BANK_CSV_UPLOAD: BankStatementUploadResponse = {
       pendingSkipped: 0,
     },
   ],
-  totals: { entriesRead: 3, entriesNew: 3, entriesExisting: 0, pendingSkipped: 0 },
+  totals: { entriesRead: 3, entriesNew: 3, entriesExisting: 0, entriesEnriched: 0, pendingSkipped: 0 },
   skipped: { reasons: {}, statuses: {} },
 };
 
@@ -405,7 +409,7 @@ export const DEMO_PAYPAL_UPLOAD: BankStatementUploadResponse = {
       skipped: { reasons: { FOREIGN_CURRENCY_CONVERTED: 4 }, statuses: {} },
     },
   ],
-  totals: { entriesRead: 5, entriesNew: 5, entriesExisting: 0, pendingSkipped: 0 },
+  totals: { entriesRead: 5, entriesNew: 5, entriesExisting: 0, entriesEnriched: 0, pendingSkipped: 0 },
   skipped: { reasons: { FOREIGN_CURRENCY_CONVERTED: 4 }, statuses: {} },
 };
 
@@ -486,3 +490,137 @@ export const DEMO_TRANSFERS: InternalTransferResponse[] = [
     cancelReason: null,
   },
 ];
+
+// ——— Dettagli dell'operazione (puntata 57, prompt 4): estratto inventato in stile Intesa Sanpaolo ———
+
+const DEMO_LONG_DETAILS =
+  'Bonifico a vostro favore disposto da CLIENTE DIMOSTRATIVO SRL Via Esempio 1 00100 Città Inventata causale SALDO FT 41/2026 DEL 01/10/2026 ' +
+  'riferimento operazione 0000000000000000000000000001 codice identificativo del pagamento DEMO-NON-VERO';
+
+/** Movimenti di un estratto Excel in stile Intesa: nessuna controparte, causale breve, dettagli lunghi (uno arricchito dopo). */
+export const DEMO_DETAILS_TRANSACTIONS: BankTransactionResponse[] = [
+  {
+    ...base,
+    id: '00000000-0000-4000-8000-0000000000d7',
+    bookingDate: '2026-10-30',
+    valueDate: '2026-10-30',
+    amount: '2400.00',
+    direction: 'incoming',
+    counterpartyName: null,
+    remittance: 'Bonifico a vostro favore',
+    details: DEMO_LONG_DETAILS,
+  },
+  {
+    ...base,
+    id: '00000000-0000-4000-8000-0000000000d8',
+    bookingDate: '2026-10-29',
+    valueDate: '2026-10-29',
+    amount: '-61.00',
+    direction: 'outgoing',
+    counterpartyName: null,
+    remittance: 'Addebito diretto',
+    // un markup nei dettagli resta testo semplice
+    details: 'Addebito SDD <b>Fornitore Esempio Spa</b> fattura A-81 mandato DEMO000001',
+    detailsImportId: '00000000-0000-4000-8000-0000000000c4',
+    transactionId: 'Addebito SDD Fornitore Esempio Spa fattura A-81',
+  },
+  {
+    ...base,
+    id: '00000000-0000-4000-8000-0000000000d9',
+    bookingDate: '2026-10-28',
+    valueDate: '2026-10-28',
+    amount: '-2.00',
+    direction: 'outgoing',
+    counterpartyName: null,
+    remittance: 'Commissioni',
+    details: null,
+  },
+];
+
+const DEMO_INTESA_ROWS: string[][] = [
+  ['Lista movimenti conto corrente dimostrativo', '', '', ''],
+  ['Data', 'Operazione', 'Dettagli', 'Importo'],
+  ['30/10/2026', 'Bonifico a vostro favore', DEMO_LONG_DETAILS, '2.400,00'],
+  ['29/10/2026', 'Addebito diretto', 'Addebito SDD <b>Fornitore Esempio Spa</b> fattura A-81 mandato DEMO000001', '-61,00'],
+  ['28/10/2026', 'Commissioni', '', '-2,00'],
+];
+
+/** Anteprima con i dettagli dell'operazione nella loro colonna. */
+export const DEMO_DETAILS_FILE_PREVIEW: BankStatementPreviewResponse = {
+  format: 'xlsx',
+  sheets: ['Lista movimenti'],
+  sheet: 'Lista movimenti',
+  detected: null,
+  rows: DEMO_INTESA_ROWS,
+  totalRows: 5,
+  columnCount: 4,
+  interpretation: {
+    ok: true,
+    movementCount: 3,
+    periodFrom: '2026-10-28',
+    periodTo: '2026-10-30',
+    totals: { incoming: '2400.00', outgoing: '-63.00', net: '2337.00' },
+    skipped: { reasons: {}, statuses: {} },
+    fileBalances: null,
+    movements: [
+      { row: 3, bookingDate: '2026-10-30', valueDate: null, amount: '2400.00', counterpartyName: null, entryKind: 'transaction', originalAmount: null, originalCurrency: null, providerTransactionId: null, providerType: null, remittance: 'Bonifico a vostro favore', reference: null, details: DEMO_LONG_DETAILS },
+      { row: 4, bookingDate: '2026-10-29', valueDate: null, amount: '-61.00', counterpartyName: null, entryKind: 'transaction', originalAmount: null, originalCurrency: null, providerTransactionId: null, providerType: null, remittance: 'Addebito diretto', reference: null, details: 'Addebito SDD <b>Fornitore Esempio Spa</b> fattura A-81 mandato DEMO000001' },
+      { row: 5, bookingDate: '2026-10-28', valueDate: null, amount: '-2.00', counterpartyName: null, entryKind: 'transaction', originalAmount: null, originalCurrency: null, providerTransactionId: null, providerType: null, remittance: 'Commissioni', reference: null, details: null },
+    ],
+  },
+};
+
+/** Lo stesso file letto con il profilo vecchio, i dettagli nel riferimento: la riga lunga ferma il caricamento. */
+export const DEMO_DETAILS_IN_REFERENCE_ERROR = {
+  statusCode: 422,
+  code: 'BANK_STATEMENT_INVALID',
+  message: 'Estratto non valido.',
+  reason: 'ROW_TEXT_TOO_LONG',
+  details: { row: 3, column: 'C', field: 'reference', max: 140, length: Array.from(DEMO_LONG_DETAILS).length },
+};
+
+/** Profilo salvato con i dettagli nel riferimento (com'era prima), per l'avviso e per i valori comuni di Intesa. */
+export const DEMO_DETAILS_OLD_PROFILE: BankImportProfileConfig = {
+  ...DEMO_BANK_PROFILE_CONFIG,
+  encoding: 'utf-8',
+  headerRow: 2,
+  skipBottom: 0,
+  columns: {
+    ...DEMO_BANK_PROFILE_CONFIG.columns,
+    bookingDate: { kind: 'header', header: 'Data' },
+    valueDate: null,
+    amount: { mode: 'single', amount: { kind: 'header', header: 'Importo' } },
+    description: { kind: 'header', header: 'Operazione' },
+    reference: { kind: 'header', header: 'Dettagli' },
+    details: null,
+  },
+};
+
+const { delimiter: _delimiter, encoding: _encoding, ...oldProfileCommon } = DEMO_DETAILS_OLD_PROFILE as Extract<BankImportProfileConfig, { format: 'csv' }>;
+
+/** Lo stesso profilo vecchio per Excel, primo foglio. */
+export const DEMO_DETAILS_OLD_XLSX_PROFILE: BankImportProfileConfig = { ...oldProfileCommon, format: 'xlsx', sheet: { kind: 'index', index: 1 } };
+
+/** Lo stesso file caricato di nuovo con il profilo nuovo: due movimenti già presenti ricevono i dettagli. */
+export const DEMO_DETAILS_UPLOAD: BankStatementUploadResponse = {
+  fileSha256: 'c5f3e4d6a7b8190099887766554433221100998877665544332211009988776a',
+  fileName: 'lista-movimenti-ottobre.xlsx',
+  imports: [
+    {
+      ...(DEMO_BANK_CSV_UPLOAD.imports[0] as BankStatementImportResponse),
+      id: '00000000-0000-4000-8000-0000000000c4',
+      fileName: 'lista-movimenti-ottobre.xlsx',
+      fileSha256: 'c5f3e4d6a7b8190099887766554433221100998877665544332211009988776a',
+      format: 'xlsx',
+      profileVersion: 3,
+      periodFrom: '2026-10-28',
+      periodTo: '2026-10-30',
+      entriesRead: 3,
+      entriesNew: 1,
+      entriesExisting: 2,
+      entriesEnriched: 2,
+    },
+  ],
+  totals: { entriesRead: 3, entriesNew: 1, entriesExisting: 2, entriesEnriched: 2, pendingSkipped: 0 },
+  skipped: { reasons: {}, statuses: {} },
+};

@@ -3,7 +3,7 @@
 // testo: un markup nella causale resta lettere).
 import type { BankAccountResponse, BankStatementImportResponse, BankTransactionResponse, BankTransactionTotals } from '@iconweave/contracts';
 import Link from 'next/link';
-import { BANK_DIRECTION, accountLabel } from '../lib/bank-labels';
+import { BANK_DIRECTION, accountLabel, detailsPreview } from '../lib/bank-labels';
 import { isNegative } from '../lib/commission-labels';
 import { countLabel, formatAmount, formatDate, formatDateTime } from '../lib/format';
 import { BankIcon } from './icons';
@@ -78,10 +78,28 @@ export const importColumns: ReadonlyArray<Column<BankStatementImportResponse>> =
   { header: 'Periodo', cell: (row) => `${formatDate(row.periodFrom)} – ${formatDate(row.periodTo)}` },
   {
     header: 'Movimenti',
-    cell: (row) => `${countLabel(row.entriesNew, 'nuovo', 'nuovi')}, ${countLabel(row.entriesExisting, 'già presente', 'già presenti')}`,
+    cell: (row) =>
+      `${countLabel(row.entriesNew, 'nuovo', 'nuovi')}, ${countLabel(row.entriesExisting, 'già presente', 'già presenti')}` +
+      (row.entriesEnriched > 0 ? `, ${countLabel(row.entriesEnriched, 'arricchito', 'arricchiti')}` : ''),
   },
   { header: 'Saldo finale', numeric: true, cell: (row) => (row.closingBalance === null ? <span className="bank-note">non scritto</span> : <BalanceAmount amount={row.closingBalance} />) },
 ];
+
+/**
+ * Dettagli dell'operazione negli elenchi (puntata 57, prompt 4): accorciati alla vista, interi al passaggio del
+ * puntatore e nella scheda del movimento; come testo semplice. Possono contenere nomi e IBAN: solo nelle pagine riservate.
+ */
+export function TransactionDetails({ details, full = false }: { details: string | null; full?: boolean }) {
+  if (details === null) return null;
+  if (full) return <span className="bank-text bank-details bank-details-full">{details}</span>;
+  const preview = detailsPreview(details);
+  return (
+    <span className="bank-text bank-note bank-details" title={preview.truncated ? details : undefined}>
+      {preview.text}
+      {preview.truncated && <span className="sr-only"> (accorciati: interi nella scheda del movimento)</span>}
+    </span>
+  );
+}
 
 /** Colonne dei movimenti; senza il conto quando l'elenco è già di un conto solo. */
 export function transactionColumns(withAccount: boolean): ReadonlyArray<Column<BankTransactionResponse>> {
@@ -103,7 +121,8 @@ export function transactionColumns(withAccount: boolean): ReadonlyArray<Column<B
       header: 'Causale',
       cell: (row) => (
         <>
-          <span className="bank-text bank-remittance">{row.remittance ?? (row.entryKind === 'fee' ? 'Commissione PayPal' : '—')}</span>
+          <span className="bank-text bank-remittance">{row.remittance ?? (row.entryKind === 'fee' ? 'Commissione PayPal' : row.details === null ? '—' : '')}</span>
+          <TransactionDetails details={row.details} />
           <TransactionMarkers row={row} />
         </>
       ),

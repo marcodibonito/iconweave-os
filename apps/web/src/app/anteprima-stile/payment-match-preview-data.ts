@@ -20,6 +20,7 @@ const movement = (
   amount: string,
   counterpartyName: string | null,
   remittance: string | null,
+  details: string | null = null,
 ): PaymentMatchMovementView => ({
   transactionId: id,
   accountId: accountKind === 'bank' ? BANK : PAYPAL,
@@ -33,6 +34,7 @@ const movement = (
   counterpartyName,
   remittance,
   reference: null,
+  details,
 });
 
 const installment = (
@@ -66,7 +68,17 @@ const installment = (
 });
 
 const MOVE_IN = movement('00000000-0000-4000-8000-0000000000e1', 'bank', '2026-10-30', '2400.00', 'Cliente Dimostrativo Srl', 'Saldo fattura 41/2026');
-const MOVE_COMBO = movement('00000000-0000-4000-8000-0000000000e2', 'bank', '2026-10-15', '1500.00', 'Cliente Dimostrativo Srl', 'Bonifico fatture 38 e 39');
+// estratto in stile Intesa Sanpaolo (puntata 57, prompt 4): nessuna controparte, numeri e nome solo nei dettagli
+const MOVE_COMBO = movement(
+  '00000000-0000-4000-8000-0000000000e2',
+  'bank',
+  '2026-10-15',
+  '1500.00',
+  null,
+  'Bonifico a vostro favore',
+  'Bonifico disposto da CLIENTE DIMOSTRATIVO SRL Via Esempio 1 Città Inventata causale SALDO FT 38/2026 E FT 39/2026 ' +
+    'riferimento operazione 0000000000000000000000000001 codice identificativo dimostrativo',
+);
 const MOVE_OUT = movement('00000000-0000-4000-8000-0000000000e3', 'paypal', '2026-10-25', '-89.90', 'Fornitore <b>Esempio</b>', '<script>alert(1)</script> canone');
 
 // Rata aperta (da pagare in FIC) che scade il giorno del bonifico: la proposta sicura la copre.

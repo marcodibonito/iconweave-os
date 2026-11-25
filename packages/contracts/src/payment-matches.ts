@@ -250,7 +250,11 @@ export const paymentMatchCancelSchema = z.strictObject({
 });
 export type PaymentMatchCancel = z.output<typeof paymentMatchCancelSchema>;
 
-/** Movimento visto dalla riconciliazione. Controparte, causale e riferimento sono testo semplice; mai l'IBAN. */
+/**
+ * Movimento visto dalla riconciliazione. Controparte, causale, riferimento e dettagli sono testo semplice; mai il campo
+ * IBAN della controparte. I dettagli possono contenere nomi e IBAN scritti dalla banca: restano nell'interfaccia del
+ * proprietario, mai nei log, nelle notifiche o verso i modelli.
+ */
 export interface PaymentMatchMovementView {
   transactionId: string;
   accountId: string;
@@ -266,6 +270,8 @@ export interface PaymentMatchMovementView {
   remittance: string | null;
   /** Riferimento dell'operazione (per PayPal la «N. fattura pro-forma»). */
   reference: string | null;
+  /** Dettagli dell'operazione (colonna lunga dei file CSV ed Excel, puntata 57 prompt 4); null se mancano. */
+  details: string | null;
 }
 
 /** Rata vista dalla riconciliazione, con la fattura e la controparte. */

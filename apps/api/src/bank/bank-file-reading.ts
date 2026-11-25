@@ -101,6 +101,7 @@ export function previewBankFile(format: BankFileFormat, bytes: Uint8Array, profi
           counterpartyName: m.counterpartyName,
           remittance: m.remittance,
           reference: m.transactionId,
+          details: m.details,
           entryKind: m.entryKind,
           originalAmount: m.originalAmount,
           originalCurrency: m.originalCurrency,

@@ -31,7 +31,7 @@ import {
   MOVEMENT_SITUATION,
   OPEN_INSTALLMENT_RULE,
 } from '../lib/payment-match-labels';
-import { SignedAmount } from './bank';
+import { SignedAmount, TransactionDetails } from './bank';
 import { ShieldIcon } from './icons';
 import { ProposalCheckbox } from './payment-match-batch';
 import { ActionForm, DialogButton, DialogCancel, FormActions, SubmitButton, TextAreaField } from './form';
@@ -58,6 +58,7 @@ export function MatchMovementView({ movement }: { movement: PaymentMatchMovement
         <span className="bank-note bank-original">in origine {money(movement.originalAmount, movement.originalCurrency)}</span>
       )}
       {detail && <span className="bank-text bank-note bank-original">{detail}</span>}
+      {movement.details !== null && movement.details !== detail && <TransactionDetails details={movement.details} />}
     </span>
   );
 }

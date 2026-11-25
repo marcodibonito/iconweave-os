@@ -243,6 +243,50 @@ describe('XLSX', () => {
     expect(readBankXlsx(long)).toMatchObject({ ok: false, error: { code: 'CELL_TOO_LONG', details: { row: 1, column: 'A' } } });
   });
 
+  it('dettagli dell\'operazione lunghi (puntata 57, prompt 4): letti interi dal foglio, mai troncati', () => {
+    // foglio in stile Intesa Sanpaolo, inventato: intestazioni dopo righe d'intestazione del conto, «Dettagli» oltre 140
+    const details = `COD. DISP.: 0126111000123 ${'BONIFICO SEPA A VOSTRO FAVORE '.repeat(6)}SALDO FT 42 ORDINANTE ALFA SVILUPPO SRL`;
+    expect(Array.from(details).length).toBeGreaterThan(200);
+    const bytes = bankXlsxBytes({
+      sheets: [
+        {
+          name: 'Lista movimenti',
+          rows: [['Conto 1000/0001'], [], ['Data', 'Operazione', 'Dettagli', 'Importo'], [46329, 'Accredito bonifico istantaneo', details, 122], [46330, 'Pagamento POS', null, -9.9]],
+        },
+      ],
+    });
+    const raw = readBankXlsx(bytes);
+    if (!raw.ok) throw new Error(raw.error.message);
+    const profile: BankXlsxProfile = {
+      format: 'xlsx',
+      sheet: { kind: 'index', index: 1 },
+      headerRow: 3,
+      skipTop: 0,
+      skipBottom: 0,
+      dateFormat: 'dd/mm/yyyy',
+      decimalSeparator: ',',
+      thousandsSeparator: '.',
+      columns: {
+        bookingDate: { kind: 'header', header: 'Data' },
+        valueDate: null,
+        amount: { mode: 'single', amount: { kind: 'header', header: 'Importo' } },
+        description: { kind: 'header', header: 'Operazione' },
+        details: { kind: 'header', header: 'Dettagli' },
+        counterparty: null,
+        reference: null,
+      },
+    };
+    const read = readBankFileRows(profile, raw.rows, { date1904: raw.date1904 });
+    if (!read.ok) throw new Error(read.error.message);
+    expect(read.movements.map((m) => [m.amount, m.remittance, m.details])).toEqual([
+      ['122.00', 'Accredito bonifico istantaneo', details.trim()],
+      ['-9.90', 'Pagamento POS', null],
+    ]);
+    // con la colonna nel riferimento (140 caratteri) il file non si legge, e lo dice
+    const old = readBankFileRows({ ...profile, columns: { ...profile.columns, details: null, reference: { kind: 'header', header: 'Dettagli' } } }, raw.rows);
+    expect(old).toMatchObject({ ok: false, error: { code: 'ROW_TEXT_TOO_LONG', details: { row: 4, column: 'C', field: 'reference' } } });
+  });
+
   it('i codici d\'errore dei lettori sono quelli di core', () => {
     for (const code of ['FILE_TOO_LARGE', 'FILE_MALFORMED', 'XLSX_ZIP_BOMB', 'XLSX_MACRO_FORBIDDEN', 'SHEET_NOT_FOUND', 'TOO_MANY_ROWS', 'TOO_MANY_COLUMNS', 'ENCODING_INVALID']) {
       expect(BANK_FILE_ERROR_CODES).toContain(code);
@@ -273,6 +317,13 @@ describe('copie delle costanti nei contratti', () => {
       core.BANK_PROFILE_MAX_SKIP,
       core.BANK_PROFILE_MAX_HEADER_ROW,
       core.BANK_PROFILE_HEADER_MAX_LENGTH,
+    ]);
+    // tetti dei testi dei movimenti, dettagli dell'operazione compresi (puntata 57, prompt 4)
+    expect([contracts.BANK_REMITTANCE_MAX_LENGTH, contracts.BANK_DETAILS_MAX_LENGTH, contracts.BANK_COUNTERPARTY_MAX_LENGTH, contracts.BANK_REFERENCE_MAX_LENGTH]).toEqual([
+      core.BANK_REMITTANCE_MAX_LENGTH,
+      core.BANK_DETAILS_MAX_LENGTH,
+      core.BANK_COUNTERPARTY_MAX_LENGTH,
+      core.BANK_REFERENCE_MAX_LENGTH,
     ]);
     // conto PayPal e giroconti (puntata 56)
     expect([...contracts.BANK_ACTIVITY_COLUMNS]).toEqual([...core.BANK_ACTIVITY_COLUMNS]);

@@ -1787,8 +1787,23 @@ guardare» («Chiusa in Fatture in Cloud», non da riconciliare): il riepilogo c
 (`{direction, reason, currency, count, amount}`, precedenza stornata, sparita, pagata); da guardare resta solo
 `paid_at_bank_not_in_fic`; rate e riconciliazione nella fattura portano `open` e `notOpenReasons`, e le schede di fattura e
 movimento dicono in parole perché una rata non si abbina.
-Prove: 3710 senza database (core 663, governor 114, contratti 403, database 63, integrations 345, API 111, worker 133,
-interfaccia 1878), 1790 su PostgreSQL reale (database 713, integrations 152, API 700, worker 225). Tutto il resto indicato qui
+Dettagli dell'operazione (25/11/2026, Prompt 4 della puntata 57, segnalazione del proprietario con l'elenco movimenti di
+Intesa in Excel, letto in locale e non salvato: la colonna C «Dettagli», fino a 244 caratteri, finiva nel riferimento da
+140 troncato in silenzio, e il confronto non la guardava): colonna facoltativa `details` («Dettagli dell'operazione») nel
+profilo CSV ed Excel, fino a `BANK_DETAILS_MAX_LENGTH` = 2000; nessun testo dei file CSV ed Excel si tronca più: oltre il
+tetto errore di riga `ROW_TEXT_TOO_LONG` con riga, colonna, campo, tetto e lunghezza, che per i testi brevi invita a usare
+la colonna dei dettagli (il CAMT.053 resta com'era). La migrazione 0054 (nessuna tabella nuova: 72) aggiunge
+`bank_transactions.details` e `details_import_id` (caricamento dello stesso conto che li ha portati) e
+`bank_statement_imports.entries_enriched`; il guardiano dei movimenti ammette una sola modifica, `details` da null a un
+valore con il suo caricamento nella stessa transazione («arricchimento», una volta sola: `bank_transactions_details_once`).
+I dettagli non entrano nella chiave di deduplica: sul file vero di Intesa le 294 chiavi lette con il profilo nuovo sono
+uguali a quelle salvate. Confronto: numero della fattura cercato anche nei dettagli, `NAME_IN_REMITTANCE` sull'unione di
+causale e dettagli. Interfaccia: dettagli nell'elenco (accorciati con il testo intero nel `title`), nella scheda del
+movimento, nelle proposte, nell'abbinamento a mano e nell'anteprima; ricerca anche nei dettagli; arricchiti nel
+caricamento; nel profilo il campo nuovo, l'avviso se il riferimento si chiama «Dettagli…» e i valori comuni proposti per
+Intesa Sanpaolo (`?proposto=intesa`: Data, Operazione, Dettagli, Importo), mai salvati senza conferma.
+Prove: 3735 senza database (core 672, governor 114, contratti 404, database 63, integrations 346, API 111, worker 133,
+interfaccia 1892), 1807 su PostgreSQL reale (database 724, integrations 152, API 706, worker 225). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

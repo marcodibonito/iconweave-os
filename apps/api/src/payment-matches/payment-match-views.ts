@@ -41,6 +41,7 @@ export function movementView(row: PaymentMatchMovementRow): PaymentMatchMovement
     counterpartyName: row.counterpartyName,
     remittance: row.remittance,
     reference: row.transactionId,
+    details: row.details,
   };
 }
 

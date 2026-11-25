@@ -58,6 +58,18 @@ describe('profilo di lettura', () => {
     expect(firstPath({ ...base, format: 'xlsx' })).toBe('sheet');
   });
 
+  it('dettagli dell\'operazione (puntata 57, prompt 4): facoltativi, null nei profili di prima, regole delle altre colonne', () => {
+    expect(bankImportProfileConfigSchema.parse(base).columns.details).toBeNull();
+    const withDetails = bankImportProfileConfigSchema.parse({ ...base, columns: { ...base.columns, details: { kind: 'header', header: ' Dettagli ' } } });
+    expect(withDetails.columns.details).toEqual({ kind: 'header', header: 'Dettagli' });
+    expect(firstPath({ ...base, columns: { ...base.columns, details: { kind: 'header', header: '' } } })).toBe('columns.details.header');
+    expect(firstPath({ ...base, columns: { ...base.columns, details: { kind: 'letter', letter: 'BI' } } })).toBe('columns.details.letter');
+    // senza la riga delle intestazioni anche i dettagli si indicano per lettera
+    expect(firstPath({ ...base, headerRow: null, columns: { ...base.columns, bookingDate: { kind: 'letter', letter: 'A' }, details: { kind: 'header', header: 'Dettagli' } } })).toBe(
+      'columns.details.header',
+    );
+  });
+
   it('Excel: foglio per numero (da 1) o per nome', () => {
     const { delimiter: _d, encoding: _e, ...rest } = base;
     expect(bankImportProfileConfigSchema.safeParse({ ...rest, format: 'xlsx', sheet: { kind: 'index', index: 1 } }).success).toBe(true);

@@ -18,9 +18,22 @@
 //   sono date seriali di Excel (sistema 1900, o 1904 se il file lo dichiara);
 // - dare e avere: due colonne con l'importo senza segno; vale la colonna (il dare è un'uscita), uno zero conta come
 //   cella vuota, esattamente una delle due piena per riga;
-// - i testi (causale, controparte, riferimento) restano testo letterale anche se cominciano con `=`, `+`, `-`, `@`: non
-//   si calcola nulla, si toglie solo ciò che `cleanBankText` toglie (caratteri di controllo, spazi ripetuti).
-import { amountToCents, centsToAmount, cleanBankText, BANK_COUNTERPARTY_MAX_LENGTH, BANK_REFERENCE_MAX_LENGTH, BANK_REMITTANCE_MAX_LENGTH, type BankEntry } from './camt053-rules.js';
+// - i testi (causale, dettagli, controparte, riferimento) restano testo letterale anche se cominciano con `=`, `+`, `-`,
+//   `@`: non si calcola nulla, si toglie solo ciò che `normalizeBankText` toglie (caratteri di controllo, spazi ripetuti);
+// - un testo non si tronca mai (puntata 57, prompt 4): oltre il tetto del suo campo la riga non si legge
+//   (`ROW_TEXT_TOO_LONG` con riga, colonna, campo, tetto e lunghezza). I dettagli dell'operazione (`details`, la colonna
+//   lunga di molte banche) arrivano a `BANK_DETAILS_MAX_LENGTH` caratteri e non entrano nella chiave di deduplica: lo
+//   stesso file letto con o senza la colonna dei dettagli riconosce gli stessi movimenti.
+import {
+  amountToCents,
+  centsToAmount,
+  normalizeBankText,
+  BANK_COUNTERPARTY_MAX_LENGTH,
+  BANK_DETAILS_MAX_LENGTH,
+  BANK_REFERENCE_MAX_LENGTH,
+  BANK_REMITTANCE_MAX_LENGTH,
+  type BankEntry,
+} from './camt053-rules.js';
 
 export const BANK_FILE_FORMATS = ['csv', 'xlsx'] as const;
 export type BankFileFormat = (typeof BANK_FILE_FORMATS)[number];
@@ -88,6 +101,8 @@ export const BANK_FILE_ERROR_CODES = [
   'ROW_TRANSACTION_ID_DUPLICATE',
   'ROW_BALANCE_INVALID',
   'RUNNING_BALANCE_MISMATCH',
+  // testo oltre il tetto del suo campo: mai troncato (puntata 57, prompt 4)
+  'ROW_TEXT_TOO_LONG',
 ] as const;
 export type BankFileErrorCode = (typeof BANK_FILE_ERROR_CODES)[number];
 
@@ -122,6 +137,11 @@ export interface BankProfileColumns {
   valueDate: BankColumnRef | null;
   amount: BankAmountColumns;
   description: BankColumnRef | null;
+  /**
+   * Dettagli dell'operazione (puntata 57, prompt 4): la colonna lunga con la causale vera, fino a
+   * `BANK_DETAILS_MAX_LENGTH` caratteri. Facoltativa: un profilo salvato prima non la ha e si legge come sempre.
+   */
+  details?: BankColumnRef | null;
   counterparty: BankColumnRef | null;
   reference: BankColumnRef | null;
   // Forma 2 (conto PayPal): colonne facoltative. Un profilo salvato prima non le ha e si legge come sempre; basta una di
@@ -374,6 +394,8 @@ export interface BankMovementExtras {
   providerTransactionId: string | null;
   providerReferenceId: string | null;
   providerType: string | null;
+  /** Dettagli dell'operazione (colonna `details` del profilo), interi; null senza la colonna o con la cella vuota. */
+  details: string | null;
 }
 
 /** Movimento letto da un file con il profilo: la forma dei movimenti CAMT.053 più la riga del file e i dati in più. */
@@ -412,6 +434,7 @@ type FieldName =
   | 'debit'
   | 'credit'
   | 'description'
+  | 'details'
   | 'counterparty'
   | 'reference'
   | BankActivityColumn;
@@ -423,6 +446,7 @@ const FIELD_WORDS: Readonly<Record<FieldName, string>> = {
   debit: 'dare',
   credit: 'avere',
   description: 'causale',
+  details: 'dettagli dell’operazione',
   counterparty: 'controparte',
   reference: 'riferimento',
   time: 'ora',
@@ -538,9 +562,30 @@ function readAmount(cell: BankRawCell | undefined, profile: BankImportProfileCon
   return cents;
 }
 
+/** Campi brevi per cui, oltre il tetto, l'errore invita a usare la colonna dei dettagli dell'operazione. */
+const SHORT_TEXT_FIELDS: ReadonlySet<FieldName> = new Set(['reference', 'counterparty', 'type', 'status']);
+
+/**
+ * Testo di una cella, normalizzato e mai troncato: oltre `max` punti di codice ⇒ `ROW_TEXT_TOO_LONG` con riga, colonna,
+ * campo, tetto e lunghezza (mai il contenuto). Per un campo breve (riferimento, controparte…) il messaggio dice di
+ * indicare una colonna lunga come «Dettagli dell'operazione».
+ */
 function readText(cell: BankRawCell | undefined, max: number, context: CellContext): string | null {
   checkComputed(cell, context);
-  return cleanBankText(rawCellText(cell), max);
+  const text = normalizeBankText(rawCellText(cell));
+  if (text === null) return null;
+  const length = Array.from(text).length;
+  if (length > max) {
+    const hint = SHORT_TEXT_FIELDS.has(context.field)
+      ? ` Se la colonna contiene i dettagli dell'operazione, indicala nel profilo come «Dettagli dell'operazione» (fino a ${BANK_DETAILS_MAX_LENGTH} caratteri).`
+      : '';
+    return rowFail(
+      'ROW_TEXT_TOO_LONG',
+      `Riga ${context.row}, colonna ${columnLetter(context.column)} (${FIELD_WORDS[context.field]}): il testo ha ${length} caratteri, al più ${max}.${hint}`,
+      { ...where(context), max, length },
+    );
+  }
+  return text;
 }
 
 /**
@@ -598,6 +643,7 @@ const NO_EXTRAS: BankMovementExtras = {
   providerTransactionId: null,
   providerReferenceId: null,
   providerType: null,
+  details: null,
 };
 
 type ColumnIndexes = Partial<Record<BankActivityColumn, number>>;
@@ -617,6 +663,7 @@ interface ParsedRow {
   balance: bigint | null;
   counterpartyName: string | null;
   remittance: string | null;
+  details: string | null;
   reference: string | null;
   providerType: string | null;
   transactionId: string | null;
@@ -640,6 +687,7 @@ function mapRows(profile: BankImportProfileConfig, rows: readonly BankRawRow[], 
       ? { mode: 'single' as const, amount: at(columns.amount.amount, 'amount') }
       : { mode: 'debit_credit' as const, debit: at(columns.amount.debit, 'debit'), credit: at(columns.amount.credit, 'credit') };
   const descriptionColumn = columns.description ? at(columns.description, 'description') : null;
+  const detailsColumn = columns.details ? at(columns.details, 'details') : null;
   const counterpartyColumn = columns.counterparty ? at(columns.counterparty, 'counterparty') : null;
   const referenceColumn = columns.reference ? at(columns.reference, 'reference') : null;
   const activity: ColumnIndexes = {};
@@ -716,6 +764,7 @@ function mapRows(profile: BankImportProfileConfig, rows: readonly BankRawRow[], 
     const counterpartyName = counterpartyColumn === null ? null : readText(cell(counterpartyColumn), BANK_COUNTERPARTY_MAX_LENGTH, context(counterpartyColumn, 'counterparty'));
     const remittance = descriptionColumn === null ? null : readText(cell(descriptionColumn), BANK_REMITTANCE_MAX_LENGTH, context(descriptionColumn, 'description'));
     const reference = referenceColumn === null ? null : readText(cell(referenceColumn), BANK_REFERENCE_MAX_LENGTH, context(referenceColumn, 'reference'));
+    const details = detailsColumn === null ? null : readText(cell(detailsColumn), BANK_DETAILS_MAX_LENGTH, context(detailsColumn, 'details'));
     if (!activityMode) {
       if (cents === 0n) {
         const column = amountColumns.mode === 'single' ? amountColumns.amount : amountColumns.debit;
@@ -723,6 +772,7 @@ function mapRows(profile: BankImportProfileConfig, rows: readonly BankRawRow[], 
       }
       movements.push({
         ...NO_EXTRAS,
+        details,
         row: number,
         position: movements.length,
         bookingDate,
@@ -743,7 +793,7 @@ function mapRows(profile: BankImportProfileConfig, rows: readonly BankRawRow[], 
       });
       continue;
     }
-    parsed.push(readActivityRow({ profile, activity, cell, context, number, order: parsed.length, bookingDate, valueDate, gross: cents, counterpartyName, remittance, reference, status, optionalText }));
+    parsed.push(readActivityRow({ profile, activity, cell, context, number, order: parsed.length, bookingDate, valueDate, gross: cents, counterpartyName, remittance, details, reference, status, optionalText }));
   }
   const fileBalances = activityMode ? buildActivityMovements(parsed, activity, skip, movements) : null;
   if (movements.length === 0) {
@@ -768,6 +818,7 @@ function readActivityRow(input: {
   gross: bigint;
   counterpartyName: string | null;
   remittance: string | null;
+  details: string | null;
   reference: string | null;
   status: string | null;
   optionalText: (name: BankActivityColumn, max: number) => string | null;
@@ -788,7 +839,8 @@ function readActivityRow(input: {
   }
   let currency = 'EUR';
   if (activity.currency !== undefined) {
-    const text = input.optionalText('currency', 10);
+    // codici: nessun tetto di testo, li controlla la loro regola (tre lettere, codice senza spazi)
+    const text = input.optionalText('currency', BANK_FILE_MAX_CELL_LENGTH);
     const code = (text ?? '').toUpperCase();
     if (!/^[A-Z]{3}$/.test(code)) {
       rowFail('ROW_CURRENCY_INVALID', `Riga ${number}, colonna ${columnLetter(activity.currency)}: la valuta non è un codice di tre lettere (EUR, USD…).`, where(context(activity.currency, 'currency')));
@@ -796,7 +848,7 @@ function readActivityRow(input: {
     currency = code;
   }
   const balance = activity.balance === undefined ? null : readAmount(cell(activity.balance), profile, context(activity.balance, 'balance'), 'ROW_BALANCE_INVALID');
-  const transactionText = input.optionalText('transactionId', 200);
+  const transactionText = input.optionalText('transactionId', BANK_FILE_MAX_CELL_LENGTH);
   const transactionId = providerCode(transactionText);
   if (activity.transactionId !== undefined && transactionId === null) {
     rowFail(
@@ -818,10 +870,11 @@ function readActivityRow(input: {
     balance,
     counterpartyName: input.counterpartyName,
     remittance: input.remittance,
+    details: input.details,
     reference: input.reference,
     providerType: input.optionalText('type', 120),
     transactionId,
-    referenceId: providerCode(input.optionalText('referenceId', 200)),
+    referenceId: providerCode(input.optionalText('referenceId', BANK_FILE_MAX_CELL_LENGTH)),
   };
 }
 
@@ -1024,6 +1077,7 @@ function buildActivityMovements(
       counterpartyName: source?.counterpartyName ?? row.counterpartyName,
       remittance: row.remittance,
       transactionId: row.reference,
+      details: row.details,
       entryKind: 'transaction',
       parentPosition: null,
       originalAmount: source ? centsToAmount(source.gross) : null,
@@ -1041,6 +1095,7 @@ function buildActivityMovements(
         counterpartyName: null,
         remittance: null,
         transactionId: null,
+        details: null,
         entryKind: 'fee',
         parentPosition: position,
         originalAmount: null,

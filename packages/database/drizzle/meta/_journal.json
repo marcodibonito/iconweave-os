@@ -379,6 +379,13 @@
       "when": 1795598330761,
       "tag": "0053_rate_aperte",
       "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1795602620484,
+      "tag": "0054_dettagli_operazione",
+      "breakpoints": true
     }
   ]
 }

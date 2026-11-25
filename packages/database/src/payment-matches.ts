@@ -35,6 +35,8 @@ export interface PaymentMatchMovementRow {
   remittance: string | null;
   /** Riferimento dell'operazione e riferimento del creditore, uniti (per cercare il numero della fattura). */
   transactionId: string | null;
+  /** Dettagli dell'operazione (testo lungo dell'estratto, anche con nomi e IBAN: mai nei log). */
+  details: string | null;
   inInternalTransfer: boolean;
   allocated: string;
   allocatedCurrency: string | null;
@@ -79,7 +81,7 @@ const movementSelect = sql.raw(`
   t.id, t.account_id, a.name as account_name, a.kind as account_kind, t.booking_date::text as booking_date,
   t.amount::text as amount, t.currency, t.entry_kind, t.original_amount::text as original_amount, t.original_currency,
   t.counterparty_name, t.remittance, nullif(concat_ws(' ', t.transaction_id, t.creditor_reference), '') as reference,
-  ${MOVEMENT_IN_TRANSFER} as in_transfer,
+  t.details, ${MOVEMENT_IN_TRANSFER} as in_transfer,
   alloc.allocated, alloc.allocated_currency`);
 
 type MovementSqlRow = {
@@ -96,6 +98,7 @@ type MovementSqlRow = {
   counterparty_name: string | null;
   remittance: string | null;
   reference: string | null;
+  details: string | null;
   in_transfer: boolean;
   allocated: string;
   allocated_currency: string | null;
@@ -115,6 +118,7 @@ const toMovementRow = (row: MovementSqlRow): PaymentMatchMovementRow => ({
   counterpartyName: row.counterparty_name,
   remittance: row.remittance,
   transactionId: row.reference,
+  details: row.details,
   inInternalTransfer: row.in_transfer,
   allocated: row.allocated,
   allocatedCurrency: row.allocated_currency?.trim() ?? null,

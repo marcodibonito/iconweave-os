@@ -402,3 +402,93 @@ describe('caricamento CSV ed Excel', () => {
     expect(reply.body.imports[0]).toMatchObject({ format: 'camt053', camtVersion: '001.02', profileId: null, profileVersion: null, declaredBalances: null });
   });
 });
+
+describe('dettagli dell’operazione (puntata 57, prompt 4)', () => {
+  let intesa: BankAccountResponse;
+  const intesaHeader = ['Data', 'Operazione', 'Dettagli', 'Importo'];
+  const intesaCsv = (rows: string[][]) => bankCsvBytes([intesaHeader, ...rows]);
+  const longDetails = `Bonifico a vostro favore disposto da ALFA SVILUPPO SRL causale SALDO FT 42 DEL 01/10/2026 ${'riferimento operazione '.repeat(10)}`.trim();
+  const intesaProfile = (details: boolean): BankImportProfileConfigInput =>
+    csvProfile({
+      columns: {
+        bookingDate: { kind: 'header', header: 'Data' },
+        valueDate: null,
+        amount: { mode: 'single', amount: { kind: 'header', header: 'Importo' } },
+        description: { kind: 'header', header: 'Operazione' },
+        counterparty: null,
+        reference: details ? null : { kind: 'header', header: 'Dettagli' },
+        details: details ? { kind: 'header', header: 'Dettagli' } : null,
+      },
+    });
+  const shortRow = ['06/10/2026', 'Bonifico a vostro favore', 'SALDO FT 41 ORDINANTE BETA SRL', '300,00'];
+  const longRow = ['07/10/2026', 'Bonifico a vostro favore', longDetails, '1.250,00'];
+
+  beforeAll(async () => {
+    intesa = (await api<BankAccountResponse>('/bank-accounts', { body: { name: 'Conto Intesa', iban: FIXTURE_IBANS.nl } })).body;
+  });
+
+  it('profilo vecchio, dettagli nel riferimento: oltre 140 caratteri ⇒ 422 di riga che invita a usare la colonna dei dettagli', async () => {
+    expect(longDetails.length).toBeGreaterThan(140);
+    expect((await putProfile(intesa.id, 'csv', { expectedVersion: 0, config: intesaProfile(false) })).status).toBe(200);
+    const reply = await uploadCsv<ErrorResponse & { reason: string; details: Record<string, unknown> }>(intesaCsv([shortRow, longRow]), {
+      'x-bank-account-id': intesa.id,
+    });
+    expect(reply.status).toBe(422);
+    expect(reply.body).toMatchObject({ reason: 'ROW_TEXT_TOO_LONG', details: { row: 3, column: 'C', field: 'reference', max: 140 } });
+    expect(reply.body.message).toContain('Dettagli dell');
+    // il movimento corto entra con il profilo vecchio: i dettagli finiscono nel riferimento
+    const first = await uploadCsv(intesaCsv([shortRow]), { 'x-bank-account-id': intesa.id });
+    expect(first.status, JSON.stringify(first.body)).toBe(201);
+    expect(first.body.imports[0]).toMatchObject({ entriesNew: 1, entriesEnriched: 0 });
+    const list = await api<BankTransactionListResponse>(`/bank-transactions?accountId=${intesa.id}`);
+    expect(list.body.items[0]).toMatchObject({ transactionId: 'SALDO FT 41 ORDINANTE BETA SRL', details: null, detailsImportId: null });
+  });
+
+  it('profilo nuovo: dettagli interi, stessa chiave di prima, il movimento già presente si arricchisce una volta sola', async () => {
+    expect((await putProfile(intesa.id, 'csv', { expectedVersion: 1, config: intesaProfile(true) })).status).toBe(200);
+    const preview = await send<BankStatementPreviewResponse>('/bank-statements/preview', intesaCsv([shortRow, longRow]), BANK_FIXTURE_TYPES.csv, {
+      'x-bank-import-profile': encodeURIComponent(JSON.stringify(intesaProfile(true))),
+    });
+    expect(preview.status, JSON.stringify(preview.body)).toBe(200);
+    const interpretation = preview.body.interpretation;
+    expect(interpretation?.ok && interpretation.movements.map((m) => m.details)).toEqual(['SALDO FT 41 ORDINANTE BETA SRL', longDetails]);
+
+    const reply = await uploadCsv(intesaCsv([shortRow, longRow]), { 'x-bank-account-id': intesa.id });
+    expect(reply.status, JSON.stringify(reply.body)).toBe(201);
+    const imported = reply.body.imports[0];
+    expect(imported).toMatchObject({ entriesRead: 2, entriesNew: 1, entriesExisting: 1, entriesEnriched: 1 });
+    expect(reply.body.totals.entriesEnriched).toBe(1);
+    const list = await api<BankTransactionListResponse>(`/bank-transactions?accountId=${intesa.id}`);
+    expect(list.body.items).toHaveLength(2);
+    const old = list.body.items.find((t) => t.bookingDate === '2026-10-06');
+    const fresh = list.body.items.find((t) => t.bookingDate === '2026-10-07');
+    // il riferimento di prima resta: l'arricchimento aggiunge solo i dettagli
+    expect(old).toMatchObject({ transactionId: 'SALDO FT 41 ORDINANTE BETA SRL', details: 'SALDO FT 41 ORDINANTE BETA SRL', detailsImportId: imported?.id });
+    expect(fresh).toMatchObject({ transactionId: null, details: longDetails, detailsImportId: null });
+
+    // un terzo file con gli stessi movimenti: già presenti, nessun arricchimento
+    const again = await uploadCsv(intesaCsv([shortRow, longRow, ['08/10/2026', 'Canone', 'Canone mensile del conto', '-5,00']]), {
+      'x-bank-account-id': intesa.id,
+    });
+    expect(again.status, JSON.stringify(again.body)).toBe(201);
+    expect(again.body.imports[0]).toMatchObject({ entriesNew: 1, entriesExisting: 2, entriesEnriched: 0 });
+    const single = await api(`/bank-statements/${imported?.id}`);
+    expect(single.body).toMatchObject({ entriesEnriched: 1 });
+  });
+
+  it('la ricerca dei movimenti guarda anche nei dettagli', async () => {
+    const found = await api<BankTransactionListResponse>(`/bank-transactions?accountId=${intesa.id}&q=${encodeURIComponent('alfa sviluppo')}`);
+    expect(found.body.items.map((t) => t.bookingDate)).toEqual(['2026-10-07']);
+  });
+
+  it('dettagli oltre 2000 caratteri ⇒ 422 sulla cella (il tetto di ogni cella del file è lo stesso), niente entra', async () => {
+    const reply = await uploadCsv<ErrorResponse & { reason: string; details: Record<string, unknown> }>(
+      intesaCsv([['09/10/2026', 'Bonifico', 'x'.repeat(2001), '1,00']]),
+      { 'x-bank-account-id': intesa.id },
+    );
+    expect(reply.status).toBe(422);
+    expect(reply.body).toMatchObject({ reason: 'CELL_TOO_LONG', details: { row: 2, column: 'C' } });
+    const accountNow = await api<BankAccountResponse>(`/bank-accounts/${intesa.id}`);
+    expect(accountNow.body.transactionCount).toBe(3);
+  });
+});

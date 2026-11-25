@@ -63,7 +63,7 @@ export class BankTransactionsService {
       query.to ? lte(bankTransactions.bookingDate, query.to) : undefined,
       query.direction === 'incoming' ? gt(bankTransactions.amount, '0') : undefined,
       query.direction === 'outgoing' ? lt(bankTransactions.amount, '0') : undefined,
-      textSearch(query.q, [bankTransactions.counterpartyName, bankTransactions.remittance]),
+      textSearch(query.q, [bankTransactions.counterpartyName, bankTransactions.remittance, bankTransactions.details]),
       query.transfer === undefined ? undefined : query.transfer === 'confirmed' ? sql`exists (${confirmedTransfer})` : sql`not exists (${confirmedTransfer})`,
       query.match === undefined
         ? undefined

@@ -148,6 +148,7 @@ const FIELD_WORDS: Readonly<Record<string, string>> = {
   description: 'causale',
   counterparty: 'controparte',
   reference: 'riferimento',
+  details: 'dettagli dell’operazione',
   time: 'ora',
   fee: 'commissione',
   net: 'netto',
@@ -276,6 +277,18 @@ export function statementErrorText(reason: BankStatementErrorReason, details: De
         `Il saldo progressivo non torna${cell(details)}: atteso ${amount(detail(details, 'expected'))}, nel file ` +
         `${amount(detail(details, 'found'))}. Forse mancano righe o il file è filtrato: esporta tutte le attività del periodo.`
       );
+    // dettagli dell'operazione (puntata 57, prompt 4): un testo non si tronca mai
+    case 'ROW_TEXT_TOO_LONG': {
+      const max = detail(details, 'max');
+      const length = detail(details, 'length');
+      const sizes = length !== null && max !== null ? ` (${length} caratteri, al più ${max})` : max !== null ? ` (al più ${max} caratteri)` : '';
+      const field = detail(details, 'field');
+      const hint =
+        field === 'details' || field === 'description'
+          ? ' Un testo non si accorcia: controlla che la colonna del profilo sia quella giusta.'
+          : ' Un testo non si accorcia: se la colonna contiene i dettagli dell’operazione (la causale lunga), indicala nel profilo come «Dettagli dell’operazione», che tiene fino a 2000 caratteri.';
+      return `Testo troppo lungo${cell(details)}${fieldWord(details)}${sizes}.${hint}`;
+    }
   }
 }
 
@@ -390,6 +403,10 @@ export function uploadSuccessState(response: BankStatementUploadResponse): FormS
       : `Caricato «${response.fileName}»: ${countLabel(totals.entriesNew, 'movimento nuovo', 'movimenti nuovi')}` +
         (totals.entriesExisting > 0 ? `, ${countLabel(totals.entriesExisting, 'già presente', 'già presenti')} non ripetuti` : '') +
         '.';
+  const enrichedMessage =
+    totals.entriesEnriched > 0
+      ? ` ${countLabel(totals.entriesEnriched, 'movimento già presente ha ricevuto', 'movimenti già presenti hanno ricevuto')} i dettagli dell’operazione.`
+      : '';
   const results: FormResultRow[] = response.imports.map((row) => ({
     key: row.id,
     tone: 'success',
@@ -397,6 +414,7 @@ export function uploadSuccessState(response: BankStatementUploadResponse): FormS
     text:
       `Dal ${formatDate(row.periodFrom)} al ${formatDate(row.periodTo)}: ${countLabel(row.entriesRead, 'movimento letto', 'movimenti letti')}, ` +
       `${row.entriesNew} ${row.entriesNew === 1 ? 'nuovo' : 'nuovi'}, ${row.entriesExisting} già ${row.entriesExisting === 1 ? 'presente' : 'presenti'}` +
+      (row.entriesEnriched > 0 ? `, ${countLabel(row.entriesEnriched, 'arricchito', 'arricchiti')} con i dettagli dell’operazione` : '') +
       (row.pendingSkipped > 0 ? `, ${countLabel(row.pendingSkipped, 'non contabilizzato saltato', 'non contabilizzati saltati')}` : '') +
       (row.closingBalance === null
         ? '. Senza saldi: il saldo del conto resta quello dell’ultimo estratto che ne ha uno.'
@@ -405,7 +423,7 @@ export function uploadSuccessState(response: BankStatementUploadResponse): FormS
     href: `/banca/caricamenti/${row.id}`,
     hrefLabel: 'Apri il caricamento',
   }));
-  return { status: 'success', fieldErrors: {}, message, results };
+  return { status: 'success', fieldErrors: {}, message: message + enrichedMessage, results };
 }
 
 /** IBAN dell'azienda a gruppi di quattro, per leggerlo (`IT60 X054 2811 …`). */
@@ -431,4 +449,20 @@ export function balanceSourceText(row: Pick<BankStatementImportResponse, 'format
   return which === 'opening'
     ? 'Ricavato dal saldo finale scritto da te, togliendo i movimenti del file.'
     : 'Ricavato dal saldo iniziale scritto da te, sommando i movimenti del file.';
+}
+
+/** Lunghezza dei dettagli dell'operazione negli elenchi: oltre si tronca alla vista (interi al passaggio e nella scheda). */
+export const DETAILS_PREVIEW_LENGTH = 120;
+
+/**
+ * Dettagli dell'operazione accorciati per gli elenchi, in punti di codice, a una parola intera quando possibile, con «…».
+ * Solo presentazione: il dato salvato resta intero.
+ */
+export function detailsPreview(text: string, max: number = DETAILS_PREVIEW_LENGTH): { text: string; truncated: boolean } {
+  const chars = Array.from(text);
+  if (chars.length <= max) return { text, truncated: false };
+  const cut = chars.slice(0, max).join('');
+  const space = cut.lastIndexOf(' ');
+  const base = space >= Math.floor(max * 0.6) ? cut.slice(0, space) : cut;
+  return { text: `${base.trimEnd()}…`, truncated: true };
 }

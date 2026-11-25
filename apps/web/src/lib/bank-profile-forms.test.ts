@@ -1,6 +1,19 @@
 import { bankImportProfileConfigSchema } from '@iconweave/contracts';
 import { describe, expect, it } from 'vitest';
-import { describeProfile, paypalPresetConfig, presetLanguageOf, profileFieldOf, profileFieldOfApi, profileFormValues, profileFromForm } from './bank-profile-forms';
+import {
+  describeProfile,
+  detailsInReferenceWarning,
+  intesaPresetConfig,
+  isIntesaPreset,
+  PROFILE_BASE_HINT,
+  PROFILE_COLUMN_LABEL,
+  paypalPresetConfig,
+  presetLanguageOf,
+  profileFieldOf,
+  profileFieldOfApi,
+  profileFormValues,
+  profileFromForm,
+} from './bank-profile-forms';
 
 const form = (values: Record<string, string>): FormData => {
   const data = new FormData();
@@ -199,5 +212,92 @@ describe('rapporto delle attività (PayPal, puntata 56)', () => {
     expect(presetLanguageOf('paypal-en')).toBe('en');
     expect(presetLanguageOf('altro')).toBeNull();
     expect(presetLanguageOf(undefined)).toBeNull();
+  });
+});
+
+describe('dettagli dell’operazione (puntata 57, prompt 4)', () => {
+  const roundTrip = (config: ReturnType<typeof intesaPresetConfig>, format: 'csv' | 'xlsx') => {
+    const values = profileFormValues(config, format);
+    const data: Record<string, string> = {
+      headerRow: values.headerRow,
+      skipTop: values.skipTop,
+      skipBottom: values.skipBottom,
+      dateFormat: values.dateFormat,
+      decimalSeparator: values.decimalSeparator,
+      thousandsSeparator: values.thousandsSeparator,
+      delimiter: values.delimiter,
+      encoding: values.encoding,
+      sheetKind: values.sheetKind,
+      sheetIndex: values.sheetIndex,
+      sheetName: values.sheetName,
+      columnsBy: values.columnsBy,
+      amountMode: values.amountMode,
+      completedStatuses: values.completedStatuses,
+      ...Object.fromEntries(Object.entries(values.columns).filter(([, value]) => value !== '').map(([name, value]) => [`col.${name}`, value])),
+    };
+    return { values, result: profileFromForm(form(data), format) };
+  };
+
+  it('campo con etichetta e spiegazione; facoltativo; per intestazione o per lettera', () => {
+    expect(PROFILE_COLUMN_LABEL.details).toBe('Dettagli dell’operazione');
+    expect(PROFILE_BASE_HINT.details).toContain('2000 caratteri');
+    expect(PROFILE_BASE_HINT.details).toContain('mai accorciata');
+    const without = profileFromForm(form(csvBase), 'csv');
+    expect(without.ok && without.config.columns.details).toBeNull();
+    const byHeader = profileFromForm(form({ ...csvBase, 'col.details': 'Dettagli' }), 'csv');
+    expect(byHeader.ok && byHeader.config.columns.details).toEqual({ kind: 'header', header: 'Dettagli' });
+    const byLetter = profileFromForm(
+      form({ ...csvBase, columnsBy: 'letter', 'col.bookingDate': 'A', 'col.amount': 'D', 'col.details': 'c' }),
+      'csv',
+    );
+    expect(byLetter.ok && byLetter.config.columns.details).toEqual({ kind: 'letter', letter: 'C' });
+  });
+
+  it('valori comuni per Intesa Sanpaolo, senza profilo salvato: andata e ritorno, anche in Excel', () => {
+    for (const format of ['csv', 'xlsx'] as const) {
+      const config = intesaPresetConfig(format, null);
+      const { values, result } = roundTrip(config, format);
+      expect(values.columns).toMatchObject({ bookingDate: 'Data', description: 'Operazione', details: 'Dettagli', amount: 'Importo', reference: '', counterparty: '' });
+      expect(result.ok).toBe(true);
+      if (result.ok) expect(result.config).toEqual(bankImportProfileConfigSchema.parse(config));
+      expect(describeProfile(config)).toContain('dettagli dell’operazione');
+    }
+  });
+
+  it('valori per Intesa sopra il profilo salvato: righe, foglio e formati restano, cambiano le colonne', () => {
+    const saved = bankImportProfileConfigSchema.parse({
+      format: 'xlsx',
+      sheet: { kind: 'name', name: 'Lista Movimenti' },
+      headerRow: 19,
+      skipTop: 0,
+      skipBottom: 1,
+      dateFormat: 'dd/mm/yyyy',
+      decimalSeparator: ',',
+      thousandsSeparator: 'none',
+      columns: {
+        bookingDate: { kind: 'header', header: 'Data' },
+        valueDate: null,
+        amount: { mode: 'single', amount: { kind: 'header', header: 'Importo' } },
+        description: { kind: 'header', header: 'Operazione' },
+        counterparty: null,
+        reference: { kind: 'header', header: 'Dettagli' },
+      },
+    });
+    const config = intesaPresetConfig('xlsx', saved);
+    expect(config).toMatchObject({ sheet: { kind: 'name', name: 'Lista Movimenti' }, headerRow: 19, skipBottom: 1, thousandsSeparator: 'none' });
+    expect(config.columns.reference).toBeNull();
+    expect(config.columns.details).toEqual({ kind: 'header', header: 'Dettagli' });
+    const { result } = roundTrip(config, 'xlsx');
+    expect(result.ok && result.config).toEqual(bankImportProfileConfigSchema.parse(config));
+    // il profilo vecchio, con i dettagli nel riferimento, ha l'avviso; quello nuovo no
+    expect(detailsInReferenceWarning(saved)).toContain('«Dettagli»');
+    expect(detailsInReferenceWarning(config)).toBeNull();
+    expect(detailsInReferenceWarning(null)).toBeNull();
+  });
+
+  it('proposta dall’indirizzo', () => {
+    expect(isIntesaPreset('intesa')).toBe(true);
+    expect(isIntesaPreset('paypal-it')).toBe(false);
+    expect(isIntesaPreset(undefined)).toBe(false);
   });
 });

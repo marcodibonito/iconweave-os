@@ -258,6 +258,42 @@ describe('punteggio', () => {
   });
 });
 
+describe('dettagli dell\'operazione (prompt 4)', () => {
+  // movimento di un estratto Intesa letto con la colonna dei dettagli: niente controparte, «Operazione» breve
+  const intesa = (overrides: Partial<MatchMovement> = {}) =>
+    move({
+      counterpartyName: null,
+      remittance: 'Accredito bonifico istantaneo',
+      transactionId: null,
+      details: 'COD. DISP.: 0126111000123 SALDO FT 42 ORDINANTE ALFA SVILUPPO SRL IBAN IT00X0000000000000000000000',
+      ...overrides,
+    });
+
+  it('numero della fattura solo nei dettagli, con la regola di sempre (FT 42 vale per la 42)', () => {
+    const scored = scorePaymentMatch(intesa(), [rate({ invoiceNumber: '42' })]);
+    expect(scored.reasons).toContain('INVOICE_NUMBER');
+    // senza i dettagli il numero non c'è più
+    expect(scorePaymentMatch(intesa({ details: null }), [rate({ invoiceNumber: '42' })]).reasons).not.toContain('INVOICE_NUMBER');
+    // un numero breve senza parola davanti non conta, come nella causale
+    expect(scorePaymentMatch(intesa({ details: 'ORDINANTE ROSSI 42' }), [rate({ invoiceNumber: '42', counterpartyName: 'Beta' })]).reasons).toEqual(['SAME_DAY']);
+  });
+
+  it('nome della controparte nella descrizione e nei dettagli presi insieme', () => {
+    expect(scorePaymentMatch(intesa(), [rate({ invoiceNumber: '99' })])).toEqual({ score: 50, reasons: ['SAME_DAY', 'NAME_IN_REMITTANCE'], daysApart: 0 });
+    // metà del nome nella descrizione e metà nei dettagli
+    const split = intesa({ remittance: 'Bonifico da ALFA', details: 'SVILUPPO saldo' });
+    expect(scorePaymentMatch(split, [rate({ invoiceNumber: '99' })]).reasons).toContain('NAME_IN_REMITTANCE');
+    expect(scorePaymentMatch(intesa({ details: null }), [rate({ invoiceNumber: '99' })]).reasons).toEqual(['SAME_DAY']);
+  });
+
+  it('un riscontro trovato solo nei dettagli rende la proposta sicura', () => {
+    const { proposals } = proposePaymentMatches([intesa()], [rate({ invoiceNumber: '42' })]);
+    expect(proposals.map((p) => [p.key, p.confidence, p.scoreReasons])).toEqual([['m1:r1', 'sure', ['SAME_DAY', 'NAME_IN_REMITTANCE', 'INVOICE_NUMBER']]]);
+    const without = proposePaymentMatches([intesa({ details: null })], [rate({ invoiceNumber: '42' })]);
+    expect(without.proposals[0]).toMatchObject({ confidence: 'likely', confidenceReasons: ['NO_DOCUMENT_EVIDENCE'] });
+  });
+});
+
 describe('proposte', () => {
   it('(a) un movimento e una rata con residui uguali; mai le scartate', () => {
     const { proposals, truncated } = proposePaymentMatches([move({})], [rate({}), rate({ id: 'r2', amount: '50.00' })]);

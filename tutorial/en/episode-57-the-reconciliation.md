@@ -123,6 +123,43 @@ instalments marked `reversed` by Fatture in Cloud.
 > on a paid instalment, which stays valid and can be cancelled; API and interface. No model, no write to Fatture in
 > Cloud.
 
+### Prompt 4 — The operation details
+
+Origin: the owner's report of 25/11/2026 ("reconciliation doesn't work, and neither does reading the bank statement:
+column C holds the operation details"), with the Intesa movement list in Excel, read locally and not saved. What the real
+data shows:
+- column C "Dettagli" (up to 244 characters: the real remittance text, the payer, "SALDO FT 42") ends up in the
+  reference, which holds 140 characters and truncates silently;
+- matching looks for the name only in the "Operazione" column and for the invoice number only in the truncated
+  reference;
+- no bank movement has a counterparty, because the name sits inside "Operazione".
+
+> A bank statement in Excel or CSV often has, besides the short description, a long details column with the real
+> remittance text. It must be read in full, kept, shown and used in reconciliation.
+>
+> 1. **Profile**: a new optional `details` column ("Operation details") in the CSV and Excel reading profile, by header
+>    or letter, up to 2000 characters, never silently truncated: over the cap there is a row error with row and column.
+>    The reference (140 characters) and the other short texts are no longer truncated silently either: over the cap
+>    there is an error. The profile preview shows the parsed details.
+> 2. **Database**: new migration 0054 with `bank_transactions.details` (text, at most 2000 characters, not blank when
+>    present). Details are not part of the dedup key: the same file read with the new profile recognises the movements
+>    already uploaded. A movement already present without details receives them once, when a file brings them
+>    ("enrichment"). It is the only change allowed on movements, from null to a value, enforced by a trigger; everything
+>    else stays immutable. The upload counts and shows the enriched movements.
+> 3. **Reconciliation**: the invoice number is looked for in the details too, with the usual rule (`FT 42` counts for
+>    invoice 42). The counterparty name (`NAME_IN_REMITTANCE`) is looked for in description and details together. The
+>    "sure" grade takes these matches into account too.
+> 4. **Interface**: details are shown in the movement list (shortened in the view, in full on hover or in the movement
+>    page), in the movement page, in the proposals and in manual matching; movement search looks in the details too. The
+>    profile has the "Operation details" field with its explanation, and the common values proposed for Intesa Sanpaolo
+>    files (Data, Operazione, Dettagli, Importo) stay proposed and unsaved until the owner confirms them.
+> 5. **Tests**: profile with details (long, empty, over the cap); dedup unchanged between old and new profile;
+>    enrichment once only, and refused if the movement already has details; reconciliation with the invoice number and
+>    the name only in the details; interface and demos, phone width included. Invented fixtures, never real data.
+>
+> No model, no write to Fatture in Cloud. IBANs and counterparty names in the details are personal data: never in logs,
+> notifications or towards models.
+
 ## Outline
 
 - **0:00–1:30** · The problem: Fatture in Cloud says "paid", but where is the movement?
