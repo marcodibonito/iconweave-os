@@ -32,6 +32,9 @@ export const PAYMENT_MATCH_INVALID_REASONS = [
   'MOVEMENT_IN_TRANSFER',
   'INSTALLMENT_REMOVED',
   'INSTALLMENT_REVERSED',
+  'INSTALLMENT_PAID_IN_FIC',
+  'DOCUMENT_REVERSED',
+  'DOCUMENT_MISSING',
   'DIRECTION_MISMATCH',
   'CURRENCY_MISMATCH',
   'SHAPE_INVALID',
@@ -39,6 +42,23 @@ export const PAYMENT_MATCH_INVALID_REASONS = [
   'MIXED_DIRECTIONS',
 ] as const;
 export type PaymentMatchInvalidReason = (typeof PAYMENT_MATCH_INVALID_REASONS)[number];
+
+/**
+ * Perché una rata non è aperta (copia di core): rimossa, stornata, documento stornato, già pagata in Fatture in Cloud,
+ * documento non più presente. Aperta = `not_paid`, nessuno di questi motivi, importo e residuo maggiori di zero.
+ */
+export const INSTALLMENT_NOT_OPEN_REASONS = [
+  'INSTALLMENT_REMOVED',
+  'INSTALLMENT_REVERSED',
+  'DOCUMENT_REVERSED',
+  'INSTALLMENT_PAID_IN_FIC',
+  'DOCUMENT_MISSING',
+] as const satisfies readonly PaymentMatchInvalidReason[];
+export type InstallmentNotOpenReason = (typeof INSTALLMENT_NOT_OPEN_REASONS)[number];
+
+/** Perché una rata non da riconciliare si conta a parte nel riepilogo (copia di core). */
+export const INSTALLMENT_CLOSED_REASONS = ['INSTALLMENT_PAID_IN_FIC', 'DOCUMENT_REVERSED', 'DOCUMENT_MISSING'] as const;
+export type InstallmentClosedReason = (typeof INSTALLMENT_CLOSED_REASONS)[number];
 
 /** Motivi del punteggio di una proposta (copia di core). */
 export const PAYMENT_MATCH_SCORE_REASONS = [
@@ -263,12 +283,20 @@ export interface PaymentMatchInstallmentView {
   paidOn: string | null;
   dueDate: string | null;
   removed: boolean;
+  /** Il documento non è più presente in Fatture in Cloud. */
+  documentMissing: boolean;
+  /** Il documento è stornato: una sua rata è `reversed` (lo dice Fatture in Cloud). */
+  documentReversed: boolean;
   /** Già assegnato negli abbinamenti non annullati. */
   allocated: string;
   /** Importo meno assegnato. */
   residual: string;
-  /** Null per una rata rimossa, stornata o a importo zero. */
+  /** Null per una rata rimossa, a importo zero, di un documento stornato o non più presente. */
   situation: InstallmentMatchSituation | null;
+  /** Rata aperta: si può ancora abbinare (regola `isInstallmentOpen` di core). */
+  open: boolean;
+  /** Perché non è aperta, a prescindere dagli importi (vuoto per una rata aperta o con il solo residuo esaurito). */
+  notOpenReasons: InstallmentNotOpenReason[];
 }
 
 export interface PaymentMatchProposalLine {
@@ -352,8 +380,23 @@ export interface PaymentMatchMovementSummaryRow {
   amount: string;
 }
 
+/**
+ * Conteggio e somma di un gruppo di rate non da riconciliare, contate a parte: pagate in Fatture in Cloud senza
+ * movimento (chiuse là), di documenti stornati, di documenti non più presenti. Ogni rata in un gruppo solo.
+ */
+export interface PaymentMatchClosedSummaryRow {
+  direction: InvoiceDirection;
+  reason: InstallmentClosedReason;
+  currency: string;
+  count: number;
+  amount: string;
+}
+
 export interface PaymentMatchSummaryResponse {
+  /** Rate da riconciliare o già riconciliate, per situazione (senza `paid_in_fic_without_movement`, che sta in `closed`). */
   installments: PaymentMatchInstallmentSummaryRow[];
+  /** Rate non da riconciliare, contate a parte. */
+  closed: PaymentMatchClosedSummaryRow[];
   movements: PaymentMatchMovementSummaryRow[];
   confirmedMatches: number;
 }
@@ -379,6 +422,10 @@ export interface BankTransactionReconciliation {
 /** Riconciliazione di una rata (nella scheda della fattura). */
 export interface InvoicePaymentReconciliation {
   situation: InstallmentMatchSituation | null;
+  /** La rata si può ancora abbinare (aperta). */
+  open: boolean;
+  /** Perché non è aperta (vuoto per una rata aperta o con il solo residuo esaurito). */
+  notOpenReasons: InstallmentNotOpenReason[];
   allocated: string;
   residual: string;
   matches: Array<PaymentMatchLink & { movement: PaymentMatchMovementView }>;

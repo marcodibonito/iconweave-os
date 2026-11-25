@@ -20,12 +20,16 @@ import { amountInputOf, apiCents, centsDecimal } from '../lib/commission-forms';
 import { batchSelectable, proposalLabel } from '../lib/payment-match-forms';
 import {
   confidenceWhy,
+  INSTALLMENT_CLOSED,
   INSTALLMENT_SITUATION,
   INSTALLMENT_SITUATIONS_TO_REVIEW,
   MATCH_CONFIDENCE,
   MATCH_STATUS,
+  installmentNotOpenText,
+  installmentOutsideLabel,
   matchWhy,
   MOVEMENT_SITUATION,
+  OPEN_INSTALLMENT_RULE,
 } from '../lib/payment-match-labels';
 import { SignedAmount } from './bank';
 import { ShieldIcon } from './icons';
@@ -58,9 +62,18 @@ export function MatchMovementView({ movement }: { movement: PaymentMatchMovement
   );
 }
 
-/** Situazione di una rata in una pastiglia (rata rimossa, stornata o a zero: «Fuori dai calcoli»). */
-export function InstallmentSituationPill({ situation }: { situation: PaymentMatchInstallmentView['situation'] }) {
-  if (situation === null) return <Pill tone="neutral">Fuori dai calcoli</Pill>;
+/**
+ * Situazione di una rata in una pastiglia. Senza situazione (rata rimossa, documento stornato o non più presente, importo
+ * a zero) dice il perché dai motivi, se ci sono, altrimenti «Fuori dai calcoli».
+ */
+export function InstallmentSituationPill({
+  situation,
+  notOpenReasons = [],
+}: {
+  situation: PaymentMatchInstallmentView['situation'];
+  notOpenReasons?: PaymentMatchInstallmentView['notOpenReasons'];
+}) {
+  if (situation === null) return <Pill tone="neutral">{installmentOutsideLabel(notOpenReasons)}</Pill>;
   return <Pill tone={INSTALLMENT_SITUATION[situation].tone}>{INSTALLMENT_SITUATION[situation].label}</Pill>;
 }
 
@@ -276,7 +289,10 @@ export function matchColumns(withCommands: boolean): ReadonlyArray<Column<Paymen
 /** Colonne delle rate da guardare (situazione, fattura, residuo). */
 export const INSTALLMENT_COLUMNS: ReadonlyArray<Column<PaymentMatchInstallmentView>> = [
   { header: 'Rata', primary: true, cell: (installment) => <MatchInstallmentView installment={installment} /> },
-  { header: 'Situazione', cell: (installment) => <InstallmentSituationPill situation={installment.situation} /> },
+  {
+    header: 'Situazione',
+    cell: (installment) => <InstallmentSituationPill situation={installment.situation} notOpenReasons={installment.notOpenReasons} />,
+  },
   { header: 'Abbinato', numeric: true, cell: (installment) => money(installment.allocated, installment.currency) },
   { header: 'Residuo', numeric: true, cell: (installment) => money(installment.residual, installment.currency) },
 ];
@@ -312,17 +328,22 @@ export function MovementReconciliation({ reconciliation }: { reconciliation: Ban
   );
 }
 
-/** Riconciliazione di una rata nella scheda della fattura: situazione e movimenti che la coprono. */
+/**
+ * Riconciliazione di una rata nella scheda della fattura: situazione, movimenti che la coprono e, per una rata che non si
+ * abbina (pagata in Fatture in Cloud, di un documento stornato o non più presente), il perché in parole.
+ */
 export function InstallmentReconciliation({ reconciliation, currency }: { reconciliation: InvoicePaymentReconciliation; currency: string }) {
+  const why = reconciliation.open ? null : installmentNotOpenText(reconciliation.notOpenReasons);
   return (
     <span className="bank-match-lines">
       <span>
-        <InstallmentSituationPill situation={reconciliation.situation} />
+        <InstallmentSituationPill situation={reconciliation.situation} notOpenReasons={reconciliation.notOpenReasons} />
         <span className="bank-note">
           {' '}
           · abbinati {money(reconciliation.allocated, currency)}, residuo {money(reconciliation.residual, currency)}
         </span>
       </span>
+      {why && <span className="bank-note bank-match-line">{why}</span>}
       {reconciliation.matches.map((match) => (
         <span key={`${match.matchId}|${match.movement.transactionId}`} className="bank-match-line">
           {money(match.amount, match.currency)} da <MatchMovementView movement={match.movement} />
@@ -338,12 +359,15 @@ const MOVEMENT_DIRECTION = { incoming: 'Entrate', outgoing: 'Uscite' } as const;
 /** Riepilogo della riconciliazione: rate per verso, situazione e valuta; movimenti per verso e situazione. */
 export function MatchSummary({ summary }: { summary: PaymentMatchSummaryResponse }) {
   const installments = summary.installments.filter((row) => row.count > 0);
+  const closed = summary.closed.filter((row) => row.count > 0);
   const movements = summary.movements.filter((row) => row.count > 0);
   return (
     <>
       <p className="ui-form-note">
-        Abbinamenti confermati: {summary.confirmedMatches}. Le somme non mescolano valute diverse; le rate rimosse o stornate non contano.
+        Abbinamenti confermati: {summary.confirmedMatches}. Le somme non mescolano valute diverse; le rate rimosse non contano, quelle
+        chiuse in Fatture in Cloud e dei documenti stornati o non più presenti si contano a parte.
       </p>
+      <p className="ui-form-note">{OPEN_INSTALLMENT_RULE}</p>
       {installments.length === 0 ? (
         <p className="ui-form-note">Nessuna rata di fattura importata.</p>
       ) : (
@@ -367,6 +391,27 @@ export function MatchSummary({ summary }: { summary: PaymentMatchSummaryResponse
             { header: 'Rate', numeric: true, cell: (row) => String(row.count) },
             { header: 'Importo', numeric: true, cell: (row) => money(row.amount, row.currency) },
             { header: 'Abbinato', numeric: true, cell: (row) => money(row.allocated, row.currency) },
+          ]}
+        />
+      )}
+      {closed.length > 0 && (
+        <DataTable
+          caption="Rate non da riconciliare"
+          rows={closed}
+          rowKey={(row) => `${row.direction}|${row.reason}|${row.currency}`}
+          columns={[
+            { header: 'Fatture', primary: true, cell: (row) => SUMMARY_DIRECTION[row.direction] },
+            {
+              header: 'Perché',
+              cell: (row) => (
+                <span>
+                  <Pill tone="neutral">{INSTALLMENT_CLOSED[row.reason].label}</Pill>
+                  <span className="bank-note bank-original">{INSTALLMENT_CLOSED[row.reason].text}</span>
+                </span>
+              ),
+            },
+            { header: 'Rate', numeric: true, cell: (row) => String(row.count) },
+            { header: 'Importo', numeric: true, cell: (row) => money(row.amount, row.currency) },
           ]}
         />
       )}

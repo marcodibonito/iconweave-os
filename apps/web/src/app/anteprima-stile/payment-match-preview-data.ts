@@ -55,9 +55,13 @@ const installment = (
   paidOn: null,
   dueDate: '2026-10-31',
   removed: false,
+  documentMissing: false,
+  documentReversed: false,
   allocated: '0.00',
   residual: amount,
   situation: 'open',
+  open: true,
+  notOpenReasons: [],
   ...overrides,
 });
 
@@ -65,7 +69,8 @@ const MOVE_IN = movement('00000000-0000-4000-8000-0000000000e1', 'bank', '2026-1
 const MOVE_COMBO = movement('00000000-0000-4000-8000-0000000000e2', 'bank', '2026-10-15', '1500.00', 'Cliente Dimostrativo Srl', 'Bonifico fatture 38 e 39');
 const MOVE_OUT = movement('00000000-0000-4000-8000-0000000000e3', 'paypal', '2026-10-25', '-89.90', 'Fornitore <b>Esempio</b>', '<script>alert(1)</script> canone');
 
-const RATE_41 = installment('00000000-0000-4000-8000-0000000000c1', '41/2026', 'issued', '2400.00', { paidOn: '2026-10-30', status: 'paid', situation: 'paid_in_fic_without_movement' });
+// Rata aperta (da pagare in FIC) che scade il giorno del bonifico: la proposta sicura la copre.
+const RATE_41 = installment('00000000-0000-4000-8000-0000000000c1', '41/2026', 'issued', '2400.00', { dueDate: '2026-10-30' });
 const RATE_38 = installment('00000000-0000-4000-8000-0000000000c2', '38/2026', 'issued', '1000.00');
 const RATE_39 = installment('00000000-0000-4000-8000-0000000000c3', '39/2026', 'issued', '500.00');
 const RATE_40 = installment('00000000-0000-4000-8000-0000000000c4', '40/2026', 'issued', '1500.00', { dueDate: '2026-10-20' });
@@ -73,6 +78,22 @@ const RATE_IN = installment('00000000-0000-4000-8000-0000000000c5', 'A-77', 'rec
   allocated: '89.90',
   residual: '0.00',
   situation: 'paid_at_bank_not_in_fic',
+  open: false,
+});
+
+// Rate che non si abbinano (Prompt 3): pagata in FIC senza movimento, di un documento stornato, di uno non più presente.
+const RATE_PAID = installment('00000000-0000-4000-8000-0000000000c8', '35/2026', 'issued', '900.00', {
+  status: 'paid',
+  paidOn: '2026-09-30',
+  situation: 'paid_in_fic_without_movement',
+  open: false,
+  notOpenReasons: ['INSTALLMENT_PAID_IN_FIC'],
+});
+const RATE_REVERSED = installment('00000000-0000-4000-8000-0000000000c9', '36/2026', 'issued', '400.00', {
+  documentReversed: true,
+  situation: null,
+  open: false,
+  notOpenReasons: ['DOCUMENT_REVERSED'],
 });
 
 const MOVE_SURE_OUT = movement('00000000-0000-4000-8000-0000000000e4', 'paypal', '2026-10-27', '-61.00', 'Fornitore Esempio Spa', 'Fattura A-81');
@@ -94,7 +115,7 @@ export const DEMO_MATCH_PROPOSALS: PaymentMatchProposalListResponse = {
       key: `${MOVE_IN.transactionId}:${RATE_41.installmentId}`,
       kind: 'single',
       movement: MOVE_IN,
-      lines: [{ installment: RATE_41, amount: '2400.00', daysApart: 0, dateBasis: 'paid_on' }],
+      lines: [{ installment: RATE_41, amount: '2400.00', daysApart: 0, dateBasis: 'due_date' }],
       currency: 'EUR',
       amount: '2400.00',
       daysApart: 0,
@@ -227,9 +248,13 @@ export const DEMO_MATCHES: PaymentMatchResponse[] = [
 export const DEMO_MATCH_SUMMARY: PaymentMatchSummaryResponse = {
   confirmedMatches: 1,
   installments: [
-    { direction: 'issued', situation: 'open', currency: 'EUR', count: 3, amount: '3000.00', allocated: '0.00' },
-    { direction: 'issued', situation: 'paid_in_fic_without_movement', currency: 'EUR', count: 1, amount: '2400.00', allocated: '0.00' },
+    { direction: 'issued', situation: 'open', currency: 'EUR', count: 4, amount: '5400.00', allocated: '0.00' },
     { direction: 'received', situation: 'paid_at_bank_not_in_fic', currency: 'EUR', count: 1, amount: '89.90', allocated: '89.90' },
+  ],
+  closed: [
+    { direction: 'issued', reason: 'INSTALLMENT_PAID_IN_FIC', currency: 'EUR', count: 1, amount: '900.00' },
+    { direction: 'issued', reason: 'DOCUMENT_REVERSED', currency: 'EUR', count: 1, amount: '400.00' },
+    { direction: 'received', reason: 'DOCUMENT_MISSING', currency: 'EUR', count: 1, amount: '120.00' },
   ],
   movements: [
     { direction: 'incoming', situation: 'unmatched', count: 2, amount: '3900.00' },
@@ -237,7 +262,7 @@ export const DEMO_MATCH_SUMMARY: PaymentMatchSummaryResponse = {
   ],
 };
 
-export const DEMO_REVIEW_INSTALLMENTS: PaymentMatchInstallmentView[] = [RATE_41, RATE_IN];
+export const DEMO_REVIEW_INSTALLMENTS: PaymentMatchInstallmentView[] = [RATE_IN];
 
 export const DEMO_MOVEMENT_RECONCILIATION: BankTransactionReconciliation = {
   situation: 'partially_matched',
@@ -251,8 +276,29 @@ export const DEMO_INSTALLMENT_RECONCILIATION: InvoicePaymentReconciliation = {
   situation: 'paid_at_bank_not_in_fic',
   allocated: '89.90',
   residual: '0.00',
+  open: false,
+  notOpenReasons: [],
   matches: [{ matchId: '00000000-0000-4000-8000-0000000000f5', confirmedAt: '2026-11-03T10:00:00.000Z', amount: '89.90', currency: 'EUR', movement: MOVE_OUT }],
 };
+
+/** Rate della scheda della fattura che non si abbinano, con il perché in parole (Prompt 3). */
+export const DEMO_CLOSED_INSTALLMENT_RECONCILIATIONS: ReadonlyArray<{ key: string; title: string; reconciliation: InvoicePaymentReconciliation }> = [
+  {
+    key: RATE_PAID.installmentId,
+    title: 'Fattura 35/2026, pagata in Fatture in Cloud',
+    reconciliation: { situation: RATE_PAID.situation, allocated: '0.00', residual: '900.00', open: false, notOpenReasons: RATE_PAID.notOpenReasons, matches: [] },
+  },
+  {
+    key: RATE_REVERSED.installmentId,
+    title: 'Fattura 36/2026, documento stornato',
+    reconciliation: { situation: null, allocated: '0.00', residual: '400.00', open: false, notOpenReasons: RATE_REVERSED.notOpenReasons, matches: [] },
+  },
+  {
+    key: 'missing',
+    title: 'Fattura A-90, non più presente',
+    reconciliation: { situation: null, allocated: '0.00', residual: '120.00', open: false, notOpenReasons: ['DOCUMENT_MISSING'], matches: [] },
+  },
+];
 
 /** Rate proposte nell'abbinamento a mano (residuo del movimento: 500,00 €). */
 export const DEMO_MANUAL_ROWS: PaymentMatchInstallmentView[] = [RATE_39, RATE_40];

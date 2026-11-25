@@ -4,8 +4,14 @@ import {
   checkPaymentMatch,
   comparableAmount,
   expectedMovementSign,
+  INSTALLMENT_CLOSED_REASONS,
+  INSTALLMENT_NOT_OPEN_REASONS,
+  installmentClosedReason,
+  installmentOpenBlockers,
   installmentSituation,
   invoiceNumberInText,
+  isInstallmentOpen,
+  PAYMENT_MATCH_INVALID_REASONS,
   type MatchInstallment,
   type MatchMovement,
   movementResidualCents,
@@ -54,10 +60,13 @@ const rate = (overrides: Partial<MatchInstallment>): MatchInstallment => ({
   counterpartyName: 'Alfa Sviluppo S.r.l.',
   amount: '122.00',
   currency: 'EUR',
-  status: 'paid',
+  // aperta: solo le rate da pagare si abbinano (Prompt 3); la data di pagamento resta per le prove del punteggio
+  status: 'not_paid',
   paidOn: '2026-11-10',
   dueDate: '2026-11-30',
   removed: false,
+  documentMissing: false,
+  documentReversed: false,
   allocated: '0.00',
   ...overrides,
 });
@@ -95,8 +104,76 @@ describe('verso, valuta e importo confrontabile', () => {
       'INSTALLMENT_REMOVED',
       'INSTALLMENT_REVERSED',
     ]);
+    expect(allocationBlockers(move({}), rate({ status: 'paid' }))).toEqual(['INSTALLMENT_PAID_IN_FIC']);
+    expect(allocationBlockers(move({}), rate({ documentReversed: true }))).toEqual(['DOCUMENT_REVERSED']);
+    expect(allocationBlockers(move({}), rate({ documentMissing: true }))).toEqual(['DOCUMENT_MISSING']);
     expect(allocationBlockers(move({ amount: '-122.00' }), rate({}))).toEqual(['DIRECTION_MISMATCH']);
     expect(allocationBlockers(move({}), rate({ currency: 'USD' }))).toEqual(['CURRENCY_MISMATCH']);
+  });
+});
+
+describe('rata aperta', () => {
+  it('codici chiusi: i motivi nuovi sono tra quelli di rifiuto', () => {
+    expect([...INSTALLMENT_NOT_OPEN_REASONS]).toEqual(['INSTALLMENT_REMOVED', 'INSTALLMENT_REVERSED', 'DOCUMENT_REVERSED', 'INSTALLMENT_PAID_IN_FIC', 'DOCUMENT_MISSING']);
+    for (const reason of INSTALLMENT_NOT_OPEN_REASONS) expect(PAYMENT_MATCH_INVALID_REASONS).toContain(reason);
+    expect([...INSTALLMENT_CLOSED_REASONS]).toEqual(['INSTALLMENT_PAID_IN_FIC', 'DOCUMENT_REVERSED', 'DOCUMENT_MISSING']);
+  });
+
+  it('aperta: da pagare, presente, non stornata, con importo e residuo', () => {
+    expect(isInstallmentOpen(rate({}))).toBe(true);
+    expect(installmentOpenBlockers(rate({}))).toEqual([]);
+    expect(isInstallmentOpen(rate({ allocated: '100.00' }))).toBe(true);
+  });
+
+  it('pagata in Fatture in Cloud', () => {
+    expect(isInstallmentOpen(rate({ status: 'paid' }))).toBe(false);
+    expect(installmentOpenBlockers(rate({ status: 'paid' }))).toEqual(['INSTALLMENT_PAID_IN_FIC']);
+  });
+
+  it('stornata lei, o documento stornato (anche per una sola rata): nessuna rata del documento è aperta', () => {
+    expect(installmentOpenBlockers(rate({ status: 'reversed', documentReversed: true }))).toEqual(['INSTALLMENT_REVERSED']);
+    expect(installmentOpenBlockers(rate({ documentReversed: true }))).toEqual(['DOCUMENT_REVERSED']);
+    expect(isInstallmentOpen(rate({ documentReversed: true }))).toBe(false);
+    // anche una nota di credito stornata
+    expect(isInstallmentOpen(rate({ documentType: 'credit_note', documentReversed: true }))).toBe(false);
+    expect(isInstallmentOpen(rate({ documentType: 'credit_note' }))).toBe(true);
+  });
+
+  it('rimossa, o documento non più presente in Fatture in Cloud', () => {
+    expect(installmentOpenBlockers(rate({ removed: true }))).toEqual(['INSTALLMENT_REMOVED']);
+    expect(installmentOpenBlockers(rate({ documentMissing: true }))).toEqual(['DOCUMENT_MISSING']);
+    expect(isInstallmentOpen(rate({ documentMissing: true }))).toBe(false);
+    expect(installmentOpenBlockers(rate({ status: 'paid', documentMissing: true, documentReversed: true }))).toEqual([
+      'DOCUMENT_REVERSED',
+      'INSTALLMENT_PAID_IN_FIC',
+      'DOCUMENT_MISSING',
+    ]);
+  });
+
+  it('importo zero o residuo zero: non aperta, ma nessun motivo di stato (lo dicono gli importi)', () => {
+    expect(isInstallmentOpen(rate({ amount: '0.00' }))).toBe(false);
+    expect(isInstallmentOpen(rate({ allocated: '122.00' }))).toBe(false);
+    expect(installmentOpenBlockers(rate({ allocated: '122.00' }))).toEqual([]);
+    expect(checkPaymentMatch([{ movement: move({}), installment: rate({ allocated: '122.00' }), amountCents: 100n }]).map((issue) => issue.kind)).toEqual([
+      'residual_exceeded',
+    ]);
+  });
+
+  it('proposte: solo rate aperte', () => {
+    for (const closed of [rate({ status: 'paid' }), rate({ documentReversed: true }), rate({ documentMissing: true }), rate({ allocated: '122.00' })]) {
+      expect(proposePaymentMatches([move({})], [closed]).proposals).toEqual([]);
+    }
+    expect(proposePaymentMatches([move({})], [rate({})]).proposals).toHaveLength(1);
+    // un documento stornato non entra nemmeno nelle combinazioni
+    const rates = [rate({ id: 'r1', amount: '100.00' }), rate({ id: 'r2', amount: '22.00', documentReversed: true })];
+    expect(proposePaymentMatches([move({})], rates).proposals).toEqual([]);
+  });
+
+  it('nessuna regola sulle somiglianze: una nota di credito dello stesso cliente e importo non storna la fattura', () => {
+    const invoice = rate({ id: 'r1', invoiceId: 'f1' });
+    const credit = rate({ id: 'r2', invoiceId: 'nc1', documentType: 'credit_note' });
+    expect(isInstallmentOpen(invoice)).toBe(true);
+    expect(proposePaymentMatches([move({})], [invoice, credit]).proposals.map((p) => p.key)).toEqual(['m1:r1']);
   });
 });
 
@@ -339,15 +416,31 @@ describe('grado della proposta', () => {
 
 describe('situazioni', () => {
   it('rata', () => {
-    expect(installmentSituation(rate({ allocated: '122.00' }))).toBe('matched');
-    expect(installmentSituation(rate({ allocated: '22.00' }))).toBe('partially_matched');
-    expect(installmentSituation(rate({}))).toBe('paid_in_fic_without_movement');
+    expect(installmentSituation(rate({ status: 'paid', allocated: '122.00' }))).toBe('matched');
+    expect(installmentSituation(rate({ status: 'paid', allocated: '22.00' }))).toBe('partially_matched');
+    expect(installmentSituation(rate({ status: 'paid' }))).toBe('paid_in_fic_without_movement');
     expect(installmentSituation(rate({ status: 'not_paid', allocated: '22.00' }))).toBe('paid_at_bank_not_in_fic');
     expect(installmentSituation(rate({ status: 'not_paid', allocated: '122.00' }))).toBe('paid_at_bank_not_in_fic');
     expect(installmentSituation(rate({ status: 'not_paid' }))).toBe('open');
     expect(installmentSituation(rate({ removed: true }))).toBeNull();
     expect(installmentSituation(rate({ status: 'reversed' }))).toBeNull();
     expect(installmentSituation(rate({ amount: '0.00' }))).toBeNull();
+    // documento stornato o non più presente: fuori dalla riconciliazione, anche se abbinata prima
+    expect(installmentSituation(rate({ documentReversed: true }))).toBeNull();
+    expect(installmentSituation(rate({ documentReversed: true, allocated: '122.00' }))).toBeNull();
+    expect(installmentSituation(rate({ documentMissing: true }))).toBeNull();
+  });
+
+  it('rate contate a parte nel riepilogo, una volta sola', () => {
+    expect(installmentClosedReason(rate({ status: 'paid' }))).toBe('INSTALLMENT_PAID_IN_FIC');
+    expect(installmentClosedReason(rate({ status: 'paid', allocated: '22.00' }))).toBeNull();
+    expect(installmentClosedReason(rate({ status: 'paid', allocated: '122.00' }))).toBeNull();
+    expect(installmentClosedReason(rate({ status: 'reversed' }))).toBe('DOCUMENT_REVERSED');
+    expect(installmentClosedReason(rate({ documentReversed: true, documentMissing: true, status: 'paid' }))).toBe('DOCUMENT_REVERSED');
+    expect(installmentClosedReason(rate({ documentMissing: true, status: 'paid' }))).toBe('DOCUMENT_MISSING');
+    expect(installmentClosedReason(rate({}))).toBeNull();
+    expect(installmentClosedReason(rate({ removed: true, status: 'paid' }))).toBeNull();
+    expect(installmentClosedReason(rate({ amount: '0.00', status: 'paid' }))).toBeNull();
   });
 
   it('movimento', () => {

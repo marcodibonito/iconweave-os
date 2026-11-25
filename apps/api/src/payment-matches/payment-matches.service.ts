@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type {
+  InstallmentClosedReason,
   InstallmentMatchSituation,
   ListResponse,
   MovementMatchSituation,
@@ -27,6 +28,7 @@ import {
   centsToAmount,
   checkPaymentMatch,
   daysApart,
+  INSTALLMENT_NOT_OPEN_REASONS,
   installmentReferenceDate,
   PAYMENT_MATCH_AMBIGUITY_MARGIN,
   PAYMENT_MATCH_CANDIDATE_LIMIT,
@@ -73,7 +75,7 @@ const TRANSACTION_NOT_FOUND = 'Movimento non trovato.';
 const INSTALLMENT_NOT_FOUND = 'Rata non trovata.';
 
 /** Motivi che riguardano la rata (il campo dell'errore è la rata); gli altri riguardano il movimento. */
-const INSTALLMENT_REASONS: ReadonlySet<PaymentMatchInvalidReason> = new Set(['INSTALLMENT_REMOVED', 'INSTALLMENT_REVERSED', 'CURRENCY_MISMATCH']);
+const INSTALLMENT_REASONS: ReadonlySet<PaymentMatchInvalidReason> = new Set([...INSTALLMENT_NOT_OPEN_REASONS, 'CURRENCY_MISMATCH']);
 
 @Injectable()
 export class PaymentMatchesService {
@@ -230,6 +232,13 @@ export class PaymentMatchesService {
         amount: centsToAmount(amountToCents(row.amount)),
         allocated: centsToAmount(amountToCents(row.allocated)),
       })),
+      closed: summary.closed.map((row) => ({
+        direction: row.direction,
+        reason: row.reason as InstallmentClosedReason,
+        currency: row.currency,
+        count: row.count,
+        amount: centsToAmount(amountToCents(row.amount)),
+      })),
       movements: summary.movements.map((row) => ({
         direction: row.direction,
         situation: row.situation as MovementMatchSituation,
@@ -241,7 +250,7 @@ export class PaymentMatchesService {
   }
 
   /**
-   * Rate per situazione. Con `transactionId`: le sole rate ancora da abbinare che si possono abbinare a quel movimento
+   * Rate per situazione. Con `transactionId`: le sole rate aperte (`isInstallmentOpen` di core) che si possono abbinare a quel movimento
    * (verso e valuta), dalla più vicina per data, per l'abbinamento a mano; movimento assente o di un'altra azienda ⇒ 404.
    */
   async installments(owner: OwnerContext, query: PaymentMatchInstallmentQuery): Promise<ListResponse<PaymentMatchInstallmentView>> {
@@ -319,7 +328,7 @@ export class PaymentMatchesService {
             : `allocations.${first.index}.${first.reason !== null && INSTALLMENT_REASONS.has(first.reason) ? 'invoicePaymentId' : 'bankTransactionId'}`;
         throw new DomainError(
           'PAYMENT_MATCH_INVALID',
-          'Il movimento e le rate scelti non si possono abbinare: servono un movimento con più rate o più movimenti con una rata, nel verso e nella valuta della fattura, senza commissioni né giroconti.',
+          'Il movimento e le rate scelti non si possono abbinare: servono rate ancora aperte (da pagare in Fatture in Cloud, di documenti presenti e non stornati) e un movimento con più rate o più movimenti con una rata, nel verso e nella valuta della fattura, senza commissioni né giroconti.',
           field,
           undefined,
           undefined,

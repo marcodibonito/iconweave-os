@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import {
+  INSTALLMENT_CLOSED_REASONS,
   INSTALLMENT_MATCH_SITUATIONS,
+  INSTALLMENT_NOT_OPEN_REASONS,
   MOVEMENT_MATCH_SITUATIONS,
   PAYMENT_MATCH_INVALID_REASONS,
   PAYMENT_MATCH_SCORE_REASONS,
   PAYMENT_MATCH_STATUSES,
 } from '@iconweave/contracts';
 import {
+  INSTALLMENT_CLOSED,
   INSTALLMENT_SITUATION,
   INSTALLMENT_SITUATIONS_TO_REVIEW,
   MATCH_INVALID_REASON,
@@ -18,7 +21,11 @@ import {
   matchInvalidText,
   matchOutcome,
   matchWhy,
+  installmentNotOpenText,
+  invoiceMatchNote,
+  installmentOutsideLabel,
   MOVEMENT_SITUATION,
+  OPEN_INSTALLMENT_RULE,
   reviewSituation,
 } from './payment-match-labels';
 
@@ -63,11 +70,48 @@ describe('etichette della riconciliazione', () => {
     expect(matchConflictEsito(422, 'PAYMENT_MATCH_INVALID')).toBeNull();
   });
 
-  it('«Da guardare»: solo le due situazioni da guardare, altrimenti la prima', () => {
-    expect(INSTALLMENT_SITUATIONS_TO_REVIEW).toEqual(['paid_in_fic_without_movement', 'paid_at_bank_not_in_fic']);
+  it('«Da guardare»: solo la rata pagata in banca e non in Fatture in Cloud', () => {
+    expect(INSTALLMENT_SITUATIONS_TO_REVIEW).toEqual(['paid_at_bank_not_in_fic']);
     expect(reviewSituation('paid_at_bank_not_in_fic')).toBe('paid_at_bank_not_in_fic');
-    expect(reviewSituation(['paid_at_bank_not_in_fic', 'open'])).toBe('paid_at_bank_not_in_fic');
-    expect(reviewSituation('open')).toBe('paid_in_fic_without_movement');
-    expect(reviewSituation(undefined)).toBe('paid_in_fic_without_movement');
+    expect(reviewSituation('paid_in_fic_without_movement')).toBe('paid_at_bank_not_in_fic');
+    expect(reviewSituation('open')).toBe('paid_at_bank_not_in_fic');
+    expect(reviewSituation(undefined)).toBe('paid_at_bank_not_in_fic');
+  });
+
+  it('la rata pagata in Fatture in Cloud è chiusa, non da riconciliare', () => {
+    expect(INSTALLMENT_SITUATION.paid_in_fic_without_movement.label).toBe('Chiusa in Fatture in Cloud');
+    expect(INSTALLMENT_SITUATION.paid_in_fic_without_movement.tone).toBe('neutral');
+    for (const reason of INSTALLMENT_CLOSED_REASONS) expect(INSTALLMENT_CLOSED[reason].label).not.toBe('');
+    expect(INSTALLMENT_CLOSED.INSTALLMENT_PAID_IN_FIC.label).toContain('non da riconciliare');
+  });
+
+  it('la regola delle rate aperte è detta nelle note', () => {
+    expect(OPEN_INSTALLMENT_RULE).toContain('Si abbinano solo le rate ancora aperte');
+    expect(OPEN_INSTALLMENT_RULE).toContain('stornato per intero');
+    expect(MATCH_NOTE).toContain('già pagate in Fatture in Cloud');
+  });
+
+  it('perché una rata non si abbina, in parole', () => {
+    for (const reason of INSTALLMENT_NOT_OPEN_REASONS) expect(installmentNotOpenText([reason])).toContain(MATCH_INVALID_REASON[reason]);
+    expect(installmentNotOpenText([])).toBeNull();
+    expect(installmentNotOpenText(['INSTALLMENT_PAID_IN_FIC'])).toBe(
+      'Non si abbina: la rata è già pagata in Fatture in Cloud: è chiusa, non da riconciliare.',
+    );
+    expect(installmentNotOpenText(['DOCUMENT_REVERSED', 'INSTALLMENT_PAID_IN_FIC'])).toContain('; ');
+    expect(installmentOutsideLabel(['DOCUMENT_REVERSED'])).toBe('Documento stornato');
+    expect(installmentOutsideLabel(['INSTALLMENT_REVERSED'])).toBe('Documento stornato');
+    expect(installmentOutsideLabel(['DOCUMENT_MISSING'])).toBe('Non più in Fatture in Cloud');
+    expect(installmentOutsideLabel(['INSTALLMENT_REMOVED'])).toBe('Rata rimossa');
+    expect(installmentOutsideLabel([])).toBe('Fuori dai calcoli');
+  });
+
+  it('scheda della fattura: perché le rate non si abbinano', () => {
+    const base = { documentReversed: false, documentMissing: false, openCount: 1, paidCount: 0 };
+    expect(invoiceMatchNote(base)).toBeNull();
+    expect(invoiceMatchNote({ ...base, documentReversed: true, documentMissing: true })).toContain('stornato');
+    expect(invoiceMatchNote({ ...base, documentMissing: true })).toContain('non è più presente');
+    expect(invoiceMatchNote({ ...base, openCount: 0, paidCount: 2 })).toContain('non da riconciliare');
+    expect(invoiceMatchNote({ ...base, openCount: 1, paidCount: 2 })).toBeNull();
+    expect(invoiceMatchNote({ ...base, openCount: 0, paidCount: 0 })).toBeNull();
   });
 });

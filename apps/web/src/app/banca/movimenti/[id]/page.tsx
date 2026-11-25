@@ -13,7 +13,7 @@ import { BANK_ACCOUNT_KIND_LABEL, BANK_DIRECTION, groupIban } from '../../../../
 import { formatAmount, formatDate, formatDateTime } from '../../../../lib/format';
 import { LOOKUP_LIMIT } from '../../../../lib/list-params';
 import { manualMatchResidual, manualMatchRows } from '../../../../lib/payment-match-forms';
-import { matchOutcome } from '../../../../lib/payment-match-labels';
+import { matchOutcome, OPEN_INSTALLMENT_RULE } from '../../../../lib/payment-match-labels';
 import { requireOwner } from '../../../../lib/session';
 import { ServiceUnavailable } from '../../../service-unavailable';
 
@@ -160,13 +160,15 @@ function ManualMatch({ row, candidates }: { row: BankTransactionResponse; candid
   if (rows.length === 0)
     return (
       <p className="ui-form-note">
-        Nessuna rata aperta del verso e della valuta di questo movimento. Può essere una spesa senza fattura o un incasso da chiarire; se la fattura non è
-        ancora stata importata da Fatture in Cloud, importala e torna qui.
+        Nessuna rata aperta del verso e della valuta di questo movimento: le rate già pagate in Fatture in Cloud e quelle di documenti stornati o non
+        più presenti non si abbinano. Può essere una spesa senza fattura o un incasso da chiarire; se la fattura non è ancora stata importata da
+        Fatture in Cloud, importala e torna qui.
       </p>
     );
   return (
     <>
       <h3 className="report-subtitle">Abbina a mano</h3>
+      <p className="ui-form-note">{OPEN_INSTALLMENT_RULE}</p>
       <ManualMatchForm action={confirmManualPaymentMatch.bind(null, row.id)} transactionId={row.id} rows={rows} currency={currency} residual={residual} />
     </>
   );

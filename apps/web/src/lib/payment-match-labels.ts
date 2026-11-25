@@ -3,8 +3,10 @@
 // proposte e i controlli li fa l'API (regole di core), la conferma è sempre del proprietario. Nessuna scrittura su
 // Fatture in Cloud. Logica pura, provata in payment-match-labels.test.ts.
 import {
+  type InstallmentClosedReason,
   INSTALLMENT_MATCH_SITUATIONS,
   type InstallmentMatchSituation,
+  type InstallmentNotOpenReason,
   type MovementMatchSituation,
   type PaymentMatchBatchItemResult,
   type PaymentMatchBatchResponse,
@@ -30,9 +32,9 @@ export const INSTALLMENT_SITUATION: Readonly<Record<InstallmentMatchSituation, {
   matched: { label: 'Abbinata', tone: 'success', text: 'pagata in Fatture in Cloud e coperta per intero da movimenti' },
   partially_matched: { label: 'Abbinata in parte', tone: 'warning', text: 'pagata in Fatture in Cloud, coperta solo in parte da movimenti' },
   paid_in_fic_without_movement: {
-    label: 'Pagata, senza movimento',
-    tone: 'warning',
-    text: 'segnata come pagata in Fatture in Cloud, ma nessun movimento della banca o di PayPal la copre',
+    label: 'Chiusa in Fatture in Cloud',
+    tone: 'neutral',
+    text: 'pagata in Fatture in Cloud: chiusa, non da riconciliare (nessun movimento la copre e non se ne abbinano di nuovi)',
   },
   paid_at_bank_not_in_fic: {
     label: 'Pagata in banca, non in FIC',
@@ -42,8 +44,27 @@ export const INSTALLMENT_SITUATION: Readonly<Record<InstallmentMatchSituation, {
   open: { label: 'Da pagare', tone: 'neutral', text: 'non pagata e senza movimenti' },
 };
 
-/** Situazioni da guardare in `/banca/riconciliazione/da-guardare`, nell'ordine della pagina. */
-export const INSTALLMENT_SITUATIONS_TO_REVIEW: readonly InstallmentMatchSituation[] = ['paid_in_fic_without_movement', 'paid_at_bank_not_in_fic'];
+/**
+ * Situazioni da guardare in `/banca/riconciliazione/da-guardare`, nell'ordine della pagina. La rata pagata in Fatture in
+ * Cloud senza movimento non c'è più (Prompt 3): è chiusa e si conta a parte nel riepilogo.
+ */
+export const INSTALLMENT_SITUATIONS_TO_REVIEW: readonly InstallmentMatchSituation[] = ['paid_at_bank_not_in_fic'];
+
+/** Rate non da riconciliare, contate a parte nel riepilogo. */
+export const INSTALLMENT_CLOSED: Readonly<Record<InstallmentClosedReason, { label: string; text: string }>> = {
+  INSTALLMENT_PAID_IN_FIC: {
+    label: 'Chiuse in Fatture in Cloud, non da riconciliare',
+    text: 'pagate in Fatture in Cloud e senza movimenti abbinati: non si abbinano più',
+  },
+  DOCUMENT_REVERSED: { label: 'Di documenti stornati', text: 'Fatture in Cloud segna stornata almeno una rata del documento: non è più da incassare né da pagare' },
+  DOCUMENT_MISSING: { label: 'Di documenti non più presenti', text: 'il documento non c’è più in Fatture in Cloud' },
+};
+
+/** La regola delle rate aperte, in parole (note delle pagine). */
+export const OPEN_INSTALLMENT_RULE =
+  'Si abbinano solo le rate ancora aperte: da pagare in Fatture in Cloud, non rimosse né stornate, di un documento ancora presente ' +
+  'e non stornato, con un importo ancora da coprire. Un documento con anche una sola rata stornata è stornato per intero; lo storno lo dice ' +
+  'Fatture in Cloud, il sistema non lo ricava da note di credito simili. Gli abbinamenti già confermati restano e si annullano come prima.';
 
 /** Situazione di un movimento rispetto alle fatture. */
 export const MOVEMENT_SITUATION: Readonly<Record<MovementMatchSituation, { label: string; tone: PillTone }>> = {
@@ -71,6 +92,9 @@ export const MATCH_INVALID_REASON: Readonly<Record<PaymentMatchInvalidReason, st
   MOVEMENT_IN_TRANSFER: 'il movimento è in un giroconto confermato',
   INSTALLMENT_REMOVED: 'la rata non c’è più in Fatture in Cloud',
   INSTALLMENT_REVERSED: 'la rata è stornata',
+  INSTALLMENT_PAID_IN_FIC: 'la rata è già pagata in Fatture in Cloud: è chiusa, non da riconciliare',
+  DOCUMENT_REVERSED: 'il documento è stornato in Fatture in Cloud: non è più da incassare né da pagare',
+  DOCUMENT_MISSING: 'il documento non è più presente in Fatture in Cloud',
   DIRECTION_MISMATCH: 'il verso non torna (una fattura emessa si incassa, una ricevuta si paga; una nota di credito al contrario)',
   CURRENCY_MISMATCH: 'la valuta del movimento non è quella della rata',
   SHAPE_INVALID: 'un abbinamento è un movimento con più rate o più movimenti con una rata',
@@ -84,6 +108,33 @@ export function matchInvalidText(body: unknown): string | null {
   const known = body.reasons.filter((reason): reason is PaymentMatchInvalidReason => (PAYMENT_MATCH_INVALID_REASONS as readonly unknown[]).includes(reason));
   if (known.length === 0) return null;
   return `Non si possono abbinare: ${known.map((reason) => MATCH_INVALID_REASON[reason]).join('; ')}.`;
+}
+
+/** Perché una rata non si abbina (stato e documento), in una frase; null per una rata aperta o con il solo residuo esaurito. */
+export function installmentNotOpenText(reasons: readonly InstallmentNotOpenReason[]): string | null {
+  if (reasons.length === 0) return null;
+  const text = reasons.map((reason) => MATCH_INVALID_REASON[reason]).join('; ');
+  return `Non si abbina: ${text}.`;
+}
+
+/** Etichetta breve di una rata fuori dalla riconciliazione (situazione nulla), dal primo motivo. */
+export function installmentOutsideLabel(reasons: readonly InstallmentNotOpenReason[]): string {
+  if (reasons.includes('INSTALLMENT_REVERSED') || reasons.includes('DOCUMENT_REVERSED')) return 'Documento stornato';
+  if (reasons.includes('DOCUMENT_MISSING')) return 'Non più in Fatture in Cloud';
+  if (reasons.includes('INSTALLMENT_REMOVED')) return 'Rata rimossa';
+  return 'Fuori dai calcoli';
+}
+
+/**
+ * Perché le rate di un documento non si abbinano, in una frase per la scheda della fattura; null se ce n'è almeno una
+ * aperta e il documento non è stornato né sparito. Lo storno lo dice Fatture in Cloud (una rata stornata non rimossa).
+ */
+export function invoiceMatchNote(input: { documentReversed: boolean; documentMissing: boolean; openCount: number; paidCount: number }): string | null {
+  if (input.documentReversed) return 'Il documento è stornato in Fatture in Cloud: nessuna sua rata si abbina, anche quelle che risultano ancora da pagare.';
+  if (input.documentMissing) return 'Il documento non è più presente in Fatture in Cloud: le sue rate non si abbinano finché non ricompare.';
+  if (input.openCount === 0 && input.paidCount > 0)
+    return 'Le rate sono pagate in Fatture in Cloud: sono chiuse, non da riconciliare, e non si abbinano più. Gli abbinamenti già confermati restano.';
+  return null;
 }
 
 const days = (value: number): string => (value === 0 ? 'stesso giorno' : value === 1 ? 'a 1 giorno di distanza' : `a ${value} giorni di distanza`);
@@ -100,8 +151,8 @@ export function matchWhy(proposal: Pick<PaymentMatchProposalResponse, 'daysApart
 export const MATCH_NOTE =
   'Il codice propone gli abbinamenti tra i movimenti della banca e di PayPal e le rate delle fatture: stesso importo, verso giusto, ' +
   'date vicine; nome della controparte e numero della fattura nella causale servono solo a ordinarli. Non ne conferma nessuno da ' +
-  'solo. Commissioni e giroconti confermati non si abbinano. Nessuna scrittura su Fatture in Cloud: una rata pagata in banca e non ' +
-  'in Fatture in Cloud si segnala soltanto.';
+  'solo. Commissioni e giroconti confermati non si abbinano, e nemmeno le rate già pagate in Fatture in Cloud o di documenti stornati ' +
+  'o non più presenti. Nessuna scrittura su Fatture in Cloud: una rata pagata in banca e non in Fatture in Cloud si segnala soltanto.';
 
 /** Situazioni delle rate nel filtro di «Da guardare» (valori ammessi nell'indirizzo). */
 export const INSTALLMENT_SITUATION_FILTERS = INSTALLMENT_MATCH_SITUATIONS;
@@ -131,7 +182,7 @@ export const matchOutcome = (esito: string | undefined) => (esito !== undefined 
 /** Situazione scelta in «Da guardare»: solo quelle da guardare, altrimenti la prima. */
 export function reviewSituation(value: string | string[] | undefined): InstallmentMatchSituation {
   const raw = Array.isArray(value) ? value[0] : value;
-  const fallback = INSTALLMENT_SITUATIONS_TO_REVIEW[0] ?? 'paid_in_fic_without_movement';
+  const fallback = INSTALLMENT_SITUATIONS_TO_REVIEW[0] ?? 'paid_at_bank_not_in_fic';
   return INSTALLMENT_SITUATIONS_TO_REVIEW.find((situation) => situation === raw) ?? fallback;
 }
 

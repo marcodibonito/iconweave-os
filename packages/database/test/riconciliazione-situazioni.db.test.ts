@@ -1,9 +1,11 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { installmentSituation, movementSituation } from '@iconweave/core';
+import { installmentClosedReason, installmentSituation, isInstallmentOpen, movementSituation } from '@iconweave/core';
 import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createDatabase } from '../src/index.js';
 import {
+  INSTALLMENT_CLOSED_REASON_SQL,
+  INSTALLMENT_OPEN_SQL,
   INSTALLMENT_SITUATION_SQL,
   MOVEMENT_SITUATION_SQL,
   readPaymentMatchInstallments,
@@ -48,9 +50,15 @@ async function upload(target: string, list: Array<{ amount: string; kind?: 'fee'
   });
 }
 
-async function rate(amount: string, status: 'paid' | 'not_paid' | 'reversed' = 'not_paid', options: { removed?: boolean; currency?: string } = {}) {
+async function rate(
+  amount: string,
+  status: 'paid' | 'not_paid' | 'reversed' = 'not_paid',
+  options: { removed?: boolean; currency?: string; invoiceId?: string } = {},
+) {
   const currency = options.currency ?? 'EUR';
-  const [invoice] = await raw`
+  const [invoice] = options.invoiceId
+    ? [{ id: options.invoiceId }]
+    : await raw`
     insert into invoices (organization_id, direction, fic_document_id, number, issue_date, client_id, net_amount, vat_amount, total_amount, currency, source_hash)
     values (${org}, 'issued', ${randomUUID()}, 'F1', '2026-10-01', ${client}, ${amount}, 0, ${amount}, ${currency}, 'h') returning id`;
   const [row] = await raw`
@@ -60,6 +68,10 @@ async function rate(amount: string, status: 'paid' | 'not_paid' | 'reversed' = '
     returning id`;
   return row.id as string;
 }
+
+const invoiceOf = async (id: string) => ((await raw`select invoice_id from invoice_payments where id = ${id}`)[0]?.invoice_id as string);
+/** Fatture in Cloud segna pagata una rata già abbinata (dalla 0053 una rata pagata non si abbina più). */
+const markPaid = (id: string) => raw`update invoice_payments set status = 'paid', paid_on = '2026-10-10' where id = ${id}`;
 
 async function match(allocations: Array<{ tx: string; pay: string; amount: string; currency?: string }>) {
   await raw.begin(async (tx) => {
@@ -99,34 +111,57 @@ afterAll(async () => {
 });
 
 describe('situazioni in SQL = regole di core', () => {
-  it('rate: aperta, pagata senza movimento, abbinata, in parte, pagata in banca e non in FIC, rimossa, stornata', async () => {
+  it('rate: aperta, pagata senza movimento, abbinata, in parte, pagata in banca e non in FIC, rimossa, stornata, documento stornato o non più presente', async () => {
     const [m1, m2, m3] = await upload(account, [{ amount: '100.00' }, { amount: '30.00' }, { amount: '50.00' }]);
     const open = await rate('10.00');
     const paidNoMovement = await rate('20.00', 'paid');
-    const matched = await rate('100.00', 'paid');
-    const partial = await rate('60.00', 'paid');
+    const matched = await rate('100.00');
+    const partial = await rate('60.00');
     const atBank = await rate('50.00');
-    await rate('5.00', 'reversed');
+    const reversed = await rate('5.00', 'reversed');
+    // l'altra rata dello stesso documento stornato: documento stornato per intero
+    const sibling = await rate('7.00', 'not_paid', { invoiceId: await invoiceOf(reversed) });
     await rate('6.00', 'not_paid', { removed: true });
+    // una rata stornata ma rimossa non rende stornato il documento
+    const removedReversed = await rate('8.00', 'reversed', { removed: true });
+    const survivor = await rate('9.00', 'not_paid', { invoiceId: await invoiceOf(removedReversed) });
+    const missing = await rate('11.00');
+    await raw`update invoices set missing_since = now() where id = ${await invoiceOf(missing)}`;
+    const zero = await rate('0.00');
     await match([{ tx: m1 as string, pay: matched, amount: '100.00' }]);
     await match([{ tx: m2 as string, pay: partial, amount: '30.00' }]);
     await match([{ tx: m3 as string, pay: atBank, amount: '50.00' }]);
+    await markPaid(matched);
+    await markPaid(partial);
     const rows = await readPaymentMatchInstallments(handle.db, org);
-    const bySql = await handle.db.execute<{ id: string; situation: string | null }>(dsql`
-      select p.id, ${INSTALLMENT_SITUATION_SQL} as situation
+    const bySql = await handle.db.execute<{ id: string; situation: string | null; open: boolean; closed: string | null }>(dsql`
+      select p.id, ${INSTALLMENT_SITUATION_SQL} as situation, ${INSTALLMENT_OPEN_SQL} as open, ${INSTALLMENT_CLOSED_REASON_SQL} as closed
       from invoice_payments p
+      join invoices i on i.organization_id = p.organization_id and i.id = p.invoice_id
       left join lateral (select coalesce(sum(al.amount), 0)::text as allocated from payment_match_allocations al
         join payment_matches m on m.id = al.match_id and m.status = 'confirmed' where al.invoice_payment_id = p.id) alloc on true
       where p.organization_id = ${org}`);
-    const sqlMap = new Map(bySql.map((row) => [row.id, row.situation]));
-    expect(rows).toHaveLength(7);
-    for (const row of rows) expect(sqlMap.get(row.id) ?? null).toBe(installmentSituation(row));
-    const situations = new Set(rows.map((row) => installmentSituation(row)));
-    for (const expected of ['open', 'paid_in_fic_without_movement', 'matched', 'partially_matched', 'paid_at_bank_not_in_fic', null]) {
-      expect(situations.has(expected as never)).toBe(true);
+    const sqlMap = new Map(bySql.map((row) => [row.id, row]));
+    expect(rows).toHaveLength(12);
+    for (const row of rows) {
+      expect(sqlMap.get(row.id)?.situation ?? null).toBe(installmentSituation(row));
+      expect(sqlMap.get(row.id)?.open).toBe(isInstallmentOpen(row));
+      expect(sqlMap.get(row.id)?.closed ?? null).toBe(installmentClosedReason(row));
     }
-    expect(installmentSituation(rows.find((row) => row.id === open) as never)).toBe('open');
-    expect(installmentSituation(rows.find((row) => row.id === paidNoMovement) as never)).toBe('paid_in_fic_without_movement');
+    const byId = (id: string) => rows.find((row) => row.id === id) as never;
+    expect(installmentSituation(byId(open))).toBe('open');
+    expect(installmentSituation(byId(paidNoMovement))).toBe('paid_in_fic_without_movement');
+    expect(installmentSituation(byId(matched))).toBe('matched');
+    expect(installmentSituation(byId(partial))).toBe('partially_matched');
+    expect(installmentSituation(byId(atBank))).toBe('paid_at_bank_not_in_fic');
+    for (const id of [reversed, sibling, missing, zero]) expect(installmentSituation(byId(id))).toBeNull();
+    expect(installmentSituation(byId(survivor))).toBe('open');
+    expect(rows.filter((row) => isInstallmentOpen(row)).map((row) => row.id).sort()).toEqual([open, survivor].sort());
+    expect(installmentClosedReason(byId(reversed))).toBe('DOCUMENT_REVERSED');
+    expect(installmentClosedReason(byId(sibling))).toBe('DOCUMENT_REVERSED');
+    expect(installmentClosedReason(byId(missing))).toBe('DOCUMENT_MISSING');
+    expect(installmentClosedReason(byId(paidNoMovement))).toBe('INSTALLMENT_PAID_IN_FIC');
+    expect(installmentClosedReason(byId(partial))).toBeNull();
   });
 
   it('movimenti: senza abbinamenti, abbinati, in parte, commissione, giroconto, in altra valuta', async () => {

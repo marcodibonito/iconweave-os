@@ -295,7 +295,7 @@ export class InvoicesService {
           method: payment.method,
           removedAt: isoOrNull(payment.removedAt),
           deadlines: await this.deadlines.forOrigin(executor, owner, 'invoice_payments', payment.id),
-          reconciliation: reconciliations.get(payment.id) ?? { situation: null, allocated: '0.00', residual: payment.amount, matches: [] },
+          reconciliation: reconciliations.get(payment.id) ?? { situation: null, open: false, notOpenReasons: [], allocated: '0.00', residual: payment.amount, matches: [] },
         })),
       ),
       contract: contract ?? null,

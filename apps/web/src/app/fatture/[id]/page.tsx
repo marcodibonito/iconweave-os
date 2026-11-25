@@ -13,6 +13,7 @@ import { ActionForm, FormActions, type Option, SelectField, SubmitButton } from 
 import { DeadlineIcon, InvoiceIcon } from '../../../components/icons';
 import { DocumentTypePill, MissingPill, PaymentStatusPill } from '../../../components/invoices';
 import { InstallmentReconciliation } from '../../../components/payment-matches';
+import { invoiceMatchNote } from '../../../lib/payment-match-labels';
 import { ButtonLink, Card, type Column, DataList, DataTable, EmptyState, Notice, PageHeader, Pill } from '../../../components/ui';
 import { WorkPage } from '../../../components/work-page';
 import { CONTRACT_STATUS, SUBSCRIPTION_STATUS } from '../../../lib/accounting-labels';
@@ -51,6 +52,14 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
   const valid = invoice.payments.filter((payment) => payment.removedAt === null && payment.status !== 'reversed');
   const excluded = invoice.payments.filter((payment) => payment.removedAt !== null || payment.status === 'reversed');
   const deadlines = invoice.payments.flatMap((payment) => payment.deadlines);
+  // Riconciliazione: perché le rate non si abbinano (documento stornato, non più presente, rate già pagate in FIC).
+  const documentReversed = invoice.payments.some((payment) => payment.removedAt === null && payment.status === 'reversed');
+  const matchNote = invoiceMatchNote({
+    documentReversed,
+    documentMissing: invoice.missingSince !== null,
+    openCount: valid.filter((payment) => payment.reconciliation.open).length,
+    paidCount: valid.filter((payment) => payment.status === 'paid').length,
+  });
   const listHref = issued ? '/fatture' : '/fatture?verso=received';
   // Importi del documento: le note di credito con il segno meno e in rosso, come nell'elenco (lib/invoice-amounts.ts).
   const money = (amount: string) => <DocumentAmount amount={amount} currency={invoice.currency} documentType={invoice.documentType} />;
@@ -159,7 +168,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
           )}
         </Card>
 
-        {valid.length > 0 && (
+        {(valid.length > 0 || documentReversed) && (
           <Card
             title="Riconciliazione"
             id="riconciliazione"
@@ -172,8 +181,10 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
           >
             <p className="card-note">
               Movimenti della banca e di PayPal abbinati da te alle rate. Una rata coperta da un movimento resta come la dice Fatture in Cloud: il sistema
-              non scrive là.
+              non scrive là. Si abbinano solo le rate ancora aperte: da pagare in Fatture in Cloud, di un documento presente e non stornato.
             </p>
+            {matchNote && <Notice tone="info">{matchNote}</Notice>}
+            {valid.length > 0 && (
             <DataTable
               caption="Rate e movimenti abbinati"
               rows={valid}
@@ -183,6 +194,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
                 { header: 'Movimenti', cell: (payment) => <InstallmentReconciliation reconciliation={payment.reconciliation} currency={payment.currency} /> },
               ]}
             />
+            )}
           </Card>
         )}
 

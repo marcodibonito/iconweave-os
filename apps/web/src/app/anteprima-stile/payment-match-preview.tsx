@@ -7,10 +7,11 @@ import { ProposalSelection } from '../../components/payment-match-batch';
 import { FormStateMessages } from '../../components/form';
 import { Card, DataTable, Notice } from '../../components/ui';
 import { batchLabels, batchProposalOf, manualMatchRows } from '../../lib/payment-match-forms';
-import { batchResultState, MATCH_NOTE, sureMeaning } from '../../lib/payment-match-labels';
+import { batchResultState, MATCH_NOTE, OPEN_INSTALLMENT_RULE, sureMeaning } from '../../lib/payment-match-labels';
 import { previewPaymentMatch, previewPaymentMatchBatch, previewPaymentMatchDiscardBatch } from './actions';
 import {
   DEMO_BATCH_RESPONSE,
+  DEMO_CLOSED_INSTALLMENT_RECONCILIATIONS,
   DEMO_INSTALLMENT_RECONCILIATION,
   DEMO_MANUAL_ROWS,
   DEMO_MATCH_PROPOSALS,
@@ -43,6 +44,18 @@ export function PaymentMatchPreview() {
       </Card>
       <Card title="Scheda della fattura: riconciliazione della rata (demo)" className="span-5">
         <InstallmentReconciliation reconciliation={DEMO_INSTALLMENT_RECONCILIATION} currency="EUR" />
+      </Card>
+      <Card title="Scheda della fattura: rate che non si abbinano (demo)" className="span-12">
+        <p className="card-note">{OPEN_INSTALLMENT_RULE}</p>
+        <DataTable
+          caption="Rate chiuse, stornate o non più presenti (demo)"
+          rows={DEMO_CLOSED_INSTALLMENT_RECONCILIATIONS}
+          rowKey={(row) => row.key}
+          columns={[
+            { header: 'Rata', primary: true, cell: (row) => row.title },
+            { header: 'Movimenti', cell: (row) => <InstallmentReconciliation reconciliation={row.reconciliation} currency="EUR" /> },
+          ]}
+        />
       </Card>
     </>
   );

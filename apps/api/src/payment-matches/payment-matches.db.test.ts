@@ -8,6 +8,7 @@ import type {
   InternalTransferResponse,
   InvoiceDetailResponse,
   ListResponse,
+  PaymentMatchBatchResponse,
   PaymentMatchDiscardResponse,
   PaymentMatchInstallmentView,
   PaymentMatchProposalListResponse,
@@ -58,7 +59,7 @@ async function invoice(input: {
   number: string;
   type?: 'invoice' | 'credit_note';
   organization?: string;
-  rates: Array<{ amount: string; status?: 'paid' | 'not_paid'; due?: string; paidOn?: string }>;
+  rates: Array<{ amount: string; status?: 'paid' | 'not_paid' | 'reversed'; due?: string; paidOn?: string }>;
 }): Promise<{ invoiceId: string; rateIds: string[] }> {
   const direction = input.direction ?? 'issued';
   const organization = input.organization ?? h.organizationA;
@@ -191,7 +192,9 @@ describe('conferma e limiti', () => {
     expect(summary.body.installments).toContainEqual(
       expect.objectContaining({ direction: 'issued', situation: 'paid_at_bank_not_in_fic', currency: 'EUR', count: 1, amount: '122.00' }),
     );
-    expect(summary.body.installments).toContainEqual(expect.objectContaining({ situation: 'paid_in_fic_without_movement', count: 1, amount: '999.00' }));
+    // la rata pagata in Fatture in Cloud senza movimento è chiusa: contata a parte, non tra le rate da riconciliare
+    expect(summary.body.installments.some((row) => row.situation === 'paid_in_fic_without_movement')).toBe(false);
+    expect(summary.body.closed).toContainEqual({ direction: 'issued', reason: 'INSTALLMENT_PAID_IN_FIC', currency: 'EUR', count: 1, amount: '999.00' });
     const after = await proposals();
     expect(after.items.some((p) => p.movement.transactionId === movement.id)).toBe(false);
   });
@@ -320,7 +323,7 @@ describe('altra azienda', () => {
     const otherProposals = await api<PaymentMatchProposalListResponse>('/payment-matches/proposals', { session: h.sessionB });
     expect(otherProposals.body.items).toEqual([]);
     const summary = await api<PaymentMatchSummaryResponse>('/payment-matches/summary', { session: h.sessionB });
-    expect(summary.body).toMatchObject({ confirmedMatches: 0, installments: [], movements: [] });
+    expect(summary.body).toMatchObject({ confirmedMatches: 0, installments: [], closed: [], movements: [] });
   });
 });
 
@@ -337,5 +340,114 @@ describe('conferme in corsa', () => {
     const detail = await api<BankTransactionResponse>(`/bank-transactions/${free.id}`);
     expect(detail.body.reconciliation).toMatchObject({ situation: 'matched', allocated: '45.00' });
     expect(detail.body.reconciliation.matches).toHaveLength(1);
+  });
+});
+
+describe('solo rate aperte (Prompt 3)', () => {
+  let paid: { invoiceId: string; rateIds: string[] };
+  let reversedDoc: { invoiceId: string; rateIds: string[] };
+  let missingDoc: { invoiceId: string; rateIds: string[] };
+  let open: { invoiceId: string; rateIds: string[] };
+  const movementIds = new Map<string, string>();
+
+  beforeAll(async () => {
+    const entries = [
+      entry('333.00', 'Saldo fattura 2026/50', 'ALFA SERVIZI SRL', '2026-10-20'),
+      entry('444.00', 'Saldo fattura 2026/51', 'ALFA SERVIZI SRL', '2026-10-20'),
+      entry('555.00', 'Saldo fattura 2026/52', 'ALFA SERVIZI SRL', '2026-10-20'),
+      entry('666.00', 'Saldo fattura 2026/53', 'ALFA SERVIZI SRL', '2026-10-20'),
+      entry('77.00', 'Saldo fattura 2026/54', 'ALFA SERVIZI SRL', '2026-10-20'),
+    ];
+    const total = entries.reduce((sum, e) => sum + Number(e.amount), 0);
+    const reply = await upload(camt053Xml({ statements: [{ iban: FIXTURE_IBANS.it, opening: '5000.00', closing: (5000 + total).toFixed(2), entries }] }));
+    expect(reply.status, JSON.stringify(reply.body)).toBe(201);
+    const list = await api<BankTransactionListResponse>('/bank-transactions?limit=100');
+    for (const item of list.body.items) if (item.remittance?.startsWith('Saldo fattura 2026/5')) movementIds.set(item.remittance, item.id);
+    // pagata in Fatture in Cloud; documento con una rata stornata (l'altra è ancora «da pagare»); documento non più presente
+    paid = await invoice({ number: '2026/50', rates: [{ amount: '333.00', status: 'paid', paidOn: '2026-10-20', due: '2026-10-20' }] });
+    reversedDoc = await invoice({ number: '2026/51', rates: [{ amount: '444.00', due: '2026-10-20' }, { amount: '10.00', status: 'reversed', due: '2026-10-20' }] });
+    missingDoc = await invoice({ number: '2026/52', rates: [{ amount: '555.00', due: '2026-10-20' }] });
+    await h.db.execute(sql`update invoices set missing_since = now() where id = ${missingDoc.invoiceId}`);
+    open = await invoice({ number: '2026/53', rates: [{ amount: '666.00', due: '2026-10-20' }] });
+  });
+
+  const movement = (number: string) => movementIds.get(`Saldo fattura ${number}`) as string;
+
+  it('proposte: solo le rate aperte; pagata, documento stornato e documento non più presente esclusi', async () => {
+    const body = await proposals('?limit=1000');
+    const rates = new Set(body.items.flatMap((p) => p.lines.map((line) => line.installment.installmentId)));
+    expect(rates.has(open.rateIds[0] as string)).toBe(true);
+    for (const id of [paid.rateIds[0], ...reversedDoc.rateIds, missingDoc.rateIds[0]]) expect(rates.has(id as string)).toBe(false);
+  });
+
+  it('conferma su una rata non aperta ⇒ 422 PAYMENT_MATCH_INVALID con il motivo sul campo della rata', async () => {
+    const cases: Array<[string, string, string]> = [
+      ['2026/50', paid.rateIds[0] as string, 'INSTALLMENT_PAID_IN_FIC'],
+      ['2026/51', reversedDoc.rateIds[0] as string, 'DOCUMENT_REVERSED'],
+      ['2026/52', missingDoc.rateIds[0] as string, 'DOCUMENT_MISSING'],
+    ];
+    for (const [number, rate, reason] of cases) {
+      const amount = number === '2026/50' ? '333.00' : number === '2026/51' ? '444.00' : '555.00';
+      const reply = await confirm([{ bankTransactionId: movement(number), invoicePaymentId: rate, amount }]);
+      expect(reply.status, reason).toBe(422);
+      expect(reply.body, reason).toMatchObject({ code: 'PAYMENT_MATCH_INVALID', field: 'allocations.0.invoicePaymentId', reasons: [reason] });
+    }
+  });
+
+  it('lotti: la rata non aperta fallisce con il suo motivo, le altre passano', async () => {
+    const reply = await api<PaymentMatchBatchResponse>('/payment-matches/batch', {
+      body: {
+        proposals: [
+          { allocations: [{ bankTransactionId: movement('2026/50'), invoicePaymentId: paid.rateIds[0] as string, amount: '333.00' }] },
+          { allocations: [{ bankTransactionId: movement('2026/53'), invoicePaymentId: open.rateIds[0] as string, amount: '666.00' }] },
+        ],
+      },
+    });
+    expect(reply.status).toBe(200);
+    expect(reply.body.results.map((r) => [r.ok, r.code, r.reasons])).toEqual([
+      [false, 'PAYMENT_MATCH_INVALID', ['INSTALLMENT_PAID_IN_FIC']],
+      [true, null, []],
+    ]);
+  });
+
+  it('abbinamento a mano: solo rate aperte tra le candidate', async () => {
+    const reply = await api<ListResponse<PaymentMatchInstallmentView>>(`/payment-matches/installments?transactionId=${movement('2026/54')}&limit=1000`);
+    expect(reply.status).toBe(200);
+    const ids = new Set(reply.body.items.map((item) => item.installmentId));
+    for (const id of [paid.rateIds[0], ...reversedDoc.rateIds, missingDoc.rateIds[0]]) expect(ids.has(id as string)).toBe(false);
+    expect(reply.body.items.every((item) => item.open && item.notOpenReasons.length === 0)).toBe(true);
+  });
+
+  it('scheda della fattura: perché non si abbina; riepilogo con le stornate e le non più presenti a parte', async () => {
+    const reversed = await api<InvoiceDetailResponse>(`/invoices/${reversedDoc.invoiceId}`);
+    const byAmount = new Map(reversed.body.payments.map((payment) => [payment.amount, payment.reconciliation]));
+    expect(byAmount.get('444.00')).toMatchObject({ situation: null, open: false, notOpenReasons: ['DOCUMENT_REVERSED'] });
+    expect(byAmount.get('10.00')).toMatchObject({ situation: null, open: false, notOpenReasons: ['INSTALLMENT_REVERSED'] });
+    const missing = await api<InvoiceDetailResponse>(`/invoices/${missingDoc.invoiceId}`);
+    expect(missing.body.payments[0]?.reconciliation).toMatchObject({ open: false, notOpenReasons: ['DOCUMENT_MISSING'] });
+    const paidCard = await api<InvoiceDetailResponse>(`/invoices/${paid.invoiceId}`);
+    expect(paidCard.body.payments[0]?.reconciliation).toMatchObject({ situation: 'paid_in_fic_without_movement', open: false, notOpenReasons: ['INSTALLMENT_PAID_IN_FIC'] });
+    const summary = await api<PaymentMatchSummaryResponse>('/payment-matches/summary');
+    expect(summary.body.closed).toContainEqual({ direction: 'issued', reason: 'DOCUMENT_REVERSED', currency: 'EUR', count: 2, amount: '454.00' });
+    expect(summary.body.closed).toContainEqual({ direction: 'issued', reason: 'DOCUMENT_MISSING', currency: 'EUR', count: 1, amount: '555.00' });
+    expect(summary.body.closed).toContainEqual({ direction: 'issued', reason: 'INSTALLMENT_PAID_IN_FIC', currency: 'EUR', count: 2, amount: '1332.00' });
+  });
+
+  it('un abbinamento confermato prima che la rata risulti pagata resta valido e si annulla', async () => {
+    const rate = await invoice({ number: '2026/54', rates: [{ amount: '77.00', due: '2026-10-20' }] });
+    const reply = await confirm([{ bankTransactionId: movement('2026/54'), invoicePaymentId: rate.rateIds[0] as string, amount: '77.00' }]);
+    expect(reply.status, JSON.stringify(reply.body)).toBe(201);
+    // Fatture in Cloud la segna pagata dopo la conferma
+    await h.db.execute(sql`update invoice_payments set status = 'paid', paid_on = '2026-10-20' where id = ${rate.rateIds[0]}`);
+    const kept = await api<PaymentMatchResponse>(`/payment-matches/${reply.body.id}`);
+    expect(kept.body).toMatchObject({ status: 'confirmed' });
+    expect(kept.body.allocations[0]?.installment).toMatchObject({ situation: 'matched', open: false, notOpenReasons: ['INSTALLMENT_PAID_IN_FIC'] });
+    const cancelled = await api<PaymentMatchResponse>(`/payment-matches/${reply.body.id}/cancel`, { body: { reason: 'Prova di annullamento' } });
+    expect(cancelled.status).toBe(200);
+    expect(cancelled.body.status).toBe('cancelled');
+    // annullato, la rata pagata non si riabbina
+    const again = await confirm([{ bankTransactionId: movement('2026/54'), invoicePaymentId: rate.rateIds[0] as string, amount: '77.00' }]);
+    expect(again.status).toBe(422);
+    expect(again.body).toMatchObject({ reasons: ['INSTALLMENT_PAID_IN_FIC'] });
   });
 });

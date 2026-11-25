@@ -82,6 +82,48 @@ automaticamente; inserisci un check per le operazioni multiple»), con le scelte
 > Nessun modello, nessuna scrittura su Fatture in Cloud, nessuna conferma automatica. Prove: regola del grado,
 > batch con riuscite e rifiuti misti su PostgreSQL reale, moduli e demo in `/anteprima-stile`, telefono compreso.
 
+### Prompt 3 — Solo ciò che è ancora aperto
+
+Origine: richiesta del proprietario del 25/11/2026 («devi riconciliare solo quello che risulta ancora aperto; se un
+documento è stornato non è più da incassare»). Sui dati veri, letti in sola lettura: 133 rate già pagate in Fatture in
+Cloud finivano tra le candidate e 5 rate erano aperte; tre fatture emesse risultano stornate da note di credito, con le
+rate segnate `reversed` da Fatture in Cloud.
+
+> La riconciliazione serve a chiudere ciò che è ancora da incassare o da pagare: una rata che Fatture in Cloud dà già
+> pagata non va più abbinata, e un documento stornato non è più da incassare.
+>
+> 1. **Rata aperta**, una sola regola pura in `packages/core/src/payment-match-rules.ts`, usata da proposte, abbinamento
+>    a mano, lotti e situazioni. Una rata è aperta solo se valgono tutte queste condizioni:
+>    - stato `not_paid`;
+>    - non rimossa e non stornata;
+>    - importo maggiore di zero e residuo maggiore di zero;
+>    - documento ancora presente in Fatture in Cloud (`missing_since` nullo);
+>    - documento non stornato: nessuna sua rata è `reversed`.
+>
+>    Un documento con anche una sola rata stornata è stornato per intero: nessuna delle sue rate si abbina. Lo storno
+>    lo dice Fatture in Cloud. Il codice non lo ricava mai da somiglianze tra note di credito e fatture (stesso cliente,
+>    stesso importo): quelle restano solo dati.
+> 2. **Codici chiusi**: i motivi per cui una rata non si abbina sono nuovi codici dei motivi di rifiuto.
+>    `INSTALLMENT_PAID_IN_FIC` se è pagata in Fatture in Cloud, `DOCUMENT_REVERSED` se il documento è stornato,
+>    `DOCUMENT_MISSING` se il documento non è più presente. Si aggiungono a quelli già esistenti per una rata rimossa o
+>    stornata.
+> 3. **Database**: migrazione nuova 0053 (mai modificare la 0052), che rifà il guardiano delle assegnazioni con le
+>    stesse condizioni, sotto lo stesso lock. Gli abbinamenti già confermati restano validi e si possono annullare come
+>    prima: la regola vale solo per le assegnazioni nuove.
+> 4. **API**: proposte, `POST /payment-matches`, lotti e candidati dell'abbinamento a mano usano solo rate aperte; una
+>    rata non aperta ⇒ 422 `PAYMENT_MATCH_INVALID` con il motivo. La situazione `paid_in_fic_without_movement` non è più
+>    «da guardare»: la rata pagata in Fatture in Cloud è chiusa e si conta a parte nel riepilogo come «chiusa in Fatture
+>    in Cloud, non da riconciliare». Le stornate si contano anch'esse a parte. `paid_at_bank_not_in_fic` resta, perché
+>    serve alla puntata 58.
+> 5. **Interfaccia**: in `/banca/riconciliazione`, nella scheda del movimento e in quella della fattura si scelgono
+>    solo rate aperte. La scheda di una fattura pagata, stornata o non più presente dice in parole perché non si
+>    abbina. Le note della pagina dicono la regola. Le demo vanno aggiornate.
+>
+> Prove: la regola su ogni caso (pagata, stornata, documento con una sola rata stornata, nota di credito stornata,
+> documento non più presente, residuo zero); il guardiano su PostgreSQL reale, compreso un abbinamento confermato prima
+> della 0053 su una rata pagata, che resta valido e si annulla; API e interfaccia. Nessun modello, nessuna scrittura su
+> Fatture in Cloud.
+
 ## Scaletta
 
 - **0:00–1:30** · Il problema: Fatture in Cloud dice «pagata», ma dov'è il movimento?

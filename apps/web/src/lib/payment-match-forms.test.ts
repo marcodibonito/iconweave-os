@@ -137,9 +137,13 @@ describe('abbinamento a mano', () => {
       paidOn: null,
       dueDate: '2026-10-31',
       removed: false,
+      documentMissing: false,
+      documentReversed: false,
       allocated: '40.00',
       residual: '60.00',
       situation: 'paid_at_bank_not_in_fic',
+      open: true,
+      notOpenReasons: [],
     };
     const [row] = manualMatchRows([installment]);
     expect(row).toMatchObject({ id: RATE_A, max: '60.00', maxLabel: 'residuo', currency: 'EUR' });
@@ -148,5 +152,34 @@ describe('abbinamento a mano', () => {
     const [credit] = manualMatchRows([{ ...installment, documentType: 'credit_note', paidOn: '2026-10-02', dueDate: null }]);
     expect(credit?.title).toContain('Nota di credito');
     expect(credit?.detail).toContain('pagata in Fatture in Cloud');
+  });
+
+  it('solo rate aperte: una rata pagata, stornata o di un documento sparito non diventa una riga', () => {
+    const open: PaymentMatchInstallmentView = {
+      installmentId: RATE_A,
+      invoiceId: RATE_B,
+      invoiceNumber: '13/2026',
+      direction: 'issued',
+      documentType: 'invoice',
+      counterpartyId: null,
+      counterpartyName: null,
+      amount: '50.00',
+      currency: 'EUR',
+      status: 'not_paid',
+      paidOn: null,
+      dueDate: '2026-10-31',
+      removed: false,
+      documentMissing: false,
+      documentReversed: false,
+      allocated: '0.00',
+      residual: '50.00',
+      situation: 'open',
+      open: true,
+      notOpenReasons: [],
+    };
+    const paid = { ...open, installmentId: 'pagata', status: 'paid' as const, open: false, notOpenReasons: ['INSTALLMENT_PAID_IN_FIC' as const] };
+    const reversed = { ...open, installmentId: 'stornata', documentReversed: true, situation: null, open: false, notOpenReasons: ['DOCUMENT_REVERSED' as const] };
+    const missing = { ...open, installmentId: 'sparita', documentMissing: true, situation: null, open: false, notOpenReasons: ['DOCUMENT_MISSING' as const] };
+    expect(manualMatchRows([paid, open, reversed, missing]).map((row) => row.id)).toEqual([RATE_A]);
   });
 });

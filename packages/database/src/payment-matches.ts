@@ -55,6 +55,8 @@ export interface PaymentMatchInstallmentRow {
   paidOn: string | null;
   dueDate: string | null;
   removed: boolean;
+  documentMissing: boolean;
+  documentReversed: boolean;
   allocated: string;
 }
 
@@ -174,11 +176,30 @@ const installmentAllocatedJoin = sql.raw(`
     where al.organization_id = p.organization_id and al.invoice_payment_id = p.id
   ) alloc on true`);
 
+/**
+ * Documento stornato: almeno una sua rata non rimossa è `reversed` (lo dice Fatture in Cloud; mai ricavato da note di
+ * credito simili). Le rate rimosse non contano: Fatture in Cloud non le dà più. Alias `p` della rata.
+ */
+const DOCUMENT_REVERSED = `exists (
+    select 1 from invoice_payments q
+    where q.organization_id = p.organization_id and q.invoice_id = p.invoice_id
+      and q.status = 'reversed' and q.removed_at is null)`;
+/** Documento non più presente in Fatture in Cloud (alias `i` della fattura). */
+const DOCUMENT_MISSING = `(i.missing_since is not null)`;
+
+/**
+ * Rata aperta in SQL, la stessa di `isInstallmentOpen` di core (alias `p`, `i` e `alloc`): `not_paid`, non rimossa,
+ * documento presente e non stornato, importo e residuo maggiori di zero.
+ */
+export const INSTALLMENT_OPEN_SQL = sql.raw(`(p.status = 'not_paid' and p.removed_at is null and not ${DOCUMENT_MISSING}
+  and not ${DOCUMENT_REVERSED} and p.amount > 0 and alloc.allocated::numeric < p.amount)`);
+
 const installmentSelect = sql.raw(`
   p.id, p.invoice_id, i.number as invoice_number, i.direction, i.document_type,
   coalesce(i.client_id, i.supplier_id) as counterparty_id, coalesce(c.name, s.name) as counterparty_name,
   p.amount::text as amount, p.currency, p.status, p.paid_on::text as paid_on, p.due_date::text as due_date,
-  (p.removed_at is not null) as removed, alloc.allocated`);
+  (p.removed_at is not null) as removed, ${DOCUMENT_MISSING} as document_missing, ${DOCUMENT_REVERSED} as document_reversed,
+  alloc.allocated`);
 
 const installmentJoins = sql.raw(`
   join invoices i on i.organization_id = p.organization_id and i.id = p.invoice_id
@@ -199,6 +220,8 @@ type InstallmentSqlRow = {
   paid_on: string | null;
   due_date: string | null;
   removed: boolean;
+  document_missing: boolean;
+  document_reversed: boolean;
   allocated: string;
 };
 
@@ -216,15 +239,29 @@ const toInstallmentRow = (row: InstallmentSqlRow): PaymentMatchInstallmentRow =>
   paidOn: row.paid_on,
   dueDate: row.due_date,
   removed: row.removed,
+  documentMissing: row.document_missing,
+  documentReversed: row.document_reversed,
   allocated: row.allocated,
 });
 
 /**
- * Situazione di una rata in SQL, la stessa di `installmentSituation` di core (una prova le confronta): null per una rata
- * rimossa, stornata o a importo zero.
+ * Perché una rata si conta a parte nel riepilogo, in SQL, lo stesso di `installmentClosedReason` di core (una prova li
+ * confronta; alias `p`, `i` e `alloc`): documento stornato, altrimenti non più presente, altrimenti pagata in Fatture in
+ * Cloud senza nulla assegnato; null per le altre e per le rimosse o a importo zero.
+ */
+export const INSTALLMENT_CLOSED_REASON_SQL = sql.raw(`(case
+  when p.removed_at is not null or p.amount <= 0 then null
+  when p.status = 'reversed' or ${DOCUMENT_REVERSED} then 'DOCUMENT_REVERSED'
+  when ${DOCUMENT_MISSING} then 'DOCUMENT_MISSING'
+  when p.status = 'paid' and alloc.allocated::numeric <= 0 then 'INSTALLMENT_PAID_IN_FIC'
+  else null end)`);
+
+/**
+ * Situazione di una rata in SQL, la stessa di `installmentSituation` di core (una prova le confronta; alias `p`, `i` e
+ * `alloc`): null per una rata rimossa, a importo zero, di un documento stornato o non più presente.
  */
 export const INSTALLMENT_SITUATION_SQL = sql.raw(`(case
-  when p.removed_at is not null or p.status = 'reversed' or p.amount <= 0 then null
+  when p.removed_at is not null or p.status = 'reversed' or p.amount <= 0 or ${DOCUMENT_MISSING} or ${DOCUMENT_REVERSED} then null
   when p.status = 'not_paid' and alloc.allocated::numeric > 0 then 'paid_at_bank_not_in_fic'
   when alloc.allocated::numeric >= p.amount then 'matched'
   when alloc.allocated::numeric > 0 then 'partially_matched'
@@ -237,7 +274,7 @@ export interface PaymentMatchInstallmentFilter {
   invoiceId?: string;
   /** Situazione calcolata (vedi `INSTALLMENT_SITUATION_SQL`). */
   situation?: string;
-  /** Solo rate non rimosse, non stornate, con importo e con qualcosa ancora da assegnare (per le proposte). */
+  /** Solo le rate aperte (`INSTALLMENT_OPEN_SQL`, come `isInstallmentOpen` di core): per proposte e abbinamento a mano. */
   onlyOpen?: boolean;
   /** Solo nella valuta indicata. */
   currency?: string;
@@ -258,9 +295,7 @@ function installmentConditions(organizationId: string, filter: PaymentMatchInsta
   if (filter.invoiceId) conditions.push(sql`p.invoice_id = ${filter.invoiceId}`);
   if (filter.currency) conditions.push(sql`p.currency = ${filter.currency}`);
   if (filter.situation) conditions.push(sql`${INSTALLMENT_SITUATION_SQL} = ${filter.situation}`);
-  if (filter.onlyOpen) {
-    conditions.push(sql`p.removed_at is null and p.status <> 'reversed' and p.amount > 0 and alloc.allocated::numeric < p.amount`);
-  }
+  if (filter.onlyOpen) conditions.push(INSTALLMENT_OPEN_SQL);
   if (filter.q) {
     const pattern = `%${filter.q.replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
     conditions.push(sql`(i.number ilike ${pattern} or coalesce(c.name, s.name) ilike ${pattern})`);
@@ -454,7 +489,11 @@ export function movementIdsInSituations(organizationId: string, situations: read
       and ${MOVEMENT_SITUATION_SQL} in (${sql.join(situations.map((value) => sql`${value}`), sql`, `)})`;
 }
 
-/** Riepilogo della riconciliazione: rate per verso, situazione e valuta; movimenti per verso e situazione. */
+/**
+ * Riepilogo della riconciliazione: rate da riconciliare per verso, situazione e valuta (senza le pagate in Fatture in
+ * Cloud senza movimento); a parte le rate non da riconciliare (pagate in Fatture in Cloud, di documenti stornati o non
+ * più presenti), per verso, motivo e valuta; movimenti per verso e situazione.
+ */
 export async function readPaymentMatchSummary(executor: PaymentMatchExecutor, organizationId: string) {
   const installments = await executor.execute<{
     direction: 'issued' | 'received';
@@ -470,6 +509,15 @@ export async function readPaymentMatchSummary(executor: PaymentMatchExecutor, or
     ${installmentJoins}
     ${installmentAllocatedJoin}
     where p.organization_id = ${organizationId} and ${INSTALLMENT_SITUATION_SQL} is not null
+      and ${INSTALLMENT_SITUATION_SQL} <> 'paid_in_fic_without_movement'
+    group by 1, 2, 3
+    order by 1, 2, 3`);
+  const closed = await executor.execute<{ direction: 'issued' | 'received'; reason: string; currency: string; count: number; amount: string }>(sql`
+    select i.direction, ${INSTALLMENT_CLOSED_REASON_SQL} as reason, p.currency, count(*)::int as count, sum(p.amount)::text as amount
+    from invoice_payments p
+    ${installmentJoins}
+    ${installmentAllocatedJoin}
+    where p.organization_id = ${organizationId} and ${INSTALLMENT_CLOSED_REASON_SQL} is not null
     group by 1, 2, 3
     order by 1, 2, 3`);
   const movements = await executor.execute<{ direction: 'incoming' | 'outgoing'; situation: string; count: number; amount: string }>(sql`
@@ -484,6 +532,7 @@ export async function readPaymentMatchSummary(executor: PaymentMatchExecutor, or
     select count(*)::int as n from payment_matches where organization_id = ${organizationId} and status = 'confirmed'`);
   return {
     installments: installments.map((row) => ({ ...row, currency: row.currency.trim() })),
+    closed: closed.map((row) => ({ ...row, currency: row.currency.trim() })),
     movements,
     confirmedMatches: matches?.n ?? 0,
   };

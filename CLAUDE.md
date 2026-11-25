@@ -1773,8 +1773,22 @@ non ferma le altre, altra azienda ⇒ `NOT_FOUND`. Interfaccia: segno «Proposta
 (`bank-row-sure`), filtro `?grado=` con i conteggi, caselle solo su sicure e probabili, nessuna spuntata all'apertura,
 «Seleziona le sicure», somma d'aiuto in centesimi esatti, «Conferma le scelte» e «Scarta le scelte» (motivo unico) con
 conferma, esito riga per riga nel modulo (`components/payment-match-batch.tsx`); demo in `/anteprima-stile`.
-Prove: 3696 senza database (core 654, governor 114, contratti 403, database 63, integrations 345, API 111, worker 133,
-interfaccia 1873), 1773 su PostgreSQL reale (database 702, integrations 152, API 694, worker 225). Tutto il resto indicato qui
+Solo rate aperte (25/11/2026, Prompt 3 della puntata 57, richiesta del proprietario «riconcilia solo ciò che è ancora
+aperto; un documento stornato non è più da incassare»; sui dati veri 133 rate già pagate erano candidate, 5 aperte): una
+rata si abbina solo se aperta, regola pura `isInstallmentOpen`/`installmentOpenBlockers` in `payment-match-rules.ts` (e in
+SQL `INSTALLMENT_OPEN_SQL` di `packages/database/src/payment-matches.ts`) usata da proposte, abbinamento a mano, lotti e
+situazioni: `not_paid`, non rimossa né stornata, documento senza `missing_since`, documento non stornato (nessuna sua rata
+non rimossa `reversed`: basta una per stornarlo tutto, lo dice solo Fatture in Cloud, mai dedotto da note di credito
+simili), importo e residuo maggiori di zero. Motivi nuovi di `PAYMENT_MATCH_INVALID`: `INSTALLMENT_PAID_IN_FIC`,
+`DOCUMENT_REVERSED`, `DOCUMENT_MISSING` (`INSTALLMENT_NOT_OPEN_REASONS`, `INSTALLMENT_CLOSED_REASONS`). La migrazione 0053
+(nessuna tabella nuova: 72) rifà `payment_match_allocations_guard()` con le stesse condizioni, solo all'inserimento: gli
+abbinamenti confermati prima restano validi e si annullano come prima. `paid_in_fic_without_movement` non è più «da
+guardare» («Chiusa in Fatture in Cloud», non da riconciliare): il riepilogo conta a parte le rate chiuse in `closed`
+(`{direction, reason, currency, count, amount}`, precedenza stornata, sparita, pagata); da guardare resta solo
+`paid_at_bank_not_in_fic`; rate e riconciliazione nella fattura portano `open` e `notOpenReasons`, e le schede di fattura e
+movimento dicono in parole perché una rata non si abbina.
+Prove: 3710 senza database (core 663, governor 114, contratti 403, database 63, integrations 345, API 111, worker 133,
+interfaccia 1878), 1790 su PostgreSQL reale (database 713, integrations 152, API 700, worker 225). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

@@ -372,6 +372,13 @@
       "when": 1795388744023,
       "tag": "0052_riconciliazione",
       "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1795598330761,
+      "tag": "0053_rate_aperte",
+      "breakpoints": true
     }
   ]
 }

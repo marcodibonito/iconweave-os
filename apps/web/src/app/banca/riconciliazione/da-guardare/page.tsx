@@ -8,7 +8,7 @@ import { apiGet } from '../../../../lib/api-data';
 import { PAYMENT_MATCH_INSTALLMENT_FILTERS } from '../../../../lib/bank-params';
 import { formatAmount } from '../../../../lib/format';
 import { apiListQuery, clearedHref, keepFields, listPagination, type ListParams, readListParams, type SearchParams } from '../../../../lib/list-params';
-import { INSTALLMENT_SITUATION, INSTALLMENT_SITUATIONS_TO_REVIEW, reviewSituation } from '../../../../lib/payment-match-labels';
+import { INSTALLMENT_SITUATION, OPEN_INSTALLMENT_RULE, reviewSituation } from '../../../../lib/payment-match-labels';
 import { requireOwner } from '../../../../lib/session';
 import { ServiceUnavailable } from '../../../service-unavailable';
 
@@ -17,13 +17,14 @@ export const metadata = { title: 'Da guardare · Iconweave OS' };
 
 const BASE = '/banca/riconciliazione/da-guardare';
 
-// Che cosa non torna tra Fatture in Cloud e i movimenti: rate pagate in FIC senza movimento, rate coperte da un
-// movimento ma ancora da pagare in FIC, movimenti senza fattura. Il sistema non scrive su Fatture in Cloud.
+// Che cosa non torna tra Fatture in Cloud e i movimenti: rate coperte da un movimento ma ancora da pagare in FIC e
+// movimenti senza fattura. Le rate pagate in FIC senza movimento sono chiuse, non da riconciliare (Prompt 3): si contano
+// a parte nel riepilogo. Il sistema non scrive su Fatture in Cloud.
 export default async function PaymentMatchReviewPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const owner = await requireOwner();
   if (!owner) return <ServiceUnavailable retryHref={BASE} />;
   const raw = await searchParams;
-  // Una sola situazione per volta, tra quelle da guardare; senza scelta la prima.
+  // Una sola situazione da guardare: un valore diverso nell'indirizzo (anche quello di prima) vale quella.
   const situation: InstallmentMatchSituation = reviewSituation(raw.situazione);
   const params = readListParams({ ...raw, situazione: situation }, PAYMENT_MATCH_INSTALLMENT_FILTERS);
   const { verso } = params.filters;
@@ -51,17 +52,10 @@ export default async function PaymentMatchReviewPage({ searchParams }: { searchP
         <FilterForm
           action={BASE}
           label="Filtri delle rate"
-          active={Boolean(verso) || situation !== INSTALLMENT_SITUATIONS_TO_REVIEW[0]}
+          active={Boolean(verso)}
           resetHref={clearedHref(BASE, params)}
           keep={keepFields(params, {})}
           fields={[
-            {
-              name: 'situazione',
-              label: 'Situazione',
-              value: situation === INSTALLMENT_SITUATIONS_TO_REVIEW[0] ? '' : situation,
-              allLabel: 'Pagate in FIC, senza movimento',
-              options: INSTALLMENT_SITUATIONS_TO_REVIEW.slice(1).map((value) => ({ value, label: INSTALLMENT_SITUATION[value].label })),
-            },
             {
               name: 'verso',
               label: 'Fatture',
@@ -76,6 +70,10 @@ export default async function PaymentMatchReviewPage({ searchParams }: { searchP
         />
         <p className="ui-form-note">
           {info.label}: {info.text}.
+        </p>
+        <p className="ui-form-note">
+          Le rate pagate in Fatture in Cloud senza movimento non sono qui: sono chiuse, non da riconciliare, e il riepilogo le conta a parte.{' '}
+          {OPEN_INSTALLMENT_RULE}
         </p>
         {result.kind === 'error' ? (
           <Notice tone="error">{result.message}</Notice>

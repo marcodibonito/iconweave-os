@@ -4,7 +4,16 @@ import type {
   PaymentMatchInstallmentView,
   PaymentMatchMovementView,
 } from '@iconweave/contracts';
-import { amountToCents, centsToAmount, comparableCents, installmentResidualCents, installmentSituation, movementSituation } from '@iconweave/core';
+import {
+  amountToCents,
+  centsToAmount,
+  comparableCents,
+  installmentOpenBlockers,
+  installmentResidualCents,
+  installmentSituation,
+  isInstallmentOpen,
+  movementSituation,
+} from '@iconweave/core';
 import {
   type PaymentMatchExecutor,
   type PaymentMatchInstallmentRow,
@@ -50,9 +59,13 @@ export function installmentView(row: PaymentMatchInstallmentRow): PaymentMatchIn
     paidOn: row.paidOn,
     dueDate: row.dueDate,
     removed: row.removed,
+    documentMissing: row.documentMissing,
+    documentReversed: row.documentReversed,
     allocated: row.allocated,
     residual: centsToAmount(installmentResidualCents(row)),
     situation: installmentSituation(row),
+    open: isInstallmentOpen(row),
+    notOpenReasons: installmentOpenBlockers(row),
   };
 }
 
@@ -114,6 +127,8 @@ export async function readInstallmentReconciliations(
     const view = installmentView(installment);
     result.set(installment.id, {
       situation: view.situation,
+      open: view.open,
+      notOpenReasons: view.notOpenReasons,
       allocated: normalized(installment.allocated),
       residual: view.residual,
       matches: allocations

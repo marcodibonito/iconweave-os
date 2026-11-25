@@ -218,9 +218,12 @@ export function manualMatchResidual(
   return centsDecimal(left > 0n ? left : 0n);
 }
 
-/** Rate compatibili (dall'API) come righe del modulo a mano: residuo della rata come massimo proposto. */
+/**
+ * Rate compatibili (dall'API) come righe del modulo a mano: residuo della rata come massimo proposto. Solo le rate aperte
+ * (l'API manda già solo quelle; una non aperta qui si scarta comunque).
+ */
 export function manualMatchRows(installments: readonly PaymentMatchInstallmentView[]): PickRow[] {
-  return installments.map((installment) => ({
+  return installments.filter((installment) => installment.open).map((installment) => ({
     id: installment.installmentId,
     title: `${installment.documentType === 'credit_note' ? 'Nota di credito' : 'Fattura'} ${installment.invoiceNumber}${installment.counterpartyName ? ` · ${installment.counterpartyName}` : ''}`,
     detail: installment.paidOn ? `pagata in Fatture in Cloud il ${formatDate(installment.paidOn)}` : installment.dueDate ? `scade il ${formatDate(installment.dueDate)}` : 'senza data',

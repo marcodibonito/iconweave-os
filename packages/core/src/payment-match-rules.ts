@@ -67,6 +67,13 @@ export interface MatchInstallment {
   paidOn: string | null;
   dueDate: string | null;
   removed: boolean;
+  /** Il documento non è più presente in Fatture in Cloud (`missing_since` della fattura). */
+  documentMissing: boolean;
+  /**
+   * Il documento è stornato: almeno una sua rata non rimossa è `reversed`. Lo dice Fatture in Cloud; il codice non lo
+   * ricava mai da somiglianze tra note di credito e fatture (stesso cliente, stesso importo).
+   */
+  documentReversed: boolean;
   /** Già assegnato negli abbinamenti non annullati, nella valuta della rata. */
   allocated: string;
 }
@@ -116,6 +123,12 @@ export const PAYMENT_MATCH_INVALID_REASONS = [
   'MOVEMENT_IN_TRANSFER',
   'INSTALLMENT_REMOVED',
   'INSTALLMENT_REVERSED',
+  // la rata è già pagata in Fatture in Cloud: chiusa, non da riconciliare (Prompt 3)
+  'INSTALLMENT_PAID_IN_FIC',
+  // il documento è stornato (una sua rata è `reversed`): non è più da incassare né da pagare
+  'DOCUMENT_REVERSED',
+  // il documento non è più presente in Fatture in Cloud
+  'DOCUMENT_MISSING',
   'DIRECTION_MISMATCH',
   'CURRENCY_MISMATCH',
   'SHAPE_INVALID',
@@ -124,13 +137,53 @@ export const PAYMENT_MATCH_INVALID_REASONS = [
 ] as const;
 export type PaymentMatchInvalidReason = (typeof PAYMENT_MATCH_INVALID_REASONS)[number];
 
-/** Motivi per cui un movimento e una rata non si possono abbinare, a prescindere dagli importi (vuoto ⇒ ammessi). */
+/** Motivi per cui una rata non è aperta (sottoinsieme di `PAYMENT_MATCH_INVALID_REASONS`, nell'ordine di `installmentOpenBlockers`). */
+export const INSTALLMENT_NOT_OPEN_REASONS = [
+  'INSTALLMENT_REMOVED',
+  'INSTALLMENT_REVERSED',
+  'DOCUMENT_REVERSED',
+  'INSTALLMENT_PAID_IN_FIC',
+  'DOCUMENT_MISSING',
+] as const satisfies readonly PaymentMatchInvalidReason[];
+export type InstallmentNotOpenReason = (typeof INSTALLMENT_NOT_OPEN_REASONS)[number];
+
+export type MatchInstallmentState = Pick<MatchInstallment, 'status' | 'removed' | 'documentMissing' | 'documentReversed'>;
+
+/**
+ * Perché una rata non è aperta, a prescindere dagli importi (vuoto ⇒ stato e documento la lasciano aprire): rimossa da
+ * Fatture in Cloud; stornata lei; stornato il documento (una sua rata è stornata, e allora nessuna delle sue rate si
+ * abbina); già pagata in Fatture in Cloud; documento non più presente. Una sola regola per proposte, abbinamento a mano,
+ * lotti e situazioni; il guardiano del database (migrazione 0053) applica le stesse condizioni.
+ */
+export function installmentOpenBlockers(installment: MatchInstallmentState): InstallmentNotOpenReason[] {
+  const reasons: InstallmentNotOpenReason[] = [];
+  if (installment.removed) reasons.push('INSTALLMENT_REMOVED');
+  if (installment.status === 'reversed') reasons.push('INSTALLMENT_REVERSED');
+  else if (installment.documentReversed) reasons.push('DOCUMENT_REVERSED');
+  if (installment.status === 'paid') reasons.push('INSTALLMENT_PAID_IN_FIC');
+  if (installment.documentMissing) reasons.push('DOCUMENT_MISSING');
+  return reasons;
+}
+
+/**
+ * Rata aperta, cioè ancora da incassare o da pagare e quindi da riconciliare: stato `not_paid`, non rimossa né
+ * stornata, documento ancora presente in Fatture in Cloud e non stornato (`installmentOpenBlockers` vuoto), importo
+ * maggiore di zero e residuo (importo meno già assegnato) maggiore di zero. Solo le rate aperte si abbinano; gli
+ * abbinamenti già confermati restano validi e si annullano come prima.
+ */
+export function isInstallmentOpen(installment: MatchInstallmentState & Pick<MatchInstallment, 'amount' | 'allocated'>): boolean {
+  return installmentOpenBlockers(installment).length === 0 && amountToCents(installment.amount) > 0n && installmentResidualCents(installment) > 0n;
+}
+
+/**
+ * Motivi per cui un movimento e una rata non si possono abbinare, a prescindere dagli importi (vuoto ⇒ ammessi). Un
+ * residuo esaurito o un importo a zero li dicono i controlli degli importi (`checkPaymentMatch`).
+ */
 export function allocationBlockers(movement: MatchMovement, installment: MatchInstallment): PaymentMatchInvalidReason[] {
   const reasons: PaymentMatchInvalidReason[] = [];
   if (movement.entryKind !== 'transaction') reasons.push('MOVEMENT_IS_FEE');
   if (movement.inInternalTransfer) reasons.push('MOVEMENT_IN_TRANSFER');
-  if (installment.removed) reasons.push('INSTALLMENT_REMOVED');
-  if (installment.status === 'reversed') reasons.push('INSTALLMENT_REVERSED');
+  reasons.push(...installmentOpenBlockers(installment));
   const sign = amountToCents(movement.amount) > 0n ? 1 : -1;
   if (sign !== expectedMovementSign(installment.direction, installment.documentType)) reasons.push('DIRECTION_MISMATCH');
   if (comparableCents(movement, installment.currency) === null) reasons.push('CURRENCY_MISMATCH');
@@ -405,11 +458,10 @@ interface Candidate {
   basis: PaymentMatchDateBasis;
 }
 
-/** Rata ancora da abbinare con un residuo e una data: altrimenti null. */
+/** Rata aperta (`isInstallmentOpen`) con una data entro la finestra: altrimenti null. */
 function candidateOf(movement: MatchMovement, installment: MatchInstallment, maxDays: number): Candidate | null {
-  if (installment.removed || installment.status === 'reversed') return null;
+  if (!isInstallmentOpen(installment)) return null;
   const residual = installmentResidualCents(installment);
-  if (residual <= 0n) return null;
   const reference = installmentReferenceDate(installment);
   if (reference === null) return null;
   const days = daysApart(movement.bookingDate, reference.date);
@@ -664,13 +716,16 @@ export const INSTALLMENT_MATCH_SITUATIONS = ['matched', 'partially_matched', 'pa
 export type InstallmentMatchSituation = (typeof INSTALLMENT_MATCH_SITUATIONS)[number];
 
 /**
- * Situazione di una rata rispetto ai movimenti; null per una rata rimossa, stornata o a importo zero (fuori dalla
- * riconciliazione). Da pagare in Fatture in Cloud ma con qualcosa assegnato ⇒ `paid_at_bank_not_in_fic` (il candidato
- * alla scrittura in Fatture in Cloud della puntata dopo); assegnata tutta ⇒ `matched`; in parte ⇒ `partially_matched`;
- * pagata in Fatture in Cloud senza nulla assegnato ⇒ `paid_in_fic_without_movement`; altrimenti `open`.
+ * Situazione di una rata rispetto ai movimenti; null per una rata rimossa, a importo zero, di un documento stornato
+ * (anche la rata stornata stessa) o non più presente in Fatture in Cloud: fuori dalla riconciliazione, contate a parte
+ * nel riepilogo (`installmentClosedReason`). Da pagare in Fatture in Cloud ma con qualcosa assegnato ⇒
+ * `paid_at_bank_not_in_fic` (il candidato alla scrittura in Fatture in Cloud della puntata dopo); assegnata tutta ⇒
+ * `matched`; in parte ⇒ `partially_matched`; pagata in Fatture in Cloud senza nulla assegnato ⇒
+ * `paid_in_fic_without_movement`, cioè chiusa in Fatture in Cloud e non da riconciliare (non è «da guardare»);
+ * altrimenti `open`.
  */
-export function installmentSituation(installment: Pick<MatchInstallment, 'amount' | 'allocated' | 'status' | 'removed'>): InstallmentMatchSituation | null {
-  if (installment.removed || installment.status === 'reversed') return null;
+export function installmentSituation(installment: MatchInstallmentState & Pick<MatchInstallment, 'amount' | 'allocated'>): InstallmentMatchSituation | null {
+  if (installment.removed || installment.status === 'reversed' || installment.documentReversed || installment.documentMissing) return null;
   const amount = amountToCents(installment.amount);
   if (amount <= 0n) return null;
   const allocated = amountToCents(installment.allocated);
@@ -679,6 +734,22 @@ export function installmentSituation(installment: Pick<MatchInstallment, 'amount
   if (allocated > 0n) return 'partially_matched';
   if (installment.status === 'paid') return 'paid_in_fic_without_movement';
   return 'open';
+}
+
+/** Perché una rata non da riconciliare si conta a parte nel riepilogo (copiati nei contratti). */
+export const INSTALLMENT_CLOSED_REASONS = ['INSTALLMENT_PAID_IN_FIC', 'DOCUMENT_REVERSED', 'DOCUMENT_MISSING'] as const;
+export type InstallmentClosedReason = (typeof INSTALLMENT_CLOSED_REASONS)[number];
+
+/**
+ * Perché una rata si conta a parte nel riepilogo, una volta sola: documento stornato (anche la rata stornata stessa),
+ * altrimenti documento non più presente, altrimenti pagata in Fatture in Cloud senza nulla assegnato (la situazione
+ * `paid_in_fic_without_movement`). Null per le altre, e per le rimosse e quelle a importo zero (fuori da tutto).
+ */
+export function installmentClosedReason(installment: MatchInstallmentState & Pick<MatchInstallment, 'amount' | 'allocated'>): InstallmentClosedReason | null {
+  if (installment.removed || amountToCents(installment.amount) <= 0n) return null;
+  if (installment.status === 'reversed' || installment.documentReversed) return 'DOCUMENT_REVERSED';
+  if (installment.documentMissing) return 'DOCUMENT_MISSING';
+  return installmentSituation(installment) === 'paid_in_fic_without_movement' ? 'INSTALLMENT_PAID_IN_FIC' : null;
 }
 
 /** Situazione di un movimento (copiata nei contratti). */

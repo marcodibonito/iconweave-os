@@ -81,6 +81,48 @@ a checkbox for multiple operations"), with the choices "sure proposals highlight
 > No model, no write to Fatture in Cloud, no automatic confirmation. Tests: the grade rule, a batch with mixed
 > successes and rejections on real PostgreSQL, the forms, and demos in `/anteprima-stile`, phone width included.
 
+### Prompt 3 — Only what is still open
+
+Origin: the owner's request of 25/11/2026 ("you must reconcile only what is still open; if a document is reversed it
+is no longer to be collected"). On the real data, read only: 133 instalments already paid in Fatture in Cloud were
+among the candidates and 5 instalments were open; three issued invoices are reversed by credit notes, with their
+instalments marked `reversed` by Fatture in Cloud.
+
+> Reconciliation is for closing what is still to be collected or paid: an instalment that Fatture in Cloud already
+> shows as paid is no longer matched, and a reversed document is no longer to be collected.
+>
+> 1. **Open instalment**, a single pure rule in `packages/core/src/payment-match-rules.ts`, used by proposals, manual
+>    matching, batches and situations. An instalment is open only if all of these hold:
+>    - status `not_paid`;
+>    - not removed and not reversed;
+>    - amount above zero and residual above zero;
+>    - document still present in Fatture in Cloud (`missing_since` null);
+>    - document not reversed: none of its instalments is `reversed`.
+>
+>    A document with even one reversed instalment is reversed as a whole: none of its instalments is matched. Fatture in
+>    Cloud says what is reversed. The code never infers it from similarities between credit notes and invoices (same
+>    client, same amount): those stay data only.
+> 2. **Closed codes**: the reasons an instalment cannot be matched are new invalid-reason codes.
+>    `INSTALLMENT_PAID_IN_FIC` when it is paid in Fatture in Cloud, `DOCUMENT_REVERSED` when the document is reversed,
+>    `DOCUMENT_MISSING` when the document is no longer present. They are added to the existing ones for a removed or
+>    reversed instalment.
+> 3. **Database**: new migration 0053 (never edit 0052), redoing the allocation guardian with the same conditions,
+>    under the same lock. Matches already confirmed stay valid and can be cancelled as before: the rule applies only to
+>    new allocations.
+> 4. **API**: proposals, `POST /payment-matches`, batches and manual-match candidates use only open instalments; an
+>    instalment that is not open ⇒ 422 `PAYMENT_MATCH_INVALID` with the reason. The `paid_in_fic_without_movement`
+>    situation is no longer "to check": an instalment paid in Fatture in Cloud is closed and is counted apart in the
+>    summary as "closed in Fatture in Cloud, not to reconcile". Reversed ones are counted apart too.
+>    `paid_at_bank_not_in_fic` stays, because episode 58 needs it.
+> 5. **Interface**: on `/banca/riconciliazione`, the movement page and the invoice page, only open instalments can be
+>    chosen. The page of an invoice that is paid, reversed or no longer present says in words why it is not matched.
+>    The page notes state the rule. The demos are updated.
+>
+> Tests: the rule on every case (paid, reversed, document with only one reversed instalment, reversed credit note,
+> document no longer present, zero residual); the guardian on real PostgreSQL, including a match confirmed before 0053
+> on a paid instalment, which stays valid and can be cancelled; API and interface. No model, no write to Fatture in
+> Cloud.
+
 ## Outline
 
 - **0:00–1:30** · The problem: Fatture in Cloud says "paid", but where is the movement?
