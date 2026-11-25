@@ -161,6 +161,29 @@ letto in locale e non salvato. Che cosa si vede sui dati veri:
 > Nessun modello, nessuna scrittura su Fatture in Cloud. Gli IBAN e i nomi delle controparti nei dettagli sono dati
 > personali: mai nei log, nelle notifiche o verso i modelli.
 
+### Prompt 5 — Ricaricare lo stesso file con un profilo nuovo
+
+Origine: segnalazione del proprietario del 25/11/2026. Dopo aver aggiornato il profilo, ricaricando l'elenco movimenti di
+Intesa compare «Questo file è già stato caricato: i suoi movimenti ci sono già. Non si è caricato nulla.», e i 294
+movimenti non ricevono i dettagli.
+
+> L'unicità dei caricamenti è `(organization_id, file_sha256, statement_index)`: lo stesso file non rientra mai, anche
+> quando il profilo di lettura è cambiato e il file porterebbe i dettagli.
+>
+> 1. **Regola**: per CSV ed Excel lo stesso file si può caricare di nuovo solo con una versione del profilo diversa da
+>    quelle dei caricamenti precedenti dello stesso file. Con la stessa versione resta 409 `BANK_STATEMENT_DUPLICATE`,
+>    con il caricamento di prima e un messaggio che dice «già caricato con questo profilo». Per il CAMT.053, che non ha
+>    profilo, non cambia niente.
+> 2. **Database**: migrazione nuova 0055 (mai modificare le precedenti). Toglie `bank_statement_imports_file_uq` e mette
+>    due indici unici parziali: `(organization_id, file_sha256, statement_index)` senza profilo e
+>    `(organization_id, file_sha256, statement_index, profile_id)` con il profilo. Due caricamenti in corsa dello stesso
+>    file con lo stesso profilo ⇒ uno solo.
+> 3. **Esito**: il caricamento di un file già noto con un profilo nuovo dice quanti movimenti sono nuovi, già presenti e
+>    arricchiti. La pagina del caricamento lo segnala come «stesso file di un caricamento precedente, letto con il
+>    profilo versione N», con il rimando al caricamento precedente.
+> 4. **Prove**: stesso file e stesso profilo ⇒ 409; stesso file e profilo nuovo ⇒ caricato, nessun doppione, dettagli
+>    aggiunti; una terza volta con lo stesso profilo nuovo ⇒ 409; il CAMT invariato; caricamenti in corsa.
+
 ## Scaletta
 
 - **0:00–1:30** · Il problema: Fatture in Cloud dice «pagata», ma dov'è il movimento?

@@ -74,7 +74,20 @@ export const importColumns: ReadonlyArray<Column<BankStatementImportResponse>> =
     ),
   },
   { header: 'Conto', cell: (row) => accountLabel({ name: row.accountName, ibanMasked: row.ibanMasked }) },
-  { header: 'File', cell: (row) => <span className="bank-text">{row.statementCount > 1 ? `${row.fileName} (estratto ${row.statementIndex + 1} di ${row.statementCount})` : row.fileName}</span> },
+  {
+    header: 'File',
+    cell: (row) => (
+      <>
+        <span className="bank-text">{row.statementCount > 1 ? `${row.fileName} (estratto ${row.statementIndex + 1} di ${row.statementCount})` : row.fileName}</span>
+        {row.previousImport && (
+          <span className="bank-note">
+            {' '}
+            · stesso file di prima{row.profileVersion !== null ? `, profilo versione ${row.profileVersion}` : ''}
+          </span>
+        )}
+      </>
+    ),
+  },
   { header: 'Periodo', cell: (row) => `${formatDate(row.periodFrom)} – ${formatDate(row.periodTo)}` },
   {
     header: 'Movimenti',

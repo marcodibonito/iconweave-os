@@ -143,6 +143,7 @@ export const DEMO_BANK_UPLOAD: BankStatementUploadResponse = {
       pendingSkipped: 1,
       skipped: { reasons: {}, statuses: {} },
       uploadedAt: '2026-11-02T09:14:00.000Z',
+      previousImport: null,
     },
   ],
   totals: { entriesRead: 41, entriesNew: 38, entriesExisting: 3, entriesEnriched: 0, pendingSkipped: 1 },
@@ -602,6 +603,9 @@ const { delimiter: _delimiter, encoding: _encoding, ...oldProfileCommon } = DEMO
 export const DEMO_DETAILS_OLD_XLSX_PROFILE: BankImportProfileConfig = { ...oldProfileCommon, format: 'xlsx', sheet: { kind: 'index', index: 1 } };
 
 /** Lo stesso file caricato di nuovo con il profilo nuovo: due movimenti già presenti ricevono i dettagli. */
+/** Primo caricamento dello stesso file Excel, letto con il profilo vecchio (dimostrativo). */
+const DEMO_DETAILS_FIRST_IMPORT_ID = '00000000-0000-4000-8000-0000000000c5';
+
 export const DEMO_DETAILS_UPLOAD: BankStatementUploadResponse = {
   fileSha256: 'c5f3e4d6a7b8190099887766554433221100998877665544332211009988776a',
   fileName: 'lista-movimenti-ottobre.xlsx',
@@ -619,8 +623,50 @@ export const DEMO_DETAILS_UPLOAD: BankStatementUploadResponse = {
       entriesNew: 1,
       entriesExisting: 2,
       entriesEnriched: 2,
+      uploadedAt: '2026-11-25T10:40:00.000Z',
+      // lo stesso file era stato caricato con il profilo versione 2, senza la colonna dei dettagli (puntata 57, prompt 5)
+      previousImport: { id: DEMO_DETAILS_FIRST_IMPORT_ID, uploadedAt: '2026-11-03T08:30:00.000Z', profileVersion: 2 },
     },
   ],
   totals: { entriesRead: 3, entriesNew: 1, entriesExisting: 2, entriesEnriched: 2, pendingSkipped: 0 },
   skipped: { reasons: {}, statuses: {} },
+};
+
+// ——— Stesso file con un profilo nuovo (puntata 57, prompt 5): caricamenti e rifiuti dimostrativi ———
+
+/** I due caricamenti dello stesso file Excel: il primo con il profilo versione 2, il secondo con la 3. */
+export const DEMO_SAME_FILE_IMPORTS: BankStatementImportResponse[] = [
+  DEMO_DETAILS_UPLOAD.imports[0] as BankStatementImportResponse,
+  {
+    ...(DEMO_DETAILS_UPLOAD.imports[0] as BankStatementImportResponse),
+    id: DEMO_DETAILS_FIRST_IMPORT_ID,
+    profileVersion: 2,
+    entriesNew: 2,
+    entriesExisting: 0,
+    entriesEnriched: 0,
+    entriesRead: 2,
+    uploadedAt: '2026-11-03T08:30:00.000Z',
+    previousImport: null,
+  },
+];
+
+/** Corpo d'errore dell'API: lo stesso file con la stessa versione del profilo (dimostrativo). */
+export const DEMO_DUPLICATE_SAME_PROFILE_ERROR = {
+  statusCode: 409,
+  code: 'BANK_STATEMENT_DUPLICATE',
+  message: 'Questo file è già stato caricato con questo profilo di lettura (versione 3).',
+  reason: 'SAME_PROFILE',
+  importId: '00000000-0000-4000-8000-0000000000c4',
+  profileVersion: 3,
+  accountId: ACCOUNT_ID,
+  format: 'xlsx',
+};
+
+/** Corpo d'errore dell'API: lo stesso file già caricato su un altro conto (dimostrativo). */
+export const DEMO_DUPLICATE_OTHER_ACCOUNT_ERROR = {
+  statusCode: 409,
+  code: 'BANK_STATEMENT_DUPLICATE',
+  message: 'Questo file è già stato caricato su un altro conto.',
+  reason: 'OTHER_ACCOUNT',
+  importId: DEMO_DETAILS_FIRST_IMPORT_ID,
 };

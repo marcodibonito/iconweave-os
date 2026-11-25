@@ -2980,6 +2980,8 @@ export const bankStatementImports = pgTable("bank_statement_imports", {
 	entriesEnriched: integer("entries_enriched").default(0).notNull(),
 }, (table) => [
 	index("bank_statement_imports_account_idx").using("btree", table.organizationId.asc().nullsLast().op("date_ops"), table.accountId.asc().nullsLast().op("uuid_ops"), table.periodTo.desc().nullsFirst().op("date_ops"), table.uploadedAt.desc().nullsFirst().op("uuid_ops")),
+	uniqueIndex("bank_statement_imports_file_profile_uq").using("btree", table.organizationId.asc().nullsLast().op("int2_ops"), table.fileSha256.asc().nullsLast().op("text_ops"), table.statementIndex.asc().nullsLast().op("int2_ops"), table.profileId.asc().nullsLast().op("int2_ops")).where(sql`(profile_id IS NOT NULL)`),
+	uniqueIndex("bank_statement_imports_file_uq").using("btree", table.organizationId.asc().nullsLast().op("text_ops"), table.fileSha256.asc().nullsLast().op("int2_ops"), table.statementIndex.asc().nullsLast().op("int2_ops")).where(sql`(profile_id IS NULL)`),
 	index("bank_statement_imports_profile_idx").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.profileId.asc().nullsLast().op("uuid_ops")).where(sql`(profile_id IS NOT NULL)`),
 	foreignKey({
 			columns: [table.organizationId, table.accountId],
@@ -3003,7 +3005,6 @@ export const bankStatementImports = pgTable("bank_statement_imports", {
 		}),
 	unique("bank_statement_imports_organization_id_id_uq").on(table.id, table.organizationId),
 	unique("bank_statement_imports_account_uq").on(table.id, table.organizationId, table.accountId),
-	unique("bank_statement_imports_file_uq").on(table.organizationId, table.fileSha256, table.statementIndex),
 	check("bank_statement_imports_counts_ck", sql`(entries_read >= 0) AND (entries_new >= 0) AND (entries_existing >= 0) AND (pending_skipped >= 0) AND ((entries_new + entries_existing) = entries_read)`),
 	check("bank_statement_imports_currency_ck", sql`currency = 'EUR'::bpchar`),
 	check("bank_statement_imports_file_name_ck", sql`(btrim(file_name) <> ''::text) AND (char_length(file_name) <= 255) AND (file_name !~ '[/\\[:cntrl:]]'::text)`),

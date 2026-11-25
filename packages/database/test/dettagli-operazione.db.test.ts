@@ -113,15 +113,16 @@ afterAll(async () => {
 });
 
 describe('migrazione 0054', () => {
-  it('ultima applicata, nessuna tabella nuova (72)', async () => {
+  it('applicata (le successive, dalla 0055, possono seguirla), nessuna tabella nuova (72)', async () => {
     const [{ n }] = await sql`select count(*)::int as n from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE'`;
     expect(n).toBe(72);
     const journal = JSON.parse(readFileSync(fileURLToPath(new URL('../drizzle/meta/_journal.json', import.meta.url)), 'utf8')) as {
       entries: Array<{ when: number; tag: string }>;
     };
     const entry = journal.entries.find((item) => item.tag === '0054_dettagli_operazione');
-    const [{ last }] = await sql`select max(created_at)::text as last from drizzle.__drizzle_migrations`;
-    expect(String(entry?.when)).toBe(last);
+    expect(entry).toBeDefined();
+    const [{ applied }] = await sql`select count(*)::int as applied from drizzle.__drizzle_migrations where created_at = ${String(entry?.when)}`;
+    expect(applied).toBe(1);
   });
 });
 

@@ -169,6 +169,13 @@ function bankError(pg: PostgresErrorLike): DomainError | null {
   if (pg.code === '23505' && pg.constraint_name === 'bank_statement_imports_file_uq') {
     return new DomainError('BANK_STATEMENT_DUPLICATE', 'Questo file è già stato caricato.');
   }
+  // ricaricare lo stesso file CSV o Excel con un profilo nuovo (0055): con lo stesso profilo resta un doppione
+  if (pg.code === '23505' && pg.constraint_name === 'bank_statement_imports_file_profile_uq') {
+    return new DomainError('BANK_STATEMENT_DUPLICATE', 'Questo file è già stato caricato con questo profilo di lettura.');
+  }
+  if (pg.code === '23P01' && pg.constraint_name === 'bank_statement_imports_file_account_ex') {
+    return new DomainError('BANK_STATEMENT_DUPLICATE', 'Questo file è già stato caricato su un altro conto.');
+  }
   // conto PayPal e giroconti (0051)
   if (raisedBy(pg, 'bank_statement_imports_camt_kind')) {
     return new DomainError('BANK_STATEMENT_FORMAT_NOT_ALLOWED', 'Il CAMT.053 si carica solo su un conto bancario: un conto PayPal si legge da CSV o Excel.', 'accountId');

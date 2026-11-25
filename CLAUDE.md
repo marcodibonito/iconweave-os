@@ -1802,8 +1802,17 @@ causale e dettagli. Interfaccia: dettagli nell'elenco (accorciati con il testo i
 movimento, nelle proposte, nell'abbinamento a mano e nell'anteprima; ricerca anche nei dettagli; arricchiti nel
 caricamento; nel profilo il campo nuovo, l'avviso se il riferimento si chiama «Dettagli…» e i valori comuni proposti per
 Intesa Sanpaolo (`?proposto=intesa`: Data, Operazione, Dettagli, Importo), mai salvati senza conferma.
-Prove: 3735 senza database (core 672, governor 114, contratti 404, database 63, integrations 346, API 111, worker 133,
-interfaccia 1892), 1807 su PostgreSQL reale (database 724, integrations 152, API 706, worker 225). Tutto il resto indicato qui
+Ricaricare lo stesso file con un profilo nuovo (25/11/2026, Prompt 5 della puntata 57: dopo il profilo nuovo l'elenco di
+Intesa era rifiutato come «già caricato» e i dettagli non arrivavano): la migrazione 0055 (nessuna tabella nuova: 72)
+sostituisce il vincolo `bank_statement_imports_file_uq` con due indici unici parziali, lo stesso nome senza profilo
+(CAMT.053, mai due volte) e `bank_statement_imports_file_profile_uq` con `profile_id`, più l'esclusione
+`bank_statement_imports_file_account_ex` (stesso file mai su due conti). Lo stesso CSV o Excel rientra solo sullo stesso
+conto e con una versione del profilo mai usata per quel file; il 409 `BANK_STATEMENT_DUPLICATE` porta `reason`
+(`BANK_STATEMENT_DUPLICATE_REASONS`: `SAME_PROFILE`, `OTHER_ACCOUNT`, `SAME_FILE`) e `importId`; ogni caricamento porta
+`previousImport` (`{id, uploadedAt, profileVersion}`, calcolato alla lettura) e l'interfaccia dice «Stesso file di un
+caricamento precedente, letto con il profilo versione N» con il rimando.
+Prove: 3738 senza database (core 672, governor 114, contratti 404, database 63, integrations 346, API 111, worker 133,
+interfaccia 1895), 1823 su PostgreSQL reale (database 733, integrations 152, API 713, worker 225). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

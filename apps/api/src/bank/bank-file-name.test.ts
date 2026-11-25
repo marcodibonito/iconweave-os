@@ -39,5 +39,14 @@ describe('vincoli della 0049', () => {
       code: 'BANK_STATEMENT_DUPLICATE',
       status: 409,
     });
+    // stesso file con lo stesso profilo, o su un altro conto (0055)
+    expect(translateDatabaseError({ code: '23505', constraint_name: 'bank_statement_imports_file_profile_uq' })).toMatchObject({
+      code: 'BANK_STATEMENT_DUPLICATE',
+      status: 409,
+    });
+    expect(translateDatabaseError({ code: '23P01', constraint_name: 'bank_statement_imports_file_account_ex' })).toMatchObject({
+      code: 'BANK_STATEMENT_DUPLICATE',
+      status: 409,
+    });
   });
 });

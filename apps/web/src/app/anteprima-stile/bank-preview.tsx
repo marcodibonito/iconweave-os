@@ -1,7 +1,7 @@
 // Banca con dati dimostrativi (anteprima dello stile, solo in sviluppo): conti, esito di un caricamento con movimenti
 // già presenti, rifiuti (saldi che non tornano, conto non registrato) e movimenti con un markup nella causale, che resta
 // testo semplice. Nessuna chiamata all'API.
-import { accountColumns, TransactionTotalsFooter, transactionColumns } from '../../components/bank';
+import { accountColumns, importColumns, TransactionTotalsFooter, transactionColumns } from '../../components/bank';
 import { BankPreviewInterpretationView, BankRawRowsTable } from '../../components/bank-file-preview';
 import { BankProfileEditor } from '../../components/bank-profile-editor';
 import { BankUploadForm } from '../../components/bank-upload-form';
@@ -31,6 +31,9 @@ import {
   DEMO_DETAILS_OLD_XLSX_PROFILE,
   DEMO_DETAILS_TRANSACTIONS,
   DEMO_DETAILS_UPLOAD,
+  DEMO_DUPLICATE_OTHER_ACCOUNT_ERROR,
+  DEMO_DUPLICATE_SAME_PROFILE_ERROR,
+  DEMO_SAME_FILE_IMPORTS,
   DEMO_PAYPAL_ACCOUNT,
   DEMO_PAYPAL_RUNNING_BALANCE_ERROR,
   DEMO_PAYPAL_TRANSACTIONS,
@@ -111,8 +114,17 @@ export function BankPreview() {
         <FormStateMessages state={uploadErrorState(422, DEMO_DETAILS_IN_REFERENCE_ERROR)} />
         {detailsInReferenceWarning(DEMO_DETAILS_OLD_PROFILE) && <Notice tone="error">{detailsInReferenceWarning(DEMO_DETAILS_OLD_PROFILE)}</Notice>}
       </Card>
-      <Card title="Dettagli dell’operazione: movimenti già presenti arricchiti (demo)" className="span-6">
+      <Card title="Dettagli dell’operazione: lo stesso file ricaricato con il profilo nuovo, movimenti già presenti arricchiti (demo)" className="span-6">
         <FormStateMessages state={uploadSuccessState(DEMO_DETAILS_UPLOAD)} />
+      </Card>
+      <Card title="Stesso file e stesso profilo: rifiutato, con il rimando al profilo (demo)" className="span-6">
+        <FormStateMessages state={uploadErrorState(409, DEMO_DUPLICATE_SAME_PROFILE_ERROR)} />
+      </Card>
+      <Card title="Stesso file su un altro conto: rifiutato (demo)" className="span-6">
+        <FormStateMessages state={uploadErrorState(409, DEMO_DUPLICATE_OTHER_ACCOUNT_ERROR)} />
+      </Card>
+      <Card title="Caricamenti: lo stesso file letto con due versioni del profilo (demo)" className="span-12">
+        <DataTable caption="Caricamenti dello stesso file (demo)" rows={DEMO_SAME_FILE_IMPORTS} columns={importColumns} rowKey={(row) => row.id} />
       </Card>
       <Card title="Dettagli dell’operazione: valori comuni per Intesa Sanpaolo sopra il profilo salvato (demo, nulla si salva)" className="span-12">
         <Notice tone="info">Campi riempiti con i valori comuni per Intesa Sanpaolo: non ancora salvati.</Notice>

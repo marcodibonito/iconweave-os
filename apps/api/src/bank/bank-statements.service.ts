@@ -7,6 +7,7 @@ import {
   type BankFileFormat,
   bankFileUploadOptionsSchema,
   type BankStatementFormat,
+  type BankStatementDuplicateReason,
   type BankStatementImportResponse,
   type BankStatementListQuery,
   type BankStatementUploadResponse,
@@ -32,7 +33,7 @@ import { isUuid, type Transaction } from '../common/persistence.js';
 import { DatabaseService } from '../database/database.service.js';
 import { fileError, interpretRows, readRawBankFile } from './bank-file-reading.js';
 import { readLatestProfile } from './bank-import-profiles.service.js';
-import { bankAccountLockKey, skippedCounts, toBankImportResponse } from './bank-records.js';
+import { bankAccountLockKey, readPreviousImports, skippedCounts, toBankImportResponse } from './bank-records.js';
 
 const { bankAccounts, bankImportProfiles, bankStatementImports, bankTransactions } = schema;
 
@@ -60,15 +61,64 @@ export function cleanStatementFileName(header: string | undefined, format: BankS
   return Array.from(clean).slice(0, BANK_STATEMENT_FILE_NAME_MAX).join('');
 }
 
-const duplicateError = (importId: string | null) =>
-  new DomainError(
-    'BANK_STATEMENT_DUPLICATE',
-    'Questo file è già stato caricato: i suoi movimenti ci sono già.',
-    undefined,
-    undefined,
-    undefined,
-    importId ? { importId } : undefined,
-  );
+/** Caricamento precedente dello stesso file, letto per decidere se è un doppione. */
+interface PreviousUpload {
+  id: string;
+  accountId: string;
+  profileId: string | null;
+  profileVersion: number | null;
+}
+
+const DUPLICATE_MESSAGES: Readonly<Record<BankStatementDuplicateReason, (version: number | null) => string>> = {
+  SAME_FILE: () => 'Questo file è già stato caricato: i suoi movimenti ci sono già.',
+  SAME_PROFILE: (version) =>
+    `Questo file è già stato caricato con questo profilo di lettura${version === null ? '' : ` (versione ${version})`}: i suoi movimenti ci sono già. ` +
+    'Si carica di nuovo solo dopo aver cambiato il profilo.',
+  OTHER_ACCOUNT: () => 'Questo file è già stato caricato su un altro conto: lo stesso file non entra su due conti.',
+};
+
+/**
+ * 409 `BANK_STATEMENT_DUPLICATE` con il motivo, il caricamento di prima e, per lo stesso profilo, la sua versione con il
+ * conto e il formato (l'interfaccia rimanda al profilo da cambiare).
+ */
+function duplicateError(
+  reason: BankStatementDuplicateReason,
+  previous: PreviousUpload | null,
+  file?: { accountId: string; format: BankFileFormat },
+): DomainError {
+  const version = reason === 'SAME_PROFILE' ? (previous?.profileVersion ?? null) : null;
+  return new DomainError('BANK_STATEMENT_DUPLICATE', DUPLICATE_MESSAGES[reason](version), undefined, undefined, undefined, {
+    reason,
+    ...(previous ? { importId: previous.id } : {}),
+    ...(reason === 'SAME_PROFILE' && version !== null ? { profileVersion: version } : {}),
+    ...(reason === 'SAME_PROFILE' && file ? { accountId: file.accountId, format: file.format } : {}),
+  });
+}
+
+/** CAMT.053: lo stesso file mai due volte (il primo estratto del file di prima fa da rimando). */
+const camtDuplicate = (previous: readonly PreviousUpload[]): DomainError | null =>
+  previous.length === 0 ? null : duplicateError('SAME_FILE', previous[0] ?? null);
+
+/**
+ * CSV ed Excel (puntata 57, prompt 5): lo stesso file rientra solo sullo stesso conto e con una versione del profilo
+ * diversa da quelle di tutti i caricamenti precedenti dello stesso file. Un caricamento di prima senza profilo (lo stesso
+ * byte per byte caricato come CAMT.053) resta un doppione.
+ */
+function fileDuplicate(
+  previous: readonly PreviousUpload[],
+  file: { accountId: string; format: BankFileFormat; profileId: string },
+): DomainError | null {
+  const otherAccount = previous.find((row) => row.accountId !== file.accountId);
+  if (otherAccount) return duplicateError('OTHER_ACCOUNT', otherAccount);
+  const withoutProfile = previous.find((row) => row.profileId === null);
+  if (withoutProfile) return duplicateError('SAME_FILE', withoutProfile);
+  const sameProfile = previous.find((row) => row.profileId === file.profileId);
+  return sameProfile ? duplicateError('SAME_PROFILE', sameProfile, file) : null;
+}
+
+/** Violazioni dei vincoli del database sullo stesso file (0049, 0055): caricamenti in corsa. */
+const FILE_UNIQUE_CONSTRAINTS = new Set(['bank_statement_imports_file_uq', 'bank_statement_imports_file_profile_uq']);
+const FILE_ACCOUNT_EXCLUSION = 'bank_statement_imports_file_account_ex';
 
 /** Movimento da inserire: del CAMT.053 (senza dati in più) o di un CSV o Excel (commissione, valuta d'origine, codici). */
 type InsertableEntry = BankEntry & { extras?: BankMovementExtras };
@@ -180,16 +230,16 @@ export class BankStatementsService {
     const org = owner.organizationId;
     try {
       const imports = await this.db.transaction(async (tx) => {
-        const previous = await this.findPrevious(tx, org, fileSha256);
-        if (previous) throw duplicateError(previous);
+        const before = camtDuplicate(await this.findPrevious(tx, org, fileSha256));
+        if (before) throw before;
         const planned = await this.planStatements(tx, org, document.statements, keysByStatement);
         // un caricamento alla volta per conto, in ordine fisso (niente stalli tra due file con gli stessi conti)
         for (const accountId of [...new Set(planned.map((p) => p.account.id))].sort()) {
           await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${bankAccountLockKey(org, accountId)}, 0))`);
         }
         // dopo il lock: un caricamento concorrente dello stesso file si è già chiuso
-        const raced = await this.findPrevious(tx, org, fileSha256);
-        if (raced) throw duplicateError(raced);
+        const raced = camtDuplicate(await this.findPrevious(tx, org, fileSha256));
+        if (raced) throw raced;
         const uploadedAt = this.clock.now().toISOString();
         const seen = new Map<string, Set<string>>();
         const responses: BankStatementImportResponse[] = [];
@@ -217,8 +267,8 @@ export class BankStatementsService {
     } catch (error) {
       // stesso file caricato in corsa da un'altra richiesta: l'unicità della riga 0 lo ferma; si rilegge il caricamento
       const pg = findPostgresError(error);
-      if (pg?.code === '23505' && pg.constraint_name === 'bank_statement_imports_file_uq') {
-        throw duplicateError(await this.findPrevious(this.db, org, fileSha256));
+      if (pg && ((pg.code === '23505' && FILE_UNIQUE_CONSTRAINTS.has(pg.constraint_name ?? '')) || (pg.code === '23P01' && pg.constraint_name === FILE_ACCOUNT_EXCLUSION))) {
+        throw camtDuplicate(await this.findPrevious(this.db, org, fileSha256)) ?? duplicateError('SAME_FILE', null);
       }
       throw error;
     }
@@ -227,8 +277,10 @@ export class BankStatementsService {
   /**
    * Caricamento di un estratto CSV o Excel (puntata 56): il conto lo indica il proprietario (il file non porta l'IBAN),
    * le colonne le dice l'ultimo profilo di lettura del conto per il formato (mancante ⇒ 422 `BANK_PROFILE_MISSING`), i
-   * saldi sono facoltativi (scritti dal proprietario; con tutti e due, iniziale + movimenti = finale). Come il CAMT.053:
-   * stesso file mai due volte, movimenti senza doppioni (`bankDedupKeys`), una transazione, un caricamento alla volta per
+   * saldi sono facoltativi (scritti dal proprietario; con tutti e due, iniziale + movimenti = finale). Lo stesso file
+   * rientra solo sullo stesso conto e con una versione del profilo che nessun caricamento precedente del file ha usato
+   * (puntata 57, prompt 5: così un profilo nuovo porta i dettagli ai movimenti già presenti), altrimenti 409
+   * `BANK_STATEMENT_DUPLICATE` col motivo. Come il CAMT.053: movimenti senza doppioni (`bankDedupKeys`), una transazione, un caricamento alla volta per
    * conto. Il profilo cambiato mentre si caricava ⇒ 409 `BANK_PROFILE_VERSION_CONFLICT` (anche dal database).
    */
   async uploadFile(
@@ -291,6 +343,7 @@ export class BankStatementsService {
     // chiave del conto nell'impronta: l'IBAN, o per un conto senza IBAN (PayPal) una chiave stabile del conto
     const keys = bankFileDedupKeys(account.iban ?? `PAYPAL:${account.id}`, read.movements);
     const fileSha256 = createHash('sha256').update(bytes).digest('hex');
+    const sameFile = { accountId: account.id, format, profileId: profile.id };
     const plan: PlannedStatement = {
       statement: {
         index: 0,
@@ -308,16 +361,17 @@ export class BankStatementsService {
     };
     try {
       const imports = await this.db.transaction(async (tx) => {
-        const previous = await this.findPrevious(tx, org, fileSha256);
-        if (previous) throw duplicateError(previous);
+        const before = fileDuplicate(await this.findPrevious(tx, org, fileSha256), sameFile);
+        if (before) throw before;
         await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${bankAccountLockKey(org, account.id)}, 0))`);
-        const raced = await this.findPrevious(tx, org, fileSha256);
-        if (raced) throw duplicateError(raced);
+        // dopo il lock: un caricamento concorrente dello stesso file con lo stesso profilo si è già chiuso
+        const raced = fileDuplicate(await this.findPrevious(tx, org, fileSha256), sameFile);
+        if (raced) throw raced;
         const latest = await readLatestProfile(tx, org, account.id, format);
         if (latest?.id !== profile.id) {
           throw new DomainError('BANK_PROFILE_VERSION_CONFLICT', 'Il profilo di lettura è cambiato mentre caricavi il file: ricaricalo.');
         }
-        return [
+        const inserted = [
           await this.insertStatement(tx, owner, plan, {
             fileName,
             fileSha256,
@@ -331,25 +385,41 @@ export class BankStatementsService {
             seen: new Set<string>(),
           }),
         ];
+        // stesso file di un caricamento precedente, letto con un profilo nuovo: il rimando a quello di prima
+        const previous = await readPreviousImports(tx, org, inserted.map((row) => row.id));
+        return inserted.map((row) => ({ ...row, previousImport: previous.get(row.id) ?? null }));
       });
       return uploadResponse(fileSha256, fileName, imports);
     } catch (error) {
+      // stesso file con lo stesso profilo (o su un altro conto) in corsa: lo ferma il database; si rilegge il caricamento
       const pg = findPostgresError(error);
-      if (pg?.code === '23505' && pg.constraint_name === 'bank_statement_imports_file_uq') {
-        throw duplicateError(await this.findPrevious(this.db, org, fileSha256));
+      if (pg && ((pg.code === '23505' && FILE_UNIQUE_CONSTRAINTS.has(pg.constraint_name ?? '')) || (pg.code === '23P01' && pg.constraint_name === FILE_ACCOUNT_EXCLUSION))) {
+        const previous = await this.findPrevious(this.db, org, fileSha256);
+        throw fileDuplicate(previous, sameFile) ?? duplicateError(pg.code === '23P01' ? 'OTHER_ACCOUNT' : 'SAME_PROFILE', null, sameFile);
       }
       throw error;
     }
   }
 
-  private async findPrevious(executor: Pick<Transaction, 'select'>, org: string, fileSha256: string): Promise<string | null> {
-    const [row] = await executor
-      .select({ id: bankStatementImports.id })
+  /**
+   * Caricamenti di prima dello stesso file, dal primo estratto del file e poi dal più recente, con la versione del
+   * profilo usato (null per il CAMT.053).
+   */
+  private async findPrevious(executor: Pick<Transaction, 'select'>, org: string, fileSha256: string): Promise<PreviousUpload[]> {
+    return executor
+      .select({
+        id: bankStatementImports.id,
+        accountId: bankStatementImports.accountId,
+        profileId: bankStatementImports.profileId,
+        profileVersion: bankImportProfiles.version,
+      })
       .from(bankStatementImports)
+      .leftJoin(
+        bankImportProfiles,
+        and(eq(bankImportProfiles.organizationId, bankStatementImports.organizationId), eq(bankImportProfiles.id, bankStatementImports.profileId)),
+      )
       .where(and(eq(bankStatementImports.organizationId, org), eq(bankStatementImports.fileSha256, fileSha256)))
-      .orderBy(asc(bankStatementImports.statementIndex))
-      .limit(1);
-    return row?.id ?? null;
+      .orderBy(asc(bankStatementImports.statementIndex), desc(bankStatementImports.uploadedAt), desc(bankStatementImports.insertedXact));
   }
 
   /** Ogni estratto deve essere di un conto registrato e attivo dell'azienda, letto `for share` (cambio in corsa aspetta). */
@@ -582,8 +652,11 @@ export class BankStatementsService {
       .orderBy(desc(bankStatementImports.uploadedAt), asc(bankStatementImports.fileSha256), asc(bankStatementImports.statementIndex))
       .limit(query.limit)
       .offset(query.offset);
+    const previous = await readPreviousImports(this.db, owner.organizationId, rows.map(({ row }) => row.id));
     return {
-      items: rows.map(({ row, name, iban, kind, profileVersion }) => toBankImportResponse(row, { name, iban, kind }, profileVersion)),
+      items: rows.map(({ row, name, iban, kind, profileVersion }) =>
+        toBankImportResponse(row, { name, iban, kind }, profileVersion, previous.get(row.id) ?? null),
+      ),
       total: totalRow?.n ?? 0,
       limit: query.limit,
       offset: query.offset,
@@ -605,6 +678,7 @@ export class BankStatementsService {
       )
       .where(and(eq(bankStatementImports.organizationId, owner.organizationId), eq(bankStatementImports.id, id)));
     if (!found) throw notFound(IMPORT_NOT_FOUND);
-    return toBankImportResponse(found.row, { name: found.name, iban: found.iban, kind: found.kind }, found.profileVersion);
+    const previous = await readPreviousImports(this.db, owner.organizationId, [found.row.id]);
+    return toBankImportResponse(found.row, { name: found.name, iban: found.iban, kind: found.kind }, found.profileVersion, previous.get(found.row.id) ?? null);
   }
 }

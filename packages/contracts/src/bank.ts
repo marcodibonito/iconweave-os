@@ -246,7 +246,29 @@ export interface BankStatementImportResponse {
   /** Righe del file saltate (CSV ed Excel): per motivo e, per lo stato non completato, per testo dello stato. */
   skipped: BankFileSkippedCounts;
   uploadedAt: string;
+  /**
+   * Caricamento precedente dello stesso file (stessa impronta e stessa posizione nel file), il più recente prima di
+   * questo; null se è il primo. Solo un CSV o un Excel rientra, e solo con un'altra versione del profilo (puntata 57,
+   * prompt 5): ricavato alla lettura, mai salvato.
+   */
+  previousImport: BankPreviousImport | null;
 }
+
+/** Caricamento precedente dello stesso file, visto da un caricamento successivo. */
+export interface BankPreviousImport {
+  id: string;
+  uploadedAt: string;
+  /** Versione del profilo di lettura con cui era stato letto; null per il CAMT.053. */
+  profileVersion: number | null;
+}
+
+/**
+ * Perché un file è un doppione (`BANK_STATEMENT_DUPLICATE`, campo `reason` dell'errore, con `importId` del caricamento
+ * di prima): `SAME_FILE` lo stesso CAMT.053 (che non ha profilo); `SAME_PROFILE` lo stesso CSV o Excel letto con la
+ * stessa versione del profilo (`profileVersion`); `OTHER_ACCOUNT` lo stesso file già caricato su un altro conto.
+ */
+export const BANK_STATEMENT_DUPLICATE_REASONS = ['SAME_FILE', 'SAME_PROFILE', 'OTHER_ACCOUNT'] as const;
+export type BankStatementDuplicateReason = (typeof BANK_STATEMENT_DUPLICATE_REASONS)[number];
 
 /** Motivi per cui una riga di un CSV o Excel non diventa movimento (copia di `BANK_FILE_SKIP_REASONS` di core). */
 export const BANK_FILE_SKIP_REASONS = ['STATUS_NOT_COMPLETED', 'FOREIGN_CURRENCY_CONVERTED', 'FOREIGN_CURRENCY_NOT_CONVERTED', 'ZERO_AMOUNT'] as const;

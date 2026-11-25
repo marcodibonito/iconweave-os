@@ -160,6 +160,29 @@ data shows:
 > No model, no write to Fatture in Cloud. IBANs and counterparty names in the details are personal data: never in logs,
 > notifications or towards models.
 
+### Prompt 5 — Uploading the same file again with a new profile
+
+Origin: the owner's report of 25/11/2026. After updating the profile, uploading the Intesa movement list again shows
+"This file has already been uploaded: its movements are already there. Nothing was uploaded.", and the 294 movements do
+not receive the details.
+
+> Uploads are unique on `(organization_id, file_sha256, statement_index)`: the same file never goes in again, even when
+> the reading profile has changed and the file would bring the details.
+>
+> 1. **Rule**: for CSV and Excel the same file can be uploaded again only with a profile version different from those of
+>    the earlier uploads of the same file. With the same version it stays 409 `BANK_STATEMENT_DUPLICATE`, with the
+>    earlier upload and a message saying "already uploaded with this profile". Nothing changes for CAMT.053, which has no
+>    profile.
+> 2. **Database**: new migration 0055 (never edit the earlier ones). It drops `bank_statement_imports_file_uq` and adds
+>    two partial unique indexes: `(organization_id, file_sha256, statement_index)` without a profile and
+>    `(organization_id, file_sha256, statement_index, profile_id)` with one. Two concurrent uploads of the same file with
+>    the same profile ⇒ only one.
+> 3. **Outcome**: uploading an already known file with a new profile says how many movements are new, already present
+>    and enriched. The upload page flags it as "same file as an earlier upload, read with profile version N", linking to
+>    the earlier upload.
+> 4. **Tests**: same file and same profile ⇒ 409; same file and new profile ⇒ uploaded, no duplicates, details added; a
+>    third time with the same new profile ⇒ 409; CAMT unchanged; concurrent uploads.
+
 ## Outline
 
 - **0:00–1:30** · The problem: Fatture in Cloud says "paid", but where is the movement?

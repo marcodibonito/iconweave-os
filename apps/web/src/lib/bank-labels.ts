@@ -8,6 +8,7 @@ import {
   type BankFileFormat,
   type BankFileSkippedCounts,
   type BankFileSkipReason,
+  type BankStatementDuplicateReason,
   type BankStatementErrorReason,
   type BankStatementFormat,
   type BankStatementImportResponse,
@@ -360,12 +361,28 @@ export function uploadErrorState(status: number, body: unknown): FormState {
   }
   if (code === 'BANK_STATEMENT_DUPLICATE') {
     const previous = typeof data.importId === 'string' && UUID.test(data.importId) ? data.importId : null;
+    const accountId = typeof data.accountId === 'string' && UUID.test(data.accountId) ? data.accountId : null;
+    const format: BankFileFormat | null = data.format === 'csv' || data.format === 'xlsx' ? data.format : null;
+    const reason = data.reason === 'SAME_PROFILE' || data.reason === 'OTHER_ACCOUNT' ? data.reason : 'SAME_FILE';
+    const version = typeof data.profileVersion === 'number' && Number.isInteger(data.profileVersion) && data.profileVersion > 0 ? data.profileVersion : null;
+    const results: FormResultRow[] = [];
+    if (previous) {
+      results.push({ key: 'prima', tone: 'info', title: 'Caricamento di prima', text: 'Guarda che cosa era entrato.', href: `/banca/caricamenti/${previous}`, hrefLabel: 'Apri il caricamento' });
+    }
+    if (reason === 'SAME_PROFILE' && accountId && format) {
+      results.push({
+        key: 'profilo',
+        tone: 'info',
+        title: 'Profilo di lettura',
+        text: 'Cambia il profilo (per esempio per leggere i dettagli dell’operazione), poi carica di nuovo lo stesso file.',
+        href: bankProfileHref(accountId, format),
+        hrefLabel: 'Apri il profilo',
+      });
+    }
     return {
-      ...formError('Questo file è già stato caricato: i suoi movimenti ci sono già. Non si è caricato nulla.'),
+      ...formError(duplicateText(reason, version)),
       errorCode: 'BANK_STATEMENT_DUPLICATE',
-      ...(previous
-        ? { results: [{ key: 'prima', tone: 'info', title: 'Caricamento di prima', text: 'Guarda che cosa era entrato.', href: `/banca/caricamenti/${previous}`, hrefLabel: 'Apri il caricamento' }] }
-        : {}),
+      ...(results.length > 0 ? { results } : {}),
     };
   }
   if (code === 'BANK_STATEMENT_FILE_NAME_INVALID') return formError('Il nome del file non è leggibile: rinominalo e riprova.');
@@ -392,6 +409,36 @@ export function uploadPrecheck(file: { size: number; name: string } | null): For
     return { status: 'error', fieldErrors: { [BANK_FILE_FIELD]: statementErrorText('CAMT_TOO_LARGE') } };
   }
   return null;
+}
+
+/**
+ * Perché un file non si carica di nuovo (`BANK_STATEMENT_DUPLICATE`): lo stesso CAMT.053, lo stesso CSV o Excel con la
+ * stessa versione del profilo, lo stesso file su un altro conto.
+ */
+export function duplicateText(reason: BankStatementDuplicateReason, profileVersion: number | null = null): string {
+  switch (reason) {
+    case 'SAME_PROFILE':
+      return (
+        `Questo file è già stato caricato con questo profilo di lettura${profileVersion === null ? '' : ` (versione ${profileVersion})`}: ` +
+        'i suoi movimenti ci sono già. Non si è caricato nulla. Lo stesso file si carica di nuovo solo dopo aver cambiato il profilo.'
+      );
+    case 'OTHER_ACCOUNT':
+      return 'Questo file è già stato caricato su un altro conto: lo stesso file non entra su due conti. Non si è caricato nulla.';
+    case 'SAME_FILE':
+      return 'Questo file è già stato caricato: i suoi movimenti ci sono già. Non si è caricato nulla.';
+  }
+}
+
+/**
+ * Un caricamento che rilegge un file già caricato prima, con un'altra versione del profilo (puntata 57, prompt 5), in
+ * parole; null se è il primo caricamento del file.
+ */
+export function previousImportText(row: Pick<BankStatementImportResponse, 'profileVersion' | 'previousImport'>): string | null {
+  const previous = row.previousImport;
+  if (!previous) return null;
+  const now = row.profileVersion === null ? 'letto con un altro profilo' : `letto con il profilo versione ${row.profileVersion}`;
+  const before = previous.profileVersion === null ? '' : ` (quello di prima con la versione ${previous.profileVersion})`;
+  return `Stesso file di un caricamento precedente, ${now}${before}.`;
 }
 
 /** Esito di un caricamento riuscito: un messaggio e una riga per estratto, con il rimando al caricamento. */
@@ -423,6 +470,20 @@ export function uploadSuccessState(response: BankStatementUploadResponse): FormS
     href: `/banca/caricamenti/${row.id}`,
     hrefLabel: 'Apri il caricamento',
   }));
+  // stesso file di prima, letto con un profilo nuovo: detto in parole, con il rimando al caricamento di prima
+  for (const row of response.imports) {
+    const text = previousImportText(row);
+    if (text && row.previousImport) {
+      results.push({
+        key: `${row.id}-prima`,
+        tone: 'info',
+        title: 'Stesso file di prima',
+        text: `${text} Nuovi, già presenti e arricchiti si contano rispetto ai movimenti che c’erano.`,
+        href: `/banca/caricamenti/${row.previousImport.id}`,
+        hrefLabel: 'Apri il caricamento di prima',
+      });
+    }
+  }
   return { status: 'success', fieldErrors: {}, message: message + enrichedMessage, results };
 }
 
