@@ -5,6 +5,7 @@ import type {
   CapabilityResponse,
   DecisionOutcome,
   EmergencyStopResponse,
+  FicWriteConnectionResponse,
   LedgerStatus,
   ModelConnectionResponse,
   NotificationConnectionResponse,
@@ -25,6 +26,7 @@ import {
 } from '../lib/governance-labels';
 import { CHATGPT_NOTE, chatgptHonestStatus, CLAUDE_PLAN_NOTE, modelRoutesSummary, ROUTE_TEXT } from '../lib/model-labels';
 import { connectionHeadline } from '../lib/notification-labels';
+import { ficWriteConnectionLines } from '../lib/fic-payment-labels';
 import { ChevronRightIcon } from './icons';
 import { buttonClass, DataList, Pill } from './ui';
 
@@ -312,15 +314,31 @@ export function FilterForm({
  * Che cosa il sistema oggi non fa ancora. Niente pulsanti per funzioni che non esistono. `telegram`: stato del
  * collegamento delle notifiche letto dall'API (null se non si legge; assente nell'anteprima dello stile).
  */
-export function HonestStatus({ telegram, models }: { telegram?: NotificationConnectionResponse | null; models?: ModelConnectionResponse | null }) {
+export function HonestStatus({
+  telegram,
+  models,
+  ficWrite,
+}: {
+  telegram?: NotificationConnectionResponse | null;
+  models?: ModelConnectionResponse | null;
+  ficWrite?: FicWriteConnectionResponse | null;
+}) {
   const headline = telegram ? connectionHeadline(telegram) : null;
+  const ficLines = ficWrite ? ficWriteConnectionLines(ficWrite) : null;
   const chatgpt = chatgptHonestStatus(models);
   return (
     <ul className="gov-honest">
       <li>
         <strong>Cinque collegamenti esterni, tutti tramite il Tool Gateway.</strong> Ognuno funziona solo con le chiavi nel .env
         del worker e il permesso dell&apos;agente; se e come sono collegati lo dice la pagina di ciascuno (per le notifiche anche qui).
-        Fatture in Cloud in sola lettura (fatture e rate): <Link href="/fatture/importazioni">Fatture · Importazioni</Link>.
+        Fatture in Cloud in lettura (fatture, rate e conti di pagamento): <Link href="/fatture/importazioni">Fatture · Importazioni</Link>.
+        In scrittura solo incassi, pagamenti e storni delle rate, uno alla volta e sempre con il tuo consenso, con un token
+        distinto:{' '}
+        {ficLines ? (
+          <>{ficLines.map((line) => line.text).join(' ')} </>
+        ) : ficWrite === null ? (
+          <>stato non disponibile adesso. </>
+        ) : null}
         La posta in lettura (lead e F24 del commercialista): <Link href="/posta/letture">Posta · Letture</Link>. L&apos;invio di
         email, sempre con il tuo consenso, con un permesso Google distinto: <Link href="/posta/inviate">Posta · Email in uscita</Link>. Il
         calendario in scrittura, solo sul calendario dedicato delle scadenze:{' '}

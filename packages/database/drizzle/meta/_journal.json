@@ -393,6 +393,13 @@
       "when": 1795604765628,
       "tag": "0055_ricarica_profilo",
       "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1795611645091,
+      "tag": "0056_fic_pagamenti",
+      "breakpoints": true
     }
   ]
 }

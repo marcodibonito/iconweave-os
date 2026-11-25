@@ -1,5 +1,6 @@
 import {
   FIC_AGENT_KEY,
+  FIC_PAYMENT_ACCOUNTS_OPERATION,
   FIC_QUEUED_EXPIRY_SECONDS,
   FIC_RESOURCE,
   FIC_RUN_STALE_SECONDS,
@@ -8,7 +9,7 @@ import {
   type ImportOutcomeCode,
   type ImportWarning,
 } from '@iconweave/contracts';
-import { invoicePaymentDeadline } from '@iconweave/core';
+import { checkIban, invoicePaymentDeadline } from '@iconweave/core';
 import { Logger } from '@nestjs/common';
 import {
   and,
@@ -24,6 +25,8 @@ import {
   or,
   schema,
   recalculateCommissionsFor,
+  saveFicPaymentAccounts,
+  type FicPaymentAccountInput,
   sql,
   syncDerivedDeadline,
 } from '@iconweave/database';
@@ -48,6 +51,31 @@ import { closeQueued, emptyCounts, type ImportRunRow, ofRun, postgresCode, Warni
 // Testi e numeri letti sono dati: nessuno diventa un comando, una policy o una capability.
 
 const { importRuns, invoices, invoicePayments, clients, suppliers, users } = schema;
+
+/**
+ * Conti letti dal fornitore, ricontrollati: identificativo di sole cifre, nome (altrimenti «Conto <id>»), tipo semplice
+ * e IBAN valido normalizzato (altrimenti nessuno). Null se la forma non è quella attesa o un identificativo si ripete.
+ */
+export function parsePaymentAccounts(result: unknown): FicPaymentAccountInput[] | null {
+  if (typeof result !== 'object' || result === null || !Array.isArray((result as { accounts?: unknown }).accounts)) return null;
+  const seen = new Set<string>();
+  const accounts: FicPaymentAccountInput[] = [];
+  for (const item of (result as { accounts: unknown[] }).accounts) {
+    if (typeof item !== 'object' || item === null) return null;
+    const { id, name, type, iban } = item as Record<string, unknown>;
+    if (typeof id !== 'string' || !/^[0-9]{1,19}$/.test(id) || seen.has(id)) return null;
+    seen.add(id);
+    const cleanName = typeof name === 'string' ? name.trim().slice(0, 200) : '';
+    const ibanCheck = typeof iban === 'string' && iban.trim() !== '' ? checkIban(iban) : null;
+    accounts.push({
+      ficAccountId: id,
+      name: cleanName === '' ? `Conto ${id}` : cleanName,
+      type: typeof type === 'string' && /^[a-z_]{1,30}$/.test(type) ? type : null,
+      iban: ibanCheck?.ok ? ibanCheck.iban : null,
+    });
+  }
+  return accounts;
+}
 
 type Transaction = Parameters<Parameters<Database['transaction']>[0]>[0];
 
@@ -189,6 +217,7 @@ export class FicImporter {
       const state: RunState = { counts: emptyCounts(), warnings: new WarningList() };
       try {
         await this.execute(run, state);
+        await this.readPaymentAccounts(run, state);
         await this.recalculateCommissions(run);
         await this.finish(run, state, { status: 'completed' });
       } catch (error) {
@@ -211,6 +240,46 @@ export class FicImporter {
     }
     const [row] = await this.db.select().from(importRuns).where(ofRun(job.organizationId, job.runId)).limit(1);
     return row ?? null;
+  }
+
+  /**
+   * Conti di pagamento dell'azienda su Fatture in Cloud (puntata 58), tramite il Gateway (L0, agente `cfo`): servono a
+   * registrare incassi e pagamenti. Non fanno mai fallire l'importazione: permesso mancante, errore del servizio o
+   * risposta illeggibile diventano un avviso e i conti restano quelli di prima. Nel log solo i conteggi, mai gli IBAN.
+   */
+  private async readPaymentAccounts(run: ImportRunRow, state: RunState): Promise<void> {
+    const warn = (message: string) =>
+      state.warnings.add({ code: 'PAYMENT_ACCOUNTS_NOT_READ', message, documentRef: null });
+    const result = await this.gateway.execute(run.organizationId, {
+      organizationId: run.organizationId,
+      agentKey: FIC_AGENT_KEY,
+      logicalActionId: `fic-import:${run.id}:payment-accounts`,
+      operationType: FIC_PAYMENT_ACCOUNTS_OPERATION,
+      payload: { companyId: FIC_RESOURCE },
+      maxCostCents: 0,
+    });
+    if (result.status === 'DENIED' || result.status === 'APPROVAL_REQUIRED') {
+      const { ruleCode } = result.decision;
+      warn(
+        ruleCode.startsWith('CAPABILITY_')
+          ? `Conti di pagamento non letti: l'agente ${FIC_AGENT_KEY} non ha la capability per ${FIC_PAYMENT_ACCOUNTS_OPERATION} sulla risorsa ${FIC_RESOURCE} (${ruleCode}). Concedila da Impostazioni · Agenti per registrare incassi e pagamenti.`
+          : `Conti di pagamento non letti: lettura negata dal Governor (${ruleCode}).`,
+      );
+      return;
+    }
+    if (result.status !== 'READ_COMPLETED') {
+      warn(`Conti di pagamento non letti (${result.status === 'READ_FAILED' ? (result.errorCode ?? 'errore') : result.status}): restano quelli dell'ultima lettura.`);
+      return;
+    }
+    const accounts = parsePaymentAccounts(result.result);
+    if (!accounts) {
+      warn('Conti di pagamento non letti: risposta di Fatture in Cloud con una forma inattesa.');
+      return;
+    }
+    const saved = await saveFicPaymentAccounts(this.db, run.organizationId, accounts, this.clock.now());
+    this.logger.log(
+      `Conti di pagamento di Fatture in Cloud letti nell'importazione ${run.id}: ${accounts.length} in tutto, ${saved.created} nuovi, ${saved.missing} non più presenti`,
+    );
   }
 
   /**

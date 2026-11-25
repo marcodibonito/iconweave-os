@@ -58,6 +58,23 @@ describe('traduzione degli errori del database', () => {
     expect(translateDatabaseError(raised('23514', 'altro_ck'))).toMatchObject({ code: 'DATA_INVALID' });
   });
 
+  it('registrazione su Fatture in Cloud (0056): richiesta già attiva ⇒ 409; rata non aperta o dati cambiati ⇒ 422', () => {
+    const raised = (code: string, message: string) =>
+      new Error('query fallita', { cause: Object.assign(new Error(message), { code }) });
+    expect(translateDatabaseError(wrapped('23505', 'invoice_payment_updates_active_uq'))).toMatchObject({
+      code: 'FIC_PAYMENT_PENDING',
+      status: 409,
+      field: 'invoicePaymentId',
+    });
+    expect(translateDatabaseError(raised('23514', 'invoice_payment_updates_installment_not_open: la rata non è aperta'))).toMatchObject({
+      code: 'FIC_PAYMENT_NOT_ALLOWED',
+      status: 422,
+    });
+    expect(translateDatabaseError(raised('23514', 'invoice_payment_updates_insert_guard: la richiesta non corrisponde al consenso'))).toMatchObject({
+      code: 'FIC_PAYMENT_NOT_ALLOWED',
+    });
+  });
+
   it('listino (0029): voce usata ⇒ 409 SERVICE_ITEM_IN_USE; codice doppio ⇒ 409 sul codice', () => {
     const raised = (code: string, message: string) =>
       new Error('query fallita', { cause: Object.assign(new Error(message), { code }) });

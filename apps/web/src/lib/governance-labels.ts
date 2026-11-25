@@ -65,6 +65,38 @@ export const OPERATIONS: readonly OperationInfo[] = [
     escalation: 'oltre 100 documenti diventa L1 (esportazione massiva)',
   },
   {
+    type: 'fic.payment_accounts.list',
+    label: 'Lettura dei conti di pagamento',
+    provider: 'Fatture in Cloud',
+    baseLevel: 'L0',
+    effect: 'read',
+    resource: 'azienda su Fatture in Cloud',
+  },
+  {
+    type: 'fic.document.get',
+    label: 'Lettura di un documento con le sue rate',
+    provider: 'Fatture in Cloud',
+    baseLevel: 'L0',
+    effect: 'read',
+    resource: 'azienda su Fatture in Cloud',
+  },
+  {
+    type: 'fic.issued_invoice.payment.update',
+    label: 'Registrazione dell’incasso o dello storno di una rata emessa',
+    provider: 'Fatture in Cloud',
+    baseLevel: 'L2',
+    effect: 'effect',
+    resource: 'azienda su Fatture in Cloud',
+  },
+  {
+    type: 'fic.received_invoice.payment.update',
+    label: 'Registrazione del pagamento o dello storno di una rata ricevuta',
+    provider: 'Fatture in Cloud',
+    baseLevel: 'L2',
+    effect: 'effect',
+    resource: 'azienda su Fatture in Cloud',
+  },
+  {
     type: 'mail.messages.list',
     label: 'Lettura della posta',
     provider: 'Gmail',
@@ -284,6 +316,13 @@ export const PRECONDITION_TEXT: Record<string, string> = {
   OPPORTUNITY_CLOSED: "La trattativa è stata chiusa prima dell'invio: l'offerta non parte e la versione torna in bozza.",
   RECIPIENT_NOT_IN_OPPORTUNITY:
     "Il destinatario non è più un indirizzo della trattativa in anagrafica (cliente, suoi referenti o lead): l'offerta non parte e la versione torna in bozza.",
+  FIC_PAYMENT_UPDATE_NOT_FOUND: 'Nessuna registrazione su Fatture in Cloud corrisponde a quest’azione: non si scrive nulla.',
+  FIC_PAYMENT_UPDATE_MISMATCH: 'Il contenuto dell’azione non è quello della registrazione preparata: non si scrive nulla.',
+  FIC_PAYMENT_INSTALLMENT_NOT_OPEN:
+    'La rata non è più aperta (pagata, stornata o rimossa dopo la preparazione): non si scrive nulla su Fatture in Cloud.',
+  FIC_PAYMENT_DOCUMENT_MISSING: 'Il documento non è più presente in Fatture in Cloud: non si scrive nulla.',
+  FIC_PAYMENT_ACCOUNT_NOT_LINKED:
+    'Il conto di Fatture in Cloud scelto non è più disponibile o il conto del movimento non vi è più collegato: non si scrive nulla. Preparane una nuova.',
   PROPOSAL_ATTACHMENT_CHANGED:
     "Il PDF dell'offerta salvato non è più quello approvato (manca, o nome, dimensione o impronta sono diversi): l'email non parte e la versione torna in bozza. Preparane una nuova.",
 };

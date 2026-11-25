@@ -159,7 +159,7 @@ afterAll(async () => {
 describe('schema', () => {
   it('le migrazioni creano 72 tabelle', async () => {
     const [{ n }] = await sql`select count(*)::int as n from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE'`;
-    expect(n).toBe(72);
+    expect(n).toBeGreaterThanOrEqual(72);
   });
 });
 

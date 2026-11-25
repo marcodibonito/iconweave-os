@@ -1,5 +1,6 @@
 import type {
   EmergencyStopResponse,
+  FicWriteConnectionResponse,
   GateListResponse,
   LedgerSummaryResponse,
   ModelConnectionResponse,
@@ -32,7 +33,7 @@ const BASE = '/impostazioni';
 export default async function SettingsPage() {
   const owner = await requireOwner();
   if (!owner) return <ServiceUnavailable retryHref={BASE} />;
-  const [stop, policy, agents, ledger, telegram, theme, models, modelConnection, gates] = await Promise.all([
+  const [stop, policy, agents, ledger, telegram, theme, models, modelConnection, gates, ficWrite] = await Promise.all([
     getEmergencyStop(),
     getPolicy(),
     getAgents(),
@@ -42,6 +43,7 @@ export default async function SettingsPage() {
     apiGet<ModelSummaryResponse>('/models/summary'),
     apiGet<ModelConnectionResponse>('/models/connection'),
     apiGet<GateListResponse>('/gates'),
+    apiGet<FicWriteConnectionResponse>('/fic/write-connection'),
   ]);
   if (stop.kind === 'unreachable' || policy.kind === 'unreachable' || agents.kind === 'unreachable') {
     return <ServiceUnavailable retryHref={BASE} />;
@@ -57,7 +59,9 @@ export default async function SettingsPage() {
         </Card>
 
         <Card title="Collegamenti e ciò che manca" className="span-5">
-          <HonestStatus telegram={telegram.kind === 'ok' ? telegram.data : null} models={modelConnection.kind === 'ok' ? modelConnection.data : null} />
+          <HonestStatus telegram={telegram.kind === 'ok' ? telegram.data : null} models={modelConnection.kind === 'ok' ? modelConnection.data : null}
+            ficWrite={ficWrite.kind === 'ok' ? ficWrite.data : null}
+          />
         </Card>
 
         <Card title="Riepilogo" className="span-12">

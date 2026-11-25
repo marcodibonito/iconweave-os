@@ -41,6 +41,10 @@ describe('registro delle operazioni', () => {
       'fic.issued_invoices.list': 'L0 read',
       'fic.received_invoices.list': 'L0 read',
       'fic.payments.list': 'L0 read',
+      'fic.payment_accounts.list': 'L0 read',
+      'fic.document.get': 'L0 read',
+      'fic.issued_invoice.payment.update': 'L2 effect',
+      'fic.received_invoice.payment.update': 'L2 effect',
       'mail.messages.list': 'L0 read',
       'mail.attachment.get': 'L0 read',
       'calendar.events.list': 'L0 read',
@@ -53,6 +57,24 @@ describe('registro delle operazioni', () => {
       'payment.transfer.execute': 'L3 effect',
       'sdi.invoice.issue': 'L3 effect',
     });
+  });
+
+  it('Fatture in Cloud: letture L0 e la sola scrittura di una rata, L2 sulla risorsa companyId; nessuna emissione', () => {
+    const fic = OPERATIONS.filter((o) => o.provider === 'fatture-in-cloud' && o.effect === 'effect');
+    expect(fic.map((o) => [o.type, o.baseLevel, o.resourceField])).toEqual([
+      ['fic.issued_invoice.payment.update', 'L2', 'companyId'],
+      ['fic.received_invoice.payment.update', 'L2', 'companyId'],
+      ['sdi.invoice.issue', 'L3', undefined],
+    ]);
+    for (const type of ['fic.issued_invoice.payment.update', 'fic.received_invoice.payment.update']) {
+      expect(findOperation(type)).toMatchObject({
+        requiredFields: ['companyId', 'documentId', 'paymentId', 'action', 'amount'],
+        escalations: [],
+      });
+      expect(findOperation(type)?.recipientsField).toBeUndefined();
+    }
+    expect(findOperation('fic.document.get')).toMatchObject({ baseLevel: 'L0', effect: 'read', requiredFields: ['companyId', 'direction', 'documentId'] });
+    expect(findOperation('fic.payment_accounts.list')).toMatchObject({ baseLevel: 'L0', effect: 'read', resourceField: 'companyId' });
   });
 
   it('la posta si legge e basta: invio solo L2, nessun comando generico', () => {

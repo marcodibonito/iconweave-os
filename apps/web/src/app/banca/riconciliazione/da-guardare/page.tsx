@@ -1,4 +1,13 @@
-import type { InstallmentMatchSituation, ListResponse, PaymentMatchInstallmentView, PaymentMatchSummaryResponse } from '@iconweave/contracts';
+import type {
+  InstallmentMatchSituation,
+  InvoicePaymentUpdateListResponse,
+  InvoicePaymentUpdateResponse,
+  ListResponse,
+  PaymentMatchInstallmentView,
+  PaymentMatchSummaryResponse,
+} from '@iconweave/contracts';
+import { MatchFicRegister } from '../../../../components/fic-payments';
+import { createFicPaymentFromMatch } from '../../../fatture/fic-payment-actions';
 import { FilterForm } from '../../../../components/governance';
 import { BankIcon } from '../../../../components/icons';
 import { INSTALLMENT_COLUMNS } from '../../../../components/payment-matches';
@@ -7,7 +16,9 @@ import { WorkPage } from '../../../../components/work-page';
 import { apiGet } from '../../../../lib/api-data';
 import { PAYMENT_MATCH_INSTALLMENT_FILTERS } from '../../../../lib/bank-params';
 import { formatAmount } from '../../../../lib/format';
-import { apiListQuery, clearedHref, keepFields, listPagination, type ListParams, readListParams, type SearchParams } from '../../../../lib/list-params';
+import { apiListQuery, clearedHref, keepFields, listPagination, type ListParams, LOOKUP_LIMIT, readListParams, type SearchParams } from '../../../../lib/list-params';
+import { latestUpdateByInstallment } from '../../../../lib/fic-payment-labels';
+import type { Column } from '../../../../components/ui';
 import { INSTALLMENT_SITUATION, OPEN_INSTALLMENT_RULE, reviewSituation } from '../../../../lib/payment-match-labels';
 import { requireOwner } from '../../../../lib/session';
 import { ServiceUnavailable } from '../../../service-unavailable';
@@ -19,7 +30,8 @@ const BASE = '/banca/riconciliazione/da-guardare';
 
 // Che cosa non torna tra Fatture in Cloud e i movimenti: rate coperte da un movimento ma ancora da pagare in FIC e
 // movimenti senza fattura. Le rate pagate in FIC senza movimento sono chiuse, non da riconciliare (Prompt 3): si contano
-// a parte nel riepilogo. Il sistema non scrive su Fatture in Cloud.
+// a parte nel riepilogo. Il sistema non corregge da solo: una rata pagata in banca si registra su Fatture in Cloud solo
+// con il consenso del proprietario (puntata 58).
 export default async function PaymentMatchReviewPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const owner = await requireOwner();
   if (!owner) return <ServiceUnavailable retryHref={BASE} />;
@@ -28,10 +40,15 @@ export default async function PaymentMatchReviewPage({ searchParams }: { searchP
   const situation: InstallmentMatchSituation = reviewSituation(raw.situazione);
   const params = readListParams({ ...raw, situazione: situation }, PAYMENT_MATCH_INSTALLMENT_FILTERS);
   const { verso } = params.filters;
-  const [result, summary] = await Promise.all([
+  const [result, summary, ficActive] = await Promise.all([
     apiGet<ListResponse<PaymentMatchInstallmentView>>(`/payment-matches/installments${apiListQuery(params, PAYMENT_MATCH_INSTALLMENT_FILTERS)}`),
     apiGet<PaymentMatchSummaryResponse>('/payment-matches/summary'),
+    // Le richieste ancora attive (in attesa, approvate, in scrittura, incerte): sulla rata niente doppioni.
+    situation === 'paid_at_bank_not_in_fic'
+      ? apiGet<InvoicePaymentUpdateListResponse>(`/invoice-payment-updates?state=active&limit=${LOOKUP_LIMIT}`)
+      : Promise.resolve(null),
   ]);
+  const activeFic = latestUpdateByInstallment(ficActive?.kind === 'ok' ? ficActive.data.items : []);
   if (result.kind === 'unreachable' || result.kind === 'not-found') return <ServiceUnavailable retryHref={BASE} />;
   const unmatched = summary.kind === 'ok' ? summary.data.movements.filter((row) => row.situation === 'unmatched') : [];
   const info = INSTALLMENT_SITUATION[situation];
@@ -82,7 +99,7 @@ export default async function PaymentMatchReviewPage({ searchParams }: { searchP
             Nessuna rata in questa situazione.
           </EmptyState>
         ) : (
-          <ListBody data={result.data} params={params} />
+          <ListBody data={result.data} params={params} activeFic={situation === 'paid_at_bank_not_in_fic' ? activeFic : null} />
         )}
       </Card>
       <Card title="Movimenti senza fattura">
@@ -109,11 +126,35 @@ export default async function PaymentMatchReviewPage({ searchParams }: { searchP
   );
 }
 
-function ListBody({ data, params }: { data: ListResponse<PaymentMatchInstallmentView>; params: ListParams }) {
+function ListBody({
+  data,
+  params,
+  activeFic,
+}: {
+  data: ListResponse<PaymentMatchInstallmentView>;
+  params: ListParams;
+  /** Solo per «pagata in banca, non in Fatture in Cloud»: le richieste attive per rata, e il comando di registrazione. */
+  activeFic: Map<string, InvoicePaymentUpdateResponse> | null;
+}) {
   const summary = listPagination(BASE, params, data.total, data.items.length);
+  const columns: ReadonlyArray<Column<PaymentMatchInstallmentView>> = activeFic
+    ? [
+        ...INSTALLMENT_COLUMNS,
+        {
+          header: 'Fatture in Cloud',
+          cell: (row) => (
+            <MatchFicRegister
+              installment={row}
+              active={activeFic.get(row.installmentId) ?? null}
+              action={createFicPaymentFromMatch.bind(null, row.invoiceId, row.installmentId)}
+            />
+          ),
+        },
+      ]
+    : INSTALLMENT_COLUMNS;
   return (
     <>
-      <DataTable caption="Rate da guardare" rows={data.items} columns={INSTALLMENT_COLUMNS} rowKey={(row) => row.installmentId} />
+      <DataTable caption="Rate da guardare" rows={data.items} columns={columns} rowKey={(row) => row.installmentId} />
       <Pagination {...summary} />
     </>
   );

@@ -7,6 +7,7 @@ import type { FormState } from '../../lib/form-state';
 import { manualBaselineSpec, verdictSpec } from '../../lib/agent-cost-forms';
 import { gateDecisionSpec } from '../../lib/gate-forms';
 import { internalCostSpec } from '../../lib/internal-cost-forms';
+import { bankAccountFicLinkSpec, ficPaymentCreateSpec } from '../../lib/fic-payment-forms';
 import { paymentMatchBatchSpec, paymentMatchConfirmSpec, paymentMatchDiscardBatchSpec } from '../../lib/payment-match-forms';
 import { batchResultState } from '../../lib/payment-match-labels';
 import { DEMO_BATCH_RESPONSE } from './payment-match-preview-data';
@@ -188,4 +189,31 @@ export async function previewPaymentMatch(form: FormData): Promise<FormState> {
   const prepared = prepare(paymentMatchConfirmSpec, form);
   if (!prepared.ok) return prepared.state;
   return { status: 'success', fieldErrors: {}, message: 'Esempio: abbinamento controllato (demo, nulla è stato salvato).' };
+}
+
+/** Registrazione su Fatture in Cloud della sola anteprima (puntata 58): controlla il modulo e non crea nulla. */
+export async function previewFicPayment(form: FormData): Promise<FormState> {
+  if (process.env.NODE_ENV === 'production') notFound();
+  const prepared = prepare(ficPaymentCreateSpec, form);
+  if (!prepared.ok) return prepared.state;
+  return { status: 'success', fieldErrors: {}, message: 'Esempio: richiesta di consenso preparata (demo, nulla è stato salvato né scritto su Fatture in Cloud).' };
+}
+
+/** Registrazione dall'abbinamento della sola anteprima: risponde come l'API quando i conti non sono collegati. */
+export async function previewFicPaymentFromMatch(): Promise<FormState> {
+  if (process.env.NODE_ENV === 'production') notFound();
+  return {
+    status: 'error',
+    fieldErrors: {},
+    formError: 'Esempio: la registrazione non si può preparare.',
+    formErrorDetails: ['Il conto del movimento non è collegato a un conto di Fatture in Cloud: collegalo dalla scheda del conto.'],
+  };
+}
+
+/** Collegamento del conto della sola anteprima. */
+export async function previewBankAccountFicLink(form: FormData): Promise<FormState> {
+  if (process.env.NODE_ENV === 'production') notFound();
+  const prepared = prepare(bankAccountFicLinkSpec, form);
+  if (!prepared.ok) return prepared.state;
+  return { status: 'success', fieldErrors: {}, message: 'Esempio: collegamento salvato (demo, nulla è stato salvato).' };
 }

@@ -173,6 +173,7 @@ export const IMPORT_WARNING: Record<ImportWarningCode, string> = {
   PAYMENT_REOPENED: 'Rata tornata da pagare',
   LIST_CHANGED: 'Elenco cambiato durante la lettura',
   WARNINGS_TRUNCATED: 'Altri avvisi solo contati',
+  PAYMENT_ACCOUNTS_NOT_READ: 'Conti di pagamento non letti',
 };
 
 /** Conteggi dell'importazione, nell'ordine in cui si mostrano; il plurale serve al riassunto. */

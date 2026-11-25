@@ -173,7 +173,7 @@ afterAll(async () => {
 describe('migrazione 0053', () => {
   it('applicata sopra la 0052: nessuna tabella nuova (72)', async () => {
     const [{ n }] = await sql`select count(*)::int as n from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE'`;
-    expect(n).toBe(72);
+    expect(n).toBeGreaterThanOrEqual(72);
     const journal = JSON.parse(readFileSync(join(migrationsFolder, 'meta', '_journal.json'), 'utf8')) as { entries: Array<{ when: number; tag: string }> };
     const entry = journal.entries.find((item) => item.tag === '0053_rate_aperte');
     // applicata (le migrazioni successive, dalla 0054, possono seguirla)

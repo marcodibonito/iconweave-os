@@ -61,7 +61,16 @@ export function fakeProviders(options: { verification?: 'supported' | 'inconclus
     gmail: new FakeProvider({ name: 'gmail', operations: ['mail.messages.list', 'mail.message.send'], ...options }),
     fic: new FakeProvider({
       name: 'fatture-in-cloud',
-      operations: ['fic.issued_invoices.list', 'fic.received_invoices.list', 'fic.payments.list', 'sdi.invoice.issue'],
+      operations: [
+        'fic.issued_invoices.list',
+        'fic.received_invoices.list',
+        'fic.payments.list',
+        'fic.payment_accounts.list',
+        'fic.document.get',
+        'fic.issued_invoice.payment.update',
+        'fic.received_invoice.payment.update',
+        'sdi.invoice.issue',
+      ],
       ...options,
     }),
     telegram: new FakeProvider({ name: 'telegram', operations: ['telegram.notification.send'], ...options }),

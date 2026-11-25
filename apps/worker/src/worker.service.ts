@@ -30,6 +30,7 @@ import { MailImporter } from './mail/importer.js';
 import { declareChatGptState, declareModelRoutes, inspectChatGptRoute, modelProvidersSetup, readModelConfig } from './models/config.js';
 import { startMailWorkers } from './mail/queue.js';
 import { mailSendSetup } from './mail/send.js';
+import { ficWriteSetup, readFicWriteCredentials } from './fic/write.js';
 import { describeNotificationConfig, readNotificationConfig } from './notifications/config.js';
 import { Notifier } from './notifications/notifier.js';
 import { startNotificationWorkers } from './notifications/queue.js';
@@ -112,6 +113,11 @@ export class WorkerService implements OnApplicationBootstrap, OnApplicationShutd
       readCredentials: mailConfig.credentials,
       ...(this.options.fetch ? { fetch: this.options.fetch } : {}),
     });
+    // Scrittura delle rate su Fatture in Cloud: solo con il token di scrittura, distinto da quello della lettura.
+    const ficWrite = ficWriteSetup({
+      credentials: readFicWriteCredentials(env),
+      ...(this.options.fetch ? { fetch: this.options.fetch } : {}),
+    });
     // Notifiche Telegram al proprietario: il fornitore è registrato solo con token e conversazione validi.
     const telegram = notificationConfig.credentials
       ? new TelegramProvider({
@@ -122,10 +128,17 @@ export class WorkerService implements OnApplicationBootstrap, OnApplicationShutd
     // Una lettura di Gmail legge fino a 50 messaggi con richieste da 10 s ciascuna: 60 s di tempo per azione.
     const gateway = new ToolGateway({
       db,
-      providers: [provider, gmail, calendar, ...(mailSend.provider ? [mailSend.provider] : []), ...(telegram ? [telegram] : [])],
+      providers: [
+        provider,
+        gmail,
+        calendar,
+        ...(mailSend.provider ? [mailSend.provider] : []),
+        ...(ficWrite.provider ? [ficWrite.provider] : []),
+        ...(telegram ? [telegram] : []),
+      ],
       executorId: this.executorId,
       timeoutMs: 60_000,
-      preconditions: mailSend.preconditions,
+      preconditions: { ...mailSend.preconditions, ...ficWrite.preconditions },
     });
     const importer = new FicImporter({ db, gateway, importFrom: config.importFrom, executorId: this.executorId });
     const mailImporter = new MailImporter({
@@ -226,7 +239,7 @@ export class WorkerService implements OnApplicationBootstrap, OnApplicationShutd
       `Worker avviato: database e coda collegati; Fatture in Cloud ${provider.configured ? 'configurato' : 'non configurato (FIC_ACCESS_TOKEN o FIC_COMPANY_ID mancanti)'}; ` +
         `posta ${gmail.configured ? 'configurata' : 'non configurata (manca una delle variabili GMAIL_*)'}; ` +
         `calendario ${calendar.configured ? 'configurato' : 'non configurato (manca una delle variabili GCAL_*)'}; ` +
-        `${mailSend.status}; ${describeNotificationConfig(notificationConfig)}; ${models.status}`,
+        `${mailSend.status}; ${ficWrite.status}; ${describeNotificationConfig(notificationConfig)}; ${models.status}`,
     );
   }
 
