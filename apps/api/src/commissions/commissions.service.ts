@@ -7,6 +7,7 @@ import type {
   CommissionResponse,
   CommissionSummaryQuery,
   CommissionSummaryResponse,
+  InvoicePaymentStatus,
   ListResponse,
 } from '@iconweave/contracts';
 import {
@@ -146,7 +147,7 @@ export class CommissionsService {
             netAmount: invoice.invoice.netAmount,
             totalAmount: invoice.invoice.totalAmount,
             currency: invoice.invoice.currency,
-            paymentStatus: (invoice.paymentStatus ?? 'unpaid') as 'unpaid' | 'partial' | 'paid',
+            paymentStatus: (invoice.paymentStatus ?? 'unpaid') as InvoicePaymentStatus,
             contractId: invoice.invoice.contractId,
             subscriptionId: invoice.invoice.subscriptionId,
             missingSince: isoOrNull(invoice.invoice.missingSince),

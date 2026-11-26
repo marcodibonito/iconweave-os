@@ -1865,8 +1865,21 @@ conto bancario, stato onesto della scrittura in `/impostazioni` e `/fatture/impo
 `lib/fic-payment-labels.ts`, moduli in `lib/fic-payment-forms.ts`, Server Actions in `app/fatture/fic-payment-actions.ts`,
 componenti in `components/fic-payments.tsx`; demo in `/anteprima-stile`. Non ancora osservato sul vero se FIC accetta il
 `payments_list` rimandato intero e se `reversed` chiede `paid_date`.
-Prove: 3874 senza database (core 754, governor 114, contratti 413, database 63, integrations 361, API 112, worker 137,
-interfaccia 1920), 1869 su PostgreSQL reale (database 752, integrations 163, API 726, worker 228). Tutto il resto indicato qui
+Documenti stornati (26/11/2026, Prompt 2 della puntata 58, richiesta del proprietario; sui dati veri 6 documenti, 3
+fatture e 3 note di credito, con l'unica rata stornata risultavano «da pagare» con tutto il totale come residuo): lo
+stato di pagamento ha un quarto valore, `reversed` («Stornata», neutra, distinta da «Da incassare»/«Da pagare»), in
+`INVOICE_PAYMENT_STATUSES` e nei filtri `paymentStatus` di elenco, totali e riepilogo mensile. La migrazione 0057
+(nessuna tabella nuova: 74) ricrea la vista `invoice_balances` con le stesse colonne: `reversed` se c'è almeno una rata
+non rimossa e tutte le rate non rimosse sono stornate, e allora `due_amount` e `open_amount` valgono 0; documenti misti
+(le stornate non contano) e senza rate (totale come dovuto) come prima. Nei totali e nella fascia dei mesi gli stornati
+contano tra i documenti ma non come aperti; il cruscotto non li mette più tra i documenti «senza rate»; la Home li esclude
+dagli anelli e li dice a parte; per le provvigioni valgono come non pagati (maturano, mai liquidabili); solleciti,
+riconciliazione e fatti degli agenti invariati. La regola della riconciliazione resta diversa: lì basta una rata stornata
+perché il documento non si abbini. Interfaccia: «Stornate» nel filtro di `/fatture` (anche dalle schede di cliente e
+fornitore), «Stornata» nell'elenco e nella scheda con `REVERSED_NOTE` (`lib/invoice-labels.ts`); demo in
+`/anteprima-stile`.
+Prove: 3879 senza database (core 754, governor 114, contratti 414, database 63, integrations 361, API 112, worker 137,
+interfaccia 1924), 1885 su PostgreSQL reale (database 764, integrations 163, API 730, worker 228). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

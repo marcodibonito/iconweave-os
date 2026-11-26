@@ -126,6 +126,34 @@ The API was checked against Fatture in Cloud's public OpenAPI spec (`fattureincl
 >
 > No payment executed (L3), no credit note issued, no model. The owner creates the write token.
 
+### Prompt 2 — The "reversed" status in the list and filters
+
+Origin: the owner's request of 26/11/2026 ("as a status, in the filters and in the list too, add the reversed status,
+which is already shown on the invoice"), with these choices: a document is reversed only if all its valid instalments
+are reversed; amount due and open amount are zero. Situation on the real data, read only: 6 documents (3 invoices and 3
+credit notes) whose only instalment is reversed show as "unpaid", with the whole total as the open amount.
+
+> A document's payment status gets a fourth value, `reversed` ("Reversed"), next to `unpaid`, `partial`, `paid`.
+>
+> 1. **Rule**: a document is `reversed` when it has at least one non-removed instalment and all its non-removed
+>    instalments are reversed. A document with reversed instalments and paid or unpaid ones stays as today: the reversed
+>    ones do not count. A document with no instalments at all stays `unpaid` with the total as amount due, as today.
+> 2. **Amounts**: for a `reversed` document the amount due (`due_amount`) and the open amount (`open_amount`) are 0; the
+>    paid amount stays that of the paid instalments, i.e. 0. The `GET /invoices` totals (`totals.byCurrency`) and the
+>    month band count it among the documents but not as open.
+> 3. **Database**: new migration 0057 recreating the `invoice_balances` view with the rule (same columns, only the
+>    calculation changes; no new table: 74). Tests in `packages/database/test/` with invoices and credit notes fully
+>    reversed, partly reversed and with no instalments.
+> 4. **Contracts and API**: `reversed` in `INVOICE_PAYMENT_STATUSES` and in the `paymentStatus` filters of the list,
+>    totals and monthly summary; error messages updated. Check every consumer of the status (dashboard, reminders,
+>    commissions, Home, agent reports) and say what changes: none may treat a reversed document as still to collect.
+> 5. **Interface**: "Reversed" in the `/fatture` filter (and on the client and supplier pages), in the list's status
+>    column and on the document page, with a neutral label distinct from "Unpaid"; open amounts at zero as the API sends
+>    them. Demo in `/anteprima-stile`.
+>
+> The reconciliation rule does not change: there a single reversed instalment is enough for the document not to be
+> matched (episode 57). No model, no write to Fatture in Cloud.
+
 ## Outline
 
 - **0:00–1:30** · The problem: the bank says "paid", Fatture in Cloud does not yet.
@@ -161,6 +189,8 @@ the ledger. So the two copies never drift apart.
 In the browser: on the invoice page "Record the receipt", "Record the payment" or "Mark reversed"; from reconciliation
 "Record in Fatture in Cloud", with date and account taken from the movement. Each instalment says in words where it
 stands. The bank account is linked to its Fatture in Cloud account.
+
+Finally, a touch-up the owner asked for: a document whose instalments are all reversed is now called "Reversed", in the list and in the filters, and no longer counts as still to collect: amount due and open amount are zero.
 
 One step is still missing for real: the owner creates the write token. Then the first recording will tell us whether
 Fatture in Cloud accepts the instalment list as it is.

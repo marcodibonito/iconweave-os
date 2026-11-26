@@ -125,6 +125,8 @@ export async function loadCommissionFacts(executor: CommissionExecutor, organiza
       totalAmount: invoice.totalAmount,
       currency: invoice.currency,
       missing: invoice.missingSince !== null,
+      // Un documento stornato (`reversed`, 0057) per le regole conta come non pagato: il maturato resta tale e non
+      // diventa mai liquidabile, come prima della 0057; gli storni delle provvigioni restano decisi dal proprietario.
       paymentStatus: paymentStatus === 'paid' ? 'paid' : paymentStatus === 'partial' ? 'partial' : 'unpaid',
       installments: (installmentsByInvoice.get(invoice.id) ?? []).map((installment) => ({
         id: installment.id,

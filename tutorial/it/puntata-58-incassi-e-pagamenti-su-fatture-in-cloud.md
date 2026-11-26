@@ -108,6 +108,36 @@ rata con `id`, `amount`, `due_date`, `status` (`not_paid|paid|reversed`), `paid_
 > Nessun pagamento eseguito (L3), nessuna nota di credito emessa, nessun modello. Il token di scrittura lo crea il
 > proprietario.
 
+### Prompt 2 — Lo stato «stornata» nell'elenco e nei filtri
+
+Origine: richiesta del proprietario del 26/11/2026 («come stato, anche nei filtri e nell'elenco, inserire anche lo stato
+stornata, che è già presente nella fattura»), con le scelte: un documento è stornato solo se tutte le sue rate valide
+sono stornate; dovuto e residuo a zero. Situazione sui dati veri, letta in sola lettura: 6 documenti (3 fatture e 3 note
+di credito) con l'unica rata stornata compaiono «da pagare», con l'intero totale come residuo.
+
+> Lo stato di pagamento di un documento ha un quarto valore, `reversed` («Stornata»), accanto a `unpaid`, `partial`,
+> `paid`.
+>
+> 1. **Regola**: un documento è `reversed` quando ha almeno una rata non rimossa e tutte le sue rate non rimosse sono
+>    stornate. Un documento con rate stornate e rate pagate o da pagare resta com'è oggi: le stornate non contano. Un
+>    documento senza nessuna rata resta `unpaid` con il totale come dovuto, come oggi.
+> 2. **Importi**: per un documento `reversed` dovuto (`due_amount`) e residuo (`open_amount`) valgono 0; il pagato resta
+>    quello delle rate pagate, cioè 0. I totali di `GET /invoices` (`totals.byCurrency`) e la fascia dei mesi lo contano
+>    nel numero dei documenti ma non come aperto.
+> 3. **Database**: migrazione nuova 0057 che ricrea la vista `invoice_balances` con la regola (stesse colonne, solo il
+>    calcolo cambia; nessuna tabella nuova: 74). Prove in `packages/database/test/` con fatture e note di credito
+>    stornate per intero, in parte e senza rate.
+> 4. **Contratti e API**: `reversed` in `INVOICE_PAYMENT_STATUSES` e nei filtri `paymentStatus` di elenco, totali e
+>    riepilogo mensile; messaggi d'errore aggiornati. Controllare ogni consumatore dello stato (cruscotto, solleciti,
+>    provvigioni, Home, rapporti degli agenti) e dire che cosa cambia: nessuno deve trattare uno stornato come da
+>    incassare.
+> 5. **Interfaccia**: «Stornata» nel filtro di `/fatture` (e nelle schede di cliente e fornitore), nella colonna dello
+>    stato dell'elenco e nella scheda del documento, con un'etichetta neutra e distinta da «Da pagare»; importi del
+>    residuo a zero come arrivano dall'API. Demo in `/anteprima-stile`.
+>
+> La regola della riconciliazione non cambia: lì basta una rata stornata perché il documento non si abbini (puntata 57).
+> Nessun modello, nessuna scrittura su Fatture in Cloud.
+
 ## Scaletta
 
 - **0:00–1:30** · Il problema: la banca dice «pagata», Fatture in Cloud ancora no.
@@ -144,6 +174,8 @@ ledger. Così le due copie non si separano.
 Nel browser: dalla scheda della fattura «Registra l'incasso», «Registra il pagamento» o «Segna stornata»; dalla
 riconciliazione «Registra in Fatture in Cloud», con data e conto presi dal movimento. Ogni rata dice in parole a che
 punto è. Il conto bancario si collega al suo conto di Fatture in Cloud.
+
+In fondo un ritocco chiesto dal proprietario: un documento con tutte le rate stornate ora si chiama «Stornata», nell'elenco e nei filtri, e non conta più come da incassare: dovuto e residuo valgono zero.
 
 Sul vero manca ancora un passo: il proprietario crea il token di scrittura. Poi la prima registrazione ci dirà se
 Fatture in Cloud accetta l'elenco delle rate così com'è.

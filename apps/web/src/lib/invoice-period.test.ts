@@ -84,7 +84,7 @@ describe('limiti del periodo per l’elenco', () => {
 describe('indirizzi e richiesta all’API', () => {
   const FILTERS: FilterSpec[] = [
     { param: 'verso', apiParam: 'direction', values: ['received'] },
-    { param: 'stato', apiParam: 'paymentStatus', values: ['unpaid', 'partial', 'paid'] },
+    { param: 'stato', apiParam: 'paymentStatus', values: ['unpaid', 'partial', 'paid', 'reversed'] },
     { param: 'tipo', apiParam: 'documentType', values: ['invoice', 'credit_note'] },
   ];
 
@@ -105,6 +105,12 @@ describe('indirizzi e richiesta all’API', () => {
     expect(summaryQuery('received', 2025, { q: 'a&b', filters: { verso: 'received', stato: 'unpaid', tipo: 'credit_note', anno: '2025', mese: '3' } })).toBe(
       '?direction=received&year=2025&q=a%26b&paymentStatus=unpaid&documentType=credit_note',
     );
+  });
+
+  it('il filtro «Stornate» arriva alla fascia come paymentStatus=reversed', () => {
+    const params = readListParams({ stato: 'reversed' }, FILTERS);
+    expect(params.filters.stato).toBe('reversed');
+    expect(summaryQuery('issued', 2026, params)).toBe('?direction=issued&year=2026&paymentStatus=reversed');
   });
 
   it('il riepilogo riceve anche il filtro per cliente o per fornitore', () => {

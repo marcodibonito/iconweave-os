@@ -31,6 +31,7 @@ import {
   DOCUMENT_TYPE,
   documentLabel,
   installmentLabel,
+  REVERSED_NOTE,
   sameAmount,
 } from '../../../lib/invoice-labels';
 import { requireOwner } from '../../../lib/session';
@@ -144,13 +145,17 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
           />
           {!sameAmount(invoice.dueAmount, invoice.totalAmount) && (
             <p className="card-note">
-              Dovuto e totale del documento sono diversi: il dovuto è la somma delle rate valide registrate in Fatture in Cloud.
+              {invoice.paymentStatus === 'reversed'
+                ? 'Dovuto e totale del documento sono diversi: il documento è stornato, quindi il dovuto è zero.'
+                : 'Dovuto e totale del documento sono diversi: il dovuto è la somma delle rate valide registrate in Fatture in Cloud.'}
             </p>
           )}
           <p className="card-note">
             Dovuto, {issued ? 'incassato' : 'pagato'}, residuo e stato li calcola il sistema dalle rate valide (non rimosse, non
-            stornate); senza rate valide il dovuto è il totale.
+            stornate); senza nessuna rata il dovuto è il totale, con tutte le rate stornate il documento è «Stornata» e il
+            dovuto è zero.
           </p>
+          {invoice.paymentStatus === 'reversed' && <p className="card-note">{REVERSED_NOTE}</p>}
         </Card>
 
         <Card title="Rate" className="span-12">

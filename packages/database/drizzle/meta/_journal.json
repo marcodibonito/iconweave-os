@@ -400,6 +400,13 @@
       "when": 1795611645091,
       "tag": "0056_fic_pagamenti",
       "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "7",
+      "when": 1795726786471,
+      "tag": "0057_documenti_stornati",
+      "breakpoints": true
     }
   ]
 }

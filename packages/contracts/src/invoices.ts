@@ -13,8 +13,11 @@ export type InvoiceDirection = (typeof INVOICE_DIRECTIONS)[number];
 export const INVOICE_DOCUMENT_TYPES = ['invoice', 'credit_note'] as const;
 export type InvoiceDocumentType = (typeof INVOICE_DOCUMENT_TYPES)[number];
 
-/** Stato di pagamento calcolato dalle rate pagate (vista `invoice_balances`), mai salvato. */
-export const INVOICE_PAYMENT_STATUSES = ['unpaid', 'partial', 'paid'] as const;
+/**
+ * Stato di pagamento calcolato dalle rate (vista `invoice_balances`), mai salvato. `reversed` (0057): almeno una rata
+ * non rimossa e tutte le rate non rimosse stornate; dovuto e residuo valgono 0, non è da incassare né da pagare.
+ */
+export const INVOICE_PAYMENT_STATUSES = ['unpaid', 'partial', 'paid', 'reversed'] as const;
 export type InvoicePaymentStatus = (typeof INVOICE_PAYMENT_STATUSES)[number];
 
 /** Stato di una rata, come in Fatture in Cloud. */
@@ -26,7 +29,7 @@ export const invoiceListQuerySchema = z
     ...listQueryShape,
     direction: z.enum(INVOICE_DIRECTIONS, 'Verso non valido: issued o received').optional(),
     documentType: z.enum(INVOICE_DOCUMENT_TYPES, 'Tipo non valido: invoice o credit_note').optional(),
-    paymentStatus: z.enum(INVOICE_PAYMENT_STATUSES, 'Stato di pagamento non valido: unpaid, partial o paid').optional(),
+    paymentStatus: z.enum(INVOICE_PAYMENT_STATUSES, 'Stato di pagamento non valido: unpaid, partial, paid o reversed').optional(),
     clientId: idSchema.optional(),
     supplierId: idSchema.optional(),
     /** Data del documento, dal giorno indicato. */
@@ -67,7 +70,7 @@ export const invoiceMonthlySummaryQuerySchema = z.strictObject({
     ),
   q: listQueryShape.q,
   documentType: z.enum(INVOICE_DOCUMENT_TYPES, 'Tipo non valido: invoice o credit_note').optional(),
-  paymentStatus: z.enum(INVOICE_PAYMENT_STATUSES, 'Stato di pagamento non valido: unpaid, partial o paid').optional(),
+  paymentStatus: z.enum(INVOICE_PAYMENT_STATUSES, 'Stato di pagamento non valido: unpaid, partial, paid o reversed').optional(),
   clientId: idSchema.optional(),
   supplierId: idSchema.optional(),
 });
@@ -151,14 +154,15 @@ export interface InvoiceResponse {
   currency: string;
   /** Ultima scadenza tra le rate. */
   dueDate: string | null;
-  /** Dovuto: somma delle rate valide (non rimosse, non stornate); il totale se non ce ne sono. Con ritenuta
-   * d'acconto o split payment è minore del totale. */
+  /** Dovuto: somma delle rate valide (non rimosse, non stornate); il totale se non ce n'è nessuna; 0 per un documento
+   * stornato (`reversed`). Con ritenuta d'acconto o split payment è minore del totale. */
   dueAmount: string;
   /** Somma delle rate valide pagate. */
   paidAmount: string;
-  /** Somma delle rate valide da pagare; il totale se non ci sono rate valide. */
+  /** Somma delle rate valide da pagare; il totale senza nessuna rata; 0 per un documento stornato. */
   openAmount: string;
-  /** Dal numero di rate valide: paid se pagate tutte (almeno una), partial se alcune, altrimenti unpaid. */
+  /** `reversed` se tutte le rate non rimosse (almeno una) sono stornate; altrimenti dal numero di rate valide: paid se
+   * pagate tutte (almeno una), partial se alcune, altrimenti unpaid. */
   paymentStatus: InvoicePaymentStatus;
   nextDueDate: string | null;
   lastPaidOn: string | null;

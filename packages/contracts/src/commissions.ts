@@ -8,6 +8,7 @@ import {
   optionalNotNull,
   requiredText,
 } from './common.js';
+import type { InvoicePaymentStatus } from './invoices.js';
 
 // ---------------------------------------------------------------------------------------------------------------
 // Provvigioni degli agenti umani di vendita: accordi, maturato, storni (esami delle note di credito), pagamenti.
@@ -366,7 +367,7 @@ export interface CommissionOrigin {
     netAmount: string;
     totalAmount: string;
     currency: string;
-    paymentStatus: 'unpaid' | 'partial' | 'paid';
+    paymentStatus: InvoicePaymentStatus;
     contractId: string | null;
     subscriptionId: string | null;
     missingSince: string | null;

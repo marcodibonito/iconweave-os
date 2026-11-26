@@ -333,7 +333,7 @@ export function composeFinanceDashboard(
       dataQuality,
       basis: basis(
         ['VALID_INSTALLMENTS', 'BY_DUE_DATE', 'TODAY_ROME', 'CREDIT_NOTES_SUBTRACTED', 'EUR_ONLY', 'MISSING_DOCUMENTS_INCLUDED'],
-        `Rate valide (non rimosse, non stornate) non ancora pagate delle fatture ${issued ? 'emesse' : 'ricevute'}, solo in euro; le rate delle note di credito si sottraggono. Scaduto: scadenza prima di oggi a Roma (il giorno della scadenza non è scaduto). I documenti senza rate valide non hanno una scadenza e restano fuori.`,
+        `Rate valide (non rimosse, non stornate) non ancora pagate delle fatture ${issued ? 'emesse' : 'ricevute'}, solo in euro; le rate delle note di credito si sottraggono. Scaduto: scadenza prima di oggi a Roma (il giorno della scadenza non è scaduto). I documenti senza rate non hanno una scadenza e restano fuori; quelli con tutte le rate stornate non sono aperti.`,
         aging.count,
         eurItems.reduce((n, fact) => n + fact.missing, 0),
         excluded,
