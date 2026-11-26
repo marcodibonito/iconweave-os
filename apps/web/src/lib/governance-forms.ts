@@ -105,7 +105,10 @@ function governorChecks(value: unknown): SchemaIssue[] {
   if (command.kind === 'grant') {
     const operation = findOperationInfo(command.capability.operationType);
     const level = command.capability.maxLevel as string;
-    if (operation?.baseLevel === 'L3') {
+    const type: unknown = command.capability.operationType;
+    if (!operation && typeof type === 'string' && type.trim() !== '') {
+      issues.push({ path: ['operationType'], message: "L'operazione non è nel registro delle operazioni: non si può concedere." });
+    } else if (operation?.baseLevel === 'L3') {
       issues.push({ path: ['operationType'], message: 'Operazione L3: è riservata al proprietario e non si concede mai.' });
     } else if (operation && (RISK_LEVELS as readonly string[]).includes(level)) {
       if (RISK_LEVELS.indexOf(level as GrantableLevel) < RISK_LEVELS.indexOf(operation.baseLevel)) {

@@ -23,6 +23,7 @@ import {
   operationLabel,
   OUTCOME,
   ruleText,
+  UNREGISTERED_OPERATION_LABEL,
 } from '../lib/governance-labels';
 import { CHATGPT_NOTE, chatgptHonestStatus, CLAUDE_PLAN_NOTE, modelRoutesSummary, ROUTE_TEXT } from '../lib/model-labels';
 import { connectionHeadline } from '../lib/notification-labels';
@@ -136,7 +137,7 @@ export function OperationName({ type }: { type: string | null }) {
   const info = findOperationInfo(type);
   return (
     <span className="gov-operation">
-      <span>{operationLabel(type)}</span>
+      <span>{info ? info.label : UNREGISTERED_OPERATION_LABEL}</span>
       <code className="gov-code">{type}</code>
       {info && <span className="gov-operation-provider">{info.provider}</span>}
     </span>
@@ -182,8 +183,9 @@ export function CapabilityView({
   const info = findOperationInfo(capability.operationType);
   const expired = capability.expiresAt !== null && Date.parse(capability.expiresAt) <= now.getTime();
   const resources = info?.resource === undefined ? null : listLine(capability.allowedResources, `Tutte (${info.resource})`);
+  const unregistered = info === undefined;
   return (
-    <details className={capability.suspension || expired ? 'gov-cap gov-cap-off' : 'gov-cap'} open={defaultOpen || undefined}>
+    <details className={capability.suspension || expired || unregistered ? 'gov-cap gov-cap-off' : 'gov-cap'} open={defaultOpen || undefined}>
       <summary className="gov-cap-sum">
         <ChevronRightIcon className="gov-cap-arrow" size={18} />
         <h3 className="gov-cap-title">{operationLabel(capability.operationType)}</h3>
@@ -195,7 +197,9 @@ export function CapabilityView({
               <code className="gov-code">{resources}</code>
             </span>
           )}
-          {capability.suspension ? (
+          {unregistered ? (
+            <Pill tone="neutral">Non più nel registro</Pill>
+          ) : capability.suspension ? (
             <Pill tone="orange">Sospeso</Pill>
           ) : expired ? (
             <Pill tone="neutral">Scaduto</Pill>
@@ -206,6 +210,11 @@ export function CapabilityView({
       </summary>
       <div className="gov-cap-body">
         {info && <p className="gov-cap-base">Livello di base {info.baseLevel}</p>}
+        {unregistered && (
+          <p className="gov-cap-base">
+            L&apos;operazione non è più nel registro: il Governor ignora questo permesso e la nega. Si può solo revocare.
+          </p>
+        )}
         <DataList
           items={[
             { label: 'Operazione', value: <OperationName type={capability.operationType} /> },

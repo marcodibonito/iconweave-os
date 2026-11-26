@@ -105,6 +105,11 @@ describe('concessione di un permesso', () => {
     expect(operation?.fieldErrors.operationType).toMatch(/riservata al proprietario/);
   });
 
+  it('operazione non più nel registro (fic.payments.list) ⇒ errore sull\'operazione, non si concede', () => {
+    const state = check(capabilityGrantSpec, capabilityGrantSpec.read(grant({ operationType: 'fic.payments.list', maxLevel: 'L0' })));
+    expect(state?.fieldErrors.operationType).toBe("L'operazione non è nel registro delle operazioni: non si può concedere.");
+  });
+
   it('scadenza scritta nel fuso dell\'interfaccia ⇒ istante ISO', () => {
     const result = prepare(capabilityGrantSpec, grant({ expiresAt: '2026-12-31T18:00' }));
     expect(result.ok).toBe(true);

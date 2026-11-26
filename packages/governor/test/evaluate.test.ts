@@ -115,6 +115,23 @@ describe("Governor: ordine dei controlli e codici delle regole", () => {
     }
   });
 
+  it('capability salvata su un\'operazione non più nel registro: ignorata, l\'operazione negata, la policy resta valida', () => {
+    // Come una versione salvata quando `fic.payments.list` era nel registro (tolta nella puntata 58).
+    const withStale = policy([
+      ...permissive().document.capabilities,
+      capability({ operationType: 'fic.payments.list', maxLevel: 'L0', allowedResources: ['fic:azienda-configurata'] }),
+    ]);
+    const stale = evaluate(input({ action: action('fic.payments.list', { payload: { companyId: 'fic:azienda-configurata' } }), policy: withStale }));
+    expect(rule(stale)).toEqual(['DENY', 'OPERATION_UNKNOWN']);
+    expect(stale.level).toBeNull();
+    // Le altre operazioni non diventano POLICY_INVALID: la capability rimasta non rompe la lettura della policy.
+    expect(rule(evaluate(input({ action: action('fic.issued_invoices.list'), policy: withStale })))).toEqual(['ALLOW', 'ALLOWED']);
+    expect(rule(evaluate(input({ action: action('mail.message.send'), policy: withStale })))).toEqual(['REQUIRE_APPROVAL', 'APPROVAL_REQUIRED']);
+    // Anche con la sola capability rimasta: nessun permesso sull'operazione vera.
+    const onlyStale = policy([capability({ operationType: 'fic.payments.list', maxLevel: 'L0' })]);
+    expect(rule(evaluate(input({ action: action('fic.issued_invoices.list'), policy: onlyStale })))).toEqual(['DENY', 'CAPABILITY_MISSING']);
+  });
+
   it('attributo obbligatorio mancante ⇒ DENY ATTRIBUTE_MISSING', () => {
     const missing = [
       { payload: { mailbox: 'info@example.test', to: ['a@example.test'], subject: 'Offerta' } },

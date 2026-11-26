@@ -112,8 +112,13 @@ const stringList = (value: unknown): value is string[] =>
 
 /**
  * Valida un documento di policy (letto dal database o costruito da un comando). Controlli: forma esatta, nessun campo
- * ignoto, operazione dichiarata e non L3, livello concedibile e non inferiore a quello di base dell'operazione,
- * una sola capability per agente e operazione.
+ * ignoto, operazione non L3, livello concedibile e non inferiore a quello di base dell'operazione, una sola capability
+ * per agente e operazione.
+ *
+ * Una capability su un'operazione che non è (più) nel registro non rende la policy invalida: la storia è in sola
+ * aggiunta e una versione salvata quando l'operazione esisteva resta leggibile. Il Governor la ignora (nega
+ * l'operazione con `OPERATION_UNKNOWN` prima di cercare la capability) e `planPolicyChange` non la lascia concedere,
+ * riattivare né sospendere: si può solo revocare. Di una capability così si controlla comunque la forma.
  */
 export function validatePolicyDocument(value: unknown): ValidationResult {
   const issues: PolicyIssue[] = [];
@@ -148,8 +153,8 @@ export function validatePolicyDocument(value: unknown): ValidationResult {
     const { agentKey, operationType, maxLevel, allowedResources, allowedRecipients, maxCostCentsPerAction } = item;
     if (typeof agentKey !== 'string' || agentKey.trim() === '') add(`${path}.agentKey`, 'Agente mancante');
     const operation = typeof operationType === 'string' ? findOperation(operationType) : undefined;
-    if (!operation) add(`${path}.operationType`, 'Operazione non dichiarata');
-    else if (operation.baseLevel === 'L3') add(`${path}.operationType`, 'Operazione L3: mai concedibile');
+    if (typeof operationType !== 'string' || operationType.trim() === '') add(`${path}.operationType`, 'Operazione mancante');
+    else if (operation?.baseLevel === 'L3') add(`${path}.operationType`, 'Operazione L3: mai concedibile');
     if (typeof maxLevel !== 'string' || !(GRANTABLE_LEVELS as readonly string[]).includes(maxLevel)) {
       add(`${path}.maxLevel`, 'Livello non concedibile: L0, L1 o L2');
     } else if (operation && operation.baseLevel !== 'L3' && compareLevels(maxLevel as GrantableLevel, operation.baseLevel) < 0) {
@@ -188,6 +193,16 @@ export function validatePolicyDocument(value: unknown): ValidationResult {
   });
   return issues.length === 0 ? { ok: true, document: value as unknown as PolicyDocument } : { ok: false, issues };
 }
+
+/** Vero se l'operazione è nel registro di `@iconweave/core`. */
+export const isRegisteredOperation = (operationType: string): boolean => findOperation(operationType) !== undefined;
+
+/**
+ * Capability della policy su operazioni che non sono più nel registro: restano nelle versioni salvate, il Governor le
+ * ignora e si possono solo revocare.
+ */
+export const unregisteredCapabilities = (document: PolicyDocument): Capability[] =>
+  document.capabilities.filter((capability) => !isRegisteredOperation(capability.operationType));
 
 /** La capability dell'agente per l'operazione, se esiste. */
 export const findCapability = (document: PolicyDocument, agentKey: string, operationType: string) =>
@@ -383,7 +398,28 @@ function applyCommand(
   }
   const target = command.kind === 'grant' ? command.capability : command;
   const operation = findOperation(target.operationType);
-  if (!operation) return { ok: false, code: 'OPERATION_UNKNOWN', message: 'Operazione non dichiarata.' };
+  if (!operation) {
+    // Operazione non (più) nel registro: nessuno la esegue. Non si concede né si riattiva o sospende; una capability
+    // rimasta in una versione salvata si può solo revocare, che è una restrizione e pulisce la policy.
+    const stale = findCapability(document, target.agentKey, target.operationType);
+    if (command.kind === 'revoke' && stale) {
+      return {
+        ok: true,
+        document: {
+          ...document,
+          capabilities: document.capabilities.filter((c) => c !== stale),
+        },
+      };
+    }
+    const type = target.operationType;
+    const message =
+      command.kind === 'grant'
+        ? `L'operazione ${type} non è nel registro delle operazioni: non si può concedere.`
+        : stale
+          ? `L'operazione ${type} non è più nel registro delle operazioni: il permesso si può solo revocare.`
+          : `L'operazione ${type} non è nel registro delle operazioni.`;
+    return { ok: false, code: 'OPERATION_UNKNOWN', message };
+  }
   if (operation.baseLevel === 'L3' || (command.kind === 'grant' && (command.capability.maxLevel as string) === 'L3')) {
     return { ok: false, code: 'L3_NOT_GRANTABLE', message: 'Le operazioni L3 non si concedono mai agli agenti.' };
   }

@@ -14,7 +14,7 @@ import { NoteIcon } from '../../../components/icons';
 import { Card, DataList, EmptyState, Notice, Pagination, Pill } from '../../../components/ui';
 import { apiGet } from '../../../lib/api-data';
 import { countLabel, formatDateTime } from '../../../lib/format';
-import { CHANGE_KIND, dailyCapText, policyAuthor } from '../../../lib/governance-labels';
+import { CHANGE_KIND, dailyCapText, policyAuthor, policyChangeText, unregisteredOperationTypes } from '../../../lib/governance-labels';
 import { CAPS_NOTE, CEO_GRADE_NOTE, concurrentResearchCapText, dailyInitiativeCapText } from '../../../lib/initiative-labels';
 import { apiListQuery, listHref, listPagination, readListParams, type SearchParams } from '../../../lib/list-params';
 import { requireOwner } from '../../../lib/session';
@@ -253,6 +253,18 @@ function CapDialog({
   );
 }
 
+/**
+ * Quanti permessi aveva la versione; quelli su operazioni non più nel registro (salvati quando esistevano) sono detti a
+ * parte con il codice come testo: il Governor li ignora.
+ */
+function permissionsText(version: PolicyVersionResponse): string {
+  const gone = unregisteredOperationTypes(version.capabilities);
+  const total = String(version.capabilities.length);
+  if (gone.length === 0) return total;
+  const count = version.capabilities.filter((c) => gone.includes(c.operationType)).length;
+  return `${total}, di cui ${count} su ${gone.length === 1 ? "un'operazione" : 'operazioni'} non più nel registro (${gone.join(', ')}): il Governor ${count === 1 ? 'lo ignora' : 'li ignora'}`;
+}
+
 function VersionItem({ version, latest }: { version: PolicyVersionResponse; latest: boolean }) {
   const kind = CHANGE_KIND[version.changeKind];
   return (
@@ -274,12 +286,12 @@ function VersionItem({ version, latest }: { version: PolicyVersionResponse; late
               version.changes.length === 0 ? null : (
                 <ul className="gov-values">
                   {version.changes.map((change) => (
-                    <li key={change}>{change}</li>
+                    <li key={change}>{policyChangeText(change)}</li>
                   ))}
                 </ul>
               ),
           },
-          { label: 'Permessi in vigore', value: String(version.capabilities.length) },
+          { label: 'Permessi in vigore', value: permissionsText(version) },
         ]}
       />
     </li>

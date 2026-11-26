@@ -154,6 +154,25 @@ credit notes) whose only instalment is reversed show as "unpaid", with the whole
 > The reconciliation rule does not change: there a single reversed instalment is enough for the document not to be
 > matched (episode 57). No model, no write to Fatture in Cloud.
 
+### Prompt 3 — Removing the operation that does nothing
+
+Origin: the owner's request of 26/11/2026 ("do number 2": remove `fic.payments.list` from the registry and the
+catalogue), after twice granting `fic.payments.list` ("Reading instalments and payments") by mistake instead of
+`fic.payment_accounts.list` ("Reading payment accounts"). The owner has already revoked the CFO's permission: the
+current policy (version 26) no longer mentions it, but versions 14 and 20 of the history do.
+
+> `fic.payments.list` is run by no provider: instalments arrive inside the documents. Remove it.
+>
+> 1. Out of `OPERATIONS` in `packages/core/src/operations.ts`, out of the interface copy
+>    (`apps/web/src/lib/governance-labels.ts`) and out of every test or fixture that uses it.
+> 2. Policy: a capability on an operation no longer in the registry can no longer be granted (refused in words by
+>    `planPolicyChange` and by the API). If a saved policy contains one, the Governor ignores it and denies it as it
+>    denies an unknown operation today; reading the policy must not break. Tests that cover it (rule 10).
+> 3. Policy history and audit: old versions that mention it still show, with the operation code as text and "operation
+>    no longer in the registry" in place of the label, without errors.
+>
+> No migration: the policy history is append-only and is not rewritten.
+
 ## Outline
 
 - **0:00–1:30** · The problem: the bank says "paid", Fatture in Cloud does not yet.
@@ -191,6 +210,8 @@ In the browser: on the invoice page "Record the receipt", "Record the payment" o
 stands. The bank account is linked to its Fatture in Cloud account.
 
 Finally, a touch-up the owner asked for: a document whose instalments are all reversed is now called "Reversed", in the list and in the filters, and no longer counts as still to collect: amount due and open amount are zero.
+
+And a registry operation that did nothing, `fic.payments.list`, is gone: its name was almost the same as the payment-accounts read and confused whoever grants permissions. A permission left on a removed operation can now only be revoked, and the Governor never uses it.
 
 One step is still missing for real: the owner creates the write token. Then the first recording will tell us whether
 Fatture in Cloud accepts the instalment list as it is.

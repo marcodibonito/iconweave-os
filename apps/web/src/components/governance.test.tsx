@@ -2,7 +2,7 @@ import type { CapabilityResponse } from '@iconweave/contracts';
 import type { ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { CapabilityView } from './governance';
+import { CapabilityView, OperationName } from './governance';
 
 // Un permesso nella pagina «Agenti e permessi» è una sezione comprimibile, chiusa all'apertura: la riga chiusa dice
 // operazione, livello massimo, risorse in breve e stato; aperta mostra tutti i dati di sempre e i comandi, che non
@@ -102,7 +102,31 @@ describe('CapabilityView', () => {
     expect(summaryOf(html)).not.toContain('<button');
   });
 
+  it('operazione non più nel registro (fic.payments.list): codice come testo, «Non più nel registro», nessun errore', () => {
+    const html = render(<CapabilityView capability={{ ...base, operationType: 'fic.payments.list' }} now={NOW} />);
+    expect(html).toMatch(/^<details class="gov-cap gov-cap-off"/);
+    const summary = summaryOf(html);
+    expect(summary).toContain('<h3 class="gov-cap-title">Operazione non più nel registro (fic.payments.list)</h3>');
+    expect(summary).toContain('Non più nel registro');
+    expect(summary).not.toContain('In vigore');
+    const body = bodyOf(html);
+    expect(body).toContain('il Governor ignora questo permesso e la nega. Si può solo revocare.');
+    expect(body).toContain('<span>Operazione non più nel registro</span><code class="gov-code">fic.payments.list</code>');
+    expect(body).not.toContain('Livello di base');
+  });
+
   it('senza azioni non mette la riga dei pulsanti', () => {
     expect(render(<CapabilityView capability={base} now={NOW} />)).not.toContain('ui-button-row');
+  });
+});
+
+describe('OperationName', () => {
+  it('nell\'audit e nel registro un\'operazione tolta mostra il codice e «Operazione non più nel registro»', () => {
+    expect(render(<OperationName type="fic.payments.list" />)).toBe(
+      '<span class="gov-operation"><span>Operazione non più nel registro</span><code class="gov-code">fic.payments.list</code></span>',
+    );
+    const known = render(<OperationName type="fic.payment_accounts.list" />);
+    expect(known).toContain('<span>Lettura dei conti di pagamento</span>');
+    expect(known).toContain('Fatture in Cloud');
   });
 });

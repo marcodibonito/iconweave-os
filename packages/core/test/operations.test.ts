@@ -35,12 +35,16 @@ describe('registro delle operazioni', () => {
     }
   });
 
+  it('fic.payments.list non è più nel registro (nessun fornitore la eseguiva: le rate arrivano con i documenti)', () => {
+    expect(findOperation('fic.payments.list')).toBeUndefined();
+    expect(OPERATIONS.some((operation) => operation.type === 'fic.payments.list')).toBe(false);
+  });
+
   it('contiene le operazioni dei prossimi passi con livello ed effetto', () => {
     const summary = Object.fromEntries(OPERATIONS.map((o) => [o.type, `${o.baseLevel} ${o.effect}`]));
     expect(summary).toEqual({
       'fic.issued_invoices.list': 'L0 read',
       'fic.received_invoices.list': 'L0 read',
-      'fic.payments.list': 'L0 read',
       'fic.payment_accounts.list': 'L0 read',
       'fic.document.get': 'L0 read',
       'fic.issued_invoice.payment.update': 'L2 effect',
