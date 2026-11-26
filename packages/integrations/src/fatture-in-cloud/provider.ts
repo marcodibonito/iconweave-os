@@ -8,7 +8,9 @@ import { ExactJsonError, ExactNumber, parseExactJson } from './json.js';
 // obbligatorio, `fieldset=detailed` per avere le rate (`payments_list`), `per_page` al massimo 100, filtro `q`.
 // Lo chiama solo il Tool Gateway. Le credenziali le riceve dal worker e non escono mai: né nei messaggi di errore,
 // né nel risultato, né nei log. Nel payload l'azienda è un alias (`FIC_RESOURCE`), mai il suo identificativo.
-// Nessuna operazione di scrittura, nemmeno predisposta.
+// Legge anche i conti di pagamento dell'azienda (`GET /c/{company_id}/info/payment_accounts`, puntata 58), che servono
+// a registrare incassi e pagamenti. Nessuna operazione di scrittura qui: la scrittura è un fornitore a parte, con un
+// token distinto (`write-provider.ts`).
 
 export const FIC_PROVIDER_NAME = 'fatture-in-cloud';
 export const FIC_DEFAULT_BASE_URL = 'https://api-v2.fattureincloud.it';
@@ -34,6 +36,17 @@ export const FIC_DOCUMENT_TYPES = {
 } as const;
 
 type ReadOperation = keyof typeof FIC_DOCUMENT_TYPES;
+
+/** Lettura dei conti di pagamento (puntata 58). */
+export const FIC_PAYMENT_ACCOUNTS_LIST = 'fic.payment_accounts.list';
+
+/** Conto di pagamento dell'azienda su Fatture in Cloud, ridotto ai campi usati. L'IBAN è del conto dell'azienda. */
+export type FicPaymentAccountRecord = {
+  id: string | null;
+  name: string | null;
+  type: string | null;
+  iban: string | null;
+};
 
 /** Rata come la restituisce il servizio, ridotta ai campi usati; numeri come testo esatto. */
 export type FicPaymentRecord = {
@@ -216,7 +229,7 @@ function readPayload(operation: ReadOperation, payload: JsonObject): ReadPayload
 
 export class FattureInCloudProvider implements ToolProvider {
   readonly name = FIC_PROVIDER_NAME;
-  readonly operations: readonly string[] = Object.keys(FIC_DOCUMENT_TYPES);
+  readonly operations: readonly string[] = [...Object.keys(FIC_DOCUMENT_TYPES), FIC_PAYMENT_ACCOUNTS_LIST];
   private readonly credentials: FattureInCloudCredentials | null;
   private readonly fetchFn: (input: string, init: RequestInit) => Promise<Response>;
   private readonly baseUrl: string;
@@ -238,6 +251,7 @@ export class FattureInCloudProvider implements ToolProvider {
 
   async execute(request: ProviderRequest): Promise<ProviderSuccess> {
     const operation = request.operationType;
+    if (operation === FIC_PAYMENT_ACCOUNTS_LIST) return this.paymentAccounts(request.payload);
     if (!(operation in FIC_DOCUMENT_TYPES)) {
       throw new ProviderError('REQUEST_REJECTED', 'Operazione non eseguita da questo fornitore.', true);
     }
@@ -261,6 +275,38 @@ export class FattureInCloudProvider implements ToolProvider {
     const url = `${this.baseUrl}/c/${encodeURIComponent(this.credentials.companyId)}/${collection}?${params.toString()}`;
     const body = await this.get(url);
     return { remoteOperationId: null, result: this.page(body), costCents: 0 };
+  }
+
+  /** `fic.payment_accounts.list`: i conti di pagamento, solo identificativo, nome, tipo e IBAN. */
+  private async paymentAccounts(payload: JsonObject): Promise<ProviderSuccess> {
+    for (const key of Object.keys(payload)) {
+      if (key !== 'companyId') throw new ProviderError('REQUEST_REJECTED', `Richiesta non valida: campo ${key.slice(0, 40)} non previsto.`, true);
+    }
+    if (payload.companyId !== FIC_RESOURCE) {
+      throw new ProviderError('REQUEST_REJECTED', 'Richiesta non valida: azienda diversa da quella configurata nel worker.', true);
+    }
+    if (!this.credentials) {
+      throw new ProviderError(
+        'NOT_CONFIGURED',
+        'Collegamento a Fatture in Cloud non configurato: mancano FIC_ACCESS_TOKEN o FIC_COMPANY_ID nel file .env del worker.',
+        true,
+      );
+    }
+    const body = await this.get(`${this.baseUrl}/c/${encodeURIComponent(this.credentials.companyId)}/info/payment_accounts`);
+    let parsed: unknown;
+    try {
+      parsed = parseExactJson(body);
+    } catch (error) {
+      throw new ProviderError('RESPONSE_INVALID', error instanceof ExactJsonError ? error.message : 'Risposta non leggibile.', true);
+    }
+    if (!isObject(parsed) || !Array.isArray(parsed.data) || parsed.data.length > 500) {
+      throw new ProviderError('RESPONSE_INVALID', 'Conti di pagamento con una forma inattesa.', true);
+    }
+    const accounts: FicPaymentAccountRecord[] = parsed.data.map((item) => {
+      const account = isObject(item) ? item : {};
+      return { id: scalar(account.id), name: text(account.name, 200), type: text(account.type, 30), iban: text(account.iban, 40) };
+    });
+    return { remoteOperationId: null, result: { accounts }, costCents: 0 };
   }
 
   private async get(url: string): Promise<string> {

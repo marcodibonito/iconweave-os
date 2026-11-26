@@ -58,7 +58,9 @@ const massiveExport: Escalation = {
  * Registro delle operazioni. Ciò che non è qui non esiste: il Governor lo nega.
  * Collegate a un servizio reale: le letture di Fatture in Cloud (fatture emesse e ricevute) e di Gmail (messaggi e
  * allegati, in sola lettura) e Google Calendar (lettura, creazione, aggiornamento e annullamento degli eventi sul solo
- * calendario dedicato alle scadenze) e l'invio di email di Gmail (L2, con il consenso del proprietario). Nessun comando generico, nessuna operazione sui calendari altrui.
+ * calendario dedicato alle scadenze) e l'invio di email di Gmail (L2, con il consenso del proprietario) e la registrazione
+ * su Fatture in Cloud di incassi, pagamenti e storni di una rata (L2, con il consenso del proprietario). Nessun comando
+ * generico, nessuna operazione sui calendari altrui.
  */
 export const OPERATIONS: readonly OperationDefinition[] = deepFreeze([
   {
@@ -93,6 +95,54 @@ export const OPERATIONS: readonly OperationDefinition[] = deepFreeze([
     requiredFields: ['companyId'],
     resourceField: 'companyId',
     escalations: [massiveExport],
+  },
+  {
+    type: 'fic.payment_accounts.list',
+    provider: 'fatture-in-cloud',
+    // Realizzata dal fornitore di lettura (`FIC_ACCESS_TOKEN`): `GET /c/{company_id}/info/payment_accounts`. La usa
+    // l'importazione per tenere l'elenco dei conti di pagamento a cui collegare i conti bancari e PayPal.
+    description: 'Lettura dei conti di pagamento configurati in Fatture in Cloud',
+    baseLevel: 'L0',
+    effect: 'read',
+    requiredFields: ['companyId'],
+    resourceField: 'companyId',
+    escalations: [],
+  },
+  {
+    type: 'fic.document.get',
+    provider: 'fatture-in-cloud',
+    // Realizzata dal fornitore di scrittura (`FIC_WRITE_ACCESS_TOKEN`): un solo documento con le sue rate, la stessa
+    // lettura che il fornitore fa prima e dopo ogni registrazione e nella verifica di un esito incerto.
+    description: 'Lettura di un solo documento (fattura o nota di credito, emessa o ricevuta) con le sue rate',
+    baseLevel: 'L0',
+    effect: 'read',
+    requiredFields: ['companyId', 'direction', 'documentId'],
+    resourceField: 'companyId',
+    escalations: [],
+  },
+  {
+    type: 'fic.issued_invoice.payment.update',
+    provider: 'fatture-in-cloud',
+    // Prima scrittura su Fatture in Cloud (puntata 58): una sola rata di un documento emesso diventa pagata (incasso già
+    // avvenuto, con data e conto) o stornata. Sempre L2: parte solo con il consenso del proprietario sul payload esatto.
+    // Registrare un incasso già avvenuto non è eseguire un pagamento (quello resta L3 e il sistema non lo fa).
+    description: 'Registrazione su Fatture in Cloud dell’incasso o dello storno di una rata di un documento emesso',
+    baseLevel: 'L2',
+    effect: 'effect',
+    requiredFields: ['companyId', 'documentId', 'paymentId', 'action', 'amount'],
+    resourceField: 'companyId',
+    escalations: [],
+  },
+  {
+    type: 'fic.received_invoice.payment.update',
+    provider: 'fatture-in-cloud',
+    // Come sopra, per un documento ricevuto: pagamento già avvenuto (con data e conto) o storno di una rata.
+    description: 'Registrazione su Fatture in Cloud del pagamento o dello storno di una rata di un documento ricevuto',
+    baseLevel: 'L2',
+    effect: 'effect',
+    requiredFields: ['companyId', 'documentId', 'paymentId', 'action', 'amount'],
+    resourceField: 'companyId',
+    escalations: [],
   },
   {
     type: 'mail.messages.list',

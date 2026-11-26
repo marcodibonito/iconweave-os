@@ -21,7 +21,7 @@ const CLIENT = '0b6f3c1e-2a4d-4c8e-9f10-1a2b3c4d5e6f';
 const SUPPLIER = '9e8d7c6b-5a49-4382-b170-6f5e4d3c2b1a';
 const FILTERS: readonly FilterSpec[] = [
   { param: 'verso', apiParam: 'direction', values: ['received'] },
-  { param: 'stato', apiParam: 'paymentStatus', values: ['unpaid', 'partial', 'paid'] },
+  { param: 'stato', apiParam: 'paymentStatus', values: ['unpaid', 'partial', 'paid', 'reversed'] },
   { param: 'tipo', apiParam: 'documentType', values: ['invoice', 'credit_note'] },
 ];
 

@@ -52,7 +52,7 @@ export type FinanceOpenInstallmentFact = {
   amount: string;
 };
 
-/** Documenti senza nessuna rata valida: nessuna scadenza, fuori da scaduto e finestre (contati a parte). */
+/** Documenti senza nessuna rata non rimossa: nessuna scadenza, fuori da scaduto e finestre (contati a parte); gli stornati no. */
 export type FinanceNoInstallmentFact = {
   direction: FinanceDirection;
   currency: string;
@@ -191,6 +191,8 @@ export async function readFinanceFacts(tx: FinanceFactsExecutor, organizationId:
     where p.organization_id = ${organizationId} and p.removed_at is null and p.status = 'not_paid'
     group by 1, 2, 3, 4, 5, 6`);
 
+  // Documenti senza nessuna rata non rimossa: fuori da scaduto e finestre, contati a parte. Un documento con tutte le
+  // rate stornate non è qui: è «stornato» (vista `invoice_balances`, 0057), non aperto, e non va contato con il totale.
   const withoutInstallments = await tx.execute<FinanceNoInstallmentFact>(sql`
     select i.direction, i.currency::text as currency, i.document_type as "documentType", count(*)::int as count,
            sum(i.total_amount)::numeric(18,2)::text as total
@@ -199,7 +201,7 @@ export async function readFinanceFacts(tx: FinanceFactsExecutor, organizationId:
       and not exists (
         select 1 from invoice_payments p
         where p.organization_id = i.organization_id and p.invoice_id = i.id
-          and p.removed_at is null and p.status <> 'reversed')
+          and p.removed_at is null)
     group by 1, 2, 3`);
 
   const paidInstallments = await tx.execute<FinancePaidInstallmentFact>(sql`

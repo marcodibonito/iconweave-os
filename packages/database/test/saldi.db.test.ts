@@ -5,7 +5,8 @@ import { createTestDatabase, type TestDatabase } from '../src/testing.js';
 
 // Vista invoice_balances (migrazione 0008), su PostgreSQL reale: lo stato di pagamento si calcola dalle rate valide
 // (non rimosse, non stornate), mai dal totale lordo. Così una fattura con ritenuta d'acconto o in split payment,
-// dove il dovuto è minore del totale, risulta pagata quando tutte le sue rate sono pagate.
+// dove il dovuto è minore del totale, risulta pagata quando tutte le sue rate sono pagate. Dalla 0057 un documento con
+// tutte le rate non rimosse stornate è «stornato» (`reversed`), con dovuto e residuo a zero.
 
 let testDb: TestDatabase;
 let sql: postgres.Sql;
@@ -184,10 +185,10 @@ describe('saldo calcolato dalle rate', () => {
     });
   });
 
-  it('con sole rate rimosse o stornate vale come senza rate', async () => {
+  it('con sole rate rimosse vale come senza rate', async () => {
     const id = await invoice({ total: '300.00' });
     await instalments(id, [
-      { amount: '300.00', status: 'reversed' },
+      { amount: '300.00', status: 'not_paid', removed: true },
       { amount: '300.00', status: 'paid', removed: true },
     ]);
     expect(await balance(id)).toMatchObject({
@@ -242,6 +243,126 @@ describe('saldo calcolato dalle rate', () => {
     await instalments(credit, [{ amount: '1220.00', status: 'paid' }]);
     expect(await balance(credit)).toMatchObject({ payment_status: 'paid', open_amount: '0.00' });
     expect(await balance(original)).toMatchObject({ payment_status: 'unpaid', open_amount: '1220.00' });
+  });
+});
+
+describe('documenti stornati (migrazione 0057)', () => {
+  it("fattura con l'unica rata stornata ⇒ stornata, dovuto e residuo a zero, nessuna scadenza", async () => {
+    const id = await invoice({ total: '1220.00' });
+    await instalments(id, [{ amount: '1220.00', status: 'reversed', due: '2026-10-31' }]);
+    expect(await balance(id)).toMatchObject({
+      payment_status: 'reversed',
+      total_amount: '1220.00',
+      due_amount: '0.00',
+      paid_amount: '0.00',
+      open_amount: '0.00',
+      last_paid_on: null,
+      next_due_date: null,
+    });
+  });
+
+  it('fattura con tutte le rate stornate ⇒ stornata', async () => {
+    const id = await invoice({ total: '1000.00' });
+    await instalments(id, [
+      { amount: '500.00', status: 'reversed', due: '2026-11-30' },
+      { amount: '500.00', status: 'reversed', due: '2026-12-31' },
+    ]);
+    expect(await balance(id)).toMatchObject({ payment_status: 'reversed', due_amount: '0.00', open_amount: '0.00' });
+  });
+
+  it('nota di credito emessa con la rata stornata ⇒ stornata, stessa regola', async () => {
+    const id = await invoice({ total: '244.00', type: 'credit_note' });
+    await instalments(id, [{ amount: '244.00', status: 'reversed' }]);
+    expect(await balance(id)).toMatchObject({ payment_status: 'reversed', due_amount: '0.00', open_amount: '0.00' });
+  });
+
+  it('nota di credito ricevuta con la rata stornata ⇒ stornata', async () => {
+    const id = await invoice({ total: '50.00', type: 'credit_note', direction: 'received' });
+    await instalments(id, [{ amount: '50.00', status: 'reversed' }]);
+    expect(await balance(id)).toMatchObject({ payment_status: 'reversed', due_amount: '0.00', open_amount: '0.00' });
+  });
+
+  it('fattura ricevuta con la rata stornata ⇒ stornata', async () => {
+    const id = await invoice({ total: '122.00', direction: 'received' });
+    await instalments(id, [{ amount: '122.00', status: 'reversed' }]);
+    expect(await balance(id)).toMatchObject({ payment_status: 'reversed', due_amount: '0.00', open_amount: '0.00' });
+  });
+
+  it('stornata in parte con una rata da pagare ⇒ come prima: da pagare, le stornate non contano', async () => {
+    const id = await invoice({ total: '600.00' });
+    await instalments(id, [
+      { amount: '300.00', status: 'reversed', due: '2026-11-01' },
+      { amount: '300.00', status: 'not_paid', due: '2026-12-01' },
+    ]);
+    expect(await balance(id)).toMatchObject({
+      payment_status: 'unpaid',
+      due_amount: '300.00',
+      paid_amount: '0.00',
+      open_amount: '300.00',
+      next_due_date: '2026-12-01',
+    });
+  });
+
+  it('stornata in parte con rate pagate e da pagare ⇒ parziale', async () => {
+    const id = await invoice({ total: '900.00' });
+    await instalments(id, [
+      { amount: '300.00', status: 'reversed' },
+      { amount: '300.00', status: 'paid', paidOn: '2026-11-10' },
+      { amount: '300.00', status: 'not_paid', due: '2026-12-31' },
+    ]);
+    expect(await balance(id)).toMatchObject({
+      payment_status: 'partial',
+      due_amount: '600.00',
+      paid_amount: '300.00',
+      open_amount: '300.00',
+    });
+  });
+
+  it('nota di credito stornata in parte con la rata valida pagata ⇒ pagata', async () => {
+    const id = await invoice({ total: '200.00', type: 'credit_note' });
+    await instalments(id, [
+      { amount: '100.00', status: 'reversed' },
+      { amount: '100.00', status: 'paid' },
+    ]);
+    expect(await balance(id)).toMatchObject({ payment_status: 'paid', due_amount: '100.00', open_amount: '0.00' });
+  });
+
+  it('una rata stornata e una rimossa da pagare ⇒ stornata: le rimosse non contano mai', async () => {
+    const id = await invoice({ total: '300.00' });
+    await instalments(id, [
+      { amount: '300.00', status: 'reversed' },
+      { amount: '300.00', status: 'not_paid', removed: true },
+      { amount: '300.00', status: 'paid', removed: true },
+    ]);
+    expect(await balance(id)).toMatchObject({
+      payment_status: 'reversed',
+      due_amount: '0.00',
+      paid_amount: '0.00',
+      open_amount: '0.00',
+    });
+  });
+
+  it('nota di credito senza rate ⇒ non pagata con il totale, come prima', async () => {
+    const id = await invoice({ total: '80.00', type: 'credit_note' });
+    expect(await balance(id)).toMatchObject({ payment_status: 'unpaid', due_amount: '80.00', open_amount: '80.00' });
+  });
+
+  it('la vista ha le stesse colonne di prima, nello stesso ordine', async () => {
+    const columns = await sql`
+      select column_name from information_schema.columns
+      where table_schema = 'public' and table_name = 'invoice_balances' order by ordinal_position`;
+    expect(columns.map((c) => c.column_name)).toEqual([
+      'invoice_id',
+      'organization_id',
+      'direction',
+      'total_amount',
+      'due_amount',
+      'paid_amount',
+      'open_amount',
+      'last_paid_on',
+      'next_due_date',
+      'payment_status',
+    ]);
   });
 });
 

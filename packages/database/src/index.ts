@@ -41,6 +41,7 @@ export * from './opportunity-margin.js';
 export * from './opportunity-outcome.js';
 export * from './outbound-emails.js';
 export * from './payment-matches.js';
+export * from './fic-payments.js';
 export * from './system-report-facts.js';
 export * from './weekly-review-facts.js';
 export * from './initiative-dossier-facts.js';

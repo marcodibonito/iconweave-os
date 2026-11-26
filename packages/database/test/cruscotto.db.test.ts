@@ -89,6 +89,50 @@ describe('fatti del cruscotto', () => {
     }
   });
 
+  it('un documento con tutte le rate stornate (0057) non è aperto né «senza rate»; uno senza rate resta contato a parte', async () => {
+    const [{ id: third }] = await sql`insert into organizations (name) values ('Stornate') returning id`;
+    const [{ id: client }] = await sql`
+      insert into clients (organization_id, kind, name) values (${third}, 'company', 'Cliente') returning id`;
+    const [{ id: reversed }] = await sql`
+      insert into invoices (organization_id, direction, client_id, fic_document_id, number, issue_date, net_amount,
+                            vat_amount, total_amount, source_hash)
+      values (${third}, 'issued', ${client}, 's1', '1', '2026-05-10', '100.00', '22.00', '122.00', 'h') returning id`;
+    const [{ id: reversedNote }] = await sql`
+      insert into invoices (organization_id, direction, document_type, client_id, fic_document_id, number, issue_date,
+                            net_amount, vat_amount, total_amount, source_hash)
+      values (${third}, 'issued', 'credit_note', ${client}, 's2', '1/NC', '2026-05-11', '10.00', '2.20', '12.20', 'h') returning id`;
+    await sql`
+      insert into invoices (organization_id, direction, client_id, fic_document_id, number, issue_date, net_amount,
+                            vat_amount, total_amount, source_hash)
+      values (${third}, 'issued', ${client}, 's3', '2', '2026-05-12', '50.00', '11.00', '61.00', 'h')`;
+    await sql`
+      insert into invoice_payments (organization_id, invoice_id, fic_payment_id, due_date, amount, status, paid_on, removed_at, source_hash)
+      values (${third}, ${reversed}, 'r1', '2026-06-10', '122.00', 'reversed', null, null, 'h'),
+             (${third}, ${reversed}, 'r2', '2026-06-10', '122.00', 'not_paid', null, now(), 'h'),
+             (${third}, ${reversedNote}, 'r3', '2026-06-11', '12.20', 'reversed', null, null, 'h')`;
+    const { db, close } = createDatabase(testDb.url, { max: 1 });
+    try {
+      const facts = await loadFinanceFacts(db, third, range);
+      expect(facts.openInstallments).toEqual([]);
+      expect(facts.withoutInstallments).toEqual([{ direction: 'issued', currency: 'EUR', documentType: 'invoice', count: 1, total: '61.00' }]);
+      // il fatturato per data del documento non dipende dallo stato di pagamento: le stornate restano documenti emessi
+      expect(facts.invoiceMonths.map((item) => [item.documentType, item.count])).toEqual(
+        expect.arrayContaining([
+          ['invoice', 2],
+          ['credit_note', 1],
+        ]),
+      );
+      const balances = await sql`
+        select payment_status, open_amount from invoice_balances where invoice_id in (${reversed}, ${reversedNote})`;
+      expect(balances).toEqual([
+        { payment_status: 'reversed', open_amount: '0.00' },
+        { payment_status: 'reversed', open_amount: '0.00' },
+      ]);
+    } finally {
+      await close();
+    }
+  });
+
   it('funziona su una connessione di sola lettura, dove una scrittura è rifiutata', async () => {
     const client = postgres(testDb.url, { max: 1, onnotice: () => undefined, connection: { default_transaction_read_only: true } });
     try {

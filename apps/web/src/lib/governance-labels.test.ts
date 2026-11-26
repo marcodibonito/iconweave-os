@@ -1,4 +1,4 @@
-import { AUDIT_KINDS, DECISION_OUTCOMES, LEDGER_STATUSES, RISK_LEVELS } from '@iconweave/contracts';
+import { AUDIT_KINDS, DECISION_OUTCOMES, FIC_PAYMENT_PRECONDITION_CODES, LEDGER_STATUSES, RISK_LEVELS } from '@iconweave/contracts';
 import { describe, expect, it } from 'vitest';
 // Solo nella prova: il catalogo vero delle operazioni, per controllare che la copia dell'interfaccia non si sposti.
 // L'interfaccia non dipende da @iconweave/core (l'API non espone il catalogo: limite segnalato).
@@ -149,7 +149,10 @@ describe('etichette', () => {
 
 describe('controlli del dominio prima della prenotazione (invio di email)', () => {
   it('ogni codice del controllo d’invio ha una frase, e nessun altro', () => {
-    expect(Object.keys(PRECONDITION_TEXT).sort()).toEqual(Object.values(OUTBOUND_SEND_BLOCK_CODES).sort());
+    expect(Object.keys(PRECONDITION_TEXT).sort()).toEqual(
+      [...Object.values(OUTBOUND_SEND_BLOCK_CODES), ...Object.values(FIC_PAYMENT_PRECONDITION_CODES)].sort(),
+    );
+    expect(preconditionText('FIC_PAYMENT_INSTALLMENT_NOT_OPEN')).toMatch(/non si scrive nulla/);
     expect(preconditionText('RECIPIENT_NOT_IN_REGISTRY')).toMatch(/anagrafica/);
     expect(preconditionText('ALTRO')).toMatch(/vedi il codice/);
     expect(preconditionText(null)).toBeNull();

@@ -302,7 +302,7 @@ export function exclusionText(exclusion: FinanceExclusion): string {
     case 'OTHER_CURRENCY':
       return `${countLabel(n, 'record', 'record')} in ${exclusion.currency ?? 'altra valuta'}: contati a parte, mai sommati, nessuna conversione`;
     case 'NO_VALID_INSTALLMENTS':
-      return `${countLabel(n, 'documento', 'documenti')} senza rate valide (nessuna scadenza: fuori da scaduto e finestre)${exclusion.amount !== null ? `, ${formatEuro(exclusion.amount)} lordi` : ''}`;
+      return `${countLabel(n, 'documento', 'documenti')} senza rate (nessuna scadenza: fuori da scaduto e finestre)${exclusion.amount !== null ? `, ${formatEuro(exclusion.amount)} lordi` : ''}`;
     case 'TAX_PAYMENT_TO_COMPLETE':
       return `${countLabel(n, 'F24 da compilare', 'F24 da compilare')} (bozza senza importo o senza scadenza): non sommati`;
     case 'NO_ESTIMATED_VALUE':
@@ -320,6 +320,7 @@ const INVOICE_STATUS_WORDS: Record<string, { issued: string; received: string }>
   unpaid: { issued: 'da incassare', received: 'da pagare' },
   partial: { issued: 'incassate in parte', received: 'pagate in parte' },
   paid: { issued: 'incassate', received: 'pagate' },
+  reversed: { issued: 'stornate', received: 'stornate' },
 };
 
 const DEADLINE_VIEW_WORDS: Record<string, string> = {

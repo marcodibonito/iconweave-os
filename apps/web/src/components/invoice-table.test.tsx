@@ -103,6 +103,14 @@ describe('fatture nella scheda di un cliente', () => {
     expect(html).toContain('Non più in Fatture in Cloud');
   });
 
+  it('stornata (0057): stato «Stornata» e dovuto e residuo a zero come arrivano dall’API', () => {
+    const html = renderClient(list([invoice(7, { dueAmount: '0.00', openAmount: '0.00', paymentStatus: 'reversed', nextDueDate: null })], 1, '122.00'));
+    expect(html).toContain('Stornata');
+    expect(html).not.toContain('Da incassare');
+    expect(html).toContain('0,00 €');
+    expect(html).toContain('zero se sono tutte stornate');
+  });
+
   it('API non raggiungibile: lo dice, senza tabella', () => {
     const html = renderClient({ kind: 'unreachable' });
     expect(html).toContain('Fatture non disponibili');

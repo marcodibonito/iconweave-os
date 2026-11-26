@@ -234,6 +234,20 @@ function paymentMatchError(pg: PostgresErrorLike): DomainError | null {
   return null;
 }
 
+/** Registrazione su Fatture in Cloud (0056): i controlli che il servizio fa anche prima, qui per le corse. */
+function ficPaymentError(pg: PostgresErrorLike): DomainError | null {
+  if (pg.code === '23505' && pg.constraint_name === 'invoice_payment_updates_active_uq') {
+    return new DomainError('FIC_PAYMENT_PENDING', 'La rata ha già una registrazione in attesa del consenso o in scrittura.', 'invoicePaymentId');
+  }
+  if (raisedBy(pg, 'invoice_payment_updates_installment_not_open')) {
+    return new DomainError('FIC_PAYMENT_NOT_ALLOWED', 'La rata non è più aperta: rileggi la fattura.', 'invoicePaymentId');
+  }
+  if (raisedBy(pg, 'invoice_payment_updates_insert_guard')) {
+    return new DomainError('FIC_PAYMENT_NOT_ALLOWED', 'La rata, il conto o l’abbinamento sono cambiati: rileggi e riprova.');
+  }
+  return null;
+}
+
 /**
  * Traduce gli errori previsti dei vincoli del database in errori di dominio:
  * doppione ⇒ 409 con il campo, riferimento inesistente o dato incoerente ⇒ 422. Gli altri restano come sono.
@@ -249,6 +263,8 @@ export function translateDatabaseError(error: unknown): DomainError | null {
   if (bank) return bank;
   const match = paymentMatchError(pg);
   if (match) return match;
+  const fic = ficPaymentError(pg);
+  if (fic) return fic;
   switch (pg.code) {
     case '23505': {
       const known = pg.constraint_name ? uniqueConstraints[pg.constraint_name] : undefined;

@@ -2878,7 +2878,32 @@ export const invoiceBalances = pgView("invoice_balances", {	invoiceId: uuid("inv
 	lastPaidOn: date("last_paid_on"),
 	nextDueDate: date("next_due_date"),
 	paymentStatus: text("payment_status"),
-}).as(sql`SELECT i.id AS invoice_id, i.organization_id, i.direction, i.total_amount, CASE WHEN count(p.id) = 0 THEN i.total_amount ELSE sum(p.amount) END::numeric(14,2) AS due_amount, COALESCE(sum(p.amount) FILTER (WHERE p.status = 'paid'::text), 0::numeric)::numeric(14,2) AS paid_amount, CASE WHEN count(p.id) = 0 THEN i.total_amount ELSE COALESCE(sum(p.amount) FILTER (WHERE p.status = 'not_paid'::text), 0::numeric) END::numeric(14,2) AS open_amount, max(p.paid_on) FILTER (WHERE p.status = 'paid'::text) AS last_paid_on, min(p.due_date) FILTER (WHERE p.status = 'not_paid'::text) AS next_due_date, CASE WHEN count(p.id) FILTER (WHERE p.status = 'paid'::text) > 0 AND count(p.id) FILTER (WHERE p.status = 'not_paid'::text) = 0 THEN 'paid'::text WHEN count(p.id) FILTER (WHERE p.status = 'paid'::text) > 0 AND count(p.id) FILTER (WHERE p.status = 'not_paid'::text) > 0 THEN 'partial'::text ELSE 'unpaid'::text END AS payment_status FROM invoices i LEFT JOIN invoice_payments p ON p.organization_id = i.organization_id AND p.invoice_id = i.id AND p.removed_at IS NULL AND p.status <> 'reversed'::text GROUP BY i.id`);
+}).as(sql`SELECT i.id AS invoice_id, i.organization_id, i.direction, i.total_amount, CASE WHEN count(p.id) = 0 THEN i.total_amount WHEN count(p.id) FILTER (WHERE p.status <> 'reversed'::text) = 0 THEN 0::numeric ELSE sum(p.amount) FILTER (WHERE p.status <> 'reversed'::text) END::numeric(14,2) AS due_amount, COALESCE(sum(p.amount) FILTER (WHERE p.status = 'paid'::text), 0::numeric)::numeric(14,2) AS paid_amount, CASE WHEN count(p.id) = 0 THEN i.total_amount WHEN count(p.id) FILTER (WHERE p.status <> 'reversed'::text) = 0 THEN 0::numeric ELSE COALESCE(sum(p.amount) FILTER (WHERE p.status = 'not_paid'::text), 0::numeric) END::numeric(14,2) AS open_amount, max(p.paid_on) FILTER (WHERE p.status = 'paid'::text) AS last_paid_on, min(p.due_date) FILTER (WHERE p.status = 'not_paid'::text) AS next_due_date, CASE WHEN count(p.id) > 0 AND count(p.id) FILTER (WHERE p.status <> 'reversed'::text) = 0 THEN 'reversed'::text WHEN count(p.id) FILTER (WHERE p.status = 'paid'::text) > 0 AND count(p.id) FILTER (WHERE p.status = 'not_paid'::text) = 0 THEN 'paid'::text WHEN count(p.id) FILTER (WHERE p.status = 'paid'::text) > 0 AND count(p.id) FILTER (WHERE p.status = 'not_paid'::text) > 0 THEN 'partial'::text ELSE 'unpaid'::text END AS payment_status FROM invoices i LEFT JOIN invoice_payments p ON p.organization_id = i.organization_id AND p.invoice_id = i.id AND p.removed_at IS NULL GROUP BY i.id`);
+
+export const ficPaymentAccounts = pgTable("fic_payment_accounts", {
+	id: uuid().defaultRandom().primaryKey().notNull(),
+	organizationId: uuid("organization_id").notNull(),
+	ficAccountId: text("fic_account_id").notNull(),
+	name: text().notNull(),
+	type: text(),
+	iban: text(),
+	seenAt: timestamp("seen_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	missingSince: timestamp("missing_since", { withTimezone: true, mode: 'string' }),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+}, (table) => [
+	foreignKey({
+			columns: [table.organizationId],
+			foreignColumns: [organizations.id],
+			name: "fic_payment_accounts_organization_id_fkey"
+		}),
+	unique("fic_payment_accounts_organization_id_id_uq").on(table.id, table.organizationId),
+	unique("fic_payment_accounts_remote_uq").on(table.organizationId, table.ficAccountId),
+	check("fic_payment_accounts_iban_ck", sql`(iban IS NULL) OR (iban ~ '^[A-Z]{2}[0-9]{2}[0-9A-Z]{11,30}$'::text)`),
+	check("fic_payment_accounts_name_ck", sql`(btrim(name) <> ''::text) AND (char_length(name) <= 200)`),
+	check("fic_payment_accounts_remote_ck", sql`fic_account_id ~ '^[0-9]{1,19}$'::text`),
+	check("fic_payment_accounts_type_ck", sql`(type IS NULL) OR (type ~ '^[a-z_]{1,30}$'::text)`),
+]);
 
 export const bankAccounts = pgTable("bank_accounts", {
 	id: uuid().defaultRandom().primaryKey().notNull(),
@@ -2892,6 +2917,7 @@ export const bankAccounts = pgTable("bank_accounts", {
 	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
 	kind: text().default('bank').notNull(),
 	providerAccountRef: text("provider_account_ref"),
+	ficPaymentAccountId: uuid("fic_payment_account_id"),
 }, (table) => [
 	uniqueIndex("bank_accounts_paypal_name_uq").using("btree", sql`organization_id`, sql`lower(btrim(name))`).where(sql`(kind = 'paypal'::text)`),
 	uniqueIndex("bank_accounts_paypal_ref_uq").using("btree", table.organizationId.asc().nullsLast().op("text_ops"), table.providerAccountRef.asc().nullsLast().op("uuid_ops")).where(sql`((kind = 'paypal'::text) AND (provider_account_ref IS NOT NULL))`),
@@ -2899,6 +2925,11 @@ export const bankAccounts = pgTable("bank_accounts", {
 			columns: [table.organizationId, table.createdBy],
 			foreignColumns: [users.organizationId, users.id],
 			name: "bank_accounts_created_by_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId, table.ficPaymentAccountId],
+			foreignColumns: [ficPaymentAccounts.organizationId, ficPaymentAccounts.id],
+			name: "bank_accounts_fic_payment_account_fkey"
 		}),
 	foreignKey({
 			columns: [table.organizationId],
@@ -3250,4 +3281,80 @@ export const paymentMatchDiscards = pgTable("payment_match_discards", {
 	unique("payment_match_discards_organization_id_id_uq").on(table.id, table.organizationId),
 	check("payment_match_discards_ids_ck", sql`((cardinality(invoice_payment_ids) >= 1) AND (cardinality(invoice_payment_ids) <= 5)) AND (array_position(invoice_payment_ids, NULL::uuid) IS NULL)`),
 	check("payment_match_discards_reason_ck", sql`(btrim(reason) <> ''::text) AND (char_length(reason) <= 500)`),
+]);
+
+export const invoicePaymentUpdates = pgTable("invoice_payment_updates", {
+	id: uuid().defaultRandom().primaryKey().notNull(),
+	organizationId: uuid("organization_id").notNull(),
+	invoiceId: uuid("invoice_id").notNull(),
+	invoicePaymentId: uuid("invoice_payment_id").notNull(),
+	direction: text().notNull(),
+	operationType: text("operation_type").notNull(),
+	action: text().notNull(),
+	paidOn: date("paid_on"),
+	ficPaymentAccountId: uuid("fic_payment_account_id"),
+	ficAccountRef: text("fic_account_ref"),
+	origin: text().notNull(),
+	paymentMatchId: uuid("payment_match_id"),
+	note: text(),
+	ficDocumentId: text("fic_document_id").notNull(),
+	ficPaymentId: text("fic_payment_id").notNull(),
+	amount: numeric({ precision: 14, scale:  2 }).notNull(),
+	currency: char({ length: 3 }).notNull(),
+	dueDate: date("due_date"),
+	logicalActionId: text("logical_action_id").notNull(),
+	approvalId: uuid("approval_id").notNull(),
+	payloadHash: text("payload_hash").notNull(),
+	createdBy: uuid("created_by").notNull(),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+}, (table) => [
+	index("invoice_payment_updates_invoice_idx").using("btree", table.organizationId.asc().nullsLast().op("timestamptz_ops"), table.invoiceId.asc().nullsLast().op("timestamptz_ops"), table.createdAt.desc().nullsFirst().op("timestamptz_ops")),
+	index("invoice_payment_updates_payment_idx").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.invoicePaymentId.asc().nullsLast().op("timestamptz_ops"), table.createdAt.desc().nullsFirst().op("uuid_ops")),
+	foreignKey({
+			columns: [table.organizationId, table.ficPaymentAccountId],
+			foreignColumns: [ficPaymentAccounts.organizationId, ficPaymentAccounts.id],
+			name: "invoice_payment_updates_account_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId, table.approvalId],
+			foreignColumns: [approvals.organizationId, approvals.id],
+			name: "invoice_payment_updates_approval_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId, table.createdBy],
+			foreignColumns: [users.organizationId, users.id],
+			name: "invoice_payment_updates_created_by_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId, table.invoiceId],
+			foreignColumns: [invoices.organizationId, invoices.id],
+			name: "invoice_payment_updates_invoice_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId, table.paymentMatchId],
+			foreignColumns: [paymentMatches.organizationId, paymentMatches.id],
+			name: "invoice_payment_updates_match_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId],
+			foreignColumns: [organizations.id],
+			name: "invoice_payment_updates_organization_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId, table.invoiceId, table.invoicePaymentId],
+			foreignColumns: [invoicePayments.organizationId, invoicePayments.invoiceId, invoicePayments.id],
+			name: "invoice_payment_updates_payment_fkey"
+		}),
+	unique("invoice_payment_updates_organization_id_id_uq").on(table.id, table.organizationId),
+	unique("invoice_payment_updates_logical_action_uq").on(table.organizationId, table.logicalActionId),
+	unique("invoice_payment_updates_approval_uq").on(table.approvalId),
+	check("invoice_payment_updates_action_ck", sql`CHECK (COALESCE((((action = 'paid'::text) AND (paid_on IS NOT NULL) AND (fic_payment_account_id IS NOT NULL) AND (fic_account_ref IS NOT NULL)) OR ((action = 'reversed'::text) AND (paid_on IS NULL) AND (fic_payment_account_id IS NULL) AND (fic_account_ref IS NULL))), false`),
+	check("invoice_payment_updates_amount_ck", sql`amount > (0)::numeric`),
+	check("invoice_payment_updates_currency_ck", sql`currency ~ '^[A-Z]{3}$'::text`),
+	check("invoice_payment_updates_direction_ck", sql`CHECK (COALESCE((((direction = 'issued'::text) AND (operation_type = 'fic.issued_invoice.payment.update'::text)) OR ((direction = 'received'::text) AND (operation_type = 'fic.received_invoice.payment.update'::text))), false`),
+	check("invoice_payment_updates_logical_action_ck", sql`logical_action_id = ('fic:payment:'::text || (id)::text)`),
+	check("invoice_payment_updates_note_ck", sql`(note IS NULL) OR ((btrim(note) <> ''::text) AND (char_length(note) <= 500))`),
+	check("invoice_payment_updates_origin_ck", sql`CHECK (COALESCE((((origin = 'manual'::text) AND (payment_match_id IS NULL)) OR ((origin = 'match'::text) AND (payment_match_id IS NOT NULL) AND (action = 'paid'::text))), false`),
+	check("invoice_payment_updates_payload_hash_ck", sql`payload_hash ~ '^[0-9a-f]{64}$'::text`),
+	check("invoice_payment_updates_remote_ck", sql`(fic_document_id ~ '^[0-9]{1,19}$'::text) AND (fic_payment_id ~ '^[0-9]{1,19}$'::text) AND ((fic_account_ref IS NULL) OR (fic_account_ref ~ '^[0-9]{1,19}$'::text))`),
 ]);

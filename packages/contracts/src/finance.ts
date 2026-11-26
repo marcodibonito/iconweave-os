@@ -168,8 +168,9 @@ export type FinanceBasisCode = (typeof FINANCE_BASIS_CODES)[number];
 /**
  * Cosa è escluso, con quanti record:
  * - `OTHER_CURRENCY`: record in un'altra valuta (`currency`), contati e mai sommati;
- * - `NO_VALID_INSTALLMENTS`: documenti senza rate valide (nessuna scadenza: fuori da scaduto e finestre); `amount` è
- *   il totale lordo in euro, per controllo;
+ * - `NO_VALID_INSTALLMENTS`: documenti senza nessuna rata non rimossa (nessuna scadenza: fuori da scaduto e finestre);
+ *   `amount` è il totale lordo in euro, per controllo. Dalla 0057 un documento con tutte le rate stornate non è qui:
+ *   è stornato, non aperto;
  * - `TAX_PAYMENT_TO_COMPLETE`: F24 «da compilare» (bozza senza importo o senza scadenza);
  * - `NO_ESTIMATED_VALUE`: trattative senza valore stimato (contate, non sommate);
  * - `RENEWAL_DATE_PASSED`: abbonamenti attivi con data di rinnovo già passata (rinnovo da registrare): fuori dalle

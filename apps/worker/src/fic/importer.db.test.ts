@@ -112,13 +112,15 @@ describe('prima importazione e ripetizione', () => {
     // Letture: decisione del Governor e risultato nell'audit, nessuna riga di ledger
     const audit = await bench.db.select().from(auditEvents).where(eq(auditEvents.organizationId, org));
     const decisions = audit.filter((a) => a.kind === 'governor_decision');
-    expect(decisions.length).toBe(4);
+    // quattro pagine di documenti e la lettura dei conti di pagamento (puntata 58)
+    expect(decisions.length).toBe(5);
     expect(decisions.every((a) => a.outcome === 'ALLOW' && a.agentKey === 'cfo' && a.riskLevel === 'L0')).toBe(true);
     expect(audit.filter((a) => a.kind === 'action_result').map((a) => (a.details as { status: string }).status)).toEqual(
-      Array(4).fill('READ_COMPLETED'),
+      Array(5).fill('READ_COMPLETED'),
     );
     expect(await bench.db.select().from(externalActionLedger).where(eq(externalActionLedger.organizationId, org))).toEqual([]);
-    expect(setup.service.requests.every((r) => r.url.searchParams.get('per_page') === '100')).toBe(true);
+    const documentRequests = setup.service.requests.filter((r) => !r.url.pathname.endsWith('/info/payment_accounts'));
+    expect(documentRequests.every((r) => r.url.searchParams.get('per_page') === '100')).toBe(true);
   });
 
   it('seconda importazione identica: nessuna scrittura su fatture, rate, scadenze, anagrafiche', async () => {
@@ -483,7 +485,8 @@ describe('Governor, configurazione e limiti del servizio', () => {
       .select()
       .from(auditEvents)
       .where(and(eq(auditEvents.organizationId, org), eq(auditEvents.kind, 'governor_decision')));
-    expect(decisions).toHaveLength(6);
+    // sei per le pagine (con i due tentativi) e uno per i conti di pagamento
+    expect(decisions).toHaveLength(7);
   });
 
   it('attesa oltre il tetto o tentativi finiti: non completata, nessuna attesa oltre il tetto', async () => {
@@ -565,7 +568,8 @@ describe('esecuzioni concorrenti e consegne ripetute', () => {
     ]);
     expect([a?.status, b?.status]).toContain('completed');
     const requests = setup.service.requests.length;
-    expect(requests).toBe(4);
+    // quattro pagine e i conti di pagamento
+    expect(requests).toBe(5);
     const again = await setup.importer.run({ organizationId: org, runId });
     expect(again?.status).toBe('completed');
     expect(setup.service.requests).toHaveLength(requests);
@@ -600,6 +604,69 @@ describe('esecuzioni concorrenti e consegne ripetute', () => {
     expect(run.status).toBe('completed');
     const [old] = await bench.db.select().from(importRuns).where(eq(importRuns.id, stuck));
     expect(old).toMatchObject({ status: 'failed', outcomeCode: 'INTERNAL' });
+  });
+});
+
+describe('conti di pagamento (puntata 58)', () => {
+  it('letti a ogni importazione e salvati; quelli che non tornano segnati, mai cancellati; nessun IBAN nel log', async () => {
+    const { org, user } = await company();
+    const logs: string[] = [];
+    const setup = importerFor(bench, { logger: { log: (m: string) => void logs.push(m), warn: (m: string) => void logs.push(m) } });
+    setup.service.put('issued', issuedDocument({ id: 1 }));
+    setup.service.paymentAccounts = [
+      { id: 7, name: 'Banca principale', type: 'standard', iban: 'it07 x054 2811 1010 0000 0654 321' },
+      { id: 8, name: '', type: 'Strano!', iban: 'IT00 non valido' },
+    ];
+    const run = await importOnce(org, user, setup);
+    expect(run.status).toBe('completed');
+    const accounts = await bench.db.execute<{ fic_account_id: string; name: string; type: string | null; iban: string | null; missing_since: string | null }>(sql`
+      select fic_account_id, name, type, iban, missing_since from fic_payment_accounts where organization_id = ${org} order by fic_account_id`);
+    expect(accounts.map((a) => [a.fic_account_id, a.name, a.type, a.iban, a.missing_since])).toEqual([
+      ["7", "Banca principale", "standard", "IT07X0542811101000000654321", null],
+      ['8', 'Conto 8', null, null, null],
+    ]);
+    setup.service.paymentAccounts = [{ id: 8, name: 'Cassa', type: 'cash', iban: null }];
+    bench.clock.advance(3600_000);
+    await importOnce(org, user, setup);
+    const after = await bench.db.execute<{ fic_account_id: string; missing: boolean }>(sql`
+      select fic_account_id, (missing_since is not null) as missing from fic_payment_accounts where organization_id = ${org} order by fic_account_id`);
+    expect(after.map((a) => [a.fic_account_id, a.missing])).toEqual([
+      ['7', true],
+      ['8', false],
+    ]);
+    expect(logs.some((line) => line.includes('Conti di pagamento'))).toBe(true);
+    expect(JSON.stringify(logs)).not.toContain("IT07");
+  });
+
+  it('permesso dei conti mancante: avviso, l’importazione dei documenti si completa', async () => {
+    const suffix = Math.random().toString(36).slice(2, 8);
+    const seeded = await seedOwner(bench.db, { organizationName: `Prova ${suffix}`, email: `${suffix}@example.test`, fullName: 'P' });
+    // solo le due letture dei documenti, come prima della puntata 58
+    await grantFicReads(bench, seeded.organizationId, seeded.userId, { paymentAccounts: false });
+    const setup = importerFor(bench);
+    setup.service.put('issued', issuedDocument({ id: 1 }));
+    const run = await importOnce(seeded.organizationId, seeded.userId, setup);
+    expect(run).toMatchObject({ status: 'completed', documentsCreated: 1 });
+    const warning = (run.warnings as { code: string; message: string }[]).find((w) => w.code === 'PAYMENT_ACCOUNTS_NOT_READ');
+    expect(warning?.message).toContain('fic.payment_accounts.list');
+    expect(setup.service.requests.some((r) => r.url.pathname.endsWith('/info/payment_accounts'))).toBe(false);
+  });
+
+  it('errore del servizio sui conti: avviso, i conti di prima restano', async () => {
+    const { org, user } = await company();
+    const setup = importerFor(bench);
+    setup.service.paymentAccounts = [{ id: 9, name: 'Banca', type: 'standard', iban: null }];
+    await importOnce(org, user, setup);
+    // le quattro letture dei documenti (pagine vuote) rispondono normalmente, poi il 500 sui conti
+    const ok = { kind: 'before', before: () => undefined } as const;
+    setup.service.script(ok, ok, ok, ok, { kind: 'status', status: 500 });
+    bench.clock.advance(3600_000);
+    const run = await importOnce(org, user, setup);
+    expect(run.status).toBe('completed');
+    expect((run.warnings as { code: string }[]).map((w) => w.code)).toContain('PAYMENT_ACCOUNTS_NOT_READ');
+    const rows = await bench.db.execute<{ missing: boolean }>(sql`
+      select (missing_since is not null) as missing from fic_payment_accounts where organization_id = ${org}`);
+    expect(rows.map((r) => r.missing)).toEqual([false]);
   });
 });
 

@@ -394,6 +394,14 @@ export const APPROVAL_OUTCOMES = {
     tone: 'success',
     text: 'Email preparata: è diventata questa richiesta di consenso, con il testo esatto qui sotto, ma oggi il tetto delle richieste presentate è raggiunto e la richiesta è in coda. Non è partita e non si può ancora approvare: la presenterà il sistema nei prossimi giorni, oppure «Guarda adesso» la presenta subito.',
   },
+  'fic-preparata': {
+    tone: 'success',
+    text: 'Registrazione preparata: è diventata questa richiesta di consenso, con il contenuto esatto qui sotto, ed è già davanti a te. Su Fatture in Cloud non è cambiato nulla: si scrive solo dopo che l’avrai approvata, una volta sola.',
+  },
+  'fic-preparata-in-coda': {
+    tone: 'success',
+    text: 'Registrazione preparata: è diventata questa richiesta di consenso, ma oggi il tetto delle richieste presentate è raggiunto e la richiesta è in coda. Su Fatture in Cloud non è cambiato nulla e non si può ancora approvare: la presenterà il sistema nei prossimi giorni, oppure «Guarda adesso» la presenta subito.',
+  },
   presentata: {
     tone: 'success',
     text: 'Richiesta presentata adesso, fuori dal tetto del giorno: ora puoi decidere. Non è approvata e non è partita nulla.',
@@ -427,6 +435,7 @@ export function resolveApprovalOutcome(
   approval: Pick<ApprovalResponse, 'status'> & Partial<Pick<ApprovalResponse, 'presentedAt'>>,
 ): ApprovalOutcome | null {
   if (outcome === 'email-preparata' && isQueued(approval)) return 'email-preparata-in-coda';
+  if (outcome === 'fic-preparata' && isQueued(approval)) return 'fic-preparata-in-coda';
   return outcome;
 }
 

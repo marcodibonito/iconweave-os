@@ -429,7 +429,7 @@ export const BASIS_CODE_TEXT: Readonly<Record<FinanceBasisCode, string>> = {
 
 const EXCLUSION_TEXT: Readonly<Record<FinanceExclusionCode, string>> = {
   OTHER_CURRENCY: 'in un’altra valuta',
-  NO_VALID_INSTALLMENTS: 'senza rate valide',
+  NO_VALID_INSTALLMENTS: 'senza rate',
   TAX_PAYMENT_TO_COMPLETE: 'F24 da compilare',
   NO_ESTIMATED_VALUE: 'senza valore stimato',
   RENEWAL_DATE_PASSED: 'rinnovo da registrare',

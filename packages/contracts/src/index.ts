@@ -51,3 +51,4 @@ export * from './gates.js';
 export * from './bank.js';
 export * from './internal-transfers.js';
 export * from './payment-matches.js';
+export * from './fic-payments.js';

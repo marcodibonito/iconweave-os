@@ -5,6 +5,7 @@ import type {
   InitiativeErrorCode,
   InitiativeJournalErrorCode,
   ModelComparisonErrorCode,
+  FicPaymentErrorCode,
   PaymentMatchErrorCode,
 } from '@iconweave/contracts';
 
@@ -89,6 +90,8 @@ export type DomainErrorCode =
   | BankErrorCode
   // riconciliazione delle rate con i movimenti
   | PaymentMatchErrorCode
+  // incassi, pagamenti e storni su Fatture in Cloud
+  | FicPaymentErrorCode
   | CommissionRuleCode;
 
 const statusByCode: Record<DomainErrorCode, number> = {
@@ -249,6 +252,10 @@ const statusByCode: Record<DomainErrorCode, number> = {
   PAYMENT_MATCH_RESIDUAL_EXCEEDED: 409,
   // annullamento di un abbinamento non confermato, proposta già scartata
   PAYMENT_MATCH_CONFLICT: 409,
+  // Fatture in Cloud: negata dal Governor (`ruleCode`), rata che non lo permette (`blockers`), richiesta già attiva
+  FIC_PAYMENT_DENIED: 422,
+  FIC_PAYMENT_NOT_ALLOWED: 422,
+  FIC_PAYMENT_PENDING: 409,
   AMOUNT_INVALID: 422,
   RATE_INVALID: 422,
   MEASURE_INVALID: 422,

@@ -1,4 +1,6 @@
-import type { BankAccountResponse } from '@iconweave/contracts';
+import type { BankAccountResponse, FicPaymentAccountsResponse } from '@iconweave/contracts';
+import { BankAccountFicLink } from '../../../../components/fic-payments';
+import { linkBankAccountToFic } from '../../../fatture/fic-payment-actions';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { BalanceAmount } from '../../../../components/bank';
@@ -27,6 +29,7 @@ export default async function BankAccountPage({ params, searchParams }: { params
   if (result.kind === 'not-found') notFound();
   if (result.kind !== 'ok') return <ServiceUnavailable retryHref={href} />;
   const account = result.data;
+  const ficAccounts = await apiGet<FicPaymentAccountsResponse>('/fic/payment-accounts');
   const outcome = outcomeMessage((await searchParams).esito);
   const last = account.lastStatement;
 
@@ -99,6 +102,13 @@ export default async function BankAccountPage({ params, searchParams }: { params
           <p className="ui-form-note">
             <Link href={`/banca/caricamenti?conto=${account.id}`}>Vedi i caricamenti di questo conto</Link>
           </p>
+        )}
+      </Card>
+      <Card title="Conto di Fatture in Cloud" id="fatture-in-cloud">
+        {ficAccounts.kind === 'ok' ? (
+          <BankAccountFicLink bankAccountId={account.id} accounts={ficAccounts.data.accounts} action={linkBankAccountToFic.bind(null, account.id)} />
+        ) : (
+          <Notice tone="error">I conti di pagamento di Fatture in Cloud non si leggono in questo momento.</Notice>
         )}
       </Card>
       <Card title="Modifica">

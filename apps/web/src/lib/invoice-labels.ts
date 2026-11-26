@@ -38,11 +38,13 @@ const INVOICE_PAYMENT: Record<InvoiceDirection, Record<InvoicePaymentStatus, Lab
     unpaid: { label: 'Da incassare', tone: 'warning' },
     partial: { label: 'Incassata in parte', tone: 'medium' },
     paid: { label: 'Incassata', tone: 'success' },
+    reversed: { label: 'Stornata', tone: 'neutral' },
   },
   received: {
     unpaid: { label: 'Da pagare', tone: 'warning' },
     partial: { label: 'Pagata in parte', tone: 'medium' },
     paid: { label: 'Pagata', tone: 'success' },
+    reversed: { label: 'Stornata', tone: 'neutral' },
   },
 };
 
@@ -54,9 +56,14 @@ const CREDIT_NOTE_PAYMENT: Record<InvoicePaymentStatus, Label> = {
   unpaid: { label: 'Nota di credito', tone: 'neutral' },
   partial: { label: 'Nota di credito · rate in parte regolate', tone: 'neutral' },
   paid: { label: 'Nota di credito · rate regolate', tone: 'neutral' },
+  reversed: { label: 'Nota di credito · stornata', tone: 'neutral' },
 };
 
-/** Stato di pagamento dell'API, come si mostra per verso e tipo del documento. */
+/**
+ * Stato di pagamento dell'API, come si mostra per verso e tipo del documento. «Stornata» (`reversed`: tutte le rate
+ * valide stornate in Fatture in Cloud) è neutra e distinta da «Da incassare» e «Da pagare»: non è aperta, dovuto e
+ * residuo valgono 0.
+ */
 export function paymentStatusLabel(direction: InvoiceDirection, type: InvoiceDocumentType, status: InvoicePaymentStatus): Label {
   return type === 'credit_note' ? CREDIT_NOTE_PAYMENT[status] : INVOICE_PAYMENT[direction][status];
 }
@@ -66,8 +73,13 @@ export function paymentStatusFilterLabel(direction: InvoiceDirection, status: In
   const issued = direction === 'issued';
   if (status === 'unpaid') return issued ? 'Da incassare' : 'Da pagare';
   if (status === 'partial') return issued ? 'Incassate in parte' : 'Pagate in parte';
+  if (status === 'reversed') return 'Stornate';
   return issued ? 'Incassate' : 'Pagate';
 }
+
+/** Spiegazione nella scheda di un documento stornato (`reversed`). */
+export const REVERSED_NOTE =
+  'Tutte le rate valide di questo documento sono stornate in Fatture in Cloud: non è da incassare né da pagare, e dovuto e residuo valgono zero. Un documento con rate stornate e altre rate da pagare o pagate segue le rate non stornate.';
 
 /** Spiegazione breve sotto l'elenco e nella scheda delle note di credito. */
 export const CREDIT_NOTE_NOTE =
@@ -173,6 +185,7 @@ export const IMPORT_WARNING: Record<ImportWarningCode, string> = {
   PAYMENT_REOPENED: 'Rata tornata da pagare',
   LIST_CHANGED: 'Elenco cambiato durante la lettura',
   WARNINGS_TRUNCATED: 'Altri avvisi solo contati',
+  PAYMENT_ACCOUNTS_NOT_READ: 'Conti di pagamento non letti',
 };
 
 /** Conteggi dell'importazione, nell'ordine in cui si mostrano; il plurale serve al riassunto. */

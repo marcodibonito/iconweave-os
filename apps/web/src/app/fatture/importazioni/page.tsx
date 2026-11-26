@@ -1,6 +1,7 @@
-import { type FicConnectionResponse, IMPORT_STATUSES, type ImportRunResponse, type ListResponse } from '@iconweave/contracts';
+import { type FicConnectionResponse, type FicWriteConnectionResponse, IMPORT_STATUSES, type ImportRunResponse, type ListResponse } from '@iconweave/contracts';
 import Link from 'next/link';
 import { AutoRefresh } from '../../../components/auto-refresh';
+import { FicWriteStatus } from '../../../components/fic-payments';
 import { InvoiceIcon } from '../../../components/icons';
 import { ConnectionStatus, ImportButton, ImportRunsTable, ImportStatusPill, importOutcomeText, InvoiceTabs } from '../../../components/invoices';
 import { Card, DataList, EmptyState, FilterLinks, Notice, PageHeader, Pagination } from '../../../components/ui';
@@ -22,9 +23,10 @@ export default async function ImportsPage({ searchParams }: { searchParams: Prom
   const owner = await requireOwner();
   if (!owner) return <ServiceUnavailable retryHref={BASE} />;
   const params = readListParams(await searchParams, FILTERS);
-  const [runs, connection] = await Promise.all([
+  const [runs, connection, ficWrite] = await Promise.all([
     apiGet<ListResponse<ImportRunResponse>>(`/imports${apiListQuery(params, FILTERS)}&source=fatture_in_cloud`),
     apiGet<FicConnectionResponse>('/imports/fatture-in-cloud/connection'),
+    apiGet<FicWriteConnectionResponse>('/fic/write-connection'),
   ]);
   if (runs.kind === 'unreachable' || runs.kind === 'not-found') return <ServiceUnavailable retryHref={BASE} />;
   const activeRun = connection.kind === 'ok' ? connection.data.activeRun : null;
@@ -74,6 +76,14 @@ export default async function ImportsPage({ searchParams }: { searchParams: Prom
               La pagina si aggiorna da sola ogni pochi secondi finché l&apos;importazione è {activeRun.status === 'queued' ? 'in coda' : 'in corso'}.
             </p>
           )}
+        </Card>
+
+        <Card title="Scrittura su Fatture in Cloud" className="span-12">
+          <p className="card-note">
+            Oltre alla lettura, il sistema sa registrare su Fatture in Cloud soltanto l&apos;incasso, il pagamento o lo storno di una rata, uno alla volta e
+            solo dopo il tuo consenso sulla richiesta. Usa un token distinto da quello della lettura. Non esegue pagamenti e non emette documenti.
+          </p>
+          <FicWriteStatus connection={ficWrite.kind === 'ok' ? ficWrite.data : null} />
         </Card>
 
         <Card title="Registro delle importazioni" className="span-12">

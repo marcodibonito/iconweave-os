@@ -161,7 +161,7 @@ export function CounterpartyInvoices({
         moreNote=", compresi quelli non mostrati qui"
       />
       <p className="card-note">
-        Dovuto: somma delle rate valide (il totale se non ce ne sono). Residuo: rate valide ancora da {client ? 'incassare' : 'pagare'}. La riga di totale
+        Dovuto: somma delle rate valide (il totale se non ce ne sono; zero se sono tutte stornate). Residuo: rate valide ancora da {client ? 'incassare' : 'pagare'}. La riga di totale
         somma tutti i documenti {client ? 'emessi a questo cliente' : 'ricevuti da questo fornitore'}, di tutti gli anni; le note di credito si sottraggono e
         valute diverse restano su righe separate.
       </p>

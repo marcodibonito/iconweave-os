@@ -1,6 +1,8 @@
 import {
   type ContractResponse,
+  type FicPaymentAccountsResponse,
   type InvoiceDetailResponse,
+  type InvoicePaymentUpdateListResponse,
   type InvoicePaymentResponse,
   type ListResponse,
   type SubscriptionResponse,
@@ -13,6 +15,9 @@ import { ActionForm, FormActions, type Option, SelectField, SubmitButton } from 
 import { DeadlineIcon, InvoiceIcon } from '../../../components/icons';
 import { DocumentTypePill, MissingPill, PaymentStatusPill } from '../../../components/invoices';
 import { InstallmentReconciliation } from '../../../components/payment-matches';
+import { InstallmentFicActions } from '../../../components/fic-payments';
+import { latestUpdateByInstallment } from '../../../lib/fic-payment-labels';
+import { createFicPaymentFromMatch, createFicPaymentUpdate } from '../fic-payment-actions';
 import { invoiceMatchNote } from '../../../lib/payment-match-labels';
 import { ButtonLink, Card, type Column, DataList, DataTable, EmptyState, Notice, PageHeader, Pill } from '../../../components/ui';
 import { WorkPage } from '../../../components/work-page';
@@ -26,6 +31,7 @@ import {
   DOCUMENT_TYPE,
   documentLabel,
   installmentLabel,
+  REVERSED_NOTE,
   sameAmount,
 } from '../../../lib/invoice-labels';
 import { requireOwner } from '../../../lib/session';
@@ -45,7 +51,12 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
   if (result.kind === 'not-found') notFound();
   if (result.kind !== 'ok') return <ServiceUnavailable retryHref={href} />;
   const invoice = result.data;
-  const today = await apiToday();
+  const [today, ficUpdates, ficAccounts] = await Promise.all([
+    apiToday(),
+    apiGet<InvoicePaymentUpdateListResponse>(`/invoice-payment-updates?invoiceId=${encodeURIComponent(invoice.id)}&limit=${LOOKUP_LIMIT}`),
+    apiGet<FicPaymentAccountsResponse>('/fic/payment-accounts'),
+  ]);
+  const latestFic = latestUpdateByInstallment(ficUpdates.kind === 'ok' ? ficUpdates.data.items : []);
   const issued = invoice.direction === 'issued';
   const creditNote = invoice.documentType === 'credit_note';
   const party = counterpartyOf(invoice);
@@ -134,13 +145,17 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
           />
           {!sameAmount(invoice.dueAmount, invoice.totalAmount) && (
             <p className="card-note">
-              Dovuto e totale del documento sono diversi: il dovuto è la somma delle rate valide registrate in Fatture in Cloud.
+              {invoice.paymentStatus === 'reversed'
+                ? 'Dovuto e totale del documento sono diversi: il documento è stornato, quindi il dovuto è zero.'
+                : 'Dovuto e totale del documento sono diversi: il dovuto è la somma delle rate valide registrate in Fatture in Cloud.'}
             </p>
           )}
           <p className="card-note">
             Dovuto, {issued ? 'incassato' : 'pagato'}, residuo e stato li calcola il sistema dalle rate valide (non rimosse, non
-            stornate); senza rate valide il dovuto è il totale.
+            stornate); senza nessuna rata il dovuto è il totale, con tutte le rate stornate il documento è «Stornata» e il
+            dovuto è zero.
           </p>
+          {invoice.paymentStatus === 'reversed' && <p className="card-note">{REVERSED_NOTE}</p>}
         </Card>
 
         <Card title="Rate" className="span-12">
@@ -180,8 +195,8 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
             }
           >
             <p className="card-note">
-              Movimenti della banca e di PayPal abbinati da te alle rate. Una rata coperta da un movimento resta come la dice Fatture in Cloud: il sistema
-              non scrive là. Si abbinano solo le rate ancora aperte: da pagare in Fatture in Cloud, di un documento presente e non stornato.
+              Movimenti della banca e di PayPal abbinati da te alle rate. Una rata coperta da un movimento resta come la dice Fatture in Cloud: abbinare non
+              scrive là; per segnarla pagata anche in Fatture in Cloud serve una richiesta con il tuo consenso (qui sotto). Si abbinano solo le rate ancora aperte: da pagare in Fatture in Cloud, di un documento presente e non stornato.
             </p>
             {matchNote && <Notice tone="info">{matchNote}</Notice>}
             {valid.length > 0 && (
@@ -195,6 +210,42 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
               ]}
             />
             )}
+          </Card>
+        )}
+
+        {valid.length > 0 && (
+          <Card title="Fatture in Cloud" id="fatture-in-cloud" className="span-12">
+            <p className="card-note">
+              {issued ? 'Un incasso già avvenuto' : 'Un pagamento già avvenuto'} o lo storno di una rata si registrano su Fatture in Cloud solo con il tuo
+              consenso: prepari la richiesta qui, la approvi dalla sua scheda, poi la scrive il worker. Il sistema non esegue pagamenti, non emette note di
+              credito e non annulla un incasso; la rata qui cambia solo quando Fatture in Cloud conferma.
+            </p>
+            {(ficUpdates.kind !== 'ok' || ficAccounts.kind !== 'ok') && (
+              <Notice tone="error">Le richieste o i conti di Fatture in Cloud non si leggono in questo momento: i comandi qui sotto potrebbero non essere aggiornati.</Notice>
+            )}
+            <DataTable
+              caption="Rate e registrazione su Fatture in Cloud"
+              rows={valid}
+              rowKey={(payment) => payment.id}
+              columns={[
+                { header: 'Rata', primary: true, cell: (payment) => `${formatAmount(payment.amount, payment.currency)} · ${formatDate(payment.dueDate, 'long')}` },
+                {
+                  header: 'Fatture in Cloud',
+                  cell: (payment) => (
+                    <InstallmentFicActions
+                      direction={invoice.direction}
+                      invoiceNumber={invoice.number}
+                      payment={payment}
+                      accounts={ficAccounts.kind === 'ok' ? ficAccounts.data.accounts : []}
+                      latest={latestFic.get(payment.id) ?? null}
+                      today={today}
+                      create={createFicPaymentUpdate}
+                      fromMatch={createFicPaymentFromMatch.bind(null, invoice.id, payment.id)}
+                    />
+                  ),
+                },
+              ]}
+            />
           </Card>
         )}
 

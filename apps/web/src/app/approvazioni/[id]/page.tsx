@@ -1,4 +1,11 @@
-import { type ApprovalDetailResponse, OUTBOUND_MAIL_OPERATION, type OutboundEmailDetailResponse } from '@iconweave/contracts';
+import {
+  type ApprovalDetailResponse,
+  FIC_PAYMENT_OPERATION_TYPES,
+  type InvoicePaymentUpdateListResponse,
+  OUTBOUND_MAIL_OPERATION,
+  type OutboundEmailDetailResponse,
+} from '@iconweave/contracts';
+import { FicUpdateFacts } from '../../../components/fic-payments';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ApprovalHistory, ApprovalRequeue, HashView, PayloadView, PlainText, TextValues } from '../../../components/approvals';
@@ -63,6 +70,10 @@ export default async function ApprovalPage({ params, searchParams }: { params: P
   // Email d'offerta: la valutazione del CEO su quella versione, solo se riguarda i dati di adesso. Una nota, mai un blocco.
   const assessmentRead = email?.origin === 'proposal' && email.proposal ? await readAssessmentNote(email.proposal.opportunityId, email.proposal.version) : null;
   const assessmentNote = assessmentRead?.current ? assessmentRead : null;
+  // Registrazione su Fatture in Cloud (azione logica `fic:payment:<id>`): rata, azione, data e conto dalla richiesta.
+  const ficOperation = (FIC_PAYMENT_OPERATION_TYPES as readonly string[]).includes(approval.operationType);
+  const ficRead = ficOperation ? await apiGet<InvoicePaymentUpdateListResponse>(`/invoice-payment-updates?approvalId=${encodeURIComponent(approval.id)}&limit=1`) : null;
+  const ficUpdate = ficRead?.kind === 'ok' ? (ficRead.data.items[0] ?? null) : null;
 
   return (
     <WorkPage
@@ -115,6 +126,22 @@ export default async function ApprovalPage({ params, searchParams }: { params: P
         {canRequeue(approval) && (
           <Card title="Riprova l’esecuzione" className="span-12">
             <ApprovalRequeue approval={approval} action={requeueApproval.bind(null, approval.id)} />
+          </Card>
+        )}
+
+        {ficOperation && (
+          <Card title="Che cosa cambia su Fatture in Cloud" className="span-12">
+            {ficUpdate ? (
+              <>
+                <p className="card-note">
+                  Si cambia una sola rata del documento; le altre restano come sono. Il sistema non esegue pagamenti: registra un fatto già avvenuto.
+                  Prima di scrivere il worker rilegge il documento da Fatture in Cloud: se la rata è cambiata nel frattempo, non scrive nulla.
+                </p>
+                <FicUpdateFacts update={ficUpdate} />
+              </>
+            ) : (
+              <Notice tone="error">La registrazione collegata a questa richiesta non si legge in questo momento: guarda il contenuto esatto qui sotto.</Notice>
+            )}
           </Card>
         )}
 

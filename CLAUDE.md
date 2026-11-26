@@ -1825,8 +1825,61 @@ stornata) e `BEFORE_ISSUE_DATE` (movimento anteriore all'emissione senza citarla
 (sempre possibile, con avviso nella conferma); nella scheda del movimento «Paga la fattura 38 … già chiusa in Fatture in
 Cloud» e «Fattura citata nei dettagli» nelle proposte. Sui dati veri, letti in sola lettura: 0 proposte, il movimento del
 4/9 escluso perché cita la 38.
-Prove: 3817 senza database (core 742, governor 114, contratti 404, database 63, integrations 346, API 111, worker 133,
-interfaccia 1904), 1829 su PostgreSQL reale (database 733, integrations 152, API 719, worker 225). Tutto il resto indicato qui
+Incassi e pagamenti scritti su Fatture in Cloud (25/11/2026, Prompt 1 della puntata 58, richiesta del proprietario;
+prima scrittura su Fatture in Cloud; nessuna scrittura vera ancora fatta, token di scrittura non ancora creato; demo
+provate nel browser anche a 375 px, pagine vere non ancora aperte): il proprietario registra su una rata aperta
+(`isInstallmentOpen`) l'incasso di una fattura emessa, il pagamento di una ricevuta o lo storno (`paid|reversed`),
+dalla scheda della fattura o da un abbinamento confermato (origine `manual|match`; con l'abbinamento data e conto dal
+movimento). Registrare un fatto avvenuto non è eseguire un pagamento (L3, mai): è un'azione L2 dell'agente `cfo` sulla
+risorsa `fic:azienda-configurata`, con il consenso sul payload esatto e l'azione logica `fic:payment:<id>`. Operazioni
+nuove in `OPERATIONS`: `fic.payment_accounts.list` e `fic.document.get` (L0), `fic.issued_invoice.payment.update` e
+`fic.received_invoice.payment.update` (L2); senza capability la richiesta non nasce (422 `FIC_PAYMENT_DENIED` con
+`ruleCode`). Regole pure in `packages/core/src/fic-payment-rules.ts` (`ficPaymentBlockers`: rata aperta e intera, data
+non futura a Roma e non prima dell'emissione, conto solo per `paid`; `planPaymentsListUpdate` rimanda l'intero
+`payments_list` letto da FIC con la sola rata cambiata, le altre identiche campo per campo; rata assente o con importo,
+scadenza o stato diversi ⇒ `FIC_DOCUMENT_CHANGED`, nulla si scrive; `ficInstallmentOutcome` per la rilettura).
+`FattureInCloudWriteProvider` in `packages/integrations/src/fatture-in-cloud/write-provider.ts` (token distinto
+`FIC_WRITE_ACCESS_TOKEN`, solo il worker, fornitore registrato solo se c'è; lettura del documento, piano, `PUT
+/c/{company_id}/issued_documents/{id}` o `received_documents/{id}` col solo `payments_list`, rilettura; 429 con
+`Retry-After` e tetto, 4xx certo ⇒ `FAILED`, 5xx, rete o risposta illeggibile ⇒ `UNKNOWN`, mai un secondo invio; `verify`
+legge il documento: rata nello stato chiesto ⇒ `found`, come prima ⇒ `absent`, altro ⇒ `inconclusive`); il finto in
+`@iconweave/integrations/testing` scrive anche. Scope del token: `issued_documents.invoices:a`,
+`issued_documents.credit_notes:a`, `received_documents:a` (i conti di pagamento non chiedono scope). L'importazione legge
+anche i conti di pagamento di FIC (dal Gateway). La migrazione 0056 aggiunge `fic_payment_accounts`,
+`bank_accounts.fic_payment_account_id` (collegamento del conto bancario o PayPal al conto di FIC) e
+`invoice_payment_updates` (sola aggiunta, nasce solo con il consenso `PENDING` nella stessa transazione, al più una attiva
+per rata) più il trigger `invoice_payment_updates_apply` su `external_action_ledger`: a scrittura `COMPLETED` aggiorna
+nella stessa transazione la rata locale (`status`, `paid_on`); 74 tabelle. Stato mai salvato,
+`invoicePaymentUpdateState` in `packages/contracts/src/fic-payments.ts`, dal consenso e dalla riga del registro.
+Condizioni del Gateway alla prenotazione e al reclamo (richiesta uguale al consenso, rata ancora aperta, documento
+presente, conto collegato; `FIC_PAYMENT_PRECONDITION_CODES`): fallita ⇒ consenso non consumato e «non registrata» col
+motivo. API (sotto `OwnerSessionGuard`, `apps/api/src/fic-payments/`): `POST /invoice-payment-updates` (409
+`FIC_PAYMENT_PENDING`, 422 `FIC_PAYMENT_NOT_ALLOWED` coi blocchi), `GET /invoice-payment-updates` (filtri, stato
+`active|registered|uncertain|not_registered`), `GET /invoice-payment-updates/{id}`, `GET /fic/payment-accounts`,
+`GET /fic/write-connection`, `PUT /bank-accounts/{id}/fic-payment-account`; la decisione resta `POST
+/approvals/{id}/decision` con il tetto giornaliero. Interfaccia: per rata aperta «Registra l'incasso», «Registra il
+pagamento» e «Segna stornata» nella scheda della fattura (data, conto di FIC, nota, conferma che dice che cosa cambia su
+FIC, poi `/approvazioni/{id}?esito=fic-preparata`), stato della rata in parole, «Registra in Fatture in Cloud» in
+`/banca/riconciliazione/da-guardare`, scheda del consenso con rata, azione, data e conto, scelta del conto di FIC nel
+conto bancario, stato onesto della scrittura in `/impostazioni` e `/fatture/importazioni`; etichette in
+`lib/fic-payment-labels.ts`, moduli in `lib/fic-payment-forms.ts`, Server Actions in `app/fatture/fic-payment-actions.ts`,
+componenti in `components/fic-payments.tsx`; demo in `/anteprima-stile`. Non ancora osservato sul vero se FIC accetta il
+`payments_list` rimandato intero e se `reversed` chiede `paid_date`.
+Documenti stornati (26/11/2026, Prompt 2 della puntata 58, richiesta del proprietario; sui dati veri 6 documenti, 3
+fatture e 3 note di credito, con l'unica rata stornata risultavano «da pagare» con tutto il totale come residuo): lo
+stato di pagamento ha un quarto valore, `reversed` («Stornata», neutra, distinta da «Da incassare»/«Da pagare»), in
+`INVOICE_PAYMENT_STATUSES` e nei filtri `paymentStatus` di elenco, totali e riepilogo mensile. La migrazione 0057
+(nessuna tabella nuova: 74) ricrea la vista `invoice_balances` con le stesse colonne: `reversed` se c'è almeno una rata
+non rimossa e tutte le rate non rimosse sono stornate, e allora `due_amount` e `open_amount` valgono 0; documenti misti
+(le stornate non contano) e senza rate (totale come dovuto) come prima. Nei totali e nella fascia dei mesi gli stornati
+contano tra i documenti ma non come aperti; il cruscotto non li mette più tra i documenti «senza rate»; la Home li esclude
+dagli anelli e li dice a parte; per le provvigioni valgono come non pagati (maturano, mai liquidabili); solleciti,
+riconciliazione e fatti degli agenti invariati. La regola della riconciliazione resta diversa: lì basta una rata stornata
+perché il documento non si abbini. Interfaccia: «Stornate» nel filtro di `/fatture` (anche dalle schede di cliente e
+fornitore), «Stornata» nell'elenco e nella scheda con `REVERSED_NOTE` (`lib/invoice-labels.ts`); demo in
+`/anteprima-stile`.
+Prove: 3879 senza database (core 754, governor 114, contratti 414, database 63, integrations 361, API 112, worker 137,
+interfaccia 1924), 1885 su PostgreSQL reale (database 764, integrations 163, API 730, worker 228). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

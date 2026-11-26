@@ -59,12 +59,12 @@ async function newIssuedInvoice(client: string, total: string): Promise<string> 
 }
 
 describe('schema', () => {
-  it('le migrazioni creano 72 tabelle e la vista dei saldi', async () => {
+  it('le migrazioni creano 74 tabelle e la vista dei saldi', async () => {
     const rows = await sql`
       select table_type, count(*)::int as n from information_schema.tables
       where table_schema = 'public' group by table_type order by table_type`;
     expect(rows.map((r) => [r.table_type, r.n])).toEqual([
-      ['BASE TABLE', 72],
+      ['BASE TABLE', 74],
       ['VIEW', 1],
     ]);
   });

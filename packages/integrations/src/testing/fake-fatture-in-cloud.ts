@@ -14,7 +14,9 @@ export type FakeFicBehaviour =
   /** Nessuna risposta finché la richiesta non viene interrotta (timeout del chiamante). */
   | { kind: 'hang' }
   /** Prima di rispondere normalmente, esegue `before` (per cambiare i dati a metà lettura). */
-  | { kind: 'before'; before: () => void };
+  | { kind: 'before'; before: () => void }
+  /** Esegue normalmente (una scrittura viene applicata) ma risponde con questo stato, o cade la connessione. */
+  | { kind: 'applied-then'; status: number | 'network' };
 
 export interface FakeFicRequest {
   url: URL;
@@ -37,12 +39,21 @@ export class FakeFattureInCloud {
   readonly requests: FakeFicRequest[] = [];
   /** Documenti per raccolta: l'ordine non conta, il servizio li ordina. */
   readonly documents: Record<FakeFicCollection, FicRawDocument[]> = { issued: [], received: [] };
+  /** Conti di pagamento dell'azienda (`info/payment_accounts`). */
+  paymentAccounts: Array<Record<string, unknown>> = [];
+  /** Corpi dei `PUT` ricevuti, come testo, in ordine. */
+  readonly writes: Array<{ collection: FakeFicCollection; id: number; body: string }> = [];
   private readonly queue: FakeFicBehaviour[] = [];
 
   constructor(
-    private readonly credentials: { token: string; companyId: string },
+    private readonly credentials: { token: string; companyId: string; writeToken?: string },
     readonly baseUrl = 'https://api-v2.fattureincloud.it',
   ) {}
+
+  /** Il documento di una raccolta, se c'è. */
+  document(collection: FakeFicCollection, id: number): FicRawDocument | undefined {
+    return this.documents[collection].find((document) => Number(document.id) === id);
+  }
 
   /** Comportamenti delle prossime richieste, in ordine; finita la coda, risponde normalmente. */
   script(...behaviours: FakeFicBehaviour[]): this {
@@ -93,13 +104,54 @@ export class FakeFattureInCloud {
       return json(behaviour.status, behaviour.body ?? { error: { message: `Errore ${behaviour.status}` } }, extra);
     }
     if (behaviour?.kind === 'before') behaviour.before();
-    return this.respond(url, init.method ?? 'GET', headers);
+    const body = typeof init.body === 'string' ? init.body : null;
+    const response = this.respond(url, init.method ?? 'GET', headers, body);
+    if (behaviour?.kind === 'applied-then') {
+      if (behaviour.status === 'network') throw new TypeError('fetch failed');
+      return json(behaviour.status, { error: { message: `Errore ${behaviour.status}` } });
+    }
+    return response;
   };
 
-  private respond(url: URL, method: string, headers: Headers): Response {
-    if (headers.get('authorization') !== `Bearer ${this.credentials.token}`) {
+  private respond(url: URL, method: string, headers: Headers, body: string | null = null): Response {
+    const authorization = headers.get('authorization');
+    const readToken = authorization === `Bearer ${this.credentials.token}`;
+    const writeToken = this.credentials.writeToken !== undefined && authorization === `Bearer ${this.credentials.writeToken}`;
+    if (!readToken && !writeToken) {
       return json(401, { error: 'invalid_token', error_description: 'The access token provided is invalid' });
     }
+    const single = /^\/c\/([^/]+)\/(issued_documents|received_documents)\/(\d+)$/.exec(url.pathname);
+    if (single) {
+      if (single[1] !== this.credentials.companyId) return apiError(401, 'Unauthorized company');
+      const collection: FakeFicCollection = single[2] === 'issued_documents' ? 'issued' : 'received';
+      const id = Number(single[3]);
+      const document = this.document(collection, id);
+      if (!document) return apiError(404, 'Document not found');
+      if (method === 'GET') return json(200, { data: document });
+      if (method !== 'PUT') return apiError(405, 'Method not allowed');
+      // con un token di scrittura distinto, solo quello scrive
+      if (this.credentials.writeToken !== undefined && !writeToken) return apiError(403, 'Insufficient scope');
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(body ?? '');
+      } catch {
+        return apiError(422, 'Invalid JSON');
+      }
+      const data = (parsed as { data?: unknown }).data;
+      const list = (data as { payments_list?: unknown } | undefined)?.payments_list;
+      if (!data || typeof data !== 'object' || Object.keys(data).length !== 1 || !Array.isArray(list)) {
+        return apiError(422, 'Only payments_list expected');
+      }
+      this.writes.push({ collection, id, body: body ?? '' });
+      document.payments_list = list;
+      return json(200, { data: document });
+    }
+    if (/^\/c\/([^/]+)\/info\/payment_accounts$/.test(url.pathname)) {
+      if (!url.pathname.startsWith(`/c/${this.credentials.companyId}/`)) return apiError(401, 'Unauthorized company');
+      if (method !== 'GET') return apiError(405, 'Method not allowed');
+      return json(200, { data: this.paymentAccounts });
+    }
+    if (!readToken) return apiError(403, 'Insufficient scope');
     const match = /^\/c\/([^/]+)\/(issued_documents|received_documents)$/.exec(url.pathname);
     if (!match) return apiError(404, 'Not found');
     if (match[1] !== this.credentials.companyId) return apiError(401, 'Unauthorized company');

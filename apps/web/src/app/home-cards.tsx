@@ -783,15 +783,19 @@ function RingCard({
   total,
   open,
   openLabel,
+  reversed,
   href,
 }: {
   kicker: string;
   tone: 'success' | 'warning';
   title: string;
   paid: number;
+  /** Fatture contate nell'anello: le stornate sono escluse. */
   total: number;
   open: number;
   openLabel: string;
+  /** Fatture stornate (`reversed`): né pagate né da pagare, dette a parte. */
+  reversed: number;
   href: string;
 }) {
   const percent = total > 0 ? Math.round((paid / total) * 100) : 0;
@@ -816,7 +820,10 @@ function RingCard({
             <>
               <span>Pagate {paid} su {total}</span>
               <span>{countLabel(open, openLabel, openLabel)}</span>
+              {reversed > 0 ? <span>{countLabel(reversed, 'stornata', 'stornate')}, non contate</span> : null}
             </>
+          ) : reversed > 0 ? (
+            <span>{countLabel(reversed, 'stornata', 'stornate')}, nessuna da contare</span>
           ) : (
             <span>Nessuna fattura importata</span>
           )}
@@ -827,18 +834,28 @@ function RingCard({
 }
 
 /**
- * Fatture emesse e ricevute (note di credito escluse): quota pagata sul totale. I due numeri sono conteggi dell'API
- * (totale e pagate secondo lo stato calcolato dall'API); l'anello li rappresenta soltanto.
+ * Fatture emesse e ricevute (note di credito escluse): quota pagata sul totale. I numeri sono conteggi dell'API
+ * (totale, pagate e stornate secondo lo stato calcolato dall'API); l'anello li rappresenta soltanto. Le stornate non
+ * sono né pagate né da incassare o da pagare: escluse dal totale dell'anello e dette a parte.
  */
 export async function InvoiceRings() {
   const count = (query: string) => apiGet<ListResponse<InvoiceResponse>>(`/invoices?documentType=invoice&${query}&limit=1`);
-  const [issued, issuedPaid, received, receivedPaid] = await Promise.all([
+  const [issued, issuedPaid, issuedReversed, received, receivedPaid, receivedReversed] = await Promise.all([
     count('direction=issued'),
     count('direction=issued&paymentStatus=paid'),
+    count('direction=issued&paymentStatus=reversed'),
     count('direction=received'),
     count('direction=received&paymentStatus=paid'),
+    count('direction=received&paymentStatus=reversed'),
   ]);
-  if (issued.kind !== 'ok' || issuedPaid.kind !== 'ok' || received.kind !== 'ok' || receivedPaid.kind !== 'ok') {
+  if (
+    issued.kind !== 'ok' ||
+    issuedPaid.kind !== 'ok' ||
+    issuedReversed.kind !== 'ok' ||
+    received.kind !== 'ok' ||
+    receivedPaid.kind !== 'ok' ||
+    receivedReversed.kind !== 'ok'
+  ) {
     return (
       <div className="ui-card ring-card">
         <Unreachable />
@@ -852,9 +869,10 @@ export async function InvoiceRings() {
         tone="success"
         title="Fatture emesse"
         paid={issuedPaid.data.total}
-        total={issued.data.total}
-        open={issued.data.total - issuedPaid.data.total}
+        total={issued.data.total - issuedReversed.data.total}
+        open={issued.data.total - issuedReversed.data.total - issuedPaid.data.total}
         openLabel="da incassare"
+        reversed={issuedReversed.data.total}
         href="/fatture?tipo=invoice"
       />
       <RingCard
@@ -862,9 +880,10 @@ export async function InvoiceRings() {
         tone="warning"
         title="Fatture ricevute"
         paid={receivedPaid.data.total}
-        total={received.data.total}
-        open={received.data.total - receivedPaid.data.total}
+        total={received.data.total - receivedReversed.data.total}
+        open={received.data.total - receivedReversed.data.total - receivedPaid.data.total}
         openLabel="da pagare"
+        reversed={receivedReversed.data.total}
         href="/fatture?verso=received&tipo=invoice"
       />
     </div>

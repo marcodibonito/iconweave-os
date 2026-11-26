@@ -30,6 +30,7 @@ import {
   isActiveImport,
   paymentStatusFilterLabel,
   paymentStatusLabel,
+  REVERSED_NOTE,
   sameAmount,
 } from './invoice-labels';
 
@@ -131,6 +132,19 @@ describe('documenti', () => {
     expect(paymentStatusLabel('received', 'invoice', 'unpaid').label).toBe('Da pagare');
     expect(paymentStatusLabel('issued', 'invoice', 'paid')).toEqual({ label: 'Incassata', tone: 'success' });
     expect(paymentStatusLabel('received', 'invoice', 'partial').label).toBe('Pagata in parte');
+  });
+
+  it('stornata (0057): etichetta neutra «Stornata», distinta da «Da incassare» e «Da pagare»; filtro «Stornate»', () => {
+    expect(INVOICE_PAYMENT_STATUSES).toContain('reversed');
+    expect(paymentStatusLabel('issued', 'invoice', 'reversed')).toEqual({ label: 'Stornata', tone: 'neutral' });
+    expect(paymentStatusLabel('received', 'invoice', 'reversed')).toEqual({ label: 'Stornata', tone: 'neutral' });
+    expect(paymentStatusLabel('issued', 'invoice', 'unpaid').tone).not.toBe('neutral');
+    expect(paymentStatusLabel('issued', 'credit_note', 'reversed')).toEqual({ label: 'Nota di credito · stornata', tone: 'neutral' });
+    for (const direction of INVOICE_DIRECTIONS) {
+      expect(paymentStatusFilterLabel(direction, 'reversed')).toBe('Stornate');
+      expect(paymentStatusLabel(direction, 'invoice', 'reversed').label).not.toMatch(/incass|pagar|scadut/i);
+    }
+    expect(REVERSED_NOTE).toContain('dovuto e residuo valgono zero');
   });
 
   it('la nota di credito non sembra un credito da incassare né un debito: etichetta neutra, senza allarme', () => {

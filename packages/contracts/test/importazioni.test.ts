@@ -71,6 +71,20 @@ describe('elenchi', () => {
   });
 });
 
+describe('stato «stornata» dei documenti (0057)', () => {
+  it('reversed è un quarto stato ammesso da elenco e riepilogo per mese, con il messaggio che lo nomina', () => {
+    expect(invoiceListQuerySchema.parse({ paymentStatus: 'reversed' })).toMatchObject({ paymentStatus: 'reversed' });
+    expect(
+      invoiceMonthlySummaryQuerySchema.parse({ direction: 'issued', year: '2026', paymentStatus: 'reversed' }),
+    ).toEqual({ direction: 'issued', year: 2026, paymentStatus: 'reversed' });
+    const wrong = invoiceListQuerySchema.safeParse({ paymentStatus: 'stornata' });
+    expect(wrong.success).toBe(false);
+    expect(wrong.error?.issues[0]?.message).toBe('Stato di pagamento non valido: unpaid, partial, paid o reversed');
+    const wrongSummary = invoiceMonthlySummaryQuerySchema.safeParse({ direction: 'issued', year: '2026', paymentStatus: 'stornata' });
+    expect(wrongSummary.error?.issues[0]?.message).toBe('Stato di pagamento non valido: unpaid, partial, paid o reversed');
+  });
+});
+
 describe('riepilogo per mese delle fatture', () => {
   it('verso e anno obbligatori; gli stessi filtri dell\'elenco; niente paginazione', () => {
     expect(invoiceMonthlySummaryQuerySchema.parse({ direction: 'issued', year: '2026' })).toEqual({ direction: 'issued', year: 2026 });

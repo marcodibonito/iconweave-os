@@ -241,7 +241,7 @@ function ListBody({
       <InvoiceTable data={data} direction={direction} caption={caption} showCounterparty pages={summary.pages} />
       <Pagination {...summary} />
       <p className="card-note">
-        Dovuto: somma delle rate valide (il totale se non ce ne sono). Residuo: rate valide ancora da {direction === 'issued' ? 'incassare' : 'pagare'}.
+        Dovuto: somma delle rate valide (il totale se non ce ne sono; zero se sono tutte stornate). Residuo: rate valide ancora da {direction === 'issued' ? 'incassare' : 'pagare'}.
         Stato e importi li calcola il sistema dalle rate lette da Fatture in Cloud. La riga di totale somma tutti i documenti
         che corrispondono a periodo, ricerca e filtri{summary.pages > 1 ? ', anche quelli delle altre pagine' : ''}; le note di
         credito si sottraggono e valute diverse restano su righe separate.

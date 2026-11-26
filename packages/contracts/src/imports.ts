@@ -65,6 +65,8 @@ export const IMPORT_WARNING_CODES = [
   'LIST_CHANGED',
   /** Troppi avvisi: gli altri sono solo contati. */
   'WARNINGS_TRUNCATED',
+  /** Conti di pagamento non letti (permesso mancante o errore): i documenti sono importati, i conti restano quelli di prima. */
+  'PAYMENT_ACCOUNTS_NOT_READ',
 ] as const;
 export type ImportWarningCode = (typeof IMPORT_WARNING_CODES)[number];
 

@@ -45,7 +45,7 @@ export const INSTALLMENT_SITUATION: Readonly<Record<InstallmentMatchSituation, {
   paid_at_bank_not_in_fic: {
     label: 'Pagata in banca, non in FIC',
     tone: 'accent',
-    text: 'coperta da un movimento, ma in Fatture in Cloud risulta ancora da pagare: va segnata là (il sistema non scrive su Fatture in Cloud)',
+    text: 'coperta da un movimento, ma in Fatture in Cloud risulta ancora da pagare: si registra là solo con il tuo consenso, da «Registra in Fatture in Cloud»',
   },
   open: { label: 'Da pagare', tone: 'neutral', text: 'non pagata e senza movimenti' },
 };
