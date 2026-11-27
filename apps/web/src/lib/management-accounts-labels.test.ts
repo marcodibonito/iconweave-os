@@ -1,14 +1,21 @@
-import type { ManagementAccount } from '@iconweave/contracts';
+import type { ManagementAccount, ManagementAccountsResponse } from '@iconweave/contracts';
 import { describe, expect, it } from 'vitest';
+import { DEMO_MANAGEMENT, DEMO_MANAGEMENT_EMPTY } from '../app/anteprima-stile/management-accounts-preview-data';
 import {
+  balancesStatus,
+  cashStatus,
+  comparisonStatus,
+  competenceStatus,
   coverageSentence,
   expensesHref,
   invoicesHref,
   missingBalanceText,
   movementsHref,
+  openPositionsStatus,
   percentText,
   readManagementYear,
   signedAmount,
+  signedAmountText,
   vatRateConfirm,
   vatRateOutcome,
 } from './management-accounts-labels';
@@ -69,5 +76,71 @@ describe('parole', () => {
     expect(vatRateOutcome('aliquota-salvata')?.tone).toBe('success');
     expect(vatRateOutcome('toString')).toBeNull();
     expect(vatRateOutcome(undefined)).toBeNull();
+  });
+});
+
+// Stato in breve delle schede del bilancio (Prompt 2 della puntata 60): i numeri dell'API come arrivano, formattati come
+// nella pagina, con il «−» per i negativi; nessun ricalcolo.
+const eur = (value: string) => formatted(value);
+const withData = (over: Partial<ManagementAccountsResponse>): ManagementAccountsResponse => ({ ...DEMO_MANAGEMENT, ...over });
+
+describe('stato in breve delle sezioni del bilancio', () => {
+  it('importo come testo semplice: il meno per i negativi, il più solo se chiesto e mai sullo zero', () => {
+    expect(signedAmountText('-1234.50')).toBe(`−${eur('1.234,50')}`);
+    expect(signedAmountText('1234.50')).toBe(eur('1.234,50'));
+    expect(signedAmountText('1234.50', true)).toBe(`+${eur('1.234,50')}`);
+    expect(signedAmountText('0.00', true)).toBe(eur('0,00'));
+    expect(signedAmountText('-0.00')).toBe(eur('0,00'));
+  });
+
+  it('competenza: il risultato dell’anno come arriva; negativo in rosso col meno', () => {
+    expect(competenceStatus(DEMO_MANAGEMENT)).toEqual([{ label: `Risultato ${eur('43.338,41')}`, tone: 'neutral' }]);
+    const loss = withData({ competence: { ...DEMO_MANAGEMENT.competence, result: { ...DEMO_MANAGEMENT.competence.result, total: '-1500.00' } } });
+    expect(competenceStatus(loss)).toEqual([{ label: `Risultato −${eur('1.500,00')}`, tone: 'danger' }]);
+  });
+
+  it('cassa: il saldo netto, con «Estratti incompleti» se un mese è scoperto o in parte; «Nessun conto» senza conti', () => {
+    expect(cashStatus(DEMO_MANAGEMENT)).toEqual([
+      { label: `Saldo netto ${eur('38.394,10')}`, tone: 'neutral' },
+      { label: 'Estratti incompleti', tone: 'warning' },
+    ]);
+    const covered = withData({ coverage: Array.from({ length: 12 }, (_, index) => (index < 11 ? 'covered' : 'future')) });
+    expect(cashStatus(covered)).toEqual([{ label: `Saldo netto ${eur('38.394,10')}`, tone: 'neutral' }]);
+    const partial = withData({ coverage: [...covered.coverage.slice(0, 10), 'partial', 'future'] });
+    expect(cashStatus(partial).map((item) => item.label)).toContain('Estratti incompleti');
+    const negative = withData({ cash: { ...DEMO_MANAGEMENT.cash, net: { ...DEMO_MANAGEMENT.cash.net, total: '-20.00' } }, coverage: covered.coverage });
+    expect(cashStatus(negative)).toEqual([{ label: `Saldo netto −${eur('20,00')}`, tone: 'danger' }]);
+    expect(cashStatus(DEMO_MANAGEMENT_EMPTY)).toEqual([
+      { label: `Saldo netto ${eur('0,00')}`, tone: 'neutral' },
+      { label: 'Nessun conto', tone: 'warning' },
+    ]);
+  });
+
+  it('saldi: il totale all’ultimo mese chiuso, oppure quali conti mancano; «Nessun conto» e nessun mese chiuso detti', () => {
+    expect(balancesStatus(DEMO_MANAGEMENT)).toEqual([{ label: `A fine ottobre ${eur('48.205,00')}`, tone: 'neutral' }]);
+    const totals = [...DEMO_MANAGEMENT.totalBalances];
+    totals[9] = { balance: null, reason: 'NO_COVERING_STATEMENT', missingAccountIds: [DEMO_MANAGEMENT.accounts[1]?.id ?? ''] };
+    const name = DEMO_MANAGEMENT.accounts[1]?.name ?? '';
+    expect(balancesStatus(withData({ totalBalances: totals }))).toEqual([{ label: `A fine ottobre manca il saldo di ${name}`, tone: 'warning' }]);
+    const allOpen = DEMO_MANAGEMENT.totalBalances.map(() => ({ balance: null, reason: 'MONTH_NOT_ENDED' as const, missingAccountIds: [] }));
+    expect(balancesStatus(withData({ totalBalances: allOpen }))).toEqual([{ label: 'Nessun mese ancora chiuso', tone: 'neutral' }]);
+    expect(balancesStatus(DEMO_MANAGEMENT_EMPTY)).toEqual([{ label: 'Nessun conto', tone: 'warning' }]);
+  });
+
+  it('crediti e debiti: residuo aperto e scaduto di ciascuno; scaduto in evidenza solo se c’è', () => {
+    expect(openPositionsStatus(DEMO_MANAGEMENT)).toEqual([
+      { label: `Crediti ${eur('7.320,00')}, scaduti ${eur('2.440,00')}`, tone: 'warning' },
+      { label: `Debiti ${eur('488,00')}, scaduti ${eur('0,00')}`, tone: 'neutral' },
+    ]);
+  });
+
+  it('confronto: la variazione del risultato col segno e la percentuale dell’API; senza percentuale non la inventa', () => {
+    expect(comparisonStatus(DEMO_MANAGEMENT)).toEqual([{ label: `Risultato +${eur('7.238,41')} (+20,6%) sul 2025`, tone: 'neutral' }]);
+    const rows = DEMO_MANAGEMENT.comparison.rows.map((item) =>
+      item.key === 'result' ? { ...item, difference: '-300.00', change: { value: '-1.5', reason: null } } : item,
+    );
+    expect(comparisonStatus(withData({ comparison: { previousYear: 2025, rows } }))).toEqual([{ label: `Risultato −${eur('300,00')} (−1,5%) sul 2025`, tone: 'danger' }]);
+    expect(comparisonStatus(DEMO_MANAGEMENT_EMPTY)).toEqual([{ label: `Risultato ${eur('0,00')} sul 2023`, tone: 'neutral' }]);
+    expect(comparisonStatus(withData({ comparison: { previousYear: 2025, rows: [] } }))).toEqual([]);
   });
 });

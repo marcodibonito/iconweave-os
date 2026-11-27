@@ -104,6 +104,33 @@ Scelte del proprietario del 27/11/2026:
 >    giroconto, spesa a mano col movimento); copertura e saldi; il CSV (BOM, separatore, protezione delle formule);
 >    altra azienda ⇒ 404.
 
+### Prompt 2 — Le sezioni del bilancio comprimibili
+
+Origine: richiesta del proprietario del 27/11/2026, «anche nel bilancio inserisci il collapsable». È la stessa scheda
+comprimibile già usata in `/rapporti` (puntata 51, `CollapsibleCard`) e nei pareri sull'iniziativa (puntata 53).
+
+> In `/bilancio` le sei sezioni diventano schede comprimibili con `CollapsibleCard`: competenza, cassa, saldi a fine
+> mese, crediti e debiti aperti, confronto con l'anno prima, «Come leggere questi numeri».
+>
+> 1. All'apertura le schede sono chiuse. Nella riga chiusa ci sono il titolo e lo stato in breve, presi dai numeri
+>    dell'API senza ricalcolarli:
+>    - competenza: il risultato dell'anno;
+>    - cassa: il saldo netto, con «estratti incompleti» se un mese è scoperto;
+>    - saldi: il totale dei conti all'ultimo mese chiuso, oppure quali conti mancano;
+>    - crediti e debiti: il residuo aperto e lo scaduto;
+>    - confronto: la variazione del risultato;
+>    - «Come leggere questi numeri»: nessuno stato.
+> 2. Un'ancora dell'indirizzo che punta dentro una scheda la apre, come in `/rapporti`. Gli avvisi che non si possono
+>    perdere restano fuori dalle schede, sempre visibili:
+>    - l'avvertenza «non civilistico»;
+>    - l'anno con i rimandi;
+>    - «Scarica il CSV».
+> 3. Anche le demo di `/anteprima-stile` usano le schede. Prove:
+>    - lo stato in breve di ogni sezione;
+>    - il fatto che le schede sono chiuse all'apertura;
+>    - l'avvertenza fuori dalle schede;
+>    - la pagina provata anche a 375 px.
+
 ## Scaletta
 
 - **0:00 – 1:00** Che cosa è e che cosa non è: un bilancio gestionale, non quello del commercialista.
@@ -155,4 +182,9 @@ virgolette con un apostrofo davanti, gli importi negativi restano numeri. Nel fi
 IBAN.
 
 Le prove coprono lo scorporo, la competenza e la cassa sugli stessi dati senza doppioni, la copertura e i saldi, il CSV;
-le demo sono provate anche sul telefono. Con questo il blocco banca è completo.
+le demo sono provate anche sul telefono.
+
+Ultimo ritocco, chiesto dal proprietario: la pagina è lunga, e le sei sezioni diventano schede comprimibili come
+quelle dei rapporti. Chiuse all'apertura, ognuna dice nella riga il suo numero chiave: il risultato, il saldo netto con
+«estratti incompleti» se serve, il totale dei conti, crediti e debiti con lo scaduto, la variazione sull'anno prima.
+L'avvertenza e il file restano sempre in vista. Con questo il blocco banca è completo.

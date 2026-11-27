@@ -2,6 +2,7 @@
 // segno per la presentazione e indirizzi verso gli elenchi da cui vengono i numeri.
 import {
   type ManagementAccount,
+  type ManagementAccountsResponse,
   type ManagementBalanceReason,
   type ManagementCashLineKey,
   type ManagementComparisonKey,
@@ -11,6 +12,7 @@ import {
   type PresumedRateSourceValue,
   type PresumedVatRateValue,
 } from '@iconweave/contracts';
+import type { Label } from './crm-labels';
 import { formatAmount } from './format';
 import type { SearchParams } from './list-params';
 
@@ -118,6 +120,85 @@ export function coverageSentence(accounts: readonly ManagementAccount[], coverag
 export function missingBalanceText(missing: readonly string[], accounts: readonly ManagementAccount[]): string {
   const names = missing.map((id) => accounts.find((account) => account.id === id)?.name ?? 'un conto');
   return `manca il saldo di ${names.join(', ')}`;
+}
+
+// ——— stato in breve delle sezioni (riga chiusa delle schede) ———
+
+/** Importo dell'API come testo semplice, con il «−» se negativo (`plus`: anche il «+» se positivo, per le differenze). */
+export function signedAmountText(value: string, plus = false): string {
+  const shown = signedAmount(value);
+  if (shown.negative) return `−${shown.text}`;
+  return plus && /[1-9]/.test(value) ? `+${shown.text}` : shown.text;
+}
+
+/** Percentuale dell'API col segno («−15,5%», «+20,6%»), o null se non calcolabile. */
+function signedPercentText(value: string | null): string | null {
+  if (value === null) return null;
+  if (value.startsWith('-')) return /[1-9]/.test(value) ? `−${percentText(value.slice(1))}` : percentText(value.slice(1));
+  return /[1-9]/.test(value) ? `+${percentText(value)}` : percentText(value);
+}
+
+const negativeTone = (value: string) => (signedAmount(value).negative ? 'danger' : 'neutral');
+const hasAmount = (value: string) => !signedAmount(value).negative && /[1-9]/.test(value);
+
+/** Identificativi delle sei schede del bilancio: l'ancora `#<id>` le apre. */
+export const MANAGEMENT_SECTION_IDS = {
+  competence: 'competenza',
+  cash: 'cassa',
+  balances: 'saldi',
+  open: 'crediti-e-debiti',
+  comparison: 'confronto',
+  howToRead: 'come-leggere',
+} as const;
+export type ManagementSection = keyof typeof MANAGEMENT_SECTION_IDS;
+
+/** Competenza: il risultato dell'anno. */
+export function competenceStatus(data: ManagementAccountsResponse): Label[] {
+  const total = data.competence.result.total;
+  return [{ label: `Risultato ${signedAmountText(total)}`, tone: negativeTone(total) }];
+}
+
+/** Cassa: il saldo netto dell'anno, con «Estratti incompleti» se un mese passato non è coperto (o «Nessun conto»). */
+export function cashStatus(data: ManagementAccountsResponse): Label[] {
+  const total = data.cash.net.total;
+  const labels: Label[] = [{ label: `Saldo netto ${signedAmountText(total)}`, tone: negativeTone(total) }];
+  if (data.accounts.length === 0) labels.push({ label: 'Nessun conto', tone: 'warning' });
+  else if (data.coverage.some((state) => state === 'none' || state === 'partial')) labels.push({ label: 'Estratti incompleti', tone: 'warning' });
+  return labels;
+}
+
+/** Saldi: il totale dei conti alla fine dell'ultimo mese chiuso, oppure quali conti mancano. */
+export function balancesStatus(data: ManagementAccountsResponse): Label[] {
+  let last = -1;
+  data.totalBalances.forEach((cell, index) => {
+    if (cell.reason !== 'MONTH_NOT_ENDED') last = index;
+  });
+  if (data.accounts.length === 0) return [{ label: 'Nessun conto', tone: 'warning' }];
+  const cell = data.totalBalances[last];
+  if (cell === undefined) return [{ label: 'Nessun mese ancora chiuso', tone: 'neutral' }];
+  const month = MONTH_NAMES[last]?.toLowerCase() ?? '';
+  if (cell.balance !== null) return [{ label: `A fine ${month} ${signedAmountText(cell.balance)}`, tone: negativeTone(cell.balance) }];
+  if (cell.missingAccountIds.length > 0) return [{ label: `A fine ${month} ${missingBalanceText(cell.missingAccountIds, data.accounts)}`, tone: 'warning' }];
+  return [{ label: `A fine ${month} nessun saldo`, tone: 'warning' }];
+}
+
+/** Crediti e debiti: il residuo aperto e lo scaduto di ciascuno. */
+export function openPositionsStatus(data: ManagementAccountsResponse): Label[] {
+  const { receivables, payables } = data.open;
+  const part = (name: string, open: string, overdue: string): Label => ({
+    label: `${name} ${signedAmountText(open)}, scaduti ${signedAmountText(overdue)}`,
+    tone: hasAmount(overdue) ? 'warning' : 'neutral',
+  });
+  return [part('Crediti', receivables.open, receivables.overdue), part('Debiti', payables.open, payables.overdue)];
+}
+
+/** Confronto: la variazione del risultato sull'anno prima, con la percentuale se l'API la dà. */
+export function comparisonStatus(data: ManagementAccountsResponse): Label[] {
+  const row = data.comparison.rows.find((item) => item.key === 'result');
+  if (row === undefined) return [];
+  const percent = signedPercentText(row.change.value);
+  const text = `Risultato ${signedAmountText(row.difference, true)}${percent === null ? '' : ` (${percent})`} sul ${data.comparison.previousYear}`;
+  return [{ label: text, tone: negativeTone(row.difference) }];
 }
 
 // ——— rimandi ———

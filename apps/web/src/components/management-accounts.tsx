@@ -11,8 +11,13 @@ import type {
 } from '@iconweave/contracts';
 import type { FinanceRatio } from '@iconweave/contracts';
 import Link from 'next/link';
+import type { Label } from '../lib/crm-labels';
 import {
+  balancesStatus,
   BALANCE_REASON_TEXT,
+  cashStatus,
+  comparisonStatus,
+  competenceStatus,
   CASH_LINE_LABEL,
   CASH_LINE_NOTE,
   COMPARISON_LABEL,
@@ -23,9 +28,11 @@ import {
   invoicesHref,
   missingBalanceText,
   MONTH_NAMES,
+  MANAGEMENT_SECTION_IDS,
   MONTH_SHORT,
   movementsHref,
   openInvoicesHref,
+  openPositionsStatus,
   percentText,
   rateLabel,
   signedAmount,
@@ -33,6 +40,7 @@ import {
   VAT_RATES_HREF,
 } from '../lib/management-accounts-labels';
 import { countLabel, formatDate } from '../lib/format';
+import { CollapsibleCard } from './collapsible-card';
 import { Pill } from './ui';
 
 /** Importo con il segno: negativo in rosso con il meno, anche in parole per i lettori di schermo. */
@@ -505,5 +513,56 @@ export function HowToReadManagement({ data }: { data: ManagementAccountsResponse
       <li>Crediti e debiti aperti: il residuo delle rate non pagate in Fatture in Cloud al {formatDate(data.today, 'long')}; il giorno della scadenza non è scaduto. Un incasso visto in banca ma non registrato in Fatture in Cloud resta aperto qui.</li>
       <li>Solo euro: i documenti in altre valute sono contati a parte, mai convertiti.</li>
     </ul>
+  );
+}
+
+const statusPills = (labels: Label[]) =>
+  labels.map((item) => (
+    <Pill key={item.label} tone={item.tone}>
+      {item.label}
+    </Pill>
+  ));
+
+/**
+ * Le sei sezioni del bilancio come schede comprimibili (`CollapsibleCard`), chiuse all'apertura, con il titolo e lo stato
+ * in breve nella riga chiusa (numeri dell'API come arrivano, `lib/management-accounts-labels.ts`); un'ancora `#<id>`
+ * della sezione o di un elemento dentro la apre. Avvertenza, anno e CSV restano fuori, nella pagina. `idPrefix` tiene
+ * distinti gli identificativi quando la pagina ne mostra più di una copia (le demo).
+ */
+export function ManagementSections({ data, idPrefix = '', className }: { data: ManagementAccountsResponse; idPrefix?: string; className?: string }) {
+  const id = (section: keyof typeof MANAGEMENT_SECTION_IDS) => `${idPrefix}${MANAGEMENT_SECTION_IDS[section]}`;
+  const card = { ...(className === undefined ? {} : { className }) };
+  return (
+    <>
+      <CollapsibleCard id={id('competence')} title={`Competenza ${data.year}`} status={statusPills(competenceStatus(data))} {...card}>
+        <p className="card-note">Ricavi e costi per data del documento o della spesa, imponibile in euro.</p>
+        <CompetenceTable data={data} />
+        <CompetenceNotes data={data} />
+      </CollapsibleCard>
+      <CollapsibleCard id={id('cash')} title={`Cassa ${data.year}`} status={statusPills(cashStatus(data))} {...card}>
+        <p className="card-note">Entrate e uscite dei conti di banca e PayPal per data contabile; giroconti esclusi.</p>
+        <CashTable data={data} />
+        {data.cash.partiallyMatched.movements > 0 && (
+          <p className="card-note">
+            {data.cash.partiallyMatched.movements} movimenti abbinati in parte: la parte non abbinata sta in «Altre entrate» o «Da classificare».
+          </p>
+        )}
+        <h3 className="fin-sub">Copertura degli estratti</h3>
+        <CoverageTable data={data} />
+      </CollapsibleCard>
+      <CollapsibleCard id={id('balances')} title="Saldi a fine mese" status={statusPills(balancesStatus(data))} {...card}>
+        <p className="card-note">Dal saldo finale di un estratto che copre il giorno, meno i movimenti successivi fino alla fine dell’estratto.</p>
+        <BalancesTable data={data} />
+      </CollapsibleCard>
+      <CollapsibleCard id={id('open')} title={`Crediti e debiti aperti al ${formatDate(data.today, 'long')}`} status={statusPills(openPositionsStatus(data))} {...card}>
+        <OpenPositionsTable data={data} />
+      </CollapsibleCard>
+      <CollapsibleCard id={id('comparison')} title={`Confronto con il ${data.comparison.previousYear}`} status={statusPills(comparisonStatus(data))} {...card}>
+        <ComparisonTable data={data} />
+      </CollapsibleCard>
+      <CollapsibleCard id={id('howToRead')} title="Come leggere questi numeri" {...card}>
+        <HowToReadManagement data={data} />
+      </CollapsibleCard>
+    </>
   );
 }

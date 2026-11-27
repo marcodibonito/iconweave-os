@@ -3,17 +3,8 @@
 // salvato). La pagina mostra i numeri come arrivano, con i rimandi agli elenchi da cui vengono; nessun calcolo qui.
 import type { ManagementAccountsResponse } from '@iconweave/contracts';
 import Link from 'next/link';
-import {
-  BalancesTable,
-  CashTable,
-  ComparisonTable,
-  CompetenceNotes,
-  CompetenceTable,
-  CoverageTable,
-  HowToReadManagement,
-  OpenPositionsTable,
-} from '../../components/management-accounts';
-import { buttonClass, Card, Notice, PageHeader } from '../../components/ui';
+import { ManagementSections } from '../../components/management-accounts';
+import { buttonClass, Notice, PageHeader } from '../../components/ui';
 import { WorkPage } from '../../components/work-page';
 import { apiGet } from '../../lib/api-data';
 import { formatDate, formatDateTime } from '../../lib/format';
@@ -42,42 +33,14 @@ export default async function ManagementAccountsPage({ searchParams }: { searchP
   return <ManagementAccountsView data={result.data} />;
 }
 
-/** Il bilancio dell’anno. */
+/** Il bilancio dell’anno: avvertenza fuori dalle schede, poi le sei sezioni comprimibili (chiuse all'apertura). */
 function ManagementAccountsView({ data }: { data: ManagementAccountsResponse }) {
   return (
     <WorkPage section="bilancio" header={<Header data={data} />}>
       <Notice tone="info">
         {data.disclaimer}. {MANAGEMENT_NOTE}
       </Notice>
-      <Card title={`Competenza ${data.year}`}>
-        <p className="card-note">Ricavi e costi per data del documento o della spesa, imponibile in euro.</p>
-        <CompetenceTable data={data} />
-        <CompetenceNotes data={data} />
-      </Card>
-      <Card title={`Cassa ${data.year}`}>
-        <p className="card-note">Entrate e uscite dei conti di banca e PayPal per data contabile; giroconti esclusi.</p>
-        <CashTable data={data} />
-        {data.cash.partiallyMatched.movements > 0 && (
-          <p className="card-note">
-            {data.cash.partiallyMatched.movements} movimenti abbinati in parte: la parte non abbinata sta in «Altre entrate» o «Da classificare».
-          </p>
-        )}
-        <h3 className="fin-sub">Copertura degli estratti</h3>
-        <CoverageTable data={data} />
-      </Card>
-      <Card title="Saldi a fine mese">
-        <p className="card-note">Dal saldo finale di un estratto che copre il giorno, meno i movimenti successivi fino alla fine dell’estratto.</p>
-        <BalancesTable data={data} />
-      </Card>
-      <Card title={`Crediti e debiti aperti al ${formatDate(data.today, 'long')}`}>
-        <OpenPositionsTable data={data} />
-      </Card>
-      <Card title={`Confronto con il ${data.comparison.previousYear}`}>
-        <ComparisonTable data={data} />
-      </Card>
-      <Card title="Come leggere questi numeri">
-        <HowToReadManagement data={data} />
-      </Card>
+      <ManagementSections data={data} />
     </WorkPage>
   );
 }

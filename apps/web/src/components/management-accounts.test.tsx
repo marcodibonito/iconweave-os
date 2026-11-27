@@ -2,7 +2,19 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { DEMO_MANAGEMENT, DEMO_MANAGEMENT_EMPTY, DEMO_VAT_RATES } from '../app/anteprima-stile/management-accounts-preview-data';
 import { CategoryVatRateList } from './category-vat-rates';
-import { BalancesTable, CashTable, ComparisonTable, CompetenceNotes, CompetenceTable, CoverageTable, OpenPositionsTable, SignedAmount } from './management-accounts';
+import { ManagementAccountsPreview } from '../app/anteprima-stile/management-accounts-preview';
+import { MANAGEMENT_SECTION_IDS } from '../lib/management-accounts-labels';
+import {
+  BalancesTable,
+  CashTable,
+  ComparisonTable,
+  CompetenceNotes,
+  CompetenceTable,
+  CoverageTable,
+  ManagementSections,
+  OpenPositionsTable,
+  SignedAmount,
+} from './management-accounts';
 
 // Componenti del bilancio gestionale (puntata 60) resi come testo, con i dati dell'anteprima (inventati).
 
@@ -77,5 +89,55 @@ describe('bilancio gestionale', () => {
     expect(html).toContain('0% (senza IVA)');
     expect(html).toContain('non più in Fatture in Cloud');
     expect(html).toContain('id="categoria-');
+  });
+});
+
+// Sezioni comprimibili (Prompt 2 della puntata 60): sei `<details>` chiusi all'apertura, con titolo e stato in breve nella
+// riga chiusa; l'avvertenza «non civilistico» resta fuori dalle schede.
+const summaries = (html: string): string[] => [...html.matchAll(/<summary[^>]*>([\s\S]*?)<\/summary>/g)].map((match) => match[1] ?? '');
+const detailsTags = (html: string): string[] => [...html.matchAll(/<details[^>]*>/g)].map((match) => match[0]);
+const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/[\u00a0\u202f]|&nbsp;/g, ' ').replace(/\s+/g, ' ');
+
+describe('sezioni comprimibili del bilancio', () => {
+  const html = renderToStaticMarkup(<ManagementSections data={DEMO_MANAGEMENT} />);
+
+  it('sei schede, tutte chiuse all’apertura, con l’id che l’ancora apre', () => {
+    const tags = detailsTags(html);
+    expect(tags).toHaveLength(6);
+    for (const tag of tags) expect(tag).not.toMatch(/\sopen=""/);
+    for (const id of Object.values(MANAGEMENT_SECTION_IDS)) expect(html).toContain(`id="${id}"`);
+  });
+
+  it('nella riga chiusa il titolo e lo stato in breve; «Come leggere questi numeri» senza stato', () => {
+    const rows = summaries(html).map(text);
+    expect(rows).toHaveLength(6);
+    expect(rows[0]).toContain('Competenza 2026');
+    expect(rows[0]).toContain('Risultato 43.338,41 €');
+    expect(rows[1]).toContain('Saldo netto 38.394,10 €');
+    expect(rows[1]).toContain('Estratti incompleti');
+    expect(rows[2]).toContain('A fine ottobre 48.205,00 €');
+    expect(rows[3]).toContain('Crediti 7.320,00 €, scaduti 2.440,00 €');
+    expect(rows[3]).toContain('Debiti 488,00 €, scaduti 0,00 €');
+    expect(rows[4]).toContain('Risultato +7.238,41 € (+20,6%) sul 2025');
+    expect(rows[5]).toContain('Come leggere questi numeri');
+    expect(summaries(html)[5]).not.toContain('ui-collapsible-status');
+  });
+
+  it('dentro le schede le tabelle di sempre; l’avvertenza «non civilistico» non è in nessuna scheda', () => {
+    expect(html).toContain('Saldo netto');
+    expect(html).toContain('Copertura degli estratti');
+    expect(html).not.toContain('non civilistico.');
+  });
+
+  it('nella demo l’avvertenza sta fuori dalle schede e gli id delle due copie non si ripetono', () => {
+    const demo = renderToStaticMarkup(<ManagementAccountsPreview />);
+    const disclaimer = demo.indexOf('Bilancio gestionale, non civilistico');
+    expect(disclaimer).toBeGreaterThan(-1);
+    expect(demo.lastIndexOf('<details', disclaimer)).toBe(-1);
+    expect(detailsTags(demo).filter((tag) => /id="bilancio-(demo|vuoto)-/.test(tag))).toHaveLength(12);
+    for (const tag of detailsTags(demo)) if (/id="bilancio-/.test(tag)) expect(tag).not.toMatch(/\sopen=""/);
+    const ids = [...demo.matchAll(/\sid="([^"]+)"/g)].map((match) => match[1]);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(text(demo)).toContain('Nessun conto');
   });
 });

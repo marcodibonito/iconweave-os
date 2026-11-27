@@ -166,10 +166,35 @@ export const DEMO_MANAGEMENT_EMPTY: ManagementAccountsResponse = {
     excluded: { issuedReversed: 0, issuedMissing: 0, receivedReversed: 0, receivedMissing: 0, droppedMovements: 0 },
     otherCurrencies: [],
   },
+  cash: {
+    income: plain(row([])),
+    outflow: plain(row([])),
+    net: plain(row([])),
+    lines: (Object.keys(cashLines) as ManagementCashLineKey[]).map((key) => ({ key, ...plain(row([])), movements: 0 })),
+    expenseCategories: [],
+    notExpenseReasons: [],
+    movements: 0,
+    transferMovements: 0,
+    partiallyMatched: { movements: 0, remainder: '0.00' },
+  },
   unclassifiedOutflows: { ...plain(row([])), movements: 0 },
   accounts: [],
   coverage: Array.from({ length: 12 }, () => 'none' as const),
   totalBalances: Array.from({ length: 12 }, () => ({ balance: null, reason: 'NO_COVERING_STATEMENT' as const, missingAccountIds: [] })),
+  open: {
+    receivables: { open: '0.00', overdue: '0.00', documents: 0, overdueDocuments: 0, installments: 0, withoutInstallments: { documents: 0, amount: '0.00' }, otherCurrencies: [], missingDocuments: 0 },
+    payables: { open: '0.00', overdue: '0.00', documents: 0, overdueDocuments: 0, installments: 0, withoutInstallments: { documents: 0, amount: '0.00' }, otherCurrencies: [], missingDocuments: 0 },
+  },
+  comparison: {
+    previousYear: 2023,
+    rows: (['revenue', 'costs', 'result', 'cash_income', 'cash_outflow', 'cash_net'] as const).map((key) => ({
+      key,
+      current: '0.00',
+      previous: '0.00',
+      difference: '0.00',
+      change: { value: null, reason: 'NON_POSITIVE_BASE' as const },
+    })),
+  },
 };
 
 export const DEMO_VAT_RATES: CategoryVatRatesResponse = {

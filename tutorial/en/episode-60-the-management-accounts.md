@@ -107,6 +107,33 @@ The owner's choices of 27/11/2026:
 >    transfer, manual expense with its movement); coverage and balances; the CSV (BOM, separator, formula protection);
 >    another company ⇒ 404.
 
+### Prompt 2 — Collapsible sections in the management accounts
+
+Source: the owner's request of 27/11/2026, «anche nel bilancio inserisci il collapsable». It is the same collapsible
+card already used in `/rapporti` (episode 51, `CollapsibleCard`) and in the initiative reviews (episode 53).
+
+> In `/bilancio` the six sections become collapsible cards with `CollapsibleCard`: accrual, cash, month-end balances,
+> open receivables and payables, comparison with the previous year, «How to read these numbers».
+>
+> 1. On opening the cards are closed. The closed row shows the title and a short status, taken from the API numbers
+>    without recomputing them:
+>    - accrual: the year's result;
+>    - cash: the net balance, with «incomplete statements» if a month is uncovered;
+>    - balances: the accounts' total at the last closed month, or which accounts are missing;
+>    - receivables and payables: the open residual and the overdue part;
+>    - comparison: the change in the result;
+>    - «How to read these numbers»: no status.
+> 2. An address anchor pointing inside a card opens it, as in `/rapporti`. The notices that must not be missed stay
+>    outside the cards, always visible:
+>    - the «not statutory» disclaimer;
+>    - the year with its links;
+>    - «Scarica il CSV».
+> 3. The `/anteprima-stile` demos use the cards too. Tests:
+>    - each section's short status;
+>    - the fact that the cards are closed on opening;
+>    - the disclaimer outside the cards;
+>    - the page also checked at 375 px.
+
 ## Outline
 
 - **0:00 – 1:00** What it is and what it is not: management accounts, not the accountant's statements.
@@ -157,4 +184,9 @@ starting with equals, plus, minus or at becomes a formula when you open it. Text
 negative amounts stay numbers. The file contains no counterparty names and no IBANs.
 
 The tests cover the net-out, accrual and cash on the same data without duplicates, coverage and balances, the CSV; the
-demos are checked on the phone too. With this the bank block is complete.
+demos are checked on the phone too.
+
+A last touch, asked by the owner: the page is long, and the six sections become collapsible cards like those of the
+reports. Closed on opening, each shows its key number in the row: the result, the net balance with «incomplete
+statements» when needed, the accounts' total, receivables and payables with the overdue part, the change on the previous
+year. The disclaimer and the file stay always in sight. With this the bank block is complete.

@@ -1974,9 +1974,15 @@ agli elenchi; «Scarica il CSV» dalla route di solo inoltro `app/bilancio/csv/r
 la sessione chiesta dal proxy), `/spese/categorie` (aliquote presunte con conferma, pulsante «Aliquote presunte» in
 `/spese`); etichette in `lib/management-accounts-labels.ts`, moduli in `lib/management-accounts-forms.ts`, componenti in
 `components/management-accounts.tsx`, `category-vat-rates.tsx`, `category-vat-rate-form.tsx`; demo in
-`/anteprima-stile`. Il rimando a crediti e debiti porta a `/fatture?stato=unpaid`, che mostra l'anno in corso.
-Prove: 4015 senza database (core 788, governor 121, contratti 419, database 65, integrations 366, API 122, worker 137,
-interfaccia 1997), 1938 su PostgreSQL reale (database 785, integrations 167, API 756, worker 230). Tutto il resto indicato qui
+`/anteprima-stile`. Il rimando a crediti e debiti porta a `/fatture?stato=unpaid`, che mostra l'anno in corso. Schede comprimibili (Prompt 2,
+richiesta del proprietario): le sei sezioni sono `CollapsibleCard` chiuse all'apertura (`ManagementSections` in
+`components/management-accounts.tsx`, usata da pagina e demo con `idPrefix`), con lo stato in breve dai numeri dell'API
+(`competenceStatus`, `cashStatus`, `balancesStatus`, `openPositionsStatus`, `comparisonStatus` in
+`lib/management-accounts-labels.ts`) e le ancore `#competenza`, `#cassa`, `#saldi`, `#crediti-e-debiti`, `#confronto`,
+`#come-leggere`; avvertenza, anno e «Scarica il CSV» restano fuori; `CollapsibleCard` accetta un `id` facoltativo e
+un'ancora sulla scheda stessa la apre.
+Prove: 4026 senza database (core 788, governor 121, contratti 419, database 65, integrations 366, API 122, worker 137,
+interfaccia 2008), 1938 su PostgreSQL reale (database 785, integrations 167, API 756, worker 230). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.
