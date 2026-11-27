@@ -35,10 +35,12 @@ import { ServiceUnavailable } from '../service-unavailable';
 import {
   requestBriefing,
   requestEveningReport,
+  requestTaskPlanning,
   requestSystemReport,
   requestWeeklyReview,
   saveBriefingSchedule,
   saveEveningReportSchedule,
+  saveTaskPlanningSchedule,
   saveSystemReportSchedule,
   saveWeeklyReviewSchedule,
 } from './actions';
@@ -60,6 +62,7 @@ const FILTERS: readonly FilterSpec[] = [
  */
 const REQUEST_ACTIONS = {
   'ceo.briefing': requestBriefing,
+  'ceo.task_planning': requestTaskPlanning,
   'ceo.evening_report': requestEveningReport,
   'cto.system_report': requestSystemReport,
   'rnd.weekly_review': requestWeeklyReview,
@@ -71,6 +74,7 @@ const REQUEST_ACTIONS = {
 /** Salvataggio della pianificazione di ogni compito, con il compito scritto nella Server Action. */
 const SCHEDULE_ACTIONS = {
   'ceo.briefing': saveBriefingSchedule,
+  'ceo.task_planning': saveTaskPlanningSchedule,
   'ceo.evening_report': saveEveningReportSchedule,
   'cto.system_report': saveSystemReportSchedule,
   'rnd.weekly_review': saveWeeklyReviewSchedule,

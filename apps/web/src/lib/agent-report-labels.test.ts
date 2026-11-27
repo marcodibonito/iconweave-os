@@ -185,9 +185,10 @@ describe('etichette dei rapporti degli agenti', () => {
 });
 
 describe('briefing del mattino del CEO', () => {
-  it('ogni compito ha le sue parole; prima il briefing, poi il rapporto della sera, il rapporto tecnico e la rassegna della ricerca; un compito sconosciuto resta leggibile', () => {
+  it('ogni compito ha le sue parole; prima il briefing, poi le proposte di compito, il rapporto della sera, il rapporto tecnico e la rassegna della ricerca; un compito sconosciuto resta leggibile', () => {
     expect(Object.keys(REPORT_TASKS).sort()).toEqual([...AGENT_REPORT_TASK_KEYS].sort());
-    expect(REPORT_TASK_ORDER).toEqual(['ceo.briefing', 'ceo.evening_report', 'cto.system_report', 'rnd.weekly_review']);
+    expect(REPORT_TASK_ORDER).toEqual(['ceo.briefing', 'ceo.task_planning', 'ceo.evening_report', 'cto.system_report', 'rnd.weekly_review']);
+    expect(reportTask('ceo.task_planning').title).toBe('Proposte di compito del CEO');
     expect(reportTask('ceo.evening_report').title).toBe('Rapporto della sera del CEO');
     expect(reportTask('ceo.briefing').title).toBe('Briefing del mattino del CEO');
     expect(reportTask('cto.system_report').title).toBe('Rapporto tecnico del CTO');

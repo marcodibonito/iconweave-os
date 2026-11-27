@@ -15,6 +15,12 @@ import {
   isValidConcurrentResearchCap,
   isValidDailyInitiativeCap,
 } from './initiative-caps.js';
+import {
+  DAILY_TASK_PROPOSAL_CAP_MAX,
+  DAILY_TASK_PROPOSAL_CAP_MIN,
+  dailyTaskProposalCapOf,
+  isValidDailyTaskProposalCap,
+} from './task-proposal-caps.js';
 
 /**
  * Capability: permesso di un agente su un'operazione. Senza capability l'azione è negata, anche se L0.
@@ -46,6 +52,8 @@ export interface PolicyLimits {
   dailyInitiativeCap?: number;
   /** Iniziative di ricerca contemporanee (autorizzate e non concluse), da 1 a 10. */
   concurrentResearchCap?: number;
+  /** Compiti proposti dal CEO (origine `ceo`) creati al giorno (fuso Europe/Rome), da 1 a 20. */
+  dailyTaskProposalCap?: number;
 }
 
 /** I campi ammessi in `limits`, con la loro regola e il messaggio. */
@@ -64,6 +72,11 @@ const LIMIT_RULES: ReadonlyArray<{ key: keyof PolicyLimits; valid: (value: unkno
     key: 'concurrentResearchCap',
     valid: isValidConcurrentResearchCap,
     message: `Tetto della ricerca contemporanea: intero da ${CONCURRENT_RESEARCH_CAP_MIN} a ${CONCURRENT_RESEARCH_CAP_MAX}`,
+  },
+  {
+    key: 'dailyTaskProposalCap',
+    valid: isValidDailyTaskProposalCap,
+    message: `Tetto dei compiti proposti dal CEO al giorno: intero da ${DAILY_TASK_PROPOSAL_CAP_MIN} a ${DAILY_TASK_PROPOSAL_CAP_MAX}`,
   },
 ];
 
@@ -235,6 +248,7 @@ const CAP_READERS: ReadonlyArray<readonly [string, (document: PolicyDocument) =>
   ['tetto delle decisioni giornaliere', dailyDecisionCapOf],
   ['tetto delle iniziative autonome al giorno', dailyInitiativeCapOf],
   ['tetto della ricerca contemporanea', concurrentResearchCapOf],
+  ['tetto dei compiti proposti dal CEO al giorno', dailyTaskProposalCapOf],
 ];
 
 const expiryTime = (value: string | null) => (value === null ? Number.POSITIVE_INFINITY : Date.parse(value));
@@ -311,7 +325,9 @@ export type PolicyCommand =
   /** Nuove iniziative autonome al giorno: alzarlo è un allentamento, abbassarlo una restrizione. */
   | { kind: 'set_daily_initiative_cap'; cap: number }
   /** Iniziative di ricerca contemporanee: alzarlo è un allentamento, abbassarlo una restrizione. */
-  | { kind: 'set_concurrent_research_cap'; cap: number };
+  | { kind: 'set_concurrent_research_cap'; cap: number }
+  /** Compiti proposti dal CEO al giorno: alzarlo o fissarlo è un allentamento, abbassarlo una restrizione. */
+  | { kind: 'set_daily_task_proposal_cap'; cap: number };
 
 /** Chi chiede la modifica: il proprietario (dalla sessione) o un agente. */
 export type PolicyActor = { kind: 'owner'; userId: string } | { kind: 'agent'; agentKey: string };
@@ -395,6 +411,16 @@ function applyCommand(
       };
     }
     return { ok: true, document: { ...document, limits: { ...document.limits, concurrentResearchCap: command.cap } } };
+  }
+  if (command.kind === 'set_daily_task_proposal_cap') {
+    if (!isValidDailyTaskProposalCap(command.cap)) {
+      return {
+        ok: false,
+        code: 'POLICY_INVALID',
+        message: `Il tetto dei compiti proposti dal CEO è un intero da ${DAILY_TASK_PROPOSAL_CAP_MIN} a ${DAILY_TASK_PROPOSAL_CAP_MAX}.`,
+      };
+    }
+    return { ok: true, document: { ...document, limits: { ...document.limits, dailyTaskProposalCap: command.cap } } };
   }
   const target = command.kind === 'grant' ? command.capability : command;
   const operation = findOperation(target.operationType);

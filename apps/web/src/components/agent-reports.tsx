@@ -13,7 +13,9 @@ import {
   isBriefingOutput,
   isCfoCommentaryOutput,
   isEveningReportOutput,
+  isTaskPlanningOutput,
   isInitiativeDossierOutput,
+  isAgentTaskUpdateOutput,
   isInitiativeOpinionOutput,
   isLeadQualificationOutput,
   isMailTriageOutput,
@@ -25,6 +27,7 @@ import {
   parseMailTriageChecks,
   type SystemReportOutput,
 } from '@iconweave/contracts';
+import { AgentTaskUpdateText } from './agent-task-update';
 import Link from 'next/link';
 import { VerdictPill } from './agent-cost';
 import { WeeklyReviewText } from './weekly-review';
@@ -68,6 +71,7 @@ import { ActionForm, SubmitButton } from './form';
 import { AlertIcon, AttentionIcon, CheckIcon, InfoIcon, ReportIcon } from './icons';
 import { CfoCommentaryText } from './cfo-commentary';
 import { EveningReportText } from './evening-report';
+import { TaskPlanningText } from './task-planning';
 import { LeadQualificationText } from './lead-qualification';
 import { MailTriageText } from './mail-triage';
 import { OfferDraftText } from './offer-draft';
@@ -285,8 +289,10 @@ export function ReportText({
   output: AgentReportOutput;
   taskKey?: string;
   report?: Pick<AgentReportResponse, 'id' | 'taskKey' | 'leadId' | 'opportunityId' | 'status' | 'output' | 'checks'> &
-    Partial<Pick<AgentReportResponse, 'input'>>;
+    Partial<Pick<AgentReportResponse, 'input' | 'taskProposals'>>;
 }) {
+  if (isTaskPlanningOutput(output)) return report ? <TaskPlanningText output={output} checks={report.checks} proposals={report.taskProposals ?? []} input={report.input} /> : <TaskPlanningText output={output} />;
+  if (isAgentTaskUpdateOutput(output)) return report ? <AgentTaskUpdateText output={output} checks={report.checks} /> : <AgentTaskUpdateText output={output} />;
   if (isInitiativeOpinionOutput(output)) return <InitiativeOpinionText output={output} checks={report?.checks ?? null} input={report?.input ?? null} />;
   if (isInitiativeDossierOutput(output)) return <InitiativeDossierText output={output} checks={report?.checks ?? null} input={report?.input ?? null} />;
   if (isWeeklyReviewOutput(output)) return report ? <WeeklyReviewText output={output} checks={report.checks} input={report.input ?? null} /> : <WeeklyReviewText output={output} />;

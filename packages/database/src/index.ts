@@ -47,8 +47,12 @@ export * from './management-accounts.js';
 export * from './system-report-facts.js';
 export * from './weekly-review-facts.js';
 export * from './initiative-dossier-facts.js';
+export * from './agent-tasks.js';
+export * from './agent-task-facts.js';
+export * from './agent-task-heartbeat.js';
 export * from './initiative-review-facts.js';
 export * from './logical-actions.js';
+export * from './task-planning.js';
 export { seedOwner, SYSTEM_AGENTS, type OwnerSeed, type OwnerSeedResult } from './seed.js';
 
 export interface DatabaseOptions {

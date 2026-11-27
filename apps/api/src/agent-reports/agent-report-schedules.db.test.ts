@@ -84,7 +84,7 @@ describe('pianificazione', () => {
     expect(reply.status).toBe(200);
     expect(reply.body.now).toBe(NOW);
     expect(reply.body.budgetConfigured).toBe(true);
-    expect(reply.body.items.map((i) => i.taskKey)).toEqual(['cto.system_report', 'ceo.briefing', 'ceo.evening_report', 'rnd.weekly_review']);
+    expect(reply.body.items.map((i) => i.taskKey)).toEqual(['cto.system_report', 'ceo.briefing', 'ceo.evening_report', 'rnd.weekly_review', 'ceo.task_planning']);
     expect(itemOf(reply, EVENING)).toMatchObject({ version: 0, enabled: false, proposed: { enabled: true, time: '19:00', weekdays: [1, 2, 3, 4, 5] } });
     expect(itemOf(reply)).toMatchObject({
       version: 0,

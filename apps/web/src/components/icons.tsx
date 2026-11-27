@@ -25,6 +25,7 @@ import {
   Info,
   Landmark,
   Lightbulb,
+  ListTodo,
   LogOut,
   Mail,
   Package,
@@ -132,6 +133,8 @@ export const InfoIcon = fromLucide(Info, 'InfoIcon');
 export const ReportIcon = fromLucide(FileChartColumn, 'ReportIcon');
 /** Iniziative: lampadina (un'idea da provare, con tetti e criteri). */
 export const InitiativeIcon = fromLucide(Lightbulb, 'InitiativeIcon');
+/** Compiti affidati agli agenti: l'elenco con le spunte. */
+export const TaskIcon = fromLucide(ListTodo, 'TaskIcon');
 /** Banca: il portafoglio (conti ed estratti conto). */
 export const BankIcon = fromLucide(Wallet, 'BankIcon');
 /** Spese: lo scontrino con l'euro (fatture ricevute, uscite senza fattura e spese a mano). */

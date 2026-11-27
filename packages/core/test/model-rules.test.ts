@@ -137,6 +137,12 @@ describe('compiti', () => {
       ['cto.initiative_review', 'cto', 'confidential', true],
       ['cfo.initiative_review', 'cfo', 'confidential', true],
       ['ceo.initiative_recommendation', 'ceo', 'confidential', true],
+      ['ceo.task_planning', 'ceo', 'confidential', true],
+      ['ceo.task_update', 'ceo', 'confidential', true],
+      ['cfo.task_update', 'cfo', 'confidential', true],
+      ['cmo.task_update', 'cmo', 'confidential', true],
+      ['cto.task_update', 'cto', 'confidential', true],
+      ['rnd.task_update', 'rnd', 'confidential', true],
       ['rnd.research', 'rnd', 'public', false],
     ]);
   });
@@ -150,8 +156,8 @@ describe('compiti', () => {
   });
 
   it('compiti per agente, in ordine; notifier non ne ha', () => {
-    expect(tasksOfAgent('cmo').map((t) => t.key)).toEqual(['cmo.drafting', 'cmo.initiative_review', 'cmo.lead_qualification', 'cmo.mail_triage', 'cmo.offer_draft']);
-    expect(tasksOfAgent('cto').map((t) => t.key)).toEqual(['cto.coding', 'cto.initiative_review', 'cto.offer_estimate', 'cto.system_report']);
+    expect(tasksOfAgent('cmo').map((t) => t.key)).toEqual(['cmo.drafting', 'cmo.initiative_review', 'cmo.lead_qualification', 'cmo.mail_triage', 'cmo.offer_draft', 'cmo.task_update']);
+    expect(tasksOfAgent('cto').map((t) => t.key)).toEqual(['cto.coding', 'cto.initiative_review', 'cto.offer_estimate', 'cto.system_report', 'cto.task_update']);
     expect(tasksOfAgent('notifier')).toEqual([]);
     expect(tasksOfAgent('sconosciuto')).toEqual([]);
     expect(MODEL_AGENT_KEYS).toEqual(['ceo', 'cfo', 'cmo', 'cto', 'rnd']);
@@ -482,6 +488,7 @@ describe('controllo di un’assegnazione proposta', () => {
       { taskKey: 'cmo.lead_qualification', dataClass: 'personal', entryId: 'voce-api', role: 'primary', region: 'us' },
       { taskKey: 'cmo.mail_triage', dataClass: 'personal', entryId: 'voce-api', role: 'primary', region: 'us' },
       { taskKey: 'cmo.offer_draft', dataClass: 'confidential', entryId: 'voce-api', role: 'primary', region: 'us' },
+      { taskKey: 'cmo.task_update', dataClass: 'confidential', entryId: 'voce-api', role: 'primary', region: 'us' },
     ]);
   });
 
@@ -492,6 +499,7 @@ describe('controllo di un’assegnazione proposta', () => {
       { taskKey: 'cmo.lead_qualification', dataClass: 'personal', entryId: 'voce-api', role: 'fallback', region: 'us' },
       { taskKey: 'cmo.mail_triage', dataClass: 'personal', entryId: 'voce-api', role: 'fallback', region: 'us' },
       { taskKey: 'cmo.offer_draft', dataClass: 'confidential', entryId: 'voce-api', role: 'fallback', region: 'us' },
+      { taskKey: 'cmo.task_update', dataClass: 'confidential', entryId: 'voce-api', role: 'fallback', region: 'us' },
     ]);
   });
 
@@ -508,6 +516,8 @@ describe('controllo di un’assegnazione proposta', () => {
       ['cmo.mail_triage', 'fallback'],
       ['cmo.offer_draft', 'primary'],
       ['cmo.offer_draft', 'fallback'],
+      ['cmo.task_update', 'primary'],
+      ['cmo.task_update', 'fallback'],
     ]);
   });
 
@@ -516,6 +526,7 @@ describe('controllo di un’assegnazione proposta', () => {
     // la rassegna settimanale e il dossier dell'iniziativa (dati riservati) non vanno negli Stati Uniti; la ricerca pubblica sì
     expect(assignmentViolations('rnd', apiEntry, null)).toEqual([
       { taskKey: 'rnd.initiative_dossier', dataClass: 'confidential', entryId: 'voce-api', role: 'primary', region: 'us' },
+      { taskKey: 'rnd.task_update', dataClass: 'confidential', entryId: 'voce-api', role: 'primary', region: 'us' },
       { taskKey: 'rnd.weekly_review', dataClass: 'confidential', entryId: 'voce-api', role: 'primary', region: 'us' },
     ]);
     expect(assignmentViolations('cto', euEntry, euEntry)).toEqual([]);
@@ -523,10 +534,12 @@ describe('controllo di un’assegnazione proposta', () => {
     expect(assignmentViolations('cto', apiEntry, euEntry)).toEqual([
       { taskKey: 'cto.initiative_review', dataClass: 'confidential', entryId: 'voce-api', role: 'primary', region: 'us' },
       { taskKey: 'cto.offer_estimate', dataClass: 'confidential', entryId: 'voce-api', role: 'primary', region: 'us' },
+      { taskKey: 'cto.task_update', dataClass: 'confidential', entryId: 'voce-api', role: 'primary', region: 'us' },
     ]);
     expect(assignmentViolations('rnd', { ...apiEntry, route: 'openai' }, null)).toEqual([
       { taskKey: 'rnd.initiative_dossier', dataClass: 'confidential', entryId: 'voce-api', role: 'primary', region: null },
       { taskKey: 'rnd.research', dataClass: 'public', entryId: 'voce-api', role: 'primary', region: null },
+      { taskKey: 'rnd.task_update', dataClass: 'confidential', entryId: 'voce-api', role: 'primary', region: null },
       { taskKey: 'rnd.weekly_review', dataClass: 'confidential', entryId: 'voce-api', role: 'primary', region: null },
     ]);
   });

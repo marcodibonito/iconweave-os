@@ -42,6 +42,7 @@ import { OutcomePreview } from './outcome-preview';
 import { ActionsPreview } from './actions-preview';
 import { AgentCostPreview } from './agent-cost-preview';
 import { InitiativesPreview } from './initiatives-preview';
+import { TasksPreview } from './tasks-preview';
 import { ReportsPreview } from './reports-preview';
 
 export const dynamic = 'force-dynamic';
@@ -279,6 +280,7 @@ export default function StylePreviewPage() {
           <OutcomePreview />
           <AgentCostPreview />
           <InitiativesPreview />
+          <TasksPreview />
           <GatesPreview />
         </div>
       </div>

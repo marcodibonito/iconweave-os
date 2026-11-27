@@ -1,0 +1,204 @@
+import {
+  AGENT_TASK_UPDATE_INPUT_LIMITS,
+  type AgentTaskLinkKind,
+  type AgentTaskUpdateFacts,
+  agentTaskUpdateOutputSchema,
+  parseAgentTaskUpdateChecks,
+} from '@iconweave/contracts';
+import {
+  type AgentTaskAgentKey,
+  agentTaskDaysToDeadline,
+  type AgentTaskOrigin,
+  type AgentTaskStatus,
+  FINAL_AGENT_TASK_STATUSES,
+  formatEurAmount,
+  parseEurAmount,
+  romeDate,
+} from '@iconweave/core';
+import { and, desc, eq, sql } from 'drizzle-orm';
+import { agentTaskLinkOf, readAgentTaskSpending } from './agent-tasks.js';
+import { agentReports, agentTaskNotes, agentTasks, clients, initiatives, leads, opportunities } from './generated/schema.js';
+import type { Database } from './index.js';
+import { cleanReportText } from './weekly-review-facts.js';
+
+// Dati dell'aggiornamento dell'agente su un compito (`<agente>.task_update`, migrazione 0060): UNA transazione
+// `repeatable read, read only`, forma chiusa `agentTaskUpdateFactsSchema` di contracts. Escono il compito (testi del
+// proprietario ripuliti da `redactForModel` e dai nomi degli utenti, troncati), la spesa dei modelli del compito
+// calcolata dal codice, le ultime note del proprietario con un riferimento «N1»…, gli ultimi aggiornamenti completati
+// con i controlli superati «U1»… e del collegamento solo il tipo e il titolo ripulito: di un lead l'azienda, mai il
+// contatto; di un cliente il nome solo se è un'azienda. Mai email, telefoni, partite IVA, IBAN né importi delle fatture.
+
+/** Compito sparito (o di un'altra azienda): nulla parte verso il modello. */
+export class AgentTaskSubjectMissing extends Error {
+  constructor() {
+    super('Compito non trovato');
+    this.name = 'AgentTaskSubjectMissing';
+  }
+}
+
+/** Compito concluso, respinto o annullato dopo la richiesta. */
+export class AgentTaskSubjectClosed extends Error {
+  constructor() {
+    super('Compito concluso');
+    this.name = 'AgentTaskSubjectClosed';
+  }
+}
+
+/** Compito affidato nel frattempo a un altro agente. */
+export class AgentTaskSubjectAgentMismatch extends Error {
+  constructor() {
+    super('Compito di un altro agente');
+    this.name = 'AgentTaskSubjectAgentMismatch';
+  }
+}
+
+const L = AGENT_TASK_UPDATE_INPUT_LIMITS;
+
+/** Importo `numeric` del database ⇒ euro con quattro decimali. */
+const euro4 = (text: string): string => formatEurAmount(parseEurAmount(text));
+
+export async function readAgentTaskUpdateFacts(
+  db: Database,
+  input: { organizationId: string; now: Date; agentTaskId: string; agentKey: AgentTaskAgentKey },
+): Promise<AgentTaskUpdateFacts> {
+  const { organizationId, now, agentTaskId } = input;
+  return db.transaction(
+    async (tx) => {
+      const [task] = await tx
+        .select()
+        .from(agentTasks)
+        .where(and(eq(agentTasks.organizationId, organizationId), eq(agentTasks.id, agentTaskId)))
+        .limit(1);
+      if (!task) throw new AgentTaskSubjectMissing();
+      if (FINAL_AGENT_TASK_STATUSES.includes(task.status as AgentTaskStatus)) throw new AgentTaskSubjectClosed();
+      if (task.agentKey !== input.agentKey) throw new AgentTaskSubjectAgentMismatch();
+
+      const userRows = await tx.execute<{ full_name: string }>(sql`select full_name from users where organization_id = ${organizationId}`);
+      const names = [...userRows].map((row) => row.full_name);
+
+      const [spendingMap, noteRows, [noteCount], updateRows] = await Promise.all([
+        readAgentTaskSpending(tx, organizationId, [agentTaskId]),
+        tx
+          .select({ body: agentTaskNotes.body, createdAt: agentTaskNotes.createdAt })
+          .from(agentTaskNotes)
+          .where(and(eq(agentTaskNotes.organizationId, organizationId), eq(agentTaskNotes.agentTaskId, agentTaskId)))
+          .orderBy(desc(agentTaskNotes.createdAt), desc(agentTaskNotes.id))
+          .limit(L.notes),
+        tx
+          .select({ n: sql<number>`count(*)::int` })
+          .from(agentTaskNotes)
+          .where(and(eq(agentTaskNotes.organizationId, organizationId), eq(agentTaskNotes.agentTaskId, agentTaskId))),
+        tx
+          .select({ output: agentReports.output, outputChecks: agentReports.outputChecks, finishedAt: agentReports.finishedAt })
+          .from(agentReports)
+          .where(
+            and(
+              eq(agentReports.organizationId, organizationId),
+              eq(agentReports.agentTaskId, agentTaskId),
+              eq(agentReports.status, 'completed'),
+            ),
+          )
+          .orderBy(desc(agentReports.finishedAt), desc(agentReports.id)),
+      ]);
+
+      const spending = spendingMap.get(agentTaskId) ?? { chargedEur: '0.0000', reservedEur: '0.0000' };
+      const charged = parseEurAmount(spending.chargedEur);
+      const reserved = parseEurAmount(spending.reservedEur);
+      const max = task.maxCostEur === null ? null : parseEurAmount(task.maxCostEur);
+
+      // Aggiornamenti completati con la risposta leggibile e i controlli superati: con errori gravi non si riprendono.
+      const usable = updateRows.flatMap((row) => {
+        const parsed = agentTaskUpdateOutputSchema.safeParse(row.output);
+        const checks = parseAgentTaskUpdateChecks(row.outputChecks);
+        if (!parsed.success || !checks?.passed || row.finishedAt === null) return [];
+        return [{ output: parsed.data, finishedAt: new Date(row.finishedAt) }];
+      });
+
+      const link = agentTaskLinkOf(task);
+      let linkTitle: string | null = null;
+      if (link) linkTitle = await readLinkTitle(tx, organizationId, link.kind, link.id);
+
+      return {
+        schemaVersion: 1,
+        today: romeDate(now),
+        agentKey: task.agentKey as AgentTaskAgentKey,
+        task: {
+          version: task.version,
+          origin: task.origin as AgentTaskOrigin,
+          status: task.status as AgentTaskStatus,
+          title: cleanReportText(task.title, L.title, names).text ?? '',
+          description: cleanReportText(task.description, L.description, names).text ?? '',
+          deadline: task.deadline,
+          daysToDeadline: agentTaskDaysToDeadline(task.deadline, now),
+          createdOn: romeDate(new Date(task.createdAt)),
+        },
+        spending: {
+          maxCostEur: max === null ? null : formatEurAmount(max),
+          chargedEur: euro4(spending.chargedEur),
+          reservedEur: euro4(spending.reservedEur),
+          reached: max !== null && charged + reserved >= max,
+        },
+        notes: {
+          total: noteCount?.n ?? 0,
+          items: noteRows.map((note, index) => ({
+            ref: `N${index + 1}`,
+            at: new Date(note.createdAt).toISOString(),
+            text: cleanReportText(note.body, L.note, names).text ?? '',
+          })),
+        },
+        updates: {
+          total: usable.length,
+          items: usable.slice(0, L.updates).map((update, index) => ({
+            ref: `U${index + 1}`,
+            at: update.finishedAt.toISOString(),
+            summary: cleanReportText(update.output.summary, L.updateText, names).text ?? '',
+            nextStep: cleanReportText(update.output.nextStep, L.updateText, names).text ?? '',
+            suggestedStatus: update.output.suggestedStatus,
+          })),
+        },
+        link: link ? { kind: link.kind, title: linkTitle === null ? null : cleanReportText(linkTitle, L.linkTitle, names).text } : null,
+      };
+    },
+    { isolationLevel: 'repeatable read', accessMode: 'read only' },
+  );
+}
+
+type Reader = Pick<Parameters<Parameters<Database['transaction']>[0]>[0], 'select'>;
+
+/** Titolo che può uscire verso il modello: di un lead l'azienda (mai il contatto), di un cliente il nome solo se azienda. */
+async function readLinkTitle(tx: Reader, organizationId: string, kind: AgentTaskLinkKind, id: string): Promise<string | null> {
+  switch (kind) {
+    case 'initiative': {
+      const [row] = await tx
+        .select({ title: initiatives.title })
+        .from(initiatives)
+        .where(and(eq(initiatives.organizationId, organizationId), eq(initiatives.id, id)))
+        .limit(1);
+      return row?.title ?? null;
+    }
+    case 'opportunity': {
+      const [row] = await tx
+        .select({ title: opportunities.title })
+        .from(opportunities)
+        .where(and(eq(opportunities.organizationId, organizationId), eq(opportunities.id, id)))
+        .limit(1);
+      return row?.title ?? null;
+    }
+    case 'lead': {
+      const [row] = await tx
+        .select({ company: leads.companyName })
+        .from(leads)
+        .where(and(eq(leads.organizationId, organizationId), eq(leads.id, id)))
+        .limit(1);
+      return row?.company ?? null;
+    }
+    case 'client': {
+      const [row] = await tx
+        .select({ name: clients.name, kind: clients.kind })
+        .from(clients)
+        .where(and(eq(clients.organizationId, organizationId), eq(clients.id, id)))
+        .limit(1);
+      return row?.kind === 'company' ? row.name : null;
+    }
+  }
+}

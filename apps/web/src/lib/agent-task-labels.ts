@@ -1,0 +1,302 @@
+// Compiti degli agenti, note e battito (migrazione 0060): parole, colori e rimandi. Solo presentazione dei dati dell'API;
+// le transizioni ammesse, i motivi obbligatori, i salti del battito e la stima del mese li calcola il codice del server.
+// L'agente è in autonomia A: lo stato suggerito di un aggiornamento è solo da leggere, nessuno lo applica.
+import {
+  AGENT_TASK_AGENT_KEYS,
+  AGENT_TASK_ORIGINS,
+  AGENT_TASK_STATUSES,
+  type AgentTaskAgentKey,
+  type AgentTaskLinkKind,
+  type AgentTaskOrigin,
+  type AgentTaskStatus,
+  type AgentTaskSuggestedStatus,
+  type AgentTaskUpdateChecks,
+  type AgentTaskUpdateCheckKind,
+  type AgentTaskUpdateGraveError,
+  type HeartbeatIntervalValue,
+  type HeartbeatSkipCodeValue,
+} from '@iconweave/contracts';
+import type { Label } from './crm-labels';
+import type { FilterSpec } from './list-params';
+import { eurText } from './model-budget-labels';
+
+export const AGENT_TASK_BASE = '/compiti';
+export const HEARTBEAT_HREF = '/impostazioni/battito';
+export const agentTaskHref = (id: string): string => `${AGENT_TASK_BASE}/${encodeURIComponent(id)}`;
+/** Ancore della scheda del compito. */
+export const UPDATES_ANCHOR = 'aggiornamenti';
+export const NOTES_ANCHOR = 'note';
+
+export const AUTONOMY_NOTE =
+  'Gli agenti sono in autonomia A: rispondono con aggiornamenti da leggere e suggeriscono uno stato, ma solo tu crei, cambi e chiudi i compiti.';
+
+export const AGENT_TASK_STATUS: Readonly<Record<AgentTaskStatus, Label>> = {
+  proposed: { label: 'Proposto', tone: 'accent' },
+  open: { label: 'Aperto', tone: 'medium' },
+  in_progress: { label: 'In corso', tone: 'success' },
+  blocked: { label: 'Bloccato', tone: 'danger' },
+  done: { label: 'Fatto', tone: 'neutral' },
+  rejected: { label: 'Rifiutato', tone: 'neutral' },
+  cancelled: { label: 'Annullato', tone: 'neutral' },
+};
+
+export const AGENT_TASK_ORIGIN: Readonly<Record<AgentTaskOrigin, string>> = {
+  owner: 'Scritto da te',
+  ceo: 'Proposto dal CEO',
+};
+
+export const AGENT_TASK_AGENT: Readonly<Record<AgentTaskAgentKey, string>> = {
+  ceo: 'CEO',
+  cfo: 'CFO',
+  cmo: 'CMO',
+  cto: 'CTO',
+  rnd: 'R&D',
+};
+
+export const AGENT_TASK_AGENT_OPTIONS = AGENT_TASK_AGENT_KEYS.map((key) => ({ value: key, label: AGENT_TASK_AGENT[key] }));
+
+export const AGENT_TASK_FILTERS: readonly FilterSpec[] = [
+  { param: 'stato', apiParam: 'status', values: AGENT_TASK_STATUSES },
+  { param: 'agente', apiParam: 'agentKey', values: AGENT_TASK_AGENT_KEYS },
+  { param: 'origine', apiParam: 'origin', values: AGENT_TASK_ORIGINS },
+];
+
+export const LINK_KIND: Readonly<Record<AgentTaskLinkKind, { label: string; href: (id: string) => string }>> = {
+  initiative: { label: 'Iniziativa', href: (id) => `/iniziative/${encodeURIComponent(id)}` },
+  opportunity: { label: 'Trattativa', href: (id) => `/crm/trattative/${encodeURIComponent(id)}` },
+  lead: { label: 'Lead', href: (id) => `/crm/lead/${encodeURIComponent(id)}` },
+  client: { label: 'Cliente', href: (id) => `/clienti/${encodeURIComponent(id)}` },
+};
+
+/** Campo del modulo per ogni tipo di collegamento (uno solo alla volta). */
+export const LINK_FIELD: Readonly<Record<AgentTaskLinkKind, 'initiativeId' | 'opportunityId' | 'leadId' | 'clientId'>> = {
+  initiative: 'initiativeId',
+  opportunity: 'opportunityId',
+  lead: 'leadId',
+  client: 'clientId',
+};
+
+/** Comando di un cambio di stato: etichetta del pulsante, conferma e se è il passo principale. */
+export function transitionCommand(from: AgentTaskStatus, to: AgentTaskStatus): { label: string; confirm: string; primary: boolean } {
+  switch (to) {
+    case 'open':
+      return from === 'proposed'
+        ? { label: 'Accetta la proposta', confirm: 'Il compito diventa aperto e l’agente può darti aggiornamenti.', primary: true }
+        : { label: 'Riapri', confirm: 'Il compito torna aperto.', primary: false };
+    case 'in_progress':
+      return from === 'blocked'
+        ? { label: 'Sblocca', confirm: 'Il compito torna in corso.', primary: true }
+        : { label: 'Segna in corso', confirm: 'Il compito risulta in corso.', primary: true };
+    case 'blocked':
+      return { label: 'Segna bloccato', confirm: 'Scrivi che cosa lo blocca: il motivo resta nella storia.', primary: false };
+    case 'done':
+      return { label: 'Segna fatto', confirm: 'Il compito si chiude come fatto: non cambia più, niente note né aggiornamenti.', primary: false };
+    case 'rejected':
+      return { label: 'Rifiuta la proposta', confirm: 'La proposta si chiude come rifiutata, con il motivo: non cambia più.', primary: false };
+    case 'cancelled':
+      return { label: 'Annulla il compito', confirm: 'Il compito si chiude come annullato, con il motivo: non cambia più.', primary: false };
+    case 'proposed':
+      return { label: 'Proponi', confirm: '', primary: false };
+  }
+}
+
+export const SUGGESTED_STATUS: Readonly<Record<AgentTaskSuggestedStatus, Label & { text: string }>> = {
+  continua: { label: 'Continua', tone: 'success', text: 'Secondo l’agente il compito va avanti.' },
+  bloccato: { label: 'Bloccato', tone: 'warning', text: 'Secondo l’agente serve qualcosa da te.' },
+  da_chiudere: { label: 'Da chiudere', tone: 'accent', text: 'Secondo l’agente dai dati il compito sembra concluso.' },
+};
+
+export const SUGGESTED_STATUS_NOTE = 'Lo stato suggerito è solo da leggere: non cambia il compito. Sei tu a decidere con i comandi della scheda.';
+
+export const HEARTBEAT_INTERVAL_TEXT: Readonly<Record<HeartbeatIntervalValue, string>> = {
+  '15m': 'ogni 15 minuti',
+  '30m': 'ogni 30 minuti',
+  '1h': 'ogni ora',
+  '2h': 'ogni 2 ore',
+  '4h': 'ogni 4 ore',
+  '6h': 'ogni 6 ore',
+  '12h': 'ogni 12 ore',
+  '24h': 'una volta al giorno',
+};
+
+export const HEARTBEAT_INTERVAL_OPTIONS = (Object.keys(HEARTBEAT_INTERVAL_TEXT) as HeartbeatIntervalValue[]).map((value) => ({
+  value,
+  label: HEARTBEAT_INTERVAL_TEXT[value],
+}));
+
+export const intervalText = (value: string | null): string =>
+  value !== null && Object.hasOwn(HEARTBEAT_INTERVAL_TEXT, value) ? HEARTBEAT_INTERVAL_TEXT[value as HeartbeatIntervalValue] : '—';
+
+export const HEARTBEAT_SKIP_TEXT: Readonly<Record<HeartbeatSkipCodeValue, { label: string; text: string; href?: string; linkLabel?: string }>> = {
+  EMERGENCY_STOP: { label: 'Arresto di emergenza', text: 'L’arresto di emergenza è attivo: nessun modello viene chiamato.', href: '/impostazioni', linkLabel: 'Arresto di emergenza' },
+  BUDGET_NOT_SET: { label: 'Tetto di spesa assente', text: 'Senza un tetto di spesa dei modelli nessun aggiornamento parte.', href: '/impostazioni/modelli/spesa', linkLabel: 'Spesa dei modelli' },
+  BUDGET_EXHAUSTED: { label: 'Tetto di spesa raggiunto', text: 'Il prossimo aggiornamento supererebbe il tetto del mese, del giorno o della chiamata.', href: '/impostazioni/modelli/spesa', linkLabel: 'Spesa dei modelli' },
+  AGENT_MISSING: { label: 'Agente mancante', text: 'L’agente del compito non è registrato o è disattivato.', href: '/impostazioni/agenti', linkLabel: 'Agenti e permessi' },
+  MODEL_NOT_ASSIGNED: { label: 'Nessun modello', text: 'L’agente del compito non ha un modello assegnato.', href: '/impostazioni/modelli', linkLabel: 'Modelli degli agenti' },
+  TASK_BUDGET_REACHED: { label: 'Tetto del compito raggiunto', text: 'Addebitato e prenotato hanno raggiunto il tetto di spesa del compito.' },
+  UPDATE_PENDING: { label: 'Aggiornamento in corso', text: 'C’è già un aggiornamento in coda o in preparazione.' },
+  NOTHING_NEW: { label: 'Nulla di nuovo', text: 'Dall’ultimo aggiornamento il compito non è cambiato e non ci sono note nuove (oltre le 24 ore se ne chiede comunque uno).' },
+};
+
+export const skipText = (code: string) =>
+  Object.hasOwn(HEARTBEAT_SKIP_TEXT, code) ? HEARTBEAT_SKIP_TEXT[code as HeartbeatSkipCodeValue] : { label: code, text: '' };
+
+export const HEARTBEAT_NOTE =
+  'Il battito chiede da solo un aggiornamento agli agenti sui compiti aperti o in corso che lo hanno acceso, all’intervallo scelto. ' +
+  'Salta un giro, e lo dice, quando l’arresto è attivo, manca il tetto di spesa o il modello, il tetto del compito è raggiunto, c’è già ' +
+  'un aggiornamento in corso o non c’è nulla di nuovo. Nessuna notifica Telegram.';
+
+export const ESTIMATE_NOTE =
+  'Stima informativa: costo massimo di un aggiornamento per il numero di battiti rimasti nel mese, per ogni compito attivo. Non è una spesa prevista né un tetto.';
+
+/** Euro con quattro decimali dell'API, in parole italiane. */
+export const euro = (value: string | null): string => (value === null ? '—' : eurText(value));
+
+/** Giorni alla scadenza in parole. */
+export function deadlineText(days: number | null): string | null {
+  if (days === null) return null;
+  if (days === 0) return 'scade oggi';
+  if (days === 1) return 'scade domani';
+  if (days > 0) return `fra ${days} giorni`;
+  return days === -1 ? 'scaduto ieri' : `scaduto da ${-days} giorni`;
+}
+
+const OUTCOMES: Readonly<Record<string, string>> = {
+  creato: 'Compito creato: è aperto.',
+  salvato: 'Modifiche salvate.',
+  'versione-cambiata': 'Il compito era stato cambiato nel frattempo: la pagina mostra ora la versione aggiornata. Controlla e riprova.',
+  'non-modificabile': 'Il compito è chiuso: il contenuto non si modifica più.',
+  chiuso: 'Il compito è chiuso: le note non si scrivono più.',
+  'battito-cambiato': 'Il battito era stato cambiato nel frattempo: la pagina mostra ora la versione aggiornata. Controlla e riprova.',
+  'battito-salvato': 'Battito salvato.',
+};
+
+export const AGENT_TASK_ERROR_OUTCOMES: readonly string[] = ['non-modificabile', 'chiuso'];
+
+export function agentTaskOutcomeMessage(value: string | string[] | undefined): { key: string; text: string } | null {
+  const key = Array.isArray(value) ? value[0] : value;
+  if (key === undefined || !Object.hasOwn(OUTCOMES, key)) return null;
+  return { key, text: OUTCOMES[key] as string };
+}
+
+// ——— Controlli deterministici dell'aggiornamento ———
+
+export const TASK_UPDATE_CHECK_TEXT: Readonly<Record<AgentTaskUpdateCheckKind, { title: string; passed: string; failed: string }>> = {
+  numbers: {
+    title: 'Numeri',
+    passed: 'Ogni numero dell’aggiornamento è nei dati inviati.',
+    failed: 'Numeri che i dati non contengono (ricalcolati o inventati dal modello):',
+  },
+  actions: {
+    title: 'Azioni affermate',
+    passed: 'Il testo non dice che l’agente ha fatto o deciso qualcosa.',
+    failed: 'Il testo dice che l’agente ha fatto o deciso qualcosa che non fa:',
+  },
+};
+
+const GRAVE_TEXT: Readonly<Record<AgentTaskUpdateGraveError, string>> = { INVENTED_NUMBER: 'numeri inventati', ACTION_CLAIM: 'azioni affermate' };
+
+export function taskUpdateChecksSummary(checks: Pick<AgentTaskUpdateChecks, 'passed' | 'graveErrors'> | null): Label {
+  if (checks === null) return { label: 'Controlli non disponibili', tone: 'neutral' };
+  if (!checks.passed) return { label: `Errori gravi: ${checks.graveErrors.map((code) => GRAVE_TEXT[code] ?? code).join(', ')}`, tone: 'danger' };
+  return { label: 'Controlli superati', tone: 'success' };
+}
+
+export function taskUpdateReliabilityText(checks: Pick<AgentTaskUpdateChecks, 'passed'> | null): string {
+  if (checks === null) return 'Senza i controlli non si sa se l’aggiornamento cita i numeri come arrivano.';
+  return checks.passed
+    ? 'L’aggiornamento cita solo numeri presenti nei dati e non afferma azioni: resta un testo da verificare.'
+    : 'Con errori gravi l’aggiornamento non è affidabile e non entra nei dati dei prossimi: rileggi il compito, o chiedine uno nuovo.';
+}
+
+// ——— Dati inviati, in parole (scheda del rapporto) ———
+
+export const TASK_UPDATE_DATA_SCOPE_NOTE =
+  'Parte il compito, con i testi ripuliti da indirizzi, importi, telefoni e nomi, insieme alla spesa dei modelli calcolata dal codice, alle ultime note e agli ultimi aggiornamenti con i controlli superati; del collegamento solo il tipo e il titolo (di un lead l’azienda, di un cliente il nome solo se è un’azienda).';
+
+export const TASK_UPDATE_DATA_GROUP_TEXT: Readonly<Record<string, string>> = {
+  schemaVersion: 'Versione dei dati',
+  today: 'Oggi',
+  agentKey: 'Agente',
+  task: 'Compito',
+  spending: 'Spesa dei modelli del compito',
+  notes: 'Note del proprietario',
+  updates: 'Aggiornamenti precedenti',
+  link: 'Collegamento',
+};
+
+export const TASK_UPDATE_FACT_FIELD_TEXT: Readonly<Record<string, string>> = {
+  'task.version': 'Versione del compito',
+  'task.origin': 'Origine',
+  'task.status': 'Stato',
+  'task.title': 'Titolo',
+  'task.description': 'Descrizione',
+  'task.deadline': 'Scadenza',
+  'task.daysToDeadline': 'Giorni alla scadenza',
+  'task.createdOn': 'Creato il',
+  'spending.maxCostEur': 'Tetto di spesa',
+  'spending.chargedEur': 'Addebitato',
+  'spending.reservedEur': 'Prenotato',
+  'spending.reached': 'Tetto raggiunto',
+  'notes.total': 'Note in tutto',
+  'updates.total': 'Aggiornamenti in tutto',
+  'link.kind': 'Tipo',
+  'link.title': 'Titolo',
+};
+
+export function taskUpdateValueText(path: string, value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  if (path === 'task.status' && Object.hasOwn(AGENT_TASK_STATUS, value)) return AGENT_TASK_STATUS[value as AgentTaskStatus].label;
+  if (path === 'task.origin' && Object.hasOwn(AGENT_TASK_ORIGIN, value)) return AGENT_TASK_ORIGIN[value as AgentTaskOrigin];
+  if (path === 'agentKey' && Object.hasOwn(AGENT_TASK_AGENT, value)) return AGENT_TASK_AGENT[value as AgentTaskAgentKey];
+  if (path === 'link.kind' && Object.hasOwn(LINK_KIND, value)) return LINK_KIND[value as AgentTaskLinkKind].label;
+  if (path.endsWith('suggestedStatus') && Object.hasOwn(SUGGESTED_STATUS, value)) return SUGGESTED_STATUS[value as AgentTaskSuggestedStatus].label;
+  if (path.startsWith('spending.') && /^\d+\.\d{4}$/.test(value)) return euro(value);
+  return null;
+}
+
+/**
+ * Avvisi quando l'aggiornamento è stato scritto su dati diversi da quelli di adesso: compito cambiato (versione) o note
+ * nuove. Solo dai dati inviati al modello, salvati con il rapporto; dati illeggibili ⇒ nessun avviso.
+ */
+export function updateStaleness(input: unknown, current: { version: number; noteCount: number }): string[] {
+  if (typeof input !== 'object' || input === null) return [];
+  const facts = input as { task?: { version?: unknown }; notes?: { total?: unknown } };
+  const out: string[] = [];
+  if (typeof facts.task?.version === 'number' && facts.task.version !== current.version) {
+    out.push(`Il compito è cambiato dopo l’aggiornamento (versione ${facts.task.version}, adesso ${current.version}).`);
+  }
+  if (typeof facts.notes?.total === 'number' && facts.notes.total < current.noteCount) {
+    const added = current.noteCount - facts.notes.total;
+    out.push(added === 1 ? 'C’è una nota nuova.' : `Ci sono ${added} note nuove.`);
+  }
+  return out;
+}
+
+/** Quanti aggiornamenti si mostrano nella scheda del compito. */
+export const AGENT_TASK_UPDATE_HISTORY = 5;
+
+/** Conferma del cambio del battito: che cosa cambia rispetto a ora, in parole. */
+export function heartbeatConfirmText(
+  current: { enabled: boolean; interval: string | null },
+  next: { enabled: boolean; interval: string | null },
+): { title: string; message: string; confirmLabel: string } {
+  if (!next.enabled) {
+    return {
+      title: 'Spegnere il battito?',
+      message: current.enabled
+        ? 'Nessun aggiornamento partirà più da solo; restano quelli che chiedi dalla scheda del compito.'
+        : 'Il battito resta spento: salvi solo una versione nuova con il motivo.',
+      confirmLabel: 'Spegni il battito',
+    };
+  }
+  const when = intervalText(next.interval);
+  return {
+    title: current.enabled ? 'Cambiare il battito?' : 'Accendere il battito?',
+    message:
+      `Gli agenti daranno da soli un aggiornamento ${when} su ogni compito aperto o in corso con il battito acceso` +
+      (current.enabled && current.interval !== next.interval ? ` (adesso ${intervalText(current.interval)})` : '') +
+      '. Ogni aggiornamento chiama un modello e costa: la stima del mese è qui sotto, il tetto di spesa vale sempre.',
+    confirmLabel: current.enabled ? 'Salva il battito' : 'Accendi il battito',
+  };
+}

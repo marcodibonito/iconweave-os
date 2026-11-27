@@ -32,6 +32,7 @@ const TIME_ZONE = 'Europe/Rome';
 export const REPORT_ORIGIN: Readonly<Record<AgentReportOrigin, Label & { text: string }>> = {
   manual: { label: 'Chiesto a mano', tone: 'neutral', text: 'Chiesto da te con il pulsante della pagina.' },
   scheduled: { label: 'Pianificato', tone: 'medium', text: 'Partito da solo, secondo la pianificazione che hai acceso.' },
+  heartbeat: { label: 'Dal battito', tone: 'medium', text: 'Partito da solo, dal battito dei compiti che hai acceso.' },
 };
 
 export const originLabel = (origin: string): Label & { text: string } =>

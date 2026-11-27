@@ -5,3 +5,4 @@ export * from './decision-cap.js';
 export * from './evaluate.js';
 export * from './initiative-caps.js';
 export * from './policy.js';
+export * from './task-proposal-caps.js';

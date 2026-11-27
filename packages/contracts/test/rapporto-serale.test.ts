@@ -65,7 +65,7 @@ const output: EveningReportOutput = {
 describe('rapporto della sera: registro del compito', () => {
   it('compito di rapporto, pianificabile, con agente ceo e dati riservati', () => {
     expect(AGENT_REPORT_TASK_KEYS).toContain('ceo.evening_report');
-    expect(SCHEDULABLE_REPORT_TASK_KEYS).toEqual(['cto.system_report', 'ceo.briefing', 'ceo.evening_report', 'rnd.weekly_review']);
+    expect(SCHEDULABLE_REPORT_TASK_KEYS).toEqual(['cto.system_report', 'ceo.briefing', 'ceo.evening_report', 'rnd.weekly_review', 'ceo.task_planning']);
     expect(MODEL_TASK_KEYS).toContain('ceo.evening_report');
     expect(MODEL_TASKS['ceo.evening_report']).toMatchObject({ agentKey: 'ceo', dataClass: 'confidential', needs: { structuredOutput: true } });
     expect(REPORT_NOTICE_TASK_NAMES['ceo.evening_report']).toBe('Rapporto della sera');

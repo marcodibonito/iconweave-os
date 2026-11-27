@@ -31,7 +31,7 @@ describe('istruzioni del commento del CFO', () => {
   it('nel registro del worker: senza anno nulla parte; dati fuori forma rifiutati; controlli sulla risposta', async () => {
     const task = WORKER_REPORT_TASKS['cfo.commentary'];
     await expect(
-      task.readFacts({} as never, { organizationId: 'x', now: new Date(), leadId: null, mailCandidateId: null, opportunityId: null, initiativeId: null, periodYear: null }),
+      task.readFacts({} as never, { organizationId: 'x', now: new Date(), leadId: null, mailCandidateId: null, opportunityId: null, initiativeId: null, periodYear: null, agentTaskId: null }),
     ).rejects.toBeInstanceOf(ReportSubjectMissing);
     expect(task.buildRequest({ year: 2026 } as never).outputSchema).toBe(cfoCommentaryOutputSchema);
     expect(() => task.checkFacts({ schemaVersion: 1 })).toThrow();

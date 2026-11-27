@@ -210,6 +210,49 @@ export const MODEL_TASKS = {
     dataClass: 'confidential',
     needs: { structuredOutput: true },
   },
+  // Proposte di compito del CEO (27/11/2026, puntata 62, Prompt 2): il CEO legge i numeri del briefing, i compiti aperti e
+  // gli oggetti collegabili (solo riferimenti e titoli ripuliti) e propone da 0 a 3 compiti; li crea il codice come
+  // `proposed`, sotto il tetto giornaliero, e li accetta o rifiuta il proprietario. Chiesto a mano o pianificato.
+  'ceo.task_planning': {
+    agentKey: 'ceo',
+    label: 'Proposte di compito del CEO',
+    dataClass: 'confidential',
+    needs: { structuredOutput: true },
+  },
+  // Aggiornamento su un compito (27/11/2026, puntata 62): un compito affidato dal proprietario a un agente; l'agente riceve
+  // titolo, descrizione, stato, scadenza, spesa, le ultime note e gli ultimi aggiornamenti, e scrive avanzamento, passo
+  // proposto, domande e ostacoli. Lo stato suggerito non si applica mai da solo (autonomia A, regola 9). Chiesto a mano o
+  // dal battito. Dati dell'azienda ⇒ solo `local` o `eu`.
+  'ceo.task_update': {
+    agentKey: 'ceo',
+    label: 'Aggiornamento del CEO su un compito',
+    dataClass: 'confidential',
+    needs: { structuredOutput: true },
+  },
+  'cfo.task_update': {
+    agentKey: 'cfo',
+    label: 'Aggiornamento del CFO su un compito',
+    dataClass: 'confidential',
+    needs: { structuredOutput: true },
+  },
+  'cmo.task_update': {
+    agentKey: 'cmo',
+    label: 'Aggiornamento del CMO su un compito',
+    dataClass: 'confidential',
+    needs: { structuredOutput: true },
+  },
+  'cto.task_update': {
+    agentKey: 'cto',
+    label: 'Aggiornamento del CTO su un compito',
+    dataClass: 'confidential',
+    needs: { structuredOutput: true },
+  },
+  'rnd.task_update': {
+    agentKey: 'rnd',
+    label: 'Aggiornamento dell’R&D su un compito',
+    dataClass: 'confidential',
+    needs: { structuredOutput: true },
+  },
   'rnd.research': {
     agentKey: 'rnd',
     label: 'Ricerca su fonti pubbliche',

@@ -84,6 +84,14 @@ import {
   type WeeklyReviewOutput,
 } from './weekly-review.js';
 import {
+  TASK_PLANNING_DATA_GROUPS,
+  isTaskPlanningOutput,
+  parseTaskPlanningChecks,
+  taskPlanningFactsSchema,
+  taskPlanningOutputSchema,
+  type TaskPlanningOutput,
+} from './task-planning.js';
+import {
   INITIATIVE_DOSSIER_DATA_GROUPS,
   initiativeDossierFactsSchema,
   initiativeDossierOutputSchema,
@@ -111,6 +119,15 @@ import {
   type InitiativeOpinionOutput,
   parseInitiativeReviewChecks,
 } from './initiative-review.js';
+import {
+  AGENT_TASK_UPDATE_DATA_GROUPS,
+  agentTaskUpdateFactsSchema,
+  agentTaskUpdateOutputSchema,
+  type AgentTaskUpdateOutput,
+  isAgentTaskUpdateOutput,
+  isAgentTaskUpdateTaskKey,
+  parseAgentTaskUpdateChecks,
+} from './agent-tasks.js';
 
 // Registro dei compiti di rapporto: per ognuno lo schema chiuso dei dati inviati, lo schema della risposta e i gruppi
 // di dati. Database, worker, API e interfaccia scelgono da qui invece di condizioni sparse sul compito. Le istruzioni
@@ -142,6 +159,15 @@ export const AGENT_REPORT_MAX_OUTPUT_TOKENS = 4096;
  */
 export const MAIL_TRIAGE_MAX_OUTPUT_TOKENS = 2048;
 
+/** Aggiornamento su un compito: stessa forma per i cinque agenti (migrazione 0060). */
+const TASK_UPDATE_SPEC: AgentReportTaskSpec<AgentTaskUpdateOutput> = {
+  factsSchema: agentTaskUpdateFactsSchema,
+  outputSchema: agentTaskUpdateOutputSchema,
+  dataGroups: AGENT_TASK_UPDATE_DATA_GROUPS,
+  maxInputBytes: AGENT_REPORT_MAX_INPUT_BYTES,
+  maxOutputTokens: AGENT_REPORT_MAX_OUTPUT_TOKENS,
+};
+
 export const AGENT_REPORT_TASKS: {
   readonly 'cto.system_report': AgentReportTaskSpec<SystemReportOutput>;
   readonly 'ceo.briefing': AgentReportTaskSpec<BriefingReportOutput>;
@@ -159,6 +185,12 @@ export const AGENT_REPORT_TASKS: {
   readonly 'cto.initiative_review': AgentReportTaskSpec<CtoInitiativeReviewOutput>;
   readonly 'cfo.initiative_review': AgentReportTaskSpec<CfoInitiativeReviewOutput>;
   readonly 'ceo.initiative_recommendation': AgentReportTaskSpec<CeoInitiativeRecommendationOutput>;
+  readonly 'ceo.task_update': AgentReportTaskSpec<AgentTaskUpdateOutput>;
+  readonly 'cfo.task_update': AgentReportTaskSpec<AgentTaskUpdateOutput>;
+  readonly 'cmo.task_update': AgentReportTaskSpec<AgentTaskUpdateOutput>;
+  readonly 'cto.task_update': AgentReportTaskSpec<AgentTaskUpdateOutput>;
+  readonly 'rnd.task_update': AgentReportTaskSpec<AgentTaskUpdateOutput>;
+  readonly 'ceo.task_planning': AgentReportTaskSpec<TaskPlanningOutput>;
 } = {
   'cto.system_report': {
     factsSchema: systemReportFactsSchema,
@@ -272,6 +304,19 @@ export const AGENT_REPORT_TASKS: {
     maxInputBytes: AGENT_REPORT_MAX_INPUT_BYTES,
     maxOutputTokens: AGENT_REPORT_MAX_OUTPUT_TOKENS,
   },
+  'ceo.task_update': TASK_UPDATE_SPEC,
+  'cfo.task_update': TASK_UPDATE_SPEC,
+  'cmo.task_update': TASK_UPDATE_SPEC,
+  'cto.task_update': TASK_UPDATE_SPEC,
+  'rnd.task_update': TASK_UPDATE_SPEC,
+  // Proposte di compito del CEO (puntata 62, Prompt 2): senza soggetto, pianificabile.
+  'ceo.task_planning': {
+    factsSchema: taskPlanningFactsSchema,
+    outputSchema: taskPlanningOutputSchema,
+    dataGroups: TASK_PLANNING_DATA_GROUPS,
+    maxInputBytes: AGENT_REPORT_MAX_INPUT_BYTES,
+    maxOutputTokens: AGENT_REPORT_MAX_OUTPUT_TOKENS,
+  },
 };
 
 export function agentReportTask(taskKey: AgentReportTaskKey): AgentReportTaskSpec {
@@ -302,8 +347,9 @@ export function isBriefingOutput(output: AgentReportOutput): output is BriefingR
  */
 function isSubjectOutput(
   output: AgentReportOutput,
-): output is LeadQualificationReportOutput | MailTriageReportOutput | OfferDraftReportOutput | OfferEstimateReportOutput | OfferReviewReportOutput | OfferAssessmentReportOutput | InitiativeDossierOutput | InitiativeOpinionOutput {
+): output is LeadQualificationReportOutput | MailTriageReportOutput | OfferDraftReportOutput | OfferEstimateReportOutput | OfferReviewReportOutput | OfferAssessmentReportOutput | InitiativeDossierOutput | InitiativeOpinionOutput | AgentTaskUpdateOutput {
   return (
+    isAgentTaskUpdateOutput(output) ||
     isInitiativeDossierOutput(output) ||
     isInitiativeOpinionOutput(output) ||
     isLeadQualificationOutput(output) ||
@@ -336,6 +382,8 @@ export function parseAgentReportChecks(taskKey: string, value: unknown): AgentRe
   if (taskKey === 'rnd.weekly_review') return parseWeeklyReviewChecks(value);
   if (taskKey === 'rnd.initiative_dossier') return parseInitiativeDossierChecks(value);
   if (isInitiativeOpinionTaskKey(taskKey)) return parseInitiativeReviewChecks(value);
+  if (isAgentTaskUpdateTaskKey(taskKey)) return parseAgentTaskUpdateChecks(value);
+  if (taskKey === 'ceo.task_planning') return parseTaskPlanningChecks(value);
   return null;
 }
 
@@ -345,6 +393,7 @@ export function parseAgentReportChecks(taskKey: string, value: unknown): AgentRe
  */
 export function reportObservations(output: AgentReportOutput): ReadonlyArray<{ severity: SystemReportSeverity }> {
   if (isSubjectOutput(output)) return [];
+  if (isTaskPlanningOutput(output)) return [];
   if (isEveningReportOutput(output)) return output.stillOpen;
   if (isCfoCommentaryOutput(output)) return output.observations.map((item) => ({ severity: COMMENTARY_SEVERITY[item.severity] }));
   if (isWeeklyReviewOutput(output)) {

@@ -543,9 +543,9 @@ describe('briefing del mattino del CEO', () => {
     const refused = await api<Reply<{ code: string; violations: Array<{ taskKey: string }> }>>('/models/assignments/ceo', { method: 'PUT', body });
     expect(refused.status).toBe(409);
     expect(refused.body.code).toBe('MODEL_DATA_CLASS_VIOLATION');
-    // Anche il rapporto della sera, la raccomandazione sull'iniziativa e la valutazione dell'offerta (dati riservati) chiedono
-    // la forzatura: il CEO ha quattro compiti riservati.
-    expect(refused.body.violations.map((v) => v.taskKey)).toEqual([BRIEFING, 'ceo.evening_report', 'ceo.initiative_recommendation', 'ceo.offer_assessment']);
+    // Anche il rapporto della sera, la raccomandazione sull'iniziativa, la valutazione dell'offerta, le proposte di compito
+    // e l'aggiornamento sui compiti (dati riservati) chiedono la forzatura: il CEO ha sei compiti riservati.
+    expect(refused.body.violations.map((v) => v.taskKey)).toEqual([BRIEFING, 'ceo.evening_report', 'ceo.initiative_recommendation', 'ceo.offer_assessment', 'ceo.task_planning', 'ceo.task_update']);
     const forced = await api<Reply<ModelAssignmentUpdateResponse>>('/models/assignments/ceo', {
       method: 'PUT',
       body: {
@@ -557,6 +557,8 @@ describe('briefing del mattino del CEO', () => {
             { taskKey: 'ceo.evening_report', entryId: usEntry, role: 'primary' },
             { taskKey: 'ceo.initiative_recommendation', entryId: usEntry, role: 'primary' },
             { taskKey: 'ceo.offer_assessment', entryId: usEntry, role: 'primary' },
+            { taskKey: 'ceo.task_planning', entryId: usEntry, role: 'primary' },
+            { taskKey: 'ceo.task_update', entryId: usEntry, role: 'primary' },
           ],
         },
       },
