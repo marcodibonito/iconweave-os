@@ -39,6 +39,7 @@ import { GovernancePreview } from './governance-preview';
 import { InvoicePreview } from './invoice-preview';
 import { ModelsPreview } from './models-preview';
 import { OutcomePreview } from './outcome-preview';
+import { ActionsPreview } from './actions-preview';
 import { AgentCostPreview } from './agent-cost-preview';
 import { InitiativesPreview } from './initiatives-preview';
 import { ReportsPreview } from './reports-preview';
@@ -271,6 +272,7 @@ export default function StylePreviewPage() {
           <ManagementAccountsPreview />
           <CrmPreview />
           <GovernancePreview />
+          <ActionsPreview />
           <ModelsPreview />
           <ReportsPreview />
           <ComparisonPreview />

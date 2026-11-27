@@ -1,0 +1,208 @@
+// Azioni logiche dimostrative per l'anteprima dello stile (solo in sviluppo): nomi, istanti e impronte inventati.
+// Coprono le incerte in cima (una da oltre 24 ore), una verifica in corso, una negata senza riga nel registro, una in
+// attesa del consenso, una lettura e un'operazione non più nel registro; due schede (incerta con la verifica ammessa,
+// negata senza payload).
+import type { ActionDetailResponse, ActionResponse, LedgerEntryResponse, LedgerReconciliationResponse } from '@iconweave/contracts';
+
+const HASH = '7f3c9a1e5b2d4c6a8e0f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d';
+const DEADLINE = '0b6e1c1a-2d7b-4f5e-9a3c-1f2e3d4c5b6a';
+const LEDGER = '5d1f0c2e-8a3b-4c7d-9e6f-0a1b2c3d4e5f';
+const APPROVAL = '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d';
+
+const reconciliation = (over: Partial<LedgerReconciliationResponse> = {}): LedgerReconciliationResponse => ({
+  uncertainSince: null,
+  overdue: false,
+  lastVerification: null,
+  verificationPending: false,
+  verificationAllowed: false,
+  manualCloseAllowed: false,
+  manualCloseBlockedBy: null,
+  manual: null,
+  ...over,
+});
+
+const base: ActionResponse = {
+  logicalActionId: `calendar:create:${DEADLINE}:1`,
+  state: 'uncertain',
+  operationType: 'calendar.event.create',
+  operationKnown: true,
+  effect: 'effect',
+  riskLevel: 'L1',
+  agentKey: 'cfo',
+  resource: 'calendar:scadenze',
+  payloadHash: HASH,
+  policyVersion: 12,
+  startedAt: '2026-11-25T07:30:00.000Z',
+  lastActivityAt: '2026-11-25T07:30:04.000Z',
+  approvalId: null,
+  approvalStatus: null,
+  ledgerId: LEDGER,
+  ledgerStatus: 'UNKNOWN',
+  lastDecision: { outcome: 'ALLOW', ruleCode: 'ALLOWED', reason: 'Consentita', at: '2026-11-25T07:30:00.000Z' },
+  stoppedBy: null,
+  reconciliation: reconciliation({ uncertainSince: '2026-11-25T07:30:04.000Z', overdue: true, verificationAllowed: true }),
+};
+
+export const DEMO_ACTIONS: ActionResponse[] = [
+  base,
+  {
+    ...base,
+    logicalActionId: 'notification:3c2b1a09-8f7e-4d6c-9b5a-4f3e2d1c0b9a',
+    state: 'reconciling',
+    operationType: 'telegram.notification.send',
+    agentKey: 'notifier',
+    resource: 'telegram:proprietario',
+    startedAt: '2026-11-27T06:00:00.000Z',
+    ledgerStatus: 'RECONCILING',
+    reconciliation: reconciliation({ uncertainSince: '2026-11-27T06:00:03.000Z', verificationPending: true }),
+  },
+  {
+    ...base,
+    logicalActionId: 'mail:send:6e5d4c3b-2a19-4f8e-8d7c-6b5a4f3e2d1c',
+    state: 'awaiting_approval',
+    operationType: 'mail.message.send',
+    riskLevel: 'L2',
+    agentKey: 'cmo',
+    resource: 'mail:casella-configurata',
+    startedAt: '2026-11-27T09:12:00.000Z',
+    approvalId: APPROVAL,
+    approvalStatus: 'PENDING',
+    ledgerId: null,
+    ledgerStatus: null,
+    lastDecision: { outcome: 'REQUIRE_APPROVAL', ruleCode: 'APPROVAL_REQUIRED', reason: null, at: '2026-11-27T09:12:00.000Z' },
+    reconciliation: null,
+  },
+  {
+    ...base,
+    logicalActionId: 'calendar:create:demo-negata:1',
+    state: 'denied',
+    agentKey: 'cmo',
+    startedAt: '2026-11-27T08:40:00.000Z',
+    ledgerId: null,
+    ledgerStatus: null,
+    lastDecision: { outcome: 'DENY', ruleCode: 'CAPABILITY_MISSING', reason: 'Permesso mancante', at: '2026-11-27T08:40:00.000Z' },
+    reconciliation: null,
+  },
+  {
+    ...base,
+    logicalActionId: 'calendar:2f1e0d9c-8b7a-4695-a4b3-c2d1e0f9a8b7:list:1',
+    state: 'completed',
+    operationType: 'calendar.events.list',
+    effect: 'read',
+    riskLevel: 'L0',
+    startedAt: '2026-11-27T07:00:00.000Z',
+    ledgerId: null,
+    ledgerStatus: null,
+    reconciliation: null,
+  },
+  {
+    ...base,
+    logicalActionId: 'fic-import:demo:payments:1',
+    state: 'completed',
+    operationType: 'fic.payments.list',
+    operationKnown: false,
+    effect: 'read',
+    riskLevel: 'L0',
+    agentKey: 'cfo',
+    resource: 'fic:azienda-configurata',
+    startedAt: '2026-11-20T07:00:00.000Z',
+    ledgerId: null,
+    ledgerStatus: null,
+    reconciliation: null,
+  },
+];
+
+const ledger: LedgerEntryResponse = {
+  id: LEDGER,
+  logicalActionId: base.logicalActionId,
+  idempotencyKey: 'b'.repeat(64),
+  operationType: 'calendar.event.create',
+  provider: 'google-calendar',
+  agentKey: 'cfo',
+  taskId: null,
+  payload: {},
+  payloadHash: HASH,
+  riskLevel: 'L1',
+  policyVersion: 12,
+  approvalId: null,
+  status: 'UNKNOWN',
+  attemptCount: 1,
+  leaseExpiresAt: null,
+  remoteOperationId: null,
+  result: null,
+  costCents: null,
+  lastError: 'Timeout dopo 30 s',
+  reconciliationEvidence: null,
+  createdAt: '2026-11-25T07:30:01.000Z',
+  updatedAt: '2026-11-25T07:30:04.000Z',
+  reconciliation: base.reconciliation ?? reconciliation(),
+};
+
+const event = (id: string, kind: ActionDetailResponse['history'][number]['kind'], phase: ActionDetailResponse['history'][number]['phase'], createdAt: string, over: Partial<ActionDetailResponse['history'][number]> = {}) => ({
+  id,
+  kind,
+  phase,
+  actorKind: 'system' as const,
+  actorUserId: null,
+  agentKey: null,
+  operationType: 'calendar.event.create',
+  riskLevel: 'L1' as const,
+  outcome: null,
+  ruleCode: null,
+  payloadHash: HASH,
+  policyVersion: 12,
+  logicalActionId: base.logicalActionId,
+  ledgerId: LEDGER,
+  approvalId: null,
+  reason: null,
+  details: {},
+  createdAt,
+  ...over,
+});
+
+export const DEMO_ACTION_UNCERTAIN: ActionDetailResponse = {
+  ...base,
+  payload: {
+    calendarId: 'calendar:scadenze',
+    title: 'F24 di novembre <b>da pagare</b>',
+    start: '2026-11-30',
+    end: '2026-12-01',
+    description: 'Apri https://example.test/scadenze',
+  },
+  payloadSource: 'ledger',
+  history: [
+    event('e1', 'governor_decision', 'decision', '2026-11-25T07:30:00.000Z', {
+      actorKind: 'agent',
+      agentKey: 'cfo',
+      outcome: 'ALLOW',
+      ruleCode: 'ALLOWED',
+      ledgerId: null,
+    }),
+    event('e2', 'action_result', 'execution', '2026-11-25T07:30:04.000Z', { details: { status: 'UNKNOWN' }, reason: 'Esito: UNKNOWN' }),
+  ],
+  approval: null,
+  ledger,
+  subject: { kind: 'calendar_deadline', deadlineId: DEADLINE },
+  verification: { allowed: true, blockedBy: null },
+};
+
+export const DEMO_ACTION_DENIED: ActionDetailResponse = {
+  ...(DEMO_ACTIONS[3] as ActionResponse),
+  payload: null,
+  payloadSource: null,
+  history: [
+    event('d1', 'governor_decision', 'decision', '2026-11-27T08:40:00.000Z', {
+      actorKind: 'agent',
+      agentKey: 'cmo',
+      outcome: 'DENY',
+      ruleCode: 'CAPABILITY_MISSING',
+      reason: 'Permesso mancante',
+      ledgerId: null,
+      logicalActionId: 'calendar:create:demo-negata:1',
+    }),
+  ],
+  approval: null,
+  ledger: null,
+  subject: null,
+  verification: { allowed: false, blockedBy: 'NOT_EXECUTED' },
+};

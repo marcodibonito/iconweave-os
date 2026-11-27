@@ -17,6 +17,7 @@ import { countLabel, formatDateTime } from '../../lib/format';
 import { getAgents, getEmergencyStop, getPolicy } from '../../lib/governance-data';
 import { modelSummaryText } from '../../lib/model-labels';
 import { BUDGET_HREF, budgetSummaryText } from '../../lib/model-budget-labels';
+import { actionsSummaryText } from '../../lib/action-labels';
 import { gateSummaryText } from '../../lib/gate-labels';
 import { requireOwner } from '../../lib/session';
 import { getThemeSettings } from '../../lib/theme-data';
@@ -85,6 +86,14 @@ export default async function SettingsPage() {
                         {ledger.data.uncertain}, di cui {ledger.data.overdue} da oltre 24 ore e {ledger.data.manualCloseAllowed} da chiudere a mano
                       </Link>
                     ),
+                },
+                {
+                  label: 'Azioni degli agenti',
+                  value: (
+                    <Link href={ledger.kind === 'ok' && ledger.data.uncertain > 0 ? '/impostazioni/azioni?stato=uncertain' : '/impostazioni/azioni'}>
+                      {actionsSummaryText(ledger.kind === 'ok' ? ledger.data : null)}
+                    </Link>
+                  ),
                 },
                 {
                   label: 'Agenti registrati',

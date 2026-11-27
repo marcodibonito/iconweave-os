@@ -961,6 +961,23 @@ del bilancio. Scelte del proprietario lo stesso giorno:
 Ordine proposto: conti ed estratti conto (puntata 55), spese, riconciliazione, scrittura su Fatture in Cloud, bilancio.
 Restano aperti C01 (rapporto con Finance) e C02 (inserimento dei dati) per ciò che queste scelte non coprono.
 
+## Azioni logiche: lettura e verifica, registrazione rinviata (27 novembre 2026)
+
+Stato: deciso dal proprietario.
+
+- **Contesto.** La baseline (sezione 15) propone `POST /api/v1/actions`, `GET /api/v1/actions/{id}` e
+  `POST /api/v1/actions/{id}/reconcile`. Oggi le azioni nascono dal worker e dalle pagine di dominio: email, scritture su
+  Fatture in Cloud, calendario, notifiche. Gli agenti non hanno un'autenticazione macchina–macchina, perché D04 (secret
+  manager) è aperta.
+- **Decisione.** Si realizzano subito la lettura per azione logica (`GET /actions`, `GET /actions/{id}`) e l'avvio della
+  verifica di un esito incerto (`POST /actions/{id}/reconcile`, mai una nuova esecuzione). L'interfaccia è una scheda
+  nuova di Impostazioni (puntata 61). `POST /actions` è rinviato a dopo D04.
+- **Conseguenze.**
+  - Un ingresso generico in cui il proprietario registra un'azione con operazione e payload è scartato. Somiglierebbe a
+    `execute_any_command` e salterebbe le regole di dominio, come i destinatari ammessi e il testo composto dal codice.
+  - Quando D04 sarà decisa, `POST /actions` riceverà le richieste degli agenti con il loro token e passerà dal Governor e
+    dal Tool Gateway come ogni altra azione.
+
 ## Stato al 12 novembre 2026
 
 - **Sviluppo ripartito da zero** (decisione del 12/11/2026): non esiste ancora codice del nuovo progetto. Nessuno

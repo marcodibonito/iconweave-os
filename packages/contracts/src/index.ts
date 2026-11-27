@@ -54,3 +54,4 @@ export * from './payment-matches.js';
 export * from './fic-payments.js';
 export * from './expenses.js';
 export * from './management-accounts.js';
+export * from './actions.js';
