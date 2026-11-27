@@ -1928,9 +1928,14 @@ senza categorie lette; etichette in `lib/expense-labels.ts`, moduli in `lib/expe
 `lib/expense-params.ts`, componenti in `components/expenses.tsx` e `expense-batch.tsx`; demo in `/anteprima-stile`. Nella
 forma a schede delle tabelle l'etichetta `data-label` va a capo tra le parole (`white-space: normal` sulle tre regole
 `td::before`; il valore `.ui-num` resta su una riga; prova in `narrow-layout-style.test.ts`): prima «Imponibile (IVA)
-delle fatture» e «Saldo dell'ultimo estratto» finivano sopra il valore a 375 px.
-Prove: 3959 senza database (core 765, governor 121, contratti 419, database 65, integrations 366, API 112, worker 137,
-interfaccia 1974), 1924 su PostgreSQL reale (database 781, integrations 167, API 746, worker 230). Tutto il resto indicato qui
+delle fatture» e «Saldo dell'ultimo estratto» finivano sopra il valore a 375 px. Commissioni PayPal (Prompt 2, segnalazione del
+proprietario sui dati veri: il filtro «Commissioni» era vuoto ma c'erano 71 uscite «Commissioni e spese ADUE» del conto
+Intesa, movimenti `transaction`): l'origine `fee` si chiama «Commissione PayPal» (filtro «Commissioni PayPal», con la
+spiegazione e la nota `BANK_FEES_NOTE`: le commissioni della banca sono uscite come le altre e si classificano); in
+`/spese/da-classificare` «Seleziona tutte quelle mostrate» spunta le uscite della pagina, filtro e ricerca compresi, fino
+a `EXPENSE_BATCH_MAX` = 50 e oltre lo dice; nessun riconoscimento dal testo.
+Prove: 3963 senza database (core 765, governor 121, contratti 419, database 65, integrations 366, API 112, worker 137,
+interfaccia 1978), 1924 su PostgreSQL reale (database 781, integrations 167, API 746, worker 230). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

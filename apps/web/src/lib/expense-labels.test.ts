@@ -2,7 +2,13 @@ import type { ExpenseClassificationBatchResponse, ExpenseSummaryResponse } from 
 import { EXPENSE_CLASSIFICATION_BLOCKERS, EXPENSE_CLASSIFICATION_STATES, EXPENSE_ORIGINS, MANUAL_EXPENSE_PAYMENT_BLOCKERS } from '@iconweave/contracts';
 import { describe, expect, it } from 'vitest';
 import {
+  BANK_FEES_NOTE,
   batchClassificationState,
+  batchMovementLabel,
+  movementKindLabel,
+  originFilterNote,
+  selectShownMovements,
+  selectShownNotice,
   batchSelectionSummary,
   batchTotalsText,
   blockersSentence,
@@ -49,7 +55,24 @@ describe('origini e categorie', () => {
     for (const origin of EXPENSE_ORIGINS) expect(EXPENSE_ORIGIN_LABEL[origin].label).toBeTruthy();
     expect(lineOriginLabel({ origin: 'invoice', documentType: 'credit_note' })).toBe('Nota di credito ricevuta');
     expect(lineOriginLabel({ origin: 'invoice', documentType: 'invoice' })).toBe('Fattura ricevuta');
-    expect(lineOriginLabel({ origin: 'fee', documentType: null })).toBe('Commissione');
+    expect(lineOriginLabel({ origin: 'fee', documentType: null })).toBe('Commissione PayPal');
+  });
+
+  it('le commissioni sono quelle che PayPal separa dal pagamento; quelle della banca sono uscite come le altre', () => {
+    expect(EXPENSE_ORIGIN_LABEL.fee.filter).toBe('Commissioni PayPal');
+    expect(EXPENSE_ORIGIN_LABEL.fee.text).toContain('PayPal separa dal pagamento');
+    expect(EXPENSE_ORIGIN_LABEL.fee.text).not.toMatch(/banca/);
+    expect(movementKindLabel('fee')).toBe('Commissione PayPal');
+    expect(movementKindLabel('transaction')).toBe('Uscita');
+    expect(batchMovementLabel({ bookingDate: '2026-11-15', amount: '-0.65', currency: 'EUR', accountName: 'PayPal', entryKind: 'fee' })).toMatch(/^Commissione PayPal del /);
+    const note = originFilterNote('fee');
+    expect(note).toContain('Commissioni PayPal');
+    expect(note).toContain(BANK_FEES_NOTE);
+    expect(BANK_FEES_NOTE).toContain('Da classificare');
+    expect(BANK_FEES_NOTE).toContain('Uscite senza fattura');
+    expect(originFilterNote('bank')).not.toContain(BANK_FEES_NOTE);
+    expect(originFilterNote(undefined)).toBeNull();
+    expect(originFilterNote('altro')).toBeNull();
   });
 
   it('ogni riga porta alla sua scheda d’origine', () => {
@@ -205,5 +228,28 @@ describe('nessuna regola sceglie la categoria', () => {
     const { readFileSync } = await import('node:fs');
     const text = readFileSync(new URL('./expense-labels.ts', import.meta.url), 'utf8');
     expect(text).not.toMatch(/categoria (proposta|suggerita|scelta) (dal|da un) (modello|sistema|codice)/i);
+  });
+});
+
+describe('seleziona tutte quelle mostrate', () => {
+  const rows = (n: number) => Array.from({ length: n }, (_, index) => ({ id: `m${index}` }));
+
+  it('sotto il tetto spunta tutte le uscite mostrate, nell’ordine dell’elenco, senza avviso', () => {
+    const picked = selectShownMovements(rows(3), 50);
+    expect(picked).toEqual({ ids: ['m0', 'm1', 'm2'], shown: 3, capped: false });
+    expect(selectShownNotice(picked, 50)).toBeNull();
+    expect(selectShownMovements(rows(50), 50).capped).toBe(false);
+    expect(selectShownMovements([], 50)).toEqual({ ids: [], shown: 0, capped: false });
+  });
+
+  it('oltre il tetto ne spunta 50, le prime, e lo dice in parole', () => {
+    const picked = selectShownMovements(rows(71), 50);
+    expect(picked.ids).toHaveLength(50);
+    expect(picked.ids[0]).toBe('m0');
+    expect(picked.ids[49]).toBe('m49');
+    expect(picked.capped).toBe(true);
+    const notice = selectShownNotice(picked, 50);
+    expect(notice).toContain('71');
+    expect(notice).toContain('prime 50');
   });
 });

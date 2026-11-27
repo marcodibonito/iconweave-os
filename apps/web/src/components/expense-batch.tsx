@@ -1,14 +1,16 @@
 'use client';
 
 // Classificazione in blocco delle uscite da classificare (puntata 59). Una casella per ogni uscita della pagina,
-// nessuna spuntata all'apertura. Due esiti, ciascuno con il suo modulo: «È una spesa» (una categoria tra quelle lette da
+// nessuna spuntata all'apertura; «Seleziona tutte quelle mostrate» spunta le uscite della pagina (filtro e ricerca
+// compresi) fino al tetto del blocco e, oltre, lo dice in parole; «Togli la selezione» le toglie. Nessuna regola sceglie
+// le uscite né la categoria: si classifica solo col clic del proprietario. Due esiti, ciascuno con il suo modulo: «È una spesa» (una categoria tra quelle lette da
 // Fatture in Cloud, nota facoltativa) o «Non è una spesa» (un motivo, obbligatorio). Conteggio e somma delle scelte sono
 // solo un aiuto, in centesimi esatti; i controlli veri li fa l'API, movimento per movimento. La conferma ripete numero e
 // somma; l'esito arriva riga per riga nel modulo.
 import { EXPENSE_BATCH_MAX, EXPENSE_TEXT_LIMITS } from '@iconweave/contracts';
 import { createContext, type ReactNode, useContext, useEffect, useState } from 'react';
 import { BATCH_MOVEMENT_FIELD } from '../lib/expense-forms';
-import { type BatchMovement, batchSelectionSummary, batchTotalsText } from '../lib/expense-labels';
+import { type BatchMovement, batchSelectionSummary, batchTotalsText, selectShownMovements, selectShownNotice } from '../lib/expense-labels';
 import { ActionForm, FieldMessage, FormActions, type Option, type ServerFormAction, SelectField, SubmitButton, TextAreaField, useFormResult } from './form';
 
 interface Selection {
@@ -45,12 +47,19 @@ export function ExpenseSelection({
   children: ReactNode;
 }) {
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
+  // avviso del tetto dopo «Seleziona tutte quelle mostrate»; ogni altra scelta lo toglie
+  const [capNotice, setCapNotice] = useState<string | null>(null);
   // le uscite che dopo un aggiornamento non ci sono più escono dalla selezione
   const chosen = items.filter((item) => selected.has(item.id));
   const summary = batchSelectionSummary(chosen);
   const over = chosen.length > EXPENSE_BATCH_MAX;
 
+  const shownPick = selectShownMovements(items, EXPENSE_BATCH_MAX);
+  // spento quando le uscite che spunterebbe sono già proprio quelle scelte
+  const allShownPicked = chosen.length === shownPick.ids.length && shownPick.ids.every((id) => selected.has(id));
+
   function toggle(id: string, on: boolean) {
+    setCapNotice(null);
     setSelected((current) => {
       const next = new Set(current);
       if (on) next.add(id);
@@ -58,7 +67,14 @@ export function ExpenseSelection({
       return next;
     });
   }
-  const clear = () => setSelected(new Set());
+  const clear = () => {
+    setCapNotice(null);
+    setSelected(new Set());
+  };
+  function selectShown() {
+    setSelected(new Set(shownPick.ids));
+    setCapNotice(selectShownNotice(shownPick, EXPENSE_BATCH_MAX));
+  }
 
   return (
     <SelectionContext.Provider value={{ selected, toggle }}>
@@ -66,16 +82,24 @@ export function ExpenseSelection({
         {items.length > 0 && (
           <>
             <div className="ui-button-row">
+              <button type="button" className="ui-button ui-button-secondary ui-button-sm" disabled={allShownPicked} onClick={selectShown}>
+                Seleziona tutte quelle mostrate ({shownPick.ids.length})
+              </button>
               <button type="button" className="ui-button ui-button-ghost ui-button-sm" disabled={chosen.length === 0} onClick={clear}>
                 Togli la selezione
               </button>
             </div>
             <p className="bank-batch-summary" aria-live="polite">
               {chosen.length === 0
-                ? 'Nessuna uscita scelta: spunta le caselle dell’elenco.'
+                ? 'Nessuna uscita scelta: spunta le caselle dell’elenco, oppure «Seleziona tutte quelle mostrate».'
                 : `Scelte: ${countText(summary.count)} per ${batchTotalsText(summary.totals)} (solo un aiuto: i controlli li fa l’API, uscita per uscita).`}
               {over && ` Al più ${EXPENSE_BATCH_MAX} alla volta.`}
             </p>
+            {capNotice && (
+              <p className="bank-batch-summary" role="status">
+                {capNotice}
+              </p>
+            )}
           </>
         )}
         <div className="bank-batch-forms">

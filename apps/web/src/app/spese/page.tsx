@@ -10,6 +10,7 @@ import {
   categoriesNotice,
   categoryFilterNames,
   EXPENSE_ORIGIN_LABEL,
+  originFilterNote,
   expenseOutcome,
   expensePeriodTitle,
   otherCurrenciesText,
@@ -28,7 +29,7 @@ export const metadata = { title: 'Spese · Iconweave OS' };
 const BASE = '/spese';
 
 // Elenco unico delle spese (puntata 59): fatture e note di credito ricevute da Fatture in Cloud, uscite senza fattura e
-// commissioni classificate dal proprietario, spese inserite a mano. Per mese (fascia) e per categoria; totali in euro su
+// commissioni PayPal classificate dal proprietario, spese inserite a mano. Per mese (fascia) e per categoria; totali in euro su
 // tutte le righe filtrate, dall'API, mai ricalcolati qui.
 export default async function ExpensesPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const owner = await requireOwner();
@@ -51,6 +52,7 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
   const outcome = expenseOutcome(typeof raw.esito === 'string' ? raw.esito : undefined);
   const { categoria, origine } = params.filters;
   const filtered = Boolean(params.q || categoria || origine);
+  const originNote = originFilterNote(origine);
   const keep = keepFields(params, params.filters);
   const notice = categories.kind === 'ok' ? categoriesNotice(categories.data) : null;
   const names = categories.kind === 'ok' ? categoryFilterNames(categories.data) : [];
@@ -120,6 +122,7 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
             },
           ]}
         />
+        {originNote && <p className="card-note">{originNote}</p>}
         <p className="card-note">{CATEGORY_CHOICE_NOTE}</p>
         {result.kind === 'error' ? (
           <Notice tone="error">{result.message}</Notice>

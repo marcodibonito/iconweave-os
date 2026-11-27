@@ -50,7 +50,7 @@ export default async function UnclassifiedPage({ searchParams }: { searchParams:
           eyebrow="Spese"
           title="Uscite da classificare"
           back={{ href: '/spese', label: 'Spese' }}
-          meta={<span>Uscite e commissioni senza fattura: dici tu quali sono spese e di quale categoria.</span>}
+          meta={<span>Uscite e commissioni PayPal senza fattura: dici tu quali sono spese e di quale categoria.</span>}
           actions={<ButtonLink href="/banca/riconciliazione">Riconciliazione</ButtonLink>}
         />
       }
@@ -88,10 +88,10 @@ export default async function UnclassifiedPage({ searchParams }: { searchParams:
               name: 'tipo',
               label: 'Tipo',
               value: tipo ?? '',
-              allLabel: 'Uscite e commissioni',
+              allLabel: 'Uscite e commissioni PayPal',
               options: [
                 { value: 'transaction', label: 'Solo le uscite' },
-                { value: 'fee', label: 'Solo le commissioni' },
+                { value: 'fee', label: 'Solo le commissioni PayPal' },
               ],
             },
           ]}

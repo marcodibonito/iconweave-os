@@ -108,6 +108,31 @@ campo facoltativo `category` (stringa).
 > 7. **Prove**: il guardiano, i doppioni (movimento abbinato, giroconto, spesa a mano con il suo movimento), le versioni,
 >    il blocco, l'importazione delle categorie col fornitore finto e l'avviso senza capability.
 
+### Prompt 2 — Commissioni PayPal e selezione di tutte quelle mostrate
+
+Origine: segnalazione del proprietario del 27/11/2026, dopo aver applicato la 0058 sui dati veri. Il filtro
+«Commissioni» non mostra nulla, «ma ci sono Commissioni e spese ADUE». Lettura in sola lettura del database:
+
+- 71 uscite del conto Intesa con «commission» nella causale, per −57,50 €, tutte movimenti `transaction`;
+- nessun movimento `fee`;
+- nessuna classificazione ancora scritta.
+
+Il filtro prende solo l'origine `fee`, cioè le commissioni che PayPal separa dal pagamento, mentre la sua spiegazione
+diceva «commissioni di banca o PayPal». Scelta del proprietario: nome chiaro più selezione di quelle mostrate. Nessun
+riconoscimento dal testo.
+
+> 1. L'origine `fee` si chiama «Commissione PayPal», e il filtro «Commissioni PayPal». La spiegazione dice che sono le
+>    commissioni che PayPal separa dal pagamento e che il proprietario ha classificato come spesa. Le commissioni della
+>    banca sono uscite come le altre: si classificano in «Da classificare» e compaiono tra le «Uscite senza fattura» con la
+>    categoria scelta. Vale ovunque compaia l'etichetta: elenco, filtri, schede, demo e prove.
+> 2. In `/spese/da-classificare` il comando «Seleziona tutte quelle mostrate» spunta le uscite della pagina, filtro e
+>    ricerca compresi, fino al tetto del blocco (`EXPENSE_BATCH_MAX` = 50). Oltre il tetto ne spunta 50 e lo dice in
+>    parole. C'è anche «Togli la selezione».
+>
+>    Nessuna casella è spuntata all'apertura. La conferma ripete quante uscite e la somma; l'esito resta riga per riga.
+>    Nessuna classificazione parte senza il clic del proprietario, e nessuna regola sceglie la categoria.
+> 3. Prove: etichette, selezione col tetto, nessuna spuntata all'apertura, demo provate anche a 375 px.
+
 ## Scaletta
 
 - **0:00 – 1:00** Dove siamo: banca, PayPal, giroconti, riconciliazione, scrittura su Fatture in Cloud. Manca la domanda
@@ -120,7 +145,7 @@ campo facoltativo `category` (stringa).
 - **5:30 – 6:30** La spesa a mano: solo il riferimento della ricevuta, il movimento di pagamento facoltativo.
 - **6:30 – 8:00** Il database come ultima difesa: i guardiani nuovi e quelli dei giroconti e degli abbinamenti rifatti.
 - **8:00 – 9:00** L'elenco unico: calcolato alla lettura, per mese e categoria, solo euro, e «Da classificare» a parte.
-- **9:00 – 10:00** Il difetto trovato a 375 px, le prove e il prossimo passo: il bilancio gestionale.
+- **9:00 – 10:00** Il difetto trovato a 375 px, le commissioni della banca sui dati veri, le prove e il prossimo passo.
 
 ## Testo completo
 
@@ -164,5 +189,11 @@ vista, quante uscite aspettano ancora una risposta.
 
 Un'ultima cosa, trovata provando la pagina a 375 pixel: nella scheda del totale l'etichetta «Imponibile (IVA) delle
 fatture» finiva sopra il numero, perché ereditava il divieto di andare a capo dei valori. Lo stesso succedeva, da
-prima, al saldo dei conti bancari. La correzione è generale e ha la sua prova. La prossima puntata usa tutto questo per
-il bilancio gestionale.
+prima, al saldo dei conti bancari. La correzione è generale e ha la sua prova.
+
+E una sui dati veri. Applicata la migrazione, il proprietario filtra «Commissioni» e non trova niente, eppure il conto
+Intesa ha settantuno righe «Commissioni e spese ADUE». Il filtro prendeva solo le commissioni che PayPal separa dal
+pagamento; quelle della banca sono uscite come le altre, e finché non le classifichi non sono spese. Non le
+riconosciamo dal testo: cambiamo il nome in «Commissioni PayPal» e aggiungiamo «Seleziona tutte quelle mostrate»,
+cinquanta per volta. Cerchi «commissioni», scegli la categoria, confermi: due passaggi. La prossima puntata usa tutto
+questo per il bilancio gestionale.

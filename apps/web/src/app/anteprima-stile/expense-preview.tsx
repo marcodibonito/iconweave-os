@@ -1,7 +1,8 @@
-// Anteprima delle spese (puntata 59): elenco con fattura, nota di credito senza categoria, uscita di banca, commissione e
-// spesa a mano; fascia dei mesi; totali per categoria; avviso delle categorie non lette; uscite da classificare con
-// l'esito riga per riga; sezione «Spesa» del movimento in più stati; spesa a mano annullata. Dati inventati, nessuna
+// Anteprima delle spese (puntata 59): elenco con fattura, nota di credito senza categoria, uscita di banca, commissione
+// PayPal e spesa a mano; fascia dei mesi; totali per categoria; avviso delle categorie non lette; uscite da classificare
+// con l'esito riga per riga e «Seleziona tutte quelle mostrate», anche oltre il tetto del blocco; sezione «Spesa» del movimento in più stati; spesa a mano annullata. Dati inventati, nessuna
 // chiamata all'API.
+import { EXPENSE_BATCH_MAX } from '@iconweave/contracts';
 import { ExpenseSelection } from '../../components/expense-batch';
 import {
   ExpenseCategoryTotals,
@@ -38,6 +39,7 @@ import {
   DEMO_EXPENSES,
   DEMO_MANUAL_CANCELLED,
   DEMO_UNCLASSIFIED,
+  DEMO_UNCLASSIFIED_OVER_CAP,
 } from './expense-preview-data';
 
 const demoHref = (year: number, month: number | null) => `/anteprima-stile?anno=${year}${month === null ? '' : `&mese=${month}`}#spese`;
@@ -45,7 +47,8 @@ const demoHref = (year: number, month: number | null) => `/anteprima-stile?anno=
 export function ExpensePreview() {
   const options = categoryOptions(DEMO_CATEGORIES);
   const items: BatchMovement[] = DEMO_UNCLASSIFIED.items.map((row) => ({ id: row.transactionId, amount: row.amount, currency: row.currency, label: batchMovementLabel(row) }));
-  const labels = Object.fromEntries(items.map((item) => [item.id, item.label]));
+  const overCap: BatchMovement[] = DEMO_UNCLASSIFIED_OVER_CAP.items.map((row) => ({ id: row.transactionId, amount: row.amount, currency: row.currency, label: batchMovementLabel(row) }));
+  const labels = Object.fromEntries([...items, ...overCap].map((item) => [item.id, item.label]));
   const others = otherCurrenciesText(DEMO_EXPENSES.totals.otherCurrencies);
   return (
     <>
@@ -95,6 +98,25 @@ export function ExpensePreview() {
           notExpenseAction={previewExpenseBatch.bind(null, 'not_expense', labels)}
         >
           <DataTable caption="Uscite da classificare (demo)" rows={DEMO_UNCLASSIFIED.items} columns={unclassifiedColumns(true)} rowKey={(row) => row.transactionId} />
+        </ExpenseSelection>
+      </Card>
+      <Card title="Uscite da classificare: più del tetto del blocco (demo)" className="span-12">
+        <p className="card-note">
+          55 commissioni della banca, uscite come le altre. «Seleziona tutte quelle mostrate» ne spunta {EXPENSE_BATCH_MAX} e lo dice; la
+          tabella mostra solo le prime 5, la selezione le conta tutte.
+        </p>
+        <ExpenseSelection
+          items={overCap}
+          categories={options}
+          expenseAction={previewExpenseBatch.bind(null, 'expense', labels)}
+          notExpenseAction={previewExpenseBatch.bind(null, 'not_expense', labels)}
+        >
+          <DataTable
+            caption="Uscite da classificare oltre il tetto (demo, prime 5)"
+            rows={DEMO_UNCLASSIFIED_OVER_CAP.items.slice(0, 5)}
+            columns={unclassifiedColumns(true)}
+            rowKey={(row) => row.transactionId}
+          />
         </ExpenseSelection>
       </Card>
       <Card title="Uscite da classificare: esito misto riga per riga (demo)" className="span-12">

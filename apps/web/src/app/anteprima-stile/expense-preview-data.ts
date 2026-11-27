@@ -195,6 +195,32 @@ export const DEMO_UNCLASSIFIED: UnclassifiedListResponse = {
   totals: { count: 3, amount: '-245.65', otherCurrencies: [] },
 };
 
+/**
+ * Più uscite del tetto del blocco: 55 commissioni della banca (uscite come le altre, non commissioni PayPal), per la
+ * prova di «Seleziona tutte quelle mostrate», che ne spunta 50 e lo dice.
+ */
+export const DEMO_UNCLASSIFIED_OVER_CAP: UnclassifiedListResponse = {
+  items: Array.from({ length: 55 }, (_, index) => ({
+    transactionId: `00000000-0000-4000-8000-000000058${String(index).padStart(3, '0')}`,
+    accountId: id(41),
+    accountName: 'Conto corrente',
+    accountKind: 'bank' as const,
+    bookingDate: `2026-10-${String((index % 28) + 1).padStart(2, '0')}`,
+    amount: '-0.85',
+    currency: 'EUR',
+    entryKind: 'transaction' as const,
+    parentTransactionId: null,
+    counterpartyName: null,
+    remittance: 'Commissioni e spese',
+    details: null,
+    version: 0,
+  })),
+  total: 55,
+  limit: 100,
+  offset: 0,
+  totals: { count: 55, amount: '-46.75', otherCurrencies: [] },
+};
+
 /** Esito misto di una classificazione in blocco: una riuscita, una già classificata, una che non si classifica. */
 export const DEMO_EXPENSE_BATCH_RESPONSE: ExpenseClassificationBatchResponse = {
   results: [

@@ -17,6 +17,7 @@ import {
   type ExpenseSummaryResponse,
   type ManualExpensePaymentBlocker,
   type ManualExpenseStatus,
+  EXPENSE_ORIGINS,
   MANUAL_EXPENSE_PAYMENT_BLOCKERS,
 } from '@iconweave/contracts';
 import type { PillTone } from '../components/ui';
@@ -31,9 +32,29 @@ import { barRatios, isSummaryYear, MONTH_NAMES } from './invoice-period';
 export const EXPENSE_ORIGIN_LABEL: Readonly<Record<ExpenseOrigin, { label: string; filter: string; text: string }>> = {
   invoice: { label: 'Fattura ricevuta', filter: 'Fatture ricevute', text: 'fatture e note di credito ricevute, lette da Fatture in Cloud' },
   bank: { label: 'Uscita senza fattura', filter: 'Uscite senza fattura', text: 'uscite di banca o PayPal senza fattura, classificate da te come spesa' },
-  fee: { label: 'Commissione', filter: 'Commissioni', text: 'commissioni di banca o PayPal classificate da te come spesa' },
+  fee: {
+    label: 'Commissione PayPal',
+    filter: 'Commissioni PayPal',
+    text: 'commissioni che PayPal separa dal pagamento, classificate da te come spesa',
+  },
   manual: { label: 'Spesa a mano', filter: 'Spese a mano', text: 'spese inserite a mano con il riferimento della ricevuta' },
 };
+
+/** Le commissioni della banca non sono un'origine a parte: detto accanto al filtro delle commissioni PayPal. */
+export const BANK_FEES_NOTE =
+  'Le commissioni della banca sono uscite come le altre: si classificano in «Da classificare» e compaiono tra le «Uscite senza fattura» con la categoria scelta.';
+
+/** Spiegazione dell'origine scelta nel filtro dell'elenco; null senza filtro o con un valore sconosciuto. */
+export function originFilterNote(origin: string | undefined): string | null {
+  const known = EXPENSE_ORIGINS.find((value) => value === origin);
+  if (known === undefined) return null;
+  const entry = EXPENSE_ORIGIN_LABEL[known];
+  const base = `${entry.filter}: ${entry.text}.`;
+  return known === 'fee' ? `${base} ${BANK_FEES_NOTE}` : base;
+}
+
+/** Tipo di un movimento in parole: la commissione è quella che PayPal separa dal pagamento. */
+export const movementKindLabel = (entryKind: 'transaction' | 'fee'): string => (entryKind === 'fee' ? 'Commissione PayPal' : 'Uscita');
 
 /** Origine di una riga in parole: la nota di credito si dice tale. */
 export function lineOriginLabel(line: Pick<ExpenseLineResponse, 'origin' | 'documentType'>): string {
@@ -297,7 +318,22 @@ export interface BatchMovement {
 }
 
 export function batchMovementLabel(movement: { bookingDate: string; amount: string; currency: string; accountName: string; entryKind: 'transaction' | 'fee' }): string {
-  return `${movement.entryKind === 'fee' ? 'Commissione' : 'Uscita'} del ${formatDate(movement.bookingDate)} · ${formatSignedAmount(movement.amount, movement.currency)} · ${movement.accountName}`;
+  return `${movementKindLabel(movement.entryKind)} del ${formatDate(movement.bookingDate)} · ${formatSignedAmount(movement.amount, movement.currency)} · ${movement.accountName}`;
+}
+
+/**
+ * «Seleziona tutte quelle mostrate»: le uscite della pagina (filtro e ricerca compresi) nell'ordine dell'elenco, fino al
+ * tetto del blocco. Nessuna regola sceglie: si spunta ciò che si vede, e oltre il tetto lo si dice.
+ */
+export function selectShownMovements<T extends Pick<BatchMovement, 'id'>>(items: readonly T[], max: number): { ids: string[]; shown: number; capped: boolean } {
+  const limit = Math.max(0, Math.floor(max));
+  return { ids: items.slice(0, limit).map((item) => item.id), shown: items.length, capped: items.length > limit };
+}
+
+/** Avviso in parole quando la selezione di tutte quelle mostrate si ferma al tetto; null sotto il tetto. */
+export function selectShownNotice(selection: { shown: number; capped: boolean }, max: number): string | null {
+  if (!selection.capped) return null;
+  return `Le uscite mostrate sono ${selection.shown}: ne ho spuntate le prime ${max}, il massimo di un blocco. Classificale, poi seleziona di nuovo per le altre.`;
 }
 
 /** Conteggio e somme per valuta della selezione in centesimi esatti (mai tra valute diverse); l'euro per primo. */

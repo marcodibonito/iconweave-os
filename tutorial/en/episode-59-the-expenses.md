@@ -109,6 +109,30 @@ optional field `category` (string).
 > 7. **Tests**: the guard, the duplicates (matched movement, internal transfer, manual expense with its movement), the
 >    versions, the batch, importing categories with the fake provider, and the warning without the capability.
 
+### Prompt 2 — PayPal fees and selecting all shown
+
+Source: the owner's report of 27/11/2026, after applying 0058 to the real data. The «Commissioni» filter shows nothing,
+«but there are Commissioni e spese ADUE». Read-only look at the database:
+
+- 71 outflows of the Intesa account with «commission» in the remittance, for −57.50 €, all `transaction` movements;
+- no `fee` movement;
+- no classification written yet.
+
+The filter only takes the `fee` source, meaning the fees PayPal splits from the payment, while its explanation said
+«bank or PayPal fees». The owner's choice: a clear name plus selecting the ones shown. No recognition from the text.
+
+> 1. The `fee` source is called «Commissione PayPal», and the filter «Commissioni PayPal». The explanation says these
+>    are the fees PayPal splits from the payment and that the owner classified as an expense. Bank fees are outflows like
+>    any other: they are classified in «Da classificare» and appear among the «Uscite senza fattura» with the chosen
+>    category. This applies wherever the label appears: list, filters, pages, demos and tests.
+> 2. In `/spese/da-classificare` the «Seleziona tutte quelle mostrate» command ticks the outflows on the page, filter and
+>    search included, up to the batch cap (`EXPENSE_BATCH_MAX` = 50). Beyond the cap it ticks 50 and says so in words.
+>    There is also «Togli la selezione».
+>
+>    No box is ticked on opening. The confirmation repeats how many outflows and the sum; the outcome stays row by row.
+>    No classification starts without the owner's click, and no rule picks the category.
+> 3. Tests: labels, selection with the cap, none ticked on opening, demos also checked at 375 px.
+
 ## Outline
 
 - **0:00 – 1:00** Where we are: bank, PayPal, internal transfers, reconciliation, writing to Fatture in Cloud. The
@@ -121,7 +145,7 @@ optional field `category` (string).
 - **5:30 – 6:30** The manual expense: only the receipt reference, the optional payment movement.
 - **6:30 – 8:00** The database as the last line of defence: the new guards, and those of transfers and matches redone.
 - **8:00 – 9:00** The single list: computed on read, by month and category, euro only, and «To classify» apart.
-- **9:00 – 10:00** The defect found at 375 px, the tests, and the next step: the management accounts.
+- **9:00 – 10:00** The defect found at 375 px, the bank fees in the real data, the tests and the next step.
 
 ## Full script
 
@@ -165,5 +189,10 @@ outflows are still waiting for an answer.
 
 One last thing, found by trying the page at 375 pixels: in the total card the label «Imponibile (IVA) delle fatture»
 ended up on top of the number, because it inherited the values' no-wrap rule. The same had been happening, from
-before, to the bank account balance. The fix is general and has its test. The next episode uses all of this for the
-management accounts.
+before, to the bank account balance. The fix is general and has its test.
+
+And one in the real data. With the migration applied, the owner filters «Commissioni» and finds nothing, yet the Intesa
+account has seventy-one «Commissioni e spese ADUE» rows. The filter only took the fees PayPal splits from the payment;
+bank fees are outflows like any other, and until you classify them they are not expenses. We do not recognise them from
+the text: we rename the filter «Commissioni PayPal» and add «Seleziona tutte quelle mostrate», fifty at a time. Search
+«commissioni», pick the category, confirm: two passes. The next episode uses all of this for the management accounts.

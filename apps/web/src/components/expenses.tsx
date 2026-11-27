@@ -32,6 +32,7 @@ import {
   UNCATEGORIZED_LABEL,
   blockersSentence,
   batchMovementLabel,
+  movementKindLabel,
 } from '../lib/expense-labels';
 import { formatAmount, formatDate, formatDateTime } from '../lib/format';
 import { BandScroll } from './band-scroll';
@@ -307,7 +308,7 @@ export function unclassifiedColumns(selection: boolean): ReadonlyArray<Column<Un
       cell: (row) => (
         <span className="ui-cell-stack">
           <span>{row.accountName}</span>
-          <span className="ui-item-detail">{row.entryKind === 'fee' ? 'Commissione' : 'Uscita'}</span>
+          <span className="ui-item-detail">{movementKindLabel(row.entryKind)}</span>
         </span>
       ),
     },
