@@ -29,6 +29,7 @@ import {
   Mail,
   Package,
   Plus,
+  ReceiptEuro,
   Repeat,
   ScrollText,
   Search,
@@ -132,3 +133,5 @@ export const ReportIcon = fromLucide(FileChartColumn, 'ReportIcon');
 export const InitiativeIcon = fromLucide(Lightbulb, 'InitiativeIcon');
 /** Banca: il portafoglio (conti ed estratti conto). */
 export const BankIcon = fromLucide(Wallet, 'BankIcon');
+/** Spese: lo scontrino con l'euro (fatture ricevute, uscite senza fattura e spese a mano). */
+export const ExpenseIcon = fromLucide(ReceiptEuro, 'ExpenseIcon');

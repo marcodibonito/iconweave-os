@@ -27,6 +27,7 @@ const invoice = (n: number, overrides: Partial<InvoiceResponse> = {}): InvoiceRe
   paidAmount: '0.00',
   openAmount: '122.00',
   paymentStatus: 'unpaid',
+  category: null,
   nextDueDate: '2026-04-10',
   lastPaidOn: null,
   contractId: null,

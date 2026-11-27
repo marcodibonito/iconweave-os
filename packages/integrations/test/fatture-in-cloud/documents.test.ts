@@ -17,6 +17,7 @@ const record = (fields: Partial<FicDocumentRecord> = {}): FicDocumentRecord => (
   amountWithholdingTax: '0',
   amountOtherWithholdingTax: '0',
   splitPayment: false,
+  category: null,
   entity: { id: '1001', name: 'Rossi Srl', vatNumber: 'IT 12345678903', taxCode: null, type: 'company' },
   payments: [{ id: '10', amount: '122', dueDate: '2026-12-31', paidDate: null, status: 'not_paid' }],
   ...fields,

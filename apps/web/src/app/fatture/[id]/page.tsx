@@ -20,6 +20,7 @@ import { latestUpdateByInstallment } from '../../../lib/fic-payment-labels';
 import { createFicPaymentFromMatch, createFicPaymentUpdate } from '../fic-payment-actions';
 import { invoiceMatchNote } from '../../../lib/payment-match-labels';
 import { ButtonLink, Card, type Column, DataList, DataTable, EmptyState, Notice, PageHeader, Pill } from '../../../components/ui';
+import { InvoiceCategory } from '../../../components/expenses';
 import { WorkPage } from '../../../components/work-page';
 import { CONTRACT_STATUS, SUBSCRIPTION_STATUS } from '../../../lib/accounting-labels';
 import { apiToday } from '../../../lib/accounting-lookups';
@@ -121,6 +122,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
                 ),
               },
               { label: 'Partita IVA', value: (invoice.client ?? invoice.supplier)?.vatNumber ?? null },
+              ...(issued ? [] : [{ label: 'Categoria', value: <InvoiceCategory category={invoice.category} /> }]),
               { label: 'Imponibile', value: money(invoice.netAmount) },
               { label: 'IVA', value: money(invoice.vatAmount) },
               { label: 'Totale documento', value: money(invoice.totalAmount) },

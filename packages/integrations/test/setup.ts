@@ -65,6 +65,7 @@ export function fakeProviders(options: { verification?: 'supported' | 'inconclus
         'fic.issued_invoices.list',
         'fic.received_invoices.list',
         'fic.payment_accounts.list',
+        'fic.received_document_categories.list',
         'fic.document.get',
         'fic.issued_invoice.payment.update',
         'fic.received_invoice.payment.update',

@@ -168,6 +168,8 @@ export interface InvoiceResponse {
   lastPaidOn: string | null;
   contractId: string | null;
   subscriptionId: string | null;
+  /** Categoria del documento ricevuto in Fatture in Cloud (puntata 59), come arriva; null se manca o per le emesse. */
+  category: string | null;
   /** Dalla prima importazione completa che non l'ha più trovato in Fatture in Cloud; null se presente. */
   missingSince: string | null;
   importedAt: string;

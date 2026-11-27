@@ -64,6 +64,7 @@ const demoInvoice = (n: number, overrides: Partial<InvoiceResponse>): InvoiceRes
   paidAmount: '0.00',
   openAmount: '1220.00',
   paymentStatus: 'unpaid',
+  category: null,
   nextDueDate: '2026-10-15',
   lastPaidOn: null,
   contractId: null,

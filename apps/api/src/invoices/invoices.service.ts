@@ -91,6 +91,7 @@ function toInvoiceResponse(row: InvoiceRow): InvoiceResponse {
     lastPaidOn: row.lastPaidOn,
     contractId: invoice.contractId,
     subscriptionId: invoice.subscriptionId,
+    category: invoice.category,
     missingSince: isoOrNull(invoice.missingSince),
     importedAt: iso(invoice.importedAt),
     updatedAt: iso(invoice.updatedAt),

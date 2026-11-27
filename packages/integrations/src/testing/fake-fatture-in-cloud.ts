@@ -41,6 +41,8 @@ export class FakeFattureInCloud {
   readonly documents: Record<FakeFicCollection, FicRawDocument[]> = { issued: [], received: [] };
   /** Conti di pagamento dell'azienda (`info/payment_accounts`). */
   paymentAccounts: Array<Record<string, unknown>> = [];
+  /** Categorie dei documenti ricevuti (`info/received_document_categories`): testi come li dà il servizio. */
+  expenseCategories: unknown[] = [];
   /** Corpi dei `PUT` ricevuti, come testo, in ordine. */
   readonly writes: Array<{ collection: FakeFicCollection; id: number; body: string }> = [];
   private readonly queue: FakeFicBehaviour[] = [];
@@ -150,6 +152,11 @@ export class FakeFattureInCloud {
       if (!url.pathname.startsWith(`/c/${this.credentials.companyId}/`)) return apiError(401, 'Unauthorized company');
       if (method !== 'GET') return apiError(405, 'Method not allowed');
       return json(200, { data: this.paymentAccounts });
+    }
+    if (/^\/c\/([^/]+)\/info\/received_document_categories$/.test(url.pathname)) {
+      if (!url.pathname.startsWith(`/c/${this.credentials.companyId}/`)) return apiError(401, 'Unauthorized company');
+      if (method !== 'GET') return apiError(405, 'Method not allowed');
+      return json(200, { data: this.expenseCategories });
     }
     if (!readToken) return apiError(403, 'Insufficient scope');
     const match = /^\/c\/([^/]+)\/(issued_documents|received_documents)$/.exec(url.pathname);

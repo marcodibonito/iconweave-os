@@ -1,4 +1,4 @@
-import { FIC_IMPORT_OPERATIONS, FIC_PAYMENT_ACCOUNTS_OPERATION, FIC_QUEUED_EXPIRY_SECONDS, FIC_RESOURCE, FIC_RUN_STALE_SECONDS } from '@iconweave/contracts';
+import { FIC_EXPENSE_CATEGORIES_OPERATION, FIC_IMPORT_OPERATIONS, FIC_PAYMENT_ACCOUNTS_OPERATION, FIC_QUEUED_EXPIRY_SECONDS, FIC_RESOURCE, FIC_RUN_STALE_SECONDS } from '@iconweave/contracts';
 import { createDatabase, type Database, enqueueImportRun, seedOwner, sql } from '@iconweave/database';
 import { createTestDatabase, type TestDatabase } from '@iconweave/database/testing';
 import { changePolicy, currentPolicy, FattureInCloudProvider, ToolGateway } from '@iconweave/integrations';
@@ -60,10 +60,15 @@ export async function grantFicReads(
   bench: Pick<FicBench, 'db' | 'clock'>,
   organizationId: string,
   userId: string,
-  options: { paymentAccounts?: boolean } = {},
+  options: { paymentAccounts?: boolean; expenseCategories?: boolean } = {},
 ): Promise<void> {
-  // le due letture dei documenti e quella dei conti di pagamento (puntata 58)
-  for (const operationType of [...FIC_IMPORT_OPERATIONS, ...(options.paymentAccounts === false ? [] : [FIC_PAYMENT_ACCOUNTS_OPERATION])]) {
+  // le due letture dei documenti, quella dei conti di pagamento (puntata 58) e quella delle categorie delle spese (59)
+  const operations = [
+    ...FIC_IMPORT_OPERATIONS,
+    ...(options.paymentAccounts === false ? [] : [FIC_PAYMENT_ACCOUNTS_OPERATION]),
+    ...(options.expenseCategories === false ? [] : [FIC_EXPENSE_CATEGORIES_OPERATION]),
+  ];
+  for (const operationType of operations) {
     const { version } = await currentPolicy(bench.db, organizationId);
     await changePolicy(bench.db, {
       organizationId,

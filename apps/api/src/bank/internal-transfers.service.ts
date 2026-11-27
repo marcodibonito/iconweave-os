@@ -11,7 +11,7 @@ import type {
   ListResponse,
 } from '@iconweave/contracts';
 import { checkTransferPair, INTERNAL_TRANSFER_MAX_DAYS, proposeTransfers, type TransferMovement } from '@iconweave/core';
-import { type SQL, sql } from '@iconweave/database';
+import { movementIsExpenseSql, type SQL, sql } from '@iconweave/database';
 import type { OwnerContext } from '../auth/auth.service.js';
 import { CLOCK, type Clock } from '../auth/clock.js';
 import { DomainError, notFound } from '../common/domain-error.js';
@@ -134,6 +134,7 @@ export class InternalTransfersService {
           and (t.outgoing_transaction_id in (o.id, i.id) or t.incoming_transaction_id in (o.id, i.id)))
         and not exists (select 1 from internal_transfers t where t.organization_id = o.organization_id and t.status = 'discarded'
           and t.outgoing_transaction_id = o.id and t.incoming_transaction_id = i.id)
+        and not ${movementIsExpenseSql('o')} and not ${movementIsExpenseSql('i')}
       order by greatest(o.booking_date, i.booking_date) desc, o.id, i.id
       limit ${INTERNAL_TRANSFER_CANDIDATE_LIMIT + 1}`);
     const truncated = rows.length > INTERNAL_TRANSFER_CANDIDATE_LIMIT;

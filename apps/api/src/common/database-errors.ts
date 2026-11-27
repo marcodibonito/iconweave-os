@@ -202,6 +202,9 @@ function bankError(pg: PostgresErrorLike): DomainError | null {
   if (raisedBy(pg, 'internal_transfers_matched')) {
     return new DomainError('INTERNAL_TRANSFER_CONFLICT', 'Uno dei due movimenti è già abbinato a una fattura: annulla prima l’abbinamento.');
   }
+  if (raisedBy(pg, 'internal_transfers_expense')) {
+    return new DomainError('INTERNAL_TRANSFER_CONFLICT', 'Uno dei due movimenti è classificato come spesa: annulla prima la classificazione.');
+  }
   if (raisedBy(pg, 'internal_transfers_guard') && pg.code === '23514') {
     return new DomainError('INTERNAL_TRANSFER_INVALID', 'I due movimenti non formano un giroconto.');
   }
@@ -248,6 +251,38 @@ function ficPaymentError(pg: PostgresErrorLike): DomainError | null {
   return null;
 }
 
+/** Spese (0058): i controlli che il servizio fa anche prima, sotto il blocco della riga del movimento, qui per le corse. */
+function expenseError(pg: PostgresErrorLike): DomainError | null {
+  if (pg.code === '23505' && pg.constraint_name === 'bank_transaction_classifications_version_uq') {
+    return new DomainError('EXPENSE_CLASSIFICATION_VERSION_CONFLICT', 'La classificazione è appena cambiata: ricarica e riprova.', 'expectedVersion');
+  }
+  if (raisedBy(pg, 'bank_transaction_classifications_version')) {
+    return new DomainError('EXPENSE_CLASSIFICATION_VERSION_CONFLICT', 'La classificazione è appena cambiata: ricarica e riprova.', 'expectedVersion');
+  }
+  if (raisedBy(pg, 'bank_transaction_classifications_not_classified')) {
+    return new DomainError('EXPENSE_NOT_CLASSIFIED', 'Il movimento non ha un esito da annullare.');
+  }
+  if (raisedBy(pg, 'bank_transaction_classifications_not_allowed')) {
+    return new DomainError('EXPENSE_NOT_CLASSIFIABLE', 'Il movimento non si può classificare: ricarica la pagina.');
+  }
+  if (raisedBy(pg, 'bank_transaction_classifications_category') || raisedBy(pg, 'manual_expenses_category')) {
+    return new DomainError('EXPENSE_CATEGORY_INVALID', 'La categoria non è più in Fatture in Cloud: scegline un’altra.', 'categoryId');
+  }
+  if (pg.code === '23505' && pg.constraint_name === 'manual_expenses_transaction_active_uq') {
+    return new DomainError('EXPENSE_PAYMENT_NOT_ALLOWED', 'Il movimento è già il pagamento di un’altra spesa.', 'bankTransactionId');
+  }
+  if (raisedBy(pg, 'manual_expenses_payment')) {
+    return new DomainError('EXPENSE_PAYMENT_NOT_ALLOWED', 'Il movimento non può essere il pagamento di questa spesa: ricarica la pagina.', 'bankTransactionId');
+  }
+  if (raisedBy(pg, 'manual_expenses_date')) {
+    return new DomainError('EXPENSE_DATE_INVALID', 'Il giorno della spesa è nel futuro.', 'spentOn');
+  }
+  if (raisedBy(pg, 'manual_expenses_guard')) {
+    return new DomainError('EXPENSE_ALREADY_CANCELLED', 'La spesa è già annullata.');
+  }
+  return null;
+}
+
 /**
  * Traduce gli errori previsti dei vincoli del database in errori di dominio:
  * doppione ⇒ 409 con il campo, riferimento inesistente o dato incoerente ⇒ 422. Gli altri restano come sono.
@@ -265,6 +300,8 @@ export function translateDatabaseError(error: unknown): DomainError | null {
   if (match) return match;
   const fic = ficPaymentError(pg);
   if (fic) return fic;
+  const expense = expenseError(pg);
+  if (expense) return expense;
   switch (pg.code) {
     case '23505': {
       const known = pg.constraint_name ? uniqueConstraints[pg.constraint_name] : undefined;

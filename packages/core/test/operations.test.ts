@@ -46,6 +46,7 @@ describe('registro delle operazioni', () => {
       'fic.issued_invoices.list': 'L0 read',
       'fic.received_invoices.list': 'L0 read',
       'fic.payment_accounts.list': 'L0 read',
+      'fic.received_document_categories.list': 'L0 read',
       'fic.document.get': 'L0 read',
       'fic.issued_invoice.payment.update': 'L2 effect',
       'fic.received_invoice.payment.update': 'L2 effect',
@@ -79,6 +80,13 @@ describe('registro delle operazioni', () => {
     }
     expect(findOperation('fic.document.get')).toMatchObject({ baseLevel: 'L0', effect: 'read', requiredFields: ['companyId', 'direction', 'documentId'] });
     expect(findOperation('fic.payment_accounts.list')).toMatchObject({ baseLevel: 'L0', effect: 'read', resourceField: 'companyId' });
+    expect(findOperation('fic.received_document_categories.list')).toMatchObject({
+      baseLevel: 'L0',
+      effect: 'read',
+      requiredFields: ['companyId'],
+      resourceField: 'companyId',
+      escalations: [],
+    });
   });
 
   it('la posta si legge e basta: invio solo L2, nessun comando generico', () => {

@@ -1890,8 +1890,47 @@ nell'audit) e ammette solo la revoca, come restrizione; il Tool Gateway rifiuta 
 più nel registro» con il codice in storia della policy, audit e registro (`UNREGISTERED_OPERATION_LABEL`,
 `policyChangeText` in `lib/governance-labels.ts`), permesso rimasto in `/impostazioni/agenti` con il solo «Revoca».
 Nessuna migrazione: le versioni 14 e 20 della storia la citano ancora e restano leggibili.
-Prove: 3892 senza database (core 755, governor 121, contratti 414, database 63, integrations 361, API 112, worker 137,
-interfaccia 1929), 1892 su PostgreSQL reale (database 764, integrations 167, API 733, worker 228). Tutto il resto indicato qui
+Le spese (27/11/2026, Prompt 1 della puntata 59; decisione del 23/11/2026 in `docs/DECISIONI.md`, scelte del
+proprietario del 27/11: categorie da Fatture in Cloud, della ricevuta solo il riferimento; nessuna spesa vera ancora
+classificata, categorie non ancora lette sul vero; pagine vere non aperte nel browser, demo provate anche a 375 px): un
+solo elenco delle spese, calcolato alla lettura e mai salvato, da tre origini senza doppioni: fatture e spese ricevute
+di Fatture in Cloud (note di credito sottratte, stornate e non più presenti escluse e contate a parte, imponibile e IVA
+come arrivano), uscite di banca o PayPal classificate come spesa dal proprietario e commissioni `fee` classificate
+(importo in valore assoluto, IVA non nota), spese inserite a mano. Nessuna regola e nessun modello sceglie una
+categoria; nessuna scrittura su Fatture in Cloud, nessun audit. Categorie: operazione `fic.received_document_categories.list`
+(L0, agente `cfo`, risorsa `fic:azienda-configurata`, `GET /c/{id}/info/received_document_categories`, tetti 500 voci e
+200 caratteri) letta dall'importazione dal Gateway dopo i conti di pagamento (senza capability ⇒ avviso
+`EXPENSE_CATEGORIES_NOT_READ`, l'importazione prosegue), salvate in `fic_expense_categories` (nome unico per azienda,
+prima e ultima lettura, `missing_since`, nessuna cancellazione); `invoices.category` (solo ricevute, testo come arriva,
+entra nell'impronta del documento solo se c'è: alla prossima importazione le ricevute con categoria si riscrivono una
+volta). Le categorie viste solo sui documenti compaiono nell'elenco ma non si scelgono, come quelle sparite. La
+migrazione 0058 aggiunge `fic_expense_categories`, `bank_transaction_classifications` (`expense` con categoria e nota
+facoltativa, `not_expense` con motivo, `cancelled` con motivo, versioni in fila per movimento, vale l'ultima, sola
+aggiunta; il guardiano blocca la riga del movimento e rifiuta un'entrata, un giroconto confermato, un movimento abbinato
+a una fattura o che paga una spesa a mano, una categoria sparita) e `manual_expenses` (data non futura a Roma, importo
+in euro > 0, controparte, categoria, descrizione, almeno uno tra numero, data ed emittente della ricevuta, nessun file;
+movimento di pagamento facoltativo: uscita `transaction` in euro dello stesso importo, non classificata, non abbinata,
+fuori dai giroconti, al più una spesa attiva per movimento; unica modifica l'annullamento con motivo): 77 tabelle. La
+stessa migrazione rifà `internal_transfers_guard` e `payment_match_allocations_guard`, copie esatte della 0052 e della
+0053 con in più il rifiuto di un movimento classificato come spesa o che paga una spesa a mano; le proposte di
+abbinamento e di giroconto escludono quei movimenti. Regole pure in `packages/core/src/expense-rules.ts`, funzioni in
+`packages/database/src/expenses.ts`, schemi in `packages/contracts/src/expenses.ts`. API (sotto `OwnerSessionGuard`,
+`apps/api/src/expenses/`, altra azienda ⇒ 404): `GET /expenses` (filtri anno, mese, categoria, origine, ricerca, regola
+comune degli elenchi, `totals` per categoria e mese, solo euro, altre valute contate), `GET /expenses/categories`,
+`GET /expenses/summary?year=`, `GET /expenses/unclassified`, `GET|POST /bank-transactions/{id}/classification`,
+`POST /bank-transactions/{id}/classification/cancel`, `POST /bank-transactions/classification/batch` (1–50, esito per
+elemento, ognuno nella sua transazione), `POST /manual-expenses`, `GET /manual-expenses/{id}`,
+`POST /manual-expenses/{id}/cancel`; codici `EXPENSE_*` con `field`. Interfaccia: voce «Spese» nel gruppo
+Amministrazione, `/spese` (fascia dei mesi, totali in `<tfoot>`, totali per categoria), `/spese/da-classificare`
+(caselle non spuntate all'apertura, categoria o motivo, conferma, esito riga per riga), `/spese/nuova`, `/spese/{id}`,
+classificazione nella scheda del movimento, categoria nella scheda della fattura ricevuta, avviso sul permesso del CFO
+senza categorie lette; etichette in `lib/expense-labels.ts`, moduli in `lib/expense-forms.ts`, parametri in
+`lib/expense-params.ts`, componenti in `components/expenses.tsx` e `expense-batch.tsx`; demo in `/anteprima-stile`. Nella
+forma a schede delle tabelle l'etichetta `data-label` va a capo tra le parole (`white-space: normal` sulle tre regole
+`td::before`; il valore `.ui-num` resta su una riga; prova in `narrow-layout-style.test.ts`): prima «Imponibile (IVA)
+delle fatture» e «Saldo dell'ultimo estratto» finivano sopra il valore a 375 px.
+Prove: 3959 senza database (core 765, governor 121, contratti 419, database 65, integrations 366, API 112, worker 137,
+interfaccia 1974), 1924 su PostgreSQL reale (database 781, integrations 167, API 746, worker 230). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.
