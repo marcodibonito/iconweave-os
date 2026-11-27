@@ -66,8 +66,10 @@ export const AUDIT_KINDS = [
 ] as const;
 export type AuditKind = (typeof AUDIT_KINDS)[number];
 
-const agentKeySchema = z.string().trim().regex(/^[a-z][a-z0-9_-]{1,39}$/, 'Chiave agente non valida');
-const operationTypeSchema = z
+/** Chiave di un agente del registro (anche nei filtri delle azioni logiche). */
+export const agentKeySchema = z.string().trim().regex(/^[a-z][a-z0-9_-]{1,39}$/, 'Chiave agente non valida');
+/** Tipo di un'operazione (anche nei filtri delle azioni logiche). */
+export const operationTypeSchema = z
   .string()
   .trim()
   .regex(/^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/, 'Tipo di operazione non valido (per esempio mail.message.send)');

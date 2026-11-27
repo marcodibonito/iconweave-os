@@ -1,5 +1,6 @@
 import type { CommissionRuleCode } from '@iconweave/core';
 import type {
+  ActionErrorCode,
   BankErrorCode,
   ExpenseErrorCode,
   GateErrorCode,
@@ -95,6 +96,8 @@ export type DomainErrorCode =
   | FicPaymentErrorCode
   // spese: classificazione delle uscite e spese a mano
   | ExpenseErrorCode
+  // azioni logiche (verifica di un'azione mai arrivata al registro)
+  | ActionErrorCode
   | CommissionRuleCode;
 
 const statusByCode: Record<DomainErrorCode, number> = {
@@ -216,6 +219,7 @@ const statusByCode: Record<DomainErrorCode, number> = {
   // la spesa ha già il suo storno
   INITIATIVE_JOURNAL_ALREADY_REVERSED: 409,
   // verbali dei gate: versione del gate cambiata da un'altra pagina
+  ACTION_NOT_EXECUTED: 409,
   GATE_DECISION_VERSION_CONFLICT: 409,
   // Go con evidenze del sistema non soddisfatte non confermate tutte (corpo con `unmet`, l'elenco esatto)
   GATE_UNMET_NOT_ACKNOWLEDGED: 422,

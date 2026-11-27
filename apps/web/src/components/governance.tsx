@@ -33,10 +33,10 @@ import { buttonClass, DataList, Pill } from './ui';
 
 // ——— Schede di Impostazioni ———
 
-export type GovernanceTab = 'arresto' | 'agenti' | 'policy' | 'audit' | 'registro' | 'notifiche' | 'modelli' | 'tema' | 'gate';
+export type GovernanceTab = 'arresto' | 'agenti' | 'policy' | 'audit' | 'registro' | 'azioni' | 'notifiche' | 'modelli' | 'tema' | 'gate';
 
 /**
- * Le nove parti delle impostazioni (le sei del governo, i modelli degli agenti, il tema dell'interfaccia e i gate G1–G5), ognuna con il suo indirizzo: filtri e pagine restano nell'indirizzo e ogni pagina legge
+ * Le dieci parti delle impostazioni (le sette del governo, con le azioni logiche, i modelli degli agenti, il tema dell'interfaccia e i gate G1–G5), ognuna con il suo indirizzo: filtri e pagine restano nell'indirizzo e ogni pagina legge
  * solo i dati che mostra. L'arresto di emergenza è la prima, perché è l'azione più importante.
  */
 export const GOVERNANCE_TABS: ReadonlyArray<{ key: GovernanceTab; href: string; label: string }> = [
@@ -45,6 +45,7 @@ export const GOVERNANCE_TABS: ReadonlyArray<{ key: GovernanceTab; href: string; 
   { key: 'policy', href: '/impostazioni/policy', label: 'Storia della policy' },
   { key: 'audit', href: '/impostazioni/audit', label: 'Audit' },
   { key: 'registro', href: '/impostazioni/registro', label: 'Registro delle azioni' },
+  { key: 'azioni', href: '/impostazioni/azioni', label: 'Azioni' },
   { key: 'notifiche', href: '/impostazioni/notifiche', label: 'Notifiche' },
   { key: 'modelli', href: '/impostazioni/modelli', label: 'Modelli' },
   { key: 'tema', href: '/impostazioni/tema', label: 'Tema' },

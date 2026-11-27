@@ -5,6 +5,7 @@ import { notFound } from 'next/navigation';
 import { prepare } from '../../lib/crm-forms';
 import type { FormState } from '../../lib/form-state';
 import { manualBaselineSpec, verdictSpec } from '../../lib/agent-cost-forms';
+import { actionReconcileSpec } from '../../lib/action-forms';
 import { gateDecisionSpec } from '../../lib/gate-forms';
 import { internalCostSpec } from '../../lib/internal-cost-forms';
 import { categoryVatRateSpec } from '../../lib/management-accounts-forms';
@@ -245,4 +246,12 @@ export async function previewCategoryVatRate(_categoryId: string, form: FormData
   const prepared = prepare(categoryVatRateSpec, form);
   if (!prepared.ok) return prepared.state;
   return { status: 'success', fieldErrors: {}, message: 'Esempio: aliquota salvata (nella pagina vera si ricarica l’elenco delle categorie).' };
+}
+
+/** Verifica presso il fornitore dalla scheda di un'azione (demo): nulla è accodato, nessun fornitore è chiamato. */
+export async function previewActionVerification(form: FormData): Promise<FormState> {
+  if (process.env.NODE_ENV === 'production') notFound();
+  const prepared = prepare(actionReconcileSpec, form);
+  if (!prepared.ok) return prepared.state;
+  return { status: 'success', fieldErrors: {}, message: 'Esempio: verifica chiesta (demo, nulla è stato accodato).' };
 }

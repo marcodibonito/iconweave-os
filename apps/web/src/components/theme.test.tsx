@@ -32,8 +32,9 @@ describe('campioni e anteprima del tema', () => {
 });
 
 describe('schede di Impostazioni', () => {
-  it('nove schede: modelli, tema e gate in fondo', () => {
-    expect(GOVERNANCE_TABS).toHaveLength(9);
+  it('dieci schede: azioni dopo il registro, modelli, tema e gate in fondo', () => {
+    expect(GOVERNANCE_TABS).toHaveLength(10);
+    expect(GOVERNANCE_TABS[5]).toEqual({ key: 'azioni', href: '/impostazioni/azioni', label: 'Azioni' });
     expect(GOVERNANCE_TABS.at(-3)).toEqual({ key: 'modelli', href: '/impostazioni/modelli', label: 'Modelli' });
     expect(GOVERNANCE_TABS.at(-2)).toEqual({ key: 'tema', href: '/impostazioni/tema', label: 'Tema' });
     expect(GOVERNANCE_TABS.at(-1)).toEqual({ key: 'gate', href: '/impostazioni/gate', label: 'Gate' });

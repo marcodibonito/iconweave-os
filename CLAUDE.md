@@ -1981,8 +1981,34 @@ richiesta del proprietario): le sei sezioni sono `CollapsibleCard` chiuse all'ap
 `lib/management-accounts-labels.ts`) e le ancore `#competenza`, `#cassa`, `#saldi`, `#crediti-e-debiti`, `#confronto`,
 `#come-leggere`; avvertenza, anno e «Scarica il CSV» restano fuori; `CollapsibleCard` accetta un `id` facoltativo e
 un'ancora sulla scheda stessa la apre.
-Prove: 4026 senza database (core 788, governor 121, contratti 419, database 65, integrations 366, API 122, worker 137,
-interfaccia 2008), 1938 su PostgreSQL reale (database 785, integrations 167, API 756, worker 230). Tutto il resto indicato qui
+Azioni logiche (27/11/2026, Prompt 1 della puntata 61; baseline sezione 15, `GET /api/v1/actions/{id}` e
+`POST /api/v1/actions/{id}/reconcile`; scelte del proprietario in `docs/DECISIONI.md`: lettura e verifica, la registrazione
+`POST /actions` rinviata a dopo D04; pagine vere non aperte nel browser, demo provate anche a 375 px): ogni azione degli
+agenti come un'unica storia per `logical_action_id`, dalla decisione del Governor all'esito, calcolata alla lettura e mai
+salvata; nessuna migrazione (78 tabelle). Composizione pura `composeAction` in
+`packages/contracts/src/actions.ts` (una regola per elenco e scheda) da eventi d'audit, consenso e riga del registro (al
+più una per azione logica, indice unico, provato): stato chiuso `ACTION_STATES` (`denied`, `blocked`,
+`awaiting_approval`, `approved_not_executed`, `rejected`, `approval_expired`, `approval_revoked`, `queued`, `executing`,
+`completed`, `failed`, `uncertain`, `reconciling`, `cancelled`, `manually_reconciled`, `no_outcome` detto invece di
+indovinato), livello, operazione con lettura o effetto da `OPERATIONS` (operazione non più nel registro con l'etichetta di
+sempre), agente, risorsa, impronta, versione della policy e storia in ordine di tempo; un'azione negata senza riga nel
+registro resta un'azione `denied`. Lettura in `packages/database/src/logical-actions.ts` (una transazione `repeatable
+read, read only`, poche letture aggregate per pagina, unione dei `logical_action_id` di registro, consensi e audit della
+stessa azienda). API (sotto `OwnerSessionGuard`, `apps/api/src/actions/`): `GET /actions` (filtri stato, operazione,
+agente, livello, lettura o effetto, periodo; regola comune degli elenchi; incerte in cima, poi dalla più recente),
+`GET /actions/{id}` (azione logica codificata nell'indirizzo, forma `LOGICAL_ACTION_ID_PATTERN`, al più 200 caratteri; non
+valida o di un'altra azienda ⇒ 404), `POST /actions/{id}/reconcile` (corpo `{}`, 202, passa per `requestVerification`;
+nessuna riga nel registro ⇒ 409 `ACTION_NOT_EXECUTED`, non incerta ⇒ 409 `RECONCILIATION_NOT_UNCERTAIN`, verifica già in
+coda ⇒ 409 `RECONCILIATION_VERIFICATION_PENDING`; mai una nuova esecuzione né una chiave nuova, ammessa anche con
+l'arresto di emergenza). Interfaccia: decima scheda di Impostazioni «Azioni» (`/impostazioni/azioni`: incerte in cima ed
+evidenziate, filtri, stato in parole, operazione, agente, livello e quando; `/impostazioni/azioni/{id}`: riepilogo, storia
+in parole, payload esatto come testo semplice con l'impronta copiabile, rimandi a consenso, riga del registro, email o
+rata, «Verifica presso il fornitore» con spiegazione e conferma solo per un esito incerto, altrimenti il motivo), riga nel
+riepilogo di `/impostazioni`; etichette in `lib/action-labels.ts`, parametri in `lib/action-params.ts`, moduli in
+`lib/action-forms.ts`, componenti in `components/actions.tsx`; demo in `/anteprima-stile`. A volumi alti servirà un indice
+`(organization_id, logical_action_id)` su `audit_events` (non fatto).
+Prove: 4079 senza database (core 788, governor 121, contratti 456, database 65, integrations 366, API 122, worker 137,
+interfaccia 2024), 1958 su PostgreSQL reale (database 789, integrations 167, API 772, worker 230). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.
@@ -2194,8 +2220,9 @@ o di stack.
 
 Endpoint: sono i contratti della baseline (sezione 15). Realizzati: `POST /api/v1/approvals/{id}/decision` (con
 la revoca del consenso in `POST /api/v1/approvals/{id}/revoke`), `POST /api/v1/company/emergency-stop` e la gestione
-delle versioni della policy (`/policy/changes`). Da realizzare: `POST /api/v1/tasks`, `POST /api/v1/actions`,
-`GET /api/v1/actions/{id}`, `POST /api/v1/actions/{id}/reconcile` (`{id}` = azione logica).
+delle versioni della policy (`/policy/changes`). Realizzati anche `GET /api/v1/actions`,
+`GET /api/v1/actions/{id}` e `POST /api/v1/actions/{id}/reconcile` (`{id}` = azione logica; puntata 61). Da realizzare:
+`POST /api/v1/tasks` e `POST /api/v1/actions` (rinviato a dopo D04: manca l'autenticazione macchina–macchina degli agenti).
 
 ## Area Contabile (baseline v3.2, sezione 36)
 
