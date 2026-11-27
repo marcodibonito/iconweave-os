@@ -112,14 +112,14 @@ describe('prima importazione e ripetizione', () => {
     // Letture: decisione del Governor e risultato nell'audit, nessuna riga di ledger
     const audit = await bench.db.select().from(auditEvents).where(eq(auditEvents.organizationId, org));
     const decisions = audit.filter((a) => a.kind === 'governor_decision');
-    // quattro pagine di documenti e la lettura dei conti di pagamento (puntata 58)
-    expect(decisions.length).toBe(5);
+    // quattro pagine di documenti, la lettura dei conti di pagamento (puntata 58) e quella delle categorie (59)
+    expect(decisions.length).toBe(6);
     expect(decisions.every((a) => a.outcome === 'ALLOW' && a.agentKey === 'cfo' && a.riskLevel === 'L0')).toBe(true);
     expect(audit.filter((a) => a.kind === 'action_result').map((a) => (a.details as { status: string }).status)).toEqual(
-      Array(5).fill('READ_COMPLETED'),
+      Array(6).fill('READ_COMPLETED'),
     );
     expect(await bench.db.select().from(externalActionLedger).where(eq(externalActionLedger.organizationId, org))).toEqual([]);
-    const documentRequests = setup.service.requests.filter((r) => !r.url.pathname.endsWith('/info/payment_accounts'));
+    const documentRequests = setup.service.requests.filter((r) => !r.url.pathname.includes('/info/'));
     expect(documentRequests.every((r) => r.url.searchParams.get('per_page') === '100')).toBe(true);
   });
 
@@ -485,8 +485,8 @@ describe('Governor, configurazione e limiti del servizio', () => {
       .select()
       .from(auditEvents)
       .where(and(eq(auditEvents.organizationId, org), eq(auditEvents.kind, 'governor_decision')));
-    // sei per le pagine (con i due tentativi) e uno per i conti di pagamento
-    expect(decisions).toHaveLength(7);
+    // sei per le pagine (con i due tentativi), uno per i conti di pagamento e uno per le categorie delle spese
+    expect(decisions).toHaveLength(8);
   });
 
   it('attesa oltre il tetto o tentativi finiti: non completata, nessuna attesa oltre il tetto', async () => {
@@ -568,8 +568,8 @@ describe('esecuzioni concorrenti e consegne ripetute', () => {
     ]);
     expect([a?.status, b?.status]).toContain('completed');
     const requests = setup.service.requests.length;
-    // quattro pagine e i conti di pagamento
-    expect(requests).toBe(5);
+    // quattro pagine, i conti di pagamento e le categorie delle spese
+    expect(requests).toBe(6);
     const again = await setup.importer.run({ organizationId: org, runId });
     expect(again?.status).toBe('completed');
     expect(setup.service.requests).toHaveLength(requests);
@@ -667,6 +667,67 @@ describe('conti di pagamento (puntata 58)', () => {
     const rows = await bench.db.execute<{ missing: boolean }>(sql`
       select (missing_since is not null) as missing from fic_payment_accounts where organization_id = ${org}`);
     expect(rows.map((r) => r.missing)).toEqual([false]);
+  });
+});
+
+describe('categorie delle spese (puntata 59)', () => {
+  it('lette a ogni importazione e salvate; quelle che non tornano segnate e poi riprese; categoria del documento ricevuto salvata', async () => {
+    const { org, user } = await company();
+    const setup = importerFor(bench);
+    setup.service.expenseCategories = ['Servizi', 'Utenze', ' Software '];
+    setup.service.put('received', receivedDocument({ id: 5, category: 'Viaggi' }));
+    setup.service.put('received', receivedDocument({ id: 6, category: '' }));
+    setup.service.put('issued', issuedDocument({ id: 1 }));
+    const run = await importOnce(org, user, setup);
+    expect(run.status).toBe('completed');
+    expect((run.warnings as { code: string }[]).map((w) => w.code)).not.toContain('EXPENSE_CATEGORIES_NOT_READ');
+    const categories = await bench.db.execute<{ name: string; missing: boolean }>(sql`
+      select name, (missing_since is not null) as missing from fic_expense_categories where organization_id = ${org} order by name`);
+    expect(categories.map((c) => [c.name, c.missing])).toEqual([
+      ['Servizi', false],
+      ['Software', false],
+      ['Utenze', false],
+    ]);
+    const docs = await bench.db.execute<{ direction: string; fic_document_id: string; category: string | null }>(sql`
+      select direction, fic_document_id, category from invoices where organization_id = ${org} order by direction, fic_document_id`);
+    // «Viaggi» non è nell'elenco di Fatture in Cloud: resta sul documento come arriva
+    expect(docs.map((d) => [d.direction, d.fic_document_id, d.category])).toEqual([
+      ['issued', '1', null],
+      ['received', '5', 'Viaggi'],
+      ['received', '6', null],
+    ]);
+    setup.service.expenseCategories = ['Servizi'];
+    bench.clock.advance(3600_000);
+    await importOnce(org, user, setup);
+    setup.service.expenseCategories = ['Servizi', 'Utenze'];
+    bench.clock.advance(3600_000);
+    await importOnce(org, user, setup);
+    const after = await bench.db.execute<{ name: string; missing: boolean }>(sql`
+      select name, (missing_since is not null) as missing from fic_expense_categories where organization_id = ${org} order by name`);
+    expect(after.map((c) => [c.name, c.missing])).toEqual([
+      ['Servizi', false],
+      ['Software', true],
+      ['Utenze', false],
+    ]);
+    // mai una scrittura verso Fatture in Cloud
+    expect(setup.service.requests.every((r) => r.method === 'GET')).toBe(true);
+  });
+
+  it('permesso delle categorie mancante: avviso con l’operazione, i documenti si importano', async () => {
+    const suffix = Math.random().toString(36).slice(2, 8);
+    const seeded = await seedOwner(bench.db, { organizationName: `Prova ${suffix}`, email: `${suffix}@example.test`, fullName: 'P' });
+    await grantFicReads(bench, seeded.organizationId, seeded.userId, { expenseCategories: false });
+    const setup = importerFor(bench);
+    setup.service.expenseCategories = ['Servizi'];
+    setup.service.put('received', receivedDocument({ id: 7 }));
+    const run = await importOnce(seeded.organizationId, seeded.userId, setup);
+    expect(run).toMatchObject({ status: 'completed', documentsCreated: 1 });
+    const warning = (run.warnings as { code: string; message: string }[]).find((w) => w.code === 'EXPENSE_CATEGORIES_NOT_READ');
+    expect(warning?.message).toContain('fic.received_document_categories.list');
+    expect(setup.service.requests.some((r) => r.url.pathname.endsWith('/info/received_document_categories'))).toBe(false);
+    const rows = await bench.db.execute<{ n: number }>(sql`
+      select count(*)::int as n from fic_expense_categories where organization_id = ${seeded.organizationId}`);
+    expect(rows[0]?.n).toBe(0);
   });
 });
 

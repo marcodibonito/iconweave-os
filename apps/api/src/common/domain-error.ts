@@ -1,6 +1,7 @@
 import type { CommissionRuleCode } from '@iconweave/core';
 import type {
   BankErrorCode,
+  ExpenseErrorCode,
   GateErrorCode,
   InitiativeErrorCode,
   InitiativeJournalErrorCode,
@@ -92,6 +93,8 @@ export type DomainErrorCode =
   | PaymentMatchErrorCode
   // incassi, pagamenti e storni su Fatture in Cloud
   | FicPaymentErrorCode
+  // spese: classificazione delle uscite e spese a mano
+  | ExpenseErrorCode
   | CommissionRuleCode;
 
 const statusByCode: Record<DomainErrorCode, number> = {
@@ -256,6 +259,16 @@ const statusByCode: Record<DomainErrorCode, number> = {
   FIC_PAYMENT_DENIED: 422,
   FIC_PAYMENT_NOT_ALLOWED: 422,
   FIC_PAYMENT_PENDING: 409,
+  // spese: categoria non sceglibile, movimento non classificabile o non ammesso come pagamento, giorno nel futuro (422);
+  // versione cambiata, esito già presente o assente, spesa già annullata (409)
+  EXPENSE_CATEGORY_INVALID: 422,
+  EXPENSE_NOT_CLASSIFIABLE: 422,
+  EXPENSE_CLASSIFICATION_VERSION_CONFLICT: 409,
+  EXPENSE_ALREADY_CLASSIFIED: 409,
+  EXPENSE_NOT_CLASSIFIED: 409,
+  EXPENSE_PAYMENT_NOT_ALLOWED: 422,
+  EXPENSE_DATE_INVALID: 422,
+  EXPENSE_ALREADY_CANCELLED: 409,
   AMOUNT_INVALID: 422,
   RATE_INVALID: 422,
   MEASURE_INVALID: 422,

@@ -1,5 +1,6 @@
 import {
   FIC_AGENT_KEY,
+  FIC_EXPENSE_CATEGORIES_OPERATION,
   FIC_PAYMENT_ACCOUNTS_OPERATION,
   FIC_QUEUED_EXPIRY_SECONDS,
   FIC_RESOURCE,
@@ -25,6 +26,7 @@ import {
   or,
   schema,
   recalculateCommissionsFor,
+  saveFicExpenseCategories,
   saveFicPaymentAccounts,
   type FicPaymentAccountInput,
   sql,
@@ -75,6 +77,22 @@ export function parsePaymentAccounts(result: unknown): FicPaymentAccountInput[] 
     });
   }
   return accounts;
+}
+
+/**
+ * Ricontrolla le categorie restituite dal Gateway (`{categories: string[]}`, già ripulite dal fornitore): testi non
+ * vuoti, senza spazi ai lati, al più 200 caratteri, senza ripetizioni. Null se la forma non è questa.
+ */
+export function parseExpenseCategories(result: unknown): string[] | null {
+  if (typeof result !== 'object' || result === null || !Array.isArray((result as { categories?: unknown }).categories)) return null;
+  const names = (result as { categories: unknown[] }).categories;
+  if (names.length > 500) return null;
+  const seen = new Set<string>();
+  for (const name of names) {
+    if (typeof name !== 'string' || name.trim() !== name || name === '' || name.length > 200 || seen.has(name)) return null;
+    seen.add(name);
+  }
+  return [...seen];
 }
 
 type Transaction = Parameters<Parameters<Database['transaction']>[0]>[0];
@@ -218,6 +236,7 @@ export class FicImporter {
       try {
         await this.execute(run, state);
         await this.readPaymentAccounts(run, state);
+        await this.readExpenseCategories(run, state);
         await this.recalculateCommissions(run);
         await this.finish(run, state, { status: 'completed' });
       } catch (error) {
@@ -279,6 +298,48 @@ export class FicImporter {
     const saved = await saveFicPaymentAccounts(this.db, run.organizationId, accounts, this.clock.now());
     this.logger.log(
       `Conti di pagamento di Fatture in Cloud letti nell'importazione ${run.id}: ${accounts.length} in tutto, ${saved.created} nuovi, ${saved.missing} non più presenti`,
+    );
+  }
+
+  /**
+   * Categorie dei documenti ricevuti su Fatture in Cloud (puntata 59), tramite il Gateway (L0, agente `cfo`): sono le
+   * categorie delle spese, che il proprietario sceglie per le uscite senza fattura e le spese a mano. Come i conti di
+   * pagamento non fanno mai fallire l'importazione: permesso mancante, errore del servizio o risposta illeggibile
+   * diventano l'avviso `EXPENSE_CATEGORIES_NOT_READ` e le categorie restano quelle dell'ultima lettura. Mai scritte su
+   * Fatture in Cloud. Nel log solo i conteggi.
+   */
+  private async readExpenseCategories(run: ImportRunRow, state: RunState): Promise<void> {
+    const warn = (message: string) =>
+      state.warnings.add({ code: 'EXPENSE_CATEGORIES_NOT_READ', message, documentRef: null });
+    const result = await this.gateway.execute(run.organizationId, {
+      organizationId: run.organizationId,
+      agentKey: FIC_AGENT_KEY,
+      logicalActionId: `fic-import:${run.id}:expense-categories`,
+      operationType: FIC_EXPENSE_CATEGORIES_OPERATION,
+      payload: { companyId: FIC_RESOURCE },
+      maxCostCents: 0,
+    });
+    if (result.status === 'DENIED' || result.status === 'APPROVAL_REQUIRED') {
+      const { ruleCode } = result.decision;
+      warn(
+        ruleCode.startsWith('CAPABILITY_')
+          ? `Categorie delle spese non lette: l'agente ${FIC_AGENT_KEY} non ha la capability per ${FIC_EXPENSE_CATEGORIES_OPERATION} sulla risorsa ${FIC_RESOURCE} (${ruleCode}). Concedila da Impostazioni · Agenti per classificare le spese.`
+          : `Categorie delle spese non lette: lettura negata dal Governor (${ruleCode}).`,
+      );
+      return;
+    }
+    if (result.status !== 'READ_COMPLETED') {
+      warn(`Categorie delle spese non lette (${result.status === 'READ_FAILED' ? (result.errorCode ?? 'errore') : result.status}): restano quelle dell'ultima lettura.`);
+      return;
+    }
+    const names = parseExpenseCategories(result.result);
+    if (!names) {
+      warn('Categorie delle spese non lette: risposta di Fatture in Cloud con una forma inattesa.');
+      return;
+    }
+    const saved = await saveFicExpenseCategories(this.db, run.organizationId, names, this.clock.now());
+    this.logger.log(
+      `Categorie delle spese di Fatture in Cloud lette nell'importazione ${run.id}: ${names.length} in tutto, ${saved.created} nuove, ${saved.missing} non più presenti`,
     );
   }
 
@@ -546,6 +607,7 @@ export class FicImporter {
       dueDate: document.dueDate,
       clientId: document.direction === 'issued' ? party : null,
       supplierId: document.direction === 'received' ? party : null,
+      category: document.category,
       sourceHash: document.sourceHash,
       importedAt: now,
       missingSince: null,

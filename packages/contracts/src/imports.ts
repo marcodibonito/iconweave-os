@@ -67,6 +67,8 @@ export const IMPORT_WARNING_CODES = [
   'WARNINGS_TRUNCATED',
   /** Conti di pagamento non letti (permesso mancante o errore): i documenti sono importati, i conti restano quelli di prima. */
   'PAYMENT_ACCOUNTS_NOT_READ',
+  /** Categorie delle spese non lette (permesso mancante o errore): i documenti sono importati, le categorie restano quelle di prima. */
+  'EXPENSE_CATEGORIES_NOT_READ',
 ] as const;
 export type ImportWarningCode = (typeof IMPORT_WARNING_CODES)[number];
 

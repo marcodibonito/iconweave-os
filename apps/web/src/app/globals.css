@@ -1824,7 +1824,7 @@ a.cal-day.cal-today:hover { background: var(--base-hover); }
   .inv-table .ui-table :is(th, td):is(:first-child, :not(:first-child)) { padding: 2px 0; border-top: 0; }
   .inv-table .ui-table :is(th, td).ui-cell-primary { padding-bottom: var(--space-2); font-size: calc(0.9375rem * var(--font-scale)); overflow-wrap: anywhere; }
   .inv-table .ui-table td { display: grid; grid-template-columns: minmax(6rem, min(40%, 14rem)) minmax(0, 1fr); gap: var(--space-3); overflow-wrap: anywhere; }
-  .inv-table .ui-table td::before { content: attr(data-label); color: var(--text-3); font-size: var(--text-sm); }
+  .inv-table .ui-table td::before { content: attr(data-label); color: var(--text-3); font-size: var(--text-sm); white-space: normal; }
   .inv-table .ui-table .ui-num { text-align: left; }
   .inv-table .ui-table td .ui-pill { justify-self: start; }
   /* Importi su una riga; l'IVA va sotto l'imponibile invece di uscire dalla scheda */
@@ -1866,7 +1866,7 @@ a.cal-day.cal-today:hover { background: var(--base-hover); }
   .ui-card-table .ui-table tbody tr:hover { background: none; }
   .ui-card-table .ui-table td:is(:first-child, :not(:first-child)) { padding: 2px 0; border-top: 0; }
   .ui-card-table .ui-table td { display: grid; grid-template-columns: minmax(6rem, min(40%, 12rem)) minmax(0, 1fr); gap: var(--space-3); overflow-wrap: break-word; }
-  .ui-card-table .ui-table td::before { content: attr(data-label); color: var(--text-3); font-size: var(--text-sm); }
+  .ui-card-table .ui-table td::before { content: attr(data-label); color: var(--text-3); font-size: var(--text-sm); white-space: normal; }
   .ui-card-table .ui-table .ui-cell-item { min-width: 0; }
   .ui-card-table .ui-table .ui-num { text-align: left; }
   .ui-card-table .ui-table td .ui-pill { justify-self: start; }
@@ -2443,6 +2443,13 @@ a.calv-item-event:hover { text-decoration: underline; }
   .topbar-settings { display: inline-grid; }
   .sidebar-list { flex-direction: row; justify-content: space-around; gap: 2px; width: 100%; margin: 0; }
   .nav-link { width: 44px; height: 44px; }
+  /*
+   * Otto voci nel gruppo Amministrazione (puntata 59, Spese): a 375 px la barra ha circa 339 px per le voci, meno degli
+   * 8 × 44 px più gli spazi. Le voci della barra si stringono insieme fino a starci (circa 40 px a 375 px, più dei 24 px
+   * chiesti dalle WCAG per un bersaglio), senza far scorrere la pagina; con meno voci restano di 44 px.
+   */
+  .sidebar-list > li { flex: 0 1 44px; min-width: 0; }
+  .sidebar-list .nav-link { width: 100%; max-width: 44px; }
   .nav-link[aria-current='page']::before {
     top: 0;
     left: calc(50% - 0.75rem);
@@ -2516,7 +2523,7 @@ a.calv-item-event:hover { text-decoration: underline; }
   .ui-table th, .ui-table td { padding: 2px 0; border-top: 0; }
   .ui-table .ui-cell-primary { padding-bottom: var(--space-2); font-size: calc(0.9375rem * var(--font-scale)); }
   .ui-table td { display: grid; grid-template-columns: minmax(6rem, 40%) minmax(0, 1fr); gap: var(--space-3); overflow-wrap: anywhere; }
-  .ui-table td::before { content: attr(data-label); color: var(--text-3); font-size: var(--text-sm); }
+  .ui-table td::before { content: attr(data-label); color: var(--text-3); font-size: var(--text-sm); white-space: normal; }
   .ui-table .ui-num { text-align: left; }
   .ui-table td .ui-pill { justify-self: start; }
   /* Riga di totale: scheda finale distinta, con le etichette degli importi */
@@ -2769,6 +2776,11 @@ a.calv-item-event:hover { text-decoration: underline; }
   .gate-document .gate-evidence-item { break-inside: avoid; }
 }
 
+/* Spese (puntata 59): i due esiti della classificazione affiancati quando c'è spazio, uno sotto l'altro sul telefono;
+   le esclusioni come elenco breve sotto la tabella */
+.expense-classify { display: grid; gap: var(--space-4); grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); align-items: start; min-width: 0; margin-block: var(--space-3); }
+.expense-exclusions { display: grid; gap: var(--space-1); margin-block: var(--space-2); padding-left: var(--space-4); }
+
 /* ——— Titoli: un solo elenco ———
  * Decisione del proprietario (17/11/2026): titoli e intestazioni in Barlow Condensed, peso 500; il resto è testo in
  * Quicksand (body). Questo è l'unico elenco di ciò che è un titolo: elementi di intestazione, titoli di pagina, schede,
@@ -2795,3 +2807,4 @@ a.calv-item-event:hover { text-decoration: underline; }
 
   & :is(strong, b, .inv-negative) { font-weight: inherit; }
 }
+

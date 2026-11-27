@@ -1,0 +1,10 @@
+import { Module } from '@nestjs/common';
+import { ExpenseClassificationController, ExpensesController, ManualExpensesController } from './expenses.controller.js';
+import { ExpensesService } from './expenses.service.js';
+
+/** Spese: elenco unico, classificazione delle uscite e spese a mano (puntata 59). */
+@Module({
+  controllers: [ExpensesController, ExpenseClassificationController, ManualExpensesController],
+  providers: [ExpensesService],
+})
+export class ExpensesModule {}

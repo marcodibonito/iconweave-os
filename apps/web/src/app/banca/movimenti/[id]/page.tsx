@@ -1,12 +1,15 @@
 import type { ReactNode } from 'react';
-import type { BankTransactionResponse, PaymentMatchInstallmentListResponse } from '@iconweave/contracts';
+import type { BankTransactionClassificationResponse, BankTransactionResponse, ExpenseCategoriesResponse, PaymentMatchInstallmentListResponse } from '@iconweave/contracts';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { SignedAmount, TransactionDetails, TransactionMarkers } from '../../../../components/bank';
+import { MovementExpenseSection } from '../../../../components/expenses';
 import { ManualMatchForm } from '../../../../components/payment-match-manual-form';
 import { MovementReconciliation } from '../../../../components/payment-matches';
 import { ButtonLink, Card, DataList, Notice, PageHeader, Pill } from '../../../../components/ui';
 import { confirmManualPaymentMatch } from '../../../banca/riconciliazione/actions';
+import { cancelClassification, classifyMovement } from '../../../spese/actions';
+import { categoryOptions, expenseOutcome } from '../../../../lib/expense-labels';
 import { WorkPage } from '../../../../components/work-page';
 import { apiGet } from '../../../../lib/api-data';
 import { BANK_ACCOUNT_KIND_LABEL, BANK_DIRECTION, groupIban } from '../../../../lib/bank-labels';
@@ -36,11 +39,17 @@ export default async function BankTransactionPage({ params, searchParams }: { pa
   const row = result.data;
   // abbinamento a mano: solo un movimento vero (non una commissione) fuori da un giroconto confermato
   const matchable = row.entryKind === 'transaction' && row.internalTransfer === null;
-  const candidates = matchable
-    ? await apiGet<PaymentMatchInstallmentListResponse>(`/payment-matches/installments?transactionId=${encodeURIComponent(row.id)}&limit=${LOOKUP_LIMIT}`)
-    : null;
+  const [candidates, classification, categories] = await Promise.all([
+    matchable
+      ? apiGet<PaymentMatchInstallmentListResponse>(`/payment-matches/installments?transactionId=${encodeURIComponent(row.id)}&limit=${LOOKUP_LIMIT}`)
+      : Promise.resolve(null),
+    apiGet<BankTransactionClassificationResponse>(`/bank-transactions/${encodeURIComponent(row.id)}/classification`),
+    apiGet<ExpenseCategoriesResponse>('/expenses/categories'),
+  ]);
   const esito = raw.esito;
   const outcome = matchOutcome(Array.isArray(esito) ? esito[0] : esito);
+  // l'esito della classificazione (puntata 59) si dice nella sezione «Spesa»
+  const expenseNotice = expenseOutcome(Array.isArray(esito) ? esito[0] : esito);
   const text = (value: string | null) => (value === null ? null : <span className="bank-text">{value}</span>);
   // righe che esistono solo per i movimenti PayPal (commissione, conversione, giroconto, codici): vuote ⇒ non si mostrano
   const optional = (items: ReadonlyArray<{ label: string; value: ReactNode }>) => items.filter((item) => !(OPTIONAL_ROWS.has(item.label) && item.value === null));
@@ -144,6 +153,20 @@ export default async function BankTransactionPage({ params, searchParams }: { pa
         <MovementReconciliation reconciliation={row.reconciliation} incoming={row.direction === 'incoming'} />
         {matchable && candidates && <ManualMatch row={row} candidates={candidates} />}
         <ButtonLink href="/banca/riconciliazione">Riconciliazione</ButtonLink>
+      </Card>
+      <Card title="Spesa" id="spesa">
+        {expenseNotice && <Notice tone={expenseNotice.tone}>{expenseNotice.text}</Notice>}
+        {classification.kind === 'ok' ? (
+          <MovementExpenseSection
+            classification={classification.data}
+            categories={categories.kind === 'ok' ? categoryOptions(categories.data) : []}
+            classifyAction={classifyMovement.bind(null, row.id)}
+            cancelAction={cancelClassification.bind(null, row.id)}
+          />
+        ) : (
+          <Notice tone="error">La classificazione del movimento non si legge in questo momento.</Notice>
+        )}
+        <ButtonLink href="/spese">Spese</ButtonLink>
       </Card>
       <Card title={row.accountKind === 'paypal' ? 'Riferimenti di PayPal' : 'Riferimenti della banca'}>
         <DataList

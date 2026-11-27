@@ -64,6 +64,14 @@ export const OPERATIONS: readonly OperationInfo[] = [
     resource: 'azienda su Fatture in Cloud',
   },
   {
+    type: 'fic.received_document_categories.list',
+    label: 'Lettura delle categorie delle spese',
+    provider: 'Fatture in Cloud',
+    baseLevel: 'L0',
+    effect: 'read',
+    resource: 'azienda su Fatture in Cloud',
+  },
+  {
     type: 'fic.document.get',
     label: 'Lettura di un documento con le sue rate',
     provider: 'Fatture in Cloud',

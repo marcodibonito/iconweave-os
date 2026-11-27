@@ -407,6 +407,13 @@
       "when": 1795726786471,
       "tag": "0057_documenti_stornati",
       "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1795786713645,
+      "tag": "0058_spese",
+      "breakpoints": true
     }
   ]
 }

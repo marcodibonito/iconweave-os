@@ -6,7 +6,9 @@ import type { FicDocumentRecord, FicEntityRecord, FicPageRecord, FicPaymentRecor
 // Dal documento di Fatture in Cloud (ridotto dal fornitore) al documento da scrivere nel Core: verso, tipo, numero,
 // importi esatti, controparte e rate. Codice deterministico, nessun LLM. Un documento con dati non rappresentabili
 // (importo con più di due decimali, rata senza identificativo, stato sconosciuto, …) non si importa: diventa un avviso.
-// L'hash (`sourceHash`) è calcolato sul documento normalizzato: un documento invariato non provoca scritture.
+// L'hash (`sourceHash`) è calcolato sul documento normalizzato: un documento invariato non provoca scritture. La
+// categoria (solo dei ricevuti, puntata 59) entra nell'hash solo se c'è: i documenti senza categoria conservano l'hash
+// di prima e non si riscrivono.
 
 export type FicDirection = 'issued' | 'received';
 
@@ -43,6 +45,8 @@ export type NormalizedDocument = {
   dueDate: string | null;
   counterparty: NormalizedCounterparty;
   payments: NormalizedPayment[];
+  /** Categoria di Fatture in Cloud del documento ricevuto, come arriva (senza spazi ai lati); null se assente o emesso. */
+  category: string | null;
   sourceHash: string;
 };
 
@@ -146,7 +150,9 @@ export function normalizeFicDocument(direction: FicDirection, record: FicDocumen
       counterparty,
       payments,
     };
-    return { document: { ...fields, sourceHash: payloadHash(fields) }, warnings };
+    const category = direction === 'received' ? (record.category ?? '').trim() || null : null;
+    const hashed = category !== null ? { ...fields, category } : fields;
+    return { document: { ...fields, category, sourceHash: payloadHash(hashed) }, warnings };
   } catch (error) {
     if (!(error instanceof Skip)) throw error;
     return {
@@ -206,6 +212,8 @@ export function parseFicPage(value: JsonValue): FicPageRecord | null {
     if (!isRecord(item)) return null;
     if (!stringFields.every((field) => nullableString(item[field]))) return null;
     if (!(item.splitPayment === null || typeof item.splitPayment === 'boolean')) return null;
+    // la categoria manca nei risultati salvati prima della puntata 59: vale null
+    if (!(item.category === undefined || nullableString(item.category))) return null;
     const entity = item.entity;
     if (entity !== null && !(isRecord(entity) && ['id', 'name', 'vatNumber', 'taxCode', 'type'].every((f) => nullableString(entity[f])))) {
       return null;
@@ -217,7 +225,7 @@ export function parseFicPage(value: JsonValue): FicPageRecord | null {
         if (!isRecord(p) || !['id', 'amount', 'dueDate', 'paidDate', 'status'].every((f) => nullableString(p[f]))) return null;
       }
     }
-    documents.push(item as unknown as FicDocumentRecord);
+    documents.push({ ...(item as unknown as FicDocumentRecord), category: typeof item.category === 'string' ? item.category : null });
   }
   return { page: page as number, lastPage: lastPage as number, total: total as number, perPage: perPage as number, documents };
 }

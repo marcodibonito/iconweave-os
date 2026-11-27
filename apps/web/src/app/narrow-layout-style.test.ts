@@ -228,3 +228,20 @@ describe('variabile --card-padding', () => {
     expect(body).toContain('padding-top: 0');
   });
 });
+
+// Forma a schede delle tabelle (puntata 59): l'etichetta `data-label` di una cella numerica eredita `white-space:
+// nowrap` da `.ui-table .ui-num`; più larga della prima colonna della griglia finiva sopra il valore. L'etichetta va a
+// capo tra le parole, il numero resta su una riga.
+describe('etichette delle celle nella forma a schede', () => {
+  it('ogni etichetta `attr(data-label)` va a capo tra le parole', () => {
+    const labels = [...code.matchAll(/content:\s*attr\(data-label\)/g)].map((m) => selectorAt(m.index));
+    expect(labels).toEqual(
+      expect.arrayContaining(['.inv-table .ui-table td::before', '.ui-card-table .ui-table td::before', '.ui-table td::before']),
+    );
+    for (const selector of labels) expect(rule(selector), selector).toContain('white-space: normal');
+  });
+
+  it('il valore numerico resta su una riga', () => {
+    expect(rule('.ui-table .ui-num')).toContain('white-space: nowrap');
+  });
+});

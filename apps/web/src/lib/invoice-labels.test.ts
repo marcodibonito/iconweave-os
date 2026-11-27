@@ -98,6 +98,7 @@ const invoice = (overrides: Partial<InvoiceResponse> = {}): InvoiceResponse => (
   paidAmount: '0.00',
   openAmount: '1220.00',
   paymentStatus: 'unpaid',
+  category: null,
   nextDueDate: '2026-11-01',
   lastPaidOn: null,
   contractId: null,

@@ -86,5 +86,6 @@ Il prompt ottimizzato si scrive **prima** di eseguire l'operazione, non dopo. La
 | 56 | Il conto PayPal | [it](it/puntata-56-il-conto-paypal.md) | [en](en/episode-56-the-paypal-account.md) | Scritta |
 | 57 | La riconciliazione | [it](it/puntata-57-la-riconciliazione.md) | [en](en/episode-57-the-reconciliation.md) | Scritta |
 | 58 | Incassi e pagamenti su Fatture in Cloud | [it](it/puntata-58-incassi-e-pagamenti-su-fatture-in-cloud.md) | [en](en/episode-58-receipts-and-payments-on-fatture-in-cloud.md) | Scritta |
+| 59 | Le spese | [it](it/puntata-59-le-spese.md) | [en](en/episode-59-the-expenses.md) | Scritta |
 
 L'elenco delle puntate successive segue l'ordine dei passi di sviluppo e si aggiorna man mano.

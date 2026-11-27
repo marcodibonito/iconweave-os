@@ -23,7 +23,7 @@ describe('icone', () => {
       [
         'AlertIcon', 'AttentionIcon', 'BadgeIcon', 'BankIcon', 'BellIcon', 'CalendarIcon', 'ChartIcon', 'CheckIcon',
         'ChevronLeftIcon', 'ChevronRightIcon', 'ClientsIcon', 'ClockIcon', 'CommissionIcon', 'ContractIcon',
-        'DeadlineIcon', 'EuroIcon', 'FunnelIcon', 'HomeIcon', 'InfoIcon', 'InitiativeIcon', 'InvoiceIcon', 'LogoutIcon', 'MailIcon', 'NoteIcon',
+        'DeadlineIcon', 'EuroIcon', 'ExpenseIcon', 'FunnelIcon', 'HomeIcon', 'InfoIcon', 'InitiativeIcon', 'InvoiceIcon', 'LogoutIcon', 'MailIcon', 'NoteIcon',
         'PlusIcon', 'RepeatIcon', 'ReportIcon', 'SearchIcon', 'SettingsIcon', 'ShieldIcon', 'SparkIcon', 'StampIcon', 'StarIcon',
         'SupplierIcon', 'TaxIcon',
       ].sort(),

@@ -99,6 +99,18 @@ export const OPERATIONS: readonly OperationDefinition[] = deepFreeze([
     escalations: [],
   },
   {
+    type: 'fic.received_document_categories.list',
+    provider: 'fatture-in-cloud',
+    // Realizzata dal fornitore di lettura (`FIC_ACCESS_TOKEN`): `GET /c/{company_id}/info/received_document_categories`
+    // (puntata 59). La usa l'importazione per tenere l'elenco delle categorie delle spese, scelte poi dal proprietario.
+    description: 'Lettura delle categorie dei documenti ricevuti configurate in Fatture in Cloud',
+    baseLevel: 'L0',
+    effect: 'read',
+    requiredFields: ['companyId'],
+    resourceField: 'companyId',
+    escalations: [],
+  },
+  {
     type: 'fic.document.get',
     provider: 'fatture-in-cloud',
     // Realizzata dal fornitore di scrittura (`FIC_WRITE_ACCESS_TOKEN`): un solo documento con le sue rate, la stessa

@@ -16,6 +16,9 @@ import { DEMO_VIOLATIONS } from './models-preview-data';
 import type { BankPreviewOutcome } from '../banca/actions';
 import { uploadSuccessState } from '../../lib/bank-labels';
 import { profileFromForm } from '../../lib/bank-profile-forms';
+import { expenseBatchSpec, expenseClassificationSpec } from '../../lib/expense-forms';
+import { batchClassificationState } from '../../lib/expense-labels';
+import { DEMO_EXPENSE_BATCH_RESPONSE } from './expense-preview-data';
 import { DEMO_BANK_CSV_UPLOAD, DEMO_BANK_FILE_PREVIEW, DEMO_BANK_FILE_ROW_ERROR } from './bank-preview-data';
 
 export async function previewSubmit(): Promise<FormState> {
@@ -216,4 +219,21 @@ export async function previewBankAccountFicLink(form: FormData): Promise<FormSta
   const prepared = prepare(bankAccountFicLinkSpec, form);
   if (!prepared.ok) return prepared.state;
   return { status: 'success', fieldErrors: {}, message: 'Esempio: collegamento salvato (demo, nulla è stato salvato).' };
+}
+
+/** Classificazione in blocco dimostrativa (puntata 59): esito misto riga per riga, nulla è stato salvato. */
+export async function previewExpenseBatch(outcome: 'expense' | 'not_expense', labels: Readonly<Record<string, string>>, form: FormData): Promise<FormState> {
+  if (process.env.NODE_ENV === 'production') notFound();
+  form.set('outcome', outcome);
+  const prepared = prepare(expenseBatchSpec, form);
+  if (!prepared.ok) return prepared.state;
+  return batchClassificationState(outcome, DEMO_EXPENSE_BATCH_RESPONSE, labels);
+}
+
+/** Classificazione dimostrativa di un movimento: controlla i campi e risponde riuscita, senza salvare nulla. */
+export async function previewExpenseClassification(form: FormData): Promise<FormState> {
+  if (process.env.NODE_ENV === 'production') notFound();
+  const prepared = prepare(expenseClassificationSpec, form);
+  if (!prepared.ok) return prepared.state;
+  return { status: 'success', fieldErrors: {}, message: 'Esempio: classificazione riuscita (nella pagina vera si ricarica la scheda del movimento).' };
 }

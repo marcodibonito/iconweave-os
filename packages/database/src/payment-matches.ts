@@ -1,4 +1,5 @@
 import { type SQL, sql } from 'drizzle-orm';
+import { movementIsExpenseSql } from './expenses.js';
 import type { Database } from './index.js';
 
 // Riconciliazione delle rate delle fatture con i movimenti di banca e PayPal (migrazione 0052). Qui le letture che
@@ -155,6 +156,8 @@ export async function readPaymentMatchMovements(
   if (filter.direction === 'outgoing') conditions.push(sql`t.amount < 0`);
   if (filter.onlyOpen) {
     conditions.push(sql`t.entry_kind = 'transaction' and not ${movementInTransfer}`);
+    // già una spesa (classificata o pagamento di una spesa a mano): la spesa è quella, non si abbina (guardiano della 0058)
+    conditions.push(sql`not ${movementIsExpenseSql('t')}`);
     // ancora da assegnare: nulla assegnato, oppure meno dell'importo confrontabile nella valuta delle assegnazioni
     conditions.push(sql`(alloc.allocated::numeric = 0 or alloc.allocated::numeric < abs(
       case when alloc.allocated_currency = 'EUR' then t.amount
