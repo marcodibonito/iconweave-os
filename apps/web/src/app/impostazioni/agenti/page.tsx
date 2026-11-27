@@ -5,7 +5,7 @@ import { Card, EmptyState, Notice, Pill } from '../../../components/ui';
 import { ShieldIcon } from '../../../components/icons';
 import { countLabel } from '../../../lib/format';
 import { getAgents, getPolicy } from '../../../lib/governance-data';
-import { operationLabel, RESERVED_OPERATIONS } from '../../../lib/governance-labels';
+import { isRegisteredOperationType, operationLabel, RESERVED_OPERATIONS } from '../../../lib/governance-labels';
 import { requireOwner } from '../../../lib/session';
 import { ServiceUnavailable } from '../../service-unavailable';
 import { changePolicy } from '../actions';
@@ -165,9 +165,11 @@ function PolicyRef({ agentKey, version, operationType }: { agentKey: string; ver
 function CapabilityActions({ capability, version, agentName }: { capability: CapabilityResponse; version: number; agentName: string }) {
   const name = `${operationLabel(capability.operationType)} (${agentName})`;
   const ref = <PolicyRef agentKey={capability.agentKey} version={version} operationType={capability.operationType} />;
+  // Operazione non più nel registro: il Governor la ignora e rifiuta riattivazione e sospensione; resta solo la revoca.
+  const registered = isRegisteredOperationType(capability.operationType);
   return (
     <>
-      {capability.suspension ? (
+      {!registered ? null : capability.suspension ? (
         <DialogButton
           label="Riattiva"
           title="Riattiva il permesso"

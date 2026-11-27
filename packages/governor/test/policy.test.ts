@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
   type Capability,
   classifyPolicyChange,
+  isRegisteredOperation,
   planPolicyChange,
   type PolicyChangeRequest,
+  unregisteredCapabilities,
   validatePolicyDocument,
 } from '../src/index.js';
 import { capability, NOW, policy } from './fixtures.js';
@@ -158,6 +160,69 @@ describe('modifiche del proprietario', () => {
     for (const [command, code] of cases) {
       expect(planPolicyChange(request({ command, evidence: 'x' })), code).toMatchObject({ ok: false, code });
     }
+  });
+
+  describe('operazione non più nel registro (fic.payments.list, tolta nella puntata 58)', () => {
+    const gone = 'fic.payments.list';
+    const stale = capability({ operationType: gone, maxLevel: 'L0', allowedResources: ['fic:azienda-configurata'] });
+    const withStale = request({ current: policy([base, stale], 7) });
+
+    it('concederla ⇒ OPERATION_UNKNOWN con il motivo in parole, anche se non è mai stata concessa', () => {
+      const result = planPolicyChange(request({ command: grant({ operationType: gone, maxLevel: 'L0' }), evidence: 'x' }));
+      expect(result).toMatchObject({ ok: false, code: 'OPERATION_UNKNOWN' });
+      if (!result.ok) expect(result.message).toBe(`L'operazione ${gone} non è nel registro delle operazioni: non si può concedere.`);
+      // Nemmeno se una versione salvata la contiene già (sarebbe un rinnovo dei limiti).
+      const again = planPolicyChange({ ...withStale, command: grant({ operationType: gone, maxLevel: 'L0' }), evidence: 'x' });
+      expect(again).toMatchObject({ ok: false, code: 'OPERATION_UNKNOWN' });
+    });
+
+    it('riattivarla o sospenderla ⇒ OPERATION_UNKNOWN: si può solo revocare', () => {
+      for (const command of [
+        { kind: 'reactivate', agentKey: 'cfo', operationType: gone },
+        { kind: 'suspend', agentKey: 'cfo', operationType: gone, reason: 'x' },
+      ] as const) {
+        const result = planPolicyChange({ ...withStale, command, evidence: 'x' });
+        expect(result, command.kind).toMatchObject({ ok: false, code: 'OPERATION_UNKNOWN' });
+        if (!result.ok) expect(result.message).toContain('si può solo revocare');
+      }
+    });
+
+    it('revocarla è una restrizione e la toglie; le altre capability restano', () => {
+      const result = planPolicyChange({ ...withStale, command: { kind: 'revoke', agentKey: 'cfo', operationType: gone }, actor: agent });
+      if (!result.ok) throw new Error(result.code);
+      expect(result.changeKind).toBe('restriction');
+      expect(result.classification.restrictions).toEqual([`cfo ${gone}: revocata`]);
+      expect(result.document.capabilities).toEqual([base]);
+      expect(result.version).toBe(8);
+    });
+
+    it('revocarne una che non c\'è ⇒ OPERATION_UNKNOWN', () => {
+      expect(planPolicyChange(request({ command: { kind: 'revoke', agentKey: 'cmo', operationType: gone } }))).toMatchObject({
+        ok: false,
+        code: 'OPERATION_UNKNOWN',
+      });
+    });
+
+    it('una capability rimasta non blocca le altre modifiche', () => {
+      const result = planPolicyChange({ ...withStale, command: { kind: 'revoke', agentKey: 'cfo', operationType: type } });
+      if (!result.ok) throw new Error(result.code);
+      expect(result.document.capabilities).toEqual([stale]);
+      const capped = planPolicyChange({ ...withStale, command: { kind: 'set_daily_decision_cap', cap: 4 } });
+      expect(capped).toMatchObject({ ok: true, changeKind: 'restriction' });
+    });
+
+    it('la validazione accetta il documento salvato e la segnala tra le capability fuori registro', () => {
+      expect(validatePolicyDocument({ capabilities: [base, stale] }).ok).toBe(true);
+      expect(unregisteredCapabilities({ capabilities: [base, stale] })).toEqual([stale]);
+      expect(isRegisteredOperation(gone)).toBe(false);
+      expect(isRegisteredOperation('fic.payment_accounts.list')).toBe(true);
+      // La forma si controlla comunque: livello L3, campi ignoti, doppioni, operazione vuota.
+      expect(validatePolicyDocument({ capabilities: [{ ...stale, maxLevel: 'L3' }] }).ok).toBe(false);
+      expect(validatePolicyDocument({ capabilities: [{ ...stale, extra: 1 }] }).ok).toBe(false);
+      expect(validatePolicyDocument({ capabilities: [stale, stale] }).ok).toBe(false);
+      expect(validatePolicyDocument({ capabilities: [{ ...stale, operationType: ' ' }] }).ok).toBe(false);
+      expect(validatePolicyDocument({ capabilities: [{ ...stale, operationType: 7 }] }).ok).toBe(false);
+    });
   });
 
   it('sospendere o revocare una capability inesistente ⇒ CAPABILITY_NOT_FOUND', () => {

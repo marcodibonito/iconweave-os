@@ -56,15 +56,6 @@ export const OPERATIONS: readonly OperationInfo[] = [
     escalation: 'oltre 100 documenti diventa L1 (esportazione massiva)',
   },
   {
-    type: 'fic.payments.list',
-    label: 'Lettura di rate e pagamenti',
-    provider: 'Fatture in Cloud',
-    baseLevel: 'L0',
-    effect: 'read',
-    resource: 'azienda su Fatture in Cloud',
-    escalation: 'oltre 100 documenti diventa L1 (esportazione massiva)',
-  },
-  {
     type: 'fic.payment_accounts.list',
     label: 'Lettura dei conti di pagamento',
     provider: 'Fatture in Cloud',
@@ -196,8 +187,38 @@ const byType = new Map(OPERATIONS.map((operation) => [operation.type, operation]
 
 export const findOperationInfo = (type: string): OperationInfo | undefined => byType.get(type);
 
-/** Nome leggibile di un'operazione; un tipo che il catalogo non conosce si mostra così com'è. */
-export const operationLabel = (type: string | null): string => (type === null ? '—' : (byType.get(type)?.label ?? type));
+/**
+ * Al posto dell'etichetta, per un'operazione che il catalogo non conosce: tolta dal registro (come `fic.payments.list`
+ * nella puntata 58) ma ancora citata dalla storia della policy, dall'audit o dal registro delle azioni.
+ */
+export const UNREGISTERED_OPERATION_LABEL = 'Operazione non più nel registro';
+
+/** Vero se il tipo è nel catalogo (copia del registro di packages/core). */
+export const isRegisteredOperationType = (type: string): boolean => byType.has(type);
+
+/**
+ * Nome leggibile di un'operazione. Un tipo che il catalogo non conosce si mostra con il suo codice come testo e
+ * «Operazione non più nel registro» al posto dell'etichetta.
+ */
+export const operationLabel = (type: string | null): string =>
+  type === null ? '—' : (byType.get(type)?.label ?? `${UNREGISTERED_OPERATION_LABEL} (${type})`);
+
+const CHANGE_LINE = /^(\S+) ([a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+): /;
+
+/**
+ * Una riga delle modifiche di una versione della policy (`"<agente> <operazione>: <cosa>"`, scritta dal Governor),
+ * con l'avvertenza quando l'operazione non è più nel registro. Le altre righe (i tetti) restano come sono.
+ */
+export function policyChangeText(change: string): string {
+  const match = CHANGE_LINE.exec(change);
+  const type = match?.[2];
+  return type !== undefined && !byType.has(type) ? `${change} (${UNREGISTERED_OPERATION_LABEL.toLowerCase()})` : change;
+}
+
+/** Tipi delle capability di una versione che non sono più nel catalogo, in ordine e senza doppioni. */
+export const unregisteredOperationTypes = (capabilities: ReadonlyArray<{ operationType: string }>): string[] => [
+  ...new Set(capabilities.map((c) => c.operationType).filter((type) => !byType.has(type))),
+];
 
 /** Operazioni che si possono concedere a un agente: tutte tranne le L3, che restano del proprietario. */
 export const GRANTABLE_OPERATIONS: readonly OperationInfo[] = OPERATIONS.filter((operation) => operation.baseLevel !== 'L3');

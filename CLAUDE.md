@@ -1878,8 +1878,20 @@ riconciliazione e fatti degli agenti invariati. La regola della riconciliazione 
 perché il documento non si abbini. Interfaccia: «Stornate» nel filtro di `/fatture` (anche dalle schede di cliente e
 fornitore), «Stornata» nell'elenco e nella scheda con `REVERSED_NOTE` (`lib/invoice-labels.ts`); demo in
 `/anteprima-stile`.
-Prove: 3879 senza database (core 754, governor 114, contratti 414, database 63, integrations 361, API 112, worker 137,
-interfaccia 1924), 1885 su PostgreSQL reale (database 764, integrations 163, API 730, worker 228). Tutto il resto indicato qui
+Operazione tolta dal registro (26/11/2026, Prompt 3 della puntata 58, richiesta del proprietario dopo aver concesso
+due volte per errore `fic.payments.list` al posto di `fic.payment_accounts.list`): `fic.payments.list` («Lettura di rate
+e pagamenti», mai eseguita da nessun fornitore: le rate arrivano dentro i documenti) non è più in `OPERATIONS` né nel
+catalogo dell'interfaccia. Regola generale per un'operazione assente dal registro: una capability rimasta in una policy
+salvata non la rende più invalida (`validatePolicyDocument` ne controlla solo la forma; prima il Governor avrebbe negato
+tutto con `POLICY_INVALID`), il Governor la nega con `OPERATION_UNKNOWN` prima di cercare la capability, `planPolicyChange`
+rifiuta concessione, riattivazione e sospensione con `OPERATION_UNKNOWN` e il motivo in parole (422 dall'API, rifiuto
+nell'audit) e ammette solo la revoca, come restrizione; il Tool Gateway rifiuta un fornitore che la dichiari
+(`isRegisteredOperation`, `unregisteredCapabilities` in `packages/governor/src/policy.ts`). Interfaccia: «Operazione non
+più nel registro» con il codice in storia della policy, audit e registro (`UNREGISTERED_OPERATION_LABEL`,
+`policyChangeText` in `lib/governance-labels.ts`), permesso rimasto in `/impostazioni/agenti` con il solo «Revoca».
+Nessuna migrazione: le versioni 14 e 20 della storia la citano ancora e restano leggibili.
+Prove: 3892 senza database (core 755, governor 121, contratti 414, database 63, integrations 361, API 112, worker 137,
+interfaccia 1929), 1892 su PostgreSQL reale (database 764, integrations 167, API 733, worker 228). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

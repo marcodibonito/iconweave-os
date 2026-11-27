@@ -254,7 +254,8 @@ export function evaluate(input: GovernorInput): GovernorDecision {
   if (!input.agent || input.agent.key !== action.agentKey) return deny('AGENT_UNKNOWN', 'Agente non registrato.');
   if (!input.agent.active) return deny('AGENT_INACTIVE', 'Agente non attivo.');
 
-  // 6. Capability nella policy vigente
+  // 6. Capability nella policy vigente. Le capability su operazioni non più nel registro non la rendono invalida: non
+  // vengono mai cercate, perché un'operazione assente è già negata al passo 2.
   const policy = validatePolicyDocument(input.policy.document);
   if (!policy.ok) return deny('POLICY_INVALID', 'La policy vigente non è valida: nego tutto.');
   const capability = findCapability(policy.document, input.agent.key, operation.type);

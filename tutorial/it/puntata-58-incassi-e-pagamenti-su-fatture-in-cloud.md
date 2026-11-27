@@ -138,6 +138,25 @@ di credito) con l'unica rata stornata compaiono «da pagare», con l'intero tota
 > La regola della riconciliazione non cambia: lì basta una rata stornata perché il documento non si abbini (puntata 57).
 > Nessun modello, nessuna scrittura su Fatture in Cloud.
 
+### Prompt 3 — Togliere l'operazione che non fa niente
+
+Origine: richiesta del proprietario del 26/11/2026 («fai la numero 2»: togliere `fic.payments.list` dal registro e dal
+catalogo), dopo che per due volte ha concesso per errore `fic.payments.list` («Lettura di rate e pagamenti») al posto di
+`fic.payment_accounts.list` («Lettura dei conti di pagamento»). Il proprietario ha già revocato il permesso al CFO: la
+policy in vigore (versione 26) non la cita più, ma le versioni 14 e 20 della storia sì.
+
+> `fic.payments.list` non la esegue nessun fornitore: le rate arrivano dentro i documenti. Toglila.
+>
+> 1. Via da `OPERATIONS` in `packages/core/src/operations.ts`, dalla copia dell'interfaccia
+>    (`apps/web/src/lib/governance-labels.ts`) e da ogni prova o fixture che la usa.
+> 2. Policy: una capability su un'operazione che non è più nel registro non si può più concedere (rifiuto in parole di
+>    `planPolicyChange` e dell'API). Se una policy salvata ne contiene una, il Governor la ignora e la nega come oggi
+>    nega un'operazione sconosciuta; la lettura della policy non deve rompersi. Prove che lo coprono (regola 10).
+> 3. Storia della policy e audit: le versioni vecchie che la citano si mostrano ancora, con il codice dell'operazione
+>    come testo e «operazione non più nel registro» al posto dell'etichetta, senza errori.
+>
+> Nessuna migrazione: la storia della policy è in sola aggiunta e non si riscrive.
+
 ## Scaletta
 
 - **0:00–1:30** · Il problema: la banca dice «pagata», Fatture in Cloud ancora no.
@@ -176,6 +195,8 @@ riconciliazione «Registra in Fatture in Cloud», con data e conto presi dal mov
 punto è. Il conto bancario si collega al suo conto di Fatture in Cloud.
 
 In fondo un ritocco chiesto dal proprietario: un documento con tutte le rate stornate ora si chiama «Stornata», nell'elenco e nei filtri, e non conta più come da incassare: dovuto e residuo valgono zero.
+
+E un'operazione del registro che non faceva niente, `fic.payments.list`, è uscita: aveva quasi lo stesso nome della lettura dei conti di pagamento e confondeva chi concede i permessi. Un permesso rimasto su un'operazione tolta ora si può solo revocare, e il Governor non lo usa mai.
 
 Sul vero manca ancora un passo: il proprietario crea il token di scrittura. Poi la prima registrazione ci dirà se
 Fatture in Cloud accetta l'elenco delle rate così com'è.

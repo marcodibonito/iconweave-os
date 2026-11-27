@@ -109,7 +109,7 @@ describe('fornitore Fatture in Cloud', () => {
     }
     const wrongType = await failure(provider(service).execute(request({ type: 'invoice' }, 'fic.received_invoices.list')));
     expect(wrongType.code).toBe('REQUEST_REJECTED');
-    const unknown = await failure(provider(service).execute(request({}, 'fic.payments.list')));
+    const unknown = await failure(provider(service).execute(request({}, 'fic.altra_lettura.list')));
     expect(unknown.code).toBe('REQUEST_REJECTED');
     expect(service.requests).toHaveLength(0);
   });

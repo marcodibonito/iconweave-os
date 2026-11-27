@@ -16,6 +16,7 @@ import {
   findOperationInfo,
   GRANTABLE_OPERATIONS,
   grantableLevelsFor,
+  isRegisteredOperationType,
   LEDGER_STATUS,
   LEVEL,
   levelText,
@@ -26,11 +27,14 @@ import {
   OUTCOME,
   operationLabel,
   policyAuthor,
+  policyChangeText,
   RESERVED_OPERATIONS,
   PRECONDITION_TEXT,
   preconditionText,
   RULE_TEXT,
   ruleText,
+  UNREGISTERED_OPERATION_LABEL,
+  unregisteredOperationTypes,
 } from './governance-labels';
 
 const PROVIDER_NAMES: Record<string, string> = {
@@ -60,12 +64,37 @@ describe('catalogo delle operazioni', () => {
     expect(RESERVED_OPERATIONS.map((o) => o.type)).toEqual(['payment.transfer.execute', 'sdi.invoice.issue']);
   });
 
-  it('nome leggibile, con il tipo come ripiego', () => {
+  it('nome leggibile; un tipo fuori dal catalogo con il codice e «Operazione non più nel registro»', () => {
     expect(operationLabel('fic.issued_invoices.list')).toBe('Lettura delle fatture emesse');
     expect(operationLabel('mail.messages.list')).toBe('Lettura della posta');
     expect(operationLabel('mail.attachment.get')).toBe('Lettura di un allegato della posta');
-    expect(operationLabel('ignota.cosa.fai')).toBe('ignota.cosa.fai');
+    expect(operationLabel('ignota.cosa.fai')).toBe('Operazione non più nel registro (ignota.cosa.fai)');
     expect(operationLabel(null)).toBe('—');
+  });
+
+  it('fic.payments.list non è più nel catalogo: né concedibile né tra le scelte, mostrata come «non più nel registro»', () => {
+    expect(findOperationInfo('fic.payments.list')).toBeUndefined();
+    expect(isRegisteredOperationType('fic.payments.list')).toBe(false);
+    expect(isRegisteredOperationType('fic.payment_accounts.list')).toBe(true);
+    expect(GRANTABLE_OPERATIONS.some((o) => o.type === 'fic.payments.list')).toBe(false);
+    expect(grantableLevelsFor('fic.payments.list')).toEqual([]);
+    expect(operationLabel('fic.payments.list')).toBe(`${UNREGISTERED_OPERATION_LABEL} (fic.payments.list)`);
+    expect(operationLabel('fic.payment_accounts.list')).toBe('Lettura dei conti di pagamento');
+  });
+
+  it('righe delle modifiche di una versione: avvertenza solo per le operazioni fuori dal catalogo', () => {
+    expect(policyChangeText('cfo fic.payments.list: concessa')).toBe('cfo fic.payments.list: concessa (operazione non più nel registro)');
+    expect(policyChangeText('cfo fic.payments.list: revocata')).toBe('cfo fic.payments.list: revocata (operazione non più nel registro)');
+    expect(policyChangeText('cfo fic.payment_accounts.list: concessa')).toBe('cfo fic.payment_accounts.list: concessa');
+    expect(policyChangeText('tetto delle decisioni giornaliere: 5 → 6')).toBe('tetto delle decisioni giornaliere: 5 → 6');
+    expect(policyChangeText('qualcosa di inatteso')).toBe('qualcosa di inatteso');
+    expect(
+      unregisteredOperationTypes([
+        { operationType: 'fic.payments.list' },
+        { operationType: 'fic.issued_invoices.list' },
+        { operationType: 'fic.payments.list' },
+      ]),
+    ).toEqual(['fic.payments.list']);
   });
 });
 

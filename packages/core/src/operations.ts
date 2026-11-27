@@ -55,7 +55,10 @@ const massiveExport: Escalation = {
 };
 
 /**
- * Registro delle operazioni. Ciò che non è qui non esiste: il Governor lo nega.
+ * Registro delle operazioni. Ciò che non è qui non esiste: il Governor lo nega. Togliere un'operazione non riscrive
+ * la storia della policy: una capability rimasta in una versione salvata il Governor la ignora e si può solo revocare
+ * (`fic.payments.list`, «lettura di rate e pagamenti», tolta nella puntata 58: nessun fornitore la eseguiva, le rate
+ * arrivano dentro i documenti).
  * Collegate a un servizio reale: le letture di Fatture in Cloud (fatture emesse e ricevute) e di Gmail (messaggi e
  * allegati, in sola lettura) e Google Calendar (lettura, creazione, aggiornamento e annullamento degli eventi sul solo
  * calendario dedicato alle scadenze) e l'invio di email di Gmail (L2, con il consenso del proprietario) e la registrazione
@@ -77,19 +80,6 @@ export const OPERATIONS: readonly OperationDefinition[] = deepFreeze([
     type: 'fic.received_invoices.list',
     provider: 'fatture-in-cloud',
     description: 'Lettura di una pagina di documenti ricevuti da Fatture in Cloud (spese e note di credito), con le loro rate',
-    baseLevel: 'L0',
-    effect: 'read',
-    requiredFields: ['companyId'],
-    resourceField: 'companyId',
-    escalations: [massiveExport],
-  },
-  {
-    type: 'fic.payments.list',
-    provider: 'fatture-in-cloud',
-    // Fatture in Cloud non ha un indirizzo per le sole rate: arrivano dentro i documenti (`payments_list`), lette con
-    // le due operazioni precedenti. Resta dichiarata perché il catalogo dell'interfaccia la rispecchia; nessun
-    // fornitore la esegue, quindi anche con una capability il Gateway non la può portare a termine.
-    description: 'Lettura di rate e pagamenti (non usata: le rate arrivano con i documenti)',
     baseLevel: 'L0',
     effect: 'read',
     requiredFields: ['companyId'],
