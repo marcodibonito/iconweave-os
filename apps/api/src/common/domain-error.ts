@@ -269,6 +269,9 @@ const statusByCode: Record<DomainErrorCode, number> = {
   EXPENSE_PAYMENT_NOT_ALLOWED: 422,
   EXPENSE_DATE_INVALID: 422,
   EXPENSE_ALREADY_CANCELLED: 409,
+  // aliquota presunta della categoria: non ammessa (422), cambiata da un'altra pagina (409)
+  EXPENSE_VAT_RATE_INVALID: 422,
+  EXPENSE_VAT_RATE_VERSION_CONFLICT: 409,
   AMOUNT_INVALID: 422,
   RATE_INVALID: 422,
   MEASURE_INVALID: 422,

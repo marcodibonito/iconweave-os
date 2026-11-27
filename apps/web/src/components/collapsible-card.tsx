@@ -9,19 +9,21 @@ import { ChevronRightIcon } from './icons';
  * `summary`, tutta cliccabile e raggiungibile da tastiera, con il titolo, la freccia decorativa che ruota e lo stato in
  * breve. `defaultOpen` la apre all'arrivo e ogni volta che diventa vero (per esempio un rapporto appena partito); chiuderla
  * resta una scelta di chi la guarda, anche quando la pagina si aggiorna da sola. Un'ancora dell'indirizzo che punta a un
- * elemento dentro la scheda la apre (al caricamento e su `hashchange`).
+ * elemento dentro la scheda, o alla scheda stessa (`id`), la apre (al caricamento e su `hashchange`).
  */
 export function CollapsibleCard({
   title,
   status,
   defaultOpen = false,
   className,
+  id,
   children,
 }: {
   title: ReactNode;
   status?: ReactNode;
   defaultOpen?: boolean;
   className?: string;
+  id?: string;
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDetailsElement>(null);
@@ -34,11 +36,11 @@ export function CollapsibleCard({
 
   useEffect(() => {
     const reveal = () => {
-      const id = hashTargetId(window.location.hash);
+      const targetId = hashTargetId(window.location.hash);
       const details = ref.current;
-      if (id === null || details === null) return;
-      const target = document.getElementById(id);
-      if (target === null || target === details || !details.contains(target) || details.open) return;
+      if (targetId === null || details === null) return;
+      const target = document.getElementById(targetId);
+      if (target === null || !details.contains(target) || details.open) return;
       details.open = true;
       setOpen(true);
       target.scrollIntoView();
@@ -51,6 +53,7 @@ export function CollapsibleCard({
   return (
     <details
       ref={ref}
+      id={id}
       className={['ui-card', 'ui-collapsible-card', className].filter(Boolean).join(' ')}
       open={open}
       onToggle={(event) => setOpen(event.currentTarget.open)}

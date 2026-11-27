@@ -2780,6 +2780,19 @@ a.calv-item-event:hover { text-decoration: underline; }
    le esclusioni come elenco breve sotto la tabella */
 .expense-classify { display: grid; gap: var(--space-4); grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); align-items: start; min-width: 0; margin-block: var(--space-3); }
 .expense-exclusions { display: grid; gap: var(--space-1); margin-block: var(--space-2); padding-left: var(--space-4); }
+/* Bilancio gestionale (puntata 60): tabelle con dodici mesi e il totale in `.ui-card-table`; righe di somma in evidenza,
+   righe di dettaglio rientrate, colonna del totale separata. Spazi e riquadri dalle variabili comuni. */
+.mgmt-table td.ui-num, .mgmt-table th.ui-num { white-space: nowrap; }
+.mgmt-table .mgmt-strong > :is(td, th) { font-weight: 600; }
+.mgmt-table .mgmt-sub > td:first-child { padding-left: var(--space-4); }
+.mgmt-table .mgmt-total { border-left: 1px solid var(--divider); font-weight: 600; }
+.mgmt-notes { display: grid; gap: var(--space-2); margin: var(--space-3) 0 0; padding-left: 1.125rem; color: var(--text-2); overflow-wrap: anywhere; }
+.mgmt-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
+.mgmt-rate-list { display: grid; gap: var(--space-3); }
+@container card-table (max-width: 56rem) {
+  .mgmt-table .mgmt-sub > td:first-child { padding-left: 0; }
+  .mgmt-table .mgmt-total { border-left: 0; }
+}
 
 /* ——— Titoli: un solo elenco ———
  * Decisione del proprietario (17/11/2026): titoli e intestazioni in Barlow Condensed, peso 500; il resto è testo in

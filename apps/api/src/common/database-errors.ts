@@ -277,6 +277,12 @@ function expenseError(pg: PostgresErrorLike): DomainError | null {
   if (raisedBy(pg, 'manual_expenses_date')) {
     return new DomainError('EXPENSE_DATE_INVALID', 'Il giorno della spesa è nel futuro.', 'spentOn');
   }
+  if (
+    (pg.code === '23505' && pg.constraint_name === 'expense_category_vat_rates_version_uq') ||
+    raisedBy(pg, 'expense_category_vat_rates_version')
+  ) {
+    return new DomainError('EXPENSE_VAT_RATE_VERSION_CONFLICT', 'L’aliquota è appena cambiata: ricarica e riprova.', 'expectedVersion');
+  }
   if (raisedBy(pg, 'manual_expenses_guard')) {
     return new DomainError('EXPENSE_ALREADY_CANCELLED', 'La spesa è già annullata.');
   }

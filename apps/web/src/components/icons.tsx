@@ -31,6 +31,7 @@ import {
   Plus,
   ReceiptEuro,
   Repeat,
+  Scale,
   ScrollText,
   Search,
   Settings,
@@ -135,3 +136,5 @@ export const InitiativeIcon = fromLucide(Lightbulb, 'InitiativeIcon');
 export const BankIcon = fromLucide(Wallet, 'BankIcon');
 /** Spese: lo scontrino con l'euro (fatture ricevute, uscite senza fattura e spese a mano). */
 export const ExpenseIcon = fromLucide(ReceiptEuro, 'ExpenseIcon');
+/** Bilancio gestionale: la bilancia (competenza, cassa e saldi dell'anno). */
+export const BalanceSheetIcon = fromLucide(Scale, 'BalanceSheetIcon');

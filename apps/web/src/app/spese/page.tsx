@@ -72,6 +72,7 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
           actions={
             <>
               <ButtonLink href="/spese/da-classificare">Da classificare</ButtonLink>
+              <ButtonLink href="/spese/categorie">Aliquote presunte</ButtonLink>
               <ButtonLink href="/spese/nuova" variant="primary">
                 Nuova spesa
               </ButtonLink>

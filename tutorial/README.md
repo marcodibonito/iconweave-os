@@ -87,5 +87,6 @@ Il prompt ottimizzato si scrive **prima** di eseguire l'operazione, non dopo. La
 | 57 | La riconciliazione | [it](it/puntata-57-la-riconciliazione.md) | [en](en/episode-57-the-reconciliation.md) | Scritta |
 | 58 | Incassi e pagamenti su Fatture in Cloud | [it](it/puntata-58-incassi-e-pagamenti-su-fatture-in-cloud.md) | [en](en/episode-58-receipts-and-payments-on-fatture-in-cloud.md) | Scritta |
 | 59 | Le spese | [it](it/puntata-59-le-spese.md) | [en](en/episode-59-the-expenses.md) | Scritta |
+| 60 | Il bilancio gestionale | [it](it/puntata-60-il-bilancio-gestionale.md) | [en](en/episode-60-the-management-accounts.md) | Scritta |
 
 L'elenco delle puntate successive segue l'ordine dei passi di sviluppo e si aggiorna man mano.

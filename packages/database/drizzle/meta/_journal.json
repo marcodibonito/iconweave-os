@@ -414,6 +414,13 @@
       "when": 1795786713645,
       "tag": "0058_spese",
       "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1795794726959,
+      "tag": "0059_aliquote_presunte",
+      "breakpoints": true
     }
   ]
 }

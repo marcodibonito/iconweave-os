@@ -245,3 +245,12 @@ describe('etichette delle celle nella forma a schede', () => {
     expect(rule('.ui-table .ui-num')).toContain('white-space: nowrap');
   });
 });
+
+// Bilancio gestionale a 375 px (Prompt 2 della puntata 60): le sei sezioni sono schede comprimibili (regole della scheda
+// comprimibile qui sopra); anno, rimandi e «Scarica il CSV» stanno fuori dalle schede e vanno a capo.
+describe('bilancio gestionale a 375 px', () => {
+  it('la fila dell’anno e del CSV va a capo; le etichette dello stato in breve vanno a capo tra le parole', () => {
+    expect(rule('.mgmt-actions')).toContain('flex-wrap: wrap');
+    expect(rule('.ui-collapsible-status .ui-pill')).toContain('white-space: normal');
+  });
+});

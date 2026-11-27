@@ -21,7 +21,7 @@ describe('icone', () => {
   it('le icone esportate sono quelle di sempre', () => {
     expect(exported.map(([name]) => name).sort()).toEqual(
       [
-        'AlertIcon', 'AttentionIcon', 'BadgeIcon', 'BankIcon', 'BellIcon', 'CalendarIcon', 'ChartIcon', 'CheckIcon',
+        'AlertIcon', 'AttentionIcon', 'BadgeIcon', 'BalanceSheetIcon', 'BankIcon', 'BellIcon', 'CalendarIcon', 'ChartIcon', 'CheckIcon',
         'ChevronLeftIcon', 'ChevronRightIcon', 'ClientsIcon', 'ClockIcon', 'CommissionIcon', 'ContractIcon',
         'DeadlineIcon', 'EuroIcon', 'ExpenseIcon', 'FunnelIcon', 'HomeIcon', 'InfoIcon', 'InitiativeIcon', 'InvoiceIcon', 'LogoutIcon', 'MailIcon', 'NoteIcon',
         'PlusIcon', 'RepeatIcon', 'ReportIcon', 'SearchIcon', 'SettingsIcon', 'ShieldIcon', 'SparkIcon', 'StampIcon', 'StarIcon',
