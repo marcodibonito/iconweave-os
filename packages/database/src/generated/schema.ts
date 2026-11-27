@@ -3401,6 +3401,39 @@ export const manualExpenses = pgTable("manual_expenses", {
 	check("manual_expenses_texts_ck", sql`(btrim(counterparty) <> ''::text) AND (char_length(counterparty) <= 200) AND (btrim(description) <> ''::text) AND (char_length(description) <= 500) AND ((receipt_number IS NULL) OR ((btrim(receipt_number) <> ''::text) AND (char_length(receipt_number) <= 100))) AND ((receipt_issuer IS NULL) OR ((btrim(receipt_issuer) <> ''::text) AND (char_length(receipt_issuer) <= 200)))`),
 ]);
 
+export const expenseCategoryVatRates = pgTable("expense_category_vat_rates", {
+	id: uuid().defaultRandom().primaryKey().notNull(),
+	organizationId: uuid("organization_id").notNull(),
+	categoryId: uuid("category_id").notNull(),
+	version: integer().notNull(),
+	vatRate: numeric("vat_rate", { precision: 4, scale:  2 }).notNull(),
+	reason: text(),
+	createdBy: uuid("created_by").notNull(),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+}, (table) => [
+	index("expense_category_vat_rates_latest_idx").using("btree", table.organizationId.asc().nullsLast().op("int4_ops"), table.categoryId.asc().nullsLast().op("uuid_ops"), table.version.desc().nullsFirst().op("uuid_ops")),
+	foreignKey({
+			columns: [table.organizationId, table.categoryId],
+			foreignColumns: [ficExpenseCategories.organizationId, ficExpenseCategories.id],
+			name: "expense_category_vat_rates_category_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId, table.createdBy],
+			foreignColumns: [users.organizationId, users.id],
+			name: "expense_category_vat_rates_created_by_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId],
+			foreignColumns: [organizations.id],
+			name: "expense_category_vat_rates_organization_id_fkey"
+		}),
+	unique("expense_category_vat_rates_organization_id_id_uq").on(table.id, table.organizationId),
+	unique("expense_category_vat_rates_version_uq").on(table.organizationId, table.categoryId, table.version),
+	check("expense_category_vat_rates_rate_ck", sql`vat_rate = ANY (ARRAY[(22)::numeric, (10)::numeric, (5)::numeric, (4)::numeric, (0)::numeric])`),
+	check("expense_category_vat_rates_reason_ck", sql`(reason IS NULL) OR ((btrim(reason) <> ''::text) AND (char_length(reason) <= 500))`),
+	check("expense_category_vat_rates_version_ck", sql`version >= 1`),
+]);
+
 export const commissionPaymentItems = pgTable("commission_payment_items", {
 	paymentId: uuid("payment_id").notNull(),
 	commissionId: uuid("commission_id").notNull(),

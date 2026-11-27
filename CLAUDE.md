@@ -1934,8 +1934,49 @@ Intesa, movimenti `transaction`): l'origine `fee` si chiama «Commissione PayPal
 spiegazione e la nota `BANK_FEES_NOTE`: le commissioni della banca sono uscite come le altre e si classificano); in
 `/spese/da-classificare` «Seleziona tutte quelle mostrate» spunta le uscite della pagina, filtro e ricerca compresi, fino
 a `EXPENSE_BATCH_MAX` = 50 e oltre lo dice; nessun riconoscimento dal testo.
-Prove: 3963 senza database (core 765, governor 121, contratti 419, database 65, integrations 366, API 112, worker 137,
-interfaccia 1978), 1924 su PostgreSQL reale (database 781, integrations 167, API 746, worker 230). Tutto il resto indicato qui
+Bilancio gestionale (27/11/2026, Prompt 1 della puntata 60; decisione del 23/11/2026 in `docs/DECISIONI.md`, scelte
+del proprietario del 27/11: spese e commissioni bancarie esenti da IVA (art. 10, c. 1, n. 1, D.P.R. 633/1972), il resto
+al 22%; cassa dai movimenti; anno con dodici mesi più un CSV; nessun bilancio vero ancora letto; pagine vere non aperte
+nel browser, demo provate anche a 375 px): tutto calcolato alla lettura e mai salvato, solo euro (altre valute contate a
+parte), centesimi esatti half-up, nessun modello; non è il bilancio civilistico (`MANAGEMENT_ACCOUNTS_DISCLAIMER`, detto
+nella pagina e nel file). Aliquota presunta per categoria delle spese: la migrazione 0059 aggiunge
+`expense_category_vat_rates` (78 tabelle; versioni in fila per azienda e categoria dal trigger sotto lock consultivo,
+aliquota in 22, 10, 5, 4, 0, motivo facoltativo, autore, sola aggiunta, nessun audit); senza indicazione 22% «presunto»;
+le commissioni `fee` valgono 0% per natura (dal tipo del movimento, mai dal testo); `presumedNet` = lordo ÷ (1 +
+aliquota) half-up, solo per spese di banca, a mano e commissioni (le fatture ricevute hanno imponibile e IVA veri).
+Regole pure in `packages/core/src/management-accounts-rules.ts` (`composeCompetence` riusa `composeExpenses`, `composeCash`,
+`monthCoverage`, `balanceAt`, `monthEndBalances`, `composeOpenPositions`, `compareYears`, `composeManagementYear`), letture
+in `packages/database/src/management-accounts.ts` (`readManagementFacts`/`loadManagementFacts`, una transazione
+`repeatable read, read only`), schemi in `packages/contracts/src/management-accounts.ts`. Competenza per mese della data
+del documento o della spesa: ricavi = imponibile delle emesse meno le note di credito, costi = imponibile delle ricevute
+meno le note di credito più l'imponibile presunto delle spese, per categoria; stornati e non più presenti esclusi e
+contati; uscite da classificare fuori dai costi e dette; risultato e margine % (null su ricavi non positivi). Cassa dai
+movimenti per data contabile, giroconti confermati esclusi, per origine (incassi e pagamenti abbinati, altre entrate,
+spese classificate e a mano per categoria, commissioni, non spesa per motivo, da classificare); un movimento abbinato in
+parte conta la parte abbinata nell'origine e il resto in «altre entrate» o «da classificare»; allocazioni in altra
+valuta riportate in euro in proporzione all'importo d'origine PayPal. Copertura per conto e mese dall'unione dei periodi
+dei caricamenti (coperto, in parte, nessun estratto, non ancora): un mese scoperto è detto, mai zero spacciato. Saldo a
+fine mese da un caricamento con i saldi che copre il giorno (saldo finale meno i movimenti successivi fino alla fine del
+periodo; più caricamenti ⇒ quello che finisce prima), altrimenti null `NO_COVERING_STATEMENT` o `MONTH_NOT_ENDED`; totale
+solo con tutti i saldi (`missingAccountIds`). Crediti e debiti aperti oggi (Roma): rate `not_paid` non rimosse di
+documenti non stornati più i documenti senza rate, con lo scaduto (il giorno della scadenza non è scaduto); un incasso
+visto in banca e non registrato in Fatture in Cloud resta aperto, e la pagina lo dice. Confronto con l'anno prima,
+variazione e quota null sulla base non positiva. API (sotto `OwnerSessionGuard`, `apps/api/src/management-accounts/`):
+`GET /management-accounts?year=` (2000–2099, altrimenti 400 con `field`), `GET /management-accounts/export.csv?year=`
+(CSV puro in `management-accounts-csv.ts`: BOM, `;`, virgola decimale, CRLF, testi tra virgolette con l'apostrofo davanti
+se iniziano con `= + - @` o tabulazione, importi negativi numeri, avvertenza, azienda, anno e ora di Roma, un blocco per
+sezione; nessun nome di controparte né IBAN; i motivi «non è una spesa» solo come totale), `GET
+/expenses/categories/vat-rates`, `GET|PUT /expenses/categories/{id}/vat-rate` (`expectedVersion`; 409
+`EXPENSE_VAT_RATE_VERSION_CONFLICT`, 422 `EXPENSE_VAT_RATE_INVALID` con `field: 'vatRate'`). Interfaccia: voce «Bilancio»
+nel gruppo Amministrazione (icona `BalanceSheetIcon`), `/bilancio?anno=AAAA` (competenza, cassa con copertura, saldi a
+fine mese, crediti e debiti, confronto, «Come leggere questi numeri»; tabelle in `.ui-card-table` con i mesi, rimandi
+agli elenchi; «Scarica il CSV» dalla route di solo inoltro `app/bilancio/csv/route.ts`, regole in `lib/csv-proxy.ts`, con
+la sessione chiesta dal proxy), `/spese/categorie` (aliquote presunte con conferma, pulsante «Aliquote presunte» in
+`/spese`); etichette in `lib/management-accounts-labels.ts`, moduli in `lib/management-accounts-forms.ts`, componenti in
+`components/management-accounts.tsx`, `category-vat-rates.tsx`, `category-vat-rate-form.tsx`; demo in
+`/anteprima-stile`. Il rimando a crediti e debiti porta a `/fatture?stato=unpaid`, che mostra l'anno in corso.
+Prove: 4015 senza database (core 788, governor 121, contratti 419, database 65, integrations 366, API 122, worker 137,
+interfaccia 1997), 1938 su PostgreSQL reale (database 785, integrations 167, API 756, worker 230). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

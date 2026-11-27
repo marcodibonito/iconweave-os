@@ -10,6 +10,7 @@ import {
   CalendarIcon,
   ChartIcon,
   ClientsIcon,
+  BalanceSheetIcon,
   BankIcon,
   ExpenseIcon,
   CommissionIcon,
@@ -54,6 +55,7 @@ export type Section =
   | 'provvigioni'
   | 'banca'
   | 'spese'
+  | 'bilancio'
   | 'amministrazione'
   | 'impostazioni';
 
@@ -87,7 +89,8 @@ interface NavGroup {
  * - le persone con cui si lavora: Clienti, Fornitori, CRM;
  * - i documenti che impegnano l'azienda: Cruscotto dell'amministrazione (numeri dall'API), Contratti, Abbonamenti, F24,
  *   Fatture, Provvigioni degli agenti di vendita, Banca (conti ed estratti conto caricati dal proprietario), Spese (fatture
- *   ricevute, uscite senza fattura classificate dal proprietario e spese a mano, in un solo elenco).
+ *   ricevute, uscite senza fattura classificate dal proprietario e spese a mano, in un solo elenco), Bilancio gestionale
+ *   (competenza, cassa, saldi, crediti e debiti dell'anno, calcolati dall'API).
  */
 export const NAV_GROUPS: readonly NavGroup[] = [
   {
@@ -145,6 +148,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
       { key: 'provvigioni', href: '/provvigioni', label: 'Provvigioni', Icon: CommissionIcon },
       { key: 'banca', href: '/banca', label: 'Banca', Icon: BankIcon },
       { key: 'spese', href: '/spese', label: 'Spese', Icon: ExpenseIcon },
+      { key: 'bilancio', href: '/bilancio', label: 'Bilancio', Icon: BalanceSheetIcon },
     ],
   },
 ];

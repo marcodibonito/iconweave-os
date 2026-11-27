@@ -7,6 +7,7 @@ import type { FormState } from '../../lib/form-state';
 import { manualBaselineSpec, verdictSpec } from '../../lib/agent-cost-forms';
 import { gateDecisionSpec } from '../../lib/gate-forms';
 import { internalCostSpec } from '../../lib/internal-cost-forms';
+import { categoryVatRateSpec } from '../../lib/management-accounts-forms';
 import { bankAccountFicLinkSpec, ficPaymentCreateSpec } from '../../lib/fic-payment-forms';
 import { paymentMatchBatchSpec, paymentMatchConfirmSpec, paymentMatchDiscardBatchSpec } from '../../lib/payment-match-forms';
 import { batchResultState } from '../../lib/payment-match-labels';
@@ -236,4 +237,12 @@ export async function previewExpenseClassification(form: FormData): Promise<Form
   const prepared = prepare(expenseClassificationSpec, form);
   if (!prepared.ok) return prepared.state;
   return { status: 'success', fieldErrors: {}, message: 'Esempio: classificazione riuscita (nella pagina vera si ricarica la scheda del movimento).' };
+}
+
+/** Aliquota presunta di una categoria (puntata 60): controllo del modulo, nessuna scrittura. */
+export async function previewCategoryVatRate(_categoryId: string, form: FormData): Promise<FormState> {
+  if (process.env.NODE_ENV === 'production') notFound();
+  const prepared = prepare(categoryVatRateSpec, form);
+  if (!prepared.ok) return prepared.state;
+  return { status: 'success', fieldErrors: {}, message: 'Esempio: aliquota salvata (nella pagina vera si ricarica l’elenco delle categorie).' };
 }

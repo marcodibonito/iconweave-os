@@ -6,6 +6,7 @@ import { BankModule } from './bank/bank.module.js';
 import { PaymentMatchesModule } from './payment-matches/payment-matches.module.js';
 import { FicPaymentsModule } from './fic-payments/fic-payments.module.js';
 import { ExpensesModule } from './expenses/expenses.module.js';
+import { ManagementAccountsModule } from './management-accounts/management-accounts.module.js';
 import { AuthController } from './auth/auth.controller.js';
 import { CalendarModule } from './calendar/calendar.module.js';
 import { ClientsModule } from './clients/clients.module.js';
@@ -72,6 +73,7 @@ export class AppModule {
         PaymentMatchesModule,
         FicPaymentsModule,
         ExpensesModule,
+        ManagementAccountsModule,
       ],
       controllers: [HealthController, AuthController, MeController],
       providers: [HealthService],

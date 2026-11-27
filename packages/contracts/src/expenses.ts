@@ -72,6 +72,10 @@ export const EXPENSE_ERROR_CODES = [
   'EXPENSE_DATE_INVALID',
   // spesa a mano già annullata
   'EXPENSE_ALREADY_CANCELLED',
+  // aliquota presunta non tra quelle ammesse (`field: 'vatRate'`)
+  'EXPENSE_VAT_RATE_INVALID',
+  // aliquota presunta cambiata da un'altra pagina (`field: 'expectedVersion'`)
+  'EXPENSE_VAT_RATE_VERSION_CONFLICT',
 ] as const;
 export type ExpenseErrorCode = (typeof EXPENSE_ERROR_CODES)[number];
 

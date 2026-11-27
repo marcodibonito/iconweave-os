@@ -31,6 +31,7 @@ import { BankPreview } from './bank-preview';
 import { PaymentMatchPreview } from './payment-match-preview';
 import { FicPaymentPreview } from './fic-payment-preview';
 import { ExpensePreview } from './expense-preview';
+import { ManagementAccountsPreview } from './management-accounts-preview';
 import { ComparisonPreview } from './comparison-preview';
 import { CrmPreview } from './crm-preview';
 import { GatesPreview } from './gates-preview';
@@ -267,6 +268,7 @@ export default function StylePreviewPage() {
           <PaymentMatchPreview />
           <FicPaymentPreview />
           <ExpensePreview />
+          <ManagementAccountsPreview />
           <CrmPreview />
           <GovernancePreview />
           <ModelsPreview />
