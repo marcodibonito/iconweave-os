@@ -53,8 +53,15 @@ describe('worker e database', () => {
     });
     await app.init();
     expect(await workerConnections()).toBeGreaterThan(0);
+    const [started] = await observer.db.execute<{ n: number }>(sql`select count(*)::int as n from worker_instances where stopped_at is null`);
+    expect(started?.n).toBe(1);
     await app.close();
     expect(await workerConnections()).toBe(0);
+    // arresto ordinato (puntata 65): l'istanza si è segnata ferma prima di chiudere la coda
+    const [stopped] = await observer.db.execute<{ open: number; closed: number }>(
+      sql`select count(*) filter (where stopped_at is null)::int as open, count(*) filter (where stopped_at is not null)::int as closed from worker_instances`,
+    );
+    expect(stopped).toEqual({ open: 0, closed: 1 });
   });
 
   it('con un database irraggiungibile il worker non parte', async () => {

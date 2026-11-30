@@ -63,6 +63,8 @@ export const MAIL_OUTCOME: Record<MailOutcomeCode, string> = {
   REQUEST_REJECTED: 'Gmail ha respinto la richiesta.',
   ALREADY_RUNNING: 'Un’altra lettura con lo stesso scopo era già in corso.',
   INTERNAL: 'Errore interno del worker.',
+  WORKER_STOPPED: 'Il worker si è fermato in ordine durante la lettura: chiusa subito, senza un nuovo tentativo.',
+  WORKER_LOST: 'Il worker ha smesso di dare segni di vita durante la lettura (arresto imprevisto): chiusa senza un nuovo tentativo.',
 };
 
 /** Avvisi della lettura: non la bloccano, vanno guardati. */
@@ -198,7 +200,7 @@ export function mailReadIssues(read: MailRead, configured: MailConnectionRespons
     });
   } else if (read.lastRun.status === 'failed' && read.lastRun.outcomeCode !== null) {
     const code = read.lastRun.outcomeCode;
-    if (code !== 'DENIED' && code !== 'ALREADY_RUNNING' && code !== 'NOT_CONFIGURED') {
+    if (code !== 'DENIED' && code !== 'ALREADY_RUNNING' && code !== 'NOT_CONFIGURED' && code !== 'WORKER_STOPPED' && code !== 'WORKER_LOST') {
       issues.push({ kind: 'last-failed', text: `Ultima lettura non completata: ${MAIL_OUTCOME[code]}` });
     }
   }

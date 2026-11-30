@@ -42,6 +42,10 @@ export const IMPORT_OUTCOME_CODES = [
   'REQUEST_REJECTED',
   'ALREADY_RUNNING',
   'INTERNAL',
+  /** Chiusa dal worker al suo arresto ordinato (puntata 65): nessun nuovo tentativo automatico. */
+  'WORKER_STOPPED',
+  /** L'istanza del worker che la eseguiva non dà più segni di vita (crash): nessun nuovo tentativo automatico. */
+  'WORKER_LOST',
 ] as const;
 export type ImportOutcomeCode = (typeof IMPORT_OUTCOME_CODES)[number];
 

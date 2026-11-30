@@ -10,6 +10,7 @@ import {
   type AgentReportPreflightCandidate,
   type AgentReportPreflightResponse,
   type AgentReportResponse,
+  type AgentReportResumeResponse,
   type AgentReportSubjectKind,
   type AgentReportTaskKey,
   entryConnectionState,
@@ -42,6 +43,7 @@ import {
   maxCallCostEur,
   modelRegion,
   parseEurAmount,
+  reportModelTiming,
   romeDate,
 } from '@iconweave/core';
 import {
@@ -85,7 +87,9 @@ import {
   listAgentReportVerdicts,
   listTaskProposals,
   taskProposalResponse,
+  readResumedBy,
   requestAgentReport,
+  resumeAgentReport,
   requestMailTriageBatch,
   schema,
   verdictFilterSql,
@@ -276,6 +280,43 @@ export class AgentReportsService {
   }
 
   /**
+   * Ripresa di un rapporto interrotto (puntata 65): un rapporto nuovo, a mano, con lo stesso compito e lo stesso
+   * soggetto, collegato a quello interrotto (`resumes_report_id`), accodato nella stessa transazione. Mai un nuovo
+   * tentativo automatico: lo chiede il proprietario. Una sola ripresa per rapporto (anche in corsa: l'indice unico).
+   */
+  async resume(owner: OwnerContext, id: string): Promise<AgentReportResumeResponse> {
+    if (!isUuid(id)) throw notFound(REPORT_NOT_FOUND);
+    const send = await this.queue.readyAgentReports();
+    try {
+      const row = await resumeAgentReport(this.db, send, {
+        organizationId: owner.organizationId,
+        reportId: id,
+        userId: owner.userId,
+        now: this.clock.now(),
+      });
+      if (!row) throw notFound(REPORT_NOT_FOUND);
+      return { reportId: row.id, resumesReportId: id };
+    } catch (error) {
+      if (error instanceof AgentReportError) {
+        if (error.code === 'AGENT_REPORT_NOT_INTERRUPTED') {
+          throw new DomainError(error.code, 'Si chiede di nuovo solo un rapporto interrotto (worker fermato, perso o lease scaduto).');
+        }
+        if (error.code === 'AGENT_REPORT_ALREADY_RESUMED' || error.code === 'AGENT_REPORT_PENDING') {
+          const extra = error.reportId ? { reportId: error.reportId } : undefined;
+          const message =
+            error.code === 'AGENT_REPORT_ALREADY_RESUMED'
+              ? 'Il rapporto è già stato chiesto di nuovo.'
+              : 'C’è già un rapporto dello stesso compito in coda o in preparazione: aspetta il suo esito.';
+          throw new DomainError(error.code, message, undefined, undefined, undefined, extra);
+        }
+        // Il soggetto non c'è più, è chiuso o non è più in attesa: lo stesso rifiuto della richiesta a mano.
+        throw new DomainError(error.code, error.message);
+      }
+      throw error;
+    }
+  }
+
+  /**
    * Lotto dello smistamento della posta: un rapporto per ogni candidato in attesa il cui ultimo smistamento non è
    * completato né in corso, dal più recente, al più `MAIL_TRIAGE_BATCH_MAX`, tutti nella stessa transazione con i loro
    * lavori. Come la richiesta di uno solo, accoda soltanto: il tetto di spesa vale poi per ogni chiamata.
@@ -338,7 +379,7 @@ export class AgentReportsService {
 
   /** Scheda del rapporto con i giudizi del proprietario (dal più recente). */
   async respond(row: AgentReportRow): Promise<AgentReportResponse> {
-    const [keys, entries, verdicts, proposals] = await Promise.all([
+    const [keys, entries, verdicts, proposals, resumed] = await Promise.all([
       this.agentKeys(row.organizationId),
       this.entries(row.organizationId, [row.modelEntryId]),
       row.status === 'completed' ? listAgentReportVerdicts(this.db, row.organizationId, row.id) : Promise.resolve([]),
@@ -346,6 +387,7 @@ export class AgentReportsService {
       row.status === 'completed' && row.taskKey === 'ceo.task_planning'
         ? listTaskProposals(this.db, row.organizationId, row.id)
         : Promise.resolve([]),
+      readResumedBy(this.db, row.organizationId, [row]),
     ]);
     return toReportResponse(
       row,
@@ -353,6 +395,7 @@ export class AgentReportsService {
       row.modelEntryId ? (entries.get(row.modelEntryId) ?? null) : null,
       verdicts.map(verdictResponse),
       proposals.map(taskProposalResponse),
+      resumed.get(row.id)?.id ?? null,
     );
   }
 
@@ -381,7 +424,7 @@ export class AgentReportsService {
       this.db.select({ n: count() }).from(agentReports).where(where),
       this.agentKeys(owner.organizationId),
     ]);
-    const [entries, verdicts] = await Promise.all([
+    const [entries, verdicts, resumed] = await Promise.all([
       this.entries(
         owner.organizationId,
         rows.map((row) => row.modelEntryId),
@@ -391,6 +434,7 @@ export class AgentReportsService {
         owner.organizationId,
         rows.filter((row) => row.status === 'completed').map((row) => row.id),
       ),
+      readResumedBy(this.db, owner.organizationId, rows),
     ]);
     return {
       items: rows.map((row) => {
@@ -400,6 +444,7 @@ export class AgentReportsService {
           keys.get(row.agentId) ?? '?',
           row.modelEntryId ? (entries.get(row.modelEntryId) ?? null) : null,
           verdict ? verdictResponse(verdict) : null,
+          resumed.get(row.id)?.id ?? null,
         );
       }),
       total: total?.n ?? 0,
@@ -688,6 +733,8 @@ export class AgentReportsService {
         dayRemainingEur: limits ? formatEurAmount(budgetRemaining(limits.dailyEur, usage.day.committed)) : null,
         perCallLimitEur: limits ? formatEurAmount(limits.perCallEur) : null,
       },
+      // Tempi della chiamata dalle strade delle voci assegnate (la più lenta: la riserva può essere locale) e lease.
+      ...reportModelTiming(slots.map(({ entryId }) => entryRows.get(entryId)?.route ?? '').filter((route) => route !== '')),
       blockers,
       canStart: blockers.length === 0,
     };

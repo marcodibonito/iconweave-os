@@ -55,6 +55,10 @@ export const CALENDAR_OUTCOME_CODES = [
   'UNCERTAIN',
   'ALREADY_RUNNING',
   'INTERNAL',
+  /** Chiusa dal worker al suo arresto ordinato (puntata 65): nessun nuovo tentativo automatico. */
+  'WORKER_STOPPED',
+  /** L'istanza del worker che la eseguiva non dà più segni di vita (crash): nessun nuovo tentativo automatico. */
+  'WORKER_LOST',
 ] as const;
 export type CalendarOutcomeCode = (typeof CALENDAR_OUTCOME_CODES)[number];
 

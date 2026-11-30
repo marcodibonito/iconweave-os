@@ -134,7 +134,7 @@ describe('etichette lunghe dei rapporti', () => {
   it('nessun\'altra regola cambia il nowrap delle etichette in generale', () => {
     const offending = [...code.matchAll(/white-space:\s*normal/g)]
       .map((match) => selectorAt(match.index ?? 0))
-      .filter((selector) => /\.ui-pill\b/.test(selector) && selector !== '.report-level .ui-pill' && selector !== '.ui-collapsible-status .ui-pill');
+      .filter((selector) => /\.ui-pill\b/.test(selector) && selector !== '.report-level .ui-pill' && selector !== '.ui-collapsible-status .ui-pill' && selector !== '.interrupted-table .ui-pill');
     expect(offending).toEqual([]);
   });
 });
@@ -281,5 +281,39 @@ describe('elenco dei compiti senza scorrimento laterale', () => {
 
   it('nella stima del battito il testo «non calcolabile» non è una cella numerica (va a capo)', () => {
     expect(source).toContain("className={task.maxCostEur === null ? undefined : 'ui-num'}");
+  });
+});
+
+// Lavoro interrotto (puntata 65): con il riquadro largo 791 px la tabella era di 806 px e scorreva di lato. Quattro
+// colonne (chi riprende ed effetto come dettagli sotto «Che cosa») e forma a schede fino a 72rem di riquadro.
+describe('lavoro interrotto senza scorrimento laterale', () => {
+  const source = readFileSync(fileURLToPath(new URL('../components/interrupted-work.tsx', import.meta.url)), 'utf8');
+  const table = source.slice(source.indexOf('export function InterruptedWorkTable'), source.indexOf('export function InterruptedWorkCounts'));
+
+  it('la tabella ha la classe modificatrice e quattro colonne; chi riprende ed effetto sono dettagli', () => {
+    expect(table).toContain('className="ui-table-wrap ui-card-table interrupted-table"');
+    expect([...table.matchAll(/<th scope="col"/g)]).toHaveLength(4);
+    expect(table).toContain('<span className="ui-cell-detail">Chi lo riprende:');
+    expect(table).toContain('Effetto possibile: <Pill');
+  });
+
+  it('la forma a schede vale fino a 72rem di riquadro, con le regole della tabella dei compiti', () => {
+    const at = code.indexOf('.ui-card-table.interrupted-table .ui-table thead { display: none; }');
+    expect(at).toBeGreaterThan(-1);
+    const open = code.lastIndexOf('@container card-table (max-width: 72rem)', at);
+    expect(open).toBeGreaterThan(-1);
+    const block = code.slice(open, code.indexOf('\n}\n', at));
+    expect(block).toContain('.ui-card-table.interrupted-table .ui-table td::before { content: attr(data-label)');
+    expect(block).toContain('.ui-card-table.interrupted-table .ui-table td > .ui-cell-detail { grid-column: 2; margin-top: 0; }');
+    expect(block).toMatch(/\.ui-card-table\.interrupted-table \.ui-table td \{[^}]*column-gap: var\(--space-3\); row-gap: 2px;/);
+    expect(rule('.ui-card-table.interrupted-table .ui-table td::before')).toContain('white-space: normal');
+  });
+
+  it('a 375 px le etichette della tabella vanno a capo tra le parole e non superano la riga', () => {
+    const pill = rule('.interrupted-table .ui-pill');
+    expect(pill).toContain('white-space: normal');
+    expect(pill).toContain('max-width: 100%');
+    expect(pill).toContain('min-width: 0');
+    expect(pill).not.toMatch(/word-break|overflow-wrap: anywhere/);
   });
 });

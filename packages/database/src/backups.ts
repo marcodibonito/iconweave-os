@@ -181,12 +181,12 @@ export async function insertBackupRun(db: Executor, input: NewBackupRun): Promis
 /** Presa in carico: `queued → running` con il lease, compare-and-set. Undefined se non era più in coda. */
 export async function claimBackupRun(
   db: Executor,
-  input: { organizationId: string; runId: string; now: Date; leaseSeconds?: number },
+  input: { organizationId: string; runId: string; now: Date; leaseSeconds?: number; workerInstanceId?: string | null },
 ): Promise<BackupRunRow | undefined> {
   const lease = new Date(input.now.getTime() + (input.leaseSeconds ?? BACKUP_LEASE_SECONDS) * 1000).toISOString();
   const [row] = await db
     .update(backupRuns)
-    .set({ status: 'running', startedAt: input.now.toISOString(), leaseUntil: lease })
+    .set({ status: 'running', startedAt: input.now.toISOString(), leaseUntil: lease, workerInstanceId: input.workerInstanceId ?? null })
     .where(and(eq(backupRuns.organizationId, input.organizationId), eq(backupRuns.id, input.runId), eq(backupRuns.status, 'queued')))
     .returning();
   return row;

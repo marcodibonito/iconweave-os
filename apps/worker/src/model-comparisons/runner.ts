@@ -30,6 +30,8 @@ export interface ModelComparisonRunnerOptions {
   send: ModelComparisonSend;
   logger: QueueLogger;
   clock?: { now(): Date };
+  /** Istanza del worker registrata all'avvio (migrazione 0063): la riga presa la porta con sé. */
+  workerInstanceId?: string | null;
 }
 
 /** Esito della porta ⇒ esito della riga. */
@@ -58,8 +60,10 @@ export class ModelComparisonRunner {
   private readonly send: ModelComparisonSend;
   private readonly logger: QueueLogger;
   private readonly clock: { now(): Date };
+  private readonly workerInstanceId: string | null;
 
   constructor(options: ModelComparisonRunnerOptions) {
+    this.workerInstanceId = options.workerInstanceId ?? null;
     this.db = options.db;
     this.gateway = options.gateway;
     this.send = options.send;
@@ -79,7 +83,12 @@ export class ModelComparisonRunner {
   /** Una riga del confronto; null se non c'era nulla da fare. */
   async run(job: ModelComparisonJob): Promise<ModelComparisonItemRow | null> {
     const { organizationId, comparisonId } = job;
-    const claim = await claimNextComparisonItem(this.db, { organizationId, comparisonId, now: this.clock.now() });
+    const claim = await claimNextComparisonItem(this.db, {
+      organizationId,
+      comparisonId,
+      now: this.clock.now(),
+      workerInstanceId: this.workerInstanceId,
+    });
     if (claim.status !== 'claimed') {
       this.logger.log(`Confronto ${comparisonId}: ${claim.status}, nessuna chiamata`);
       return null;

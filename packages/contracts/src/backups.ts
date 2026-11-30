@@ -31,6 +31,8 @@ export const BACKUP_RUN_ERROR_VALUES = [
   'CHECK_FAILED',
   'LEASE_EXPIRED',
   'QUEUE_EXPIRED',
+  'WORKER_STOPPED',
+  'WORKER_LOST',
 ] as const;
 export type BackupRunErrorValue = (typeof BACKUP_RUN_ERROR_VALUES)[number];
 /** Copia di `BACKUP_RESTORE_CHECK_CODES` di core. */

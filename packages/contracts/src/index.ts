@@ -60,3 +60,4 @@ export * from './task-planning.js';
 export * from './task-proposal-caps.js';
 export * from './domain-events.js';
 export * from './backups.js';
+export * from './interrupted-work.js';

@@ -6,6 +6,8 @@ import {
   isModelEffort,
   type ModelEndpoint,
   type ModelRoute,
+  type ModelTiming,
+  reportModelTiming,
   type OverrideFacts,
 } from '@iconweave/core';
 import { and, desc, eq, gt, inArray, isNull, sql } from 'drizzle-orm';
@@ -182,6 +184,18 @@ export function loadModelCallFacts(
   input: { organizationId: string; agentKey: string; now: Date },
 ): Promise<ModelCallFacts> {
   return db.transaction((tx) => readModelCallFacts(tx, input), MODEL_READ_TRANSACTION);
+}
+
+/**
+ * Tempi di un rapporto (puntata 65): timeout della chiamata e lease della presa in carico secondo le strade della
+ * principale e della riserva dell'agente (`reportModelTiming` di core). Senza assegnazione: i tempi delle strade in rete.
+ */
+export async function loadReportModelTiming(
+  db: Database,
+  input: { organizationId: string; agentKey: string; now: Date },
+): Promise<ModelTiming> {
+  const facts = await loadModelCallFacts(db, input);
+  return reportModelTiming(facts.entries.map((entry) => entry.route));
 }
 
 /** Fatti di una chiamata del confronto tra modelli: arresto di emergenza e la voce scelta dal proprietario. */

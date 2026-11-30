@@ -288,6 +288,34 @@ describe('arresto di emergenza', () => {
       await setEmergencyStop(bench.db, { organizationId: bench.orgA, userId: bench.userA, active: false, reason: 'Fine', now: bench.clock.now() });
     }
   });
+
+  it('T16: la chiamata in volo finisce con il suo esito vero; nulla di nuovo parte, nemmeno la riserva', async () => {
+    const api = new FakeLLMProvider();
+    const primary = await entry();
+    await assign('rnd', primary);
+    api.program({ kind: 'hang', then: { kind: 'complete', text: 'Arrivata dopo l’arresto' } });
+    const gw = gateway(api);
+    const inFlight = gw.run({ organizationId: bench.orgA, agentKey: 'rnd', taskKey: 'rnd.research', request: request() });
+    for (let i = 0; i < 200 && api.requests.length === 0; i++) await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(api.requests).toHaveLength(1);
+    await setEmergencyStop(bench.db, { organizationId: bench.orgA, userId: bench.userA, active: true, reason: 'Prova T16', now: bench.clock.now() });
+    try {
+      // una chiamata nuova è negata subito, senza rete
+      const fresh = await gw.run({ organizationId: bench.orgA, agentKey: 'rnd', taskKey: 'rnd.research', request: request() });
+      expect(fresh).toMatchObject({ status: 'denied', code: 'EMERGENCY_STOP' });
+      expect(api.requests).toHaveLength(1);
+      // quella in volo non è annullata: chiude con il suo esito vero e il costo
+      api.release();
+      const result = await inFlight;
+      expect(result.status).toBe('completed');
+      const [row] = await callRows(result.callIds);
+      expect(row?.status).toBe('completed');
+      expect(api.requests).toHaveLength(1);
+    } finally {
+      api.release();
+      await setEmergencyStop(bench.db, { organizationId: bench.orgA, userId: bench.userA, active: false, reason: 'Fine prova T16', now: bench.clock.now() });
+    }
+  });
 });
 
 describe('forzatura del proprietario', () => {

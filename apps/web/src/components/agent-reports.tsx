@@ -65,6 +65,7 @@ import { formatDateTime } from '../lib/format';
 import { originDetail, originLabel } from '../lib/report-schedule-labels';
 import type { FormState } from '../lib/form-state';
 import { BUDGET_HREF, preflightBudgetLines } from '../lib/model-budget-labels';
+import { preflightTimingText } from '../lib/interrupted-work-labels';
 import { regionPlace, ROUTE_TEXT } from '../lib/model-labels';
 import { HashView } from './approvals';
 import { ActionForm, SubmitButton } from './form';
@@ -148,6 +149,7 @@ export function ReportPreflight({ preflight }: { preflight: AgentReportPreflight
           { label: 'Costo', value: first?.entry ? costText(first.entry) : '—' },
           { label: 'Costo massimo', value: budgetLines.maxCost },
           { label: 'Resta sul tetto', value: <Link href={BUDGET_HREF}>{budgetLines.remaining}</Link> },
+          { label: 'Tempi', value: preflightTimingText(preflight) },
         ]}
       />
       {preflight.blockers.length > 0 && (

@@ -178,6 +178,8 @@ const base = {
   verdict: null,
   verdictHistory: [] as AgentReportVerdictResponse[],
   taskProposals: [] as TaskProposalResponse[],
+  resumesReportId: null,
+  resumedByReportId: null,
 } as const;
 
 export const DEMO_REPORT_DONE: AgentReportResponse = {
@@ -277,6 +279,8 @@ export const DEMO_REPORT_PREFLIGHT: AgentReportPreflightResponse = {
   budget: { configured: true, maxCostEur: '0.2900', monthRemainingEur: '73.6200', dayRemainingEur: '5.4100', perCallLimitEur: '2.00' },
   blockers: [],
   canStart: true,
+  timeoutSeconds: 120,
+  leaseSeconds: 360,
 };
 
 /** La stessa verifica con il rapporto in preparazione: il pulsante è spento e il rimando porta alla sua scheda. */
@@ -495,6 +499,8 @@ export const DEMO_BRIEFING_PREFLIGHT_DENIED: AgentReportPreflightResponse = {
   budget: { configured: true, maxCostEur: null, monthRemainingEur: '73.6200', dayRemainingEur: '5.4100', perCallLimitEur: '2.00' },
   blockers: ['MODEL_DATA_CLASS_DENIED'],
   canStart: false,
+  timeoutSeconds: 120,
+  leaseSeconds: 360,
 };
 
 // ——— Pianificazione (demo) ———

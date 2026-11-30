@@ -4,12 +4,14 @@ import { notFound } from 'next/navigation';
 import { VerdictHistory, VerdictPill } from '../../../components/agent-cost';
 import { VerdictForm } from '../../../components/agent-cost-forms';
 import { ReportFacts, ReportModel, ReportOutcome, ReportStatusPill, ReportText } from '../../../components/agent-reports';
+import { InterruptedReportSection } from '../../../components/interrupted-work';
 import { LiveTopics } from '../../../components/live-updates';
 import { Card, Notice, PageHeader } from '../../../components/ui';
 import { AGENT_COSTS_HREF, VERDICT_OUTCOMES, verdictLabel } from '../../../lib/agent-cost-labels';
 import { WorkPage } from '../../../components/work-page';
 import { EVENING_TASK, isActiveReport, reportTask, REPORTS_HREF, WEEKLY_REVIEW_TASK } from '../../../lib/agent-report-labels';
 import { INITIATIVE_BASE, initiativeHref } from '../../../lib/initiative-labels';
+import { RESUME_OUTCOMES } from '../../../lib/interrupted-work-labels';
 import { DOSSIER_ANCHOR, dossierSubjectText, INITIATIVE_DOSSIER_TASK } from '../../../lib/initiative-dossier-labels';
 import { isOpinionTask, opinionAnchor, opinionSubjectText } from '../../../lib/initiative-review-labels';
 import { apiGet } from '../../../lib/api-data';
@@ -26,6 +28,7 @@ import { REVIEW_TASK } from '../../../lib/offer-review-labels';
 import { requireOwner } from '../../../lib/session';
 import { segment } from '../../../lib/submit';
 import { ServiceUnavailable } from '../../service-unavailable';
+import { resumeReport } from '../../impostazioni/ripresa/actions';
 import { saveReportVerdict } from '../verdict-actions';
 
 export const dynamic = 'force-dynamic';
@@ -53,7 +56,10 @@ const outputTitle = (taskKey: string): string => (Object.hasOwn(OUTPUT_TITLES, t
 
 export default async function ReportPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<SearchParams> }) {
   const { id } = await params;
-  const outcome = readOutcome(VERDICT_OUTCOMES, (await searchParams).esito);
+  const search = await searchParams;
+  const outcome = readOutcome(VERDICT_OUTCOMES, search.esito);
+  // Esito di «Chiedi di nuovo» (puntata 65), sulla scheda del rapporto nuovo o di quello interrotto.
+  const resumeOutcome = readOutcome(RESUME_OUTCOMES, search.esito);
   const href = `${REPORTS_HREF}/${segment(id)}`;
   const owner = await requireOwner();
   if (!owner) return <ServiceUnavailable retryHref={href} />;
@@ -82,9 +88,11 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
     >
       <LiveTopics topics={['reports']} />
       {outcome && <Notice tone={VERDICT_OUTCOMES[outcome].tone}>{VERDICT_OUTCOMES[outcome].text}</Notice>}
+      {resumeOutcome && <Notice tone={RESUME_OUTCOMES[resumeOutcome].tone}>{RESUME_OUTCOMES[resumeOutcome].text}</Notice>}
       <div className="grid">
         <Card title={report.output ? outputTitle(report.taskKey) : 'Esito'} className="span-7">
           {report.output ? <ReportText output={report.output} taskKey={report.taskKey} report={report} /> : <ReportOutcome report={report} />}
+          <InterruptedReportSection report={report} action={resumeReport.bind(null, report.id, 'rapporto')} />
           {report.leadId !== null && (
             <p className="card-note">
               <Link href={leadHref(report.leadId)} className="ui-row-link">

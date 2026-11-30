@@ -64,6 +64,8 @@ export const GATE_REASON_TEXT: Record<GateEvidenceReasonValue, string> = {
   RECONFIGURE_REQUIRED: 'Il bot Telegram va riconfigurato.',
   NEVER_SENT: 'Nessuna notifica Telegram risulta inviata.',
   RESTORE_TOO_OLD: 'Le prove di ripristino riuscite sono tutte più vecchie di 30 giorni: ne serve una recente.',
+  NO_INTERRUPTIONS: 'Nessun lavoro interrotto negli ultimi 30 giorni: la ripresa non si è ancora vista all’opera.',
+  INTERRUPTED_WORK_OPEN: 'C’è lavoro interrotto non ripreso da oltre 24 ore: riprendilo o chiudilo da Impostazioni · Ripresa.',
 };
 
 export interface GateEvidenceText {
@@ -81,7 +83,12 @@ export const GATE_EVIDENCE_TEXT: Record<string, GateEvidenceText> = {
   T05: { title: 'T05 · Crash dopo l’effetto', text: 'Attesti la prova che un crash dopo l’effetto e la riconsegna del lavoro portano a UNKNOWN e riconciliazione, mai a un reinvio cieco.' },
   T06: { title: 'T06 · Timeout o fornitore senza verifica', text: 'Attesti la prova che un timeout o un fornitore senza verifica lasciano lo stato incerto e bloccato, con l’escalation.' },
   T07: { title: 'T07 · Stessa chiave, contenuto diverso', text: 'Attesti la prova che la stessa chiave con un altro contenuto dà conflitto e nessun secondo effetto.' },
-  CRASH_RECOVERY: { title: 'Ripresa dopo crash', text: 'Attesti che il registro e la ripresa dopo un crash sono stati provati.' },
+  // Codice dei verbali firmati prima della puntata 65, quando la ripresa la attestava il proprietario: resta leggibile.
+  CRASH_RECOVERY: { title: 'Ripresa dopo crash, attestata', text: 'Attestavi che il registro e la ripresa dopo un crash erano stati provati (verbali di prima della prova fatta dal sistema).' },
+  INTERRUPTED_WORK_HANDLED: {
+    title: 'Ripresa dopo crash (T05, T12)',
+    text: 'Il sistema guarda il lavoro interrotto degli ultimi 30 giorni (worker fermato o perso, presa in carico scaduta): nessuna interruzione aperta da oltre 24 ore (senza interruzioni non si valuta).',
+  },
   POLICY_VERSIONED: { title: 'Policy a versioni', text: 'Il sistema conta le versioni della policy salvate: ne serve almeno una.' },
   L2_CONSENT_CONSUMED: { title: 'Consenso L2 usato', text: 'Il sistema conta i consensi L2 usati per un’azione: ne serve almeno uno.' },
   LEDGER_NO_STALE_UNKNOWN: {
@@ -130,7 +137,10 @@ export const GATE_EVIDENCE_TEXT: Record<string, GateEvidenceText> = {
   },
   // Codice dei verbali firmati prima della puntata 64, quando la prova la attestava il proprietario: resta leggibile.
   RESTORE_TESTED: { title: 'Restore provato (T12), attestato', text: 'Attestavi la prova del ripristino da un backup (verbali di prima della prova fatta dal sistema).' },
-  KILL_SWITCH_IN_FLIGHT: { title: 'Arresto durante una chiamata (T16)', text: 'Attesti la prova dell’arresto durante una chiamata remota in volo.' },
+  KILL_SWITCH_IN_FLIGHT: {
+    title: 'Arresto durante una chiamata (T16)',
+    text: 'Attesti la prova dell’arresto durante una chiamata remota in volo: le prove automatiche (Tool Gateway, modelli, worker) la coprono; l’attestazione dice che l’hai vista sul sistema vero.',
+  },
   OWNERS_OPERATIONAL: { title: 'Owner operativi', text: 'Attesti che chi deve intervenire sa farlo e lo ha fatto.' },
 };
 
@@ -168,6 +178,8 @@ export const GATE_COUNT_TEXT: Record<string, string> = {
   messagesSent: 'messaggi inviati',
   restoreTestsPassed: 'prove di ripristino riuscite',
   restoreTestsPassedRecent: 'riuscite negli ultimi 30 giorni',
+  interruptedWorkRecent: 'interruzioni negli ultimi 30 giorni',
+  interruptedWorkOpenOver24h: 'aperte da oltre 24 ore',
 };
 
 /** «3 versioni della policy · 0 consensi usati»: i conteggi dell'evidenza così come arrivano dall'API. */

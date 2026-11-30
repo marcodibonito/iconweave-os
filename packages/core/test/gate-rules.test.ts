@@ -52,6 +52,8 @@ const empty: GateFacts = {
   telegramMessagesSent: 0,
   restoreTestsPassed: 0,
   restoreTestsPassedRecent: 0,
+  interruptedWorkRecent: 0,
+  interruptedWorkOpenOver24h: 0,
 };
 
 const full: GateFacts = {
@@ -78,6 +80,8 @@ const full: GateFacts = {
   telegramMessagesSent: 4,
   restoreTestsPassed: 3,
   restoreTestsPassedRecent: 1,
+  interruptedWorkRecent: 2,
+  interruptedWorkOpenOver24h: 0,
 };
 
 const outcomeOf = (gate: (typeof GATE_KEYS)[number], facts: GateFacts, code: string) => {
@@ -110,8 +114,8 @@ describe('elenco delle evidenze', () => {
   });
 
   it('G1 ha le sette prove T01–T07 attestate dal proprietario', () => {
-    expect(gateEvidenceCodes('G1', 'owner')).toEqual(['T01', 'T02', 'T03', 'T04', 'T05', 'T06', 'T07', 'CRASH_RECOVERY']);
-    expect(gateEvidenceCodes('G1', 'system')).toEqual(['POLICY_VERSIONED', 'L2_CONSENT_CONSUMED', 'LEDGER_NO_STALE_UNKNOWN']);
+    expect(gateEvidenceCodes('G1', 'owner')).toEqual(['T01', 'T02', 'T03', 'T04', 'T05', 'T06', 'T07']);
+    expect(gateEvidenceCodes('G1', 'system')).toEqual(['POLICY_VERSIONED', 'L2_CONSENT_CONSUMED', 'LEDGER_NO_STALE_UNKNOWN', 'INTERRUPTED_WORK_HANDLED']);
   });
 
   it('soglia dei rapporti giudicati uguale a quella del costo degli agenti', () => {
@@ -201,6 +205,22 @@ describe('valutazione', () => {
     expect(outcomeOf('G5', { ...full, telegramMessagesSent: 0 }, 'TELEGRAM_ALERTS_WORKING').reason).toBe('NEVER_SENT');
   });
 
+  it('G1 (T05, T12): lavoro interrotto gestito dal sistema, non più attestato', () => {
+    expect(gateEvidenceCodes('G1', 'owner')).not.toContain('CRASH_RECOVERY');
+    expect(outcomeOf('G1', empty, 'INTERRUPTED_WORK_HANDLED')).toEqual({ outcome: 'not_assessable', reason: 'NO_INTERRUPTIONS' });
+    expect(outcomeOf('G1', { ...empty, interruptedWorkRecent: 3 }, 'INTERRUPTED_WORK_HANDLED')).toEqual({ outcome: 'met', reason: null });
+    expect(outcomeOf('G1', { ...empty, interruptedWorkRecent: 3, interruptedWorkOpenOver24h: 1 }, 'INTERRUPTED_WORK_HANDLED')).toEqual({
+      outcome: 'not_met',
+      reason: 'INTERRUPTED_WORK_OPEN',
+    });
+  });
+
+  it('G5 (T16): l\'arresto durante una chiamata resta un\'attestazione, con il rimando alla prova automatica', () => {
+    const evidence = GATE_EVIDENCE.G5.find((item) => item.code === 'KILL_SWITCH_IN_FLIGHT');
+    expect(evidence?.kind).toBe('owner');
+    expect(evidence?.baselineRef).toContain('T16');
+  });
+
   it('G5 (T12): prova di ripristino riuscita recente dal sistema, non più attestata', () => {
     expect(gateEvidenceCodes('G5', 'system')).toContain('RESTORE_TEST_RECENT');
     expect(gateEvidenceCodes('G5', 'owner')).not.toContain('RESTORE_TESTED');
@@ -211,8 +231,8 @@ describe('valutazione', () => {
 
   it('conteggi per esito e elenco delle non soddisfatte (non valutabili comprese), nell’ordine', () => {
     const results = evaluateGateEvidence('G1', { ...empty, policyVersions: 1 });
-    expect(gateEvidenceCounts(results)).toEqual({ met: 1, notMet: 1, notAssessable: 1, toAttest: 8 });
-    expect(unmetSystemEvidence(results)).toEqual(['L2_CONSENT_CONSUMED', 'LEDGER_NO_STALE_UNKNOWN']);
+    expect(gateEvidenceCounts(results)).toEqual({ met: 1, notMet: 1, notAssessable: 2, toAttest: 7 });
+    expect(unmetSystemEvidence(results)).toEqual(['L2_CONSENT_CONSUMED', 'LEDGER_NO_STALE_UNKNOWN', 'INTERRUPTED_WORK_HANDLED']);
   });
 });
 

@@ -9,6 +9,7 @@ import { ExpensesModule } from './expenses/expenses.module.js';
 import { ManagementAccountsModule } from './management-accounts/management-accounts.module.js';
 import { ActionsModule } from './actions/actions.module.js';
 import { BackupsModule } from './backups/backups.module.js';
+import { InterruptedWorkModule } from './interrupted-work/interrupted-work.module.js';
 import { AuthController } from './auth/auth.controller.js';
 import { CalendarModule } from './calendar/calendar.module.js';
 import { ClientsModule } from './clients/clients.module.js';
@@ -85,6 +86,7 @@ export class AppModule {
         ManagementAccountsModule,
         ActionsModule,
         BackupsModule,
+        InterruptedWorkModule,
         EventsModule.register(options.eventStream),
       ],
       controllers: [HealthController, AuthController, MeController],

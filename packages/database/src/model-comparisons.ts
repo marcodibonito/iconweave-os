@@ -225,7 +225,7 @@ async function lockComparison(tx: Executor, organizationId: string, comparisonId
  */
 export async function claimNextComparisonItem(
   db: Database,
-  input: { organizationId: string; comparisonId: string; now: Date; leaseSeconds?: number },
+  input: { organizationId: string; comparisonId: string; now: Date; leaseSeconds?: number; workerInstanceId?: string | null },
 ): Promise<ClaimComparisonResult> {
   const nowIso = input.now.toISOString();
   const leaseUntil = new Date(input.now.getTime() + (input.leaseSeconds ?? MODEL_COMPARISON_LEASE_SECONDS) * 1000).toISOString();
@@ -260,7 +260,7 @@ export async function claimNextComparisonItem(
     }
     const [item] = await tx
       .update(modelComparisonItems)
-      .set({ status: 'running', startedAt: nowIso, leaseUntil })
+      .set({ status: 'running', startedAt: nowIso, leaseUntil, workerInstanceId: input.workerInstanceId ?? null })
       .where(and(scope, eq(modelComparisonItems.id, next.id), eq(modelComparisonItems.status, 'pending')))
       .returning();
     if (!item) return { status: 'busy' };
@@ -398,6 +398,38 @@ export async function expireStaleComparisons(
     });
   }
   return { expiredItems: expired.length, resumed, finished };
+}
+
+/**
+ * Dopo un'interruzione (righe chiuse con `WORKER_STOPPED` o `WORKER_LOST`): ogni confronto toccato si chiude se non
+ * resta nulla da fare, altrimenti accoda il lavoro successivo (le righe non ancora partite). La riga interrotta non si
+ * riprova mai.
+ */
+export async function continueComparisonsAfterInterruption(
+  db: Database,
+  send: ModelComparisonSend,
+  input: { now: Date; comparisons: ReadonlyArray<{ organizationId: string; comparisonId: string }> },
+): Promise<{ resumed: number; finished: number }> {
+  let resumed = 0;
+  let finished = 0;
+  const seen = new Set<string>();
+  for (const target of input.comparisons) {
+    if (seen.has(target.comparisonId)) continue;
+    seen.add(target.comparisonId);
+    await db.transaction(async (tx) => {
+      const comparison = await lockComparison(tx, target.organizationId, target.comparisonId);
+      if (!comparison) return;
+      if (await finishIfDone(tx, comparison, input.now)) {
+        finished += 1;
+        return;
+      }
+      if (comparison.status === 'queued' || comparison.status === 'running') {
+        await send(tx, { organizationId: comparison.organizationId, comparisonId: comparison.id });
+        resumed += 1;
+      }
+    });
+  }
+  return { resumed, finished };
 }
 
 /** Rinnovo del lease di una riga in corso (compare-and-set su `running`). */

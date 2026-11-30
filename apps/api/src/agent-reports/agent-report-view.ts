@@ -117,6 +117,7 @@ export function toListItem(
   agentKey: string,
   entry: ModelCatalogEntryRow | null,
   verdict: AgentReportVerdictResponse | null = null,
+  resumedByReportId: string | null = null,
 ): AgentReportListItem {
   const output = row.status === 'completed' ? storedOutput(row.taskKey, row.output) : null;
   return {
@@ -148,6 +149,9 @@ export function toListItem(
     leaseUntil: isoOrNull(row.leaseUntil),
     // Il giudizio vale solo su un rapporto completato (lo impone il database).
     verdict: row.status === 'completed' ? verdict : null,
+    // Ripresa dopo un'interruzione (puntata 65): il rapporto che questo riprende e quello che ha ripreso questo.
+    resumesReportId: row.resumesReportId,
+    resumedByReportId,
   };
 }
 
@@ -157,10 +161,11 @@ export function toReportResponse(
   entry: ModelCatalogEntryRow | null,
   verdictHistory: readonly AgentReportVerdictResponse[] = [],
   taskProposals: readonly TaskProposalResponse[] = [],
+  resumedByReportId: string | null = null,
 ): AgentReportResponse {
   const history = row.status === 'completed' ? [...verdictHistory] : [];
   return {
-    ...toListItem(row, agentKey, entry, history[0] ?? null),
+    ...toListItem(row, agentKey, entry, history[0] ?? null, resumedByReportId),
     // I dati inviati si restituiscono esattamente come sono stati salvati (e come sono partiti verso il modello).
     input: asObject(row.input),
     inputHash: row.inputHash,

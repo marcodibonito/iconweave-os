@@ -63,6 +63,8 @@ export interface BackupRunnerOptions {
   randomHex?: () => string;
   /** Ambiente di base dei comandi (predefinito `process.env`). */
   env?: NodeJS.ProcessEnv;
+  /** Istanza del worker registrata all'avvio (migrazione 0063): l'esecuzione presa la porta con sé. */
+  workerInstanceId?: string | null;
 }
 
 const configFailure = (issues: readonly BackupConfigIssue[]): BackupErrorCode | null => {
@@ -90,7 +92,12 @@ export class BackupRunner {
 
   async run(job: BackupJob): Promise<BackupRunOutcome> {
     const { db, logger } = this.options;
-    const claimed = await claimBackupRun(db, { organizationId: job.organizationId, runId: job.runId, now: this.clock.now() });
+    const claimed = await claimBackupRun(db, {
+      organizationId: job.organizationId,
+      runId: job.runId,
+      now: this.clock.now(),
+      workerInstanceId: this.options.workerInstanceId ?? null,
+    });
     if (!claimed) return { status: 'skipped' };
     const renew = setInterval(() => {
       renewBackupLease(db, { organizationId: job.organizationId, runId: job.runId, now: this.clock.now() }).catch(() => undefined);

@@ -213,7 +213,11 @@ export interface AgentReportVerdictResponse {
 
 /** Coda pg-boss del lavoro: MAI ritentativi automatici (un secondo tentativo sarebbe una seconda chiamata al modello). */
 export const AGENT_REPORT_QUEUE = 'agent-report';
-export const AGENT_REPORT_QUEUE_OPTIONS = { retryLimit: 0, expireInSeconds: 900 } as const;
+/**
+ * La scadenza del lavoro copre il lease più lungo di un rapporto (LM Studio: 1320 s, `reportModelTiming` di core) con
+ * margine (puntata 65; prima 900 s, meno del lease di un modello locale).
+ */
+export const AGENT_REPORT_QUEUE_OPTIONS = { retryLimit: 0, expireInSeconds: 1500 } as const;
 /** Controllo periodico dei rapporti rimasti a metà (lease scaduto, coda persa). */
 export const AGENT_REPORT_EXPIRY_QUEUE = 'agent-report-expiry';
 export const AGENT_REPORT_EXPIRY_SCHEDULE = '*/5 * * * *';
@@ -255,6 +259,10 @@ export const AGENT_REPORT_OUTCOME_CODES = [
   'LEASE_EXPIRED',
   /** Rimasto in coda oltre `AGENT_REPORT_QUEUED_EXPIRY_SECONDS`: il lavoro non è mai partito. */
   'QUEUE_EXPIRED',
+  /** Chiuso dal worker al suo arresto ordinato (puntata 65): nessun nuovo tentativo, si chiede di nuovo a mano. */
+  'WORKER_STOPPED',
+  /** L'istanza del worker che lo eseguiva non dà più segni di vita (crash): nessun nuovo tentativo automatico. */
+  'WORKER_LOST',
   /** I dati letti non rispettano lo schema chiuso: nulla parte verso il modello. */
   'INPUT_INVALID',
   /** La richiesta supera la dimensione massima del compito (`maxInputBytes`): il costo non sarebbe più limitato. */
@@ -286,6 +294,10 @@ export const AGENT_REPORT_REQUEST_ERRORS = [
   'AGENT_REPORT_TASK_NOT_ALLOWED',
   'AGENT_REPORT_PENDING',
   'AGENT_REPORT_AGENT_MISSING',
+  /** Ripresa di un rapporto interrotto: un altro rapporto lo ha già ripreso (anche una richiesta in corsa). */
+  'AGENT_REPORT_ALREADY_RESUMED',
+  /** Ripresa chiesta su un rapporto che non è stato interrotto (non `failed` con `WORKER_STOPPED`, `WORKER_LOST`, `LEASE_EXPIRED`). */
+  'AGENT_REPORT_NOT_INTERRUPTED',
   /** Rapporto pianificato: quello del giorno esiste già (al più uno al giorno per compito). */
   'AGENT_REPORT_ALREADY_SCHEDULED',
   /** Rapporto pianificato: la versione letta dal giro non è più quella in uso, o è spenta. Nulla nasce. */
@@ -844,6 +856,10 @@ export interface AgentReportListItem {
   leaseUntil: string | null;
   /** Ultimo giudizio del proprietario (solo sui completati); null se non giudicato. */
   verdict: AgentReportVerdictResponse | null;
+  /** Rapporto interrotto che questo riprende («Chiedi di nuovo»); null altrimenti. */
+  resumesReportId: string | null;
+  /** Rapporto che ha ripreso questo, se interrotto e ripreso; null altrimenti. */
+  resumedByReportId: string | null;
 }
 
 /** Scheda del rapporto: in più i dati inviati al modello, esatti, con l'impronta, e il rapporto. */
@@ -990,6 +1006,12 @@ export interface AgentReportPreflightResponse {
     dayRemainingEur: string | null;
     perCallLimitEur: string | null;
   };
+  /**
+   * Tempi della chiamata secondo le strade della principale e della riserva (`reportModelTiming` di core): attesa
+   * massima di una chiamata e durata della presa in carico del rapporto, in secondi.
+   */
+  timeoutSeconds: number;
+  leaseSeconds: number;
   /** Vuoto ⇒ il rapporto partirebbe. In ordine: arresto, agente e modello, strada, rapporto in corso, tetto di spesa. */
   blockers: AgentReportBlocker[];
   canStart: boolean;

@@ -2117,8 +2117,43 @@ conferma, impostazioni con i valori proposti, elenco; `/impostazioni/backup/{id}
 riepilogo di Impostazioni e in «Da guardare» della Home, gruppo nelle notifiche; etichette in `lib/backup-labels.ts`,
 moduli in `lib/backup-forms.ts`, componenti in `components/backups.tsx`; demo in `/anteprima-stile`. Nota: `drizzle-kit
 pull` rigenera il predefinito `'{}'::text[]` di `backup_status.issues` come `[""]`; lo schema tipizzato tiene quello giusto.
-Prove: 4311 senza database (core 869, governor 129, contratti 488, database 67, integrations 366, API 128, worker 155,
-interfaccia 2109), 2076 su PostgreSQL reale (database 847, integrations 167, API 814, worker 248). Tutto il resto indicato qui
+Ripresa dopo un crash (30/11/2026, Prompt 1 della puntata 65; problema osservato sul vero lo stesso giorno, proposte del
+CEO interrotte dal riavvio del worker e chiuse `LEASE_EXPIRED` solo otto minuti dopo; baseline sezione 7, prove T05, T12,
+T16, gate G1 e G5; demo provate nel browser anche a 375 px, pagine vere non ancora aperte). La migrazione 0063 aggiunge
+`worker_instances` (89 tabelle; tabella di SISTEMA senza `organization_id`: una riga per avvio con id casuale, avvio,
+battito, arresto ordinato, versione del codice, impronta abbreviata dell'host; si aggiornano solo il battito, mai
+all'indietro, e una volta l'arresto; nessuna cancellazione, conservazione punto aperto), `worker_instance_id` (chiave
+esterna semplice) su `agent_reports`, righe dei confronti, `backup_runs`, `import_runs`, `mail_runs`,
+`calendar_sync_runs`, scritto alla presa in carico; codici `WORKER_STOPPED` e `WORKER_LOST`; `agent_reports.resumes_report_id`
+(sul rapporto NUOVO, perché un rapporto finito è immutabile: chiave composta, indice unico, solo `manual`, il ripreso è
+`failed` con `WORKER_STOPPED`, `WORKER_LOST` o `LEASE_EXPIRED`, stesso compito e stesso soggetto). Worker
+(`apps/worker/src/worker-instance.ts`, `WorkerInstanceMonitor`): registra l'istanza all'avvio, battito ogni 15 s, giro di
+controllo ogni 30 s (anche all'avvio); a `SIGTERM`/`SIGINT`, prima di `boss.stop`, segna l'arresto e chiude `failed`
+`WORKER_STOPPED` le sue esecuzioni in corso (compare-and-set: un'esecuzione finita nel frattempo non si tocca); un'istanza
+senza battito da oltre 60 s (`WORKER_LOST_AFTER_MS`) ⇒ esecuzioni `WORKER_LOST`; il lease resta l'ultima rete. Mai una
+nuova chiamata né un secondo tentativo: la riga di `model_calls` resta `started` con la prenotazione del tetto di spesa,
+il registro delle azioni non cambia strada (`UNKNOWN` e riconciliazione con prova). Tempi per strada in
+`packages/core/src/model-timing-rules.ts`: in rete chiamata 120 s e lease 360 s, LM Studio 600 s e 1320 s (lease almeno 2
+× timeout + 120 s, provato), il worker dei rapporti usa la strada più lenta tra principale e riserva, la coda
+`agent-report` scade dopo 1500 s, il preflight dei rapporti dà `timeoutSeconds` e `leaseSeconds`. Regole pure in
+`packages/core/src/interrupted-work-rules.ts`, lettura in `packages/database/src/interrupted-work.ts` (una lettura UNION
+ALL `repeatable read, read only`), schemi in `packages/contracts/src/interrupted-work.ts`. API (sotto `OwnerSessionGuard`):
+`GET /interrupted-work` (ultimi 30 giorni, filtri `kind` e `state`, regola comune degli elenchi; le righe del registro
+`UNKNOWN`/`RECONCILING` compaiono sempre, senza contare per G1; chi lo riprende `owner|schedule`, effetto possibile
+`none|model_cost|external_uncertain`, ripreso da), `GET /interrupted-work/summary`, `POST /agent-reports/{id}/resume`
+(202; 409 `AGENT_REPORT_NOT_INTERRUPTED`, `AGENT_REPORT_ALREADY_RESUMED` con `reportId`, `AGENT_REPORT_PENDING`; stesse
+verifiche di `POST /agent-reports`), `resumesReportId` e `resumedByReportId` nei rapporti. Gate: in G1 «ripresa dopo
+crash» è l'evidenza del sistema `INTERRUPTED_WORK_HANDLED` (negli ultimi 30 giorni nessun lavoro interrotto aperto da oltre
+24 ore; senza interruzioni non valutabile; `CRASH_RECOVERY` resta leggibile nei verbali vecchi); in G5 il kill switch
+durante una chiamata resta un'attestazione che cita la prova automatica T16 (`model-gateway.db.test.ts` e
+`gateway.db.test.ts`). Interfaccia: tredicesima scheda di Impostazioni «Ripresa» (`/impostazioni/ripresa`: elenco con stato,
+effetto e chi lo riprende in parole, «Chiedi di nuovo» con conferma per i rapporti, rimandi al registro e alla
+riconciliazione; tabella `.ui-card-table.interrupted-table` a schede sotto 72rem di riquadro, pillole che vanno a capo),
+riga nel riepilogo di Impostazioni e in «Da guardare» della Home, spiegazione e «Chiedi di nuovo» in `/rapporti/{id}`,
+riga «Tempi» nel preflight; etichette in `lib/interrupted-work-labels.ts`, moduli in `lib/interrupted-work-forms.ts`,
+componenti in `components/interrupted-work.tsx`; demo in `/anteprima-stile`.
+Prove: 4341 senza database (core 880, governor 129, contratti 488, database 70, integrations 366, API 128, worker 155,
+interfaccia 2125), 2095 su PostgreSQL reale (database 859, integrations 168, API 818, worker 250). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

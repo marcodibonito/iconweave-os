@@ -159,11 +159,12 @@ describe('riferimenti tra aziende', () => {
     ).rejects.toMatchObject({ code: '23503', constraint_name: 'leads_client_id_fkey' });
   });
 
-  it('nessuna chiave esterna semplice resta accanto a quelle composte (tranne verso organizations)', async () => {
+  it('nessuna chiave esterna semplice resta accanto a quelle composte (tranne verso organizations e worker_instances)', async () => {
+    // worker_instances (0063) è del sistema, non di un'azienda: un processo del worker lavora per tutte le aziende.
     const rows = await sql`
       select conrelid::regclass::text as tbl, conname from pg_constraint
       where contype = 'f' and connamespace = 'public'::regnamespace
-        and confrelid <> 'organizations'::regclass and array_length(conkey, 1) = 1`;
+        and confrelid not in ('organizations'::regclass, 'worker_instances'::regclass) and array_length(conkey, 1) = 1`;
     expect(rows).toEqual([]);
   });
 

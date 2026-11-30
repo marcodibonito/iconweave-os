@@ -131,6 +131,8 @@ export const CALENDAR_OUTCOME: Record<CalendarOutcomeCode, string> = {
     'Una scrittura ha esito incerto: la sincronizzazione si è fermata. Il sistema non la riprova; la prossima sincronizzazione legge l’evento e chiude l’esito.',
   ALREADY_RUNNING: 'Un’altra sincronizzazione era già in corso.',
   INTERNAL: 'Errore interno del worker.',
+  WORKER_STOPPED: 'Il worker si è fermato in ordine durante la sincronizzazione: chiusa subito, senza un nuovo tentativo.',
+  WORKER_LOST: 'Il worker ha smesso di dare segni di vita durante la sincronizzazione (arresto imprevisto): chiusa senza un nuovo tentativo.',
 };
 
 /** Avvisi della sincronizzazione: non la bloccano, vanno guardati. */
@@ -213,7 +215,7 @@ export interface CalendarIssue {
 }
 
 /** Esiti dell'ultima sincronizzazione che non dicono nulla del collegamento (li spiegano altre parti della pagina). */
-const NOT_CONNECTION_OUTCOMES: readonly CalendarOutcomeCode[] = ['DENIED', 'ALREADY_RUNNING', 'NOT_CONFIGURED', 'UNCERTAIN'];
+const NOT_CONNECTION_OUTCOMES: readonly CalendarOutcomeCode[] = ['DENIED', 'ALREADY_RUNNING', 'NOT_CONFIGURED', 'UNCERTAIN', 'WORKER_STOPPED', 'WORKER_LOST'];
 
 /**
  * Problemi del collegamento, detti con ciò che l'API restituisce: arresto di emergenza, permessi dell'agente (con

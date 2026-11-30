@@ -75,6 +75,8 @@ const MESSAGES: Record<MailOutcomeCode, string> = {
   REQUEST_REJECTED: 'Gmail ha rifiutato la richiesta.',
   ALREADY_RUNNING: "Un'altra lettura della posta con lo stesso scopo è già in corso per questa azienda.",
   INTERNAL: 'Errore interno del worker durante la lettura della posta: ciò che è già stato scritto resta, riprova.',
+  WORKER_STOPPED: 'Lettura interrotta: il worker si è fermato durante il lavoro. Nessun nuovo tentativo: chiedila di nuovo.',
+  WORKER_LOST: 'Lettura interrotta: il worker ha smesso di dare segni di vita (arresto imprevisto). Chiedila di nuovo.',
 };
 
 /** Motivi di scarto in parole, al singolare e al plurale, per l'avviso riassuntivo: solo numeri, nessun dato dei messaggi. */
@@ -137,6 +139,8 @@ export interface MailImporterOptions {
   /** Indirizzo della casella (per scartare i messaggi della casella stessa); null se non configurata. */
   mailbox: string | null;
   executorId: string;
+  /** Istanza del worker registrata all'avvio (migrazione 0063): l'esecuzione presa la porta con sé. */
+  workerInstanceId?: string | null;
   clock?: { now(): Date };
   sleep?: (ms: number) => Promise<void>;
   /** Tetto all'attesa chiesta dal servizio o dal conto delle unità, in secondi. Predefinito 120. */
@@ -284,7 +288,8 @@ export class MailImporter {
       // Ripresa dopo un arresto: stessa finestra, da capo (la lettura è ripetibile), contatori azzerati.
       const [taken] = await this.db
         .update(mailRuns)
-        .set({ executor: this.options.executorId, heartbeatAt: nowIso, ...emptyMailCounts(), warnings: [] })
+        .set({ executor: this.options.executorId,
+          workerInstanceId: this.options.workerInstanceId ?? null, heartbeatAt: nowIso, ...emptyMailCounts(), warnings: [] })
         .where(and(ofMailRun(organizationId, runId), eq(mailRuns.status, 'running'), eq(mailRuns.heartbeatAt, run.heartbeatAt)))
         .returning();
       return taken ?? null;
@@ -306,6 +311,7 @@ export class MailImporter {
           startedAt: nowIso,
           heartbeatAt: nowIso,
           executor: this.options.executorId,
+          workerInstanceId: this.options.workerInstanceId ?? null,
           windowFrom: window.from.toISOString(),
           windowTo: window.to.toISOString(),
           scanBefore: window.scanBefore.toISOString(),

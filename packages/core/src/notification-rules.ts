@@ -351,6 +351,8 @@ const REPORT_REASON_OF_CODE: Readonly<Record<string, ReportFailureReason>> = {
   OUTPUT_INVALID: 'output',
   LEASE_EXPIRED: 'expired',
   QUEUE_EXPIRED: 'expired',
+  WORKER_STOPPED: 'expired',
+  WORKER_LOST: 'expired',
   INPUT_INVALID: 'input',
   INPUT_TOO_LARGE: 'input',
 };

@@ -83,7 +83,9 @@ export const BACKUP_RUN_TRANSITIONS: Readonly<Record<BackupRunStatus, readonly B
  * - `DUMP_FAILED`, `ENCRYPTION_FAILED`: la copia non si è fatta o non si è scritta;
  * - `FILE_MISSING`, `FILE_TAMPERED`, `KEY_MISMATCH`: la copia da provare manca, è alterata o è di un'altra chiave;
  * - `RESTORE_FAILED`, `CHECK_FAILED`: il ripristino non è riuscito o un controllo non torna;
- * - `LEASE_EXPIRED`, `QUEUE_EXPIRED`: il lavoro non è arrivato in fondo (worker fermo o interrotto).
+ * - `LEASE_EXPIRED`, `QUEUE_EXPIRED`: il lavoro non è arrivato in fondo (worker fermo o interrotto);
+ * - `WORKER_STOPPED`, `WORKER_LOST`: chiusa dal worker al suo arresto ordinato, o perché l'istanza che la eseguiva ha
+ *   smesso di dare segni di vita (puntata 65). Mai un secondo tentativo automatico.
  */
 export const BACKUP_ERROR_CODES = [
   'KEY_MISSING',
@@ -98,6 +100,8 @@ export const BACKUP_ERROR_CODES = [
   'CHECK_FAILED',
   'LEASE_EXPIRED',
   'QUEUE_EXPIRED',
+  'WORKER_STOPPED',
+  'WORKER_LOST',
 ] as const;
 export type BackupErrorCode = (typeof BACKUP_ERROR_CODES)[number];
 

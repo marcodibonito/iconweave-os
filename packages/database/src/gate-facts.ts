@@ -1,6 +1,7 @@
 import { GATE_ACCEPTANCE_MIN_SAMPLE, GATE_RESTORE_RECENT_DAYS, type GateFacts } from '@iconweave/core';
 import { sql } from 'drizzle-orm';
 import type { Database } from './index.js';
+import { readInterruptedWorkIn } from './interrupted-work.js';
 
 // Fatti per le evidenze dei gate G1–G5 (baseline sezione 28): SOLO conteggi e booleani di UNA azienda, mai nomi, email,
 // oggetti, testi, importi o identificativi. Tutte le letture filtrano su `organization_id` e avvengono in UNA transazione
@@ -140,6 +141,10 @@ export async function readGateFactsIn(tx: GateFactsExecutor, input: GateFactsInp
     select count(*)::int as passed, count(*) filter (where finished_at >= ${restoreLimit}::timestamptz)::int as recent
     from backup_runs where organization_id = ${organizationId} and kind = 'restore_test' and status = 'completed'`);
 
+  // Lavoro interrotto (migrazione 0063): la stessa lettura della vista «Ripresa», senza le azioni esterne incerte (le
+  // misura già il registro).
+  const interrupted = (await readInterruptedWorkIn(tx, { organizationId, now: input.now })).filter((item) => item.kind !== 'ledger');
+
   return {
     policyVersions: n(policy?.versions),
     approvalsConsumed: n(policy?.consumed),
@@ -168,5 +173,7 @@ export async function readGateFactsIn(tx: GateFactsExecutor, input: GateFactsInp
     telegramMessagesSent: n(telegram?.sent),
     restoreTestsPassed: n(restore?.passed),
     restoreTestsPassedRecent: n(restore?.recent),
+    interruptedWorkRecent: interrupted.length,
+    interruptedWorkOpenOver24h: interrupted.filter((item) => item.stale).length,
   };
 }

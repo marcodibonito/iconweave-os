@@ -379,6 +379,20 @@ export const organizationControls = pgTable("organization_controls", {
 	check("organization_controls_reason_ck", sql`btrim(last_change_reason) <> ''::text`),
 ]);
 
+export const workerInstances = pgTable("worker_instances", {
+	id: uuid().primaryKey().notNull(),
+	startedAt: timestamp("started_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	lastSeenAt: timestamp("last_seen_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	stoppedAt: timestamp("stopped_at", { withTimezone: true, mode: 'string' }),
+	codeVersion: text("code_version"),
+	hostHash: text("host_hash"),
+}, (table) => [
+	index("worker_instances_alive_idx").using("btree", table.lastSeenAt.asc().nullsLast().op("timestamptz_ops")).where(sql`(stopped_at IS NULL)`),
+	check("worker_instances_code_version_ck", sql`(code_version IS NULL) OR (code_version ~ '^[A-Za-z0-9._+-]{1,60}$'::text)`),
+	check("worker_instances_host_hash_ck", sql`(host_hash IS NULL) OR (host_hash ~ '^[0-9a-f]{12}$'::text)`),
+	check("worker_instances_times_ck", sql`(last_seen_at >= started_at) AND ((stopped_at IS NULL) OR (stopped_at >= started_at))`),
+]);
+
 export const importRuns = pgTable("import_runs", {
 	id: uuid().defaultRandom().primaryKey().notNull(),
 	organizationId: uuid("organization_id").notNull(),
@@ -410,7 +424,15 @@ export const importRuns = pgTable("import_runs", {
 	warnings: jsonb().default([]).notNull(),
 	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
 	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	workerInstanceId: uuid("worker_instance_id"),
 }, (table) => [
+	index("import_runs_worker_instance_idx").using("btree", table.workerInstanceId.asc().nullsLast().op("uuid_ops")).where(sql`(status = 'running'::text)`),
+	foreignKey({
+			columns: [table.workerInstanceId],
+			foreignColumns: [workerInstances.id],
+			name: "import_runs_worker_instance_id_fkey"
+		}),
+	check("import_runs_worker_instance_ck", sql`(worker_instance_id IS NULL) OR (started_at IS NOT NULL)`),
 	uniqueIndex("import_runs_one_running_uq").using("btree", table.organizationId.asc().nullsLast().op("text_ops"), table.source.asc().nullsLast().op("uuid_ops")).where(sql`(status = 'running'::text)`),
 	index("import_runs_recent_idx").using("btree", table.organizationId.asc().nullsLast().op("timestamptz_ops"), table.requestedAt.desc().nullsFirst().op("timestamptz_ops")),
 	foreignKey({
@@ -427,7 +449,7 @@ export const importRuns = pgTable("import_runs", {
 	check("import_runs_source_ck", sql`source = 'fatture_in_cloud'::text`),
 	check("import_runs_trigger_ck", sql`trigger = ANY (ARRAY['manual'::text, 'schedule'::text])`),
 	check("import_runs_status_ck", sql`status = ANY (ARRAY['queued'::text, 'running'::text, 'completed'::text, 'failed'::text, 'skipped'::text])`),
-	check("import_runs_outcome_code_ck", sql`(outcome_code IS NULL) OR (outcome_code = ANY (ARRAY['NOT_CONFIGURED'::text, 'DENIED'::text, 'UNAUTHORIZED'::text, 'FORBIDDEN'::text, 'RATE_LIMITED'::text, 'NETWORK'::text, 'TIMEOUT'::text, 'SERVER_ERROR'::text, 'RESPONSE_INVALID'::text, 'REQUEST_REJECTED'::text, 'ALREADY_RUNNING'::text, 'INTERNAL'::text]))`),
+	check("import_runs_outcome_code_ck", sql`(outcome_code IS NULL) OR (outcome_code = ANY (ARRAY['NOT_CONFIGURED'::text, 'DENIED'::text, 'UNAUTHORIZED'::text, 'FORBIDDEN'::text, 'RATE_LIMITED'::text, 'NETWORK'::text, 'TIMEOUT'::text, 'SERVER_ERROR'::text, 'RESPONSE_INVALID'::text, 'REQUEST_REJECTED'::text, 'ALREADY_RUNNING'::text, 'INTERNAL'::text, 'WORKER_STOPPED'::text, 'WORKER_LOST'::text]))`),
 	check("import_runs_requested_by_ck", sql`((trigger = 'manual'::text) AND (requested_by IS NOT NULL)) OR ((trigger = 'schedule'::text) AND (requested_by IS NULL))`),
 	check("import_runs_finished_ck", sql`(status = ANY (ARRAY['completed'::text, 'failed'::text, 'skipped'::text])) = (finished_at IS NOT NULL)`),
 	check("import_runs_started_ck", sql`(status <> ALL (ARRAY['running'::text, 'completed'::text])) OR ((started_at IS NOT NULL) AND (window_from IS NOT NULL))`),
@@ -763,7 +785,15 @@ export const mailRuns = pgTable("mail_runs", {
 	warnings: jsonb().default([]).notNull(),
 	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
 	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	workerInstanceId: uuid("worker_instance_id"),
 }, (table) => [
+	index("mail_runs_worker_instance_idx").using("btree", table.workerInstanceId.asc().nullsLast().op("uuid_ops")).where(sql`(status = 'running'::text)`),
+	foreignKey({
+			columns: [table.workerInstanceId],
+			foreignColumns: [workerInstances.id],
+			name: "mail_runs_worker_instance_id_fkey"
+		}),
+	check("mail_runs_worker_instance_ck", sql`(worker_instance_id IS NULL) OR (started_at IS NOT NULL)`),
 	uniqueIndex("mail_runs_one_running_uq").using("btree", table.organizationId.asc().nullsLast().op("text_ops"), table.purpose.asc().nullsLast().op("uuid_ops")).where(sql`(status = 'running'::text)`),
 	index("mail_runs_recent_idx").using("btree", table.organizationId.asc().nullsLast().op("timestamptz_ops"), table.requestedAt.desc().nullsFirst().op("timestamptz_ops")),
 	foreignKey({
@@ -780,7 +810,7 @@ export const mailRuns = pgTable("mail_runs", {
 	check("mail_runs_purpose_ck", sql`purpose = ANY (ARRAY['leads'::text, 'f24'::text])`),
 	check("mail_runs_trigger_ck", sql`trigger = ANY (ARRAY['manual'::text, 'schedule'::text])`),
 	check("mail_runs_status_ck", sql`status = ANY (ARRAY['queued'::text, 'running'::text, 'completed'::text, 'failed'::text, 'skipped'::text])`),
-	check("mail_runs_outcome_code_ck", sql`(outcome_code IS NULL) OR (outcome_code = ANY (ARRAY['NOT_CONFIGURED'::text, 'DENIED'::text, 'UNAUTHORIZED'::text, 'FORBIDDEN'::text, 'MAILBOX_MISMATCH'::text, 'RATE_LIMITED'::text, 'NETWORK'::text, 'TIMEOUT'::text, 'SERVER_ERROR'::text, 'RESPONSE_INVALID'::text, 'REQUEST_REJECTED'::text, 'ALREADY_RUNNING'::text, 'INTERNAL'::text]))`),
+	check("mail_runs_outcome_code_ck", sql`(outcome_code IS NULL) OR (outcome_code = ANY (ARRAY['NOT_CONFIGURED'::text, 'DENIED'::text, 'UNAUTHORIZED'::text, 'FORBIDDEN'::text, 'MAILBOX_MISMATCH'::text, 'RATE_LIMITED'::text, 'NETWORK'::text, 'TIMEOUT'::text, 'SERVER_ERROR'::text, 'RESPONSE_INVALID'::text, 'REQUEST_REJECTED'::text, 'ALREADY_RUNNING'::text, 'INTERNAL'::text, 'WORKER_STOPPED'::text, 'WORKER_LOST'::text]))`),
 	check("mail_runs_requested_by_ck", sql`((trigger = 'manual'::text) AND (requested_by IS NOT NULL)) OR ((trigger = 'schedule'::text) AND (requested_by IS NULL))`),
 	check("mail_runs_finished_ck", sql`(status = ANY (ARRAY['completed'::text, 'failed'::text, 'skipped'::text])) = (finished_at IS NOT NULL)`),
 	check("mail_runs_started_ck", sql`(status <> ALL (ARRAY['running'::text, 'completed'::text])) OR ((started_at IS NOT NULL) AND (window_from IS NOT NULL) AND (window_to IS NOT NULL) AND (scan_before IS NOT NULL))`),
@@ -909,7 +939,15 @@ export const calendarSyncRuns = pgTable("calendar_sync_runs", {
 	warnings: jsonb().default([]).notNull(),
 	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
 	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	workerInstanceId: uuid("worker_instance_id"),
 }, (table) => [
+	index("calendar_sync_runs_worker_instance_idx").using("btree", table.workerInstanceId.asc().nullsLast().op("uuid_ops")).where(sql`(status = 'running'::text)`),
+	foreignKey({
+			columns: [table.workerInstanceId],
+			foreignColumns: [workerInstances.id],
+			name: "calendar_sync_runs_worker_instance_id_fkey"
+		}),
+	check("calendar_sync_runs_worker_instance_ck", sql`(worker_instance_id IS NULL) OR (started_at IS NOT NULL)`),
 	uniqueIndex("calendar_sync_runs_one_running_uq").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops")).where(sql`(status = 'running'::text)`),
 	index("calendar_sync_runs_recent_idx").using("btree", table.organizationId.asc().nullsLast().op("timestamptz_ops"), table.requestedAt.desc().nullsFirst().op("uuid_ops")),
 	foreignKey({
@@ -925,7 +963,7 @@ export const calendarSyncRuns = pgTable("calendar_sync_runs", {
 	unique("calendar_sync_runs_organization_id_id_uq").on(table.id, table.organizationId),
 	check("calendar_sync_runs_trigger_ck", sql`trigger = ANY (ARRAY['manual'::text, 'schedule'::text, 'import'::text, 'resume'::text])`),
 	check("calendar_sync_runs_status_ck", sql`status = ANY (ARRAY['queued'::text, 'running'::text, 'completed'::text, 'failed'::text, 'skipped'::text])`),
-	check("calendar_sync_runs_outcome_code_ck", sql`(outcome_code IS NULL) OR (outcome_code = ANY (ARRAY['NOT_CONFIGURED'::text, 'DENIED'::text, 'UNAUTHORIZED'::text, 'FORBIDDEN'::text, 'CALENDAR_NOT_FOUND'::text, 'RATE_LIMITED'::text, 'NETWORK'::text, 'TIMEOUT'::text, 'SERVER_ERROR'::text, 'RESPONSE_INVALID'::text, 'REQUEST_REJECTED'::text, 'UNCERTAIN'::text, 'ALREADY_RUNNING'::text, 'INTERNAL'::text]))`),
+	check("calendar_sync_runs_outcome_code_ck", sql`(outcome_code IS NULL) OR (outcome_code = ANY (ARRAY['NOT_CONFIGURED'::text, 'DENIED'::text, 'UNAUTHORIZED'::text, 'FORBIDDEN'::text, 'CALENDAR_NOT_FOUND'::text, 'RATE_LIMITED'::text, 'NETWORK'::text, 'TIMEOUT'::text, 'SERVER_ERROR'::text, 'RESPONSE_INVALID'::text, 'REQUEST_REJECTED'::text, 'UNCERTAIN'::text, 'ALREADY_RUNNING'::text, 'INTERNAL'::text, 'WORKER_STOPPED'::text, 'WORKER_LOST'::text]))`),
 	check("calendar_sync_runs_requested_by_ck", sql`((trigger = 'manual'::text) AND (requested_by IS NOT NULL)) OR ((trigger <> 'manual'::text) AND (requested_by IS NULL))`),
 	check("calendar_sync_runs_finished_ck", sql`(status = ANY (ARRAY['completed'::text, 'failed'::text, 'skipped'::text])) = (finished_at IS NOT NULL)`),
 	check("calendar_sync_runs_started_ck", sql`(status <> ALL (ARRAY['running'::text, 'completed'::text])) OR (started_at IS NOT NULL)`),
@@ -1469,7 +1507,15 @@ export const modelComparisonItems = pgTable("model_comparison_items", {
 	finishedAt: timestamp("finished_at", { withTimezone: true, mode: 'string' }),
 	leaseUntil: timestamp("lease_until", { withTimezone: true, mode: 'string' }),
 	output: jsonb(),
+	workerInstanceId: uuid("worker_instance_id"),
 }, (table) => [
+	index("model_comparison_items_worker_instance_idx").using("btree", table.workerInstanceId.asc().nullsLast().op("uuid_ops")).where(sql`(status = 'running'::text)`),
+	foreignKey({
+			columns: [table.workerInstanceId],
+			foreignColumns: [workerInstances.id],
+			name: "model_comparison_items_worker_instance_id_fkey"
+		}),
+	check("model_comparison_items_worker_instance_ck", sql`(worker_instance_id IS NULL) OR (started_at IS NOT NULL)`),
 	index("model_comparison_items_lease_idx").using("btree", table.leaseUntil.asc().nullsLast().op("timestamptz_ops")).where(sql`(status = 'running'::text)`),
 	index("model_comparison_items_pending_idx").using("btree", table.comparisonId.asc().nullsLast().op("int4_ops"), table.position.asc().nullsLast().op("uuid_ops")).where(sql`(status = 'pending'::text)`),
 	uniqueIndex("model_comparison_items_running_uq").using("btree", table.comparisonId.asc().nullsLast().op("uuid_ops")).where(sql`(status = 'running'::text)`),
@@ -3485,7 +3531,23 @@ export const agentReports = pgTable("agent_reports", {
 	periodYear: smallint("period_year"),
 	initiativeId: uuid("initiative_id"),
 	agentTaskId: uuid("agent_task_id"),
+	workerInstanceId: uuid("worker_instance_id"),
+	resumesReportId: uuid("resumes_report_id"),
 }, (table) => [
+	index("agent_reports_worker_instance_idx").using("btree", table.workerInstanceId.asc().nullsLast().op("uuid_ops")).where(sql`(status = 'running'::text)`),
+	foreignKey({
+			columns: [table.workerInstanceId],
+			foreignColumns: [workerInstances.id],
+			name: "agent_reports_worker_instance_id_fkey"
+		}),
+	check("agent_reports_worker_instance_ck", sql`(worker_instance_id IS NULL) OR (started_at IS NOT NULL)`),
+	uniqueIndex("agent_reports_resumes_uq").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.resumesReportId.asc().nullsLast().op("uuid_ops")).where(sql`(resumes_report_id IS NOT NULL)`),
+	foreignKey({
+			columns: [table.organizationId, table.resumesReportId],
+			foreignColumns: [table.organizationId, table.id],
+			name: "agent_reports_resumes_report_fkey"
+		}),
+	check("agent_reports_resumes_ck", sql`(resumes_report_id IS NULL) OR ((origin = 'manual'::text) AND (resumes_report_id <> id))`),
 	uniqueIndex("agent_reports_active_agent_task_uq").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.agentTaskId.asc().nullsLast().op("uuid_ops")).where(sql`((status = ANY (ARRAY['queued'::text, 'running'::text])) AND (agent_task_id IS NOT NULL))`),
 	uniqueIndex("agent_reports_active_initiative_uq").using("btree", table.organizationId.asc().nullsLast().op("text_ops"), table.taskKey.asc().nullsLast().op("uuid_ops"), table.initiativeId.asc().nullsLast().op("text_ops")).where(sql`((status = ANY (ARRAY['queued'::text, 'running'::text])) AND (initiative_id IS NOT NULL))`),
 	uniqueIndex("agent_reports_active_mail_candidate_uq").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.taskKey.asc().nullsLast().op("text_ops"), table.mailCandidateId.asc().nullsLast().op("text_ops")).where(sql`((status = ANY (ARRAY['queued'::text, 'running'::text])) AND (mail_candidate_id IS NOT NULL))`),
@@ -3869,7 +3931,15 @@ export const backupRuns = pgTable("backup_runs", {
 	fileRemovedAt: timestamp("file_removed_at", { withTimezone: true, mode: 'string' }),
 	checks: jsonb(),
 	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	workerInstanceId: uuid("worker_instance_id"),
 }, (table) => [
+	index("backup_runs_worker_instance_idx").using("btree", table.workerInstanceId.asc().nullsLast().op("uuid_ops")).where(sql`(status = 'running'::text)`),
+	foreignKey({
+			columns: [table.workerInstanceId],
+			foreignColumns: [workerInstances.id],
+			name: "backup_runs_worker_instance_id_fkey"
+		}),
+	check("backup_runs_worker_instance_ck", sql`(worker_instance_id IS NULL) OR (started_at IS NOT NULL)`),
 	uniqueIndex("backup_runs_active_uq").using("btree", sql`(true)`).where(sql`(status = ANY (ARRAY['queued'::text, 'running'::text]))`),
 	index("backup_runs_organization_idx").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.queuedAt.desc().nullsFirst().op("timestamptz_ops")),
 	uniqueIndex("backup_runs_scheduled_uq").using("btree", table.organizationId.asc().nullsLast().op("text_ops"), table.kind.asc().nullsLast().op("uuid_ops"), table.scheduledFor.asc().nullsLast().op("uuid_ops")).where(sql`(origin = 'scheduled'::text)`),
@@ -3896,7 +3966,7 @@ export const backupRuns = pgTable("backup_runs", {
 		}),
 	unique("backup_runs_organization_id_id_uq").on(table.id, table.organizationId),
 	check("backup_runs_checks_ck", sql`((checks IS NULL) AND (NOT ((kind = 'restore_test'::text) AND (status = 'completed'::text)))) OR ((kind = 'restore_test'::text) AND (status = ANY (ARRAY['completed'::text, 'failed'::text])) AND (checks IS NOT NULL) AND (jsonb_typeof(checks) = 'array'::text) AND ((jsonb_array_length(checks) >= 1) AND (jsonb_array_length(checks) <= 20)) AND (NOT jsonb_path_exists(checks, '$[*]?(@.type() != "object")'::jsonpath)) AND (NOT jsonb_path_exists(checks, '$[*]?(@."ok".type() != "boolean")'::jsonpath)) AND (NOT jsonb_path_exists(checks, '$[*]?(!(@."code" like_regex "^[A-Z][A-Z_]{1,39}$"))'::jsonpath)) AND ((status = 'failed'::text) OR (NOT jsonb_path_exists(checks, '$[*]?(@."ok" != true)'::jsonpath))))`),
-	check("backup_runs_error_ck", sql`((status = 'failed'::text) = (error_code IS NOT NULL)) AND ((error_code IS NULL) OR (error_code = ANY (ARRAY['KEY_MISSING'::text, 'DIR_MISSING'::text, 'COMMAND_MISSING'::text, 'DUMP_FAILED'::text, 'ENCRYPTION_FAILED'::text, 'FILE_MISSING'::text, 'FILE_TAMPERED'::text, 'KEY_MISMATCH'::text, 'RESTORE_FAILED'::text, 'CHECK_FAILED'::text, 'LEASE_EXPIRED'::text, 'QUEUE_EXPIRED'::text])))`),
+	check("backup_runs_error_ck", sql`((status = 'failed'::text) = (error_code IS NOT NULL)) AND ((error_code IS NULL) OR (error_code = ANY (ARRAY['KEY_MISSING'::text, 'DIR_MISSING'::text, 'COMMAND_MISSING'::text, 'DUMP_FAILED'::text, 'ENCRYPTION_FAILED'::text, 'FILE_MISSING'::text, 'FILE_TAMPERED'::text, 'KEY_MISMATCH'::text, 'RESTORE_FAILED'::text, 'CHECK_FAILED'::text, 'LEASE_EXPIRED'::text, 'QUEUE_EXPIRED'::text, 'WORKER_STOPPED'::text, 'WORKER_LOST'::text])))`),
 	check("backup_runs_file_ck", sql`((kind = 'backup'::text) AND (status = 'completed'::text) AND (file_name ~ '^iconweave-[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\.iwbk$'::text) AND (size_bytes > 0) AND (file_sha256 ~ '^[0-9a-f]{64}$'::text) AND (key_fingerprint ~ '^[0-9a-f]{16}$'::text) AND (migrations_count >= 0) AND (tables_count > 0)) OR ((NOT ((kind = 'backup'::text) AND (status = 'completed'::text))) AND (file_name IS NULL) AND (size_bytes IS NULL) AND (file_sha256 IS NULL) AND (key_fingerprint IS NULL) AND (migrations_count IS NULL) AND (tables_count IS NULL))`),
 	check("backup_runs_kind_ck", sql`kind = ANY (ARRAY['backup'::text, 'restore_test'::text])`),
 	check("backup_runs_order_ck", sql`((started_at IS NULL) OR (started_at >= queued_at)) AND ((finished_at IS NULL) OR (finished_at >= COALESCE(started_at, queued_at)))`),

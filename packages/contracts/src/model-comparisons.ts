@@ -31,6 +31,10 @@ export const MODEL_COMPARISON_OUTCOME_CODES = {
   capReached: 'COMPARISON_CAP_REACHED',
   /** Presa in carico scaduta: il lavoro è morto a metà; nessun nuovo tentativo. */
   leaseExpired: 'LEASE_EXPIRED',
+  /** Arresto ordinato del worker durante la chiamata: chiusa subito, nessun nuovo tentativo. */
+  workerStopped: 'WORKER_STOPPED',
+  /** Istanza del worker senza battito (crash): chiusa al giro di controllo, nessun nuovo tentativo. */
+  workerLost: 'WORKER_LOST',
   /** Risposta valida ma più grande del tetto di salvataggio. */
   outputTooLarge: 'OUTPUT_TOO_LARGE',
   /** Il modello ha rifiutato di rispondere. */

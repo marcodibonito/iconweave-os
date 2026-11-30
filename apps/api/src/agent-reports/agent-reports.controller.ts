@@ -12,6 +12,9 @@ import {
   agentReportPreflightQuerySchema,
   type AgentReportPreflightResponse,
   type AgentReportResponse,
+  type AgentReportResumeRequest,
+  agentReportResumeSchema,
+  type AgentReportResumeResponse,
   type AgentReportSchedulePreviewQuery,
   agentReportSchedulePreviewQuerySchema,
   type AgentReportSchedulePreviewResponse,
@@ -175,6 +178,21 @@ export class AgentReportsController {
     @Body() body: unknown,
   ): Promise<AgentReportResponse> {
     return this.costs.verdict(owner, id, parseBody(agentReportVerdictUpdateSchema, body));
+  }
+
+  /**
+   * «Chiedi di nuovo» un rapporto interrotto (puntata 65): accoda un rapporto nuovo collegato a quello interrotto.
+   * Non interrotto ⇒ 409 `AGENT_REPORT_NOT_INTERRUPTED`; già ripreso ⇒ 409 `AGENT_REPORT_ALREADY_RESUMED` con
+   * `reportId`; uno dello stesso compito in corso ⇒ 409 `AGENT_REPORT_PENDING` con `reportId`; altra azienda ⇒ 404.
+   */
+  @Post(':id/resume')
+  @HttpCode(202)
+  resume(
+    @CurrentOwner() owner: OwnerContext,
+    @Param('id') id: string,
+    @Body({ schema: agentReportResumeSchema }) _body: AgentReportResumeRequest,
+  ): Promise<AgentReportResumeResponse> {
+    return this.reports.resume(owner, id);
   }
 
   @Get(':id')

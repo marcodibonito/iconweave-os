@@ -5,7 +5,7 @@ import {
   type AgentReportOutput,
   type AgentReportTaskSpec,
 } from '@iconweave/contracts';
-import { findModelTask, type JsonObject, maxInputTokens } from '@iconweave/core';
+import { findModelTask, type JsonObject, maxInputTokens, type ModelTiming, reportModelTiming } from '@iconweave/core';
 import {
   type AgentReportOutcome,
   type AgentReportRow,
@@ -18,6 +18,7 @@ import {
   failQueuedAgentReport,
   finishAgentReport,
   loadAgentReport,
+  loadReportModelTiming,
 } from '@iconweave/database';
 import { type ModelGateway, modelRequestInputBytes, type ModelRequest, type ModelRunResult } from '@iconweave/integrations';
 import type { QueueLogger } from '../fic/queue.js';
@@ -66,6 +67,8 @@ export interface AgentReportRunnerOptions {
   gateway: Pick<ModelGateway, 'run'>;
   logger: QueueLogger;
   clock?: { now(): Date };
+  /** Istanza del worker registrata all'avvio (migrazione 0063): il rapporto preso la porta con sé. */
+  workerInstanceId?: string | null;
 }
 
 export class AgentReportRunner {
@@ -73,8 +76,10 @@ export class AgentReportRunner {
   private readonly gateway: Pick<ModelGateway, 'run'>;
   private readonly logger: QueueLogger;
   private readonly clock: { now(): Date };
+  private readonly workerInstanceId: string | null;
 
   constructor(options: AgentReportRunnerOptions) {
+    this.workerInstanceId = options.workerInstanceId ?? null;
     this.db = options.db;
     this.gateway = options.gateway;
     this.logger = options.logger;
@@ -133,14 +138,22 @@ export class AgentReportRunner {
       throw error;
     }
     // Richiesta più grande di quella su cui la verifica preliminare stima il costo massimo: non parte.
-    const request = spec.buildRequest(facts);
-    if (!requestWithinBounds(request, AGENT_REPORT_TASKS[taskKey])) return this.failQueued(report, 'INPUT_TOO_LARGE');
+    const built = spec.buildRequest(facts);
+    if (!requestWithinBounds(built, AGENT_REPORT_TASKS[taskKey])) return this.failQueued(report, 'INPUT_TOO_LARGE');
+    // Tempi per strada (puntata 65): timeout della chiamata dal più lento tra principale e riserva (LM Studio più lungo
+    // delle API in rete) e lease della presa in carico che lo copre sempre. Lettura non riuscita ⇒ tempi in rete.
+    const timing: ModelTiming = await loadReportModelTiming(this.db, { organizationId, agentKey: task.agentKey, now: this.clock.now() }).catch(
+      () => reportModelTiming([]),
+    );
+    const request = { ...built, timeoutMs: timing.timeoutSeconds * 1000 };
 
     const claimed = await claimAgentReport(this.db, {
       organizationId,
       reportId,
       input: facts as unknown as JsonObject,
       now: this.clock.now(),
+      leaseSeconds: timing.leaseSeconds,
+      workerInstanceId: this.workerInstanceId,
     });
     if (!claimed) {
       this.logger.log(`Rapporto ${reportId}: preso in carico da un'altra consegna, lavoro ignorato`);
