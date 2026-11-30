@@ -1,11 +1,11 @@
 import { CALENDAR_SYNC_STATUSES, type CalendarConnectionResponse, type CalendarSyncRunResponse, type ListResponse } from '@iconweave/contracts';
-import { AutoRefresh } from '../../../components/auto-refresh';
+import { LiveTopics } from '../../../components/live-updates';
 import { CalendarRunsTable, CalendarTabs, ConnectionStatus, SyncButton } from '../../../components/calendar';
 import { CalendarIcon } from '../../../components/icons';
 import { Card, EmptyState, FilterLinks, Notice, PageHeader, Pagination } from '../../../components/ui';
 import { WorkPage } from '../../../components/work-page';
 import { apiGet } from '../../../lib/api-data';
-import { CALENDAR_SYNC_STATUS, isActiveCalendarRun } from '../../../lib/calendar-labels';
+import { CALENDAR_SYNC_STATUS } from '../../../lib/calendar-labels';
 import { apiListQuery, type FilterSpec, listHref, type ListParams, listPagination, readListParams, type SearchParams } from '../../../lib/list-params';
 import { requireOwner } from '../../../lib/session';
 import { ServiceUnavailable } from '../../service-unavailable';
@@ -27,8 +27,6 @@ export default async function CalendarRunsPage({ searchParams }: { searchParams:
   if (runs.kind === 'unreachable' || runs.kind === 'not-found') return <ServiceUnavailable retryHref={BASE} />;
   const activeRun = connection.kind === 'ok' ? connection.data.activeRun : null;
   const status = params.filters.stato;
-  // Si aggiorna finché una sincronizzazione è in coda o in corso (anche una mostrata nell'elenco).
-  const refreshing = activeRun !== null || (runs.kind === 'ok' && runs.data.items.some((run) => isActiveCalendarRun(run.status)));
 
   return (
     <WorkPage
@@ -43,10 +41,10 @@ export default async function CalendarRunsPage({ searchParams }: { searchParams:
         />
       }
     >
-      <AutoRefresh active={refreshing} />
+      <LiveTopics topics={['calendar']} />
       {activeRun && (
         <Notice tone="info">
-          Sincronizzazione {activeRun.status === 'running' ? 'in corso' : 'in coda'}: la pagina si aggiorna da sola ogni pochi secondi.
+          Sincronizzazione {activeRun.status === 'running' ? 'in corso' : 'in coda'}: la pagina si aggiorna da sola quando cambia qualcosa.
         </Notice>
       )}
       <div className="grid">

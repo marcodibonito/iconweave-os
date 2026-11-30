@@ -1,7 +1,7 @@
 import type { MailRunResponse } from '@iconweave/contracts';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { AutoRefresh } from '../../../../components/auto-refresh';
+import { LiveTopics } from '../../../../components/live-updates';
 import { MailRunStatusPill } from '../../../../components/mail';
 import { ButtonLink, Card, DataList, EmptyState, ItemRow, List, Notice, PageHeader, Pill } from '../../../../components/ui';
 import { WorkPage } from '../../../../components/work-page';
@@ -56,7 +56,7 @@ export default async function MailRunPage({ params }: { params: Promise<{ id: st
         />
       }
     >
-      <AutoRefresh active={active} />
+      <LiveTopics topics={['mail']} />
       {active && (
         <Notice tone="info">
           {run.status === 'queued'

@@ -2050,8 +2050,37 @@ Home, proposte con esito e collegamento in parole in `/rapporti/{id}`; etichette
 `lib/task-planning-labels.ts`, componenti in `components/agent-tasks.tsx`, `agent-task-update*.tsx`, `heartbeat-form.tsx`,
 `task-planning.tsx`; demo in `/anteprima-stile`. Nessuna notifica Telegram nuova; il testo del modello non va mai in
 Telegram.
-Prove: 4220 senza database (core 853, governor 129, contratti 483, database 67, integrations 366, API 122, worker 142,
-interfaccia 2058), 2016 su PostgreSQL reale (database 820, integrations 167, API 791, worker 238). Tutto il resto indicato qui
+Aggiornamenti in tempo reale (30/11/2026, Prompt 1 della puntata 63; piano dell'architettura e baseline sezione 25; scelte
+del proprietario: pagine, numeri sulle icone e Home, aggiornamento silenzioso con l'indicatore; demo provate nel browser anche
+a 375 px, pagine vere non ancora aperte col flusso): la migrazione 0061 aggiunge `domain_events` (85 tabelle; identità
+crescente, `organization_id`, `topic` nell'insieme chiuso `DOMAIN_EVENT_TOPICS` di `packages/contracts/src/domain-events.ts`
+(`approvals|reports|tasks|ledger|mail|imports|calendar|notifications|comparisons|company|initiatives`), `entity_type`,
+`entity_id` facoltativo, ora; mai testi, nomi, importi o indirizzi; sola aggiunta, nessuno svuotamento) e la funzione
+`domain_event_emit()`, trigger AFTER INSERT OR UPDATE su 18 tabelle a basso volume (consensi, rapporti, compiti, note e
+proposte, registro, `invoice_payment_updates`, notifiche, esecuzioni di importazioni, posta e calendario, candidati, email in
+uscita, confronti e righe, `organization_controls`, iniziative e diario): riga nella stessa transazione, nessun evento se la
+riga non cambia, `pg_notify('iconweave_domain_events', <id>)` col solo identificativo, consegnato al commit (un rollback non
+pubblica nulla). Le tabelle ad alto volume (movimenti, fatture, rate, scadenze, provvigioni, audit, `model_calls`) non hanno
+trigger: le copre l'evento dell'esecuzione. Letture e `listenDomainEvents` in `packages/database/src/domain-events.ts`. API
+(`apps/api/src/events/`): `GET /events/stream` (Server-Sent Events con `@Res()` di Express, non `@Sse()`) sotto
+`OwnerSessionGuard`; un solo LISTEN per processo (`EventDistributor`, avviato al primo flusso, recupero dopo una
+riconnessione con un margine di 100 id e doppioni scartati) che inoltra solo gli eventi dell'azienda della sessione; ripresa
+con `Last-Event-ID` o `?lastEventId=` fino a `EVENT_STREAM_REPLAY_MAX` = 500 eventi, oltre o identificativo non valido ⇒
+`event: reset`; commento ogni 25 s, `retry` 5 s, sessione ricontrollata ogni 60 s (scaduta o «Esci» ⇒ flusso chiuso), al
+più `EVENT_STREAM_MAX_PER_SESSION` = 6 flussi per sessione (429 `EVENT_STREAM_LIMIT`), database spento ⇒ 503. Interfaccia:
+route di solo inoltro `app/eventi/route.ts` (solo GET, cookie e `Last-Event-ID` inoltrati, corpo in streaming senza buffer,
+nessuna cache; regole in `lib/event-proxy.ts`; 401 e 429 restano tali, il resto 503), `proxy.ts` risponde 401 senza cookie
+su `/eventi` invece del rinvio; `LiveUpdatesProvider` in `components/live-updates.tsx`, montato da `DashboardShell`, apre un
+solo `EventSource` per scheda; le pagine dichiarano gli argomenti con `LiveTopics` (le 27 che usavano `AutoRefresh`), la
+struttura aggiunge `SHELL_TOPICS` (numeri sulle icone) e la Home `HOME_TOPICS`; evento pertinente ⇒ `router.refresh` dopo
+600 ms, al più uno ogni 2 s; mentre il proprietario scrive o ha un modulo a metà si aspetta («Novità in attesa», cliccabile);
+dopo 3 errori o un 401/429/503 «Collegamento interrotto: aggiorno ogni 30 secondi» con il ricaricamento di riserva
+(`AutoRefresh` resta solo per questo). Regole pure in `lib/live-updates.ts`, indicatore `LiveStatus` nell'intestazione (forma
+breve sul telefono), icone `LiveIcon`, `PauseIcon`, `UnpluggedIcon`; demo in `/anteprima-stile`. Punti aperti: `domain_events`
+non ha ancora una regola di conservazione; gli identificativi possono arrivare al commit fuori ordine (attenuato, non
+escluso); gli aiuti `shouldAutoRefresh*` dei lib non sono più usati dalle pagine.
+Prove: 4256 senza database (core 853, governor 129, contratti 488, database 67, integrations 366, API 125, worker 142,
+interfaccia 2086), 2040 su PostgreSQL reale (database 834, integrations 167, API 801, worker 238). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.
@@ -2146,8 +2175,8 @@ Flusso di un'azione (da realizzare): agente → coda → Tool Gateway → Govern
 → ALLOW: ledger + provider · REQUIRE_APPROVAL: richiesta di approvazione + notifica · DENY: registrazione del rifiuto.
 Approvazione in dashboard → l'azione riparte e consuma l'approvazione.
 
-Eventi di dominio: registro in sola aggiunta nel database, pubblicato dopo il commit e inviato al browser in tempo
-reale (proposta: `pg_notify` e SSE).
+Eventi di dominio: registro in sola aggiunta nel database (`domain_events`), pubblicato dopo il commit con `pg_notify` e
+inviato al browser via SSE (realizzato nella puntata 63).
 
 Escluso per ora (non introdurre senza esigenza misurata e decisione documentata): Temporal, Kubernetes, Redis, MinIO,
 microservizi, **pgvector**, multi-tenant completo. La coda resta pg-boss: quella più diffusa in NestJS richiede Redis.

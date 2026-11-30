@@ -1,10 +1,10 @@
 import { type ActionDetailResponse, LOGICAL_ACTION_ID_PATTERN } from '@iconweave/contracts';
 import { notFound } from 'next/navigation';
 import { ACTIONS_BASE, ActionDetailView, ActionStatePill, actionHref } from '../../../../components/actions';
-import { AutoRefresh } from '../../../../components/auto-refresh';
+import { LiveTopics } from '../../../../components/live-updates';
 import { ActionForm, FormActions, SubmitButton } from '../../../../components/form';
 import { Notice } from '../../../../components/ui';
-import { ACTION_OUTCOMES, readActionOutcome, shouldAutoRefreshAction } from '../../../../lib/action-labels';
+import { ACTION_OUTCOMES, readActionOutcome } from '../../../../lib/action-labels';
 import { apiGet } from '../../../../lib/api-data';
 import { formatDateTime } from '../../../../lib/format';
 import type { SearchParams } from '../../../../lib/list-params';
@@ -63,7 +63,7 @@ export default async function ActionPage({ params, searchParams }: { params: Pro
         </>
       }
     >
-      <AutoRefresh active={shouldAutoRefreshAction(action.state, action.reconciliation?.verificationPending ?? false)} />
+      <LiveTopics topics={['ledger', 'approvals']} />
       {outcome && <Notice tone={ACTION_OUTCOMES[outcome].tone}>{ACTION_OUTCOMES[outcome].text}</Notice>}
       <ActionDetailView
         action={action}

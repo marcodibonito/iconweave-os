@@ -15,6 +15,8 @@ import { CommissionsModule } from './commissions/commissions.module.js';
 import { ContractsModule } from './contracts/contracts.module.js';
 import { CoreModule, type CoreOptions } from './core.module.js';
 import { DeadlinesModule } from './deadlines/deadlines.module.js';
+import { EventsModule } from './events/events.module.js';
+import type { EventStreamSettings } from './events/event-stream-settings.js';
 import { FinanceModule } from './finance/finance.module.js';
 import { GatesModule } from './gates/gates.module.js';
 import { GovernanceModule } from './governance/governance.module.js';
@@ -37,7 +39,10 @@ import { SuppliersModule } from './suppliers/suppliers.module.js';
 import { TaxPaymentsModule } from './tax-payments/tax-payments.module.js';
 import { ThemeModule } from './theme/theme.module.js';
 
-export type AppOptions = CoreOptions;
+export interface AppOptions extends CoreOptions {
+  /** Tempi e tetto del flusso degli eventi (le prove li accorciano). */
+  eventStream?: Partial<EventStreamSettings>;
+}
 
 @Module({})
 export class AppModule {
@@ -78,6 +83,7 @@ export class AppModule {
         ExpensesModule,
         ManagementAccountsModule,
         ActionsModule,
+        EventsModule.register(options.eventStream),
       ],
       controllers: [HealthController, AuthController, MeController],
       providers: [HealthService],

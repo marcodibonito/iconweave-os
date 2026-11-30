@@ -16,13 +16,13 @@ import {
 } from '@iconweave/contracts';
 import Link from 'next/link';
 import { requestCfoCommentary } from '../app/amministrazione/cfo-commentary-actions';
-import { isActiveReport, reportHref, shortOutcome } from '../lib/agent-report-labels';
+import { reportHref, shortOutcome } from '../lib/agent-report-labels';
 import { apiGet } from '../lib/api-data';
 import { CFO_MODEL_HREF, COMMENTARY_LIMITS_NOTE, COMMENTARY_TASK, commentaryStalenessText } from '../lib/cfo-commentary-labels';
 import { formatDateTime } from '../lib/format';
 import { BUDGET_HREF } from '../lib/model-budget-labels';
 import { ReportFacts, ReportOutcome, ReportPreflight, ReportRequestButton, ReportStatusPill } from './agent-reports';
-import { AutoRefresh } from './auto-refresh';
+import { LiveTopics } from './live-updates';
 import { CfoCommentaryText } from './cfo-commentary';
 import { Notice } from './ui';
 
@@ -38,7 +38,6 @@ export async function CfoCommentarySection({ dashboard }: { dashboard: FinanceDa
   const items = history.kind === 'ok' ? history.data.items : [];
   const latestItem = items[0] ?? null;
   const latest = latestItem ? await apiGet<AgentReportResponse>(`/agent-reports/${encodeURIComponent(latestItem.id)}`) : null;
-  const refreshing = (preflight.kind === 'ok' && preflight.data.pending !== null) || (latestItem !== null && isActiveReport(latestItem.status));
   const action = requestCfoCommentary.bind(null, year);
   const stale =
     latest?.kind === 'ok' && latest.data.status === 'completed'
@@ -47,7 +46,7 @@ export async function CfoCommentarySection({ dashboard }: { dashboard: FinanceDa
 
   return (
     <div className="report-text">
-      <AutoRefresh active={refreshing} />
+      <LiveTopics topics={['reports']} />
       <p className="card-note">{COMMENTARY_LIMITS_NOTE}</p>
 
       <h3 className="report-subtitle">Chiedi un commento sul {year}</h3>

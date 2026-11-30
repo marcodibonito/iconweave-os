@@ -105,6 +105,8 @@ describe('database non raggiungibile (porta chiusa)', () => {
       await api.call('/clients?q=proprietario.finto', { session: fakeSession }),
       await api.call('/clients', { body: { name: 'Cliente finto Srl' }, session: fakeSession }),
       await api.call('/imports/fatture-in-cloud', { body: {}, session: fakeSession }),
+      // flusso degli eventi in tempo reale (puntata 63): 503 come ogni altro indirizzo, nessun flusso aperto
+      await api.call('/events/stream', { session: fakeSession }),
     ]) {
       expect(reply.status).toBe(503);
       expect(reply.body).toEqual(UNAVAILABLE);

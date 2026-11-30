@@ -2,7 +2,7 @@ import type { OutboundEmailDetailResponse, OutboundReminderItemResponse } from '
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { PlainText } from '../../../../components/approvals';
-import { AutoRefresh } from '../../../../components/auto-refresh';
+import { LiveTopics } from '../../../../components/live-updates';
 import { EmailAttachmentFacts } from '../../../../components/email-attachment';
 import { MailTabs } from '../../../../components/mail';
 import { OutboundEmailFacts, OutboundStatePill } from '../../../../components/outbound-emails';
@@ -12,7 +12,7 @@ import { apiGet } from '../../../../lib/api-data';
 import { countLabel, formatAmount, formatDate } from '../../../../lib/format';
 import { LEDGER_STATUS, RULE_TEXT } from '../../../../lib/governance-labels';
 import { PROPOSAL_STATUS } from '../../../../lib/crm-labels';
-import { attachmentDownloadHref, changesByItself, isUuid, needsReconciliation, OUTBOUND_ORIGIN, OUTBOUND_STATE, proposalHref } from '../../../../lib/outbound-email-labels';
+import { attachmentDownloadHref, isUuid, needsReconciliation, OUTBOUND_ORIGIN, OUTBOUND_STATE, proposalHref } from '../../../../lib/outbound-email-labels';
 import { requireOwner } from '../../../../lib/session';
 import { ServiceUnavailable } from '../../../service-unavailable';
 
@@ -54,7 +54,7 @@ export default async function OutboundEmailPage({ params }: { params: Promise<{ 
         />
       }
     >
-      <AutoRefresh active={changesByItself(email.state.code)} />
+      <LiveTopics topics={['mail', 'approvals', 'ledger']} />
       <Notice tone={state?.notice ?? 'info'}>
         <strong>{email.state.label}.</strong> {state?.text}
         {email.state.reason && (

@@ -2,7 +2,7 @@ import { benchmarkCriteria, type ModelComparisonItemResponse, type ModelComparis
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { HashView } from '../../../../../components/approvals';
-import { AutoRefresh } from '../../../../../components/auto-refresh';
+import { LiveTopics } from '../../../../../components/live-updates';
 import { CancelComparisonForm, RevealForm, VoteForm } from '../../../../../components/model-comparison-forms';
 import {
   AnswerView,
@@ -21,7 +21,7 @@ import { apiGet } from '../../../../../lib/api-data';
 import { formatDateTime } from '../../../../../lib/format';
 import type { SearchParams } from '../../../../../lib/list-params';
 import { eurText, callEurText } from '../../../../../lib/model-budget-labels';
-import { caseText, COMPARISON_STATUS, COMPARISONS_HREF, durationText, isActiveComparison } from '../../../../../lib/model-comparison-labels';
+import { caseText, COMPARISON_STATUS, COMPARISONS_HREF, durationText } from '../../../../../lib/model-comparison-labels';
 import { COMPARISON_OUTCOMES, readComparisonOutcome } from '../../../../../lib/model-comparison-forms';
 import { requireOwner } from '../../../../../lib/session';
 import { segment } from '../../../../../lib/submit';
@@ -66,7 +66,7 @@ export default async function ComparisonPage({ params, searchParams }: { params:
       }
     >
       <ModelsNav active="confronto" />
-      <AutoRefresh active={isActiveComparison(comparison.status)} />
+      <LiveTopics topics={['comparisons']} />
       {outcome && <Notice tone={COMPARISON_OUTCOMES[outcome].tone}>{COMPARISON_OUTCOMES[outcome].text}</Notice>}
       <div className="grid">
         <Card title="Avanzamento" className="span-7">

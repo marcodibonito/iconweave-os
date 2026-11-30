@@ -1,12 +1,12 @@
 import { type ListResponse, MAIL_PURPOSES, MAIL_RUN_STATUSES, type MailConnectionResponse, type MailRunResponse } from '@iconweave/contracts';
-import { AutoRefresh } from '../../../components/auto-refresh';
+import { LiveTopics } from '../../../components/live-updates';
 import { MailIcon } from '../../../components/icons';
 import { MailRunsTable, MailTabs, ReadButton, ReadStatus } from '../../../components/mail';
 import { Card, EmptyState, FilterLinks, Notice, PageHeader, Pagination } from '../../../components/ui';
 import { WorkPage } from '../../../components/work-page';
 import { apiGet } from '../../../lib/api-data';
 import { apiListQuery, type FilterSpec, listHref, type ListParams, listPagination, readListParams, type SearchParams } from '../../../lib/list-params';
-import { isActiveMailRun, MAIL_PURPOSE, MAIL_RUN_STATUS } from '../../../lib/mail-labels';
+import { MAIL_PURPOSE, MAIL_RUN_STATUS } from '../../../lib/mail-labels';
 import { requireOwner } from '../../../lib/session';
 import { ServiceUnavailable } from '../../service-unavailable';
 
@@ -31,8 +31,6 @@ export default async function MailReadsPage({ searchParams }: { searchParams: Pr
   const activeRuns = connection.kind === 'ok' ? connection.data.reads.flatMap((read) => (read.activeRun ? [read.activeRun] : [])) : [];
   const status = params.filters.stato;
   const purpose = params.filters.scopo;
-  // Si aggiorna finché una lettura è in coda o in corso (anche una mostrata nell'elenco).
-  const refreshing = activeRuns.length > 0 || (runs.kind === 'ok' && runs.data.items.some((run) => isActiveMailRun(run.status)));
 
   return (
     <WorkPage
@@ -46,10 +44,10 @@ export default async function MailReadsPage({ searchParams }: { searchParams: Pr
         />
       }
     >
-      <AutoRefresh active={refreshing} />
+      <LiveTopics topics={['mail']} />
       {activeRuns.length > 0 && (
         <Notice tone="info">
-          {activeRuns.length === 1 ? 'Una lettura è' : 'Due letture sono'} in coda o in corso: la pagina si aggiorna da sola ogni pochi secondi.
+          {activeRuns.length === 1 ? 'Una lettura è' : 'Due letture sono'} in coda o in corso: la pagina si aggiorna da sola quando cambia qualcosa.
         </Notice>
       )}
       <div className="grid">

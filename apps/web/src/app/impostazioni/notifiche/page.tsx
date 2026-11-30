@@ -7,7 +7,7 @@ import {
   type NotificationSettingsResponse,
   type NotificationSummaryResponse,
 } from '@iconweave/contracts';
-import { AutoRefresh } from '../../../components/auto-refresh';
+import { LiveTopics } from '../../../components/live-updates';
 import { BellIcon } from '../../../components/icons';
 import { NotificationSettingsForm } from '../../../components/notification-settings-form';
 import { ConnectionFacts, ConnectionSteps, NoticesTable, TelegramLimits, TestPanel } from '../../../components/notifications';
@@ -16,7 +16,7 @@ import { apiGet } from '../../../lib/api-data';
 import { countLabel, formatDateTime } from '../../../lib/format';
 import { apiListQuery, listHref, type ListParams, listPagination, readListParams, type SearchParams } from '../../../lib/list-params';
 import { readSettingsOutcome, SETTINGS_OUTCOMES } from '../../../lib/notification-forms';
-import { changesSoon, connectionHeadline, NOTIFICATION_FILTERS, NOTIFICATION_KIND, NOTIFICATION_STATUS_FILTER } from '../../../lib/notification-labels';
+import { connectionHeadline, NOTIFICATION_FILTERS, NOTIFICATION_KIND, NOTIFICATION_STATUS_FILTER } from '../../../lib/notification-labels';
 import { requireOwner } from '../../../lib/session';
 import { ServiceUnavailable } from '../../service-unavailable';
 import { saveNotificationSettings } from './actions';
@@ -46,9 +46,6 @@ export default async function NotificationsPage({ searchParams }: { searchParams
   const now = new Date();
   const latestTest = tests.kind === 'ok' ? (tests.data.items[0] ?? null) : null;
   const outcome = readSettingsOutcome(search.esito);
-  // Si aggiorna da sola finché la prova o un avviso della pagina sta per partire: lo stato cambia senza una tua decisione.
-  const refreshing =
-    (latestTest !== null && changesSoon(latestTest)) || (notices.kind === 'ok' && notices.data.items.some((notice) => changesSoon(notice)));
   const headline = connection.kind === 'ok' ? connectionHeadline(connection.data) : null;
 
   return (
@@ -64,7 +61,7 @@ export default async function NotificationsPage({ searchParams }: { searchParams
         ) : undefined
       }
     >
-      <AutoRefresh active={refreshing} />
+      <LiveTopics topics={['notifications']} />
       {outcome && <Notice tone={SETTINGS_OUTCOMES[outcome].tone}>{SETTINGS_OUTCOMES[outcome].text}</Notice>}
       {connection.kind === 'ok' && connection.data.reconfigureRequired && (
         <p className="gov-uncertain gov-uncertain-on" role="alert">

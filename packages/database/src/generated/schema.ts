@@ -3778,6 +3778,26 @@ export const userInterfaceSettings = pgTable("user_interface_settings", {
 	check("user_interface_settings_colors_ck", sql`CHECK (theme_colors_valid(custom_colors`),
 	check("user_interface_settings_version_ck", sql`version >= 1`),
 ]);
+
+export const domainEvents = pgTable("domain_events", {
+	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
+	id: bigint({ mode: "number" }).primaryKey().generatedAlwaysAsIdentity({ name: "domain_events_id_seq", startWith: 1, increment: 1, minValue: 1, maxValue: 9223372036854775807, cache: 1 }),
+	organizationId: uuid("organization_id").notNull(),
+	topic: text().notNull(),
+	entityType: text("entity_type").notNull(),
+	entityId: uuid("entity_id"),
+	occurredAt: timestamp("occurred_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+}, (table) => [
+	index("domain_events_organization_idx").using("btree", table.organizationId.asc().nullsLast().op("int8_ops"), table.id.asc().nullsLast().op("int8_ops")),
+	foreignKey({
+			columns: [table.organizationId],
+			foreignColumns: [organizations.id],
+			name: "domain_events_organization_id_fkey"
+		}),
+	check("domain_events_entity_type_ck", sql`entity_type ~ '^[a-z_]{1,40}$'::text`),
+	check("domain_events_topic_ck", sql`topic = ANY (ARRAY['approvals'::text, 'reports'::text, 'tasks'::text, 'ledger'::text, 'mail'::text, 'imports'::text, 'calendar'::text, 'notifications'::text, 'comparisons'::text, 'company'::text, 'initiatives'::text])`),
+]);
+
 export const invoiceBalances = pgView("invoice_balances", {	invoiceId: uuid("invoice_id"),
 	organizationId: uuid("organization_id"),
 	direction: text(),

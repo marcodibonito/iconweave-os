@@ -17,7 +17,7 @@ import {
 } from '@iconweave/contracts';
 import Link from 'next/link';
 import { requestInitiativeOpinion } from '../app/iniziative/review-actions';
-import { isActiveReport, reportHref, reportTask, shortOutcome } from '../lib/agent-report-labels';
+import { reportHref, reportTask, shortOutcome } from '../lib/agent-report-labels';
 import { apiGet } from '../lib/api-data';
 import { formatDateTime } from '../lib/format';
 import {
@@ -34,7 +34,7 @@ import {
 } from '../lib/initiative-review-labels';
 import { BUDGET_HREF } from '../lib/model-budget-labels';
 import { ReportFacts, ReportOutcome, ReportPreflight, ReportRequestButton, ReportStatusPill } from './agent-reports';
-import { AutoRefresh } from './auto-refresh';
+import { LiveTopics } from './live-updates';
 import { CollapsibleCard } from './collapsible-card';
 import { InitiativeOpinionText } from './initiative-review';
 import { Notice, Pill } from './ui';
@@ -99,7 +99,6 @@ async function OpinionCard({
     stale: stale.length > 0,
     checksPassed: checks === null ? null : checks.passed,
   });
-  const refreshing = (preflight?.kind === 'ok' && preflight.data.pending !== null) || (latestItem !== null && isActiveReport(latestItem.status));
   const action = requestInitiativeOpinion.bind(null, taskKey, initiativeId);
 
   return (
@@ -113,7 +112,7 @@ async function OpinionCard({
         </Pill>
       ))}
     >
-      <AutoRefresh active={refreshing} />
+      <LiveTopics topics={['reports', 'initiatives']} />
       <p className="card-note">{task.intro}</p>
 
       <h3 className="report-subtitle">Chiedi {taskKey === 'ceo.initiative_recommendation' ? 'la raccomandazione' : 'il parere'}</h3>

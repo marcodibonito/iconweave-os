@@ -14,7 +14,7 @@ import {
 } from '@iconweave/contracts';
 import Link from 'next/link';
 import { requestInitiativeDossier } from '../app/iniziative/dossier-actions';
-import { isActiveReport, reportHref, shortOutcome } from '../lib/agent-report-labels';
+import { reportHref, shortOutcome } from '../lib/agent-report-labels';
 import { apiGet } from '../lib/api-data';
 import { formatDateTime } from '../lib/format';
 import {
@@ -25,7 +25,7 @@ import {
 } from '../lib/initiative-dossier-labels';
 import { BUDGET_HREF } from '../lib/model-budget-labels';
 import { ReportFacts, ReportOutcome, ReportPreflight, ReportRequestButton, ReportStatusPill } from './agent-reports';
-import { AutoRefresh } from './auto-refresh';
+import { LiveTopics } from './live-updates';
 import { InitiativeDossierText } from './initiative-dossier';
 import { Notice } from './ui';
 
@@ -44,7 +44,6 @@ export async function InitiativeDossierSection({ initiativeId, version, open }: 
   const items = history.kind === 'ok' ? history.data.items : [];
   const latestItem = items[0] ?? null;
   const latest = latestItem ? await apiGet<AgentReportResponse>(`/agent-reports/${encodeURIComponent(latestItem.id)}`) : null;
-  const refreshing = (preflight?.kind === 'ok' && preflight.data.pending !== null) || (latestItem !== null && isActiveReport(latestItem.status));
   const action = requestInitiativeDossier.bind(null, initiativeId);
   const stale =
     latest?.kind === 'ok' && latest.data.status === 'completed'
@@ -57,7 +56,7 @@ export async function InitiativeDossierSection({ initiativeId, version, open }: 
 
   return (
     <div className="report-text">
-      <AutoRefresh active={refreshing} />
+      <LiveTopics topics={['reports', 'initiatives']} />
 
       <h3 className="report-subtitle">Chiedi un dossier</h3>
       {preflight === null ? (

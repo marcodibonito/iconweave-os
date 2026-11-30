@@ -13,6 +13,7 @@ import {
   ChevronLeft,
   ChevronRight,
   CircleExclamationPoint,
+  CirclePause,
   ClipboardCheck,
   Clock,
   Euro,
@@ -30,6 +31,7 @@ import {
   Mail,
   Package,
   Plus,
+  Radio,
   ReceiptEuro,
   Repeat,
   Scale,
@@ -42,6 +44,7 @@ import {
   Star,
   StickyNote,
   TriangleExclamationPoint,
+  Unplug,
   Users,
   Wallet,
 } from 'lucide-react';
@@ -141,3 +144,9 @@ export const BankIcon = fromLucide(Wallet, 'BankIcon');
 export const ExpenseIcon = fromLucide(ReceiptEuro, 'ExpenseIcon');
 /** Bilancio gestionale: la bilancia (competenza, cassa e saldi dell'anno). */
 export const BalanceSheetIcon = fromLucide(Scale, 'BalanceSheetIcon');
+/** Aggiornamenti in tempo reale attivi: l'antenna che trasmette. */
+export const LiveIcon = fromLucide(Radio, 'LiveIcon');
+/** Novità in attesa mentre si scrive in un modulo: il cerchio della pausa. */
+export const PauseIcon = fromLucide(CirclePause, 'PauseIcon');
+/** Collegamento in tempo reale interrotto: la spina staccata. */
+export const UnpluggedIcon = fromLucide(Unplug, 'UnpluggedIcon');

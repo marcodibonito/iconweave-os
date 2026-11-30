@@ -32,6 +32,7 @@ import {
   TaxIcon,
 } from './icons';
 import { EmergencyStopNotice } from './governance';
+import { LiveStatus, LiveUpdatesProvider } from './live-updates';
 import { SidebarLogo } from './sidebar-logo';
 import { buttonClass } from './ui';
 import { apiGet } from '../lib/api-data';
@@ -273,7 +274,7 @@ export async function DashboardShell({ active, header, sidebarFooter, banner, st
   const uncertain = counts.impostazioni ?? 0;
   const settingsLabel = countedLabel(SERVICE_ITEM, uncertain);
   const bellLabel = waiting > 0 ? `Da guardare: ${waiting} ${waiting === 1 ? 'cosa in attesa' : 'cose in attesa'}` : 'Da guardare';
-  return (
+  const shell = (
     <div className="shell">
       {themeStyle !== '' && <style>{themeStyle}</style>}
       <a className="skip-link" href="#contenuto">
@@ -320,6 +321,8 @@ export async function DashboardShell({ active, header, sidebarFooter, banner, st
               <input id="cerca-clienti" className="ui-input" type="search" name="q" placeholder="Cerca un cliente…" maxLength={200} />
             </form>
             <div className="topbar-tools">
+              {/* Stato degli aggiornamenti in tempo reale (solo nelle pagine riservate, con il flusso aperto). */}
+              <LiveStatus />
               <Link href="/#da-guardare" className="topbar-icon" aria-label={bellLabel} title={bellLabel}>
                 <BellIcon size={21} />
                 {waiting > 0 && (
@@ -361,4 +364,8 @@ export async function DashboardShell({ active, header, sidebarFooter, banner, st
       </div>
     </div>
   );
+  // Aggiornamenti in tempo reale: un solo flusso per scheda, con gli argomenti dei numeri sulle icone, della fascia
+  // dell'arresto e di «Da guardare»; le pagine aggiungono i loro con <LiveTopics>. L'anteprima dello stile (senza API)
+  // non apre il flusso.
+  return stopNotice ? <LiveUpdatesProvider>{shell}</LiveUpdatesProvider> : shell;
 }

@@ -1022,6 +1022,34 @@ body:has(.shell) { background: var(--panel); }
 /* Pulsante chiaro con il quadratino colorato a destra, come «Export data» nel riferimento */
 .topbar-light { gap: var(--space-3); padding-right: 0.375rem; }
 .topbar-light-chip { display: inline-grid; place-items: center; width: 2rem; height: 2rem; border-radius: var(--radius-xs); background: var(--base); color: var(--on-base); }
+/*
+ * Indicatore degli aggiornamenti in tempo reale (puntata 63): icona e parola, mai solo il colore. Il testo intero è
+ * sempre nel documento (lettori di schermo); sul telefono si vede la forma breve. Con le novità in attesa è un pulsante.
+ */
+.live-status { display: inline-flex; align-items: center; min-height: 2.5rem; color: var(--text-2); font-size: var(--text-note); font-weight: 600; white-space: nowrap; }
+.live-status > svg, .live-status-button > svg { flex: none; }
+.live-status, .live-status-button { gap: var(--space-2); }
+.live-status-short { display: none; }
+.live-status-live { color: var(--success-text); }
+.live-status-connecting { color: var(--text-3); }
+.live-status-broken { padding: 0 var(--space-3); border-radius: 999px; background: var(--amber-bg); color: var(--amber-text); }
+.live-status-pending { color: var(--amber-text); }
+.live-status-button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.5rem;
+  padding: 0 var(--space-3);
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  background: var(--amber-bg);
+  color: inherit;
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+  cursor: pointer;
+}
+.live-status-button:hover { background: var(--surface-hover); }
+.live-status-demo { display: flex; flex-wrap: wrap; gap: var(--space-3); margin: var(--space-3) 0 0; padding: 0; list-style: none; }
 
 /* ——— 5. Home ——— */
 
@@ -2507,6 +2535,11 @@ a.calv-item-event:hover { text-decoration: underline; }
   .topbar-light { padding-right: 0.25rem; }
   .topbar-light-chip { width: 1.75rem; height: 1.75rem; }
   .topbar-icon { width: 40px; height: 40px; }
+  /* Indicatore del tempo reale: forma breve, il testo intero resta per i lettori di schermo */
+  .live-status { margin-right: auto; }
+  .live-status-long { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .live-status-short { display: inline; }
+  .live-status-button, .live-status-broken { padding: 0 var(--space-2); }
   .topbar-search { min-width: 0; }
 
   .home-grid { grid-template-columns: minmax(0, 1fr); }

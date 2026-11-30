@@ -1,6 +1,6 @@
 import { type FicConnectionResponse, type FicWriteConnectionResponse, IMPORT_STATUSES, type ImportRunResponse, type ListResponse } from '@iconweave/contracts';
 import Link from 'next/link';
-import { AutoRefresh } from '../../../components/auto-refresh';
+import { LiveTopics } from '../../../components/live-updates';
 import { FicWriteStatus } from '../../../components/fic-payments';
 import { InvoiceIcon } from '../../../components/icons';
 import { ConnectionStatus, ImportButton, ImportRunsTable, ImportStatusPill, importOutcomeText, InvoiceTabs } from '../../../components/invoices';
@@ -8,7 +8,7 @@ import { Card, DataList, EmptyState, FilterLinks, Notice, PageHeader, Pagination
 import { WorkPage } from '../../../components/work-page';
 import { apiGet } from '../../../lib/api-data';
 import { formatDateTime } from '../../../lib/format';
-import { IMPORT_STATUS, IMPORT_TRIGGER, isActiveImport } from '../../../lib/invoice-labels';
+import { IMPORT_STATUS, IMPORT_TRIGGER } from '../../../lib/invoice-labels';
 import { apiListQuery, type FilterSpec, listHref, type ListParams, listPagination, readListParams, type SearchParams } from '../../../lib/list-params';
 import { requireOwner } from '../../../lib/session';
 import { ServiceUnavailable } from '../../service-unavailable';
@@ -32,8 +32,6 @@ export default async function ImportsPage({ searchParams }: { searchParams: Prom
   const activeRun = connection.kind === 'ok' ? connection.data.activeRun : null;
   const shown = activeRun ?? (connection.kind === 'ok' ? connection.data.lastRun : null);
   const status = params.filters.stato;
-  // Si aggiorna finché un'importazione è in coda o in corso (anche una mostrata nell'elenco).
-  const refreshing = activeRun !== null || (runs.kind === 'ok' && runs.data.items.some((run) => isActiveImport(run.status)));
 
   return (
     <WorkPage
@@ -47,7 +45,7 @@ export default async function ImportsPage({ searchParams }: { searchParams: Prom
         />
       }
     >
-      <AutoRefresh active={refreshing} />
+      <LiveTopics topics={['imports']} />
       <div className="grid">
         <Card title="Collegamento a Fatture in Cloud" className="span-7">
           {connection.kind === 'ok' ? (
@@ -73,7 +71,7 @@ export default async function ImportsPage({ searchParams }: { searchParams: Prom
           )}
           {activeRun && (
             <p className="card-note" role="status">
-              La pagina si aggiorna da sola ogni pochi secondi finché l&apos;importazione è {activeRun.status === 'queued' ? 'in coda' : 'in corso'}.
+              La pagina si aggiorna da sola, appena cambia qualcosa, finché l&apos;importazione è {activeRun.status === 'queued' ? 'in coda' : 'in corso'}.
             </p>
           )}
         </Card>
