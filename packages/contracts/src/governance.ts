@@ -64,6 +64,8 @@ export const AUDIT_KINDS = [
   'manual_baseline_changed',
   // verbale di decisione di un gate G1–G5 (migrazione 0048): atto del proprietario, un documento che non cambia nulla
   'gate_decision_recorded',
+  // impostazioni dei backup (migrazione 0062): atto del proprietario, motivo facoltativo
+  'backup_settings_changed',
 ] as const;
 export type AuditKind = (typeof AUDIT_KINDS)[number];
 

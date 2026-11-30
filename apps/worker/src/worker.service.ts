@@ -38,6 +38,9 @@ import { startNotificationWorkers } from './notifications/queue.js';
 import { startVerificationWorkers } from './reconciliation/queue.js';
 import { LedgerVerifier } from './reconciliation/verifier.js';
 import { runStartupStep } from './safe-steps.js';
+import { describeBackupConfig, inspectBackupConfig, readBackupConfig } from './backups/config.js';
+import { BackupScheduler, declareBackupConfig, sendBackupInTransaction, startBackupWorkers } from './backups/queue.js';
+import { BackupRunner } from './backups/runner.js';
 
 export const WORKER_OPTIONS = Symbol('WORKER_OPTIONS');
 
@@ -238,12 +241,20 @@ export class WorkerService implements OnApplicationBootstrap, OnApplicationShutd
     const comparisons = new ModelComparisonRunner({ db, gateway: this.modelGateway, send: sendModelComparisonInTransaction(boss), logger: this.logger });
     await step('confronti tra modelli rimasti a metà', () => comparisons.expire());
     await startModelComparisonWorkers({ boss, runner: comparisons, logger: this.logger });
+    // Backup cifrati e prova di ripristino (T12): chiave, cartella e comandi li legge solo il worker; nel database solo
+    // «configurato sì o no», i problemi a codici chiusi e l'impronta della chiave. L'arresto di emergenza non li ferma.
+    const backupConfig = await inspectBackupConfig(readBackupConfig(env, this.options.projectRoot ?? DEFAULT_PROJECT_ROOT));
+    const backupRunner = new BackupRunner({ db, databaseUrl: this.options.databaseUrl, config: backupConfig, logger: this.logger });
+    await step('dichiarazione dei backup', () => declareBackupConfig(db, backupConfig, new Date()));
+    await step('backup rimasti a metà', () => backupRunner.expire());
+    const backupScheduler = new BackupScheduler({ db, runner: backupRunner, send: sendBackupInTransaction(boss), logger: this.logger });
+    await startBackupWorkers({ boss, runner: backupRunner, scheduler: backupScheduler, logger: this.logger });
     // Solo «configurato / non configurato»: mai i valori.
     this.logger.log(
       `Worker avviato: database e coda collegati; Fatture in Cloud ${provider.configured ? 'configurato' : 'non configurato (FIC_ACCESS_TOKEN o FIC_COMPANY_ID mancanti)'}; ` +
         `posta ${gmail.configured ? 'configurata' : 'non configurata (manca una delle variabili GMAIL_*)'}; ` +
         `calendario ${calendar.configured ? 'configurato' : 'non configurato (manca una delle variabili GCAL_*)'}; ` +
-        `${mailSend.status}; ${ficWrite.status}; ${describeNotificationConfig(notificationConfig)}; ${models.status}`,
+        `${mailSend.status}; ${ficWrite.status}; ${describeNotificationConfig(notificationConfig)}; ${models.status}; ${describeBackupConfig(backupConfig)}`,
     );
   }
 

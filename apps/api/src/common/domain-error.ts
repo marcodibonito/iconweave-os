@@ -2,6 +2,7 @@ import type { CommissionRuleCode } from '@iconweave/core';
 import type {
   ActionErrorCode,
   AgentTaskErrorCode,
+  BackupApiErrorCode,
   BankErrorCode,
   ExpenseErrorCode,
   GateErrorCode,
@@ -105,6 +106,8 @@ export type DomainErrorCode =
   | ExpenseErrorCode
   // azioni logiche (verifica di un'azione mai arrivata al registro)
   | ActionErrorCode
+  // backup cifrati e prova di ripristino
+  | BackupApiErrorCode
   // flusso degli eventi in tempo reale: troppi flussi aperti per la stessa sessione
   | 'EVENT_STREAM_LIMIT'
   | CommissionRuleCode;
@@ -122,6 +125,14 @@ const statusByCode: Record<DomainErrorCode, number> = {
   SERVICE_ITEM_IN_USE: 409,
   // troppi flussi degli eventi aperti dalla stessa sessione (schede del browser)
   EVENT_STREAM_LIMIT: 429,
+  // backup: una sola esecuzione alla volta per tutto il database (corpo con `runId`); worker senza chiave, cartella o
+  // comandi (corpo con `issues`); copia non provabile (non riuscita, file tolto); impostazioni cambiate da un'altra
+  // pagina; valore non ammesso (`field`)
+  BACKUP_RUN_PENDING: 409,
+  BACKUP_NOT_CONFIGURED: 409,
+  BACKUP_NOT_RESTORABLE: 409,
+  BACKUP_SETTINGS_VERSION_CONFLICT: 409,
+  BACKUP_SETTINGS_INVALID: 422,
   // il Governor nega l'invio (per esempio capability mancante): nessuna email, nessuna richiesta di consenso
   OUTBOUND_EMAIL_DENIED: 422,
   // destinatario che non è l'indirizzo del record in anagrafica

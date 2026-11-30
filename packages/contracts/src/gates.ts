@@ -36,6 +36,7 @@ export const GATE_EVIDENCE_REASON_VALUES = [
   'NOT_CONFIGURED',
   'RECONFIGURE_REQUIRED',
   'NEVER_SENT',
+  'RESTORE_TOO_OLD',
 ] as const;
 export type GateEvidenceReasonValue = (typeof GATE_EVIDENCE_REASON_VALUES)[number];
 
@@ -78,7 +79,7 @@ export const GATE_EVIDENCE_CATALOG: Readonly<Record<GateKeyValue, ReadonlyArray<
     { code: 'EMERGENCY_STOP_EXERCISED', kind: 'system' },
     { code: 'TELEGRAM_ALERTS_WORKING', kind: 'system' },
     { code: 'LEDGER_NO_STALE_UNKNOWN', kind: 'system' },
-    { code: 'RESTORE_TESTED', kind: 'owner' },
+    { code: 'RESTORE_TEST_RECENT', kind: 'system' },
     { code: 'KILL_SWITCH_IN_FLIGHT', kind: 'owner' },
     { code: 'OWNERS_OPERATIONAL', kind: 'owner' },
   ],

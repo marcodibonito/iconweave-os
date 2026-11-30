@@ -24,6 +24,7 @@ export const NOTIFICATION_KINDS = [
   'agent_report_ready',
   'agent_report_failed',
   'model_override_expiring',
+  'backup_failed',
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
@@ -31,7 +32,7 @@ export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
  * Gruppi che il proprietario accende o spegne nelle preferenze. L'arresto di emergenza e la prova non hanno gruppo:
  * partono sempre (anche di notte).
  */
-export const NOTIFICATION_GROUPS = ['approvals', 'uncertain', 'failures', 'digest', 'model_budget', 'agent_reports', 'model_overrides'] as const;
+export const NOTIFICATION_GROUPS = ['approvals', 'uncertain', 'failures', 'digest', 'model_budget', 'agent_reports', 'model_overrides', 'backups'] as const;
 export type NotificationGroup = (typeof NOTIFICATION_GROUPS)[number];
 
 export const NOTIFICATION_KIND_GROUP: Readonly<Record<NotificationKind, NotificationGroup | null>> = {
@@ -49,6 +50,7 @@ export const NOTIFICATION_KIND_GROUP: Readonly<Record<NotificationKind, Notifica
   agent_report_ready: 'agent_reports',
   agent_report_failed: 'agent_reports',
   model_override_expiring: 'model_overrides',
+  backup_failed: 'backups',
 };
 
 /** Tipi che partono subito anche nel silenzio notturno e anche con il loro gruppo spento. */
@@ -72,6 +74,8 @@ export const NOTIFICATION_KEY_PREFIX: Readonly<Record<NotificationKind, string>>
   agent_report_failed: 'agent-report',
   // Una sola chiave per forzatura: una forzatura rinnovata è una riga nuova, con il suo avviso.
   model_override_expiring: 'model-override-expiring',
+  // Una chiave per esecuzione non riuscita (copia o prova), oppure per copia riuscita diventata più vecchia di 24 ore.
+  backup_failed: 'backup-failed',
 };
 
 /** Soglia del secondo avviso su un'azione incerta: la stessa di `UNCERTAIN_ESCALATION_HOURS` dell'API. */
@@ -109,6 +113,7 @@ export const NOTIFICATION_LINK_PATH: Readonly<Record<NotificationKind, string>> 
   agent_report_ready: '/rapporti',
   agent_report_failed: '/rapporti',
   model_override_expiring: '/impostazioni/modelli/forzature',
+  backup_failed: '/impostazioni/backup',
 };
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -127,7 +132,7 @@ export interface NotificationSettings {
 
 /** Valori predefiniti: tutto acceso, silenzio 21:00–07:00, riepilogo alle 07:30 (roadmap: «briefing 07:30»). */
 export const DEFAULT_NOTIFICATION_SETTINGS: NotificationSettings = Object.freeze({
-  enabled: Object.freeze({ approvals: true, uncertain: true, failures: true, digest: true, model_budget: true, agent_reports: true, model_overrides: true }),
+  enabled: Object.freeze({ approvals: true, uncertain: true, failures: true, digest: true, model_budget: true, agent_reports: true, model_overrides: true, backups: true }),
   quietStartMinute: 21 * 60,
   quietEndMinute: 7 * 60,
   digestMinute: 7 * 60 + 30,
@@ -281,6 +286,13 @@ export interface NotificationFacts {
    * messaggio. Facoltativo: assente ⇒ nessun avviso, e un avviso in attesa di questo tipo non è più vero.
    */
   expiringOverrideIds?: readonly string[] | null;
+  /**
+   * Problemi dei backup (migrazione 0062): esecuzioni non riuscite (copia o prova di ripristino) finite dopo
+   * l'attivazione del canale e nelle ultime 24 ore, e, con la pianificazione accesa, la copia riuscita più recente
+   * diventata più vecchia di 24 ore (l'identificativo è quello della copia, così l'avviso parte una volta per copia).
+   * Facoltativo: assente ⇒ nessun avviso.
+   */
+  backupProblemIds?: readonly string[] | null;
 }
 
 /** Un rapporto pianificato finito: solo identificativo, compito e codici chiusi (mai il testo del modello). */
@@ -494,6 +506,8 @@ export function planNotifications(input: {
   }
   // Forzature in scadenza: un avviso per forzatura (chiave `model-override-expiring:<id>`), una volta sola.
   for (const id of facts.expiringOverrideIds ?? []) add('model_override_expiring', id, id);
+  // Backup: un avviso per esecuzione non riuscita o per copia diventata troppo vecchia, una volta sola.
+  for (const id of facts.backupProblemIds ?? []) add('backup_failed', id, id);
   return drafts;
 }
 
@@ -580,6 +594,7 @@ const LINE_ORDER: readonly NotificationKind[] = [
   'calendar_failed',
   'model_budget_threshold',
   'model_override_expiring',
+  'backup_failed',
   'agent_report_ready',
   'agent_report_failed',
   'test',
@@ -669,6 +684,12 @@ export function lineText(line: NotificationLine): string {
         n,
         `Una forzatura dei modelli scade entro ${OVERRIDE_RENEW_WINDOW_DAYS} giorni: si può rinnovare.`,
         (c) => `${c} forzature dei modelli scadono entro ${OVERRIDE_RENEW_WINDOW_DAYS} giorni: si possono rinnovare.`,
+      );
+    case 'backup_failed':
+      return plural(
+        n,
+        'Backup: una copia o una prova di ripristino non è riuscita, oppure l’ultima copia ha più di 24 ore.',
+        (c) => `Backup: ${c} problemi (copie o prove di ripristino non riuscite, o ultima copia più vecchia di 24 ore).`,
       );
     case 'test':
       return 'Prova di collegamento: le notifiche di Iconweave OS arrivano qui.';

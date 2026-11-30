@@ -50,6 +50,8 @@ const empty: GateFacts = {
   telegramConfigured: false,
   telegramReconfigureRequired: false,
   telegramMessagesSent: 0,
+  restoreTestsPassed: 0,
+  restoreTestsPassedRecent: 0,
 };
 
 const full: GateFacts = {
@@ -74,6 +76,8 @@ const full: GateFacts = {
   emergencyStopReleases: 1,
   telegramConfigured: true,
   telegramMessagesSent: 4,
+  restoreTestsPassed: 3,
+  restoreTestsPassedRecent: 1,
 };
 
 const outcomeOf = (gate: (typeof GATE_KEYS)[number], facts: GateFacts, code: string) => {
@@ -195,6 +199,14 @@ describe('valutazione', () => {
     expect(outcomeOf('G5', empty, 'TELEGRAM_ALERTS_WORKING').reason).toBe('NOT_CONFIGURED');
     expect(outcomeOf('G5', { ...full, telegramReconfigureRequired: true }, 'TELEGRAM_ALERTS_WORKING').reason).toBe('RECONFIGURE_REQUIRED');
     expect(outcomeOf('G5', { ...full, telegramMessagesSent: 0 }, 'TELEGRAM_ALERTS_WORKING').reason).toBe('NEVER_SENT');
+  });
+
+  it('G5 (T12): prova di ripristino riuscita recente dal sistema, non più attestata', () => {
+    expect(gateEvidenceCodes('G5', 'system')).toContain('RESTORE_TEST_RECENT');
+    expect(gateEvidenceCodes('G5', 'owner')).not.toContain('RESTORE_TESTED');
+    expect(outcomeOf('G5', empty, 'RESTORE_TEST_RECENT')).toEqual({ outcome: 'not_met', reason: 'NONE_FOUND' });
+    expect(outcomeOf('G5', { ...empty, restoreTestsPassed: 2 }, 'RESTORE_TEST_RECENT')).toEqual({ outcome: 'not_met', reason: 'RESTORE_TOO_OLD' });
+    expect(outcomeOf('G5', { ...empty, restoreTestsPassed: 2, restoreTestsPassedRecent: 1 }, 'RESTORE_TEST_RECENT')).toEqual({ outcome: 'met', reason: null });
   });
 
   it('conteggi per esito e elenco delle non soddisfatte (non valutabili comprese), nell’ordine', () => {

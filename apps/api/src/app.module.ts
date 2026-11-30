@@ -8,6 +8,7 @@ import { FicPaymentsModule } from './fic-payments/fic-payments.module.js';
 import { ExpensesModule } from './expenses/expenses.module.js';
 import { ManagementAccountsModule } from './management-accounts/management-accounts.module.js';
 import { ActionsModule } from './actions/actions.module.js';
+import { BackupsModule } from './backups/backups.module.js';
 import { AuthController } from './auth/auth.controller.js';
 import { CalendarModule } from './calendar/calendar.module.js';
 import { ClientsModule } from './clients/clients.module.js';
@@ -83,6 +84,7 @@ export class AppModule {
         ExpensesModule,
         ManagementAccountsModule,
         ActionsModule,
+        BackupsModule,
         EventsModule.register(options.eventStream),
       ],
       controllers: [HealthController, AuthController, MeController],

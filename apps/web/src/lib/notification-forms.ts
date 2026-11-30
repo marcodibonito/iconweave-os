@@ -12,6 +12,7 @@ export const NOTIFICATION_SETTINGS_FIELDS = [
   'modelBudgetEnabled',
   'agentReportsEnabled',
   'modelOverridesEnabled',
+  'backupsEnabled',
   'quietStart',
   'quietEnd',
   'digestAt',
@@ -35,6 +36,7 @@ export const notificationSettingsSpec: FormSpec<NotificationSettingsUpdate> = {
     modelBudgetEnabled: checked(form, 'modelBudgetEnabled'),
     agentReportsEnabled: checked(form, 'agentReportsEnabled'),
     modelOverridesEnabled: checked(form, 'modelOverridesEnabled'),
+    backupsEnabled: checked(form, 'backupsEnabled'),
     quietStart: text(form, 'quietStart').trim(),
     quietEnd: text(form, 'quietEnd').trim(),
     digestAt: text(form, 'digestAt').trim(),
@@ -65,7 +67,7 @@ export function groupsTurnedOff(before: Readonly<Record<EnabledField, boolean>>,
   return ENABLED_FIELDS.filter((field) => before[field] && !checked(form, field));
 }
 
-export const ENABLED_FIELDS = ['approvalsEnabled', 'uncertainEnabled', 'failuresEnabled', 'digestEnabled', 'modelBudgetEnabled', 'agentReportsEnabled', 'modelOverridesEnabled'] as const;
+export const ENABLED_FIELDS = ['approvalsEnabled', 'uncertainEnabled', 'failuresEnabled', 'digestEnabled', 'modelBudgetEnabled', 'agentReportsEnabled', 'modelOverridesEnabled', 'backupsEnabled'] as const;
 export type EnabledField = (typeof ENABLED_FIELDS)[number];
 
 export const NOTIFICATION_FORM_SPECS = {

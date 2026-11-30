@@ -2079,8 +2079,46 @@ dopo 3 errori o un 401/429/503 «Collegamento interrotto: aggiorno ogni 30 secon
 breve sul telefono), icone `LiveIcon`, `PauseIcon`, `UnpluggedIcon`; demo in `/anteprima-stile`. Punti aperti: `domain_events`
 non ha ancora una regola di conservazione; gli identificativi possono arrivare al commit fuori ordine (attenuato, non
 escluso); gli aiuti `shouldAutoRefresh*` dei lib non sono più usati dalle pagine.
-Prove: 4256 senza database (core 853, governor 129, contratti 488, database 67, integrations 366, API 125, worker 142,
-interfaccia 2086), 2040 su PostgreSQL reale (database 834, integrations 167, API 801, worker 238). Tutto il resto indicato qui
+Backup cifrati e prova di ripristino (30/11/2026, Prompt 1 della puntata 64; baseline sezione 23 «Disponibilità e
+ripristino», sezioni 25, 27 (T12) e 28 (G5); scelte del proprietario: cartella locale fuori dal repository per ora, la copia
+esterna arriverà con D04; chiave AES-256-GCM nostra; `pg_dump` del container; nessuna copia vera ancora fatta, chiave non
+ancora generata; demo provate nel browser anche a 375 px, pagine vere non ancora aperte). La migrazione 0062 aggiunge
+`backup_runs` (tipo `backup|restore_test`, origine `manual|scheduled`, stati `queued→running→completed|failed` e
+`queued→failed` dal trigger, file, dimensione, SHA-256 del file cifrato, impronta della chiave, migrazioni e tabelle contate,
+codici d'errore chiusi, per la prova la copia provata, i controlli e la durata; righe finite immutabili, nessuna
+cancellazione; una sola esecuzione `queued|running` per tutto il database con un indice unico parziale),
+`backup_settings_versions` (sola aggiunta, versione dal trigger: accesa, ora, copie da tenere 1–90, giorni tra le prove
+1–90; spenta finché il proprietario non salva; proposti 03:00, 14 copie, prova ogni 7 giorni, mai applicati da soli) e
+`backup_status` (dichiarazione del worker: configurato, codici dei problemi, impronta della chiave, mai i valori): 88
+tabelle; audit `backup_settings_changed`, notifica `backup_failed` nel gruppo spegnibile `backups` (testo fisso, link
+`/impostazioni/backup`), argomento `backups` degli eventi di dominio. La copia riguarda l'intero database, non un'azienda
+(punto aperto per il SaaS). Regole pure in `packages/core/src/backup-rules.ts` (file `.iwbk`: testata `IWBK`, versione,
+impronta della chiave = primi 8 byte di SHA-256, IV di 12 byte, testata come dato autenticato, tag GCM in coda; nome
+`iconweave-<AAAAMMGG>-<HHMMSS>-<id>.iwbk`; rotazione solo dei file con quel nome; `BACKUP_RPO_HOURS` = 24 e
+`BACKUP_RTO_HOURS` = 8 proposti), schemi in `packages/contracts/src/backups.ts`, funzioni in `packages/database/src/backups.ts`.
+Worker (`apps/worker/src/backups/`): code `backup-run` (`retryLimit: 0`, compare-and-set, lease 600 s) e
+`backup-schedule-tick` ogni minuto (`stately`, copia del giorno e prova automatica quando dovute, nessun recupero dei turni
+persi, esecuzioni scadute chiuse `LEASE_EXPIRED` o `QUEUE_EXPIRED`); `BACKUP_ENCRYPTION_KEY`, `BACKUP_DIR` (assoluta, fuori
+dal progetto), `BACKUP_PG_DUMP_COMMAND` e `BACKUP_PG_RESTORE_COMMAND` (array JSON, `spawn` senza shell, password solo in
+`PGPASSWORD` dell'ambiente del comando) letti solo dal worker; `pg_dump -Fc` cifrato in streaming in un `.part` 600 (cartella
+700), fsync e rinomina. Prova di ripristino: decifra in un file temporaneo (chiave diversa ⇒ `KEY_MISMATCH`, file cambiato ⇒
+`FILE_TAMPERED`), crea `iw_restore_<16 hex>` sullo stesso server (`assertRestoreTarget` rifiuta il database di
+`DATABASE_URL`), `pg_restore`, controlla migrazioni contro il journal, tabelle, letture di registro, consensi, audit ed
+eventi, durata contro l'RTO; file temporaneo e database di prova sempre cancellati. L'arresto di emergenza non ferma i
+backup. `pnpm backup:setup` genera la chiave, la scrive nel `.env` (600) e la mostra una volta sola (non si rivede). API
+(`apps/api/src/backups/`, sotto `OwnerSessionGuard`): `GET /backups`, `GET /backups/summary` (con `external: false`),
+`GET /backups/{id}`, `POST /backups` (202; 409 `BACKUP_RUN_PENDING`, `BACKUP_NOT_CONFIGURED`), `POST
+/backups/{id}/restore-test`, `GET|PUT /backups/settings` (`expectedVersion`, 409 `BACKUP_SETTINGS_VERSION_CONFLICT`),
+`GET /backups/settings/versions`. Gate G5: l'attestazione `RESTORE_TESTED` diventa l'evidenza del sistema
+`RESTORE_TEST_RECENT` (prova riuscita con tutti i controlli negli ultimi 30 giorni; i verbali vecchi restano leggibili).
+Interfaccia: dodicesima scheda di Impostazioni «Backup» (`/impostazioni/backup`: passi dello stato con che cosa fare,
+avviso «copia non ancora esterna», ultima copia e ultima prova contro RPO e RTO, «Copia adesso» e «Prova il ripristino» con
+conferma, impostazioni con i valori proposti, elenco; `/impostazioni/backup/{id}` con impronte e controlli), riga nel
+riepilogo di Impostazioni e in «Da guardare» della Home, gruppo nelle notifiche; etichette in `lib/backup-labels.ts`,
+moduli in `lib/backup-forms.ts`, componenti in `components/backups.tsx`; demo in `/anteprima-stile`. Nota: `drizzle-kit
+pull` rigenera il predefinito `'{}'::text[]` di `backup_status.issues` come `[""]`; lo schema tipizzato tiene quello giusto.
+Prove: 4311 senza database (core 869, governor 129, contratti 488, database 67, integrations 366, API 128, worker 155,
+interfaccia 2109), 2076 su PostgreSQL reale (database 847, integrations 167, API 814, worker 248). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.
@@ -2214,6 +2252,9 @@ pnpm mail:send-setup     # consenso OAuth del solo invio (gmail.send) per la cas
 pnpm calendar:setup      # consenso OAuth del calendario (solo calendar.app.created): crea il calendario dedicato se
                          # GCAL_CALENDAR_ID manca, scrive GCAL_REFRESH_TOKEN e GCAL_CALENDAR_ID in .env (600) senza
                          # mostrarli; da eseguire solo nel proprio terminale (vedi .env.example)
+pnpm backup:setup        # genera la chiave dei backup (AES-256), la scrive in .env (600) come BACKUP_ENCRYPTION_KEY e la
+                         # mostra UNA volta sola: conservala nel password manager, senza la chiave le copie non si leggono;
+                         # solo nel proprio terminale
 pnpm chatgpt:setup       # «Sign in with ChatGPT» dal browser (app locale, registrazione dinamica): salva le
                          # credenziali in CHATGPT_CREDENTIALS_FILE (fuori dal repository, 600) senza mostrarle; solo
                          # nel proprio terminale; --riautorizza rifà l'accesso con il client già rilasciato

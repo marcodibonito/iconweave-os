@@ -1,4 +1,4 @@
-import { GATE_ACCEPTANCE_MIN_SAMPLE, type GateFacts } from '@iconweave/core';
+import { GATE_ACCEPTANCE_MIN_SAMPLE, GATE_RESTORE_RECENT_DAYS, type GateFacts } from '@iconweave/core';
 import { sql } from 'drizzle-orm';
 import type { Database } from './index.js';
 
@@ -134,6 +134,12 @@ export async function readGateFactsIn(tx: GateFactsExecutor, input: GateFactsInp
     from (select 1) as one
     left join notification_channel c on c.organization_id = ${organizationId}`);
 
+  // Prove di ripristino riuscite (migrazione 0062): tutte, e quelle finite negli ultimi `GATE_RESTORE_RECENT_DAYS` giorni.
+  const restoreLimit = new Date(input.now.getTime() - GATE_RESTORE_RECENT_DAYS * 86_400_000).toISOString();
+  const [restore] = await tx.execute<{ passed: number; recent: number }>(sql`
+    select count(*)::int as passed, count(*) filter (where finished_at >= ${restoreLimit}::timestamptz)::int as recent
+    from backup_runs where organization_id = ${organizationId} and kind = 'restore_test' and status = 'completed'`);
+
   return {
     policyVersions: n(policy?.versions),
     approvalsConsumed: n(policy?.consumed),
@@ -160,5 +166,7 @@ export async function readGateFactsIn(tx: GateFactsExecutor, input: GateFactsInp
     telegramConfigured: telegram?.configured === true,
     telegramReconfigureRequired: telegram?.reconfigure === true,
     telegramMessagesSent: n(telegram?.sent),
+    restoreTestsPassed: n(restore?.passed),
+    restoreTestsPassedRecent: n(restore?.recent),
   };
 }

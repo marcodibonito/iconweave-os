@@ -95,6 +95,7 @@ describe('tipi, gruppi e filtri', () => {
       'modelBudgetEnabled',
       'agentReportsEnabled',
       'modelOverridesEnabled',
+      'backupsEnabled',
     ]);
   });
 
@@ -103,6 +104,13 @@ describe('tipi, gruppi e filtri', () => {
     expect(NOTIFICATION_GROUP.model_overrides.text).toContain('ultimi 7 giorni');
     expect(NOTIFICATION_GROUP.model_overrides.text).toContain('Mai il motivo');
     expect(NOTIFICATION_GROUP.model_overrides.text).toContain('silenzio notturno');
+  });
+
+  it('T12 · backup da guardare: tipo in parole e gruppo, mai file, chiavi o errori', () => {
+    expect(kindLabel('backup_failed')).toBe('Backup da guardare');
+    expect(NOTIFICATION_GROUP.backups.field).toBe('backupsEnabled');
+    expect(NOTIFICATION_GROUP.backups.text).toContain('Mai nomi di file');
+    expect(NOTIFICATION_GROUP.backups.text).toContain('silenzio notturno');
   });
 
   it("l'arresto di emergenza non dipende dall'interruttore degli errori: lo dice", () => {

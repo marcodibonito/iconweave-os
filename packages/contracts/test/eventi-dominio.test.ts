@@ -12,8 +12,8 @@ import {
 } from '../src/index.js';
 
 describe('eventi di dominio', () => {
-  it('gli argomenti sono quelli del CHECK della migrazione 0061', () => {
-    const sql = readFileSync(new URL('../../database/drizzle/0061_eventi_dominio.sql', import.meta.url), 'utf8');
+  it("gli argomenti sono quelli del CHECK più recente (migrazione 0062, che aggiunge 'backups')", () => {
+    const sql = readFileSync(new URL('../../database/drizzle/0062_backup.sql', import.meta.url), 'utf8');
     const check = /domain_events_topic_ck check \(topic in \(([^)]*)\)\)/.exec(sql);
     expect(check).not.toBeNull();
     const topics = [...(check?.[1] ?? '').matchAll(/'([a-z_]+)'/g)].map((m) => m[1]);
@@ -21,7 +21,9 @@ describe('eventi di dominio', () => {
   });
 
   it('i trigger usano solo argomenti ammessi', () => {
-    const sql = readFileSync(new URL('../../database/drizzle/0061_eventi_dominio.sql', import.meta.url), 'utf8');
+    const sql = ['0061_eventi_dominio.sql', '0062_backup.sql']
+      .map((name) => readFileSync(new URL(`../../database/drizzle/${name}`, import.meta.url), 'utf8'))
+      .join('\n');
     const used = [...sql.matchAll(/domain_event_emit\('([a-z_]+)', '([a-z_]+)'\)/g)];
     expect(used.length).toBeGreaterThan(10);
     for (const [, topic] of used) expect(isDomainEventTopic(topic)).toBe(true);

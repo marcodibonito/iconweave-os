@@ -18,6 +18,8 @@ export const DOMAIN_EVENT_TOPICS = [
   'comparisons',
   'company',
   'initiatives',
+  // backup e prove di ripristino (migrazione 0062)
+  'backups',
 ] as const;
 export type DomainEventTopic = (typeof DOMAIN_EVENT_TOPICS)[number];
 

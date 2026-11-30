@@ -439,6 +439,7 @@ export const AUDIT_KIND: Record<AuditKind, string> = {
   agent_report_verdict: 'Giudizio su un rapporto',
   manual_baseline_changed: 'Riferimento manuale di un compito cambiato',
   gate_decision_recorded: 'Verbale di un gate firmato',
+  backup_settings_changed: 'Impostazioni dei backup cambiate',
 };
 
 export const ACTOR_KIND: Record<'owner' | 'agent' | 'system', string> = {

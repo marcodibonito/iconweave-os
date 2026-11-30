@@ -112,6 +112,7 @@ export async function setSettings(
     modelBudget: boolean;
     agentReports: boolean;
     modelOverrides: boolean;
+    backups: boolean;
     quietStart: number;
     quietEnd: number;
     digestAt: number;
@@ -125,19 +126,21 @@ export async function setSettings(
     modelBudget: fields.modelBudget ?? true,
     agentReports: fields.agentReports ?? true,
     modelOverrides: fields.modelOverrides ?? true,
+    backups: fields.backups ?? true,
     quietStart: fields.quietStart ?? 0,
     quietEnd: fields.quietEnd ?? 0,
     digestAt: fields.digestAt ?? 450,
   };
   await db.execute(sql`
     insert into notification_settings (organization_id, approvals_enabled, uncertain_enabled, failures_enabled, digest_enabled,
-      model_budget_enabled, agent_reports_enabled, model_overrides_enabled, quiet_start_minute, quiet_end_minute, digest_minute, version, updated_by)
-    values (${organizationId}, ${row.approvals}, ${row.uncertain}, ${row.failures}, ${row.digest}, ${row.modelBudget}, ${row.agentReports}, ${row.modelOverrides}, ${row.quietStart},
+      model_budget_enabled, agent_reports_enabled, model_overrides_enabled, backups_enabled, quiet_start_minute, quiet_end_minute, digest_minute, version, updated_by)
+    values (${organizationId}, ${row.approvals}, ${row.uncertain}, ${row.failures}, ${row.digest}, ${row.modelBudget}, ${row.agentReports}, ${row.modelOverrides}, ${row.backups}, ${row.quietStart},
       ${row.quietEnd}, ${row.digestAt}, 1, ${userId})
     on conflict (organization_id) do update set approvals_enabled = excluded.approvals_enabled,
       uncertain_enabled = excluded.uncertain_enabled, failures_enabled = excluded.failures_enabled,
       digest_enabled = excluded.digest_enabled, model_budget_enabled = excluded.model_budget_enabled,
       agent_reports_enabled = excluded.agent_reports_enabled, model_overrides_enabled = excluded.model_overrides_enabled,
+      backups_enabled = excluded.backups_enabled,
       quiet_start_minute = excluded.quiet_start_minute,
       quiet_end_minute = excluded.quiet_end_minute, digest_minute = excluded.digest_minute,
       version = notification_settings.version + 1, updated_by = excluded.updated_by`);

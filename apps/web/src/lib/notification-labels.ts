@@ -35,6 +35,7 @@ export const NOTIFICATION_KIND: Record<NotificationKindValue, string> = {
   agent_report_ready: 'Rapporto pianificato pronto',
   agent_report_failed: 'Rapporto pianificato non riuscito',
   model_override_expiring: 'Forzatura dei modelli in scadenza',
+  backup_failed: 'Backup da guardare',
 };
 
 /** Parola di un tipo; un tipo che l'interfaccia non conosce si mostra così com'è. */
@@ -44,7 +45,7 @@ export const kindLabel = (kind: string): string => NOTIFICATION_KIND[kind as Not
 export const NOTIFICATION_GROUP: Record<
   NotificationGroupValue,
   {
-    field: 'approvalsEnabled' | 'uncertainEnabled' | 'failuresEnabled' | 'digestEnabled' | 'modelBudgetEnabled' | 'agentReportsEnabled' | 'modelOverridesEnabled';
+    field: 'approvalsEnabled' | 'uncertainEnabled' | 'failuresEnabled' | 'digestEnabled' | 'modelBudgetEnabled' | 'agentReportsEnabled' | 'modelOverridesEnabled' | 'backupsEnabled';
     label: string;
     text: string;
   }
@@ -83,6 +84,11 @@ export const NOTIFICATION_GROUP: Record<
     field: 'modelOverridesEnabled',
     label: 'Forzature dei modelli in scadenza',
     text: `Quando una forzatura della classe dei dati ancora attiva entra negli ultimi ${OVERRIDE_RENEW_WINDOW_DAYS} giorni prima della scadenza, cioè quando si può rinnovare: un avviso per forzatura, una volta sola, con il solo numero e il link alle forzature. Mai il motivo, il modello o l’agente. Una forzatura rinnovata è nuova e avviserà a sua volta. Rispetta il silenzio notturno.`,
+  },
+  backups: {
+    field: 'backupsEnabled',
+    label: 'Backup',
+    text: 'Quando una copia del database o una prova di ripristino non riesce, e quando con la pianificazione accesa l’ultima copia riuscita ha più di 24 ore: un avviso per caso, con il solo numero e il link alla scheda Backup. Mai nomi di file, chiavi o errori del comando. Rispetta il silenzio notturno.',
   },
 };
 
@@ -266,6 +272,7 @@ const LINK_PAGE: Record<string, string> = {
   '/amministrazione': 'Cruscotto',
   '/impostazioni/modelli/spesa': 'Modelli · Spesa',
   '/impostazioni/modelli/forzature': 'Modelli · Forzature',
+  '/impostazioni/backup': 'Impostazioni · Backup',
   '/rapporti': 'Rapporti',
 };
 

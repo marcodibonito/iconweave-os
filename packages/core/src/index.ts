@@ -8,6 +8,7 @@
 // costo dei risultati degli agenti confrontato con il lavoro manuale e del ciclo di vita delle iniziative e del loro diario (totale speso e residuo) e delle evidenze dei gate G1–G5 (mostrate, mai decise) e degli estratti conto CAMT.053 (IBAN, saldi, movimenti e chiave di deduplica) e dei profili di lettura degli estratti CSV ed Excel (anche il rapporto delle attività PayPal) e dei giroconti tra conti e della registrazione di incassi, pagamenti e storni su Fatture in Cloud (rata aperta, data, conto, elenco delle rate con una sola rata cambiata) e dell'elenco unico delle spese (fatture ricevute, uscite classificate, spese a mano, senza doppioni) e del bilancio gestionale (competenza, cassa, saldi a fine mese, crediti e debiti aperti). Nessuna dipendenza da framework, database, rete o LLM.
 export * from './agent-cost-rules.js';
 export * from './agent-task-rules.js';
+export * from './backup-rules.js';
 export * from './bank-file-profile-rules.js';
 export * from './budget-rules.js';
 export * from './calendar-rules.js';
