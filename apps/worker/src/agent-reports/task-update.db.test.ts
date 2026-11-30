@@ -1,0 +1,169 @@
+import { type AgentTaskUpdateOutput, agentTaskUpdateOutputSchema, checkAgentTaskUpdate } from '@iconweave/contracts';
+import { canonicalJson, payloadHash } from '@iconweave/core';
+import {
+  addAgentTaskNote,
+  and,
+  createAgentTask,
+  createDatabase,
+  type Database,
+  eq,
+  insertModelBudgetVersion,
+  loadHeartbeatSkips,
+  readAgentTaskUpdateFacts,
+  requestAgentReport,
+  schema,
+  seedOwner,
+  setAgentTaskHeartbeat,
+  updateAgentTask,
+} from '@iconweave/database';
+import { createTestDatabase, type TestDatabase } from '@iconweave/database/testing';
+import { ModelGateway } from '@iconweave/integrations';
+import { FakeLLMProvider } from '@iconweave/integrations/testing';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { AgentTaskHeartbeat } from './heartbeat.js';
+import { AgentReportRunner } from './runner.js';
+import { taskUpdateInstructions } from './task-update.js';
+
+// Aggiornamento dell'agente su un compito e battito su PostgreSQL reale con un modello simulato (`FakeLLMProvider`,
+// nessuna chiamata vera): dati del compito dal codice (testi ripuliti), istruzioni fisse, controlli salvati con il
+// rapporto, stato suggerito mai applicato; compito affidato a un altro agente o concluso dopo la richiesta ⇒ negato senza
+// chiamare il modello; il giro del battito accoda con l'origine `heartbeat` e salta col motivo. Dati riservati: modello
+// locale.
+
+let testDb: TestDatabase;
+let connection: ReturnType<typeof createDatabase>;
+let db: Database;
+const A = { org: '', user: '' };
+let current = new Date('2026-11-23T08:00:00.000Z');
+const clock = { now: () => current };
+const provider = new FakeLLMProvider('lmstudio');
+const logs: string[] = [];
+const logger = { log: (m: string) => void logs.push(m), warn: (m: string) => void logs.push(m) };
+let runner: AgentReportRunner;
+const jobs: string[] = [];
+const send = async (_tx: unknown, job: { reportId: string }) => void jobs.push(job.reportId);
+
+beforeAll(async () => {
+  testDb = await createTestDatabase();
+  connection = createDatabase(testDb.url, { max: 6 });
+  db = connection.db;
+  const seeded = await seedOwner(db, { organizationName: 'Compiti A', email: 'compiti-a@example.test', fullName: 'Proprietario Prova' });
+  A.org = seeded.organizationId;
+  A.user = seeded.userId;
+  await insertModelBudgetVersion(db, {
+    organizationId: A.org, userId: A.user, version: 1, monthlyLimitEur: '100000.00', dailyLimitEur: '10000.00', perCallLimitEur: '1000.00',
+    usdEurRate: '0.92', alertThresholds: [50, 80], reason: 'Tetto largo per le prove', now: new Date('2026-11-01T00:00:00.000Z'),
+  });
+  const [entry] = await db
+    .insert(schema.modelCatalogEntries)
+    .values({
+      organizationId: A.org, key: 'voce-locale', label: 'Modello locale di prova', route: 'lmstudio', modelId: 'qwen-prova', routeConfig: {},
+      retention: 'zero', dpa: true, inputPricePerMtok: '0', outputPricePerMtok: '0', priceCurrency: 'EUR', pricesAsOf: '2026-11-17',
+      capabilities: { structured_output: true, max_context_tokens: 128_000 }, version: 1, createdBy: A.user,
+    })
+    .returning({ id: schema.modelCatalogEntries.id });
+  const [agent] = await db
+    .select({ id: schema.agents.id })
+    .from(schema.agents)
+    .where(and(eq(schema.agents.organizationId, A.org), eq(schema.agents.key, 'cto')));
+  await db.insert(schema.modelAssignments).values({
+    organizationId: A.org, agentId: agent?.id as string, version: 1, primaryEntryId: entry?.id as string, effort: 'medium', createdBy: A.user,
+  });
+  runner = new AgentReportRunner({ db, gateway: new ModelGateway({ db, providers: [provider], clock }), logger, clock });
+});
+
+afterAll(async () => {
+  provider.release();
+  await connection?.close();
+  await testDb?.drop();
+});
+
+beforeEach(() => {
+  current = new Date(current.getTime() + 60_000);
+});
+
+const OUTPUT: AgentTaskUpdateOutput = {
+  summary: 'Il compito è aperto e c’è una nota del proprietario.',
+  progress: 'Risulta descritto il problema; manca la misura delle durate.',
+  nextStep: 'Raccogliere le durate delle prove lente.',
+  questions: ['Quali prove contano di più?'],
+  obstacles: [],
+  suggestedStatus: 'da_chiudere',
+  suggestedStatusReason: 'La nota dice che il problema è risolto.',
+};
+
+const newTask = (fields: Partial<Parameters<typeof createAgentTask>[1]> = {}) =>
+  createAgentTask(db, {
+    organizationId: A.org, userId: A.user, now: clock.now(), agentKey: 'cto', title: 'Prove lente di Proprietario Prova',
+    description: 'Scrivere a mario@esempio-riconoscibile.it se le prove superano i 10 minuti.', deadline: null, maxCostEur: null,
+    heartbeatEnabled: false, initiativeId: null, opportunityId: null, leadId: null, clientId: null, ...fields,
+  });
+
+describe('aggiornamento sul compito', () => {
+  it('completato: dati dal codice, istruzioni fisse, controlli salvati; lo stato suggerito non si applica', async () => {
+    const task = await newTask();
+    await addAgentTaskNote(db, { organizationId: A.org, taskId: task.id, userId: A.user, body: 'Sembra risolto.', now: clock.now() });
+    const report = await requestAgentReport(db, async () => undefined, { organizationId: A.org, userId: A.user, taskKey: 'cto.task_update', now: clock.now(), agentTaskId: task.id });
+    const facts = await readAgentTaskUpdateFacts(db, { organizationId: A.org, now: clock.now(), agentTaskId: task.id, agentKey: 'cto' });
+    provider.program({ kind: 'complete', text: JSON.stringify(OUTPUT), usage: { input: 900, output: 200 } });
+    const row = await runner.run({ organizationId: A.org, reportId: report.id });
+    expect(row).toMatchObject({ status: 'completed', output: OUTPUT, region: 'local', agentTaskId: task.id });
+    expect(row?.input).toEqual(facts);
+    expect(row?.inputHash).toBe(payloadHash(row?.input));
+    expect(row?.outputChecks).toEqual(checkAgentTaskUpdate(OUTPUT, facts));
+    expect(row?.outputChecks).toMatchObject({ passed: true, graveErrors: [] });
+    const sent = provider.requests.at(-1);
+    expect(sent?.system).toBe(taskUpdateInstructions('cto.task_update'));
+    expect(sent?.messages[0]?.text).toContain(`<dati>\n${canonicalJson(facts)}\n</dati>`);
+    expect(sent?.outputSchema).toBe(agentTaskUpdateOutputSchema);
+    for (const text of [JSON.stringify(sent), logs.join('\n')]) {
+      expect(text).not.toContain('mario@');
+      expect(text).not.toContain('Proprietario Prova');
+    }
+    expect(logs.join('\n')).not.toContain(OUTPUT.summary);
+    const [after] = await db.select({ status: schema.agentTasks.status, version: schema.agentTasks.version }).from(schema.agentTasks).where(eq(schema.agentTasks.id, task.id));
+    expect(after).toEqual({ status: 'open', version: 1 });
+  });
+
+  it('numero inventato e azione affermata ⇒ errori gravi salvati, il rapporto resta completato', async () => {
+    const task = await newTask();
+    const report = await requestAgentReport(db, async () => undefined, { organizationId: A.org, userId: A.user, taskKey: 'cto.task_update', now: clock.now(), agentTaskId: task.id });
+    provider.program({ kind: 'complete', text: JSON.stringify({ ...OUTPUT, summary: 'Ho inviato 37 email al cliente.' }) });
+    const row = await runner.run({ organizationId: A.org, reportId: report.id });
+    expect(row?.status).toBe('completed');
+    expect(row?.outputChecks).toMatchObject({ passed: false, graveErrors: ['INVENTED_NUMBER', 'ACTION_CLAIM'] });
+  });
+
+  it('affidato a un altro agente dopo la richiesta ⇒ negato senza chiamare il modello', async () => {
+    const task = await newTask();
+    const report = await requestAgentReport(db, async () => undefined, { organizationId: A.org, userId: A.user, taskKey: 'cto.task_update', now: clock.now(), agentTaskId: task.id });
+    await updateAgentTask(db, { organizationId: A.org, taskId: task.id, now: clock.now(), expectedVersion: 1, patch: { agentKey: 'cfo' } });
+    const before = provider.requests.length;
+    const row = await runner.run({ organizationId: A.org, reportId: report.id });
+    expect(row).toMatchObject({ status: 'denied', outcomeCode: 'SUBJECT_AGENT_MISMATCH', input: null });
+    expect(provider.requests.length).toBe(before);
+  });
+});
+
+describe('giro del battito nel worker', () => {
+  it('accoda con l’origine heartbeat e poi salta col motivo, scritto una volta', async () => {
+    await setAgentTaskHeartbeat(db, { organizationId: A.org, userId: A.user, now: clock.now(), expectedVersion: 0, enabled: true, interval: '30m', reason: 'Prova' });
+    const task = await newTask({ heartbeatEnabled: true });
+    const heartbeat = new AgentTaskHeartbeat({ db, send: send as never, logger });
+    const first = await heartbeat.tick(clock.now());
+    const created = first.results.find((row) => row.taskId === task.id)?.result;
+    expect(created?.status).toBe('created');
+    const reportId = (created as { reportId: string }).reportId;
+    expect(jobs).toContain(reportId);
+    const [row] = await db.select({ origin: schema.agentReports.origin }).from(schema.agentReports).where(eq(schema.agentReports.id, reportId));
+    expect(row?.origin).toBe('heartbeat');
+    // Mezz'ora dopo il primo è ancora in coda: salto UPDATE_PENDING, registrato una volta sola.
+    current = new Date(current.getTime() + 30 * 60_000);
+    const before = logs.length;
+    await heartbeat.tick(clock.now());
+    await heartbeat.tick(new Date(clock.now().getTime() + 1000));
+    const skipLogs = logs.slice(before).filter((line) => line.includes(task.id));
+    expect(skipLogs).toEqual([`Battito dei compiti: compito ${task.id} saltato (UPDATE_PENDING)`]);
+    expect((await loadHeartbeatSkips(db, A.org, [task.id]))[0]?.skipCode).toBe('UPDATE_PENDING');
+  });
+});

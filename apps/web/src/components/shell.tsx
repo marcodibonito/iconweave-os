@@ -23,6 +23,7 @@ import {
   PlusIcon,
   RepeatIcon,
   InitiativeIcon,
+  TaskIcon,
   ReportIcon,
   SearchIcon,
   SettingsIcon,
@@ -45,6 +46,7 @@ export type Section =
   | 'approvazioni'
   | 'rapporti'
   | 'iniziative'
+  | 'compiti'
   | 'clienti'
   | 'fornitori'
   | 'crm'
@@ -117,6 +119,13 @@ export const NAV_GROUPS: readonly NavGroup[] = [
       },
       { key: 'rapporti', href: '/rapporti', label: 'Rapporti', Icon: ReportIcon },
       { key: 'iniziative', href: '/iniziative', label: 'Iniziative', Icon: InitiativeIcon },
+      {
+        key: 'compiti',
+        href: '/compiti',
+        label: 'Compiti',
+        Icon: TaskIcon,
+        count: { path: '/tasks/summary', field: 'proposed', one: 'compito proposto dal CEO', many: 'compiti proposti dal CEO' },
+      },
     ],
   },
   {

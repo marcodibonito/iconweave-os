@@ -23,6 +23,11 @@ import { batchClassificationState } from '../../lib/expense-labels';
 import { DEMO_EXPENSE_BATCH_RESPONSE } from './expense-preview-data';
 import { DEMO_BANK_CSV_UPLOAD, DEMO_BANK_FILE_PREVIEW, DEMO_BANK_FILE_ROW_ERROR } from './bank-preview-data';
 
+/** Come `previewSubmit`, per i moduli legati a un identificativo (compiti proposti dal CEO). */
+export async function previewTaskSubmit(_id: string, _form: FormData): Promise<FormState> {
+  return previewSubmit();
+}
+
 export async function previewSubmit(): Promise<FormState> {
   if (process.env.NODE_ENV === 'production') notFound();
   return {

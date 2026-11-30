@@ -1,0 +1,345 @@
+// Compiti degli agenti e battito (migrazione 0060): tabella dell'elenco, contenuto della scheda, storia, note, riepiloghi
+// del battito. Solo presentazione dei dati dell'API, con le parole di `lib/agent-task-labels.ts`; ogni testo scritto dal
+// proprietario è testo semplice, mai markup. Le tabelle seguono `.ui-card-table` (a schede con le etichette sotto
+// 56rem; l'elenco dei compiti sotto 72rem, `.task-table`).
+import type {
+  AgentTaskDetailResponse,
+  AgentTaskHeartbeatResponse,
+  AgentTaskHeartbeatVersionResponse,
+  AgentTaskNoteResponse,
+  AgentTaskResponse,
+  AgentTaskStatus,
+  AgentTaskTransitionResponse,
+} from '@iconweave/contracts';
+import Link from 'next/link';
+import { reportHref } from '../lib/agent-report-labels';
+import {
+  AGENT_TASK_AGENT,
+  AGENT_TASK_ORIGIN,
+  AGENT_TASK_STATUS,
+  agentTaskHref,
+  deadlineText,
+  ESTIMATE_NOTE,
+  euro,
+  intervalText,
+  LINK_KIND,
+  skipText,
+} from '../lib/agent-task-labels';
+import { formatDate, formatDateTime } from '../lib/format';
+import { originLabel } from '../lib/report-schedule-labels';
+import { DataList, Pill } from './ui';
+
+export function AgentTaskStatusPill({ status }: { status: AgentTaskStatus }) {
+  const label = AGENT_TASK_STATUS[status];
+  return <Pill tone={label.tone}>{label.label}</Pill>;
+}
+
+function LinkView({ link }: { link: AgentTaskResponse['link'] }) {
+  if (!link) return <>—</>;
+  const kind = LINK_KIND[link.kind];
+  return (
+    <>
+      {kind.label}:{' '}
+      <Link href={kind.href(link.id)} className="ui-row-link">
+        {link.title ?? 'senza titolo'}
+      </Link>
+    </>
+  );
+}
+
+function SpendingView({ spending }: { spending: AgentTaskResponse['spending'] }) {
+  return (
+    <>
+      {euro(spending.chargedEur)} addebitati, {euro(spending.reservedEur)} prenotati
+      {spending.maxCostEur !== null && <> su un tetto di {euro(spending.maxCostEur)}</>}
+      {spending.reached && (
+        <>
+          {' '}
+          <Pill tone="danger">Tetto raggiunto</Pill>
+        </>
+      )}
+    </>
+  );
+}
+
+/** Elenco dei compiti: titolo, agente con l'origine sotto, stato con il battito sotto, scadenza, spesa, ultimo
+ * aggiornamento. Sei colonne e la forma a schede fino a 72rem di riquadro (`.task-table`): a nessuna larghezza la tabella
+ * scorre di lato. */
+export function AgentTaskTable({ items }: { items: readonly AgentTaskResponse[] }) {
+  return (
+    <div className="ui-table-wrap ui-card-table task-table">
+      <table className="ui-table">
+        <caption className="sr-only">Compiti degli agenti, dal più recente</caption>
+        <thead>
+          <tr>
+            <th scope="col">Compito</th>
+            <th scope="col">Agente</th>
+            <th scope="col">Stato</th>
+            <th scope="col">Scadenza</th>
+            <th scope="col" className="ui-num">
+              Speso
+            </th>
+            <th scope="col">Ultimo aggiornamento</th>
+          </tr>
+        </thead>
+        <tbody>
+          {items.map((item) => {
+            const due = deadlineText(item.daysToDeadline);
+            return (
+              <tr key={item.id}>
+                <td data-label="Compito" className="ui-cell-item">
+                  <Link href={agentTaskHref(item.id)} className="ui-row-link">
+                    {item.title}
+                  </Link>
+                  {item.link && (
+                    <span className="ui-cell-detail">
+                      {LINK_KIND[item.link.kind].label}: {item.link.title ?? 'senza titolo'}
+                    </span>
+                  )}
+                </td>
+                <td data-label="Agente">
+                  {AGENT_TASK_AGENT[item.agentKey]}
+                  <span className="ui-cell-detail">{AGENT_TASK_ORIGIN[item.origin]}</span>
+                </td>
+                <td data-label="Stato">
+                  <AgentTaskStatusPill status={item.status} />
+                  <span className="ui-cell-detail">Battito {item.heartbeatEnabled ? 'acceso' : 'spento'}</span>
+                </td>
+                <td data-label="Scadenza">
+                  {item.deadline ? formatDate(item.deadline) : '—'}
+                  {due && item.daysToDeadline !== null && item.daysToDeadline < 0 && !['done', 'rejected', 'cancelled'].includes(item.status) ? (
+                    <span className="ui-cell-detail">
+                      <Pill tone="danger">{due}</Pill>
+                    </span>
+                  ) : (
+                    due && item.deadline && <span className="ui-cell-detail">{due}</span>
+                  )}
+                </td>
+                <td data-label="Speso" className="ui-num">
+                  {euro(item.spending.chargedEur)}
+                  {item.spending.reached && (
+                    <span className="ui-cell-detail">
+                      <Pill tone="danger">Tetto raggiunto</Pill>
+                    </span>
+                  )}
+                </td>
+                <td data-label="Ultimo aggiornamento">
+                  {item.lastUpdate ? (
+                    <Link href={reportHref(item.lastUpdate.id)} className="ui-row-link">
+                      {formatDateTime(item.lastUpdate.requestedAt)}
+                    </Link>
+                  ) : (
+                    'Nessuno'
+                  )}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** Contenuto della scheda: descrizione come testo semplice e i dati del compito. */
+export function AgentTaskContent({ task }: { task: AgentTaskDetailResponse }) {
+  const due = deadlineText(task.daysToDeadline);
+  return (
+    <>
+      <p className="report-plain">{task.description}</p>
+      <DataList
+        items={[
+          { label: 'Agente', value: AGENT_TASK_AGENT[task.agentKey] },
+          { label: 'Origine', value: AGENT_TASK_ORIGIN[task.origin] },
+          { label: 'Scadenza', value: task.deadline ? `${formatDate(task.deadline)}${due ? ` (${due})` : ''}` : 'Nessuna' },
+          { label: 'Collegato a', value: <LinkView link={task.link} /> },
+          { label: 'Spesa dei modelli', value: <SpendingView spending={task.spending} /> },
+          { label: 'Battito del compito', value: task.heartbeatEnabled ? 'Acceso' : 'Spento' },
+          { label: 'Creato', value: formatDateTime(task.createdAt) },
+          { label: 'Versione', value: String(task.version) },
+        ]}
+      />
+    </>
+  );
+}
+
+/** Battito di questo compito: acceso per l'azienda, attivo qui, prossimo giro, ultimo salto col motivo. */
+export function AgentTaskHeartbeatView({ task }: { task: AgentTaskDetailResponse }) {
+  const { heartbeat } = task;
+  const skip = heartbeat.skip ? skipText(heartbeat.skip.code) : null;
+  let state: string;
+  if (!heartbeat.companyEnabled) state = 'Il battito dell’azienda è spento: gli aggiornamenti partono solo se li chiedi.';
+  else if (!task.heartbeatEnabled) state = `Il battito dell’azienda è acceso (${intervalText(heartbeat.interval)}), ma per questo compito è spento.`;
+  else if (!heartbeat.active) state = 'Il battito non guarda questo compito: solo i compiti aperti o in corso.';
+  else state = `Acceso, ${intervalText(heartbeat.interval)}.${heartbeat.nextAt ? ` Prossimo giro dal ${formatDateTime(heartbeat.nextAt)}.` : ''}`;
+  return (
+    <>
+      <p className="card-note">{state}</p>
+      {skip && heartbeat.skip && heartbeat.active && (
+        <p className="card-note">
+          <Pill tone="warning">Saltato: {skip.label}</Pill> <span className="ui-item-detail">dal {formatDateTime(heartbeat.skip.since)}</span> {skip.text}
+        </p>
+      )}
+    </>
+  );
+}
+
+function transitionText(transition: AgentTaskTransitionResponse): string {
+  const to = AGENT_TASK_STATUS[transition.toStatus].label;
+  return transition.fromStatus === null ? `Creato come «${to}»` : `Da «${AGENT_TASK_STATUS[transition.fromStatus].label}» a «${to}»`;
+}
+
+/** Storia dei cambi di stato, dalla creazione. */
+export function AgentTaskHistory({ transitions }: { transitions: readonly AgentTaskTransitionResponse[] }) {
+  return (
+    <ol className="ui-plain-list" aria-label="Storia dei cambi di stato">
+      {transitions.map((transition) => (
+        <li key={transition.id}>
+          <strong>{transitionText(transition)}</strong>
+          <span className="ui-cell-detail">
+            {formatDateTime(transition.createdAt)} · {transition.actorAgentKey ? `agente ${transition.actorAgentKey.toUpperCase()}` : 'da te'} · versione {transition.version}
+          </span>
+          {transition.reason && <span className="ui-cell-detail">Motivo: {transition.reason}</span>}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/** Note del proprietario, dalla più recente: testo semplice. */
+export function AgentTaskNotes({ notes }: { notes: readonly AgentTaskNoteResponse[] }) {
+  if (notes.length === 0) return <p className="card-note">Nessuna nota.</p>;
+  return (
+    <ul className="report-findings" aria-label="Note">
+      {notes.map((note) => (
+        <li key={note.id} className="report-finding">
+          <span className="report-finding-head">
+            <span className="ui-item-detail">{formatDateTime(note.createdAt)}</span>
+          </span>
+          <span className="report-plain">{note.body}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Stato del battito dell'azienda in poche righe. */
+export function HeartbeatStatus({ heartbeat }: { heartbeat: AgentTaskHeartbeatResponse }) {
+  return (
+    <DataList
+      items={[
+        {
+          label: 'Stato',
+          value: heartbeat.enabled ? <Pill tone="success">Acceso, {intervalText(heartbeat.interval)}</Pill> : <Pill tone="neutral">Spento</Pill>,
+        },
+        { label: 'Versione', value: heartbeat.version === 0 ? 'Mai impostato' : String(heartbeat.version) },
+        { label: 'Ultimo cambio', value: heartbeat.createdAt ? formatDateTime(heartbeat.createdAt) : '—' },
+        { label: 'Motivo', value: heartbeat.reason ?? '—' },
+        { label: 'Compiti guardati', value: String(heartbeat.activeTasks) },
+      ]}
+    />
+  );
+}
+
+/** Stima informativa del mese: battiti rimasti, costo massimo per compito, totale. */
+export function HeartbeatEstimate({ heartbeat }: { heartbeat: AgentTaskHeartbeatResponse }) {
+  const { estimate } = heartbeat;
+  if (estimate.interval === null) return <p className="card-note">Con il battito spento non c’è nulla da stimare.</p>;
+  return (
+    <>
+      <p className="card-note">
+        <strong>
+          Fino a {estimate.monthEur === null ? 'una cifra non calcolabile' : euro(estimate.monthEur)} nel resto del mese
+        </strong>{' '}
+        ({estimate.beatsPerTask} battiti per compito, {intervalText(estimate.interval)}).
+      </p>
+      <p className="card-note">{ESTIMATE_NOTE}</p>
+      {estimate.tasks.length > 0 && (
+        <div className="ui-table-wrap ui-card-table">
+          <table className="ui-table">
+            <caption className="sr-only">Costo massimo di un aggiornamento per compito</caption>
+            <thead>
+              <tr>
+                <th scope="col">Compito</th>
+                <th scope="col">Agente</th>
+                <th scope="col" className="ui-num">
+                  Costo massimo di un aggiornamento
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {estimate.tasks.map((task) => (
+                <tr key={task.taskId}>
+                  <td data-label="Compito" className="ui-cell-item">
+                    <Link href={agentTaskHref(task.taskId)} className="ui-row-link">
+                      {task.title}
+                    </Link>
+                  </td>
+                  <td data-label="Agente">{AGENT_TASK_AGENT[task.agentKey]}</td>
+                  {/* Il testo «non calcolabile» non è un numero: senza `ui-num` va a capo nella forma a schede. */}
+                  <td data-label="Costo massimo di un aggiornamento" className={task.maxCostEur === null ? undefined : 'ui-num'}>
+                    {task.maxCostEur === null ? 'non calcolabile (manca il modello o il tetto)' : euro(task.maxCostEur)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </>
+  );
+}
+
+/** Compiti saltati dal battito, col motivo e il rimando che lo risolve. */
+export function HeartbeatSkipped({ skipped }: { skipped: AgentTaskHeartbeatResponse['skipped'] }) {
+  if (skipped.length === 0) return <p className="card-note">Nessun compito saltato.</p>;
+  return (
+    <ul className="report-findings" aria-label="Compiti saltati">
+      {skipped.map((item) => {
+        const text = skipText(item.code);
+        return (
+          <li key={item.taskId} className="report-finding">
+            <span className="report-finding-head">
+              <Pill tone="warning">{text.label}</Pill>
+              <Link href={agentTaskHref(item.taskId)} className="ui-row-link">
+                {item.title}
+              </Link>
+              <span className="ui-item-detail">
+                {AGENT_TASK_AGENT[item.agentKey]} · dal {formatDateTime(item.since)}
+              </span>
+            </span>
+            <span className="report-plain">
+              {text.text}{' '}
+              {'href' in text && text.href && (
+                <Link href={text.href} className="ui-row-link">
+                  {text.linkLabel}
+                </Link>
+              )}
+            </span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** Versioni del battito, dalla più recente. */
+export function HeartbeatVersions({ versions }: { versions: readonly AgentTaskHeartbeatVersionResponse[] }) {
+  if (versions.length === 0) return <p className="card-note">Il battito non è mai stato impostato: è spento.</p>;
+  return (
+    <ol className="ui-plain-list" aria-label="Versioni del battito">
+      {versions.map((version) => (
+        <li key={version.id}>
+          <strong>
+            Versione {version.version}: {version.enabled ? `acceso, ${intervalText(version.interval)}` : 'spento'}
+          </strong>
+          <span className="ui-cell-detail">{formatDateTime(version.createdAt)}</span>
+          <span className="ui-cell-detail">Motivo: {version.reason}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/** Origine di un aggiornamento in parole (a mano o dal battito). */
+export const updateOriginLabel = (origin: string): string => originLabel(origin).label;

@@ -34,6 +34,8 @@ import type { WeeklyReviewChecks, WeeklyReviewDataGroup, WeeklyReviewOutput } fr
 import type { CfoCommentaryChecks, CfoCommentaryDataGroup, CfoCommentaryOutput } from './cfo-commentary.js';
 import type { InitiativeDossierChecks, InitiativeDossierDataGroup, InitiativeDossierOutput } from './initiative-dossier.js';
 import type { InitiativeOpinionDataGroup, InitiativeOpinionOutput, InitiativeReviewChecks } from './initiative-review.js';
+import type { AgentTaskUpdateChecks, AgentTaskUpdateDataGroup, AgentTaskUpdateOutput } from './agent-tasks.js';
+import type { TaskPlanningChecks, TaskPlanningDataGroup, TaskPlanningOutput, TaskProposalResponse } from './task-planning.js';
 
 // Rapporti degli agenti (migrazione 0023), chiesti a mano dal proprietario: il rapporto tecnico del CTO
 // (`cto.system_report`), il briefing del mattino del CEO (`ceo.briefing`, schemi in `briefing-report.ts`) e la
@@ -81,6 +83,12 @@ export const AGENT_REPORT_TASK_KEYS = [
   'cto.initiative_review',
   'cfo.initiative_review',
   'ceo.initiative_recommendation',
+  'ceo.task_update',
+  'cfo.task_update',
+  'cmo.task_update',
+  'cto.task_update',
+  'rnd.task_update',
+  'ceo.task_planning',
 ] as const;
 export type AgentReportTaskKey = (typeof AGENT_REPORT_TASK_KEYS)[number];
 
@@ -92,7 +100,7 @@ export function isAgentReportTaskKey(value: unknown): value is AgentReportTaskKe
  * Compiti che si possono pianificare (migrazione 0025): solo quelli senza soggetto. La qualificazione di un lead e lo
  * smistamento di un candidato della posta, la bozza d'offerta, la stima del CTO, il parere del CFO e la valutazione del CEO di una trattativa e il dossier di un'iniziativa si chiedono a mano, soggetto per soggetto; il database lo impone anche (`agent_report_schedules_task_key_ck`, `agent_reports_subject_origin_ck`).
  */
-export const SCHEDULABLE_REPORT_TASK_KEYS = ['cto.system_report', 'ceo.briefing', 'ceo.evening_report', 'rnd.weekly_review'] as const satisfies readonly AgentReportTaskKey[];
+export const SCHEDULABLE_REPORT_TASK_KEYS = ['cto.system_report', 'ceo.briefing', 'ceo.evening_report', 'rnd.weekly_review', 'ceo.task_planning'] as const satisfies readonly AgentReportTaskKey[];
 export type SchedulableReportTaskKey = (typeof SCHEDULABLE_REPORT_TASK_KEYS)[number];
 
 export function isSchedulableReportTaskKey(value: unknown): value is SchedulableReportTaskKey {
@@ -106,7 +114,7 @@ export function isSchedulableReportTaskKey(value: unknown): value is Schedulable
  * (migrazione 0046) e per i pareri sull'iniziativa di CMO, CTO, CFO e CEO (migrazione 0047), nessuno per gli altri compiti. Obbligatorio dove c'è, vietato dove non c'è (lo impone anche il
  * database). Un rapporto in corso alla volta per azienda, compito e soggetto.
  */
-export type AgentReportSubjectKind = 'lead' | 'mail_candidate' | 'opportunity' | 'initiative';
+export type AgentReportSubjectKind = 'lead' | 'mail_candidate' | 'opportunity' | 'initiative' | 'agent_task';
 
 export function reportSubjectKind(taskKey: string): AgentReportSubjectKind | null {
   if (taskKey === 'cmo.lead_qualification') return 'lead';
@@ -128,6 +136,16 @@ export function reportSubjectKind(taskKey: string): AgentReportSubjectKind | nul
   ) {
     return 'initiative';
   }
+  // Aggiornamento su un compito dell'agente (migrazione 0060): il soggetto è il compito.
+  if (
+    taskKey === 'ceo.task_update' ||
+    taskKey === 'cfo.task_update' ||
+    taskKey === 'cmo.task_update' ||
+    taskKey === 'cto.task_update' ||
+    taskKey === 'rnd.task_update'
+  ) {
+    return 'agent_task';
+  }
   return null;
 }
 
@@ -143,11 +161,14 @@ export function reportNeedsPeriod(taskKey: string): boolean {
 }
 
 /** Campo della richiesta che indica il soggetto (per `field` negli errori). */
-export const REPORT_SUBJECT_FIELD: Readonly<Record<AgentReportSubjectKind, 'leadId' | 'mailCandidateId' | 'opportunityId' | 'initiativeId'>> = {
+export const REPORT_SUBJECT_FIELD: Readonly<
+  Record<AgentReportSubjectKind, 'leadId' | 'mailCandidateId' | 'opportunityId' | 'initiativeId' | 'agentTaskId'>
+> = {
   lead: 'leadId',
   mail_candidate: 'mailCandidateId',
   opportunity: 'opportunityId',
   initiative: 'initiativeId',
+  agent_task: 'agentTaskId',
 };
 
 /**
@@ -162,9 +183,10 @@ export type AgentReportStatus = (typeof AGENT_REPORT_STATUSES)[number];
 
 /**
  * Origine di un rapporto (migrazione 0025): `manual` chiesto dal proprietario, `scheduled` creato dal giro della
- * pianificazione (al più uno al giorno per compito, `scheduledFor` = giorno di Roma del turno).
+ * pianificazione (al più uno al giorno per compito, `scheduledFor` = giorno di Roma del turno), `heartbeat` creato dal
+ * battito dei compiti (migrazione 0060: solo aggiornamenti su un compito, col battito acceso per l'azienda e il compito).
  */
-export const AGENT_REPORT_ORIGINS = ['manual', 'scheduled'] as const;
+export const AGENT_REPORT_ORIGINS = ['manual', 'scheduled', 'heartbeat'] as const;
 export type AgentReportOrigin = (typeof AGENT_REPORT_ORIGINS)[number];
 
 /**
@@ -251,6 +273,10 @@ export const AGENT_REPORT_OUTCOME_CODES = [
   'MARGIN_NOT_AVAILABLE',
   /** Rassegna della ricerca: nessuna iniziativa da esaminare (aperte o chiuse negli ultimi 7 giorni). Nulla parte verso il modello. */
   'NOTHING_TO_REVIEW',
+  /** Aggiornamento su un compito non più aperto, in corso o bloccato (proposto, concluso, respinto, annullato). */
+  'SUBJECT_NOT_OPEN',
+  /** Aggiornamento su un compito affidato nel frattempo a un altro agente. Nulla parte verso il modello. */
+  'SUBJECT_AGENT_MISMATCH',
   ...MODEL_BUDGET_DENY_CODE_VALUES,
 ] as const;
 export type AgentReportOutcomeCode = (typeof AGENT_REPORT_OUTCOME_CODES)[number];
@@ -284,6 +310,14 @@ export const AGENT_REPORT_REQUEST_ERRORS = [
   'AGENT_REPORT_PERIOD_INVALID',
   /** Rassegna della ricerca: nessuna iniziativa da esaminare (aperte o chiuse negli ultimi 7 giorni). */
   'AGENT_REPORT_NOTHING_TO_REVIEW',
+  /** Aggiornamento su un compito proposto e non ancora accettato: si chiede solo su un compito aperto, in corso o bloccato. */
+  'AGENT_REPORT_SUBJECT_NOT_OPEN',
+  /** Il compito è affidato a un altro agente: l'aggiornamento è del suo responsabile. */
+  'AGENT_REPORT_SUBJECT_AGENT_MISMATCH',
+  /** Battito: dall'ultimo aggiornamento del compito non è passato l'intervallo (un altro giro l'ha già chiesto). */
+  'AGENT_REPORT_HEARTBEAT_NOT_DUE',
+  /** Battito: spento per l'azienda o per il compito, o la versione letta dal giro non è più quella in uso. */
+  'AGENT_REPORT_HEARTBEAT_OFF',
 ] as const;
 export type AgentReportRequestErrorCode = (typeof AGENT_REPORT_REQUEST_ERRORS)[number];
 
@@ -636,7 +670,9 @@ export type AgentReportOutput =
   | CfoCommentaryOutput
   | WeeklyReviewOutput
   | InitiativeDossierOutput
-  | InitiativeOpinionOutput;
+  | InitiativeOpinionOutput
+  | AgentTaskUpdateOutput
+  | TaskPlanningOutput;
 /** Gruppi di dati inviati, di qualunque compito. */
 export type AgentReportDataGroup =
   | SystemReportDataGroup
@@ -651,7 +687,9 @@ export type AgentReportDataGroup =
   | CfoCommentaryDataGroup
   | WeeklyReviewDataGroup
   | InitiativeDossierDataGroup
-  | InitiativeOpinionDataGroup;
+  | InitiativeOpinionDataGroup
+  | AgentTaskUpdateDataGroup
+  | TaskPlanningDataGroup;
 
 /** Controlli deterministici salvati con il rapporto: qualificazione di un lead, smistamento della posta, bozza d'offerta. */
 export type AgentReportChecks =
@@ -665,7 +703,9 @@ export type AgentReportChecks =
   | CfoCommentaryChecks
   | WeeklyReviewChecks
   | InitiativeDossierChecks
-  | InitiativeReviewChecks;
+  | InitiativeReviewChecks
+  | AgentTaskUpdateChecks
+  | TaskPlanningChecks;
 
 /**
  * Chiave del compito nella richiesta: qualunque chiave ben formata. Un compito che non produce rapporti non è un errore
@@ -684,6 +724,8 @@ const reportMailCandidateIdSchema = idSchema.optional();
 const reportOpportunityIdSchema = idSchema.optional();
 /** Iniziativa soggetto del rapporto: solo per il dossier dell'R&D e i pareri sull'iniziativa (obbligatoria lì, vietata altrove: 422). */
 const reportInitiativeIdSchema = idSchema.optional();
+/** Compito soggetto del rapporto: solo per gli aggiornamenti `<agente>.task_update` (obbligatorio lì, vietato altrove: 422). */
+const reportAgentTaskIdSchema = idSchema.optional();
 /**
  * Anno del commento del CFO: solo per `cfo.commentary`, predefinito l'anno in corso a Roma. Lo schema chiede un intero;
  * l'intervallo 2000–2099 (come il cruscotto) lo controlla la richiesta (422 `AGENT_REPORT_PERIOD_INVALID` con `field:
@@ -704,6 +746,7 @@ export const agentReportCreateSchema = z.strictObject({
   mailCandidateId: reportMailCandidateIdSchema,
   opportunityId: reportOpportunityIdSchema,
   initiativeId: reportInitiativeIdSchema,
+  agentTaskId: reportAgentTaskIdSchema,
   year: reportYearSchema,
 });
 export type AgentReportCreateRequest = z.output<typeof agentReportCreateSchema>;
@@ -712,10 +755,10 @@ export const agentReportListQuerySchema = z.strictObject({
   limit: listQueryShape.limit,
   offset: listQueryShape.offset,
   taskKey: z
-    .enum(AGENT_REPORT_TASK_KEYS, 'Compito non valido: cto.system_report, ceo.briefing, cmo.lead_qualification, cmo.mail_triage, cmo.offer_draft, cto.offer_estimate, cfo.offer_review, ceo.offer_assessment, ceo.evening_report, cfo.commentary, rnd.weekly_review, rnd.initiative_dossier, cmo.initiative_review, cto.initiative_review, cfo.initiative_review o ceo.initiative_recommendation')
+    .enum(AGENT_REPORT_TASK_KEYS, 'Compito non valido: cto.system_report, ceo.briefing, cmo.lead_qualification, cmo.mail_triage, cmo.offer_draft, cto.offer_estimate, cfo.offer_review, ceo.offer_assessment, ceo.evening_report, cfo.commentary, rnd.weekly_review, rnd.initiative_dossier, cmo.initiative_review, cto.initiative_review, cfo.initiative_review, ceo.initiative_recommendation, ceo.task_planning o <agente>.task_update')
     .optional(),
   status: z.enum(AGENT_REPORT_STATUSES, 'Stato non valido: queued, running, completed, failed o denied').optional(),
-  origin: z.enum(AGENT_REPORT_ORIGINS, 'Origine non valida: manual o scheduled').optional(),
+  origin: z.enum(AGENT_REPORT_ORIGINS, 'Origine non valida: manual, scheduled o heartbeat').optional(),
   /** Solo i rapporti di questo lead (qualificazioni). */
   leadId: reportLeadIdSchema,
   /** Solo i rapporti di questo candidato della posta (smistamenti). */
@@ -724,6 +767,8 @@ export const agentReportListQuerySchema = z.strictObject({
   opportunityId: reportOpportunityIdSchema,
   /** Solo i rapporti di questa iniziativa (dossier dell'R&D e pareri). */
   initiativeId: reportInitiativeIdSchema,
+  /** Solo gli aggiornamenti di questo compito. */
+  agentTaskId: reportAgentTaskIdSchema,
   /** Solo i rapporti su questo anno (commenti del CFO al cruscotto). */
   year: reportYearQuerySchema,
   /** Solo i rapporti con questo ultimo giudizio del proprietario, o senza (`none`). */
@@ -737,6 +782,7 @@ export const agentReportPreflightQuerySchema = z.strictObject({
   mailCandidateId: reportMailCandidateIdSchema,
   opportunityId: reportOpportunityIdSchema,
   initiativeId: reportInitiativeIdSchema,
+  agentTaskId: reportAgentTaskIdSchema,
   year: reportYearQuerySchema,
 });
 export type AgentReportPreflightQuery = z.output<typeof agentReportPreflightQuerySchema>;
@@ -770,6 +816,8 @@ export interface AgentReportListItem {
   opportunityId: string | null;
   /** Iniziativa soggetto del rapporto (dossier dell'R&D e pareri sull'iniziativa). */
   initiativeId: string | null;
+  /** Compito soggetto dell'aggiornamento (`<agente>.task_update`). */
+  agentTaskId: string | null;
   /** Anno del cruscotto commentato (solo `cfo.commentary`). */
   periodYear: number | null;
   /** Codice d'esito di `failed` e `denied`; null altrimenti. */
@@ -814,6 +862,11 @@ export interface AgentReportResponse extends AgentReportListItem {
   checks: AgentReportChecks | null;
   /** Giudizi del proprietario, dal più recente (il primo è `verdict`); vuoto se non giudicato. */
   verdictHistory: AgentReportVerdictResponse[];
+  /**
+   * Proposte di compito del CEO con il loro esito (solo `ceo.task_planning` completato): compito nato o motivo dello
+   * scarto, scritti dal codice nella transazione che ha completato il rapporto; vuoto per gli altri compiti.
+   */
+  taskProposals: TaskProposalResponse[];
 }
 
 /**
@@ -850,6 +903,10 @@ export const AGENT_REPORT_BLOCKERS = [
   'MARGIN_NOT_AVAILABLE',
   /** Rassegna della ricerca: nessuna iniziativa da esaminare (aperte o chiuse negli ultimi 7 giorni). */
   'NOTHING_TO_REVIEW',
+  /** Aggiornamento su un compito proposto e non ancora accettato. */
+  'SUBJECT_NOT_OPEN',
+  /** Il compito è affidato a un altro agente. */
+  'SUBJECT_AGENT_MISMATCH',
 ] as const;
 export type AgentReportBlocker = (typeof AGENT_REPORT_BLOCKERS)[number];
 

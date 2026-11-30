@@ -2007,8 +2007,51 @@ rata, «Verifica presso il fornitore» con spiegazione e conferma solo per un es
 riepilogo di `/impostazioni`; etichette in `lib/action-labels.ts`, parametri in `lib/action-params.ts`, moduli in
 `lib/action-forms.ts`, componenti in `components/actions.tsx`; demo in `/anteprima-stile`. A volumi alti servirà un indice
 `(organization_id, logical_action_id)` su `audit_events` (non fatto).
-Prove: 4079 senza database (core 788, governor 121, contratti 456, database 65, integrations 366, API 122, worker 137,
-interfaccia 2024), 1958 su PostgreSQL reale (database 789, integrations 167, API 772, worker 230). Tutto il resto indicato qui
+Compiti e battito degli agenti (27/11/2026, puntata 62, Prompt 1 e 2; richiesta del proprietario «un sistema tipo
+Paperclip»; nessun compito vero ancora creato, nessuna chiamata vera; pagine vere non aperte nel browser, demo provate
+anche a 375 px): il proprietario affida compiti agli agenti e il battito li fa tornare sul lavoro da soli; gli agenti
+restano al grado A (scrivono aggiornamenti e propongono, non agiscono). La migrazione 0060 aggiunge `agent_tasks` (origine
+`owner|ceo` immutabile, agente attivo del registro, titolo, descrizione, scadenza, tetto di spesa del compito, collegamento
+facoltativo a iniziativa, trattativa, lead o cliente con chiavi esterne composte, battito per compito, versione in fila,
+nessuna cancellazione; stati `proposed`, `open`, `in_progress`, `blocked`, `done`, `rejected`, `cancelled` con transizioni
+dal trigger, solo del proprietario, motivo obbligatorio per bloccato, rifiutato e annullato), `agent_task_transitions` e
+`agent_task_notes` (sola aggiunta), `agent_task_heartbeat_versions` (battito per azienda a versioni: acceso, intervallo
+`15m|30m|1h|2h|4h|6h|12h|24h`, motivo, autore; spento e senza valore applicato finché il proprietario non lo sceglie),
+`agent_task_heartbeat_skips` (salto per compito e motivo, riga riscritta solo se il motivo cambia) e
+`agent_task_proposals` (proposte del CEO con l'esito: compito nato o motivo dello scarto), su `agent_reports`
+`agent_task_id` e l'origine `heartbeat` (ammessa dal guardiano solo col battito acceso, a nome dell'autore del battito in
+uso, su un compito attivo dello stesso agente), il tetto `limits.dailyTaskProposalCap` nella policy con il trigger sotto il
+lock consultivo `iconweave:task-proposal-cap:<azienda>`: 84 tabelle. Regole pure in `packages/core/src/agent-task-rules.ts`
+e `packages/governor/src/task-proposal-caps.ts`; letture in `packages/database/src/agent-tasks.ts`, `agent-task-facts.ts`,
+`agent-task-heartbeat.ts`, `task-planning.ts`; schemi in `packages/contracts/src/agent-tasks.ts`, `task-planning.ts`,
+`task-proposal-caps.ts`. Aggiornamento dell'agente: compiti `ceo|cfo|cmo|cto|rnd.task_update` (dati `confidential`, solo
+`local` o `eu` salvo forzatura, risposta strutturata: sintesi, avanzamento, passo proposto, domande, ostacoli,
+`suggestedStatus` `continua|bloccato|da_chiudere` mai applicato; controlli `INVENTED_NUMBER` e `ACTION_CLAIM` gravi), sulla
+strada dei rapporti, un solo aggiornamento in corso per compito, chiesto a mano o dal battito; dati con i testi ripuliti da
+`redactForModel`, spesa del compito, ultime note e ultimi aggiornamenti con i controlli superati, del collegamento solo tipo
+e titolo. Battito: giro del worker ogni minuto (`stately`), un aggiornamento per compito `open` o `in_progress` col battito
+acceso trascorso l'intervallo; salta col motivo per arresto di emergenza, tetto di spesa assente o raggiunto, tetto del
+compito, agente senza modello, aggiornamento in corso o nulla di nuovo (compito e note invariati da un aggiornamento di meno
+di 24 ore); stima del mese solo informativa. Il CEO propone: compito `ceo.task_planning` (a mano o pianificato, valore
+proposto 08:00 lunedì–venerdì mai applicato da solo), dati con riferimenti «T/I/O/L…» e titoli ripuliti, risposta da 0 a 3
+proposte; il codice, nella transazione che completa il rapporto, crea i compiti `proposed` origine `ceo` o scarta col
+motivo (riferimento sconosciuto, controlli falliti, doppione, agente non attivo, tetto raggiunto; mai in coda), tetto
+`PROPOSED_DAILY_TASK_PROPOSAL_CAP` = 3 proposto (cambio `set_daily_task_proposal_cap`, alzare = allentamento); il proprietario
+accetta (`proposed → open` scegliendo il battito) o rifiuta con motivo. API (sotto `OwnerSessionGuard`,
+`apps/api/src/agent-tasks/`, altra azienda ⇒ 404): `GET|POST /tasks`, `GET /tasks/summary`, `GET|PUT /tasks/heartbeat`,
+`GET /tasks/heartbeat/versions`, `GET|PATCH /tasks/{id}`, `POST /tasks/{id}/transitions`, `GET|POST /tasks/{id}/notes`;
+`agentTaskId` in `POST /agent-reports`, nel preflight e nel filtro; `taskProposals` nei rapporti del CEO. Interfaccia: voce
+«Compiti» nel gruppo Giornata col numero dei proposti, `/compiti` (gruppo «Proposti dal CEO» in cima con Accetta e
+Rifiuta, «Chiedi proposte al CEO», elenco con filtri in `.ui-card-table.task-table`, a schede sotto 72rem), `/compiti/nuovo`,
+`/compiti/{id}` (contenuto, stato con conferma, note a pagine, aggiornamenti come testo semplice con l'avvertenza e i
+controlli, «Chiedi un aggiornamento adesso»), undicesima scheda di Impostazioni «Battito» (`/impostazioni/battito`: stato,
+intervallo con conferma, versioni, salti col motivo, stima), tetto in `/impostazioni/policy`, riga in «Da guardare» della
+Home, proposte con esito e collegamento in parole in `/rapporti/{id}`; etichette in `lib/agent-task-labels.ts` e
+`lib/task-planning-labels.ts`, componenti in `components/agent-tasks.tsx`, `agent-task-update*.tsx`, `heartbeat-form.tsx`,
+`task-planning.tsx`; demo in `/anteprima-stile`. Nessuna notifica Telegram nuova; il testo del modello non va mai in
+Telegram.
+Prove: 4220 senza database (core 853, governor 129, contratti 483, database 67, integrations 366, API 122, worker 142,
+interfaccia 2058), 2016 su PostgreSQL reale (database 820, integrations 167, API 791, worker 238). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.
@@ -2221,8 +2264,8 @@ o di stack.
 Endpoint: sono i contratti della baseline (sezione 15). Realizzati: `POST /api/v1/approvals/{id}/decision` (con
 la revoca del consenso in `POST /api/v1/approvals/{id}/revoke`), `POST /api/v1/company/emergency-stop` e la gestione
 delle versioni della policy (`/policy/changes`). Realizzati anche `GET /api/v1/actions`,
-`GET /api/v1/actions/{id}` e `POST /api/v1/actions/{id}/reconcile` (`{id}` = azione logica; puntata 61). Da realizzare:
-`POST /api/v1/tasks` e `POST /api/v1/actions` (rinviato a dopo D04: manca l'autenticazione macchina–macchina degli agenti).
+`GET /api/v1/actions/{id}` e `POST /api/v1/actions/{id}/reconcile` (`{id}` = azione logica; puntata 61). Realizzato `POST /api/v1/tasks` (compiti degli agenti, puntata 62). Da realizzare:
+`POST /api/v1/actions` (rinviato a dopo D04: manca l'autenticazione macchina–macchina degli agenti).
 
 ## Area Contabile (baseline v3.2, sezione 36)
 

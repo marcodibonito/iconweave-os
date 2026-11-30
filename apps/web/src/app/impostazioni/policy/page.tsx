@@ -5,6 +5,8 @@ import {
   DAILY_DECISION_CAP_MIN,
   DAILY_INITIATIVE_CAP_MAX,
   DAILY_INITIATIVE_CAP_MIN,
+  DAILY_TASK_PROPOSAL_CAP_MAX,
+  DAILY_TASK_PROPOSAL_CAP_MIN,
   type ListResponse,
   type PolicyResponse,
   type PolicyVersionResponse,
@@ -16,6 +18,7 @@ import { apiGet } from '../../../lib/api-data';
 import { countLabel, formatDateTime } from '../../../lib/format';
 import { CHANGE_KIND, dailyCapText, policyAuthor, policyChangeText, unregisteredOperationTypes } from '../../../lib/governance-labels';
 import { CAPS_NOTE, CEO_GRADE_NOTE, concurrentResearchCapText, dailyInitiativeCapText } from '../../../lib/initiative-labels';
+import { TASK_PROPOSAL_CAP_NOTE, taskProposalCapText } from '../../../lib/task-proposal-cap-labels';
 import { apiListQuery, listHref, listPagination, readListParams, type SearchParams } from '../../../lib/list-params';
 import { requireOwner } from '../../../lib/session';
 import { ServiceUnavailable } from '../../service-unavailable';
@@ -55,6 +58,9 @@ export default async function PolicyHistoryPage({ searchParams }: { searchParams
       </Card>
       <Card title="Tetti delle iniziative">
         {policy.kind === 'error' ? <Notice tone="error">{policy.message}</Notice> : <InitiativeCaps policy={policy.data} />}
+      </Card>
+      <Card title="Tetto dei compiti proposti dal CEO">
+        {policy.kind === 'error' ? <Notice tone="error">{policy.message}</Notice> : <TaskProposalCap policy={policy.data} />}
       </Card>
       <Card>
         {result.kind === 'error' ? (
@@ -202,6 +208,41 @@ function InitiativeCaps({ policy }: { policy: PolicyResponse }) {
   );
 }
 
+/**
+ * Tetto dei compiti proposti dal CEO al giorno (3 proposto, non approvato, applicato comunque dal codice e dal database).
+ * Stesso flusso della policy: abbassarlo è una restrizione, alzarlo o fissarlo per la prima volta chiede le evidenze.
+ */
+function TaskProposalCap({ policy }: { policy: PolicyResponse }) {
+  const { limits } = policy;
+  return (
+    <div className="ui-steps">
+      <DataList
+        items={[
+          {
+            label: 'In vigore',
+            value: limits.dailyTaskProposalCapIsProposed ? <><Pill tone="warning">Proposto</Pill> {taskProposalCapText(limits)}</> : taskProposalCapText(limits),
+          },
+          { label: 'Che cosa conta', value: TASK_PROPOSAL_CAP_NOTE },
+        ]}
+      />
+      <div className="ui-button-row">
+        <CapDialog
+          action="taskProposalCap"
+          spec="dailyTaskProposalCap"
+          title="Cambia il tetto dei compiti proposti dal CEO"
+          label="Cambia il tetto"
+          unit="Compiti proposti dal CEO al giorno"
+          min={DAILY_TASK_PROPOSAL_CAP_MIN}
+          max={DAILY_TASK_PROPOSAL_CAP_MAX}
+          current={limits.dailyTaskProposalCap}
+          version={policy.version}
+          effect="Vale da subito per le proposte che arrivano; non cambia i compiti già proposti."
+        />
+      </div>
+    </div>
+  );
+}
+
 function CapDialog({
   action,
   spec,
@@ -212,9 +253,10 @@ function CapDialog({
   max,
   current,
   version,
+  effect = 'Vale da subito per le richieste che arrivano; non cambia le iniziative già autorizzate.',
 }: {
-  action: 'initiativeCap' | 'researchCap';
-  spec: 'dailyInitiativeCap' | 'concurrentResearchCap';
+  action: 'initiativeCap' | 'researchCap' | 'taskProposalCap';
+  spec: 'dailyInitiativeCap' | 'concurrentResearchCap' | 'dailyTaskProposalCap';
   title: string;
   label: string;
   unit: string;
@@ -222,6 +264,7 @@ function CapDialog({
   max: number;
   current: number;
   version: number;
+  effect?: string;
 }) {
   return (
     <DialogButton
@@ -236,7 +279,7 @@ function CapDialog({
         label={title}
         confirm={{
           title: 'Cambi il tetto?',
-          message: 'La policy passa a una versione nuova con il tetto indicato. Vale da subito per le richieste che arrivano; non cambia le iniziative già autorizzate.',
+          message: `La policy passa a una versione nuova con il tetto indicato. ${effect}`,
           confirmLabel: 'Cambia',
         }}
       >

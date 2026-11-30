@@ -304,6 +304,7 @@ export const REPORT_NOTICE_TASK_NAMES: Readonly<Record<string, string>> = Object
   'ceo.evening_report': 'Rapporto della sera',
   'cto.system_report': 'Rapporto tecnico del CTO',
   'rnd.weekly_review': 'Rassegna settimanale della ricerca',
+  'ceo.task_planning': 'Proposte di compito del CEO',
 });
 export const REPORT_NOTICE_TASK_KEYS = Object.keys(REPORT_NOTICE_TASK_NAMES) as readonly string[];
 

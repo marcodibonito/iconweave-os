@@ -6,6 +6,7 @@ import type { AgentReportResponse, AgentReportScheduleResponse, SchedulableRepor
 import { redirect } from 'next/navigation';
 import { apiSend } from '../../lib/api-data';
 import { BRIEFING_TASK, EVENING_TASK, reportTask, SYSTEM_REPORT_TASK, WEEKLY_REVIEW_TASK } from '../../lib/agent-report-labels';
+import { PLANNING_TASK } from '../../lib/task-planning-labels';
 import { prepare } from '../../lib/crm-forms';
 import { type FormState, success } from '../../lib/form-state';
 import { REPORT_SCHEDULE_FIELDS, reportScheduleSpec, scheduleAnchor } from '../../lib/report-schedule-labels';
@@ -24,6 +25,11 @@ async function requestReport(taskKey: SchedulableReportTaskKey): Promise<FormSta
 /** Briefing del mattino del CEO, chiesto a mano. */
 export async function requestBriefing(): Promise<FormState> {
   return requestReport(BRIEFING_TASK);
+}
+
+/** Proposte di compito del CEO, chieste a mano (da `/rapporti` e da `/compiti`). */
+export async function requestTaskPlanning(): Promise<FormState> {
+  return requestReport(PLANNING_TASK);
 }
 
 /** Rapporto della sera del CEO, chiesto a mano. */
@@ -66,6 +72,11 @@ async function saveSchedule(taskKey: SchedulableReportTaskKey, form: FormData): 
 /** Pianificazione del briefing del mattino. */
 export async function saveBriefingSchedule(form: FormData): Promise<FormState> {
   return saveSchedule(BRIEFING_TASK, form);
+}
+
+/** Pianificazione delle proposte di compito del CEO. */
+export async function saveTaskPlanningSchedule(form: FormData): Promise<FormState> {
+  return saveSchedule(PLANNING_TASK, form);
 }
 
 /** Pianificazione del rapporto della sera del CEO. */

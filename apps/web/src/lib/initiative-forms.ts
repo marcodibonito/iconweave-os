@@ -164,8 +164,11 @@ const policySchema: ContractSchema = {
   },
 };
 
-/** Cambio di uno dei due tetti delle iniziative con il flusso di sempre della policy (`POST /policy/changes`). */
-const capSpec = (kind: 'set_daily_initiative_cap' | 'set_concurrent_research_cap'): FormSpec<PolicyChangeInput> => ({
+/**
+ * Cambio di uno dei tetti delle iniziative, o di quello dei compiti proposti dal CEO, con il flusso di sempre della
+ * policy (`POST /policy/changes`).
+ */
+const capSpec = (kind: 'set_daily_initiative_cap' | 'set_concurrent_research_cap' | 'set_daily_task_proposal_cap'): FormSpec<PolicyChangeInput> => ({
   fields: ['cap', 'reason', 'evidence'],
   schema: policySchema,
   read: (form) => ({
@@ -178,6 +181,7 @@ const capSpec = (kind: 'set_daily_initiative_cap' | 'set_concurrent_research_cap
 
 export const dailyInitiativeCapSpec = capSpec('set_daily_initiative_cap');
 export const concurrentResearchCapSpec = capSpec('set_concurrent_research_cap');
+export const dailyTaskProposalCapSpec = capSpec('set_daily_task_proposal_cap');
 
 /**
  * Nuova voce del diario: si mandano solo i campi del tipo scelto (lo schema rifiuta quelli in più); un tipo non scelto
@@ -217,4 +221,5 @@ export const INITIATIVE_FORM_SPECS = {
   initiativeTransition: initiativeTransitionSpec,
   dailyInitiativeCap: dailyInitiativeCapSpec,
   concurrentResearchCap: concurrentResearchCapSpec,
+  dailyTaskProposalCap: dailyTaskProposalCapSpec,
 } as const;

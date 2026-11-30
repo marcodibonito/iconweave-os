@@ -27,8 +27,9 @@ import type {
   SystemReportLevel,
   SystemReportSeverity,
 } from '@iconweave/contracts';
-import { MODEL_BUDGET_DENY_CODE_VALUES } from '@iconweave/contracts';
+import { AGENT_TASK_UPDATE_TASK_KEYS, type AgentTaskUpdateTaskKey, isAgentTaskUpdateTaskKey, MODEL_BUDGET_DENY_CODE_VALUES } from '@iconweave/contracts';
 import { DEADLINE_KIND } from './accounting-labels';
+import { TASK_UPDATE_DATA_GROUP_TEXT, TASK_UPDATE_DATA_SCOPE_NOTE, TASK_UPDATE_FACT_FIELD_TEXT, taskUpdateValueText } from './agent-task-labels';
 import { zonedParts } from './calendar';
 import type { Label } from './crm-labels';
 import { formatEuro, measureText, REASON_SHORT, SIGNAL_TITLE } from './finance-labels';
@@ -97,6 +98,7 @@ import {
   eveningAreaText,
   eveningValueText,
 } from './evening-report-labels';
+import { PLANNING_DATA_GROUP_TEXT, PLANNING_DATA_SCOPE_NOTE, PLANNING_TASK, planningFieldText, planningValueText } from './task-planning-labels';
 import {
   COMMENTARY_DATA_GROUP_TEXT,
   COMMENTARY_DATA_SCOPE_NOTE,
@@ -364,6 +366,16 @@ export function outcomeTexts(agent: ReportAgentText): Readonly<Record<AgentRepor
       text: 'Non c’era nessuna iniziativa aperta né chiusa negli ultimi 7 giorni: la rassegna non ha nulla da leggere e nessuna chiamata è partita.',
       fix: { text: 'Quando c’è un’iniziativa autorizzata, in corso, bloccata o in revisione, chiedi una nuova rassegna.', href: '/iniziative', linkLabel: 'Iniziative' },
     },
+    SUBJECT_NOT_OPEN: {
+      title: 'Compito non ancora accettato',
+      text: 'Il compito era ancora una proposta da accettare: nessun aggiornamento e nessuna chiamata è partita.',
+      fix: { text: 'Accetta o rifiuta la proposta dalla scheda del compito.', href: '/compiti', linkLabel: 'Compiti' },
+    },
+    SUBJECT_AGENT_MISMATCH: {
+      title: 'Compito di un altro agente',
+      text: 'Il compito era stato affidato a un altro agente: questo aggiornamento non serve e nessuna chiamata è partita.',
+      fix: { text: 'Chiedi l’aggiornamento dalla scheda del compito, all’agente di adesso.', href: '/compiti', linkLabel: 'Compiti' },
+    },
     INPUT_INVALID: {
       title: 'Dati fuori forma',
       text: 'I dati letti non rispettavano la forma chiusa prevista: nulla è partito verso il modello.',
@@ -461,6 +473,20 @@ export function outcomeExplanation(code: string | null, route: ModelRouteValue |
       title: 'Iniziativa non più leggibile',
       text: 'L’iniziativa non si leggeva più in questa azienda: nessuna chiamata è partita.',
       fix: { text: 'Controlla le iniziative.', href: '/iniziative', linkLabel: 'Iniziative' },
+    };
+  }
+  if (code === 'SUBJECT_CLOSED' && isAgentTaskUpdateTaskKey(taskKey)) {
+    return {
+      title: 'Compito chiuso',
+      text: 'Il compito era già fatto, rifiutato o annullato: l’aggiornamento non serve più e nessuna chiamata è partita.',
+      fix: { text: 'Niente da fare: il compito è chiuso.', href: '/compiti', linkLabel: 'Compiti' },
+    };
+  }
+  if (code === 'SUBJECT_MISSING' && isAgentTaskUpdateTaskKey(taskKey)) {
+    return {
+      title: 'Compito non più leggibile',
+      text: 'Il compito non si leggeva più in questa azienda: nessuna chiamata è partita.',
+      fix: { text: 'Controlla i compiti.', href: '/compiti', linkLabel: 'Compiti' },
     };
   }
   if (
@@ -576,7 +602,14 @@ export function blockerFix(
       return budgetFix(blocker);
     case 'SUBJECT_NOT_PENDING':
       return { text: 'Il candidato è già stato accettato o scartato: lo smistamento non serve più.', href: POSTA_HREF, linkLabel: 'Posta' };
+    case 'SUBJECT_NOT_OPEN':
+      return { text: 'Il compito è ancora una proposta: accettalo prima di chiedere un aggiornamento.', href: '/compiti', linkLabel: 'Compiti' };
+    case 'SUBJECT_AGENT_MISMATCH':
+      return { text: `Il compito è affidato a un altro agente, non al ${name}.`, href: '/compiti', linkLabel: 'Compiti' };
     case 'SUBJECT_CLOSED':
+      if (isAgentTaskUpdateTaskKey(preflight.taskKey)) {
+        return { text: 'Il compito è fatto, rifiutato o annullato: niente aggiornamenti.', href: '/compiti', linkLabel: 'Compiti' };
+      }
       return preflight.taskKey === INITIATIVE_DOSSIER_TASK
         ? { text: DOSSIER_CLOSED_TEXT, href: '/iniziative', linkLabel: 'Iniziative' }
         : isOpinionTask(preflight.taskKey)
@@ -1047,6 +1080,9 @@ export const BRIEFING_FACT_FIELD_TEXT: Readonly<Record<string, string>> = {
   ...briefingRun('connections.calendar', 'Calendario'),
 };
 
+/** Campi dei dati delle proposte di compito del CEO: i numeri del briefing con le parole del briefing, poi i compiti. */
+export const PLANNING_FIELD_TEXT: Readonly<Record<string, string>> = planningFieldText(BRIEFING_FACT_FIELD_TEXT);
+
 const BUCKET_TEXT: Readonly<Record<string, string>> = {
   days_1_30: 'da 1 a 30 giorni',
   days_31_60: 'da 31 a 60 giorni',
@@ -1104,6 +1140,30 @@ export interface ReportTaskText {
   groupText: Readonly<Record<string, string>>;
   fieldText: Readonly<Record<string, string>>;
   valueText?: (path: string, value: unknown) => string | null;
+}
+
+/** Parole dell'aggiornamento su un compito: stessa forma per i cinque agenti. */
+function taskUpdateText(taskKey: AgentTaskUpdateTaskKey, agent: ReportAgentText): ReportTaskText {
+  return {
+    taskKey,
+    title: `Aggiornamento del ${agent.name} su un compito`,
+    agent,
+    intro:
+      `Il ${agent.name} riceve UN compito che gli hai affidato (testi ripuliti, spesa del compito, ultime note e aggiornamenti) e ` +
+      'racconta a che punto è, il prossimo passo, le domande e gli ostacoli, con uno stato suggerito che nessuno applica. È in ' +
+      'autonomia A: non cambia il compito. Lo chiedi dalla scheda del compito, o parte dal battito se l’hai acceso.',
+    requestLabel: 'Chiedi un aggiornamento adesso',
+    confirmTitle: `Chiedere un aggiornamento al ${agent.name}?`,
+    confirmLabel: 'Chiedi l’aggiornamento',
+    queued: `Aggiornamento in coda: lo scrive il worker, chiamando il modello del ${agent.name}. La scheda si aggiorna da sé; se il worker non è avviato, resta in coda.`,
+    the: 'l’aggiornamento',
+    observation: ['domanda', 'domande'],
+    observationsTitle: 'Domande',
+    scopeNote: TASK_UPDATE_DATA_SCOPE_NOTE,
+    groupText: TASK_UPDATE_DATA_GROUP_TEXT,
+    fieldText: TASK_UPDATE_FACT_FIELD_TEXT,
+    valueText: taskUpdateValueText,
+  };
 }
 
 /** Parole di un parere sull'iniziativa (o della raccomandazione del CEO): stessa forma per i quattro compiti. */
@@ -1169,6 +1229,28 @@ export const REPORT_TASKS: Readonly<Record<AgentReportTaskKey, ReportTaskText>> 
     groupText: EVENING_DATA_GROUP_TEXT,
     fieldText: EVENING_FACT_FIELD_TEXT,
     valueText: eveningValueText,
+  },
+  'ceo.task_planning': {
+    taskKey: PLANNING_TASK,
+    title: 'Proposte di compito del CEO',
+    agent: CEO_TEXT,
+    intro:
+      'Il CEO riceve i numeri del briefing, i compiti come conteggi per agente e stato con i titoli ripuliti e le iniziative, le ' +
+      'trattative e i lead che si possono collegare (solo un riferimento e un titolo ripulito), e propone fino a tre compiti per gli ' +
+      'agenti. Il codice crea solo compiti «proposti», nei limiti del tetto del giorno; li accetti o li rifiuti tu da Compiti. È in ' +
+      'autonomia A: propone, non assegna. Le chiedi tu, quando vuoi, oppure partono da sole se accendi la pianificazione (proposta ' +
+      'alle 08:00 dal lunedì al venerdì).',
+    requestLabel: 'Chiedi proposte al CEO',
+    confirmTitle: 'Chiedere proposte di compito al CEO?',
+    confirmLabel: 'Chiedi le proposte',
+    queued: 'Proposte in coda: le scrive il worker, chiamando il modello del CEO. I compiti proposti compaiono in Compiti; se il worker non è avviato, resta in coda.',
+    the: 'le proposte',
+    observation: ['proposta', 'proposte'],
+    observationsTitle: 'Proposte',
+    scopeNote: PLANNING_DATA_SCOPE_NOTE,
+    groupText: PLANNING_DATA_GROUP_TEXT,
+    fieldText: PLANNING_FIELD_TEXT,
+    valueText: (path, value) => planningValueText(path, value) ?? (path.startsWith('company.') ? briefingValueText(path.slice('company.'.length), value) : null),
   },
   'rnd.weekly_review': {
     taskKey: WEEKLY_REVIEW_TASK,
@@ -1396,14 +1478,19 @@ export const REPORT_TASKS: Readonly<Record<AgentReportTaskKey, ReportTaskText>> 
     fieldText: COMMENTARY_FACT_FIELD_TEXT,
     valueText: commentaryValueText,
   },
+  'ceo.task_update': taskUpdateText('ceo.task_update', CEO_TEXT),
+  'cfo.task_update': taskUpdateText('cfo.task_update', CFO_TEXT),
+  'cmo.task_update': taskUpdateText('cmo.task_update', CMO_TEXT),
+  'cto.task_update': taskUpdateText('cto.task_update', CTO_TEXT),
+  'rnd.task_update': taskUpdateText('rnd.task_update', RND_TEXT),
 };
 
 /**
- * Ordine delle schede di richiesta e pianificazione in `/rapporti`: prima il briefing, poi il rapporto della sera, poi il
+ * Ordine delle schede di richiesta e pianificazione in `/rapporti`: prima il briefing, poi le proposte di compito del CEO, poi il rapporto della sera, poi il
  * rapporto tecnico, infine la rassegna settimanale della ricerca. La
  * qualificazione di un lead non ha scheda qui: si chiede dalla scheda del lead e non si pianifica.
  */
-export const REPORT_TASK_ORDER: readonly SchedulableReportTaskKey[] = [BRIEFING_TASK, EVENING_TASK, SYSTEM_REPORT_TASK, WEEKLY_REVIEW_TASK];
+export const REPORT_TASK_ORDER: readonly SchedulableReportTaskKey[] = [BRIEFING_TASK, PLANNING_TASK, EVENING_TASK, SYSTEM_REPORT_TASK, WEEKLY_REVIEW_TASK];
 
 /**
  * Compiti nel filtro dell'elenco di `/rapporti`: tutti, quelli del CMO (su un lead, su un candidato della posta, su una
@@ -1411,9 +1498,11 @@ export const REPORT_TASK_ORDER: readonly SchedulableReportTaskKey[] = [BRIEFING_
  */
 export const REPORT_FILTER_ORDER: readonly AgentReportTaskKey[] = [
   BRIEFING_TASK,
+  PLANNING_TASK,
   EVENING_TASK,
   SYSTEM_REPORT_TASK,
   WEEKLY_REVIEW_TASK,
+  ...AGENT_TASK_UPDATE_TASK_KEYS,
   LEAD_TASK,
   MAIL_TASK,
   OFFER_TASK,

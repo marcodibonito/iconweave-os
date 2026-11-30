@@ -6,6 +6,7 @@ import {
   DAILY_INITIATIVE_CAP_MAX,
   DAILY_INITIATIVE_CAP_MIN,
 } from './initiatives.js';
+import { DAILY_TASK_PROPOSAL_CAP_MAX, DAILY_TASK_PROPOSAL_CAP_MIN } from './task-proposal-caps.js';
 
 /** Tetto giornaliero ammesso nella policy (copie di `DAILY_DECISION_CAP_MIN/MAX` del Governor, controllate da una prova). */
 export const DAILY_DECISION_CAP_MIN = 1;
@@ -131,10 +132,19 @@ export const policyCommandSchema = z.discriminatedUnion(
         .min(CONCURRENT_RESEARCH_CAP_MIN, `Il tetto è almeno ${CONCURRENT_RESEARCH_CAP_MIN}`)
         .max(CONCURRENT_RESEARCH_CAP_MAX, `Il tetto è al massimo ${CONCURRENT_RESEARCH_CAP_MAX}`),
     }),
+    // compiti proposti dal CEO al giorno (puntata 62, Prompt 2), stessa regola
+    z.strictObject({
+      kind: z.literal('set_daily_task_proposal_cap'),
+      cap: z
+        .number()
+        .int('Il tetto è un numero intero')
+        .min(DAILY_TASK_PROPOSAL_CAP_MIN, `Il tetto è almeno ${DAILY_TASK_PROPOSAL_CAP_MIN}`)
+        .max(DAILY_TASK_PROPOSAL_CAP_MAX, `Il tetto è al massimo ${DAILY_TASK_PROPOSAL_CAP_MAX}`),
+    }),
   ],
   {
     error:
-      'Comando non valido: grant, suspend, reactivate, revoke, set_daily_decision_cap, set_daily_initiative_cap o set_concurrent_research_cap',
+      'Comando non valido: grant, suspend, reactivate, revoke, set_daily_decision_cap, set_daily_initiative_cap, set_concurrent_research_cap o set_daily_task_proposal_cap',
   },
 );
 
@@ -264,6 +274,9 @@ export interface PolicyLimitsResponse {
   /** Iniziative di ricerca contemporanee. */
   concurrentResearchCap: number;
   concurrentResearchCapIsProposed: boolean;
+  /** Compiti proposti dal CEO al giorno (fuso Europe/Rome). */
+  dailyTaskProposalCap: number;
+  dailyTaskProposalCapIsProposed: boolean;
 }
 
 /** Policy vigente; versione 0 = nessuna versione salvata, nessuna capability. */

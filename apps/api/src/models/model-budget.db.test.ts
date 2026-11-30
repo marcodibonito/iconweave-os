@@ -191,6 +191,7 @@ describe('tetto di spesa', () => {
           reason: 'Prova del tetto di spesa',
           violations: [
             { taskKey: 'rnd.initiative_dossier', entryId: entry.body.id, role: 'primary' },
+            { taskKey: 'rnd.task_update', entryId: entry.body.id, role: 'primary' },
             { taskKey: 'rnd.weekly_review', entryId: entry.body.id, role: 'primary' },
           ],
         },

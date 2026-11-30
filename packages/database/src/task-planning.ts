@@ -1,0 +1,363 @@
+import {
+  AGENT_TASK_AGENT_KEYS,
+  type AgentTaskAgentKey,
+  checkTaskPlanning,
+  DAILY_TASK_PROPOSAL_CAP_MAX,
+  DAILY_TASK_PROPOSAL_CAP_MIN,
+  normalizeTaskTitle,
+  OPEN_LEAD_STATUSES,
+  planTaskProposals,
+  PROPOSED_DAILY_TASK_PROPOSAL_CAP,
+  TASK_PLANNING_INPUT_LIMITS,
+  TASK_PLANNING_TASK_STATUSES,
+  type TaskPlanningChecks,
+  type TaskPlanningFacts,
+  taskPlanningFactsSchema,
+  taskPlanningLinkables,
+  type TaskPlanningOutput,
+  type TaskProposalDiscardReason,
+  type TaskProposalResponse,
+} from '@iconweave/contracts';
+import { daysBetween, romeDate } from '@iconweave/core';
+import { and, asc, eq, inArray, sql } from 'drizzle-orm';
+import { readBriefingFactsIn } from './briefing-facts.js';
+import { agents, agentTaskProposals, agentTasks, agentTaskTransitions } from './generated/schema.js';
+import type { Database } from './index.js';
+import { capInUse, cleanReportText } from './weekly-review-facts.js';
+
+// Proposte di compito del CEO (`ceo.task_planning`, migrazione 0060, puntata 62, Prompt 2). Due metà:
+// - i dati inviati al modello (`readTaskPlanningFacts`): i numeri del briefing che servono a proporre, i compiti non
+//   conclusi come conteggi e titoli ripuliti con un riferimento «T…», gli oggetti collegabili (iniziative, trattative, lead)
+//   solo con il riferimento e il titolo ripulito, il tetto giornaliero in uso; una fotografia sola, in sola lettura;
+// - le scritture (`applyTaskProposals`), nella transazione che completa il rapporto: sotto il lock consultivo del tetto
+//   (`iconweave:task-proposal-cap:<azienda>`, lo stesso del database) ogni proposta valida diventa un compito `proposed`
+//   con origine `ceo`, le altre si scartano col motivo; ogni proposta si salva in `agent_task_proposals` con il suo esito.
+// Il collegamento lo traduce il codice dal riferimento ricevuto; il modello non vede mai un identificativo.
+
+type Transaction = Parameters<Parameters<Database['transaction']>[0]>[0];
+type Timestamp = string | Date | null;
+
+export const TASK_PLANNING_READ_TRANSACTION = { isolationLevel: 'repeatable read', accessMode: 'read only' } as const;
+
+/** Chiave del lock consultivo del tetto (la stessa della funzione `agent_tasks_lock_proposal_cap` del database). */
+export const taskProposalCapLockKey = (organizationId: string): string => `iconweave:task-proposal-cap:${organizationId}`;
+
+const OPEN_INITIATIVE_STATUSES = ['DRAFT', 'PROPOSED', 'EVALUATING', 'AUTHORIZED', 'IN_PROGRESS', 'UNDER_REVIEW', 'BLOCKED'] as const;
+const OPEN_OPPORTUNITY_STAGES = ['open', 'proposal'] as const;
+
+/** Tetto in uso e compiti con origine `ceo` creati nel giorno di Roma di `now`. */
+export async function readTaskProposalCap(
+  tx: Pick<Transaction, 'execute'>,
+  organizationId: string,
+  now: Date,
+): Promise<{ cap: number; capIsProposed: boolean; createdToday: number; remainingToday: number }> {
+  const [policy] = await tx.execute<{ document: unknown }>(sql`
+    select document from policy_versions where organization_id = ${organizationId} order by version desc limit 1`);
+  const limits = ((policy?.document ?? null) as { limits?: Record<string, unknown> } | null)?.limits ?? {};
+  const cap = capInUse(limits['dailyTaskProposalCap'], DAILY_TASK_PROPOSAL_CAP_MIN, DAILY_TASK_PROPOSAL_CAP_MAX, PROPOSED_DAILY_TASK_PROPOSAL_CAP);
+  const day = romeDate(now);
+  const [row] = await tx.execute<{ n: number }>(sql`
+    select count(*)::int as n from agent_tasks
+    where organization_id = ${organizationId} and origin = 'ceo'
+      and created_at >= (${day}::date::timestamp at time zone 'Europe/Rome')
+      and created_at < ((${day}::date + 1)::timestamp at time zone 'Europe/Rome')`);
+  const createdToday = row?.n ?? 0;
+  return { cap: cap.limit, capIsProposed: cap.proposed, createdToday, remainingToday: Math.max(0, cap.limit - createdToday) };
+}
+
+export interface TaskPlanningFactsInput {
+  organizationId: string;
+  now: Date;
+}
+
+export async function readTaskPlanningFacts(db: Database, input: TaskPlanningFactsInput): Promise<TaskPlanningFacts> {
+  return db.transaction((tx) => readTaskPlanningFactsIn(tx, input), TASK_PLANNING_READ_TRANSACTION);
+}
+
+export async function readTaskPlanningFactsIn(tx: Transaction, input: TaskPlanningFactsInput): Promise<TaskPlanningFacts> {
+  const { organizationId, now } = input;
+  const L = TASK_PLANNING_INPUT_LIMITS;
+  const today = romeDate(now);
+  const briefing = await readBriefingFactsIn(tx, input);
+
+  const userRows = await tx.execute<{ full_name: string }>(sql`select full_name from users where organization_id = ${organizationId}`);
+  const names = [...userRows].map((row) => row.full_name);
+  const clean = (value: string, max: number) => cleanReportText(value, max, names).text ?? '';
+
+  // --- compiti non conclusi: conteggi per agente e stato, poi i più recenti con il riferimento ---
+  const countRows = await tx.execute<{ agent_key: string; status: string; n: number }>(sql`
+    select agent_key, status, count(*)::int as n from agent_tasks
+    where organization_id = ${organizationId} and status in ('proposed', 'open', 'in_progress', 'blocked')
+    group by 1, 2`);
+  const byAgentStatus = AGENT_TASK_AGENT_KEYS.flatMap((agentKey) =>
+    TASK_PLANNING_TASK_STATUSES.flatMap((status) => {
+      const n = [...countRows].find((row) => row.agent_key === agentKey && row.status === status)?.n ?? 0;
+      return n > 0 ? [{ agentKey, status, count: n }] : [];
+    }),
+  );
+  const total = byAgentStatus.reduce((sum, item) => sum + item.count, 0);
+  const taskRows = await tx.execute<{ id: string; agent_key: string; status: string; origin: string; title: string; deadline: string | null }>(sql`
+    select id, agent_key, status, origin, title, deadline::text as deadline from agent_tasks
+    where organization_id = ${organizationId} and status in ('proposed', 'open', 'in_progress', 'blocked')
+    order by updated_at desc, id desc limit ${L.tasks}`);
+  const items = [...taskRows].map((row, index) => ({
+    ref: `T${index + 1}`,
+    id: row.id,
+    agentKey: row.agent_key as AgentTaskAgentKey,
+    status: row.status as (typeof TASK_PLANNING_TASK_STATUSES)[number],
+    origin: row.origin as 'owner' | 'ceo',
+    title: clean(row.title, L.taskTitle),
+    deadline: row.deadline,
+    daysToDeadline: row.deadline === null ? null : daysBetween(today, row.deadline),
+  }));
+
+  // --- collegabili: iniziative non concluse, trattative aperte, lead aperti con un'azienda ---
+  const initiativeRows = await tx.execute<{ id: string; kind: string; status: string; title: string; total: number }>(sql`
+    select id, kind, status, title, count(*) over ()::int as total from initiatives
+    where organization_id = ${organizationId} and status in ${sql.raw(`('${OPEN_INITIATIVE_STATUSES.join("', '")}')`)}
+    order by updated_at desc, id desc limit ${L.initiatives}`);
+  const opportunityRows = await tx.execute<{ id: string; stage: string; title: string; total: number }>(sql`
+    select id, stage, title, count(*) over ()::int as total from opportunities
+    where organization_id = ${organizationId} and stage in ${sql.raw(`('${OPEN_OPPORTUNITY_STAGES.join("', '")}')`)}
+    order by updated_at desc, id desc limit ${L.opportunities}`);
+  const leadRows = await tx.execute<{ id: string; status: string; company_name: string; total: number }>(sql`
+    select id, status, company_name, count(*) over ()::int as total from leads
+    where organization_id = ${organizationId} and status in ${sql.raw(`('${OPEN_LEAD_STATUSES.join("', '")}')`)}
+      and company_name is not null and btrim(company_name) <> ''
+    order by updated_at desc, id desc limit ${L.leads}`);
+  const omittedOf = (rows: readonly { total: number }[]) => Math.max(0, (rows[0]?.total ?? 0) - rows.length);
+  const initiativeList = [...initiativeRows];
+  const opportunityList = [...opportunityRows];
+  const leadList = [...leadRows];
+
+  const cap = await readTaskProposalCap(tx, organizationId, now);
+  const facts: TaskPlanningFacts = {
+    schemaVersion: 1,
+    today,
+    company: {
+      emergencyStop: briefing.emergencyStop,
+      deadlines: briefing.deadlines,
+      signals: briefing.signals,
+      sales: briefing.sales,
+      mail: briefing.mail,
+      taxPayments: briefing.taxPayments,
+      approvals: briefing.approvals,
+      actions: briefing.actions,
+    },
+    tasks: { byAgentStatus, items, omitted: Math.max(0, total - items.length) },
+    linkables: {
+      initiatives: {
+        items: initiativeList.map((row, index) => ({
+          ref: `I${index + 1}`,
+          id: row.id,
+          kind: row.kind as 'strategic' | 'research',
+          status: row.status as (typeof OPEN_INITIATIVE_STATUSES)[number],
+          title: clean(row.title, L.linkTitle),
+        })),
+        omitted: omittedOf(initiativeList),
+      },
+      opportunities: {
+        items: opportunityList.map((row, index) => ({
+          ref: `O${index + 1}`,
+          id: row.id,
+          stage: row.stage as 'open' | 'proposal',
+          title: clean(row.title, L.linkTitle),
+        })),
+        omitted: omittedOf(opportunityList),
+      },
+      leads: {
+        items: leadList.map((row, index) => ({
+          ref: `L${index + 1}`,
+          id: row.id,
+          status: row.status as (typeof OPEN_LEAD_STATUSES)[number],
+          title: clean(row.company_name, L.linkTitle),
+        })),
+        omitted: omittedOf(leadList),
+      },
+    },
+    proposals: cap,
+  };
+  return taskPlanningFactsSchema.parse(facts);
+}
+
+/** Titoli normalizzati dei compiti non conclusi dell'azienda (per i doppioni, letti di nuovo alla scrittura). */
+export async function openTaskTitles(tx: Pick<Transaction, 'execute'>, organizationId: string): Promise<Set<string>> {
+  const rows = await tx.execute<{ title: string }>(sql`
+    select title from agent_tasks
+    where organization_id = ${organizationId} and status in ('proposed', 'open', 'in_progress', 'blocked')`);
+  return new Set([...rows].map((row) => normalizeTaskTitle(row.title)).filter((title) => title !== ''));
+}
+
+export type AgentTaskProposalRow = typeof agentTaskProposals.$inferSelect;
+
+/**
+ * Scrive le proposte del rapporto appena completato, nella sua transazione: lock del tetto, tetto e conteggio di oggi,
+ * agenti attivi e titoli dei compiti non conclusi letti adesso; poi `planTaskProposals` decide l'esito di ognuna (con un
+ * errore grave dei controlli nessun compito nasce). Ogni compito nasce `proposed` con la sua riga di storia, a nome
+ * dell'agente `ceo`. Restituisce le proposte salvate, nell'ordine.
+ */
+export async function applyTaskProposals(
+  tx: Transaction,
+  input: { organizationId: string; reportId: string; now: Date; facts: unknown; output: TaskPlanningOutput; checks: TaskPlanningChecks },
+): Promise<AgentTaskProposalRow[]> {
+  const { organizationId, reportId, now } = input;
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${taskProposalCapLockKey(organizationId)}, 0))`);
+  const cap = await readTaskProposalCap(tx, organizationId, now);
+  const agentRows = await tx
+    .select({ key: agents.key })
+    .from(agents)
+    .where(and(eq(agents.organizationId, organizationId), eq(agents.active, true), inArray(agents.key, [...AGENT_TASK_AGENT_KEYS])));
+  const activeAgents = new Set(agentRows.map((row) => row.key));
+  const titles = await openTaskTitles(tx, organizationId);
+  // I doppioni con i compiti dell'azienda di adesso (anche quelli nati dopo la lettura dei dati), più quelli già trovati.
+  const current = checkTaskPlanning(input.output, input.facts, titles);
+  const duplicateProposals = [...new Set([...input.checks.duplicateProposals, ...current.duplicateProposals])].sort((a, b) => a - b);
+  const plan = planTaskProposals({
+    proposals: input.output.proposals,
+    checks: { ...input.checks, duplicateProposals },
+    activeAgents,
+    remainingToday: cap.remainingToday,
+  });
+  const linkables = taskPlanningLinkables(input.facts);
+  const nowIso = now.toISOString();
+  const saved: AgentTaskProposalRow[] = [];
+  for (const [index, proposal] of input.output.proposals.entries()) {
+    const decision = plan[index];
+    if (!decision) continue;
+    const ref = proposal.linkRef?.trim() ?? null;
+    const link = ref === null ? null : (linkables.get(ref) ?? null);
+    const linkIds = {
+      initiativeId: link?.kind === 'initiative' ? link.id : null,
+      opportunityId: link?.kind === 'opportunity' ? link.id : null,
+      leadId: link?.kind === 'lead' ? link.id : null,
+    };
+    let agentTaskId: string | null = null;
+    if (decision.outcome === 'created') {
+      const [task] = await tx
+        .insert(agentTasks)
+        .values({
+          organizationId,
+          origin: 'ceo',
+          agentKey: proposal.agentKey,
+          title: proposal.title,
+          description: proposal.description,
+          deadline: null,
+          maxCostEur: null,
+          ...linkIds,
+          clientId: null,
+          heartbeatEnabled: false,
+          status: 'proposed',
+          version: 1,
+          createdBy: null,
+          proposedByReportId: reportId,
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        })
+        .returning({ id: agentTasks.id });
+      if (!task) throw new Error('Compito proposto non creato');
+      agentTaskId = task.id;
+      await tx.insert(agentTaskTransitions).values({
+        organizationId,
+        agentTaskId: task.id,
+        version: 1,
+        fromStatus: null,
+        toStatus: 'proposed',
+        actorAgentKey: 'ceo',
+        createdAt: nowIso,
+      });
+    }
+    const [row] = await tx
+      .insert(agentTaskProposals)
+      .values({
+        organizationId,
+        reportId,
+        position: index + 1,
+        agentKey: proposal.agentKey,
+        title: proposal.title,
+        description: proposal.description,
+        reason: proposal.reason,
+        linkRef: ref,
+        ...linkIds,
+        outcome: decision.outcome,
+        discardReason: decision.outcome === 'discarded' ? decision.reason : null,
+        agentTaskId,
+        createdAt: nowIso,
+      })
+      .returning();
+    if (row) saved.push(row);
+  }
+  return saved;
+}
+
+/** Proposte di un rapporto, nell'ordine. */
+export async function listTaskProposals(
+  db: Pick<Transaction, 'select'>,
+  organizationId: string,
+  reportId: string,
+): Promise<AgentTaskProposalRow[]> {
+  return db
+    .select()
+    .from(agentTaskProposals)
+    .where(and(eq(agentTaskProposals.organizationId, organizationId), eq(agentTaskProposals.reportId, reportId)))
+    .orderBy(asc(agentTaskProposals.position));
+}
+
+/** Per i compiti indicati, la proposta da cui sono nati (rapporto, posizione, motivo). */
+export async function proposalsOfTasks(
+  db: Pick<Transaction, 'select'>,
+  organizationId: string,
+  taskIds: readonly string[],
+): Promise<Map<string, { reportId: string; position: number; reason: string }>> {
+  const map = new Map<string, { reportId: string; position: number; reason: string }>();
+  if (taskIds.length === 0) return map;
+  const rows = await db
+    .select({
+      agentTaskId: agentTaskProposals.agentTaskId,
+      reportId: agentTaskProposals.reportId,
+      position: agentTaskProposals.position,
+      reason: agentTaskProposals.reason,
+    })
+    .from(agentTaskProposals)
+    .where(and(eq(agentTaskProposals.organizationId, organizationId), inArray(agentTaskProposals.agentTaskId, [...taskIds])));
+  for (const row of rows) {
+    if (row.agentTaskId !== null) map.set(row.agentTaskId, { reportId: row.reportId, position: row.position, reason: row.reason });
+  }
+  return map;
+}
+
+const iso = (value: Timestamp): string => new Date(value ?? 0).toISOString();
+
+/** Proposta salvata nella forma della risposta dell'API. */
+export function taskProposalResponse(row: AgentTaskProposalRow): TaskProposalResponse {
+  const link =
+    row.initiativeId !== null
+      ? { kind: 'initiative' as const, id: row.initiativeId }
+      : row.opportunityId !== null
+        ? { kind: 'opportunity' as const, id: row.opportunityId }
+        : row.leadId !== null
+          ? { kind: 'lead' as const, id: row.leadId }
+          : null;
+  return {
+    id: row.id,
+    position: row.position,
+    agentKey: row.agentKey as AgentTaskAgentKey,
+    title: row.title,
+    description: row.description,
+    reason: row.reason,
+    linkRef: row.linkRef,
+    link,
+    outcome: row.outcome as 'created' | 'discarded',
+    discardReason: row.discardReason as TaskProposalDiscardReason | null,
+    agentTaskId: row.agentTaskId,
+    createdAt: iso(row.createdAt),
+  };
+}
+
+/** Compiti proposti dal CEO in attesa della decisione del proprietario (per la voce «Compiti» e la Home). */
+export async function countProposedAgentTasks(db: Pick<Transaction, 'select'>, organizationId: string): Promise<number> {
+  const [row] = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(agentTasks)
+    .where(and(eq(agentTasks.organizationId, organizationId), eq(agentTasks.status, 'proposed')));
+  return row?.n ?? 0;
+}

@@ -38,6 +38,14 @@ import {
   type InitiativeDossierOutput,
   type WeeklyReviewFacts,
   type WeeklyReviewOutput,
+  type AgentTaskUpdateFacts,
+  type AgentTaskUpdateOutput,
+  type AgentTaskUpdateTaskKey,
+  checkAgentTaskUpdate,
+  checkTaskPlanning,
+  parseTaskPlanningChecks,
+  type TaskPlanningFacts,
+  type TaskPlanningOutput,
 } from '@iconweave/contracts';
 import {
   type Database,
@@ -54,6 +62,10 @@ import {
   readWeeklyReviewFacts,
   readInitiativeDossierFacts,
   readInitiativeReviewFacts,
+  readAgentTaskUpdateFacts,
+  readTaskPlanningFacts,
+  applyTaskProposals,
+  type AgentReportTransaction,
 } from '@iconweave/database';
 import type { ModelRequest } from '@iconweave/integrations';
 import { buildBriefingRequest } from './briefing.js';
@@ -69,6 +81,8 @@ import { buildSystemReportRequest } from './system-report.js';
 import { buildWeeklyReviewRequest } from './weekly-review.js';
 import { buildInitiativeDossierRequest } from './initiative-dossier.js';
 import { buildInitiativeReviewRequest } from './initiative-review.js';
+import { buildTaskUpdateRequest } from './task-update.js';
+import { buildTaskPlanningRequest } from './task-planning.js';
 
 // Registro dei compiti di rapporto nel worker: per ogni compito la lettura dei dati (una transazione di sola lettura
 // del database), lo schema chiuso che li ricontrolla, e la richiesta al modello (istruzioni fisse, dati, schema della
@@ -85,6 +99,8 @@ export interface WorkerReportFactsInput {
   initiativeId: string | null;
   /** Anno del rapporto (solo il commento del CFO ai numeri del cruscotto). */
   periodYear: number | null;
+  /** Compito soggetto dell'aggiornamento dell'agente (migrazione 0060). */
+  agentTaskId: string | null;
 }
 
 /** Il rapporto chiede un soggetto che non ha (riga incoerente): nulla parte verso il modello. */
@@ -107,6 +123,21 @@ export interface WorkerReportTask {
    * (`output_checks`) e si mostra; non cambia l'esito del rapporto.
    */
   checkOutput?(output: AgentReportOutput, facts: Record<string, unknown>): Record<string, unknown>;
+  /**
+   * Scritture nella stessa transazione che completa il rapporto (facoltative): le proposte di compito del CEO. Un errore
+   * annulla anche la chiusura del rapporto.
+   */
+  onCompleted?(tx: AgentReportTransaction, context: WorkerReportCompletion): Promise<void>;
+}
+
+/** Il rapporto appena completato, con i dati inviati, la risposta e i controlli. */
+export interface WorkerReportCompletion {
+  organizationId: string;
+  reportId: string;
+  now: Date;
+  facts: Record<string, unknown>;
+  output: AgentReportOutput;
+  outputChecks: Record<string, unknown> | null;
 }
 
 export const WORKER_REPORT_TASKS: Readonly<Record<AgentReportTaskKey, WorkerReportTask>> = {
@@ -200,6 +231,26 @@ export const WORKER_REPORT_TASKS: Readonly<Record<AgentReportTaskKey, WorkerRepo
     buildRequest: (facts) => buildCfoCommentaryRequest(facts as CfoCommentaryFacts),
     checkOutput: (output, facts) => ({ ...checkCfoCommentary(output as CfoCommentaryOutput, facts) }),
   },
+  'ceo.task_planning': {
+    // Il CODICE crea i compiti proposti, nella transazione che completa il rapporto, sotto il tetto giornaliero; con un
+    // errore grave dei controlli nessun compito nasce (tutte le proposte si salvano scartate col motivo).
+    readFacts: (db, { organizationId, now }) => readTaskPlanningFacts(db, { organizationId, now }),
+    checkFacts: (facts) => AGENT_REPORT_TASKS['ceo.task_planning'].factsSchema.parse(facts),
+    buildRequest: (facts) => buildTaskPlanningRequest(facts as TaskPlanningFacts),
+    checkOutput: (output, facts) => ({ ...checkTaskPlanning(output as TaskPlanningOutput, facts) }),
+    onCompleted: async (tx, context) => {
+      const checks = parseTaskPlanningChecks(context.outputChecks);
+      if (!checks) throw new Error('Controlli delle proposte non leggibili');
+      await applyTaskProposals(tx, {
+        organizationId: context.organizationId,
+        reportId: context.reportId,
+        now: context.now,
+        facts: context.facts,
+        output: context.output as TaskPlanningOutput,
+        checks,
+      });
+    },
+  },
   'rnd.weekly_review': {
     // Senza iniziative della settimana (sparite dopo la richiesta) ⇒ `WeeklyReviewNothingToReview`: il runner nega con
     // `NOTHING_TO_REVIEW`, senza chiamare il modello.
@@ -223,7 +274,30 @@ export const WORKER_REPORT_TASKS: Readonly<Record<AgentReportTaskKey, WorkerRepo
   'cto.initiative_review': initiativeReviewTask('cto.initiative_review'),
   'cfo.initiative_review': initiativeReviewTask('cfo.initiative_review'),
   'ceo.initiative_recommendation': initiativeReviewTask('ceo.initiative_recommendation'),
+  'ceo.task_update': taskUpdateTask('ceo.task_update'),
+  'cfo.task_update': taskUpdateTask('cfo.task_update'),
+  'cmo.task_update': taskUpdateTask('cmo.task_update'),
+  'cto.task_update': taskUpdateTask('cto.task_update'),
+  'rnd.task_update': taskUpdateTask('rnd.task_update'),
 };
+
+/**
+ * Aggiornamento dell'agente su un compito: stessa forma per i cinque agenti. Compito sparito ⇒ `AgentTaskSubjectMissing`
+ * (`SUBJECT_MISSING`); concluso dopo la richiesta ⇒ `AgentTaskSubjectClosed` (`SUBJECT_CLOSED`); affidato nel frattempo a
+ * un altro agente ⇒ `AgentTaskSubjectAgentMismatch` (`SUBJECT_AGENT_MISMATCH`): il runner nega senza chiamare il modello.
+ */
+function taskUpdateTask(taskKey: AgentTaskUpdateTaskKey): WorkerReportTask {
+  const agentKey = taskKey.split('.')[0] as AgentTaskUpdateFacts['agentKey'];
+  return {
+    readFacts: async (db, { organizationId, now, agentTaskId }) => {
+      if (agentTaskId === null) throw new ReportSubjectMissing();
+      return readAgentTaskUpdateFacts(db, { organizationId, now, agentTaskId, agentKey }) as unknown as Promise<Record<string, unknown>>;
+    },
+    checkFacts: (facts) => AGENT_REPORT_TASKS[taskKey].factsSchema.parse(facts),
+    buildRequest: (facts) => buildTaskUpdateRequest(taskKey, facts as AgentTaskUpdateFacts),
+    checkOutput: (output, facts) => ({ ...checkAgentTaskUpdate(output as AgentTaskUpdateOutput, facts) }),
+  };
+}
 
 /**
  * Pareri sull'iniziativa (CMO, CTO, CFO) e raccomandazione del CEO: stessa base del dossier e stessi errori (iniziativa

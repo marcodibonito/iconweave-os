@@ -15,6 +15,7 @@ import { PgBoss } from 'pg-boss';
 import { sendAgentReportInTransaction, startAgentReportWorkers } from './agent-reports/queue.js';
 import { AgentReportRunner } from './agent-reports/runner.js';
 import { AgentReportScheduler, startAgentReportScheduleWorkers } from './agent-reports/scheduler.js';
+import { AgentTaskHeartbeat, startAgentTaskHeartbeatWorkers } from './agent-reports/heartbeat.js';
 import { sendModelComparisonInTransaction, startModelComparisonWorkers } from './model-comparisons/queue.js';
 import { ModelComparisonRunner } from './model-comparisons/runner.js';
 import { ApprovalExecutor } from './approvals/executor.js';
@@ -230,6 +231,9 @@ export class WorkerService implements OnApplicationBootstrap, OnApplicationShutd
     // Rapporti pianificati: giro ogni minuto; accendere o spegnere lo decide il proprietario dalla dashboard.
     const scheduler = new AgentReportScheduler({ db, send: sendAgentReportInTransaction(boss), logger: this.logger });
     await startAgentReportScheduleWorkers({ boss, scheduler, logger: this.logger });
+    // Battito dei compiti: giro ogni minuto; acceso o spento lo decide il proprietario dalla dashboard.
+    const heartbeat = new AgentTaskHeartbeat({ db, send: sendAgentReportInTransaction(boss), logger: this.logger });
+    await startAgentTaskHeartbeatWorkers({ boss, heartbeat, logger: this.logger });
     // Confronto tra modelli (D03): stessa porta d'ingresso, la voce scelta e nessun nuovo tentativo automatico.
     const comparisons = new ModelComparisonRunner({ db, gateway: this.modelGateway, send: sendModelComparisonInTransaction(boss), logger: this.logger });
     await step('confronti tra modelli rimasti a metà', () => comparisons.expire());

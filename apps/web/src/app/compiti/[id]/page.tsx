@@ -1,0 +1,193 @@
+import type { AgentTaskDetailResponse, AgentTaskNextTransition, AgentTaskNoteListResponse } from '@iconweave/contracts';
+import Link from 'next/link';
+import { notFound } from 'next/navigation';
+import { AgentTaskContent, AgentTaskHeartbeatView, AgentTaskHistory, AgentTaskNotes, AgentTaskStatusPill } from '../../../components/agent-tasks';
+import { AgentTaskUpdateSection } from '../../../components/agent-task-update-section';
+import { ActionForm, DialogButton, DialogCancel, FormActions, SelectField, SubmitButton, TextAreaField } from '../../../components/form';
+import { Card, Notice, PageHeader, Pagination } from '../../../components/ui';
+import { WorkPage } from '../../../components/work-page';
+import {
+  AGENT_TASK_AGENT,
+  AGENT_TASK_BASE,
+  AGENT_TASK_ERROR_OUTCOMES,
+  agentTaskHref,
+  agentTaskOutcomeMessage,
+  AUTONOMY_NOTE,
+  HEARTBEAT_HREF,
+  NOTES_ANCHOR,
+  transitionCommand,
+  UPDATES_ANCHOR,
+} from '../../../lib/agent-task-labels';
+import { reportHref } from '../../../lib/agent-report-labels';
+import { apiGet } from '../../../lib/api-data';
+import { ACCEPT_CONFIRM, HEARTBEAT_CHOICE_HINT, HEARTBEAT_OPTIONS } from '../../../lib/task-planning-labels';
+import { apiListQuery, listPagination, readListParams, type SearchParams } from '../../../lib/list-params';
+import { requireOwner } from '../../../lib/session';
+import { ServiceUnavailable } from '../../service-unavailable';
+import { acceptProposedTask, addAgentTaskNote, transitionAgentTask, updateAgentTask } from '../actions';
+import { agentTaskChoices } from '../task-choices';
+import { AgentTaskFields } from '../task-fields';
+
+export const dynamic = 'force-dynamic';
+export const metadata = { title: 'Compito · Iconweave OS' };
+
+/** Nomi dei parametri della paginazione delle note, distinti da quelli degli elenchi (ancora `#note`). */
+const NOTE_LIST_NAMES = { page: 'paginaNote', perPage: 'perPaginaNote', anchor: NOTES_ANCHOR } as const;
+
+export default async function AgentTaskPage({ params: route, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<SearchParams> }) {
+  const { id } = await route;
+  const href = agentTaskHref(id);
+  const BASE = href;
+  const query = await searchParams;
+  const params = readListParams(query, [], NOTE_LIST_NAMES);
+  const owner = await requireOwner();
+  if (!owner) return <ServiceUnavailable retryHref={href} />;
+  const [result, notes] = await Promise.all([
+    apiGet<AgentTaskDetailResponse>(`/tasks/${encodeURIComponent(id)}`),
+    apiGet<AgentTaskNoteListResponse>(`/tasks/${encodeURIComponent(id)}/notes${apiListQuery(params)}`),
+  ]);
+  if (result.kind === 'not-found') notFound();
+  if (result.kind !== 'ok') return <ServiceUnavailable retryHref={href} />;
+  const task = result.data;
+  const choices = task.editable ? await agentTaskChoices() : null;
+  const outcome = agentTaskOutcomeMessage(query.esito);
+  const summary = notes.kind === 'ok' ? listPagination(BASE, params, notes.data.total, notes.data.items.length) : null;
+
+  return (
+    <WorkPage
+      section="compiti"
+      header={
+        <PageHeader
+          eyebrow={`Compito · ${AGENT_TASK_AGENT[task.agentKey]}`}
+          title={task.title}
+          back={{ href: AGENT_TASK_BASE, label: 'Compiti' }}
+          meta={<AgentTaskStatusPill status={task.status} />}
+        />
+      }
+    >
+      {outcome && (
+        <Notice tone={AGENT_TASK_ERROR_OUTCOMES.includes(outcome.key) ? 'error' : outcome.key === 'versione-cambiata' ? 'info' : 'success'}>{outcome.text}</Notice>
+      )}
+      <div className="grid">
+        <Card title="Contenuto" className="span-7">
+          <AgentTaskContent task={task} />
+          {task.proposedBy && (
+            <>
+              <h3 className="report-subtitle">Proposta del CEO</h3>
+              <p className="report-plain">
+                <span className="ui-item-detail">Perché lo propone: </span>
+                {task.proposedBy.reason}
+              </p>
+              <p className="card-note">
+                <Link href={reportHref(task.proposedBy.reportId)} className="ui-row-link">
+                  Apri il rapporto che lo propone
+                </Link>{' '}
+                (proposta {task.proposedBy.position}). Il CEO propone e basta: il compito parte solo se lo accetti.
+              </p>
+            </>
+          )}
+        </Card>
+        <Card title="Che cosa si può fare" className="span-5">
+          {task.allowedTransitions.length === 0 ? (
+            <p className="card-note">Il compito è chiuso: è uno stato finale, non cambia più.</p>
+          ) : (
+            <div className="ui-button-row">
+              {task.allowedTransitions.map((next) => (
+                <TransitionButton key={next.to} task={task} next={next} />
+              ))}
+              {task.editable && choices && (
+                <DialogButton label="Modifica" variant="secondary" title="Modifica il compito" description="Salva una nuova versione del compito.">
+                  <ActionForm action={updateAgentTask.bind(null, task.id)} spec="agentTaskUpdate" label="Modifica il compito">
+                    <input type="hidden" name="expectedVersion" value={String(task.version)} />
+                    <AgentTaskFields task={task} choices={choices} />
+                    <FormActions>
+                      <SubmitButton pendingLabel="Salvataggio…">Salva</SubmitButton>
+                      <DialogCancel />
+                    </FormActions>
+                  </ActionForm>
+                </DialogButton>
+              )}
+            </div>
+          )}
+          <p className="card-note">{AUTONOMY_NOTE}</p>
+          <h3 className="report-subtitle">Battito</h3>
+          <AgentTaskHeartbeatView task={task} />
+          <p className="card-note">
+            <Link href={HEARTBEAT_HREF} className="ui-row-link">
+              Impostazioni · Battito
+            </Link>
+          </p>
+        </Card>
+        <Card title="Aggiornamenti dell’agente" className="span-12" id={UPDATES_ANCHOR}>
+          <AgentTaskUpdateSection task={task} />
+        </Card>
+        <Card title="Note" className="span-12" id={NOTES_ANCHOR}>
+          {task.notesOpen ? (
+            <ActionForm action={addAgentTaskNote.bind(null, task.id)} spec="agentTaskNote" label="Nuova nota">
+              <TextAreaField name="body" label="Nuova nota" required rows={3} maxLength={4000} hint="Le note restano: non si modificano né si cancellano. L’agente le legge nel prossimo aggiornamento." />
+              <FormActions>
+                <SubmitButton pendingLabel="Attendi…">Aggiungi la nota</SubmitButton>
+              </FormActions>
+            </ActionForm>
+          ) : (
+            <p className="card-note">Il compito è chiuso: le note non si scrivono più.</p>
+          )}
+          {notes.kind === 'ok' && summary ? (
+            <>
+              <AgentTaskNotes notes={notes.data.items} />
+              <Pagination {...summary} />
+            </>
+          ) : (
+            <Notice tone="error">Le note non sono disponibili in questo momento: ricarica la pagina tra poco.</Notice>
+          )}
+        </Card>
+        <Card title="Storia" className="span-12">
+          <AgentTaskHistory transitions={task.transitions} />
+        </Card>
+      </div>
+    </WorkPage>
+  );
+}
+
+/** Un comando del ciclo: finestra con la conferma e il motivo dove serve. */
+function TransitionButton({ task, next }: { task: AgentTaskDetailResponse; next: AgentTaskNextTransition }) {
+  const command = transitionCommand(task.status, next.to);
+  if (task.status === 'proposed' && next.to === 'open') {
+    // Accettare una proposta del CEO: il battito si sceglie qui, in modo esplicito.
+    return (
+      <DialogButton label={command.label} variant="primary" title="Accettare il compito proposto?" description={ACCEPT_CONFIRM}>
+        <ActionForm action={acceptProposedTask.bind(null, task.id)} spec="agentTaskAccept" label={command.label}>
+          <input type="hidden" name="expectedVersion" value={String(task.version)} />
+          <SelectField name="heartbeatEnabled" label="Battito per questo compito" required options={HEARTBEAT_OPTIONS} placeholder="Scegli" hint={HEARTBEAT_CHOICE_HINT} wide />
+          <TextAreaField name="reason" label="Nota (facoltativa)" rows={2} maxLength={500} />
+          <FormActions>
+            <SubmitButton pendingLabel="Attendi…">Accetta il compito</SubmitButton>
+            <DialogCancel />
+          </FormActions>
+        </ActionForm>
+      </DialogButton>
+    );
+  }
+  return (
+    <DialogButton
+      label={command.label}
+      variant={command.primary ? 'primary' : next.to === 'cancelled' || next.to === 'rejected' ? 'ghost' : 'secondary'}
+      title={command.label}
+      description={command.confirm}
+    >
+      <ActionForm action={transitionAgentTask.bind(null, task.id)} spec="agentTaskTransition" label={command.label}>
+        <input type="hidden" name="to" value={next.to} />
+        <input type="hidden" name="expectedVersion" value={String(task.version)} />
+        {next.reasonRequired ? (
+          <TextAreaField name="reason" label="Motivo" required rows={3} maxLength={500} />
+        ) : (
+          <TextAreaField name="reason" label="Nota (facoltativa)" rows={2} maxLength={500} />
+        )}
+        <FormActions>
+          <SubmitButton pendingLabel="Attendi…">Conferma</SubmitButton>
+          <DialogCancel />
+        </FormActions>
+      </ActionForm>
+    </DialogButton>
+  );
+}

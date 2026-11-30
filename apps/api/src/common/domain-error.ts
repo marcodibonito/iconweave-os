@@ -1,6 +1,7 @@
 import type { CommissionRuleCode } from '@iconweave/core';
 import type {
   ActionErrorCode,
+  AgentTaskErrorCode,
   BankErrorCode,
   ExpenseErrorCode,
   GateErrorCode,
@@ -75,6 +76,12 @@ export type DomainErrorCode =
   | 'AGENT_REPORT_SUBJECT_CLOSED'
   | 'AGENT_REPORT_SUBJECT_MARGIN_NOT_AVAILABLE'
   | 'AGENT_REPORT_NOTHING_TO_REVIEW'
+  | 'AGENT_REPORT_SUBJECT_NOT_OPEN'
+  | 'AGENT_REPORT_SUBJECT_AGENT_MISMATCH'
+  | 'AGENT_REPORT_HEARTBEAT_NOT_DUE'
+  | 'AGENT_REPORT_HEARTBEAT_OFF'
+  // compiti degli agenti e battito
+  | AgentTaskErrorCode
   // giudizio del proprietario e riferimento manuale (costo degli agenti)
   | 'AGENT_REPORT_VERDICT_VERSION_CONFLICT'
   | 'AGENT_REPORT_NOT_COMPLETED'
@@ -182,6 +189,23 @@ const statusByCode: Record<DomainErrorCode, number> = {
   AGENT_REPORT_SUBJECT_CLOSED: 422,
   AGENT_REPORT_SUBJECT_MARGIN_NOT_AVAILABLE: 422,
   AGENT_REPORT_NOTHING_TO_REVIEW: 422,
+  // aggiornamento su un compito solo proposto, o di un altro agente
+  AGENT_REPORT_SUBJECT_NOT_OPEN: 422,
+  AGENT_REPORT_SUBJECT_AGENT_MISMATCH: 422,
+  // solo del giro del battito (mai da una richiesta dell'API)
+  AGENT_REPORT_HEARTBEAT_NOT_DUE: 409,
+  AGENT_REPORT_HEARTBEAT_OFF: 409,
+  // compiti: concluso (contenuto fermo, niente note), versione cambiata da un'altra pagina, transizione fuori ciclo,
+  // motivo mancante, agente non attivo; battito: versione cambiata, acceso senza intervallo
+  AGENT_TASK_NOT_EDITABLE: 409,
+  AGENT_TASK_VERSION_CONFLICT: 409,
+  AGENT_TASK_TRANSITION_NOT_ALLOWED: 409,
+  AGENT_TASK_REASON_REQUIRED: 422,
+  AGENT_TASK_CLOSED: 409,
+  AGENT_TASK_AGENT_INACTIVE: 422,
+  AGENT_TASK_HEARTBEAT_VERSION_CONFLICT: 409,
+  AGENT_TASK_HEARTBEAT_INVALID: 422,
+  AGENT_TASK_HEARTBEAT_CHOICE_NOT_ALLOWED: 422,
   // giudizio cambiato da un'altra pagina: rileggerlo
   AGENT_REPORT_VERDICT_VERSION_CONFLICT: 409,
   // si giudica solo un rapporto completato: in coda, in corso, negato o non riuscito è un conflitto di stato

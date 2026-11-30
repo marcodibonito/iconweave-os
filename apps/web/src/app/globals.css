@@ -1871,6 +1871,23 @@ a.cal-day.cal-today:hover { background: var(--base-hover); }
   .ui-card-table .ui-table .ui-num { text-align: left; }
   .ui-card-table .ui-table td .ui-pill { justify-self: start; }
 }
+/* Elenco dei compiti (puntata 62): sei colonne con titoli, date e importi non stanno in 56rem; a 1024 px di finestra il
+   riquadro misura circa 791 px e la tabella scorreva di lato. Solo per questa tabella la forma a schede vale fino a 72rem
+   di riquadro; sopra, le sei colonne ci stanno. Stesse regole della forma a schede comune, con più spazio fra le celle
+   (6 px sopra e sotto) e il dettaglio a 2 px dal suo valore: etichetta, valore e dettaglio si leggono come un gruppo. */
+@container card-table (max-width: 72rem) {
+  .ui-card-table.task-table .ui-table, .ui-card-table.task-table .ui-table tbody, .ui-card-table.task-table .ui-table tr, .ui-card-table.task-table .ui-table td { display: block; }
+  .ui-card-table.task-table .ui-table thead { display: none; }
+  .ui-card-table.task-table .ui-table tbody tr { padding: var(--space-3) 0; border-top: 1px solid var(--divider); }
+  .ui-card-table.task-table .ui-table tbody tr:hover { background: none; }
+  .ui-card-table.task-table .ui-table td:is(:first-child, :not(:first-child)) { padding: 6px 0; border-top: 0; }
+  .ui-card-table.task-table .ui-table td { display: grid; grid-template-columns: minmax(6rem, min(40%, 12rem)) minmax(0, 1fr); column-gap: var(--space-3); row-gap: 2px; overflow-wrap: break-word; }
+  .ui-card-table.task-table .ui-table td::before { content: attr(data-label); color: var(--text-3); font-size: var(--text-sm); white-space: normal; }
+  .ui-card-table.task-table .ui-table .ui-cell-item { min-width: 0; }
+  .ui-card-table.task-table .ui-table .ui-num { text-align: left; }
+  .ui-card-table.task-table .ui-table td .ui-pill { justify-self: start; }
+  .ui-card-table.task-table .ui-table td > .ui-cell-detail { grid-column: 2; margin-top: 0; }
+}
 .inv-void { color: var(--text-3); text-decoration: line-through; }
 .inv-excluded { margin-top: var(--space-5); padding-top: var(--space-4); border-top: 1px solid var(--divider); }
 .inv-connection { display: grid; gap: var(--space-3); }
@@ -2134,6 +2151,13 @@ a.inv-month:hover { background: var(--surface-hover); }
 .report-finding.dossier-stop { box-shadow: inset 0.25rem 0 0 var(--danger-mark); }
 .dossier-sources { display: block; overflow-wrap: anywhere; }
 .report-suggestions { display: grid; gap: var(--space-1); margin: 0; padding-left: 1.25rem; }
+/* Proposte di compito del CEO: titolo della proposta in risalto; in /compiti il gruppo «Proposti dal CEO» in schede
+   impilate, con il titolo che va a capo tra le parole e i comandi sotto (nessuno scorrimento di lato). */
+.task-proposal-title { font-weight: 600; overflow-wrap: anywhere; }
+.proposed-tasks { display: grid; gap: var(--space-3); margin: 0; padding: 0; list-style: none; }
+.proposed-task { display: grid; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); background: var(--surface-soft); min-width: 0; }
+.proposed-task-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-width: 0; }
+.proposed-task-title { font-weight: 600; overflow-wrap: anywhere; min-width: 0; }
 .report-hash { display: grid; gap: var(--space-2); min-width: 0; }
 
 /* ——— Confronto tra modelli ——— */

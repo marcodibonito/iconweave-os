@@ -20,7 +20,7 @@ import type {
   RiskLevel,
 } from '@iconweave/contracts';
 import { and, asc, count, desc, eq, inArray, or, schema, sql } from '@iconweave/database';
-import { concurrentResearchCapOf, dailyDecisionCapOf, dailyInitiativeCapOf, type PolicyDocument } from '@iconweave/governor';
+import { concurrentResearchCapOf, dailyDecisionCapOf, dailyInitiativeCapOf, dailyTaskProposalCapOf, type PolicyDocument } from '@iconweave/governor';
 import {
   changePolicy,
   closeManually,
@@ -51,6 +51,7 @@ const limits = (document: PolicyDocument): PolicyResponse['limits'] => {
   const { cap, proposed } = dailyDecisionCapOf(document);
   const initiatives = dailyInitiativeCapOf(document);
   const research = concurrentResearchCapOf(document);
+  const proposals = dailyTaskProposalCapOf(document);
   return {
     dailyDecisionCap: cap,
     dailyDecisionCapIsProposed: proposed,
@@ -58,6 +59,8 @@ const limits = (document: PolicyDocument): PolicyResponse['limits'] => {
     dailyInitiativeCapIsProposed: initiatives.proposed,
     concurrentResearchCap: research.cap,
     concurrentResearchCapIsProposed: research.proposed,
+    dailyTaskProposalCap: proposals.cap,
+    dailyTaskProposalCapIsProposed: proposals.proposed,
   };
 };
 

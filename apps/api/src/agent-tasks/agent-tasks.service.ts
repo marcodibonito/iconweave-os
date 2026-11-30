@@ -1,0 +1,423 @@
+import { Inject, Injectable } from '@nestjs/common';
+import {
+  agentTaskUpdateTaskKey,
+  type AgentTaskAgentKey,
+  type AgentTaskCreateRequest,
+  type AgentTaskDetailResponse,
+  type AgentTaskHeartbeatResponse,
+  type AgentTaskHeartbeatState,
+  type AgentTaskHeartbeatUpdateRequest,
+  type AgentTaskHeartbeatVersionListResponse,
+  type AgentTaskHeartbeatVersionResponse,
+  type AgentTaskHeartbeatVersionsQuery,
+  type AgentTaskLastUpdate,
+  type AgentTaskListQuery,
+  type AgentTaskListResponse,
+  type AgentTaskNoteCreateRequest,
+  type AgentTaskNoteListQuery,
+  type AgentTaskNoteListResponse,
+  type AgentTaskNoteResponse,
+  type AgentTaskOrigin,
+  type AgentTaskResponse,
+  type AgentTaskStatus,
+  type AgentTaskSummaryResponse,
+  type AgentTaskTransitionRequest,
+  type AgentTaskUpdateRequest,
+  HEARTBEAT_INTERVAL_VALUES,
+  type HeartbeatIntervalValue,
+  type HeartbeatSkipCodeValue,
+} from '@iconweave/contracts';
+import {
+  AGENT_TASK_TRANSITIONS,
+  agentTaskDaysToDeadline,
+  formatEurAmount,
+  HEARTBEAT_TASK_STATUSES,
+  heartbeatBeatsInMonth,
+  heartbeatMonthEstimate,
+  isFinalAgentTaskStatus,
+  isHeartbeatInterval,
+  MANUAL_UPDATE_STATUSES,
+  nextHeartbeatAt,
+  parseEurAmount,
+  REASON_REQUIRED_STATUSES,
+} from '@iconweave/core';
+import {
+  addAgentTaskNote,
+  AgentTaskError,
+  agentTaskHistory,
+  agentTaskLinkOf,
+  agentTaskLinkTitles,
+  type AgentTaskRow,
+  type AgentTaskHeartbeatVersionRow,
+  agentUpdateMaxCost,
+  and,
+  budgetLimitsFromRow,
+  count,
+  countAgentTaskNotes,
+  countProposedAgentTasks,
+  createAgentTask,
+  desc,
+  eq,
+  heartbeatTasks,
+  lastAgentTaskUpdates,
+  latestHeartbeatVersion,
+  latestModelBudget,
+  listAgentTaskNotes,
+  listHeartbeatVersions,
+  loadAgentTask,
+  loadHeartbeatSkips,
+  proposalsOfTasks,
+  readAgentTaskSpending,
+  schema,
+  setAgentTaskHeartbeat,
+  transitionAgentTask,
+  updateAgentTask,
+} from '@iconweave/database';
+import type { OwnerContext } from '../auth/auth.service.js';
+import { CLOCK, type Clock } from '../auth/clock.js';
+import { DomainError, invalidReference, notFound } from '../common/domain-error.js';
+import { iso, isoOrNull, isUuid } from '../common/persistence.js';
+import { DatabaseService } from '../database/database.service.js';
+
+const { agentTasks } = schema;
+const TASK_NOT_FOUND = 'Compito non trovato.';
+
+const EMPTY_SPENDING = { chargedEur: '0.0000', reservedEur: '0.0000' };
+
+/** Errore del pacchetto del database ⇒ risposta dell'API (collegamento inesistente ⇒ 422 sul campo). */
+function mapTaskError(error: unknown): never {
+  if (error instanceof AgentTaskError) {
+    if (error.code === 'AGENT_TASK_LINK_NOT_FOUND') throw invalidReference(error.field ?? 'link', error.message);
+    throw new DomainError(
+      error.code,
+      error.message,
+      error.field ?? undefined,
+      undefined,
+      undefined,
+      error.currentVersion === null ? undefined : { currentVersion: error.currentVersion },
+    );
+  }
+  throw error;
+}
+
+function lastUpdateOf(
+  row: { id: string; status: string; origin: string; requestedAt: string; finishedAt: string | null } | undefined,
+): AgentTaskLastUpdate | null {
+  if (!row) return null;
+  return {
+    id: row.id,
+    status: row.status as AgentTaskLastUpdate['status'],
+    origin: row.origin === 'heartbeat' ? 'heartbeat' : 'manual',
+    requestedAt: iso(row.requestedAt),
+    finishedAt: isoOrNull(row.finishedAt),
+  };
+}
+
+/**
+ * Compiti affidati dal proprietario agli agenti, note e battito (migrazione 0060). Solo il proprietario crea, modifica,
+ * cambia stato e scrive note; gli agenti rispondono con aggiornamenti sulla strada dei rapporti (`POST /agent-reports`
+ * con `agentTaskId`). Un compito di un'altra azienda non si trova (404).
+ */
+@Injectable()
+export class AgentTasksService {
+  constructor(
+    @Inject(DatabaseService) private readonly database: DatabaseService,
+    @Inject(CLOCK) private readonly clock: Clock,
+  ) {}
+
+  private get db() {
+    return this.database.db;
+  }
+
+  /** Righe ⇒ risposte, con collegamenti, note, spesa e ultimo aggiornamento in poche letture per pagina. */
+  private async responses(organizationId: string, rows: readonly AgentTaskRow[]): Promise<AgentTaskResponse[]> {
+    const ids = rows.map((row) => row.id);
+    const now = this.clock.now();
+    const [titles, notes, spending, updates, proposals] = await Promise.all([
+      agentTaskLinkTitles(this.db, organizationId, rows),
+      countAgentTaskNotes(this.db, organizationId, ids),
+      readAgentTaskSpending(this.db, organizationId, ids),
+      lastAgentTaskUpdates(this.db, organizationId, ids),
+      proposalsOfTasks(this.db, organizationId, rows.filter((row) => row.origin === 'ceo').map((row) => row.id)),
+    ]);
+    return rows.map((row) => {
+      const link = agentTaskLinkOf(row);
+      const spent = spending.get(row.id) ?? EMPTY_SPENDING;
+      const max = row.maxCostEur === null ? null : parseEurAmount(row.maxCostEur);
+      return {
+        id: row.id,
+        origin: row.origin as AgentTaskOrigin,
+        agentKey: row.agentKey as AgentTaskAgentKey,
+        title: row.title,
+        description: row.description,
+        deadline: row.deadline,
+        daysToDeadline: agentTaskDaysToDeadline(row.deadline, now),
+        maxCostEur: row.maxCostEur,
+        link: link ? { ...link, title: titles.get(link.id) ?? null } : null,
+        heartbeatEnabled: row.heartbeatEnabled,
+        status: row.status as AgentTaskStatus,
+        version: row.version,
+        createdBy: row.createdBy,
+        createdAt: iso(row.createdAt),
+        updatedAt: iso(row.updatedAt),
+        noteCount: notes.get(row.id) ?? 0,
+        spending: {
+          maxCostEur: max === null ? null : formatEurAmount(max),
+          chargedEur: spent.chargedEur,
+          reservedEur: spent.reservedEur,
+          reached: max !== null && parseEurAmount(spent.chargedEur) + parseEurAmount(spent.reservedEur) >= max,
+        },
+        lastUpdate: lastUpdateOf(updates.get(row.id)),
+        proposedBy: proposals.get(row.id) ?? null,
+      };
+    });
+  }
+
+  async list(owner: OwnerContext, query: AgentTaskListQuery): Promise<AgentTaskListResponse> {
+    const where = and(
+      eq(agentTasks.organizationId, owner.organizationId),
+      query.status ? eq(agentTasks.status, query.status) : undefined,
+      query.agentKey ? eq(agentTasks.agentKey, query.agentKey) : undefined,
+      query.origin ? eq(agentTasks.origin, query.origin) : undefined,
+    );
+    const [rows, [total]] = await Promise.all([
+      this.db.select().from(agentTasks).where(where).orderBy(desc(agentTasks.updatedAt), desc(agentTasks.id)).limit(query.limit).offset(query.offset),
+      this.db.select({ n: count() }).from(agentTasks).where(where),
+    ]);
+    return { items: await this.responses(owner.organizationId, rows), total: total?.n ?? 0, limit: query.limit, offset: query.offset };
+  }
+
+  private async detail(organizationId: string, row: AgentTaskRow): Promise<AgentTaskDetailResponse> {
+    const [[base], history, heartbeat, skips, updates] = await Promise.all([
+      this.responses(organizationId, [row]),
+      agentTaskHistory(this.db, organizationId, row.id),
+      latestHeartbeatVersion(this.db, organizationId),
+      loadHeartbeatSkips(this.db, organizationId, [row.id]),
+      lastAgentTaskUpdates(this.db, organizationId, [row.id]),
+    ]);
+    const status = row.status as AgentTaskStatus;
+    const final = isFinalAgentTaskStatus(status);
+    const interval = heartbeat?.enabled && heartbeat.intervalCode && isHeartbeatInterval(heartbeat.intervalCode) ? heartbeat.intervalCode : null;
+    const active = interval !== null && row.heartbeatEnabled && HEARTBEAT_TASK_STATUSES.includes(status);
+    const last = updates.get(row.id);
+    const skip = skips[0];
+    const heartbeatState: AgentTaskHeartbeatState = {
+      companyEnabled: interval !== null,
+      interval,
+      active,
+      nextAt: active && interval ? nextHeartbeatAt(this.clock.now(), last ? new Date(last.requestedAt) : null, interval).toISOString() : null,
+      skip: skip?.skipCode ? { code: skip.skipCode as HeartbeatSkipCodeValue, since: iso(skip.since) } : null,
+    };
+    return {
+      ...(base as AgentTaskResponse),
+      transitions: history.map((entry) => ({
+        id: entry.id,
+        version: entry.version,
+        fromStatus: (entry.fromStatus as AgentTaskStatus | null) ?? null,
+        toStatus: entry.toStatus as AgentTaskStatus,
+        reason: entry.reason,
+        actorUserId: entry.actorUserId,
+        actorAgentKey: entry.actorAgentKey,
+        createdAt: iso(entry.createdAt),
+      })),
+      allowedTransitions: AGENT_TASK_TRANSITIONS[status].map((to) => ({ to, reasonRequired: REASON_REQUIRED_STATUSES.includes(to) })),
+      editable: !final,
+      notesOpen: !final,
+      updateAllowed: MANUAL_UPDATE_STATUSES.includes(status),
+      updateTaskKey: agentTaskUpdateTaskKey(row.agentKey as AgentTaskAgentKey),
+      heartbeat: heartbeatState,
+    };
+  }
+
+  private async load(owner: OwnerContext, id: string): Promise<AgentTaskRow> {
+    if (!isUuid(id)) throw notFound(TASK_NOT_FOUND);
+    const row = await loadAgentTask(this.db, owner.organizationId, id);
+    if (!row) throw notFound(TASK_NOT_FOUND);
+    return row;
+  }
+
+  async get(owner: OwnerContext, id: string): Promise<AgentTaskDetailResponse> {
+    return this.detail(owner.organizationId, await this.load(owner, id));
+  }
+
+  async create(owner: OwnerContext, body: AgentTaskCreateRequest): Promise<AgentTaskDetailResponse> {
+    try {
+      const row = await createAgentTask(this.db, {
+        organizationId: owner.organizationId,
+        userId: owner.userId,
+        now: this.clock.now(),
+        agentKey: body.agentKey,
+        title: body.title,
+        description: body.description,
+        deadline: body.deadline ?? null,
+        maxCostEur: body.maxCostEur ?? null,
+        heartbeatEnabled: body.heartbeatEnabled,
+        initiativeId: body.initiativeId ?? null,
+        opportunityId: body.opportunityId ?? null,
+        leadId: body.leadId ?? null,
+        clientId: body.clientId ?? null,
+      });
+      return this.detail(owner.organizationId, row);
+    } catch (error) {
+      return mapTaskError(error);
+    }
+  }
+
+  async update(owner: OwnerContext, id: string, body: AgentTaskUpdateRequest): Promise<AgentTaskDetailResponse> {
+    await this.load(owner, id);
+    const { expectedVersion, ...patch } = body;
+    try {
+      const row = await updateAgentTask(this.db, {
+        organizationId: owner.organizationId,
+        taskId: id,
+        now: this.clock.now(),
+        expectedVersion,
+        patch: Object.fromEntries(Object.entries(patch).filter(([, value]) => value !== undefined)),
+      });
+      if (!row) throw notFound(TASK_NOT_FOUND);
+      return this.detail(owner.organizationId, row);
+    } catch (error) {
+      return mapTaskError(error);
+    }
+  }
+
+  async transition(owner: OwnerContext, id: string, body: AgentTaskTransitionRequest): Promise<AgentTaskDetailResponse> {
+    await this.load(owner, id);
+    try {
+      const row = await transitionAgentTask(this.db, {
+        organizationId: owner.organizationId,
+        taskId: id,
+        userId: owner.userId,
+        now: this.clock.now(),
+        to: body.to,
+        expectedVersion: body.expectedVersion,
+        reason: body.reason ?? null,
+        ...(body.heartbeatEnabled === undefined ? {} : { heartbeatEnabled: body.heartbeatEnabled }),
+      });
+      if (!row) throw notFound(TASK_NOT_FOUND);
+      return this.detail(owner.organizationId, row);
+    } catch (error) {
+      return mapTaskError(error);
+    }
+  }
+
+  /** Conteggi per la voce «Compiti» e per la Home: oggi solo i compiti proposti dal CEO in attesa di decisione. */
+  async summary(owner: OwnerContext): Promise<AgentTaskSummaryResponse> {
+    return { proposed: await countProposedAgentTasks(this.db, owner.organizationId) };
+  }
+
+  async notes(owner: OwnerContext, id: string, query: AgentTaskNoteListQuery): Promise<AgentTaskNoteListResponse> {
+    await this.load(owner, id);
+    const { items, total } = await listAgentTaskNotes(this.db, { organizationId: owner.organizationId, taskId: id, limit: query.limit, offset: query.offset });
+    return { items: items.map(noteResponse), total, limit: query.limit, offset: query.offset };
+  }
+
+  async addNote(owner: OwnerContext, id: string, body: AgentTaskNoteCreateRequest): Promise<AgentTaskNoteResponse> {
+    await this.load(owner, id);
+    try {
+      const row = await addAgentTaskNote(this.db, { organizationId: owner.organizationId, taskId: id, userId: owner.userId, body: body.body, now: this.clock.now() });
+      if (!row) throw notFound(TASK_NOT_FOUND);
+      return noteResponse(row);
+    } catch (error) {
+      return mapTaskError(error);
+    }
+  }
+
+  // -------------------------------------------------------------------------------------------------------------
+  // Battito
+  // -------------------------------------------------------------------------------------------------------------
+
+  async heartbeat(owner: OwnerContext): Promise<AgentTaskHeartbeatResponse> {
+    const { organizationId } = owner;
+    const now = this.clock.now();
+    const [current, tasks, skips, budgetRow] = await Promise.all([
+      latestHeartbeatVersion(this.db, organizationId),
+      heartbeatTasks(this.db, organizationId),
+      loadHeartbeatSkips(this.db, organizationId),
+      latestModelBudget(this.db, organizationId),
+    ]);
+    const interval = current?.intervalCode && isHeartbeatInterval(current.intervalCode) ? current.intervalCode : null;
+    const limits = budgetRow ? budgetLimitsFromRow(budgetRow) : null;
+    // Costo massimo di un aggiornamento per agente (voce principale, stessa regola del giro del worker).
+    const costByAgent = new Map<AgentTaskAgentKey, bigint | null>();
+    for (const agentKey of new Set(tasks.map((task) => task.agentKey as AgentTaskAgentKey))) {
+      const cost = await agentUpdateMaxCost(this.db, { organizationId, agentKey, limits });
+      costByAgent.set(agentKey, cost.state === 'ok' && cost.cost?.ok ? cost.cost.reservationEur : null);
+    }
+    const beats = interval ? heartbeatBeatsInMonth(now, interval) : 0;
+    const costs = tasks.map((task) => costByAgent.get(task.agentKey as AgentTaskAgentKey) ?? null);
+    const month = interval ? heartbeatMonthEstimate(costs, beats) : null;
+    const titles = new Map(tasks.map((task) => [task.id, task]));
+    // I salti dei compiti non più guardati dal battito restano nel registro ma non si mostrano.
+    const skipTasks = skips.filter((skip) => !titles.has(skip.agentTaskId));
+    const extra = skipTasks.length
+      ? await Promise.all(skipTasks.map((skip) => loadAgentTask(this.db, organizationId, skip.agentTaskId)))
+      : [];
+    for (const row of extra) if (row) titles.set(row.id, row);
+    return {
+      version: current?.version ?? 0,
+      enabled: current?.enabled ?? false,
+      interval,
+      reason: current?.reason ?? null,
+      createdBy: current?.createdBy ?? null,
+      createdAt: current ? iso(current.createdAt) : null,
+      intervals: [...HEARTBEAT_INTERVAL_VALUES],
+      activeTasks: tasks.length,
+      estimate: {
+        interval,
+        beatsPerTask: beats,
+        monthEur: month === null ? null : formatEurAmount(month),
+        tasks: tasks.map((task, index) => ({
+          taskId: task.id,
+          title: task.title,
+          agentKey: task.agentKey as AgentTaskAgentKey,
+          maxCostEur: costs[index] == null ? null : formatEurAmount(costs[index] as bigint),
+        })),
+      },
+      skipped: skips.flatMap((skip) => {
+        const task = titles.get(skip.agentTaskId);
+        if (!task || !skip.skipCode || !HEARTBEAT_TASK_STATUSES.includes(task.status as AgentTaskStatus)) return [];
+        return [{ taskId: task.id, title: task.title, agentKey: task.agentKey as AgentTaskAgentKey, code: skip.skipCode as HeartbeatSkipCodeValue, since: iso(skip.since) }];
+      }),
+      now: now.toISOString(),
+    };
+  }
+
+  async setHeartbeat(owner: OwnerContext, body: AgentTaskHeartbeatUpdateRequest): Promise<AgentTaskHeartbeatResponse> {
+    try {
+      await setAgentTaskHeartbeat(this.db, {
+        organizationId: owner.organizationId,
+        userId: owner.userId,
+        now: this.clock.now(),
+        expectedVersion: body.expectedVersion,
+        enabled: body.enabled,
+        interval: body.interval,
+        reason: body.reason,
+      });
+    } catch (error) {
+      return mapTaskError(error);
+    }
+    return this.heartbeat(owner);
+  }
+
+  async heartbeatVersions(owner: OwnerContext, query: AgentTaskHeartbeatVersionsQuery): Promise<AgentTaskHeartbeatVersionListResponse> {
+    const { items, total } = await listHeartbeatVersions(this.db, { organizationId: owner.organizationId, limit: query.limit, offset: query.offset });
+    return { items: items.map(versionResponse), total, limit: query.limit, offset: query.offset };
+  }
+}
+
+function noteResponse(row: { id: string; body: string; createdBy: string; createdAt: string }): AgentTaskNoteResponse {
+  return { id: row.id, body: row.body, createdBy: row.createdBy, createdAt: iso(row.createdAt) };
+}
+
+function versionResponse(row: AgentTaskHeartbeatVersionRow): AgentTaskHeartbeatVersionResponse {
+  return {
+    id: row.id,
+    version: row.version,
+    enabled: row.enabled,
+    interval: (row.intervalCode as HeartbeatIntervalValue | null) ?? null,
+    reason: row.reason,
+    createdBy: row.createdBy,
+    createdAt: iso(row.createdAt),
+  };
+}

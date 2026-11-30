@@ -8,6 +8,7 @@ import {
   type AgentReportRouteState,
   type AgentReportStatus,
   type AgentReportVerdictResponse,
+  type TaskProposalResponse,
   type ModelDataRegion,
   type ModelEndpointValue,
   type ModelEntryConnection,
@@ -132,11 +133,12 @@ export function toListItem(
     estimatedCost: row.estimatedCost,
     currency: row.currency as ModelPriceCurrencyValue | null,
     modelCallIds: [...row.modelCallIds],
-    origin: row.origin === 'scheduled' ? 'scheduled' : 'manual',
+    origin: row.origin === 'scheduled' ? 'scheduled' : row.origin === 'heartbeat' ? 'heartbeat' : 'manual',
     leadId: row.leadId,
     mailCandidateId: row.mailCandidateId,
     opportunityId: row.opportunityId,
     initiativeId: row.initiativeId,
+    agentTaskId: row.agentTaskId,
     periodYear: row.periodYear,
     scheduledFor: row.scheduledFor,
     requestedBy: row.requestedBy,
@@ -154,6 +156,7 @@ export function toReportResponse(
   agentKey: string,
   entry: ModelCatalogEntryRow | null,
   verdictHistory: readonly AgentReportVerdictResponse[] = [],
+  taskProposals: readonly TaskProposalResponse[] = [],
 ): AgentReportResponse {
   const history = row.status === 'completed' ? [...verdictHistory] : [];
   return {
@@ -165,5 +168,6 @@ export function toReportResponse(
     // Esito dei controlli deterministici (qualificazione di un lead, smistamento), ricontrollato con lo schema del compito.
     checks: row.status === 'completed' ? parseAgentReportChecks(row.taskKey, row.outputChecks) : null,
     verdictHistory: history,
+    taskProposals: row.status === 'completed' ? [...taskProposals] : [],
   };
 }

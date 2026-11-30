@@ -9,6 +9,7 @@ import { findModelTask, type JsonObject, maxInputTokens } from '@iconweave/core'
 import {
   type AgentReportOutcome,
   type AgentReportRow,
+  type AgentReportTransaction,
   agentReportTaskKey,
   claimAgentReport,
   type Database,
@@ -43,6 +44,7 @@ const SUBJECT_MISSING_ERRORS = new Set([
   'OfferEstimateSubjectMissing',
   'OfferReviewSubjectMissing',
   'InitiativeDossierSubjectMissing',
+  'AgentTaskSubjectMissing',
 ]);
 /** Soggetto presente ma non più adatto al compito: il rapporto si nega con il codice, senza chiamare il modello. */
 const SUBJECT_DENIED_ERRORS: Readonly<Record<string, string>> = {
@@ -55,6 +57,8 @@ const SUBJECT_DENIED_ERRORS: Readonly<Record<string, string>> = {
   OfferDraftCatalogTooLarge: 'CATALOG_TOO_LARGE',
   WeeklyReviewNothingToReview: 'NOTHING_TO_REVIEW',
   InitiativeDossierSubjectClosed: 'SUBJECT_CLOSED',
+  AgentTaskSubjectClosed: 'SUBJECT_CLOSED',
+  AgentTaskSubjectAgentMismatch: 'SUBJECT_AGENT_MISMATCH',
 };
 
 export interface AgentReportRunnerOptions {
@@ -113,6 +117,7 @@ export class AgentReportRunner {
           opportunityId: report.opportunityId,
           initiativeId: report.initiativeId,
           periodYear: report.periodYear,
+          agentTaskId: report.agentTaskId,
         }),
       );
     } catch (error) {
@@ -161,7 +166,27 @@ export class AgentReportRunner {
       // generico e nessun nuovo tentativo.
       outcome = { status: 'failed', outcomeCode: 'UNKNOWN', modelCallIds: [] };
     }
-    const finished = await finishAgentReport(this.db, { organizationId, reportId, now: this.clock.now(), outcome });
+    const finishedAt = this.clock.now();
+    const completed = outcome.status === 'completed' ? outcome : null;
+    const onCompleted =
+      completed && spec.onCompleted
+        ? (tx: AgentReportTransaction) =>
+            spec.onCompleted!(tx, {
+              organizationId,
+              reportId,
+              now: finishedAt,
+              facts,
+              output: completed.output as AgentReportOutput,
+              outputChecks: (completed.outputChecks ?? null) as Record<string, unknown> | null,
+            })
+        : undefined;
+    const finished = await finishAgentReport(this.db, {
+      organizationId,
+      reportId,
+      now: finishedAt,
+      outcome,
+      ...(onCompleted ? { onCompleted } : {}),
+    });
     if (!finished) {
       this.logger.warn(`Rapporto ${reportId}: non più in corso alla fine della chiamata (esito scartato)`);
       return loadAgentReport(this.db, organizationId, reportId);

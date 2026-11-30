@@ -1,0 +1,163 @@
+import {
+  AGENT_TASK_STATUSES,
+  agentTaskUpdateOutputSchema,
+  HEARTBEAT_INTERVAL_VALUES,
+  HEARTBEAT_SKIP_CODE_VALUES,
+  parseAgentTaskUpdateChecks,
+} from '@iconweave/contracts';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it } from 'vitest';
+import {
+  DEMO_HEARTBEAT,
+  DEMO_HEARTBEAT_OFF,
+  DEMO_TASK_DETAIL,
+  DEMO_TASK_NOTES,
+  DEMO_TASKS,
+  DEMO_UPDATE,
+  DEMO_UPDATE_OUTPUT,
+} from '../app/anteprima-stile/tasks-preview-data';
+import { prepare } from '../lib/crm-forms';
+import { agentTaskCreateSpec, agentTaskHeartbeatSpec, agentTaskTransitionSpec, linkFields, linkValue } from '../lib/agent-task-forms';
+import {
+  HEARTBEAT_INTERVAL_TEXT,
+  HEARTBEAT_SKIP_TEXT,
+  heartbeatConfirmText,
+  transitionCommand,
+  updateStaleness,
+} from '../lib/agent-task-labels';
+import { outcomeExplanation, REPORT_FILTER_ORDER, REPORT_TASK_ORDER, reportTask } from '../lib/agent-report-labels';
+import { AgentTaskContent, AgentTaskNotes, AgentTaskTable, HeartbeatEstimate, HeartbeatSkipped } from './agent-tasks';
+import { AgentTaskUpdateText } from './agent-task-update';
+
+// Compiti degli agenti e battito nell'interfaccia: testi del proprietario e del modello sempre come testo semplice,
+// moduli letti con gli schemi dei contratti, ogni intervallo e ogni motivo di salto in parole, stato suggerito mai
+// presentato come applicato.
+const HOSTILE = '<script>alert(1)</script> <a href="https://esempio.invalid/x">clic</a> https://esempio.invalid/y';
+
+const form = (values: Record<string, string>): FormData => {
+  const data = new FormData();
+  for (const [key, value] of Object.entries(values)) data.set(key, value);
+  return data;
+};
+
+describe('compiti: testo semplice', () => {
+  it('descrizione, note e aggiornamento non diventano markup né collegamenti', () => {
+    const html = renderToStaticMarkup(
+      <>
+        <AgentTaskContent task={{ ...DEMO_TASK_DETAIL, description: HOSTILE }} />
+        <AgentTaskNotes notes={[{ ...DEMO_TASK_NOTES[0]!, body: HOSTILE }]} />
+        <AgentTaskUpdateText output={{ ...DEMO_UPDATE_OUTPUT, summary: HOSTILE, questions: [HOSTILE], obstacles: [HOSTILE] }} />
+      </>,
+    );
+    expect(html).not.toContain('<script');
+    expect(html).not.toContain('href="https://esempio.invalid');
+    expect(html).toContain('&lt;script&gt;');
+  });
+
+  it('i dati dimostrativi passano gli schemi; i controlli dicono l’errore grave', () => {
+    expect(agentTaskUpdateOutputSchema.safeParse(DEMO_UPDATE_OUTPUT).success).toBe(true);
+    expect(parseAgentTaskUpdateChecks(DEMO_UPDATE.checks)).toMatchObject({ passed: false, graveErrors: ['INVENTED_NUMBER'] });
+    const html = renderToStaticMarkup(<AgentTaskUpdateText output={DEMO_UPDATE_OUTPUT} checks={DEMO_UPDATE.checks} />);
+    expect(html).toContain('Errori gravi: numeri inventati');
+    expect(html).toContain('Stato suggerito: Continua');
+    expect(html).toContain('non cambia il compito');
+  });
+
+  it('elenco: tetto raggiunto e scadenza passata in evidenza', () => {
+    const html = renderToStaticMarkup(<AgentTaskTable items={DEMO_TASKS} />);
+    expect(html).toContain('Tetto raggiunto');
+    expect(html).toContain('scaduto da 2 giorni');
+    expect(html).toContain('Proposto dal CEO');
+    expect(html).toContain('Battito acceso');
+    expect(html).not.toContain('data-label="Origine"');
+    expect(html).not.toContain('data-label="Battito"');
+  });
+
+  it('avviso di aggiornamento superato: versione e note nuove', () => {
+    expect(updateStaleness(DEMO_UPDATE.input, { version: 3, noteCount: 2 })).toEqual([
+      'Il compito è cambiato dopo l’aggiornamento (versione 2, adesso 3).',
+      'C’è una nota nuova.',
+    ]);
+    expect(updateStaleness(DEMO_UPDATE.input, { version: 2, noteCount: 1 })).toEqual([]);
+    expect(updateStaleness(null, { version: 2, noteCount: 1 })).toEqual([]);
+  });
+});
+
+describe('compiti: stati e comandi', () => {
+  it('ogni stato di arrivo ha un comando; accettare una proposta è il passo principale', () => {
+    for (const to of AGENT_TASK_STATUSES) expect(transitionCommand('open', to).label).not.toBe('');
+    expect(transitionCommand('proposed', 'open')).toMatchObject({ label: 'Accetta la proposta', primary: true });
+    expect(transitionCommand('proposed', 'rejected').label).toBe('Rifiuta la proposta');
+    expect(transitionCommand('blocked', 'in_progress').label).toBe('Sblocca');
+  });
+
+  it('il compito è nel filtro di /rapporti, mai tra le schede pianificabili; esiti in parole', () => {
+    for (const key of ['ceo', 'cfo', 'cmo', 'cto', 'rnd'] as const) {
+      const taskKey = `${key}.task_update` as const;
+      expect(REPORT_FILTER_ORDER).toContain(taskKey);
+      expect(REPORT_TASK_ORDER as readonly string[]).not.toContain(taskKey);
+      expect(reportTask(taskKey).requestLabel).toBe('Chiedi un aggiornamento adesso');
+    }
+    expect(outcomeExplanation('SUBJECT_CLOSED', null, 'cfo.task_update')?.title).toBe('Compito chiuso');
+    expect(outcomeExplanation('SUBJECT_AGENT_MISMATCH', null, 'cfo.task_update')?.title).toBe('Compito di un altro agente');
+    expect(outcomeExplanation('SUBJECT_NOT_OPEN', null, 'cmo.task_update')?.title).toBe('Compito non ancora accettato');
+  });
+});
+
+describe('compiti: moduli', () => {
+  it('un solo collegamento, «tipo:id»; uno estraneo vale nessuno', () => {
+    const id = '00000000-0000-4000-8000-000000000001';
+    expect(linkFields(`lead:${id}`)).toEqual({ initiativeId: '', opportunityId: '', leadId: id, clientId: '' });
+    expect(linkFields(`altro:${id}`)).toEqual({ initiativeId: '', opportunityId: '', leadId: '', clientId: '' });
+    expect(linkValue({ kind: 'client', id })).toBe(`client:${id}`);
+    expect(linkValue(null)).toBe('');
+  });
+
+  it('nuovo compito: importo in formato italiano, battito dalla casella, errori sul campo', () => {
+    const ok = prepare(agentTaskCreateSpec, form({ agentKey: 'cfo', title: 'T', description: 'D', maxCostEur: '1,50', heartbeatEnabled: 'on' }));
+    expect(ok.ok && ok.input).toMatchObject({ maxCostEur: '1.50', heartbeatEnabled: true, leadId: '' });
+    const bad = prepare(agentTaskCreateSpec, form({ agentKey: '', title: '', description: 'D' }));
+    expect(bad.ok).toBe(false);
+    if (!bad.ok) expect(Object.keys(bad.state.fieldErrors)).toEqual(expect.arrayContaining(['agentKey', 'title']));
+  });
+
+  it('cambio di stato: versione dalla pagina, motivo solo se scritto', () => {
+    const ok = prepare(agentTaskTransitionSpec, form({ to: 'done', expectedVersion: '3' }));
+    expect(ok.ok && ok.input).toEqual({ to: 'done', expectedVersion: 3 });
+    expect(prepare(agentTaskTransitionSpec, form({ to: 'done', expectedVersion: 'x' })).ok).toBe(false);
+  });
+
+  it('battito: acceso senza intervallo ⇒ errore sul campo; versione 0 ammessa', () => {
+    const bad = prepare(agentTaskHeartbeatSpec, form({ expectedVersion: '0', enabled: 'on', interval: '', reason: 'Prova' }));
+    expect(bad.ok).toBe(false);
+    if (!bad.ok) expect(bad.state.fieldErrors.interval).toBeDefined();
+    const ok = prepare(agentTaskHeartbeatSpec, form({ expectedVersion: '0', enabled: 'on', interval: '2h', reason: 'Prova' }));
+    expect(ok.ok && ok.input).toEqual({ expectedVersion: 0, enabled: true, interval: '2h', reason: 'Prova' });
+  });
+});
+
+describe('battito in parole', () => {
+  it('ogni intervallo e ogni motivo di salto hanno le loro parole', () => {
+    for (const value of HEARTBEAT_INTERVAL_VALUES) expect(HEARTBEAT_INTERVAL_TEXT[value]).toBeTruthy();
+    for (const code of HEARTBEAT_SKIP_CODE_VALUES) expect(HEARTBEAT_SKIP_TEXT[code].text).toBeTruthy();
+  });
+
+  it('conferma: accendere, cambiare l’intervallo, spegnere', () => {
+    expect(heartbeatConfirmText({ enabled: false, interval: null }, { enabled: true, interval: '1h' }).title).toBe('Accendere il battito?');
+    expect(heartbeatConfirmText({ enabled: true, interval: '6h' }, { enabled: true, interval: '1h' }).message).toContain('adesso ogni 6 ore');
+    expect(heartbeatConfirmText({ enabled: true, interval: '6h' }, { enabled: false, interval: null }).confirmLabel).toBe('Spegni il battito');
+  });
+
+  it('stima informativa e compiti saltati col motivo; spento ⇒ nulla da stimare', () => {
+    const html = renderToStaticMarkup(
+      <>
+        <HeartbeatEstimate heartbeat={DEMO_HEARTBEAT} />
+        <HeartbeatSkipped skipped={DEMO_HEARTBEAT.skipped} />
+      </>,
+    );
+    expect(html).toContain('15 battiti per compito');
+    expect(html).toContain('Nulla di nuovo');
+    expect(html).toContain('Tetto del compito raggiunto');
+    expect(renderToStaticMarkup(<HeartbeatEstimate heartbeat={DEMO_HEARTBEAT_OFF} />)).toContain('Con il battito spento');
+  });
+});

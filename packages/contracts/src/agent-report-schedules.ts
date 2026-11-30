@@ -47,6 +47,7 @@ export const PROPOSED_REPORT_SCHEDULES: Readonly<Record<SchedulableReportTaskKey
   'cto.system_report': { enabled: false, time: '08:00', weekdays: [1] },
   'ceo.evening_report': { enabled: true, time: '19:00', weekdays: [1, 2, 3, 4, 5] },
   'rnd.weekly_review': { enabled: true, time: '09:00', weekdays: [1] },
+  'ceo.task_planning': { enabled: true, time: '08:00', weekdays: [1, 2, 3, 4, 5] },
 };
 
 const scheduleTime = z.string('Ora non valida').trim().regex(REPORT_SCHEDULE_TIME_PATTERN, 'Ora non valida: HH:MM, per esempio 07:30');

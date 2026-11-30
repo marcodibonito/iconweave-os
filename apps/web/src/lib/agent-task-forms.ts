@@ -1,0 +1,142 @@
+// Moduli dei compiti degli agenti e del battito: come si leggono i campi e con quale schema dei contratti si controllano.
+// Le regole sono solo quelle di @iconweave/contracts; l'autorità resta l'API (transizioni, motivi, versioni, riferimenti
+// dell'azienda). Il collegamento si sceglie in un solo campo (`link`, «tipo:id»): si mandano tutti e quattro i campi, quello
+// scelto con l'identificativo e gli altri vuoti (lo schema li azzera), così una modifica sostituisce il collegamento di prima.
+import {
+  AGENT_TASK_LINK_KINDS,
+  type AgentTaskAcceptInput,
+  agentTaskAcceptSchema,
+  type AgentTaskCreateInput,
+  agentTaskCreateSchema,
+  type AgentTaskHeartbeatUpdateInput,
+  agentTaskHeartbeatUpdateSchema,
+  type AgentTaskLinkKind,
+  type AgentTaskNoteCreateRequest,
+  agentTaskNoteCreateSchema,
+  type AgentTaskTransitionInput,
+  agentTaskTransitionSchema,
+  type AgentTaskUpdateInput,
+  agentTaskUpdateSchema,
+} from '@iconweave/contracts';
+import { LINK_FIELD } from './agent-task-labels';
+import { checked, type ContractSchema, type FormSpec, text } from './crm-forms';
+import { normalizeAmountInput } from './format';
+
+/** Nome del campo del modulo per un campo dell'API: i quattro collegamenti stanno nel solo campo `link`. */
+export function agentTaskFieldOf(path: string): string {
+  return path === 'initiativeId' || path === 'opportunityId' || path === 'leadId' || path === 'clientId' ? 'link' : path;
+}
+
+const withMappedPaths = (schema: { safeParse(value: unknown): { success: boolean; error?: { issues: ReadonlyArray<{ path: PropertyKey[]; message: string }> } } }): ContractSchema => ({
+  safeParse(value: unknown) {
+    const result = schema.safeParse(value);
+    if (result.success) return { success: true };
+    const issues = (result.error?.issues ?? []).map((issue) => ({ path: [agentTaskFieldOf(issue.path.map(String).join('.'))], message: issue.message }));
+    return { success: false, error: { issues } };
+  },
+});
+
+/** Valore del campo `link` («tipo:id») ⇒ i quattro campi del collegamento; un valore estraneo vale «nessuno». */
+export function linkFields(value: string): Record<'initiativeId' | 'opportunityId' | 'leadId' | 'clientId', string> {
+  const out = { initiativeId: '', opportunityId: '', leadId: '', clientId: '' };
+  const separator = value.indexOf(':');
+  if (separator > 0) {
+    const kind = value.slice(0, separator);
+    if ((AGENT_TASK_LINK_KINDS as readonly string[]).includes(kind)) out[LINK_FIELD[kind as AgentTaskLinkKind]] = value.slice(separator + 1);
+  }
+  return out;
+}
+
+export const linkValue = (link: { kind: AgentTaskLinkKind; id: string } | null): string => (link ? `${link.kind}:${link.id}` : '');
+
+export const AGENT_TASK_CONTENT_FIELDS = ['agentKey', 'title', 'description', 'deadline', 'maxCostEur', 'link', 'heartbeatEnabled'] as const;
+
+function content(form: FormData) {
+  return {
+    agentKey: text(form, 'agentKey') as AgentTaskCreateInput['agentKey'],
+    title: text(form, 'title'),
+    description: text(form, 'description'),
+    deadline: text(form, 'deadline'),
+    maxCostEur: normalizeAmountInput(text(form, 'maxCostEur')),
+    ...linkFields(text(form, 'link')),
+    heartbeatEnabled: checked(form, 'heartbeatEnabled'),
+  };
+}
+
+function versionOf(form: FormData, min = 1): number {
+  const value = text(form, 'expectedVersion').trim();
+  return /^\d{1,9}$/.test(value) && Number(value) >= min ? Number(value) : -1;
+}
+
+/** Nuovo compito: sempre del proprietario (l'origine non si manda). */
+export const agentTaskCreateSpec: FormSpec<AgentTaskCreateInput> = {
+  fields: AGENT_TASK_CONTENT_FIELDS,
+  schema: withMappedPaths(agentTaskCreateSchema),
+  read: (form) => content(form),
+};
+
+/** Modifica: tutto il contenuto, con la versione letta dalla pagina. */
+export const agentTaskUpdateSpec: FormSpec<AgentTaskUpdateInput> = {
+  fields: [...AGENT_TASK_CONTENT_FIELDS, 'expectedVersion'],
+  schema: withMappedPaths(agentTaskUpdateSchema),
+  read: (form) => ({ expectedVersion: versionOf(form), ...content(form) }),
+};
+
+/** Cambio di stato: stato di arrivo e versione dalla pagina, motivo dove serve. */
+export const agentTaskTransitionSpec: FormSpec<AgentTaskTransitionInput> = {
+  fields: ['reason'],
+  schema: agentTaskTransitionSchema,
+  read: (form) => {
+    const reason = text(form, 'reason');
+    return { to: text(form, 'to') as AgentTaskTransitionInput['to'], expectedVersion: versionOf(form), ...(reason.trim() === '' ? {} : { reason }) };
+  },
+};
+
+/**
+ * Accettazione di un compito proposto dal CEO: lo stato di arrivo è sempre «aperto», il battito si sceglie in modo
+ * esplicito (`on`/`off`, nessuna scelta ⇒ errore sul campo), la nota è facoltativa.
+ */
+export const agentTaskAcceptSpec: FormSpec<AgentTaskAcceptInput> = {
+  fields: ['heartbeatEnabled', 'reason'],
+  schema: agentTaskAcceptSchema,
+  read: (form) => {
+    const reason = text(form, 'reason');
+    const heartbeat = text(form, 'heartbeatEnabled');
+    return {
+      to: 'open',
+      expectedVersion: versionOf(form),
+      heartbeatEnabled: (heartbeat === 'on' ? true : heartbeat === 'off' ? false : undefined) as boolean,
+      ...(reason.trim() === '' ? {} : { reason }),
+    };
+  },
+};
+
+export const agentTaskNoteSpec: FormSpec<AgentTaskNoteCreateRequest> = {
+  fields: ['body'],
+  schema: agentTaskNoteCreateSchema,
+  read: (form) => ({ body: text(form, 'body') }),
+};
+
+/** Battito: acceso o spento, intervallo scelto (nessuno predefinito), motivo; la versione letta (0 se mai impostato). */
+export const agentTaskHeartbeatSpec: FormSpec<AgentTaskHeartbeatUpdateInput> = {
+  fields: ['enabled', 'interval', 'reason'],
+  schema: agentTaskHeartbeatUpdateSchema,
+  read: (form) => {
+    const interval = text(form, 'interval');
+    return {
+      expectedVersion: versionOf(form, 0),
+      enabled: text(form, 'enabled') === 'on',
+      interval: interval === '' ? null : (interval as NonNullable<AgentTaskHeartbeatUpdateInput['interval']>),
+      reason: text(form, 'reason'),
+    };
+  },
+};
+
+export const AGENT_TASK_FORM_SPECS = {
+  agentTaskCreate: agentTaskCreateSpec,
+  agentTaskUpdate: agentTaskUpdateSpec,
+  agentTaskTransition: agentTaskTransitionSpec,
+  agentTaskAccept: agentTaskAcceptSpec,
+  agentTaskNote: agentTaskNoteSpec,
+  agentTaskHeartbeat: agentTaskHeartbeatSpec,
+} as const;

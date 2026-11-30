@@ -4,6 +4,7 @@
 // il blocco (il resto della Home resta visibile). Nessun numero, nome o testo inventato.
 import {
   type AgentReportListItem,
+  type AgentTaskSummaryResponse,
   type AgentReportResponse,
   type ApprovalResponse,
   type ApprovalSummaryResponse,
@@ -30,7 +31,7 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { DeadlineStatePill, kindIcon } from '../components/deadlines';
 import { Illustration } from '../components/illustration';
-import { BellIcon, ChartIcon, ClockIcon, CommissionIcon, DeadlineIcon, MailIcon, PlusIcon, ReportIcon, ShieldIcon, SparkIcon, StampIcon, TaxIcon, CalendarIcon } from '../components/icons';
+import { BellIcon, ChartIcon, ClockIcon, CommissionIcon, DeadlineIcon, MailIcon, PlusIcon, ReportIcon, ShieldIcon, SparkIcon, StampIcon, TaskIcon, TaxIcon, CalendarIcon } from '../components/icons';
 import { WeekStrip } from '../components/week-strip';
 import { buttonClass, EmptyState, Pill, Ring } from '../components/ui';
 import { DEADLINE_KIND, deadlineDayMarks, dueText, originHref } from '../lib/accounting-labels';
@@ -49,6 +50,7 @@ import { chatgptReauthorizationWatch, modelWatch } from '../lib/model-labels';
 import { notificationWatch } from '../lib/notification-labels';
 import { UNREACHABLE_MESSAGE } from '../lib/unreachable';
 import { isTodayEveningReport } from '../lib/evening-report-labels';
+import { PROPOSED_GROUP_ANCHOR, proposedCountText } from '../lib/task-planning-labels';
 import { DeadlineActions } from './scadenze/deadline-actions';
 import { LOOKUP_LIMIT } from '../lib/list-params';
 
@@ -201,11 +203,11 @@ interface WatchItem {
 
 /**
  * Le cose che aspettano il proprietario (al posto delle notifiche del riferimento): richieste di consenso, azioni con
- * esito incerto, candidati dalla posta, bozze di F24, eventi del calendario, provvigioni da esaminare. Compare solo ciò
+ * esito incerto, compiti proposti dal CEO, candidati dalla posta, bozze di F24, eventi del calendario, provvigioni da esaminare. Compare solo ciò
  * che c'è; il primo è in rilievo.
  */
 export async function WatchCard({ className }: { className: string }) {
-  const [approvals, latestApproval, ledger, mail, drafts, calendar, reviews, anomalies, finance, uncertainEmails, approvedEmails, notifications, models, modelConnection, modelAssignments, latestReport] = await Promise.all([
+  const [approvals, latestApproval, ledger, mail, drafts, calendar, reviews, anomalies, finance, uncertainEmails, approvedEmails, notifications, models, modelConnection, modelAssignments, latestReport, tasks] = await Promise.all([
     apiGet<ApprovalSummaryResponse>('/approvals/summary'),
     apiGet<ListResponse<ApprovalResponse>>('/approvals?status=PENDING&presentationState=presented&limit=1'),
     apiGet<LedgerSummaryResponse>('/ledger/summary'),
@@ -230,6 +232,8 @@ export async function WatchCard({ className }: { className: string }) {
     // Rapporto tecnico del CTO: solo se l'ultimo completato dice «da guardare» o «critico» e ha al più 7 giorni (il
     // briefing del CEO ha la sua scheda).
     apiGet<ListResponse<AgentReportListItem>>(`/agent-reports?taskKey=${SYSTEM_REPORT_TASK}&status=completed&limit=1`),
+    // Compiti proposti dal CEO che aspettano la tua decisione (accetta o rifiuta).
+    apiGet<AgentTaskSummaryResponse>('/tasks/summary'),
   ]);
   const items: WatchItem[] = [];
   if (approvals.kind === 'ok' && approvals.data.pending > 0) {
@@ -276,6 +280,16 @@ export async function WatchCard({ className }: { className: string }) {
       detail: `Email: ${parts.join(', ')}`,
       tone: emailUncertain > 0 ? 'danger' : 'warning',
       meta: [<span key="mail"><MailIcon size={13} /> {emailUncertain > 0 ? 'Da chiarire, non si rimandano' : 'Il motivo è nella scheda'}</span>],
+    });
+  }
+  if (tasks.kind === 'ok' && tasks.data.proposed > 0) {
+    items.push({
+      key: 'compiti-proposti',
+      title: 'Compiti proposti dal CEO',
+      href: `/compiti#${PROPOSED_GROUP_ANCHOR}`,
+      detail: proposedCountText(tasks.data.proposed),
+      tone: 'warning',
+      meta: [<span key="who"><TaskIcon size={13} /> Accetta o rifiuta: finché non decidi, nessuno ci lavora</span>],
     });
   }
   if (mail.kind === 'ok' && mail.data.total > 0) {

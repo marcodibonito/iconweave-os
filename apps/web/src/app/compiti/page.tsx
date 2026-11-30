@@ -1,0 +1,149 @@
+import {
+  AGENT_TASK_AGENT_KEYS,
+  AGENT_TASK_ORIGINS,
+  AGENT_TASK_STATUSES,
+  type AgentReportPreflightResponse,
+  type AgentTaskListResponse,
+  type PolicyResponse,
+} from '@iconweave/contracts';
+import Link from 'next/link';
+import { AgentTaskTable } from '../../components/agent-tasks';
+import { AutoRefresh } from '../../components/auto-refresh';
+import { ProposedTasksGroup, TaskPlanningRequestCard } from '../../components/proposed-tasks';
+import { PlusIcon, TaskIcon } from '../../components/icons';
+import { ButtonLink, Card, EmptyState, FilterLinks, Notice, PageHeader, Pagination } from '../../components/ui';
+import { WorkPage } from '../../components/work-page';
+import { AGENT_TASK_AGENT, AGENT_TASK_BASE, AGENT_TASK_FILTERS, AGENT_TASK_ORIGIN, AGENT_TASK_STATUS, AUTONOMY_NOTE, HEARTBEAT_HREF } from '../../lib/agent-task-labels';
+import { apiGet } from '../../lib/api-data';
+import { apiListQuery, listHref, listPagination, type ListParams, readListParams, type SearchParams } from '../../lib/list-params';
+import { requireOwner } from '../../lib/session';
+import { PLANNING_TASK } from '../../lib/task-planning-labels';
+import { ServiceUnavailable } from '../service-unavailable';
+import { acceptProposedTask, requestTaskPlanningFromTasks, transitionAgentTask } from './actions';
+
+export const dynamic = 'force-dynamic';
+export const metadata = { title: 'Compiti · Iconweave OS' };
+
+const BASE = AGENT_TASK_BASE;
+/** Compiti proposti mostrati nel gruppo in cima (gli altri con il filtro «Proposto»). */
+const PROPOSED_LIMIT = 25;
+
+export default async function AgentTasksPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
+  const owner = await requireOwner();
+  if (!owner) return <ServiceUnavailable retryHref={BASE} />;
+  const params = readListParams(await searchParams, AGENT_TASK_FILTERS);
+  params.q = '';
+  const [result, proposed, preflight, policy] = await Promise.all([
+    apiGet<AgentTaskListResponse>(`/tasks${apiListQuery(params, AGENT_TASK_FILTERS)}`),
+    apiGet<AgentTaskListResponse>(`/tasks?status=proposed&limit=${PROPOSED_LIMIT}&offset=0`),
+    apiGet<AgentReportPreflightResponse>(`/agent-reports/preflight?taskKey=${encodeURIComponent(PLANNING_TASK)}`),
+    apiGet<PolicyResponse>('/policy'),
+  ]);
+  if (result.kind === 'unreachable' || result.kind === 'not-found') return <ServiceUnavailable retryHref={BASE} />;
+  const planning = preflight.kind === 'ok' ? preflight.data : null;
+  const { stato, agente, origine } = params.filters;
+  const filtered = Boolean(stato || agente || origine);
+
+  return (
+    <WorkPage
+      section="compiti"
+      header={
+        <PageHeader
+          eyebrow="Giornata"
+          title="Compiti"
+          actions={
+            <ButtonLink href={`${BASE}/nuovo`} variant="primary">
+              <PlusIcon size={18} /> Nuovo compito
+            </ButtonLink>
+          }
+        />
+      }
+    >
+      <AutoRefresh active={planning?.pending != null} />
+      <ProposedTasksGroup
+        tasks={proposed.kind === 'ok' ? proposed.data.items : []}
+        total={proposed.kind === 'ok' ? proposed.data.total : 0}
+        failed={proposed.kind !== 'ok'}
+        accept={acceptProposedTask}
+        reject={transitionAgentTask}
+        limits={policy.kind === 'ok' ? policy.data.limits : null}
+      />
+      <TaskPlanningRequestCard preflight={planning} action={requestTaskPlanningFromTasks} />
+      <Card>
+        <p className="card-note">{AUTONOMY_NOTE}</p>
+        <p className="card-note">
+          Gli aggiornamenti si chiedono dalla scheda del compito, oppure partono dal battito se l’hai acceso:{' '}
+          <Link href={HEARTBEAT_HREF} className="ui-row-link">
+            Impostazioni · Battito
+          </Link>
+          .
+        </p>
+      </Card>
+      <Card>
+        <div className="ui-toolbar">
+          <FilterLinks
+            label="Filtra per stato"
+            items={[
+              { label: 'Ogni stato', href: listHref(BASE, params, { filters: { stato: undefined } }), active: !stato },
+              ...AGENT_TASK_STATUSES.map((status) => ({
+                label: AGENT_TASK_STATUS[status].label,
+                href: listHref(BASE, params, { filters: { stato: status } }),
+                active: stato === status,
+              })),
+            ]}
+          />
+          <FilterLinks
+            label="Filtra per agente"
+            items={[
+              { label: 'Ogni agente', href: listHref(BASE, params, { filters: { agente: undefined } }), active: !agente },
+              ...AGENT_TASK_AGENT_KEYS.map((key) => ({ label: AGENT_TASK_AGENT[key], href: listHref(BASE, params, { filters: { agente: key } }), active: agente === key })),
+            ]}
+          />
+          <FilterLinks
+            label="Filtra per origine"
+            items={[
+              { label: 'Ogni origine', href: listHref(BASE, params, { filters: { origine: undefined } }), active: !origine },
+              ...AGENT_TASK_ORIGINS.map((origin) => ({
+                label: AGENT_TASK_ORIGIN[origin],
+                href: listHref(BASE, params, { filters: { origine: origin } }),
+                active: origine === origin,
+              })),
+            ]}
+          />
+        </div>
+        {result.kind === 'error' ? (
+          <Notice tone="error">{result.message}</Notice>
+        ) : result.data.items.length === 0 ? (
+          filtered ? (
+            <EmptyState icon={<TaskIcon size={26} />} title="Nessun compito trovato">
+              Nessun compito corrisponde ai filtri scelti.
+            </EmptyState>
+          ) : (
+            <>
+              <EmptyState icon={<TaskIcon size={26} />} title="Nessun compito">
+                Un compito è un lavoro che affidi a un agente: lui risponde con aggiornamenti da leggere, tu decidi lo stato.
+              </EmptyState>
+              <div className="ui-empty-actions">
+                <ButtonLink href={`${BASE}/nuovo`} variant="primary">
+                  Scrivi il primo compito
+                </ButtonLink>
+              </div>
+            </>
+          )
+        ) : (
+          <ListBody data={result.data} params={params} />
+        )}
+      </Card>
+    </WorkPage>
+  );
+}
+
+function ListBody({ data, params }: { data: AgentTaskListResponse; params: ListParams }) {
+  const summary = listPagination(BASE, params, data.total, data.items.length);
+  return (
+    <>
+      <AgentTaskTable items={data.items} />
+      <Pagination {...summary} />
+    </>
+  );
+}

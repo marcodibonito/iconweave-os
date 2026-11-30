@@ -13,11 +13,24 @@ import {
   reportSubjectKind,
   WEEKLY_REVIEW_TASK,
 } from '@iconweave/contracts';
-import { type DataRegion, findModelTask, type JsonObject, payloadHash } from '@iconweave/core';
+import {
+  type DataRegion,
+  findModelTask,
+  FINAL_AGENT_TASK_STATUSES,
+  HEARTBEAT_TASK_STATUSES,
+  heartbeatDue,
+  type HeartbeatInterval,
+  type JsonObject,
+  type AgentTaskStatus,
+  payloadHash,
+} from '@iconweave/core';
 import { and, desc, eq, inArray, isNull, lt, sql } from 'drizzle-orm';
 import {
   agentReports,
   agentReportSchedules,
+  agentTaskHeartbeatSkips,
+  agentTaskHeartbeatVersions,
+  agentTasks,
   agentReportScheduleTurns,
   agents,
   leads,
@@ -91,6 +104,22 @@ export type RequestAgentReportInput = {
        * vietato per gli altri. Non è un soggetto: un solo commento in coda o in corso per azienda, qualunque sia l'anno.
        */
       periodYear?: number | null;
+      /**
+       * Compito soggetto dell'aggiornamento (migrazione 0060): obbligatorio per `<agente>.task_update`, vietato per gli
+       * altri; il compito è dell'agente del rapporto e aperto, in corso o bloccato.
+       */
+      agentTaskId?: string | null;
+    }
+  | {
+      /**
+       * Battito dei compiti (migrazione 0060): il giro del worker, per il compito indicato, con la versione del battito
+       * letta (`heartbeatVersionId`) e il suo intervallo. Chi lo «chiede» è l'autore di quella versione (lo impone anche il
+       * database); il salto del compito si svuota nella stessa transazione.
+       */
+      origin: 'heartbeat';
+      agentTaskId: string;
+      heartbeatVersionId: string;
+      interval: HeartbeatInterval;
     }
   | {
       origin: 'scheduled';
@@ -132,20 +161,35 @@ interface RequestSubject {
   mailCandidateId: string | null;
   opportunityId: string | null;
   initiativeId: string | null;
+  agentTaskId: string | null;
 }
+
+/** Lock dell'aggiornamento di un compito: lo stesso per ogni agente (il responsabile può cambiare) e ogni origine. */
+export const agentTaskUpdateLockKey = (organizationId: string, agentTaskId: string): string =>
+  `agent-task-update:${organizationId}:${agentTaskId}`;
 
 /** Soggetto della richiesta, controllato contro il compito: lead, candidato della posta, trattativa o nessuno. */
 function requestSubject(input: RequestAgentReportInput, taskKey: string): RequestSubject {
   const subjectKind = reportSubjectKind(taskKey);
-  const manual = input.origin === 'scheduled' ? null : input;
+  const manual = input.origin === 'scheduled' || input.origin === 'heartbeat' ? null : input;
   const subject: RequestSubject = {
     leadId: manual?.leadId ?? null,
     mailCandidateId: manual?.mailCandidateId ?? null,
     opportunityId: manual?.opportunityId ?? null,
     initiativeId: manual?.initiativeId ?? null,
+    agentTaskId: input.origin === 'heartbeat' ? input.agentTaskId : (manual?.agentTaskId ?? null),
   };
   if (subjectKind !== null && input.origin === 'scheduled') {
     throw new AgentReportError('AGENT_REPORT_TASK_NOT_ALLOWED', 'Questo rapporto si chiede a mano, soggetto per soggetto: non si pianifica.');
+  }
+  if (input.origin === 'heartbeat' && subjectKind !== 'agent_task') {
+    throw new AgentReportError('AGENT_REPORT_TASK_NOT_ALLOWED', 'Il battito chiede solo aggiornamenti sui compiti.');
+  }
+  if (subjectKind === 'agent_task' && subject.agentTaskId === null) {
+    throw new AgentReportError('AGENT_REPORT_SUBJECT_REQUIRED', 'Indica il compito dell’aggiornamento.');
+  }
+  if (subjectKind !== 'agent_task' && subject.agentTaskId !== null) {
+    throw new AgentReportError('AGENT_REPORT_SUBJECT_NOT_ALLOWED', 'Questo rapporto non riguarda un compito.');
   }
   if (subjectKind === 'lead' && subject.leadId === null) {
     throw new AgentReportError('AGENT_REPORT_SUBJECT_REQUIRED', 'Indica il lead da qualificare.');
@@ -177,6 +221,7 @@ function requestSubject(input: RequestAgentReportInput, taskKey: string): Reques
 /** Anno della richiesta, controllato contro il compito (solo `cfo.commentary`, solo a mano). */
 function requestPeriod(input: RequestAgentReportInput, taskKey: string): number | null {
   const needsPeriod = reportNeedsPeriod(taskKey);
+  if (input.origin === 'heartbeat') return null;
   if (input.origin === 'scheduled') {
     if (needsPeriod) {
       throw new AgentReportError('AGENT_REPORT_TASK_NOT_ALLOWED', 'Il commento del CFO si chiede a mano, anno per anno: non si pianifica.');
@@ -245,11 +290,13 @@ export async function requestAgentReportIn(tx: Transaction, send: AgentReportSen
   const taskKey = checkedTaskKey(input.taskKey);
   const task = findModelTask(taskKey);
   if (!task) throw new AgentReportError('AGENT_REPORT_TASK_NOT_ALLOWED', 'Rapporto non previsto per questo compito.');
-  const { leadId, mailCandidateId, opportunityId, initiativeId } = requestSubject(input, taskKey);
+  const { leadId, mailCandidateId, opportunityId, initiativeId, agentTaskId } = requestSubject(input, taskKey);
   const periodYear = requestPeriod(input, taskKey);
   const subjectId = leadId ?? mailCandidateId ?? opportunityId ?? initiativeId;
-  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${agentReportLockKey(organizationId, taskKey, subjectId)}))`);
+  const lockKey = agentTaskId !== null ? agentTaskUpdateLockKey(organizationId, agentTaskId) : agentReportLockKey(organizationId, taskKey, subjectId);
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${lockKey}))`);
   await expireStaleReports(tx, { organizationId, taskKey, now });
+  if (agentTaskId !== null) await expireStaleReports(tx, { organizationId, agentTaskId, now });
   if (mailCandidateId !== null) {
     // Il candidato dell'azienda, ancora in attesa; la riga resta bloccata in condivisione fino alla fine, così non
     // cambia stato sotto la richiesta (accettarlo o scartarlo la blocca in scrittura e aspetta).
@@ -312,8 +359,60 @@ export async function requestAgentReportIn(tx: Transaction, send: AgentReportSen
       throw new AgentReportError('AGENT_REPORT_SUBJECT_CLOSED', 'L’iniziativa è conclusa, respinta o annullata: niente dossier né pareri.');
     }
   }
+  let heartbeatAuthor: string | null = null;
+  if (agentTaskId !== null) {
+    // Il compito dell'azienda, del responsabile del rapporto, non concluso; la riga resta bloccata in condivisione fino
+    // alla fine, così stato e responsabile non cambiano sotto la richiesta.
+    const [agentTask] = await tx
+      .select({ id: agentTasks.id, status: agentTasks.status, agentKey: agentTasks.agentKey, heartbeatEnabled: agentTasks.heartbeatEnabled })
+      .from(agentTasks)
+      .where(and(eq(agentTasks.organizationId, organizationId), eq(agentTasks.id, agentTaskId)))
+      .for('share')
+      .limit(1);
+    if (!agentTask) throw new AgentReportError('AGENT_REPORT_SUBJECT_NOT_FOUND', 'Compito non trovato.');
+    const status = agentTask.status as AgentTaskStatus;
+    if (FINAL_AGENT_TASK_STATUSES.includes(status)) {
+      throw new AgentReportError('AGENT_REPORT_SUBJECT_CLOSED', 'Il compito è concluso, respinto o annullato: niente aggiornamenti.');
+    }
+    if (status === 'proposed') {
+      throw new AgentReportError('AGENT_REPORT_SUBJECT_NOT_OPEN', 'Il compito è solo proposto: accettalo prima di chiedere un aggiornamento.');
+    }
+    if (agentTask.agentKey !== task.agentKey) {
+      throw new AgentReportError('AGENT_REPORT_SUBJECT_AGENT_MISMATCH', 'Il compito è affidato a un altro agente: l’aggiornamento è del suo responsabile.');
+    }
+    if (input.origin === 'heartbeat') {
+      const [heartbeat] = await tx
+        .select({ id: agentTaskHeartbeatVersions.id, enabled: agentTaskHeartbeatVersions.enabled, createdBy: agentTaskHeartbeatVersions.createdBy })
+        .from(agentTaskHeartbeatVersions)
+        .where(eq(agentTaskHeartbeatVersions.organizationId, organizationId))
+        .orderBy(desc(agentTaskHeartbeatVersions.version))
+        .limit(1);
+      if (
+        !heartbeat ||
+        heartbeat.id !== input.heartbeatVersionId ||
+        !heartbeat.enabled ||
+        !agentTask.heartbeatEnabled ||
+        !HEARTBEAT_TASK_STATUSES.includes(status)
+      ) {
+        throw new AgentReportError('AGENT_REPORT_HEARTBEAT_OFF', 'Il battito è spento, o è cambiato: il compito si rilegge al prossimo giro.');
+      }
+      // Ancora dovuto, sotto il lock del compito: due giri in corsa ne creano uno solo.
+      const [last] = await tx
+        .select({ requestedAt: agentReports.requestedAt })
+        .from(agentReports)
+        .where(and(eq(agentReports.organizationId, organizationId), eq(agentReports.agentTaskId, agentTaskId)))
+        .orderBy(desc(agentReports.requestedAt))
+        .limit(1);
+      if (!heartbeatDue(now, last ? new Date(last.requestedAt) : null, input.interval)) {
+        throw new AgentReportError('AGENT_REPORT_HEARTBEAT_NOT_DUE', 'L’ultimo aggiornamento del compito è recente: il battito aspetta l’intervallo.');
+      }
+      heartbeatAuthor = heartbeat.createdBy;
+    }
+  }
   let requestedBy: string;
-  if (input.origin === 'scheduled') {
+  if (input.origin === 'heartbeat') {
+    requestedBy = heartbeatAuthor as string;
+  } else if (input.origin === 'scheduled') {
     // Pianificazione ancora quella letta dal giro, e accesa (sotto lo stesso lock della sua modifica).
     const [schedule] = await tx
       .select({ id: agentReportSchedules.id, enabled: agentReportSchedules.enabled, createdBy: agentReportSchedules.createdBy })
@@ -343,13 +442,15 @@ export async function requestAgentReportIn(tx: Transaction, send: AgentReportSen
   } else {
     requestedBy = input.userId;
   }
+  // Un solo aggiornamento in coda o in corso per compito, qualunque sia l'agente (come l'indice unico).
   const [pending] = await tx
     .select({ id: agentReports.id })
     .from(agentReports)
     .where(
       and(
         eq(agentReports.organizationId, organizationId),
-        eq(agentReports.taskKey, taskKey),
+        agentTaskId === null ? eq(agentReports.taskKey, taskKey) : undefined,
+        agentTaskId === null ? isNull(agentReports.agentTaskId) : eq(agentReports.agentTaskId, agentTaskId),
         leadId === null ? isNull(agentReports.leadId) : eq(agentReports.leadId, leadId),
         mailCandidateId === null ? isNull(agentReports.mailCandidateId) : eq(agentReports.mailCandidateId, mailCandidateId),
         opportunityId === null ? isNull(agentReports.opportunityId) : eq(agentReports.opportunityId, opportunityId),
@@ -384,16 +485,35 @@ export async function requestAgentReportIn(tx: Transaction, send: AgentReportSen
       taskKey,
       requestedBy,
       requestedAt: now.toISOString(),
-      origin: scheduled ? 'scheduled' : 'manual',
+      origin: scheduled ? 'scheduled' : input.origin === 'heartbeat' ? 'heartbeat' : 'manual',
       scheduledFor: scheduled ? scheduled.scheduledFor : null,
       leadId,
       mailCandidateId,
       opportunityId,
       initiativeId,
+      agentTaskId,
       periodYear,
     })
     .returning();
   if (!row) throw new Error('Rapporto non accodato');
+  if (input.origin === 'heartbeat') {
+    // Il battito ha creato l'aggiornamento: il salto del compito si svuota (la prossima volta che salta, si riscrive).
+    const nowIso = now.toISOString();
+    await tx
+      .insert(agentTaskHeartbeatSkips)
+      .values({
+        organizationId,
+        agentTaskId: input.agentTaskId,
+        skipCode: null,
+        since: nowIso,
+        updatedAt: nowIso,
+        heartbeatVersionId: input.heartbeatVersionId,
+      })
+      .onConflictDoUpdate({
+        target: [agentTaskHeartbeatSkips.organizationId, agentTaskHeartbeatSkips.agentTaskId],
+        set: { skipCode: null, since: nowIso, updatedAt: nowIso, heartbeatVersionId: input.heartbeatVersionId },
+      });
+  }
   if (scheduled) {
     // Turno del giorno: creato, nella stessa transazione del rapporto (da saltato, se lo era).
     const nowIso = now.toISOString();
@@ -437,13 +557,14 @@ const EXPIRED_COLUMNS = {
 
 export async function expireStaleReports(
   db: Pick<Transaction, 'update'>,
-  input: { organizationId?: string; taskKey?: string; now: Date; queuedExpirySeconds?: number },
+  input: { organizationId?: string; taskKey?: string; agentTaskId?: string; now: Date; queuedExpirySeconds?: number },
 ): Promise<ExpiredAgentReport[]> {
   const nowIso = input.now.toISOString();
   const queuedLimit = new Date(input.now.getTime() - (input.queuedExpirySeconds ?? AGENT_REPORT_QUEUED_EXPIRY_SECONDS) * 1000).toISOString();
   const scope = and(
     input.organizationId ? eq(agentReports.organizationId, input.organizationId) : undefined,
     input.taskKey ? eq(agentReports.taskKey, input.taskKey) : undefined,
+    input.agentTaskId ? eq(agentReports.agentTaskId, input.agentTaskId) : undefined,
   );
   const leaseExpired = await db
     .update(agentReports)
@@ -531,6 +652,34 @@ export type AgentReportOutcome =
  */
 export async function finishAgentReport(
   db: Database,
+  input: {
+    organizationId: string;
+    reportId: string;
+    now: Date;
+    outcome: AgentReportOutcome;
+    /**
+     * Scritture del compito da fare nella stessa transazione che completa il rapporto (solo `completed`): le proposte di
+     * compito del CEO (`applyTaskProposals`). Un errore annulla anche la chiusura: il rapporto resta `running` e il
+     * controllo di scadenza lo chiude come gli altri.
+     */
+    onCompleted?: (tx: AgentReportTransaction, row: AgentReportRow) => Promise<void>;
+  },
+): Promise<AgentReportRow | null> {
+  const { onCompleted } = input;
+  if (onCompleted && input.outcome.status === 'completed') {
+    return db.transaction(async (tx) => {
+      const row = await finishAgentReportIn(tx, input);
+      if (row) await onCompleted(tx, row);
+      return row;
+    });
+  }
+  return finishAgentReportIn(db, input);
+}
+
+export type AgentReportTransaction = Parameters<Parameters<Database['transaction']>[0]>[0];
+
+async function finishAgentReportIn(
+  db: Pick<AgentReportTransaction, 'update'>,
   input: { organizationId: string; reportId: string; now: Date; outcome: AgentReportOutcome },
 ): Promise<AgentReportRow | null> {
   const { outcome } = input;

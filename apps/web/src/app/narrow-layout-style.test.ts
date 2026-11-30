@@ -254,3 +254,32 @@ describe('bilancio gestionale a 375 px', () => {
     expect(rule('.ui-collapsible-status .ui-pill')).toContain('white-space: normal');
   });
 });
+
+// Elenco dei compiti (puntata 62): a 1024 px di finestra il riquadro misura circa 791 px, sopra 56rem; con otto colonne
+// la tabella scorreva di lato. Sei colonne (origine e battito sotto la cella) e forma a schede fino a 72rem di riquadro.
+describe('elenco dei compiti senza scorrimento laterale', () => {
+  const source = readFileSync(fileURLToPath(new URL('../components/agent-tasks.tsx', import.meta.url)), 'utf8');
+  const table = source.slice(source.indexOf('export function AgentTaskTable'), source.indexOf('export function AgentTaskContent'));
+
+  it('la tabella ha la classe modificatrice e al più sei colonne', () => {
+    expect(table).toContain('className="ui-table-wrap ui-card-table task-table"');
+    expect([...table.matchAll(/<th scope="col"/g)]).toHaveLength(6);
+  });
+
+  it('la forma a schede vale fino a 72rem di riquadro, con le regole della forma comune', () => {
+    const at = code.indexOf('@container card-table (max-width: 72rem)');
+    expect(at).toBeGreaterThan(-1);
+    const block = code.slice(at, code.indexOf('\n}\n', at));
+    expect(block).toContain('.ui-card-table.task-table .ui-table thead { display: none; }');
+    expect(block).toContain('.ui-card-table.task-table .ui-table td::before { content: attr(data-label)');
+    expect(block).toContain('.ui-card-table.task-table .ui-table td > .ui-cell-detail { grid-column: 2; margin-top: 0; }');
+    // Più spazio fra una cella e l'altra che fra il valore e il suo dettaglio.
+    expect(block).toContain('.ui-card-table.task-table .ui-table td:is(:first-child, :not(:first-child)) { padding: 6px 0;');
+    expect(block).toMatch(/\.ui-card-table\.task-table \.ui-table td \{[^}]*column-gap: var\(--space-3\); row-gap: 2px;/);
+    expect(rule('.ui-card-table.task-table .ui-table td::before')).toContain('white-space: normal');
+  });
+
+  it('nella stima del battito il testo «non calcolabile» non è una cella numerica (va a capo)', () => {
+    expect(source).toContain("className={task.maxCostEur === null ? undefined : 'ui-num'}");
+  });
+});

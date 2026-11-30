@@ -17,7 +17,7 @@ import {
   versionConflictMessage,
 } from '../../lib/governance-forms';
 import { operationLabel } from '../../lib/governance-labels';
-import { concurrentResearchCapSpec, dailyInitiativeCapSpec } from '../../lib/initiative-forms';
+import { concurrentResearchCapSpec, dailyInitiativeCapSpec, dailyTaskProposalCapSpec } from '../../lib/initiative-forms';
 import { refreshPages } from '../../lib/submit';
 
 async function sendStop(path: string, form: FormData, done: string): Promise<FormState> {
@@ -54,6 +54,7 @@ const SPECS = {
   dailyCap: dailyDecisionCapSpec,
   initiativeCap: dailyInitiativeCapSpec,
   researchCap: concurrentResearchCapSpec,
+  taskProposalCap: dailyTaskProposalCapSpec,
 } as const satisfies Record<string, FormSpec<unknown>>;
 
 export type PolicyAction = keyof typeof SPECS;
@@ -66,6 +67,7 @@ const DONE: Record<PolicyAction, string> = {
   dailyCap: 'Tetto giornaliero delle richieste di consenso cambiato',
   initiativeCap: 'Tetto delle iniziative autonome al giorno cambiato',
   researchCap: 'Tetto delle iniziative di ricerca contemporanee cambiato',
+  taskProposalCap: 'Tetto dei compiti proposti dal CEO al giorno cambiato',
 };
 
 /**
@@ -97,6 +99,9 @@ export async function changePolicy(action: PolicyAction, form: FormData): Promis
   }
   if (action === 'researchCap') {
     return success(`${DONE[action]}: ${result.data.limits.concurrentResearchCap} alla volta. La policy è ora alla versione ${result.data.version}.`);
+  }
+  if (action === 'taskProposalCap') {
+    return success(`${DONE[action]}: ${result.data.limits.dailyTaskProposalCap} al giorno. La policy è ora alla versione ${result.data.version}.`);
   }
   const operation = operationLabel(String(form.get('operationType') ?? ''));
   return success(`${DONE[action]}: ${operation}. La policy è ora alla versione ${result.data.version}.`);
