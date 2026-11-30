@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { NOTIFICATION_OPERATION, NOTIFIER_AGENT_KEY, TELEGRAM_CHAT_RESOURCE } from '@iconweave/contracts';
 import {
+  BACKUP_RPO_HOURS,
   type BudgetFacts,
   crossedThresholds,
   deliverableNotices,
@@ -344,6 +345,21 @@ export class Notifier {
               where n.organization_id = o.organization_id and n.agent_id = o.agent_id and n.task_key = o.task_key
                 and n.entry_id = o.entry_id and n.id <> o.id and n.revoked_at is null and n.expires_at > o.expires_at)
         order by o.expires_at, o.id`);
+    // Backup (migrazione 0062): esecuzioni non riuscite dopo il limite e, con la pianificazione accesa, la copia riuscita
+    // più recente più vecchia dell'RPO (o, mai una copia, le impostazioni accese da oltre 24 ore). Solo identificativi.
+    const rpoLimit = new Date(now.getTime() - BACKUP_RPO_HOURS * 3_600_000).toISOString();
+    const backups = await tx.execute<{ id: string }>(sql`
+      select id from backup_runs
+        where organization_id = ${organizationId} and status = 'failed' and finished_at >= ${cutoff}::timestamptz
+      union all
+      select coalesce(b.id, s.id) from (
+          select id, enabled, created_at from backup_settings_versions
+            where organization_id = ${organizationId} order by version desc limit 1) s
+        left join lateral (
+          select id, finished_at from backup_runs
+            where organization_id = ${organizationId} and kind = 'backup' and status = 'completed'
+            order by finished_at desc limit 1) b on true
+        where s.enabled and coalesce(b.finished_at, s.created_at) < ${rpoLimit}::timestamptz`);
     let digest: DigestCounts | null = null;
     const digestDate = digestDueDate(now, settings);
     if (digestDate !== null) {
@@ -389,6 +405,7 @@ export class Notifier {
         outcomeCode: row.outcome_code,
       })),
       expiringOverrideIds: [...expiring].map((row) => row.id),
+      backupProblemIds: [...backups].map((row) => row.id),
     };
   }
 

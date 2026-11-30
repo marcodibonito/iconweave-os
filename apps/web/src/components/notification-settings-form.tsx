@@ -17,6 +17,7 @@ export function NotificationSettingsForm({ settings, action }: { settings: Notif
     modelBudgetEnabled: settings.modelBudgetEnabled,
     agentReportsEnabled: settings.agentReportsEnabled,
     modelOverridesEnabled: settings.modelOverridesEnabled,
+    backupsEnabled: settings.backupsEnabled,
   };
   const labelOf = (field: string) => NOTIFICATION_GROUP_VALUES.map((group) => NOTIFICATION_GROUP[group]).find((group) => group.field === field)?.label ?? field;
   return (

@@ -43,6 +43,7 @@ export function settingsFromRow(row: NotificationSettingsRow | undefined): Loade
         model_budget: row.modelBudgetEnabled,
         agent_reports: row.agentReportsEnabled,
         model_overrides: row.modelOverridesEnabled,
+        backups: row.backupsEnabled,
       },
       quietStartMinute: row.quietStartMinute,
       quietEndMinute: row.quietEndMinute,

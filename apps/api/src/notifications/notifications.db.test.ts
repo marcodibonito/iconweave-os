@@ -169,6 +169,7 @@ describe('preferenze', () => {
       modelBudgetEnabled: true,
       agentReportsEnabled: true,
       modelOverridesEnabled: true,
+      backupsEnabled: true,
       quietStart: '21:00',
       quietEnd: '07:00',
       digestAt: '07:30',
@@ -239,6 +240,19 @@ describe('preferenze', () => {
       body: settingsBody({ expectedVersion: 6, modelOverridesEnabled: true }),
     });
     expect(stale6).toMatchObject({ status: 409, body: { code: 'NOTIFICATION_SETTINGS_VERSION_CONFLICT', field: 'expectedVersion' } });
+    // T12 · Avvisi dei backup (migrazione 0062): stessa regola, indipendente dagli altri.
+    const backupsOff = await call<NotificationSettingsResponse>('/notifications/settings', {
+      method: 'PUT',
+      session: h.sessionB,
+      body: settingsBody({ expectedVersion: 7, failuresEnabled: false, quietStart: '22:30', backupsEnabled: false }),
+    });
+    expect(backupsOff.body).toMatchObject({ version: 8, backupsEnabled: false, modelOverridesEnabled: false });
+    const backupsKept = await call<NotificationSettingsResponse>('/notifications/settings', {
+      method: 'PUT',
+      session: h.sessionB,
+      body: settingsBody({ expectedVersion: 8, failuresEnabled: false, quietStart: '22:30', modelOverridesEnabled: true }),
+    });
+    expect(backupsKept.body).toMatchObject({ version: 9, backupsEnabled: false, modelOverridesEnabled: true });
     // L'altra azienda resta ai valori predefiniti.
     expect((await call<NotificationSettingsResponse>('/notifications/settings')).body).toMatchObject({ version: 0, isDefault: true });
   });

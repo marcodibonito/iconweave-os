@@ -113,6 +113,8 @@ const EMPTY_FACTS = {
   telegramConfigured: false,
   telegramReconfigureRequired: false,
   telegramMessagesSent: 0,
+  restoreTestsPassed: 0,
+  restoreTestsPassedRecent: 0,
 };
 
 describe('verbali dei gate', () => {
@@ -283,6 +285,8 @@ describe('fatti delle evidenze', () => {
     });
     expect(evaluateGateEvidence('G3', facts).find((item) => item.code === 'TWO_MODEL_ROUTES')?.outcome).toBe('met');
     expect(evaluateGateEvidence('G5', facts).find((item) => item.code === 'TELEGRAM_ALERTS_WORKING')?.reason).toBe('NEVER_SENT');
+    // T12: nessuna prova di ripristino ⇒ evidenza del sistema non soddisfatta (la prova la fa il sistema, non si attesta)
+    expect(evaluateGateEvidence('G5', facts).find((item) => item.code === 'RESTORE_TEST_RECENT')).toMatchObject({ outcome: 'not_met', reason: 'NONE_FOUND' });
     expect(await readGateFacts(db, { organizationId: B.org, now: new Date() })).toEqual(EMPTY_FACTS);
   });
 

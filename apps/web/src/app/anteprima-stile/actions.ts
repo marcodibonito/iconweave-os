@@ -260,3 +260,9 @@ export async function previewActionVerification(form: FormData): Promise<FormSta
   if (!prepared.ok) return prepared.state;
   return { status: 'success', fieldErrors: {}, message: 'Esempio: verifica chiesta (demo, nulla è stato accodato).' };
 }
+
+/** Backup (demo): «Copia adesso», «Prova il ripristino» e impostazioni; nulla è accodato né salvato. */
+export async function previewBackup(): Promise<FormState> {
+  if (process.env.NODE_ENV === 'production') notFound();
+  return { status: 'success', fieldErrors: {}, message: 'Esempio: nella pagina vera la richiesta va all’API e il worker la esegue (demo, nulla è stato accodato).' };
+}

@@ -63,6 +63,7 @@ export const GATE_REASON_TEXT: Record<GateEvidenceReasonValue, string> = {
   NOT_CONFIGURED: 'Il bot Telegram non è configurato.',
   RECONFIGURE_REQUIRED: 'Il bot Telegram va riconfigurato.',
   NEVER_SENT: 'Nessuna notifica Telegram risulta inviata.',
+  RESTORE_TOO_OLD: 'Le prove di ripristino riuscite sono tutte più vecchie di 30 giorni: ne serve una recente.',
 };
 
 export interface GateEvidenceText {
@@ -123,7 +124,12 @@ export const GATE_EVIDENCE_TEXT: Record<string, GateEvidenceText> = {
     title: 'Allarmi Telegram',
     text: 'Il sistema guarda le notifiche: bot configurato, nessuna riconfigurazione da fare, almeno un messaggio inviato.',
   },
-  RESTORE_TESTED: { title: 'Restore provato (T12)', text: 'Attesti la prova del ripristino da un backup.' },
+  RESTORE_TEST_RECENT: {
+    title: 'Ripristino provato (T12)',
+    text: 'Il sistema guarda le prove di ripristino: almeno una riuscita con tutti i controlli negli ultimi 30 giorni, su un database usa e getta.',
+  },
+  // Codice dei verbali firmati prima della puntata 64, quando la prova la attestava il proprietario: resta leggibile.
+  RESTORE_TESTED: { title: 'Restore provato (T12), attestato', text: 'Attestavi la prova del ripristino da un backup (verbali di prima della prova fatta dal sistema).' },
   KILL_SWITCH_IN_FLIGHT: { title: 'Arresto durante una chiamata (T16)', text: 'Attesti la prova dell’arresto durante una chiamata remota in volo.' },
   OWNERS_OPERATIONAL: { title: 'Owner operativi', text: 'Attesti che chi deve intervenire sa farlo e lo ha fatto.' },
 };
@@ -160,6 +166,8 @@ export const GATE_COUNT_TEXT: Record<string, string> = {
   configured: 'bot configurato (1 = sì)',
   reconfigureRequired: 'da riconfigurare (1 = sì)',
   messagesSent: 'messaggi inviati',
+  restoreTestsPassed: 'prove di ripristino riuscite',
+  restoreTestsPassedRecent: 'riuscite negli ultimi 30 giorni',
 };
 
 /** «3 versioni della policy · 0 consensi usati»: i conteggi dell'evidenza così come arrivano dall'API. */

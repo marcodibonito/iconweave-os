@@ -139,7 +139,7 @@ describe('silenzio notturno 21:00–07:00', () => {
   });
 
   it('un tipo spento dopo la maturazione non parte; arresto e prova non si spengono', () => {
-    const off: NotificationSettings = { ...S, enabled: { approvals: false, uncertain: false, failures: false, digest: false, model_budget: false, agent_reports: false, model_overrides: false } };
+    const off: NotificationSettings = { ...S, enabled: { approvals: false, uncertain: false, failures: false, digest: false, model_budget: false, agent_reports: false, model_overrides: false, backups: false } };
     const dueAt = rome('2026-11-16', '10:00');
     const pending = NOTIFICATION_KINDS.map((kind, i) => ({ id: String(i), kind, dueAt }));
     expect(deliverableNotices(pending, rome('2026-11-16', '12:00'), off).map((n) => n.kind).sort()).toEqual([
@@ -224,7 +224,7 @@ describe('avvisi dovuti', () => {
   });
 
   it('un tipo spento nasce «skipped»; arresto e prova non si spengono', () => {
-    const off: NotificationSettings = { ...S, enabled: { approvals: false, uncertain: true, failures: false, digest: true, model_budget: true, agent_reports: true, model_overrides: true } };
+    const off: NotificationSettings = { ...S, enabled: { approvals: false, uncertain: true, failures: false, digest: true, model_budget: true, agent_reports: true, model_overrides: true, backups: true } };
     const drafts = planNotifications({
       facts: {
         ...noFacts,
@@ -564,5 +564,41 @@ describe('avvisi della forzatura dei modelli in scadenza', () => {
     );
     expect(lineText({ kind: 'model_override_expiring', count: 1 })).toBe('Una forzatura dei modelli scade entro 7 giorni: si può rinnovare.');
     expect(NOTIFICATION_LINK_PATH.model_override_expiring).toBe('/impostazioni/modelli/forzature');
+  });
+});
+
+describe('avviso dei backup (migrazione 0062)', () => {
+  const R1 = '99999999-9999-4999-8999-999999999999';
+  const R2 = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  const noon = rome('2026-11-30', '12:00');
+
+  it('uno per esecuzione o copia, una volta sola, gruppo spegnibile acceso per difetto, link fisso', () => {
+    const drafts = planNotifications({ facts: { ...noFacts, backupProblemIds: [R1, R2] }, existingKeys: new Set(), settings: S, now: noon });
+    expect(drafts.map((d) => [d.kind, d.key, d.subjectId, d.status])).toEqual([
+      ['backup_failed', `backup-failed:${R1}`, R1, 'pending'],
+      ['backup_failed', `backup-failed:${R2}`, R2, 'pending'],
+    ]);
+    expect(planNotifications({ facts: { ...noFacts, backupProblemIds: [R1] }, existingKeys: new Set([`backup-failed:${R1}`]), settings: S, now: noon })).toEqual([]);
+    const off = { ...S, enabled: { ...S.enabled, backups: false } };
+    expect(planNotifications({ facts: { ...noFacts, backupProblemIds: [R1] }, existingKeys: new Set(), settings: off, now: noon })[0]?.status).toBe('skipped');
+    expect(DEFAULT_NOTIFICATION_SETTINGS.enabled.backups).toBe(true);
+    expect(NOTIFICATION_LINK_PATH.backup_failed).toBe('/impostazioni/backup');
+  });
+
+  it('di notte aspetta la fine del silenzio; il testo è fisso, con il solo conteggio', () => {
+    const night = rome('2026-11-30', '23:30');
+    const [draft] = planNotifications({ facts: { ...noFacts, backupProblemIds: [R1] }, existingKeys: new Set(), settings: S, now: night });
+    expect(iso(draft?.dueAt as Date)).toBe(iso(rome('2026-12-01', '07:00')));
+    const content = messageContent([
+      { kind: 'backup_failed', subjectId: R1, digest: null },
+      { kind: 'backup_failed', subjectId: R2, digest: null },
+    ]);
+    expect(notificationText(content, 'https://os.example.it')).toBe(
+      [
+        'Iconweave OS',
+        'Backup: 2 problemi (copie o prove di ripristino non riuscite, o ultima copia più vecchia di 24 ore). https://os.example.it/impostazioni/backup',
+      ].join('\n'),
+    );
+    expect(lineText({ kind: 'backup_failed', count: 1 })).not.toMatch(/[0-9a-f]{8}-/);
   });
 });

@@ -1939,6 +1939,7 @@ export const notificationSettings = pgTable("notification_settings", {
 	modelBudgetEnabled: boolean("model_budget_enabled").default(true).notNull(),
 	agentReportsEnabled: boolean("agent_reports_enabled").default(true).notNull(),
 	modelOverridesEnabled: boolean("model_overrides_enabled").default(true).notNull(),
+	backupsEnabled: boolean("backups_enabled").default(true).notNull(),
 }, (table) => [
 	foreignKey({
 			columns: [table.organizationId],
@@ -2447,7 +2448,8 @@ export const auditEvents = pgTable("audit_events", {
 	check("audit_events_agent_report_verdict_ck", sql`(kind <> 'agent_report_verdict'::text) OR (actor_kind = 'owner'::text)`),
 	check("audit_events_manual_baseline_ck", sql`(kind <> 'manual_baseline_changed'::text) OR ((actor_kind = 'owner'::text) AND (btrim(COALESCE(reason, ''::text)) <> ''::text))`),
 	check("audit_events_approval_presented_ck", sql`(kind <> 'approval_presented'::text) OR (((details ->> 'presentation'::text) = ANY (ARRAY['cap'::text, 'urgent'::text, 'owner_early'::text])) AND ((actor_kind = 'owner'::text) = ((details ->> 'presentation'::text) = 'owner_early'::text)) AND (actor_kind = ANY (ARRAY['owner'::text, 'system'::text])))`),
-	check("audit_events_kind_ck", sql`kind = ANY (ARRAY['governor_decision'::text, 'action_result'::text, 'reconciliation'::text, 'policy_changed'::text, 'policy_change_rejected'::text, 'emergency_stop_activated'::text, 'emergency_stop_released'::text, 'approval_requested'::text, 'approval_approved'::text, 'approval_rejected'::text, 'approval_revoked'::text, 'approval_consumed'::text, 'approval_expired'::text, 'approval_requeued'::text, 'approval_presented'::text, 'reconciliation_requested'::text, 'reconciliation_manual'::text, 'model_catalog_changed'::text, 'model_assignment_changed'::text, 'model_override_created'::text, 'model_override_revoked'::text, 'model_budget_changed'::text, 'agent_report_schedule_changed'::text, 'model_comparison_created'::text, 'model_comparison_revealed'::text, 'model_comparison_cancelled'::text, 'internal_cost_changed'::text, 'agent_report_verdict'::text, 'manual_baseline_changed'::text, 'gate_decision_recorded'::text])`),
+	check("audit_events_kind_ck", sql`kind = ANY (ARRAY['governor_decision'::text, 'action_result'::text, 'reconciliation'::text, 'policy_changed'::text, 'policy_change_rejected'::text, 'emergency_stop_activated'::text, 'emergency_stop_released'::text, 'approval_requested'::text, 'approval_approved'::text, 'approval_rejected'::text, 'approval_revoked'::text, 'approval_consumed'::text, 'approval_expired'::text, 'approval_requeued'::text, 'approval_presented'::text, 'reconciliation_requested'::text, 'reconciliation_manual'::text, 'model_catalog_changed'::text, 'model_assignment_changed'::text, 'model_override_created'::text, 'model_override_revoked'::text, 'model_budget_changed'::text, 'agent_report_schedule_changed'::text, 'model_comparison_created'::text, 'model_comparison_revealed'::text, 'model_comparison_cancelled'::text, 'internal_cost_changed'::text, 'agent_report_verdict'::text, 'manual_baseline_changed'::text, 'gate_decision_recorded'::text, 'backup_settings_changed'::text])`),
+	check("audit_events_backup_settings_ck", sql`(kind <> 'backup_settings_changed'::text) OR ((actor_kind = 'owner'::text) AND (actor_user_id IS NOT NULL))`),
 	check("audit_events_gate_decision_ck", sql`(kind <> 'gate_decision_recorded'::text) OR ((actor_kind = 'owner'::text) AND (actor_user_id IS NOT NULL) AND COALESCE(((details ->> 'gateKey'::text) = ANY (ARRAY['G1'::text, 'G2'::text, 'G3'::text, 'G4'::text, 'G5'::text])), false) AND (btrim(COALESCE(reason, ''::text)) <> ''::text))`),
 ]);
 
@@ -3689,7 +3691,7 @@ export const notifications = pgTable("notifications", {
 	check("notifications_codes_ck", sql`((blocked_code IS NULL) OR (blocked_code ~ '^[A-Z][A-Z0-9_]{0,59}$'::text)) AND ((last_error_code IS NULL) OR (last_error_code ~ '^[A-Z][A-Z0-9_]{0,59}$'::text))`),
 	check("notifications_digest_signals_ck", sql`(digest_signals IS NULL) OR ((kind = 'digest'::text) AND (digest_signals >= 0))`),
 	check("notifications_budget_ck", sql`((kind = 'model_budget_threshold'::text) = ((budget_month IS NOT NULL) AND (budget_threshold IS NOT NULL) AND (budget_committed_eur IS NOT NULL) AND (budget_limit_eur IS NOT NULL))) AND ((kind = 'model_budget_threshold'::text) OR ((budget_month IS NULL) AND (budget_threshold IS NULL) AND (budget_committed_eur IS NULL) AND (budget_limit_eur IS NULL))) AND ((budget_month IS NULL) OR (budget_month ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'::text)) AND ((budget_threshold IS NULL) OR ((budget_threshold >= 1) AND (budget_threshold <= 100))) AND (COALESCE(budget_committed_eur, (0)::numeric) >= (0)::numeric) AND (COALESCE(budget_limit_eur, (1)::numeric) > (0)::numeric)`),
-	check("notifications_kind_ck", sql`kind = ANY (ARRAY['approval_pending'::text, 'action_uncertain'::text, 'action_uncertain_24h'::text, 'import_failed'::text, 'mail_failed'::text, 'calendar_failed'::text, 'emergency_stop_activated'::text, 'emergency_stop_released'::text, 'digest'::text, 'test'::text, 'model_budget_threshold'::text, 'agent_report_ready'::text, 'agent_report_failed'::text, 'model_override_expiring'::text])`),
+	check("notifications_kind_ck", sql`kind = ANY (ARRAY['approval_pending'::text, 'action_uncertain'::text, 'action_uncertain_24h'::text, 'import_failed'::text, 'mail_failed'::text, 'calendar_failed'::text, 'emergency_stop_activated'::text, 'emergency_stop_released'::text, 'digest'::text, 'test'::text, 'model_budget_threshold'::text, 'agent_report_ready'::text, 'agent_report_failed'::text, 'model_override_expiring'::text, 'backup_failed'::text])`),
 	check("notifications_key_ck", sql`((kind = 'digest'::text) AND (subject_id IS NULL) AND (key ~ '^digest:[0-9]{4}-[0-9]{2}-[0-9]{2}$'::text)) OR ((kind = 'model_budget_threshold'::text) AND (subject_id IS NOT NULL) AND (budget_month IS NOT NULL) AND (budget_threshold IS NOT NULL) AND (key = ((((('model-budget:'::text || budget_month) || ':'::text) || (budget_threshold)::text) || ':'::text) || (subject_id)::text))) OR ((kind <> ALL (ARRAY['digest'::text, 'model_budget_threshold'::text])) AND (subject_id IS NOT NULL) AND (key = ((
 CASE kind
     WHEN 'approval_pending'::text THEN 'approval'::text
@@ -3704,6 +3706,7 @@ CASE kind
     WHEN 'agent_report_ready'::text THEN 'agent-report'::text
     WHEN 'agent_report_failed'::text THEN 'agent-report'::text
     WHEN 'model_override_expiring'::text THEN 'model-override-expiring'::text
+    WHEN 'backup_failed'::text THEN 'backup-failed'::text
     ELSE NULL::text
 END || ':'::text) || (subject_id)::text)))`),
 	check("notifications_report_ck", sql`((kind = ANY (ARRAY['agent_report_ready'::text, 'agent_report_failed'::text])) = (report_task_key IS NOT NULL)) AND ((report_task_key IS NULL) OR (report_task_key = ANY (ARRAY['ceo.briefing'::text, 'cto.system_report'::text, 'ceo.evening_report'::text, 'rnd.weekly_review'::text, 'ceo.task_planning'::text]))) AND ((report_level IS NULL) OR ((kind = 'agent_report_ready'::text) AND (report_level = ANY (ARRAY['ok'::text, 'attention'::text, 'critical'::text])))) AND ((kind = 'agent_report_failed'::text) = (report_reason IS NOT NULL)) AND ((report_reason IS NULL) OR (report_reason = ANY (ARRAY['budget'::text, 'emergency_stop'::text, 'model'::text, 'region'::text, 'provider'::text, 'output'::text, 'expired'::text, 'input'::text, 'other'::text])))`),
@@ -3795,7 +3798,7 @@ export const domainEvents = pgTable("domain_events", {
 			name: "domain_events_organization_id_fkey"
 		}),
 	check("domain_events_entity_type_ck", sql`entity_type ~ '^[a-z_]{1,40}$'::text`),
-	check("domain_events_topic_ck", sql`topic = ANY (ARRAY['approvals'::text, 'reports'::text, 'tasks'::text, 'ledger'::text, 'mail'::text, 'imports'::text, 'calendar'::text, 'notifications'::text, 'comparisons'::text, 'company'::text, 'initiatives'::text])`),
+	check("domain_events_topic_ck", sql`topic = ANY (ARRAY['approvals'::text, 'reports'::text, 'tasks'::text, 'ledger'::text, 'mail'::text, 'imports'::text, 'calendar'::text, 'notifications'::text, 'comparisons'::text, 'company'::text, 'initiatives'::text, 'backups'::text])`),
 ]);
 
 export const invoiceBalances = pgView("invoice_balances", {	invoiceId: uuid("invoice_id"),
@@ -3809,3 +3812,115 @@ export const invoiceBalances = pgView("invoice_balances", {	invoiceId: uuid("inv
 	nextDueDate: date("next_due_date"),
 	paymentStatus: text("payment_status"),
 }).as(sql`SELECT i.id AS invoice_id, i.organization_id, i.direction, i.total_amount, CASE WHEN count(p.id) = 0 THEN i.total_amount WHEN count(p.id) FILTER (WHERE p.status <> 'reversed'::text) = 0 THEN 0::numeric ELSE sum(p.amount) FILTER (WHERE p.status <> 'reversed'::text) END::numeric(14,2) AS due_amount, COALESCE(sum(p.amount) FILTER (WHERE p.status = 'paid'::text), 0::numeric)::numeric(14,2) AS paid_amount, CASE WHEN count(p.id) = 0 THEN i.total_amount WHEN count(p.id) FILTER (WHERE p.status <> 'reversed'::text) = 0 THEN 0::numeric ELSE COALESCE(sum(p.amount) FILTER (WHERE p.status = 'not_paid'::text), 0::numeric) END::numeric(14,2) AS open_amount, max(p.paid_on) FILTER (WHERE p.status = 'paid'::text) AS last_paid_on, min(p.due_date) FILTER (WHERE p.status = 'not_paid'::text) AS next_due_date, CASE WHEN count(p.id) > 0 AND count(p.id) FILTER (WHERE p.status <> 'reversed'::text) = 0 THEN 'reversed'::text WHEN count(p.id) FILTER (WHERE p.status = 'paid'::text) > 0 AND count(p.id) FILTER (WHERE p.status = 'not_paid'::text) = 0 THEN 'paid'::text WHEN count(p.id) FILTER (WHERE p.status = 'paid'::text) > 0 AND count(p.id) FILTER (WHERE p.status = 'not_paid'::text) > 0 THEN 'partial'::text ELSE 'unpaid'::text END AS payment_status FROM invoices i LEFT JOIN invoice_payments p ON p.organization_id = i.organization_id AND p.invoice_id = i.id AND p.removed_at IS NULL GROUP BY i.id`);
+
+export const backupSettingsVersions = pgTable("backup_settings_versions", {
+	id: uuid().defaultRandom().primaryKey().notNull(),
+	organizationId: uuid("organization_id").notNull(),
+	version: integer().notNull(),
+	enabled: boolean().notNull(),
+	dailyTime: text("daily_time").notNull(),
+	keepCount: integer("keep_count").notNull(),
+	restoreTestEveryDays: integer("restore_test_every_days").notNull(),
+	reason: text(),
+	createdBy: uuid("created_by").notNull(),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+}, (table) => [
+	foreignKey({
+			columns: [table.organizationId, table.createdBy],
+			foreignColumns: [users.organizationId, users.id],
+			name: "backup_settings_versions_created_by_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId],
+			foreignColumns: [organizations.id],
+			name: "backup_settings_versions_organization_id_fkey"
+		}),
+	unique("backup_settings_versions_organization_id_id_uq").on(table.id, table.organizationId),
+	unique("backup_settings_versions_version_uq").on(table.organizationId, table.version),
+	check("backup_settings_versions_every_ck", sql`(restore_test_every_days >= 1) AND (restore_test_every_days <= 90)`),
+	check("backup_settings_versions_keep_ck", sql`(keep_count >= 1) AND (keep_count <= 90)`),
+	check("backup_settings_versions_reason_ck", sql`(reason IS NULL) OR ((btrim(reason) <> ''::text) AND (char_length(reason) <= 500))`),
+	check("backup_settings_versions_time_ck", sql`daily_time ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'::text`),
+	check("backup_settings_versions_version_ck", sql`version >= 1`),
+]);
+
+export const backupRuns = pgTable("backup_runs", {
+	id: uuid().defaultRandom().primaryKey().notNull(),
+	organizationId: uuid("organization_id").notNull(),
+	kind: text().notNull(),
+	origin: text().notNull(),
+	status: text().default('queued').notNull(),
+	requestedBy: uuid("requested_by"),
+	scheduledFor: date("scheduled_for"),
+	settingsVersionId: uuid("settings_version_id"),
+	sourceBackupId: uuid("source_backup_id"),
+	queuedAt: timestamp("queued_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	startedAt: timestamp("started_at", { withTimezone: true, mode: 'string' }),
+	finishedAt: timestamp("finished_at", { withTimezone: true, mode: 'string' }),
+	leaseUntil: timestamp("lease_until", { withTimezone: true, mode: 'string' }),
+	errorCode: text("error_code"),
+	fileName: text("file_name"),
+	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
+	sizeBytes: bigint("size_bytes", { mode: "number" }),
+	fileSha256: text("file_sha256"),
+	keyFingerprint: text("key_fingerprint"),
+	migrationsCount: integer("migrations_count"),
+	tablesCount: integer("tables_count"),
+	fileRemovedAt: timestamp("file_removed_at", { withTimezone: true, mode: 'string' }),
+	checks: jsonb(),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+}, (table) => [
+	uniqueIndex("backup_runs_active_uq").using("btree", sql`(true)`).where(sql`(status = ANY (ARRAY['queued'::text, 'running'::text]))`),
+	index("backup_runs_organization_idx").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.queuedAt.desc().nullsFirst().op("timestamptz_ops")),
+	uniqueIndex("backup_runs_scheduled_uq").using("btree", table.organizationId.asc().nullsLast().op("text_ops"), table.kind.asc().nullsLast().op("uuid_ops"), table.scheduledFor.asc().nullsLast().op("uuid_ops")).where(sql`(origin = 'scheduled'::text)`),
+	index("backup_runs_source_idx").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.sourceBackupId.asc().nullsLast().op("uuid_ops")).where(sql`(source_backup_id IS NOT NULL)`),
+	foreignKey({
+			columns: [table.organizationId],
+			foreignColumns: [organizations.id],
+			name: "backup_runs_organization_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId, table.requestedBy],
+			foreignColumns: [users.organizationId, users.id],
+			name: "backup_runs_requested_by_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId, table.settingsVersionId],
+			foreignColumns: [backupSettingsVersions.organizationId, backupSettingsVersions.id],
+			name: "backup_runs_settings_version_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId, table.sourceBackupId],
+			foreignColumns: [table.organizationId, table.id],
+			name: "backup_runs_source_backup_fkey"
+		}),
+	unique("backup_runs_organization_id_id_uq").on(table.id, table.organizationId),
+	check("backup_runs_checks_ck", sql`((checks IS NULL) AND (NOT ((kind = 'restore_test'::text) AND (status = 'completed'::text)))) OR ((kind = 'restore_test'::text) AND (status = ANY (ARRAY['completed'::text, 'failed'::text])) AND (checks IS NOT NULL) AND (jsonb_typeof(checks) = 'array'::text) AND ((jsonb_array_length(checks) >= 1) AND (jsonb_array_length(checks) <= 20)) AND (NOT jsonb_path_exists(checks, '$[*]?(@.type() != "object")'::jsonpath)) AND (NOT jsonb_path_exists(checks, '$[*]?(@."ok".type() != "boolean")'::jsonpath)) AND (NOT jsonb_path_exists(checks, '$[*]?(!(@."code" like_regex "^[A-Z][A-Z_]{1,39}$"))'::jsonpath)) AND ((status = 'failed'::text) OR (NOT jsonb_path_exists(checks, '$[*]?(@."ok" != true)'::jsonpath))))`),
+	check("backup_runs_error_ck", sql`((status = 'failed'::text) = (error_code IS NOT NULL)) AND ((error_code IS NULL) OR (error_code = ANY (ARRAY['KEY_MISSING'::text, 'DIR_MISSING'::text, 'COMMAND_MISSING'::text, 'DUMP_FAILED'::text, 'ENCRYPTION_FAILED'::text, 'FILE_MISSING'::text, 'FILE_TAMPERED'::text, 'KEY_MISMATCH'::text, 'RESTORE_FAILED'::text, 'CHECK_FAILED'::text, 'LEASE_EXPIRED'::text, 'QUEUE_EXPIRED'::text])))`),
+	check("backup_runs_file_ck", sql`((kind = 'backup'::text) AND (status = 'completed'::text) AND (file_name ~ '^iconweave-[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\.iwbk$'::text) AND (size_bytes > 0) AND (file_sha256 ~ '^[0-9a-f]{64}$'::text) AND (key_fingerprint ~ '^[0-9a-f]{16}$'::text) AND (migrations_count >= 0) AND (tables_count > 0)) OR ((NOT ((kind = 'backup'::text) AND (status = 'completed'::text))) AND (file_name IS NULL) AND (size_bytes IS NULL) AND (file_sha256 IS NULL) AND (key_fingerprint IS NULL) AND (migrations_count IS NULL) AND (tables_count IS NULL))`),
+	check("backup_runs_kind_ck", sql`kind = ANY (ARRAY['backup'::text, 'restore_test'::text])`),
+	check("backup_runs_order_ck", sql`((started_at IS NULL) OR (started_at >= queued_at)) AND ((finished_at IS NULL) OR (finished_at >= COALESCE(started_at, queued_at)))`),
+	check("backup_runs_origin_ck", sql`origin = ANY (ARRAY['manual'::text, 'scheduled'::text])`),
+	check("backup_runs_origin_fields_ck", sql`((origin = 'manual'::text) AND (requested_by IS NOT NULL) AND (scheduled_for IS NULL) AND (settings_version_id IS NULL)) OR ((origin = 'scheduled'::text) AND (requested_by IS NULL) AND (scheduled_for IS NOT NULL) AND (settings_version_id IS NOT NULL))`),
+	check("backup_runs_removed_ck", sql`(file_removed_at IS NULL) OR ((kind = 'backup'::text) AND (status = 'completed'::text))`),
+	check("backup_runs_source_ck", sql`(kind = 'restore_test'::text) = (source_backup_id IS NOT NULL)`),
+	check("backup_runs_status_ck", sql`status = ANY (ARRAY['queued'::text, 'running'::text, 'completed'::text, 'failed'::text])`),
+	check("backup_runs_status_times_ck", sql`((status = 'queued'::text) AND (started_at IS NULL) AND (finished_at IS NULL) AND (lease_until IS NULL)) OR ((status = 'running'::text) AND (started_at IS NOT NULL) AND (finished_at IS NULL) AND (lease_until IS NOT NULL)) OR ((status = 'completed'::text) AND (started_at IS NOT NULL) AND (finished_at IS NOT NULL) AND (lease_until IS NULL)) OR ((status = 'failed'::text) AND (finished_at IS NOT NULL) AND (lease_until IS NULL))`),
+]);
+
+export const backupStatus = pgTable("backup_status", {
+	organizationId: uuid("organization_id").primaryKey().notNull(),
+	configured: boolean().notNull(),
+	issues: text().array().default(sql`'{}'::text[]`).notNull(),
+	keyFingerprint: text("key_fingerprint"),
+	declaredAt: timestamp("declared_at", { withTimezone: true, mode: 'string' }).notNull(),
+}, (table) => [
+	foreignKey({
+			columns: [table.organizationId],
+			foreignColumns: [organizations.id],
+			name: "backup_status_organization_id_fkey"
+		}),
+	check("backup_status_configured_ck", sql`configured = (cardinality(issues) = 0)`),
+	check("backup_status_fingerprint_ck", sql`(configured AND (key_fingerprint ~ '^[0-9a-f]{16}$'::text)) OR ((NOT configured) AND ((key_fingerprint IS NULL) OR (key_fingerprint ~ '^[0-9a-f]{16}$'::text)))`),
+	check("backup_status_issues_ck", sql`issues <@ ARRAY['KEY_MISSING'::text, 'KEY_INVALID'::text, 'DIR_MISSING'::text, 'DIR_NOT_ABSOLUTE'::text, 'DIR_INSIDE_PROJECT'::text, 'DUMP_COMMAND_MISSING'::text, 'RESTORE_COMMAND_MISSING'::text, 'COMMAND_INVALID'::text]`),
+]);

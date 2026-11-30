@@ -65,7 +65,8 @@ export type GateEvidenceOutcome = (typeof GATE_EVIDENCE_OUTCOMES)[number];
  * - `INSUFFICIENT_DATA`: nessun compito con abbastanza rapporti giudicati per un tasso;
  * - `DUPLICATES_FOUND`: lo stesso messaggio risulta inviato da più azioni;
  * - `NOT_RELEASED`: arresto di emergenza attivato e mai rilasciato;
- * - `NOT_CONFIGURED`, `RECONFIGURE_REQUIRED`, `NEVER_SENT`: notifiche Telegram.
+ * - `NOT_CONFIGURED`, `RECONFIGURE_REQUIRED`, `NEVER_SENT`: notifiche Telegram;
+ * - `RESTORE_TOO_OLD`: prove di ripristino riuscite solo oltre `GATE_RESTORE_RECENT_DAYS` giorni fa.
  */
 export const GATE_EVIDENCE_REASON_CODES = [
   'NO_DATA',
@@ -81,6 +82,7 @@ export const GATE_EVIDENCE_REASON_CODES = [
   'NOT_CONFIGURED',
   'RECONFIGURE_REQUIRED',
   'NEVER_SENT',
+  'RESTORE_TOO_OLD',
 ] as const;
 export type GateEvidenceReason = (typeof GATE_EVIDENCE_REASON_CODES)[number];
 
@@ -135,6 +137,13 @@ export interface GateFacts {
   telegramConfigured: boolean;
   telegramReconfigureRequired: boolean;
   telegramMessagesSent: number;
+  /**
+   * Prove di ripristino (migrazione 0062) completate con tutti i controlli superati: in tutto e negli ultimi
+   * `GATE_RESTORE_RECENT_DAYS` giorni. La copia riguarda l'intero database; qui si contano le prove chieste o pianificate
+   * dall'azienda.
+   */
+  restoreTestsPassed: number;
+  restoreTestsPassedRecent: number;
 }
 
 /** Nomi dei fatti, nell'ordine dell'interfaccia (per i controlli di forma). */
@@ -164,6 +173,8 @@ export const GATE_FACT_KEYS = [
   'telegramConfigured',
   'telegramReconfigureRequired',
   'telegramMessagesSent',
+  'restoreTestsPassed',
+  'restoreTestsPassedRecent',
 ] as const satisfies ReadonlyArray<keyof GateFacts>;
 
 /** Fatti booleani (gli altri sono conteggi interi non negativi). */
@@ -382,7 +393,19 @@ export const GATE_EVIDENCE: Readonly<Record<GateKey, readonly GateEvidenceDefini
       linkPath: '/impostazioni/registro',
       assess: ledgerNoStaleUnknown,
     },
-    ownerEvidence('RESTORE_TESTED', 'Sezione 28, G5: restore (prova T12)'),
+    {
+      // Prima un'attestazione del proprietario (`RESTORE_TESTED`, puntata 54): dalla puntata 64 la prova la fa il sistema,
+      // su un database usa e getta. I verbali già firmati conservano la loro fotografia con il codice di allora.
+      code: 'RESTORE_TEST_RECENT',
+      kind: 'system',
+      baselineRef: 'Sezione 28, G5: restore (prova T12)',
+      linkPath: '/impostazioni/backup',
+      assess: (f) => {
+        const counts = { restoreTestsPassed: f.restoreTestsPassed, restoreTestsPassedRecent: f.restoreTestsPassedRecent };
+        if (f.restoreTestsPassedRecent >= 1) return met(counts);
+        return f.restoreTestsPassed >= 1 ? notMet('RESTORE_TOO_OLD', counts) : notMet('NONE_FOUND', counts);
+      },
+    },
     ownerEvidence('KILL_SWITCH_IN_FLIGHT', 'Sezione 28, G5: kill switch durante chiamata remota (prova T16)'),
     ownerEvidence('OWNERS_OPERATIONAL', 'Sezione 28, G5: owner operativi'),
   ],
