@@ -58,3 +58,4 @@ export * from './management-accounts.js';
 export * from './actions.js';
 export * from './task-planning.js';
 export * from './task-proposal-caps.js';
+export * from './domain-events.js';

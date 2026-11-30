@@ -8,7 +8,7 @@ import {
 } from '@iconweave/contracts';
 import Link from 'next/link';
 import { AgentTaskTable } from '../../components/agent-tasks';
-import { AutoRefresh } from '../../components/auto-refresh';
+import { LiveTopics } from '../../components/live-updates';
 import { ProposedTasksGroup, TaskPlanningRequestCard } from '../../components/proposed-tasks';
 import { PlusIcon, TaskIcon } from '../../components/icons';
 import { ButtonLink, Card, EmptyState, FilterLinks, Notice, PageHeader, Pagination } from '../../components/ui';
@@ -59,7 +59,7 @@ export default async function AgentTasksPage({ searchParams }: { searchParams: P
         />
       }
     >
-      <AutoRefresh active={planning?.pending != null} />
+      <LiveTopics topics={['tasks', 'reports']} />
       <ProposedTasksGroup
         tasks={proposed.kind === 'ok' ? proposed.data.items : []}
         total={proposed.kind === 'ok' ? proposed.data.total : 0}

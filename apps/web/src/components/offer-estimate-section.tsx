@@ -14,13 +14,13 @@ import {
 } from '@iconweave/contracts';
 import Link from 'next/link';
 import { requestOfferEstimate } from '../app/crm/trattative/offer-estimate-actions';
-import { isActiveReport, reportHref, shortOutcome } from '../lib/agent-report-labels';
+import { reportHref, shortOutcome } from '../lib/agent-report-labels';
 import { apiGet } from '../lib/api-data';
 import { formatDateTime } from '../lib/format';
 import { INTERNAL_COST_HREF } from '../lib/margin-labels';
 import { ESTIMATE_LIMITS_NOTE, ESTIMATE_TASK } from '../lib/offer-estimate-labels';
 import { ReportFacts, ReportOutcome, ReportPreflight, ReportRequestButton, ReportStatusPill } from './agent-reports';
-import { AutoRefresh } from './auto-refresh';
+import { LiveTopics } from './live-updates';
 import { OfferEstimateText } from './offer-estimate';
 import { OpportunityMarginView } from './opportunity-margin';
 import { Notice } from './ui';
@@ -38,12 +38,11 @@ export async function OfferEstimateSection({ opportunityId, open }: { opportunit
   const items = history.kind === 'ok' ? history.data.items : [];
   const latestItem = items[0] ?? null;
   const latest = latestItem ? await apiGet<AgentReportResponse>(`/agent-reports/${encodeURIComponent(latestItem.id)}`) : null;
-  const refreshing = (preflight?.kind === 'ok' && preflight.data.pending !== null) || (latestItem !== null && isActiveReport(latestItem.status));
   const action = requestOfferEstimate.bind(null, opportunityId);
 
   return (
     <div className="report-text">
-      <AutoRefresh active={refreshing} />
+      <LiveTopics topics={['reports']} />
       <p className="card-note">
         {ESTIMATE_LIMITS_NOTE} Il costo giornaliero si dichiara in <Link href={INTERNAL_COST_HREF}>Costo interno</Link>.
       </p>

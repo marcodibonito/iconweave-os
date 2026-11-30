@@ -7,7 +7,7 @@ import {
   type MailTriageBatchPreflightResponse,
 } from '@iconweave/contracts';
 import Link from 'next/link';
-import { AutoRefresh } from '../../components/auto-refresh';
+import { LiveTopics } from '../../components/live-updates';
 import { MailIcon } from '../../components/icons';
 import { CandidateStatusPill, MailTabs } from '../../components/mail';
 import { MailSender, MailSubject } from '../../components/mail-text';
@@ -19,7 +19,7 @@ import { apiGet } from '../../lib/api-data';
 import { formatDateTime } from '../../lib/format';
 import { apiListQuery, listHref, type ListParams, listPagination, readListParams, type SearchParams } from '../../lib/list-params';
 import { MAIL_CANDIDATE_STATUS } from '../../lib/mail-labels';
-import { isTriageActive, TRIAGE_FILTER_ORDER, TRIAGE_FILTER_TEXT } from '../../lib/mail-triage-labels';
+import { TRIAGE_FILTER_ORDER, TRIAGE_FILTER_TEXT } from '../../lib/mail-triage-labels';
 import { requireOwner } from '../../lib/session';
 import { ServiceUnavailable } from '../service-unavailable';
 import { requestMailTriageBatch } from './triage-actions';
@@ -56,10 +56,6 @@ export default async function MailPage({ searchParams }: { searchParams: Promise
     ? { pending: pending.data.total, accepted: accepted.data.total, discarded: discarded.data.total }
     : null;
   const viewHref = (value: View) => listHref(BASE, params, { filters: { stato: value === 'pending' ? undefined : value } });
-  // Si aggiorna da sé finché uno smistamento della pagina (o del lotto) è in coda o in corso.
-  const refreshing =
-    (result.kind === 'ok' && result.data.items.some((candidate) => isTriageActive(candidate.triage))) ||
-    (batch.kind === 'ok' && batch.data.skipped.IN_PROGRESS > 0);
 
   return (
     <WorkPage
@@ -78,7 +74,7 @@ export default async function MailPage({ searchParams }: { searchParams: Promise
         />
       }
     >
-      <AutoRefresh active={refreshing} />
+      <LiveTopics topics={['mail', 'reports']} />
       {totals && (
         <StatTiles
           label="Candidati per stato"

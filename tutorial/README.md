@@ -90,5 +90,6 @@ Il prompt ottimizzato si scrive **prima** di eseguire l'operazione, non dopo. La
 | 60 | Il bilancio gestionale | [it](it/puntata-60-il-bilancio-gestionale.md) | [en](en/episode-60-the-management-accounts.md) | Scritta |
 | 61 | Le azioni logiche | [it](it/puntata-61-le-azioni-logiche.md) | [en](en/episode-61-the-logical-actions.md) | Scritta |
 | 62 | Compiti e battito degli agenti | [it](it/puntata-62-compiti-e-battito.md) | [en](en/episode-62-tasks-and-heartbeat.md) | Scritta |
+| 63 | Aggiornamenti in tempo reale | [it](it/puntata-63-tempo-reale.md) | [en](en/episode-63-real-time.md) | Scritta |
 
 L'elenco delle puntate successive segue l'ordine dei passi di sviluppo e si aggiorna man mano.

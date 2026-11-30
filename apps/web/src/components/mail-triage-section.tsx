@@ -11,7 +11,7 @@ import type { FormState } from '../lib/form-state';
 import { formatDateTime } from '../lib/format';
 import { batchConfirmMessage, batchCostText, batchSkippedText, MAIL_TASK, MAIL_TRIAGE_LIMITS_NOTE, triageOfReport } from '../lib/mail-triage-labels';
 import { ReportFacts, ReportOutcome, ReportPreflight, ReportRequestButton, ReportStatusPill } from './agent-reports';
-import { AutoRefresh } from './auto-refresh';
+import { LiveTopics } from './live-updates';
 import { ActionForm, SubmitButton } from './form';
 import { MailTriageText } from './mail-triage';
 import { DataList, Notice } from './ui';
@@ -83,13 +83,12 @@ export async function MailTriageSection({ candidate }: { candidate: MailCandidat
       : Promise.resolve(null),
     triage ? apiGet<AgentReportResponse>(`/agent-reports/${encodeURIComponent(triage.reportId)}`) : Promise.resolve(null),
   ]);
-  const refreshing = (preflight?.kind === 'ok' && preflight.data.pending !== null) || (triage !== null && (triage.status === 'queued' || triage.status === 'running'));
   const action = requestMailTriage.bind(null, candidate.id);
   const shown = latest?.kind === 'ok' ? triageOfReport(latest.data) : null;
 
   return (
     <div className="report-text">
-      <AutoRefresh active={refreshing} />
+      <LiveTopics topics={['reports', 'mail']} />
       <p className="card-note">{MAIL_TRIAGE_LIMITS_NOTE}</p>
       {preflight === null ? (
         <p className="card-note">Il candidato è già deciso: non si smista più.</p>

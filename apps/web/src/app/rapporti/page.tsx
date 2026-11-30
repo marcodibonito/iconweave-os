@@ -11,7 +11,7 @@ import {
   type SchedulableReportTaskKey,
 } from '@iconweave/contracts';
 import { ReportsEmpty, ReportsTable } from '../../components/agent-reports';
-import { AutoRefresh } from '../../components/auto-refresh';
+import { LiveTopics } from '../../components/live-updates';
 import { ReportSchedulePanel } from '../../components/report-schedules';
 import { ReportTaskCard } from '../../components/report-task-card';
 import Link from 'next/link';
@@ -136,7 +136,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
         />
       }
     >
-      <AutoRefresh active={refreshing && previewRequest.kind === 'none'} />
+      <LiveTopics topics={['reports']} />
       <div className="grid">
         {outcome && (
           <div className="span-12">
@@ -174,7 +174,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
         })}
         {refreshing && (
           <p className="card-note span-12" role="status">
-            La pagina si aggiorna da sola ogni pochi secondi finché un rapporto è in coda o in preparazione.
+            La pagina si aggiorna da sola, appena cambia qualcosa, finché un rapporto è in coda o in preparazione.
           </p>
         )}
 

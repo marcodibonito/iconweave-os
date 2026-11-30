@@ -37,6 +37,7 @@ import { CrmPreview } from './crm-preview';
 import { GatesPreview } from './gates-preview';
 import { GovernancePreview } from './governance-preview';
 import { InvoicePreview } from './invoice-preview';
+import { LiveStatusPreview } from './live-status-preview';
 import { ModelsPreview } from './models-preview';
 import { OutcomePreview } from './outcome-preview';
 import { ActionsPreview } from './actions-preview';
@@ -282,6 +283,7 @@ export default function StylePreviewPage() {
           <InitiativesPreview />
           <TasksPreview />
           <GatesPreview />
+          <LiveStatusPreview />
         </div>
       </div>
     </DashboardShell>

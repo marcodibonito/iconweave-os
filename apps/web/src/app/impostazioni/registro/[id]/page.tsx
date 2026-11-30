@@ -2,7 +2,7 @@ import { type LedgerEntryDetailResponse, NOTIFICATION_OPERATION, OUTBOUND_MAIL_O
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { PlainText } from '../../../../components/approvals';
-import { AutoRefresh } from '../../../../components/auto-refresh';
+import { LiveTopics } from '../../../../components/live-updates';
 import { ActionForm, FormActions, SubmitButton } from '../../../../components/form';
 import { JsonBlock, LedgerStatusPill, LevelPill, OperationName } from '../../../../components/governance';
 import { ManualProof, OverduePill, ReconciliationHistory, VerificationPill } from '../../../../components/reconciliation';
@@ -19,7 +19,6 @@ import {
   OVERDUE_LABEL,
   RECONCILIATION_OUTCOMES,
   readReconciliationOutcome,
-  shouldAutoRefresh,
   VERIFICATION_OUTCOME,
 } from '../../../../lib/reconciliation-labels';
 import { requireOwner } from '../../../../lib/session';
@@ -66,7 +65,7 @@ export default async function LedgerEntryPage({ params, searchParams }: { params
         </>
       }
     >
-      <AutoRefresh active={shouldAutoRefresh(entry.status, reconciliation)} />
+      <LiveTopics topics={['ledger']} />
       {outcome && <Notice tone={RECONCILIATION_OUTCOMES[outcome].tone}>{RECONCILIATION_OUTCOMES[outcome].text}</Notice>}
       <Notice tone={entry.status === 'UNKNOWN' ? 'error' : 'info'}>
         {reconciliation.manual !== null ? manualStatusText(reconciliation.manual.outcome) : LEDGER_STATUS[entry.status].text}

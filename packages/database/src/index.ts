@@ -17,6 +17,7 @@ export * from './commission-summary.js';
 export * from './commissions.js';
 export * from './database-failure.js';
 export * from './derived-deadlines.js';
+export * from './domain-events.js';
 export * from './finance-composition.js';
 export * from './finance-dashboard.js';
 export * from './gate-decisions.js';

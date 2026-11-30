@@ -4,6 +4,7 @@ import type { INestApplication } from '@nestjs/common';
 import { createDatabase, type Database, schema, seedOwner } from '@iconweave/database';
 import { createTestDatabase, type TestDatabase } from '@iconweave/database/testing';
 import { createApp } from '../app.js';
+import type { EventStreamSettings } from '../events/event-stream-settings.js';
 import { base32Encode } from '../auth/totp.js';
 
 // Banco di prova delle anagrafiche e del CRM: PostgreSQL reale (database usa e getta), API via HTTP,
@@ -48,7 +49,7 @@ export interface Harness {
 
 export const NOW = '2026-11-13T08:00:00.000Z';
 
-async function activeSession(db: Database, organizationId: string, userId: string): Promise<string> {
+export async function activeSession(db: Database, organizationId: string, userId: string): Promise<string> {
   const token = randomBytes(32).toString('base64url');
   await db.insert(schema.ownerSessions).values({
     organizationId,
@@ -63,7 +64,12 @@ async function activeSession(db: Database, organizationId: string, userId: strin
   return token;
 }
 
-export async function startHarness(): Promise<Harness> {
+export interface HarnessOptions {
+  /** Tempi e tetto del flusso degli eventi (le prove del flusso li accorciano). */
+  eventStream?: Partial<EventStreamSettings>;
+}
+
+export async function startHarness(options: HarnessOptions = {}): Promise<Harness> {
   const testDb: TestDatabase = await createTestDatabase();
   const { db, close: closeDb } = createDatabase(testDb.url, { max: 2 });
   const a = await seedOwner(db, { organizationName: 'Azienda A', email: 'a@example.test', fullName: 'Proprietario A' });
@@ -81,6 +87,7 @@ export async function startHarness(): Promise<Harness> {
     },
     clock: { now: () => new Date(now) },
     logger: false,
+    ...(options.eventStream === undefined ? {} : { eventStream: options.eventStream }),
   });
   await app.listen(0, '127.0.0.1');
   const baseUrl = (await app.getUrl()).replace('[::1]', '127.0.0.1');

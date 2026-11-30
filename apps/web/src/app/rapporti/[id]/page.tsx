@@ -4,7 +4,7 @@ import { notFound } from 'next/navigation';
 import { VerdictHistory, VerdictPill } from '../../../components/agent-cost';
 import { VerdictForm } from '../../../components/agent-cost-forms';
 import { ReportFacts, ReportModel, ReportOutcome, ReportStatusPill, ReportText } from '../../../components/agent-reports';
-import { AutoRefresh } from '../../../components/auto-refresh';
+import { LiveTopics } from '../../../components/live-updates';
 import { Card, Notice, PageHeader } from '../../../components/ui';
 import { AGENT_COSTS_HREF, VERDICT_OUTCOMES, verdictLabel } from '../../../lib/agent-cost-labels';
 import { WorkPage } from '../../../components/work-page';
@@ -80,7 +80,7 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
         />
       }
     >
-      <AutoRefresh active={isActiveReport(report.status)} />
+      <LiveTopics topics={['reports']} />
       {outcome && <Notice tone={VERDICT_OUTCOMES[outcome].tone}>{VERDICT_OUTCOMES[outcome].text}</Notice>}
       <div className="grid">
         <Card title={report.output ? outputTitle(report.taskKey) : 'Esito'} className="span-7">

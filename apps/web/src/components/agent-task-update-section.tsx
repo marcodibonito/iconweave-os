@@ -22,7 +22,7 @@ import { BUDGET_HREF } from '../lib/model-budget-labels';
 import { originLabel } from '../lib/report-schedule-labels';
 import { ReportFacts, ReportOutcome, ReportPreflight, ReportRequestButton, ReportStatusPill } from './agent-reports';
 import { AgentTaskUpdateText } from './agent-task-update';
-import { AutoRefresh } from './auto-refresh';
+import { LiveTopics } from './live-updates';
 import { Notice } from './ui';
 
 export async function AgentTaskUpdateSection({ task }: { task: AgentTaskDetailResponse }) {
@@ -71,7 +71,7 @@ export function AgentTaskUpdateView({
 }) {
   return (
     <div className="report-text">
-      <AutoRefresh active={refreshing} />
+      <LiveTopics topics={['reports', 'tasks']} />
 
       <h3 className="report-subtitle">Chiedi un aggiornamento</h3>
       {!task.updateAllowed || preflight === null ? (

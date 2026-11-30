@@ -15,7 +15,7 @@ import {
 } from '@iconweave/contracts';
 import Link from 'next/link';
 import { requestOfferAssessment } from '../app/crm/trattative/offer-assessment-actions';
-import { isActiveReport, reportHref, shortOutcome } from '../lib/agent-report-labels';
+import { reportHref, shortOutcome } from '../lib/agent-report-labels';
 import { apiGet } from '../lib/api-data';
 import { formatDateTime } from '../lib/format';
 import { BUDGET_HREF } from '../lib/model-budget-labels';
@@ -29,7 +29,7 @@ import {
 } from '../lib/offer-assessment-labels';
 import { INTERNAL_COST_HREF } from '../lib/offer-review-labels';
 import { ReportFacts, ReportOutcome, ReportPreflight, ReportRequestButton, ReportStatusPill } from './agent-reports';
-import { AutoRefresh } from './auto-refresh';
+import { LiveTopics } from './live-updates';
 import { OfferAssessmentText } from './offer-assessment';
 import { Notice } from './ui';
 
@@ -57,7 +57,6 @@ export async function OfferAssessmentSection({ opportunityId, open }: { opportun
   const items = history.kind === 'ok' ? history.data.items : [];
   const latestItem = items[0] ?? null;
   const latest = latestItem ? await apiGet<AgentReportResponse>(`/agent-reports/${encodeURIComponent(latestItem.id)}`) : null;
-  const refreshing = (preflight?.kind === 'ok' && preflight.data.pending !== null) || (latestItem !== null && isActiveReport(latestItem.status));
   const action = requestOfferAssessment.bind(null, opportunityId);
   const marginBlocked =
     preflight?.kind === 'ok' && preflight.data.blockers.includes('MARGIN_NOT_AVAILABLE') ? assessmentMarginNotAvailableText(preflight.data.margin) : null;
@@ -68,7 +67,7 @@ export async function OfferAssessmentSection({ opportunityId, open }: { opportun
 
   return (
     <div className="report-text">
-      <AutoRefresh active={refreshing} />
+      <LiveTopics topics={['reports']} />
       <p className="card-note">{ASSESSMENT_LIMITS_NOTE}</p>
 
       <h3 className="report-subtitle">Chiedi una valutazione</h3>

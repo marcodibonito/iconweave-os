@@ -6,12 +6,12 @@
 import type { AgentReportListItem, AgentReportPreflightResponse, AgentReportResponse, ListResponse } from '@iconweave/contracts';
 import Link from 'next/link';
 import { requestLeadQualification } from '../app/crm/lead/qualification-actions';
-import { isActiveReport, reportHref, shortOutcome } from '../lib/agent-report-labels';
+import { reportHref, shortOutcome } from '../lib/agent-report-labels';
 import { apiGet } from '../lib/api-data';
 import { formatDateTime } from '../lib/format';
 import { LEAD_QUALIFICATION_LIMITS_NOTE, LEAD_TASK } from '../lib/lead-qualification-labels';
 import { ReportFacts, ReportOutcome, ReportPreflight, ReportRequestButton, ReportStatusPill, ReportText } from './agent-reports';
-import { AutoRefresh } from './auto-refresh';
+import { LiveTopics } from './live-updates';
 import { Notice } from './ui';
 
 /** Quante qualificazioni passate si mostrano nella scheda del lead. */
@@ -26,12 +26,11 @@ export async function LeadQualificationSection({ leadId }: { leadId: string }) {
   const items = history.kind === 'ok' ? history.data.items : [];
   const latestItem = items[0] ?? null;
   const latest = latestItem ? await apiGet<AgentReportResponse>(`/agent-reports/${encodeURIComponent(latestItem.id)}`) : null;
-  const refreshing = (preflight.kind === 'ok' && preflight.data.pending !== null) || (latestItem !== null && isActiveReport(latestItem.status));
   const action = requestLeadQualification.bind(null, leadId);
 
   return (
     <div className="report-text">
-      <AutoRefresh active={refreshing} />
+      <LiveTopics topics={['reports']} />
       <p className="card-note">{LEAD_QUALIFICATION_LIMITS_NOTE}</p>
       {preflight.kind === 'ok' ? (
         <>

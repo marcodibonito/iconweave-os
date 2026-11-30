@@ -105,6 +105,8 @@ export type DomainErrorCode =
   | ExpenseErrorCode
   // azioni logiche (verifica di un'azione mai arrivata al registro)
   | ActionErrorCode
+  // flusso degli eventi in tempo reale: troppi flussi aperti per la stessa sessione
+  | 'EVENT_STREAM_LIMIT'
   | CommissionRuleCode;
 
 const statusByCode: Record<DomainErrorCode, number> = {
@@ -118,6 +120,8 @@ const statusByCode: Record<DomainErrorCode, number> = {
   SUPPLIER_KIND_IN_USE: 409,
   // voce del listino già usata in un'offerta: codice, importo, valuta e unità bloccati
   SERVICE_ITEM_IN_USE: 409,
+  // troppi flussi degli eventi aperti dalla stessa sessione (schede del browser)
+  EVENT_STREAM_LIMIT: 429,
   // il Governor nega l'invio (per esempio capability mancante): nessuna email, nessuna richiesta di consenso
   OUTBOUND_EMAIL_DENIED: 422,
   // destinatario che non è l'indirizzo del record in anagrafica

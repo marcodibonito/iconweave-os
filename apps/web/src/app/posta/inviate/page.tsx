@@ -1,6 +1,6 @@
 import { type ListResponse, type MailSendConnectionResponse, OUTBOUND_EMAIL_ORIGINS, OUTBOUND_EMAIL_STATE_FILTERS, type OutboundEmailResponse } from '@iconweave/contracts';
 import Link from 'next/link';
-import { AutoRefresh } from '../../../components/auto-refresh';
+import { LiveTopics } from '../../../components/live-updates';
 import { MailIcon } from '../../../components/icons';
 import { MailTabs } from '../../../components/mail';
 import { OutboundEmailsTable, SendConnectionStatus } from '../../../components/outbound-emails';
@@ -8,7 +8,7 @@ import { ButtonLink, Card, EmptyState, FilterLinks, Notice, PageHeader, Paginati
 import { WorkPage } from '../../../components/work-page';
 import { apiGet } from '../../../lib/api-data';
 import { apiListQuery, listHref, type ListParams, listPagination, readListParams, type SearchParams } from '../../../lib/list-params';
-import { changesByItself, COUNTERPARTY_FILTER_PARAMS, OUTBOUND_ORIGIN, OUTBOUND_STATE_FILTER, outboundFilters } from '../../../lib/outbound-email-labels';
+import { COUNTERPARTY_FILTER_PARAMS, OUTBOUND_ORIGIN, OUTBOUND_STATE_FILTER, outboundFilters } from '../../../lib/outbound-email-labels';
 import { requireOwner } from '../../../lib/session';
 import { ServiceUnavailable } from '../../service-unavailable';
 
@@ -36,8 +36,6 @@ export default async function OutboundEmailsPage({ searchParams }: { searchParam
   const first = emails.kind === 'ok' ? emails.data.items[0] : undefined;
   const counterpartyName = counterparty === 'trattativa' ? first?.proposal?.opportunityTitle : counterparty ? first?.counterparty.name : undefined;
   const withoutCounterparty = Object.fromEntries(COUNTERPARTY_FILTER_PARAMS.map((name) => [name, undefined]));
-  // Si aggiorna finché una email della pagina è in coda o in invio: lo stato cambia senza una tua decisione.
-  const refreshing = emails.kind === 'ok' && emails.data.items.some((email) => changesByItself(email.state.code));
 
   return (
     <WorkPage
@@ -56,7 +54,7 @@ export default async function OutboundEmailsPage({ searchParams }: { searchParam
         />
       }
     >
-      <AutoRefresh active={refreshing} />
+      <LiveTopics topics={['mail', 'approvals', 'ledger']} />
       <div className="grid">
         <Card title="Collegamento d'invio" className="span-12">
           {connection.kind === 'ok' ? (

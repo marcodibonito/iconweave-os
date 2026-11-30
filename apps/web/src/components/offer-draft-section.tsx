@@ -7,12 +7,12 @@
 import type { AgentReportListItem, AgentReportPreflightResponse, AgentReportResponse, ListResponse } from '@iconweave/contracts';
 import Link from 'next/link';
 import { requestOfferDraft } from '../app/crm/trattative/offer-draft-actions';
-import { isActiveReport, reportHref, shortOutcome } from '../lib/agent-report-labels';
+import { reportHref, shortOutcome } from '../lib/agent-report-labels';
 import { apiGet } from '../lib/api-data';
 import { formatDateTime } from '../lib/format';
 import { CATALOG_HREF, OFFER_DRAFT_LIMITS_NOTE, OFFER_TASK } from '../lib/offer-draft-labels';
 import { ReportFacts, ReportOutcome, ReportPreflight, ReportRequestButton, ReportStatusPill, ReportText } from './agent-reports';
-import { AutoRefresh } from './auto-refresh';
+import { LiveTopics } from './live-updates';
 import { Notice } from './ui';
 
 /** Quante bozze passate si mostrano nella scheda della trattativa. */
@@ -27,12 +27,11 @@ export async function OfferDraftSection({ opportunityId, open }: { opportunityId
   const items = history.kind === 'ok' ? history.data.items : [];
   const latestItem = items[0] ?? null;
   const latest = latestItem ? await apiGet<AgentReportResponse>(`/agent-reports/${encodeURIComponent(latestItem.id)}`) : null;
-  const refreshing = (preflight?.kind === 'ok' && preflight.data.pending !== null) || (latestItem !== null && isActiveReport(latestItem.status));
   const action = requestOfferDraft.bind(null, opportunityId);
 
   return (
     <div className="report-text">
-      <AutoRefresh active={refreshing} />
+      <LiveTopics topics={['reports']} />
       <p className="card-note">
         {OFFER_DRAFT_LIMITS_NOTE} Le voci vengono dal <Link href={CATALOG_HREF}>listino</Link>.
       </p>

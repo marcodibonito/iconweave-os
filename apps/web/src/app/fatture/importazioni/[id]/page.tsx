@@ -1,6 +1,6 @@
 import type { ImportRunResponse } from '@iconweave/contracts';
 import { notFound } from 'next/navigation';
-import { AutoRefresh } from '../../../../components/auto-refresh';
+import { LiveTopics } from '../../../../components/live-updates';
 import { ImportStatusPill } from '../../../../components/invoices';
 import { Card, DataList, EmptyState, ItemRow, List, Notice, PageHeader, Pill } from '../../../../components/ui';
 import { WorkPage } from '../../../../components/work-page';
@@ -43,7 +43,7 @@ export default async function ImportRunPage({ params }: { params: Promise<{ id: 
         />
       }
     >
-      <AutoRefresh active={active} />
+      <LiveTopics topics={['imports']} />
       {active && (
         <Notice tone="info">
           {run.status === 'queued'

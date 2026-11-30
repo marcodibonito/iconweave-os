@@ -1,6 +1,6 @@
 import type { CalendarConnectionResponse, CalendarDeadlineStatusResponse, CalendarEventState, DeadlineResponse } from '@iconweave/contracts';
 import Link from 'next/link';
-import { AutoRefresh } from '../../components/auto-refresh';
+import { LiveTopics } from '../../components/live-updates';
 import {
   AttentionRow,
   CalendarTabs,
@@ -17,7 +17,7 @@ import { apiToday } from '../../lib/accounting-lookups';
 import { apiGet } from '../../lib/api-data';
 import { monthGrid, monthLabel, shiftMonth } from '../../lib/calendar';
 import { calendarDeadlinesIn, calendarStates, monthDeadlines } from '../../lib/calendar-data';
-import { ATTENTION_STATES, ATTENTION_TITLE, CALENDAR_EVENT_STATE, isActiveCalendarRun } from '../../lib/calendar-labels';
+import { ATTENTION_STATES, ATTENTION_TITLE, CALENDAR_EVENT_STATE } from '../../lib/calendar-labels';
 import { dayHeading, groupByDay, monthHref, monthKey, monthOfDate, readMonth } from '../../lib/calendar-view';
 import { dayHref } from '../../lib/deadline-params';
 import { countLabel } from '../../lib/format';
@@ -65,7 +65,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
         />
       }
     >
-      <AutoRefresh active={activeRun !== null && isActiveCalendarRun(activeRun.status)} />
+      <LiveTopics topics={['calendar']} />
       <Notice tone="info">
         Fa fede lo scadenzario: il calendario Google dedicato ne è solo una copia, scritta dal sistema in un solo verso. Per cambiare
         una scadenza agisci qui, da <Link href="/scadenze">Scadenze</Link> o dal record d&apos;origine: uno spostamento, una modifica o una
@@ -74,7 +74,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
       </Notice>
       {activeRun && (
         <Notice tone="info">
-          Sincronizzazione {activeRun.status === 'running' ? 'in corso' : 'in coda'}: la pagina si aggiorna da sola ogni pochi secondi.
+          Sincronizzazione {activeRun.status === 'running' ? 'in corso' : 'in coda'}: la pagina si aggiorna da sola quando cambia qualcosa.
         </Notice>
       )}
 
