@@ -173,6 +173,8 @@ export const IMPORT_OUTCOME: Record<ImportOutcomeCode, string> = {
   REQUEST_REJECTED: 'Fatture in Cloud ha respinto la richiesta.',
   ALREADY_RUNNING: 'Un’altra importazione della stessa azienda era già in corso.',
   INTERNAL: 'Errore interno del worker.',
+  WORKER_STOPPED: 'Il worker si è fermato in ordine durante la importazione: chiusa subito, senza un nuovo tentativo.',
+  WORKER_LOST: 'Il worker ha smesso di dare segni di vita durante la importazione (arresto imprevisto): chiusa senza un nuovo tentativo.',
 };
 
 export const IMPORT_WARNING: Record<ImportWarningCode, string> = {
@@ -261,7 +263,8 @@ export function connectionIssues(connection: FicConnectionResponse): ConnectionI
     });
   } else if (connection.lastRun?.status === 'failed' && connection.lastRun.outcomeCode !== null) {
     const code = connection.lastRun.outcomeCode;
-    if (code !== 'DENIED' && code !== 'ALREADY_RUNNING') {
+    // Un'interruzione del worker non dice nulla del collegamento (la spiega la scheda Ripresa).
+    if (code !== 'DENIED' && code !== 'ALREADY_RUNNING' && code !== 'WORKER_STOPPED' && code !== 'WORKER_LOST') {
       issues.push({ kind: 'last-failed', text: `Ultima importazione non completata: ${IMPORT_OUTCOME[code]}` });
     }
   }

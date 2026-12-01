@@ -46,6 +46,8 @@ export const isActiveComparison = (status: ModelComparisonStatus): boolean => st
 const OUTCOME_TEXT: Readonly<Record<string, string>> = {
   COMPARISON_CAP_REACHED: 'tetto del confronto: la chiamata non ci stava',
   LEASE_EXPIRED: 'lavoro interrotto a metà (worker fermato o chiamata troppo lunga); nessun nuovo tentativo',
+  WORKER_STOPPED: 'interrotta dall’arresto ordinato del worker; nessun nuovo tentativo',
+  WORKER_LOST: 'interrotta: il worker ha smesso di dare segni di vita; nessun nuovo tentativo',
   OUTPUT_TOO_LARGE: 'la risposta superava il tetto di salvataggio (64 KiB): non è stata salvata',
   OUTPUT_INVALID: 'la risposta non era un oggetto JSON valido',
   MODEL_REFUSED: 'nessuna risposta salvata',

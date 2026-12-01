@@ -33,10 +33,10 @@ import { buttonClass, DataList, Pill } from './ui';
 
 // ——— Schede di Impostazioni ———
 
-export type GovernanceTab = 'arresto' | 'agenti' | 'policy' | 'audit' | 'registro' | 'azioni' | 'notifiche' | 'modelli' | 'tema' | 'gate' | 'battito' | 'backup';
+export type GovernanceTab = 'arresto' | 'agenti' | 'policy' | 'audit' | 'registro' | 'azioni' | 'notifiche' | 'modelli' | 'tema' | 'gate' | 'battito' | 'backup' | 'ripresa';
 
 /**
- * Le dodici parti delle impostazioni (le sette del governo, con le azioni logiche, i modelli degli agenti, il tema dell'interfaccia, i gate G1–G5, il battito dei compiti e i backup), ognuna con il suo indirizzo: filtri e pagine restano nell'indirizzo e ogni pagina legge
+ * Le tredici parti delle impostazioni (le sette del governo, con le azioni logiche, i modelli degli agenti, il tema dell'interfaccia, i gate G1–G5, il battito dei compiti, i backup e la ripresa del lavoro interrotto), ognuna con il suo indirizzo: filtri e pagine restano nell'indirizzo e ogni pagina legge
  * solo i dati che mostra. L'arresto di emergenza è la prima, perché è l'azione più importante.
  */
 export const GOVERNANCE_TABS: ReadonlyArray<{ key: GovernanceTab; href: string; label: string }> = [
@@ -52,6 +52,7 @@ export const GOVERNANCE_TABS: ReadonlyArray<{ key: GovernanceTab; href: string; 
   { key: 'gate', href: '/impostazioni/gate', label: 'Gate' },
   { key: 'battito', href: '/impostazioni/battito', label: 'Battito' },
   { key: 'backup', href: '/impostazioni/backup', label: 'Backup' },
+  { key: 'ripresa', href: '/impostazioni/ripresa', label: 'Ripresa' },
 ];
 
 export function GovernanceTabs({ active }: { active: GovernanceTab }) {

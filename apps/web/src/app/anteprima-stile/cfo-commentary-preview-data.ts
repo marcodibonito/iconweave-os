@@ -266,6 +266,8 @@ const commentaryBase = {
   verdict: null,
   verdictHistory: [] as AgentReportVerdictResponse[],
   taskProposals: [] as TaskProposalResponse[],
+  resumesReportId: null,
+  resumedByReportId: null,
   agentKey: 'cfo',
   requestedBy: '00000000-0000-4000-8000-00000000e007',
   leaseUntil: null,

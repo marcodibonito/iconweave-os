@@ -320,6 +320,16 @@ export function outcomeTexts(agent: ReportAgentText): Readonly<Record<AgentRepor
       text: 'Il lavoro si è interrotto a metà (worker fermato o chiamata troppo lunga). Il sistema non riprova da solo: un secondo tentativo sarebbe una seconda chiamata.',
       fix: { text: 'Controlla che il worker sia avviato, poi chiedi un nuovo rapporto. La chiamata partita resta nel registro.' },
     },
+    WORKER_STOPPED: {
+      title: 'Interrotto dall’arresto del worker',
+      text: 'Il worker si è fermato in ordine (riavvio o aggiornamento) mentre il rapporto era in preparazione: è stato chiuso subito, senza un nuovo tentativo. La chiamata al modello eventualmente partita resta nel registro con la sua prenotazione.',
+      fix: { text: 'Usa «Chiedi di nuovo»: parte un rapporto nuovo, collegato a questo, dopo la tua conferma.', href: '/impostazioni/ripresa', linkLabel: 'Apri Ripresa' },
+    },
+    WORKER_LOST: {
+      title: 'Interrotto: worker perso',
+      text: 'Il worker ha smesso di dare segni di vita per oltre un minuto (arresto imprevisto) mentre il rapporto era in preparazione: è stato chiuso senza un nuovo tentativo. La chiamata al modello eventualmente partita resta nel registro con la sua prenotazione.',
+      fix: { text: 'Controlla che il worker sia avviato, poi usa «Chiedi di nuovo».', href: '/impostazioni/ripresa', linkLabel: 'Apri Ripresa' },
+    },
     QUEUE_EXPIRED: {
       title: 'Mai partito',
       text: 'È rimasto in coda oltre un’ora: il worker non l’ha mai preso in carico.',

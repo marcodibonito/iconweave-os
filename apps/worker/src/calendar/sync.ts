@@ -71,6 +71,8 @@ const MESSAGES: Record<CalendarOutcomeCode, string> = {
     'chiarirlo (la prova resta nel registro delle azioni); intanto su quella scadenza non si scrive altro.',
   ALREADY_RUNNING: "Un'altra sincronizzazione del calendario è già in corso per questa azienda.",
   INTERNAL: 'Errore interno del worker durante la sincronizzazione: ciò che è già stato scritto resta, riprova.',
+  WORKER_STOPPED: 'Sincronizzazione interrotta: il worker si è fermato durante il lavoro. Nessun nuovo tentativo: chiedila di nuovo.',
+  WORKER_LOST: 'Sincronizzazione interrotta: il worker ha smesso di dare segni di vita (arresto imprevisto). Chiedila di nuovo.',
 };
 
 const PROVIDER_CODES = new Set<CalendarOutcomeCode>([
@@ -149,6 +151,8 @@ export interface CalendarSyncOptions {
   db: Database;
   gateway: ToolGateway;
   executorId: string;
+  /** Istanza del worker registrata all'avvio (migrazione 0063): l'esecuzione presa la porta con sé. */
+  workerInstanceId?: string | null;
   /** Vero se il worker ha tutte le variabili GCAL_*: altrimenti ogni sincronizzazione chiude «non configurato». */
   configured: boolean;
   clock?: { now(): Date };
@@ -289,7 +293,8 @@ export class CalendarSync {
       // Ripresa dopo un arresto: da capo (la sincronizzazione è ripetibile), contatori azzerati.
       const [taken] = await this.db
         .update(calendarSyncRuns)
-        .set({ executor: this.options.executorId, heartbeatAt: nowIso, ...emptyCalendarCounts(), warnings: [] })
+        .set({ executor: this.options.executorId,
+          workerInstanceId: this.options.workerInstanceId ?? null, heartbeatAt: nowIso, ...emptyCalendarCounts(), warnings: [] })
         .where(and(ofRun(organizationId, runId), eq(calendarSyncRuns.status, 'running'), eq(calendarSyncRuns.heartbeatAt, run.heartbeatAt)))
         .returning();
       return taken ?? null;
@@ -304,7 +309,7 @@ export class CalendarSync {
     try {
       const [claimed] = await this.db
         .update(calendarSyncRuns)
-        .set({ status: 'running', startedAt: nowIso, heartbeatAt: nowIso, executor: this.options.executorId })
+        .set({ status: 'running', startedAt: nowIso, heartbeatAt: nowIso, executor: this.options.executorId, workerInstanceId: this.options.workerInstanceId ?? null })
         .where(and(ofRun(organizationId, runId), eq(calendarSyncRuns.status, 'queued')))
         .returning();
       return claimed ?? null;

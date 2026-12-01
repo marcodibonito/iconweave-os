@@ -19,6 +19,7 @@ import {
   FINAL_AGENT_TASK_STATUSES,
   HEARTBEAT_TASK_STATUSES,
   heartbeatDue,
+  isInterruptionCode,
   type HeartbeatInterval,
   type JsonObject,
   type AgentTaskStatus,
@@ -49,6 +50,7 @@ import { readInitiativeDossierSubject } from './initiative-dossier-facts.js';
 // Un rapporto rimasto `running` oltre il lease si chiude `failed LEASE_EXPIRED`, mai richiamando il modello.
 
 type Transaction = Parameters<Parameters<Database['transaction']>[0]>[0];
+type Executor = Pick<Transaction, 'execute'>;
 export type AgentReportRow = typeof agentReports.$inferSelect;
 
 export class AgentReportError extends Error {
@@ -109,6 +111,11 @@ export type RequestAgentReportInput = {
        * altri; il compito è dell'agente del rapporto e aperto, in corso o bloccato.
        */
       agentTaskId?: string | null;
+      /**
+       * Rapporto interrotto che questo riprende (migrazione 0063, «Chiedi di nuovo»): solo da `resumeAgentReport`, che
+       * passa lo stesso compito e lo stesso soggetto; il database lo ricontrolla.
+       */
+      resumesReportId?: string | null;
     }
   | {
       /**
@@ -271,6 +278,96 @@ export async function requestAgentReport(db: Database, send: AgentReportSend, in
     }
     throw error;
   }
+}
+
+/**
+ * «Chiedi di nuovo» (puntata 65): un rapporto nuovo, chiesto a mano dal proprietario, con lo stesso compito, lo stesso
+ * soggetto e lo stesso anno di un rapporto interrotto (`failed` con `WORKER_STOPPED`, `WORKER_LOST` o
+ * `LEASE_EXPIRED`), sulla strada di sempre (`requestAgentReportIn`: lock, controlli del soggetto, uno solo in coda).
+ * Il rapporto vecchio non cambia. La riga del rapporto vecchio si blocca `for update`: due richieste in corsa ne creano
+ * uno solo, l'altra riceve `AGENT_REPORT_ALREADY_RESUMED` (anche dall'indice unico `agent_reports_resumes_uq`).
+ * Ripreso è anche un rapporto seguito da uno successivo dello stesso compito e soggetto (pianificazione, battito o
+ * richiesta a mano). Null se il rapporto non è dell'azienda.
+ */
+export async function resumeAgentReport(
+  db: Database,
+  send: AgentReportSend,
+  input: { organizationId: string; reportId: string; userId: string; now: Date },
+): Promise<AgentReportRow | null> {
+  try {
+    return await db.transaction(async (tx) => {
+      const [old] = await tx
+        .select()
+        .from(agentReports)
+        .where(and(eq(agentReports.organizationId, input.organizationId), eq(agentReports.id, input.reportId)))
+        .for('update')
+        .limit(1);
+      if (!old) return null;
+      if (old.status !== 'failed' || !isInterruptionCode(old.outcomeCode)) {
+        throw new AgentReportError('AGENT_REPORT_NOT_INTERRUPTED', 'Il rapporto non è stato interrotto: non c’è nulla da riprendere.');
+      }
+      const resumedBy = await readResumedBy(tx, input.organizationId, [old]);
+      const already = resumedBy.get(old.id);
+      if (already) {
+        throw new AgentReportError('AGENT_REPORT_ALREADY_RESUMED', 'Il rapporto è già stato ripreso.', already.id);
+      }
+      return requestAgentReportIn(tx, send, {
+        organizationId: input.organizationId,
+        taskKey: old.taskKey,
+        now: input.now,
+        userId: input.userId,
+        leadId: old.leadId,
+        mailCandidateId: old.mailCandidateId,
+        opportunityId: old.opportunityId,
+        initiativeId: old.initiativeId,
+        agentTaskId: old.agentTaskId,
+        periodYear: old.periodYear,
+        resumesReportId: old.id,
+      });
+    });
+  } catch (error) {
+    if (isUniqueViolation(error) && uniqueConstraintOf(error) === 'agent_reports_resumes_uq') {
+      throw new AgentReportError('AGENT_REPORT_ALREADY_RESUMED', 'Il rapporto è già stato ripreso.');
+    }
+    if (isUniqueViolation(error)) {
+      throw new AgentReportError('AGENT_REPORT_PENDING', 'C’è già un rapporto in coda o in preparazione: aspetta il suo esito.');
+    }
+    throw error;
+  }
+}
+
+/**
+ * Per ogni rapporto interrotto, quello che lo ha ripreso: il rapporto con `resumes_report_id` uguale, altrimenti il
+ * primo rapporto successivo (chiesto dopo la fine) con lo stesso compito e lo stesso soggetto. Una lettura sola.
+ */
+export async function readResumedBy(
+  db: Executor,
+  organizationId: string,
+  reports: ReadonlyArray<Pick<AgentReportRow, 'id' | 'status' | 'outcomeCode'>>,
+): Promise<Map<string, { id: string; requestedAt: string }>> {
+  const ids = reports.filter((r) => r.status === 'failed' && isInterruptionCode(r.outcomeCode)).map((r) => r.id);
+  const out = new Map<string, { id: string; requestedAt: string }>();
+  if (ids.length === 0) return out;
+  const rows = await db.execute<{ old_id: string; id: string; requested_at: string }>(sql`
+    select o.id as old_id, n.id, n.requested_at::text as requested_at
+    from agent_reports o
+    cross join lateral (
+      select r.id, r.requested_at from agent_reports r
+      where r.organization_id = o.organization_id and r.id <> o.id
+        and (r.resumes_report_id = o.id
+          or (r.task_key = o.task_key and r.requested_at >= coalesce(o.finished_at, o.requested_at)
+            and r.lead_id is not distinct from o.lead_id
+            and r.mail_candidate_id is not distinct from o.mail_candidate_id
+            and r.opportunity_id is not distinct from o.opportunity_id
+            and r.initiative_id is not distinct from o.initiative_id
+            and r.agent_task_id is not distinct from o.agent_task_id
+            and r.period_year is not distinct from o.period_year))
+      order by (r.resumes_report_id = o.id) desc nulls last, r.requested_at, r.id
+      limit 1
+    ) n
+    where o.organization_id = ${organizationId} and o.id in (${sql.join(ids.map((id) => sql`${id}::uuid`), sql`, `)})`);
+  for (const row of rows) out.set(row.old_id, { id: row.id, requestedAt: new Date(row.requested_at).toISOString() });
+  return out;
 }
 
 function checkedTaskKey(taskKey: string): AgentReportTaskKey {
@@ -493,6 +590,7 @@ export async function requestAgentReportIn(tx: Transaction, send: AgentReportSen
       initiativeId,
       agentTaskId,
       periodYear,
+      resumesReportId: input.origin === undefined || input.origin === 'manual' ? (input.resumesReportId ?? null) : null,
     })
     .returning();
   if (!row) throw new Error('Rapporto non accodato');
@@ -596,6 +694,8 @@ export interface ClaimAgentReportInput {
   input: JsonObject;
   now: Date;
   leaseSeconds?: number;
+  /** Istanza del worker che lo prende (puntata 65): chiude il rapporto se si ferma o si perde. */
+  workerInstanceId?: string | null;
 }
 
 /**
@@ -609,7 +709,14 @@ export async function claimAgentReport(db: Database, claim: ClaimAgentReportInpu
   return db.transaction(async (tx) => {
     const [row] = await tx
       .update(agentReports)
-      .set({ status: 'running', startedAt: nowIso, leaseUntil, input: claim.input, inputHash: payloadHash(claim.input) })
+      .set({
+        status: 'running',
+        startedAt: nowIso,
+        leaseUntil,
+        input: claim.input,
+        inputHash: payloadHash(claim.input),
+        workerInstanceId: claim.workerInstanceId ?? null,
+      })
       .where(
         and(
           eq(agentReports.organizationId, claim.organizationId),

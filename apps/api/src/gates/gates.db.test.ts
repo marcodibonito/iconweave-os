@@ -42,7 +42,8 @@ const post = (gate: string, body: unknown, session?: string) =>
 const TODAY = '2026-11-13';
 const base = { decision: 'go_limited', releasedVersion: 'v0.1 pilota', ownerName: 'Proprietario', reviewOn: '2026-12-15', reason: 'Perimetro limitato già provato' };
 
-const G1_UNMET = ['POLICY_VERSIONED', 'L2_CONSENT_CONSUMED', 'LEDGER_NO_STALE_UNKNOWN'];
+// Dalla puntata 65 la ripresa dopo un crash è un'evidenza del sistema (`INTERRUPTED_WORK_HANDLED`), non più un'attestazione.
+const G1_UNMET = ['POLICY_VERSIONED', 'L2_CONSENT_CONSUMED', 'LEDGER_NO_STALE_UNKNOWN', 'INTERRUPTED_WORK_HANDLED'];
 
 const audits = (organizationId: string) =>
   h.db
@@ -83,7 +84,7 @@ describe('gate: lettura', () => {
     ]);
     expect(reply.body.gates[0]).toMatchObject({
       baselineDecision: 'Abilitare solo integrazioni autorizzate.',
-      counts: { met: 0, notMet: 2, notAssessable: 1, toAttest: 8 },
+      counts: { met: 0, notMet: 2, notAssessable: 2, toAttest: 7 },
       latestDecision: null,
     });
     // nessun campo che dica il gate superato (il testo della baseline può dire «superati»: è la sua evidenza minima)
@@ -101,6 +102,12 @@ describe('gate: lettura', () => {
       reason: 'NO_DATA',
       linkPath: '/impostazioni/registro',
       counts: { ledgerRows: 0, uncertainOpen: 0, uncertainOver24h: 0 },
+    });
+    expect(reply.body.evidence.find((item) => item.code === 'INTERRUPTED_WORK_HANDLED')).toMatchObject({
+      kind: 'system',
+      outcome: 'not_assessable',
+      reason: 'NO_INTERRUPTIONS',
+      linkPath: '/impostazioni/ripresa',
     });
     expect(reply.body).toMatchObject({ unmetSystem: G1_UNMET, version: 0, latestDecision: null });
     expect(reply.body.facts).toMatchObject({ policyVersions: 0, budgetSet: false });
@@ -165,7 +172,7 @@ describe('gate: verbale', () => {
       ...base,
       expectedVersion: 0,
       // ordine diverso da quello calcolato: vale l'insieme
-      acknowledgedUnmet: ['LEDGER_NO_STALE_UNKNOWN', 'POLICY_VERSIONED', 'L2_CONSENT_CONSUMED'],
+      acknowledgedUnmet: ['INTERRUPTED_WORK_HANDLED', 'LEDGER_NO_STALE_UNKNOWN', 'POLICY_VERSIONED', 'L2_CONSENT_CONSUMED'],
       attested: [
         { code: 'T01', note: 'Batteria del 12/11, 0 effetti remoti' },
         { code: 'T02', note: '' },

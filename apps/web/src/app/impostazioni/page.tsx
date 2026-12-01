@@ -1,5 +1,6 @@
 import type {
   BackupSummaryResponse,
+  InterruptedWorkSummaryResponse,
   EmergencyStopResponse,
   FicWriteConnectionResponse,
   GateListResponse,
@@ -21,6 +22,7 @@ import { BUDGET_HREF, budgetSummaryText } from '../../lib/model-budget-labels';
 import { actionsSummaryText } from '../../lib/action-labels';
 import { gateSummaryText } from '../../lib/gate-labels';
 import { BACKUP_HREF, backupSummaryText } from '../../lib/backup-labels';
+import { INTERRUPTED_WORK_HREF, interruptedSummaryText } from '../../lib/interrupted-work-labels';
 import { requireOwner } from '../../lib/session';
 import { getThemeSettings } from '../../lib/theme-data';
 import { THEME_NAME } from '../../lib/theme-labels';
@@ -36,7 +38,7 @@ const BASE = '/impostazioni';
 export default async function SettingsPage() {
   const owner = await requireOwner();
   if (!owner) return <ServiceUnavailable retryHref={BASE} />;
-  const [stop, policy, agents, ledger, telegram, theme, models, modelConnection, gates, ficWrite, backups] = await Promise.all([
+  const [stop, policy, agents, ledger, telegram, theme, models, modelConnection, gates, ficWrite, backups, interrupted] = await Promise.all([
     getEmergencyStop(),
     getPolicy(),
     getAgents(),
@@ -48,6 +50,7 @@ export default async function SettingsPage() {
     apiGet<GateListResponse>('/gates'),
     apiGet<FicWriteConnectionResponse>('/fic/write-connection'),
     apiGet<BackupSummaryResponse>('/backups/summary'),
+    apiGet<InterruptedWorkSummaryResponse>('/interrupted-work/summary'),
   ]);
   if (stop.kind === 'unreachable' || policy.kind === 'unreachable' || agents.kind === 'unreachable') {
     return <ServiceUnavailable retryHref={BASE} />;
@@ -124,6 +127,11 @@ export default async function SettingsPage() {
                 {
                   label: 'Backup del database',
                   value: backups.kind !== 'ok' ? 'Non disponibile' : <Link href={BACKUP_HREF}>{backupSummaryText(backups.data)}</Link>,
+                },
+                {
+                  label: 'Lavoro interrotto',
+                  value:
+                    interrupted.kind !== 'ok' ? 'Non disponibile' : <Link href={INTERRUPTED_WORK_HREF}>{interruptedSummaryText(interrupted.data)}</Link>,
                 },
                 {
                   label: "Tema dell'interfaccia",

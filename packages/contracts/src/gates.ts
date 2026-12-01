@@ -37,6 +37,8 @@ export const GATE_EVIDENCE_REASON_VALUES = [
   'RECONFIGURE_REQUIRED',
   'NEVER_SENT',
   'RESTORE_TOO_OLD',
+  'NO_INTERRUPTIONS',
+  'INTERRUPTED_WORK_OPEN',
 ] as const;
 export type GateEvidenceReasonValue = (typeof GATE_EVIDENCE_REASON_VALUES)[number];
 
@@ -53,7 +55,7 @@ export const GATE_EVIDENCE_CATALOG: Readonly<Record<GateKeyValue, ReadonlyArray<
     { code: 'POLICY_VERSIONED', kind: 'system' },
     { code: 'L2_CONSENT_CONSUMED', kind: 'system' },
     { code: 'LEDGER_NO_STALE_UNKNOWN', kind: 'system' },
-    { code: 'CRASH_RECOVERY', kind: 'owner' },
+    { code: 'INTERRUPTED_WORK_HANDLED', kind: 'system' },
   ],
   G2: [
     { code: 'PROPOSAL_SENT_WITH_CONSENT', kind: 'system' },

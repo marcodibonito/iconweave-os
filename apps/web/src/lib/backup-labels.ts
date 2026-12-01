@@ -64,6 +64,8 @@ export const BACKUP_ERROR_TEXT: Record<BackupRunErrorValue, string> = {
   RESTORE_FAILED: 'pg_restore non è riuscito sul database di prova: la copia non si ripristina così com’è. Il database di prova è stato cancellato.',
   CHECK_FAILED: 'Il ripristino è andato, ma almeno un controllo non torna: guarda i controlli qui sotto.',
   LEASE_EXPIRED: 'Il worker si è fermato a metà (riavvio o caduta): l’esecuzione è stata chiusa senza un nuovo tentativo.',
+  WORKER_STOPPED: 'Il worker si è fermato in ordine durante l’esecuzione: chiusa subito, senza un nuovo tentativo. Chiedila di nuovo.',
+  WORKER_LOST: 'Il worker ha smesso di dare segni di vita durante l’esecuzione (arresto imprevisto): chiusa senza un nuovo tentativo. Chiedila di nuovo.',
   QUEUE_EXPIRED: 'Il worker non l’ha presa in carico per un’ora: chiusa senza un nuovo tentativo. Controlla che il worker sia avviato.',
 };
 

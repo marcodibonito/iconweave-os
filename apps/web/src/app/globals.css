@@ -1916,6 +1916,22 @@ a.cal-day.cal-today:hover { background: var(--base-hover); }
   .ui-card-table.task-table .ui-table td .ui-pill { justify-self: start; }
   .ui-card-table.task-table .ui-table td > .ui-cell-detail { grid-column: 2; margin-top: 0; }
 }
+/* Lavoro interrotto (puntata 65): stesso problema dei compiti a 1024 px di finestra (riquadro di circa 791 px, tabella
+   di 806 px). Quattro colonne (chi riprende ed effetto sotto «Che cosa») e forma a schede fino a 72rem di riquadro, con
+   le regole della tabella dei compiti. */
+@container card-table (max-width: 72rem) {
+  .ui-card-table.interrupted-table .ui-table, .ui-card-table.interrupted-table .ui-table tbody, .ui-card-table.interrupted-table .ui-table tr, .ui-card-table.interrupted-table .ui-table td { display: block; }
+  .ui-card-table.interrupted-table .ui-table thead { display: none; }
+  .ui-card-table.interrupted-table .ui-table tbody tr { padding: var(--space-3) 0; border-top: 1px solid var(--divider); }
+  .ui-card-table.interrupted-table .ui-table tbody tr:hover { background: none; }
+  .ui-card-table.interrupted-table .ui-table td:is(:first-child, :not(:first-child)) { padding: 6px 0; border-top: 0; }
+  .ui-card-table.interrupted-table .ui-table td { display: grid; grid-template-columns: minmax(6rem, min(40%, 12rem)) minmax(0, 1fr); column-gap: var(--space-3); row-gap: 2px; overflow-wrap: break-word; }
+  .ui-card-table.interrupted-table .ui-table td::before { content: attr(data-label); color: var(--text-3); font-size: var(--text-sm); white-space: normal; }
+  .ui-card-table.interrupted-table .ui-table .ui-cell-item { min-width: 0; }
+  .ui-card-table.interrupted-table .ui-table td .ui-pill { justify-self: start; }
+  .ui-card-table.interrupted-table .ui-table td > * { grid-column: 2; }
+  .ui-card-table.interrupted-table .ui-table td > .ui-cell-detail { grid-column: 2; margin-top: 0; }
+}
 .inv-void { color: var(--text-3); text-decoration: line-through; }
 .inv-excluded { margin-top: var(--space-5); padding-top: var(--space-4); border-top: 1px solid var(--divider); }
 .inv-connection { display: grid; gap: var(--space-3); }
@@ -2161,6 +2177,9 @@ a.inv-month:hover { background: var(--surface-hover); }
  * parole e non superano la riga. Le etichette brevi altrove restano su una riga.
  */
 .report-level .ui-pill { min-width: 0; max-width: 100%; white-space: normal; }
+/* Lavoro interrotto (puntata 65): «Possibile costo del modello» a 375 px superava il riquadro; nella tabella le etichette
+   vanno a capo tra le parole, come nei rapporti. */
+.interrupted-table .ui-pill { min-width: 0; max-width: 100%; white-space: normal; }
 .report-blockers-list { display: grid; gap: var(--space-1); margin: var(--space-2) 0 0; padding-left: 1.25rem; }
 .report-fix { overflow-wrap: anywhere; }
 .report-request { margin-top: var(--space-3); }

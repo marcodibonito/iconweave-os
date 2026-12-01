@@ -266,3 +266,9 @@ export async function previewBackup(): Promise<FormState> {
   if (process.env.NODE_ENV === 'production') notFound();
   return { status: 'success', fieldErrors: {}, message: 'Esempio: nella pagina vera la richiesta va all’API e il worker la esegue (demo, nulla è stato accodato).' };
 }
+
+/** Ripresa (demo): «Chiedi di nuovo» un rapporto interrotto; nulla è accodato. */
+export async function previewResume(): Promise<FormState> {
+  if (process.env.NODE_ENV === 'production') notFound();
+  return { status: 'success', fieldErrors: {}, message: 'Esempio: nella pagina vera parte un rapporto nuovo, collegato a quello interrotto (demo, nulla è stato accodato).' };
+}

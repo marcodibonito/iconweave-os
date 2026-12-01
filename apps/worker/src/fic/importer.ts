@@ -130,6 +130,8 @@ const MESSAGES: Record<ImportOutcomeCode, string> = {
   REQUEST_REJECTED: 'Fatture in Cloud ha rifiutato la richiesta.',
   ALREADY_RUNNING: "Un'altra importazione da Fatture in Cloud di questa azienda è già in corso.",
   INTERNAL: "Errore interno del worker durante l'importazione: i documenti già scritti restano, riprova.",
+  WORKER_STOPPED: 'Importazione interrotta: il worker si è fermato durante il lavoro. Nessun nuovo tentativo: chiedila di nuovo.',
+  WORKER_LOST: 'Importazione interrotta: il worker ha smesso di dare segni di vita (arresto imprevisto). Chiedila di nuovo.',
 };
 
 const PROVIDER_CODES = new Set<ImportOutcomeCode>([
@@ -164,6 +166,8 @@ export interface FicImporterOptions {
   /** Inizio della finestra configurato (`FIC_IMPORT_FROM`); null ⇒ 1° gennaio dell'anno precedente. */
   importFrom: string | null;
   executorId: string;
+  /** Istanza del worker registrata all'avvio (migrazione 0063): l'esecuzione presa la porta con sé. */
+  workerInstanceId?: string | null;
   clock?: { now(): Date };
   /** Attesa tra i tentativi: iniettabile nelle prove. */
   sleep?: (ms: number) => Promise<void>;
@@ -409,7 +413,8 @@ export class FicImporter {
       // Ripresa dopo un arresto: si ricomincia da capo (la lettura è ripetibile), contatori azzerati.
       const [taken] = await this.db
         .update(importRuns)
-        .set({ executor: this.options.executorId, heartbeatAt: nowIso, ...emptyCounts(), warnings: [] })
+        .set({ executor: this.options.executorId,
+          workerInstanceId: this.options.workerInstanceId ?? null, heartbeatAt: nowIso, ...emptyCounts(), warnings: [] })
         .where(
           and(ofRun(organizationId, runId), eq(importRuns.status, 'running'), eq(importRuns.heartbeatAt, run.heartbeatAt)),
         )
@@ -434,6 +439,7 @@ export class FicImporter {
           startedAt: nowIso,
           heartbeatAt: nowIso,
           executor: this.options.executorId,
+          workerInstanceId: this.options.workerInstanceId ?? null,
           windowFrom,
           windowTo,
         })

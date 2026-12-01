@@ -66,7 +66,9 @@ export type GateEvidenceOutcome = (typeof GATE_EVIDENCE_OUTCOMES)[number];
  * - `DUPLICATES_FOUND`: lo stesso messaggio risulta inviato da più azioni;
  * - `NOT_RELEASED`: arresto di emergenza attivato e mai rilasciato;
  * - `NOT_CONFIGURED`, `RECONFIGURE_REQUIRED`, `NEVER_SENT`: notifiche Telegram;
- * - `RESTORE_TOO_OLD`: prove di ripristino riuscite solo oltre `GATE_RESTORE_RECENT_DAYS` giorni fa.
+ * - `RESTORE_TOO_OLD`: prove di ripristino riuscite solo oltre `GATE_RESTORE_RECENT_DAYS` giorni fa;
+ * - `NO_INTERRUPTIONS`: nessun lavoro interrotto negli ultimi 30 giorni ⇒ `not_assessable`;
+ * - `INTERRUPTED_WORK_OPEN`: lavoro interrotto non ripreso da oltre 24 ore.
  */
 export const GATE_EVIDENCE_REASON_CODES = [
   'NO_DATA',
@@ -83,6 +85,8 @@ export const GATE_EVIDENCE_REASON_CODES = [
   'RECONFIGURE_REQUIRED',
   'NEVER_SENT',
   'RESTORE_TOO_OLD',
+  'NO_INTERRUPTIONS',
+  'INTERRUPTED_WORK_OPEN',
 ] as const;
 export type GateEvidenceReason = (typeof GATE_EVIDENCE_REASON_CODES)[number];
 
@@ -144,6 +148,13 @@ export interface GateFacts {
    */
   restoreTestsPassed: number;
   restoreTestsPassedRecent: number;
+  /**
+   * Lavoro interrotto (migrazione 0063): esecuzioni chiuse da un'interruzione (`WORKER_STOPPED`, `WORKER_LOST`,
+   * `LEASE_EXPIRED`) negli ultimi 30 giorni, e di queste quelle non riprese da oltre 24 ore. Le azioni esterne incerte
+   * le misura già `LEDGER_NO_STALE_UNKNOWN`.
+   */
+  interruptedWorkRecent: number;
+  interruptedWorkOpenOver24h: number;
 }
 
 /** Nomi dei fatti, nell'ordine dell'interfaccia (per i controlli di forma). */
@@ -175,6 +186,8 @@ export const GATE_FACT_KEYS = [
   'telegramMessagesSent',
   'restoreTestsPassed',
   'restoreTestsPassedRecent',
+  'interruptedWorkRecent',
+  'interruptedWorkOpenOver24h',
 ] as const satisfies ReadonlyArray<keyof GateFacts>;
 
 /** Fatti booleani (gli altri sono conteggi interi non negativi). */
@@ -257,7 +270,20 @@ export const GATE_EVIDENCE: Readonly<Record<GateKey, readonly GateEvidenceDefini
       linkPath: '/impostazioni/registro',
       assess: ledgerNoStaleUnknown,
     },
-    ownerEvidence('CRASH_RECOVERY', 'Sezione 28, G1: ripresa dopo crash (prova T05)'),
+    {
+      // Prima un'attestazione del proprietario (`CRASH_RECOVERY`, puntata 54): dalla puntata 65 il sistema chiude subito
+      // il lavoro interrotto e lo mostra in «Ripresa». I verbali già firmati conservano la fotografia con il codice di
+      // allora.
+      code: 'INTERRUPTED_WORK_HANDLED',
+      kind: 'system',
+      baselineRef: 'Sezione 28, G1: ripresa dopo crash (prove T05 e T12)',
+      linkPath: '/impostazioni/ripresa',
+      assess: (f) => {
+        const counts = { interruptedWorkRecent: f.interruptedWorkRecent, interruptedWorkOpenOver24h: f.interruptedWorkOpenOver24h };
+        if (f.interruptedWorkRecent === 0) return { outcome: 'not_assessable', reason: 'NO_INTERRUPTIONS', counts };
+        return f.interruptedWorkOpenOver24h > 0 ? notMet('INTERRUPTED_WORK_OPEN', counts) : met(counts);
+      },
+    },
   ],
   G2: [
     {
@@ -406,7 +432,10 @@ export const GATE_EVIDENCE: Readonly<Record<GateKey, readonly GateEvidenceDefini
         return f.restoreTestsPassed >= 1 ? notMet('RESTORE_TOO_OLD', counts) : notMet('NONE_FOUND', counts);
       },
     },
-    ownerEvidence('KILL_SWITCH_IN_FLIGHT', 'Sezione 28, G5: kill switch durante chiamata remota (prova T16)'),
+    ownerEvidence(
+      'KILL_SWITCH_IN_FLIGHT',
+      'Sezione 28, G5: kill switch durante chiamata remota (prova T16, coperta dalle prove automatiche del Tool Gateway e della porta dei modelli)',
+    ),
     ownerEvidence('OWNERS_OPERATIONAL', 'Sezione 28, G5: owner operativi'),
   ],
 });

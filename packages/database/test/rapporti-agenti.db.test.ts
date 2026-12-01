@@ -164,6 +164,9 @@ describe('schema', () => {
       ['agent_reports_opportunity_id_fkey', 'FOREIGN KEY (organization_id, opportunity_id) REFERENCES opportunities(organization_id, id)'],
       ['agent_reports_organization_id_fkey', 'FOREIGN KEY (organization_id) REFERENCES organizations(id)'],
       ['agent_reports_requested_by_fkey', 'FOREIGN KEY (organization_id, requested_by) REFERENCES users(organization_id, id)'],
+      // 0063: ripresa di un rapporto interrotto (stessa azienda) e istanza del worker che l'ha preso (del sistema)
+      ['agent_reports_resumes_report_fkey', 'FOREIGN KEY (organization_id, resumes_report_id) REFERENCES agent_reports(organization_id, id)'],
+      ['agent_reports_worker_instance_id_fkey', 'FOREIGN KEY (worker_instance_id) REFERENCES worker_instances(id)'],
     ]);
     // dalla 0027 l'indice vale per i compiti senza soggetto; quelli con un lead (0027), un candidato della posta (0028) o
     // una trattativa (0029) o un'iniziativa (0046) hanno il loro

@@ -115,6 +115,8 @@ const EMPTY_FACTS = {
   telegramMessagesSent: 0,
   restoreTestsPassed: 0,
   restoreTestsPassedRecent: 0,
+  interruptedWorkRecent: 0,
+  interruptedWorkOpenOver24h: 0,
 };
 
 describe('verbali dei gate', () => {

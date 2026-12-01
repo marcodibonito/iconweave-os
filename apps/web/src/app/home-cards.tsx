@@ -6,6 +6,7 @@ import {
   type AgentReportListItem,
   type AgentTaskSummaryResponse,
   type BackupSummaryResponse,
+  type InterruptedWorkSummaryResponse,
   type AgentReportResponse,
   type ApprovalResponse,
   type ApprovalSummaryResponse,
@@ -48,6 +49,7 @@ import { operationLabel } from '../lib/governance-labels';
 import { clientNames } from '../lib/lookups';
 import { BUDGET_HREF, budgetWatch } from '../lib/model-budget-labels';
 import { BACKUP_HREF, backupWatch } from '../lib/backup-labels';
+import { INTERRUPTED_WORK_HREF, interruptedWatch } from '../lib/interrupted-work-labels';
 import { chatgptReauthorizationWatch, modelWatch } from '../lib/model-labels';
 import { notificationWatch } from '../lib/notification-labels';
 import { UNREACHABLE_MESSAGE } from '../lib/unreachable';
@@ -209,7 +211,7 @@ interface WatchItem {
  * che c'è; il primo è in rilievo.
  */
 export async function WatchCard({ className }: { className: string }) {
-  const [approvals, latestApproval, ledger, mail, drafts, calendar, reviews, anomalies, finance, uncertainEmails, approvedEmails, notifications, models, modelConnection, modelAssignments, latestReport, tasks, backups] = await Promise.all([
+  const [approvals, latestApproval, ledger, mail, drafts, calendar, reviews, anomalies, finance, uncertainEmails, approvedEmails, notifications, models, modelConnection, modelAssignments, latestReport, tasks, backups, interrupted] = await Promise.all([
     apiGet<ApprovalSummaryResponse>('/approvals/summary'),
     apiGet<ListResponse<ApprovalResponse>>('/approvals?status=PENDING&presentationState=presented&limit=1'),
     apiGet<LedgerSummaryResponse>('/ledger/summary'),
@@ -238,6 +240,8 @@ export async function WatchCard({ className }: { className: string }) {
     apiGet<AgentTaskSummaryResponse>('/tasks/summary'),
     // Backup: solo se c'è qualcosa da guardare (non configurati, nessuna copia, copia vecchia, prova non recente, errore).
     apiGet<BackupSummaryResponse>('/backups/summary'),
+    // Lavoro interrotto (worker fermato o perso, presa in carico scaduta, azioni incerte): solo se c'è da riprendere.
+    apiGet<InterruptedWorkSummaryResponse>('/interrupted-work/summary'),
   ]);
   const items: WatchItem[] = [];
   if (approvals.kind === 'ok' && approvals.data.pending > 0) {
@@ -418,6 +422,17 @@ export async function WatchCard({ className }: { className: string }) {
       detail: backupIssue.detail,
       tone: backupIssue.tone,
       meta: [<span key="bkp"><ShieldIcon size={13} /> {backupIssue.meta}</span>],
+    });
+  }
+  const interruptedIssue = interrupted.kind === 'ok' ? interruptedWatch(interrupted.data) : null;
+  if (interruptedIssue) {
+    items.push({
+      key: 'ripresa',
+      title: interruptedIssue.title,
+      href: INTERRUPTED_WORK_HREF,
+      detail: interruptedIssue.detail,
+      tone: interruptedIssue.tone,
+      meta: [<span key="rip"><ShieldIcon size={13} /> {interruptedIssue.meta}</span>],
     });
   }
   const failed = [approvals, ledger, mail, drafts].every((result) => result.kind !== 'ok');

@@ -41,6 +41,7 @@ import { runStartupStep } from './safe-steps.js';
 import { describeBackupConfig, inspectBackupConfig, readBackupConfig } from './backups/config.js';
 import { BackupScheduler, declareBackupConfig, sendBackupInTransaction, startBackupWorkers } from './backups/queue.js';
 import { BackupRunner } from './backups/runner.js';
+import { WorkerInstanceMonitor } from './worker-instance.js';
 
 export const WORKER_OPTIONS = Symbol('WORKER_OPTIONS');
 
@@ -73,6 +74,8 @@ export class WorkerService implements OnApplicationBootstrap, OnApplicationShutd
   private boss?: PgBoss;
   /** Porta d'ingresso delle chiamate ai modelli: la usano i rapporti degli agenti. */
   private modelGateway?: ModelGateway;
+  /** Istanza del worker (migrazione 0063): battito, giro di controllo e chiusura del lavoro in corso all'arresto. */
+  private instance?: WorkerInstanceMonitor;
   private readonly executorId = `worker-${hostname().slice(0, 40)}-${process.pid}-${randomBytes(4).toString('hex')}`;
 
   constructor(@Inject(WORKER_OPTIONS) private readonly options: WorkerOptions) {}
@@ -98,6 +101,9 @@ export class WorkerService implements OnApplicationBootstrap, OnApplicationShutd
     const { db } = this.connection;
     // Migrazioni del repository non ancora applicate: una riga d'avviso, mai un'applicazione (solo pnpm db:migrate).
     await checkMigrationsAtStartup(db, (message) => this.logger.warn(message));
+    // Istanza di questo avvio: le esecuzioni prese la portano con sé, così un arresto o un crash le chiude subito.
+    this.instance = new WorkerInstanceMonitor({ db, logger: this.logger });
+    const workerInstanceId = await this.instance.register();
     const provider = new FattureInCloudProvider({
       credentials: config.credentials,
       ...(this.options.fetch ? { fetch: this.options.fetch } : {}),
@@ -144,16 +150,24 @@ export class WorkerService implements OnApplicationBootstrap, OnApplicationShutd
       timeoutMs: 60_000,
       preconditions: { ...mailSend.preconditions, ...ficWrite.preconditions },
     });
-    const importer = new FicImporter({ db, gateway, importFrom: config.importFrom, executorId: this.executorId });
+    const importer = new FicImporter({ db, gateway, importFrom: config.importFrom, executorId: this.executorId, workerInstanceId });
     const mailImporter = new MailImporter({
       db,
       gateway,
       importFrom: mailConfig.importFrom,
       mailbox: mailConfig.credentials?.mailbox ?? null,
       executorId: this.executorId,
+      workerInstanceId,
       logger: this.logger,
     });
-    const calendarSync = new CalendarSync({ db, gateway, executorId: this.executorId, configured: calendar.configured, logger: this.logger });
+    const calendarSync = new CalendarSync({
+      db,
+      gateway,
+      executorId: this.executorId,
+      workerInstanceId,
+      configured: calendar.configured,
+      logger: this.logger,
+    });
     // Azioni approvate dal proprietario: stesso Gateway e stessi fornitori. Un'operazione senza fornitore in questo
     // worker (per esempio l'invio di email senza GMAIL_SEND_REFRESH_TOKEN) non consuma il consenso: l'esito resta
     // nell'audit.
@@ -182,7 +196,7 @@ export class WorkerService implements OnApplicationBootstrap, OnApplicationShutd
     });
     this.modelGateway = new ModelGateway({ db, providers: models.providers });
     // Rapporti degli agenti: stessa porta d'ingresso, nessun nuovo tentativo automatico.
-    const agentReports = new AgentReportRunner({ db, gateway: this.modelGateway, logger: this.logger });
+    const agentReports = new AgentReportRunner({ db, gateway: this.modelGateway, logger: this.logger, workerInstanceId });
 
     const boss = new PgBoss({
       connectionString: this.options.databaseUrl,
@@ -198,6 +212,8 @@ export class WorkerService implements OnApplicationBootstrap, OnApplicationShutd
     // Passi di pulizia e di dichiarazione dell'avvio: indipendenti. Uno che non riesce (per esempio una tabella mancante
     // con il database non aggiornato) scrive un avviso col nome e il solo codice; gli altri e le code proseguono.
     const step = (name: string, run: () => Promise<unknown>) => runStartupStep(this.logger, name, run);
+    // Lavoro di un worker perso (crash, nessun battito da oltre 60 s): chiuso subito come interrotto, prima di tutto.
+    await step('lavoro dei worker persi', () => this.instance!.sweep());
     await step('importazioni da Fatture in Cloud rimaste a metà', () => importer.closeAbandoned(null));
     await step('letture della posta rimaste a metà', () => mailImporter.closeAbandoned(null));
     await step('sincronizzazioni del calendario rimaste a metà', () => calendarSync.closeAbandoned(null));
@@ -238,17 +254,25 @@ export class WorkerService implements OnApplicationBootstrap, OnApplicationShutd
     const heartbeat = new AgentTaskHeartbeat({ db, send: sendAgentReportInTransaction(boss), logger: this.logger });
     await startAgentTaskHeartbeatWorkers({ boss, heartbeat, logger: this.logger });
     // Confronto tra modelli (D03): stessa porta d'ingresso, la voce scelta e nessun nuovo tentativo automatico.
-    const comparisons = new ModelComparisonRunner({ db, gateway: this.modelGateway, send: sendModelComparisonInTransaction(boss), logger: this.logger });
+    const comparisons = new ModelComparisonRunner({
+      db,
+      gateway: this.modelGateway,
+      send: sendModelComparisonInTransaction(boss),
+      logger: this.logger,
+      workerInstanceId,
+    });
     await step('confronti tra modelli rimasti a metà', () => comparisons.expire());
     await startModelComparisonWorkers({ boss, runner: comparisons, logger: this.logger });
     // Backup cifrati e prova di ripristino (T12): chiave, cartella e comandi li legge solo il worker; nel database solo
     // «configurato sì o no», i problemi a codici chiusi e l'impronta della chiave. L'arresto di emergenza non li ferma.
     const backupConfig = await inspectBackupConfig(readBackupConfig(env, this.options.projectRoot ?? DEFAULT_PROJECT_ROOT));
-    const backupRunner = new BackupRunner({ db, databaseUrl: this.options.databaseUrl, config: backupConfig, logger: this.logger });
+    const backupRunner = new BackupRunner({ db, databaseUrl: this.options.databaseUrl, config: backupConfig, logger: this.logger, workerInstanceId });
     await step('dichiarazione dei backup', () => declareBackupConfig(db, backupConfig, new Date()));
     await step('backup rimasti a metà', () => backupRunner.expire());
     const backupScheduler = new BackupScheduler({ db, runner: backupRunner, send: sendBackupInTransaction(boss), logger: this.logger });
     await startBackupWorkers({ boss, runner: backupRunner, scheduler: backupScheduler, logger: this.logger });
+    // Battito ogni 15 s e giro di controllo ogni 30 s (timer che non tengono vivo il processo).
+    this.instance.start(sendModelComparisonInTransaction(boss));
     // Solo «configurato / non configurato»: mai i valori.
     this.logger.log(
       `Worker avviato: database e coda collegati; Fatture in Cloud ${provider.configured ? 'configurato' : 'non configurato (FIC_ACCESS_TOKEN o FIC_COMPANY_ID mancanti)'}; ` +
@@ -259,6 +283,10 @@ export class WorkerService implements OnApplicationBootstrap, OnApplicationShutd
   }
 
   async onApplicationShutdown(signal?: string): Promise<void> {
+    // Prima di fermare la coda: l'istanza si segna ferma e il suo lavoro in corso si chiude `WORKER_STOPPED` (una
+    // transazione). Le chiamate in volo finiscono da sole; i loro esiti tardivi si scartano, mai un nuovo tentativo.
+    await this.instance?.stop();
+    this.instance = undefined;
     await this.boss?.stop({ graceful: true, timeout: 30_000 });
     this.boss = undefined;
     this.modelGateway = undefined;

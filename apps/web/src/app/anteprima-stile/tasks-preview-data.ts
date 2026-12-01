@@ -129,6 +129,8 @@ const updateBase = {
   verdict: null,
   verdictHistory: [] as AgentReportVerdictResponse[],
   taskProposals: [] as TaskProposalResponse[],
+  resumesReportId: null,
+  resumedByReportId: null,
   outcomeCode: null,
   reportStatus: null,
   findings: null,

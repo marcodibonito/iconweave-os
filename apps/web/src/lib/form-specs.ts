@@ -1,7 +1,7 @@
 // Tutti i moduli che una pagina può indicare per nome al modulo nel browser (components/form.tsx):
 // anagrafiche e CRM, contratti, abbonamenti, F24 e scadenze, governo delle azioni (arresto e policy), fatture,
 // provvigioni, posta (lettura e invio con il consenso), consensi sulle azioni L2, riconciliazione delle azioni incerte, tema dell'interfaccia, modelli per agente,
-// listino dei servizi, costo giornaliero interno, giudizio sui rapporti e riferimento manuale degli agenti, iniziative e loro tetti, verbali dei gate, conti bancari, giroconti, riconciliazione, registrazione su Fatture in Cloud, spese, verifica delle azioni logiche, compiti degli agenti e battito, backup.
+// listino dei servizi, costo giornaliero interno, giudizio sui rapporti e riferimento manuale degli agenti, iniziative e loro tetti, verbali dei gate, conti bancari, giroconti, riconciliazione, registrazione su Fatture in Cloud, spese, verifica delle azioni logiche, compiti degli agenti e battito, backup, ripresa di un rapporto interrotto.
 import { ACCOUNTING_FORM_SPECS } from './accounting-forms';
 import { ACTION_FORM_SPECS } from './action-forms';
 import { AGENT_TASK_FORM_SPECS } from './agent-task-forms';
@@ -16,6 +16,7 @@ import { GOVERNANCE_FORM_SPECS } from './governance-forms';
 import { INITIATIVE_FORM_SPECS } from './initiative-forms';
 import { INTERNAL_COST_FORM_SPECS } from './internal-cost-forms';
 import { INTERNAL_TRANSFER_FORM_SPECS } from './internal-transfer-forms';
+import { INTERRUPTED_WORK_FORM_SPECS } from './interrupted-work-forms';
 import { INVOICE_FORM_SPECS } from './invoice-forms';
 import { MAIL_FORM_SPECS } from './mail-forms';
 import { MODEL_FORM_SPECS } from './model-forms';
@@ -34,7 +35,7 @@ export const FORM_SPECS = {
   ...OUTBOUND_EMAIL_FORM_SPECS, ...NOTIFICATION_FORM_SPECS, ...THEME_FORM_SPECS, ...MODEL_FORM_SPECS, ...SERVICE_CATALOG_FORM_SPECS,
   ...INTERNAL_COST_FORM_SPECS, ...AGENT_COST_FORM_SPECS, ...INITIATIVE_FORM_SPECS, ...GATE_FORM_SPECS, ...BANK_FORM_SPECS,
   ...INTERNAL_TRANSFER_FORM_SPECS, ...PAYMENT_MATCH_FORM_SPECS, ...FIC_PAYMENT_FORM_SPECS,
-  ...EXPENSE_FORM_SPECS, ...ACTION_FORM_SPECS, ...AGENT_TASK_FORM_SPECS, ...BACKUP_FORM_SPECS,
+  ...EXPENSE_FORM_SPECS, ...ACTION_FORM_SPECS, ...AGENT_TASK_FORM_SPECS, ...BACKUP_FORM_SPECS, ...INTERRUPTED_WORK_FORM_SPECS,
 } as const;
 
 export type FormSpecName = keyof typeof FORM_SPECS;

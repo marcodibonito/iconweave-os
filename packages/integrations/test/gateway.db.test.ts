@@ -402,7 +402,9 @@ describe('esiti incerti: UNKNOWN e riconciliazione', () => {
   });
 });
 
-describe('T16 (parziale): arresto di emergenza', () => {
+describe('T16: arresto di emergenza con una chiamata in volo', () => {
+  // La parte dei modelli è in model-gateway.db.test.ts («arresto di emergenza»), quella dei worker in
+  // apps/worker/src/worker-instance.db.test.ts (arresto del processo con le chiamate in volo).
   it("nessuna nuova azione; la notifica passa; la chiamata in volo resta da riconciliare", async () => {
     const providers = fakeProviders();
     const { gw } = gateway(providers, { timeoutMs: 1_000 });

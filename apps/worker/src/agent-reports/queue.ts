@@ -18,7 +18,12 @@ import type { AgentReportRunner } from './runner.js';
 
 export async function createAgentReportQueues(boss: PgBoss): Promise<void> {
   for (const name of [AGENT_REPORT_QUEUE, AGENT_REPORT_EXPIRY_QUEUE]) {
-    if (!(await boss.getQueue(name))) await boss.createQueue(name, { ...AGENT_REPORT_QUEUE_OPTIONS });
+    const existing = await boss.getQueue(name);
+    if (!existing) await boss.createQueue(name, { ...AGENT_REPORT_QUEUE_OPTIONS });
+    // Coda creata prima della puntata 65 con una scadenza più corta del lease di un modello locale: si allinea.
+    else if (existing.expireInSeconds !== AGENT_REPORT_QUEUE_OPTIONS.expireInSeconds) {
+      await boss.updateQueue(name, { expireInSeconds: AGENT_REPORT_QUEUE_OPTIONS.expireInSeconds });
+    }
   }
 }
 
