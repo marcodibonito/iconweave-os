@@ -2076,8 +2076,8 @@ struttura aggiunge `SHELL_TOPICS` (numeri sulle icone) e la Home `HOME_TOPICS`; 
 600 ms, al più uno ogni 2 s; mentre il proprietario scrive o ha un modulo a metà si aspetta («Novità in attesa», cliccabile);
 dopo 3 errori o un 401/429/503 «Collegamento interrotto: aggiorno ogni 30 secondi» con il ricaricamento di riserva
 (`AutoRefresh` resta solo per questo). Regole pure in `lib/live-updates.ts`, indicatore `LiveStatus` nell'intestazione (forma
-breve sul telefono), icone `LiveIcon`, `PauseIcon`, `UnpluggedIcon`; demo in `/anteprima-stile`. Punti aperti: `domain_events`
-non ha ancora una regola di conservazione; gli identificativi possono arrivare al commit fuori ordine (attenuato, non
+breve sul telefono), icone `LiveIcon`, `PauseIcon`, `UnpluggedIcon`; demo in `/anteprima-stile`. Punti aperti: la conservazione di `domain_events`
+è arrivata con la puntata 66; gli identificativi possono arrivare al commit fuori ordine (attenuato, non
 escluso); gli aiuti `shouldAutoRefresh*` dei lib non sono più usati dalle pagine.
 Backup cifrati e prova di ripristino (30/11/2026, Prompt 1 della puntata 64; baseline sezione 23 «Disponibilità e
 ripristino», sezioni 25, 27 (T12) e 28 (G5); scelte del proprietario: cartella locale fuori dal repository per ora, la copia
@@ -2122,7 +2122,7 @@ CEO interrotte dal riavvio del worker e chiuse `LEASE_EXPIRED` solo otto minuti 
 T16, gate G1 e G5; demo provate nel browser anche a 375 px, pagine vere non ancora aperte). La migrazione 0063 aggiunge
 `worker_instances` (89 tabelle; tabella di SISTEMA senza `organization_id`: una riga per avvio con id casuale, avvio,
 battito, arresto ordinato, versione del codice, impronta abbreviata dell'host; si aggiornano solo il battito, mai
-all'indietro, e una volta l'arresto; nessuna cancellazione, conservazione punto aperto), `worker_instance_id` (chiave
+all'indietro, e una volta l'arresto; cancellazione solo dalla pulizia della puntata 66), `worker_instance_id` (chiave
 esterna semplice) su `agent_reports`, righe dei confronti, `backup_runs`, `import_runs`, `mail_runs`,
 `calendar_sync_runs`, scritto alla presa in carico; codici `WORKER_STOPPED` e `WORKER_LOST`; `agent_reports.resumes_report_id`
 (sul rapporto NUOVO, perché un rapporto finito è immutabile: chiave composta, indice unico, solo `manual`, il ripreso è
@@ -2152,8 +2152,41 @@ riconciliazione; tabella `.ui-card-table.interrupted-table` a schede sotto 72rem
 riga nel riepilogo di Impostazioni e in «Da guardare» della Home, spiegazione e «Chiedi di nuovo» in `/rapporti/{id}`,
 riga «Tempi» nel preflight; etichette in `lib/interrupted-work-labels.ts`, moduli in `lib/interrupted-work-forms.ts`,
 componenti in `components/interrupted-work.tsx`; demo in `/anteprima-stile`.
-Prove: 4341 senza database (core 880, governor 129, contratti 488, database 70, integrations 366, API 128, worker 155,
-interfaccia 2125), 2095 su PostgreSQL reale (database 859, integrations 168, API 818, worker 250). Tutto il resto indicato qui
+Conservazione dei dati (01/12/2026, Prompt 1 della puntata 66; punti aperti delle puntate 63 e 65, baseline sezioni 23 e
+25; scelta del proprietario dell'1/12/2026; giorni da tenere non ancora scelti, nessuna pulizia vera ancora fatta; demo
+provate nel browser anche a 375 px, pagine vere non ancora aperte): `domain_events` e `worker_instances` non crescono più
+senza limite; nessun'altra tabella si pota (`RETENTION_TABLES` in `packages/core/src/retention-rules.ts`, elenco chiuso;
+una prova legge i sorgenti della pulizia e fallisce se cancellano altrove). La migrazione 0064 aggiunge
+`retention_settings_versions` (per azienda, sola aggiunta, versione dal trigger, `domain_events_days` 1–365, motivo
+facoltativo, autore) e `retention_runs` (azienda nulla per la parte di sistema, origine `scheduled|manual`, stati
+`queued→running→completed|failed` e `queued→failed`, data limite, versione delle impostazioni, righe tolte per tabella,
+`domain_events_max_deleted_id`, `more_remaining`, codici chiusi `SETTINGS_MISSING`, `CLEANUP_FAILED`, `LEASE_EXPIRED`,
+`QUEUE_EXPIRED`, `WORKER_STOPPED`, `WORKER_LOST`, istanza del worker; finite immutabili, una sola in coda o in corso per
+azienda e una per il sistema, al più una pianificata al giorno): 91 tabelle; audit `retention_settings_changed` (del
+proprietario), argomento `retention` degli eventi di dominio, indici su ogni `worker_instance_id`. Senza versione nulla si
+cancella; `PROPOSED_DOMAIN_EVENTS_RETENTION_DAYS` = 30 proposto, mai applicato da solo. Cancellazione solo dalla funzione di
+pulizia, che imposta per la transazione `iconweave.retention_cleanup = on`: il trigger di `domain_events` ammette solo righe
+più vecchie dei giorni della versione in uso della stessa azienda (su `now()`), quello di `worker_instances` solo istanze
+chiuse, con l'ultimo segno di vita oltre `WORKER_INSTANCE_RETENTION_DAYS` = 90 giorni (regola tecnica) e non citate da
+nessuna esecuzione; modifica e `TRUNCATE` restano vietati. Funzioni in `packages/database/src/retention.ts`, schemi in
+`packages/contracts/src/retention.ts`. Worker (`apps/worker/src/retention/`): giro `retention-tick` ogni ora (`stately`),
+dopo le 03:30 di Roma una pulizia del giorno per ogni azienda con le impostazioni e una di sistema per le istanze; coda
+`retention-run` (`retryLimit: 0`, compare-and-set, lease 300 s, istanza registrata e chiusa a `WORKER_STOPPED`/`WORKER_LOST`
+come nella puntata 65); lotti da 5000 righe in transazioni brevi sotto lock consultivo, al più 200000 per esecuzione (il
+resto la notte dopo); ogni lotto usa la data limite più stretta tra richiesta e impostazioni di adesso; l'arresto di
+emergenza non la ferma. Flusso SSE: `Last-Event-ID` minore dell'identificativo più alto tolto per l'azienda ⇒ `event: reset`
+(gli identificativi sono comuni a tutte le aziende, quindi non si guarda il minimo rimasto). API (sotto
+`OwnerSessionGuard`, `apps/api/src/retention/`): `GET /retention`, `GET|PUT /retention/settings` (`expectedVersion`, 409
+`RETENTION_SETTINGS_VERSION_CONFLICT`, 422 `RETENTION_SETTINGS_INVALID` col campo), `GET /retention/settings/versions`,
+`GET /retention/preview?days=` (quanti eventi si toglierebbero oggi), `GET /retention/runs`, `GET /retention/runs/{id}`,
+`POST /retention/runs` (202, solo gli eventi dell'azienda; 409 `RETENTION_RUN_PENDING` o `RETENTION_SETTINGS_MISSING`).
+Interfaccia: quattordicesima scheda di Impostazioni «Conservazione» (`/impostazioni/conservazione`: stato in parole, che
+cosa si toglie e che cosa mai, giorni in due passi con anteprima e conferma, valore proposto solo senza versioni, versioni,
+pulizie a pagine con la regola comune, «Pulisci adesso» con conferma), riga nel riepilogo di Impostazioni e in «Da
+guardare» della Home solo se l'ultima pulizia non è riuscita; etichette in `lib/retention-labels.ts`, moduli in
+`lib/retention-forms.ts`, componenti in `components/retention.tsx`; demo in `/anteprima-stile`.
+Prove: 4368 senza database (core 889, governor 129, contratti 491, database 70, integrations 366, API 128, worker 155,
+interfaccia 2140), 2121 su PostgreSQL reale (database 873, integrations 168, API 825, worker 255). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

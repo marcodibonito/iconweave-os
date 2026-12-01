@@ -170,8 +170,10 @@ describe('trigger', () => {
       'notifications',
       'organization_controls',
       'outbound_emails',
+      'retention_runs',
+      'retention_settings_versions',
     ]);
-    for (const heavy of ['bank_transactions', 'invoices', 'invoice_payments', 'deadlines', 'commissions']) {
+    for (const heavy of ['bank_transactions', 'invoices', 'invoice_payments', 'deadlines', 'commissions', 'domain_events', 'worker_instances']) {
       expect(tables).not.toContain(heavy);
     }
   });

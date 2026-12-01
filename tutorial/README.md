@@ -93,5 +93,6 @@ Il prompt ottimizzato si scrive **prima** di eseguire l'operazione, non dopo. La
 | 63 | Aggiornamenti in tempo reale | [it](it/puntata-63-tempo-reale.md) | [en](en/episode-63-real-time.md) | Scritta |
 | 64 | Backup cifrati e prova di ripristino | [it](it/puntata-64-backup-e-ripristino.md) | [en](en/episode-64-backup-and-restore.md) | Scritta |
 | 65 | Ripresa dopo un crash | [it](it/puntata-65-ripresa-dopo-un-crash.md) | [en](en/episode-65-crash-recovery.md) | Scritta |
+| 66 | Conservazione dei dati | [it](it/puntata-66-conservazione-dei-dati.md) | [en](en/episode-66-data-retention.md) | Scritta |
 
 L'elenco delle puntate successive segue l'ordine dei passi di sviluppo e si aggiorna man mano.

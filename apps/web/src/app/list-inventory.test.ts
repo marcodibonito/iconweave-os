@@ -42,6 +42,7 @@ const PAGED_LISTS = [
   'impostazioni/azioni/page.tsx',
   'impostazioni/backup/page.tsx',
   'impostazioni/battito/page.tsx',
+  'impostazioni/conservazione/page.tsx',
   'impostazioni/gate/[gate]/page.tsx',
   'impostazioni/modelli/[agente]/page.tsx',
   'impostazioni/modelli/catalogo/page.tsx',

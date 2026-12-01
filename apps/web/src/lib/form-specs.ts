@@ -1,7 +1,7 @@
 // Tutti i moduli che una pagina può indicare per nome al modulo nel browser (components/form.tsx):
 // anagrafiche e CRM, contratti, abbonamenti, F24 e scadenze, governo delle azioni (arresto e policy), fatture,
 // provvigioni, posta (lettura e invio con il consenso), consensi sulle azioni L2, riconciliazione delle azioni incerte, tema dell'interfaccia, modelli per agente,
-// listino dei servizi, costo giornaliero interno, giudizio sui rapporti e riferimento manuale degli agenti, iniziative e loro tetti, verbali dei gate, conti bancari, giroconti, riconciliazione, registrazione su Fatture in Cloud, spese, verifica delle azioni logiche, compiti degli agenti e battito, backup, ripresa di un rapporto interrotto.
+// listino dei servizi, costo giornaliero interno, giudizio sui rapporti e riferimento manuale degli agenti, iniziative e loro tetti, verbali dei gate, conti bancari, giroconti, riconciliazione, registrazione su Fatture in Cloud, spese, verifica delle azioni logiche, compiti degli agenti e battito, backup, ripresa di un rapporto interrotto, conservazione dei dati.
 import { ACCOUNTING_FORM_SPECS } from './accounting-forms';
 import { ACTION_FORM_SPECS } from './action-forms';
 import { AGENT_TASK_FORM_SPECS } from './agent-task-forms';
@@ -26,6 +26,7 @@ import { EXPENSE_FORM_SPECS } from './expense-forms';
 import { NOTIFICATION_FORM_SPECS } from './notification-forms';
 import { OUTBOUND_EMAIL_FORM_SPECS } from './outbound-email-forms';
 import { RECONCILIATION_FORM_SPECS } from './reconciliation-forms';
+import { RETENTION_FORM_SPECS } from './retention-forms';
 import { SERVICE_CATALOG_FORM_SPECS } from './service-catalog-forms';
 import { THEME_FORM_SPECS } from './theme-forms';
 
@@ -36,6 +37,7 @@ export const FORM_SPECS = {
   ...INTERNAL_COST_FORM_SPECS, ...AGENT_COST_FORM_SPECS, ...INITIATIVE_FORM_SPECS, ...GATE_FORM_SPECS, ...BANK_FORM_SPECS,
   ...INTERNAL_TRANSFER_FORM_SPECS, ...PAYMENT_MATCH_FORM_SPECS, ...FIC_PAYMENT_FORM_SPECS,
   ...EXPENSE_FORM_SPECS, ...ACTION_FORM_SPECS, ...AGENT_TASK_FORM_SPECS, ...BACKUP_FORM_SPECS, ...INTERRUPTED_WORK_FORM_SPECS,
+  ...RETENTION_FORM_SPECS,
 } as const;
 
 export type FormSpecName = keyof typeof FORM_SPECS;

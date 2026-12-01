@@ -6,7 +6,7 @@ import type { Database } from './index.js';
 
 // Istanze del worker e chiusura del lavoro interrotto (migrazione 0063, puntata 65). Ogni avvio del worker registra
 // un'istanza con un identificativo casuale e batte ogni 15 secondi; le esecuzioni prese in carico (rapporti, righe dei
-// confronti, backup, importazioni, letture della posta, sincronizzazioni del calendario) portano l'istanza che le ha
+// confronti, backup, importazioni, letture della posta, sincronizzazioni del calendario, pulizie della conservazione) portano l'istanza che le ha
 // prese. All'arresto ordinato l'istanza si segna ferma e chiude le sue esecuzioni `failed WORKER_STOPPED` nella stessa
 // transazione; un'istanza senza battito da oltre `WORKER_LOST_AFTER_MS` è persa e le sue esecuzioni si chiudono
 // `WORKER_LOST`. Ogni chiusura è un compare-and-set su stato `running` e istanza: un'esecuzione finita nel frattempo, o
@@ -28,6 +28,8 @@ export interface ClosedExecutions {
   imports: number;
   mail: number;
   calendar: number;
+  /** Pulizie della conservazione (puntata 66). */
+  retention: number;
   /** Confronti con una riga appena chiusa: `continueComparisonsAfterInterruption` li chiude o accoda il seguito. */
   comparisons: Array<{ organizationId: string; comparisonId: string }>;
 }
@@ -99,6 +101,10 @@ async function closeExecutions(tx: Executor, instances: ReturnType<typeof sql>, 
     update calendar_sync_runs set status = 'failed', outcome_code = ${code}, message = ${messages.calendar}, finished_at = ${at}::timestamptz
     where status = 'running' and worker_instance_id in (${instances})
     returning id`);
+  const retention = await tx.execute<{ id: string }>(sql`
+    update retention_runs set status = 'failed', error_code = ${code}, finished_at = ${at}::timestamptz, lease_until = null
+    where status = 'running' and worker_instance_id in (${instances})
+    returning id`);
   return {
     agentReports: reports.length,
     comparisonItems: items.length,
@@ -106,6 +112,7 @@ async function closeExecutions(tx: Executor, instances: ReturnType<typeof sql>, 
     imports: imports.length,
     mail: mail.length,
     calendar: calendar.length,
+    retention: retention.length,
     comparisons: items.map((row) => ({ organizationId: row.organization_id, comparisonId: row.comparison_id })),
   };
 }
@@ -143,5 +150,5 @@ export async function closeLostWorkerExecutions(
 
 /** Totale delle esecuzioni chiuse (per il registro del worker). */
 export function closedExecutionsCount(closed: ClosedExecutions): number {
-  return closed.agentReports + closed.comparisonItems + closed.backups + closed.imports + closed.mail + closed.calendar;
+  return closed.agentReports + closed.comparisonItems + closed.backups + closed.imports + closed.mail + closed.calendar + closed.retention;
 }

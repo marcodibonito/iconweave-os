@@ -267,6 +267,12 @@ export async function previewBackup(): Promise<FormState> {
   return { status: 'success', fieldErrors: {}, message: 'Esempio: nella pagina vera la richiesta va all’API e il worker la esegue (demo, nulla è stato accodato).' };
 }
 
+/** Conservazione (demo): «Pulisci adesso» e giorni da tenere; nulla è accodato né salvato. */
+export async function previewRetention(): Promise<FormState> {
+  if (process.env.NODE_ENV === 'production') notFound();
+  return { status: 'success', fieldErrors: {}, message: 'Esempio: nella pagina vera la richiesta va all’API e la pulizia la esegue il worker (demo, nulla è stato accodato né salvato).' };
+}
+
 /** Ripresa (demo): «Chiedi di nuovo» un rapporto interrotto; nulla è accodato. */
 export async function previewResume(): Promise<FormState> {
   if (process.env.NODE_ENV === 'production') notFound();

@@ -45,6 +45,7 @@ import { AgentCostPreview } from './agent-cost-preview';
 import { InitiativesPreview } from './initiatives-preview';
 import { TasksPreview } from './tasks-preview';
 import { BackupPreview } from './backup-preview';
+import { RetentionPreview } from './retention-preview';
 import { InterruptedWorkPreview } from './interrupted-work-preview';
 import { ReportsPreview } from './reports-preview';
 
@@ -285,6 +286,7 @@ export default function StylePreviewPage() {
           <InitiativesPreview />
           <TasksPreview />
           <BackupPreview />
+          <RetentionPreview />
           <InterruptedWorkPreview />
           <GatesPreview />
           <LiveStatusPreview />
