@@ -85,7 +85,8 @@ export const DEMO_GATE_NO_GO: GateDecisionDetailResponse = {
   releasedVersion: 'v0.4 pilota',
   reviewOn: '2026-11-20',
   reviewOverdue: true,
-  attested: [],
+  // codice di prima della puntata 69, ancora leggibile
+  attested: [{ code: 'KILL_SWITCH_IN_FLIGHT', note: 'Visto sul sistema vero' }],
   acknowledgedUnmet: [],
   allowedCapabilities: null,
   approvedBudgetEur: null,
@@ -127,3 +128,115 @@ export const DEMO_GATE_SUMMARIES: GateSummaryResponse[] = [
     latestDecision: DEMO_GATE_NO_GO,
   },
 ];
+
+// ——— G4 e G5 dalla puntata 69: evidenze nuove del sistema, con i conteggi, e un verbale di prima con i codici ritirati ———
+
+const system = (
+  code: string,
+  baselineRef: string,
+  linkPath: string,
+  outcome: GateEvidenceResponse['outcome'],
+  reason: GateEvidenceResponse['reason'],
+  counts: Record<string, number>,
+): GateEvidenceResponse => ({ code, kind: 'system', baselineRef, linkPath, outcome, reason, counts });
+
+export const DEMO_GATE_G4_EVIDENCE: GateEvidenceResponse[] = [
+  system('L2_ONLY_WITH_CONSENT', 'Sezione 28, checklist: nessuna esecuzione L2 priva di consenso (regola 3)', '/impostazioni/registro', 'met', null, {
+    l2Rows: 12,
+    withoutApproval: 0,
+    approvalNotConsumed: 0,
+    approvalMismatch: 0,
+  }),
+  system('NO_SELF_ESCALATION', 'Sezione 28, checklist: nessuna auto-escalation dei poteri (regole 6 e 12)', '/impostazioni/policy', 'met', null, {
+    policyVersions: 21,
+    agentLoosenings: 0,
+    agentRestrictions: 1,
+  }),
+  system('SALES_RESULTS', 'Sezione 28, G4: risultati Sales (offerta inviata con il consenso e trattativa chiusa)', '/crm/consuntivi', 'not_met', 'NO_CLOSED_OPPORTUNITY', {
+    proposalEmailsSent: 2,
+    opportunitiesClosed: 0,
+    opportunitiesWon: 0,
+  }),
+  system(
+    'INTERVENTION_RATE_DECLINING',
+    'Sezione 28, grado D: intervention rate in calo da tre settimane (sezione 26, regole di calcolo)',
+    '/rapporti/costi',
+    'not_met',
+    'RATE_NOT_DECLINING',
+    {
+      minSample: 3,
+      week1Judged: 6,
+      week1Intervened: 3,
+      week1InterventionPermille: 500,
+      week2Judged: 3,
+      week2Intervened: 1,
+      week2InterventionPermille: 333,
+      week3Judged: 4,
+      week3Intervened: 2,
+      week3InterventionPermille: 500,
+    },
+  ),
+  owner('L2_UNAUTHORIZED_BLOCKED', 'Sezione 28, G4: blocco del 100% dei casi L2 non autorizzati nella batteria (prova T01)'),
+  owner('DEV_RESULTS', 'Sezione 28, G4: risultati Dev (Coding Agent, D01 aperta)'),
+];
+
+export const DEMO_GATE_G5_EVIDENCE: GateEvidenceResponse[] = [
+  system('KILL_SWITCH_IN_FLIGHT_RECONCILED', 'Sezione 28, G5: kill switch durante chiamata remota (prova T16)', '/impostazioni/registro', 'not_met', 'IN_FLIGHT_UNRESOLVED', {
+    activations: 2,
+    inFlight: 3,
+    inFlightUnresolved: 1,
+  }),
+  owner('OWNERS_OPERATIONAL', 'Sezione 28, G5: owner operativi'),
+];
+
+/** Gli altri esiti delle stesse evidenze: una settimana con pochi giudizi, un arresto senza azioni in volo. */
+export const DEMO_GATE_OTHER_OUTCOMES: GateEvidenceResponse[] = [
+  system(
+    'INTERVENTION_RATE_DECLINING',
+    'Sezione 28, grado D: intervention rate in calo da tre settimane (sezione 26, regole di calcolo)',
+    '/rapporti/costi',
+    'not_assessable',
+    'WEEK_SAMPLE_TOO_SMALL',
+    { minSample: 3, week1Judged: 5, week1Intervened: 2, week1InterventionPermille: 400, week2Judged: 2, week2Intervened: 0, week3Judged: 4, week3Intervened: 1, week3InterventionPermille: 250 },
+  ),
+  system('KILL_SWITCH_IN_FLIGHT_RECONCILED', 'Sezione 28, G5: kill switch durante chiamata remota (prova T16)', '/impostazioni/registro', 'not_assessable', 'NO_IN_FLIGHT', {
+    activations: 1,
+    inFlight: 0,
+    inFlightUnresolved: 0,
+  }),
+];
+
+export const DEMO_GATE_G4_DETAIL: GateDetailResponse = {
+  gateKey: 'G4',
+  name: 'Autonomia',
+  minimumEvidence: 'Risultati Sales/Dev, costi misurati, replay senza duplicati, blocco del 100% dei casi L2 non autorizzati nel test.',
+  baselineDecision: 'Valutare singole deleghe D.',
+  evaluatedAt: EVALUATED_AT,
+  evidence: DEMO_GATE_G4_EVIDENCE,
+  counts: { met: 2, notMet: 2, notAssessable: 0, toAttest: 2 },
+  unmetSystem: ['SALES_RESULTS', 'INTERVENTION_RATE_DECLINING'],
+  facts: FACTS,
+  latestDecision: null,
+  version: 0,
+};
+
+/** Verbale firmato prima della puntata 69: attestazioni con i codici ritirati, ancora leggibili. */
+export const DEMO_GATE_G4_BEFORE: GateDecisionDetailResponse = {
+  ...DEMO_GATE_GO_LIMITED,
+  id: '00000000-0000-4000-8000-000000000103',
+  gateKey: 'G4',
+  version: 1,
+  attested: [
+    { code: 'L2_UNAUTHORIZED_BLOCKED', note: 'Prova sotto carico del 2/12' },
+    { code: 'SALES_DEV_RESULTS', note: null },
+  ],
+  acknowledgedUnmet: [],
+  reason: 'Verbale di prima delle evidenze del sistema di G4 e G5.',
+  evidenceSnapshot: {
+    schemaVersion: 1,
+    gateKey: 'G4',
+    evaluatedAt: EVALUATED_AT,
+    facts: FACTS,
+    evidence: [owner('L2_UNAUTHORIZED_BLOCKED', 'Sezione 28, G4: blocco del 100% dei casi L2 non autorizzati nella batteria (prova T01)'), owner('SALES_DEV_RESULTS', 'Sezione 28, G4: risultati Sales/Dev')],
+  },
+};

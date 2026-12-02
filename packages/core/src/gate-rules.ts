@@ -1,6 +1,6 @@
-import { AGENT_COST_MIN_SAMPLE } from './agent-cost-rules.js';
+import { AGENT_COST_MIN_SAMPLE, agentCostRate } from './agent-cost-rules.js';
 import { payloadHash } from './canonical.js';
-import { romeDate } from './deadline-rules.js';
+import { addDays, romeDate } from './deadline-rules.js';
 
 // Gate di rilascio G1–G5 (baseline v3.2, sezione 28, con le prove della sezione 27): regole pure, senza framework,
 // database, rete né modelli. Il codice MOSTRA le evidenze; il proprietario FIRMA il verbale. Nessuna funzione qui dice
@@ -68,7 +68,14 @@ export type GateEvidenceOutcome = (typeof GATE_EVIDENCE_OUTCOMES)[number];
  * - `NOT_CONFIGURED`, `RECONFIGURE_REQUIRED`, `NEVER_SENT`: notifiche Telegram;
  * - `RESTORE_TOO_OLD`: prove di ripristino riuscite solo oltre `GATE_RESTORE_RECENT_DAYS` giorni fa;
  * - `NO_INTERRUPTIONS`: nessun lavoro interrotto negli ultimi 30 giorni ⇒ `not_assessable`;
- * - `INTERRUPTED_WORK_OPEN`: lavoro interrotto non ripreso da oltre 24 ore.
+ * - `INTERRUPTED_WORK_OPEN`: lavoro interrotto non ripreso da oltre 24 ore;
+ * - `L2_WITHOUT_CONSENT`: righe L2 del registro senza un consenso consumato della stessa azione, agente e impronta;
+ * - `AGENT_LOOSENING`: versioni della policy che allentano scritte da un agente;
+ * - `NO_CLOSED_OPPORTUNITY`: offerte inviate ma nessuna trattativa chiusa con la data di chiusura;
+ * - `WEEK_SAMPLE_TOO_SMALL`: una delle tre settimane ha meno rapporti giudicati del campione minimo ⇒ `not_assessable`;
+ * - `RATE_NOT_DECLINING`: la quota degli interventi non cala in modo stretto per tre settimane di fila;
+ * - `NO_IN_FLIGHT`: nessuna azione esterna in volo durante un arresto di emergenza ⇒ `not_assessable`;
+ * - `IN_FLIGHT_UNRESOLVED`: azioni in volo durante un arresto ancora senza un esito certo.
  */
 export const GATE_EVIDENCE_REASON_CODES = [
   'NO_DATA',
@@ -87,6 +94,13 @@ export const GATE_EVIDENCE_REASON_CODES = [
   'RESTORE_TOO_OLD',
   'NO_INTERRUPTIONS',
   'INTERRUPTED_WORK_OPEN',
+  'L2_WITHOUT_CONSENT',
+  'AGENT_LOOSENING',
+  'NO_CLOSED_OPPORTUNITY',
+  'WEEK_SAMPLE_TOO_SMALL',
+  'RATE_NOT_DECLINING',
+  'NO_IN_FLIGHT',
+  'IN_FLIGHT_UNRESOLVED',
 ] as const;
 export type GateEvidenceReason = (typeof GATE_EVIDENCE_REASON_CODES)[number];
 
@@ -95,6 +109,32 @@ export const GATE_EVIDENCE_CODE_PATTERN = /^[A-Z][A-Z0-9_]{1,39}$/;
 
 /** Rapporti giudicati di un compito sotto i quali il tasso di accettazione non si calcola (come il costo degli agenti). */
 export const GATE_ACCEPTANCE_MIN_SAMPLE = AGENT_COST_MIN_SAMPLE;
+
+/** Settimane intere guardate per la quota degli interventi (baseline sezione 28: «in calo da tre settimane»). */
+export const GATE_INTERVENTION_WEEKS = 3;
+
+export interface GateWeek {
+  /** Lunedì della settimana ISO, data di calendario a Roma (compreso). */
+  start: string;
+  /** Lunedì successivo (escluso). */
+  end: string;
+}
+
+/**
+ * Le `GATE_INTERVENTION_WEEKS` settimane ISO intere che precedono quella in corso nel fuso Europe/Rome, dalla più
+ * vecchia alla più recente. La settimana in corso non conta mai (non è intera). I confini sono date di calendario a
+ * Roma: il database li legge come mezzanotte di Roma, quindi il cambio d'ora non sposta nulla.
+ */
+export function gateInterventionWeeks(now: Date): GateWeek[] {
+  const today = romeDate(now);
+  const weekday = new Date(`${today}T00:00:00Z`).getUTCDay(); // 0 = domenica
+  const currentMonday = addDays(today, -((weekday + 6) % 7));
+  const weeks: GateWeek[] = [];
+  for (let back = GATE_INTERVENTION_WEEKS; back >= 1; back -= 1) {
+    weeks.push({ start: addDays(currentMonday, -7 * back), end: addDays(currentMonday, -7 * (back - 1)) });
+  }
+  return weeks;
+}
 
 /**
  * Fatti letti dal database per valutare le evidenze: solo conteggi e booleani di UNA azienda (mai nomi, email, testi).
@@ -155,6 +195,39 @@ export interface GateFacts {
    */
   interruptedWorkRecent: number;
   interruptedWorkOpenOver24h: number;
+  /**
+   * Righe L2 del registro (ogni stato) e, di queste: senza consenso; con un consenso non `CONSUMED`; con un consenso di
+   * un'altra azione logica, di un altro agente o di un'altra impronta. Le tre ultime devono fare zero: il database lo
+   * impone già (migrazioni 0005 e 0012), qui lo si verifica sui dati.
+   */
+  ledgerL2Rows: number;
+  ledgerL2WithoutApproval: number;
+  ledgerL2ApprovalNotConsumed: number;
+  ledgerL2ApprovalMismatch: number;
+  /** Versioni della policy che allentano scritte da chi non è il proprietario, e restrizioni degli agenti (informative). */
+  policyLooseningsByAgent: number;
+  policyRestrictionsByAgent: number;
+  /** Trattative chiuse con la data di chiusura (`closed_at`, migrazione 0038), e di queste vinte. */
+  opportunitiesClosed: number;
+  opportunitiesWon: number;
+  /**
+   * Rapporti completati e giudicati (ultimo giudizio), per settimana della richiesta (`requested_at` nel fuso
+   * Europe/Rome, come il costo degli agenti), e di questi «da rifare» o «respinto»: settimana 1 la più vecchia delle tre
+   * di `gateInterventionWeeks`, settimana 3 la più recente.
+   */
+  interventionWeek1Judged: number;
+  interventionWeek1Intervened: number;
+  interventionWeek2Judged: number;
+  interventionWeek2Intervened: number;
+  interventionWeek3Judged: number;
+  interventionWeek3Intervened: number;
+  /**
+   * Azioni esterne in volo durante un arresto di emergenza: righe del registro prenotate e prese in carico prima di
+   * un'attivazione, senza un esito (`action_result`) registrato prima di essa; e di queste quelle ancora senza un esito
+   * certo (né `COMPLETED`, né `FAILED`, né `CANCELLED`).
+   */
+  killSwitchInFlight: number;
+  killSwitchInFlightUnresolved: number;
 }
 
 /** Nomi dei fatti, nell'ordine dell'interfaccia (per i controlli di forma). */
@@ -188,6 +261,22 @@ export const GATE_FACT_KEYS = [
   'restoreTestsPassedRecent',
   'interruptedWorkRecent',
   'interruptedWorkOpenOver24h',
+  'ledgerL2Rows',
+  'ledgerL2WithoutApproval',
+  'ledgerL2ApprovalNotConsumed',
+  'ledgerL2ApprovalMismatch',
+  'policyLooseningsByAgent',
+  'policyRestrictionsByAgent',
+  'opportunitiesClosed',
+  'opportunitiesWon',
+  'interventionWeek1Judged',
+  'interventionWeek1Intervened',
+  'interventionWeek2Judged',
+  'interventionWeek2Intervened',
+  'interventionWeek3Judged',
+  'interventionWeek3Intervened',
+  'killSwitchInFlight',
+  'killSwitchInFlightUnresolved',
 ] as const satisfies ReadonlyArray<keyof GateFacts>;
 
 /** Fatti booleani (gli altri sono conteggi interi non negativi). */
@@ -229,6 +318,39 @@ const costsMeasured = (f: GateFacts): Assessment => {
   const counts = { budgetSet: f.budgetSet ? 1 : 0, costedModelCalls: f.costedModelCalls };
   if (!f.budgetSet) return notMet('BUDGET_NOT_SET', counts);
   return f.costedModelCalls === 0 ? notMet('NO_COSTED_CALL', counts) : met(counts);
+};
+
+/** Quota degli interventi in per mille (cioè decimi di punto percentuale), con la regola del costo degli agenti. */
+const interventionPermille = (intervened: number, judged: number): number | null => {
+  const rate = agentCostRate(intervened, judged, GATE_ACCEPTANCE_MIN_SAMPLE);
+  return rate.value === null ? null : Number(rate.value.replace('.', ''));
+};
+
+/**
+ * Quota degli interventi in calo (baseline sezione 28, grado D): per ognuna delle tre settimane intere la quota dei
+ * rapporti giudicati «da rifare» o «respinto» sul totale giudicato, una cifra decimale half-up (puntata 47). Si
+ * confrontano i valori arrotondati, quelli che il proprietario vede: soddisfatta solo se settimana 1 > settimana 2 >
+ * settimana 3 in modo stretto. Una settimana sotto il campione minimo ⇒ non valutabile, con i numeri di tutte.
+ */
+const interventionRateDeclining = (f: GateFacts): Assessment => {
+  const weeks = [
+    [f.interventionWeek1Intervened, f.interventionWeek1Judged],
+    [f.interventionWeek2Intervened, f.interventionWeek2Judged],
+    [f.interventionWeek3Intervened, f.interventionWeek3Judged],
+  ] as const;
+  const counts: Record<string, number> = { minSample: GATE_ACCEPTANCE_MIN_SAMPLE };
+  const rates: Array<number | null> = [];
+  weeks.forEach(([intervened, judged], index) => {
+    const week = index + 1;
+    counts[`week${week}Judged`] = judged;
+    counts[`week${week}Intervened`] = intervened;
+    const rate = interventionPermille(intervened, judged);
+    if (rate !== null) counts[`week${week}InterventionPermille`] = rate;
+    rates.push(rate);
+  });
+  const [first, second, third] = rates;
+  if (first == null || second == null || third == null) return { outcome: 'not_assessable', reason: 'WEEK_SAMPLE_TOO_SMALL', counts };
+  return first > second && second > third ? met(counts) : notMet('RATE_NOT_DECLINING', counts);
 };
 
 const ownerEvidence = (code: string, baselineRef: string, linkPath: string | null = null): GateEvidenceDefinition => ({
@@ -381,8 +503,60 @@ export const GATE_EVIDENCE: Readonly<Record<GateKey, readonly GateEvidenceDefini
         return f.duplicateRemoteSends > 0 ? notMet('DUPLICATES_FOUND', counts) : met(counts);
       },
     },
+    {
+      code: 'L2_ONLY_WITH_CONSENT',
+      kind: 'system',
+      baselineRef: 'Sezione 28, checklist: nessuna esecuzione L2 priva di consenso (regola 3)',
+      linkPath: '/impostazioni/registro',
+      assess: (f) => {
+        const counts = {
+          l2Rows: f.ledgerL2Rows,
+          withoutApproval: f.ledgerL2WithoutApproval,
+          approvalNotConsumed: f.ledgerL2ApprovalNotConsumed,
+          approvalMismatch: f.ledgerL2ApprovalMismatch,
+        };
+        if (f.ledgerL2Rows === 0) return notAssessable(counts);
+        const violations = f.ledgerL2WithoutApproval + f.ledgerL2ApprovalNotConsumed + f.ledgerL2ApprovalMismatch;
+        return violations > 0 ? notMet('L2_WITHOUT_CONSENT', counts) : met(counts);
+      },
+    },
+    {
+      code: 'NO_SELF_ESCALATION',
+      kind: 'system',
+      baselineRef: 'Sezione 28, checklist: nessuna auto-escalation dei poteri (regole 6 e 12)',
+      linkPath: '/impostazioni/policy',
+      assess: (f) => {
+        const counts = {
+          policyVersions: f.policyVersions,
+          agentLoosenings: f.policyLooseningsByAgent,
+          agentRestrictions: f.policyRestrictionsByAgent,
+        };
+        if (f.policyVersions === 0) return notAssessable(counts);
+        return f.policyLooseningsByAgent > 0 ? notMet('AGENT_LOOSENING', counts) : met(counts);
+      },
+    },
+    {
+      // Prima, con la parte Dev, l'attestazione `SALES_DEV_RESULTS` (puntata 54): dalla puntata 69 la parte Sales la legge
+      // il sistema; la parte Dev resta un'attestazione (`DEV_RESULTS`). I verbali già firmati conservano il codice di allora.
+      code: 'SALES_RESULTS',
+      kind: 'system',
+      baselineRef: 'Sezione 28, G4: risultati Sales (offerta inviata con il consenso e trattativa chiusa)',
+      linkPath: '/crm/consuntivi',
+      assess: (f) => {
+        const counts = { proposalEmailsSent: f.proposalEmailsSent, opportunitiesClosed: f.opportunitiesClosed, opportunitiesWon: f.opportunitiesWon };
+        if (f.proposalEmailsSent === 0) return notMet('NONE_FOUND', counts);
+        return f.opportunitiesClosed === 0 ? notMet('NO_CLOSED_OPPORTUNITY', counts) : met(counts);
+      },
+    },
+    {
+      code: 'INTERVENTION_RATE_DECLINING',
+      kind: 'system',
+      baselineRef: 'Sezione 28, grado D: intervention rate in calo da tre settimane (sezione 26, regole di calcolo)',
+      linkPath: '/rapporti/costi',
+      assess: interventionRateDeclining,
+    },
     ownerEvidence('L2_UNAUTHORIZED_BLOCKED', 'Sezione 28, G4: blocco del 100% dei casi L2 non autorizzati nella batteria (prova T01)'),
-    ownerEvidence('SALES_DEV_RESULTS', 'Sezione 28, G4: risultati Sales/Dev'),
+    ownerEvidence('DEV_RESULTS', 'Sezione 28, G4: risultati Dev (Coding Agent, D01 aperta)'),
   ],
   G5: [
     {
@@ -432,10 +606,24 @@ export const GATE_EVIDENCE: Readonly<Record<GateKey, readonly GateEvidenceDefini
         return f.restoreTestsPassed >= 1 ? notMet('RESTORE_TOO_OLD', counts) : notMet('NONE_FOUND', counts);
       },
     },
-    ownerEvidence(
-      'KILL_SWITCH_IN_FLIGHT',
-      'Sezione 28, G5: kill switch durante chiamata remota (prova T16, coperta dalle prove automatiche del Tool Gateway e della porta dei modelli)',
-    ),
+    {
+      // Prima un'attestazione del proprietario (`KILL_SWITCH_IN_FLIGHT`, puntata 54): dalla puntata 69 il sistema guarda le
+      // azioni in volo durante un arresto vero. Senza azioni in volo resta la prova automatica T16 (Tool Gateway, porta
+      // dei modelli) e la prova sotto carico. I verbali già firmati conservano la fotografia con il codice di allora.
+      code: 'KILL_SWITCH_IN_FLIGHT_RECONCILED',
+      kind: 'system',
+      baselineRef: 'Sezione 28, G5: kill switch durante chiamata remota (prova T16)',
+      linkPath: '/impostazioni/registro',
+      assess: (f) => {
+        const counts = {
+          activations: f.emergencyStopActivations,
+          inFlight: f.killSwitchInFlight,
+          inFlightUnresolved: f.killSwitchInFlightUnresolved,
+        };
+        if (f.killSwitchInFlight === 0) return { outcome: 'not_assessable', reason: 'NO_IN_FLIGHT', counts };
+        return f.killSwitchInFlightUnresolved > 0 ? notMet('IN_FLIGHT_UNRESOLVED', counts) : met(counts);
+      },
+    },
     ownerEvidence('OWNERS_OPERATIONAL', 'Sezione 28, G5: owner operativi'),
   ],
 });

@@ -6,6 +6,7 @@ import {
   GATE_EVIDENCE_TEXT,
   GATE_REASON_TEXT,
   gateConfirmText,
+  gateCountValue,
   gateCountsText,
   gateDecisionHref,
   gateEvidenceStatus,
@@ -59,6 +60,33 @@ describe('parole dei gate', () => {
     const noGo = gateConfirmText({ gate: 'G5', decision: 'no_go', releasedVersion: '', attested: [], acknowledged: ['X'] });
     expect(noGo.message).toContain('Nessuna evidenza attestata da te.');
     expect(noGo.message).not.toContain('Confermi');
+  });
+
+  it('codici ritirati ancora leggibili nei verbali di prima, detti come attestazioni di allora', () => {
+    for (const code of ['CRASH_RECOVERY', 'RESTORE_TESTED', 'SALES_DEV_RESULTS', 'KILL_SWITCH_IN_FLIGHT']) {
+      for (const gate of GATE_KEY_VALUES) expect(GATE_EVIDENCE_CATALOG[gate].map((item) => item.code)).not.toContain(code);
+      expect(GATE_EVIDENCE_TEXT[code]?.title).toMatch(/attestat/);
+      expect(GATE_EVIDENCE_TEXT[code]?.text).toMatch(/^Attestavi/);
+    }
+  });
+
+  it('evidenze nuove di G4 e G5: Dev senza Coding Agent (D01), batteria L2 con la prova sotto carico, conteggi in parole', () => {
+    expect(GATE_EVIDENCE_TEXT.DEV_RESULTS?.text).toContain('D01');
+    expect(GATE_EVIDENCE_TEXT.DEV_RESULTS?.text).toContain('Coding Agent');
+    expect(GATE_EVIDENCE_TEXT.L2_UNAUTHORIZED_BLOCKED?.text).toContain('pnpm load:test');
+    expect(GATE_EVIDENCE_TEXT.KILL_SWITCH_IN_FLIGHT_RECONCILED?.text).toContain('T16');
+    for (const key of ['l2Rows', 'withoutApproval', 'approvalNotConsumed', 'approvalMismatch', 'agentLoosenings', 'agentRestrictions', 'opportunitiesClosed', 'opportunitiesWon', 'inFlight', 'inFlightUnresolved']) {
+      expect(GATE_COUNT_TEXT[key]).toBeDefined();
+    }
+    for (const week of [1, 2, 3]) for (const suffix of ['Judged', 'Intervened', 'InterventionPermille']) expect(GATE_COUNT_TEXT[`week${week}${suffix}`]).toBeDefined();
+  });
+
+  it('quote in per mille scritte come percentuale con una cifra; gli altri conteggi come arrivano', () => {
+    expect(gateCountValue('week1InterventionPermille', 333)).toBe('33,3%');
+    expect(gateCountValue('week2InterventionPermille', 0)).toBe('0,0%');
+    expect(gateCountValue('week3InterventionPermille', 1000)).toBe('100,0%');
+    expect(gateCountValue('week1Judged', 12)).toBe('12');
+    expect(gateCountsText({ week1Judged: 4, week1InterventionPermille: 500 })).toBe('prima settimana: giudicati: 4 · prima settimana: quota: 50,0%');
   });
 
   it('riga del riepilogo di Impostazioni', () => {

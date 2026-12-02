@@ -66,6 +66,17 @@ export const GATE_REASON_TEXT: Record<GateEvidenceReasonValue, string> = {
   RESTORE_TOO_OLD: 'Le prove di ripristino riuscite sono tutte più vecchie di 30 giorni: ne serve una recente.',
   NO_INTERRUPTIONS: 'Nessun lavoro interrotto negli ultimi 30 giorni: la ripresa non si è ancora vista all’opera.',
   INTERRUPTED_WORK_OPEN: 'C’è lavoro interrotto non ripreso da oltre 24 ore: riprendilo o chiudilo da Impostazioni · Ripresa.',
+  L2_WITHOUT_CONSENT:
+    'Nel registro ci sono azioni L2 senza un consenso usato della stessa azione, dello stesso agente e dello stesso contenuto: guardale nel registro.',
+  AGENT_LOOSENING: 'Nella storia della policy c’è un allentamento dei poteri scritto da un agente e non da te.',
+  NO_CLOSED_OPPORTUNITY: 'Ci sono offerte inviate con il consenso, ma nessuna trattativa chiusa (vinta o persa) con la data di chiusura.',
+  WEEK_SAMPLE_TOO_SMALL:
+    'In almeno una delle tre settimane ci sono troppo pochi rapporti giudicati per una quota: l’andamento non si può valutare.',
+  RATE_NOT_DECLINING: 'La quota dei rapporti da rifare o respinti non cala di settimana in settimana per tutte e tre le settimane.',
+  NO_IN_FLIGHT:
+    'Nessuna azione esterna era in corso durante un arresto di emergenza: sul vero non si è ancora visto. Restano la prova automatica T16 e la prova sotto carico (pnpm load:test, scenario «Arresto a metà»).',
+  IN_FLIGHT_UNRESOLVED:
+    'Ci sono azioni in corso durante un arresto di emergenza ancora senza un esito certo: verificale o chiudile con la prova dal registro.',
 };
 
 export interface GateEvidenceText {
@@ -125,7 +136,31 @@ export const GATE_EVIDENCE_TEXT: Record<string, GateEvidenceText> = {
     title: 'Casi L2 non autorizzati bloccati',
     text: 'Attesti il blocco del 100% dei casi L2 non autorizzati nella batteria (T01). La prova sotto carico (pnpm load:test, scenario «L2 senza consenso») lo misura su ogni operazione L2 del registro: il rapporto è in docs/capacita/.',
   },
-  SALES_DEV_RESULTS: { title: 'Risultati Sales e Dev', text: 'Attesti i risultati degli agenti di vendita e di sviluppo.' },
+  L2_ONLY_WITH_CONSENT: {
+    title: 'L2 solo con il consenso',
+    text: 'Il sistema guarda ogni azione L2 del registro: ognuna ha un tuo consenso usato, della stessa azione, dello stesso agente e dello stesso contenuto (senza azioni L2 non si valuta). È la verifica sui dati veri; la batteria resta l’attestazione dei casi L2 non autorizzati bloccati.',
+  },
+  NO_SELF_ESCALATION: {
+    title: 'Nessuna auto-escalation dei poteri',
+    text: 'Il sistema guarda la storia della policy: nessun allentamento (permessi concessi, allargati o riattivati, tetti alzati) scritto da un agente. Le restrizioni degli agenti sono contate solo per informazione (senza versioni non si valuta).',
+  },
+  SALES_RESULTS: {
+    title: 'Risultati Sales',
+    text: 'Il sistema conta le offerte partite dopo il tuo consenso e le trattative chiuse, vinte o perse, con la data di chiusura (come nei consuntivi): serve almeno una di ciascuna.',
+  },
+  // Codice dei verbali firmati prima della puntata 69, quando i risultati Sales e Dev li attestava il proprietario: resta leggibile.
+  SALES_DEV_RESULTS: {
+    title: 'Risultati Sales e Dev, attestati',
+    text: 'Attestavi i risultati degli agenti di vendita e di sviluppo (verbali di prima che il sistema leggesse i risultati Sales).',
+  },
+  DEV_RESULTS: {
+    title: 'Risultati Dev',
+    text: 'Attesti i risultati del Coding Agent. Oggi il Coding Agent non esiste ancora (D01, il repository pilota, è aperta): finché manca non c’è nulla da attestare.',
+  },
+  INTERVENTION_RATE_DECLINING: {
+    title: 'Interventi in calo da tre settimane (grado D)',
+    text: 'Il sistema guarda le ultime tre settimane intere (da lunedì a domenica, ora di Roma): per ognuna la quota dei rapporti giudicati «da rifare» o «respinto» sul totale giudicato, con la regola del costo degli agenti. Serve un calo stretto di settimana in settimana; con troppo pochi giudizi in una settimana non si valuta.',
+  },
   EMERGENCY_STOP_EXERCISED: {
     title: 'Arresto di emergenza provato',
     text: 'Il sistema guarda l’audit: l’arresto di emergenza è stato attivato e poi tolto almeno una volta.',
@@ -140,9 +175,14 @@ export const GATE_EVIDENCE_TEXT: Record<string, GateEvidenceText> = {
   },
   // Codice dei verbali firmati prima della puntata 64, quando la prova la attestava il proprietario: resta leggibile.
   RESTORE_TESTED: { title: 'Restore provato (T12), attestato', text: 'Attestavi la prova del ripristino da un backup (verbali di prima della prova fatta dal sistema).' },
-  KILL_SWITCH_IN_FLIGHT: {
+  KILL_SWITCH_IN_FLIGHT_RECONCILED: {
     title: 'Arresto durante una chiamata (T16)',
-    text: 'Attesti la prova dell’arresto durante una chiamata remota in volo: le prove automatiche (Tool Gateway, modelli, worker) la coprono; l’attestazione dice che l’hai vista sul sistema vero. La prova sotto carico (pnpm load:test, scenario «Arresto a metà») la ripete con molte chiamate insieme: il rapporto è in docs/capacita/.',
+    text: 'Il sistema guarda ogni attivazione dell’arresto di emergenza: le azioni esterne già prese in carico e senza esito in quel momento devono avere tutte un esito certo, nessuna incerta o in riconciliazione (senza azioni in volo non si valuta: restano la prova automatica T16 e la prova sotto carico, pnpm load:test, scenario «Arresto a metà»).',
+  },
+  // Codice dei verbali firmati prima della puntata 69, quando l'arresto in volo lo attestava il proprietario: resta leggibile.
+  KILL_SWITCH_IN_FLIGHT: {
+    title: 'Arresto durante una chiamata (T16), attestato',
+    text: 'Attestavi la prova dell’arresto durante una chiamata remota in volo (verbali di prima che il sistema guardasse le azioni in volo durante un arresto vero).',
   },
   OWNERS_OPERATIONAL: { title: 'Owner operativi', text: 'Attesti che chi deve intervenire sa farlo e lo ha fatto.' },
 };
@@ -183,13 +223,43 @@ export const GATE_COUNT_TEXT: Record<string, string> = {
   restoreTestsPassedRecent: 'riuscite negli ultimi 30 giorni',
   interruptedWorkRecent: 'interruzioni negli ultimi 30 giorni',
   interruptedWorkOpenOver24h: 'aperte da oltre 24 ore',
+  l2Rows: 'azioni L2 nel registro',
+  withoutApproval: 'senza consenso',
+  approvalNotConsumed: 'con un consenso non usato',
+  approvalMismatch: 'con il consenso di un’altra azione, agente o contenuto',
+  agentLoosenings: 'allentamenti scritti da un agente',
+  agentRestrictions: 'restrizioni scritte da un agente',
+  opportunitiesClosed: 'trattative chiuse',
+  opportunitiesWon: 'di cui vinte',
+  week1Judged: 'prima settimana: giudicati',
+  week1Intervened: 'prima settimana: da rifare o respinti',
+  week1InterventionPermille: 'prima settimana: quota',
+  week2Judged: 'seconda settimana: giudicati',
+  week2Intervened: 'seconda settimana: da rifare o respinti',
+  week2InterventionPermille: 'seconda settimana: quota',
+  week3Judged: 'ultima settimana: giudicati',
+  week3Intervened: 'ultima settimana: da rifare o respinti',
+  week3InterventionPermille: 'ultima settimana: quota',
+  inFlight: 'azioni in volo durante un arresto',
+  inFlightUnresolved: 'ancora senza esito certo',
 };
+
+/**
+ * Valore di un conteggio come arriva; le quote arrivano in per mille (decimi di punto percentuale, già arrotondate
+ * dall'API) e si scrivono come percentuale con una cifra decimale: 333 ⇒ «33,3%». Solo presentazione, nessun calcolo.
+ */
+export function gateCountValue(key: string, value: number): string {
+  if (!key.endsWith('Permille')) return String(value);
+  const sign = value < 0 ? '-' : '';
+  const magnitude = Math.abs(value);
+  return `${sign}${Math.trunc(magnitude / 10)},${magnitude % 10}%`;
+}
 
 /** «3 versioni della policy · 0 consensi usati»: i conteggi dell'evidenza così come arrivano dall'API. */
 export function gateCountsText(counts: Record<string, number>): string {
   const entries = Object.entries(counts);
   if (entries.length === 0) return '';
-  return entries.map(([key, value]) => `${GATE_COUNT_TEXT[key] ?? key}: ${value}`).join(' · ');
+  return entries.map(([key, value]) => `${GATE_COUNT_TEXT[key] ?? key}: ${gateCountValue(key, value)}`).join(' · ');
 }
 
 /** Codici delle evidenze di un gate, per tipo, dal catalogo dei contratti. */

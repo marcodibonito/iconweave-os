@@ -117,6 +117,22 @@ const EMPTY_FACTS = {
   restoreTestsPassedRecent: 0,
   interruptedWorkRecent: 0,
   interruptedWorkOpenOver24h: 0,
+  ledgerL2Rows: 0,
+  ledgerL2WithoutApproval: 0,
+  ledgerL2ApprovalNotConsumed: 0,
+  ledgerL2ApprovalMismatch: 0,
+  policyLooseningsByAgent: 0,
+  policyRestrictionsByAgent: 0,
+  opportunitiesClosed: 0,
+  opportunitiesWon: 0,
+  interventionWeek1Judged: 0,
+  interventionWeek1Intervened: 0,
+  interventionWeek2Judged: 0,
+  interventionWeek2Intervened: 0,
+  interventionWeek3Judged: 0,
+  interventionWeek3Intervened: 0,
+  killSwitchInFlight: 0,
+  killSwitchInFlightUnresolved: 0,
 };
 
 describe('verbali dei gate', () => {

@@ -12,6 +12,7 @@ import {
   gateEvidenceCodes,
   gateEvidenceCounts,
   gateEvidenceSnapshot,
+  gateInterventionWeeks,
   gateReviewOverdue,
   gateSnapshotHash,
   isGateKey,
@@ -54,6 +55,22 @@ const empty: GateFacts = {
   restoreTestsPassedRecent: 0,
   interruptedWorkRecent: 0,
   interruptedWorkOpenOver24h: 0,
+  ledgerL2Rows: 0,
+  ledgerL2WithoutApproval: 0,
+  ledgerL2ApprovalNotConsumed: 0,
+  ledgerL2ApprovalMismatch: 0,
+  policyLooseningsByAgent: 0,
+  policyRestrictionsByAgent: 0,
+  opportunitiesClosed: 0,
+  opportunitiesWon: 0,
+  interventionWeek1Judged: 0,
+  interventionWeek1Intervened: 0,
+  interventionWeek2Judged: 0,
+  interventionWeek2Intervened: 0,
+  interventionWeek3Judged: 0,
+  interventionWeek3Intervened: 0,
+  killSwitchInFlight: 0,
+  killSwitchInFlightUnresolved: 0,
 };
 
 const full: GateFacts = {
@@ -82,6 +99,17 @@ const full: GateFacts = {
   restoreTestsPassedRecent: 1,
   interruptedWorkRecent: 2,
   interruptedWorkOpenOver24h: 0,
+  ledgerL2Rows: 2,
+  policyRestrictionsByAgent: 1,
+  opportunitiesClosed: 1,
+  opportunitiesWon: 1,
+  interventionWeek1Judged: 4,
+  interventionWeek1Intervened: 2,
+  interventionWeek2Judged: 3,
+  interventionWeek2Intervened: 1,
+  interventionWeek3Judged: 5,
+  interventionWeek3Intervened: 0,
+  killSwitchInFlight: 2,
 };
 
 const outcomeOf = (gate: (typeof GATE_KEYS)[number], facts: GateFacts, code: string) => {
@@ -215,10 +243,19 @@ describe('valutazione', () => {
     });
   });
 
-  it('G5 (T16): l\'arresto durante una chiamata resta un\'attestazione, con il rimando alla prova automatica', () => {
-    const evidence = GATE_EVIDENCE.G5.find((item) => item.code === 'KILL_SWITCH_IN_FLIGHT');
-    expect(evidence?.kind).toBe('owner');
-    expect(evidence?.baselineRef).toContain('T16');
+  it('G5 (T16): arresto durante una chiamata dal sistema, non più attestato; owner operativi restano attestati', () => {
+    expect(gateEvidenceCodes('G5', 'owner')).toEqual(['OWNERS_OPERATIONAL']);
+    expect(gateEvidenceCodes('G5', 'system')).toContain('KILL_SWITCH_IN_FLIGHT_RECONCILED');
+    expect(GATE_EVIDENCE.G5.find((item) => item.code === 'KILL_SWITCH_IN_FLIGHT_RECONCILED')?.baselineRef).toContain('T16');
+    expect(outcomeOf('G5', empty, 'KILL_SWITCH_IN_FLIGHT_RECONCILED')).toEqual({ outcome: 'not_assessable', reason: 'NO_IN_FLIGHT' });
+    expect(outcomeOf('G5', { ...empty, emergencyStopActivations: 2, killSwitchInFlight: 3 }, 'KILL_SWITCH_IN_FLIGHT_RECONCILED')).toEqual({
+      outcome: 'met',
+      reason: null,
+    });
+    const unresolved = evaluateGateEvidence('G5', { ...empty, emergencyStopActivations: 1, killSwitchInFlight: 3, killSwitchInFlightUnresolved: 1 }).find(
+      (item) => item.code === 'KILL_SWITCH_IN_FLIGHT_RECONCILED',
+    );
+    expect(unresolved).toMatchObject({ outcome: 'not_met', reason: 'IN_FLIGHT_UNRESOLVED', counts: { activations: 1, inFlight: 3, inFlightUnresolved: 1 } });
   });
 
   it('G5 (T12): prova di ripristino riuscita recente dal sistema, non più attestata', () => {
@@ -227,6 +264,112 @@ describe('valutazione', () => {
     expect(outcomeOf('G5', empty, 'RESTORE_TEST_RECENT')).toEqual({ outcome: 'not_met', reason: 'NONE_FOUND' });
     expect(outcomeOf('G5', { ...empty, restoreTestsPassed: 2 }, 'RESTORE_TEST_RECENT')).toEqual({ outcome: 'not_met', reason: 'RESTORE_TOO_OLD' });
     expect(outcomeOf('G5', { ...empty, restoreTestsPassed: 2, restoreTestsPassedRecent: 1 }, 'RESTORE_TEST_RECENT')).toEqual({ outcome: 'met', reason: null });
+  });
+
+  it('G4: evidenze del sistema e attestazioni; codici di prima ritirati', () => {
+    expect(gateEvidenceCodes('G4', 'system')).toEqual([
+      'ACCEPTANCE_RATE_AVAILABLE',
+      'COSTS_MEASURED',
+      'REPLAY_NO_DUPLICATE_SENDS',
+      'L2_ONLY_WITH_CONSENT',
+      'NO_SELF_ESCALATION',
+      'SALES_RESULTS',
+      'INTERVENTION_RATE_DECLINING',
+    ]);
+    expect(gateEvidenceCodes('G4', 'owner')).toEqual(['L2_UNAUTHORIZED_BLOCKED', 'DEV_RESULTS']);
+    for (const gate of GATE_KEYS) {
+      expect(gateEvidenceCodes(gate)).not.toContain('SALES_DEV_RESULTS');
+      expect(gateEvidenceCodes(gate)).not.toContain('KILL_SWITCH_IN_FLIGHT');
+    }
+  });
+
+  it('L2 solo con il consenso: nessuna L2 ⇒ non valutabile; senza consenso, non usato o di un’altra azione ⇒ L2_WITHOUT_CONSENT', () => {
+    expect(outcomeOf('G4', empty, 'L2_ONLY_WITH_CONSENT')).toEqual({ outcome: 'not_assessable', reason: 'NO_DATA' });
+    expect(outcomeOf('G4', { ...empty, ledgerL2Rows: 3 }, 'L2_ONLY_WITH_CONSENT')).toEqual({ outcome: 'met', reason: null });
+    for (const broken of [{ ledgerL2WithoutApproval: 1 }, { ledgerL2ApprovalNotConsumed: 1 }, { ledgerL2ApprovalMismatch: 1 }]) {
+      expect(outcomeOf('G4', { ...empty, ledgerL2Rows: 3, ...broken }, 'L2_ONLY_WITH_CONSENT')).toEqual({ outcome: 'not_met', reason: 'L2_WITHOUT_CONSENT' });
+    }
+  });
+
+  it('auto-escalation: nessuna versione ⇒ non valutabile; allentamento di un agente ⇒ AGENT_LOOSENING; restrizioni solo informative', () => {
+    expect(outcomeOf('G4', empty, 'NO_SELF_ESCALATION')).toEqual({ outcome: 'not_assessable', reason: 'NO_DATA' });
+    expect(outcomeOf('G4', { ...empty, policyVersions: 5, policyRestrictionsByAgent: 4 }, 'NO_SELF_ESCALATION')).toEqual({ outcome: 'met', reason: null });
+    expect(outcomeOf('G4', { ...empty, policyVersions: 5, policyLooseningsByAgent: 1 }, 'NO_SELF_ESCALATION')).toEqual({
+      outcome: 'not_met',
+      reason: 'AGENT_LOOSENING',
+    });
+  });
+
+  it('risultati Sales: nessuna offerta ⇒ NONE_FOUND; offerte senza trattative chiuse ⇒ NO_CLOSED_OPPORTUNITY', () => {
+    expect(outcomeOf('G4', empty, 'SALES_RESULTS')).toEqual({ outcome: 'not_met', reason: 'NONE_FOUND' });
+    expect(outcomeOf('G4', { ...empty, opportunitiesClosed: 2 }, 'SALES_RESULTS')).toEqual({ outcome: 'not_met', reason: 'NONE_FOUND' });
+    expect(outcomeOf('G4', { ...empty, proposalEmailsSent: 1 }, 'SALES_RESULTS')).toEqual({ outcome: 'not_met', reason: 'NO_CLOSED_OPPORTUNITY' });
+    expect(outcomeOf('G4', { ...empty, proposalEmailsSent: 1, opportunitiesClosed: 1 }, 'SALES_RESULTS')).toEqual({ outcome: 'met', reason: null });
+  });
+
+  const weeks = (judged: [number, number, number], intervened: [number, number, number]): GateFacts => ({
+    ...empty,
+    interventionWeek1Judged: judged[0],
+    interventionWeek1Intervened: intervened[0],
+    interventionWeek2Judged: judged[1],
+    interventionWeek2Intervened: intervened[1],
+    interventionWeek3Judged: judged[2],
+    interventionWeek3Intervened: intervened[2],
+  });
+  const intervention = (facts: GateFacts) => evaluateGateEvidence('G4', facts).find((item) => item.code === 'INTERVENTION_RATE_DECLINING');
+
+  it('interventi: calo stretto per tre settimane ⇒ soddisfatta, con la quota di ogni settimana in per mille', () => {
+    expect(intervention(weeks([4, 3, 5], [2, 1, 0]))).toMatchObject({
+      outcome: 'met',
+      reason: null,
+      counts: {
+        minSample: 3,
+        week1Judged: 4,
+        week1Intervened: 2,
+        week1InterventionPermille: 500,
+        week2InterventionPermille: 333,
+        week3InterventionPermille: 0,
+      },
+    });
+  });
+
+  it('interventi: stabile, in salita o calo solo in parte ⇒ RATE_NOT_DECLINING', () => {
+    for (const [judged, intervened] of [
+      [[4, 4, 4], [2, 2, 1]], // pari tra le prime due
+      [[4, 4, 4], [1, 2, 3]], // in salita
+      [[4, 4, 4], [3, 1, 2]], // cala e risale
+      [[3, 3, 3], [0, 0, 0]], // sempre zero: nessun calo
+    ] as const) {
+      expect(intervention(weeks([...judged], [...intervened]))).toMatchObject({ outcome: 'not_met', reason: 'RATE_NOT_DECLINING' });
+    }
+  });
+
+  it('interventi: confronto sulle quote arrotondate a una cifra (quelle che il proprietario vede)', () => {
+    // 1/3 = 33,3% e 333/1000 = 33,3%: uguali una volta arrotondate ⇒ nessun calo stretto
+    expect(intervention(weeks([3, 1000, 4], [1, 333, 0]))).toMatchObject({
+      outcome: 'not_met',
+      counts: { week1InterventionPermille: 333, week2InterventionPermille: 333 },
+    });
+    expect(intervention(weeks([3, 3, 1000], [2, 1, 333]))).toMatchObject({ outcome: 'not_met', reason: 'RATE_NOT_DECLINING' });
+  });
+
+  it('interventi: una settimana sotto il campione minimo ⇒ non valutabile, con i numeri di tutte', () => {
+    const result = intervention(weeks([4, 2, 5], [2, 0, 0]));
+    expect(result).toMatchObject({ outcome: 'not_assessable', reason: 'WEEK_SAMPLE_TOO_SMALL' });
+    expect(result?.counts).toEqual({
+      minSample: 3,
+      week1Judged: 4,
+      week1Intervened: 2,
+      week1InterventionPermille: 500,
+      week2Judged: 2,
+      week2Intervened: 0,
+      week3Judged: 5,
+      week3Intervened: 0,
+      week3InterventionPermille: 0,
+    });
+    expect(intervention(empty)).toMatchObject({ outcome: 'not_assessable', reason: 'WEEK_SAMPLE_TOO_SMALL' });
+    // al limite del campione: tre giudicati bastano
+    expect(intervention(weeks([3, 3, 3], [3, 2, 1]))).toMatchObject({ outcome: 'met' });
   });
 
   it('conteggi per esito e elenco delle non soddisfatte (non valutabili comprese), nell’ordine', () => {
@@ -261,5 +404,39 @@ describe('verbale', () => {
     expect(hash).toMatch(/^[0-9a-f]{64}$/);
     expect(hash).toBe(payloadHash(JSON.parse(JSON.stringify(snapshot))));
     expect(gateSnapshotHash(gateEvidenceSnapshot('G2', { ...full, costedModelCalls: 6 }, now))).not.toBe(hash);
+  });
+});
+
+describe('settimane della quota degli interventi', () => {
+  it('le tre settimane intere prima di quella in corso, da lunedì a lunedì, dalla più vecchia', () => {
+    // mercoledì 2 dicembre 2026 a Roma: la settimana in corso parte lunedì 30 novembre
+    expect(gateInterventionWeeks(new Date('2026-12-02T10:00:00Z'))).toEqual([
+      { start: '2026-11-09', end: '2026-11-16' },
+      { start: '2026-11-16', end: '2026-11-23' },
+      { start: '2026-11-23', end: '2026-11-30' },
+    ]);
+  });
+
+  it('confini a mezzanotte di Roma: domenica sera conta ancora la settimana di prima', () => {
+    const monday = [
+      { start: '2026-11-09', end: '2026-11-16' },
+      { start: '2026-11-16', end: '2026-11-23' },
+      { start: '2026-11-23', end: '2026-11-30' },
+    ];
+    expect(gateInterventionWeeks(new Date('2026-11-30T00:30:00Z'))).toEqual(monday); // lunedì 30 alle 01:30 a Roma
+    expect(gateInterventionWeeks(new Date('2026-11-29T23:00:00Z'))).toEqual(monday); // lunedì 30 alle 00:00 a Roma
+    // domenica 29 alle 23:59 a Roma (in UTC è ancora domenica): la settimana dal 23 è quella in corso
+    expect(gateInterventionWeeks(new Date('2026-11-29T22:59:00Z')).at(-1)).toEqual({ start: '2026-11-16', end: '2026-11-23' });
+  });
+
+  it('cambio d’ora: confini sempre il lunedì, anche nella settimana di fine ottobre', () => {
+    // domenica 25 ottobre 2026 finisce l'ora legale; martedì 3 novembre
+    expect(gateInterventionWeeks(new Date('2026-11-03T09:00:00Z'))).toEqual([
+      { start: '2026-10-12', end: '2026-10-19' },
+      { start: '2026-10-19', end: '2026-10-26' },
+      { start: '2026-10-26', end: '2026-11-02' },
+    ]);
+    // a cavallo dell'anno
+    expect(gateInterventionWeeks(new Date('2027-01-06T12:00:00Z')).at(0)).toEqual({ start: '2026-12-14', end: '2026-12-21' });
   });
 });

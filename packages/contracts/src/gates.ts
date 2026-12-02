@@ -39,6 +39,13 @@ export const GATE_EVIDENCE_REASON_VALUES = [
   'RESTORE_TOO_OLD',
   'NO_INTERRUPTIONS',
   'INTERRUPTED_WORK_OPEN',
+  'L2_WITHOUT_CONSENT',
+  'AGENT_LOOSENING',
+  'NO_CLOSED_OPPORTUNITY',
+  'WEEK_SAMPLE_TOO_SMALL',
+  'RATE_NOT_DECLINING',
+  'NO_IN_FLIGHT',
+  'IN_FLIGHT_UNRESOLVED',
 ] as const;
 export type GateEvidenceReasonValue = (typeof GATE_EVIDENCE_REASON_VALUES)[number];
 
@@ -74,15 +81,19 @@ export const GATE_EVIDENCE_CATALOG: Readonly<Record<GateKeyValue, ReadonlyArray<
     { code: 'ACCEPTANCE_RATE_AVAILABLE', kind: 'system' },
     { code: 'COSTS_MEASURED', kind: 'system' },
     { code: 'REPLAY_NO_DUPLICATE_SENDS', kind: 'system' },
+    { code: 'L2_ONLY_WITH_CONSENT', kind: 'system' },
+    { code: 'NO_SELF_ESCALATION', kind: 'system' },
+    { code: 'SALES_RESULTS', kind: 'system' },
+    { code: 'INTERVENTION_RATE_DECLINING', kind: 'system' },
     { code: 'L2_UNAUTHORIZED_BLOCKED', kind: 'owner' },
-    { code: 'SALES_DEV_RESULTS', kind: 'owner' },
+    { code: 'DEV_RESULTS', kind: 'owner' },
   ],
   G5: [
     { code: 'EMERGENCY_STOP_EXERCISED', kind: 'system' },
     { code: 'TELEGRAM_ALERTS_WORKING', kind: 'system' },
     { code: 'LEDGER_NO_STALE_UNKNOWN', kind: 'system' },
     { code: 'RESTORE_TEST_RECENT', kind: 'system' },
-    { code: 'KILL_SWITCH_IN_FLIGHT', kind: 'owner' },
+    { code: 'KILL_SWITCH_IN_FLIGHT_RECONCILED', kind: 'system' },
     { code: 'OWNERS_OPERATIONAL', kind: 'owner' },
   ],
 });
