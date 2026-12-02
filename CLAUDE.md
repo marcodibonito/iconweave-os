@@ -2185,8 +2185,30 @@ cosa si toglie e che cosa mai, giorni in due passi con anteprima e conferma, val
 pulizie a pagine con la regola comune, «Pulisci adesso» con conferma), riga nel riepilogo di Impostazioni e in «Da
 guardare» della Home solo se l'ultima pulizia non è riuscita; etichette in `lib/retention-labels.ts`, moduli in
 `lib/retention-forms.ts`, componenti in `components/retention.tsx`; demo in `/anteprima-stile`.
-Prove: 4368 senza database (core 889, governor 129, contratti 491, database 70, integrations 366, API 128, worker 155,
-interfaccia 2140), 2121 su PostgreSQL reale (database 873, integrations 168, API 825, worker 255). Tutto il resto indicato qui
+Prova sotto carico (02/12/2026, Prompt 1 della puntata 67; baseline sezioni 13, 23 «Prova di capacità prima
+dell'espansione», 24, 27 e 28; Sprint 6 «stress test»; profilo pieno non ancora lanciato, soglie non approvate): `pnpm
+load:test` (`apps/worker/src/cli/load-test-main.ts`, codice in `apps/worker/src/load-test/`) non legge il `.env`, vuole
+`LOAD_TEST_DATABASE_URL` col database di servizio `postgres` (altrimenti rifiuto), crea `iw_load_<16 hex>` con le
+migrazioni (`createTestDatabase` accetta ora `{ name }` e cancella il database se le migrazioni falliscono) e lo cancella
+sempre, anche con Ctrl-C; solo fornitori finti, policy versionata vera con le capability concesse; nessuna migrazione,
+nessuna tabella nuova. Profili `LOAD_TEST_PROFILES` `piccolo` (circa 6 s, gira in `pnpm test:db` con
+`load-test.db.test.ts`) e `pieno` (stimato circa 4 minuti, del proprietario). Scenari con misure, controlli e soglie:
+consegne ripetute (N azioni L1 consegnate K volte da due Tool Gateway ⇒ N chiamate, N righe, nessun doppio effetto),
+L2 senza consenso (le 6 operazioni L2, comprese quelle che salgono a L2 con invitati, in 8 varianti: assente, in attesa,
+payload diverso, scaduto, revocato, rifiutato, consumato, altra azienda ⇒ 100% fermate, zero chiamate), consensi in
+corsa (M email eseguite due volte insieme ⇒ un consumo e un effetto ciascuna), arresto a metà (dopo l'arresto tutto
+negato `EMERGENCY_STOP`, nessuna chiamata nuova, gli incerti in volo riconciliati con prova), coda e briefing insieme
+(lavori pg-boss su una coda della prova e un briefing del CEO dalla coda `agent-report` con `FakeLLMProvider`), database
+(connessioni, lock, deadlock campionati ogni 250 ms) e processo (RSS, heap, CPU, `os.loadavg`). Regole pure in
+`packages/core/src/load-test-rules.ts` (percentili nearest-rank, `PROPOSED_LOAD_THRESHOLDS` proposte e mai approvate, un
+controllo fallito fa fallire la prova, una soglia superata no), schema del rapporto in
+`packages/contracts/src/load-test.ts`; rapporto JSON e Markdown in italiano (`--output`, predefinita `docs/capacita/`,
+nome `prova-carico-<AAAAMMGG-HHMMSS UTC>-<profilo>`) con macchina, versione del codice, scenari, concorrenza sostenibile
+osservata e quando ripetere la prova, indirizzo con la password mascherata; uscita 1 se un controllo fallisce o il
+database non viene cancellato. Nessun difetto del dominio trovato col profilo piccolo. Le attestazioni
+`L2_UNAUTHORIZED_BLOCKED` (G4) e `KILL_SWITCH_IN_FLIGHT` (G5) citano il comando e il rapporto (`lib/gate-labels.ts`).
+Prove: 4406 senza database (core 900, governor 129, contratti 491, database 70, integrations 366, API 128, worker 162,
+interfaccia 2140), 2123 su PostgreSQL reale (database 873, integrations 168, API 825, worker 257). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.
@@ -2323,6 +2345,8 @@ pnpm calendar:setup      # consenso OAuth del calendario (solo calendar.app.crea
 pnpm backup:setup        # genera la chiave dei backup (AES-256), la scrive in .env (600) come BACKUP_ENCRYPTION_KEY e la
                          # mostra UNA volta sola: conservala nel password manager, senza la chiave le copie non si leggono;
                          # solo nel proprio terminale
+pnpm load:test           # prova sotto carico su un database usa e getta iw_load_* (LOAD_TEST_DATABASE_URL verso il
+                         # database postgres, mai il .env); --profilo piccolo|pieno, rapporto in docs/capacita/
 pnpm chatgpt:setup       # «Sign in with ChatGPT» dal browser (app locale, registrazione dinamica): salva le
                          # credenziali in CHATGPT_CREDENTIALS_FILE (fuori dal repository, 600) senza mostrarle; solo
                          # nel proprio terminale; --riautorizza rifà l'accesso con il client già rilasciato
