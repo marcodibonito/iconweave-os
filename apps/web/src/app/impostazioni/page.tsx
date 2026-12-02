@@ -1,5 +1,6 @@
 import type {
   BackupSummaryResponse,
+  RetentionSummaryResponse,
   InterruptedWorkSummaryResponse,
   EmergencyStopResponse,
   FicWriteConnectionResponse,
@@ -23,6 +24,7 @@ import { actionsSummaryText } from '../../lib/action-labels';
 import { gateSummaryText } from '../../lib/gate-labels';
 import { BACKUP_HREF, backupSummaryText } from '../../lib/backup-labels';
 import { INTERRUPTED_WORK_HREF, interruptedSummaryText } from '../../lib/interrupted-work-labels';
+import { RETENTION_HREF, retentionSummaryText } from '../../lib/retention-labels';
 import { requireOwner } from '../../lib/session';
 import { getThemeSettings } from '../../lib/theme-data';
 import { THEME_NAME } from '../../lib/theme-labels';
@@ -38,7 +40,7 @@ const BASE = '/impostazioni';
 export default async function SettingsPage() {
   const owner = await requireOwner();
   if (!owner) return <ServiceUnavailable retryHref={BASE} />;
-  const [stop, policy, agents, ledger, telegram, theme, models, modelConnection, gates, ficWrite, backups, interrupted] = await Promise.all([
+  const [stop, policy, agents, ledger, telegram, theme, models, modelConnection, gates, ficWrite, backups, interrupted, retention] = await Promise.all([
     getEmergencyStop(),
     getPolicy(),
     getAgents(),
@@ -51,6 +53,7 @@ export default async function SettingsPage() {
     apiGet<FicWriteConnectionResponse>('/fic/write-connection'),
     apiGet<BackupSummaryResponse>('/backups/summary'),
     apiGet<InterruptedWorkSummaryResponse>('/interrupted-work/summary'),
+    apiGet<RetentionSummaryResponse>('/retention'),
   ]);
   if (stop.kind === 'unreachable' || policy.kind === 'unreachable' || agents.kind === 'unreachable') {
     return <ServiceUnavailable retryHref={BASE} />;
@@ -133,6 +136,10 @@ export default async function SettingsPage() {
                   value:
                     interrupted.kind !== 'ok' ? 'Non disponibile' : <Link href={INTERRUPTED_WORK_HREF}>{interruptedSummaryText(interrupted.data)}</Link>,
                 },
+                // Conservazione dei dati: la riga compare solo se l'ultima pulizia non è riuscita.
+                ...(retention.kind === 'ok' && retentionSummaryText(retention.data) !== null
+                  ? [{ label: 'Conservazione dei dati', value: <Link href={RETENTION_HREF}>{retentionSummaryText(retention.data)}</Link> }]
+                  : []),
                 {
                   label: "Tema dell'interfaccia",
                   value: <Link href="/impostazioni/tema">{theme ? THEME_NAME[theme.theme] : 'Non disponibile: vale Green'}</Link>,

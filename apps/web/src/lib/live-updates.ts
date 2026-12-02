@@ -24,7 +24,7 @@ export const EVENT_STREAM_URL = '/eventi';
 export const SHELL_TOPICS: readonly DomainEventTopic[] = ['approvals', 'mail', 'tasks', 'ledger', 'notifications', 'company'];
 
 /** Argomenti in più della Home: briefing e rapporti, importazioni (fatture), calendario, iniziative, backup; confronti non servono. */
-export const HOME_TOPICS: readonly DomainEventTopic[] = ['reports', 'imports', 'calendar', 'initiatives', 'backups'];
+export const HOME_TOPICS: readonly DomainEventTopic[] = ['reports', 'imports', 'calendar', 'initiatives', 'backups', 'retention'];
 
 /** Unione degli argomenti registrati (struttura e pagina), senza doppioni. */
 export function topicSet(registrations: Iterable<readonly string[]>): ReadonlySet<DomainEventTopic> {

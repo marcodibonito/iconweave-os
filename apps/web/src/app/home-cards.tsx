@@ -6,6 +6,7 @@ import {
   type AgentReportListItem,
   type AgentTaskSummaryResponse,
   type BackupSummaryResponse,
+  type RetentionSummaryResponse,
   type InterruptedWorkSummaryResponse,
   type AgentReportResponse,
   type ApprovalResponse,
@@ -49,6 +50,7 @@ import { operationLabel } from '../lib/governance-labels';
 import { clientNames } from '../lib/lookups';
 import { BUDGET_HREF, budgetWatch } from '../lib/model-budget-labels';
 import { BACKUP_HREF, backupWatch } from '../lib/backup-labels';
+import { RETENTION_HREF, retentionWatch } from '../lib/retention-labels';
 import { INTERRUPTED_WORK_HREF, interruptedWatch } from '../lib/interrupted-work-labels';
 import { chatgptReauthorizationWatch, modelWatch } from '../lib/model-labels';
 import { notificationWatch } from '../lib/notification-labels';
@@ -211,7 +213,7 @@ interface WatchItem {
  * che c'è; il primo è in rilievo.
  */
 export async function WatchCard({ className }: { className: string }) {
-  const [approvals, latestApproval, ledger, mail, drafts, calendar, reviews, anomalies, finance, uncertainEmails, approvedEmails, notifications, models, modelConnection, modelAssignments, latestReport, tasks, backups, interrupted] = await Promise.all([
+  const [approvals, latestApproval, ledger, mail, drafts, calendar, reviews, anomalies, finance, uncertainEmails, approvedEmails, notifications, models, modelConnection, modelAssignments, latestReport, tasks, backups, interrupted, retention] = await Promise.all([
     apiGet<ApprovalSummaryResponse>('/approvals/summary'),
     apiGet<ListResponse<ApprovalResponse>>('/approvals?status=PENDING&presentationState=presented&limit=1'),
     apiGet<LedgerSummaryResponse>('/ledger/summary'),
@@ -242,6 +244,8 @@ export async function WatchCard({ className }: { className: string }) {
     apiGet<BackupSummaryResponse>('/backups/summary'),
     // Lavoro interrotto (worker fermato o perso, presa in carico scaduta, azioni incerte): solo se c'è da riprendere.
     apiGet<InterruptedWorkSummaryResponse>('/interrupted-work/summary'),
+    // Conservazione dei dati: solo se l'ultima pulizia degli eventi non è riuscita.
+    apiGet<RetentionSummaryResponse>('/retention'),
   ]);
   const items: WatchItem[] = [];
   if (approvals.kind === 'ok' && approvals.data.pending > 0) {
@@ -433,6 +437,17 @@ export async function WatchCard({ className }: { className: string }) {
       detail: interruptedIssue.detail,
       tone: interruptedIssue.tone,
       meta: [<span key="rip"><ShieldIcon size={13} /> {interruptedIssue.meta}</span>],
+    });
+  }
+  const retentionIssue = retention.kind === 'ok' ? retentionWatch(retention.data) : null;
+  if (retentionIssue) {
+    items.push({
+      key: 'conservazione',
+      title: retentionIssue.title,
+      href: RETENTION_HREF,
+      detail: retentionIssue.detail,
+      tone: retentionIssue.tone,
+      meta: [<span key="cons"><ClockIcon size={13} /> {retentionIssue.meta}</span>],
     });
   }
   const failed = [approvals, ledger, mail, drafts].every((result) => result.kind !== 'ok');

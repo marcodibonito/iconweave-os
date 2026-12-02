@@ -3,7 +3,8 @@ import {
   EVENT_STREAM_REPLAY_MAX,
   parseLastEventId,
 } from '@iconweave/contracts';
-import { type DomainEventRow, readDomainEventsAfter, readLastDomainEventId } from '@iconweave/database';
+import { retentionResetNeeded } from '@iconweave/core';
+import { type DomainEventRow, maxDeletedDomainEventId, readDomainEventsAfter, readLastDomainEventId } from '@iconweave/database';
 import type { OwnerContext } from '../auth/auth.service.js';
 import { AuthService } from '../auth/auth.service.js';
 import { AuthError } from '../auth/auth.errors.js';
@@ -121,6 +122,11 @@ export class EventsController {
             limit: EVENT_STREAM_REPLAY_MAX + 1,
           });
           if (replay.length > EVENT_STREAM_REPLAY_MAX) {
+            reset = true;
+            replay = [];
+          } else if (retentionResetNeeded(resumeFrom, await maxDeletedDomainEventId(this.database.db, owner.organizationId))) {
+            // la pulizia della conservazione ha tolto eventi dell'azienda successivi a quello visto: la ripresa sarebbe
+            // incompleta. Letto DOPO la ripresa: una pulizia in corsa al più provoca un `reset` in più, mai un buco.
             reset = true;
             replay = [];
           }

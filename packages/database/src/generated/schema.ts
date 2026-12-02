@@ -388,6 +388,7 @@ export const workerInstances = pgTable("worker_instances", {
 	hostHash: text("host_hash"),
 }, (table) => [
 	index("worker_instances_alive_idx").using("btree", table.lastSeenAt.asc().nullsLast().op("timestamptz_ops")).where(sql`(stopped_at IS NULL)`),
+	index("worker_instances_closed_idx").using("btree", table.lastSeenAt.asc().nullsLast().op("timestamptz_ops")),
 	check("worker_instances_code_version_ck", sql`(code_version IS NULL) OR (code_version ~ '^[A-Za-z0-9._+-]{1,60}$'::text)`),
 	check("worker_instances_host_hash_ck", sql`(host_hash IS NULL) OR (host_hash ~ '^[0-9a-f]{12}$'::text)`),
 	check("worker_instances_times_ck", sql`(last_seen_at >= started_at) AND ((stopped_at IS NULL) OR (stopped_at >= started_at))`),
@@ -427,6 +428,7 @@ export const importRuns = pgTable("import_runs", {
 	workerInstanceId: uuid("worker_instance_id"),
 }, (table) => [
 	index("import_runs_worker_instance_idx").using("btree", table.workerInstanceId.asc().nullsLast().op("uuid_ops")).where(sql`(status = 'running'::text)`),
+	index("import_runs_worker_instance_ref_idx").using("btree", table.workerInstanceId.asc().nullsLast().op("uuid_ops")).where(sql`(worker_instance_id IS NOT NULL)`),
 	foreignKey({
 			columns: [table.workerInstanceId],
 			foreignColumns: [workerInstances.id],
@@ -788,6 +790,7 @@ export const mailRuns = pgTable("mail_runs", {
 	workerInstanceId: uuid("worker_instance_id"),
 }, (table) => [
 	index("mail_runs_worker_instance_idx").using("btree", table.workerInstanceId.asc().nullsLast().op("uuid_ops")).where(sql`(status = 'running'::text)`),
+	index("mail_runs_worker_instance_ref_idx").using("btree", table.workerInstanceId.asc().nullsLast().op("uuid_ops")).where(sql`(worker_instance_id IS NOT NULL)`),
 	foreignKey({
 			columns: [table.workerInstanceId],
 			foreignColumns: [workerInstances.id],
@@ -942,6 +945,7 @@ export const calendarSyncRuns = pgTable("calendar_sync_runs", {
 	workerInstanceId: uuid("worker_instance_id"),
 }, (table) => [
 	index("calendar_sync_runs_worker_instance_idx").using("btree", table.workerInstanceId.asc().nullsLast().op("uuid_ops")).where(sql`(status = 'running'::text)`),
+	index("calendar_sync_runs_worker_instance_ref_idx").using("btree", table.workerInstanceId.asc().nullsLast().op("uuid_ops")).where(sql`(worker_instance_id IS NOT NULL)`),
 	foreignKey({
 			columns: [table.workerInstanceId],
 			foreignColumns: [workerInstances.id],
@@ -1510,6 +1514,7 @@ export const modelComparisonItems = pgTable("model_comparison_items", {
 	workerInstanceId: uuid("worker_instance_id"),
 }, (table) => [
 	index("model_comparison_items_worker_instance_idx").using("btree", table.workerInstanceId.asc().nullsLast().op("uuid_ops")).where(sql`(status = 'running'::text)`),
+	index("model_comparison_items_worker_instance_ref_idx").using("btree", table.workerInstanceId.asc().nullsLast().op("uuid_ops")).where(sql`(worker_instance_id IS NOT NULL)`),
 	foreignKey({
 			columns: [table.workerInstanceId],
 			foreignColumns: [workerInstances.id],
@@ -2494,8 +2499,9 @@ export const auditEvents = pgTable("audit_events", {
 	check("audit_events_agent_report_verdict_ck", sql`(kind <> 'agent_report_verdict'::text) OR (actor_kind = 'owner'::text)`),
 	check("audit_events_manual_baseline_ck", sql`(kind <> 'manual_baseline_changed'::text) OR ((actor_kind = 'owner'::text) AND (btrim(COALESCE(reason, ''::text)) <> ''::text))`),
 	check("audit_events_approval_presented_ck", sql`(kind <> 'approval_presented'::text) OR (((details ->> 'presentation'::text) = ANY (ARRAY['cap'::text, 'urgent'::text, 'owner_early'::text])) AND ((actor_kind = 'owner'::text) = ((details ->> 'presentation'::text) = 'owner_early'::text)) AND (actor_kind = ANY (ARRAY['owner'::text, 'system'::text])))`),
-	check("audit_events_kind_ck", sql`kind = ANY (ARRAY['governor_decision'::text, 'action_result'::text, 'reconciliation'::text, 'policy_changed'::text, 'policy_change_rejected'::text, 'emergency_stop_activated'::text, 'emergency_stop_released'::text, 'approval_requested'::text, 'approval_approved'::text, 'approval_rejected'::text, 'approval_revoked'::text, 'approval_consumed'::text, 'approval_expired'::text, 'approval_requeued'::text, 'approval_presented'::text, 'reconciliation_requested'::text, 'reconciliation_manual'::text, 'model_catalog_changed'::text, 'model_assignment_changed'::text, 'model_override_created'::text, 'model_override_revoked'::text, 'model_budget_changed'::text, 'agent_report_schedule_changed'::text, 'model_comparison_created'::text, 'model_comparison_revealed'::text, 'model_comparison_cancelled'::text, 'internal_cost_changed'::text, 'agent_report_verdict'::text, 'manual_baseline_changed'::text, 'gate_decision_recorded'::text, 'backup_settings_changed'::text])`),
+	check("audit_events_kind_ck", sql`kind = ANY (ARRAY['governor_decision'::text, 'action_result'::text, 'reconciliation'::text, 'policy_changed'::text, 'policy_change_rejected'::text, 'emergency_stop_activated'::text, 'emergency_stop_released'::text, 'approval_requested'::text, 'approval_approved'::text, 'approval_rejected'::text, 'approval_revoked'::text, 'approval_consumed'::text, 'approval_expired'::text, 'approval_requeued'::text, 'approval_presented'::text, 'reconciliation_requested'::text, 'reconciliation_manual'::text, 'model_catalog_changed'::text, 'model_assignment_changed'::text, 'model_override_created'::text, 'model_override_revoked'::text, 'model_budget_changed'::text, 'agent_report_schedule_changed'::text, 'model_comparison_created'::text, 'model_comparison_revealed'::text, 'model_comparison_cancelled'::text, 'internal_cost_changed'::text, 'agent_report_verdict'::text, 'manual_baseline_changed'::text, 'gate_decision_recorded'::text, 'backup_settings_changed'::text, 'retention_settings_changed'::text])`),
 	check("audit_events_backup_settings_ck", sql`(kind <> 'backup_settings_changed'::text) OR ((actor_kind = 'owner'::text) AND (actor_user_id IS NOT NULL))`),
+	check("audit_events_retention_settings_ck", sql`(kind <> 'retention_settings_changed'::text) OR ((actor_kind = 'owner'::text) AND (actor_user_id IS NOT NULL))`),
 	check("audit_events_gate_decision_ck", sql`(kind <> 'gate_decision_recorded'::text) OR ((actor_kind = 'owner'::text) AND (actor_user_id IS NOT NULL) AND COALESCE(((details ->> 'gateKey'::text) = ANY (ARRAY['G1'::text, 'G2'::text, 'G3'::text, 'G4'::text, 'G5'::text])), false) AND (btrim(COALESCE(reason, ''::text)) <> ''::text))`),
 ]);
 
@@ -3535,6 +3541,7 @@ export const agentReports = pgTable("agent_reports", {
 	resumesReportId: uuid("resumes_report_id"),
 }, (table) => [
 	index("agent_reports_worker_instance_idx").using("btree", table.workerInstanceId.asc().nullsLast().op("uuid_ops")).where(sql`(status = 'running'::text)`),
+	index("agent_reports_worker_instance_ref_idx").using("btree", table.workerInstanceId.asc().nullsLast().op("uuid_ops")).where(sql`(worker_instance_id IS NOT NULL)`),
 	foreignKey({
 			columns: [table.workerInstanceId],
 			foreignColumns: [workerInstances.id],
@@ -3860,7 +3867,7 @@ export const domainEvents = pgTable("domain_events", {
 			name: "domain_events_organization_id_fkey"
 		}),
 	check("domain_events_entity_type_ck", sql`entity_type ~ '^[a-z_]{1,40}$'::text`),
-	check("domain_events_topic_ck", sql`topic = ANY (ARRAY['approvals'::text, 'reports'::text, 'tasks'::text, 'ledger'::text, 'mail'::text, 'imports'::text, 'calendar'::text, 'notifications'::text, 'comparisons'::text, 'company'::text, 'initiatives'::text, 'backups'::text])`),
+	check("domain_events_topic_ck", sql`topic = ANY (ARRAY['approvals'::text, 'reports'::text, 'tasks'::text, 'ledger'::text, 'mail'::text, 'imports'::text, 'calendar'::text, 'notifications'::text, 'comparisons'::text, 'company'::text, 'initiatives'::text, 'backups'::text, 'retention'::text])`),
 ]);
 
 export const invoiceBalances = pgView("invoice_balances", {	invoiceId: uuid("invoice_id"),
@@ -3934,6 +3941,7 @@ export const backupRuns = pgTable("backup_runs", {
 	workerInstanceId: uuid("worker_instance_id"),
 }, (table) => [
 	index("backup_runs_worker_instance_idx").using("btree", table.workerInstanceId.asc().nullsLast().op("uuid_ops")).where(sql`(status = 'running'::text)`),
+	index("backup_runs_worker_instance_ref_idx").using("btree", table.workerInstanceId.asc().nullsLast().op("uuid_ops")).where(sql`(worker_instance_id IS NOT NULL)`),
 	foreignKey({
 			columns: [table.workerInstanceId],
 			foreignColumns: [workerInstances.id],
@@ -3993,4 +4001,91 @@ export const backupStatus = pgTable("backup_status", {
 	check("backup_status_configured_ck", sql`configured = (cardinality(issues) = 0)`),
 	check("backup_status_fingerprint_ck", sql`(configured AND (key_fingerprint ~ '^[0-9a-f]{16}$'::text)) OR ((NOT configured) AND ((key_fingerprint IS NULL) OR (key_fingerprint ~ '^[0-9a-f]{16}$'::text)))`),
 	check("backup_status_issues_ck", sql`issues <@ ARRAY['KEY_MISSING'::text, 'KEY_INVALID'::text, 'DIR_MISSING'::text, 'DIR_NOT_ABSOLUTE'::text, 'DIR_INSIDE_PROJECT'::text, 'DUMP_COMMAND_MISSING'::text, 'RESTORE_COMMAND_MISSING'::text, 'COMMAND_INVALID'::text]`),
+]);
+
+export const retentionSettingsVersions = pgTable("retention_settings_versions", {
+	id: uuid().defaultRandom().primaryKey().notNull(),
+	organizationId: uuid("organization_id").notNull(),
+	version: integer().notNull(),
+	domainEventsDays: integer("domain_events_days").notNull(),
+	reason: text(),
+	createdBy: uuid("created_by").notNull(),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+}, (table) => [
+	foreignKey({
+			columns: [table.organizationId],
+			foreignColumns: [organizations.id],
+			name: "retention_settings_versions_organization_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId, table.createdBy],
+			foreignColumns: [users.organizationId, users.id],
+			name: "retention_settings_versions_created_by_fkey"
+		}),
+	unique("retention_settings_versions_organization_id_id_uq").on(table.id, table.organizationId),
+	unique("retention_settings_versions_version_uq").on(table.organizationId, table.version),
+	check("retention_settings_versions_version_ck", sql`version >= 1`),
+	check("retention_settings_versions_days_ck", sql`(domain_events_days >= 1) AND (domain_events_days <= 365)`),
+	check("retention_settings_versions_reason_ck", sql`(reason IS NULL) OR ((btrim(reason) <> ''::text) AND (char_length(reason) <= 500))`),
+]);
+
+export const retentionRuns = pgTable("retention_runs", {
+	id: uuid().defaultRandom().primaryKey().notNull(),
+	organizationId: uuid("organization_id"),
+	origin: text().notNull(),
+	status: text().default('queued').notNull(),
+	requestedBy: uuid("requested_by"),
+	scheduledFor: date("scheduled_for"),
+	settingsVersionId: uuid("settings_version_id"),
+	queuedAt: timestamp("queued_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	startedAt: timestamp("started_at", { withTimezone: true, mode: 'string' }),
+	finishedAt: timestamp("finished_at", { withTimezone: true, mode: 'string' }),
+	leaseUntil: timestamp("lease_until", { withTimezone: true, mode: 'string' }),
+	cutoffAt: timestamp("cutoff_at", { withTimezone: true, mode: 'string' }),
+	domainEventsDeleted: integer("domain_events_deleted").default(0).notNull(),
+	workerInstancesDeleted: integer("worker_instances_deleted").default(0).notNull(),
+	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
+	domainEventsMaxDeletedId: bigint("domain_events_max_deleted_id", { mode: "number" }),
+	moreRemaining: boolean("more_remaining"),
+	errorCode: text("error_code"),
+	workerInstanceId: uuid("worker_instance_id"),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+}, (table) => [
+	uniqueIndex("retention_runs_active_uq").using("btree", sql`COALESCE(organization_id, '00000000-0000-0000-0000-000000000000'::uuid)`).where(sql`(status = ANY (ARRAY['queued'::text, 'running'::text]))`),
+	index("retention_runs_max_deleted_idx").using("btree", table.organizationId.asc().nullsLast().op("int8_ops"), table.domainEventsMaxDeletedId.asc().nullsLast().op("int8_ops")).where(sql`(domain_events_max_deleted_id IS NOT NULL)`),
+	index("retention_runs_organization_idx").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.queuedAt.desc().nullsFirst().op("timestamptz_ops")),
+	uniqueIndex("retention_runs_scheduled_uq").using("btree", sql`COALESCE(organization_id, '00000000-0000-0000-0000-000000000000'::uuid)`, sql`scheduled_for`).where(sql`(origin = 'scheduled'::text)`),
+	index("retention_runs_worker_instance_idx").using("btree", table.workerInstanceId.asc().nullsLast().op("uuid_ops")).where(sql`(status = 'running'::text)`),
+	index("retention_runs_worker_instance_ref_idx").using("btree", table.workerInstanceId.asc().nullsLast().op("uuid_ops")).where(sql`(worker_instance_id IS NOT NULL)`),
+	foreignKey({
+			columns: [table.organizationId, table.settingsVersionId],
+			foreignColumns: [retentionSettingsVersions.organizationId, retentionSettingsVersions.id],
+			name: "retention_runs_settings_version_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId, table.requestedBy],
+			foreignColumns: [users.organizationId, users.id],
+			name: "retention_runs_requested_by_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId],
+			foreignColumns: [organizations.id],
+			name: "retention_runs_organization_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.workerInstanceId],
+			foreignColumns: [workerInstances.id],
+			name: "retention_runs_worker_instance_id_fkey"
+		}),
+	check("retention_runs_origin_ck", sql`origin = ANY (ARRAY['scheduled'::text, 'manual'::text])`),
+	check("retention_runs_status_ck", sql`status = ANY (ARRAY['queued'::text, 'running'::text, 'completed'::text, 'failed'::text])`),
+	check("retention_runs_origin_fields_ck", sql`((origin = 'manual'::text) AND (organization_id IS NOT NULL) AND (requested_by IS NOT NULL) AND (scheduled_for IS NULL)) OR ((origin = 'scheduled'::text) AND (requested_by IS NULL) AND (scheduled_for IS NOT NULL))`),
+	check("retention_runs_scope_ck", sql`(organization_id IS NULL) = (settings_version_id IS NULL)`),
+	check("retention_runs_counts_ck", sql`((domain_events_deleted >= 0) AND (domain_events_deleted <= 200000)) AND ((worker_instances_deleted >= 0) AND (worker_instances_deleted <= 200000)) AND ((organization_id IS NOT NULL) OR (domain_events_deleted = 0)) AND ((organization_id IS NULL) OR (worker_instances_deleted = 0))`),
+	check("retention_runs_max_deleted_ck", sql`((domain_events_deleted = 0) = (domain_events_max_deleted_id IS NULL)) AND ((domain_events_max_deleted_id IS NULL) OR (domain_events_max_deleted_id > 0))`),
+	check("retention_runs_status_times_ck", sql`((status = 'queued'::text) AND (started_at IS NULL) AND (finished_at IS NULL) AND (lease_until IS NULL) AND (cutoff_at IS NULL)) OR ((status = 'running'::text) AND (started_at IS NOT NULL) AND (finished_at IS NULL) AND (lease_until IS NOT NULL) AND (cutoff_at IS NOT NULL)) OR ((status = 'completed'::text) AND (started_at IS NOT NULL) AND (finished_at IS NOT NULL) AND (lease_until IS NULL) AND (cutoff_at IS NOT NULL)) OR ((status = 'failed'::text) AND (finished_at IS NOT NULL) AND (lease_until IS NULL))`),
+	check("retention_runs_order_ck", sql`((started_at IS NULL) OR (started_at >= queued_at)) AND ((finished_at IS NULL) OR (finished_at >= COALESCE(started_at, queued_at)))`),
+	check("retention_runs_more_ck", sql`(status = 'completed'::text) = (more_remaining IS NOT NULL)`),
+	check("retention_runs_error_ck", sql`((status = 'failed'::text) = (error_code IS NOT NULL)) AND ((error_code IS NULL) OR (error_code = ANY (ARRAY['SETTINGS_MISSING'::text, 'CLEANUP_FAILED'::text, 'LEASE_EXPIRED'::text, 'QUEUE_EXPIRED'::text, 'WORKER_STOPPED'::text, 'WORKER_LOST'::text])))`),
+	check("retention_runs_worker_instance_ck", sql`(worker_instance_id IS NULL) OR (started_at IS NOT NULL)`),
 ]);

@@ -3,6 +3,7 @@ import type {
   ActionErrorCode,
   AgentTaskErrorCode,
   BackupApiErrorCode,
+  RetentionApiErrorCode,
   BankErrorCode,
   ExpenseErrorCode,
   GateErrorCode,
@@ -111,6 +112,7 @@ export type DomainErrorCode =
   | ActionErrorCode
   // backup cifrati e prova di ripristino
   | BackupApiErrorCode
+  | RetentionApiErrorCode
   // flusso degli eventi in tempo reale: troppi flussi aperti per la stessa sessione
   | 'EVENT_STREAM_LIMIT'
   | CommissionRuleCode;
@@ -136,6 +138,12 @@ const statusByCode: Record<DomainErrorCode, number> = {
   BACKUP_NOT_RESTORABLE: 409,
   BACKUP_SETTINGS_VERSION_CONFLICT: 409,
   BACKUP_SETTINGS_INVALID: 422,
+  // conservazione: una sola pulizia alla volta per azienda (corpo con `runId`); senza impostazioni nessuna pulizia;
+  // impostazioni cambiate da un'altra pagina; valore non ammesso (`field`)
+  RETENTION_RUN_PENDING: 409,
+  RETENTION_SETTINGS_MISSING: 409,
+  RETENTION_SETTINGS_VERSION_CONFLICT: 409,
+  RETENTION_SETTINGS_INVALID: 422,
   // il Governor nega l'invio (per esempio capability mancante): nessuna email, nessuna richiesta di consenso
   OUTBOUND_EMAIL_DENIED: 422,
   // destinatario che non è l'indirizzo del record in anagrafica

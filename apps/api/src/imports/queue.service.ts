@@ -18,6 +18,8 @@ import {
   MODEL_COMPARISON_QUEUE_OPTIONS,
   NOTIFICATION_TICK_QUEUE,
   NOTIFICATION_TICK_QUEUE_OPTIONS,
+  RETENTION_RUN_QUEUE,
+  RETENTION_RUN_QUEUE_OPTIONS,
 } from '@iconweave/contracts';
 import { sql } from '@iconweave/database';
 import { fromDrizzle, PgBoss } from 'pg-boss';
@@ -35,6 +37,7 @@ const QUEUES = {
   [AGENT_REPORT_QUEUE]: AGENT_REPORT_QUEUE_OPTIONS,
   [MODEL_COMPARISON_QUEUE]: MODEL_COMPARISON_QUEUE_OPTIONS,
   [BACKUP_RUN_QUEUE]: BACKUP_RUN_QUEUE_OPTIONS,
+  [RETENTION_RUN_QUEUE]: RETENTION_RUN_QUEUE_OPTIONS,
 } as const;
 export type QueueName = Exclude<
   keyof typeof QUEUES,
@@ -44,6 +47,7 @@ export type QueueName = Exclude<
   | typeof AGENT_REPORT_QUEUE
   | typeof MODEL_COMPARISON_QUEUE
   | typeof BACKUP_RUN_QUEUE
+  | typeof RETENTION_RUN_QUEUE
 >;
 
 /** Stati di pg-boss in cui un lavoro è ancora da fare o in corso. */
@@ -127,6 +131,17 @@ export class QueueService implements OnApplicationShutdown {
     const boss = await this.start();
     return async (tx, job) => {
       await boss.send(BACKUP_RUN_QUEUE, job, { db: fromDrizzle(tx, sql) });
+    };
+  }
+
+  /**
+   * Accodamento di una pulizia della conservazione (`{runId}`), nella transazione che scrive la riga in coda: o entrambe o
+   * nessuna. Nessun ritentativo automatico.
+   */
+  async readyRetention(): Promise<(tx: Transaction, job: { runId: string }) => Promise<void>> {
+    const boss = await this.start();
+    return async (tx, job) => {
+      await boss.send(RETENTION_RUN_QUEUE, job, { db: fromDrizzle(tx, sql) });
     };
   }
 

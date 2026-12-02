@@ -56,6 +56,7 @@ const describeClosed = (closed: ClosedExecutions): string =>
     closed.imports && `${closed.imports} importazioni`,
     closed.mail && `${closed.mail} letture della posta`,
     closed.calendar && `${closed.calendar} sincronizzazioni`,
+    closed.retention && `${closed.retention} pulizie della conservazione`,
   ]
     .filter(Boolean)
     .join(', ');

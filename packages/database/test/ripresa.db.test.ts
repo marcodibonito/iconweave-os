@@ -126,7 +126,8 @@ describe('istanze del worker (vincoli)', () => {
     expect(await touchWorkerInstance(db, { id, now: at(0) })).toBe(true);
     expect(await rejection(sql`update worker_instances set last_seen_at = ${at(0)} where id = ${id}`)).toMatch(/non torna indietro/);
     expect(await rejection(sql`update worker_instances set code_version = 'altro' where id = ${id}`)).toMatch(/non cambiano/);
-    expect(await rejection(sql`delete from worker_instances where id = ${id}`)).toMatch(/non si cancella/);
+    // dalla migrazione 0064 si toglie solo dalla pulizia della conservazione
+    expect(await rejection(sql`delete from worker_instances where id = ${id}`)).toMatch(/solo dalla pulizia/);
     expect(await rejection(sql`truncate worker_instances cascade`)).toMatch(/.+/);
     await stopWorkerInstance(db, { id, now: at(2) });
     expect(await touchWorkerInstance(db, { id, now: at(3) })).toBe(false);

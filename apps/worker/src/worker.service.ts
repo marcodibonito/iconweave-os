@@ -41,6 +41,8 @@ import { runStartupStep } from './safe-steps.js';
 import { describeBackupConfig, inspectBackupConfig, readBackupConfig } from './backups/config.js';
 import { BackupScheduler, declareBackupConfig, sendBackupInTransaction, startBackupWorkers } from './backups/queue.js';
 import { BackupRunner } from './backups/runner.js';
+import { RetentionScheduler, sendRetentionInTransaction, startRetentionWorkers } from './retention/queue.js';
+import { RetentionRunner } from './retention/runner.js';
 import { WorkerInstanceMonitor } from './worker-instance.js';
 
 export const WORKER_OPTIONS = Symbol('WORKER_OPTIONS');
@@ -271,6 +273,12 @@ export class WorkerService implements OnApplicationBootstrap, OnApplicationShutd
     await step('backup rimasti a metà', () => backupRunner.expire());
     const backupScheduler = new BackupScheduler({ db, runner: backupRunner, send: sendBackupInTransaction(boss), logger: this.logger });
     await startBackupWorkers({ boss, runner: backupRunner, scheduler: backupScheduler, logger: this.logger });
+    // Conservazione dei dati: eventi di dominio oltre i giorni scelti dal proprietario (solo con le impostazioni) e istanze
+    // del worker chiuse, vecchie e non citate. Giro orario, una pulizia al giorno dopo le 03:30; l'arresto non la ferma.
+    const retentionRunner = new RetentionRunner({ db, logger: this.logger, workerInstanceId });
+    await step('pulizie della conservazione rimaste a metà', () => retentionRunner.expire());
+    const retentionScheduler = new RetentionScheduler({ db, runner: retentionRunner, send: sendRetentionInTransaction(boss), logger: this.logger });
+    await startRetentionWorkers({ boss, runner: retentionRunner, scheduler: retentionScheduler, logger: this.logger });
     // Battito ogni 15 s e giro di controllo ogni 30 s (timer che non tengono vivo il processo).
     this.instance.start(sendModelComparisonInTransaction(boss));
     // Solo «configurato / non configurato»: mai i valori.

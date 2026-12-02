@@ -55,6 +55,7 @@ export * from './initiative-review-facts.js';
 export * from './logical-actions.js';
 export * from './task-planning.js';
 export * from './backups.js';
+export * from './retention.js';
 export * from './worker-instances.js';
 export * from './interrupted-work.js';
 export { seedOwner, SYSTEM_AGENTS, type OwnerSeed, type OwnerSeedResult } from './seed.js';
