@@ -28,7 +28,7 @@ import {
 // deterministici di numeri e azioni.
 
 const facts: EveningReportFacts = {
-  schemaVersion: 1,
+  schemaVersion: 2,
   generatedAt: '2026-11-20T18:00:00.000Z',
   day: { date: '2026-11-20', timeZone: 'Europe/Rome', start: '2026-11-19T23:00:00.000Z', end: '2026-11-20T23:00:00.000Z', generatedAtLocalTime: '19:00' },
   tomorrow: '2026-11-21',
@@ -39,7 +39,7 @@ const facts: EveningReportFacts = {
     overdueOpen: { total: 2, byKind: [{ code: 'invoice_collection', count: 2 }] },
     dueTomorrow: { total: 0, byKind: [] },
   },
-  approvals: { requestedToday: 2, approvedToday: 1, rejectedToday: 0, revokedToday: 0, expiredToday: 0, consumedToday: 1, pending: 1 },
+  approvals: { requestedToday: 2, approvedToday: 1, rejectedToday: 0, revokedToday: 0, expiredToday: 0, consumedToday: 1, pending: 1, queued: 0, oldestQueuedHours: null, lastQueuedExpectedDay: null },
   outboundEmails: { createdToday: { total: 1, byOrigin: [{ code: 'manual', count: 1 }] }, sentToday: 1, failedToday: 0, uncertain: 0 },
   ledger: { createdToday: { total: 5, byStatus: [{ code: 'COMPLETED', count: 5 }] }, uncertain: 0, uncertainOver24h: 0, uncertainThresholdHours: 24 },
   connections: {

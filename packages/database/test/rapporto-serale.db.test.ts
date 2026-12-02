@@ -237,7 +237,7 @@ describe('dati del rapporto della sera', () => {
       dueTomorrow: { total: 1, byKind: [{ code: 'manual', count: 1 }] },
     });
     expect(facts.sales.leadsCreatedToday).toEqual({ total: 1, bySource: [{ code: 'manual', count: 1 }] });
-    expect(facts.approvals).toMatchObject({ requestedToday: 1, approvedToday: 0, pending: 1 });
+    expect(facts.approvals).toMatchObject({ requestedToday: 1, approvedToday: 0, pending: 1, queued: 0, oldestQueuedHours: null, lastQueuedExpectedDay: null });
     expect(facts.emergencyStop).toEqual({ active: false, since: null });
     // Senza un tetto di spesa: nessun tetto né residuo.
     expect(facts.modelSpend).toEqual({ budgetSet: false, spent: '0.0000', reserved: '0.0000', dailyLimit: null, remaining: null });

@@ -376,7 +376,7 @@ describe('dati del rapporto tecnico', () => {
   it('forma e valori esatti per l’azienda A', async () => {
     const facts = await readSystemReportFacts(db, { organizationId: A.org, now: NOW });
     expect(facts).toEqual({
-      schemaVersion: 1,
+      schemaVersion: 2,
       generatedAt: iso(NOW),
       today,
       emergencyStop: { active: true, since: iso(at(-0.5)) },
@@ -447,7 +447,15 @@ describe('dati del rapporto tecnico', () => {
           { code: 'UNSPECIFIED', count: 1 },
         ],
       },
-      approvals: { pending: 1, oldestPendingSince: iso(at(-2)), approvedUsable: 1, approvedExpiringWithin24h: 1 },
+      approvals: {
+        pending: 1,
+        oldestPendingSince: iso(at(-2)),
+        queued: 0,
+        oldestQueuedHours: null,
+        lastQueuedExpectedDay: null,
+        approvedUsable: 1,
+        approvedExpiringWithin24h: 1,
+      },
       notifications: { waiting: 2, blocked: [{ code: 'CAPABILITY_MISSING', count: 1 }], uncertain: 0, failedLast7Days: 0, reconfigureRequired: true },
       modelCalls: {
         last7Days: [
@@ -507,7 +515,7 @@ describe('dati del rapporto tecnico', () => {
     });
     expect(facts.runWarningsLast7Days).toEqual({ fattureInCloud: [{ code: 'LIST_CHANGED', count: 1 }], mail: [], calendar: [] });
     expect(facts.ledger).toEqual({ pending: 0, executing: 0, uncertain: 1, reconciling: 0, uncertainOver24h: 1, failedLast7Days: [] });
-    expect(facts.approvals).toEqual({ pending: 0, oldestPendingSince: null, approvedUsable: 0, approvedExpiringWithin24h: 0 });
+    expect(facts.approvals).toEqual({ pending: 0, oldestPendingSince: null, queued: 0, oldestQueuedHours: null, lastQueuedExpectedDay: null, approvedUsable: 0, approvedExpiringWithin24h: 0 });
     expect(facts.notifications).toEqual({ waiting: 0, blocked: [], uncertain: 0, failedLast7Days: 0, reconfigureRequired: false });
     expect(facts.modelCalls).toEqual({ last7Days: [] });
     expect(facts.modelOverrides).toEqual({ active: 0, expired: 0 });

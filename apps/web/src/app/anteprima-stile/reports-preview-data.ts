@@ -42,6 +42,7 @@ import {
   type LeadQualificationFacts,
   type LeadQualificationReportOutput,
   type SystemReportFacts,
+  type SystemReportFactsV1,
   type SystemReportOutput,
 } from '@iconweave/contracts';
 
@@ -92,7 +93,7 @@ const route = (name: SystemReportFacts['connections']['models'][number]['route']
 });
 
 export const DEMO_REPORT_FACTS: SystemReportFacts = {
-  schemaVersion: 1,
+  schemaVersion: 2,
   generatedAt: '2026-11-18T07:30:00.000Z',
   today: '2026-11-18',
   emergencyStop: { active: false, since: null },
@@ -132,12 +133,30 @@ export const DEMO_REPORT_FACTS: SystemReportFacts = {
     ],
   },
   ledger: { pending: 0, executing: 0, uncertain: 1, reconciling: 0, uncertainOver24h: 1, failedLast7Days: [{ code: 'RATE_LIMITED', count: 1 }] },
-  approvals: { pending: 2, oldestPendingSince: '2026-11-17T10:00:00.000Z', approvedUsable: 0, approvedExpiringWithin24h: 0 },
+  approvals: {
+    pending: 2,
+    oldestPendingSince: '2026-11-17T10:00:00.000Z',
+    queued: 3,
+    oldestQueuedHours: 30,
+    lastQueuedExpectedDay: '2026-11-19',
+    approvedUsable: 0,
+    approvedExpiringWithin24h: 0,
+  },
   notifications: { waiting: 0, blocked: [], uncertain: 0, failedLast7Days: 0, reconfigureRequired: false },
   modelCalls: { last7Days: [{ status: 'completed', code: null, count: 2 }] },
   modelOverrides: { active: 0, expired: 0 },
   deadlines: { open: 14, overdue: 2, dueToday: 1, dueNext7Days: 3 },
   runWarningsLast7Days: { fattureInCloud: [], mail: [], calendar: [] },
+};
+
+/**
+ * Dati di un rapporto tecnico salvato prima della puntata 68 (versione 1): «in attesa» contava anche le richieste in coda.
+ * La scheda li mostra come allora, con la nota che le richieste in coda non erano distinte.
+ */
+export const DEMO_REPORT_FACTS_V1: SystemReportFactsV1 = {
+  ...DEMO_REPORT_FACTS,
+  schemaVersion: 1,
+  approvals: { pending: 5, oldestPendingSince: '2026-11-17T10:00:00.000Z', approvedUsable: 0, approvedExpiringWithin24h: 0 },
 };
 
 export const DEMO_REPORT_OUTPUT: SystemReportOutput = {
@@ -308,7 +327,7 @@ export const DEMO_REPORT_PREFLIGHT_BUDGET: AgentReportPreflightResponse = {
 const noRun = { active: false, lastRun: null } as const;
 
 export const DEMO_BRIEFING_FACTS: BriefingFacts = {
-  schemaVersion: 1,
+  schemaVersion: 2,
   generatedAt: '2026-11-18T06:30:00.000Z',
   today: '2026-11-18',
   currency: 'EUR',
@@ -393,7 +412,7 @@ export const DEMO_BRIEFING_FACTS: BriefingFacts = {
   mail: { candidatesPending: 1 },
   taxPayments: { draftsToConfirm: 1, draftsToComplete: 0 },
   commissions: { toPayNow: '240.00', payableRows: 2, agentsToPay: 1, toRecover: '0.00', openReviews: 0 },
-  approvals: { pending: 2, oldestPendingHours: 20, approvedExpiringWithin24h: 0 },
+  approvals: { pending: 2, oldestPendingHours: 20, queued: 3, oldestQueuedHours: 26, lastQueuedExpectedDay: '2026-11-19', approvedExpiringWithin24h: 0 },
   actions: { uncertain: 1, uncertainOver24h: 1 },
   outboundEmails: { uncertain: 0, approvedNotSent: 0 },
   connections: {
@@ -1689,7 +1708,7 @@ const noRunToday = { total: 0, byStatus: [], outcomes: [], warnings: [] };
 
 /** La giornata del 20/11/2026 a Roma, inventata: solo conteggi, codici e somme della spesa dei modelli. */
 export const DEMO_EVENING_FACTS: EveningReportFacts = {
-  schemaVersion: 1,
+  schemaVersion: 2,
   generatedAt: '2026-11-20T18:00:00.000Z',
   day: { date: '2026-11-20', timeZone: 'Europe/Rome', start: '2026-11-19T23:00:00.000Z', end: '2026-11-20T23:00:00.000Z', generatedAtLocalTime: '19:00' },
   tomorrow: '2026-11-21',
@@ -1700,7 +1719,18 @@ export const DEMO_EVENING_FACTS: EveningReportFacts = {
     overdueOpen: { total: 2, byKind: [{ code: 'invoice_collection', count: 2 }] },
     dueTomorrow: { total: 1, byKind: [{ code: 'subscription_renewal', count: 1 }] },
   },
-  approvals: { requestedToday: 2, approvedToday: 1, rejectedToday: 0, revokedToday: 0, expiredToday: 0, consumedToday: 1, pending: 1 },
+  approvals: {
+    requestedToday: 2,
+    approvedToday: 1,
+    rejectedToday: 0,
+    revokedToday: 0,
+    expiredToday: 0,
+    consumedToday: 1,
+    pending: 1,
+    queued: 4,
+    oldestQueuedHours: 30,
+    lastQueuedExpectedDay: '2026-11-21',
+  },
   outboundEmails: { createdToday: { total: 2, byOrigin: [{ code: 'proposal', count: 1 }, { code: 'payment_reminder', count: 1 }] }, sentToday: 1, failedToday: 0, uncertain: 0 },
   ledger: { createdToday: { total: 5, byStatus: [{ code: 'COMPLETED', count: 5 }] }, uncertain: 0, uncertainOver24h: 0, uncertainThresholdHours: 24 },
   connections: {
@@ -1725,7 +1755,7 @@ export const DEMO_EVENING_OUTPUT: EveningReportOutput = {
   ],
   stillOpen: [
     { severity: 'warning', area: 'deadlines', text: 'Restano 2 scadenze di incasso scadute e aperte (demo).' },
-    { severity: 'info', area: 'approvals', text: 'Resta 1 richiesta di consenso in attesa (demo).' },
+    { severity: 'info', area: 'approvals', text: 'Resta 1 richiesta di consenso in attesa; altre 4 sono in coda per il tetto giornaliero (demo).' },
   ],
   tomorrow: [{ area: 'deadlines', text: 'Domani scade 1 rinnovo di abbonamento (demo).' }],
   suggestions: ['Decidere la richiesta di consenso in attesa (demo).', 'Rilanciare la sincronizzazione del calendario (demo).'],

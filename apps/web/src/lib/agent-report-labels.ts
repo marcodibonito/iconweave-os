@@ -858,6 +858,9 @@ export const FACT_FIELD_TEXT: Readonly<Record<string, string>> = {
   ...codeCounts('ledger.failedLast7Days', 'Non riuscite negli ultimi 7 giorni, per codice'),
   'approvals.pending': 'In attesa della tua decisione',
   'approvals.oldestPendingSince': 'La più vecchia in attesa dal',
+  'approvals.queued': 'In coda per il tetto giornaliero',
+  'approvals.oldestQueuedHours': 'Ore dalla più vecchia in coda',
+  'approvals.lastQueuedExpectedDay': 'Giorno previsto per l’ultima in coda',
   'approvals.approvedUsable': 'Approvate e non ancora usate',
   'approvals.approvedExpiringWithin24h': 'Approvate che scadono entro 24 ore',
   'notifications.waiting': 'Avvisi in attesa di partire',
@@ -879,6 +882,23 @@ export const FACT_FIELD_TEXT: Readonly<Record<string, string>> = {
   ...codeCounts('runWarningsLast7Days.mail', 'Posta'),
   ...codeCounts('runWarningsLast7Days.calendar', 'Calendario'),
 };
+
+/** Compiti i cui dati distinguono, dalla versione 2 (puntata 68), le richieste presentate da quelle in coda. */
+export const QUEUE_AWARE_TASKS: readonly string[] = [SYSTEM_REPORT_TASK, BRIEFING_TASK, EVENING_TASK];
+
+/** Nota sui dati della versione 1: allora «in attesa della tua decisione» contava anche le richieste in coda. */
+export const QUEUE_NOT_DISTINGUISHED_NOTE =
+  'Allora le richieste in coda non erano distinte: «In attesa della tua decisione» contava anche quelle in coda per il ' +
+  'tetto giornaliero, non ancora presentate.';
+
+/**
+ * Nota da mostrare accanto ai dati inviati di un rapporto: solo per briefing, rapporto della sera e rapporto tecnico
+ * salvati con la versione 1 dei dati; null altrimenti (versione 2, altri compiti, forma sconosciuta).
+ */
+export function queueNoteFor(taskKey: string, input: Record<string, unknown> | null | undefined): string | null {
+  if (!QUEUE_AWARE_TASKS.includes(taskKey) || input === null || input === undefined) return null;
+  return input['schemaVersion'] === 1 ? QUEUE_NOT_DISTINGUISHED_NOTE : null;
+}
 
 /** Etichetta di un percorso; un campo senza etichetta (forma più nuova dell'interfaccia) si mostra col suo nome. */
 export const factFieldText = (path: string, taskKey: string = SYSTEM_REPORT_TASK): string =>
@@ -1079,6 +1099,9 @@ export const BRIEFING_FACT_FIELD_TEXT: Readonly<Record<string, string>> = {
   'commissions.openReviews': 'Esami aperti',
   'approvals.pending': 'In attesa della tua decisione',
   'approvals.oldestPendingHours': 'Ore dalla più vecchia in attesa',
+  'approvals.queued': 'In coda per il tetto giornaliero',
+  'approvals.oldestQueuedHours': 'Ore dalla più vecchia in coda',
+  'approvals.lastQueuedExpectedDay': 'Giorno previsto per l’ultima in coda',
   'approvals.approvedExpiringWithin24h': 'Approvate che scadono entro 24 ore',
   'actions.uncertain': 'Con esito incerto',
   'actions.uncertainOver24h': 'Incerte da oltre 24 ore',

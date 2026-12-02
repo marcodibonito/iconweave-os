@@ -14,6 +14,7 @@ import {
 } from '@iconweave/contracts';
 import { addDays, FINANCE_CURRENCY, formatCents, parseAmountCents, romeDate, windowFrom } from '@iconweave/core';
 import { type SQL, sql } from 'drizzle-orm';
+import { readApprovalQueueFacts } from './approval-queue.js';
 import { readCommissionSummary } from './commission-summary.js';
 import { composeFinanceDashboard, financeFactsRange } from './finance-composition.js';
 import { type FinanceDirection, type FinanceFacts, readFinanceFacts } from './finance-dashboard.js';
@@ -204,10 +205,10 @@ export async function readBriefingFactsIn(tx: Transaction, input: BriefingFactsI
     from tax_payments where organization_id = ${organizationId} and status = 'draft'`);
 
   // --- consensi e azioni incerte (come il rapporto tecnico) ---
-  const [approvalRow] = await tx.execute<{ pending: number; oldest: Timestamp; expiring: number }>(sql`
-    select count(*) filter (where status = 'PENDING')::int as pending,
-           min(requested_at) filter (where status = 'PENDING') as oldest,
-           count(*) filter (where status = 'APPROVED' and expires_at > ${nowIso}::timestamptz
+  // Da decidere sono solo le presentate; quelle in coda per il tetto giornaliero si contano a parte (puntata 68).
+  const queue = await readApprovalQueueFacts(tx, organizationId, now);
+  const [approvalRow] = await tx.execute<{ expiring: number }>(sql`
+    select count(*) filter (where status = 'APPROVED' and expires_at > ${nowIso}::timestamptz
                               and expires_at <= ${hoursAhead}::timestamptz)::int as expiring
     from approvals where organization_id = ${organizationId}`);
   const [ledgerRow] = await tx.execute<{ uncertain: number; over24h: number }>(sql`
@@ -271,7 +272,7 @@ export async function readBriefingFactsIn(tx: Transaction, input: BriefingFactsI
   };
 
   const facts: BriefingFacts = {
-    schemaVersion: 1,
+    schemaVersion: 2,
     generatedAt: nowIso,
     today,
     currency: 'EUR',
@@ -336,8 +337,11 @@ export async function readBriefingFactsIn(tx: Transaction, input: BriefingFactsI
       openReviews: dashboard.commissions.openReviews.count,
     },
     approvals: {
-      pending: approvalRow?.pending ?? 0,
-      oldestPendingHours: hoursSince(now, approvalRow?.oldest ?? null),
+      pending: queue.pending,
+      oldestPendingHours: queue.oldestPendingHours,
+      queued: queue.queued,
+      oldestQueuedHours: queue.oldestQueuedHours,
+      lastQueuedExpectedDay: queue.lastQueuedExpectedDay,
       approvedExpiringWithin24h: approvalRow?.expiring ?? 0,
     },
     actions: { uncertain: ledgerRow?.uncertain ?? 0, uncertainOver24h: ledgerRow?.over24h ?? 0 },

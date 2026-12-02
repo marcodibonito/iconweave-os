@@ -42,6 +42,7 @@ import {
   dataGroupsText,
   entryLine,
   factTree,
+  queueNoteFor,
   MODEL_TEXT_NOTE,
   modelCallHref,
   outcomeExplanation,
@@ -509,12 +510,14 @@ export function ReportFacts({
   inputHash: string | null;
   taskKey?: string;
 }) {
+  const queueNote = queueNoteFor(taskKey, input);
   return (
     <div className="report-facts">
       <p className="card-note">
         Sono {reportTask(taskKey).scopeNote}. Valori come sono partiti; date e istanti in formato italiano, somme in euro come
         arrivano.
       </p>
+      {queueNote !== null && <p className="card-note">{queueNote}</p>}
       <div className="approval-payload" aria-label="Dati inviati al modello, campo per campo">
         <FactFields nodes={factTree(input, taskKey)} />
       </div>

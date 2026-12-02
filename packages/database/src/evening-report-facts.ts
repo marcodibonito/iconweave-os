@@ -16,6 +16,7 @@ import {
 } from '@iconweave/contracts';
 import { addDays, formatClockTime, formatEurAmount, parseEurAmount, romeDate, romeDayWindow, romeMinuteOfDay } from '@iconweave/core';
 import { type SQL, sql } from 'drizzle-orm';
+import { readApprovalQueueFacts } from './approval-queue.js';
 import type { Database } from './index.js';
 import { latestModelBudget, readModelBudgetUsage } from './model-budget.js';
 
@@ -116,16 +117,16 @@ export async function readEveningReportFactsIn(tx: Transaction, input: EveningRe
     revoked: number;
     expired: number;
     consumed: number;
-    pending: number;
   }>(sql`
     select count(*) filter (where ${inDay(sql`requested_at`)})::int as requested,
            count(*) filter (where status <> 'REJECTED' and decided_at is not null and ${inDay(sql`decided_at`)})::int as approved,
            count(*) filter (where status = 'REJECTED' and ${inDay(sql`decided_at`)})::int as rejected,
            count(*) filter (where ${inDay(sql`revoked_at`)})::int as revoked,
            count(*) filter (where ${inDay(sql`expired_at`)})::int as expired,
-           count(*) filter (where ${inDay(sql`consumed_at`)})::int as consumed,
-           count(*) filter (where status = 'PENDING')::int as pending
+           count(*) filter (where ${inDay(sql`consumed_at`)})::int as consumed
     from approvals where organization_id = ${organizationId}`);
+  // In attesa adesso: solo le presentate; quelle in coda per il tetto giornaliero si contano a parte (puntata 68).
+  const queue = await readApprovalQueueFacts(tx, organizationId, now);
 
   // --- email in uscita: create oggi per origine; invii chiusi oggi nel registro; esito incerto adesso ---
   const emailOriginRows = await tx.execute<{ code: string; n: number }>(sql`
@@ -225,7 +226,7 @@ export async function readEveningReportFactsIn(tx: Transaction, input: EveningRe
   const dailyLimit = budget ? parseEurAmount(budget.dailyLimitEur) : null;
 
   const facts: EveningReportFacts = {
-    schemaVersion: 1,
+    schemaVersion: 2,
     generatedAt: nowIso,
     day: {
       date: today,
@@ -245,7 +246,10 @@ export async function readEveningReportFactsIn(tx: Transaction, input: EveningRe
       revokedToday: approvalRow?.revoked ?? 0,
       expiredToday: approvalRow?.expired ?? 0,
       consumedToday: approvalRow?.consumed ?? 0,
-      pending: approvalRow?.pending ?? 0,
+      pending: queue.pending,
+      queued: queue.queued,
+      oldestQueuedHours: queue.oldestQueuedHours,
+      lastQueuedExpectedDay: queue.lastQueuedExpectedDay,
     },
     outboundEmails: {
       createdToday: { total: total(byOrigin), byOrigin },

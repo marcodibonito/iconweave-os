@@ -122,8 +122,43 @@ const runSchema = z.strictObject({
     .nullable(),
 });
 
+/**
+ * Consensi nella versione 1 dei dati (rapporti chiesti prima della puntata 68): `pending` contava TUTTE le richieste
+ * `PENDING`, anche quelle in coda per il tetto giornaliero e non ancora presentate al proprietario.
+ */
+export const briefingApprovalsV1Schema = z.strictObject({
+  pending: count,
+  /** Ore dalla richiesta più vecchia in attesa (intere, per difetto); null se nessuna. */
+  oldestPendingHours: count.nullable(),
+  /** Consensi dati e non usati che scadono entro 24 ore. */
+  approvedExpiringWithin24h: count,
+});
+
+/**
+ * Consensi dalla versione 2 dei dati (puntata 68): da decidere sono SOLO le richieste presentate al proprietario; quelle
+ * in coda per il tetto giornaliero (regola 6) si contano a parte, con l'età della più vecchia e il giorno previsto per
+ * l'ultima (stessa regola di `/approvazioni`). Mai identificativi, agenti od operazioni.
+ */
+export const briefingApprovalsSchema = z.strictObject({
+  /** Presentate e in attesa della decisione del proprietario. */
+  pending: count,
+  /** Ore dalla richiesta più vecchia tra le presentate in attesa (intere, per difetto); null se nessuna. */
+  oldestPendingHours: count.nullable(),
+  /** In coda per il tetto giornaliero: `PENDING` non ancora presentate. Non sono arretrato del proprietario. */
+  queued: count,
+  /** Ore dalla richiesta più vecchia in coda (intere, per difetto); null se la coda è vuota. */
+  oldestQueuedHours: count.nullable(),
+  /** Giorno previsto (Europe/Rome) per presentare l'ultima in coda; null se la coda è vuota. */
+  lastQueuedExpectedDay: z.iso.date().nullable(),
+  /** Consensi dati e non usati che scadono entro 24 ore. */
+  approvedExpiringWithin24h: count,
+});
+
+/** Versione corrente dei dati del briefing: le richieste nuove producono solo questa. */
+export const BRIEFING_FACTS_SCHEMA_VERSION = 2;
+
 export const briefingFactsSchema = z.strictObject({
-  schemaVersion: z.literal(1),
+  schemaVersion: z.literal(BRIEFING_FACTS_SCHEMA_VERSION),
   generatedAt: instant,
   /** Giorno di oggi nel fuso Europe/Rome. */
   today: z.iso.date(),
@@ -193,19 +228,24 @@ export const briefingFactsSchema = z.strictObject({
     toRecover: euro,
     openReviews: count,
   }),
-  approvals: z.strictObject({
-    pending: count,
-    /** Ore dalla richiesta più vecchia in attesa (intere, per difetto); null se nessuna. */
-    oldestPendingHours: count.nullable(),
-    /** Consensi dati e non usati che scadono entro 24 ore. */
-    approvedExpiringWithin24h: count,
-  }),
+  approvals: briefingApprovalsSchema,
   /** Azioni esterne con esito incerto (`UNKNOWN`, `RECONCILING`), e quelle aperte da oltre 24 ore. */
   actions: z.strictObject({ uncertain: count, uncertainOver24h: count }),
   outboundEmails: z.strictObject({ uncertain: count, approvedNotSent: count }),
   connections: z.strictObject({ fattureInCloud: runSchema, mailLeads: runSchema, mailF24: runSchema, calendar: runSchema }),
 });
 export type BriefingFacts = z.output<typeof briefingFactsSchema>;
+
+/** Dati della versione 1, salvati con i rapporti chiesti prima della puntata 68: stessa forma, consensi senza la coda. */
+export const briefingFactsV1Schema = briefingFactsSchema.extend({
+  schemaVersion: z.literal(1),
+  approvals: briefingApprovalsV1Schema,
+});
+export type BriefingFactsV1 = z.output<typeof briefingFactsV1Schema>;
+
+/** Dati salvati di un briefing, di qualunque versione: per rileggere i rapporti già fatti. */
+export const briefingStoredFactsSchema = z.discriminatedUnion('schemaVersion', [briefingFactsV1Schema, briefingFactsSchema]);
+export type BriefingStoredFacts = z.output<typeof briefingStoredFactsSchema>;
 export type BriefingDataGroup = keyof BriefingFacts;
 /** Gruppi di dati inviati al modello: le chiavi di primo livello dello schema, nell'ordine dello schema. */
 export const BRIEFING_DATA_GROUPS = Object.keys(briefingFactsSchema.shape) as BriefingDataGroup[];

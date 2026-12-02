@@ -108,6 +108,7 @@ import {
   DEMO_REPORT_DENIED,
   DEMO_REPORT_DONE,
   DEMO_REPORT_FACTS,
+  DEMO_REPORT_FACTS_V1,
   DEMO_REPORT_PREFLIGHT,
   DEMO_REPORT_PREFLIGHT_BUDGET,
   DEMO_REPORT_PREFLIGHT_PENDING,
@@ -188,6 +189,8 @@ export function ReportsPreview() {
       <ReportModel report={DEMO_REPORT_DONE} />
       <h3 className="model-subtitle">Dati inviati al modello (demo)</h3>
       <ReportFacts input={DEMO_REPORT_FACTS as unknown as Record<string, unknown>} inputHash={DEMO_REPORT_DONE.inputHash} />
+      <h3 className="model-subtitle">Dati di un rapporto di prima, versione 1: richieste in coda non distinte (demo)</h3>
+      <ReportFacts input={DEMO_REPORT_FACTS_V1 as unknown as Record<string, unknown>} inputHash={DEMO_REPORT_DONE.inputHash} />
       <h3 className="model-subtitle">Rapporto negato (demo)</h3>
       <ReportOutcome report={DEMO_REPORT_DENIED} />
       <h3 className="model-subtitle">Rapporto in preparazione (demo)</h3>

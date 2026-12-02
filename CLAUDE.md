@@ -1460,7 +1460,7 @@ Interfaccia: in `/approvazioni` «Oggi: N di M richieste presentate (tetto propo
 e giorno previsto; scheda di una richiesta in coda con la spiegazione e «Guarda adesso» (conferma), senza Approva o
 Rifiuta; `?esito=gia-presentata|non-presentata`; `email-preparata` dice se è nata in coda; il numero sull'icona e in
 Home contano solo le presentate; scheda del tetto con «Proposto» e «Cambia il tetto» in `/impostazioni/policy`; demo.
-I dati del briefing e del rapporto della sera contano ancora tutte le `PENDING`, anche in coda. Gli aiuti di prova
+I dati del briefing, del rapporto della sera e del rapporto del CTO distinguono le richieste presentate da quelle in coda dalla puntata 68. Gli aiuti di prova
 `presentIfQueuedForTests` (in `@iconweave/integrations/testing`) presentano in anticipo: mai in produzione.
 Registro delle iniziative (22/11/2026, Prompt 1 della puntata 49; baseline sezioni 6, 16 e 19; regola 6, D11; nessuna
 iniziativa vera ancora inserita; interfaccia provata solo su `/anteprima-stile`): un'iniziativa è un'ipotesi strategica o
@@ -2207,8 +2207,23 @@ nome `prova-carico-<AAAAMMGG-HHMMSS UTC>-<profilo>`) con macchina, versione del 
 osservata e quando ripetere la prova, indirizzo con la password mascherata; uscita 1 se un controllo fallisce o il
 database non viene cancellato. Nessun difetto del dominio trovato col profilo piccolo. Le attestazioni
 `L2_UNAUTHORIZED_BLOCKED` (G4) e `KILL_SWITCH_IN_FLIGHT` (G5) citano il comando e il rapporto (`lib/gate-labels.ts`).
-Prove: 4406 senza database (core 900, governor 129, contratti 491, database 70, integrations 366, API 128, worker 162,
-interfaccia 2140), 2123 su PostgreSQL reale (database 873, integrations 168, API 825, worker 257). Tutto il resto indicato qui
+Consensi in coda contati a parte (02/12/2026, Prompt 1 della puntata 68; punto aperto della puntata 48, regola 6, D11;
+nessun rapporto vero ancora scritto con i dati nuovi; demo provata a 375 px): nei dati di `readBriefingFacts`,
+`readEveningReportFacts` e `readSystemReportFacts` `approvals.pending` conta solo le richieste presentate
+(`presented_at` non nullo) e la più vecchia si misura tra quelle; si aggiungono `queued`, `oldestQueuedHours` e
+`lastQueuedExpectedDay` (AAAA-MM-GG a Roma, con la regola di `/approvazioni`: tetto dell'ultima versione della policy o
+il proposto, presentate oggi entro il tetto, posizione = numero in coda); i conteggi «di oggi» della sera non cambiano
+(`requestedToday` comprende le nate in coda). Regole condivise in `packages/core/src/decision-cap-rules.ts`
+(`expectedPresentationDay`, `freeSlotsToday`, `dailyDecisionCapFromDocument`; il governor le riesporta) e in
+`packages/database/src/approval-queue.ts` (`readDailyDecisionCap`, `presentedWithinCapOn`, `presentedOutsideCapOn`,
+spostate da integrations, che le riesporta, e `readApprovalQueueFacts`). Schemi dei tre compiti a `schemaVersion` 2;
+`*FactsV1Schema` e `*StoredFactsSchema` (unione discriminata) rileggono i rapporti salvati, e la pagina del rapporto v1
+dice «Allora le richieste in coda non erano distinte» (`queueNoteFor`). Istruzioni fisse: «da decidere» sono solo le
+presentate, quelle in coda mai come arretrato né come problema di oggi; `INVENTED_NUMBER` ammette i nuovi valori.
+Punto aperto: la pianificazione dei compiti del CEO (`readTaskPlanningFacts`) tiene il blocco `approvals` di prima
+(`pending` ora solo delle presentate) e non riceve la coda.
+Prove: 4404 senza database (core 903, governor 129, contratti 502, database 70, integrations 366, API 128, worker 162,
+interfaccia 2144), 2128 su PostgreSQL reale (database 878, integrations 168, API 825, worker 257). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

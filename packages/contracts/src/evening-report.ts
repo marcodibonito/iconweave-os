@@ -67,8 +67,39 @@ const runsTodaySchema = <W extends z.ZodType<string>>(warningCode: W) =>
     warnings: codeCounts(warningCode, 50),
   });
 
+/** Consensi nella versione 1 dei dati: `pending` contava TUTTE le `PENDING`, anche quelle in coda e non presentate. */
+export const eveningApprovalsV1Schema = z.strictObject({
+  requestedToday: count,
+  approvedToday: count,
+  rejectedToday: count,
+  revokedToday: count,
+  expiredToday: count,
+  /** Consensi usati oggi dall'esecuzione. */
+  consumedToday: count,
+  /** In attesa adesso. */
+  pending: count,
+});
+
+/**
+ * Consensi dalla versione 2 (puntata 68): i conteggi di oggi restano come prima; `pending` conta solo le richieste
+ * presentate al proprietario, quelle in coda per il tetto giornaliero (regola 6) si contano a parte.
+ */
+export const eveningApprovalsSchema = eveningApprovalsV1Schema.extend({
+  /** Presentate e in attesa della decisione del proprietario, adesso. */
+  pending: count,
+  /** In coda per il tetto giornaliero (`PENDING` non ancora presentate): non sono arretrato del proprietario. */
+  queued: count,
+  /** Ore dalla richiesta più vecchia in coda (intere, per difetto); null se la coda è vuota. */
+  oldestQueuedHours: count.nullable(),
+  /** Giorno previsto (Europe/Rome) per presentare l'ultima in coda; null se la coda è vuota. */
+  lastQueuedExpectedDay: z.iso.date().nullable(),
+});
+
+/** Versione corrente dei dati del rapporto della sera: le richieste nuove producono solo questa. */
+export const EVENING_REPORT_FACTS_SCHEMA_VERSION = 2;
+
 export const eveningReportFactsSchema = z.strictObject({
-  schemaVersion: z.literal(1),
+  schemaVersion: z.literal(EVENING_REPORT_FACTS_SCHEMA_VERSION),
   generatedAt: instant,
   /** La giornata di oggi nel fuso Europe/Rome (col cambio d'ora): data, intervallo `[start, end)`, ora locale adesso. */
   day: z.strictObject({
@@ -91,17 +122,7 @@ export const eveningReportFactsSchema = z.strictObject({
     /** Aperte che scadono domani. */
     dueTomorrow: deadlineCountsSchema,
   }),
-  approvals: z.strictObject({
-    requestedToday: count,
-    approvedToday: count,
-    rejectedToday: count,
-    revokedToday: count,
-    expiredToday: count,
-    /** Consensi usati oggi dall'esecuzione. */
-    consumedToday: count,
-    /** In attesa adesso. */
-    pending: count,
-  }),
+  approvals: eveningApprovalsSchema,
   outboundEmails: z.strictObject({
     createdToday: z.strictObject({ total: count, byOrigin: codeCounts(z.enum(EVENING_EMAIL_ORIGINS), EVENING_EMAIL_ORIGINS.length) }),
     /** Invii riusciti con la riga del registro chiusa oggi. */
@@ -158,6 +179,17 @@ export const eveningReportFactsSchema = z.strictObject({
   }),
 });
 export type EveningReportFacts = z.output<typeof eveningReportFactsSchema>;
+
+/** Dati della versione 1, salvati con i rapporti chiesti prima della puntata 68: consensi senza la coda. */
+export const eveningReportFactsV1Schema = eveningReportFactsSchema.extend({
+  schemaVersion: z.literal(1),
+  approvals: eveningApprovalsV1Schema,
+});
+export type EveningReportFactsV1 = z.output<typeof eveningReportFactsV1Schema>;
+
+/** Dati salvati di un rapporto della sera, di qualunque versione: per rileggere i rapporti già fatti. */
+export const eveningReportStoredFactsSchema = z.discriminatedUnion('schemaVersion', [eveningReportFactsV1Schema, eveningReportFactsSchema]);
+export type EveningReportStoredFacts = z.output<typeof eveningReportStoredFactsSchema>;
 export type EveningReportDataGroup = keyof EveningReportFacts;
 /** Gruppi di dati inviati al modello: le chiavi di primo livello dello schema, nell'ordine dello schema. */
 export const EVENING_REPORT_DATA_GROUPS = Object.keys(eveningReportFactsSchema.shape) as EveningReportDataGroup[];

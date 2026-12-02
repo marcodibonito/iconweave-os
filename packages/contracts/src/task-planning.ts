@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { reportLimitedArray, reportPlainText, SYSTEM_REPORT_LEVELS } from './agent-reports.js';
 import { AGENT_TASK_AGENT_KEYS, AGENT_TASK_ORIGINS, type AgentTaskAgentKey, type AgentTaskLinkKind } from './agent-tasks.js';
-import { briefingFactsSchema } from './briefing-report.js';
+import { briefingApprovalsV1Schema, briefingFactsSchema } from './briefing-report.js';
 import { dateSchema } from './common.js';
 import { eveningReportActionClaims } from './evening-report.js';
 import { INITIATIVE_KINDS, INITIATIVE_STATUSES } from './initiatives.js';
@@ -67,6 +67,12 @@ export const taskPlanningCompanySchema = briefingFactsSchema.pick({
   taxPayments: true,
   approvals: true,
   actions: true,
+}).extend({
+  /**
+   * Consensi nella forma di sempre (tre campi): dalla puntata 68 `pending` conta solo le richieste presentate al
+   * proprietario, le richieste in coda per il tetto giornaliero non sono lavoro da proporre.
+   */
+  approvals: briefingApprovalsV1Schema,
 });
 
 export const taskPlanningFactsSchema = z.strictObject({
