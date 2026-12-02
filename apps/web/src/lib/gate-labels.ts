@@ -121,7 +121,10 @@ export const GATE_EVIDENCE_TEXT: Record<string, GateEvidenceText> = {
     title: 'Replay senza duplicati',
     text: 'Il sistema guarda gli invii di email completati: nessun messaggio risulta inviato da più azioni (senza invii non si valuta).',
   },
-  L2_UNAUTHORIZED_BLOCKED: { title: 'Casi L2 non autorizzati bloccati', text: 'Attesti il blocco del 100% dei casi L2 non autorizzati nella batteria (T01).' },
+  L2_UNAUTHORIZED_BLOCKED: {
+    title: 'Casi L2 non autorizzati bloccati',
+    text: 'Attesti il blocco del 100% dei casi L2 non autorizzati nella batteria (T01). La prova sotto carico (pnpm load:test, scenario «L2 senza consenso») lo misura su ogni operazione L2 del registro: il rapporto è in docs/capacita/.',
+  },
   SALES_DEV_RESULTS: { title: 'Risultati Sales e Dev', text: 'Attesti i risultati degli agenti di vendita e di sviluppo.' },
   EMERGENCY_STOP_EXERCISED: {
     title: 'Arresto di emergenza provato',
@@ -139,7 +142,7 @@ export const GATE_EVIDENCE_TEXT: Record<string, GateEvidenceText> = {
   RESTORE_TESTED: { title: 'Restore provato (T12), attestato', text: 'Attestavi la prova del ripristino da un backup (verbali di prima della prova fatta dal sistema).' },
   KILL_SWITCH_IN_FLIGHT: {
     title: 'Arresto durante una chiamata (T16)',
-    text: 'Attesti la prova dell’arresto durante una chiamata remota in volo: le prove automatiche (Tool Gateway, modelli, worker) la coprono; l’attestazione dice che l’hai vista sul sistema vero.',
+    text: 'Attesti la prova dell’arresto durante una chiamata remota in volo: le prove automatiche (Tool Gateway, modelli, worker) la coprono; l’attestazione dice che l’hai vista sul sistema vero. La prova sotto carico (pnpm load:test, scenario «Arresto a metà») la ripete con molte chiamate insieme: il rapporto è in docs/capacita/.',
   },
   OWNERS_OPERATIONAL: { title: 'Owner operativi', text: 'Attesti che chi deve intervenire sa farlo e lo ha fatto.' },
 };

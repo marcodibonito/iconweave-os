@@ -62,3 +62,4 @@ export * from './domain-events.js';
 export * from './backups.js';
 export * from './retention.js';
 export * from './interrupted-work.js';
+export * from './load-test.js';

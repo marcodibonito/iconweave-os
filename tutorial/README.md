@@ -94,5 +94,6 @@ Il prompt ottimizzato si scrive **prima** di eseguire l'operazione, non dopo. La
 | 64 | Backup cifrati e prova di ripristino | [it](it/puntata-64-backup-e-ripristino.md) | [en](en/episode-64-backup-and-restore.md) | Scritta |
 | 65 | Ripresa dopo un crash | [it](it/puntata-65-ripresa-dopo-un-crash.md) | [en](en/episode-65-crash-recovery.md) | Scritta |
 | 66 | Conservazione dei dati | [it](it/puntata-66-conservazione-dei-dati.md) | [en](en/episode-66-data-retention.md) | Scritta |
+| 67 | Prova sotto carico | [it](it/puntata-67-prova-sotto-carico.md) | [en](en/episode-67-load-test.md) | Scritta |
 
 L'elenco delle puntate successive segue l'ordine dei passi di sviluppo e si aggiorna man mano.
