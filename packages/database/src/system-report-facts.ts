@@ -18,6 +18,7 @@ import {
 } from '@iconweave/contracts';
 import { addDays, romeDate } from '@iconweave/core';
 import { type SQL, sql } from 'drizzle-orm';
+import { readApprovalQueueFacts } from './approval-queue.js';
 import type { Database } from './index.js';
 
 // Dati in ingresso del rapporto tecnico del CTO (`cto.system_report`): un riassunto dello stato del sistema di UNA
@@ -266,10 +267,10 @@ export async function readSystemReportFactsIn(tx: SystemReportFactsExecutor, inp
     from model_data_class_overrides where organization_id = ${organizationId}`);
 
   // --- consensi ---
-  const [approvalRow] = await tx.execute<{ pending: number; oldest: Timestamp; usable: number; expiring: number }>(sql`
-    select count(*) filter (where status = 'PENDING')::int as pending,
-           min(requested_at) filter (where status = 'PENDING') as oldest,
-           count(*) filter (where status = 'APPROVED' and expires_at > ${nowIso}::timestamptz)::int as usable,
+  // Da decidere sono solo le presentate; quelle in coda per il tetto giornaliero si contano a parte (puntata 68).
+  const queue = await readApprovalQueueFacts(tx, organizationId, now);
+  const [approvalRow] = await tx.execute<{ usable: number; expiring: number }>(sql`
+    select count(*) filter (where status = 'APPROVED' and expires_at > ${nowIso}::timestamptz)::int as usable,
            count(*) filter (where status = 'APPROVED' and expires_at > ${nowIso}::timestamptz
                               and expires_at <= ${expiryLimit}::timestamptz)::int as expiring
     from approvals where organization_id = ${organizationId}`);
@@ -289,7 +290,7 @@ export async function readSystemReportFactsIn(tx: SystemReportFactsExecutor, inp
   };
 
   const facts: SystemReportFacts = {
-    schemaVersion: 1,
+    schemaVersion: 2,
     generatedAt: nowIso,
     today,
     emergencyStop: { active: emergencyActive, since: emergencyActive ? iso(control?.changed_at ?? null) : null },
@@ -360,8 +361,11 @@ export async function readSystemReportFactsIn(tx: SystemReportFactsExecutor, inp
       failedLast7Days: codeCounts(ledgerFailed, systemReportErrorCode),
     },
     approvals: {
-      pending: approvalRow?.pending ?? 0,
-      oldestPendingSince: iso(approvalRow?.oldest ?? null),
+      pending: queue.pending,
+      oldestPendingSince: queue.oldestPendingRequestedAt,
+      queued: queue.queued,
+      oldestQueuedHours: queue.oldestQueuedHours,
+      lastQueuedExpectedDay: queue.lastQueuedExpectedDay,
       approvedUsable: approvalRow?.usable ?? 0,
       approvedExpiringWithin24h: approvalRow?.expiring ?? 0,
     },

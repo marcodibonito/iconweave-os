@@ -17,6 +17,7 @@ export * from './canonical.js';
 export * from './commission-rules.js';
 export * from './comparison-rules.js';
 export * from './deadline-rules.js';
+export * from './decision-cap-rules.js';
 export * from './expense-rules.js';
 export * from './fic-payment-rules.js';
 export * from './finance-rules.js';

@@ -314,7 +314,7 @@ describe('dati del briefing del CEO', () => {
   });
 
   it('giorno, arresto e scadenze per finestra e tipo, con le somme dei record d’origine', () => {
-    expect(facts).toMatchObject({ schemaVersion: 1, generatedAt: NOW.toISOString(), today, currency: 'EUR', emergencyStop: { active: false, since: null } });
+    expect(facts).toMatchObject({ schemaVersion: 2, generatedAt: NOW.toISOString(), today, currency: 'EUR', emergencyStop: { active: false, since: null } });
     expect(facts.deadlines).toEqual({
       overdue: { total: 1, byKind: [{ kind: 'invoice_collection', count: 1, amount: '300.00', withAmount: 1, otherCurrency: 0 }] },
       dueToday: {
@@ -387,7 +387,7 @@ describe('dati del briefing del CEO', () => {
     });
     expect(facts.mail).toEqual({ candidatesPending: 1 });
     expect(facts.taxPayments).toEqual({ draftsToConfirm: 1, draftsToComplete: 1 });
-    expect(facts.approvals).toEqual({ pending: 1, oldestPendingHours: 5, approvedExpiringWithin24h: 1 });
+    expect(facts.approvals).toEqual({ pending: 1, oldestPendingHours: 5, queued: 0, oldestQueuedHours: null, lastQueuedExpectedDay: null, approvedExpiringWithin24h: 1 });
     expect(facts.actions).toEqual({ uncertain: 2, uncertainOver24h: 2 });
     expect(facts.outboundEmails).toEqual({ uncertain: 1, approvedNotSent: 1 });
   });

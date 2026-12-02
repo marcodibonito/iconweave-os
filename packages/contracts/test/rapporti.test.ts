@@ -75,7 +75,7 @@ const aging = () => ({
 });
 const run = { active: false, lastRun: null };
 const briefingFacts = (): BriefingFacts => ({
-  schemaVersion: 1,
+  schemaVersion: 2,
   generatedAt: '2026-11-18T07:00:00.000Z',
   today: '2026-11-18',
   currency: 'EUR',
@@ -108,7 +108,7 @@ const briefingFacts = (): BriefingFacts => ({
   mail: { candidatesPending: 0 },
   taxPayments: { draftsToConfirm: 0, draftsToComplete: 0 },
   commissions: { toPayNow: '0.00', payableRows: 0, agentsToPay: 0, toRecover: '0.00', openReviews: 0 },
-  approvals: { pending: 0, oldestPendingHours: null, approvedExpiringWithin24h: 0 },
+  approvals: { pending: 0, oldestPendingHours: null, queued: 0, oldestQueuedHours: null, lastQueuedExpectedDay: null, approvedExpiringWithin24h: 0 },
   actions: { uncertain: 0, uncertainOver24h: 0 },
   outboundEmails: { uncertain: 0, approvedNotSent: 0 },
   connections: { fattureInCloud: run, mailLeads: run, mailF24: run, calendar: run },

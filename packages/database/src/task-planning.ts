@@ -141,7 +141,12 @@ export async function readTaskPlanningFactsIn(tx: Transaction, input: TaskPlanni
       sales: briefing.sales,
       mail: briefing.mail,
       taxPayments: briefing.taxPayments,
-      approvals: briefing.approvals,
+      // Forma di sempre: solo le presentate e in attesa (la coda del tetto giornaliero non è lavoro da proporre).
+      approvals: {
+        pending: briefing.approvals.pending,
+        oldestPendingHours: briefing.approvals.oldestPendingHours,
+        approvedExpiringWithin24h: briefing.approvals.approvedExpiringWithin24h,
+      },
       actions: briefing.actions,
     },
     tasks: { byAgentStatus, items, omitted: Math.max(0, total - items.length) },

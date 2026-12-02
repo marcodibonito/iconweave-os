@@ -1,27 +1,28 @@
-import { addDays, OPERATIONS } from '@iconweave/core';
+import { dailyDecisionCapFromDocument, isValidDailyDecisionCap, OPERATIONS } from '@iconweave/core';
 import type { PolicyDocument } from './policy.js';
 
 // Tetto giornaliero delle richieste di consenso sottoposte al proprietario (regola 6 di CLAUDE.md; baseline v3.2,
 // «Vincoli iniziali proposti»: «massimo cinque decisioni ordinarie al giorno»). Il limite non sopprime incidenti,
 // scadenze critiche o revoche urgenti; le richieste eccedenti restano in coda e non diventano mai approvate da sole.
-// Codice puro: il giorno lo calcola chi chiama (fuso Europe/Rome), il conteggio lo legge il database.
+// Codice puro: il giorno lo calcola chi chiama (fuso Europe/Rome), il conteggio lo legge il database. Tetto proposto,
+// limiti, giorno previsto e posti liberi stanno in `@iconweave/core` (`decision-cap-rules.ts`), condivisi col database.
 
-/** Tetto proposto, non approvato (D11): vale finché la policy non indica un tetto suo. */
-export const PROPOSED_DAILY_DECISION_CAP = 5;
-/** Limiti ammessi per il tetto scritto nella policy. */
-export const DAILY_DECISION_CAP_MIN = 1;
-export const DAILY_DECISION_CAP_MAX = 50;
-
-export const isValidDailyDecisionCap = (value: unknown): value is number =>
-  typeof value === 'number' && Number.isSafeInteger(value) && value >= DAILY_DECISION_CAP_MIN && value <= DAILY_DECISION_CAP_MAX;
+export {
+  DAILY_DECISION_CAP_MAX,
+  DAILY_DECISION_CAP_MIN,
+  type ExpectedDayInput,
+  expectedPresentationDay,
+  freeSlotsToday,
+  isValidDailyDecisionCap,
+  PROPOSED_DAILY_DECISION_CAP,
+} from '@iconweave/core';
 
 /**
  * Tetto in uso secondo il documento della policy: quello indicato, se valido, altrimenti il valore proposto
  * (`proposed: true`). Un documento illeggibile non arriva qui con effetti: il Governor nega già ogni azione.
  */
 export function dailyDecisionCapOf(document: PolicyDocument | null | undefined): { cap: number; proposed: boolean } {
-  const value = (document as { limits?: { dailyDecisionCap?: unknown } } | null | undefined)?.limits?.dailyDecisionCap;
-  return isValidDailyDecisionCap(value) ? { cap: value, proposed: false } : { cap: PROPOSED_DAILY_DECISION_CAP, proposed: true };
+  return dailyDecisionCapFromDocument(document);
 }
 
 /**
@@ -73,29 +74,4 @@ export function decidePresentation(input: PresentationInput): PresentationDecisi
     throw new Error(`Conteggio delle richieste presentate non valido: ${String(input.presentedToday)}`);
   }
   return input.presentedToday < input.cap ? { kind: 'present_now', presentation: 'cap' } : { kind: 'queue' };
-}
-
-/** Quante richieste in coda si possono presentare oggi (mai negativo). */
-export const freeSlotsToday = (cap: number, presentedToday: number): number => Math.max(0, cap - presentedToday);
-
-export interface ExpectedDayInput {
-  /** Oggi nel fuso Europe/Rome, `AAAA-MM-GG`. */
-  today: string;
-  cap: number;
-  presentedToday: number;
-  /** Posizione nella coda, da 1, in ordine di arrivo. */
-  position: number;
-}
-
-/**
- * Giorno previsto di presentazione di una richiesta in coda: oggi se c'è ancora posto per lei, poi `cap` richieste al
- * giorno. È una stima: le urgenti e quelle guardate prima dal proprietario non consumano il tetto, e la coda non
- * cambia ordine; un tetto cambiato nella policy cambia la stima.
- */
-export function expectedPresentationDay(input: ExpectedDayInput): string {
-  if (!isValidDailyDecisionCap(input.cap)) throw new Error(`Tetto delle decisioni non valido: ${String(input.cap)}`);
-  if (!Number.isSafeInteger(input.position) || input.position < 1) throw new Error(`Posizione non valida: ${String(input.position)}`);
-  const free = freeSlotsToday(input.cap, input.presentedToday);
-  if (input.position <= free) return input.today;
-  return addDays(input.today, Math.ceil((input.position - free) / input.cap));
 }

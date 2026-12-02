@@ -511,8 +511,41 @@ const modelRouteSchema = z.strictObject({
   failedLast7Days: count,
 });
 
+/** Consensi nella versione 1 dei dati: `pending` contava TUTTE le `PENDING`, anche quelle in coda e non presentate. */
+export const systemReportApprovalsV1Schema = z.strictObject({
+  pending: count,
+  oldestPendingSince: instant.nullable(),
+  approvedUsable: count,
+  /** Consensi dati e non usati che scadono entro 24 ore. */
+  approvedExpiringWithin24h: count,
+});
+
+/**
+ * Consensi dalla versione 2 (puntata 68): `pending` e la più vecchia contano solo le richieste presentate al
+ * proprietario; quelle in coda per il tetto giornaliero (regola 6) si contano a parte, con l'età della più vecchia e il
+ * giorno previsto per l'ultima (stessa regola di `/approvazioni`).
+ */
+export const systemReportApprovalsSchema = z.strictObject({
+  /** Presentate e in attesa della decisione del proprietario. */
+  pending: count,
+  /** Richiesta della più vecchia tra le presentate in attesa; null se nessuna. */
+  oldestPendingSince: instant.nullable(),
+  /** In coda per il tetto giornaliero (`PENDING` non ancora presentate): non sono arretrato del proprietario. */
+  queued: count,
+  /** Ore dalla richiesta più vecchia in coda (intere, per difetto); null se la coda è vuota. */
+  oldestQueuedHours: count.nullable(),
+  /** Giorno previsto (Europe/Rome) per presentare l'ultima in coda; null se la coda è vuota. */
+  lastQueuedExpectedDay: z.iso.date().nullable(),
+  approvedUsable: count,
+  /** Consensi dati e non usati che scadono entro 24 ore. */
+  approvedExpiringWithin24h: count,
+});
+
+/** Versione corrente dei dati del rapporto tecnico: le richieste nuove producono solo questa. */
+export const SYSTEM_REPORT_FACTS_SCHEMA_VERSION = 2;
+
 export const systemReportFactsSchema = z.strictObject({
-  schemaVersion: z.literal(1),
+  schemaVersion: z.literal(SYSTEM_REPORT_FACTS_SCHEMA_VERSION),
   generatedAt: instant,
   /** Giorno di oggi nel fuso Europe/Rome. */
   today: z.iso.date(),
@@ -554,13 +587,7 @@ export const systemReportFactsSchema = z.strictObject({
     uncertainOver24h: count,
     failedLast7Days: codeCounts(code),
   }),
-  approvals: z.strictObject({
-    pending: count,
-    oldestPendingSince: instant.nullable(),
-    approvedUsable: count,
-    /** Consensi dati e non usati che scadono entro 24 ore. */
-    approvedExpiringWithin24h: count,
-  }),
+  approvals: systemReportApprovalsSchema,
   notifications: z.strictObject({
     /** Avvisi maturati non ancora partiti (`pending`, `sending`). */
     waiting: count,
@@ -585,6 +612,17 @@ export const systemReportFactsSchema = z.strictObject({
   }),
 });
 export type SystemReportFacts = z.output<typeof systemReportFactsSchema>;
+
+/** Dati della versione 1, salvati con i rapporti chiesti prima della puntata 68: consensi senza la coda. */
+export const systemReportFactsV1Schema = systemReportFactsSchema.extend({
+  schemaVersion: z.literal(1),
+  approvals: systemReportApprovalsV1Schema,
+});
+export type SystemReportFactsV1 = z.output<typeof systemReportFactsV1Schema>;
+
+/** Dati salvati di un rapporto tecnico, di qualunque versione: per rileggere i rapporti già fatti. */
+export const systemReportStoredFactsSchema = z.discriminatedUnion('schemaVersion', [systemReportFactsV1Schema, systemReportFactsSchema]);
+export type SystemReportStoredFacts = z.output<typeof systemReportStoredFactsSchema>;
 
 // ---------------------------------------------------------------------------------------------------------------
 // Rapporto in uscita
