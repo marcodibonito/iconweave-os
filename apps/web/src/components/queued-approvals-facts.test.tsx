@@ -4,6 +4,8 @@ import {
   eveningReportFactsSchema,
   systemReportFactsSchema,
   systemReportStoredFactsSchema,
+  taskPlanningFactsSchema,
+  taskPlanningStoredFactsSchema,
 } from '@iconweave/contracts';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
@@ -13,9 +15,12 @@ import {
   DEMO_REPORT_FACTS,
   DEMO_REPORT_FACTS_V1,
 } from '../app/anteprima-stile/reports-preview-data';
+import { DEMO_PLANNING_FACTS, DEMO_PLANNING_FACTS_V1 } from '../app/anteprima-stile/tasks-preview-data';
 import {
   BRIEFING_FACT_FIELD_TEXT,
   FACT_FIELD_TEXT,
+  PLANNING_FIELD_TEXT,
+  PLANNING_QUEUE_NOT_DISTINGUISHED_NOTE,
   QUEUE_NOT_DISTINGUISHED_NOTE,
   queueNoteFor,
 } from '../lib/agent-report-labels';
@@ -54,10 +59,12 @@ describe('dati inviati: richieste presentate e in coda', () => {
     expect(queueNoteFor('cto.system_report', asRecord(DEMO_REPORT_FACTS))).toBeNull();
     expect(queueNoteFor('ceo.briefing', asRecord(DEMO_BRIEFING_FACTS))).toBeNull();
     expect(queueNoteFor('cmo.lead_qualification', { schemaVersion: 1 })).toBeNull();
-    expect(queueNoteFor('ceo.task_planning', { schemaVersion: 1 })).toBeNull();
+    expect(queueNoteFor('ceo.task_planning', { schemaVersion: 1 })).toBe(PLANNING_QUEUE_NOT_DISTINGUISHED_NOTE);
+    expect(queueNoteFor('ceo.task_planning', asRecord(DEMO_PLANNING_FACTS))).toBeNull();
     expect(queueNoteFor('ceo.briefing', {})).toBeNull();
     expect(queueNoteFor('ceo.briefing', null)).toBeNull();
     expect(QUEUE_NOT_DISTINGUISHED_NOTE).toContain('Allora le richieste in coda non erano distinte');
+    expect(PLANNING_QUEUE_NOT_DISTINGUISHED_NOTE).toContain('Allora le richieste in coda non erano distinte');
   });
 
   it('la scheda dei dati mostra la coda col giorno previsto (versione 2) o la nota (versione 1)', () => {
@@ -72,6 +79,27 @@ describe('dati inviati: richieste presentate e in coda', () => {
     expect(brief).toContain('In coda per il tetto giornaliero');
 
     const v1 = renderToStaticMarkup(<ReportFacts input={asRecord(DEMO_REPORT_FACTS_V1)} inputHash={null} taskKey="cto.system_report" />);
+    expect(v1).toContain('Allora le richieste in coda non erano distinte');
+    expect(v1).toContain('In attesa della tua decisione');
+    expect(v1).not.toContain('In coda per il tetto giornaliero');
+  });
+
+  it('proposte di compito del CEO (puntata 73): stesse parole del briefing, giorno previsto, nota per la versione 1', () => {
+    expect(taskPlanningFactsSchema.safeParse(DEMO_PLANNING_FACTS).success).toBe(true);
+    expect(taskPlanningFactsSchema.safeParse(DEMO_PLANNING_FACTS_V1).success).toBe(false);
+    expect(taskPlanningStoredFactsSchema.safeParse(DEMO_PLANNING_FACTS_V1).success).toBe(true);
+    expect(PLANNING_FIELD_TEXT['company.approvals.pending']).toBe(BRIEFING_FACT_FIELD_TEXT['approvals.pending']);
+    expect(PLANNING_FIELD_TEXT['company.approvals.queued']).toBe('In coda per il tetto giornaliero');
+    expect(PLANNING_FIELD_TEXT['company.approvals.lastQueuedExpectedDay']).toBe('Giorno previsto per l’ultima in coda');
+
+    const v2 = renderToStaticMarkup(<ReportFacts input={asRecord(DEMO_PLANNING_FACTS)} inputHash={null} taskKey="ceo.task_planning" />);
+    expect(v2).toContain('In attesa della tua decisione');
+    expect(v2).toContain('In coda per il tetto giornaliero');
+    expect(v2).toContain('Ore dalla più vecchia in coda');
+    expect(v2).toContain('Giorno previsto per l’ultima in coda</dt><dd><span class="approval-scalar">19 nov 2026<');
+    expect(v2).not.toContain('non erano distinte');
+
+    const v1 = renderToStaticMarkup(<ReportFacts input={asRecord(DEMO_PLANNING_FACTS_V1)} inputHash={null} taskKey="ceo.task_planning" />);
     expect(v1).toContain('Allora le richieste in coda non erano distinte');
     expect(v1).toContain('In attesa della tua decisione');
     expect(v1).not.toContain('In coda per il tetto giornaliero');

@@ -17,6 +17,7 @@ import { AgentTaskUpdateView } from '../../components/agent-task-update-section'
 import { HeartbeatForm } from '../../components/heartbeat-form';
 import { ProposedTasksGroup, TaskPlanningRequestCard } from '../../components/proposed-tasks';
 import { TaskPlanningText } from '../../components/task-planning';
+import { ReportFacts } from '../../components/agent-reports';
 import { taskProposalCapText, TASK_PROPOSAL_CAP_NOTE } from '../../lib/task-proposal-cap-labels';
 import { Card } from '../../components/ui';
 import { AUTONOMY_NOTE, updateStaleness } from '../../lib/agent-task-labels';
@@ -26,6 +27,8 @@ import {
   DEMO_HEARTBEAT_OFF,
   DEMO_HEARTBEAT_VERSIONS,
   DEMO_PLANNING_CHECKS,
+  DEMO_PLANNING_FACTS,
+  DEMO_PLANNING_FACTS_V1,
   DEMO_PLANNING_GRAVE_CHECKS,
   DEMO_PLANNING_GRAVE_OUTPUT,
   DEMO_PLANNING_GRAVE_PROPOSALS,
@@ -66,6 +69,12 @@ export function TasksPreview() {
       </Card>
       <Card title="Proposte del CEO con un errore grave: nessun compito nato (demo)" className="span-5">
         <TaskPlanningText output={DEMO_PLANNING_GRAVE_OUTPUT} checks={DEMO_PLANNING_GRAVE_CHECKS} proposals={DEMO_PLANNING_GRAVE_PROPOSALS} input={DEMO_PLANNING_INPUT} />
+      </Card>
+      <Card title="Dati inviati al CEO per le proposte: presentate e in coda (demo)" className="span-6">
+        <ReportFacts input={DEMO_PLANNING_FACTS as unknown as Record<string, unknown>} inputHash={null} taskKey="ceo.task_planning" />
+      </Card>
+      <Card title="Dati inviati di una richiesta di prima: coda non distinta (demo)" className="span-6">
+        <ReportFacts input={DEMO_PLANNING_FACTS_V1 as unknown as Record<string, unknown>} inputHash={null} taskKey="ceo.task_planning" />
       </Card>
       <Card title="Tetto dei compiti proposti dal CEO (demo)" className="span-6">
         <p className="card-note">{taskProposalCapText(DEMO_TASK_PROPOSAL_LIMITS)}</p>

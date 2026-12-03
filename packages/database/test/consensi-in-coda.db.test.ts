@@ -1,5 +1,12 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { briefingFactsSchema, eveningReportFactsSchema, systemReportFactsSchema, taskPlanningFactsSchema } from '@iconweave/contracts';
+import {
+  briefingFactsSchema,
+  eveningReportFactsSchema,
+  systemReportFactsSchema,
+  taskPlanningFactsSchema,
+  taskPlanningFactsV1Schema,
+  taskPlanningStoredFactsSchema,
+} from '@iconweave/contracts';
 import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -21,7 +28,9 @@ import { createTestDatabase, type TestDatabase } from '../src/testing.js';
 // 2. le richieste decise non contano né tra le presentate né tra quelle in coda;
 // 3. il tetto cambiato nella policy cambia il giorno previsto;
 // 4. i dati restano dell'azienda: un'altra azienda non li sposta;
-// 5. i dati sono alla versione 2 e passano gli schemi chiusi; la pianificazione dei compiti conta solo le presentate.
+// 5. i dati sono alla versione 2 e passano gli schemi chiusi;
+// 6. dalla puntata 73 anche la pianificazione dei compiti del CEO riceve il blocco dei consensi del briefing v2, con gli
+//    stessi numeri del briefing della stessa azienda e dello stesso istante; i suoi dati v1 si rileggono.
 
 let testDb: TestDatabase;
 let sql: postgres.Sql;
@@ -112,6 +121,7 @@ const read = async (org: Org) => ({
   briefing: await readBriefingFacts(db, { organizationId: org.org, now: NOW }),
   evening: await readEveningReportFacts(db, { organizationId: org.org, now: NOW }),
   system: await readSystemReportFacts(db, { organizationId: org.org, now: NOW }),
+  planning: await readTaskPlanningFacts(db, { organizationId: org.org, now: NOW }),
 });
 
 describe('consensi in coda nei dati dei rapporti', () => {
@@ -127,8 +137,20 @@ describe('consensi in coda nei dati dei rapporti', () => {
       lastQueuedExpectedDay: '2026-12-03',
     });
 
-    const { briefing, evening, system } = await read(A);
+    const { briefing, evening, system, planning } = await read(A);
     expect(briefing.schemaVersion).toBe(2);
+    expect(planning.schemaVersion).toBe(2);
+    expect(taskPlanningFactsSchema.safeParse(planning).success).toBe(true);
+    // Pianificazione dei compiti: lo stesso blocco del briefing, campo per campo (una regola, un numero).
+    expect(planning.company.approvals).toEqual(briefing.approvals);
+    expect(planning.company.approvals).toEqual({
+      pending: 3,
+      oldestPendingHours: 50,
+      queued: 4,
+      oldestQueuedHours: 30,
+      lastQueuedExpectedDay: '2026-12-03',
+      approvedExpiringWithin24h: 0,
+    });
     expect(evening.schemaVersion).toBe(2);
     expect(system.schemaVersion).toBe(2);
     expect(briefingFactsSchema.safeParse(briefing).success).toBe(true);
@@ -156,28 +178,52 @@ describe('consensi in coda nei dati dei rapporti', () => {
   it('il tetto cambiato nella policy cambia il giorno previsto', async () => {
     await setCap(A, 2);
     // Tetto 2 già pieno oggi ⇒ due al giorno da domani: l'ultima delle quattro va al 4/12.
-    const { briefing, evening, system } = await read(A);
-    for (const approvals of [briefing.approvals, evening.approvals, system.approvals]) {
+    const { briefing, evening, system, planning } = await read(A);
+    for (const approvals of [briefing.approvals, evening.approvals, system.approvals, planning.company.approvals]) {
       expect(approvals).toMatchObject({ queued: 4, lastQueuedExpectedDay: '2026-12-04' });
     }
     await setCap(A, 10);
     // Tetto 10 con due presentate ⇒ otto posti liberi oggi: anche l'ultima è prevista per oggi.
-    expect((await read(A)).system.approvals.lastQueuedExpectedDay).toBe('2026-12-02');
+    const after = await read(A);
+    expect(after.system.approvals.lastQueuedExpectedDay).toBe('2026-12-02');
+    expect(after.planning.company.approvals.lastQueuedExpectedDay).toBe('2026-12-02');
+    expect(after.planning.company.approvals).toEqual(after.briefing.approvals);
   });
 
   it('un’altra azienda non sposta i numeri; senza richieste i campi della coda sono vuoti', async () => {
     const b = await readApprovalQueueFacts(db, B.org, NOW);
     expect(b).toMatchObject({ pending: 0, oldestPendingHours: null, queued: 1, oldestQueuedHours: 200, lastQueuedExpectedDay: '2026-12-02' });
 
-    const { briefing, evening, system } = await read(EMPTY);
+    const { briefing, evening, system, planning } = await read(EMPTY);
+    expect(planning.company.approvals).toEqual({
+      pending: 0,
+      oldestPendingHours: null,
+      queued: 0,
+      oldestQueuedHours: null,
+      lastQueuedExpectedDay: null,
+      approvedExpiringWithin24h: 0,
+    });
+    // B ha la sua sola richiesta in coda: la pianificazione di B conta quella, mai quelle di A.
+    const planningB = await readTaskPlanningFacts(db, { organizationId: B.org, now: NOW });
+    expect(planningB.company.approvals).toMatchObject({ pending: 0, queued: 1, oldestQueuedHours: 200, lastQueuedExpectedDay: '2026-12-02' });
     expect(briefing.approvals).toMatchObject({ pending: 0, oldestPendingHours: null, queued: 0, oldestQueuedHours: null, lastQueuedExpectedDay: null });
     expect(evening.approvals).toMatchObject({ pending: 0, queued: 0, oldestQueuedHours: null, lastQueuedExpectedDay: null });
     expect(system.approvals).toMatchObject({ pending: 0, oldestPendingSince: null, queued: 0, oldestQueuedHours: null, lastQueuedExpectedDay: null });
   });
 
-  it('la pianificazione dei compiti del CEO conta tra le in attesa solo le presentate', async () => {
+  it('la pianificazione dei compiti del CEO: dati alla versione 2 nella stessa lettura del briefing; la versione 1 si rilegge', async () => {
     const facts = await readTaskPlanningFacts(db, { organizationId: A.org, now: NOW });
     expect(taskPlanningFactsSchema.safeParse(facts).success).toBe(true);
-    expect(facts.company.approvals).toEqual({ pending: 3, oldestPendingHours: 50, approvedExpiringWithin24h: 0 });
+    expect(facts.company.approvals).toMatchObject({ pending: 3, oldestPendingHours: 50, queued: 4, oldestQueuedHours: 30 });
+    // Un rapporto salvato prima della puntata 73 (tre campi) si rilegge solo con lo schema salvato.
+    const v1 = {
+      ...facts,
+      schemaVersion: 1,
+      company: { ...facts.company, approvals: { pending: 3, oldestPendingHours: 50, approvedExpiringWithin24h: 0 } },
+    };
+    expect(taskPlanningFactsSchema.safeParse(v1).success).toBe(false);
+    expect(taskPlanningFactsV1Schema.safeParse(v1).success).toBe(true);
+    expect(taskPlanningStoredFactsSchema.parse(v1)).toEqual(v1);
+    expect(taskPlanningStoredFactsSchema.parse(facts)).toEqual(facts);
   });
 });

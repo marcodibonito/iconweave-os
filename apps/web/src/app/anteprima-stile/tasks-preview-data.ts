@@ -14,10 +14,12 @@ import type {
   AgentTaskResponse,
   AgentTaskUpdateOutput,
   TaskPlanningChecks,
+  TaskPlanningFacts,
+  TaskPlanningFactsV1,
   TaskPlanningOutput,
 } from '@iconweave/contracts';
 import { TASK_PLANNING_DATA_GROUPS } from '@iconweave/contracts';
-import { DEMO_REPORT_ENTRY_ID, DEMO_REPORT_PREFLIGHT, DEMO_REPORT_USER_ID } from './reports-preview-data';
+import { DEMO_BRIEFING_FACTS, DEMO_REPORT_ENTRY_ID, DEMO_REPORT_PREFLIGHT, DEMO_REPORT_USER_ID } from './reports-preview-data';
 
 const TASK_ID = '00000000-0000-4000-8000-00000000f001';
 const TASK_BLOCKED_ID = '00000000-0000-4000-8000-00000000f002';
@@ -418,3 +420,58 @@ export const DEMO_PLANNING_INPUT = {
     leads: { items: [], omitted: 0 },
   },
 } as const;
+
+/**
+ * Dati inviati completi di una richiesta di proposte (versione 2, puntata 73): i numeri del briefing dimostrativo, con le
+ * richieste da decidere e quelle in coda per il tetto giornaliero contate a parte, il giorno previsto per l'ultima in coda.
+ */
+export const DEMO_PLANNING_FACTS: TaskPlanningFacts = {
+  schemaVersion: 2,
+  today: DEMO_BRIEFING_FACTS.today,
+  company: {
+    emergencyStop: DEMO_BRIEFING_FACTS.emergencyStop,
+    deadlines: DEMO_BRIEFING_FACTS.deadlines,
+    signals: DEMO_BRIEFING_FACTS.signals,
+    sales: DEMO_BRIEFING_FACTS.sales,
+    mail: DEMO_BRIEFING_FACTS.mail,
+    taxPayments: DEMO_BRIEFING_FACTS.taxPayments,
+    approvals: DEMO_BRIEFING_FACTS.approvals,
+    actions: DEMO_BRIEFING_FACTS.actions,
+  },
+  tasks: {
+    byAgentStatus: [{ agentKey: 'cmo', status: 'in_progress', count: 1 }],
+    items: [
+      {
+        ref: 'T1',
+        id: '00000000-0000-4000-8000-00000000f061',
+        agentKey: 'cmo',
+        status: 'in_progress',
+        origin: 'owner',
+        title: 'Qualificare i lead nuovi (demo)',
+        deadline: null,
+        daysToDeadline: null,
+      },
+    ],
+    omitted: 0,
+  },
+  linkables: {
+    initiatives: { items: [...DEMO_PLANNING_INPUT.linkables.initiatives.items], omitted: 0 },
+    opportunities: { items: [...DEMO_PLANNING_INPUT.linkables.opportunities.items], omitted: 0 },
+    leads: { items: [], omitted: 0 },
+  },
+  proposals: { cap: 3, capIsProposed: true, createdToday: 0, remainingToday: 3 },
+};
+
+/** Gli stessi dati come li salvava una richiesta di prima della puntata 73 (versione 1): consensi in tre campi, senza coda. */
+export const DEMO_PLANNING_FACTS_V1: TaskPlanningFactsV1 = {
+  ...DEMO_PLANNING_FACTS,
+  schemaVersion: 1,
+  company: {
+    ...DEMO_PLANNING_FACTS.company,
+    approvals: {
+      pending: DEMO_PLANNING_FACTS.company.approvals.pending,
+      oldestPendingHours: DEMO_PLANNING_FACTS.company.approvals.oldestPendingHours,
+      approvedExpiringWithin24h: DEMO_PLANNING_FACTS.company.approvals.approvedExpiringWithin24h,
+    },
+  },
+};

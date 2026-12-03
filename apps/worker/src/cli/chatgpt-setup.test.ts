@@ -152,7 +152,10 @@ describe('prima registrazione', () => {
     expect(printed).toContain(`Accesso riuscito come ${EMAIL}; credenziali salvate in ${credentialsPath}`);
     expect(printed.join('\n')).toContain('chatgpt.tokens.use.direct');
     const all = printed.join('\n');
-    for (const secret of [SECRET_ACCESS, SECRET_REFRESH, SECRET_CODE, 'eyJ']) expect(all).not.toContain(secret);
+    for (const secret of [SECRET_ACCESS, SECRET_REFRESH, SECRET_CODE]) expect(all).not.toContain(secret);
+    // Nessun JWT stampato (token d'identità compreso): cerca la forma intestazione.contenuto., non il solo «eyJ», che può
+    // comparire per caso nei valori casuali dell'indirizzo (`state`, `nonce`), senza punti.
+    expect(all).not.toMatch(/eyJ[A-Za-z0-9_-]*\.[A-Za-z0-9_-]+\./);
     // il .env non cambia: le credenziali non ci vanno
     expect(await readFile(envPath, 'utf8')).toBe(`PORT=3000\nCHATGPT_CREDENTIALS_FILE=${credentialsPath}\n`);
   });

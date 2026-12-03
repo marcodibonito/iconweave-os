@@ -20,6 +20,19 @@ describe('istruzioni delle proposte di compito', () => {
     expect(TASK_PLANNING_INSTRUCTIONS).not.toBe(BRIEFING_INSTRUCTIONS);
   });
 
+  it('consensi (puntata 73): da decidere solo le presentate, la coda è capacità già impegnata, mai da aggirare né smaltire', () => {
+    const text = TASK_PLANNING_INSTRUCTIONS.replace(/\s+/g, ' ');
+    expect(text).toMatch(/da decidere sono SOLO le richieste presentate al proprietario \(`pending`/);
+    expect(text).toMatch(/`queued`.*`oldestQueuedHours`.*`lastQueuedExpectedDay`/);
+    expect(text).toMatch(/capacità già impegnata del proprietario nei prossimi giorni/);
+    expect(text).toMatch(/non sono arretrato/);
+    expect(text).toMatch(/non sono lavoro da proporre/);
+    expect(text).toMatch(/Se `lastQueuedExpectedDay` è dopo `today`.*non proporre compiti il cui passo successivo porta subito a nuove richieste di consenso/);
+    expect(text).toMatch(/dillo in `notes` come ipotesi/);
+    expect(text).toMatch(/Non proporre mai di aggirare, anticipare, accorciare o smaltire la coda/);
+    expect(text).toMatch(/presentare prima una richiesta in coda lo decide solo il proprietario/);
+  });
+
   it('richiesta: dati fra i delimitatori in JSON canonico, schema della risposta e tetti', () => {
     const request = buildTaskPlanningRequest({ z: 1, a: [2] } as never);
     expect(request.system).toBe(TASK_PLANNING_INSTRUCTIONS);
@@ -31,6 +44,7 @@ describe('istruzioni delle proposte di compito', () => {
   it('nel registro del worker: dati fuori forma rifiutati, controlli e scritture alla chiusura', () => {
     const task = WORKER_REPORT_TASKS['ceo.task_planning'];
     expect(() => task.checkFacts({ schemaVersion: 1 })).toThrow();
+    expect(() => task.checkFacts({ schemaVersion: 2 })).toThrow();
     expect(task.checkOutput).toBeTypeOf('function');
     expect(task.onCompleted).toBeTypeOf('function');
     expect(WORKER_REPORT_TASKS['ceo.briefing'].onCompleted).toBeUndefined();

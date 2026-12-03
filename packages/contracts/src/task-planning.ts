@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { reportLimitedArray, reportPlainText, SYSTEM_REPORT_LEVELS } from './agent-reports.js';
 import { AGENT_TASK_AGENT_KEYS, AGENT_TASK_ORIGINS, type AgentTaskAgentKey, type AgentTaskLinkKind } from './agent-tasks.js';
-import { briefingApprovalsV1Schema, briefingFactsSchema } from './briefing-report.js';
+import { briefingApprovalsSchema, briefingApprovalsV1Schema, briefingFactsSchema } from './briefing-report.js';
 import { dateSchema } from './common.js';
 import { eveningReportActionClaims } from './evening-report.js';
 import { INITIATIVE_KINDS, INITIATIVE_STATUSES } from './initiatives.js';
@@ -69,14 +69,24 @@ export const taskPlanningCompanySchema = briefingFactsSchema.pick({
   actions: true,
 }).extend({
   /**
-   * Consensi nella forma di sempre (tre campi): dalla puntata 68 `pending` conta solo le richieste presentate al
-   * proprietario, le richieste in coda per il tetto giornaliero non sono lavoro da proporre.
+   * Consensi nella forma del briefing v2 (puntata 73): `pending` e `oldestPendingHours` delle sole richieste presentate
+   * al proprietario (da decidere), poi la coda del tetto giornaliero a parte (`queued`, `oldestQueuedHours`,
+   * `lastQueuedExpectedDay`): capacità già impegnata dei prossimi giorni, non arretrato né lavoro da proporre.
    */
-  approvals: briefingApprovalsV1Schema,
+  approvals: briefingApprovalsSchema,
 });
 
+/**
+ * Numeri dell'azienda nella versione 1 dei dati (rapporti chiesti prima della puntata 73): consensi in tre campi, senza
+ * la coda. Fino alla puntata 68 `pending` contava anche le richieste in coda; dopo, solo le presentate.
+ */
+export const taskPlanningCompanyV1Schema = taskPlanningCompanySchema.extend({ approvals: briefingApprovalsV1Schema });
+
+/** Versione corrente dei dati delle proposte: le richieste nuove producono solo questa. */
+export const TASK_PLANNING_FACTS_SCHEMA_VERSION = 2;
+
 export const taskPlanningFactsSchema = z.strictObject({
-  schemaVersion: z.literal(1),
+  schemaVersion: z.literal(TASK_PLANNING_FACTS_SCHEMA_VERSION),
   /** Giorno di oggi nel fuso Europe/Rome. */
   today: dateSchema,
   company: taskPlanningCompanySchema,
@@ -156,6 +166,17 @@ export const taskPlanningFactsSchema = z.strictObject({
   }),
 });
 export type TaskPlanningFacts = z.output<typeof taskPlanningFactsSchema>;
+
+/** Dati della versione 1, salvati con le proposte chieste prima della puntata 73: stessa forma, consensi senza la coda. */
+export const taskPlanningFactsV1Schema = taskPlanningFactsSchema.extend({
+  schemaVersion: z.literal(1),
+  company: taskPlanningCompanyV1Schema,
+});
+export type TaskPlanningFactsV1 = z.output<typeof taskPlanningFactsV1Schema>;
+
+/** Dati salvati di una richiesta di proposte, di qualunque versione: per rileggere i rapporti già fatti. */
+export const taskPlanningStoredFactsSchema = z.discriminatedUnion('schemaVersion', [taskPlanningFactsV1Schema, taskPlanningFactsSchema]);
+export type TaskPlanningStoredFacts = z.output<typeof taskPlanningStoredFactsSchema>;
 export type TaskPlanningDataGroup = keyof TaskPlanningFacts;
 export const TASK_PLANNING_DATA_GROUPS = Object.keys(taskPlanningFactsSchema.shape) as TaskPlanningDataGroup[];
 
@@ -258,7 +279,10 @@ export function taskPlanningTexts(output: TaskPlanningOutput): string[] {
   return [output.summary, ...output.proposals.flatMap((p) => [p.title, p.description, p.reason]), ...output.notes];
 }
 
-/** Riferimenti collegabili dei dati inviati, con il tipo e l'identificativo. */
+/**
+ * Riferimenti collegabili dei dati inviati, con il tipo e l'identificativo. Valgono per i dati salvati di qualunque
+ * versione: compiti e collegabili hanno la stessa forma in `taskPlanningFactsV1Schema` e in `taskPlanningFactsSchema`.
+ */
 export function taskPlanningLinkables(facts: unknown): Map<string, { kind: TaskPlanningLinkKind; id: string; title: string }> {
   const map = new Map<string, { kind: TaskPlanningLinkKind; id: string; title: string }>();
   const parsed = taskPlanningFactsSchema.shape.linkables.safeParse((facts as { linkables?: unknown } | null)?.linkables);

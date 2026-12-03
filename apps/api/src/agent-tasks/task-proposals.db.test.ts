@@ -12,6 +12,7 @@ import {
   type PolicyResponse,
   type TaskPlanningOutput,
   type TaskPlanningProposal,
+  taskPlanningStoredFactsSchema,
 } from '@iconweave/contracts';
 import type { JsonObject } from '@iconweave/core';
 import {
@@ -162,6 +163,8 @@ describe('proposte di compito del CEO', () => {
     ]);
     const report = await api<AgentReportResponse>(`/agent-reports/${reportId}`);
     expect(report.status).toBe(200);
+    // Dati inviati salvati alla versione 2 (puntata 73), riletti con lo schema salvato.
+    expect(taskPlanningStoredFactsSchema.parse(report.body.input)).toMatchObject({ schemaVersion: 2, company: { approvals: { queued: 0, lastQueuedExpectedDay: null } } });
     expect(report.body.taskProposals.map((p) => [p.position, p.outcome, p.discardReason])).toEqual([
       [1, 'created', null],
       [2, 'created', null],
