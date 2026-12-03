@@ -2,11 +2,13 @@
 // revisione scaduta in evidenza. Il sistema mostra le evidenze, il proprietario firma il verbale nella pagina del gate;
 // nessuna parte di questa pagina dice che un gate è superato, e il verbale non cambia nulla del sistema.
 import type { GateListResponse } from '@iconweave/contracts';
+import Link from 'next/link';
 import { GateDocumentNote, GateSummaryCard } from '../../../components/gates';
-import { Notice } from '../../../components/ui';
+import { buttonClass, Notice } from '../../../components/ui';
 import { apiGet } from '../../../lib/api-data';
 import { countLabel, formatDateTime } from '../../../lib/format';
 import { GATE_INTRO, GATES_HREF } from '../../../lib/gate-labels';
+import { GO_NO_GO_HREF } from '../../../lib/go-no-go-labels';
 import { requireOwner } from '../../../lib/session';
 import { ServiceUnavailable } from '../../service-unavailable';
 import { SettingsFrame } from '../settings-frame';
@@ -29,6 +31,12 @@ export default async function GatesPage() {
       <GateDocumentNote />
       <p className="gov-uncertain model-intro">
         <strong>Che cosa fa questa pagina.</strong> {GATE_INTRO}
+      </p>
+      <p className="gate-go-no-go-link">
+        <Link href={GO_NO_GO_HREF} className={buttonClass('secondary', 'sm')}>
+          Apri il dossier del Go/No-Go
+        </Link>{' '}
+        Evidenze di tutti i gate, checklist di accettazione e condizioni di stop in una pagina sola, da stampare.
       </p>
       {data === null ? (
         <Notice tone="error">{result.kind === 'error' ? result.message : 'Gate non disponibili.'}</Notice>

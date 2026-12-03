@@ -22,6 +22,7 @@ import { modelSummaryText } from '../../lib/model-labels';
 import { BUDGET_HREF, budgetSummaryText } from '../../lib/model-budget-labels';
 import { actionsSummaryText } from '../../lib/action-labels';
 import { gateSummaryText } from '../../lib/gate-labels';
+import { GO_NO_GO_HREF, GO_NO_GO_SETTINGS_LINK } from '../../lib/go-no-go-labels';
 import { BACKUP_HREF, backupSummaryText } from '../../lib/backup-labels';
 import { INTERRUPTED_WORK_HREF, interruptedSummaryText } from '../../lib/interrupted-work-labels';
 import { RETENTION_HREF, retentionSummaryText } from '../../lib/retention-labels';
@@ -126,6 +127,10 @@ export default async function SettingsPage() {
                 {
                   label: 'Gate e verbali',
                   value: gates.kind !== 'ok' ? 'Non disponibile' : <Link href="/impostazioni/gate">{gateSummaryText(gates.data)}</Link>,
+                },
+                {
+                  label: 'Go/No-Go',
+                  value: <Link href={GO_NO_GO_HREF}>{GO_NO_GO_SETTINGS_LINK}</Link>,
                 },
                 {
                   label: 'Backup del database',

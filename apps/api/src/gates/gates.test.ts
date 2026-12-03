@@ -5,6 +5,8 @@ import {
   GATE_EVIDENCE_OUTCOME_VALUES,
   GATE_EVIDENCE_REASON_VALUES,
   GATE_KEY_VALUES,
+  GO_NO_GO_CHANGE_STATUS_VALUES,
+  GO_NO_GO_ITEM_STATE_VALUES,
 } from '@iconweave/contracts';
 import {
   GATE_DECISIONS,
@@ -13,6 +15,8 @@ import {
   GATE_EVIDENCE_OUTCOMES,
   GATE_EVIDENCE_REASON_CODES,
   GATE_KEYS,
+  GO_NO_GO_CHANGE_STATUSES,
+  GO_NO_GO_ITEM_STATES,
 } from '@iconweave/core';
 import { describe, expect, it } from 'vitest';
 import { parseGateKey } from './gates.service.js';
@@ -38,5 +42,10 @@ describe('gate: copie delle liste di core', () => {
   it('gate dell’indirizzo: solo G1–G5 maiuscoli, il resto è 404', () => {
     expect(parseGateKey('G4')).toBe('G4');
     for (const value of ['g1', 'G6', 'G', '', 'G1 ']) expect(() => parseGateKey(value)).toThrow(/Gate non trovato/);
+  });
+
+  it('stati del dossier del Go/No-Go uguali a core', () => {
+    expect([...GO_NO_GO_ITEM_STATE_VALUES]).toEqual([...GO_NO_GO_ITEM_STATES]);
+    expect([...GO_NO_GO_CHANGE_STATUS_VALUES]).toEqual([...GO_NO_GO_CHANGE_STATUSES]);
   });
 });

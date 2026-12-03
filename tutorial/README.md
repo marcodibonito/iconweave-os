@@ -101,5 +101,6 @@ Il prompt ottimizzato si scrive **prima** di eseguire l'operazione, non dopo. La
 | 71 | Le soglie della capacità approvate dal proprietario | [it](it/puntata-71-soglie-della-capacita.md) | [en](en/episode-71-capacity-thresholds.md) | Scritta |
 | 72 | L'elenco delle azioni paginato nel database | [it](it/puntata-72-azioni-paginate.md) | [en](en/episode-72-paged-actions.md) | Scritta |
 | 73 | La coda dei consensi nella pianificazione del CEO | [it](it/puntata-73-coda-nella-pianificazione.md) | [en](en/episode-73-queue-in-task-planning.md) | Scritta |
+| 74 | Preparare il Go/No-Go | [it](it/puntata-74-preparare-il-go-no-go.md) | [en](en/episode-74-preparing-the-go-no-go.md) | Scritta |
 
 L'elenco delle puntate successive segue l'ordine dei passi di sviluppo e si aggiorna man mano.

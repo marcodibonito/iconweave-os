@@ -35,6 +35,7 @@ import { ManagementAccountsPreview } from './management-accounts-preview';
 import { ComparisonPreview } from './comparison-preview';
 import { CrmPreview } from './crm-preview';
 import { GatesPreview } from './gates-preview';
+import { GoNoGoPreview } from './go-no-go-preview';
 import { GovernancePreview } from './governance-preview';
 import { InvoicePreview } from './invoice-preview';
 import { LiveStatusPreview } from './live-status-preview';
@@ -289,6 +290,7 @@ export default function StylePreviewPage() {
           <RetentionPreview />
           <InterruptedWorkPreview />
           <GatesPreview />
+          <GoNoGoPreview />
           <LiveStatusPreview />
         </div>
       </div>

@@ -5,6 +5,7 @@ import type {
   GateDetailResponse,
   GateEvidenceSnapshotResponse,
   GateListResponse,
+  GoNoGoResponse,
   ListResponse,
 } from '@iconweave/contracts';
 import { gateEvidenceCodes, type GateEvidenceSnapshot, gateSnapshotHash } from '@iconweave/core';
@@ -287,5 +288,47 @@ describe('gate: verbale', () => {
     const replies = await Promise.all([post('G1', body), post('G1', body)]);
     expect(replies.map((reply) => reply.status).sort()).toEqual([201, 409]);
     expect((await detail('G1')).body.version).toBe(3);
+  });
+});
+
+describe('gate: dossier del Go/No-Go', () => {
+  it('senza sessione ⇒ 401; la rotta non è presa per un gate', async () => {
+    expect((await api('/gates/go-no-go', { session: null })).status).toBe(401);
+    expect((await api('/gates/go-no-go')).status).toBe(200);
+  });
+
+  it('stessi conteggi e ultimi verbali di GET /gates; impronta della fotografia ritrovata; nessun verdetto', async () => {
+    const [dossier, list] = await Promise.all([api<Reply<GoNoGoResponse>>('/gates/go-no-go'), api<Reply<GateListResponse>>('/gates')]);
+    expect(dossier.status).toBe(200);
+    expect(dossier.body.evaluatedAt).toBe(list.body.evaluatedAt);
+    expect(dossier.body.gates.map((gate) => [gate.gateKey, gate.name, gate.counts])).toEqual(
+      list.body.gates.map((gate) => [gate.gateKey, gate.name, gate.counts]),
+    );
+    for (const [index, gate] of dossier.body.gates.entries()) {
+      const listed = list.body.gates[index]?.latestDecision ?? null;
+      expect(gate.latestDecision?.id ?? null).toBe(listed?.id ?? null);
+      expect(gate.latestDecision?.reviewOverdue ?? null).toBe(listed?.reviewOverdue ?? null);
+    }
+    const g1 = dossier.body.gates[0];
+    expect(g1?.latestDecision).not.toBeNull();
+    expect(g1?.evidenceChange.hashMatches).toBe(true);
+    expect(dossier.body.gates.slice(1).every((gate) => gate.evidenceChange.status === 'no_decision')).toBe(true);
+    expect(dossier.body.checklist).toHaveLength(11);
+    expect(dossier.body.stopConditions).toHaveLength(5);
+    expect(dossier.body.missing.gatesWithoutDecision).toEqual(['G2', 'G3', 'G4', 'G5']);
+    expect(JSON.stringify(dossier.body)).not.toMatch(/superat|promoss|pass|pronto per il rilascio/i);
+  });
+
+  it('sempre l’azienda della sessione: B non vede i verbali di A', async () => {
+    const reply = await api<Reply<GoNoGoResponse>>('/gates/go-no-go', { session: h.sessionB });
+    expect(reply.status).toBe(200);
+    expect(reply.body.gates.every((gate) => gate.latestDecision === null)).toBe(true);
+    expect(reply.body.missing.gatesWithoutDecision).toEqual(['G1', 'G2', 'G3', 'G4', 'G5']);
+  });
+
+  it('nessuna scrittura: verbali e audit invariati dopo la lettura', async () => {
+    const before = [(await audits(h.organizationA)).length, (await detail('G1')).body.version];
+    await api('/gates/go-no-go');
+    expect([(await audits(h.organizationA)).length, (await detail('G1')).body.version]).toEqual(before);
   });
 });
