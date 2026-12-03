@@ -102,5 +102,6 @@ Il prompt ottimizzato si scrive **prima** di eseguire l'operazione, non dopo. La
 | 72 | L'elenco delle azioni paginato nel database | [it](it/puntata-72-azioni-paginate.md) | [en](en/episode-72-paged-actions.md) | Scritta |
 | 73 | La coda dei consensi nella pianificazione del CEO | [it](it/puntata-73-coda-nella-pianificazione.md) | [en](en/episode-73-queue-in-task-planning.md) | Scritta |
 | 74 | Preparare il Go/No-Go | [it](it/puntata-74-preparare-il-go-no-go.md) | [en](en/episode-74-preparing-the-go-no-go.md) | Scritta |
+| 75 | I numeri inventati e gli identificativi casuali | [it](it/puntata-75-numeri-inventati.md) | [en](en/episode-75-invented-numbers.md) | Scritta |
 
 L'elenco delle puntate successive segue l'ordine dei passi di sviluppo e si aggiorna man mano.

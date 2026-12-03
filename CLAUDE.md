@@ -2329,7 +2329,20 @@ conteggi, ultimo verbale, revisione scaduta ed evidenze cambiate dopo il verbale
 cosa manca»; stampabile come il verbale con `.gate-document`), rimandi dalla scheda dei gate e dal riepilogo di
 Impostazioni; etichette in `lib/go-no-go-labels.ts`, componenti in `components/go-no-go.tsx`; demo in
 `/anteprima-stile`. La decisione resta nei verbali del proprietario, uno per gate.
-Prove: 4476 senza database (core 939, governor 129, contratti 514, database 70, integrations 366, API 129, worker 180,
+Numeri inventati e identificativi (03/12/2026, Prompt 1 della puntata 75; difetto trovato nella puntata 74, regole 1 e
+11): il controllo `INVENTED_NUMBER` prendeva per ammessi i numeri dentro gli UUID dei dati inviati (`NUMBER_TOKEN`
+esclude un numero dopo una lettera, non dopo un trattino né prima di lettere: «…-4508-a…», «…-450b…»), così un
+importo inventato passava a caso. Regola unica in `packages/contracts/src/model-comparison-checks.ts`:
+`withoutIdentifiers` toglie gli UUID canonici (maiuscole o minuscole) e le sequenze esadecimali di almeno 32 caratteri
+con almeno una lettera (una sequenza di sole cifre resta un numero); `extractNumbers` la applica sempre, ai dati e al
+testo del modello (un UUID citato non è un numero); `numbersOfValue` tiene solo le letture che c'erano già con la regola
+di prima, quindi i numeri ammessi sono sempre un sottoinsieme (nessun allentamento, provato). Tocca tutti i controlli
+dei numeri dei rapporti e il confronto tra modelli; `initiativeDossierAmountClaims` toglie gli identificativi anche prima
+di cercare gli importi con la valuta. Prove deterministiche in `packages/contracts/test/numeri-inventati.test.ts` (19
+delle 22 falliscono con la regola di prima); la prova dei pareri sull'iniziativa usa identificativi fissi con «450»
+(valore predefinito di `id` cambiato per un attimo nel solo database usa e getta). Nessuna migrazione, dati inviati e
+istruzioni invariati.
+Prove: 4498 senza database (core 939, governor 129, contratti 536, database 70, integrations 366, API 129, worker 180,
 interfaccia 2159), 2162 su PostgreSQL reale (database 897, integrations 169, API 838, worker 258). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
