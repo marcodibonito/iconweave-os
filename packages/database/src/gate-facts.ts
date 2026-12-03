@@ -1,4 +1,4 @@
-import { GATE_ACCEPTANCE_MIN_SAMPLE, GATE_RESTORE_RECENT_DAYS, type GateFacts } from '@iconweave/core';
+import { GATE_ACCEPTANCE_MIN_SAMPLE, GATE_RESTORE_RECENT_DAYS, type GateFacts, gateInterventionWeeks } from '@iconweave/core';
 import { sql } from 'drizzle-orm';
 import type { Database } from './index.js';
 import { readInterruptedWorkIn } from './interrupted-work.js';
@@ -145,6 +145,76 @@ export async function readGateFactsIn(tx: GateFactsExecutor, input: GateFactsInp
   // misura già il registro).
   const interrupted = (await readInterruptedWorkIn(tx, { organizationId, now: input.now })).filter((item) => item.kind !== 'ledger');
 
+  // L2 solo con il consenso: ogni riga L2 del registro (qualunque stato) col suo consenso, che deve essere consumato e della
+  // stessa azione logica, dello stesso agente e della stessa impronta. Il database lo impone già all'inserimento; qui si
+  // verifica sui dati, per il gate.
+  const [l2] = await tx.execute<{ rows: number; no_approval: number; not_consumed: number; mismatch: number }>(sql`
+    select count(*)::int as rows,
+           count(*) filter (where l.approval_id is null)::int as no_approval,
+           count(*) filter (where a.id is not null and a.status <> 'CONSUMED')::int as not_consumed,
+           count(*) filter (where a.id is not null and (a.logical_action_id <> l.logical_action_id or a.agent_id <> l.agent_id
+             or a.payload_hash <> l.payload_hash))::int as mismatch
+    from external_action_ledger l
+    left join approvals a on a.organization_id = l.organization_id and a.id = l.approval_id
+    where l.organization_id = ${organizationId} and l.risk_level = 'L2'`);
+
+  // Nessuna auto-escalation: la classificazione allentamento/restrizione è salvata con la versione (`change_kind`, da
+  // `planPolicyChange`); un allentamento non del proprietario è vietato anche dal CHECK `policy_versions_loosening_ck`.
+  const [escalation] = await tx.execute<{ agent_loosenings: number; agent_restrictions: number }>(sql`
+    select count(*) filter (where change_kind = 'loosening' and actor_kind <> 'owner')::int as agent_loosenings,
+           count(*) filter (where change_kind = 'restriction' and actor_kind = 'agent')::int as agent_restrictions
+    from policy_versions where organization_id = ${organizationId}`);
+
+  // Trattative chiuse con la data di chiusura (vinte o perse, migrazione 0038): quelle chiuse prima restano senza data e
+  // non contano, come nel consuntivo.
+  const [sales] = await tx.execute<{ closed: number; won: number }>(sql`
+    select count(*)::int as closed, count(*) filter (where stage = 'won')::int as won
+    from opportunities where organization_id = ${organizationId} and closed_at is not null`);
+
+  // Quota degli interventi per settimana: vale l'ultimo giudizio di ogni rapporto completato, assegnato alla settimana
+  // della richiesta (`requested_at` a Roma), come il costo degli agenti (puntata 47).
+  const [w1, w2, w3] = gateInterventionWeeks(input.now);
+  if (!w1 || !w2 || !w3) throw new Error('Settimane della quota degli interventi non valide');
+  const romeMidnight = (date: string) => sql`(${date}::date)::timestamp at time zone 'Europe/Rome'`;
+  const [weeks] = await tx.execute<{ j1: number; i1: number; j2: number; i2: number; j3: number; i3: number }>(sql`
+    with latest as (
+      select distinct on (v.report_id) v.report_id, v.verdict
+      from agent_report_verdicts v
+      where v.organization_id = ${organizationId}
+      order by v.report_id, v.version desc),
+    judged as (
+      select r.requested_at, l.verdict in ('rework', 'rejected') as intervened
+      from latest l
+      join agent_reports r on r.organization_id = ${organizationId} and r.id = l.report_id and r.status = 'completed'
+      where r.requested_at >= ${romeMidnight(w1.start)} and r.requested_at < ${romeMidnight(w3.end)})
+    select count(*) filter (where requested_at < ${romeMidnight(w1.end)})::int as j1,
+           count(*) filter (where requested_at < ${romeMidnight(w1.end)} and intervened)::int as i1,
+           count(*) filter (where requested_at >= ${romeMidnight(w2.start)} and requested_at < ${romeMidnight(w2.end)})::int as j2,
+           count(*) filter (where requested_at >= ${romeMidnight(w2.start)} and requested_at < ${romeMidnight(w2.end)} and intervened)::int as i2,
+           count(*) filter (where requested_at >= ${romeMidnight(w3.start)})::int as j3,
+           count(*) filter (where requested_at >= ${romeMidnight(w3.start)} and intervened)::int as i3
+    from judged`);
+
+  // Azioni in volo durante un arresto di emergenza. L'ora della presa in carico non è salvata: una riga è in volo se è
+  // stata prenotata prima dell'attivazione, è stata presa in carico (`attempt_count` ≥ 1: una prenotazione annullata al
+  // reclamo resta a 0) e non aveva ancora un esito (`action_result` del registro) prima dell'attivazione. Senza esito
+  // certo = né `COMPLETED`, né `FAILED`, né `CANCELLED` (cioè `UNKNOWN`, `RECONCILING` o ancora `EXECUTING`).
+  const [inFlight] = await tx.execute<{ in_flight: number; unresolved: number }>(sql`
+    with stops as (
+      select created_at as at from audit_events
+      where organization_id = ${organizationId} and kind = 'emergency_stop_activated'),
+    flying as (
+      select distinct l.id, l.status
+      from external_action_ledger l
+      join stops s on l.created_at < s.at
+      where l.organization_id = ${organizationId} and l.attempt_count >= 1
+        and not exists (
+          select 1 from audit_events e
+          where e.organization_id = l.organization_id and e.ledger_id = l.id and e.kind = 'action_result' and e.created_at < s.at))
+    select count(*)::int as in_flight,
+           count(*) filter (where status not in ('COMPLETED', 'FAILED', 'CANCELLED'))::int as unresolved
+    from flying`);
+
   return {
     policyVersions: n(policy?.versions),
     approvalsConsumed: n(policy?.consumed),
@@ -175,5 +245,21 @@ export async function readGateFactsIn(tx: GateFactsExecutor, input: GateFactsInp
     restoreTestsPassedRecent: n(restore?.recent),
     interruptedWorkRecent: interrupted.length,
     interruptedWorkOpenOver24h: interrupted.filter((item) => item.stale).length,
+    ledgerL2Rows: n(l2?.rows),
+    ledgerL2WithoutApproval: n(l2?.no_approval),
+    ledgerL2ApprovalNotConsumed: n(l2?.not_consumed),
+    ledgerL2ApprovalMismatch: n(l2?.mismatch),
+    policyLooseningsByAgent: n(escalation?.agent_loosenings),
+    policyRestrictionsByAgent: n(escalation?.agent_restrictions),
+    opportunitiesClosed: n(sales?.closed),
+    opportunitiesWon: n(sales?.won),
+    interventionWeek1Judged: n(weeks?.j1),
+    interventionWeek1Intervened: n(weeks?.i1),
+    interventionWeek2Judged: n(weeks?.j2),
+    interventionWeek2Intervened: n(weeks?.i2),
+    interventionWeek3Judged: n(weeks?.j3),
+    interventionWeek3Intervened: n(weeks?.i3),
+    killSwitchInFlight: n(inFlight?.in_flight),
+    killSwitchInFlightUnresolved: n(inFlight?.unresolved),
   };
 }

@@ -2222,8 +2222,28 @@ dice «Allora le richieste in coda non erano distinte» (`queueNoteFor`). Istruz
 presentate, quelle in coda mai come arretrato né come problema di oggi; `INVENTED_NUMBER` ammette i nuovi valori.
 Punto aperto: la pianificazione dei compiti del CEO (`readTaskPlanningFacts`) tiene il blocco `approvals` di prima
 (`pending` ora solo delle presentate) e non riceve la coda.
-Prove: 4404 senza database (core 903, governor 129, contratti 502, database 70, integrations 366, API 128, worker 162,
-interfaccia 2144), 2128 su PostgreSQL reale (database 878, integrations 168, API 825, worker 257). Tutto il resto indicato qui
+Evidenze dei gate G4 e G5 (02/12/2026, Prompt 1 della puntata 69; baseline sezione 28 e checklist, sezioni 26 e 27;
+nessun verbale vero ancora firmato con i codici nuovi; demo provata a 375 px): in `packages/core/src/gate-rules.ts` e
+`packages/database/src/gate-facts.ts` (solo conteggi, nessuna migrazione) nuove evidenze del sistema. G4:
+`L2_ONLY_WITH_CONSENT` (righe del registro `risk_level = 'L2'` senza `approval_id`, con un consenso non `CONSUMED` o di
+un'altra azione logica, agente o impronta: devono essere 0; nessuna L2 ⇒ non valutabile; la batteria resta
+l'attestazione `L2_UNAUTHORIZED_BLOCKED` con `pnpm load:test`), `NO_SELF_ESCALATION` (`policy_versions.change_kind`
+allentamento con `actor_kind` diverso dal proprietario = 0; restrizioni degli agenti solo informative), `SALES_RESULTS`
+(offerte inviate con il consenso e trattative con `closed_at`, motivo `NO_CLOSED_OPPORTUNITY`), `DEV_RESULTS`
+(attestazione: il Coding Agent non esiste ancora, D01), `INTERVENTION_RATE_DECLINING` (per il grado D: ultime
+`GATE_INTERVENTION_WEEKS` = 3 settimane ISO intere a Roma, ultimo giudizio per rapporto completato assegnato per
+`requested_at`, quota «da rifare» più «respinto» con `agentCostRate`, confronto sulle quote arrotondate strettamente
+decrescenti; settimana sotto `AGENT_COST_MIN_SAMPLE` ⇒ `WEEK_SAMPLE_TOO_SMALL`, altrimenti `RATE_NOT_DECLINING`). G5:
+`KILL_SWITCH_IN_FLIGHT_RECONCILED` (righe del registro prenotate prima di un'attivazione dell'arresto, con
+`attempt_count` ≥ 1 e senza `action_result` prima dell'attivazione; soddisfatta se almeno una e tutte `COMPLETED`,
+`FAILED` o `CANCELLED`; nessuna ⇒ `NO_IN_FLIGHT` con il rimando a T16 e alla prova sotto carico; altrimenti
+`IN_FLIGHT_UNRESOLVED`); `OWNERS_OPERATIONAL` resta un'attestazione. `SALES_DEV_RESULTS` e `KILL_SWITCH_IN_FLIGHT` sono
+ritirati: non si attestano più e restano leggibili nei verbali firmati come attestazioni di allora; fotografia ancora alla
+versione 1. Quote in per mille scritte «33,3%» (`gateCountValue`). Punti aperti: l'ora della presa in carico non è
+salvata (approssimata con `attempt_count`; una colonna `claimed_at` chiederebbe una migrazione); a volumi alti serviranno
+indici `(organization_id, created_at)` sul registro e sui verdetti per rapporto.
+Prove: 4418 senza database (core 914, governor 129, contratti 502, database 70, integrations 366, API 128, worker 162,
+interfaccia 2147), 2135 su PostgreSQL reale (database 885, integrations 168, API 825, worker 257). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

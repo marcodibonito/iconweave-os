@@ -96,5 +96,6 @@ Il prompt ottimizzato si scrive **prima** di eseguire l'operazione, non dopo. La
 | 66 | Conservazione dei dati | [it](it/puntata-66-conservazione-dei-dati.md) | [en](en/episode-66-data-retention.md) | Scritta |
 | 67 | Prova sotto carico | [it](it/puntata-67-prova-sotto-carico.md) | [en](en/episode-67-load-test.md) | Scritta |
 | 68 | Consensi in coda, contati a parte | [it](it/puntata-68-consensi-in-coda.md) | [en](en/episode-68-queued-consents.md) | Scritta |
+| 69 | Le evidenze dei gate G4 e G5 | [it](it/puntata-69-gate-g4-e-g5.md) | [en](en/episode-69-gates-g4-and-g5.md) | Scritta |
 
 L'elenco delle puntate successive segue l'ordine dei passi di sviluppo e si aggiorna man mano.
