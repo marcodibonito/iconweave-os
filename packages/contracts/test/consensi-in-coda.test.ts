@@ -16,7 +16,14 @@ import {
   systemReportFactsSchema,
   systemReportFactsV1Schema,
   systemReportStoredFactsSchema,
+  checkTaskPlanning,
   taskPlanningCompanySchema,
+  taskPlanningCompanyV1Schema,
+  taskPlanningFactsSchema,
+  taskPlanningFactsV1Schema,
+  taskPlanningLinkables,
+  taskPlanningStoredFactsSchema,
+  type TaskPlanningOutput,
 } from '../src/index.js';
 
 // Puntata 68: nei dati dei rapporti (briefing, sera, CTO) «da decidere» sono solo le richieste presentate; quelle in
@@ -202,20 +209,90 @@ describe('dati dei rapporti: versione 2 con la coda, versione 1 ancora leggibile
     expect(AGENT_REPORT_TASKS['ceo.evening_report'].factsSchema).toBe(eveningReportFactsSchema);
   });
 
-  it('le proposte di compito del CEO tengono i consensi nella forma di sempre (tre campi)', () => {
-    const company = {
-      emergencyStop: briefingBase.emergencyStop,
-      deadlines: briefingBase.deadlines,
-      signals: briefingBase.signals,
-      sales: briefingBase.sales,
-      mail: briefingBase.mail,
-      taxPayments: briefingBase.taxPayments,
-      approvals: { pending: 5, oldestPendingHours: 3, approvedExpiringWithin24h: 0 },
-      actions: briefingBase.actions,
-    };
-    expect(taskPlanningCompanySchema.safeParse(company).success).toBe(true);
-    expect(taskPlanningCompanySchema.safeParse({ ...company, approvals: briefingV2.approvals }).success).toBe(false);
+  it('le proposte di compito del CEO usano i consensi del briefing v2; la forma a tre campi resta solo nella versione 1', () => {
+    expect(taskPlanningCompanySchema.safeParse(planningCompany(briefingV2.approvals)).success).toBe(true);
+    expect(taskPlanningCompanySchema.safeParse(planningCompany(briefingV1.approvals)).success).toBe(false);
+    expect(taskPlanningCompanyV1Schema.safeParse(planningCompany(briefingV1.approvals)).success).toBe(true);
+    expect(taskPlanningCompanyV1Schema.safeParse(planningCompany(briefingV2.approvals)).success).toBe(false);
     expect(Object.keys(taskPlanningCompanySchema.shape)).toEqual(['emergencyStop', 'deadlines', 'signals', 'sales', 'mail', 'taxPayments', 'approvals', 'actions']);
+    expect(AGENT_REPORT_TASKS['ceo.task_planning'].factsSchema).toBe(taskPlanningFactsSchema);
+  });
+});
+
+const planningCompany = (approvals: unknown) => ({
+  emergencyStop: briefingBase.emergencyStop,
+  deadlines: briefingBase.deadlines,
+  signals: briefingBase.signals,
+  sales: briefingBase.sales,
+  mail: briefingBase.mail,
+  taxPayments: briefingBase.taxPayments,
+  approvals,
+  actions: briefingBase.actions,
+});
+const planningRest = {
+  today: '2026-12-03',
+  tasks: { byAgentStatus: [], items: [], omitted: 0 },
+  linkables: {
+    initiatives: { items: [], omitted: 0 },
+    opportunities: { items: [{ ref: 'O1', id: '00000000-0000-4000-8000-000000000021', stage: 'open', title: 'Sito nuovo' }], omitted: 0 },
+    leads: { items: [], omitted: 0 },
+  },
+  proposals: { cap: 3, capIsProposed: true, createdToday: 0, remainingToday: 3 },
+};
+const planningV2 = { schemaVersion: 2, ...planningRest, company: planningCompany(briefingV2.approvals) };
+const planningV1 = { schemaVersion: 1, ...planningRest, company: planningCompany(briefingV1.approvals) };
+
+describe('proposte di compito del CEO: versione 2 con la coda, versione 1 ancora leggibile (puntata 73)', () => {
+  it('le richieste nuove sono solo versione 2, la versione 1 si rilegge con lo schema salvato', () => {
+    expect(taskPlanningFactsSchema.safeParse(planningV2).success).toBe(true);
+    expect(taskPlanningFactsSchema.safeParse(planningV1).success).toBe(false);
+    expect(taskPlanningFactsV1Schema.safeParse(planningV1).success).toBe(true);
+    expect(taskPlanningFactsV1Schema.safeParse(planningV2).success).toBe(false);
+    expect(taskPlanningStoredFactsSchema.parse(planningV1)).toEqual(planningV1);
+    expect(taskPlanningStoredFactsSchema.parse(planningV2)).toEqual(planningV2);
+    expect(taskPlanningStoredFactsSchema.safeParse({ ...planningV2, schemaVersion: 3 }).success).toBe(false);
+    // Versione 2 con i consensi a tre campi (o il contrario): rifiutata anche dallo schema salvato.
+    expect(taskPlanningStoredFactsSchema.safeParse({ ...planningV2, company: planningCompany(briefingV1.approvals) }).success).toBe(false);
+    expect(taskPlanningStoredFactsSchema.safeParse({ ...planningV1, company: planningCompany(briefingV2.approvals) }).success).toBe(false);
+  });
+
+  it('forma chiusa: campi della coda obbligatori, nessun identificativo né agente nei consensi', () => {
+    const approvals = planningV2.company.approvals as Record<string, unknown>;
+    const change = (patch: Record<string, unknown>) => ({ ...planningV2, company: planningCompany({ ...approvals, ...patch }) });
+    expect(taskPlanningFactsSchema.safeParse(change({ agentKey: 'cmo' })).success).toBe(false);
+    expect(taskPlanningFactsSchema.safeParse(change({ approvalIds: ['00000000-0000-4000-8000-000000000001'] })).success).toBe(false);
+    for (const field of ['queued', 'oldestQueuedHours', 'lastQueuedExpectedDay']) {
+      const { [field]: _omitted, ...rest } = approvals;
+      expect(taskPlanningFactsSchema.safeParse({ ...planningV2, company: planningCompany(rest) }).success, field).toBe(false);
+    }
+    expect(taskPlanningFactsSchema.safeParse(change({ queued: 0, oldestQueuedHours: null, lastQueuedExpectedDay: null })).success).toBe(true);
+    expect(taskPlanningFactsSchema.safeParse(change({ lastQueuedExpectedDay: '04/12/2026' })).success).toBe(false);
+  });
+
+  it('i collegamenti si leggono dai dati salvati di entrambe le versioni', () => {
+    expect(taskPlanningLinkables(planningV1).get('O1')?.kind).toBe('opportunity');
+    expect(taskPlanningLinkables(planningV2).get('O1')?.kind).toBe('opportunity');
+  });
+});
+
+describe('proposte di compito: i numeri della coda sono dati veri per INVENTED_NUMBER', () => {
+  const facts = taskPlanningFactsSchema.parse(planningV2);
+  const output = (note: string): TaskPlanningOutput => ({ summary: 'Sintesi senza numeri.', status: 'ok', proposals: [], notes: [note] });
+  const numbers = (note: string, f: unknown = facts) => checkTaskPlanning(output(note), f).results.find((result) => result.check === 'numbers');
+
+  it('presentate, in coda, ore della più vecchia e giorno previsto si possono citare', () => {
+    expect(numbers('Restano 5 richieste da decidere; altre 7 sono in coda per il tetto giornaliero.')?.passed).toBe(true);
+    expect(numbers('La più vecchia in coda aspetta da 41 ore.')?.passed).toBe(true);
+    expect(numbers('Ipotesi: la coda arriva al 2026-12-04, quindi nessun compito che chieda consensi.')?.passed).toBe(true);
+    expect(numbers('Ipotesi: la coda arriva al 04/12/2026.')?.passed).toBe(true);
+  });
+
+  it('un numero che i dati non danno resta inventato; senza la coda nei dati i suoi numeri non sono ammessi', () => {
+    const result = numbers('Restano 17 richieste da decidere.');
+    expect(result?.passed).toBe(false);
+    expect(result?.details).toEqual(['17']);
+    const withoutQueue = { ...planningV2, company: planningCompany({ ...briefingV2.approvals, queued: 0, oldestQueuedHours: null, lastQueuedExpectedDay: null }) };
+    expect(numbers('La più vecchia in coda aspetta da 41 ore.', withoutQueue)?.passed).toBe(false);
   });
 });
 

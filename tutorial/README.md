@@ -100,5 +100,6 @@ Il prompt ottimizzato si scrive **prima** di eseguire l'operazione, non dopo. La
 | 70 | Indici per i volumi alti e ora della presa in carico | [it](it/puntata-70-indici-e-presa-in-carico.md) | [en](en/episode-70-indexes-and-claim-time.md) | Scritta |
 | 71 | Le soglie della capacità approvate dal proprietario | [it](it/puntata-71-soglie-della-capacita.md) | [en](en/episode-71-capacity-thresholds.md) | Scritta |
 | 72 | L'elenco delle azioni paginato nel database | [it](it/puntata-72-azioni-paginate.md) | [en](en/episode-72-paged-actions.md) | Scritta |
+| 73 | La coda dei consensi nella pianificazione del CEO | [it](it/puntata-73-coda-nella-pianificazione.md) | [en](en/episode-73-queue-in-task-planning.md) | Scritta |
 
 L'elenco delle puntate successive segue l'ordine dei passi di sviluppo e si aggiorna man mano.

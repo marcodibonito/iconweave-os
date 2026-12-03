@@ -883,8 +883,11 @@ export const FACT_FIELD_TEXT: Readonly<Record<string, string>> = {
   ...codeCounts('runWarningsLast7Days.calendar', 'Calendario'),
 };
 
-/** Compiti i cui dati distinguono, dalla versione 2 (puntata 68), le richieste presentate da quelle in coda. */
-export const QUEUE_AWARE_TASKS: readonly string[] = [SYSTEM_REPORT_TASK, BRIEFING_TASK, EVENING_TASK];
+/**
+ * Compiti i cui dati distinguono, dalla versione 2, le richieste presentate da quelle in coda: briefing, rapporto della
+ * sera e rapporto tecnico dalla puntata 68, proposte di compito del CEO dalla puntata 73.
+ */
+export const QUEUE_AWARE_TASKS: readonly string[] = [SYSTEM_REPORT_TASK, BRIEFING_TASK, EVENING_TASK, PLANNING_TASK];
 
 /** Nota sui dati della versione 1: allora «in attesa della tua decisione» contava anche le richieste in coda. */
 export const QUEUE_NOT_DISTINGUISHED_NOTE =
@@ -892,12 +895,21 @@ export const QUEUE_NOT_DISTINGUISHED_NOTE =
   'tetto giornaliero, non ancora presentate.';
 
 /**
- * Nota da mostrare accanto ai dati inviati di un rapporto: solo per briefing, rapporto della sera e rapporto tecnico
- * salvati con la versione 1 dei dati; null altrimenti (versione 2, altri compiti, forma sconosciuta).
+ * Nota sui dati della versione 1 delle proposte di compito: la coda non arrivava al CEO; fino al 2/12/2026 (puntata 68)
+ * «in attesa della tua decisione» contava anche le richieste in coda, dopo solo le presentate.
+ */
+export const PLANNING_QUEUE_NOT_DISTINGUISHED_NOTE =
+  'Allora le richieste in coda non erano distinte: i dati non dicevano quante erano in coda per il tetto giornaliero, e ' +
+  'fino al 2/12/2026 «In attesa della tua decisione» contava anche quelle.';
+
+/**
+ * Nota da mostrare accanto ai dati inviati di un rapporto: solo per briefing, rapporto della sera, rapporto tecnico e
+ * proposte di compito salvati con la versione 1 dei dati; null altrimenti (versione 2, altri compiti, forma sconosciuta).
  */
 export function queueNoteFor(taskKey: string, input: Record<string, unknown> | null | undefined): string | null {
   if (!QUEUE_AWARE_TASKS.includes(taskKey) || input === null || input === undefined) return null;
-  return input['schemaVersion'] === 1 ? QUEUE_NOT_DISTINGUISHED_NOTE : null;
+  if (input['schemaVersion'] !== 1) return null;
+  return taskKey === PLANNING_TASK ? PLANNING_QUEUE_NOT_DISTINGUISHED_NOTE : QUEUE_NOT_DISTINGUISHED_NOTE;
 }
 
 /** Etichetta di un percorso; un campo senza etichetta (forma più nuova dell'interfaccia) si mostra col suo nome. */

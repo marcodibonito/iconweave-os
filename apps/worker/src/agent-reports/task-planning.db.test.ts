@@ -1,4 +1,4 @@
-import { checkTaskPlanning, type TaskPlanningOutput, taskPlanningOutputSchema } from '@iconweave/contracts';
+import { checkTaskPlanning, type TaskPlanningOutput, taskPlanningOutputSchema, taskPlanningStoredFactsSchema } from '@iconweave/contracts';
 import { canonicalJson } from '@iconweave/core';
 import {
   and,
@@ -100,6 +100,10 @@ describe('proposte di compito del CEO', () => {
     const row = await runner.run({ organizationId: A.org, reportId: report.id });
     expect(row).toMatchObject({ status: 'completed', output: value, region: 'local' });
     expect(row?.input).toEqual(facts);
+    // Dati alla versione 2 (puntata 73): consensi del briefing con la coda a parte, riletti con lo schema salvato.
+    const stored = taskPlanningStoredFactsSchema.parse(row?.input);
+    expect(stored.schemaVersion).toBe(2);
+    expect(stored.company.approvals).toEqual({ pending: 0, oldestPendingHours: null, queued: 0, oldestQueuedHours: null, lastQueuedExpectedDay: null, approvedExpiringWithin24h: 0 });
     expect(row?.outputChecks).toEqual(checkTaskPlanning(value, facts));
     const proposals = await listTaskProposals(db, A.org, report.id);
     expect(proposals.map((p) => [p.position, p.outcome, p.discardReason, p.leadId])).toEqual([

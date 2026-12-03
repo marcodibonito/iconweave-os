@@ -8,6 +8,7 @@ import {
   OPEN_LEAD_STATUSES,
   planTaskProposals,
   PROPOSED_DAILY_TASK_PROPOSAL_CAP,
+  TASK_PLANNING_FACTS_SCHEMA_VERSION,
   TASK_PLANNING_INPUT_LIMITS,
   TASK_PLANNING_TASK_STATUSES,
   type TaskPlanningChecks,
@@ -132,7 +133,7 @@ export async function readTaskPlanningFactsIn(tx: Transaction, input: TaskPlanni
 
   const cap = await readTaskProposalCap(tx, organizationId, now);
   const facts: TaskPlanningFacts = {
-    schemaVersion: 1,
+    schemaVersion: TASK_PLANNING_FACTS_SCHEMA_VERSION,
     today,
     company: {
       emergencyStop: briefing.emergencyStop,
@@ -141,12 +142,9 @@ export async function readTaskPlanningFactsIn(tx: Transaction, input: TaskPlanni
       sales: briefing.sales,
       mail: briefing.mail,
       taxPayments: briefing.taxPayments,
-      // Forma di sempre: solo le presentate e in attesa (la coda del tetto giornaliero non è lavoro da proporre).
-      approvals: {
-        pending: briefing.approvals.pending,
-        oldestPendingHours: briefing.approvals.oldestPendingHours,
-        approvedExpiringWithin24h: briefing.approvals.approvedExpiringWithin24h,
-      },
+      // Consensi del briefing v2 (puntata 73), letti nella stessa transazione con la stessa regola
+      // (`readApprovalQueueFacts`): da decidere solo le presentate, la coda del tetto giornaliero contata a parte.
+      approvals: briefing.approvals,
       actions: briefing.actions,
     },
     tasks: { byAgentStatus, items, omitted: Math.max(0, total - items.length) },

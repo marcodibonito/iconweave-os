@@ -2220,8 +2220,7 @@ spostate da integrations, che le riesporta, e `readApprovalQueueFacts`). Schemi 
 `*FactsV1Schema` e `*StoredFactsSchema` (unione discriminata) rileggono i rapporti salvati, e la pagina del rapporto v1
 dice «Allora le richieste in coda non erano distinte» (`queueNoteFor`). Istruzioni fisse: «da decidere» sono solo le
 presentate, quelle in coda mai come arretrato né come problema di oggi; `INVENTED_NUMBER` ammette i nuovi valori.
-Punto aperto: la pianificazione dei compiti del CEO (`readTaskPlanningFacts`) tiene il blocco `approvals` di prima
-(`pending` ora solo delle presentate) e non riceve la coda.
+La pianificazione dei compiti del CEO riceve la coda dalla puntata 73.
 Evidenze dei gate G4 e G5 (02/12/2026, Prompt 1 della puntata 69; baseline sezione 28 e checklist, sezioni 26 e 27;
 nessun verbale vero ancora firmato con i codici nuovi; demo provata a 375 px): in `packages/core/src/gate-rules.ts` e
 `packages/database/src/gate-facts.ts` (solo conteggi, nessuna migrazione) nuove evidenze del sistema. G4:
@@ -2297,8 +2296,21 @@ Transazione della pagina con `set local work_mem = '64MB'` e `jit = off` (scelte
 45000 azioni): elenco da circa 11 s (790 ms col solo filtro corretto) a 370 ms, «tutti» 462 ms; attivazioni
 dell'arresto da 10,4 a 0,03 ms. Punto aperto: la pagina aggrega ancora tutto l'audit dell'azienda; scendere ancora
 chiederebbe un riepilogo per azione logica salvato e aggiornato da trigger (decisione del proprietario).
-Prove: 4455 senza database (core 926, governor 129, contratti 509, database 70, integrations 366, API 128, worker 179,
-interfaccia 2148), 2155 su PostgreSQL reale (database 894, integrations 169, API 834, worker 258). Tutto il resto indicato qui
+Coda dei consensi nella pianificazione del CEO (03/12/2026, Prompt 1 della puntata 73; punto aperto della puntata 68,
+regola 6, D11; nessuna pianificazione vera ancora chiesta con i dati nuovi; demo provata a 375 px): i fatti di
+`ceo.task_planning` (`readTaskPlanningFacts`) passano a `schemaVersion` 2 (`TASK_PLANNING_FACTS_SCHEMA_VERSION`) e
+`company.approvals` è il blocco del briefing v2 (`briefingApprovalsSchema`: presentate da decidere, `queued`,
+`oldestQueuedHours`, `lastQueuedExpectedDay`), lo stesso oggetto letto nella stessa transazione con
+`readApprovalQueueFacts`, quindi numeri uguali al briefing per costruzione. `taskPlanningFactsV1Schema` e
+`taskPlanningStoredFactsSchema` rileggono i rapporti salvati; la pagina del rapporto v1 dice
+`PLANNING_QUEUE_NOT_DISTINGUISHED_NOTE` (`ceo.task_planning` in `QUEUE_AWARE_TASKS`: la coda non arrivava al CEO e fino
+al 2/12/2026 «In attesa della tua decisione» la contava). Istruzioni fisse: la coda è capacità già impegnata dei
+prossimi giorni, non arretrato né lavoro da proporre; con `lastQueuedExpectedDay` dopo `today` niente compiti che
+portano subito a nuove richieste di consenso, detto nelle note; mai aggirare, anticipare o smaltire la coda.
+`INVENTED_NUMBER` ammette già i valori nuovi (prende i numeri da tutti i dati inviati). Tetto e regole delle proposte
+invariati, nessuna migrazione; demo v1 e v2 in `/anteprima-stile`.
+Prove: 4462 senza database (core 926, governor 129, contratti 514, database 70, integrations 366, API 128, worker 180,
+interfaccia 2149), 2155 su PostgreSQL reale (database 894, integrations 169, API 834, worker 258). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

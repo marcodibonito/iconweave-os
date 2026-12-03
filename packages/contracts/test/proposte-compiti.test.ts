@@ -31,7 +31,7 @@ const window = () => ({ total: 0, byKind: [] });
 const ID = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 
 const facts = (): TaskPlanningFacts => ({
-  schemaVersion: 1,
+  schemaVersion: 2,
   today: '2026-11-27',
   company: {
     emergencyStop: { active: false, since: null },
@@ -43,7 +43,7 @@ const facts = (): TaskPlanningFacts => ({
     },
     mail: { candidatesPending: 0 },
     taxPayments: { draftsToConfirm: 0, draftsToComplete: 0 },
-    approvals: { pending: 0, oldestPendingHours: null, approvedExpiringWithin24h: 0 },
+    approvals: { pending: 0, oldestPendingHours: null, queued: 0, oldestQueuedHours: null, lastQueuedExpectedDay: null, approvedExpiringWithin24h: 0 },
     actions: { uncertain: 0, uncertainOver24h: 0 },
   },
   tasks: {

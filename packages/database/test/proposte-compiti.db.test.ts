@@ -112,6 +112,9 @@ describe('dati inviati', () => {
     expect(facts.tasks.items[0]?.title).not.toMatch(/Marta|mario@/);
     expect(facts.linkables.leads.items.map((item) => [item.ref, item.title])).toEqual([['L1', 'Rossi Srl']]);
     expect(facts.proposals).toEqual({ cap: 3, capIsProposed: true, createdToday: 0, remainingToday: 3 });
+    // Versione 2 (puntata 73): consensi del briefing con la coda a parte; nessuna richiesta, campi della coda vuoti.
+    expect(facts.schemaVersion).toBe(2);
+    expect(facts.company.approvals).toEqual({ pending: 0, oldestPendingHours: null, queued: 0, oldestQueuedHours: null, lastQueuedExpectedDay: null, approvedExpiringWithin24h: 0 });
     const text = JSON.stringify(facts);
     for (const secret of ['Mario Rossi', 'persona@esempio.it', 'Solo Persona', 'Azienda B']) expect(text).not.toContain(secret);
   });

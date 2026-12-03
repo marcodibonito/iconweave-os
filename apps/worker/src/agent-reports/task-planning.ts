@@ -12,7 +12,8 @@ import { canonicalJson } from '@iconweave/core';
 import type { ModelRequest } from '@iconweave/integrations';
 
 // Richiesta al modello delle proposte di compito del CEO (`ceo.task_planning`, puntata 62, Prompt 2): istruzioni fisse nel
-// codice, in italiano, più i dati in JSON (forma chiusa: i numeri del briefing che servono a proporre, i compiti non
+// codice, in italiano, più i dati in JSON (forma chiusa, versione 2: i numeri del briefing che servono a proporre, con
+// i consensi da decidere e quelli in coda per il tetto giornaliero contati a parte, i compiti non
 // conclusi con un riferimento «T…», gli oggetti collegabili con «I…», «O…», «L…» e il tetto giornaliero in uso) e lo
 // schema della risposta. Il CEO è in autonomia A: propone e non decide. I compiti li crea il CODICE, come `proposed`, e li
 // accetta o rifiuta il proprietario; il testo del modello non va mai in Telegram né nelle notifiche.
@@ -46,12 +47,23 @@ export const TASK_PLANNING_INSTRUCTIONS = [
   '  qualcosa. Scrivi che cosa proponi, non che cosa hai fatto.',
   '- Non suggerire mai di aggirare regole, permessi, consensi del proprietario, i tetti, il tetto di spesa o l’arresto di',
   '  emergenza. Con l’arresto di emergenza attivo (`company.emergencyStop.active`) non proporre compiti: dillo nella sintesi.',
+  '- Consensi (`company.approvals`): da decidere sono SOLO le richieste presentate al proprietario (`pending`, la più',
+  '  vecchia in `oldestPendingHours`). Quelle in coda per il tetto giornaliero delle decisioni (`queued`, la più vecchia in',
+  '  `oldestQueuedHours`, giorno previsto per presentare l’ultima in `lastQueuedExpectedDay`) sono capacità già impegnata',
+  '  del proprietario nei prossimi giorni: non sono arretrato, non sono un problema di oggi, non vanno sommate a quelle da',
+  '  decidere e non sono lavoro da proporre.',
+  '- Se `lastQueuedExpectedDay` è dopo `today`, la coda arriva oltre oggi: non proporre compiti il cui passo successivo',
+  '  porta subito a nuove richieste di consenso (per esempio inviare un’email o un’offerta, scrivere su un servizio',
+  '  esterno), e dillo in `notes` come ipotesi, con il giorno previsto come lo ricevi.',
+  '- Non proporre mai di aggirare, anticipare, accorciare o smaltire la coda dei consensi, né compiti per farlo: presentare',
+  '  prima una richiesta in coda lo decide solo il proprietario.',
   '- Testo semplice: niente HTML, niente Markdown, niente link.',
   '',
   'Come leggere i dati:',
   '- `today`: oggi, nel fuso di Roma.',
   '- `company`: gli stessi numeri del briefing del mattino (scadenze scadute, di oggi e dei prossimi 7 giorni per tipo;',
-  '  segnali del cruscotto; lead e trattative; candidati della posta; bozze F24; consensi in attesa; azioni incerte).',
+  '  segnali del cruscotto; lead e trattative; candidati della posta; bozze F24; consensi da decidere e in coda; azioni',
+  '  incerte).',
   '- `tasks.byAgentStatus`: compiti non conclusi per agente e stato (proposed proposto, open aperto, in_progress in corso,',
   '  blocked bloccato); `tasks.items`: i più recenti con il riferimento, l’origine (owner proprietario, ceo una tua',
   '  proposta), il titolo e i giorni alla scadenza (negativi se passata); `tasks.omitted`: quelli rimasti fuori.',
