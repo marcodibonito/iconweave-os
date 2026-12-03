@@ -1,0 +1,22 @@
+{
+  "formatVersion": 1,
+  "versions": [
+    {
+      "version": 1,
+      "approvedAt": "2026-12-03T13:13:10+01:00",
+      "approvedBy": "proprietario",
+      "reason": "Soglie suggerite",
+      "basedOnReport": "prova-carico-20261202-163129-pieno.json",
+      "thresholds": {
+        "delivery_ms_p95": 500,
+        "l2_denial_ms_p95": 300,
+        "approval_execution_ms_p95": 1000,
+        "emergency_stop_activation_ms": 2000,
+        "queue_pickup_ms_p95": 5000,
+        "briefing_ms": 15000,
+        "db_connections_peak": 80,
+        "process_rss_mb_peak": 1024
+      }
+    }
+  ]
+}
