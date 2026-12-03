@@ -10,6 +10,7 @@ import {
   type GateEvidenceSnapshotResponse,
   type GateKeyValue,
   type GateListResponse,
+  type GoNoGoResponse,
   type ListResponse,
 } from '@iconweave/contracts';
 import {
@@ -31,13 +32,14 @@ import {
 import {
   findGateDecision,
   GATE_FACTS_READ_TRANSACTION,
+  goNoGoFromSources,
   type GateDecisionRow,
   insertGateDecision,
   latestGateDecision,
-  latestGateDecisions,
   listGateDecisions,
   lockGateDecisions,
   readGateFactsIn,
+  readGateSourcesIn,
   schema,
 } from '@iconweave/database';
 import type { OwnerContext } from '../auth/auth.service.js';
@@ -123,8 +125,9 @@ export class GatesService {
   async list(owner: OwnerContext): Promise<GateListResponse> {
     const now = this.clock.now();
     const organizationId = owner.organizationId;
-    const { facts, latest } = await this.db.transaction(
-      async (tx) => ({ facts: await readGateFactsIn(tx, { organizationId, now }), latest: await latestGateDecisions(tx, organizationId) }),
+    // Stessa lettura del dossier del Go/No-Go (`readGateSourcesIn`): i conteggi coincidono per costruzione.
+    const { facts, latestDecisions: latest } = await this.db.transaction(
+      (tx) => readGateSourcesIn(tx, { organizationId, now }),
       GATE_FACTS_READ_TRANSACTION,
     );
     const byGate = new Map(latest.map((row) => [row.gateKey, row]));
@@ -141,6 +144,19 @@ export class GatesService {
       };
     });
     return { evaluatedAt: now.toISOString(), gates, reviewOverdue: gates.filter((gate) => gate.latestDecision?.reviewOverdue).length };
+  }
+
+  /**
+   * Dossier del Go/No-Go (baseline sezioni 28 e 31): sola lettura, una transazione `repeatable read, read only` con gli
+   * stessi fatti e gli ultimi verbali di `list`, poi la composizione pura di core. Nessun verdetto, nessuna scrittura.
+   */
+  async goNoGo(owner: OwnerContext): Promise<GoNoGoResponse> {
+    const now = this.clock.now();
+    const sources = await this.db.transaction(
+      (tx) => readGateSourcesIn(tx, { organizationId: owner.organizationId, now }),
+      GATE_FACTS_READ_TRANSACTION,
+    );
+    return goNoGoFromSources(sources, now);
   }
 
   async detail(owner: OwnerContext, gateParam: string): Promise<GateDetailResponse> {

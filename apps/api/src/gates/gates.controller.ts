@@ -7,6 +7,7 @@ import {
   gateDecisionsQuerySchema,
   type GateDetailResponse,
   type GateListResponse,
+  type GoNoGoResponse,
   type ListResponse,
 } from '@iconweave/contracts';
 import type { OwnerContext } from '../auth/auth.service.js';
@@ -26,6 +27,12 @@ export class GatesController {
   @Get()
   list(@CurrentOwner() owner: OwnerContext): Promise<GateListResponse> {
     return this.gates.list(owner);
+  }
+
+  /** Dossier del Go/No-Go: prima di `:gateKey`, che altrimenti prenderebbe «go-no-go» come gate (404). */
+  @Get('go-no-go')
+  goNoGo(@CurrentOwner() owner: OwnerContext): Promise<GoNoGoResponse> {
+    return this.gates.goNoGo(owner);
   }
 
   @Get(':gateKey')

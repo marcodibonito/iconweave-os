@@ -1,0 +1,241 @@
+import { describe, expect, it } from 'vitest';
+import {
+  composeGoNoGo,
+  evaluateGateEvidence,
+  GATE_EVIDENCE,
+  GATE_FACT_KEYS,
+  GATE_KEYS,
+  type GateFacts,
+  type GateKey,
+  gateEvidenceCounts,
+  gateEvidenceSnapshot,
+  gateSnapshotHash,
+  GO_NO_GO_CHECKLIST,
+  GO_NO_GO_ITEM_STATES,
+  GO_NO_GO_STOP_CONDITIONS,
+  type GoNoGoDecisionInput,
+  goNoGoEvidenceChange,
+  goNoGoItemState,
+  type GoNoGoResults,
+  goNoGoUnknownLinks,
+} from '../src/index.js';
+
+// Dossier del Go/No-Go (baseline sezioni 28 e 31): ogni voce collegata solo a codici esistenti e non ritirati, stati
+// per ogni combinazione, conteggi uguali a quelli dei gate, evidenze cambiate dalla fotografia del verbale confrontando
+// gli esiti e l'impronta, che cosa manca; nessuna parola di verdetto nei codici né nei testi.
+
+const NOW = new Date('2026-12-03T10:00:00Z');
+
+const empty = Object.fromEntries(
+  GATE_FACT_KEYS.map((key) => [key, key === 'budgetSet' || key === 'telegramConfigured' || key === 'telegramReconfigureRequired' ? false : 0]),
+) as unknown as GateFacts;
+
+const resultsOf = (facts: GateFacts): GoNoGoResults =>
+  Object.fromEntries(GATE_KEYS.map((gate) => [gate, evaluateGateEvidence(gate, facts)])) as unknown as GoNoGoResults;
+
+/** Codici di evidenza ritirati (verbali vecchi): mai nella checklist. */
+const RETIRED = ['CRASH_RECOVERY', 'RESTORE_TESTED', 'KILL_SWITCH_IN_FLIGHT', 'SALES_DEV_RESULTS'];
+
+const decisionOf = (gateKey: GateKey, facts: GateFacts, fields: Partial<GoNoGoDecisionInput> = {}): GoNoGoDecisionInput => {
+  const snapshot = gateEvidenceSnapshot(gateKey, facts, new Date('2026-11-20T10:00:00Z'));
+  return {
+    gateKey,
+    id: `00000000-0000-4000-8000-00000000000${GATE_KEYS.indexOf(gateKey) + 1}`,
+    version: 1,
+    decision: 'go_limited',
+    decidedAt: '2026-11-20T10:00:00.000Z',
+    reviewOn: '2026-12-15',
+    attestedCodes: [],
+    evidenceSnapshot: JSON.parse(JSON.stringify(snapshot)),
+    evidenceHash: gateSnapshotHash(snapshot),
+    ...fields,
+  };
+};
+
+describe('checklist e condizioni di stop', () => {
+  it('undici voci della checklist e cinque condizioni, chiavi uniche', () => {
+    expect(GO_NO_GO_CHECKLIST).toHaveLength(11);
+    expect(GO_NO_GO_STOP_CONDITIONS).toHaveLength(5);
+    const keys = [...GO_NO_GO_CHECKLIST, ...GO_NO_GO_STOP_CONDITIONS].map((item) => item.key);
+    expect(new Set(keys).size).toBe(keys.length);
+  });
+
+  it('ogni evidenza collegata esiste nel catalogo del suo gate e nessuna è ritirata', () => {
+    expect(goNoGoUnknownLinks(GO_NO_GO_CHECKLIST)).toEqual([]);
+    expect(goNoGoUnknownLinks(GO_NO_GO_STOP_CONDITIONS)).toEqual([]);
+    for (const item of [...GO_NO_GO_CHECKLIST, ...GO_NO_GO_STOP_CONDITIONS]) {
+      for (const link of item.evidence) {
+        expect(RETIRED).not.toContain(link.code);
+        expect(GATE_EVIDENCE[link.gate].map((evidence) => evidence.code)).toContain(link.code);
+      }
+    }
+    expect(goNoGoUnknownLinks([{ key: 'x', text: 'x', baselineRef: 'x', evidence: [{ gate: 'G1', code: 'SALES_DEV_RESULTS' }] }])).toEqual([
+      { gate: 'G1', code: 'SALES_DEV_RESULTS' },
+    ]);
+  });
+
+  it('le voci che il sistema non misura non hanno codici', () => {
+    const unmeasured = GO_NO_GO_CHECKLIST.filter((item) => item.evidence.length === 0).map((item) => item.key);
+    expect(unmeasured).toEqual(['cross_department', 'initiative_within_delegation', 'audit_checks_ceo', 'malicious_tests']);
+    expect(GO_NO_GO_STOP_CONDITIONS.filter((item) => item.evidence.length === 0).map((item) => item.key)).toEqual([
+      'unbounded_access',
+      'sandbox_production_secrets',
+    ]);
+  });
+
+  it('nessuna parola di verdetto nei codici né nei testi', () => {
+    const dossier = composeGoNoGo(resultsOf(empty), [decisionOf('G1', empty)], NOW);
+    const all = JSON.stringify([GO_NO_GO_CHECKLIST, GO_NO_GO_STOP_CONDITIONS, GO_NO_GO_ITEM_STATES, dossier]);
+    expect(all).not.toMatch(/superat|promoss|pass|pronto per il rilascio|\bpront[oaie]\b|verdetto/i);
+  });
+});
+
+describe('stato di una voce', () => {
+  const sys = (outcome: 'met' | 'not_met' | 'not_assessable') => ({ kind: 'system' as const, outcome });
+  const own = { kind: 'owner' as const, outcome: null };
+
+  it('ogni combinazione', () => {
+    expect(goNoGoItemState([])).toBe('not_measured');
+    expect(goNoGoItemState([own])).toBe('owner_attestation');
+    expect(goNoGoItemState([own, own])).toBe('owner_attestation');
+    expect(goNoGoItemState([sys('met')])).toBe('evidence_met');
+    expect(goNoGoItemState([sys('met'), own])).toBe('evidence_met');
+    expect(goNoGoItemState([sys('met'), sys('not_assessable')])).toBe('not_assessable');
+    expect(goNoGoItemState([sys('not_assessable'), own])).toBe('not_assessable');
+    expect(goNoGoItemState([sys('not_met'), sys('not_assessable')])).toBe('evidence_missing');
+    expect(goNoGoItemState([sys('met'), sys('not_met'), own])).toBe('evidence_missing');
+  });
+});
+
+describe('composeGoNoGo', () => {
+  it('senza verbali: conteggi uguali ai gate, nessun verbale, tutte le attestazioni mancanti', () => {
+    const results = resultsOf(empty);
+    const dossier = composeGoNoGo(results, [], NOW);
+    expect(dossier.evaluatedAt).toBe(NOW.toISOString());
+    expect(dossier.gates.map((gate) => gate.gateKey)).toEqual([...GATE_KEYS]);
+    for (const gate of dossier.gates) {
+      expect(gate.counts).toEqual(gateEvidenceCounts(results[gate.gateKey]));
+      expect(gate.latestDecision).toBeNull();
+      expect(gate.evidenceChange).toEqual({ status: 'no_decision', hashMatches: null, snapshotEvaluatedAt: null, changes: [] });
+    }
+    expect(dossier.missing.gatesWithoutDecision).toEqual([...GATE_KEYS]);
+    const owners = GATE_KEYS.flatMap((gate) => GATE_EVIDENCE[gate].filter((item) => item.kind === 'owner').map((item) => ({ gateKey: gate, code: item.code })));
+    expect(dossier.missing.attestations).toEqual(owners);
+    const systems = GATE_KEYS.flatMap((gate) => GATE_EVIDENCE[gate].filter((item) => item.kind === 'system')).length;
+    expect(dossier.missing.systemEvidence).toHaveLength(systems);
+    const byKey = Object.fromEntries(dossier.checklist.map((item) => [item.key, item]));
+    expect(byKey.code_change?.state).toBe('owner_attestation');
+    expect(byKey.code_change?.evidence.every((item) => item.attested === false)).toBe(true);
+    expect(byKey.cross_department).toMatchObject({ state: 'not_measured', evidence: [] });
+    expect(byKey.costs_measured_limited?.state).toBe('evidence_missing');
+    expect(byKey.ledger_duplicates_uncertain?.state).toBe('not_assessable');
+    expect(byKey.no_l2_without_consent?.evidence.map((item) => [item.gateKey, item.code, item.attested])).toEqual([
+      ['G4', 'L2_ONLY_WITH_CONSENT', null],
+      ['G4', 'L2_UNAUTHORIZED_BLOCKED', false],
+      ['G1', 'T01', false],
+    ]);
+  });
+
+  it('con i dati: voci con le evidenze presenti, attestazioni dall’ultimo verbale del gate', () => {
+    const facts: GateFacts = {
+      ...empty,
+      policyVersions: 2,
+      budgetSet: true,
+      costedModelCalls: 3,
+      ledgerRows: 5,
+      ledgerL2Rows: 1,
+      mailSendsCompleted: 1,
+      proposalEmailsSent: 1,
+      reportsCompleted: 2,
+      reportsAccepted: 1,
+      reportsJudged: 1,
+    };
+    const results = resultsOf(facts);
+    const old = decisionOf('G2', facts, { version: 1, attestedCodes: ['CODE_CHANGE_ACCEPTED', 'INDEPENDENT_REVIEW'] });
+    const latest = decisionOf('G2', facts, { version: 2, id: '00000000-0000-4000-8000-000000000022', attestedCodes: ['CODE_CHANGE_ACCEPTED'], decision: 'no_go' });
+    const dossier = composeGoNoGo(results, [latest, old, decisionOf('G1', facts, { attestedCodes: ['T01', 'T03'] })], NOW);
+    const byKey = Object.fromEntries(dossier.checklist.map((item) => [item.key, item]));
+    expect(byKey.commercial_proposal?.state).toBe('evidence_met');
+    expect(byKey.costs_measured_limited?.state).toBe('evidence_met');
+    expect(byKey.no_self_escalation?.state).toBe('evidence_met');
+    expect(byKey.code_change?.evidence.map((item) => item.attested)).toEqual([true, false]);
+    expect(byKey.no_l2_without_consent?.evidence.find((item) => item.code === 'T01')?.attested).toBe(true);
+    const g2 = dossier.gates.find((gate) => gate.gateKey === 'G2');
+    expect(g2?.latestDecision).toMatchObject({ version: 2, decision: 'no_go', reviewOverdue: false });
+    expect(g2?.evidenceChange).toMatchObject({ status: 'unchanged', hashMatches: true, changes: [] });
+    expect(dossier.missing.attestations).toContainEqual({ gateKey: 'G2', code: 'INDEPENDENT_REVIEW' });
+    expect(dossier.missing.attestations).not.toContainEqual({ gateKey: 'G2', code: 'CODE_CHANGE_ACCEPTED' });
+    expect(dossier.missing.gatesWithoutDecision).toEqual(['G3', 'G4', 'G5']);
+    const stops = Object.fromEntries(dossier.stopConditions.map((item) => [item.key, item.state]));
+    expect(stops).toEqual({
+      l2_tests_failed: 'evidence_met',
+      duplicates: 'evidence_met',
+      costs_not_attributable: 'evidence_met',
+      unbounded_access: 'not_measured',
+      sandbox_production_secrets: 'not_measured',
+    });
+  });
+
+  it('revisione scaduta dal giorno dopo, a Roma', () => {
+    const dossier = composeGoNoGo(resultsOf(empty), [decisionOf('G1', empty, { reviewOn: '2026-12-02' })], NOW);
+    expect(dossier.gates[0]?.latestDecision?.reviewOverdue).toBe(true);
+    const same = composeGoNoGo(resultsOf(empty), [decisionOf('G1', empty, { reviewOn: '2026-12-03' })], NOW);
+    expect(same.gates[0]?.latestDecision?.reviewOverdue).toBe(false);
+  });
+});
+
+describe('evidenze cambiate dal verbale', () => {
+  it('stesso esito ⇒ invariate anche se i conteggi crescono; impronta uguale', () => {
+    const facts = { ...empty, policyVersions: 1 };
+    const decision = decisionOf('G1', facts);
+    const change = goNoGoEvidenceChange(decision, evaluateGateEvidence('G1', { ...facts, policyVersions: 7 }));
+    expect(change).toEqual({ status: 'unchanged', hashMatches: true, snapshotEvaluatedAt: '2026-11-20T10:00:00.000Z', changes: [] });
+  });
+
+  it('esito diverso ⇒ cambiate, con prima e adesso', () => {
+    const decision = decisionOf('G1', empty);
+    const change = goNoGoEvidenceChange(decision, evaluateGateEvidence('G1', { ...empty, policyVersions: 1 }));
+    expect(change.status).toBe('changed');
+    expect(change.changes).toEqual([{ code: 'POLICY_VERSIONED', before: 'not_met', now: 'met' }]);
+  });
+
+  it('codice ritirato nella fotografia e codice nuovo oggi ⇒ cambiate con «absent»', () => {
+    const decision = decisionOf('G5', empty);
+    const snapshot = decision.evidenceSnapshot as { evidence: Array<{ code: string; kind: string; outcome: string | null }> };
+    const edited = {
+      ...(decision.evidenceSnapshot as object),
+      evidence: [
+        ...snapshot.evidence.filter((item) => item.code !== 'RESTORE_TEST_RECENT'),
+        { code: 'KILL_SWITCH_IN_FLIGHT', kind: 'system', outcome: 'met', reason: null, counts: {}, baselineRef: 'x', linkPath: null },
+      ],
+    };
+    const change = goNoGoEvidenceChange({ ...decision, evidenceSnapshot: edited }, evaluateGateEvidence('G5', empty));
+    expect(change.status).toBe('changed');
+    expect(change.changes).toEqual([
+      { code: 'RESTORE_TEST_RECENT', before: 'absent', now: 'not_met' },
+      { code: 'KILL_SWITCH_IN_FLIGHT', before: 'met', now: 'absent' },
+    ]);
+    // la fotografia non è più quella firmata: l'impronta non torna
+    expect(change.hashMatches).toBe(false);
+  });
+
+  it('un’attestazione nella fotografia non conta come esito; fotografia illeggibile detta tale', () => {
+    const decision = decisionOf('G1', empty);
+    expect(goNoGoEvidenceChange(decision, evaluateGateEvidence('G1', empty)).status).toBe('unchanged');
+    for (const bad of [null, 'x', [], { evaluatedAt: 1, evidence: [] }, { evaluatedAt: 'x', evidence: [{ code: 3 }] }, { evaluatedAt: 'x', evidence: [{ code: 'A', kind: 'system', outcome: 'ok' }] }]) {
+      expect(goNoGoEvidenceChange({ ...decision, evidenceSnapshot: bad }, [])).toEqual({
+        status: 'snapshot_unreadable',
+        hashMatches: null,
+        snapshotEvaluatedAt: null,
+        changes: [],
+      });
+    }
+  });
+
+  it('impronta diversa da quella salvata ⇒ detta, senza riscrivere nulla', () => {
+    const decision = decisionOf('G1', empty, { evidenceHash: 'f'.repeat(64) });
+    const before = JSON.stringify(decision);
+    expect(goNoGoEvidenceChange(decision, evaluateGateEvidence('G1', empty)).hashMatches).toBe(false);
+    expect(JSON.stringify(decision)).toBe(before);
+  });
+});

@@ -134,8 +134,12 @@ describe('etichette lunghe dei rapporti', () => {
   it('nessun\'altra regola cambia il nowrap delle etichette in generale', () => {
     const offending = [...code.matchAll(/white-space:\s*normal/g)]
       .map((match) => selectorAt(match.index ?? 0))
-      .filter((selector) => /\.ui-pill\b/.test(selector) && selector !== '.report-level .ui-pill' && selector !== '.ui-collapsible-status .ui-pill' && selector !== '.interrupted-table .ui-pill');
+      .filter((selector) => /\.ui-pill\b/.test(selector) && selector !== '.report-level .ui-pill' && selector !== '.ui-collapsible-status .ui-pill' && selector !== '.interrupted-table .ui-pill' && selector !== '.go-no-go-table .ui-pill');
     expect(offending).toEqual([]);
+  });
+
+  it('dossier del Go/No-Go: le etichette delle tabelle vanno a capo tra le parole (a 375 px non escono)', () => {
+    expect(rule('.go-no-go-table .ui-pill')).toContain('white-space: normal');
   });
 });
 

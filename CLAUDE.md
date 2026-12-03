@@ -2309,8 +2309,28 @@ prossimi giorni, non arretrato né lavoro da proporre; con `lastQueuedExpectedDa
 portano subito a nuove richieste di consenso, detto nelle note; mai aggirare, anticipare o smaltire la coda.
 `INVENTED_NUMBER` ammette già i valori nuovi (prende i numeri da tutti i dati inviati). Tetto e regole delle proposte
 invariati, nessuna migrazione; demo v1 e v2 in `/anteprima-stile`.
-Prove: 4462 senza database (core 926, governor 129, contratti 514, database 70, integrations 366, API 128, worker 180,
-interfaccia 2149), 2155 su PostgreSQL reale (database 894, integrations 169, API 834, worker 258). Tutto il resto indicato qui
+Dossier del Go/No-Go (03/12/2026, Prompt 1 della puntata 74; baseline sezioni 28, 29, 30 e 31; nessun verbale vero
+ancora firmato; pagina vera non aperta nel browser, demo provata a 375 px): solo lettura, nessuna migrazione, nessuna
+scrittura né audit. Regole pure in `packages/core/src/go-no-go-rules.ts` sopra `gate-rules.ts` (invariato):
+`GO_NO_GO_CHECKLIST`, le undici voci della checklist di accettazione della sezione 28, e `GO_NO_GO_STOP_CONDITIONS`, le
+condizioni di stop della sezione 31, legate solo a codici di `GATE_EVIDENCE` esistenti e non ritirati (una prova lo
+controlla) o dette «non misurate»; stati della voce `evidence_met`, `evidence_missing`, `not_assessable`,
+`owner_attestation` (con se l'ultimo verbale del gate l'ha attestata) e `not_measured` (coordinamento di più reparti,
+iniziativa entro delega, audit che verifica il CEO, prove malevole, accessi delimitati, sandbox senza segreti);
+«Costi non attribuibili» legata a `COSTS_MEASURED` è un'approssimazione da confermare. `goNoGoEvidenceChange` confronta
+codice per codice gli esiti delle evidenze del sistema della fotografia del verbale con quelli di adesso (i conteggi che
+crescono senza cambiare esito non contano; `hashMatches` ricalcola l'impronta della fotografia; fotografia illeggibile ⇒
+`snapshot_unreadable`). Nessuna parola di verdetto nei testi del sistema («superat», «promoss», «pass», «pronto per il
+rilascio»; la condizione di stop si chiama «Test L2 con esito negativo»), controllato da prove. Lettura in
+`packages/database/src/go-no-go.ts` (`readGateSourcesIn`, una transazione `repeatable read, read only`, usata anche da
+`GET /gates`, quindi stessi numeri), schemi in `packages/contracts/src/go-no-go.ts`, API `GET /gates/go-no-go`
+(dichiarata prima di `:gateKey`). Interfaccia: `/impostazioni/gate/go-no-go` (avvertenza fissa, cinque gate con
+conteggi, ultimo verbale, revisione scaduta ed evidenze cambiate dopo il verbale, checklist, condizioni di stop, «Che
+cosa manca»; stampabile come il verbale con `.gate-document`), rimandi dalla scheda dei gate e dal riepilogo di
+Impostazioni; etichette in `lib/go-no-go-labels.ts`, componenti in `components/go-no-go.tsx`; demo in
+`/anteprima-stile`. La decisione resta nei verbali del proprietario, uno per gate.
+Prove: 4476 senza database (core 939, governor 129, contratti 514, database 70, integrations 366, API 129, worker 180,
+interfaccia 2159), 2162 su PostgreSQL reale (database 897, integrations 169, API 838, worker 258). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

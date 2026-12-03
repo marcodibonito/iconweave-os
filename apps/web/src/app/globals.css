@@ -2852,6 +2852,23 @@ a.calv-item-event:hover { text-decoration: underline; }
   .gate-document .gate-evidence-item { break-inside: avoid; }
 }
 
+/* Dossier del Go/No-Go (puntata 74): stesso documento stampabile del verbale (`.gate-document`); tabelle in
+   `.ui-card-table`, a schede sul telefono; una riga con esiti cambiati dopo il verbale o revisione scaduta ha il segno a
+   sinistra, oltre alla parola nella pillola. */
+.gate-go-no-go-link { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin: 0; font-size: var(--text-note); color: var(--text-2); }
+.go-no-go-note-line { margin: 0; }
+.go-no-go-note-line + .go-no-go-note-line { margin-top: var(--space-2); }
+.go-no-go-table .go-no-go-row-alert > td:first-child { box-shadow: inset 0.25rem 0 0 var(--warning-mark); }
+.go-no-go-item-text { font-weight: 600; overflow-wrap: break-word; }
+.go-no-go-evidence, .go-no-go-changes { display: grid; gap: var(--space-2); }
+.go-no-go-table .ui-pill { white-space: normal; }
+.go-no-go-decision { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.go-no-go-cell { min-width: 0; }
+.go-no-go-missing { display: grid; gap: var(--space-2); min-width: 0; overflow-wrap: anywhere; }
+@media print {
+  .go-no-go-document .ui-table tr { break-inside: avoid; }
+}
+
 /* Spese (puntata 59): i due esiti della classificazione affiancati quando c'è spazio, uno sotto l'altro sul telefono;
    le esclusioni come elenco breve sotto la tabella */
 .expense-classify { display: grid; gap: var(--space-4); grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); align-items: start; min-width: 0; margin-block: var(--space-3); }

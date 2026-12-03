@@ -22,6 +22,7 @@ export * from './expense-rules.js';
 export * from './fic-payment-rules.js';
 export * from './finance-rules.js';
 export * from './gate-rules.js';
+export * from './go-no-go-rules.js';
 export * from './iban-rules.js';
 export * from './initiative-dossier-rules.js';
 export * from './initiative-journal-rules.js';

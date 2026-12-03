@@ -23,6 +23,7 @@ export * from './finance-composition.js';
 export * from './finance-dashboard.js';
 export * from './gate-decisions.js';
 export * from './gate-facts.js';
+export * from './go-no-go.js';
 export * from './import-runs.js';
 export * from './initiative-journal.js';
 export * from './initiatives.js';
