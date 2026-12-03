@@ -2262,8 +2262,26 @@ carico» o «Non registrata (riga precedente al 3/12/2026)»). Misure su un data
 a 0,04 ms, pagina 100 da 24,7 a 1,5 ms; elenco Azioni (57 ms, legge tutto l'audit dell'azienda) ed evidenza G5 (27 ms)
 invariati. Punti aperti: indice `audit_events (organization_id, kind, created_at)` per le attivazioni dell'arresto e
 paginazione nel database dell'elenco Azioni a volumi più alti.
-Prove: 4419 senza database (core 914, governor 129, contratti 502, database 70, integrations 366, API 128, worker 162,
-interfaccia 2148), 2143 su PostgreSQL reale (database 892, integrations 169, API 825, worker 257). Tutto il resto indicato qui
+Soglie della capacità approvate dal proprietario (03/12/2026, Prompt 1 della puntata 71; scelta del proprietario: un
+file nel repository, non il database, così la prova non tocca mai il database vero; nessuna soglia ancora approvata,
+comando non ancora lanciato in modo interattivo): `docs/capacita/soglie.json` (`loadThresholdsFileSchema` in
+`packages/contracts/src/load-test.ts`), `{ formatVersion: 1, versions }`, versioni in fila da 1 con `approvedAt` ISO
+col fuso e date non decrescenti, `approvedBy` breve senza `@`, `reason` obbligatorio (≤ 500), `basedOnReport`
+facoltativo (nome di un rapporto), `thresholds` con tutte e sole le 8 chiavi `LOAD_THRESHOLD_KEYS`, interi entro
+`LOAD_THRESHOLD_BOUNDS` (limiti di buon senso, da far confermare); campi in più rifiutati; la storia la tiene git.
+Regole pure in `load-test-rules.ts`: `effectiveLoadThresholds` (ultima versione, altrimenti i proposti
+`PROPOSED_LOAD_THRESHOLDS`, che restano), `checkLoadThresholdVersions`, `classifyThresholdChange` (più alto = allenta),
+`buildNextLoadThresholdVersion`, `applyLoadThresholdLimits`. File assente ⇒ proposti; illeggibile o non valido ⇒
+`pnpm load:test` rifiuta prima di creare il database, mai un ripiego. `pnpm load:thresholds`
+(`apps/worker/src/cli/load-thresholds*.ts`, logica in `apps/worker/src/load-test/thresholds.ts`): solo in un terminale
+interattivo (altrimenti esce con 1), mostra versione in vigore, proposti e osservati dell'ultimo rapporto, chiede i
+valori (invio tiene), motivo e chi approva, riepilogo con «ALLENTA»/«restringe» e regola 6, salva solo con «sì»;
+scrittura atomica in fondo con compare-and-set sull'ultima versione, versioni precedenti mai riscritte; non legge il
+`.env`, non tocca database. Rapporto `schemaVersion` 2: `thresholdSource` (`proposed` o `approved` con versione, data,
+autore, motivo, rapporto), per soglia `limit` usato e `proposedLimit`; il Markdown dice «In uso: soglie approvate,
+versione N…» o «soglie proposte, non approvate». I rapporti v1 già salvati li legge solo il comando, in modo tollerante.
+Prove: 4455 senza database (core 926, governor 129, contratti 509, database 70, integrations 366, API 128, worker 179,
+interfaccia 2148), 2144 su PostgreSQL reale (database 892, integrations 169, API 825, worker 258). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.
@@ -2400,6 +2418,8 @@ pnpm calendar:setup      # consenso OAuth del calendario (solo calendar.app.crea
 pnpm backup:setup        # genera la chiave dei backup (AES-256), la scrive in .env (600) come BACKUP_ENCRYPTION_KEY e la
                          # mostra UNA volta sola: conservala nel password manager, senza la chiave le copie non si leggono;
                          # solo nel proprio terminale
+pnpm load:thresholds     # approva le soglie della prova sotto carico (docs/capacita/soglie.json, versioni in sola
+                         # aggiunta, con motivo); solo nel proprio terminale
 pnpm load:test           # prova sotto carico su un database usa e getta iw_load_* (LOAD_TEST_DATABASE_URL verso il
                          # database postgres, mai il .env); --profilo piccolo|pieno, rapporto in docs/capacita/
 pnpm chatgpt:setup       # «Sign in with ChatGPT» dal browser (app locale, registrazione dinamica): salva le

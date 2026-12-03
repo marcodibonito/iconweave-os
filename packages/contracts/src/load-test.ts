@@ -40,7 +40,10 @@ export const loadThresholdSchema = z.strictObject({
   key: z.string().regex(/^[a-z][a-z0-9_]{0,59}$/),
   label: z.string().min(1).max(200),
   unit: z.enum(['ms', 'connessioni', 'MB']),
+  /** Limite usato dalla prova: quello approvato in vigore o, senza versioni, il proposto. */
   limit: z.number(),
+  /** Limite proposto dal codice (`PROPOSED_LOAD_THRESHOLDS`), riferimento accanto a quello usato. */
+  proposedLimit: z.number(),
   observed: z.number().nullable(),
   outcome: z.enum(LOAD_THRESHOLD_OUTCOME_VALUES),
 });
@@ -80,8 +83,126 @@ export const loadScenarioSchema = z.strictObject({
   thresholdOutcome: z.enum(['within', 'over']),
 });
 
+// --- Soglie approvate dal proprietario (puntata 71): `docs/capacita/soglie.json`, scritto solo da `pnpm load:thresholds`.
+
+/** Copia di `LOAD_THRESHOLD_KEYS` di core, nello stesso ordine. */
+export const LOAD_THRESHOLD_KEY_VALUES = [
+  'delivery_ms_p95',
+  'l2_denial_ms_p95',
+  'approval_execution_ms_p95',
+  'emergency_stop_activation_ms',
+  'queue_pickup_ms_p95',
+  'briefing_ms',
+  'db_connections_peak',
+  'process_rss_mb_peak',
+] as const;
+export type LoadThresholdKeyValue = (typeof LOAD_THRESHOLD_KEY_VALUES)[number];
+
+/** Copia di `LOAD_THRESHOLD_BOUNDS` di core: limiti di buon senso, estremi compresi. */
+export const LOAD_THRESHOLD_BOUNDS_COPY: Readonly<Record<LoadThresholdKeyValue, { readonly min: number; readonly max: number }>> = {
+  delivery_ms_p95: { min: 1, max: 60_000 },
+  l2_denial_ms_p95: { min: 1, max: 60_000 },
+  approval_execution_ms_p95: { min: 1, max: 120_000 },
+  emergency_stop_activation_ms: { min: 1, max: 120_000 },
+  queue_pickup_ms_p95: { min: 1, max: 600_000 },
+  briefing_ms: { min: 1, max: 1_800_000 },
+  db_connections_peak: { min: 1, max: 10_000 },
+  process_rss_mb_peak: { min: 1, max: 65_536 },
+};
+
+/** Nome di un rapporto della prova (copia di `LOAD_TEST_REPORT_FILE_PATTERN` di core). */
+export const LOAD_TEST_REPORT_FILE_REGEX = /^prova-carico-\d{8}-\d{6}-(piccolo|pieno)\.(json|md)$/;
+
+const thresholdValue = (key: LoadThresholdKeyValue) =>
+  z
+    .number()
+    .int()
+    .min(LOAD_THRESHOLD_BOUNDS_COPY[key].min)
+    .max(LOAD_THRESHOLD_BOUNDS_COPY[key].max);
+
+/** Tutte e sole le chiavi delle soglie, ciascuna un intero positivo dentro i suoi limiti. */
+export const loadThresholdLimitsSchema = z.strictObject(
+  Object.fromEntries(LOAD_THRESHOLD_KEY_VALUES.map((key) => [key, thresholdValue(key)])) as {
+    [K in LoadThresholdKeyValue]: ReturnType<typeof thresholdValue>;
+  },
+);
+
+export const loadThresholdVersionSchema = z.strictObject({
+  version: z.number().int().positive(),
+  /** Istante ISO 8601 con il fuso (`Z` o `+01:00`). */
+  approvedAt: z.iso.datetime({ offset: true }),
+  /** Chi approva: testo libero breve su una riga, mai un indirizzo email. */
+  approvedBy: z
+    .string()
+    .min(1)
+    .max(60)
+    .refine((value) => value.trim() === value && !/[@\n\r\t]/.test(value), 'Testo breve su una riga, senza indirizzi email'),
+  reason: z
+    .string()
+    .max(500)
+    .refine((value) => value.trim().length > 0, 'Motivo obbligatorio'),
+  /** Rapporto della prova guardato prima di approvare (solo il nome del file). */
+  basedOnReport: z.string().regex(LOAD_TEST_REPORT_FILE_REGEX).optional(),
+  thresholds: loadThresholdLimitsSchema,
+});
+export type LoadThresholdVersion = z.output<typeof loadThresholdVersionSchema>;
+
+/**
+ * File delle soglie approvate: versioni in fila da 1, istanti non decrescenti (stesse regole di
+ * `checkLoadThresholdVersions` di core). Solo aggiunte in fondo: le versioni precedenti non si riscrivono.
+ */
+export const loadThresholdsFileSchema = z
+  .strictObject({
+    formatVersion: z.literal(1),
+    versions: z.array(loadThresholdVersionSchema).max(1000),
+  })
+  .superRefine((file, ctx) => {
+    let previous: number | null = null;
+    file.versions.forEach((entry, index) => {
+      if (entry.version !== index + 1) {
+        ctx.addIssue({ code: 'custom', path: ['versions', index, 'version'], message: `Versione ${entry.version} fuori fila: attesa ${index + 1}` });
+      }
+      const at = Date.parse(entry.approvedAt);
+      if (previous !== null && at < previous) {
+        ctx.addIssue({ code: 'custom', path: ['versions', index, 'approvedAt'], message: 'Data precedente a quella della versione prima' });
+      }
+      previous = at;
+    });
+  });
+export type LoadThresholdsFile = z.output<typeof loadThresholdsFileSchema>;
+
+/** Da dove vengono le soglie di una prova (stessa forma di `LoadThresholdSource` di core). */
+export const loadThresholdSourceSchema = z.discriminatedUnion('status', [
+  z.strictObject({ status: z.literal('proposed') }),
+  z.strictObject({
+    status: z.literal('approved'),
+    version: z.number().int().positive(),
+    approvedAt: z.iso.datetime({ offset: true }),
+    approvedBy: z.string().min(1).max(60),
+    reason: z.string().min(1).max(500),
+    basedOnReport: z.string().regex(LOAD_TEST_REPORT_FILE_REGEX).nullable(),
+  }),
+]);
+export type LoadThresholdSourceReport = z.output<typeof loadThresholdSourceSchema>;
+
+/**
+ * Lettura tollerante di un rapporto salvato (anche `schemaVersion` 1, di prima della puntata 71): solo ciò che serve
+ * a `pnpm load:thresholds` per mostrare i valori osservati.
+ */
+export const loadTestReportObservedSchema = z.looseObject({
+  schemaVersion: z.union([z.literal(1), z.literal(2)]),
+  generatedAt: z.iso.datetime(),
+  profile: z.enum(LOAD_TEST_PROFILE_VALUES),
+  scenarios: z.array(
+    z.looseObject({
+      thresholds: z.array(z.looseObject({ key: z.string(), observed: z.number().nullable() })),
+    }),
+  ),
+});
+
 export const loadTestReportSchema = z.strictObject({
-  schemaVersion: z.literal(1),
+  /** 2 dalla puntata 71: soglie con il proposto accanto e la loro provenienza. */
+  schemaVersion: z.literal(2),
   generatedAt: z.iso.datetime(),
   profile: z.enum(LOAD_TEST_PROFILE_VALUES),
   durationMs: z.number().nonnegative(),
@@ -115,8 +236,8 @@ export const loadTestReportSchema = z.strictObject({
     thresholdsNotMeasured: z.number().int().nonnegative(),
     exitCode: z.union([z.literal(0), z.literal(1)]),
   }),
-  /** Le soglie sono proposte, mai approvate: sempre `true` finché il proprietario non ne approva. */
-  thresholdsProposed: z.literal(true),
+  /** Soglie usate: l'ultima versione approvata in `docs/capacita/soglie.json`, altrimenti le proposte. */
+  thresholdSource: loadThresholdSourceSchema,
   sustainableConcurrency: z.number().int().nonnegative().nullable(),
   repeatWhen: z.array(z.string().min(1).max(300)),
 });

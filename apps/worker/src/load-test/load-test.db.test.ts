@@ -1,12 +1,14 @@
-import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadTestReportSchema } from '@iconweave/contracts';
+import { proposedLoadThresholdLimits } from '@iconweave/core';
 import { createDatabase, sql } from '@iconweave/database';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { checkLoadTestUrl } from './database.js';
 import { runLoadTest } from './run.js';
+import { appendVersionText, loadThresholdsForRun, loadThresholdsPath } from './thresholds.js';
 
 // Prova sotto carico, profilo «piccolo», su PostgreSQL reale (puntata 67). Lo stesso comando di `pnpm load:test`, con
 // un'uscita in una cartella temporanea: tutti i controlli passano, il database usa e getta sparisce, i file non portano
@@ -19,20 +21,44 @@ const serviceUrl = (() => {
 })();
 const root = fileURLToPath(new URL('../../../../', import.meta.url));
 let output = '';
+let thresholdsDir = '';
 
 beforeAll(async () => {
   output = await mkdtemp(path.join(os.tmpdir(), 'iw-prova-carico-'));
+  thresholdsDir = await mkdtemp(path.join(os.tmpdir(), 'iw-prova-soglie-'));
 });
 
 afterAll(async () => {
   if (output) await rm(output, { recursive: true, force: true });
+  if (thresholdsDir) await rm(thresholdsDir, { recursive: true, force: true });
 });
 
 describe('prova sotto carico (profilo piccolo)', () => {
   it('tutti i controlli passano, il database usa e getta è cancellato, nessuna password nei file', async () => {
+    // Soglie: con `docs/capacita/soglie.json` del repository la prova (anche nella CI) usa quello, letto e mai scritto;
+    // senza, una versione di prova in una cartella temporanea percorre la stessa strada delle soglie approvate.
+    const realPath = loadThresholdsPath(root);
+    const real = await loadThresholdsForRun(realPath);
+    expect(real.ok).toBe(true);
+    const usesRealFile = real.ok && real.effective.source.status === 'approved';
+    const thresholdsPath = usesRealFile ? realPath : path.join(thresholdsDir, 'soglie.json');
+    if (!usesRealFile) {
+      await writeFile(
+        thresholdsPath,
+        appendVersionText(null, {
+          version: 1,
+          approvedAt: '2026-12-03T10:00:00+01:00',
+          approvedBy: 'proprietario',
+          reason: 'Prova della CI',
+          thresholds: { ...proposedLoadThresholdLimits(), delivery_ms_p95: 900 },
+        }),
+      );
+    }
+    const expected = await loadThresholdsForRun(thresholdsPath);
+    if (!expected.ok) throw new Error(expected.message);
     const lines: string[] = [];
     const started = Date.now();
-    const result = await runLoadTest({ serviceUrl, profile: 'piccolo', outputDir: output, root, print: (line) => lines.push(line) });
+    const result = await runLoadTest({ serviceUrl, profile: 'piccolo', outputDir: output, root, thresholdsPath, print: (line) => lines.push(line) });
     const seconds = (Date.now() - started) / 1000;
     expect(result.status).toBe('done');
     if (result.status !== 'done') return;
@@ -53,6 +79,13 @@ describe('prova sotto carico (profilo piccolo)', () => {
       'database',
       'process',
     ]);
+    // soglie del file: provenienza nel rapporto, limite approvato con il proposto accanto
+    expect(result.report.thresholdSource).toEqual(expected.effective.source);
+    for (const t of result.report.scenarios.flatMap((s) => s.thresholds)) {
+      expect(t.limit, t.key).toBe(expected.effective.limits[t.key as keyof typeof expected.effective.limits]);
+      expect(t.proposedLimit, t.key).toBe(proposedLoadThresholdLimits()[t.key as keyof typeof expected.effective.limits]);
+    }
+    expect(lines.join('\n')).toMatch(/Soglie approvate, versione \d+\./);
     // il profilo piccolo resta piccolo (CI): con margine sulla macchina della CI
     expect(seconds).toBeLessThan(60);
 
@@ -77,6 +110,8 @@ describe('prova sotto carico (profilo piccolo)', () => {
     expect(loadTestReportSchema.parse(JSON.parse(json))).toEqual(result.report);
     expect(markdown).toContain('## Concorrenza sostenibile osservata');
     expect(markdown).toContain('## Quando ripetere la prova');
+    expect(markdown).toContain('In uso: soglie approvate, versione');
+    if (!usesRealFile) expect(markdown).toContain('900 ms (proposto 500 ms)');
     const password = new URL(serviceUrl).password;
     for (const text of [json, markdown, lines.join('\n')]) {
       expect(text).not.toContain(serviceUrl);
@@ -84,6 +119,14 @@ describe('prova sotto carico (profilo piccolo)', () => {
       expect(text).toContain(':***@');
     }
   }, 180_000);
+
+  it('un file delle soglie non valido ferma la prova prima di creare il database', async () => {
+    const thresholdsPath = path.join(thresholdsDir, 'rotto.json');
+    await writeFile(thresholdsPath, JSON.stringify({ formatVersion: 1, versions: [{ version: 1 }] }));
+    const result = await runLoadTest({ serviceUrl, profile: 'piccolo', outputDir: output, root, thresholdsPath });
+    expect(result).toMatchObject({ status: 'rejected', exitCode: 1 });
+    if (result.status === 'rejected') expect(result.message).toContain('La prova non parte');
+  });
 
   it('rifiuta un indirizzo verso un database diverso da quello di servizio, senza creare nulla', async () => {
     const other = new URL(serviceUrl);

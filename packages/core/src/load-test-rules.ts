@@ -4,8 +4,9 @@
 //
 // Due esiti distinti per scenario:
 // - correttezza (`passed|failed`): un controllo con l'osservato diverso dall'atteso rende la prova NON riuscita;
-// - tempi (`within|over`): una soglia superata si segnala, ma non rende la prova non riuscita. Le soglie sono
-//   proposte (`PROPOSED_LOAD_THRESHOLDS`), mai approvate dal proprietario: si dicono tali nel rapporto.
+// - tempi (`within|over`): una soglia superata si segnala, ma non rende la prova non riuscita. Le soglie in uso sono
+//   l'ultima versione approvata dal proprietario in `docs/capacita/soglie.json` (puntata 71, `pnpm load:thresholds`),
+//   altrimenti le proposte (`PROPOSED_LOAD_THRESHOLDS`), che restano nel codice come riferimento: il rapporto dice quali.
 
 export const LOAD_TEST_PROFILE_KEYS = ['piccolo', 'pieno'] as const;
 export type LoadTestProfileKey = (typeof LOAD_TEST_PROFILE_KEYS)[number];
@@ -144,15 +145,22 @@ export function loadCheck(code: string, label: string, expected: LoadCheckValue,
   return { code, label, expected, observed, outcome: expected === observed ? 'passed' : 'failed' };
 }
 
-export type LoadThresholdKey =
-  | 'delivery_ms_p95'
-  | 'l2_denial_ms_p95'
-  | 'approval_execution_ms_p95'
-  | 'emergency_stop_activation_ms'
-  | 'queue_pickup_ms_p95'
-  | 'briefing_ms'
-  | 'db_connections_peak'
-  | 'process_rss_mb_peak';
+/** Chiavi delle soglie, nell'ordine del rapporto e del comando `pnpm load:thresholds`. */
+export const LOAD_THRESHOLD_KEYS = [
+  'delivery_ms_p95',
+  'l2_denial_ms_p95',
+  'approval_execution_ms_p95',
+  'emergency_stop_activation_ms',
+  'queue_pickup_ms_p95',
+  'briefing_ms',
+  'db_connections_peak',
+  'process_rss_mb_peak',
+] as const;
+export type LoadThresholdKey = (typeof LOAD_THRESHOLD_KEYS)[number];
+
+export function isLoadThresholdKey(value: string): value is LoadThresholdKey {
+  return (LOAD_THRESHOLD_KEYS as readonly string[]).includes(value);
+}
 
 export type LoadThresholdUnit = 'ms' | 'connessioni' | 'MB';
 
@@ -164,8 +172,9 @@ export interface LoadThresholdDefinition {
 }
 
 /**
- * Soglie dei tempi e delle risorse: PROPOSTE, non approvate dal proprietario. Superarle non fa fallire la prova; il
- * rapporto le dice «proposte». Valori pensati per un solo host con PostgreSQL locale e fornitori finti (nessuna rete).
+ * Soglie dei tempi e delle risorse PROPOSTE dal codice: valgono solo finché il proprietario non approva una versione
+ * (`docs/capacita/soglie.json`), poi restano come riferimento accanto al valore approvato. Superarle non fa fallire la
+ * prova. Valori pensati per un solo host con PostgreSQL locale e fornitori finti (nessuna rete).
  */
 export const PROPOSED_LOAD_THRESHOLDS: Readonly<Record<LoadThresholdKey, LoadThresholdDefinition>> = Object.freeze({
   delivery_ms_p95: Object.freeze({ label: 'Consegna al Tool Gateway (p95)', unit: 'ms', limit: 500 }),
@@ -178,17 +187,236 @@ export const PROPOSED_LOAD_THRESHOLDS: Readonly<Record<LoadThresholdKey, LoadThr
   process_rss_mb_peak: Object.freeze({ label: 'Memoria del processo (picco RSS)', unit: 'MB', limit: 1024 }),
 });
 
+/**
+ * Limiti di buon senso per un valore approvato (interi, estremi compresi): un valore fuori è quasi certamente un errore
+ * di battitura (un secondo in più di zeri, millisecondi scambiati per secondi). Copiati in `@iconweave/contracts`
+ * (`LOAD_THRESHOLD_BOUNDS_COPY`), controllati da una prova del worker.
+ */
+export const LOAD_THRESHOLD_BOUNDS: Readonly<Record<LoadThresholdKey, { readonly min: number; readonly max: number }>> = Object.freeze({
+  delivery_ms_p95: Object.freeze({ min: 1, max: 60_000 }),
+  l2_denial_ms_p95: Object.freeze({ min: 1, max: 60_000 }),
+  approval_execution_ms_p95: Object.freeze({ min: 1, max: 120_000 }),
+  emergency_stop_activation_ms: Object.freeze({ min: 1, max: 120_000 }),
+  queue_pickup_ms_p95: Object.freeze({ min: 1, max: 600_000 }),
+  briefing_ms: Object.freeze({ min: 1, max: 1_800_000 }),
+  db_connections_peak: Object.freeze({ min: 1, max: 10_000 }),
+  process_rss_mb_peak: Object.freeze({ min: 1, max: 65_536 }),
+});
+
+/** Valore ammesso per una soglia approvata: intero positivo dentro i limiti di buon senso della chiave. */
+export function isLoadThresholdLimitAllowed(key: LoadThresholdKey, value: number): boolean {
+  const bounds = LOAD_THRESHOLD_BOUNDS[key];
+  return Number.isSafeInteger(value) && value >= bounds.min && value <= bounds.max;
+}
+
+/** Un limite per ogni chiave. */
+export type LoadThresholdLimits = Readonly<Record<LoadThresholdKey, number>>;
+
+/** I limiti proposti dal codice, come mappa chiave → limite. */
+export function proposedLoadThresholdLimits(): LoadThresholdLimits {
+  const limits = {} as Record<LoadThresholdKey, number>;
+  for (const key of LOAD_THRESHOLD_KEYS) limits[key] = PROPOSED_LOAD_THRESHOLDS[key].limit;
+  return Object.freeze(limits);
+}
+
+/** Una versione approvata dal proprietario, come si legge da `docs/capacita/soglie.json`. */
+export interface ApprovedLoadThresholdVersion {
+  version: number;
+  /** Istante ISO 8601 con il fuso. */
+  approvedAt: string;
+  approvedBy: string;
+  reason: string;
+  basedOnReport?: string | undefined;
+  thresholds: LoadThresholdLimits;
+}
+
+/** Da dove vengono le soglie usate da una prova. */
+export type LoadThresholdSource =
+  | { status: 'proposed' }
+  | {
+      status: 'approved';
+      version: number;
+      approvedAt: string;
+      approvedBy: string;
+      reason: string;
+      basedOnReport: string | null;
+    };
+
+export interface EffectiveLoadThresholds {
+  source: LoadThresholdSource;
+  limits: LoadThresholdLimits;
+}
+
+/** Soglie in vigore: l'ultima versione approvata; nessuna versione ⇒ le proposte. */
+export function effectiveLoadThresholds(versions: readonly ApprovedLoadThresholdVersion[]): EffectiveLoadThresholds {
+  const last = versions[versions.length - 1];
+  if (!last) return { source: { status: 'proposed' }, limits: proposedLoadThresholdLimits() };
+  const limits = {} as Record<LoadThresholdKey, number>;
+  for (const key of LOAD_THRESHOLD_KEYS) limits[key] = last.thresholds[key];
+  return {
+    source: {
+      status: 'approved',
+      version: last.version,
+      approvedAt: last.approvedAt,
+      approvedBy: last.approvedBy,
+      reason: last.reason,
+      basedOnReport: last.basedOnReport ?? null,
+    },
+    limits: Object.freeze(limits),
+  };
+}
+
+export const LOAD_THRESHOLD_VERSION_ISSUES = ['VERSION_NOT_IN_SEQUENCE', 'DATE_INVALID', 'DATE_BACKWARDS'] as const;
+export type LoadThresholdVersionIssueCode = (typeof LOAD_THRESHOLD_VERSION_ISSUES)[number];
+export interface LoadThresholdVersionIssue {
+  /** Posizione nell'elenco (da 0). */
+  index: number;
+  code: LoadThresholdVersionIssueCode;
+}
+
+/**
+ * Ordine delle versioni: numeri in fila da 1 (la i-esima è la i+1) e istanti non decrescenti (due versioni nello
+ * stesso istante sono ammesse). Un istante illeggibile ⇒ `DATE_INVALID`. Nessun problema ⇒ elenco vuoto.
+ */
+export function checkLoadThresholdVersions(
+  versions: readonly Pick<ApprovedLoadThresholdVersion, 'version' | 'approvedAt'>[],
+): LoadThresholdVersionIssue[] {
+  const issues: LoadThresholdVersionIssue[] = [];
+  let previous: number | null = null;
+  versions.forEach((entry, index) => {
+    if (entry.version !== index + 1) issues.push({ index, code: 'VERSION_NOT_IN_SEQUENCE' });
+    const at = Date.parse(entry.approvedAt);
+    if (Number.isNaN(at)) {
+      issues.push({ index, code: 'DATE_INVALID' });
+      return;
+    }
+    if (previous !== null && at < previous) issues.push({ index, code: 'DATE_BACKWARDS' });
+    previous = at;
+  });
+  return issues;
+}
+
+export type LoadThresholdChangeKind = 'loosened' | 'tightened' | 'unchanged';
+
+export interface LoadThresholdChange {
+  key: LoadThresholdKey;
+  previous: number;
+  next: number;
+  /**
+   * `loosened`: il nuovo limite è più alto, cioè si accetta un sistema più lento o più pesante (allentamento: decisione
+   * umana, regola 6); `tightened`: più basso, si chiede di più al sistema; `unchanged`: uguale.
+   */
+  change: LoadThresholdChangeKind;
+}
+
+/** Per ogni chiave, nell'ordine di `LOAD_THRESHOLD_KEYS`: la nuova soglia allenta, restringe o resta. */
+export function classifyThresholdChange(previous: LoadThresholdLimits, next: LoadThresholdLimits): LoadThresholdChange[] {
+  return LOAD_THRESHOLD_KEYS.map((key) => {
+    const before = previous[key];
+    const after = next[key];
+    const change: LoadThresholdChangeKind = after > before ? 'loosened' : after < before ? 'tightened' : 'unchanged';
+    return { key, previous: before, next: after, change };
+  });
+}
+
+export const LOAD_THRESHOLD_VERSION_ERRORS = [
+  'THRESHOLD_OUT_OF_BOUNDS',
+  'REASON_MISSING',
+  'REASON_TOO_LONG',
+  'APPROVED_BY_INVALID',
+  'REPORT_NAME_INVALID',
+  'DATE_INVALID',
+  'DATE_BACKWARDS',
+  'PREVIOUS_VERSIONS_INVALID',
+] as const;
+export type LoadThresholdVersionErrorCode = (typeof LOAD_THRESHOLD_VERSION_ERRORS)[number];
+
+/** Tetti dei testi di una versione (uguali allo schema di `@iconweave/contracts`). */
+export const LOAD_THRESHOLD_REASON_MAX = 500;
+export const LOAD_THRESHOLD_APPROVED_BY_MAX = 60;
+/** Nome di un rapporto della prova: quello che `loadTestReportBaseName` scrive, con l'estensione. */
+export const LOAD_TEST_REPORT_FILE_PATTERN = /^prova-carico-\d{8}-\d{6}-(piccolo|pieno)\.(json|md)$/;
+
+/** Chi approva: testo libero breve, su una riga, mai un indirizzo email. */
+export function isLoadThresholdApproverAllowed(value: string): boolean {
+  const trimmed = value.trim();
+  return trimmed.length >= 1 && trimmed.length <= LOAD_THRESHOLD_APPROVED_BY_MAX && trimmed === value && !/[@\n\r\t]/.test(value);
+}
+
+export interface NextLoadThresholdVersionInput {
+  previous: readonly ApprovedLoadThresholdVersion[];
+  thresholds: LoadThresholdLimits;
+  reason: string;
+  approvedBy: string;
+  approvedAt: string;
+  basedOnReport: string | null;
+}
+
+export type NextLoadThresholdVersionResult =
+  | { ok: true; version: ApprovedLoadThresholdVersion }
+  | { ok: false; errors: { code: LoadThresholdVersionErrorCode; key?: LoadThresholdKey }[] };
+
+/**
+ * Nuova versione da aggiungere in fondo: numero = ultima + 1, valori dentro i limiti, motivo obbligatorio (spazi tolti
+ * ai lati), istante non prima dell'ultima versione. Le versioni precedenti non si toccano: devono essere già in ordine.
+ */
+export function buildNextLoadThresholdVersion(input: NextLoadThresholdVersionInput): NextLoadThresholdVersionResult {
+  const errors: { code: LoadThresholdVersionErrorCode; key?: LoadThresholdKey }[] = [];
+  if (checkLoadThresholdVersions(input.previous).length > 0) errors.push({ code: 'PREVIOUS_VERSIONS_INVALID' });
+  for (const key of LOAD_THRESHOLD_KEYS) {
+    if (!isLoadThresholdLimitAllowed(key, input.thresholds[key])) errors.push({ code: 'THRESHOLD_OUT_OF_BOUNDS', key });
+  }
+  const reason = input.reason.trim();
+  if (reason.length === 0) errors.push({ code: 'REASON_MISSING' });
+  else if (reason.length > LOAD_THRESHOLD_REASON_MAX) errors.push({ code: 'REASON_TOO_LONG' });
+  if (!isLoadThresholdApproverAllowed(input.approvedBy)) errors.push({ code: 'APPROVED_BY_INVALID' });
+  if (input.basedOnReport !== null && !LOAD_TEST_REPORT_FILE_PATTERN.test(input.basedOnReport)) errors.push({ code: 'REPORT_NAME_INVALID' });
+  const at = Date.parse(input.approvedAt);
+  const last = input.previous[input.previous.length - 1];
+  if (Number.isNaN(at)) errors.push({ code: 'DATE_INVALID' });
+  else if (last && at < Date.parse(last.approvedAt)) errors.push({ code: 'DATE_BACKWARDS' });
+  if (errors.length > 0) return { ok: false, errors };
+  const thresholds = {} as Record<LoadThresholdKey, number>;
+  for (const key of LOAD_THRESHOLD_KEYS) thresholds[key] = input.thresholds[key];
+  return {
+    ok: true,
+    version: {
+      version: (last?.version ?? 0) + 1,
+      approvedAt: input.approvedAt,
+      approvedBy: input.approvedBy,
+      reason,
+      ...(input.basedOnReport !== null ? { basedOnReport: input.basedOnReport } : {}),
+      thresholds,
+    },
+  };
+}
+
 export interface LoadThreshold extends LoadThresholdDefinition {
   key: LoadThresholdKey;
+  /** Limite proposto dal codice, riportato accanto a quello usato (`limit`) quando è diverso. */
+  proposedLimit: number;
   observed: number | null;
   outcome: LoadThresholdOutcome;
 }
 
-/** Confronto con la soglia proposta: ≤ limite ⇒ `within`; oltre ⇒ `over`; nessun valore ⇒ `not_measured`. */
-export function evaluateThreshold(key: LoadThresholdKey, observed: number | null): LoadThreshold {
+/**
+ * Confronto con la soglia in uso (`limits`, predefinite le proposte): ≤ limite ⇒ `within`; oltre ⇒ `over`; nessun
+ * valore ⇒ `not_measured`.
+ */
+export function evaluateThreshold(
+  key: LoadThresholdKey,
+  observed: number | null,
+  limits: LoadThresholdLimits = proposedLoadThresholdLimits(),
+): LoadThreshold {
   const definition = PROPOSED_LOAD_THRESHOLDS[key];
-  const outcome: LoadThresholdOutcome = observed === null ? 'not_measured' : observed <= definition.limit ? 'within' : 'over';
-  return { key, ...definition, observed, outcome };
+  const limit = limits[key];
+  const outcome: LoadThresholdOutcome = observed === null ? 'not_measured' : observed <= limit ? 'within' : 'over';
+  return { key, label: definition.label, unit: definition.unit, limit, proposedLimit: definition.limit, observed, outcome };
+}
+
+/** Rivaluta soglie già misurate con altri limiti (le misure restano quelle): così la prova applica le soglie in vigore. */
+export function applyLoadThresholdLimits(thresholds: readonly Pick<LoadThreshold, 'key' | 'observed'>[], limits: LoadThresholdLimits): LoadThreshold[] {
+  return thresholds.map((t) => evaluateThreshold(t.key, t.observed, limits));
 }
 
 /** Correttezza dello scenario: un solo controllo fallito, o lo scenario interrotto, ⇒ `failed`. Nessun controllo ⇒ `failed`. */
@@ -245,7 +473,7 @@ export function composeLoadTestVerdict(scenarios: readonly LoadScenarioVerdictIn
 
 /**
  * Concorrenza sostenibile osservata: la più alta concorrenza usata da uno scenario che ha passato i controlli E ha
- * tenuto le soglie proposte. Null se nessuno scenario con concorrenza ci è riuscito. È un'osservazione su questa
+ * tenuto le soglie in uso (approvate o, senza versioni, proposte). Null se nessuno scenario con concorrenza ci è riuscito. È un'osservazione su questa
  * macchina, non una garanzia.
  */
 export function observedSustainableConcurrency(scenarios: readonly LoadScenarioVerdictInput[]): number | null {
