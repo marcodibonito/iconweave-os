@@ -99,5 +99,6 @@ Il prompt ottimizzato si scrive **prima** di eseguire l'operazione, non dopo. La
 | 69 | Le evidenze dei gate G4 e G5 | [it](it/puntata-69-gate-g4-e-g5.md) | [en](en/episode-69-gates-g4-and-g5.md) | Scritta |
 | 70 | Indici per i volumi alti e ora della presa in carico | [it](it/puntata-70-indici-e-presa-in-carico.md) | [en](en/episode-70-indexes-and-claim-time.md) | Scritta |
 | 71 | Le soglie della capacità approvate dal proprietario | [it](it/puntata-71-soglie-della-capacita.md) | [en](en/episode-71-capacity-thresholds.md) | Scritta |
+| 72 | L'elenco delle azioni paginato nel database | [it](it/puntata-72-azioni-paginate.md) | [en](en/episode-72-paged-actions.md) | Scritta |
 
 L'elenco delle puntate successive segue l'ordine dei passi di sviluppo e si aggiorna man mano.

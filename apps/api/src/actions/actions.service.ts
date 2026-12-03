@@ -5,23 +5,22 @@ import {
   type ActionFacts,
   actionHistory,
   type ActionListQuery,
-  actionMatches,
   type ActionResponse,
   type ActionSummary,
   actionVerificationOf,
   type ApprovalStatusValue,
-  compareActions,
   composeAction,
   type ListResponse,
   LOGICAL_ACTION_ID_PATTERN,
 } from '@iconweave/contracts';
-import { findOperation } from '@iconweave/core';
+import { findOperation, OPERATIONS } from '@iconweave/core';
 import {
   type LogicalActionApprovalRow,
   type LogicalActionRecord,
+  type LogicalActionRegistry,
   readLedgerRowsByLogicalIds,
   readLogicalActionDetail,
-  readLogicalActionRecords,
+  readLogicalActionPage,
 } from '@iconweave/database';
 import { approvalTimeExpired } from '@iconweave/governor';
 import { requestVerification } from '@iconweave/integrations';
@@ -35,6 +34,15 @@ import { QueueService } from '../imports/queue.service.js';
 
 const NOT_FOUND = 'Azione non trovata.';
 const iso = (value: string | null): string | null => (value === null ? null : new Date(value).toISOString());
+
+/**
+ * Il registro delle operazioni di `packages/core` diviso per lettura ed effetto, per lo stato e il filtro calcolati dal
+ * database: la stessa fonte di `findOperation` in `actionFactsOf`.
+ */
+export const ACTION_OPERATION_REGISTRY: LogicalActionRegistry = {
+  read: OPERATIONS.filter((operation) => operation.effect === 'read').map((operation) => operation.type),
+  effect: OPERATIONS.filter((operation) => operation.effect === 'effect').map((operation) => operation.type),
+};
 
 /** I fatti del database più ciò che sanno solo core (lettura o effetto) e governor (consenso scaduto per il tempo). */
 export function actionFactsOf(record: LogicalActionRecord, now: Date): ActionFacts {
@@ -75,8 +83,8 @@ function approvalView(row: LogicalActionApprovalRow, now: Date): ActionApprovalV
 }
 
 /**
- * Azioni logiche viste dal proprietario. Le letture sono quelle di `@iconweave/database` (una istruzione aggregata per
- * tutto l'elenco, la riga del registro e la riconciliazione solo per la pagina), lo stato è `composeAction`, la
+ * Azioni logiche viste dal proprietario. Le letture sono quelle di `@iconweave/database` (filtri, ordine, totale e pagina
+ * nel database, i fatti, la riga del registro e la riconciliazione solo per la pagina), lo stato è `composeAction`, la
  * verifica è `requestVerification` della riconciliazione: nessun fornitore chiamato di qui, nessuna esecuzione.
  */
 @Injectable()
@@ -95,15 +103,23 @@ export class ActionsService {
     return { db: this.db, queue: this.queue, now };
   }
 
+  /**
+   * Elenco: il database calcola stato e filtri, ordina, conta e restituisce la sola pagina (`readLogicalActionPage`);
+   * qui `composeAction` compone le righe della pagina dai loro fatti, nell'ordine del database. Lo stato composto e
+   * quello del database sono identici (prove di equivalenza in `actions-page.db.test.ts`).
+   */
   async list(owner: OwnerContext, query: ActionListQuery): Promise<ListResponse<ActionResponse>> {
     const now = this.clock.now();
-    const records = await readLogicalActionRecords(this.db, owner.organizationId);
     const { limit, offset, ...filters } = query;
-    const matching = records
-      .map((record) => ({ ...composeAction(actionFactsOf(record, now)), startedOn: record.startedOn }))
-      .filter((action) => actionMatches(action, filters))
-      .sort(compareActions);
-    const page = matching.slice(offset, offset + limit).map(({ startedOn: _day, ...action }): ActionSummary => action);
+    const found = await readLogicalActionPage(this.db, {
+      organizationId: owner.organizationId,
+      filters,
+      limit,
+      offset,
+      now,
+      registry: ACTION_OPERATION_REGISTRY,
+    });
+    const page = found.records.map((record): ActionSummary => composeAction(actionFactsOf(record, now)));
     const ledgerIds = page.filter((action) => action.ledgerId !== null).map((action) => action.logicalActionId);
     const rows = await readLedgerRowsByLogicalIds(this.db, owner.organizationId, ledgerIds);
     const states = await reconciliationStates(this.view(now), owner.organizationId, rows.map((row) => row.entry));
@@ -111,7 +127,7 @@ export class ActionsService {
       ...action,
       reconciliation: action.ledgerId === null ? null : (states.get(action.ledgerId) ?? null),
     }));
-    return { items, total: matching.length, limit, offset };
+    return { items, total: found.total, limit, offset };
   }
 
   async detail(owner: OwnerContext, id: string): Promise<ActionDetailResponse> {

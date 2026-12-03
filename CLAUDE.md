@@ -2259,9 +2259,9 @@ conteggi `inFlightTimed` e `inFlightApproximated`, fotografia ancora alla versio
 `LedgerEntryResponse`; la scheda della riga del registro dice «Presa in carico» (`claimedAtText`: l'ora, «Mai presa in
 carico» o «Non registrata (riga precedente al 3/12/2026)»). Misure su un database usa e getta (200000 eventi d'audit,
 50000 righe del registro, 20020 giudizi): storia di un'azione logica da 9,8 a 0,02 ms, prima pagina del registro da 22,3
-a 0,04 ms, pagina 100 da 24,7 a 1,5 ms; elenco Azioni (57 ms, legge tutto l'audit dell'azienda) ed evidenza G5 (27 ms)
-invariati. Punti aperti: indice `audit_events (organization_id, kind, created_at)` per le attivazioni dell'arresto e
-paginazione nel database dell'elenco Azioni a volumi più alti.
+a 0,04 ms, pagina 100 da 24,7 a 1,5 ms; evidenza G5 (27 ms) invariata; i 57 ms dell'elenco
+Azioni misuravano solo il raggruppamento, l'elenco intero ne impiegava circa 11 s (puntata 72). Indice per tipo di evento
+e paginazione dell'elenco Azioni nel database: puntata 72.
 Soglie della capacità approvate dal proprietario (03/12/2026, Prompt 1 della puntata 71; scelta del proprietario: un
 file nel repository, non il database, così la prova non tocca mai il database vero; nessuna soglia ancora approvata,
 comando non ancora lanciato in modo interattivo): `docs/capacita/soglie.json` (`loadThresholdsFileSchema` in
@@ -2280,8 +2280,25 @@ scrittura atomica in fondo con compare-and-set sull'ultima versione, versioni pr
 `.env`, non tocca database. Rapporto `schemaVersion` 2: `thresholdSource` (`proposed` o `approved` con versione, data,
 autore, motivo, rapporto), per soglia `limit` usato e `proposedLimit`; il Markdown dice «In uso: soglie approvate,
 versione N…» o «soglie proposte, non approvate». I rapporti v1 già salvati li legge solo il comando, in modo tollerante.
+Elenco delle azioni paginato nel database (03/12/2026, Prompt 1 della puntata 72; punti aperti della puntata 70;
+migrazione 0066 da applicare dal proprietario; pagine invariate): `GET /actions` usa `readLogicalActionPage`
+(`packages/database/src/logical-actions.ts`), due istruzioni in una transazione `repeatable read, read only`: la prima
+calcola stato, filtri (`state`, `operation`, `agent`, `level`, `effect`, periodo), ordine di `compareActions` (incerte,
+inizio al millesimo discendente, `id collate "C"`), totale e pagina; la seconda legge i fatti delle sole azioni della
+pagina (`readLogicalActionRecordsIn` con `logicalActionIds`), su cui `composeAction` compone lo stato mostrato, che resta
+la fonte delle regole. `actionStateSql` ripete `actionStateOf` ramo per ramo (istanti troncati al millesimo come
+`Date.parse`, scadenza del consenso col `now` dell'API come parametro, effetto con `ACTION_OPERATION_REGISTRY` da
+`OPERATIONS`); nessun caso lasciato a `composeAction`. `actions-page.db.test.ts` prova l'equivalenza su circa 680 azioni
+(tutti i 16 stati, scadenze al microsecondo, ordini degli eventi, operazioni tolte, altra azienda) e le risposte HTTP campo
+per campo contro il percorso di prima. Trovato sotto misura: il filtro `id ~ '^[A-Za-z0-9._:-]{1,200}$'` costava circa 10
+s su 225000 righe; ora `char_length` più una classe negata, stesso insieme ricavato da `LOGICAL_ACTION_ID_PATTERN`.
+Transazione della pagina con `set local work_mem = '64MB'` e `jit = off` (scelte tecniche da confermare). Migrazione 0066
+(nessuna tabella nuova: 91): `audit_events_kind_idx` su `(organization_id, kind, created_at)`. Misure (200000 eventi,
+45000 azioni): elenco da circa 11 s (790 ms col solo filtro corretto) a 370 ms, «tutti» 462 ms; attivazioni
+dell'arresto da 10,4 a 0,03 ms. Punto aperto: la pagina aggrega ancora tutto l'audit dell'azienda; scendere ancora
+chiederebbe un riepilogo per azione logica salvato e aggiornato da trigger (decisione del proprietario).
 Prove: 4455 senza database (core 926, governor 129, contratti 509, database 70, integrations 366, API 128, worker 179,
-interfaccia 2148), 2144 su PostgreSQL reale (database 892, integrations 169, API 825, worker 258). Tutto il resto indicato qui
+interfaccia 2148), 2155 su PostgreSQL reale (database 894, integrations 169, API 834, worker 258). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.
