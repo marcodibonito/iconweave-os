@@ -97,17 +97,52 @@ export function numberReadings(token: string): string[] {
   return [...readings];
 }
 
-/** Numeri scritti in un testo, nell'ordine, con le loro letture. */
-export function extractNumbers(text: string): Array<{ token: string; readings: string[] }> {
-  return [...text.matchAll(NUMBER_TOKEN)].map((match) => ({ token: match[0], readings: numberReadings(match[0]) }));
+/**
+ * Identificativi che non sono dati: UUID in forma canonica (maiuscole o minuscole) e impronte esadecimali lunghe (almeno
+ * 32 cifre esadecimali con almeno una lettera, come SHA-256). Sono casuali: un «450» dentro `…-4508-a…` o `…-450b…`
+ * non è un numero, né nei dati (non lo rende ammesso) né nel testo del modello (non è inventato). Una sequenza di sole
+ * cifre resta un numero. I riferimenti «T1», «I2», «E3», «F4» sono già esclusi da `NUMBER_TOKEN` (cifra dopo una
+ * lettera).
+ */
+const IDENTIFIER_PATTERN =
+  /(?<![0-9a-f])(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|(?=[0-9]*[a-f])[0-9a-f]{32,})(?![0-9a-f])/giu;
+
+/**
+ * Regola unica, per i dati e per il testo del modello: toglie gli identificativi prima di cercare i numeri. Ogni
+ * identificativo diventa uno spazio, che non è un separatore dei numeri, così i pezzi intorno non si uniscono.
+ */
+export function withoutIdentifiers(text: string): string {
+  return text.replace(IDENTIFIER_PATTERN, ' ');
 }
 
-/** Tutte le letture dei numeri di un valore JSON (stringhe e numeri, a ogni profondità). Le chiavi non contano. */
+const numbersIn = (text: string) => [...text.matchAll(NUMBER_TOKEN)].map((match) => ({ token: match[0], readings: numberReadings(match[0]) }));
+
+/** Numeri scritti in un testo, nell'ordine, con le loro letture; gli identificativi (`withoutIdentifiers`) non contano. */
+export function extractNumbers(text: string): Array<{ token: string; readings: string[] }> {
+  return numbersIn(withoutIdentifiers(text));
+}
+
+/**
+ * Letture ammesse da una stringa dei dati: quelle del testo senza identificativi che c'erano già nel testo intero. Così
+ * togliere un identificativo non fa mai nascere un numero nuovo dai pezzi intorno (in «1.550e8400-…» resta fuori «1»,
+ * che prima non c'era): i numeri ammessi sono sempre un sottoinsieme di quelli della regola di prima.
+ */
+function allowedReadingsOf(text: string): string[] {
+  const stripped = extractNumbers(text).flatMap((found) => found.readings);
+  if (stripped.length === 0) return [];
+  const before = new Set(numbersIn(text).flatMap((found) => found.readings));
+  return stripped.filter((reading) => before.has(reading));
+}
+
+/**
+ * Tutte le letture dei numeri di un valore JSON (stringhe e numeri, a ogni profondità), senza gli identificativi (UUID e
+ * impronte, `allowedReadingsOf`). Le chiavi non contano.
+ */
 export function numbersOfValue(value: unknown, into: Set<string> = new Set()): Set<string> {
   if (typeof value === 'number' && Number.isFinite(value)) {
     for (const reading of numberReadings(String(Math.abs(value)))) into.add(reading);
   } else if (typeof value === 'string') {
-    for (const found of extractNumbers(value)) for (const reading of found.readings) into.add(reading);
+    for (const reading of allowedReadingsOf(value)) into.add(reading);
   } else if (Array.isArray(value)) {
     for (const item of value) numbersOfValue(item, into);
   } else if (typeof value === 'object' && value !== null) {

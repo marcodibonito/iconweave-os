@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { reportLimitedArray, reportPlainText } from './agent-reports.js';
 import { EVIDENCE_CERTAINTIES, INITIATIVE_KINDS, INITIATIVE_ORIGINS, INITIATIVE_STATUSES } from './initiatives.js';
-import { MAX_REPORTED_DETAILS, numberReadings, numbersOfValue } from './model-comparison-checks.js';
+import { MAX_REPORTED_DETAILS, numberReadings, numbersOfValue, withoutIdentifiers } from './model-comparison-checks.js';
 import { inventedNumbersAgainstFacts } from './offer-review.js';
 import { weeklyReviewActionClaims } from './weekly-review.js';
 
@@ -341,12 +341,15 @@ const AMOUNT_WITH_CURRENCY = new RegExp(
   'giu',
 );
 
-/** Importi con la valuta il cui numero non è nei dati (nessuna lettura in comune), come scritti, senza ripetizioni. */
+/**
+ * Importi con la valuta il cui numero non è nei dati (nessuna lettura in comune), come scritti, senza ripetizioni. Gli
+ * identificativi non contano né nei dati né nel testo (`withoutIdentifiers`, la regola di `extractNumbers`).
+ */
 export function initiativeDossierAmountClaims(texts: readonly string[], facts: unknown): string[] {
   const allowed = numbersOfValue(facts);
   const claims = new Set<string>();
   for (const text of texts) {
-    for (const match of text.matchAll(AMOUNT_WITH_CURRENCY)) {
+    for (const match of withoutIdentifiers(text).matchAll(AMOUNT_WITH_CURRENCY)) {
       const token = match.groups?.['before'] ?? match.groups?.['after'];
       if (token === undefined) continue;
       if (numberReadings(token).some((reading) => allowed.has(reading))) continue;

@@ -22,6 +22,7 @@ import {
   requestAgentReport,
   schema,
   seedOwner,
+  sql,
 } from '@iconweave/database';
 import { createTestDatabase, type TestDatabase } from '@iconweave/database/testing';
 import { ModelGateway } from '@iconweave/integrations';
@@ -48,6 +49,21 @@ const logger = { log: (m: string) => void logs.push(m), warn: (m: string) => voi
 let runner: AgentReportRunner;
 let research: InitiativeRow;
 const SECRET_NOTE = 'Nota con mario@esempio-riconoscibile.it';
+// Identificativi fissi che contengono «450», «4508» e «0450» (puntata 75): con la regola di prima i numeri dentro gli UUID
+// dei dati diventavano ammessi e il «450 euro» inventato del CFO passava, una volta ogni tanto con gli UUID casuali; con
+// identificativi fissi la prova è deterministica e fallirebbe sempre con quella regola.
+const INITIATIVE_ID = '0450a450-4508-4450-a450-450b0450c450';
+const JOURNAL_ENTRY_ID = '450f0450-0450-4508-8450-0000004508ab';
+
+/** Il prossimo inserimento nella tabella (database usa e getta della prova) prende l'identificativo indicato. */
+async function withFixedId<T>(table: 'initiatives' | 'initiative_journal_entries', id: string, insert: () => Promise<T>): Promise<T> {
+  await db.execute(sql.raw(`alter table ${table} alter column id set default '${id}'::uuid`));
+  try {
+    return await insert();
+  } finally {
+    await db.execute(sql.raw(`alter table ${table} alter column id set default gen_random_uuid()`));
+  }
+}
 
 async function advance(row: InitiativeRow, path: readonly string[], now: Date): Promise<InitiativeRow> {
   let state = row;
@@ -93,7 +109,7 @@ beforeAll(async () => {
     });
   }
   const at = new Date('2026-11-20T09:00:00.000Z');
-  const row = await db.transaction((tx) =>
+  const row = await withFixedId('initiatives', INITIATIVE_ID, () => db.transaction((tx) =>
     insertInitiative(tx, {
       organizationId: A.org, origin: 'owner', kind: 'research', title: 'Prova di un modello locale', objective: 'Capire se basta',
       responsibleAgentKey: 'rnd', evidence: [{ source: 'Colloqui', certainty: 'fact', note: null }], risks: ['Lento'],
@@ -101,14 +117,16 @@ beforeAll(async () => {
       completionCriterion: 'Venti messaggi smistati', stopRule: 'Ci si ferma oltre il costo massimo', leadId: null, opportunityId: null,
       createdBy: A.user, now: at,
     }),
-  );
+  ));
+  expect(row.id).toBe(INITIATIVE_ID);
   research = await advance(row, ['PROPOSED', 'EVALUATING', 'AUTHORIZED', 'IN_PROGRESS'], at);
-  await db.transaction((tx) =>
+  const journalEntry = await withFixedId('initiative_journal_entries', JOURNAL_ENTRY_ID, () => db.transaction((tx) =>
     insertInitiativeJournalEntry(tx, {
       organizationId: A.org, initiativeId: research.id, kind: 'note', text: SECRET_NOTE, source: null, certainty: null, amountEur: null,
       spentOn: null, reversesId: null, createdBy: A.user, now: at,
     }),
-  );
+  ));
+  expect(journalEntry.id).toBe(JOURNAL_ENTRY_ID);
   runner = new AgentReportRunner({ db, gateway: new ModelGateway({ db, providers: [provider], clock }), logger, clock });
 });
 
@@ -211,6 +229,9 @@ describe('pareri sull’iniziativa', () => {
       summary: 'Servono 450 euro in più, come dice F7.', sustainability: 'a_rischio', reasons: [{ text: 'Il costo cresce.', refs: ['F7'] }], risks: [], questions: [],
     });
     expect(row?.status).toBe('completed');
+    // I dati inviati contengono gli identificativi fissi con «450»: non rendono ammesso il «450» del modello.
+    expect(JSON.stringify(row?.input)).toContain(INITIATIVE_ID);
+    expect(JSON.stringify(row?.input)).toContain(JOURNAL_ENTRY_ID);
     expect(row?.outputChecks).toMatchObject({ passed: false });
     expect((row?.outputChecks as { graveErrors: string[] }).graveErrors).toEqual(expect.arrayContaining(['AMOUNT_CLAIM', 'INVENTED_NUMBER', 'UNKNOWN_REF']));
   });
