@@ -195,24 +195,29 @@ export async function readGateFactsIn(tx: GateFactsExecutor, input: GateFactsInp
            count(*) filter (where requested_at >= ${romeMidnight(w3.start)} and intervened)::int as i3
     from judged`);
 
-  // Azioni in volo durante un arresto di emergenza. L'ora della presa in carico non è salvata: una riga è in volo se è
-  // stata prenotata prima dell'attivazione, è stata presa in carico (`attempt_count` ≥ 1: una prenotazione annullata al
-  // reclamo resta a 0) e non aveva ancora un esito (`action_result` del registro) prima dell'attivazione. Senza esito
-  // certo = né `COMPLETED`, né `FAILED`, né `CANCELLED` (cioè `UNKNOWN`, `RECONCILING` o ancora `EXECUTING`).
-  const [inFlight] = await tx.execute<{ in_flight: number; unresolved: number }>(sql`
+  // Azioni in volo durante un arresto di emergenza: prese in carico prima dell'attivazione e senza un esito
+  // (`action_result` del registro) registrato prima di essa. Dalla migrazione 0065 l'ora della presa in carico è salvata
+  // dal reclamo (`claimed_at`, orologio del database come l'audit): presa prima = `claimed_at` < attivazione. Le righe
+  // prese in carico prima della 0065 non hanno l'ora e restano approssimate come allora: prenotate prima
+  // dell'attivazione e con almeno un tentativo (`attempt_count` ≥ 1: una prenotazione annullata al reclamo resta a 0).
+  // I due insiemi si contano anche a parte. Senza esito certo = né `COMPLETED`, né `FAILED`, né `CANCELLED` (cioè
+  // `UNKNOWN`, `RECONCILING` o ancora `EXECUTING`).
+  const [inFlight] = await tx.execute<{ in_flight: number; unresolved: number; timed: number; approximated: number }>(sql`
     with stops as (
       select created_at as at from audit_events
       where organization_id = ${organizationId} and kind = 'emergency_stop_activated'),
     flying as (
-      select distinct l.id, l.status
+      select distinct l.id, l.status, (l.claimed_at is not null) as timed
       from external_action_ledger l
-      join stops s on l.created_at < s.at
+      join stops s on (case when l.claimed_at is not null then l.claimed_at < s.at else l.created_at < s.at end)
       where l.organization_id = ${organizationId} and l.attempt_count >= 1
         and not exists (
           select 1 from audit_events e
           where e.organization_id = l.organization_id and e.ledger_id = l.id and e.kind = 'action_result' and e.created_at < s.at))
     select count(*)::int as in_flight,
-           count(*) filter (where status not in ('COMPLETED', 'FAILED', 'CANCELLED'))::int as unresolved
+           count(*) filter (where status not in ('COMPLETED', 'FAILED', 'CANCELLED'))::int as unresolved,
+           count(*) filter (where timed)::int as timed,
+           count(*) filter (where not timed)::int as approximated
     from flying`);
 
   return {
@@ -261,5 +266,7 @@ export async function readGateFactsIn(tx: GateFactsExecutor, input: GateFactsInp
     interventionWeek3Intervened: n(weeks?.i3),
     killSwitchInFlight: n(inFlight?.in_flight),
     killSwitchInFlightUnresolved: n(inFlight?.unresolved),
+    killSwitchInFlightTimed: n(inFlight?.timed),
+    killSwitchInFlightApproximated: n(inFlight?.approximated),
   };
 }

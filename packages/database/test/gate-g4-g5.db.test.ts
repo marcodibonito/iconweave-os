@@ -41,6 +41,7 @@ interface Org {
 const A = { agents: {} } as Org;
 const B = { agents: {} } as Org;
 const C = { agents: {} } as Org;
+const D = { agents: {} } as Org;
 
 // Mercoledì 25 novembre 2026, 11:00 a Roma: settimane intere 2–9, 9–16 e 16–23 novembre.
 const NOW = new Date('2026-11-25T10:00:00Z');
@@ -104,6 +105,7 @@ beforeAll(async () => {
   await seed(A, 'A');
   await seed(B, 'B');
   await seed(C, 'C');
+  await seed(D, 'D');
 });
 
 afterAll(async () => {
@@ -463,6 +465,52 @@ describe('G5: arresto durante una chiamata', () => {
 
     // l'altra azienda vede solo la sua
     expect(await facts(B)).toMatchObject({ killSwitchInFlight: 1, killSwitchInFlightUnresolved: 1 });
+    // righe senza l'ora della presa in carico (come quelle di prima della 0065): tutte approssimate
+    expect(await facts(A)).toMatchObject({ killSwitchInFlightTimed: 0, killSwitchInFlightApproximated: 3 });
+  });
+
+  it("dalla 0065: in volo secondo l'ora della presa in carico; le righe senza l'ora restano approssimate e contate a parte", async () => {
+    const claimAt = (id: string, claimedAt: Date) =>
+      setLedger(id, { status: 'EXECUTING', lease_owner: 'w1', lease_expires_at: minutes(60), attempt_count: 1, claimed_at: claimedAt });
+    // prenotata prima, presa in carico prima dell'attivazione, ancora incerta ⇒ in volo, con l'ora, senza esito certo
+    const timed = await reserved(D, minutes(-10));
+    await claimAt(timed, minutes(-5));
+    await setLedger(timed, { status: 'UNKNOWN', last_error: 'timeout' });
+    await result(D, timed, 'UNKNOWN', minutes(2));
+    // prenotata prima ma presa in carico DOPO l'attivazione ⇒ non in volo (l'approssimazione di prima l'avrebbe contata)
+    const claimedAfter = await reserved(D, minutes(-10));
+    await claimAt(claimedAfter, minutes(2));
+    await setLedger(claimedAfter, { status: 'UNKNOWN', last_error: 'timeout' });
+    // presa in carico senza l'ora (riga di prima della 0065) ⇒ approssimata: prenotata prima, un tentativo, esito dopo
+    const legacy = await reserved(D, minutes(-10));
+    await claim(legacy);
+    await setLedger(legacy, { status: 'COMPLETED', result: sql.json({ ok: true }) });
+    await result(D, legacy, 'COMPLETED', minutes(1));
+    // con l'ora, presa in carico prima ma con l'esito prima dell'attivazione ⇒ non in volo
+    const doneBefore = await reserved(D, minutes(-20));
+    await claimAt(doneBefore, minutes(-15));
+    await setLedger(doneBefore, { status: 'COMPLETED', result: sql.json({ ok: true }) });
+    await result(D, doneBefore, 'COMPLETED', minutes(-12));
+
+    await stop(D, STOP);
+    expect(await facts(D)).toMatchObject({
+      killSwitchInFlight: 2,
+      killSwitchInFlightUnresolved: 1,
+      killSwitchInFlightTimed: 1,
+      killSwitchInFlightApproximated: 1,
+    });
+    expect(await evidence(D, 'G5', 'KILL_SWITCH_IN_FLIGHT_RECONCILED')).toMatchObject({
+      outcome: 'not_met',
+      reason: 'IN_FLIGHT_UNRESOLVED',
+      counts: { activations: 1, inFlight: 2, inFlightUnresolved: 1, inFlightTimed: 1, inFlightApproximated: 1 },
+    });
+    // chiusa con la prova ⇒ soddisfatta; i conteggi separati non cambiano la regola
+    await setLedger(timed, { status: 'RECONCILING' });
+    await setLedger(timed, { status: 'FAILED', last_error: 'Mancata esecuzione verificata', reconciliation_evidence: sql.json({ verification: 'absent' }) });
+    expect(await evidence(D, 'G5', 'KILL_SWITCH_IN_FLIGHT_RECONCILED')).toMatchObject({
+      outcome: 'met',
+      counts: { inFlight: 2, inFlightUnresolved: 0, inFlightTimed: 1, inFlightApproximated: 1 },
+    });
   });
 });
 

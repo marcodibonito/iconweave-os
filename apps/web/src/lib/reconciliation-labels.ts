@@ -3,6 +3,7 @@
 // (ammesso, in coda, da oltre 24 ore) lo calcola l'API: qui solo le parole. Provato in reconciliation-labels.test.ts.
 import {
   type AuditEventResponse,
+  type LedgerEntryResponse,
   type LedgerReconciliationResponse,
   type ManualCloseBlockValue,
   type ManualOutcomeValue,
@@ -10,6 +11,7 @@ import {
   type VerificationOutcomeValue,
 } from '@iconweave/contracts';
 import type { PillTone } from '../components/ui';
+import { formatDateTime } from './format';
 
 export const VERIFICATION_OUTCOME: Record<VerificationOutcomeValue, { label: string; tone: PillTone; text: string }> = {
   found: {
@@ -132,3 +134,16 @@ export function reconciliationConflict(code: string | undefined): Reconciliation
 /** La pagina si aggiorna da sola mentre una verifica è in coda o in corso. */
 export const shouldAutoRefresh = (status: string, reconciliation: Pick<LedgerReconciliationResponse, 'verificationPending'>): boolean =>
   status === 'RECONCILING' || reconciliation.verificationPending;
+
+/** Giorno della migrazione 0065: da allora il reclamo del Tool Gateway salva l'ora della presa in carico. */
+export const CLAIM_TIME_RECORDED_SINCE = '3/12/2026';
+
+/**
+ * «Presa in carico» nella scheda di una riga del registro: l'ora salvata dal reclamo, oppure perché non c'è (mai presa
+ * in carico; presa in carico prima della 0065, che non ricostruisce l'ora).
+ */
+export function claimedAtText(entry: Pick<LedgerEntryResponse, 'claimedAt' | 'attemptCount'>): string {
+  if (entry.claimedAt !== null) return formatDateTime(entry.claimedAt);
+  if (entry.attemptCount === 0) return 'Mai presa in carico';
+  return `Non registrata (riga precedente al ${CLAIM_TIME_RECORDED_SINCE})`;
+}

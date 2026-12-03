@@ -1062,7 +1062,9 @@ export const externalActionLedger = pgTable("external_action_ledger", {
 	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
 	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
 	reconciledBy: uuid("reconciled_by"),
+	claimedAt: timestamp("claimed_at", { withTimezone: true, mode: 'string' }),
 }, (table) => [
+	index("external_action_ledger_created_idx").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.createdAt.desc().nullsFirst().op("timestamptz_ops"), table.id.asc().nullsLast().op("uuid_ops")),
 	index("external_action_ledger_status_idx").using("btree", table.organizationId.asc().nullsLast().op("text_ops"), table.status.asc().nullsLast().op("uuid_ops")),
 	foreignKey({
 			columns: [table.organizationId],
@@ -1103,6 +1105,7 @@ export const externalActionLedger = pgTable("external_action_ledger", {
 	check("external_action_ledger_manual_ck", sql`(reconciled_by IS NOT NULL) = COALESCE(((reconciliation_evidence ->> 'manual'::text) = 'true'::text), false)`),
 	check("external_action_ledger_manual_evidence_ck", sql`(reconciled_by IS NULL) OR ((btrim(COALESCE((reconciliation_evidence ->> 'checked'::text), ''::text)) <> ''::text) AND ((reconciliation_evidence ->> 'decidedBy'::text) = (reconciled_by)::text) AND (btrim(COALESCE((reconciliation_evidence ->> 'decidedAt'::text), ''::text)) <> ''::text) AND (((status = 'COMPLETED'::text) AND ((reconciliation_evidence ->> 'outcome'::text) = 'occurred'::text) AND (btrim(COALESCE((reconciliation_evidence ->> 'remoteReference'::text), ''::text)) <> ''::text) AND (btrim(COALESCE(remote_operation_id, ''::text)) <> ''::text)) OR ((status = 'FAILED'::text) AND ((reconciliation_evidence ->> 'outcome'::text) = 'not_occurred'::text) AND (btrim(COALESCE((reconciliation_evidence ->> 'duplicatePrevention'::text), ''::text)) <> ''::text))))`),
 	check("external_action_ledger_completed_ck", sql`(status <> 'COMPLETED'::text) OR (result IS NOT NULL) OR (reconciled_by IS NOT NULL)`),
+	check("external_action_ledger_claimed_at_ck", sql`(claimed_at IS NULL) OR ((attempt_count >= 1) AND (claimed_at >= created_at))`),
 ]);
 
 export const emailTemplates = pgTable("email_templates", {
@@ -2452,6 +2455,7 @@ export const auditEvents = pgTable("audit_events", {
 }, (table) => [
 	index("audit_events_approval_idx").using("btree", table.organizationId.asc().nullsLast().op("timestamptz_ops"), table.approvalId.asc().nullsLast().op("uuid_ops"), table.createdAt.asc().nullsLast().op("uuid_ops")).where(sql`(approval_id IS NOT NULL)`),
 	index("audit_events_ledger_idx").using("btree", table.organizationId.asc().nullsLast().op("timestamptz_ops"), table.ledgerId.asc().nullsLast().op("uuid_ops"), table.createdAt.asc().nullsLast().op("uuid_ops")).where(sql`(ledger_id IS NOT NULL)`),
+	index("audit_events_logical_action_idx").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.logicalActionId.asc().nullsLast().op("text_ops"), table.createdAt.asc().nullsLast().op("timestamptz_ops")).where(sql`(logical_action_id IS NOT NULL)`),
 	index("audit_events_recent_idx").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.createdAt.desc().nullsFirst().op("timestamptz_ops")),
 	foreignKey({
 			columns: [table.organizationId],

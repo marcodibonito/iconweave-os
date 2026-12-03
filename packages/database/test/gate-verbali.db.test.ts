@@ -133,6 +133,8 @@ const EMPTY_FACTS = {
   interventionWeek3Intervened: 0,
   killSwitchInFlight: 0,
   killSwitchInFlightUnresolved: 0,
+  killSwitchInFlightTimed: 0,
+  killSwitchInFlightApproximated: 0,
 };
 
 describe('verbali dei gate', () => {

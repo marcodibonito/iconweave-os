@@ -177,7 +177,7 @@ export const GATE_EVIDENCE_TEXT: Record<string, GateEvidenceText> = {
   RESTORE_TESTED: { title: 'Restore provato (T12), attestato', text: 'Attestavi la prova del ripristino da un backup (verbali di prima della prova fatta dal sistema).' },
   KILL_SWITCH_IN_FLIGHT_RECONCILED: {
     title: 'Arresto durante una chiamata (T16)',
-    text: 'Il sistema guarda ogni attivazione dell’arresto di emergenza: le azioni esterne già prese in carico e senza esito in quel momento devono avere tutte un esito certo, nessuna incerta o in riconciliazione (senza azioni in volo non si valuta: restano la prova automatica T16 e la prova sotto carico, pnpm load:test, scenario «Arresto a metà»).',
+    text: 'Il sistema guarda ogni attivazione dell’arresto di emergenza: le azioni esterne già prese in carico e senza esito in quel momento devono avere tutte un esito certo, nessuna incerta o in riconciliazione. Dal 3/12/2026 «già prese in carico» si legge dall’ora salvata dal reclamo; per le righe precedenti, senza l’ora, resta la stima di allora (prenotate prima e con almeno un tentativo), e i conteggi le separano (senza azioni in volo non si valuta: restano la prova automatica T16 e la prova sotto carico, pnpm load:test, scenario «Arresto a metà»).',
   },
   // Codice dei verbali firmati prima della puntata 69, quando l'arresto in volo lo attestava il proprietario: resta leggibile.
   KILL_SWITCH_IN_FLIGHT: {
@@ -242,6 +242,8 @@ export const GATE_COUNT_TEXT: Record<string, string> = {
   week3InterventionPermille: 'ultima settimana: quota',
   inFlight: 'azioni in volo durante un arresto',
   inFlightUnresolved: 'ancora senza esito certo',
+  inFlightTimed: 'in volo secondo l’ora della presa in carico',
+  inFlightApproximated: 'in volo stimate (righe precedenti al 3/12/2026, senza l’ora)',
 };
 
 /**

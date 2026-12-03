@@ -244,6 +244,9 @@ describe('audit e ledger', () => {
     if (done.status !== 'COMPLETED') throw new Error('atteso COMPLETED');
     const entry = await api<LedgerEntryResponse>(`/ledger/${done.ledgerId}`);
     expect(entry.body).toMatchObject({ status: 'COMPLETED', riskLevel: 'L1', attemptCount: 1, approvalId: null });
+    // ora della presa in carico (0065): scritta dal reclamo, in ISO, mai prima della prenotazione
+    expect(entry.body.claimedAt).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
+    expect(Date.parse(entry.body.claimedAt ?? '')).toBeGreaterThanOrEqual(Date.parse(entry.body.createdAt));
     expect((await api(`/ledger/${done.ledgerId}`, { session: h.sessionB })).status).toBe(404);
     expect((await api('/ledger/non-un-id')).status).toBe(404);
     expect((await api<ListResponse<LedgerEntryResponse>>('/ledger', { session: h.sessionB })).body.total).toBe(0);

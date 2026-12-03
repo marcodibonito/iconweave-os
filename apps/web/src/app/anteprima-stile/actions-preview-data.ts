@@ -128,6 +128,7 @@ const ledger: LedgerEntryResponse = {
   status: 'UNKNOWN',
   attemptCount: 1,
   leaseExpiresAt: null,
+  claimedAt: '2026-11-25T07:30:02.000Z',
   remoteOperationId: null,
   result: null,
   costCents: null,

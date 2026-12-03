@@ -97,5 +97,6 @@ Il prompt ottimizzato si scrive **prima** di eseguire l'operazione, non dopo. La
 | 67 | Prova sotto carico | [it](it/puntata-67-prova-sotto-carico.md) | [en](en/episode-67-load-test.md) | Scritta |
 | 68 | Consensi in coda, contati a parte | [it](it/puntata-68-consensi-in-coda.md) | [en](en/episode-68-queued-consents.md) | Scritta |
 | 69 | Le evidenze dei gate G4 e G5 | [it](it/puntata-69-gate-g4-e-g5.md) | [en](en/episode-69-gates-g4-and-g5.md) | Scritta |
+| 70 | Indici per i volumi alti e ora della presa in carico | [it](it/puntata-70-indici-e-presa-in-carico.md) | [en](en/episode-70-indexes-and-claim-time.md) | Scritta |
 
 L'elenco delle puntate successive segue l'ordine dei passi di sviluppo e si aggiorna man mano.

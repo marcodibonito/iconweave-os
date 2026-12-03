@@ -161,6 +161,33 @@ describe('esecuzione e idempotenza', () => {
     expect(row?.idempotencyKey).toBe(result.decision.idempotencyKey);
   });
 
+  it("il reclamo scrive l'ora della presa in carico (orologio del database), che l'esito non cambia", async () => {
+    const providers = fakeProviders();
+    const { gw } = gateway(providers, { timeoutMs: 30_000 });
+    providers.calendar.script({ kind: 'hang', effect: true });
+    const action = calendarEvent(bench.orgA);
+    const [{ before } = { before: '' }] = await bench.db.execute<{ before: string }>(sql`select clock_timestamp()::text as before`);
+    const inFlight = gw.execute(bench.orgA, action);
+    await waitFor(() => providers.calendar.calls.length === 1);
+    // durante la chiamata la riga è EXECUTING con l'ora del reclamo, presa dal database (l'orologio del Gateway è finto)
+    const [executing] = await ledgerRows(action.logicalActionId);
+    expect(executing).toMatchObject({ status: 'EXECUTING', attemptCount: 1 });
+    expect(executing?.claimedAt).not.toBeNull();
+    const claimed = Date.parse(executing?.claimedAt ?? '');
+    expect(claimed).toBeGreaterThanOrEqual(Date.parse(before));
+    expect(claimed).toBeGreaterThanOrEqual(Date.parse(executing?.createdAt ?? ''));
+    expect(claimed).not.toBe(bench.clock.now().getTime());
+    providers.calendar.release();
+    expect((await inFlight).status).toBe('COMPLETED');
+    const [done] = await ledgerRows(action.logicalActionId);
+    expect(done?.status).toBe('COMPLETED');
+    expect(Date.parse(done?.claimedAt ?? '')).toBe(claimed);
+    // il replay non è una nuova presa in carico
+    expect(await gw.execute(bench.orgA, structuredClone(action))).toMatchObject({ status: 'COMPLETED', replayed: true });
+    const [replayed] = await ledgerRows(action.logicalActionId);
+    expect(Date.parse(replayed?.claimedAt ?? '')).toBe(claimed);
+  });
+
   it('replay di una COMPLETED ⇒ risultato salvato, il fornitore non è richiamato', async () => {
     const { gw, providers } = gateway();
     const action = calendarEvent(bench.orgA);
@@ -394,6 +421,13 @@ describe('esiti incerti: UNKNOWN e riconciliazione', () => {
       expect(await gw.expireLeases(bench.orgA)).toEqual([row?.id]);
       providers.calendar.release();
       expect((await inFlight).status).toBe('UNKNOWN');
+      // lease scaduto ⇒ UNKNOWN, nessuna nuova presa in carico: l'ora resta quella del reclamo, i tentativi restano 1
+      const [expired] = await ledgerRows(action.logicalActionId);
+      expect(expired).toMatchObject({ status: 'UNKNOWN', attemptCount: 1, claimedAt: row?.claimedAt });
+      expect(row?.claimedAt).not.toBeNull();
+      expect((await gw.execute(bench.orgA, structuredClone(action))).status).toBe('UNKNOWN');
+      const [still] = await ledgerRows(action.logicalActionId);
+      expect(still).toMatchObject({ attemptCount: 1, claimedAt: row?.claimedAt });
       expect((await gw.reconcile(bench.orgA, row?.id ?? '')).status).toBe('COMPLETED');
       expect(await gw.reconcile(bench.orgA, row?.id ?? '')).toMatchObject({ status: 'NOT_RECONCILABLE', current: 'COMPLETED' });
     } finally {
@@ -521,8 +555,11 @@ describe('prenotazione orfana e cambi di policy', () => {
     const { gw, providers } = gateway();
     const action = calendarEvent(bench.orgA);
     await reservePending(action);
+    expect((await ledgerRows(action.logicalActionId))[0]).toMatchObject({ status: 'PENDING', claimedAt: null });
     expect(await gw.execute(bench.orgA, action)).toMatchObject({ status: 'COMPLETED', replayed: false });
     expect(providers.calendar.effects).toHaveLength(1);
+    // la riconsegna è la presa in carico: l'ora la scrive il suo reclamo
+    expect((await ledgerRows(action.logicalActionId))[0]?.claimedAt).not.toBeNull();
   });
 
   it('capability sospesa da un agente (restrizione) ⇒ la prenotazione orfana non parte', async () => {
@@ -565,7 +602,8 @@ describe('prenotazione orfana e cambi di policy', () => {
     };
     const result = await gw.execute(bench.orgA, action);
     expect(result).toMatchObject({ status: 'CANCELLED', decision: { ruleCode: 'CAPABILITY_EXPIRED' } });
-    expect((await ledgerRows(action.logicalActionId))[0]).toMatchObject({ status: 'CANCELLED', attemptCount: 0 });
+    // annullata al reclamo: mai presa in carico, quindi nessuna ora della presa in carico
+    expect((await ledgerRows(action.logicalActionId))[0]).toMatchObject({ status: 'CANCELLED', attemptCount: 0, claimedAt: null });
     expect(await gw.execute(bench.orgA, action)).toMatchObject({ status: 'DENIED' });
     expect(providers.telegram.calls).toHaveLength(0);
   });

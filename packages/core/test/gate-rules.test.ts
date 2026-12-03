@@ -71,6 +71,8 @@ const empty: GateFacts = {
   interventionWeek3Intervened: 0,
   killSwitchInFlight: 0,
   killSwitchInFlightUnresolved: 0,
+  killSwitchInFlightTimed: 0,
+  killSwitchInFlightApproximated: 0,
 };
 
 const full: GateFacts = {
@@ -110,6 +112,8 @@ const full: GateFacts = {
   interventionWeek3Judged: 5,
   interventionWeek3Intervened: 0,
   killSwitchInFlight: 2,
+  killSwitchInFlightTimed: 1,
+  killSwitchInFlightApproximated: 1,
 };
 
 const outcomeOf = (gate: (typeof GATE_KEYS)[number], facts: GateFacts, code: string) => {
@@ -256,6 +260,18 @@ describe('valutazione', () => {
       (item) => item.code === 'KILL_SWITCH_IN_FLIGHT_RECONCILED',
     );
     expect(unresolved).toMatchObject({ outcome: 'not_met', reason: 'IN_FLIGHT_UNRESOLVED', counts: { activations: 1, inFlight: 3, inFlightUnresolved: 1 } });
+    // Righe con l'ora della presa in carico (dalla 0065) e righe approssimate: contate a parte, la regola non cambia.
+    const split = evaluateGateEvidence('G5', {
+      ...empty,
+      emergencyStopActivations: 1,
+      killSwitchInFlight: 3,
+      killSwitchInFlightTimed: 2,
+      killSwitchInFlightApproximated: 1,
+    }).find((item) => item.code === 'KILL_SWITCH_IN_FLIGHT_RECONCILED');
+    expect(split).toMatchObject({
+      outcome: 'met',
+      counts: { activations: 1, inFlight: 3, inFlightUnresolved: 0, inFlightTimed: 2, inFlightApproximated: 1 },
+    });
   });
 
   it('G5 (T12): prova di ripristino riuscita recente dal sistema, non più attestata', () => {

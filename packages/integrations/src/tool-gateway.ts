@@ -580,6 +580,9 @@ export class ToolGateway {
           leaseOwner: this.executorId,
           leaseExpiresAt: new Date(now.getTime() + this.leaseMs).toISOString(),
           attemptCount: sql`${ledger.attemptCount} + 1`,
+          // Ora della presa in carico (migrazione 0065), nella stessa istruzione del passaggio a EXECUTING: orologio del
+          // database, lo stesso dell'audit con cui l'evidenza G5 la confronta (mai l'orologio iniettato, finto nelle prove).
+          claimedAt: sql`clock_timestamp()`,
           policyVersion: recheck.policyVersion,
         })
         .where(pending)

@@ -222,12 +222,17 @@ export interface GateFacts {
   interventionWeek3Judged: number;
   interventionWeek3Intervened: number;
   /**
-   * Azioni esterne in volo durante un arresto di emergenza: righe del registro prenotate e prese in carico prima di
-   * un'attivazione, senza un esito (`action_result`) registrato prima di essa; e di queste quelle ancora senza un esito
-   * certo (né `COMPLETED`, né `FAILED`, né `CANCELLED`).
+   * Azioni esterne in volo durante un arresto di emergenza: righe del registro prese in carico prima di un'attivazione,
+   * senza un esito (`action_result`) registrato prima di essa; e di queste quelle ancora senza un esito certo (né
+   * `COMPLETED`, né `FAILED`, né `CANCELLED`). Dalla migrazione 0065 «presa in carico prima» si legge dall'ora del
+   * reclamo (`claimed_at`); per le righe prese in carico prima della 0065, senza l'ora, resta l'approssimazione di
+   * allora (prenotata prima dell'attivazione e con almeno un tentativo). I due insiemi si contano anche a parte:
+   * `killSwitchInFlight` = `killSwitchInFlightTimed` + `killSwitchInFlightApproximated`.
    */
   killSwitchInFlight: number;
   killSwitchInFlightUnresolved: number;
+  killSwitchInFlightTimed: number;
+  killSwitchInFlightApproximated: number;
 }
 
 /** Nomi dei fatti, nell'ordine dell'interfaccia (per i controlli di forma). */
@@ -277,6 +282,8 @@ export const GATE_FACT_KEYS = [
   'interventionWeek3Intervened',
   'killSwitchInFlight',
   'killSwitchInFlightUnresolved',
+  'killSwitchInFlightTimed',
+  'killSwitchInFlightApproximated',
 ] as const satisfies ReadonlyArray<keyof GateFacts>;
 
 /** Fatti booleani (gli altri sono conteggi interi non negativi). */
@@ -619,6 +626,9 @@ export const GATE_EVIDENCE: Readonly<Record<GateKey, readonly GateEvidenceDefini
           activations: f.emergencyStopActivations,
           inFlight: f.killSwitchInFlight,
           inFlightUnresolved: f.killSwitchInFlightUnresolved,
+          // Dalla puntata 70: quante con l'ora della presa in carico e quante ancora approssimate (righe prima della 0065).
+          inFlightTimed: f.killSwitchInFlightTimed,
+          inFlightApproximated: f.killSwitchInFlightApproximated,
         };
         if (f.killSwitchInFlight === 0) return { outcome: 'not_assessable', reason: 'NO_IN_FLIGHT', counts };
         return f.killSwitchInFlightUnresolved > 0 ? notMet('IN_FLIGHT_UNRESOLVED', counts) : met(counts);
