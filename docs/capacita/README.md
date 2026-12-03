@@ -8,8 +8,55 @@ Questa cartella raccoglie i rapporti della **prova sotto carico** (`pnpm load:te
 
 Ogni rapporto dice data, versione del codice, profilo e macchina, poi per ogni scenario (consegne ripetute, L2 senza
 consenso, consensi in corsa, arresto a metà, coda e briefing insieme, database, processo) le misure, i controlli di
-correttezza e le soglie dei tempi, e alla fine la concorrenza sostenibile osservata e quando ripetere la prova. Le soglie
-sono **proposte, non approvate**: superarle non fa fallire la prova; un controllo non superato sì.
+correttezza e le soglie dei tempi, e alla fine la concorrenza sostenibile osservata e quando ripetere la prova. Superare
+una soglia non fa fallire la prova; un controllo non superato sì. Il rapporto dice da dove vengono le soglie: «soglie
+approvate, versione N del gg/mm/aaaa, motivo …» oppure «soglie proposte, non approvate»; dove il limite approvato è
+diverso dal proposto, il proposto compare accanto. I rapporti scritti prima della puntata 71 hanno `schemaVersion` 1 e
+dicono sempre «proposte».
+
+## Soglie approvate: `soglie.json`
+
+`soglie.json` contiene le soglie approvate dal proprietario (puntata 71). Lo crea e lo allunga solo il comando
+`pnpm load:thresholds`; finché il file non c'è, la prova usa le soglie proposte dal codice (`PROPOSED_LOAD_THRESHOLDS`),
+che restano come riferimento anche dopo.
+
+```json
+{
+  "formatVersion": 1,
+  "versions": [
+    {
+      "version": 1,
+      "approvedAt": "2026-12-03T10:00:00+01:00",
+      "approvedBy": "proprietario",
+      "reason": "Perché questi valori",
+      "basedOnReport": "prova-carico-20261202-163129-pieno.json",
+      "thresholds": { "delivery_ms_p95": 500, "l2_denial_ms_p95": 300, "...": "tutte le otto chiavi" }
+    }
+  ]
+}
+```
+
+- **Vale l'ultima versione.** Le versioni sono in fila da 1, con date non decrescenti, e non si riscrivono mai: ogni
+  cambio è una versione nuova in fondo, con il suo motivo (regola 6: allentare è una decisione umana, motivata).
+- `thresholds` ha tutte e sole le otto chiavi della prova, con valori interi dentro limiti di buon senso per chiave
+  (per esempio da 1 a 60.000 ms per la consegna al Tool Gateway). `approvedBy` è un testo breve, mai un indirizzo email;
+  `reason` è obbligatorio (al più 500 caratteri); `basedOnReport` è facoltativo, il nome del rapporto guardato.
+- Un limite più alto **allenta** (si accetta un sistema più lento o più pesante), più basso **restringe**.
+- Un file illeggibile o non valido **ferma la prova** con un messaggio in parole: mai un ripiego silenzioso sui proposti.
+  Lo schema è `loadThresholdsFileSchema` di `@iconweave/contracts`.
+
+### Come approvare o cambiare le soglie
+
+```bash
+pnpm load:thresholds
+```
+
+Solo nel proprio terminale (senza un terminale interattivo rifiuta e non scrive nulla). Il comando mostra la versione in
+vigore, i proposti e i valori osservati nell'ultimo rapporto di questa cartella; per ogni soglia chiede il nuovo limite
+(invio tiene quello in vigore, o il proposto la prima volta), poi il motivo e chi approva; riassume in parole allentamenti
+e restrizioni e salva solo dopo un «sì» esplicito, aggiungendo la versione in fondo con una scrittura atomica (file
+temporaneo e rinomina). Non legge il `.env` e non tocca il database. Dopo, `pnpm load:test` (anche il profilo `piccolo`
+dentro `pnpm test:db`) usa le soglie del file.
 
 ## Come lanciare la prova
 

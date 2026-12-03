@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   type LoadScenarioReport,
+  type LoadThresholdSourceReport,
   LOAD_TEST_UNKNOWN_VERSION,
   type LoadTestReport,
   loadTestReportSchema,
@@ -20,6 +21,7 @@ import {
   scenarioThresholdOutcome,
 } from '@iconweave/core';
 import type { ScenarioDraft } from './scenarios.js';
+import { italianDate } from './thresholds.js';
 
 // Rapporto di capacità: un JSON (schema Zod di `@iconweave/contracts`) e un Markdown in italiano, nella cartella scelta.
 // Mai segreti: l'indirizzo del database solo mascherato, nessun dato dell'azienda (il database è usa e getta).
@@ -94,13 +96,15 @@ export interface ComposeReportInput {
   aborted: boolean;
   abortReason: string | null;
   scenarios: LoadScenarioReport[];
+  /** Provenienza delle soglie usate: predefinita «proposte». */
+  thresholdSource?: LoadThresholdSourceReport;
 }
 
 export function composeReport(input: ComposeReportInput): LoadTestReport {
   const verdictInputs = input.scenarios.map((s) => ({ checks: s.checks, thresholds: s.thresholds, interrupted: s.interrupted, concurrency: s.concurrency }));
   const verdict = composeLoadTestVerdict(verdictInputs, input.aborted);
   return loadTestReportSchema.parse({
-    schemaVersion: 1,
+    schemaVersion: 2,
     generatedAt: input.generatedAt.toISOString(),
     profile: input.profile,
     durationMs: roundMs(input.durationMs),
@@ -111,7 +115,7 @@ export function composeReport(input: ComposeReportInput): LoadTestReport {
     abortReason: input.abortReason,
     scenarios: input.scenarios,
     verdict,
-    thresholdsProposed: true,
+    thresholdSource: input.thresholdSource ?? { status: 'proposed' },
     sustainableConcurrency: observedSustainableConcurrency(verdictInputs),
     repeatWhen: [...LOAD_TEST_REPEAT_WHEN],
   });
@@ -123,6 +127,18 @@ const cell = (value: string | number | boolean) =>
 const CHECK_TEXT = { passed: 'superato', failed: 'NON superato' } as const;
 const THRESHOLD_TEXT = { within: 'entro', over: 'oltre', not_measured: 'non misurata' } as const;
 
+/** Provenienza delle soglie in parole: «soglie approvate, versione N del gg/mm/aaaa, motivo …» o «proposte». */
+export function thresholdSourceText(source: LoadThresholdSourceReport): string {
+  if (source.status === 'proposed') return 'soglie proposte, non approvate';
+  const report = source.basedOnReport ? `, guardando il rapporto ${source.basedOnReport}` : '';
+  return `soglie approvate, versione ${source.version} del ${italianDate(source.approvedAt)} (${source.approvedBy}${report}), motivo: «${source.reason.replaceAll('\n', ' ')}»`;
+}
+
+/** Limite di una soglia nel Markdown: il valore usato e, se diverso, il proposto accanto. */
+export function thresholdLimitText(t: { limit: number; proposedLimit: number; unit: string }): string {
+  return t.limit === t.proposedLimit ? fmt(t.limit, t.unit) : `${fmt(t.limit, t.unit)} (proposto ${fmt(t.proposedLimit, t.unit)})`;
+}
+
 /** Rapporto in Markdown, in italiano. */
 export function reportMarkdown(report: LoadTestReport): string {
   const profile = LOAD_TEST_PROFILES[report.profile];
@@ -130,9 +146,11 @@ export function reportMarkdown(report: LoadTestReport): string {
   const outcome = report.verdict.outcome === 'passed' ? 'RIUSCITA: tutti i controlli superati' : 'NON RIUSCITA';
   lines.push(`# Prova sotto carico — profilo ${report.profile}`, '');
   lines.push(`**Esito: ${outcome}.** Controlli: ${report.verdict.checksTotal}, non superati: ${report.verdict.checksFailed}.`);
+  const sourceText = thresholdSourceText(report.thresholdSource);
   lines.push(
-    `Soglie (proposte, non approvate): ${report.verdict.thresholds === 'within' ? 'tutte entro' : `${report.verdict.thresholdsOver} oltre, ${report.verdict.thresholdsNotMeasured} non misurate`}. Una soglia superata non rende la prova non riuscita.`,
+    `Soglie: ${report.verdict.thresholds === 'within' ? 'tutte entro' : `${report.verdict.thresholdsOver} oltre, ${report.verdict.thresholdsNotMeasured} non misurate`}. Una soglia superata non rende la prova non riuscita.`,
   );
+  lines.push(`In uso: ${sourceText}.`);
   if (report.aborted) lines.push('', `**Prova interrotta:** ${report.abortReason ?? 'motivo non noto'}.`);
   lines.push('', '## Dove e quando', '');
   lines.push(`- Data: ${report.generatedAt} (UTC)`);
@@ -166,21 +184,23 @@ export function reportMarkdown(report: LoadTestReport): string {
       }
     }
     if (scenario.thresholds.length > 0) {
-      lines.push('', '| Soglia proposta | Limite | Osservato | Esito |', '|---|---:|---:|---|');
+      const header = report.thresholdSource.status === 'approved' ? 'Soglia approvata' : 'Soglia proposta';
+      lines.push('', `| ${header} | Limite | Osservato | Esito |`, '|---|---:|---:|---|');
       for (const t of scenario.thresholds) {
-        lines.push(`| ${cell(t.label)} | ${fmt(t.limit, t.unit)} | ${fmt(t.observed, t.unit)} | ${THRESHOLD_TEXT[t.outcome]} |`);
+        lines.push(`| ${cell(t.label)} | ${cell(thresholdLimitText(t))} | ${fmt(t.observed, t.unit)} | ${THRESHOLD_TEXT[t.outcome]} |`);
       }
     }
   }
   lines.push('', '## Concorrenza sostenibile osservata', '');
   lines.push(
     report.sustainableConcurrency === null
-      ? 'Nessuno scenario con concorrenza ha superato tutti i controlli restando entro le soglie proposte: non si indica un valore.'
-      : `Fino a **${report.sustainableConcurrency}** consegne o esecuzioni contemporanee gli scenari hanno superato tutti i controlli restando entro le soglie proposte, su questa macchina e con questo profilo. È un'osservazione, non una garanzia: con il profilo «pieno» il numero è più significativo.`,
+      ? `Nessuno scenario con concorrenza ha superato tutti i controlli restando entro le soglie in uso (${sourceText}): non si indica un valore.`
+      : `Fino a **${report.sustainableConcurrency}** consegne o esecuzioni contemporanee gli scenari hanno superato tutti i controlli restando entro le soglie in uso (${sourceText}), su questa macchina e con questo profilo. È un'osservazione, non una garanzia: con il profilo «pieno» il numero è più significativo.`,
   );
   lines.push('', '## Quando ripetere la prova', '');
   for (const when of report.repeatWhen) lines.push(`- ${when}`);
-  lines.push('', 'Comando: `LOAD_TEST_DATABASE_URL=postgres://utente:password@host:5432/postgres pnpm load:test --profilo pieno`.', '');
+  lines.push('', 'Comando: `LOAD_TEST_DATABASE_URL=postgres://utente:password@host:5432/postgres pnpm load:test --profilo pieno`.');
+  lines.push('Soglie: si approvano o si cambiano con `pnpm load:thresholds` (file `docs/capacita/soglie.json`).', '');
   return lines.join('\n');
 }
 
