@@ -1,7 +1,9 @@
 import { AUDIT_KINDS, MANUAL_CLOSE_BLOCKS, VERIFICATION_OUTCOMES } from '@iconweave/contracts';
 import { describe, expect, it } from 'vitest';
 import { AUDIT_KIND } from './governance-labels';
+import { formatDateTime } from './format';
 import {
+  claimedAtText,
   isUncertain,
   MANUAL_CLOSE_BLOCK,
   OVERDUE_LABEL,
@@ -50,5 +52,13 @@ describe('parole della riconciliazione', () => {
     expect(shouldAutoRefresh('UNKNOWN', { verificationPending: true })).toBe(true);
     expect(shouldAutoRefresh('RECONCILING', { verificationPending: false })).toBe(true);
     expect(shouldAutoRefresh('UNKNOWN', { verificationPending: false })).toBe(false);
+  });
+});
+
+describe('presa in carico', () => {
+  it("l'ora salvata dal reclamo; mai presa; presa prima della 0065 senza ora", () => {
+    expect(claimedAtText({ claimedAt: '2026-12-03T09:15:00.000Z', attemptCount: 1 })).toBe(formatDateTime('2026-12-03T09:15:00.000Z'));
+    expect(claimedAtText({ claimedAt: null, attemptCount: 0 })).toBe('Mai presa in carico');
+    expect(claimedAtText({ claimedAt: null, attemptCount: 1 })).toBe('Non registrata (riga precedente al 3/12/2026)');
   });
 });

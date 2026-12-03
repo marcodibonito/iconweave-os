@@ -347,6 +347,11 @@ export interface LedgerEntryResponse {
   status: LedgerStatus;
   attemptCount: number;
   leaseExpiresAt: string | null;
+  /**
+   * Ora dell'ultima presa in carico (reclamo del Tool Gateway, migrazione 0065). Null se la riga non è mai stata presa
+   * in carico, o se lo è stata prima del 3/12/2026 (la 0065 non ricostruisce l'ora: `attemptCount` dice solo che c'è stata).
+   */
+  claimedAt: string | null;
   remoteOperationId: string | null;
   result: unknown;
   costCents: number | null;

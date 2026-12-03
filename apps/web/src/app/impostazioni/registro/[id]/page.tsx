@@ -14,6 +14,7 @@ import { formatDateTime } from '../../../../lib/format';
 import { centsText, LEDGER_STATUS } from '../../../../lib/governance-labels';
 import type { SearchParams } from '../../../../lib/list-params';
 import {
+  claimedAtText,
   isUncertain,
   MANUAL_CLOSE_BLOCK,
   OVERDUE_LABEL,
@@ -124,6 +125,7 @@ export default async function LedgerEntryPage({ params, searchParams }: { params
               { label: 'Agente', value: entry.agentKey },
               { label: 'Fornitore', value: entry.provider },
               { label: 'Tentativi', value: String(entry.attemptCount) },
+              { label: 'Presa in carico', value: claimedAtText(entry) },
               { label: 'Policy applicata', value: `Versione ${entry.policyVersion}` },
               { label: 'Costo', value: entry.costCents === null ? null : centsText(entry.costCents) },
               { label: 'Ultimo errore', value: entry.lastError && <PlainText value={entry.lastError} /> },

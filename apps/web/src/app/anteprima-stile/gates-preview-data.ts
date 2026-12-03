@@ -185,6 +185,8 @@ export const DEMO_GATE_G5_EVIDENCE: GateEvidenceResponse[] = [
     activations: 2,
     inFlight: 3,
     inFlightUnresolved: 1,
+    inFlightTimed: 2,
+    inFlightApproximated: 1,
   }),
   owner('OWNERS_OPERATIONAL', 'Sezione 28, G5: owner operativi'),
 ];
@@ -203,6 +205,8 @@ export const DEMO_GATE_OTHER_OUTCOMES: GateEvidenceResponse[] = [
     activations: 1,
     inFlight: 0,
     inFlightUnresolved: 0,
+    inFlightTimed: 0,
+    inFlightApproximated: 0,
   }),
 ];
 

@@ -2005,8 +2005,8 @@ evidenziate, filtri, stato in parole, operazione, agente, livello e quando; `/im
 in parole, payload esatto come testo semplice con l'impronta copiabile, rimandi a consenso, riga del registro, email o
 rata, «Verifica presso il fornitore» con spiegazione e conferma solo per un esito incerto, altrimenti il motivo), riga nel
 riepilogo di `/impostazioni`; etichette in `lib/action-labels.ts`, parametri in `lib/action-params.ts`, moduli in
-`lib/action-forms.ts`, componenti in `components/actions.tsx`; demo in `/anteprima-stile`. A volumi alti servirà un indice
-`(organization_id, logical_action_id)` su `audit_events` (non fatto).
+`lib/action-forms.ts`, componenti in `components/actions.tsx`; demo in `/anteprima-stile`. L'indice
+`(organization_id, logical_action_id, created_at)` su `audit_events` è arrivato con la puntata 70.
 Compiti e battito degli agenti (27/11/2026, puntata 62, Prompt 1 e 2; richiesta del proprietario «un sistema tipo
 Paperclip»; nessun compito vero ancora creato, nessuna chiamata vera; pagine vere non aperte nel browser, demo provate
 anche a 375 px): il proprietario affida compiti agli agenti e il battito li fa tornare sul lavoro da soli; gli agenti
@@ -2239,11 +2239,31 @@ decrescenti; settimana sotto `AGENT_COST_MIN_SAMPLE` ⇒ `WEEK_SAMPLE_TOO_SMALL`
 `FAILED` o `CANCELLED`; nessuna ⇒ `NO_IN_FLIGHT` con il rimando a T16 e alla prova sotto carico; altrimenti
 `IN_FLIGHT_UNRESOLVED`); `OWNERS_OPERATIONAL` resta un'attestazione. `SALES_DEV_RESULTS` e `KILL_SWITCH_IN_FLIGHT` sono
 ritirati: non si attestano più e restano leggibili nei verbali firmati come attestazioni di allora; fotografia ancora alla
-versione 1. Quote in per mille scritte «33,3%» (`gateCountValue`). Punti aperti: l'ora della presa in carico non è
-salvata (approssimata con `attempt_count`; una colonna `claimed_at` chiederebbe una migrazione); a volumi alti serviranno
-indici `(organization_id, created_at)` sul registro e sui verdetti per rapporto.
-Prove: 4418 senza database (core 914, governor 129, contratti 502, database 70, integrations 366, API 128, worker 162,
-interfaccia 2147), 2135 su PostgreSQL reale (database 885, integrations 168, API 825, worker 257). Tutto il resto indicato qui
+versione 1. Quote in per mille scritte «33,3%» (`gateCountValue`). Ora della presa in carico e indici: puntata 70.
+Indici per i volumi alti e ora della presa in carico (03/12/2026, Prompt 1 della puntata 70; punti aperti delle puntate
+61 e 69; migrazione 0065 da applicare dal proprietario; pagine vere non aperte nel browser): la migrazione 0065
+(nessuna tabella nuova: 91) aggiunge `audit_events_logical_action_idx` su `(organization_id, logical_action_id,
+created_at)` per le righe con l'azione logica e `external_action_ledger_created_idx` su `(organization_id, created_at
+desc, id)` (stesso ordine di `GET /ledger`); nessun indice nuovo per l'ultimo giudizio, già servito da
+`agent_report_verdicts_version_uq` (misurato). Niente `concurrently` (le migrazioni girano in una transazione): a volumi
+alti un indice nuovo va creato a mano. `external_action_ledger.claimed_at` (`timestamptz`, nulla): la scrive solo il
+reclamo del Tool Gateway nell'istruzione `PENDING → EXECUTING`, con `clock_timestamp()` del database (lo stesso
+orologio dell'audit, mai quello iniettato); CHECK `external_action_ledger_claimed_at_ck` (con l'ora almeno un tentativo
+e mai prima di `created_at`); trigger `external_action_ledger_claim_guard` (nulla all'inserimento, cambia solo entrando
+in `EXECUTING`, mai di nuovo nulla, mai all'indietro, mai nel futuro); un reclamo senza l'ora resta ammesso e lascia la
+colonna nulla, come le righe nate prima della 0065. Oggi si scrive al più una volta per riga: dal lease scaduto si va in
+`UNKNOWN`, nessuna seconda presa. Evidenza G5 `KILL_SWITCH_IN_FLIGHT_RECONCILED`: in volo, per le righe con l'ora,
+vuol dire `claimed_at` prima dell'attivazione e nessun esito prima; per quelle senza resta l'approssimazione con
+`attempt_count`; fatti `killSwitchInFlightTimed` e `killSwitchInFlightApproximated` (somma = `killSwitchInFlight`),
+conteggi `inFlightTimed` e `inFlightApproximated`, fotografia ancora alla versione 1. `claimedAt` in
+`LedgerEntryResponse`; la scheda della riga del registro dice «Presa in carico» (`claimedAtText`: l'ora, «Mai presa in
+carico» o «Non registrata (riga precedente al 3/12/2026)»). Misure su un database usa e getta (200000 eventi d'audit,
+50000 righe del registro, 20020 giudizi): storia di un'azione logica da 9,8 a 0,02 ms, prima pagina del registro da 22,3
+a 0,04 ms, pagina 100 da 24,7 a 1,5 ms; elenco Azioni (57 ms, legge tutto l'audit dell'azienda) ed evidenza G5 (27 ms)
+invariati. Punti aperti: indice `audit_events (organization_id, kind, created_at)` per le attivazioni dell'arresto e
+paginazione nel database dell'elenco Azioni a volumi più alti.
+Prove: 4419 senza database (core 914, governor 129, contratti 502, database 70, integrations 366, API 128, worker 162,
+interfaccia 2148), 2143 su PostgreSQL reale (database 892, integrations 169, API 825, worker 257). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

@@ -94,6 +94,7 @@ export function toLedgerResponse(entry: LedgerRow, agentKey: string, reconciliat
     status: entry.status as LedgerStatus,
     attemptCount: entry.attemptCount,
     leaseExpiresAt: iso(entry.leaseExpiresAt),
+    claimedAt: iso(entry.claimedAt),
     remoteOperationId: entry.remoteOperationId,
     result: entry.result,
     costCents: entry.costCents,

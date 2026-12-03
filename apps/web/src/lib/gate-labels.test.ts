@@ -75,7 +75,7 @@ describe('parole dei gate', () => {
     expect(GATE_EVIDENCE_TEXT.DEV_RESULTS?.text).toContain('Coding Agent');
     expect(GATE_EVIDENCE_TEXT.L2_UNAUTHORIZED_BLOCKED?.text).toContain('pnpm load:test');
     expect(GATE_EVIDENCE_TEXT.KILL_SWITCH_IN_FLIGHT_RECONCILED?.text).toContain('T16');
-    for (const key of ['l2Rows', 'withoutApproval', 'approvalNotConsumed', 'approvalMismatch', 'agentLoosenings', 'agentRestrictions', 'opportunitiesClosed', 'opportunitiesWon', 'inFlight', 'inFlightUnresolved']) {
+    for (const key of ['l2Rows', 'withoutApproval', 'approvalNotConsumed', 'approvalMismatch', 'agentLoosenings', 'agentRestrictions', 'opportunitiesClosed', 'opportunitiesWon', 'inFlight', 'inFlightUnresolved', 'inFlightTimed', 'inFlightApproximated']) {
       expect(GATE_COUNT_TEXT[key]).toBeDefined();
     }
     for (const week of [1, 2, 3]) for (const suffix of ['Judged', 'Intervened', 'InterventionPermille']) expect(GATE_COUNT_TEXT[`week${week}${suffix}`]).toBeDefined();
