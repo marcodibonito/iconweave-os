@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { isLoadTestDatabaseName, LOAD_TEST_SERVICE_DATABASE } from '@iconweave/core';
+import { isLoadTestDatabaseName, LOAD_TEST_SERVICE_DATABASE, maskDatabaseUrl } from '@iconweave/core';
 import { createTestDatabase } from '@iconweave/database/testing';
 
 // Database della prova sotto carico: solo un database usa e getta `iw_load_<16 hex>`, creato dal database di servizio
@@ -13,18 +13,8 @@ export type LoadTestUrlCheck =
   | { ok: true; url: string; masked: string }
   | { ok: false; message: string };
 
-/** Indirizzo con la password sostituita da `***` (anche quando manca il nome utente). Mai l'originale nei messaggi. */
-export function maskDatabaseUrl(raw: string): string {
-  try {
-    const url = new URL(raw);
-    if (url.password !== '') url.password = '***';
-    url.search = '';
-    url.hash = '';
-    return url.toString();
-  } catch {
-    return 'indirizzo non leggibile';
-  }
-}
+/** Indirizzo con la password mascherata: la regola sta in core (puntata 77), riesportata qui per chi la usava. */
+export { maskDatabaseUrl };
 
 /**
  * Controlla l'indirizzo: `postgres:` o `postgresql:`, con un host, e il database nell'indirizzo deve essere quello di

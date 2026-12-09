@@ -104,5 +104,6 @@ Il prompt ottimizzato si scrive **prima** di eseguire l'operazione, non dopo. La
 | 74 | Preparare il Go/No-Go | [it](it/puntata-74-preparare-il-go-no-go.md) | [en](en/episode-74-preparing-the-go-no-go.md) | Scritta |
 | 75 | I numeri inventati e gli identificativi casuali | [it](it/puntata-75-numeri-inventati.md) | [en](en/episode-75-invented-numbers.md) | Scritta |
 | 76 | Ogni costo ha un padrone | [it](it/puntata-76-costi-attribuiti.md) | [en](en/episode-76-costs-attributed.md) | Scritta |
+| 77 | Pulire i database di prova, con la conferma | [it](it/puntata-77-pulizia-database-di-prova.md) | [en](en/episode-77-test-database-cleanup.md) | Scritta |
 
 L'elenco delle puntate successive segue l'ordine dei passi di sviluppo e si aggiorna man mano.

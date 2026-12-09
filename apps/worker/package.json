@@ -14,6 +14,7 @@
     "chatgpt:setup": "node dist/cli/chatgpt-setup-main.js",
     "load:test": "node dist/cli/load-test-main.js",
     "load:thresholds": "node dist/cli/load-thresholds-main.js",
+    "db:test-cleanup": "node dist/cli/test-cleanup-main.js",
     "dev": "pnpm build && (tsc -p tsconfig.build.json --watch --preserveWatchOutput & node --env-file-if-exists=../../.env --watch dist/main.js)",
     "test:db": "vitest run",
     "test": "vitest run --config vitest.unit.config.ts"

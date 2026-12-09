@@ -2365,8 +2365,20 @@ fotografia ancora alla versione 1. API: `attribution` (`report|comparison|none`,
 e filtro `?attribuzione=` in `/impostazioni/modelli/chiamate` (tabella `.ui-card-table.calls-table`, «Nessuno»
 evidenziato), rimando dall'evidenza; etichette in `lib/model-call-attribution-labels.ts`; demo in `/anteprima-stile`. Le
 chiamate di rapporti interrotti prima della 0067 restano senza padrone finché non escono dalla finestra.
-Prove: 4522 senza database (core 942, governor 129, contratti 536, database 70, integrations 366, API 129, worker 180,
-interfaccia 2170), 2178 su PostgreSQL reale (database 908, integrations 171, API 838, worker 261). Tutto il resto indicato qui
+Pulizia dei database di prova (09/12/2026, Prompt 1 della puntata 77; scelta del proprietario; nessuna cancellazione
+ancora fatta, quattro `iconweave_test_*` rimasti): `pnpm db:test-cleanup` (`apps/worker/src/cli/test-cleanup-main.ts`,
+`apps/worker/src/test-cleanup/run.ts`) elenca i database usa e getta rimasti sul server dopo prove interrotte e li
+cancella solo nel terminale del proprietario. Regola pura in `packages/core/src/test-database-rules.ts`
+(`TEST_DATABASE_NAME_PATTERNS`, ancorate e minuscole: `iconweave_test_<12 hex>`, `iw_load_<16 hex>`, `iw_restore_<16
+hex>`, `iw_tmp_<8–32 hex>`; `isTestCleanupCandidate` esclude anche il database dell'indirizzo; `maskDatabaseUrl` spostata
+qui), lettura e cancellazione in `packages/database/src/test-databases.ts`. Indirizzo solo da `TEST_DATABASE_URL` (mai il
+`.env`), solo `localhost`, `127.0.0.1` o `::1` e solo il database `postgres`, password mascherata; `--elenca` stampa nome,
+origine, dimensione e connessioni aperte (data di creazione non mostrata: senza superutente PostgreSQL non la dà);
+senza `--elenca` serve un terminale interattivo (altrimenti uscita 1 prima di collegarsi), poi «sì»; un `drop database`
+per volta senza `force`, nome e connessioni ricontrollati subito prima, quelli in uso saltati; uscita 1 se qualcosa
+resta. Nessuna migrazione, API, pagina né audit.
+Prove: 4600 senza database (core 991, governor 129, contratti 536, database 70, integrations 366, API 129, worker 189,
+interfaccia 2170), 2183 su PostgreSQL reale (database 908, integrations 171, API 838, worker 266). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.
@@ -2505,6 +2517,9 @@ pnpm backup:setup        # genera la chiave dei backup (AES-256), la scrive in .
                          # solo nel proprio terminale
 pnpm load:thresholds     # approva le soglie della prova sotto carico (docs/capacita/soglie.json, versioni in sola
                          # aggiunta, con motivo); solo nel proprio terminale
+pnpm db:test-cleanup     # elenca i database usa e getta rimasti (iconweave_test_*, iw_load_*, iw_restore_*, iw_tmp_*)
+                         # sul server locale di TEST_DATABASE_URL (database postgres, mai il .env); --elenca stampa
+                         # soltanto; senza, cancella solo nel proprio terminale dopo «sì», saltando quelli in uso
 pnpm load:test           # prova sotto carico su un database usa e getta iw_load_* (LOAD_TEST_DATABASE_URL verso il
                          # database postgres, mai il .env); --profilo piccolo|pieno, rapporto in docs/capacita/
 pnpm chatgpt:setup       # «Sign in with ChatGPT» dal browser (app locale, registrazione dinamica): salva le
