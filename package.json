@@ -28,6 +28,7 @@
     "chatgpt:setup": "pnpm build:packages && pnpm --filter @iconweave/worker build && pnpm --filter @iconweave/worker chatgpt:setup",
     "load:test": "pnpm build:packages && pnpm --filter @iconweave/worker build && pnpm --filter @iconweave/worker load:test",
     "load:thresholds": "pnpm build:packages && pnpm --filter @iconweave/worker build && pnpm --filter @iconweave/worker load:thresholds",
+    "db:test-cleanup": "pnpm build:packages && pnpm --filter @iconweave/worker build && pnpm --filter @iconweave/worker db:test-cleanup",
     "test:db": "pnpm build:packages && pnpm -r --if-present test:db"
   }
 }
