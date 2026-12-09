@@ -1,12 +1,13 @@
 import type { ListResponse, ModelCallResponse, ModelTaskResponse } from '@iconweave/contracts';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { CallStatusPill, ModelsNav } from '../../../../../components/models';
+import { CallAttribution, CallStatusPill, ModelsNav } from '../../../../../components/models';
 import { Card, DataList, Notice, Pill } from '../../../../../components/ui';
 import { apiGet } from '../../../../../lib/api-data';
 import { formatDateTime } from '../../../../../lib/format';
 import { agentText, CALL_STATUS, dataClassText, denyText, regionText, ROUTE_TEXT } from '../../../../../lib/model-labels';
 import { BUDGET_HREF, callBudgetLines } from '../../../../../lib/model-budget-labels';
+import { callAttributionView } from '../../../../../lib/model-call-attribution-labels';
 import { comparisonTaskText } from '../../../../../lib/model-comparison-labels';
 import { requireOwner } from '../../../../../lib/session';
 import { ServiceUnavailable } from '../../../../service-unavailable';
@@ -39,6 +40,7 @@ export default async function ModelCallPage({ params }: { params: Promise<{ id: 
   const call = result.data;
   const budget = callBudgetLines(call);
   const task = tasks.kind === 'ok' ? tasks.data.items.find((item) => item.key === call.taskKey) : undefined;
+  const taskLabel = task?.label ?? comparisonTaskText(call.taskKey) ?? call.taskKey;
 
   return (
     <SettingsFrame
@@ -49,6 +51,7 @@ export default async function ModelCallPage({ params }: { params: Promise<{ id: 
         <>
           <CallStatusPill status={call.status} />
           {call.forced && <Pill tone="orange">Forzata</Pill>}
+          {call.attribution.kind === 'none' && <Pill tone="orange">Senza rapporto né confronto</Pill>}
           <span>{formatDateTime(call.startedAt)}</span>
         </>
       }
@@ -59,7 +62,16 @@ export default async function ModelCallPage({ params }: { params: Promise<{ id: 
         <DataList
           items={[
             { label: 'Agente', value: agentText(call.agentKey) },
-            { label: 'Compito', value: task?.label ?? comparisonTaskText(call.taskKey) ?? call.taskKey },
+            { label: 'Compito', value: taskLabel },
+            {
+              label: 'Attribuita a',
+              value: (
+                <>
+                  <CallAttribution attribution={call.attribution} taskLabel={taskLabel} />
+                  <span className="ui-cell-detail">{callAttributionView(call.attribution).text}</span>
+                </>
+              ),
+            },
             { label: 'Dati', value: dataClassText(call.dataClass) },
             {
               label: 'Voce',

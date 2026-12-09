@@ -32,7 +32,8 @@ import { WORKER_REPORT_TASKS } from './tasks.js';
 // 3. legge i dati del compito (transazione di sola lettura) e li ricontrolla con lo schema chiuso del compito;
 //    e controlla che la richiesta non superi la dimensione massima del compito (stima del tetto di spesa: `INPUT_TOO_LARGE`);
 // 4. presa in carico: `queued → running` con dati, impronta e lease nella stessa transazione, poi chiusa;
-// 5. chiama `ModelGateway.run` (agente del compito) SENZA transazioni aperte; nessun nuovo tentativo dopo;
+// 5. chiama `ModelGateway.run` (agente del compito, con il rapporto: ogni chiamata nasce collegata, migrazione 0067)
+//    SENZA transazioni aperte; nessun nuovo tentativo dopo;
 // 6. ricontrolla la risposta con lo schema e salva l'esito con un compare-and-set su `running`.
 // I log portano solo identificativi, stati e codici: mai i dati né il rapporto.
 
@@ -167,6 +168,9 @@ export class AgentReportRunner {
         organizationId,
         agentKey: task.agentKey,
         taskKey,
+        // Ogni chiamata nasce collegata al rapporto (migrazione 0067): anche se da qui in poi qualcosa va storto, la
+        // chiusura del rapporto la ritrova da sé.
+        agentReportId: reportId,
         request,
       });
       outcome = outcomeOf(result, AGENT_REPORT_TASKS[taskKey].outputSchema);
@@ -176,7 +180,8 @@ export class AgentReportRunner {
       }
     } catch {
       // La porta d'ingresso non dovrebbe lanciare (errori del fornitore già tradotti); se succede (database), esito
-      // generico e nessun nuovo tentativo.
+      // generico e nessun nuovo tentativo. Le chiamate già scritte non si perdono: sono collegate al rapporto dalla
+      // nascita e la chiusura le aggiunge a `model_call_ids` (trigger `agent_reports_calls_fill`).
       outcome = { status: 'failed', outcomeCode: 'UNKNOWN', modelCallIds: [] };
     }
     const finishedAt = this.clock.now();

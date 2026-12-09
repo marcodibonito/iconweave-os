@@ -135,7 +135,7 @@ const callRows = (ids: string[]) =>
 describe('negazioni: riga denied nel registro, nessuna chiamata', () => {
   it('agente sconosciuto ⇒ AGENT_INACTIVE', async () => {
     const api = new FakeLLMProvider();
-    const result = await gateway(api).run({ organizationId: bench.orgA, agentKey: 'fantasma', taskKey: 'rnd.research', request: request() });
+    const result = await gateway(api).run({ agentReportId: null, organizationId: bench.orgA, agentKey: 'fantasma', taskKey: 'rnd.research', request: request() });
     expect(result).toMatchObject({ status: 'denied', code: 'AGENT_INACTIVE' });
     const [row] = await callRows(result.callIds);
     expect(row).toMatchObject({ status: 'denied', denyCode: 'AGENT_INACTIVE', agentKey: 'fantasma', agentId: null, entryId: null });
@@ -151,7 +151,7 @@ describe('negazioni: riga denied nel registro, nessuna chiamata', () => {
       ['ceo', 'ceo.briefing', 'MODEL_NOT_ASSIGNED'],
     ];
     for (const [agentKey, taskKey, code] of cases) {
-      const result = await gw.run({ organizationId: bench.orgA, agentKey, taskKey, request: request() });
+      const result = await gw.run({ agentReportId: null, organizationId: bench.orgA, agentKey, taskKey, request: request() });
       expect(result).toMatchObject({ status: 'denied', code });
       const [row] = await callRows(result.callIds);
       expect(row).toMatchObject({ status: 'denied', denyCode: code, taskKey });
@@ -163,7 +163,7 @@ describe('negazioni: riga denied nel registro, nessuna chiamata', () => {
   it('dati personali verso gli Stati Uniti senza forzatura ⇒ MODEL_DATA_CLASS_DENIED con la classe nel registro', async () => {
     const api = new FakeLLMProvider();
     await assign('cmo', await entry());
-    const result = await gateway(api).run({ organizationId: bench.orgA, agentKey: 'cmo', taskKey: 'cmo.drafting', request: request() });
+    const result = await gateway(api).run({ agentReportId: null, organizationId: bench.orgA, agentKey: 'cmo', taskKey: 'cmo.drafting', request: request() });
     expect(result).toMatchObject({ status: 'denied', code: 'MODEL_DATA_CLASS_DENIED' });
     const [row] = await callRows(result.callIds);
     expect(row).toMatchObject({ denyCode: 'MODEL_DATA_CLASS_DENIED', dataClass: 'personal' });
@@ -172,7 +172,7 @@ describe('negazioni: riga denied nel registro, nessuna chiamata', () => {
 
   it('azienda non valida ⇒ errore, nessuna riga', async () => {
     await expect(
-      gateway().run({ organizationId: 'non-un-uuid', agentKey: 'rnd', taskKey: 'rnd.research', request: request() }),
+      gateway().run({ agentReportId: null, organizationId: 'non-un-uuid', agentKey: 'rnd', taskKey: 'rnd.research', request: request() }),
     ).rejects.toBeInstanceOf(GovernanceError);
   });
 
@@ -191,7 +191,7 @@ describe('chiamata ammessa', () => {
     const primary = await entry();
     await assign('rnd', primary, null, 'xhigh');
     api.onCall = () => bench.clock.advance(1500);
-    const result = await gateway(api).run({ organizationId: bench.orgA, agentKey: 'rnd', taskKey: 'rnd.research', request: request() });
+    const result = await gateway(api).run({ agentReportId: null, organizationId: bench.orgA, agentKey: 'rnd', taskKey: 'rnd.research', request: request() });
     // (1000×3 + 2000×15 + 10000×0,3 + 4000×3,75) / 1e6 = 0,051
     expect(result).toMatchObject({
       status: 'completed',
@@ -237,7 +237,7 @@ describe('chiamata ammessa', () => {
         select count(*)::int as n from model_calls where organization_id = ${bench.orgA} and task_key = 'cto.coding' and status = 'started'`);
       observed = { openTransactions: open?.n ?? -1, startedVisible: started?.n ?? -1 };
     };
-    const result = await gateway(api).run({ organizationId: bench.orgA, agentKey: 'cto', taskKey: 'cto.coding', request: request() });
+    const result = await gateway(api).run({ agentReportId: null, organizationId: bench.orgA, agentKey: 'cto', taskKey: 'cto.coding', request: request() });
     expect(result.status).toBe('completed');
     expect(observed).toEqual({ openTransactions: 0, startedVisible: 1 });
   });
@@ -248,7 +248,7 @@ describe('chiamata ammessa', () => {
     await assign('cmo', await euEntry(), await euEntryWithKey());
     const schema = z.object({ categoria: z.string() });
     const result = await gateway(api, bedrock)
-      .run({ organizationId: bench.orgA, agentKey: 'cmo', taskKey: 'cmo.mail_triage', request: request({ outputSchema: schema }) });
+      .run({ agentReportId: null, organizationId: bench.orgA, agentKey: 'cmo', taskKey: 'cmo.mail_triage', request: request({ outputSchema: schema }) });
     expect(result).toMatchObject({ status: 'failed', code: 'OUTPUT_INVALID' });
     expect(result.callIds).toHaveLength(1);
     expect(bedrock.requests).toHaveLength(1);
@@ -260,7 +260,7 @@ describe('chiamata ammessa', () => {
   it('il fornitore che lancia ⇒ failed UNKNOWN, mai un’eccezione verso chi chiama', async () => {
     const api = new FakeLLMProvider().program({ kind: 'throw' });
     await assign('rnd', await entry());
-    const result = await gateway(api).run({ organizationId: bench.orgA, agentKey: 'rnd', taskKey: 'rnd.research', request: request() });
+    const result = await gateway(api).run({ agentReportId: null, organizationId: bench.orgA, agentKey: 'rnd', taskKey: 'rnd.research', request: request() });
     expect(result).toMatchObject({ status: 'failed', code: 'UNKNOWN' });
     const [row] = await callRows(result.callIds);
     expect(row).toMatchObject({ status: 'failed', errorCode: 'UNKNOWN', inputTokens: null, estimatedCost: null });
@@ -279,7 +279,7 @@ describe('arresto di emergenza', () => {
     await forceOverride('cmo', 'cmo.drafting', primary, assignment);
     await setEmergencyStop(bench.db, { organizationId: bench.orgA, userId: bench.userA, active: true, reason: 'Prova', now: bench.clock.now() });
     try {
-      const result = await gateway(api).run({ organizationId: bench.orgA, agentKey: 'cmo', taskKey: 'cmo.drafting', request: request() });
+      const result = await gateway(api).run({ agentReportId: null, organizationId: bench.orgA, agentKey: 'cmo', taskKey: 'cmo.drafting', request: request() });
       expect(result).toMatchObject({ status: 'denied', code: 'EMERGENCY_STOP' });
       const [row] = await callRows(result.callIds);
       expect(row).toMatchObject({ status: 'denied', denyCode: 'EMERGENCY_STOP' });
@@ -295,13 +295,13 @@ describe('arresto di emergenza', () => {
     await assign('rnd', primary);
     api.program({ kind: 'hang', then: { kind: 'complete', text: 'Arrivata dopo l’arresto' } });
     const gw = gateway(api);
-    const inFlight = gw.run({ organizationId: bench.orgA, agentKey: 'rnd', taskKey: 'rnd.research', request: request() });
+    const inFlight = gw.run({ agentReportId: null, organizationId: bench.orgA, agentKey: 'rnd', taskKey: 'rnd.research', request: request() });
     for (let i = 0; i < 200 && api.requests.length === 0; i++) await new Promise((resolve) => setTimeout(resolve, 10));
     expect(api.requests).toHaveLength(1);
     await setEmergencyStop(bench.db, { organizationId: bench.orgA, userId: bench.userA, active: true, reason: 'Prova T16', now: bench.clock.now() });
     try {
       // una chiamata nuova è negata subito, senza rete
-      const fresh = await gw.run({ organizationId: bench.orgA, agentKey: 'rnd', taskKey: 'rnd.research', request: request() });
+      const fresh = await gw.run({ agentReportId: null, organizationId: bench.orgA, agentKey: 'rnd', taskKey: 'rnd.research', request: request() });
       expect(fresh).toMatchObject({ status: 'denied', code: 'EMERGENCY_STOP' });
       expect(api.requests).toHaveLength(1);
       // quella in volo non è annullata: chiude con il suo esito vero e il costo
@@ -324,7 +324,7 @@ describe('forzatura del proprietario', () => {
     const primary = await entry();
     const assignment = await assign('cmo', primary);
     const forced = await forceOverride('cmo', 'cmo.drafting', primary, assignment);
-    const result = await gateway(api).run({ organizationId: bench.orgA, agentKey: 'cmo', taskKey: 'cmo.drafting', request: request() });
+    const result = await gateway(api).run({ agentReportId: null, organizationId: bench.orgA, agentKey: 'cmo', taskKey: 'cmo.drafting', request: request() });
     expect(result).toMatchObject({ status: 'completed', forced: true, candidate: { forcedBy: forced } });
     const [row] = await callRows(result.callIds);
     expect(row).toMatchObject({ status: 'completed', overrideId: forced, dataClass: 'personal', region: 'us' });
@@ -335,7 +335,7 @@ describe('forzatura del proprietario', () => {
     const primary = await entry();
     const assignment = await assign('cmo', primary);
     await forceOverride('cmo', 'cmo.drafting', primary, assignment);
-    const result = await gateway(api).run({ organizationId: bench.orgA, agentKey: 'cmo', taskKey: 'cmo.mail_triage', request: request() });
+    const result = await gateway(api).run({ agentReportId: null, organizationId: bench.orgA, agentKey: 'cmo', taskKey: 'cmo.mail_triage', request: request() });
     expect(result).toMatchObject({ status: 'denied', code: 'MODEL_DATA_CLASS_DENIED' });
   });
 
@@ -344,7 +344,7 @@ describe('forzatura del proprietario', () => {
     const primary = await entry();
     const assignment = await assign('cmo', primary);
     await forceOverride('cmo', 'cmo.drafting', primary, assignment, new Date(bench.clock.now().getTime() - OVERRIDE_TTL_MS));
-    const result = await gateway(api).run({ organizationId: bench.orgA, agentKey: 'cmo', taskKey: 'cmo.drafting', request: request() });
+    const result = await gateway(api).run({ agentReportId: null, organizationId: bench.orgA, agentKey: 'cmo', taskKey: 'cmo.drafting', request: request() });
     expect(result).toMatchObject({ status: 'denied', code: 'MODEL_DATA_CLASS_DENIED' });
     expect(api.requests).toHaveLength(0);
   });
@@ -358,7 +358,7 @@ describe('forzatura del proprietario', () => {
       .update(modelDataClassOverrides)
       .set({ revokedAt: bench.clock.now().toISOString(), revokedBy: bench.userA })
       .where(eq(modelDataClassOverrides.id, forced));
-    const result = await gateway(api).run({ organizationId: bench.orgA, agentKey: 'cmo', taskKey: 'cmo.drafting', request: request() });
+    const result = await gateway(api).run({ agentReportId: null, organizationId: bench.orgA, agentKey: 'cmo', taskKey: 'cmo.drafting', request: request() });
     expect(result).toMatchObject({ status: 'denied', code: 'MODEL_DATA_CLASS_DENIED' });
   });
 });
@@ -377,7 +377,7 @@ describe('riserva', () => {
       const primary = await entry();
       const fallback = await euEntry();
       await assign('rnd', primary, fallback);
-      const result = await gateway(api, bedrock).run({ organizationId: bench.orgA, agentKey: 'rnd', taskKey: 'rnd.research', request: request() });
+      const result = await gateway(api, bedrock).run({ agentReportId: null, organizationId: bench.orgA, agentKey: 'rnd', taskKey: 'rnd.research', request: request() });
       expect(result).toMatchObject({ status: 'completed', text: 'Dalla riserva', candidate: { role: 'fallback', attempt: 2, region: 'eu' } });
       expect(result.attempts.map((a) => [a.candidate.role, a.outcome])).toEqual([
         ['primary', behaviour.kind === 'refuse' ? 'refused' : 'failed'],
@@ -398,7 +398,7 @@ describe('riserva', () => {
       const api = new FakeLLMProvider('anthropic_api').program({ kind: 'fail', code });
       const bedrock = new FakeLLMProvider('anthropic_bedrock');
       await assign('rnd', await entry(), await euEntry());
-      const result = await gateway(api, bedrock).run({ organizationId: bench.orgA, agentKey: 'rnd', taskKey: 'rnd.research', request: request() });
+      const result = await gateway(api, bedrock).run({ agentReportId: null, organizationId: bench.orgA, agentKey: 'rnd', taskKey: 'rnd.research', request: request() });
       expect(result).toMatchObject({ status: 'failed', code, candidate: { role: 'primary' } });
       expect(result.callIds).toHaveLength(1);
       expect(bedrock.requests).toHaveLength(0);
@@ -409,7 +409,7 @@ describe('riserva', () => {
     const api = new FakeLLMProvider('anthropic_api').program({ kind: 'fail', code: 'OVERLOADED' });
     const bedrock = new FakeLLMProvider('anthropic_bedrock').program({ kind: 'fail', code: 'RATE_LIMITED', retryAfterMs: 2000 });
     await assign('rnd', await entry(), await euEntry());
-    const result = await gateway(api, bedrock).run({ organizationId: bench.orgA, agentKey: 'rnd', taskKey: 'rnd.research', request: request() });
+    const result = await gateway(api, bedrock).run({ agentReportId: null, organizationId: bench.orgA, agentKey: 'rnd', taskKey: 'rnd.research', request: request() });
     expect(result).toMatchObject({ status: 'failed', code: 'RATE_LIMITED', retryAfterMs: 2000, candidate: { role: 'fallback' } });
     expect(result.callIds).toHaveLength(2);
   });
@@ -418,7 +418,7 @@ describe('riserva', () => {
     const bedrock = new FakeLLMProvider('anthropic_bedrock').program({ kind: 'fail', code: 'OVERLOADED' });
     const api = new FakeLLMProvider('anthropic_api');
     await assign('cmo', await euEntry(), await entry());
-    const result = await gateway(api, bedrock).run({ organizationId: bench.orgA, agentKey: 'cmo', taskKey: 'cmo.drafting', request: request() });
+    const result = await gateway(api, bedrock).run({ agentReportId: null, organizationId: bench.orgA, agentKey: 'cmo', taskKey: 'cmo.drafting', request: request() });
     expect(result).toMatchObject({ status: 'failed', code: 'OVERLOADED', candidate: { role: 'primary', region: 'eu' } });
     expect(api.requests).toHaveLength(0);
     expect(result.callIds).toHaveLength(1);
@@ -428,7 +428,7 @@ describe('riserva', () => {
     const api = new FakeLLMProvider('anthropic_api');
     const primary = await euEntry();
     await assign('rnd', primary, await entry());
-    const result = await gateway(api).run({ organizationId: bench.orgA, agentKey: 'rnd', taskKey: 'rnd.research', request: request() });
+    const result = await gateway(api).run({ agentReportId: null, organizationId: bench.orgA, agentKey: 'rnd', taskKey: 'rnd.research', request: request() });
     expect(result).toMatchObject({ status: 'completed', candidate: { role: 'fallback' } });
     const rows = await callRows(result.callIds);
     expect(rows.map((r) => [r?.status, r?.denyCode, r?.entryId === primary, r?.attempt])).toEqual([
@@ -439,7 +439,7 @@ describe('riserva', () => {
 
   it('nessun fornitore configurato ⇒ denied PROVIDER_NOT_CONFIGURED', async () => {
     await assign('rnd', await entry());
-    const result = await gateway().run({ organizationId: bench.orgA, agentKey: 'rnd', taskKey: 'rnd.research', request: request() });
+    const result = await gateway().run({ agentReportId: null, organizationId: bench.orgA, agentKey: 'rnd', taskKey: 'rnd.research', request: request() });
     expect(result).toMatchObject({ status: 'denied', code: 'PROVIDER_NOT_CONFIGURED' });
     expect(result.callIds).toHaveLength(1);
   });
@@ -451,6 +451,7 @@ describe('riserva', () => {
     const bedrock = new FakeLLMProvider('anthropic_bedrock');
     await assign('rnd', await entry(), await euEntry());
     const result = await gateway(api, bedrock).run({
+      agentReportId: null,
       organizationId: bench.orgA,
       agentKey: 'rnd',
       taskKey: 'rnd.research',
@@ -458,6 +459,65 @@ describe('riserva', () => {
     });
     expect(result).toMatchObject({ status: 'failed', code: 'TIMEOUT' });
     expect(bedrock.requests).toHaveLength(0);
+  });
+});
+
+describe('rapporto della chiamata (migrazione 0067)', () => {
+  /** Rapporto in corso dell'agente R&D sul compito delle prove. */
+  async function runningReport(taskKey = 'rnd.research'): Promise<string> {
+    const [row] = await bench.db.execute<{ id: string }>(sql`
+      insert into agent_reports (organization_id, agent_id, task_key, requested_by, requested_at)
+      values (${bench.orgA}, ${await agentId(bench.orgA, 'rnd')}, ${taskKey}, ${bench.userA}, ${bench.clock.now().toISOString()})
+      returning id`);
+    const id = row?.id as string;
+    await bench.db.execute(sql`update agent_reports set status = 'running', started_at = ${bench.clock.now().toISOString()},
+      lease_until = ${new Date(bench.clock.now().getTime() + 600_000).toISOString()}, input = '{"schemaVersion":1}'::jsonb,
+      input_hash = ${'a'.repeat(64)} where id = ${id}`);
+    return id;
+  }
+  const closeReport = (id: string) =>
+    bench.db.execute(sql`update agent_reports set status = 'failed', outcome_code = 'UNKNOWN', finished_at = ${bench.clock.now().toISOString()},
+      lease_until = null where id = ${id}`);
+
+  it('ogni riga scritta dall’esecuzione, negata e riserva comprese, nasce col rapporto', async () => {
+    const report = await runningReport();
+    try {
+      const api = new FakeLLMProvider('anthropic_api');
+      await assign('rnd', await euEntry(), await entry());
+      const result = await gateway(api).run({ agentReportId: report, organizationId: bench.orgA, agentKey: 'rnd', taskKey: 'rnd.research', request: request() });
+      expect(result).toMatchObject({ status: 'completed', candidate: { role: 'fallback' } });
+      const rows = await callRows(result.callIds);
+      expect(rows.map((r) => [r?.status, r?.agentReportId])).toEqual([
+        ['denied', report],
+        ['completed', report],
+      ]);
+      // il fornitore che lancia: la riga resta del rapporto
+      api.program({ kind: 'throw' });
+      await assign('rnd', await entry());
+      const thrown = await gateway(api).run({ agentReportId: report, organizationId: bench.orgA, agentKey: 'rnd', taskKey: 'rnd.research', request: request() });
+      expect(thrown).toMatchObject({ status: 'failed', code: 'UNKNOWN' });
+      expect((await callRows(thrown.callIds)).map((r) => r?.agentReportId)).toEqual([report]);
+    } finally {
+      await closeReport(report);
+    }
+  });
+
+  it('rapporto di un altro compito o non valido ⇒ nessuna chiamata al fornitore', async () => {
+    const report = await runningReport('rnd.weekly_review');
+    try {
+      const api = new FakeLLMProvider('anthropic_api');
+      await assign('rnd', await entry());
+      const before = api.requests.length;
+      await expect(
+        gateway(api).run({ agentReportId: report, organizationId: bench.orgA, agentKey: 'rnd', taskKey: 'rnd.research', request: request() }),
+      ).rejects.toThrow();
+      await expect(
+        gateway(api).run({ agentReportId: 'non-un-uuid', organizationId: bench.orgA, agentKey: 'rnd', taskKey: 'rnd.research', request: request() }),
+      ).rejects.toThrow(GovernanceError);
+      expect(api.requests.length).toBe(before);
+    } finally {
+      await closeReport(report);
+    }
   });
 });
 
@@ -471,7 +531,7 @@ describe('strade compatibili OpenAI (fornitori finti)', () => {
     const router = new FakeLLMProvider('openrouter');
     const local = new FakeLLMProvider('lmstudio');
     const gw = gateway(router, local);
-    const run = () => gw.run({ organizationId: bench.orgA, agentKey: 'cmo', taskKey: 'cmo.drafting', request: request() });
+    const run = () => gw.run({ agentReportId: null, organizationId: bench.orgA, agentKey: 'cmo', taskKey: 'cmo.drafting', request: request() });
 
     await assign('cmo', await openrouter('global'));
     const denied = await run();
@@ -505,7 +565,7 @@ describe('strade compatibili OpenAI (fornitori finti)', () => {
       usage: { input: 1000, output: 2000, cacheRead: 10_000, cacheWrite: 4000 },
     });
     await assign('rnd', await entry({ route: 'openai', modelId: 'gpt-5.1', routeConfig: { endpoint: 'global' } }));
-    const result = await gateway(api).run({ organizationId: bench.orgA, agentKey: 'rnd', taskKey: 'rnd.research', request: request() });
+    const result = await gateway(api).run({ agentReportId: null, organizationId: bench.orgA, agentKey: 'rnd', taskKey: 'rnd.research', request: request() });
     // (1000×3 + 2000×15 + 10000×3 + 4000×3,75) / 1e6 = 0,078
     expect(result).toMatchObject({ status: 'completed', estimatedCost: '0.0780', candidate: { region: 'us' } });
   });
@@ -517,7 +577,7 @@ describe('strade compatibili OpenAI (fornitori finti)', () => {
     const local = new FakeLLMProvider('lmstudio');
     const primary = await entry({ route: 'openai', modelId: 'gpt-5.1', routeConfig: { endpoint: 'eu' } });
     await assign('cmo', primary, await lmstudio());
-    const result = await gateway(onlyGlobal, local).run({ organizationId: bench.orgA, agentKey: 'cmo', taskKey: 'cmo.drafting', request: request() });
+    const result = await gateway(onlyGlobal, local).run({ agentReportId: null, organizationId: bench.orgA, agentKey: 'cmo', taskKey: 'cmo.drafting', request: request() });
     expect(result).toMatchObject({ status: 'completed', candidate: { role: 'fallback', route: 'lmstudio' } });
     expect(onlyGlobal.requests).toHaveLength(0);
     const rows = await callRows(result.callIds);
@@ -537,7 +597,7 @@ describe('isolamento tra aziende', () => {
       select count(*)::int as n from model_assignments m join agents a on a.id = m.agent_id
       where m.organization_id = ${bench.orgA} and a.key = 'ceo'`);
     expect(mine?.n).toBe(0);
-    const result = await gateway(api).run({ organizationId: bench.orgA, agentKey: 'ceo', taskKey: 'ceo.briefing', request: request() });
+    const result = await gateway(api).run({ agentReportId: null, organizationId: bench.orgA, agentKey: 'ceo', taskKey: 'ceo.briefing', request: request() });
     expect(result).toMatchObject({ status: 'denied', code: 'MODEL_NOT_ASSIGNED' });
   });
 });
@@ -558,7 +618,7 @@ describe('tetto di spesa (azienda B)', () => {
       now: bench.clock.now(),
     });
   const run = (gw: ModelGateway, req: ModelRequest<unknown> = request()) =>
-    gw.run({ organizationId: bench.orgB, agentKey: 'rnd', taskKey: 'rnd.research', request: req });
+    gw.run({ agentReportId: null, organizationId: bench.orgB, agentKey: 'rnd', taskKey: 'rnd.research', request: req });
   const prices = { route: 'anthropic_api', inputPricePerMTok: '3', outputPricePerMTok: '15', priceCurrency: 'USD' };
   /** Prenotazione attesa per la richiesta standard, dalla regola pura. */
   const expectedReservation = (rate = '1') => {

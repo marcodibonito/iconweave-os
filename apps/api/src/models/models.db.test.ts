@@ -24,6 +24,7 @@ import {
   recordDeniedModelCall,
   recordStartedModelCall,
   schema,
+  sql,
 } from '@iconweave/database';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { type Api, type Harness, missingId, NOW, startHarness } from '../testing/crm-harness.js';
@@ -786,6 +787,35 @@ describe('registro delle chiamate', () => {
     expect((await api(`/models/calls/${started}`, { session: h.sessionB })).status).toBe(404);
     expect((await api('/models/calls/abc')).status).toBe(404);
     expect((await api<ListResponse<ModelCallResponse>>('/models/calls', { session: h.sessionB })).body.total).toBe(0);
+
+    // A chi appartiene (puntata 76): queste due non appartengono a nessuno
+    expect(all.body.items.map((c) => c.attribution)).toEqual([{ kind: 'none' }, { kind: 'none' }]);
+    // una chiamata nata col suo rapporto
+    const [report] = await h.db.execute<{ id: string }>(sql`
+      insert into agent_reports (organization_id, agent_id, task_key, requested_by, requested_at)
+      values (${h.organizationA}, ${agent.id}, 'cmo.drafting', ${h.userA}, ${at(3)}) returning id`);
+    const reportId = report?.id as string;
+    await h.db.execute(sql`update agent_reports set status = 'running', started_at = ${at(3)}, lease_until = ${at(60)},
+      input = '{"schemaVersion":1}'::jsonb, input_hash = ${'a'.repeat(64)} where id = ${reportId}`);
+    const linked = await recordDeniedModelCall(h.db, {
+      organizationId: h.organizationA,
+      agentKey: 'cmo',
+      taskKey: 'cmo.drafting',
+      denyCode: 'BUDGET_DAY_EXCEEDED',
+      agentId: agent.id,
+      agentReportId: reportId,
+      now: new Date(at(4)),
+    });
+    await h.db.execute(sql`update agent_reports set status = 'failed', outcome_code = 'UNKNOWN', finished_at = ${at(5)}, lease_until = null where id = ${reportId}`);
+    const byReport = await api<ListResponse<ModelCallResponse>>('/models/calls?attribution=report');
+    expect(byReport.body.items.map((c) => [c.id, c.attribution])).toEqual([[linked, { kind: 'report', reportId, taskKey: 'cmo.drafting' }]]);
+    expect((await api<ModelCallResponse>(`/models/calls/${linked}`)).body.attribution).toEqual({ kind: 'report', reportId, taskKey: 'cmo.drafting' });
+    expect((await api<ListResponse<ModelCallResponse>>('/models/calls?attribution=none')).body.items.map((c) => c.id)).toEqual([started, denied]);
+    expect((await api<ListResponse<ModelCallResponse>>('/models/calls?attribution=comparison')).body.total).toBe(0);
+    expect((await api<ErrorResponse>('/models/calls?attribution=altro')).body).toMatchObject({ code: 'REQUEST_INVALID', field: 'attribution' });
+    // la chiusura del rapporto ha preso la chiamata nel suo elenco
+    const [closed] = await h.db.execute<{ model_call_ids: string[] }>(sql`select model_call_ids from agent_reports where id = ${reportId}`);
+    expect(closed?.model_call_ids).toEqual([linked]);
   });
 });
 

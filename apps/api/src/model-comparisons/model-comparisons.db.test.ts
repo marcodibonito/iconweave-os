@@ -7,6 +7,7 @@ import type {
   ModelComparisonCasesResponse,
   ModelComparisonListItem,
   ModelComparisonPreviewResponse,
+  ModelCallResponse,
   ModelComparisonResponse,
 } from '@iconweave/contracts';
 import { BENCHMARK_CASE_KEYS, MODEL_COMPARISON_QUEUE } from '@iconweave/contracts';
@@ -18,6 +19,7 @@ import {
   finishComparisonItem,
   insertModelBudgetVersion,
   type ModelComparisonSend,
+  recordDeniedModelCall,
   schema,
   sql,
 } from '@iconweave/database';
@@ -203,6 +205,19 @@ describe('voti, scoperta e annullamento', () => {
     const claim = await claimNextComparisonItem(h.db, { organizationId: h.organizationA, comparisonId, now: new Date(NOW) });
     if (claim.status !== 'claimed') throw new Error('nessuna riga');
     const itemId = claim.claimed.item.id;
+    // Costi attribuiti (puntata 76): una chiamata della riga si legge «attribuita a un confronto» nel registro.
+    const callId = await recordDeniedModelCall(h.db, {
+      organizationId: h.organizationA,
+      agentKey: 'benchmark',
+      taskKey: `benchmark.${claim.claimed.item.caseKey}`,
+      denyCode: 'COMPARISON_CAP_REACHED',
+      comparisonItemId: itemId,
+      now: new Date(NOW),
+    });
+    const attributed = await api<ListResponse<ModelCallResponse>>('/models/calls?attribution=comparison');
+    expect(attributed.body.items.map((item) => [item.id, item.attribution])).toEqual([[callId, { kind: 'comparison', comparisonId, itemId }]]);
+    expect((await api<ModelCallResponse>(`/models/calls/${callId}`)).body.attribution).toEqual({ kind: 'comparison', comparisonId, itemId });
+    expect((await api<ListResponse<ModelCallResponse>>('/models/calls?attribution=none')).body.items.map((item) => item.id)).not.toContain(callId);
     const output = { label: 'richiesta_offerta', confidence: 'alta', reason: 'Chiede un preventivo.' };
     await finishComparisonItem(h.db, noSend, { organizationId: h.organizationA, itemId, now: new Date(NOW), outcome: { status: 'completed', output } });
 

@@ -50,6 +50,8 @@ export interface GoNoGoEvidenceChangeResponse {
   hashMatches: boolean | null;
   snapshotEvaluatedAt: string | null;
   changes: Array<{ code: string; before: GoNoGoOutcomeOrAbsentValue; now: GoNoGoOutcomeOrAbsentValue }>;
+  /** Evidenze del sistema aggiunte al catalogo dopo il verbale: non sono «cambiate», il verbale non le ha mai viste. */
+  added: string[];
 }
 
 export interface GoNoGoGateResponse {

@@ -313,18 +313,24 @@ export function DataTable<Row>({
   caption,
   rowClassName,
   footer,
+  wrapClassName,
 }: {
   rows: readonly Row[];
   columns: ReadonlyArray<Column<Row>>;
   rowKey: (row: Row) => string;
   caption: string;
+  /**
+   * Classi in più del riquadro (oltre a `ui-table-wrap`), per esempio `ui-card-table calls-table`: forma a schede
+   * secondo la larghezza del riquadro invece che della finestra.
+   */
+  wrapClassName?: string;
   /** Classe della riga, per evidenziarne alcune (per esempio le azioni con esito incerto). */
   rowClassName?: (row: Row) => string | undefined;
   /** Righe di piede (`<tr>` dentro `<tfoot>`), per esempio i totali dell'elenco. */
   footer?: ReactNode;
 }) {
   return (
-    <div className="ui-table-wrap">
+    <div className={cx('ui-table-wrap', wrapClassName)}>
       <table className="ui-table">
         <caption className="sr-only">{caption}</caption>
         <thead>

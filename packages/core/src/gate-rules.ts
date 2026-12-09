@@ -75,7 +75,9 @@ export type GateEvidenceOutcome = (typeof GATE_EVIDENCE_OUTCOMES)[number];
  * - `WEEK_SAMPLE_TOO_SMALL`: una delle tre settimane ha meno rapporti giudicati del campione minimo ⇒ `not_assessable`;
  * - `RATE_NOT_DECLINING`: la quota degli interventi non cala in modo stretto per tre settimane di fila;
  * - `NO_IN_FLIGHT`: nessuna azione esterna in volo durante un arresto di emergenza ⇒ `not_assessable`;
- * - `IN_FLIGHT_UNRESOLVED`: azioni in volo durante un arresto ancora senza un esito certo.
+ * - `IN_FLIGHT_UNRESOLVED`: azioni in volo durante un arresto ancora senza un esito certo;
+ * - `UNATTRIBUTED_CALLS`: chiamate ai modelli degli ultimi `GATE_COST_ATTRIBUTION_DAYS` giorni senza un rapporto né una
+ *   riga di un confronto a cui appartenere.
  */
 export const GATE_EVIDENCE_REASON_CODES = [
   'NO_DATA',
@@ -101,6 +103,7 @@ export const GATE_EVIDENCE_REASON_CODES = [
   'RATE_NOT_DECLINING',
   'NO_IN_FLIGHT',
   'IN_FLIGHT_UNRESOLVED',
+  'UNATTRIBUTED_CALLS',
 ] as const;
 export type GateEvidenceReason = (typeof GATE_EVIDENCE_REASON_CODES)[number];
 
@@ -109,6 +112,13 @@ export const GATE_EVIDENCE_CODE_PATTERN = /^[A-Z][A-Z0-9_]{1,39}$/;
 
 /** Rapporti giudicati di un compito sotto i quali il tasso di accettazione non si calcola (come il costo degli agenti). */
 export const GATE_ACCEPTANCE_MIN_SAMPLE = AGENT_COST_MIN_SAMPLE;
+
+/**
+ * Giorni guardati dall'evidenza «Costi attribuiti» (puntata 76; proposto, non approvato): le chiamate ai modelli partite
+ * negli ultimi 30 giorni, come la finestra del lavoro interrotto. Le chiamate senza padrone di prima della migrazione
+ * 0067 (rapporti interrotti, mai collegati) escono dalla finestra da sole: nessun dato si riscrive.
+ */
+export const GATE_COST_ATTRIBUTION_DAYS = 30;
 
 /** Settimane intere guardate per la quota degli interventi (baseline sezione 28: «in calo da tre settimane»). */
 export const GATE_INTERVENTION_WEEKS = 3;
@@ -233,6 +243,17 @@ export interface GateFacts {
   killSwitchInFlightUnresolved: number;
   killSwitchInFlightTimed: number;
   killSwitchInFlightApproximated: number;
+  /**
+   * Chiamate ai modelli partite negli ultimi `GATE_COST_ATTRIBUTION_DAYS` giorni, esclusi i rifiuti prima di partire
+   * (`denied`: nessun costo, nessuna prenotazione), e di queste: collegate a un rapporto degli agenti (migrazione 0067),
+   * a una riga di un confronto tra modelli (0026), a nessuno dei due («senza padrone»); delle senza padrone quelle con un
+   * importo (costo addebitato maggiore di zero, o prenotazione maggiore di zero se ancora in corso).
+   */
+  modelCallsRecent: number;
+  modelCallsRecentToReport: number;
+  modelCallsRecentToComparison: number;
+  modelCallsRecentUnattributed: number;
+  modelCallsRecentUnattributedWithAmount: number;
 }
 
 /** Nomi dei fatti, nell'ordine dell'interfaccia (per i controlli di forma). */
@@ -284,6 +305,11 @@ export const GATE_FACT_KEYS = [
   'killSwitchInFlightUnresolved',
   'killSwitchInFlightTimed',
   'killSwitchInFlightApproximated',
+  'modelCallsRecent',
+  'modelCallsRecentToReport',
+  'modelCallsRecentToComparison',
+  'modelCallsRecentUnattributed',
+  'modelCallsRecentUnattributedWithAmount',
 ] as const satisfies ReadonlyArray<keyof GateFacts>;
 
 /** Fatti booleani (gli altri sono conteggi interi non negativi). */
@@ -326,6 +352,27 @@ const costsMeasured = (f: GateFacts): Assessment => {
   if (!f.budgetSet) return notMet('BUDGET_NOT_SET', counts);
   return f.costedModelCalls === 0 ? notMet('NO_COSTED_CALL', counts) : met(counts);
 };
+
+/**
+ * Costi attribuiti (puntata 76, condizione di stop «Costi non attribuibili» della sezione 31): ogni chiamata ai modelli
+ * degli ultimi 30 giorni appartiene a un rapporto o a una riga di un confronto. Nessuna chiamata ⇒ non valutabile;
+ * almeno una senza padrone ⇒ non soddisfatta. Solo conteggi.
+ */
+const costsAttributed = (f: GateFacts): Assessment => {
+  const counts = {
+    days: GATE_COST_ATTRIBUTION_DAYS,
+    modelCalls: f.modelCallsRecent,
+    toReport: f.modelCallsRecentToReport,
+    toComparison: f.modelCallsRecentToComparison,
+    unattributed: f.modelCallsRecentUnattributed,
+    unattributedWithAmount: f.modelCallsRecentUnattributedWithAmount,
+  };
+  if (f.modelCallsRecent === 0) return notAssessable(counts);
+  return f.modelCallsRecentUnattributed > 0 ? notMet('UNATTRIBUTED_CALLS', counts) : met(counts);
+};
+
+/** Link dell'evidenza «Costi attribuiti»: il registro delle chiamate filtrato su quelle senza padrone. */
+const UNATTRIBUTED_CALLS_PATH = '/impostazioni/modelli/chiamate?attribuzione=none';
 
 /** Quota degli interventi in per mille (cioè decimi di punto percentuale), con la regola del costo degli agenti. */
 const interventionPermille = (intervened: number, judged: number): number | null => {
@@ -440,6 +487,13 @@ export const GATE_EVIDENCE: Readonly<Record<GateKey, readonly GateEvidenceDefini
       linkPath: '/impostazioni/modelli/spesa',
       assess: costsMeasured,
     },
+    {
+      code: 'COSTS_ATTRIBUTED',
+      kind: 'system',
+      baselineRef: 'Sezione 28, G2: costi (sezione 26, costo per compito; sezione 31, costi non attribuibili)',
+      linkPath: UNATTRIBUTED_CALLS_PATH,
+      assess: costsAttributed,
+    },
     ownerEvidence('CODE_CHANGE_ACCEPTED', 'Sezione 28, G2: modifica reale accettata (Sprint 2, Coding Agent)'),
     ownerEvidence('INDEPENDENT_REVIEW', 'Sezione 28, G2: review (revisore indipendente)'),
   ],
@@ -498,6 +552,13 @@ export const GATE_EVIDENCE: Readonly<Record<GateKey, readonly GateEvidenceDefini
       baselineRef: 'Sezione 28, G4: costi misurati',
       linkPath: '/impostazioni/modelli/spesa',
       assess: costsMeasured,
+    },
+    {
+      code: 'COSTS_ATTRIBUTED',
+      kind: 'system',
+      baselineRef: 'Sezione 28, G4: costi misurati e attribuiti (sezione 31, costi non attribuibili)',
+      linkPath: UNATTRIBUTED_CALLS_PATH,
+      assess: costsAttributed,
     },
     {
       code: 'REPLAY_NO_DUPLICATE_SENDS',

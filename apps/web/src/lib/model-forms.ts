@@ -5,6 +5,7 @@
 import {
   isModelEndpointRoute,
   MODEL_AGENT_KEY_VALUES,
+  MODEL_CALL_ATTRIBUTION_KINDS,
   MODEL_CALL_STATUSES,
   MODEL_DATA_CLASSES,
   MODEL_DATA_REGIONS,
@@ -401,6 +402,7 @@ export const CALL_FILTERS: readonly FilterSpec[] = [
   { param: 'compito', apiParam: 'taskKey', values: MODEL_TASK_KEYS },
   { param: 'esito', apiParam: 'status', values: MODEL_CALL_STATUSES },
   { param: 'forzate', apiParam: 'forced', values: ['true', 'false'] },
+  { param: 'attribuzione', apiParam: 'attribution', values: MODEL_CALL_ATTRIBUTION_KINDS },
 ];
 
 export const CATALOG_FILTERS: readonly FilterSpec[] = [{ param: 'attive', apiParam: 'active', values: ['true', 'false'] }];

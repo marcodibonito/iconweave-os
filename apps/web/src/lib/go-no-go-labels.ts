@@ -70,6 +70,18 @@ export function goNoGoHashText(hashMatches: boolean | null): string | null {
     : 'L’impronta ricalcolata sulla fotografia è diversa da quella del verbale: guarda il verbale.';
 }
 
+/**
+ * Evidenze aggiunte al catalogo dopo il verbale (puntata 76): non sono cambiate, il verbale non le ha mai viste. Una
+ * riga con i titoli, oppure null se non ce ne sono.
+ */
+export function goNoGoAddedText(titles: readonly string[]): string | null {
+  if (titles.length === 0) return null;
+  const list = titles.join(', ');
+  return titles.length === 1
+    ? `Evidenza aggiunta dopo il verbale, che quindi non l’ha vista: ${list}.`
+    : `Evidenze aggiunte dopo il verbale, che quindi non le ha viste: ${list}.`;
+}
+
 /** Riepilogo in una riga di che cosa manca. */
 export function goNoGoMissingSummary(missing: GoNoGoResponse['missing']): string {
   const parts = [

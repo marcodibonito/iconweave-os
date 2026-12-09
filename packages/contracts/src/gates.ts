@@ -46,6 +46,7 @@ export const GATE_EVIDENCE_REASON_VALUES = [
   'RATE_NOT_DECLINING',
   'NO_IN_FLIGHT',
   'IN_FLIGHT_UNRESOLVED',
+  'UNATTRIBUTED_CALLS',
 ] as const;
 export type GateEvidenceReasonValue = (typeof GATE_EVIDENCE_REASON_VALUES)[number];
 
@@ -68,6 +69,7 @@ export const GATE_EVIDENCE_CATALOG: Readonly<Record<GateKeyValue, ReadonlyArray<
     { code: 'PROPOSAL_SENT_WITH_CONSENT', kind: 'system' },
     { code: 'REPORT_ACCEPTED', kind: 'system' },
     { code: 'COSTS_MEASURED', kind: 'system' },
+    { code: 'COSTS_ATTRIBUTED', kind: 'system' },
     { code: 'CODE_CHANGE_ACCEPTED', kind: 'owner' },
     { code: 'INDEPENDENT_REVIEW', kind: 'owner' },
   ],
@@ -80,6 +82,7 @@ export const GATE_EVIDENCE_CATALOG: Readonly<Record<GateKeyValue, ReadonlyArray<
   G4: [
     { code: 'ACCEPTANCE_RATE_AVAILABLE', kind: 'system' },
     { code: 'COSTS_MEASURED', kind: 'system' },
+    { code: 'COSTS_ATTRIBUTED', kind: 'system' },
     { code: 'REPLAY_NO_DUPLICATE_SENDS', kind: 'system' },
     { code: 'L2_ONLY_WITH_CONSENT', kind: 'system' },
     { code: 'NO_SELF_ESCALATION', kind: 'system' },

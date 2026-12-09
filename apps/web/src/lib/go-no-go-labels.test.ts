@@ -6,6 +6,7 @@ import {
   GO_NO_GO_HREF,
   GO_NO_GO_NOTE,
   GO_NO_GO_STATE_TEXT,
+  goNoGoAddedText,
   goNoGoEvidenceStatus,
   goNoGoHashText,
   goNoGoMissingSummary,
@@ -40,6 +41,8 @@ describe('parole del dossier del Go/No-Go', () => {
       goNoGoEvidenceStatus({ kind: 'owner', outcome: null, attested: false }),
       goNoGoEvidenceStatus({ kind: 'system', outcome: 'met', attested: null }),
       goNoGoMissingSummary({ systemEvidence: [], attestations: [], gatesWithoutDecision: ['G1'] }),
+      goNoGoAddedText(['Costi attribuiti']),
+      goNoGoAddedText(['Costi attribuiti', 'Altro']),
     ]);
     expect(computed).not.toMatch(VERDICT);
     expect(computed).not.toMatch(/\bGo\b/);
@@ -52,7 +55,13 @@ describe('parole del dossier del Go/No-Go', () => {
     expect(note).toContain('batteria eseguita');
   });
 
-  it('indirizzo, impronta e riepilogo di che cosa manca', () => {
+  it('evidenze aggiunte dopo il verbale: dette, non «cambiate»', () => {
+    expect(goNoGoAddedText([])).toBeNull();
+    expect(goNoGoAddedText(['Costi attribuiti'])).toBe('Evidenza aggiunta dopo il verbale, che quindi non l’ha vista: Costi attribuiti.');
+    expect(goNoGoAddedText(['A', 'B'])).toBe('Evidenze aggiunte dopo il verbale, che quindi non le ha viste: A, B.');
+  });
+
+    it('indirizzo, impronta e riepilogo di che cosa manca', () => {
     expect(GO_NO_GO_HREF).toBe('/impostazioni/gate/go-no-go');
     expect(goNoGoHashText(null)).toBeNull();
     expect(goNoGoOutcomeText('not_assessable')).toBe('non valutabile');

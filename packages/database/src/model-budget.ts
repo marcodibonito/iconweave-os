@@ -229,6 +229,7 @@ export async function reserveModelCall(
         overrideId: target.overrideId,
         attempt: target.attempt,
         comparisonItemId: target.comparisonItemId ?? null,
+        agentReportId: target.agentReportId ?? null,
         status: 'started',
         startedAt: now.toISOString(),
         budgetVersionId: limits.versionId,

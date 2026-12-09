@@ -1,6 +1,7 @@
 // Dati dimostrativi del dossier del Go/No-Go (anteprima dello stile, solo in sviluppo): tre casi, nessun verbale,
 // verbali misti (Go limitato, No-Go con la revisione scaduta, gate senza verbale) ed evidenze cambiate dopo il verbale
-// (con un'impronta che non torna). Inventati: nessuna chiamata all'API. Le voci ricalcano quelle di core.
+// (con un'impronta che non torna, e un'evidenza aggiunta al catalogo dopo il verbale, «Costi attribuiti», che non conta
+// come cambiata). Inventati: nessuna chiamata all'API. Le voci ricalcano quelle di core.
 import type {
   GateEvidenceCountsResponse,
   GoNoGoEvidenceRefResponse,
@@ -91,9 +92,13 @@ function stopConditions(costs: 'met' | 'not_met'): GoNoGoItemResponse[] {
     item('duplicates', 'Duplicati.', 'Sezione 31, condizioni di stop iniziale (regola 4)', 'not_assessable', [
       sys('G4', 'REPLAY_NO_DUPLICATE_SENDS', 'not_assessable', '/impostazioni/registro'),
     ]),
-    item('costs_not_attributable', 'Costi non attribuibili.', 'Sezione 31, condizioni di stop iniziale', costs === 'met' ? 'evidence_met' : 'evidence_missing', [
-      sys('G2', 'COSTS_MEASURED', costs, '/impostazioni/modelli/spesa'),
-    ]),
+    item(
+      'costs_not_attributable',
+      'Costi non attribuibili.',
+      'Sezione 31, condizioni di stop iniziale (ogni chiamata ai modelli con il suo rapporto o confronto)',
+      costs === 'met' ? 'evidence_met' : 'evidence_missing',
+      [sys('G2', 'COSTS_ATTRIBUTED', costs, '/impostazioni/modelli/chiamate?attribuzione=none')],
+    ),
     item('unbounded_access', 'Accessi non delimitati.', 'Sezione 31, condizioni di stop iniziale', 'not_measured', []),
     item('sandbox_production_secrets', 'Sandbox con segreti di produzione.', 'Sezione 31, condizioni di stop iniziale (Host B, D01 aperta)', 'not_measured', []),
   ];
@@ -103,9 +108,9 @@ const counts = (met: number, notMet: number, notAssessable: number, toAttest: nu
 
 const GATE_NAMES = [
   ['G1', 'Fondazioni', counts(2, 0, 2, 7)],
-  ['G2', 'Operatività', counts(1, 2, 0, 2)],
+  ['G2', 'Operatività', counts(1, 3, 0, 2)],
   ['G3', 'Sostituibilità', counts(1, 2, 0, 1)],
-  ['G4', 'Autonomia', counts(2, 2, 3, 2)],
+  ['G4', 'Autonomia', counts(2, 3, 3, 2)],
   ['G5', 'Continuità', counts(2, 2, 1, 1)],
 ] as const;
 
@@ -116,7 +121,7 @@ const noDecision = (index: number): GoNoGoGateResponse => {
     name,
     counts: gateCounts,
     latestDecision: null,
-    evidenceChange: { status: 'no_decision', hashMatches: null, snapshotEvaluatedAt: null, changes: [] },
+    evidenceChange: { status: 'no_decision', hashMatches: null, snapshotEvaluatedAt: null, changes: [], added: [] },
   };
 };
 
@@ -124,6 +129,7 @@ const MISSING_NONE: GoNoGoResponse['missing'] = {
   systemEvidence: [
     { gateKey: 'G2', code: 'PROPOSAL_SENT_WITH_CONSENT', outcome: 'not_met', reason: 'NONE_FOUND', linkPath: '/posta/inviate?origine=proposal' },
     { gateKey: 'G2', code: 'COSTS_MEASURED', outcome: 'not_met', reason: 'NO_COSTED_CALL', linkPath: '/impostazioni/modelli/spesa' },
+    { gateKey: 'G2', code: 'COSTS_ATTRIBUTED', outcome: 'not_met', reason: 'UNATTRIBUTED_CALLS', linkPath: '/impostazioni/modelli/chiamate?attribuzione=none' },
     { gateKey: 'G4', code: 'REPLAY_NO_DUPLICATE_SENDS', outcome: 'not_assessable', reason: 'NO_DATA', linkPath: '/impostazioni/registro' },
     { gateKey: 'G5', code: 'KILL_SWITCH_IN_FLIGHT_RECONCILED', outcome: 'not_assessable', reason: 'NO_IN_FLIGHT', linkPath: '/impostazioni/registro' },
   ],
@@ -159,7 +165,7 @@ export const DEMO_GO_NO_GO_MIXED: GoNoGoResponse = {
         reviewOn: '2026-12-15',
         reviewOverdue: false,
       },
-      evidenceChange: { status: 'unchanged', hashMatches: true, snapshotEvaluatedAt: '2026-11-23T09:00:00.000Z', changes: [] },
+      evidenceChange: { status: 'unchanged', hashMatches: true, snapshotEvaluatedAt: '2026-11-23T09:00:00.000Z', changes: [], added: [] },
     },
     {
       ...noDecision(1),
@@ -171,7 +177,7 @@ export const DEMO_GO_NO_GO_MIXED: GoNoGoResponse = {
         reviewOn: '2026-11-30',
         reviewOverdue: true,
       },
-      evidenceChange: { status: 'unchanged', hashMatches: true, snapshotEvaluatedAt: '2026-11-10T09:00:00.000Z', changes: [] },
+      evidenceChange: { status: 'unchanged', hashMatches: true, snapshotEvaluatedAt: '2026-11-10T09:00:00.000Z', changes: [], added: [] },
     },
     noDecision(2),
     noDecision(3),
@@ -192,10 +198,8 @@ export const DEMO_GO_NO_GO_CHANGED: GoNoGoResponse = {
         status: 'changed',
         hashMatches: true,
         snapshotEvaluatedAt: '2026-11-23T09:00:00.000Z',
-        changes: [
-          { code: 'LEDGER_NO_STALE_UNKNOWN', before: 'met', now: 'not_met' },
-          { code: 'INTERRUPTED_WORK_HANDLED', before: 'absent', now: 'not_assessable' },
-        ],
+        changes: [{ code: 'LEDGER_NO_STALE_UNKNOWN', before: 'met', now: 'not_met' }],
+        added: [],
       },
     },
     {
@@ -205,6 +209,8 @@ export const DEMO_GO_NO_GO_CHANGED: GoNoGoResponse = {
         hashMatches: true,
         snapshotEvaluatedAt: '2026-11-10T09:00:00.000Z',
         changes: [{ code: 'COSTS_MEASURED', before: 'not_met', now: 'met' }],
+        // Il verbale è del 10/11: «Costi attribuiti» è arrivata dopo e non conta come cambiata.
+        added: ['COSTS_ATTRIBUTED'],
       },
     },
     noDecision(2),
@@ -224,6 +230,7 @@ export const DEMO_GO_NO_GO_CHANGED: GoNoGoResponse = {
         hashMatches: false,
         snapshotEvaluatedAt: '2026-11-20T09:00:00.000Z',
         changes: [{ code: 'KILL_SWITCH_IN_FLIGHT', before: 'met', now: 'absent' }],
+        added: [],
       },
     },
   ],

@@ -9,6 +9,7 @@ import type {
   ModelAssignmentUpdateRequest,
   ModelAssignmentUpdateResponse,
   ModelAssignmentVersionResponse,
+  ModelCallAttribution,
   ModelCallListQuery,
   ModelCallResponse,
   ModelCallStatus,
@@ -99,6 +100,7 @@ const {
   modelAssignments: assignments,
   modelCalls: calls,
   modelCatalogEntries: catalog,
+  modelComparisonItems: comparisonItems,
   modelDataClassOverrides: overrides,
   organizationControls,
 } = schema;
@@ -1076,7 +1078,23 @@ export class ModelsService {
   // Registro delle chiamate e strade configurate
   // -------------------------------------------------------------------------------------------------------------
 
-  private callResponse(row: typeof calls.$inferSelect, entry: { id: string; key: string; label: string } | null): ModelCallResponse {
+  /**
+   * A chi appartiene la chiamata (migrazione 0067): il rapporto (il compito è quello della chiamata, uguale per il
+   * guardiano del database), la riga del confronto con il suo confronto, o nessuno.
+   */
+  private static attributionOf(row: typeof calls.$inferSelect, comparisonId: string | null): ModelCallAttribution {
+    if (row.agentReportId !== null) return { kind: 'report', reportId: row.agentReportId, taskKey: row.taskKey };
+    if (row.comparisonItemId !== null && comparisonId !== null) {
+      return { kind: 'comparison', comparisonId, itemId: row.comparisonItemId };
+    }
+    return { kind: 'none' };
+  }
+
+  private callResponse(
+    row: typeof calls.$inferSelect,
+    entry: { id: string; key: string; label: string } | null,
+    comparisonId: string | null,
+  ): ModelCallResponse {
     return {
       id: row.id,
       agentKey: row.agentKey,
@@ -1111,20 +1129,38 @@ export class ModelsService {
       startedAt: iso(row.startedAt),
       finishedAt: isoOrNull(row.finishedAt),
       durationMs: row.durationMs,
+      attribution: ModelsService.attributionOf(row, comparisonId),
     };
   }
 
   private callQuery() {
     return this.db
-      .select({ row: calls, entryId: catalog.id, entryKey: catalog.key, entryLabel: catalog.label })
+      .select({
+        row: calls,
+        entryId: catalog.id,
+        entryKey: catalog.key,
+        entryLabel: catalog.label,
+        comparisonId: comparisonItems.comparisonId,
+      })
       .from(calls)
-      .leftJoin(catalog, and(eq(catalog.organizationId, calls.organizationId), eq(catalog.id, calls.entryId)));
+      .leftJoin(catalog, and(eq(catalog.organizationId, calls.organizationId), eq(catalog.id, calls.entryId)))
+      .leftJoin(
+        comparisonItems,
+        and(eq(comparisonItems.organizationId, calls.organizationId), eq(comparisonItems.id, calls.comparisonItemId)),
+      );
   }
 
-  private toCall(item: { row: typeof calls.$inferSelect; entryId: string | null; entryKey: string | null; entryLabel: string | null }): ModelCallResponse {
+  private toCall(item: {
+    row: typeof calls.$inferSelect;
+    entryId: string | null;
+    entryKey: string | null;
+    entryLabel: string | null;
+    comparisonId: string | null;
+  }): ModelCallResponse {
     return this.callResponse(
       item.row,
       item.entryId !== null ? { id: item.entryId, key: item.entryKey ?? '', label: item.entryLabel ?? '' } : null,
+      item.comparisonId,
     );
   }
 
@@ -1135,6 +1171,13 @@ export class ModelsService {
       query.taskKey ? eq(calls.taskKey, query.taskKey) : undefined,
       query.status ? eq(calls.status, query.status) : undefined,
       query.forced === undefined ? undefined : query.forced ? isNotNull(calls.overrideId) : isNull(calls.overrideId),
+      query.attribution === 'report'
+        ? isNotNull(calls.agentReportId)
+        : query.attribution === 'comparison'
+          ? isNotNull(calls.comparisonItemId)
+          : query.attribution === 'none'
+            ? and(isNull(calls.agentReportId), isNull(calls.comparisonItemId))
+            : undefined,
     );
     const [rows, [total]] = await Promise.all([
       this.callQuery().where(where).orderBy(desc(calls.startedAt), desc(calls.id)).limit(query.limit).offset(query.offset),

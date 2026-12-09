@@ -1,4 +1,4 @@
-import { GATE_ACCEPTANCE_MIN_SAMPLE, GATE_RESTORE_RECENT_DAYS, type GateFacts, gateInterventionWeeks } from '@iconweave/core';
+import { GATE_ACCEPTANCE_MIN_SAMPLE, GATE_COST_ATTRIBUTION_DAYS, GATE_RESTORE_RECENT_DAYS, type GateFacts, gateInterventionWeeks } from '@iconweave/core';
 import { sql } from 'drizzle-orm';
 import type { Database } from './index.js';
 import { readInterruptedWorkIn } from './interrupted-work.js';
@@ -220,6 +220,21 @@ export async function readGateFactsIn(tx: GateFactsExecutor, input: GateFactsInp
            count(*) filter (where not timed)::int as approximated
     from flying`);
 
+  // Costi attribuiti (puntata 76): chiamate partite negli ultimi `GATE_COST_ATTRIBUTION_DAYS` giorni, esclusi i rifiuti
+  // prima di partire (`denied`: nessun costo né prenotazione), per padrone: un rapporto (migrazione 0067), una riga di un
+  // confronto (0026) o nessuno. Delle senza padrone quelle con un importo: costo addebitato maggiore di zero o, se ancora
+  // in corso, prenotazione maggiore di zero.
+  const attributionLimit = new Date(input.now.getTime() - GATE_COST_ATTRIBUTION_DAYS * 86_400_000).toISOString();
+  const [attribution] = await tx.execute<{ calls: number; report: number; comparison: number; none: number; none_amount: number }>(sql`
+    select count(*)::int as calls,
+           count(*) filter (where agent_report_id is not null)::int as report,
+           count(*) filter (where comparison_item_id is not null)::int as comparison,
+           count(*) filter (where agent_report_id is null and comparison_item_id is null)::int as none,
+           count(*) filter (where agent_report_id is null and comparison_item_id is null
+             and (coalesce(cost_eur, 0) > 0 or (status = 'started' and coalesce(reserved_eur, 0) > 0)))::int as none_amount
+    from model_calls
+    where organization_id = ${organizationId} and status <> 'denied' and started_at >= ${attributionLimit}::timestamptz`);
+
   return {
     policyVersions: n(policy?.versions),
     approvalsConsumed: n(policy?.consumed),
@@ -268,5 +283,10 @@ export async function readGateFactsIn(tx: GateFactsExecutor, input: GateFactsInp
     killSwitchInFlightUnresolved: n(inFlight?.unresolved),
     killSwitchInFlightTimed: n(inFlight?.timed),
     killSwitchInFlightApproximated: n(inFlight?.approximated),
+    modelCallsRecent: n(attribution?.calls),
+    modelCallsRecentToReport: n(attribution?.report),
+    modelCallsRecentToComparison: n(attribution?.comparison),
+    modelCallsRecentUnattributed: n(attribution?.none),
+    modelCallsRecentUnattributedWithAmount: n(attribution?.none_amount),
   };
 }

@@ -14,10 +14,12 @@ import {
   insertModelBudgetVersion,
   loadAgentReport,
   readSystemReportFacts,
+  registerWorkerInstance,
   requestAgentReport,
   schema,
   seedOwner,
   sql,
+  stopWorkerInstance,
 } from '@iconweave/database';
 import { createTestDatabase, type TestDatabase } from '@iconweave/database/testing';
 import { ModelGateway, setEmergencyStop } from '@iconweave/integrations';
@@ -298,6 +300,58 @@ describe('rapporto tecnico del CTO', () => {
     provider.program({ kind: 'complete', text: JSON.stringify(REPORT) });
     expect((await runner.run(job(A, next.id)))?.status).toBe('completed');
     expect(provider.requests.length).toBe(before + 1);
+  });
+
+  // Costi attribuiti (migrazione 0067, puntata 76): ogni chiamata nasce col rapporto e la chiusura la ritrova da sé.
+  it('costi attribuiti: il fornitore lancia ⇒ la chiamata è del rapporto e nel suo elenco', async () => {
+    const report = await request();
+    provider.program({ kind: 'throw' });
+    const row = await runner.run(job(A, report.id));
+    expect(row).toMatchObject({ status: 'failed', outcomeCode: 'UNKNOWN' });
+    expect(row?.modelCallIds).toHaveLength(1);
+    const [call] = await db.select().from(schema.modelCalls).where(eq(schema.modelCalls.id, row?.modelCallIds[0] as string));
+    expect(call).toMatchObject({ agentReportId: report.id, status: 'failed', errorCode: 'UNKNOWN' });
+  });
+
+  it('costi attribuiti: la porta lancia dopo aver scritto la chiamata (runner `modelCallIds: []`) ⇒ la chiamata resta nel rapporto', async () => {
+    const throwing = {
+      run: async (input: Parameters<ModelGateway['run']>[0]) => {
+        await gateway.run(input);
+        throw new Error('database non raggiungibile (simulato)');
+      },
+    };
+    const brittle = new AgentReportRunner({ db, gateway: throwing, logger, clock });
+    const report = await request();
+    provider.program({ kind: 'complete', text: JSON.stringify(REPORT) });
+    const before = provider.requests.length;
+    const row = await brittle.run(job(A, report.id));
+    expect(row).toMatchObject({ status: 'failed', outcomeCode: 'UNKNOWN' });
+    // nessun secondo tentativo
+    expect(provider.requests.length).toBe(before + 1);
+    const calls = await db.select().from(schema.modelCalls).where(eq(schema.modelCalls.agentReportId, report.id));
+    expect(calls).toHaveLength(1);
+    expect(row?.modelCallIds).toEqual(calls.map((item) => item.id));
+  });
+
+  it('costi attribuiti: il worker si ferma a metà chiamata ⇒ WORKER_STOPPED con la chiamata in volo nel suo elenco', async () => {
+    const instance = (await registerWorkerInstance(db, { now: clock.now(), codeVersion: '0067_prova', hostHash: '0123456789ab' })).id;
+    const stopping = new AgentReportRunner({ db, gateway, logger, clock, workerInstanceId: instance });
+    const report = await request();
+    provider.program({ kind: 'hang', then: { kind: 'complete', text: JSON.stringify(REPORT) } });
+    const before = provider.requests.length;
+    const pending = stopping.run(job(A, report.id));
+    await callsReach(before + 1);
+    await stopWorkerInstance(db, { id: instance, now: clock.now() });
+    const stopped = await loadAgentReport(db, A.org, report.id);
+    expect(stopped).toMatchObject({ status: 'failed', outcomeCode: 'WORKER_STOPPED' });
+    expect(stopped?.modelCallIds).toHaveLength(1);
+    const [inFlight] = await db.select().from(schema.modelCalls).where(eq(schema.modelCalls.id, stopped?.modelCallIds[0] as string));
+    expect(inFlight).toMatchObject({ agentReportId: report.id, status: 'started' });
+    provider.release();
+    // l'esito tardivo si scarta, il rapporto finito non cambia; nessuna chiamata nuova
+    expect(await pending).toMatchObject({ status: 'failed', outcomeCode: 'WORKER_STOPPED' });
+    expect(provider.requests.length).toBe(before + 1);
+    expect((await loadAgentReport(db, A.org, report.id))?.modelCallIds).toEqual(stopped?.modelCallIds);
   });
 
   it('isolamento: il lavoro con l’azienda sbagliata non fa nulla', async () => {

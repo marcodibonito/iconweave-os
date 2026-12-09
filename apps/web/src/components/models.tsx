@@ -3,6 +3,8 @@
 // esiti li calcola l'API. Testi dei dati (motivi, nomi delle voci) sempre come testo semplice.
 import type {
   ModelAgentAssignmentResponse,
+  ModelCallAttribution,
+  ModelCallResponse,
   ModelAssignmentsResponse,
   ModelCallStatus,
   ModelCatalogEntryResponse,
@@ -14,7 +16,11 @@ import type {
 } from '@iconweave/contracts';
 import Link from 'next/link';
 import { formatDateTime } from '../lib/format';
+import { callEurText } from '../lib/model-budget-labels';
+import { callAttributionView } from '../lib/model-call-attribution-labels';
+import { comparisonTaskText } from '../lib/model-comparison-labels';
 import {
+  agentText,
   blockedBandText,
   blockedRows,
   CALL_STATUS,
@@ -36,6 +42,7 @@ import {
   pricesText,
   REGION_TEXT,
   regionReason,
+  regionText,
   RETENTION_TEXT,
   ROLE_TEXT,
   ROUTE_KEYS,
@@ -229,6 +236,59 @@ export function OverrideStatusPill({ status }: { status: ModelOverrideStatus }) 
 
 export function CallStatusPill({ status }: { status: ModelCallStatus }) {
   return <Pill tone={CALL_STATUS[status].tone}>{CALL_STATUS[status].label}</Pill>;
+}
+
+/**
+ * A chi appartiene la chiamata (puntata 76): rimando al rapporto o al confronto, oppure «Nessuno» in evidenza (un costo
+ * non attribuito a un compito).
+ */
+export function CallAttribution({ attribution, taskLabel = null }: { attribution: ModelCallAttribution; taskLabel?: string | null }) {
+  const view = callAttributionView(attribution, taskLabel);
+  if (view.href === null) return <Pill tone="orange">{view.label}</Pill>;
+  return <Link href={view.href}>{view.label}</Link>;
+}
+
+const CALLS_BASE = '/impostazioni/modelli/chiamate';
+
+/**
+ * Registro delle chiamate (pagina e anteprima): una riga per chiamata, con a chi appartiene. Otto colonne: forma a
+ * schede secondo la larghezza del riquadro (`ui-card-table calls-table`, fino a 72rem), così a 375 px e nel riquadro di
+ * una finestra da 1024 px non scorre di lato.
+ */
+export function ModelCallsTable({ rows, taskLabels }: { rows: readonly ModelCallResponse[]; taskLabels: Readonly<Record<string, string>> }) {
+  const taskText = (taskKey: string) => taskLabels[taskKey] ?? comparisonTaskText(taskKey) ?? taskKey;
+  return (
+    <DataTable
+      rows={rows}
+      rowKey={(row) => row.id}
+      caption="Chiamate ai modelli, dalla più recente"
+      wrapClassName="ui-card-table calls-table"
+      rowClassName={(row) => (row.attribution.kind === 'none' ? 'calls-row-unattributed' : undefined)}
+      columns={[
+        { header: 'Quando', primary: true, cell: (row) => <Link href={`${CALLS_BASE}/${row.id}`}>{formatDateTime(row.startedAt)}</Link> },
+        { header: 'Agente', cell: (row) => agentText(row.agentKey) },
+        { header: 'Compito', cell: (row) => taskText(row.taskKey) },
+        {
+          header: 'Voce',
+          cell: (row) => (row.entry ? `${row.entry.label} · ${regionText(row.region)}${row.attempt === 2 ? ' (riserva)' : ''}` : '—'),
+        },
+        {
+          header: 'Esito',
+          cell: (row) => (
+            <span className="model-candidate">
+              <span>
+                <CallStatusPill status={row.status} /> {row.forced && <Pill tone="orange">Forzata</Pill>}
+              </span>
+              {row.denyCode && <span className="gov-when-kind">Negata perché {denyText(row.denyCode)}</span>}
+            </span>
+          ),
+        },
+        { header: 'Attribuita a', cell: (row) => <CallAttribution attribution={row.attribution} /> },
+        { header: 'Costo stimato', numeric: true, cell: (row) => (row.estimatedCost === null ? '—' : `${row.estimatedCost.replace('.', ',')} ${row.currency ?? ''}`.trim()) },
+        { header: 'Sul tetto (euro)', numeric: true, cell: (row) => callEurText(row) },
+      ]}
+    />
+  );
 }
 
 // ——— Collegamenti ———

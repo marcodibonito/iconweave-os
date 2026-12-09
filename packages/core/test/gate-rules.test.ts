@@ -3,6 +3,7 @@ import {
   AGENT_COST_MIN_SAMPLE,
   evaluateGateEvidence,
   GATE_ACCEPTANCE_MIN_SAMPLE,
+  GATE_COST_ATTRIBUTION_DAYS,
   GATE_DEFINITIONS,
   GATE_EVIDENCE,
   GATE_EVIDENCE_CODE_PATTERN,
@@ -73,6 +74,11 @@ const empty: GateFacts = {
   killSwitchInFlightUnresolved: 0,
   killSwitchInFlightTimed: 0,
   killSwitchInFlightApproximated: 0,
+  modelCallsRecent: 0,
+  modelCallsRecentToReport: 0,
+  modelCallsRecentToComparison: 0,
+  modelCallsRecentUnattributed: 0,
+  modelCallsRecentUnattributedWithAmount: 0,
 };
 
 const full: GateFacts = {
@@ -114,6 +120,9 @@ const full: GateFacts = {
   killSwitchInFlight: 2,
   killSwitchInFlightTimed: 1,
   killSwitchInFlightApproximated: 1,
+  modelCallsRecent: 7,
+  modelCallsRecentToReport: 5,
+  modelCallsRecentToComparison: 2,
 };
 
 const outcomeOf = (gate: (typeof GATE_KEYS)[number], facts: GateFacts, code: string) => {
@@ -190,6 +199,28 @@ describe('valutazione', () => {
   it('costi: senza tetto ⇒ BUDGET_NOT_SET; con tetto e senza chiamate col costo ⇒ NO_COSTED_CALL', () => {
     expect(outcomeOf('G2', empty, 'COSTS_MEASURED')).toEqual({ outcome: 'not_met', reason: 'BUDGET_NOT_SET' });
     expect(outcomeOf('G4', { ...empty, budgetSet: true }, 'COSTS_MEASURED')).toEqual({ outcome: 'not_met', reason: 'NO_COSTED_CALL' });
+  });
+
+  it('costi attribuiti (puntata 76): i quattro esiti, in G2 e in G4, solo conteggi', () => {
+    expect(GATE_COST_ATTRIBUTION_DAYS).toBe(30);
+    for (const gate of ['G2', 'G4'] as const) {
+      // nessuna chiamata negli ultimi 30 giorni ⇒ non valutabile
+      expect(outcomeOf(gate, empty, 'COSTS_ATTRIBUTED')).toEqual({ outcome: 'not_assessable', reason: 'NO_DATA' });
+      // tutte attribuite ⇒ soddisfatta
+      expect(outcomeOf(gate, full, 'COSTS_ATTRIBUTED')).toEqual({ outcome: 'met', reason: null });
+      // una senza padrone, senza importo ⇒ non soddisfatta
+      const one = { ...full, modelCallsRecent: 8, modelCallsRecentUnattributed: 1 };
+      expect(outcomeOf(gate, one, 'COSTS_ATTRIBUTED')).toEqual({ outcome: 'not_met', reason: 'UNATTRIBUTED_CALLS' });
+      // senza padrone con un costo o una prenotazione ⇒ non soddisfatta, lo stesso motivo
+      const costly = { ...one, modelCallsRecentUnattributedWithAmount: 1 };
+      expect(outcomeOf(gate, costly, 'COSTS_ATTRIBUTED')).toEqual({ outcome: 'not_met', reason: 'UNATTRIBUTED_CALLS' });
+    }
+    const result = evaluateGateEvidence('G2', { ...full, modelCallsRecent: 8, modelCallsRecentUnattributed: 1, modelCallsRecentUnattributedWithAmount: 1 }).find(
+      (item) => item.code === 'COSTS_ATTRIBUTED',
+    );
+    expect(result?.counts).toEqual({ days: 30, modelCalls: 8, toReport: 5, toComparison: 2, unattributed: 1, unattributedWithAmount: 1 });
+    expect(result?.linkPath).toBe('/impostazioni/modelli/chiamate?attribuzione=none');
+    expect(gateEvidenceCodes('G2', 'system')).toEqual(['PROPOSAL_SENT_WITH_CONSENT', 'REPORT_ACCEPTED', 'COSTS_MEASURED', 'COSTS_ATTRIBUTED']);
   });
 
   it('rapporti: nessun completato ⇒ non valutabile; completati senza accettati ⇒ NONE_FOUND', () => {
@@ -286,6 +317,7 @@ describe('valutazione', () => {
     expect(gateEvidenceCodes('G4', 'system')).toEqual([
       'ACCEPTANCE_RATE_AVAILABLE',
       'COSTS_MEASURED',
+      'COSTS_ATTRIBUTED',
       'REPLAY_NO_DUPLICATE_SENDS',
       'L2_ONLY_WITH_CONSENT',
       'NO_SELF_ESCALATION',

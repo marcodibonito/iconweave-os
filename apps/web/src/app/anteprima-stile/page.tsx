@@ -39,6 +39,7 @@ import { GoNoGoPreview } from './go-no-go-preview';
 import { GovernancePreview } from './governance-preview';
 import { InvoicePreview } from './invoice-preview';
 import { LiveStatusPreview } from './live-status-preview';
+import { ModelCallsPreview } from './model-calls-preview';
 import { ModelsPreview } from './models-preview';
 import { OutcomePreview } from './outcome-preview';
 import { ActionsPreview } from './actions-preview';
@@ -280,6 +281,7 @@ export default function StylePreviewPage() {
           <GovernancePreview />
           <ActionsPreview />
           <ModelsPreview />
+          <ModelCallsPreview />
           <ReportsPreview />
           <ComparisonPreview />
           <OutcomePreview />

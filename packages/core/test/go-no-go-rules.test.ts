@@ -116,7 +116,7 @@ describe('composeGoNoGo', () => {
     for (const gate of dossier.gates) {
       expect(gate.counts).toEqual(gateEvidenceCounts(results[gate.gateKey]));
       expect(gate.latestDecision).toBeNull();
-      expect(gate.evidenceChange).toEqual({ status: 'no_decision', hashMatches: null, snapshotEvaluatedAt: null, changes: [] });
+      expect(gate.evidenceChange).toEqual({ status: 'no_decision', hashMatches: null, snapshotEvaluatedAt: null, changes: [], added: [] });
     }
     expect(dossier.missing.gatesWithoutDecision).toEqual([...GATE_KEYS]);
     const owners = GATE_KEYS.flatMap((gate) => GATE_EVIDENCE[gate].filter((item) => item.kind === 'owner').map((item) => ({ gateKey: gate, code: item.code })));
@@ -142,6 +142,9 @@ describe('composeGoNoGo', () => {
       policyVersions: 2,
       budgetSet: true,
       costedModelCalls: 3,
+      modelCallsRecent: 4,
+      modelCallsRecentToReport: 3,
+      modelCallsRecentToComparison: 1,
       ledgerRows: 5,
       ledgerL2Rows: 1,
       mailSendsCompleted: 1,
@@ -176,6 +179,23 @@ describe('composeGoNoGo', () => {
     });
   });
 
+  it('costi non attribuibili (puntata 76): legata a «Costi attribuiti», non più a «Costi misurati»', () => {
+    const stop = GO_NO_GO_STOP_CONDITIONS.find((item) => item.key === 'costs_not_attributable');
+    expect(stop?.evidence).toEqual([{ gate: 'G2', code: 'COSTS_ATTRIBUTED' }]);
+    const checklist = GO_NO_GO_CHECKLIST.find((item) => item.key === 'costs_measured_limited');
+    expect(checklist?.evidence).toEqual([{ gate: 'G2', code: 'COSTS_MEASURED' }]);
+    // costi misurati ma una chiamata senza padrone: la voce della checklist ha la sua evidenza, la condizione di stop no
+    const facts: GateFacts = { ...empty, budgetSet: true, costedModelCalls: 2, modelCallsRecent: 3, modelCallsRecentToReport: 2, modelCallsRecentUnattributed: 1 };
+    const dossier = composeGoNoGo(resultsOf(facts), [], NOW);
+    expect(dossier.checklist.find((item) => item.key === 'costs_measured_limited')?.state).toBe('evidence_met');
+    const costs = dossier.stopConditions.find((item) => item.key === 'costs_not_attributable');
+    expect(costs?.state).toBe('evidence_missing');
+    expect(costs?.evidence[0]).toMatchObject({ gateKey: 'G2', code: 'COSTS_ATTRIBUTED', outcome: 'not_met', reason: 'UNATTRIBUTED_CALLS' });
+    expect(dossier.missing.systemEvidence).toContainEqual(expect.objectContaining({ gateKey: 'G2', code: 'COSTS_ATTRIBUTED', reason: 'UNATTRIBUTED_CALLS' }));
+    // nessuna chiamata negli ultimi 30 giorni: non valutabile
+    expect(composeGoNoGo(resultsOf(empty), [], NOW).stopConditions.find((item) => item.key === 'costs_not_attributable')?.state).toBe('not_assessable');
+  });
+
   it('revisione scaduta dal giorno dopo, a Roma', () => {
     const dossier = composeGoNoGo(resultsOf(empty), [decisionOf('G1', empty, { reviewOn: '2026-12-02' })], NOW);
     expect(dossier.gates[0]?.latestDecision?.reviewOverdue).toBe(true);
@@ -189,7 +209,7 @@ describe('evidenze cambiate dal verbale', () => {
     const facts = { ...empty, policyVersions: 1 };
     const decision = decisionOf('G1', facts);
     const change = goNoGoEvidenceChange(decision, evaluateGateEvidence('G1', { ...facts, policyVersions: 7 }));
-    expect(change).toEqual({ status: 'unchanged', hashMatches: true, snapshotEvaluatedAt: '2026-11-20T10:00:00.000Z', changes: [] });
+    expect(change).toEqual({ status: 'unchanged', hashMatches: true, snapshotEvaluatedAt: '2026-11-20T10:00:00.000Z', changes: [], added: [] });
   });
 
   it('esito diverso ⇒ cambiate, con prima e adesso', () => {
@@ -199,7 +219,7 @@ describe('evidenze cambiate dal verbale', () => {
     expect(change.changes).toEqual([{ code: 'POLICY_VERSIONED', before: 'not_met', now: 'met' }]);
   });
 
-  it('codice ritirato nella fotografia e codice nuovo oggi ⇒ cambiate con «absent»', () => {
+  it('codice ritirato nella fotografia ⇒ cambiata con «absent»; codice nuovo oggi ⇒ aggiunto, non cambiato', () => {
     const decision = decisionOf('G5', empty);
     const snapshot = decision.evidenceSnapshot as { evidence: Array<{ code: string; kind: string; outcome: string | null }> };
     const edited = {
@@ -211,10 +231,8 @@ describe('evidenze cambiate dal verbale', () => {
     };
     const change = goNoGoEvidenceChange({ ...decision, evidenceSnapshot: edited }, evaluateGateEvidence('G5', empty));
     expect(change.status).toBe('changed');
-    expect(change.changes).toEqual([
-      { code: 'RESTORE_TEST_RECENT', before: 'absent', now: 'not_met' },
-      { code: 'KILL_SWITCH_IN_FLIGHT', before: 'met', now: 'absent' },
-    ]);
+    expect(change.changes).toEqual([{ code: 'KILL_SWITCH_IN_FLIGHT', before: 'met', now: 'absent' }]);
+    expect(change.added).toEqual(['RESTORE_TEST_RECENT']);
     // la fotografia non è più quella firmata: l'impronta non torna
     expect(change.hashMatches).toBe(false);
   });
@@ -228,8 +246,28 @@ describe('evidenze cambiate dal verbale', () => {
         hashMatches: null,
         snapshotEvaluatedAt: null,
         changes: [],
+        added: [],
       });
     }
+  });
+
+  it('verbale firmato prima di «Costi attribuiti» (puntata 76): il codice nuovo non è un cambio, la fotografia resta valida', () => {
+    const facts: GateFacts = { ...empty, budgetSet: true, costedModelCalls: 2 };
+    const decision = decisionOf('G2', facts);
+    const snapshot = decision.evidenceSnapshot as { schemaVersion: number; evidence: Array<{ code: string }> };
+    // la fotografia come l'avrebbe salvata un verbale di prima: senza il codice nuovo, impronta ricalcolata su quella
+    const old = { ...snapshot, evidence: snapshot.evidence.filter((item) => item.code !== 'COSTS_ATTRIBUTED') };
+    expect(old.schemaVersion).toBe(1);
+    const signed = { ...decision, evidenceSnapshot: old, evidenceHash: gateSnapshotHash(old as never) };
+    // oggi la nuova evidenza è non soddisfatta: non conta come cambiata
+    const now = evaluateGateEvidence('G2', { ...facts, modelCallsRecent: 2, modelCallsRecentUnattributed: 1 });
+    const change = goNoGoEvidenceChange(signed, now);
+    expect(change).toEqual({ status: 'unchanged', hashMatches: true, snapshotEvaluatedAt: '2026-11-20T10:00:00.000Z', changes: [], added: ['COSTS_ATTRIBUTED'] });
+    // un cambio vero accanto resta un cambio
+    const both = goNoGoEvidenceChange(signed, evaluateGateEvidence('G2', { ...facts, budgetSet: false, modelCallsRecent: 2 }));
+    expect(both.status).toBe('changed');
+    expect(both.changes).toEqual([{ code: 'COSTS_MEASURED', before: 'met', now: 'not_met' }]);
+    expect(both.added).toEqual(['COSTS_ATTRIBUTED']);
   });
 
   it('impronta diversa da quella salvata ⇒ detta, senza riscrivere nulla', () => {
