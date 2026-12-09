@@ -152,6 +152,14 @@ export const DEMO_GATE_G4_EVIDENCE: GateEvidenceResponse[] = [
     agentLoosenings: 0,
     agentRestrictions: 1,
   }),
+  system(
+    'ACCESS_BOUNDED',
+    'Sezione 28, G4: deleghe per capability (sezione 31, accessi non delimitati; regole 5 e 12)',
+    '/impostazioni/agenti',
+    'not_met',
+    'UNBOUNDED_RESOURCE',
+    { activeCapabilities: 3, unboundedResource: 1, unboundedRecipients: 1, unboundedCapabilities: 2, noExpiry: 1, unusedDays: 30, unusedRecently: 1 },
+  ),
   system('SALES_RESULTS', 'Sezione 28, G4: risultati Sales (offerta inviata con il consenso e trattativa chiusa)', '/crm/consuntivi', 'not_met', 'NO_CLOSED_OPPORTUNITY', {
     proposalEmailsSent: 2,
     opportunitiesClosed: 0,

@@ -1,8 +1,9 @@
-import type { AgentResponse, CapabilityResponse } from '@iconweave/contracts';
+import type { AgentResponse, CapabilityResponse, PolicyAccessResponse } from '@iconweave/contracts';
 import { ActionForm, DialogButton, DialogCancel, FormActions, SubmitButton, TextAreaField } from '../../../components/form';
 import { CapabilityView } from '../../../components/governance';
 import { Card, EmptyState, Notice, Pill } from '../../../components/ui';
 import { ShieldIcon } from '../../../components/icons';
+import { accessSummaryText, capabilityAccessMarks } from '../../../lib/access-boundary-labels';
 import { countLabel } from '../../../lib/format';
 import { getAgents, getPolicy } from '../../../lib/governance-data';
 import { isRegisteredOperationType, operationLabel, RESERVED_OPERATIONS } from '../../../lib/governance-labels';
@@ -32,7 +33,8 @@ export default async function AgentsPage() {
     }
     return <ServiceUnavailable retryHref={BASE} />;
   }
-  const { version, capabilities } = policy.data;
+  const { version, capabilities, access } = policy.data;
+  const accessSummary = access ? accessSummaryText(access) : null;
   const now = new Date();
   const keys = new Set(agents.data.items.map((agent) => agent.key));
   const orphans = capabilities.filter((capability) => !keys.has(capability.agentKey));
@@ -53,6 +55,11 @@ export default async function AgentsPage() {
         {capabilities.length === 0 && ' Oggi nessun agente ha permessi.'} Concedere e riattivare allentano la policy e chiedono
         motivazione ed evidenze; sospendere e revocare la restringono e chiedono un motivo. Ogni modifica crea una nuova versione.
       </Notice>
+      {accessSummary && (
+        <div id="confini">
+          <Notice tone={accessSummary.tone}>{accessSummary.text}</Notice>
+        </div>
+      )}
       {agents.data.items.length === 0 ? (
         <Card>
           <EmptyState icon={<ShieldIcon size={26} />} title="Nessun agente registrato">
@@ -66,6 +73,7 @@ export default async function AgentsPage() {
             agent={agent}
             version={version}
             now={now}
+            access={access}
             capabilities={capabilities.filter((capability) => capability.agentKey === agent.key)}
           />
         ))
@@ -74,7 +82,13 @@ export default async function AgentsPage() {
         <Card title="Permessi di agenti non registrati">
           <Notice tone="error">Questi permessi sono nella policy ma l&apos;agente non è registrato: il Governor li ignora.</Notice>
           {orphans.map((capability) => (
-            <CapabilityView key={`${capability.agentKey} ${capability.operationType}`} capability={capability} now={now} />
+            <CapabilityView
+              key={`${capability.agentKey} ${capability.operationType}`}
+              capability={capability}
+              now={now}
+              access={capabilityAccessMarks(access, capability.agentKey, capability.operationType)}
+              {...(access ? { unusedDays: access.unusedDays } : {})}
+            />
           ))}
         </Card>
       )}
@@ -99,11 +113,13 @@ function AgentCard({
   agent,
   version,
   now,
+  access,
   capabilities,
 }: {
   agent: AgentResponse;
   version: number;
   now: Date;
+  access: PolicyAccessResponse | undefined;
   capabilities: CapabilityResponse[];
 }) {
   return (
@@ -125,6 +141,8 @@ function AgentCard({
               key={capability.operationType}
               capability={capability}
               now={now}
+              access={capabilityAccessMarks(access, capability.agentKey, capability.operationType)}
+              {...(access ? { unusedDays: access.unusedDays } : {})}
               actions={<CapabilityActions capability={capability} version={version} agentName={agent.name} />}
             />
           ))}
