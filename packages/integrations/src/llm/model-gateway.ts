@@ -50,6 +50,8 @@ import type { LLMErrorCode, LLMProvider, LLMProviderRequest, LLMResult, LLMUsage
 //    in euro a carico del tetto (`chargedCostEur`) e durata; passa alla riserva solo dopo un rifiuto del modello o un
 //    errore transitorio (`OVERLOADED`, `RATE_LIMITED`, `TIMEOUT`, `NETWORK`);
 // 4. restituisce un esito tipizzato con le righe del registro, il candidato usato e se era forzato.
+// Ogni riga (anche `denied`) nasce con il rapporto a cui appartiene (`agentReportId`, migrazione 0067): se il worker
+// cade a metà, la chiamata e il suo costo restano attribuiti, e la chiusura del rapporto la ritrova da sé.
 // Il testo di richiesta e risposta è un dato (regola 11): la porta non lo interpreta e non lo salva.
 
 /** Esiti dopo i quali si prova la riserva. */
@@ -90,6 +92,14 @@ export interface ModelRunInput<T> {
   organizationId: string;
   agentKey: string;
   taskKey: string;
+  /**
+   * Rapporto degli agenti a cui appartengono le chiamate (migrazione 0067), obbligatorio da indicare: ogni riga del
+   * registro scritta da questa esecuzione lo porta dalla nascita, nella stessa transazione breve della riga, così il
+   * costo resta attribuito anche se il worker cade a metà. Il database vuole il rapporto `running`, dello stesso agente e
+   * dello stesso compito. `null` solo fuori dai rapporti (oggi nessuna strada del worker: le prove della porta stessa);
+   * una chiamata così resta «senza padrone» e la conta l'evidenza `COSTS_ATTRIBUTED` dei gate.
+   */
+  agentReportId: string | null;
   request: ModelRequest<T>;
 }
 
@@ -196,6 +206,8 @@ export class ModelGateway {
   async run<T>(input: ModelRunInput<T>): Promise<ModelRunResult<T>> {
     const { organizationId, agentKey, taskKey } = input;
     if (!isUuid(organizationId)) throw new GovernanceError('ORGANIZATION_INVALID', 'Azienda non valida.');
+    const agentReportId = input.agentReportId;
+    if (agentReportId !== null && !isUuid(agentReportId)) throw new GovernanceError('CONFIG_INVALID', 'Rapporto non valido.');
     const facts = await loadModelCallFacts(this.db, { organizationId, agentKey, now: this.clock.now() });
     const decision = decideModelCall({
       emergencyStopActive: facts.emergencyStopActive,
@@ -218,6 +230,7 @@ export class ModelGateway {
         denyCode: decision.code,
         agentId: facts.agent?.id ?? null,
         dataClass: decision.task?.dataClass ?? findModelTask(taskKey)?.dataClass ?? null,
+        agentReportId,
         now: this.clock.now(),
       });
       return { status: 'denied', code: decision.code, callIds: [id], attempts };
@@ -242,6 +255,7 @@ export class ModelGateway {
         region: candidate.region,
         overrideId: candidate.forcedBy,
         attempt: candidate.attempt,
+        agentReportId,
       };
       const forced = candidate.forcedBy !== null;
       const provider = this.providers.get(candidate.route);

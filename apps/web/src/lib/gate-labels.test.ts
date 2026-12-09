@@ -81,6 +81,16 @@ describe('parole dei gate', () => {
     for (const week of [1, 2, 3]) for (const suffix of ['Judged', 'Intervened', 'InterventionPermille']) expect(GATE_COUNT_TEXT[`week${week}${suffix}`]).toBeDefined();
   });
 
+  it('costi attribuiti (puntata 76): titolo, motivo e conteggi in parole, nessuna parola di verdetto', () => {
+    expect(GATE_EVIDENCE_TEXT.COSTS_ATTRIBUTED?.title).toBe('Costi attribuiti');
+    expect(GATE_EVIDENCE_TEXT.COSTS_ATTRIBUTED?.text).toContain('30 giorni');
+    expect(GATE_REASON_TEXT.UNATTRIBUTED_CALLS).toContain('«Nessuno»');
+    for (const key of ['days', 'modelCalls', 'toReport', 'toComparison', 'unattributed', 'unattributedWithAmount']) expect(GATE_COUNT_TEXT[key]).toBeDefined();
+    const texts = JSON.stringify([GATE_EVIDENCE_TEXT.COSTS_ATTRIBUTED, GATE_REASON_TEXT.UNATTRIBUTED_CALLS]);
+    expect(texts).not.toMatch(/superat|promoss|pass|pronto per il rilascio|\bpront[oaie]\b|verdetto|via libera/i);
+    expect(gateCountsText({ modelCalls: 4, unattributed: 1 })).toBe('chiamate ai modelli: 4 · senza padrone: 1');
+  });
+
   it('quote in per mille scritte come percentuale con una cifra; gli altri conteggi come arrivano', () => {
     expect(gateCountValue('week1InterventionPermille', 333)).toBe('33,3%');
     expect(gateCountValue('week2InterventionPermille', 0)).toBe('0,0%');

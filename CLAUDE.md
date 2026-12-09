@@ -2342,8 +2342,31 @@ di cercare gli importi con la valuta. Prove deterministiche in `packages/contrac
 delle 22 falliscono con la regola di prima); la prova dei pareri sull'iniziativa usa identificativi fissi con «450»
 (valore predefinito di `id` cambiato per un attimo nel solo database usa e getta). Nessuna migrazione, dati inviati e
 istruzioni invariati.
-Prove: 4498 senza database (core 939, governor 129, contratti 536, database 70, integrations 366, API 129, worker 180,
-interfaccia 2159), 2162 su PostgreSQL reale (database 897, integrations 169, API 838, worker 258). Tutto il resto indicato qui
+Costi attribuiti (09/12/2026, Prompt 1 della puntata 76; approssimazione della puntata 74, baseline sezioni 26, 28 e 31;
+migrazione 0067 da applicare dal proprietario; demo provata a 375 px, pagine vere non aperte): ogni chiamata a un modello
+sa dalla nascita a chi appartiene. La migrazione 0067 (nessuna tabella nuova: 91) aggiunge `model_calls.agent_report_id`
+(chiave esterna composta verso `agent_reports`, mai insieme a `comparison_item_id`, CHECK `model_calls_attribution_ck`,
+indice parziale `model_calls_agent_report_idx`), scritto dal `ModelGateway` nella stessa transazione breve di ogni riga
+dell'esecuzione (`ModelRunInput.agentReportId`, chiave obbligatoria che ammette `null` solo per le prove dirette della
+porta: una chiamata fuori dai rapporti è «senza padrone»); trigger `model_calls_report_guard` (rapporto della stessa
+azienda letto `for share`, `running`, stesso agente, compito e `agent_id`; collegamento immutabile) e
+`agent_reports_calls_fill` (a ogni chiusura, esito normale, eccezione del runner, `WORKER_STOPPED`, `WORKER_LOST`,
+`LEASE_EXPIRED`, `QUEUE_EXPIRED`, aggiunge a `model_call_ids` le chiamate collegate che mancano; una chiamata di un altro
+rapporto è rifiutata; nessuna chiamata nuova né nuovo tentativo), così costo degli agenti e consuntivo contano anche i
+rapporti interrotti. Le righe di prima si collegano nella migrazione solo dagli elenchi `model_call_ids` salvati (stesso
+agente e compito; una chiamata elencata da due rapporti resta senza collegamento), mai dagli orari. Evidenza del sistema
+`COSTS_ATTRIBUTED` in G2 e G4 accanto a `COSTS_MEASURED`: chiamate non `denied` degli ultimi
+`GATE_COST_ATTRIBUTION_DAYS` = 30 giorni (proposto) senza rapporto né riga di confronto; nessuna ⇒ non valutabile,
+almeno una ⇒ `UNATTRIBUTED_CALLS`; fatti `modelCallsRecent`, `…ToReport`, `…ToComparison`, `…Unattributed`,
+`…UnattributedWithAmount`. La condizione di stop «Costi non attribuibili» del Go/No-Go usa ora `COSTS_ATTRIBUTED`;
+`goNoGoEvidenceChange` distingue `added` (codice assente dalla fotografia: non è un cambio) e l'interfaccia lo dice;
+fotografia ancora alla versione 1. API: `attribution` (`report|comparison|none`, con `reportId`/`taskKey` o
+`comparisonId`/`itemId`) e filtro `attribution` in `GET /models/calls` e nella scheda. Interfaccia: colonna «Attribuita a»
+e filtro `?attribuzione=` in `/impostazioni/modelli/chiamate` (tabella `.ui-card-table.calls-table`, «Nessuno»
+evidenziato), rimando dall'evidenza; etichette in `lib/model-call-attribution-labels.ts`; demo in `/anteprima-stile`. Le
+chiamate di rapporti interrotti prima della 0067 restano senza padrone finché non escono dalla finestra.
+Prove: 4522 senza database (core 942, governor 129, contratti 536, database 70, integrations 366, API 129, worker 180,
+interfaccia 2170), 2178 su PostgreSQL reale (database 908, integrations 171, API 838, worker 261). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

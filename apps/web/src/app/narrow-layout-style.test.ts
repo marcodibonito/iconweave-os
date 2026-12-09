@@ -134,7 +134,7 @@ describe('etichette lunghe dei rapporti', () => {
   it('nessun\'altra regola cambia il nowrap delle etichette in generale', () => {
     const offending = [...code.matchAll(/white-space:\s*normal/g)]
       .map((match) => selectorAt(match.index ?? 0))
-      .filter((selector) => /\.ui-pill\b/.test(selector) && selector !== '.report-level .ui-pill' && selector !== '.ui-collapsible-status .ui-pill' && selector !== '.interrupted-table .ui-pill' && selector !== '.go-no-go-table .ui-pill');
+      .filter((selector) => /\.ui-pill\b/.test(selector) && selector !== '.report-level .ui-pill' && selector !== '.ui-collapsible-status .ui-pill' && selector !== '.interrupted-table .ui-pill' && selector !== '.go-no-go-table .ui-pill' && selector !== '.calls-table .ui-pill');
     expect(offending).toEqual([]);
   });
 
@@ -318,6 +318,37 @@ describe('lavoro interrotto senza scorrimento laterale', () => {
     expect(pill).toContain('white-space: normal');
     expect(pill).toContain('max-width: 100%');
     expect(pill).toContain('min-width: 0');
+    expect(pill).not.toMatch(/word-break|overflow-wrap: anywhere/);
+  });
+});
+
+// Registro delle chiamate ai modelli (puntata 76): otto colonne con «Attribuita a»; forma a schede fino a 72rem di
+// riquadro, così a 375 px e nel riquadro di una finestra da 1024 px non scorre di lato.
+describe('registro delle chiamate senza scorrimento laterale', () => {
+  const source = readFileSync(fileURLToPath(new URL('../components/models.tsx', import.meta.url)), 'utf8');
+  const table = source.slice(source.indexOf('export function ModelCallsTable'), source.indexOf('// ——— Collegamenti ———'));
+
+  it('la tabella usa la classe a schede con il modificatore e ha la colonna «Attribuita a»', () => {
+    expect(table).toContain('wrapClassName="ui-card-table calls-table"');
+    expect(table).toContain("header: 'Attribuita a'");
+    expect(table).toContain('calls-row-unattributed');
+  });
+
+  it('la forma a schede vale fino a 72rem di riquadro, prima colonna compresa', () => {
+    const at = code.indexOf('.ui-card-table.calls-table .ui-table thead { display: none; }');
+    expect(at).toBeGreaterThan(-1);
+    const open = code.lastIndexOf('@container card-table (max-width: 72rem)', at);
+    expect(open).toBeGreaterThan(-1);
+    const block = code.slice(open, code.indexOf('\n}\n', at));
+    expect(block).toContain('.ui-card-table.calls-table .ui-table th, .ui-card-table.calls-table .ui-table td { display: block; }');
+    expect(block).toContain('.ui-card-table.calls-table .ui-table td::before { content: attr(data-label)');
+    expect(rule('.ui-card-table.calls-table .ui-table td::before')).toContain('white-space: normal');
+  });
+
+  it('a 375 px le etichette vanno a capo tra le parole', () => {
+    const pill = rule('.calls-table .ui-pill');
+    expect(pill).toContain('white-space: normal');
+    expect(pill).toContain('max-width: 100%');
     expect(pill).not.toMatch(/word-break|overflow-wrap: anywhere/);
   });
 });

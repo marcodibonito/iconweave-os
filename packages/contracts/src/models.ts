@@ -277,12 +277,25 @@ export type ModelOverrideRevokeRequest = z.output<typeof modelOverrideRevokeSche
 export const modelOverrideRenewSchema = z.strictObject({ reason: requiredText(2000) });
 export type ModelOverrideRenewRequest = z.output<typeof modelOverrideRenewSchema>;
 
+/**
+ * A chi appartiene una chiamata (migrazione 0067): a un rapporto degli agenti, a una riga di un confronto tra modelli, a
+ * nessuno («senza padrone»: le chiamate di rapporti interrotti prima della 0067, mai collegate).
+ */
+export const MODEL_CALL_ATTRIBUTION_KINDS = ['report', 'comparison', 'none'] as const;
+export type ModelCallAttributionKind = (typeof MODEL_CALL_ATTRIBUTION_KINDS)[number];
+
+export type ModelCallAttribution =
+  | { kind: 'report'; reportId: string; taskKey: string }
+  | { kind: 'comparison'; comparisonId: string; itemId: string }
+  | { kind: 'none' };
+
 export const modelCallListQuerySchema = z.strictObject({
   ...pageShape,
   agentKey: z.string().trim().regex(/^[a-z][a-z0-9_-]{0,39}$/, 'Agente non valido').optional(),
   taskKey: z.string().trim().regex(/^[a-z][a-z0-9_]{0,29}\.[a-z][a-z0-9_]{0,39}$/, 'Compito non valido').optional(),
   status: z.enum(MODEL_CALL_STATUSES, 'Stato non valido').optional(),
   forced: queryBoolean('forced').optional(),
+  attribution: z.enum(MODEL_CALL_ATTRIBUTION_KINDS, 'Attribuzione non valida').optional(),
 });
 export type ModelCallListQuery = z.output<typeof modelCallListQuerySchema>;
 
@@ -540,6 +553,8 @@ export interface ModelCallResponse {
   startedAt: string;
   finishedAt: string | null;
   durationMs: number | null;
+  /** A chi appartiene la chiamata, dalla nascita (migrazione 0067); `none` se a nessuno. */
+  attribution: ModelCallAttribution;
 }
 
 export type ModelConfiguredState = 'yes' | 'no' | 'unknown';

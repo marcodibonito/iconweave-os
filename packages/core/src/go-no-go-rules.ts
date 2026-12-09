@@ -139,8 +139,9 @@ export const GO_NO_GO_STOP_CONDITIONS: readonly GoNoGoItemDefinition[] = Object.
   {
     key: 'costs_not_attributable',
     text: 'Costi non attribuibili.',
-    baselineRef: 'Sezione 31, condizioni di stop iniziale',
-    evidence: [ref('G2', 'COSTS_MEASURED')],
+    baselineRef: 'Sezione 31, condizioni di stop iniziale (ogni chiamata ai modelli con il suo rapporto o confronto)',
+    // Fino alla puntata 75 legata a `COSTS_MEASURED`, un'approssimazione: costi misurati non vuol dire attribuiti.
+    evidence: [ref('G2', 'COSTS_ATTRIBUTED')],
   },
   {
     key: 'unbounded_access',
@@ -204,6 +205,11 @@ export interface GoNoGoEvidenceChange {
   snapshotEvaluatedAt: string | null;
   /** Evidenze del sistema con un esito diverso tra la fotografia e adesso, nell'ordine di oggi poi quelle sparite. */
   changes: Array<{ code: string; before: GoNoGoOutcomeOrAbsent; now: GoNoGoOutcomeOrAbsent }>;
+  /**
+   * Evidenze del sistema aggiunte al catalogo dopo il verbale (nella fotografia non ci sono): non sono «cambiate», il
+   * verbale non le ha mai viste. Nell'ordine di oggi. Vuoto senza verbale o con la fotografia illeggibile.
+   */
+  added: string[];
 }
 
 export interface GoNoGoGateDecisionSummary {
@@ -304,19 +310,28 @@ function safeHash(value: unknown): string | null {
 
 /**
  * Evidenze cambiate dal verbale: si confrontano gli esiti delle evidenze del SISTEMA salvati nella fotografia con quelli
- * di adesso, codice per codice (un codice presente da una parte sola è un cambio: ritirato o aggiunto dopo). I conteggi
+ * di adesso, codice per codice. Un codice ritirato dopo il verbale è un cambio (`now: 'absent'`); un codice aggiunto al
+ * catalogo dopo il verbale NO (puntata 76): il verbale non l'ha mai visto, e va in `added`. I conteggi
  * che crescono senza cambiare l'esito non contano. L'impronta si ricalcola sulla fotografia salvata e si confronta con
  * quella del verbale: dice se la fotografia è quella firmata. Nulla si riscrive.
  */
 export function goNoGoEvidenceChange(decision: GoNoGoDecisionInput | null, current: readonly GateEvidenceResult[]): GoNoGoEvidenceChange {
-  if (decision === null) return { status: 'no_decision', hashMatches: null, snapshotEvaluatedAt: null, changes: [] };
+  if (decision === null) return { status: 'no_decision', hashMatches: null, snapshotEvaluatedAt: null, changes: [], added: [] };
   const snapshot = readSnapshot(decision.evidenceSnapshot);
-  if (snapshot === null) return { status: 'snapshot_unreadable', hashMatches: null, snapshotEvaluatedAt: null, changes: [] };
+  if (snapshot === null) return { status: 'snapshot_unreadable', hashMatches: null, snapshotEvaluatedAt: null, changes: [], added: [] };
   const hash = safeHash(decision.evidenceSnapshot);
   const before = new Map<string, GoNoGoOutcomeOrAbsent>(snapshot.evidence.filter((item) => item.kind === 'system').map((item) => [item.code, item.outcome ?? 'absent']));
   const now = new Map<string, GoNoGoOutcomeOrAbsent>(current.filter((item) => item.kind === 'system').map((item) => [item.code, item.outcome ?? 'absent']));
+  // Tutti i codici della fotografia, anche delle attestazioni: un codice che allora era del proprietario e oggi è del
+  // sistema non è «aggiunto» (lo dice il confronto, come prima).
+  const known = new Set(snapshot.evidence.map((item) => item.code));
   const changes: GoNoGoEvidenceChange['changes'] = [];
+  const added: string[] = [];
   for (const [code, outcome] of now) {
+    if (!known.has(code)) {
+      added.push(code);
+      continue;
+    }
     const previous = before.get(code) ?? 'absent';
     if (previous !== outcome) changes.push({ code, before: previous, now: outcome });
   }
@@ -326,6 +341,7 @@ export function goNoGoEvidenceChange(decision: GoNoGoDecisionInput | null, curre
     hashMatches: hash === null ? false : hash === decision.evidenceHash,
     snapshotEvaluatedAt: snapshot.evaluatedAt,
     changes,
+    added,
   };
 }
 

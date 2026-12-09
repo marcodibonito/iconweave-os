@@ -135,6 +135,11 @@ const EMPTY_FACTS = {
   killSwitchInFlightUnresolved: 0,
   killSwitchInFlightTimed: 0,
   killSwitchInFlightApproximated: 0,
+  modelCallsRecent: 0,
+  modelCallsRecentToReport: 0,
+  modelCallsRecentToComparison: 0,
+  modelCallsRecentUnattributed: 0,
+  modelCallsRecentUnattributedWithAmount: 0,
 };
 
 describe('verbali dei gate', () => {

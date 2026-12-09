@@ -10,6 +10,7 @@ import {
   GO_NO_GO_CHANGE_TEXT,
   GO_NO_GO_NOTE,
   GO_NO_GO_STATE_TEXT,
+  goNoGoAddedText,
   goNoGoEvidenceStatus,
   goNoGoHashText,
   goNoGoMissingSummary,
@@ -103,6 +104,7 @@ export function GoNoGoGatesTable({ gates }: { gates: readonly GoNoGoGateResponse
                         ))}
                       </ul>
                     )}
+                    {change.added.length > 0 && <p className="gate-evidence-counts">{goNoGoAddedText(change.added.map((code) => gateEvidenceText(code).title))}</p>}
                     {change.snapshotEvaluatedAt && <p className="gate-evidence-counts">Fotografia del {formatDateTime(change.snapshotEvaluatedAt)}</p>}
                     {hash && <p className="gate-evidence-counts">{hash}</p>}
                   </div>

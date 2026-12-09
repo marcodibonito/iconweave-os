@@ -241,6 +241,11 @@ export interface ModelCallTarget {
   attempt: 1 | 2;
   /** Riga del confronto tra modelli a cui la chiamata appartiene (agente `benchmark`), altrimenti assente. */
   comparisonItemId?: string | null;
+  /**
+   * Rapporto degli agenti a cui la chiamata appartiene (migrazione 0067), scritto con la riga: il rapporto è `running`,
+   * dello stesso agente e dello stesso compito (lo controlla il database). Mai insieme a `comparisonItemId`.
+   */
+  agentReportId?: string | null;
 }
 
 /** Chiamata negata dai controlli (o candidato senza fornitore configurato): riga già chiusa, `denied`. */
@@ -259,6 +264,8 @@ export async function recordDeniedModelCall(
     budgetVersionId?: string | null;
     /** Riga del confronto tra modelli, anche senza un bersaglio (negata prima di scegliere la voce). */
     comparisonItemId?: string | null;
+    /** Rapporto degli agenti, anche senza un bersaglio (negata prima di scegliere la voce; migrazione 0067). */
+    agentReportId?: string | null;
   },
 ): Promise<string> {
   const at = input.now.toISOString();
@@ -279,6 +286,7 @@ export async function recordDeniedModelCall(
       overrideId: target?.overrideId ?? null,
       attempt: target?.attempt ?? null,
       comparisonItemId: target?.comparisonItemId ?? input.comparisonItemId ?? null,
+      agentReportId: target?.agentReportId ?? input.agentReportId ?? null,
       status: 'denied',
       denyCode: input.denyCode,
       budgetVersionId: input.budgetVersionId ?? null,
@@ -324,6 +332,7 @@ export async function recordStartedModelCall(
       overrideId: target.overrideId,
       attempt: target.attempt,
       comparisonItemId: target.comparisonItemId ?? null,
+      agentReportId: target.agentReportId ?? null,
       status: 'started',
       startedAt: input.now.toISOString(),
       budgetVersionId: input.reservation.budgetVersionId,

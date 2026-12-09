@@ -77,6 +77,8 @@ export const GATE_REASON_TEXT: Record<GateEvidenceReasonValue, string> = {
     'Nessuna azione esterna era in corso durante un arresto di emergenza: sul vero non si è ancora visto. Restano la prova automatica T16 e la prova sotto carico (pnpm load:test, scenario «Arresto a metà»).',
   IN_FLIGHT_UNRESOLVED:
     'Ci sono azioni in corso durante un arresto di emergenza ancora senza un esito certo: verificale o chiudile con la prova dal registro.',
+  UNATTRIBUTED_CALLS:
+    'Negli ultimi 30 giorni ci sono chiamate ai modelli senza un rapporto né un confronto a cui appartenere: il loro costo non è attribuito a nessun compito. Guardale nel registro delle chiamate, filtrate su «Nessuno».',
 };
 
 export interface GateEvidenceText {
@@ -111,6 +113,10 @@ export const GATE_EVIDENCE_TEXT: Record<string, GateEvidenceText> = {
   COSTS_MEASURED: {
     title: 'Costi misurati',
     text: 'Il sistema guarda il tetto di spesa dei modelli e le chiamate con il costo addebitato: servono entrambi.',
+  },
+  COSTS_ATTRIBUTED: {
+    title: 'Costi attribuiti',
+    text: 'Il sistema guarda le chiamate ai modelli partite negli ultimi 30 giorni (non quelle negate prima di partire): ognuna appartiene a un rapporto degli agenti o a una riga di un confronto tra modelli, dal momento in cui parte. Senza chiamate non si valuta. Le chiamate di prima del 9/12/2026 si sono collegate solo se il rapporto le elencava già.',
   },
   CODE_CHANGE_ACCEPTED: { title: 'Modifica reale accettata', text: 'Attesti una modifica reale del Coding Agent accettata (Sprint 2).' },
   INDEPENDENT_REVIEW: { title: 'Revisione indipendente', text: 'Attesti che il lavoro è stato rivisto da un revisore diverso da chi l’ha fatto.' },
@@ -244,6 +250,12 @@ export const GATE_COUNT_TEXT: Record<string, string> = {
   inFlightUnresolved: 'ancora senza esito certo',
   inFlightTimed: 'in volo secondo l’ora della presa in carico',
   inFlightApproximated: 'in volo stimate (righe precedenti al 3/12/2026, senza l’ora)',
+  days: 'giorni guardati',
+  modelCalls: 'chiamate ai modelli',
+  toReport: 'di un rapporto',
+  toComparison: 'di un confronto',
+  unattributed: 'senza padrone',
+  unattributedWithAmount: 'senza padrone con un costo o una prenotazione',
 };
 
 /**

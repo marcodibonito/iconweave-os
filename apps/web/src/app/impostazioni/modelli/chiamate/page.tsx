@@ -1,15 +1,12 @@
-import { type ListResponse, MODEL_AGENT_KEY_VALUES, MODEL_CALL_STATUSES, type ModelCallResponse, type ModelTaskResponse } from '@iconweave/contracts';
-import Link from 'next/link';
+import { type ListResponse, MODEL_AGENT_KEY_VALUES, MODEL_CALL_ATTRIBUTION_KINDS, MODEL_CALL_STATUSES, type ModelCallResponse, type ModelTaskResponse } from '@iconweave/contracts';
 import { FilterForm } from '../../../../components/governance';
 import { SparkIcon } from '../../../../components/icons';
-import { CallStatusPill, ModelsNav } from '../../../../components/models';
-import { Card, DataTable, EmptyState, Notice, Pagination, Pill } from '../../../../components/ui';
+import { ModelCallsTable, ModelsNav } from '../../../../components/models';
+import { Card, EmptyState, Notice, Pagination } from '../../../../components/ui';
 import { apiGet } from '../../../../lib/api-data';
-import { formatDateTime } from '../../../../lib/format';
 import { apiListQuery, clearedHref, keepFields, type ListParams, listPagination, readListParams, type SearchParams } from '../../../../lib/list-params';
-import { agentText, CALL_STATUS, denyText, regionText } from '../../../../lib/model-labels';
-import { callEurText } from '../../../../lib/model-budget-labels';
-import { comparisonTaskText } from '../../../../lib/model-comparison-labels';
+import { agentText, CALL_STATUS } from '../../../../lib/model-labels';
+import { CALL_ATTRIBUTION_FILTER_TEXT } from '../../../../lib/model-call-attribution-labels';
 import { CALL_FILTERS } from '../../../../lib/model-forms';
 import { requireOwner } from '../../../../lib/session';
 import { ServiceUnavailable } from '../../../service-unavailable';
@@ -41,7 +38,8 @@ export default async function ModelCallsPage({ searchParams }: { searchParams: P
         <p className="card-note">
           Ogni chiamata a un modello, anche quella negata prima di partire, lascia qui una riga: agente, compito, voce, regione, esito,
           token e costo stimato dai prezzi del catalogo (non la fattura del fornitore). Il testo inviato e quello ricevuto non si
-          registrano.
+          registrano. «Attribuita a» dice il rapporto o il confronto a cui la chiamata appartiene dalla partenza; «Nessuno» è un
+          costo che non appartiene a nessun compito.
         </p>
         <FilterForm
           action={BASE}
@@ -69,6 +67,13 @@ export default async function ModelCallsPage({ searchParams }: { searchParams: P
                 { value: 'false', label: 'Solo non forzate' },
               ],
             },
+            {
+              name: 'attribuzione',
+              label: 'Attribuita a',
+              allLabel: 'Tutte',
+              value: params.filters.attribuzione ?? '',
+              options: MODEL_CALL_ATTRIBUTION_KINDS.map((value) => ({ value, label: CALL_ATTRIBUTION_FILTER_TEXT[value] })),
+            },
           ]}
         />
         {calls.kind === 'error' ? (
@@ -91,33 +96,7 @@ function CallsBody({ data, params, taskLabels }: { data: ListResponse<ModelCallR
   const summary = listPagination(BASE, params, data.total, data.items.length);
   return (
     <>
-      <DataTable
-        rows={data.items}
-        rowKey={(row) => row.id}
-        caption="Chiamate ai modelli, dalla più recente"
-        columns={[
-          { header: 'Quando', primary: true, cell: (row) => <Link href={`${BASE}/${row.id}`}>{formatDateTime(row.startedAt)}</Link> },
-          { header: 'Agente', cell: (row) => agentText(row.agentKey) },
-          { header: 'Compito', cell: (row) => taskLabels[row.taskKey] ?? comparisonTaskText(row.taskKey) ?? row.taskKey },
-          {
-            header: 'Voce',
-            cell: (row) => (row.entry ? `${row.entry.label} · ${regionText(row.region)}${row.attempt === 2 ? ' (riserva)' : ''}` : '—'),
-          },
-          {
-            header: 'Esito',
-            cell: (row) => (
-              <span className="model-candidate">
-                <span>
-                  <CallStatusPill status={row.status} /> {row.forced && <Pill tone="orange">Forzata</Pill>}
-                </span>
-                {row.denyCode && <span className="gov-when-kind">Negata perché {denyText(row.denyCode)}</span>}
-              </span>
-            ),
-          },
-          { header: 'Costo stimato', numeric: true, cell: (row) => (row.estimatedCost === null ? '—' : `${row.estimatedCost.replace('.', ',')} ${row.currency ?? ''}`.trim()) },
-          { header: 'Sul tetto (euro)', numeric: true, cell: (row) => callEurText(row) },
-        ]}
-      />
+      <ModelCallsTable rows={data.items} taskLabels={taskLabels} />
       <Pagination {...summary} />
     </>
   );

@@ -280,7 +280,13 @@ describe('gate: verbale', () => {
       values (${h.organizationA}, 1, 100, 10, 1, '{}', 0.92, 'Prova', ${h.userA})`);
     const g2 = await detail('G2');
     expect(g2.body.evidence.find((item) => item.code === 'COSTS_MEASURED')).toMatchObject({ outcome: 'not_met', reason: 'NO_COSTED_CALL' });
-    expect(g2.body.unmetSystem).toEqual(['PROPOSAL_SENT_WITH_CONSENT', 'REPORT_ACCEPTED', 'COSTS_MEASURED']);
+    // «Costi attribuiti» (puntata 76): nessuna chiamata negli ultimi 30 giorni ⇒ non valutabile, quindi da confermare
+    expect(g2.body.evidence.find((item) => item.code === 'COSTS_ATTRIBUTED')).toMatchObject({
+      outcome: 'not_assessable',
+      reason: 'NO_DATA',
+      linkPath: '/impostazioni/modelli/chiamate?attribuzione=none',
+    });
+    expect(g2.body.unmetSystem).toEqual(['PROPOSAL_SENT_WITH_CONSENT', 'REPORT_ACCEPTED', 'COSTS_MEASURED', 'COSTS_ATTRIBUTED']);
   });
 
   it('due verbali concorrenti sulla stessa versione: uno solo passa, l’altro 409', async () => {

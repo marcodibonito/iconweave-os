@@ -1623,8 +1623,10 @@ export const modelCalls = pgTable("model_calls", {
 	reservedEur: numeric("reserved_eur", { precision: 14, scale:  4 }),
 	costEur: numeric("cost_eur", { precision: 14, scale:  4 }),
 	comparisonItemId: uuid("comparison_item_id"),
+	agentReportId: uuid("agent_report_id"),
 }, (table) => [
 	index("model_calls_agent_idx").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.agentId.asc().nullsLast().op("uuid_ops"), table.startedAt.desc().nullsFirst().op("timestamptz_ops")).where(sql`(agent_id IS NOT NULL)`),
+	index("model_calls_agent_report_idx").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.agentReportId.asc().nullsLast().op("uuid_ops"), table.startedAt.asc().nullsLast().op("timestamptz_ops")).where(sql`(agent_report_id IS NOT NULL)`),
 	index("model_calls_budget_open_idx").using("btree", table.organizationId.asc().nullsLast().op("timestamptz_ops"), table.startedAt.asc().nullsLast().op("timestamptz_ops")).where(sql`(status = 'started'::text)`),
 	uniqueIndex("model_calls_comparison_item_uq").using("btree", table.comparisonItemId.asc().nullsLast().op("uuid_ops")).where(sql`(comparison_item_id IS NOT NULL)`),
 	index("model_calls_recent_idx").using("btree", table.organizationId.asc().nullsLast().op("timestamptz_ops"), table.startedAt.desc().nullsFirst().op("uuid_ops")),
@@ -1637,6 +1639,11 @@ export const modelCalls = pgTable("model_calls", {
 			columns: [table.organizationId, table.agentId],
 			foreignColumns: [agents.organizationId, agents.id],
 			name: "model_calls_agent_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId, table.agentReportId],
+			foreignColumns: [agentReports.organizationId, agentReports.id],
+			name: "model_calls_agent_report_id_fkey"
 		}),
 	foreignKey({
 			columns: [table.organizationId, table.assignmentId],
@@ -1669,6 +1676,7 @@ export const modelCalls = pgTable("model_calls", {
 	check("model_calls_data_class_ck", sql`(data_class IS NULL) OR (data_class = ANY (ARRAY['public'::text, 'internal'::text, 'confidential'::text, 'personal'::text]))`),
 	check("model_calls_region_ck", sql`(region IS NULL) OR (region = ANY (ARRAY['local'::text, 'eu'::text, 'us'::text]))`),
 	check("model_calls_attempt_ck", sql`(attempt IS NULL) OR (attempt = ANY (ARRAY[1, 2]))`),
+	check("model_calls_attribution_ck", sql`(agent_report_id IS NULL) OR (comparison_item_id IS NULL)`),
 	check("model_calls_status_ck", sql`status = ANY (ARRAY['started'::text, 'completed'::text, 'refused'::text, 'failed'::text, 'denied'::text])`),
 	check("model_calls_deny_code_ck", sql`((status = 'denied'::text) = (deny_code IS NOT NULL)) AND ((deny_code IS NULL) OR (deny_code ~ '^[A-Z][A-Z0-9_]{0,59}$'::text))`),
 	check("model_calls_error_code_ck", sql`((status = 'failed'::text) = (error_code IS NOT NULL)) AND ((error_code IS NULL) OR (error_code ~ '^[A-Z][A-Z0-9_]{0,59}$'::text))`),
