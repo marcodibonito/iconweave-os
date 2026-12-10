@@ -14,6 +14,7 @@ export * from './briefing-facts.js';
 export * from './evening-report-facts.js';
 export * from './cfo-commentary-facts.js';
 export * from './calendar-runs.js';
+export * from './ceo-claims.js';
 export * from './commission-summary.js';
 export * from './commissions.js';
 export * from './database-failure.js';

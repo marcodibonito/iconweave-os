@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { expectSameAsCheck } from './ceo-claims-helper.js';
 import {
   AGENT_REPORT_TASK_KEYS,
   AGENT_REPORT_TASKS,
@@ -265,5 +266,18 @@ describe('parere del CFO rispetto ad adesso (regola condivisa)', () => {
     expect(offerReviewStaleCodes(basis, { latestVersion: 2, estimateFinishedAt: null, costVersion: 3 })).toEqual(['estimate']);
     expect(offerReviewStaleCodes(basis, { latestVersion: null, estimateFinishedAt: undefined, costVersion: null })).toEqual([]);
     expect(offerReviewBasis(null)).toEqual({ offerVersion: null, estimateCompletedAt: null, costVersion: null });
+  });
+});
+
+describe('riscontro dell’audit (puntata 79)', () => {
+  it('stessi errori gravi e stessi numeri non trovati del controllo del compito; gli avvisi non sono discordanze', () => {
+    const below = { ...FACTS, margin: { ...FACTS.margin, belowThreshold: true } };
+    const cases: Array<[OfferAssessmentReportOutput, unknown]> = [
+      [OUTPUT, FACTS],
+      [{ ...OUTPUT, summary: 'Con uno sconto del 9% il margine sale.', reasons: ['Ci sono 7 trattative più urgenti.', 'L’offerta è già approvata.'] }, FACTS],
+      [{ ...OUTPUT, suggestion: 'pronta_per_consenso' }, below],
+    ];
+    for (const [output, facts] of cases) expectSameAsCheck('ceo.offer_assessment', output, facts, checkOfferAssessment(output, facts));
+    expect(checkOfferAssessment({ ...OUTPUT, suggestion: 'pronta_per_consenso' }, below).warnings).not.toEqual([]);
   });
 });

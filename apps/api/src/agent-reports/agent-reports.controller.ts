@@ -23,6 +23,10 @@ import {
   type AgentReportScheduleUpdate,
   agentReportScheduleUpdateSchema,
   agentReportVerdictUpdateSchema,
+  type CeoClaimReviewListQuery,
+  ceoClaimReviewListQuerySchema,
+  type CeoClaimReviewListResponse,
+  type CeoClaimReviewResponse,
   type ListResponse,
   type MailTriageBatchPreflightResponse,
   type MailTriageBatchRequest,
@@ -41,6 +45,7 @@ import { parseBody } from '../models/model-view.js';
 import { AgentCostService } from './agent-cost.service.js';
 import { AgentReportSchedulesService } from './agent-report-schedules.service.js';
 import { AgentReportsService } from './agent-reports.service.js';
+import { ClaimReviewsService } from './claim-reviews.service.js';
 
 /**
  * Rapporti degli agenti (briefing del mattino del CEO, rapporto tecnico del CTO, qualificazione di un lead e smistamento
@@ -55,6 +60,7 @@ export class AgentReportsController {
     @Inject(AgentReportsService) private readonly reports: AgentReportsService,
     @Inject(AgentReportSchedulesService) private readonly schedules: AgentReportSchedulesService,
     @Inject(AgentCostService) private readonly costs: AgentCostService,
+    @Inject(ClaimReviewsService) private readonly claimReviews: ClaimReviewsService,
   ) {}
 
   /** Chiede un rapporto: riga `queued` e lavoro accodato nella stessa transazione. */
@@ -145,6 +151,18 @@ export class AgentReportsController {
     return this.costs.costs(owner, query);
   }
 
+  /**
+   * Riscontro dell'audit sui rapporti del CEO completati negli ultimi 30 giorni (puntata 79): discordanze aperte in cima,
+   * filtro per esito, conteggi di tutta la finestra. Calcolato, mai salvato.
+   */
+  @Get('claim-reviews')
+  listClaimReviews(
+    @CurrentOwner() owner: OwnerContext,
+    @Query({ schema: ceoClaimReviewListQuerySchema }) query: CeoClaimReviewListQuery,
+  ): Promise<CeoClaimReviewListResponse> {
+    return this.claimReviews.list(owner, query);
+  }
+
   /** Riferimento manuale in vigore per ogni compito (`current: null`, `version: 0` se non dichiarato). */
   @Get('manual-baselines')
   manualBaselines(@CurrentOwner() owner: OwnerContext): Promise<ManualBaselinesResponse> {
@@ -193,6 +211,12 @@ export class AgentReportsController {
     @Body({ schema: agentReportResumeSchema }) _body: AgentReportResumeRequest,
   ): Promise<AgentReportResumeResponse> {
     return this.reports.resume(owner, id);
+  }
+
+  /** Riscontro di un rapporto del CEO completato; altro agente ⇒ 422, non completato ⇒ 409, altra azienda ⇒ 404. */
+  @Get(':id/claim-review')
+  claimReview(@CurrentOwner() owner: OwnerContext, @Param('id') id: string): Promise<CeoClaimReviewResponse> {
+    return this.claimReviews.get(owner, id);
   }
 
   @Get(':id')

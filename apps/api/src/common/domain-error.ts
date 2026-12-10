@@ -87,6 +87,8 @@ export type DomainErrorCode =
   // giudizio del proprietario e riferimento manuale (costo degli agenti)
   | 'AGENT_REPORT_VERDICT_VERSION_CONFLICT'
   | 'AGENT_REPORT_NOT_COMPLETED'
+  // riscontro dell'audit sulle affermazioni del CEO (puntata 79)
+  | 'AGENT_REPORT_CLAIM_REVIEW_NOT_APPLICABLE'
   // ripresa di un rapporto interrotto (puntata 65)
   | 'AGENT_REPORT_NOT_INTERRUPTED'
   | 'AGENT_REPORT_ALREADY_RESUMED'
@@ -236,6 +238,8 @@ const statusByCode: Record<DomainErrorCode, number> = {
   AGENT_REPORT_VERDICT_VERSION_CONFLICT: 409,
   // si giudica solo un rapporto completato: in coda, in corso, negato o non riuscito è un conflitto di stato
   AGENT_REPORT_NOT_COMPLETED: 409,
+  // il riscontro dell'audit riguarda solo i rapporti del CEO
+  AGENT_REPORT_CLAIM_REVIEW_NOT_APPLICABLE: 422,
   // Solo un rapporto chiuso da un'interruzione si chiede di nuovo; una sola ripresa per rapporto.
   AGENT_REPORT_NOT_INTERRUPTED: 409,
   AGENT_REPORT_ALREADY_RESUMED: 409,

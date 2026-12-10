@@ -104,6 +104,14 @@ describe('parole dei gate', () => {
     expect(gateCountsText({ activeCapabilities: 3, unboundedCapabilities: 1 })).toBe('permessi attivi: 3 · permessi da restringere: 1');
   });
 
+  it('affermazioni del CEO (puntata 79): titolo, motivi e conteggi in parole, nessuna parola di verdetto', () => {
+    expect(GATE_EVIDENCE_TEXT.CEO_CLAIMS_CHECKED?.title).toBe('Affermazioni del CEO riscontrate');
+    expect(GATE_EVIDENCE_TEXT.CEO_CLAIMS_CHECKED?.text).toContain('non dimostra che la frase sia vera');
+    for (const key of ['ceoReports', 'claimsNoDiscrepancy', 'claimsOpen', 'claimsOpenNotVerifiable', 'claimsClosed']) expect(GATE_COUNT_TEXT[key]).toBeDefined();
+    const texts = JSON.stringify([GATE_EVIDENCE_TEXT.CEO_CLAIMS_CHECKED, GATE_REASON_TEXT.CEO_CLAIMS_OPEN, GATE_REASON_TEXT.CEO_CLAIMS_NOT_VERIFIABLE]);
+    expect(texts).not.toMatch(/superat|promoss|pass|pronto per il rilascio|\bpront[oaie]\b|verdetto|via libera/i);
+  });
+
   it('quote in per mille scritte come percentuale con una cifra; gli altri conteggi come arrivano', () => {
     expect(gateCountValue('week1InterventionPermille', 333)).toBe('33,3%');
     expect(gateCountValue('week2InterventionPermille', 0)).toBe('0,0%');

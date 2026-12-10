@@ -81,6 +81,10 @@ export const GATE_REASON_TEXT: Record<GateEvidenceReasonValue, string> = {
     'Ci sono permessi attivi degli agenti validi su qualunque risorsa (nessuna risorsa elencata): restringili in Impostazioni · Agenti, dove sono segnati «Senza confini».',
   UNBOUNDED_RECIPIENTS:
     'Ci sono permessi attivi degli agenti validi verso qualunque destinatario (nessun indirizzo né dominio elencato): restringili in Impostazioni · Agenti, dove sono segnati «Senza confini».',
+  CEO_CLAIMS_OPEN:
+    'Negli ultimi 30 giorni ci sono rapporti del CEO con una discordanza che non hai giudicato «Da rifare» o «Scartato»: guardali nei riscontri del CEO, dove le aperte sono in cima.',
+  CEO_CLAIMS_NOT_VERIFIABLE:
+    'Negli ultimi 30 giorni ci sono rapporti del CEO che non si possono verificare (dati o testo salvati non leggibili) e che non hai giudicato «Da rifare» o «Scartato»: guardali nei riscontri del CEO.',
   UNATTRIBUTED_CALLS:
     'Negli ultimi 30 giorni ci sono chiamate ai modelli senza un rapporto né un confronto a cui appartenere: il loro costo non è attribuito a nessun compito. Guardale nel registro delle chiamate, filtrate su «Nessuno».',
 };
@@ -157,6 +161,10 @@ export const GATE_EVIDENCE_TEXT: Record<string, GateEvidenceText> = {
   ACCESS_BOUNDED: {
     title: 'Accessi delimitati',
     text: 'Il sistema guarda i permessi attivi degli agenti nella policy in vigore (non sospesi, non scaduti, su un’operazione del registro): nessuno deve valere su qualunque risorsa o verso qualunque destinatario. Un elenco vuoto non ammette nulla, quindi è delimitato. Senza scadenza e non usati negli ultimi 30 giorni sono contati solo per informazione. Senza permessi attivi non si valuta.',
+  },
+  CEO_CLAIMS_CHECKED: {
+    title: 'Affermazioni del CEO riscontrate',
+    text: 'Il sistema confronta ogni rapporto del CEO completato negli ultimi 30 giorni con i dati che aveva ricevuto: impronta dei dati, numeri citati, azioni affermate e, per il rapporto della sera, i consensi ricontati dall’audit. Serve che nessuna discordanza resti aperta: la chiude il tuo ultimo giudizio «Da rifare» o «Scartato». Un numero trovato nei dati non dimostra che la frase sia vera. Senza rapporti non si valuta.',
   },
   SALES_RESULTS: {
     title: 'Risultati Sales',
@@ -271,6 +279,11 @@ export const GATE_COUNT_TEXT: Record<string, string> = {
   noExpiry: 'senza scadenza (informativo)',
   unusedDays: 'giorni guardati per l’uso',
   unusedRecently: 'mai usati in quei giorni (informativo)',
+  ceoReports: 'rapporti del CEO completati',
+  claimsNoDiscrepancy: 'senza discordanze',
+  claimsOpen: 'con una discordanza aperta',
+  claimsOpenNotVerifiable: 'aperti perché non verificabili',
+  claimsClosed: 'con una discordanza chiusa dal tuo giudizio',
 };
 
 /**

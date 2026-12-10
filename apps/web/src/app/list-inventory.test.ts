@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest';
 
 const APP = fileURLToPath(new URL('.', import.meta.url));
 
-/** Gli elenchi a pagine dell'interfaccia (17/11/2026: più i quattro dei modelli per agente; 18/11/2026: più i rapporti e il confronto tra modelli; 19/11/2026: più il listino dei servizi e le versioni del costo giornaliero interno; 21/11/2026: più le trattative contate nei consuntivi; 22/11/2026: più le iniziative e il diario della scheda; 23/11/2026: più la storia dei verbali di un gate, e conti, movimenti e caricamenti della Banca, poi proposte e giroconti; 24/11/2026: proposte, abbinamenti e rate da guardare della riconciliazione; 27/11/2026: spese e uscite da classificare, poi le azioni logiche, i compiti degli agenti con le note della scheda e le versioni del battito; 30/11/2026: copie e prove dei backup, poi il lavoro interrotto della Ripresa). */
+/** Gli elenchi a pagine dell'interfaccia (17/11/2026: più i quattro dei modelli per agente; 18/11/2026: più i rapporti e il confronto tra modelli; 19/11/2026: più il listino dei servizi e le versioni del costo giornaliero interno; 21/11/2026: più le trattative contate nei consuntivi; 22/11/2026: più le iniziative e il diario della scheda; 23/11/2026: più la storia dei verbali di un gate, e conti, movimenti e caricamenti della Banca, poi proposte e giroconti; 24/11/2026: proposte, abbinamenti e rate da guardare della riconciliazione; 27/11/2026: spese e uscite da classificare, poi le azioni logiche, i compiti degli agenti con le note della scheda e le versioni del battito; 30/11/2026: copie e prove dei backup, poi il lavoro interrotto della Ripresa; 10/12/2026: i riscontri del CEO). */
 const PAGED_LISTS = [
   'abbonamenti/page.tsx',
   'amministrazione/costo-interno/page.tsx',
@@ -63,6 +63,7 @@ const PAGED_LISTS = [
   'provvigioni/page.tsx',
   'rapporti/costi/riferimento/page.tsx',
   'rapporti/page.tsx',
+  'rapporti/riscontri/page.tsx',
   'scadenze/page.tsx',
   'spese/da-classificare/page.tsx',
   'spese/page.tsx',

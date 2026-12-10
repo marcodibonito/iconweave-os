@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { expectSameAsCheck } from './ceo-claims-helper.js';
 import * as caps from '../../governor/src/task-proposal-caps.js';
 import {
   AGENT_REPORT_TASKS,
@@ -208,5 +209,19 @@ describe('esito delle proposte', () => {
       { outcome: 'discarded', reason: 'UNKNOWN_REF' },
     ]);
     expect(plan([proposal({ description: 'Sentire 99 lead.' })], 3)).toEqual([{ outcome: 'discarded', reason: 'CHECKS_FAILED' }]);
+  });
+});
+
+describe('riscontro dell’audit (puntata 79)', () => {
+  it('stessi errori gravi e stessi numeri non trovati del controllo del compito; gli avvisi non sono discordanze', () => {
+    const cases = [
+      output([proposal()]),
+      output([proposal({ description: 'Chiamare 47 clienti entro venerdì.' })], { summary: 'Ho creato il compito.' }),
+      output([proposal({ linkRef: 'L9' })]),
+      // solo un doppione: avviso, non discordanza
+      output([proposal(), proposal()]),
+    ];
+    for (const item of cases) expectSameAsCheck('ceo.task_planning', item, facts(), checkTaskPlanning(item, facts()));
+    expect(checkTaskPlanning(output([proposal(), proposal()]), facts()).warnings).not.toEqual([]);
   });
 });

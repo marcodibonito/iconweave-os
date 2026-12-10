@@ -146,6 +146,11 @@ const EMPTY_FACTS = {
   accessUnboundedCapabilities: 0,
   accessNoExpiry: 0,
   accessUnusedRecently: 0,
+  ceoReportsRecent: 0,
+  ceoReportsNoDiscrepancy: 0,
+  ceoReportsOpen: 0,
+  ceoReportsClosed: 0,
+  ceoReportsOpenNotVerifiable: 0,
 };
 
 describe('verbali dei gate', () => {

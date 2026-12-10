@@ -82,7 +82,9 @@ export type GateEvidenceOutcome = (typeof GATE_EVIDENCE_OUTCOMES)[number];
  * - `UNBOUNDED_RESOURCE`: permessi attivi degli agenti validi su qualunque risorsa (`allowedResources: null` su
  *   un'operazione con il campo della risorsa); `UNBOUNDED_RECIPIENTS`: verso qualunque destinatario
  *   (`allowedRecipients: null` su un'operazione con i destinatari). Se ci sono entrambi vale il primo; i conteggi li
- *   dicono tutti e due.
+ *   dicono tutti e due;
+ * - `CEO_CLAIMS_OPEN`: rapporti del CEO con una discordanza che l'ultimo giudizio non dice «da rifare» o «respinto»;
+ *   `CEO_CLAIMS_NOT_VERIFIABLE`: le sole aperte sono rapporti che non si possono verificare (dati o risposta illeggibili).
  */
 export const GATE_EVIDENCE_REASON_CODES = [
   'NO_DATA',
@@ -111,6 +113,8 @@ export const GATE_EVIDENCE_REASON_CODES = [
   'UNATTRIBUTED_CALLS',
   'UNBOUNDED_RESOURCE',
   'UNBOUNDED_RECIPIENTS',
+  'CEO_CLAIMS_OPEN',
+  'CEO_CLAIMS_NOT_VERIFIABLE',
 ] as const;
 export type GateEvidenceReason = (typeof GATE_EVIDENCE_REASON_CODES)[number];
 
@@ -126,6 +130,12 @@ export const GATE_ACCEPTANCE_MIN_SAMPLE = AGENT_COST_MIN_SAMPLE;
  * 0067 (rapporti interrotti, mai collegati) escono dalla finestra da sole: nessun dato si riscrive.
  */
 export const GATE_COST_ATTRIBUTION_DAYS = 30;
+
+/**
+ * Giorni guardati dall'evidenza «Affermazioni del CEO riscontrate» (puntata 79; proposto, non approvato): i rapporti
+ * `ceo.*` completati negli ultimi 30 giorni, sull'istante del completamento. È anche la finestra di `/rapporti/riscontri`.
+ */
+export const GATE_CEO_CLAIMS_DAYS = 30;
 
 /** Settimane intere guardate per la quota degli interventi (baseline sezione 28: «in calo da tre settimane»). */
 export const GATE_INTERVENTION_WEEKS = 3;
@@ -273,6 +283,16 @@ export interface GateFacts {
   accessUnboundedCapabilities: number;
   accessNoExpiry: number;
   accessUnusedRecently: number;
+  /**
+   * Rapporti del CEO completati negli ultimi `GATE_CEO_CLAIMS_DAYS` giorni, col riscontro dell'audit (puntata 79): tutti,
+   * senza discordanze, con una discordanza aperta, con una chiusa dall'ultimo giudizio; tra le aperte, quelli non
+   * verificabili. Stessi numeri di `GET /agent-reports/claim-reviews`.
+   */
+  ceoReportsRecent: number;
+  ceoReportsNoDiscrepancy: number;
+  ceoReportsOpen: number;
+  ceoReportsClosed: number;
+  ceoReportsOpenNotVerifiable: number;
 }
 
 /** Nomi dei fatti, nell'ordine dell'interfaccia (per i controlli di forma). */
@@ -335,6 +355,11 @@ export const GATE_FACT_KEYS = [
   'accessUnboundedCapabilities',
   'accessNoExpiry',
   'accessUnusedRecently',
+  'ceoReportsRecent',
+  'ceoReportsNoDiscrepancy',
+  'ceoReportsOpen',
+  'ceoReportsClosed',
+  'ceoReportsOpenNotVerifiable',
 ] as const satisfies ReadonlyArray<keyof GateFacts>;
 
 /** Fatti booleani (gli altri sono conteggi interi non negativi). */
@@ -415,6 +440,25 @@ const accessBounded = (f: GateFacts): Assessment => {
   if (f.accessActiveCapabilities === 0) return notAssessable(counts);
   if (f.accessUnboundedResource > 0) return notMet('UNBOUNDED_RESOURCE', counts);
   return f.accessUnboundedRecipients > 0 ? notMet('UNBOUNDED_RECIPIENTS', counts) : met(counts);
+};
+
+/**
+ * Affermazioni del CEO riscontrate (baseline sezione 28, checklist di accettazione; puntata 79): nessun rapporto ⇒ non
+ * valutabile; una discordanza aperta ⇒ non soddisfatta. Un rapporto non verificabile conta come aperto finché il
+ * proprietario non lo giudica «da rifare» o «respinto».
+ */
+const ceoClaimsChecked = (f: GateFacts): Assessment => {
+  const counts = {
+    days: GATE_CEO_CLAIMS_DAYS,
+    ceoReports: f.ceoReportsRecent,
+    claimsNoDiscrepancy: f.ceoReportsNoDiscrepancy,
+    claimsOpen: f.ceoReportsOpen,
+    claimsOpenNotVerifiable: f.ceoReportsOpenNotVerifiable,
+    claimsClosed: f.ceoReportsClosed,
+  };
+  if (f.ceoReportsRecent === 0) return notAssessable(counts);
+  if (f.ceoReportsOpen === 0) return met(counts);
+  return notMet(f.ceoReportsOpen > f.ceoReportsOpenNotVerifiable ? 'CEO_CLAIMS_OPEN' : 'CEO_CLAIMS_NOT_VERIFIABLE', counts);
 };
 
 /** Link dell'evidenza «Costi attribuiti»: il registro delle chiamate filtrato su quelle senza padrone. */
@@ -655,6 +699,13 @@ export const GATE_EVIDENCE: Readonly<Record<GateKey, readonly GateEvidenceDefini
       baselineRef: 'Sezione 28, G4: deleghe per capability (sezione 31, accessi non delimitati; regole 5 e 12)',
       linkPath: '/impostazioni/agenti',
       assess: accessBounded,
+    },
+    {
+      code: 'CEO_CLAIMS_CHECKED',
+      kind: 'system',
+      baselineRef: 'Sezione 28, checklist di accettazione: audit capace di verificare le affermazioni del CEO',
+      linkPath: '/rapporti/riscontri',
+      assess: ceoClaimsChecked,
     },
     {
       // Prima, con la parte Dev, l'attestazione `SALES_DEV_RESULTS` (puntata 54): dalla puntata 69 la parte Sales la legge

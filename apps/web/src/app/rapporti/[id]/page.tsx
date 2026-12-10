@@ -1,9 +1,10 @@
-import type { AgentReportResponse } from '@iconweave/contracts';
+import type { AgentReportResponse, CeoClaimReviewResponse } from '@iconweave/contracts';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { VerdictHistory, VerdictPill } from '../../../components/agent-cost';
 import { VerdictForm } from '../../../components/agent-cost-forms';
 import { ReportFacts, ReportModel, ReportOutcome, ReportStatusPill, ReportText } from '../../../components/agent-reports';
+import { ClaimReviewView } from '../../../components/ceo-claims';
 import { InterruptedReportSection } from '../../../components/interrupted-work';
 import { LiveTopics } from '../../../components/live-updates';
 import { Card, Notice, PageHeader } from '../../../components/ui';
@@ -16,6 +17,7 @@ import { DOSSIER_ANCHOR, dossierSubjectText, INITIATIVE_DOSSIER_TASK } from '../
 import { isOpinionTask, opinionAnchor, opinionSubjectText } from '../../../lib/initiative-review-labels';
 import { apiGet } from '../../../lib/api-data';
 import { COMMENTARY_TASK, commentaryHref } from '../../../lib/cfo-commentary-labels';
+import { CLAIM_REVIEW_ANCHOR, claimReviewApiPath, hasClaimReview } from '../../../lib/ceo-claims-labels';
 import { formatDateTime } from '../../../lib/format';
 import type { SearchParams } from '../../../lib/list-params';
 import { readOutcome } from '../../../lib/model-forms';
@@ -74,6 +76,8 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
     );
   }
   const report = result.data;
+  // Lettura a parte: se non riesce, la scheda resta e la sezione lo dice.
+  const claims = hasClaimReview(report) ? await apiGet<CeoClaimReviewResponse>(claimReviewApiPath(report.id)) : null;
   return (
     <WorkPage
       section="rapporti"
@@ -146,6 +150,11 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
         <Card title="Modello" className="span-5">
           <ReportModel report={report} />
         </Card>
+        {claims !== null && (
+          <Card title="Riscontro dell’audit" id={CLAIM_REVIEW_ANCHOR} className="span-12">
+            <ClaimReviewView review={claims.kind === 'ok' ? claims.data : null} />
+          </Card>
+        )}
         {report.status === 'completed' && (
           <Card title="Il tuo giudizio" id="giudizio" className="span-12" action={<VerdictPill verdict={report.verdict} />}>
             <p className="card-note">

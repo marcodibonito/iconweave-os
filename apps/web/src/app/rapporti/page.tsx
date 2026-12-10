@@ -30,6 +30,7 @@ import {
   SCHEDULE_OUTCOMES,
 } from '../../lib/report-schedule-labels';
 import { AGENT_COSTS_HREF, MANUAL_BASELINE_HREF, VERDICT_FILTER, VERDICT_FILTER_LABEL } from '../../lib/agent-cost-labels';
+import { CLAIM_REVIEWS_HREF } from '../../lib/ceo-claims-labels';
 import { requireOwner } from '../../lib/session';
 import { ServiceUnavailable } from '../service-unavailable';
 import {
@@ -127,6 +128,9 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
             <>
               <Link href={AGENT_COSTS_HREF} className={buttonClass('secondary', 'sm')}>
                 Costo degli agenti
+              </Link>
+              <Link href={CLAIM_REVIEWS_HREF} className={buttonClass('secondary', 'sm')}>
+                Riscontri del CEO
               </Link>
               <Link href={MANUAL_BASELINE_HREF} className={buttonClass('ghost', 'sm')}>
                 Riferimento manuale

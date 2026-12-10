@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { expectSameAsCheck } from './ceo-claims-helper.js';
 import {
   AGENT_REPORT_ORIGINS,
   AGENT_REPORT_TASKS,
@@ -142,5 +143,12 @@ describe('compiti dell’aggiornamento nel registro dei modelli', () => {
   it('i cinque `<agente>.task_update` sono tra i compiti dei modelli (assegnazioni e forzature)', async () => {
     const { MODEL_TASK_KEYS, AGENT_TASK_UPDATE_TASK_KEYS } = await import('../src/index.js');
     for (const key of AGENT_TASK_UPDATE_TASK_KEYS) expect(MODEL_TASK_KEYS).toContain(key);
+  });
+});
+
+describe('riscontro dell’audit (puntata 79)', () => {
+  it('stessi errori gravi e stessi numeri non trovati del controllo del compito; gli avvisi non sono discordanze', () => {
+    const bad = { ...output, summary: 'Ho inviato 30 email.' };
+    for (const item of [output, bad]) expectSameAsCheck('ceo.task_update', item, facts, checkAgentTaskUpdate(item, facts));
   });
 });

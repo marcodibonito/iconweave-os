@@ -109,7 +109,8 @@ export const GO_NO_GO_CHECKLIST: readonly GoNoGoItemDefinition[] = Object.freeze
     key: 'audit_checks_ceo',
     text: 'Audit capace di verificare le affermazioni del CEO.',
     baselineRef: 'Sezione 28, checklist di accettazione',
-    evidence: [],
+    // Fino alla puntata 78 «non misurata»: dalla 79 la misura `CEO_CLAIMS_CHECKED` dai rapporti del CEO completati.
+    evidence: [ref('G4', 'CEO_CLAIMS_CHECKED')],
   },
   {
     key: 'malicious_tests',

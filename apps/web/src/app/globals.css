@@ -1964,6 +1964,9 @@ a.cal-day.cal-today:hover { background: var(--base-hover); }
 }
 .calls-table .ui-pill { min-width: 0; max-width: 100%; white-space: normal; }
 .calls-table .ui-table tr.calls-row-unattributed > :first-child { box-shadow: inset 3px 0 0 var(--orange-mark); padding-left: var(--space-3); }
+/* Riscontro dell'audit (puntata 79): percorsi dei dati lunghi, vanno a capo e non allargano la scheda */
+.claim-review, .claims-table { min-width: 0; }
+.claims-table .ui-table td .report-plain { min-width: 0; overflow-wrap: anywhere; }
 .inv-void { color: var(--text-3); text-decoration: line-through; }
 .inv-excluded { margin-top: var(--space-5); padding-top: var(--space-4); border-top: 1px solid var(--divider); }
 .inv-connection { display: grid; gap: var(--space-3); }

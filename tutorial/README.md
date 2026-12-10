@@ -106,5 +106,6 @@ Il prompt ottimizzato si scrive **prima** di eseguire l'operazione, non dopo. La
 | 76 | Ogni costo ha un padrone | [it](it/puntata-76-costi-attribuiti.md) | [en](en/episode-76-costs-attributed.md) | Scritta |
 | 77 | Pulire i database di prova, con la conferma | [it](it/puntata-77-pulizia-database-di-prova.md) | [en](en/episode-77-test-database-cleanup.md) | Scritta |
 | 78 | Accessi delimitati, misurati | [it](it/puntata-78-accessi-delimitati.md) | [en](en/episode-78-bounded-access.md) | Scritta |
+| 79 | L'audit che verifica il CEO | [it](it/puntata-79-audit-verifica-ceo.md) | [en](en/episode-79-audit-checks-the-ceo.md) | Scritta |
 
 L'elenco delle puntate successive segue l'ordine dei passi di sviluppo e si aggiorna man mano.
