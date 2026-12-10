@@ -146,8 +146,9 @@ export const GO_NO_GO_STOP_CONDITIONS: readonly GoNoGoItemDefinition[] = Object.
   {
     key: 'unbounded_access',
     text: 'Accessi non delimitati.',
-    baselineRef: 'Sezione 31, condizioni di stop iniziale',
-    evidence: [],
+    baselineRef: 'Sezione 31, condizioni di stop iniziale (permessi degli agenti con risorse e destinatari delimitati)',
+    // Fino alla puntata 77 «non misurata»: dalla 78 la misura `ACCESS_BOUNDED` dalla policy in vigore.
+    evidence: [ref('G4', 'ACCESS_BOUNDED')],
   },
   {
     key: 'sandbox_production_secrets',

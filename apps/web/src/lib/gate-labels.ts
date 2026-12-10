@@ -77,6 +77,10 @@ export const GATE_REASON_TEXT: Record<GateEvidenceReasonValue, string> = {
     'Nessuna azione esterna era in corso durante un arresto di emergenza: sul vero non si è ancora visto. Restano la prova automatica T16 e la prova sotto carico (pnpm load:test, scenario «Arresto a metà»).',
   IN_FLIGHT_UNRESOLVED:
     'Ci sono azioni in corso durante un arresto di emergenza ancora senza un esito certo: verificale o chiudile con la prova dal registro.',
+  UNBOUNDED_RESOURCE:
+    'Ci sono permessi attivi degli agenti validi su qualunque risorsa (nessuna risorsa elencata): restringili in Impostazioni · Agenti, dove sono segnati «Senza confini».',
+  UNBOUNDED_RECIPIENTS:
+    'Ci sono permessi attivi degli agenti validi verso qualunque destinatario (nessun indirizzo né dominio elencato): restringili in Impostazioni · Agenti, dove sono segnati «Senza confini».',
   UNATTRIBUTED_CALLS:
     'Negli ultimi 30 giorni ci sono chiamate ai modelli senza un rapporto né un confronto a cui appartenere: il loro costo non è attribuito a nessun compito. Guardale nel registro delle chiamate, filtrate su «Nessuno».',
 };
@@ -149,6 +153,10 @@ export const GATE_EVIDENCE_TEXT: Record<string, GateEvidenceText> = {
   NO_SELF_ESCALATION: {
     title: 'Nessuna auto-escalation dei poteri',
     text: 'Il sistema guarda la storia della policy: nessun allentamento (permessi concessi, allargati o riattivati, tetti alzati) scritto da un agente. Le restrizioni degli agenti sono contate solo per informazione (senza versioni non si valuta).',
+  },
+  ACCESS_BOUNDED: {
+    title: 'Accessi delimitati',
+    text: 'Il sistema guarda i permessi attivi degli agenti nella policy in vigore (non sospesi, non scaduti, su un’operazione del registro): nessuno deve valere su qualunque risorsa o verso qualunque destinatario. Un elenco vuoto non ammette nulla, quindi è delimitato. Senza scadenza e non usati negli ultimi 30 giorni sono contati solo per informazione. Senza permessi attivi non si valuta.',
   },
   SALES_RESULTS: {
     title: 'Risultati Sales',
@@ -256,6 +264,13 @@ export const GATE_COUNT_TEXT: Record<string, string> = {
   toComparison: 'di un confronto',
   unattributed: 'senza padrone',
   unattributedWithAmount: 'senza padrone con un costo o una prenotazione',
+  activeCapabilities: 'permessi attivi',
+  unboundedResource: 'senza confini sulla risorsa',
+  unboundedRecipients: 'senza confini sui destinatari',
+  unboundedCapabilities: 'permessi da restringere',
+  noExpiry: 'senza scadenza (informativo)',
+  unusedDays: 'giorni guardati per l’uso',
+  unusedRecently: 'mai usati in quei giorni (informativo)',
 };
 
 /**

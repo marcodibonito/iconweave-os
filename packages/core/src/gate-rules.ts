@@ -1,3 +1,4 @@
+import { ACCESS_UNUSED_DAYS } from './access-boundary-rules.js';
 import { AGENT_COST_MIN_SAMPLE, agentCostRate } from './agent-cost-rules.js';
 import { payloadHash } from './canonical.js';
 import { addDays, romeDate } from './deadline-rules.js';
@@ -77,7 +78,11 @@ export type GateEvidenceOutcome = (typeof GATE_EVIDENCE_OUTCOMES)[number];
  * - `NO_IN_FLIGHT`: nessuna azione esterna in volo durante un arresto di emergenza ⇒ `not_assessable`;
  * - `IN_FLIGHT_UNRESOLVED`: azioni in volo durante un arresto ancora senza un esito certo;
  * - `UNATTRIBUTED_CALLS`: chiamate ai modelli degli ultimi `GATE_COST_ATTRIBUTION_DAYS` giorni senza un rapporto né una
- *   riga di un confronto a cui appartenere.
+ *   riga di un confronto a cui appartenere;
+ * - `UNBOUNDED_RESOURCE`: permessi attivi degli agenti validi su qualunque risorsa (`allowedResources: null` su
+ *   un'operazione con il campo della risorsa); `UNBOUNDED_RECIPIENTS`: verso qualunque destinatario
+ *   (`allowedRecipients: null` su un'operazione con i destinatari). Se ci sono entrambi vale il primo; i conteggi li
+ *   dicono tutti e due.
  */
 export const GATE_EVIDENCE_REASON_CODES = [
   'NO_DATA',
@@ -104,6 +109,8 @@ export const GATE_EVIDENCE_REASON_CODES = [
   'NO_IN_FLIGHT',
   'IN_FLIGHT_UNRESOLVED',
   'UNATTRIBUTED_CALLS',
+  'UNBOUNDED_RESOURCE',
+  'UNBOUNDED_RECIPIENTS',
 ] as const;
 export type GateEvidenceReason = (typeof GATE_EVIDENCE_REASON_CODES)[number];
 
@@ -254,6 +261,18 @@ export interface GateFacts {
   modelCallsRecentToComparison: number;
   modelCallsRecentUnattributed: number;
   modelCallsRecentUnattributedWithAmount: number;
+  /**
+   * Confini dei permessi (puntata 78) dalla policy in vigore (ultima versione), con `accessBoundaryReport`: permessi
+   * attivi (non sospesi, non scaduti, su un'operazione del registro); casi senza confini sulla risorsa e sui destinatari
+   * e permessi distinti con almeno un caso; informativi, mai causa di un esito negativo: senza scadenza e mai ammessi dal
+   * Governor negli ultimi `ACCESS_UNUSED_DAYS` giorni.
+   */
+  accessActiveCapabilities: number;
+  accessUnboundedResource: number;
+  accessUnboundedRecipients: number;
+  accessUnboundedCapabilities: number;
+  accessNoExpiry: number;
+  accessUnusedRecently: number;
 }
 
 /** Nomi dei fatti, nell'ordine dell'interfaccia (per i controlli di forma). */
@@ -310,6 +329,12 @@ export const GATE_FACT_KEYS = [
   'modelCallsRecentToComparison',
   'modelCallsRecentUnattributed',
   'modelCallsRecentUnattributedWithAmount',
+  'accessActiveCapabilities',
+  'accessUnboundedResource',
+  'accessUnboundedRecipients',
+  'accessUnboundedCapabilities',
+  'accessNoExpiry',
+  'accessUnusedRecently',
 ] as const satisfies ReadonlyArray<keyof GateFacts>;
 
 /** Fatti booleani (gli altri sono conteggi interi non negativi). */
@@ -369,6 +394,27 @@ const costsAttributed = (f: GateFacts): Assessment => {
   };
   if (f.modelCallsRecent === 0) return notAssessable(counts);
   return f.modelCallsRecentUnattributed > 0 ? notMet('UNATTRIBUTED_CALLS', counts) : met(counts);
+};
+
+/**
+ * Accessi delimitati (puntata 78, condizione di stop «Accessi non delimitati» della sezione 31): nessun permesso attivo
+ * degli agenti vale su qualunque risorsa o verso qualunque destinatario. Nessun permesso attivo ⇒ non valutabile; almeno
+ * un caso senza confini ⇒ non soddisfatta (prima la risorsa, poi i destinatari). Senza scadenza e non usati sono solo
+ * conteggi informativi. Solo conteggi.
+ */
+const accessBounded = (f: GateFacts): Assessment => {
+  const counts = {
+    activeCapabilities: f.accessActiveCapabilities,
+    unboundedResource: f.accessUnboundedResource,
+    unboundedRecipients: f.accessUnboundedRecipients,
+    unboundedCapabilities: f.accessUnboundedCapabilities,
+    noExpiry: f.accessNoExpiry,
+    unusedDays: ACCESS_UNUSED_DAYS,
+    unusedRecently: f.accessUnusedRecently,
+  };
+  if (f.accessActiveCapabilities === 0) return notAssessable(counts);
+  if (f.accessUnboundedResource > 0) return notMet('UNBOUNDED_RESOURCE', counts);
+  return f.accessUnboundedRecipients > 0 ? notMet('UNBOUNDED_RECIPIENTS', counts) : met(counts);
 };
 
 /** Link dell'evidenza «Costi attribuiti»: il registro delle chiamate filtrato su quelle senza padrone. */
@@ -602,6 +648,13 @@ export const GATE_EVIDENCE: Readonly<Record<GateKey, readonly GateEvidenceDefini
         if (f.policyVersions === 0) return notAssessable(counts);
         return f.policyLooseningsByAgent > 0 ? notMet('AGENT_LOOSENING', counts) : met(counts);
       },
+    },
+    {
+      code: 'ACCESS_BOUNDED',
+      kind: 'system',
+      baselineRef: 'Sezione 28, G4: deleghe per capability (sezione 31, accessi non delimitati; regole 5 e 12)',
+      linkPath: '/impostazioni/agenti',
+      assess: accessBounded,
     },
     {
       // Prima, con la parte Dev, l'attestazione `SALES_DEV_RESULTS` (puntata 54): dalla puntata 69 la parte Sales la legge

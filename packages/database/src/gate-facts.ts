@@ -1,4 +1,14 @@
-import { GATE_ACCEPTANCE_MIN_SAMPLE, GATE_COST_ATTRIBUTION_DAYS, GATE_RESTORE_RECENT_DAYS, type GateFacts, gateInterventionWeeks } from '@iconweave/core';
+import {
+  ACCESS_UNUSED_DAYS,
+  accessBoundaryReport,
+  accessCapabilitiesFromDocument,
+  accessUseKey,
+  GATE_ACCEPTANCE_MIN_SAMPLE,
+  GATE_COST_ATTRIBUTION_DAYS,
+  GATE_RESTORE_RECENT_DAYS,
+  type GateFacts,
+  gateInterventionWeeks,
+} from '@iconweave/core';
 import { sql } from 'drizzle-orm';
 import type { Database } from './index.js';
 import { readInterruptedWorkIn } from './interrupted-work.js';
@@ -235,6 +245,8 @@ export async function readGateFactsIn(tx: GateFactsExecutor, input: GateFactsInp
     from model_calls
     where organization_id = ${organizationId} and status <> 'denied' and started_at >= ${attributionLimit}::timestamptz`);
 
+  const access = await readAccessBoundaryIn(tx, input);
+
   return {
     policyVersions: n(policy?.versions),
     approvalsConsumed: n(policy?.consumed),
@@ -288,5 +300,34 @@ export async function readGateFactsIn(tx: GateFactsExecutor, input: GateFactsInp
     modelCallsRecentToComparison: n(attribution?.comparison),
     modelCallsRecentUnattributed: n(attribution?.none),
     modelCallsRecentUnattributedWithAmount: n(attribution?.none_amount),
+    accessActiveCapabilities: access.counts.active,
+    accessUnboundedResource: access.counts.unboundedResource,
+    accessUnboundedRecipients: access.counts.unboundedRecipients,
+    accessUnboundedCapabilities: access.counts.unboundedCapabilities,
+    accessNoExpiry: access.counts.noExpiry,
+    accessUnusedRecently: access.counts.unusedRecently ?? 0,
   };
+}
+
+/**
+ * Confini dei permessi (puntata 78) dalla policy in vigore dell'azienda (ultima versione; nessuna ⇒ nessun permesso), con
+ * la regola pura `accessBoundaryReport` di core. «Usato di recente» = almeno una decisione del Governor che lo ammette
+ * (`governor_decision` con esito diverso da `DENY`, cioè eseguita o mandata al consenso) per lo stesso agente e la
+ * stessa operazione negli ultimi `ACCESS_UNUSED_DAYS` giorni: una richiesta negata non ha usato il permesso. Una lettura
+ * aggregata sull'indice `audit_events_kind_idx` (azienda, tipo, ora). La usano i fatti dei gate e la pagina dei permessi
+ * (`GET /policy`), quindi gli stessi numeri.
+ */
+export async function readAccessBoundaryIn(tx: GateFactsExecutor, input: GateFactsInput) {
+  const { organizationId } = input;
+  const [latest] = await tx.execute<{ document: unknown }>(sql`
+    select document from policy_versions where organization_id = ${organizationId} order by version desc limit 1`);
+  const capabilities = accessCapabilitiesFromDocument(latest?.document ?? null);
+  const usedLimit = new Date(input.now.getTime() - ACCESS_UNUSED_DAYS * 86_400_000).toISOString();
+  const used = await tx.execute<{ agent_key: string; operation_type: string }>(sql`
+    select agent_key, operation_type from audit_events
+    where organization_id = ${organizationId} and kind = 'governor_decision' and outcome <> 'DENY'
+      and created_at >= ${usedLimit}::timestamptz and agent_key is not null and operation_type is not null
+    group by agent_key, operation_type`);
+  const recentlyUsed = new Set(used.map((row) => accessUseKey(row.agent_key, row.operation_type)));
+  return accessBoundaryReport(capabilities, input.now, recentlyUsed);
 }

@@ -99,7 +99,13 @@ function stopConditions(costs: 'met' | 'not_met'): GoNoGoItemResponse[] {
       costs === 'met' ? 'evidence_met' : 'evidence_missing',
       [sys('G2', 'COSTS_ATTRIBUTED', costs, '/impostazioni/modelli/chiamate?attribuzione=none')],
     ),
-    item('unbounded_access', 'Accessi non delimitati.', 'Sezione 31, condizioni di stop iniziale', 'not_measured', []),
+    item(
+      'unbounded_access',
+      'Accessi non delimitati.',
+      'Sezione 31, condizioni di stop iniziale (permessi degli agenti con risorse e destinatari delimitati)',
+      'evidence_missing',
+      [{ ...sys('G4', 'ACCESS_BOUNDED', 'not_met', '/impostazioni/agenti'), reason: 'UNBOUNDED_RESOURCE' }],
+    ),
     item('sandbox_production_secrets', 'Sandbox con segreti di produzione.', 'Sezione 31, condizioni di stop iniziale (Host B, D01 aperta)', 'not_measured', []),
   ];
 }
@@ -110,7 +116,7 @@ const GATE_NAMES = [
   ['G1', 'Fondazioni', counts(2, 0, 2, 7)],
   ['G2', 'Operatività', counts(1, 3, 0, 2)],
   ['G3', 'Sostituibilità', counts(1, 2, 0, 1)],
-  ['G4', 'Autonomia', counts(2, 3, 3, 2)],
+  ['G4', 'Autonomia', counts(2, 4, 3, 2)],
   ['G5', 'Continuità', counts(2, 2, 1, 1)],
 ] as const;
 
@@ -131,6 +137,7 @@ const MISSING_NONE: GoNoGoResponse['missing'] = {
     { gateKey: 'G2', code: 'COSTS_MEASURED', outcome: 'not_met', reason: 'NO_COSTED_CALL', linkPath: '/impostazioni/modelli/spesa' },
     { gateKey: 'G2', code: 'COSTS_ATTRIBUTED', outcome: 'not_met', reason: 'UNATTRIBUTED_CALLS', linkPath: '/impostazioni/modelli/chiamate?attribuzione=none' },
     { gateKey: 'G4', code: 'REPLAY_NO_DUPLICATE_SENDS', outcome: 'not_assessable', reason: 'NO_DATA', linkPath: '/impostazioni/registro' },
+    { gateKey: 'G4', code: 'ACCESS_BOUNDED', outcome: 'not_met', reason: 'UNBOUNDED_RESOURCE', linkPath: '/impostazioni/agenti' },
     { gateKey: 'G5', code: 'KILL_SWITCH_IN_FLIGHT_RECONCILED', outcome: 'not_assessable', reason: 'NO_IN_FLIGHT', linkPath: '/impostazioni/registro' },
   ],
   attestations: [

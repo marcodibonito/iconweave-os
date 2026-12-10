@@ -140,6 +140,12 @@ const EMPTY_FACTS = {
   modelCallsRecentToComparison: 0,
   modelCallsRecentUnattributed: 0,
   modelCallsRecentUnattributedWithAmount: 0,
+  accessActiveCapabilities: 0,
+  accessUnboundedResource: 0,
+  accessUnboundedRecipients: 0,
+  accessUnboundedCapabilities: 0,
+  accessNoExpiry: 0,
+  accessUnusedRecently: 0,
 };
 
 describe('verbali dei gate', () => {

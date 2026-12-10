@@ -352,3 +352,21 @@ describe('registro delle chiamate senza scorrimento laterale', () => {
     expect(pill).not.toMatch(/word-break|overflow-wrap: anywhere/);
   });
 });
+
+// Confini dei permessi (puntata 78): a 375 px i segni della riga chiusa vanno a capo tra un segno e l'altro, la
+// spiegazione dentro il permesso va a capo e non supera la scheda.
+describe('permessi senza confini a 375 px', () => {
+  it('i segni nella riga chiusa vanno a capo e non superano la riga', () => {
+    const pills = rule('.gov-cap-pills');
+    expect(pills).toContain('flex-wrap: wrap');
+    expect(pills).toContain('max-width: 100%');
+    expect(pills).toContain('min-width: 0');
+  });
+
+  it('la spiegazione va a capo dentro la scheda', () => {
+    const note = rule('.gov-cap-access');
+    expect(note).toContain('min-width: 0');
+    expect(note).toContain('overflow-wrap: anywhere');
+    expect(note).not.toMatch(/white-space: nowrap|(^|\s)width:|min-width: [1-9]/);
+  });
+});

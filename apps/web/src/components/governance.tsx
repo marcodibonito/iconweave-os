@@ -13,6 +13,7 @@ import type {
 } from '@iconweave/contracts';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
+import { ACCESS_INFO_TEXT, ACCESS_RESTRICT_HOW, ACCESS_UNBOUNDED_MARK, ACCESS_UNBOUNDED_TEXT, type CapabilityAccessMarks } from '../lib/access-boundary-labels';
 import { countLabel, formatDateTime } from '../lib/format';
 import { getEmergencyStop } from '../lib/governance-data';
 import {
@@ -179,11 +180,17 @@ export function CapabilityView({
   now,
   actions,
   defaultOpen = false,
+  access,
+  unusedDays = 30,
 }: {
   capability: CapabilityResponse;
   now: Date;
   actions?: ReactNode;
   defaultOpen?: boolean;
+  /** Confini del permesso dall'API (`GET /policy`, campo `access`): segni nella riga chiusa e spiegazione dentro. */
+  access?: CapabilityAccessMarks;
+  /** Giorni guardati per «non usato di recente» (dall'API). */
+  unusedDays?: number;
 }) {
   const info = findOperationInfo(capability.operationType);
   const expired = capability.expiresAt !== null && Date.parse(capability.expiresAt) <= now.getTime();
@@ -211,9 +218,30 @@ export function CapabilityView({
           ) : (
             <Pill tone="success">In vigore</Pill>
           )}
+          {access && access.unbounded.length > 0 && <Pill tone="danger">{ACCESS_UNBOUNDED_MARK}</Pill>}
+          {access?.informative.map((reason) => (
+            <Pill key={reason} tone="neutral">
+              {ACCESS_INFO_TEXT[reason].label}
+            </Pill>
+          ))}
         </span>
       </summary>
       <div className="gov-cap-body">
+        {access && access.unbounded.length > 0 && (
+          <div className="gov-cap-access" role="note">
+            {access.unbounded.map((reason) => (
+              <p key={reason}>
+                <strong>{ACCESS_UNBOUNDED_TEXT[reason].label}.</strong> {ACCESS_UNBOUNDED_TEXT[reason].text}
+              </p>
+            ))}
+            <p>{ACCESS_RESTRICT_HOW}</p>
+          </div>
+        )}
+        {access?.informative.map((reason) => (
+          <p key={reason} className="gov-cap-base">
+            {ACCESS_INFO_TEXT[reason].text(unusedDays)}
+          </p>
+        ))}
         {info && <p className="gov-cap-base">Livello di base {info.baseLevel}</p>}
         {unregistered && (
           <p className="gov-cap-base">

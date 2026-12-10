@@ -1714,6 +1714,20 @@ a.cal-day.cal-today:hover { background: var(--base-hover); }
 .gov-cap-res .gov-code { overflow-wrap: normal; word-break: normal; }
 .gov-cap-body { padding: 0 var(--space-4) var(--space-4); }
 .gov-cap-base { margin-bottom: var(--space-2); color: var(--text-3); font-size: var(--text-sm); }
+/* Permesso senza confini (puntata 78): spiegazione dentro, con il bordo del colore d'errore; va a capo tra le parole */
+.gov-cap-access {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+  margin-bottom: var(--space-3);
+  padding: var(--space-3);
+  border-left: 3px solid var(--danger-mark);
+  border-radius: var(--radius-md);
+  background: var(--danger-bg);
+  color: var(--text);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
 .gov-empty { color: var(--text-2); font-size: var(--text-note); }
 .gov-values { display: grid; gap: 2px; margin: 0; padding-left: 1.125rem; }
 

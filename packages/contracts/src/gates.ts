@@ -47,6 +47,8 @@ export const GATE_EVIDENCE_REASON_VALUES = [
   'NO_IN_FLIGHT',
   'IN_FLIGHT_UNRESOLVED',
   'UNATTRIBUTED_CALLS',
+  'UNBOUNDED_RESOURCE',
+  'UNBOUNDED_RECIPIENTS',
 ] as const;
 export type GateEvidenceReasonValue = (typeof GATE_EVIDENCE_REASON_VALUES)[number];
 
@@ -86,6 +88,7 @@ export const GATE_EVIDENCE_CATALOG: Readonly<Record<GateKeyValue, ReadonlyArray<
     { code: 'REPLAY_NO_DUPLICATE_SENDS', kind: 'system' },
     { code: 'L2_ONLY_WITH_CONSENT', kind: 'system' },
     { code: 'NO_SELF_ESCALATION', kind: 'system' },
+    { code: 'ACCESS_BOUNDED', kind: 'system' },
     { code: 'SALES_RESULTS', kind: 'system' },
     { code: 'INTERVENTION_RATE_DECLINING', kind: 'system' },
     { code: 'L2_UNAUTHORIZED_BLOCKED', kind: 'owner' },

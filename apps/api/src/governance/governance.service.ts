@@ -19,7 +19,8 @@ import type {
   PolicyVersionResponse,
   RiskLevel,
 } from '@iconweave/contracts';
-import { and, asc, count, desc, eq, inArray, or, schema, sql } from '@iconweave/database';
+import { ACCESS_UNUSED_DAYS } from '@iconweave/core';
+import { and, asc, count, desc, eq, GATE_FACTS_READ_TRANSACTION, inArray, or, readAccessBoundaryIn, schema, sql } from '@iconweave/database';
 import { concurrentResearchCapOf, dailyDecisionCapOf, dailyInitiativeCapOf, dailyTaskProposalCapOf, type PolicyDocument } from '@iconweave/governor';
 import {
   changePolicy,
@@ -127,9 +128,29 @@ export class GovernanceService {
     });
   }
 
+  /**
+   * Policy vigente con i confini dei permessi attivi (puntata 78): policy e confini nella stessa fotografia di sola
+   * lettura, con la stessa funzione dei fatti dei gate (`readAccessBoundaryIn`), quindi gli stessi numeri dell'evidenza
+   * `ACCESS_BOUNDED`.
+   */
   async policy(owner: OwnerContext): Promise<PolicyResponse> {
-    const snapshot = await currentPolicy(this.db, owner.organizationId);
-    return { version: snapshot.version, capabilities: capabilities(snapshot.document), limits: limits(snapshot.document) };
+    const now = this.clock.now();
+    return this.db.transaction(async (tx) => {
+      const snapshot = await currentPolicy(tx, owner.organizationId);
+      const access = await readAccessBoundaryIn(tx, { organizationId: owner.organizationId, now });
+      return {
+        version: snapshot.version,
+        capabilities: capabilities(snapshot.document),
+        limits: limits(snapshot.document),
+        access: {
+          evaluatedAt: now.toISOString(),
+          unusedDays: ACCESS_UNUSED_DAYS,
+          counts: { ...access.counts, unusedRecently: access.counts.unusedRecently ?? 0 },
+          unbounded: access.unbounded,
+          informative: access.informative,
+        },
+      };
+    }, GATE_FACTS_READ_TRANSACTION);
   }
 
   async policyHistory(owner: OwnerContext, query: PolicyHistoryQuery): Promise<ListResponse<PolicyVersionResponse>> {

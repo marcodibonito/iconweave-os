@@ -281,11 +281,50 @@ export interface PolicyLimitsResponse {
   dailyTaskProposalCapIsProposed: boolean;
 }
 
+/** Copia di `ACCESS_UNBOUNDED_REASONS` di core: permesso attivo valido su qualunque risorsa o destinatario. */
+export const ACCESS_UNBOUNDED_REASON_VALUES = ['UNBOUNDED_RESOURCE', 'UNBOUNDED_RECIPIENTS'] as const;
+export type AccessUnboundedReasonValue = (typeof ACCESS_UNBOUNDED_REASON_VALUES)[number];
+
+/** Copia di `ACCESS_INFO_REASONS` di core: solo informativi, mai causa di un esito negativo. */
+export const ACCESS_INFO_REASON_VALUES = ['NO_EXPIRY', 'UNUSED_RECENTLY'] as const;
+export type AccessInfoReasonValue = (typeof ACCESS_INFO_REASON_VALUES)[number];
+
+export interface AccessCaseResponse<Reason extends string> {
+  agentKey: string;
+  operationType: string;
+  maxLevel: string;
+  reason: Reason;
+}
+
+/**
+ * Confini dei permessi della policy in vigore (puntata 78), calcolati alla lettura con la regola pura di core
+ * (`accessBoundaryReport`), la stessa dell'evidenza `ACCESS_BOUNDED` del gate G4. Solo i permessi attivi: non sospesi,
+ * non scaduti adesso (orologio dell'API), su un'operazione del registro. Non cambia nulla: restringere resta una
+ * modifica della policy del proprietario.
+ */
+export interface PolicyAccessResponse {
+  evaluatedAt: string;
+  /** Giorni guardati per «mai usato» (decisioni del Governor che lo ammettono). */
+  unusedDays: number;
+  counts: {
+    active: number;
+    unboundedResource: number;
+    unboundedRecipients: number;
+    unboundedCapabilities: number;
+    noExpiry: number;
+    unusedRecently: number;
+  };
+  unbounded: AccessCaseResponse<AccessUnboundedReasonValue>[];
+  informative: AccessCaseResponse<AccessInfoReasonValue>[];
+}
+
 /** Policy vigente; versione 0 = nessuna versione salvata, nessuna capability. */
 export interface PolicyResponse {
   version: number;
   capabilities: CapabilityResponse[];
   limits: PolicyLimitsResponse;
+  /** Confini dei permessi attivi (puntata 78). */
+  access: PolicyAccessResponse;
 }
 
 export interface PolicyVersionResponse {

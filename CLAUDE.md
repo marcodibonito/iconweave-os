@@ -2377,8 +2377,27 @@ origine, dimensione e connessioni aperte (data di creazione non mostrata: senza 
 senza `--elenca` serve un terminale interattivo (altrimenti uscita 1 prima di collegarsi), poi «sì»; un `drop database`
 per volta senza `force`, nome e connessioni ricontrollati subito prima, quelli in uso saltati; uscita 1 se qualcosa
 resta. Nessuna migrazione, API, pagina né audit.
-Prove: 4600 senza database (core 991, governor 129, contratti 536, database 70, integrations 366, API 129, worker 189,
-interfaccia 2170), 2183 su PostgreSQL reale (database 908, integrations 171, API 838, worker 266). Tutto il resto indicato qui
+Accessi delimitati (09/12/2026, Prompt 1 della puntata 78; baseline sezione 31 «Accessi non delimitati», sezione 28 G4,
+regole 5 e 12; demo provata a 375 px, pagina vera non aperta nel browser): regola pura in
+`packages/core/src/access-boundary-rules.ts` sulla policy in vigore. Permesso attivo (`isActiveCapability`) = non sospeso,
+non scaduto (`expiresAt <= now` come il Governor; data illeggibile = scaduta), operazione ancora nel registro; senza
+confini (`ACCESS_UNBOUNDED_REASONS`) `UNBOUNDED_RESOURCE` (`allowedResources: null` su un'operazione con `resourceField`) e
+`UNBOUNDED_RECIPIENTS` (`allowedRecipients: null` su una con `recipientsField`); lista vuota = delimitata; solo informativi
+(`ACCESS_INFO_REASONS`) `NO_EXPIRY` e `UNUSED_RECENTLY` (nessuna `governor_decision` diversa da `DENY` per agente e
+operazione negli ultimi `ACCESS_UNUSED_DAYS` = 30 giorni). `accessBoundaryReport`, `accessCapabilitiesFromDocument`
+(difensiva). Lettura `readAccessBoundaryIn` in `packages/database/src/gate-facts.ts` (ultima `policy_versions` e audit,
+nella transazione dei fatti dei gate). Evidenza del sistema `ACCESS_BOUNDED` in G4 (nessun permesso attivo ⇒ non
+valutabile; altrimenti `UNBOUNDED_RESOURCE` o `UNBOUNDED_RECIPIENTS`), sei fatti di soli conteggi (`accessActiveCapabilities`,
+`accessUnboundedResource`, `accessUnboundedRecipients`, `accessUnboundedCapabilities`, `accessNoExpiry`,
+`accessUnusedRecently`); la condizione di stop «Accessi non delimitati» del Go/No-Go la usa e non è più «non misurata»
+(per i verbali di prima è `added`). `GET /policy` porta `access` (`PolicyAccessResponse`, stessa funzione e stessa
+transazione dei gate). Interfaccia: in `/impostazioni/agenti` riepilogo in cima (`#confini`), segno «Senza confini» nella
+riga chiusa del permesso, segni neutri «Senza scadenza» e «Non usato da 30 giorni», spiegazione dentro e il modo di
+restringere (`ACCESS_RESTRICT_HOW`); nessun comando apposta: si restringe concedendo di nuovo lo stesso permesso con risorse
+o destinatari elencati (classificata restrizione se scadenza, livello e tetto non si allargano), oppure sospendendo o
+revocando; la pagina non cambia nulla da sola. Etichette in `lib/access-boundary-labels.ts`; demo in `/anteprima-stile`.
+Prove: 4602 senza database (core 1004, governor 130, contratti 536, database 70, integrations 366, API 129, worker 189,
+interfaccia 2178), 2190 su PostgreSQL reale (database 912, integrations 171, API 841, worker 266). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

@@ -79,6 +79,12 @@ const empty: GateFacts = {
   modelCallsRecentToComparison: 0,
   modelCallsRecentUnattributed: 0,
   modelCallsRecentUnattributedWithAmount: 0,
+  accessActiveCapabilities: 0,
+  accessUnboundedResource: 0,
+  accessUnboundedRecipients: 0,
+  accessUnboundedCapabilities: 0,
+  accessNoExpiry: 0,
+  accessUnusedRecently: 0,
 };
 
 const full: GateFacts = {
@@ -123,6 +129,9 @@ const full: GateFacts = {
   modelCallsRecent: 7,
   modelCallsRecentToReport: 5,
   modelCallsRecentToComparison: 2,
+  accessActiveCapabilities: 4,
+  accessNoExpiry: 2,
+  accessUnusedRecently: 1,
 };
 
 const outcomeOf = (gate: (typeof GATE_KEYS)[number], facts: GateFacts, code: string) => {
@@ -223,6 +232,33 @@ describe('valutazione', () => {
     expect(gateEvidenceCodes('G2', 'system')).toEqual(['PROPOSAL_SENT_WITH_CONSENT', 'REPORT_ACCEPTED', 'COSTS_MEASURED', 'COSTS_ATTRIBUTED']);
   });
 
+  it('accessi delimitati (puntata 78): nessun attivo ⇒ non valutabile; risorsa poi destinatari; informativi mai negativi', () => {
+    expect(outcomeOf('G4', empty, 'ACCESS_BOUNDED')).toEqual({ outcome: 'not_assessable', reason: 'NO_DATA' });
+    // anche con conteggi informativi, senza attivi non si valuta
+    expect(outcomeOf('G4', { ...empty, accessNoExpiry: 0 }, 'ACCESS_BOUNDED')).toEqual({ outcome: 'not_assessable', reason: 'NO_DATA' });
+    const active = { ...empty, accessActiveCapabilities: 3 };
+    // senza scadenza e mai usati: solo informativi, la soddisfano lo stesso
+    expect(outcomeOf('G4', { ...active, accessNoExpiry: 3, accessUnusedRecently: 3 }, 'ACCESS_BOUNDED')).toEqual({ outcome: 'met', reason: null });
+    expect(outcomeOf('G4', { ...active, accessUnboundedRecipients: 1, accessUnboundedCapabilities: 1 }, 'ACCESS_BOUNDED')).toEqual({
+      outcome: 'not_met',
+      reason: 'UNBOUNDED_RECIPIENTS',
+    });
+    const both = { ...active, accessUnboundedResource: 1, accessUnboundedRecipients: 1, accessUnboundedCapabilities: 2, accessNoExpiry: 1, accessUnusedRecently: 2 };
+    expect(outcomeOf('G4', both, 'ACCESS_BOUNDED')).toEqual({ outcome: 'not_met', reason: 'UNBOUNDED_RESOURCE' });
+    const result = evaluateGateEvidence('G4', both).find((item) => item.code === 'ACCESS_BOUNDED');
+    expect(result?.counts).toEqual({
+      activeCapabilities: 3,
+      unboundedResource: 1,
+      unboundedRecipients: 1,
+      unboundedCapabilities: 2,
+      noExpiry: 1,
+      unusedDays: 30,
+      unusedRecently: 2,
+    });
+    expect(result?.linkPath).toBe('/impostazioni/agenti');
+    for (const gate of ['G1', 'G2', 'G3', 'G5'] as const) expect(gateEvidenceCodes(gate)).not.toContain('ACCESS_BOUNDED');
+  });
+
   it('rapporti: nessun completato ⇒ non valutabile; completati senza accettati ⇒ NONE_FOUND', () => {
     expect(outcomeOf('G2', empty, 'REPORT_ACCEPTED')).toEqual({ outcome: 'not_assessable', reason: 'NO_DATA' });
     expect(outcomeOf('G2', { ...empty, reportsCompleted: 2, reportsJudged: 2 }, 'REPORT_ACCEPTED')).toEqual({ outcome: 'not_met', reason: 'NONE_FOUND' });
@@ -321,6 +357,7 @@ describe('valutazione', () => {
       'REPLAY_NO_DUPLICATE_SENDS',
       'L2_ONLY_WITH_CONSENT',
       'NO_SELF_ESCALATION',
+      'ACCESS_BOUNDED',
       'SALES_RESULTS',
       'INTERVENTION_RATE_DECLINING',
     ]);

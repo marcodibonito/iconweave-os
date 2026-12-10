@@ -143,6 +143,30 @@ describe('modifiche del proprietario', () => {
     });
   });
 
+  it('restringere un permesso senza confini (puntata 78): la concessione sulla stessa operazione lo sostituisce come restrizione', () => {
+    // nessun comando apposta per risorse o destinatari: «grant» con gli stessi valori ed elenchi al posto di null
+    const unbounded = { ...base, allowedResources: null, allowedRecipients: null };
+    const narrowed = planPolicyChange(
+      request({
+        current: policy([unbounded], 7),
+        actor: agent,
+        command: grant({ allowedResources: ['info@example.test'], allowedRecipients: ['@example.test'] }),
+      }),
+    );
+    // anche un agente può restringere, e senza evidenze: è una restrizione
+    expect(narrowed).toMatchObject({ ok: true, changeKind: 'restriction', version: 8 });
+    if (narrowed.ok) {
+      expect(narrowed.classification.restrictions).toEqual([`cfo ${type}: risorse ristrette`, `cfo ${type}: destinatari ristrette`]);
+      expect(narrowed.document.capabilities).toEqual([base]);
+    }
+    // ma se la concessione toglie la scadenza allenta, e l'agente è respinto
+    expect(
+      planPolicyChange(
+        request({ current: policy([unbounded], 7), actor: agent, command: grant({ allowedResources: ['info@example.test'], expiresAt: null }) }),
+      ),
+    ).toMatchObject({ ok: false, code: 'POLICY_LOOSENING_FORBIDDEN' });
+  });
+
   it('versione attesa diversa ⇒ POLICY_VERSION_CONFLICT', () => {
     expect(planPolicyChange(request({ expectedVersion: 6 }))).toMatchObject({
       ok: false,

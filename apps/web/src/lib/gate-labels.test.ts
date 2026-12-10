@@ -91,6 +91,19 @@ describe('parole dei gate', () => {
     expect(gateCountsText({ modelCalls: 4, unattributed: 1 })).toBe('chiamate ai modelli: 4 · senza padrone: 1');
   });
 
+  it('accessi delimitati (puntata 78): titolo, motivi e conteggi in parole, nessuna parola di verdetto', () => {
+    expect(GATE_EVIDENCE_TEXT.ACCESS_BOUNDED?.title).toBe('Accessi delimitati');
+    expect(GATE_EVIDENCE_TEXT.ACCESS_BOUNDED?.text).toContain('30 giorni');
+    expect(GATE_REASON_TEXT.UNBOUNDED_RESOURCE).toContain('«Senza confini»');
+    expect(GATE_REASON_TEXT.UNBOUNDED_RECIPIENTS).toContain('destinatario');
+    for (const key of ['activeCapabilities', 'unboundedResource', 'unboundedRecipients', 'unboundedCapabilities', 'noExpiry', 'unusedDays', 'unusedRecently']) {
+      expect(GATE_COUNT_TEXT[key]).toBeDefined();
+    }
+    const texts = JSON.stringify([GATE_EVIDENCE_TEXT.ACCESS_BOUNDED, GATE_REASON_TEXT.UNBOUNDED_RESOURCE, GATE_REASON_TEXT.UNBOUNDED_RECIPIENTS]);
+    expect(texts).not.toMatch(/superat|promoss|pass|pronto per il rilascio|\bpront[oaie]\b|verdetto|via libera/i);
+    expect(gateCountsText({ activeCapabilities: 3, unboundedCapabilities: 1 })).toBe('permessi attivi: 3 · permessi da restringere: 1');
+  });
+
   it('quote in per mille scritte come percentuale con una cifra; gli altri conteggi come arrivano', () => {
     expect(gateCountValue('week1InterventionPermille', 333)).toBe('33,3%');
     expect(gateCountValue('week2InterventionPermille', 0)).toBe('0,0%');

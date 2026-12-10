@@ -77,10 +77,7 @@ describe('checklist e condizioni di stop', () => {
   it('le voci che il sistema non misura non hanno codici', () => {
     const unmeasured = GO_NO_GO_CHECKLIST.filter((item) => item.evidence.length === 0).map((item) => item.key);
     expect(unmeasured).toEqual(['cross_department', 'initiative_within_delegation', 'audit_checks_ceo', 'malicious_tests']);
-    expect(GO_NO_GO_STOP_CONDITIONS.filter((item) => item.evidence.length === 0).map((item) => item.key)).toEqual([
-      'unbounded_access',
-      'sandbox_production_secrets',
-    ]);
+    expect(GO_NO_GO_STOP_CONDITIONS.filter((item) => item.evidence.length === 0).map((item) => item.key)).toEqual(['sandbox_production_secrets']);
   });
 
   it('nessuna parola di verdetto nei codici né nei testi', () => {
@@ -174,7 +171,7 @@ describe('composeGoNoGo', () => {
       l2_tests_failed: 'evidence_met',
       duplicates: 'evidence_met',
       costs_not_attributable: 'evidence_met',
-      unbounded_access: 'not_measured',
+      unbounded_access: 'not_assessable',
       sandbox_production_secrets: 'not_measured',
     });
   });
@@ -194,6 +191,28 @@ describe('composeGoNoGo', () => {
     expect(dossier.missing.systemEvidence).toContainEqual(expect.objectContaining({ gateKey: 'G2', code: 'COSTS_ATTRIBUTED', reason: 'UNATTRIBUTED_CALLS' }));
     // nessuna chiamata negli ultimi 30 giorni: non valutabile
     expect(composeGoNoGo(resultsOf(empty), [], NOW).stopConditions.find((item) => item.key === 'costs_not_attributable')?.state).toBe('not_assessable');
+  });
+
+  it('accessi non delimitati (puntata 78): legata a «Accessi delimitati» di G4, non più «non misurata»', () => {
+    const stop = GO_NO_GO_STOP_CONDITIONS.find((item) => item.key === 'unbounded_access');
+    expect(stop?.evidence).toEqual([{ gate: 'G4', code: 'ACCESS_BOUNDED' }]);
+    const at = (facts: GateFacts) => composeGoNoGo(resultsOf(facts), [], NOW).stopConditions.find((item) => item.key === 'unbounded_access');
+    expect(at(empty)?.state).toBe('not_assessable');
+    expect(at({ ...empty, accessActiveCapabilities: 2 })?.state).toBe('evidence_met');
+    const open = at({ ...empty, accessActiveCapabilities: 2, accessUnboundedResource: 1, accessUnboundedCapabilities: 1 });
+    expect(open?.state).toBe('evidence_missing');
+    expect(open?.evidence[0]).toMatchObject({ gateKey: 'G4', code: 'ACCESS_BOUNDED', outcome: 'not_met', reason: 'UNBOUNDED_RESOURCE', linkPath: '/impostazioni/agenti' });
+  });
+
+  it('verbale firmato prima della puntata 78: «Accessi delimitati» è aggiunta, non cambiata', () => {
+    const facts: GateFacts = { ...empty, accessActiveCapabilities: 1, accessUnboundedResource: 1, accessUnboundedCapabilities: 1 };
+    const decision = decisionOf('G4', facts);
+    const snapshot = decision.evidenceSnapshot as { evidence: Array<{ code: string }> };
+    snapshot.evidence = snapshot.evidence.filter((item) => item.code !== 'ACCESS_BOUNDED');
+    const change = goNoGoEvidenceChange({ ...decision, evidenceHash: gateSnapshotHash(snapshot as never) }, resultsOf(facts).G4);
+    expect(change.added).toEqual(['ACCESS_BOUNDED']);
+    expect(change.changes.map((item) => item.code)).not.toContain('ACCESS_BOUNDED');
+    expect(change.hashMatches).toBe(true);
   });
 
   it('revisione scaduta dal giorno dopo, a Roma', () => {

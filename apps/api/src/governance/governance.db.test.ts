@@ -89,7 +89,15 @@ describe('agenti', () => {
 describe('policy', () => {
   it('nessuna versione salvata ⇒ versione 0, nessuna capability', async () => {
     const reply = await api<PolicyResponse>('/policy', { session: h.sessionB });
-    expect(reply.body).toEqual({ version: 0, capabilities: [], limits: { dailyDecisionCap: 5, dailyDecisionCapIsProposed: true, dailyInitiativeCap: 3, dailyInitiativeCapIsProposed: true, concurrentResearchCap: 2, concurrentResearchCapIsProposed: true, dailyTaskProposalCap: 3, dailyTaskProposalCapIsProposed: true } });
+    expect(reply.body).toEqual({ version: 0, capabilities: [], limits: { dailyDecisionCap: 5, dailyDecisionCapIsProposed: true, dailyInitiativeCap: 3, dailyInitiativeCapIsProposed: true, concurrentResearchCap: 2, concurrentResearchCapIsProposed: true, dailyTaskProposalCap: 3, dailyTaskProposalCapIsProposed: true },
+      access: {
+        evaluatedAt: expect.any(String),
+        unusedDays: 30,
+        counts: { active: 0, unboundedResource: 0, unboundedRecipients: 0, unboundedCapabilities: 0, noExpiry: 0, unusedRecently: 0 },
+        unbounded: [],
+        informative: [],
+      },
+    });
   });
 
   it('concessione: senza evidenze 422, con evidenze 201 e versione nuova', async () => {
