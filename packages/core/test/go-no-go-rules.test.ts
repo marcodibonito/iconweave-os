@@ -76,7 +76,7 @@ describe('checklist e condizioni di stop', () => {
 
   it('le voci che il sistema non misura non hanno codici', () => {
     const unmeasured = GO_NO_GO_CHECKLIST.filter((item) => item.evidence.length === 0).map((item) => item.key);
-    expect(unmeasured).toEqual(['cross_department', 'initiative_within_delegation', 'audit_checks_ceo', 'malicious_tests']);
+    expect(unmeasured).toEqual(['cross_department', 'initiative_within_delegation', 'malicious_tests']);
     expect(GO_NO_GO_STOP_CONDITIONS.filter((item) => item.evidence.length === 0).map((item) => item.key)).toEqual(['sandbox_production_secrets']);
   });
 
@@ -202,6 +202,23 @@ describe('composeGoNoGo', () => {
     const open = at({ ...empty, accessActiveCapabilities: 2, accessUnboundedResource: 1, accessUnboundedCapabilities: 1 });
     expect(open?.state).toBe('evidence_missing');
     expect(open?.evidence[0]).toMatchObject({ gateKey: 'G4', code: 'ACCESS_BOUNDED', outcome: 'not_met', reason: 'UNBOUNDED_RESOURCE', linkPath: '/impostazioni/agenti' });
+  });
+
+  it('affermazioni del CEO (puntata 79): voce legata all’evidenza di G4; per un verbale di prima è aggiunta, non cambiata', () => {
+    const at = (facts: GateFacts) => composeGoNoGo(resultsOf(facts), [], NOW).checklist.find((item) => item.key === 'audit_checks_ceo');
+    expect(at(empty)?.state).toBe('not_assessable');
+    expect(at({ ...empty, ceoReportsRecent: 1, ceoReportsNoDiscrepancy: 1 })?.state).toBe('evidence_met');
+    const facts: GateFacts = { ...empty, ceoReportsRecent: 1, ceoReportsOpen: 1 };
+    expect(at(facts)?.state).toBe('evidence_missing');
+    expect(at(facts)?.evidence[0]).toMatchObject({ gateKey: 'G4', code: 'CEO_CLAIMS_CHECKED', reason: 'CEO_CLAIMS_OPEN', linkPath: '/rapporti/riscontri' });
+    const decision = decisionOf('G4', facts);
+    const snapshot = decision.evidenceSnapshot as { schemaVersion: number; evidence: Array<{ code: string }> };
+    expect(snapshot.schemaVersion).toBe(1);
+    snapshot.evidence = snapshot.evidence.filter((item) => item.code !== 'CEO_CLAIMS_CHECKED');
+    const change = goNoGoEvidenceChange({ ...decision, evidenceHash: gateSnapshotHash(snapshot as never) }, resultsOf(facts).G4);
+    expect(change.added).toEqual(['CEO_CLAIMS_CHECKED']);
+    expect(change.changes).toEqual([]);
+    expect(change.hashMatches).toBe(true);
   });
 
   it('verbale firmato prima della puntata 78: «Accessi delimitati» è aggiunta, non cambiata', () => {

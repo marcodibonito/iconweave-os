@@ -45,6 +45,7 @@ import { ModelsPreview } from './models-preview';
 import { OutcomePreview } from './outcome-preview';
 import { ActionsPreview } from './actions-preview';
 import { AgentCostPreview } from './agent-cost-preview';
+import { ClaimReviewsPreview } from './ceo-claims-preview';
 import { InitiativesPreview } from './initiatives-preview';
 import { TasksPreview } from './tasks-preview';
 import { BackupPreview } from './backup-preview';
@@ -288,6 +289,7 @@ export default function StylePreviewPage() {
           <ComparisonPreview />
           <OutcomePreview />
           <AgentCostPreview />
+          <ClaimReviewsPreview />
           <InitiativesPreview />
           <TasksPreview />
           <BackupPreview />

@@ -370,3 +370,12 @@ describe('permessi senza confini a 375 px', () => {
     expect(note).not.toMatch(/white-space: nowrap|(^|\s)width:|min-width: [1-9]/);
   });
 });
+
+// Riscontro dell'audit (puntata 79): tabelle a schede come il registro delle chiamate; i percorsi lunghi vanno a capo.
+describe('riscontro dell’audit a 375 px', () => {
+  it('percorsi e tabelle non allargano la scheda', () => {
+    expect(rule('.claims-table .ui-table td .report-plain')).toContain('overflow-wrap: anywhere');
+    expect(rule('.claims-table .ui-table td .report-plain')).toContain('min-width: 0');
+    expect(rule('.claim-review, .claims-table')).toContain('min-width: 0');
+  });
+});

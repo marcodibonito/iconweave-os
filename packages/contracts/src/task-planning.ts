@@ -307,10 +307,10 @@ export const normalizeTaskTitle = (title: string): string => weeklyReviewNormali
  * I dati senza gli identificativi (`id`): servono solo ai rimandi dell'interfaccia, e le cifre di un UUID non sono numeri
  * che il modello possa citare.
  */
-function withoutIds(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(withoutIds);
+export function taskPlanningFactsWithoutIds(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(taskPlanningFactsWithoutIds);
   if (value !== null && typeof value === 'object') {
-    return Object.fromEntries(Object.entries(value).filter(([key]) => key !== 'id').map(([key, item]) => [key, withoutIds(item)]));
+    return Object.fromEntries(Object.entries(value).filter(([key]) => key !== 'id').map(([key, item]) => [key, taskPlanningFactsWithoutIds(item)]));
   }
   return value;
 }
@@ -383,7 +383,7 @@ export function checkTaskPlanning(output: TaskPlanningOutput, facts: unknown, ex
     seen.add(title);
   });
   const results = [
-    resultOf('numbers', inventedNumbersAgainstFacts(texts, withoutIds(facts), { proposals: output.proposals, notes: output.notes })),
+    resultOf('numbers', inventedNumbersAgainstFacts(texts, taskPlanningFactsWithoutIds(facts), { proposals: output.proposals, notes: output.notes })),
     resultOf('actions', taskPlanningActionClaims(texts, JSON.stringify(facts))),
     resultOf('refs', unknownRefs),
     resultOf('duplicates', duplicates),

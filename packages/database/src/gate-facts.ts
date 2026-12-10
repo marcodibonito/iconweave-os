@@ -10,6 +10,7 @@ import {
   gateInterventionWeeks,
 } from '@iconweave/core';
 import { sql } from 'drizzle-orm';
+import { readCeoClaimReviewsIn } from './ceo-claims.js';
 import type { Database } from './index.js';
 import { readInterruptedWorkIn } from './interrupted-work.js';
 
@@ -247,6 +248,9 @@ export async function readGateFactsIn(tx: GateFactsExecutor, input: GateFactsInp
 
   const access = await readAccessBoundaryIn(tx, input);
 
+  // Riscontro dell'audit sulle affermazioni del CEO (puntata 79): stessa lettura dell'elenco `/rapporti/riscontri`.
+  const ceoClaims = await readCeoClaimReviewsIn(tx, input);
+
   return {
     policyVersions: n(policy?.versions),
     approvalsConsumed: n(policy?.consumed),
@@ -306,6 +310,11 @@ export async function readGateFactsIn(tx: GateFactsExecutor, input: GateFactsInp
     accessUnboundedCapabilities: access.counts.unboundedCapabilities,
     accessNoExpiry: access.counts.noExpiry,
     accessUnusedRecently: access.counts.unusedRecently ?? 0,
+    ceoReportsRecent: ceoClaims.counts.reports,
+    ceoReportsNoDiscrepancy: ceoClaims.counts.noDiscrepancy,
+    ceoReportsOpen: ceoClaims.counts.open,
+    ceoReportsClosed: ceoClaims.counts.closed,
+    ceoReportsOpenNotVerifiable: ceoClaims.counts.openNotVerifiable,
   };
 }
 

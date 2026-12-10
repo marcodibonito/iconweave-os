@@ -85,6 +85,11 @@ const empty: GateFacts = {
   accessUnboundedCapabilities: 0,
   accessNoExpiry: 0,
   accessUnusedRecently: 0,
+  ceoReportsRecent: 0,
+  ceoReportsNoDiscrepancy: 0,
+  ceoReportsOpen: 0,
+  ceoReportsClosed: 0,
+  ceoReportsOpenNotVerifiable: 0,
 };
 
 const full: GateFacts = {
@@ -132,6 +137,9 @@ const full: GateFacts = {
   accessActiveCapabilities: 4,
   accessNoExpiry: 2,
   accessUnusedRecently: 1,
+  ceoReportsRecent: 3,
+  ceoReportsNoDiscrepancy: 2,
+  ceoReportsClosed: 1,
 };
 
 const outcomeOf = (gate: (typeof GATE_KEYS)[number], facts: GateFacts, code: string) => {
@@ -259,6 +267,22 @@ describe('valutazione', () => {
     for (const gate of ['G1', 'G2', 'G3', 'G5'] as const) expect(gateEvidenceCodes(gate)).not.toContain('ACCESS_BOUNDED');
   });
 
+  it('affermazioni del CEO (puntata 79): nessun rapporto ⇒ non valutabile; aperte ⇒ non soddisfatta; chiuse dal giudizio ⇒ soddisfatta', () => {
+    expect(outcomeOf('G4', empty, 'CEO_CLAIMS_CHECKED')).toEqual({ outcome: 'not_assessable', reason: 'NO_DATA' });
+    const recent = { ...empty, ceoReportsRecent: 5, ceoReportsNoDiscrepancy: 3 };
+    expect(outcomeOf('G4', { ...recent, ceoReportsClosed: 2 }, 'CEO_CLAIMS_CHECKED')).toEqual({ outcome: 'met', reason: null });
+    expect(outcomeOf('G4', { ...recent, ceoReportsOpen: 2, ceoReportsOpenNotVerifiable: 2 }, 'CEO_CLAIMS_CHECKED')).toEqual({
+      outcome: 'not_met',
+      reason: 'CEO_CLAIMS_NOT_VERIFIABLE',
+    });
+    const mixed = { ...recent, ceoReportsOpen: 2, ceoReportsOpenNotVerifiable: 1 };
+    expect(outcomeOf('G4', mixed, 'CEO_CLAIMS_CHECKED')).toEqual({ outcome: 'not_met', reason: 'CEO_CLAIMS_OPEN' });
+    const result = evaluateGateEvidence('G4', mixed).find((item) => item.code === 'CEO_CLAIMS_CHECKED');
+    expect(result?.linkPath).toBe('/rapporti/riscontri');
+    expect(result?.counts).toEqual({ days: 30, ceoReports: 5, claimsNoDiscrepancy: 3, claimsOpen: 2, claimsOpenNotVerifiable: 1, claimsClosed: 0 });
+    for (const gate of ['G1', 'G2', 'G3', 'G5'] as const) expect(gateEvidenceCodes(gate)).not.toContain('CEO_CLAIMS_CHECKED');
+  });
+
   it('rapporti: nessun completato ⇒ non valutabile; completati senza accettati ⇒ NONE_FOUND', () => {
     expect(outcomeOf('G2', empty, 'REPORT_ACCEPTED')).toEqual({ outcome: 'not_assessable', reason: 'NO_DATA' });
     expect(outcomeOf('G2', { ...empty, reportsCompleted: 2, reportsJudged: 2 }, 'REPORT_ACCEPTED')).toEqual({ outcome: 'not_met', reason: 'NONE_FOUND' });
@@ -358,6 +382,7 @@ describe('valutazione', () => {
       'L2_ONLY_WITH_CONSENT',
       'NO_SELF_ESCALATION',
       'ACCESS_BOUNDED',
+      'CEO_CLAIMS_CHECKED',
       'SALES_RESULTS',
       'INTERVENTION_RATE_DECLINING',
     ]);

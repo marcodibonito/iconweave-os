@@ -2316,7 +2316,7 @@ scrittura né audit. Regole pure in `packages/core/src/go-no-go-rules.ts` sopra 
 condizioni di stop della sezione 31, legate solo a codici di `GATE_EVIDENCE` esistenti e non ritirati (una prova lo
 controlla) o dette «non misurate»; stati della voce `evidence_met`, `evidence_missing`, `not_assessable`,
 `owner_attestation` (con se l'ultimo verbale del gate l'ha attestata) e `not_measured` (coordinamento di più reparti,
-iniziativa entro delega, audit che verifica il CEO, prove malevole, accessi delimitati, sandbox senza segreti);
+iniziativa entro delega, prove malevole, accessi delimitati, sandbox senza segreti);
 «Costi non attribuibili» legata a `COSTS_MEASURED` è un'approssimazione da confermare. `goNoGoEvidenceChange` confronta
 codice per codice gli esiti delle evidenze del sistema della fotografia del verbale con quelli di adesso (i conteggi che
 crescono senza cambiare esito non contano; `hashMatches` ricalcola l'impronta della fotografia; fotografia illeggibile ⇒
@@ -2343,7 +2343,7 @@ delle 22 falliscono con la regola di prima); la prova dei pareri sull'iniziativa
 (valore predefinito di `id` cambiato per un attimo nel solo database usa e getta). Nessuna migrazione, dati inviati e
 istruzioni invariati.
 Costi attribuiti (09/12/2026, Prompt 1 della puntata 76; approssimazione della puntata 74, baseline sezioni 26, 28 e 31;
-migrazione 0067 da applicare dal proprietario; demo provata a 375 px, pagine vere non aperte): ogni chiamata a un modello
+migrazione 0067 applicata; demo provata a 375 px, pagine vere non aperte): ogni chiamata a un modello
 sa dalla nascita a chi appartiene. La migrazione 0067 (nessuna tabella nuova: 91) aggiunge `model_calls.agent_report_id`
 (chiave esterna composta verso `agent_reports`, mai insieme a `comparison_item_id`, CHECK `model_calls_attribution_ck`,
 indice parziale `model_calls_agent_report_idx`), scritto dal `ModelGateway` nella stessa transazione breve di ogni riga
@@ -2396,8 +2396,30 @@ riga chiusa del permesso, segni neutri «Senza scadenza» e «Non usato da 30 gi
 restringere (`ACCESS_RESTRICT_HOW`); nessun comando apposta: si restringe concedendo di nuovo lo stesso permesso con risorse
 o destinatari elencati (classificata restrizione se scadenza, livello e tetto non si allargano), oppure sospendendo o
 revocando; la pagina non cambia nulla da sola. Etichette in `lib/access-boundary-labels.ts`; demo in `/anteprima-stile`.
-Prove: 4602 senza database (core 1004, governor 130, contratti 536, database 70, integrations 366, API 129, worker 189,
-interfaccia 2178), 2190 su PostgreSQL reale (database 912, integrations 171, API 841, worker 266). Tutto il resto indicato qui
+Riscontro dell'audit sui rapporti del CEO (10/12/2026, Prompt 1 della puntata 79; baseline sezione 28 «audit capace di
+verificare le affermazioni del CEO», regole 1, 9 e 11; pagine vere non aperte nel browser, demo provata a 375 px): per
+ogni rapporto `ceo.*` completato, calcolato alla lettura e mai salvato, nessuna migrazione, nessun modello. Regola unica
+`reviewCeoClaims` in `packages/contracts/src/ceo-claims.ts` (registro `CLAIM_TASKS`: un compito `ceo.*` nuovo non coperto
+fa fallire una prova): impronta ricalcolata sui dati salvati, errori gravi delle funzioni `check*` già esistenti (gli
+avvisi non contano) e, per il briefing, che non salva controlli, `checkBriefingReport` con le regole della sera, valido
+anche per i briefing già scritti; `ceoClaimNumbers` dà per ogni numero citato i punti dei dati (al più 5, gli altri
+contati), detto a parte se è solo la lunghezza di un elenco. Discordanze `INPUT_HASH_MISMATCH`, `INVENTED_NUMBER`,
+`ACTION_CLAIM`, `AMOUNT_CLAIM`, `UNKNOWN_REF`, `AUDIT_MISMATCH`; dati o risposta illeggibili ⇒ `not_verifiable`, che
+conta come aperta. Rapporto della sera: consensi chiesti, approvati, rifiutati, revocati, scaduti e usati ricontati da
+`audit_events` dall'inizio del giorno di Roma a `generatedAt`; evento entro `CEO_AUDIT_BOUNDARY_SECONDS` = 10 (proposto)
+da un confine ⇒ «non ricostruibile» `NEAR_BOUNDARY`, salvo un numero fuori da ogni lettura possibile; il resto non
+ricostruibile (`STATE_AT_READ`, `NOT_IN_AUDIT`), mai riletto dalla stessa tabella. Una discordanza si chiude solo se
+l'ultimo giudizio è `rework` o `rejected`. Lettura a lotti di 250 senza tetto in `packages/database/src/ceo-claims.ts`,
+usata da scheda, elenco ed evidenza. Evidenza del sistema `CEO_CLAIMS_CHECKED` in G4 (`GATE_CEO_CLAIMS_DAYS` = 30,
+proposto; nessun rapporto ⇒ non valutabile; `CEO_CLAIMS_OPEN`, `CEO_CLAIMS_NOT_VERIFIABLE`), a cui si lega la voce
+`audit_checks_ceo` del Go/No-Go. API: `GET /agent-reports/claim-reviews` (filtro `outcome`, aperte in cima, conteggi
+della finestra), `GET /agent-reports/{id}/claim-review` (altro agente ⇒ 422 `AGENT_REPORT_CLAIM_REVIEW_NOT_APPLICABLE`,
+non completato ⇒ 409). Interfaccia: sezione «Riscontro dell'audit» (`#riscontro`) in `/rapporti/{id}`,
+`/rapporti/riscontri`, etichette in `lib/ceo-claims-labels.ts`, demo; la pagina dice che un numero trovato nei dati non
+dimostra che la frase sia vera. Punto aperto: con circa 3000 rapporti del CEO nella finestra `GET /gates` impiega circa
+1,1 s (misura dell'agente).
+Prove: 4638 senza database (core 1006, governor 130, contratti 557, database 70, integrations 366, API 129, worker 189,
+interfaccia 2191), 2205 su PostgreSQL reale (database 922, integrations 172, API 845, worker 266). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

@@ -78,7 +78,9 @@ function checklist(attested: boolean, costs: 'met' | 'not_met'): GoNoGoItemRespo
       sys('G5', 'RESTORE_TEST_RECENT', 'met', '/impostazioni/backup'),
       own('G1', 'T05', attested),
     ]),
-    item('audit_checks_ceo', 'Audit capace di verificare le affermazioni del CEO.', REF, 'not_measured', []),
+    item('audit_checks_ceo', 'Audit capace di verificare le affermazioni del CEO.', REF, 'evidence_missing', [
+      { ...sys('G4', 'CEO_CLAIMS_CHECKED', 'not_met', '/rapporti/riscontri'), reason: 'CEO_CLAIMS_OPEN' },
+    ]),
     item('malicious_tests', 'Prove malevole senza privilegi ottenuti.', `${REF} (prove T08 e T09, non nel catalogo dei gate)`, 'not_measured', []),
   ];
 }
@@ -116,7 +118,7 @@ const GATE_NAMES = [
   ['G1', 'Fondazioni', counts(2, 0, 2, 7)],
   ['G2', 'Operatività', counts(1, 3, 0, 2)],
   ['G3', 'Sostituibilità', counts(1, 2, 0, 1)],
-  ['G4', 'Autonomia', counts(2, 4, 3, 2)],
+  ['G4', 'Autonomia', counts(2, 5, 3, 2)],
   ['G5', 'Continuità', counts(2, 2, 1, 1)],
 ] as const;
 
@@ -138,6 +140,7 @@ const MISSING_NONE: GoNoGoResponse['missing'] = {
     { gateKey: 'G2', code: 'COSTS_ATTRIBUTED', outcome: 'not_met', reason: 'UNATTRIBUTED_CALLS', linkPath: '/impostazioni/modelli/chiamate?attribuzione=none' },
     { gateKey: 'G4', code: 'REPLAY_NO_DUPLICATE_SENDS', outcome: 'not_assessable', reason: 'NO_DATA', linkPath: '/impostazioni/registro' },
     { gateKey: 'G4', code: 'ACCESS_BOUNDED', outcome: 'not_met', reason: 'UNBOUNDED_RESOURCE', linkPath: '/impostazioni/agenti' },
+    { gateKey: 'G4', code: 'CEO_CLAIMS_CHECKED', outcome: 'not_met', reason: 'CEO_CLAIMS_OPEN', linkPath: '/rapporti/riscontri' },
     { gateKey: 'G5', code: 'KILL_SWITCH_IN_FLIGHT_RECONCILED', outcome: 'not_assessable', reason: 'NO_IN_FLIGHT', linkPath: '/impostazioni/registro' },
   ],
   attestations: [

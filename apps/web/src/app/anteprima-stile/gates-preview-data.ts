@@ -160,6 +160,14 @@ export const DEMO_GATE_G4_EVIDENCE: GateEvidenceResponse[] = [
     'UNBOUNDED_RESOURCE',
     { activeCapabilities: 3, unboundedResource: 1, unboundedRecipients: 1, unboundedCapabilities: 2, noExpiry: 1, unusedDays: 30, unusedRecently: 1 },
   ),
+  system(
+    'CEO_CLAIMS_CHECKED',
+    'Sezione 28, checklist di accettazione: audit capace di verificare le affermazioni del CEO',
+    '/rapporti/riscontri',
+    'not_met',
+    'CEO_CLAIMS_OPEN',
+    { days: 30, ceoReports: 6, claimsNoDiscrepancy: 2, claimsOpen: 3, claimsOpenNotVerifiable: 1, claimsClosed: 1 },
+  ),
   system('SALES_RESULTS', 'Sezione 28, G4: risultati Sales (offerta inviata con il consenso e trattativa chiusa)', '/crm/consuntivi', 'not_met', 'NO_CLOSED_OPPORTUNITY', {
     proposalEmailsSent: 2,
     opportunitiesClosed: 0,

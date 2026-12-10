@@ -49,6 +49,8 @@ export const GATE_EVIDENCE_REASON_VALUES = [
   'UNATTRIBUTED_CALLS',
   'UNBOUNDED_RESOURCE',
   'UNBOUNDED_RECIPIENTS',
+  'CEO_CLAIMS_OPEN',
+  'CEO_CLAIMS_NOT_VERIFIABLE',
 ] as const;
 export type GateEvidenceReasonValue = (typeof GATE_EVIDENCE_REASON_VALUES)[number];
 
@@ -89,6 +91,7 @@ export const GATE_EVIDENCE_CATALOG: Readonly<Record<GateKeyValue, ReadonlyArray<
     { code: 'L2_ONLY_WITH_CONSENT', kind: 'system' },
     { code: 'NO_SELF_ESCALATION', kind: 'system' },
     { code: 'ACCESS_BOUNDED', kind: 'system' },
+    { code: 'CEO_CLAIMS_CHECKED', kind: 'system' },
     { code: 'SALES_RESULTS', kind: 'system' },
     { code: 'INTERVENTION_RATE_DECLINING', kind: 'system' },
     { code: 'L2_UNAUTHORIZED_BLOCKED', kind: 'owner' },

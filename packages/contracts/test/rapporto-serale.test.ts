@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { expectSameAsCheck } from './ceo-claims-helper.js';
 import { MODEL_TASKS } from '../../core/src/model-rules.js';
 import { REPORT_NOTICE_TASK_NAMES } from '../../core/src/notification-rules.js';
 import {
@@ -163,5 +164,12 @@ describe('rapporto della sera: controlli deterministici', () => {
   it('esito salvato fuori forma ⇒ null', () => {
     expect(parseEveningReportChecks({ results: [], graveErrors: ['ALTRO'], passed: true })).toBeNull();
     expect(parseEveningReportChecks(null)).toBeNull();
+  });
+});
+
+describe('riscontro dell’audit (puntata 79)', () => {
+  it('stessi errori gravi e stessi numeri non trovati del controllo del compito; gli avvisi non sono discordanze', () => {
+    const bad = { ...output, summary: 'Oggi sono arrivati 7 lead.', suggestions: ['Ho chiuso la scadenza.'] };
+    for (const item of [output, bad]) expectSameAsCheck('ceo.evening_report', item, facts, checkEveningReport(item, facts));
   });
 });

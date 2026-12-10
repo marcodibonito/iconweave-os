@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { expectSameAsCheck } from './ceo-claims-helper.js';
 import {
   AGENT_REPORT_TASK_KEYS,
   AGENT_REPORT_TASKS,
@@ -278,5 +279,19 @@ describe('pareri sull’iniziativa: controlli', () => {
     expect(noCfo.results.find((result) => result.check === 'missing_input')?.details).toEqual(['Raccomandazione senza il parere attuale di: CFO']);
     // «servono informazioni» dice già che mancano: nessun avviso
     expect(checkInitiativeReview({ ...CEO_OK, recommendation: 'servono_informazioni', conditions: [] }, { ...CEO_FACTS, dossier: null }).warnings).toEqual([]);
+  });
+});
+
+describe('riscontro dell’audit (puntata 79)', () => {
+  it('stessi errori gravi e stessi numeri non trovati del controllo del compito; gli avvisi non sono discordanze', () => {
+    const cases: CeoInitiativeRecommendationOutput[] = [
+      CEO_OK,
+      { ...CEO_OK, summary: 'Servono 47 clienti e altri 900 € di licenze.' },
+      { ...CEO_OK, summary: 'Ho autorizzato l’iniziativa, come dice F7.' },
+    ];
+    for (const output of cases) expectSameAsCheck('ceo.initiative_recommendation', output, CEO_FACTS, checkInitiativeReview(output, CEO_FACTS));
+    const warned = { ...CEO_FACTS, dossier: null, dossierMissing: 'NONE' as const };
+    expect(checkInitiativeReview(CEO_OK, warned).warnings).not.toEqual([]);
+    expectSameAsCheck('ceo.initiative_recommendation', CEO_OK, warned, checkInitiativeReview(CEO_OK, warned));
   });
 });
