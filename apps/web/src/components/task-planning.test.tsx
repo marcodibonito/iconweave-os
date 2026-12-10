@@ -128,7 +128,7 @@ describe('proposte di compito del CEO: resa', () => {
     const html = renderToStaticMarkup(
       <TaskPlanningText output={DEMO_PLANNING_OUTPUT} checks={DEMO_PLANNING_CHECKS} proposals={DEMO_PLANNING_PROPOSALS} input={DEMO_PLANNING_INPUT} />,
     );
-    expect(html).toContain('Nata come compito proposto');
+    expect(html).toContain('Nata come compito');
     expect(html).toContain('Iniziativa «Nuovo servizio di manutenzione (demo)» (riferimento I1)');
     expect(html).toContain('href="/iniziative/00000000-0000-4000-8000-00000000f030"');
     expect(html).not.toContain('Iniziativa I1');

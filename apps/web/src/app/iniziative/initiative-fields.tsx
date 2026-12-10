@@ -33,7 +33,7 @@ export function InitiativeFields({ initiative, choices }: { initiative?: Initiat
         options={choices.agents}
         defaultValue={initiative?.responsibleAgentKey ?? ''}
         placeholder="Scegli l’agente"
-        hint="L’agente che seguirà il lavoro: oggi nessuno lo fa da sé (grado A)."
+        hint="L’agente che seguirà il lavoro: oggi nessun agente lo fa da sé."
       />
       <TextField name="maxCostEur" label="Costo massimo (€)" inputMode="decimal" defaultValue={initiative?.maxCostEur?.replace('.', ',')} hint="Oltre questa cifra ci si ferma. Serve per autorizzare." />
       <TextField name="deadline" label="Scadenza" type="date" defaultValue={initiative?.deadline} hint="Serve per autorizzare, e non deve essere passata." />

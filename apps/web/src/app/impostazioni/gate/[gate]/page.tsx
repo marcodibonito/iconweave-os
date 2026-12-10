@@ -1,7 +1,7 @@
 // Un gate (G1–G5): evidenze in parole con l'esito mai solo nel colore, il motivo e i rimandi ai dati; il modulo del
 // verbale (decisione, campi della sezione 28, attestazioni, conferme delle evidenze senza il dato solo con un Go,
 // condizioni per ripresentarsi solo con un No-Go) e la storia dei verbali a pagine con la regola comune degli elenchi.
-// Un conflitto di versione ricarica la pagina con `?esito=`. Il verbale non cambia nulla del sistema.
+// Un conflitto di versione ricarica la pagina con `?esito=`. Il verbale non concede nulla; può fermare una delega.
 import type { GateDecisionResponse, GateDetailResponse, ListResponse } from '@iconweave/contracts';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';

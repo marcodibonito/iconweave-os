@@ -15,18 +15,23 @@ import Link from 'next/link';
 import { reportHref } from '../lib/agent-report-labels';
 import {
   AGENT_TASK_AGENT,
-  AGENT_TASK_ORIGIN,
   AGENT_TASK_STATUS,
   agentTaskHref,
+  agentTaskOriginText,
   deadlineText,
   ESTIMATE_NOTE,
   euro,
   intervalText,
   LINK_KIND,
   skipText,
+  TAKE_OVER_CONFIRM,
 } from '../lib/agent-task-labels';
+import { delegationHoldText } from '../lib/delegation-codes';
+import { DELEGATIONS_HREF } from '../lib/delegation-labels';
 import { formatDate, formatDateTime } from '../lib/format';
+import { centsText } from '../lib/governance-labels';
 import { originLabel } from '../lib/report-schedule-labels';
+import { ActionForm, type ServerFormAction, SubmitButton } from './form';
 import { DataList, Pill } from './ui';
 
 export function AgentTaskStatusPill({ status }: { status: AgentTaskStatus }) {
@@ -99,11 +104,15 @@ export function AgentTaskTable({ items }: { items: readonly AgentTaskResponse[] 
                 </td>
                 <td data-label="Agente">
                   {AGENT_TASK_AGENT[item.agentKey]}
-                  <span className="ui-cell-detail">{AGENT_TASK_ORIGIN[item.origin]}</span>
+                  <span className="ui-cell-detail">
+                    {item.delegation?.outcome === 'allowed' ? <Pill tone="accent">{agentTaskOriginText(item)}</Pill> : agentTaskOriginText(item)}
+                  </span>
                 </td>
                 <td data-label="Stato">
                   <AgentTaskStatusPill status={item.status} />
-                  <span className="ui-cell-detail">Battito {item.heartbeatEnabled ? 'acceso' : 'spento'}</span>
+                  <span className="ui-cell-detail">
+                    {item.delegation?.hold ? <Pill tone="warning">Battito fermo: {delegationHoldText(item.delegation.hold).label.toLowerCase()}</Pill> : `Battito ${item.heartbeatEnabled ? 'acceso' : 'spento'}`}
+                  </span>
                 </td>
                 <td data-label="Scadenza">
                   {item.deadline ? formatDate(item.deadline) : '—'}
@@ -150,7 +159,7 @@ export function AgentTaskContent({ task }: { task: AgentTaskDetailResponse }) {
       <DataList
         items={[
           { label: 'Agente', value: AGENT_TASK_AGENT[task.agentKey] },
-          { label: 'Origine', value: AGENT_TASK_ORIGIN[task.origin] },
+          { label: 'Origine', value: agentTaskOriginText(task) },
           { label: 'Scadenza', value: task.deadline ? `${formatDate(task.deadline)}${due ? ` (${due})` : ''}` : 'Nessuna' },
           { label: 'Collegato a', value: <LinkView link={task.link} /> },
           { label: 'Spesa dei modelli', value: <SpendingView spending={task.spending} /> },
@@ -163,12 +172,57 @@ export function AgentTaskContent({ task }: { task: AgentTaskDetailResponse }) {
   );
 }
 
+/** Compito aperto dal CEO con una delega: delega e tetto impegnato, perché il battito è fermo, «Prendi in carico». */
+export function AgentTaskDelegationView({ task, action }: { task: Pick<AgentTaskResponse, 'delegation' | 'version'>; action: ServerFormAction }) {
+  const { delegation } = task;
+  if (delegation?.outcome !== 'allowed') return null;
+  const hold = delegation.hold ? delegationHoldText(delegation.hold) : null;
+  return (
+    <>
+      <p className="card-note">Questo compito l’ha aperto il CEO da solo, entro la delega che gli avevi concesso: non l’hai accettato tu.</p>
+      <DataList
+        items={[
+          { label: 'Aperto il', value: formatDateTime(delegation.usedAt) },
+          { label: 'Impegnato nel plafond', value: `${centsText(delegation.committedCents)}, il tetto del compito all’apertura` },
+          {
+            label: 'Delega',
+            value: (
+              <Link href={DELEGATIONS_HREF} className="ui-row-link">
+                Versione {delegation.policyVersion} della policy
+              </Link>
+            ),
+          },
+          ...(delegation.takenOver ? [{ label: 'Preso in carico', value: formatDateTime(delegation.takenOver.at) }] : []),
+        ]}
+      />
+      {hold && (
+        <p className="delegation-state">
+          <Pill tone="warning">Battito fermo: {hold.label.toLowerCase()}</Pill> <span>{hold.text} Resta fermo finché non lo prendi in carico.</span>
+        </p>
+      )}
+      {delegation.canTakeOver && (
+        <>
+          <p className="card-note">Prenderlo in carico non si annulla: da lì non dipende più dalla delega e valgono le regole dei compiti tuoi.</p>
+          <ActionForm action={action} spec="agentTaskTakeOver" label="Prendi in carico il compito" confirm={TAKE_OVER_CONFIRM}>
+            <input type="hidden" name="expectedVersion" value={String(task.version)} />
+            <SubmitButton variant={hold ? 'primary' : 'secondary'} pendingLabel="Attendi…">
+              {TAKE_OVER_CONFIRM.confirmLabel}
+            </SubmitButton>
+          </ActionForm>
+        </>
+      )}
+    </>
+  );
+}
+
 /** Battito di questo compito: acceso per l'azienda, attivo qui, prossimo giro, ultimo salto col motivo. */
 export function AgentTaskHeartbeatView({ task }: { task: AgentTaskDetailResponse }) {
   const { heartbeat } = task;
   const skip = heartbeat.skip ? skipText(heartbeat.skip.code) : null;
   let state: string;
-  if (!heartbeat.companyEnabled) state = 'Il battito dell’azienda è spento: gli aggiornamenti partono solo se li chiedi.';
+  const hold = task.delegation?.hold ?? null;
+  if (hold !== null && task.heartbeatEnabled) state = `Fermo: ${delegationHoldText(hold).text} Riparte solo se prendi in carico il compito o se la delega torna valida.`;
+  else if (!heartbeat.companyEnabled) state = 'Il battito dell’azienda è spento: gli aggiornamenti partono solo se li chiedi.';
   else if (!task.heartbeatEnabled) state = `Il battito dell’azienda è acceso (${intervalText(heartbeat.interval)}), ma per questo compito è spento.`;
   else if (!heartbeat.active) state = 'Il battito non guarda questo compito: solo i compiti aperti o in corso.';
   else state = `Acceso, ${intervalText(heartbeat.interval)}.${heartbeat.nextAt ? ` Prossimo giro dal ${formatDateTime(heartbeat.nextAt)}.` : ''}`;

@@ -13,6 +13,8 @@ import {
   type AgentTaskLinkKind,
   type AgentTaskNoteCreateRequest,
   agentTaskNoteCreateSchema,
+  type AgentTaskTakeOverRequest,
+  agentTaskTakeOverSchema,
   type AgentTaskTransitionInput,
   agentTaskTransitionSchema,
   type AgentTaskUpdateInput,
@@ -111,6 +113,13 @@ export const agentTaskAcceptSpec: FormSpec<AgentTaskAcceptInput> = {
   },
 };
 
+/** Presa in carico di un compito aperto con una delega: solo la versione letta dalla pagina. */
+export const agentTaskTakeOverSpec: FormSpec<AgentTaskTakeOverRequest> = {
+  fields: [],
+  schema: agentTaskTakeOverSchema,
+  read: (form) => ({ expectedVersion: versionOf(form) }),
+};
+
 export const agentTaskNoteSpec: FormSpec<AgentTaskNoteCreateRequest> = {
   fields: ['body'],
   schema: agentTaskNoteCreateSchema,
@@ -137,6 +146,7 @@ export const AGENT_TASK_FORM_SPECS = {
   agentTaskUpdate: agentTaskUpdateSpec,
   agentTaskTransition: agentTaskTransitionSpec,
   agentTaskAccept: agentTaskAcceptSpec,
+  agentTaskTakeOver: agentTaskTakeOverSpec,
   agentTaskNote: agentTaskNoteSpec,
   agentTaskHeartbeat: agentTaskHeartbeatSpec,
 } as const;

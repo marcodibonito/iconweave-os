@@ -6,6 +6,7 @@ import {
   type AgentReportListItem,
   type AgentTaskSummaryResponse,
   type BackupSummaryResponse,
+  type DelegationsResponse,
   type RetentionSummaryResponse,
   type InterruptedWorkSummaryResponse,
   type AgentReportResponse,
@@ -50,6 +51,7 @@ import { operationLabel } from '../lib/governance-labels';
 import { clientNames } from '../lib/lookups';
 import { BUDGET_HREF, budgetWatch } from '../lib/model-budget-labels';
 import { BACKUP_HREF, backupWatch } from '../lib/backup-labels';
+import { delegationsWatch } from '../lib/delegation-labels';
 import { RETENTION_HREF, retentionWatch } from '../lib/retention-labels';
 import { INTERRUPTED_WORK_HREF, interruptedWatch } from '../lib/interrupted-work-labels';
 import { chatgptReauthorizationWatch, modelWatch } from '../lib/model-labels';
@@ -213,7 +215,7 @@ interface WatchItem {
  * che c'è; il primo è in rilievo.
  */
 export async function WatchCard({ className }: { className: string }) {
-  const [approvals, latestApproval, ledger, mail, drafts, calendar, reviews, anomalies, finance, uncertainEmails, approvedEmails, notifications, models, modelConnection, modelAssignments, latestReport, tasks, backups, interrupted, retention] = await Promise.all([
+  const [approvals, latestApproval, ledger, mail, drafts, calendar, reviews, anomalies, finance, uncertainEmails, approvedEmails, notifications, models, modelConnection, modelAssignments, latestReport, tasks, backups, interrupted, retention, delegations] = await Promise.all([
     apiGet<ApprovalSummaryResponse>('/approvals/summary'),
     apiGet<ListResponse<ApprovalResponse>>('/approvals?status=PENDING&presentationState=presented&limit=1'),
     apiGet<LedgerSummaryResponse>('/ledger/summary'),
@@ -246,6 +248,8 @@ export async function WatchCard({ className }: { className: string }) {
     apiGet<InterruptedWorkSummaryResponse>('/interrupted-work/summary'),
     // Conservazione dei dati: solo se l'ultima pulizia degli eventi non è riuscita.
     apiGet<RetentionSummaryResponse>('/retention'),
+    // Deleghe al CEO: solo compiti aperti con una delega e fermi, o una delega ferma per la regola di arresto.
+    apiGet<DelegationsResponse>('/delegations'),
   ]);
   const items: WatchItem[] = [];
   if (approvals.kind === 'ok' && approvals.data.pending > 0) {
@@ -302,6 +306,17 @@ export async function WatchCard({ className }: { className: string }) {
       detail: proposedCountText(tasks.data.proposed),
       tone: 'warning',
       meta: [<span key="who"><TaskIcon size={13} /> Accetta o rifiuta: finché non decidi, nessuno ci lavora</span>],
+    });
+  }
+  const delegated = delegations.kind === 'ok' ? delegationsWatch(delegations.data) : null;
+  if (delegated) {
+    items.push({
+      key: 'deleghe',
+      title: 'Deleghe al CEO',
+      href: delegated.href,
+      detail: delegated.detail,
+      tone: delegated.tone,
+      meta: [<span key="why"><TaskIcon size={13} /> {delegated.hint}</span>],
     });
   }
   if (mail.kind === 'ok' && mail.data.total > 0) {

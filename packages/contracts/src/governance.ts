@@ -6,6 +6,7 @@ import {
   DAILY_INITIATIVE_CAP_MAX,
   DAILY_INITIATIVE_CAP_MIN,
 } from './initiatives.js';
+import { delegationChangesSchema, delegationGrantSchema, type DelegationResponse } from './delegations.js';
 import { DAILY_TASK_PROPOSAL_CAP_MAX, DAILY_TASK_PROPOSAL_CAP_MIN } from './task-proposal-caps.js';
 
 /** Tetto giornaliero ammesso nella policy (copie di `DAILY_DECISION_CAP_MIN/MAX` del Governor, controllate da una prova). */
@@ -59,6 +60,11 @@ export const AUDIT_KINDS = [
   'model_budget_changed',
   // pianificazione dei rapporti degli agenti (migrazione 0025): atto del proprietario, motivo facoltativo
   'agent_report_schedule_changed',
+  // confronto tra modelli (migrazione 0026) e costo interno (migrazione 0031): atti del proprietario
+  'model_comparison_created',
+  'model_comparison_revealed',
+  'model_comparison_cancelled',
+  'internal_cost_changed',
   // giudizio del proprietario su un rapporto e riferimento manuale per compito (migrazione 0041): atti del proprietario
   'agent_report_verdict',
   'manual_baseline_changed',
@@ -66,6 +72,11 @@ export const AUDIT_KINDS = [
   'gate_decision_recorded',
   // impostazioni dei backup (migrazione 0062): atto del proprietario, motivo facoltativo
   'backup_settings_changed',
+  // conservazione dei dati (migrazione 0064): atto del proprietario, motivo facoltativo
+  'retention_settings_changed',
+  // deleghe a gradi (migrazione 0068): ogni uso, ammesso o negato (dell'agente), e la presa in carico del proprietario
+  'delegation_evaluated',
+  'agent_task_taken_over',
 ] as const;
 export type AuditKind = (typeof AUDIT_KINDS)[number];
 
@@ -143,10 +154,16 @@ export const policyCommandSchema = z.discriminatedUnion(
         .min(DAILY_TASK_PROPOSAL_CAP_MIN, `Il tetto è almeno ${DAILY_TASK_PROPOSAL_CAP_MIN}`)
         .max(DAILY_TASK_PROPOSAL_CAP_MAX, `Il tetto è al massimo ${DAILY_TASK_PROPOSAL_CAP_MAX}`),
     }),
+    // deleghe a gradi (puntata 80): concedere, allargare o riattivare è un allentamento e chiede anche i gate
+    z.strictObject({ kind: z.literal('grant_delegation'), delegation: delegationGrantSchema }),
+    z.strictObject({ kind: z.literal('update_delegation'), delegationId: idSchema, changes: delegationChangesSchema }),
+    z.strictObject({ kind: z.literal('suspend_delegation'), delegationId: idSchema, reason: requiredText(1000) }),
+    z.strictObject({ kind: z.literal('reactivate_delegation'), delegationId: idSchema }),
+    z.strictObject({ kind: z.literal('revoke_delegation'), delegationId: idSchema }),
   ],
   {
     error:
-      'Comando non valido: grant, suspend, reactivate, revoke, set_daily_decision_cap, set_daily_initiative_cap, set_concurrent_research_cap o set_daily_task_proposal_cap',
+      'Comando non valido: grant, suspend, reactivate, revoke, set_daily_decision_cap, set_daily_initiative_cap, set_concurrent_research_cap, set_daily_task_proposal_cap, grant_delegation, update_delegation, suspend_delegation, reactivate_delegation o revoke_delegation',
   },
 );
 
@@ -325,12 +342,15 @@ export interface PolicyResponse {
   limits: PolicyLimitsResponse;
   /** Confini dei permessi attivi (puntata 78). */
   access: PolicyAccessResponse;
+  /** Deleghe come sono scritte nella policy (stato e conteggi in `GET /delegations`). */
+  delegations: DelegationResponse[];
 }
 
 export interface PolicyVersionResponse {
   version: number;
   capabilities: CapabilityResponse[];
   limits: PolicyLimitsResponse;
+  delegations: DelegationResponse[];
   changeKind: 'loosening' | 'restriction';
   actorKind: 'owner' | 'agent';
   actorUserId: string | null;

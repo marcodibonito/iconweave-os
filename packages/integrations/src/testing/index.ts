@@ -11,3 +11,4 @@ export * from './fake-llm-provider.js';
 export * from './present-queued.js';
 export * from './camt053-fixtures.js';
 export * from './bank-file-fixtures.js';
+export * from './sign-gate.js';

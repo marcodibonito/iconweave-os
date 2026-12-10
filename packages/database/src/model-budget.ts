@@ -5,6 +5,7 @@ import {
   budgetLimitsOf,
   comparisonCapAllows,
   decideBudget,
+  delegatedTaskCallFits,
   formatEurAmount,
   type MaxCostResult,
   parseEurAmount,
@@ -12,6 +13,7 @@ import {
   romeMonthWindow,
 } from '@iconweave/core';
 import { and, desc, eq, sql } from 'drizzle-orm';
+import { readDelegatedReportBudget } from './delegations.js';
 import type { Database } from './index.js';
 import { modelBudgetVersions, modelCalls } from './generated/schema.js';
 import { type ModelCallTarget, recordDeniedModelCall } from './model-calls.js';
@@ -130,7 +132,8 @@ export type ModelReservation =
   | {
       status: 'denied';
       callId: string;
-      code: BudgetDenyCode;
+      /** `TASK_BUDGET_REACHED`: tetto del compito aperto con una delega (puntata 80), solo per il battito. */
+      code: BudgetDenyCode | 'TASK_BUDGET_REACHED';
       /** Versione del tetto letta, se c'era. */
       limits: BudgetLimits | null;
       reservationEur: bigint | null;
@@ -213,6 +216,20 @@ export async function reserveModelCall(
       return { status: 'denied', callId, code: decision.code, limits, reservationEur: decision.reservationEur };
     }
     if (!limits) throw new Error('Prenotazione ammessa senza tetto');
+    // Battito di un compito aperto con una delega: la chiamata parte solo se ci sta tutta nel tetto del compito, sotto lo
+    // stesso lock (anche il trigger `model_calls_task_cap_guard`). Vale per ogni tentativo, riserva compresa.
+    const taskBudget = target.agentReportId ? await readDelegatedReportBudget(tx, organizationId, target.agentReportId) : null;
+    if (taskBudget && !delegatedTaskCallFits({ ...taskBudget, reservationEur: decision.reservationEur })) {
+      const callId = await recordDeniedModelCall(tx, {
+        organizationId,
+        agentKey: input.agentKey,
+        taskKey: input.taskKey,
+        denyCode: 'TASK_BUDGET_REACHED',
+        target,
+        now,
+      });
+      return { status: 'denied', callId, code: 'TASK_BUDGET_REACHED', limits, reservationEur: decision.reservationEur };
+    }
     const [created] = await tx
       .insert(modelCalls)
       .values({

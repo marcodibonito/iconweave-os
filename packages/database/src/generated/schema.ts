@@ -2512,10 +2512,12 @@ export const auditEvents = pgTable("audit_events", {
 	check("audit_events_agent_report_verdict_ck", sql`(kind <> 'agent_report_verdict'::text) OR (actor_kind = 'owner'::text)`),
 	check("audit_events_manual_baseline_ck", sql`(kind <> 'manual_baseline_changed'::text) OR ((actor_kind = 'owner'::text) AND (btrim(COALESCE(reason, ''::text)) <> ''::text))`),
 	check("audit_events_approval_presented_ck", sql`(kind <> 'approval_presented'::text) OR (((details ->> 'presentation'::text) = ANY (ARRAY['cap'::text, 'urgent'::text, 'owner_early'::text])) AND ((actor_kind = 'owner'::text) = ((details ->> 'presentation'::text) = 'owner_early'::text)) AND (actor_kind = ANY (ARRAY['owner'::text, 'system'::text])))`),
-	check("audit_events_kind_ck", sql`kind = ANY (ARRAY['governor_decision'::text, 'action_result'::text, 'reconciliation'::text, 'policy_changed'::text, 'policy_change_rejected'::text, 'emergency_stop_activated'::text, 'emergency_stop_released'::text, 'approval_requested'::text, 'approval_approved'::text, 'approval_rejected'::text, 'approval_revoked'::text, 'approval_consumed'::text, 'approval_expired'::text, 'approval_requeued'::text, 'approval_presented'::text, 'reconciliation_requested'::text, 'reconciliation_manual'::text, 'model_catalog_changed'::text, 'model_assignment_changed'::text, 'model_override_created'::text, 'model_override_revoked'::text, 'model_budget_changed'::text, 'agent_report_schedule_changed'::text, 'model_comparison_created'::text, 'model_comparison_revealed'::text, 'model_comparison_cancelled'::text, 'internal_cost_changed'::text, 'agent_report_verdict'::text, 'manual_baseline_changed'::text, 'gate_decision_recorded'::text, 'backup_settings_changed'::text, 'retention_settings_changed'::text])`),
 	check("audit_events_backup_settings_ck", sql`(kind <> 'backup_settings_changed'::text) OR ((actor_kind = 'owner'::text) AND (actor_user_id IS NOT NULL))`),
 	check("audit_events_retention_settings_ck", sql`(kind <> 'retention_settings_changed'::text) OR ((actor_kind = 'owner'::text) AND (actor_user_id IS NOT NULL))`),
 	check("audit_events_gate_decision_ck", sql`(kind <> 'gate_decision_recorded'::text) OR ((actor_kind = 'owner'::text) AND (actor_user_id IS NOT NULL) AND COALESCE(((details ->> 'gateKey'::text) = ANY (ARRAY['G1'::text, 'G2'::text, 'G3'::text, 'G4'::text, 'G5'::text])), false) AND (btrim(COALESCE(reason, ''::text)) <> ''::text))`),
+	check("audit_events_delegation_ck", sql`(kind <> 'delegation_evaluated'::text) OR ((actor_kind = 'agent'::text) AND (agent_key IS NOT NULL) AND (outcome IS NOT NULL) AND (outcome = ANY (ARRAY['ALLOW'::text, 'DENY'::text])) AND (rule_code IS NOT NULL) AND (policy_version IS NOT NULL))`),
+	check("audit_events_kind_ck", sql`kind = ANY (ARRAY['governor_decision'::text, 'action_result'::text, 'reconciliation'::text, 'policy_changed'::text, 'policy_change_rejected'::text, 'emergency_stop_activated'::text, 'emergency_stop_released'::text, 'approval_requested'::text, 'approval_approved'::text, 'approval_rejected'::text, 'approval_revoked'::text, 'approval_consumed'::text, 'approval_expired'::text, 'approval_requeued'::text, 'approval_presented'::text, 'reconciliation_requested'::text, 'reconciliation_manual'::text, 'model_catalog_changed'::text, 'model_assignment_changed'::text, 'model_override_created'::text, 'model_override_revoked'::text, 'model_budget_changed'::text, 'agent_report_schedule_changed'::text, 'model_comparison_created'::text, 'model_comparison_revealed'::text, 'model_comparison_cancelled'::text, 'internal_cost_changed'::text, 'agent_report_verdict'::text, 'manual_baseline_changed'::text, 'gate_decision_recorded'::text, 'backup_settings_changed'::text, 'retention_settings_changed'::text, 'delegation_evaluated'::text, 'agent_task_taken_over'::text])`),
+	check("audit_events_task_takeover_ck", sql`(kind <> 'agent_task_taken_over'::text) OR ((actor_kind = 'owner'::text) AND (actor_user_id IS NOT NULL))`),
 ]);
 
 export const internalTransfers = pgTable("internal_transfers", {
@@ -3326,6 +3328,7 @@ export const policyVersions = pgTable("policy_versions", {
 	check("policy_versions_daily_initiative_cap_ck", sql`(((document -> 'limits'::text) -> 'dailyInitiativeCap'::text) IS NULL) OR ((jsonb_typeof(((document -> 'limits'::text) -> 'dailyInitiativeCap'::text)) = 'number'::text) AND (((((document -> 'limits'::text) ->> 'dailyInitiativeCap'::text))::numeric >= (1)::numeric) AND ((((document -> 'limits'::text) ->> 'dailyInitiativeCap'::text))::numeric <= (20)::numeric)) AND ((((document -> 'limits'::text) ->> 'dailyInitiativeCap'::text))::numeric = trunc((((document -> 'limits'::text) ->> 'dailyInitiativeCap'::text))::numeric)))`),
 	check("policy_versions_concurrent_research_cap_ck", sql`(((document -> 'limits'::text) -> 'concurrentResearchCap'::text) IS NULL) OR ((jsonb_typeof(((document -> 'limits'::text) -> 'concurrentResearchCap'::text)) = 'number'::text) AND (((((document -> 'limits'::text) ->> 'concurrentResearchCap'::text))::numeric >= (1)::numeric) AND ((((document -> 'limits'::text) ->> 'concurrentResearchCap'::text))::numeric <= (10)::numeric)) AND ((((document -> 'limits'::text) ->> 'concurrentResearchCap'::text))::numeric = trunc((((document -> 'limits'::text) ->> 'concurrentResearchCap'::text))::numeric)))`),
 	check("policy_versions_daily_task_proposal_cap_ck", sql`(((document -> 'limits'::text) -> 'dailyTaskProposalCap'::text) IS NULL) OR ((jsonb_typeof(((document -> 'limits'::text) -> 'dailyTaskProposalCap'::text)) = 'number'::text) AND (((((document -> 'limits'::text) ->> 'dailyTaskProposalCap'::text))::numeric >= (1)::numeric) AND ((((document -> 'limits'::text) ->> 'dailyTaskProposalCap'::text))::numeric <= (20)::numeric)) AND ((((document -> 'limits'::text) ->> 'dailyTaskProposalCap'::text))::numeric = trunc((((document -> 'limits'::text) ->> 'dailyTaskProposalCap'::text))::numeric)))`),
+	check("policy_versions_delegations_ck", sql`CHECK (policy_delegations_valid((document -> 'delegations'::text)`),
 ]);
 
 export const agentTaskTransitions = pgTable("agent_task_transitions", {
@@ -3339,6 +3342,7 @@ export const agentTaskTransitions = pgTable("agent_task_transitions", {
 	actorUserId: uuid("actor_user_id"),
 	actorAgentKey: text("actor_agent_key"),
 	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	delegationUseId: uuid("delegation_use_id"),
 }, (table) => [
 	index("agent_task_transitions_task_idx").using("btree", table.organizationId.asc().nullsLast().op("int4_ops"), table.agentTaskId.asc().nullsLast().op("uuid_ops"), table.version.asc().nullsLast().op("uuid_ops")),
 	foreignKey({
@@ -3364,12 +3368,18 @@ export const agentTaskTransitions = pgTable("agent_task_transitions", {
 	unique("agent_task_transitions_organization_id_id_uq").on(table.id, table.organizationId),
 	unique("agent_task_transitions_version_uq").on(table.organizationId, table.agentTaskId, table.version),
 	check("agent_task_transitions_actor_ck", sql`(actor_user_id IS NULL) <> (actor_agent_key IS NULL)`),
-	check("agent_task_transitions_owner_ck", sql`(from_status IS NULL) OR (actor_user_id IS NOT NULL)`),
 	check("agent_task_transitions_status_ck", sql`((from_status IS NULL) OR (from_status = ANY (ARRAY['proposed'::text, 'open'::text, 'in_progress'::text, 'blocked'::text, 'done'::text, 'rejected'::text, 'cancelled'::text]))) AND (to_status = ANY (ARRAY['proposed'::text, 'open'::text, 'in_progress'::text, 'blocked'::text, 'done'::text, 'rejected'::text, 'cancelled'::text]))`),
 	check("agent_task_transitions_creation_ck", sql`(from_status IS NULL) = ((to_status = ANY (ARRAY['open'::text, 'proposed'::text])) AND (version = 1))`),
 	check("agent_task_transitions_reason_ck", sql`(reason IS NULL) OR ((btrim(reason) <> ''::text) AND (char_length(reason) <= 500))`),
 	check("agent_task_transitions_reason_required_ck", sql`(reason IS NOT NULL) OR (to_status <> ALL (ARRAY['blocked'::text, 'rejected'::text, 'cancelled'::text]))`),
 	check("agent_task_transitions_version_ck", sql`version >= 1`),
+	foreignKey({
+			columns: [table.organizationId, table.delegationUseId],
+			foreignColumns: [delegationUses.organizationId, delegationUses.id],
+			name: "agent_task_transitions_delegation_use_fkey"
+		}),
+	check("agent_task_transitions_delegation_ck", sql`(delegation_use_id IS NULL) OR ((from_status IS NOT NULL) AND (from_status = 'proposed'::text) AND (to_status = 'open'::text) AND (actor_user_id IS NULL))`),
+	check("agent_task_transitions_owner_ck", sql`(from_status IS NULL) OR (actor_user_id IS NOT NULL) OR ((from_status = 'proposed'::text) AND (to_status = 'open'::text) AND (actor_agent_key = 'ceo'::text) AND (delegation_use_id IS NOT NULL))`),
 ]);
 
 export const agentTaskProposals = pgTable("agent_task_proposals", {
@@ -3516,8 +3526,8 @@ export const agentTaskHeartbeatSkips = pgTable("agent_task_heartbeat_skips", {
 		}),
 	unique("agent_task_heartbeat_skips_organization_id_id_uq").on(table.id, table.organizationId),
 	unique("agent_task_heartbeat_skips_task_uq").on(table.organizationId, table.agentTaskId),
-	check("agent_task_heartbeat_skips_code_ck", sql`(skip_code IS NULL) OR (skip_code = ANY (ARRAY['EMERGENCY_STOP'::text, 'BUDGET_NOT_SET'::text, 'BUDGET_EXHAUSTED'::text, 'TASK_BUDGET_REACHED'::text, 'MODEL_NOT_ASSIGNED'::text, 'AGENT_MISSING'::text, 'UPDATE_PENDING'::text, 'NOTHING_NEW'::text]))`),
 	check("agent_task_heartbeat_skips_times_ck", sql`updated_at >= since`),
+	check("agent_task_heartbeat_skips_code_ck", sql`(skip_code IS NULL) OR (skip_code = ANY (ARRAY['EMERGENCY_STOP'::text, 'DELEGATION_NOT_VALID'::text, 'BUDGET_NOT_SET'::text, 'BUDGET_EXHAUSTED'::text, 'TASK_BUDGET_REACHED'::text, 'MODEL_NOT_ASSIGNED'::text, 'AGENT_MISSING'::text, 'UPDATE_PENDING'::text, 'NOTHING_NEW'::text]))`),
 ]);
 
 export const agentReports = pgTable("agent_reports", {
@@ -4101,4 +4111,91 @@ export const retentionRuns = pgTable("retention_runs", {
 	check("retention_runs_more_ck", sql`(status = 'completed'::text) = (more_remaining IS NOT NULL)`),
 	check("retention_runs_error_ck", sql`((status = 'failed'::text) = (error_code IS NOT NULL)) AND ((error_code IS NULL) OR (error_code = ANY (ARRAY['SETTINGS_MISSING'::text, 'CLEANUP_FAILED'::text, 'LEASE_EXPIRED'::text, 'QUEUE_EXPIRED'::text, 'WORKER_STOPPED'::text, 'WORKER_LOST'::text])))`),
 	check("retention_runs_worker_instance_ck", sql`(worker_instance_id IS NULL) OR (started_at IS NOT NULL)`),
+]);
+
+export const delegationUses = pgTable("delegation_uses", {
+	id: uuid().defaultRandom().primaryKey().notNull(),
+	organizationId: uuid("organization_id").notNull(),
+	delegationId: uuid("delegation_id"),
+	policyVersion: integer("policy_version").notNull(),
+	activity: text().notNull(),
+	agentKey: text("agent_key").notNull(),
+	targetAgentKey: text("target_agent_key").notNull(),
+	reportId: uuid("report_id").notNull(),
+	agentTaskId: uuid("agent_task_id").notNull(),
+	outcome: text().notNull(),
+	code: text().notNull(),
+	committedCents: integer("committed_cents").notNull(),
+	usedAt: timestamp("used_at", { withTimezone: true, mode: 'string' }).notNull(),
+}, (table) => [
+	index("delegation_uses_delegation_idx").using("btree", table.organizationId.asc().nullsLast().op("timestamptz_ops"), table.delegationId.asc().nullsLast().op("uuid_ops"), table.usedAt.asc().nullsLast().op("uuid_ops")),
+	index("delegation_uses_recent_idx").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.usedAt.desc().nullsFirst().op("uuid_ops"), table.id.asc().nullsLast().op("timestamptz_ops")),
+	foreignKey({
+			columns: [table.organizationId, table.agentKey],
+			foreignColumns: [agents.organizationId, agents.key],
+			name: "delegation_uses_agent_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId],
+			foreignColumns: [organizations.id],
+			name: "delegation_uses_organization_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId, table.policyVersion],
+			foreignColumns: [policyVersions.organizationId, policyVersions.version],
+			name: "delegation_uses_policy_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId, table.reportId],
+			foreignColumns: [agentReports.organizationId, agentReports.id],
+			name: "delegation_uses_report_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId, table.targetAgentKey],
+			foreignColumns: [agents.organizationId, agents.key],
+			name: "delegation_uses_target_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId, table.agentTaskId],
+			foreignColumns: [agentTasks.organizationId, agentTasks.id],
+			name: "delegation_uses_task_fkey"
+		}),
+	unique("delegation_uses_organization_id_id_uq").on(table.id, table.organizationId),
+	unique("delegation_uses_task_uq").on(table.organizationId, table.agentTaskId),
+	check("delegation_uses_activity_ck", sql`activity = 'task.open'::text`),
+	check("delegation_uses_agent_key_ck", sql`agent_key = 'ceo'::text`),
+	check("delegation_uses_outcome_ck", sql`((outcome = 'allowed'::text) AND (code = 'DELEGATION_ALLOWED'::text) AND (committed_cents > 0) AND (delegation_id IS NOT NULL)) OR ((outcome = 'denied'::text) AND (committed_cents = 0) AND (code = ANY (ARRAY['EMERGENCY_STOP'::text, 'POLICY_INVALID'::text, 'DELEGATION_MISSING'::text, 'DELEGATION_SUSPENDED'::text, 'DELEGATION_EXPIRED'::text, 'GATE_MISSING'::text, 'AGENT_OUT_OF_SCOPE'::text, 'CHECKS_FAILED'::text, 'STOP_RULE_REACHED'::text, 'DAILY_LIMIT_REACHED'::text, 'TASK_COST_EXCEEDED'::text, 'PLAFOND_EXCEEDED'::text])))`),
+]);
+
+export const agentTaskTakeovers = pgTable("agent_task_takeovers", {
+	id: uuid().defaultRandom().primaryKey().notNull(),
+	organizationId: uuid("organization_id").notNull(),
+	agentTaskId: uuid("agent_task_id").notNull(),
+	delegationUseId: uuid("delegation_use_id").notNull(),
+	taskVersion: integer("task_version").notNull(),
+	takenBy: uuid("taken_by").notNull(),
+	takenAt: timestamp("taken_at", { withTimezone: true, mode: 'string' }).notNull(),
+}, (table) => [
+	foreignKey({
+			columns: [table.organizationId],
+			foreignColumns: [organizations.id],
+			name: "agent_task_takeovers_organization_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId, table.takenBy],
+			foreignColumns: [users.organizationId, users.id],
+			name: "agent_task_takeovers_taken_by_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId, table.agentTaskId],
+			foreignColumns: [agentTasks.organizationId, agentTasks.id],
+			name: "agent_task_takeovers_task_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId, table.delegationUseId],
+			foreignColumns: [delegationUses.organizationId, delegationUses.id],
+			name: "agent_task_takeovers_use_fkey"
+		}),
+	unique("agent_task_takeovers_organization_id_id_uq").on(table.id, table.organizationId),
+	unique("agent_task_takeovers_task_uq").on(table.organizationId, table.agentTaskId),
 ]);

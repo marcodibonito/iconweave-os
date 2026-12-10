@@ -15,6 +15,7 @@ import { ButtonLink, Card, EmptyState, FilterLinks, Notice, PageHeader, Paginati
 import { WorkPage } from '../../components/work-page';
 import { AGENT_TASK_AGENT, AGENT_TASK_BASE, AGENT_TASK_FILTERS, AGENT_TASK_ORIGIN, AGENT_TASK_STATUS, AUTONOMY_NOTE, HEARTBEAT_HREF } from '../../lib/agent-task-labels';
 import { apiGet } from '../../lib/api-data';
+import { DELEGATIONS_HREF } from '../../lib/delegation-labels';
 import { apiListQuery, listHref, listPagination, type ListParams, readListParams, type SearchParams } from '../../lib/list-params';
 import { requireOwner } from '../../lib/session';
 import { PLANNING_TASK } from '../../lib/task-planning-labels';
@@ -59,7 +60,7 @@ export default async function AgentTasksPage({ searchParams }: { searchParams: P
         />
       }
     >
-      <LiveTopics topics={['tasks', 'reports']} />
+      <LiveTopics topics={['tasks', 'reports', 'company']} />
       <ProposedTasksGroup
         tasks={proposed.kind === 'ok' ? proposed.data.items : []}
         total={proposed.kind === 'ok' ? proposed.data.total : 0}
@@ -75,6 +76,10 @@ export default async function AgentTasksPage({ searchParams }: { searchParams: P
           Gli aggiornamenti si chiedono dalla scheda del compito, oppure partono dal battito se l’hai acceso:{' '}
           <Link href={HEARTBEAT_HREF} className="ui-row-link">
             Impostazioni · Battito
+          </Link>
+          . Che cosa il CEO può aprire da solo:{' '}
+          <Link href={DELEGATIONS_HREF} className="ui-row-link">
+            Impostazioni · Deleghe
           </Link>
           .
         </p>

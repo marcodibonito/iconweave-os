@@ -1,4 +1,19 @@
-import { compareLevels, findOperation, GRANTABLE_LEVELS, type GrantableLevel } from '@iconweave/core';
+import {
+  compareLevels,
+  DELEGATE_AGENT_KEY,
+  DELEGATION_MAX_DAYS,
+  DELEGATION_MAX_MS,
+  type Delegation,
+  type DelegationActivityKey,
+  delegationExpired,
+  type DelegationGateDecision,
+  delegationIssues,
+  findDelegationActivity,
+  findOperation,
+  GRANTABLE_LEVELS,
+  type GrantableLevel,
+  missingDelegationGates,
+} from '@iconweave/core';
 import {
   DAILY_DECISION_CAP_MAX,
   DAILY_DECISION_CAP_MIN,
@@ -83,6 +98,8 @@ const LIMIT_RULES: ReadonlyArray<{ key: keyof PolicyLimits; valid: (value: unkno
 export interface PolicyDocument {
   capabilities: Capability[];
   limits?: PolicyLimits;
+  /** Deleghe a gradi (puntata 80). Assente = nessuna; le policy salvate prima del campo restano valide. */
+  delegations?: Delegation[];
 }
 
 /** Policy vigente: versione 0 = nessuna versione salvata, nessuna capability. */
@@ -137,7 +154,10 @@ export function validatePolicyDocument(value: unknown): ValidationResult {
   const issues: PolicyIssue[] = [];
   const add = (path: string, message: string) => issues.push({ path, message });
   if (!isPlainObject(value)) return { ok: false, issues: [{ path: '$', message: 'Il documento non è un oggetto' }] };
-  for (const key of Object.keys(value)) if (key !== 'capabilities' && key !== 'limits') add(`$.${key}`, 'Campo ignoto');
+  for (const key of Object.keys(value)) {
+    if (key !== 'capabilities' && key !== 'limits' && key !== 'delegations') add(`$.${key}`, 'Campo ignoto');
+  }
+  if ('delegations' in value) issues.push(...delegationIssues(value.delegations));
   if ('limits' in value) {
     const limits = value.limits;
     if (!isPlainObject(limits)) add('$.limits', 'I limiti non sono un oggetto');
@@ -231,6 +251,8 @@ export interface PolicyClassification {
   kind: ChangeKind;
   loosenings: string[];
   restrictions: string[];
+  /** Almeno un allentamento riguarda una delega: servono i gate della sua attività. */
+  delegationLoosened: boolean;
 }
 
 /** Confronto di due insiemi facoltativi (`null` = nessun vincolo): cosa allenta e cosa restringe. */
@@ -250,6 +272,46 @@ const CAP_READERS: ReadonlyArray<readonly [string, (document: PolicyDocument) =>
   ['tetto della ricerca contemporanea', concurrentResearchCapOf],
   ['tetto dei compiti proposti dal CEO al giorno', dailyTaskProposalCapOf],
 ];
+
+/**
+ * Differenze tra due deleghe con lo stesso identificativo, o una concessa o revocata. Ogni aspetto che dà di più è un
+ * allentamento; un'identità diversa è sempre una concessione nuova.
+ */
+function compareDelegations(before: PolicyDocument, after: PolicyDocument, loosenings: string[], restrictions: string[]): void {
+  const previous = new Map((before.delegations ?? []).map((d) => [d.id, d]));
+  const next = new Map((after.delegations ?? []).map((d) => [d.id, d]));
+  const name = (d: Delegation) => `delega ${d.agentKey} ${d.activity}`;
+  for (const [id, b] of previous) if (!next.has(id)) restrictions.push(`${name(b)}: revocata`);
+  for (const [id, a] of next) {
+    const b = previous.get(id);
+    if (!b) {
+      loosenings.push(`${name(a)}: concessa`);
+      continue;
+    }
+    if (a.agentKey !== b.agentKey || a.activity !== b.activity || a.grantedAt !== b.grantedAt) {
+      loosenings.push(`${name(a)}: identità cambiata`);
+    }
+    const targets = compareSets(b.targetAgents, a.targetAgents);
+    if (targets.looser) loosenings.push(`${name(a)}: agenti allargati`);
+    if (targets.stricter) restrictions.push(`${name(a)}: agenti ristretti`);
+    for (const [label, from, to] of [
+      ['aperture al giorno', b.maxPerDay, a.maxPerDay],
+      ['centesimi per compito', b.maxCostCentsPerTask, a.maxCostCentsPerTask],
+      ['centesimi di plafond', b.plafondCents, a.plafondCents],
+      ['annullamenti prima dell’arresto', b.stopAfterCancelled, a.stopAfterCancelled],
+    ] as const) {
+      if (to > from) loosenings.push(`${name(a)}: ${label} ${from} → ${to}`);
+      if (to < from) restrictions.push(`${name(a)}: ${label} ${from} → ${to}`);
+    }
+    if (a.heartbeatAllowed && !b.heartbeatAllowed) loosenings.push(`${name(a)}: battito ammesso`);
+    if (!a.heartbeatAllowed && b.heartbeatAllowed) restrictions.push(`${name(a)}: battito non più ammesso`);
+    const shift = Date.parse(a.expiresAt) - Date.parse(b.expiresAt);
+    if (shift > 0) loosenings.push(`${name(a)}: scadenza più lontana`);
+    if (shift < 0) restrictions.push(`${name(a)}: scadenza più vicina`);
+    if (b.suspension && !a.suspension) loosenings.push(`${name(a)}: riattivata`);
+    if (!b.suspension && a.suspension) restrictions.push(`${name(a)}: sospesa`);
+  }
+}
 
 const expiryTime = (value: string | null) => (value === null ? Number.POSITIVE_INFINITY : Date.parse(value));
 
@@ -305,8 +367,11 @@ export function classifyPolicyChange(before: PolicyDocument, after: PolicyDocume
       restrictions.push(`${label}: ${capAfter.cap} tornato al valore proposto`);
     }
   }
+  const delegationLoosenings: string[] = [];
+  compareDelegations(before, after, delegationLoosenings, restrictions);
+  loosenings.push(...delegationLoosenings);
   const kind: ChangeKind = loosenings.length > 0 ? 'loosening' : restrictions.length > 0 ? 'restriction' : 'none';
-  return { kind, loosenings, restrictions };
+  return { kind, loosenings, restrictions, delegationLoosened: delegationLoosenings.length > 0 };
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -327,7 +392,23 @@ export type PolicyCommand =
   /** Iniziative di ricerca contemporanee: alzarlo è un allentamento, abbassarlo una restrizione. */
   | { kind: 'set_concurrent_research_cap'; cap: number }
   /** Compiti proposti dal CEO al giorno: alzarlo o fissarlo è un allentamento, abbassarlo una restrizione. */
-  | { kind: 'set_daily_task_proposal_cap'; cap: number };
+  | { kind: 'set_daily_task_proposal_cap'; cap: number }
+  /** Delega a gradi (puntata 80): una concessione nuova, con un identificativo nuovo dato dal server. */
+  | { kind: 'grant_delegation'; delegation: DelegationGrant }
+  | { kind: 'update_delegation'; delegationId: string; changes: DelegationChanges }
+  | { kind: 'suspend_delegation'; delegationId: string; reason: string }
+  | { kind: 'reactivate_delegation'; delegationId: string }
+  | { kind: 'revoke_delegation'; delegationId: string };
+
+/** Ciò che il proprietario sceglie concedendo: identificativo, istante e sospensione li mette il codice. */
+export type DelegationGrant = Omit<Delegation, 'id' | 'grantedAt' | 'suspension' | 'activity'> & { activity: DelegationActivityKey };
+/** Aspetti modificabili di una delega. Agente e attività no: serve una concessione nuova. */
+export type DelegationChanges = { [K in Exclude<keyof DelegationGrant, 'agentKey' | 'activity'>]?: DelegationGrant[K] | undefined };
+
+const DELEGATION_COMMANDS = ['grant_delegation', 'update_delegation', 'suspend_delegation', 'reactivate_delegation', 'revoke_delegation'] as const;
+export type DelegationCommand = Extract<PolicyCommand, { kind: (typeof DELEGATION_COMMANDS)[number] }>;
+export const isDelegationCommand = (command: PolicyCommand): command is DelegationCommand =>
+  (DELEGATION_COMMANDS as readonly string[]).includes(command.kind);
 
 /** Chi chiede la modifica: il proprietario (dalla sessione) o un agente. */
 export type PolicyActor = { kind: 'owner'; userId: string } | { kind: 'agent'; agentKey: string };
@@ -343,6 +424,8 @@ export interface PolicyChangeRequest {
   now: Date;
   /** Chiavi degli agenti registrati nell'azienda. */
   knownAgentKeys: readonly string[];
+  /** Solo per le deleghe: identificativo nuovo (generato dal server) e ultimi verbali dei gate, letti nella transazione. */
+  delegation?: { newId: string; gates: readonly DelegationGateDecision[] };
 }
 
 export type PolicyErrorCode =
@@ -355,7 +438,14 @@ export type PolicyErrorCode =
   | 'OPERATION_UNKNOWN'
   | 'L3_NOT_GRANTABLE'
   | 'AGENT_UNKNOWN'
-  | 'CAPABILITY_NOT_FOUND';
+  | 'CAPABILITY_NOT_FOUND'
+  | 'DELEGATION_NOT_FOUND'
+  | 'DELEGATION_EXISTS'
+  | 'DELEGATION_ACTIVITY_UNAVAILABLE'
+  | 'DELEGATION_AGENT_NOT_ALLOWED'
+  | 'DELEGATION_EXPIRY_INVALID'
+  | 'DELEGATION_STOP_RULE_LOCKED'
+  | 'DELEGATION_GATE_MISSING';
 
 export type PolicyChangePlan =
   | {
@@ -365,7 +455,7 @@ export type PolicyChangePlan =
       changeKind: Exclude<ChangeKind, 'none'>;
       classification: PolicyClassification;
     }
-  | { ok: false; code: PolicyErrorCode; message: string; classification?: PolicyClassification };
+  | { ok: false; code: PolicyErrorCode; message: string; classification?: PolicyClassification; missingGates?: string[] };
 
 const fail = (code: PolicyErrorCode, message: string, classification?: PolicyClassification): PolicyChangePlan => ({
   ok: false,
@@ -376,12 +466,102 @@ const fail = (code: PolicyErrorCode, message: string, classification?: PolicyCla
 
 const blank = (value: string | null | undefined) => value === null || value === undefined || value.trim() === '';
 
+type AppliedCommand = { ok: true; document: PolicyDocument } | Extract<PolicyChangePlan, { ok: false }>;
+
+/** Documento con le deleghe indicate; senza deleghe il campo sparisce (il documento torna quello di prima). */
+function withDelegations(document: PolicyDocument, delegations: Delegation[]): PolicyDocument {
+  const { delegations: _previous, ...rest } = document;
+  return delegations.length === 0 ? rest : { ...rest, delegations };
+}
+
+function applyDelegationCommand(request: PolicyChangeRequest, command: DelegationCommand): AppliedCommand {
+  const { now } = request;
+  const document = request.current.document;
+  const list = document.delegations ?? [];
+  const refuse = (code: PolicyErrorCode, message: string): AppliedCommand => ({ ok: false, code, message });
+  // Troppo lontana: oltre i giorni ammessi dalla concessione. Per proseguire serve una concessione nuova.
+  const tooLong = (d: Delegation) => Date.parse(d.expiresAt) - Date.parse(d.grantedAt) > DELEGATION_MAX_MS;
+  const tooLongMessage = `La delega dura al più ${DELEGATION_MAX_DAYS} giorni dalla concessione: per proseguire serve una concessione nuova.`;
+  const normalized = (value: string) => (Number.isNaN(Date.parse(value)) ? value : new Date(value).toISOString());
+  if (command.kind === 'grant_delegation') {
+    const grant = command.delegation;
+    const activity = findDelegationActivity(grant.activity);
+    if (!activity?.available) {
+      return refuse('DELEGATION_ACTIVITY_UNAVAILABLE', 'L’attività non è disponibile: non si può delegare.');
+    }
+    if (grant.agentKey !== DELEGATE_AGENT_KEY) return refuse('DELEGATION_AGENT_NOT_ALLOWED', 'Solo il CEO può ricevere una delega.');
+    if (![grant.agentKey, ...grant.targetAgents].every((key) => request.knownAgentKeys.includes(key))) {
+      return refuse('AGENT_UNKNOWN', 'Un agente indicato non è registrato.');
+    }
+    if (list.some((d) => d.agentKey === grant.agentKey && d.activity === grant.activity)) {
+      return refuse('DELEGATION_EXISTS', 'C’è già una delega per questa attività: revocala prima di concederne una nuova.');
+    }
+    if (!request.delegation) return refuse('POLICY_INVALID', 'Manca l’identificativo della delega.');
+    const delegation: Delegation = {
+      id: request.delegation.newId,
+      agentKey: grant.agentKey,
+      activity: grant.activity,
+      targetAgents: [...new Set(grant.targetAgents)].sort(),
+      maxPerDay: grant.maxPerDay,
+      maxCostCentsPerTask: grant.maxCostCentsPerTask,
+      plafondCents: grant.plafondCents,
+      heartbeatAllowed: grant.heartbeatAllowed,
+      grantedAt: now.toISOString(),
+      expiresAt: normalized(grant.expiresAt),
+      stopAfterCancelled: grant.stopAfterCancelled,
+      suspension: null,
+    };
+    if (delegationExpired(delegation, now)) return refuse('DELEGATION_EXPIRY_INVALID', 'La scadenza della delega è nel futuro.');
+    if (tooLong(delegation)) return refuse('DELEGATION_EXPIRY_INVALID', tooLongMessage);
+    return { ok: true, document: withDelegations(document, [...list, delegation]) };
+  }
+  const existing = list.find((d) => d.id === command.delegationId);
+  if (!existing) return refuse('DELEGATION_NOT_FOUND', 'La delega non è nella policy in vigore.');
+  const replace = (next: Delegation): AppliedCommand => ({
+    ok: true,
+    document: withDelegations(document, list.map((d) => (d === existing ? next : d))),
+  });
+  switch (command.kind) {
+    case 'revoke_delegation':
+      return { ok: true, document: withDelegations(document, list.filter((d) => d !== existing)) };
+    case 'reactivate_delegation':
+      return replace({ ...existing, suspension: null });
+    case 'suspend_delegation':
+      if (blank(command.reason)) return refuse('POLICY_REASON_REQUIRED', 'La sospensione richiede un motivo.');
+      return replace(existing.suspension ? existing : { ...existing, suspension: { reason: command.reason.trim(), at: now.toISOString() } });
+    case 'update_delegation': {
+      const c = command.changes;
+      // Solo gli aspetti modificabili, uno per uno: identità, concessione e sospensione restano quelle di prima.
+      const next: Delegation = {
+        ...existing,
+        targetAgents: c.targetAgents === undefined ? existing.targetAgents : [...new Set(c.targetAgents)].sort(),
+        maxPerDay: c.maxPerDay ?? existing.maxPerDay,
+        maxCostCentsPerTask: c.maxCostCentsPerTask ?? existing.maxCostCentsPerTask,
+        plafondCents: c.plafondCents ?? existing.plafondCents,
+        heartbeatAllowed: c.heartbeatAllowed ?? existing.heartbeatAllowed,
+        expiresAt: c.expiresAt === undefined ? existing.expiresAt : normalized(c.expiresAt),
+        stopAfterCancelled: c.stopAfterCancelled ?? existing.stopAfterCancelled,
+      };
+      if (!next.targetAgents.every((key) => request.knownAgentKeys.includes(key))) return refuse('AGENT_UNKNOWN', 'Un agente indicato non è registrato.');
+      if (next.expiresAt !== existing.expiresAt && delegationExpired(next, now)) {
+        return refuse('DELEGATION_EXPIRY_INVALID', 'La scadenza della delega è nel futuro: per fermarla adesso revocala.');
+      }
+      if (tooLong(next)) return refuse('DELEGATION_EXPIRY_INVALID', tooLongMessage);
+      // Alzare la soglia farebbe ripartire una delega ferma: la regola di arresto può solo stringersi.
+      if (next.stopAfterCancelled > existing.stopAfterCancelled) {
+        return refuse('DELEGATION_STOP_RULE_LOCKED', 'La regola di arresto non si allarga: serve una concessione nuova.');
+      }
+      return replace(next);
+    }
+  }
+}
+
 function applyCommand(
   document: PolicyDocument,
-  command: PolicyCommand,
+  command: Exclude<PolicyCommand, DelegationCommand>,
   now: Date,
   knownAgentKeys: readonly string[],
-): { ok: true; document: PolicyDocument } | Extract<PolicyChangePlan, { ok: false }> {
+): AppliedCommand {
   if (command.kind === 'set_daily_decision_cap') {
     if (!isValidDailyDecisionCap(command.cap)) {
       return {
@@ -499,7 +679,9 @@ export function planPolicyChange(request: PolicyChangeRequest): PolicyChangePlan
     return fail('POLICY_VERSION_CONFLICT', `La policy è alla versione ${current.version}, non ${request.expectedVersion}.`);
   }
   if (blank(request.reason)) return fail('POLICY_REASON_REQUIRED', 'Ogni modifica della policy richiede una motivazione.');
-  const applied = applyCommand(current.document, command, request.now, request.knownAgentKeys);
+  const applied = isDelegationCommand(command)
+    ? applyDelegationCommand(request, command)
+    : applyCommand(current.document, command, request.now, request.knownAgentKeys);
   if (!applied.ok) return applied;
   const validation = validatePolicyDocument(applied.document);
   if (!validation.ok) {
@@ -517,6 +699,25 @@ export function planPolicyChange(request: PolicyChangeRequest): PolicyChangePlan
     }
     if (blank(request.evidence)) {
       return fail('POLICY_EVIDENCE_REQUIRED', "L'allentamento richiede le evidenze.", classification);
+    }
+    if (classification.delegationLoosened) {
+      // Concedere, allargare o riattivare una delega chiede i verbali dei gate della sua attività, validi adesso.
+      const missing = new Set(
+        (validation.document.delegations ?? []).flatMap((d) => {
+          const activity = findDelegationActivity(d.activity);
+          return activity ? missingDelegationGates(activity, request.delegation?.gates ?? [], request.now) : [];
+        }),
+      );
+      if (missing.size > 0) {
+        const missingGates = [...missing].sort();
+        return {
+          ok: false,
+          code: 'DELEGATION_GATE_MISSING',
+          message: `Serve un verbale Go o Go limitato, con la revisione e la durata della delega non scadute, per: ${missingGates.join(', ')}.`,
+          classification,
+          missingGates,
+        };
+      }
     }
   }
   return {

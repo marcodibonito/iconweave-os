@@ -21,7 +21,7 @@ export const AGENT_TASK_STATUSES = ['proposed', 'open', 'in_progress', 'blocked'
 export type AgentTaskStatus = (typeof AGENT_TASK_STATUSES)[number];
 
 /**
- * Transizioni ammesse, tutte del proprietario. Una proposta del CEO si accetta (`open`) o si respinge (`rejected`); un
+ * Transizioni ammesse, del proprietario (solo `proposed → open` anche del CEO, con un uso ammesso di una delega). Una proposta del CEO si accetta (`open`) o si respinge (`rejected`); un
  * compito aperto si avvia, si blocca, si chiude o si annulla; uno bloccato si riapre, riparte o si annulla.
  */
 export const AGENT_TASK_TRANSITIONS: Readonly<Record<AgentTaskStatus, readonly AgentTaskStatus[]>> = Object.freeze({
@@ -117,6 +117,8 @@ export const heartbeatIntervalMs = (interval: HeartbeatInterval): number => HEAR
  */
 export const HEARTBEAT_SKIP_CODES = [
   'EMERGENCY_STOP',
+  // compito aperto con una delega che non vale più, non ancora preso in carico dal proprietario (puntata 80)
+  'DELEGATION_NOT_VALID',
   'BUDGET_NOT_SET',
   'BUDGET_EXHAUSTED',
   'AGENT_MISSING',

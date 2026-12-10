@@ -19,6 +19,8 @@ import {
   type AgentTaskNoteListResponse,
   type AgentTaskNoteResponse,
   type AgentTaskSummaryResponse,
+  type AgentTaskTakeOverRequest,
+  agentTaskTakeOverSchema,
   agentTaskTransitionSchema,
   type AgentTaskTransitionRequest,
   agentTaskUpdateSchema,
@@ -93,6 +95,16 @@ export class AgentTasksController {
     @Body({ schema: agentTaskTransitionSchema }) body: AgentTaskTransitionRequest,
   ): Promise<AgentTaskDetailResponse> {
     return this.tasks.transition(owner, id, body);
+  }
+
+  @Post(':id/take-over')
+  @HttpCode(200)
+  takeOver(
+    @CurrentOwner() owner: OwnerContext,
+    @Param('id') id: string,
+    @Body({ schema: agentTaskTakeOverSchema }) body: AgentTaskTakeOverRequest,
+  ): Promise<AgentTaskDetailResponse> {
+    return this.tasks.takeOver(owner, id, body);
   }
 
   @Get(':id/notes')

@@ -50,3 +50,4 @@ export * from './weekly-review-rules.js';
 export * from './retention-rules.js';
 export * from './load-test-rules.js';
 export * from './test-database-rules.js';
+export * from './delegation-rules.js';

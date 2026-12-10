@@ -14,7 +14,7 @@ import {
 } from '@iconweave/contracts';
 import { redirect } from 'next/navigation';
 import { reportTask } from '../../lib/agent-report-labels';
-import { agentTaskAcceptSpec, agentTaskCreateSpec, agentTaskFieldOf, agentTaskHeartbeatSpec, agentTaskNoteSpec, agentTaskTransitionSpec, agentTaskUpdateSpec } from '../../lib/agent-task-forms';
+import { agentTaskAcceptSpec, agentTaskCreateSpec, agentTaskFieldOf, agentTaskHeartbeatSpec, agentTaskNoteSpec, agentTaskTakeOverSpec, agentTaskTransitionSpec, agentTaskUpdateSpec } from '../../lib/agent-task-forms';
 import { AGENT_TASK_STATUS, agentTaskHref, HEARTBEAT_HREF } from '../../lib/agent-task-labels';
 import { apiSend } from '../../lib/api-data';
 import { text } from '../../lib/crm-forms';
@@ -75,6 +75,21 @@ export async function acceptProposedTask(id: string, form: FormData): Promise<Fo
   }
   refreshPages();
   return success(`Compito accettato: ora è aperto, con il battito ${result.data.heartbeatEnabled ? 'acceso' : 'spento'}.`);
+}
+
+/** «Prendi in carico» un compito aperto dal CEO con una delega: irreversibile, la conferma è nella scheda. */
+export async function takeOverAgentTask(id: string, form: FormData): Promise<FormState> {
+  if (!UUID.test(id)) return formError('Compito non valido.');
+  const result = await submitForm<AgentTaskDetailResponse>(agentTaskTakeOverSpec, form, `/tasks/${encodeURIComponent(id)}/take-over`, 'POST');
+  if (!result.ok) {
+    taskConflict(id, result.code, 'chiuso');
+    const esito = result.code === 'AGENT_TASK_ALREADY_TAKEN_OVER' ? 'gia-preso-in-carico' : result.code === 'AGENT_TASK_NOT_DELEGATED' ? 'senza-delega' : null;
+    if (esito === null) return result.state;
+    refreshPages();
+    redirect(`${agentTaskHref(id)}?esito=${esito}`);
+  }
+  refreshPages();
+  redirect(`${agentTaskHref(id)}?esito=preso-in-carico`);
 }
 
 /** Richiesta di proposte di compito al CEO da `/compiti` (la stessa strada di `/rapporti`). */

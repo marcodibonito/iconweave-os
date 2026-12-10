@@ -1,7 +1,7 @@
 // Proposte di compito del CEO viste dall'interfaccia (Prompt 2 della puntata 62): dati inviati al modello in parole,
 // controlli deterministici, esito di ogni proposta (nata come compito o scartata col motivo) e testi della decisione del
-// proprietario. Le proposte le scrive un modello; i compiti li crea il codice, solo come «proposti»; li apre o li rifiuta
-// il proprietario. Non importa agent-report-labels.ts (che importa questo file). Logica pura, provata in
+// proprietario. Le proposte le scrive un modello; i compiti li crea il codice come «proposti»; li apre o li rifiuta
+// il proprietario, oppure li apre il codice entro una delega concessa al CEO (puntata 80). Non importa agent-report-labels.ts (che importa questo file). Logica pura, provata in
 // task-planning-labels.test.ts.
 import {
   AGENT_TASK_AGENT_KEYS,
@@ -32,7 +32,7 @@ export const PLANNING_DATA_SCOPE_NOTE =
 
 /** Che cosa fa il CEO con le proposte, sotto la scheda e sotto la risposta. */
 export const PLANNING_LIMITS_NOTE =
-  'Il CEO propone fino a tre compiti; il codice li crea solo come «proposti» e solo se la risposta passa i controlli e il tetto del giorno lo permette. Nessun compito parte finché non lo accetti tu: il CEO non assegna, non apre e non chiude nulla.';
+  'Il CEO propone fino a tre compiti; il codice li crea come «proposti», solo se la risposta passa i controlli e il tetto del giorno lo permette. Li accetti o li rifiuti tu; solo se hai concesso una delega, quelli che rientrano nei suoi limiti si aprono da soli. Il CEO non cambia e non chiude nulla.';
 
 /** Dove si decidono le proposte. */
 export const PROPOSED_TASKS_HREF = '/compiti?stato=proposed';
@@ -160,7 +160,7 @@ export function planningChecksSummary(checks: Pick<TaskPlanningChecks, 'passed' 
 export function planningReliabilityText(checks: Pick<TaskPlanningChecks, 'passed'> | null): string {
   if (checks === null) return 'Senza i controlli nessun compito nasce dalle proposte.';
   return checks.passed
-    ? 'Le proposte citano solo numeri e riferimenti presenti nei dati: sono nate come compiti «proposti», nei limiti del tetto del giorno.'
+    ? 'Le proposte citano solo numeri e riferimenti presenti nei dati: sono nate come compiti, nei limiti del tetto del giorno; se c’era una delega valida alcune possono essersi già aperte.'
     : 'Con un errore grave nessun compito è nato: le proposte restano qui da leggere. Se servono, scrivi tu il compito o chiedi nuove proposte.';
 }
 
@@ -196,7 +196,7 @@ export function discardReasonText(code: string | null): { label: string; text: s
 
 /** Esito di una proposta in una pillola. */
 export function proposalOutcomeLabel(proposal: Pick<TaskProposalResponse, 'outcome' | 'discardReason'>): Label {
-  if (proposal.outcome === 'created') return { label: 'Nata come compito proposto', tone: 'success' };
+  if (proposal.outcome === 'created') return { label: 'Nata come compito', tone: 'success' };
   return { label: `Scartata: ${discardReasonText(proposal.discardReason).label.toLowerCase()}`, tone: 'neutral' };
 }
 

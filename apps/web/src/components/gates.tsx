@@ -29,7 +29,7 @@ import { HashView } from './approvals';
 import { PrintButton } from './print-button';
 import { buttonClass, Card, DataList, Pill } from './ui';
 
-/** Avviso fisso: il verbale non cambia nulla del sistema. */
+/** Avviso fisso: il verbale non concede nulla, ma può fermare una delega. */
 export function GateDocumentNote() {
   return (
     <p className="gate-note" role="note">

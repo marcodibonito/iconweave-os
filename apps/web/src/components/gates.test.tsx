@@ -32,7 +32,7 @@ describe('componenti dei gate', () => {
     expect(html).toContain('&lt;script&gt;');
     expect(html).not.toContain('href="https://esempio.invalid');
     expect(html).toContain(DEMO_GATE_GO_LIMITED.evidenceHash);
-    expect(html).toContain('Il verbale è un documento: non cambia policy, capability, budget né autonomia.');
+    expect(html).toContain('Il verbale è un documento: non concede nulla e non cambia policy, capability o budget.');
     expect(html).toContain('Stampa il verbale');
     expect(html).not.toContain('Condizioni per ripresentarsi');
     expect(html).toContain('Consenso L2 usato');

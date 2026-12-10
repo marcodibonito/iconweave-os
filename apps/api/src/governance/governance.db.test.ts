@@ -97,6 +97,7 @@ describe('policy', () => {
         unbounded: [],
         informative: [],
       },
+      delegations: [],
     });
   });
 

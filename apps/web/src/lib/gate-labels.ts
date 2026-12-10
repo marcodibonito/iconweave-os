@@ -18,7 +18,8 @@ export const gateHref = (gate: GateKeyValue): string => `${GATES_HREF}/${gate}`;
 export const gateDecisionHref = (gate: GateKeyValue, id: string): string => `${gateHref(gate)}/verbali/${encodeURIComponent(id)}`;
 
 /** Avviso fisso, in ogni pagina dei gate e nel verbale stampato. */
-export const GATE_DOCUMENT_NOTE = 'Il verbale è un documento: non cambia policy, capability, budget né autonomia.';
+export const GATE_DOCUMENT_NOTE =
+  'Il verbale è un documento: non concede nulla e non cambia policy, capability o budget. Una delega al CEO però si regge sui verbali: un No-Go, la revisione scaduta o la durata della delega finita la fermano.';
 
 /** Che cosa fa la pagina, in parole. */
 export const GATE_INTRO =
@@ -310,7 +311,7 @@ export const gateEvidenceCodes = (gate: GateKeyValue, kind: 'system' | 'owner'):
 
 /** Esiti delle Server Actions mostrati dopo il ricaricamento (`?esito=`): solo valori noti. */
 export const GATE_OUTCOMES = {
-  'verbale-firmato': { tone: 'success', text: 'Verbale firmato e salvato con la fotografia delle evidenze. Non cambia nulla del sistema.' },
+  'verbale-firmato': { tone: 'success', text: 'Verbale firmato e salvato con la fotografia delle evidenze. Non concede nulla da solo: le deleghe si concedono in Impostazioni · Deleghe, e un No-Go ferma quelle che chiedono questo gate.' },
   'verbale-in-conflitto': {
     tone: 'error',
     text: 'Nel frattempo è stato firmato un altro verbale di questo gate: niente è stato salvato. La pagina mostra le evidenze e la versione di adesso: rileggile e firma di nuovo se serve.',

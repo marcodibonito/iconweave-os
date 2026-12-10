@@ -6,6 +6,7 @@ import type {
   AuditListQuery,
   CapabilityResponse,
   DecisionOutcome,
+  DelegationResponse,
   EmergencyStopResponse,
   LedgerEntryDetailResponse,
   LedgerEntryResponse,
@@ -19,7 +20,7 @@ import type {
   PolicyVersionResponse,
   RiskLevel,
 } from '@iconweave/contracts';
-import { ACCESS_UNUSED_DAYS } from '@iconweave/core';
+import { ACCESS_UNUSED_DAYS, delegationsOf } from '@iconweave/core';
 import { and, asc, count, desc, eq, GATE_FACTS_READ_TRANSACTION, inArray, or, readAccessBoundaryIn, schema, sql } from '@iconweave/database';
 import { concurrentResearchCapOf, dailyDecisionCapOf, dailyInitiativeCapOf, dailyTaskProposalCapOf, type PolicyDocument } from '@iconweave/governor';
 import {
@@ -47,6 +48,9 @@ const capabilities = (document: PolicyDocument): CapabilityResponse[] =>
     (a, b) => a.agentKey.localeCompare(b.agentKey) || a.operationType.localeCompare(b.operationType),
   );
 
+/** Deleghe come sono scritte (stato e conteggi in `GET /delegations`); una forma illeggibile non ne mostra nessuna. */
+const delegations = (document: PolicyDocument): DelegationResponse[] => delegationsOf(document) ?? [];
+
 /** Il tetto delle decisioni come vale: quello indicato o, se manca, il valore proposto. */
 const limits = (document: PolicyDocument): PolicyResponse['limits'] => {
   const { cap, proposed } = dailyDecisionCapOf(document);
@@ -67,7 +71,7 @@ const limits = (document: PolicyDocument): PolicyResponse['limits'] => {
 
 const toVersion = (record: PolicyVersionRecord): PolicyVersionResponse => {
   const { document, ...rest } = record;
-  return { ...rest, capabilities: capabilities(document), limits: limits(document) };
+  return { ...rest, capabilities: capabilities(document), limits: limits(document), delegations: delegations(document) };
 };
 
 /** Evento d'audit nella forma dell'API (lo usano anche le schede dei consensi). */
@@ -142,6 +146,7 @@ export class GovernanceService {
         version: snapshot.version,
         capabilities: capabilities(snapshot.document),
         limits: limits(snapshot.document),
+        delegations: delegations(snapshot.document),
         access: {
           evaluatedAt: now.toISOString(),
           unusedDays: ACCESS_UNUSED_DAYS,

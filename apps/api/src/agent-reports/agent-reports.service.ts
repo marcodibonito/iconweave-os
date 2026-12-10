@@ -265,7 +265,13 @@ export class AgentReportsService {
           throw new DomainError(error.code, error.message, field);
         }
         // Codici del solo battito: non arrivano da una richiesta a mano.
-        if (error.code === 'AGENT_REPORT_HEARTBEAT_NOT_DUE' || error.code === 'AGENT_REPORT_HEARTBEAT_OFF') throw error;
+        if (
+          error.code === 'AGENT_REPORT_HEARTBEAT_NOT_DUE' ||
+          error.code === 'AGENT_REPORT_HEARTBEAT_OFF' ||
+          error.code === 'AGENT_REPORT_DELEGATION_NOT_VALID'
+        ) {
+          throw error;
+        }
         if (error.code === 'AGENT_REPORT_PERIOD_REQUIRED' || error.code === 'AGENT_REPORT_PERIOD_NOT_ALLOWED' || error.code === 'AGENT_REPORT_PERIOD_INVALID') {
           throw new DomainError(error.code, error.message, 'year');
         }

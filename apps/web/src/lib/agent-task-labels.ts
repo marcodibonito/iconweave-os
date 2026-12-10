@@ -1,6 +1,7 @@
 // Compiti degli agenti, note e battito (migrazione 0060): parole, colori e rimandi. Solo presentazione dei dati dell'API;
 // le transizioni ammesse, i motivi obbligatori, i salti del battito e la stima del mese li calcola il codice del server.
-// L'agente è in autonomia A: lo stato suggerito di un aggiornamento è solo da leggere, nessuno lo applica.
+// Lo stato suggerito di un aggiornamento è solo da leggere, nessuno lo applica. Con una delega in vigore (puntata 80) il
+// CEO apre da solo i compiti che propone: qui si distinguono da quelli accettati dal proprietario.
 import {
   AGENT_TASK_AGENT_KEYS,
   AGENT_TASK_ORIGINS,
@@ -8,6 +9,7 @@ import {
   type AgentTaskAgentKey,
   type AgentTaskLinkKind,
   type AgentTaskOrigin,
+  type AgentTaskResponse,
   type AgentTaskStatus,
   type AgentTaskSuggestedStatus,
   type AgentTaskUpdateChecks,
@@ -17,6 +19,7 @@ import {
   type HeartbeatSkipCodeValue,
 } from '@iconweave/contracts';
 import type { Label } from './crm-labels';
+import { delegationUseText } from './delegation-codes';
 import type { FilterSpec } from './list-params';
 import { eurText } from './model-budget-labels';
 
@@ -28,7 +31,30 @@ export const UPDATES_ANCHOR = 'aggiornamenti';
 export const NOTES_ANCHOR = 'note';
 
 export const AUTONOMY_NOTE =
-  'Gli agenti sono in autonomia A: rispondono con aggiornamenti da leggere e suggeriscono uno stato, ma solo tu crei, cambi e chiudi i compiti.';
+  'Gli agenti rispondono con aggiornamenti da leggere e suggeriscono uno stato: solo tu cambi e chiudi i compiti. Anche aprirli tocca a te, salvo quelli che il CEO apre da solo entro una delega che gli hai concesso (Impostazioni · Deleghe).';
+
+/** Sezione della delega nella scheda del compito. */
+export const DELEGATION_ANCHOR = 'delega';
+
+/** Chi ha aperto il compito: scritto da te, proposto e accettato da te, aperto dal CEO con una delega. */
+export function agentTaskOriginText(task: Pick<AgentTaskResponse, 'origin' | 'status' | 'delegation'>): string {
+  if (task.delegation?.outcome === 'allowed') return task.delegation.takenOver ? 'Aperto dal CEO con una delega, poi preso in carico da te' : 'Aperto dal CEO con una delega';
+  if (task.origin === 'ceo' && task.status !== 'proposed' && task.status !== 'rejected') return 'Proposto dal CEO, accettato da te';
+  return AGENT_TASK_ORIGIN[task.origin];
+}
+
+/** Perché la delega non ha aperto una proposta ancora in attesa; null se non c'era una delega da valutare. */
+export function notOpenedText(task: Pick<AgentTaskResponse, 'status' | 'delegation'>): string | null {
+  if (task.status !== 'proposed' || task.delegation?.outcome !== 'denied') return null;
+  return `La delega non l’ha aperto: ${delegationUseText(task.delegation.code).text} Decidi tu.`;
+}
+
+export const TAKE_OVER_CONFIRM = {
+  title: 'Prendere in carico il compito?',
+  message:
+    'Da qui il compito è tuo, come se l’avessi accettato: non dipende più dalla delega e valgono le regole dei compiti tuoi. Se il battito è acceso per il compito può ripartire e spendere, entro il tetto che puoi cambiare dalla modifica. Non si torna indietro. Il plafond impegnato non si libera e, se poi lo annulli, conta ancora per la regola di arresto.',
+  confirmLabel: 'Prendi in carico',
+} as const;
 
 export const AGENT_TASK_STATUS: Readonly<Record<AgentTaskStatus, Label>> = {
   proposed: { label: 'Proposto', tone: 'accent' },
@@ -129,6 +155,10 @@ export const intervalText = (value: string | null): string =>
 
 export const HEARTBEAT_SKIP_TEXT: Readonly<Record<HeartbeatSkipCodeValue, { label: string; text: string; href?: string; linkLabel?: string }>> = {
   EMERGENCY_STOP: { label: 'Arresto di emergenza', text: 'L’arresto di emergenza è attivo: nessun modello viene chiamato.', href: '/impostazioni', linkLabel: 'Arresto di emergenza' },
+  DELEGATION_NOT_VALID: {
+    label: 'Delega non valida',
+    text: 'Il CEO ha aperto il compito con una delega che adesso non vale (o che non ammette il battito): il battito non lo tocca finché non lo prendi in carico.',
+  },
   BUDGET_NOT_SET: { label: 'Tetto di spesa assente', text: 'Senza un tetto di spesa dei modelli nessun aggiornamento parte.', href: '/impostazioni/modelli/spesa', linkLabel: 'Spesa dei modelli' },
   BUDGET_EXHAUSTED: { label: 'Tetto di spesa raggiunto', text: 'Il prossimo aggiornamento supererebbe il tetto del mese, del giorno o della chiamata.', href: '/impostazioni/modelli/spesa', linkLabel: 'Spesa dei modelli' },
   AGENT_MISSING: { label: 'Agente mancante', text: 'L’agente del compito non è registrato o è disattivato.', href: '/impostazioni/agenti', linkLabel: 'Agenti e permessi' },
@@ -143,7 +173,7 @@ export const skipText = (code: string) =>
 
 export const HEARTBEAT_NOTE =
   'Il battito chiede da solo un aggiornamento agli agenti sui compiti aperti o in corso che lo hanno acceso, all’intervallo scelto. ' +
-  'Salta un giro, e lo dice, quando l’arresto è attivo, manca il tetto di spesa o il modello, il tetto del compito è raggiunto, c’è già ' +
+  'Salta un giro, e lo dice, quando l’arresto è attivo, la delega con cui il CEO ha aperto il compito non vale, manca il tetto di spesa o il modello, il tetto del compito è raggiunto, c’è già ' +
   'un aggiornamento in corso o non c’è nulla di nuovo. Nessuna notifica Telegram.';
 
 export const ESTIMATE_NOTE =
@@ -166,12 +196,15 @@ const OUTCOMES: Readonly<Record<string, string>> = {
   salvato: 'Modifiche salvate.',
   'versione-cambiata': 'Il compito era stato cambiato nel frattempo: la pagina mostra ora la versione aggiornata. Controlla e riprova.',
   'non-modificabile': 'Il compito è chiuso: il contenuto non si modifica più.',
-  chiuso: 'Il compito è chiuso: le note non si scrivono più.',
+  chiuso: 'Il compito è chiuso: non cambia più e le note non si scrivono.',
   'battito-cambiato': 'Il battito era stato cambiato nel frattempo: la pagina mostra ora la versione aggiornata. Controlla e riprova.',
   'battito-salvato': 'Battito salvato.',
+  'preso-in-carico': 'Compito preso in carico: non dipende più dalla delega.',
+  'gia-preso-in-carico': 'Il compito era già stato preso in carico: nulla è cambiato.',
+  'senza-delega': 'Il compito non è stato aperto con una delega: non c’è nulla da prendere in carico.',
 };
 
-export const AGENT_TASK_ERROR_OUTCOMES: readonly string[] = ['non-modificabile', 'chiuso'];
+export const AGENT_TASK_ERROR_OUTCOMES: readonly string[] = ['non-modificabile', 'chiuso', 'senza-delega'];
 
 export function agentTaskOutcomeMessage(value: string | string[] | undefined): { key: string; text: string } | null {
   const key = Array.isArray(value) ? value[0] : value;

@@ -127,7 +127,7 @@ describe('regole del Governor in parole', () => {
   });
 
   it('consentita, consentita con il consenso e serve il consenso non sono rifiuti', () => {
-    expect([...NON_DENY_RULE_CODES]).toEqual(['ALLOWED', 'ALLOWED_WITH_APPROVAL', 'APPROVAL_REQUIRED']);
+    expect([...NON_DENY_RULE_CODES]).toEqual(['ALLOWED', 'ALLOWED_WITH_APPROVAL', 'APPROVAL_REQUIRED', 'DELEGATION_ALLOWED']);
     for (const code of NON_DENY_RULE_CODES) expect(DENY_RULE_CODES).not.toContain(code);
     expect(ruleText('ALLOWED_WITH_APPROVAL')).toMatch(/consenso del proprietario/);
   });

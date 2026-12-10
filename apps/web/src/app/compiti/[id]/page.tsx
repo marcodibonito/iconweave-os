@@ -1,7 +1,7 @@
 import type { AgentTaskDetailResponse, AgentTaskNextTransition, AgentTaskNoteListResponse } from '@iconweave/contracts';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { AgentTaskContent, AgentTaskHeartbeatView, AgentTaskHistory, AgentTaskNotes, AgentTaskStatusPill } from '../../../components/agent-tasks';
+import { AgentTaskContent, AgentTaskDelegationView, AgentTaskHeartbeatView, AgentTaskHistory, AgentTaskNotes, AgentTaskStatusPill } from '../../../components/agent-tasks';
 import { AgentTaskUpdateSection } from '../../../components/agent-task-update-section';
 import { ActionForm, DialogButton, DialogCancel, FormActions, SelectField, SubmitButton, TextAreaField } from '../../../components/form';
 import { Card, Notice, PageHeader, Pagination } from '../../../components/ui';
@@ -13,8 +13,10 @@ import {
   agentTaskHref,
   agentTaskOutcomeMessage,
   AUTONOMY_NOTE,
+  DELEGATION_ANCHOR,
   HEARTBEAT_HREF,
   NOTES_ANCHOR,
+  notOpenedText,
   transitionCommand,
   UPDATES_ANCHOR,
 } from '../../../lib/agent-task-labels';
@@ -24,7 +26,7 @@ import { ACCEPT_CONFIRM, HEARTBEAT_CHOICE_HINT, HEARTBEAT_OPTIONS } from '../../
 import { apiListQuery, listPagination, readListParams, type SearchParams } from '../../../lib/list-params';
 import { requireOwner } from '../../../lib/session';
 import { ServiceUnavailable } from '../../service-unavailable';
-import { acceptProposedTask, addAgentTaskNote, transitionAgentTask, updateAgentTask } from '../actions';
+import { acceptProposedTask, addAgentTaskNote, takeOverAgentTask, transitionAgentTask, updateAgentTask } from '../actions';
 import { agentTaskChoices } from '../task-choices';
 import { AgentTaskFields } from '../task-fields';
 
@@ -51,6 +53,7 @@ export default async function AgentTaskPage({ params: route, searchParams }: { p
   const task = result.data;
   const choices = task.editable ? await agentTaskChoices() : null;
   const outcome = agentTaskOutcomeMessage(query.esito);
+  const notOpened = notOpenedText(task);
   const summary = notes.kind === 'ok' ? listPagination(BASE, params, notes.data.total, notes.data.items.length) : null;
 
   return (
@@ -82,8 +85,10 @@ export default async function AgentTaskPage({ params: route, searchParams }: { p
                 <Link href={reportHref(task.proposedBy.reportId)} className="ui-row-link">
                   Apri il rapporto che lo propone
                 </Link>{' '}
-                (proposta {task.proposedBy.position}). Il CEO propone e basta: il compito parte solo se lo accetti.
+                (proposta {task.proposedBy.position}).
+                {task.status === 'proposed' && ' Finché non lo accetti, l’agente non ci lavora.'}
               </p>
+              {notOpened && <p className="card-note">{notOpened}</p>}
             </>
           )}
         </Card>
@@ -118,6 +123,11 @@ export default async function AgentTaskPage({ params: route, searchParams }: { p
             </Link>
           </p>
         </Card>
+        {task.delegation?.outcome === 'allowed' && (
+          <Card title="Aperto dal CEO con una delega" className="span-12" id={DELEGATION_ANCHOR}>
+            <AgentTaskDelegationView task={task} action={takeOverAgentTask.bind(null, task.id)} />
+          </Card>
+        )}
         <Card title="Aggiornamenti dell’agente" className="span-12" id={UPDATES_ANCHOR}>
           <AgentTaskUpdateSection task={task} />
         </Card>

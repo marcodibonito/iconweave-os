@@ -225,4 +225,6 @@ export interface ErrorResponse {
   counts?: Record<string, number>;
   /** Regola del Governor che ha negato l'operazione (per esempio `CAPABILITY_MISSING`), se c'è. */
   ruleCode?: string;
+  /** Gate senza un verbale Go valido (`DELEGATION_GATE_MISSING`). */
+  missingGates?: string[];
 }

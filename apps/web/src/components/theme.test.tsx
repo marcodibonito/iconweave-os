@@ -32,12 +32,13 @@ describe('campioni e anteprima del tema', () => {
 });
 
 describe('schede di Impostazioni', () => {
-  it('quattordici schede: azioni dopo il registro, modelli, tema, gate, battito, backup, ripresa e conservazione in fondo', () => {
-    expect(GOVERNANCE_TABS).toHaveLength(14);
+  it('quindici schede: azioni dopo il registro, modelli, tema, gate, deleghe, battito, backup, ripresa e conservazione in fondo', () => {
+    expect(GOVERNANCE_TABS).toHaveLength(15);
     expect(GOVERNANCE_TABS[5]).toEqual({ key: 'azioni', href: '/impostazioni/azioni', label: 'Azioni' });
-    expect(GOVERNANCE_TABS.at(-7)).toEqual({ key: 'modelli', href: '/impostazioni/modelli', label: 'Modelli' });
-    expect(GOVERNANCE_TABS.at(-6)).toEqual({ key: 'tema', href: '/impostazioni/tema', label: 'Tema' });
-    expect(GOVERNANCE_TABS.at(-5)).toEqual({ key: 'gate', href: '/impostazioni/gate', label: 'Gate' });
+    expect(GOVERNANCE_TABS.at(-8)).toEqual({ key: 'modelli', href: '/impostazioni/modelli', label: 'Modelli' });
+    expect(GOVERNANCE_TABS.at(-7)).toEqual({ key: 'tema', href: '/impostazioni/tema', label: 'Tema' });
+    expect(GOVERNANCE_TABS.at(-6)).toEqual({ key: 'gate', href: '/impostazioni/gate', label: 'Gate' });
+    expect(GOVERNANCE_TABS.at(-5)).toEqual({ key: 'deleghe', href: '/impostazioni/deleghe', label: 'Deleghe' });
     expect(GOVERNANCE_TABS.at(-4)).toEqual({ key: 'battito', href: '/impostazioni/battito', label: 'Battito' });
     expect(GOVERNANCE_TABS.at(-3)).toEqual({ key: 'backup', href: '/impostazioni/backup', label: 'Backup' });
     expect(GOVERNANCE_TABS.at(-2)).toEqual({ key: 'ripresa', href: '/impostazioni/ripresa', label: 'Ripresa' });

@@ -285,6 +285,10 @@ export const AGENT_REPORT_OUTCOME_CODES = [
   'SUBJECT_NOT_OPEN',
   /** Aggiornamento su un compito affidato nel frattempo a un altro agente. Nulla parte verso il modello. */
   'SUBJECT_AGENT_MISMATCH',
+  /** Battito: la delega con cui il compito è stato aperto non vale più e nessuno l'ha preso in carico (puntata 80). */
+  'DELEGATION_NOT_VALID',
+  /** Battito di un compito aperto con una delega: la chiamata supererebbe il tetto del compito (puntata 80). */
+  'TASK_BUDGET_REACHED',
   ...MODEL_BUDGET_DENY_CODE_VALUES,
 ] as const;
 export type AgentReportOutcomeCode = (typeof AGENT_REPORT_OUTCOME_CODES)[number];
@@ -330,6 +334,8 @@ export const AGENT_REPORT_REQUEST_ERRORS = [
   'AGENT_REPORT_HEARTBEAT_NOT_DUE',
   /** Battito: spento per l'azienda o per il compito, o la versione letta dal giro non è più quella in uso. */
   'AGENT_REPORT_HEARTBEAT_OFF',
+  /** Battito: la delega con cui il compito è stato aperto non vale più e nessuno l'ha preso in carico. */
+  'AGENT_REPORT_DELEGATION_NOT_VALID',
 ] as const;
 export type AgentReportRequestErrorCode = (typeof AGENT_REPORT_REQUEST_ERRORS)[number];
 

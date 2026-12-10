@@ -278,3 +278,9 @@ export async function previewResume(): Promise<FormState> {
   if (process.env.NODE_ENV === 'production') notFound();
   return { status: 'success', fieldErrors: {}, message: 'Esempio: nella pagina vera parte un rapporto nuovo, collegato a quello interrotto (demo, nulla è stato accodato).' };
 }
+
+/** Deleghe e presa in carico (demo): la policy e i compiti non cambiano. */
+export async function previewDelegation(): Promise<FormState> {
+  if (process.env.NODE_ENV === 'production') notFound();
+  return { status: 'success', fieldErrors: {}, message: 'Esempio: nella pagina vera la modifica va all’API e la decide il Governor (demo, nulla è stato salvato).' };
+}

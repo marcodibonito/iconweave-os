@@ -156,9 +156,9 @@ export function capsBandText(caps: InitiativeCapsResponse): string {
   return `Tetti: ${daily}${caps.dailyIsProposed ? ' (proposto)' : ''} · ${research}${caps.researchIsProposed ? ' (proposto)' : ''}`;
 }
 
-/** Nota fissa: oggi nessun agente crea iniziative (CEO al grado A). */
+/** Nota fissa: oggi nessun agente crea iniziative (i gradi C e D delle deleghe non sono realizzati). */
 export const CEO_GRADE_NOTE =
-  'Oggi nessun agente crea iniziative: il CEO è al grado A (osserva e suggerisce, non decide), quindi le iniziative le scrivi tu. Il tetto giornaliero conta solo quelle autonome, nate da un agente.';
+  'Oggi nessun agente crea iniziative: sulle iniziative il CEO è al grado A (osserva e suggerisce, non decide) e nessuna delega lo cambia, quindi le scrivi tu. Il tetto giornaliero conta solo quelle autonome, nate da un agente.';
 
 /** Che cosa fanno i due tetti (regola 6), per la fascia e per la scheda della policy. */
 export const CAPS_NOTE =

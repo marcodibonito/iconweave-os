@@ -4,10 +4,12 @@ import { FilterForm, type FilterField, LevelPill, OperationName, OutcomePill, Ru
 import { NoteIcon } from '../../../components/icons';
 import { ButtonLink, Card, type Column, DataTable, EmptyState, Notice, Pagination } from '../../../components/ui';
 import { apiGet } from '../../../lib/api-data';
+import { agentTaskHref } from '../../../lib/agent-task-labels';
+import { delegationAgentName } from '../../../lib/delegation-labels';
 import { countLabel, formatDateTime } from '../../../lib/format';
 import { getAgents } from '../../../lib/governance-data';
 import { auditApiQuery, hasFilters, readAuditParams } from '../../../lib/governance-params';
-import { ACTION_RESULT_STATUS, ACTOR_KIND, AUDIT_KIND, DENY_RULE_CODES, NON_DENY_RULE_CODES, OPERATIONS, OUTCOME, preconditionText } from '../../../lib/governance-labels';
+import { ACTION_RESULT_STATUS, ACTOR_KIND, AUDIT_KIND, centsText, DENY_RULE_CODES, NON_DENY_RULE_CODES, OPERATIONS, OUTCOME, policyChangeText, preconditionText } from '../../../lib/governance-labels';
 import { clearedHref, keepFields, listHref, listPagination, type ListParams, type SearchParams } from '../../../lib/list-params';
 import { APPROVAL_STATUS, auditApprovalId } from '../../../lib/approval-labels';
 import { requireOwner } from '../../../lib/session';
@@ -102,7 +104,7 @@ function eventDetails(event: AuditEventResponse) {
   if (event.policyVersion !== null) parts.push(`Policy v${event.policyVersion}`);
   if (Array.isArray(details.changes)) {
     const changes = details.changes.filter((change): change is string => typeof change === 'string');
-    if (changes.length > 0) parts.push(changes.join('; '));
+    if (changes.length > 0) parts.push(changes.map(policyChangeText).join('; '));
   }
   if (typeof details.uncertainActions === 'number') parts.push(countLabel(details.uncertainActions, 'azione incerta', 'azioni incerte'));
   if (typeof details.status === 'string') {
@@ -117,11 +119,19 @@ function eventDetails(event: AuditEventResponse) {
     parts.push(`${details.code}: ${preconditionText(details.code)}`);
   }
   if (event.kind === 'approval_approved' && typeof details.expiresAt === 'string') parts.push(`Valido fino al ${formatDateTime(details.expiresAt)}`);
+  if (event.kind === 'delegation_evaluated') {
+    if (typeof details.targetAgentKey === 'string') parts.push(`Compito per ${delegationAgentName(details.targetAgentKey)}`);
+    if (event.outcome === 'ALLOW' && typeof details.committedCents === 'number') parts.push(`${centsText(details.committedCents)} impegnati`);
+  }
   return parts.join(' · ');
 }
 
 /** Richiesta di consenso collegata all'evento (eventi del consenso, decisioni ed esiti di un'azione L2). */
 const approvalOf = (event: AuditEventResponse): string | null => auditApprovalId(event);
+
+/** Compito degli eventi delle deleghe (uso valutato, presa in carico). */
+const taskOf = (event: AuditEventResponse): string | null =>
+  (event.kind === 'delegation_evaluated' || event.kind === 'agent_task_taken_over') && typeof event.details.agentTaskId === 'string' ? event.details.agentTaskId : null;
 
 const COLUMNS: ReadonlyArray<Column<AuditEventResponse>> = [
   {
@@ -150,7 +160,8 @@ const COLUMNS: ReadonlyArray<Column<AuditEventResponse>> = [
         {eventDetails(event) && <span className="gov-reason-detail">{eventDetails(event)}</span>}
         {event.ledgerId && <Link href={`/impostazioni/registro/${event.ledgerId}`}>Azione nel registro</Link>}
         {approvalOf(event) && <Link href={`/approvazioni/${approvalOf(event)}`}>Richiesta di consenso</Link>}
-        {!event.reason && !eventDetails(event) && !event.ledgerId && !approvalOf(event) && '—'}
+        {taskOf(event) && <Link href={agentTaskHref(taskOf(event) as string)}>Compito</Link>}
+        {!event.reason && !eventDetails(event) && !event.ledgerId && !approvalOf(event) && !taskOf(event) && '—'}
       </span>
     ),
   },

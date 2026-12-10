@@ -9,6 +9,7 @@ import type {
   ModelConnectionResponse,
   ModelSummaryResponse,
   NotificationConnectionResponse,
+  DelegationsResponse,
 } from '@iconweave/contracts';
 import Link from 'next/link';
 import { ActionForm, FormActions, SubmitButton, TextAreaField } from '../../components/form';
@@ -25,6 +26,7 @@ import { gateSummaryText } from '../../lib/gate-labels';
 import { GO_NO_GO_HREF, GO_NO_GO_SETTINGS_LINK } from '../../lib/go-no-go-labels';
 import { BACKUP_HREF, backupSummaryText } from '../../lib/backup-labels';
 import { INTERRUPTED_WORK_HREF, interruptedSummaryText } from '../../lib/interrupted-work-labels';
+import { DELEGATIONS_HREF, delegationsSummaryText } from '../../lib/delegation-labels';
 import { RETENTION_HREF, retentionSummaryText } from '../../lib/retention-labels';
 import { requireOwner } from '../../lib/session';
 import { getThemeSettings } from '../../lib/theme-data';
@@ -41,7 +43,7 @@ const BASE = '/impostazioni';
 export default async function SettingsPage() {
   const owner = await requireOwner();
   if (!owner) return <ServiceUnavailable retryHref={BASE} />;
-  const [stop, policy, agents, ledger, telegram, theme, models, modelConnection, gates, ficWrite, backups, interrupted, retention] = await Promise.all([
+  const [stop, policy, agents, ledger, telegram, theme, models, modelConnection, gates, ficWrite, backups, interrupted, retention, delegations] = await Promise.all([
     getEmergencyStop(),
     getPolicy(),
     getAgents(),
@@ -55,6 +57,7 @@ export default async function SettingsPage() {
     apiGet<BackupSummaryResponse>('/backups/summary'),
     apiGet<InterruptedWorkSummaryResponse>('/interrupted-work/summary'),
     apiGet<RetentionSummaryResponse>('/retention'),
+    apiGet<DelegationsResponse>('/delegations'),
   ]);
   if (stop.kind === 'unreachable' || policy.kind === 'unreachable' || agents.kind === 'unreachable') {
     return <ServiceUnavailable retryHref={BASE} />;
@@ -127,6 +130,10 @@ export default async function SettingsPage() {
                 {
                   label: 'Gate e verbali',
                   value: gates.kind !== 'ok' ? 'Non disponibile' : <Link href="/impostazioni/gate">{gateSummaryText(gates.data)}</Link>,
+                },
+                {
+                  label: 'Deleghe al CEO',
+                  value: <Link href={DELEGATIONS_HREF}>{delegations.kind === 'ok' ? delegationsSummaryText(delegations.data) : 'Non disponibile'}</Link>,
                 },
                 {
                   label: 'Go/No-Go',

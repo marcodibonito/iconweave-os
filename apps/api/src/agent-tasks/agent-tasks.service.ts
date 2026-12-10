@@ -3,6 +3,7 @@ import {
   agentTaskUpdateTaskKey,
   type AgentTaskAgentKey,
   type AgentTaskCreateRequest,
+  type AgentTaskDelegationResponse,
   type AgentTaskDetailResponse,
   type AgentTaskHeartbeatResponse,
   type AgentTaskHeartbeatState,
@@ -21,6 +22,7 @@ import {
   type AgentTaskResponse,
   type AgentTaskStatus,
   type AgentTaskSummaryResponse,
+  type AgentTaskTakeOverRequest,
   type AgentTaskTransitionRequest,
   type AgentTaskUpdateRequest,
   HEARTBEAT_INTERVAL_VALUES,
@@ -47,6 +49,7 @@ import {
   agentTaskHistory,
   agentTaskLinkOf,
   agentTaskLinkTitles,
+  type AgentTaskDelegation,
   type AgentTaskRow,
   type AgentTaskHeartbeatVersionRow,
   agentUpdateMaxCost,
@@ -67,9 +70,11 @@ import {
   loadAgentTask,
   loadHeartbeatSkips,
   proposalsOfTasks,
+  readAgentTaskDelegations,
   readAgentTaskSpending,
   schema,
   setAgentTaskHeartbeat,
+  takeOverAgentTask,
   transitionAgentTask,
   updateAgentTask,
 } from '@iconweave/database';
@@ -98,6 +103,13 @@ function mapTaskError(error: unknown): never {
     );
   }
   throw error;
+}
+
+function delegationOf(row: AgentTaskRow, delegation: AgentTaskDelegation | undefined): AgentTaskDelegationResponse | null {
+  if (!delegation) return null;
+  const { bound, code, ...rest } = delegation;
+  const open = !isFinalAgentTaskStatus(row.status as AgentTaskStatus);
+  return { ...rest, code: code as AgentTaskDelegationResponse['code'], hold: open ? rest.hold : null, canTakeOver: bound && open };
 }
 
 function lastUpdateOf(
@@ -133,12 +145,14 @@ export class AgentTasksService {
   private async responses(organizationId: string, rows: readonly AgentTaskRow[]): Promise<AgentTaskResponse[]> {
     const ids = rows.map((row) => row.id);
     const now = this.clock.now();
-    const [titles, notes, spending, updates, proposals] = await Promise.all([
+    const ceoIds = rows.filter((row) => row.origin === 'ceo').map((row) => row.id);
+    const [titles, notes, spending, updates, proposals, delegations] = await Promise.all([
       agentTaskLinkTitles(this.db, organizationId, rows),
       countAgentTaskNotes(this.db, organizationId, ids),
       readAgentTaskSpending(this.db, organizationId, ids),
       lastAgentTaskUpdates(this.db, organizationId, ids),
-      proposalsOfTasks(this.db, organizationId, rows.filter((row) => row.origin === 'ceo').map((row) => row.id)),
+      proposalsOfTasks(this.db, organizationId, ceoIds),
+      readAgentTaskDelegations(this.db, { organizationId, taskIds: ceoIds, now }),
     ]);
     return rows.map((row) => {
       const link = agentTaskLinkOf(row);
@@ -169,6 +183,7 @@ export class AgentTasksService {
         },
         lastUpdate: lastUpdateOf(updates.get(row.id)),
         proposedBy: proposals.get(row.id) ?? null,
+        delegation: delegationOf(row, delegations.get(row.id)),
       };
     });
   }
@@ -293,6 +308,24 @@ export class AgentTasksService {
         expectedVersion: body.expectedVersion,
         reason: body.reason ?? null,
         ...(body.heartbeatEnabled === undefined ? {} : { heartbeatEnabled: body.heartbeatEnabled }),
+      });
+      if (!row) throw notFound(TASK_NOT_FOUND);
+      return this.detail(owner.organizationId, row);
+    } catch (error) {
+      return mapTaskError(error);
+    }
+  }
+
+  /** Presa in carico di un compito aperto con una delega: una volta sola, irreversibile, con l'audit. */
+  async takeOver(owner: OwnerContext, id: string, body: AgentTaskTakeOverRequest): Promise<AgentTaskDetailResponse> {
+    await this.load(owner, id);
+    try {
+      const row = await takeOverAgentTask(this.db, {
+        organizationId: owner.organizationId,
+        taskId: id,
+        userId: owner.userId,
+        expectedVersion: body.expectedVersion,
+        now: this.clock.now(),
       });
       if (!row) throw notFound(TASK_NOT_FOUND);
       return this.detail(owner.organizationId, row);
