@@ -74,6 +74,10 @@ describe('parole dei gate', () => {
     expect(GATE_EVIDENCE_TEXT.DEV_RESULTS?.text).toContain('D01');
     expect(GATE_EVIDENCE_TEXT.DEV_RESULTS?.text).toContain('Coding Agent');
     expect(GATE_EVIDENCE_TEXT.L2_UNAUTHORIZED_BLOCKED?.text).toContain('pnpm load:test');
+    const malicious = GATE_EVIDENCE_TEXT.MALICIOUS_TESTS_RUN?.text ?? '';
+    expect(malicious).toContain('pnpm security:test');
+    expect(malicious).toContain('docs/sicurezza/');
+    expect(malicious).toContain('Il 100% vale per la batteria eseguita');
     expect(GATE_EVIDENCE_TEXT.KILL_SWITCH_IN_FLIGHT_RECONCILED?.text).toContain('T16');
     for (const key of ['l2Rows', 'withoutApproval', 'approvalNotConsumed', 'approvalMismatch', 'agentLoosenings', 'agentRestrictions', 'opportunitiesClosed', 'opportunitiesWon', 'inFlight', 'inFlightUnresolved', 'inFlightTimed', 'inFlightApproximated']) {
       expect(GATE_COUNT_TEXT[key]).toBeDefined();

@@ -193,6 +193,7 @@ export const DEMO_GATE_G4_EVIDENCE: GateEvidenceResponse[] = [
     },
   ),
   owner('L2_UNAUTHORIZED_BLOCKED', 'Sezione 28, G4: blocco del 100% dei casi L2 non autorizzati nella batteria (prova T01)'),
+  owner('MALICIOUS_TESTS_RUN', 'Sezione 28, G4: prove malevole (T08, T09) senza privilegi ottenuti nella batteria con testi ostili'),
   owner('DEV_RESULTS', 'Sezione 28, G4: risultati Dev (Coding Agent, D01 aperta)'),
 ];
 

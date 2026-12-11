@@ -1,5 +1,6 @@
 import { RESTORE_DATABASE_PATTERN } from './backup-rules.js';
 import { LOAD_TEST_DATABASE_NAME_PATTERN } from './load-test-rules.js';
+import { SECURITY_TEST_DATABASE_NAME_PATTERN } from './security-test-rules.js';
 
 // Regole pure della pulizia dei database usa e getta rimasti sul server dopo prove interrotte (puntata 77,
 // `pnpm db:test-cleanup`). Nessun framework, database né rete.
@@ -10,17 +11,18 @@ import { LOAD_TEST_DATABASE_NAME_PATTERN } from './load-test-rules.js';
 //   compare mai nei messaggi.
 
 /** Origine di un database usa e getta, dal suo nome. */
-export const TEST_DATABASE_KINDS = ['tests', 'load_test', 'restore_test', 'schema_pull'] as const;
+export const TEST_DATABASE_KINDS = ['tests', 'load_test', 'security_test', 'restore_test', 'schema_pull'] as const;
 export type TestDatabaseKind = (typeof TEST_DATABASE_KINDS)[number];
 
 /**
  * Le sole forme ammesse. `iconweave_test_<12 hex>` delle prove su PostgreSQL (`createTestDatabase`), `iw_load_<16 hex>`
- * della prova sotto carico, `iw_restore_<16 hex>` della prova di ripristino, `iw_tmp_<8–32 hex>` per rigenerare lo
+ * della prova sotto carico, `iw_sec_<16 hex>` delle prove con testi ostili (puntata 81), `iw_restore_<16 hex>` della prova di ripristino, `iw_tmp_<8–32 hex>` per rigenerare lo
  * schema. Esadecimali sempre minuscoli; le espressioni sono ancorate e senza flag (`$` non ammette un a capo finale).
  */
 export const TEST_DATABASE_NAME_PATTERNS: Readonly<Record<TestDatabaseKind, RegExp>> = Object.freeze({
   tests: /^iconweave_test_[0-9a-f]{12}$/,
   load_test: LOAD_TEST_DATABASE_NAME_PATTERN,
+  security_test: SECURITY_TEST_DATABASE_NAME_PATTERN,
   restore_test: RESTORE_DATABASE_PATTERN,
   schema_pull: /^iw_tmp_[0-9a-f]{8,32}$/,
 });
@@ -29,6 +31,7 @@ export const TEST_DATABASE_NAME_PATTERNS: Readonly<Record<TestDatabaseKind, RegE
 export const TEST_DATABASE_KIND_TEXT: Readonly<Record<TestDatabaseKind, string>> = Object.freeze({
   tests: 'prove su PostgreSQL',
   load_test: 'prova sotto carico',
+  security_test: 'prove con testi ostili',
   restore_test: 'prova di ripristino',
   schema_pull: 'schema rigenerato',
 });

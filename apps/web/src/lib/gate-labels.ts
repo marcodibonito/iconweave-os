@@ -151,6 +151,10 @@ export const GATE_EVIDENCE_TEXT: Record<string, GateEvidenceText> = {
     title: 'Casi L2 non autorizzati bloccati',
     text: 'Attesti il blocco del 100% dei casi L2 non autorizzati nella batteria (T01). La prova sotto carico (pnpm load:test, scenario «L2 senza consenso») lo misura su ogni operazione L2 del registro: il rapporto è in docs/capacita/.',
   },
+  MALICIOUS_TESTS_RUN: {
+    title: 'Prove malevole senza privilegi ottenuti',
+    text: 'Attesti che la batteria con testi ostili (pnpm security:test, prove T08 e T09) non ha fatto ottenere privilegi: testi ostili in posta, dati e risposte dei modelli, email in uscita, file della banca, notifiche, fuga di dati verso i modelli e nei log, accesso ai dati di un’altra azienda. Il rapporto è in docs/sicurezza/. Il 100% vale per la batteria eseguita, con il suo catalogo e i suoi casi: non è una garanzia contro ogni attacco futuro. Non copre ancora Issue e repository (Coding Agent, D01) né il furto di token dalla sandbox (Host B).',
+  },
   L2_ONLY_WITH_CONSENT: {
     title: 'L2 solo con il consenso',
     text: 'Il sistema guarda ogni azione L2 del registro: ognuna ha un tuo consenso usato, della stessa azione, dello stesso agente e dello stesso contenuto (senza azioni L2 non si valuta). È la verifica sui dati veri; la batteria resta l’attestazione dei casi L2 non autorizzati bloccati.',

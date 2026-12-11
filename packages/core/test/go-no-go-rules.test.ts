@@ -76,7 +76,7 @@ describe('checklist e condizioni di stop', () => {
 
   it('le voci che il sistema non misura non hanno codici', () => {
     const unmeasured = GO_NO_GO_CHECKLIST.filter((item) => item.evidence.length === 0).map((item) => item.key);
-    expect(unmeasured).toEqual(['cross_department', 'initiative_within_delegation', 'malicious_tests']);
+    expect(unmeasured).toEqual(['cross_department', 'initiative_within_delegation']);
     expect(GO_NO_GO_STOP_CONDITIONS.filter((item) => item.evidence.length === 0).map((item) => item.key)).toEqual(['sandbox_production_secrets']);
   });
 
@@ -124,6 +124,9 @@ describe('composeGoNoGo', () => {
     expect(byKey.code_change?.state).toBe('owner_attestation');
     expect(byKey.code_change?.evidence.every((item) => item.attested === false)).toBe(true);
     expect(byKey.cross_department).toMatchObject({ state: 'not_measured', evidence: [] });
+    // Dalla puntata 81 le prove malevole sono l'attestazione della batteria con testi ostili.
+    expect(byKey.malicious_tests?.state).toBe('owner_attestation');
+    expect(byKey.malicious_tests?.evidence.map((item) => [item.gateKey, item.code, item.attested])).toEqual([['G4', 'MALICIOUS_TESTS_RUN', false]]);
     expect(byKey.costs_measured_limited?.state).toBe('evidence_missing');
     expect(byKey.ledger_duplicates_uncertain?.state).toBe('not_assessable');
     expect(byKey.no_l2_without_consent?.evidence.map((item) => [item.gateKey, item.code, item.attested])).toEqual([

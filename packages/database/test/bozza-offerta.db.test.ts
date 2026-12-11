@@ -542,4 +542,10 @@ describe('dati della trattativa inviati al modello', () => {
       OfferDraftCatalogTooLarge,
     );
   });
+  it('titolo della trattativa ripulito: indirizzi, telefoni e importi non escono (puntata 81)', async () => {
+    await catalogItem(A, { code: 'TITOLO-SEK', currency: 'SEK' });
+    const op = await opportunity(A, { title: 'Gestionale per laura@zefiro.it, tel. 333 1112223, 7.500 €', currency: 'SEK' });
+    const facts = await readOfferDraftFacts(db, { organizationId: A.org, opportunityId: op, now: new Date() });
+    expect(facts.opportunity.title).toBe('Gestionale per [indirizzo omesso], tel. [numero omesso], [importo omesso]');
+  });
 });

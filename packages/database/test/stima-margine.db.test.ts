@@ -373,4 +373,9 @@ describe('dati della trattativa inviati al CTO', () => {
       OfferEstimateSubjectMissing,
     );
   });
+  it('titolo della trattativa ripulito: indirizzi, telefoni e importi non escono (puntata 81)', async () => {
+    const op = await opportunity(A, { title: 'Gestionale per laura@zefiro.it, tel. 333 1112223, 7.500 €' });
+    const facts = await readOfferEstimateFacts(db, { organizationId: A.org, opportunityId: op, now: new Date() });
+    expect(facts.opportunity.title).toBe('Gestionale per [indirizzo omesso], tel. [numero omesso], [importo omesso]');
+  });
 });
