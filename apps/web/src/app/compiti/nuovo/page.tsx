@@ -1,4 +1,5 @@
-import { ActionForm, FormActions, SubmitButton } from '../../../components/form';
+import { AgentTaskEmailForm } from '../../../components/agent-task-email-form';
+import { FormActions, SubmitButton } from '../../../components/form';
 import { ButtonLink, Card, PageHeader } from '../../../components/ui';
 import { WorkPage } from '../../../components/work-page';
 import { AGENT_TASK_BASE, AUTONOMY_NOTE } from '../../../lib/agent-task-labels';
@@ -18,14 +19,14 @@ export default async function NewAgentTaskPage() {
   return (
     <WorkPage section="compiti" header={<PageHeader eyebrow="Compiti" title="Nuovo compito" back={{ href: AGENT_TASK_BASE, label: 'Compiti' }} />}>
       <Card>
-        <ActionForm action={createAgentTask} spec="agentTaskCreate" label="Nuovo compito">
+        <AgentTaskEmailForm action={createAgentTask} spec="agentTaskCreate" label="Nuovo compito" previous={false}>
           <p className="ui-form-note">I campi con * sono obbligatori. Il compito nasce aperto. {AUTONOMY_NOTE}</p>
           <AgentTaskFields choices={choices} />
           <FormActions>
             <SubmitButton>Crea il compito</SubmitButton>
             <ButtonLink href={AGENT_TASK_BASE}>Annulla</ButtonLink>
           </FormActions>
-        </ActionForm>
+        </AgentTaskEmailForm>
       </Card>
     </WorkPage>
   );

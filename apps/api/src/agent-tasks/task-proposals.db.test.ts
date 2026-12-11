@@ -184,6 +184,7 @@ describe('proposte di compito del CEO', () => {
       status: 'proposed',
       createdBy: null,
       heartbeatEnabled: false,
+      mayProposeEmail: false,
       proposedBy: { reportId, position: 1, reason: 'Ci sono scadenze aperte.' },
     });
     expect(task.body.link).toMatchObject({ kind: 'lead' });
@@ -203,9 +204,9 @@ describe('proposte di compito del CEO', () => {
   });
 
   it('accettare con il battito acceso: proposto ⇒ aperto; la scelta del battito solo nell’accettazione', async () => {
-    const accepted = await move(created[0] ?? '', { to: 'open', expectedVersion: 1, heartbeatEnabled: true });
+    const accepted = await move(created[0] ?? '', { to: 'open', expectedVersion: 1, heartbeatEnabled: true, mayProposeEmail: true });
     expect(accepted.status, JSON.stringify(accepted.body)).toBe(200);
-    expect(accepted.body).toMatchObject({ status: 'open', version: 2, heartbeatEnabled: true });
+    expect(accepted.body).toMatchObject({ status: 'open', version: 2, heartbeatEnabled: true, mayProposeEmail: true });
     expect(accepted.body.transitions.at(-1)).toMatchObject({ fromStatus: 'proposed', toStatus: 'open', actorUserId: h.userA });
     const later = await move(created[0] ?? '', { to: 'in_progress', expectedVersion: 2, heartbeatEnabled: false });
     expect(later.status).toBe(422);

@@ -51,7 +51,7 @@ export function linkFields(value: string): Record<'initiativeId' | 'opportunityI
 
 export const linkValue = (link: { kind: AgentTaskLinkKind; id: string } | null): string => (link ? `${link.kind}:${link.id}` : '');
 
-export const AGENT_TASK_CONTENT_FIELDS = ['agentKey', 'title', 'description', 'deadline', 'maxCostEur', 'link', 'heartbeatEnabled'] as const;
+export const AGENT_TASK_CONTENT_FIELDS = ['agentKey', 'title', 'description', 'deadline', 'maxCostEur', 'link', 'heartbeatEnabled', 'mayProposeEmail'] as const;
 
 function content(form: FormData) {
   return {
@@ -62,6 +62,7 @@ function content(form: FormData) {
     maxCostEur: normalizeAmountInput(text(form, 'maxCostEur')),
     ...linkFields(text(form, 'link')),
     heartbeatEnabled: checked(form, 'heartbeatEnabled'),
+    mayProposeEmail: checked(form, 'mayProposeEmail'),
   };
 }
 
@@ -96,10 +97,11 @@ export const agentTaskTransitionSpec: FormSpec<AgentTaskTransitionInput> = {
 
 /**
  * Accettazione di un compito proposto dal CEO: lo stato di arrivo è sempre «aperto», il battito si sceglie in modo
- * esplicito (`on`/`off`, nessuna scelta ⇒ errore sul campo), la nota è facoltativa.
+ * esplicito (`on`/`off`, nessuna scelta ⇒ errore sul campo), il permesso di proporre email è una casella (spenta per
+ * difetto), la nota è facoltativa.
  */
 export const agentTaskAcceptSpec: FormSpec<AgentTaskAcceptInput> = {
-  fields: ['heartbeatEnabled', 'reason'],
+  fields: ['heartbeatEnabled', 'mayProposeEmail', 'reason'],
   schema: agentTaskAcceptSchema,
   read: (form) => {
     const reason = text(form, 'reason');
@@ -108,6 +110,7 @@ export const agentTaskAcceptSpec: FormSpec<AgentTaskAcceptInput> = {
       to: 'open',
       expectedVersion: versionOf(form),
       heartbeatEnabled: (heartbeat === 'on' ? true : heartbeat === 'off' ? false : undefined) as boolean,
+      mayProposeEmail: checked(form, 'mayProposeEmail'),
       ...(reason.trim() === '' ? {} : { reason }),
     };
   },

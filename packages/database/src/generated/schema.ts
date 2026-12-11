@@ -1716,7 +1716,9 @@ export const outboundEmails = pgTable("outbound_emails", {
 	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
 	proposalId: uuid("proposal_id"),
 	proposalContentHash: text("proposal_content_hash"),
+	agentTaskId: uuid("agent_task_id"),
 }, (table) => [
+	index("outbound_emails_agent_task_idx").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.agentTaskId.asc().nullsLast().op("uuid_ops"), table.createdAt.desc().nullsFirst().op("uuid_ops")).where(sql`(agent_task_id IS NOT NULL)`),
 	index("outbound_emails_client_idx").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.clientId.asc().nullsLast().op("uuid_ops"), table.origin.asc().nullsLast().op("uuid_ops")),
 	index("outbound_emails_created_idx").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.createdAt.desc().nullsFirst().op("timestamptz_ops")),
 	index("outbound_emails_proposal_idx").using("btree", table.organizationId.asc().nullsLast().op("timestamptz_ops"), table.proposalId.asc().nullsLast().op("timestamptz_ops"), table.createdAt.desc().nullsFirst().op("timestamptz_ops")).where(sql`(proposal_id IS NOT NULL)`),
@@ -1765,6 +1767,11 @@ export const outboundEmails = pgTable("outbound_emails", {
 			foreignColumns: [proposals.organizationId, proposals.id],
 			name: "outbound_emails_proposal_id_fkey"
 		}),
+	foreignKey({
+			columns: [table.organizationId, table.agentTaskId],
+			foreignColumns: [agentTasks.organizationId, agentTasks.id],
+			name: "outbound_emails_agent_task_id_fkey"
+		}),
 	unique("outbound_emails_organization_id_id_uq").on(table.id, table.organizationId),
 	unique("outbound_emails_logical_action_uq").on(table.organizationId, table.logicalActionId),
 	unique("outbound_emails_approval_uq").on(table.approvalId),
@@ -1774,10 +1781,11 @@ export const outboundEmails = pgTable("outbound_emails", {
 	check("outbound_emails_body_ck", sql`(btrim(body) <> ''::text) AND (char_length(body) <= 20000) AND (body !~ '\r'::text)`),
 	check("outbound_emails_logical_action_id_ck", sql`logical_action_id ~ '^[A-Za-z0-9._:-]{1,200}$'::text`),
 	check("outbound_emails_payload_hash_ck", sql`payload_hash ~ '^[0-9a-f]{64}$'::text`),
-	check("outbound_emails_origin_ck", sql`origin = ANY (ARRAY['manual'::text, 'payment_reminder'::text, 'proposal'::text])`),
-	check("outbound_emails_agent_ck", sql`((origin = 'manual'::text) AND (agent_key = 'cmo'::text)) OR ((origin = 'payment_reminder'::text) AND (agent_key = 'cfo'::text)) OR ((origin = 'proposal'::text) AND (agent_key = 'cmo'::text))`),
-	check("outbound_emails_reminder_ck", sql`((origin = ANY (ARRAY['manual'::text, 'proposal'::text])) AND (template_id IS NULL) AND (item_count IS NULL) AND (total_amount IS NULL)) OR ((origin = 'payment_reminder'::text) AND (counterparty_kind = ANY (ARRAY['client'::text, 'client_contact'::text])) AND (template_id IS NOT NULL) AND (item_count >= 1) AND (total_amount > (0)::numeric))`),
+	check("outbound_emails_origin_ck", sql`origin = ANY (ARRAY['manual'::text, 'payment_reminder'::text, 'proposal'::text, 'agent_task'::text])`),
+	check("outbound_emails_agent_ck", sql`((origin = 'manual'::text) AND (agent_key = 'cmo'::text)) OR ((origin = 'payment_reminder'::text) AND (agent_key = 'cfo'::text)) OR ((origin = 'proposal'::text) AND (agent_key = 'cmo'::text)) OR ((origin = 'agent_task'::text) AND (agent_key = ANY (ARRAY['ceo'::text, 'cfo'::text, 'cmo'::text, 'cto'::text, 'rnd'::text])))`),
+	check("outbound_emails_reminder_ck", sql`((origin = ANY (ARRAY['manual'::text, 'proposal'::text, 'agent_task'::text])) AND (template_id IS NULL) AND (item_count IS NULL) AND (total_amount IS NULL)) OR ((origin = 'payment_reminder'::text) AND (counterparty_kind = ANY (ARRAY['client'::text, 'client_contact'::text])) AND (template_id IS NOT NULL) AND (item_count >= 1) AND (total_amount > (0)::numeric))`),
 	check("outbound_emails_proposal_ck", sql`((origin = 'proposal'::text) = (proposal_id IS NOT NULL)) AND ((origin = 'proposal'::text) = (proposal_content_hash IS NOT NULL)) AND ((proposal_content_hash IS NULL) OR (proposal_content_hash ~ '^[0-9a-f]{64}$'::text)) AND ((origin <> 'proposal'::text) OR (counterparty_kind = ANY (ARRAY['client'::text, 'client_contact'::text, 'lead'::text])))`),
+	check("outbound_emails_agent_task_ck", sql`((origin = 'agent_task'::text) = (agent_task_id IS NOT NULL)) AND ((origin <> 'agent_task'::text) OR (counterparty_kind = ANY (ARRAY['client'::text, 'client_contact'::text, 'lead'::text])))`),
 ]);
 
 export const internalCostVersions = pgTable("internal_cost_versions", {
@@ -2497,11 +2505,12 @@ export const auditEvents = pgTable("audit_events", {
 	check("audit_events_approval_system_ck", sql`(kind <> ALL (ARRAY['approval_consumed'::text, 'approval_expired'::text])) OR (actor_kind = 'system'::text)`),
 	check("audit_events_backup_settings_ck", sql`(kind <> 'backup_settings_changed'::text) OR ((actor_kind = 'owner'::text) AND (actor_user_id IS NOT NULL))`),
 	check("audit_events_commercial_chain_ck", sql`(kind <> ALL (ARRAY['commercial_chain_started'::text, 'commercial_chain_cancelled'::text])) OR ((actor_kind = 'owner'::text) AND (actor_user_id IS NOT NULL))`),
+	check("audit_events_agent_action_ck", sql`(kind <> 'agent_action_proposed'::text) OR ((actor_kind = 'agent'::text) AND (agent_key IS NOT NULL) AND (rule_code IS NOT NULL))`),
 	check("audit_events_decision_ck", sql`(kind <> 'governor_decision'::text) OR ((outcome IS NOT NULL) AND (rule_code IS NOT NULL) AND (policy_version IS NOT NULL) AND (agent_key IS NOT NULL))`),
 	check("audit_events_delegation_ck", sql`(kind <> 'delegation_evaluated'::text) OR ((actor_kind = 'agent'::text) AND (agent_key IS NOT NULL) AND (outcome IS NOT NULL) AND (outcome = ANY (ARRAY['ALLOW'::text, 'DENY'::text])) AND (rule_code IS NOT NULL) AND (policy_version IS NOT NULL))`),
 	check("audit_events_gate_decision_ck", sql`(kind <> 'gate_decision_recorded'::text) OR ((actor_kind = 'owner'::text) AND (actor_user_id IS NOT NULL) AND COALESCE(((details ->> 'gateKey'::text) = ANY (ARRAY['G1'::text, 'G2'::text, 'G3'::text, 'G4'::text, 'G5'::text])), false) AND (btrim(COALESCE(reason, ''::text)) <> ''::text))`),
 	check("audit_events_internal_cost_ck", sql`(kind <> 'internal_cost_changed'::text) OR ((actor_kind = 'owner'::text) AND (btrim(COALESCE(reason, ''::text)) <> ''::text))`),
-	check("audit_events_kind_ck", sql`kind = ANY (ARRAY['governor_decision'::text, 'action_result'::text, 'reconciliation'::text, 'policy_changed'::text, 'policy_change_rejected'::text, 'emergency_stop_activated'::text, 'emergency_stop_released'::text, 'approval_requested'::text, 'approval_approved'::text, 'approval_rejected'::text, 'approval_revoked'::text, 'approval_consumed'::text, 'approval_expired'::text, 'approval_requeued'::text, 'approval_presented'::text, 'reconciliation_requested'::text, 'reconciliation_manual'::text, 'model_catalog_changed'::text, 'model_assignment_changed'::text, 'model_override_created'::text, 'model_override_revoked'::text, 'model_budget_changed'::text, 'agent_report_schedule_changed'::text, 'model_comparison_created'::text, 'model_comparison_revealed'::text, 'model_comparison_cancelled'::text, 'internal_cost_changed'::text, 'agent_report_verdict'::text, 'manual_baseline_changed'::text, 'gate_decision_recorded'::text, 'backup_settings_changed'::text, 'retention_settings_changed'::text, 'delegation_evaluated'::text, 'agent_task_taken_over'::text, 'commercial_chain_started'::text, 'commercial_chain_cancelled'::text])`),
+	check("audit_events_kind_ck", sql`kind = ANY (ARRAY['governor_decision'::text, 'action_result'::text, 'reconciliation'::text, 'policy_changed'::text, 'policy_change_rejected'::text, 'emergency_stop_activated'::text, 'emergency_stop_released'::text, 'approval_requested'::text, 'approval_approved'::text, 'approval_rejected'::text, 'approval_revoked'::text, 'approval_consumed'::text, 'approval_expired'::text, 'approval_requeued'::text, 'approval_presented'::text, 'reconciliation_requested'::text, 'reconciliation_manual'::text, 'model_catalog_changed'::text, 'model_assignment_changed'::text, 'model_override_created'::text, 'model_override_revoked'::text, 'model_budget_changed'::text, 'agent_report_schedule_changed'::text, 'model_comparison_created'::text, 'model_comparison_revealed'::text, 'model_comparison_cancelled'::text, 'internal_cost_changed'::text, 'agent_report_verdict'::text, 'manual_baseline_changed'::text, 'gate_decision_recorded'::text, 'backup_settings_changed'::text, 'retention_settings_changed'::text, 'delegation_evaluated'::text, 'agent_task_taken_over'::text, 'commercial_chain_started'::text, 'commercial_chain_cancelled'::text, 'agent_action_proposed'::text])`),
 	check("audit_events_manual_baseline_ck", sql`(kind <> 'manual_baseline_changed'::text) OR ((actor_kind = 'owner'::text) AND (btrim(COALESCE(reason, ''::text)) <> ''::text))`),
 	check("audit_events_model_budget_ck", sql`(kind <> 'model_budget_changed'::text) OR ((actor_kind = 'owner'::text) AND (btrim(COALESCE(reason, ''::text)) <> ''::text))`),
 	check("audit_events_model_comparison_ck", sql`(kind <> ALL (ARRAY['model_comparison_created'::text, 'model_comparison_revealed'::text, 'model_comparison_cancelled'::text])) OR (actor_kind = 'owner'::text)`),
@@ -3232,6 +3241,7 @@ export const agentTasks = pgTable("agent_tasks", {
 	proposedByReportId: uuid("proposed_by_report_id"),
 	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
 	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	mayProposeEmail: boolean("may_propose_email").default(false).notNull(),
 }, (table) => [
 	index("agent_tasks_ceo_created_idx").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.createdAt.asc().nullsLast().op("uuid_ops")).where(sql`(origin = 'ceo'::text)`),
 	index("agent_tasks_heartbeat_idx").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops")).where(sql`(heartbeat_enabled AND (status = ANY (ARRAY['open'::text, 'in_progress'::text])))`),
@@ -3284,6 +3294,57 @@ export const agentTasks = pgTable("agent_tasks", {
 	check("agent_tasks_status_ck", sql`status = ANY (ARRAY['proposed'::text, 'open'::text, 'in_progress'::text, 'blocked'::text, 'done'::text, 'rejected'::text, 'cancelled'::text])`),
 	check("agent_tasks_version_ck", sql`version >= 1`),
 	check("agent_tasks_times_ck", sql`updated_at >= created_at`),
+]);
+
+export const agentTaskActionProposals = pgTable("agent_task_action_proposals", {
+	id: uuid().defaultRandom().primaryKey().notNull(),
+	organizationId: uuid("organization_id").notNull(),
+	reportId: uuid("report_id").notNull(),
+	agentTaskId: uuid("agent_task_id").notNull(),
+	agentKey: text("agent_key").notNull(),
+	kind: text().notNull(),
+	outcome: text().notNull(),
+	reasonCode: text("reason_code"),
+	ruleCode: text("rule_code"),
+	recipientRef: text("recipient_ref"),
+	outboundEmailId: uuid("outbound_email_id"),
+	approvalId: uuid("approval_id"),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+}, (table) => [
+	index("agent_task_action_proposals_task_idx").using("btree", table.organizationId.asc().nullsLast().op("timestamptz_ops"), table.agentTaskId.asc().nullsLast().op("timestamptz_ops"), table.createdAt.desc().nullsFirst().op("timestamptz_ops")),
+	foreignKey({
+			columns: [table.organizationId, table.approvalId],
+			foreignColumns: [approvals.organizationId, approvals.id],
+			name: "agent_task_action_proposals_approval_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId, table.outboundEmailId],
+			foreignColumns: [outboundEmails.organizationId, outboundEmails.id],
+			name: "agent_task_action_proposals_email_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId],
+			foreignColumns: [organizations.id],
+			name: "agent_task_action_proposals_organization_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId, table.reportId],
+			foreignColumns: [agentReports.organizationId, agentReports.id],
+			name: "agent_task_action_proposals_report_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId, table.agentTaskId],
+			foreignColumns: [agentTasks.organizationId, agentTasks.id],
+			name: "agent_task_action_proposals_task_fkey"
+		}),
+	unique("agent_task_action_proposals_organization_id_id_uq").on(table.id, table.organizationId),
+	unique("agent_task_action_proposals_report_uq").on(table.organizationId, table.reportId),
+	unique("agent_task_action_proposals_email_uq").on(table.outboundEmailId),
+	check("agent_task_action_proposals_agent_key_ck", sql`agent_key = ANY (ARRAY['ceo'::text, 'cfo'::text, 'cmo'::text, 'cto'::text, 'rnd'::text])`),
+	check("agent_task_action_proposals_kind_ck", sql`kind = 'email'::text`),
+	check("agent_task_action_proposals_outcome_ck", sql`((outcome = 'created'::text) AND (reason_code IS NULL) AND (outbound_email_id IS NOT NULL) AND (approval_id IS NOT NULL)) OR ((outcome = 'discarded'::text) AND (outbound_email_id IS NULL) AND (approval_id IS NULL) AND (reason_code IS NOT NULL) AND (reason_code = ANY (ARRAY['PERMISSION_OFF'::text, 'NO_RECIPIENTS'::text, 'TASK_NOT_ACTIVE'::text, 'UNKNOWN_RECIPIENT'::text, 'RECIPIENTS_CHANGED'::text, 'CHECKS_FAILED'::text, 'FORM_INVALID'::text, 'PENDING_EXISTS'::text, 'CAPABILITY_DENIED'::text, 'EMERGENCY_STOP'::text, 'GOVERNOR_DENIED'::text, 'CREATE_FAILED'::text])))`),
+	check("agent_task_action_proposals_rule_code_ck", sql`((rule_code IS NOT NULL) = ((outcome = 'discarded'::text) AND (reason_code = ANY (ARRAY['CAPABILITY_DENIED'::text, 'EMERGENCY_STOP'::text, 'GOVERNOR_DENIED'::text])))) AND ((rule_code IS NULL) OR (rule_code ~ '^[A-Z][A-Z0-9_]{1,63}$'::text))`),
+	check("agent_task_action_proposals_recipient_ref_ck", sql`(recipient_ref IS NULL) OR (recipient_ref ~ '^R[0-9]{1,2}$'::text)`),
 ]);
 
 export const policyVersions = pgTable("policy_versions", {

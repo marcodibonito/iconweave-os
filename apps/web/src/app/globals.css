@@ -2244,6 +2244,9 @@ a.inv-month:hover { background: var(--surface-hover); }
 .report-subtitle { margin: var(--space-3) 0 0; font-size: var(--text-md); }
 .report-plain { margin: 0; overflow-wrap: anywhere; white-space: pre-line; }
 .report-findings { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+/* Email proposta dall'agente in un compito (puntata 85): riquadro morbido, testo con gli a capo del modello, mai oltre lo schermo. */
+.task-email { padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); background: var(--surface-soft); min-width: 0; }
+.task-email-body { white-space: pre-wrap; padding: var(--space-3); border-radius: var(--radius-md); background: var(--surface); }
 .report-finding { display: grid; gap: var(--space-1); padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); background: var(--surface-soft); min-width: 0; }
 .report-finding-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 /* Dossier dell'iniziativa: «non procedere» segnato sul bordo, fonti citate che vanno a capo tra le parole. */

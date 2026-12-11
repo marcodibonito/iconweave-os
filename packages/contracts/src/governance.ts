@@ -80,6 +80,8 @@ export const AUDIT_KINDS = [
   // catena commerciale (migrazione 0069): avvio e annullamento sono atti del proprietario
   'commercial_chain_started',
   'commercial_chain_cancelled',
+  // azioni proposte dagli agenti (migrazione 0070): esito di un'email proposta in un compito, creata o scartata (dell'agente)
+  'agent_action_proposed',
 ] as const;
 export type AuditKind = (typeof AUDIT_KINDS)[number];
 

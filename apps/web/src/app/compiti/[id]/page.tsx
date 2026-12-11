@@ -3,7 +3,9 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { AgentTaskContent, AgentTaskDelegationView, AgentTaskHeartbeatView, AgentTaskHistory, AgentTaskNotes, AgentTaskStatusPill } from '../../../components/agent-tasks';
 import { AgentTaskUpdateSection } from '../../../components/agent-task-update-section';
-import { ActionForm, DialogButton, DialogCancel, FormActions, SelectField, SubmitButton, TextAreaField } from '../../../components/form';
+import { AgentTaskEmailForm } from '../../../components/agent-task-email-form';
+import { ActionForm, CheckboxField, DialogButton, DialogCancel, FormActions, SelectField, SubmitButton, TextAreaField } from '../../../components/form';
+import { EMAIL_PERMISSION_FIELD, EMAIL_PERMISSION_HINT, EMAIL_PERMISSION_LABEL } from '../../../lib/agent-task-action-labels';
 import { Card, Notice, PageHeader, Pagination } from '../../../components/ui';
 import { WorkPage } from '../../../components/work-page';
 import {
@@ -102,14 +104,14 @@ export default async function AgentTaskPage({ params: route, searchParams }: { p
               ))}
               {task.editable && choices && (
                 <DialogButton label="Modifica" variant="secondary" title="Modifica il compito" description="Salva una nuova versione del compito.">
-                  <ActionForm action={updateAgentTask.bind(null, task.id)} spec="agentTaskUpdate" label="Modifica il compito">
+                  <AgentTaskEmailForm action={updateAgentTask.bind(null, task.id)} spec="agentTaskUpdate" label="Modifica il compito" previous={task.mayProposeEmail}>
                     <input type="hidden" name="expectedVersion" value={String(task.version)} />
                     <AgentTaskFields task={task} choices={choices} />
                     <FormActions>
                       <SubmitButton pendingLabel="Salvataggio…">Salva</SubmitButton>
                       <DialogCancel />
                     </FormActions>
-                  </ActionForm>
+                  </AgentTaskEmailForm>
                 </DialogButton>
               )}
             </div>
@@ -166,15 +168,16 @@ function TransitionButton({ task, next }: { task: AgentTaskDetailResponse; next:
     // Accettare una proposta del CEO: il battito si sceglie qui, in modo esplicito.
     return (
       <DialogButton label={command.label} variant="primary" title="Accettare il compito proposto?" description={ACCEPT_CONFIRM}>
-        <ActionForm action={acceptProposedTask.bind(null, task.id)} spec="agentTaskAccept" label={command.label}>
+        <AgentTaskEmailForm action={acceptProposedTask.bind(null, task.id)} spec="agentTaskAccept" label={command.label} previous={false}>
           <input type="hidden" name="expectedVersion" value={String(task.version)} />
           <SelectField name="heartbeatEnabled" label="Battito per questo compito" required options={HEARTBEAT_OPTIONS} placeholder="Scegli" hint={HEARTBEAT_CHOICE_HINT} wide />
+          <CheckboxField name={EMAIL_PERMISSION_FIELD} label={EMAIL_PERMISSION_LABEL} hint={EMAIL_PERMISSION_HINT} />
           <TextAreaField name="reason" label="Nota (facoltativa)" rows={2} maxLength={500} />
           <FormActions>
             <SubmitButton pendingLabel="Attendi…">Accetta il compito</SubmitButton>
             <DialogCancel />
           </FormActions>
-        </ActionForm>
+        </AgentTaskEmailForm>
       </DialogButton>
     );
   }

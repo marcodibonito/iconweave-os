@@ -239,6 +239,7 @@ const statusByCode: Record<DomainErrorCode, number> = {
   AGENT_TASK_HEARTBEAT_VERSION_CONFLICT: 409,
   AGENT_TASK_HEARTBEAT_INVALID: 422,
   AGENT_TASK_HEARTBEAT_CHOICE_NOT_ALLOWED: 422,
+  AGENT_TASK_EMAIL_CHOICE_NOT_ALLOWED: 422,
   // presa in carico: solo una volta e solo di un compito aperto con una delega
   AGENT_TASK_NOT_DELEGATED: 409,
   AGENT_TASK_ALREADY_TAKEN_OVER: 409,

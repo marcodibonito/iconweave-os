@@ -127,16 +127,16 @@ export const LEAD_QUALIFICATION_LIMITS = {
 } as const;
 
 /** Un tag HTML (o un commento): la bozza è testo semplice. */
-const HTML_TAG = /<\/?[A-Za-z!][^>]*>/;
+export const MAIL_DRAFT_HTML_TAG = /<\/?[A-Za-z!][^>]*>/;
 // Gli stessi caratteri vietati dell'invio (`outbound-mail-rules.ts` di @iconweave/core): controllo, direzione, invisibili.
-const FORBIDDEN = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u2028\u2029\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u206f\ufeff\ufff9-\ufffb]/u;
+export const MAIL_DRAFT_FORBIDDEN = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u2028\u2029\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u206f\ufeff\ufff9-\ufffb]/u;
 
 const draftSubject = z
   .string()
   .describe(`Oggetto della email in italiano, una sola riga, al massimo ${LEAD_QUALIFICATION_LIMITS.draftSubject} caratteri, testo semplice.`)
   .refine((value) => value.trim() !== '', 'Oggetto vuoto')
   .refine((value) => !/[\r\n]/.test(value), "L'oggetto sta su una riga")
-  .refine((value) => !FORBIDDEN.test(value) && !HTML_TAG.test(value), "Caratteri o markup non ammessi nell'oggetto")
+  .refine((value) => !MAIL_DRAFT_FORBIDDEN.test(value) && !MAIL_DRAFT_HTML_TAG.test(value), "Caratteri o markup non ammessi nell'oggetto")
   .refine((value) => Array.from(value.trim()).length <= LEAD_QUALIFICATION_LIMITS.draftSubject, 'Oggetto troppo lungo');
 
 const draftBody = z
@@ -145,7 +145,7 @@ const draftBody = z
     `Testo della email in italiano, testo semplice (niente HTML né Markdown), al massimo ${LEAD_QUALIFICATION_LIMITS.draftBody} caratteri.`,
   )
   .refine((value) => value.trim() !== '', 'Testo vuoto')
-  .refine((value) => !FORBIDDEN.test(value.replace(/\r\n?/g, '\n')) && !HTML_TAG.test(value), 'Caratteri o markup non ammessi nel testo')
+  .refine((value) => !MAIL_DRAFT_FORBIDDEN.test(value.replace(/\r\n?/g, '\n')) && !MAIL_DRAFT_HTML_TAG.test(value), 'Caratteri o markup non ammessi nel testo')
   .refine((value) => Array.from(value).length <= LEAD_QUALIFICATION_LIMITS.draftBody, 'Testo troppo lungo')
   .refine((value) => value.split('\n').length <= OUTBOUND_EMAIL_LIMITS.bodyLines, 'Troppe righe');
 

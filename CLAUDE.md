@@ -2536,8 +2536,35 @@ catena ⇒ non valutabile `NO_CHAIN`; almeno una coordinata ⇒ soddisfatta; alt
 `COMPLETED`). Un verbale di prima vede l'evidenza come `added`; la guida al verbale ha i rimedi per i quattro motivi
 (rimandi a `/crm/catene?stato=` e `/rapporti?compito=ceo.offer_assessment&giudizio=`). «Iniziativa seguita entro delega»
 resta «non misurata».
-Prove: 4839 senza database (core 1052, governor 172, contratti 567, database 70, integrations 366, API 139, worker 193,
-interfaccia 2280), 2290 su PostgreSQL reale (database 937, integrations 201, API 860, worker 292). Tutto il resto indicato qui
+Email proposte dagli agenti (11/12/2026, Prompt 1 della puntata 85; richiesta del proprietario verso un'autonomia simile a
+Paperclip; baseline sezioni 6, 13 e 15, regole 1, 3, 5, 6, 8, 11 e 12; migrazione 0070 da applicare dal proprietario;
+nessuna email vera ancora proposta; pagine vere non aperte nel browser, demo provata a 375 px): prima azione che un agente
+chiede da solo. `agent_tasks.may_propose_email` (spento per difetto, solo il proprietario lo cambia: creazione,
+accettazione `proposed → open`, `PATCH /tasks/{id}`; il guardiano `agent_tasks_email_permission_guard` lo tiene spento sui
+compiti del CEO alla nascita e su quelli aperti da una delega fino alla presa in carico). Con il permesso acceso i dati
+di `<agente>.task_update` (`schemaVersion` 2, la 1 si rilegge) portano `emailRecipients`: riferimenti `R1…` col solo ruolo
+(email del cliente, referente principale, altro referente, email del lead; anche dal cliente o lead di una trattativa
+collegata; mai fornitori) e un'impronta, mai indirizzi; una sola regola per questi e per `GET /outbound-emails/recipients`
+(`packages/database/src/outbound-recipients.ts`). La risposta ha `proposedEmail` (riferimento, oggetto, testo, motivo, o
+null); controlli gravi nuovi `email_terms` (prezzi, sconti, totali, impegni, rifiuti) ed `email_contacts` (indirizzi,
+collegamenti, telefoni, IBAN). Nella transazione che completa l'aggiornamento, anche dal battito, `proposeAgentTaskEmailSafely`
+(`packages/integrations/src/agent-task-emails.ts`) in un savepoint rilegge il permesso a compito bloccato, controlla
+riferimento, impronta dei destinatari, controlli e forma, al più una email `agent_task` in attesa per compito, poi
+`proposeApprovalAction` (consenso L2 `mail.message.send` sul testo esatto, capability dell'agente, arresto, tetto delle
+decisioni con la coda); errore ⇒ rapporto completato e proposta scartata. La migrazione 0070 aggiunge
+`agent_task_action_proposals` (sola aggiunta, un esito per rapporto `created|discarded` con motivi `PERMISSION_OFF`,
+`NO_RECIPIENTS`, `TASK_NOT_ACTIVE`, `UNKNOWN_RECIPIENT`, `RECIPIENTS_CHANGED`, `CHECKS_FAILED`, `FORM_INVALID`,
+`PENDING_EXISTS`, `CAPABILITY_DENIED`, `EMERGENCY_STOP`, `GOVERNOR_DENIED`, `CREATE_FAILED`, mai il testo; 96 tabelle),
+l'origine `agent_task` di `outbound_emails` con `agent_task_id` (guardiano: compito attivo, permesso acceso, stesso
+agente, destinatario del collegamento, una in attesa; vincolo differito: l'email ha il suo esito), le precondizioni
+d'invio `AGENT_TASK_NOT_ACTIVE`, `AGENT_TASK_PERMISSION_OFF`, `RECIPIENT_NOT_IN_TASK` e l'audit `agent_action_proposed`.
+API: `mayProposeEmail` nei compiti (422 `AGENT_TASK_EMAIL_CHOICE_NOT_ALLOWED`), `actionProposal` negli aggiornamenti,
+`agentTaskId` e filtro nelle email. Interfaccia: casella del permesso con conferma, email proposta come testo semplice con
+l'avvertenza ed esito in parole nella scheda del compito, origine «Proposta dall'agente … nel compito …» in
+`/approvazioni/{id}` e nella scheda dell'email, «Compito di un agente» in `/posta/inviate`; demo. Batteria ostile: scenario
+`agent_task_email`. Nessun invio automatico; il testo del modello non va mai in Telegram.
+Prove: 4854 senza database (core 1052, governor 172, contratti 572, database 70, integrations 366, API 139, worker 194,
+interfaccia 2289), 2317 su PostgreSQL reale (database 951, integrations 201, API 864, worker 301). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

@@ -279,6 +279,7 @@ const commentaryBase = {
   initiativeId: null,
   agentTaskId: null,
   commercialChainId: null,
+  actionProposal: null,
   periodYear: 2026,
   status: 'completed',
   outcomeCode: null,

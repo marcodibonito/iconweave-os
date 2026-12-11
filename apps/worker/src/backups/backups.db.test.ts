@@ -148,7 +148,7 @@ describe.skipIf(realCommands === null)('copia e ripristino veri (T12)', () => {
     const row = await findBackupRun(db, owner.org, job.runId);
     backupId = job.runId;
     expect(row).toMatchObject({ status: 'completed', keyFingerprint: backupKeyFingerprint(key) });
-    expect(row?.tablesCount).toBe(95);
+    expect(row?.tablesCount).toBe(96);
     expect(row?.migrationsCount).toBeGreaterThanOrEqual(63);
     const files = await readdir(dir);
     expect(files).toEqual([row?.fileName]);
@@ -173,7 +173,7 @@ describe.skipIf(realCommands === null)('copia e ripristino veri (T12)', () => {
     const checks = row?.checks as Array<{ code: string; ok: boolean; expected: number | null; found: number | null }>;
     expect(checks.map((check) => check.code)).toEqual(['MIGRATIONS', 'TABLES', 'READ_LEDGER', 'READ_APPROVALS', 'READ_AUDIT', 'READ_DOMAIN_EVENTS', 'RTO']);
     expect(checks.every((check) => check.ok)).toBe(true);
-    expect(checks[1]).toMatchObject({ expected: 95, found: 95 });
+    expect(checks[1]).toMatchObject({ expected: 96, found: 96 });
     expect(await restoreDatabases()).toEqual([]);
     expect((await readdir(dir)).filter((name) => name.startsWith('.restore-'))).toEqual([]);
     const after = await db.execute<{ n: number }>(sql`select count(*)::int as n from audit_events`);

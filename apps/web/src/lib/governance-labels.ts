@@ -367,6 +367,9 @@ export const PRECONDITION_TEXT: Record<string, string> = {
   PROPOSAL_VALIDITY_EXPIRED:
     "La validità dell'offerta è passata prima dell'invio: l'email non parte e la versione torna in bozza. Per un nuovo invio crea una versione con una data futura.",
   OPPORTUNITY_CLOSED: "La trattativa è stata chiusa prima dell'invio: l'offerta non parte e la versione torna in bozza.",
+  AGENT_TASK_NOT_ACTIVE: 'Il compito da cui nasce l’email non è più aperto né in corso: non parte nulla.',
+  AGENT_TASK_PERMISSION_OFF: 'Nel compito da cui nasce l’email il permesso di proporre email è spento: non parte nulla.',
+  RECIPIENT_NOT_IN_TASK: 'Il destinatario non è più tra quelli del collegamento del compito: non parte nulla.',
   RECIPIENT_NOT_IN_OPPORTUNITY:
     "Il destinatario non è più un indirizzo della trattativa in anagrafica (cliente, suoi referenti o lead): l'offerta non parte e la versione torna in bozza.",
   FIC_PAYMENT_UPDATE_NOT_FOUND: 'Nessuna registrazione su Fatture in Cloud corrisponde a quest’azione: non si scrive nulla.',
@@ -473,6 +476,7 @@ export const AUDIT_KIND: Record<AuditKind, string> = {
   agent_task_taken_over: 'Compito preso in carico',
   commercial_chain_started: 'Catena commerciale avviata',
   commercial_chain_cancelled: 'Catena commerciale annullata',
+  agent_action_proposed: 'Azione proposta da un agente in un compito',
 };
 
 export const ACTOR_KIND: Record<'owner' | 'agent' | 'system', string> = {

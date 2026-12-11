@@ -13,6 +13,7 @@ import {
   HeartbeatStatus,
   HeartbeatVersions,
 } from '../../components/agent-tasks';
+import { AgentTaskUpdateText } from '../../components/agent-task-update';
 import { AgentTaskUpdateView } from '../../components/agent-task-update-section';
 import { HeartbeatForm } from '../../components/heartbeat-form';
 import { ProposedTasksGroup, TaskPlanningRequestCard } from '../../components/proposed-tasks';
@@ -23,6 +24,11 @@ import { Card } from '../../components/ui';
 import { AUTONOMY_NOTE, updateStaleness } from '../../lib/agent-task-labels';
 import { previewSubmit, previewTaskSubmit } from './actions';
 import {
+  DEMO_EMAIL_CREATED,
+  DEMO_EMAIL_DISCARDED_CHECKS,
+  DEMO_EMAIL_DISCARDED_PERMISSION,
+  DEMO_EMAIL_QUEUED,
+  DEMO_EMAIL_TASK_DETAIL,
   DEMO_HEARTBEAT,
   DEMO_HEARTBEAT_OFF,
   DEMO_HEARTBEAT_VERSIONS,
@@ -116,6 +122,23 @@ export function TasksPreview() {
           action={previewSubmit}
         />
       </Card>
+      <Card title="Compito con il permesso di proporre email (demo)" className="span-12">
+        <AgentTaskContent task={DEMO_EMAIL_TASK_DETAIL} />
+      </Card>
+      {(
+        [
+          ['Email proposta: in attesa del tuo consenso (demo)', DEMO_EMAIL_CREATED],
+          ['Email proposta: richiesta in coda per il tetto (demo)', DEMO_EMAIL_QUEUED],
+          ['Email proposta: scartata per i controlli (demo)', DEMO_EMAIL_DISCARDED_CHECKS],
+          ['Email proposta: scartata, permesso spento (demo)', DEMO_EMAIL_DISCARDED_PERMISSION],
+        ] as const
+      ).map(([title, report]) => (
+        <Card key={title} title={title} className="span-6">
+          {report.output && 'suggestedStatus' in report.output && (
+            <AgentTaskUpdateText output={report.output} checks={report.checks} actionProposal={report.actionProposal} input={report.input} />
+          )}
+        </Card>
+      ))}
       <Card title="Battito acceso: stato e cambio (demo)" className="span-6">
         <HeartbeatStatus heartbeat={DEMO_HEARTBEAT} />
         <HeartbeatForm heartbeat={DEMO_HEARTBEAT} action={previewSubmit} />

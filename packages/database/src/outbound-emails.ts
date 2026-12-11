@@ -35,6 +35,10 @@ export const OUTBOUND_SEND_BLOCK_CODES = {
   recipientOutside: 'RECIPIENT_NOT_IN_OPPORTUNITY',
   // PDF allegato all'email dell'offerta (migrazione 0034)
   proposalAttachmentChanged: 'PROPOSAL_ATTACHMENT_CHANGED',
+  // email proposta dall'agente di un compito (migrazione 0070)
+  agentTaskNotActive: 'AGENT_TASK_NOT_ACTIVE',
+  agentTaskPermissionOff: 'AGENT_TASK_PERMISSION_OFF',
+  recipientNotInTask: 'RECIPIENT_NOT_IN_TASK',
 } as const;
 
 export type OutboundSendCheck = { ok: true } | { ok: false; code: string; reason: string };
@@ -218,9 +222,10 @@ export async function checkOutboundEmailSend(
     approval_id: string;
     proposal_id: string | null;
     proposal_content_hash: string | null;
+    agent_task_id: string | null;
   }>(sql`
     select id, origin, counterparty_kind, client_id, client_contact_id, lead_id, supplier_id, recipient, subject, body,
-      approval_id, proposal_id, proposal_content_hash
+      approval_id, proposal_id, proposal_content_hash, agent_task_id
     from outbound_emails where organization_id = ${organizationId} and logical_action_id = ${logicalActionId}`);
   const email = rows[0];
   if (!email) {
@@ -277,6 +282,51 @@ export async function checkOutboundEmailSend(
       clientId: email.client_id,
       leadId: email.lead_id,
     });
+  }
+  if (email.origin === 'agent_task' && email.agent_task_id) {
+    return checkAgentTaskEmail(executor, organizationId, email.agent_task_id, email);
+  }
+  return { ok: true };
+}
+
+/**
+ * Condizione d'invio dell'email proposta dall'agente di un compito (puntata 85): il compito è ancora aperto o in corso,
+ * il permesso di proporre email è ancora acceso e il destinatario appartiene ancora al collegamento del compito (la stessa
+ * regola del database, `agent_task_recipient_allowed`). Il compito resta bloccato in condivisione fino alla fine della
+ * transazione. Altrimenti l'invio si annulla senza effetto.
+ */
+async function checkAgentTaskEmail(
+  executor: OutboundEmailExecutor,
+  organizationId: string,
+  agentTaskId: string,
+  email: { counterparty_kind: OutboundCounterpartyKind; client_id: string | null; client_contact_id: string | null; lead_id: string | null },
+): Promise<OutboundSendCheck> {
+  const rows = await executor.execute<{ status: string; may_propose_email: boolean }>(sql`
+    select status, may_propose_email from agent_tasks where organization_id = ${organizationId} and id = ${agentTaskId} for share`);
+  const task = rows[0];
+  if (!task || !['open', 'in_progress'].includes(task.status)) {
+    return {
+      ok: false,
+      code: OUTBOUND_SEND_BLOCK_CODES.agentTaskNotActive,
+      reason: "Il compito dell'agente non è più aperto né in corso: l'email proposta non parte.",
+    };
+  }
+  if (!task.may_propose_email) {
+    return {
+      ok: false,
+      code: OUTBOUND_SEND_BLOCK_CODES.agentTaskPermissionOff,
+      reason: "Il compito non permette più all'agente di proporre email: l'email proposta non parte.",
+    };
+  }
+  const allowed = await executor.execute<{ ok: boolean }>(sql`
+    select agent_task_recipient_allowed(${organizationId}, ${agentTaskId}, ${email.counterparty_kind}, ${email.client_id},
+      ${email.client_contact_id}, ${email.lead_id}) as ok`);
+  if (allowed[0]?.ok !== true) {
+    return {
+      ok: false,
+      code: OUTBOUND_SEND_BLOCK_CODES.recipientNotInTask,
+      reason: "Il destinatario non appartiene più al collegamento del compito: l'email proposta non parte.",
+    };
   }
   return { ok: true };
 }

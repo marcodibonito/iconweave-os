@@ -150,6 +150,7 @@ describe('trigger', () => {
     const tables = rows.map((r) => r.tbl as string);
     expect(tables).toEqual([
       'agent_reports',
+      'agent_task_action_proposals',
       'agent_task_notes',
       'agent_task_proposals',
       'agent_task_takeovers',

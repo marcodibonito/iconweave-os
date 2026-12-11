@@ -978,6 +978,26 @@ Stato: deciso dal proprietario.
   - Quando D04 sarà decisa, `POST /actions` riceverà le richieste degli agenti con il loro token e passerà dal Governor e
     dal Tool Gateway come ogni altra azione.
 
+## Email proposte dagli agenti durante i compiti (11 dicembre 2026)
+
+Stato: realizzata (puntata 85); migrazione 0070 da applicare dal proprietario; nessuna email vera ancora proposta.
+
+- **Contesto.** Il proprietario ha chiesto di far chiedere agli agenti azioni vere al Tool Gateway, verso un'autonomia
+  simile a Paperclip. `POST /actions` resta rinviato a dopo D04: manca l'autenticazione macchina–macchina degli agenti.
+- **Decisione.** Durante l'aggiornamento di un compito l'agente può proporre al più un'email al contatto collegato. Il
+  modello vede solo riferimenti ai destinatari ammessi, mai gli indirizzi. Il worker, nella transazione che completa
+  l'aggiornamento, controlla il testo e crea l'email con l'origine `agent_task` e la richiesta di consenso L2 sul testo
+  esatto, sulla strada di sempre (`proposeApprovalAction`). Lo fa solo se il proprietario ha acceso il permesso su quel
+  compito.
+- **Conseguenze.**
+  - Nessuna email parte senza il consenso del proprietario; capability dell'agente, arresto di emergenza e tetto
+    giornaliero delle decisioni valgono come per le altre email.
+  - Funziona anche dal battito: è la prima azione che un agente chiede senza un clic del proprietario.
+  - Da confermare: permesso spento per difetto e spento sui compiti aperti da una delega fino alla presa in carico;
+    una sola email in attesa per compito; nessun tetto apposito oltre a quello delle decisioni; destinatari (email del
+    cliente, referenti, email del lead, anche da una trattativa collegata; mai i fornitori); firme fisse per agente; un
+    errore grave nell'email rende non affidabile l'intero aggiornamento.
+
 ## Catena commerciale avviata dal proprietario (11 dicembre 2026)
 
 Stato: realizzata (puntata 82); nessuna catena vera ancora avviata.

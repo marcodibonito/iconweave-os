@@ -34,7 +34,7 @@ import type { WeeklyReviewChecks, WeeklyReviewDataGroup, WeeklyReviewOutput } fr
 import type { CfoCommentaryChecks, CfoCommentaryDataGroup, CfoCommentaryOutput } from './cfo-commentary.js';
 import type { InitiativeDossierChecks, InitiativeDossierDataGroup, InitiativeDossierOutput } from './initiative-dossier.js';
 import type { InitiativeOpinionDataGroup, InitiativeOpinionOutput, InitiativeReviewChecks } from './initiative-review.js';
-import type { AgentTaskUpdateChecks, AgentTaskUpdateDataGroup, AgentTaskUpdateOutput } from './agent-tasks.js';
+import type { AgentTaskActionProposalResponse, AgentTaskUpdateChecks, AgentTaskUpdateDataGroup, AgentTaskUpdateOutput } from './agent-tasks.js';
 import type { TaskPlanningChecks, TaskPlanningDataGroup, TaskPlanningOutput, TaskProposalResponse } from './task-planning.js';
 
 // Rapporti degli agenti (migrazione 0023), chiesti a mano dal proprietario: il rapporto tecnico del CTO
@@ -880,6 +880,11 @@ export interface AgentReportListItem {
   agentTaskId: string | null;
   /** Catena commerciale di cui il rapporto è un passo (puntata 82), altrimenti null. */
   commercialChainId: string | null;
+  /**
+   * Azione proposta dall'agente nell'aggiornamento di un compito (puntata 85): l'email creata come richiesta di consenso, o
+   * scartata col motivo; null se il rapporto non ne ha proposta nessuna (o non è un aggiornamento).
+   */
+  actionProposal: AgentTaskActionProposalResponse | null;
   /** Anno del cruscotto commentato (solo `cfo.commentary`). */
   periodYear: number | null;
   /** Codice d'esito di `failed` e `denied`; null altrimenti. */

@@ -9,6 +9,7 @@ import {
   type AgentReportStatus,
   type AgentReportVerdictResponse,
   type TaskProposalResponse,
+  type AgentTaskActionProposalResponse,
   type ModelDataRegion,
   type ModelEndpointValue,
   type ModelEntryConnection,
@@ -118,6 +119,7 @@ export function toListItem(
   entry: ModelCatalogEntryRow | null,
   verdict: AgentReportVerdictResponse | null = null,
   resumedByReportId: string | null = null,
+  actionProposal: AgentTaskActionProposalResponse | null = null,
 ): AgentReportListItem {
   const output = row.status === 'completed' ? storedOutput(row.taskKey, row.output) : null;
   return {
@@ -141,6 +143,7 @@ export function toListItem(
     initiativeId: row.initiativeId,
     agentTaskId: row.agentTaskId,
     commercialChainId: row.commercialChainId,
+    actionProposal,
     periodYear: row.periodYear,
     scheduledFor: row.scheduledFor,
     requestedBy: row.requestedBy,
@@ -163,10 +166,11 @@ export function toReportResponse(
   verdictHistory: readonly AgentReportVerdictResponse[] = [],
   taskProposals: readonly TaskProposalResponse[] = [],
   resumedByReportId: string | null = null,
+  actionProposal: AgentTaskActionProposalResponse | null = null,
 ): AgentReportResponse {
   const history = row.status === 'completed' ? [...verdictHistory] : [];
   return {
-    ...toListItem(row, agentKey, entry, history[0] ?? null, resumedByReportId),
+    ...toListItem(row, agentKey, entry, history[0] ?? null, resumedByReportId, actionProposal),
     // I dati inviati si restituiscono esattamente come sono stati salvati (e come sono partiti verso il modello).
     input: asObject(row.input),
     inputHash: row.inputHash,

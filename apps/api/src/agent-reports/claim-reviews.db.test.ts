@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import {
-  type AgentTaskUpdateFacts,
+  type AgentTaskUpdateFactsV1,
   type AgentTaskUpdateOutput,
   type CeoClaimReviewListResponse,
   type CeoClaimReviewResponse,
@@ -26,7 +26,7 @@ const ceo = { a: '', b: '' };
 type Reply<T> = T & ErrorResponse;
 
 /** Dati vicini ai tetti dell'aggiornamento su un compito (circa 13 KB). */
-const FACTS: AgentTaskUpdateFacts = {
+const FACTS: AgentTaskUpdateFactsV1 = {
   schemaVersion: 1,
   today: '2026-11-12',
   agentKey: 'ceo',
@@ -56,6 +56,7 @@ const OUTPUT: AgentTaskUpdateOutput = {
   obstacles: [],
   suggestedStatus: 'continua',
   suggestedStatusReason: 'Il lavoro va avanti.',
+  proposedEmail: null,
 };
 const BAD: AgentTaskUpdateOutput = { ...OUTPUT, summary: 'Ho inviato 8473 email.' };
 

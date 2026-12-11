@@ -223,6 +223,7 @@ export class AgentReportRunner {
                 facts,
                 output: completed.output as AgentReportOutput,
                 outputChecks: (completed.outputChecks ?? null) as Record<string, unknown> | null,
+                report: row,
                 warn: (message) => this.logger.warn(message),
               });
             }

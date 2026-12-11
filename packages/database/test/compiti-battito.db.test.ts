@@ -137,6 +137,7 @@ const OUTPUT: AgentTaskUpdateOutput = {
   obstacles: [],
   suggestedStatus: 'continua',
   suggestedStatusReason: 'Non ci sono ostacoli nei dati.',
+  proposedEmail: null,
 };
 
 /** Chiamata al modello dell'agente sul compito di aggiornamento, partita e (se c'è il costo) chiusa. */
@@ -227,6 +228,7 @@ describe('schema', () => {
     const tables = await sql`select table_name from information_schema.tables where table_schema = 'public'
       and table_name like 'agent_task%' order by table_name`;
     expect(tables.map((t) => t.table_name)).toEqual([
+      'agent_task_action_proposals',
       'agent_task_heartbeat_skips',
       'agent_task_heartbeat_versions',
       'agent_task_notes',

@@ -51,6 +51,7 @@ const VALID: Readonly<Record<CoveredTask, Record<string, unknown>>> = {
     obstacles: [],
     suggestedStatus: 'continua',
     suggestedStatusReason: 'Serve ancora.',
+    proposedEmail: null,
   } satisfies AgentTaskUpdateOutput,
   'cmo.lead_qualification': {
     fit: 'media',
