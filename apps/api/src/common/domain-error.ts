@@ -82,6 +82,7 @@ export type DomainErrorCode =
   | 'AGENT_REPORT_SUBJECT_AGENT_MISMATCH'
   | 'AGENT_REPORT_HEARTBEAT_NOT_DUE'
   | 'AGENT_REPORT_HEARTBEAT_OFF'
+  | 'AGENT_REPORT_DELEGATION_NOT_VALID'
   // compiti degli agenti e battito
   | AgentTaskErrorCode
   // giudizio del proprietario e riferimento manuale (costo degli agenti)
@@ -223,6 +224,7 @@ const statusByCode: Record<DomainErrorCode, number> = {
   // solo del giro del battito (mai da una richiesta dell'API)
   AGENT_REPORT_HEARTBEAT_NOT_DUE: 409,
   AGENT_REPORT_HEARTBEAT_OFF: 409,
+  AGENT_REPORT_DELEGATION_NOT_VALID: 409,
   // compiti: concluso (contenuto fermo, niente note), versione cambiata da un'altra pagina, transizione fuori ciclo,
   // motivo mancante, agente non attivo; battito: versione cambiata, acceso senza intervallo
   AGENT_TASK_NOT_EDITABLE: 409,
@@ -234,6 +236,9 @@ const statusByCode: Record<DomainErrorCode, number> = {
   AGENT_TASK_HEARTBEAT_VERSION_CONFLICT: 409,
   AGENT_TASK_HEARTBEAT_INVALID: 422,
   AGENT_TASK_HEARTBEAT_CHOICE_NOT_ALLOWED: 422,
+  // presa in carico: solo una volta e solo di un compito aperto con una delega
+  AGENT_TASK_NOT_DELEGATED: 409,
+  AGENT_TASK_ALREADY_TAKEN_OVER: 409,
   // giudizio cambiato da un'altra pagina: rileggerlo
   AGENT_REPORT_VERDICT_VERSION_CONFLICT: 409,
   // si giudica solo un rapporto completato: in coda, in corso, negato o non riuscito è un conflitto di stato

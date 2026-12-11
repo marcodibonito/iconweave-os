@@ -38,6 +38,7 @@ import {
   mailLeadCandidates,
   opportunities,
 } from './generated/schema.js';
+import { lockAndReadTaskHold } from './delegations.js';
 import type { Database } from './index.js';
 import { readOfferReviewMarginStateIn } from './offer-review-facts.js';
 import { countWeeklyReviewInitiatives } from './weekly-review-facts.js';
@@ -390,6 +391,13 @@ export async function requestAgentReportIn(tx: Transaction, send: AgentReportSen
   const { leadId, mailCandidateId, opportunityId, initiativeId, agentTaskId } = requestSubject(input, taskKey);
   const periodYear = requestPeriod(input, taskKey);
   const subjectId = leadId ?? mailCandidateId ?? opportunityId ?? initiativeId;
+  if (input.origin === 'heartbeat') {
+    // Compito aperto con una delega (puntata 80): il lock del governo prima di ogni altro, poi la delega deve valere.
+    const hold = await lockAndReadTaskHold(tx, { organizationId, taskId: input.agentTaskId, now });
+    if (hold !== null) {
+      throw new AgentReportError('AGENT_REPORT_DELEGATION_NOT_VALID', 'La delega con cui il compito è stato aperto non vale: prendilo in carico per farlo proseguire.');
+    }
+  }
   const lockKey = agentTaskId !== null ? agentTaskUpdateLockKey(organizationId, agentTaskId) : agentReportLockKey(organizationId, taskKey, subjectId);
   await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${lockKey}))`);
   await expireStaleReports(tx, { organizationId, taskKey, now });
@@ -707,6 +715,16 @@ export async function claimAgentReport(db: Database, claim: ClaimAgentReportInpu
   const nowIso = claim.now.toISOString();
   const leaseUntil = new Date(claim.now.getTime() + (claim.leaseSeconds ?? AGENT_REPORT_LEASE_SECONDS) * 1000).toISOString();
   return db.transaction(async (tx) => {
+    // Aggiornamento del battito su un compito aperto con una delega: si ricontrolla adesso, non solo all'accodamento.
+    const [pending] = await tx
+      .select({ origin: agentReports.origin, agentTaskId: agentReports.agentTaskId })
+      .from(agentReports)
+      .where(and(eq(agentReports.organizationId, claim.organizationId), eq(agentReports.id, claim.reportId), eq(agentReports.status, 'queued')))
+      .limit(1);
+    if (pending?.origin === 'heartbeat' && pending.agentTaskId !== null) {
+      const hold = await lockAndReadTaskHold(tx, { organizationId: claim.organizationId, taskId: pending.agentTaskId, now: claim.now });
+      if (hold !== null) throw new AgentReportError('AGENT_REPORT_DELEGATION_NOT_VALID', 'La delega del compito non vale più.');
+    }
     const [row] = await tx
       .update(agentReports)
       .set({

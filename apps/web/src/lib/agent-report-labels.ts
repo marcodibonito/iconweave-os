@@ -386,6 +386,16 @@ export function outcomeTexts(agent: ReportAgentText): Readonly<Record<AgentRepor
       text: 'Il compito era stato affidato a un altro agente: questo aggiornamento non serve e nessuna chiamata è partita.',
       fix: { text: 'Chiedi l’aggiornamento dalla scheda del compito, all’agente di adesso.', href: '/compiti', linkLabel: 'Compiti' },
     },
+    DELEGATION_NOT_VALID: {
+      title: 'Delega non valida',
+      text: 'Il CEO aveva aperto il compito con una delega che non vale più: l’aggiornamento del battito è stato negato e nessuna chiamata è partita.',
+      fix: { text: 'Prendi in carico il compito dalla sua scheda per farlo proseguire.', href: '/compiti', linkLabel: 'Compiti' },
+    },
+    TASK_BUDGET_REACHED: {
+      title: 'Tetto del compito raggiunto',
+      text: 'La chiamata avrebbe superato il tetto di spesa del compito aperto con una delega: non è partita.',
+      fix: { text: 'Prendi in carico il compito e alza il suo tetto, oppure chiedi l’aggiornamento a mano.', href: '/compiti', linkLabel: 'Compiti' },
+    },
     INPUT_INVALID: {
       title: 'Dati fuori forma',
       text: 'I dati letti non rispettavano la forma chiusa prevista: nulla è partito verso il modello.',
@@ -1282,8 +1292,8 @@ export const REPORT_TASKS: Readonly<Record<AgentReportTaskKey, ReportTaskText>> 
     intro:
       'Il CEO riceve i numeri del briefing, i compiti come conteggi per agente e stato con i titoli ripuliti e le iniziative, le ' +
       'trattative e i lead che si possono collegare (solo un riferimento e un titolo ripulito), e propone fino a tre compiti per gli ' +
-      'agenti. Il codice crea solo compiti «proposti», nei limiti del tetto del giorno; li accetti o li rifiuti tu da Compiti. È in ' +
-      'autonomia A: propone, non assegna. Le chiedi tu, quando vuoi, oppure partono da sole se accendi la pianificazione (proposta ' +
+      'agenti. Il codice li crea come «proposti», nei limiti del tetto del giorno; li accetti o li rifiuti tu da Compiti. Solo se gli ' +
+      'hai concesso una delega, quelli che rientrano nei suoi limiti si aprono da soli. Le chiedi tu, quando vuoi, oppure partono da sole se accendi la pianificazione (proposta ' +
       'alle 08:00 dal lunedì al venerdì).',
     requestLabel: 'Chiedi proposte al CEO',
     confirmTitle: 'Chiedere proposte di compito al CEO?',

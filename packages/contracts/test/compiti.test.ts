@@ -91,7 +91,7 @@ describe('compiti: forme delle richieste', () => {
     expect([...AGENT_TASK_STATUSES]).toEqual(['proposed', 'open', 'in_progress', 'blocked', 'done', 'rejected', 'cancelled']);
     expect([...HEARTBEAT_INTERVAL_VALUES]).toEqual(['15m', '30m', '1h', '2h', '4h', '6h', '12h', '24h']);
     expect([...HEARTBEAT_SKIP_CODE_VALUES]).toEqual([
-      'EMERGENCY_STOP', 'BUDGET_NOT_SET', 'BUDGET_EXHAUSTED', 'AGENT_MISSING', 'MODEL_NOT_ASSIGNED', 'TASK_BUDGET_REACHED', 'UPDATE_PENDING', 'NOTHING_NEW',
+      'EMERGENCY_STOP', 'DELEGATION_NOT_VALID', 'BUDGET_NOT_SET', 'BUDGET_EXHAUSTED', 'AGENT_MISSING', 'MODEL_NOT_ASSIGNED', 'TASK_BUDGET_REACHED', 'UPDATE_PENDING', 'NOTHING_NEW',
     ]);
     expect([...AGENT_REPORT_ORIGINS]).toEqual(['manual', 'scheduled', 'heartbeat']);
   });

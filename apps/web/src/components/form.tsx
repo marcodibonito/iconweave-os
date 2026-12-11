@@ -39,6 +39,8 @@ export type ServerFormAction = (form: FormData) => Promise<FormState | undefined
 export interface ConfirmText {
   title: string;
   message: string;
+  /** Righe sotto il messaggio, quando la conferma ripete più cose (per esempio i limiti di una delega). */
+  details?: readonly string[];
   confirmLabel: string;
   /** Conferma di un'azione grave (arresto di emergenza): pulsante rosso. */
   danger?: boolean;
@@ -147,6 +149,13 @@ export function ActionForm({ action, spec, confirm, label, initialState = IDLE, 
                 {asked?.title}
               </h2>
               <p className="ui-dialog-text">{asked?.message}</p>
+              {asked?.details && asked.details.length > 0 && (
+                <ul className="em-steps">
+                  {asked.details.map((line) => (
+                    <li key={line}>{line}</li>
+                  ))}
+                </ul>
+              )}
               <div className="ui-dialog-actions">
                 <button type="button" className="ui-button ui-button-secondary" onClick={() => confirmRef.current?.close()}>
                   Annulla

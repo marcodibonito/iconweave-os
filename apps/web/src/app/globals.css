@@ -1946,6 +1946,23 @@ a.cal-day.cal-today:hover { background: var(--base-hover); }
   .ui-card-table.interrupted-table .ui-table td > * { grid-column: 2; }
   .ui-card-table.interrupted-table .ui-table td > .ui-cell-detail { grid-column: 2; margin-top: 0; }
 }
+/* Usi delle deleghe (puntata 80): motivo in parole sotto l'esito; a schede fino a 72rem, con le regole dei compiti. */
+@container card-table (max-width: 72rem) {
+  .ui-card-table.delegation-table .ui-table, .ui-card-table.delegation-table .ui-table tbody, .ui-card-table.delegation-table .ui-table tr, .ui-card-table.delegation-table .ui-table td { display: block; }
+  .ui-card-table.delegation-table .ui-table thead { display: none; }
+  .ui-card-table.delegation-table .ui-table tbody tr { padding: var(--space-3) 0; border-top: 1px solid var(--divider); }
+  .ui-card-table.delegation-table .ui-table tbody tr:hover { background: none; }
+  .ui-card-table.delegation-table .ui-table td:is(:first-child, :not(:first-child)) { padding: 6px 0; border-top: 0; }
+  .ui-card-table.delegation-table .ui-table td { display: grid; grid-template-columns: minmax(6rem, min(40%, 12rem)) minmax(0, 1fr); column-gap: var(--space-3); row-gap: 2px; overflow-wrap: break-word; }
+  .ui-card-table.delegation-table .ui-table td::before { content: attr(data-label); color: var(--text-3); font-size: var(--text-sm); white-space: normal; }
+  .ui-card-table.delegation-table .ui-table .ui-cell-item { min-width: 0; }
+  .ui-card-table.delegation-table .ui-table .ui-num { text-align: left; }
+}
+/* Deleghe: etichette con date e motivi, variabili e lunghe: vanno a capo tra le parole. */
+.delegation-table .ui-pill, .delegation-grade .ui-pill, .delegation-gates .ui-pill, .delegation-state .ui-pill, .task-table .ui-cell-detail .ui-pill { min-width: 0; max-width: 100%; white-space: normal; }
+.delegation-gates { display: grid; gap: var(--space-2); margin: var(--space-2) 0 0; padding: 0; list-style: none; min-width: 0; }
+.delegation-gates li, .delegation-state { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-width: 0; }
+.delegation-state { margin: 0 0 var(--space-3); }
 /* Registro delle chiamate ai modelli (puntata 76): otto colonne con «Attribuita a». Forma a schede fino a 72rem di
    riquadro, con le regole della tabella dei compiti; la prima colonna è un `th` (titolo della scheda). Le chiamate senza
    padrone hanno la riga in evidenza. */

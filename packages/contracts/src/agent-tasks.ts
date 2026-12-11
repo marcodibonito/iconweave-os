@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { reportLimitedArray, reportPlainText } from './agent-reports.js';
 import { dateSchema, freeText, idSchema, listQueryShape, type ListResponse, optionalField, requiredText } from './common.js';
+import type { AgentTaskDelegationResponse } from './delegations.js';
 import { eveningReportActionClaims } from './evening-report.js';
 import { MAX_REPORTED_DETAILS } from './model-comparison-checks.js';
 import { inventedNumbersAgainstFacts } from './offer-review.js';
@@ -43,6 +44,7 @@ export type HeartbeatIntervalValue = (typeof HEARTBEAT_INTERVAL_VALUES)[number];
 /** Motivi dei salti del battito (copia di `HEARTBEAT_SKIP_CODES` di core). */
 export const HEARTBEAT_SKIP_CODE_VALUES = [
   'EMERGENCY_STOP',
+  'DELEGATION_NOT_VALID',
   'BUDGET_NOT_SET',
   'BUDGET_EXHAUSTED',
   'AGENT_MISSING',
@@ -73,6 +75,9 @@ export const AGENT_TASK_ERROR_CODES = [
   'AGENT_TASK_HEARTBEAT_VERSION_CONFLICT',
   'AGENT_TASK_HEARTBEAT_INVALID',
   'AGENT_TASK_HEARTBEAT_CHOICE_NOT_ALLOWED',
+  // presa in carico (puntata 80): il compito non è stato aperto con una delega, o è già stato preso in carico
+  'AGENT_TASK_NOT_DELEGATED',
+  'AGENT_TASK_ALREADY_TAKEN_OVER',
 ] as const;
 export type AgentTaskErrorCode = (typeof AGENT_TASK_ERROR_CODES)[number];
 
@@ -274,6 +279,8 @@ export interface AgentTaskResponse {
   lastUpdate: AgentTaskLastUpdate | null;
   /** Rapporto del CEO che lo ha proposto (solo origine `ceo`). */
   proposedBy: AgentTaskProposedByResponse | null;
+  /** Uso della delega su questo compito, ammesso o negato (puntata 80); null se nessuna delega è stata valutata. */
+  delegation: AgentTaskDelegationResponse | null;
 }
 
 export interface AgentTaskTransitionResponse {

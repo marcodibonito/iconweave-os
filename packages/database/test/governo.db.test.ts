@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
+import { AUDIT_KINDS } from '@iconweave/contracts';
 import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createDatabase } from '../src/index.js';
@@ -280,5 +281,15 @@ describe('arresto di emergenza', () => {
     await sql`insert into organization_controls (organization_id, emergency_stop_active, last_change_reason, changed_by)
               values (${A.org}, true, 'Prova', ${A.user})`;
     await expect(sql`delete from organization_controls`).rejects.toThrow(/organization_controls_no_delete/);
+  });
+});
+
+describe("tipi d'audit", () => {
+  it('AUDIT_KINDS dei contratti è lo stesso insieme del CHECK del database', async () => {
+    const [row] = await sql`select pg_get_constraintdef(oid) as definition from pg_constraint
+      where conname = 'audit_events_kind_ck' and conrelid = 'audit_events'::regclass`;
+    const kinds = [...(row?.definition as string).matchAll(/'([a-z0-9_]+)'/g)].map((match) => match[1]);
+    expect(kinds.length).toBeGreaterThan(20);
+    expect([...AUDIT_KINDS].sort()).toEqual(kinds.sort());
   });
 });

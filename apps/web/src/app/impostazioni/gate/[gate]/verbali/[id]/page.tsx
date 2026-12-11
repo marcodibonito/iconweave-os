@@ -1,6 +1,6 @@
 // Verbale di un gate in forma stampabile (`@media print` in globals.css: senza fascia, intestazione, schede né
 // pulsanti): dati firmati dal proprietario, fotografia delle evidenze di quel momento e impronta intera copiabile.
-// Tutto come testo semplice. Il verbale è un documento: non cambia policy, capability, budget né autonomia.
+// Tutto come testo semplice. Il verbale è un documento: non concede nulla; può fermare una delega.
 import type { GateDecisionDetailResponse } from '@iconweave/contracts';
 import { notFound } from 'next/navigation';
 import { GateDecisionDocument } from '../../../../../../components/gates';

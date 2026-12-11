@@ -1,5 +1,8 @@
-import { asc, count, type Database, desc, eq, schema } from '@iconweave/database';
+import { randomUUID } from 'node:crypto';
+import { findDelegationActivity } from '@iconweave/core';
+import { asc, count, type Database, desc, eq, lockDelegationGates, readDelegationGates, schema } from '@iconweave/database';
 import {
+  isDelegationCommand,
   type PolicyActor,
   type PolicyCommand,
   type PolicyDocument,
@@ -39,6 +42,8 @@ export class PolicyChangeError extends GovernanceError {
   constructor(
     readonly policyCode: PolicyErrorCode,
     message: string,
+    /** Gate senza un verbale valido (`DELEGATION_GATE_MISSING`). */
+    readonly missingGates: readonly string[] = [],
   ) {
     super(policyCode, message);
     this.name = 'PolicyChangeError';
@@ -58,7 +63,8 @@ const isUniqueViolation = (error: unknown): boolean => {
  * Modifica della policy con compare-and-set sulla versione attesa. Le regole sono nel Governor (puro):
  * l'agente può solo restringere, l'allentamento è del proprietario con motivazione ed evidenze.
  * Riuscita ⇒ versione nuova e audit nella stessa transazione. Rifiuto ⇒ audit del rifiuto, policy invariata.
- * Il lock esclusivo per azienda la ordina rispetto alle prenotazioni del Gateway.
+ * Il lock esclusivo per azienda la ordina rispetto alle prenotazioni del Gateway e agli usi delle deleghe. Per una delega
+ * l'identificativo nasce qui e i verbali dei gate si leggono nella stessa transazione, fermi fino alla fine.
  */
 export async function changePolicy(db: Database, input: PolicyChangeInput): Promise<PolicyVersionRecord> {
   const { organizationId, actor } = input;
@@ -72,12 +78,23 @@ export async function changePolicy(db: Database, input: PolicyChangeInput): Prom
     agentKey: actor.kind === 'agent' ? actor.agentKey : null,
   } as const;
 
-  let outcome: { ok: true; record: PolicyVersionRecord } | { ok: false; code: PolicyErrorCode; message: string; version: number };
+  let outcome: { ok: true; record: PolicyVersionRecord } | { ok: false; code: PolicyErrorCode; message: string; version: number; missingGates?: string[] };
   try {
     outcome = await db.transaction(async (tx) => {
       await lockGovernance(tx, organizationId, 'exclusive');
       const current = await currentPolicy(tx, organizationId);
       const known = await tx.select({ key: agents.key }).from(agents).where(eq(agents.organizationId, organizationId));
+      const { command } = input;
+      let delegation: { newId: string; gates: Awaited<ReturnType<typeof readDelegationGates>> } | undefined;
+      if (isDelegationCommand(command)) {
+        const key =
+          command.kind === 'grant_delegation'
+            ? command.delegation.activity
+            : current.document.delegations?.find((d) => d.id === command.delegationId)?.activity;
+        const activity = findDelegationActivity(key);
+        if (activity) await lockDelegationGates(tx, organizationId, activity);
+        delegation = { newId: randomUUID(), gates: await readDelegationGates(tx, organizationId) };
+      }
       const plan = planPolicyChange({
         current,
         expectedVersion: input.expectedVersion,
@@ -87,8 +104,9 @@ export async function changePolicy(db: Database, input: PolicyChangeInput): Prom
         evidence: input.evidence,
         now: input.now,
         knownAgentKeys: known.map((row) => row.key),
+        ...(delegation ? { delegation } : {}),
       });
-      if (!plan.ok) return { ok: false, code: plan.code, message: plan.message, version: current.version };
+      if (!plan.ok) return { ok: false, code: plan.code, message: plan.message, version: current.version, missingGates: plan.missingGates ?? [] };
       const changes = [...plan.classification.loosenings, ...plan.classification.restrictions];
       const [row] = await tx
         .insert(policyVersions)
@@ -144,9 +162,9 @@ export async function changePolicy(db: Database, input: PolicyChangeInput): Prom
     ruleCode: outcome.code,
     policyVersion: outcome.version >= 0 ? outcome.version : null,
     reason: outcome.message,
-    details: { command: input.command, expectedVersion: input.expectedVersion },
+    details: { command: input.command, expectedVersion: input.expectedVersion, ...(outcome.missingGates?.length ? { missingGates: outcome.missingGates } : {}) },
   });
-  throw new PolicyChangeError(outcome.code, outcome.message);
+  throw new PolicyChangeError(outcome.code, outcome.message, outcome.missingGates);
 }
 
 /** Storia delle versioni, dalla più recente. */

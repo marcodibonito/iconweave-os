@@ -7,7 +7,7 @@ import type { AgentReportPreflightResponse, AgentTaskResponse, PolicyLimitsRespo
 import Link from 'next/link';
 import type { FormState } from '../lib/form-state';
 import { reportHref, reportTask } from '../lib/agent-report-labels';
-import { AGENT_TASK_AGENT, agentTaskHref, LINK_KIND } from '../lib/agent-task-labels';
+import { AGENT_TASK_AGENT, agentTaskHref, LINK_KIND, notOpenedText } from '../lib/agent-task-labels';
 import { formatDateTime } from '../lib/format';
 import { ACCEPT_CONFIRM, HEARTBEAT_CHOICE_HINT, HEARTBEAT_OPTIONS, PLANNING_LIMITS_NOTE, PLANNING_TASK, PROPOSED_GROUP_ANCHOR, REJECT_CONFIRM } from '../lib/task-planning-labels';
 import { reportTaskCardHref } from '../lib/report-task-card';
@@ -53,6 +53,7 @@ function RejectButton({ task, action }: { task: AgentTaskResponse; action: TaskA
 
 /** Un compito proposto: dati della proposta e comandi. */
 function ProposedTaskItem({ task, accept, reject }: { task: AgentTaskResponse; accept: TaskAction; reject: TaskAction }) {
+  const notOpened = notOpenedText(task);
   return (
     <li className="proposed-task">
       <div className="proposed-task-head">
@@ -68,6 +69,7 @@ function ProposedTaskItem({ task, accept, reject }: { task: AgentTaskResponse; a
           {task.proposedBy.reason}
         </p>
       )}
+      {notOpened && <p className="card-note">{notOpened}</p>}
       <p className="ui-item-detail">
         {task.link && (
           <>

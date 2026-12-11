@@ -223,7 +223,7 @@ afterAll(async () => {
 });
 
 describe('schema', () => {
-  it('sei tabelle nuove, chiavi composte e indici', async () => {
+  it('tabelle (sette dalla 0068), chiavi composte e indici', async () => {
     const tables = await sql`select table_name from information_schema.tables where table_schema = 'public'
       and table_name like 'agent_task%' order by table_name`;
     expect(tables.map((t) => t.table_name)).toEqual([
@@ -231,6 +231,7 @@ describe('schema', () => {
       'agent_task_heartbeat_versions',
       'agent_task_notes',
       'agent_task_proposals',
+      'agent_task_takeovers',
       'agent_task_transitions',
       'agent_tasks',
     ]);

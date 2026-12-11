@@ -23,6 +23,7 @@ import { daysBetween, romeDate } from '@iconweave/core';
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import { readBriefingFactsIn } from './briefing-facts.js';
 import { agents, agentTaskProposals, agentTasks, agentTaskTransitions } from './generated/schema.js';
+import { safeErrorLabel } from './database-failure.js';
 import type { Database } from './index.js';
 import { capInUse, cleanReportText } from './weekly-review-facts.js';
 
@@ -191,6 +192,15 @@ export async function openTaskTitles(tx: Pick<Transaction, 'execute'>, organizat
   return new Set([...rows].map((row) => normalizeTaskTitle(row.title)).filter((title) => title !== ''));
 }
 
+/**
+ * Uso delle deleghe sui compiti appena nati da un rapporto (puntata 80): lo passa il worker (`useTaskDelegation` di
+ * `@iconweave/integrations`). Riceve solo campi chiusi: mai titolo, descrizione o motivo scritti dal modello.
+ */
+export type TaskDelegationStep = (
+  tx: Transaction,
+  input: { organizationId: string; reportId: string; now: Date; checksPassed: boolean; tasks: readonly { id: string; agentKey: string }[] },
+) => Promise<unknown>;
+
 export type AgentTaskProposalRow = typeof agentTaskProposals.$inferSelect;
 
 /**
@@ -198,10 +208,13 @@ export type AgentTaskProposalRow = typeof agentTaskProposals.$inferSelect;
  * agenti attivi e titoli dei compiti non conclusi letti adesso; poi `planTaskProposals` decide l'esito di ognuna (con un
  * errore grave dei controlli nessun compito nasce). Ogni compito nasce `proposed` con la sua riga di storia, a nome
  * dell'agente `ceo`. Restituisce le proposte salvate, nell'ordine.
+ * Con `delegate`, dopo la nascita dei compiti si valutano le deleghe in un savepoint: un errore annulla solo quel passo
+ * (i compiti restano `proposed`, il rapporto si completa) e arriva a `onDelegationError` come etichetta senza dati.
  */
 export async function applyTaskProposals(
   tx: Transaction,
   input: { organizationId: string; reportId: string; now: Date; facts: unknown; output: TaskPlanningOutput; checks: TaskPlanningChecks },
+  options: { delegate?: TaskDelegationStep; onDelegationError?: (label: string) => void } = {},
 ): Promise<AgentTaskProposalRow[]> {
   const { organizationId, reportId, now } = input;
   await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${taskProposalCapLockKey(organizationId)}, 0))`);
@@ -288,6 +301,15 @@ export async function applyTaskProposals(
       })
       .returning();
     if (row) saved.push(row);
+  }
+  const tasks = saved.flatMap((row) => (row.agentTaskId === null ? [] : [{ id: row.agentTaskId, agentKey: row.agentKey }]));
+  const { delegate } = options;
+  if (delegate && tasks.length > 0) {
+    try {
+      await tx.transaction((savepoint) => delegate(savepoint, { organizationId, reportId, now, checksPassed: input.checks.passed === true, tasks }));
+    } catch (error) {
+      options.onDelegationError?.(safeErrorLabel(error));
+    }
   }
   return saved;
 }

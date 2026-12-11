@@ -13,6 +13,7 @@ import type {
 } from '@iconweave/contracts';
 import { GRANTABLE_LEVELS, RISK_LEVELS } from '@iconweave/contracts';
 import type { Label } from './crm-labels';
+import { DELEGATION_RULE_TEXT } from './delegation-codes';
 
 // ——— Operazioni ———
 
@@ -211,6 +212,25 @@ export const isRegisteredOperationType = (type: string): boolean => byType.has(t
 export const operationLabel = (type: string | null): string =>
   type === null ? '—' : (byType.get(type)?.label ?? `${UNREGISTERED_OPERATION_LABEL} (${type})`);
 
+const DELEGATION_CHANGE = /^delega (\S+) (\S+): (.+)$/;
+const DELEGATION_CENTS = /^centesimi (per compito|di plafond) (\d+) → (\d+)$/;
+const DELEGATION_ACTIVITY_TEXT: Readonly<Record<string, string>> = {
+  'task.open': 'aprire compiti',
+  'initiative.draft': 'scrivere bozze di iniziative',
+  'research.start': 'avviare ricerche',
+};
+
+/** Attività delegata in parole; una sconosciuta resta col suo codice. */
+export const delegationActivityText = (activity: string): string =>
+  Object.hasOwn(DELEGATION_ACTIVITY_TEXT, activity) ? (DELEGATION_ACTIVITY_TEXT[activity] as string) : activity;
+
+/** Riga di una delega (`"delega <agente> <attività>: <cosa>"`): attività in parole e centesimi in euro. */
+function delegationChangeText(agent: string, activity: string, what: string): string {
+  const cents = DELEGATION_CENTS.exec(what);
+  const text = cents ? `${cents[1] === 'di plafond' ? 'plafond' : 'tetto per compito'} ${centsText(Number(cents[2]))} → ${centsText(Number(cents[3]))}` : what;
+  return `Delega al ${agent.toUpperCase()} per ${delegationActivityText(activity)}: ${text}`;
+}
+
 const CHANGE_LINE = /^(\S+) ([a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+): /;
 
 /**
@@ -218,6 +238,8 @@ const CHANGE_LINE = /^(\S+) ([a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+): /;
  * con l'avvertenza quando l'operazione non è più nel registro. Le altre righe (i tetti) restano come sono.
  */
 export function policyChangeText(change: string): string {
+  const delegation = DELEGATION_CHANGE.exec(change);
+  if (delegation) return delegationChangeText(delegation[1] as string, delegation[2] as string, delegation[3] as string);
   const match = CHANGE_LINE.exec(change);
   const type = match?.[2];
   return type !== undefined && !byType.has(type) ? `${change} (${UNREGISTERED_OPERATION_LABEL.toLowerCase()})` : change;
@@ -309,14 +331,16 @@ export const RULE_TEXT: Record<string, string> = {
   POLICY_NO_CHANGE: 'La modifica non cambiava nulla nella policy.',
   L3_NOT_GRANTABLE: 'Le operazioni L3 non si concedono mai agli agenti.',
   CAPABILITY_NOT_FOUND: 'Il permesso indicato non esiste.',
+  // Deleghe a gradi: usi valutati e modifiche rifiutate
+  ...DELEGATION_RULE_TEXT,
 };
 
 /** Frase di una regola; un codice che l'interfaccia non conosce si dice per quello che è. */
 export const ruleText = (code: string | null): string | null =>
   code === null ? null : (RULE_TEXT[code] ?? 'Regola senza descrizione nell\'interfaccia: vedi il codice.');
 
-/** Codici delle regole che non sono un rifiuto: consentita, consentita con il consenso, serve il consenso. */
-export const NON_DENY_RULE_CODES: readonly string[] = ['ALLOWED', 'ALLOWED_WITH_APPROVAL', 'APPROVAL_REQUIRED'];
+/** Codici delle regole che non sono un rifiuto: consentita, consentita con il consenso, serve il consenso, compito aperto con una delega. */
+export const NON_DENY_RULE_CODES: readonly string[] = ['ALLOWED', 'ALLOWED_WITH_APPROVAL', 'APPROVAL_REQUIRED', 'DELEGATION_ALLOWED'];
 
 /** Codici delle regole che un rifiuto può riportare nell'audit, per il filtro. */
 export const DENY_RULE_CODES: readonly string[] = Object.keys(RULE_TEXT).filter((code) => !NON_DENY_RULE_CODES.includes(code));
@@ -436,10 +460,17 @@ export const AUDIT_KIND: Record<AuditKind, string> = {
   model_override_revoked: 'Forzatura revocata',
   model_budget_changed: 'Tetto di spesa dei modelli cambiato',
   agent_report_schedule_changed: 'Pianificazione di un rapporto cambiata',
+  model_comparison_created: 'Confronto tra modelli creato',
+  model_comparison_revealed: 'Nomi di un confronto scoperti',
+  model_comparison_cancelled: 'Confronto tra modelli annullato',
+  internal_cost_changed: 'Costo interno cambiato',
   agent_report_verdict: 'Giudizio su un rapporto',
   manual_baseline_changed: 'Riferimento manuale di un compito cambiato',
   gate_decision_recorded: 'Verbale di un gate firmato',
   backup_settings_changed: 'Impostazioni dei backup cambiate',
+  retention_settings_changed: 'Giorni di conservazione cambiati',
+  delegation_evaluated: 'Uso di una delega valutato',
+  agent_task_taken_over: 'Compito preso in carico',
 };
 
 export const ACTOR_KIND: Record<'owner' | 'agent' | 'system', string> = {

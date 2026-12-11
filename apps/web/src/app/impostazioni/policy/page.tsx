@@ -16,6 +16,7 @@ import { NoteIcon } from '../../../components/icons';
 import { Card, DataList, EmptyState, Notice, Pagination, Pill } from '../../../components/ui';
 import { apiGet } from '../../../lib/api-data';
 import { countLabel, formatDateTime } from '../../../lib/format';
+import { policyDelegationsText } from '../../../lib/delegation-labels';
 import { CHANGE_KIND, dailyCapText, policyAuthor, policyChangeText, unregisteredOperationTypes } from '../../../lib/governance-labels';
 import { CAPS_NOTE, CEO_GRADE_NOTE, concurrentResearchCapText, dailyInitiativeCapText } from '../../../lib/initiative-labels';
 import { TASK_PROPOSAL_CAP_NOTE, taskProposalCapText } from '../../../lib/task-proposal-cap-labels';
@@ -335,6 +336,7 @@ function VersionItem({ version, latest }: { version: PolicyVersionResponse; late
               ),
           },
           { label: 'Permessi in vigore', value: permissionsText(version) },
+          { label: 'Deleghe in vigore', value: policyDelegationsText(version.delegations) },
         ]}
       />
     </li>

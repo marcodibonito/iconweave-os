@@ -28,10 +28,11 @@ import { WorkerModule } from './worker.module.js';
 let testDb: TestDatabase;
 let observer: ReturnType<typeof createDatabase>;
 
+// Solo connessioni client: l'autovacuum di PostgreSQL può passare su questo database e non è una connessione del worker.
 async function workerConnections(): Promise<number> {
   const name = new URL(testDb.url).pathname.slice(1);
   const [row] = await observer.db.execute<{ n: number }>(
-    sql`select count(*)::int as n from pg_stat_activity where datname = ${name} and pid <> pg_backend_pid()`,
+    sql`select count(*)::int as n from pg_stat_activity where datname = ${name} and pid <> pg_backend_pid() and backend_type = 'client backend'`,
   );
   return row?.n ?? 0;
 }

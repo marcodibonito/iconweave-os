@@ -1,5 +1,5 @@
 import { type ArgumentsHost, Catch, type ExceptionFilter } from '@nestjs/common';
-import { GovernanceError, type GovernanceErrorCode } from '@iconweave/integrations';
+import { GovernanceError, type GovernanceErrorCode, PolicyChangeError } from '@iconweave/integrations';
 import type { DatabaseResponder } from '../common/database-responder.js';
 
 interface JsonResponse {
@@ -12,6 +12,8 @@ const statusByCode: Partial<Record<GovernanceErrorCode, number>> = {
   EMERGENCY_STOP_NOT_ACTIVE: 409,
   POLICY_LOOSENING_FORBIDDEN: 403,
   CAPABILITY_NOT_FOUND: 404,
+  DELEGATION_NOT_FOUND: 404,
+  DELEGATION_EXISTS: 409,
   LEDGER_NOT_FOUND: 404,
   AUDIT_WRITE_FAILED: 500,
   PROVIDER_NOT_REGISTERED: 500,
@@ -43,10 +45,11 @@ export class GovernanceErrorFilter implements ExceptionFilter {
     // Un errore del governo che nasce dal database non raggiungibile (per esempio l'audit non scritto) ⇒ 503.
     if (this.database.handleUnavailable(error, host)) return;
     const status = statusByCode[error.code] ?? 422;
+    const missingGates = error instanceof PolicyChangeError && error.missingGates.length > 0 ? { missingGates: [...error.missingGates] } : {};
     host
       .switchToHttp()
       .getResponse<JsonResponse>()
       .status(status)
-      .json({ statusCode: status, code: error.code, message: error.message });
+      .json({ statusCode: status, code: error.code, message: error.message, ...missingGates });
   }
 }

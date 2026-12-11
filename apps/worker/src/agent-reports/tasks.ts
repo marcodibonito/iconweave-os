@@ -67,7 +67,7 @@ import {
   applyTaskProposals,
   type AgentReportTransaction,
 } from '@iconweave/database';
-import type { ModelRequest } from '@iconweave/integrations';
+import { type ModelRequest, useTaskDelegation } from '@iconweave/integrations';
 import { buildBriefingRequest } from './briefing.js';
 import { buildCfoCommentaryRequest } from './cfo-commentary.js';
 import { buildEveningReportRequest } from './evening-report.js';
@@ -138,6 +138,8 @@ export interface WorkerReportCompletion {
   facts: Record<string, unknown>;
   output: AgentReportOutput;
   outputChecks: Record<string, unknown> | null;
+  /** Avviso nel log, senza dati. */
+  warn(message: string): void;
 }
 
 export const WORKER_REPORT_TASKS: Readonly<Record<AgentReportTaskKey, WorkerReportTask>> = {
@@ -241,14 +243,23 @@ export const WORKER_REPORT_TASKS: Readonly<Record<AgentReportTaskKey, WorkerRepo
     onCompleted: async (tx, context) => {
       const checks = parseTaskPlanningChecks(context.outputChecks);
       if (!checks) throw new Error('Controlli delle proposte non leggibili');
-      await applyTaskProposals(tx, {
-        organizationId: context.organizationId,
-        reportId: context.reportId,
-        now: context.now,
-        facts: context.facts,
-        output: context.output as TaskPlanningOutput,
-        checks,
-      });
+      await applyTaskProposals(
+        tx,
+        {
+          organizationId: context.organizationId,
+          reportId: context.reportId,
+          now: context.now,
+          facts: context.facts,
+          output: context.output as TaskPlanningOutput,
+          checks,
+        },
+        // Deleghe a gradi (puntata 80): il modello non sa che esistono; decide il codice, sui soli campi chiusi.
+        {
+          delegate: useTaskDelegation,
+          onDelegationError: (label) =>
+            context.warn(`Rapporto ${context.reportId}: deleghe non valutate (${label}), i compiti restano proposti`),
+        },
+      );
     },
   },
   'rnd.weekly_review': {

@@ -978,6 +978,23 @@ Stato: deciso dal proprietario.
   - Quando D04 sarà decisa, `POST /actions` riceverà le richieste degli agenti con il loro token e passerà dal Governor e
     dal Tool Gateway come ogni altra azione.
 
+## Deleghe a gradi del CEO: struttura pronta, nessuna concessa (10 dicembre 2026)
+
+Stato: il proprietario ha chiesto di costruire le deleghe; i valori sono proposti e non approvati. D06 resta aperta.
+
+- **Contesto.** La baseline (sezione 6) prevede quattro gradi di autonomia del CEO, da concedere per attività dopo i gate.
+  Fino alla puntata 79 il grado A era solo una regola scritta.
+- **Scelta realizzata.** La delega sta nella policy a versioni. La prima attività è `task.open`, di grado B: il CEO apre i
+  compiti che ha appena proposto. I gradi C (`initiative.draft`) e D (`research.start`) sono dichiarati e non concedibili.
+- **Gate.** Per concedere, allargare, riattivare e usare la delega serve l'ultimo verbale di G2 «Go» o «Go limitato», con
+  la revisione non passata e la data «delega fino a» non passata, se indicata.
+- **Conseguenze.**
+  - Un verbale continua a non concedere nulla, ma un No-Go ferma le deleghe che si appoggiano a quel gate.
+  - Con la delega non più valida il battito si ferma sui compiti che ha aperto, finché il proprietario non li prende in
+    carico.
+  - Da confermare: limiti massimi (5 compiti al giorno, 10 € per compito, 100 € di plafond, 30 giorni) e valori proposti
+    (1 al giorno, 2 €, 10 €, 14 giorni, arresto dopo 2 annullamenti, battito non ammesso).
+
 ## Stato al 12 novembre 2026
 
 - **Sviluppo ripartito da zero** (decisione del 12/11/2026): non esiste ancora codice del nuovo progetto. Nessuno

@@ -165,7 +165,7 @@ export function GateDecisionForm({
           placeholder="per esempio 400,00"
           hint="Solo testo del verbale: il tetto di spesa dei modelli non cambia."
         />
-        <TextField name="delegationUntil" label="Durata della delega fino al" type="date" hint={`Solo testo del verbale; se indicata, non prima di oggi (${formatDate(today)}).`} />
+        <TextField name="delegationUntil" label="Durata della delega fino al" type="date" hint={`Dopo questo giorno le deleghe che chiedono questo gate si fermano; vuota, nessun limite. Non prima di oggi (${formatDate(today)}).`} />
         <TextAreaField name="revocationConditions" label="Condizioni di revoca" rows={2} maxLength={2000} />
       </FieldGroup>
       <FormActions>

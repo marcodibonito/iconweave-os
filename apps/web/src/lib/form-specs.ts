@@ -11,6 +11,7 @@ import { BACKUP_FORM_SPECS } from './backup-forms';
 import { BANK_FORM_SPECS } from './bank-forms';
 import { COMMISSION_FORM_SPECS } from './commission-forms';
 import { FORM_SPECS as CRM_FORM_SPECS } from './crm-forms';
+import { DELEGATION_FORM_SPECS } from './delegation-forms';
 import { GATE_FORM_SPECS } from './gate-forms';
 import { GOVERNANCE_FORM_SPECS } from './governance-forms';
 import { INITIATIVE_FORM_SPECS } from './initiative-forms';
@@ -37,7 +38,7 @@ export const FORM_SPECS = {
   ...INTERNAL_COST_FORM_SPECS, ...AGENT_COST_FORM_SPECS, ...INITIATIVE_FORM_SPECS, ...GATE_FORM_SPECS, ...BANK_FORM_SPECS,
   ...INTERNAL_TRANSFER_FORM_SPECS, ...PAYMENT_MATCH_FORM_SPECS, ...FIC_PAYMENT_FORM_SPECS,
   ...EXPENSE_FORM_SPECS, ...ACTION_FORM_SPECS, ...AGENT_TASK_FORM_SPECS, ...BACKUP_FORM_SPECS, ...INTERRUPTED_WORK_FORM_SPECS,
-  ...RETENTION_FORM_SPECS,
+  ...RETENTION_FORM_SPECS, ...DELEGATION_FORM_SPECS,
 } as const;
 
 export type FormSpecName = keyof typeof FORM_SPECS;

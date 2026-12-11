@@ -56,7 +56,7 @@ describe('parole dei gate', () => {
     expect(go.message).toContain('Decisione: Go con perimetro limitato per «v1».');
     expect(go.message).toContain('Attesti: T01 · L2 senza consenso.');
     expect(go.message).toContain('Consenso L2 usato');
-    expect(go.message).toContain('non cambia policy, capability, budget né autonomia');
+    expect(go.message).toContain('non concede nulla e non cambia policy, capability o budget');
     const noGo = gateConfirmText({ gate: 'G5', decision: 'no_go', releasedVersion: '', attested: [], acknowledged: ['X'] });
     expect(noGo.message).toContain('Nessuna evidenza attestata da te.');
     expect(noGo.message).not.toContain('Confermi');

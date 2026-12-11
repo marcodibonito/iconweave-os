@@ -7,6 +7,7 @@ import {
 } from '@iconweave/contracts';
 import { findModelTask, type JsonObject, maxInputTokens, type ModelTiming, reportModelTiming } from '@iconweave/core';
 import {
+  AgentReportError,
   type AgentReportOutcome,
   type AgentReportRow,
   type AgentReportTransaction,
@@ -148,14 +149,23 @@ export class AgentReportRunner {
     );
     const request = { ...built, timeoutMs: timing.timeoutSeconds * 1000 };
 
-    const claimed = await claimAgentReport(this.db, {
-      organizationId,
-      reportId,
-      input: facts as unknown as JsonObject,
-      now: this.clock.now(),
-      leaseSeconds: timing.leaseSeconds,
-      workerInstanceId: this.workerInstanceId,
-    });
+    let claimed: AgentReportRow | null;
+    try {
+      claimed = await claimAgentReport(this.db, {
+        organizationId,
+        reportId,
+        input: facts as unknown as JsonObject,
+        now: this.clock.now(),
+        leaseSeconds: timing.leaseSeconds,
+        workerInstanceId: this.workerInstanceId,
+      });
+    } catch (error) {
+      // Battito su un compito la cui delega è venuta meno dopo l'accodamento (puntata 80): negato, nessuna chiamata.
+      if (error instanceof AgentReportError && error.code === 'AGENT_REPORT_DELEGATION_NOT_VALID') {
+        return this.failQueued(report, 'DELEGATION_NOT_VALID', 'denied');
+      }
+      throw error;
+    }
     if (!claimed) {
       this.logger.log(`Rapporto ${reportId}: preso in carico da un'altra consegna, lavoro ignorato`);
       return loadAgentReport(this.db, organizationId, reportId);
@@ -196,6 +206,7 @@ export class AgentReportRunner {
               facts,
               output: completed.output as AgentReportOutput,
               outputChecks: (completed.outputChecks ?? null) as Record<string, unknown> | null,
+              warn: (message) => this.logger.warn(message),
             })
         : undefined;
     const finished = await finishAgentReport(this.db, {

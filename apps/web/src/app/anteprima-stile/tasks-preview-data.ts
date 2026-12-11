@@ -44,6 +44,7 @@ const baseTask = {
   spending: { maxCostEur: null, chargedEur: '0.0000', reservedEur: '0.0000', reached: false },
   lastUpdate: null,
   proposedBy: null,
+  delegation: null,
 } as const;
 
 export const DEMO_TASK: AgentTaskResponse = {
@@ -266,6 +267,7 @@ export const DEMO_PROPOSED_TASK: AgentTaskResponse = {
   createdAt: '2026-11-27T07:00:40.000Z',
   updatedAt: '2026-11-27T07:00:40.000Z',
   proposedBy: { reportId: PLANNING_ID, position: 1, reason: 'Ci sono lead nuovi senza qualificazione (demo).' },
+  delegation: null,
 };
 
 export const DEMO_PLANNING_OUTPUT: TaskPlanningOutput = {

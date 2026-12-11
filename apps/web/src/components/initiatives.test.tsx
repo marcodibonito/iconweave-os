@@ -25,7 +25,7 @@ describe('iniziative', () => {
     const html = render(<InitiativeCapsBand caps={DEMO_INITIATIVE_CAPS} />);
     expect(html).toContain('Tetti: 0 di 3 iniziative autonome oggi · 2 di 2 di ricerca in corso (proposti)');
     expect(html).toContain('Ricerca al tetto');
-    expect(html).toContain('il CEO è al grado A');
+    expect(html).toContain('sulle iniziative il CEO è al grado A');
     expect(html).toContain('non va in coda');
   });
 

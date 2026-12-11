@@ -134,7 +134,7 @@ describe('etichette lunghe dei rapporti', () => {
   it('nessun\'altra regola cambia il nowrap delle etichette in generale', () => {
     const offending = [...code.matchAll(/white-space:\s*normal/g)]
       .map((match) => selectorAt(match.index ?? 0))
-      .filter((selector) => /\.ui-pill\b/.test(selector) && selector !== '.report-level .ui-pill' && selector !== '.ui-collapsible-status .ui-pill' && selector !== '.interrupted-table .ui-pill' && selector !== '.go-no-go-table .ui-pill' && selector !== '.calls-table .ui-pill');
+      .filter((selector) => /\.ui-pill\b/.test(selector) && selector !== '.report-level .ui-pill' && selector !== '.ui-collapsible-status .ui-pill' && selector !== '.interrupted-table .ui-pill' && selector !== '.go-no-go-table .ui-pill' && selector !== '.calls-table .ui-pill' && !selector.startsWith('.delegation-table .ui-pill, '));
     expect(offending).toEqual([]);
   });
 
@@ -319,6 +319,28 @@ describe('lavoro interrotto senza scorrimento laterale', () => {
     expect(pill).toContain('max-width: 100%');
     expect(pill).toContain('min-width: 0');
     expect(pill).not.toMatch(/word-break|overflow-wrap: anywhere/);
+  });
+});
+
+// Deleghe (puntata 80): etichette lunghe (date dei verbali, motivi) e usi a schede fino a 72rem di riquadro.
+describe('deleghe a 375 px', () => {
+  it('le etichette vanno a capo tra le parole, anche quelle nuove dell’elenco dei compiti', () => {
+    const at = code.indexOf('.delegation-table .ui-pill, ');
+    const pill = code.slice(at, code.indexOf('}', at));
+    for (const part of ['.delegation-grade .ui-pill', '.delegation-gates .ui-pill', '.delegation-state .ui-pill', '.task-table .ui-cell-detail .ui-pill', 'white-space: normal', 'max-width: 100%', 'min-width: 0']) {
+      expect(pill).toContain(part);
+    }
+    expect(pill).not.toMatch(/word-break|overflow-wrap: anywhere/);
+  });
+
+  it('gli usi diventano schede con le etichette e le righe dei gate vanno a capo', () => {
+    const at = code.indexOf('.ui-card-table.delegation-table .ui-table thead { display: none; }');
+    expect(at).toBeGreaterThan(-1);
+    const open = code.lastIndexOf('@container card-table', at);
+    expect(code.slice(open, at)).toContain('(max-width: 72rem)');
+    expect(rule('.ui-card-table.delegation-table .ui-table td::before')).toContain('white-space: normal');
+    const row = code.indexOf('.delegation-gates li, .delegation-state {');
+    expect(code.slice(row, code.indexOf('}', row))).toContain('flex-wrap: wrap');
   });
 });
 

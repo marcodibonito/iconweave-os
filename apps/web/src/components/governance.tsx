@@ -34,10 +34,10 @@ import { buttonClass, DataList, Pill } from './ui';
 
 // ——— Schede di Impostazioni ———
 
-export type GovernanceTab = 'arresto' | 'agenti' | 'policy' | 'audit' | 'registro' | 'azioni' | 'notifiche' | 'modelli' | 'tema' | 'gate' | 'battito' | 'backup' | 'ripresa' | 'conservazione';
+export type GovernanceTab = 'arresto' | 'agenti' | 'policy' | 'audit' | 'registro' | 'azioni' | 'notifiche' | 'modelli' | 'tema' | 'gate' | 'deleghe' | 'battito' | 'backup' | 'ripresa' | 'conservazione';
 
 /**
- * Le quattordici parti delle impostazioni (le sette del governo, con le azioni logiche, i modelli degli agenti, il tema dell'interfaccia, i gate G1–G5, il battito dei compiti, i backup, la ripresa del lavoro interrotto e la conservazione dei dati), ognuna con il suo indirizzo: filtri e pagine restano nell'indirizzo e ogni pagina legge
+ * Le quindici parti delle impostazioni (le sette del governo, con le azioni logiche, i modelli degli agenti, il tema dell'interfaccia, i gate G1–G5, le deleghe al CEO, il battito dei compiti, i backup, la ripresa del lavoro interrotto e la conservazione dei dati), ognuna con il suo indirizzo: filtri e pagine restano nell'indirizzo e ogni pagina legge
  * solo i dati che mostra. L'arresto di emergenza è la prima, perché è l'azione più importante.
  */
 export const GOVERNANCE_TABS: ReadonlyArray<{ key: GovernanceTab; href: string; label: string }> = [
@@ -51,6 +51,7 @@ export const GOVERNANCE_TABS: ReadonlyArray<{ key: GovernanceTab; href: string; 
   { key: 'modelli', href: '/impostazioni/modelli', label: 'Modelli' },
   { key: 'tema', href: '/impostazioni/tema', label: 'Tema' },
   { key: 'gate', href: '/impostazioni/gate', label: 'Gate' },
+  { key: 'deleghe', href: '/impostazioni/deleghe', label: 'Deleghe' },
   { key: 'battito', href: '/impostazioni/battito', label: 'Battito' },
   { key: 'backup', href: '/impostazioni/backup', label: 'Backup' },
   { key: 'ripresa', href: '/impostazioni/ripresa', label: 'Ripresa' },

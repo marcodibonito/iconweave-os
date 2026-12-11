@@ -18,6 +18,7 @@ export * from './ceo-claims.js';
 export * from './commission-summary.js';
 export * from './commissions.js';
 export * from './database-failure.js';
+export * from './delegations.js';
 export * from './derived-deadlines.js';
 export * from './domain-events.js';
 export * from './finance-composition.js';

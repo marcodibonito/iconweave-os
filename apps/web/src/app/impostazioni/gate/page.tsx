@@ -1,6 +1,6 @@
 // Gate G1–G5 (baseline v3.2, sezione 28): un riquadro per gate con le evidenze contate per esito, l'ultimo verbale e la
 // revisione scaduta in evidenza. Il sistema mostra le evidenze, il proprietario firma il verbale nella pagina del gate;
-// nessuna parte di questa pagina dice che un gate è superato, e il verbale non cambia nulla del sistema.
+// nessuna parte di questa pagina dice che un gate è superato, e il verbale non concede nulla (può fermare una delega).
 import type { GateListResponse } from '@iconweave/contracts';
 import Link from 'next/link';
 import { GateDocumentNote, GateSummaryCard } from '../../../components/gates';
