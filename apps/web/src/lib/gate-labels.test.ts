@@ -116,6 +116,24 @@ describe('parole dei gate', () => {
     expect(texts).not.toMatch(/superat|promoss|pass|pronto per il rilascio|\bpront[oaie]\b|verdetto|via libera/i);
   });
 
+  it('coordinamento tra reparti (puntata 84): titolo, motivi e conteggi in parole, nessuna parola di verdetto', () => {
+    expect(GATE_EVIDENCE_TEXT.CROSS_DEPARTMENT_COORDINATED?.title).toBe('Coordinamento tra reparti');
+    expect(GATE_EVIDENCE_TEXT.CROSS_DEPARTMENT_COORDINATED?.text).toContain('«Accettato»');
+    expect(GATE_EVIDENCE_TEXT.CROSS_DEPARTMENT_COORDINATED?.text).toContain('valore proposto');
+    for (const key of ['chains', 'chainsRunning', 'chainsStopped', 'chainsReady', 'chainsReadyIncomplete', 'ceoNotJudged', 'ceoNotAccepted', 'chainsCoordinated', 'coordinatedSent']) {
+      expect(GATE_COUNT_TEXT[key]).toBeDefined();
+    }
+    const texts = JSON.stringify([
+      GATE_EVIDENCE_TEXT.CROSS_DEPARTMENT_COORDINATED,
+      GATE_REASON_TEXT.NO_CHAIN,
+      GATE_REASON_TEXT.NO_READY_CHAIN,
+      GATE_REASON_TEXT.CEO_ASSESSMENT_NOT_JUDGED,
+      GATE_REASON_TEXT.CEO_ASSESSMENT_NOT_ACCEPTED,
+      ...['chains', 'chainsRunning', 'chainsStopped', 'chainsReady', 'chainsReadyIncomplete', 'ceoNotJudged', 'ceoNotAccepted', 'chainsCoordinated', 'coordinatedSent'].map((key) => GATE_COUNT_TEXT[key]),
+    ]);
+    expect(texts).not.toMatch(/superat|promoss|pass|pronto per il rilascio|\bpront[oaie]\b|verdetto|via libera/i);
+  });
+
   it('quote in per mille scritte come percentuale con una cifra; gli altri conteggi come arrivano', () => {
     expect(gateCountValue('week1InterventionPermille', 333)).toBe('33,3%');
     expect(gateCountValue('week2InterventionPermille', 0)).toBe('0,0%');

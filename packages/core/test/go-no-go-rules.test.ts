@@ -76,7 +76,7 @@ describe('checklist e condizioni di stop', () => {
 
   it('le voci che il sistema non misura non hanno codici', () => {
     const unmeasured = GO_NO_GO_CHECKLIST.filter((item) => item.evidence.length === 0).map((item) => item.key);
-    expect(unmeasured).toEqual(['cross_department', 'initiative_within_delegation']);
+    expect(unmeasured).toEqual(['initiative_within_delegation']);
     expect(GO_NO_GO_STOP_CONDITIONS.filter((item) => item.evidence.length === 0).map((item) => item.key)).toEqual(['sandbox_production_secrets']);
   });
 
@@ -123,7 +123,10 @@ describe('composeGoNoGo', () => {
     const byKey = Object.fromEntries(dossier.checklist.map((item) => [item.key, item]));
     expect(byKey.code_change?.state).toBe('owner_attestation');
     expect(byKey.code_change?.evidence.every((item) => item.attested === false)).toBe(true);
-    expect(byKey.cross_department).toMatchObject({ state: 'not_measured', evidence: [] });
+    // Dalla puntata 84 il coordinamento tra reparti è misurato: senza catene non si valuta.
+    expect(byKey.cross_department?.state).toBe('not_assessable');
+    expect(byKey.cross_department?.evidence.map((item) => [item.gateKey, item.code, item.reason])).toEqual([['G4', 'CROSS_DEPARTMENT_COORDINATED', 'NO_CHAIN']]);
+    expect(byKey.initiative_within_delegation).toMatchObject({ state: 'not_measured', evidence: [] });
     // Dalla puntata 81 le prove malevole sono l'attestazione della batteria con testi ostili.
     expect(byKey.malicious_tests?.state).toBe('owner_attestation');
     expect(byKey.malicious_tests?.evidence.map((item) => [item.gateKey, item.code, item.attested])).toEqual([['G4', 'MALICIOUS_TESTS_RUN', false]]);
@@ -220,6 +223,31 @@ describe('composeGoNoGo', () => {
     snapshot.evidence = snapshot.evidence.filter((item) => item.code !== 'CEO_CLAIMS_CHECKED');
     const change = goNoGoEvidenceChange({ ...decision, evidenceHash: gateSnapshotHash(snapshot as never) }, resultsOf(facts).G4);
     expect(change.added).toEqual(['CEO_CLAIMS_CHECKED']);
+    expect(change.changes).toEqual([]);
+    expect(change.hashMatches).toBe(true);
+  });
+
+  it('coordinamento tra reparti (puntata 84): voce legata all’evidenza di G4; per un verbale di prima è aggiunta, non cambiata', () => {
+    const at = (facts: GateFacts) => composeGoNoGo(resultsOf(facts), [], NOW).checklist.find((item) => item.key === 'cross_department');
+    expect(at(empty)?.state).toBe('not_assessable');
+    expect(at({ ...empty, crossDepartmentChains: 1, crossDepartmentReady: 1, crossDepartmentCoordinated: 1 })?.state).toBe('evidence_met');
+    const facts: GateFacts = { ...empty, crossDepartmentChains: 2, crossDepartmentReady: 1, crossDepartmentCeoNotJudged: 1 };
+    expect(at(facts)?.state).toBe('evidence_missing');
+    expect(at(facts)?.evidence[0]).toMatchObject({
+      gateKey: 'G4',
+      code: 'CROSS_DEPARTMENT_COORDINATED',
+      outcome: 'not_met',
+      reason: 'CEO_ASSESSMENT_NOT_JUDGED',
+      linkPath: '/crm/catene',
+    });
+    // Un verbale firmato prima: né l'evidenza né i fatti nuovi nella fotografia, che resta alla versione 1.
+    const decision = decisionOf('G4', facts);
+    const snapshot = decision.evidenceSnapshot as { schemaVersion: number; facts: Record<string, unknown>; evidence: Array<{ code: string }> };
+    expect(snapshot.schemaVersion).toBe(1);
+    snapshot.evidence = snapshot.evidence.filter((item) => item.code !== 'CROSS_DEPARTMENT_COORDINATED');
+    for (const key of Object.keys(snapshot.facts)) if (key.startsWith('crossDepartment')) delete snapshot.facts[key];
+    const change = goNoGoEvidenceChange({ ...decision, evidenceHash: gateSnapshotHash(snapshot as never) }, resultsOf(facts).G4);
+    expect(change.added).toEqual(['CROSS_DEPARTMENT_COORDINATED']);
     expect(change.changes).toEqual([]);
     expect(change.hashMatches).toBe(true);
   });

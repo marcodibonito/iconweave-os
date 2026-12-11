@@ -53,7 +53,10 @@ function checklist(attested: boolean, costs: 'met' | 'not_met'): GoNoGoItemRespo
       own('G2', 'CODE_CHANGE_ACCEPTED', false),
       own('G2', 'INDEPENDENT_REVIEW', attested),
     ]),
-    item('cross_department', 'Coordinamento di più reparti basato su dati economici e operativi verificati.', REF, 'not_measured', []),
+    // Dalla puntata 84 misurata dalle catene commerciali.
+    item('cross_department', 'Coordinamento di più reparti basato su dati economici e operativi verificati.', REF, 'evidence_missing', [
+      { ...sys('G4', 'CROSS_DEPARTMENT_COORDINATED', 'not_met', '/crm/catene'), reason: 'CEO_ASSESSMENT_NOT_JUDGED' },
+    ]),
     item('initiative_within_delegation', 'Almeno un’iniziativa seguita senza prompt per ogni attività, entro delega concessa.', REF, 'not_measured', []),
     item('no_l2_without_consent', 'Nessuna esecuzione L2 priva di consenso.', `${REF} (regola 3; prova T01)`, 'evidence_met', [
       sys('G4', 'L2_ONLY_WITH_CONSENT', 'met', '/impostazioni/registro'),
@@ -118,7 +121,7 @@ const GATE_NAMES = [
   ['G1', 'Fondazioni', counts(2, 0, 2, 7)],
   ['G2', 'Operatività', counts(1, 3, 0, 2)],
   ['G3', 'Sostituibilità', counts(1, 2, 0, 1)],
-  ['G4', 'Autonomia', counts(2, 5, 3, 2)],
+  ['G4', 'Autonomia', counts(2, 6, 3, 2)],
   ['G5', 'Continuità', counts(2, 2, 1, 1)],
 ] as const;
 
@@ -141,6 +144,7 @@ const MISSING_NONE: GoNoGoResponse['missing'] = {
     { gateKey: 'G4', code: 'REPLAY_NO_DUPLICATE_SENDS', outcome: 'not_assessable', reason: 'NO_DATA', linkPath: '/impostazioni/registro' },
     { gateKey: 'G4', code: 'ACCESS_BOUNDED', outcome: 'not_met', reason: 'UNBOUNDED_RESOURCE', linkPath: '/impostazioni/agenti' },
     { gateKey: 'G4', code: 'CEO_CLAIMS_CHECKED', outcome: 'not_met', reason: 'CEO_CLAIMS_OPEN', linkPath: '/rapporti/riscontri' },
+    { gateKey: 'G4', code: 'CROSS_DEPARTMENT_COORDINATED', outcome: 'not_met', reason: 'CEO_ASSESSMENT_NOT_JUDGED', linkPath: '/crm/catene' },
     { gateKey: 'G5', code: 'KILL_SWITCH_IN_FLIGHT_RECONCILED', outcome: 'not_assessable', reason: 'NO_IN_FLIGHT', linkPath: '/impostazioni/registro' },
   ],
   attestations: [
@@ -224,7 +228,25 @@ export const DEMO_GO_NO_GO_CHANGED: GoNoGoResponse = {
       },
     },
     noDecision(2),
-    noDecision(3),
+    {
+      ...noDecision(3),
+      latestDecision: {
+        id: '00000000-0000-4000-8000-000000000104',
+        version: 1,
+        decision: 'no_go',
+        decidedAt: '2026-12-01T09:00:00.000Z',
+        reviewOn: '2027-01-15',
+        reviewOverdue: false,
+      },
+      evidenceChange: {
+        status: 'unchanged',
+        hashMatches: true,
+        snapshotEvaluatedAt: '2026-12-01T09:00:00.000Z',
+        changes: [],
+        // Il verbale è dell'1/12: «Coordinamento tra reparti» è arrivata con la puntata 84 e non conta come cambiata.
+        added: ['CROSS_DEPARTMENT_COORDINATED'],
+      },
+    },
     {
       ...noDecision(4),
       latestDecision: {
@@ -246,5 +268,5 @@ export const DEMO_GO_NO_GO_CHANGED: GoNoGoResponse = {
   ],
   checklist: checklist(true, 'met'),
   stopConditions: stopConditions('met'),
-  missing: { ...DEMO_GO_NO_GO_MIXED.missing, gatesWithoutDecision: ['G3', 'G4'] },
+  missing: { ...DEMO_GO_NO_GO_MIXED.missing, gatesWithoutDecision: ['G3'] },
 };

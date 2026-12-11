@@ -86,6 +86,12 @@ export const GATE_REASON_TEXT: Record<GateEvidenceReasonValue, string> = {
     'Negli ultimi 30 giorni ci sono rapporti del CEO con una discordanza che non hai giudicato «Da rifare» o «Scartato»: guardali nei riscontri del CEO, dove le aperte sono in cima.',
   CEO_CLAIMS_NOT_VERIFIABLE:
     'Negli ultimi 30 giorni ci sono rapporti del CEO che non si possono verificare (dati o testo salvati non leggibili) e che non hai giudicato «Da rifare» o «Scartato»: guardali nei riscontri del CEO.',
+  NO_CHAIN: 'Nessuna catena commerciale avviata negli ultimi 90 giorni: l’evidenza non si può valutare.',
+  NO_READY_CHAIN:
+    'Ci sono catene commerciali avviate negli ultimi 90 giorni, ma nessuna è arrivata in fondo, fino alla valutazione del CEO, con ogni rapporto completato: sono in corso, ferme o annullate.',
+  CEO_ASSESSMENT_NOT_JUDGED: 'Ci sono catene commerciali arrivate in fondo con la valutazione del CEO ancora senza il tuo giudizio.',
+  CEO_ASSESSMENT_NOT_ACCEPTED:
+    'Nelle catene commerciali arrivate in fondo il tuo ultimo giudizio sulla valutazione del CEO è «Da rifare» o «Scartato»: il coordinamento non risulta verificato da te.',
   UNATTRIBUTED_CALLS:
     'Negli ultimi 30 giorni ci sono chiamate ai modelli senza un rapporto né un confronto a cui appartenere: il loro costo non è attribuito a nessun compito. Guardale nel registro delle chiamate, filtrate su «Nessuno».',
 };
@@ -170,6 +176,10 @@ export const GATE_EVIDENCE_TEXT: Record<string, GateEvidenceText> = {
   CEO_CLAIMS_CHECKED: {
     title: 'Affermazioni del CEO riscontrate',
     text: 'Il sistema confronta ogni rapporto del CEO completato negli ultimi 30 giorni con i dati che aveva ricevuto: impronta dei dati, numeri citati, azioni affermate e, per il rapporto della sera, i consensi ricontati dall’audit. Serve che nessuna discordanza resti aperta: la chiude il tuo ultimo giudizio «Da rifare» o «Scartato». Un numero trovato nei dati non dimostra che la frase sia vera. Senza rapporti non si valuta.',
+  },
+  CROSS_DEPARTMENT_COORDINATED: {
+    title: 'Coordinamento tra reparti',
+    text: 'Il sistema guarda le catene commerciali avviate negli ultimi 90 giorni (valore proposto). Ne conta una come coordinata se è arrivata in fondo, fino alla valutazione del CEO, con ogni rapporto completato e senza errori gravi nei controlli: hanno lavorato almeno due reparti tra CMO, CTO e CFO, con la stima del CTO (dati operativi) e il parere del CFO sul margine calcolato dal codice (dati economici). In più serve il tuo ultimo giudizio «Accettato» sulla valutazione del CEO: il dato lo verifichi tu, non solo il codice. Quante offerte di quelle catene sono poi partite con il tuo consenso è detto solo per informazione. Senza catene non si valuta.',
   },
   SALES_RESULTS: {
     title: 'Risultati Sales',
@@ -289,6 +299,15 @@ export const GATE_COUNT_TEXT: Record<string, string> = {
   claimsOpen: 'con una discordanza aperta',
   claimsOpenNotVerifiable: 'aperti perché non verificabili',
   claimsClosed: 'con una discordanza chiusa dal tuo giudizio',
+  chains: 'catene commerciali avviate',
+  chainsRunning: 'in corso',
+  chainsStopped: 'ferme o annullate',
+  chainsReady: 'arrivate in fondo con ogni rapporto completato',
+  chainsReadyIncomplete: 'arrivate in fondo a cui manca un requisito (atteso 0)',
+  ceoNotJudged: 'con la valutazione del CEO senza giudizio',
+  ceoNotAccepted: 'con l’ultimo giudizio diverso da «Accettato»',
+  chainsCoordinated: 'coordinate',
+  coordinatedSent: 'coordinate con l’offerta partita dopo il consenso (informativo)',
 };
 
 /**

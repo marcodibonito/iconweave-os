@@ -151,6 +151,15 @@ const EMPTY_FACTS = {
   ceoReportsOpen: 0,
   ceoReportsClosed: 0,
   ceoReportsOpenNotVerifiable: 0,
+  crossDepartmentChains: 0,
+  crossDepartmentRunning: 0,
+  crossDepartmentStopped: 0,
+  crossDepartmentReady: 0,
+  crossDepartmentReadyIncomplete: 0,
+  crossDepartmentCeoNotJudged: 0,
+  crossDepartmentCeoNotAccepted: 0,
+  crossDepartmentCoordinated: 0,
+  crossDepartmentCoordinatedSent: 0,
 };
 
 describe('verbali dei gate', () => {

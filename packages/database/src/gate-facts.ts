@@ -5,6 +5,7 @@ import {
   accessUseKey,
   GATE_ACCEPTANCE_MIN_SAMPLE,
   GATE_COST_ATTRIBUTION_DAYS,
+  GATE_CROSS_DEPARTMENT_DAYS,
   GATE_RESTORE_RECENT_DAYS,
   type GateFacts,
   gateInterventionWeeks,
@@ -251,6 +252,8 @@ export async function readGateFactsIn(tx: GateFactsExecutor, input: GateFactsInp
   // Riscontro dell'audit sulle affermazioni del CEO (puntata 79): stessa lettura dell'elenco `/rapporti/riscontri`.
   const ceoClaims = await readCeoClaimReviewsIn(tx, input);
 
+  const chains = await readCrossDepartmentIn(tx, input);
+
   return {
     policyVersions: n(policy?.versions),
     approvalsConsumed: n(policy?.consumed),
@@ -315,7 +318,87 @@ export async function readGateFactsIn(tx: GateFactsExecutor, input: GateFactsInp
     ceoReportsOpen: ceoClaims.counts.open,
     ceoReportsClosed: ceoClaims.counts.closed,
     ceoReportsOpenNotVerifiable: ceoClaims.counts.openNotVerifiable,
+    crossDepartmentChains: n(chains?.chains),
+    crossDepartmentRunning: n(chains?.running),
+    crossDepartmentStopped: n(chains?.stopped),
+    crossDepartmentReady: n(chains?.ready),
+    crossDepartmentReadyIncomplete: n(chains?.ready_incomplete),
+    crossDepartmentCeoNotJudged: n(chains?.ceo_not_judged),
+    crossDepartmentCeoNotAccepted: n(chains?.ceo_not_accepted),
+    crossDepartmentCoordinated: n(chains?.coordinated),
+    crossDepartmentCoordinatedSent: n(chains?.coordinated_sent),
   };
+}
+
+/**
+ * Coordinamento tra reparti (puntata 84): le catene commerciali (migrazione 0069) AVVIATE negli ultimi
+ * `GATE_CROSS_DEPARTMENT_DAYS` giorni, in una lettura aggregata. Una catena pronta ha «tutti i requisiti» se: nessun suo
+ * rapporto è diverso da completato con i controlli superati (`output_checks.passed`, la stessa regola del guardiano
+ * `commercial_chain_step_done`); stima del CTO, parere del CFO e valutazione del CEO sono completati con i controlli
+ * superati; hanno lavorato almeno due reparti tra CMO, CTO e CFO (dal prefisso del compito, come il guardiano dei
+ * rapporti). Il giudizio è l'ULTIMA versione di `agent_report_verdicts` sul rapporto `ceo.offer_assessment` della catena
+ * (un rapporto per catena e passo). L'offerta inviata (T14) è un'email d'offerta della versione della catena con l'azione
+ * d'invio `COMPLETED`, la stessa regola di `proposalEmailsSent`. Solo conteggi.
+ */
+async function readCrossDepartmentIn(tx: GateFactsExecutor, input: GateFactsInput) {
+  const { organizationId } = input;
+  const limit = new Date(input.now.getTime() - GATE_CROSS_DEPARTMENT_DAYS * 86_400_000).toISOString();
+  const [row] = await tx.execute<{
+    chains: number;
+    running: number;
+    stopped: number;
+    ready: number;
+    ready_incomplete: number;
+    ceo_not_judged: number;
+    ceo_not_accepted: number;
+    coordinated: number;
+    coordinated_sent: number;
+  }>(sql`
+    with chains as (
+      select c.id, c.status, c.proposal_id
+      from commercial_chains c
+      where c.organization_id = ${organizationId} and c.started_at >= ${limit}::timestamptz),
+    steps as (
+      select r.commercial_chain_id as chain_id, r.id, r.task_key,
+             (r.status = 'completed' and coalesce((r.output_checks ->> 'passed')::boolean, false)) as done
+      from agent_reports r
+      join chains c on c.id = r.commercial_chain_id
+      where r.organization_id = ${organizationId}),
+    shape as (
+      select c.id, c.status, c.proposal_id,
+             c.status = 'ready_for_consent' and c.proposal_id is not null
+               and not exists (select 1 from steps s where s.chain_id = c.id and not s.done)
+               and exists (select 1 from steps s where s.chain_id = c.id and s.done and s.task_key = 'cto.offer_estimate')
+               and exists (select 1 from steps s where s.chain_id = c.id and s.done and s.task_key = 'cfo.offer_review')
+               and exists (select 1 from steps s where s.chain_id = c.id and s.done and s.task_key = 'ceo.offer_assessment')
+               and (select count(distinct split_part(s.task_key, '.', 1)) from steps s
+                     where s.chain_id = c.id and s.done and split_part(s.task_key, '.', 1) in ('cmo', 'cto', 'cfo')) >= 2
+               as complete,
+             (select v.verdict from steps s
+                join agent_report_verdicts v on v.organization_id = ${organizationId} and v.report_id = s.id
+               where s.chain_id = c.id and s.task_key = 'ceo.offer_assessment'
+               order by v.version desc limit 1) as verdict
+      from chains c),
+    judged as (
+      select sh.*,
+             sh.complete and sh.verdict = 'accepted' as coordinated,
+             exists (
+               select 1 from outbound_emails o
+               join external_action_ledger l on l.organization_id = o.organization_id and l.approval_id = o.approval_id
+               where o.organization_id = ${organizationId} and o.origin = 'proposal' and o.proposal_id = sh.proposal_id
+                 and l.status = 'COMPLETED') as sent
+      from shape sh)
+    select count(*)::int as chains,
+           count(*) filter (where status = 'running')::int as running,
+           count(*) filter (where status in ('stopped', 'cancelled'))::int as stopped,
+           count(*) filter (where complete)::int as ready,
+           count(*) filter (where status = 'ready_for_consent' and not complete)::int as ready_incomplete,
+           count(*) filter (where complete and verdict is null)::int as ceo_not_judged,
+           count(*) filter (where complete and verdict is not null and verdict <> 'accepted')::int as ceo_not_accepted,
+           count(*) filter (where coordinated)::int as coordinated,
+           count(*) filter (where coordinated and sent)::int as coordinated_sent
+    from judged`);
+  return row;
 }
 
 /**

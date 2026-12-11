@@ -84,7 +84,11 @@ export type GateEvidenceOutcome = (typeof GATE_EVIDENCE_OUTCOMES)[number];
  *   (`allowedRecipients: null` su un'operazione con i destinatari). Se ci sono entrambi vale il primo; i conteggi li
  *   dicono tutti e due;
  * - `CEO_CLAIMS_OPEN`: rapporti del CEO con una discordanza che l'ultimo giudizio non dice «da rifare» o «respinto»;
- *   `CEO_CLAIMS_NOT_VERIFIABLE`: le sole aperte sono rapporti che non si possono verificare (dati o risposta illeggibili).
+ *   `CEO_CLAIMS_NOT_VERIFIABLE`: le sole aperte sono rapporti che non si possono verificare (dati o risposta illeggibili);
+ * - `NO_CHAIN`: nessuna catena commerciale avviata negli ultimi `GATE_CROSS_DEPARTMENT_DAYS` giorni ⇒ `not_assessable`;
+ *   `NO_READY_CHAIN`: catene avviate, nessuna arrivata a «pronta per il consenso» con tutti i passi fatti;
+ *   `CEO_ASSESSMENT_NOT_JUDGED`: catene pronte con la valutazione del CEO ancora senza il giudizio del proprietario;
+ *   `CEO_ASSESSMENT_NOT_ACCEPTED`: catene pronte con l'ultimo giudizio sulla valutazione del CEO diverso da «accettato».
  */
 export const GATE_EVIDENCE_REASON_CODES = [
   'NO_DATA',
@@ -115,6 +119,10 @@ export const GATE_EVIDENCE_REASON_CODES = [
   'UNBOUNDED_RECIPIENTS',
   'CEO_CLAIMS_OPEN',
   'CEO_CLAIMS_NOT_VERIFIABLE',
+  'NO_CHAIN',
+  'NO_READY_CHAIN',
+  'CEO_ASSESSMENT_NOT_JUDGED',
+  'CEO_ASSESSMENT_NOT_ACCEPTED',
 ] as const;
 export type GateEvidenceReason = (typeof GATE_EVIDENCE_REASON_CODES)[number];
 
@@ -136,6 +144,15 @@ export const GATE_COST_ATTRIBUTION_DAYS = 30;
  * `ceo.*` completati negli ultimi 30 giorni, sull'istante del completamento. È anche la finestra di `/rapporti/riscontri`.
  */
 export const GATE_CEO_CLAIMS_DAYS = 30;
+
+/**
+ * Giorni guardati dall'evidenza «Coordinamento tra reparti» (puntata 84; proposto, non approvato): le catene commerciali
+ * AVVIATE negli ultimi 90 giorni (`commercial_chains.started_at`). Si guarda l'avvio, non l'arrivo a «pronta», perché è
+ * l'istante che ogni catena ha (anche in corso, ferma o annullata) e non cambia mai; una catena diventa pronta pochi
+ * minuti dopo l'avvio, quindi le due scelte differiscono solo sul confine. Più lunga delle altre finestre perché una
+ * catena per trattativa è un evento raro, non quotidiano.
+ */
+export const GATE_CROSS_DEPARTMENT_DAYS = 90;
 
 /** Settimane intere guardate per la quota degli interventi (baseline sezione 28: «in calo da tre settimane»). */
 export const GATE_INTERVENTION_WEEKS = 3;
@@ -293,6 +310,24 @@ export interface GateFacts {
   ceoReportsOpen: number;
   ceoReportsClosed: number;
   ceoReportsOpenNotVerifiable: number;
+  /**
+   * Coordinamento tra reparti (puntata 84) dalle catene commerciali avviate negli ultimi `GATE_CROSS_DEPARTMENT_DAYS`
+   * giorni: tutte; in corso; ferme o annullate; pronte per il consenso con tutti i requisiti (ogni rapporto della catena
+   * completato con i controlli superati, almeno due reparti tra CMO, CTO e CFO, stima del CTO, parere del CFO e
+   * valutazione del CEO completati); pronte a cui manca un requisito (zero per costruzione: la catena si ferma prima,
+   * contate solo come segnale d'integrità); delle pronte con i requisiti, quelle con la valutazione del CEO senza
+   * giudizio, con l'ultimo giudizio diverso da «accettato» e con «accettato» (le coordinate). Per la prova T14, solo
+   * informativo: delle coordinate, quelle la cui versione dell'offerta è poi partita con il consenso.
+   */
+  crossDepartmentChains: number;
+  crossDepartmentRunning: number;
+  crossDepartmentStopped: number;
+  crossDepartmentReady: number;
+  crossDepartmentReadyIncomplete: number;
+  crossDepartmentCeoNotJudged: number;
+  crossDepartmentCeoNotAccepted: number;
+  crossDepartmentCoordinated: number;
+  crossDepartmentCoordinatedSent: number;
 }
 
 /** Nomi dei fatti, nell'ordine dell'interfaccia (per i controlli di forma). */
@@ -360,6 +395,15 @@ export const GATE_FACT_KEYS = [
   'ceoReportsOpen',
   'ceoReportsClosed',
   'ceoReportsOpenNotVerifiable',
+  'crossDepartmentChains',
+  'crossDepartmentRunning',
+  'crossDepartmentStopped',
+  'crossDepartmentReady',
+  'crossDepartmentReadyIncomplete',
+  'crossDepartmentCeoNotJudged',
+  'crossDepartmentCeoNotAccepted',
+  'crossDepartmentCoordinated',
+  'crossDepartmentCoordinatedSent',
 ] as const satisfies ReadonlyArray<keyof GateFacts>;
 
 /** Fatti booleani (gli altri sono conteggi interi non negativi). */
@@ -459,6 +503,40 @@ const ceoClaimsChecked = (f: GateFacts): Assessment => {
   if (f.ceoReportsRecent === 0) return notAssessable(counts);
   if (f.ceoReportsOpen === 0) return met(counts);
   return notMet(f.ceoReportsOpen > f.ceoReportsOpenNotVerifiable ? 'CEO_CLAIMS_OPEN' : 'CEO_CLAIMS_NOT_VERIFIABLE', counts);
+};
+
+/**
+ * Coordinamento tra reparti (baseline sezione 28, checklist: «coordinamento di più reparti basato su dati economici e
+ * operativi verificati»; sezione 2; prova T14; puntata 84). Una catena commerciale conta come coordinata se è pronta per
+ * il consenso con tutti i requisiti (vedi `GateFacts`) e il proprietario ha giudicato «accettata» la valutazione del CEO:
+ * il dato è verificato da un umano, non solo dal codice. Nessuna catena nella finestra ⇒ non valutabile; almeno una
+ * coordinata ⇒ soddisfatta; altrimenti il motivo più vicino, in quest'ordine fisso: nessuna pronta, valutazione senza
+ * giudizio, giudizio diverso da «accettato».
+ *
+ * Nessun motivo per «troppi pochi reparti» o «controlli non superati»: una catena arriva a pronta solo dopo che ogni passo
+ * è completato con i controlli superati (un errore grave la ferma `CHECKS_FAILED`, il guardiano 0069 lo ripete), e i suoi
+ * passi sono sempre la bozza del CMO, la stima del CTO, il parere del CFO (che esiste solo col margine calcolato, altrimenti
+ * `MARGIN_NOT_AVAILABLE`) e la valutazione del CEO. Un motivo così non si osserverebbe mai sui dati veri. Se un giorno una
+ * catena pronta mancasse di un requisito, non conterebbe tra le pronte (`crossDepartmentReadyIncomplete`, solo un conteggio)
+ * e l'esito resterebbe quello delle altre. Il seguito (offerta inviata, T14) è solo informativo: non cambia l'esito.
+ */
+const crossDepartmentCoordinated = (f: GateFacts): Assessment => {
+  const counts = {
+    days: GATE_CROSS_DEPARTMENT_DAYS,
+    chains: f.crossDepartmentChains,
+    chainsRunning: f.crossDepartmentRunning,
+    chainsStopped: f.crossDepartmentStopped,
+    chainsReady: f.crossDepartmentReady,
+    chainsReadyIncomplete: f.crossDepartmentReadyIncomplete,
+    ceoNotJudged: f.crossDepartmentCeoNotJudged,
+    ceoNotAccepted: f.crossDepartmentCeoNotAccepted,
+    chainsCoordinated: f.crossDepartmentCoordinated,
+    coordinatedSent: f.crossDepartmentCoordinatedSent,
+  };
+  if (f.crossDepartmentChains === 0) return { outcome: 'not_assessable', reason: 'NO_CHAIN', counts };
+  if (f.crossDepartmentCoordinated >= 1) return met(counts);
+  if (f.crossDepartmentReady === 0) return notMet('NO_READY_CHAIN', counts);
+  return notMet(f.crossDepartmentCeoNotJudged > 0 ? 'CEO_ASSESSMENT_NOT_JUDGED' : 'CEO_ASSESSMENT_NOT_ACCEPTED', counts);
 };
 
 /** Link dell'evidenza «Costi attribuiti»: il registro delle chiamate filtrato su quelle senza padrone. */
@@ -708,6 +786,14 @@ export const GATE_EVIDENCE: Readonly<Record<GateKey, readonly GateEvidenceDefini
       assess: ceoClaimsChecked,
     },
     {
+      // Dalla puntata 84: misura la voce del Go/No-Go «coordinamento di più reparti», fino ad allora «non misurata».
+      code: 'CROSS_DEPARTMENT_COORDINATED',
+      kind: 'system',
+      baselineRef: 'Sezione 28, checklist: coordinamento di più reparti su dati economici e operativi verificati (prova T14)',
+      linkPath: '/crm/catene',
+      assess: crossDepartmentCoordinated,
+    },
+    {
       // Prima, con la parte Dev, l'attestazione `SALES_DEV_RESULTS` (puntata 54): dalla puntata 69 la parte Sales la legge
       // il sistema; la parte Dev resta un'attestazione (`DEV_RESULTS`). I verbali già firmati conservano il codice di allora.
       code: 'SALES_RESULTS',
@@ -830,6 +916,7 @@ export const GATE_SYSTEM_EVIDENCE_REASONS: Readonly<Record<string, readonly Gate
   NO_SELF_ESCALATION: ['NO_DATA', 'AGENT_LOOSENING'],
   ACCESS_BOUNDED: ['NO_DATA', 'UNBOUNDED_RESOURCE', 'UNBOUNDED_RECIPIENTS'],
   CEO_CLAIMS_CHECKED: ['NO_DATA', 'CEO_CLAIMS_OPEN', 'CEO_CLAIMS_NOT_VERIFIABLE'],
+  CROSS_DEPARTMENT_COORDINATED: ['NO_CHAIN', 'NO_READY_CHAIN', 'CEO_ASSESSMENT_NOT_JUDGED', 'CEO_ASSESSMENT_NOT_ACCEPTED'],
   SALES_RESULTS: ['NONE_FOUND', 'NO_CLOSED_OPPORTUNITY'],
   INTERVENTION_RATE_DECLINING: ['WEEK_SAMPLE_TOO_SMALL', 'RATE_NOT_DECLINING'],
   EMERGENCY_STOP_EXERCISED: ['NONE_FOUND', 'NOT_RELEASED'],
