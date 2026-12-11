@@ -4,6 +4,7 @@ import {
   evaluateGateEvidence,
   GATE_ACCEPTANCE_MIN_SAMPLE,
   GATE_COST_ATTRIBUTION_DAYS,
+  GATE_CROSS_DEPARTMENT_DAYS,
   GATE_DEFINITIONS,
   GATE_EVIDENCE,
   GATE_EVIDENCE_CODE_PATTERN,
@@ -90,6 +91,15 @@ const empty: GateFacts = {
   ceoReportsOpen: 0,
   ceoReportsClosed: 0,
   ceoReportsOpenNotVerifiable: 0,
+  crossDepartmentChains: 0,
+  crossDepartmentRunning: 0,
+  crossDepartmentStopped: 0,
+  crossDepartmentReady: 0,
+  crossDepartmentReadyIncomplete: 0,
+  crossDepartmentCeoNotJudged: 0,
+  crossDepartmentCeoNotAccepted: 0,
+  crossDepartmentCoordinated: 0,
+  crossDepartmentCoordinatedSent: 0,
 };
 
 const full: GateFacts = {
@@ -140,6 +150,9 @@ const full: GateFacts = {
   ceoReportsRecent: 3,
   ceoReportsNoDiscrepancy: 2,
   ceoReportsClosed: 1,
+  crossDepartmentChains: 2,
+  crossDepartmentReady: 1,
+  crossDepartmentCoordinated: 1,
 };
 
 const outcomeOf = (gate: (typeof GATE_KEYS)[number], facts: GateFacts, code: string) => {
@@ -283,6 +296,55 @@ describe('valutazione', () => {
     for (const gate of ['G1', 'G2', 'G3', 'G5'] as const) expect(gateEvidenceCodes(gate)).not.toContain('CEO_CLAIMS_CHECKED');
   });
 
+  it('coordinamento tra reparti (puntata 84): esiti e motivi nell’ordine fisso; il seguito T14 non cambia l’esito', () => {
+    expect(GATE_CROSS_DEPARTMENT_DAYS).toBe(90);
+    expect(outcomeOf('G4', empty, 'CROSS_DEPARTMENT_COORDINATED')).toEqual({ outcome: 'not_assessable', reason: 'NO_CHAIN' });
+    const some = { ...empty, crossDepartmentChains: 4 };
+    // Catene avviate, nessuna pronta (in corso, ferme o annullate): il primo motivo dell'ordine.
+    expect(outcomeOf('G4', { ...some, crossDepartmentRunning: 2, crossDepartmentStopped: 2 }, 'CROSS_DEPARTMENT_COORDINATED')).toEqual({
+      outcome: 'not_met',
+      reason: 'NO_READY_CHAIN',
+    });
+    // Una pronta a cui manca un requisito non conta tra le pronte (è solo un conteggio d'integrità).
+    expect(outcomeOf('G4', { ...some, crossDepartmentReadyIncomplete: 1 }, 'CROSS_DEPARTMENT_COORDINATED')).toEqual({
+      outcome: 'not_met',
+      reason: 'NO_READY_CHAIN',
+    });
+    const ready = { ...some, crossDepartmentReady: 2 };
+    // Senza giudizio prima di «diverso da accettato».
+    expect(outcomeOf('G4', { ...ready, crossDepartmentCeoNotJudged: 1, crossDepartmentCeoNotAccepted: 1 }, 'CROSS_DEPARTMENT_COORDINATED')).toEqual({
+      outcome: 'not_met',
+      reason: 'CEO_ASSESSMENT_NOT_JUDGED',
+    });
+    expect(outcomeOf('G4', { ...ready, crossDepartmentCeoNotAccepted: 2 }, 'CROSS_DEPARTMENT_COORDINATED')).toEqual({
+      outcome: 'not_met',
+      reason: 'CEO_ASSESSMENT_NOT_ACCEPTED',
+    });
+    // Una coordinata basta, anche accanto a pronte non giudicate; con o senza offerta inviata.
+    const coordinated = { ...ready, crossDepartmentCeoNotJudged: 1, crossDepartmentCoordinated: 1 };
+    expect(outcomeOf('G4', coordinated, 'CROSS_DEPARTMENT_COORDINATED')).toEqual({ outcome: 'met', reason: null });
+    expect(outcomeOf('G4', { ...coordinated, crossDepartmentCoordinatedSent: 1 }, 'CROSS_DEPARTMENT_COORDINATED')).toEqual({ outcome: 'met', reason: null });
+    expect(outcomeOf('G4', { ...ready, crossDepartmentCeoNotAccepted: 2, crossDepartmentCoordinatedSent: 3 }, 'CROSS_DEPARTMENT_COORDINATED')).toEqual({
+      outcome: 'not_met',
+      reason: 'CEO_ASSESSMENT_NOT_ACCEPTED',
+    });
+    const result = evaluateGateEvidence('G4', { ...coordinated, crossDepartmentCoordinatedSent: 1 }).find((item) => item.code === 'CROSS_DEPARTMENT_COORDINATED');
+    expect(result?.linkPath).toBe('/crm/catene');
+    expect(result?.counts).toEqual({
+      days: 90,
+      chains: 4,
+      chainsRunning: 0,
+      chainsStopped: 0,
+      chainsReady: 2,
+      chainsReadyIncomplete: 0,
+      ceoNotJudged: 1,
+      ceoNotAccepted: 0,
+      chainsCoordinated: 1,
+      coordinatedSent: 1,
+    });
+    for (const gate of ['G1', 'G2', 'G3', 'G5'] as const) expect(gateEvidenceCodes(gate)).not.toContain('CROSS_DEPARTMENT_COORDINATED');
+  });
+
   it('rapporti: nessun completato ⇒ non valutabile; completati senza accettati ⇒ NONE_FOUND', () => {
     expect(outcomeOf('G2', empty, 'REPORT_ACCEPTED')).toEqual({ outcome: 'not_assessable', reason: 'NO_DATA' });
     expect(outcomeOf('G2', { ...empty, reportsCompleted: 2, reportsJudged: 2 }, 'REPORT_ACCEPTED')).toEqual({ outcome: 'not_met', reason: 'NONE_FOUND' });
@@ -383,6 +445,7 @@ describe('valutazione', () => {
       'NO_SELF_ESCALATION',
       'ACCESS_BOUNDED',
       'CEO_CLAIMS_CHECKED',
+      'CROSS_DEPARTMENT_COORDINATED',
       'SALES_RESULTS',
       'INTERVENTION_RATE_DECLINING',
     ]);

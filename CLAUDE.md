@@ -2521,8 +2521,23 @@ lette come ostili e inserite solo nei campi «Nota su …» vuoti, mai una spunt
 (`lib/gate-guide-notes.ts`, `components/gate-guide-notes.tsx`). Nessuna parola di verdetto né «consigli»,
 «raccomand», «suggeri» nei testi della guida (prove). Rimandi dalla scheda dei gate, dal riepilogo di `/impostazioni` e
 sopra il modulo; componenti in `components/gate-guide.tsx`; demo in `/anteprima-stile`.
-Prove: 4836 senza database (core 1050, governor 172, contratti 567, database 70, integrations 366, API 139, worker 193,
-interfaccia 2279), 2285 su PostgreSQL reale (database 932, integrations 201, API 860, worker 292). Tutto il resto indicato qui
+Coordinamento tra reparti misurato (11/12/2026, Prompt 1 della puntata 84; baseline sezioni 2 «criteri aziendali», 27
+(T14) e 28, regole 1, 9 e 11; nessuna migrazione né API nuova; demo provata a 375 px): la voce `cross_department` del
+Go/No-Go non è più «non misurata» ma legata all'evidenza del sistema `CROSS_DEPARTMENT_COORDINATED` in G4. Regola pura in
+`packages/core/src/gate-rules.ts`, fatti in `readCrossDepartmentIn` di `packages/database/src/gate-facts.ts` (solo
+conteggi): catene commerciali con `started_at` negli ultimi `GATE_CROSS_DEPARTMENT_DAYS` = 90 giorni (proposto); una è
+coordinata se è `ready_for_consent` con la versione, ogni suo rapporto è completato con i controlli superati, stima del
+CTO, parere del CFO e valutazione del CEO ci sono, hanno lavorato almeno due reparti tra CMO, CTO e CFO, e l'ultimo
+giudizio del proprietario sulla valutazione del CEO è `accepted` (la verifica umana). Esiti in ordine fisso: nessuna
+catena ⇒ non valutabile `NO_CHAIN`; almeno una coordinata ⇒ soddisfatta; altrimenti `NO_READY_CHAIN`,
+`CEO_ASSESSMENT_NOT_JUDGED`, `CEO_ASSESSMENT_NOT_ACCEPTED`. Requisiti sempre veri per una catena arrivata in fondo
+(controlli, reparti) non hanno un motivo: una catena così senza un requisito si conta a parte (`…ReadyIncomplete`, atteso
+0). Per la T14, solo informativo, le coordinate con l'offerta della loro versione partita col consenso (azione d'invio
+`COMPLETED`). Un verbale di prima vede l'evidenza come `added`; la guida al verbale ha i rimedi per i quattro motivi
+(rimandi a `/crm/catene?stato=` e `/rapporti?compito=ceo.offer_assessment&giudizio=`). «Iniziativa seguita entro delega»
+resta «non misurata».
+Prove: 4839 senza database (core 1052, governor 172, contratti 567, database 70, integrations 366, API 139, worker 193,
+interfaccia 2280), 2290 su PostgreSQL reale (database 937, integrations 201, API 860, worker 292). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

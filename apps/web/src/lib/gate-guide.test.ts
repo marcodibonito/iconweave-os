@@ -2,9 +2,11 @@ import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import {
   ACTION_STATES,
+  AGENT_REPORT_TASK_KEYS,
   AGENT_REPORT_VERDICT_FILTERS,
   APPROVAL_STATUSES,
   CEO_CLAIM_FILTERS,
+  COMMERCIAL_CHAIN_STATUSES,
   GATE_EVIDENCE_CATALOG,
   GATE_KEY_VALUES,
   GATE_SYSTEM_EVIDENCE_REASONS,
@@ -53,6 +55,8 @@ const LINK_PARAMS: ReadonlyArray<{ path: string; param: string; values: readonly
   { path: '/approvazioni', param: 'stato', values: APPROVAL_STATUSES, source: 'app/approvazioni/page.tsx' },
   { path: '/posta/inviate', param: 'origine', values: OUTBOUND_EMAIL_ORIGINS, source: 'app/posta/inviate/page.tsx' },
   { path: '/rapporti', param: 'giudizio', values: AGENT_REPORT_VERDICT_FILTERS, source: 'lib/agent-cost-labels.ts' },
+  { path: '/rapporti', param: 'compito', values: AGENT_REPORT_TASK_KEYS, source: 'app/rapporti/page.tsx' },
+  { path: '/crm/catene', param: 'stato', values: COMMERCIAL_CHAIN_STATUSES, source: 'app/crm/catene/page.tsx' },
   { path: '/rapporti/riscontri', param: 'esito', values: CEO_CLAIM_FILTERS, source: 'lib/ceo-claims-labels.ts' },
   { path: '/impostazioni/modelli/chiamate', param: 'attribuzione', values: MODEL_CALL_ATTRIBUTION_KINDS, source: 'app/impostazioni/modelli/chiamate/page.tsx' },
 ];
@@ -137,7 +141,7 @@ describe('rimedi delle evidenze del sistema', () => {
         pairs += 1;
       }
     }
-    expect(pairs).toBe(45);
+    expect(pairs).toBe(49);
     expect(gateRemedy('POLICY_VERSIONED', null)).toBeNull();
   });
 });

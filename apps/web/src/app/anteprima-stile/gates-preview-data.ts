@@ -168,6 +168,19 @@ export const DEMO_GATE_G4_EVIDENCE: GateEvidenceResponse[] = [
     'CEO_CLAIMS_OPEN',
     { days: 30, ceoReports: 6, claimsNoDiscrepancy: 2, claimsOpen: 3, claimsOpenNotVerifiable: 1, claimsClosed: 1 },
   ),
+  // Dalla puntata 84: due catene arrivate in fondo, una con la valutazione del CEO ancora da giudicare.
+  system('CROSS_DEPARTMENT_COORDINATED', 'Sezione 28, checklist: coordinamento di più reparti su dati economici e operativi verificati (prova T14)', '/crm/catene', 'not_met', 'CEO_ASSESSMENT_NOT_JUDGED', {
+    days: 90,
+    chains: 4,
+    chainsRunning: 1,
+    chainsStopped: 1,
+    chainsReady: 2,
+    chainsReadyIncomplete: 0,
+    ceoNotJudged: 1,
+    ceoNotAccepted: 1,
+    chainsCoordinated: 0,
+    coordinatedSent: 0,
+  }),
   system('SALES_RESULTS', 'Sezione 28, G4: risultati Sales (offerta inviata con il consenso e trattativa chiusa)', '/crm/consuntivi', 'not_met', 'NO_CLOSED_OPPORTUNITY', {
     proposalEmailsSent: 2,
     opportunitiesClosed: 0,
@@ -224,6 +237,31 @@ export const DEMO_GATE_OTHER_OUTCOMES: GateEvidenceResponse[] = [
     inFlightUnresolved: 0,
     inFlightTimed: 0,
     inFlightApproximated: 0,
+  }),
+  // Coordinamento tra reparti: nessuna catena nei 90 giorni, poi una coordinata con l'offerta partita (T14, informativo).
+  system('CROSS_DEPARTMENT_COORDINATED', 'Sezione 28, checklist: coordinamento di più reparti su dati economici e operativi verificati (prova T14)', '/crm/catene', 'not_assessable', 'NO_CHAIN', {
+    days: 90,
+    chains: 0,
+    chainsRunning: 0,
+    chainsStopped: 0,
+    chainsReady: 0,
+    chainsReadyIncomplete: 0,
+    ceoNotJudged: 0,
+    ceoNotAccepted: 0,
+    chainsCoordinated: 0,
+    coordinatedSent: 0,
+  }),
+  system('CROSS_DEPARTMENT_COORDINATED', 'Sezione 28, checklist: coordinamento di più reparti su dati economici e operativi verificati (prova T14)', '/crm/catene', 'met', null, {
+    days: 90,
+    chains: 3,
+    chainsRunning: 0,
+    chainsStopped: 1,
+    chainsReady: 2,
+    chainsReadyIncomplete: 0,
+    ceoNotJudged: 0,
+    ceoNotAccepted: 1,
+    chainsCoordinated: 1,
+    coordinatedSent: 1,
   }),
 ];
 

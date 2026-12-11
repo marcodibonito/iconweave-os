@@ -67,7 +67,9 @@ export const GO_NO_GO_CHECKLIST: readonly GoNoGoItemDefinition[] = Object.freeze
     key: 'cross_department',
     text: 'Coordinamento di più reparti basato su dati economici e operativi verificati.',
     baselineRef: 'Sezione 28, checklist di accettazione',
-    evidence: [],
+    // Fino alla puntata 83 non misurata: dalla 84 la misura `CROSS_DEPARTMENT_COORDINATED` dalle catene commerciali
+    // pronte per il consenso, con la valutazione del CEO giudicata «accettata» dal proprietario.
+    evidence: [ref('G4', 'CROSS_DEPARTMENT_COORDINATED')],
   },
   {
     key: 'initiative_within_delegation',

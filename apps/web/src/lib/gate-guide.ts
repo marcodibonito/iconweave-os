@@ -90,6 +90,17 @@ const L = {
   resume: { path: '/impostazioni/ripresa', label: 'Impostazioni · Ripresa' },
   resumeOpen: { path: '/impostazioni/ripresa', params: { stato: 'open' }, label: 'Lavoro interrotto aperto' },
   opportunities: { path: '/crm/trattative', label: 'Trattative' },
+  chains: { path: '/crm/catene', label: 'Catene commerciali' },
+  chainsRunning: { path: '/crm/catene', params: { stato: 'running' }, label: 'Catene in corso' },
+  chainsStopped: { path: '/crm/catene', params: { stato: 'stopped' }, label: 'Catene ferme' },
+  chainsArrived: { path: '/crm/catene', params: { stato: 'ready_for_consent' }, label: 'Catene arrivate in fondo' },
+  ceoAssessmentsToJudge: {
+    path: '/rapporti',
+    params: { compito: 'ceo.offer_assessment', giudizio: 'none' },
+    label: 'Valutazioni del CEO non giudicate',
+  },
+  ceoAssessmentsRework: { path: '/rapporti', params: { compito: 'ceo.offer_assessment', giudizio: 'rework' }, label: 'Valutazioni del CEO da rifare' },
+  ceoAssessmentsRejected: { path: '/rapporti', params: { compito: 'ceo.offer_assessment', giudizio: 'rejected' }, label: 'Valutazioni del CEO scartate' },
   outcomes: { path: '/crm/consuntivi', label: 'Consuntivi' },
   reports: { path: '/rapporti', label: 'Rapporti' },
   reportsToJudge: { path: '/rapporti', params: { giudizio: 'none' }, label: 'Rapporti non giudicati' },
@@ -325,6 +336,24 @@ export const GATE_REMEDIES: Readonly<Record<string, Partial<Record<GateEvidenceR
     CEO_CLAIMS_NOT_VERIFIABLE: {
       text: 'Ci sono rapporti del CEO che non si possono verificare (dati o testo salvati non leggibili). Guardali: un rapporto che non si verifica resta aperto finché non lo giudichi «Da rifare» o «Scartato».',
       links: [L.claimsNotVerifiable],
+    },
+  },
+  CROSS_DEPARTMENT_COORDINATED: {
+    NO_CHAIN: {
+      text: 'Nessuna catena commerciale avviata negli ultimi 90 giorni. La catena si avvia dalla scheda di una trattativa aperta, con un tetto in euro scritto da te: fa lavorare in fila CMO, CTO, CFO e CEO sulla stessa trattativa e non invia nulla al cliente.',
+      links: [L.opportunities, L.chains],
+    },
+    NO_READY_CHAIN: {
+      text: 'Ci sono catene avviate, ma nessuna è arrivata in fondo con ogni rapporto completato. Quelle in corso finiscono da sole. Ogni catena ferma dice dove si è fermata, il motivo e che cosa fare: non riparte, se ne avvia una nuova dalla trattativa quando la causa è risolta.',
+      links: [L.chainsStopped, L.chainsRunning],
+    },
+    CEO_ASSESSMENT_NOT_JUDGED: {
+      text: 'Ci sono catene arrivate in fondo con la valutazione del CEO ancora senza il tuo giudizio. Leggila e giudicala per ciò che ne pensi davvero: «Accettato» se la useresti così com’è, altrimenti «Da rifare» o «Scartato». Non darle «Accettato» per far comparire il dato: il giudizio è proprio la verifica umana che questa evidenza conta.',
+      links: [L.ceoAssessmentsToJudge, L.chainsArrived],
+    },
+    CEO_ASSESSMENT_NOT_ACCEPTED: {
+      text: 'Nelle catene arrivate in fondo il tuo ultimo giudizio sulla valutazione del CEO è «Da rifare» o «Scartato». Se è ancora ciò che pensi, non c’è nulla da cambiare: il dato arriverà con una catena nuova la cui valutazione ti convinca. Cambia il giudizio solo se hai cambiato idea davvero.',
+      links: [L.ceoAssessmentsRework, L.ceoAssessmentsRejected, L.opportunities],
     },
   },
   SALES_RESULTS: {
