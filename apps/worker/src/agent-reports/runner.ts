@@ -7,8 +7,10 @@ import {
 } from '@iconweave/contracts';
 import { findModelTask, type JsonObject, maxInputTokens, type ModelTiming, reportModelTiming } from '@iconweave/core';
 import {
+  advanceCommercialChainSafelyIn,
   AgentReportError,
   type AgentReportOutcome,
+  type AgentReportSend,
   type AgentReportRow,
   type AgentReportTransaction,
   agentReportTaskKey,
@@ -71,6 +73,11 @@ export interface AgentReportRunnerOptions {
   clock?: { now(): Date };
   /** Istanza del worker registrata all'avvio (migrazione 0063): il rapporto preso la porta con sé. */
   workerInstanceId?: string | null;
+  /**
+   * Accodamento del passo successivo di una catena commerciale (puntata 82), nella transazione che completa il passo.
+   * Il worker lo collega all'avvio delle code (`attachSend`); le prove lo passano qui.
+   */
+  send?: AgentReportSend | null;
 }
 
 export class AgentReportRunner {
@@ -79,13 +86,20 @@ export class AgentReportRunner {
   private readonly logger: QueueLogger;
   private readonly clock: { now(): Date };
   private readonly workerInstanceId: string | null;
+  private send: AgentReportSend | null;
 
   constructor(options: AgentReportRunnerOptions) {
     this.workerInstanceId = options.workerInstanceId ?? null;
+    this.send = options.send ?? null;
     this.db = options.db;
     this.gateway = options.gateway;
     this.logger = options.logger;
     this.clock = options.clock ?? { now: () => new Date() };
+  }
+
+  /** Collega l'accodamento dei passi delle catene (all'avvio delle code: pg-boss esiste solo allora). */
+  attachSend(send: AgentReportSend): void {
+    this.send = send;
   }
 
   /** Controllo periodico (tutte le aziende): rapporti `running` oltre il lease e `queued` da troppo. */
@@ -196,18 +210,36 @@ export class AgentReportRunner {
     }
     const finishedAt = this.clock.now();
     const completed = outcome.status === 'completed' ? outcome : null;
+    const chainId = report.commercialChainId;
+    const send = this.send;
     const onCompleted =
-      completed && spec.onCompleted
-        ? (tx: AgentReportTransaction) =>
-            spec.onCompleted!(tx, {
-              organizationId,
-              reportId,
-              now: finishedAt,
-              facts,
-              output: completed.output as AgentReportOutput,
-              outputChecks: (completed.outputChecks ?? null) as Record<string, unknown> | null,
-              warn: (message) => this.logger.warn(message),
-            })
+      completed && (spec.onCompleted || chainId !== null)
+        ? async (tx: AgentReportTransaction, row: AgentReportRow) => {
+            if (spec.onCompleted) {
+              await spec.onCompleted(tx, {
+                organizationId,
+                reportId,
+                now: finishedAt,
+                facts,
+                output: completed.output as AgentReportOutput,
+                outputChecks: (completed.outputChecks ?? null) as Record<string, unknown> | null,
+                warn: (message) => this.logger.warn(message),
+              });
+            }
+            // Passo di una catena commerciale: il successivo si accoda (o la catena si ferma col motivo) nella stessa
+            // transazione che completa questo, in un savepoint. Un errore inatteso dell'avanzamento non annulla il
+            // completamento: la catena si ferma `ADVANCE_FAILED` e nel log va solo l'etichetta dell'errore. Se nemmeno
+            // l'arresto si scrive, la chiusura non si fa: il lease la chiude e la catena si ferma come interrotta.
+            if (chainId !== null) {
+              if (!send) throw new Error('Accodamento dei passi delle catene non collegato');
+              const chain = await advanceCommercialChainSafelyIn(tx, send, {
+                report: row,
+                now: finishedAt,
+                onError: (label) => this.logger.warn(`Catena ${chainId}: avanzamento dopo il rapporto ${reportId} non riuscito (${label})`),
+              });
+              if (chain) this.logger.log(`Catena ${chain.id}: ${chain.status} (${chain.currentStep}${chain.stopCode ? `, ${chain.stopCode}` : ''})`);
+            }
+          }
         : undefined;
     const finished = await finishAgentReport(this.db, {
       organizationId,

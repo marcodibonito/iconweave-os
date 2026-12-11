@@ -117,6 +117,11 @@ export type RequestAgentReportInput = {
        * passa lo stesso compito e lo stesso soggetto; il database lo ricontrolla.
        */
       resumesReportId?: string | null;
+      /**
+       * Catena commerciale del passo (migrazione 0069): solo da `advanceCommercialChainIn` e dall'avvio della catena, a
+       * nome di chi l'ha avviata; il database impone catena in corso a questo passo e un solo rapporto per passo.
+       */
+      commercialChainId?: string | null;
     }
   | {
       /**
@@ -599,6 +604,7 @@ export async function requestAgentReportIn(tx: Transaction, send: AgentReportSen
       agentTaskId,
       periodYear,
       resumesReportId: input.origin === undefined || input.origin === 'manual' ? (input.resumesReportId ?? null) : null,
+      commercialChainId: input.origin === undefined || input.origin === 'manual' ? (input.commercialChainId ?? null) : null,
     })
     .returning();
   if (!row) throw new Error('Rapporto non accodato');

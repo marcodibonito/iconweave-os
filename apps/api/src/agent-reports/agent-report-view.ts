@@ -140,6 +140,7 @@ export function toListItem(
     opportunityId: row.opportunityId,
     initiativeId: row.initiativeId,
     agentTaskId: row.agentTaskId,
+    commercialChainId: row.commercialChainId,
     periodYear: row.periodYear,
     scheduledFor: row.scheduledFor,
     requestedBy: row.requestedBy,

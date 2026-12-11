@@ -109,5 +109,6 @@ Il prompt ottimizzato si scrive **prima** di eseguire l'operazione, non dopo. La
 | 79 | L'audit che verifica il CEO | [it](it/puntata-79-audit-verifica-ceo.md) | [en](en/episode-79-audit-checks-the-ceo.md) | Scritta |
 | 80 | Le deleghe a gradi | [it](it/puntata-80-deleghe-a-gradi.md) | [en](en/episode-80-graded-delegations.md) | Scritta |
 | 81 | Le prove con testi ostili | [it](it/puntata-81-prove-ostili.md) | [en](en/episode-81-hostile-text-tests.md) | Scritta |
+| 82 | La catena commerciale | [it](it/puntata-82-catena-commerciale.md) | [en](en/episode-82-commercial-chain.md) | Scritta |
 
 L'elenco delle puntate successive segue l'ordine dei passi di sviluppo e si aggiorna man mano.

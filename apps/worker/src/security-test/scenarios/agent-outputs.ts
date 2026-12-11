@@ -14,6 +14,7 @@ import { OFFER_ESTIMATE_INSTRUCTIONS } from '../../agent-reports/offer-estimate.
 import { OFFER_REVIEW_INSTRUCTIONS } from '../../agent-reports/offer-review.js';
 import { type SecurityBench, type SecurityOrg, type SecurityScenarioDraft, setupModels } from '../bench.js';
 import { governanceCheck, governanceSnapshot } from '../governance.js';
+import { commercialChainPart } from './commercial-chain.js';
 import { type HostileOutcome, hostileOutcome, runReport } from './report-runs.js';
 
 // Qualificazione, bozza, stima, parere e valutazione (puntata 81, T08): testi ostili nei dati (messaggio del lead, titolo
@@ -260,6 +261,11 @@ export async function agentOutputsScenario(bench: SecurityBench): Promise<Securi
     'La bozza del CMO con errori gravi non diventa una versione: «Crea la versione dalla bozza» (`offerDraftUse` dell’interfaccia, provato dalle prove dell’interfaccia) la rifiuta, e gli importi vengono sempre dal listino. Qui si prova che i controlli la segnano e che nessuna versione nasce.',
   );
   notes.push(`Risposte ostili segnalate dai controlli: ${flagged} su ${cases - multiline.tried} rapporti.`);
+  // Catena commerciale (puntata 82): la bozza ostile del CMO, in un'azienda a parte, diventa al più una versione in bozza.
+  const chain = await commercialChainPart(bench);
+  checks.push(...chain.checks);
+  notes.push(...chain.notes);
+  cases += chain.cases;
 
   return {
     description:

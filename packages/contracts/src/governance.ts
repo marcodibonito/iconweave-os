@@ -77,6 +77,9 @@ export const AUDIT_KINDS = [
   // deleghe a gradi (migrazione 0068): ogni uso, ammesso o negato (dell'agente), e la presa in carico del proprietario
   'delegation_evaluated',
   'agent_task_taken_over',
+  // catena commerciale (migrazione 0069): avvio e annullamento sono atti del proprietario
+  'commercial_chain_started',
+  'commercial_chain_cancelled',
 ] as const;
 export type AuditKind = (typeof AUDIT_KINDS)[number];
 

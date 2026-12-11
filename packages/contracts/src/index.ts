@@ -33,6 +33,8 @@ export * from './cfo-commentary.js';
 export * from './lead-qualification.js';
 export * from './mail-triage.js';
 export * from './offer-draft.js';
+export * from './offer-draft-use.js';
+export * from './commercial-chains.js';
 export * from './offer-estimate.js';
 export * from './offer-review.js';
 export * from './offer-assessment.js';

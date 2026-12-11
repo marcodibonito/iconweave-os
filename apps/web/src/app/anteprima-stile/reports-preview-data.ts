@@ -192,6 +192,7 @@ const base = {
   opportunityId: null,
   initiativeId: null,
   agentTaskId: null,
+  commercialChainId: null,
   periodYear: null,
   checks: null,
   verdict: null,

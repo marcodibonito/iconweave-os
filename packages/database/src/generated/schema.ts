@@ -2461,20 +2461,20 @@ export const auditEvents = pgTable("audit_events", {
 	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).default(sql`clock_timestamp()`).notNull(),
 	approvalId: uuid("approval_id"),
 }, (table) => [
-	index("audit_events_approval_idx").using("btree", table.organizationId.asc().nullsLast().op("timestamptz_ops"), table.approvalId.asc().nullsLast().op("uuid_ops"), table.createdAt.asc().nullsLast().op("uuid_ops")).where(sql`(approval_id IS NOT NULL)`),
+	index("audit_events_approval_idx").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.approvalId.asc().nullsLast().op("timestamptz_ops"), table.createdAt.asc().nullsLast().op("uuid_ops")).where(sql`(approval_id IS NOT NULL)`),
 	index("audit_events_kind_idx").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.kind.asc().nullsLast().op("uuid_ops"), table.createdAt.asc().nullsLast().op("timestamptz_ops")),
-	index("audit_events_ledger_idx").using("btree", table.organizationId.asc().nullsLast().op("timestamptz_ops"), table.ledgerId.asc().nullsLast().op("uuid_ops"), table.createdAt.asc().nullsLast().op("uuid_ops")).where(sql`(ledger_id IS NOT NULL)`),
-	index("audit_events_logical_action_idx").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.logicalActionId.asc().nullsLast().op("text_ops"), table.createdAt.asc().nullsLast().op("timestamptz_ops")).where(sql`(logical_action_id IS NOT NULL)`),
-	index("audit_events_recent_idx").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.createdAt.desc().nullsFirst().op("timestamptz_ops")),
-	foreignKey({
-			columns: [table.organizationId],
-			foreignColumns: [organizations.id],
-			name: "audit_events_organization_id_fkey"
-		}),
+	index("audit_events_ledger_idx").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.ledgerId.asc().nullsLast().op("uuid_ops"), table.createdAt.asc().nullsLast().op("timestamptz_ops")).where(sql`(ledger_id IS NOT NULL)`),
+	index("audit_events_logical_action_idx").using("btree", table.organizationId.asc().nullsLast().op("text_ops"), table.logicalActionId.asc().nullsLast().op("uuid_ops"), table.createdAt.asc().nullsLast().op("timestamptz_ops")).where(sql`(logical_action_id IS NOT NULL)`),
+	index("audit_events_recent_idx").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.createdAt.desc().nullsFirst().op("uuid_ops")),
 	foreignKey({
 			columns: [table.organizationId, table.actorUserId],
 			foreignColumns: [users.organizationId, users.id],
 			name: "audit_events_actor_user_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId, table.approvalId],
+			foreignColumns: [approvals.organizationId, approvals.id],
+			name: "audit_events_approval_id_fkey"
 		}),
 	foreignKey({
 			columns: [table.organizationId, table.ledgerId],
@@ -2482,41 +2482,42 @@ export const auditEvents = pgTable("audit_events", {
 			name: "audit_events_ledger_id_fkey"
 		}),
 	foreignKey({
-			columns: [table.organizationId, table.approvalId],
-			foreignColumns: [approvals.organizationId, approvals.id],
-			name: "audit_events_approval_id_fkey"
+			columns: [table.organizationId],
+			foreignColumns: [organizations.id],
+			name: "audit_events_organization_id_fkey"
 		}),
 	check("audit_events_actor_kind_ck", sql`actor_kind = ANY (ARRAY['owner'::text, 'agent'::text, 'system'::text])`),
-	check("audit_events_risk_level_ck", sql`(risk_level IS NULL) OR (risk_level = ANY (ARRAY['L0'::text, 'L1'::text, 'L2'::text, 'L3'::text]))`),
+	check("audit_events_agent_report_schedule_ck", sql`(kind <> 'agent_report_schedule_changed'::text) OR (actor_kind = 'owner'::text)`),
+	check("audit_events_agent_report_verdict_ck", sql`(kind <> 'agent_report_verdict'::text) OR (actor_kind = 'owner'::text)`),
+	check("audit_events_approval_ck", sql`(kind !~~ 'approval\_%'::text) OR (approval_id IS NOT NULL)`),
+	check("audit_events_approval_owner_ck", sql`(kind <> ALL (ARRAY['approval_approved'::text, 'approval_rejected'::text, 'approval_revoked'::text, 'approval_requeued'::text])) OR (actor_kind = 'owner'::text)`),
+	check("audit_events_approval_presented_ck", sql`(kind <> 'approval_presented'::text) OR (((details ->> 'presentation'::text) = ANY (ARRAY['cap'::text, 'urgent'::text, 'owner_early'::text])) AND ((actor_kind = 'owner'::text) = ((details ->> 'presentation'::text) = 'owner_early'::text)) AND (actor_kind = ANY (ARRAY['owner'::text, 'system'::text])))`),
+	check("audit_events_approval_reason_ck", sql`(kind <> ALL (ARRAY['approval_rejected'::text, 'approval_revoked'::text])) OR (btrim(COALESCE(reason, ''::text)) <> ''::text)`),
+	check("audit_events_approval_requested_ck", sql`(kind <> 'approval_requested'::text) OR ((actor_kind = 'agent'::text) AND (agent_key IS NOT NULL))`),
+	check("audit_events_approval_system_ck", sql`(kind <> ALL (ARRAY['approval_consumed'::text, 'approval_expired'::text])) OR (actor_kind = 'system'::text)`),
+	check("audit_events_backup_settings_ck", sql`(kind <> 'backup_settings_changed'::text) OR ((actor_kind = 'owner'::text) AND (actor_user_id IS NOT NULL))`),
+	check("audit_events_commercial_chain_ck", sql`(kind <> ALL (ARRAY['commercial_chain_started'::text, 'commercial_chain_cancelled'::text])) OR ((actor_kind = 'owner'::text) AND (actor_user_id IS NOT NULL))`),
+	check("audit_events_decision_ck", sql`(kind <> 'governor_decision'::text) OR ((outcome IS NOT NULL) AND (rule_code IS NOT NULL) AND (policy_version IS NOT NULL) AND (agent_key IS NOT NULL))`),
+	check("audit_events_delegation_ck", sql`(kind <> 'delegation_evaluated'::text) OR ((actor_kind = 'agent'::text) AND (agent_key IS NOT NULL) AND (outcome IS NOT NULL) AND (outcome = ANY (ARRAY['ALLOW'::text, 'DENY'::text])) AND (rule_code IS NOT NULL) AND (policy_version IS NOT NULL))`),
+	check("audit_events_gate_decision_ck", sql`(kind <> 'gate_decision_recorded'::text) OR ((actor_kind = 'owner'::text) AND (actor_user_id IS NOT NULL) AND COALESCE(((details ->> 'gateKey'::text) = ANY (ARRAY['G1'::text, 'G2'::text, 'G3'::text, 'G4'::text, 'G5'::text])), false) AND (btrim(COALESCE(reason, ''::text)) <> ''::text))`),
+	check("audit_events_internal_cost_ck", sql`(kind <> 'internal_cost_changed'::text) OR ((actor_kind = 'owner'::text) AND (btrim(COALESCE(reason, ''::text)) <> ''::text))`),
+	check("audit_events_kind_ck", sql`kind = ANY (ARRAY['governor_decision'::text, 'action_result'::text, 'reconciliation'::text, 'policy_changed'::text, 'policy_change_rejected'::text, 'emergency_stop_activated'::text, 'emergency_stop_released'::text, 'approval_requested'::text, 'approval_approved'::text, 'approval_rejected'::text, 'approval_revoked'::text, 'approval_consumed'::text, 'approval_expired'::text, 'approval_requeued'::text, 'approval_presented'::text, 'reconciliation_requested'::text, 'reconciliation_manual'::text, 'model_catalog_changed'::text, 'model_assignment_changed'::text, 'model_override_created'::text, 'model_override_revoked'::text, 'model_budget_changed'::text, 'agent_report_schedule_changed'::text, 'model_comparison_created'::text, 'model_comparison_revealed'::text, 'model_comparison_cancelled'::text, 'internal_cost_changed'::text, 'agent_report_verdict'::text, 'manual_baseline_changed'::text, 'gate_decision_recorded'::text, 'backup_settings_changed'::text, 'retention_settings_changed'::text, 'delegation_evaluated'::text, 'agent_task_taken_over'::text, 'commercial_chain_started'::text, 'commercial_chain_cancelled'::text])`),
+	check("audit_events_manual_baseline_ck", sql`(kind <> 'manual_baseline_changed'::text) OR ((actor_kind = 'owner'::text) AND (btrim(COALESCE(reason, ''::text)) <> ''::text))`),
+	check("audit_events_model_budget_ck", sql`(kind <> 'model_budget_changed'::text) OR ((actor_kind = 'owner'::text) AND (btrim(COALESCE(reason, ''::text)) <> ''::text))`),
+	check("audit_events_model_comparison_ck", sql`(kind <> ALL (ARRAY['model_comparison_created'::text, 'model_comparison_revealed'::text, 'model_comparison_cancelled'::text])) OR (actor_kind = 'owner'::text)`),
+	check("audit_events_model_override_reason_ck", sql`(kind <> 'model_override_created'::text) OR (btrim(COALESCE(reason, ''::text)) <> ''::text)`),
+	check("audit_events_model_owner_ck", sql`(kind <> ALL (ARRAY['model_catalog_changed'::text, 'model_assignment_changed'::text, 'model_override_created'::text, 'model_override_revoked'::text])) OR (actor_kind = 'owner'::text)`),
 	check("audit_events_outcome_ck", sql`(outcome IS NULL) OR (outcome = ANY (ARRAY['ALLOW'::text, 'REQUIRE_APPROVAL'::text, 'DENY'::text]))`),
+	check("audit_events_owner_ck", sql`(actor_kind <> 'owner'::text) OR (actor_user_id IS NOT NULL)`),
 	check("audit_events_payload_hash_ck", sql`(payload_hash IS NULL) OR (payload_hash ~ '^[0-9a-f]{64}$'::text)`),
 	check("audit_events_policy_version_ck", sql`(policy_version IS NULL) OR (policy_version >= 0)`),
-	check("audit_events_owner_ck", sql`(actor_kind <> 'owner'::text) OR (actor_user_id IS NOT NULL)`),
-	check("audit_events_decision_ck", sql`(kind <> 'governor_decision'::text) OR ((outcome IS NOT NULL) AND (rule_code IS NOT NULL) AND (policy_version IS NOT NULL) AND (agent_key IS NOT NULL))`),
-	check("audit_events_stop_ck", sql`(kind <> ALL (ARRAY['emergency_stop_activated'::text, 'emergency_stop_released'::text])) OR ((actor_kind = 'owner'::text) AND (btrim(COALESCE(reason, ''::text)) <> ''::text))`),
-	check("audit_events_approval_ck", sql`(kind !~~ 'approval\_%'::text) OR (approval_id IS NOT NULL)`),
-	check("audit_events_approval_reason_ck", sql`(kind <> ALL (ARRAY['approval_rejected'::text, 'approval_revoked'::text])) OR (btrim(COALESCE(reason, ''::text)) <> ''::text)`),
-	check("audit_events_approval_system_ck", sql`(kind <> ALL (ARRAY['approval_consumed'::text, 'approval_expired'::text])) OR (actor_kind = 'system'::text)`),
-	check("audit_events_approval_requested_ck", sql`(kind <> 'approval_requested'::text) OR ((actor_kind = 'agent'::text) AND (agent_key IS NOT NULL))`),
-	check("audit_events_approval_owner_ck", sql`(kind <> ALL (ARRAY['approval_approved'::text, 'approval_rejected'::text, 'approval_revoked'::text, 'approval_requeued'::text])) OR (actor_kind = 'owner'::text)`),
 	check("audit_events_reconciliation_ledger_ck", sql`(kind <> ALL (ARRAY['reconciliation'::text, 'reconciliation_requested'::text, 'reconciliation_manual'::text])) OR (ledger_id IS NOT NULL)`),
-	check("audit_events_reconciliation_system_ck", sql`(kind <> 'reconciliation'::text) OR (actor_kind = 'system'::text)`),
-	check("audit_events_reconciliation_owner_ck", sql`(kind <> ALL (ARRAY['reconciliation_requested'::text, 'reconciliation_manual'::text])) OR (actor_kind = 'owner'::text)`),
 	check("audit_events_reconciliation_manual_ck", sql`(kind <> 'reconciliation_manual'::text) OR (btrim(COALESCE(reason, ''::text)) <> ''::text)`),
-	check("audit_events_model_owner_ck", sql`(kind <> ALL (ARRAY['model_catalog_changed'::text, 'model_assignment_changed'::text, 'model_override_created'::text, 'model_override_revoked'::text])) OR (actor_kind = 'owner'::text)`),
-	check("audit_events_model_override_reason_ck", sql`(kind <> 'model_override_created'::text) OR (btrim(COALESCE(reason, ''::text)) <> ''::text)`),
-	check("audit_events_model_budget_ck", sql`(kind <> 'model_budget_changed'::text) OR ((actor_kind = 'owner'::text) AND (btrim(COALESCE(reason, ''::text)) <> ''::text))`),
-	check("audit_events_agent_report_schedule_ck", sql`(kind <> 'agent_report_schedule_changed'::text) OR (actor_kind = 'owner'::text)`),
-	check("audit_events_model_comparison_ck", sql`(kind <> ALL (ARRAY['model_comparison_created'::text, 'model_comparison_revealed'::text, 'model_comparison_cancelled'::text])) OR (actor_kind = 'owner'::text)`),
-	check("audit_events_internal_cost_ck", sql`(kind <> 'internal_cost_changed'::text) OR ((actor_kind = 'owner'::text) AND (btrim(COALESCE(reason, ''::text)) <> ''::text))`),
-	check("audit_events_agent_report_verdict_ck", sql`(kind <> 'agent_report_verdict'::text) OR (actor_kind = 'owner'::text)`),
-	check("audit_events_manual_baseline_ck", sql`(kind <> 'manual_baseline_changed'::text) OR ((actor_kind = 'owner'::text) AND (btrim(COALESCE(reason, ''::text)) <> ''::text))`),
-	check("audit_events_approval_presented_ck", sql`(kind <> 'approval_presented'::text) OR (((details ->> 'presentation'::text) = ANY (ARRAY['cap'::text, 'urgent'::text, 'owner_early'::text])) AND ((actor_kind = 'owner'::text) = ((details ->> 'presentation'::text) = 'owner_early'::text)) AND (actor_kind = ANY (ARRAY['owner'::text, 'system'::text])))`),
-	check("audit_events_backup_settings_ck", sql`(kind <> 'backup_settings_changed'::text) OR ((actor_kind = 'owner'::text) AND (actor_user_id IS NOT NULL))`),
+	check("audit_events_reconciliation_owner_ck", sql`(kind <> ALL (ARRAY['reconciliation_requested'::text, 'reconciliation_manual'::text])) OR (actor_kind = 'owner'::text)`),
+	check("audit_events_reconciliation_system_ck", sql`(kind <> 'reconciliation'::text) OR (actor_kind = 'system'::text)`),
 	check("audit_events_retention_settings_ck", sql`(kind <> 'retention_settings_changed'::text) OR ((actor_kind = 'owner'::text) AND (actor_user_id IS NOT NULL))`),
-	check("audit_events_gate_decision_ck", sql`(kind <> 'gate_decision_recorded'::text) OR ((actor_kind = 'owner'::text) AND (actor_user_id IS NOT NULL) AND COALESCE(((details ->> 'gateKey'::text) = ANY (ARRAY['G1'::text, 'G2'::text, 'G3'::text, 'G4'::text, 'G5'::text])), false) AND (btrim(COALESCE(reason, ''::text)) <> ''::text))`),
-	check("audit_events_delegation_ck", sql`(kind <> 'delegation_evaluated'::text) OR ((actor_kind = 'agent'::text) AND (agent_key IS NOT NULL) AND (outcome IS NOT NULL) AND (outcome = ANY (ARRAY['ALLOW'::text, 'DENY'::text])) AND (rule_code IS NOT NULL) AND (policy_version IS NOT NULL))`),
-	check("audit_events_kind_ck", sql`kind = ANY (ARRAY['governor_decision'::text, 'action_result'::text, 'reconciliation'::text, 'policy_changed'::text, 'policy_change_rejected'::text, 'emergency_stop_activated'::text, 'emergency_stop_released'::text, 'approval_requested'::text, 'approval_approved'::text, 'approval_rejected'::text, 'approval_revoked'::text, 'approval_consumed'::text, 'approval_expired'::text, 'approval_requeued'::text, 'approval_presented'::text, 'reconciliation_requested'::text, 'reconciliation_manual'::text, 'model_catalog_changed'::text, 'model_assignment_changed'::text, 'model_override_created'::text, 'model_override_revoked'::text, 'model_budget_changed'::text, 'agent_report_schedule_changed'::text, 'model_comparison_created'::text, 'model_comparison_revealed'::text, 'model_comparison_cancelled'::text, 'internal_cost_changed'::text, 'agent_report_verdict'::text, 'manual_baseline_changed'::text, 'gate_decision_recorded'::text, 'backup_settings_changed'::text, 'retention_settings_changed'::text, 'delegation_evaluated'::text, 'agent_task_taken_over'::text])`),
+	check("audit_events_risk_level_ck", sql`(risk_level IS NULL) OR (risk_level = ANY (ARRAY['L0'::text, 'L1'::text, 'L2'::text, 'L3'::text]))`),
+	check("audit_events_stop_ck", sql`(kind <> ALL (ARRAY['emergency_stop_activated'::text, 'emergency_stop_released'::text])) OR ((actor_kind = 'owner'::text) AND (btrim(COALESCE(reason, ''::text)) <> ''::text))`),
 	check("audit_events_task_takeover_ck", sql`(kind <> 'agent_task_taken_over'::text) OR ((actor_kind = 'owner'::text) AND (actor_user_id IS NOT NULL))`),
 ]);
 
@@ -3530,6 +3531,66 @@ export const agentTaskHeartbeatSkips = pgTable("agent_task_heartbeat_skips", {
 	check("agent_task_heartbeat_skips_code_ck", sql`(skip_code IS NULL) OR (skip_code = ANY (ARRAY['EMERGENCY_STOP'::text, 'DELEGATION_NOT_VALID'::text, 'BUDGET_NOT_SET'::text, 'BUDGET_EXHAUSTED'::text, 'TASK_BUDGET_REACHED'::text, 'MODEL_NOT_ASSIGNED'::text, 'AGENT_MISSING'::text, 'UPDATE_PENDING'::text, 'NOTHING_NEW'::text]))`),
 ]);
 
+export const commercialChains = pgTable("commercial_chains", {
+	id: uuid().defaultRandom().primaryKey().notNull(),
+	organizationId: uuid("organization_id").notNull(),
+	opportunityId: uuid("opportunity_id").notNull(),
+	startedBy: uuid("started_by").notNull(),
+	startedAt: timestamp("started_at", { withTimezone: true, mode: 'string' }).notNull(),
+	capEur: numeric("cap_eur", { precision: 12, scale:  4 }).notNull(),
+	maxCostEur: numeric("max_cost_eur", { precision: 14, scale:  4 }).notNull(),
+	plannedSteps: text("planned_steps").array().notNull(),
+	status: text().default('running').notNull(),
+	currentStep: text("current_step").notNull(),
+	proposalId: uuid("proposal_id"),
+	stopCode: text("stop_code"),
+	stopDetail: text("stop_detail"),
+	cancelReason: text("cancel_reason"),
+	cancelledBy: uuid("cancelled_by"),
+	finishedAt: timestamp("finished_at", { withTimezone: true, mode: 'string' }),
+	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).notNull(),
+}, (table) => [
+	index("commercial_chains_opportunity_idx").using("btree", table.organizationId.asc().nullsLast().op("timestamptz_ops"), table.opportunityId.asc().nullsLast().op("uuid_ops"), table.startedAt.desc().nullsFirst().op("timestamptz_ops")),
+	index("commercial_chains_recent_idx").using("btree", table.organizationId.asc().nullsLast().op("timestamptz_ops"), table.startedAt.desc().nullsFirst().op("timestamptz_ops"), table.id.asc().nullsLast().op("uuid_ops")),
+	uniqueIndex("commercial_chains_running_uq").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.opportunityId.asc().nullsLast().op("uuid_ops")).where(sql`(status = 'running'::text)`),
+	foreignKey({
+			columns: [table.organizationId, table.cancelledBy],
+			foreignColumns: [users.organizationId, users.id],
+			name: "commercial_chains_cancelled_by_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId, table.opportunityId],
+			foreignColumns: [opportunities.organizationId, opportunities.id],
+			name: "commercial_chains_opportunity_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId],
+			foreignColumns: [organizations.id],
+			name: "commercial_chains_organization_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId, table.proposalId],
+			foreignColumns: [proposals.organizationId, proposals.id],
+			name: "commercial_chains_proposal_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId, table.startedBy],
+			foreignColumns: [users.organizationId, users.id],
+			name: "commercial_chains_started_by_fkey"
+		}),
+	unique("commercial_chains_organization_id_id_uq").on(table.id, table.organizationId),
+	check("commercial_chains_cancel_ck", sql`((status = 'cancelled'::text) = (cancel_reason IS NOT NULL)) AND ((status = 'cancelled'::text) = (cancelled_by IS NOT NULL)) AND ((cancel_reason IS NULL) OR ((btrim(cancel_reason) <> ''::text) AND (char_length(cancel_reason) <= 500)))`),
+	check("commercial_chains_cap_ck", sql`(cap_eur > (0)::numeric) AND (cap_eur <= (10000)::numeric)`),
+	check("commercial_chains_current_step_ck", sql`current_step = ANY (planned_steps)`),
+	check("commercial_chains_finished_ck", sql`(status = 'running'::text) = (finished_at IS NULL)`),
+	check("commercial_chains_max_cost_ck", sql`max_cost_eur >= (0)::numeric`),
+	check("commercial_chains_ready_ck", sql`(status <> 'ready_for_consent'::text) OR ((proposal_id IS NOT NULL) AND (current_step = 'ceo.offer_assessment'::text))`),
+	check("commercial_chains_status_ck", sql`status = ANY (ARRAY['running'::text, 'ready_for_consent'::text, 'stopped'::text, 'cancelled'::text])`),
+	check("commercial_chains_steps_ck", sql`CHECK (commercial_chain_steps_valid(planned_steps`),
+	check("commercial_chains_stop_code_ck", sql`((status = 'stopped'::text) = (stop_code IS NOT NULL)) AND ((stop_code IS NULL) OR (stop_code = ANY (ARRAY['STEP_DENIED'::text, 'STEP_FAILED'::text, 'STEP_INTERRUPTED'::text, 'CHECKS_FAILED'::text, 'DRAFT_NOT_USABLE'::text, 'PROPOSAL_INVALID'::text, 'MARGIN_NOT_AVAILABLE'::text, 'OPPORTUNITY_CLOSED'::text, 'EMERGENCY_STOP'::text, 'CHAIN_BUDGET_REACHED'::text, 'STEP_NOT_STARTABLE'::text, 'ADVANCE_FAILED'::text])))`),
+	check("commercial_chains_stop_detail_ck", sql`(stop_detail IS NULL) OR ((status = 'stopped'::text) AND (stop_detail ~ '^[A-Z][A-Z0-9_]{0,59}$'::text))`),
+]);
+
 export const agentReports = pgTable("agent_reports", {
 	id: uuid().defaultRandom().primaryKey().notNull(),
 	organizationId: uuid("organization_id").notNull(),
@@ -3562,56 +3623,46 @@ export const agentReports = pgTable("agent_reports", {
 	agentTaskId: uuid("agent_task_id"),
 	workerInstanceId: uuid("worker_instance_id"),
 	resumesReportId: uuid("resumes_report_id"),
+	commercialChainId: uuid("commercial_chain_id"),
 }, (table) => [
+	uniqueIndex("agent_reports_active_agent_task_uq").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.agentTaskId.asc().nullsLast().op("uuid_ops")).where(sql`((status = ANY (ARRAY['queued'::text, 'running'::text])) AND (agent_task_id IS NOT NULL))`),
+	uniqueIndex("agent_reports_active_initiative_uq").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.taskKey.asc().nullsLast().op("uuid_ops"), table.initiativeId.asc().nullsLast().op("uuid_ops")).where(sql`((status = ANY (ARRAY['queued'::text, 'running'::text])) AND (initiative_id IS NOT NULL))`),
+	uniqueIndex("agent_reports_active_mail_candidate_uq").using("btree", table.organizationId.asc().nullsLast().op("text_ops"), table.taskKey.asc().nullsLast().op("text_ops"), table.mailCandidateId.asc().nullsLast().op("uuid_ops")).where(sql`((status = ANY (ARRAY['queued'::text, 'running'::text])) AND (mail_candidate_id IS NOT NULL))`),
+	uniqueIndex("agent_reports_active_opportunity_uq").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.taskKey.asc().nullsLast().op("uuid_ops"), table.opportunityId.asc().nullsLast().op("text_ops")).where(sql`((status = ANY (ARRAY['queued'::text, 'running'::text])) AND (opportunity_id IS NOT NULL))`),
+	uniqueIndex("agent_reports_active_subject_uq").using("btree", table.organizationId.asc().nullsLast().op("text_ops"), table.taskKey.asc().nullsLast().op("uuid_ops"), table.leadId.asc().nullsLast().op("uuid_ops")).where(sql`((status = ANY (ARRAY['queued'::text, 'running'::text])) AND (lead_id IS NOT NULL))`),
+	uniqueIndex("agent_reports_active_uq").using("btree", table.organizationId.asc().nullsLast().op("text_ops"), table.taskKey.asc().nullsLast().op("text_ops")).where(sql`((status = ANY (ARRAY['queued'::text, 'running'::text])) AND (lead_id IS NULL) AND (mail_candidate_id IS NULL) AND (opportunity_id IS NULL) AND (initiative_id IS NULL) AND (agent_task_id IS NULL))`),
+	index("agent_reports_agent_task_idx").using("btree", table.organizationId.asc().nullsLast().op("timestamptz_ops"), table.agentTaskId.asc().nullsLast().op("timestamptz_ops"), table.requestedAt.desc().nullsFirst().op("uuid_ops"), table.id.desc().nullsFirst().op("uuid_ops")).where(sql`(agent_task_id IS NOT NULL)`),
+	uniqueIndex("agent_reports_commercial_chain_step_uq").using("btree", table.organizationId.asc().nullsLast().op("text_ops"), table.commercialChainId.asc().nullsLast().op("text_ops"), table.taskKey.asc().nullsLast().op("text_ops")).where(sql`(commercial_chain_id IS NOT NULL)`),
+	index("agent_reports_initiative_idx").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.initiativeId.asc().nullsLast().op("uuid_ops"), table.requestedAt.desc().nullsFirst().op("timestamptz_ops"), table.id.desc().nullsFirst().op("timestamptz_ops")).where(sql`(initiative_id IS NOT NULL)`),
+	index("agent_reports_lead_idx").using("btree", table.organizationId.asc().nullsLast().op("timestamptz_ops"), table.leadId.asc().nullsLast().op("uuid_ops"), table.requestedAt.desc().nullsFirst().op("timestamptz_ops")).where(sql`(lead_id IS NOT NULL)`),
+	index("agent_reports_mail_candidate_idx").using("btree", table.organizationId.asc().nullsLast().op("timestamptz_ops"), table.mailCandidateId.asc().nullsLast().op("timestamptz_ops"), table.requestedAt.desc().nullsFirst().op("uuid_ops"), table.id.desc().nullsFirst().op("uuid_ops")).where(sql`(mail_candidate_id IS NOT NULL)`),
+	index("agent_reports_opportunity_idx").using("btree", table.organizationId.asc().nullsLast().op("timestamptz_ops"), table.opportunityId.asc().nullsLast().op("uuid_ops"), table.requestedAt.desc().nullsFirst().op("uuid_ops"), table.id.desc().nullsFirst().op("timestamptz_ops")).where(sql`(opportunity_id IS NOT NULL)`),
+	index("agent_reports_period_idx").using("btree", table.organizationId.asc().nullsLast().op("int2_ops"), table.taskKey.asc().nullsLast().op("uuid_ops"), table.periodYear.asc().nullsLast().op("int2_ops"), table.requestedAt.desc().nullsFirst().op("uuid_ops"), table.id.desc().nullsFirst().op("uuid_ops")).where(sql`(period_year IS NOT NULL)`),
+	index("agent_reports_recent_idx").using("btree", table.organizationId.asc().nullsLast().op("timestamptz_ops"), table.requestedAt.desc().nullsFirst().op("uuid_ops")),
+	uniqueIndex("agent_reports_resumes_uq").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.resumesReportId.asc().nullsLast().op("uuid_ops")).where(sql`(resumes_report_id IS NOT NULL)`),
+	index("agent_reports_running_idx").using("btree", table.leaseUntil.asc().nullsLast().op("timestamptz_ops")).where(sql`(status = 'running'::text)`),
+	uniqueIndex("agent_reports_scheduled_uq").using("btree", table.organizationId.asc().nullsLast().op("date_ops"), table.taskKey.asc().nullsLast().op("date_ops"), table.scheduledFor.asc().nullsLast().op("text_ops")).where(sql`(origin = 'scheduled'::text)`),
 	index("agent_reports_worker_instance_idx").using("btree", table.workerInstanceId.asc().nullsLast().op("uuid_ops")).where(sql`(status = 'running'::text)`),
 	index("agent_reports_worker_instance_ref_idx").using("btree", table.workerInstanceId.asc().nullsLast().op("uuid_ops")).where(sql`(worker_instance_id IS NOT NULL)`),
-	foreignKey({
-			columns: [table.workerInstanceId],
-			foreignColumns: [workerInstances.id],
-			name: "agent_reports_worker_instance_id_fkey"
-		}),
-	check("agent_reports_worker_instance_ck", sql`(worker_instance_id IS NULL) OR (started_at IS NOT NULL)`),
-	uniqueIndex("agent_reports_resumes_uq").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.resumesReportId.asc().nullsLast().op("uuid_ops")).where(sql`(resumes_report_id IS NOT NULL)`),
-	foreignKey({
-			columns: [table.organizationId, table.resumesReportId],
-			foreignColumns: [table.organizationId, table.id],
-			name: "agent_reports_resumes_report_fkey"
-		}),
-	check("agent_reports_resumes_ck", sql`(resumes_report_id IS NULL) OR ((origin = 'manual'::text) AND (resumes_report_id <> id))`),
-	uniqueIndex("agent_reports_active_agent_task_uq").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.agentTaskId.asc().nullsLast().op("uuid_ops")).where(sql`((status = ANY (ARRAY['queued'::text, 'running'::text])) AND (agent_task_id IS NOT NULL))`),
-	uniqueIndex("agent_reports_active_initiative_uq").using("btree", table.organizationId.asc().nullsLast().op("text_ops"), table.taskKey.asc().nullsLast().op("uuid_ops"), table.initiativeId.asc().nullsLast().op("text_ops")).where(sql`((status = ANY (ARRAY['queued'::text, 'running'::text])) AND (initiative_id IS NOT NULL))`),
-	uniqueIndex("agent_reports_active_mail_candidate_uq").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.taskKey.asc().nullsLast().op("text_ops"), table.mailCandidateId.asc().nullsLast().op("text_ops")).where(sql`((status = ANY (ARRAY['queued'::text, 'running'::text])) AND (mail_candidate_id IS NOT NULL))`),
-	uniqueIndex("agent_reports_active_opportunity_uq").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.taskKey.asc().nullsLast().op("text_ops"), table.opportunityId.asc().nullsLast().op("text_ops")).where(sql`((status = ANY (ARRAY['queued'::text, 'running'::text])) AND (opportunity_id IS NOT NULL))`),
-	uniqueIndex("agent_reports_active_subject_uq").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.taskKey.asc().nullsLast().op("text_ops"), table.leadId.asc().nullsLast().op("uuid_ops")).where(sql`((status = ANY (ARRAY['queued'::text, 'running'::text])) AND (lead_id IS NOT NULL))`),
-	uniqueIndex("agent_reports_active_uq").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.taskKey.asc().nullsLast().op("text_ops")).where(sql`((status = ANY (ARRAY['queued'::text, 'running'::text])) AND (lead_id IS NULL) AND (mail_candidate_id IS NULL) AND (opportunity_id IS NULL) AND (initiative_id IS NULL) AND (agent_task_id IS NULL))`),
-	index("agent_reports_agent_task_idx").using("btree", table.organizationId.asc().nullsLast().op("timestamptz_ops"), table.agentTaskId.asc().nullsLast().op("uuid_ops"), table.requestedAt.desc().nullsFirst().op("timestamptz_ops"), table.id.desc().nullsFirst().op("timestamptz_ops")).where(sql`(agent_task_id IS NOT NULL)`),
-	index("agent_reports_initiative_idx").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.initiativeId.asc().nullsLast().op("uuid_ops"), table.requestedAt.desc().nullsFirst().op("timestamptz_ops"), table.id.desc().nullsFirst().op("uuid_ops")).where(sql`(initiative_id IS NOT NULL)`),
-	index("agent_reports_lead_idx").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.leadId.asc().nullsLast().op("timestamptz_ops"), table.requestedAt.desc().nullsFirst().op("uuid_ops")).where(sql`(lead_id IS NOT NULL)`),
-	index("agent_reports_mail_candidate_idx").using("btree", table.organizationId.asc().nullsLast().op("timestamptz_ops"), table.mailCandidateId.asc().nullsLast().op("uuid_ops"), table.requestedAt.desc().nullsFirst().op("timestamptz_ops"), table.id.desc().nullsFirst().op("timestamptz_ops")).where(sql`(mail_candidate_id IS NOT NULL)`),
-	index("agent_reports_opportunity_idx").using("btree", table.organizationId.asc().nullsLast().op("timestamptz_ops"), table.opportunityId.asc().nullsLast().op("timestamptz_ops"), table.requestedAt.desc().nullsFirst().op("uuid_ops"), table.id.desc().nullsFirst().op("timestamptz_ops")).where(sql`(opportunity_id IS NOT NULL)`),
-	index("agent_reports_period_idx").using("btree", table.organizationId.asc().nullsLast().op("text_ops"), table.taskKey.asc().nullsLast().op("int2_ops"), table.periodYear.asc().nullsLast().op("int2_ops"), table.requestedAt.desc().nullsFirst().op("int2_ops"), table.id.desc().nullsFirst().op("text_ops")).where(sql`(period_year IS NOT NULL)`),
-	index("agent_reports_recent_idx").using("btree", table.organizationId.asc().nullsLast().op("timestamptz_ops"), table.requestedAt.desc().nullsFirst().op("timestamptz_ops")),
-	index("agent_reports_running_idx").using("btree", table.leaseUntil.asc().nullsLast().op("timestamptz_ops")).where(sql`(status = 'running'::text)`),
-	uniqueIndex("agent_reports_scheduled_uq").using("btree", table.organizationId.asc().nullsLast().op("text_ops"), table.taskKey.asc().nullsLast().op("uuid_ops"), table.scheduledFor.asc().nullsLast().op("date_ops")).where(sql`(origin = 'scheduled'::text)`),
-	foreignKey({
-			columns: [table.organizationId],
-			foreignColumns: [organizations.id],
-			name: "agent_reports_organization_id_fkey"
-		}),
 	foreignKey({
 			columns: [table.organizationId, table.agentId],
 			foreignColumns: [agents.organizationId, agents.id],
 			name: "agent_reports_agent_id_fkey"
 		}),
 	foreignKey({
-			columns: [table.organizationId, table.requestedBy],
-			foreignColumns: [users.organizationId, users.id],
-			name: "agent_reports_requested_by_fkey"
+			columns: [table.organizationId, table.agentTaskId],
+			foreignColumns: [agentTasks.organizationId, agentTasks.id],
+			name: "agent_reports_agent_task_id_fkey"
 		}),
 	foreignKey({
-			columns: [table.organizationId, table.modelEntryId],
-			foreignColumns: [modelCatalogEntries.organizationId, modelCatalogEntries.id],
-			name: "agent_reports_model_entry_id_fkey"
+			columns: [table.organizationId, table.commercialChainId],
+			foreignColumns: [commercialChains.organizationId, commercialChains.id],
+			name: "agent_reports_commercial_chain_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId, table.initiativeId],
+			foreignColumns: [initiatives.organizationId, initiatives.id],
+			name: "agent_reports_initiative_id_fkey"
 		}),
 	foreignKey({
 			columns: [table.organizationId, table.leadId],
@@ -3624,39 +3675,104 @@ export const agentReports = pgTable("agent_reports", {
 			name: "agent_reports_mail_candidate_id_fkey"
 		}),
 	foreignKey({
+			columns: [table.organizationId, table.modelEntryId],
+			foreignColumns: [modelCatalogEntries.organizationId, modelCatalogEntries.id],
+			name: "agent_reports_model_entry_id_fkey"
+		}),
+	foreignKey({
 			columns: [table.organizationId, table.opportunityId],
 			foreignColumns: [opportunities.organizationId, opportunities.id],
 			name: "agent_reports_opportunity_id_fkey"
 		}),
 	foreignKey({
-			columns: [table.organizationId, table.initiativeId],
-			foreignColumns: [initiatives.organizationId, initiatives.id],
-			name: "agent_reports_initiative_id_fkey"
+			columns: [table.organizationId],
+			foreignColumns: [organizations.id],
+			name: "agent_reports_organization_id_fkey"
 		}),
 	foreignKey({
-			columns: [table.organizationId, table.agentTaskId],
-			foreignColumns: [agentTasks.organizationId, agentTasks.id],
-			name: "agent_reports_agent_task_id_fkey"
+			columns: [table.organizationId, table.requestedBy],
+			foreignColumns: [users.organizationId, users.id],
+			name: "agent_reports_requested_by_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId, table.resumesReportId],
+			foreignColumns: [table.organizationId, table.id],
+			name: "agent_reports_resumes_report_fkey"
+		}),
+	foreignKey({
+			columns: [table.workerInstanceId],
+			foreignColumns: [workerInstances.id],
+			name: "agent_reports_worker_instance_id_fkey"
 		}),
 	unique("agent_reports_organization_id_id_uq").on(table.id, table.organizationId),
-	check("agent_reports_task_key_ck", sql`task_key ~ '^[a-z][a-z0-9_]{0,29}\.[a-z][a-z0-9_]{0,39}$'::text`),
-	check("agent_reports_status_ck", sql`status = ANY (ARRAY['queued'::text, 'running'::text, 'completed'::text, 'failed'::text, 'denied'::text])`),
-	check("agent_reports_outcome_ck", sql`((status = ANY (ARRAY['failed'::text, 'denied'::text])) = (outcome_code IS NOT NULL)) AND ((outcome_code IS NULL) OR (outcome_code ~ '^[A-Z][A-Z0-9_]{0,59}$'::text))`),
-	check("agent_reports_input_ck", sql`((input IS NULL) = (input_hash IS NULL)) AND ((input IS NULL) = (started_at IS NULL)) AND ((input IS NULL) OR (jsonb_typeof(input) = 'object'::text)) AND ((input_hash IS NULL) OR (input_hash ~ '^[0-9a-f]{64}$'::text))`),
-	check("agent_reports_started_ck", sql`((status <> 'queued'::text) OR (started_at IS NULL)) AND ((status <> ALL (ARRAY['running'::text, 'completed'::text])) OR (started_at IS NOT NULL))`),
-	check("agent_reports_output_ck", sql`((status = 'completed'::text) = (output IS NOT NULL)) AND ((output IS NULL) OR (jsonb_typeof(output) = 'object'::text))`),
-	check("agent_reports_finished_ck", sql`(status = ANY (ARRAY['completed'::text, 'failed'::text, 'denied'::text])) = (finished_at IS NOT NULL)`),
-	check("agent_reports_lease_ck", sql`(status = 'running'::text) = (lease_until IS NOT NULL)`),
-	check("agent_reports_times_ck", sql`((started_at IS NULL) OR (started_at >= requested_at)) AND ((finished_at IS NULL) OR (finished_at >= COALESCE(started_at, requested_at))) AND ((lease_until IS NULL) OR (lease_until > started_at))`),
-	check("agent_reports_region_ck", sql`(region IS NULL) OR (region = ANY (ARRAY['local'::text, 'eu'::text, 'us'::text]))`),
-	check("agent_reports_cost_ck", sql`((estimated_cost IS NULL) = (currency IS NULL)) AND (COALESCE(estimated_cost, (0)::numeric) >= (0)::numeric) AND ((currency IS NULL) OR (currency = ANY (ARRAY['USD'::text, 'EUR'::text])))`),
-	check("agent_reports_model_ck", sql`((status <> 'completed'::text) OR ((model_entry_id IS NOT NULL) AND (region IS NOT NULL) AND (forced IS NOT NULL) AND (estimated_cost IS NOT NULL) AND (cardinality(model_call_ids) >= 1))) AND ((status <> ALL (ARRAY['queued'::text, 'running'::text])) OR ((model_entry_id IS NULL) AND (region IS NULL) AND (forced IS NULL) AND (estimated_cost IS NULL) AND (cardinality(model_call_ids) = 0)))`),
 	check("agent_reports_calls_ck", sql`(cardinality(model_call_ids) <= 10) AND (array_position(model_call_ids, NULL::uuid) IS NULL)`),
-	check("agent_reports_period_year_ck", sql`((task_key = 'cfo.commentary'::text) = (period_year IS NOT NULL)) AND ((period_year IS NULL) OR (((period_year >= 2000) AND (period_year <= 2099)) AND (origin = 'manual'::text)))`),
+	check("agent_reports_cost_ck", sql`((estimated_cost IS NULL) = (currency IS NULL)) AND (COALESCE(estimated_cost, (0)::numeric) >= (0)::numeric) AND ((currency IS NULL) OR (currency = ANY (ARRAY['USD'::text, 'EUR'::text])))`),
+	check("agent_reports_finished_ck", sql`(status = ANY (ARRAY['completed'::text, 'failed'::text, 'denied'::text])) = (finished_at IS NOT NULL)`),
+	check("agent_reports_input_ck", sql`((input IS NULL) = (input_hash IS NULL)) AND ((input IS NULL) = (started_at IS NULL)) AND ((input IS NULL) OR (jsonb_typeof(input) = 'object'::text)) AND ((input_hash IS NULL) OR (input_hash ~ '^[0-9a-f]{64}$'::text))`),
+	check("agent_reports_lease_ck", sql`(status = 'running'::text) = (lease_until IS NOT NULL)`),
+	check("agent_reports_model_ck", sql`((status <> 'completed'::text) OR ((model_entry_id IS NOT NULL) AND (region IS NOT NULL) AND (forced IS NOT NULL) AND (estimated_cost IS NOT NULL) AND (cardinality(model_call_ids) >= 1))) AND ((status <> ALL (ARRAY['queued'::text, 'running'::text])) OR ((model_entry_id IS NULL) AND (region IS NULL) AND (forced IS NULL) AND (estimated_cost IS NULL) AND (cardinality(model_call_ids) = 0)))`),
 	check("agent_reports_origin_ck", sql`(origin = ANY (ARRAY['manual'::text, 'scheduled'::text, 'heartbeat'::text])) AND ((origin = 'scheduled'::text) = (scheduled_for IS NOT NULL)) AND ((origin <> 'heartbeat'::text) OR (agent_task_id IS NOT NULL))`),
+	check("agent_reports_outcome_ck", sql`((status = ANY (ARRAY['failed'::text, 'denied'::text])) = (outcome_code IS NOT NULL)) AND ((outcome_code IS NULL) OR (outcome_code ~ '^[A-Z][A-Z0-9_]{0,59}$'::text))`),
+	check("agent_reports_output_checks_ck", sql`((output_checks IS NULL) OR ((status = 'completed'::text) AND (jsonb_typeof(output_checks) = 'object'::text))) AND ((task_key <> ALL (ARRAY['cmo.lead_qualification'::text, 'cmo.mail_triage'::text, 'cmo.offer_draft'::text, 'cto.offer_estimate'::text, 'cfo.offer_review'::text, 'ceo.offer_assessment'::text, 'ceo.evening_report'::text, 'cfo.commentary'::text, 'rnd.weekly_review'::text, 'rnd.initiative_dossier'::text, 'cmo.initiative_review'::text, 'cto.initiative_review'::text, 'cfo.initiative_review'::text, 'ceo.initiative_recommendation'::text, 'ceo.task_update'::text, 'cfo.task_update'::text, 'cmo.task_update'::text, 'cto.task_update'::text, 'rnd.task_update'::text, 'ceo.task_planning'::text])) OR (status <> 'completed'::text) OR (output_checks IS NOT NULL))`),
+	check("agent_reports_output_ck", sql`((status = 'completed'::text) = (output IS NOT NULL)) AND ((output IS NULL) OR (jsonb_typeof(output) = 'object'::text))`),
+	check("agent_reports_period_year_ck", sql`((task_key = 'cfo.commentary'::text) = (period_year IS NOT NULL)) AND ((period_year IS NULL) OR (((period_year >= 2000) AND (period_year <= 2099)) AND (origin = 'manual'::text)))`),
+	check("agent_reports_region_ck", sql`(region IS NULL) OR (region = ANY (ARRAY['local'::text, 'eu'::text, 'us'::text]))`),
+	check("agent_reports_resumes_ck", sql`(resumes_report_id IS NULL) OR ((origin = 'manual'::text) AND (resumes_report_id <> id))`),
+	check("agent_reports_started_ck", sql`((status <> 'queued'::text) OR (started_at IS NULL)) AND ((status <> ALL (ARRAY['running'::text, 'completed'::text])) OR (started_at IS NOT NULL))`),
+	check("agent_reports_status_ck", sql`status = ANY (ARRAY['queued'::text, 'running'::text, 'completed'::text, 'failed'::text, 'denied'::text])`),
 	check("agent_reports_subject_ck", sql`((task_key = 'cmo.lead_qualification'::text) = (lead_id IS NOT NULL)) AND ((task_key = 'cmo.mail_triage'::text) = (mail_candidate_id IS NOT NULL)) AND ((task_key = ANY (ARRAY['cmo.offer_draft'::text, 'cto.offer_estimate'::text, 'cfo.offer_review'::text, 'ceo.offer_assessment'::text])) = (opportunity_id IS NOT NULL)) AND ((task_key = ANY (ARRAY['rnd.initiative_dossier'::text, 'cmo.initiative_review'::text, 'cto.initiative_review'::text, 'cfo.initiative_review'::text, 'ceo.initiative_recommendation'::text])) = (initiative_id IS NOT NULL)) AND ((task_key = ANY (ARRAY['ceo.task_update'::text, 'cfo.task_update'::text, 'cmo.task_update'::text, 'cto.task_update'::text, 'rnd.task_update'::text])) = (agent_task_id IS NOT NULL))`),
 	check("agent_reports_subject_origin_ck", sql`((lead_id IS NULL) AND (mail_candidate_id IS NULL) AND (opportunity_id IS NULL) AND (initiative_id IS NULL) AND (agent_task_id IS NULL)) OR (origin = 'manual'::text) OR ((origin = 'heartbeat'::text) AND (agent_task_id IS NOT NULL))`),
-	check("agent_reports_output_checks_ck", sql`((output_checks IS NULL) OR ((status = 'completed'::text) AND (jsonb_typeof(output_checks) = 'object'::text))) AND ((task_key <> ALL (ARRAY['cmo.lead_qualification'::text, 'cmo.mail_triage'::text, 'cmo.offer_draft'::text, 'cto.offer_estimate'::text, 'cfo.offer_review'::text, 'ceo.offer_assessment'::text, 'ceo.evening_report'::text, 'cfo.commentary'::text, 'rnd.weekly_review'::text, 'rnd.initiative_dossier'::text, 'cmo.initiative_review'::text, 'cto.initiative_review'::text, 'cfo.initiative_review'::text, 'ceo.initiative_recommendation'::text, 'ceo.task_update'::text, 'cfo.task_update'::text, 'cmo.task_update'::text, 'cto.task_update'::text, 'rnd.task_update'::text, 'ceo.task_planning'::text])) OR (status <> 'completed'::text) OR (output_checks IS NOT NULL))`),
+	check("agent_reports_task_key_ck", sql`task_key ~ '^[a-z][a-z0-9_]{0,29}\.[a-z][a-z0-9_]{0,39}$'::text`),
+	check("agent_reports_times_ck", sql`((started_at IS NULL) OR (started_at >= requested_at)) AND ((finished_at IS NULL) OR (finished_at >= COALESCE(started_at, requested_at))) AND ((lease_until IS NULL) OR (lease_until > started_at))`),
+	check("agent_reports_worker_instance_ck", sql`(worker_instance_id IS NULL) OR (started_at IS NOT NULL)`),
+]);
+
+export const commercialChainEvents = pgTable("commercial_chain_events", {
+	id: uuid().defaultRandom().primaryKey().notNull(),
+	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
+	seq: bigint({ mode: "number" }).generatedAlwaysAsIdentity({ name: "commercial_chain_events_seq_seq", startWith: 1, increment: 1, minValue: 1, maxValue: 9223372036854775807, cache: 1 }),
+	organizationId: uuid("organization_id").notNull(),
+	chainId: uuid("chain_id").notNull(),
+	kind: text().notNull(),
+	step: text(),
+	reportId: uuid("report_id"),
+	proposalId: uuid("proposal_id"),
+	code: text(),
+	maxCostEur: numeric("max_cost_eur", { precision: 14, scale:  4 }),
+	committedEur: numeric("committed_eur", { precision: 14, scale:  4 }),
+	actorUserId: uuid("actor_user_id"),
+	at: timestamp({ withTimezone: true, mode: 'string' }).default(sql`clock_timestamp()`).notNull(),
+}, (table) => [
+	index("commercial_chain_events_chain_idx").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.chainId.asc().nullsLast().op("int8_ops"), table.seq.asc().nullsLast().op("uuid_ops")),
+	foreignKey({
+			columns: [table.organizationId, table.actorUserId],
+			foreignColumns: [users.organizationId, users.id],
+			name: "commercial_chain_events_actor_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId, table.chainId],
+			foreignColumns: [commercialChains.organizationId, commercialChains.id],
+			name: "commercial_chain_events_chain_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId],
+			foreignColumns: [organizations.id],
+			name: "commercial_chain_events_organization_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId, table.proposalId],
+			foreignColumns: [proposals.organizationId, proposals.id],
+			name: "commercial_chain_events_proposal_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId, table.reportId],
+			foreignColumns: [agentReports.organizationId, agentReports.id],
+			name: "commercial_chain_events_report_fkey"
+		}),
+	check("commercial_chain_events_code_ck", sql`(code IS NULL) OR (code ~ '^[A-Z][A-Z0-9_]{0,59}$'::text)`),
+	check("commercial_chain_events_kind_ck", sql`kind = ANY (ARRAY['started'::text, 'step_queued'::text, 'proposal_created'::text, 'ready_for_consent'::text, 'stopped'::text, 'cancelled'::text])`),
+	check("commercial_chain_events_shape_ck", sql`((kind <> ALL (ARRAY['started'::text, 'cancelled'::text])) OR (actor_user_id IS NOT NULL)) AND ((kind <> 'step_queued'::text) OR ((step IS NOT NULL) AND (step <> 'proposal_version'::text) AND (report_id IS NOT NULL) AND (max_cost_eur IS NOT NULL) AND (max_cost_eur >= (0)::numeric) AND (committed_eur IS NOT NULL))) AND ((kind <> 'proposal_created'::text) OR (proposal_id IS NOT NULL)) AND ((kind <> 'stopped'::text) OR (code IS NOT NULL))`),
+	check("commercial_chain_events_step_ck", sql`(step IS NULL) OR (step = ANY (ARRAY['cmo.lead_qualification'::text, 'cmo.offer_draft'::text, 'proposal_version'::text, 'cto.offer_estimate'::text, 'cfo.offer_review'::text, 'ceo.offer_assessment'::text]))`),
 ]);
 
 export const manualBaselineVersions = pgTable("manual_baseline_versions", {

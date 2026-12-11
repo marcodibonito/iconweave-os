@@ -978,6 +978,21 @@ Stato: deciso dal proprietario.
   - Quando D04 sarà decisa, `POST /actions` riceverà le richieste degli agenti con il loro token e passerà dal Governor e
     dal Tool Gateway come ogni altra azione.
 
+## Catena commerciale avviata dal proprietario (11 dicembre 2026)
+
+Stato: realizzata (puntata 82); nessuna catena vera ancora avviata.
+
+- **Contesto.** I passi dell'UC 01 (baseline, sezione 17) esistevano, ma il proprietario li chiedeva uno per uno e creava a
+  mano la versione dalla bozza del CMO.
+- **Decisione.** Il proprietario avvia la catena su una trattativa, con un tetto in euro scelto da lui. I passi partono in
+  fila sulla strada dei rapporti; la versione in bozza la scrive il codice con le stesse regole del clic «Crea la versione
+  dalla bozza». La catena si ferma all'offerta pronta per il consenso.
+- **Conseguenze.**
+  - L'invio resta un clic del proprietario con il consenso L2; la catena non crea email, consensi né azioni.
+  - Ogni arresto è definitivo, mai un nuovo tentativo; il proprietario può annullare in ogni momento.
+  - Da confermare: la catena non porta la trattativa allo stadio «proposta»; la versione nasce senza «valida fino al»; una
+    versione scritta resta anche se la catena si ferma dopo.
+
 ## Deleghe a gradi del CEO: struttura pronta, nessuna concessa (10 dicembre 2026)
 
 Stato: il proprietario ha chiesto di costruire le deleghe; i valori sono proposti e non approvati. D06 resta aperta.

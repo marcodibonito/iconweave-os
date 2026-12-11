@@ -3,6 +3,7 @@ import {
   type BudgetDenyCode,
   type BudgetLimits,
   budgetLimitsOf,
+  chainStepFits,
   comparisonCapAllows,
   decideBudget,
   delegatedTaskCallFits,
@@ -13,6 +14,7 @@ import {
   romeMonthWindow,
 } from '@iconweave/core';
 import { and, desc, eq, sql } from 'drizzle-orm';
+import { readChainReportBudget } from './commercial-chains.js';
 import { readDelegatedReportBudget } from './delegations.js';
 import type { Database } from './index.js';
 import { modelBudgetVersions, modelCalls } from './generated/schema.js';
@@ -132,8 +134,11 @@ export type ModelReservation =
   | {
       status: 'denied';
       callId: string;
-      /** `TASK_BUDGET_REACHED`: tetto del compito aperto con una delega (puntata 80), solo per il battito. */
-      code: BudgetDenyCode | 'TASK_BUDGET_REACHED';
+      /**
+       * `TASK_BUDGET_REACHED`: tetto del compito aperto con una delega (puntata 80), solo per il battito;
+       * `CHAIN_BUDGET_REACHED`: residuo del tetto della catena commerciale (puntata 82), solo per i suoi passi.
+       */
+      code: BudgetDenyCode | 'TASK_BUDGET_REACHED' | 'CHAIN_BUDGET_REACHED';
       /** Versione del tetto letta, se c'era. */
       limits: BudgetLimits | null;
       reservationEur: bigint | null;
@@ -229,6 +234,20 @@ export async function reserveModelCall(
         now,
       });
       return { status: 'denied', callId, code: 'TASK_BUDGET_REACHED', limits, reservationEur: decision.reservationEur };
+    }
+    // Passo di una catena commerciale (puntata 82): la chiamata parte solo se la prenotazione sta nel residuo del tetto
+    // della catena, sotto lo stesso lock (anche il trigger `model_calls_chain_cap_guard`).
+    const chainBudget = target.agentReportId ? await readChainReportBudget(tx, organizationId, target.agentReportId) : null;
+    if (chainBudget && !chainStepFits({ capEur: chainBudget.capEur, committedEur: chainBudget.committedEur, stepMaxEur: decision.reservationEur })) {
+      const callId = await recordDeniedModelCall(tx, {
+        organizationId,
+        agentKey: input.agentKey,
+        taskKey: input.taskKey,
+        denyCode: 'CHAIN_BUDGET_REACHED',
+        target,
+        now,
+      });
+      return { status: 'denied', callId, code: 'CHAIN_BUDGET_REACHED', limits, reservationEur: decision.reservationEur };
     }
     const [created] = await tx
       .insert(modelCalls)
