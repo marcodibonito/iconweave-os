@@ -4,6 +4,8 @@
 // nota facoltativa e, solo con Go o Go limitato, per ogni evidenza del sistema non soddisfatta o non valutabile una
 // casella di conferma; le condizioni per ripresentarsi solo con No-Go. La conferma ripete decisione ed evidenze. Qui
 // non si decide nulla: l'API ricontrolla le evidenze di adesso e rifiuta un Go che non le conferma esattamente.
+// Dalla puntata 83 il modulo offre, solo se ci sono, le note scritte nella guida al verbale: le inserisce un clic del
+// proprietario nei soli campi delle note, mai le caselle né gli altri campi (components/gate-guide-notes.tsx).
 import type { GateDecisionValue, GateDetailResponse } from '@iconweave/contracts';
 import { useState } from 'react';
 import { formatDate } from '../lib/format';
@@ -22,6 +24,7 @@ import {
   TextAreaField,
   TextField,
 } from './form';
+import { GateGuideNotesImport } from './gate-guide-notes';
 
 const value = (data: FormData, name: string): string => {
   const raw = data.get(name);
@@ -93,6 +96,9 @@ export function GateDecisionForm({
       <TextAreaField name="reason" label="Motivo" required rows={3} maxLength={2000} counter={{ maxChars: 2000 }} hint="Obbligatorio: finisce nell’audit." />
 
       <FieldGroup legend="Evidenze che attesti tu">
+        <div className="ui-field-wide">
+          <GateGuideNotesImport gate={gate.gateKey} codes={ownerCodes} />
+        </div>
         {ownerCodes.length === 0 ? (
           <p className="card-note">Nessuna evidenza da attestare per questo gate.</p>
         ) : (

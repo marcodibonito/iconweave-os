@@ -134,12 +134,19 @@ describe('etichette lunghe dei rapporti', () => {
   it('nessun\'altra regola cambia il nowrap delle etichette in generale', () => {
     const offending = [...code.matchAll(/white-space:\s*normal/g)]
       .map((match) => selectorAt(match.index ?? 0))
-      .filter((selector) => /\.ui-pill\b/.test(selector) && selector !== '.report-level .ui-pill' && selector !== '.ui-collapsible-status .ui-pill' && selector !== '.interrupted-table .ui-pill' && selector !== '.go-no-go-table .ui-pill' && selector !== '.calls-table .ui-pill' && !selector.startsWith('.delegation-table .ui-pill, '));
+      .filter((selector) => /\.ui-pill\b/.test(selector) && selector !== '.report-level .ui-pill' && selector !== '.ui-collapsible-status .ui-pill' && selector !== '.interrupted-table .ui-pill' && selector !== '.go-no-go-table .ui-pill' && selector !== '.calls-table .ui-pill' && selector !== '.gate-guide .ui-pill' && !selector.startsWith('.delegation-table .ui-pill, '));
     expect(offending).toEqual([]);
   });
 
   it('dossier del Go/No-Go: le etichette delle tabelle vanno a capo tra le parole (a 375 px non escono)', () => {
     expect(rule('.go-no-go-table .ui-pill')).toContain('white-space: normal');
+  });
+
+  it('guida al verbale (puntata 83): etichette, nomi dei file e comandi vanno a capo (a 375 px nulla scorre di lato)', () => {
+    expect(rule('.gate-guide .ui-pill')).toContain('white-space: normal');
+    expect(rule('.gate-guide-code')).toContain('overflow-wrap: anywhere');
+    expect(rule('.gate-guide-item')).toContain('min-width: 0');
+    expect(rule('.gate-guide-decisions')).toContain('minmax(min(100%, 18rem), 1fr)');
   });
 });
 
