@@ -26,13 +26,25 @@ export const OUTBOUND_MAIL_OPERATION = 'mail.message.send';
 
 /**
  * Origini: scritta a mano (`manual`), sollecito dal modello (`payment_reminder`), versione dell'offerta composta dal
- * codice (`proposal`, puntata 37: testo dalla versione, destinatario tra gli indirizzi della trattativa).
+ * codice (`proposal`, puntata 37: testo dalla versione, destinatario tra gli indirizzi della trattativa), proposta da
+ * un agente in un suo compito (`agent_task`, puntata 85: testo del modello controllato dal codice, destinatario tra gli
+ * indirizzi del collegamento del compito, a nome dell'agente del compito).
  */
-export const OUTBOUND_EMAIL_ORIGINS = ['manual', 'payment_reminder', 'proposal'] as const;
+export const OUTBOUND_EMAIL_ORIGINS = ['manual', 'payment_reminder', 'proposal', 'agent_task'] as const;
 export type OutboundEmailOrigin = (typeof OUTBOUND_EMAIL_ORIGINS)[number];
 
-/** Agente a nome del quale parte la email, per origine: ognuno ha bisogno della propria capability L2. */
-export const OUTBOUND_EMAIL_AGENT_KEYS: Readonly<Record<OutboundEmailOrigin, string>> = {
+/** Origini preparate dal proprietario, ognuna a nome di un agente fisso. */
+export const OUTBOUND_EMAIL_OWNER_ORIGINS = ['manual', 'payment_reminder', 'proposal'] as const;
+export type OutboundEmailOwnerOrigin = (typeof OUTBOUND_EMAIL_OWNER_ORIGINS)[number];
+
+/** Agenti che possono proporre un'email in un loro compito (origine `agent_task`). */
+export const OUTBOUND_EMAIL_TASK_AGENT_KEYS = ['ceo', 'cfo', 'cmo', 'cto', 'rnd'] as const;
+
+/**
+ * Agente a nome del quale parte la email, per origine preparata dal proprietario: ognuno ha bisogno della propria
+ * capability L2. Per l'origine `agent_task` l'agente è quello del compito (`OUTBOUND_EMAIL_TASK_AGENT_KEYS`).
+ */
+export const OUTBOUND_EMAIL_AGENT_KEYS: Readonly<Record<OutboundEmailOwnerOrigin, string>> = {
   manual: 'cmo',
   payment_reminder: 'cfo',
   proposal: 'cmo',
@@ -335,7 +347,7 @@ export type OutboundEmailCreateInput = z.input<typeof outboundEmailCreateSchema>
 export const outboundEmailListQuerySchema = z.strictObject({
   limit: listQueryShape.limit,
   offset: listQueryShape.offset,
-  origin: z.enum(OUTBOUND_EMAIL_ORIGINS, 'Origine non valida: manual, payment_reminder o proposal').optional(),
+  origin: z.enum(OUTBOUND_EMAIL_ORIGINS, 'Origine non valida: manual, payment_reminder, proposal o agent_task').optional(),
   state: z.enum(OUTBOUND_EMAIL_STATE_FILTERS, 'Stato non valido').optional(),
   clientId: idSchema.optional(),
   contactId: idSchema.optional(),
@@ -344,6 +356,8 @@ export const outboundEmailListQuerySchema = z.strictObject({
   /** Email delle offerte di una trattativa, o di una sola versione. */
   opportunityId: idSchema.optional(),
   proposalId: idSchema.optional(),
+  /** Email proposte dall'agente di un compito (puntata 85). */
+  agentTaskId: idSchema.optional(),
 });
 export type OutboundEmailListQuery = z.output<typeof outboundEmailListQuerySchema>;
 
@@ -444,6 +458,16 @@ export interface OutboundProposalRef {
   current: boolean;
 }
 
+/** Compito dell'agente di una email `agent_task` (puntata 85). */
+export interface OutboundAgentTaskRef {
+  agentTaskId: string;
+  /** Titolo attuale del compito. */
+  title: string;
+  agentKey: string;
+  /** Aggiornamento del compito che l'ha proposta. */
+  reportId: string | null;
+}
+
 export interface OutboundEmailResponse {
   id: string;
   origin: OutboundEmailOrigin;
@@ -470,6 +494,8 @@ export interface OutboundEmailResponse {
   reminder: OutboundReminderSummary | null;
   /** Solo per l'origine `proposal`. */
   proposal: OutboundProposalRef | null;
+  /** Solo per l'origine `agent_task`. */
+  agentTask: OutboundAgentTaskRef | null;
   /** Il PDF allegato (solo email d'offerta preparate dal 20/11/2026); null se l'email non ha allegati. */
   attachment: OutboundEmailAttachmentResponse | null;
 }

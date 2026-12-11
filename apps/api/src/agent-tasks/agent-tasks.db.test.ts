@@ -60,6 +60,7 @@ describe('compiti', () => {
       deadline: '2026-11-20',
       daysToDeadline: 7,
       heartbeatEnabled: true,
+      mayProposeEmail: false,
       noteCount: 0,
       editable: true,
       notesOpen: true,
@@ -127,6 +128,20 @@ describe('compiti', () => {
     const notes = await api<AgentTaskNoteListResponse>(`/tasks/${task.id}/notes`);
     expect(notes.body.total).toBe(1);
     expect((await api<AgentTaskDetailResponse>(`/tasks/${task.id}`)).body.noteCount).toBe(1);
+  });
+
+  it('permesso di proporre email: spento per difetto, scelto alla creazione o dalla modifica, mai in un cambio di stato', async () => {
+    const on = await create({ mayProposeEmail: true });
+    expect(on.mayProposeEmail).toBe(true);
+    const off = await api<Detail>(`/tasks/${on.id}`, { method: 'PATCH', body: { expectedVersion: 1, mayProposeEmail: false } });
+    expect(off.status, JSON.stringify(off.body)).toBe(200);
+    expect(off.body).toMatchObject({ mayProposeEmail: false, version: 2 });
+    const moved = await move(on.id, { to: 'in_progress', expectedVersion: 2, mayProposeEmail: true });
+    expect(moved.status).toBe(422);
+    expect(moved.body).toMatchObject({ code: 'AGENT_TASK_EMAIL_CHOICE_NOT_ALLOWED', field: 'mayProposeEmail' });
+    expect((await api<AgentTaskDetailResponse>(`/tasks/${on.id}`)).body).toMatchObject({ mayProposeEmail: false, status: 'open' });
+    const wrong = await api<ErrorResponse>('/tasks', { body: { agentKey: 'cfo', title: 'T', description: 'D', mayProposeEmail: 'sì' } });
+    expect(wrong.status).toBe(400);
   });
 
   it('elenco con i filtri', async () => {

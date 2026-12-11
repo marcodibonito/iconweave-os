@@ -17,6 +17,7 @@ import {
   OUTBOUND_STATE,
   SEND_CONFIGURED,
 } from '../lib/outbound-email-labels';
+import { AgentTaskOrigin } from './agent-task-actions';
 import { MailIcon } from './icons';
 import { MailSubject } from './mail-text';
 import { ButtonLink, type Column, DataList, DataTable, EmptyState, Notice, Pill } from './ui';
@@ -69,7 +70,11 @@ export function OutboundEmailsTable({ rows, caption, compact = false }: { rows: 
     },
     ...(compact ? [] : [{ header: 'A chi', cell: (email: OutboundEmailResponse) => <OutboundRecipient email={email} /> }]),
     { header: 'Oggetto', cell: (email) => <MailSubject subject={email.subject} /> },
-    { header: 'Origine', cell: (email) => (email.proposal ? `Offerta v${email.proposal.version}` : (OUTBOUND_ORIGIN[email.origin]?.label ?? email.origin)) },
+    {
+      header: 'Origine',
+      cell: (email) =>
+        email.proposal ? `Offerta v${email.proposal.version}` : email.agentTask ? `${OUTBOUND_ORIGIN.agent_task.label}: ${email.agentTask.title}` : (OUTBOUND_ORIGIN[email.origin]?.label ?? email.origin),
+    },
     { header: 'Stato', cell: (email) => <OutboundStateCell state={email.state} /> },
   ];
   return <DataTable caption={caption} rows={rows} columns={columns} rowKey={(email) => email.id} />;
@@ -211,7 +216,8 @@ export function OutboundEmailFacts({ email }: { email: OutboundEmailResponse }) 
         { label: 'Destinatario', value: <OutboundRecipient email={email} /> },
         { label: 'Origine', value: OUTBOUND_ORIGIN[email.origin]?.label ?? email.origin },
         { label: 'A nome di', value: `Agente ${email.agentKey}` },
-        { label: 'Preparata', value: `${formatDateTime(email.createdAt)}, da te` },
+        ...(email.agentTask ? [{ label: 'Compito', value: <AgentTaskOrigin agentTask={email.agentTask} /> }] : []),
+        { label: 'Preparata', value: `${formatDateTime(email.createdAt)}, ${email.agentTask ? 'dall’agente del compito' : 'da te'}` },
         { label: 'Consenso valido fino al', value: email.approvalExpiresAt && formatDateTime(email.approvalExpiresAt) },
         ...sendResultItems(email.remoteMessageId, email.sendResult),
         { label: 'Impronta del contenuto', value: <code className="gov-code ui-break">{email.payloadHash}</code> },

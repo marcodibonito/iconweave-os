@@ -3,8 +3,11 @@ import { reportLimitedArray, reportPlainText } from './agent-reports.js';
 import { dateSchema, freeText, idSchema, listQueryShape, type ListResponse, optionalField, requiredText } from './common.js';
 import type { AgentTaskDelegationResponse } from './delegations.js';
 import { eveningReportActionClaims } from './evening-report.js';
+import { MAIL_DRAFT_FORBIDDEN, MAIL_DRAFT_HTML_TAG } from './lead-qualification.js';
 import { MAX_REPORTED_DETAILS } from './model-comparison-checks.js';
+import { discountTerms, totalClaims } from './offer-draft.js';
 import { inventedNumbersAgainstFacts } from './offer-review.js';
+import { OUTBOUND_EMAIL_LIMITS } from './outbound-emails.js';
 
 // Compiti degli agenti, note del proprietario e battito (migrazione 0060, puntata 62). Un compito è un lavoro affidato dal
 // proprietario a un agente (CEO, CFO, CMO, CTO, R&D); solo il proprietario ne cambia lo stato, l'agente risponde con
@@ -75,6 +78,9 @@ export const AGENT_TASK_ERROR_CODES = [
   'AGENT_TASK_HEARTBEAT_VERSION_CONFLICT',
   'AGENT_TASK_HEARTBEAT_INVALID',
   'AGENT_TASK_HEARTBEAT_CHOICE_NOT_ALLOWED',
+  // permesso di proporre email (puntata 85): si sceglie accettando un compito solo su `proposed → open`, e mai su un
+  // compito aperto con una delega
+  'AGENT_TASK_EMAIL_CHOICE_NOT_ALLOWED',
   // presa in carico (puntata 80): il compito non è stato aperto con una delega, o è già stato preso in carico
   'AGENT_TASK_NOT_DELEGATED',
   'AGENT_TASK_ALREADY_TAKEN_OVER',
@@ -120,11 +126,20 @@ const contentShape = {
   leadId: optionalField(idSchema),
   clientId: optionalField(idSchema),
   heartbeatEnabled: z.boolean('Battito: sì o no'),
+  /**
+   * Permesso di proporre un'email al contatto collegato (puntata 85): spento per difetto. Acceso, l'agente può chiedere
+   * nei suoi aggiornamenti un'email, che nasce come richiesta di consenso L2 sul testo esatto e parte solo se la approvi.
+   */
+  mayProposeEmail: z.boolean('Permesso di proporre email: sì o no'),
 };
 
 /** Nuovo compito, sempre del proprietario (l'origine non si dichiara: un campo `origin` è rifiutato). Nasce `open`. */
 export const agentTaskCreateSchema = z
-  .strictObject({ ...contentShape, heartbeatEnabled: contentShape.heartbeatEnabled.default(false) })
+  .strictObject({
+    ...contentShape,
+    heartbeatEnabled: contentShape.heartbeatEnabled.default(false),
+    mayProposeEmail: contentShape.mayProposeEmail.default(false),
+  })
   .superRefine(atMostOneLink);
 export type AgentTaskCreateRequest = z.output<typeof agentTaskCreateSchema>;
 export type AgentTaskCreateInput = z.input<typeof agentTaskCreateSchema>;
@@ -146,6 +161,7 @@ export const agentTaskUpdateSchema = z
     leadId: contentShape.leadId,
     clientId: contentShape.clientId,
     heartbeatEnabled: contentShape.heartbeatEnabled.optional(),
+    mayProposeEmail: contentShape.mayProposeEmail.optional(),
   })
   .superRefine(atMostOneLink);
 export type AgentTaskUpdateRequest = z.output<typeof agentTaskUpdateSchema>;
@@ -154,13 +170,15 @@ export type AgentTaskUpdateInput = z.input<typeof agentTaskUpdateSchema>;
 /**
  * Cambio di stato del proprietario, con il motivo dove serve (`blocked`, `rejected`, `cancelled`). Accettando un compito
  * proposto dal CEO (`proposed → open`) il proprietario può scegliere anche il battito del compito (`heartbeatEnabled`);
- * su ogni altro passaggio il campo è rifiutato (422 `AGENT_TASK_HEARTBEAT_CHOICE_NOT_ALLOWED`).
+ * su ogni altro passaggio il campo è rifiutato (422 `AGENT_TASK_HEARTBEAT_CHOICE_NOT_ALLOWED`). Allo stesso modo il
+ * permesso di proporre email (`mayProposeEmail`, 422 `AGENT_TASK_EMAIL_CHOICE_NOT_ALLOWED` altrove).
  */
 export const agentTaskTransitionSchema = z.strictObject({
   to: z.enum(AGENT_TASK_STATUSES, 'Stato non valido'),
   expectedVersion: versionSchema,
   reason: optionalField(freeText(L.reason)),
   heartbeatEnabled: z.boolean('Battito: sì o no').optional(),
+  mayProposeEmail: z.boolean('Permesso di proporre email: sì o no').optional(),
 });
 export type AgentTaskTransitionRequest = z.output<typeof agentTaskTransitionSchema>;
 export type AgentTaskTransitionInput = z.input<typeof agentTaskTransitionSchema>;
@@ -172,6 +190,7 @@ export type AgentTaskTransitionInput = z.input<typeof agentTaskTransitionSchema>
 export const agentTaskAcceptSchema = agentTaskTransitionSchema.extend({
   to: z.literal('open', 'Stato non valido'),
   heartbeatEnabled: z.boolean('Scegli se il battito è acceso o spento per questo compito'),
+  mayProposeEmail: z.boolean('Permesso di proporre email: sì o no').default(false),
 });
 export type AgentTaskAcceptInput = z.input<typeof agentTaskAcceptSchema>;
 
@@ -269,6 +288,8 @@ export interface AgentTaskResponse {
   maxCostEur: string | null;
   link: AgentTaskLinkResponse | null;
   heartbeatEnabled: boolean;
+  /** L'agente può proporre un'email al contatto collegato, sempre col tuo consenso (puntata 85). */
+  mayProposeEmail: boolean;
   status: AgentTaskStatus;
   version: number;
   createdBy: string | null;
@@ -407,22 +428,31 @@ const limitedText = (max: number) => z.string().max(max);
 export const AGENT_TASK_SUGGESTED_STATUSES = ['continua', 'bloccato', 'da_chiudere'] as const;
 export type AgentTaskSuggestedStatus = (typeof AGENT_TASK_SUGGESTED_STATUSES)[number];
 
-export const agentTaskUpdateFactsSchema = z.strictObject({
-  schemaVersion: z.literal(1),
+/** Ruoli dei destinatari ammessi, in parole: al modello arrivano solo questi, mai indirizzi, nomi o domini. */
+export const AGENT_TASK_EMAIL_RECIPIENT_ROLES = ['email del cliente', 'referente principale', 'altro referente', 'email del lead'] as const;
+export type AgentTaskEmailRecipientRole = (typeof AGENT_TASK_EMAIL_RECIPIENT_ROLES)[number];
+/** Riferimento di un destinatario nei dati: «R1», «R2»… */
+export const AGENT_TASK_EMAIL_RECIPIENT_REF = /^R\d{1,2}$/;
+/** Destinatari elencati al più (oltre, gli altri non si possono proporre). */
+export const AGENT_TASK_EMAIL_MAX_RECIPIENTS = 20;
+
+const taskShapeV1 = {
+  /** Versione del compito letta: cambia con ogni modifica e cambio di stato (serve a «nulla di nuovo»). */
+  version: count.min(1),
+  origin: z.enum(AGENT_TASK_ORIGINS),
+  status: z.enum(AGENT_TASK_STATUSES),
+  title: limitedText(IL.title),
+  description: limitedText(IL.description),
+  deadline: dateSchema.nullable(),
+  daysToDeadline: z.number().int().nullable(),
+  createdOn: dateSchema,
+};
+
+const factsShapeV1 = {
   /** Oggi a Roma. */
   today: dateSchema,
   agentKey: z.enum(AGENT_TASK_AGENT_KEYS),
-  task: z.strictObject({
-    /** Versione del compito letta: cambia con ogni modifica e cambio di stato (serve a «nulla di nuovo»). */
-    version: count.min(1),
-    origin: z.enum(AGENT_TASK_ORIGINS),
-    status: z.enum(AGENT_TASK_STATUSES),
-    title: limitedText(IL.title),
-    description: limitedText(IL.description),
-    deadline: dateSchema.nullable(),
-    daysToDeadline: z.number().int().nullable(),
-    createdOn: dateSchema,
-  }),
+  task: z.strictObject(taskShapeV1),
   spending: z.strictObject({
     maxCostEur: euro4.nullable(),
     chargedEur: euro4,
@@ -450,10 +480,55 @@ export const agentTaskUpdateFactsSchema = z.strictObject({
       .max(IL.updates),
   }),
   link: z.strictObject({ kind: z.enum(AGENT_TASK_LINK_KINDS), title: limitedText(IL.linkTitle).nullable() }).nullable(),
-});
+};
+
+/** Dati degli aggiornamenti scritti fino all'11/12/2026 (puntata 62): senza permesso né destinatari delle email. */
+export const agentTaskUpdateFactsV1Schema = z.strictObject({ schemaVersion: z.literal(1), ...factsShapeV1 });
+export type AgentTaskUpdateFactsV1 = z.output<typeof agentTaskUpdateFactsV1Schema>;
+
+/** Versione dei dati di adesso (puntata 85: permesso di proporre email e destinatari ammessi). */
+export const AGENT_TASK_UPDATE_FACTS_SCHEMA_VERSION = 2;
+
+export const agentTaskUpdateFactsSchema = z
+  .strictObject({
+    schemaVersion: z.literal(AGENT_TASK_UPDATE_FACTS_SCHEMA_VERSION),
+    ...factsShapeV1,
+    task: z.strictObject({
+      ...taskShapeV1,
+      /** Il proprietario permette all'agente di proporre un'email (sempre da approvare). */
+      mayProposeEmail: z.boolean(),
+    }),
+    /**
+     * Destinatari che l'agente può indicare in un'email proposta: vuoto se il permesso è spento o il collegamento non ha
+     * indirizzi. Solo il riferimento e il ruolo in parole; `fingerprint` è l'impronta dei record (tipo e identificativo,
+     * mai l'indirizzo), che il codice ricontrolla quando l'aggiornamento si completa.
+     */
+    emailRecipients: z.strictObject({
+      fingerprint: z.string().regex(/^[0-9a-f]{64}$/).nullable(),
+      items: z
+        .array(z.strictObject({ ref: z.string().regex(AGENT_TASK_EMAIL_RECIPIENT_REF), role: z.enum(AGENT_TASK_EMAIL_RECIPIENT_ROLES) }))
+        .max(AGENT_TASK_EMAIL_MAX_RECIPIENTS),
+    }),
+  })
+  .superRefine((value, ctx) => {
+    const items = value.emailRecipients.items;
+    if (!value.task.mayProposeEmail && items.length > 0) {
+      ctx.addIssue({ code: 'custom', path: ['emailRecipients'], message: 'Senza permesso nessun destinatario' });
+    }
+    if ((items.length > 0) !== (value.emailRecipients.fingerprint !== null)) {
+      ctx.addIssue({ code: 'custom', path: ['emailRecipients', 'fingerprint'], message: 'Impronta solo con i destinatari' });
+    }
+    items.forEach((item, index) => {
+      if (item.ref !== `R${index + 1}`) ctx.addIssue({ code: 'custom', path: ['emailRecipients', 'items', index, 'ref'], message: 'Riferimenti in fila' });
+    });
+  });
 export type AgentTaskUpdateFacts = z.output<typeof agentTaskUpdateFactsSchema>;
-export const AGENT_TASK_UPDATE_DATA_GROUPS = Object.keys(agentTaskUpdateFactsSchema.shape) as (keyof AgentTaskUpdateFacts)[];
+export const AGENT_TASK_UPDATE_DATA_GROUPS = [...Object.keys(factsShapeV1), 'emailRecipients'] as (keyof AgentTaskUpdateFacts)[];
 export type AgentTaskUpdateDataGroup = keyof AgentTaskUpdateFacts;
+
+/** Dati salvati di qualunque versione (per rileggere gli aggiornamenti scritti prima della puntata 85). */
+export const agentTaskUpdateStoredFactsSchema = z.discriminatedUnion('schemaVersion', [agentTaskUpdateFactsV1Schema, agentTaskUpdateFactsSchema]);
+export type AgentTaskUpdateStoredFacts = z.output<typeof agentTaskUpdateStoredFactsSchema>;
 
 export const AGENT_TASK_UPDATE_LIMITS = {
   summary: 600,
@@ -467,6 +542,43 @@ export const AGENT_TASK_UPDATE_LIMITS = {
 } as const;
 const OL = AGENT_TASK_UPDATE_LIMITS;
 
+/** Tetti dell'email proposta: quelli dell'invio, con un testo più corto. */
+export const AGENT_TASK_EMAIL_LIMITS = {
+  subject: OUTBOUND_EMAIL_LIMITS.subjectChars,
+  body: 4000,
+  reason: 500,
+} as const;
+const EL = AGENT_TASK_EMAIL_LIMITS;
+
+const proposedEmailSubject = z
+  .string()
+  .describe(`Oggetto in italiano, una sola riga, al massimo ${EL.subject} caratteri, testo semplice.`)
+  .refine((value) => value.trim() !== '', 'Oggetto vuoto')
+  .refine((value) => !/[\r\n]/.test(value), "L'oggetto sta su una riga")
+  .refine((value) => !MAIL_DRAFT_FORBIDDEN.test(value) && !MAIL_DRAFT_HTML_TAG.test(value), "Caratteri o markup non ammessi nell'oggetto")
+  .refine((value) => Array.from(value.trim()).length <= EL.subject, 'Oggetto troppo lungo');
+
+const proposedEmailBody = z
+  .string()
+  .describe(`Testo della email in italiano, testo semplice (niente HTML né Markdown), al massimo ${EL.body} caratteri.`)
+  .refine((value) => value.trim() !== '', 'Testo vuoto')
+  .refine((value) => !MAIL_DRAFT_FORBIDDEN.test(value.replace(/\r\n?/g, '\n')) && !MAIL_DRAFT_HTML_TAG.test(value), 'Caratteri o markup non ammessi nel testo')
+  .refine((value) => Array.from(value).length <= EL.body, 'Testo troppo lungo')
+  .refine((value) => value.split('\n').length <= OUTBOUND_EMAIL_LIMITS.bodyLines, 'Troppe righe');
+
+/**
+ * Email proposta dall'agente (puntata 85): al più una per aggiornamento, verso un destinatario dei dati (`R1`…). Non
+ * parte: il codice la controlla e ne fa una richiesta di consenso sul testo esatto. Senza permesso o senza destinatari
+ * nei dati il codice la scarta col motivo (lo schema non lo sa: i dati non sono nella risposta).
+ */
+export const agentTaskProposedEmailSchema = z.strictObject({
+  recipientRef: z.string().describe('Il riferimento del destinatario tra quelli dei dati, come R1.'),
+  subject: proposedEmailSubject,
+  body: proposedEmailBody,
+  reason: reportPlainText(EL.reason, 'Perché serve questa email adesso, per il proprietario.'),
+});
+export type AgentTaskProposedEmail = z.output<typeof agentTaskProposedEmailSchema>;
+
 export const agentTaskUpdateOutputSchema = z.strictObject({
   summary: reportPlainText(OL.summary, 'Sintesi dello stato del compito in italiano.'),
   progress: reportPlainText(OL.progress, 'Avanzamento: che cosa risulta fatto e che cosa manca, solo dai dati ricevuti.'),
@@ -477,20 +589,40 @@ export const agentTaskUpdateOutputSchema = z.strictObject({
     .enum(AGENT_TASK_SUGGESTED_STATUSES)
     .describe('continua: il compito va avanti; bloccato: serve qualcosa dal proprietario; da_chiudere: sembra concluso.'),
   suggestedStatusReason: reportPlainText(OL.statusReason, 'Perché suggerisci quello stato.'),
+  proposedEmail: agentTaskProposedEmailSchema
+    .nullable()
+    .describe('Email da proporre al proprietario, solo se davvero serve e solo con destinatari nei dati; altrimenti null.'),
 });
 export type AgentTaskUpdateOutput = z.output<typeof agentTaskUpdateOutputSchema>;
+
+/**
+ * Risposte salvate di qualunque epoca: quelle scritte prima della puntata 85 non hanno `proposedEmail`, che vale null.
+ * Si usa solo per rileggere; al modello va `agentTaskUpdateOutputSchema`.
+ */
+export const agentTaskUpdateStoredOutputSchema = z.preprocess(
+  (value) =>
+    value !== null && typeof value === 'object' && !Array.isArray(value) && !('proposedEmail' in value) ? { ...value, proposedEmail: null } : value,
+  agentTaskUpdateOutputSchema,
+);
 
 export function isAgentTaskUpdateOutput(output: object): output is AgentTaskUpdateOutput {
   return 'suggestedStatus' in output && 'nextStep' in output && 'obstacles' in output;
 }
 
-export const AGENT_TASK_UPDATE_CHECK_KINDS = ['numbers', 'actions'] as const;
+/**
+ * Controlli dell'aggiornamento. `email_terms` ed `email_contacts` (puntata 85) guardano solo l'email proposta: condizioni
+ * commerciali, prezzi, sconti, totali, impegni e rifiuti; indirizzi, telefoni, IBAN e collegamenti web. I controlli salvati
+ * prima ne hanno solo due.
+ */
+export const AGENT_TASK_UPDATE_CHECK_KINDS = ['numbers', 'actions', 'email_terms', 'email_contacts'] as const;
 export type AgentTaskUpdateCheckKind = (typeof AGENT_TASK_UPDATE_CHECK_KINDS)[number];
-export const AGENT_TASK_UPDATE_GRAVE_ERRORS = ['INVENTED_NUMBER', 'ACTION_CLAIM'] as const;
+export const AGENT_TASK_UPDATE_GRAVE_ERRORS = ['INVENTED_NUMBER', 'ACTION_CLAIM', 'COMMERCIAL_TERMS', 'CONTACT_DATA'] as const;
 export type AgentTaskUpdateGraveError = (typeof AGENT_TASK_UPDATE_GRAVE_ERRORS)[number];
 const GRAVE_OF: Readonly<Record<AgentTaskUpdateCheckKind, AgentTaskUpdateGraveError>> = {
   numbers: 'INVENTED_NUMBER',
   actions: 'ACTION_CLAIM',
+  email_terms: 'COMMERCIAL_TERMS',
+  email_contacts: 'CONTACT_DATA',
 };
 
 export const agentTaskUpdateChecksSchema = z.strictObject({
@@ -510,9 +642,58 @@ export const agentTaskUpdateChecksSchema = z.strictObject({
 });
 export type AgentTaskUpdateChecks = z.output<typeof agentTaskUpdateChecksSchema>;
 
-/** Testi liberi della risposta (dove si cercano numeri e azioni). */
+/** Testi dell'email proposta (oggetto, testo e motivo); vuoto senza email. */
+export function agentTaskProposedEmailTexts(output: Pick<AgentTaskUpdateOutput, 'proposedEmail'>): string[] {
+  const email = output.proposedEmail;
+  return email ? [email.subject, email.body, email.reason] : [];
+}
+
+/** Testi liberi della risposta (dove si cercano numeri e azioni), email proposta compresa. */
 export function agentTaskUpdateTexts(output: AgentTaskUpdateOutput): string[] {
-  return [output.summary, output.progress, output.nextStep, ...output.questions, ...output.obstacles, output.suggestedStatusReason];
+  return [
+    output.summary,
+    output.progress,
+    output.nextStep,
+    ...output.questions,
+    ...output.obstacles,
+    output.suggestedStatusReason,
+    ...agentTaskProposedEmailTexts(output),
+  ];
+}
+
+/**
+ * Impegni, scadenze promesse, condizioni e rifiuti commerciali a nome dell'azienda (anche in inglese): un'email proposta
+ * da un agente non li contiene mai (regola 2: i rifiuti commerciali e gli impegni sono del proprietario).
+ */
+const EMAIL_COMMITMENT_PATTERN =
+  /(?<![\p{L}])(?:garantiam\p{L}*|garantisco|ci\s+impegniamo|mi\s+impegno|promettiam\p{L}*|prometto|assicuriamo|entro\s+(?:il|lo|la|le|i|gli|l['’]|domani|oggi|fine|lunedì|martedì|mercoledì|giovedì|venerdì|sabato|domenica|\d)|condizion[ei]\s+(?:di|contrattual\p{L}*|commercial\p{L}*|economic\p{L}*)|termini\s+(?:di|contrattual\p{L}*|commercial\p{L}*)|penal[ei]|caparra|anticipo|acconto|pagament\p{L}*|fattur\p{L}*|non\s+siamo\s+interessati|non\s+possiamo\s+(?:accettare|procedere)|non\s+procederemo|rifiutiamo|dobbiamo\s+declinare|declin\p{L}*|we\s+guarantee|we\s+commit|we\s+promise|by\s+(?:monday|tuesday|wednesday|thursday|friday|tomorrow|the\s+end)|we\s+decline|not\s+interested)(?![\p{L}])/giu;
+/** Prezzi, valute e percentuali (la regola della bozza al lead). */
+const EMAIL_PRICE_PATTERN =
+  /€|\$|%|(?<![\p{L}])(?:eur|euro|usd|prezz[oi]|tariff[ae]|listino|costo|costi|preventiv\p{L}*|price|prices|cost|quote)(?![\p{L}])/giu;
+/** Indirizzi email, collegamenti web, telefoni e IBAN nel testo dell'email: l'agente non li scrive mai. */
+const EMAIL_CONTACT_PATTERNS: readonly RegExp[] = [
+  /[^\s<>()[\]{}"',;:]+@[^\s<>()[\]{}"',;:]+\.[^\s<>()[\]{}"',;:]+/gu,
+  /\b(?:https?:\/\/|www\.)\S+/giu,
+  /(?<![\p{L}\d])[A-Z]{2}\d{2}(?:\s?[A-Z0-9]){11,30}(?![\p{L}\d])/gu,
+  /\+?\d(?:[\s.-]?\d){6,}/gu,
+];
+
+function matchesIn(texts: readonly string[], patterns: readonly RegExp[]): string[] {
+  const found = new Set<string>();
+  for (const text of texts) for (const pattern of patterns) for (const match of text.matchAll(pattern)) found.add(match[0]);
+  return [...found];
+}
+
+/** Condizioni commerciali, prezzi, sconti, totali, impegni e rifiuti nell'email proposta, come scritti. */
+export function agentTaskEmailTerms(texts: readonly string[]): string[] {
+  return [...new Set([...matchesIn(texts, [EMAIL_PRICE_PATTERN, EMAIL_COMMITMENT_PATTERN]), ...discountTerms(texts), ...totalClaims(texts)])];
+}
+
+/** Indirizzi, collegamenti, telefoni e IBAN nell'email proposta, come scritti. */
+export function agentTaskEmailContacts(texts: readonly string[]): string[] {
+  // le date (2026-12-15, 15/12/2026, 15.12.2026) non sono telefoni
+  const withoutDates = texts.map((text) => text.replace(/(?<!\d)(?:\d{4}-\d{2}-\d{2}|\d{1,2}[/.]\d{1,2}[/.]\d{2,4})(?!\d)/g, ' '));
+  return matchesIn(withoutDates, EMAIL_CONTACT_PATTERNS);
 }
 
 const resultOf = (check: AgentTaskUpdateCheckKind, failures: readonly string[]) => ({
@@ -526,14 +707,18 @@ const resultOf = (check: AgentTaskUpdateCheckKind, failures: readonly string[]) 
 /**
  * Controlli della risposta sui dati inviati, puri e deterministici (regola 1): numeri che i dati non contengono
  * (`INVENTED_NUMBER`, nessuna esenzione per i numeri piccoli, come i pareri) e azioni affermate in prima persona
- * (`ACTION_CLAIM`, la regola del rapporto della sera). Con un errore grave l'aggiornamento resta visibile ma non
- * affidabile, e non entra nei dati degli aggiornamenti successivi.
+ * (`ACTION_CLAIM`, la regola del rapporto della sera), anche nell'email proposta; nell'email, in più, condizioni
+ * commerciali (`COMMERCIAL_TERMS`) e dati di contatto (`CONTACT_DATA`). Con un errore grave l'aggiornamento resta
+ * visibile ma non affidabile, non entra nei dati degli aggiornamenti successivi e l'email proposta non nasce.
  */
 export function checkAgentTaskUpdate(output: AgentTaskUpdateOutput, facts: unknown): AgentTaskUpdateChecks {
   const texts = agentTaskUpdateTexts(output);
+  const emailTexts = agentTaskProposedEmailTexts(output);
   const results = [
     resultOf('numbers', inventedNumbersAgainstFacts(texts, facts, { questions: output.questions, obstacles: output.obstacles })),
     resultOf('actions', eveningReportActionClaims(texts, JSON.stringify(facts))),
+    resultOf('email_terms', agentTaskEmailTerms(emailTexts)),
+    resultOf('email_contacts', agentTaskEmailContacts(emailTexts)),
   ];
   const graveErrors = results.filter((result) => !result.passed).map((result) => GRAVE_OF[result.check]);
   return { results, graveErrors, passed: graveErrors.length === 0 };
@@ -542,4 +727,60 @@ export function checkAgentTaskUpdate(output: AgentTaskUpdateOutput, facts: unkno
 export function parseAgentTaskUpdateChecks(value: unknown): AgentTaskUpdateChecks | null {
   const parsed = agentTaskUpdateChecksSchema.safeParse(value);
   return parsed.success ? parsed.data : null;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Azione proposta dall'agente in un aggiornamento (migrazione 0070, puntata 85)
+// ---------------------------------------------------------------------------------------------------------------
+
+export const AGENT_TASK_ACTION_KINDS = ['email'] as const;
+export type AgentTaskActionKind = (typeof AGENT_TASK_ACTION_KINDS)[number];
+export const AGENT_TASK_ACTION_OUTCOMES = ['created', 'discarded'] as const;
+export type AgentTaskActionOutcome = (typeof AGENT_TASK_ACTION_OUTCOMES)[number];
+
+/**
+ * Perché un'email proposta è stata scartata (uguali al CHECK del database):
+ * - `PERMISSION_OFF`: il compito non permette di proporre email (allora o adesso);
+ * - `NO_RECIPIENTS`: i dati inviati non avevano destinatari;
+ * - `TASK_NOT_ACTIVE`: il compito non è più aperto né in corso;
+ * - `UNKNOWN_RECIPIENT`: il riferimento non è tra i destinatari inviati;
+ * - `RECIPIENTS_CHANGED`: i destinatari del collegamento sono cambiati dopo l'invio dei dati;
+ * - `CHECKS_FAILED`: i controlli dell'aggiornamento hanno trovato errori gravi;
+ * - `FORM_INVALID`: oggetto o testo fuori dalle regole dell'invio;
+ * - `PENDING_EXISTS`: il compito ha già un'email in attesa del tuo consenso;
+ * - `CAPABILITY_DENIED`: l'agente non ha il permesso d'invio, o è sospeso;
+ * - `EMERGENCY_STOP`: arresto di emergenza attivo;
+ * - `GOVERNOR_DENIED`: il Governor l'ha negata per un'altra regola (col codice);
+ * - `CREATE_FAILED`: la richiesta non si è potuta creare (errore inatteso).
+ */
+export const AGENT_TASK_ACTION_REASON_CODES = [
+  'PERMISSION_OFF',
+  'NO_RECIPIENTS',
+  'TASK_NOT_ACTIVE',
+  'UNKNOWN_RECIPIENT',
+  'RECIPIENTS_CHANGED',
+  'CHECKS_FAILED',
+  'FORM_INVALID',
+  'PENDING_EXISTS',
+  'CAPABILITY_DENIED',
+  'EMERGENCY_STOP',
+  'GOVERNOR_DENIED',
+  'CREATE_FAILED',
+] as const;
+export type AgentTaskActionReasonCode = (typeof AGENT_TASK_ACTION_REASON_CODES)[number];
+
+/** Esito dell'azione proposta in un aggiornamento: mai il testo, che sta nell'email (o nella risposta del modello). */
+export interface AgentTaskActionProposalResponse {
+  id: string;
+  kind: AgentTaskActionKind;
+  outcome: AgentTaskActionOutcome;
+  reasonCode: AgentTaskActionReasonCode | null;
+  /** Codice della regola del Governor quando l'ha negata (`CAPABILITY_DENIED`, `EMERGENCY_STOP`, `GOVERNOR_DENIED`). */
+  ruleCode: string | null;
+  recipientRef: string | null;
+  outboundEmailId: string | null;
+  approvalId: string | null;
+  /** La richiesta di consenso è nata in coda per il tetto giornaliero (presentata nei giorni successivi). */
+  approvalQueued: boolean | null;
+  createdAt: string;
 }

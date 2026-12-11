@@ -1,8 +1,9 @@
 import {
+  AGENT_TASK_UPDATE_FACTS_SCHEMA_VERSION,
   AGENT_TASK_UPDATE_INPUT_LIMITS,
   type AgentTaskLinkKind,
   type AgentTaskUpdateFacts,
-  agentTaskUpdateOutputSchema,
+  agentTaskUpdateStoredOutputSchema,
   parseAgentTaskUpdateChecks,
 } from '@iconweave/contracts';
 import {
@@ -19,6 +20,7 @@ import { and, desc, eq, sql } from 'drizzle-orm';
 import { agentTaskLinkOf, readAgentTaskSpending } from './agent-tasks.js';
 import { agentReports, agentTaskNotes, agentTasks, clients, initiatives, leads, opportunities } from './generated/schema.js';
 import type { Database } from './index.js';
+import { readAgentTaskRecipients } from './outbound-recipients.js';
 import { cleanReportText } from './weekly-review-facts.js';
 
 // Dati dell'aggiornamento dell'agente su un compito (`<agente>.task_update`, migrazione 0060): UNA transazione
@@ -27,6 +29,8 @@ import { cleanReportText } from './weekly-review-facts.js';
 // calcolata dal codice, le ultime note del proprietario con un riferimento «N1»…, gli ultimi aggiornamenti completati
 // con i controlli superati «U1»… e del collegamento solo il tipo e il titolo ripulito: di un lead l'azienda, mai il
 // contatto; di un cliente il nome solo se è un'azienda. Mai email, telefoni, partite IVA, IBAN né importi delle fatture.
+// Dalla puntata 85 (versione 2) anche il permesso di proporre un'email e, solo se acceso, i destinatari ammessi del
+// collegamento come «R1»… col solo ruolo in parole (la stessa regola di `GET /outbound-emails/recipients`).
 
 /** Compito sparito (o di un'altra azienda): nulla parte verso il modello. */
 export class AgentTaskSubjectMissing extends Error {
@@ -108,7 +112,7 @@ export async function readAgentTaskUpdateFacts(
 
       // Aggiornamenti completati con la risposta leggibile e i controlli superati: con errori gravi non si riprendono.
       const usable = updateRows.flatMap((row) => {
-        const parsed = agentTaskUpdateOutputSchema.safeParse(row.output);
+        const parsed = agentTaskUpdateStoredOutputSchema.safeParse(row.output);
         const checks = parseAgentTaskUpdateChecks(row.outputChecks);
         if (!parsed.success || !checks?.passed || row.finishedAt === null) return [];
         return [{ output: parsed.data, finishedAt: new Date(row.finishedAt) }];
@@ -117,9 +121,10 @@ export async function readAgentTaskUpdateFacts(
       const link = agentTaskLinkOf(task);
       let linkTitle: string | null = null;
       if (link) linkTitle = await readLinkTitle(tx, organizationId, link.kind, link.id);
+      const recipients = task.mayProposeEmail ? await readAgentTaskRecipients(tx, organizationId, task) : { fingerprint: null, items: [] };
 
       return {
-        schemaVersion: 1,
+        schemaVersion: AGENT_TASK_UPDATE_FACTS_SCHEMA_VERSION,
         today: romeDate(now),
         agentKey: task.agentKey as AgentTaskAgentKey,
         task: {
@@ -131,6 +136,7 @@ export async function readAgentTaskUpdateFacts(
           deadline: task.deadline,
           daysToDeadline: agentTaskDaysToDeadline(task.deadline, now),
           createdOn: romeDate(new Date(task.createdAt)),
+          mayProposeEmail: task.mayProposeEmail,
         },
         spending: {
           maxCostEur: max === null ? null : formatEurAmount(max),
@@ -157,6 +163,7 @@ export async function readAgentTaskUpdateFacts(
           })),
         },
         link: link ? { kind: link.kind, title: linkTitle === null ? null : cleanReportText(linkTitle, L.linkTitle, names).text } : null,
+        emailRecipients: { fingerprint: recipients.fingerprint, items: recipients.items.map((item) => ({ ref: item.ref, role: item.role })) },
       };
     },
     { isolationLevel: 'repeatable read', accessMode: 'read only' },

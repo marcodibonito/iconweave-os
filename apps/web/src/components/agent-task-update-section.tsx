@@ -14,6 +14,7 @@ import {
 import Link from 'next/link';
 import { requestAgentTaskUpdate } from '../app/compiti/actions';
 import { isActiveReport, reportHref, shortOutcome } from '../lib/agent-report-labels';
+import { actionProposalSituation } from '../lib/agent-task-action-labels';
 import { AGENT_TASK_UPDATE_HISTORY, updateStaleness } from '../lib/agent-task-labels';
 import { apiGet } from '../lib/api-data';
 import { formatDateTime } from '../lib/format';
@@ -112,7 +113,7 @@ export function AgentTaskUpdateView({
           </p>
           {stale.length > 0 && <Notice tone="info">L’aggiornamento è stato scritto su dati diversi da quelli di adesso: {stale.join(' ')} Puoi chiederne uno nuovo.</Notice>}
           {latest.output && isAgentTaskUpdateOutput(latest.output) ? (
-            <AgentTaskUpdateText output={latest.output} checks={latest.checks} />
+            <AgentTaskUpdateText output={latest.output} checks={latest.checks} actionProposal={latest.actionProposal} input={latest.input} />
           ) : (
             <ReportOutcome report={latest} />
           )}
@@ -129,6 +130,12 @@ export function AgentTaskUpdateView({
                   {formatDateTime(item.requestedAt)}
                 </Link>{' '}
                 · <ReportStatusPill status={item.status} /> <span className="ui-item-detail">{originLabel(item.origin).label} · {shortOutcome(item)}</span>
+                {item.actionProposal && (
+                  <>
+                    {' '}
+                    · <span className="ui-item-detail">Email proposta: {actionProposalSituation(item.actionProposal).label.toLowerCase()}</span>
+                  </>
+                )}
               </li>
             ))}
           </ul>

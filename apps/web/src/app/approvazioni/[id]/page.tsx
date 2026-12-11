@@ -13,6 +13,7 @@ import { ActionForm, DialogButton, DialogCancel, FormActions, SubmitButton, Text
 import { JsonBlock, LedgerStatusPill, LevelPill, OperationName } from '../../../components/governance';
 import { EmailAttachmentFacts } from '../../../components/email-attachment';
 import { ButtonLink, Card, DataList, Notice, PageHeader, Pill } from '../../../components/ui';
+import { AgentTaskOrigin } from '../../../components/agent-task-actions';
 import { OutboundStatePill } from '../../../components/outbound-emails';
 import { WorkPage } from '../../../components/work-page';
 import {
@@ -274,6 +275,11 @@ function EmailResponsibility({ email }: { email: OutboundEmailDetailResponse | n
         <li>
           Parte dalla tua casella, a <span className="mail-text">{email.to}</span>, a nome dell&apos;agente {email.agentKey}.
         </li>
+        {email.agentTask && (
+          <li>
+            <AgentTaskOrigin agentTask={email.agentTask} />
+          </li>
+        )}
         {email.proposal && (
           <li>
             È l&apos;email della{' '}

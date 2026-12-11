@@ -12,6 +12,7 @@ const CLIENT = '7d4e2c10-1a2b-4c3d-8e9f-0a1b2c3d4e5f';
 const email: OutboundEmailResponse = {
   id: ID,
   origin: 'manual',
+  agentTask: null,
   agentKey: 'cmo',
   counterparty: { kind: 'client', id: CLIENT, clientId: CLIENT, name: '<img src=x onerror=alert(1)> Rossi' },
   to: 'amministrazione@rossi.example',

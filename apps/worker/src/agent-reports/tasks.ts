@@ -65,9 +65,10 @@ import {
   readAgentTaskUpdateFacts,
   readTaskPlanningFacts,
   applyTaskProposals,
+  type AgentReportRow,
   type AgentReportTransaction,
 } from '@iconweave/database';
-import { type ModelRequest, useTaskDelegation } from '@iconweave/integrations';
+import { type ModelRequest, proposeAgentTaskEmailSafely, useTaskDelegation } from '@iconweave/integrations';
 import { buildBriefingRequest } from './briefing.js';
 import { buildCfoCommentaryRequest } from './cfo-commentary.js';
 import { buildEveningReportRequest } from './evening-report.js';
@@ -138,6 +139,8 @@ export interface WorkerReportCompletion {
   facts: Record<string, unknown>;
   output: AgentReportOutput;
   outputChecks: Record<string, unknown> | null;
+  /** La riga del rapporto appena completato (nella stessa transazione). */
+  report: AgentReportRow;
   /** Avviso nel log, senza dati. */
   warn(message: string): void;
 }
@@ -307,6 +310,30 @@ function taskUpdateTask(taskKey: AgentTaskUpdateTaskKey): WorkerReportTask {
     checkFacts: (facts) => AGENT_REPORT_TASKS[taskKey].factsSchema.parse(facts),
     buildRequest: (facts) => buildTaskUpdateRequest(taskKey, facts as AgentTaskUpdateFacts),
     checkOutput: (output, facts) => ({ ...checkAgentTaskUpdate(output as AgentTaskUpdateOutput, facts) }),
+    // Email proposta dall'agente (puntata 85): richiesta di consenso o scarto col motivo, in un savepoint della transazione
+    // che completa l'aggiornamento; un errore non annulla il completamento. Vale per gli aggiornamenti chiesti a mano e dal
+    // battito. Nel log solo l'esito e il codice, mai il testo.
+    onCompleted: async (tx, context) => {
+      const { report } = context;
+      if (report.agentTaskId === null) return;
+      const result = await proposeAgentTaskEmailSafely(
+        tx,
+        {
+          organizationId: context.organizationId,
+          now: context.now,
+          report: { id: report.id, agentTaskId: report.agentTaskId, agentKey, requestedBy: report.requestedBy },
+          facts: context.facts,
+          output: context.output,
+          outputChecks: context.outputChecks,
+        },
+        (error) => context.warn(`Rapporto ${report.id}: email proposta non creata (${error instanceof Error ? error.name : 'errore'})`),
+      );
+      if (result?.outcome === 'created') {
+        context.warn(`Rapporto ${report.id}: email proposta, in attesa del consenso${result.queued ? ' (in coda per il tetto giornaliero)' : ''}`);
+      } else if (result) {
+        context.warn(`Rapporto ${report.id}: email proposta scartata (${result.reasonCode})`);
+      }
+    },
   };
 }
 

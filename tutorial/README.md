@@ -112,5 +112,6 @@ Il prompt ottimizzato si scrive **prima** di eseguire l'operazione, non dopo. La
 | 82 | La catena commerciale | [it](it/puntata-82-catena-commerciale.md) | [en](en/episode-82-commercial-chain.md) | Scritta |
 | 83 | Il primo verbale, guidato | [it](it/puntata-83-verbale-guidato.md) | [en](en/episode-83-guided-record.md) | Scritta |
 | 84 | Il coordinamento tra reparti, misurato | [it](it/puntata-84-coordinamento-misurato.md) | [en](en/episode-84-measured-coordination.md) | Scritta |
+| 85 | Gli agenti chiedono un'azione | [it](it/puntata-85-azioni-proposte.md) | [en](en/episode-85-proposed-actions.md) | Scritta |
 
 L'elenco delle puntate successive segue l'ordine dei passi di sviluppo e si aggiorna man mano.

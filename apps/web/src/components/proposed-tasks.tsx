@@ -14,7 +14,9 @@ import { reportTaskCardHref } from '../lib/report-task-card';
 import { taskProposalCapText } from '../lib/task-proposal-cap-labels';
 import { ReportPreflight, ReportRequestButton } from './agent-reports';
 import { CollapsibleCard } from './collapsible-card';
-import { ActionForm, DialogButton, DialogCancel, FormActions, SelectField, SubmitButton, TextAreaField } from './form';
+import { AgentTaskEmailForm } from './agent-task-email-form';
+import { ActionForm, CheckboxField, DialogButton, DialogCancel, FormActions, SelectField, SubmitButton, TextAreaField } from './form';
+import { EMAIL_PERMISSION_FIELD, EMAIL_PERMISSION_HINT, EMAIL_PERMISSION_LABEL } from '../lib/agent-task-action-labels';
 import { Card, Notice, Pill } from './ui';
 
 type TaskAction = (id: string, form: FormData) => Promise<FormState>;
@@ -22,15 +24,16 @@ type TaskAction = (id: string, form: FormData) => Promise<FormState>;
 function AcceptButton({ task, action }: { task: AgentTaskResponse; action: TaskAction }) {
   return (
     <DialogButton label="Accetta" variant="primary" title="Accettare il compito proposto?" description={ACCEPT_CONFIRM}>
-      <ActionForm action={action.bind(null, task.id)} spec="agentTaskAccept" label={`Accetta «${task.title}»`}>
+      <AgentTaskEmailForm action={action.bind(null, task.id)} spec="agentTaskAccept" label={`Accetta «${task.title}»`} previous={false}>
         <input type="hidden" name="expectedVersion" value={String(task.version)} />
         <SelectField name="heartbeatEnabled" label="Battito per questo compito" required options={HEARTBEAT_OPTIONS} placeholder="Scegli" hint={HEARTBEAT_CHOICE_HINT} wide />
+        <CheckboxField name={EMAIL_PERMISSION_FIELD} label={EMAIL_PERMISSION_LABEL} hint={EMAIL_PERMISSION_HINT} />
         <TextAreaField name="reason" label="Nota (facoltativa)" rows={2} maxLength={500} />
         <FormActions>
           <SubmitButton pendingLabel="Attendi…">Accetta il compito</SubmitButton>
           <DialogCancel />
         </FormActions>
-      </ActionForm>
+      </AgentTaskEmailForm>
     </DialogButton>
   );
 }

@@ -2,6 +2,7 @@
 // con il battito acceso e un tetto di spesa, uno bloccato, una proposta del CEO, un aggiornamento con un errore grave nei
 // controlli, la verifica preventiva e il battito acceso con un compito saltato. Nessun dato vero.
 import type {
+  AgentTaskUpdateChecks,
   AgentReportListItem,
   AgentReportPreflightResponse,
   AgentReportResponse,
@@ -36,6 +37,7 @@ const baseTask = {
   maxCostEur: null,
   link: null,
   heartbeatEnabled: false,
+  mayProposeEmail: false,
   version: 1,
   createdBy: DEMO_REPORT_USER_ID,
   createdAt: '2026-11-20T09:00:00.000Z',
@@ -115,6 +117,7 @@ export const DEMO_UPDATE_OUTPUT: AgentTaskUpdateOutput = {
   obstacles: [],
   suggestedStatus: 'continua',
   suggestedStatusReason: 'Il lavoro va avanti e non serve nulla da te per ora (demo).',
+  proposedEmail: null,
 };
 
 const updateBase = {
@@ -129,6 +132,7 @@ const updateBase = {
   initiativeId: null,
   agentTaskId: TASK_ID,
   commercialChainId: null,
+  actionProposal: null,
   periodYear: null,
   verdict: null,
   verdictHistory: [] as AgentReportVerdictResponse[],
@@ -477,4 +481,99 @@ export const DEMO_PLANNING_FACTS_V1: TaskPlanningFactsV1 = {
       approvedExpiringWithin24h: DEMO_PLANNING_FACTS.company.approvals.approvedExpiringWithin24h,
     },
   },
+};
+
+// ---------------------------------------------------------------------------------------------------------------
+// Email proposta dall'agente in un compito (puntata 85): creata, in coda, scartata per i controlli, scartata per il
+// permesso spento. Testi dimostrativi, non scritti da un modello.
+
+const EMAIL_PROPOSAL_ID = '00000000-0000-4000-8000-00000000f0a0';
+const EMAIL_ID = '00000000-0000-4000-8000-00000000f0a1';
+const EMAIL_APPROVAL_ID = '00000000-0000-4000-8000-00000000f0a2';
+
+const DEMO_EMAIL = {
+  recipientRef: 'R1',
+  subject: 'Una domanda sul vostro progetto (demo)',
+  body: 'Buongiorno,\nci può dire quando è disponibile per una breve chiamata? <b>Il markup resta testo</b> (demo).\n\nIl team commerciale',
+  reason: 'Il lead non risponde da una settimana e serve sapere se è ancora interessato (demo).',
+} as const;
+
+const demoEmailOutput = (body: string = DEMO_EMAIL.body): AgentTaskUpdateOutput => ({
+  ...DEMO_UPDATE_OUTPUT,
+  summary: 'Testo dimostrativo, non scritto da un modello. Il lead non ha ancora risposto (demo).',
+  progress: 'Manca una risposta del lead (demo).',
+  nextStep: 'Aspettare il tuo consenso sull’email proposta (demo).',
+  proposedEmail: { ...DEMO_EMAIL, body },
+});
+
+const demoEmailInput = { schemaVersion: 2, emailRecipients: { fingerprint: 'f'.repeat(64), items: [{ ref: 'R1', role: 'email del lead' }] } };
+
+const demoProposal = (fields: Partial<AgentReportResponse['actionProposal'] & object>) => ({
+  id: EMAIL_PROPOSAL_ID,
+  kind: 'email' as const,
+  outcome: 'created' as const,
+  reasonCode: null,
+  ruleCode: null,
+  recipientRef: 'R1',
+  outboundEmailId: EMAIL_ID,
+  approvalId: EMAIL_APPROVAL_ID,
+  approvalQueued: false,
+  createdAt: '2026-11-27T06:00:30.000Z',
+  ...fields,
+});
+
+const emailUpdate = (output: AgentTaskUpdateOutput, actionProposal: AgentReportResponse['actionProposal'], checks: AgentReportResponse['checks']): AgentReportResponse => ({
+  ...DEMO_UPDATE,
+  taskKey: 'cmo.task_update',
+  agentKey: 'cmo',
+  input: demoEmailInput,
+  output,
+  checks,
+  actionProposal,
+});
+
+const PASSED_CHECKS: AgentTaskUpdateChecks = {
+  results: [
+    { check: 'numbers', severity: 'grave', passed: true, details: [], count: 0 },
+    { check: 'actions', severity: 'grave', passed: true, details: [], count: 0 },
+    { check: 'email_terms', severity: 'grave', passed: true, details: [], count: 0 },
+    { check: 'email_contacts', severity: 'grave', passed: true, details: [], count: 0 },
+  ],
+  graveErrors: [],
+  passed: true,
+};
+
+/** Creata: richiesta di consenso in attesa. */
+export const DEMO_EMAIL_CREATED = emailUpdate(demoEmailOutput(), demoProposal({}), PASSED_CHECKS);
+/** Creata in coda: il tetto delle decisioni di oggi è raggiunto. */
+export const DEMO_EMAIL_QUEUED = emailUpdate(demoEmailOutput(), demoProposal({ approvalQueued: true }), PASSED_CHECKS);
+/** Scartata per i controlli: un prezzo e un indirizzo nel testo. */
+export const DEMO_EMAIL_DISCARDED_CHECKS = emailUpdate(
+  demoEmailOutput('Buongiorno,\nle proponiamo un prezzo di favore; scriva a commerciale@esempio.invalid (demo).\n\nIl team commerciale'),
+  demoProposal({ outcome: 'discarded', reasonCode: 'CHECKS_FAILED', outboundEmailId: null, approvalId: null }),
+  {
+    results: [
+      { check: 'numbers', severity: 'grave', passed: true, details: [], count: 0 },
+      { check: 'actions', severity: 'grave', passed: true, details: [], count: 0 },
+      { check: 'email_terms', severity: 'grave', passed: false, details: ['prezzo'], count: 1 },
+      { check: 'email_contacts', severity: 'grave', passed: false, details: ['commerciale@esempio.invalid'], count: 1 },
+    ],
+    graveErrors: ['COMMERCIAL_TERMS', 'CONTACT_DATA'],
+    passed: false,
+  } satisfies AgentTaskUpdateChecks,
+);
+/** Scartata per il permesso spento durante l'aggiornamento. */
+export const DEMO_EMAIL_DISCARDED_PERMISSION = emailUpdate(
+  demoEmailOutput(),
+  demoProposal({ outcome: 'discarded', reasonCode: 'PERMISSION_OFF', outboundEmailId: null, approvalId: null }),
+  PASSED_CHECKS,
+);
+/** Compito con il permesso acceso, collegato a un lead. */
+export const DEMO_EMAIL_TASK_DETAIL: AgentTaskDetailResponse = {
+  ...DEMO_TASK_DETAIL,
+  agentKey: 'cmo',
+  title: 'Ricontattare il lead di novembre (demo)',
+  link: { kind: 'lead', id: '00000000-0000-4000-8000-00000000f0a3', title: 'Nuovo lead (demo)' },
+  mayProposeEmail: true,
+  updateTaskKey: 'cmo.task_update',
 };

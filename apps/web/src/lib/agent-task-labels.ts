@@ -225,9 +225,24 @@ export const TASK_UPDATE_CHECK_TEXT: Readonly<Record<AgentTaskUpdateCheckKind, {
     passed: 'Il testo non dice che l’agente ha fatto o deciso qualcosa.',
     failed: 'Il testo dice che l’agente ha fatto o deciso qualcosa che non fa:',
   },
+  email_terms: {
+    title: 'Condizioni nell’email proposta',
+    passed: 'L’email proposta non parla di prezzi, sconti, condizioni, scadenze promesse, impegni o rifiuti.',
+    failed: 'L’email proposta parla di cose che solo tu decidi (prezzi, sconti, condizioni, impegni o rifiuti):',
+  },
+  email_contacts: {
+    title: 'Recapiti nell’email proposta',
+    passed: 'L’email proposta non contiene indirizzi, collegamenti, telefoni o IBAN.',
+    failed: 'L’email proposta contiene recapiti che l’agente non può aggiungere:',
+  },
 };
 
-const GRAVE_TEXT: Readonly<Record<AgentTaskUpdateGraveError, string>> = { INVENTED_NUMBER: 'numeri inventati', ACTION_CLAIM: 'azioni affermate' };
+const GRAVE_TEXT: Readonly<Record<AgentTaskUpdateGraveError, string>> = {
+  INVENTED_NUMBER: 'numeri inventati',
+  ACTION_CLAIM: 'azioni affermate',
+  COMMERCIAL_TERMS: 'condizioni commerciali nell’email',
+  CONTACT_DATA: 'recapiti nell’email',
+};
 
 export function taskUpdateChecksSummary(checks: Pick<AgentTaskUpdateChecks, 'passed' | 'graveErrors'> | null): Label {
   if (checks === null) return { label: 'Controlli non disponibili', tone: 'neutral' };

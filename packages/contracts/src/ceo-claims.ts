@@ -1,6 +1,12 @@
 import { z } from 'zod';
 import { AGENT_REPORT_TASK_KEYS, type AgentReportTaskKey, type AgentReportVerdictValue } from './agent-reports.js';
-import { agentTaskUpdateFactsSchema, type AgentTaskUpdateOutput, agentTaskUpdateOutputSchema, agentTaskUpdateTexts, checkAgentTaskUpdate } from './agent-tasks.js';
+import {
+  type AgentTaskUpdateOutput,
+  agentTaskUpdateStoredFactsSchema,
+  agentTaskUpdateStoredOutputSchema,
+  agentTaskUpdateTexts,
+  checkAgentTaskUpdate,
+} from './agent-tasks.js';
 import { type BriefingReportOutput, briefingReportSchema, briefingStoredFactsSchema } from './briefing-report.js';
 import { listQueryShape, type ListResponse } from './common.js';
 import {
@@ -164,8 +170,8 @@ const CLAIM_TASKS: Readonly<Record<CeoReportTaskKey, ClaimTask>> = {
     outputLists: (o) => o,
   }),
   'ceo.task_update': claimTask<AgentTaskUpdateOutput>({
-    facts: agentTaskUpdateFactsSchema,
-    output: agentTaskUpdateOutputSchema,
+    facts: agentTaskUpdateStoredFactsSchema,
+    output: agentTaskUpdateStoredOutputSchema,
     texts: agentTaskUpdateTexts,
     check: checkAgentTaskUpdate,
     outputLists: (o) => ({ questions: o.questions, obstacles: o.obstacles }),

@@ -3,7 +3,7 @@
 // non un'istruzione: si mostra sempre come testo semplice (React rende i figli come testo, nessun dangerouslySetInnerHTML,
 // nessun Markdown). Lo stato suggerito non si applica: lo dice la nota accanto. Non importa agent-reports.tsx (che
 // importa questo file).
-import { type AgentTaskUpdateChecks, type AgentTaskUpdateOutput, parseAgentTaskUpdateChecks } from '@iconweave/contracts';
+import { type AgentTaskActionProposalResponse, type AgentTaskUpdateChecks, type AgentTaskUpdateOutput, parseAgentTaskUpdateChecks } from '@iconweave/contracts';
 import { MODEL_TEXT_NOTE } from '../lib/agent-report-labels';
 import {
   SUGGESTED_STATUS,
@@ -12,6 +12,7 @@ import {
   taskUpdateChecksSummary,
   taskUpdateReliabilityText,
 } from '../lib/agent-task-labels';
+import { AgentTaskProposedEmailView, recipientRoleOf } from './agent-task-actions';
 import { AlertIcon, CheckIcon, InfoIcon } from './icons';
 import { Pill } from './ui';
 
@@ -69,9 +70,23 @@ function PlainList({ title, empty, items }: { title: string; empty: string; item
   );
 }
 
-/** L'aggiornamento come testo semplice, con lo stato suggerito (mai applicato) e, se ci sono, i controlli del codice. */
-export function AgentTaskUpdateText({ output, checks }: { output: AgentTaskUpdateOutput; checks?: unknown }) {
+/**
+ * L'aggiornamento come testo semplice, con lo stato suggerito (mai applicato), l'email proposta con il suo esito (se
+ * c'è) e, se ci sono, i controlli del codice. Gli aggiornamenti scritti prima della puntata 85 non hanno `proposedEmail`.
+ */
+export function AgentTaskUpdateText({
+  output,
+  checks,
+  actionProposal,
+  input,
+}: {
+  output: AgentTaskUpdateOutput;
+  checks?: unknown;
+  actionProposal?: AgentTaskActionProposalResponse | null;
+  input?: unknown;
+}) {
   const suggested = SUGGESTED_STATUS[output.suggestedStatus];
+  const email = output.proposedEmail ?? null;
   return (
     <div className="report-text">
       <p className="report-note">
@@ -90,6 +105,7 @@ export function AgentTaskUpdateText({ output, checks }: { output: AgentTaskUpdat
       <p className="report-plain">{output.nextStep}</p>
       <PlainList title="Domande per te" empty="Nessuna domanda." items={output.questions} />
       <PlainList title="Ostacoli" empty="Nessun ostacolo indicato." items={output.obstacles} />
+      {email && <AgentTaskProposedEmailView email={email} proposal={actionProposal} recipientRole={recipientRoleOf(input, email.recipientRef)} />}
       {checks !== undefined && (
         <>
           <h3 className="report-subtitle">Controlli del codice sulla risposta</h3>

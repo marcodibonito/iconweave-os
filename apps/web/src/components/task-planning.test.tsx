@@ -188,8 +188,10 @@ describe('accettare un compito proposto', () => {
     expect(missing.ok).toBe(false);
     if (!missing.ok) expect(missing.state.fieldErrors.heartbeatEnabled).toBeDefined();
     const on = prepare(agentTaskAcceptSpec, form({ expectedVersion: '1', heartbeatEnabled: 'on', reason: '  ' }));
-    expect(on.ok && on.input).toEqual({ to: 'open', expectedVersion: 1, heartbeatEnabled: true });
+    expect(on.ok && on.input).toEqual({ to: 'open', expectedVersion: 1, heartbeatEnabled: true, mayProposeEmail: false });
     const off = prepare(agentTaskAcceptSpec, form({ expectedVersion: '2', heartbeatEnabled: 'off', reason: 'Va bene' }));
-    expect(off.ok && off.input).toEqual({ to: 'open', expectedVersion: 2, heartbeatEnabled: false, reason: 'Va bene' });
+    expect(off.ok && off.input).toEqual({ to: 'open', expectedVersion: 2, heartbeatEnabled: false, mayProposeEmail: false, reason: 'Va bene' });
+    const email = prepare(agentTaskAcceptSpec, form({ expectedVersion: '2', heartbeatEnabled: 'off', mayProposeEmail: 'on' }));
+    expect(email.ok && email.input).toMatchObject({ to: 'open', mayProposeEmail: true });
   });
 });

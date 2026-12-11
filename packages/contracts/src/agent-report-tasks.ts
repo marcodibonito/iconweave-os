@@ -124,6 +124,7 @@ import {
   agentTaskUpdateFactsSchema,
   agentTaskUpdateOutputSchema,
   type AgentTaskUpdateOutput,
+  agentTaskUpdateStoredOutputSchema,
   isAgentTaskUpdateOutput,
   isAgentTaskUpdateTaskKey,
   parseAgentTaskUpdateChecks,
@@ -136,6 +137,8 @@ import {
 export interface AgentReportTaskSpec<Output extends AgentReportOutput = AgentReportOutput> {
   factsSchema: z.ZodType<Record<string, unknown>>;
   outputSchema: z.ZodType<Output>;
+  /** Schema per rileggere le risposte salvate, se diverso (risposte scritte prima di un campo nuovo). */
+  storedOutputSchema?: z.ZodType<Output>;
   dataGroups: readonly string[];
   /**
    * Byte UTF-8 massimi della richiesta (istruzioni, dati e schema della risposta): il worker non manda richieste più
@@ -163,6 +166,7 @@ export const MAIL_TRIAGE_MAX_OUTPUT_TOKENS = 2048;
 const TASK_UPDATE_SPEC: AgentReportTaskSpec<AgentTaskUpdateOutput> = {
   factsSchema: agentTaskUpdateFactsSchema,
   outputSchema: agentTaskUpdateOutputSchema,
+  storedOutputSchema: agentTaskUpdateStoredOutputSchema,
   dataGroups: AGENT_TASK_UPDATE_DATA_GROUPS,
   maxInputBytes: AGENT_REPORT_MAX_INPUT_BYTES,
   maxOutputTokens: AGENT_REPORT_MAX_OUTPUT_TOKENS,
@@ -326,7 +330,8 @@ export function agentReportTask(taskKey: AgentReportTaskKey): AgentReportTaskSpe
 /** Rapporto salvato, ricontrollato con lo schema del suo compito: compito sconosciuto o fuori forma ⇒ null. */
 export function parseAgentReportOutput(taskKey: string, value: unknown): AgentReportOutput | null {
   if (!isAgentReportTaskKey(taskKey)) return null;
-  const parsed = AGENT_REPORT_TASKS[taskKey].outputSchema.safeParse(value);
+  const spec: AgentReportTaskSpec = AGENT_REPORT_TASKS[taskKey];
+  const parsed = (spec.storedOutputSchema ?? spec.outputSchema).safeParse(value);
   return parsed.success ? parsed.data : null;
 }
 

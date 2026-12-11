@@ -43,6 +43,11 @@ export const OUTBOUND_ORIGIN: Record<OutboundEmailOrigin, { label: string; text:
     text: 'Email di una versione dell’offerta, composta dal sistema con oggetto, testo, voci, totale e validità; parte a nome dell’agente commerciale (cmo) solo dopo il tuo consenso.',
     agent: 'cmo',
   },
+  agent_task: {
+    label: 'Compito di un agente',
+    text: 'Email proposta dall’agente durante un compito in cui gli hai dato il permesso: oggetto e testo li ha scritti un modello, il destinatario è del collegamento del compito; parte a nome dell’agente del compito solo dopo il tuo consenso.',
+    agent: 'agente del compito',
+  },
 };
 
 // ——— Stato (dall'API) ———

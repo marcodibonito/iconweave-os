@@ -97,6 +97,8 @@ export interface AgentTaskContentInput extends AgentTaskLinkInput {
   deadline: string | null;
   maxCostEur: string | null;
   heartbeatEnabled: boolean;
+  /** Permesso di proporre un'email al contatto collegato (puntata 85); spento se non indicato. */
+  mayProposeEmail?: boolean;
 }
 
 /** Nuovo compito del proprietario: nasce `open` alla versione 1, con la sua riga di storia, nella stessa transazione. */
@@ -123,6 +125,7 @@ export async function createAgentTask(
         leadId: input.leadId,
         clientId: input.clientId,
         heartbeatEnabled: input.heartbeatEnabled,
+        mayProposeEmail: input.mayProposeEmail ?? false,
         status: 'open',
         version: 1,
         createdBy: input.userId,
@@ -142,6 +145,14 @@ export async function createAgentTask(
     });
     return row;
   });
+}
+
+/** Il compito è stato aperto con una delega e non è ancora stato preso in carico (la stessa regola del database). */
+async function delegatedWithoutTakeover(tx: Executor, organizationId: string, taskId: string): Promise<boolean> {
+  const rows = await tx.execute<{ held: boolean }>(sql`
+    select exists (select 1 from delegation_uses u where u.organization_id = ${organizationId} and u.agent_task_id = ${taskId} and u.outcome = 'allowed')
+      and not exists (select 1 from agent_task_takeovers k where k.organization_id = ${organizationId} and k.agent_task_id = ${taskId}) as held`);
+  return rows[0]?.held === true;
 }
 
 /** Compito dell'azienda bloccato in scrittura (null se non c'è o è di un'altra azienda). */
@@ -184,6 +195,13 @@ export async function updateAgentTask(
     }
     checkVersion(row, input.expectedVersion);
     const { patch } = input;
+    if (patch.mayProposeEmail === true && !row.mayProposeEmail && (await delegatedWithoutTakeover(tx, input.organizationId, row.id))) {
+      throw new AgentTaskError(
+        'AGENT_TASK_EMAIL_CHOICE_NOT_ALLOWED',
+        'Il compito è stato aperto con una delega: prendilo in carico prima di permettere all’agente di proporre email.',
+        'mayProposeEmail',
+      );
+    }
     if (patch.agentKey !== undefined && patch.agentKey !== row.agentKey) await checkAgentActive(tx, input.organizationId, patch.agentKey);
     const linkGiven = (['initiativeId', 'opportunityId', 'leadId', 'clientId'] as const).some((field) => patch[field] !== undefined);
     let link: AgentTaskLinkInput = { initiativeId: row.initiativeId, opportunityId: row.opportunityId, leadId: row.leadId, clientId: row.clientId };
@@ -206,6 +224,7 @@ export async function updateAgentTask(
         deadline: patch.deadline === undefined ? row.deadline : patch.deadline,
         maxCostEur: patch.maxCostEur === undefined ? row.maxCostEur : patch.maxCostEur,
         heartbeatEnabled: patch.heartbeatEnabled ?? row.heartbeatEnabled,
+        mayProposeEmail: patch.mayProposeEmail ?? row.mayProposeEmail,
         ...link,
         version: row.version + 1,
         updatedAt: input.now.toISOString(),
@@ -232,6 +251,8 @@ export async function transitionAgentTask(
     reason: string | null;
     /** Solo accettando una proposta del CEO (`proposed → open`): il battito scelto nella conferma. */
     heartbeatEnabled?: boolean;
+    /** Solo accettando una proposta del CEO: il permesso di proporre email scelto nella conferma (puntata 85). */
+    mayProposeEmail?: boolean;
   },
 ): Promise<AgentTaskRow | null> {
   return db.transaction(async (tx) => {
@@ -247,6 +268,13 @@ export async function transitionAgentTask(
         'AGENT_TASK_HEARTBEAT_CHOICE_NOT_ALLOWED',
         'Il battito si sceglie qui solo accettando un compito proposto dal CEO; altrimenti si cambia dalla modifica del compito.',
         'heartbeatEnabled',
+      );
+    }
+    if (input.mayProposeEmail !== undefined && !(from === 'proposed' && input.to === 'open')) {
+      throw new AgentTaskError(
+        'AGENT_TASK_EMAIL_CHOICE_NOT_ALLOWED',
+        'Il permesso di proporre email si sceglie qui solo accettando un compito proposto dal CEO; altrimenti dalla modifica del compito.',
+        'mayProposeEmail',
       );
     }
     checkVersion(row, input.expectedVersion);
@@ -266,6 +294,7 @@ export async function transitionAgentTask(
         version: row.version + 1,
         updatedAt: nowIso,
         ...(input.heartbeatEnabled === undefined ? {} : { heartbeatEnabled: input.heartbeatEnabled }),
+        ...(input.mayProposeEmail === undefined ? {} : { mayProposeEmail: input.mayProposeEmail }),
       })
       .where(and(eq(agentTasks.organizationId, input.organizationId), eq(agentTasks.id, input.taskId)))
       .returning();

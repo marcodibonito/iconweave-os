@@ -13,6 +13,7 @@ import type {
 } from '@iconweave/contracts';
 import Link from 'next/link';
 import { reportHref } from '../lib/agent-report-labels';
+import { permissionText } from '../lib/agent-task-action-labels';
 import {
   AGENT_TASK_AGENT,
   AGENT_TASK_STATUS,
@@ -164,6 +165,7 @@ export function AgentTaskContent({ task }: { task: AgentTaskDetailResponse }) {
           { label: 'Collegato a', value: <LinkView link={task.link} /> },
           { label: 'Spesa dei modelli', value: <SpendingView spending={task.spending} /> },
           { label: 'Battito del compito', value: task.heartbeatEnabled ? 'Acceso' : 'Spento' },
+          { label: 'Può proporre email', value: permissionText(task.mayProposeEmail) },
           { label: 'Creato', value: formatDateTime(task.createdAt) },
           { label: 'Versione', value: String(task.version) },
         ]}

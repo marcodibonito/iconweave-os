@@ -6,14 +6,15 @@ import { buildTaskUpdateRequest, taskUpdateInstructions } from './task-update.js
 // Istruzioni fisse e richiesta al modello dell'aggiornamento sul compito: il ruolo cambia per agente, le regole no.
 
 const FACTS: AgentTaskUpdateFacts = agentTaskUpdateFactsSchema.parse({
-  schemaVersion: 1,
+  schemaVersion: 2,
   today: '2026-11-27',
   agentKey: 'cto',
-  task: { version: 2, origin: 'owner', status: 'in_progress', title: 'Prove lente', description: 'Misurare le prove.', deadline: null, daysToDeadline: null, createdOn: '2026-11-20' },
+  task: { version: 2, origin: 'owner', status: 'in_progress', title: 'Prove lente', description: 'Misurare le prove.', deadline: null, daysToDeadline: null, createdOn: '2026-11-20', mayProposeEmail: false },
   spending: { maxCostEur: null, chargedEur: '0.0000', reservedEur: '0.0000', reached: false },
   notes: { total: 0, items: [] },
   updates: { total: 0, items: [] },
   link: null,
+  emailRecipients: { fingerprint: null, items: [] },
 });
 
 describe('aggiornamento sul compito: richiesta al modello', () => {
@@ -27,6 +28,19 @@ describe('aggiornamento sul compito: richiesta al modello', () => {
       expect(text).not.toMatch(/\{\{|undefined/);
     }
     expect(taskUpdateInstructions('cfo.task_update')).toContain('il CFO');
+  });
+
+  it('email proposta (puntata 85): solo se serve, solo i riferimenti R…, mai prezzi né impegni, firma per agente, mai «inviata»', () => {
+    for (const key of AGENT_TASK_UPDATE_TASK_KEYS) {
+      const text = taskUpdateInstructions(key);
+      expect(text).toContain('proposedEmail');
+      expect(text).toContain('emailRecipients');
+      expect(text).toMatch(/prezz/);
+      expect(text).toContain('L’email non parte');
+      expect(text).toContain('Mai un nome di persona');
+    }
+    expect(taskUpdateInstructions('cmo.task_update')).toContain('Il team commerciale');
+    expect(taskUpdateInstructions('cfo.task_update')).toContain('L’amministrazione');
   });
 
   it('dati in JSON canonico fra i delimitatori, schema e tetti del compito', () => {

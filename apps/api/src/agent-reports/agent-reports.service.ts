@@ -101,6 +101,7 @@ import {
   AgentTaskSubjectAgentMismatch,
   AgentTaskSubjectClosed,
   AgentTaskSubjectMissing,
+  readAgentTaskActionProposals,
   readAgentTaskUpdateFacts,
   readInitiativeReviewFacts,
 } from '@iconweave/database';
@@ -395,6 +396,7 @@ export class AgentReportsService {
         : Promise.resolve([]),
       readResumedBy(this.db, row.organizationId, [row]),
     ]);
+    const actions = row.agentTaskId !== null ? await readAgentTaskActionProposals(this.db, row.organizationId, [row.id]) : new Map();
     return toReportResponse(
       row,
       keys.get(row.agentId) ?? '?',
@@ -402,6 +404,7 @@ export class AgentReportsService {
       verdicts.map(verdictResponse),
       proposals.map(taskProposalResponse),
       resumed.get(row.id)?.id ?? null,
+      actions.get(row.id) ?? null,
     );
   }
 
@@ -442,6 +445,11 @@ export class AgentReportsService {
       ),
       readResumedBy(this.db, owner.organizationId, rows),
     ]);
+    const actions = await readAgentTaskActionProposals(
+      this.db,
+      owner.organizationId,
+      rows.filter((row) => row.agentTaskId !== null).map((row) => row.id),
+    );
     return {
       items: rows.map((row) => {
         const verdict = verdicts.get(row.id);
@@ -451,6 +459,7 @@ export class AgentReportsService {
           row.modelEntryId ? (entries.get(row.modelEntryId) ?? null) : null,
           verdict ? verdictResponse(verdict) : null,
           resumed.get(row.id)?.id ?? null,
+          actions.get(row.id) ?? null,
         );
       }),
       total: total?.n ?? 0,

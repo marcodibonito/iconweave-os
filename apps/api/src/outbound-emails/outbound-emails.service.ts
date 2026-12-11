@@ -9,7 +9,7 @@ import {
   type MailSendConnectionResponse,
   OUTBOUND_EMAIL_AGENT_KEYS,
   OUTBOUND_EMAIL_NOTES,
-  OUTBOUND_EMAIL_ORIGINS,
+  OUTBOUND_EMAIL_OWNER_ORIGINS,
   OUTBOUND_MAIL_OPERATION,
   type OutboundCounterparty,
   type OutboundCounterpartyKind,
@@ -20,6 +20,7 @@ import {
   type OutboundEmailDetailResponse,
   type OutboundEmailListQuery,
   type OutboundEmailOrigin,
+  type OutboundEmailOwnerOrigin,
   type OutboundEmailResponse,
   type OutboundRecipientsQuery,
   type OutboundRecipientsResponse,
@@ -77,6 +78,7 @@ import {
   readOutboundEmailAttachment,
   OPEN_OPPORTUNITY_STAGE_CODES,
   type ProposalForEmail,
+  readOutboundRecipients,
   readProposalForEmail,
   type SQL,
   schema,
@@ -137,6 +139,9 @@ type EmailRow = {
   attachment_filename: string | null;
   attachment_size_bytes: number | null;
   attachment_sha256: string | null;
+  agent_task_id: string | null;
+  agent_task_title: string | null;
+  agent_task_report_id: string | null;
 };
 
 /** PDF dell'offerta generato per l'email (byte e metadati). */
@@ -238,7 +243,8 @@ export class OutboundEmailsService {
         l.remote_operation_id, l.result as ledger_result, l.updated_at as ledger_updated_at,
         e.proposal_id, pr.opportunity_id as proposal_opportunity_id, pr.version as proposal_version, pr.status as proposal_status,
         pr.approval_request_id as proposal_approval_request_id, op.title as opportunity_title,
-        att.filename as attachment_filename, att.size_bytes as attachment_size_bytes, att.sha256 as attachment_sha256
+        att.filename as attachment_filename, att.size_bytes as attachment_size_bytes, att.sha256 as attachment_sha256,
+        e.agent_task_id, tk.title as agent_task_title, atp.report_id as agent_task_report_id
       from outbound_emails e
       join approvals ap on ap.organization_id = e.organization_id and ap.id = e.approval_id
       left join external_action_ledger l on l.organization_id = e.organization_id and l.approval_id = e.approval_id
@@ -250,6 +256,8 @@ export class OutboundEmailsService {
       left join proposals pr on pr.organization_id = e.organization_id and pr.id = e.proposal_id
       left join opportunities op on op.organization_id = pr.organization_id and op.id = pr.opportunity_id
       left join outbound_email_attachments att on att.organization_id = e.organization_id and att.outbound_email_id = e.id
+      left join agent_tasks tk on tk.organization_id = e.organization_id and tk.id = e.agent_task_id
+      left join agent_task_action_proposals atp on atp.organization_id = e.organization_id and atp.outbound_email_id = e.id
       where e.organization_id = ${organizationId} and ${where}
       order by e.created_at desc, e.id desc
       ${page ? sql`limit ${page.limit} offset ${page.offset}` : sql``}`);
@@ -325,6 +333,10 @@ export class OutboundEmailsService {
                 current: row.proposal_approval_request_id === row.approval_id,
               }
             : null,
+        agentTask:
+          row.origin === 'agent_task' && row.agent_task_id
+            ? { agentTaskId: row.agent_task_id, title: row.agent_task_title ?? '', agentKey: row.agent_key, reportId: row.agent_task_report_id }
+            : null,
         attachment:
           row.attachment_filename !== null && row.attachment_size_bytes !== null && row.attachment_sha256 !== null
             ? { filename: row.attachment_filename, contentType: 'application/pdf', sizeBytes: row.attachment_size_bytes, sha256: row.attachment_sha256 }
@@ -352,6 +364,7 @@ export class OutboundEmailsService {
     if (query.leadId) conditions.push(sql`e.lead_id = ${query.leadId}`);
     if (query.supplierId) conditions.push(sql`e.supplier_id = ${query.supplierId}`);
     if (query.proposalId) conditions.push(sql`e.proposal_id = ${query.proposalId}`);
+    if (query.agentTaskId) conditions.push(sql`e.agent_task_id = ${query.agentTaskId}`);
     if (query.opportunityId) {
       conditions.push(sql`e.proposal_id in (select p.id from proposals p
         where p.organization_id = e.organization_id and p.opportunity_id = ${query.opportunityId})`);
@@ -411,45 +424,27 @@ export class OutboundEmailsService {
   // --- destinatari ammessi ------------------------------------------------------------------------------------------
 
   async recipients(owner: OwnerContext, query: OutboundRecipientsQuery): Promise<OutboundRecipientsResponse> {
-    const org = owner.organizationId;
-    const options: OutboundRecipientsResponse['options'] = [];
-    const withoutAddress: OutboundRecipientsResponse['withoutAddress'] = [];
-    const add = (kind: OutboundCounterpartyKind, id: string, clientId: string | null, label: string, email: string | null, primary = false) => {
-      const address = normalizeRecipient(email);
-      if (address) options.push({ counterpartyKind: kind, counterpartyId: id, clientId, label, isPrimaryContact: primary, address });
-      else withoutAddress.push({ counterpartyKind: kind, counterpartyId: id, label });
-    };
-    if (query.opportunityId) {
-      const [opportunity] = await this.db.execute<{ id: string }>(
-        sql`select id from opportunities where organization_id = ${org} and id = ${query.opportunityId}`,
+    // Una sola regola per l'API, i dati dei compiti e l'email proposta da un agente (`readOutboundRecipients`).
+    const target = query.opportunityId
+      ? { opportunityId: query.opportunityId }
+      : query.clientId
+        ? { clientId: query.clientId }
+        : query.leadId
+          ? { leadId: query.leadId }
+          : { supplierId: query.supplierId ?? '' };
+    const found = await readOutboundRecipients(this.db, owner.organizationId, target);
+    if (!found) {
+      throw notFound(
+        'opportunityId' in target
+          ? 'Trattativa non trovata.'
+          : 'clientId' in target
+            ? 'Cliente non trovato.'
+            : 'leadId' in target
+              ? 'Lead non trovato.'
+              : 'Fornitore non trovato.',
       );
-      if (!opportunity) throw notFound('Trattativa non trovata.');
-      return this.opportunityRecipients(this.db, org, opportunity.id);
     }
-    if (query.clientId) {
-      const [client] = await this.db.execute<{ id: string; name: string; email: string | null }>(
-        sql`select id, name, email from clients where organization_id = ${org} and id = ${query.clientId}`,
-      );
-      if (!client) throw notFound('Cliente non trovato.');
-      add('client', client.id, client.id, client.name, client.email);
-      const contacts = await this.db.execute<{ id: string; full_name: string; role: string | null; email: string | null; is_primary: boolean }>(sql`
-        select id, full_name, role, email, is_primary from client_contacts
-        where organization_id = ${org} and client_id = ${client.id} order by is_primary desc, full_name, id`);
-      for (const k of contacts) add('client_contact', k.id, client.id, k.role ? `${k.full_name} (${k.role})` : k.full_name, k.email, k.is_primary);
-    } else if (query.leadId) {
-      const [lead] = await this.db.execute<{ id: string; label: string | null; email: string | null }>(sql`
-        select id, coalesce(nullif(btrim(coalesce(contact_name, '')), ''), company_name) as label, email
-        from leads where organization_id = ${org} and id = ${query.leadId}`);
-      if (!lead) throw notFound('Lead non trovato.');
-      add('lead', lead.id, null, lead.label ?? 'Lead', lead.email);
-    } else {
-      const [supplier] = await this.db.execute<{ id: string; name: string; email: string | null }>(
-        sql`select id, name, email from suppliers where organization_id = ${org} and id = ${query.supplierId ?? null}`,
-      );
-      if (!supplier) throw notFound('Fornitore non trovato.');
-      add('supplier', supplier.id, null, supplier.name, supplier.email);
-    }
-    return { options, withoutAddress };
+    return found;
   }
 
   /**
@@ -457,35 +452,7 @@ export class OutboundEmailsService {
    * destinatari di una email d'offerta (lo ricontrolla anche il database).
    */
   private async opportunityRecipients(executor: Pick<Transaction, 'execute'>, org: string, opportunityId: string): Promise<OutboundRecipientsResponse> {
-    const options: OutboundRecipientsResponse['options'] = [];
-    const withoutAddress: OutboundRecipientsResponse['withoutAddress'] = [];
-    const add = (kind: OutboundCounterpartyKind, id: string, clientId: string | null, label: string, email: string | null, primary = false) => {
-      const address = normalizeRecipient(email);
-      if (address) options.push({ counterpartyKind: kind, counterpartyId: id, clientId, label, isPrimaryContact: primary, address });
-      else withoutAddress.push({ counterpartyKind: kind, counterpartyId: id, label });
-    };
-    const [row] = await executor.execute<{
-      client_id: string;
-      client_name: string;
-      client_email: string | null;
-      lead_id: string | null;
-      lead_label: string | null;
-      lead_email: string | null;
-    }>(sql`
-      select c.id as client_id, c.name as client_name, c.email as client_email, l.id as lead_id,
-        coalesce(nullif(btrim(coalesce(l.contact_name, '')), ''), l.company_name) as lead_label, l.email as lead_email
-      from opportunities o
-      join clients c on c.organization_id = o.organization_id and c.id = o.client_id
-      left join leads l on l.organization_id = o.organization_id and l.id = o.lead_id
-      where o.organization_id = ${org} and o.id = ${opportunityId}`);
-    if (!row) return { options, withoutAddress };
-    add('client', row.client_id, row.client_id, row.client_name, row.client_email);
-    const contacts = await executor.execute<{ id: string; full_name: string; role: string | null; email: string | null; is_primary: boolean }>(sql`
-      select id, full_name, role, email, is_primary from client_contacts
-      where organization_id = ${org} and client_id = ${row.client_id} order by is_primary desc, full_name, id`);
-    for (const k of contacts) add('client_contact', k.id, row.client_id, k.role ? `${k.full_name} (${k.role})` : k.full_name, k.email, k.is_primary);
-    if (row.lead_id) add('lead', row.lead_id, null, row.lead_label ?? 'Lead', row.lead_email);
-    return { options, withoutAddress };
+    return (await readOutboundRecipients(executor, org, { opportunityId })) ?? { options: [], withoutAddress: [] };
   }
 
   // --- email di una versione dell'offerta ---------------------------------------------------------------------------
@@ -734,7 +701,7 @@ export class OutboundEmailsService {
     tx: Transaction,
     owner: OwnerContext,
     input: {
-      origin: OutboundEmailOrigin;
+      origin: OutboundEmailOwnerOrigin;
       ref: CounterpartyRef;
       to: string;
       subject: string;
@@ -833,7 +800,7 @@ export class OutboundEmailsService {
   // --- permessi e collegamento --------------------------------------------------------------------------------------
 
   /** Permesso d'invio di un agente: il Governor chiederebbe il consenso? Valutazione senza scrivere né eseguire. */
-  private async permission(organizationId: string, origin: OutboundEmailOrigin): Promise<SendPermission> {
+  private async permission(organizationId: string, origin: OutboundEmailOwnerOrigin): Promise<SendPermission> {
     const agentKey = OUTBOUND_EMAIL_AGENT_KEYS[origin];
     const context = await loadContext(this.db, organizationId, agentKey);
     const decision = evaluate({
@@ -854,7 +821,7 @@ export class OutboundEmailsService {
 
   async sendConnection(owner: OwnerContext): Promise<MailSendConnectionResponse> {
     const senders: SendPermission[] = [];
-    for (const origin of OUTBOUND_EMAIL_ORIGINS) senders.push(await this.permission(owner.organizationId, origin));
+    for (const origin of OUTBOUND_EMAIL_OWNER_ORIGINS) senders.push(await this.permission(owner.organizationId, origin));
     // Il worker dice se ha il collegamento solo quando un'email approvata lo raggiunge: fornitore non registrato
     // (audit) oppure una riga del registro (fornitore registrato).
     const [last] = await this.db.execute<{ at: string | Date; configured: boolean }>(sql`

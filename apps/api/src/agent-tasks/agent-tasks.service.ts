@@ -169,6 +169,7 @@ export class AgentTasksService {
         maxCostEur: row.maxCostEur,
         link: link ? { ...link, title: titles.get(link.id) ?? null } : null,
         heartbeatEnabled: row.heartbeatEnabled,
+        mayProposeEmail: row.mayProposeEmail,
         status: row.status as AgentTaskStatus,
         version: row.version,
         createdBy: row.createdBy,
@@ -267,6 +268,7 @@ export class AgentTasksService {
         deadline: body.deadline ?? null,
         maxCostEur: body.maxCostEur ?? null,
         heartbeatEnabled: body.heartbeatEnabled,
+        mayProposeEmail: body.mayProposeEmail,
         initiativeId: body.initiativeId ?? null,
         opportunityId: body.opportunityId ?? null,
         leadId: body.leadId ?? null,
@@ -308,6 +310,7 @@ export class AgentTasksService {
         expectedVersion: body.expectedVersion,
         reason: body.reason ?? null,
         ...(body.heartbeatEnabled === undefined ? {} : { heartbeatEnabled: body.heartbeatEnabled }),
+        ...(body.mayProposeEmail === undefined ? {} : { mayProposeEmail: body.mayProposeEmail }),
       });
       if (!row) throw notFound(TASK_NOT_FOUND);
       return this.detail(owner.organizationId, row);

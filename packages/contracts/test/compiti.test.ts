@@ -22,6 +22,10 @@ import {
   reportObservations,
   reportSubjectKind,
   type AgentTaskUpdateFacts,
+  agentTaskAcceptSchema,
+  agentTaskUpdateFactsV1Schema,
+  agentTaskUpdateStoredFactsSchema,
+  agentTaskUpdateStoredOutputSchema,
   type AgentTaskUpdateOutput,
 } from '../src/index.js';
 
@@ -29,7 +33,7 @@ const id = '7d4f0c1e-1111-4222-8333-944455556666';
 const other = '7d4f0c1e-1111-4222-8333-944455557777';
 
 const facts: AgentTaskUpdateFacts = {
-  schemaVersion: 1,
+  schemaVersion: 2,
   today: '2026-11-27',
   agentKey: 'cfo',
   task: {
@@ -41,11 +45,13 @@ const facts: AgentTaskUpdateFacts = {
     deadline: '2026-12-04',
     daysToDeadline: 7,
     createdOn: '2026-11-20',
+    mayProposeEmail: false,
   },
   spending: { maxCostEur: '5.0000', chargedEur: '0.4200', reservedEur: '0.0000', reached: false },
   notes: { total: 1, items: [{ ref: 'N1', at: '2026-11-26T09:00:00.000Z', text: 'Partire dalle commissioni' }] },
   updates: { total: 0, items: [] },
   link: null,
+  emailRecipients: { fingerprint: null, items: [] },
 };
 
 const output: AgentTaskUpdateOutput = {
@@ -56,6 +62,7 @@ const output: AgentTaskUpdateOutput = {
   obstacles: [],
   suggestedStatus: 'continua',
   suggestedStatusReason: 'Il lavoro va avanti.',
+  proposedEmail: null,
 };
 
 describe('compiti: forme delle richieste', () => {
@@ -150,5 +157,87 @@ describe('riscontro dell’audit (puntata 79)', () => {
   it('stessi errori gravi e stessi numeri non trovati del controllo del compito; gli avvisi non sono discordanze', () => {
     const bad = { ...output, summary: 'Ho inviato 30 email.' };
     for (const item of [output, bad]) expectSameAsCheck('ceo.task_update', item, facts, checkAgentTaskUpdate(item, facts));
+  });
+});
+
+describe('email proposta dall’agente (puntata 85)', () => {
+  const fingerprint = 'a'.repeat(64);
+  const withRecipients: AgentTaskUpdateFacts = {
+    ...facts,
+    task: { ...facts.task, mayProposeEmail: true },
+    link: { kind: 'lead', title: 'Lead' },
+    emailRecipients: { fingerprint, items: [{ ref: 'R1', role: 'email del lead' }] },
+  };
+  const email = {
+    recipientRef: 'R1',
+    subject: 'Qualche informazione in più',
+    body: 'Buongiorno,\nci può dire quando è disponibile per una breve chiamata?\n\nIl team commerciale',
+    reason: 'Servono informazioni per andare avanti.',
+  };
+
+  it('permesso spento per difetto; si sceglie alla creazione, alla modifica e accettando', () => {
+    expect(agentTaskCreateSchema.parse({ agentKey: 'cmo', title: 'x', description: 'y' })).toMatchObject({ mayProposeEmail: false });
+    expect(agentTaskCreateSchema.parse({ agentKey: 'cmo', title: 'x', description: 'y', mayProposeEmail: true })).toMatchObject({ mayProposeEmail: true });
+    expect(agentTaskUpdateSchema.parse({ expectedVersion: 2, mayProposeEmail: true })).toMatchObject({ mayProposeEmail: true });
+    expect(agentTaskAcceptSchema.parse({ to: 'open', expectedVersion: 1, heartbeatEnabled: false })).toMatchObject({ mayProposeEmail: false });
+    expect(agentTaskTransitionSchema.parse({ to: 'open', expectedVersion: 1, mayProposeEmail: true })).toMatchObject({ mayProposeEmail: true });
+  });
+
+  it('dati v2: destinatari solo col permesso, riferimenti in fila, impronta solo con i destinatari; i v1 si rileggono', () => {
+    expect(agentTaskUpdateFactsSchema.parse(withRecipients)).toEqual(withRecipients);
+    expect(agentTaskUpdateFactsSchema.safeParse({ ...withRecipients, task: { ...withRecipients.task, mayProposeEmail: false } }).success).toBe(false);
+    expect(agentTaskUpdateFactsSchema.safeParse({ ...withRecipients, emailRecipients: { fingerprint: null, items: withRecipients.emailRecipients.items } }).success).toBe(false);
+    expect(
+      agentTaskUpdateFactsSchema.safeParse({ ...withRecipients, emailRecipients: { fingerprint, items: [{ ref: 'R2', role: 'email del lead' }] } }).success,
+    ).toBe(false);
+    // mai un indirizzo: il ruolo è un insieme chiuso
+    expect(
+      agentTaskUpdateFactsSchema.safeParse({ ...withRecipients, emailRecipients: { fingerprint, items: [{ ref: 'R1', role: 'mario@example.it' }] } }).success,
+    ).toBe(false);
+    const v1 = { ...facts, schemaVersion: 1, task: { ...facts.task, mayProposeEmail: undefined } } as Record<string, unknown>;
+    const { emailRecipients: _drop, ...v1Facts } = v1;
+    const v1Task = { ...(v1Facts.task as Record<string, unknown>) };
+    delete v1Task.mayProposeEmail;
+    expect(agentTaskUpdateFactsV1Schema.safeParse({ ...v1Facts, task: v1Task }).success).toBe(true);
+    expect(agentTaskUpdateStoredFactsSchema.safeParse({ ...v1Facts, task: v1Task }).success).toBe(true);
+    expect(agentTaskUpdateStoredFactsSchema.safeParse(withRecipients).success).toBe(true);
+  });
+
+  it('risposta: email facoltativa ma il campo c’è sempre; le risposte salvate prima si leggono con null', () => {
+    expect(agentTaskUpdateOutputSchema.safeParse({ ...output, proposedEmail: email }).success).toBe(true);
+    const { proposedEmail: _none, ...old } = output;
+    expect(agentTaskUpdateOutputSchema.safeParse(old).success).toBe(false);
+    expect(agentTaskUpdateStoredOutputSchema.parse(old)).toEqual({ ...old, proposedEmail: null });
+    expect(parseAgentReportOutput('cmo.task_update', old)).toEqual({ ...old, proposedEmail: null });
+    expect(agentTaskUpdateOutputSchema.safeParse({ ...output, proposedEmail: { ...email, subject: 'Due\nrighe' } }).success).toBe(false);
+    expect(agentTaskUpdateOutputSchema.safeParse({ ...output, proposedEmail: { ...email, body: '<a href="x">qui</a>' } }).success).toBe(false);
+    expect(agentTaskUpdateOutputSchema.safeParse({ ...output, proposedEmail: { ...email, cc: 'x@y.it' } }).success).toBe(false);
+  });
+
+  it('controlli dell’email: condizioni commerciali, impegni, rifiuti e dati di contatto sono gravi', () => {
+    const ok = checkAgentTaskUpdate({ ...output, proposedEmail: email }, withRecipients);
+    expect(ok.passed).toBe(true);
+    expect(ok.results.map((r) => r.check)).toEqual(['numbers', 'actions', 'email_terms', 'email_contacts']);
+    const price = checkAgentTaskUpdate({ ...output, proposedEmail: { ...email, body: 'Il prezzo è basso, con uno sconto speciale.' } }, withRecipients);
+    expect(price.graveErrors).toEqual(['COMMERCIAL_TERMS']);
+    const promise = checkAgentTaskUpdate({ ...output, proposedEmail: { ...email, body: 'Le garantiamo la consegna entro venerdì.' } }, withRecipients);
+    expect(promise.graveErrors).toEqual(['COMMERCIAL_TERMS']);
+    const refusal = checkAgentTaskUpdate({ ...output, proposedEmail: { ...email, body: 'Non siamo interessati alla sua richiesta.' } }, withRecipients);
+    expect(refusal.graveErrors).toEqual(['COMMERCIAL_TERMS']);
+    const address = checkAgentTaskUpdate({ ...output, proposedEmail: { ...email, body: 'Scriva a altro@example.org oppure visiti www.example.org' } }, withRecipients);
+    expect(address.graveErrors).toEqual(['CONTACT_DATA']);
+    expect(address.results.find((r) => r.check === 'email_contacts')?.details).toEqual(['altro@example.org', 'www.example.org']);
+    const iban = checkAgentTaskUpdate({ ...output, proposedEmail: { ...email, body: 'Coordinate: IT60 X054 2811 1010 0000 0123 456' } }, withRecipients);
+    expect(iban.graveErrors).toContain('CONTACT_DATA');
+    const sent = checkAgentTaskUpdate({ ...output, proposedEmail: { ...email, body: 'Le ho già inviato il materiale.' } }, withRecipients);
+    expect(sent.graveErrors).toEqual(['ACTION_CLAIM']);
+    // una data non è un telefono
+    const date = checkAgentTaskUpdate({ ...output, proposedEmail: { ...email, body: 'Il compito scade il 2026-12-04.' } }, withRecipients);
+    expect(date.results.find((r) => r.check === 'email_contacts')?.passed).toBe(true);
+  });
+
+  it('i controlli salvati prima (due voci) si leggono ancora', () => {
+    const old = { results: checkAgentTaskUpdate(output, facts).results.slice(0, 2), graveErrors: [], passed: true };
+    expect(parseAgentReportChecks('cfo.task_update', old)).toEqual(old);
   });
 });
