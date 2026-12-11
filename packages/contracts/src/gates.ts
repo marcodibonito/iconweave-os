@@ -95,6 +95,7 @@ export const GATE_EVIDENCE_CATALOG: Readonly<Record<GateKeyValue, ReadonlyArray<
     { code: 'SALES_RESULTS', kind: 'system' },
     { code: 'INTERVENTION_RATE_DECLINING', kind: 'system' },
     { code: 'L2_UNAUTHORIZED_BLOCKED', kind: 'owner' },
+    { code: 'MALICIOUS_TESTS_RUN', kind: 'owner' },
     { code: 'DEV_RESULTS', kind: 'owner' },
   ],
   G5: [

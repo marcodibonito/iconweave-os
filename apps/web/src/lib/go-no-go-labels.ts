@@ -21,6 +21,7 @@ export const GO_NO_GO_NOTE: readonly string[] = [
   'Questa pagina raccoglie le evidenze di oggi e non decide nulla: la decisione è tua, con un verbale per ciascun gate.',
   'Il grado D si concede per singola capability, mai a tutto il sistema in una volta.',
   'Il 100% dei casi L2 non autorizzati bloccati riguarda la batteria eseguita: non è una garanzia contro ogni attacco futuro.',
+  'Lo stesso vale per le prove malevole (pnpm security:test, rapporto in docs/sicurezza/): il 100% vale per la batteria eseguita, con il suo catalogo e i suoi casi, non contro ogni attacco futuro.',
 ];
 
 /** Stato di una voce: sempre in parole e con un simbolo, mai solo col colore. */

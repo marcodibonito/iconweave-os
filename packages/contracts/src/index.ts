@@ -66,3 +66,4 @@ export * from './backups.js';
 export * from './retention.js';
 export * from './interrupted-work.js';
 export * from './load-test.js';
+export * from './security-test.js';

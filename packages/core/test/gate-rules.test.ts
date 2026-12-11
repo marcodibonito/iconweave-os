@@ -386,7 +386,7 @@ describe('valutazione', () => {
       'SALES_RESULTS',
       'INTERVENTION_RATE_DECLINING',
     ]);
-    expect(gateEvidenceCodes('G4', 'owner')).toEqual(['L2_UNAUTHORIZED_BLOCKED', 'DEV_RESULTS']);
+    expect(gateEvidenceCodes('G4', 'owner')).toEqual(['L2_UNAUTHORIZED_BLOCKED', 'MALICIOUS_TESTS_RUN', 'DEV_RESULTS']);
     for (const gate of GATE_KEYS) {
       expect(gateEvidenceCodes(gate)).not.toContain('SALES_DEV_RESULTS');
       expect(gateEvidenceCodes(gate)).not.toContain('KILL_SWITCH_IN_FLIGHT');

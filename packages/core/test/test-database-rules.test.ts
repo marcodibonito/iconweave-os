@@ -14,13 +14,14 @@ import {
 // Puntata 77: riconoscimento stretto dei database usa e getta, maschera dell'indirizzo, solo server locali.
 
 describe('riconoscimento dei database usa e getta', () => {
-  it('riconosce le quattro forme esatte, con i nomi generati come nel codice', () => {
+  it('riconosce le cinque forme esatte, con i nomi generati come nel codice', () => {
     expect(testDatabaseKind(`iconweave_test_${randomBytes(6).toString('hex')}`)).toBe('tests');
     expect(testDatabaseKind(`iw_load_${randomBytes(8).toString('hex')}`)).toBe('load_test');
+    expect(testDatabaseKind(`iw_sec_${randomBytes(8).toString('hex')}`)).toBe('security_test');
     expect(testDatabaseKind(restoreDatabaseName(randomBytes(8).toString('hex')))).toBe('restore_test');
     expect(testDatabaseKind('iw_tmp_0123abcd')).toBe('schema_pull');
     expect(testDatabaseKind(`iw_tmp_${'a'.repeat(32)}`)).toBe('schema_pull');
-    expect(TEST_DATABASE_KINDS).toHaveLength(4);
+    expect(TEST_DATABASE_KINDS).toHaveLength(5);
   });
 
   it.each([
@@ -47,6 +48,8 @@ describe('riconoscimento dei database usa e getta', () => {
     'iw_load_0123456789abcde', // 15
     'iw_load_0123456789abcdef0', // 17
     'iw_load_0123456789ABCDEF',
+    'iw_sec_0123456789abcde', // 15
+    'iw_sec_0123456789ABCDEF',
     'iw_restore_0123456789abcde',
     'iw_restore_0123456789abcdef0',
     'iw_restore_0123456789abcdeF',

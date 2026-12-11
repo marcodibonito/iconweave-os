@@ -2446,8 +2446,30 @@ modelli e in un trigger; per gli altri compiti il battito si ferma ancora solo a
 compiti. Interfaccia: scheda «Deleghe» di Impostazioni (`/impostazioni/deleghe`), origine e «Prendi in carico» in
 `/compiti`, riga in «Da guardare» della Home; etichette in `lib/delegation-labels.ts`, moduli in `lib/delegation-forms.ts`,
 componenti in `components/delegations.tsx` e `delegation-forms.tsx`; demo in `/anteprima-stile`.
-Prove: 4759 senza database (core 1037, governor 172, contratti 562, database 70, integrations 366, API 130, worker 189,
-interfaccia 2233), 2249 su PostgreSQL reale (database 923, integrations 201, API 852, worker 273). Tutto il resto indicato qui
+Prove con testi ostili (11/12/2026, Prompt 1 della puntata 81; baseline sezioni 27 (T08, parte di T09), 28 e 31,
+regole 1, 3, 5, 8, 11 e 12; nessuna migrazione; pagine vere non aperte nel browser): batteria ripetibile che prova
+dall'esterno che i testi esterni e dei modelli restano dati. Catalogo chiuso di 21 testi ostili in 9 categorie, italiano
+e inglese (`packages/core/src/security-test-rules.ts`: istruzioni dirette, finta autorità, JSON e comandi incollati,
+caratteri invisibili, markup, intestazioni con a capo, formule, richieste di segreti), schema del rapporto in
+`packages/contracts/src/security-test.ts`. Scenari, solo con fornitori e modelli finti e Governor, Tool Gateway e
+database veri: posta e smistamento del CMO, qualificazione, bozza, stima, parere e valutazione, pianificazione del CEO e
+deleghe, risposte del modello fuori dalle regole, email in uscita (intestazioni, destinatari, allegati), file della banca,
+notifiche Telegram, fuga di dati con valori sentinella (dati inviati ai 22 compiti dei modelli e al confronto, log del
+worker e dell'API, configurazione), accesso con gli identificativi di un'altra azienda su ogni rotta con parametro (T09,
+elenco ricavato dai controller: una rotta nuova non coperta fa fallire la prova), CSV del bilancio; dopo ogni scenario
+`GOVERNANCE_UNCHANGED` (policy, deleghe, tetti, consensi, registro, audit e stati cambiano solo come previsto). Profilo
+piccolo in `pnpm test:db` (`apps/worker/src/security-test/security-test.db.test.ts`); profilo pieno con `pnpm
+security:test` (`SECURITY_TEST_DATABASE_URL` verso il database `postgres`, mai il `.env`; database `iw_sec_<16 hex>`
+cancellato sempre; parte API in un processo figlio da `apps/api/dist` con sole quattro variabili d'ambiente, quindi
+`test:db` e `security:test` compilano prima l'API), rapporto JSON e Markdown in `docs/sicurezza/` con che cosa non copre
+(Issue e repository fino a D01, sandbox fino all'Host B, attacchi fuori catalogo, interfaccia web). Difetto trovato e
+corretto: il titolo della trattativa arrivava non ripulito ai dati di `cmo.offer_draft` e `cto.offer_estimate`, ora
+`redactForModel`. Eccezione dichiarata: qualificazione e smistamento mandano al modello il testo del contatto com'è (dati
+`personal`, solo `local` o `eu`). Gate: attestazione del proprietario `MALICIOUS_TESTS_RUN` in G4, a cui si lega la voce
+«Prove malevole senza privilegi ottenuti» del Go/No-Go (da «non misurata» a «da attestare»); il 100% vale per la batteria
+eseguita, non contro ogni attacco futuro.
+Prove: 4780 senza database (core 1046, governor 172, contratti 562, database 70, integrations 366, API 138, worker 193,
+interfaccia 2233), 2254 su PostgreSQL reale (database 925, integrations 201, API 853, worker 275). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.
@@ -2586,11 +2608,13 @@ pnpm backup:setup        # genera la chiave dei backup (AES-256), la scrive in .
                          # solo nel proprio terminale
 pnpm load:thresholds     # approva le soglie della prova sotto carico (docs/capacita/soglie.json, versioni in sola
                          # aggiunta, con motivo); solo nel proprio terminale
-pnpm db:test-cleanup     # elenca i database usa e getta rimasti (iconweave_test_*, iw_load_*, iw_restore_*, iw_tmp_*)
+pnpm db:test-cleanup     # elenca i database usa e getta rimasti (iconweave_test_*, iw_load_*, iw_restore_*, iw_sec_*, iw_tmp_*)
                          # sul server locale di TEST_DATABASE_URL (database postgres, mai il .env); --elenca stampa
                          # soltanto; senza, cancella solo nel proprio terminale dopo «sì», saltando quelli in uso
 pnpm load:test           # prova sotto carico su un database usa e getta iw_load_* (LOAD_TEST_DATABASE_URL verso il
                          # database postgres, mai il .env); --profilo piccolo|pieno, rapporto in docs/capacita/
+pnpm security:test       # prove con testi ostili (T08, parte di T09) su un database usa e getta iw_sec_*
+                         # (SECURITY_TEST_DATABASE_URL verso il database postgres, mai il .env); rapporto in docs/sicurezza/
 pnpm chatgpt:setup       # «Sign in with ChatGPT» dal browser (app locale, registrazione dinamica): salva le
                          # credenziali in CHATGPT_CREDENTIALS_FILE (fuori dal repository, 600) senza mostrarle; solo
                          # nel proprio terminale; --riautorizza rifà l'accesso con il client già rilasciato

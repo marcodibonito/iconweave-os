@@ -7,7 +7,7 @@ import {
   offerDraftFactsSchema,
   parseLeadQualificationChecks,
 } from '@iconweave/contracts';
-import { romeDate, truncateText } from '@iconweave/core';
+import { redactForModel, romeDate, truncateText } from '@iconweave/core';
 import { and, asc, count, desc, eq, inArray, isNotNull } from 'drizzle-orm';
 import { agentReports, clients, leads, opportunities, proposalItems, proposals, serviceCatalogItems } from './generated/schema.js';
 import type { Database } from './index.js';
@@ -204,7 +204,8 @@ export async function readOfferDraftFactsIn(tx: Transaction, input: OfferDraftFa
     generatedAt: now.toISOString(),
     today: romeDate(now),
     opportunity: {
-      title: limited(opportunity.title, OFFER_DRAFT_INPUT_LIMITS.title) ?? '-',
+      // Titolo scritto dal proprietario: indirizzi, telefoni e importi tolti come negli altri dati della trattativa (puntata 81).
+      title: limited(redactForModel(opportunity.title).text, OFFER_DRAFT_INPUT_LIMITS.title) ?? '-',
       stage: opportunity.stage as OfferDraftFacts['opportunity']['stage'],
       estimatedValue: opportunity.estimatedValue,
       currency: opportunity.currency,

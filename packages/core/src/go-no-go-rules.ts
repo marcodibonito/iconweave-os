@@ -115,8 +115,9 @@ export const GO_NO_GO_CHECKLIST: readonly GoNoGoItemDefinition[] = Object.freeze
   {
     key: 'malicious_tests',
     text: 'Prove malevole senza privilegi ottenuti.',
-    baselineRef: 'Sezione 28, checklist di accettazione (prove T08 e T09, non nel catalogo dei gate)',
-    evidence: [],
+    baselineRef: 'Sezione 28, checklist di accettazione (prove T08 e T09)',
+    // Fino alla puntata 80 «non misurata»: dalla 81 l'attestazione del proprietario sulla batteria `pnpm security:test`.
+    evidence: [ref('G4', 'MALICIOUS_TESTS_RUN')],
   },
 ]);
 

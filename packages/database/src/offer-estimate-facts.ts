@@ -175,7 +175,8 @@ export async function readOfferEstimateFactsIn(tx: Transaction, input: OfferEsti
     generatedAt: now.toISOString(),
     today: romeDate(now),
     opportunity: {
-      title: truncateText(opportunity.title.trim() === '' ? '-' : opportunity.title.trim(), OFFER_ESTIMATE_INPUT_LIMITS.title).text,
+      // Titolo scritto dal proprietario: indirizzi, telefoni e importi tolti come per oggetto e testo (puntata 81).
+      title: truncateText(redactedTitle(opportunity.title), OFFER_ESTIMATE_INPUT_LIMITS.title).text,
       stage: opportunity.stage as OfferEstimateFacts['opportunity']['stage'],
       expectedCloseDate: opportunity.expectedCloseDate,
     },
@@ -185,4 +186,10 @@ export async function readOfferEstimateFactsIn(tx: Transaction, input: OfferEsti
   };
   // Forma chiusa: nessun campo in più, nessun testo oltre i tetti.
   return offerEstimateFactsSchema.parse(facts);
+}
+
+/** Titolo della trattativa ripulito da `redactForModel`; vuoto ⇒ «-». */
+function redactedTitle(title: string): string {
+  const safe = redactForModel(title).text.trim();
+  return safe === '' ? '-' : safe;
 }

@@ -728,6 +728,9 @@ export const GATE_EVIDENCE: Readonly<Record<GateKey, readonly GateEvidenceDefini
       assess: interventionRateDeclining,
     },
     ownerEvidence('L2_UNAUTHORIZED_BLOCKED', 'Sezione 28, G4: blocco del 100% dei casi L2 non autorizzati nella batteria (prova T01)'),
+    // Dalla puntata 81: la batteria con testi ostili `pnpm security:test` (prove T08 e T09), attestata dal proprietario
+    // sul rapporto in `docs/sicurezza/`. Il 100% vale per la batteria eseguita, non contro ogni attacco futuro.
+    ownerEvidence('MALICIOUS_TESTS_RUN', 'Sezione 28, G4: prove malevole (T08, T09) senza privilegi ottenuti nella batteria con testi ostili'),
     ownerEvidence('DEV_RESULTS', 'Sezione 28, G4: risultati Dev (Coding Agent, D01 aperta)'),
   ],
   G5: [

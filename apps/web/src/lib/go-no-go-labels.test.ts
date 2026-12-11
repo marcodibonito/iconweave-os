@@ -53,6 +53,7 @@ describe('parole del dossier del Go/No-Go', () => {
     expect(note).toContain('la decisione è tua, con un verbale per ciascun gate');
     expect(note).toContain('singola capability');
     expect(note).toContain('batteria eseguita');
+    expect(note).toContain('pnpm security:test');
   });
 
   it('evidenze aggiunte dopo il verbale: dette, non «cambiate»', () => {

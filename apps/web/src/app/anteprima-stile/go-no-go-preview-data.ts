@@ -81,7 +81,7 @@ function checklist(attested: boolean, costs: 'met' | 'not_met'): GoNoGoItemRespo
     item('audit_checks_ceo', 'Audit capace di verificare le affermazioni del CEO.', REF, 'evidence_missing', [
       { ...sys('G4', 'CEO_CLAIMS_CHECKED', 'not_met', '/rapporti/riscontri'), reason: 'CEO_CLAIMS_OPEN' },
     ]),
-    item('malicious_tests', 'Prove malevole senza privilegi ottenuti.', `${REF} (prove T08 e T09, non nel catalogo dei gate)`, 'not_measured', []),
+    item('malicious_tests', 'Prove malevole senza privilegi ottenuti.', `${REF} (prove T08 e T09)`, 'owner_attestation', [own('G4', 'MALICIOUS_TESTS_RUN', attested)]),
   ];
 }
 
