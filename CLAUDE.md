@@ -2503,8 +2503,26 @@ riga in «Da guardare» della Home (catene pronte o ferme negli ultimi 7 giorni)
 etichette in `lib/commercial-chain-labels.ts`, moduli in `lib/commercial-chain-forms.ts`, componenti in
 `components/commercial-chain*.tsx`; demo in `/anteprima-stile`. La batteria ostile copre la bozza ostile dentro la catena
 e le sue rotte nell'isolamento tra aziende.
-Prove: 4806 senza database (core 1048, governor 172, contratti 567, database 70, integrations 366, API 138, worker 193,
-interfaccia 2252), 2285 su PostgreSQL reale (database 932, integrations 201, API 860, worker 292). Tutto il resto indicato qui
+Guida al primo verbale (11/12/2026, Prompt 1 della puntata 83; baseline sezioni 27, 28 e 29, regole 9 e 11; nessuna
+migrazione né API nuova; nessun verbale ancora firmato; pagina vera non aperta nel browser, demo provata a 375 px):
+`/impostazioni/gate/guida` legge `GET /gates/go-no-go` (stessi numeri del dossier) e accompagna il proprietario verso il
+verbale senza decidere: avvertenza fissa, «Da dove partire» con l'ordine della baseline (nessun gate indicato dal codice),
+tabella G1–G5, una `CollapsibleCard` per gate chiusa all'apertura (`#guida-G…`) con le evidenze del sistema senza il dato
+(significato, che cosa fare, rimandi a pagine e filtri veri), le attestazioni (come verificarle, prove automatiche,
+comandi, rapporti da citare), le tre decisioni con che cosa comportano e le voci da confermare oggi, poi il rimando a
+`…/G#verbale`. Per G2 (e «Risultati Dev» in G4) la guida dice che le attestazioni del Coding Agent oggi non si possono dare
+(D01) e che le decisioni che lo registrano sono Go con perimetro limitato o No-Go, scelta del proprietario. Cataloghi in
+`apps/web/src/lib/gate-guide.ts`: rimedi per tutte le 45 coppie codice–motivo delle 23 evidenze del sistema non ritirate
+(motivi dichiarati in `GATE_SYSTEM_EVIDENCE_REASONS` di `packages/core/src/gate-rules.ts`, provati su 15000 valutazioni
+casuali, copia nei contratti confrontata da una prova), attestazioni con 30 prove esistenti citate per file e titolo
+(controllati da una prova che legge i file) e comandi verificati tra gli script della radice. Note delle attestazioni
+portate al modulo solo con due clic espliciti, in `sessionStorage` per gate e scheda (mai nell'indirizzo né sul server),
+lette come ostili e inserite solo nei campi «Nota su …» vuoti, mai una spunta («Attesto») né la decisione
+(`lib/gate-guide-notes.ts`, `components/gate-guide-notes.tsx`). Nessuna parola di verdetto né «consigli»,
+«raccomand», «suggeri» nei testi della guida (prove). Rimandi dalla scheda dei gate, dal riepilogo di `/impostazioni` e
+sopra il modulo; componenti in `components/gate-guide.tsx`; demo in `/anteprima-stile`.
+Prove: 4836 senza database (core 1050, governor 172, contratti 567, database 70, integrations 366, API 139, worker 193,
+interfaccia 2279), 2285 su PostgreSQL reale (database 932, integrations 201, API 860, worker 292). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

@@ -11,6 +11,7 @@ import { SparkIcon } from '../../../../components/icons';
 import { Card, DataList, EmptyState, Notice, Pagination } from '../../../../components/ui';
 import { apiGet } from '../../../../lib/api-data';
 import { formatDateTime } from '../../../../lib/format';
+import { gateGuideHref } from '../../../../lib/gate-guide';
 import { GATE_OUTCOMES, GATES_HREF, gateDecisionHref, gateHref, readGateParam } from '../../../../lib/gate-labels';
 import { romeToday } from '../../../../lib/initiative-journal-labels';
 import { apiListQuery, type ListParams, listPagination, readListParams, type SearchParams } from '../../../../lib/list-params';
@@ -88,6 +89,10 @@ export default async function GatePage({ params, searchParams }: { params: Promi
           </Card>
         )}
         <Card title={latest ? 'Firma un verbale nuovo' : 'Firma il primo verbale'} className="span-12" id="verbale">
+          <p className="gate-go-no-go-link">
+            <Link href={gateGuideHref(gate.gateKey)}>Guida al verbale di {gate.gateKey}</Link> Che cosa manca, come verificare le attestazioni e
+            che cosa comporta ciascuna decisione.
+          </p>
           <GateDecisionForm gate={gate} action={saveGateDecision.bind(null, gate.gateKey)} today={romeToday(new Date(gate.evaluatedAt))} />
         </Card>
         <Card title="Storia dei verbali" className="span-12">

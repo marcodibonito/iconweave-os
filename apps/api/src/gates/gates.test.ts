@@ -5,6 +5,7 @@ import {
   GATE_EVIDENCE_OUTCOME_VALUES,
   GATE_EVIDENCE_REASON_VALUES,
   GATE_KEY_VALUES,
+  GATE_SYSTEM_EVIDENCE_REASONS as CONTRACT_SYSTEM_EVIDENCE_REASONS,
   GO_NO_GO_CHANGE_STATUS_VALUES,
   GO_NO_GO_ITEM_STATE_VALUES,
 } from '@iconweave/contracts';
@@ -15,6 +16,7 @@ import {
   GATE_EVIDENCE_OUTCOMES,
   GATE_EVIDENCE_REASON_CODES,
   GATE_KEYS,
+  GATE_SYSTEM_EVIDENCE_REASONS,
   GO_NO_GO_CHANGE_STATUSES,
   GO_NO_GO_ITEM_STATES,
 } from '@iconweave/core';
@@ -37,6 +39,10 @@ describe('gate: copie delle liste di core', () => {
     for (const gate of GATE_KEYS) {
       expect(GATE_EVIDENCE_CATALOG[gate]).toEqual(GATE_EVIDENCE[gate].map((item) => ({ code: item.code, kind: item.kind })));
     }
+  });
+
+  it('motivi possibili delle evidenze del sistema uguali a core (guida al verbale)', () => {
+    expect(CONTRACT_SYSTEM_EVIDENCE_REASONS).toEqual(GATE_SYSTEM_EVIDENCE_REASONS);
   });
 
   it('gate dell’indirizzo: solo G1–G5 maiuscoli, il resto è 404', () => {

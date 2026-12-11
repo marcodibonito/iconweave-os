@@ -2917,6 +2917,26 @@ a.calv-item-event:hover { text-decoration: underline; }
 .go-no-go-decision { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .go-no-go-cell { min-width: 0; }
 .go-no-go-missing { display: grid; gap: var(--space-2); min-width: 0; overflow-wrap: anywhere; }
+/* Guida al verbale (puntata 83): testo che va a capo ovunque, nomi dei file e dei comandi compresi, così a 375 px nulla
+   scorre di lato. */
+.gate-guide { display: grid; gap: var(--gap); min-width: 0; }
+.gate-guide .ui-pill { white-space: normal; }
+.gate-guide-section { display: grid; gap: var(--space-3); min-width: 0; }
+.gate-guide-heading { margin: var(--space-2) 0 0; font-size: var(--text-md); font-weight: 600; }
+.gate-guide-list { display: grid; gap: var(--space-3); margin: 0; padding: 0; list-style: none; min-width: 0; }
+.gate-guide-item { display: grid; gap: var(--space-2); min-width: 0; padding: var(--space-3) 0; border-top: 1px solid var(--divider); overflow-wrap: anywhere; }
+.gate-guide-item:first-child { border-top: 0; padding-top: 0; }
+.gate-guide-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+.gate-guide-text { margin: 0; font-size: var(--text-note); overflow-wrap: anywhere; }
+.gate-guide-muted { margin: 0; font-size: var(--text-note); color: var(--text-3); overflow-wrap: anywhere; }
+.gate-guide-links { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); margin: 0; padding: 0; list-style: none; font-size: var(--text-note); }
+.gate-guide-code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: var(--text-sm); overflow-wrap: anywhere; word-break: break-word; }
+.gate-guide-proofs { display: grid; gap: var(--space-1); margin: 0; padding-left: 1.1rem; font-size: var(--text-note); overflow-wrap: anywhere; }
+.gate-guide-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+.gate-guide-notes, .gate-guide-import { display: grid; gap: var(--space-2); min-width: 0; }
+.gate-guide-decisions { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr)); gap: var(--space-3); min-width: 0; }
+.gate-guide-decision { display: grid; gap: var(--space-2); align-content: start; min-width: 0; padding: var(--space-3); border-radius: var(--radius-md); background: var(--surface-soft); }
+.gate-guide-decision ul { margin: 0; padding-left: 1.1rem; font-size: var(--text-note); overflow-wrap: anywhere; }
 @media print {
   .go-no-go-document .ui-table tr { break-inside: avoid; }
 }

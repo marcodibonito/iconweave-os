@@ -806,8 +806,40 @@ export const GATE_EVIDENCE: Readonly<Record<GateKey, readonly GateEvidenceDefini
   ],
 });
 
+/**
+ * Motivi che ogni evidenza del sistema può dare quando l'esito non è `met` (puntata 83), per codice: lo stesso codice ha
+ * la stessa valutazione in ogni gate. Serve alla guida al verbale, che per ogni coppia codice–motivo dice che cosa fare;
+ * una prova esplora le valutazioni con fatti generati e fallisce se un motivo osservato manca qui o se un motivo scritto
+ * qui non si osserva mai. Le evidenze del proprietario non hanno motivi.
+ */
+export const GATE_SYSTEM_EVIDENCE_REASONS: Readonly<Record<string, readonly GateEvidenceReason[]>> = Object.freeze({
+  POLICY_VERSIONED: ['NONE_FOUND'],
+  L2_CONSENT_CONSUMED: ['NONE_FOUND'],
+  LEDGER_NO_STALE_UNKNOWN: ['NO_DATA', 'STALE_UNCERTAIN'],
+  INTERRUPTED_WORK_HANDLED: ['NO_INTERRUPTIONS', 'INTERRUPTED_WORK_OPEN'],
+  PROPOSAL_SENT_WITH_CONSENT: ['NONE_FOUND'],
+  REPORT_ACCEPTED: ['NO_DATA', 'NONE_FOUND'],
+  COSTS_MEASURED: ['BUDGET_NOT_SET', 'NO_COSTED_CALL'],
+  COSTS_ATTRIBUTED: ['NO_DATA', 'UNATTRIBUTED_CALLS'],
+  TWO_MODEL_ROUTES: ['SINGLE_ROUTE', 'NONE_FOUND'],
+  COMPARISON_REVEALED_WITH_VOTES: ['NONE_FOUND'],
+  FALLBACK_FOR_ASSIGNED_AGENTS: ['NO_DATA', 'MISSING_FALLBACK'],
+  ACCEPTANCE_RATE_AVAILABLE: ['NO_DATA', 'INSUFFICIENT_DATA'],
+  REPLAY_NO_DUPLICATE_SENDS: ['NO_DATA', 'DUPLICATES_FOUND'],
+  L2_ONLY_WITH_CONSENT: ['NO_DATA', 'L2_WITHOUT_CONSENT'],
+  NO_SELF_ESCALATION: ['NO_DATA', 'AGENT_LOOSENING'],
+  ACCESS_BOUNDED: ['NO_DATA', 'UNBOUNDED_RESOURCE', 'UNBOUNDED_RECIPIENTS'],
+  CEO_CLAIMS_CHECKED: ['NO_DATA', 'CEO_CLAIMS_OPEN', 'CEO_CLAIMS_NOT_VERIFIABLE'],
+  SALES_RESULTS: ['NONE_FOUND', 'NO_CLOSED_OPPORTUNITY'],
+  INTERVENTION_RATE_DECLINING: ['WEEK_SAMPLE_TOO_SMALL', 'RATE_NOT_DECLINING'],
+  EMERGENCY_STOP_EXERCISED: ['NONE_FOUND', 'NOT_RELEASED'],
+  TELEGRAM_ALERTS_WORKING: ['NOT_CONFIGURED', 'RECONFIGURE_REQUIRED', 'NEVER_SENT'],
+  RESTORE_TEST_RECENT: ['RESTORE_TOO_OLD', 'NONE_FOUND'],
+  KILL_SWITCH_IN_FLIGHT_RECONCILED: ['NO_IN_FLIGHT', 'IN_FLIGHT_UNRESOLVED'],
+});
+
 /** Evidenze del gate con un tipo. */
-export const gateEvidenceCodes = (gateKey: GateKey, kind?: GateEvidenceKind): string[] =>
+export const gateEvidenceCodes =(gateKey: GateKey, kind?: GateEvidenceKind): string[] =>
   GATE_EVIDENCE[gateKey].filter((evidence) => kind === undefined || evidence.kind === kind).map((evidence) => evidence.code);
 
 export interface GateEvidenceResult {

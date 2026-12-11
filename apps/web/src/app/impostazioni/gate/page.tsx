@@ -7,6 +7,7 @@ import { GateDocumentNote, GateSummaryCard } from '../../../components/gates';
 import { buttonClass, Notice } from '../../../components/ui';
 import { apiGet } from '../../../lib/api-data';
 import { countLabel, formatDateTime } from '../../../lib/format';
+import { GATE_GUIDE_HREF, GATE_GUIDE_LINE } from '../../../lib/gate-guide';
 import { GATE_INTRO, GATES_HREF } from '../../../lib/gate-labels';
 import { GO_NO_GO_HREF } from '../../../lib/go-no-go-labels';
 import { requireOwner } from '../../../lib/session';
@@ -31,6 +32,12 @@ export default async function GatesPage() {
       <GateDocumentNote />
       <p className="gov-uncertain model-intro">
         <strong>Che cosa fa questa pagina.</strong> {GATE_INTRO}
+      </p>
+      <p className="gate-go-no-go-link">
+        <Link href={GATE_GUIDE_HREF} className={buttonClass('secondary', 'sm')}>
+          Apri la guida al verbale
+        </Link>{' '}
+        {GATE_GUIDE_LINE}
       </p>
       <p className="gate-go-no-go-link">
         <Link href={GO_NO_GO_HREF} className={buttonClass('secondary', 'sm')}>

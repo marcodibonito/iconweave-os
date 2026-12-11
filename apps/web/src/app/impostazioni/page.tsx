@@ -22,6 +22,7 @@ import { getAgents, getEmergencyStop, getPolicy } from '../../lib/governance-dat
 import { modelSummaryText } from '../../lib/model-labels';
 import { BUDGET_HREF, budgetSummaryText } from '../../lib/model-budget-labels';
 import { actionsSummaryText } from '../../lib/action-labels';
+import { GATE_GUIDE_HREF, GATE_GUIDE_LINK_TEXT } from '../../lib/gate-guide';
 import { gateSummaryText } from '../../lib/gate-labels';
 import { GO_NO_GO_HREF, GO_NO_GO_SETTINGS_LINK } from '../../lib/go-no-go-labels';
 import { BACKUP_HREF, backupSummaryText } from '../../lib/backup-labels';
@@ -130,6 +131,10 @@ export default async function SettingsPage() {
                 {
                   label: 'Gate e verbali',
                   value: gates.kind !== 'ok' ? 'Non disponibile' : <Link href="/impostazioni/gate">{gateSummaryText(gates.data)}</Link>,
+                },
+                {
+                  label: 'Guida al verbale',
+                  value: <Link href={GATE_GUIDE_HREF}>{GATE_GUIDE_LINK_TEXT}</Link>,
                 },
                 {
                   label: 'Deleghe al CEO',

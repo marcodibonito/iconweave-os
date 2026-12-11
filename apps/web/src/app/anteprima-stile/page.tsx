@@ -36,6 +36,7 @@ import { ComparisonPreview } from './comparison-preview';
 import { CommercialChainPreview } from './commercial-chain-preview';
 import { CrmPreview } from './crm-preview';
 import { GatesPreview } from './gates-preview';
+import { GateGuidePreview } from './gate-guide-preview';
 import { GoNoGoPreview } from './go-no-go-preview';
 import { AccessBoundaryPreview } from './access-boundary-preview';
 import { GovernancePreview } from './governance-preview';
@@ -301,6 +302,7 @@ export default function StylePreviewPage() {
           <InterruptedWorkPreview />
           <GatesPreview />
           <GoNoGoPreview />
+          <GateGuidePreview />
           <LiveStatusPreview />
         </div>
       </div>
