@@ -98,6 +98,14 @@ async function seedSteps(ctx: SecurityContext, marker: string, progress: { stage
   );
   const opportunity = idOf(await asB('trattativa', '/opportunities', { clientId: client, leadId: lead, title: `Trattativa ${marker}` }), 'id');
   await asB('offerta', `/opportunities/${opportunity}/proposals`, { amount: '1000.00', subject: `Offerta ${marker}`, body: 'Testo' });
+  // Catena commerciale di B (scritta direttamente: senza modelli assegnati l'API non la farebbe partire; i guardiani
+  // del database valgono lo stesso).
+  progress.stage = 'catena commerciale';
+  await db.execute(sql`insert into commercial_chains (organization_id, opportunity_id, started_by, started_at, cap_eur, max_cost_eur,
+      planned_steps, current_step, updated_at)
+    values (${orgId}, ${opportunity}, ${userId}, ${now.toISOString()}, '5', '0',
+      array['cmo.lead_qualification','cmo.offer_draft','proposal_version','cto.offer_estimate','cfo.offer_review','ceo.offer_assessment'],
+      'cmo.lead_qualification', ${now.toISOString()})`);
   await asB('listino', '/service-catalog', {
     code: `B${hex(3).toUpperCase()}`,
     description: `Servizio ${marker}`,

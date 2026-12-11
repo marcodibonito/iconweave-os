@@ -289,6 +289,10 @@ export const AGENT_REPORT_OUTCOME_CODES = [
   'DELEGATION_NOT_VALID',
   /** Battito di un compito aperto con una delega: la chiamata supererebbe il tetto del compito (puntata 80). */
   'TASK_BUDGET_REACHED',
+  /** Catena commerciale (puntata 82): la chiamata supererebbe il residuo del tetto della catena. */
+  'CHAIN_BUDGET_REACHED',
+  /** Catena commerciale annullata dal proprietario prima che il passo accodato partisse: nessuna chiamata. */
+  'CHAIN_CANCELLED',
   ...MODEL_BUDGET_DENY_CODE_VALUES,
 ] as const;
 export type AgentReportOutcomeCode = (typeof AGENT_REPORT_OUTCOME_CODES)[number];
@@ -874,6 +878,8 @@ export interface AgentReportListItem {
   initiativeId: string | null;
   /** Compito soggetto dell'aggiornamento (`<agente>.task_update`). */
   agentTaskId: string | null;
+  /** Catena commerciale di cui il rapporto è un passo (puntata 82), altrimenti null. */
+  commercialChainId: string | null;
   /** Anno del cruscotto commentato (solo `cfo.commentary`). */
   periodYear: number | null;
   /** Codice d'esito di `failed` e `denied`; null altrimenti. */

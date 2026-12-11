@@ -58,7 +58,7 @@ import type { LLMErrorCode, LLMProvider, LLMProviderRequest, LLMResult, LLMUsage
 export const FALLBACK_CODES: readonly LLMErrorCode[] = ['OVERLOADED', 'RATE_LIMITED', 'TIMEOUT', 'NETWORK'];
 
 /** Codici di rifiuto della porta: quelli della decisione pura, il fornitore non configurato e il tetto di spesa. */
-export type ModelGatewayDenyCode = ModelDenyCode | 'PROVIDER_NOT_CONFIGURED' | BudgetDenyCode | 'TASK_BUDGET_REACHED';
+export type ModelGatewayDenyCode = ModelDenyCode | 'PROVIDER_NOT_CONFIGURED' | BudgetDenyCode | 'TASK_BUDGET_REACHED' | 'CHAIN_BUDGET_REACHED';
 
 /** Byte dello schema della risposta quando non si sa trasformarlo in JSON: un tetto largo, prudente. */
 export const UNKNOWN_SCHEMA_BYTES = 65_536;
@@ -109,7 +109,7 @@ export interface ModelAttempt {
   candidate: ModelCandidate;
   outcome: 'completed' | 'refused' | 'failed' | 'not_configured' | 'budget_denied';
   /** Codice dell'errore (`failed`), `PROVIDER_NOT_CONFIGURED` o il codice del tetto (`budget_denied`). */
-  code: LLMErrorCode | 'PROVIDER_NOT_CONFIGURED' | BudgetDenyCode | 'TASK_BUDGET_REACHED' | null;
+  code: LLMErrorCode | 'PROVIDER_NOT_CONFIGURED' | BudgetDenyCode | 'TASK_BUDGET_REACHED' | 'CHAIN_BUDGET_REACHED' | null;
   /** Prenotazione sul tetto in euro (quattro decimali), se la chiamata è partita. */
   reservedEur: string | null;
   /** Costo a carico del tetto in euro (quattro decimali), a chiamata chiusa. */
@@ -444,7 +444,9 @@ export class ModelGateway {
     }
     if (reservation.status === 'denied') {
       const { code, callId } = reservation;
-      if (code === 'TASK_BUDGET_REACHED') throw new GovernanceError('CONFIG_INVALID', 'Tetto di un compito in un confronto tra modelli.');
+      if (code === 'TASK_BUDGET_REACHED' || code === 'CHAIN_BUDGET_REACHED') {
+        throw new GovernanceError('CONFIG_INVALID', 'Tetto di un compito o di una catena in un confronto tra modelli.');
+      }
       return { status: 'denied', code, callId };
     }
     const callId = reservation.callId;

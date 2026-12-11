@@ -44,6 +44,8 @@ export async function startAgentReportWorkers(options: {
   const { boss, runner, logger } = options;
   const schedule = options.expirySchedule === undefined ? AGENT_REPORT_EXPIRY_SCHEDULE : options.expirySchedule;
   await createAgentReportQueues(boss);
+  // Catene commerciali (puntata 82): il passo successivo si accoda nella transazione che completa il precedente.
+  runner.attachSend(sendAgentReportInTransaction(boss));
   await boss.work<unknown>(AGENT_REPORT_QUEUE, async (jobs) => {
     for (const job of jobs) {
       const parsed = agentReportJobSchema.safeParse(job.data);

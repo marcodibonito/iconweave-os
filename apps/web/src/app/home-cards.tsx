@@ -5,6 +5,7 @@
 import {
   type AgentReportListItem,
   type AgentTaskSummaryResponse,
+  type CommercialChainListItem,
   type BackupSummaryResponse,
   type DelegationsResponse,
   type RetentionSummaryResponse,
@@ -35,7 +36,7 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { DeadlineStatePill, kindIcon } from '../components/deadlines';
 import { Illustration } from '../components/illustration';
-import { BellIcon, ChartIcon, ClockIcon, CommissionIcon, DeadlineIcon, MailIcon, PlusIcon, ReportIcon, ShieldIcon, SparkIcon, StampIcon, TaskIcon, TaxIcon, CalendarIcon } from '../components/icons';
+import { BellIcon, ChartIcon, ClockIcon, CommissionIcon, DeadlineIcon, FunnelIcon, MailIcon, PlusIcon, ReportIcon, ShieldIcon, SparkIcon, StampIcon, TaskIcon, TaxIcon, CalendarIcon } from '../components/icons';
 import { WeekStrip } from '../components/week-strip';
 import { buttonClass, EmptyState, Pill, Ring } from '../components/ui';
 import { DEADLINE_KIND, deadlineDayMarks, dueText, originHref } from '../lib/accounting-labels';
@@ -51,6 +52,7 @@ import { operationLabel } from '../lib/governance-labels';
 import { clientNames } from '../lib/lookups';
 import { BUDGET_HREF, budgetWatch } from '../lib/model-budget-labels';
 import { BACKUP_HREF, backupWatch } from '../lib/backup-labels';
+import { CHAIN_WATCH_LIMIT, chainWatch } from '../lib/commercial-chain-labels';
 import { delegationsWatch } from '../lib/delegation-labels';
 import { RETENTION_HREF, retentionWatch } from '../lib/retention-labels';
 import { INTERRUPTED_WORK_HREF, interruptedWatch } from '../lib/interrupted-work-labels';
@@ -215,7 +217,7 @@ interface WatchItem {
  * che c'è; il primo è in rilievo.
  */
 export async function WatchCard({ className }: { className: string }) {
-  const [approvals, latestApproval, ledger, mail, drafts, calendar, reviews, anomalies, finance, uncertainEmails, approvedEmails, notifications, models, modelConnection, modelAssignments, latestReport, tasks, backups, interrupted, retention, delegations] = await Promise.all([
+  const [approvals, latestApproval, ledger, mail, drafts, calendar, reviews, anomalies, finance, uncertainEmails, approvedEmails, notifications, models, modelConnection, modelAssignments, latestReport, tasks, backups, interrupted, retention, delegations, readyChains, stoppedChains] = await Promise.all([
     apiGet<ApprovalSummaryResponse>('/approvals/summary'),
     apiGet<ListResponse<ApprovalResponse>>('/approvals?status=PENDING&presentationState=presented&limit=1'),
     apiGet<LedgerSummaryResponse>('/ledger/summary'),
@@ -250,6 +252,9 @@ export async function WatchCard({ className }: { className: string }) {
     apiGet<RetentionSummaryResponse>('/retention'),
     // Deleghe al CEO: solo compiti aperti con una delega e fermi, o una delega ferma per la regola di arresto.
     apiGet<DelegationsResponse>('/delegations'),
+    // Catene commerciali: pronte per il consenso o ferme negli ultimi 7 giorni (le più recenti per prime).
+    apiGet<ListResponse<CommercialChainListItem>>(`/commercial-chains?status=ready_for_consent&limit=${CHAIN_WATCH_LIMIT}`),
+    apiGet<ListResponse<CommercialChainListItem>>(`/commercial-chains?status=stopped&limit=${CHAIN_WATCH_LIMIT}`),
   ]);
   const items: WatchItem[] = [];
   if (approvals.kind === 'ok' && approvals.data.pending > 0) {
@@ -306,6 +311,21 @@ export async function WatchCard({ className }: { className: string }) {
       detail: proposedCountText(tasks.data.proposed),
       tone: 'warning',
       meta: [<span key="who"><TaskIcon size={13} /> Accetta o rifiuta: finché non decidi, nessuno ci lavora</span>],
+    });
+  }
+  const chains = chainWatch(
+    readyChains.kind === 'ok' ? readyChains.data.items : [],
+    stoppedChains.kind === 'ok' ? stoppedChains.data.items : [],
+    new Date(),
+  );
+  if (chains) {
+    items.push({
+      key: 'catene',
+      title: 'Catene commerciali',
+      href: chains.href,
+      detail: chains.detail,
+      tone: chains.tone,
+      meta: [<span key="why"><FunnelIcon size={13} /> {chains.hint}</span>],
     });
   }
   const delegated = delegations.kind === 'ok' ? delegationsWatch(delegations.data) : null;

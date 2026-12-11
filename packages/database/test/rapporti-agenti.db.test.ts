@@ -157,6 +157,8 @@ describe('schema', () => {
     expect(keys.map((k) => [k.conname, k.def])).toEqual([
       ['agent_reports_agent_id_fkey', 'FOREIGN KEY (organization_id, agent_id) REFERENCES agents(organization_id, id)'],
       ['agent_reports_agent_task_id_fkey', 'FOREIGN KEY (organization_id, agent_task_id) REFERENCES agent_tasks(organization_id, id)'],
+      // 0069: passo di una catena commerciale (stessa azienda)
+      ['agent_reports_commercial_chain_fkey', 'FOREIGN KEY (organization_id, commercial_chain_id) REFERENCES commercial_chains(organization_id, id)'],
       ['agent_reports_initiative_id_fkey', 'FOREIGN KEY (organization_id, initiative_id) REFERENCES initiatives(organization_id, id)'],
       ['agent_reports_lead_id_fkey', 'FOREIGN KEY (organization_id, lead_id) REFERENCES leads(organization_id, id)'],
       ['agent_reports_mail_candidate_id_fkey', 'FOREIGN KEY (organization_id, mail_candidate_id) REFERENCES mail_lead_candidates(organization_id, id)'],

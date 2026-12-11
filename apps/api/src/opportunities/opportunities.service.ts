@@ -23,8 +23,8 @@ import {
   isVatNature,
   vatRateOf,
 } from '@iconweave/contracts';
-import { computeProposalAmounts, computeProposalVat, type ProposalLineAmounts, ProposalRuleError, sameAmount } from '@iconweave/core';
-import { and, asc, count, desc, eq, inArray, max, schema } from '@iconweave/database';
+import { computeProposalVat } from '@iconweave/core';
+import { and, asc, count, desc, eq, inArray, ProposalVersionError, schema, writeProposalVersionIn } from '@iconweave/database';
 import type { OwnerContext } from '../auth/auth.service.js';
 import { CLOCK, type Clock } from '../auth/clock.js';
 import { ClientsService } from '../clients/clients.service.js';
@@ -142,23 +142,6 @@ export async function itemsByProposal(
     grouped.set(item.proposalId, list);
   }
   return grouped;
-}
-
-/** Riga da salvare, già risolta: dal listino (istantanea della voce) o scritta a mano. */
-interface ResolvedItem {
-  catalogItemId: string | null;
-  code: string | null;
-  description: string;
-  quantity: string;
-  unit: string;
-  unitAmount: string;
-  /** Riga dal listino: il tipo della voce (anche null, se ancora da indicare); riga a mano: dichiarato. */
-  kind: string | null;
-  /** Sconto in percentuale («0» se non indicato). */
-  discountPercent: string;
-  /** Riga dal listino: aliquota e natura della voce (istantanea); riga a mano: dichiarate. */
-  vatRate: string;
-  vatNature: string | null;
 }
 
 const OPPORTUNITY_NOT_FOUND = 'Trattativa non trovata.';
@@ -342,164 +325,18 @@ export class OpportunitiesService {
     return this.db.transaction(async (tx) => {
       const opportunity = await this.find(tx, owner, opportunityId, true);
       this.assertOpen(opportunity);
-      const currency = input.currency ?? opportunity.currency;
-      const resolved = await this.resolveItems(tx, owner, input.items ?? [], currency);
-      let amount = input.amount;
-      let computed: ProposalLineAmounts | null = null;
-      if (resolved.length > 0) {
-        try {
-          computed = computeProposalAmounts(resolved);
-        } catch (error) {
-          if (error instanceof ProposalRuleError) {
-            const field = error.index !== null && error.field !== null ? `items.${error.index}.${error.field}` : 'items';
-            throw new DomainError('DATA_INVALID', error.message, field);
-          }
-          throw error;
+      // Una sola scrittura della versione per l'API e per la catena commerciale (`writeProposalVersionIn`, puntata 82).
+      try {
+        const written = await writeProposalVersionIn(tx, { opportunity, proposal: input, now: this.now(), promoteStage: true });
+        return toProposalResponse(written.row, written.items);
+      } catch (error) {
+        if (error instanceof ProposalVersionError) {
+          throw error.code === 'REFERENCE_INVALID'
+            ? invalidReference(error.field, error.message)
+            : new DomainError('DATA_INVALID', error.message, error.field);
         }
-        if (amount !== undefined && !sameAmount(amount, computed.total)) {
-          throw new DomainError(
-            'DATA_INVALID',
-            `L'importo indicato (${amount}) non è la somma delle righe (${computed.total}): con le righe l'importo lo calcola il sistema.`,
-            'amount',
-          );
-        }
-        amount = computed.total;
+        throw error;
       }
-      if (amount === undefined) throw new DomainError('DATA_INVALID', "Senza righe l'importo è obbligatorio.", 'amount');
-      const [last] = await tx
-        .select({ version: max(proposals.version) })
-        .from(proposals)
-        .where(eq(proposals.opportunityId, opportunity.id));
-      const now = this.now();
-      const [row] = await tx
-        .insert(proposals)
-        .values({
-          organizationId: owner.organizationId,
-          opportunityId: opportunity.id,
-          version: (last?.version ?? 0) + 1,
-          status: 'draft',
-          amount,
-          // IVA e totale (migrazione 0035): dalla regola pura, ricontrollati dal database a fine transazione.
-          vatAmount: computed?.vat?.vatAmount ?? null,
-          grossAmount: computed?.vat?.grossAmount ?? null,
-          currency,
-          validUntil: input.validUntil ?? null,
-          documentRef: input.documentRef ?? null,
-          subject: input.subject ?? null,
-          body: input.body ?? null,
-          createdAt: now,
-          updatedAt: now,
-        })
-        .returning();
-      if (!row) throw new Error('Inserimento dell\'offerta senza risultato');
-      const items =
-        resolved.length === 0
-          ? []
-          : await tx
-              .insert(proposalItems)
-              .values(
-                resolved.map((item, index) => ({
-                  organizationId: owner.organizationId,
-                  proposalId: row.id,
-                  position: index + 1,
-                  catalogItemId: item.catalogItemId,
-                  code: item.code,
-                  description: item.description,
-                  quantity: item.quantity,
-                  unit: item.unit,
-                  unitAmount: item.unitAmount,
-                  lineAmount: computed?.lines[index] as string,
-                  discountPercent: item.discountPercent,
-                  lineNetAmount: computed?.netLines[index] as string,
-                  vatRate: item.vatRate,
-                  vatNature: item.vatNature,
-                  kind: item.kind,
-                  createdAt: now,
-                })),
-              )
-              .returning();
-      if (opportunity.stage === 'open') {
-        await tx
-          .update(opportunities)
-          .set({ stage: 'proposal', updatedAt: now })
-          .where(eq(opportunities.id, opportunity.id));
-      }
-      const catalogKindOf = new Map(resolved.flatMap((item) => (item.catalogItemId === null ? [] : [[item.catalogItemId, item.kind] as const])));
-      return toProposalResponse(
-        row,
-        [...items]
-          .sort((a, b) => a.position - b.position)
-          .map((item) => ({ ...item, catalogKind: item.catalogItemId === null ? null : (catalogKindOf.get(item.catalogItemId) ?? null) })),
-      );
-    });
-  }
-
-  /** Righe della richiesta ⇒ righe da salvare: le voci del listino lette (bloccate in condivisione) e copiate. */
-  private async resolveItems(
-    tx: Executor,
-    owner: OwnerContext,
-    items: NonNullable<ProposalCreate['items']>,
-    currency: string,
-  ): Promise<ResolvedItem[]> {
-    const ids = [...new Set(items.flatMap((item) => (item.catalogItemId === undefined ? [] : [item.catalogItemId])))];
-    const catalog = new Map<string, typeof serviceCatalogItems.$inferSelect>();
-    if (ids.length > 0) {
-      const rows = await tx
-        .select()
-        .from(serviceCatalogItems)
-        .where(and(eq(serviceCatalogItems.organizationId, owner.organizationId), inArray(serviceCatalogItems.id, ids)))
-        .orderBy(asc(serviceCatalogItems.id))
-        .for('share');
-      for (const row of rows) catalog.set(row.id, row);
-    }
-    return items.map((item, index) => {
-      const field = `items.${index}.catalogItemId`;
-      if (item.catalogItemId === undefined) {
-        return {
-          catalogItemId: null,
-          code: item.code ?? null,
-          description: item.description as string,
-          quantity: item.quantity,
-          unit: item.unit as string,
-          unitAmount: item.unitAmount as string,
-          kind: item.kind ?? null,
-          discountPercent: item.discountPercent ?? '0',
-          vatRate: item.vatRate as string,
-          vatNature: item.vatNature ?? null,
-        };
-      }
-      const entry = catalog.get(item.catalogItemId);
-      if (!entry) throw invalidReference(field, `Riga ${index + 1}: la voce del listino indicata non esiste.`);
-      if (!entry.active) {
-        throw new DomainError('DATA_INVALID', `Riga ${index + 1}: la voce ${entry.code} del listino non è attiva.`, field);
-      }
-      if (entry.currency !== currency) {
-        throw new DomainError(
-          'DATA_INVALID',
-          `Riga ${index + 1}: la voce ${entry.code} è in ${entry.currency} e l'offerta in ${currency}.`,
-          field,
-        );
-      }
-      const vatRate = vatRateOf(entry.vatRate);
-      if (vatRate === null) {
-        throw new DomainError(
-          'DATA_INVALID',
-          `Riga ${index + 1}: la voce ${entry.code} del listino non ha l'aliquota IVA: indicala nel listino prima di usarla.`,
-          field,
-        );
-      }
-      return {
-        catalogItemId: entry.id,
-        code: entry.code,
-        description: entry.description,
-        quantity: item.quantity,
-        unit: entry.unit,
-        unitAmount: entry.unitAmount,
-        kind: entry.kind,
-        discountPercent: item.discountPercent ?? '0',
-        vatRate,
-        vatNature: vatRate === '0' ? entry.vatNature : null,
-      };
     });
   }
 

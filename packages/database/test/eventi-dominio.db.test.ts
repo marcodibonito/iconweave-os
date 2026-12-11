@@ -159,6 +159,8 @@ describe('trigger', () => {
       'backup_settings_versions',
       'backup_status',
       'calendar_sync_runs',
+      'commercial_chain_events',
+      'commercial_chains',
       'delegation_uses',
       'external_action_ledger',
       'gate_decisions',

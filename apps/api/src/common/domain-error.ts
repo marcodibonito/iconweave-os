@@ -5,6 +5,7 @@ import type {
   BackupApiErrorCode,
   RetentionApiErrorCode,
   BankErrorCode,
+  CommercialChainErrorCode,
   ExpenseErrorCode,
   GateErrorCode,
   InitiativeErrorCode,
@@ -97,6 +98,8 @@ export type DomainErrorCode =
   | 'MANUAL_BASELINE_INVALID'
   // confronto tra modelli (D03)
   | ModelComparisonErrorCode
+  // catena commerciale (puntata 82)
+  | CommercialChainErrorCode
   // registro delle iniziative (tetti della regola 6)
   | InitiativeErrorCode
   // diario delle iniziative
@@ -255,6 +258,11 @@ const statusByCode: Record<DomainErrorCode, number> = {
   MODEL_COMPARISON_BLOCKED: 422,
   // prezzi o cambio cambiati dopo l'anteprima: rileggerla
   MODEL_COMPARISON_COST_CHANGED: 409,
+  COMMERCIAL_CHAIN_BLOCKED: 422,
+  COMMERCIAL_CHAIN_RUNNING: 409,
+  COMMERCIAL_CHAIN_COST_CHANGED: 409,
+  COMMERCIAL_CHAIN_CAP_BELOW_MAX: 422,
+  COMMERCIAL_CHAIN_NOT_RUNNING: 409,
   MODEL_COMPARISON_CAP_BELOW_MAX: 422,
   MODEL_COMPARISON_NOT_CANCELLABLE: 409,
   MODEL_COMPARISON_ALREADY_REVEALED: 409,

@@ -128,6 +128,7 @@ const updateBase = {
   opportunityId: null,
   initiativeId: null,
   agentTaskId: TASK_ID,
+  commercialChainId: null,
   periodYear: null,
   verdict: null,
   verdictHistory: [] as AgentReportVerdictResponse[],

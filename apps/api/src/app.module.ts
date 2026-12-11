@@ -1,6 +1,7 @@
 import { type DynamicModule, Module } from '@nestjs/common';
 import { AgentReportsModule } from './agent-reports/agent-reports.module.js';
 import { ModelComparisonsModule } from './model-comparisons/model-comparisons.module.js';
+import { CommercialChainsModule } from './commercial-chains/commercial-chains.module.js';
 import { ApprovalsModule } from './approvals/approvals.module.js';
 import { BankModule } from './bank/bank.module.js';
 import { PaymentMatchesModule } from './payment-matches/payment-matches.module.js';
@@ -78,6 +79,7 @@ export class AppModule {
         ModelsModule,
         AgentReportsModule,
         ModelComparisonsModule,
+        CommercialChainsModule,
         InitiativesModule,
         AgentTasksModule,
         DelegationsModule,

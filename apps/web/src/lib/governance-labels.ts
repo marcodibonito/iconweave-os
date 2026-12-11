@@ -471,6 +471,8 @@ export const AUDIT_KIND: Record<AuditKind, string> = {
   retention_settings_changed: 'Giorni di conservazione cambiati',
   delegation_evaluated: 'Uso di una delega valutato',
   agent_task_taken_over: 'Compito preso in carico',
+  commercial_chain_started: 'Catena commerciale avviata',
+  commercial_chain_cancelled: 'Catena commerciale annullata',
 };
 
 export const ACTOR_KIND: Record<'owner' | 'agent' | 'system', string> = {

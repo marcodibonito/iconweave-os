@@ -2468,8 +2468,43 @@ corretto: il titolo della trattativa arrivava non ripulito ai dati di `cmo.offer
 `personal`, solo `local` o `eu`). Gate: attestazione del proprietario `MALICIOUS_TESTS_RUN` in G4, a cui si lega la voce
 «Prove malevole senza privilegi ottenuti» del Go/No-Go (da «non misurata» a «da attestare»); il 100% vale per la batteria
 eseguita, non contro ogni attacco futuro.
-Prove: 4780 senza database (core 1046, governor 172, contratti 562, database 70, integrations 366, API 138, worker 193,
-interfaccia 2233), 2254 su PostgreSQL reale (database 925, integrations 201, API 853, worker 275). Tutto il resto indicato qui
+Catena commerciale (11/12/2026, puntata 82, Prompt 1 e 2; baseline sezione 17, UC 01; regole 1, 2, 3, 6, 7, 10 e 11;
+migrazione 0069 da applicare dal proprietario; nessuna catena vera ancora avviata; pagine vere non aperte nel browser, demo
+provata a 375 px): dalla scheda della trattativa il proprietario avvia con un clic, e un tetto in euro scritto da lui
+(nessun valore proposto), i passi dell'UC 01 in fila sulla strada dei rapporti: `cmo.lead_qualification` (solo se il lead
+non ha una qualificazione completata e valida), `cmo.offer_draft`, `proposal_version` (versione in bozza scritta dal
+codice), `cto.offer_estimate`, `cfo.offer_review`, `ceo.offer_assessment`. La migrazione 0069 aggiunge `commercial_chains`
+(stati `running|ready_for_consent|stopped|cancelled`, una in corso per trattativa, finite immutabili, nessuna
+cancellazione) e `commercial_chain_events` (sola aggiunta) (95 tabelle), `agent_reports.commercial_chain_id` (un rapporto
+per catena e passo, a nome di chi l'ha avviata), i guardiani (passi in ordine, versione una volta sola e bozza della stessa
+trattativa), l'arresto automatico di un passo negato o non riuscito (`agent_reports_chain_stop`) e il tetto della catena
+nel database (`commercial_chain_events_guard` all'accodamento e `model_calls_chain_cap_guard`, SQLSTATE proprio `IWC01`
+riconosciuto solo dal codice, `isChainCapViolation`), audit `commercial_chain_started` e `commercial_chain_cancelled`.
+Il passo successivo si accoda nella transazione che completa il precedente, in un savepoint
+(`advanceCommercialChainSafelyIn`): se fallisce il rapporto si completa e la catena si ferma `ADVANCE_FAILED`. Arresti
+(mai un nuovo tentativo): `STEP_DENIED`, `STEP_FAILED`, `STEP_INTERRUPTED`, `CHECKS_FAILED`, `DRAFT_NOT_USABLE`,
+`PROPOSAL_INVALID`, `MARGIN_NOT_AVAILABLE`, `OPPORTUNITY_CLOSED`, `EMERGENCY_STOP`, `CHAIN_BUDGET_REACHED`,
+`STEP_NOT_STARTABLE`, `ADVANCE_FAILED`; il costo massimo di un passo comprende la riserva. La versione nasce dalla regola
+condivisa `checkOfferDraftUse` (`packages/contracts/src/offer-draft-use.ts`, usata anche da «Crea la versione dalla
+bozza») e da `writeProposalVersionIn` (`packages/database/src/proposal-versions.ts`, la stessa scrittura di `POST
+/opportunities/{id}/proposals`): importi e IVA dal listino, sconto 0, senza «valida fino al» (l'invio la omette), stadio
+della trattativa invariato; una versione scritta resta anche se la catena si ferma dopo. La catena non crea email,
+consensi né righe del registro (provato). API (sotto `OwnerSessionGuard`, `apps/api/src/commercial-chains/`): `GET
+/commercial-chains/preview?opportunityId=` (passi, costo massimo per passo e in tutto, ostacoli `OPPORTUNITY_CLOSED`,
+`CHAIN_RUNNING`, `EMERGENCY_STOP`, `BUDGET_NOT_SET`, `STEP_MODEL_DENIED`, `STEP_COST_UNKNOWN`, `INTERNAL_COST_NOT_SET`,
+`CATALOG_EMPTY`, `REPORT_PENDING`, avvisi, `sendsNothing`), `POST /commercial-chains` (`capEur`, `expectedMaxCostEur`,
+`acceptCapBelowMax`; 422 `COMMERCIAL_CHAIN_BLOCKED`, 409 `COMMERCIAL_CHAIN_RUNNING` e `COMMERCIAL_CHAIN_COST_CHANGED`,
+422 `COMMERCIAL_CHAIN_CAP_BELOW_MAX`), `GET /commercial-chains`, `GET /commercial-chains/{id}` (impegnato, addebitato,
+prenotato, residuo, passi, esiti), `POST /commercial-chains/{id}/cancel` (motivo; 409 `COMMERCIAL_CHAIN_NOT_RUNNING`; un
+passo partito finisce, uno in coda si chiude `CHAIN_CANCELLED`); `commercialChainId` nei rapporti. Interfaccia: sezione
+«Catena commerciale» (`#catena`) in `/crm/trattative/{id}` (anteprima, tetto, conferma che nulla parte verso il cliente,
+avanzamento dal vivo, arresto col che cosa fare, «Annulla la catena», a catena pronta «Prepara l'invio»), `/crm/catene`,
+riga in «Da guardare» della Home (catene pronte o ferme negli ultimi 7 giorni), «Apri la catena» in `/rapporti/{id}`;
+etichette in `lib/commercial-chain-labels.ts`, moduli in `lib/commercial-chain-forms.ts`, componenti in
+`components/commercial-chain*.tsx`; demo in `/anteprima-stile`. La batteria ostile copre la bozza ostile dentro la catena
+e le sue rotte nell'isolamento tra aziende.
+Prove: 4806 senza database (core 1048, governor 172, contratti 567, database 70, integrations 366, API 138, worker 193,
+interfaccia 2252), 2285 su PostgreSQL reale (database 932, integrations 201, API 860, worker 292). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

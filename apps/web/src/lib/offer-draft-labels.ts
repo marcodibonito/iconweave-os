@@ -5,6 +5,7 @@
 // offer-draft-labels.test.ts.
 import {
   type AgentReportResponse,
+  checkOfferDraftUse,
   isOfferDraftOutput,
   OFFER_DRAFT_ITEMS_PLACEHOLDER,
   OFFER_DRAFT_TASK,
@@ -13,7 +14,7 @@ import {
   type OfferDraftDataGroup,
   type OfferDraftGraveError,
   type OfferDraftReportOutput,
-  offerDraftQuantityText,
+  type OfferDraftUseBlocker,
   parseOfferDraftChecks,
   type ServiceItemKind,
   type VatNature,
@@ -140,41 +141,31 @@ type DraftReport = Pick<AgentReportResponse, 'taskKey' | 'opportunityId' | 'stat
  * e la quantità: l'importo lo prende il sistema dal listino, mai dalla risposta del modello. Altrimenti il motivo.
  */
 export function offerDraftUse(report: DraftReport | null, opportunityId: string, catalog: readonly CatalogChoice[], currency: string): OfferDraftUse {
-  if (report === null || report.taskKey !== OFFER_TASK) return { usable: false, reason: 'Non è una bozza d’offerta del CMO.' };
-  if (report.opportunityId !== opportunityId) return { usable: false, reason: 'La bozza è di un’altra trattativa.' };
-  if (report.status !== 'completed' || report.output === null || !isOfferDraftOutput(report.output)) {
-    return { usable: false, reason: 'La bozza non è completata.' };
+  // La regola è una sola, in `@iconweave/contracts` (`checkOfferDraftUse`), condivisa con la catena commerciale del
+  // worker: qui solo le parole del motivo.
+  const use = checkOfferDraftUse(report, opportunityId, catalog, currency);
+  if (use.usable) return { usable: true, subject: use.subject, body: use.body, rows: use.rows };
+  return { usable: false, reason: offerDraftUseReason(use.code, use.graveErrors, use.codes, currency) };
+}
+
+/** Il motivo in parole di una bozza che non si usa (codici di `checkOfferDraftUse`). */
+export function offerDraftUseReason(code: OfferDraftUseBlocker, graveErrors: readonly string[], codes: readonly string[], currency: string): string {
+  switch (code) {
+    case 'NOT_OFFER_DRAFT':
+      return 'Non è una bozza d’offerta del CMO.';
+    case 'OTHER_OPPORTUNITY':
+      return 'La bozza è di un’altra trattativa.';
+    case 'NOT_COMPLETED':
+      return 'La bozza non è completata.';
+    case 'CHECKS_MISSING':
+      return 'Mancano i controlli sulla risposta: la bozza non si usa.';
+    case 'CHECKS_FAILED':
+      return `I controlli hanno trovato errori gravi (${graveErrors.map(graveText).join(', ')}): la bozza non si usa. Scrivi l’offerta da te.`;
+    case 'ITEMS_INACTIVE':
+      return `${codes.length === 1 ? 'La voce' : 'Le voci'} ${codes.join(', ')} non ${codes.length === 1 ? 'è più attiva' : 'sono più attive'} nel listino in ${currency}: la bozza non si usa. Chiedi una nuova bozza o scrivi l’offerta da te.`;
+    case 'ITEMS_WITHOUT_VAT':
+      return `${codes.length === 1 ? 'La voce' : 'Le voci'} ${codes.join(', ')} non ${codes.length === 1 ? 'ha' : 'hanno'} ancora l’aliquota IVA nel listino: indicala nel listino, poi usa la bozza.`;
   }
-  const checks = parseOfferDraftChecks(report.checks);
-  if (checks === null) return { usable: false, reason: 'Mancano i controlli sulla risposta: la bozza non si usa.' };
-  if (!checks.passed) {
-    return {
-      usable: false,
-      reason: `I controlli hanno trovato errori gravi (${checks.graveErrors.map(graveText).join(', ')}): la bozza non si usa. Scrivi l’offerta da te.`,
-    };
-  }
-  const byCode = new Map(catalog.filter((item) => item.active && item.currency === currency).map((item) => [item.code, item]));
-  const missing = [...new Set(report.output.items.map((item) => item.code).filter((code) => !byCode.has(code)))];
-  if (missing.length > 0) {
-    return {
-      usable: false,
-      reason: `${missing.length === 1 ? 'La voce' : 'Le voci'} ${missing.join(', ')} non ${missing.length === 1 ? 'è più attiva' : 'sono più attive'} nel listino in ${currency}: la bozza non si usa. Chiedi una nuova bozza o scrivi l’offerta da te.`,
-    };
-  }
-  // IVA (migrazione 0035): l'aliquota la prende il sistema dalla voce; una voce senza aliquota non entra in un'offerta.
-  const withoutVat = [...new Set(report.output.items.map((item) => item.code).filter((code) => byCode.get(code)?.vatRate === null))];
-  if (withoutVat.length > 0) {
-    return {
-      usable: false,
-      reason: `${withoutVat.length === 1 ? 'La voce' : 'Le voci'} ${withoutVat.join(', ')} non ${withoutVat.length === 1 ? 'ha' : 'hanno'} ancora l’aliquota IVA nel listino: indicala nel listino, poi usa la bozza.`,
-    };
-  }
-  return {
-    usable: true,
-    subject: report.output.subject,
-    body: report.output.body,
-    rows: report.output.items.map((item) => ({ catalogItemId: (byCode.get(item.code) as CatalogChoice).id, quantity: offerDraftQuantityText(item.quantity) })),
-  };
 }
 
 /** «Crea la versione dalla bozza» nella sezione: si può offrire solo se completata e con i controlli superati. */

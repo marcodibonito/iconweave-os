@@ -33,6 +33,7 @@ import { FicPaymentPreview } from './fic-payment-preview';
 import { ExpensePreview } from './expense-preview';
 import { ManagementAccountsPreview } from './management-accounts-preview';
 import { ComparisonPreview } from './comparison-preview';
+import { CommercialChainPreview } from './commercial-chain-preview';
 import { CrmPreview } from './crm-preview';
 import { GatesPreview } from './gates-preview';
 import { GoNoGoPreview } from './go-no-go-preview';
@@ -281,6 +282,7 @@ export default function StylePreviewPage() {
           <ExpensePreview />
           <ManagementAccountsPreview />
           <CrmPreview />
+          <CommercialChainPreview />
           <GovernancePreview />
           <AccessBoundaryPreview />
           <ActionsPreview />

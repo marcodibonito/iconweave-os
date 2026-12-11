@@ -1,4 +1,4 @@
-import type { AgentReportResponse, CeoClaimReviewResponse } from '@iconweave/contracts';
+import type { AgentReportResponse, CeoClaimReviewResponse, CommercialChainResponse } from '@iconweave/contracts';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { VerdictHistory, VerdictPill } from '../../../components/agent-cost';
@@ -9,6 +9,7 @@ import { InterruptedReportSection } from '../../../components/interrupted-work';
 import { LiveTopics } from '../../../components/live-updates';
 import { Card, Notice, PageHeader } from '../../../components/ui';
 import { AGENT_COSTS_HREF, VERDICT_OUTCOMES, verdictLabel } from '../../../lib/agent-cost-labels';
+import { CHAIN_STATUS, CHAINS_HREF, opportunityChainHref } from '../../../lib/commercial-chain-labels';
 import { WorkPage } from '../../../components/work-page';
 import { EVENING_TASK, isActiveReport, reportTask, REPORTS_HREF, WEEKLY_REVIEW_TASK } from '../../../lib/agent-report-labels';
 import { INITIATIVE_BASE, initiativeHref } from '../../../lib/initiative-labels';
@@ -78,6 +79,8 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
   const report = result.data;
   // Lettura a parte: se non riesce, la scheda resta e la sezione lo dice.
   const claims = hasClaimReview(report) ? await apiGet<CeoClaimReviewResponse>(claimReviewApiPath(report.id)) : null;
+  // Passo di una catena commerciale (puntata 82): la catena si guarda nella scheda della sua trattativa.
+  const chain = report.commercialChainId !== null ? await apiGet<CommercialChainResponse>(`/commercial-chains/${segment(report.commercialChainId)}`) : null;
   return (
     <WorkPage
       section="rapporti"
@@ -101,6 +104,14 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
             <p className="card-note">
               <Link href={leadHref(report.leadId)} className="ui-row-link">
                 Apri la scheda del lead
+              </Link>
+            </p>
+          )}
+          {report.commercialChainId !== null && (
+            <p className="card-note">
+              È un passo di una catena commerciale ({chain?.kind === 'ok' ? CHAIN_STATUS[chain.data.status].label.toLowerCase() : 'stato non letto'}).{' '}
+              <Link href={chain?.kind === 'ok' ? opportunityChainHref(chain.data.opportunityId) : CHAINS_HREF} className="ui-row-link">
+                Apri la catena
               </Link>
             </p>
           )}

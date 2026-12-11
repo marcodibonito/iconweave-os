@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation';
 import { ActionForm, DialogButton, DialogCancel, FormActions, SubmitButton, TextAreaField } from '../../../../components/form';
 import { NoteIcon } from '../../../../components/icons';
 import { ButtonLink, Card, DataList, EmptyState, Notice, PageHeader, Pill } from '../../../../components/ui';
+import { CommercialChainSection } from '../../../../components/commercial-chain-section';
 import { OfferDraftSection } from '../../../../components/offer-draft-section';
 import { OfferEstimateSection } from '../../../../components/offer-estimate-section';
 import { OfferAssessmentSection } from '../../../../components/offer-assessment-section';
@@ -62,7 +63,8 @@ export default async function OpportunityPage({ params, searchParams }: { params
   const agentName = opportunity.salesAgentId ? (agents.get(opportunity.salesAgentId) ?? 'Agente di vendita') : null;
   const open = isOpportunityOpen(opportunity.stage);
   const stage = OPPORTUNITY_STAGE[opportunity.stage];
-  const outcome = outcomeMessage((await searchParams).esito);
+  const search = await searchParams;
+  const outcome = outcomeMessage(search.esito);
   // Le versioni dalla più recente: è quella su cui si lavora.
   const proposals = [...opportunity.proposals].reverse();
 
@@ -160,6 +162,10 @@ export default async function OpportunityPage({ params, searchParams }: { params
             registra invece un invio già fatto da te fuori dal sistema.{' '}
             {emails.size > 0 && <Link href={opportunityEmailsHref(opportunity.id)}>Email delle offerte di questa trattativa</Link>}
           </p>
+        </Card>
+
+        <Card title="Catena commerciale" className="span-12" id="catena">
+          <CommercialChainSection opportunityId={opportunity.id} open={open} outcome={search.esito} />
         </Card>
 
         <Card title="Bozza d’offerta del CMO" className="span-12">

@@ -396,6 +396,16 @@ export function outcomeTexts(agent: ReportAgentText): Readonly<Record<AgentRepor
       text: 'La chiamata avrebbe superato il tetto di spesa del compito aperto con una delega: non è partita.',
       fix: { text: 'Prendi in carico il compito e alza il suo tetto, oppure chiedi l’aggiornamento a mano.', href: '/compiti', linkLabel: 'Compiti' },
     },
+    CHAIN_BUDGET_REACHED: {
+      title: 'Tetto della catena raggiunto',
+      text: 'La chiamata avrebbe superato il residuo del tetto della catena commerciale: non è partita e la catena si è fermata.',
+      fix: { text: 'Se vuoi proseguire, avvia una nuova catena con un tetto più alto, oppure chiedi i passi a mano dalla trattativa.' },
+    },
+    CHAIN_CANCELLED: {
+      title: 'Catena annullata',
+      text: 'Hai annullato la catena commerciale prima che questo passo partisse: nessuna chiamata è partita.',
+      fix: { text: 'Se ti serve, chiedi il rapporto a mano dalla trattativa.' },
+    },
     INPUT_INVALID: {
       title: 'Dati fuori forma',
       text: 'I dati letti non rispettavano la forma chiusa prevista: nulla è partito verso il modello.',
