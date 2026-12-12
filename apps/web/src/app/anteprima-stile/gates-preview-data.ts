@@ -251,6 +251,13 @@ export const DEMO_GATE_OTHER_OUTCOMES: GateEvidenceResponse[] = [
     chainsCoordinated: 0,
     coordinatedSent: 0,
   }),
+];
+
+/**
+ * La stessa evidenza del coordinamento, soddisfatta: in un elenco a parte, perché in un elenco di evidenze ogni codice
+ * compare una volta sola (la chiave delle righe è il codice).
+ */
+export const DEMO_GATE_CROSS_DEPARTMENT_MET: GateEvidenceResponse[] = [
   system('CROSS_DEPARTMENT_COORDINATED', 'Sezione 28, checklist: coordinamento di più reparti su dati economici e operativi verificati (prova T14)', '/crm/catene', 'met', null, {
     days: 90,
     chains: 3,

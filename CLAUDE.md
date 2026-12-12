@@ -2617,8 +2617,8 @@ l'avvertenza), segno e filtro `?attesa=true` in `/compiti`, riga in «Da guardar
 chiusi senza risposta negli ultimi 7 giorni, soglie proposte); etichette in `lib/agent-task-conversation-labels.ts`,
 componenti in `components/agent-task-conversation.tsx`; demo in `/anteprima-stile`. Batteria ostile: scenario
 `agent_task_conversation`.
-Prove: 4904 senza database (core 1065, governor 172, contratti 587, database 70, integrations 366, API 139, worker 195,
-interfaccia 2310), 2355 su PostgreSQL reale (database 971, integrations 204, API 873, worker 307). Tutto il resto indicato qui
+Prove: 4905 senza database (core 1065, governor 172, contratti 587, database 70, integrations 366, API 139, worker 195,
+interfaccia 2311), 2355 su PostgreSQL reale (database 971, integrations 204, API 873, worker 307). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

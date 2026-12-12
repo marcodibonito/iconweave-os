@@ -14,6 +14,7 @@ import {
   DEMO_GATE_G5_EVIDENCE,
   DEMO_GATE_GO_LIMITED,
   DEMO_GATE_NO_GO,
+  DEMO_GATE_CROSS_DEPARTMENT_MET,
   DEMO_GATE_OTHER_OUTCOMES,
   DEMO_GATE_SUMMARIES,
 } from './gates-preview-data';
@@ -40,6 +41,9 @@ export function GatesPreview() {
       </Card>
       <Card title="Le stesse evidenze con altri esiti: pochi giudizi, nessuna azione in volo (demo)" className="span-12">
         <GateEvidenceList evidence={DEMO_GATE_OTHER_OUTCOMES} />
+      </Card>
+      <Card title="Coordinamento tra reparti: una catena coordinata, con l’offerta partita (demo)" className="span-12">
+        <GateEvidenceList evidence={DEMO_GATE_CROSS_DEPARTMENT_MET} />
       </Card>
       <Card title="Firma un verbale di G4 con le evidenze nuove da confermare (demo)" className="span-12">
         <GateDecisionForm gate={DEMO_GATE_G4_DETAIL} action={previewGateDecision} today="2026-11-23" />
