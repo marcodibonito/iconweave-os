@@ -1626,6 +1626,7 @@ export const modelCalls = pgTable("model_calls", {
 	agentReportId: uuid("agent_report_id"),
 }, (table) => [
 	index("model_calls_agent_idx").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.agentId.asc().nullsLast().op("uuid_ops"), table.startedAt.desc().nullsFirst().op("timestamptz_ops")).where(sql`(agent_id IS NOT NULL)`),
+	index("model_calls_agent_month_idx").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.agentKey.asc().nullsLast().op("timestamptz_ops"), table.startedAt.asc().nullsLast().op("uuid_ops")),
 	index("model_calls_agent_report_idx").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.agentReportId.asc().nullsLast().op("uuid_ops"), table.startedAt.asc().nullsLast().op("timestamptz_ops")).where(sql`(agent_report_id IS NOT NULL)`),
 	index("model_calls_budget_open_idx").using("btree", table.organizationId.asc().nullsLast().op("timestamptz_ops"), table.startedAt.asc().nullsLast().op("timestamptz_ops")).where(sql`(status = 'started'::text)`),
 	uniqueIndex("model_calls_comparison_item_uq").using("btree", table.comparisonItemId.asc().nullsLast().op("uuid_ops")).where(sql`(comparison_item_id IS NOT NULL)`),
@@ -2394,7 +2395,7 @@ export const agentReportScheduleTurns = pgTable("agent_report_schedule_turns", {
 	check("agent_report_schedule_turns_status_ck", sql`status = ANY (ARRAY['created'::text, 'skipped'::text])`),
 	check("agent_report_schedule_turns_outcome_ck", sql`((status = 'created'::text) = (report_id IS NOT NULL)) AND ((status = 'skipped'::text) = (skip_code IS NOT NULL))`),
 	check("agent_report_schedule_turns_times_ck", sql`updated_at >= first_at`),
-	check("agent_report_schedule_turns_skip_ck", sql`(skip_code IS NULL) OR (skip_code = ANY (ARRAY['BUDGET_NOT_SET'::text, 'EMERGENCY_STOP'::text, 'REPORT_PENDING'::text, 'AGENT_MISSING'::text, 'NOTHING_TO_REVIEW'::text]))`),
+	check("agent_report_schedule_turns_skip_ck", sql`(skip_code IS NULL) OR (skip_code = ANY (ARRAY['BUDGET_NOT_SET'::text, 'EMERGENCY_STOP'::text, 'REPORT_PENDING'::text, 'AGENT_MISSING'::text, 'NOTHING_TO_REVIEW'::text, 'AGENT_BUDGET_REACHED'::text]))`),
 ]);
 
 export const gateDecisions = pgTable("gate_decisions", {
@@ -2510,7 +2511,8 @@ export const auditEvents = pgTable("audit_events", {
 	check("audit_events_delegation_ck", sql`(kind <> 'delegation_evaluated'::text) OR ((actor_kind = 'agent'::text) AND (agent_key IS NOT NULL) AND (outcome IS NOT NULL) AND (outcome = ANY (ARRAY['ALLOW'::text, 'DENY'::text])) AND (rule_code IS NOT NULL) AND (policy_version IS NOT NULL))`),
 	check("audit_events_gate_decision_ck", sql`(kind <> 'gate_decision_recorded'::text) OR ((actor_kind = 'owner'::text) AND (actor_user_id IS NOT NULL) AND COALESCE(((details ->> 'gateKey'::text) = ANY (ARRAY['G1'::text, 'G2'::text, 'G3'::text, 'G4'::text, 'G5'::text])), false) AND (btrim(COALESCE(reason, ''::text)) <> ''::text))`),
 	check("audit_events_internal_cost_ck", sql`(kind <> 'internal_cost_changed'::text) OR ((actor_kind = 'owner'::text) AND (btrim(COALESCE(reason, ''::text)) <> ''::text))`),
-	check("audit_events_kind_ck", sql`kind = ANY (ARRAY['governor_decision'::text, 'action_result'::text, 'reconciliation'::text, 'policy_changed'::text, 'policy_change_rejected'::text, 'emergency_stop_activated'::text, 'emergency_stop_released'::text, 'approval_requested'::text, 'approval_approved'::text, 'approval_rejected'::text, 'approval_revoked'::text, 'approval_consumed'::text, 'approval_expired'::text, 'approval_requeued'::text, 'approval_presented'::text, 'reconciliation_requested'::text, 'reconciliation_manual'::text, 'model_catalog_changed'::text, 'model_assignment_changed'::text, 'model_override_created'::text, 'model_override_revoked'::text, 'model_budget_changed'::text, 'agent_report_schedule_changed'::text, 'model_comparison_created'::text, 'model_comparison_revealed'::text, 'model_comparison_cancelled'::text, 'internal_cost_changed'::text, 'agent_report_verdict'::text, 'manual_baseline_changed'::text, 'gate_decision_recorded'::text, 'backup_settings_changed'::text, 'retention_settings_changed'::text, 'delegation_evaluated'::text, 'agent_task_taken_over'::text, 'commercial_chain_started'::text, 'commercial_chain_cancelled'::text, 'agent_action_proposed'::text])`),
+	check("audit_events_agent_budget_ck", sql`(kind <> 'agent_budget_changed'::text) OR ((actor_kind = 'owner'::text) AND (actor_user_id IS NOT NULL) AND (btrim(COALESCE(reason, ''::text)) <> ''::text))`),
+	check("audit_events_kind_ck", sql`kind = ANY (ARRAY['governor_decision'::text, 'action_result'::text, 'reconciliation'::text, 'policy_changed'::text, 'policy_change_rejected'::text, 'emergency_stop_activated'::text, 'emergency_stop_released'::text, 'approval_requested'::text, 'approval_approved'::text, 'approval_rejected'::text, 'approval_revoked'::text, 'approval_consumed'::text, 'approval_expired'::text, 'approval_requeued'::text, 'approval_presented'::text, 'reconciliation_requested'::text, 'reconciliation_manual'::text, 'model_catalog_changed'::text, 'model_assignment_changed'::text, 'model_override_created'::text, 'model_override_revoked'::text, 'model_budget_changed'::text, 'agent_report_schedule_changed'::text, 'model_comparison_created'::text, 'model_comparison_revealed'::text, 'model_comparison_cancelled'::text, 'internal_cost_changed'::text, 'agent_report_verdict'::text, 'manual_baseline_changed'::text, 'gate_decision_recorded'::text, 'backup_settings_changed'::text, 'retention_settings_changed'::text, 'delegation_evaluated'::text, 'agent_task_taken_over'::text, 'commercial_chain_started'::text, 'commercial_chain_cancelled'::text, 'agent_action_proposed'::text, 'agent_budget_changed'::text])`),
 	check("audit_events_manual_baseline_ck", sql`(kind <> 'manual_baseline_changed'::text) OR ((actor_kind = 'owner'::text) AND (btrim(COALESCE(reason, ''::text)) <> ''::text))`),
 	check("audit_events_model_budget_ck", sql`(kind <> 'model_budget_changed'::text) OR ((actor_kind = 'owner'::text) AND (btrim(COALESCE(reason, ''::text)) <> ''::text))`),
 	check("audit_events_model_comparison_ck", sql`(kind <> ALL (ARRAY['model_comparison_created'::text, 'model_comparison_revealed'::text, 'model_comparison_cancelled'::text])) OR (actor_kind = 'owner'::text)`),
@@ -3589,7 +3591,7 @@ export const agentTaskHeartbeatSkips = pgTable("agent_task_heartbeat_skips", {
 	unique("agent_task_heartbeat_skips_organization_id_id_uq").on(table.id, table.organizationId),
 	unique("agent_task_heartbeat_skips_task_uq").on(table.organizationId, table.agentTaskId),
 	check("agent_task_heartbeat_skips_times_ck", sql`updated_at >= since`),
-	check("agent_task_heartbeat_skips_code_ck", sql`(skip_code IS NULL) OR (skip_code = ANY (ARRAY['EMERGENCY_STOP'::text, 'DELEGATION_NOT_VALID'::text, 'BUDGET_NOT_SET'::text, 'BUDGET_EXHAUSTED'::text, 'TASK_BUDGET_REACHED'::text, 'MODEL_NOT_ASSIGNED'::text, 'AGENT_MISSING'::text, 'UPDATE_PENDING'::text, 'NOTHING_NEW'::text]))`),
+	check("agent_task_heartbeat_skips_code_ck", sql`(skip_code IS NULL) OR (skip_code = ANY (ARRAY['EMERGENCY_STOP'::text, 'DELEGATION_NOT_VALID'::text, 'BUDGET_NOT_SET'::text, 'BUDGET_EXHAUSTED'::text, 'AGENT_BUDGET_REACHED'::text, 'TASK_BUDGET_REACHED'::text, 'MODEL_NOT_ASSIGNED'::text, 'AGENT_MISSING'::text, 'UPDATE_PENDING'::text, 'NOTHING_NEW'::text]))`),
 ]);
 
 export const commercialChains = pgTable("commercial_chains", {
@@ -3929,6 +3931,7 @@ export const notifications = pgTable("notifications", {
 	reportTaskKey: text("report_task_key"),
 	reportLevel: text("report_level"),
 	reportReason: text("report_reason"),
+	budgetAgentKey: text("budget_agent_key"),
 }, (table) => [
 	index("notifications_created_idx").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.createdAt.desc().nullsFirst().op("timestamptz_ops"), table.id.asc().nullsLast().op("timestamptz_ops")),
 	index("notifications_message_idx").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.messageId.asc().nullsLast().op("uuid_ops")),
@@ -3959,9 +3962,9 @@ export const notifications = pgTable("notifications", {
 	check("notifications_due_ck", sql`due_at >= matured_at`),
 	check("notifications_codes_ck", sql`((blocked_code IS NULL) OR (blocked_code ~ '^[A-Z][A-Z0-9_]{0,59}$'::text)) AND ((last_error_code IS NULL) OR (last_error_code ~ '^[A-Z][A-Z0-9_]{0,59}$'::text))`),
 	check("notifications_digest_signals_ck", sql`(digest_signals IS NULL) OR ((kind = 'digest'::text) AND (digest_signals >= 0))`),
-	check("notifications_budget_ck", sql`((kind = 'model_budget_threshold'::text) = ((budget_month IS NOT NULL) AND (budget_threshold IS NOT NULL) AND (budget_committed_eur IS NOT NULL) AND (budget_limit_eur IS NOT NULL))) AND ((kind = 'model_budget_threshold'::text) OR ((budget_month IS NULL) AND (budget_threshold IS NULL) AND (budget_committed_eur IS NULL) AND (budget_limit_eur IS NULL))) AND ((budget_month IS NULL) OR (budget_month ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'::text)) AND ((budget_threshold IS NULL) OR ((budget_threshold >= 1) AND (budget_threshold <= 100))) AND (COALESCE(budget_committed_eur, (0)::numeric) >= (0)::numeric) AND (COALESCE(budget_limit_eur, (1)::numeric) > (0)::numeric)`),
-	check("notifications_kind_ck", sql`kind = ANY (ARRAY['approval_pending'::text, 'action_uncertain'::text, 'action_uncertain_24h'::text, 'import_failed'::text, 'mail_failed'::text, 'calendar_failed'::text, 'emergency_stop_activated'::text, 'emergency_stop_released'::text, 'digest'::text, 'test'::text, 'model_budget_threshold'::text, 'agent_report_ready'::text, 'agent_report_failed'::text, 'model_override_expiring'::text, 'backup_failed'::text])`),
-	check("notifications_key_ck", sql`((kind = 'digest'::text) AND (subject_id IS NULL) AND (key ~ '^digest:[0-9]{4}-[0-9]{2}-[0-9]{2}$'::text)) OR ((kind = 'model_budget_threshold'::text) AND (subject_id IS NOT NULL) AND (budget_month IS NOT NULL) AND (budget_threshold IS NOT NULL) AND (key = ((((('model-budget:'::text || budget_month) || ':'::text) || (budget_threshold)::text) || ':'::text) || (subject_id)::text))) OR ((kind <> ALL (ARRAY['digest'::text, 'model_budget_threshold'::text])) AND (subject_id IS NOT NULL) AND (key = ((
+	check("notifications_budget_ck", sql`((kind = ANY (ARRAY['model_budget_threshold'::text, 'agent_budget_threshold'::text])) = ((budget_month IS NOT NULL) AND (budget_threshold IS NOT NULL) AND (budget_committed_eur IS NOT NULL) AND (budget_limit_eur IS NOT NULL))) AND ((kind = ANY (ARRAY['model_budget_threshold'::text, 'agent_budget_threshold'::text])) OR ((budget_month IS NULL) AND (budget_threshold IS NULL) AND (budget_committed_eur IS NULL) AND (budget_limit_eur IS NULL))) AND ((kind = 'agent_budget_threshold'::text) = (budget_agent_key IS NOT NULL)) AND ((budget_agent_key IS NULL) OR ((budget_agent_key = ANY (ARRAY['ceo'::text, 'cfo'::text, 'cmo'::text, 'cto'::text, 'rnd'::text])) AND (budget_threshold = ANY (ARRAY[80, 100])))) AND ((budget_month IS NULL) OR (budget_month ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'::text)) AND ((budget_threshold IS NULL) OR ((budget_threshold >= 1) AND (budget_threshold <= 100))) AND (COALESCE(budget_committed_eur, (0)::numeric) >= (0)::numeric) AND (COALESCE(budget_limit_eur, (1)::numeric) > (0)::numeric)`),
+	check("notifications_kind_ck", sql`kind = ANY (ARRAY['approval_pending'::text, 'action_uncertain'::text, 'action_uncertain_24h'::text, 'import_failed'::text, 'mail_failed'::text, 'calendar_failed'::text, 'emergency_stop_activated'::text, 'emergency_stop_released'::text, 'digest'::text, 'test'::text, 'model_budget_threshold'::text, 'agent_report_ready'::text, 'agent_report_failed'::text, 'model_override_expiring'::text, 'backup_failed'::text, 'agent_budget_threshold'::text])`),
+	check("notifications_key_ck", sql`((kind = 'digest'::text) AND (subject_id IS NULL) AND (key ~ '^digest:[0-9]{4}-[0-9]{2}-[0-9]{2}$'::text)) OR ((kind = 'model_budget_threshold'::text) AND (subject_id IS NOT NULL) AND (budget_month IS NOT NULL) AND (budget_threshold IS NOT NULL) AND (key = ((((('model-budget:'::text || budget_month) || ':'::text) || (budget_threshold)::text) || ':'::text) || (subject_id)::text))) OR ((kind = 'agent_budget_threshold'::text) AND (subject_id IS NOT NULL) AND (budget_month IS NOT NULL) AND (budget_threshold IS NOT NULL) AND (budget_agent_key IS NOT NULL) AND (key = ((((((('agent-budget:'::text || budget_month) || ':'::text) || budget_agent_key) || ':'::text) || (budget_threshold)::text) || ':'::text) || (subject_id)::text))) OR ((kind <> ALL (ARRAY['digest'::text, 'model_budget_threshold'::text, 'agent_budget_threshold'::text])) AND (subject_id IS NOT NULL) AND (key = ((
 CASE kind
     WHEN 'approval_pending'::text THEN 'approval'::text
     WHEN 'action_uncertain'::text THEN 'uncertain'::text
@@ -4375,4 +4378,32 @@ export const agentTaskTakeovers = pgTable("agent_task_takeovers", {
 		}),
 	unique("agent_task_takeovers_organization_id_id_uq").on(table.id, table.organizationId),
 	unique("agent_task_takeovers_task_uq").on(table.organizationId, table.agentTaskId),
+]);
+
+export const agentBudgetVersions = pgTable("agent_budget_versions", {
+	id: uuid().defaultRandom().primaryKey().notNull(),
+	organizationId: uuid("organization_id").notNull(),
+	agentKey: text("agent_key").notNull(),
+	version: integer().notNull(),
+	monthlyLimitEur: numeric("monthly_limit_eur", { precision: 10, scale:  2 }),
+	reason: text().notNull(),
+	createdBy: uuid("created_by").notNull(),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+}, (table) => [
+	foreignKey({
+			columns: [table.organizationId, table.createdBy],
+			foreignColumns: [users.organizationId, users.id],
+			name: "agent_budget_versions_created_by_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId],
+			foreignColumns: [organizations.id],
+			name: "agent_budget_versions_organization_id_fkey"
+		}),
+	unique("agent_budget_versions_organization_id_id_uq").on(table.id, table.organizationId),
+	unique("agent_budget_versions_version_uq").on(table.organizationId, table.agentKey, table.version),
+	check("agent_budget_versions_agent_key_ck", sql`agent_key = ANY (ARRAY['ceo'::text, 'cfo'::text, 'cmo'::text, 'cto'::text, 'rnd'::text])`),
+	check("agent_budget_versions_limit_ck", sql`(monthly_limit_eur IS NULL) OR ((monthly_limit_eur >= (0)::numeric) AND (monthly_limit_eur <= (1000000)::numeric) AND (monthly_limit_eur = round(monthly_limit_eur, 2)))`),
+	check("agent_budget_versions_reason_ck", sql`(btrim(reason) <> ''::text) AND (char_length(reason) <= 500)`),
+	check("agent_budget_versions_version_ck", sql`version >= 1`),
 ]);

@@ -9,6 +9,7 @@ import {
   declareNotificationChannel,
   eq,
   finishModelCall,
+  insertAgentBudgetVersion,
   insertModelBudgetVersion,
   insertReportScheduleVersion,
   loadFinanceDashboard,
@@ -524,6 +525,99 @@ describe('tetto di spesa dei modelli', () => {
     ]);
     expect(sends(setup.service)).toEqual([]);
   });
+});
+
+describe('tetto mensile dell’agente (puntata 86)', () => {
+  it('un avviso per agente, soglia, mese e versione; testo fisso col nome dell’agente; tetto nuovo ⇒ avvisi di nuovo', async () => {
+    const { org, user } = await company();
+    const setup = notifierFor(bench);
+    const month = romeMonthWindow(new Date()).label;
+    const general = await insertModelBudgetVersion(db, {
+      organizationId: org,
+      userId: user,
+      version: 1,
+      monthlyLimitEur: '100.00',
+      dailyLimitEur: '100.00',
+      perCallLimitEur: '50.00',
+      usdEurRate: '0.92',
+      alertThresholds: [50, 80],
+      reason: 'Tetto generale',
+      now: new Date(),
+    });
+    const agentCap = (version: number, monthlyLimitEur: string | null) =>
+      insertAgentBudgetVersion(db, { organizationId: org, agentKey: 'rnd', userId: user, version, monthlyLimitEur, reason: 'Tetto dell’R&D', now: new Date() });
+    const a1 = await agentCap(1, '10.00');
+    await spendRnd(org, user, general.id, '7.00');
+    expect(await setup.notifier.tickOrganization(org, new Date())).toMatchObject({ created: 0, messagesCreated: 0 });
+    await spendRnd(org, user, general.id, '1.00');
+    expect(await setup.notifier.tickOrganization(org, new Date())).toMatchObject({ created: 1, messagesCreated: 1, sent: ['COMPLETED'] });
+    expect(sends(setup.service).map((m) => m.text)).toEqual([
+      `Iconweave OS\nSpesa dei modelli dell'R&D: superato l'80% del suo tetto del mese ${month} (8,00 € su 10,00 €). https://os.example.it/impostazioni/modelli/spesa`,
+    ]);
+    expect(await noticesOf(org)).toMatchObject([
+      { kind: 'agent_budget_threshold', key: `agent-budget:${month}:rnd:80:${a1.id}`, subjectId: a1.id, status: 'sent', budgetAgentKey: 'rnd', budgetThreshold: 80 },
+    ]);
+    expect(await setup.notifier.tickOrganization(org, new Date())).toMatchObject({ created: 0 });
+    // Tetto nuovo dell'agente: gli avvisi del mese ripartono sulla nuova versione; tetto zero e nessun tetto non avvisano.
+    const a2 = await agentCap(2, '9.00');
+    expect(await setup.notifier.tickOrganization(org, new Date())).toMatchObject({ created: 1 });
+    expect((await noticesOf(org)).map((n) => n.key)).toContain(`agent-budget:${month}:rnd:80:${a2.id}`);
+    await agentCap(3, '0');
+    await agentCap(4, null);
+    expect(await setup.notifier.tickOrganization(org, new Date())).toMatchObject({ created: 0 });
+  });
+
+  /** Chiamata chiusa dell'R&D con il costo dato (la stessa forma delle prove del tetto generale). */
+  async function spendRnd(org: string, user: string, budgetVersionId: string, eur: string): Promise<void> {
+    const [agent] = await db.select().from(schema.agents).where(and(eq(schema.agents.organizationId, org), eq(schema.agents.key, 'rnd')));
+    let [assignment] = await db.select().from(schema.modelAssignments).where(eq(schema.modelAssignments.organizationId, org));
+    if (!assignment) {
+      const [entry] = await db
+        .insert(schema.modelCatalogEntries)
+        .values({
+          organizationId: org,
+          key: 'voce',
+          label: 'Voce',
+          route: 'anthropic_api',
+          modelId: 'claude-opus-5-5',
+          routeConfig: {},
+          retention: 'standard',
+          dpa: true,
+          inputPricePerMtok: '3',
+          outputPricePerMtok: '15',
+          priceCurrency: 'USD',
+          pricesAsOf: '2026-11-17',
+          capabilities: { structured_output: true, max_context_tokens: 200000 },
+          version: 1,
+          createdBy: user,
+        })
+        .returning();
+      [assignment] = await db
+        .insert(schema.modelAssignments)
+        .values({ organizationId: org, agentId: agent?.id as string, version: 1, primaryEntryId: entry?.id as string, effort: 'high', createdBy: user })
+        .returning();
+    }
+    const now = new Date();
+    const callId = await recordStartedModelCall(db, {
+      organizationId: org,
+      agentKey: 'rnd',
+      taskKey: 'rnd.research',
+      target: {
+        agentId: agent?.id as string,
+        dataClass: 'public',
+        assignmentId: assignment?.id as string,
+        entryId: assignment?.primaryEntryId as string,
+        route: 'anthropic_api',
+        modelId: 'claude-opus-5-5',
+        region: 'us',
+        overrideId: null,
+        attempt: 1,
+      },
+      now,
+      reservation: { budgetVersionId, reservedEur: eur },
+    });
+    await finishModelCall(db, { organizationId: org, callId, startedAt: now, finishedAt: now, outcome: { status: 'failed', errorCode: 'TIMEOUT', usage: null }, costEur: eur });
+  }
 });
 
 describe('rapporti pianificati', () => {

@@ -50,6 +50,8 @@ export const HEARTBEAT_SKIP_CODE_VALUES = [
   'DELEGATION_NOT_VALID',
   'BUDGET_NOT_SET',
   'BUDGET_EXHAUSTED',
+  // tetto mensile dell'agente responsabile (puntata 86)
+  'AGENT_BUDGET_REACHED',
   'AGENT_MISSING',
   'MODEL_NOT_ASSIGNED',
   'TASK_BUDGET_REACHED',

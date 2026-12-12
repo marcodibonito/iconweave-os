@@ -1,5 +1,10 @@
 import { Body, Controller, Get, HttpCode, Inject, Param, Patch, Post, Put, Query, UseGuards } from '@nestjs/common';
 import {
+  type AgentBudgetsResponse,
+  agentBudgetUpdateSchema,
+  type AgentBudgetVersionResponse,
+  type AgentBudgetVersionsQuery,
+  agentBudgetVersionsQuerySchema,
   type ListResponse,
   type ModelBudgetResponse,
   modelBudgetUpdateSchema,
@@ -32,6 +37,7 @@ import {
 } from '@iconweave/contracts';
 import type { OwnerContext } from '../auth/auth.service.js';
 import { CurrentOwner, OwnerSessionGuard } from '../auth/owner-session.guard.js';
+import { AgentBudgetService } from './agent-budget.service.js';
 import { ModelBudgetService } from './model-budget.service.js';
 import { parseBody } from './model-view.js';
 import { ModelsService } from './models.service.js';
@@ -47,6 +53,7 @@ export class ModelsController {
   constructor(
     @Inject(ModelsService) private readonly service: ModelsService,
     @Inject(ModelBudgetService) private readonly budgetService: ModelBudgetService,
+    @Inject(AgentBudgetService) private readonly agentBudgetService: AgentBudgetService,
   ) {}
 
   @Get('tasks')
@@ -151,6 +158,27 @@ export class ModelsController {
     @Query({ schema: modelBudgetVersionsQuerySchema }) query: ModelBudgetVersionsQuery,
   ): Promise<ListResponse<ModelBudgetVersionResponse>> {
     return this.budgetService.versions(owner, query);
+  }
+
+  /** Tetto mensile per agente (puntata 86): i cinque agenti con il tetto, lo speso e il residuo del mese. */
+  @Get('budget/agents')
+  agentBudgets(@CurrentOwner() owner: OwnerContext): Promise<AgentBudgetsResponse> {
+    return this.agentBudgetService.agents(owner);
+  }
+
+  /** Nuova versione del tetto di un agente (`expectedVersion`; null = nessun tetto proprio): 400, 404, 409, 422. */
+  @Put('budget/agents/:agentKey')
+  updateAgentBudget(@CurrentOwner() owner: OwnerContext, @Param('agentKey') agentKey: string, @Body() body: unknown): Promise<AgentBudgetsResponse> {
+    return this.agentBudgetService.update(owner, agentKey, parseBody(agentBudgetUpdateSchema, body));
+  }
+
+  @Get('budget/agents/:agentKey/versions')
+  agentBudgetVersions(
+    @CurrentOwner() owner: OwnerContext,
+    @Param('agentKey') agentKey: string,
+    @Query({ schema: agentBudgetVersionsQuerySchema }) query: AgentBudgetVersionsQuery,
+  ): Promise<ListResponse<AgentBudgetVersionResponse>> {
+    return this.agentBudgetService.versions(owner, agentKey, query);
   }
 
   @Get('calls')

@@ -205,6 +205,8 @@ export const BUDGET_DENY_CODES = [
   'BUDGET_CALL_EXCEEDED',
   'BUDGET_MONTH_EXCEEDED',
   'BUDGET_DAY_EXCEEDED',
+  // tetto mensile dell'agente (puntata 86): controllato dopo i tetti generali, mai al loro posto
+  'BUDGET_AGENT_MONTH_EXCEEDED',
 ] as const;
 export type BudgetDenyCode = (typeof BUDGET_DENY_CODES)[number];
 
@@ -392,22 +394,119 @@ export type BudgetDecision =
   | { allowed: false; code: BudgetDenyCode; reservationEur: bigint | null };
 
 /**
- * Decide se una chiamata può prenotare il suo costo massimo. Ordine: tetto assente (`BUDGET_NOT_SET`, anche per le
- * voci a prezzo zero), costo non calcolabile, prenotazione zero (ammessa: non consuma), oltre il tetto per chiamata,
- * oltre il mese, oltre il giorno. Confronti stretti: arrivare esattamente al tetto è ammesso.
+ * Tetto mensile dell'agente (puntata 86) come lo vede la decisione: il tetto in vigore in decimillesimi (null = nessun
+ * tetto proprio, vale solo quello generale) e l'impegnato del mese di Roma delle chiamate DI QUELL'AGENTE (costo delle
+ * chiamate chiuse più le prenotazioni ancora aperte).
  */
-export function decideBudget(input: { limits: BudgetLimits | null; cost: MaxCostResult | null; committed: BudgetCommitted }): BudgetDecision {
+export interface AgentBudgetCheck {
+  limitEur: bigint | null;
+  committedEur: bigint;
+}
+
+/**
+ * Decide se una chiamata può prenotare il suo costo massimo. Ordine: tetto assente (`BUDGET_NOT_SET`, anche per le
+ * voci a prezzo zero), costo non calcolabile, oltre il tetto per chiamata, oltre il mese, oltre il giorno, e solo dopo i
+ * tetti generali il tetto mensile dell'agente (`BUDGET_AGENT_MONTH_EXCEEDED`). Confronti stretti: arrivare esattamente
+ * al tetto è ammesso. Una prenotazione zero non consuma ed è ammessa, salvo un tetto dell'agente a zero, che ferma
+ * l'agente del tutto (anche sulle voci a prezzo zero). Il tetto dell'agente non allarga mai quello generale: si
+ * controlla solo dopo che i generali hanno ammesso la chiamata.
+ */
+export function decideBudget(input: {
+  limits: BudgetLimits | null;
+  cost: MaxCostResult | null;
+  committed: BudgetCommitted;
+  /** Tetto dell'agente della chiamata; assente o null ⇒ vale solo il tetto generale (confronti, agenti senza versione). */
+  agent?: AgentBudgetCheck | null;
+}): BudgetDecision {
   if (!input.limits) return { allowed: false, code: 'BUDGET_NOT_SET', reservationEur: null };
   const cost = input.cost;
   if (!cost) return { allowed: false, code: 'BUDGET_NOT_SET', reservationEur: null };
   if (!cost.ok) return { allowed: false, code: cost.code, reservationEur: null };
   const reservation = cost.reservationEur;
-  if (reservation === 0n) return { allowed: true, reservationEur: 0n };
+  const agent = input.agent ?? null;
+  if (reservation === 0n) {
+    if (agent && !agentBudgetAllows(agent, 0n)) return { allowed: false, code: 'BUDGET_AGENT_MONTH_EXCEEDED', reservationEur: 0n };
+    return { allowed: true, reservationEur: 0n };
+  }
   const { limits, committed } = input;
   if (reservation > limits.perCallEur) return { allowed: false, code: 'BUDGET_CALL_EXCEEDED', reservationEur: reservation };
   if (committed.month + reservation > limits.monthlyEur) return { allowed: false, code: 'BUDGET_MONTH_EXCEEDED', reservationEur: reservation };
   if (committed.day + reservation > limits.dailyEur) return { allowed: false, code: 'BUDGET_DAY_EXCEEDED', reservationEur: reservation };
+  if (agent && !agentBudgetAllows(agent, reservation)) return { allowed: false, code: 'BUDGET_AGENT_MONTH_EXCEEDED', reservationEur: reservation };
   return { allowed: true, reservationEur: reservation };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Tetto mensile per agente (puntata 86)
+// ---------------------------------------------------------------------------------------------------------------
+
+/** Agenti che possono avere un tetto proprio: i cinque del registro. I confronti tra modelli non sono di nessun agente. */
+export const AGENT_BUDGET_AGENT_KEYS = ['ceo', 'cfo', 'cmo', 'cto', 'rnd'] as const;
+export type AgentBudgetAgentKey = (typeof AGENT_BUDGET_AGENT_KEYS)[number];
+
+export const isAgentBudgetAgentKey = (value: unknown): value is AgentBudgetAgentKey =>
+  typeof value === 'string' && (AGENT_BUDGET_AGENT_KEYS as readonly string[]).includes(value);
+
+/** Soglia d'avviso del tetto dell'agente (fissa, nessuna scelta); il 100% è il blocco. */
+export const AGENT_BUDGET_ALERT_THRESHOLDS: readonly number[] = Object.freeze([80]);
+/** Tetto dell'agente: euro con al più due decimali, da zero (agente fermo) a un milione. */
+export const AGENT_BUDGET_LIMIT_PATTERN = BUDGET_LIMIT_PATTERN;
+
+/**
+ * La prenotazione ci sta nel tetto dell'agente? Nessun tetto proprio ⇒ sì. Tetto zero ⇒ mai (l'agente è fermo).
+ * Altrimenti impegnato più prenotazione entro il tetto (arrivare esattamente al tetto è ammesso).
+ */
+export function agentBudgetAllows(agent: AgentBudgetCheck | null, reservationEur: bigint): boolean {
+  if (agent === null || agent.limitEur === null) return true;
+  if (agent.limitEur <= 0n) return false;
+  return agent.committedEur + reservationEur <= agent.limitEur;
+}
+
+export type AgentBudgetLimitIssue = { ok: false; message: string };
+
+/**
+ * Controllo del tetto dell'agente scritto dal proprietario (gli stessi vincoli sono nel database): null (nessun tetto
+ * proprio) oppure euro con al più due decimali, da 0 a un milione. Zero è ammesso e ferma l'agente.
+ */
+export function checkAgentBudgetLimit(value: string | null): { ok: true; limitEur: bigint | null } | AgentBudgetLimitIssue {
+  if (value === null) return { ok: true, limitEur: null };
+  const text = value.trim();
+  if (!AGENT_BUDGET_LIMIT_PATTERN.test(text)) return { ok: false, message: 'Importo in euro con al più due decimali, per esempio 30.00 (0 ferma l’agente).' };
+  const units = parseEurAmount(text);
+  if (units > BUDGET_LIMIT_MAX_EUR * EUR_SCALE) return { ok: false, message: 'Al più un milione di euro.' };
+  return { ok: true, limitEur: units };
+}
+
+/** Stato del tetto dell'agente nel mese: residuo, percentuale, soglie raggiunte, fermo. Tutto dai decimillesimi esatti. */
+export interface AgentBudgetStatus {
+  /** null senza tetto proprio. */
+  remainingEur: bigint | null;
+  /** Percentuale intera per difetto; null senza tetto proprio o con tetto zero. */
+  percent: number | null;
+  /** Soglie raggiunte (80 e 100); vuoto senza tetto proprio o con tetto zero. */
+  crossed: number[];
+  /** Fermo: tetto zero, oppure impegnato arrivato al tetto. Le nuove chiamate a pagamento dell'agente non partono. */
+  blocked: boolean;
+}
+
+export function agentBudgetStatus(input: { limitEur: bigint | null; committedEur: bigint }): AgentBudgetStatus {
+  const { limitEur, committedEur } = input;
+  if (limitEur === null) return { remainingEur: null, percent: null, crossed: [], blocked: false };
+  if (limitEur <= 0n) return { remainingEur: limitEur - committedEur, percent: null, crossed: [], blocked: true };
+  return {
+    remainingEur: budgetRemaining(limitEur, committedEur),
+    percent: budgetPercent(committedEur, limitEur),
+    crossed: crossedThresholds(committedEur, limitEur, AGENT_BUDGET_ALERT_THRESHOLDS),
+    blocked: committedEur >= limitEur,
+  };
+}
+
+/**
+ * Chiave dell'avviso di soglia del tetto dell'agente: `agent-budget:<AAAA-MM>:<agente>:<soglia>:<versione>`. Una volta
+ * per mese, agente, soglia e versione: cambiare il tetto dell'agente fa ripartire i suoi avvisi del mese.
+ */
+export function agentBudgetNotificationKey(month: string, agentKey: AgentBudgetAgentKey, threshold: number, versionId: string): string {
+  return `agent-budget:${month}:${agentKey}:${threshold}:${versionId}`;
 }
 
 // ---------------------------------------------------------------------------------------------------------------

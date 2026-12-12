@@ -50,7 +50,8 @@ import { dayHref } from '../lib/deadline-params';
 import { countLabel, formatAmount, formatDate, formatDateTime, formatOptionalAmount } from '../lib/format';
 import { operationLabel } from '../lib/governance-labels';
 import { clientNames } from '../lib/lookups';
-import { BUDGET_HREF, budgetWatch } from '../lib/model-budget-labels';
+import { agentBudgetWatch } from '../lib/agent-budget-labels';
+import { AGENT_BUDGET_HREF, BUDGET_HREF, budgetWatch } from '../lib/model-budget-labels';
 import { BACKUP_HREF, backupWatch } from '../lib/backup-labels';
 import { CHAIN_WATCH_LIMIT, chainWatch } from '../lib/commercial-chain-labels';
 import { delegationsWatch } from '../lib/delegation-labels';
@@ -427,6 +428,18 @@ export async function WatchCard({ className }: { className: string }) {
       detail: budgetIssue.detail,
       tone: budgetIssue.tone,
       meta: [<span key="spesa"><SparkIcon size={13} /> {budgetIssue.meta}</span>],
+    });
+  }
+  // Tetto mensile degli agenti (puntata 86): un agente dall'80% del suo tetto o fermo (dall'API, mai ricalcolato).
+  const agentBudgetIssue = models.kind === 'ok' ? agentBudgetWatch({ agents: models.data.budget.agentBudgets ?? [] }) : null;
+  if (agentBudgetIssue) {
+    items.push({
+      key: 'modelli-spesa-agenti',
+      title: agentBudgetIssue.title,
+      href: AGENT_BUDGET_HREF,
+      detail: agentBudgetIssue.detail,
+      tone: agentBudgetIssue.tone,
+      meta: [<span key="spesa-agenti"><SparkIcon size={13} /> {agentBudgetIssue.meta}</span>],
     });
   }
   const chatgptIssue =

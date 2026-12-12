@@ -4,6 +4,7 @@
 import { notFound } from 'next/navigation';
 import { prepare } from '../../lib/crm-forms';
 import type { FormState } from '../../lib/form-state';
+import { agentBudgetSpec } from '../../lib/agent-budget-forms';
 import { manualBaselineSpec, verdictSpec } from '../../lib/agent-cost-forms';
 import { actionReconcileSpec } from '../../lib/action-forms';
 import { gateDecisionSpec } from '../../lib/gate-forms';
@@ -283,4 +284,11 @@ export async function previewResume(): Promise<FormState> {
 export async function previewDelegation(): Promise<FormState> {
   if (process.env.NODE_ENV === 'production') notFound();
   return { status: 'success', fieldErrors: {}, message: 'Esempio: nella pagina vera la modifica va all’API e la decide il Governor (demo, nulla è stato salvato).' };
+}
+
+export async function previewAgentBudget(form: FormData): Promise<FormState> {
+  if (process.env.NODE_ENV === 'production') notFound();
+  const prepared = prepare(agentBudgetSpec, form);
+  if (!prepared.ok) return prepared.state;
+  return { status: 'success', fieldErrors: {}, message: 'Esempio: tetto dell’agente controllato (demo, nulla è stato salvato).' };
 }

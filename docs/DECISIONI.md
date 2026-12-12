@@ -978,6 +978,24 @@ Stato: deciso dal proprietario.
   - Quando D04 sarà decisa, `POST /actions` riceverà le richieste degli agenti con il loro token e passerà dal Governor e
     dal Tool Gateway come ogni altra azione.
 
+## Tetto di spesa mensile per agente (12 dicembre 2026)
+
+Stato: realizzata (puntata 86); migrazione 0071 da applicare dal proprietario; nessun tetto per agente ancora fissato.
+
+- **Contesto.** Il tetto di spesa dei modelli (D06, opzione B) vale per tutta l'azienda. Con il battito, le pianificazioni
+  e le catene un solo agente molto attivo può consumare il budget di tutti. Il proprietario ha scelto questo passo verso
+  un'autonomia simile a Paperclip.
+- **Decisione.** Ogni agente (`ceo`, `cfo`, `cmo`, `cto`, `rnd`) può avere un tetto mensile proprio, a versioni in sola
+  aggiunta con motivo e audit. Si controlla dopo i tetti generali, nella porta dei modelli e di nuovo nel database, sotto
+  lo stesso lock. Un agente arrivato al suo tetto si ferma, gli altri continuano. Nessun valore proposto.
+- **Conseguenze.**
+  - Il tetto generale resta sempre valido: un tetto dell'agente più alto non lo allarga e si salva con un avviso.
+  - Battito e rapporti pianificati saltano col motivo `AGENT_BUDGET_REACHED`; preflight e catene mostrano il blocco.
+  - Avvisi Telegram all'80% e al 100% nel gruppo della spesa dei modelli, testo fisso.
+  - Da confermare: un tetto a 0 ferma l'agente anche sui modelli gratuiti; «nessun tetto proprio» = solo il generale;
+    soglie fisse 80 e 100 senza scelta; avvisi nel gruppo esistente, non in uno nuovo; i confronti tra modelli non
+    contano per nessun agente; per i turni pianificati conta il costo massimo del solo modello principale.
+
 ## Email proposte dagli agenti durante i compiti (11 dicembre 2026)
 
 Stato: realizzata (puntata 85); migrazione 0070 da applicare dal proprietario; nessuna email vera ancora proposta.

@@ -25,6 +25,7 @@ export const NOTIFICATION_KINDS = [
   'agent_report_failed',
   'model_override_expiring',
   'backup_failed',
+  'agent_budget_threshold',
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
@@ -51,6 +52,8 @@ export const NOTIFICATION_KIND_GROUP: Readonly<Record<NotificationKind, Notifica
   agent_report_failed: 'agent_reports',
   model_override_expiring: 'model_overrides',
   backup_failed: 'backups',
+  // Tetto mensile dell'agente (puntata 86): nel gruppo della spesa dei modelli.
+  agent_budget_threshold: 'model_budget',
 };
 
 /** Tipi che partono subito anche nel silenzio notturno e anche con il loro gruppo spento. */
@@ -76,6 +79,8 @@ export const NOTIFICATION_KEY_PREFIX: Readonly<Record<NotificationKind, string>>
   model_override_expiring: 'model-override-expiring',
   // Una chiave per esecuzione non riuscita (copia o prova), oppure per copia riuscita diventata più vecchia di 24 ore.
   backup_failed: 'backup-failed',
+  // `agent-budget:<AAAA-MM>:<agente>:<soglia>:<versione del tetto dell'agente>`.
+  agent_budget_threshold: 'agent-budget',
 };
 
 /** Soglia del secondo avviso su un'azione incerta: la stessa di `UNCERTAIN_ESCALATION_HOURS` dell'API. */
@@ -114,6 +119,7 @@ export const NOTIFICATION_LINK_PATH: Readonly<Record<NotificationKind, string>> 
   agent_report_failed: '/rapporti',
   model_override_expiring: '/impostazioni/modelli/forzature',
   backup_failed: '/impostazioni/backup',
+  agent_budget_threshold: '/impostazioni/modelli/spesa',
 };
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -293,6 +299,43 @@ export interface NotificationFacts {
    * Facoltativo: assente ⇒ nessun avviso.
    */
   backupProblemIds?: readonly string[] | null;
+  /**
+   * Spesa del mese degli agenti con un tetto proprio (puntata 86): una voce per agente con le soglie raggiunte (80 e 100).
+   * Facoltativo: assente ⇒ nessun avviso del tetto degli agenti.
+   */
+  agentBudgets?: readonly AgentBudgetFacts[] | null;
+}
+
+/** Agenti con un tetto proprio e il loro nome fisso nei messaggi (mai un testo variabile). */
+export const AGENT_BUDGET_NOTICE_NAMES: Readonly<Record<string, string>> = Object.freeze({
+  ceo: 'del CEO',
+  cfo: 'del CFO',
+  cmo: 'del CMO',
+  cto: 'del CTO',
+  rnd: "dell'R&D",
+});
+
+/** Spesa del mese di un agente rispetto al suo tetto: solo numeri, la chiave dell'agente e la versione del suo tetto. */
+export interface AgentBudgetFacts {
+  agentKey: string;
+  versionId: string;
+  /** Mese a Roma, `AAAA-MM`. */
+  month: string;
+  /** Impegnato dell'agente nel mese, euro con quattro decimali. */
+  committedEur: string;
+  /** Tetto del mese dell'agente, euro con due decimali (maggiore di zero: un tetto zero non avvisa, l'agente è fermo). */
+  limitEur: string;
+  /** Soglie raggiunte (80 e 100), in ordine crescente. */
+  crossed: readonly number[];
+}
+
+/** Numeri di un avviso del tetto di un agente, salvati con l'avviso (non cambiano dopo). */
+export interface AgentBudgetNoticeNumbers {
+  month: string;
+  agentKey: string;
+  threshold: number;
+  committedEur: string;
+  limitEur: string;
 }
 
 /** Un rapporto pianificato finito: solo identificativo, compito e codici chiusi (mai il testo del modello). */
@@ -413,6 +456,8 @@ export interface NotificationDraft {
   budget: BudgetNoticeNumbers | null;
   /** Solo per gli avvisi dei rapporti pianificati. */
   report: ReportNoticeNumbers | null;
+  /** Solo per l'avviso del tetto di un agente (assente sugli altri). */
+  agentBudget?: AgentBudgetNoticeNumbers;
 }
 
 export const notificationKey = (kind: NotificationKind, subject: string): string => `${NOTIFICATION_KEY_PREFIX[kind]}:${subject}`;
@@ -450,6 +495,7 @@ export function planNotifications(input: {
     digest: DigestCounts | null = null,
     budget: BudgetNoticeNumbers | null = null,
     report: ReportNoticeNumbers | null = null,
+    agentBudget: AgentBudgetNoticeNumbers | null = null,
   ) => {
     const key = notificationKey(kind, subject);
     if (existingKeys.has(key) || seen.has(key)) return;
@@ -465,6 +511,7 @@ export function planNotifications(input: {
       digest,
       budget,
       report,
+      ...(agentBudget ? { agentBudget } : {}),
     });
   };
   for (const event of facts.emergencyStopEvents) {
@@ -510,6 +557,20 @@ export function planNotifications(input: {
   for (const id of facts.expiringOverrideIds ?? []) add('model_override_expiring', id, id);
   // Backup: un avviso per esecuzione non riuscita o per copia diventata troppo vecchia, una volta sola.
   for (const id of facts.backupProblemIds ?? []) add('backup_failed', id, id);
+  // Tetto mensile degli agenti: un avviso per mese, agente, soglia e versione del suo tetto. Agenti fuori dall'elenco
+  // chiuso non avvisano.
+  for (const agent of facts.agentBudgets ?? []) {
+    if (!Object.hasOwn(AGENT_BUDGET_NOTICE_NAMES, agent.agentKey)) continue;
+    for (const threshold of agent.crossed) {
+      add('agent_budget_threshold', `${agent.month}:${agent.agentKey}:${threshold}:${agent.versionId}`, agent.versionId, null, null, null, {
+        month: agent.month,
+        agentKey: agent.agentKey,
+        threshold,
+        committedEur: agent.committedEur,
+        limitEur: agent.limitEur,
+      });
+    }
+  }
   return drafts;
 }
 
@@ -565,7 +626,7 @@ export function deliverableNotices<T extends PendingNotice>(pending: readonly T[
 
 /** Riga di un messaggio: un tipo e quanti avvisi di quel tipo. Spesa dei modelli e rapporti hanno righe a parte. */
 export interface NotificationLine {
-  kind: Exclude<NotificationKind, 'digest' | 'model_budget_threshold' | 'agent_report_ready' | 'agent_report_failed'>;
+  kind: Exclude<NotificationKind, 'digest' | 'model_budget_threshold' | 'agent_report_ready' | 'agent_report_failed' | 'agent_budget_threshold'>;
   count: number;
 }
 
@@ -579,6 +640,8 @@ export interface NotificationMessageContent {
   reports?: readonly ReportNoticeNumbers[];
   /** Rapporti raggruppati oltre il tetto delle righe: solo il numero, con il rimando all'elenco. */
   moreReports?: number;
+  /** Tetto degli agenti: una riga per agente, la soglia più alta raggruppata nel messaggio. Facoltativo. */
+  agentBudgets?: readonly AgentBudgetNoticeNumbers[];
 }
 
 /** Righe di rapporto al più in un messaggio (il resto si conta): il testo resta sotto il limite di Telegram. */
@@ -595,6 +658,7 @@ const LINE_ORDER: readonly NotificationKind[] = [
   'mail_failed',
   'calendar_failed',
   'model_budget_threshold',
+  'agent_budget_threshold',
   'model_override_expiring',
   'backup_failed',
   'agent_report_ready',
@@ -614,6 +678,7 @@ export function messageContent(
     digest: DigestCounts | null;
     budget?: BudgetNoticeNumbers | null;
     report?: ReportNoticeNumbers | null;
+    agentBudget?: AgentBudgetNoticeNumbers | null;
   }[],
 ): NotificationMessageContent {
   const escalated = new Set(notices.filter((n) => n.kind === 'action_uncertain_24h').map((n) => n.subjectId));
@@ -621,7 +686,17 @@ export function messageContent(
   let digest: DigestCounts | null = null;
   let budget: BudgetNoticeNumbers | null = null;
   const reports: ReportNoticeNumbers[] = [];
+  const agentBudgets = new Map<string, AgentBudgetNoticeNumbers>();
   for (const notice of notices) {
+    if (notice.kind === 'agent_budget_threshold') {
+      // Una riga per agente: la soglia più alta (a parità, il mese più recente).
+      const numbers = notice.agentBudget ?? null;
+      const known = numbers ? agentBudgets.get(numbers.agentKey) : undefined;
+      if (numbers && (!known || numbers.month > known.month || (numbers.month === known.month && numbers.threshold > known.threshold))) {
+        agentBudgets.set(numbers.agentKey, numbers);
+      }
+      continue;
+    }
     if (notice.kind === 'agent_report_ready' || notice.kind === 'agent_report_failed') {
       if (notice.report) reports.push(notice.report);
       continue;
@@ -644,18 +719,24 @@ export function messageContent(
   const lines: NotificationLine[] = [];
   for (const kind of LINE_ORDER) {
     const count = counts.get(kind);
-    if (kind !== 'digest' && kind !== 'model_budget_threshold' && kind !== 'agent_report_ready' && kind !== 'agent_report_failed' && count) {
+    if (kind !== 'digest' && kind !== 'model_budget_threshold' && kind !== 'agent_budget_threshold' && kind !== 'agent_report_ready' && kind !== 'agent_report_failed' && count) {
       lines.push({ kind, count });
     }
   }
   // I rapporti arrivano nell'ordine degli avvisi (dal più vecchio): nel messaggio i più recenti per primi.
   const recent = [...reports].reverse();
+  // Agenti nell'ordine fisso dell'elenco dei nomi.
+  const agentRows = Object.keys(AGENT_BUDGET_NOTICE_NAMES).flatMap((key) => {
+    const numbers = agentBudgets.get(key);
+    return numbers ? [numbers] : [];
+  });
   return {
     lines,
     digest,
     budget,
     reports: recent.slice(0, REPORT_NOTICE_MAX_LINES),
     moreReports: Math.max(0, recent.length - REPORT_NOTICE_MAX_LINES),
+    ...(agentRows.length > 0 ? { agentBudgets: agentRows } : {}),
   };
 }
 
@@ -718,6 +799,21 @@ export function budgetNoticeText(numbers: BudgetNoticeNumbers): string {
   const n = numbers.threshold;
   const article = n === 1 || n === 11 || String(n).startsWith('8') ? "l'" : 'il ';
   return `Spesa dei modelli: superato ${article}${n}% del tetto del mese ${numbers.month} (${amounts}).`;
+}
+
+/**
+ * Frase fissa dell'avviso del tetto di un agente: il nome dell'agente da un elenco chiuso, la soglia, il mese e due
+ * importi. Mai testo dei modelli.
+ */
+export function agentBudgetNoticeText(numbers: AgentBudgetNoticeNumbers): string {
+  const name = AGENT_BUDGET_NOTICE_NAMES[numbers.agentKey] ?? "dell'agente";
+  const amounts = `${euroText(numbers.committedEur)} € su ${euroText(numbers.limitEur)} €`;
+  if (numbers.threshold >= 100) {
+    return `Spesa dei modelli ${name}: tetto del mese ${numbers.month} raggiunto (${amounts}). Le sue nuove chiamate a pagamento sono ferme, gli altri agenti continuano.`;
+  }
+  const n = numbers.threshold;
+  const article = n === 1 || n === 11 || String(n).startsWith('8') ? "l'" : 'il ';
+  return `Spesa dei modelli ${name}: superato ${article}${n}% del suo tetto del mese ${numbers.month} (${amounts}).`;
 }
 
 const REPORT_LEVEL_TEXT: Readonly<Record<ReportNoticeLevel, string>> = {
@@ -800,6 +896,7 @@ export function notificationText(content: NotificationMessageContent, linkBase: 
   }
   if (content.moreReports) rows.push(`${moreReportsText(content.moreReports)}${link('agent_report_ready')}`);
   if (content.budget) rows.push(`${budgetNoticeText(content.budget)}${link('model_budget_threshold')}`);
+  for (const agent of content.agentBudgets ?? []) rows.push(`${agentBudgetNoticeText(agent)}${link('agent_budget_threshold')}`);
   if (content.digest) {
     rows.push(`${digestText(content.digest)}${link('digest')}`);
     if (content.digest.signals !== null) {

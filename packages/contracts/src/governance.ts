@@ -82,6 +82,8 @@ export const AUDIT_KINDS = [
   'commercial_chain_cancelled',
   // azioni proposte dagli agenti (migrazione 0070): esito di un'email proposta in un compito, creata o scartata (dell'agente)
   'agent_action_proposed',
+  // tetto mensile per agente (migrazione 0071): atto del proprietario, con il motivo
+  'agent_budget_changed',
 ] as const;
 export type AuditKind = (typeof AUDIT_KINDS)[number];
 

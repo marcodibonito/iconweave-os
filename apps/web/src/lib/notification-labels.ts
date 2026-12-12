@@ -36,6 +36,7 @@ export const NOTIFICATION_KIND: Record<NotificationKindValue, string> = {
   agent_report_failed: 'Rapporto pianificato non riuscito',
   model_override_expiring: 'Forzatura dei modelli in scadenza',
   backup_failed: 'Backup da guardare',
+  agent_budget_threshold: 'Soglia del tetto di un agente',
 };
 
 /** Parola di un tipo; un tipo che l'interfaccia non conosce si mostra così com'è. */
@@ -73,7 +74,7 @@ export const NOTIFICATION_GROUP: Record<
   model_budget: {
     field: 'modelBudgetEnabled',
     label: 'Spesa dei modelli',
-    text: 'Quando la spesa del mese (chiamate chiuse più prenotazioni aperte) supera una soglia del tetto e quando lo raggiunge: una volta per soglia, solo importi e percentuale. Rispetta il silenzio notturno.',
+    text: 'Quando la spesa del mese (chiamate chiuse più prenotazioni aperte) supera una soglia del tetto e quando lo raggiunge: una volta per soglia, solo importi e percentuale. Anche quando un agente con un tetto proprio arriva all’80% o al 100% del suo tetto. Rispetta il silenzio notturno.',
   },
   agent_reports: {
     field: 'agentReportsEnabled',

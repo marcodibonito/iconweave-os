@@ -21,7 +21,8 @@ import { reportHref } from './agent-report-labels';
 import type { Label } from './crm-labels';
 import { countLabel } from './format';
 import { MARGIN_REASON_TEXT } from './margin-labels';
-import { BUDGET_HREF, eurText } from './model-budget-labels';
+import { agentBudgetAgentName } from './agent-budget-labels';
+import { AGENT_BUDGET_HREF, BUDGET_HREF, eurText } from './model-budget-labels';
 import { denyText } from './model-labels';
 import { INTERNAL_COST_HREF } from './offer-review-labels';
 import { SENDS_NOTHING_NOTE } from './commercial-chain-forms';
@@ -102,7 +103,10 @@ export interface ChainReason {
 }
 
 /** Ostacoli dell'avvio: con uno qualsiasi il pulsante resta spento. I passi danno i rimandi ai modelli. */
-export function blockerReason(code: CommercialChainBlocker, preview: Pick<CommercialChainPreviewResponse, 'steps' | 'runningChainId'>): ChainReason {
+export function blockerReason(
+  code: CommercialChainBlocker,
+  preview: Pick<CommercialChainPreviewResponse, 'steps' | 'runningChainId'> & Partial<Pick<CommercialChainPreviewResponse, 'agentsOverBudget'>>,
+): ChainReason {
   const deniedSteps = preview.steps.filter((step) => step.allowed === false || (step.denyCode !== null && step.step !== COMMERCIAL_CHAIN_PROPOSAL_STEP));
   switch (code) {
     case 'OPPORTUNITY_CLOSED':
@@ -148,6 +152,18 @@ export function blockerReason(code: CommercialChainBlocker, preview: Pick<Commer
         todo: 'Aspetta che finisca: la pagina si aggiorna da sola.',
         links: [{ href: '/rapporti', label: 'Rapporti' }],
       };
+    case 'BUDGET_AGENT_MONTH_EXCEEDED': {
+      const names = (preview.agentsOverBudget ?? []).map(agentBudgetAgentName);
+      return {
+        title: 'Tetto di un agente insufficiente',
+        text:
+          names.length > 0
+            ? `Il costo massimo dei passi di ${names.join(', ')} non sta nel residuo del tetto del mese di quell’agente (o il suo tetto è zero): la catena si fermerebbe a quel passo.`
+            : 'Il costo massimo dei passi di un agente non sta nel residuo del suo tetto del mese: la catena si fermerebbe a quel passo.',
+        todo: 'Aspetta il mese nuovo, oppure alza o togli il tetto di quell’agente (resta quello generale).',
+        links: [{ href: AGENT_BUDGET_HREF, label: 'Tetto per agente' }],
+      };
+    }
   }
 }
 

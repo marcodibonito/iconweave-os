@@ -23,6 +23,7 @@ export * from './notifications.js';
 export * from './theme.js';
 export * from './models.js';
 export * from './model-budget.js';
+export * from './agent-budget.js';
 export * from './agent-reports.js';
 export * from './briefing-report.js';
 export * from './evening-report.js';

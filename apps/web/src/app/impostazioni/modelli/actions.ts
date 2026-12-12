@@ -4,6 +4,9 @@
 // rinnovo delle forzature. Inoltrano all'API con il cookie del proprietario dopo il controllo con gli schemi di
 // @iconweave/contracts. Classe dei dati, regione e violazioni le calcola l'API; nessuna di queste azioni chiama un modello.
 import {
+  AGENT_BUDGET_VERSION_CONFLICT,
+  type AgentBudgetsResponse,
+  isAgentBudgetAgentKeyValue,
   MODEL_ASSIGNMENT_VERSION_CONFLICT,
   MODEL_BUDGET_VERSION_CONFLICT,
   MODEL_CATALOG_VERSION_CONFLICT,
@@ -18,6 +21,7 @@ import {
   type ModelOverrideResponse,
 } from '@iconweave/contracts';
 import { redirect } from 'next/navigation';
+import { agentBudgetSpec } from '../../../lib/agent-budget-forms';
 import { apiSend } from '../../../lib/api-data';
 import { prepare } from '../../../lib/crm-forms';
 import { type FormState, formError } from '../../../lib/form-state';
@@ -162,4 +166,23 @@ export async function saveModelBudget(form: FormData): Promise<FormState> {
   }
   refreshPages();
   redirect(`${BASE}/spesa?esito=tetto-salvato`);
+}
+
+/**
+ * Nuova versione del tetto di un agente (`PUT /models/budget/agents/{agente}`, puntata 86): salvata ⇒ la pagina della
+ * spesa si ricarica con l'esito sulla sezione; versione cambiata nel frattempo ⇒ si ricarica e lo dice; valore oltre il
+ * massimo (422) ⇒ errore accanto al campo.
+ */
+export async function saveAgentBudget(agentKey: string, form: FormData): Promise<FormState> {
+  if (!isAgentBudgetAgentKeyValue(agentKey)) return formError('Agente non valido.');
+  const prepared = prepare(agentBudgetSpec, form);
+  if (!prepared.ok) return prepared.state;
+  const result = await apiSend<AgentBudgetsResponse>(`/models/budget/agents/${agentKey}`, 'PUT', prepared.input, { fields: agentBudgetSpec.fields });
+  if (!result.ok) {
+    if (result.code !== AGENT_BUDGET_VERSION_CONFLICT) return result.state;
+    refreshPages();
+    redirect(`${BASE}/spesa?esito=tetto-agente-in-conflitto&agente=${agentKey}#tetto-agenti`);
+  }
+  refreshPages();
+  redirect(`${BASE}/spesa?esito=tetto-agente-salvato&agente=${agentKey}#tetto-agenti`);
 }

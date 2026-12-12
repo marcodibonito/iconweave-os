@@ -1673,6 +1673,13 @@ a.cal-day.cal-today:hover { background: var(--base-hover); }
 .budget-window-amounts dt { color: var(--text-3); font-size: var(--text-sm); }
 .budget-window-amounts dd { margin: 0; font-variant-numeric: tabular-nums; }
 .budget-preflight { display: grid; gap: var(--space-1); margin: var(--space-2) 0 0; }
+/* Tetto per agente (puntata 86): barra dentro la cella, moduli per agente come <details> nativi. */
+.agent-budget-bar { min-width: 8rem; margin: var(--space-1) 0 var(--space-4); }
+.agent-budget-forms { display: grid; gap: var(--space-2); margin-top: var(--space-4); }
+.agent-budget-edit { border-top: 1px solid var(--divider); padding-top: var(--space-2); }
+.agent-budget-edit > summary { cursor: pointer; font-weight: 600; }
+.agent-budget-edit[open] > summary { margin-bottom: var(--space-3); }
+.agent-budget-warning { color: var(--warning-text); }
 
 .gov-honest { display: grid; gap: var(--space-3); margin: 0; padding-left: 1.125rem; color: var(--text-2); font-size: var(--text-note); }
 .gov-honest strong { color: var(--text); }

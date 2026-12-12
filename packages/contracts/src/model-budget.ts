@@ -13,6 +13,7 @@ export const MODEL_BUDGET_DENY_CODE_VALUES = [
   'BUDGET_CALL_EXCEEDED',
   'BUDGET_MONTH_EXCEEDED',
   'BUDGET_DAY_EXCEEDED',
+  'BUDGET_AGENT_MONTH_EXCEEDED',
 ] as const;
 export type ModelBudgetDenyCode = (typeof MODEL_BUDGET_DENY_CODE_VALUES)[number];
 
@@ -138,6 +139,11 @@ export interface ModelBudgetSummary {
   monthPercent: number | null;
   dayPercent: number | null;
   agentsWithModel: number;
+  /**
+   * Tetto mensile degli agenti (puntata 86), solo quelli con un tetto proprio: per la riga di «Da guardare» e del
+   * riepilogo di Impostazioni. Assente nelle risposte di prima.
+   */
+  agentBudgets?: { agentKey: string; limitEur: string | null; percent: number | null; blocked: boolean }[];
 }
 
 /** Corpo del 409 `MODEL_BUDGET_VERSION_CONFLICT`: la versione in vigore adesso. */

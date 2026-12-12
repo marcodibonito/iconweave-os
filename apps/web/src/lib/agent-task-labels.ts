@@ -161,6 +161,12 @@ export const HEARTBEAT_SKIP_TEXT: Readonly<Record<HeartbeatSkipCodeValue, { labe
   },
   BUDGET_NOT_SET: { label: 'Tetto di spesa assente', text: 'Senza un tetto di spesa dei modelli nessun aggiornamento parte.', href: '/impostazioni/modelli/spesa', linkLabel: 'Spesa dei modelli' },
   BUDGET_EXHAUSTED: { label: 'Tetto di spesa raggiunto', text: 'Il prossimo aggiornamento supererebbe il tetto del mese, del giorno o della chiamata.', href: '/impostazioni/modelli/spesa', linkLabel: 'Spesa dei modelli' },
+  AGENT_BUDGET_REACHED: {
+    label: 'Tetto dell’agente raggiunto',
+    text: 'Il prossimo aggiornamento non sta nel tetto del mese di questo agente (o il suo tetto è zero). Gli altri agenti continuano.',
+    href: '/impostazioni/modelli/spesa#tetto-agenti',
+    linkLabel: 'Tetto per agente',
+  },
   AGENT_MISSING: { label: 'Agente mancante', text: 'L’agente del compito non è registrato o è disattivato.', href: '/impostazioni/agenti', linkLabel: 'Agenti e permessi' },
   MODEL_NOT_ASSIGNED: { label: 'Nessun modello', text: 'L’agente del compito non ha un modello assegnato.', href: '/impostazioni/modelli', linkLabel: 'Modelli degli agenti' },
   TASK_BUDGET_REACHED: { label: 'Tetto del compito raggiunto', text: 'Addebitato e prenotato hanno raggiunto il tetto di spesa del compito.' },

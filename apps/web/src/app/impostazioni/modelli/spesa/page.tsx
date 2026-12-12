@@ -1,4 +1,14 @@
-import type { ListResponse, ModelBudgetResponse, ModelBudgetVersionResponse } from '@iconweave/contracts';
+import {
+  AGENT_BUDGET_AGENT_KEY_VALUES,
+  type AgentBudgetsResponse,
+  type AgentBudgetVersionResponse,
+  type ListResponse,
+  type ModelBudgetResponse,
+  type ModelBudgetVersionResponse,
+} from '@iconweave/contracts';
+import Link from 'next/link';
+import { AgentBudgetForm } from '../../../../components/agent-budget-form';
+import { AgentBudgetTable, AgentBudgetVersionsTable } from '../../../../components/agent-budget';
 import { ModelBudgetForm } from '../../../../components/model-budget-form';
 import { BudgetVersionsTable, BudgetWindow } from '../../../../components/model-budget';
 import { ModelsNav } from '../../../../components/models';
@@ -6,18 +16,28 @@ import { Card, DataList, EmptyState, Notice, Pagination, Pill } from '../../../.
 import { SparkIcon } from '../../../../components/icons';
 import { apiGet } from '../../../../lib/api-data';
 import { formatDate, formatDateTime } from '../../../../lib/format';
-import { apiListQuery, type ListParams, listPagination, readListParams, type SearchParams } from '../../../../lib/list-params';
+import { apiListQuery, type FilterSpec, type ListParams, listHref, listPagination, readListParams, type SearchParams } from '../../../../lib/list-params';
 import { eurText, monthLabelText, rateText, thresholdsText } from '../../../../lib/model-budget-labels';
 import { BUDGET_OUTCOMES, readOutcome } from '../../../../lib/model-forms';
 import { requireOwner } from '../../../../lib/session';
 import { ServiceUnavailable } from '../../../service-unavailable';
 import { SettingsFrame } from '../../settings-frame';
-import { saveModelBudget } from '../actions';
+import { saveAgentBudget, saveModelBudget } from '../actions';
+import {
+  AGENT_BUDGET_ANCHOR,
+  AGENT_BUDGET_NOTE,
+  AGENT_BUDGET_OUTCOMES,
+  agentBudgetAgentName,
+  agentBudgetAgentOf,
+  isAgentBudgetOutcome,
+} from '../../../../lib/agent-budget-labels';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Spesa dei modelli · Impostazioni · Iconweave OS' };
 
 const BASE = '/impostazioni/modelli/spesa';
+const AGENT_FILTER: FilterSpec = { param: 'agente', apiParam: 'agentKey', values: AGENT_BUDGET_AGENT_KEY_VALUES };
+const AGENT_LIST_NAMES = { page: 'paginaAgente', perPage: 'perPaginaAgente', anchor: 'storia-tetto-agenti' } as const;
 
 export default async function ModelBudgetPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const owner = await requireOwner();
@@ -25,12 +45,20 @@ export default async function ModelBudgetPage({ searchParams }: { searchParams: 
   const search = await searchParams;
   const params = readListParams(search);
   params.q = '';
-  const [budget, versions] = await Promise.all([
+  // Storia del tetto di un agente: elenco proprio nella sezione, con l'agente in `?agente=` (predefinito il CEO).
+  const agentParams = readListParams(search, [AGENT_FILTER], AGENT_LIST_NAMES);
+  agentParams.q = '';
+  const historyAgent = agentParams.filters.agente ?? 'ceo';
+  agentParams.filters = { agente: historyAgent };
+  const [budget, versions, agentBudgets, agentVersions] = await Promise.all([
     apiGet<ModelBudgetResponse>('/models/budget'),
     apiGet<ListResponse<ModelBudgetVersionResponse>>(`/models/budget/versions${apiListQuery(params)}`),
+    apiGet<AgentBudgetsResponse>('/models/budget/agents'),
+    apiGet<ListResponse<AgentBudgetVersionResponse>>(`/models/budget/agents/${historyAgent}/versions${apiListQuery({ ...agentParams, filters: {} })}`),
   ]);
   if (budget.kind === 'unreachable' || budget.kind === 'not-found') return <ServiceUnavailable retryHref={BASE} />;
   const outcome = readOutcome(BUDGET_OUTCOMES, search.esito);
+  const agentOutcome = isAgentBudgetOutcome(search.esito) ? search.esito : null;
   const data = budget.kind === 'ok' ? budget.data : null;
 
   return (
@@ -53,6 +81,43 @@ export default async function ModelBudgetPage({ searchParams }: { searchParams: 
       ) : (
         <BudgetBody data={data} />
       )}
+      <div className="grid">
+        <Card title="Tetto per agente" className="span-12" id={AGENT_BUDGET_ANCHOR}>
+          {agentOutcome && <Notice tone={AGENT_BUDGET_OUTCOMES[agentOutcome].tone}>{AGENT_BUDGET_OUTCOMES[agentOutcome].text}</Notice>}
+          <p className="ui-hint">{AGENT_BUDGET_NOTE}</p>
+          {agentBudgets.kind !== 'ok' ? (
+            <Notice tone="error">{agentBudgets.kind === 'error' ? agentBudgets.message : 'Tetti degli agenti non disponibili.'}</Notice>
+          ) : (
+            <AgentBudgetsBody data={agentBudgets.data} />
+          )}
+        </Card>
+        <Card title={`Storia del tetto ${agentBudgetAgentOf(historyAgent)}`} className="span-12" id="storia-tetto-agenti">
+          <nav className="ui-segmented" aria-label="Agente della storia">
+            {AGENT_BUDGET_AGENT_KEY_VALUES.map((key) => (
+              <Link
+                key={key}
+                href={listHref(BASE, agentParams, { filters: { agente: key } })}
+                aria-current={key === historyAgent ? 'page' : undefined}
+                className="ui-segment"
+              >
+                {agentBudgetAgentName(key)}
+              </Link>
+            ))}
+          </nav>
+          {agentVersions.kind !== 'ok' ? (
+            <Notice tone="error">{agentVersions.kind === 'error' ? agentVersions.message : 'Storia non disponibile.'}</Notice>
+          ) : agentVersions.data.items.length === 0 ? (
+            <EmptyState icon={<SparkIcon size={26} />} title="Nessuna versione">
+              Questo agente non ha mai avuto un tetto proprio: vale quello generale.
+            </EmptyState>
+          ) : (
+            <>
+              <AgentBudgetVersionsTable rows={agentVersions.data.items} />
+              <Pagination {...listPagination(BASE, agentParams, agentVersions.data.total, agentVersions.data.items.length)} />
+            </>
+          )}
+        </Card>
+      </div>
       <div className="grid">
         <Card title="Storia del tetto" className="span-12">
           {versions.kind !== 'ok' ? (
@@ -115,6 +180,26 @@ function BudgetBody({ data }: { data: ModelBudgetResponse }) {
         <ModelBudgetForm budget={data} action={saveModelBudget} />
       </Card>
     </div>
+  );
+}
+
+function AgentBudgetsBody({ data }: { data: AgentBudgetsResponse }) {
+  return (
+    <>
+      <p className="ui-hint">
+        Mese {monthLabelText(data.month)} (fuso di Roma). Tetto generale del mese:{' '}
+        {data.generalMonthlyLimitEur === null ? 'non ancora deciso (nessuna chiamata parte comunque)' : eurText(data.generalMonthlyLimitEur)}.
+      </p>
+      <AgentBudgetTable rows={data.agents} />
+      <div className="agent-budget-forms">
+        {data.agents.map((row) => (
+          <details key={row.agentKey} className="agent-budget-edit">
+            <summary>Cambia il tetto {agentBudgetAgentOf(row.agentKey)}</summary>
+            <AgentBudgetForm row={row} generalMonthlyLimitEur={data.generalMonthlyLimitEur} action={saveAgentBudget.bind(null, row.agentKey)} />
+          </details>
+        ))}
+      </div>
+    </>
   );
 }
 

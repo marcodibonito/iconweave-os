@@ -1,4 +1,5 @@
 import {
+  type AgentBudgetNoticeNumbers,
   type BudgetNoticeNumbers,
   DEFAULT_NOTIFICATION_SETTINGS,
   type DigestCounts,
@@ -80,6 +81,22 @@ export function budgetNoticeFromRow(
 ): BudgetNoticeNumbers | null {
   if (row.budgetMonth === null || row.budgetThreshold === null || row.budgetCommittedEur === null || row.budgetLimitEur === null) return null;
   return { month: row.budgetMonth, threshold: row.budgetThreshold, committedEur: row.budgetCommittedEur, limitEur: row.budgetLimitEur };
+}
+
+/** Numeri dell'avviso del tetto di un agente (puntata 86) salvati con l'avviso, oppure null. */
+export function agentBudgetNoticeFromRow(
+  row: Pick<NotificationRow, 'budgetAgentKey' | 'budgetMonth' | 'budgetThreshold' | 'budgetCommittedEur' | 'budgetLimitEur'>,
+): AgentBudgetNoticeNumbers | null {
+  if (row.budgetAgentKey === null || row.budgetMonth === null || row.budgetThreshold === null || row.budgetCommittedEur === null || row.budgetLimitEur === null) {
+    return null;
+  }
+  return {
+    month: row.budgetMonth,
+    agentKey: row.budgetAgentKey,
+    threshold: row.budgetThreshold,
+    committedEur: row.budgetCommittedEur,
+    limitEur: row.budgetLimitEur,
+  };
 }
 
 /** Compito e codice chiuso dell'avviso di un rapporto pianificato salvati con l'avviso, oppure null. */

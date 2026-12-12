@@ -144,6 +144,11 @@ export const COMMERCIAL_CHAIN_BLOCKERS = [
   'CATALOG_EMPTY',
   /** Uno dei rapporti dei passi è già in coda o in corso per questa trattativa (o per il suo lead). */
   'REPORT_PENDING',
+  /**
+   * Il costo massimo dei passi di un agente non sta nel residuo del suo tetto mensile, o il suo tetto è zero (puntata
+   * 86): la catena si fermerebbe a quel passo. Quali agenti: `agentsOverBudget`.
+   */
+  'BUDGET_AGENT_MONTH_EXCEEDED',
 ] as const;
 export type CommercialChainBlocker = (typeof COMMERCIAL_CHAIN_BLOCKERS)[number];
 
@@ -264,6 +269,8 @@ export interface CommercialChainPreviewResponse {
   runningChainId: string | null;
   blockers: CommercialChainBlocker[];
   warnings: CommercialChainWarning[];
+  /** Agenti il cui tetto mensile non regge il costo massimo dei loro passi (puntata 86); assente nelle risposte di prima. */
+  agentsOverBudget?: string[];
   canStart: boolean;
   /** Sempre vero: nulla parte verso il cliente (nessuna email, nessuna richiesta di consenso). */
   sendsNothing: true;

@@ -6,6 +6,7 @@ import {
   createDatabase,
   type Database,
   enabledReportSchedules,
+  insertAgentBudgetVersion,
   insertModelBudgetVersion,
   insertReportScheduleVersion,
   lastScheduleTurns,
@@ -385,6 +386,23 @@ describe('turno della pianificazione', () => {
     expect(n).toBe(1);
     const last = await lastScheduleTurns(db, owner.org);
     expect(last.get(BRIEFING)?.report).toMatchObject({ id: reportId, status: 'queued' });
+  });
+
+  it('tetto mensile dell’agente che non regge il rapporto ⇒ AGENT_BUDGET_REACHED; senza tetto proprio il turno crea', async () => {
+    const owner = await freshOwner('tetto-agente');
+    await budget(owner);
+    const v = await schedule(owner, BRIEFING);
+    const cap = (version: number, monthlyLimitEur: string | null) =>
+      insertAgentBudgetVersion(db, { organizationId: owner.org, agentKey: 'ceo', userId: owner.user, version, monthlyLimitEur, reason: 'Prova', now: at(-60) });
+    await cap(1, '0');
+    expect(await runScheduledReportTurn(db, noSend, { schedule: v, scheduledFor: DAY, now: T0 })).toEqual({
+      status: 'skipped',
+      code: 'AGENT_BUDGET_REACHED',
+      changed: true,
+    });
+    await cap(2, null);
+    expect((await runScheduledReportTurn(db, noSend, { schedule: v, scheduledFor: DAY, now: at(60) })).status).toBe('created');
+    await closeActive();
   });
 
   it('rapporto dello stesso compito in corso ⇒ REPORT_PENDING; pianificazione cambiata ⇒ nulla nasce', async () => {

@@ -498,6 +498,13 @@
       "when": 1796500000000,
       "tag": "0070_azioni_proposte",
       "breakpoints": true
+    },
+    {
+      "idx": 71,
+      "version": "7",
+      "when": 1796550000000,
+      "tag": "0071_tetto_per_agente",
+      "breakpoints": true
     }
   ]
 }

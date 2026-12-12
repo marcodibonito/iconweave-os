@@ -79,6 +79,7 @@ import { CLOCK, type Clock } from '../auth/clock.js';
 import { DomainError, invalidReference, notFound } from '../common/domain-error.js';
 import { type Executor, iso, isoOrNull, isUuid, type Transaction } from '../common/persistence.js';
 import { DatabaseService } from '../database/database.service.js';
+import { AgentBudgetService } from './agent-budget.service.js';
 import { ModelBudgetService } from './model-budget.service.js';
 import {
   capabilitiesIn,
@@ -224,6 +225,7 @@ export class ModelsService {
     @Inject(DatabaseService) private readonly database: DatabaseService,
     @Inject(CLOCK) private readonly clock: Clock,
     @Inject(ModelBudgetService) private readonly budgetService: ModelBudgetService,
+    @Inject(AgentBudgetService) private readonly agentBudgetService: AgentBudgetService,
   ) {}
 
   private get db() {
@@ -605,7 +607,12 @@ export class ModelsService {
   async summary(owner: OwnerContext): Promise<ModelSummaryResponse> {
     const facts = await this.organizationFacts(owner.organizationId);
     const items = facts.agents.map((agent) => this.agentState(facts, agent));
-    const budget = await this.budgetService.summary(owner);
+    const [general, agentBudgets] = await Promise.all([this.budgetService.summary(owner), this.agentBudgetService.agents(owner)]);
+    // Solo gli agenti con un tetto proprio, e la chiave solo se ce n'è almeno uno (puntata 86).
+    const withLimit = agentBudgets.agents
+      .filter((row) => row.limitEur !== null)
+      .map((row) => ({ agentKey: row.agentKey, limitEur: row.limitEur, percent: row.percent, blocked: row.blocked }));
+    const budget = withLimit.length > 0 ? { ...general, agentBudgets: withLimit } : general;
     return { emergencyStopActive: facts.emergencyStopActive, ...this.counts(facts, items), budget };
   }
 

@@ -48,6 +48,8 @@ export const NOTIFICATION_KIND_VALUES = [
   'model_override_expiring',
   // backup (migrazione 0062): copia o prova di ripristino non riuscita, ultima copia più vecchia dell'RPO
   'backup_failed',
+  // tetto mensile per agente (migrazione 0071): soglie dell'80% e del 100% del tetto di un agente
+  'agent_budget_threshold',
 ] as const;
 export type NotificationKindValue = (typeof NOTIFICATION_KIND_VALUES)[number];
 

@@ -39,6 +39,7 @@ import { GatesPreview } from './gates-preview';
 import { GateGuidePreview } from './gate-guide-preview';
 import { GoNoGoPreview } from './go-no-go-preview';
 import { AccessBoundaryPreview } from './access-boundary-preview';
+import { AgentBudgetPreview } from './agent-budget-preview';
 import { GovernancePreview } from './governance-preview';
 import { InvoicePreview } from './invoice-preview';
 import { LiveStatusPreview } from './live-status-preview';
@@ -288,6 +289,7 @@ export default function StylePreviewPage() {
           <AccessBoundaryPreview />
           <ActionsPreview />
           <ModelsPreview />
+          <AgentBudgetPreview />
           <ModelCallsPreview />
           <ReportsPreview />
           <ComparisonPreview />

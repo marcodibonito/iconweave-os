@@ -134,6 +134,7 @@ export const SKIP_TEXT: Readonly<Record<AgentReportSkipCode, string>> = {
   REPORT_PENDING: 'un altro rapporto dello stesso tipo era in coda o in preparazione',
   AGENT_MISSING: 'l’agente non è registrato in questa azienda',
   NOTHING_TO_REVIEW: 'non c’era nessuna iniziativa da esaminare (nessuna aperta né chiusa negli ultimi 7 giorni)',
+  AGENT_BUDGET_REACHED: 'il costo massimo del rapporto non stava più nel tetto del mese dell’agente (o il suo tetto è zero)',
 };
 
 export const ENABLE_BLOCKER_TEXT: Readonly<Record<AgentReportScheduleEnableBlocker, { text: string; href: string; linkLabel: string }>> = {
