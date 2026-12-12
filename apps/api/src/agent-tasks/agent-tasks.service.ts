@@ -22,6 +22,8 @@ import {
   type AgentTaskResponse,
   type AgentTaskStatus,
   type AgentTaskSummaryResponse,
+  type AgentTaskTimelineQuery,
+  type AgentTaskTimelineResponse,
   type AgentTaskTakeOverRequest,
   type AgentTaskTransitionRequest,
   type AgentTaskUpdateRequest,
@@ -56,7 +58,13 @@ import {
   and,
   budgetLimitsFromRow,
   count,
+  agentTaskMessageSummary,
   countAgentTaskNotes,
+  countWaitingMessages,
+  describeAgentTaskNotes,
+  latestWaitingMessages,
+  listAgentTaskTimeline,
+  waitingMessagesTaskFilter,
   countProposedAgentTasks,
   createAgentTask,
   desc,
@@ -146,9 +154,10 @@ export class AgentTasksService {
     const ids = rows.map((row) => row.id);
     const now = this.clock.now();
     const ceoIds = rows.filter((row) => row.origin === 'ceo').map((row) => row.id);
-    const [titles, notes, spending, updates, proposals, delegations] = await Promise.all([
+    const [titles, notes, waiting, spending, updates, proposals, delegations] = await Promise.all([
       agentTaskLinkTitles(this.db, organizationId, rows),
       countAgentTaskNotes(this.db, organizationId, ids),
+      countWaitingMessages(this.db, organizationId, ids),
       readAgentTaskSpending(this.db, organizationId, ids),
       lastAgentTaskUpdates(this.db, organizationId, ids),
       proposalsOfTasks(this.db, organizationId, ceoIds),
@@ -176,6 +185,7 @@ export class AgentTasksService {
         createdAt: iso(row.createdAt),
         updatedAt: iso(row.updatedAt),
         noteCount: notes.get(row.id) ?? 0,
+        waitingMessages: waiting.get(row.id) ?? 0,
         spending: {
           maxCostEur: max === null ? null : formatEurAmount(max),
           chargedEur: spent.chargedEur,
@@ -195,6 +205,7 @@ export class AgentTasksService {
       query.status ? eq(agentTasks.status, query.status) : undefined,
       query.agentKey ? eq(agentTasks.agentKey, query.agentKey) : undefined,
       query.origin ? eq(agentTasks.origin, query.origin) : undefined,
+      query.waiting === 'true' ? waitingMessagesTaskFilter() : undefined,
     );
     const [rows, [total]] = await Promise.all([
       this.db.select().from(agentTasks).where(where).orderBy(desc(agentTasks.updatedAt), desc(agentTasks.id)).limit(query.limit).offset(query.offset),
@@ -204,12 +215,13 @@ export class AgentTasksService {
   }
 
   private async detail(organizationId: string, row: AgentTaskRow): Promise<AgentTaskDetailResponse> {
-    const [[base], history, heartbeat, skips, updates] = await Promise.all([
+    const [[base], history, heartbeat, skips, updates, waitingAt] = await Promise.all([
       this.responses(organizationId, [row]),
       agentTaskHistory(this.db, organizationId, row.id),
       latestHeartbeatVersion(this.db, organizationId),
       loadHeartbeatSkips(this.db, organizationId, [row.id]),
       lastAgentTaskUpdates(this.db, organizationId, [row.id]),
+      latestWaitingMessages(this.db, organizationId, [row.id]),
     ]);
     const status = row.status as AgentTaskStatus;
     const final = isFinalAgentTaskStatus(status);
@@ -221,7 +233,7 @@ export class AgentTasksService {
       companyEnabled: interval !== null,
       interval,
       active,
-      nextAt: active && interval ? nextHeartbeatAt(this.clock.now(), last ? new Date(last.requestedAt) : null, interval).toISOString() : null,
+      nextAt: active && interval ? nextHeartbeatAt(this.clock.now(), last ? new Date(last.requestedAt) : null, interval, waitingAt.get(row.id) ?? null).toISOString() : null,
       skip: skip?.skipCode ? { code: skip.skipCode as HeartbeatSkipCodeValue, since: iso(skip.since) } : null,
     };
     return {
@@ -337,23 +349,59 @@ export class AgentTasksService {
     }
   }
 
-  /** Conteggi per la voce «Compiti» e per la Home: oggi solo i compiti proposti dal CEO in attesa di decisione. */
+  /**
+   * Conteggi per la voce «Compiti» e per la Home: compiti proposti dal CEO in attesa di decisione e, dalla puntata 87,
+   * messaggi del proprietario in attesa di risposta (in tutto, da oltre 24 ore, e chiusi senza risposta negli ultimi 7
+   * giorni).
+   */
   async summary(owner: OwnerContext): Promise<AgentTaskSummaryResponse> {
-    return { proposed: await countProposedAgentTasks(this.db, owner.organizationId) };
+    const [proposed, messages] = await Promise.all([
+      countProposedAgentTasks(this.db, owner.organizationId),
+      agentTaskMessageSummary(this.db, owner.organizationId, this.clock.now()),
+    ]);
+    return {
+      proposed,
+      waitingMessages: messages.waiting,
+      waitingMessagesOverdue: messages.overdue,
+      closedWithoutAnswerRecent: messages.closedRecent,
+    };
   }
 
   async notes(owner: OwnerContext, id: string, query: AgentTaskNoteListQuery): Promise<AgentTaskNoteListResponse> {
-    await this.load(owner, id);
+    const task = await this.load(owner, id);
     const { items, total } = await listAgentTaskNotes(this.db, { organizationId: owner.organizationId, taskId: id, limit: query.limit, offset: query.offset });
-    return { items: items.map(noteResponse), total, limit: query.limit, offset: query.offset };
+    const described = await describeAgentTaskNotes(this.db, owner.organizationId, task.status as AgentTaskStatus, items);
+    return { items: described, total, limit: query.limit, offset: query.offset };
+  }
+
+  /** Cronologia del compito: messaggi del proprietario e aggiornamenti dell'agente in ordine di tempo (puntata 87). */
+  async timeline(owner: OwnerContext, id: string, query: AgentTaskTimelineQuery): Promise<AgentTaskTimelineResponse> {
+    const task = await this.load(owner, id);
+    const { items, total } = await listAgentTaskTimeline(this.db, {
+      organizationId: owner.organizationId,
+      taskId: id,
+      taskStatus: task.status as AgentTaskStatus,
+      limit: query.limit,
+      offset: query.offset,
+    });
+    return { items, total, limit: query.limit, offset: query.offset };
   }
 
   async addNote(owner: OwnerContext, id: string, body: AgentTaskNoteCreateRequest): Promise<AgentTaskNoteResponse> {
-    await this.load(owner, id);
+    const task = await this.load(owner, id);
     try {
-      const row = await addAgentTaskNote(this.db, { organizationId: owner.organizationId, taskId: id, userId: owner.userId, body: body.body, now: this.clock.now() });
+      const row = await addAgentTaskNote(this.db, {
+        organizationId: owner.organizationId,
+        taskId: id,
+        userId: owner.userId,
+        body: body.body,
+        now: this.clock.now(),
+        replyToReportId: body.replyToReportId ?? null,
+        expectsAnswer: body.expectsAnswer,
+      });
       if (!row) throw notFound(TASK_NOT_FOUND);
-      return noteResponse(row);
+      const [described] = await describeAgentTaskNotes(this.db, owner.organizationId, task.status as AgentTaskStatus, [row]);
+      return described as AgentTaskNoteResponse;
     } catch (error) {
       return mapTaskError(error);
     }
@@ -440,10 +488,6 @@ export class AgentTasksService {
     const { items, total } = await listHeartbeatVersions(this.db, { organizationId: owner.organizationId, limit: query.limit, offset: query.offset });
     return { items: items.map(versionResponse), total, limit: query.limit, offset: query.offset };
   }
-}
-
-function noteResponse(row: { id: string; body: string; createdBy: string; createdAt: string }): AgentTaskNoteResponse {
-  return { id: row.id, body: row.body, createdBy: row.createdBy, createdAt: iso(row.createdAt) };
 }
 
 function versionResponse(row: AgentTaskHeartbeatVersionRow): AgentTaskHeartbeatVersionResponse {

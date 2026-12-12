@@ -94,7 +94,7 @@ const grant = async (fields: Partial<DelegationGrant> = {}) => {
   return (await currentPolicy(db, A.org)).document.delegations?.[0]?.id as string;
 };
 
-const UPDATE: AgentTaskUpdateOutput = { summary: 'Fermo.', progress: 'Nulla.', nextStep: 'Proseguire.', questions: [], obstacles: [], suggestedStatus: 'continua', suggestedStatusReason: 'Serve ancora.', proposedEmail: null };
+const UPDATE: AgentTaskUpdateOutput = { summary: 'Fermo.', progress: 'Nulla.', nextStep: 'Proseguire.', questions: [], obstacles: [], suggestedStatus: 'continua', suggestedStatusReason: 'Serve ancora.', proposedEmail: null, replies: [] };
 const programUpdate = (outputTokens: number) => provider.program({ kind: 'complete', text: JSON.stringify(UPDATE), usage: { input: 10, output: outputTokens } });
 
 /** Il CEO propone un compito per il CFO, dal rapporto vero al compito. */

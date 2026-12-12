@@ -19,6 +19,9 @@ import {
   type AgentTaskNoteListResponse,
   type AgentTaskNoteResponse,
   type AgentTaskSummaryResponse,
+  agentTaskTimelineQuerySchema,
+  type AgentTaskTimelineQuery,
+  type AgentTaskTimelineResponse,
   type AgentTaskTakeOverRequest,
   agentTaskTakeOverSchema,
   agentTaskTransitionSchema,
@@ -114,6 +117,15 @@ export class AgentTasksController {
     @Query({ schema: agentTaskNoteListQuerySchema }) query: AgentTaskNoteListQuery,
   ): Promise<AgentTaskNoteListResponse> {
     return this.tasks.notes(owner, id, query);
+  }
+
+  @Get(':id/timeline')
+  timeline(
+    @CurrentOwner() owner: OwnerContext,
+    @Param('id') id: string,
+    @Query({ schema: agentTaskTimelineQuerySchema }) query: AgentTaskTimelineQuery,
+  ): Promise<AgentTaskTimelineResponse> {
+    return this.tasks.timeline(owner, id, query);
   }
 
   @Post(':id/notes')

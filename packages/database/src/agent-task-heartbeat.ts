@@ -4,7 +4,8 @@ import {
   type BudgetLimits,
   decideBudget,
   delegatedTaskCallFits,
-  heartbeatDue,
+  heartbeatDueForMessage,
+  heartbeatDueNow,
   type HeartbeatInterval,
   heartbeatNothingNew,
   type HeartbeatSkipCode,
@@ -23,6 +24,7 @@ import {
   readAgentTaskSpending,
   writeHeartbeatSkip,
 } from './agent-tasks.js';
+import { latestWaitingMessages } from './agent-task-conversation.js';
 import { readAgentTaskDelegations, readDelegatedTaskBudgets } from './delegations.js';
 import { agentReports, agents, modelCatalogEntries, organizationControls } from './generated/schema.js';
 import type { Database } from './index.js';
@@ -36,7 +38,7 @@ import { budgetLimitsFromRow, latestModelBudget, readModelBudgetUsage } from './
 // `requestAgentReport` (stessa funzione, stessa transazione e stessa coda dei rapporti chiesti a mano). Prima controlla,
 // nell'ordine di `HEARTBEAT_SKIP_CODES`: arresto di emergenza, delega del compito non più valida (puntata 80), tetto di spesa assente, tetto del mese o del giorno che non
 // regge il costo massimo, tetto mensile dell'agente che non lo regge (puntata 86), agente assente o non attivo, modello non assegnato, tetto di spesa del compito raggiunto,
-// aggiornamento già in coda o in corso, nulla di nuovo; il salto si scrive una volta per compito e per motivo (la riga si
+// aggiornamento già in coda o in corso, nulla di nuovo (mai per un messaggio in attesa di risposta, puntata 87); il salto si scrive una volta per compito e per motivo (la riga si
 // riscrive solo se il motivo cambia). Ripetibile e sicuro con due giri in corsa: la richiesta rilegge, sotto il lock del
 // compito, che l'aggiornamento sia ancora dovuto, e l'indice unico tiene al più un aggiornamento in corso per compito.
 // Nessuna chiamata di rete: il modello lo chiama il lavoro `agent-report`.
@@ -132,9 +134,10 @@ async function lastCompletedUpdates(
     )
     .orderBy(agentReports.agentTaskId, desc(agentReports.finishedAt), desc(agentReports.id));
   for (const row of rows) {
-    const input = row.input as { task?: { version?: unknown }; notes?: { total?: unknown } } | null;
+    // Versioni 1 e 2 dei dati: `notes.total`; versione 3 (puntata 87): `messages.total`.
+    const input = row.input as { task?: { version?: unknown }; notes?: { total?: unknown }; messages?: { total?: unknown } } | null;
     const version = input?.task?.version;
-    const notes = input?.notes?.total;
+    const notes = input?.messages?.total ?? input?.notes?.total;
     if (row.taskId === null || row.finishedAt === null || typeof version !== 'number' || typeof notes !== 'number') continue;
     result.set(row.taskId, { finishedAt: new Date(row.finishedAt), taskVersion: version, noteCount: notes });
   }
@@ -152,10 +155,16 @@ export async function runHeartbeatForOrganization(
   const tasks = await heartbeatTasks(db, organizationId);
   if (tasks.length === 0) return [];
   const taskIds = tasks.map((task) => task.id);
-  const lastRequested = await lastAgentTaskUpdates(db, organizationId, taskIds);
+  const [lastRequested, waiting] = await Promise.all([lastAgentTaskUpdates(db, organizationId, taskIds), latestWaitingMessages(db, organizationId, taskIds)]);
+  // Dovuto: intervallo passato, oppure un messaggio del proprietario in attesa di risposta scritto dopo l'ultima
+  // richiesta (puntata 87): parte al giro successivo, sempre dentro tutti i salti qui sotto.
+  const messageDue = new Set<string>();
   const due = tasks.filter((task) => {
     const last = lastRequested.get(task.id);
-    return heartbeatDue(now, last ? new Date(last.requestedAt) : null, interval);
+    const lastAt = last ? new Date(last.requestedAt) : null;
+    const waitingAt = waiting.get(task.id) ?? null;
+    if (heartbeatDueForMessage(lastAt, waitingAt)) messageDue.add(task.id);
+    return heartbeatDueNow(now, lastAt, interval, waitingAt);
   });
   if (due.length === 0) return [];
   const dueIds = due.map((task) => task.id);
@@ -225,6 +234,7 @@ export async function runHeartbeatForOrganization(
     }
     if (
       result === null &&
+      !messageDue.has(task.id) &&
       heartbeatNothingNew({ now, lastCompleted: completed.get(task.id) ?? null, taskVersion: task.version, noteCount: noteCounts.get(task.id) ?? 0 })
     ) {
       result = await skip(task, 'NOTHING_NEW');

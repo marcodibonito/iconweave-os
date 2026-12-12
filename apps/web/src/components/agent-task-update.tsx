@@ -3,8 +3,14 @@
 // non un'istruzione: si mostra sempre come testo semplice (React rende i figli come testo, nessun dangerouslySetInnerHTML,
 // nessun Markdown). Lo stato suggerito non si applica: lo dice la nota accanto. Non importa agent-reports.tsx (che
 // importa questo file).
-import { type AgentTaskActionProposalResponse, type AgentTaskUpdateChecks, type AgentTaskUpdateOutput, parseAgentTaskUpdateChecks } from '@iconweave/contracts';
+import {
+  type AgentTaskActionProposalResponse,
+  type AgentTaskUpdateChecks,
+  type AgentTaskUpdateOutput,
+  parseAgentTaskUpdateChecks,
+} from '@iconweave/contracts';
 import { MODEL_TEXT_NOTE } from '../lib/agent-report-labels';
+import { sentMessageTexts } from '../lib/agent-task-conversation-labels';
 import {
   SUGGESTED_STATUS,
   SUGGESTED_STATUS_NOTE,
@@ -33,7 +39,7 @@ export function AgentTaskUpdateChecksView({ checks }: { checks: AgentTaskUpdateC
             return (
               <li key={result.check} className="report-finding">
                 <span className="report-finding-head">
-                  <Pill tone={result.passed ? 'success' : 'danger'}>
+                  <Pill tone={result.passed ? 'success' : result.severity === 'warning' ? 'warning' : 'danger'}>
                     {result.passed ? <CheckIcon size={14} /> : <AlertIcon size={14} />} {text.title}
                   </Pill>
                 </span>
@@ -106,6 +112,7 @@ export function AgentTaskUpdateText({
       <PlainList title="Domande per te" empty="Nessuna domanda." items={output.questions} />
       <PlainList title="Ostacoli" empty="Nessun ostacolo indicato." items={output.obstacles} />
       {email && <AgentTaskProposedEmailView email={email} proposal={actionProposal} recipientRole={recipientRoleOf(input, email.recipientRef)} />}
+      <AgentTaskRepliesView output={output} input={input} />
       {checks !== undefined && (
         <>
           <h3 className="report-subtitle">Controlli del codice sulla risposta</h3>
@@ -115,3 +122,33 @@ export function AgentTaskUpdateText({
     </div>
   );
 }
+
+/**
+ * Risposte dell'agente ai messaggi del proprietario (puntata 87), ciascuna sotto il messaggio a cui risponde, ripreso dai
+ * dati inviati (testo ripulito). Un riferimento che i dati non hanno resta detto così: il controllo `UNKNOWN_REF` lo
+ * segna come errore grave. Le risposte scritte prima della puntata 87 non ci sono.
+ */
+export function AgentTaskRepliesView({ output, input }: { output: AgentTaskUpdateOutput; input?: unknown }) {
+  const replies = output.replies ?? [];
+  if (replies.length === 0) return null;
+  const messages = sentMessageTexts(input);
+  return (
+    <>
+      <h3 className="report-subtitle">Risposte ai tuoi messaggi</h3>
+      <ul className="report-findings">
+        {replies.map((reply, index) => {
+          const message = messages.get(reply.messageRef);
+          return (
+            <li key={index} className="report-finding">
+              <span className="ui-item-detail">{message !== undefined ? 'Il tuo messaggio:' : `Messaggio ${reply.messageRef}, che l’agente non ha ricevuto.`}</span>
+              {message !== undefined && <span className="report-plain">{message}</span>}
+              <span className="ui-item-detail">Risposta:</span>
+              <span className="report-plain">{reply.answer}</span>
+            </li>
+          );
+        })}
+      </ul>
+    </>
+  );
+}
+

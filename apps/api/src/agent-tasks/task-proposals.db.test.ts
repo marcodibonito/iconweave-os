@@ -134,7 +134,7 @@ describe('proposte di compito del CEO', () => {
   it('nessuna proposta ⇒ riepilogo a zero', async () => {
     const summary = await api<AgentTaskSummaryResponse>('/tasks/summary');
     expect(summary.status).toBe(200);
-    expect(summary.body).toEqual({ proposed: 0 });
+    expect(summary.body).toEqual({ proposed: 0, waitingMessages: 0, waitingMessagesOverdue: 0, closedWithoutAnswerRecent: 0 });
     expect((await api('/tasks/summary', { session: null })).status).toBe(401);
   });
 
@@ -195,8 +195,8 @@ describe('proposte di compito del CEO', () => {
     const list = await api<AgentTaskListResponse>('/tasks?status=proposed');
     expect(list.body.items.map((item) => item.id).sort()).toEqual([...created].sort());
     expect(list.body.items.every((item) => item.proposedBy?.reportId === reportId)).toBe(true);
-    expect((await api<AgentTaskSummaryResponse>('/tasks/summary')).body).toEqual({ proposed: 2 });
-    expect((await api<AgentTaskSummaryResponse>('/tasks/summary', { session: h.sessionB })).body).toEqual({ proposed: 0 });
+    expect((await api<AgentTaskSummaryResponse>('/tasks/summary')).body).toMatchObject({ proposed: 2 });
+    expect((await api<AgentTaskSummaryResponse>('/tasks/summary', { session: h.sessionB })).body).toMatchObject({ proposed: 0 });
     expect((await api(`/tasks/${created[0]}`, { session: h.sessionB })).status).toBe(404);
     expect((await move(created[0] ?? '', { to: 'open', expectedVersion: 1 }, h.sessionB)).status).toBe(404);
     const owner = (await api<ListResponse<AgentTaskDetailResponse>>('/tasks?origin=owner')).body.items[0];
@@ -211,7 +211,7 @@ describe('proposte di compito del CEO', () => {
     const later = await move(created[0] ?? '', { to: 'in_progress', expectedVersion: 2, heartbeatEnabled: false });
     expect(later.status).toBe(422);
     expect(later.body).toMatchObject({ code: 'AGENT_TASK_HEARTBEAT_CHOICE_NOT_ALLOWED', field: 'heartbeatEnabled' });
-    expect((await api<AgentTaskSummaryResponse>('/tasks/summary')).body).toEqual({ proposed: 1 });
+    expect((await api<AgentTaskSummaryResponse>('/tasks/summary')).body).toMatchObject({ proposed: 1 });
   });
 
   it('rifiutare chiede il motivo; poi il compito è chiuso', async () => {
@@ -222,7 +222,7 @@ describe('proposte di compito del CEO', () => {
     expect(rejected.status).toBe(200);
     expect(rejected.body).toMatchObject({ status: 'rejected', editable: false, allowedTransitions: [] });
     expect(rejected.body.transitions.at(-1)).toMatchObject({ toStatus: 'rejected', reason: 'Lo faccio io' });
-    expect((await api<AgentTaskSummaryResponse>('/tasks/summary')).body).toEqual({ proposed: 0 });
+    expect((await api<AgentTaskSummaryResponse>('/tasks/summary')).body).toMatchObject({ proposed: 0 });
   });
 
   it('errore grave (riferimento sconosciuto) ⇒ nessun compito; le proposte restano scartate col motivo', async () => {
@@ -232,7 +232,7 @@ describe('proposte di compito del CEO', () => {
       ['discarded', 'UNKNOWN_REF', null],
       ['discarded', 'CHECKS_FAILED', null],
     ]);
-    expect((await api<AgentTaskSummaryResponse>('/tasks/summary')).body).toEqual({ proposed: 0 });
+    expect((await api<AgentTaskSummaryResponse>('/tasks/summary')).body).toMatchObject({ proposed: 0 });
   });
 
   it('tetto giornaliero: le proposte oltre il tetto sono scartate CAP_REACHED', async () => {

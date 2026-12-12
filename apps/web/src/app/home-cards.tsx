@@ -62,6 +62,7 @@ import { notificationWatch } from '../lib/notification-labels';
 import { UNREACHABLE_MESSAGE } from '../lib/unreachable';
 import { isTodayEveningReport } from '../lib/evening-report-labels';
 import { PROPOSED_GROUP_ANCHOR, proposedCountText } from '../lib/task-planning-labels';
+import { homeMessagesText, WAITING_FILTER_HREF } from '../lib/agent-task-conversation-labels';
 import { DeadlineActions } from './scadenze/deadline-actions';
 import { LOOKUP_LIMIT } from '../lib/list-params';
 
@@ -312,6 +313,19 @@ export async function WatchCard({ className }: { className: string }) {
       detail: proposedCountText(tasks.data.proposed),
       tone: 'warning',
       meta: [<span key="who"><TaskIcon size={13} /> Accetta o rifiuta: finché non decidi, nessuno ci lavora</span>],
+    });
+  }
+  // Conversazione nei compiti (puntata 87): messaggi in attesa da oltre 24 ore o chiusi senza risposta negli ultimi 7
+  // giorni (soglie proposte). I messaggi in attesa da meno restano solo nell'elenco dei compiti.
+  const messagesText = tasks.kind === 'ok' ? homeMessagesText(tasks.data) : null;
+  if (messagesText) {
+    items.push({
+      key: 'messaggi-compiti',
+      title: 'Messaggi ai compiti',
+      href: WAITING_FILTER_HREF,
+      detail: messagesText,
+      tone: 'warning',
+      meta: [<span key="who"><TaskIcon size={13} /> L’agente risponde nel prossimo aggiornamento; rispondere non cambia il compito</span>],
     });
   }
   const chains = chainWatch(

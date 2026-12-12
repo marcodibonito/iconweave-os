@@ -247,6 +247,8 @@ const statusByCode: Record<DomainErrorCode, number> = {
   // presa in carico: solo una volta e solo di un compito aperto con una delega
   AGENT_TASK_NOT_DELEGATED: 409,
   AGENT_TASK_ALREADY_TAKEN_OVER: 409,
+  // conversazione nel compito (puntata 87): si risponde solo a un aggiornamento completato dello stesso compito
+  AGENT_TASK_REPLY_NOT_ALLOWED: 422,
   // giudizio cambiato da un'altra pagina: rileggerlo
   AGENT_REPORT_VERDICT_VERSION_CONFLICT: 409,
   // si giudica solo un rapporto completato: in coda, in corso, negato o non riuscito è un conflitto di stato

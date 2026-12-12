@@ -54,6 +54,7 @@ const OUTPUT = (email: AgentTaskProposedEmail | null = EMAIL): AgentTaskUpdateOu
   suggestedStatus: 'continua',
   suggestedStatusReason: 'Va avanti.',
   proposedEmail: email,
+  replies: [],
 });
 
 beforeAll(async () => {

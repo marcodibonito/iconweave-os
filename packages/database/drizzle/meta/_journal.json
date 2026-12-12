@@ -505,6 +505,13 @@
       "when": 1796550000000,
       "tag": "0071_tetto_per_agente",
       "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1796600000000,
+      "tag": "0072_conversazione_compito",
+      "breakpoints": true
     }
   ]
 }

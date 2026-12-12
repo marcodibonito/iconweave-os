@@ -56,6 +56,7 @@ export * from './weekly-review-facts.js';
 export * from './initiative-dossier-facts.js';
 export * from './agent-tasks.js';
 export * from './agent-task-actions.js';
+export * from './agent-task-conversation.js';
 export * from './agent-task-facts.js';
 export * from './agent-task-heartbeat.js';
 export * from './initiative-review-facts.js';

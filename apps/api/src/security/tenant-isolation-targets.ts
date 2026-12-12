@@ -248,6 +248,7 @@ export const TENANT_TARGETS: Readonly<Record<string, TenantTarget>> = Object.fre
   'GET /tasks/:id': id('agent_tasks'),
   'PATCH /tasks/:id': id('agent_tasks', { expectedVersion: 1, title: 'Titolo cambiato' }),
   'GET /tasks/:id/notes': id('agent_tasks'),
+  'GET /tasks/:id/timeline': id('agent_tasks'),
   'POST /tasks/:id/notes': id('agent_tasks', { body: 'Nota estranea' }),
   'POST /tasks/:id/take-over': id('agent_tasks', { expectedVersion: 1 }),
   'POST /tasks/:id/transitions': id('agent_tasks', { to: 'cancelled', expectedVersion: 1, reason: REASON }),

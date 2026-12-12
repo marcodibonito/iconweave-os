@@ -131,3 +131,22 @@ describe('battito', () => {
     expect(heartbeatNothingNew({ now, lastCompleted: old, taskVersion: 3, noteCount: 2 })).toBe(false);
   });
 });
+
+describe('battito anticipato da un messaggio in attesa (puntata 87)', () => {
+  it('un messaggio scritto dopo l’ultima richiesta rende dovuto l’aggiornamento; uno già visto no', async () => {
+    const { heartbeatDueForMessage, heartbeatDueNow, nextHeartbeatAt: next } = await import('../src/agent-task-rules.js');
+    const now = new Date('2026-12-12T10:00:00.000Z');
+    const last = new Date('2026-12-12T09:50:00.000Z');
+    expect(heartbeatDueForMessage(last, null)).toBe(false);
+    expect(heartbeatDueForMessage(last, new Date('2026-12-12T09:55:00.000Z'))).toBe(true);
+    expect(heartbeatDueForMessage(last, new Date('2026-12-12T09:40:00.000Z'))).toBe(false);
+    expect(heartbeatDueForMessage(last, last)).toBe(false);
+    expect(heartbeatDueForMessage(null, new Date('2026-12-12T09:40:00.000Z'))).toBe(true);
+    // intervallo di un'ora non passato: solo il messaggio lo anticipa
+    expect(heartbeatDueNow(now, last, '1h')).toBe(false);
+    expect(heartbeatDueNow(now, last, '1h', new Date('2026-12-12T09:55:00.000Z'))).toBe(true);
+    expect(heartbeatDueNow(now, last, '1h', new Date('2026-12-12T09:40:00.000Z'))).toBe(false);
+    expect(next(now, last, '1h', new Date('2026-12-12T09:55:00.000Z'))).toEqual(now);
+    expect(next(now, last, '1h')).toEqual(new Date('2026-12-12T10:50:00.000Z'));
+  });
+});

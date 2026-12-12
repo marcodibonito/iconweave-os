@@ -42,8 +42,8 @@ export default async function AgentTasksPage({ searchParams }: { searchParams: P
   ]);
   if (result.kind === 'unreachable' || result.kind === 'not-found') return <ServiceUnavailable retryHref={BASE} />;
   const planning = preflight.kind === 'ok' ? preflight.data : null;
-  const { stato, agente, origine } = params.filters;
-  const filtered = Boolean(stato || agente || origine);
+  const { stato, agente, origine, attesa } = params.filters;
+  const filtered = Boolean(stato || agente || origine || attesa);
 
   return (
     <WorkPage
@@ -113,6 +113,13 @@ export default async function AgentTasksPage({ searchParams }: { searchParams: P
                 href: listHref(BASE, params, { filters: { origine: origin } }),
                 active: origine === origin,
               })),
+            ]}
+          />
+          <FilterLinks
+            label="Filtra per messaggi"
+            items={[
+              { label: 'Ogni compito', href: listHref(BASE, params, { filters: { attesa: undefined } }), active: !attesa },
+              { label: 'Messaggi in attesa di risposta', href: listHref(BASE, params, { filters: { attesa: 'true' } }), active: attesa === 'true' },
             ]}
           />
         </div>

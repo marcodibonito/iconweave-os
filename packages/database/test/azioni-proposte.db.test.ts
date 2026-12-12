@@ -68,6 +68,7 @@ const OUTPUT: AgentTaskUpdateOutput = {
   suggestedStatus: 'continua',
   suggestedStatusReason: 'Va avanti.',
   proposedEmail: null,
+  replies: [],
 };
 
 async function one(query: Promise<postgres.RowList<postgres.Row[]>>): Promise<string> {
@@ -381,7 +382,7 @@ describe('destinatari ammessi', () => {
   it('i dati del compito: destinatari solo col permesso, mai indirizzi né nomi', async () => {
     const on = await task(A);
     const facts = await readAgentTaskUpdateFacts(db, { organizationId: A.org, now: T0, agentTaskId: on.id, agentKey: 'cmo' });
-    expect(facts.schemaVersion).toBe(2);
+    expect(facts.schemaVersion).toBe(3);
     expect(facts.emailRecipients.items).toEqual([{ ref: 'R1', role: 'email del lead' }]);
     expect(JSON.stringify(facts)).not.toMatch(/@|nuovo\.example/);
     const off = await task(A, { mayProposeEmail: false });

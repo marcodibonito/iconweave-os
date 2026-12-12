@@ -1,10 +1,13 @@
-import type { AgentTaskDetailResponse, AgentTaskNextTransition, AgentTaskNoteListResponse } from '@iconweave/contracts';
+import type { AgentTaskDetailResponse, AgentTaskNextTransition, AgentTaskTimelineResponse } from '@iconweave/contracts';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { AgentTaskContent, AgentTaskDelegationView, AgentTaskHeartbeatView, AgentTaskHistory, AgentTaskNotes, AgentTaskStatusPill } from '../../../components/agent-tasks';
+import { AgentTaskContent, AgentTaskDelegationView, AgentTaskHeartbeatView, AgentTaskHistory, AgentTaskStatusPill } from '../../../components/agent-tasks';
+import { AgentTaskMessageForm, AgentTaskTimeline } from '../../../components/agent-task-conversation';
+import { LiveTopics } from '../../../components/live-updates';
 import { AgentTaskUpdateSection } from '../../../components/agent-task-update-section';
 import { AgentTaskEmailForm } from '../../../components/agent-task-email-form';
 import { ActionForm, CheckboxField, DialogButton, DialogCancel, FormActions, SelectField, SubmitButton, TextAreaField } from '../../../components/form';
+import { TIMELINE_NOTE } from '../../../lib/agent-task-conversation-labels';
 import { EMAIL_PERMISSION_FIELD, EMAIL_PERMISSION_HINT, EMAIL_PERMISSION_LABEL } from '../../../lib/agent-task-action-labels';
 import { Card, Notice, PageHeader, Pagination } from '../../../components/ui';
 import { WorkPage } from '../../../components/work-page';
@@ -35,7 +38,7 @@ import { AgentTaskFields } from '../task-fields';
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Compito · Iconweave OS' };
 
-/** Nomi dei parametri della paginazione delle note, distinti da quelli degli elenchi (ancora `#note`). */
+/** Nomi dei parametri della paginazione della conversazione (messaggi e aggiornamenti), distinti da quelli degli elenchi (ancora `#note`). */
 const NOTE_LIST_NAMES = { page: 'paginaNote', perPage: 'perPaginaNote', anchor: NOTES_ANCHOR } as const;
 
 export default async function AgentTaskPage({ params: route, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<SearchParams> }) {
@@ -46,9 +49,9 @@ export default async function AgentTaskPage({ params: route, searchParams }: { p
   const params = readListParams(query, [], NOTE_LIST_NAMES);
   const owner = await requireOwner();
   if (!owner) return <ServiceUnavailable retryHref={href} />;
-  const [result, notes] = await Promise.all([
+  const [result, timeline] = await Promise.all([
     apiGet<AgentTaskDetailResponse>(`/tasks/${encodeURIComponent(id)}`),
-    apiGet<AgentTaskNoteListResponse>(`/tasks/${encodeURIComponent(id)}/notes${apiListQuery(params)}`),
+    apiGet<AgentTaskTimelineResponse>(`/tasks/${encodeURIComponent(id)}/timeline${apiListQuery(params)}`),
   ]);
   if (result.kind === 'not-found') notFound();
   if (result.kind !== 'ok') return <ServiceUnavailable retryHref={href} />;
@@ -56,7 +59,8 @@ export default async function AgentTaskPage({ params: route, searchParams }: { p
   const choices = task.editable ? await agentTaskChoices() : null;
   const outcome = agentTaskOutcomeMessage(query.esito);
   const notOpened = notOpenedText(task);
-  const summary = notes.kind === 'ok' ? listPagination(BASE, params, notes.data.total, notes.data.items.length) : null;
+  const summary = timeline.kind === 'ok' ? listPagination(BASE, params, timeline.data.total, timeline.data.items.length) : null;
+  const messageAction = task.notesOpen ? addAgentTaskNote.bind(null, task.id) : null;
 
   return (
     <WorkPage
@@ -133,24 +137,21 @@ export default async function AgentTaskPage({ params: route, searchParams }: { p
         <Card title="Aggiornamenti dell’agente" className="span-12" id={UPDATES_ANCHOR}>
           <AgentTaskUpdateSection task={task} />
         </Card>
-        <Card title="Note" className="span-12" id={NOTES_ANCHOR}>
-          {task.notesOpen ? (
-            <ActionForm action={addAgentTaskNote.bind(null, task.id)} spec="agentTaskNote" label="Nuova nota">
-              <TextAreaField name="body" label="Nuova nota" required rows={3} maxLength={4000} hint="Le note restano: non si modificano né si cancellano. L’agente le legge nel prossimo aggiornamento." />
-              <FormActions>
-                <SubmitButton pendingLabel="Attendi…">Aggiungi la nota</SubmitButton>
-              </FormActions>
-            </ActionForm>
+        <Card title="Conversazione" className="span-12" id={NOTES_ANCHOR}>
+          <LiveTopics topics={['tasks', 'reports']} />
+          {messageAction ? (
+            <AgentTaskMessageForm action={messageAction} />
           ) : (
-            <p className="card-note">Il compito è chiuso: le note non si scrivono più.</p>
+            <p className="card-note">Il compito è chiuso: i messaggi non si scrivono più.</p>
           )}
-          {notes.kind === 'ok' && summary ? (
+          <p className="card-note">{TIMELINE_NOTE}</p>
+          {timeline.kind === 'ok' && summary ? (
             <>
-              <AgentTaskNotes notes={notes.data.items} />
+              <AgentTaskTimeline items={timeline.data.items} agentLabel={AGENT_TASK_AGENT[task.agentKey]} replyAction={messageAction} />
               <Pagination {...summary} />
             </>
           ) : (
-            <Notice tone="error">Le note non sono disponibili in questo momento: ricarica la pagina tra poco.</Notice>
+            <Notice tone="error">La conversazione non è disponibile in questo momento: ricarica la pagina tra poco.</Notice>
           )}
         </Card>
         <Card title="Storia" className="span-12">

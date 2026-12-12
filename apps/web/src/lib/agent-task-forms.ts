@@ -123,10 +123,17 @@ export const agentTaskTakeOverSpec: FormSpec<AgentTaskTakeOverRequest> = {
   read: (form) => ({ expectedVersion: versionOf(form) }),
 };
 
+/**
+ * Messaggio del proprietario nel compito (puntata 87): il testo, l'aggiornamento a cui risponde (campo nascosto, solo
+ * dal pulsante «Rispondi») e la casella «Aspetto una risposta» (spenta per difetto).
+ */
 export const agentTaskNoteSpec: FormSpec<AgentTaskNoteCreateRequest> = {
-  fields: ['body'],
+  fields: ['body', 'replyToReportId', 'expectsAnswer'],
   schema: agentTaskNoteCreateSchema,
-  read: (form) => ({ body: text(form, 'body') }),
+  read: (form) => {
+    const replyTo = text(form, 'replyToReportId').trim();
+    return { body: text(form, 'body'), ...(replyTo === '' ? {} : { replyToReportId: replyTo }), expectsAnswer: checked(form, 'expectsAnswer') };
+  },
 };
 
 /** Battito: acceso o spento, intervallo scelto (nessuno predefinito), motivo; la versione letta (0 se mai impostato). */

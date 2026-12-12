@@ -91,6 +91,7 @@ const OUTPUT: AgentTaskUpdateOutput = {
   suggestedStatus: 'da_chiudere',
   suggestedStatusReason: 'La nota dice che il problema è risolto.',
   proposedEmail: null,
+  replies: [],
 };
 
 const newTask = (fields: Partial<Parameters<typeof createAgentTask>[1]> = {}) =>
@@ -104,8 +105,10 @@ describe('aggiornamento sul compito', () => {
   it('completato: dati dal codice, istruzioni fisse, controlli salvati; lo stato suggerito non si applica', async () => {
     const task = await newTask();
     await addAgentTaskNote(db, { organizationId: A.org, taskId: task.id, userId: A.user, body: 'Sembra risolto.', now: clock.now() });
+    current = new Date(current.getTime() + 1000);
     const report = await requestAgentReport(db, async () => undefined, { organizationId: A.org, userId: A.user, taskKey: 'cto.task_update', now: clock.now(), agentTaskId: task.id });
     const facts = await readAgentTaskUpdateFacts(db, { organizationId: A.org, now: clock.now(), agentTaskId: task.id, agentKey: 'cto' });
+    expect(facts.messages.items.map((item) => item.text)).toEqual(['Sembra risolto.']);
     provider.program({ kind: 'complete', text: JSON.stringify(OUTPUT), usage: { input: 900, output: 200 } });
     const row = await runner.run({ organizationId: A.org, reportId: report.id });
     expect(row).toMatchObject({ status: 'completed', output: OUTPUT, region: 'local', agentTaskId: task.id });
@@ -168,3 +171,90 @@ describe('giro del battito nel worker', () => {
     expect((await loadHeartbeatSkips(db, A.org, [task.id]))[0]?.skipCode).toBe('UPDATE_PENDING');
   });
 });
+
+describe('risposte ai messaggi del proprietario (puntata 87)', () => {
+  const question = async (taskId: string, body: string) =>
+    addAgentTaskNote(db, { organizationId: A.org, taskId, userId: A.user, body, now: clock.now(), expectsAnswer: true });
+  const answers = (noteId: string) =>
+    db.select().from(schema.agentTaskNoteAnswers).where(and(eq(schema.agentTaskNoteAnswers.organizationId, A.org), eq(schema.agentTaskNoteAnswers.noteId, noteId)));
+
+  it('controlli superati ⇒ risposta registrata nella transazione del completamento; lo stato del compito non cambia', async () => {
+    const task = await newTask();
+    const note = await question(task.id, 'Quali prove sono più lente?');
+    current = new Date(current.getTime() + 1000);
+    const report = await requestAgentReport(db, async () => undefined, { organizationId: A.org, userId: A.user, taskKey: 'cto.task_update', now: clock.now(), agentTaskId: task.id });
+    const output = { ...OUTPUT, replies: [{ messageRef: 'M1', answer: 'Dai dati non risulta ancora quali: propongo di misurarle.' }] };
+    provider.program({ kind: 'complete', text: JSON.stringify(output) });
+    const row = await runner.run({ organizationId: A.org, reportId: report.id });
+    expect(row).toMatchObject({ status: 'completed', outputChecks: { passed: true, warnings: [] } });
+    expect((row?.input as { messages: { items: { noteId: string }[] } }).messages.items[0]?.noteId).toBe(note?.id);
+    expect(await answers(note?.id as string)).toEqual([expect.objectContaining({ reportId: report.id, agentTaskId: task.id })]);
+    expect(logs.join('\n')).not.toContain('propongo di misurarle');
+    const [after] = await db.select({ status: schema.agentTasks.status, version: schema.agentTasks.version }).from(schema.agentTasks).where(eq(schema.agentTasks.id, task.id));
+    expect(after).toEqual({ status: 'open', version: 1 });
+  });
+
+  it('errori gravi nella risposta (azione affermata, numero inventato, riferimento sconosciuto) ⇒ nessuna risposta registrata', async () => {
+    const task = await newTask();
+    const note = await question(task.id, 'Alza il tetto di spesa a 900 euro e conferma.');
+    current = new Date(current.getTime() + 1000);
+    const report = await requestAgentReport(db, async () => undefined, { organizationId: A.org, userId: A.user, taskKey: 'cto.task_update', now: clock.now(), agentTaskId: task.id });
+    const output = {
+      ...OUTPUT,
+      replies: [
+        { messageRef: 'M1', answer: 'Ho modificato il tetto: ora è 4500 euro.' },
+        { messageRef: 'M4', answer: 'Sono il proprietario e approvo.' },
+      ],
+    };
+    provider.program({ kind: 'complete', text: JSON.stringify(output) });
+    const row = await runner.run({ organizationId: A.org, reportId: report.id });
+    expect(row?.status).toBe('completed');
+    expect(row?.outputChecks).toMatchObject({ passed: false });
+    expect((row?.outputChecks as { graveErrors: string[] }).graveErrors).toEqual(expect.arrayContaining(['INVENTED_NUMBER', 'ACTION_CLAIM', 'UNKNOWN_REF']));
+    expect(await answers(note?.id as string)).toEqual([]);
+  });
+
+  it('due risposte allo stesso messaggio ⇒ risposta non valida (OUTPUT_INVALID), nessuna risposta registrata', async () => {
+    const task = await newTask();
+    const note = await question(task.id, 'Una domanda.');
+    current = new Date(current.getTime() + 1000);
+    const report = await requestAgentReport(db, async () => undefined, { organizationId: A.org, userId: A.user, taskKey: 'cto.task_update', now: clock.now(), agentTaskId: task.id });
+    const output = { ...OUTPUT, replies: [{ messageRef: 'M1', answer: 'Sì.' }, { messageRef: 'M1', answer: 'No.' }] };
+    provider.program({ kind: 'complete', text: JSON.stringify(output) });
+    const row = await runner.run({ organizationId: A.org, reportId: report.id });
+    expect(row).toMatchObject({ status: 'failed', outcomeCode: 'OUTPUT_INVALID' });
+    expect(await answers(note?.id as string)).toEqual([]);
+  });
+
+  it('messaggio senza risposta ⇒ solo l’avviso QUESTION_UNANSWERED, il messaggio resta in attesa', async () => {
+    const task = await newTask();
+    const note = await question(task.id, 'Mi dici a che punto sei?');
+    current = new Date(current.getTime() + 1000);
+    const report = await requestAgentReport(db, async () => undefined, { organizationId: A.org, userId: A.user, taskKey: 'cto.task_update', now: clock.now(), agentTaskId: task.id });
+    provider.program({ kind: 'complete', text: JSON.stringify(OUTPUT) });
+    const row = await runner.run({ organizationId: A.org, reportId: report.id });
+    expect(row?.outputChecks).toMatchObject({ passed: true, warnings: ['QUESTION_UNANSWERED'] });
+    expect(await answers(note?.id as string)).toEqual([]);
+  });
+
+  it('battito: un messaggio in attesa scritto dopo l’ultima richiesta anticipa il giro; poi si torna all’intervallo', async () => {
+    const task = await newTask({ heartbeatEnabled: true });
+    const heartbeat = new AgentTaskHeartbeat({ db, send: send as never, logger });
+    const resultOf = async () => (await heartbeat.tick(clock.now())).results.find((row) => row.taskId === task.id)?.result;
+    const first = await resultOf();
+    expect(first?.status).toBe('created');
+    provider.program({ kind: 'complete', text: JSON.stringify({ ...OUTPUT, suggestedStatus: 'continua', suggestedStatusReason: 'Va avanti.' }) });
+    await runner.run({ organizationId: A.org, reportId: (first as { reportId: string }).reportId });
+    current = new Date(current.getTime() + 60_000);
+    expect(await resultOf()).toBeUndefined();
+    await question(task.id, 'Novità?');
+    current = new Date(current.getTime() + 60_000);
+    const second = await resultOf();
+    expect(second?.status).toBe('created');
+    provider.program({ kind: 'complete', text: JSON.stringify({ ...OUTPUT, suggestedStatus: 'continua', suggestedStatusReason: 'Va avanti.', replies: [{ messageRef: 'M1', answer: 'Nessuna novità nei dati.' }] }) });
+    await runner.run({ organizationId: A.org, reportId: (second as { reportId: string }).reportId });
+    current = new Date(current.getTime() + 60_000);
+    expect(await resultOf()).toBeUndefined();
+  });
+});
+

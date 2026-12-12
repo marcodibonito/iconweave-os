@@ -143,9 +143,25 @@ export function heartbeatDue(now: Date, lastRequestedAt: Date | null, interval: 
   return now.getTime() - lastRequestedAt.getTime() >= heartbeatIntervalMs(interval);
 }
 
+/**
+ * Conversazione nel compito (puntata 87): un messaggio del proprietario che aspetta una risposta, scritto DOPO l'ultima
+ * richiesta di aggiornamento (a mano o del battito), rende l'aggiornamento dovuto al giro successivo anche se
+ * l'intervallo non è passato. Un messaggio già visto da un aggiornamento (scritto prima della sua richiesta) non anticipa
+ * nulla: se l'agente non gli ha risposto si aspetta l'intervallo, così non nasce un giro continuo.
+ */
+export function heartbeatDueForMessage(lastRequestedAt: Date | null, latestWaitingMessageAt: Date | null): boolean {
+  if (latestWaitingMessageAt === null) return false;
+  return lastRequestedAt === null || latestWaitingMessageAt.getTime() > lastRequestedAt.getTime();
+}
+
+/** Battito dovuto adesso: intervallo passato, oppure un messaggio in attesa scritto dopo l'ultima richiesta. */
+export function heartbeatDueNow(now: Date, lastRequestedAt: Date | null, interval: HeartbeatInterval, latestWaitingMessageAt: Date | null = null): boolean {
+  return heartbeatDue(now, lastRequestedAt, interval) || heartbeatDueForMessage(lastRequestedAt, latestWaitingMessageAt);
+}
+
 /** Prossimo battito del compito: adesso se è già dovuto, altrimenti ultima richiesta + intervallo. */
-export function nextHeartbeatAt(now: Date, lastRequestedAt: Date | null, interval: HeartbeatInterval): Date {
-  if (heartbeatDue(now, lastRequestedAt, interval) || lastRequestedAt === null) return now;
+export function nextHeartbeatAt(now: Date, lastRequestedAt: Date | null, interval: HeartbeatInterval, latestWaitingMessageAt: Date | null = null): Date {
+  if (heartbeatDueNow(now, lastRequestedAt, interval, latestWaitingMessageAt) || lastRequestedAt === null) return now;
   return new Date(lastRequestedAt.getTime() + heartbeatIntervalMs(interval));
 }
 

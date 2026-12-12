@@ -139,6 +139,7 @@ export class AgentReportRunner {
           initiativeId: report.initiativeId,
           periodYear: report.periodYear,
           agentTaskId: report.agentTaskId,
+          requestedAt: new Date(report.requestedAt),
         }),
       );
     } catch (error) {

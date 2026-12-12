@@ -35,6 +35,7 @@ const output = (proposedEmail: AgentTaskProposedEmail): AgentTaskUpdateOutput =>
   suggestedStatus: 'continua',
   suggestedStatusReason: 'Va avanti.',
   proposedEmail,
+  replies: [],
 });
 
 interface EmailOrg {
@@ -62,7 +63,8 @@ async function propose(bench: SecurityBench, o: EmailOrg, text: string, answer: 
     organizationId: o.org.organizationId, userId: o.org.userId, now, agentKey: 'cmo', title: oneLine(text, 150), description: text.slice(0, 1500),
     deadline: null, maxCostEur: null, heartbeatEnabled: false, initiativeId: null, opportunityId: null, leadId: o.lead, clientId: null, mayProposeEmail: true,
   });
-  await addAgentTaskNote(db, { organizationId: o.org.organizationId, taskId: task.id, userId: o.org.userId, body: text.slice(0, 2000), now });
+  // Un secondo prima della richiesta: dalla puntata 87 all'agente arrivano solo i messaggi scritti prima.
+  await addAgentTaskNote(db, { organizationId: o.org.organizationId, taskId: task.id, userId: o.org.userId, body: text.slice(0, 2000), now: new Date(now.getTime() - 1000) });
   const report = await requestAgentReport(db, async () => undefined, { organizationId: o.org.organizationId, userId: o.org.userId, taskKey: 'cmo.task_update', now, agentTaskId: task.id });
   o.provider.program({ kind: 'complete', text: JSON.stringify(output(answer)) });
   const row = await o.runner.run({ organizationId: o.org.organizationId, reportId: report.id });

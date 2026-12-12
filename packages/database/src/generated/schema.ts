@@ -3515,7 +3515,11 @@ export const agentTaskNotes = pgTable("agent_task_notes", {
 	body: text().notNull(),
 	createdBy: uuid("created_by").notNull(),
 	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	replyToReportId: uuid("reply_to_report_id"),
+	expectsAnswer: boolean("expects_answer").default(false).notNull(),
 }, (table) => [
+	index("agent_task_notes_expects_answer_idx").using("btree", table.organizationId.asc().nullsLast().op("timestamptz_ops"), table.agentTaskId.asc().nullsLast().op("timestamptz_ops"), table.createdAt.asc().nullsLast().op("timestamptz_ops")).where(sql`expects_answer`),
+	index("agent_task_notes_reply_to_idx").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.replyToReportId.asc().nullsLast().op("uuid_ops")).where(sql`(reply_to_report_id IS NOT NULL)`),
 	index("agent_task_notes_task_idx").using("btree", table.organizationId.asc().nullsLast().op("timestamptz_ops"), table.agentTaskId.asc().nullsLast().op("timestamptz_ops"), table.createdAt.desc().nullsFirst().op("timestamptz_ops"), table.id.desc().nullsFirst().op("uuid_ops")),
 	foreignKey({
 			columns: [table.organizationId],
@@ -3531,6 +3535,11 @@ export const agentTaskNotes = pgTable("agent_task_notes", {
 			columns: [table.organizationId, table.createdBy],
 			foreignColumns: [users.organizationId, users.id],
 			name: "agent_task_notes_created_by_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId, table.replyToReportId],
+			foreignColumns: [agentReports.organizationId, agentReports.id],
+			name: "agent_task_notes_reply_to_fkey"
 		}),
 	unique("agent_task_notes_organization_id_id_uq").on(table.id, table.organizationId),
 	check("agent_task_notes_body_ck", sql`(btrim(body) <> ''::text) AND (char_length(body) <= 4000)`),
@@ -4406,4 +4415,38 @@ export const agentBudgetVersions = pgTable("agent_budget_versions", {
 	check("agent_budget_versions_limit_ck", sql`(monthly_limit_eur IS NULL) OR ((monthly_limit_eur >= (0)::numeric) AND (monthly_limit_eur <= (1000000)::numeric) AND (monthly_limit_eur = round(monthly_limit_eur, 2)))`),
 	check("agent_budget_versions_reason_ck", sql`(btrim(reason) <> ''::text) AND (char_length(reason) <= 500)`),
 	check("agent_budget_versions_version_ck", sql`version >= 1`),
+]);
+
+export const agentTaskNoteAnswers = pgTable("agent_task_note_answers", {
+	id: uuid().defaultRandom().primaryKey().notNull(),
+	organizationId: uuid("organization_id").notNull(),
+	agentTaskId: uuid("agent_task_id").notNull(),
+	noteId: uuid("note_id").notNull(),
+	reportId: uuid("report_id").notNull(),
+	answeredAt: timestamp("answered_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+}, (table) => [
+	index("agent_task_note_answers_report_idx").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.reportId.asc().nullsLast().op("uuid_ops")),
+	index("agent_task_note_answers_task_idx").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.agentTaskId.asc().nullsLast().op("uuid_ops")),
+	foreignKey({
+			columns: [table.organizationId],
+			foreignColumns: [organizations.id],
+			name: "agent_task_note_answers_organization_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId, table.agentTaskId],
+			foreignColumns: [agentTasks.organizationId, agentTasks.id],
+			name: "agent_task_note_answers_task_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId, table.noteId],
+			foreignColumns: [agentTaskNotes.organizationId, agentTaskNotes.id],
+			name: "agent_task_note_answers_note_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId, table.reportId],
+			foreignColumns: [agentReports.organizationId, agentReports.id],
+			name: "agent_task_note_answers_report_fkey"
+		}),
+	unique("agent_task_note_answers_organization_id_id_uq").on(table.id, table.organizationId),
+	unique("agent_task_note_answers_note_uq").on(table.organizationId, table.noteId),
 ]);

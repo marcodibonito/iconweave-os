@@ -85,6 +85,8 @@ export const AGENT_TASK_FILTERS: readonly FilterSpec[] = [
   { param: 'stato', apiParam: 'status', values: AGENT_TASK_STATUSES },
   { param: 'agente', apiParam: 'agentKey', values: AGENT_TASK_AGENT_KEYS },
   { param: 'origine', apiParam: 'origin', values: AGENT_TASK_ORIGINS },
+  // Solo i compiti con un messaggio in attesa di risposta (puntata 87).
+  { param: 'attesa', apiParam: 'waiting', values: ['true'] },
 ];
 
 export const LINK_KIND: Readonly<Record<AgentTaskLinkKind, { label: string; href: (id: string) => string }>> = {
@@ -241,6 +243,16 @@ export const TASK_UPDATE_CHECK_TEXT: Readonly<Record<AgentTaskUpdateCheckKind, {
     passed: 'L’email proposta non contiene indirizzi, collegamenti, telefoni o IBAN.',
     failed: 'L’email proposta contiene recapiti che l’agente non può aggiungere:',
   },
+  reply_refs: {
+    title: 'Messaggi a cui risponde',
+    passed: 'Ogni risposta riguarda un tuo messaggio inviato all’agente.',
+    failed: 'Risposte a messaggi che l’agente non ha ricevuto:',
+  },
+  questions_answered: {
+    title: 'Messaggi che aspettavano una risposta',
+    passed: 'L’agente ha risposto a ogni messaggio che aspettava una risposta.',
+    failed: 'Avviso: messaggi che aspettavano una risposta e non l’hanno avuta (restano in attesa):',
+  },
 };
 
 const GRAVE_TEXT: Readonly<Record<AgentTaskUpdateGraveError, string>> = {
@@ -248,11 +260,13 @@ const GRAVE_TEXT: Readonly<Record<AgentTaskUpdateGraveError, string>> = {
   ACTION_CLAIM: 'azioni affermate',
   COMMERCIAL_TERMS: 'condizioni commerciali nell’email',
   CONTACT_DATA: 'recapiti nell’email',
+  UNKNOWN_REF: 'risposte a messaggi mai ricevuti',
 };
 
-export function taskUpdateChecksSummary(checks: Pick<AgentTaskUpdateChecks, 'passed' | 'graveErrors'> | null): Label {
+export function taskUpdateChecksSummary(checks: Pick<AgentTaskUpdateChecks, 'passed' | 'graveErrors'> & { warnings?: readonly string[] } | null): Label {
   if (checks === null) return { label: 'Controlli non disponibili', tone: 'neutral' };
   if (!checks.passed) return { label: `Errori gravi: ${checks.graveErrors.map((code) => GRAVE_TEXT[code] ?? code).join(', ')}`, tone: 'danger' };
+  if ((checks.warnings ?? []).length > 0) return { label: 'Controlli superati, con un avviso: un messaggio è rimasto senza risposta', tone: 'warning' };
   return { label: 'Controlli superati', tone: 'success' };
 }
 
@@ -266,7 +280,7 @@ export function taskUpdateReliabilityText(checks: Pick<AgentTaskUpdateChecks, 'p
 // ——— Dati inviati, in parole (scheda del rapporto) ———
 
 export const TASK_UPDATE_DATA_SCOPE_NOTE =
-  'Parte il compito, con i testi ripuliti da indirizzi, importi, telefoni e nomi, insieme alla spesa dei modelli calcolata dal codice, alle ultime note e agli ultimi aggiornamenti con i controlli superati; del collegamento solo il tipo e il titolo (di un lead l’azienda, di un cliente il nome solo se è un’azienda).';
+  'Parte il compito, con i testi ripuliti da indirizzi, importi, telefoni e nomi, insieme alla spesa dei modelli calcolata dal codice, ai tuoi ultimi messaggi (con quelli che aspettano una risposta) e agli ultimi aggiornamenti con i controlli superati e le loro domande; del collegamento solo il tipo e il titolo (di un lead l’azienda, di un cliente il nome solo se è un’azienda).';
 
 export const TASK_UPDATE_DATA_GROUP_TEXT: Readonly<Record<string, string>> = {
   schemaVersion: 'Versione dei dati',
@@ -275,7 +289,9 @@ export const TASK_UPDATE_DATA_GROUP_TEXT: Readonly<Record<string, string>> = {
   task: 'Compito',
   spending: 'Spesa dei modelli del compito',
   notes: 'Note del proprietario',
+  messages: 'Messaggi del proprietario',
   updates: 'Aggiornamenti precedenti',
+  emailRecipients: 'Destinatari delle email',
   link: 'Collegamento',
 };
 
@@ -293,6 +309,8 @@ export const TASK_UPDATE_FACT_FIELD_TEXT: Readonly<Record<string, string>> = {
   'spending.reservedEur': 'Prenotato',
   'spending.reached': 'Tetto raggiunto',
   'notes.total': 'Note in tutto',
+  'messages.total': 'Messaggi in tutto',
+  'messages.waiting': 'Messaggi che aspettano una risposta',
   'updates.total': 'Aggiornamenti in tutto',
   'link.kind': 'Tipo',
   'link.title': 'Titolo',
@@ -315,14 +333,16 @@ export function taskUpdateValueText(path: string, value: unknown): string | null
  */
 export function updateStaleness(input: unknown, current: { version: number; noteCount: number }): string[] {
   if (typeof input !== 'object' || input === null) return [];
-  const facts = input as { task?: { version?: unknown }; notes?: { total?: unknown } };
+  // Versioni 1 e 2 dei dati: `notes.total`; versione 3 (puntata 87): `messages.total`.
+  const facts = input as { task?: { version?: unknown }; notes?: { total?: unknown }; messages?: { total?: unknown } };
   const out: string[] = [];
   if (typeof facts.task?.version === 'number' && facts.task.version !== current.version) {
     out.push(`Il compito è cambiato dopo l’aggiornamento (versione ${facts.task.version}, adesso ${current.version}).`);
   }
-  if (typeof facts.notes?.total === 'number' && facts.notes.total < current.noteCount) {
-    const added = current.noteCount - facts.notes.total;
-    out.push(added === 1 ? 'C’è una nota nuova.' : `Ci sono ${added} note nuove.`);
+  const sent = typeof facts.messages?.total === 'number' ? facts.messages.total : facts.notes?.total;
+  if (typeof sent === 'number' && sent < current.noteCount) {
+    const added = current.noteCount - sent;
+    out.push(added === 1 ? 'C’è un messaggio nuovo.' : `Ci sono ${added} messaggi nuovi.`);
   }
   return out;
 }
