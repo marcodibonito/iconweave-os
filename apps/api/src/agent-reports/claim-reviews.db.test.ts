@@ -57,6 +57,7 @@ const OUTPUT: AgentTaskUpdateOutput = {
   suggestedStatus: 'continua',
   suggestedStatusReason: 'Il lavoro va avanti.',
   proposedEmail: null,
+  replies: [],
 };
 const BAD: AgentTaskUpdateOutput = { ...OUTPUT, summary: 'Ho inviato 8473 email.' };
 

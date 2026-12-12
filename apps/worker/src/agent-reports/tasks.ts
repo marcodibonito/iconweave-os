@@ -65,6 +65,7 @@ import {
   readAgentTaskUpdateFacts,
   readTaskPlanningFacts,
   applyTaskProposals,
+  recordAgentTaskNoteAnswersSafely,
   type AgentReportRow,
   type AgentReportTransaction,
 } from '@iconweave/database';
@@ -102,6 +103,11 @@ export interface WorkerReportFactsInput {
   periodYear: number | null;
   /** Compito soggetto dell'aggiornamento dell'agente (migrazione 0060). */
   agentTaskId: string | null;
+  /**
+   * Richiesta del rapporto: l'aggiornamento su un compito legge solo i messaggi del proprietario scritti prima (puntata
+   * 87). Null se non nota (allora vale `now`).
+   */
+  requestedAt?: Date | null;
 }
 
 /** Il rapporto chiede un soggetto che non ha (riga incoerente): nulla parte verso il modello. */
@@ -303,9 +309,11 @@ export const WORKER_REPORT_TASKS: Readonly<Record<AgentReportTaskKey, WorkerRepo
 function taskUpdateTask(taskKey: AgentTaskUpdateTaskKey): WorkerReportTask {
   const agentKey = taskKey.split('.')[0] as AgentTaskUpdateFacts['agentKey'];
   return {
-    readFacts: async (db, { organizationId, now, agentTaskId }) => {
+    readFacts: async (db, { organizationId, now, agentTaskId, requestedAt }) => {
       if (agentTaskId === null) throw new ReportSubjectMissing();
-      return readAgentTaskUpdateFacts(db, { organizationId, now, agentTaskId, agentKey }) as unknown as Promise<Record<string, unknown>>;
+      return readAgentTaskUpdateFacts(db, { organizationId, now, agentTaskId, agentKey, requestedAt: requestedAt ?? null }) as unknown as Promise<
+        Record<string, unknown>
+      >;
     },
     checkFacts: (facts) => AGENT_REPORT_TASKS[taskKey].factsSchema.parse(facts),
     buildRequest: (facts) => buildTaskUpdateRequest(taskKey, facts as AgentTaskUpdateFacts),
@@ -332,6 +340,26 @@ function taskUpdateTask(taskKey: AgentTaskUpdateTaskKey): WorkerReportTask {
         context.warn(`Rapporto ${report.id}: email proposta, in attesa del consenso${result.queued ? ' (in coda per il tetto giornaliero)' : ''}`);
       } else if (result) {
         context.warn(`Rapporto ${report.id}: email proposta scartata (${result.reasonCode})`);
+      }
+      // Risposte ai messaggi del proprietario (puntata 87): registrate in sola aggiunta, solo con i controlli superati e
+      // solo per i messaggi inviati e ancora senza risposta, in un savepoint (un errore non annulla il completamento). Il
+      // testo resta nel rapporto; nessuno stato del compito cambia, nessuna azione, nessuna notifica.
+      const answers = await recordAgentTaskNoteAnswersSafely(
+        tx,
+        {
+          organizationId: context.organizationId,
+          now: context.now,
+          report: { id: report.id, agentTaskId: report.agentTaskId },
+          facts: context.facts,
+          output: context.output,
+          outputChecks: context.outputChecks,
+        },
+        (error) => context.warn(`Rapporto ${report.id}: risposte ai messaggi non registrate (${error instanceof Error ? error.name : 'errore'})`),
+      );
+      if (answers?.status === 'recorded' && answers.noteIds.length > 0) {
+        context.warn(`Rapporto ${report.id}: risposte registrate su ${answers.noteIds.length} messaggi`);
+      } else if (answers?.status === 'checks_failed') {
+        context.warn(`Rapporto ${report.id}: risposte ai messaggi non registrate (controlli con errori gravi)`);
       }
     },
   };

@@ -12,6 +12,7 @@ import type {
   AgentTaskTransitionResponse,
 } from '@iconweave/contracts';
 import Link from 'next/link';
+import { waitingMessagesText } from '../lib/agent-task-conversation-labels';
 import { reportHref } from '../lib/agent-report-labels';
 import { permissionText } from '../lib/agent-task-action-labels';
 import {
@@ -100,6 +101,11 @@ export function AgentTaskTable({ items }: { items: readonly AgentTaskResponse[] 
                   {item.link && (
                     <span className="ui-cell-detail">
                       {LINK_KIND[item.link.kind].label}: {item.link.title ?? 'senza titolo'}
+                    </span>
+                  )}
+                  {waitingMessagesText(item.waitingMessages) && (
+                    <span className="ui-cell-detail">
+                      <Pill tone="warning">{waitingMessagesText(item.waitingMessages)}</Pill>
                     </span>
                   )}
                 </td>

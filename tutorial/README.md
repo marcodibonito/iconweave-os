@@ -114,5 +114,6 @@ Il prompt ottimizzato si scrive **prima** di eseguire l'operazione, non dopo. La
 | 84 | Il coordinamento tra reparti, misurato | [it](it/puntata-84-coordinamento-misurato.md) | [en](en/episode-84-measured-coordination.md) | Scritta |
 | 85 | Gli agenti chiedono un'azione | [it](it/puntata-85-azioni-proposte.md) | [en](en/episode-85-proposed-actions.md) | Scritta |
 | 86 | Un tetto di spesa per ogni agente | [it](it/puntata-86-tetto-per-agente.md) | [en](en/episode-86-per-agent-cap.md) | Scritta |
+| 87 | La conversazione nel compito | [it](it/puntata-87-conversazione-compito.md) | [en](en/episode-87-task-conversation.md) | Scritta |
 
 L'elenco delle puntate successive segue l'ordine dei passi di sviluppo e si aggiorna man mano.

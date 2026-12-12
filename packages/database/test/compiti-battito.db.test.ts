@@ -139,6 +139,7 @@ const OUTPUT: AgentTaskUpdateOutput = {
   suggestedStatus: 'continua',
   suggestedStatusReason: 'Non ci sono ostacoli nei dati.',
   proposedEmail: null,
+  replies: [],
 };
 
 /** Chiamata al modello dell'agente sul compito di aggiornamento, partita e (se c'è il costo) chiusa. */
@@ -232,6 +233,7 @@ describe('schema', () => {
       'agent_task_action_proposals',
       'agent_task_heartbeat_skips',
       'agent_task_heartbeat_versions',
+      'agent_task_note_answers',
       'agent_task_notes',
       'agent_task_proposals',
       'agent_task_takeovers',
@@ -476,8 +478,8 @@ describe('aggiornamenti sul compito', () => {
     expect(facts.task).toMatchObject({ version: 1, status: 'open', deadline: '2026-11-20', daysToDeadline: 2 });
     expect(facts.task.title).not.toMatch(/Utente/);
     expect(facts.task.description).not.toMatch(/mario@bianchi|1\.200/);
-    expect(facts.notes.items[0]?.text).not.toMatch(/333/);
-    expect(facts.notes).toMatchObject({ total: 1 });
+    expect(facts.messages.items[0]?.text).not.toMatch(/333/);
+    expect(facts.messages).toMatchObject({ total: 1, waiting: 0 });
     expect(facts.spending).toEqual({ maxCostEur: '2.0000', chargedEur: '0.0000', reservedEur: '0.0000', reached: false });
     expect(facts.link).toEqual({ kind: 'lead', title: 'Bianchi Srl' });
     expect(JSON.stringify(facts)).not.toMatch(/Mario/);

@@ -2593,8 +2593,32 @@ e nel riepilogo di Impostazioni (agente all'80% o fermo), tipo nelle notifiche; 
 moduli in `lib/agent-budget-forms.ts`, componenti in `components/agent-budget.tsx` e `agent-budget-form.tsx`; demo in
 `/anteprima-stile`. Lo schema tipizzato è stato completato a mano e confrontato con un `db:pull` su un database usa e
 getta: stessa tabella, il resto del pull cambia solo ordine e classi degli operatori.
-Prove: 4881 senza database (core 1064, governor 172, contratti 576, database 70, integrations 366, API 139, worker 194,
-interfaccia 2300), 2339 su PostgreSQL reale (database 963, integrations 204, API 870, worker 302). Tutto il resto indicato qui
+Conversazione nel compito (12/12/2026, Prompt 1 della puntata 87; scelta del proprietario verso un'autonomia simile a
+Paperclip; baseline sezioni 6 e 16, regole 1, 9 e 11; migrazione 0072 da applicare dal proprietario; nessun messaggio vero
+ancora scritto; pagina vera non aperta nel browser, demo provata a 375 px): il proprietario risponde a un aggiornamento
+dell'agente o gli fa una domanda dentro il compito, e al giro dopo l'agente risponde. La migrazione 0072 aggiunge su
+`agent_task_notes` `reply_to_report_id` (chiave composta; il guardiano vuole un `<agente>.task_update` completato dello
+stesso compito) ed `expects_answer`, e la tabella `agent_task_note_answers` (98 tabelle; sola aggiunta, una risposta per
+messaggio, il guardiano vuole stesso compito, aggiornamento completato con i controlli superati e messaggio scritto prima
+di `requested_at`; evento di dominio `tasks`). I dati di `<agente>.task_update` passano a `schemaVersion` 3 (1 e 2 si
+rileggono): messaggi del proprietario `M1…` (al più 10, prima quelli in attesa, solo quelli scritti prima della richiesta)
+con l'aggiornamento a cui rispondono e se aspettano una risposta; la risposta del modello ha `replies` (0–5, ≤ 800
+caratteri), controlli `UNKNOWN_REF` grave (con numeri inventati e azioni affermate anche nelle risposte) e avviso
+`QUESTION_UNANSWERED`. Nella transazione che completa l'aggiornamento, in un savepoint e solo con i controlli superati, si
+registrano le risposte (`packages/database/src/agent-task-conversation.ts`); il testo resta nel rapporto. Stato del
+messaggio calcolato alla lettura (`waiting`, `answered`, `closed_without_answer`, `none`). Battito: un messaggio in attesa
+scritto dopo l'ultima richiesta rende il compito dovuto al giro dopo anche prima dell'intervallo e non vale
+`NOTHING_NEW`; restano arresto, tetti, modello, deleghe e aggiornamento in corso. Rispondere non cambia stato, non crea
+azioni, niente Telegram. API: `POST /tasks/{id}/notes` con `replyToReportId` (422 `AGENT_TASK_REPLY_NOT_ALLOWED`) ed
+`expectsAnswer`, risposta e stato nelle note e negli aggiornamenti, `GET /tasks/{id}/timeline`, `waitingMessages` e filtro
+`?waiting=true` nei compiti, riepilogo esteso. Interfaccia: scheda «Conversazione» in `/compiti/{id}` (cronologia unica a
+pagine, «Rispondi» con le domande dell'aggiornamento, «Aspetto una risposta», risposta come testo semplice con
+l'avvertenza), segno e filtro `?attesa=true` in `/compiti`, riga in «Da guardare» della Home (in attesa da oltre 24 ore o
+chiusi senza risposta negli ultimi 7 giorni, soglie proposte); etichette in `lib/agent-task-conversation-labels.ts`,
+componenti in `components/agent-task-conversation.tsx`; demo in `/anteprima-stile`. Batteria ostile: scenario
+`agent_task_conversation`.
+Prove: 4904 senza database (core 1065, governor 172, contratti 587, database 70, integrations 366, API 139, worker 195,
+interfaccia 2310), 2355 su PostgreSQL reale (database 971, integrations 204, API 873, worker 307). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

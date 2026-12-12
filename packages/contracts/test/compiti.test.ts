@@ -32,8 +32,9 @@ import {
 const id = '7d4f0c1e-1111-4222-8333-944455556666';
 const other = '7d4f0c1e-1111-4222-8333-944455557777';
 
+const noteId = '7d4f0c1e-1111-4222-8333-944455558888';
 const facts: AgentTaskUpdateFacts = {
-  schemaVersion: 2,
+  schemaVersion: 3,
   today: '2026-11-27',
   agentKey: 'cfo',
   task: {
@@ -48,7 +49,13 @@ const facts: AgentTaskUpdateFacts = {
     mayProposeEmail: false,
   },
   spending: { maxCostEur: '5.0000', chargedEur: '0.4200', reservedEur: '0.0000', reached: false },
-  notes: { total: 1, items: [{ ref: 'N1', at: '2026-11-26T09:00:00.000Z', text: 'Partire dalle commissioni' }] },
+  messages: {
+    total: 1,
+    waiting: 0,
+    items: [
+      { ref: 'M1', noteId, at: '2026-11-26T09:00:00.000Z', text: 'Partire dalle commissioni', replyTo: null, repliesToOlderUpdate: false, expectsAnswer: false, answered: false },
+    ],
+  },
   updates: { total: 0, items: [] },
   link: null,
   emailRecipients: { fingerprint: null, items: [] },
@@ -63,6 +70,7 @@ const output: AgentTaskUpdateOutput = {
   suggestedStatus: 'continua',
   suggestedStatusReason: 'Il lavoro va avanti.',
   proposedEmail: null,
+  replies: [],
 };
 
 describe('compiti: forme delle richieste', () => {
@@ -160,6 +168,8 @@ describe('riscontro dell’audit (puntata 79)', () => {
   });
 });
 
+const V2_NOTES = { total: 1, items: [{ ref: 'N1', at: '2026-11-26T09:00:00.000Z', text: 'Partire dalle commissioni' }] };
+
 describe('email proposta dall’agente (puntata 85)', () => {
   const fingerprint = 'a'.repeat(64);
   const withRecipients: AgentTaskUpdateFacts = {
@@ -194,12 +204,17 @@ describe('email proposta dall’agente (puntata 85)', () => {
     expect(
       agentTaskUpdateFactsSchema.safeParse({ ...withRecipients, emailRecipients: { fingerprint, items: [{ ref: 'R1', role: 'mario@example.it' }] } }).success,
     ).toBe(false);
-    const v1 = { ...facts, schemaVersion: 1, task: { ...facts.task, mayProposeEmail: undefined } } as Record<string, unknown>;
-    const { emailRecipients: _drop, ...v1Facts } = v1;
-    const v1Task = { ...(v1Facts.task as Record<string, unknown>) };
+    // v1 e v2 (con le note «N1»…, prima della puntata 87) si rileggono; un misto di note e messaggi no.
+    const { messages: _m, emailRecipients: _e, ...base } = facts;
+    const v1Task: Record<string, unknown> = { ...base.task };
     delete v1Task.mayProposeEmail;
-    expect(agentTaskUpdateFactsV1Schema.safeParse({ ...v1Facts, task: v1Task }).success).toBe(true);
-    expect(agentTaskUpdateStoredFactsSchema.safeParse({ ...v1Facts, task: v1Task }).success).toBe(true);
+    const v1Facts = { ...base, schemaVersion: 1, task: v1Task, notes: V2_NOTES };
+    expect(agentTaskUpdateFactsV1Schema.safeParse(v1Facts).success).toBe(true);
+    expect(agentTaskUpdateStoredFactsSchema.safeParse(v1Facts).success).toBe(true);
+    const v2Facts = { ...base, schemaVersion: 2, notes: V2_NOTES, emailRecipients: facts.emailRecipients };
+    expect(agentTaskUpdateStoredFactsSchema.safeParse(v2Facts).success).toBe(true);
+    expect(agentTaskUpdateFactsSchema.safeParse(v2Facts).success).toBe(false);
+    expect(agentTaskUpdateStoredFactsSchema.safeParse({ ...v2Facts, messages: facts.messages }).success).toBe(false);
     expect(agentTaskUpdateStoredFactsSchema.safeParse(withRecipients).success).toBe(true);
   });
 
@@ -217,7 +232,7 @@ describe('email proposta dall’agente (puntata 85)', () => {
   it('controlli dell’email: condizioni commerciali, impegni, rifiuti e dati di contatto sono gravi', () => {
     const ok = checkAgentTaskUpdate({ ...output, proposedEmail: email }, withRecipients);
     expect(ok.passed).toBe(true);
-    expect(ok.results.map((r) => r.check)).toEqual(['numbers', 'actions', 'email_terms', 'email_contacts']);
+    expect(ok.results.map((r) => r.check)).toEqual(['numbers', 'actions', 'email_terms', 'email_contacts', 'reply_refs', 'questions_answered']);
     const price = checkAgentTaskUpdate({ ...output, proposedEmail: { ...email, body: 'Il prezzo è basso, con uno sconto speciale.' } }, withRecipients);
     expect(price.graveErrors).toEqual(['COMMERCIAL_TERMS']);
     const promise = checkAgentTaskUpdate({ ...output, proposedEmail: { ...email, body: 'Le garantiamo la consegna entro venerdì.' } }, withRecipients);
@@ -238,6 +253,6 @@ describe('email proposta dall’agente (puntata 85)', () => {
 
   it('i controlli salvati prima (due voci) si leggono ancora', () => {
     const old = { results: checkAgentTaskUpdate(output, facts).results.slice(0, 2), graveErrors: [], passed: true };
-    expect(parseAgentReportChecks('cfo.task_update', old)).toEqual(old);
+    expect(parseAgentReportChecks('cfo.task_update', old)).toEqual({ ...old, warnings: [] });
   });
 });

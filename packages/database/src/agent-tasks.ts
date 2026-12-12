@@ -21,6 +21,7 @@ import {
   leads,
   opportunities,
 } from './generated/schema.js';
+import { isReplyableUpdate } from './agent-task-conversation.js';
 import type { Database } from './index.js';
 
 // Compiti degli agenti, note e battito (migrazione 0060). Le scritture tengono insieme la riga e la sua storia nella
@@ -313,10 +314,22 @@ export async function transitionAgentTask(
   });
 }
 
-/** Nota del proprietario su un compito non concluso. Null se il compito non c'è nell'azienda. */
+/**
+ * Nota (messaggio) del proprietario su un compito non concluso. Null se il compito non c'è nell'azienda. Dalla puntata 87
+ * può rispondere a un aggiornamento completato dello stesso compito (`replyToReportId`, altrimenti
+ * `AGENT_TASK_REPLY_NOT_ALLOWED` sul campo) e chiedere una risposta (`expectsAnswer`).
+ */
 export async function addAgentTaskNote(
   db: Database,
-  input: { organizationId: string; taskId: string; userId: string; body: string; now: Date },
+  input: {
+    organizationId: string;
+    taskId: string;
+    userId: string;
+    body: string;
+    now: Date;
+    replyToReportId?: string | null;
+    expectsAnswer?: boolean;
+  },
 ): Promise<AgentTaskNoteRow | null> {
   return db.transaction(async (tx) => {
     const [task] = await tx
@@ -329,9 +342,21 @@ export async function addAgentTaskNote(
     if (FINAL_AGENT_TASK_STATUSES.includes(task.status as AgentTaskStatus)) {
       throw new AgentTaskError('AGENT_TASK_CLOSED', 'Il compito è concluso: niente note nuove.');
     }
+    const replyTo = input.replyToReportId ?? null;
+    if (replyTo !== null && !(await isReplyableUpdate(tx, input.organizationId, input.taskId, replyTo))) {
+      throw new AgentTaskError('AGENT_TASK_REPLY_NOT_ALLOWED', 'Si risponde solo a un aggiornamento completato di questo compito.', 'replyToReportId');
+    }
     const [row] = await tx
       .insert(agentTaskNotes)
-      .values({ organizationId: input.organizationId, agentTaskId: input.taskId, body: input.body, createdBy: input.userId, createdAt: input.now.toISOString() })
+      .values({
+        organizationId: input.organizationId,
+        agentTaskId: input.taskId,
+        body: input.body,
+        createdBy: input.userId,
+        createdAt: input.now.toISOString(),
+        replyToReportId: replyTo,
+        expectsAnswer: input.expectsAnswer ?? false,
+      })
       .returning();
     return row ?? null;
   });

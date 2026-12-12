@@ -2258,6 +2258,13 @@ a.inv-month:hover { background: var(--surface-hover); }
 .report-finding-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 /* Dossier dell'iniziativa: «non procedere» segnato sul bordo, fonti citate che vanno a capo tra le parole. */
 .report-finding.dossier-stop { box-shadow: inset 0.25rem 0 0 var(--danger-mark); }
+/* Conversazione nel compito (puntata 87): messaggi del proprietario e aggiornamenti dell'agente distinti dal segno a
+   sinistra, risposta dell'agente rientrata sotto il messaggio; testi che vanno a capo, nessuno scorrimento orizzontale. */
+.task-timeline { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-3); }
+.task-timeline .report-finding { overflow-wrap: anywhere; }
+.task-timeline-message { box-shadow: inset 0.25rem 0 0 var(--base); }
+.task-timeline-update { box-shadow: inset 0.25rem 0 0 var(--text-3); }
+.task-answer { margin-top: var(--space-2); padding-left: var(--space-3); border-left: 2px solid var(--divider); }
 .dossier-sources { display: block; overflow-wrap: anywhere; }
 .report-suggestions { display: grid; gap: var(--space-1); margin: 0; padding-left: 1.25rem; }
 /* Proposte di compito del CEO: titolo della proposta in risalto; in /compiti il gruppo «Proposti dal CEO» in schede

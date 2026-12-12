@@ -14,6 +14,8 @@ describe('costanti dei compiti: contratti = core', () => {
     expect([...contracts.HEARTBEAT_INTERVAL_VALUES]).toEqual([...core.HEARTBEAT_INTERVALS]);
     expect([...contracts.HEARTBEAT_SKIP_CODE_VALUES]).toEqual([...core.HEARTBEAT_SKIP_CODES]);
     expect({ ...contracts.AGENT_TASK_TEXT_LIMITS }).toEqual({ ...core.AGENT_TASK_LIMITS });
+    // stati finali dello stato del messaggio (puntata 87)
+    expect([...contracts.AGENT_TASK_FINAL_STATUSES]).toEqual([...core.FINAL_AGENT_TASK_STATUSES]);
   });
 
   it('i compiti di aggiornamento sono nel registro dei modelli e tra i rapporti, mai pianificabili', () => {

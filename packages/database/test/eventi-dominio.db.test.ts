@@ -151,6 +151,7 @@ describe('trigger', () => {
     expect(tables).toEqual([
       'agent_reports',
       'agent_task_action_proposals',
+      'agent_task_note_answers',
       'agent_task_notes',
       'agent_task_proposals',
       'agent_task_takeovers',

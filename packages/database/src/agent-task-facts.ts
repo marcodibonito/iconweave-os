@@ -18,7 +18,8 @@ import {
 } from '@iconweave/core';
 import { and, desc, eq, sql } from 'drizzle-orm';
 import { agentTaskLinkOf, readAgentTaskSpending } from './agent-tasks.js';
-import { agentReports, agentTaskNotes, agentTasks, clients, initiatives, leads, opportunities } from './generated/schema.js';
+import { readAgentTaskMessagesBefore } from './agent-task-conversation.js';
+import { agentReports, agentTasks, clients, initiatives, leads, opportunities } from './generated/schema.js';
 import type { Database } from './index.js';
 import { readAgentTaskRecipients } from './outbound-recipients.js';
 import { cleanReportText } from './weekly-review-facts.js';
@@ -31,6 +32,10 @@ import { cleanReportText } from './weekly-review-facts.js';
 // contatto; di un cliente il nome solo se è un'azienda. Mai email, telefoni, partite IVA, IBAN né importi delle fatture.
 // Dalla puntata 85 (versione 2) anche il permesso di proporre un'email e, solo se acceso, i destinatari ammessi del
 // collegamento come «R1»… col solo ruolo in parole (la stessa regola di `GET /outbound-emails/recipients`).
+// Dalla puntata 87 (versione 3) le note diventano i messaggi del proprietario «M1»…: solo quelli scritti PRIMA della
+// richiesta dell'aggiornamento (l'agente risponde solo a ciò che può vedere; il database lo ricontrolla), al più 10, con
+// la precedenza a quelli in attesa di risposta; per ciascuno l'aggiornamento a cui risponde («U…» se è tra quelli inviati),
+// se aspetta una risposta e se l'ha già. Gli aggiornamenti precedenti portano anche le loro domande.
 
 /** Compito sparito (o di un'altra azienda): nulla parte verso il modello. */
 export class AgentTaskSubjectMissing extends Error {
@@ -63,9 +68,17 @@ const euro4 = (text: string): string => formatEurAmount(parseEurAmount(text));
 
 export async function readAgentTaskUpdateFacts(
   db: Database,
-  input: { organizationId: string; now: Date; agentTaskId: string; agentKey: AgentTaskAgentKey },
+  input: {
+    organizationId: string;
+    now: Date;
+    agentTaskId: string;
+    agentKey: AgentTaskAgentKey;
+    /** Richiesta dell'aggiornamento: escono solo i messaggi scritti prima (senza, quelli scritti prima di adesso). */
+    requestedAt?: Date | null;
+  },
 ): Promise<AgentTaskUpdateFacts> {
   const { organizationId, now, agentTaskId } = input;
+  const before = input.requestedAt ?? now;
   return db.transaction(
     async (tx) => {
       const [task] = await tx
@@ -80,20 +93,11 @@ export async function readAgentTaskUpdateFacts(
       const userRows = await tx.execute<{ full_name: string }>(sql`select full_name from users where organization_id = ${organizationId}`);
       const names = [...userRows].map((row) => row.full_name);
 
-      const [spendingMap, noteRows, [noteCount], updateRows] = await Promise.all([
+      const [spendingMap, messages, updateRows] = await Promise.all([
         readAgentTaskSpending(tx, organizationId, [agentTaskId]),
+        readAgentTaskMessagesBefore(tx, { organizationId, taskId: agentTaskId, before, limit: L.notes }),
         tx
-          .select({ body: agentTaskNotes.body, createdAt: agentTaskNotes.createdAt })
-          .from(agentTaskNotes)
-          .where(and(eq(agentTaskNotes.organizationId, organizationId), eq(agentTaskNotes.agentTaskId, agentTaskId)))
-          .orderBy(desc(agentTaskNotes.createdAt), desc(agentTaskNotes.id))
-          .limit(L.notes),
-        tx
-          .select({ n: sql<number>`count(*)::int` })
-          .from(agentTaskNotes)
-          .where(and(eq(agentTaskNotes.organizationId, organizationId), eq(agentTaskNotes.agentTaskId, agentTaskId))),
-        tx
-          .select({ output: agentReports.output, outputChecks: agentReports.outputChecks, finishedAt: agentReports.finishedAt })
+          .select({ id: agentReports.id, output: agentReports.output, outputChecks: agentReports.outputChecks, finishedAt: agentReports.finishedAt })
           .from(agentReports)
           .where(
             and(
@@ -115,8 +119,10 @@ export async function readAgentTaskUpdateFacts(
         const parsed = agentTaskUpdateStoredOutputSchema.safeParse(row.output);
         const checks = parseAgentTaskUpdateChecks(row.outputChecks);
         if (!parsed.success || !checks?.passed || row.finishedAt === null) return [];
-        return [{ output: parsed.data, finishedAt: new Date(row.finishedAt) }];
+        return [{ id: row.id, output: parsed.data, finishedAt: new Date(row.finishedAt) }];
       });
+      const sentUpdates = usable.slice(0, L.updates);
+      const updateRef = new Map(sentUpdates.map((update, index) => [update.id, `U${index + 1}`]));
 
       const link = agentTaskLinkOf(task);
       let linkTitle: string | null = null;
@@ -144,22 +150,34 @@ export async function readAgentTaskUpdateFacts(
           reservedEur: euro4(spending.reservedEur),
           reached: max !== null && charged + reserved >= max,
         },
-        notes: {
-          total: noteCount?.n ?? 0,
-          items: noteRows.map((note, index) => ({
-            ref: `N${index + 1}`,
-            at: new Date(note.createdAt).toISOString(),
-            text: cleanReportText(note.body, L.note, names).text ?? '',
-          })),
+        messages: {
+          total: messages.total,
+          waiting: messages.waiting,
+          items: messages.rows.map((note, index) => {
+            const replyTo = note.replyToReportId === null ? null : (updateRef.get(note.replyToReportId) ?? null);
+            return {
+              ref: `M${index + 1}`,
+              noteId: note.id,
+              at: new Date(note.createdAt).toISOString(),
+              text: cleanReportText(note.body, L.note, names).text ?? '',
+              replyTo,
+              repliesToOlderUpdate: note.replyToReportId !== null && replyTo === null,
+              expectsAnswer: note.expectsAnswer,
+              answered: note.answered,
+            };
+          }),
         },
         updates: {
           total: usable.length,
-          items: usable.slice(0, L.updates).map((update, index) => ({
+          items: sentUpdates.map((update, index) => ({
             ref: `U${index + 1}`,
             at: update.finishedAt.toISOString(),
             summary: cleanReportText(update.output.summary, L.updateText, names).text ?? '',
             nextStep: cleanReportText(update.output.nextStep, L.updateText, names).text ?? '',
             suggestedStatus: update.output.suggestedStatus,
+            questions: update.output.questions
+              .slice(0, L.updateQuestions)
+              .map((question) => cleanReportText(question, L.updateQuestion, names).text ?? ''),
           })),
         },
         link: link ? { kind: link.kind, title: linkTitle === null ? null : cleanReportText(linkTitle, L.linkTitle, names).text } : null,

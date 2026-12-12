@@ -978,6 +978,22 @@ Stato: deciso dal proprietario.
   - Quando D04 sarà decisa, `POST /actions` riceverà le richieste degli agenti con il loro token e passerà dal Governor e
     dal Tool Gateway come ogni altra azione.
 
+## Conversazione nel compito (12 dicembre 2026)
+
+Stato: realizzata (puntata 87); migrazione 0072 da applicare dal proprietario; nessun messaggio vero ancora scritto.
+
+- **Contesto.** Il proprietario scriveva note libere sui compiti e l'agente faceva domande nei suoi aggiornamenti, ma una
+  domanda e la sua risposta non erano collegate. Per guidare un agente che lavora da solo serve una conversazione.
+- **Decisione.** Una nota del proprietario può rispondere a un aggiornamento preciso e chiedere una risposta. L'agente
+  riceve i messaggi come dati (M1…) e risponde con `replies`; il codice registra in sola aggiunta quale aggiornamento ha
+  risposto a quale messaggio, solo con i controlli superati. Un messaggio in attesa anticipa il battito al giro dopo.
+- **Conseguenze.**
+  - Rispondere non cambia lo stato del compito, non crea azioni e non va su Telegram; arresto, tetti e deleghe valgono.
+  - Lo stato del messaggio (in attesa, con risposta, chiuso senza risposta) si calcola alla lettura.
+  - Da confermare: all'agente arrivano solo i messaggi scritti prima della richiesta, al più 10 con quelli in attesa per
+    primi; una risposta conta solo se l'aggiornamento ha i controlli superati; un messaggio già visto non fa ripartire il
+    battito; soglie della Home proposte (in attesa da oltre 24 ore, chiusi senza risposta negli ultimi 7 giorni).
+
 ## Tetto di spesa mensile per agente (12 dicembre 2026)
 
 Stato: realizzata (puntata 86); migrazione 0071 da applicare dal proprietario; nessun tetto per agente ancora fissato.

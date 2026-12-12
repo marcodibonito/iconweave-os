@@ -76,7 +76,7 @@ describe('compiti: testo semplice', () => {
   it('avviso di aggiornamento superato: versione e note nuove', () => {
     expect(updateStaleness(DEMO_UPDATE.input, { version: 3, noteCount: 2 })).toEqual([
       'Il compito è cambiato dopo l’aggiornamento (versione 2, adesso 3).',
-      'C’è una nota nuova.',
+      'C’è un messaggio nuovo.',
     ]);
     expect(updateStaleness(DEMO_UPDATE.input, { version: 2, noteCount: 1 })).toEqual([]);
     expect(updateStaleness(null, { version: 2, noteCount: 1 })).toEqual([]);

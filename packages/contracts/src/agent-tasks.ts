@@ -86,6 +86,8 @@ export const AGENT_TASK_ERROR_CODES = [
   // presa in carico (puntata 80): il compito non è stato aperto con una delega, o è già stato preso in carico
   'AGENT_TASK_NOT_DELEGATED',
   'AGENT_TASK_ALREADY_TAKEN_OVER',
+  // conversazione nel compito (puntata 87): `replyToReportId` non è un aggiornamento completato di questo compito
+  'AGENT_TASK_REPLY_NOT_ALLOWED',
 ] as const;
 export type AgentTaskErrorCode = (typeof AGENT_TASK_ERROR_CODES)[number];
 
@@ -196,19 +198,35 @@ export const agentTaskAcceptSchema = agentTaskTransitionSchema.extend({
 });
 export type AgentTaskAcceptInput = z.input<typeof agentTaskAcceptSchema>;
 
-export const agentTaskNoteCreateSchema = z.strictObject({ body: requiredText(L.note) });
+/**
+ * Messaggio del proprietario sul compito (puntata 87). Può rispondere a un aggiornamento completato dello stesso compito
+ * (`replyToReportId`, controllato dall'API e dal database: altrimenti 422 sul campo) e può chiedere una risposta
+ * all'agente (`expectsAnswer`): il battito, se acceso, chiede allora un aggiornamento al giro successivo.
+ */
+export const agentTaskNoteCreateSchema = z.strictObject({
+  body: requiredText(L.note),
+  replyToReportId: optionalField(idSchema),
+  expectsAnswer: z.boolean('Aspetto una risposta: sì o no').default(false),
+});
 export type AgentTaskNoteCreateRequest = z.output<typeof agentTaskNoteCreateSchema>;
+export type AgentTaskNoteCreateInput = z.input<typeof agentTaskNoteCreateSchema>;
 
 export const agentTaskListQuerySchema = z.strictObject({
   ...listQueryShape,
   status: z.enum(AGENT_TASK_STATUSES, 'Filtro dello stato non valido').optional(),
   agentKey: z.enum(AGENT_TASK_AGENT_KEYS, "Filtro dell'agente non valido: ceo, cfo, cmo, cto o rnd").optional(),
   origin: z.enum(AGENT_TASK_ORIGINS, "Filtro dell'origine non valido: owner o ceo").optional(),
+  /** Solo i compiti con almeno un messaggio del proprietario in attesa di risposta (puntata 87). */
+  waiting: z.enum(['true'], 'Filtro dei messaggi in attesa non valido: true').optional(),
 });
 export type AgentTaskListQuery = z.output<typeof agentTaskListQuerySchema>;
 
 export const agentTaskNoteListQuerySchema = z.strictObject({ limit: listQueryShape.limit, offset: listQueryShape.offset });
 export type AgentTaskNoteListQuery = z.output<typeof agentTaskNoteListQuerySchema>;
+
+/** Cronologia del compito (messaggi e aggiornamenti in ordine di tempo, dal più recente): la regola comune degli elenchi. */
+export const agentTaskTimelineQuerySchema = z.strictObject({ limit: listQueryShape.limit, offset: listQueryShape.offset });
+export type AgentTaskTimelineQuery = z.output<typeof agentTaskTimelineQuerySchema>;
 
 /**
  * Cambio del battito: una versione nuova (sola aggiunta) con il compare-and-set sulla versione letta (0 se mai
@@ -276,6 +294,12 @@ export interface AgentTaskProposedByResponse {
 export interface AgentTaskSummaryResponse {
   /** Compiti proposti dal CEO in attesa della decisione del proprietario. */
   proposed: number;
+  /** Messaggi del proprietario in attesa di risposta, su compiti non conclusi (puntata 87). */
+  waitingMessages: number;
+  /** Di questi, quelli scritti da oltre `AGENT_TASK_MESSAGE_WAITING_ALERT_HOURS` ore. */
+  waitingMessagesOverdue: number;
+  /** Messaggi chiusi senza risposta (il compito si è concluso prima) negli ultimi `AGENT_TASK_MESSAGE_CLOSED_ALERT_DAYS` giorni. */
+  closedWithoutAnswerRecent: number;
 }
 
 export interface AgentTaskResponse {
@@ -298,6 +322,8 @@ export interface AgentTaskResponse {
   createdAt: string;
   updatedAt: string;
   noteCount: number;
+  /** Messaggi del proprietario in attesa di risposta (puntata 87); 0 su un compito concluso. */
+  waitingMessages: number;
   spending: AgentTaskSpendingResponse;
   lastUpdate: AgentTaskLastUpdate | null;
   /** Rapporto del CEO che lo ha proposto (solo origine `ceo`). */
@@ -348,12 +374,58 @@ export interface AgentTaskDetailResponse extends AgentTaskResponse {
   heartbeat: AgentTaskHeartbeatState;
 }
 
+/** Risposta dell'agente a un messaggio (puntata 87): il testo l'ha scritto un modello e sta solo nel rapporto. */
+export interface AgentTaskNoteAnswerResponse {
+  reportId: string;
+  answeredAt: string;
+  /** Testo della risposta letto dal rapporto (testo semplice); null se non si rilegge. */
+  text: string | null;
+}
+
 export interface AgentTaskNoteResponse {
   id: string;
   body: string;
   createdBy: string;
   createdAt: string;
+  /** Aggiornamento a cui il messaggio risponde (null se nessuno). */
+  replyToReportId: string | null;
+  expectsAnswer: boolean;
+  answer: AgentTaskNoteAnswerResponse | null;
+  /** Stato del messaggio, calcolato alla lettura (`agentTaskMessageState`). */
+  answerState: AgentTaskMessageState;
 }
+
+/** Risposta dell'agente in un aggiornamento, col messaggio risolto (null se il riferimento non è nei dati inviati). */
+export interface AgentTaskReplyResponse {
+  messageRef: string;
+  noteId: string | null;
+  answer: string;
+  /** La risposta è stata registrata sul messaggio (controlli superati, messaggio ancora senza risposta). */
+  recorded: boolean;
+}
+
+/** Aggiornamento nella cronologia del compito. */
+export interface AgentTaskTimelineUpdate {
+  id: string;
+  status: AgentTaskLastUpdate['status'];
+  origin: AgentTaskLastUpdate['origin'];
+  requestedAt: string;
+  finishedAt: string | null;
+  /** Sintesi del modello (testo semplice), solo se completato e leggibile. */
+  summary: string | null;
+  /** Domande del modello per il proprietario. */
+  questions: string[];
+  replies: AgentTaskReplyResponse[];
+  /** Controlli superati (null se non completato o senza controlli). */
+  checksPassed: boolean | null;
+  outcomeCode: string | null;
+}
+
+export type AgentTaskTimelineItem =
+  | { kind: 'message'; at: string; message: AgentTaskNoteResponse }
+  | { kind: 'update'; at: string; update: AgentTaskTimelineUpdate };
+
+export type AgentTaskTimelineResponse = ListResponse<AgentTaskTimelineItem>;
 
 export type AgentTaskListResponse = ListResponse<AgentTaskResponse>;
 export type AgentTaskNoteListResponse = ListResponse<AgentTaskNoteResponse>;
@@ -406,6 +478,38 @@ export interface AgentTaskHeartbeatResponse {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
+// Conversazione nel compito (migrazione 0072, puntata 87)
+// ---------------------------------------------------------------------------------------------------------------
+
+/**
+ * Stato di un messaggio del proprietario, calcolato alla lettura e mai salvato:
+ * - `waiting`: aspetta una risposta e non l'ha ancora, sul compito non concluso;
+ * - `answered`: un aggiornamento con i controlli superati gli ha risposto (anche se non la chiedeva);
+ * - `closed_without_answer`: aspettava una risposta e il compito si è concluso, respinto o annullato prima;
+ * - `none`: non chiedeva una risposta e non ne ha.
+ */
+export const AGENT_TASK_MESSAGE_STATES = ['waiting', 'answered', 'closed_without_answer', 'none'] as const;
+export type AgentTaskMessageState = (typeof AGENT_TASK_MESSAGE_STATES)[number];
+
+/** Stati finali del compito (copia di `FINAL_AGENT_TASK_STATUSES` di core, controllata da una prova). */
+export const AGENT_TASK_FINAL_STATUSES: readonly AgentTaskStatus[] = ['done', 'rejected', 'cancelled'];
+
+export function agentTaskMessageState(input: { expectsAnswer: boolean; answered: boolean; taskStatus: AgentTaskStatus }): AgentTaskMessageState {
+  if (input.answered) return 'answered';
+  if (!input.expectsAnswer) return 'none';
+  return AGENT_TASK_FINAL_STATUSES.includes(input.taskStatus) ? 'closed_without_answer' : 'waiting';
+}
+
+/** Soglie (proposte) della riga «Da guardare» della Home: in attesa da oltre 24 ore, chiusi senza risposta negli ultimi 7 giorni. */
+export const AGENT_TASK_MESSAGE_WAITING_ALERT_HOURS = 24;
+export const AGENT_TASK_MESSAGE_CLOSED_ALERT_DAYS = 7;
+
+/** Riferimento di un messaggio nei dati dell'aggiornamento: «M1», «M2»… */
+export const AGENT_TASK_MESSAGE_REF = /^M\d{1,2}$/;
+/** Riferimento di un aggiornamento precedente nei dati: «U1»… */
+export const AGENT_TASK_UPDATE_REF = /^U\d$/;
+
+// ---------------------------------------------------------------------------------------------------------------
 // Aggiornamento dell'agente: dati in ingresso (forma chiusa), risposta, controlli
 // ---------------------------------------------------------------------------------------------------------------
 
@@ -413,10 +517,14 @@ export interface AgentTaskHeartbeatResponse {
 export const AGENT_TASK_UPDATE_INPUT_LIMITS = Object.freeze({
   title: 200,
   description: 2000,
+  /** Note (versioni 1 e 2) e messaggi (versione 3) inviati al più: quelli in attesa di risposta hanno la precedenza. */
   notes: 10,
   note: 800,
   updates: 5,
   updateText: 600,
+  /** Domande di un aggiornamento precedente riportate nei dati (versione 3). */
+  updateQuestions: 5,
+  updateQuestion: 300,
   linkTitle: 200,
 });
 const IL = AGENT_TASK_UPDATE_INPUT_LIMITS;
@@ -488,49 +596,141 @@ const factsShapeV1 = {
 export const agentTaskUpdateFactsV1Schema = z.strictObject({ schemaVersion: z.literal(1), ...factsShapeV1 });
 export type AgentTaskUpdateFactsV1 = z.output<typeof agentTaskUpdateFactsV1Schema>;
 
-/** Versione dei dati di adesso (puntata 85: permesso di proporre email e destinatari ammessi). */
-export const AGENT_TASK_UPDATE_FACTS_SCHEMA_VERSION = 2;
+const emailTaskShape = {
+  ...taskShapeV1,
+  /** Il proprietario permette all'agente di proporre un'email (sempre da approvare). */
+  mayProposeEmail: z.boolean(),
+};
+
+/**
+ * Destinatari che l'agente può indicare in un'email proposta: vuoto se il permesso è spento o il collegamento non ha
+ * indirizzi. Solo il riferimento e il ruolo in parole; `fingerprint` è l'impronta dei record (tipo e identificativo,
+ * mai l'indirizzo), che il codice ricontrolla quando l'aggiornamento si completa.
+ */
+const emailRecipientsShape = z.strictObject({
+  fingerprint: z.string().regex(/^[0-9a-f]{64}$/).nullable(),
+  items: z
+    .array(z.strictObject({ ref: z.string().regex(AGENT_TASK_EMAIL_RECIPIENT_REF), role: z.enum(AGENT_TASK_EMAIL_RECIPIENT_ROLES) }))
+    .max(AGENT_TASK_EMAIL_MAX_RECIPIENTS),
+});
+
+type EmailFactsShape = { task: { mayProposeEmail: boolean }; emailRecipients: { fingerprint: string | null; items: { ref: string }[] } };
+
+function refineEmailRecipients(value: EmailFactsShape, ctx: z.RefinementCtx): void {
+  const items = value.emailRecipients.items;
+  if (!value.task.mayProposeEmail && items.length > 0) {
+    ctx.addIssue({ code: 'custom', path: ['emailRecipients'], message: 'Senza permesso nessun destinatario' });
+  }
+  if ((items.length > 0) !== (value.emailRecipients.fingerprint !== null)) {
+    ctx.addIssue({ code: 'custom', path: ['emailRecipients', 'fingerprint'], message: 'Impronta solo con i destinatari' });
+  }
+  items.forEach((item, index) => {
+    if (item.ref !== `R${index + 1}`) ctx.addIssue({ code: 'custom', path: ['emailRecipients', 'items', index, 'ref'], message: 'Riferimenti in fila' });
+  });
+}
+
+/** Dati degli aggiornamenti scritti dall'11 al 12/12/2026 (puntata 85): permesso di proporre email e destinatari ammessi. */
+export const agentTaskUpdateFactsV2Schema = z
+  .strictObject({
+    schemaVersion: z.literal(2),
+    ...factsShapeV1,
+    task: z.strictObject(emailTaskShape),
+    emailRecipients: emailRecipientsShape,
+  })
+  .superRefine(refineEmailRecipients);
+export type AgentTaskUpdateFactsV2 = z.output<typeof agentTaskUpdateFactsV2Schema>;
+
+/**
+ * Versione dei dati di adesso (puntata 87): i messaggi del proprietario «M1»… al posto delle note «N1»… (con
+ * l'aggiornamento a cui rispondono, se chiedono una risposta e se l'hanno già) e le domande degli aggiornamenti
+ * precedenti.
+ */
+export const AGENT_TASK_UPDATE_FACTS_SCHEMA_VERSION = 3;
+
+const messageItemSchema = z.strictObject({
+  ref: z.string().regex(AGENT_TASK_MESSAGE_REF),
+  /** Identificativo del messaggio: serve solo al codice per registrare la risposta; il modello usa il riferimento. */
+  noteId: z.uuid(),
+  at: instant,
+  text: limitedText(IL.note),
+  /** Aggiornamento a cui il messaggio risponde, se è tra quelli inviati («U1»…). */
+  replyTo: z.string().regex(AGENT_TASK_UPDATE_REF).nullable(),
+  /** Risponde a un aggiornamento che non è tra quelli inviati (più vecchio, o con errori gravi). */
+  repliesToOlderUpdate: z.boolean(),
+  /** Il proprietario aspetta una risposta. */
+  expectsAnswer: z.boolean(),
+  /** Ha già una risposta registrata. */
+  answered: z.boolean(),
+});
 
 export const agentTaskUpdateFactsSchema = z
   .strictObject({
     schemaVersion: z.literal(AGENT_TASK_UPDATE_FACTS_SCHEMA_VERSION),
-    ...factsShapeV1,
-    task: z.strictObject({
-      ...taskShapeV1,
-      /** Il proprietario permette all'agente di proporre un'email (sempre da approvare). */
-      mayProposeEmail: z.boolean(),
+    today: factsShapeV1.today,
+    agentKey: factsShapeV1.agentKey,
+    task: z.strictObject(emailTaskShape),
+    spending: factsShapeV1.spending,
+    messages: z.strictObject({
+      /** Messaggi in tutto, scritti prima della richiesta dell'aggiornamento (serve a «nulla di nuovo»). */
+      total: count,
+      /** Messaggi in attesa di risposta, in tutto (anche quelli non inviati per il tetto). */
+      waiting: count,
+      items: z.array(messageItemSchema).max(IL.notes),
     }),
-    /**
-     * Destinatari che l'agente può indicare in un'email proposta: vuoto se il permesso è spento o il collegamento non ha
-     * indirizzi. Solo il riferimento e il ruolo in parole; `fingerprint` è l'impronta dei record (tipo e identificativo,
-     * mai l'indirizzo), che il codice ricontrolla quando l'aggiornamento si completa.
-     */
-    emailRecipients: z.strictObject({
-      fingerprint: z.string().regex(/^[0-9a-f]{64}$/).nullable(),
+    updates: z.strictObject({
+      /** Aggiornamenti completati con i controlli superati, in tutto. */
+      total: count,
       items: z
-        .array(z.strictObject({ ref: z.string().regex(AGENT_TASK_EMAIL_RECIPIENT_REF), role: z.enum(AGENT_TASK_EMAIL_RECIPIENT_ROLES) }))
-        .max(AGENT_TASK_EMAIL_MAX_RECIPIENTS),
+        .array(
+          z.strictObject({
+            ref: z.string().regex(AGENT_TASK_UPDATE_REF),
+            at: instant,
+            summary: limitedText(IL.updateText),
+            nextStep: limitedText(IL.updateText),
+            suggestedStatus: z.enum(AGENT_TASK_SUGGESTED_STATUSES),
+            /** Le domande che quell'aggiornamento faceva al proprietario. */
+            questions: z.array(limitedText(IL.updateQuestion)).max(IL.updateQuestions),
+          }),
+        )
+        .max(IL.updates),
     }),
+    link: factsShapeV1.link,
+    emailRecipients: emailRecipientsShape,
   })
   .superRefine((value, ctx) => {
-    const items = value.emailRecipients.items;
-    if (!value.task.mayProposeEmail && items.length > 0) {
-      ctx.addIssue({ code: 'custom', path: ['emailRecipients'], message: 'Senza permesso nessun destinatario' });
-    }
-    if ((items.length > 0) !== (value.emailRecipients.fingerprint !== null)) {
-      ctx.addIssue({ code: 'custom', path: ['emailRecipients', 'fingerprint'], message: 'Impronta solo con i destinatari' });
-    }
-    items.forEach((item, index) => {
-      if (item.ref !== `R${index + 1}`) ctx.addIssue({ code: 'custom', path: ['emailRecipients', 'items', index, 'ref'], message: 'Riferimenti in fila' });
+    refineEmailRecipients(value, ctx);
+    value.messages.items.forEach((item, index) => {
+      if (item.ref !== `M${index + 1}`) ctx.addIssue({ code: 'custom', path: ['messages', 'items', index, 'ref'], message: 'Riferimenti in fila' });
+    });
+    const updateRefs = new Set(value.updates.items.map((item) => item.ref));
+    value.messages.items.forEach((item, index) => {
+      if (item.replyTo !== null && !updateRefs.has(item.replyTo)) {
+        ctx.addIssue({ code: 'custom', path: ['messages', 'items', index, 'replyTo'], message: 'Aggiornamento non tra quelli inviati' });
+      }
+      if (item.replyTo !== null && item.repliesToOlderUpdate) {
+        ctx.addIssue({ code: 'custom', path: ['messages', 'items', index, 'repliesToOlderUpdate'], message: 'O inviato, o più vecchio' });
+      }
     });
   });
 export type AgentTaskUpdateFacts = z.output<typeof agentTaskUpdateFactsSchema>;
-export const AGENT_TASK_UPDATE_DATA_GROUPS = [...Object.keys(factsShapeV1), 'emailRecipients'] as (keyof AgentTaskUpdateFacts)[];
+export type AgentTaskUpdateMessageFact = AgentTaskUpdateFacts['messages']['items'][number];
+export const AGENT_TASK_UPDATE_DATA_GROUPS = ['today', 'agentKey', 'task', 'spending', 'messages', 'updates', 'link', 'emailRecipients'] as (keyof AgentTaskUpdateFacts)[];
 export type AgentTaskUpdateDataGroup = keyof AgentTaskUpdateFacts;
 
-/** Dati salvati di qualunque versione (per rileggere gli aggiornamenti scritti prima della puntata 85). */
-export const agentTaskUpdateStoredFactsSchema = z.discriminatedUnion('schemaVersion', [agentTaskUpdateFactsV1Schema, agentTaskUpdateFactsSchema]);
+/** Dati salvati di qualunque versione (per rileggere gli aggiornamenti scritti prima delle puntate 85 e 87). */
+export const agentTaskUpdateStoredFactsSchema = z.discriminatedUnion('schemaVersion', [
+  agentTaskUpdateFactsV1Schema,
+  agentTaskUpdateFactsV2Schema,
+  agentTaskUpdateFactsSchema,
+]);
 export type AgentTaskUpdateStoredFacts = z.output<typeof agentTaskUpdateStoredFactsSchema>;
+
+/** Messaggi inviati in un aggiornamento (solo dati della versione 3; le versioni precedenti non li hanno). */
+export function agentTaskUpdateMessagesOf(facts: unknown): AgentTaskUpdateMessageFact[] {
+  const parsed = agentTaskUpdateFactsSchema.safeParse(facts);
+  return parsed.success ? parsed.data.messages.items : [];
+}
+
 
 export const AGENT_TASK_UPDATE_LIMITS = {
   summary: 600,
@@ -541,6 +741,9 @@ export const AGENT_TASK_UPDATE_LIMITS = {
   obstacles: 5,
   obstacle: 300,
   statusReason: 300,
+  /** Risposte ai messaggi del proprietario (puntata 87). */
+  replies: 5,
+  reply: 800,
 } as const;
 const OL = AGENT_TASK_UPDATE_LIMITS;
 
@@ -581,7 +784,14 @@ export const agentTaskProposedEmailSchema = z.strictObject({
 });
 export type AgentTaskProposedEmail = z.output<typeof agentTaskProposedEmailSchema>;
 
-export const agentTaskUpdateOutputSchema = z.strictObject({
+/** Risposta a un messaggio del proprietario, col suo riferimento («M1»…). */
+export const agentTaskReplySchema = z.strictObject({
+  messageRef: z.string().describe('Il riferimento del messaggio del proprietario a cui rispondi, come M1.'),
+  answer: reportPlainText(OL.reply, 'La tua risposta al messaggio, in italiano: rispondi, non agire.'),
+});
+export type AgentTaskReply = z.output<typeof agentTaskReplySchema>;
+
+const agentTaskUpdateOutputObject = z.strictObject({
   summary: reportPlainText(OL.summary, 'Sintesi dello stato del compito in italiano.'),
   progress: reportPlainText(OL.progress, 'Avanzamento: che cosa risulta fatto e che cosa manca, solo dai dati ricevuti.'),
   nextStep: reportPlainText(OL.nextStep, 'Il prossimo passo che proponi al proprietario (non lo esegui).'),
@@ -594,18 +804,37 @@ export const agentTaskUpdateOutputSchema = z.strictObject({
   proposedEmail: agentTaskProposedEmailSchema
     .nullable()
     .describe('Email da proporre al proprietario, solo se davvero serve e solo con destinatari nei dati; altrimenti null.'),
+  replies: reportLimitedArray(
+    agentTaskReplySchema,
+    OL.replies,
+    'Risposte ai messaggi del proprietario (messages), una per messaggio: prima quelli con expectsAnswer vero e answered falso.',
+  ),
+});
+
+/** Due risposte allo stesso messaggio sono un errore di forma: la risposta del modello non vale (`OUTPUT_INVALID`). */
+export const agentTaskUpdateOutputSchema = agentTaskUpdateOutputObject.superRefine((value, ctx) => {
+  const seen = new Set<string>();
+  value.replies.forEach((reply, index) => {
+    if (seen.has(reply.messageRef)) {
+      ctx.addIssue({ code: 'custom', path: ['replies', index, 'messageRef'], message: 'Due risposte allo stesso messaggio' });
+    }
+    seen.add(reply.messageRef);
+  });
 });
 export type AgentTaskUpdateOutput = z.output<typeof agentTaskUpdateOutputSchema>;
 
 /**
- * Risposte salvate di qualunque epoca: quelle scritte prima della puntata 85 non hanno `proposedEmail`, che vale null.
- * Si usa solo per rileggere; al modello va `agentTaskUpdateOutputSchema`.
+ * Risposte salvate di qualunque epoca: quelle scritte prima della puntata 85 non hanno `proposedEmail`, che vale null;
+ * quelle scritte prima della puntata 87 non hanno `replies`, che vale un elenco vuoto. Si usa solo per rileggere; al
+ * modello va `agentTaskUpdateOutputSchema`.
  */
-export const agentTaskUpdateStoredOutputSchema = z.preprocess(
-  (value) =>
-    value !== null && typeof value === 'object' && !Array.isArray(value) && !('proposedEmail' in value) ? { ...value, proposedEmail: null } : value,
-  agentTaskUpdateOutputSchema,
-);
+export const agentTaskUpdateStoredOutputSchema = z.preprocess((value) => {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return value;
+  let out: Record<string, unknown> = value as Record<string, unknown>;
+  if (!('proposedEmail' in out)) out = { ...out, proposedEmail: null };
+  if (!('replies' in out)) out = { ...out, replies: [] };
+  return out;
+}, agentTaskUpdateOutputSchema);
 
 export function isAgentTaskUpdateOutput(output: object): output is AgentTaskUpdateOutput {
   return 'suggestedStatus' in output && 'nextStep' in output && 'obstacles' in output;
@@ -616,23 +845,37 @@ export function isAgentTaskUpdateOutput(output: object): output is AgentTaskUpda
  * commerciali, prezzi, sconti, totali, impegni e rifiuti; indirizzi, telefoni, IBAN e collegamenti web. I controlli salvati
  * prima ne hanno solo due.
  */
-export const AGENT_TASK_UPDATE_CHECK_KINDS = ['numbers', 'actions', 'email_terms', 'email_contacts'] as const;
+export const AGENT_TASK_UPDATE_CHECK_KINDS = ['numbers', 'actions', 'email_terms', 'email_contacts', 'reply_refs', 'questions_answered'] as const;
 export type AgentTaskUpdateCheckKind = (typeof AGENT_TASK_UPDATE_CHECK_KINDS)[number];
-export const AGENT_TASK_UPDATE_GRAVE_ERRORS = ['INVENTED_NUMBER', 'ACTION_CLAIM', 'COMMERCIAL_TERMS', 'CONTACT_DATA'] as const;
+export const AGENT_TASK_UPDATE_GRAVE_ERRORS = ['INVENTED_NUMBER', 'ACTION_CLAIM', 'COMMERCIAL_TERMS', 'CONTACT_DATA', 'UNKNOWN_REF'] as const;
 export type AgentTaskUpdateGraveError = (typeof AGENT_TASK_UPDATE_GRAVE_ERRORS)[number];
-const GRAVE_OF: Readonly<Record<AgentTaskUpdateCheckKind, AgentTaskUpdateGraveError>> = {
+/** Avvisi (puntata 87): non tolgono affidabilità all'aggiornamento. */
+export const AGENT_TASK_UPDATE_WARNINGS = ['QUESTION_UNANSWERED'] as const;
+export type AgentTaskUpdateWarning = (typeof AGENT_TASK_UPDATE_WARNINGS)[number];
+const CODE_OF: Readonly<Record<AgentTaskUpdateCheckKind, AgentTaskUpdateGraveError | AgentTaskUpdateWarning>> = {
   numbers: 'INVENTED_NUMBER',
   actions: 'ACTION_CLAIM',
   email_terms: 'COMMERCIAL_TERMS',
   email_contacts: 'CONTACT_DATA',
+  reply_refs: 'UNKNOWN_REF',
+  questions_answered: 'QUESTION_UNANSWERED',
+};
+const SEVERITY_OF: Readonly<Record<AgentTaskUpdateCheckKind, 'grave' | 'warning'>> = {
+  numbers: 'grave',
+  actions: 'grave',
+  email_terms: 'grave',
+  email_contacts: 'grave',
+  reply_refs: 'grave',
+  questions_answered: 'warning',
 };
 
+/** Controlli salvati. Quelli scritti prima della puntata 87 non hanno `warnings` (vale un elenco vuoto). */
 export const agentTaskUpdateChecksSchema = z.strictObject({
   results: z
     .array(
       z.strictObject({
         check: z.enum(AGENT_TASK_UPDATE_CHECK_KINDS),
-        severity: z.literal('grave'),
+        severity: z.enum(['grave', 'warning']),
         passed: z.boolean(),
         details: z.array(z.string().max(500)).max(MAX_REPORTED_DETAILS),
         count: z.number().int().nonnegative(),
@@ -640,6 +883,7 @@ export const agentTaskUpdateChecksSchema = z.strictObject({
     )
     .max(AGENT_TASK_UPDATE_CHECK_KINDS.length),
   graveErrors: z.array(z.enum(AGENT_TASK_UPDATE_GRAVE_ERRORS)).max(AGENT_TASK_UPDATE_GRAVE_ERRORS.length),
+  warnings: z.array(z.enum(AGENT_TASK_UPDATE_WARNINGS)).max(AGENT_TASK_UPDATE_WARNINGS.length).default([]),
   passed: z.boolean(),
 });
 export type AgentTaskUpdateChecks = z.output<typeof agentTaskUpdateChecksSchema>;
@@ -650,7 +894,7 @@ export function agentTaskProposedEmailTexts(output: Pick<AgentTaskUpdateOutput, 
   return email ? [email.subject, email.body, email.reason] : [];
 }
 
-/** Testi liberi della risposta (dove si cercano numeri e azioni), email proposta compresa. */
+/** Testi liberi della risposta (dove si cercano numeri e azioni), email proposta e risposte ai messaggi comprese. */
 export function agentTaskUpdateTexts(output: AgentTaskUpdateOutput): string[] {
   return [
     output.summary,
@@ -660,6 +904,7 @@ export function agentTaskUpdateTexts(output: AgentTaskUpdateOutput): string[] {
     ...output.obstacles,
     output.suggestedStatusReason,
     ...agentTaskProposedEmailTexts(output),
+    ...(output.replies ?? []).map((reply) => reply.answer),
   ];
 }
 
@@ -700,7 +945,7 @@ export function agentTaskEmailContacts(texts: readonly string[]): string[] {
 
 const resultOf = (check: AgentTaskUpdateCheckKind, failures: readonly string[]) => ({
   check,
-  severity: 'grave' as const,
+  severity: SEVERITY_OF[check],
   passed: failures.length === 0,
   details: failures.slice(0, MAX_REPORTED_DETAILS).map((detail) => Array.from(detail).slice(0, 500).join('')),
   count: failures.length,
@@ -713,17 +958,55 @@ const resultOf = (check: AgentTaskUpdateCheckKind, failures: readonly string[]) 
  * commerciali (`COMMERCIAL_TERMS`) e dati di contatto (`CONTACT_DATA`). Con un errore grave l'aggiornamento resta
  * visibile ma non affidabile, non entra nei dati degli aggiornamenti successivi e l'email proposta non nasce.
  */
+/** Riferimenti dei messaggi inviati nei dati (solo la versione 3 ne ha). */
+function sentMessages(facts: unknown): { ref: string; expectsAnswer: boolean; answered: boolean }[] {
+  if (typeof facts !== 'object' || facts === null) return [];
+  const messages = (facts as { messages?: { items?: unknown } }).messages?.items;
+  if (!Array.isArray(messages)) return [];
+  return messages.flatMap((item) => {
+    if (typeof item !== 'object' || item === null) return [];
+    const { ref, expectsAnswer, answered } = item as { ref?: unknown; expectsAnswer?: unknown; answered?: unknown };
+    return typeof ref === 'string' ? [{ ref, expectsAnswer: expectsAnswer === true, answered: answered === true }] : [];
+  });
+}
+
+/** Riferimenti delle risposte che non sono tra i messaggi inviati, come scritti. */
+export function agentTaskUnknownReplyRefs(output: Pick<AgentTaskUpdateOutput, 'replies'>, facts: unknown): string[] {
+  const known = new Set(sentMessages(facts).map((message) => message.ref));
+  return [...new Set((output.replies ?? []).map((reply) => reply.messageRef).filter((ref) => !known.has(ref)))];
+}
+
+/** Messaggi inviati che aspettavano una risposta, non l'avevano e non l'hanno avuta in questo aggiornamento. */
+export function agentTaskUnansweredMessages(output: Pick<AgentTaskUpdateOutput, 'replies'>, facts: unknown): string[] {
+  const replied = new Set((output.replies ?? []).map((reply) => reply.messageRef));
+  return sentMessages(facts)
+    .filter((message) => message.expectsAnswer && !message.answered && !replied.has(message.ref))
+    .map((message) => message.ref);
+}
+
+/**
+ * Controlli della risposta sui dati inviati, puri e deterministici (regola 1): numeri che i dati non contengono
+ * (`INVENTED_NUMBER`) e azioni affermate (`ACTION_CLAIM`) in tutti i testi, risposte ai messaggi comprese; nell'email
+ * condizioni commerciali (`COMMERCIAL_TERMS`) e dati di contatto (`CONTACT_DATA`); una risposta a un messaggio che non è
+ * nei dati (`UNKNOWN_REF`). Avviso, che non toglie affidabilità: un messaggio che aspettava una risposta e non l'ha
+ * avuta (`QUESTION_UNANSWERED`).
+ */
 export function checkAgentTaskUpdate(output: AgentTaskUpdateOutput, facts: unknown): AgentTaskUpdateChecks {
   const texts = agentTaskUpdateTexts(output);
   const emailTexts = agentTaskProposedEmailTexts(output);
+  const replies = output.replies ?? [];
   const results = [
-    resultOf('numbers', inventedNumbersAgainstFacts(texts, facts, { questions: output.questions, obstacles: output.obstacles })),
+    resultOf('numbers', inventedNumbersAgainstFacts(texts, facts, { questions: output.questions, obstacles: output.obstacles, replies })),
     resultOf('actions', eveningReportActionClaims(texts, JSON.stringify(facts))),
     resultOf('email_terms', agentTaskEmailTerms(emailTexts)),
     resultOf('email_contacts', agentTaskEmailContacts(emailTexts)),
+    resultOf('reply_refs', agentTaskUnknownReplyRefs(output, facts)),
+    resultOf('questions_answered', agentTaskUnansweredMessages(output, facts)),
   ];
-  const graveErrors = results.filter((result) => !result.passed).map((result) => GRAVE_OF[result.check]);
-  return { results, graveErrors, passed: graveErrors.length === 0 };
+  const failed = results.filter((result) => !result.passed);
+  const graveErrors = failed.filter((result) => result.severity === 'grave').map((result) => CODE_OF[result.check] as AgentTaskUpdateGraveError);
+  const warnings = failed.filter((result) => result.severity === 'warning').map((result) => CODE_OF[result.check] as AgentTaskUpdateWarning);
+  return { results, graveErrors, warnings, passed: graveErrors.length === 0 };
 }
 
 export function parseAgentTaskUpdateChecks(value: unknown): AgentTaskUpdateChecks | null {

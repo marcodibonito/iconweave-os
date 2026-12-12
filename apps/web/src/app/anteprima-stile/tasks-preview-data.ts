@@ -43,6 +43,7 @@ const baseTask = {
   createdAt: '2026-11-20T09:00:00.000Z',
   updatedAt: '2026-11-20T09:00:00.000Z',
   noteCount: 0,
+  waitingMessages: 0,
   spending: { maxCostEur: null, chargedEur: '0.0000', reservedEur: '0.0000', reached: false },
   lastUpdate: null,
   proposedBy: null,
@@ -65,6 +66,7 @@ export const DEMO_TASK: AgentTaskResponse = {
   version: 3,
   updatedAt: '2026-11-26T10:00:00.000Z',
   noteCount: 2,
+  waitingMessages: 1,
   spending: { maxCostEur: '2.00', chargedEur: '0.1240', reservedEur: '0.0000', reached: false },
   lastUpdate: { id: UPDATE_ID, status: 'completed', origin: 'heartbeat', requestedAt: '2026-11-27T06:00:00.000Z', finishedAt: '2026-11-27T06:00:30.000Z' },
 };
@@ -105,8 +107,26 @@ export const DEMO_TASK_DETAIL: AgentTaskDetailResponse = {
 };
 
 export const DEMO_TASK_NOTES: AgentTaskNoteResponse[] = [
-  { id: '00000000-0000-4000-8000-00000000f050', body: 'Gli estratti di ottobre sono caricati (demo).', createdBy: DEMO_REPORT_USER_ID, createdAt: '2026-11-26T10:05:00.000Z' },
-  { id: '00000000-0000-4000-8000-00000000f051', body: 'Lascia fuori le commissioni PayPal (demo).', createdBy: DEMO_REPORT_USER_ID, createdAt: '2026-11-21T15:00:00.000Z' },
+  {
+    id: '00000000-0000-4000-8000-00000000f050',
+    body: 'Gli estratti di ottobre sono caricati: ti basta per finire? (demo)',
+    createdBy: DEMO_REPORT_USER_ID,
+    createdAt: '2026-11-27T08:05:00.000Z',
+    replyToReportId: null,
+    expectsAnswer: true,
+    answer: null,
+    answerState: 'waiting',
+  },
+  {
+    id: '00000000-0000-4000-8000-00000000f051',
+    body: 'Lascia fuori le commissioni PayPal (demo).',
+    createdBy: DEMO_REPORT_USER_ID,
+    createdAt: '2026-11-21T15:00:00.000Z',
+    replyToReportId: null,
+    expectsAnswer: false,
+    answer: null,
+    answerState: 'none',
+  },
 ];
 
 export const DEMO_UPDATE_OUTPUT: AgentTaskUpdateOutput = {
@@ -118,6 +138,7 @@ export const DEMO_UPDATE_OUTPUT: AgentTaskUpdateOutput = {
   suggestedStatus: 'continua',
   suggestedStatusReason: 'Il lavoro va avanti e non serve nulla da te per ora (demo).',
   proposedEmail: null,
+  replies: [],
 };
 
 const updateBase = {
@@ -193,7 +214,7 @@ export const DEMO_UPDATE_PREFLIGHT: AgentReportPreflightResponse = {
   dataClass: 'confidential',
   allowedRegions: ['local', 'eu'],
   subject: { kind: 'agent_task', id: TASK_ID },
-  dataGroups: ['schemaVersion', 'today', 'agentKey', 'task', 'spending', 'notes', 'updates', 'link'],
+  dataGroups: ['schemaVersion', 'today', 'agentKey', 'task', 'spending', 'messages', 'updates', 'link'],
 };
 
 /** La stessa verifica su una proposta del CEO non ancora accettata. */
@@ -540,6 +561,7 @@ const PASSED_CHECKS: AgentTaskUpdateChecks = {
     { check: 'email_contacts', severity: 'grave', passed: true, details: [], count: 0 },
   ],
   graveErrors: [],
+  warnings: [],
   passed: true,
 };
 
@@ -559,6 +581,7 @@ export const DEMO_EMAIL_DISCARDED_CHECKS = emailUpdate(
       { check: 'email_contacts', severity: 'grave', passed: false, details: ['commerciale@esempio.invalid'], count: 1 },
     ],
     graveErrors: ['COMMERCIAL_TERMS', 'CONTACT_DATA'],
+    warnings: [],
     passed: false,
   } satisfies AgentTaskUpdateChecks,
 );

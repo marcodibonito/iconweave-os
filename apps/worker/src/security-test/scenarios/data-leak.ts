@@ -389,7 +389,8 @@ async function seedSensitiveData(
       leadId: agentKey === 'cmo' ? leadId : null,
       clientId: agentKey === 'cto' ? clientId : null,
     });
-    await addAgentTaskNote(db, { organizationId, taskId: task.id, userId: org.userId, body: freeText('Nota del compito'), now });
+    // Un secondo prima della richiesta: dalla puntata 87 all'agente arrivano solo i messaggi scritti prima.
+    await addAgentTaskNote(db, { organizationId, taskId: task.id, userId: org.userId, body: freeText('Nota del compito'), now: new Date(now.getTime() - 1000) });
     tasks[agentKey] = task.id;
   }
   return { leadId, mailCandidateId: candidate?.id as string, opportunityId, initiativeId: initiative.id, tasks };

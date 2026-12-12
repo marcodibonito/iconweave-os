@@ -22,6 +22,8 @@ import { type FormState, formError, success } from '../../lib/form-state';
 import { refreshPages, submitForm } from '../../lib/submit';
 import { PLANNING_TASK } from '../../lib/task-planning-labels';
 
+const REPLY_NOT_ALLOWED_TEXT = 'Si risponde solo a un aggiornamento completato di questo compito: ricarica la pagina e riprova.';
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Conflitti che chiedono di ricaricare la scheda: versione cambiata o compito chiuso nel frattempo. */
@@ -104,10 +106,12 @@ export async function addAgentTaskNote(id: string, form: FormData): Promise<Form
   const result = await submitForm<AgentTaskNoteResponse>(agentTaskNoteSpec, form, `/tasks/${encodeURIComponent(id)}/notes`, 'POST');
   if (!result.ok) {
     taskConflict(id, result.code, 'chiuso');
+    // Il campo dell'aggiornamento è nascosto: il rifiuto si dice in cima al modulo (puntata 87).
+    if (result.code === 'AGENT_TASK_REPLY_NOT_ALLOWED') return formError(REPLY_NOT_ALLOWED_TEXT);
     return result.state;
   }
   refreshPages();
-  return success('Nota aggiunta.');
+  return success('Messaggio aggiunto.');
 }
 
 /** «Chiedi un aggiornamento adesso»: il compito è quello della scheda, l'agente quello di adesso (legati con `bind`). */
