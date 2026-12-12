@@ -101,6 +101,7 @@ export const MODEL_AUDIT_KINDS = [
   'model_override_created',
   'model_override_revoked',
   'model_budget_changed',
+  'agent_budget_changed',
 ] as const;
 export type ModelAuditKind = (typeof MODEL_AUDIT_KINDS)[number];
 

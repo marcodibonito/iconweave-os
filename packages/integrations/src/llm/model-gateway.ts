@@ -45,7 +45,8 @@ import type { LLMErrorCode, LLMProvider, LLMProviderRequest, LLMResult, LLMUsage
 //    `denied` (`PROVIDER_NOT_CONFIGURED`) e passa al successivo; altrimenti prenota il costo massimo possibile sul
 //    tetto di spesa (scheda D06) nella stessa transazione breve che scrive la riga `started`, sotto il lock consultivo
 //    dell'azienda, rileggendo l'ultima versione del tetto e le somme del mese e del giorno (`reserveModelCall`):
-//    negata per il tetto ⇒ riga `denied` con il codice `BUDGET_*`, nessuna chiamata, e si prova la riserva; ammessa ⇒
+//    negata per il tetto (generale o, dalla puntata 86, mensile dell'agente: `BUDGET_AGENT_MONTH_EXCEEDED`) ⇒ riga
+//    `denied` con il codice `BUDGET_*`, nessuna chiamata, e si prova la riserva con le stesse regole; ammessa ⇒
 //    chiama il fornitore SENZA transazioni aperte e chiude la riga con token, costo stimato dai prezzi della voce, costo
 //    in euro a carico del tetto (`chargedCostEur`) e durata; passa alla riserva solo dopo un rifiuto del modello o un
 //    errore transitorio (`OVERLOADED`, `RATE_LIMITED`, `TIMEOUT`, `NETWORK`);

@@ -134,7 +134,7 @@ describe('assegnazioni e forzature', () => {
   });
 
   it('tipi d\'audit del proprietario', () => {
-    expect(MODEL_AUDIT_KINDS).toEqual(['model_catalog_changed', 'model_assignment_changed', 'model_override_created', 'model_override_revoked', 'model_budget_changed']);
+    expect(MODEL_AUDIT_KINDS).toEqual(['model_catalog_changed', 'model_assignment_changed', 'model_override_created', 'model_override_revoked', 'model_budget_changed', 'agent_budget_changed']);
   });
 
   it('i tipi d\'audit dei modelli sono anche in AUDIT_KINDS e si filtrano nell\'elenco dell\'audit', () => {

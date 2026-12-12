@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { NOTIFICATION_OPERATION, NOTIFIER_AGENT_KEY, TELEGRAM_CHAT_RESOURCE } from '@iconweave/contracts';
 import {
+  type AgentBudgetFacts,
+  agentBudgetStatus,
   BACKUP_RPO_HOURS,
   type BudgetFacts,
   crossedThresholds,
@@ -23,6 +25,8 @@ import {
   stillRelevant,
 } from '@iconweave/core';
 import {
+  agentBudgetLimitOf,
+  agentBudgetNoticeFromRow,
   and,
   budgetLimitsFromRow,
   budgetNoticeFromRow,
@@ -32,11 +36,13 @@ import {
   eq,
   inArray,
   isNotNull,
+  latestAgentBudgets,
   latestModelBudget,
   loadFinanceDashboard,
   loadNotificationChannel,
   loadNotificationSettings,
   type NotificationRow,
+  readAgentBudgetUsage,
   readModelBudgetUsage,
   reportNoticeFromRow,
   schema,
@@ -208,10 +214,12 @@ export class Notifier {
                 digestApprovals: draft.digest?.approvalsPending ?? null,
                 digestUncertain: draft.digest?.uncertainActions ?? null,
                 digestSignals: draft.digest?.signals ?? null,
-                budgetMonth: draft.budget?.month ?? null,
-                budgetThreshold: draft.budget?.threshold ?? null,
-                budgetCommittedEur: draft.budget?.committedEur ?? null,
-                budgetLimitEur: draft.budget?.limitEur ?? null,
+                // Spesa: numeri del tetto generale, oppure di quello dell'agente (con l'agente).
+                budgetMonth: draft.budget?.month ?? draft.agentBudget?.month ?? null,
+                budgetThreshold: draft.budget?.threshold ?? draft.agentBudget?.threshold ?? null,
+                budgetCommittedEur: draft.budget?.committedEur ?? draft.agentBudget?.committedEur ?? null,
+                budgetLimitEur: draft.budget?.limitEur ?? draft.agentBudget?.limitEur ?? null,
+                budgetAgentKey: draft.agentBudget?.agentKey ?? null,
                 reportTaskKey: draft.report?.taskKey ?? null,
                 reportLevel: draft.report?.level ?? null,
                 reportReason: draft.report?.reason ?? null,
@@ -385,6 +393,7 @@ export class Notifier {
     }
     return {
       budget: await this.budgetFacts(tx, organizationId, now),
+      agentBudgets: await this.agentBudgetFacts(tx, organizationId, now),
       pendingApprovalIds: approvals.map((row) => row.id),
       uncertainActions: actionable.map((row) => ({
         ledgerId: row.id,
@@ -431,6 +440,34 @@ export class Notifier {
   }
 
   /**
+   * Tetto mensile degli agenti (puntata 86): per ogni agente con un tetto proprio maggiore di zero, l'impegnato del mese
+   * di Roma delle sue chiamate e le soglie raggiunte (80 e 100), solo numeri. Un tetto zero non avvisa (l'agente è fermo
+   * per scelta del proprietario, lo dice la Home); nessun tetto proprio ⇒ nessun avviso.
+   */
+  private async agentBudgetFacts(tx: Transaction, organizationId: string, now: Date): Promise<AgentBudgetFacts[]> {
+    const versions = await latestAgentBudgets(tx, organizationId);
+    if (versions.size === 0) return [];
+    const usage = await readAgentBudgetUsage(tx, { organizationId, now });
+    const facts: AgentBudgetFacts[] = [];
+    for (const [agentKey, row] of versions) {
+      const limitEur = agentBudgetLimitOf(row);
+      if (limitEur === null || limitEur <= 0n || row.monthlyLimitEur === null) continue;
+      const committed = usage.byAgent.get(agentKey)?.committed ?? 0n;
+      const status = agentBudgetStatus({ limitEur, committedEur: committed });
+      if (status.crossed.length === 0) continue;
+      facts.push({
+        agentKey,
+        versionId: row.id,
+        month: usage.month.label,
+        committedEur: formatEurAmount(committed),
+        limitEur: row.monthlyLimitEur,
+        crossed: status.crossed,
+      });
+    }
+    return facts;
+  }
+
+  /**
    * Segnali attivi del cruscotto (solo il numero), letti in una transazione propria di sola lettura. Se il calcolo
    * fallisce il riepilogo parte senza quella riga: nel log solo il tipo dell'errore, mai dati.
    */
@@ -465,6 +502,7 @@ export class Notifier {
           digest: digestFromRow(row),
           budget: budgetNoticeFromRow(row),
           report: reportNoticeFromRow(row),
+          agentBudget: agentBudgetNoticeFromRow(row),
         })),
       ),
       message.linkBase,

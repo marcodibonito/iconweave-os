@@ -1,5 +1,5 @@
 import { formatEurAmount, maxCallCostEur, OVERRIDE_TTL_MS, parseEurAmount, parseUsdEurRate, usageCostEur } from '@iconweave/core';
-import { and, eq, insertModelBudgetVersion, readModelBudgetUsage, schema, sql } from '@iconweave/database';
+import { and, eq, insertAgentBudgetVersion, insertModelBudgetVersion, readModelBudgetUsage, schema, sql } from '@iconweave/database';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { GovernanceError, type ModelRequest, ModelGateway, modelRequestInputBytes, setEmergencyStop } from '../src/index.js';
@@ -753,5 +753,69 @@ describe('tetto di spesa (azienda B)', () => {
     const result = await run(gateway(api));
     expect(result).toMatchObject({ status: 'denied', code: 'BUDGET_MONTH_EXCEEDED' });
     expect(api.requests).toHaveLength(0);
+  });
+});
+
+describe('tetto mensile dell’agente (azienda A, puntata 86)', () => {
+  const versions: Record<string, number> = {};
+  const agentCap = (agentKey: 'cto' | 'rnd', monthlyLimitEur: string | null) =>
+    insertAgentBudgetVersion(bench.db, {
+      organizationId: bench.orgA,
+      agentKey,
+      userId: bench.userA,
+      version: (versions[agentKey] = (versions[agentKey] ?? 0) + 1),
+      monthlyLimitEur,
+      reason: 'Prova del tetto dell’agente',
+      now: bench.clock.now(),
+    });
+  const runCto = (gw: ModelGateway) => gw.run({ agentReportId: null, organizationId: bench.orgA, agentKey: 'cto', taskKey: 'cto.system_report', request: request() });
+
+  it('oltre il tetto dell’agente ⇒ riga denied BUDGET_AGENT_MONTH_EXCEEDED, nessuna rete, poi la riserva a prezzo zero con le stesse regole', async () => {
+    const api = new FakeLLMProvider('anthropic_api');
+    const local = new FakeLLMProvider('lmstudio');
+    const fallback = await entry({ route: 'lmstudio', modelId: 'qwen3-32b', routeConfig: {}, inputPricePerMtok: '0', outputPricePerMtok: '0' });
+    await assign('cto', await entry(), fallback);
+    await agentCap('cto', '0.01');
+    const result = await runCto(gateway(api, local));
+    expect(result).toMatchObject({ status: 'completed', candidate: { role: 'fallback', route: 'lmstudio' } });
+    expect(result.attempts.map((a) => [a.outcome, a.code])).toEqual([
+      ['budget_denied', 'BUDGET_AGENT_MONTH_EXCEEDED'],
+      ['completed', null],
+    ]);
+    expect(api.requests).toHaveLength(0);
+    const rows = await callRows(result.callIds);
+    expect(rows.map((r) => [r?.status, r?.denyCode, r?.reservedEur])).toEqual([
+      ['denied', 'BUDGET_AGENT_MONTH_EXCEEDED', null],
+      ['completed', null, '0.0000'],
+    ]);
+  });
+
+  it('tetto zero ⇒ l’agente è fermo anche sulla riserva gratuita; gli altri agenti continuano', async () => {
+    const api = new FakeLLMProvider('anthropic_api');
+    const local = new FakeLLMProvider('lmstudio');
+    await agentCap('cto', '0');
+    const stopped = await runCto(gateway(api, local));
+    expect(stopped).toMatchObject({ status: 'denied', code: 'BUDGET_AGENT_MONTH_EXCEEDED' });
+    expect(stopped.attempts.map((a) => a.code)).toEqual(['BUDGET_AGENT_MONTH_EXCEEDED', 'BUDGET_AGENT_MONTH_EXCEEDED']);
+    expect(api.requests).toHaveLength(0);
+    expect(local.requests).toHaveLength(0);
+    await assign('rnd', await entry());
+    await agentCap('rnd', '50.00');
+    const other = await gateway(new FakeLLMProvider('anthropic_api')).run({
+      agentReportId: null,
+      organizationId: bench.orgA,
+      agentKey: 'rnd',
+      taskKey: 'rnd.research',
+      request: request(),
+    });
+    expect(other.status).toBe('completed');
+  });
+
+  it('nessun tetto proprio ⇒ decide solo quello generale', async () => {
+    await agentCap('cto', null);
+    const api = new FakeLLMProvider('anthropic_api');
+    const result = await runCto(gateway(api, new FakeLLMProvider('lmstudio')));
+    expect(result).toMatchObject({ status: 'completed', candidate: { role: 'primary' } });
+    expect(api.requests).toHaveLength(1);
   });
 });

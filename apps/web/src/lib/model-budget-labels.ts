@@ -10,6 +10,8 @@ import {
 } from '@iconweave/contracts';
 
 export const BUDGET_HREF = '/impostazioni/modelli/spesa';
+/** Sezione «Tetto per agente» della stessa pagina (puntata 86). */
+export const AGENT_BUDGET_HREF = '/impostazioni/modelli/spesa#tetto-agenti';
 
 /** Soglia della Home: dall'80% del mese o del giorno la riga compare (la seconda soglia proposta da D06). */
 export const BUDGET_WATCH_PERCENT = 80;
@@ -22,6 +24,7 @@ export const BUDGET_DENY_TEXT: Readonly<Record<ModelBudgetDenyCode, string>> = {
   BUDGET_CALL_EXCEEDED: 'il costo massimo della chiamata supera il tetto per chiamata',
   BUDGET_MONTH_EXCEEDED: 'la chiamata farebbe superare il tetto del mese',
   BUDGET_DAY_EXCEEDED: 'la chiamata farebbe superare il tetto del giorno',
+  BUDGET_AGENT_MONTH_EXCEEDED: 'la chiamata farebbe superare il tetto del mese dell’agente (o l’agente è fermo)',
 };
 
 /** Titoli brevi dei rifiuti del tetto (esiti dei rapporti, blocchi). */
@@ -32,6 +35,7 @@ export const BUDGET_DENY_TITLE: Readonly<Record<ModelBudgetDenyCode, string>> = 
   BUDGET_CALL_EXCEEDED: 'Oltre il tetto per chiamata',
   BUDGET_MONTH_EXCEEDED: 'Tetto del mese raggiunto',
   BUDGET_DAY_EXCEEDED: 'Tetto del giorno raggiunto',
+  BUDGET_AGENT_MONTH_EXCEEDED: 'Tetto dell’agente raggiunto',
 };
 
 /** Che cosa fare per ciascun rifiuto (sempre verso la pagina della spesa, tranne valuta e costo non limitabile). */
@@ -42,6 +46,8 @@ export const BUDGET_DENY_FIX: Readonly<Record<ModelBudgetDenyCode, string>> = {
   BUDGET_CALL_EXCEEDED: 'Alza il tetto per chiamata, se lo ritieni giusto, o scegli un modello meno caro.',
   BUDGET_MONTH_EXCEEDED: 'Aspetta il mese nuovo o alza il tetto del mese: lo decidi solo tu, con un motivo.',
   BUDGET_DAY_EXCEEDED: 'Aspetta domani o alza il tetto del giorno: lo decidi solo tu, con un motivo.',
+  BUDGET_AGENT_MONTH_EXCEEDED:
+    'Aspetta il mese nuovo, alza il tetto di questo agente o toglilo (resta quello generale): lo decidi solo tu, con un motivo. Gli altri agenti continuano.',
 };
 
 const WHOLE = new Intl.NumberFormat('it-IT', { maximumFractionDigits: 0, useGrouping: 'always' });

@@ -351,7 +351,7 @@ describe('testi', () => {
     // confronta ogni riga con l'insieme chiuso delle frasi ammesse, numeri sostituiti da N.
     const allowed = new Set<string>();
     for (const kind of NOTIFICATION_KINDS) {
-      if (kind === 'digest' || kind === 'model_budget_threshold' || kind === 'agent_report_ready' || kind === 'agent_report_failed') continue;
+      if (kind === 'digest' || kind === 'model_budget_threshold' || kind === 'agent_report_ready' || kind === 'agent_report_failed' || kind === 'agent_budget_threshold') continue;
       for (const count of [1, 2, 7]) allowed.add(lineText({ kind, count }).replace(/\d+/g, 'N'));
     }
     for (const threshold of [50, 80, 100]) {

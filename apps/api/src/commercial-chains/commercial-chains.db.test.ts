@@ -6,7 +6,7 @@ import {
   type ErrorResponse,
   type ListResponse,
 } from '@iconweave/contracts';
-import { and, count, eq, insertInternalCostVersion, insertModelBudgetVersion, schema, sql } from '@iconweave/database';
+import { and, count, eq, insertAgentBudgetVersion, insertInternalCostVersion, insertModelBudgetVersion, schema, sql } from '@iconweave/database';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { type Api, type Harness, missingId, NOW, startHarness } from '../testing/crm-harness.js';
 
@@ -155,6 +155,19 @@ describe('catena commerciale', () => {
     expect(draftStep).toMatchObject({ agentKey: 'cmo', allowed: true, denyCode: null });
     expect(draftStep?.candidates[0]).toMatchObject({ role: 'primary', route: 'lmstudio', region: 'local', forced: false });
     expect(ready.body.steps[1]).toMatchObject({ step: 'proposal_version', agentKey: null, maxCostEur: '0.0000' });
+
+    // Tetto mensile del CFO (puntata 86) che non regge il suo passo: ostacolo e agente indicato; tolto ⇒ di nuovo pronta.
+    const capCfo = (version: number, monthlyLimitEur: string | null) =>
+      insertAgentBudgetVersion(h.db, { organizationId: h.organizationA, agentKey: 'cfo', userId: h.userA, version, monthlyLimitEur, reason: 'Prova', now: new Date(NOW) });
+    await capCfo(1, '0.01');
+    const capped = await preview(opportunityId);
+    expect(capped.body).toMatchObject({ canStart: false, blockers: ['BUDGET_AGENT_MONTH_EXCEEDED'], agentsOverBudget: ['cfo'] });
+    expect((await start({ opportunityId, capEur: '50', expectedMaxCostEur: total })).body).toMatchObject({
+      code: 'COMMERCIAL_CHAIN_BLOCKED',
+      blockers: ['BUDGET_AGENT_MONTH_EXCEEDED'],
+    });
+    await capCfo(2, null);
+    expect((await preview(opportunityId)).body).toMatchObject({ canStart: true, agentsOverBudget: [] });
 
     // Un'altra azienda non vede la trattativa.
     expect((await preview(opportunityId, h.sessionB)).status).toBe(404);

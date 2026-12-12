@@ -20,7 +20,8 @@ import { apiGet } from '../../lib/api-data';
 import { countLabel, formatDateTime } from '../../lib/format';
 import { getAgents, getEmergencyStop, getPolicy } from '../../lib/governance-data';
 import { modelSummaryText } from '../../lib/model-labels';
-import { BUDGET_HREF, budgetSummaryText } from '../../lib/model-budget-labels';
+import { agentBudgetSummaryText } from '../../lib/agent-budget-labels';
+import { AGENT_BUDGET_HREF, BUDGET_HREF, budgetSummaryText } from '../../lib/model-budget-labels';
 import { actionsSummaryText } from '../../lib/action-labels';
 import { GATE_GUIDE_HREF, GATE_GUIDE_LINK_TEXT } from '../../lib/gate-guide';
 import { gateSummaryText } from '../../lib/gate-labels';
@@ -128,6 +129,15 @@ export default async function SettingsPage() {
                   label: 'Tetto di spesa dei modelli',
                   value: models.kind !== 'ok' ? 'Non disponibile' : <Link href={BUDGET_HREF}>{budgetSummaryText(models.data.budget)}</Link>,
                 },
+                // Tetto per agente (puntata 86): la riga c'è solo se almeno un agente ha un tetto proprio.
+                ...(models.kind === 'ok' && agentBudgetSummaryText({ agents: models.data.budget.agentBudgets ?? [] }) !== null
+                  ? [
+                      {
+                        label: 'Tetto per agente',
+                        value: <Link href={AGENT_BUDGET_HREF}>{agentBudgetSummaryText({ agents: models.data.budget.agentBudgets ?? [] })}</Link>,
+                      },
+                    ]
+                  : []),
                 {
                   label: 'Gate e verbali',
                   value: gates.kind !== 'ok' ? 'Non disponibile' : <Link href="/impostazioni/gate">{gateSummaryText(gates.data)}</Link>,

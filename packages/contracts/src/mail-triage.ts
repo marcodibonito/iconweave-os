@@ -289,6 +289,8 @@ export interface MailTriageBatchPreflightResponse {
   /** Il costo massimo del lotto sta in quanto resta nel mese e nel giorno? null senza tetto o senza costo. */
   totalWithinMonth: boolean | null;
   totalWithinDay: boolean | null;
+  /** Il totale sta nel residuo del mese dell'agente (puntata 86); null o assente senza tetto proprio o senza costo. */
+  totalWithinAgentMonth?: boolean | null;
   /** Quelli della verifica del compito, più `NOTHING_TO_TRIAGE` se nessuno partirebbe. */
   blockers: AgentReportBlocker[];
   canStart: boolean;

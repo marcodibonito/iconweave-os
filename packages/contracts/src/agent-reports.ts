@@ -1060,6 +1060,10 @@ export interface AgentReportPreflightResponse {
     monthRemainingEur: string | null;
     dayRemainingEur: string | null;
     perCallLimitEur: string | null;
+    /** Tetto mensile dell'agente del compito (puntata 86); null o assente senza tetto proprio. */
+    agentLimitEur?: string | null;
+    /** Residuo del mese dell'agente (tetto meno speso e prenotato delle sue chiamate); null o assente senza tetto proprio. */
+    agentRemainingEur?: string | null;
   };
   /**
    * Tempi della chiamata secondo le strade della principale e della riserva (`reportModelTiming` di core): attesa

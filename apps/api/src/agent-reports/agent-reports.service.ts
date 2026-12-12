@@ -78,6 +78,7 @@ import {
   readCfoCommentaryFacts,
   readLeadQualificationFacts,
   readMailTriageFacts,
+  readAgentBudgetCheck,
   readModelBudgetUsage,
   readOfferDraftFacts,
   readOfferEstimateFacts,
@@ -364,6 +365,7 @@ export class AgentReportsService {
       maxCostTotalEur: total === null ? null : formatEurAmount(total),
       totalWithinMonth: within(preflight.budget.monthRemainingEur),
       totalWithinDay: within(preflight.budget.dayRemainingEur),
+      ...(preflight.budget.agentRemainingEur !== undefined ? { totalWithinAgentMonth: within(preflight.budget.agentRemainingEur ?? null) } : {}),
       blockers,
       canStart: blockers.length === 0,
     };
@@ -610,11 +612,13 @@ export class AgentReportsService {
     const opportunityId = subject?.kind === 'opportunity' ? subject.id : null;
     const initiativeId = subject?.kind === 'initiative' ? subject.id : null;
     const agentTaskId = subject?.kind === 'agent_task' ? subject.id : null;
-    const [facts, statusRows, budgetRow, usage, [pendingRow]] = await Promise.all([
+    const [facts, statusRows, budgetRow, usage, agentBudget, [pendingRow]] = await Promise.all([
       loadModelCallFacts(this.db, { organizationId, agentKey: task.agentKey, now }),
       loadModelProviderStatus(this.db, organizationId),
       latestModelBudget(this.db, organizationId),
       readModelBudgetUsage(this.db, { organizationId, now }),
+      // Tetto mensile dell'agente (puntata 86): null senza versioni (vale solo il generale).
+      readAgentBudgetCheck(this.db, { organizationId, agentKey: task.agentKey, now }),
       // Rapporto in corso, come lo vedrebbe la richiesta: quelli rimasti a metà (lease o coda scaduti) non contano,
       // perché la richiesta li chiude prima di accodare.
       this.db
@@ -673,7 +677,7 @@ export class AgentReportsService {
         { inputBytes: spec.maxInputBytes, messageCount: AGENT_REPORT_MESSAGE_COUNT, maxOutputTokens: spec.maxOutputTokens },
         limits.usdEurRate,
       );
-      const decision = decideBudget({ limits, cost, committed });
+      const decision = decideBudget({ limits, cost, committed, agent: agentBudget });
       return {
         maxCostEur: cost.ok ? formatEurAmount(cost.reservationEur) : null,
         allowed: decision.allowed,
@@ -747,6 +751,13 @@ export class AgentReportsService {
         monthRemainingEur: limits ? formatEurAmount(budgetRemaining(limits.monthlyEur, usage.month.committed)) : null,
         dayRemainingEur: limits ? formatEurAmount(budgetRemaining(limits.dailyEur, usage.day.committed)) : null,
         perCallLimitEur: limits ? formatEurAmount(limits.perCallEur) : null,
+        // Solo con un tetto proprio dell'agente (puntata 86): senza, la risposta resta quella di prima.
+        ...(agentBudget !== null && agentBudget.limitEur !== null
+          ? {
+              agentLimitEur: formatEurAmount(agentBudget.limitEur),
+              agentRemainingEur: formatEurAmount(budgetRemaining(agentBudget.limitEur, agentBudget.committedEur)),
+            }
+          : {}),
       },
       // Tempi della chiamata dalle strade delle voci assegnate (la più lenta: la riserva può essere locale) e lease.
       ...reportModelTiming(slots.map(({ entryId }) => entryRows.get(entryId)?.route ?? '').filter((route) => route !== '')),

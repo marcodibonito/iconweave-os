@@ -14,6 +14,7 @@ import {
   romeMonthWindow,
 } from '@iconweave/core';
 import { and, desc, eq, sql } from 'drizzle-orm';
+import { readAgentBudgetCheck } from './agent-budget.js';
 import { readChainReportBudget } from './commercial-chains.js';
 import { readDelegatedReportBudget } from './delegations.js';
 import type { Database } from './index.js';
@@ -22,7 +23,8 @@ import { type ModelCallTarget, recordDeniedModelCall } from './model-calls.js';
 
 // Tetto di spesa delle chiamate ai modelli (migrazione 0024, scheda D06): versioni del tetto in sola aggiunta, somme
 // del mese e del giorno di Roma, prenotazione del costo massimo nella stessa transazione breve che crea la riga
-// `started`, sotto un lock consultivo per azienda. Condiviso da porta dei modelli, API e worker.
+// `started`, sotto un lock consultivo per azienda. Dalla 0071 la prenotazione rispetta anche il tetto mensile
+// dell'agente della chiamata (`agent-budget.ts`), letto sotto lo stesso lock. Condiviso da porta dei modelli, API e worker.
 
 type Transaction = Parameters<Parameters<Database['transaction']>[0]>[0];
 /** La connessione o una transazione aperta. */
@@ -201,7 +203,10 @@ export async function reserveModelCall(
       const usage = await readModelBudgetUsage(tx, { organizationId, now });
       committed = { month: usage.month.committed, day: usage.day.committed };
     }
-    const decision = decideBudget({ limits, cost: limits ? input.cost(limits.usdEurRate) : null, committed });
+    // Tetto mensile dell'agente (migrazione 0071), sotto lo stesso lock: controllato da `decideBudget` dopo i generali.
+    // Le chiamate dei confronti (`benchmark`) non sono di nessun agente: `readAgentBudgetCheck` dà null.
+    const agent = limits ? await readAgentBudgetCheck(tx, { organizationId, agentKey: input.agentKey, now }) : null;
+    const decision = decideBudget({ limits, cost: limits ? input.cost(limits.usdEurRate) : null, committed, agent });
     if (input.comparison && limits && decision.reservationEur !== null) {
       const comparisonCommittedEur = await readComparisonCommitted(tx, { organizationId, comparisonId: input.comparison.comparisonId });
       if (!comparisonCapAllows({ capEur: input.comparison.capEur, committedEur: comparisonCommittedEur, reservationEur: decision.reservationEur })) {

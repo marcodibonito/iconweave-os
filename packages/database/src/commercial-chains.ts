@@ -26,6 +26,7 @@ import {
   proposalCreateSchema,
 } from '@iconweave/contracts';
 import {
+  agentBudgetAllows,
   type BudgetLimits,
   chainRemaining,
   chainStepFits,
@@ -37,6 +38,7 @@ import {
   parseEurAmount,
 } from '@iconweave/core';
 import { and, asc, count, desc, eq, gte, inArray, isNotNull, or, sql } from 'drizzle-orm';
+import { readAgentBudgetCheck } from './agent-budget.js';
 import { AgentReportError, type AgentReportRow, type AgentReportSend, requestAgentReportIn } from './agent-reports.js';
 import {
   agentReports,
@@ -199,6 +201,8 @@ export interface CommercialChainPlanRead {
   runningChainId: string | null;
   blockers: CommercialChainBlocker[];
   warnings: CommercialChainWarning[];
+  /** Agenti il cui tetto mensile (puntata 86) non regge il costo massimo dei loro passi, in ordine dei passi. */
+  agentsOverBudget: string[];
 }
 
 /** Il lead ha già una qualificazione completata con i controlli superati? (la stessa lettura della bozza d'offerta) */
@@ -309,6 +313,20 @@ export async function readCommercialChainPlanIn(
   if (!internalCost) blockers.push('INTERNAL_COST_NOT_SET');
   if (catalog.length === 0) blockers.push('CATALOG_EMPTY');
   if ((pending?.n ?? 0) > 0) blockers.push('REPORT_PENDING');
+  // Tetto mensile per agente (puntata 86): la somma dei costi massimi dei passi di ciascun agente deve stare nel suo
+  // residuo (tetto zero ⇒ l'agente è fermo). Agenti senza versione o senza tetto proprio: vale solo il generale.
+  const agentsOverBudget: string[] = [];
+  if (limits) {
+    const byAgent = new Map<string, bigint>();
+    for (const s of reportSteps) {
+      if (s.agentKey !== null) byAgent.set(s.agentKey, (byAgent.get(s.agentKey) ?? 0n) + (s.maxCostEur ?? 0n));
+    }
+    for (const [agentKey, stepsCost] of byAgent) {
+      const check = await readAgentBudgetCheck(tx, { organizationId, agentKey, now });
+      if (check && !agentBudgetAllows(check, stepsCost)) agentsOverBudget.push(agentKey);
+    }
+    if (agentsOverBudget.length > 0) blockers.push('BUDGET_AGENT_MONTH_EXCEEDED');
+  }
 
   const warnings: CommercialChainWarning[] = [];
   if (catalog.some((item) => item.kind === null || item.vatRate === null)) warnings.push('CATALOG_ITEMS_INCOMPLETE');
@@ -328,6 +346,7 @@ export async function readCommercialChainPlanIn(
     runningChainId: running?.id ?? null,
     blockers,
     warnings,
+    agentsOverBudget,
   };
 }
 

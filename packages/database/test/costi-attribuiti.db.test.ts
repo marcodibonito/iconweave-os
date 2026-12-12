@@ -484,9 +484,9 @@ describe('riempimento delle righe di prima (dalla 0066 alla 0067)', () => {
       const [trigger] = await c`select tgenabled from pg_trigger where tgname = 'model_calls_guard'`;
       expect(trigger?.tgenabled).toBe('O');
       expect(await rejection(c`update model_calls set task_key = 'altro' where id = ${listed1}`)).toMatch(/model_calls_guard/);
-      // 91 tabelle dopo la 0067, 93 dopo la 0068, 95 dopo la 0069, 96 dopo la 0070
+      // 91 tabelle dopo la 0067, 93 dopo la 0068, 95 dopo la 0069, 96 dopo la 0070, 97 dopo la 0071
       const [tables] = await c`select count(*)::int as n from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE'`;
-      expect(tables?.n).toBe(96);
+      expect(tables?.n).toBe(97);
     } finally {
       await close?.();
       await data?.end();

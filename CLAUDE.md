@@ -2563,8 +2563,38 @@ API: `mayProposeEmail` nei compiti (422 `AGENT_TASK_EMAIL_CHOICE_NOT_ALLOWED`), 
 l'avvertenza ed esito in parole nella scheda del compito, origine «Proposta dall'agente … nel compito …» in
 `/approvazioni/{id}` e nella scheda dell'email, «Compito di un agente» in `/posta/inviate`; demo. Batteria ostile: scenario
 `agent_task_email`. Nessun invio automatico; il testo del modello non va mai in Telegram.
-Prove: 4854 senza database (core 1052, governor 172, contratti 572, database 70, integrations 366, API 139, worker 194,
-interfaccia 2289), 2317 su PostgreSQL reale (database 951, integrations 201, API 864, worker 301). Tutto il resto indicato qui
+Tetto di spesa per agente (12/12/2026, Prompt 1 della puntata 86; scelta del proprietario verso un'autonomia simile a
+Paperclip; baseline sezioni 6, 26 e 31, D06 opzione B, regole 1, 6, 9 e 11; migrazione 0071 da applicare dal
+proprietario; nessun tetto per agente ancora fissato; pagina vera non aperta nel browser, demo provata a 375 px): ogni
+agente `ceo|cfo|cmo|cto|rnd` può avere un tetto mensile proprio, dentro quello generale. La migrazione 0071 aggiunge
+`agent_budget_versions` (97 tabelle; versioni in fila per azienda e agente dal trigger sotto lock consultivo, sola
+aggiunta, `monthly_limit_eur` `numeric(10,2)` nullo = nessun tetto proprio, 0 = agente fermo anche sui modelli gratuiti,
+motivo obbligatorio ≤ 500, autore della stessa azienda; nessun valore proposto), il trigger `model_calls_agent_budget_guard`
+(chiamata `started` di un agente: speso più prenotato aperto delle sue chiamate nel mese di Roma più la prenotazione entro
+il tetto, sotto il lock `iconweave:model-budget:<azienda>`; confronti tra modelli esclusi), l'indice
+`model_calls_agent_month_idx`, l'audit `agent_budget_changed`, la notifica `agent_budget_threshold` (colonna
+`notifications.budget_agent_key`, soglie 80 e 100, chiave `agent-budget:<AAAA-MM>:<agente>:<soglia>:<versione>`, gruppo
+spegnibile `model_budget`, testo fisso; tetto 0 o nessun tetto non avvisano) e il motivo di salto `AGENT_BUDGET_REACHED`
+del battito e dei turni pianificati. Regole pure in `packages/core/src/budget-rules.ts` (`BUDGET_AGENT_MONTH_EXCEEDED`
+controllato da `decideBudget` dopo i tetti generali, che il tetto dell'agente non allarga mai; `agentBudgetAllows`,
+`agentBudgetStatus`, `checkAgentBudgetLimit`), lettura in `packages/database/src/agent-budget.ts` (`readAgentBudgetCheck`
+dentro `reserveModelCall`, sotto lo stesso lock), schemi in `packages/contracts/src/agent-budget.ts`. Il `ModelGateway`
+nega con riga `denied` senza rete e prova la riserva con le stesse regole; preflight dei rapporti (`agentLimitEur`,
+`agentRemainingEur`), lotto dello smistamento (`totalWithinAgentMonth`) e anteprima delle catene (`agentsOverBudget`, costo
+massimo dei passi sommato per agente) mostrano il blocco, solo quando l'agente ha un tetto proprio. API (sotto
+`OwnerSessionGuard`, `apps/api/src/models/agent-budget.service.ts`): `GET /models/budget/agents`,
+`PUT /models/budget/agents/{agentKey}` (`{expectedVersion, monthlyLimitEur|null, reason}`; 409
+`AGENT_BUDGET_VERSION_CONFLICT`, 422 `AGENT_BUDGET_INVALID` col campo, agente sconosciuto ⇒ 404; audit nella stessa
+transazione), `GET /models/budget/agents/{agentKey}/versions`; `agentBudgets` in `GET /models/summary`. Interfaccia:
+sezione «Tetto per agente» (`#tetto-agenti`) in `/impostazioni/modelli/spesa` (speso, prenotato, residuo e barra per
+agente, cambio con conferma che dice se il tetto sale o scende e avviso non bloccante oltre il tetto generale, storia
+delle versioni), motivo in parole nei blocchi di rapporti, compiti, catene e smistamento, riga in «Da guardare» della Home
+e nel riepilogo di Impostazioni (agente all'80% o fermo), tipo nelle notifiche; etichette in `lib/agent-budget-labels.ts`,
+moduli in `lib/agent-budget-forms.ts`, componenti in `components/agent-budget.tsx` e `agent-budget-form.tsx`; demo in
+`/anteprima-stile`. Lo schema tipizzato è stato completato a mano e confrontato con un `db:pull` su un database usa e
+getta: stessa tabella, il resto del pull cambia solo ordine e classi degli operatori.
+Prove: 4881 senza database (core 1064, governor 172, contratti 576, database 70, integrations 366, API 139, worker 194,
+interfaccia 2300), 2339 su PostgreSQL reale (database 963, integrations 204, API 870, worker 302). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

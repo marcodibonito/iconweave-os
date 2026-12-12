@@ -35,6 +35,7 @@ export * from './mail-runs.js';
 export * from './mail-triage.js';
 export * from './migrations.js';
 export * from './model-budget.js';
+export * from './agent-budget.js';
 export * from './model-calls.js';
 export * from './model-comparisons.js';
 export * from './notifications.js';

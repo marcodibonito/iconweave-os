@@ -167,13 +167,19 @@ export function batchSkippedText(skipped: Readonly<Record<MailTriageBatchSkip, n
 const euro = (value: string): string => `${value.replace('.', ',')} €`;
 
 /** Costo massimo del lotto in parole: per candidato, in tutto e se sta nel residuo del tetto. */
-export function batchCostText(batch: Pick<MailTriageBatchPreflightResponse, 'eligible' | 'maxCostPerCandidateEur' | 'maxCostTotalEur' | 'totalWithinMonth' | 'totalWithinDay'>): string {
+export function batchCostText(
+  batch: Pick<MailTriageBatchPreflightResponse, 'eligible' | 'maxCostPerCandidateEur' | 'maxCostTotalEur' | 'totalWithinMonth' | 'totalWithinDay'> &
+    Partial<Pick<MailTriageBatchPreflightResponse, 'totalWithinAgentMonth'>>,
+): string {
   if (batch.maxCostPerCandidateEur === null || batch.maxCostTotalEur === null) return 'Costo massimo non calcolabile adesso.';
   const parts = [`Costo massimo ${euro(batch.maxCostPerCandidateEur)} per candidato, ${euro(batch.maxCostTotalEur)} in tutto per ${countLabel(batch.eligible, 'candidato', 'candidati')}.`];
   if (batch.totalWithinMonth === false || batch.totalWithinDay === false) {
     parts.push('In tutto supera quanto resta sul tetto di spesa: le chiamate oltre il tetto saranno negate, una per una, senza costo.');
   } else if (batch.totalWithinMonth === true && batch.totalWithinDay === true) {
     parts.push('Sta in quanto resta sul tetto del mese e del giorno.');
+  }
+  if (batch.totalWithinAgentMonth === false) {
+    parts.push('In tutto supera anche quanto resta sul tetto del mese del CMO: oltre, le sue chiamate saranno negate, una per una, senza costo.');
   }
   parts.push('Ogni chiamata prenota sul tetto da sé.');
   return parts.join(' ');

@@ -34,7 +34,7 @@ import { zonedParts } from './calendar';
 import type { Label } from './crm-labels';
 import { formatEuro, measureText, REASON_SHORT, SIGNAL_TITLE } from './finance-labels';
 import { countLabel, formatDate, formatDateTime } from './format';
-import { BUDGET_DENY_FIX, BUDGET_DENY_TEXT, BUDGET_DENY_TITLE, BUDGET_HREF, eurText } from './model-budget-labels';
+import { AGENT_BUDGET_HREF, BUDGET_DENY_FIX, BUDGET_DENY_TEXT, BUDGET_DENY_TITLE, BUDGET_HREF, eurText } from './model-budget-labels';
 import {
   CMO_MODEL_HREF,
   LEAD_DATA_GROUP_TEXT,
@@ -419,6 +419,7 @@ function budgetFix(code: ModelBudgetDenyCode): ReportFix {
   if (code === 'BUDGET_CURRENCY_UNSUPPORTED' || code === 'BUDGET_COST_UNBOUNDED') {
     return { ...CATALOG_FIX, text: BUDGET_DENY_FIX[code] };
   }
+  if (code === 'BUDGET_AGENT_MONTH_EXCEEDED') return { text: BUDGET_DENY_FIX[code], href: AGENT_BUDGET_HREF, linkLabel: 'Tetto per agente' };
   return { text: BUDGET_DENY_FIX[code], href: BUDGET_HREF, linkLabel: 'Spesa dei modelli' };
 }
 
@@ -629,6 +630,7 @@ export function blockerFix(
     case 'BUDGET_CALL_EXCEEDED':
     case 'BUDGET_MONTH_EXCEEDED':
     case 'BUDGET_DAY_EXCEEDED':
+    case 'BUDGET_AGENT_MONTH_EXCEEDED':
       return budgetFix(blocker);
     case 'SUBJECT_NOT_PENDING':
       return { text: 'Il candidato è già stato accettato o scartato: lo smistamento non serve più.', href: POSTA_HREF, linkLabel: 'Posta' };

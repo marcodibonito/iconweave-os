@@ -11,6 +11,7 @@ import {
   createDatabase,
   type Database,
   finishModelCall,
+  insertAgentBudgetVersion,
   insertModelBudgetVersion,
   latestHeartbeatVersion,
   loadAgentTask,
@@ -562,6 +563,19 @@ describe('giro del battito', () => {
     const second = resultsOf(await tick(at(MIN + ms)), org);
     expect(second[0]?.result.status).toBe('created');
     expect(version.intervalCode).toBe(interval);
+  });
+
+  it('tetto mensile dell’agente che non regge l’aggiornamento ⇒ salto AGENT_BUDGET_REACHED; senza tetto proprio riparte', async () => {
+    const { org } = await heartbeatOrg('TettoAgente', '15m');
+    await createAgentTask(db, taskInput(org, { heartbeatEnabled: true }));
+    const cap = (version: number, monthlyLimitEur: string | null) =>
+      insertAgentBudgetVersion(db, { organizationId: org.org, agentKey: 'cto', userId: org.user, version, monthlyLimitEur, reason: 'Prova', now: T0 });
+    await cap(1, '0.01');
+    expect(resultsOf(await tick(at(MIN)), org)[0]?.result).toEqual({ status: 'skipped', code: 'AGENT_BUDGET_REACHED', changed: true });
+    await cap(2, '0');
+    expect(resultsOf(await tick(at(2 * MIN)), org)[0]?.result).toEqual({ status: 'skipped', code: 'AGENT_BUDGET_REACHED', changed: false });
+    await cap(3, null);
+    expect(resultsOf(await tick(at(3 * MIN)), org)[0]?.result.status).toBe('created');
   });
 
   it('due giri in corsa creano un solo aggiornamento', async () => {

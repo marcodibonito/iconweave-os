@@ -1,10 +1,12 @@
 import { type AgentReportSkipCode, type AgentReportTaskKey, isAgentReportTaskKey } from '@iconweave/contracts';
-import type { ReportSchedule } from '@iconweave/core';
+import { agentBudgetAllows, findModelTask, isAgentBudgetAgentKey, type ReportSchedule } from '@iconweave/core';
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { AgentReportError, type AgentReportSend, requestAgentReport } from './agent-reports.js';
 import { agentReportSchedules, agentReportScheduleTurns, agentReports, organizationControls } from './generated/schema.js';
 import type { Database } from './index.js';
-import { latestModelBudget } from './model-budget.js';
+import { readAgentBudgetCheck } from './agent-budget.js';
+import { agentReportMaxCost } from './agent-task-heartbeat.js';
+import { budgetLimitsFromRow, latestModelBudget } from './model-budget.js';
 
 // Pianificazione dei rapporti degli agenti (migrazione 0025), condivisa da API (lettura e modifica del proprietario) e
 // worker (giro ogni minuto). Le versioni sono in sola aggiunta; il turno del giorno crea il rapporto con
@@ -191,7 +193,20 @@ export async function runScheduledReportTurn(
     .where(eq(organizationControls.organizationId, organizationId))
     .limit(1);
   if (control?.active) return skipTurn(db, { schedule, scheduledFor, now, code: 'EMERGENCY_STOP' });
-  if (!(await latestModelBudget(db, organizationId))) return skipTurn(db, { schedule, scheduledFor, now, code: 'BUDGET_NOT_SET' });
+  const budgetRow = await latestModelBudget(db, organizationId);
+  if (!budgetRow) return skipTurn(db, { schedule, scheduledFor, now, code: 'BUDGET_NOT_SET' });
+  // Tetto mensile dell'agente del compito (puntata 86): se il costo massimo del rapporto non ci sta più (o il tetto è
+  // zero), il turno salta col motivo invece di chiamare. Costo non calcolabile ⇒ si controlla con zero (la porta dei
+  // modelli decide comunque al momento della chiamata).
+  const agentKey = findModelTask(taskKey)?.agentKey;
+  if (isAgentBudgetAgentKey(agentKey) && isAgentReportTaskKey(taskKey)) {
+    const check = await readAgentBudgetCheck(db, { organizationId, agentKey, now });
+    if (check && check.limitEur !== null) {
+      const cost = await agentReportMaxCost(db, { organizationId, agentKey, taskKey, limits: budgetLimitsFromRow(budgetRow) });
+      const reservation = cost.state === 'ok' && cost.cost?.ok ? cost.cost.reservationEur : 0n;
+      if (!agentBudgetAllows(check, reservation)) return skipTurn(db, { schedule, scheduledFor, now, code: 'AGENT_BUDGET_REACHED' });
+    }
+  }
   try {
     const row = await requestAgentReport(db, send, { organizationId, taskKey, now, origin: 'scheduled', scheduledFor, scheduleId: schedule.id });
     return { status: 'created', reportId: row.id };

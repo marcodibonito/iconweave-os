@@ -201,6 +201,9 @@ export const TENANT_TARGETS: Readonly<Record<string, TenantTarget>> = Object.fre
   'POST /manual-expenses/:id/cancel': id('manual_expenses', { reason: REASON }),
   'PUT /models/assignments/:agentKey': { kind: 'exempt', reason: KEY_ONLY },
   'GET /models/assignments/:agentKey/history': { kind: 'exempt', reason: KEY_ONLY },
+  // tetto mensile per agente (puntata 86): chiave dell'agente, dati dell'azienda della sessione
+  'PUT /models/budget/agents/:agentKey': { kind: 'exempt', reason: KEY_ONLY },
+  'GET /models/budget/agents/:agentKey/versions': { kind: 'exempt', reason: KEY_ONLY },
   'GET /models/calls/:id': id('model_calls'),
   'GET /models/catalog/:id': id('model_catalog_entries'),
   'PATCH /models/catalog/:id': id('model_catalog_entries', { expectedVersion: 1, label: 'Voce cambiata' }),

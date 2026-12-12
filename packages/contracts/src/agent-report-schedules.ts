@@ -16,10 +16,11 @@ export const AGENT_REPORT_SCHEDULE_QUEUE_OPTIONS = { policy: 'stately', retryLim
 /**
  * Perché un turno dovuto non ha creato il rapporto (registro dei turni, una riga per compito e giorno): tetto di spesa
  * assente, arresto di emergenza attivo, un rapporto dello stesso compito ancora in coda o in corso, agente non registrato,
- * nessuna iniziativa da esaminare (solo la rassegna della ricerca).
+ * nessuna iniziativa da esaminare (solo la rassegna della ricerca), tetto mensile dell'agente del compito raggiunto
+ * (puntata 86: il costo massimo del rapporto non ci sta più).
  * Dentro la finestra il turno si riprova a ogni giro; la riga si riscrive solo se il motivo cambia.
  */
-export const AGENT_REPORT_SKIP_CODES = ['BUDGET_NOT_SET', 'EMERGENCY_STOP', 'REPORT_PENDING', 'AGENT_MISSING', 'NOTHING_TO_REVIEW'] as const;
+export const AGENT_REPORT_SKIP_CODES = ['BUDGET_NOT_SET', 'EMERGENCY_STOP', 'REPORT_PENDING', 'AGENT_MISSING', 'NOTHING_TO_REVIEW', 'AGENT_BUDGET_REACHED'] as const;
 export type AgentReportSkipCode = (typeof AGENT_REPORT_SKIP_CODES)[number];
 
 /**

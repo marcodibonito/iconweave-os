@@ -168,6 +168,7 @@ export class CommercialChainsService {
       runningChainId: plan.runningChainId,
       blockers: plan.blockers,
       warnings: plan.warnings,
+      agentsOverBudget: plan.agentsOverBudget,
       canStart: plan.blockers.length === 0,
       sendsNothing: true,
     };
