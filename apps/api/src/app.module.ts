@@ -29,6 +29,7 @@ import { HealthService } from './health/health.service.js';
 import { ImportsModule } from './imports/imports.module.js';
 import { InitiativesModule } from './initiatives/initiatives.module.js';
 import { DelegationsModule } from './delegations/delegations.module.js';
+import { AgentOverviewModule } from './agent-overview/agent-overview.module.js';
 import { AgentTasksModule } from './agent-tasks/agent-tasks.module.js';
 import { InvoicesModule } from './invoices/invoices.module.js';
 import { LeadsModule } from './leads/leads.module.js';
@@ -83,6 +84,7 @@ export class AppModule {
         InitiativesModule,
         AgentTasksModule,
         DelegationsModule,
+        AgentOverviewModule,
         GatesModule,
         BankModule,
         PaymentMatchesModule,

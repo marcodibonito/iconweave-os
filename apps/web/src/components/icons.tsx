@@ -29,6 +29,7 @@ import {
   ListTodo,
   LogOut,
   Mail,
+  Network,
   Package,
   Plus,
   Radio,
@@ -138,6 +139,8 @@ export const ReportIcon = fromLucide(FileChartColumn, 'ReportIcon');
 export const InitiativeIcon = fromLucide(Lightbulb, 'InitiativeIcon');
 /** Compiti affidati agli agenti: l'elenco con le spunte. */
 export const TaskIcon = fromLucide(ListTodo, 'TaskIcon');
+/** Squadra degli agenti (organigramma): i nodi collegati dall'alto in basso. */
+export const TeamIcon = fromLucide(Network, 'TeamIcon');
 /** Banca: il portafoglio (conti ed estratti conto). */
 export const BankIcon = fromLucide(Wallet, 'BankIcon');
 /** Spese: lo scontrino con l'euro (fatture ricevute, uscite senza fattura e spese a mano). */
