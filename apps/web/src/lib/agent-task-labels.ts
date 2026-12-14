@@ -248,6 +248,11 @@ export const TASK_UPDATE_CHECK_TEXT: Readonly<Record<AgentTaskUpdateCheckKind, {
     passed: 'Ogni risposta riguarda un tuo messaggio inviato all’agente.',
     failed: 'Risposte a messaggi che l’agente non ha ricevuto:',
   },
+  subtasks_allowed: {
+    title: 'Sotto-compiti proposti',
+    passed: 'Nessun sotto-compito proposto, oppure li propone il CEO su un compito principale.',
+    failed: 'Sotto-compiti proposti da chi non può proporli (solo il CEO, e solo su un compito che non è già un sotto-compito):',
+  },
   questions_answered: {
     title: 'Messaggi che aspettavano una risposta',
     passed: 'L’agente ha risposto a ogni messaggio che aspettava una risposta.',
@@ -261,6 +266,7 @@ const GRAVE_TEXT: Readonly<Record<AgentTaskUpdateGraveError, string>> = {
   COMMERCIAL_TERMS: 'condizioni commerciali nell’email',
   CONTACT_DATA: 'recapiti nell’email',
   UNKNOWN_REF: 'risposte a messaggi mai ricevuti',
+  SUBTASKS_NOT_ALLOWED: 'sotto-compiti proposti da chi non può',
 };
 
 export function taskUpdateChecksSummary(checks: Pick<AgentTaskUpdateChecks, 'passed' | 'graveErrors'> & { warnings?: readonly string[] } | null): Label {

@@ -42,6 +42,7 @@ import {
   type AgentTaskUpdateOutput,
   type AgentTaskUpdateTaskKey,
   checkAgentTaskUpdate,
+  parseAgentTaskUpdateChecks,
   checkTaskPlanning,
   parseTaskPlanningChecks,
   type TaskPlanningFacts,
@@ -65,7 +66,9 @@ import {
   readAgentTaskUpdateFacts,
   readTaskPlanningFacts,
   applyTaskProposals,
+  applySubtaskProposals,
   recordAgentTaskNoteAnswersSafely,
+  safeErrorLabel,
   type AgentReportRow,
   type AgentReportTransaction,
 } from '@iconweave/database';
@@ -324,6 +327,37 @@ function taskUpdateTask(taskKey: AgentTaskUpdateTaskKey): WorkerReportTask {
     onCompleted: async (tx, context) => {
       const { report } = context;
       if (report.agentTaskId === null) return;
+      // Sotto-compiti proposti dal CEO (puntata 88), PRIMA dell'email: l'ordine dei lock della 0068 vuole il tetto delle
+      // proposte prima del governo, che l'email prende. In un savepoint: un errore annulla solo questo passo (il rapporto
+      // si completa, nessun figlio nasce). Il codice crea le proposte o le scarta col motivo; nessuno stato cambia; poi le
+      // deleghe `task.open` di sempre. Nel log solo i conteggi, mai il testo.
+      const proposedSubtasks = (context.output as AgentTaskUpdateOutput).proposedSubtasks ?? [];
+      if (agentKey === 'ceo' && proposedSubtasks.length > 0) {
+        const agentTaskId = report.agentTaskId;
+        try {
+          const saved = await tx.transaction((savepoint) =>
+            applySubtaskProposals(
+              savepoint,
+              {
+                organizationId: context.organizationId,
+                reportId: report.id,
+                now: context.now,
+                parentTaskId: agentTaskId,
+                proposals: proposedSubtasks,
+                checksPassed: parseAgentTaskUpdateChecks(context.outputChecks)?.passed === true,
+              },
+              {
+                delegate: useTaskDelegation,
+                onDelegationError: (label) => context.warn(`Rapporto ${report.id}: deleghe non valutate (${label}), i sotto-compiti restano proposti`),
+              },
+            ),
+          );
+          const created = saved.filter((row) => row.outcome === 'created').length;
+          context.warn(`Rapporto ${report.id}: sotto-compiti proposti ${created}, scartati ${saved.length - created}`);
+        } catch (error) {
+          context.warn(`Rapporto ${report.id}: sotto-compiti non scritti (${safeErrorLabel(error)})`);
+        }
+      }
       const result = await proposeAgentTaskEmailSafely(
         tx,
         {

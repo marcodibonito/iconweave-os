@@ -65,6 +65,7 @@ export const DEMO_TIMELINE: AgentTaskTimelineItem[] = [
       replies: [{ messageRef: 'M1', noteId: DEMO_MESSAGE_ANSWERED.id, answer: DEMO_MESSAGE_ANSWERED.answer?.text ?? '', recorded: true }],
       checksPassed: true,
       outcomeCode: null,
+      subtaskProposals: [],
     },
   },
   { kind: 'message', at: DEMO_MESSAGE_ANSWERED.createdAt, message: DEMO_MESSAGE_ANSWERED },
@@ -82,6 +83,7 @@ export const DEMO_TIMELINE: AgentTaskTimelineItem[] = [
       replies: [],
       checksPassed: false,
       outcomeCode: null,
+      subtaskProposals: [],
     },
   },
 ];

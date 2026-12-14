@@ -5,6 +5,7 @@
 // richiesta. Il riquadro «Chiedi proposte al CEO» riprende la verifica preventiva e il pulsante di `/rapporti`.
 import type { AgentReportPreflightResponse, AgentTaskResponse, PolicyLimitsResponse } from '@iconweave/contracts';
 import Link from 'next/link';
+import { parentHref } from '../lib/agent-subtask-labels';
 import type { FormState } from '../lib/form-state';
 import { reportHref, reportTask } from '../lib/agent-report-labels';
 import { AGENT_TASK_AGENT, agentTaskHref, LINK_KIND, notOpenedText } from '../lib/agent-task-labels';
@@ -74,6 +75,14 @@ function ProposedTaskItem({ task, accept, reject }: { task: AgentTaskResponse; a
       )}
       {notOpened && <p className="card-note">{notOpened}</p>}
       <p className="ui-item-detail">
+        {task.parentTaskId !== null && (
+          <>
+            <Link href={parentHref(task.parentTaskId)} className="ui-row-link">
+              Sotto-compito: apri il compito principale
+            </Link>
+            {' · '}
+          </>
+        )}
         {task.link && (
           <>
             {LINK_KIND[task.link.kind].label}:{' '}

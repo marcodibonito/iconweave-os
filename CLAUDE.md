@@ -2617,8 +2617,31 @@ l'avvertenza), segno e filtro `?attesa=true` in `/compiti`, riga in «Da guardar
 chiusi senza risposta negli ultimi 7 giorni, soglie proposte); etichette in `lib/agent-task-conversation-labels.ts`,
 componenti in `components/agent-task-conversation.tsx`; demo in `/anteprima-stile`. Batteria ostile: scenario
 `agent_task_conversation`.
-Prove: 4905 senza database (core 1065, governor 172, contratti 587, database 70, integrations 366, API 139, worker 195,
-interfaccia 2311), 2355 su PostgreSQL reale (database 971, integrations 204, API 873, worker 307). Tutto il resto indicato qui
+Sotto-compiti tra agenti (14/12/2026, Prompt 1 della puntata 88; scelta del proprietario verso un'autonomia simile a
+Paperclip; baseline sezioni 6, 8 e 16, regole 1, 6, 9, 11 e 12; migrazione 0073 da applicare dal proprietario; nessun
+sotto-compito vero ancora proposto; pagina vera non aperta nel browser, demo provata a 375 px): il CEO divide un suo
+compito in sotto-compiti per gli altri reparti. La migrazione 0073 (nessuna tabella nuova: 98) aggiunge
+`agent_tasks.parent_task_id` (chiave composta, `agent_tasks_parent_guard`: fisso dalla nascita, padre letto `for share`,
+un solo livello, padre non concluso, agente del figlio diverso da quello del padre anche cambiando l'agente dopo) e
+`agent_task_proposals.parent_task_id` con i motivi di scarto `AGENT_NOT_ALLOWED`, `PARENT_NOT_OPEN`, `FORM_INVALID`;
+`agent_tasks_insert_guard` ammette compiti d'origine `ceo` anche da un `ceo.task_update` completato, solo come figli del
+compito di quel rapporto e al più 2 per rapporto (la pianificazione resta a 3 e senza sotto-compiti), sotto lo stesso
+tetto giornaliero e lo stesso lock; `delegation_deny_code` e `delegation_uses_guard` accettano anche `ceo.task_update`,
+solo per un figlio del compito del rapporto. La risposta di `<agente>.task_update` ha `proposedSubtasks` (0–2: agente
+tra cfo, cmo, cto, rnd, titolo, descrizione, motivo), da lasciare vuoto per gli altri agenti e per i figli (errore grave
+`SUBTASKS_NOT_ALLOWED`); nella transazione che completa l'aggiornamento, in un savepoint prima di quello delle email, il
+codice crea le proposte o le scarta col motivo (mai in coda) e applica la delega (`packages/database/src/agent-subtasks.ts`).
+Dati a `schemaVersion` 4 (1–3 si rileggono): il padre vede i figli `S1…` (al più 10) con agente, stato, titolo ripulito
+e la sintesi dell'ultimo aggiornamento con i controlli superati, il figlio vede titolo e descrizione del padre ripuliti.
+API: `parentTaskId` in `POST /tasks` (422 `REFERENCE_INVALID` o `AGENT_TASK_PARENT_NOT_ALLOWED`), `parent`, `children`,
+`childCounts` e spesa del padre più i figli (calcolata alla lettura) nella scheda, filtri `?parentTaskId=` e
+`?topLevel=true`; chiudere un padre non chiude i figli e non è bloccato. Interfaccia: sezione «Sotto-compiti»
+(`#sotto-compiti`) in `/compiti/{id}` con «Crea un sotto-compito» (`/compiti/nuovo?padre=`), rimando al padre nel figlio,
+proposte con l'esito nell'aggiornamento del CEO, conferma di chiusura che elenca i figli aperti, segno nella riga e
+filtri `?padre=` e `?principali=true` in `/compiti`; etichette in `lib/agent-subtask-labels.ts`, componenti in
+`components/agent-subtasks.tsx`; demo in `/anteprima-stile`. Batteria ostile: scenario `agent_subtasks`.
+Prove: 4921 senza database (core 1065, governor 172, contratti 593, database 70, integrations 366, API 139, worker 196,
+interfaccia 2320), 2377 su PostgreSQL reale (database 985, integrations 206, API 878, worker 308). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

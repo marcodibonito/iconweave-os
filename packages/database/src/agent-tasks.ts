@@ -102,14 +102,43 @@ export interface AgentTaskContentInput extends AgentTaskLinkInput {
   mayProposeEmail?: boolean;
 }
 
-/** Nuovo compito del proprietario: nasce `open` alla versione 1, con la sua riga di storia, nella stessa transazione. */
+/**
+ * Il padre di un sotto-compito nuovo (puntata 88), letto `for share` come fa il database: della stessa azienda (altrimenti
+ * `AGENT_TASK_LINK_NOT_FOUND` sul campo, come un collegamento), non a sua volta un sotto-compito, non concluso e con un
+ * agente diverso (altrimenti `AGENT_TASK_PARENT_NOT_ALLOWED` sul campo).
+ */
+async function checkParent(tx: Executor, organizationId: string, parentTaskId: string, agentKey: string): Promise<void> {
+  const [parent] = await tx
+    .select({ status: agentTasks.status, agentKey: agentTasks.agentKey, parentTaskId: agentTasks.parentTaskId })
+    .from(agentTasks)
+    .where(and(eq(agentTasks.organizationId, organizationId), eq(agentTasks.id, parentTaskId)))
+    .for('share')
+    .limit(1);
+  if (!parent) throw new AgentTaskError('AGENT_TASK_LINK_NOT_FOUND', 'Compito padre non trovato in questa azienda.', 'parentTaskId');
+  if (parent.parentTaskId !== null) {
+    throw new AgentTaskError('AGENT_TASK_PARENT_NOT_ALLOWED', 'Il compito scelto è già un sotto-compito: i sotto-compiti hanno un solo livello.', 'parentTaskId');
+  }
+  if (FINAL_AGENT_TASK_STATUSES.includes(parent.status as AgentTaskStatus)) {
+    throw new AgentTaskError('AGENT_TASK_PARENT_NOT_ALLOWED', 'Il compito padre è concluso: non riceve sotto-compiti nuovi.', 'parentTaskId');
+  }
+  if (parent.agentKey === agentKey) {
+    throw new AgentTaskError('AGENT_TASK_PARENT_NOT_ALLOWED', 'Un sotto-compito va a un agente diverso da quello del compito padre.', 'agentKey');
+  }
+}
+
+/**
+ * Nuovo compito del proprietario: nasce `open` alla versione 1, con la sua riga di storia, nella stessa transazione. Con
+ * `parentTaskId` è un sotto-compito (puntata 88): il padre si fissa qui e non cambia più.
+ */
 export async function createAgentTask(
   db: Database,
-  input: AgentTaskContentInput & { organizationId: string; userId: string; now: Date },
+  input: AgentTaskContentInput & { organizationId: string; userId: string; now: Date; parentTaskId?: string | null },
 ): Promise<AgentTaskRow> {
   return db.transaction(async (tx) => {
     await checkAgentActive(tx, input.organizationId, input.agentKey);
     await checkLink(tx, input.organizationId, input);
+    const parentTaskId = input.parentTaskId ?? null;
+    if (parentTaskId !== null) await checkParent(tx, input.organizationId, parentTaskId, input.agentKey);
     const nowIso = input.now.toISOString();
     const [row] = await tx
       .insert(agentTasks)
@@ -127,6 +156,7 @@ export async function createAgentTask(
         clientId: input.clientId,
         heartbeatEnabled: input.heartbeatEnabled,
         mayProposeEmail: input.mayProposeEmail ?? false,
+        parentTaskId,
         status: 'open',
         version: 1,
         createdBy: input.userId,
@@ -146,6 +176,23 @@ export async function createAgentTask(
     });
     return row;
   });
+}
+
+/** Cambiando l'agente, padre e figli restano di agenti diversi (la stessa regola del database, puntata 88). */
+async function checkFamilyAgent(tx: Executor, organizationId: string, row: AgentTaskRow, agentKey: string): Promise<void> {
+  const rows = await tx.execute<{ n: number }>(sql`
+    select count(*)::int as n from agent_tasks t
+    where t.organization_id = ${organizationId} and t.agent_key = ${agentKey}
+      and (t.parent_task_id = ${row.id} or t.id = ${row.parentTaskId})`);
+  if ((rows[0]?.n ?? 0) > 0) {
+    throw new AgentTaskError(
+      'AGENT_TASK_PARENT_NOT_ALLOWED',
+      row.parentTaskId === null
+        ? 'Un sotto-compito di questo compito è già di quell’agente: padre e sotto-compiti vanno ad agenti diversi.'
+        : 'Il compito padre è di quell’agente: padre e sotto-compiti vanno ad agenti diversi.',
+      'agentKey',
+    );
+  }
 }
 
 /** Il compito è stato aperto con una delega e non è ancora stato preso in carico (la stessa regola del database). */
@@ -203,7 +250,10 @@ export async function updateAgentTask(
         'mayProposeEmail',
       );
     }
-    if (patch.agentKey !== undefined && patch.agentKey !== row.agentKey) await checkAgentActive(tx, input.organizationId, patch.agentKey);
+    if (patch.agentKey !== undefined && patch.agentKey !== row.agentKey) {
+      await checkAgentActive(tx, input.organizationId, patch.agentKey);
+      await checkFamilyAgent(tx, input.organizationId, row, patch.agentKey);
+    }
     const linkGiven = (['initiativeId', 'opportunityId', 'leadId', 'clientId'] as const).some((field) => patch[field] !== undefined);
     let link: AgentTaskLinkInput = { initiativeId: row.initiativeId, opportunityId: row.opportunityId, leadId: row.leadId, clientId: row.clientId };
     if (linkGiven) {

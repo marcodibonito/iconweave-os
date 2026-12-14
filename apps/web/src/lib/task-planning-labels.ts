@@ -179,6 +179,18 @@ export const DISCARD_REASON_TEXT: Readonly<Record<TaskProposalDiscardReason, { l
     label: 'Risposta con un errore grave',
     text: 'La risposta ha un errore grave nei controlli: con un errore grave nessun compito nasce.',
   },
+  AGENT_NOT_ALLOWED: {
+    label: 'Agente non ammesso',
+    text: 'Un sotto-compito va a un reparto diverso da quello del compito: il CEO non propone sotto-compiti per sé.',
+  },
+  PARENT_NOT_OPEN: {
+    label: 'Compito non più aperto',
+    text: 'Il compito di cui sarebbe stato un sotto-compito era concluso, o era a sua volta un sotto-compito: la proposta non è nata.',
+  },
+  FORM_INVALID: {
+    label: 'Proposta senza forma',
+    text: 'La proposta non aveva un titolo utilizzabile: non è nata.',
+  },
   UNKNOWN_REF: {
     label: 'Riferimento sconosciuto',
     text: 'Collega un riferimento che i dati non contengono: il codice non traduce un riferimento che non ha inviato.',

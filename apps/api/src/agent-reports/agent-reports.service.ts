@@ -86,8 +86,7 @@ import {
   readOfferReviewFacts,
   latestAgentReportVerdicts,
   listAgentReportVerdicts,
-  listTaskProposals,
-  taskProposalResponse,
+  taskProposalResponses,
   readResumedBy,
   requestAgentReport,
   resumeAgentReport,
@@ -392,9 +391,10 @@ export class AgentReportsService {
       this.agentKeys(row.organizationId),
       this.entries(row.organizationId, [row.modelEntryId]),
       row.status === 'completed' ? listAgentReportVerdicts(this.db, row.organizationId, row.id) : Promise.resolve([]),
-      // Proposte di compito del CEO con il loro esito, scritte dal codice alla chiusura del rapporto.
-      row.status === 'completed' && row.taskKey === 'ceo.task_planning'
-        ? listTaskProposals(this.db, row.organizationId, row.id)
+      // Proposte di compito del CEO con il loro esito, scritte dal codice alla chiusura del rapporto: dalla pianificazione
+      // e, dalla puntata 88, i sotto-compiti proposti nell'aggiornamento di un suo compito (con l'esito della delega).
+      row.status === 'completed' && (row.taskKey === 'ceo.task_planning' || row.taskKey === 'ceo.task_update')
+        ? taskProposalResponses(this.db, row.organizationId, row.id)
         : Promise.resolve([]),
       readResumedBy(this.db, row.organizationId, [row]),
     ]);
@@ -404,7 +404,7 @@ export class AgentReportsService {
       keys.get(row.agentId) ?? '?',
       row.modelEntryId ? (entries.get(row.modelEntryId) ?? null) : null,
       verdicts.map(verdictResponse),
-      proposals.map(taskProposalResponse),
+      proposals,
       resumed.get(row.id)?.id ?? null,
       actions.get(row.id) ?? null,
     );

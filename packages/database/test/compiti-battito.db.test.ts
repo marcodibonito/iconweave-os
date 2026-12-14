@@ -140,6 +140,7 @@ const OUTPUT: AgentTaskUpdateOutput = {
   suggestedStatusReason: 'Non ci sono ostacoli nei dati.',
   proposedEmail: null,
   replies: [],
+  proposedSubtasks: [],
 };
 
 /** Chiamata al modello dell'agente sul compito di aggiornamento, partita e (se c'è il costo) chiusa. */
@@ -250,6 +251,7 @@ describe('schema', () => {
       ['agent_tasks_lead_id_fkey', 'FOREIGN KEY (organization_id, lead_id) REFERENCES leads(organization_id, id)'],
       ['agent_tasks_opportunity_id_fkey', 'FOREIGN KEY (organization_id, opportunity_id) REFERENCES opportunities(organization_id, id)'],
       ['agent_tasks_organization_id_fkey', 'FOREIGN KEY (organization_id) REFERENCES organizations(id)'],
+      ['agent_tasks_parent_fkey', 'FOREIGN KEY (organization_id, parent_task_id) REFERENCES agent_tasks(organization_id, id)'],
       ['agent_tasks_proposed_by_report_fkey', 'FOREIGN KEY (organization_id, proposed_by_report_id) REFERENCES agent_reports(organization_id, id)'],
     ]);
     const [reportKey] = await sql`select pg_get_constraintdef(oid) as def from pg_constraint where conname = 'agent_reports_agent_task_id_fkey'`;

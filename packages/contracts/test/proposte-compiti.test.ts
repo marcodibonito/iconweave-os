@@ -185,7 +185,16 @@ describe('esito delle proposte', () => {
     planTaskProposals({ proposals, checks: checkTaskPlanning(output(proposals), facts()), activeAgents: agents, remainingToday });
 
   it('ogni motivo dello scarto ha il suo caso', () => {
-    expect(TASK_PROPOSAL_DISCARD_REASONS).toEqual(['CAP_REACHED', 'DUPLICATE', 'CHECKS_FAILED', 'UNKNOWN_REF', 'AGENT_INACTIVE']);
+    expect(TASK_PROPOSAL_DISCARD_REASONS).toEqual([
+      'CAP_REACHED',
+      'DUPLICATE',
+      'CHECKS_FAILED',
+      'UNKNOWN_REF',
+      'AGENT_INACTIVE',
+      'AGENT_NOT_ALLOWED',
+      'PARENT_NOT_OPEN',
+      'FORM_INVALID',
+    ]);
   });
 
   it('nell’ordine finché il tetto lo permette, poi CAP_REACHED', () => {

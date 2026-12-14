@@ -7,7 +7,16 @@ import { EMAIL_PERMISSION_DELEGATED_HINT, EMAIL_PERMISSION_FIELD, EMAIL_PERMISSI
 import { linkValue } from '../../lib/agent-task-forms';
 import type { AgentTaskChoices } from './task-choices';
 
-export function AgentTaskFields({ task, choices }: { task?: AgentTaskDetailResponse; choices: AgentTaskChoices }) {
+export function AgentTaskFields({
+  task,
+  choices,
+  excludeAgent,
+}: {
+  task?: AgentTaskDetailResponse;
+  choices: AgentTaskChoices;
+  /** Agente da togliere dalla scelta (quello del compito principale, per un sotto-compito). */
+  excludeAgent?: string;
+}) {
   const current = task?.link ? linkValue(task.link) : '';
   // Il collegamento attuale resta scelto anche se non è fra le prime voci lette.
   const links =
@@ -23,7 +32,7 @@ export function AgentTaskFields({ task, choices }: { task?: AgentTaskDetailRespo
       )}
       <TextField name="title" label="Titolo" required wide defaultValue={task?.title} maxLength={200} />
       <TextAreaField name="description" label="Descrizione" required defaultValue={task?.description} rows={5} maxLength={4000} hint="Che cosa chiedi all’agente. È un dato per l’agente, non un permesso: non cambia policy né capability." />
-      <SelectField name="agentKey" label="Agente" required options={choices.agents} defaultValue={task?.agentKey ?? ''} placeholder="Scegli l’agente" hint="Solo gli agenti attivi." />
+      <SelectField name="agentKey" label="Agente" required options={excludeAgent ? choices.agents.filter((agent) => agent.value !== excludeAgent) : choices.agents} defaultValue={task?.agentKey ?? ''} placeholder="Scegli l’agente" hint="Solo gli agenti attivi." />
       <TextField name="deadline" label="Scadenza" type="date" defaultValue={task?.deadline ?? undefined} hint="Facoltativa." />
       <TextField
         name="maxCostEur"

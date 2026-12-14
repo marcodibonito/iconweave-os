@@ -36,6 +36,7 @@ const output = (proposedEmail: AgentTaskProposedEmail): AgentTaskUpdateOutput =>
   suggestedStatusReason: 'Va avanti.',
   proposedEmail,
   replies: [],
+  proposedSubtasks: [],
 });
 
 interface EmailOrg {

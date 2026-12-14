@@ -25,6 +25,7 @@ const output = (replies: AgentTaskUpdateOutput['replies']): AgentTaskUpdateOutpu
   suggestedStatusReason: 'Va avanti.',
   proposedEmail: null,
   replies,
+  proposedSubtasks: [],
 });
 
 const VARIANTS = {

@@ -7,15 +7,16 @@ import {
   type AgentTaskReplyResponse,
   type AgentTaskStatus,
   type AgentTaskTimelineItem,
+  type TaskProposalResponse,
   agentTaskMessageState,
-  agentTaskUpdateFactsSchema,
   agentTaskUpdateMessagesOf,
   agentTaskUpdateStoredOutputSchema,
   parseAgentTaskUpdateChecks,
 } from '@iconweave/contracts';
 import { FINAL_AGENT_TASK_STATUSES } from '@iconweave/core';
-import { and, desc, eq, inArray, sql, type SQL } from 'drizzle-orm';
-import { agentReports, agentTaskNoteAnswers, agentTaskNotes, agentTasks } from './generated/schema.js';
+import { and, asc, desc, eq, inArray, sql, type SQL } from 'drizzle-orm';
+import { agentReports, agentTaskNoteAnswers, agentTaskNotes, agentTaskProposals, agentTasks } from './generated/schema.js';
+import { delegationOutcomesOfTasks, taskProposalResponse } from './task-planning.js';
 import type { Database } from './index.js';
 
 // La conversazione nel compito (migrazione 0072, puntata 87). Il proprietario scrive messaggi (le note del compito) che
@@ -102,10 +103,11 @@ export async function recordAgentTaskNoteAnswersSafely(
   const parsed = agentTaskUpdateStoredOutputSchema.safeParse(input.output);
   const replies = parsed.success ? parsed.data.replies : [];
   if (replies.length === 0) return { status: 'none' };
-  const facts = agentTaskUpdateFactsSchema.safeParse(input.facts);
-  if (!facts.success || facts.data.messages.items.length === 0) return { status: 'none' };
+  // Messaggi dei dati inviati, della versione 3 o 4 (un aggiornamento chiesto prima della puntata 88 si completa lo stesso).
+  const messages = agentTaskUpdateMessagesOf(input.facts);
+  if (messages.length === 0) return { status: 'none' };
   if (parseAgentTaskUpdateChecks(input.outputChecks)?.passed !== true) return { status: 'checks_failed' };
-  const byRef = new Map(facts.data.messages.items.map((item) => [item.ref, item.noteId]));
+  const byRef = new Map(messages.map((item) => [item.ref, item.noteId]));
   const noteIds = [...new Set(replies.flatMap((reply) => (byRef.has(reply.messageRef) ? [byRef.get(reply.messageRef) as string] : [])))];
   if (noteIds.length === 0) return { status: 'none' };
   try {
@@ -306,7 +308,7 @@ export async function listAgentTaskTimeline(
   const entries = [...page];
   const noteIds = entries.filter((entry) => entry.kind === 'message').map((entry) => entry.id);
   const reportIds = entries.filter((entry) => entry.kind === 'update').map((entry) => entry.id);
-  const [noteRows, reportRows, recordedRows] = await Promise.all([
+  const [noteRows, reportRows, recordedRows, proposalRows] = await Promise.all([
     noteIds.length === 0
       ? Promise.resolve([] as NoteRow[])
       : db.select().from(agentTaskNotes).where(and(eq(agentTaskNotes.organizationId, organizationId), inArray(agentTaskNotes.id, noteIds))),
@@ -332,7 +334,25 @@ export async function listAgentTaskTimeline(
           .select({ reportId: agentTaskNoteAnswers.reportId, noteId: agentTaskNoteAnswers.noteId })
           .from(agentTaskNoteAnswers)
           .where(and(eq(agentTaskNoteAnswers.organizationId, organizationId), inArray(agentTaskNoteAnswers.reportId, reportIds))),
+    reportIds.length === 0
+      ? Promise.resolve([])
+      : db
+          .select()
+          .from(agentTaskProposals)
+          .where(and(eq(agentTaskProposals.organizationId, organizationId), inArray(agentTaskProposals.reportId, reportIds)))
+          .orderBy(asc(agentTaskProposals.position)),
   ]);
+  const delegated = await delegationOutcomesOfTasks(
+    db,
+    organizationId,
+    proposalRows.flatMap((row) => (row.agentTaskId === null ? [] : [row.agentTaskId])),
+  );
+  const proposalsByReport = new Map<string, TaskProposalResponse[]>();
+  for (const row of proposalRows) {
+    const list = proposalsByReport.get(row.reportId) ?? [];
+    list.push(taskProposalResponse(row, row.agentTaskId === null ? null : (delegated.get(row.agentTaskId) ?? false)));
+    proposalsByReport.set(row.reportId, list);
+  }
   const notes = new Map((await describeAgentTaskNotes(db, organizationId, input.taskStatus, noteRows)).map((note) => [note.id, note]));
   const reports = new Map(reportRows.map((row) => [row.id, row]));
   const recordedByReport = new Map<string, Set<string>>();
@@ -367,6 +387,7 @@ export async function listAgentTaskTimeline(
           replies: completed ? resolveAgentTaskReplies(row.input, row.output, recordedByReport.get(row.id) ?? new Set()) : [],
           checksPassed: checks === null ? null : checks.passed,
           outcomeCode: row.outcomeCode,
+          subtaskProposals: proposalsByReport.get(row.id) ?? [],
         },
       },
     ];

@@ -8,10 +8,12 @@ import {
   type AgentTaskUpdateChecks,
   type AgentTaskUpdateOutput,
   parseAgentTaskUpdateChecks,
+  type TaskProposalResponse,
 } from '@iconweave/contracts';
 import { MODEL_TEXT_NOTE } from '../lib/agent-report-labels';
 import { sentMessageTexts } from '../lib/agent-task-conversation-labels';
 import {
+  AGENT_TASK_AGENT,
   SUGGESTED_STATUS,
   SUGGESTED_STATUS_NOTE,
   TASK_UPDATE_CHECK_TEXT,
@@ -19,6 +21,7 @@ import {
   taskUpdateReliabilityText,
 } from '../lib/agent-task-labels';
 import { AgentTaskProposedEmailView, recipientRoleOf } from './agent-task-actions';
+import { SubtaskProposalList } from './agent-subtasks';
 import { AlertIcon, CheckIcon, InfoIcon } from './icons';
 import { Pill } from './ui';
 
@@ -85,11 +88,14 @@ export function AgentTaskUpdateText({
   checks,
   actionProposal,
   input,
+  subtaskProposals,
 }: {
   output: AgentTaskUpdateOutput;
   checks?: unknown;
   actionProposal?: AgentTaskActionProposalResponse | null;
   input?: unknown;
+  /** Esiti delle proposte di sotto-compiti del CEO (dalla scheda del rapporto); senza, le proposte come le ha scritte. */
+  subtaskProposals?: readonly TaskProposalResponse[];
 }) {
   const suggested = SUGGESTED_STATUS[output.suggestedStatus];
   const email = output.proposedEmail ?? null;
@@ -113,6 +119,17 @@ export function AgentTaskUpdateText({
       <PlainList title="Ostacoli" empty="Nessun ostacolo indicato." items={output.obstacles} />
       {email && <AgentTaskProposedEmailView email={email} proposal={actionProposal} recipientRole={recipientRoleOf(input, email.recipientRef)} />}
       <AgentTaskRepliesView output={output} input={input} />
+      {subtaskProposals !== undefined && subtaskProposals.length > 0 ? (
+        <SubtaskProposalList proposals={subtaskProposals} />
+      ) : (
+        (output.proposedSubtasks ?? []).length > 0 && (
+          <PlainList
+            title="Sotto-compiti proposti dal CEO"
+            empty=""
+            items={(output.proposedSubtasks ?? []).map((proposal) => `${AGENT_TASK_AGENT[proposal.agentKey]}: ${proposal.title} — ${proposal.reason}`)}
+          />
+        )
+      )}
       {checks !== undefined && (
         <>
           <h3 className="report-subtitle">Controlli del codice sulla risposta</h3>
