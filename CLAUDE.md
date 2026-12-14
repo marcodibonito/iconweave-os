@@ -2640,8 +2640,27 @@ API: `parentTaskId` in `POST /tasks` (422 `REFERENCE_INVALID` o `AGENT_TASK_PARE
 proposte con l'esito nell'aggiornamento del CEO, conferma di chiusura che elenca i figli aperti, segno nella riga e
 filtri `?padre=` e `?principali=true` in `/compiti`; etichette in `lib/agent-subtask-labels.ts`, componenti in
 `components/agent-subtasks.tsx`; demo in `/anteprima-stile`. Batteria ostile: scenario `agent_subtasks`.
-Prove: 4921 senza database (core 1065, governor 172, contratti 593, database 70, integrations 366, API 139, worker 196,
-interfaccia 2320), 2377 su PostgreSQL reale (database 985, integrations 206, API 878, worker 308). Tutto il resto indicato qui
+Organigramma degli agenti (14/12/2026, Prompt 1 della puntata 89; scelta del proprietario verso un'autonomia simile a
+Paperclip; baseline sezioni 6, 8 e 26, regole 1, 9 e 11; nessuna migrazione; pagina vera non aperta nel browser, demo
+provata a 375 px): vista d'insieme della squadra in sola lettura, nessuna scrittura, audit né modello. Regola pura dei
+segnali in `packages/core/src/agent-overview-rules.ts` (`agentOverviewSignals`, ordine fisso `AGENT_INACTIVE`,
+`NO_MODEL`, `BUDGET_STOPPED`, `BUDGET_NEAR` dall'80% (`AGENT_OVERVIEW_BUDGET_NEAR_PERCENT`, proposto), `TASKS_BLOCKED`,
+`MESSAGES_WAITING_24H` (`AGENT_OVERVIEW_MESSAGE_WAITING_HOURS` = 24, proposto), `PROPOSALS_TO_DECIDE` (solo CEO),
+`HEARTBEAT_SKIPPING` (salti in corso con motivo diverso da `NOTHING_NEW` e `UPDATE_PENDING`), `DELEGATION_SUSPENDED`,
+`DELEGATION_EXPIRED`; nessuna parola di giudizio), schemi in `packages/contracts/src/agent-overview.ts`, lettura
+`readAgentOverviewIn`/`loadAgentOverview` in `packages/database/src/agent-overview.ts` (`repeatable read, read only`,
+riusa le funzioni di riepilogo dei compiti, tetto generale e per agente, battito e deleghe, quindi numeri uguali a
+`/tasks/summary`, `/models/budget/agents` e `/delegations`). API (sotto `OwnerSessionGuard`,
+`apps/api/src/agent-overview/`): `GET /agents/overview` (per agente modello, compiti per stato, sotto-compiti, messaggi
+in attesa, proposte da decidere, spesa del mese di Roma col tetto, deleghe, ultimo rapporto e ultimo aggiornamento,
+salti del battito, segnali; `links` CEO→reparto con i sotto-compiti aperti e la copertura di una delega in regola; solo
+conteggi, codici, date e importi). Interfaccia: voce «Squadra» nel gruppo Giornata (icona `TeamIcon`), `/squadra` con il
+CEO in cima, la fascia dei legami e una scheda per reparto con i rimandi alle pagine vere (`/compiti?agente=…`,
+`?stato=…`, `?attesa=true`, modello, spesa, deleghe, battito, ultimo rapporto), linee in CSS solo da 70rem di riquadro,
+aggiornamento in tempo reale; etichette in `lib/agent-overview-labels.ts`, componenti in `components/agent-overview.tsx`;
+demo in `/anteprima-stile`.
+Prove: 4939 senza database (core 1074, governor 172, contratti 593, database 70, integrations 366, API 139, worker 196,
+interfaccia 2329), 2385 su PostgreSQL reale (database 990, integrations 206, API 881, worker 308). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

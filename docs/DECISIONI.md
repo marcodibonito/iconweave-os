@@ -978,6 +978,23 @@ Stato: deciso dal proprietario.
   - Quando D04 sarà decisa, `POST /actions` riceverà le richieste degli agenti con il loro token e passerà dal Governor e
     dal Tool Gateway come ogni altra azione.
 
+## Organigramma degli agenti (14 dicembre 2026)
+
+Stato: realizzata (puntata 89); nessuna migrazione; pagina vera non aperta nel browser, demo provata a 375 px.
+
+- **Contesto.** Compiti, battito, sotto-compiti, conversazione, tetti per agente e deleghe stavano ognuno in una pagina
+  diversa: mancava la vista della squadra che ha Paperclip.
+- **Decisione.** Pagina `/squadra` in sola lettura (`GET /agents/overview`): il CEO in cima e i quattro reparti, per
+  ognuno modello, compiti per stato, sotto-compiti, messaggi in attesa, spesa del mese col tetto, deleghe, ultimo
+  rapporto e ultimo aggiornamento, salti del battito in corso; legami CEO–reparto dai sotto-compiti aperti e dalle
+  deleghe in regola; segnali da un insieme chiuso con il loro rimando. I numeri vengono dalle stesse funzioni delle
+  pagine esistenti; mai testi dei modelli, titoli o nomi.
+- **Conseguenze.**
+  - Nessuna scrittura, nessun audit, nessun modello; nessuna riga nuova in «Da guardare».
+  - Da confermare: soglie proposte di 24 ore per i messaggi e 80% del tetto; il segnale del battito conta i salti in
+    corso e non accende per «nulla di nuovo» e «aggiornamento in corso»; con la voce «Squadra» il gruppo Giornata ha 9
+    voci e sul telefono ognuna è larga circa 36 px.
+
 ## Sotto-compiti tra agenti (14 dicembre 2026)
 
 Stato: realizzata (puntata 88); migrazione 0073 da applicare dal proprietario; nessun sotto-compito vero ancora proposto.

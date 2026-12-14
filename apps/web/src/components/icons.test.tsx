@@ -25,7 +25,7 @@ describe('icone', () => {
         'ChevronLeftIcon', 'ChevronRightIcon', 'ClientsIcon', 'ClockIcon', 'CommissionIcon', 'ContractIcon',
         'DeadlineIcon', 'EuroIcon', 'ExpenseIcon', 'FunnelIcon', 'HomeIcon', 'InfoIcon', 'InitiativeIcon', 'InvoiceIcon', 'LiveIcon', 'LogoutIcon', 'MailIcon', 'NoteIcon',
         'PauseIcon', 'PlusIcon', 'RepeatIcon', 'ReportIcon', 'SearchIcon', 'SettingsIcon', 'ShieldIcon', 'SparkIcon', 'StampIcon', 'StarIcon',
-        'SupplierIcon', 'TaskIcon', 'TaxIcon', 'UnpluggedIcon',
+        'SupplierIcon', 'TaskIcon', 'TaxIcon', 'TeamIcon', 'UnpluggedIcon',
       ].sort(),
     );
   });

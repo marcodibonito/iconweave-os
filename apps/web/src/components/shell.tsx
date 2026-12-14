@@ -24,6 +24,7 @@ import {
   RepeatIcon,
   InitiativeIcon,
   TaskIcon,
+  TeamIcon,
   ReportIcon,
   SearchIcon,
   SettingsIcon,
@@ -48,6 +49,7 @@ export type Section =
   | 'rapporti'
   | 'iniziative'
   | 'compiti'
+  | 'squadra'
   | 'clienti'
   | 'fornitori'
   | 'crm'
@@ -127,6 +129,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         Icon: TaskIcon,
         count: { path: '/tasks/summary', field: 'proposed', one: 'compito proposto dal CEO', many: 'compiti proposti dal CEO' },
       },
+      { key: 'squadra', href: '/squadra', label: 'Squadra', Icon: TeamIcon },
     ],
   },
   {

@@ -2976,6 +2976,85 @@ a.calv-item-event:hover { text-decoration: underline; }
   .mgmt-table .mgmt-total { border-left: 0; }
 }
 
+/* ——— Squadra (puntata 89) ———
+ * Organigramma degli agenti: il CEO in cima, i legami verso i quattro reparti con il numero dei sotto-compiti aperti,
+ * una scheda per agente. Le linee sono di guida (--separator, mai attorno a una superficie) e compaiono solo quando i
+ * quattro reparti stanno su una riga; più stretto le schede vanno in griglia o in colonna e il legame col CEO resta
+ * scritto nella scheda del reparto. Nessuna larghezza fissa: a 375 px nulla scorre di lato.
+ */
+.team-chart { container: team / inline-size; display: grid; gap: var(--space-4); min-width: 0; }
+.team-meta { margin: 0; color: var(--text-2); font-size: var(--text-note); overflow-wrap: anywhere; }
+.team-ceo { min-width: 0; }
+.team-departments,
+.team-links { display: grid; gap: var(--space-4); grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); min-width: 0; }
+.team-links { margin: 0; padding: 0; list-style: none; }
+.team-link {
+  position: relative;
+  min-width: 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--surface-soft);
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.team-link strong { color: var(--text); font-weight: 600; }
+.team-link-active { background: var(--tint); color: var(--text); }
+.team-agent {
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--card-padding);
+  border-radius: var(--radius-xl);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+  overflow-wrap: anywhere;
+}
+.team-agent-ceo { background: var(--tint); }
+.team-agent-head { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3); align-items: flex-start; justify-content: space-between; }
+.team-agent-name { min-width: 0; }
+.team-agent-name h3 { margin: 0; font-size: var(--text-lg); }
+.team-agent-area { margin: var(--space-1) 0 0; color: var(--text-2); font-size: var(--text-sm); }
+.team-agent-pills { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.team-chart .ui-pill { white-space: normal; max-width: 100%; min-width: 0; }
+.team-agent-line { margin: 0; font-size: var(--text-note); }
+.team-agent-key { color: var(--text-2); font-weight: 600; }
+.team-agent-muted { color: var(--text-2); }
+.team-figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 5.5rem), 1fr)); gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.team-figure {
+  display: grid;
+  gap: var(--space-1);
+  min-height: 2.75rem;
+  padding: var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--surface-soft);
+  color: var(--text);
+  text-decoration: none;
+}
+.team-agent-ceo .team-figure { background: var(--surface); }
+.team-figure:hover { background: var(--surface-hover); }
+.team-figure-zero { color: var(--text-2); }
+.team-figure-value { font-size: calc(1.375rem * var(--font-scale)); line-height: 1; }
+.team-figure-label { font-size: var(--text-xs); }
+.team-signals, .team-activity { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; font-size: var(--text-note); }
+.team-signal { display: grid; gap: var(--space-1); justify-items: start; }
+.team-signal-text { color: var(--text-2); }
+.team-agent-links { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); padding-top: var(--space-2); border-top: 1px solid var(--divider); font-size: var(--text-note); }
+@container team (min-width: 70rem) {
+  .team-departments, .team-links { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .team-ceo { position: relative; justify-self: center; width: min(100%, 40rem); }
+  .team-ceo::after { content: ''; position: absolute; left: 50%; bottom: calc(-1 * var(--space-4)); height: var(--space-4); border-left: 2px solid var(--separator); }
+  .team-links { padding-top: var(--space-6); }
+  .team-link::before { content: ''; position: absolute; top: calc(-1 * var(--space-6)); left: calc(-1 * var(--space-2)); right: calc(-1 * var(--space-2)); border-top: 2px solid var(--separator); }
+  .team-link:first-child::before { left: 50%; }
+  .team-link:last-child::before { right: 50%; }
+  .team-link::after { content: ''; position: absolute; top: calc(-1 * var(--space-6)); left: 50%; height: var(--space-6); border-left: 2px solid var(--separator); }
+  .team-departments > .team-agent::before { content: ''; position: absolute; top: calc(-1 * var(--space-4)); left: 50%; height: var(--space-4); border-left: 2px solid var(--separator); }
+}
+
 /* ——— Titoli: un solo elenco ———
  * Decisione del proprietario (17/11/2026): titoli e intestazioni in Barlow Condensed, peso 500; il resto è testo in
  * Quicksand (body). Questo è l'unico elenco di ciò che è un titolo: elementi di intestazione, titoli di pagina, schede,
@@ -2995,7 +3074,7 @@ a.calv-item-event:hover { text-decoration: underline; }
   .home-approvals-title, .dl-group-title, .calv-list-day, .cal-month, .ring-title,
   .home-tile-title, .home-new-label,
   .ui-tile-value, .ui-stats dd, .stat-value, .ui-ring-label, .ring-mini-label, .ring-count,
-  .fin-key-value, .fin-figure-value, .inv-counts dd, .ui-amount, .ui-version-amount, .dl-date-day
+  .fin-key-value, .fin-figure-value, .inv-counts dd, .ui-amount, .ui-version-amount, .dl-date-day, .team-figure-value
 ) {
   font-family: var(--font-heading-stack);
   font-weight: 500;
