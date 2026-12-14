@@ -978,6 +978,23 @@ Stato: deciso dal proprietario.
   - Quando D04 sarà decisa, `POST /actions` riceverà le richieste degli agenti con il loro token e passerà dal Governor e
     dal Tool Gateway come ogni altra azione.
 
+## Sotto-compiti tra agenti (14 dicembre 2026)
+
+Stato: realizzata (puntata 88); migrazione 0073 da applicare dal proprietario; nessun sotto-compito vero ancora proposto.
+
+- **Contesto.** Il CEO coordina i reparti (baseline, sezione 8), ma i compiti erano tutti allo stesso livello e il CEO
+  proponeva lavoro nuovo solo dalla pianificazione.
+- **Decisione.** Un compito può avere un padre, fisso dalla nascita, su un solo livello e con un agente diverso. Il CEO,
+  nell'aggiornamento di un suo compito, propone al più due sotto-compiti per CFO, CMO, CTO o R&D: nascono proposti sotto il
+  tetto giornaliero delle proposte, oppure sono scartati col motivo; li apre il proprietario o una delega `task.open`.
+  I dati del padre portano lo stato e l'ultima sintesi dei figli, quelli del figlio il padre, sempre come dati.
+- **Conseguenze.**
+  - Nessun agente apre, chiude o cambia lo stato di un compito; chiudere un padre non chiude i figli.
+  - Le proposte di sotto-compiti stanno in `agent_task_proposals` con il padre: nessuna tabella nuova.
+  - Da confermare: al più 2 proposte per aggiornamento dentro il tetto comune di 3 al giorno; un agente inesistente rende
+    non valida l'intera risposta; elenco dei compiti senza rientro dei figli, con un segno e i filtri per padre e
+    «solo i compiti principali».
+
 ## Conversazione nel compito (12 dicembre 2026)
 
 Stato: realizzata (puntata 87); migrazione 0072 da applicare dal proprietario; nessun messaggio vero ancora scritto.

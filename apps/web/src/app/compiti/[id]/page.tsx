@@ -6,6 +6,7 @@ import { AgentTaskMessageForm, AgentTaskTimeline } from '../../../components/age
 import { LiveTopics } from '../../../components/live-updates';
 import { AgentTaskUpdateSection } from '../../../components/agent-task-update-section';
 import { AgentTaskEmailForm } from '../../../components/agent-task-email-form';
+import { AgentSubtasksView, OpenChildrenNotice } from '../../../components/agent-subtasks';
 import { ActionForm, CheckboxField, DialogButton, DialogCancel, FormActions, SelectField, SubmitButton, TextAreaField } from '../../../components/form';
 import { TIMELINE_NOTE } from '../../../lib/agent-task-conversation-labels';
 import { EMAIL_PERMISSION_FIELD, EMAIL_PERMISSION_HINT, EMAIL_PERMISSION_LABEL } from '../../../lib/agent-task-action-labels';
@@ -26,6 +27,7 @@ import {
   UPDATES_ANCHOR,
 } from '../../../lib/agent-task-labels';
 import { reportHref } from '../../../lib/agent-report-labels';
+import { SUBTASKS_ANCHOR } from '../../../lib/agent-subtask-labels';
 import { apiGet } from '../../../lib/api-data';
 import { ACCEPT_CONFIRM, HEARTBEAT_CHOICE_HINT, HEARTBEAT_OPTIONS } from '../../../lib/task-planning-labels';
 import { apiListQuery, listPagination, readListParams, type SearchParams } from '../../../lib/list-params';
@@ -134,6 +136,9 @@ export default async function AgentTaskPage({ params: route, searchParams }: { p
             <AgentTaskDelegationView task={task} action={takeOverAgentTask.bind(null, task.id)} />
           </Card>
         )}
+        <Card title={task.parent ? 'Compito principale' : 'Sotto-compiti'} className="span-12" id={SUBTASKS_ANCHOR}>
+          <AgentSubtasksView task={task} />
+        </Card>
         <Card title="Aggiornamenti dell’agente" className="span-12" id={UPDATES_ANCHOR}>
           <AgentTaskUpdateSection task={task} />
         </Card>
@@ -190,6 +195,7 @@ function TransitionButton({ task, next }: { task: AgentTaskDetailResponse; next:
       description={command.confirm}
     >
       <ActionForm action={transitionAgentTask.bind(null, task.id)} spec="agentTaskTransition" label={command.label}>
+        <OpenChildrenNotice task={task} to={next.to} />
         <input type="hidden" name="to" value={next.to} />
         <input type="hidden" name="expectedVersion" value={String(task.version)} />
         {next.reasonRequired ? (
@@ -205,3 +211,4 @@ function TransitionButton({ task, next }: { task: AgentTaskDetailResponse; next:
     </DialogButton>
   );
 }
+

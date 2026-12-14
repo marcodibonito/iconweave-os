@@ -412,9 +412,22 @@ export function parseTaskPlanningChecks(value: unknown): TaskPlanningChecks | nu
  * - `DUPLICATE`: stesso titolo normalizzato di un compito non concluso o di una proposta precedente;
  * - `CHECKS_FAILED`: la risposta ha un errore grave (numeri inventati, azioni affermate, riferimenti sconosciuti);
  * - `UNKNOWN_REF`: la proposta indica un riferimento che i dati non contengono (anche lei, da sola, è un errore grave);
- * - `AGENT_INACTIVE`: l'agente indicato non è registrato o non è attivo nell'azienda.
+ * - `AGENT_INACTIVE`: l'agente indicato non è registrato o non è attivo nell'azienda;
+ * - `AGENT_NOT_ALLOWED`: sotto-compito per il CEO stesso o per l'agente del compito padre (puntata 88);
+ * - `PARENT_NOT_OPEN`: il compito padre era concluso, o non più del CEO, quando l'aggiornamento si è completato;
+ * - `FORM_INVALID`: titolo che, normalizzato, resta vuoto.
  */
-export const TASK_PROPOSAL_DISCARD_REASONS = ['CAP_REACHED', 'DUPLICATE', 'CHECKS_FAILED', 'UNKNOWN_REF', 'AGENT_INACTIVE'] as const;
+export const TASK_PROPOSAL_DISCARD_REASONS = [
+  'CAP_REACHED',
+  'DUPLICATE',
+  'CHECKS_FAILED',
+  'UNKNOWN_REF',
+  'AGENT_INACTIVE',
+  // solo per i sotto-compiti proposti nell'aggiornamento di un compito del CEO (puntata 88)
+  'AGENT_NOT_ALLOWED',
+  'PARENT_NOT_OPEN',
+  'FORM_INVALID',
+] as const;
 export type TaskProposalDiscardReason = (typeof TASK_PROPOSAL_DISCARD_REASONS)[number];
 export const TASK_PROPOSAL_OUTCOMES = ['created', 'discarded'] as const;
 export type TaskProposalOutcome = (typeof TASK_PROPOSAL_OUTCOMES)[number];
@@ -436,6 +449,10 @@ export interface TaskProposalResponse {
   discardReason: TaskProposalDiscardReason | null;
   /** Compito nato dalla proposta (solo `created`). */
   agentTaskId: string | null;
+  /** Compito padre, per una proposta di sotto-compito nell'aggiornamento di un compito del CEO (puntata 88). */
+  parentTaskId: string | null;
+  /** Il compito nato è stato aperto da una delega (uso ammesso): null se non è nato o se nessuna delega è stata valutata. */
+  openedByDelegation: boolean | null;
   createdAt: string;
 }
 

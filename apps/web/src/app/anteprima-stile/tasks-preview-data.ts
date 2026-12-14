@@ -48,6 +48,8 @@ const baseTask = {
   lastUpdate: null,
   proposedBy: null,
   delegation: null,
+  parentTaskId: null,
+  childCounts: { total: 0, open: 0, byStatus: { proposed: 0, open: 0, in_progress: 0, blocked: 0, done: 0, rejected: 0, cancelled: 0 } },
 } as const;
 
 export const DEMO_TASK: AgentTaskResponse = {
@@ -104,6 +106,10 @@ export const DEMO_TASK_DETAIL: AgentTaskDetailResponse = {
   updateAllowed: true,
   updateTaskKey: 'cfo.task_update',
   heartbeat: { companyEnabled: true, interval: '6h', active: true, nextAt: '2026-11-27T12:00:30.000Z', skip: { code: 'NOTHING_NEW', since: '2026-11-27T12:01:00.000Z' } },
+  parent: null,
+  children: [],
+  familySpending: { chargedEur: '0.1240', reservedEur: '0.0000', children: 0 },
+  canHaveChildren: true,
 };
 
 export const DEMO_TASK_NOTES: AgentTaskNoteResponse[] = [
@@ -139,6 +145,7 @@ export const DEMO_UPDATE_OUTPUT: AgentTaskUpdateOutput = {
   suggestedStatusReason: 'Il lavoro va avanti e non serve nulla da te per ora (demo).',
   proposedEmail: null,
   replies: [],
+  proposedSubtasks: [],
 };
 
 const updateBase = {
@@ -367,6 +374,8 @@ const proposalRow = (position: number, overrides: Partial<TaskProposalResponse>)
     discardReason: null,
     agentTaskId: null,
     createdAt: '2026-11-27T07:00:40.000Z',
+    parentTaskId: null,
+    openedByDelegation: null,
     ...overrides,
   };
 };

@@ -3,6 +3,7 @@ import {
   AGENT_TASK_ORIGINS,
   AGENT_TASK_STATUSES,
   type AgentReportPreflightResponse,
+  type AgentTaskDetailResponse,
   type AgentTaskListResponse,
   type PolicyResponse,
 } from '@iconweave/contracts';
@@ -15,8 +16,9 @@ import { ButtonLink, Card, EmptyState, FilterLinks, Notice, PageHeader, Paginati
 import { WorkPage } from '../../components/work-page';
 import { AGENT_TASK_AGENT, AGENT_TASK_BASE, AGENT_TASK_FILTERS, AGENT_TASK_ORIGIN, AGENT_TASK_STATUS, AUTONOMY_NOTE, HEARTBEAT_HREF } from '../../lib/agent-task-labels';
 import { apiGet } from '../../lib/api-data';
+import { parentHref, parentParam, PARENT_PARAM, TOP_LEVEL_PARAM } from '../../lib/agent-subtask-labels';
 import { DELEGATIONS_HREF } from '../../lib/delegation-labels';
-import { apiListQuery, listHref, listPagination, type ListParams, readListParams, type SearchParams } from '../../lib/list-params';
+import { apiListQuery, type FilterSpec, listHref, listPagination, type ListParams, readListParams, type SearchParams } from '../../lib/list-params';
 import { requireOwner } from '../../lib/session';
 import { PLANNING_TASK } from '../../lib/task-planning-labels';
 import { ServiceUnavailable } from '../service-unavailable';
@@ -29,21 +31,39 @@ const BASE = AGENT_TASK_BASE;
 /** Compiti proposti mostrati nel gruppo in cima (gli altri con il filtro «Proposto»). */
 const PROPOSED_LIMIT = 25;
 
+/**
+ * Filtri dell'elenco: quelli comuni più i sotto-compiti di un padre (`?padre=<id>`, ammesso solo l'identificativo letto
+ * con la forma giusta) e i soli compiti principali (`?principali=true`), con la regola comune degli elenchi.
+ */
+function taskListFilters(parentId: string | null): readonly FilterSpec[] {
+  return [
+    ...AGENT_TASK_FILTERS,
+    { param: TOP_LEVEL_PARAM, apiParam: 'topLevel', values: ['true'] },
+    ...(parentId ? [{ param: PARENT_PARAM, apiParam: 'parentTaskId', values: [parentId] }] : []),
+  ];
+}
+
 export default async function AgentTasksPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const owner = await requireOwner();
   if (!owner) return <ServiceUnavailable retryHref={BASE} />;
-  const params = readListParams(await searchParams, AGENT_TASK_FILTERS);
+  const query = await searchParams;
+  const filters = taskListFilters(parentParam(query[PARENT_PARAM]));
+  const params = readListParams(query, filters);
   params.q = '';
-  const [result, proposed, preflight, policy] = await Promise.all([
-    apiGet<AgentTaskListResponse>(`/tasks${apiListQuery(params, AGENT_TASK_FILTERS)}`),
+  const parentId = params.filters[PARENT_PARAM] ?? null;
+  const [result, proposed, preflight, policy, parentRead] = await Promise.all([
+    apiGet<AgentTaskListResponse>(`/tasks${apiListQuery(params, filters)}`),
     apiGet<AgentTaskListResponse>(`/tasks?status=proposed&limit=${PROPOSED_LIMIT}&offset=0`),
     apiGet<AgentReportPreflightResponse>(`/agent-reports/preflight?taskKey=${encodeURIComponent(PLANNING_TASK)}`),
     apiGet<PolicyResponse>('/policy'),
+    parentId ? apiGet<AgentTaskDetailResponse>(`/tasks/${encodeURIComponent(parentId)}`) : Promise.resolve(null),
   ]);
   if (result.kind === 'unreachable' || result.kind === 'not-found') return <ServiceUnavailable retryHref={BASE} />;
   const planning = preflight.kind === 'ok' ? preflight.data : null;
   const { stato, agente, origine, attesa } = params.filters;
-  const filtered = Boolean(stato || agente || origine || attesa);
+  const principali = params.filters[TOP_LEVEL_PARAM];
+  const filtered = Boolean(stato || agente || origine || attesa || principali || parentId);
+  const parent = parentRead?.kind === 'ok' ? parentRead.data : null;
 
   return (
     <WorkPage
@@ -116,6 +136,13 @@ export default async function AgentTasksPage({ searchParams }: { searchParams: P
             ]}
           />
           <FilterLinks
+            label="Filtra per livello"
+            items={[
+              { label: 'Tutti i compiti', href: listHref(BASE, params, { filters: { [TOP_LEVEL_PARAM]: undefined, [PARENT_PARAM]: undefined } }), active: !principali && !parentId },
+              { label: 'Solo i compiti principali', href: listHref(BASE, params, { filters: { [TOP_LEVEL_PARAM]: 'true', [PARENT_PARAM]: undefined } }), active: principali === 'true' },
+            ]}
+          />
+          <FilterLinks
             label="Filtra per messaggi"
             items={[
               { label: 'Ogni compito', href: listHref(BASE, params, { filters: { attesa: undefined } }), active: !attesa },
@@ -123,6 +150,23 @@ export default async function AgentTasksPage({ searchParams }: { searchParams: P
             ]}
           />
         </div>
+        {parentId && (
+          <Notice tone="info">
+            {parent ? (
+              <>
+                Sotto-compiti di «{parent.title}».{' '}
+                <Link href={parentHref(parent.id)} className="ui-row-link">
+                  Apri il compito principale
+                </Link>
+              </>
+            ) : (
+              'Sotto-compiti di un compito principale che non si legge in questo momento.'
+            )}{' '}
+            <Link href={listHref(BASE, params, { filters: { [PARENT_PARAM]: undefined } })} className="ui-row-link">
+              Togli il filtro
+            </Link>
+          </Notice>
+        )}
         {result.kind === 'error' ? (
           <Notice tone="error">{result.message}</Notice>
         ) : result.data.items.length === 0 ? (

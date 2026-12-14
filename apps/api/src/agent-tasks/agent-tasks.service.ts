@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import {
   agentTaskUpdateTaskKey,
   type AgentTaskAgentKey,
+  type AgentTaskChildResponse,
   type AgentTaskCreateRequest,
   type AgentTaskDelegationResponse,
   type AgentTaskDetailResponse,
@@ -66,7 +67,11 @@ import {
   listAgentTaskTimeline,
   waitingMessagesTaskFilter,
   countProposedAgentTasks,
+  countAgentTaskChildren,
   createAgentTask,
+  delegationOutcomesOfTasks,
+  isNull,
+  listAgentTaskChildren,
   desc,
   eq,
   heartbeatTasks,
@@ -154,7 +159,7 @@ export class AgentTasksService {
     const ids = rows.map((row) => row.id);
     const now = this.clock.now();
     const ceoIds = rows.filter((row) => row.origin === 'ceo').map((row) => row.id);
-    const [titles, notes, waiting, spending, updates, proposals, delegations] = await Promise.all([
+    const [titles, notes, waiting, spending, updates, proposals, delegations, childCounts] = await Promise.all([
       agentTaskLinkTitles(this.db, organizationId, rows),
       countAgentTaskNotes(this.db, organizationId, ids),
       countWaitingMessages(this.db, organizationId, ids),
@@ -162,6 +167,7 @@ export class AgentTasksService {
       lastAgentTaskUpdates(this.db, organizationId, ids),
       proposalsOfTasks(this.db, organizationId, ceoIds),
       readAgentTaskDelegations(this.db, { organizationId, taskIds: ceoIds, now }),
+      countAgentTaskChildren(this.db, organizationId, ids),
     ]);
     return rows.map((row) => {
       const link = agentTaskLinkOf(row);
@@ -195,6 +201,8 @@ export class AgentTasksService {
         lastUpdate: lastUpdateOf(updates.get(row.id)),
         proposedBy: proposals.get(row.id) ?? null,
         delegation: delegationOf(row, delegations.get(row.id)),
+        parentTaskId: row.parentTaskId,
+        childCounts: childCounts.get(row.id) ?? { total: 0, open: 0, byStatus: { proposed: 0, open: 0, in_progress: 0, blocked: 0, done: 0, rejected: 0, cancelled: 0 } },
       };
     });
   }
@@ -206,12 +214,62 @@ export class AgentTasksService {
       query.agentKey ? eq(agentTasks.agentKey, query.agentKey) : undefined,
       query.origin ? eq(agentTasks.origin, query.origin) : undefined,
       query.waiting === 'true' ? waitingMessagesTaskFilter() : undefined,
+      query.parentTaskId ? eq(agentTasks.parentTaskId, query.parentTaskId) : undefined,
+      query.topLevel === 'true' ? isNull(agentTasks.parentTaskId) : undefined,
     );
     const [rows, [total]] = await Promise.all([
       this.db.select().from(agentTasks).where(where).orderBy(desc(agentTasks.updatedAt), desc(agentTasks.id)).limit(query.limit).offset(query.offset),
       this.db.select({ n: count() }).from(agentTasks).where(where),
     ]);
     return { items: await this.responses(owner.organizationId, rows), total: total?.n ?? 0, limit: query.limit, offset: query.offset };
+  }
+
+  /**
+   * Padre e figli di un compito (puntata 88), letti adesso: il padre con titolo, agente e stato; i figli con la loro spesa e
+   * l'ultimo aggiornamento; la spesa del compito più quella dei figli, sommata in decimillesimi esatti dalle stesse fonti.
+   */
+  private async family(organizationId: string, row: AgentTaskRow, own: AgentTaskResponse['spending']) {
+    const [parentRow, childRows] = await Promise.all([
+      row.parentTaskId === null ? Promise.resolve(null) : loadAgentTask(this.db, organizationId, row.parentTaskId),
+      listAgentTaskChildren(this.db, organizationId, row.id),
+    ]);
+    const childIds = childRows.map((child) => child.id);
+    const [spending, updates, delegated] = await Promise.all([
+      readAgentTaskSpending(this.db, organizationId, childIds),
+      lastAgentTaskUpdates(this.db, organizationId, childIds),
+      delegationOutcomesOfTasks(this.db, organizationId, childIds),
+    ]);
+    let charged = parseEurAmount(own.chargedEur);
+    let reserved = parseEurAmount(own.reservedEur);
+    const children: AgentTaskChildResponse[] = childRows.map((child) => {
+      const spent = spending.get(child.id) ?? EMPTY_SPENDING;
+      charged += parseEurAmount(spent.chargedEur);
+      reserved += parseEurAmount(spent.reservedEur);
+      const max = child.maxCostEur === null ? null : parseEurAmount(child.maxCostEur);
+      return {
+        id: child.id,
+        origin: child.origin as AgentTaskOrigin,
+        agentKey: child.agentKey as AgentTaskAgentKey,
+        title: child.title,
+        status: child.status as AgentTaskStatus,
+        createdAt: iso(child.createdAt),
+        spending: {
+          maxCostEur: max === null ? null : formatEurAmount(max),
+          chargedEur: spent.chargedEur,
+          reservedEur: spent.reservedEur,
+          reached: max !== null && parseEurAmount(spent.chargedEur) + parseEurAmount(spent.reservedEur) >= max,
+        },
+        lastUpdate: lastUpdateOf(updates.get(child.id)),
+        openedByDelegation: delegated.get(child.id) === true,
+      };
+    });
+    return {
+      parent: parentRow
+        ? { id: parentRow.id, title: parentRow.title, agentKey: parentRow.agentKey as AgentTaskAgentKey, status: parentRow.status as AgentTaskStatus }
+        : null,
+      children,
+      familySpending: { chargedEur: formatEurAmount(charged), reservedEur: formatEurAmount(reserved), children: children.length },
+    };
   }
 
   private async detail(organizationId: string, row: AgentTaskRow): Promise<AgentTaskDetailResponse> {
@@ -225,6 +283,7 @@ export class AgentTasksService {
     ]);
     const status = row.status as AgentTaskStatus;
     const final = isFinalAgentTaskStatus(status);
+    const family = await this.family(organizationId, row, (base as AgentTaskResponse).spending);
     const interval = heartbeat?.enabled && heartbeat.intervalCode && isHeartbeatInterval(heartbeat.intervalCode) ? heartbeat.intervalCode : null;
     const active = interval !== null && row.heartbeatEnabled && HEARTBEAT_TASK_STATUSES.includes(status);
     const last = updates.get(row.id);
@@ -254,6 +313,8 @@ export class AgentTasksService {
       updateAllowed: MANUAL_UPDATE_STATUSES.includes(status),
       updateTaskKey: agentTaskUpdateTaskKey(row.agentKey as AgentTaskAgentKey),
       heartbeat: heartbeatState,
+      ...family,
+      canHaveChildren: row.parentTaskId === null && !final,
     };
   }
 
@@ -285,6 +346,7 @@ export class AgentTasksService {
         opportunityId: body.opportunityId ?? null,
         leadId: body.leadId ?? null,
         clientId: body.clientId ?? null,
+        parentTaskId: body.parentTaskId ?? null,
       });
       return this.detail(owner.organizationId, row);
     } catch (error) {

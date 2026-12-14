@@ -22,7 +22,7 @@ import {
 import { daysBetween, romeDate } from '@iconweave/core';
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import { readBriefingFactsIn } from './briefing-facts.js';
-import { agents, agentTaskProposals, agentTasks, agentTaskTransitions } from './generated/schema.js';
+import { agents, agentTaskProposals, agentTasks, agentTaskTransitions, delegationUses } from './generated/schema.js';
 import { safeErrorLabel } from './database-failure.js';
 import type { Database } from './index.js';
 import { capInUse, cleanReportText } from './weekly-review-facts.js';
@@ -352,8 +352,42 @@ export async function proposalsOfTasks(
 
 const iso = (value: Timestamp): string => new Date(value ?? 0).toISOString();
 
+/**
+ * Per i compiti indicati, se una delega li ha aperti (uso ammesso) o è stata valutata e negata; un compito senza uso
+ * valutato non compare.
+ */
+export async function delegationOutcomesOfTasks(
+  db: Pick<Transaction, 'select'>,
+  organizationId: string,
+  taskIds: readonly string[],
+): Promise<Map<string, boolean>> {
+  const map = new Map<string, boolean>();
+  if (taskIds.length === 0) return map;
+  const rows = await db
+    .select({ agentTaskId: delegationUses.agentTaskId, outcome: delegationUses.outcome })
+    .from(delegationUses)
+    .where(and(eq(delegationUses.organizationId, organizationId), inArray(delegationUses.agentTaskId, [...taskIds])));
+  for (const row of rows) map.set(row.agentTaskId, (map.get(row.agentTaskId) ?? false) || row.outcome === 'allowed');
+  return map;
+}
+
+/** Proposte di un rapporto nella forma della risposta, con l'esito della delega sui compiti nati. */
+export async function taskProposalResponses(
+  db: Pick<Transaction, 'select'>,
+  organizationId: string,
+  reportId: string,
+): Promise<TaskProposalResponse[]> {
+  const rows = await listTaskProposals(db, organizationId, reportId);
+  const delegated = await delegationOutcomesOfTasks(
+    db,
+    organizationId,
+    rows.flatMap((row) => (row.agentTaskId === null ? [] : [row.agentTaskId])),
+  );
+  return rows.map((row) => taskProposalResponse(row, row.agentTaskId === null ? null : (delegated.get(row.agentTaskId) ?? false)));
+}
+
 /** Proposta salvata nella forma della risposta dell'API. */
-export function taskProposalResponse(row: AgentTaskProposalRow): TaskProposalResponse {
+export function taskProposalResponse(row: AgentTaskProposalRow, openedByDelegation: boolean | null = null): TaskProposalResponse {
   const link =
     row.initiativeId !== null
       ? { kind: 'initiative' as const, id: row.initiativeId }
@@ -374,6 +408,8 @@ export function taskProposalResponse(row: AgentTaskProposalRow): TaskProposalRes
     outcome: row.outcome as 'created' | 'discarded',
     discardReason: row.discardReason as TaskProposalDiscardReason | null,
     agentTaskId: row.agentTaskId,
+    parentTaskId: row.parentTaskId,
+    openedByDelegation,
     createdAt: iso(row.createdAt),
   };
 }

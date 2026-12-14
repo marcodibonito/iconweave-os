@@ -22,6 +22,7 @@ import { formatDateTime } from '../lib/format';
 import type { FormState } from '../lib/form-state';
 import { originLabel } from '../lib/report-schedule-labels';
 import { ReportStatusPill } from './agent-reports';
+import { SubtaskProposalList } from './agent-subtasks';
 import { ActionForm, CheckboxField, DialogButton, DialogCancel, FormActions, SubmitButton, TextAreaField } from './form';
 import { InfoIcon } from './icons';
 import { Pill } from './ui';
@@ -163,6 +164,7 @@ export function AgentTaskTimelineUpdateView({
           </ul>
         </>
       )}
+      <SubtaskProposalList proposals={update.subtaskProposals} />
       <p className="card-note">
         <Link href={reportHref(update.id)} className="ui-row-link">
           Apri il rapporto completo

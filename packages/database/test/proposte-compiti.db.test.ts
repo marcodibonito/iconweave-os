@@ -196,17 +196,17 @@ describe('vincoli nel database', () => {
   it('una proposta del CEO nasce solo da un ceo.task_planning completato, al più tre per rapporto', async () => {
     const A = await newOrg('vincoli');
     const base = { organization_id: A.org, origin: 'ceo', agent_key: 'cfo', title: 'T', description: 'D', status: 'proposed', created_at: T0, updated_at: T0 };
-    expect(await rejection(sql`insert into agent_tasks ${sql(base as never)}`)).toMatch(/agent_tasks_proposed_by_ck|ceo\.task_planning completato/);
+    expect(await rejection(sql`insert into agent_tasks ${sql(base as never)}`)).toMatch(/agent_tasks_proposed_by_ck|suo rapporto completato|ceo\.task_planning o da un ceo\.task_update completato/);
     const [briefing] = await sql`insert into agent_reports (organization_id, agent_id, task_key, requested_by, requested_at)
       select ${A.org}, id, 'ceo.briefing', ${A.user}, ${T0} from agents where organization_id = ${A.org} and key = 'ceo' returning id`;
-    expect(await rejection(sql`insert into agent_tasks ${sql({ ...base, proposed_by_report_id: briefing?.id } as never)}`)).toMatch(/ceo\.task_planning completato/);
+    expect(await rejection(sql`insert into agent_tasks ${sql({ ...base, proposed_by_report_id: briefing?.id } as never)}`)).toMatch(/suo rapporto completato|ceo\.task_planning o da un ceo\.task_update completato/);
     await sql`update agent_reports set status = 'failed', outcome_code = 'TIMEOUT', finished_at = ${T0} where id = ${briefing?.id as string}`;
     const reportId = await completedPlanningReport(sql, db, A, T0);
     // Un proprietario non porta il rapporto.
     expect(await rejection(sql`insert into agent_tasks ${sql({ ...base, origin: 'owner', status: 'open', created_by: A.user, proposed_by_report_id: reportId } as never)}`)).toMatch(/agent_tasks_proposed_by_ck/);
     for (const title of ['P1', 'P2', 'P3']) await planTask(A, reportId, title, T0);
     const other = await completedPlanningReport(sql, db, A, at(1));
-    expect(await rejection(planTask(A, reportId, 'P4', at(1)))).toMatch(/al più tre compiti per rapporto/);
+    expect(await rejection(planTask(A, reportId, 'P4', at(1)))).toMatch(/al più 3 compiti per rapporto/);
     // Il rapporto che l'ha proposto non cambia.
     const [task] = await sql`select id from agent_tasks where proposed_by_report_id = ${reportId} limit 1`;
     expect(await rejection(sql`update agent_tasks set proposed_by_report_id = ${other}, version = 2 where id = ${task?.id as string}`)).toMatch(/non cambiano/);

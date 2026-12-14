@@ -296,7 +296,11 @@ export function ReportText({
 }) {
   if (isTaskPlanningOutput(output)) return report ? <TaskPlanningText output={output} checks={report.checks} proposals={report.taskProposals ?? []} input={report.input} /> : <TaskPlanningText output={output} />;
   if (isAgentTaskUpdateOutput(output))
-    return report ? <AgentTaskUpdateText output={output} checks={report.checks} actionProposal={report.actionProposal} input={report.input} /> : <AgentTaskUpdateText output={output} />;
+    return report ? (
+      <AgentTaskUpdateText output={output} checks={report.checks} actionProposal={report.actionProposal} input={report.input} subtaskProposals={report.taskProposals ?? []} />
+    ) : (
+      <AgentTaskUpdateText output={output} />
+    );
   if (isInitiativeOpinionOutput(output)) return <InitiativeOpinionText output={output} checks={report?.checks ?? null} input={report?.input ?? null} />;
   if (isInitiativeDossierOutput(output)) return <InitiativeDossierText output={output} checks={report?.checks ?? null} input={report?.input ?? null} />;
   if (isWeeklyReviewOutput(output)) return report ? <WeeklyReviewText output={output} checks={report.checks} input={report.input ?? null} /> : <WeeklyReviewText output={output} />;

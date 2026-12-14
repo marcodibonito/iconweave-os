@@ -34,6 +34,7 @@ const OUTPUT: AgentTaskUpdateOutput = {
   suggestedStatusReason: 'Il lavoro va avanti.',
   proposedEmail: null,
   replies: [],
+  proposedSubtasks: [],
 };
 
 beforeAll(async () => {

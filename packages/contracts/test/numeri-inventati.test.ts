@@ -300,6 +300,7 @@ const TASK_UPDATE: AgentTaskUpdateOutput = {
   suggestedStatusReason: 'Il lavoro va avanti.',
   proposedEmail: null,
   replies: [],
+  proposedSubtasks: [],
 };
 const PLANNING: TaskPlanningOutput = { summary: 'Pochi movimenti.', status: 'ok', proposals: [], notes: [] };
 

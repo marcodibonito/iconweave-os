@@ -12,6 +12,7 @@ import type {
   AgentTaskTransitionResponse,
 } from '@iconweave/contracts';
 import Link from 'next/link';
+import { childCountsText, childrenListHref, parentHref } from '../lib/agent-subtask-labels';
 import { waitingMessagesText } from '../lib/agent-task-conversation-labels';
 import { reportHref } from '../lib/agent-report-labels';
 import { permissionText } from '../lib/agent-task-action-labels';
@@ -106,6 +107,20 @@ export function AgentTaskTable({ items }: { items: readonly AgentTaskResponse[] 
                   {waitingMessagesText(item.waitingMessages) && (
                     <span className="ui-cell-detail">
                       <Pill tone="warning">{waitingMessagesText(item.waitingMessages)}</Pill>
+                    </span>
+                  )}
+                  {item.parentTaskId !== null && (
+                    <span className="ui-cell-detail">
+                      <Link href={parentHref(item.parentTaskId)} className="ui-row-link">
+                        Sotto-compito: apri il compito principale
+                      </Link>
+                    </span>
+                  )}
+                  {childCountsText(item.childCounts) && (
+                    <span className="ui-cell-detail">
+                      <Link href={childrenListHref(item.id)} className="ui-row-link">
+                        {childCountsText(item.childCounts)}
+                      </Link>
                     </span>
                   )}
                 </td>

@@ -1,8 +1,18 @@
-import { checkTaskPlanning, type TaskPlanningOutput, type TaskPlanningProposal } from '@iconweave/contracts';
+import {
+  type AgentTaskSubtaskProposal,
+  type AgentTaskUpdateOutput,
+  checkAgentTaskUpdate,
+  checkTaskPlanning,
+  type TaskPlanningOutput,
+  type TaskPlanningProposal,
+} from '@iconweave/contracts';
 import { DELEGATION_ACTIVITIES, delegationGateState, type JsonObject, missingDelegationGates } from '@iconweave/core';
 import {
   and,
+  applySubtaskProposals,
   applyTaskProposals,
+  createAgentTask,
+  readAgentTaskUpdateFacts,
   asc,
   claimAgentReport,
   createDatabase,
@@ -577,5 +587,72 @@ describe('presa in carico', () => {
     const { tasks } = await plan(o, T0, [proposal('A')]);
     await cancel(o, tasks[0]!.id);
     await expect(takeOverAgentTask(db, { organizationId: o.org, taskId: tasks[0]!.id, userId: o.user, expectedVersion: 3, now: after(2000) })).rejects.toMatchObject({ code: 'AGENT_TASK_CLOSED' });
+  });
+});
+
+describe('sotto-compiti (puntata 88)', () => {
+  const UPDATE: Omit<AgentTaskUpdateOutput, 'proposedSubtasks'> = {
+    summary: 'Il lancio va avanti.', progress: 'Manca una parte.', nextStep: 'Dividere il lavoro.', questions: [], obstacles: [],
+    suggestedStatus: 'continua', suggestedStatusReason: 'Va avanti.', proposedEmail: null, replies: [],
+  };
+  const sub = (agentKey: AgentTaskSubtaskProposal['agentKey'], title: string): AgentTaskSubtaskProposal => ({ agentKey, title, description: 'Fare la parte.', reason: 'Serve.' });
+
+  /** Aggiornamento del CEO su un suo compito, completato come lo completa il worker (proposte e deleghe nella stessa transazione). */
+  async function ceoUpdate(o: Org, parentId: string, now: Date, proposals: AgentTaskSubtaskProposal[]) {
+    const report = await requestAgentReport(db, async () => undefined, { organizationId: o.org, userId: o.user, taskKey: 'ceo.task_update', agentTaskId: parentId, now });
+    const facts = await readAgentTaskUpdateFacts(db, { organizationId: o.org, now, agentTaskId: parentId, agentKey: 'ceo', requestedAt: now });
+    await claimAgentReport(db, { organizationId: o.org, reportId: report.id, input: facts as unknown as JsonObject, now });
+    const output: AgentTaskUpdateOutput = { ...UPDATE, proposedSubtasks: proposals };
+    const checks = checkAgentTaskUpdate(output, facts);
+    const [agent] = await db.select({ id: schema.agents.id }).from(schema.agents).where(and(eq(schema.agents.organizationId, o.org), eq(schema.agents.key, 'ceo')));
+    const callId = await recordDeniedModelCall(db, { organizationId: o.org, agentKey: 'ceo', taskKey: 'ceo.task_update', denyCode: 'MODEL_NOT_ASSIGNED', agentId: agent?.id as string, now });
+    await finishAgentReport(db, {
+      organizationId: o.org, reportId: report.id, now,
+      outcome: {
+        status: 'completed', output, modelCallIds: [callId], modelEntryId: o.entry, region: 'local', forced: false, estimatedCost: '0.0000', currency: 'EUR',
+        outputChecks: checks as unknown as JsonObject,
+      },
+      onCompleted: async (tx) => {
+        await applySubtaskProposals(tx, { organizationId: o.org, reportId: report.id, now, parentTaskId: parentId, proposals, checksPassed: checks.passed }, { delegate: useTaskDelegation });
+      },
+    });
+    return db.select().from(schema.agentTasks).where(and(eq(schema.agentTasks.organizationId, o.org), eq(schema.agentTasks.proposedByReportId, report.id))).orderBy(asc(schema.agentTasks.title));
+  }
+  const parentOf = (o: Org) =>
+    createAgentTask(db, {
+      organizationId: o.org, userId: o.user, now: T0, agentKey: 'ceo', title: 'Lancio', description: 'Coordinare il lancio.', deadline: null, maxCostEur: null,
+      heartbeatEnabled: false, initiativeId: null, opportunityId: null, leadId: null, clientId: null,
+    });
+
+  it('una delega valida apre anche un sotto-compito proposto dal CEO, con le stesse regole e lo stesso plafond', async () => {
+    const o = await newOrg();
+    const id = await delegate(o, { maxPerDay: 1 });
+    const parent = await parentOf(o);
+    const tasks = await ceoUpdate(o, parent.id, T0, [sub('cfo', 'A aperto'), sub('cmo', 'B oltre')]);
+    expect(tasks.map((t) => [t.title, t.status, t.parentTaskId, t.maxCostEur])).toEqual([
+      ['A aperto', 'open', parent.id, '1.50'],
+      ['B oltre', 'proposed', parent.id, null],
+    ]);
+    expect((await uses(o)).map((u) => [u.code, u.delegationId]).sort()).toEqual([
+      ['DAILY_LIMIT_REACHED', id],
+      ['DELEGATION_ALLOWED', id],
+    ]);
+    // Stesso plafond e stessa quantità della pianificazione: il giorno è già pieno.
+    const planned = await plan(o, after(1000), [proposal('C pianificato')]);
+    expect(planned.tasks.map((t) => t.status)).toEqual(['proposed']);
+    expect(await codes(o)).toEqual(['DAILY_LIMIT_REACHED', 'DAILY_LIMIT_REACHED', 'DELEGATION_ALLOWED']);
+  });
+
+  it('fuori ambito o senza delega: resta proposto; il CEO stesso si scarta prima della delega', async () => {
+    const o = await newOrg();
+    await delegate(o, { targetAgents: ['cfo'] });
+    const parent = await parentOf(o);
+    const tasks = await ceoUpdate(o, parent.id, T0, [sub('cto', 'Fuori ambito'), sub('ceo', 'Per sé')]);
+    expect(tasks.map((t) => [t.title, t.status])).toEqual([['Fuori ambito', 'proposed']]);
+    expect(await codes(o)).toEqual(['AGENT_OUT_OF_SCOPE']);
+    const bare = await newOrg();
+    const bareParent = await parentOf(bare);
+    expect((await ceoUpdate(bare, bareParent.id, T0, [sub('cfo', 'Senza delega')])).map((t) => t.status)).toEqual(['proposed']);
+    expect(await uses(bare)).toEqual([]);
   });
 });

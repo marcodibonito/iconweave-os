@@ -249,6 +249,8 @@ const statusByCode: Record<DomainErrorCode, number> = {
   AGENT_TASK_ALREADY_TAKEN_OVER: 409,
   // conversazione nel compito (puntata 87): si risponde solo a un aggiornamento completato dello stesso compito
   AGENT_TASK_REPLY_NOT_ALLOWED: 422,
+  // sotto-compiti (puntata 88): padre già figlio, concluso, o stesso agente del padre o di un figlio
+  AGENT_TASK_PARENT_NOT_ALLOWED: 422,
   // giudizio cambiato da un'altra pagina: rileggerlo
   AGENT_REPORT_VERDICT_VERSION_CONFLICT: 409,
   // si giudica solo un rapporto completato: in coda, in corso, negato o non riuscito è un conflitto di stato

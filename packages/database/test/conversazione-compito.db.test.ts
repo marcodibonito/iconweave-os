@@ -65,6 +65,7 @@ const OUTPUT: AgentTaskUpdateOutput = {
   suggestedStatusReason: 'Il lavoro va avanti.',
   proposedEmail: null,
   replies: [],
+  proposedSubtasks: [],
 };
 
 async function rejection(promise: Promise<unknown>): Promise<string> {
@@ -306,7 +307,7 @@ describe('dati v3 e risposte registrate', () => {
       ],
     };
     const { facts, checks } = await complete(A, second, at(7 * MIN), output);
-    expect(facts.schemaVersion).toBe(3);
+    expect(facts.schemaVersion).toBe(4);
     expect(facts.messages).toMatchObject({ total: 2, waiting: 1 });
     // Dal più recente; il messaggio scritto dopo la richiesta non c'è.
     expect(facts.messages.items.map((item) => [item.ref, item.noteId, item.replyTo, item.expectsAnswer, item.answered])).toEqual([

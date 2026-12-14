@@ -71,11 +71,14 @@ function versionOf(form: FormData, min = 1): number {
   return /^\d{1,9}$/.test(value) && Number(value) >= min ? Number(value) : -1;
 }
 
-/** Nuovo compito: sempre del proprietario (l'origine non si manda). */
+/**
+ * Nuovo compito: sempre del proprietario (l'origine non si manda). Il compito principale (puntata 88) arriva da un campo
+ * nascosto della pagina `?padre=`; vuoto ⇒ compito principale.
+ */
 export const agentTaskCreateSpec: FormSpec<AgentTaskCreateInput> = {
-  fields: AGENT_TASK_CONTENT_FIELDS,
+  fields: [...AGENT_TASK_CONTENT_FIELDS, 'parentTaskId'],
   schema: withMappedPaths(agentTaskCreateSchema),
-  read: (form) => content(form),
+  read: (form) => ({ ...content(form), parentTaskId: text(form, 'parentTaskId') }),
 };
 
 /** Modifica: tutto il contenuto, con la versione letta dalla pagina. */

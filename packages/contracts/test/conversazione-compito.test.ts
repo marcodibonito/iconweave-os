@@ -23,7 +23,7 @@ const N1 = '7d4f0c1e-1111-4222-8333-944455550001';
 const N2 = '7d4f0c1e-1111-4222-8333-944455550002';
 
 const facts: AgentTaskUpdateFacts = {
-  schemaVersion: 3,
+  schemaVersion: 4,
   today: '2026-12-12',
   agentKey: 'cto',
   task: {
@@ -79,6 +79,7 @@ const facts: AgentTaskUpdateFacts = {
   },
   link: null,
   emailRecipients: { fingerprint: null, items: [] },
+  subtasks: { canPropose: false, proposalsRemainingToday: null, parent: null, children: { total: 0, items: [] } },
 };
 
 const output: AgentTaskUpdateOutput = {
@@ -91,6 +92,7 @@ const output: AgentTaskUpdateOutput = {
   suggestedStatusReason: 'Il lavoro va avanti.',
   proposedEmail: null,
   replies: [{ messageRef: 'M1', answer: 'Secondo i dati le più lente sono quelle del worker; serve misurarle.' }],
+  proposedSubtasks: [],
 };
 
 describe('dati v3: messaggi del proprietario', () => {

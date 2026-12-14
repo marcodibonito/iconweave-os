@@ -3244,9 +3244,11 @@ export const agentTasks = pgTable("agent_tasks", {
 	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
 	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
 	mayProposeEmail: boolean("may_propose_email").default(false).notNull(),
+	parentTaskId: uuid("parent_task_id"),
 }, (table) => [
 	index("agent_tasks_ceo_created_idx").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.createdAt.asc().nullsLast().op("uuid_ops")).where(sql`(origin = 'ceo'::text)`),
 	index("agent_tasks_heartbeat_idx").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops")).where(sql`(heartbeat_enabled AND (status = ANY (ARRAY['open'::text, 'in_progress'::text])))`),
+	index("agent_tasks_parent_idx").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.parentTaskId.asc().nullsLast().op("timestamptz_ops"), table.createdAt.asc().nullsLast().op("uuid_ops")).where(sql`(parent_task_id IS NOT NULL)`),
 	index("agent_tasks_proposed_by_idx").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.proposedByReportId.asc().nullsLast().op("uuid_ops")).where(sql`(proposed_by_report_id IS NOT NULL)`),
 	index("agent_tasks_status_idx").using("btree", table.organizationId.asc().nullsLast().op("text_ops"), table.status.asc().nullsLast().op("uuid_ops"), table.createdAt.desc().nullsFirst().op("uuid_ops")),
 	foreignKey({
@@ -3284,10 +3286,16 @@ export const agentTasks = pgTable("agent_tasks", {
 			foreignColumns: [users.organizationId, users.id],
 			name: "agent_tasks_created_by_fkey"
 		}),
+	foreignKey({
+			columns: [table.organizationId, table.parentTaskId],
+			foreignColumns: [table.organizationId, table.id],
+			name: "agent_tasks_parent_fkey"
+		}),
 	unique("agent_tasks_organization_id_id_uq").on(table.id, table.organizationId),
 	check("agent_tasks_origin_ck", sql`origin = ANY (ARRAY['owner'::text, 'ceo'::text])`),
 	check("agent_tasks_agent_key_ck", sql`agent_key = ANY (ARRAY['ceo'::text, 'cfo'::text, 'cmo'::text, 'cto'::text, 'rnd'::text])`),
 	check("agent_tasks_created_by_ck", sql`(origin = 'owner'::text) = (created_by IS NOT NULL)`),
+	check("agent_tasks_parent_not_self_ck", sql`(parent_task_id IS NULL) OR (parent_task_id <> id)`),
 	check("agent_tasks_proposed_by_ck", sql`(origin = 'ceo'::text) = (proposed_by_report_id IS NOT NULL)`),
 	check("agent_tasks_title_ck", sql`(btrim(title) <> ''::text) AND (char_length(title) <= 200)`),
 	check("agent_tasks_description_ck", sql`(btrim(description) <> ''::text) AND (char_length(description) <= 4000)`),
@@ -3463,7 +3471,9 @@ export const agentTaskProposals = pgTable("agent_task_proposals", {
 	discardReason: text("discard_reason"),
 	agentTaskId: uuid("agent_task_id"),
 	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	parentTaskId: uuid("parent_task_id"),
 }, (table) => [
+	index("agent_task_proposals_parent_idx").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.parentTaskId.asc().nullsLast().op("uuid_ops")).where(sql`(parent_task_id IS NOT NULL)`),
 	index("agent_task_proposals_report_idx").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.reportId.asc().nullsLast().op("uuid_ops"), table.position.asc().nullsLast().op("uuid_ops")),
 	foreignKey({
 			columns: [table.organizationId],
@@ -3474,6 +3484,11 @@ export const agentTaskProposals = pgTable("agent_task_proposals", {
 			columns: [table.organizationId, table.reportId],
 			foreignColumns: [agentReports.organizationId, agentReports.id],
 			name: "agent_task_proposals_report_fkey"
+		}),
+	foreignKey({
+			columns: [table.organizationId, table.parentTaskId],
+			foreignColumns: [agentTasks.organizationId, agentTasks.id],
+			name: "agent_task_proposals_parent_fkey"
 		}),
 	foreignKey({
 			columns: [table.organizationId, table.agentTaskId],
@@ -3505,7 +3520,8 @@ export const agentTaskProposals = pgTable("agent_task_proposals", {
 	check("agent_task_proposals_reason_ck", sql`(btrim(reason) <> ''::text) AND (char_length(reason) <= 500)`),
 	check("agent_task_proposals_link_ref_ck", sql`(link_ref IS NULL) OR ((btrim(link_ref) <> ''::text) AND (char_length(link_ref) <= 4))`),
 	check("agent_task_proposals_link_ck", sql`(((((initiative_id IS NOT NULL))::integer + ((opportunity_id IS NOT NULL))::integer) + ((lead_id IS NOT NULL))::integer) <= 1) AND ((link_ref IS NOT NULL) OR ((initiative_id IS NULL) AND (opportunity_id IS NULL) AND (lead_id IS NULL)))`),
-	check("agent_task_proposals_outcome_ck", sql`((outcome = 'created'::text) AND (agent_task_id IS NOT NULL) AND (discard_reason IS NULL)) OR ((outcome = 'discarded'::text) AND (agent_task_id IS NULL) AND (discard_reason IS NOT NULL) AND (discard_reason = ANY (ARRAY['CAP_REACHED'::text, 'DUPLICATE'::text, 'CHECKS_FAILED'::text, 'UNKNOWN_REF'::text, 'AGENT_INACTIVE'::text])))`),
+	check("agent_task_proposals_outcome_ck", sql`((outcome = 'created'::text) AND (agent_task_id IS NOT NULL) AND (discard_reason IS NULL)) OR ((outcome = 'discarded'::text) AND (agent_task_id IS NULL) AND (discard_reason IS NOT NULL) AND (discard_reason = ANY (ARRAY['CAP_REACHED'::text, 'DUPLICATE'::text, 'CHECKS_FAILED'::text, 'UNKNOWN_REF'::text, 'AGENT_INACTIVE'::text, 'AGENT_NOT_ALLOWED'::text, 'PARENT_NOT_OPEN'::text, 'FORM_INVALID'::text])))`),
+	check("agent_task_proposals_parent_ck", sql`(parent_task_id IS NULL) OR ((("position" >= 1) AND ("position" <= 2)) AND (link_ref IS NULL))`),
 ]);
 
 export const agentTaskNotes = pgTable("agent_task_notes", {

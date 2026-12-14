@@ -92,6 +92,7 @@ const OUTPUT: AgentTaskUpdateOutput = {
   suggestedStatusReason: 'La nota dice che il problema è risolto.',
   proposedEmail: null,
   replies: [],
+  proposedSubtasks: [],
 };
 
 const newTask = (fields: Partial<Parameters<typeof createAgentTask>[1]> = {}) =>

@@ -17,6 +17,7 @@ import {
   romeDate,
 } from '@iconweave/core';
 import { and, desc, eq, sql } from 'drizzle-orm';
+import { readSubtaskFactsIn } from './agent-subtasks.js';
 import { agentTaskLinkOf, readAgentTaskSpending } from './agent-tasks.js';
 import { readAgentTaskMessagesBefore } from './agent-task-conversation.js';
 import { agentReports, agentTasks, clients, initiatives, leads, opportunities } from './generated/schema.js';
@@ -36,6 +37,8 @@ import { cleanReportText } from './weekly-review-facts.js';
 // richiesta dell'aggiornamento (l'agente risponde solo a ciò che può vedere; il database lo ricontrolla), al più 10, con
 // la precedenza a quelli in attesa di risposta; per ciascuno l'aggiornamento a cui risponde («U…» se è tra quelli inviati),
 // se aspetta una risposta e se l'ha già. Gli aggiornamenti precedenti portano anche le loro domande.
+// Dalla puntata 88 (versione 4) i sotto-compiti: per un padre i figli «S1»… con la sintesi del loro ultimo aggiornamento
+// affidabile (come dato), per un figlio il padre; propone sotto-compiti solo il CEO su un compito principale.
 
 /** Compito sparito (o di un'altra azienda): nulla parte verso il modello. */
 export class AgentTaskSubjectMissing extends Error {
@@ -128,6 +131,7 @@ export async function readAgentTaskUpdateFacts(
       let linkTitle: string | null = null;
       if (link) linkTitle = await readLinkTitle(tx, organizationId, link.kind, link.id);
       const recipients = task.mayProposeEmail ? await readAgentTaskRecipients(tx, organizationId, task) : { fingerprint: null, items: [] };
+      const subtasks = await readSubtaskFactsIn(tx, { organizationId, now, task, names });
 
       return {
         schemaVersion: AGENT_TASK_UPDATE_FACTS_SCHEMA_VERSION,
@@ -182,6 +186,7 @@ export async function readAgentTaskUpdateFacts(
         },
         link: link ? { kind: link.kind, title: linkTitle === null ? null : cleanReportText(linkTitle, L.linkTitle, names).text } : null,
         emailRecipients: { fingerprint: recipients.fingerprint, items: recipients.items.map((item) => ({ ref: item.ref, role: item.role })) },
+        subtasks,
       };
     },
     { isolationLevel: 'repeatable read', accessMode: 'read only' },
