@@ -252,6 +252,8 @@ export const agentTaskListQuerySchema = z.strictObject({
   waiting: z.enum(['true'], 'Filtro dei messaggi in attesa non valido: true').optional(),
   /** Solo i compiti con una chiusura proposta dall'agente in attesa del proprietario (puntata 91). */
   closure: z.enum(['pending'], 'Filtro delle chiusure proposte non valido: pending').optional(),
+  /** Solo i compiti con domande dell'agente ancora senza una risposta del proprietario (puntata 92). */
+  questions: z.enum(['open'], 'Filtro delle domande senza risposta non valido: open').optional(),
   /** Solo i sotto-compiti di questo compito (puntata 88). */
   parentTaskId: idSchema.optional(),
   /** Solo i compiti principali, senza padre (puntata 88): i figli si leggono sotto il padre. */
@@ -376,6 +378,11 @@ export interface AgentTaskResponse {
   childCounts: AgentTaskChildCounts;
   /** L'agente ha proposto di chiudere il compito e la proposta aspetta il proprietario (puntata 91), calcolato alla lettura. */
   closurePending: boolean;
+  /**
+   * L'ultimo aggiornamento valido fa domande e il proprietario non ha ancora scritto (puntata 92), calcolato alla lettura.
+   * Falso con una chiusura in attesa: vale quella.
+   */
+  questionsOpen: boolean;
 }
 
 /** Sotto-compiti di un compito, contati alla lettura (puntata 88). */

@@ -122,6 +122,7 @@ function toSettings(loaded: Awaited<ReturnType<typeof loadNotificationSettings>>
     agentReportsEnabled: settings.enabled.agent_reports,
     modelOverridesEnabled: settings.enabled.model_overrides,
     backupsEnabled: settings.enabled.backups,
+    agentTasksEnabled: settings.enabled.agent_tasks,
     quietStart: formatClockTime(settings.quietStartMinute),
     quietEnd: formatClockTime(settings.quietEndMinute),
     digestAt: formatClockTime(settings.digestMinute),
@@ -194,7 +195,7 @@ export class NotificationsService {
    * li supera il worker al giro successivo (non partono).
    */
   async updateSettings(owner: OwnerContext, body: NotificationSettingsUpdate): Promise<NotificationSettingsResponse> {
-    // `modelBudgetEnabled`, `agentReportsEnabled` `modelOverridesEnabled` e `backupsEnabled` assenti ⇒ resta il valore salvato (letto sotto
+    // `modelBudgetEnabled`, `agentReportsEnabled`, `modelOverridesEnabled`, `backupsEnabled` e `agentTasksEnabled` assenti ⇒ resta il valore salvato (letto sotto
     // il lock della riga, nella transazione).
     const next: NotificationSettings = {
       enabled: {
@@ -206,6 +207,7 @@ export class NotificationsService {
         agent_reports: body.agentReportsEnabled ?? true,
         model_overrides: body.modelOverridesEnabled ?? true,
         backups: body.backupsEnabled ?? true,
+        agent_tasks: body.agentTasksEnabled ?? true,
       },
       quietStartMinute: parseClockTime(body.quietStart) as number,
       quietEndMinute: parseClockTime(body.quietEnd) as number,
@@ -234,6 +236,9 @@ export class NotificationsService {
       if (body.backupsEnabled === undefined && current) {
         next.enabled = { ...next.enabled, backups: current.backupsEnabled };
       }
+      if (body.agentTasksEnabled === undefined && current) {
+        next.enabled = { ...next.enabled, agent_tasks: current.agentTasksEnabled };
+      }
       if (version !== body.expectedVersion) {
         throw new DomainError(
           'NOTIFICATION_SETTINGS_VERSION_CONFLICT',
@@ -250,6 +255,7 @@ export class NotificationsService {
         agentReportsEnabled: next.enabled.agent_reports,
         modelOverridesEnabled: next.enabled.model_overrides,
         backupsEnabled: next.enabled.backups,
+        agentTasksEnabled: next.enabled.agent_tasks,
         quietStartMinute: next.quietStartMinute,
         quietEndMinute: next.quietEndMinute,
         digestMinute: next.digestMinute,

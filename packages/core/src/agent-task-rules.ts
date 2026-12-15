@@ -133,6 +133,32 @@ export const HEARTBEAT_SKIP_CODES = [
 ] as const;
 export type HeartbeatSkipCode = (typeof HEARTBEAT_SKIP_CODES)[number];
 
+/**
+ * Chi può far ripartire il battito, per ogni motivo di salto (puntata 92). `owner`: solo il proprietario, e nessun altro
+ * avviso glielo dice ⇒ il battito fermo avvisa. `other`: il motivo si scioglie da solo (`UPDATE_PENDING`, `NOTHING_NEW`,
+ * `BUDGET_EXHAUSTED` al cambio del giorno o del mese) o ha già il suo avviso (arresto di emergenza, soglie della spesa,
+ * chiusura proposta). Elenco chiuso: un codice nuovo non compila finché non si classifica.
+ */
+export const HEARTBEAT_SKIP_RESOLVER: Readonly<Record<HeartbeatSkipCode, 'owner' | 'other'>> = Object.freeze({
+  EMERGENCY_STOP: 'other',
+  DELEGATION_NOT_VALID: 'owner',
+  BUDGET_NOT_SET: 'owner',
+  BUDGET_EXHAUSTED: 'other',
+  AGENT_BUDGET_REACHED: 'other',
+  AGENT_MISSING: 'owner',
+  MODEL_NOT_ASSIGNED: 'owner',
+  TASK_BUDGET_REACHED: 'owner',
+  UPDATE_PENDING: 'other',
+  CLOSURE_PENDING: 'other',
+  NOTHING_NEW: 'other',
+});
+
+/** Motivi di salto che solo il proprietario può togliere e che nessun altro avviso segnala. */
+export const HEARTBEAT_STOPPED_CODES: readonly HeartbeatSkipCode[] = HEARTBEAT_SKIP_CODES.filter((code) => HEARTBEAT_SKIP_RESOLVER[code] === 'owner');
+
+/** Da quanti minuti il battito dev'essere fermo prima di avvisare (proposto, da confermare). */
+export const HEARTBEAT_STOPPED_NOTICE_MINUTES = 60;
+
 /** Finestra di «nulla di nuovo»: un aggiornamento completato da meno di 24 ore su un compito invariato basta. */
 export const HEARTBEAT_NOTHING_NEW_HOURS = 24;
 

@@ -2674,7 +2674,7 @@ e quella con testi ostili (un solo database ciascuna, e non devono lasciare un m
 rimette se la cancellazione fallisce (`template0` e `template1` mai). CI divisa in lavori paralleli con il controllo
 unico «Esito». In locale `pnpm test:db` da 365 a 209 s.
 Chiusura proposta dall'agente (15/12/2026, Prompt 1 della puntata 91; scelta del proprietario verso un'autonomia simile a
-Paperclip; baseline sezioni 6 e 16, regole 1, 9, 10 e 11; migrazione 0074 da applicare dal proprietario; nessuna proposta
+Paperclip; baseline sezioni 6 e 16, regole 1, 9, 10 e 11; migrazione 0074 applicata; nessuna proposta
 vera ancora vista; pagine vere non aperte nel browser, demo provata a 375 px): quando `<agente>.task_update` suggerisce
 `da_chiudere` la risposta porta `closure` (`results` 1–5 con 1–3 riferimenti `M…`, `S…` o `U…` ai dati ricevuti,
 `leftOpen` 0–5; null in ogni altro caso, imposto dallo schema), altrimenti `OUTPUT_INVALID`; dati a `schemaVersion` 5 (1–4
@@ -2700,8 +2700,32 @@ della Home, segnale in «Squadra», origine nella storia; etichette in `lib/agen
 `components/agent-task-closure.tsx`; demo in `/anteprima-stile`. Batteria ostile: scenario `agent_task_closure`. Corretto
 anche il riscontro dell'audit sui rapporti del CEO, che lanciava un'eccezione su un `ceo.task_update` con certi controlli
 gravi: codici nuovi `COMMERCIAL_TERMS`, `CONTACT_DATA` e `SUBTASKS_NOT_ALLOWED` in `ceo-claims.ts`.
-Prove: 4978 senza database (core 1090, governor 172, contratti 604, database 70, integrations 366, API 139, worker 197,
-interfaccia 2340), 2415 su PostgreSQL reale (database 1011, integrations 206, API 887, worker 311). Tutto il resto indicato qui
+Avvisi Telegram dei compiti (15/12/2026, Prompt 1 della puntata 92; scelta del proprietario verso un'autonomia simile a
+Paperclip; baseline sezioni 6 e 16, regole 1, 3, 5, 8, 9 e 11; migrazione 0075 da applicare dal proprietario; nessun
+avviso vero ancora inviato; pagine vere non aperte nel browser, demo provata a 375 px): un avviso quando un compito
+aspetta il proprietario, nel gruppo spegnibile `agent_tasks` («Compiti degli agenti», acceso per difetto). Quattro tipi:
+`task_proposal_pending` (`task-proposal:<compito>`, link `/compiti`), `task_closure_pending`
+(`task-closure:<aggiornamento>`, da `pendingAgentTaskClosures`, link `/compiti?chiusura=true`), `task_questions_open`
+(`task-questions:<primo aggiornamento del giro>`, link `/compiti?domande=true`) e `task_heartbeat_stopped`
+(`task-heartbeat:<salto>:<da quando, in millisecondi>`, link `/impostazioni/battito`). Testi fissi col solo conteggio, mai
+titolo, agente né testo del modello; nei link solo filtri costanti di `NOTIFICATION_LINK_PATH`. Domande aperte: regola pura
+unica `openAgentTaskQuestions` (`packages/core/src/agent-task-question-rules.ts`): compito `open`, `in_progress` o
+`blocked`, l'ultimo aggiornamento completato con i controlli superati fa domande, nessun messaggio del proprietario dopo la
+sua richiesta, nessuna chiusura in attesa; un solo avviso per giro, cioè finché il proprietario non scrive. Una sola
+lettura, `readOpenAgentTaskQuestions` (`packages/database/src/agent-task-questions.ts`), per avviso, segno e filtro.
+Battito fermo: `HEARTBEAT_SKIP_RESOLVER` classifica ogni codice di salto (`owner|other`, un codice nuovo non compila finché
+non si classifica); avvisano solo `DELEGATION_NOT_VALID`, `BUDGET_NOT_SET`, `AGENT_MISSING`, `MODEL_NOT_ASSIGNED` e
+`TASK_BUDGET_REACHED`, fermi da almeno `HEARTBEAT_STOPPED_NOTICE_MINUTES` = 60 minuti (proposto) su un compito dovuto
+adesso; il tempo riparte con una versione nuova del battito. Fatti in `packages/database/src/agent-task-notices.ts`;
+`stillRelevant` supera gli avvisi già decisi, anche dopo il silenzio notturno. La migrazione 0075 (nessuna tabella nuova:
+98) aggiunge `notification_settings.agent_tasks_enabled`, rifà `notifications_kind_ck` e `notifications_key_ck` e
+aggiunge `notifications_agent_task_guard` (soggetto della stessa azienda e del tipo giusto). API: `agentTasksEnabled` nelle
+preferenze (facoltativo nel PUT), `questionsOpen` e filtro `?questions=open` nei compiti. Interfaccia: gruppo e tipi nelle
+notifiche, segno «Domande senza risposta» e filtro `?domande=true` in `/compiti`; demo in `/anteprima-stile`. Batteria
+ostile: titoli, domande e chiusure ostili nello scenario delle notifiche. Punto aperto: `BUDGET_EXHAUSTED` non avvisa, ma
+copre anche il tetto per singola chiamata e il costo non calcolabile, che non si sciolgono da soli.
+Prove: 4994 senza database (core 1101, governor 172, contratti 604, database 70, integrations 366, API 139, worker 197,
+interfaccia 2345), 2429 su PostgreSQL reale (database 1019, integrations 206, API 888, worker 316). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

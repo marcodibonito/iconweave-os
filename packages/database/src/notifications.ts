@@ -45,6 +45,7 @@ export function settingsFromRow(row: NotificationSettingsRow | undefined): Loade
         agent_reports: row.agentReportsEnabled,
         model_overrides: row.modelOverridesEnabled,
         backups: row.backupsEnabled,
+        agent_tasks: row.agentTasksEnabled,
       },
       quietStartMinute: row.quietStartMinute,
       quietEndMinute: row.quietEndMinute,

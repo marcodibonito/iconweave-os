@@ -978,9 +978,27 @@ Stato: deciso dal proprietario.
   - Quando D04 sarà decisa, `POST /actions` riceverà le richieste degli agenti con il loro token e passerà dal Governor e
     dal Tool Gateway come ogni altra azione.
 
+## Avvisi Telegram dei compiti (15 dicembre 2026)
+
+Stato: realizzata (puntata 92); migrazione 0075 da applicare dal proprietario; nessun avviso vero ancora inviato.
+
+- **Contesto.** Gli agenti lavorano tra un battito e l'altro, ma quando hanno bisogno del proprietario lo dicevano solo
+  nella dashboard: un compito poteva restare fermo senza che nessuno lo sapesse.
+- **Decisione.** Quattro avvisi nel gruppo spegnibile «Compiti degli agenti»: compito proposto, chiusura proposta, domande
+  senza risposta, battito fermo per un motivo che solo il proprietario può togliere. Frasi fisse con il solo numero e un
+  link; la decisione resta nella dashboard.
+- **Conseguenze.**
+  - Un solo avviso per giro di domande: il successivo parte solo dopo un messaggio del proprietario.
+  - Un avviso già deciso prima della partenza non parte.
+  - In `/compiti` ci sono il segno e il filtro delle domande senza risposta, dalla stessa regola dell'avviso.
+  - Da confermare: l'ora di attesa prima dell'avviso del battito fermo, che riparte se si salva una versione nuova del
+    battito; un aggiornamento con errori gravi non chiude le domande di quello prima.
+  - Punto aperto: con la spesa esaurita (`BUDGET_EXHAUSTED`) il battito fermo non avvisa, perché di solito riparte da sé;
+    ma lo stesso codice copre il tetto per singola chiamata e il costo non calcolabile, che non si sciolgono da soli.
+
 ## Chiusura proposta dall'agente (15 dicembre 2026)
 
-Stato: realizzata (puntata 91); migrazione 0074 da applicare dal proprietario; nessuna proposta vera ancora vista.
+Stato: realizzata (puntata 91); migrazione 0074 applicata; nessuna proposta vera ancora vista.
 
 - **Contesto.** L'agente poteva solo suggerire «da chiudere» in fondo a un aggiornamento: il proprietario doveva cercare
   da sé che cosa era stato fatto, e il battito continuava a chiedere aggiornamenti a pagamento.

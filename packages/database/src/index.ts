@@ -62,6 +62,8 @@ export * from './agent-task-closure.js';
 export * from './agent-task-conversation.js';
 export * from './agent-task-facts.js';
 export * from './agent-task-heartbeat.js';
+export * from './agent-task-notices.js';
+export * from './agent-task-questions.js';
 export * from './initiative-review-facts.js';
 export * from './logical-actions.js';
 export * from './task-planning.js';

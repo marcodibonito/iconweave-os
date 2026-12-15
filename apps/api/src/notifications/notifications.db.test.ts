@@ -170,6 +170,7 @@ describe('preferenze', () => {
       agentReportsEnabled: true,
       modelOverridesEnabled: true,
       backupsEnabled: true,
+      agentTasksEnabled: true,
       quietStart: '21:00',
       quietEnd: '07:00',
       digestAt: '07:30',
@@ -253,6 +254,23 @@ describe('preferenze', () => {
       body: settingsBody({ expectedVersion: 8, failuresEnabled: false, quietStart: '22:30', modelOverridesEnabled: true }),
     });
     expect(backupsKept.body).toMatchObject({ version: 9, backupsEnabled: false, modelOverridesEnabled: true });
+    // Avvisi dei compiti degli agenti (migrazione 0075): stessa regola, indipendente dagli altri.
+    const tasksOff = await call<NotificationSettingsResponse>('/notifications/settings', {
+      method: 'PUT',
+      session: h.sessionB,
+      body: settingsBody({ expectedVersion: 9, failuresEnabled: false, quietStart: '22:30', agentTasksEnabled: false }),
+    });
+    expect(tasksOff.body).toMatchObject({ version: 10, agentTasksEnabled: false, backupsEnabled: false, modelOverridesEnabled: true });
+    const tasksKept = await call<NotificationSettingsResponse>('/notifications/settings', {
+      method: 'PUT',
+      session: h.sessionB,
+      body: settingsBody({ expectedVersion: 10, failuresEnabled: false, quietStart: '22:30', backupsEnabled: true }),
+    });
+    expect(tasksKept.body).toMatchObject({ version: 11, agentTasksEnabled: false, backupsEnabled: true });
+    expect((await api('/notifications/settings', { method: 'PUT', session: h.sessionB, body: settingsBody({ expectedVersion: 11, agentTasksEnabled: 'no' }) })).status).toBe(400);
+    for (const kind of ['task_proposal_pending', 'task_closure_pending', 'task_questions_open', 'task_heartbeat_stopped']) {
+      expect((await api(`/notifications?kind=${kind}`)).status, kind).toBe(200);
+    }
     // L'altra azienda resta ai valori predefiniti.
     expect((await call<NotificationSettingsResponse>('/notifications/settings')).body).toMatchObject({ version: 0, isDefault: true });
   });

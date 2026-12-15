@@ -3,10 +3,13 @@ import { NestFactory } from '@nestjs/core';
 import { NOTIFICATION_TICK_QUEUE } from '@iconweave/contracts';
 import { addDays, digestSignalsText, romeDate, romeInstant, romeMinuteOfDay, romeMonthWindow } from '@iconweave/core';
 import {
+  addAgentTaskNote,
   and,
+  createAgentTask,
   createDatabase,
   type Database,
   declareNotificationChannel,
+  declineAgentTaskClosure,
   eq,
   finishModelCall,
   insertAgentBudgetVersion,
@@ -14,9 +17,12 @@ import {
   insertReportScheduleVersion,
   loadFinanceDashboard,
   recordStartedModelCall,
+  runAgentTaskHeartbeatTick,
   schema,
   seedOwner,
+  setAgentTaskHeartbeat,
   sql,
+  transitionAgentTask,
 } from '@iconweave/database';
 import { createTestDatabase, type TestDatabase } from '@iconweave/database/testing';
 import {
@@ -1077,5 +1083,165 @@ describe('worker', () => {
     // Ogni azienda ha la sua dichiarazione: configurate, con il link.
     const rows = await db.select().from(schema.notificationChannel).where(and(eq(schema.notificationChannel.configured, true)));
     expect(rows.length).toBeGreaterThan(0);
+  });
+});
+
+describe('compiti degli agenti (puntata 92)', () => {
+  const HOSTILE = 'Titolo <b>Rossi</b> https://evil.example';
+  const minutesAgo = (n: number) => new Date(Date.now() - n * 60_000);
+
+  /** Righe scritte come le lasciano il proprietario, la pianificazione del CEO e il worker (le loro strade hanno le loro prove). */
+  async function raw<T>(work: (tx: Parameters<Parameters<Database['transaction']>[0]>[0]) => Promise<T>): Promise<T> {
+    return db.transaction(async (tx) => {
+      await tx.execute(sql`set local session_replication_role = replica`);
+      return work(tx);
+    });
+  }
+  async function ownTask(org: string, user: string, agentKey: 'cto' | 'cfo' = 'cto', heartbeatEnabled = false): Promise<string> {
+    const row = await createAgentTask(db, {
+      organizationId: org, userId: user, now: minutesAgo(300), agentKey, title: HOSTILE, description: HOSTILE, deadline: null, maxCostEur: null,
+      heartbeatEnabled, initiativeId: null, opportunityId: null, leadId: null, clientId: null,
+    });
+    return row.id;
+  }
+  const proposal = (org: string) =>
+    raw(async (tx) => {
+      const [row] = await tx.execute<{ id: string }>(sql`insert into agent_tasks (organization_id, origin, agent_key, title, description, status, proposed_by_report_id)
+        values (${org}, 'ceo', 'cto', ${HOSTILE}, ${HOSTILE}, 'proposed', gen_random_uuid()) returning id`);
+      return row?.id as string;
+    });
+  /** Aggiornamento completato con i controlli superati; `closure` ⇒ propone la chiusura. */
+  const update = (org: string, user: string, taskId: string, at: Date, fields: { questions?: string[]; closure?: boolean }) =>
+    raw(async (tx) => {
+      const output = {
+        summary: HOSTILE, progress: HOSTILE, nextStep: HOSTILE, questions: fields.questions ?? [], obstacles: [], suggestedStatus: fields.closure ? 'da_chiudere' : 'continua',
+        suggestedStatusReason: HOSTILE, closure: fields.closure ? { results: [{ text: HOSTILE, refs: ['U1'] }], leftOpen: [] } : null, proposedEmail: null, replies: [], proposedSubtasks: [],
+      };
+      const [row] = await tx.execute<{ id: string }>(sql`
+        insert into agent_reports (organization_id, agent_id, task_key, status, requested_by, requested_at, started_at, finished_at, input, input_hash,
+          output, output_checks, model_entry_id, model_call_ids, region, forced, estimated_cost, currency, agent_task_id)
+        select ${org}, a.id, 'cto.task_update', 'completed', ${user}, ${at.toISOString()}::timestamptz, ${at.toISOString()}::timestamptz, ${at.toISOString()}::timestamptz,
+          '{"task": {"version": 1}}'::jsonb, ${'0'.repeat(64)}, ${JSON.stringify(output)}::jsonb, '{"passed": true, "graveErrors": [], "warnings": []}'::jsonb,
+          gen_random_uuid(), array[gen_random_uuid()], 'local', false, 0, 'EUR', ${taskId}
+        from agents a where a.organization_id = ${org} and a.key = 'cto' returning id`);
+      return row?.id as string;
+    });
+  const note = (org: string, user: string, taskId: string, at: Date) => addAgentTaskNote(db, { organizationId: org, taskId, userId: user, body: 'Ecco la risposta.', now: at });
+  const statuses = async (org: string) => (await noticesOf(org)).map((n) => [n.kind, n.status]).sort();
+
+  it('una proposta, una chiusura e delle domande: un solo messaggio con testi fissi, una volta sola, solo a quella azienda', async () => {
+    const { org, user } = await company();
+    const other = await company();
+    const proposed = await proposal(org);
+    const asking = await ownTask(org, user);
+    const first = await update(org, user, asking, minutesAgo(30), { questions: [HOSTILE, HOSTILE] });
+    const closing = await ownTask(org, user);
+    const closure = await update(org, user, closing, minutesAgo(20), { questions: [HOSTILE], closure: true });
+    const setup = notifierFor(bench);
+    expect(await setup.notifier.tickOrganization(org, new Date())).toMatchObject({ created: 3, messagesCreated: 1, sent: ['COMPLETED'] });
+    expect(sends(setup.service).map((m) => m.text)).toEqual([
+      [
+        'Iconweave OS',
+        'Un compito proposto aspetta la tua decisione. https://os.example.it/compiti',
+        'Una chiusura proposta aspetta la tua decisione. https://os.example.it/compiti?chiusura=true',
+        'In un compito ci sono domande che aspettano una tua risposta. https://os.example.it/compiti?domande=true',
+      ].join('\n'),
+    ]);
+    expect((await noticesOf(org)).map((n) => n.key).sort()).toEqual([`task-closure:${closure}`, `task-proposal:${proposed}`, `task-questions:${first}`].sort());
+    expect(await setup.notifier.tickOrganization(org, new Date())).toMatchObject({ created: 0, messagesCreated: 0 });
+    expect(await setup.notifier.tickOrganization(other.org, new Date())).toMatchObject({ created: 0, messagesCreated: 0 });
+    // Un altro aggiornamento con domande non riavvisa; dopo una risposta, domande nuove sono un giro nuovo.
+    await update(org, user, asking, minutesAgo(10), { questions: [HOSTILE] });
+    expect(await setup.notifier.tickOrganization(org, new Date())).toMatchObject({ created: 0 });
+    await note(org, user, asking, minutesAgo(8));
+    expect(await setup.notifier.tickOrganization(org, new Date())).toMatchObject({ created: 0 });
+    const again = await update(org, user, asking, minutesAgo(5), { questions: [HOSTILE] });
+    expect(await setup.notifier.tickOrganization(org, new Date())).toMatchObject({ created: 1, messagesCreated: 1 });
+    expect((await noticesOf(org)).map((n) => n.key)).toContain(`task-questions:${again}`);
+    // Contro il database: titoli, domande e testi del modello non stanno negli avvisi, nei messaggi né nel registro.
+    expect(JSON.stringify([await noticesOf(org), await messagesOf(org), sends(setup.service)])).not.toContain('Rossi');
+  });
+
+  it('di notte aspettano; decisi o risposti prima delle 07:00 ⇒ superati, non partono', async () => {
+    const today = romeDate(new Date());
+    const night = romeInstant(addDays(today, 1), 23 * 60);
+    const morning = romeInstant(addDays(today, 2), 7 * 60);
+    const { org, user } = await company({ settings: { quietStart: 21 * 60, quietEnd: 7 * 60 } });
+    const proposed = await proposal(org);
+    const kept = await proposal(org);
+    const asking = await ownTask(org, user);
+    await update(org, user, asking, minutesAgo(30), { questions: [HOSTILE] });
+    const closing = await ownTask(org, user);
+    const closure = await update(org, user, closing, minutesAgo(20), { closure: true });
+    const setup = notifierFor(bench);
+    expect(await setup.notifier.tickOrganization(org, night)).toMatchObject({ created: 4, messagesCreated: 0 });
+    await transitionAgentTask(db, { organizationId: org, taskId: proposed, userId: user, now: new Date(), to: 'rejected', expectedVersion: 1, reason: 'No' });
+    await note(org, user, asking, new Date());
+    await declineAgentTaskClosure(db, { organizationId: org, taskId: closing, userId: user, reportId: closure, expectedVersion: 1, reason: 'Manca una parte', now: new Date() });
+    expect(await setup.notifier.tickOrganization(org, morning)).toMatchObject({ obsolete: 3, messagesCreated: 1 });
+    expect(await statuses(org)).toEqual([
+      ['task_closure_pending', 'obsolete'],
+      ['task_proposal_pending', 'obsolete'],
+      ['task_proposal_pending', 'sent'],
+      ['task_questions_open', 'obsolete'],
+    ]);
+    expect((await noticesOf(org)).find((n) => n.status === 'sent')?.subjectId).toBe(kept);
+    expect(sends(setup.service).at(-1)?.text).toBe('Iconweave OS\nUn compito proposto aspetta la tua decisione. https://os.example.it/compiti');
+  });
+
+  it('gruppo spento ⇒ registrati come saltati, nessun messaggio', async () => {
+    const { org } = await company({ settings: { agentTasks: false } });
+    await proposal(org);
+    const setup = notifierFor(bench);
+    expect(await setup.notifier.tickOrganization(org, new Date())).toMatchObject({ created: 1, messagesCreated: 0 });
+    expect(await statuses(org)).toEqual([['task_proposal_pending', 'skipped']]);
+    expect(sends(setup.service)).toEqual([]);
+  });
+
+  it('battito fermo da un’ora: un avviso per episodio; ripartito ⇒ l’avviso in attesa è superato', async () => {
+    const { org, user } = await company();
+    const start = minutesAgo(200);
+    await setAgentTaskHeartbeat(db, { organizationId: org, userId: user, now: start, expectedVersion: 0, enabled: true, interval: '15m', reason: 'Prova' });
+    // Senza tetto di spesa: `BUDGET_NOT_SET`.
+    const taskId = await ownTask(org, user, 'cto', true);
+    const beat = (at: Date) => runAgentTaskHeartbeatTick(db, async () => undefined, { now: at });
+    const after = (n: number) => new Date(start.getTime() + n * 60_000);
+    await beat(after(1));
+    const setup = notifierFor(bench);
+    expect(await setup.notifier.tickOrganization(org, after(60))).toMatchObject({ created: 0 });
+    await beat(after(61));
+    expect(await setup.notifier.tickOrganization(org, after(61))).toMatchObject({ created: 1, messagesCreated: 1 });
+    expect(sends(setup.service).at(-1)?.text).toBe(
+      "Iconweave OS\nIl battito di un compito è fermo da almeno un'ora: riparte solo con un tuo intervento. https://os.example.it/impostazioni/battito",
+    );
+    await beat(after(70));
+    expect(await setup.notifier.tickOrganization(org, after(70))).toMatchObject({ created: 0 });
+    // Il tetto c'è, ma l'agente non ha un modello: motivo nuovo, episodio nuovo, un'altra ora prima di avvisare.
+    await insertModelBudgetVersion(db, {
+      organizationId: org, userId: user, version: 1, monthlyLimitEur: '10.00', dailyLimitEur: '10.00', perCallLimitEur: '5.00', usdEurRate: '0.92', alertThresholds: [], reason: 'Prova', now: after(71),
+    });
+    await beat(after(72));
+    expect(await setup.notifier.tickOrganization(org, after(131))).toMatchObject({ created: 0 });
+    // Le preferenze con il silenzio tengono fermo il secondo avviso, e intanto il proprietario mette il compito in pausa.
+    await setSettings(db, org, user, { quietStart: (romeMinuteOfDay(after(132)) + 1439) % 1440, quietEnd: (romeMinuteOfDay(after(132)) + 30) % 1440 });
+    expect(await setup.notifier.tickOrganization(org, after(132))).toMatchObject({ created: 1, messagesCreated: 0 });
+    const keys = (await noticesOf(org)).map((n) => n.key);
+    expect(new Set(keys).size).toBe(2);
+    expect(new Set(keys.map((key) => key.split(':').slice(0, 2).join(':'))).size).toBe(1);
+    await transitionAgentTask(db, { organizationId: org, taskId, userId: user, now: new Date(), to: 'blocked', expectedVersion: 1, reason: 'In pausa' });
+    expect(await setup.notifier.tickOrganization(org, after(133))).toMatchObject({ obsolete: 1, messagesCreated: 0 });
+    expect(await statuses(org)).toEqual([['task_heartbeat_stopped', 'obsolete'], ['task_heartbeat_stopped', 'sent']]);
+  });
+
+  it('arresto di emergenza: il battito salta per l’arresto, che ha già il suo avviso', async () => {
+    const { org, user } = await company();
+    const start = minutesAgo(200);
+    await setAgentTaskHeartbeat(db, { organizationId: org, userId: user, now: start, expectedVersion: 0, enabled: true, interval: '15m', reason: 'Prova' });
+    await ownTask(org, user, 'cto', true);
+    await setEmergencyStop(db, { organizationId: org, userId: user, active: true, reason: 'Prova', now: new Date() });
+    for (const n of [1, 90]) await runAgentTaskHeartbeatTick(db, async () => undefined, { now: new Date(start.getTime() + n * 60_000) });
+    const setup = notifierFor(bench);
+    await setup.notifier.tickOrganization(org, new Date());
+    expect((await noticesOf(org)).map((n) => n.kind)).toEqual(['emergency_stop_activated']);
   });
 });

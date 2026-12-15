@@ -26,6 +26,10 @@ export const NOTIFICATION_KINDS = [
   'model_override_expiring',
   'backup_failed',
   'agent_budget_threshold',
+  'task_proposal_pending',
+  'task_closure_pending',
+  'task_questions_open',
+  'task_heartbeat_stopped',
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
@@ -33,7 +37,7 @@ export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
  * Gruppi che il proprietario accende o spegne nelle preferenze. L'arresto di emergenza e la prova non hanno gruppo:
  * partono sempre (anche di notte).
  */
-export const NOTIFICATION_GROUPS = ['approvals', 'uncertain', 'failures', 'digest', 'model_budget', 'agent_reports', 'model_overrides', 'backups'] as const;
+export const NOTIFICATION_GROUPS = ['approvals', 'uncertain', 'failures', 'digest', 'model_budget', 'agent_reports', 'model_overrides', 'backups', 'agent_tasks'] as const;
 export type NotificationGroup = (typeof NOTIFICATION_GROUPS)[number];
 
 export const NOTIFICATION_KIND_GROUP: Readonly<Record<NotificationKind, NotificationGroup | null>> = {
@@ -54,6 +58,11 @@ export const NOTIFICATION_KIND_GROUP: Readonly<Record<NotificationKind, Notifica
   backup_failed: 'backups',
   // Tetto mensile dell'agente (puntata 86): nel gruppo della spesa dei modelli.
   agent_budget_threshold: 'model_budget',
+  // Compiti degli agenti che aspettano il proprietario (puntata 92).
+  task_proposal_pending: 'agent_tasks',
+  task_closure_pending: 'agent_tasks',
+  task_questions_open: 'agent_tasks',
+  task_heartbeat_stopped: 'agent_tasks',
 };
 
 /** Tipi che partono subito anche nel silenzio notturno e anche con il loro gruppo spento. */
@@ -81,6 +90,13 @@ export const NOTIFICATION_KEY_PREFIX: Readonly<Record<NotificationKind, string>>
   backup_failed: 'backup-failed',
   // `agent-budget:<AAAA-MM>:<agente>:<soglia>:<versione del tetto dell'agente>`.
   agent_budget_threshold: 'agent-budget',
+  // Una chiave per compito proposto, per aggiornamento che propone la chiusura, per giro di domande (il suo primo
+  // aggiornamento) e per episodio del battito fermo: `task-heartbeat:<id del salto>:<da quando, in millisecondi>`, perché
+  // la riga del salto è una sola per compito e si riscrive quando il motivo cambia.
+  task_proposal_pending: 'task-proposal',
+  task_closure_pending: 'task-closure',
+  task_questions_open: 'task-questions',
+  task_heartbeat_stopped: 'task-heartbeat',
 };
 
 /** Soglia del secondo avviso su un'azione incerta: la stessa di `UNCERTAIN_ESCALATION_HOURS` dell'API. */
@@ -101,7 +117,10 @@ export const TRANSIENT_SEND_ERRORS: readonly string[] = ['RATE_LIMITED'];
 /** Errori che chiedono di riconfigurare il bot: nessuna ripresa, stato del collegamento «da riconfigurare». */
 export const RECONFIGURE_SEND_ERRORS: readonly string[] = ['UNAUTHORIZED', 'BOT_BLOCKED', 'CHAT_NOT_FOUND', 'CHAT_UNAVAILABLE', 'NOT_CONFIGURED'];
 
-/** Pagina della dashboard (percorso relativo) a cui porta ciascun tipo. Pagine che richiedono l'accesso. */
+/**
+ * Pagina della dashboard (percorso relativo) a cui porta ciascun tipo. Pagine che richiedono l'accesso. Un filtro
+ * nell'indirizzo è ammesso solo qui, come testo costante: mai un dato.
+ */
 export const NOTIFICATION_LINK_PATH: Readonly<Record<NotificationKind, string>> = {
   approval_pending: '/approvazioni',
   action_uncertain: '/impostazioni/registro',
@@ -120,6 +139,12 @@ export const NOTIFICATION_LINK_PATH: Readonly<Record<NotificationKind, string>> 
   model_override_expiring: '/impostazioni/modelli/forzature',
   backup_failed: '/impostazioni/backup',
   agent_budget_threshold: '/impostazioni/modelli/spesa',
+  // I compiti proposti stanno in cima all'elenco; chiusure e domande si vedono col loro filtro; il battito fermo è in
+  // «Compiti saltati».
+  task_proposal_pending: '/compiti',
+  task_closure_pending: '/compiti?chiusura=true',
+  task_questions_open: '/compiti?domande=true',
+  task_heartbeat_stopped: '/impostazioni/battito',
 };
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -138,7 +163,7 @@ export interface NotificationSettings {
 
 /** Valori predefiniti: tutto acceso, silenzio 21:00–07:00, riepilogo alle 07:30 (roadmap: «briefing 07:30»). */
 export const DEFAULT_NOTIFICATION_SETTINGS: NotificationSettings = Object.freeze({
-  enabled: Object.freeze({ approvals: true, uncertain: true, failures: true, digest: true, model_budget: true, agent_reports: true, model_overrides: true, backups: true }),
+  enabled: Object.freeze({ approvals: true, uncertain: true, failures: true, digest: true, model_budget: true, agent_reports: true, model_overrides: true, backups: true, agent_tasks: true }),
   quietStartMinute: 21 * 60,
   quietEndMinute: 7 * 60,
   digestMinute: 7 * 60 + 30,
@@ -304,7 +329,33 @@ export interface NotificationFacts {
    * Facoltativo: assente ⇒ nessun avviso del tetto degli agenti.
    */
   agentBudgets?: readonly AgentBudgetFacts[] | null;
+  /**
+   * Compiti degli agenti che aspettano il proprietario (puntata 92): solo identificativi e istanti, mai titoli, agenti o
+   * testi. Facoltativo: assente ⇒ nessun avviso, e un avviso in attesa di questi tipi non è più vero.
+   */
+  agentTasks?: AgentTaskNoticeFacts | null;
 }
+
+/** Compiti che aspettano il proprietario, ognuno dalla regola unica del suo fatto. */
+export interface AgentTaskNoticeFacts {
+  /** Compiti proposti e non ancora decisi. */
+  proposedTaskIds: readonly string[];
+  /** Aggiornamenti che propongono una chiusura ancora da decidere (`agentTaskClosureState`). */
+  closureReportIds: readonly string[];
+  /** Primo aggiornamento di ogni giro di domande aperto (`openAgentTaskQuestions`). */
+  questionReportIds: readonly string[];
+  /** Salti del battito che solo il proprietario può togliere, fermi da almeno `HEARTBEAT_STOPPED_NOTICE_MINUTES`. */
+  stoppedHeartbeats: readonly StoppedHeartbeatFact[];
+}
+
+/** Un episodio di battito fermo: la riga del salto e da quando vale il suo motivo. */
+export interface StoppedHeartbeatFact {
+  skipId: string;
+  since: Date;
+}
+
+/** Parte variabile della chiave di un episodio di battito fermo: `<id del salto>:<da quando, in millisecondi>`. */
+export const stoppedHeartbeatSubject = (fact: StoppedHeartbeatFact): string => `${fact.skipId}:${fact.since.getTime()}`;
 
 /** Agenti con un tetto proprio e il loro nome fisso nei messaggi (mai un testo variabile). */
 export const AGENT_BUDGET_NOTICE_NAMES: Readonly<Record<string, string>> = Object.freeze({
@@ -571,18 +622,34 @@ export function planNotifications(input: {
       });
     }
   }
+  // Compiti degli agenti (puntata 92): uno per proposta, per chiusura, per giro di domande, per episodio di battito fermo.
+  const tasks = facts.agentTasks;
+  if (tasks) {
+    for (const id of tasks.proposedTaskIds) add('task_proposal_pending', id, id);
+    for (const id of tasks.closureReportIds) add('task_closure_pending', id, id);
+    for (const id of tasks.questionReportIds) add('task_questions_open', id, id);
+    for (const stopped of tasks.stoppedHeartbeats) add('task_heartbeat_stopped', stoppedHeartbeatSubject(stopped), stopped.skipId);
+  }
   return drafts;
 }
 
 /**
- * Un avviso in attesa è ancora vero? Consenso non più in attesa, azione non più incerta o forzatura non più attiva in
- * scadenza (revocata, rinnovata, superata, già scaduta) ⇒ no (diventa `obsolete` e non parte: il messaggio direbbe una
- * cosa falsa). Errori, arresto, riepilogo e prova restano veri.
+ * Un avviso in attesa è ancora vero? Consenso non più in attesa, azione non più incerta, forzatura non più attiva in
+ * scadenza (revocata, rinnovata, superata, già scaduta), compito o chiusura già decisi, domande a cui il proprietario ha
+ * risposto, battito ripartito o fermo per un altro motivo ⇒ no (diventa `obsolete` e non parte: il messaggio direbbe una
+ * cosa falsa). Errori, arresto, riepilogo e prova restano veri. Del battito serve anche la chiave: la riga del salto è la
+ * stessa, l'episodio no.
  */
 export function stillRelevant(
-  notice: { kind: NotificationKind; subjectId: string | null },
-  facts: Pick<NotificationFacts, 'pendingApprovalIds' | 'uncertainActions' | 'expiringOverrideIds'>,
+  notice: { kind: NotificationKind; subjectId: string | null; key?: string },
+  facts: Pick<NotificationFacts, 'pendingApprovalIds' | 'uncertainActions' | 'expiringOverrideIds' | 'agentTasks'>,
 ): boolean {
+  if (notice.kind === 'task_proposal_pending') return notice.subjectId !== null && (facts.agentTasks?.proposedTaskIds ?? []).includes(notice.subjectId);
+  if (notice.kind === 'task_closure_pending') return notice.subjectId !== null && (facts.agentTasks?.closureReportIds ?? []).includes(notice.subjectId);
+  if (notice.kind === 'task_questions_open') return notice.subjectId !== null && (facts.agentTasks?.questionReportIds ?? []).includes(notice.subjectId);
+  if (notice.kind === 'task_heartbeat_stopped') {
+    return (facts.agentTasks?.stoppedHeartbeats ?? []).some((stopped) => notificationKey('task_heartbeat_stopped', stoppedHeartbeatSubject(stopped)) === notice.key);
+  }
   if (notice.kind === 'model_override_expiring') {
     return notice.subjectId !== null && (facts.expiringOverrideIds ?? []).includes(notice.subjectId);
   }
@@ -654,6 +721,10 @@ const LINE_ORDER: readonly NotificationKind[] = [
   'approval_pending',
   'action_uncertain_24h',
   'action_uncertain',
+  'task_proposal_pending',
+  'task_closure_pending',
+  'task_questions_open',
+  'task_heartbeat_stopped',
   'import_failed',
   'mail_failed',
   'calendar_failed',
@@ -774,6 +845,19 @@ export function lineText(line: NotificationLine): string {
         'Backup: una copia o una prova di ripristino non è riuscita, oppure l’ultima copia ha più di 24 ore.',
         (c) => `Backup: ${c} problemi (copie o prove di ripristino non riuscite, o ultima copia più vecchia di 24 ore).`,
       );
+    case 'task_proposal_pending':
+      return plural(n, 'Un compito proposto aspetta la tua decisione.', (c) => `${c} compiti proposti aspettano la tua decisione.`);
+    case 'task_closure_pending':
+      return plural(n, 'Una chiusura proposta aspetta la tua decisione.', (c) => `${c} chiusure proposte aspettano la tua decisione.`);
+    case 'task_questions_open':
+      return plural(n, 'In un compito ci sono domande che aspettano una tua risposta.', (c) => `In ${c} compiti ci sono domande che aspettano una tua risposta.`);
+    case 'task_heartbeat_stopped':
+      // «un'ora» è `HEARTBEAT_STOPPED_NOTICE_MINUTES` in parole (una prova le tiene insieme).
+      return plural(
+        n,
+        "Il battito di un compito è fermo da almeno un'ora: riparte solo con un tuo intervento.",
+        (c) => `Il battito di ${c} compiti è fermo da almeno un'ora: riparte solo con un tuo intervento.`,
+      );
     case 'test':
       return 'Prova di collegamento: le notifiche di Iconweave OS arrivano qui.';
   }
@@ -884,7 +968,8 @@ export const TELEGRAM_TEXT_MAX = 4096;
 
 /**
  * Testo del messaggio: intestazione, una riga per tipo (con il link alla pagina, se l'indirizzo pubblico è
- * configurato), il riepilogo. Testo semplice: nessun markup, nessun parametro nei link.
+ * configurato), il riepilogo. Testo semplice: nessun markup, nessun dato nei link (solo i filtri costanti di
+ * `NOTIFICATION_LINK_PATH`).
  */
 export function notificationText(content: NotificationMessageContent, linkBase: string | null): string {
   const link = (kind: NotificationKind) => (linkBase === null ? '' : ` ${linkBase}${NOTIFICATION_LINK_PATH[kind]}`);

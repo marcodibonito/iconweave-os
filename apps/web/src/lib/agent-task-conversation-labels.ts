@@ -19,6 +19,11 @@ export const MESSAGE_STATE: Readonly<Record<AgentTaskMessageState, Label & { tex
 export const messageStateOf = (state: string): Label & { text: string } =>
   Object.hasOwn(MESSAGE_STATE, state) ? MESSAGE_STATE[state as AgentTaskMessageState] : { label: state, tone: 'neutral', text: '' };
 
+/** Filtro dell'elenco dei compiti: `?domande=true` ⇒ `questions=open` dell'API (puntata 92). */
+export const QUESTIONS_FILTER_PARAM = 'domande';
+/** L'ultimo aggiornamento fa domande e il proprietario non ha ancora scritto: lo decide l'API. */
+export const QUESTIONS_OPEN_LABEL = 'Domande senza risposta';
+
 export const EXPECTS_ANSWER_FIELD = 'expectsAnswer';
 export const EXPECTS_ANSWER_LABEL = 'Aspetto una risposta';
 export const EXPECTS_ANSWER_HINT =

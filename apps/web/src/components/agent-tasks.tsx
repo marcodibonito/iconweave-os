@@ -14,7 +14,7 @@ import type {
 import Link from 'next/link';
 import { childCountsText, childrenListHref, parentHref } from '../lib/agent-subtask-labels';
 import { CLOSURE_ANCHOR, CLOSURE_HISTORY_TEXT, CLOSURE_PENDING_LABEL } from '../lib/agent-task-closure-labels';
-import { waitingMessagesText } from '../lib/agent-task-conversation-labels';
+import { QUESTIONS_OPEN_LABEL, waitingMessagesText } from '../lib/agent-task-conversation-labels';
 import { reportHref } from '../lib/agent-report-labels';
 import { permissionText } from '../lib/agent-task-action-labels';
 import {
@@ -27,6 +27,7 @@ import {
   euro,
   intervalText,
   LINK_KIND,
+  NOTES_ANCHOR,
   skipText,
   TAKE_OVER_CONFIRM,
 } from '../lib/agent-task-labels';
@@ -109,6 +110,13 @@ export function AgentTaskTable({ items }: { items: readonly AgentTaskResponse[] 
                     <span className="ui-cell-detail">
                       <Link href={`${agentTaskHref(item.id)}#${CLOSURE_ANCHOR}`} className="ui-row-link">
                         <Pill tone="accent">{CLOSURE_PENDING_LABEL}</Pill>
+                      </Link>
+                    </span>
+                  )}
+                  {item.questionsOpen && (
+                    <span className="ui-cell-detail">
+                      <Link href={`${agentTaskHref(item.id)}#${NOTES_ANCHOR}`} className="ui-row-link">
+                        <Pill tone="warning">{QUESTIONS_OPEN_LABEL}</Pill>
                       </Link>
                     </span>
                   )}

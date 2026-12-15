@@ -50,6 +50,11 @@ export const NOTIFICATION_KIND_VALUES = [
   'backup_failed',
   // tetto mensile per agente (migrazione 0071): soglie dell'80% e del 100% del tetto di un agente
   'agent_budget_threshold',
+  // compiti degli agenti che aspettano il proprietario (migrazione 0075): proposta, chiusura, domande, battito fermo
+  'task_proposal_pending',
+  'task_closure_pending',
+  'task_questions_open',
+  'task_heartbeat_stopped',
 ] as const;
 export type NotificationKindValue = (typeof NOTIFICATION_KIND_VALUES)[number];
 
@@ -61,7 +66,7 @@ export const NOTIFICATION_REPORT_REASONS = ['budget', 'emergency_stop', 'model',
 export type NotificationReportReason = (typeof NOTIFICATION_REPORT_REASONS)[number];
 
 /** Gruppi delle preferenze (copia di `NOTIFICATION_GROUPS` di `@iconweave/core`). */
-export const NOTIFICATION_GROUP_VALUES = ['approvals', 'uncertain', 'failures', 'digest', 'model_budget', 'agent_reports', 'model_overrides', 'backups'] as const;
+export const NOTIFICATION_GROUP_VALUES = ['approvals', 'uncertain', 'failures', 'digest', 'model_budget', 'agent_reports', 'model_overrides', 'backups', 'agent_tasks'] as const;
 export type NotificationGroupValue = (typeof NOTIFICATION_GROUP_VALUES)[number];
 
 /**
@@ -139,6 +144,8 @@ export const notificationSettingsUpdateSchema = z.strictObject({
   modelOverridesEnabled: z.boolean().optional(),
   /** Avvisi dei backup (migrazione 0062). Facoltativo come i precedenti: assente ⇒ resta il valore salvato. */
   backupsEnabled: z.boolean().optional(),
+  /** Avvisi dei compiti degli agenti (migrazione 0075). Facoltativo come i precedenti: assente ⇒ resta il valore salvato. */
+  agentTasksEnabled: z.boolean().optional(),
   /** Inizio del silenzio notturno, ora di Roma. Uguale alla fine ⇒ nessun silenzio. */
   quietStart: clockTime('Inizio del silenzio'),
   quietEnd: clockTime('Fine del silenzio'),
@@ -159,6 +166,7 @@ export interface NotificationSettingsResponse {
   agentReportsEnabled: boolean;
   modelOverridesEnabled: boolean;
   backupsEnabled: boolean;
+  agentTasksEnabled: boolean;
   quietStart: string;
   quietEnd: string;
   digestAt: string;
