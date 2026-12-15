@@ -96,6 +96,7 @@ describe('tipi, gruppi e filtri', () => {
       'agentReportsEnabled',
       'modelOverridesEnabled',
       'backupsEnabled',
+      'agentTasksEnabled',
     ]);
   });
 
@@ -111,6 +112,15 @@ describe('tipi, gruppi e filtri', () => {
     expect(NOTIFICATION_GROUP.backups.field).toBe('backupsEnabled');
     expect(NOTIFICATION_GROUP.backups.text).toContain('Mai nomi di file');
     expect(NOTIFICATION_GROUP.backups.text).toContain('silenzio notturno');
+  });
+
+  it('compiti degli agenti: quattro tipi in parole e gruppo, mai titolo, agente o testo', () => {
+    expect(kindLabel('task_proposal_pending')).toBe('Compito proposto da decidere');
+    expect(kindLabel('task_closure_pending')).toBe('Chiusura di un compito da decidere');
+    expect(kindLabel('task_questions_open')).toBe('Domande di un agente senza risposta');
+    expect(kindLabel('task_heartbeat_stopped')).toBe('Battito di un compito fermo');
+    expect(NOTIFICATION_GROUP.agent_tasks).toMatchObject({ field: 'agentTasksEnabled', label: 'Compiti degli agenti' });
+    for (const part of ['mai il titolo', 'un’ora', 'Se decidi o rispondi prima, non parte', 'silenzio notturno']) expect(NOTIFICATION_GROUP.agent_tasks.text).toContain(part);
   });
 
   it("l'arresto di emergenza non dipende dall'interruttore degli errori: lo dice", () => {
@@ -206,6 +216,9 @@ describe('messaggio, riepilogo e rimandi', () => {
     expect(linkTarget('https://truffa.example')).toBeNull();
     expect(linkTarget('//truffa.example')).toBeNull();
     expect(linkTarget('/x?y=1')).toBeNull();
+    // Un filtro passa solo se l'indirizzo intero è una delle costanti.
+    expect(linkTarget('/compiti?chiusura=true')).toEqual({ href: '/compiti?chiusura=true', label: 'Compiti · Chiusure da decidere' });
+    for (const bad of ['/compiti?domande=false', '/compiti?domande=true&x=1', '/compiti?titolo=Rossi', 'constructor', '__proto__']) expect(linkTarget(bad), bad).toBeNull();
   });
 
   it('riga del registro solo per un esito incerto con la riga', () => {

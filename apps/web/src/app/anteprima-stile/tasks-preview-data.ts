@@ -50,6 +50,7 @@ const baseTask = {
   delegation: null,
   parentTaskId: null,
   closurePending: false,
+  questionsOpen: false,
   childCounts: { total: 0, open: 0, byStatus: { proposed: 0, open: 0, in_progress: 0, blocked: 0, done: 0, rejected: 0, cancelled: 0 } },
 } as const;
 
@@ -86,6 +87,7 @@ export const DEMO_TASKS: AgentTaskResponse[] = [
     daysToDeadline: -2,
     maxCostEur: '0.50',
     spending: { maxCostEur: '0.50', chargedEur: '0.4100', reservedEur: '0.1000', reached: true },
+    questionsOpen: true,
   },
   { ...baseTask, id: TASK_PROPOSED_ID, origin: 'ceo', agentKey: 'cmo', title: 'Preparare tre domande per i lead di dicembre (demo)', status: 'proposed' },
 ];

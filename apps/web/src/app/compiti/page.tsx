@@ -16,6 +16,7 @@ import { ButtonLink, Card, EmptyState, FilterLinks, Notice, PageHeader, Paginati
 import { WorkPage } from '../../components/work-page';
 import { AGENT_TASK_AGENT, AGENT_TASK_BASE, AGENT_TASK_FILTERS, AGENT_TASK_ORIGIN, AGENT_TASK_STATUS, AUTONOMY_NOTE, HEARTBEAT_HREF } from '../../lib/agent-task-labels';
 import { CLOSURE_FILTER_PARAM } from '../../lib/agent-task-closure-labels';
+import { QUESTIONS_FILTER_PARAM, QUESTIONS_OPEN_LABEL } from '../../lib/agent-task-conversation-labels';
 import { apiGet } from '../../lib/api-data';
 import { parentHref, parentParam, PARENT_PARAM, TOP_LEVEL_PARAM } from '../../lib/agent-subtask-labels';
 import { DELEGATIONS_HREF } from '../../lib/delegation-labels';
@@ -61,9 +62,9 @@ export default async function AgentTasksPage({ searchParams }: { searchParams: P
   ]);
   if (result.kind === 'unreachable' || result.kind === 'not-found') return <ServiceUnavailable retryHref={BASE} />;
   const planning = preflight.kind === 'ok' ? preflight.data : null;
-  const { stato, agente, origine, attesa, chiusura } = params.filters;
+  const { stato, agente, origine, attesa, chiusura, domande } = params.filters;
   const principali = params.filters[TOP_LEVEL_PARAM];
-  const filtered = Boolean(stato || agente || origine || attesa || chiusura || principali || parentId);
+  const filtered = Boolean(stato || agente || origine || attesa || chiusura || domande || principali || parentId);
   const parent = parentRead?.kind === 'ok' ? parentRead.data : null;
 
   return (
@@ -155,6 +156,13 @@ export default async function AgentTasksPage({ searchParams }: { searchParams: P
             items={[
               { label: 'Con o senza chiusura proposta', href: listHref(BASE, params, { filters: { [CLOSURE_FILTER_PARAM]: undefined } }), active: !chiusura },
               { label: 'Chiusure da decidere', href: listHref(BASE, params, { filters: { [CLOSURE_FILTER_PARAM]: 'true' } }), active: chiusura === 'true' },
+            ]}
+          />
+          <FilterLinks
+            label="Filtra per domande dell’agente"
+            items={[
+              { label: 'Con o senza domande', href: listHref(BASE, params, { filters: { [QUESTIONS_FILTER_PARAM]: undefined } }), active: !domande },
+              { label: QUESTIONS_OPEN_LABEL, href: listHref(BASE, params, { filters: { [QUESTIONS_FILTER_PARAM]: 'true' } }), active: domande === 'true' },
             ]}
           />
         </div>

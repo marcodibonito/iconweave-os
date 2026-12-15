@@ -90,6 +90,8 @@ export const AGENT_TASK_FILTERS: readonly FilterSpec[] = [
   { param: 'attesa', apiParam: 'waiting', values: ['true'] },
   // Solo i compiti con una chiusura proposta che aspetta il proprietario (puntata 91).
   { param: 'chiusura', apiParam: 'closure', values: ['true'], apiValues: { true: 'pending' } },
+  // Solo i compiti con domande dell'agente senza una risposta del proprietario (puntata 92).
+  { param: 'domande', apiParam: 'questions', values: ['true'], apiValues: { true: 'open' } },
 ];
 
 export const LINK_KIND: Readonly<Record<AgentTaskLinkKind, { label: string; href: (id: string) => string }>> = {

@@ -526,6 +526,13 @@
       "when": 1796700000000,
       "tag": "0074_chiusura_proposta",
       "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "7",
+      "when": 1796750000000,
+      "tag": "0075_avvisi_compiti",
+      "breakpoints": true
     }
   ]
 }

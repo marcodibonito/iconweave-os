@@ -88,6 +88,7 @@ import {
   loadAgentTask,
   loadHeartbeatSkips,
   pendingAgentTaskClosures,
+  readOpenAgentTaskQuestions,
   proposalsOfTasks,
   readAgentTaskClosureDetail,
   readAgentTaskDelegations,
@@ -166,7 +167,7 @@ export class AgentTasksService {
     const ids = rows.map((row) => row.id);
     const now = this.clock.now();
     const ceoIds = rows.filter((row) => row.origin === 'ceo').map((row) => row.id);
-    const [titles, notes, waiting, spending, updates, proposals, delegations, childCounts, closures] = await Promise.all([
+    const [titles, notes, waiting, spending, updates, proposals, delegations, childCounts, closures, openQuestions] = await Promise.all([
       agentTaskLinkTitles(this.db, organizationId, rows),
       countAgentTaskNotes(this.db, organizationId, ids),
       countWaitingMessages(this.db, organizationId, ids),
@@ -176,8 +177,10 @@ export class AgentTasksService {
       readAgentTaskDelegations(this.db, { organizationId, taskIds: ceoIds, now }),
       countAgentTaskChildren(this.db, organizationId, ids),
       pendingAgentTaskClosures(this.db, organizationId, ids),
+      readOpenAgentTaskQuestions(this.db, organizationId, { taskIds: ids }),
     ]);
     const closurePending = new Set(closures.map((closure) => closure.taskId));
+    const questionsOpen = new Set(openQuestions.map((open) => open.taskId));
     return rows.map((row) => {
       const link = agentTaskLinkOf(row);
       const spent = spending.get(row.id) ?? EMPTY_SPENDING;
@@ -213,6 +216,7 @@ export class AgentTasksService {
         parentTaskId: row.parentTaskId,
         childCounts: childCounts.get(row.id) ?? { total: 0, open: 0, byStatus: { proposed: 0, open: 0, in_progress: 0, blocked: 0, done: 0, rejected: 0, cancelled: 0 } },
         closurePending: closurePending.has(row.id),
+        questionsOpen: questionsOpen.has(row.id),
       };
     });
   }
@@ -220,7 +224,9 @@ export class AgentTasksService {
   async list(owner: OwnerContext, query: AgentTaskListQuery): Promise<AgentTaskListResponse> {
     // Chiusure proposte in attesa: lo stesso insieme del riepilogo, dalla stessa regola (nessuna copia in SQL).
     const closures = query.closure === 'pending' ? await pendingAgentTaskClosures(this.db, owner.organizationId) : null;
-    if (closures?.length === 0) return { items: [], total: 0, limit: query.limit, offset: query.offset };
+    // Domande senza risposta: lo stesso insieme dell'avviso Telegram.
+    const questions = query.questions === 'open' ? await readOpenAgentTaskQuestions(this.db, owner.organizationId) : null;
+    if (closures?.length === 0 || questions?.length === 0) return { items: [], total: 0, limit: query.limit, offset: query.offset };
     const where = and(
       eq(agentTasks.organizationId, owner.organizationId),
       query.status ? eq(agentTasks.status, query.status) : undefined,
@@ -229,6 +235,7 @@ export class AgentTasksService {
       query.waiting === 'true' ? waitingMessagesTaskFilter() : undefined,
       query.parentTaskId ? eq(agentTasks.parentTaskId, query.parentTaskId) : undefined,
       closures ? inArray(agentTasks.id, closures.map((closure) => closure.taskId)) : undefined,
+      questions ? inArray(agentTasks.id, questions.map((open) => open.taskId)) : undefined,
       query.topLevel === 'true' ? isNull(agentTasks.parentTaskId) : undefined,
     );
     const [rows, [total]] = await Promise.all([

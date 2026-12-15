@@ -43,6 +43,7 @@ import {
   loadNotificationSettings,
   type NotificationRow,
   readAgentBudgetUsage,
+  readAgentTaskNotices,
   readModelBudgetUsage,
   reportNoticeFromRow,
   schema,
@@ -234,7 +235,7 @@ export class Notifier {
     const stale = pending.filter(
       (row) =>
         kindDisabled(row.kind as NotificationKind, settings) ||
-        !stillRelevant({ kind: row.kind as NotificationKind, subjectId: row.subjectId }, facts),
+        !stillRelevant({ kind: row.kind as NotificationKind, subjectId: row.subjectId, key: row.key }, facts),
     );
     if (stale.length > 0) {
       await tx
@@ -415,6 +416,8 @@ export class Notifier {
       })),
       expiringOverrideIds: [...expiring].map((row) => row.id),
       backupProblemIds: [...backups].map((row) => row.id),
+      // Compiti degli agenti (migrazione 0075): proposte, chiusure, domande e battito fermo, dalle regole di chi li mostra.
+      agentTasks: await readAgentTaskNotices(tx, { organizationId, now }),
     };
   }
 

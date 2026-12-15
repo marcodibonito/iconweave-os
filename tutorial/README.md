@@ -119,5 +119,6 @@ Il prompt ottimizzato si scrive **prima** di eseguire l'operazione, non dopo. La
 | 89 | L'organigramma degli agenti | [it](it/puntata-89-organigramma.md) | [en](en/episode-89-org-chart.md) | Scritta |
 | 90 | Prove più veloci | [it](it/puntata-90-ci-veloce.md) | [en](en/episode-90-faster-ci.md) | Scritta |
 | 91 | La chiusura proposta dall'agente | [it](it/puntata-91-chiusura-proposta.md) | [en](en/episode-91-proposed-closure.md) | Scritta |
+| 92 | Gli avvisi dei compiti su Telegram | [it](it/puntata-92-avvisi-dei-compiti.md) | [en](en/episode-92-task-alerts.md) | Scritta |
 
 L'elenco delle puntate successive segue l'ordine dei passi di sviluppo e si aggiorna man mano.

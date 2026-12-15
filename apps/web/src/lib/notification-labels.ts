@@ -37,6 +37,10 @@ export const NOTIFICATION_KIND: Record<NotificationKindValue, string> = {
   model_override_expiring: 'Forzatura dei modelli in scadenza',
   backup_failed: 'Backup da guardare',
   agent_budget_threshold: 'Soglia del tetto di un agente',
+  task_proposal_pending: 'Compito proposto da decidere',
+  task_closure_pending: 'Chiusura di un compito da decidere',
+  task_questions_open: 'Domande di un agente senza risposta',
+  task_heartbeat_stopped: 'Battito di un compito fermo',
 };
 
 /** Parola di un tipo; un tipo che l'interfaccia non conosce si mostra così com'è. */
@@ -46,7 +50,7 @@ export const kindLabel = (kind: string): string => NOTIFICATION_KIND[kind as Not
 export const NOTIFICATION_GROUP: Record<
   NotificationGroupValue,
   {
-    field: 'approvalsEnabled' | 'uncertainEnabled' | 'failuresEnabled' | 'digestEnabled' | 'modelBudgetEnabled' | 'agentReportsEnabled' | 'modelOverridesEnabled' | 'backupsEnabled';
+    field: 'approvalsEnabled' | 'uncertainEnabled' | 'failuresEnabled' | 'digestEnabled' | 'modelBudgetEnabled' | 'agentReportsEnabled' | 'modelOverridesEnabled' | 'backupsEnabled' | 'agentTasksEnabled';
     label: string;
     text: string;
   }
@@ -90,6 +94,11 @@ export const NOTIFICATION_GROUP: Record<
     field: 'backupsEnabled',
     label: 'Backup',
     text: 'Quando una copia del database o una prova di ripristino non riesce, e quando con la pianificazione accesa l’ultima copia riuscita ha più di 24 ore: un avviso per caso, con il solo numero e il link alla scheda Backup. Mai nomi di file, chiavi o errori del comando. Rispetta il silenzio notturno.',
+  },
+  agent_tasks: {
+    field: 'agentTasksEnabled',
+    label: 'Compiti degli agenti',
+    text: 'Quando un compito ti aspetta: una proposta o una chiusura da decidere, domande di un agente senza risposta, il battito fermo da almeno un’ora per un motivo che puoi togliere solo tu. Un avviso per caso, con il solo numero e il link: mai il titolo, l’agente o il testo. Se decidi o rispondi prima, non parte. Rispetta il silenzio notturno.',
   },
 };
 
@@ -275,12 +284,20 @@ const LINK_PAGE: Record<string, string> = {
   '/impostazioni/modelli/forzature': 'Modelli · Forzature',
   '/impostazioni/backup': 'Impostazioni · Backup',
   '/rapporti': 'Rapporti',
+  '/compiti': 'Compiti',
+  '/compiti?chiusura=true': 'Compiti · Chiusure da decidere',
+  '/compiti?domande=true': 'Compiti · Domande senza risposta',
+  '/impostazioni/battito': 'Impostazioni · Battito',
 };
 
-/** Rimando interno alla pagina dell'avviso: solo percorsi relativi della dashboard, mai indirizzi esterni. */
+/**
+ * Rimando interno alla pagina dell'avviso: solo percorsi relativi della dashboard, mai indirizzi esterni. Un filtro
+ * nell'indirizzo è ammesso solo se il percorso intero è tra quelli scritti qui sopra.
+ */
 export function linkTarget(path: string): { href: string; label: string } | null {
+  if (Object.hasOwn(LINK_PAGE, path)) return { href: path, label: LINK_PAGE[path] ?? path };
   if (!/^\/[a-z0-9/-]*$/.test(path) || path.startsWith('//')) return null;
-  return { href: path, label: LINK_PAGE[path] ?? path };
+  return { href: path, label: path };
 }
 
 /** Riga del registro dell'invio incerto, se c'è. */

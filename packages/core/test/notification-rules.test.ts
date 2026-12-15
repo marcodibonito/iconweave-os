@@ -139,7 +139,7 @@ describe('silenzio notturno 21:00–07:00', () => {
   });
 
   it('un tipo spento dopo la maturazione non parte; arresto e prova non si spengono', () => {
-    const off: NotificationSettings = { ...S, enabled: { approvals: false, uncertain: false, failures: false, digest: false, model_budget: false, agent_reports: false, model_overrides: false, backups: false } };
+    const off: NotificationSettings = { ...S, enabled: { approvals: false, uncertain: false, failures: false, digest: false, model_budget: false, agent_reports: false, model_overrides: false, backups: false, agent_tasks: false } };
     const dueAt = rome('2026-11-16', '10:00');
     const pending = NOTIFICATION_KINDS.map((kind, i) => ({ id: String(i), kind, dueAt }));
     expect(deliverableNotices(pending, rome('2026-11-16', '12:00'), off).map((n) => n.kind).sort()).toEqual([
@@ -224,7 +224,7 @@ describe('avvisi dovuti', () => {
   });
 
   it('un tipo spento nasce «skipped»; arresto e prova non si spengono', () => {
-    const off: NotificationSettings = { ...S, enabled: { approvals: false, uncertain: true, failures: false, digest: true, model_budget: true, agent_reports: true, model_overrides: true, backups: true } };
+    const off: NotificationSettings = { ...S, enabled: { approvals: false, uncertain: true, failures: false, digest: true, model_budget: true, agent_reports: true, model_overrides: true, backups: true, agent_tasks: true } };
     const drafts = planNotifications({
       facts: {
         ...noFacts,
@@ -343,7 +343,7 @@ describe('testi', () => {
     expect(notificationText(failed, null)).toBe(
       'Iconweave OS\nOggi: nessuna scadenza, nessuna scaduta. Nessuna richiesta di consenso in attesa. Nessuna azione da chiarire.',
     );
-    for (const path of Object.values(NOTIFICATION_LINK_PATH)) expect(path).toMatch(/^\/[a-z/]*$/);
+    for (const path of Object.values(NOTIFICATION_LINK_PATH)) expect(path).toMatch(/^\/[a-z/]*(\?(chiusura|domande)=true)?$/);
   });
 
   it('T08: nessun testo può contenere dati del dominio (solo frasi fisse, numeri e la base del link)', () => {
@@ -376,7 +376,7 @@ describe('testi', () => {
       const [header, ...rows] = text.split('\n');
       expect(header).toBe('Iconweave OS');
       for (const row of rows) {
-        const withoutLink = row.replace(/ https:\/\/os\.example\.it\/[a-z/]*$/, '');
+        const withoutLink = row.replace(/ https:\/\/os\.example\.it\/[a-z/]*(\?(chiusura|domande)=true)?$/, '');
         expect(allowed.has(withoutLink.replace(/\d+/g, 'N')), row).toBe(true);
       }
       expect(text).not.toMatch(/Rossi|script|IT0123|€|<|>/);

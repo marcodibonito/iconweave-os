@@ -105,6 +105,36 @@ async function decide(kind: 'accept' | 'decline', taskId: string, reportId: stri
   return reply;
 }
 
+describe('domande senza risposta via HTTP (puntata 92)', () => {
+  it('segno nell’elenco e nella scheda, filtro `?questions=open`; una risposta le toglie; con una chiusura in attesa vale quella', async () => {
+    const open = async () => (await api<AgentTaskListResponse>('/tasks?questions=open')).body;
+    const before = (await open()).total;
+    const task = await newTask();
+    expect(task.questionsOpen).toBe(false);
+    await completedUpdate(task.id, minutes(1));
+    expect((await api<AgentTaskDetailResponse>(`/tasks/${task.id}`)).body).toMatchObject({ questionsOpen: true, closurePending: false });
+    const list = await open();
+    expect(list.total).toBe(before + 1);
+    expect(list.items.every((item) => item.questionsOpen)).toBe(true);
+    expect(list.items.map((item) => item.id)).toContain(task.id);
+    // Si combina con gli altri filtri; valori sbagliati rifiutati; l'altra azienda non vede nulla.
+    expect((await api<AgentTaskListResponse>('/tasks?questions=open&agentKey=cto')).body.total).toBe(0);
+    expect((await api<Reply<object>>('/tasks?questions=true'))).toMatchObject({ status: 400, body: { field: 'questions' } });
+    expect((await api<AgentTaskListResponse>('/tasks?questions=open', { session: h.sessionB })).body).toMatchObject({ total: 0, items: [] });
+    await completedUpdate(task.id, minutes(2), { ...CLOSING, questions: ['Va bene così?'] });
+    expect((await api<AgentTaskDetailResponse>(`/tasks/${task.id}`)).body).toMatchObject({ questionsOpen: false, closurePending: true });
+    expect((await api<AgentTaskListResponse>('/tasks?questions=open&closure=pending')).body.total).toBe(0);
+
+    const answered = await newTask();
+    await completedUpdate(answered.id, minutes(1));
+    await h.setNow(minutes(3).toISOString());
+    expect((await api(`/tasks/${answered.id}/notes`, { body: { body: 'Sì, la stessa.' } })).status).toBe(201);
+    await h.resetNow();
+    expect((await api<AgentTaskDetailResponse>(`/tasks/${answered.id}`)).body.questionsOpen).toBe(false);
+    expect((await open()).total).toBe(before);
+  });
+});
+
 describe('chiusura proposta via HTTP', () => {
   it('scheda, segno, filtro, riepilogo e squadra dicono la stessa cosa', async () => {
     const before = (await api<AgentTaskSummaryResponse>('/tasks/summary')).body.closuresPending;

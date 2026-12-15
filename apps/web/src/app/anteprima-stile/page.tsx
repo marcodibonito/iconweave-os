@@ -57,6 +57,7 @@ import { ConversationPreview } from './conversation-preview';
 import { SubtasksPreview } from './subtasks-preview';
 import { TeamPreview } from './team-preview';
 import { BackupPreview } from './backup-preview';
+import { NotificationsPreview } from './notifications-preview';
 import { RetentionPreview } from './retention-preview';
 import { InterruptedWorkPreview } from './interrupted-work-preview';
 import { ReportsPreview } from './reports-preview';
@@ -308,6 +309,7 @@ export default function StylePreviewPage() {
           <TeamPreview />
           <DelegationsPreview />
           <BackupPreview />
+          <NotificationsPreview />
           <RetentionPreview />
           <InterruptedWorkPreview />
           <GatesPreview />
