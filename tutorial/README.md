@@ -118,5 +118,6 @@ Il prompt ottimizzato si scrive **prima** di eseguire l'operazione, non dopo. La
 | 88 | I sotto-compiti tra agenti | [it](it/puntata-88-sotto-compiti.md) | [en](en/episode-88-subtasks.md) | Scritta |
 | 89 | L'organigramma degli agenti | [it](it/puntata-89-organigramma.md) | [en](en/episode-89-org-chart.md) | Scritta |
 | 90 | Prove più veloci | [it](it/puntata-90-ci-veloce.md) | [en](en/episode-90-faster-ci.md) | Scritta |
+| 91 | La chiusura proposta dall'agente | [it](it/puntata-91-chiusura-proposta.md) | [en](en/episode-91-proposed-closure.md) | Scritta |
 
 L'elenco delle puntate successive segue l'ordine dei passi di sviluppo e si aggiorna man mano.

@@ -41,6 +41,7 @@ const OUTPUT = (proposedEmail: AgentTaskUpdateOutput['proposedEmail']): AgentTas
   obstacles: [],
   suggestedStatus: 'continua',
   suggestedStatusReason: 'Va avanti.',
+  closure: null,
   proposedEmail,
   replies: [],
   proposedSubtasks: [],

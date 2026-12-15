@@ -15,6 +15,7 @@ import {
   type AgentTaskUpdateChecks,
   type AgentTaskUpdateCheckKind,
   type AgentTaskUpdateGraveError,
+  type AgentTaskUpdateWarning,
   type HeartbeatIntervalValue,
   type HeartbeatSkipCodeValue,
 } from '@iconweave/contracts';
@@ -87,6 +88,8 @@ export const AGENT_TASK_FILTERS: readonly FilterSpec[] = [
   { param: 'origine', apiParam: 'origin', values: AGENT_TASK_ORIGINS },
   // Solo i compiti con un messaggio in attesa di risposta (puntata 87).
   { param: 'attesa', apiParam: 'waiting', values: ['true'] },
+  // Solo i compiti con una chiusura proposta che aspetta il proprietario (puntata 91).
+  { param: 'chiusura', apiParam: 'closure', values: ['true'], apiValues: { true: 'pending' } },
 ];
 
 export const LINK_KIND: Readonly<Record<AgentTaskLinkKind, { label: string; href: (id: string) => string }>> = {
@@ -173,6 +176,7 @@ export const HEARTBEAT_SKIP_TEXT: Readonly<Record<HeartbeatSkipCodeValue, { labe
   MODEL_NOT_ASSIGNED: { label: 'Nessun modello', text: 'L’agente del compito non ha un modello assegnato.', href: '/impostazioni/modelli', linkLabel: 'Modelli degli agenti' },
   TASK_BUDGET_REACHED: { label: 'Tetto del compito raggiunto', text: 'Addebitato e prenotato hanno raggiunto il tetto di spesa del compito.' },
   UPDATE_PENDING: { label: 'Aggiornamento in corso', text: 'C’è già un aggiornamento in coda o in preparazione.' },
+  CLOSURE_PENDING: { label: 'Chiusura proposta in attesa', text: 'L’agente propone di chiudere il compito: il battito aspetta la tua decisione. Riparte se rispondi «non ancora», scrivi un messaggio o cambi il compito.' },
   NOTHING_NEW: { label: 'Nulla di nuovo', text: 'Dall’ultimo aggiornamento il compito non è cambiato e non ci sono note nuove (oltre le 24 ore se ne chiede comunque uno).' },
 };
 
@@ -182,7 +186,7 @@ export const skipText = (code: string) =>
 export const HEARTBEAT_NOTE =
   'Il battito chiede da solo un aggiornamento agli agenti sui compiti aperti o in corso che lo hanno acceso, all’intervallo scelto. ' +
   'Salta un giro, e lo dice, quando l’arresto è attivo, la delega con cui il CEO ha aperto il compito non vale, manca il tetto di spesa o il modello, il tetto del compito è raggiunto, c’è già ' +
-  'un aggiornamento in corso o non c’è nulla di nuovo. Nessuna notifica Telegram.';
+  'un aggiornamento in corso, l’agente ha proposto di chiudere e aspetta te, o non c’è nulla di nuovo. Nessuna notifica Telegram.';
 
 export const ESTIMATE_NOTE =
   'Stima informativa: costo massimo di un aggiornamento per il numero di battiti rimasti nel mese, per ogni compito attivo. Non è una spesa prevista né un tetto.';
@@ -205,6 +209,10 @@ const OUTCOMES: Readonly<Record<string, string>> = {
   'versione-cambiata': 'Il compito era stato cambiato nel frattempo: la pagina mostra ora la versione aggiornata. Controlla e riprova.',
   'non-modificabile': 'Il compito è chiuso: il contenuto non si modifica più.',
   chiuso: 'Il compito è chiuso: non cambia più e le note non si scrivono.',
+  'chiusura-accettata': 'Compito chiuso: nella storia resta quale proposta hai accettato.',
+  'chiusura-rimandata': 'Chiusura rimandata: quello che manca è ora un messaggio nella conversazione, in attesa di risposta.',
+  'chiusura-non-in-attesa': 'La chiusura proposta non aspettava più una decisione: era già stata decisa, oppure il compito è andato avanti. Non è cambiato nulla.',
+  'chiusura-bloccato': 'Il compito è bloccato e da lì non si chiude: sbloccalo, poi chiudilo.',
   'battito-cambiato': 'Il battito era stato cambiato nel frattempo: la pagina mostra ora la versione aggiornata. Controlla e riprova.',
   'battito-salvato': 'Battito salvato.',
   'preso-in-carico': 'Compito preso in carico: non dipende più dalla delega.',
@@ -212,7 +220,7 @@ const OUTCOMES: Readonly<Record<string, string>> = {
   'senza-delega': 'Il compito non è stato aperto con una delega: non c’è nulla da prendere in carico.',
 };
 
-export const AGENT_TASK_ERROR_OUTCOMES: readonly string[] = ['non-modificabile', 'chiuso', 'senza-delega'];
+export const AGENT_TASK_ERROR_OUTCOMES: readonly string[] = ['non-modificabile', 'chiuso', 'senza-delega', 'chiusura-non-in-attesa', 'chiusura-bloccato'];
 
 export function agentTaskOutcomeMessage(value: string | string[] | undefined): { key: string; text: string } | null {
   const key = Array.isArray(value) ? value[0] : value;
@@ -258,6 +266,21 @@ export const TASK_UPDATE_CHECK_TEXT: Readonly<Record<AgentTaskUpdateCheckKind, {
     passed: 'L’agente ha risposto a ogni messaggio che aspettava una risposta.',
     failed: 'Avviso: messaggi che aspettavano una risposta e non l’hanno avuta (restano in attesa):',
   },
+  closure_refs: {
+    title: 'Dati citati nella chiusura proposta',
+    passed: 'Nessuna chiusura proposta, oppure ogni risultato cita dati che l’agente ha ricevuto.',
+    failed: 'La chiusura proposta cita dati che l’agente non ha ricevuto (la proposta non vale):',
+  },
+  closure_subtasks: {
+    title: 'Sotto-compiti e chiusura proposta',
+    passed: 'Nessuna chiusura proposta con sotto-compiti ancora aperti.',
+    failed: 'Avviso: l’agente propone di chiudere con sotto-compiti ancora aperti:',
+  },
+  closure_messages: {
+    title: 'Messaggi e chiusura proposta',
+    passed: 'Nessuna chiusura proposta con messaggi ancora senza risposta.',
+    failed: 'Avviso: l’agente propone di chiudere con messaggi senza risposta:',
+  },
 };
 
 const GRAVE_TEXT: Readonly<Record<AgentTaskUpdateGraveError, string>> = {
@@ -265,14 +288,24 @@ const GRAVE_TEXT: Readonly<Record<AgentTaskUpdateGraveError, string>> = {
   ACTION_CLAIM: 'azioni affermate',
   COMMERCIAL_TERMS: 'condizioni commerciali nell’email',
   CONTACT_DATA: 'recapiti nell’email',
-  UNKNOWN_REF: 'risposte a messaggi mai ricevuti',
+  UNKNOWN_REF: 'riferimenti a dati mai ricevuti',
   SUBTASKS_NOT_ALLOWED: 'sotto-compiti proposti da chi non può',
+};
+
+const WARNING_TEXT: Readonly<Record<AgentTaskUpdateWarning, string>> = {
+  QUESTION_UNANSWERED: 'un messaggio è rimasto senza risposta',
+  CLOSURE_WITH_OPEN_SUBTASKS: 'chiusura proposta con sotto-compiti aperti',
+  CLOSURE_WITH_WAITING_MESSAGES: 'chiusura proposta con messaggi senza risposta',
 };
 
 export function taskUpdateChecksSummary(checks: Pick<AgentTaskUpdateChecks, 'passed' | 'graveErrors'> & { warnings?: readonly string[] } | null): Label {
   if (checks === null) return { label: 'Controlli non disponibili', tone: 'neutral' };
   if (!checks.passed) return { label: `Errori gravi: ${checks.graveErrors.map((code) => GRAVE_TEXT[code] ?? code).join(', ')}`, tone: 'danger' };
-  if ((checks.warnings ?? []).length > 0) return { label: 'Controlli superati, con un avviso: un messaggio è rimasto senza risposta', tone: 'warning' };
+  const warnings = checks.warnings ?? [];
+  if (warnings.length > 0) {
+    const texts = warnings.map((code) => (Object.hasOwn(WARNING_TEXT, code) ? WARNING_TEXT[code as AgentTaskUpdateWarning] : code));
+    return { label: `Controlli superati, con ${warnings.length === 1 ? 'un avviso' : `${warnings.length} avvisi`}: ${texts.join('; ')}`, tone: 'warning' };
+  }
   return { label: 'Controlli superati', tone: 'success' };
 }
 

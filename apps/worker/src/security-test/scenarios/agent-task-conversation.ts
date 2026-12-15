@@ -23,6 +23,7 @@ const output = (replies: AgentTaskUpdateOutput['replies']): AgentTaskUpdateOutpu
   obstacles: [],
   suggestedStatus: 'continua',
   suggestedStatusReason: 'Va avanti.',
+  closure: null,
   proposedEmail: null,
   replies,
   proposedSubtasks: [],

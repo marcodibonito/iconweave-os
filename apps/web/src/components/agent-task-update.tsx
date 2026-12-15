@@ -21,6 +21,7 @@ import {
   taskUpdateReliabilityText,
 } from '../lib/agent-task-labels';
 import { AgentTaskProposedEmailView, recipientRoleOf } from './agent-task-actions';
+import { AgentTaskClosureText } from './agent-task-closure';
 import { SubtaskProposalList } from './agent-subtasks';
 import { AlertIcon, CheckIcon, InfoIcon } from './icons';
 import { Pill } from './ui';
@@ -109,6 +110,7 @@ export function AgentTaskUpdateText({
       </p>
       <p className="card-note">{SUGGESTED_STATUS_NOTE}</p>
       <p className="report-plain">{output.suggestedStatusReason}</p>
+      <AgentTaskClosureText closure={output.closure ?? null} />
       <h3 className="report-subtitle">Sintesi</h3>
       <p className="report-plain">{output.summary}</p>
       <h3 className="report-subtitle">Avanzamento</h3>

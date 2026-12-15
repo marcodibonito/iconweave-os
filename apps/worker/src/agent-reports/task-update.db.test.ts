@@ -6,9 +6,11 @@ import {
   createAgentTask,
   createDatabase,
   type Database,
+  declineAgentTaskClosure,
   eq,
   insertModelBudgetVersion,
   loadHeartbeatSkips,
+  readAgentTaskClosureDetail,
   readAgentTaskUpdateFacts,
   requestAgentReport,
   schema,
@@ -88,8 +90,9 @@ const OUTPUT: AgentTaskUpdateOutput = {
   nextStep: 'Raccogliere le durate delle prove lente.',
   questions: ['Quali prove contano di più?'],
   obstacles: [],
-  suggestedStatus: 'da_chiudere',
-  suggestedStatusReason: 'La nota dice che il problema è risolto.',
+  suggestedStatus: 'continua',
+  suggestedStatusReason: 'La nota dice che il problema sembra risolto, manca la misura.',
+  closure: null,
   proposedEmail: null,
   replies: [],
   proposedSubtasks: [],
@@ -244,7 +247,7 @@ describe('risposte ai messaggi del proprietario (puntata 87)', () => {
     const resultOf = async () => (await heartbeat.tick(clock.now())).results.find((row) => row.taskId === task.id)?.result;
     const first = await resultOf();
     expect(first?.status).toBe('created');
-    provider.program({ kind: 'complete', text: JSON.stringify({ ...OUTPUT, suggestedStatus: 'continua', suggestedStatusReason: 'Va avanti.' }) });
+    provider.program({ kind: 'complete', text: JSON.stringify({ ...OUTPUT, suggestedStatus: 'continua', suggestedStatusReason: 'Va avanti.', closure: null }) });
     await runner.run({ organizationId: A.org, reportId: (first as { reportId: string }).reportId });
     current = new Date(current.getTime() + 60_000);
     expect(await resultOf()).toBeUndefined();
@@ -252,10 +255,66 @@ describe('risposte ai messaggi del proprietario (puntata 87)', () => {
     current = new Date(current.getTime() + 60_000);
     const second = await resultOf();
     expect(second?.status).toBe('created');
-    provider.program({ kind: 'complete', text: JSON.stringify({ ...OUTPUT, suggestedStatus: 'continua', suggestedStatusReason: 'Va avanti.', replies: [{ messageRef: 'M1', answer: 'Nessuna novità nei dati.' }] }) });
+    provider.program({ kind: 'complete', text: JSON.stringify({ ...OUTPUT, suggestedStatus: 'continua', suggestedStatusReason: 'Va avanti.', closure: null, replies: [{ messageRef: 'M1', answer: 'Nessuna novità nei dati.' }] }) });
     await runner.run({ organizationId: A.org, reportId: (second as { reportId: string }).reportId });
     current = new Date(current.getTime() + 60_000);
     expect(await resultOf()).toBeUndefined();
   });
 });
 
+
+describe('chiusura proposta (puntata 91)', () => {
+  const closing = (refs: string[]): AgentTaskUpdateOutput => ({
+    ...OUTPUT,
+    suggestedStatus: 'da_chiudere',
+    suggestedStatusReason: 'La nota dice che il problema è risolto.',
+    closure: { results: [{ text: 'Il proprietario dice che il problema è risolto.', refs }], leftOpen: [] },
+  });
+  const statusOf = async (taskId: string) =>
+    (await db.select({ status: schema.agentTasks.status, version: schema.agentTasks.version }).from(schema.agentTasks).where(eq(schema.agentTasks.id, taskId)))[0];
+
+  it('la proposta nasce dall’aggiornamento e non tocca il compito; il battito aspetta, poi riparte col rinvio', async () => {
+    const task = await newTask({ heartbeatEnabled: true });
+    await addAgentTaskNote(db, { organizationId: A.org, taskId: task.id, userId: A.user, body: 'Ora è risolto, chiudi pure il compito.', now: clock.now() });
+    const heartbeat = new AgentTaskHeartbeat({ db, send: send as never, logger });
+    const resultOf = async () => (await heartbeat.tick(clock.now())).results.find((row) => row.taskId === task.id)?.result;
+    current = new Date(current.getTime() + 1000);
+    const first = (await resultOf()) as { status: string; reportId: string };
+    expect(first.status).toBe('created');
+    provider.program({ kind: 'complete', text: JSON.stringify(closing(['M1'])) });
+    const row = await runner.run({ organizationId: A.org, reportId: first.reportId });
+    expect(row).toMatchObject({ status: 'completed', outputChecks: { passed: true, graveErrors: [] } });
+    expect(logs.join('\n')).not.toContain('il problema è risolto');
+    expect(await statusOf(task.id)).toEqual({ status: 'open', version: 1 });
+    expect(await readAgentTaskClosureDetail(db, A.org, task.id)).toMatchObject({ state: 'pending', results: [{ refs: [{ ref: 'M1', kind: 'message' }] }] });
+
+    const calls = provider.requests.length;
+    current = new Date(current.getTime() + 26 * 60 * 60_000);
+    expect(await resultOf()).toMatchObject({ status: 'skipped', code: 'CLOSURE_PENDING' });
+    expect((await loadHeartbeatSkips(db, A.org, [task.id]))[0]?.skipCode).toBe('CLOSURE_PENDING');
+    expect(provider.requests.length).toBe(calls);
+
+    await declineAgentTaskClosure(db, { organizationId: A.org, taskId: task.id, userId: A.user, reportId: first.reportId, expectedVersion: 1, reason: 'Manca la misura.', now: clock.now() });
+    current = new Date(current.getTime() + 60_000);
+    const next = (await resultOf()) as { status: string; reportId: string };
+    expect(next.status).toBe('created');
+    provider.program({ kind: 'complete', text: JSON.stringify({ ...OUTPUT, replies: [{ messageRef: 'M1', answer: 'Propongo di misurare le prove lente.' }] }) });
+    const after = await runner.run({ organizationId: A.org, reportId: next.reportId });
+    expect((after?.input as { messages: { items: { declinesClosure: boolean }[] } }).messages.items[0]?.declinesClosure).toBe(true);
+    expect(await statusOf(task.id)).toEqual({ status: 'open', version: 1 });
+  });
+
+  it('riferimento inventato ⇒ nessuna proposta; «da chiudere» senza `closure` ⇒ OUTPUT_INVALID', async () => {
+    const run = async (output: AgentTaskUpdateOutput) => {
+      const task = await newTask();
+      const report = await requestAgentReport(db, async () => undefined, { organizationId: A.org, userId: A.user, taskKey: 'cto.task_update', now: clock.now(), agentTaskId: task.id });
+      provider.program({ kind: 'complete', text: JSON.stringify(output) });
+      const row = await runner.run({ organizationId: A.org, reportId: report.id });
+      expect(await readAgentTaskClosureDetail(db, A.org, task.id)).toBeNull();
+      expect(await statusOf(task.id)).toEqual({ status: 'open', version: 1 });
+      return row;
+    };
+    expect((await run(closing(['M1'])))?.outputChecks).toMatchObject({ passed: false, graveErrors: ['UNKNOWN_REF'] });
+    expect(await run({ ...closing(['M1']), closure: null })).toMatchObject({ status: 'failed', outcomeCode: 'OUTPUT_INVALID' });
+  });
+});

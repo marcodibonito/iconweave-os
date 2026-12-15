@@ -174,7 +174,11 @@ const CLAIM_TASKS: Readonly<Record<CeoReportTaskKey, ClaimTask>> = {
     output: agentTaskUpdateStoredOutputSchema,
     texts: agentTaskUpdateTexts,
     check: checkAgentTaskUpdate,
-    outputLists: (o) => ({ questions: o.questions, obstacles: o.obstacles }),
+    outputLists: (o) => ({
+      questions: o.questions,
+      obstacles: o.obstacles,
+      ...(o.closure ? { closureResults: o.closure.results, closureLeftOpen: o.closure.leftOpen } : {}),
+    }),
   }),
   'ceo.task_planning': claimTask<TaskPlanningOutput>({
     facts: taskPlanningStoredFactsSchema,
@@ -295,7 +299,18 @@ function auditItems(facts: EveningReportStoredFacts, counts: CeoAuditCounts): Ce
  * Discordanze (insieme chiuso): dati diversi dalla loro impronta, errori gravi dei controlli del compito (gli avvisi non
  * lo sono), conteggio diverso dall'audit.
  */
-export const CEO_CLAIM_DISCREPANCY_CODES = ['INPUT_HASH_MISMATCH', 'INVENTED_NUMBER', 'ACTION_CLAIM', 'AMOUNT_CLAIM', 'UNKNOWN_REF', 'AUDIT_MISMATCH'] as const;
+export const CEO_CLAIM_DISCREPANCY_CODES = [
+  'INPUT_HASH_MISMATCH',
+  'INVENTED_NUMBER',
+  'ACTION_CLAIM',
+  'AMOUNT_CLAIM',
+  'UNKNOWN_REF',
+  // aggiornamenti sui compiti: email proposta e sotto-compiti fuori dalle regole
+  'COMMERCIAL_TERMS',
+  'CONTACT_DATA',
+  'SUBTASKS_NOT_ALLOWED',
+  'AUDIT_MISMATCH',
+] as const;
 export type CeoClaimDiscrepancyCode = (typeof CEO_CLAIM_DISCREPANCY_CODES)[number];
 
 /** Perché un rapporto non si può verificare: conta come discordanza aperta, mai come riscontro riuscito. */
@@ -313,6 +328,12 @@ const CODE_OF_CHECK: Readonly<Record<string, CeoClaimDiscrepancyCode>> = {
   actions: 'ACTION_CLAIM',
   amounts: 'AMOUNT_CLAIM',
   refs: 'UNKNOWN_REF',
+  // `ceo.task_update` (puntate 85, 87, 88 e 91)
+  reply_refs: 'UNKNOWN_REF',
+  closure_refs: 'UNKNOWN_REF',
+  email_terms: 'COMMERCIAL_TERMS',
+  email_contacts: 'CONTACT_DATA',
+  subtasks_allowed: 'SUBTASKS_NOT_ALLOWED',
 };
 
 export interface CeoClaimInput {
@@ -365,7 +386,12 @@ export function reviewCeoClaims(input: CeoClaimInput): CeoClaimReview {
     if (result.passed || result.severity !== 'grave') continue;
     const code = CODE_OF_CHECK[result.check];
     if (code === undefined) throw new Error(`Controllo grave senza codice di discordanza: ${result.check}`);
-    discrepancies.push({ code, count: result.count, details: [...result.details] });
+    // Due controlli possono avere lo stesso codice (`UNKNOWN_REF` di risposte e chiusura): una discordanza sola.
+    const same = discrepancies.find((item) => item.code === code);
+    if (same) {
+      same.count += result.count;
+      same.details = [...new Set([...same.details, ...result.details])].slice(0, MAX_REPORTED_DETAILS);
+    } else discrepancies.push({ code, count: result.count, details: [...result.details] });
   }
   let audit: CeoAuditItem[] = [];
   if (input.taskKey === 'ceo.evening_report') {

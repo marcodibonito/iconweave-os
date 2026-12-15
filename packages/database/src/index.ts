@@ -58,6 +58,7 @@ export * from './initiative-dossier-facts.js';
 export * from './agent-tasks.js';
 export * from './agent-subtasks.js';
 export * from './agent-task-actions.js';
+export * from './agent-task-closure.js';
 export * from './agent-task-conversation.js';
 export * from './agent-task-facts.js';
 export * from './agent-task-heartbeat.js';

@@ -62,6 +62,7 @@ import { notificationWatch } from '../lib/notification-labels';
 import { UNREACHABLE_MESSAGE } from '../lib/unreachable';
 import { isTodayEveningReport } from '../lib/evening-report-labels';
 import { PROPOSED_GROUP_ANCHOR, proposedCountText } from '../lib/task-planning-labels';
+import { CLOSURE_FILTER_HREF, homeClosuresText } from '../lib/agent-task-closure-labels';
 import { homeMessagesText, WAITING_FILTER_HREF } from '../lib/agent-task-conversation-labels';
 import { DeadlineActions } from './scadenze/deadline-actions';
 import { LOOKUP_LIMIT } from '../lib/list-params';
@@ -313,6 +314,18 @@ export async function WatchCard({ className }: { className: string }) {
       detail: proposedCountText(tasks.data.proposed),
       tone: 'warning',
       meta: [<span key="who"><TaskIcon size={13} /> Accetta o rifiuta: finché non decidi, nessuno ci lavora</span>],
+    });
+  }
+  // Chiusure proposte dagli agenti che aspettano il proprietario (puntata 91).
+  const closuresText = tasks.kind === 'ok' ? homeClosuresText(tasks.data.closuresPending) : null;
+  if (closuresText) {
+    items.push({
+      key: 'chiusure-proposte',
+      title: 'Compiti da chiudere',
+      href: CLOSURE_FILTER_HREF,
+      detail: closuresText,
+      tone: 'warning',
+      meta: [<span key="who"><TaskIcon size={13} /> Chiudi il compito o rispondi che cosa manca: l’agente non chiude nulla</span>],
     });
   }
   // Conversazione nei compiti (puntata 87): messaggi in attesa da oltre 24 ore o chiusi senza risposta negli ultimi 7

@@ -138,6 +138,7 @@ const OUTPUT: AgentTaskUpdateOutput = {
   obstacles: [],
   suggestedStatus: 'continua',
   suggestedStatusReason: 'Non ci sono ostacoli nei dati.',
+  closure: null,
   proposedEmail: null,
   replies: [],
   proposedSubtasks: [],

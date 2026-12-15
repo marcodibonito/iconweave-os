@@ -127,6 +127,8 @@ export const HEARTBEAT_SKIP_CODES = [
   'MODEL_NOT_ASSIGNED',
   'TASK_BUDGET_REACHED',
   'UPDATE_PENDING',
+  // l'agente ha proposto di chiudere e il proprietario non ha ancora deciso (puntata 91)
+  'CLOSURE_PENDING',
   'NOTHING_NEW',
 ] as const;
 export type HeartbeatSkipCode = (typeof HEARTBEAT_SKIP_CODES)[number];

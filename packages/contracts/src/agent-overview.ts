@@ -17,6 +17,7 @@ export const AGENT_OVERVIEW_SIGNAL_VALUES = [
   'TASKS_BLOCKED',
   'MESSAGES_WAITING_24H',
   'PROPOSALS_TO_DECIDE',
+  'CLOSURES_TO_DECIDE',
   'HEARTBEAT_SKIPPING',
   'DELEGATION_SUSPENDED',
   'DELEGATION_EXPIRED',
@@ -107,6 +108,8 @@ export const agentOverviewAgentSchema = z.strictObject({
   }),
   /** Compiti proposti dal CEO da accettare o rifiutare: solo sulla scheda del CEO (altrove 0). */
   proposalsToDecide: count,
+  /** Chiusure proposte dall'agente sui suoi compiti, in attesa del proprietario (puntata 91). */
+  closuresToDecide: count,
   budget: z.strictObject({
     /** Tetto proprio in vigore; null = nessun tetto proprio (vale solo quello generale). */
     limitEur: eurLimit.nullable(),

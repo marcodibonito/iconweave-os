@@ -21,6 +21,7 @@ import {
   leads,
   opportunities,
 } from './generated/schema.js';
+import { readAgentTaskClosures } from './agent-task-closure.js';
 import { isReplyableUpdate } from './agent-task-conversation.js';
 import type { Database } from './index.js';
 
@@ -306,61 +307,134 @@ export async function transitionAgentTask(
     mayProposeEmail?: boolean;
   },
 ): Promise<AgentTaskRow | null> {
+  return db.transaction((tx) => transitionAgentTaskIn(tx, input));
+}
+
+/** Lo stesso cambio di stato dentro la transazione di chi chiama; con `closureReportId` la proposta di chiusura accettata. */
+async function transitionAgentTaskIn(
+  tx: Transaction,
+  input: Parameters<typeof transitionAgentTask>[1] & { closureReportId?: string },
+): Promise<AgentTaskRow | null> {
+  const row = await lockTask(tx, input.organizationId, input.taskId);
+  if (!row) return null;
+  const from = row.status as AgentTaskStatus;
+  const check = checkAgentTaskTransition(from, input.to, input.reason);
+  if (!check.ok && check.issue === 'TRANSITION_NOT_ALLOWED') {
+    throw new AgentTaskError('AGENT_TASK_TRANSITION_NOT_ALLOWED', `Da «${from}» non si passa a «${input.to}».`, 'to');
+  }
+  if (input.heartbeatEnabled !== undefined && !(from === 'proposed' && input.to === 'open')) {
+    throw new AgentTaskError(
+      'AGENT_TASK_HEARTBEAT_CHOICE_NOT_ALLOWED',
+      'Il battito si sceglie qui solo accettando un compito proposto dal CEO; altrimenti si cambia dalla modifica del compito.',
+      'heartbeatEnabled',
+    );
+  }
+  if (input.mayProposeEmail !== undefined && !(from === 'proposed' && input.to === 'open')) {
+    throw new AgentTaskError(
+      'AGENT_TASK_EMAIL_CHOICE_NOT_ALLOWED',
+      'Il permesso di proporre email si sceglie qui solo accettando un compito proposto dal CEO; altrimenti dalla modifica del compito.',
+      'mayProposeEmail',
+    );
+  }
+  checkVersion(row, input.expectedVersion);
+  if (!check.ok) {
+    throw new AgentTaskError(
+      'AGENT_TASK_REASON_REQUIRED',
+      check.issue === 'REASON_TOO_LONG' ? 'Motivo troppo lungo: al massimo 500 caratteri.' : 'Per questo cambio di stato serve il motivo.',
+      'reason',
+    );
+  }
+  const nowIso = input.now.toISOString();
+  const reason = input.reason?.trim() ? input.reason.trim() : null;
+  const [updated] = await tx
+    .update(agentTasks)
+    .set({
+      status: input.to,
+      version: row.version + 1,
+      updatedAt: nowIso,
+      ...(input.heartbeatEnabled === undefined ? {} : { heartbeatEnabled: input.heartbeatEnabled }),
+      ...(input.mayProposeEmail === undefined ? {} : { mayProposeEmail: input.mayProposeEmail }),
+    })
+    .where(and(eq(agentTasks.organizationId, input.organizationId), eq(agentTasks.id, input.taskId)))
+    .returning();
+  if (!updated) return null;
+  await tx.insert(agentTaskTransitions).values({
+    organizationId: input.organizationId,
+    agentTaskId: row.id,
+    version: updated.version,
+    fromStatus: from,
+    toStatus: input.to,
+    reason,
+    actorUserId: input.userId,
+    closureReportId: input.closureReportId ?? null,
+    createdAt: nowIso,
+  });
+  return updated;
+}
+
+/**
+ * Chiusura proposta dall'agente ancora in attesa, letta col compito già bloccato: due decisioni in corsa si mettono in
+ * fila e la seconda trova la proposta già decisa. Null se il compito non c'è nell'azienda.
+ */
+async function lockPendingClosure(
+  tx: Transaction,
+  input: { organizationId: string; taskId: string; reportId: string; expectedVersion: number },
+): Promise<AgentTaskRow | null> {
+  const row = await lockTask(tx, input.organizationId, input.taskId);
+  if (!row) return null;
+  const closure = (await readAgentTaskClosures(tx, input.organizationId, [input.taskId])).get(input.taskId);
+  if (closure?.reportId !== input.reportId || closure.state !== 'pending') {
+    throw new AgentTaskError(
+      'AGENT_TASK_CLOSURE_NOT_PENDING',
+      'La chiusura proposta non aspetta più una decisione: è già stata decisa, oppure il compito è andato avanti.',
+      'reportId',
+      row.version,
+    );
+  }
+  checkVersion(row, input.expectedVersion);
+  return row;
+}
+
+/**
+ * Il proprietario accetta la chiusura proposta (puntata 91): lo stesso passaggio a `done` di sempre, con le stesse regole e
+ * la stessa storia, più la proposta accettata. Da un compito bloccato non si chiude, come a mano
+ * (`AGENT_TASK_TRANSITION_NOT_ALLOWED`). Null se il compito non c'è nell'azienda.
+ */
+export async function acceptAgentTaskClosure(
+  db: Database,
+  input: { organizationId: string; taskId: string; userId: string; reportId: string; expectedVersion: number; now: Date },
+): Promise<AgentTaskRow | null> {
   return db.transaction(async (tx) => {
-    const row = await lockTask(tx, input.organizationId, input.taskId);
-    if (!row) return null;
-    const from = row.status as AgentTaskStatus;
-    const check = checkAgentTaskTransition(from, input.to, input.reason);
-    if (!check.ok && check.issue === 'TRANSITION_NOT_ALLOWED') {
-      throw new AgentTaskError('AGENT_TASK_TRANSITION_NOT_ALLOWED', `Da «${from}» non si passa a «${input.to}».`, 'to');
-    }
-    if (input.heartbeatEnabled !== undefined && !(from === 'proposed' && input.to === 'open')) {
-      throw new AgentTaskError(
-        'AGENT_TASK_HEARTBEAT_CHOICE_NOT_ALLOWED',
-        'Il battito si sceglie qui solo accettando un compito proposto dal CEO; altrimenti si cambia dalla modifica del compito.',
-        'heartbeatEnabled',
-      );
-    }
-    if (input.mayProposeEmail !== undefined && !(from === 'proposed' && input.to === 'open')) {
-      throw new AgentTaskError(
-        'AGENT_TASK_EMAIL_CHOICE_NOT_ALLOWED',
-        'Il permesso di proporre email si sceglie qui solo accettando un compito proposto dal CEO; altrimenti dalla modifica del compito.',
-        'mayProposeEmail',
-      );
-    }
-    checkVersion(row, input.expectedVersion);
-    if (!check.ok) {
-      throw new AgentTaskError(
-        'AGENT_TASK_REASON_REQUIRED',
-        check.issue === 'REASON_TOO_LONG' ? 'Motivo troppo lungo: al massimo 500 caratteri.' : 'Per questo cambio di stato serve il motivo.',
-        'reason',
-      );
-    }
-    const nowIso = input.now.toISOString();
-    const reason = input.reason?.trim() ? input.reason.trim() : null;
-    const [updated] = await tx
-      .update(agentTasks)
-      .set({
-        status: input.to,
-        version: row.version + 1,
-        updatedAt: nowIso,
-        ...(input.heartbeatEnabled === undefined ? {} : { heartbeatEnabled: input.heartbeatEnabled }),
-        ...(input.mayProposeEmail === undefined ? {} : { mayProposeEmail: input.mayProposeEmail }),
+    if (!(await lockPendingClosure(tx, input))) return null;
+    return transitionAgentTaskIn(tx, { ...input, to: 'done', reason: null, closureReportId: input.reportId });
+  });
+}
+
+/**
+ * «Non ancora»: il proprietario rimanda la chiusura proposta scrivendo che cosa manca, come messaggio nella conversazione
+ * che risponde a quell'aggiornamento e aspetta una risposta. Il compito non cambia stato né versione; il battito, se
+ * acceso, riparte con le regole dei messaggi (puntata 87). Null se il compito non c'è nell'azienda.
+ */
+export async function declineAgentTaskClosure(
+  db: Database,
+  input: { organizationId: string; taskId: string; userId: string; reportId: string; expectedVersion: number; reason: string; now: Date },
+): Promise<AgentTaskNoteRow | null> {
+  return db.transaction(async (tx) => {
+    if (!(await lockPendingClosure(tx, input))) return null;
+    const [note] = await tx
+      .insert(agentTaskNotes)
+      .values({
+        organizationId: input.organizationId,
+        agentTaskId: input.taskId,
+        body: input.reason,
+        createdBy: input.userId,
+        createdAt: input.now.toISOString(),
+        replyToReportId: input.reportId,
+        expectsAnswer: true,
+        declinesClosure: true,
       })
-      .where(and(eq(agentTasks.organizationId, input.organizationId), eq(agentTasks.id, input.taskId)))
       .returning();
-    if (!updated) return null;
-    await tx.insert(agentTaskTransitions).values({
-      organizationId: input.organizationId,
-      agentTaskId: row.id,
-      version: updated.version,
-      fromStatus: from,
-      toStatus: input.to,
-      reason,
-      actorUserId: input.userId,
-      createdAt: nowIso,
-    });
-    return updated;
+    return note ?? null;
   });
 }
 

@@ -45,6 +45,8 @@ export interface FilterSpec {
   param: string;
   apiParam: string;
   values: readonly string[];
+  /** Valore per l'API quando nell'indirizzo se ne scrive un altro (`?chiusura=true` ⇒ `closure=pending`). */
+  apiValues?: Readonly<Record<string, string>>;
 }
 
 /**
@@ -104,7 +106,7 @@ export function apiListQuery(params: ListParams, filters: readonly FilterSpec[] 
   if (params.q) query.set('q', params.q);
   for (const filter of filters) {
     const value = params.filters[filter.param];
-    if (value) query.set(filter.apiParam, value);
+    if (value) query.set(filter.apiParam, filter.apiValues?.[value] ?? value);
   }
   return `?${query.toString()}`;
 }

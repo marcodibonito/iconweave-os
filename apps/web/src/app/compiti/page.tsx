@@ -15,6 +15,7 @@ import { PlusIcon, TaskIcon } from '../../components/icons';
 import { ButtonLink, Card, EmptyState, FilterLinks, Notice, PageHeader, Pagination } from '../../components/ui';
 import { WorkPage } from '../../components/work-page';
 import { AGENT_TASK_AGENT, AGENT_TASK_BASE, AGENT_TASK_FILTERS, AGENT_TASK_ORIGIN, AGENT_TASK_STATUS, AUTONOMY_NOTE, HEARTBEAT_HREF } from '../../lib/agent-task-labels';
+import { CLOSURE_FILTER_PARAM } from '../../lib/agent-task-closure-labels';
 import { apiGet } from '../../lib/api-data';
 import { parentHref, parentParam, PARENT_PARAM, TOP_LEVEL_PARAM } from '../../lib/agent-subtask-labels';
 import { DELEGATIONS_HREF } from '../../lib/delegation-labels';
@@ -60,9 +61,9 @@ export default async function AgentTasksPage({ searchParams }: { searchParams: P
   ]);
   if (result.kind === 'unreachable' || result.kind === 'not-found') return <ServiceUnavailable retryHref={BASE} />;
   const planning = preflight.kind === 'ok' ? preflight.data : null;
-  const { stato, agente, origine, attesa } = params.filters;
+  const { stato, agente, origine, attesa, chiusura } = params.filters;
   const principali = params.filters[TOP_LEVEL_PARAM];
-  const filtered = Boolean(stato || agente || origine || attesa || principali || parentId);
+  const filtered = Boolean(stato || agente || origine || attesa || chiusura || principali || parentId);
   const parent = parentRead?.kind === 'ok' ? parentRead.data : null;
 
   return (
@@ -147,6 +148,13 @@ export default async function AgentTasksPage({ searchParams }: { searchParams: P
             items={[
               { label: 'Ogni compito', href: listHref(BASE, params, { filters: { attesa: undefined } }), active: !attesa },
               { label: 'Messaggi in attesa di risposta', href: listHref(BASE, params, { filters: { attesa: 'true' } }), active: attesa === 'true' },
+            ]}
+          />
+          <FilterLinks
+            label="Filtra per chiusura proposta"
+            items={[
+              { label: 'Con o senza chiusura proposta', href: listHref(BASE, params, { filters: { [CLOSURE_FILTER_PARAM]: undefined } }), active: !chiusura },
+              { label: 'Chiusure da decidere', href: listHref(BASE, params, { filters: { [CLOSURE_FILTER_PARAM]: 'true' } }), active: chiusura === 'true' },
             ]}
           />
         </div>

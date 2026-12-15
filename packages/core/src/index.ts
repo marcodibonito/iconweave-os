@@ -9,6 +9,7 @@
 export * from './access-boundary-rules.js';
 export * from './agent-cost-rules.js';
 export * from './agent-task-rules.js';
+export * from './agent-task-closure-rules.js';
 export * from './agent-overview-rules.js';
 export * from './backup-rules.js';
 export * from './bank-file-profile-rules.js';

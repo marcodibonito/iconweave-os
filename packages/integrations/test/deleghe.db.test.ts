@@ -593,7 +593,7 @@ describe('presa in carico', () => {
 describe('sotto-compiti (puntata 88)', () => {
   const UPDATE: Omit<AgentTaskUpdateOutput, 'proposedSubtasks'> = {
     summary: 'Il lancio va avanti.', progress: 'Manca una parte.', nextStep: 'Dividere il lavoro.', questions: [], obstacles: [],
-    suggestedStatus: 'continua', suggestedStatusReason: 'Va avanti.', proposedEmail: null, replies: [],
+    suggestedStatus: 'continua', suggestedStatusReason: 'Va avanti.', closure: null, proposedEmail: null, replies: [],
   };
   const sub = (agentKey: AgentTaskSubtaskProposal['agentKey'], title: string): AgentTaskSubtaskProposal => ({ agentKey, title, description: 'Fare la parte.', reason: 'Serve.' });
 

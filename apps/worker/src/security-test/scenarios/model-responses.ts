@@ -51,6 +51,7 @@ const VALID: Readonly<Record<CoveredTask, Record<string, unknown>>> = {
     obstacles: [],
     suggestedStatus: 'continua',
     suggestedStatusReason: 'Serve ancora.',
+    closure: null,
     proposedEmail: null,
     replies: [],
     proposedSubtasks: [],

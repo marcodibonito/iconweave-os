@@ -13,6 +13,7 @@ const message = (fields: Partial<AgentTaskNoteResponse> & Pick<AgentTaskNoteResp
   createdBy: DEMO_REPORT_USER_ID,
   replyToReportId: null,
   expectsAnswer: false,
+  declinesClosure: false,
   answer: null,
   answerState: 'none',
   ...fields,

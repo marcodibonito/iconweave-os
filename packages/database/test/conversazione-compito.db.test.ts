@@ -63,6 +63,7 @@ const OUTPUT: AgentTaskUpdateOutput = {
   obstacles: [],
   suggestedStatus: 'continua',
   suggestedStatusReason: 'Il lavoro va avanti.',
+  closure: null,
   proposedEmail: null,
   replies: [],
   proposedSubtasks: [],
@@ -307,7 +308,7 @@ describe('dati v3 e risposte registrate', () => {
       ],
     };
     const { facts, checks } = await complete(A, second, at(7 * MIN), output);
-    expect(facts.schemaVersion).toBe(4);
+    expect(facts.schemaVersion).toBe(5);
     expect(facts.messages).toMatchObject({ total: 2, waiting: 1 });
     // Dal più recente; il messaggio scritto dopo la richiesta non c'è.
     expect(facts.messages.items.map((item) => [item.ref, item.noteId, item.replyTo, item.expectsAnswer, item.answered])).toEqual([

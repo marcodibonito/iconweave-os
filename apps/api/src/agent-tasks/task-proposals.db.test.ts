@@ -134,7 +134,7 @@ describe('proposte di compito del CEO', () => {
   it('nessuna proposta ⇒ riepilogo a zero', async () => {
     const summary = await api<AgentTaskSummaryResponse>('/tasks/summary');
     expect(summary.status).toBe(200);
-    expect(summary.body).toEqual({ proposed: 0, waitingMessages: 0, waitingMessagesOverdue: 0, closedWithoutAnswerRecent: 0 });
+    expect(summary.body).toEqual({ proposed: 0, closuresPending: 0, waitingMessages: 0, waitingMessagesOverdue: 0, closedWithoutAnswerRecent: 0 });
     expect((await api('/tasks/summary', { session: null })).status).toBe(401);
   });
 

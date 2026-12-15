@@ -85,6 +85,7 @@ async function ceoUpdate(parentId: string, proposals: AgentTaskSubtaskProposal[]
     obstacles: [],
     suggestedStatus: 'continua',
     suggestedStatusReason: 'Va avanti.',
+    closure: null,
     proposedEmail: null,
     replies: [],
     proposedSubtasks: proposals,

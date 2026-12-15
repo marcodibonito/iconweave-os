@@ -126,6 +126,7 @@ const BASE: Omit<AgentTaskUpdateOutput, 'proposedSubtasks'> = {
   obstacles: [],
   suggestedStatus: 'continua',
   suggestedStatusReason: 'Il lavoro va avanti.',
+  closure: null,
   proposedEmail: null,
   replies: [],
 };
@@ -411,7 +412,7 @@ describe('dati v4', () => {
     await completeUpdate(o, child.id, T0, [], { agentKey: 'cfo', summary: hostile });
     const facts: AgentTaskUpdateFacts = await readAgentTaskUpdateFacts(db, { organizationId: o.org, now: after(1000), agentTaskId: parent.id, agentKey: 'ceo' });
     expect(agentTaskUpdateFactsSchema.safeParse(facts).success).toBe(true);
-    expect(facts.schemaVersion).toBe(4);
+    expect(facts.schemaVersion).toBe(5);
     expect(facts.subtasks).toMatchObject({ canPropose: true, proposalsRemainingToday: 3, parent: null, children: { total: 1 } });
     expect(facts.subtasks.children.items[0]).toMatchObject({ ref: 'S1', taskId: child.id, agentKey: 'cfo', status: 'open', lastUpdate: { summary: hostile } });
     expect(JSON.stringify(facts.subtasks)).not.toContain('mario@esempio.it');

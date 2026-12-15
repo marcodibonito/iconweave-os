@@ -75,6 +75,7 @@ const BASE: Omit<AgentTaskUpdateOutput, 'proposedSubtasks'> = {
   obstacles: [],
   suggestedStatus: 'continua',
   suggestedStatusReason: 'Va avanti.',
+  closure: null,
   proposedEmail: null,
   replies: [],
 };
@@ -107,7 +108,7 @@ describe('aggiornamento del CEO con i sotto-compiti', () => {
     const parent = await newTask('ceo', 'Lancio del servizio');
     // Senza delega: nasce proposto; il CEO stesso si scarta.
     const first = await update(parent.id, 'ceo', { ...BASE, proposedSubtasks: [sub('cfo', 'Stimare i costi'), sub('ceo', 'Per me')] });
-    expect(first.facts.schemaVersion).toBe(4);
+    expect(first.facts.schemaVersion).toBe(5);
     expect(first.facts.subtasks).toMatchObject({ canPropose: true, parent: null, children: { total: 0 } });
     expect(first.rows.map((row) => [row.agentKey, row.outcome, row.discardReason, row.parentTaskId])).toEqual([
       ['cfo', 'created', null, parent.id],

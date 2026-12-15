@@ -39,6 +39,8 @@ import { cleanReportText } from './weekly-review-facts.js';
 // se aspetta una risposta e se l'ha già. Gli aggiornamenti precedenti portano anche le loro domande.
 // Dalla puntata 88 (versione 4) i sotto-compiti: per un padre i figli «S1»… con la sintesi del loro ultimo aggiornamento
 // affidabile (come dato), per un figlio il padre; propone sotto-compiti solo il CEO su un compito principale.
+// Dalla puntata 91 (versione 5) il rapporto di ogni aggiornamento precedente (solo per i rimandi dell'interfaccia) e il segno
+// dei messaggi con cui il proprietario ha risposto «non ancora» a una chiusura proposta.
 
 /** Compito sparito (o di un'altra azienda): nulla parte verso il modello. */
 export class AgentTaskSubjectMissing extends Error {
@@ -168,6 +170,7 @@ export async function readAgentTaskUpdateFacts(
               repliesToOlderUpdate: note.replyToReportId !== null && replyTo === null,
               expectsAnswer: note.expectsAnswer,
               answered: note.answered,
+              declinesClosure: note.declinesClosure,
             };
           }),
         },
@@ -182,6 +185,7 @@ export async function readAgentTaskUpdateFacts(
             questions: update.output.questions
               .slice(0, L.updateQuestions)
               .map((question) => cleanReportText(question, L.updateQuestion, names).text ?? ''),
+            reportId: update.id,
           })),
         },
         link: link ? { kind: link.kind, title: linkTitle === null ? null : cleanReportText(linkTitle, L.linkTitle, names).text } : null,

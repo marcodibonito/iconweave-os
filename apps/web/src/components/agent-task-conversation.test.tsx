@@ -128,6 +128,6 @@ describe('conversazione: parole e modulo', () => {
   it('filtro dell’elenco verso l’API e riepilogo dei controlli con l’avviso', () => {
     expect(AGENT_TASK_FILTERS.find((filter) => filter.param === 'attesa')).toMatchObject({ apiParam: 'waiting', values: ['true'] });
     expect(taskUpdateChecksSummary(DEMO_REPLY_CHECKS)).toMatchObject({ tone: 'warning' });
-    expect(taskUpdateChecksSummary({ passed: false, graveErrors: ['UNKNOWN_REF'] }).label).toContain('risposte a messaggi mai ricevuti');
+    expect(taskUpdateChecksSummary({ passed: false, graveErrors: ['UNKNOWN_REF'] }).label).toContain('riferimenti a dati mai ricevuti');
   });
 });

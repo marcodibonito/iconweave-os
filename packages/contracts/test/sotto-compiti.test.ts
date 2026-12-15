@@ -23,7 +23,7 @@ const PARENT = '7d4f0c1e-1111-4222-8333-944455550101';
 const CHILD = '7d4f0c1e-1111-4222-8333-944455550102';
 
 const ceoFacts: AgentTaskUpdateFacts = {
-  schemaVersion: 4,
+  schemaVersion: 5,
   today: '2026-12-14',
   agentKey: 'ceo',
   task: {
@@ -70,14 +70,15 @@ const output: AgentTaskUpdateOutput = {
   obstacles: [],
   suggestedStatus: 'continua',
   suggestedStatusReason: 'Il lavoro va avanti.',
+  closure: null,
   proposedEmail: null,
   replies: [],
   proposedSubtasks: [{ agentKey: 'cmo', title: 'Preparare il messaggio commerciale', description: 'Scrivere la presentazione del servizio.', reason: 'Serve per il lancio.' }],
 };
 
 describe('dati v4: sotto-compiti', () => {
-  it('la versione corrente è la 4; v1–v3 si rileggono', () => {
-    expect(AGENT_TASK_UPDATE_FACTS_SCHEMA_VERSION).toBe(4);
+  it('la versione corrente è la 5; v1–v3 si rileggono', () => {
+    expect(AGENT_TASK_UPDATE_FACTS_SCHEMA_VERSION).toBe(5);
     expect(agentTaskUpdateFactsSchema.safeParse(ceoFacts).success).toBe(true);
     expect(agentTaskUpdateStoredFactsSchema.safeParse(ceoFacts).success).toBe(true);
     const { subtasks: _s, ...v3Body } = ceoFacts;

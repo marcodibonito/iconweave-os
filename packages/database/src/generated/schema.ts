@@ -3415,7 +3415,9 @@ export const agentTaskTransitions = pgTable("agent_task_transitions", {
 	actorAgentKey: text("actor_agent_key"),
 	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
 	delegationUseId: uuid("delegation_use_id"),
+	closureReportId: uuid("closure_report_id"),
 }, (table) => [
+	index("agent_task_transitions_closure_idx").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.closureReportId.asc().nullsLast().op("uuid_ops")).where(sql`(closure_report_id IS NOT NULL)`),
 	index("agent_task_transitions_task_idx").using("btree", table.organizationId.asc().nullsLast().op("int4_ops"), table.agentTaskId.asc().nullsLast().op("uuid_ops"), table.version.asc().nullsLast().op("uuid_ops")),
 	foreignKey({
 			columns: [table.organizationId],
@@ -3452,6 +3454,12 @@ export const agentTaskTransitions = pgTable("agent_task_transitions", {
 		}),
 	check("agent_task_transitions_delegation_ck", sql`(delegation_use_id IS NULL) OR ((from_status IS NOT NULL) AND (from_status = 'proposed'::text) AND (to_status = 'open'::text) AND (actor_user_id IS NULL))`),
 	check("agent_task_transitions_owner_ck", sql`(from_status IS NULL) OR (actor_user_id IS NOT NULL) OR ((from_status = 'proposed'::text) AND (to_status = 'open'::text) AND (actor_agent_key = 'ceo'::text) AND (delegation_use_id IS NOT NULL))`),
+	foreignKey({
+			columns: [table.organizationId, table.closureReportId],
+			foreignColumns: [agentReports.organizationId, agentReports.id],
+			name: "agent_task_transitions_closure_report_fkey"
+		}),
+	check("agent_task_transitions_closure_ck", sql`(closure_report_id IS NULL) OR ((from_status IS NOT NULL) AND (to_status = 'done'::text) AND (actor_user_id IS NOT NULL))`),
 ]);
 
 export const agentTaskProposals = pgTable("agent_task_proposals", {
@@ -3533,7 +3541,9 @@ export const agentTaskNotes = pgTable("agent_task_notes", {
 	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
 	replyToReportId: uuid("reply_to_report_id"),
 	expectsAnswer: boolean("expects_answer").default(false).notNull(),
+	declinesClosure: boolean("declines_closure").default(false).notNull(),
 }, (table) => [
+	uniqueIndex("agent_task_notes_declines_closure_uq").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.replyToReportId.asc().nullsLast().op("uuid_ops")).where(sql`declines_closure`),
 	index("agent_task_notes_expects_answer_idx").using("btree", table.organizationId.asc().nullsLast().op("timestamptz_ops"), table.agentTaskId.asc().nullsLast().op("timestamptz_ops"), table.createdAt.asc().nullsLast().op("timestamptz_ops")).where(sql`expects_answer`),
 	index("agent_task_notes_reply_to_idx").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.replyToReportId.asc().nullsLast().op("uuid_ops")).where(sql`(reply_to_report_id IS NOT NULL)`),
 	index("agent_task_notes_task_idx").using("btree", table.organizationId.asc().nullsLast().op("timestamptz_ops"), table.agentTaskId.asc().nullsLast().op("timestamptz_ops"), table.createdAt.desc().nullsFirst().op("timestamptz_ops"), table.id.desc().nullsFirst().op("uuid_ops")),
@@ -3559,6 +3569,7 @@ export const agentTaskNotes = pgTable("agent_task_notes", {
 		}),
 	unique("agent_task_notes_organization_id_id_uq").on(table.id, table.organizationId),
 	check("agent_task_notes_body_ck", sql`(btrim(body) <> ''::text) AND (char_length(body) <= 4000)`),
+	check("agent_task_notes_declines_closure_ck", sql`(NOT declines_closure) OR ((reply_to_report_id IS NOT NULL) AND expects_answer)`),
 ]);
 
 export const agentTaskHeartbeatVersions = pgTable("agent_task_heartbeat_versions", {
@@ -3616,7 +3627,7 @@ export const agentTaskHeartbeatSkips = pgTable("agent_task_heartbeat_skips", {
 	unique("agent_task_heartbeat_skips_organization_id_id_uq").on(table.id, table.organizationId),
 	unique("agent_task_heartbeat_skips_task_uq").on(table.organizationId, table.agentTaskId),
 	check("agent_task_heartbeat_skips_times_ck", sql`updated_at >= since`),
-	check("agent_task_heartbeat_skips_code_ck", sql`(skip_code IS NULL) OR (skip_code = ANY (ARRAY['EMERGENCY_STOP'::text, 'DELEGATION_NOT_VALID'::text, 'BUDGET_NOT_SET'::text, 'BUDGET_EXHAUSTED'::text, 'AGENT_BUDGET_REACHED'::text, 'TASK_BUDGET_REACHED'::text, 'MODEL_NOT_ASSIGNED'::text, 'AGENT_MISSING'::text, 'UPDATE_PENDING'::text, 'NOTHING_NEW'::text]))`),
+	check("agent_task_heartbeat_skips_code_ck", sql`(skip_code IS NULL) OR (skip_code = ANY (ARRAY['EMERGENCY_STOP'::text, 'DELEGATION_NOT_VALID'::text, 'BUDGET_NOT_SET'::text, 'BUDGET_EXHAUSTED'::text, 'AGENT_BUDGET_REACHED'::text, 'TASK_BUDGET_REACHED'::text, 'MODEL_NOT_ASSIGNED'::text, 'AGENT_MISSING'::text, 'UPDATE_PENDING'::text, 'CLOSURE_PENDING'::text, 'NOTHING_NEW'::text]))`),
 ]);
 
 export const commercialChains = pgTable("commercial_chains", {

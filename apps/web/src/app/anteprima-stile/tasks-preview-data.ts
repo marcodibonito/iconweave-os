@@ -49,6 +49,7 @@ const baseTask = {
   proposedBy: null,
   delegation: null,
   parentTaskId: null,
+  closurePending: false,
   childCounts: { total: 0, open: 0, byStatus: { proposed: 0, open: 0, in_progress: 0, blocked: 0, done: 0, rejected: 0, cancelled: 0 } },
 } as const;
 
@@ -92,9 +93,9 @@ export const DEMO_TASKS: AgentTaskResponse[] = [
 export const DEMO_TASK_DETAIL: AgentTaskDetailResponse = {
   ...DEMO_TASK,
   transitions: [
-    { id: '00000000-0000-4000-8000-00000000f040', version: 1, fromStatus: null, toStatus: 'open', reason: null, actorUserId: DEMO_REPORT_USER_ID, actorAgentKey: null, createdAt: '2026-11-20T09:00:00.000Z' },
-    { id: '00000000-0000-4000-8000-00000000f041', version: 2, fromStatus: 'open', toStatus: 'blocked', reason: 'Mancano gli estratti conto di ottobre (demo).', actorUserId: DEMO_REPORT_USER_ID, actorAgentKey: null, createdAt: '2026-11-22T09:00:00.000Z' },
-    { id: '00000000-0000-4000-8000-00000000f042', version: 3, fromStatus: 'blocked', toStatus: 'in_progress', reason: null, actorUserId: DEMO_REPORT_USER_ID, actorAgentKey: null, createdAt: '2026-11-26T10:00:00.000Z' },
+    { id: '00000000-0000-4000-8000-00000000f040', version: 1, fromStatus: null, toStatus: 'open', reason: null, actorUserId: DEMO_REPORT_USER_ID, actorAgentKey: null, createdAt: '2026-11-20T09:00:00.000Z', closureReportId: null },
+    { id: '00000000-0000-4000-8000-00000000f041', version: 2, fromStatus: 'open', toStatus: 'blocked', reason: 'Mancano gli estratti conto di ottobre (demo).', actorUserId: DEMO_REPORT_USER_ID, actorAgentKey: null, createdAt: '2026-11-22T09:00:00.000Z', closureReportId: null },
+    { id: '00000000-0000-4000-8000-00000000f042', version: 3, fromStatus: 'blocked', toStatus: 'in_progress', reason: null, actorUserId: DEMO_REPORT_USER_ID, actorAgentKey: null, createdAt: '2026-11-26T10:00:00.000Z', closureReportId: null },
   ],
   allowedTransitions: [
     { to: 'blocked', reasonRequired: true },
@@ -110,6 +111,7 @@ export const DEMO_TASK_DETAIL: AgentTaskDetailResponse = {
   children: [],
   familySpending: { chargedEur: '0.1240', reservedEur: '0.0000', children: 0 },
   canHaveChildren: true,
+  closure: null,
 };
 
 export const DEMO_TASK_NOTES: AgentTaskNoteResponse[] = [
@@ -120,6 +122,7 @@ export const DEMO_TASK_NOTES: AgentTaskNoteResponse[] = [
     createdAt: '2026-11-27T08:05:00.000Z',
     replyToReportId: null,
     expectsAnswer: true,
+    declinesClosure: false,
     answer: null,
     answerState: 'waiting',
   },
@@ -130,6 +133,7 @@ export const DEMO_TASK_NOTES: AgentTaskNoteResponse[] = [
     createdAt: '2026-11-21T15:00:00.000Z',
     replyToReportId: null,
     expectsAnswer: false,
+    declinesClosure: false,
     answer: null,
     answerState: 'none',
   },
@@ -146,6 +150,7 @@ export const DEMO_UPDATE_OUTPUT: AgentTaskUpdateOutput = {
   proposedEmail: null,
   replies: [],
   proposedSubtasks: [],
+  closure: null,
 };
 
 const updateBase = {
