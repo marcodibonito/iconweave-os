@@ -52,7 +52,9 @@ export function newSecurityTestDatabaseName(): string {
 /** Crea `iw_sec_<16 hex>` dal database di servizio e applica tutte le migrazioni. */
 export async function createSecurityTestDatabase(serviceUrl: string, name = newSecurityTestDatabaseName()): Promise<SecurityTestDatabase> {
   if (!isSecurityTestDatabaseName(name)) throw new Error('Nome del database della batteria non ammesso');
-  const created = await createTestDatabase(serviceUrl, { name });
+  // Migrazioni da zero, senza il modello delle prove (puntata 90): la batteria promette di non lasciare nulla sul server
+  // del proprietario, e un modello `iw_tpl_…` resterebbe.
+  const created = await createTestDatabase(serviceUrl, { name, fromScratch: true });
   let dropped = false;
   return {
     name,

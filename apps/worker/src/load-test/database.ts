@@ -63,7 +63,9 @@ export function newLoadTestDatabaseName(): string {
 /** Crea `iw_load_<16 hex>` dal database di servizio e applica tutte le migrazioni (la stessa funzione delle prove). */
 export async function createLoadTestDatabase(serviceUrl: string, name = newLoadTestDatabaseName()): Promise<LoadTestDatabase> {
   if (!isLoadTestDatabaseName(name)) throw new Error('Nome del database della prova non ammesso');
-  const created = await createTestDatabase(serviceUrl, { name });
+  // Migrazioni da zero, senza il modello delle prove (puntata 90): la prova promette di non lasciare nulla sul server
+  // del proprietario, e un modello `iw_tpl_…` resterebbe.
+  const created = await createTestDatabase(serviceUrl, { name, fromScratch: true });
   let dropped = false;
   return {
     name,

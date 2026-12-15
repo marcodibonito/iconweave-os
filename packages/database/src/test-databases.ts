@@ -72,11 +72,12 @@ export function openTestDatabaseServer(serviceUrl: string): TestDatabaseServer {
         select d.datname as name,
                (select count(*)::int from pg_stat_activity a where a.datid = d.oid and a.pid <> pg_backend_pid()) as connections
         from pg_database d
-        where not d.datistemplate
         order by d.datname collate "C"`;
       const databases: TestDatabaseInfo[] = [];
       for (const row of rows) {
         const kind = testDatabaseKind(row.name);
+        // I modelli di sistema (`template0`, `template1`) non hanno mai un nome dei nostri; tra i nostri solo il modello
+        // delle prove (`iw_tpl_…`, puntata 90) è segnato come modello, e si elenca anche così.
         if (kind === null || !isTestCleanupCandidate(row.name, connectedDatabase)) continue;
         let sizeBytes: number | null = null;
         try {
@@ -96,10 +97,29 @@ export function openTestDatabaseServer(serviceUrl: string): TestDatabaseServer {
       if (!isTestCleanupCandidate(name, await currentDatabase())) return { status: 'refused' };
       const connections = await connectionsOf(name);
       if (connections !== null && connections > 0) return { status: 'in_use', connections };
+      // Un database segnato come modello non si cancella: per il modello delle prove (`iw_tpl_…`, puntata 90) il segno
+      // si toglie qui, solo dopo la conferma e il ricontrollo del nome. Se la cancellazione poi non riesce, il segno si
+      // rimette; un modello rimasto senza segno non si copia mai (le prove lo rifanno).
+      let unmarked = false;
+      if (testDatabaseKind(name) === 'test_template') {
+        const [row] = await sql<{ template: boolean }[]>`select datistemplate as template from pg_database where datname = ${name}`;
+        if (!row) return { status: 'missing' };
+        if (row.template) {
+          try {
+            await sql`alter database ${sql.identifier(name)} with is_template false`;
+            unmarked = true;
+          } catch (error) {
+            const code = sqlstateOf(error);
+            if (code === '3D000') return { status: 'missing' };
+            return { status: 'failed', code: code ?? (error instanceof Error ? error.name : 'errore') };
+          }
+        }
+      }
       try {
         await sql`drop database ${sql.identifier(name)}`;
         return { status: 'dropped' };
       } catch (error) {
+        if (unmarked) await sql`alter database ${sql.identifier(name)} with is_template true`.catch(() => undefined);
         const code = sqlstateOf(error);
         if (code === '55006') return { status: 'in_use', connections: null };
         if (code === '3D000') return { status: 'missing' };

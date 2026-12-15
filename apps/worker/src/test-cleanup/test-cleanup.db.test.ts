@@ -76,6 +76,9 @@ beforeAll(async () => {
 
 afterAll(async () => {
   for (const name of created) {
+    if (name.startsWith('iw_tpl_')) {
+      await admin.db.execute(sql`alter database ${sql.identifier(name)} with is_template false`).catch(() => undefined);
+    }
     await admin.db.execute(sql`drop database if exists ${sql.identifier(name)} with (force)`).catch(() => undefined);
   }
   await admin.close();
@@ -98,6 +101,19 @@ describe('pnpm db:test-cleanup su PostgreSQL reale', () => {
     for (const name of names) expect(await exists(name)).toBe(false);
     expect(lines.join('\n')).toContain('Cancellati: 2 di 2');
     expect(lines.join('\n')).not.toContain('iconweave:iconweave@');
+  });
+
+  it('elenca e cancella anche un modello delle prove (iw_tpl_…), togliendo prima il segno di modello', async () => {
+    // Un modello finto con un nome proprio: mai quello vero, che le prove in corso stanno copiando.
+    const name = await createEmpty(`iw_tpl_${hex(8)}`);
+    await admin.db.execute(sql`alter database ${sql.identifier(name)} with is_template true allow_connections false`);
+    const { input } = base([name], 'sì');
+    const result = await runTestCleanup(input);
+    expect(result.outcome).toBe('DROPPED');
+    expect(result.databases.map((info) => [info.name, info.kind])).toEqual([[name, 'test_template']]);
+    expect(lines.join('\n')).toContain('modello delle prove su PostgreSQL');
+    expect(result.results.map((item) => item.outcome.status)).toEqual(['dropped']);
+    expect(await exists(name)).toBe(false);
   });
 
   it('con un\'altra risposta non cancella nulla', async () => {

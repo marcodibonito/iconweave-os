@@ -30,7 +30,8 @@ async function emptyDatabase(): Promise<{ url: string; client: postgres.Sql }> {
 }
 
 beforeAll(async () => {
-  testDb = await createTestDatabase();
+  // Migrato da zero, non copiato dal modello (puntata 90): qui si prova proprio ciò che il migratore lascia nel registro.
+  testDb = await createTestDatabase(undefined, { fromScratch: true });
 });
 
 afterAll(async () => {

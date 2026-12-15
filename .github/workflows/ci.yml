@@ -1,6 +1,10 @@
 # CI di Iconweave OS (decisione D02): controllo dei tipi, compilazione, test e test su PostgreSQL reale,
 # su ogni pull request e su ogni push su main. Nessun rilascio, nessuna pubblicazione, nessun segreto.
 # Senza protezione dei branch la CI non blocca il merge: va guardata prima di ogni merge.
+#
+# Puntata 90: i lavori indipendenti partono insieme (tipi e compilazione, prove senza database, prove su PostgreSQL una
+# per pacchetto, ognuna con il suo PostgreSQL usa e getta). Il controllo da guardare resta uno: «Esito», che fallisce se
+# uno qualunque dei lavori non è riuscito (anche annullato o saltato).
 name: CI
 
 on:
@@ -17,36 +21,14 @@ concurrency:
   group: ci-${{ github.workflow }}-${{ github.head_ref || github.ref }}
   cancel-in-progress: true
 
+env:
+  NEXT_TELEMETRY_DISABLED: '1'
+
 jobs:
-  verifica:
-    name: Typecheck, build, test e test su PostgreSQL
+  tipi:
+    name: Tipi e compilazione
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
-
-    services:
-      # PostgreSQL 16 usa e getta, come quello di sviluppo (docker-compose.yml). Credenziali di prova, non segreti:
-      # il servizio vive solo per la durata dell'esecuzione e i test creano e cancellano i propri database.
-      postgres:
-        image: postgres:16-alpine
-        env:
-          POSTGRES_USER: iconweave
-          POSTGRES_PASSWORD: iconweave
-          POSTGRES_DB: iconweave
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U iconweave -d iconweave"
-          --health-interval 2s
-          --health-timeout 3s
-          --health-retries 30
-
-    env:
-      # Letto da `createTestDatabase` (packages/database/src/testing.ts) e dalle prove sui vincoli: database di
-      # amministrazione su cui creare quelli usa e getta. Nessun .env in CI: API e worker non partono, si provano i test.
-      TEST_DATABASE_URL: postgres://iconweave:iconweave@localhost:5432/iconweave
-      DATABASE_URL: postgres://iconweave:iconweave@localhost:5432/iconweave
-      NEXT_TELEMETRY_DISABLED: '1'
-
+    timeout-minutes: 20
     steps:
       # Azioni fissate al commit della versione indicata nel commento.
       - name: Codice
@@ -68,15 +50,120 @@ jobs:
       - name: Dipendenze (lockfile bloccato)
         run: pnpm install --frozen-lockfile
 
+      # Compila prima i pacchetti, poi controlla i tipi di tutto.
       - name: Controllo dei tipi
         run: pnpm typecheck
 
-      # La compilazione dell'interfaccia scarica il carattere Plus Jakarta Sans da Google (next/font/google).
+      # La compilazione dell'interfaccia scarica i caratteri da Google (next/font/google).
       - name: Compilazione
         run: pnpm build
 
+  prove:
+    name: Prove senza database
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Codice
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Dipendenze (lockfile bloccato)
+        run: pnpm install --frozen-lockfile
+
+      # `pnpm test` compila i pacchetti e poi lancia le prove di ogni progetto.
       - name: Test
         run: pnpm test
 
+  prove-db:
+    name: Prove su PostgreSQL (${{ matrix.pacchetto }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      # Un pacchetto che fallisce non ferma gli altri: si vedono tutti gli esiti.
+      fail-fast: false
+      matrix:
+        pacchetto: [database, integrations, api, worker]
+
+    services:
+      # PostgreSQL 16 usa e getta, come quello di sviluppo (docker-compose.yml). Credenziali di prova, non segreti:
+      # il servizio vive solo per la durata del lavoro e i test creano e cancellano i propri database.
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: iconweave
+          POSTGRES_PASSWORD: iconweave
+          POSTGRES_DB: iconweave
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U iconweave -d iconweave"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
+
+    env:
+      # Letto da `createTestDatabase` (packages/database/src/testing.ts) e dalle prove sui vincoli: database di
+      # amministrazione su cui creare il modello e quelli usa e getta. Nessun .env in CI: API e worker non partono.
+      TEST_DATABASE_URL: postgres://iconweave:iconweave@localhost:5432/iconweave
+      DATABASE_URL: postgres://iconweave:iconweave@localhost:5432/iconweave
+
+    steps:
+      - name: Codice
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Dipendenze (lockfile bloccato)
+        run: pnpm install --frozen-lockfile
+
+      # Come `pnpm test:db` della radice: i pacchetti compilati in dist e l'API compilata (la batteria con testi ostili
+      # del worker avvia l'API vera da apps/api/dist). Solo per i pacchetti che ne hanno bisogno.
+      - name: Compilazione dei pacchetti
+        run: pnpm build:packages
+
+      - name: Compilazione dell'API
+        if: matrix.pacchetto == 'api' || matrix.pacchetto == 'worker'
+        run: pnpm --filter @iconweave/api build
+
       - name: Test su PostgreSQL reale
-        run: pnpm test:db
+        run: pnpm --filter "@iconweave/${{ matrix.pacchetto }}" test:db
+
+  esito:
+    name: Esito
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    needs: [tipi, prove, prove-db]
+    # Gira sempre, anche se un lavoro fallisce o viene annullato: è il controllo unico da guardare.
+    if: always()
+    steps:
+      - name: Tutti i lavori riusciti
+        env:
+          ESITI: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "Esiti dei lavori: $ESITI"
+          for esito in $ESITI; do
+            if [ "$esito" != "success" ]; then
+              echo "Almeno un lavoro non è riuscito ($esito)."
+              exit 1
+            fi
+          done
+          echo "Tutti i lavori sono riusciti."
