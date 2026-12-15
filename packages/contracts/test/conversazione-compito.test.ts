@@ -23,7 +23,7 @@ const N1 = '7d4f0c1e-1111-4222-8333-944455550001';
 const N2 = '7d4f0c1e-1111-4222-8333-944455550002';
 
 const facts: AgentTaskUpdateFacts = {
-  schemaVersion: 4,
+  schemaVersion: 5,
   today: '2026-12-12',
   agentKey: 'cto',
   task: {
@@ -51,6 +51,7 @@ const facts: AgentTaskUpdateFacts = {
         repliesToOlderUpdate: false,
         expectsAnswer: true,
         answered: false,
+        declinesClosure: false,
       },
       {
         ref: 'M2',
@@ -61,6 +62,7 @@ const facts: AgentTaskUpdateFacts = {
         repliesToOlderUpdate: false,
         expectsAnswer: false,
         answered: false,
+        declinesClosure: false,
       },
     ],
   },
@@ -74,6 +76,7 @@ const facts: AgentTaskUpdateFacts = {
         nextStep: 'Misurare le durate.',
         suggestedStatus: 'continua',
         questions: ['Quali prove contano di più?'],
+        reportId: '7d4f0c1e-1111-4222-8333-944455550009',
       },
     ],
   },
@@ -90,6 +93,7 @@ const output: AgentTaskUpdateOutput = {
   obstacles: [],
   suggestedStatus: 'continua',
   suggestedStatusReason: 'Il lavoro va avanti.',
+  closure: null,
   proposedEmail: null,
   replies: [{ messageRef: 'M1', answer: 'Secondo i dati le più lente sono quelle del worker; serve misurarle.' }],
   proposedSubtasks: [],

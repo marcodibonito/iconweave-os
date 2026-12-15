@@ -13,6 +13,7 @@ import type {
 } from '@iconweave/contracts';
 import Link from 'next/link';
 import { childCountsText, childrenListHref, parentHref } from '../lib/agent-subtask-labels';
+import { CLOSURE_ANCHOR, CLOSURE_HISTORY_TEXT, CLOSURE_PENDING_LABEL } from '../lib/agent-task-closure-labels';
 import { waitingMessagesText } from '../lib/agent-task-conversation-labels';
 import { reportHref } from '../lib/agent-report-labels';
 import { permissionText } from '../lib/agent-task-action-labels';
@@ -102,6 +103,13 @@ export function AgentTaskTable({ items }: { items: readonly AgentTaskResponse[] 
                   {item.link && (
                     <span className="ui-cell-detail">
                       {LINK_KIND[item.link.kind].label}: {item.link.title ?? 'senza titolo'}
+                    </span>
+                  )}
+                  {item.closurePending && (
+                    <span className="ui-cell-detail">
+                      <Link href={`${agentTaskHref(item.id)}#${CLOSURE_ANCHOR}`} className="ui-row-link">
+                        <Pill tone="accent">{CLOSURE_PENDING_LABEL}</Pill>
+                      </Link>
                     </span>
                   )}
                   {waitingMessagesText(item.waitingMessages) && (
@@ -276,6 +284,14 @@ export function AgentTaskHistory({ transitions }: { transitions: readonly AgentT
           <span className="ui-cell-detail">
             {formatDateTime(transition.createdAt)} · {transition.actorAgentKey ? `agente ${transition.actorAgentKey.toUpperCase()}` : 'da te'} · versione {transition.version}
           </span>
+          {transition.closureReportId && (
+            <span className="ui-cell-detail">
+              {CLOSURE_HISTORY_TEXT}:{' '}
+              <Link href={reportHref(transition.closureReportId)} className="ui-row-link">
+                apri l’aggiornamento
+              </Link>
+            </span>
+          )}
           {transition.reason && <span className="ui-cell-detail">Motivo: {transition.reason}</span>}
         </li>
       ))}

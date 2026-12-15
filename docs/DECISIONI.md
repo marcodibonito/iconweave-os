@@ -978,6 +978,22 @@ Stato: deciso dal proprietario.
   - Quando D04 sarà decisa, `POST /actions` riceverà le richieste degli agenti con il loro token e passerà dal Governor e
     dal Tool Gateway come ogni altra azione.
 
+## Chiusura proposta dall'agente (15 dicembre 2026)
+
+Stato: realizzata (puntata 91); migrazione 0074 da applicare dal proprietario; nessuna proposta vera ancora vista.
+
+- **Contesto.** L'agente poteva solo suggerire «da chiudere» in fondo a un aggiornamento: il proprietario doveva cercare
+  da sé che cosa era stato fatto, e il battito continuava a chiedere aggiornamenti a pagamento.
+- **Decisione.** Il suggerimento diventa una proposta con risultati, riferimenti ai dati e che cosa resta aperto. Decide
+  solo il proprietario: chiude il compito o risponde «non ancora» con un messaggio. Lo stato della proposta si calcola
+  alla lettura; si salvano solo le due tracce della decisione.
+- **Conseguenze.**
+  - Finché non si decide, il battito salta il compito (`CLOSURE_PENDING`).
+  - Nessun agente, CEO compreso, e nessuna delega può accettare una chiusura.
+  - Da confermare: su un compito bloccato si può solo rimandare; l'agente non può proporre la chiusura al primo
+    aggiornamento se non ha messaggi, sotto-compiti o aggiornamenti da citare; il numero sull'icona «Compiti» conta
+    ancora solo i compiti proposti dal CEO.
+
 ## Prove più veloci (14 dicembre 2026)
 
 Stato: realizzata (puntata 90); tempi della CI nuova non ancora osservati.

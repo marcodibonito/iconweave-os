@@ -59,7 +59,11 @@ export function childCountsText(counts: AgentTaskChildCounts): string | null {
 export function closeWithOpenChildrenText(to: AgentTaskStatus, openChildren: number): string | null {
   if (openChildren === 0 || (to !== 'done' && to !== 'cancelled')) return null;
   const which = openChildren === 1 ? 'Questo sotto-compito resta aperto' : `Questi ${openChildren} sotto-compiti restano aperti`;
-  return `${which}: chiudere il compito principale non li chiude e non li ferma. Se non servono più, chiudili uno per uno dalla loro scheda.`;
+  const rest =
+    openChildren === 1
+      ? 'non lo chiude e non lo ferma. Se non serve più, chiudilo dalla sua scheda.'
+      : 'non li chiude e non li ferma. Se non servono più, chiudili uno per uno dalla loro scheda.';
+  return `${which}: chiudere il compito principale ${rest}`;
 }
 
 /** Esito di una proposta di sotto-compito del CEO, in parole. */

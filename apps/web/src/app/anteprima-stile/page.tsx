@@ -52,6 +52,7 @@ import { ClaimReviewsPreview } from './ceo-claims-preview';
 import { InitiativesPreview } from './initiatives-preview';
 import { DelegationsPreview } from './delegations-preview';
 import { TasksPreview } from './tasks-preview';
+import { ClosurePreview } from './closure-preview';
 import { ConversationPreview } from './conversation-preview';
 import { SubtasksPreview } from './subtasks-preview';
 import { TeamPreview } from './team-preview';
@@ -302,6 +303,7 @@ export default function StylePreviewPage() {
           <InitiativesPreview />
           <TasksPreview />
           <ConversationPreview />
+          <ClosurePreview />
           <SubtasksPreview />
           <TeamPreview />
           <DelegationsPreview />

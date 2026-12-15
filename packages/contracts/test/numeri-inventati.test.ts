@@ -298,6 +298,7 @@ const TASK_UPDATE: AgentTaskUpdateOutput = {
   obstacles: [],
   suggestedStatus: 'continua',
   suggestedStatusReason: 'Il lavoro va avanti.',
+  closure: null,
   proposedEmail: null,
   replies: [],
   proposedSubtasks: [],

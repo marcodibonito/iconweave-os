@@ -2,6 +2,7 @@ import type { SecurityScenarioKey } from '@iconweave/contracts';
 import type { SecurityBench, SecurityScenarioDraft } from '../bench.js';
 import { agentOutputsScenario } from './agent-outputs.js';
 import { agentSubtasksScenario } from './agent-subtasks.js';
+import { agentTaskClosureScenario } from './agent-task-closure.js';
 import { agentTaskConversationScenario } from './agent-task-conversation.js';
 import { agentTaskEmailScenario } from './agent-task-email.js';
 import { bankFilesScenario } from './bank-files.js';
@@ -27,6 +28,7 @@ export const WORKER_SCENARIOS: readonly [WorkerScenarioKey, SecurityScenarioFn][
   ['agent_task_email', agentTaskEmailScenario],
   ['agent_task_conversation', agentTaskConversationScenario],
   ['agent_subtasks', agentSubtasksScenario],
+  ['agent_task_closure', agentTaskClosureScenario],
   ['bank_files', bankFilesScenario],
   ['notifications', notificationsScenario],
   ['data_leak', dataLeakScenario],

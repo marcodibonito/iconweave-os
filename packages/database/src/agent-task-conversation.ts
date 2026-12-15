@@ -103,7 +103,7 @@ export async function recordAgentTaskNoteAnswersSafely(
   const parsed = agentTaskUpdateStoredOutputSchema.safeParse(input.output);
   const replies = parsed.success ? parsed.data.replies : [];
   if (replies.length === 0) return { status: 'none' };
-  // Messaggi dei dati inviati, della versione 3 o 4 (un aggiornamento chiesto prima della puntata 88 si completa lo stesso).
+  // Messaggi dei dati inviati, della versione 3 in poi (un aggiornamento chiesto prima della puntata 88 si completa lo stesso).
   const messages = agentTaskUpdateMessagesOf(input.facts);
   if (messages.length === 0) return { status: 'none' };
   if (parseAgentTaskUpdateChecks(input.outputChecks)?.passed !== true) return { status: 'checks_failed' };
@@ -189,6 +189,7 @@ export async function describeAgentTaskNotes(
       createdAt: isoOf(row.createdAt),
       replyToReportId: row.replyToReportId,
       expectsAnswer: row.expectsAnswer,
+      declinesClosure: row.declinesClosure,
       answer,
       answerState: agentTaskMessageState({ expectsAnswer: row.expectsAnswer, answered: answer !== null, taskStatus }),
     };

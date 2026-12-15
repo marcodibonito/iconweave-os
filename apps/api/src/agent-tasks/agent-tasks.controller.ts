@@ -1,5 +1,9 @@
 import { Body, Controller, Get, HttpCode, Inject, Param, Patch, Post, Put, Query, UseGuards } from '@nestjs/common';
 import {
+  type AgentTaskClosureAcceptRequest,
+  agentTaskClosureAcceptSchema,
+  type AgentTaskClosureDeclineRequest,
+  agentTaskClosureDeclineSchema,
   agentTaskCreateSchema,
   type AgentTaskCreateRequest,
   type AgentTaskDetailResponse,
@@ -98,6 +102,26 @@ export class AgentTasksController {
     @Body({ schema: agentTaskTransitionSchema }) body: AgentTaskTransitionRequest,
   ): Promise<AgentTaskDetailResponse> {
     return this.tasks.transition(owner, id, body);
+  }
+
+  @Post(':id/closure/accept')
+  @HttpCode(200)
+  acceptClosure(
+    @CurrentOwner() owner: OwnerContext,
+    @Param('id') id: string,
+    @Body({ schema: agentTaskClosureAcceptSchema }) body: AgentTaskClosureAcceptRequest,
+  ): Promise<AgentTaskDetailResponse> {
+    return this.tasks.acceptClosure(owner, id, body);
+  }
+
+  @Post(':id/closure/decline')
+  @HttpCode(200)
+  declineClosure(
+    @CurrentOwner() owner: OwnerContext,
+    @Param('id') id: string,
+    @Body({ schema: agentTaskClosureDeclineSchema }) body: AgentTaskClosureDeclineRequest,
+  ): Promise<AgentTaskDetailResponse> {
+    return this.tasks.declineClosure(owner, id, body);
   }
 
   @Post(':id/take-over')

@@ -23,6 +23,7 @@ const update = (summary: string, proposedSubtasks: AgentTaskSubtaskProposal[] = 
   obstacles: [],
   suggestedStatus: 'continua',
   suggestedStatusReason: 'Va avanti.',
+  closure: null,
   proposedEmail: null,
   replies: [],
   proposedSubtasks,

@@ -34,7 +34,7 @@ const other = '7d4f0c1e-1111-4222-8333-944455557777';
 
 const noteId = '7d4f0c1e-1111-4222-8333-944455558888';
 const facts: AgentTaskUpdateFacts = {
-  schemaVersion: 4,
+  schemaVersion: 5,
   today: '2026-11-27',
   agentKey: 'cfo',
   task: {
@@ -53,7 +53,7 @@ const facts: AgentTaskUpdateFacts = {
     total: 1,
     waiting: 0,
     items: [
-      { ref: 'M1', noteId, at: '2026-11-26T09:00:00.000Z', text: 'Partire dalle commissioni', replyTo: null, repliesToOlderUpdate: false, expectsAnswer: false, answered: false },
+      { ref: 'M1', noteId, at: '2026-11-26T09:00:00.000Z', text: 'Partire dalle commissioni', replyTo: null, repliesToOlderUpdate: false, expectsAnswer: false, answered: false, declinesClosure: false },
     ],
   },
   updates: { total: 0, items: [] },
@@ -70,6 +70,7 @@ const output: AgentTaskUpdateOutput = {
   obstacles: [],
   suggestedStatus: 'continua',
   suggestedStatusReason: 'Il lavoro va avanti.',
+  closure: null,
   proposedEmail: null,
   replies: [],
   proposedSubtasks: [],
@@ -108,7 +109,7 @@ describe('compiti: forme delle richieste', () => {
     expect([...AGENT_TASK_STATUSES]).toEqual(['proposed', 'open', 'in_progress', 'blocked', 'done', 'rejected', 'cancelled']);
     expect([...HEARTBEAT_INTERVAL_VALUES]).toEqual(['15m', '30m', '1h', '2h', '4h', '6h', '12h', '24h']);
     expect([...HEARTBEAT_SKIP_CODE_VALUES]).toEqual([
-      'EMERGENCY_STOP', 'DELEGATION_NOT_VALID', 'BUDGET_NOT_SET', 'BUDGET_EXHAUSTED', 'AGENT_BUDGET_REACHED', 'AGENT_MISSING', 'MODEL_NOT_ASSIGNED', 'TASK_BUDGET_REACHED', 'UPDATE_PENDING', 'NOTHING_NEW',
+      'EMERGENCY_STOP', 'DELEGATION_NOT_VALID', 'BUDGET_NOT_SET', 'BUDGET_EXHAUSTED', 'AGENT_BUDGET_REACHED', 'AGENT_MISSING', 'MODEL_NOT_ASSIGNED', 'TASK_BUDGET_REACHED', 'UPDATE_PENDING', 'CLOSURE_PENDING', 'NOTHING_NEW',
     ]);
     expect([...AGENT_REPORT_ORIGINS]).toEqual(['manual', 'scheduled', 'heartbeat']);
   });
@@ -234,7 +235,7 @@ describe('email proposta dall’agente (puntata 85)', () => {
   it('controlli dell’email: condizioni commerciali, impegni, rifiuti e dati di contatto sono gravi', () => {
     const ok = checkAgentTaskUpdate({ ...output, proposedEmail: email }, withRecipients);
     expect(ok.passed).toBe(true);
-    expect(ok.results.map((r) => r.check)).toEqual(['numbers', 'actions', 'email_terms', 'email_contacts', 'reply_refs', 'questions_answered', 'subtasks_allowed']);
+    expect(ok.results.map((r) => r.check)).toEqual(['numbers', 'actions', 'email_terms', 'email_contacts', 'reply_refs', 'questions_answered', 'subtasks_allowed', 'closure_refs', 'closure_subtasks', 'closure_messages']);
     const price = checkAgentTaskUpdate({ ...output, proposedEmail: { ...email, body: 'Il prezzo è basso, con uno sconto speciale.' } }, withRecipients);
     expect(price.graveErrors).toEqual(['COMMERCIAL_TERMS']);
     const promise = checkAgentTaskUpdate({ ...output, proposedEmail: { ...email, body: 'Le garantiamo la consegna entro venerdì.' } }, withRecipients);

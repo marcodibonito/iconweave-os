@@ -43,6 +43,7 @@ export * from './internal-cost.js';
 export * from './agent-report-tasks.js';
 export * from './agent-report-schedules.js';
 export * from './agent-tasks.js';
+export * from './agent-task-closure.js';
 export * from './model-comparison-checks.js';
 export * from './model-comparison-cases.js';
 export * from './model-comparison-summary.js';

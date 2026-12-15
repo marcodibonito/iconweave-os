@@ -24,6 +24,7 @@ import {
   readAgentTaskSpending,
   writeHeartbeatSkip,
 } from './agent-tasks.js';
+import { pendingAgentTaskClosures } from './agent-task-closure.js';
 import { latestWaitingMessages } from './agent-task-conversation.js';
 import { readAgentTaskDelegations, readDelegatedTaskBudgets } from './delegations.js';
 import { agentReports, agents, modelCatalogEntries, organizationControls } from './generated/schema.js';
@@ -38,7 +39,7 @@ import { budgetLimitsFromRow, latestModelBudget, readModelBudgetUsage } from './
 // `requestAgentReport` (stessa funzione, stessa transazione e stessa coda dei rapporti chiesti a mano). Prima controlla,
 // nell'ordine di `HEARTBEAT_SKIP_CODES`: arresto di emergenza, delega del compito non più valida (puntata 80), tetto di spesa assente, tetto del mese o del giorno che non
 // regge il costo massimo, tetto mensile dell'agente che non lo regge (puntata 86), agente assente o non attivo, modello non assegnato, tetto di spesa del compito raggiunto,
-// aggiornamento già in coda o in corso, nulla di nuovo (mai per un messaggio in attesa di risposta, puntata 87); il salto si scrive una volta per compito e per motivo (la riga si
+// aggiornamento già in coda o in corso, chiusura proposta dall'agente in attesa del proprietario (puntata 91), nulla di nuovo (mai per un messaggio in attesa di risposta, puntata 87); il salto si scrive una volta per compito e per motivo (la riga si
 // riscrive solo se il motivo cambia). Ripetibile e sicuro con due giri in corsa: la richiesta rilegge, sotto il lock del
 // compito, che l'aggiornamento sia ancora dovuto, e l'indice unico tiene al più un aggiornamento in corso per compito.
 // Nessuna chiamata di rete: il modello lo chiama il lavoro `agent-report`.
@@ -169,7 +170,7 @@ export async function runHeartbeatForOrganization(
   if (due.length === 0) return [];
   const dueIds = due.map((task) => task.id);
 
-  const [[control], budgetRow, usage, spending, noteCounts, completed, delegations, taskBudgets, agentBudgets, agentUsage] = await Promise.all([
+  const [[control], budgetRow, usage, spending, noteCounts, completed, delegations, taskBudgets, agentBudgets, agentUsage, closures] = await Promise.all([
     db
       .select({ active: organizationControls.emergencyStopActive })
       .from(organizationControls)
@@ -184,7 +185,9 @@ export async function runHeartbeatForOrganization(
     readDelegatedTaskBudgets(db, organizationId, dueIds),
     latestAgentBudgets(db, organizationId),
     readAgentBudgetUsage(db, { organizationId, now }),
+    pendingAgentTaskClosures(db, organizationId, dueIds),
   ]);
+  const closurePending = new Set(closures.map((row) => row.taskId));
   const limits = budgetRow ? budgetLimitsFromRow(budgetRow) : null;
   const costs = new Map<AgentTaskAgentKey, AgentUpdateCost>();
   const results: { taskId: string; result: HeartbeatTaskResult }[] = [];
@@ -232,6 +235,8 @@ export async function runHeartbeatForOrganization(
       const last = lastRequested.get(task.id);
       if (last && (last.status === 'queued' || last.status === 'running')) result = await skip(task, 'UPDATE_PENDING');
     }
+    // Una chiusura proposta aspetta il proprietario: un suo messaggio o un cambio del compito la supera, e si riparte.
+    if (result === null && closurePending.has(task.id)) result = await skip(task, 'CLOSURE_PENDING');
     if (
       result === null &&
       !messageDue.has(task.id) &&

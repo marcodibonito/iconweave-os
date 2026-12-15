@@ -2673,8 +2673,35 @@ e quella con testi ostili (un solo database ciascuna, e non devono lasciare un m
 `packages/core/src/test-database-rules.ts`; `pnpm db:test-cleanup` toglie `is_template` solo dopo la conferma e lo
 rimette se la cancellazione fallisce (`template0` e `template1` mai). CI divisa in lavori paralleli con il controllo
 unico «Esito». In locale `pnpm test:db` da 365 a 209 s.
-Prove: 4948 senza database (core 1083, governor 172, contratti 593, database 70, integrations 366, API 139, worker 196,
-interfaccia 2329), 2394 su PostgreSQL reale (database 998, integrations 206, API 881, worker 309). Tutto il resto indicato qui
+Chiusura proposta dall'agente (15/12/2026, Prompt 1 della puntata 91; scelta del proprietario verso un'autonomia simile a
+Paperclip; baseline sezioni 6 e 16, regole 1, 9, 10 e 11; migrazione 0074 da applicare dal proprietario; nessuna proposta
+vera ancora vista; pagine vere non aperte nel browser, demo provata a 375 px): quando `<agente>.task_update` suggerisce
+`da_chiudere` la risposta porta `closure` (`results` 1–5 con 1–3 riferimenti `M…`, `S…` o `U…` ai dati ricevuti,
+`leftOpen` 0–5; null in ogni altro caso, imposto dallo schema), altrimenti `OUTPUT_INVALID`; dati a `schemaVersion` 5 (1–4
+si rileggono; un vecchio `da_chiudere` senza `closure` non è una proposta). Controlli: `UNKNOWN_REF`, numeri inventati e
+azioni affermate anche nei testi nuovi (gravi: la proposta non esiste), avvisi `CLOSURE_WITH_OPEN_SUBTASKS` e
+`CLOSURE_WITH_WAITING_MESSAGES`. Stato mai salvato, regola pura unica `agentTaskClosureState` in
+`packages/core/src/agent-task-closure-rules.ts` (`pending|accepted|declined|superseded`): in attesa solo la proposta
+dell'ultimo aggiornamento completato, con il compito `open`, `in_progress` o `blocked` alla stessa versione e nessun
+messaggio successivo; una sola lettura, `readAgentTaskClosures` in `packages/database/src/agent-task-closure.ts`, per
+scheda, elenco, riepilogo, battito e «Squadra». La migrazione 0074 (nessuna tabella nuova: 98) aggiunge
+`agent_task_transitions.closure_report_id` (la proposta accettata, solo verso `done` e solo del proprietario),
+`agent_task_notes.declines_closure` (il «non ancora», al più uno per proposta), la funzione
+`agent_task_closure_proposed`, il controllo in più in `agent_task_transitions_guard` e `agent_task_notes_guard` e il motivo
+di salto `CLOSURE_PENDING`: con una proposta in attesa il battito non chiede altri aggiornamenti, finché il proprietario
+non decide, scrive o cambia il compito. API: `POST /tasks/{id}/closure/accept` (`{reportId, expectedVersion}`) e
+`POST /tasks/{id}/closure/decline` (con `reason`, che diventa un messaggio in attesa di risposta; il compito non cambia);
+409 `AGENT_TASK_CLOSURE_NOT_PENDING`, decisioni in corsa ⇒ una sola vince; `closure` e `closurePending` nei compiti,
+filtro `?closure=pending`, `closuresPending` nel riepilogo, segnale `CLOSURES_TO_DECIDE` in `GET /agents/overview`. Su un
+compito bloccato la proposta si può solo rimandare (`blocked → done` non è ammesso). Nessun agente né delega accetta una
+chiusura; niente Telegram. Interfaccia: riquadro `#chiusura` in cima a `/compiti/{id}` («Chiudi il compito» con conferma
+che elenca i figli aperti, «Non ancora» con motivo), segno e filtro `?chiusura=true` in `/compiti`, riga in «Da guardare»
+della Home, segnale in «Squadra», origine nella storia; etichette in `lib/agent-task-closure-labels.ts`, componenti in
+`components/agent-task-closure.tsx`; demo in `/anteprima-stile`. Batteria ostile: scenario `agent_task_closure`. Corretto
+anche il riscontro dell'audit sui rapporti del CEO, che lanciava un'eccezione su un `ceo.task_update` con certi controlli
+gravi: codici nuovi `COMMERCIAL_TERMS`, `CONTACT_DATA` e `SUBTASKS_NOT_ALLOWED` in `ceo-claims.ts`.
+Prove: 4978 senza database (core 1090, governor 172, contratti 604, database 70, integrations 366, API 139, worker 197,
+interfaccia 2340), 2415 su PostgreSQL reale (database 1011, integrations 206, API 887, worker 311). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

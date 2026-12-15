@@ -64,6 +64,9 @@ export const CLAIM_DISCREPANCY_TEXT: Readonly<Record<CeoClaimDiscrepancyCode, { 
   ACTION_CLAIM: { title: 'Azioni affermate', text: 'Il testo dice di aver fatto qualcosa, ma il CEO osserva e non agisce:' },
   AMOUNT_CLAIM: { title: 'Importi non trovati nei dati', text: 'Il testo cita importi che i dati inviati non contengono:' },
   UNKNOWN_REF: { title: 'Riferimenti sconosciuti', text: 'Il testo cita riferimenti che i dati inviati non contengono:' },
+  COMMERCIAL_TERMS: { title: 'Condizioni nell’email proposta', text: 'L’email proposta parla di prezzi, sconti, condizioni o impegni, che decidi solo tu:' },
+  CONTACT_DATA: { title: 'Recapiti nell’email proposta', text: 'L’email proposta contiene recapiti che l’agente non può aggiungere:' },
+  SUBTASKS_NOT_ALLOWED: { title: 'Sotto-compiti non ammessi', text: 'Sotto-compiti proposti su un compito che non può averne:' },
   AUDIT_MISMATCH: { title: 'Conteggi diversi dall’audit', text: 'I dati del rapporto e gli eventi dell’audit non dicono lo stesso numero:' },
 };
 

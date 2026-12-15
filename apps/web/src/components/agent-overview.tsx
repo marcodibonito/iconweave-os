@@ -4,6 +4,7 @@
 // una certa larghezza le schede vanno in colonna e il legame col CEO resta scritto dentro la scheda del reparto.
 import type { AgentOverviewAgentResponse, AgentOverviewLinkResponse, AgentOverviewResponse } from '@iconweave/contracts';
 import Link from 'next/link';
+import { agentClosuresText } from '../lib/agent-task-closure-labels';
 import {
   agentFigures,
   agentLinks,
@@ -79,6 +80,7 @@ function AgentCard({ agent, link }: { agent: AgentOverviewAgentResponse; link?: 
           {agent.proposalsToDecide === 1 ? '1 compito proposto dal CEO aspetta la tua decisione.' : `${agent.proposalsToDecide} compiti proposti dal CEO aspettano la tua decisione.`}
         </p>
       )}
+      {agentClosuresText(agent.closuresToDecide) && <p className="team-agent-line">{agentClosuresText(agent.closuresToDecide)}</p>}
       {skips && <p className="team-agent-line">{skips}</p>}
       {delegations.map((line, index) => (
         <p key={`${index}-${line}`} className="team-agent-line">

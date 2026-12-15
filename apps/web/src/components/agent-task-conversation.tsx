@@ -7,6 +7,7 @@
 import type { AgentTaskNoteResponse, AgentTaskTimelineItem, AgentTaskTimelineUpdate } from '@iconweave/contracts';
 import Link from 'next/link';
 import { MODEL_TEXT_NOTE, reportHref } from '../lib/agent-report-labels';
+import { CLOSURE_DECLINED_MESSAGE_TEXT, messageAnchor } from '../lib/agent-task-closure-labels';
 import {
   AGENT_ANSWER_TITLE,
   EXPECTS_ANSWER_FIELD,
@@ -80,7 +81,7 @@ export function AgentTaskMessageView({ message }: { message: AgentTaskNoteRespon
       </p>
       {message.replyToReportId && (
         <p className="card-note">
-          {REPLY_TO_TEXT}{' '}
+          {message.declinesClosure ? `${CLOSURE_DECLINED_MESSAGE_TEXT}:` : REPLY_TO_TEXT}{' '}
           <Link href={reportHref(message.replyToReportId)} className="ui-row-link">
             apri l’aggiornamento
           </Link>
@@ -193,7 +194,11 @@ export function AgentTaskTimeline({
   return (
     <ol className="report-findings task-timeline" aria-label="Conversazione nel compito">
       {items.map((item) => (
-        <li key={`${item.kind}-${item.kind === 'message' ? item.message.id : item.update.id}`} className={`report-finding task-timeline-${item.kind}`}>
+        <li
+          key={`${item.kind}-${item.kind === 'message' ? item.message.id : item.update.id}`}
+          id={item.kind === 'message' ? messageAnchor(item.message.id) : undefined}
+          className={`report-finding task-timeline-${item.kind}`}
+        >
           {item.kind === 'message' ? (
             <AgentTaskMessageView message={item.message} />
           ) : (

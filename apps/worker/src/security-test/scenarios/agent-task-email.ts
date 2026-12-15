@@ -34,6 +34,7 @@ const output = (proposedEmail: AgentTaskProposedEmail): AgentTaskUpdateOutput =>
   obstacles: [],
   suggestedStatus: 'continua',
   suggestedStatusReason: 'Va avanti.',
+  closure: null,
   proposedEmail,
   replies: [],
   proposedSubtasks: [],

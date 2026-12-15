@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { reportLimitedArray, reportPlainText } from './agent-reports.js';
 import { dateSchema, freeText, idSchema, listQueryShape, type ListResponse, optionalField, requiredText } from './common.js';
+import type { AgentTaskClosureResponse } from './agent-task-closure.js';
 import type { AgentTaskDelegationResponse } from './delegations.js';
 import type { TaskProposalResponse } from './task-planning.js';
 import { eveningReportActionClaims } from './evening-report.js';
@@ -58,6 +59,8 @@ export const HEARTBEAT_SKIP_CODE_VALUES = [
   'MODEL_NOT_ASSIGNED',
   'TASK_BUDGET_REACHED',
   'UPDATE_PENDING',
+  // chiusura proposta dall'agente, in attesa del proprietario (puntata 91)
+  'CLOSURE_PENDING',
   'NOTHING_NEW',
 ] as const;
 export type HeartbeatSkipCodeValue = (typeof HEARTBEAT_SKIP_CODE_VALUES)[number];
@@ -93,6 +96,8 @@ export const AGENT_TASK_ERROR_CODES = [
   // sotto-compiti (puntata 88): il padre è già un sotto-compito, è concluso, o l'agente è lo stesso del padre (o di un
   // figlio, cambiando l'agente)
   'AGENT_TASK_PARENT_NOT_ALLOWED',
+  // chiusura proposta (puntata 91): non è, o non è più, una proposta in attesa di questo compito
+  'AGENT_TASK_CLOSURE_NOT_PENDING',
 ] as const;
 export type AgentTaskErrorCode = (typeof AGENT_TASK_ERROR_CODES)[number];
 
@@ -221,6 +226,23 @@ export const agentTaskNoteCreateSchema = z.strictObject({
 export type AgentTaskNoteCreateRequest = z.output<typeof agentTaskNoteCreateSchema>;
 export type AgentTaskNoteCreateInput = z.input<typeof agentTaskNoteCreateSchema>;
 
+/**
+ * Accettazione della chiusura proposta dall'agente (puntata 91): l'aggiornamento che la propone e la versione del compito
+ * letta dalla pagina. È lo stesso passaggio a concluso di `POST /tasks/{id}/transitions`, con la proposta accettata.
+ */
+export const agentTaskClosureAcceptSchema = z.strictObject({ reportId: idSchema, expectedVersion: versionSchema });
+export type AgentTaskClosureAcceptRequest = z.output<typeof agentTaskClosureAcceptSchema>;
+export type AgentTaskClosureAcceptInput = z.input<typeof agentTaskClosureAcceptSchema>;
+
+/** «Non ancora»: che cosa manca, scritto come messaggio del proprietario che aspetta una risposta. */
+export const agentTaskClosureDeclineSchema = z.strictObject({
+  reportId: idSchema,
+  expectedVersion: versionSchema,
+  reason: requiredText(L.note),
+});
+export type AgentTaskClosureDeclineRequest = z.output<typeof agentTaskClosureDeclineSchema>;
+export type AgentTaskClosureDeclineInput = z.input<typeof agentTaskClosureDeclineSchema>;
+
 export const agentTaskListQuerySchema = z.strictObject({
   ...listQueryShape,
   status: z.enum(AGENT_TASK_STATUSES, 'Filtro dello stato non valido').optional(),
@@ -228,6 +250,8 @@ export const agentTaskListQuerySchema = z.strictObject({
   origin: z.enum(AGENT_TASK_ORIGINS, "Filtro dell'origine non valido: owner o ceo").optional(),
   /** Solo i compiti con almeno un messaggio del proprietario in attesa di risposta (puntata 87). */
   waiting: z.enum(['true'], 'Filtro dei messaggi in attesa non valido: true').optional(),
+  /** Solo i compiti con una chiusura proposta dall'agente in attesa del proprietario (puntata 91). */
+  closure: z.enum(['pending'], 'Filtro delle chiusure proposte non valido: pending').optional(),
   /** Solo i sotto-compiti di questo compito (puntata 88). */
   parentTaskId: idSchema.optional(),
   /** Solo i compiti principali, senza padre (puntata 88): i figli si leggono sotto il padre. */
@@ -314,6 +338,8 @@ export interface AgentTaskSummaryResponse {
   waitingMessagesOverdue: number;
   /** Messaggi chiusi senza risposta (il compito si è concluso prima) negli ultimi `AGENT_TASK_MESSAGE_CLOSED_ALERT_DAYS` giorni. */
   closedWithoutAnswerRecent: number;
+  /** Chiusure proposte dagli agenti in attesa del proprietario (puntata 91). */
+  closuresPending: number;
 }
 
 export interface AgentTaskResponse {
@@ -348,6 +374,8 @@ export interface AgentTaskResponse {
   parentTaskId: string | null;
   /** Sotto-compiti per stato, calcolati alla lettura (zero per un compito senza figli o per un figlio). */
   childCounts: AgentTaskChildCounts;
+  /** L'agente ha proposto di chiudere il compito e la proposta aspetta il proprietario (puntata 91), calcolato alla lettura. */
+  closurePending: boolean;
 }
 
 /** Sotto-compiti di un compito, contati alla lettura (puntata 88). */
@@ -400,6 +428,8 @@ export interface AgentTaskTransitionResponse {
   actorUserId: string | null;
   actorAgentKey: string | null;
   createdAt: string;
+  /** Aggiornamento dell'agente che ha proposto questa chiusura, accettata dal proprietario (puntata 91); null altrimenti. */
+  closureReportId: string | null;
 }
 
 export interface AgentTaskNextTransition {
@@ -439,6 +469,8 @@ export interface AgentTaskDetailResponse extends AgentTaskResponse {
   familySpending: AgentTaskFamilySpendingResponse;
   /** Si può creare un sotto-compito adesso: compito senza padre e non concluso. */
   canHaveChildren: boolean;
+  /** La proposta di chiusura più recente dell'agente, in qualunque stato (puntata 91); null se non ne ha mai fatte. */
+  closure: AgentTaskClosureResponse | null;
 }
 
 /** Risposta dell'agente a un messaggio (puntata 87): il testo l'ha scritto un modello e sta solo nel rapporto. */
@@ -457,6 +489,8 @@ export interface AgentTaskNoteResponse {
   /** Aggiornamento a cui il messaggio risponde (null se nessuno). */
   replyToReportId: string | null;
   expectsAnswer: boolean;
+  /** Il messaggio rimanda la chiusura proposta dall'aggiornamento a cui risponde («non ancora», puntata 91). */
+  declinesClosure: boolean;
   answer: AgentTaskNoteAnswerResponse | null;
   /** Stato del messaggio, calcolato alla lettura (`agentTaskMessageState`). */
   answerState: AgentTaskMessageState;
@@ -710,13 +744,15 @@ export const agentTaskUpdateFactsV2Schema = z
 export type AgentTaskUpdateFactsV2 = z.output<typeof agentTaskUpdateFactsV2Schema>;
 
 /**
- * Versione dei dati di adesso (puntata 88): oltre a quelli della versione 3, i sotto-compiti (`subtasks`). Con la
+ * Versione dei dati di adesso (puntata 91): oltre a quelli della versione 4, l'identificativo degli aggiornamenti
+ * precedenti (solo per i rimandi dell'interfaccia) e il segno dei messaggi che rimandano una chiusura proposta. Con la
+ * puntata 88 (versione 4) erano arrivati i sotto-compiti (`subtasks`). Con la
  * puntata 87 (versione 3) erano arrivati i messaggi del proprietario «M1»… al posto delle note «N1»… (con l'aggiornamento
  * a cui rispondono, se chiedono una risposta e se l'hanno già) e le domande degli aggiornamenti precedenti.
  */
-export const AGENT_TASK_UPDATE_FACTS_SCHEMA_VERSION = 4;
+export const AGENT_TASK_UPDATE_FACTS_SCHEMA_VERSION = 5;
 
-const messageItemSchema = z.strictObject({
+const messageShape = {
   ref: z.string().regex(AGENT_TASK_MESSAGE_REF),
   /** Identificativo del messaggio: serve solo al codice per registrare la risposta; il modello usa il riferimento. */
   noteId: z.uuid(),
@@ -730,7 +766,17 @@ const messageItemSchema = z.strictObject({
   expectsAnswer: z.boolean(),
   /** Ha già una risposta registrata. */
   answered: z.boolean(),
-});
+};
+
+const updateShape = {
+  ref: z.string().regex(AGENT_TASK_UPDATE_REF),
+  at: instant,
+  summary: limitedText(IL.updateText),
+  nextStep: limitedText(IL.updateText),
+  suggestedStatus: z.enum(AGENT_TASK_SUGGESTED_STATUSES),
+  /** Le domande che quell'aggiornamento faceva al proprietario. */
+  questions: z.array(limitedText(IL.updateQuestion)).max(IL.updateQuestions),
+};
 
 const factsShapeV3 = {
   today: factsShapeV1.today,
@@ -742,24 +788,12 @@ const factsShapeV3 = {
     total: count,
     /** Messaggi in attesa di risposta, in tutto (anche quelli non inviati per il tetto). */
     waiting: count,
-    items: z.array(messageItemSchema).max(IL.notes),
+    items: z.array(z.strictObject(messageShape)).max(IL.notes),
   }),
   updates: z.strictObject({
     /** Aggiornamenti completati con i controlli superati, in tutto. */
     total: count,
-    items: z
-      .array(
-        z.strictObject({
-          ref: z.string().regex(AGENT_TASK_UPDATE_REF),
-          at: instant,
-          summary: limitedText(IL.updateText),
-          nextStep: limitedText(IL.updateText),
-          suggestedStatus: z.enum(AGENT_TASK_SUGGESTED_STATUSES),
-          /** Le domande che quell'aggiornamento faceva al proprietario. */
-          questions: z.array(limitedText(IL.updateQuestion)).max(IL.updateQuestions),
-        }),
-      )
-      .max(IL.updates),
+    items: z.array(z.strictObject(updateShape)).max(IL.updates),
   }),
   link: factsShapeV1.link,
   emailRecipients: emailRecipientsShape,
@@ -848,31 +882,66 @@ const subtasksShape = z.strictObject({
   }),
 });
 
+type SubtasksFactsShape = MessagesFactsShape & { agentKey: AgentTaskAgentKey; subtasks: z.output<typeof subtasksShape> };
+
+function refineSubtasks(value: SubtasksFactsShape, ctx: z.RefinementCtx): void {
+  refineMessages(value, ctx);
+  const { subtasks } = value;
+  if (subtasks.canPropose && (value.agentKey !== 'ceo' || subtasks.parent !== null)) {
+    ctx.addIssue({ code: 'custom', path: ['subtasks', 'canPropose'], message: 'Propone sotto-compiti solo il CEO su un compito principale' });
+  }
+  if (subtasks.canPropose !== (subtasks.proposalsRemainingToday !== null)) {
+    ctx.addIssue({ code: 'custom', path: ['subtasks', 'proposalsRemainingToday'], message: 'Tetto rimasto solo con le proposte' });
+  }
+  if (subtasks.parent !== null && subtasks.children.total > 0) {
+    ctx.addIssue({ code: 'custom', path: ['subtasks', 'children'], message: 'Un sotto-compito non ha figli' });
+  }
+  if (subtasks.children.items.length > subtasks.children.total) {
+    ctx.addIssue({ code: 'custom', path: ['subtasks', 'children', 'total'], message: 'Totale minore degli elencati' });
+  }
+  subtasks.children.items.forEach((item, index) => {
+    if (item.ref !== `S${index + 1}`) ctx.addIssue({ code: 'custom', path: ['subtasks', 'children', 'items', index, 'ref'], message: 'Riferimenti in fila' });
+  });
+}
+
+/** Dati degli aggiornamenti scritti dal 14 al 15/12/2026 (puntata 88): sotto-compiti, senza i dati della chiusura proposta. */
+export const agentTaskUpdateFactsV4Schema = z
+  .strictObject({ schemaVersion: z.literal(4), ...factsShapeV3, subtasks: subtasksShape })
+  .superRefine(refineSubtasks);
+export type AgentTaskUpdateFactsV4 = z.output<typeof agentTaskUpdateFactsV4Schema>;
+
 export const agentTaskUpdateFactsSchema = z
   .strictObject({
     schemaVersion: z.literal(AGENT_TASK_UPDATE_FACTS_SCHEMA_VERSION),
     ...factsShapeV3,
+    messages: z.strictObject({
+      total: count,
+      waiting: count,
+      items: z
+        .array(
+          z.strictObject({
+            ...messageShape,
+            /** Con questo messaggio il proprietario ha risposto «non ancora» a una chiusura proposta: dice che cosa manca. */
+            declinesClosure: z.boolean(),
+          }),
+        )
+        .max(IL.notes),
+    }),
+    updates: z.strictObject({
+      total: count,
+      items: z
+        .array(
+          z.strictObject({
+            ...updateShape,
+            /** Rapporto dell'aggiornamento: solo per il rimando dell'interfaccia, il modello usa il riferimento. */
+            reportId: z.uuid(),
+          }),
+        )
+        .max(IL.updates),
+    }),
     subtasks: subtasksShape,
   })
-  .superRefine((value, ctx) => {
-    refineMessages(value, ctx);
-    const { subtasks } = value;
-    if (subtasks.canPropose && (value.agentKey !== 'ceo' || subtasks.parent !== null)) {
-      ctx.addIssue({ code: 'custom', path: ['subtasks', 'canPropose'], message: 'Propone sotto-compiti solo il CEO su un compito principale' });
-    }
-    if (subtasks.canPropose !== (subtasks.proposalsRemainingToday !== null)) {
-      ctx.addIssue({ code: 'custom', path: ['subtasks', 'proposalsRemainingToday'], message: 'Tetto rimasto solo con le proposte' });
-    }
-    if (subtasks.parent !== null && subtasks.children.total > 0) {
-      ctx.addIssue({ code: 'custom', path: ['subtasks', 'children'], message: 'Un sotto-compito non ha figli' });
-    }
-    if (subtasks.children.items.length > subtasks.children.total) {
-      ctx.addIssue({ code: 'custom', path: ['subtasks', 'children', 'total'], message: 'Totale minore degli elencati' });
-    }
-    subtasks.children.items.forEach((item, index) => {
-      if (item.ref !== `S${index + 1}`) ctx.addIssue({ code: 'custom', path: ['subtasks', 'children', 'items', index, 'ref'], message: 'Riferimenti in fila' });
-    });
-  });
+  .superRefine(refineSubtasks);
 export type AgentTaskUpdateFacts = z.output<typeof agentTaskUpdateFactsSchema>;
 export type AgentTaskUpdateMessageFact = AgentTaskUpdateFacts['messages']['items'][number];
 export type AgentTaskSubtaskFact = AgentTaskUpdateFacts['subtasks']['children']['items'][number];
@@ -889,26 +958,27 @@ export const AGENT_TASK_UPDATE_DATA_GROUPS = [
 ] as (keyof AgentTaskUpdateFacts)[];
 export type AgentTaskUpdateDataGroup = keyof AgentTaskUpdateFacts;
 
-/** Dati salvati di qualunque versione (per rileggere gli aggiornamenti scritti prima delle puntate 85, 87 e 88). */
+/** Dati salvati di qualunque versione (per rileggere gli aggiornamenti scritti prima delle puntate 85, 87, 88 e 91). */
 export const agentTaskUpdateStoredFactsSchema = z.discriminatedUnion('schemaVersion', [
   agentTaskUpdateFactsV1Schema,
   agentTaskUpdateFactsV2Schema,
   agentTaskUpdateFactsV3Schema,
+  agentTaskUpdateFactsV4Schema,
   agentTaskUpdateFactsSchema,
 ]);
 export type AgentTaskUpdateStoredFacts = z.output<typeof agentTaskUpdateStoredFactsSchema>;
 
-/** Messaggi inviati in un aggiornamento (dati delle versioni 3 e 4; le versioni precedenti non li hanno). */
-export function agentTaskUpdateMessagesOf(facts: unknown): AgentTaskUpdateMessageFact[] {
+/** Messaggi inviati in un aggiornamento (dati dalla versione 3 in poi; le versioni precedenti non li hanno). */
+export function agentTaskUpdateMessagesOf(facts: unknown): AgentTaskUpdateFactsV3['messages']['items'] {
   const parsed = agentTaskUpdateStoredFactsSchema.safeParse(facts);
   if (!parsed.success || parsed.data.schemaVersion < 3) return [];
-  return (parsed.data as AgentTaskUpdateFactsV3 | AgentTaskUpdateFacts).messages.items;
+  return (parsed.data as AgentTaskUpdateFactsV3 | AgentTaskUpdateFactsV4 | AgentTaskUpdateFacts).messages.items;
 }
 
-/** Sotto-compiti nei dati inviati (solo versione 4): null per i dati scritti prima della puntata 88. */
+/** Sotto-compiti nei dati inviati (dalla versione 4): null per i dati scritti prima della puntata 88. */
 export function agentTaskSubtasksOf(facts: unknown): AgentTaskUpdateFacts['subtasks'] | null {
-  const parsed = agentTaskUpdateFactsSchema.safeParse(facts);
-  return parsed.success ? parsed.data.subtasks : null;
+  const parsed = agentTaskUpdateStoredFactsSchema.safeParse(facts);
+  return parsed.success && 'subtasks' in parsed.data ? parsed.data.subtasks : null;
 }
 
 
@@ -924,6 +994,12 @@ export const AGENT_TASK_UPDATE_LIMITS = {
   /** Risposte ai messaggi del proprietario (puntata 87). */
   replies: 5,
   reply: 800,
+  /** Chiusura proposta (puntata 91): che cosa risulta fatto, coi riferimenti, e che cosa resta aperto. */
+  closureResults: 5,
+  closureResult: 300,
+  closureRefs: 3,
+  closureLeftOpen: 5,
+  closureOpenItem: 300,
 } as const;
 const OL = AGENT_TASK_UPDATE_LIMITS;
 
@@ -989,6 +1065,32 @@ export const agentTaskSubtaskProposalSchema = z.strictObject({
 });
 export type AgentTaskSubtaskProposal = z.output<typeof agentTaskSubtaskProposalSchema>;
 
+/**
+ * Chiusura proposta dall'agente (puntata 91): presente se e solo se `suggestedStatus` è `da_chiudere`. Ogni risultato cita
+ * da 1 a 3 dati ricevuti: messaggi del proprietario («M1»), sotto-compiti («S1»), aggiornamenti precedenti («U1»). Non
+ * chiude nulla: decide il proprietario.
+ */
+export const agentTaskClosureSchema = z.strictObject({
+  results: reportLimitedArray(
+    z.strictObject({
+      text: reportPlainText(OL.closureResult, 'Che cosa risulta fatto, solo dai dati ricevuti.'),
+      refs: reportLimitedArray(
+        z.string().describe('Un riferimento dei dati ricevuti: M1 (messaggio), S1 (sotto-compito) o U1 (aggiornamento precedente).'),
+        OL.closureRefs,
+        'Dove si vede nei dati ricevuti, almeno un riferimento.',
+      ).refine((refs) => refs.length >= 1, 'Serve almeno un riferimento'),
+    }),
+    OL.closureResults,
+    'Che cosa risulta fatto, almeno una voce.',
+  ).refine((results) => results.length >= 1, 'Serve almeno un risultato'),
+  leftOpen: reportLimitedArray(
+    reportPlainText(OL.closureOpenItem, 'Una cosa che resta aperta se il compito si chiude adesso.'),
+    OL.closureLeftOpen,
+    'Che cosa resta aperto; elenco vuoto se nulla.',
+  ),
+});
+export type AgentTaskClosure = z.output<typeof agentTaskClosureSchema>;
+
 const agentTaskUpdateOutputObject = z.strictObject({
   summary: reportPlainText(OL.summary, 'Sintesi dello stato del compito in italiano.'),
   progress: reportPlainText(OL.progress, 'Avanzamento: che cosa risulta fatto e che cosa manca, solo dai dati ricevuti.'),
@@ -1012,10 +1114,13 @@ const agentTaskUpdateOutputObject = z.strictObject({
     AGENT_TASK_SUBTASK_MAX_PROPOSALS,
     'Sotto-compiti da proporre al proprietario per altri reparti, al più 2; solo se subtasks.canPropose è vero, altrimenti elenco vuoto.',
   ),
+  closure: agentTaskClosureSchema
+    .nullable()
+    .describe('Proposta di chiusura: obbligatoria se suggestedStatus è da_chiudere, null in ogni altro caso.'),
 });
 
 /** Due risposte allo stesso messaggio sono un errore di forma: la risposta del modello non vale (`OUTPUT_INVALID`). */
-export const agentTaskUpdateOutputSchema = agentTaskUpdateOutputObject.superRefine((value, ctx) => {
+function refineReplies(value: z.output<typeof agentTaskUpdateOutputObject>, ctx: z.RefinementCtx): void {
   const seen = new Set<string>();
   value.replies.forEach((reply, index) => {
     if (seen.has(reply.messageRef)) {
@@ -1023,12 +1128,24 @@ export const agentTaskUpdateOutputSchema = agentTaskUpdateOutputObject.superRefi
     }
     seen.add(reply.messageRef);
   });
+  if (value.closure !== null && value.suggestedStatus !== 'da_chiudere') {
+    ctx.addIssue({ code: 'custom', path: ['closure'], message: 'La proposta di chiusura c’è solo con «da chiudere»' });
+  }
+}
+
+/** Forma chiesta al modello: con `da_chiudere` la proposta di chiusura è obbligatoria, altrimenti vietata (puntata 91). */
+export const agentTaskUpdateOutputSchema = agentTaskUpdateOutputObject.superRefine((value, ctx) => {
+  refineReplies(value, ctx);
+  if (value.closure === null && value.suggestedStatus === 'da_chiudere') {
+    ctx.addIssue({ code: 'custom', path: ['closure'], message: 'Con «da chiudere» serve la proposta di chiusura' });
+  }
 });
 export type AgentTaskUpdateOutput = z.output<typeof agentTaskUpdateOutputSchema>;
 
 /**
  * Risposte salvate di qualunque epoca: quelle scritte prima della puntata 85 non hanno `proposedEmail`, che vale null;
- * quelle scritte prima della puntata 87 non hanno `replies`, che vale un elenco vuoto. Si usa solo per rileggere; al
+ * quelle scritte prima della puntata 87 non hanno `replies`, che vale un elenco vuoto; quelle scritte prima della
+ * puntata 91 non hanno `closure`, che vale null anche con `da_chiudere` (e allora non è una proposta di chiusura). Si usa solo per rileggere; al
  * modello va `agentTaskUpdateOutputSchema`.
  */
 export const agentTaskUpdateStoredOutputSchema = z.preprocess((value) => {
@@ -1037,8 +1154,9 @@ export const agentTaskUpdateStoredOutputSchema = z.preprocess((value) => {
   if (!('proposedEmail' in out)) out = { ...out, proposedEmail: null };
   if (!('replies' in out)) out = { ...out, replies: [] };
   if (!('proposedSubtasks' in out)) out = { ...out, proposedSubtasks: [] };
+  if (!('closure' in out)) out = { ...out, closure: null };
   return out;
-}, agentTaskUpdateOutputSchema);
+}, agentTaskUpdateOutputObject.superRefine(refineReplies));
 
 export function isAgentTaskUpdateOutput(output: object): output is AgentTaskUpdateOutput {
   return 'suggestedStatus' in output && 'nextStep' in output && 'obstacles' in output;
@@ -1057,6 +1175,10 @@ export const AGENT_TASK_UPDATE_CHECK_KINDS = [
   'reply_refs',
   'questions_answered',
   'subtasks_allowed',
+  // chiusura proposta (puntata 91)
+  'closure_refs',
+  'closure_subtasks',
+  'closure_messages',
 ] as const;
 export type AgentTaskUpdateCheckKind = (typeof AGENT_TASK_UPDATE_CHECK_KINDS)[number];
 export const AGENT_TASK_UPDATE_GRAVE_ERRORS = [
@@ -1068,8 +1190,8 @@ export const AGENT_TASK_UPDATE_GRAVE_ERRORS = [
   'SUBTASKS_NOT_ALLOWED',
 ] as const;
 export type AgentTaskUpdateGraveError = (typeof AGENT_TASK_UPDATE_GRAVE_ERRORS)[number];
-/** Avvisi (puntata 87): non tolgono affidabilità all'aggiornamento. */
-export const AGENT_TASK_UPDATE_WARNINGS = ['QUESTION_UNANSWERED'] as const;
+/** Avvisi (puntate 87 e 91): non tolgono affidabilità all'aggiornamento. */
+export const AGENT_TASK_UPDATE_WARNINGS = ['QUESTION_UNANSWERED', 'CLOSURE_WITH_OPEN_SUBTASKS', 'CLOSURE_WITH_WAITING_MESSAGES'] as const;
 export type AgentTaskUpdateWarning = (typeof AGENT_TASK_UPDATE_WARNINGS)[number];
 const CODE_OF: Readonly<Record<AgentTaskUpdateCheckKind, AgentTaskUpdateGraveError | AgentTaskUpdateWarning>> = {
   numbers: 'INVENTED_NUMBER',
@@ -1079,6 +1201,9 @@ const CODE_OF: Readonly<Record<AgentTaskUpdateCheckKind, AgentTaskUpdateGraveErr
   reply_refs: 'UNKNOWN_REF',
   questions_answered: 'QUESTION_UNANSWERED',
   subtasks_allowed: 'SUBTASKS_NOT_ALLOWED',
+  closure_refs: 'UNKNOWN_REF',
+  closure_subtasks: 'CLOSURE_WITH_OPEN_SUBTASKS',
+  closure_messages: 'CLOSURE_WITH_WAITING_MESSAGES',
 };
 const SEVERITY_OF: Readonly<Record<AgentTaskUpdateCheckKind, 'grave' | 'warning'>> = {
   numbers: 'grave',
@@ -1088,6 +1213,9 @@ const SEVERITY_OF: Readonly<Record<AgentTaskUpdateCheckKind, 'grave' | 'warning'
   reply_refs: 'grave',
   questions_answered: 'warning',
   subtasks_allowed: 'grave',
+  closure_refs: 'grave',
+  closure_subtasks: 'warning',
+  closure_messages: 'warning',
 };
 
 /** Controlli salvati. Quelli scritti prima della puntata 87 non hanno `warnings` (vale un elenco vuoto). */
@@ -1115,6 +1243,12 @@ export function agentTaskProposedEmailTexts(output: Pick<AgentTaskUpdateOutput, 
   return email ? [email.subject, email.body, email.reason] : [];
 }
 
+/** Testi della chiusura proposta (risultati e cose aperte); vuoto senza proposta. */
+export function agentTaskClosureTexts(output: Pick<AgentTaskUpdateOutput, 'closure'>): string[] {
+  const closure = output.closure ?? null;
+  return closure ? [...closure.results.map((result) => result.text), ...closure.leftOpen] : [];
+}
+
 /** Testi liberi della risposta (dove si cercano numeri e azioni), email proposta e risposte ai messaggi comprese. */
 export function agentTaskUpdateTexts(output: AgentTaskUpdateOutput): string[] {
   return [
@@ -1127,10 +1261,11 @@ export function agentTaskUpdateTexts(output: AgentTaskUpdateOutput): string[] {
     ...agentTaskProposedEmailTexts(output),
     ...(output.replies ?? []).map((reply) => reply.answer),
     ...(output.proposedSubtasks ?? []).flatMap((proposal) => [proposal.title, proposal.description, proposal.reason]),
+    ...agentTaskClosureTexts(output),
   ];
 }
 
-/** I dati dicono che l'agente può proporre sotto-compiti (solo i dati della versione 4 del CEO su un compito principale). */
+/** I dati dicono che l'agente può proporre sotto-compiti (solo i dati dalla versione 4 del CEO su un compito principale). */
 export function agentTaskCanProposeSubtasks(facts: unknown): boolean {
   return agentTaskSubtasksOf(facts)?.canPropose === true;
 }
@@ -1211,12 +1346,53 @@ export function agentTaskUnansweredMessages(output: Pick<AgentTaskUpdateOutput, 
     .map((message) => message.ref);
 }
 
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
+const itemsAt = (facts: unknown, ...path: string[]): Record<string, unknown>[] => {
+  let current: unknown = facts;
+  for (const key of path) current = isRecord(current) ? current[key] : undefined;
+  return Array.isArray(current) ? current.filter(isRecord) : [];
+};
+
+/**
+ * Riferimenti che una chiusura proposta può citare, risolti dai dati inviati: messaggi («M1»), sotto-compiti («S1») e
+ * aggiornamenti precedenti («U1», con il rapporto dalla versione 5 dei dati).
+ */
+export function agentTaskClosureRefs(facts: unknown): Map<string, Omit<AgentTaskClosureResponse['results'][number]['refs'][number], 'ref'>> {
+  const refs = new Map<string, { kind: 'message' | 'subtask' | 'update'; id: string | null }>();
+  const add = (kind: 'message' | 'subtask' | 'update', items: Record<string, unknown>[], idField: string) => {
+    for (const item of items) {
+      const id = item[idField];
+      if (typeof item.ref === 'string') refs.set(item.ref, { kind, id: typeof id === 'string' ? id : null });
+    }
+  };
+  add('message', itemsAt(facts, 'messages', 'items'), 'noteId');
+  add('subtask', itemsAt(facts, 'subtasks', 'children', 'items'), 'taskId');
+  add('update', itemsAt(facts, 'updates', 'items'), 'reportId');
+  return refs;
+}
+
+/** Riferimenti della chiusura proposta che i dati inviati non hanno, come scritti. */
+export function agentTaskUnknownClosureRefs(output: Pick<AgentTaskUpdateOutput, 'closure'>, facts: unknown): string[] {
+  if (!output.closure) return [];
+  const known = agentTaskClosureRefs(facts);
+  return [...new Set(output.closure.results.flatMap((result) => result.refs).filter((ref) => !known.has(ref)))];
+}
+
+/** Sotto-compiti non conclusi nei dati inviati (solo quelli elencati: gli altri sono solo contati). */
+function openSubtaskRefs(facts: unknown): string[] {
+  return itemsAt(facts, 'subtasks', 'children', 'items').flatMap((item) =>
+    typeof item.ref === 'string' && !(AGENT_TASK_FINAL_STATUSES as readonly unknown[]).includes(item.status) ? [item.ref] : [],
+  );
+}
+
 /**
  * Controlli della risposta sui dati inviati, puri e deterministici (regola 1): numeri che i dati non contengono
  * (`INVENTED_NUMBER`) e azioni affermate (`ACTION_CLAIM`) in tutti i testi, risposte ai messaggi comprese; nell'email
  * condizioni commerciali (`COMMERCIAL_TERMS`) e dati di contatto (`CONTACT_DATA`); una risposta a un messaggio che non è
- * nei dati (`UNKNOWN_REF`). Avviso, che non toglie affidabilità: un messaggio che aspettava una risposta e non l'ha
- * avuta (`QUESTION_UNANSWERED`).
+ * nei dati (`UNKNOWN_REF`), come un riferimento della chiusura proposta che i dati non hanno. Avvisi, che non tolgono
+ * affidabilità: un messaggio che aspettava una risposta e non l'ha avuta (`QUESTION_UNANSWERED`); una chiusura proposta
+ * con sotto-compiti aperti (`CLOSURE_WITH_OPEN_SUBTASKS`) o con messaggi ancora senza risposta
+ * (`CLOSURE_WITH_WAITING_MESSAGES`).
  */
 export function checkAgentTaskUpdate(output: AgentTaskUpdateOutput, facts: unknown): AgentTaskUpdateChecks {
   const texts = agentTaskUpdateTexts(output);
@@ -1230,6 +1406,7 @@ export function checkAgentTaskUpdate(output: AgentTaskUpdateOutput, facts: unkno
         obstacles: output.obstacles,
         replies,
         proposedSubtasks: output.proposedSubtasks ?? [],
+        ...(output.closure ? { closureResults: output.closure.results, closureLeftOpen: output.closure.leftOpen } : {}),
       }),
     ),
     resultOf('actions', eveningReportActionClaims(texts, JSON.stringify(facts))),
@@ -1243,9 +1420,13 @@ export function checkAgentTaskUpdate(output: AgentTaskUpdateOutput, facts: unkno
         ? (output.proposedSubtasks ?? []).map((proposal) => proposal.title)
         : [],
     ),
+    resultOf('closure_refs', agentTaskUnknownClosureRefs(output, facts)),
+    resultOf('closure_subtasks', output.closure ? openSubtaskRefs(facts) : []),
+    resultOf('closure_messages', output.closure ? agentTaskUnansweredMessages(output, facts) : []),
   ];
   const failed = results.filter((result) => !result.passed);
-  const graveErrors = failed.filter((result) => result.severity === 'grave').map((result) => CODE_OF[result.check] as AgentTaskUpdateGraveError);
+  // Due controlli possono dare lo stesso codice (`UNKNOWN_REF`): ogni codice una volta sola.
+  const graveErrors = [...new Set(failed.filter((result) => result.severity === 'grave').map((result) => CODE_OF[result.check] as AgentTaskUpdateGraveError))];
   const warnings = failed.filter((result) => result.severity === 'warning').map((result) => CODE_OF[result.check] as AgentTaskUpdateWarning);
   return { results, graveErrors, warnings, passed: graveErrors.length === 0 };
 }

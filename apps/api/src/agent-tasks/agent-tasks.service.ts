@@ -3,6 +3,8 @@ import {
   agentTaskUpdateTaskKey,
   type AgentTaskAgentKey,
   type AgentTaskChildResponse,
+  type AgentTaskClosureAcceptRequest,
+  type AgentTaskClosureDeclineRequest,
   type AgentTaskCreateRequest,
   type AgentTaskDelegationResponse,
   type AgentTaskDetailResponse,
@@ -47,6 +49,7 @@ import {
   REASON_REQUIRED_STATUSES,
 } from '@iconweave/core';
 import {
+  acceptAgentTaskClosure,
   addAgentTaskNote,
   AgentTaskError,
   agentTaskHistory,
@@ -69,7 +72,9 @@ import {
   countProposedAgentTasks,
   countAgentTaskChildren,
   createAgentTask,
+  declineAgentTaskClosure,
   delegationOutcomesOfTasks,
+  inArray,
   isNull,
   listAgentTaskChildren,
   desc,
@@ -82,7 +87,9 @@ import {
   listHeartbeatVersions,
   loadAgentTask,
   loadHeartbeatSkips,
+  pendingAgentTaskClosures,
   proposalsOfTasks,
+  readAgentTaskClosureDetail,
   readAgentTaskDelegations,
   readAgentTaskSpending,
   schema,
@@ -159,7 +166,7 @@ export class AgentTasksService {
     const ids = rows.map((row) => row.id);
     const now = this.clock.now();
     const ceoIds = rows.filter((row) => row.origin === 'ceo').map((row) => row.id);
-    const [titles, notes, waiting, spending, updates, proposals, delegations, childCounts] = await Promise.all([
+    const [titles, notes, waiting, spending, updates, proposals, delegations, childCounts, closures] = await Promise.all([
       agentTaskLinkTitles(this.db, organizationId, rows),
       countAgentTaskNotes(this.db, organizationId, ids),
       countWaitingMessages(this.db, organizationId, ids),
@@ -168,7 +175,9 @@ export class AgentTasksService {
       proposalsOfTasks(this.db, organizationId, ceoIds),
       readAgentTaskDelegations(this.db, { organizationId, taskIds: ceoIds, now }),
       countAgentTaskChildren(this.db, organizationId, ids),
+      pendingAgentTaskClosures(this.db, organizationId, ids),
     ]);
+    const closurePending = new Set(closures.map((closure) => closure.taskId));
     return rows.map((row) => {
       const link = agentTaskLinkOf(row);
       const spent = spending.get(row.id) ?? EMPTY_SPENDING;
@@ -203,11 +212,15 @@ export class AgentTasksService {
         delegation: delegationOf(row, delegations.get(row.id)),
         parentTaskId: row.parentTaskId,
         childCounts: childCounts.get(row.id) ?? { total: 0, open: 0, byStatus: { proposed: 0, open: 0, in_progress: 0, blocked: 0, done: 0, rejected: 0, cancelled: 0 } },
+        closurePending: closurePending.has(row.id),
       };
     });
   }
 
   async list(owner: OwnerContext, query: AgentTaskListQuery): Promise<AgentTaskListResponse> {
+    // Chiusure proposte in attesa: lo stesso insieme del riepilogo, dalla stessa regola (nessuna copia in SQL).
+    const closures = query.closure === 'pending' ? await pendingAgentTaskClosures(this.db, owner.organizationId) : null;
+    if (closures?.length === 0) return { items: [], total: 0, limit: query.limit, offset: query.offset };
     const where = and(
       eq(agentTasks.organizationId, owner.organizationId),
       query.status ? eq(agentTasks.status, query.status) : undefined,
@@ -215,6 +228,7 @@ export class AgentTasksService {
       query.origin ? eq(agentTasks.origin, query.origin) : undefined,
       query.waiting === 'true' ? waitingMessagesTaskFilter() : undefined,
       query.parentTaskId ? eq(agentTasks.parentTaskId, query.parentTaskId) : undefined,
+      closures ? inArray(agentTasks.id, closures.map((closure) => closure.taskId)) : undefined,
       query.topLevel === 'true' ? isNull(agentTasks.parentTaskId) : undefined,
     );
     const [rows, [total]] = await Promise.all([
@@ -273,13 +287,14 @@ export class AgentTasksService {
   }
 
   private async detail(organizationId: string, row: AgentTaskRow): Promise<AgentTaskDetailResponse> {
-    const [[base], history, heartbeat, skips, updates, waitingAt] = await Promise.all([
+    const [[base], history, heartbeat, skips, updates, waitingAt, closure] = await Promise.all([
       this.responses(organizationId, [row]),
       agentTaskHistory(this.db, organizationId, row.id),
       latestHeartbeatVersion(this.db, organizationId),
       loadHeartbeatSkips(this.db, organizationId, [row.id]),
       lastAgentTaskUpdates(this.db, organizationId, [row.id]),
       latestWaitingMessages(this.db, organizationId, [row.id]),
+      readAgentTaskClosureDetail(this.db, organizationId, row.id),
     ]);
     const status = row.status as AgentTaskStatus;
     const final = isFinalAgentTaskStatus(status);
@@ -306,6 +321,7 @@ export class AgentTasksService {
         actorUserId: entry.actorUserId,
         actorAgentKey: entry.actorAgentKey,
         createdAt: iso(entry.createdAt),
+        closureReportId: entry.closureReportId,
       })),
       allowedTransitions: AGENT_TASK_TRANSITIONS[status].map((to) => ({ to, reasonRequired: REASON_REQUIRED_STATUSES.includes(to) })),
       editable: !final,
@@ -315,6 +331,7 @@ export class AgentTasksService {
       heartbeat: heartbeatState,
       ...family,
       canHaveChildren: row.parentTaskId === null && !final,
+      closure,
     };
   }
 
@@ -393,6 +410,45 @@ export class AgentTasksService {
     }
   }
 
+  /** Il proprietario accetta la chiusura proposta dall'agente: il compito passa a concluso (puntata 91). */
+  async acceptClosure(owner: OwnerContext, id: string, body: AgentTaskClosureAcceptRequest): Promise<AgentTaskDetailResponse> {
+    await this.load(owner, id);
+    try {
+      const row = await acceptAgentTaskClosure(this.db, {
+        organizationId: owner.organizationId,
+        taskId: id,
+        userId: owner.userId,
+        reportId: body.reportId,
+        expectedVersion: body.expectedVersion,
+        now: this.clock.now(),
+      });
+      if (!row) throw notFound(TASK_NOT_FOUND);
+      return this.detail(owner.organizationId, row);
+    } catch (error) {
+      return mapTaskError(error);
+    }
+  }
+
+  /** «Non ancora»: che cosa manca diventa un messaggio che aspetta una risposta; il compito resta com'è (puntata 91). */
+  async declineClosure(owner: OwnerContext, id: string, body: AgentTaskClosureDeclineRequest): Promise<AgentTaskDetailResponse> {
+    await this.load(owner, id);
+    try {
+      const note = await declineAgentTaskClosure(this.db, {
+        organizationId: owner.organizationId,
+        taskId: id,
+        userId: owner.userId,
+        reportId: body.reportId,
+        expectedVersion: body.expectedVersion,
+        reason: body.reason,
+        now: this.clock.now(),
+      });
+      if (!note) throw notFound(TASK_NOT_FOUND);
+      return this.detail(owner.organizationId, await this.load(owner, id));
+    } catch (error) {
+      return mapTaskError(error);
+    }
+  }
+
   /** Presa in carico di un compito aperto con una delega: una volta sola, irreversibile, con l'audit. */
   async takeOver(owner: OwnerContext, id: string, body: AgentTaskTakeOverRequest): Promise<AgentTaskDetailResponse> {
     await this.load(owner, id);
@@ -417,15 +473,17 @@ export class AgentTasksService {
    * giorni).
    */
   async summary(owner: OwnerContext): Promise<AgentTaskSummaryResponse> {
-    const [proposed, messages] = await Promise.all([
+    const [proposed, messages, closures] = await Promise.all([
       countProposedAgentTasks(this.db, owner.organizationId),
       agentTaskMessageSummary(this.db, owner.organizationId, this.clock.now()),
+      pendingAgentTaskClosures(this.db, owner.organizationId),
     ]);
     return {
       proposed,
       waitingMessages: messages.waiting,
       waitingMessagesOverdue: messages.overdue,
       closedWithoutAnswerRecent: messages.closedRecent,
+      closuresPending: closures.length,
     };
   }
 

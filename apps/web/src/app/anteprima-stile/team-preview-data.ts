@@ -26,6 +26,7 @@ function agent(agentKey: AgentTaskAgentKey, overrides: Partial<AgentOverviewAgen
     subtasks: { openAsChild: 0, parentsWithOpenChildren: 0, openChildrenByAgent: { ...zeroChildren } },
     messages: { waiting: 0, waitingOverThreshold: 0, oldestWaitingAt: null },
     proposalsToDecide: 0,
+    closuresToDecide: 0,
     budget: { limitEur: null, spentEur: '0.0000', reservedEur: '0.0000', committedEur: '0.0000', remainingEur: null, percent: null, crossedThresholds: [], blocked: false },
     delegations: [],
     lastReport: null,
@@ -77,7 +78,8 @@ export const DEMO_TEAM: AgentOverviewResponse = {
         finishedAt: '2026-12-13T09:00:40.000Z',
         agentTaskId: '00000000-0000-4000-8000-0000000000c1',
       },
-      signals: ['BUDGET_NEAR', 'MESSAGES_WAITING_24H'],
+      closuresToDecide: 1,
+      signals: ['BUDGET_NEAR', 'MESSAGES_WAITING_24H', 'CLOSURES_TO_DECIDE'],
     }),
     agent('cmo', {
       tasks: { byStatus: { ...zeroStatuses, open: 1, blocked: 1, in_progress: 1 }, notFinal: 3 },

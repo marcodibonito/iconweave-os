@@ -16,8 +16,8 @@ export type AgentOverviewDepartment = (typeof AGENT_OVERVIEW_DEPARTMENTS)[number
 
 /**
  * Segnali, in ordine fisso (lo stesso della pagina): agente disattivato, senza modello, fermo per il tetto, vicino al tetto,
- * compiti bloccati, messaggi in attesa da oltre la soglia, proposte del CEO da decidere, battito che salta, delega
- * sospesa, delega scaduta.
+ * compiti bloccati, messaggi in attesa da oltre la soglia, proposte del CEO da decidere, chiusure proposte da decidere,
+ * battito che salta, delega sospesa, delega scaduta.
  */
 export const AGENT_OVERVIEW_SIGNALS = [
   'AGENT_INACTIVE',
@@ -27,6 +27,7 @@ export const AGENT_OVERVIEW_SIGNALS = [
   'TASKS_BLOCKED',
   'MESSAGES_WAITING_24H',
   'PROPOSALS_TO_DECIDE',
+  'CLOSURES_TO_DECIDE',
   'HEARTBEAT_SKIPPING',
   'DELEGATION_SUSPENDED',
   'DELEGATION_EXPIRED',
@@ -40,9 +41,9 @@ export const AGENT_OVERVIEW_BUDGET_NEAR_PERCENT = 80;
 
 /**
  * Motivi di salto del battito che non chiedono nulla al proprietario: «nulla di nuovo» (il compito è fermo e l'agente
- * ha già risposto da poco) e «aggiornamento già in corso». Gli altri motivi (arresto, tetti, modello, delega) sì.
+ * ha già risposto da poco), «aggiornamento già in corso» e «chiusura da decidere», che ha già il suo segnale. Gli altri motivi (arresto, tetti, modello, delega) sì.
  */
-export const AGENT_OVERVIEW_QUIET_SKIP_CODES: readonly HeartbeatSkipCode[] = ['NOTHING_NEW', 'UPDATE_PENDING'];
+export const AGENT_OVERVIEW_QUIET_SKIP_CODES: readonly HeartbeatSkipCode[] = ['NOTHING_NEW', 'UPDATE_PENDING', 'CLOSURE_PENDING'];
 
 /** Fatti di un agente che bastano per i segnali. */
 export interface AgentOverviewSignalFacts {
@@ -60,6 +61,8 @@ export interface AgentOverviewSignalFacts {
   messagesWaitingOverThreshold: number;
   /** Compiti proposti dal CEO da accettare o rifiutare (contano solo sulla scheda del CEO). */
   proposalsToDecide: number;
+  /** Chiusure proposte dall'agente sui suoi compiti, in attesa del proprietario (puntata 91). */
+  closuresToDecide: number;
   /** Salti del battito in corso sui compiti dell'agente, per motivo. */
   heartbeatSkips: readonly { code: string; count: number }[];
   /** Stato delle deleghe che riguardano l'agente: null = in regola, altrimenti il motivo. */
@@ -77,6 +80,7 @@ export function agentOverviewSignals(facts: AgentOverviewSignalFacts): AgentOver
   if (facts.blockedTasks > 0) found.add('TASKS_BLOCKED');
   if (facts.messagesWaitingOverThreshold > 0) found.add('MESSAGES_WAITING_24H');
   if (facts.agentKey === AGENT_OVERVIEW_COORDINATOR && facts.proposalsToDecide > 0) found.add('PROPOSALS_TO_DECIDE');
+  if (facts.closuresToDecide > 0) found.add('CLOSURES_TO_DECIDE');
   if (facts.heartbeatSkips.some((skip) => skip.count > 0 && !(AGENT_OVERVIEW_QUIET_SKIP_CODES as readonly string[]).includes(skip.code))) {
     found.add('HEARTBEAT_SKIPPING');
   }

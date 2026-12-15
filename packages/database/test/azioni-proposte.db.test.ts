@@ -67,6 +67,7 @@ const OUTPUT: AgentTaskUpdateOutput = {
   obstacles: [],
   suggestedStatus: 'continua',
   suggestedStatusReason: 'Va avanti.',
+  closure: null,
   proposedEmail: null,
   replies: [],
   proposedSubtasks: [],
@@ -383,7 +384,7 @@ describe('destinatari ammessi', () => {
   it('i dati del compito: destinatari solo col permesso, mai indirizzi né nomi', async () => {
     const on = await task(A);
     const facts = await readAgentTaskUpdateFacts(db, { organizationId: A.org, now: T0, agentTaskId: on.id, agentKey: 'cmo' });
-    expect(facts.schemaVersion).toBe(4);
+    expect(facts.schemaVersion).toBe(5);
     expect(facts.emailRecipients.items).toEqual([{ ref: 'R1', role: 'email del lead' }]);
     expect(JSON.stringify(facts)).not.toMatch(/@|nuovo\.example/);
     const off = await task(A, { mayProposeEmail: false });

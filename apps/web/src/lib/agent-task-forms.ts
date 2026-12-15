@@ -6,6 +6,10 @@ import {
   AGENT_TASK_LINK_KINDS,
   type AgentTaskAcceptInput,
   agentTaskAcceptSchema,
+  type AgentTaskClosureAcceptInput,
+  agentTaskClosureAcceptSchema,
+  type AgentTaskClosureDeclineInput,
+  agentTaskClosureDeclineSchema,
   type AgentTaskCreateInput,
   agentTaskCreateSchema,
   type AgentTaskHeartbeatUpdateInput,
@@ -139,6 +143,20 @@ export const agentTaskNoteSpec: FormSpec<AgentTaskNoteCreateRequest> = {
   },
 };
 
+/** Chiusura proposta accettata (puntata 91): la proposta e la versione mostrate dalla pagina. */
+export const agentTaskClosureAcceptSpec: FormSpec<AgentTaskClosureAcceptInput> = {
+  fields: [],
+  schema: agentTaskClosureAcceptSchema,
+  read: (form) => ({ reportId: text(form, 'reportId').trim(), expectedVersion: versionOf(form) }),
+};
+
+/** «Non ancora»: la proposta, la versione e che cosa manca (obbligatorio). */
+export const agentTaskClosureDeclineSpec: FormSpec<AgentTaskClosureDeclineInput> = {
+  fields: ['reason'],
+  schema: agentTaskClosureDeclineSchema,
+  read: (form) => ({ reportId: text(form, 'reportId').trim(), expectedVersion: versionOf(form), reason: text(form, 'reason') }),
+};
+
 /** Battito: acceso o spento, intervallo scelto (nessuno predefinito), motivo; la versione letta (0 se mai impostato). */
 export const agentTaskHeartbeatSpec: FormSpec<AgentTaskHeartbeatUpdateInput> = {
   fields: ['enabled', 'interval', 'reason'],
@@ -161,5 +179,7 @@ export const AGENT_TASK_FORM_SPECS = {
   agentTaskAccept: agentTaskAcceptSpec,
   agentTaskTakeOver: agentTaskTakeOverSpec,
   agentTaskNote: agentTaskNoteSpec,
+  agentTaskClosureAccept: agentTaskClosureAcceptSpec,
+  agentTaskClosureDecline: agentTaskClosureDeclineSpec,
   agentTaskHeartbeat: agentTaskHeartbeatSpec,
 } as const;

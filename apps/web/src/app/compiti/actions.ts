@@ -14,7 +14,7 @@ import {
 } from '@iconweave/contracts';
 import { redirect } from 'next/navigation';
 import { reportTask } from '../../lib/agent-report-labels';
-import { agentTaskAcceptSpec, agentTaskCreateSpec, agentTaskFieldOf, agentTaskHeartbeatSpec, agentTaskNoteSpec, agentTaskTakeOverSpec, agentTaskTransitionSpec, agentTaskUpdateSpec } from '../../lib/agent-task-forms';
+import { agentTaskAcceptSpec, agentTaskClosureAcceptSpec, agentTaskClosureDeclineSpec, agentTaskCreateSpec, agentTaskFieldOf, agentTaskHeartbeatSpec, agentTaskNoteSpec, agentTaskTakeOverSpec, agentTaskTransitionSpec, agentTaskUpdateSpec } from '../../lib/agent-task-forms';
 import { AGENT_TASK_STATUS, agentTaskHref, HEARTBEAT_HREF } from '../../lib/agent-task-labels';
 import { apiSend } from '../../lib/api-data';
 import { text } from '../../lib/crm-forms';
@@ -112,6 +112,36 @@ export async function addAgentTaskNote(id: string, form: FormData): Promise<Form
   }
   refreshPages();
   return success('Messaggio aggiunto.');
+}
+
+/**
+ * Decisione sulla chiusura proposta (puntata 91): proposta e versione sono quelle mostrate. Se nel frattempo la proposta non
+ * aspetta più o il compito è cambiato si ricarica la scheda e lo si dice, senza riprovare.
+ */
+async function decideClosure(id: string, form: FormData, decision: 'accept' | 'decline'): Promise<FormState> {
+  if (!UUID.test(id)) return formError('Compito non valido.');
+  const path = `/tasks/${encodeURIComponent(id)}/closure/${decision}`;
+  const result =
+    decision === 'accept'
+      ? await submitForm<AgentTaskDetailResponse>(agentTaskClosureAcceptSpec, form, path, 'POST')
+      : await submitForm<AgentTaskDetailResponse>(agentTaskClosureDeclineSpec, form, path, 'POST');
+  if (!result.ok) {
+    taskConflict(id, result.code, 'chiuso');
+    const esito = result.code === 'AGENT_TASK_CLOSURE_NOT_PENDING' ? 'chiusura-non-in-attesa' : result.code === 'AGENT_TASK_TRANSITION_NOT_ALLOWED' ? 'chiusura-bloccato' : null;
+    if (esito === null) return result.state;
+    refreshPages();
+    redirect(`${agentTaskHref(id)}?esito=${esito}`);
+  }
+  refreshPages();
+  redirect(`${agentTaskHref(id)}?esito=${decision === 'accept' ? 'chiusura-accettata' : 'chiusura-rimandata'}`);
+}
+
+export async function acceptAgentTaskClosure(id: string, form: FormData): Promise<FormState> {
+  return decideClosure(id, form, 'accept');
+}
+
+export async function declineAgentTaskClosure(id: string, form: FormData): Promise<FormState> {
+  return decideClosure(id, form, 'decline');
 }
 
 /** «Chiedi un aggiornamento adesso»: il compito è quello della scheda, l'agente quello di adesso (legati con `bind`). */

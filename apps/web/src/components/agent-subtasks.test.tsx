@@ -70,7 +70,7 @@ describe('chiusura di un padre con figli aperti', () => {
     expect(renderToStaticMarkup(<OpenChildrenNotice task={DEMO_SUBTASK_PARENT} to="cancelled" />)).toContain('restano aperti');
     expect(renderToStaticMarkup(<OpenChildrenNotice task={DEMO_SUBTASK_PARENT} to="blocked" />)).toBe('');
     expect(renderToStaticMarkup(<OpenChildrenNotice task={DEMO_SUBTASK_CHILD} to="done" />)).toBe('');
-    expect(closeWithOpenChildrenText('done', 1)).toMatch(/^Questo sotto-compito resta aperto/);
+    expect(closeWithOpenChildrenText('done', 1)).toMatch(/^Questo sotto-compito resta aperto.* non lo chiude e non lo ferma/);
   });
 });
 
