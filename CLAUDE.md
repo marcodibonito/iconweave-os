@@ -2659,8 +2659,22 @@ CEO in cima, la fascia dei legami e una scheda per reparto con i rimandi alle pa
 `?stato=…`, `?attesa=true`, modello, spesa, deleghe, battito, ultimo rapporto), linee in CSS solo da 70rem di riquadro,
 aggiornamento in tempo reale; etichette in `lib/agent-overview-labels.ts`, componenti in `components/agent-overview.tsx`;
 demo in `/anteprima-stile`.
-Prove: 4939 senza database (core 1074, governor 172, contratti 593, database 70, integrations 366, API 139, worker 196,
-interfaccia 2329), 2385 su PostgreSQL reale (database 990, integrations 206, API 881, worker 308). Tutto il resto indicato qui
+Prove più veloci (14/12/2026, Prompt 1 della puntata 90; domanda del proprietario sulla durata della CI, circa 15
+minuti, 10 dei quali di prove su PostgreSQL): `createTestDatabase` (`packages/database/src/testing.ts`) non applica più
+da zero le migrazioni a ogni database usa e getta: copia con `create database … template …` un database modello
+`iw_tpl_<16 hex>` (`testTemplateName`, dai primi 16 caratteri dell'impronta SHA-256 di nome e contenuto di ogni `.sql` e
+di `meta/_journal.json`, `migrationsFingerprint`; cambia una migrazione ⇒ modello nuovo), creato una volta da
+`ensureTestTemplate` sotto il lock consultivo `iconweave:test-template:<nome>` con ricontrollo dello stato; segno di
+«pronto», per ultimo, `is_template true allow_connections false`; un modello senza segno e senza connessioni si rifà,
+con connessioni si aspetta al più 180 s; copia ritentata su `55006` al più 40 volte; una verifica per processo; il nome
+`iw_tpl_*` è riservato. Opzione `fromScratch` per chi deve migrare da sé: `migrazioni.db.test.ts`, la prova sotto carico
+e quella con testi ostili (un solo database ciascuna, e non devono lasciare un modello sul server). Pulizia:
+`TEST_TEMPLATE_DATABASE_NAME_PATTERN` (`/^iw_tpl_[0-9a-f]{16}$/`, tipo `test_template`) in
+`packages/core/src/test-database-rules.ts`; `pnpm db:test-cleanup` toglie `is_template` solo dopo la conferma e lo
+rimette se la cancellazione fallisce (`template0` e `template1` mai). CI divisa in lavori paralleli con il controllo
+unico «Esito». In locale `pnpm test:db` da 365 a 209 s.
+Prove: 4948 senza database (core 1083, governor 172, contratti 593, database 70, integrations 366, API 139, worker 196,
+interfaccia 2329), 2394 su PostgreSQL reale (database 998, integrations 206, API 881, worker 309). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.
@@ -2799,7 +2813,8 @@ pnpm backup:setup        # genera la chiave dei backup (AES-256), la scrive in .
                          # solo nel proprio terminale
 pnpm load:thresholds     # approva le soglie della prova sotto carico (docs/capacita/soglie.json, versioni in sola
                          # aggiunta, con motivo); solo nel proprio terminale
-pnpm db:test-cleanup     # elenca i database usa e getta rimasti (iconweave_test_*, iw_load_*, iw_restore_*, iw_sec_*, iw_tmp_*)
+pnpm db:test-cleanup     # elenca i database usa e getta rimasti (iconweave_test_*, iw_load_*, iw_restore_*, iw_sec_*, iw_tmp_*,
+                         # e i modelli iw_tpl_*)
                          # sul server locale di TEST_DATABASE_URL (database postgres, mai il .env); --elenca stampa
                          # soltanto; senza, cancella solo nel proprio terminale dopo «sì», saltando quelli in uso
 pnpm load:test           # prova sotto carico su un database usa e getta iw_load_* (LOAD_TEST_DATABASE_URL verso il
@@ -2829,7 +2844,9 @@ getta per le prove. API e worker leggono `.env` della radice (`node --env-file-i
 `OWNER_TOTP_SECRET` o `OWNER_EMAIL` l'accesso risponde 503. Se le porte 3000 o 3001 sono occupate da altri
 programmi, cambiale in `.env` invece di chiuderli.
 
-CI: GitHub Actions (D02) su ogni PR e su `main`, con typecheck, test e test su PostgreSQL reale. Senza protezione dei
+CI: GitHub Actions (D02) su ogni PR e su `main`, con lavori in parallelo (puntata 90): «Tipi e compilazione», «Prove
+senza database» e «Prove su PostgreSQL (<pacchetto>)» per database, integrations, api e worker, ognuno col suo
+PostgreSQL; il controllo da guardare è **«Esito»**, che fallisce se un lavoro qualunque non riesce. Senza protezione dei
 branch la CI non blocca il merge: controllarla prima di ogni merge.
 
 Test: Vitest (base progettuale). Non simulare il Governor: è puro. API e worker si provano su PostgreSQL reale,

@@ -53,6 +53,9 @@ describe('motivi possibili delle evidenze del sistema', () => {
 
   it('i motivi osservati con fatti generati sono esattamente quelli scritti', () => {
     const observed = new Map<string, Set<string>>();
+    // Le violazioni si raccolgono e si controllano una volta sola: un `expect` per ogni esito (centinaia di migliaia)
+    // portava la prova vicino al limite di 5 secondi, e oltre sulle macchine della CI più lente.
+    const wrong = new Set<string>();
     const next = generator(83);
     for (let round = 0; round < 15_000; round += 1) {
       const facts = randomFacts(next);
@@ -60,16 +63,17 @@ describe('motivi possibili delle evidenze del sistema', () => {
         for (const result of evaluateGateEvidence(gate, facts)) {
           if (result.kind !== 'system') continue;
           if (result.outcome === 'met') {
-            expect(result.reason).toBeNull();
+            if (result.reason !== null) wrong.add(`${result.code}: soddisfatta con il motivo ${result.reason}`);
             continue;
           }
-          expect(result.reason).not.toBeNull();
+          if (result.reason === null) wrong.add(`${result.code}: ${result.outcome} senza motivo`);
           const set = observed.get(result.code) ?? new Set<string>();
           set.add(result.reason ?? '');
           observed.set(result.code, set);
         }
       }
     }
+    expect([...wrong]).toEqual([]);
     for (const code of systemCodes()) {
       expect([...(observed.get(code) ?? [])].sort(), code).toEqual([...(GATE_SYSTEM_EVIDENCE_REASONS[code] ?? [])].sort());
     }

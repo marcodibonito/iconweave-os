@@ -978,6 +978,22 @@ Stato: deciso dal proprietario.
   - Quando D04 sarà decisa, `POST /actions` riceverà le richieste degli agenti con il loro token e passerà dal Governor e
     dal Tool Gateway come ogni altra azione.
 
+## Prove più veloci (14 dicembre 2026)
+
+Stato: realizzata (puntata 90); tempi della CI nuova non ancora osservati.
+
+- **Contesto.** La CI di ogni PR durava circa 15 minuti in un solo lavoro, 10 dei quali di prove su PostgreSQL: ogni
+  database usa e getta applicava da zero tutte le migrazioni.
+- **Decisione.** Un database modello `iw_tpl_<impronta delle migrazioni>`, creato una volta sotto lock e copiato con
+  `create database … template …`; le prove che devono migrare da sé lo dicono con `fromScratch`. La CI ha lavori
+  paralleli e un controllo unico «Esito».
+- **Conseguenze.**
+  - Nessuna prova tolta; in locale `pnpm test:db` da 365 a 209 s.
+  - Il controllo da guardare prima del merge si chiama ora «Esito».
+  - Un modello per versione delle migrazioni resta sul server locale; lo toglie `pnpm db:test-cleanup`.
+  - Da confermare: segno di «pronto» con `is_template` (nessuna rinomina), attese di 180 s e 40 tentativi, prova sotto
+    carico e testi ostili ancora «da zero», compilazione ripetuta in ogni lavoro della CI.
+
 ## Organigramma degli agenti (14 dicembre 2026)
 
 Stato: realizzata (puntata 89); nessuna migrazione; pagina vera non aperta nel browser, demo provata a 375 px.

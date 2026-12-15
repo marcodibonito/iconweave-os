@@ -10,17 +10,25 @@ import { SECURITY_TEST_DATABASE_NAME_PATTERN } from './security-test-rules.js';
 // - Indirizzo: solo `TEST_DATABASE_URL` verso il database di servizio `postgres` di un server locale. La password non
 //   compare mai nei messaggi.
 
+/**
+ * Database modello delle prove su PostgreSQL (puntata 90): `iw_tpl_` più i primi 16 caratteri esadecimali dell'impronta
+ * SHA-256 delle migrazioni. Lo crea `createTestDatabase` una volta per impronta; i database delle prove ne sono copie.
+ */
+export const TEST_TEMPLATE_DATABASE_NAME_PATTERN = /^iw_tpl_[0-9a-f]{16}$/;
+
 /** Origine di un database usa e getta, dal suo nome. */
-export const TEST_DATABASE_KINDS = ['tests', 'load_test', 'security_test', 'restore_test', 'schema_pull'] as const;
+export const TEST_DATABASE_KINDS = ['tests', 'test_template', 'load_test', 'security_test', 'restore_test', 'schema_pull'] as const;
 export type TestDatabaseKind = (typeof TEST_DATABASE_KINDS)[number];
 
 /**
- * Le sole forme ammesse. `iconweave_test_<12 hex>` delle prove su PostgreSQL (`createTestDatabase`), `iw_load_<16 hex>`
+ * Le sole forme ammesse. `iconweave_test_<12 hex>` delle prove su PostgreSQL (`createTestDatabase`), `iw_tpl_<16 hex>` del
+ * database modello da cui quelle nascono (puntata 90, nome dall'impronta delle migrazioni), `iw_load_<16 hex>`
  * della prova sotto carico, `iw_sec_<16 hex>` delle prove con testi ostili (puntata 81), `iw_restore_<16 hex>` della prova di ripristino, `iw_tmp_<8–32 hex>` per rigenerare lo
  * schema. Esadecimali sempre minuscoli; le espressioni sono ancorate e senza flag (`$` non ammette un a capo finale).
  */
 export const TEST_DATABASE_NAME_PATTERNS: Readonly<Record<TestDatabaseKind, RegExp>> = Object.freeze({
   tests: /^iconweave_test_[0-9a-f]{12}$/,
+  test_template: TEST_TEMPLATE_DATABASE_NAME_PATTERN,
   load_test: LOAD_TEST_DATABASE_NAME_PATTERN,
   security_test: SECURITY_TEST_DATABASE_NAME_PATTERN,
   restore_test: RESTORE_DATABASE_PATTERN,
@@ -30,6 +38,7 @@ export const TEST_DATABASE_NAME_PATTERNS: Readonly<Record<TestDatabaseKind, RegE
 /** Descrizione in parole dell'origine, per l'elenco del comando. */
 export const TEST_DATABASE_KIND_TEXT: Readonly<Record<TestDatabaseKind, string>> = Object.freeze({
   tests: 'prove su PostgreSQL',
+  test_template: 'modello delle prove su PostgreSQL',
   load_test: 'prova sotto carico',
   security_test: 'prove con testi ostili',
   restore_test: 'prova di ripristino',

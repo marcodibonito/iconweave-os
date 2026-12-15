@@ -14,14 +14,16 @@ import {
 // Puntata 77: riconoscimento stretto dei database usa e getta, maschera dell'indirizzo, solo server locali.
 
 describe('riconoscimento dei database usa e getta', () => {
-  it('riconosce le cinque forme esatte, con i nomi generati come nel codice', () => {
+  it('riconosce le sei forme esatte, con i nomi generati come nel codice', () => {
     expect(testDatabaseKind(`iconweave_test_${randomBytes(6).toString('hex')}`)).toBe('tests');
     expect(testDatabaseKind(`iw_load_${randomBytes(8).toString('hex')}`)).toBe('load_test');
     expect(testDatabaseKind(`iw_sec_${randomBytes(8).toString('hex')}`)).toBe('security_test');
     expect(testDatabaseKind(restoreDatabaseName(randomBytes(8).toString('hex')))).toBe('restore_test');
     expect(testDatabaseKind('iw_tmp_0123abcd')).toBe('schema_pull');
     expect(testDatabaseKind(`iw_tmp_${'a'.repeat(32)}`)).toBe('schema_pull');
-    expect(TEST_DATABASE_KINDS).toHaveLength(5);
+    expect(testDatabaseKind(`iw_tpl_${randomBytes(8).toString('hex')}`)).toBe('test_template');
+    expect(testDatabaseKind('iw_tpl_0123456789abcdef')).toBe('test_template');
+    expect(TEST_DATABASE_KINDS).toHaveLength(6);
   });
 
   it.each([
@@ -56,6 +58,15 @@ describe('riconoscimento dei database usa e getta', () => {
     'iw_tmp_0123abc', // 7
     `iw_tmp_${'a'.repeat(33)}`,
     'iw_tmp_0123ABCD',
+    'iw_tpl_0123456789abcde', // 15
+    'iw_tpl_0123456789abcdef0', // 17
+    'iw_tpl_0123456789ABCDEF',
+    'IW_TPL_0123456789abcdef',
+    'iw_tpl_0123456789abcdeg', // non esadecimale
+    'iw_tpl_0123456789abcdef\n',
+    'xiw_tpl_0123456789abcdef',
+    'iw_tpl_0123456789abcdef_tmp',
+    'iw_tpl_',
     'iw_keep_0123456789abcdef',
     'iw_tmp',
     '',
