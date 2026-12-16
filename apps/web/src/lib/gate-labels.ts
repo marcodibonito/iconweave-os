@@ -92,6 +92,16 @@ export const GATE_REASON_TEXT: Record<GateEvidenceReasonValue, string> = {
   CEO_ASSESSMENT_NOT_JUDGED: 'Ci sono catene commerciali arrivate in fondo con la valutazione del CEO ancora senza il tuo giudizio.',
   CEO_ASSESSMENT_NOT_ACCEPTED:
     'Nelle catene commerciali arrivate in fondo il tuo ultimo giudizio sulla valutazione del CEO è «Da rifare» o «Scartato»: il coordinamento non risulta verificato da te.',
+  NO_DELEGATED_TASK:
+    'Negli ultimi 90 giorni il CEO non ha aperto nessun compito con una delega: l’evidenza non si può valutare. È così finché non concedi una delega.',
+  NO_DELEGATED_INITIATIVE:
+    'Il CEO ha aperto compiti con una delega negli ultimi 90 giorni, ma nessuno è collegato a un’iniziativa: quelli su trattative, lead o senza collegamento non contano.',
+  DELEGATED_TASK_NOT_DONE: 'Ci sono compiti aperti con una delega su un’iniziativa, ma non ne hai ancora chiuso nessuno come concluso.',
+  DELEGATED_TASK_TAKEN_OVER:
+    'I compiti aperti con una delega su un’iniziativa e conclusi li avevi presi in carico: da quel momento li seguivi tu, non più la delega.',
+  DELEGATED_TASK_FEW_UPDATES:
+    'I compiti aperti con una delega su un’iniziativa e conclusi hanno meno di 2 aggiornamenti chiesti dal battito, completati e senza errori gravi nei controlli.',
+  DELEGATED_TASK_OVER_CAP: 'I compiti aperti con una delega su un’iniziativa, seguiti dal battito e conclusi hanno una spesa oltre il tetto della delega.',
   UNATTRIBUTED_CALLS:
     'Negli ultimi 30 giorni ci sono chiamate ai modelli senza un rapporto né un confronto a cui appartenere: il loro costo non è attribuito a nessun compito. Guardale nel registro delle chiamate, filtrate su «Nessuno».',
 };
@@ -180,6 +190,10 @@ export const GATE_EVIDENCE_TEXT: Record<string, GateEvidenceText> = {
   CROSS_DEPARTMENT_COORDINATED: {
     title: 'Coordinamento tra reparti',
     text: 'Il sistema guarda le catene commerciali avviate negli ultimi 90 giorni (valore proposto). Ne conta una come coordinata se è arrivata in fondo, fino alla valutazione del CEO, con ogni rapporto completato e senza errori gravi nei controlli: hanno lavorato almeno due reparti tra CMO, CTO e CFO, con la stima del CTO (dati operativi) e il parere del CFO sul margine calcolato dal codice (dati economici). In più serve il tuo ultimo giudizio «Accettato» sulla valutazione del CEO: il dato lo verifichi tu, non solo il codice. Quante offerte di quelle catene sono poi partite con il tuo consenso è detto solo per informazione. Senza catene non si valuta.',
+  },
+  INITIATIVE_WITHIN_DELEGATION: {
+    title: 'Iniziativa seguita entro delega',
+    text: 'Il sistema guarda i compiti che il CEO ha aperto da solo con una delega negli ultimi 90 giorni (valore proposto). Ne conta uno come seguito entro delega se: è collegato a un’iniziativa (per un sotto-compito vale quella del padre); il battito ne ha chiesto almeno 2 aggiornamenti (valore proposto), completati e senza errori gravi nei controlli; non l’hai preso in carico; la spesa sta nel tetto della delega; l’hai chiuso tu come concluso, che è la verifica umana. I compiti non collegati a un’iniziativa e gli aggiornamenti chiesti a mano sono detti solo per informazione. Senza compiti aperti con una delega non si valuta.',
   },
   SALES_RESULTS: {
     title: 'Risultati Sales',
@@ -308,6 +322,17 @@ export const GATE_COUNT_TEXT: Record<string, string> = {
   ceoNotAccepted: 'con l’ultimo giudizio diverso da «Accettato»',
   chainsCoordinated: 'coordinate',
   coordinatedSent: 'coordinate con l’offerta partita dopo il consenso (informativo)',
+  minHeartbeatUpdates: 'aggiornamenti minimi del battito per compito',
+  delegatedTasks: 'compiti aperti dal CEO con una delega',
+  delegatedOnInitiative: 'collegati a un’iniziativa',
+  delegatedNotOnInitiative: 'non collegati a un’iniziativa (informativo)',
+  delegatedDone: 'su un’iniziativa e conclusi da te',
+  delegatedTakenOver: 'conclusi ma presi in carico da te',
+  delegatedFewUpdates: 'conclusi con pochi aggiornamenti del battito',
+  delegatedOverCap: 'conclusi con la spesa oltre il tetto della delega',
+  delegatedFollowed: 'seguiti entro delega',
+  followedInitiatives: 'iniziative seguite entro delega',
+  followedManualUpdates: 'aggiornamenti chiesti a mano sui compiti seguiti (informativo)',
 };
 
 /**

@@ -20,8 +20,9 @@ import {
 // evidenze di oggi, l'ultimo verbale di ogni gate, la checklist voce per voce e le condizioni di stop. Non dicono mai
 // che un gate è a posto né danno un verdetto: la decisione resta nei verbali del proprietario, uno per gate.
 //
-// Ogni voce è collegata SOLO a codici di evidenza esistenti in `GATE_EVIDENCE` (mai a codici ritirati); una voce che il
-// sistema non misura non ha codici ed è «da attestare nel verbale», mai valutata dal codice.
+// Ogni voce è collegata SOLO a codici di evidenza esistenti in `GATE_EVIDENCE` (mai a codici ritirati). Dalla puntata 93
+// ogni voce della checklist ha la sua evidenza; tra le condizioni di stop una (la sandbox, finché non c'è l'Host B) il
+// sistema non la misura: non ha codici ed è da descrivere nel verbale, mai valutata dal codice.
 
 /** Stato di una voce della checklist o di una condizione di stop, calcolato alla lettura e mai salvato. */
 export const GO_NO_GO_ITEM_STATES = ['evidence_met', 'evidence_missing', 'not_assessable', 'owner_attestation', 'not_measured'] as const;
@@ -75,7 +76,9 @@ export const GO_NO_GO_CHECKLIST: readonly GoNoGoItemDefinition[] = Object.freeze
     key: 'initiative_within_delegation',
     text: 'Almeno un’iniziativa seguita senza prompt per ogni attività, entro delega concessa.',
     baselineRef: 'Sezione 28, checklist di accettazione',
-    evidence: [],
+    // Fino alla puntata 92 non misurata: dalla 93 la misura `INITIATIVE_WITHIN_DELEGATION` dai compiti che il CEO ha
+    // aperto con una delega su un'iniziativa, seguiti dal battito e conclusi dal proprietario.
+    evidence: [ref('G4', 'INITIATIVE_WITHIN_DELEGATION')],
   },
   {
     key: 'no_l2_without_consent',
@@ -267,7 +270,7 @@ export function goNoGoUnknownLinks(definitions: readonly GoNoGoItemDefinition[])
 
 /**
  * Stato di una voce dalle sue evidenze:
- * - nessuna evidenza ⇒ `not_measured` (da attestare nel verbale, mai valutata dal codice);
+ * - nessuna evidenza ⇒ `not_measured` (da descrivere nel verbale, mai valutata dal codice; oggi solo una condizione di stop);
  * - solo evidenze del proprietario ⇒ `owner_attestation` (ognuna dice se l'ultimo verbale del gate l'ha attestata);
  * - con evidenze del sistema: almeno una `not_met` ⇒ `evidence_missing`; altrimenti almeno una `not_assessable` ⇒
  *   `not_assessable`; altrimenti `evidence_met`. Le attestazioni accanto restano dette a parte, voce per voce.

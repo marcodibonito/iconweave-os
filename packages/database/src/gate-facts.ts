@@ -6,6 +6,8 @@ import {
   GATE_ACCEPTANCE_MIN_SAMPLE,
   GATE_COST_ATTRIBUTION_DAYS,
   GATE_CROSS_DEPARTMENT_DAYS,
+  GATE_DELEGATED_INITIATIVE_DAYS,
+  GATE_DELEGATED_INITIATIVE_MIN_UPDATES,
   GATE_RESTORE_RECENT_DAYS,
   type GateFacts,
   gateInterventionWeeks,
@@ -254,6 +256,8 @@ export async function readGateFactsIn(tx: GateFactsExecutor, input: GateFactsInp
 
   const chains = await readCrossDepartmentIn(tx, input);
 
+  const delegated = await readDelegatedInitiativesIn(tx, input);
+
   return {
     policyVersions: n(policy?.versions),
     approvalsConsumed: n(policy?.consumed),
@@ -327,7 +331,84 @@ export async function readGateFactsIn(tx: GateFactsExecutor, input: GateFactsInp
     crossDepartmentCeoNotAccepted: n(chains?.ceo_not_accepted),
     crossDepartmentCoordinated: n(chains?.coordinated),
     crossDepartmentCoordinatedSent: n(chains?.coordinated_sent),
+    delegatedInitiativeTasks: n(delegated?.tasks),
+    delegatedInitiativeLinked: n(delegated?.linked),
+    delegatedInitiativeUnlinked: n(delegated?.unlinked),
+    delegatedInitiativeDone: n(delegated?.done),
+    delegatedInitiativeTakenOver: n(delegated?.taken_over),
+    delegatedInitiativeFewUpdates: n(delegated?.few_updates),
+    delegatedInitiativeOverCap: n(delegated?.over_cap),
+    delegatedInitiativeFollowed: n(delegated?.followed),
+    delegatedInitiativeDistinct: n(delegated?.initiatives),
+    delegatedInitiativeManualUpdates: n(delegated?.manual_updates),
   };
+}
+
+/**
+ * Iniziativa seguita entro delega (puntata 93): i compiti aperti dal CEO con un uso ammesso di una delega (migrazioni 0068
+ * e 0073) negli ultimi `GATE_DELEGATED_INITIATIVE_DAYS` giorni, in una lettura aggregata. Ogni compito finisce in una sola
+ * fase (`stage`), quella del primo requisito che manca, quindi i conteggi sono annidati per costruzione. L'iniziativa è
+ * quella del compito o, per un sotto-compito, del padre. `done` lo scrive solo il proprietario (`agent_task_transitions`).
+ * Gli aggiornamenti del battito contano solo se completati con i controlli superati, come per le catene. Spesa e tetto
+ * sono le funzioni della 0068 che il battito e la porta dei modelli fanno rispettare: addebitato più prenotato di TUTTE le
+ * chiamate del compito contro il più basso tra l'impegnato della delega e il tetto del compito; si calcolano solo per i
+ * compiti arrivati all'ultimo requisito. Solo conteggi.
+ */
+async function readDelegatedInitiativesIn(tx: GateFactsExecutor, input: GateFactsInput) {
+  const { organizationId } = input;
+  const limit = new Date(input.now.getTime() - GATE_DELEGATED_INITIATIVE_DAYS * 86_400_000).toISOString();
+  const [row] = await tx.execute<{
+    tasks: number;
+    linked: number;
+    unlinked: number;
+    done: number;
+    taken_over: number;
+    few_updates: number;
+    over_cap: number;
+    followed: number;
+    initiatives: number;
+    manual_updates: number;
+  }>(sql`
+    with opened as (
+      select t.id, t.status, coalesce(t.initiative_id, p.initiative_id) as initiative_id
+      from delegation_uses u
+      join agent_tasks t on t.organization_id = u.organization_id and t.id = u.agent_task_id
+      left join agent_tasks p on p.organization_id = t.organization_id and p.id = t.parent_task_id
+      where u.organization_id = ${organizationId} and u.outcome = 'allowed' and u.used_at >= ${limit}::timestamptz),
+    updates as (
+      select r.agent_task_id,
+             count(*) filter (where r.origin = 'heartbeat' and r.status = 'completed'
+                                and coalesce((r.output_checks ->> 'passed')::boolean, false)) as heartbeat,
+             count(*) filter (where r.origin = 'manual') as manual
+      from agent_reports r
+      join opened o on o.id = r.agent_task_id
+      where r.organization_id = ${organizationId} and r.task_key like '%.task_update'
+      group by r.agent_task_id),
+    staged as (
+      select o.initiative_id, coalesce(d.manual, 0) as manual,
+             case
+               when o.initiative_id is null then 'unlinked'
+               when o.status <> 'done' then 'not_done'
+               when exists (select 1 from agent_task_takeovers k
+                             where k.organization_id = ${organizationId} and k.agent_task_id = o.id) then 'taken_over'
+               when coalesce(d.heartbeat, 0) < ${GATE_DELEGATED_INITIATIVE_MIN_UPDATES}::int then 'few_updates'
+               when agent_task_model_committed(${organizationId}::uuid, o.id) > agent_task_delegated_cap(${organizationId}::uuid, o.id) then 'over_cap'
+               else 'followed'
+             end as stage
+      from opened o
+      left join updates d on d.agent_task_id = o.id)
+    select count(*)::int as tasks,
+           count(*) filter (where stage <> 'unlinked')::int as linked,
+           count(*) filter (where stage = 'unlinked')::int as unlinked,
+           count(*) filter (where stage not in ('unlinked', 'not_done'))::int as done,
+           count(*) filter (where stage = 'taken_over')::int as taken_over,
+           count(*) filter (where stage = 'few_updates')::int as few_updates,
+           count(*) filter (where stage = 'over_cap')::int as over_cap,
+           count(*) filter (where stage = 'followed')::int as followed,
+           count(distinct initiative_id) filter (where stage = 'followed')::int as initiatives,
+           coalesce(sum(manual) filter (where stage = 'followed'), 0)::int as manual_updates
+    from staged`);
+  return row;
 }
 
 /**

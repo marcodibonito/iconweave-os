@@ -6,6 +6,8 @@ import {
   GATE_COST_ATTRIBUTION_DAYS,
   GATE_CROSS_DEPARTMENT_DAYS,
   GATE_DEFINITIONS,
+  GATE_DELEGATED_INITIATIVE_DAYS,
+  GATE_DELEGATED_INITIATIVE_MIN_UPDATES,
   GATE_EVIDENCE,
   GATE_EVIDENCE_CODE_PATTERN,
   GATE_FACT_KEYS,
@@ -100,6 +102,16 @@ const empty: GateFacts = {
   crossDepartmentCeoNotAccepted: 0,
   crossDepartmentCoordinated: 0,
   crossDepartmentCoordinatedSent: 0,
+  delegatedInitiativeTasks: 0,
+  delegatedInitiativeLinked: 0,
+  delegatedInitiativeUnlinked: 0,
+  delegatedInitiativeDone: 0,
+  delegatedInitiativeTakenOver: 0,
+  delegatedInitiativeFewUpdates: 0,
+  delegatedInitiativeOverCap: 0,
+  delegatedInitiativeFollowed: 0,
+  delegatedInitiativeDistinct: 0,
+  delegatedInitiativeManualUpdates: 0,
 };
 
 const full: GateFacts = {
@@ -153,6 +165,11 @@ const full: GateFacts = {
   crossDepartmentChains: 2,
   crossDepartmentReady: 1,
   crossDepartmentCoordinated: 1,
+  delegatedInitiativeTasks: 1,
+  delegatedInitiativeLinked: 1,
+  delegatedInitiativeDone: 1,
+  delegatedInitiativeFollowed: 1,
+  delegatedInitiativeDistinct: 1,
 };
 
 const outcomeOf = (gate: (typeof GATE_KEYS)[number], facts: GateFacts, code: string) => {
@@ -345,6 +362,57 @@ describe('valutazione', () => {
     for (const gate of ['G1', 'G2', 'G3', 'G5'] as const) expect(gateEvidenceCodes(gate)).not.toContain('CROSS_DEPARTMENT_COORDINATED');
   });
 
+  it('iniziativa seguita entro delega (puntata 93): esiti e motivo del compito arrivato più avanti', () => {
+    expect([GATE_DELEGATED_INITIATIVE_DAYS, GATE_DELEGATED_INITIATIVE_MIN_UPDATES]).toEqual([90, 2]);
+    const code = 'INITIATIVE_WITHIN_DELEGATION';
+    // [tutti, su un'iniziativa, conclusi, presi in carico, pochi aggiornamenti, oltre il tetto, seguiti]
+    const at = (...[tasks, linked, done, takenOver, few, over, followed]: [number, number, number, number, number, number, number]): GateFacts => {
+      expect(done, 'imbuto annidato').toBe(takenOver + few + over + followed);
+      expect(linked).toBeGreaterThanOrEqual(done);
+      return {
+        ...empty,
+        delegatedInitiativeTasks: tasks,
+        delegatedInitiativeLinked: linked,
+        delegatedInitiativeUnlinked: tasks - linked,
+        delegatedInitiativeDone: done,
+        delegatedInitiativeTakenOver: takenOver,
+        delegatedInitiativeFewUpdates: few,
+        delegatedInitiativeOverCap: over,
+        delegatedInitiativeFollowed: followed,
+      };
+    };
+    expect(outcomeOf('G4', empty, code)).toEqual({ outcome: 'not_assessable', reason: 'NO_DELEGATED_TASK' });
+    for (const [facts, reason] of [
+      [at(2, 0, 0, 0, 0, 0, 0), 'NO_DELEGATED_INITIATIVE'],
+      [at(3, 2, 0, 0, 0, 0, 0), 'DELEGATED_TASK_NOT_DONE'],
+      [at(3, 2, 1, 1, 0, 0, 0), 'DELEGATED_TASK_TAKEN_OVER'],
+      [at(4, 3, 2, 1, 1, 0, 0), 'DELEGATED_TASK_FEW_UPDATES'],
+      [at(5, 4, 3, 1, 1, 1, 0), 'DELEGATED_TASK_OVER_CAP'],
+    ] as const) {
+      expect(outcomeOf('G4', facts, code)).toEqual({ outcome: 'not_met', reason });
+    }
+    // Uno con tutti i requisiti basta, accanto a qualunque altro; gli aggiornamenti a mano non cambiano l'esito.
+    const followed = { ...at(6, 5, 4, 1, 1, 1, 1), delegatedInitiativeDistinct: 1, delegatedInitiativeManualUpdates: 3 };
+    expect(outcomeOf('G4', followed, code)).toEqual({ outcome: 'met', reason: null });
+    const result = evaluateGateEvidence('G4', followed).find((item) => item.code === code);
+    expect(result?.linkPath).toBe('/impostazioni/deleghe');
+    expect(result?.counts).toEqual({
+      days: 90,
+      minHeartbeatUpdates: 2,
+      delegatedTasks: 6,
+      delegatedOnInitiative: 5,
+      delegatedNotOnInitiative: 1,
+      delegatedDone: 4,
+      delegatedTakenOver: 1,
+      delegatedFewUpdates: 1,
+      delegatedOverCap: 1,
+      delegatedFollowed: 1,
+      followedInitiatives: 1,
+      followedManualUpdates: 3,
+    });
+    for (const gate of ['G1', 'G2', 'G3', 'G5'] as const) expect(gateEvidenceCodes(gate)).not.toContain(code);
+  });
+
   it('rapporti: nessun completato ⇒ non valutabile; completati senza accettati ⇒ NONE_FOUND', () => {
     expect(outcomeOf('G2', empty, 'REPORT_ACCEPTED')).toEqual({ outcome: 'not_assessable', reason: 'NO_DATA' });
     expect(outcomeOf('G2', { ...empty, reportsCompleted: 2, reportsJudged: 2 }, 'REPORT_ACCEPTED')).toEqual({ outcome: 'not_met', reason: 'NONE_FOUND' });
@@ -446,6 +514,7 @@ describe('valutazione', () => {
       'ACCESS_BOUNDED',
       'CEO_CLAIMS_CHECKED',
       'CROSS_DEPARTMENT_COORDINATED',
+      'INITIATIVE_WITHIN_DELEGATION',
       'SALES_RESULTS',
       'INTERVENTION_RATE_DECLINING',
     ]);

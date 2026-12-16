@@ -978,9 +978,24 @@ Stato: deciso dal proprietario.
   - Quando D04 sarà decisa, `POST /actions` riceverà le richieste degli agenti con il loro token e passerà dal Governor e
     dal Tool Gateway come ogni altra azione.
 
+## Iniziativa seguita entro delega, misurata (16 dicembre 2026)
+
+Stato: realizzata (puntata 93); nessuna delega concessa, quindi l'evidenza oggi è «non valutabile».
+
+- **Contesto.** Era l'ultima voce della checklist del Go/No-Go ancora «non misurata». Le deleghe per le iniziative non sono
+  concedibili, ma con `task.open` il CEO può già aprire da solo un compito collegato a un'iniziativa.
+- **Decisione.** L'evidenza `INITIATIVE_WITHIN_DELEGATION` di G4 conta i compiti aperti con una delega negli ultimi 90
+  giorni, collegati a un'iniziativa, seguiti dal battito, mai presi in carico, con la spesa entro il tetto e conclusi dal
+  proprietario. Nessuna tabella nuova.
+- **Conseguenze.**
+  - Un compito delegato su una trattativa o un lead si conta a parte e non soddisfa la voce.
+  - Una delega che non ammette il battito non può soddisfarla.
+  - Da confermare: 90 giorni e 2 aggiornamenti; vale il collegamento all'iniziativa di adesso, anche aggiunto dopo
+    l'apertura; il tetto è il più basso tra quello della delega e quello scritto nel compito.
+
 ## Avvisi Telegram dei compiti (15 dicembre 2026)
 
-Stato: realizzata (puntata 92); migrazione 0075 da applicare dal proprietario; nessun avviso vero ancora inviato.
+Stato: realizzata (puntata 92); migrazione 0075 applicata; nessun avviso vero ancora inviato.
 
 - **Contesto.** Gli agenti lavorano tra un battito e l'altro, ma quando hanno bisogno del proprietario lo dicevano solo
   nella dashboard: un compito poteva restare fermo senza che nessuno lo sapesse.
