@@ -980,7 +980,7 @@ Stato: deciso dal proprietario.
 
 ## Battito fermo per la spesa (16 dicembre 2026)
 
-Stato: realizzata (puntata 94); migrazione 0076 da applicare dal proprietario; nessun avviso vero ancora inviato.
+Stato: realizzata (puntata 94); migrazione 0076 applicata; nessun avviso vero ancora inviato.
 
 - **Contesto.** «Spesa esaurita» copriva cinque rifiuti diversi. Quelli del giorno e del mese passano da soli; gli altri
   lasciavano il compito fermo per sempre, senza avviso. Lo stesso per un tetto dell'agente più basso di un aggiornamento.

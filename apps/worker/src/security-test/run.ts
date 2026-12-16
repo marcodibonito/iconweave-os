@@ -25,6 +25,8 @@ export interface RunSecurityTestInput {
   onlyWorkerScenarios?: readonly string[];
   /** Solo per le prove: salta il processo dell'API. */
   skipApiScenarios?: boolean;
+  /** Solo per le prove: seme dei contrassegni e delle sentinelle, 8–32 cifre esadecimali (predefinito: casuale). */
+  seed?: string;
 }
 
 export type RunSecurityTestResult =
@@ -37,7 +39,7 @@ export async function runSecurityTest(input: RunSecurityTestInput): Promise<RunS
   if (!checked.ok) return { status: 'rejected', message: checked.message, exitCode: 1 };
   const started = performance.now();
   const generatedAt = new Date();
-  const seed = randomBytes(8).toString('hex');
+  const seed = input.seed ?? randomBytes(8).toString('hex');
   const runs: SecurityScenarioRun[] = [];
   let database: SecurityTestDatabase | null = null;
   let bench: SecurityBench | null = null;

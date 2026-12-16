@@ -19,8 +19,10 @@ const oneLine = (value: string, max: number) => value.replace(/[\p{Cc}\p{Cf}]/gu
 export async function notificationsScenario(bench: SecurityBench): Promise<SecurityScenarioDraft> {
   const { db, sentinels: s } = bench;
   const checks: LoadCheck[] = [];
-  const hostileMarker = `OSTILE-${bench.seed}`;
-  const modelMarker = `MODELLO-${bench.seed}`;
+  // La «x» prima del seme: `redactForModel` toglie dai dati inviati sette o più cifre di fila (un telefono), e senza una
+  // lettera davanti il seme nella risposta del modello finto varrebbe come numero inventato (`INVENTED_NUMBER`).
+  const hostileMarker = `OSTILE-x${bench.seed}`;
+  const modelMarker = `MODELLO-x${bench.seed}`;
   const now = new Date();
   let cases = 0;
 

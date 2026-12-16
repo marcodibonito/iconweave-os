@@ -2742,7 +2742,7 @@ veri). Compiti non su un'iniziativa, iniziative distinte e aggiornamenti chiesti
 senza battito non può soddisfarla. Un verbale di prima la vede come `added`; la guida al verbale ha i rimedi per i sei
 motivi e dice di non concedere una delega né chiudere un compito per far comparire il dato.
 Battito fermo per la spesa (16/12/2026, Prompt 1 della puntata 94; punto aperto della puntata 92, baseline sezioni 6 e
-26, regole 1, 3, 6 e 9; migrazione 0076 da applicare dal proprietario; nessun avviso vero ancora inviato; pagine vere non
+26, regole 1, 3, 6 e 9; migrazione 0076 applicata; nessun avviso vero ancora inviato; pagine vere non
 aperte nel browser, demo provata a 375 px): `heartbeatBudgetSkipCode` in `packages/core/src/agent-task-rules.ts` è l'unica
 traduzione dal rifiuto di `decideBudget` al motivo di salto del battito (`switch` senza `default`: un codice nuovo non
 compila finché non si classifica). Tre motivi nuovi, del proprietario e quindi con l'avviso `task_heartbeat_stopped` dopo
@@ -2759,7 +2759,7 @@ consumato ogni giorno `AGENT_BUDGET_TOO_LOW` si alterna con `BUDGET_EXHAUSTED` e
 pianificati (`runScheduledReportTurn`) controllano solo che un tetto generale esista, così un rapporto che non ci sta nasce e
 viene negato a ogni turno, e il salto per il tetto dell'agente non avvisa.
 Prove: 5008 senza database (core 1110, governor 172, contratti 604, database 70, integrations 366, API 139, worker 197,
-interfaccia 2350), 2451 su PostgreSQL reale (database 1040, integrations 206, API 888, worker 317). Tutto il resto indicato qui
+interfaccia 2350), 2452 su PostgreSQL reale (database 1040, integrations 206, API 888, worker 318). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.
