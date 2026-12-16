@@ -570,15 +570,15 @@ describe('giro del battito', () => {
     expect(version.intervalCode).toBe(interval);
   });
 
-  it('tetto mensile dell’agente che non regge l’aggiornamento ⇒ salto AGENT_BUDGET_REACHED; senza tetto proprio riparte', async () => {
+  it('tetto mensile dell’agente che non regge l’aggiornamento ⇒ salto AGENT_BUDGET_TOO_LOW, a zero AGENT_BUDGET_REACHED; senza tetto proprio riparte', async () => {
     const { org } = await heartbeatOrg('TettoAgente', '15m');
     await createAgentTask(db, taskInput(org, { heartbeatEnabled: true }));
     const cap = (version: number, monthlyLimitEur: string | null) =>
       insertAgentBudgetVersion(db, { organizationId: org.org, agentKey: 'cto', userId: org.user, version, monthlyLimitEur, reason: 'Prova', now: T0 });
     await cap(1, '0.01');
-    expect(resultsOf(await tick(at(MIN)), org)[0]?.result).toEqual({ status: 'skipped', code: 'AGENT_BUDGET_REACHED', changed: true });
+    expect(resultsOf(await tick(at(MIN)), org)[0]?.result).toEqual({ status: 'skipped', code: 'AGENT_BUDGET_TOO_LOW', changed: true });
     await cap(2, '0');
-    expect(resultsOf(await tick(at(2 * MIN)), org)[0]?.result).toEqual({ status: 'skipped', code: 'AGENT_BUDGET_REACHED', changed: false });
+    expect(resultsOf(await tick(at(2 * MIN)), org)[0]?.result).toEqual({ status: 'skipped', code: 'AGENT_BUDGET_REACHED', changed: true });
     await cap(3, null);
     expect(resultsOf(await tick(at(3 * MIN)), org)[0]?.result.status).toBe('created');
   });
@@ -618,10 +618,10 @@ describe('giro del battito', () => {
     await sql`update organization_controls set emergency_stop_active = false where organization_id = ${org.org}`;
     // Tetto di spesa assente.
     expect(await step(3)).toEqual({ status: 'skipped', code: 'BUDGET_NOT_SET', changed: true });
-    // Tetto che non regge il costo massimo di una chiamata.
+    // Tetto per chiamata che non regge il costo massimo di un aggiornamento.
     await setBudget(org, { monthly: '0.02', daily: '0.02', perCall: '0.02' });
     await assignModel(org, 'cto');
-    expect(await step(4)).toEqual({ status: 'skipped', code: 'BUDGET_EXHAUSTED', changed: true });
+    expect(await step(4)).toEqual({ status: 'skipped', code: 'CALL_BUDGET_EXCEEDED', changed: true });
     await setBudget(org);
     // Agente non attivo, poi senza modello.
     await updateAgentTask(db, { organizationId: org.org, taskId: task.id, now: at(4 * MIN), expectedVersion: 1, patch: { agentKey: 'cmo' } });

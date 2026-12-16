@@ -52,8 +52,13 @@ export const HEARTBEAT_SKIP_CODE_VALUES = [
   'EMERGENCY_STOP',
   'DELEGATION_NOT_VALID',
   'BUDGET_NOT_SET',
+  // costo massimo non calcolabile, o oltre il tetto per chiamata (puntata 94)
+  'COST_NOT_COMPUTABLE',
+  'CALL_BUDGET_EXCEEDED',
+  // tetto del mese o del giorno
   'BUDGET_EXHAUSTED',
-  // tetto mensile dell'agente responsabile (puntata 86)
+  // tetto mensile dell'agente responsabile: troppo basso per un solo aggiornamento, oppure consumato o a zero
+  'AGENT_BUDGET_TOO_LOW',
   'AGENT_BUDGET_REACHED',
   'AGENT_MISSING',
   'MODEL_NOT_ASSIGNED',

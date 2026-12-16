@@ -39,7 +39,9 @@ const plan = (agentTasks?: AgentTaskNoticeFacts, existing: string[] = [], settin
 describe('motivi del battito fermo', () => {
   it('ogni motivo di salto è classificato; avvisano solo quelli che toglie il proprietario e che nessuno segnala', () => {
     expect(Object.keys(HEARTBEAT_SKIP_RESOLVER).sort()).toEqual([...HEARTBEAT_SKIP_CODES].sort());
-    expect([...HEARTBEAT_STOPPED_CODES].sort()).toEqual(['AGENT_MISSING', 'BUDGET_NOT_SET', 'DELEGATION_NOT_VALID', 'MODEL_NOT_ASSIGNED', 'TASK_BUDGET_REACHED']);
+    expect([...HEARTBEAT_STOPPED_CODES].sort()).toEqual([
+      'AGENT_BUDGET_TOO_LOW', 'AGENT_MISSING', 'BUDGET_NOT_SET', 'CALL_BUDGET_EXCEEDED', 'COST_NOT_COMPUTABLE', 'DELEGATION_NOT_VALID', 'MODEL_NOT_ASSIGNED', 'TASK_BUDGET_REACHED',
+    ]);
     // «un'ora» nel testo è questa costante.
     expect(HEARTBEAT_STOPPED_NOTICE_MINUTES).toBe(60);
   });

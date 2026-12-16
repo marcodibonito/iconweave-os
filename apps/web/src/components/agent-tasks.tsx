@@ -12,6 +12,7 @@ import type {
   AgentTaskTransitionResponse,
 } from '@iconweave/contracts';
 import Link from 'next/link';
+import { Fragment } from 'react';
 import { childCountsText, childrenListHref, parentHref } from '../lib/agent-subtask-labels';
 import { CLOSURE_ANCHOR, CLOSURE_HISTORY_TEXT, CLOSURE_PENDING_LABEL } from '../lib/agent-task-closure-labels';
 import { QUESTIONS_OPEN_LABEL, waitingMessagesText } from '../lib/agent-task-conversation-labels';
@@ -25,6 +26,7 @@ import {
   deadlineText,
   ESTIMATE_NOTE,
   euro,
+  type HeartbeatSkipText,
   intervalText,
   LINK_KIND,
   NOTES_ANCHOR,
@@ -254,6 +256,18 @@ export function AgentTaskDelegationView({ task, action }: { task: Pick<AgentTask
   );
 }
 
+/** Pagine dove si toglie il motivo di un salto. */
+function HeartbeatSkipLinks({ links }: { links: HeartbeatSkipText['links'] }) {
+  return links.map((link, index) => (
+    <Fragment key={link.href}>
+      {index > 0 && ' · '}
+      <Link href={link.href} className="ui-row-link">
+        {link.label}
+      </Link>
+    </Fragment>
+  ));
+}
+
 /** Battito di questo compito: acceso per l'azienda, attivo qui, prossimo giro, ultimo salto col motivo. */
 export function AgentTaskHeartbeatView({ task }: { task: AgentTaskDetailResponse }) {
   const { heartbeat } = task;
@@ -270,7 +284,7 @@ export function AgentTaskHeartbeatView({ task }: { task: AgentTaskDetailResponse
       <p className="card-note">{state}</p>
       {skip && heartbeat.skip && heartbeat.active && (
         <p className="card-note">
-          <Pill tone="warning">Saltato: {skip.label}</Pill> <span className="ui-item-detail">dal {formatDateTime(heartbeat.skip.since)}</span> {skip.text}
+          <Pill tone="warning">Saltato: {skip.label}</Pill> <span className="ui-item-detail">dal {formatDateTime(heartbeat.skip.since)}</span> {skip.text} <HeartbeatSkipLinks links={skip.links} />
         </p>
       )}
     </>
@@ -379,7 +393,7 @@ export function HeartbeatEstimate({ heartbeat }: { heartbeat: AgentTaskHeartbeat
                   <td data-label="Agente">{AGENT_TASK_AGENT[task.agentKey]}</td>
                   {/* Il testo «non calcolabile» non è un numero: senza `ui-num` va a capo nella forma a schede. */}
                   <td data-label="Costo massimo di un aggiornamento" className={task.maxCostEur === null ? undefined : 'ui-num'}>
-                    {task.maxCostEur === null ? 'non calcolabile (manca il modello o il tetto)' : euro(task.maxCostEur)}
+                    {task.maxCostEur === null ? 'non calcolabile (manca il modello o il tetto, o la voce del modello non ha un costo massimo)' : euro(task.maxCostEur)}
                   </td>
                 </tr>
               ))}
@@ -410,12 +424,7 @@ export function HeartbeatSkipped({ skipped }: { skipped: AgentTaskHeartbeatRespo
               </span>
             </span>
             <span className="report-plain">
-              {text.text}{' '}
-              {'href' in text && text.href && (
-                <Link href={text.href} className="ui-row-link">
-                  {text.linkLabel}
-                </Link>
-              )}
+              {text.text} <HeartbeatSkipLinks links={text.links} />
             </span>
           </li>
         );

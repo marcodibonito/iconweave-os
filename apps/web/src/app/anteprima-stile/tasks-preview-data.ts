@@ -263,6 +263,15 @@ export const DEMO_HEARTBEAT: AgentTaskHeartbeatResponse = {
   now: '2026-11-27T12:30:00.000Z',
 };
 
+/** Compiti fermi per la spesa, un motivo per riga: i primi tre chiedono il proprietario, gli ultimi due si sciolgono da soli. */
+export const DEMO_HEARTBEAT_SPENDING_SKIPS: AgentTaskHeartbeatResponse['skipped'] = [
+  { taskId: '00000000-0000-4000-8000-00000000f004', title: 'Riassumere le prove lente (demo)', agentKey: 'cto', code: 'CALL_BUDGET_EXCEEDED', since: '2026-11-27T08:01:00.000Z' },
+  { taskId: '00000000-0000-4000-8000-00000000f005', title: 'Seguire le offerte aperte (demo)', agentKey: 'cmo', code: 'COST_NOT_COMPUTABLE', since: '2026-11-27T08:01:00.000Z' },
+  { taskId: '00000000-0000-4000-8000-00000000f006', title: 'Raccogliere le fonti sul mercato (demo)', agentKey: 'rnd', code: 'AGENT_BUDGET_TOO_LOW', since: '2026-11-27T08:01:00.000Z' },
+  { taskId: TASK_ID, title: DEMO_TASK.title, agentKey: 'cfo', code: 'BUDGET_EXHAUSTED', since: '2026-11-27T12:01:00.000Z' },
+  { taskId: '00000000-0000-4000-8000-00000000f007', title: 'Ordinare le priorità della settimana (demo)', agentKey: 'ceo', code: 'AGENT_BUDGET_REACHED', since: '2026-11-27T12:01:00.000Z' },
+];
+
 /** Battito mai impostato: spento, nessun intervallo proposto. */
 export const DEMO_HEARTBEAT_OFF: AgentTaskHeartbeatResponse = {
   ...DEMO_HEARTBEAT,

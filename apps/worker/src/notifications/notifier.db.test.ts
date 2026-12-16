@@ -1233,6 +1233,38 @@ describe('compiti degli agenti (puntata 92)', () => {
     expect(await statuses(org)).toEqual([['task_heartbeat_stopped', 'obsolete'], ['task_heartbeat_stopped', 'sent']]);
   });
 
+  it('battito fermo per la spesa: avvisa il tetto per chiamata troppo basso, non il tetto dell’agente a zero', async () => {
+    const { org, user } = await company();
+    const start = minutesAgo(200);
+    const after = (n: number) => new Date(start.getTime() + n * 60_000);
+    await setAgentTaskHeartbeat(db, { organizationId: org, userId: user, now: start, expectedVersion: 0, enabled: true, interval: '15m', reason: 'Prova' });
+    await ownTask(org, user, 'cto', true);
+    await db.execute(sql`
+      with entry as (
+        insert into model_catalog_entries (organization_id, key, label, route, model_id, route_config, retention, dpa,
+          input_price_per_mtok, output_price_per_mtok, price_currency, prices_as_of, capabilities, version, created_by)
+        values (${org}, 'voce', 'Modello', 'anthropic_bedrock', 'eu.anthropic.claude-opus-5-5', '{"awsRegion": "eu-west-1"}'::jsonb,
+          'standard', true, '5', '25', 'USD', '2026-11-17', '{"structured_output": true, "max_context_tokens": 1000000}'::jsonb, 1, ${user})
+        returning id)
+      insert into model_assignments (organization_id, agent_id, version, primary_entry_id, effort, created_by)
+      select ${org}, a.id, 1, entry.id, 'medium', ${user} from entry, agents a where a.organization_id = ${org} and a.key = 'cto'`);
+    const caps = (version: number, perCallLimitEur: string) =>
+      insertModelBudgetVersion(db, { organizationId: org, userId: user, version, monthlyLimitEur: '100.00', dailyLimitEur: '50.00', perCallLimitEur, usdEurRate: '0.92', alertThresholds: [], reason: 'Prova', now: start });
+    await caps(1, '0.01');
+    const beat = (n: number) => runAgentTaskHeartbeatTick(db, async () => undefined, { now: after(n) });
+    await beat(1);
+    const setup = notifierFor(bench);
+    expect(await setup.notifier.tickOrganization(org, after(60))).toMatchObject({ created: 0 });
+    expect(await setup.notifier.tickOrganization(org, after(61))).toMatchObject({ created: 1, messagesCreated: 1 });
+    expect(sends(setup.service).map((m) => m.text)).toEqual([
+      "Iconweave OS\nIl battito di un compito è fermo da almeno un'ora: riparte solo con un tuo intervento. https://os.example.it/impostazioni/battito",
+    ]);
+    await caps(2, '10.00');
+    await insertAgentBudgetVersion(db, { organizationId: org, agentKey: 'cto', userId: user, version: 1, monthlyLimitEur: '0', reason: 'Fermo', now: start });
+    await beat(62);
+    expect(await setup.notifier.tickOrganization(org, after(180))).toMatchObject({ created: 0, messagesCreated: 0 });
+  });
+
   it('arresto di emergenza: il battito salta per l’arresto, che ha già il suo avviso', async () => {
     const { org, user } = await company();
     const start = minutesAgo(200);

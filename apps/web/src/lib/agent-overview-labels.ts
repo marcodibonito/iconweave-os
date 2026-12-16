@@ -106,7 +106,7 @@ export const SIGNAL_TEXT: Readonly<Record<AgentOverviewSignalValue, SignalText>>
   HEARTBEAT_SKIPPING: {
     label: 'Il battito salta',
     tone: 'warning',
-    text: 'Il battito salta alcuni suoi compiti per un motivo che chiede te (arresto, tetti, modello o delega).',
+    text: 'Il battito salta alcuni suoi compiti (arresto, tetti di spesa, modello o delega). Il tetto del giorno o del mese si scioglie da solo, gli altri motivi chiedono te.',
     link: () => ({ href: HEARTBEAT_HREF, label: 'Battito' }),
   },
   DELEGATION_SUSPENDED: {

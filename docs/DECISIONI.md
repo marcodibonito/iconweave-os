@@ -978,6 +978,22 @@ Stato: deciso dal proprietario.
   - Quando D04 sarà decisa, `POST /actions` riceverà le richieste degli agenti con il loro token e passerà dal Governor e
     dal Tool Gateway come ogni altra azione.
 
+## Battito fermo per la spesa (16 dicembre 2026)
+
+Stato: realizzata (puntata 94); migrazione 0076 da applicare dal proprietario; nessun avviso vero ancora inviato.
+
+- **Contesto.** «Spesa esaurita» copriva cinque rifiuti diversi. Quelli del giorno e del mese passano da soli; gli altri
+  lasciavano il compito fermo per sempre, senza avviso. Lo stesso per un tetto dell'agente più basso di un aggiornamento.
+- **Decisione.** Tre motivi nuovi che avvisano come gli altri motivi del proprietario: costo non calcolabile, oltre il
+  tetto per chiamata, tetto dell'agente troppo basso. Il tetto a zero resta silenzioso: è una scelta del proprietario.
+- **Conseguenze.**
+  - Ogni motivo dice che cosa è successo e che cosa si può fare, con i rimandi. Nessun tetto cambia da solo.
+  - Punto aperto: il battito guarda solo il modello principale e può fermarsi anche se la riserva ci starebbe.
+  - Punto aperto: se il tetto del giorno si consuma ogni giorno, l'avviso del tetto dell'agente troppo basso può ripetersi
+    una volta al giorno.
+  - Punto aperto: i turni pianificati dei rapporti non controllano se il rapporto sta nei tetti; nasce, viene negato e
+    avvisa come non riuscito a ogni turno.
+
 ## Iniziativa seguita entro delega, misurata (16 dicembre 2026)
 
 Stato: realizzata (puntata 93); nessuna delega concessa, quindi l'evidenza oggi è «non valutabile».
@@ -1008,8 +1024,7 @@ Stato: realizzata (puntata 92); migrazione 0075 applicata; nessun avviso vero an
   - In `/compiti` ci sono il segno e il filtro delle domande senza risposta, dalla stessa regola dell'avviso.
   - Da confermare: l'ora di attesa prima dell'avviso del battito fermo, che riparte se si salva una versione nuova del
     battito; un aggiornamento con errori gravi non chiude le domande di quello prima.
-  - Punto aperto: con la spesa esaurita (`BUDGET_EXHAUSTED`) il battito fermo non avvisa, perché di solito riparte da sé;
-    ma lo stesso codice copre il tetto per singola chiamata e il costo non calcolabile, che non si sciolgono da soli.
+  - La spesa esaurita non avvisava in nessun caso: i motivi che non si sciolgono da soli avvisano dalla puntata 94.
 
 ## Chiusura proposta dall'agente (15 dicembre 2026)
 
