@@ -118,6 +118,10 @@ const L = {
   notifications: { path: '/impostazioni/notifiche', label: 'Impostazioni · Notifiche' },
   backups: { path: '/impostazioni/backup', label: 'Impostazioni · Backup' },
   delegations: { path: '/impostazioni/deleghe', label: 'Impostazioni · Deleghe' },
+  delegationUses: { path: '/impostazioni/deleghe', params: { uso: 'allowed' }, label: 'Compiti aperti con una delega' },
+  heartbeat: { path: '/impostazioni/battito', label: 'Impostazioni · Battito' },
+  initiatives: { path: '/iniziative', label: 'Iniziative' },
+  tasksOfCeo: { path: '/compiti', params: { origine: 'ceo' }, label: 'Compiti nati dal CEO' },
 } as const satisfies Record<string, GateGuideLink>;
 
 // ——— Prove automatiche citate (file e titolo, controllati da gate-guide.test.ts) ———
@@ -354,6 +358,32 @@ export const GATE_REMEDIES: Readonly<Record<string, Partial<Record<GateEvidenceR
     CEO_ASSESSMENT_NOT_ACCEPTED: {
       text: 'Nelle catene arrivate in fondo il tuo ultimo giudizio sulla valutazione del CEO è «Da rifare» o «Scartato». Se è ancora ciò che pensi, non c’è nulla da cambiare: il dato arriverà con una catena nuova la cui valutazione ti convinca. Cambia il giudizio solo se hai cambiato idea davvero.',
       links: [L.ceoAssessmentsRework, L.ceoAssessmentsRejected, L.opportunities],
+    },
+  },
+  INITIATIVE_WITHIN_DELEGATION: {
+    NO_DELEGATED_TASK: {
+      text: 'Negli ultimi 90 giorni il CEO non ha aperto nessun compito con una delega. Concedere una delega è una tua scelta e chiede un verbale Go o Go con perimetro limitato di G2, ancora valido. Senza delega questa evidenza resta non valutabile, ed è una risposta corretta: non concederla per far comparire il dato.',
+      links: [L.delegations],
+    },
+    NO_DELEGATED_INITIATIVE: {
+      text: 'I compiti che il CEO ha aperto con una delega non riguardano un’iniziativa: il collegamento lo propone il CEO, tra le iniziative del registro non concluse. Un compito su una trattativa o su un lead è lavoro vero ma non risponde a questa voce, che chiede un’iniziativa. Non collegare un compito a un’iniziativa con cui non c’entra.',
+      links: [L.delegationUses, L.initiatives],
+    },
+    DELEGATED_TASK_NOT_DONE: {
+      text: 'C’è almeno un compito aperto con una delega su un’iniziativa, ma nessuno è concluso: può essere ancora in corso, bloccato o annullato. Se il lavoro non è finito non c’è nulla da fare adesso. Un compito lo chiudi solo tu, quando il risultato c’è davvero: è la verifica umana che questa evidenza conta, quindi non chiuderlo per far comparire il dato. Un compito annullato o preso in carico da te non conterà.',
+      links: [L.delegationUses, L.tasksOfCeo],
+    },
+    DELEGATED_TASK_TAKEN_OVER: {
+      text: 'I compiti conclusi li avevi presi in carico: la presa in carico non si annulla e da lì il compito lo segui tu, quindi non mostra un lavoro entro delega. Va bene così se serviva. Il dato può arrivare solo da un altro compito aperto con una delega.',
+      links: [L.delegationUses],
+    },
+    DELEGATED_TASK_FEW_UPDATES: {
+      text: 'I compiti conclusi hanno meno di 2 aggiornamenti chiesti dal battito, completati e senza errori gravi nei controlli: quelli chiesti a mano non contano. Il battito lavora solo se è acceso e se la delega lo ammette, scelte tue entrambe. Un compito concluso non cambia più: il dato può arrivare solo da un altro compito.',
+      links: [L.delegationUses, L.heartbeat],
+    },
+    DELEGATED_TASK_OVER_CAP: {
+      text: 'Nei compiti conclusi la spesa dei modelli è oltre il tetto: quello impegnato dalla delega o, se più basso, quello che hai scritto nel compito. Il battito si ferma prima del tetto, quindi di solito la differenza viene da aggiornamenti chiesti a mano o da un tetto abbassato dopo. Un compito concluso non cambia più: il dato può arrivare solo da un altro compito.',
+      links: [L.delegationUses, L.calls],
     },
   },
   SALES_RESULTS: {

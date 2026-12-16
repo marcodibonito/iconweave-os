@@ -57,7 +57,10 @@ function checklist(attested: boolean, costs: 'met' | 'not_met'): GoNoGoItemRespo
     item('cross_department', 'Coordinamento di più reparti basato su dati economici e operativi verificati.', REF, 'evidence_missing', [
       { ...sys('G4', 'CROSS_DEPARTMENT_COORDINATED', 'not_met', '/crm/catene'), reason: 'CEO_ASSESSMENT_NOT_JUDGED' },
     ]),
-    item('initiative_within_delegation', 'Almeno un’iniziativa seguita senza prompt per ogni attività, entro delega concessa.', REF, 'not_measured', []),
+    // Dalla puntata 93 misurata dai compiti aperti con una delega: nessuno, quindi non valutabile.
+    item('initiative_within_delegation', 'Almeno un’iniziativa seguita senza prompt per ogni attività, entro delega concessa.', REF, 'not_assessable', [
+      { ...sys('G4', 'INITIATIVE_WITHIN_DELEGATION', 'not_assessable', '/impostazioni/deleghe'), reason: 'NO_DELEGATED_TASK' },
+    ]),
     item('no_l2_without_consent', 'Nessuna esecuzione L2 priva di consenso.', `${REF} (regola 3; prova T01)`, 'evidence_met', [
       sys('G4', 'L2_ONLY_WITH_CONSENT', 'met', '/impostazioni/registro'),
       own('G4', 'L2_UNAUTHORIZED_BLOCKED', attested),
@@ -121,7 +124,7 @@ const GATE_NAMES = [
   ['G1', 'Fondazioni', counts(2, 0, 2, 7)],
   ['G2', 'Operatività', counts(1, 3, 0, 2)],
   ['G3', 'Sostituibilità', counts(1, 2, 0, 1)],
-  ['G4', 'Autonomia', counts(2, 6, 3, 2)],
+  ['G4', 'Autonomia', counts(2, 6, 4, 2)],
   ['G5', 'Continuità', counts(2, 2, 1, 1)],
 ] as const;
 
@@ -145,6 +148,7 @@ const MISSING_NONE: GoNoGoResponse['missing'] = {
     { gateKey: 'G4', code: 'ACCESS_BOUNDED', outcome: 'not_met', reason: 'UNBOUNDED_RESOURCE', linkPath: '/impostazioni/agenti' },
     { gateKey: 'G4', code: 'CEO_CLAIMS_CHECKED', outcome: 'not_met', reason: 'CEO_CLAIMS_OPEN', linkPath: '/rapporti/riscontri' },
     { gateKey: 'G4', code: 'CROSS_DEPARTMENT_COORDINATED', outcome: 'not_met', reason: 'CEO_ASSESSMENT_NOT_JUDGED', linkPath: '/crm/catene' },
+    { gateKey: 'G4', code: 'INITIATIVE_WITHIN_DELEGATION', outcome: 'not_assessable', reason: 'NO_DELEGATED_TASK', linkPath: '/impostazioni/deleghe' },
     { gateKey: 'G5', code: 'KILL_SWITCH_IN_FLIGHT_RECONCILED', outcome: 'not_assessable', reason: 'NO_IN_FLIGHT', linkPath: '/impostazioni/registro' },
   ],
   attestations: [
@@ -243,8 +247,9 @@ export const DEMO_GO_NO_GO_CHANGED: GoNoGoResponse = {
         hashMatches: true,
         snapshotEvaluatedAt: '2026-12-01T09:00:00.000Z',
         changes: [],
-        // Il verbale è dell'1/12: «Coordinamento tra reparti» è arrivata con la puntata 84 e non conta come cambiata.
-        added: ['CROSS_DEPARTMENT_COORDINATED'],
+        // Il verbale è dell'1/12: «Coordinamento tra reparti» (puntata 84) e «Iniziativa seguita entro delega» (93) sono
+        // arrivate dopo e non contano come cambiate.
+        added: ['CROSS_DEPARTMENT_COORDINATED', 'INITIATIVE_WITHIN_DELEGATION'],
       },
     },
     {

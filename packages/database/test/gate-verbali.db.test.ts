@@ -160,6 +160,16 @@ const EMPTY_FACTS = {
   crossDepartmentCeoNotAccepted: 0,
   crossDepartmentCoordinated: 0,
   crossDepartmentCoordinatedSent: 0,
+  delegatedInitiativeTasks: 0,
+  delegatedInitiativeLinked: 0,
+  delegatedInitiativeUnlinked: 0,
+  delegatedInitiativeDone: 0,
+  delegatedInitiativeTakenOver: 0,
+  delegatedInitiativeFewUpdates: 0,
+  delegatedInitiativeOverCap: 0,
+  delegatedInitiativeFollowed: 0,
+  delegatedInitiativeDistinct: 0,
+  delegatedInitiativeManualUpdates: 0,
 };
 
 describe('verbali dei gate', () => {

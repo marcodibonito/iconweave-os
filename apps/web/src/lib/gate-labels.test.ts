@@ -134,6 +134,35 @@ describe('parole dei gate', () => {
     expect(texts).not.toMatch(/superat|promoss|pass|pronto per il rilascio|\bpront[oaie]\b|verdetto|via libera/i);
   });
 
+  it('iniziativa seguita entro delega (puntata 93): titolo, motivi e conteggi in parole, nessuna parola di verdetto', () => {
+    expect(GATE_EVIDENCE_TEXT.INITIATIVE_WITHIN_DELEGATION?.title).toBe('Iniziativa seguita entro delega');
+    expect(GATE_EVIDENCE_TEXT.INITIATIVE_WITHIN_DELEGATION?.text).toContain('valore proposto');
+    const keys = [
+      'minHeartbeatUpdates',
+      'delegatedTasks',
+      'delegatedOnInitiative',
+      'delegatedNotOnInitiative',
+      'delegatedDone',
+      'delegatedTakenOver',
+      'delegatedFewUpdates',
+      'delegatedOverCap',
+      'delegatedFollowed',
+      'followedInitiatives',
+      'followedManualUpdates',
+    ];
+    for (const key of keys) expect(GATE_COUNT_TEXT[key], key).toBeDefined();
+    const reasons = [
+      'NO_DELEGATED_TASK',
+      'NO_DELEGATED_INITIATIVE',
+      'DELEGATED_TASK_NOT_DONE',
+      'DELEGATED_TASK_TAKEN_OVER',
+      'DELEGATED_TASK_FEW_UPDATES',
+      'DELEGATED_TASK_OVER_CAP',
+    ] as const;
+    const texts = JSON.stringify([GATE_EVIDENCE_TEXT.INITIATIVE_WITHIN_DELEGATION, reasons.map((r) => GATE_REASON_TEXT[r]), keys.map((k) => GATE_COUNT_TEXT[k])]);
+    expect(texts).not.toMatch(/superat|promoss|pass|pronto per il rilascio|\bpront[oaie]\b|verdetto|via libera/i);
+  });
+
   it('quote in per mille scritte come percentuale con una cifra; gli altri conteggi come arrivano', () => {
     expect(gateCountValue('week1InterventionPermille', 333)).toBe('33,3%');
     expect(gateCountValue('week2InterventionPermille', 0)).toBe('0,0%');

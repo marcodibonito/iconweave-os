@@ -88,7 +88,12 @@ export type GateEvidenceOutcome = (typeof GATE_EVIDENCE_OUTCOMES)[number];
  * - `NO_CHAIN`: nessuna catena commerciale avviata negli ultimi `GATE_CROSS_DEPARTMENT_DAYS` giorni ⇒ `not_assessable`;
  *   `NO_READY_CHAIN`: catene avviate, nessuna arrivata a «pronta per il consenso» con tutti i passi fatti;
  *   `CEO_ASSESSMENT_NOT_JUDGED`: catene pronte con la valutazione del CEO ancora senza il giudizio del proprietario;
- *   `CEO_ASSESSMENT_NOT_ACCEPTED`: catene pronte con l'ultimo giudizio sulla valutazione del CEO diverso da «accettato».
+ *   `CEO_ASSESSMENT_NOT_ACCEPTED`: catene pronte con l'ultimo giudizio sulla valutazione del CEO diverso da «accettato»;
+ * - `NO_DELEGATED_TASK`: nessun compito aperto con una delega negli ultimi `GATE_DELEGATED_INITIATIVE_DAYS` giorni ⇒
+ *   `not_assessable`; gli altri dicono dove si ferma il compito arrivato più avanti: `NO_DELEGATED_INITIATIVE` nessuno
+ *   collegato a un'iniziativa, `DELEGATED_TASK_NOT_DONE` nessuno concluso, `DELEGATED_TASK_TAKEN_OVER` conclusi ma presi
+ *   in carico dal proprietario, `DELEGATED_TASK_FEW_UPDATES` con meno di `GATE_DELEGATED_INITIATIVE_MIN_UPDATES`
+ *   aggiornamenti del battito, `DELEGATED_TASK_OVER_CAP` con una spesa oltre il tetto della delega.
  */
 export const GATE_EVIDENCE_REASON_CODES = [
   'NO_DATA',
@@ -123,6 +128,12 @@ export const GATE_EVIDENCE_REASON_CODES = [
   'NO_READY_CHAIN',
   'CEO_ASSESSMENT_NOT_JUDGED',
   'CEO_ASSESSMENT_NOT_ACCEPTED',
+  'NO_DELEGATED_TASK',
+  'NO_DELEGATED_INITIATIVE',
+  'DELEGATED_TASK_NOT_DONE',
+  'DELEGATED_TASK_TAKEN_OVER',
+  'DELEGATED_TASK_FEW_UPDATES',
+  'DELEGATED_TASK_OVER_CAP',
 ] as const;
 export type GateEvidenceReason = (typeof GATE_EVIDENCE_REASON_CODES)[number];
 
@@ -153,6 +164,19 @@ export const GATE_CEO_CLAIMS_DAYS = 30;
  * catena per trattativa è un evento raro, non quotidiano.
  */
 export const GATE_CROSS_DEPARTMENT_DAYS = 90;
+
+/**
+ * Giorni guardati dall'evidenza «Iniziativa seguita entro delega» (puntata 93; proposto, non approvato): i compiti che il
+ * CEO ha APERTO con una delega negli ultimi 90 giorni (`delegation_uses.used_at`), l'istante che ogni uso ha e che non
+ * cambia mai. Come per le catene, un evento raro: una delega dura al più 30 giorni.
+ */
+export const GATE_DELEGATED_INITIATIVE_DAYS = 90;
+
+/**
+ * Aggiornamenti minimi chiesti dal battito e completati con i controlli superati perché un compito conti come «seguito»
+ * (proposto, non approvato): con uno solo non si vede che l'agente ci è tornato sopra da sé.
+ */
+export const GATE_DELEGATED_INITIATIVE_MIN_UPDATES = 2;
 
 /** Settimane intere guardate per la quota degli interventi (baseline sezione 28: «in calo da tre settimane»). */
 export const GATE_INTERVENTION_WEEKS = 3;
@@ -328,6 +352,25 @@ export interface GateFacts {
   crossDepartmentCeoNotAccepted: number;
   crossDepartmentCoordinated: number;
   crossDepartmentCoordinatedSent: number;
+  /**
+   * Iniziativa seguita entro delega (puntata 93) dai compiti aperti con una delega negli ultimi
+   * `GATE_DELEGATED_INITIATIVE_DAYS` giorni: tutti; collegati a un'iniziativa (loro o, per un sotto-compito, del padre);
+   * gli altri (solo informativo). Dei collegati, i conclusi (`done`, che decide solo il proprietario). I conclusi si
+   * dividono in quattro gruppi disgiunti, ognuno col primo requisito che manca: presi in carico dal proprietario; con
+   * pochi aggiornamenti del battito; con la spesa oltre il tetto della delega; seguiti entro delega (tutti i requisiti).
+   * Quindi: tutti = collegati + altri; conclusi ≤ collegati; conclusi = somma dei quattro gruppi. Dei seguiti, solo
+   * informativi: le iniziative distinte e gli aggiornamenti chiesti a mano.
+   */
+  delegatedInitiativeTasks: number;
+  delegatedInitiativeLinked: number;
+  delegatedInitiativeUnlinked: number;
+  delegatedInitiativeDone: number;
+  delegatedInitiativeTakenOver: number;
+  delegatedInitiativeFewUpdates: number;
+  delegatedInitiativeOverCap: number;
+  delegatedInitiativeFollowed: number;
+  delegatedInitiativeDistinct: number;
+  delegatedInitiativeManualUpdates: number;
 }
 
 /** Nomi dei fatti, nell'ordine dell'interfaccia (per i controlli di forma). */
@@ -404,6 +447,16 @@ export const GATE_FACT_KEYS = [
   'crossDepartmentCeoNotAccepted',
   'crossDepartmentCoordinated',
   'crossDepartmentCoordinatedSent',
+  'delegatedInitiativeTasks',
+  'delegatedInitiativeLinked',
+  'delegatedInitiativeUnlinked',
+  'delegatedInitiativeDone',
+  'delegatedInitiativeTakenOver',
+  'delegatedInitiativeFewUpdates',
+  'delegatedInitiativeOverCap',
+  'delegatedInitiativeFollowed',
+  'delegatedInitiativeDistinct',
+  'delegatedInitiativeManualUpdates',
 ] as const satisfies ReadonlyArray<keyof GateFacts>;
 
 /** Fatti booleani (gli altri sono conteggi interi non negativi). */
@@ -537,6 +590,43 @@ const crossDepartmentCoordinated = (f: GateFacts): Assessment => {
   if (f.crossDepartmentCoordinated >= 1) return met(counts);
   if (f.crossDepartmentReady === 0) return notMet('NO_READY_CHAIN', counts);
   return notMet(f.crossDepartmentCeoNotJudged > 0 ? 'CEO_ASSESSMENT_NOT_JUDGED' : 'CEO_ASSESSMENT_NOT_ACCEPTED', counts);
+};
+
+/**
+ * Iniziativa seguita entro delega (baseline sezione 28, checklist: «almeno un'iniziativa seguita senza prompt per ogni
+ * attività, entro delega concessa»; sezioni 6 e 16; puntata 93). Conta un compito che il CEO ha aperto con una delega,
+ * collegato a un'iniziativa, seguito dal battito (almeno `GATE_DELEGATED_INITIATIVE_MIN_UPDATES` aggiornamenti completati
+ * con i controlli superati), mai preso in carico dal proprietario, con la spesa entro il tetto della delega e concluso dal
+ * proprietario, che è la verifica umana. Nessun compito aperto con una delega ⇒ non valutabile; almeno uno con tutti i
+ * requisiti ⇒ soddisfatta; altrimenti il motivo del compito arrivato più avanti nell'ordine fisso dei requisiti:
+ * iniziativa, concluso, non preso in carico, aggiornamenti, spesa.
+ *
+ * Tutti i motivi si osservano davvero: la spesa può stare oltre il tetto perché il limite prima della chiamata vale solo
+ * per il battito (un aggiornamento chiesto a mano lo decide il proprietario) e perché il proprietario può abbassare il
+ * tetto dopo aver speso. I compiti non collegati a un'iniziativa (trattative, lead, nessun collegamento), le iniziative
+ * distinte e gli aggiornamenti chiesti a mano sono solo informativi.
+ */
+const initiativeWithinDelegation = (f: GateFacts): Assessment => {
+  const counts = {
+    days: GATE_DELEGATED_INITIATIVE_DAYS,
+    minHeartbeatUpdates: GATE_DELEGATED_INITIATIVE_MIN_UPDATES,
+    delegatedTasks: f.delegatedInitiativeTasks,
+    delegatedOnInitiative: f.delegatedInitiativeLinked,
+    delegatedNotOnInitiative: f.delegatedInitiativeUnlinked,
+    delegatedDone: f.delegatedInitiativeDone,
+    delegatedTakenOver: f.delegatedInitiativeTakenOver,
+    delegatedFewUpdates: f.delegatedInitiativeFewUpdates,
+    delegatedOverCap: f.delegatedInitiativeOverCap,
+    delegatedFollowed: f.delegatedInitiativeFollowed,
+    followedInitiatives: f.delegatedInitiativeDistinct,
+    followedManualUpdates: f.delegatedInitiativeManualUpdates,
+  };
+  if (f.delegatedInitiativeTasks === 0) return { outcome: 'not_assessable', reason: 'NO_DELEGATED_TASK', counts };
+  if (f.delegatedInitiativeFollowed >= 1) return met(counts);
+  if (f.delegatedInitiativeLinked === 0) return notMet('NO_DELEGATED_INITIATIVE', counts);
+  if (f.delegatedInitiativeDone === 0) return notMet('DELEGATED_TASK_NOT_DONE', counts);
+  if (f.delegatedInitiativeOverCap > 0) return notMet('DELEGATED_TASK_OVER_CAP', counts);
+  return notMet(f.delegatedInitiativeFewUpdates > 0 ? 'DELEGATED_TASK_FEW_UPDATES' : 'DELEGATED_TASK_TAKEN_OVER', counts);
 };
 
 /** Link dell'evidenza «Costi attribuiti»: il registro delle chiamate filtrato su quelle senza padrone. */
@@ -794,6 +884,15 @@ export const GATE_EVIDENCE: Readonly<Record<GateKey, readonly GateEvidenceDefini
       assess: crossDepartmentCoordinated,
     },
     {
+      // Dalla puntata 93: misura la voce del Go/No-Go «iniziativa seguita entro delega», l'ultima della checklist rimasta
+      // «non misurata».
+      code: 'INITIATIVE_WITHIN_DELEGATION',
+      kind: 'system',
+      baselineRef: 'Sezione 28, checklist: almeno un’iniziativa seguita senza prompt per ogni attività, entro delega concessa (sezioni 6 e 16)',
+      linkPath: '/impostazioni/deleghe',
+      assess: initiativeWithinDelegation,
+    },
+    {
       // Prima, con la parte Dev, l'attestazione `SALES_DEV_RESULTS` (puntata 54): dalla puntata 69 la parte Sales la legge
       // il sistema; la parte Dev resta un'attestazione (`DEV_RESULTS`). I verbali già firmati conservano il codice di allora.
       code: 'SALES_RESULTS',
@@ -917,6 +1016,14 @@ export const GATE_SYSTEM_EVIDENCE_REASONS: Readonly<Record<string, readonly Gate
   ACCESS_BOUNDED: ['NO_DATA', 'UNBOUNDED_RESOURCE', 'UNBOUNDED_RECIPIENTS'],
   CEO_CLAIMS_CHECKED: ['NO_DATA', 'CEO_CLAIMS_OPEN', 'CEO_CLAIMS_NOT_VERIFIABLE'],
   CROSS_DEPARTMENT_COORDINATED: ['NO_CHAIN', 'NO_READY_CHAIN', 'CEO_ASSESSMENT_NOT_JUDGED', 'CEO_ASSESSMENT_NOT_ACCEPTED'],
+  INITIATIVE_WITHIN_DELEGATION: [
+    'NO_DELEGATED_TASK',
+    'NO_DELEGATED_INITIATIVE',
+    'DELEGATED_TASK_NOT_DONE',
+    'DELEGATED_TASK_TAKEN_OVER',
+    'DELEGATED_TASK_FEW_UPDATES',
+    'DELEGATED_TASK_OVER_CAP',
+  ],
   SALES_RESULTS: ['NONE_FOUND', 'NO_CLOSED_OPPORTUNITY'],
   INTERVENTION_RATE_DECLINING: ['WEEK_SAMPLE_TOO_SMALL', 'RATE_NOT_DECLINING'],
   EMERGENCY_STOP_EXERCISED: ['NONE_FOUND', 'NOT_RELEASED'],

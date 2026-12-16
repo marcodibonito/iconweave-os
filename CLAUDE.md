@@ -2315,8 +2315,8 @@ scrittura né audit. Regole pure in `packages/core/src/go-no-go-rules.ts` sopra 
 `GO_NO_GO_CHECKLIST`, le undici voci della checklist di accettazione della sezione 28, e `GO_NO_GO_STOP_CONDITIONS`, le
 condizioni di stop della sezione 31, legate solo a codici di `GATE_EVIDENCE` esistenti e non ritirati (una prova lo
 controlla) o dette «non misurate»; stati della voce `evidence_met`, `evidence_missing`, `not_assessable`,
-`owner_attestation` (con se l'ultimo verbale del gate l'ha attestata) e `not_measured` (coordinamento di più reparti,
-iniziativa entro delega, prove malevole, accessi delimitati, sandbox senza segreti);
+`owner_attestation` (con se l'ultimo verbale del gate l'ha attestata) e `not_measured` (dalla puntata 93 solo la
+condizione di stop della sandbox senza segreti);
 «Costi non attribuibili» legata a `COSTS_MEASURED` è un'approssimazione da confermare. `goNoGoEvidenceChange` confronta
 codice per codice gli esiti delle evidenze del sistema della fotografia del verbale con quelli di adesso (i conteggi che
 crescono senza cambiare esito non contano; `hashMatches` ricalcola l'impronta della fotografia; fotografia illeggibile ⇒
@@ -2535,7 +2535,7 @@ catena ⇒ non valutabile `NO_CHAIN`; almeno una coordinata ⇒ soddisfatta; alt
 0). Per la T14, solo informativo, le coordinate con l'offerta della loro versione partita col consenso (azione d'invio
 `COMPLETED`). Un verbale di prima vede l'evidenza come `added`; la guida al verbale ha i rimedi per i quattro motivi
 (rimandi a `/crm/catene?stato=` e `/rapporti?compito=ceo.offer_assessment&giudizio=`). «Iniziativa seguita entro delega»
-resta «non misurata».
+è misurata dalla puntata 93.
 Email proposte dagli agenti (11/12/2026, Prompt 1 della puntata 85; richiesta del proprietario verso un'autonomia simile a
 Paperclip; baseline sezioni 6, 13 e 15, regole 1, 3, 5, 6, 8, 11 e 12; migrazione 0070 da applicare dal proprietario;
 nessuna email vera ancora proposta; pagine vere non aperte nel browser, demo provata a 375 px): prima azione che un agente
@@ -2701,7 +2701,7 @@ della Home, segnale in «Squadra», origine nella storia; etichette in `lib/agen
 anche il riscontro dell'audit sui rapporti del CEO, che lanciava un'eccezione su un `ceo.task_update` con certi controlli
 gravi: codici nuovi `COMMERCIAL_TERMS`, `CONTACT_DATA` e `SUBTASKS_NOT_ALLOWED` in `ceo-claims.ts`.
 Avvisi Telegram dei compiti (15/12/2026, Prompt 1 della puntata 92; scelta del proprietario verso un'autonomia simile a
-Paperclip; baseline sezioni 6 e 16, regole 1, 3, 5, 8, 9 e 11; migrazione 0075 da applicare dal proprietario; nessun
+Paperclip; baseline sezioni 6 e 16, regole 1, 3, 5, 8, 9 e 11; migrazione 0075 applicata; nessun
 avviso vero ancora inviato; pagine vere non aperte nel browser, demo provata a 375 px): un avviso quando un compito
 aspetta il proprietario, nel gruppo spegnibile `agent_tasks` («Compiti degli agenti», acceso per difetto). Quattro tipi:
 `task_proposal_pending` (`task-proposal:<compito>`, link `/compiti`), `task_closure_pending`
@@ -2724,8 +2724,25 @@ preferenze (facoltativo nel PUT), `questionsOpen` e filtro `?questions=open` nei
 notifiche, segno «Domande senza risposta» e filtro `?domande=true` in `/compiti`; demo in `/anteprima-stile`. Batteria
 ostile: titoli, domande e chiusure ostili nello scenario delle notifiche. Punto aperto: `BUDGET_EXHAUSTED` non avvisa, ma
 copre anche il tetto per singola chiamata e il costo non calcolabile, che non si sciolgono da soli.
-Prove: 4994 senza database (core 1101, governor 172, contratti 604, database 70, integrations 366, API 139, worker 197,
-interfaccia 2345), 2429 su PostgreSQL reale (database 1019, integrations 206, API 888, worker 316). Tutto il resto indicato qui
+Iniziativa seguita entro delega (16/12/2026, Prompt 1 della puntata 93; baseline sezioni 6, 16 e 28, regole 1, 6, 9 e 11;
+nessuna migrazione né API nuova; nessuna delega concessa, quindi oggi «non valutabile»; pagine vere non aperte nel browser,
+demo provata a 375 px): la voce `initiative_within_delegation` del Go/No-Go, l'ultima della checklist ancora «non
+misurata», è legata all'evidenza del sistema `INITIATIVE_WITHIN_DELEGATION` in G4 (`not_measured` resta solo per la
+condizione di stop `sandbox_production_secrets`). Regola pura in `packages/core/src/gate-rules.ts`, fatti in
+`readDelegatedInitiativesIn` di `packages/database/src/gate-facts.ts` (una lettura aggregata, solo conteggi): compiti con un
+uso ammesso in `delegation_uses` negli ultimi `GATE_DELEGATED_INITIATIVE_DAYS` = 90 giorni (proposto). Uno è seguito entro
+delega se è collegato a un'iniziativa (sua o del padre, il collegamento di adesso), è `done` (lo decide solo il
+proprietario: è la verifica umana), non è stato preso in carico, ha almeno `GATE_DELEGATED_INITIATIVE_MIN_UPDATES` = 2
+(proposto) aggiornamenti del battito completati con i controlli superati e ha speso entro il tetto
+(`agent_task_model_committed` e `agent_task_delegated_cap` della 0068; uguale va bene). Ogni compito sta in una sola fase,
+quella del primo requisito che manca. Esiti: nessun compito ⇒ non valutabile `NO_DELEGATED_TASK`; almeno uno seguito ⇒
+soddisfatta; altrimenti il motivo del compito arrivato più avanti: `NO_DELEGATED_INITIATIVE`, `DELEGATED_TASK_NOT_DONE`,
+`DELEGATED_TASK_TAKEN_OVER`, `DELEGATED_TASK_FEW_UPDATES`, `DELEGATED_TASK_OVER_CAP` (tutti ottenuti nelle prove coi trigger
+veri). Compiti non su un'iniziativa, iniziative distinte e aggiornamenti chiesti a mano sono solo informativi. Una delega
+senza battito non può soddisfarla. Un verbale di prima la vede come `added`; la guida al verbale ha i rimedi per i sei
+motivi e dice di non concedere una delega né chiudere un compito per far comparire il dato.
+Prove: 4998 senza database (core 1103, governor 172, contratti 604, database 70, integrations 366, API 139, worker 197,
+interfaccia 2347), 2439 su PostgreSQL reale (database 1029, integrations 206, API 888, worker 316). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

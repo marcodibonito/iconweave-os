@@ -4,6 +4,7 @@ import {
   ACTION_STATES,
   AGENT_REPORT_TASK_KEYS,
   AGENT_REPORT_VERDICT_FILTERS,
+  AGENT_TASK_ORIGINS,
   APPROVAL_STATUSES,
   CEO_CLAIM_FILTERS,
   COMMERCIAL_CHAIN_STATUSES,
@@ -57,6 +58,8 @@ const LINK_PARAMS: ReadonlyArray<{ path: string; param: string; values: readonly
   { path: '/rapporti', param: 'giudizio', values: AGENT_REPORT_VERDICT_FILTERS, source: 'lib/agent-cost-labels.ts' },
   { path: '/rapporti', param: 'compito', values: AGENT_REPORT_TASK_KEYS, source: 'app/rapporti/page.tsx' },
   { path: '/crm/catene', param: 'stato', values: COMMERCIAL_CHAIN_STATUSES, source: 'app/crm/catene/page.tsx' },
+  { path: '/impostazioni/deleghe', param: 'uso', values: ['allowed', 'denied'], source: 'lib/delegation-labels.ts' },
+  { path: '/compiti', param: 'origine', values: AGENT_TASK_ORIGINS, source: 'lib/agent-task-labels.ts' },
   { path: '/rapporti/riscontri', param: 'esito', values: CEO_CLAIM_FILTERS, source: 'lib/ceo-claims-labels.ts' },
   { path: '/impostazioni/modelli/chiamate', param: 'attribuzione', values: MODEL_CALL_ATTRIBUTION_KINDS, source: 'app/impostazioni/modelli/chiamate/page.tsx' },
 ];
@@ -141,8 +144,16 @@ describe('rimedi delle evidenze del sistema', () => {
         pairs += 1;
       }
     }
-    expect(pairs).toBe(49);
+    expect(pairs).toBe(55);
     expect(gateRemedy('POLICY_VERSIONED', null)).toBeNull();
+  });
+
+  it('iniziativa entro delega (puntata 93): la delega è una scelta che chiede G2, nessun invito a concederla o a chiudere un compito', () => {
+    const none = gateRemedy('INITIATIVE_WITHIN_DELEGATION', 'NO_DELEGATED_TASK');
+    expect(none?.text).toContain('è una tua scelta');
+    expect(none?.text).toMatch(/Go o Go con perimetro limitato di G2/);
+    expect(none?.text).toContain('non concederla per far comparire il dato');
+    expect(gateRemedy('INITIATIVE_WITHIN_DELEGATION', 'DELEGATED_TASK_NOT_DONE')?.text).toContain('non chiuderlo per far comparire il dato');
   });
 });
 

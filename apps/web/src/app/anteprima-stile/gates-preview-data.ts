@@ -181,6 +181,21 @@ export const DEMO_GATE_G4_EVIDENCE: GateEvidenceResponse[] = [
     chainsCoordinated: 0,
     coordinatedSent: 0,
   }),
+  // Dalla puntata 93: compiti aperti dal CEO con una delega, uno concluso ma con un solo aggiornamento del battito.
+  system('INITIATIVE_WITHIN_DELEGATION', 'Sezione 28, checklist: almeno un’iniziativa seguita senza prompt per ogni attività, entro delega concessa (sezioni 6 e 16)', '/impostazioni/deleghe', 'not_met', 'DELEGATED_TASK_FEW_UPDATES', {
+    days: 90,
+    minHeartbeatUpdates: 2,
+    delegatedTasks: 4,
+    delegatedOnInitiative: 3,
+    delegatedNotOnInitiative: 1,
+    delegatedDone: 2,
+    delegatedTakenOver: 1,
+    delegatedFewUpdates: 1,
+    delegatedOverCap: 0,
+    delegatedFollowed: 0,
+    followedInitiatives: 0,
+    followedManualUpdates: 0,
+  }),
   system('SALES_RESULTS', 'Sezione 28, G4: risultati Sales (offerta inviata con il consenso e trattativa chiusa)', '/crm/consuntivi', 'not_met', 'NO_CLOSED_OPPORTUNITY', {
     proposalEmailsSent: 2,
     opportunitiesClosed: 0,
@@ -251,6 +266,21 @@ export const DEMO_GATE_OTHER_OUTCOMES: GateEvidenceResponse[] = [
     chainsCoordinated: 0,
     coordinatedSent: 0,
   }),
+  // Iniziativa entro delega: nessuna delega concessa, lo stato di oggi.
+  system('INITIATIVE_WITHIN_DELEGATION', 'Sezione 28, checklist: almeno un’iniziativa seguita senza prompt per ogni attività, entro delega concessa (sezioni 6 e 16)', '/impostazioni/deleghe', 'not_assessable', 'NO_DELEGATED_TASK', {
+    days: 90,
+    minHeartbeatUpdates: 2,
+    delegatedTasks: 0,
+    delegatedOnInitiative: 0,
+    delegatedNotOnInitiative: 0,
+    delegatedDone: 0,
+    delegatedTakenOver: 0,
+    delegatedFewUpdates: 0,
+    delegatedOverCap: 0,
+    delegatedFollowed: 0,
+    followedInitiatives: 0,
+    followedManualUpdates: 0,
+  }),
 ];
 
 /**
@@ -269,6 +299,24 @@ export const DEMO_GATE_CROSS_DEPARTMENT_MET: GateEvidenceResponse[] = [
     ceoNotAccepted: 1,
     chainsCoordinated: 1,
     coordinatedSent: 1,
+  }),
+];
+
+/** L'iniziativa seguita entro delega, soddisfatta: in un elenco a parte per lo stesso motivo. */
+export const DEMO_GATE_INITIATIVE_DELEGATION_MET: GateEvidenceResponse[] = [
+  system('INITIATIVE_WITHIN_DELEGATION', 'Sezione 28, checklist: almeno un’iniziativa seguita senza prompt per ogni attività, entro delega concessa (sezioni 6 e 16)', '/impostazioni/deleghe', 'met', null, {
+    days: 90,
+    minHeartbeatUpdates: 2,
+    delegatedTasks: 5,
+    delegatedOnInitiative: 3,
+    delegatedNotOnInitiative: 2,
+    delegatedDone: 2,
+    delegatedTakenOver: 1,
+    delegatedFewUpdates: 0,
+    delegatedOverCap: 0,
+    delegatedFollowed: 1,
+    followedInitiatives: 1,
+    followedManualUpdates: 1,
   }),
 ];
 

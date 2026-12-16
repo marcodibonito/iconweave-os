@@ -1,7 +1,7 @@
 // Dati dimostrativi della guida al verbale (anteprima dello stile, solo in sviluppo): evidenze miste con motivi veri
 // del catalogo (G1 con un'azione incerta da oltre 24 ore e nessuna interruzione, G2 di oggi con le due attestazioni del
-// Coding Agent che non si possono dare, G4 con permessi senza confini, riscontri del CEO aperti e una catena commerciale con la valutazione del CEO da giudicare, G5 senza prova di
-// ripristino recente e senza azioni in volo), costruiti sopra il dossier misto del Go/No-Go. Inventati: nessuna chiamata
+// Coding Agent che non si possono dare, G4 con permessi senza confini, riscontri del CEO aperti e una catena commerciale con
+// la valutazione del CEO da giudicare e nessun compito aperto con una delega, G5 senza prova di ripristino recente e senza azioni in volo), costruiti sopra il dossier misto del Go/No-Go. Inventati: nessuna chiamata
 // all'API.
 import type { GoNoGoResponse } from '@iconweave/contracts';
 import { DEMO_GO_NO_GO_MIXED } from './go-no-go-preview-data';
@@ -25,6 +25,7 @@ export const DEMO_GATE_GUIDE: GoNoGoResponse = {
       ref('G4', 'ACCESS_BOUNDED', 'not_met', 'UNBOUNDED_RESOURCE'),
       ref('G4', 'CEO_CLAIMS_CHECKED', 'not_met', 'CEO_CLAIMS_OPEN'),
       ref('G4', 'CROSS_DEPARTMENT_COORDINATED', 'not_met', 'CEO_ASSESSMENT_NOT_JUDGED'),
+      ref('G4', 'INITIATIVE_WITHIN_DELEGATION', 'not_assessable', 'NO_DELEGATED_TASK'),
       ref('G4', 'INTERVENTION_RATE_DECLINING', 'not_assessable', 'WEEK_SAMPLE_TOO_SMALL'),
       ref('G5', 'TELEGRAM_ALERTS_WORKING', 'not_met', 'RECONFIGURE_REQUIRED'),
       ref('G5', 'RESTORE_TEST_RECENT', 'not_met', 'RESTORE_TOO_OLD'),
