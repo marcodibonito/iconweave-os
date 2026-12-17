@@ -22,7 +22,7 @@ import {
 import type { Label } from './crm-labels';
 import { delegationUseText } from './delegation-codes';
 import type { FilterSpec } from './list-params';
-import { eurText } from './model-budget-labels';
+import { AGENT_BUDGET_HREF, eurText } from './model-budget-labels';
 
 export const AGENT_TASK_BASE = '/compiti';
 export const HEARTBEAT_HREF = '/impostazioni/battito';
@@ -160,35 +160,102 @@ export const HEARTBEAT_INTERVAL_OPTIONS = (Object.keys(HEARTBEAT_INTERVAL_TEXT) 
 export const intervalText = (value: string | null): string =>
   value !== null && Object.hasOwn(HEARTBEAT_INTERVAL_TEXT, value) ? HEARTBEAT_INTERVAL_TEXT[value as HeartbeatIntervalValue] : '—';
 
-export const HEARTBEAT_SKIP_TEXT: Readonly<Record<HeartbeatSkipCodeValue, { label: string; text: string; href?: string; linkLabel?: string }>> = {
-  EMERGENCY_STOP: { label: 'Arresto di emergenza', text: 'L’arresto di emergenza è attivo: nessun modello viene chiamato.', href: '/impostazioni', linkLabel: 'Arresto di emergenza' },
+export interface HeartbeatSkipText {
+  label: string;
+  /** Che cosa è successo e che cosa si può fare. */
+  text: string;
+  /** Pagine dove si può fare; vuoto se non c'è nulla da cambiare altrove. */
+  links: readonly { href: string; label: string }[];
+}
+
+const SPENDING_LINK = { href: '/impostazioni/modelli/spesa', label: 'Spesa dei modelli' };
+const AGENT_BUDGET_LINK = { href: AGENT_BUDGET_HREF, label: 'Tetto per agente' };
+const MODELS_LINK = { href: '/impostazioni/modelli', label: 'Modelli degli agenti' };
+const CATALOG_LINK = { href: '/impostazioni/modelli/catalogo', label: 'Catalogo dei modelli' };
+
+export const HEARTBEAT_SKIP_TEXT: Readonly<Record<HeartbeatSkipCodeValue, HeartbeatSkipText>> = {
+  EMERGENCY_STOP: {
+    label: 'Arresto di emergenza',
+    text: 'L’arresto di emergenza è attivo: nessun modello viene chiamato. Il battito riparte quando lo rilasci.',
+    links: [{ href: '/impostazioni', label: 'Arresto di emergenza' }],
+  },
   DELEGATION_NOT_VALID: {
     label: 'Delega non valida',
     text: 'Il CEO ha aperto il compito con una delega che adesso non vale (o che non ammette il battito): il battito non lo tocca finché non lo prendi in carico.',
+    links: [],
   },
-  BUDGET_NOT_SET: { label: 'Tetto di spesa assente', text: 'Senza un tetto di spesa dei modelli nessun aggiornamento parte.', href: '/impostazioni/modelli/spesa', linkLabel: 'Spesa dei modelli' },
-  BUDGET_EXHAUSTED: { label: 'Tetto di spesa raggiunto', text: 'Il prossimo aggiornamento supererebbe il tetto del mese, del giorno o della chiamata.', href: '/impostazioni/modelli/spesa', linkLabel: 'Spesa dei modelli' },
+  BUDGET_NOT_SET: {
+    label: 'Tetto di spesa assente',
+    text: 'Senza un tetto di spesa dei modelli nessun aggiornamento parte. Il tetto lo decidi tu.',
+    links: [SPENDING_LINK],
+  },
+  COST_NOT_COMPUTABLE: {
+    label: 'Costo non calcolabile',
+    text:
+      'Non si può dire quanto costerebbe al massimo un aggiornamento: la strada del modello non accetta un limite alla risposta e la voce ha un prezzo d’uscita, oppure i prezzi non sono in euro né in dollari. ' +
+      'Aspettare non basta: correggi valuta e prezzi della voce nel catalogo (zero solo se davvero non paghi a consumo), oppure assegna all’agente un modello principale su un’altra strada.',
+    links: [CATALOG_LINK, MODELS_LINK],
+  },
+  CALL_BUDGET_EXCEEDED: {
+    label: 'Oltre il tetto per chiamata',
+    text:
+      'Un solo aggiornamento potrebbe costare più del tetto per chiamata. Aspettare non basta: scegli per l’agente un modello principale meno caro, oppure alza il tetto per chiamata se lo ritieni giusto.',
+    links: [MODELS_LINK, SPENDING_LINK],
+  },
+  BUDGET_EXHAUSTED: {
+    label: 'Tetto di spesa raggiunto',
+    text: 'Il prossimo aggiornamento supererebbe il tetto del mese o del giorno. Non serve fare nulla: il battito riparte da solo il giorno o il mese dopo. Se non vuoi aspettare, i tetti li decidi tu.',
+    links: [SPENDING_LINK],
+  },
+  AGENT_BUDGET_TOO_LOW: {
+    label: 'Tetto dell’agente troppo basso',
+    text:
+      'Un solo aggiornamento potrebbe costare più dell’intero tetto del mese di questo agente: nemmeno il mese nuovo basta. ' +
+      'Scegli per l’agente un modello principale meno caro, oppure alza il suo tetto o toglilo (resta quello generale). Gli altri agenti continuano.',
+    links: [MODELS_LINK, AGENT_BUDGET_LINK],
+  },
   AGENT_BUDGET_REACHED: {
     label: 'Tetto dell’agente raggiunto',
-    text: 'Il prossimo aggiornamento non sta nel tetto del mese di questo agente (o il suo tetto è zero). Gli altri agenti continuano.',
-    href: '/impostazioni/modelli/spesa#tetto-agenti',
-    linkLabel: 'Tetto per agente',
+    text:
+      'Il prossimo aggiornamento non sta in ciò che resta del tetto del mese di questo agente: il battito riparte da solo il mese dopo, se non vuoi cambiare il tetto prima. ' +
+      'Se invece il suo tetto è zero, l’agente resta fermo finché non lo cambi. Gli altri agenti continuano.',
+    links: [AGENT_BUDGET_LINK],
   },
-  AGENT_MISSING: { label: 'Agente mancante', text: 'L’agente del compito non è registrato o è disattivato.', href: '/impostazioni/agenti', linkLabel: 'Agenti e permessi' },
-  MODEL_NOT_ASSIGNED: { label: 'Nessun modello', text: 'L’agente del compito non ha un modello assegnato.', href: '/impostazioni/modelli', linkLabel: 'Modelli degli agenti' },
-  TASK_BUDGET_REACHED: { label: 'Tetto del compito raggiunto', text: 'Addebitato e prenotato hanno raggiunto il tetto di spesa del compito.' },
-  UPDATE_PENDING: { label: 'Aggiornamento in corso', text: 'C’è già un aggiornamento in coda o in preparazione.' },
-  CLOSURE_PENDING: { label: 'Chiusura proposta in attesa', text: 'L’agente propone di chiudere il compito: il battito aspetta la tua decisione. Riparte se rispondi «non ancora», scrivi un messaggio o cambi il compito.' },
-  NOTHING_NEW: { label: 'Nulla di nuovo', text: 'Dall’ultimo aggiornamento il compito non è cambiato e non ci sono note nuove (oltre le 24 ore se ne chiede comunque uno).' },
+  AGENT_MISSING: {
+    label: 'Agente mancante',
+    text: 'L’agente del compito non è registrato o è disattivato. Puoi affidare il compito a un altro agente, dalla modifica del compito.',
+    links: [{ href: '/impostazioni/agenti', label: 'Agenti e permessi' }],
+  },
+  MODEL_NOT_ASSIGNED: { label: 'Nessun modello', text: 'L’agente del compito non ha un modello assegnato: scegline uno.', links: [MODELS_LINK] },
+  TASK_BUDGET_REACHED: {
+    label: 'Tetto del compito raggiunto',
+    text:
+      'La spesa del compito è arrivata al suo tetto, oppure il compito è aperto con una delega e il prossimo aggiornamento lo supererebbe. ' +
+      'Puoi chiudere il compito o cambiarne il tetto dalla modifica; un compito aperto con una delega va prima preso in carico.',
+    links: [],
+  },
+  UPDATE_PENDING: { label: 'Aggiornamento in corso', text: 'C’è già un aggiornamento in coda o in preparazione.', links: [] },
+  CLOSURE_PENDING: {
+    label: 'Chiusura proposta in attesa',
+    text: 'L’agente propone di chiudere il compito: il battito aspetta la tua decisione. Riparte se rispondi «non ancora», scrivi un messaggio o cambi il compito.',
+    links: [],
+  },
+  NOTHING_NEW: {
+    label: 'Nulla di nuovo',
+    text: 'Dall’ultimo aggiornamento il compito non è cambiato e non ci sono note nuove (oltre le 24 ore se ne chiede comunque uno).',
+    links: [],
+  },
 };
 
-export const skipText = (code: string) =>
-  Object.hasOwn(HEARTBEAT_SKIP_TEXT, code) ? HEARTBEAT_SKIP_TEXT[code as HeartbeatSkipCodeValue] : { label: code, text: '' };
+export const skipText = (code: string): HeartbeatSkipText =>
+  Object.hasOwn(HEARTBEAT_SKIP_TEXT, code) ? HEARTBEAT_SKIP_TEXT[code as HeartbeatSkipCodeValue] : { label: code, text: '', links: [] };
 
 export const HEARTBEAT_NOTE =
   'Il battito chiede da solo un aggiornamento agli agenti sui compiti aperti o in corso che lo hanno acceso, all’intervallo scelto. ' +
-  'Salta un giro, e lo dice, quando l’arresto è attivo, la delega con cui il CEO ha aperto il compito non vale, manca il tetto di spesa o il modello, il tetto del compito è raggiunto, c’è già ' +
-  'un aggiornamento in corso, l’agente ha proposto di chiudere e aspetta te, o non c’è nulla di nuovo. Nessuna notifica Telegram.';
+  'Salta un giro, e lo dice, quando l’arresto è attivo, la delega con cui il CEO ha aperto il compito non vale, manca il tetto di spesa o il modello, ' +
+  'il costo di un aggiornamento non si calcola o non sta in uno dei tetti (per chiamata, del giorno, del mese, dell’agente, del compito), c’è già ' +
+  'un aggiornamento in corso, l’agente ha proposto di chiudere e aspetta te, o non c’è nulla di nuovo. ' +
+  'Se resta fermo da almeno un’ora per un motivo che puoi togliere solo tu, e il gruppo «Compiti degli agenti» è acceso nelle notifiche, arriva un avviso Telegram con il solo numero dei compiti.';
 
 export const ESTIMATE_NOTE =
   'Stima informativa: costo massimo di un aggiornamento per il numero di battiti rimasti nel mese, per ogni compito attivo. Non è una spesa prevista né un tetto.';

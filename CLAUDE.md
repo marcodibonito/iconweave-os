@@ -2722,8 +2722,8 @@ adesso; il tempo riparte con una versione nuova del battito. Fatti in `packages/
 aggiunge `notifications_agent_task_guard` (soggetto della stessa azienda e del tipo giusto). API: `agentTasksEnabled` nelle
 preferenze (facoltativo nel PUT), `questionsOpen` e filtro `?questions=open` nei compiti. Interfaccia: gruppo e tipi nelle
 notifiche, segno «Domande senza risposta» e filtro `?domande=true` in `/compiti`; demo in `/anteprima-stile`. Batteria
-ostile: titoli, domande e chiusure ostili nello scenario delle notifiche. Punto aperto: `BUDGET_EXHAUSTED` non avvisa, ma
-copre anche il tetto per singola chiamata e il costo non calcolabile, che non si sciolgono da soli.
+ostile: titoli, domande e chiusure ostili nello scenario delle notifiche. I motivi della
+spesa che non si sciolgono da soli avvisano dalla puntata 94.
 Iniziativa seguita entro delega (16/12/2026, Prompt 1 della puntata 93; baseline sezioni 6, 16 e 28, regole 1, 6, 9 e 11;
 nessuna migrazione né API nuova; nessuna delega concessa, quindi oggi «non valutabile»; pagine vere non aperte nel browser,
 demo provata a 375 px): la voce `initiative_within_delegation` del Go/No-Go, l'ultima della checklist ancora «non
@@ -2741,8 +2741,25 @@ soddisfatta; altrimenti il motivo del compito arrivato più avanti: `NO_DELEGATE
 veri). Compiti non su un'iniziativa, iniziative distinte e aggiornamenti chiesti a mano sono solo informativi. Una delega
 senza battito non può soddisfarla. Un verbale di prima la vede come `added`; la guida al verbale ha i rimedi per i sei
 motivi e dice di non concedere una delega né chiudere un compito per far comparire il dato.
-Prove: 4998 senza database (core 1103, governor 172, contratti 604, database 70, integrations 366, API 139, worker 197,
-interfaccia 2347), 2439 su PostgreSQL reale (database 1029, integrations 206, API 888, worker 316). Tutto il resto indicato qui
+Battito fermo per la spesa (16/12/2026, Prompt 1 della puntata 94; punto aperto della puntata 92, baseline sezioni 6 e
+26, regole 1, 3, 6 e 9; migrazione 0076 applicata; nessun avviso vero ancora inviato; pagine vere non
+aperte nel browser, demo provata a 375 px): `heartbeatBudgetSkipCode` in `packages/core/src/agent-task-rules.ts` è l'unica
+traduzione dal rifiuto di `decideBudget` al motivo di salto del battito (`switch` senza `default`: un codice nuovo non
+compila finché non si classifica). Tre motivi nuovi, del proprietario e quindi con l'avviso `task_heartbeat_stopped` dopo
+60 minuti: `COST_NOT_COMPUTABLE` (valuta non ammessa o strada senza tetto d'uscita con prezzo d'uscita),
+`CALL_BUDGET_EXCEEDED` (un solo aggiornamento oltre il tetto per chiamata), `AGENT_BUDGET_TOO_LOW` (tetto dell'agente
+maggiore di zero ma più basso di un solo aggiornamento). Restano silenziosi `BUDGET_EXHAUSTED`, ora solo mese e giorno (si
+sciolgono da soli: mese ≥ giorno ≥ chiamata lo impone il database), e `AGENT_BUDGET_REACHED` (tetto consumato, o a zero per
+scelta). `decideBudget` e `ModelGateway` invariati. La migrazione 0076 (nessuna tabella nuova: 98) allarga
+`agent_task_heartbeat_skips_code_ck` e `notifications_agent_task_guard`; le righe vecchie le riscrive il giro successivo. Una
+prova confronta gli elenchi di core con CHECK e guardiano. Interfaccia: ogni motivo dice che cosa è successo e che cosa fare,
+con uno o più rimandi (`links` in `HEARTBEAT_SKIP_TEXT`), anche nella scheda del compito. Punti aperti: il battito guarda
+solo il modello principale, quindi può fermarsi (e avvisare) anche se la riserva ci starebbe; con il tetto del giorno
+consumato ogni giorno `AGENT_BUDGET_TOO_LOW` si alterna con `BUDGET_EXHAUSTED` e può avvisare una volta al giorno; i turni
+pianificati (`runScheduledReportTurn`) controllano solo che un tetto generale esista, così un rapporto che non ci sta nasce e
+viene negato a ogni turno, e il salto per il tetto dell'agente non avvisa.
+Prove: 5008 senza database (core 1110, governor 172, contratti 604, database 70, integrations 366, API 139, worker 197,
+interfaccia 2350), 2452 su PostgreSQL reale (database 1040, integrations 206, API 888, worker 318). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

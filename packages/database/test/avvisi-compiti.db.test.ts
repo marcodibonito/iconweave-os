@@ -1,14 +1,18 @@
 import { type AgentTaskUpdateOutput, checkAgentTaskUpdate } from '@iconweave/contracts';
-import { HEARTBEAT_STOPPED_CODES, payloadHash } from '@iconweave/core';
+import { formatEurAmount, HEARTBEAT_SKIP_CODES, HEARTBEAT_STOPPED_CODES, payloadHash } from '@iconweave/core';
 import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   addAgentTaskNote,
+  agentUpdateMaxCost,
+  budgetLimitsFromRow,
   createAgentTask,
   createDatabase,
   type Database,
   finishModelCall,
+  insertAgentBudgetVersion,
   insertModelBudgetVersion,
+  latestModelBudget,
   loadNotificationSettings,
   readAgentTaskNotices,
   readAgentTaskUpdateFacts,
@@ -18,6 +22,7 @@ import {
   runAgentTaskHeartbeatTick,
   setAgentTaskHeartbeat,
   transitionAgentTask,
+  writeHeartbeatSkip,
 } from '../src/index.js';
 import { seedOwner } from '../src/seed.js';
 import { createTestDatabase, type TestDatabase } from '../src/testing.js';
@@ -340,6 +345,139 @@ describe('che cosa aspetta il proprietario', () => {
   });
 });
 
+describe('battito fermo per la spesa (puntata 94)', () => {
+  type Caps = { monthly: string; daily: string; perCall: string };
+  const WIDE: Caps = { monthly: '100.00', daily: '50.00', perCall: '10.00' };
+
+  /** Azienda con il battito acceso ogni 30 minuti, un compito del CTO e il costo massimo esatto di un suo aggiornamento. */
+  async function setup(name: string) {
+    const t = await newOrg(name);
+    await setAgentTaskHeartbeat(db, { organizationId: t.org, userId: t.user, now: T0, expectedVersion: 0, enabled: true, interval: '30m', reason: 'Prova' });
+    const row = await task(t, { heartbeatEnabled: true });
+    const budget = await latestModelBudget(db, t.org);
+    const max = await agentUpdateMaxCost(db, { organizationId: t.org, agentKey: 'cto', limits: budget ? budgetLimitsFromRow(budget) : null });
+    if (max.state !== 'ok' || !max.cost?.ok) throw new Error('Costo massimo non calcolato');
+    const cost = max.cost.reservationEur;
+    /** Costo massimo più `cents` centesimi, in euro. */
+    const price = (cents = 0) => formatEurAmount(cost + BigInt(cents) * 100n).slice(0, -2);
+    let version = 1;
+    const caps = async (fields: Partial<Caps>) => {
+      version += 1;
+      const values = { ...WIDE, ...fields };
+      const next = await insertModelBudgetVersion(db, {
+        organizationId: t.org, userId: t.user, version, monthlyLimitEur: values.monthly, dailyLimitEur: values.daily, perCallLimitEur: values.perCall,
+        usdEurRate: '0.92', alertThresholds: [], reason: 'Prova', now: T0,
+      });
+      t.budget = next.id;
+    };
+    let agentVersion = 0;
+    const agentCap = async (monthlyLimitEur: string | null) => {
+      agentVersion += 1;
+      await insertAgentBudgetVersion(db, { organizationId: t.org, agentKey: 'cto', userId: t.user, version: agentVersion, monthlyLimitEur, reason: 'Prova', now: T0 });
+    };
+    /** Chiamata del CTO ancora aperta, con un centesimo prenotato. */
+    const spend = async (now: Date) => {
+      const [assignment] = await sql`select id from model_assignments where organization_id = ${t.org} and agent_id = ${t.agents.cto as string} order by version desc limit 1`;
+      await recordStartedModelCall(db, {
+        organizationId: t.org, agentKey: 'cto', taskKey: 'cto.task_update', now, reservation: { budgetVersionId: t.budget, reservedEur: '0.0100' },
+        target: {
+          agentId: t.agents.cto as string, dataClass: 'confidential', assignmentId: assignment?.id as string, entryId: t.entry, route: 'anthropic_bedrock',
+          modelId: 'eu.anthropic.claude-opus-5-5', region: 'eu', overrideId: null, attempt: 1,
+        },
+      });
+    };
+    const tick = async (now: Date) => {
+      const { results } = await runAgentTaskHeartbeatTick(db, noSend, { now, onError: (_, error) => { throw error; } });
+      return results.find((item) => item.organizationId === t.org)?.result;
+    };
+    const stopped = async (now: Date) => (await readAgentTaskNotices(db, { organizationId: t.org, now })).stoppedHeartbeats;
+    return { t, row, price, caps, agentCap, spend, tick, stopped };
+  }
+  type Bench = Awaited<ReturnType<typeof setup>>;
+
+  /** Voce su ChatGPT (nessun limite alla risposta) con un prezzo d'uscita: costo massimo non calcolabile. */
+  async function unboundedModel({ t }: Bench) {
+    const [entry] = await sql`
+      insert into model_catalog_entries (organization_id, key, label, route, model_id, route_config, retention, dpa,
+        input_price_per_mtok, output_price_per_mtok, price_currency, prices_as_of, capabilities, version, created_by)
+      values (${t.org}, 'piano', 'Piano', 'openai_chatgpt', 'gpt-prova', '{}'::jsonb, 'standard', false, '1', '10', 'USD', '2026-11-17',
+        '{"structured_output": true, "max_context_tokens": 1000000}'::jsonb, 1, ${t.user}) returning id`;
+    await sql`insert into model_assignments (organization_id, agent_id, version, primary_entry_id, effort, created_by)
+      values (${t.org}, ${t.agents.cto as string}, 2, ${entry?.id as string}, 'medium', ${t.user})`;
+  }
+
+  it.each([
+    ['CALL_BUDGET_EXCEEDED', (b: Bench) => b.caps({ perCall: b.price(-1) })],
+    ['COST_NOT_COMPUTABLE', unboundedModel],
+    ['AGENT_BUDGET_TOO_LOW', (b: Bench) => b.agentCap(b.price(-1))],
+  ] as const)('%s dal giro vero: avvisa dopo 60 minuti, anche il mese dopo, e il guardiano ammette l’avviso', async (code, arrange) => {
+    const b = await setup(code);
+    await arrange(b);
+    expect(await b.tick(at(MIN))).toEqual({ status: 'skipped', code, changed: true });
+    const [skip] = await sql`select id from agent_task_heartbeat_skips where agent_task_id = ${b.row.id}`;
+    const id = skip?.id as string;
+    expect(await b.stopped(at(61 * MIN - 1))).toEqual([]);
+    expect(await b.stopped(at(61 * MIN))).toEqual([{ skipId: id, since: at(MIN) }]);
+    await sql`insert into notifications ${sql({
+      organization_id: b.t.org, kind: 'task_heartbeat_stopped', key: `task-heartbeat:${id}:${at(MIN).getTime()}`, subject_id: id, status: 'pending', matured_at: at(61 * MIN), due_at: at(61 * MIN),
+    })}`;
+    const [saved] = await sql`select kind from notifications where organization_id = ${b.t.org}`;
+    expect(saved).toEqual({ kind: 'task_heartbeat_stopped' });
+    // Aspettare non basta: il mese dopo è ancora lo stesso motivo e lo stesso episodio.
+    expect(await b.tick(at(31 * 24 * HOUR))).toEqual({ status: 'skipped', code, changed: false });
+  });
+
+  it.each([
+    ['tetto per chiamata', (b: Bench) => b.caps({ perCall: b.price() })],
+    ['tetto dell’agente', (b: Bench) => b.agentCap(b.price())],
+  ] as const)('%s uguale al costo massimo: l’aggiornamento parte', async (_, arrange) => {
+    const b = await setup('Confine');
+    await arrange(b);
+    expect((await b.tick(at(MIN)))?.status).toBe('created');
+  });
+
+  it.each([
+    ['giorno', 'BUDGET_EXHAUSTED', (b: Bench) => b.caps({ daily: b.price(), perCall: b.price() }), at(24 * HOUR)],
+    ['mese', 'BUDGET_EXHAUSTED', (b: Bench) => b.caps({ monthly: b.price(), daily: b.price(), perCall: b.price() }), at(31 * 24 * HOUR)],
+    ['tetto dell’agente consumato', 'AGENT_BUDGET_REACHED', (b: Bench) => b.agentCap(b.price()), at(31 * 24 * HOUR)],
+  ] as const)('%s: %s, nessun avviso, e riparte da solo', async (_, code, arrange, restart) => {
+    const b = await setup(`Silenzio ${code}`);
+    await arrange(b);
+    await b.spend(T0);
+    expect(await b.tick(at(MIN))).toEqual({ status: 'skipped', code, changed: true });
+    expect(await b.stopped(at(3 * HOUR))).toEqual([]);
+    expect((await b.tick(restart))?.status).toBe('created');
+  });
+
+  it('tetto dell’agente a zero: scelta del proprietario, nessun avviso nemmeno il mese dopo', async () => {
+    const b = await setup('Zero');
+    await b.agentCap('0');
+    expect(await b.tick(at(MIN))).toEqual({ status: 'skipped', code: 'AGENT_BUDGET_REACHED', changed: true });
+    expect(await b.tick(at(31 * 24 * HOUR))).toEqual({ status: 'skipped', code: 'AGENT_BUDGET_REACHED', changed: false });
+    expect(await b.stopped(at(32 * 24 * HOUR))).toEqual([]);
+  });
+
+  it('una riga BUDGET_EXHAUSTED di prima prende il motivo giusto al giro dopo, e l’ora riparte da lì', async () => {
+    const b = await setup('Vecchia');
+    await b.caps({ perCall: b.price(-1) });
+    const heartbeat = (await sql`select id from agent_task_heartbeat_versions where organization_id = ${b.t.org}`)[0]?.id as string;
+    await writeHeartbeatSkip(db, { organizationId: b.t.org, taskId: b.row.id, code: 'BUDGET_EXHAUSTED', heartbeatVersionId: heartbeat, now: at(MIN) });
+    expect(await b.stopped(at(5 * HOUR))).toEqual([]);
+    expect(await b.tick(at(5 * HOUR))).toEqual({ status: 'skipped', code: 'CALL_BUDGET_EXCEEDED', changed: true });
+    const rows = await sql`select skip_code, since from agent_task_heartbeat_skips where agent_task_id = ${b.row.id}`;
+    expect([...rows]).toEqual([{ skip_code: 'CALL_BUDGET_EXCEEDED', since: at(5 * HOUR) }]);
+    expect(await b.stopped(at(6 * HOUR - 1))).toEqual([]);
+    expect(await b.stopped(at(6 * HOUR))).toHaveLength(1);
+  });
+
+  it('il database impone mese ≥ giorno ≥ chiamata: una chiamata entro il suo tetto sta sempre in un giorno intero', async () => {
+    const b = await setup('Ordine');
+    expect(await rejection(b.caps({ daily: '9.99', perCall: '10.00' }))).toMatch(/model_budget_versions_limits_ck/);
+    const c = await setup('Ordine bis');
+    expect(await rejection(c.caps({ monthly: '49.99' }))).toMatch(/model_budget_versions_limits_ck/);
+  });
+});
+
 describe('regole degli avvisi nel database', () => {
   const notice = (t: Org, kind: string, subject: string, key: string) => ({ organization_id: t.org, kind, key, subject_id: subject, status: 'pending', matured_at: T0, due_at: T0 });
   const insert = (row: ReturnType<typeof notice>) => sql`insert into notifications ${sql(row)}`;
@@ -393,7 +531,8 @@ describe('regole degli avvisi nel database', () => {
     const allowed: string[] = [];
     const codes = await sql`select (regexp_matches(pg_get_constraintdef(oid), '''([A-Z_]+)''::text', 'g'))[1] as code
       from pg_constraint where conname = 'agent_task_heartbeat_skips_code_ck'`;
-    expect(codes.length).toBeGreaterThanOrEqual(11);
+    // Il CHECK dei salti ammette esattamente i motivi di core.
+    expect(codes.map((row) => row.code as string).sort()).toEqual([...HEARTBEAT_SKIP_CODES].sort());
     let n = 0;
     for (const { code } of codes) {
       n += 1;

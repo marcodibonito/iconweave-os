@@ -4,6 +4,7 @@ import {
   type BudgetLimits,
   decideBudget,
   delegatedTaskCallFits,
+  heartbeatBudgetSkipCode,
   heartbeatDueForMessage,
   heartbeatDueNow,
   type HeartbeatInterval,
@@ -37,8 +38,8 @@ import { budgetLimitsFromRow, latestModelBudget, readModelBudgetUsage } from './
 // battito ACCESA guarda i compiti aperti o in corso con il battito acceso e, per quelli il cui intervallo è passato
 // dall'ultima richiesta di aggiornamento (a mano o del battito), chiede un aggiornamento all'agente responsabile con
 // `requestAgentReport` (stessa funzione, stessa transazione e stessa coda dei rapporti chiesti a mano). Prima controlla,
-// nell'ordine di `HEARTBEAT_SKIP_CODES`: arresto di emergenza, delega del compito non più valida (puntata 80), tetto di spesa assente, tetto del mese o del giorno che non
-// regge il costo massimo, tetto mensile dell'agente che non lo regge (puntata 86), agente assente o non attivo, modello non assegnato, tetto di spesa del compito raggiunto,
+// nell'ordine di `HEARTBEAT_SKIP_CODES`: arresto di emergenza, delega del compito non più valida (puntata 80), tetto di spesa assente, costo massimo che non si
+// calcola o che supera il tetto per chiamata, tetto del mese o del giorno che non lo regge, tetto mensile dell'agente troppo basso o consumato (`heartbeatBudgetSkipCode`, puntate 86 e 94), agente assente o non attivo, modello non assegnato, tetto di spesa del compito raggiunto,
 // aggiornamento già in coda o in corso, chiusura proposta dall'agente in attesa del proprietario (puntata 91), nulla di nuovo (mai per un messaggio in attesa di risposta, puntata 87); il salto si scrive una volta per compito e per motivo (la riga si
 // riscrive solo se il motivo cambia). Ripetibile e sicuro con due giri in corsa: la richiesta rilegge, sotto il lock del
 // compito, che l'aggiornamento sia ancora dovuto, e l'indice unico tiene al più un aggiornamento in corso per compito.
@@ -216,8 +217,9 @@ export async function runHeartbeatForOrganization(
         const decision = decideBudget({ limits, cost: cost.cost, committed: { month: usage.month.committed, day: usage.day.committed }, agent });
         // Compito aperto con una delega: speso, prenotato e costo massimo della prossima chiamata entro il suo tetto.
         const taskBudget = taskBudgets.get(task.id);
-        if (!decision.allowed) result = await skip(task, decision.code === 'BUDGET_AGENT_MONTH_EXCEEDED' ? 'AGENT_BUDGET_REACHED' : 'BUDGET_EXHAUSTED');
-        else if (taskBudget && !delegatedTaskCallFits({ ...taskBudget, reservationEur: decision.reservationEur })) {
+        if (!decision.allowed) {
+          result = await skip(task, heartbeatBudgetSkipCode({ code: decision.code, reservationEur: decision.reservationEur, agentLimitEur: agent?.limitEur ?? null }));
+        } else if (taskBudget && !delegatedTaskCallFits({ ...taskBudget, reservationEur: decision.reservationEur })) {
           result = await skip(task, 'TASK_BUDGET_REACHED');
         }
       } else if (cost.state === 'agent_missing') {

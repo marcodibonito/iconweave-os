@@ -31,6 +31,7 @@ import {
   DEMO_EMAIL_TASK_DETAIL,
   DEMO_HEARTBEAT,
   DEMO_HEARTBEAT_OFF,
+  DEMO_HEARTBEAT_SPENDING_SKIPS,
   DEMO_HEARTBEAT_VERSIONS,
   DEMO_PLANNING_CHECKS,
   DEMO_PLANNING_FACTS,
@@ -149,6 +150,9 @@ export function TasksPreview() {
         <HeartbeatSkipped skipped={DEMO_HEARTBEAT.skipped} />
         <h3 className="report-subtitle">Versioni</h3>
         <HeartbeatVersions versions={DEMO_HEARTBEAT_VERSIONS} />
+      </Card>
+      <Card title="Battito fermo per la spesa: che cosa è successo e che cosa fare (demo)" className="span-12">
+        <HeartbeatSkipped skipped={DEMO_HEARTBEAT_SPENDING_SKIPS} />
       </Card>
       <Card title="Battito mai impostato (demo)" className="span-6">
         <HeartbeatStatus heartbeat={DEMO_HEARTBEAT_OFF} />

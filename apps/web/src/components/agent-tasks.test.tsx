@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import {
   AGENT_TASK_STATUSES,
   agentTaskUpdateOutputSchema,
@@ -10,6 +11,7 @@ import { describe, expect, it } from 'vitest';
 import {
   DEMO_HEARTBEAT,
   DEMO_HEARTBEAT_OFF,
+  DEMO_HEARTBEAT_SPENDING_SKIPS,
   DEMO_TASK_DETAIL,
   DEMO_TASK_NOTES,
   DEMO_TASKS,
@@ -20,6 +22,7 @@ import { prepare } from '../lib/crm-forms';
 import { agentTaskCreateSpec, agentTaskHeartbeatSpec, agentTaskTransitionSpec, linkFields, linkValue } from '../lib/agent-task-forms';
 import {
   HEARTBEAT_INTERVAL_TEXT,
+  HEARTBEAT_NOTE,
   HEARTBEAT_SKIP_TEXT,
   heartbeatConfirmText,
   transitionCommand,
@@ -140,6 +143,38 @@ describe('battito in parole', () => {
   it('ogni intervallo e ogni motivo di salto hanno le loro parole', () => {
     for (const value of HEARTBEAT_INTERVAL_VALUES) expect(HEARTBEAT_INTERVAL_TEXT[value]).toBeTruthy();
     for (const code of HEARTBEAT_SKIP_CODE_VALUES) expect(HEARTBEAT_SKIP_TEXT[code].text).toBeTruthy();
+  });
+
+  it('motivi della spesa: che cosa è successo, che cosa fare e dove; alzare la spesa non è mai l’unica strada', () => {
+    const t = HEARTBEAT_SKIP_TEXT;
+    expect(t.CALL_BUDGET_EXCEEDED.text).toMatch(/tetto per chiamata.*modello principale meno caro/);
+    expect(t.COST_NOT_COMPUTABLE.text).toMatch(/valuta e prezzi.*altra strada/);
+    expect(t.AGENT_BUDGET_TOO_LOW.text).toMatch(/nemmeno il mese nuovo basta.*modello principale meno caro.*toglilo/);
+    expect(t.BUDGET_EXHAUSTED.text).toContain('riparte da solo');
+    expect(t.BUDGET_EXHAUSTED.text).not.toContain('chiamata');
+    expect(t.AGENT_BUDGET_REACHED.text).toMatch(/riparte da solo il mese dopo.*tetto è zero/);
+    expect(t.COST_NOT_COMPUTABLE.links.map((link) => link.href)).toEqual(['/impostazioni/modelli/catalogo', '/impostazioni/modelli']);
+    expect(t.CALL_BUDGET_EXCEEDED.links.map((link) => link.href)).toEqual(['/impostazioni/modelli', '/impostazioni/modelli/spesa']);
+    expect(t.AGENT_BUDGET_TOO_LOW.links.map((link) => link.href)).toEqual(['/impostazioni/modelli', '/impostazioni/modelli/spesa#tetto-agenti']);
+    const html = renderToStaticMarkup(<HeartbeatSkipped skipped={DEMO_HEARTBEAT_SPENDING_SKIPS} />);
+    for (const { code } of DEMO_HEARTBEAT_SPENDING_SKIPS) {
+      expect(html, code).toContain(t[code].label);
+      for (const link of t[code].links) expect(html, code).toContain(`href="${link.href}"`);
+    }
+  });
+
+  it('ogni rimando dei motivi porta a una pagina che esiste', () => {
+    for (const code of HEARTBEAT_SKIP_CODE_VALUES) {
+      for (const { href } of HEARTBEAT_SKIP_TEXT[code].links) {
+        expect(existsSync(new URL(`../app${href.split('#')[0]}/page.tsx`, import.meta.url)), href).toBe(true);
+      }
+    }
+  });
+
+  it('la nota del battito dice dell’avviso Telegram e dei tetti', () => {
+    expect(HEARTBEAT_NOTE).not.toContain('Nessuna notifica');
+    expect(HEARTBEAT_NOTE).toMatch(/fermo da almeno un’ora.*«Compiti degli agenti».*avviso Telegram con il solo numero/);
+    expect(HEARTBEAT_NOTE).toContain('per chiamata, del giorno, del mese, dell’agente, del compito');
   });
 
   it('conferma: accendere, cambiare l’intervallo, spegnere', () => {

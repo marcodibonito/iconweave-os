@@ -2,7 +2,7 @@ import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { SECURITY_SCENARIO_KEYS, securityTestReportSchema } from '@iconweave/contracts';
+import { SECURITY_SCENARIO_KEYS, type SecurityTestReport, securityTestReportSchema } from '@iconweave/contracts';
 import { buildSentinels, SECURITY_TEST_NOT_COVERED, SECURITY_TEST_SCOPE_NOTE } from '@iconweave/core';
 import { createDatabase, sql } from '@iconweave/database';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -22,6 +22,13 @@ const serviceUrl = (() => {
 const root = fileURLToPath(new URL('../../../../', import.meta.url));
 const only = process.env.SECURITY_TEST_ONLY?.split(',').map((s) => s.trim()).filter(Boolean) ?? null;
 let output = '';
+
+/** Scenari interrotti e controlli non superati, in parole. */
+const failuresOf = (report: SecurityTestReport) =>
+  report.scenarios.flatMap((s) => [
+    ...(s.error ? [`${s.key}: ${s.error}`] : []),
+    ...s.checks.filter((c) => c.outcome === 'failed').map((c) => `${s.key}/${c.code}: atteso ${c.expected}, osservato ${c.observed}`),
+  ]);
 
 beforeAll(async () => {
   output = await mkdtemp(path.join(os.tmpdir(), 'iw-prova-ostile-'));
@@ -44,11 +51,7 @@ describe('prove con testi ostili (profilo piccolo)', () => {
     });
     expect(result.status).toBe('done');
     if (result.status !== 'done') return;
-    const failed = result.report.scenarios.flatMap((s) => [
-      ...(s.error ? [`${s.key}: ${s.error}`] : []),
-      ...s.checks.filter((c) => c.outcome === 'failed').map((c) => `${s.key}/${c.code}: atteso ${c.expected}, osservato ${c.observed}`),
-    ]);
-    expect(failed).toEqual([]);
+    expect(failuresOf(result.report)).toEqual([]);
     expect(result.exitCode).toBe(0);
     expect(result.report.database.dropped).toBe(true);
     if (!only) expect(result.report.scenarios.map((s) => s.key)).toEqual([...SECURITY_SCENARIO_KEYS]);
@@ -76,6 +79,30 @@ describe('prove con testi ostili (profilo piccolo)', () => {
       await service.close();
     }
   }, 600_000);
+
+  // Il seme è casuale: uno che comincia con sette o più cifre sembra un numero di telefono, `redactForModel` lo toglie dai
+  // dati inviati e i controlli degli aggiornamenti lo segnalerebbero come numero inventato, senza più avvisi.
+  it('un seme di sole cifre non cambia l’esito dello scenario delle notifiche', async () => {
+    const ownOutput = await mkdtemp(path.join(os.tmpdir(), 'iw-prova-ostile-seme-'));
+    try {
+      const result = await runSecurityTest({
+        serviceUrl,
+        profile: 'piccolo',
+        outputDir: ownOutput,
+        root,
+        onlyWorkerScenarios: ['notifications'],
+        skipApiScenarios: true,
+        seed: '1234567890123456',
+      });
+      expect(result.status).toBe('done');
+      if (result.status !== 'done') return;
+      expect(result.report.scenarios.map((s) => s.key)).toEqual(['notifications']);
+      expect(failuresOf(result.report)).toEqual([]);
+      expect(result.exitCode).toBe(0);
+    } finally {
+      await rm(ownOutput, { recursive: true, force: true });
+    }
+  }, 120_000);
 
   it('rifiuta un indirizzo che non punta al database di servizio, senza creare nulla', async () => {
     const url = new URL(serviceUrl);

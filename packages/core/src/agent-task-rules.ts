@@ -1,3 +1,4 @@
+import type { BudgetDenyCode } from './budget-rules.js';
 import { addDays, romeDate } from './deadline-rules.js';
 import { daysBetween } from './finance-rules.js';
 import { romeInstant } from './notification-rules.js';
@@ -120,8 +121,13 @@ export const HEARTBEAT_SKIP_CODES = [
   // compito aperto con una delega che non vale più, non ancora preso in carico dal proprietario (puntata 80)
   'DELEGATION_NOT_VALID',
   'BUDGET_NOT_SET',
+  // costo massimo di un aggiornamento non calcolabile, o oltre il tetto per chiamata (puntata 94)
+  'COST_NOT_COMPUTABLE',
+  'CALL_BUDGET_EXCEEDED',
+  // tetto del mese o del giorno: si scioglie da solo al mese o al giorno dopo
   'BUDGET_EXHAUSTED',
-  // tetto mensile dell'agente responsabile (puntata 86)
+  // tetto mensile dell'agente responsabile: troppo basso per un solo aggiornamento (puntata 94), oppure consumato o a zero (puntata 86)
+  'AGENT_BUDGET_TOO_LOW',
   'AGENT_BUDGET_REACHED',
   'AGENT_MISSING',
   'MODEL_NOT_ASSIGNED',
@@ -136,14 +142,18 @@ export type HeartbeatSkipCode = (typeof HEARTBEAT_SKIP_CODES)[number];
 /**
  * Chi può far ripartire il battito, per ogni motivo di salto (puntata 92). `owner`: solo il proprietario, e nessun altro
  * avviso glielo dice ⇒ il battito fermo avvisa. `other`: il motivo si scioglie da solo (`UPDATE_PENDING`, `NOTHING_NEW`,
- * `BUDGET_EXHAUSTED` al cambio del giorno o del mese) o ha già il suo avviso (arresto di emergenza, soglie della spesa,
- * chiusura proposta). Elenco chiuso: un codice nuovo non compila finché non si classifica.
+ * `BUDGET_EXHAUSTED` al cambio del giorno o del mese, `AGENT_BUDGET_REACHED` al cambio del mese), ha già il suo avviso
+ * (arresto di emergenza, soglie della spesa, chiusura proposta) o è una scelta del proprietario (tetto dell'agente a
+ * zero). Elenco chiuso: un codice nuovo non compila finché non si classifica.
  */
 export const HEARTBEAT_SKIP_RESOLVER: Readonly<Record<HeartbeatSkipCode, 'owner' | 'other'>> = Object.freeze({
   EMERGENCY_STOP: 'other',
   DELEGATION_NOT_VALID: 'owner',
   BUDGET_NOT_SET: 'owner',
+  COST_NOT_COMPUTABLE: 'owner',
+  CALL_BUDGET_EXCEEDED: 'owner',
   BUDGET_EXHAUSTED: 'other',
+  AGENT_BUDGET_TOO_LOW: 'owner',
   AGENT_BUDGET_REACHED: 'other',
   AGENT_MISSING: 'owner',
   MODEL_NOT_ASSIGNED: 'owner',
@@ -155,6 +165,40 @@ export const HEARTBEAT_SKIP_RESOLVER: Readonly<Record<HeartbeatSkipCode, 'owner'
 
 /** Motivi di salto che solo il proprietario può togliere e che nessun altro avviso segnala. */
 export const HEARTBEAT_STOPPED_CODES: readonly HeartbeatSkipCode[] = HEARTBEAT_SKIP_CODES.filter((code) => HEARTBEAT_SKIP_RESOLVER[code] === 'owner');
+
+/**
+ * Perché il battito salta un compito quando il tetto di spesa nega l'aggiornamento (puntata 94): il rifiuto di
+ * `decideBudget` diventa il motivo del salto, distinguendo ciò che si scioglie da solo (mese e giorno: il database impone
+ * mese ≥ giorno ≥ chiamata, quindi una chiamata entro il suo tetto ci sta sempre in un giorno ancora intero) da ciò che
+ * chiede il proprietario. Il tetto dell'agente è «troppo basso» solo se è maggiore di zero e la sola prenotazione lo
+ * supera: nemmeno a inizio mese un aggiornamento ci starebbe. A zero è una scelta del proprietario, altrimenti è consumato.
+ * Non decide nulla e non chiama nessuno. Senza `default`: un codice di rifiuto nuovo non compila finché non si classifica.
+ */
+export function heartbeatBudgetSkipCode(input: {
+  code: BudgetDenyCode;
+  /** Costo massimo dell'aggiornamento in decimillesimi di euro; null se il rifiuto viene prima del calcolo. */
+  reservationEur: bigint | null;
+  /** Tetto mensile dell'agente in decimillesimi; null = nessun tetto proprio. */
+  agentLimitEur: bigint | null;
+}): HeartbeatSkipCode {
+  switch (input.code) {
+    case 'BUDGET_NOT_SET':
+      return 'BUDGET_NOT_SET';
+    case 'BUDGET_CURRENCY_UNSUPPORTED':
+    case 'BUDGET_COST_UNBOUNDED':
+      return 'COST_NOT_COMPUTABLE';
+    case 'BUDGET_CALL_EXCEEDED':
+      return 'CALL_BUDGET_EXCEEDED';
+    case 'BUDGET_MONTH_EXCEEDED':
+    case 'BUDGET_DAY_EXCEEDED':
+      return 'BUDGET_EXHAUSTED';
+    case 'BUDGET_AGENT_MONTH_EXCEEDED': {
+      const { reservationEur, agentLimitEur } = input;
+      const tooLow = agentLimitEur !== null && agentLimitEur > 0n && reservationEur !== null && reservationEur > agentLimitEur;
+      return tooLow ? 'AGENT_BUDGET_TOO_LOW' : 'AGENT_BUDGET_REACHED';
+    }
+  }
+}
 
 /** Da quanti minuti il battito dev'essere fermo prima di avvisare (proposto, da confermare). */
 export const HEARTBEAT_STOPPED_NOTICE_MINUTES = 60;
