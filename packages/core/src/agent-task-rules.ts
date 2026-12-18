@@ -88,6 +88,18 @@ export function agentTaskDaysToDeadline(deadline: string | null, now: Date): num
   return deadline === null ? null : daysBetween(romeDate(now), deadline);
 }
 
+/** Stati in cui una scadenza passata chiede qualcosa al proprietario: un compito proposto o concluso non è in ritardo. */
+export const OVERDUE_TASK_STATUSES: readonly AgentTaskStatus[] = MANUAL_UPDATE_STATUSES;
+
+/**
+ * Compito scaduto (puntata 98): attivo, con la scadenza prima di oggi a Roma; il giorno stesso non è scaduto. È solo un segno
+ * per il proprietario: non ferma il battito e non avvisa su Telegram.
+ */
+export function agentTaskOverdue(status: AgentTaskStatus, deadline: string | null, now: Date): boolean {
+  const days = agentTaskDaysToDeadline(deadline, now);
+  return days !== null && days < 0 && OVERDUE_TASK_STATUSES.includes(status);
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // Battito
 // ---------------------------------------------------------------------------------------------------------------
@@ -134,6 +146,8 @@ export const HEARTBEAT_SKIP_CODES = [
   'UPDATE_PENDING',
   // l'agente ha proposto di chiudere e il proprietario non ha ancora deciso (puntata 91)
   'CLOSURE_PENDING',
+  // l'ultimo aggiornamento fa domande e il proprietario non ha ancora risposto né cambiato il compito (puntata 98)
+  'QUESTIONS_PENDING',
   // gli ultimi aggiornamenti non sono riusciti, uno di fila all'altro (puntata 96)
   'UPDATES_FAILING',
   'NOTHING_NEW',
@@ -144,7 +158,7 @@ export type HeartbeatSkipCode = (typeof HEARTBEAT_SKIP_CODES)[number];
  * Chi può far ripartire il battito, per ogni motivo di salto (puntata 92). `owner`: solo il proprietario, e nessun altro
  * avviso glielo dice ⇒ il battito fermo avvisa. `other`: il motivo si scioglie da solo (`UPDATE_PENDING`, `NOTHING_NEW`,
  * `BUDGET_EXHAUSTED` al cambio del giorno o del mese, `AGENT_BUDGET_REACHED` al cambio del mese), ha già il suo avviso
- * (arresto di emergenza, soglie della spesa, chiusura proposta) o è una scelta del proprietario (tetto dell'agente a
+ * (arresto di emergenza, soglie della spesa, chiusura proposta, domande senza risposta) o è una scelta del proprietario (tetto dell'agente a
  * zero). Elenco chiuso: un codice nuovo non compila finché non si classifica.
  */
 export const HEARTBEAT_SKIP_RESOLVER: Readonly<Record<HeartbeatSkipCode, 'owner' | 'other'>> = Object.freeze({
@@ -161,6 +175,7 @@ export const HEARTBEAT_SKIP_RESOLVER: Readonly<Record<HeartbeatSkipCode, 'owner'
   TASK_BUDGET_REACHED: 'owner',
   UPDATE_PENDING: 'other',
   CLOSURE_PENDING: 'other',
+  QUESTIONS_PENDING: 'other',
   UPDATES_FAILING: 'owner',
   NOTHING_NEW: 'other',
 });
@@ -234,18 +249,18 @@ export function heartbeatDue(now: Date, lastRequestedAt: Date | null, interval: 
 }
 
 /**
- * Conversazione nel compito (puntata 87): un messaggio del proprietario che aspetta una risposta, scritto DOPO l'ultima
- * richiesta di aggiornamento (a mano o del battito), rende l'aggiornamento dovuto al giro successivo anche se
- * l'intervallo non è passato. Un messaggio già visto da un aggiornamento (scritto prima della sua richiesta) non anticipa
+ * Conversazione nel compito (puntata 87): un messaggio del proprietario che aspetta una risposta, o che risponde a un
+ * aggiornamento con domande (puntata 98), scritto DOPO l'ultima richiesta di aggiornamento (a mano o del battito), rende
+ * l'aggiornamento dovuto al giro successivo anche se l'intervallo non è passato. Un messaggio già visto da un aggiornamento (scritto prima della sua richiesta) non anticipa
  * nulla: se l'agente non gli ha risposto si aspetta l'intervallo, così non nasce un giro continuo.
  */
-export function heartbeatDueForMessage(lastRequestedAt: Date | null, latestWaitingMessageAt: Date | null): boolean {
-  if (latestWaitingMessageAt === null) return false;
-  return lastRequestedAt === null || latestWaitingMessageAt.getTime() > lastRequestedAt.getTime();
+export function heartbeatDueForMessage(lastRequestedAt: Date | null, latestMessageAt: Date | null): boolean {
+  if (latestMessageAt === null) return false;
+  return lastRequestedAt === null || latestMessageAt.getTime() > lastRequestedAt.getTime();
 }
 
 /**
- * Il giro guarda il compito adesso: attesa passata, oppure un messaggio in attesa scritto dopo l'ultima richiesta, oppure
+ * Il giro guarda il compito adesso: attesa passata, oppure un messaggio da leggere scritto dopo l'ultima richiesta, oppure
  * compito fermo per gli errori: in quest'ultimo caso il giro non chiede nulla (`heartbeatMayRequest`), ma scrive subito il
  * motivo, senza aspettare un altro intervallo.
  */
@@ -253,43 +268,55 @@ export function heartbeatDueNow(
   now: Date,
   lastRequestedAt: Date | null,
   interval: HeartbeatInterval,
-  latestWaitingMessageAt: Date | null = null,
+  latestMessageAt: Date | null = null,
   failures = 0,
 ): boolean {
   return (
     heartbeatStoppedByFailures(failures) ||
     heartbeatDue(now, lastRequestedAt, interval, failures) ||
-    heartbeatDueForMessage(lastRequestedAt, latestWaitingMessageAt)
+    heartbeatDueForMessage(lastRequestedAt, latestMessageAt)
   );
 }
 
-/** Il battito può chiedere un aggiornamento adesso: dovuto e non fermo per gli errori (ricontrollato sotto il lock del compito). */
+/**
+ * Il battito può chiedere un aggiornamento adesso: dovuto, non fermo per gli errori e non in attesa delle risposte del
+ * proprietario (`heartbeatWaitsForAnswers`). Ricontrollato sotto il lock del compito.
+ */
 export function heartbeatMayRequest(
   now: Date,
   lastRequestedAt: Date | null,
   interval: HeartbeatInterval,
-  latestWaitingMessageAt: Date | null,
+  latestMessageAt: Date | null,
   failures: number,
+  waitsForAnswers: boolean,
 ): boolean {
-  return !heartbeatStoppedByFailures(failures) && heartbeatDueNow(now, lastRequestedAt, interval, latestWaitingMessageAt, failures);
+  return !waitsForAnswers && !heartbeatStoppedByFailures(failures) && heartbeatDueNow(now, lastRequestedAt, interval, latestMessageAt, failures);
 }
 
 /**
- * Un salto già scritto vale ancora? `UPDATES_FAILING` vale finché il conto degli errori non si azzera: la riga si svuota al
- * giro successivo, ma chi la legge prima non la deve dire.
+ * Un salto già scritto vale ancora? `UPDATES_FAILING` vale finché il conto degli errori non si azzera, `QUESTIONS_PENDING`
+ * finché il battito aspetta le risposte: la riga si svuota al giro successivo, ma chi la legge prima non la deve dire.
  */
-export const heartbeatSkipStillValid = (code: string, failures: number): boolean => code !== 'UPDATES_FAILING' || heartbeatStoppedByFailures(failures);
+export function heartbeatSkipStillValid(code: string, facts: { failures: number; waitsForAnswers: boolean }): boolean {
+  if (code === 'UPDATES_FAILING') return heartbeatStoppedByFailures(facts.failures);
+  if (code === 'QUESTIONS_PENDING') return facts.waitsForAnswers;
+  return true;
+}
 
-/** Prossimo battito del compito: adesso se è già dovuto, altrimenti ultima richiesta + attesa; null se è fermo per gli errori. */
+/**
+ * Prossimo battito del compito: adesso se è già dovuto, altrimenti ultima richiesta + attesa; null se è fermo per gli errori
+ * o se aspetta le risposte del proprietario.
+ */
 export function nextHeartbeatAt(
   now: Date,
   lastRequestedAt: Date | null,
   interval: HeartbeatInterval,
-  latestWaitingMessageAt: Date | null = null,
+  latestMessageAt: Date | null = null,
   failures = 0,
+  waitsForAnswers = false,
 ): Date | null {
-  if (heartbeatStoppedByFailures(failures)) return null;
-  if (heartbeatDueNow(now, lastRequestedAt, interval, latestWaitingMessageAt, failures) || lastRequestedAt === null) return now;
+  if (waitsForAnswers || heartbeatStoppedByFailures(failures)) return null;
+  if (heartbeatDueNow(now, lastRequestedAt, interval, latestMessageAt, failures) || lastRequestedAt === null) return now;
   return new Date(lastRequestedAt.getTime() + heartbeatWaitMs(interval, failures));
 }
 

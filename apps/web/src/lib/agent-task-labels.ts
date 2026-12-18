@@ -92,6 +92,8 @@ export const AGENT_TASK_FILTERS: readonly FilterSpec[] = [
   { param: 'chiusura', apiParam: 'closure', values: ['true'], apiValues: { true: 'pending' } },
   // Solo i compiti con domande dell'agente senza una risposta del proprietario (puntata 92).
   { param: 'domande', apiParam: 'questions', values: ['true'], apiValues: { true: 'open' } },
+  // Solo i compiti ancora aperti con la scadenza passata (puntata 98).
+  { param: 'scaduti', apiParam: 'overdue', values: ['true'] },
 ];
 
 export const LINK_KIND: Readonly<Record<AgentTaskLinkKind, { label: string; href: (id: string) => string }>> = {
@@ -240,6 +242,11 @@ export const HEARTBEAT_SKIP_TEXT: Readonly<Record<HeartbeatSkipCodeValue, Heartb
     text: 'L’agente propone di chiudere il compito: il battito aspetta la tua decisione. Riparte se rispondi «non ancora», scrivi un messaggio o cambi il compito.',
     links: [],
   },
+  QUESTIONS_PENDING: {
+    label: 'Aspetta le tue risposte',
+    text: 'L’ultimo aggiornamento ti fa delle domande: il battito non le ripete e aspetta. Riparte al giro successivo quando rispondi, dal riquadro in cima alla scheda del compito, oppure se modifichi il compito.',
+    links: [{ href: '/compiti?domande=true', label: 'Compiti con domande senza risposta' }],
+  },
   UPDATES_FAILING: {
     label: 'Aggiornamenti non riusciti',
     text:
@@ -262,7 +269,7 @@ export const HEARTBEAT_NOTE =
   'Il battito chiede da solo un aggiornamento agli agenti sui compiti aperti o in corso che lo hanno acceso, all’intervallo scelto. ' +
   'Salta un giro, e lo dice, quando l’arresto è attivo, la delega con cui il CEO ha aperto il compito non vale, manca il tetto di spesa o il modello, ' +
   'il costo di un aggiornamento non si calcola o non sta in uno dei tetti (per chiamata, del giorno, del mese, dell’agente, del compito), c’è già ' +
-  'un aggiornamento in corso, l’agente ha proposto di chiudere e aspetta te, gli ultimi tre aggiornamenti non sono riusciti, o non c’è nulla di nuovo. ' +
+  'un aggiornamento in corso, l’agente ha proposto di chiudere o ti ha fatto delle domande e aspetta te, gli ultimi tre aggiornamenti non sono riusciti, o non c’è nulla di nuovo. ' +
   'Dopo due errori di fila aspetta il doppio prima di riprovare; al terzo si ferma su quel compito finché non fai qualcosa tu. ' +
   'Se resta fermo da almeno un’ora per un motivo che puoi togliere solo tu, e il gruppo «Compiti degli agenti» è acceso nelle notifiche, arriva un avviso Telegram con il solo numero dei compiti.';
 
@@ -291,6 +298,8 @@ const OUTCOMES: Readonly<Record<string, string>> = {
   'chiusura-rimandata': 'Chiusura rimandata: quello che manca è ora un messaggio nella conversazione, in attesa di risposta.',
   'chiusura-non-in-attesa': 'La chiusura proposta non aspettava più una decisione: era già stata decisa, oppure il compito è andato avanti. Non è cambiato nulla.',
   'chiusura-bloccato': 'Il compito è bloccato e da lì non si chiude: sbloccalo, poi chiudilo.',
+  'risposte-inviate': 'Risposte inviate: sono un messaggio nella conversazione. L’agente le legge nel prossimo aggiornamento.',
+  'domande-non-aperte': 'Quelle domande non aspettavano più una risposta: avevi già scritto, oppure l’agente ha dato un altro aggiornamento. Le risposte non sono state salvate.',
   'battito-cambiato': 'Il battito era stato cambiato nel frattempo: la pagina mostra ora la versione aggiornata. Controlla e riprova.',
   'battito-salvato': 'Battito salvato.',
   'preso-in-carico': 'Compito preso in carico: non dipende più dalla delega.',
@@ -298,7 +307,7 @@ const OUTCOMES: Readonly<Record<string, string>> = {
   'senza-delega': 'Il compito non è stato aperto con una delega: non c’è nulla da prendere in carico.',
 };
 
-export const AGENT_TASK_ERROR_OUTCOMES: readonly string[] = ['non-modificabile', 'chiuso', 'senza-delega', 'chiusura-non-in-attesa', 'chiusura-bloccato'];
+export const AGENT_TASK_ERROR_OUTCOMES: readonly string[] = ['non-modificabile', 'chiuso', 'senza-delega', 'chiusura-non-in-attesa', 'chiusura-bloccato', 'domande-non-aperte'];
 
 export function agentTaskOutcomeMessage(value: string | string[] | undefined): { key: string; text: string } | null {
   const key = Array.isArray(value) ? value[0] : value;

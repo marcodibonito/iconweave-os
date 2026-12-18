@@ -196,6 +196,11 @@ export async function describeAgentTaskNotes(
   });
 }
 
+/** Condizione SQL «messaggio che risponde a un aggiornamento con domande» sulla tabella delle note (puntata 98). */
+const answersQuestionsNote = sql`exists (
+  select 1 from agent_reports r
+  where r.organization_id = ${agentTaskNotes.organizationId} and r.id = ${agentTaskNotes.replyToReportId}
+    and jsonb_typeof(r.output -> 'questions') = 'array' and r.output -> 'questions' <> '[]'::jsonb)`;
 /** Condizione SQL «messaggio in attesa di risposta» sulla tabella delle note (compito ancora da controllare a parte). */
 const unansweredNote = sql`${agentTaskNotes.expectsAnswer} and not exists (
   select 1 from agent_task_note_answers a
@@ -229,10 +234,11 @@ export function waitingMessagesTaskFilter(): SQL {
 }
 
 /**
- * Istante del messaggio in attesa di risposta più recente per compito (compiti non conclusi). Il battito lo confronta
- * con l'ultima richiesta di aggiornamento (`heartbeatDueForMessage` di core).
+ * Istante del messaggio più recente che l'agente deve leggere presto, per compito: uno in attesa di risposta (puntata 87), o
+ * uno che risponde a un aggiornamento con domande (puntata 98, dal riquadro delle domande o da «Rispondi»). Il battito lo
+ * confronta con l'ultima richiesta di aggiornamento (`heartbeatDueForMessage` di core): anticipa il giro una volta sola.
  */
-export async function latestWaitingMessages(
+export async function latestHeartbeatMessages(
   db: Pick<Executor, 'execute'>,
   organizationId: string,
   taskIds: readonly string[],
@@ -242,8 +248,15 @@ export async function latestWaitingMessages(
     select n.agent_task_id as task_id,
       to_char(max(n.created_at) at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as at
     from agent_task_notes n
-    where n.organization_id = ${organizationId} and n.agent_task_id in (${idList(taskIds)}) and n.expects_answer
-      and not exists (select 1 from agent_task_note_answers a where a.organization_id = n.organization_id and a.note_id = n.id)
+    where n.organization_id = ${organizationId} and n.agent_task_id in (${idList(taskIds)})
+      and (
+        (n.expects_answer and not exists (
+          select 1 from agent_task_note_answers a where a.organization_id = n.organization_id and a.note_id = n.id))
+        or exists (
+          select 1 from agent_reports r
+          where r.organization_id = n.organization_id and r.id = n.reply_to_report_id
+            and jsonb_typeof(r.output -> 'questions') = 'array' and r.output -> 'questions' <> '[]'::jsonb)
+      )
     group by n.agent_task_id`);
   return new Map([...rows].map((row) => [row.task_id, new Date(row.at)]));
 }
@@ -409,7 +422,7 @@ export async function readAgentTaskMessagesBefore(
     sql`${agentTaskNotes.createdAt} < ${beforeIso}::timestamptz`,
   );
   const answered = sql<boolean>`exists (select 1 from agent_task_note_answers a where a.organization_id = ${agentTaskNotes.organizationId} and a.note_id = ${agentTaskNotes.id})`;
-  const [[counts], waitingRows, recentRows] = await Promise.all([
+  const [[counts], answersRows, waitingRows, recentRows] = await Promise.all([
     db
       .select({
         total: sql<number>`count(*)::int`,
@@ -417,7 +430,14 @@ export async function readAgentTaskMessagesBefore(
       })
       .from(agentTaskNotes)
       .where(base),
-    // Prima i messaggi in attesa di risposta (dal più recente), poi gli altri fino al tetto.
+    // Prima l'ultima risposta alle domande dell'agente (puntata 98), poi i messaggi in attesa di risposta (dal più recente),
+    // poi gli altri fino al tetto.
+    db
+      .select({ note: agentTaskNotes, answered })
+      .from(agentTaskNotes)
+      .where(and(base, answersQuestionsNote))
+      .orderBy(desc(agentTaskNotes.createdAt), desc(agentTaskNotes.id))
+      .limit(1),
     db
       .select({ note: agentTaskNotes, answered })
       .from(agentTaskNotes)
@@ -432,7 +452,7 @@ export async function readAgentTaskMessagesBefore(
       .limit(limit),
   ]);
   const chosen = new Map<string, NoteRow & { answered: boolean }>();
-  for (const row of [...waitingRows, ...recentRows]) {
+  for (const row of [...answersRows, ...waitingRows, ...recentRows]) {
     if (chosen.size >= limit) break;
     if (!chosen.has(row.note.id)) chosen.set(row.note.id, { ...row.note, answered: Boolean(row.answered) });
   }

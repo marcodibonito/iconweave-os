@@ -9,7 +9,7 @@ import {
 } from '@iconweave/core';
 import { sql } from 'drizzle-orm';
 import { pendingAgentTaskClosures } from './agent-task-closure.js';
-import { latestWaitingMessages } from './agent-task-conversation.js';
+import { latestHeartbeatMessages } from './agent-task-conversation.js';
 import { readAgentTaskUpdateFailures } from './agent-task-failures.js';
 import { readOpenAgentTaskQuestions } from './agent-task-questions.js';
 import { lastAgentTaskUpdates, latestHeartbeatVersion } from './agent-tasks.js';
@@ -64,12 +64,13 @@ export async function readStoppedHeartbeats(db: Executor, input: { organizationI
   if (rows.length === 0) return [];
   const taskIds = [...rows].map((row) => row.task_id);
   const lastRequested = await lastAgentTaskUpdates(db, organizationId, taskIds);
-  const waiting = await latestWaitingMessages(db, organizationId, taskIds);
+  const waiting = await latestHeartbeatMessages(db, organizationId, taskIds);
   const failures = await readAgentTaskUpdateFailures(db, organizationId, taskIds);
   return [...rows].flatMap((row) => {
     const count = failures.get(row.task_id)?.count ?? 0;
     const last = lastRequested.get(row.task_id);
+    // Le domande senza risposta hanno il loro avviso: qui arrivano solo i motivi di `HEARTBEAT_STOPPED_CODES`.
     const due = heartbeatDueNow(now, last ? new Date(last.requestedAt) : null, interval, waiting.get(row.task_id) ?? null, count);
-    return due && heartbeatSkipStillValid(row.code, count) ? [{ skipId: row.id, since: new Date(row.since) }] : [];
+    return due && heartbeatSkipStillValid(row.code, { failures: count, waitsForAnswers: false }) ? [{ skipId: row.id, since: new Date(row.since) }] : [];
   });
 }

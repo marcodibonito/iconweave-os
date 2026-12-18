@@ -18,6 +18,7 @@ import { Fragment } from 'react';
 import { childCountsText, childrenListHref, parentHref } from '../lib/agent-subtask-labels';
 import { CLOSURE_ANCHOR, CLOSURE_HISTORY_TEXT, CLOSURE_PENDING_LABEL } from '../lib/agent-task-closure-labels';
 import { QUESTIONS_OPEN_LABEL, waitingMessagesText } from '../lib/agent-task-conversation-labels';
+import { OVERDUE_LABEL, QUESTIONS_ANCHOR } from '../lib/agent-task-questions-labels';
 import { reportHref } from '../lib/agent-report-labels';
 import { failuresWaitText, updateFailuresText } from '../lib/agent-task-failure-labels';
 import { permissionText } from '../lib/agent-task-action-labels';
@@ -32,7 +33,6 @@ import {
   type HeartbeatSkipText,
   intervalText,
   LINK_KIND,
-  NOTES_ANCHOR,
   skipText,
   TAKE_OVER_CONFIRM,
 } from '../lib/agent-task-labels';
@@ -120,7 +120,7 @@ export function AgentTaskTable({ items }: { items: readonly AgentTaskResponse[] 
                   )}
                   {item.questionsOpen && (
                     <span className="ui-cell-detail">
-                      <Link href={`${agentTaskHref(item.id)}#${NOTES_ANCHOR}`} className="ui-row-link">
+                      <Link href={`${agentTaskHref(item.id)}#${QUESTIONS_ANCHOR}`} className="ui-row-link">
                         <Pill tone="warning">{QUESTIONS_OPEN_LABEL}</Pill>
                       </Link>
                     </span>
@@ -159,9 +159,9 @@ export function AgentTaskTable({ items }: { items: readonly AgentTaskResponse[] 
                 </td>
                 <td data-label="Scadenza">
                   {item.deadline ? formatDate(item.deadline) : '—'}
-                  {due && item.daysToDeadline !== null && item.daysToDeadline < 0 && !['done', 'rejected', 'cancelled'].includes(item.status) ? (
+                  {item.overdue ? (
                     <span className="ui-cell-detail">
-                      <Pill tone="danger">{due}</Pill>
+                      <Pill tone="danger">{due ?? OVERDUE_LABEL}</Pill>
                     </span>
                   ) : (
                     due && item.deadline && <span className="ui-cell-detail">{due}</span>
@@ -296,6 +296,7 @@ export function AgentTaskHeartbeatView({ task }: { task: AgentTaskDetailResponse
   else if (!task.heartbeatEnabled) state = `Il battito dell’azienda è acceso (${intervalText(heartbeat.interval)}), ma per questo compito è spento.`;
   else if (!heartbeat.active) state = 'Il battito non guarda questo compito: solo i compiti aperti o in corso.';
   else if (failures?.stopped) state = `Acceso (${intervalText(heartbeat.interval)}), ma fermo su questo compito per gli errori: nessun prossimo giro finché non fai qualcosa.`;
+  else if (heartbeat.waitsForAnswers) state = `Acceso (${intervalText(heartbeat.interval)}), ma aspetta le tue risposte: nessun prossimo giro finché non rispondi alle domande o modifichi il compito.`;
   else state = `Acceso, ${intervalText(heartbeat.interval)}.${heartbeat.nextAt ? ` Prossimo giro dal ${formatDateTime(heartbeat.nextAt)}.` : ''}`;
   return (
     <>

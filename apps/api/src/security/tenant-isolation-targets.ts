@@ -247,6 +247,7 @@ export const TENANT_TARGETS: Readonly<Record<string, TenantTarget>> = Object.fre
   'PATCH /suppliers/:id': id('suppliers', { name: 'Nome cambiato' }),
   'GET /tasks/:id': id('agent_tasks'),
   'PATCH /tasks/:id': id('agent_tasks', { expectedVersion: 1, title: 'Titolo cambiato' }),
+  'POST /tasks/:id/questions/answer': id('agent_tasks', { reportId: '00000000-0000-4000-8000-000000000091', answers: [{ index: 0, text: REASON }] }),
   'POST /tasks/:id/closure/accept': id('agent_tasks', { reportId: '00000000-0000-4000-8000-000000000091', expectedVersion: 1 }),
   'POST /tasks/:id/closure/decline': id('agent_tasks', { reportId: '00000000-0000-4000-8000-000000000091', expectedVersion: 1, reason: REASON }),
   'GET /tasks/:id/notes': id('agent_tasks'),

@@ -4,12 +4,14 @@ import { notFound } from 'next/navigation';
 import { AgentTaskContent, AgentTaskDelegationView, AgentTaskHeartbeatView, AgentTaskHistory, AgentTaskStatusPill } from '../../../components/agent-tasks';
 import { AgentTaskMessageForm, AgentTaskTimeline } from '../../../components/agent-task-conversation';
 import { AgentTaskClosureView } from '../../../components/agent-task-closure';
+import { AgentTaskOverdueNotice, AgentTaskQuestionsView } from '../../../components/agent-task-questions';
 import { LiveTopics } from '../../../components/live-updates';
 import { AgentTaskUpdateSection } from '../../../components/agent-task-update-section';
 import { AgentTaskEmailForm } from '../../../components/agent-task-email-form';
 import { AgentSubtasksView, OpenChildrenNotice } from '../../../components/agent-subtasks';
 import { ActionForm, CheckboxField, DialogButton, DialogCancel, FormActions, SelectField, SubmitButton, TextAreaField } from '../../../components/form';
 import { CLOSURE_ANCHOR } from '../../../lib/agent-task-closure-labels';
+import { COMMANDS_ANCHOR, QUESTIONS_ANCHOR } from '../../../lib/agent-task-questions-labels';
 import { TIMELINE_NOTE } from '../../../lib/agent-task-conversation-labels';
 import { EMAIL_PERMISSION_FIELD, EMAIL_PERMISSION_HINT, EMAIL_PERMISSION_LABEL } from '../../../lib/agent-task-action-labels';
 import { Card, Notice, PageHeader, Pagination } from '../../../components/ui';
@@ -35,7 +37,7 @@ import { ACCEPT_CONFIRM, HEARTBEAT_CHOICE_HINT, HEARTBEAT_OPTIONS } from '../../
 import { apiListQuery, listPagination, readListParams, type SearchParams } from '../../../lib/list-params';
 import { requireOwner } from '../../../lib/session';
 import { ServiceUnavailable } from '../../service-unavailable';
-import { acceptAgentTaskClosure, acceptProposedTask, addAgentTaskNote, declineAgentTaskClosure, takeOverAgentTask, transitionAgentTask, updateAgentTask } from '../actions';
+import { acceptAgentTaskClosure, acceptProposedTask, addAgentTaskNote, answerAgentTaskQuestions, declineAgentTaskClosure, takeOverAgentTask, transitionAgentTask, updateAgentTask } from '../actions';
 import { agentTaskChoices } from '../task-choices';
 import { AgentTaskFields } from '../task-fields';
 
@@ -81,7 +83,13 @@ export default async function AgentTaskPage({ params: route, searchParams }: { p
       {outcome && (
         <Notice tone={AGENT_TASK_ERROR_OUTCOMES.includes(outcome.key) ? 'error' : outcome.key === 'versione-cambiata' ? 'info' : 'success'}>{outcome.text}</Notice>
       )}
+      <AgentTaskOverdueNotice task={task} />
       <div className="grid">
+        {task.openQuestions && (
+          <Card title="Domande dell’agente per te" className="span-12" id={QUESTIONS_ANCHOR}>
+            <AgentTaskQuestionsView questions={task.openQuestions} heartbeat={task.heartbeat} action={answerAgentTaskQuestions.bind(null, task.id)} />
+          </Card>
+        )}
         {task.closure && (
           <Card title="Chiusura proposta dall’agente" className="span-12" id={CLOSURE_ANCHOR}>
             <AgentTaskClosureView
@@ -112,7 +120,7 @@ export default async function AgentTaskPage({ params: route, searchParams }: { p
             </>
           )}
         </Card>
-        <Card title="Che cosa si può fare" className="span-5">
+        <Card title="Che cosa si può fare" className="span-5" id={COMMANDS_ANCHOR}>
           {task.allowedTransitions.length === 0 ? (
             <p className="card-note">Il compito è chiuso: è uno stato finale, non cambia più.</p>
           ) : (

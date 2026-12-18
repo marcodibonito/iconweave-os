@@ -51,6 +51,7 @@ const baseTask = {
   parentTaskId: null,
   closurePending: false,
   questionsOpen: false,
+  overdue: false,
   childCounts: { total: 0, open: 0, byStatus: { proposed: 0, open: 0, in_progress: 0, blocked: 0, done: 0, rejected: 0, cancelled: 0 } },
 } as const;
 
@@ -88,6 +89,7 @@ export const DEMO_TASKS: AgentTaskResponse[] = [
     maxCostEur: '0.50',
     spending: { maxCostEur: '0.50', chargedEur: '0.4100', reservedEur: '0.1000', reached: true },
     questionsOpen: true,
+    overdue: true,
   },
   { ...baseTask, id: TASK_PROPOSED_ID, origin: 'ceo', agentKey: 'cmo', title: 'Preparare tre domande per i lead di dicembre (demo)', status: 'proposed' },
 ];
@@ -108,12 +110,13 @@ export const DEMO_TASK_DETAIL: AgentTaskDetailResponse = {
   notesOpen: true,
   updateAllowed: true,
   updateTaskKey: 'cfo.task_update',
-  heartbeat: { companyEnabled: true, interval: '6h', active: true, nextAt: '2026-11-27T12:00:30.000Z', skip: { code: 'NOTHING_NEW', since: '2026-11-27T12:01:00.000Z' } },
+  heartbeat: { companyEnabled: true, interval: '6h', active: true, nextAt: '2026-11-27T12:00:30.000Z', skip: { code: 'NOTHING_NEW', since: '2026-11-27T12:01:00.000Z' }, waitsForAnswers: false },
   parent: null,
   children: [],
   familySpending: { chargedEur: '0.1240', reservedEur: '0.0000', children: 0 },
   canHaveChildren: true,
   closure: null,
+  openQuestions: null,
 };
 
 export const DEMO_TASK_NOTES: AgentTaskNoteResponse[] = [
@@ -288,6 +291,7 @@ export const DEMO_TASK_FAILING: AgentTaskDetailResponse = {
     nextAt: null,
     skip: { code: 'UPDATES_FAILING', since: '2026-11-27T10:21:00.000Z' },
     failures: { count: 3, stopped: true, lastOutcomeCode: 'TIMEOUT', lastReportId: FAILED_REPORT_ID, lastAt: '2026-11-27T10:20:00.000Z' },
+    waitsForAnswers: false,
   },
 };
 
@@ -301,6 +305,7 @@ export const DEMO_TASK_RETRYING: AgentTaskDetailResponse = {
     nextAt: '2026-11-27T13:00:00.000Z',
     skip: null,
     failures: { count: 2, stopped: false, lastOutcomeCode: 'NETWORK', lastReportId: FAILED_REPORT_ID, lastAt: '2026-11-27T11:01:00.000Z' },
+    waitsForAnswers: false,
   },
 };
 

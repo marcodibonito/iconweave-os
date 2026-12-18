@@ -22,6 +22,8 @@ import {
   type AgentTaskNoteListQuery,
   type AgentTaskNoteListResponse,
   type AgentTaskNoteResponse,
+  agentTaskQuestionsAnswerSchema,
+  type AgentTaskQuestionsAnswerRequest,
   type AgentTaskSummaryResponse,
   agentTaskTimelineQuerySchema,
   type AgentTaskTimelineQuery,
@@ -159,5 +161,14 @@ export class AgentTasksController {
     @Body({ schema: agentTaskNoteCreateSchema }) body: AgentTaskNoteCreateRequest,
   ): Promise<AgentTaskNoteResponse> {
     return this.tasks.addNote(owner, id, body);
+  }
+
+  @Post(':id/questions/answer')
+  answerQuestions(
+    @CurrentOwner() owner: OwnerContext,
+    @Param('id') id: string,
+    @Body({ schema: agentTaskQuestionsAnswerSchema }) body: AgentTaskQuestionsAnswerRequest,
+  ): Promise<AgentTaskNoteResponse> {
+    return this.tasks.answerQuestions(owner, id, body);
   }
 }

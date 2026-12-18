@@ -25,6 +25,7 @@ const calm = (over: Partial<AgentOverviewSignalFacts> = {}): AgentOverviewSignal
   messagesWaitingOverThreshold: 0,
   proposalsToDecide: 0,
   closuresToDecide: 0,
+  questionsToAnswer: 0,
   heartbeatSkips: [],
   delegationStates: [],
   ...over,
@@ -59,6 +60,7 @@ describe('segnali dell’organigramma', () => {
         messagesWaitingOverThreshold: 1,
         proposalsToDecide: 3,
         closuresToDecide: 1,
+        questionsToAnswer: 2,
         heartbeatSkips: [{ code: 'MODEL_NOT_ASSIGNED', count: 2 }],
         delegationStates: ['DELEGATION_EXPIRED', 'DELEGATION_SUSPENDED', 'DELEGATION_SUSPENDED'],
       }),
@@ -71,6 +73,7 @@ describe('segnali dell’organigramma', () => {
       'MESSAGES_WAITING_24H',
       'PROPOSALS_TO_DECIDE',
       'CLOSURES_TO_DECIDE',
+      'QUESTIONS_TO_ANSWER',
       'HEARTBEAT_SKIPPING',
       'DELEGATION_SUSPENDED',
       'DELEGATION_EXPIRED',
@@ -95,9 +98,13 @@ describe('segnali dell’organigramma', () => {
     for (const agentKey of AGENT_OVERVIEW_AGENT_KEYS) expect(agentOverviewSignals(calm({ agentKey, closuresToDecide: 1 }))).toEqual(['CLOSURES_TO_DECIDE']);
   });
 
-  it('battito: «nulla di nuovo», «aggiornamento in corso» e «chiusura proposta in attesa» non sono un segnale, gli altri motivi sì', () => {
+  it('le domande a cui rispondere contano per ogni agente', () => {
+    for (const agentKey of AGENT_OVERVIEW_AGENT_KEYS) expect(agentOverviewSignals(calm({ agentKey, questionsToAnswer: 1 }))).toEqual(['QUESTIONS_TO_ANSWER']);
+  });
+
+  it('battito: «nulla di nuovo», «aggiornamento in corso», «chiusura proposta in attesa» e «domande senza risposta» non sono un segnale, gli altri motivi sì', () => {
     expect(AGENT_OVERVIEW_QUIET_SKIP_CODES.every((code) => (HEARTBEAT_SKIP_CODES as readonly string[]).includes(code))).toBe(true);
-    expect(agentOverviewSignals(calm({ heartbeatSkips: [{ code: 'NOTHING_NEW', count: 4 }, { code: 'UPDATE_PENDING', count: 1 }, { code: 'CLOSURE_PENDING', count: 1 }] }))).toEqual([]);
+    expect(agentOverviewSignals(calm({ heartbeatSkips: [{ code: 'NOTHING_NEW', count: 4 }, { code: 'UPDATE_PENDING', count: 1 }, { code: 'CLOSURE_PENDING', count: 1 }, { code: 'QUESTIONS_PENDING', count: 1 }] }))).toEqual([]);
     for (const code of HEARTBEAT_SKIP_CODES.filter((c) => !AGENT_OVERVIEW_QUIET_SKIP_CODES.includes(c))) {
       expect(agentOverviewSignals(calm({ heartbeatSkips: [{ code, count: 1 }] }))).toEqual(['HEARTBEAT_SKIPPING']);
     }

@@ -14,7 +14,7 @@ import {
 } from '@iconweave/contracts';
 import { redirect } from 'next/navigation';
 import { reportTask } from '../../lib/agent-report-labels';
-import { agentTaskAcceptSpec, agentTaskClosureAcceptSpec, agentTaskClosureDeclineSpec, agentTaskCreateSpec, agentTaskFieldOf, agentTaskHeartbeatSpec, agentTaskNoteSpec, agentTaskTakeOverSpec, agentTaskTransitionSpec, agentTaskUpdateSpec } from '../../lib/agent-task-forms';
+import { agentTaskAcceptSpec, agentTaskClosureAcceptSpec, agentTaskClosureDeclineSpec, agentTaskCreateSpec, agentTaskFieldOf, agentTaskHeartbeatSpec, agentTaskNoteSpec, agentTaskQuestionsAnswerSpec, agentTaskTakeOverSpec, agentTaskTransitionSpec, agentTaskUpdateSpec, questionsFieldOf } from '../../lib/agent-task-forms';
 import { AGENT_TASK_STATUS, agentTaskHref, HEARTBEAT_HREF } from '../../lib/agent-task-labels';
 import { apiSend } from '../../lib/api-data';
 import { text } from '../../lib/crm-forms';
@@ -142,6 +142,23 @@ export async function acceptAgentTaskClosure(id: string, form: FormData): Promis
 
 export async function declineAgentTaskClosure(id: string, form: FormData): Promise<FormState> {
   return decideClosure(id, form, 'decline');
+}
+
+/**
+ * Risposte alle domande dell'agente (puntata 98), un solo messaggio composto dal server. Se quelle domande non aspettano più
+ * (risposta già data, aggiornamento più recente, chiusura proposta) si ricarica la scheda e lo si dice, senza riprovare.
+ */
+export async function answerAgentTaskQuestions(id: string, form: FormData): Promise<FormState> {
+  if (!UUID.test(id)) return formError('Compito non valido.');
+  const result = await submitForm<AgentTaskNoteResponse>(agentTaskQuestionsAnswerSpec, form, `/tasks/${encodeURIComponent(id)}/questions/answer`, 'POST', questionsFieldOf(form));
+  if (!result.ok) {
+    taskConflict(id, result.code, 'chiuso');
+    if (result.code !== 'AGENT_TASK_QUESTIONS_NOT_OPEN') return result.state;
+    refreshPages();
+    redirect(`${agentTaskHref(id)}?esito=domande-non-aperte`);
+  }
+  refreshPages();
+  redirect(`${agentTaskHref(id)}?esito=risposte-inviate`);
 }
 
 /** «Chiedi un aggiornamento adesso»: il compito è quello della scheda, l'agente quello di adesso (legati con `bind`). */

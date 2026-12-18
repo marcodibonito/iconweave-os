@@ -81,8 +81,8 @@ describe('attesa prima di riprovare', () => {
     expect(heartbeatDueNow(at(90 * MIN), T0, '1h', null, 1)).toBe(true);
     expect(heartbeatDueNow(at(90 * MIN), T0, '1h', null, 2)).toBe(false);
     expect(heartbeatDueNow(at(90 * MIN), T0, '1h', at(80 * MIN), 2)).toBe(true);
-    expect(heartbeatMayRequest(at(90 * MIN), T0, '1h', null, 2)).toBe(false);
-    expect(heartbeatMayRequest(at(2 * HOUR), T0, '1h', null, 2)).toBe(true);
+    expect(heartbeatMayRequest(at(90 * MIN), T0, '1h', null, 2, false)).toBe(false);
+    expect(heartbeatMayRequest(at(2 * HOUR), T0, '1h', null, 2, false)).toBe(true);
   });
 });
 
@@ -92,18 +92,20 @@ describe('fermata al terzo errore', () => {
     expect([0, 1, 2, 3, 4].map(heartbeatStoppedByFailures)).toEqual([false, false, false, true, true]);
     for (const ms of [1, HOUR, 72 * HOUR]) {
       expect(heartbeatDueNow(at(ms), T0, '1h', null, 3)).toBe(true);
-      expect(heartbeatMayRequest(at(ms), T0, '1h', null, 3)).toBe(false);
+      expect(heartbeatMayRequest(at(ms), T0, '1h', null, 3, false)).toBe(false);
       expect(nextHeartbeatAt(at(ms), T0, '1h', null, 3)).toBeNull();
     }
     // senza richieste non c'è nulla da contare
-    expect(heartbeatMayRequest(T0, null, '1h', null, 0)).toBe(true);
+    expect(heartbeatMayRequest(T0, null, '1h', null, 0, false)).toBe(true);
   });
 
   it('il motivo avvisa, viene dopo gli altri e prima di «nulla di nuovo», e vale finché gli errori ci sono', () => {
     expect(HEARTBEAT_STOPPED_CODES).toContain('UPDATES_FAILING');
     expect(HEARTBEAT_SKIP_CODES.slice(-2)).toEqual(['UPDATES_FAILING', 'NOTHING_NEW']);
-    expect(heartbeatSkipStillValid('UPDATES_FAILING', 3)).toBe(true);
-    expect(heartbeatSkipStillValid('UPDATES_FAILING', 2)).toBe(false);
-    for (const code of HEARTBEAT_SKIP_CODES) if (code !== 'UPDATES_FAILING') expect(heartbeatSkipStillValid(code, 0)).toBe(true);
+    expect(heartbeatSkipStillValid('UPDATES_FAILING', { failures: 3, waitsForAnswers: false })).toBe(true);
+    expect(heartbeatSkipStillValid('UPDATES_FAILING', { failures: 2, waitsForAnswers: true })).toBe(false);
+    for (const code of HEARTBEAT_SKIP_CODES) {
+      if (code !== 'UPDATES_FAILING' && code !== 'QUESTIONS_PENDING') expect(heartbeatSkipStillValid(code, { failures: 0, waitsForAnswers: false })).toBe(true);
+    }
   });
 });

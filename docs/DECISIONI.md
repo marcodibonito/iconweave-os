@@ -978,9 +978,28 @@ Stato: deciso dal proprietario.
   - Quando D04 sarà decisa, `POST /actions` riceverà le richieste degli agenti con il loro token e passerà dal Governor e
     dal Tool Gateway come ogni altra azione.
 
+## Il compito che aspetta il proprietario (18 dicembre 2026)
+
+Stato: realizzata (puntata 98); migrazione 0080 applicata.
+
+- **Contesto.** L'agente di ricerca ha fatto le stesse cinque domande in quattro aggiornamenti di fila. Senza risposta il
+  battito richiedeva comunque un aggiornamento dopo 24 ore. Inoltre ogni messaggio arrivava all'agente tagliato a 800
+  caratteri, pochi per rispondere a cinque domande.
+- **Decisione.** Con domande aperte il battito aspetta, senza limite di tempo. Lo fanno ripartire un messaggio del
+  proprietario o una modifica del compito. Le domande hanno un riquadro con un campo ciascuna; le risposte diventano un solo
+  messaggio, composto dal codice, che arriva intero e fa partire il compito al giro successivo.
+- **Conseguenze.**
+  - Nessun avviso in più: Telegram avvisa già una volta per giro di domande.
+  - Un compito fermo per le domande può restare fermo a lungo: lo dicono Home, «Squadra» e l'elenco dei compiti.
+  - Un aggiornamento chiesto a mano resta sempre possibile.
+  - La scadenza passata si segnala e non ferma nulla: cambiarla o chiudere il compito spetta al proprietario.
+  - Qualunque messaggio del proprietario chiude le domande, anche se non risponde: il codice non legge il testo per deciderlo.
+  - Da confermare: le tre risposte più recenti inviate intere e il tetto di 40.000 byte dei dati.
+
 ## Collegamenti da rinnovare (18 dicembre 2026)
 
-Stato: realizzata (puntata 97); migrazione 0079 da applicare.
+Stato: realizzata (puntata 97); migrazione 0079 applicata. Provata sul vero il 18 dicembre: un solo avviso di rifiuto per il
+calendario, poi calendario e posta rinnovati e di nuovo funzionanti.
 
 - **Contesto.** Dal 25 novembre al 14 dicembre Google ha rifiutato il permesso del calendario dieci volte su dieci. Sono
   partiti dieci avvisi Telegram uguali, e la Home non diceva nulla. Il guasto era uno solo e poteva ripararlo solo il

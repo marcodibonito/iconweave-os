@@ -27,6 +27,7 @@ function agent(agentKey: AgentTaskAgentKey, overrides: Partial<AgentOverviewAgen
     messages: { waiting: 0, waitingOverThreshold: 0, oldestWaitingAt: null },
     proposalsToDecide: 0,
     closuresToDecide: 0,
+    questionsToAnswer: 0,
     budget: { limitEur: null, spentEur: '0.0000', reservedEur: '0.0000', committedEur: '0.0000', remainingEur: null, percent: null, crossedThresholds: [], blocked: false },
     delegations: [],
     lastReport: null,
@@ -79,7 +80,8 @@ export const DEMO_TEAM: AgentOverviewResponse = {
         agentTaskId: '00000000-0000-4000-8000-0000000000c1',
       },
       closuresToDecide: 1,
-      signals: ['BUDGET_NEAR', 'MESSAGES_WAITING_24H', 'CLOSURES_TO_DECIDE'],
+      questionsToAnswer: 1,
+      signals: ['BUDGET_NEAR', 'MESSAGES_WAITING_24H', 'CLOSURES_TO_DECIDE', 'QUESTIONS_TO_ANSWER'],
     }),
     agent('cmo', {
       tasks: { byStatus: { ...zeroStatuses, open: 1, blocked: 1, in_progress: 1 }, notFinal: 3 },

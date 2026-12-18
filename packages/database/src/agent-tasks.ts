@@ -1,4 +1,4 @@
-import type { AgentTaskErrorCode, AgentTaskLinkKind } from '@iconweave/contracts';
+import { type AgentTaskErrorCode, type AgentTaskLinkKind, composeAgentTaskAnswers } from '@iconweave/contracts';
 import {
   type AgentTaskAgentKey,
   type AgentTaskStatus,
@@ -6,8 +6,10 @@ import {
   FINAL_AGENT_TASK_STATUSES,
   type HeartbeatInterval,
   type HeartbeatSkipCode,
+  OVERDUE_TASK_STATUSES,
+  romeDate,
 } from '@iconweave/core';
-import { and, asc, desc, eq, inArray, isNotNull, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNotNull, lt, type SQL, sql } from 'drizzle-orm';
 import {
   agentReports,
   agents,
@@ -23,6 +25,7 @@ import {
 } from './generated/schema.js';
 import { readAgentTaskClosures } from './agent-task-closure.js';
 import { isReplyableUpdate } from './agent-task-conversation.js';
+import { readAgentTaskQuestionTexts, readOpenAgentTaskQuestions } from './agent-task-questions.js';
 import type { Database } from './index.js';
 
 // Compiti degli agenti, note e battito (migrazione 0060). Le scritture tengono insieme la riga e la sua storia nella
@@ -439,6 +442,54 @@ export async function declineAgentTaskClosure(
 }
 
 /**
+ * Il proprietario risponde alle domande dell'ultimo aggiornamento (puntata 98): le risposte diventano UN suo messaggio che
+ * risponde a quell'aggiornamento. Le domande si rileggono dal rapporto salvato, sotto il lock del compito, così di due
+ * risposte in corsa ne vale una (`AGENT_TASK_QUESTIONS_NOT_OPEN` per l'altra). Il messaggio non aspetta una risposta e il
+ * compito non cambia stato né versione; il battito, se acceso, riparte al giro dopo. Null se il compito non c'è nell'azienda.
+ */
+export async function answerAgentTaskQuestions(
+  db: Database,
+  input: {
+    organizationId: string;
+    taskId: string;
+    userId: string;
+    reportId: string;
+    answers: readonly { index: number; text: string }[];
+    note?: string | null;
+    now: Date;
+  },
+): Promise<AgentTaskNoteRow | null> {
+  return db.transaction(async (tx) => {
+    const task = await lockTask(tx, input.organizationId, input.taskId);
+    if (!task) return null;
+    const [open] = await readOpenAgentTaskQuestions(tx, input.organizationId, { taskIds: [input.taskId] });
+    if (open?.latestReportId !== input.reportId) {
+      throw new AgentTaskError(
+        'AGENT_TASK_QUESTIONS_NOT_OPEN',
+        'Queste domande non aspettano più una risposta: hai già scritto nel compito, oppure l’agente ha mandato un altro aggiornamento.',
+        'reportId',
+      );
+    }
+    const questions = await readAgentTaskQuestionTexts(tx, input.organizationId, input.reportId);
+    const composed = composeAgentTaskAnswers({ questions, answers: input.answers, note: input.note });
+    if (!composed.ok) throw new AgentTaskError('AGENT_TASK_ANSWERS_INVALID', composed.message, composed.field);
+    const [note] = await tx
+      .insert(agentTaskNotes)
+      .values({
+        organizationId: input.organizationId,
+        agentTaskId: input.taskId,
+        body: composed.body,
+        createdBy: input.userId,
+        createdAt: input.now.toISOString(),
+        replyToReportId: input.reportId,
+        expectsAnswer: false,
+      })
+      .returning();
+    return note ?? null;
+  });
+}
+
+/**
  * Nota (messaggio) del proprietario su un compito non concluso. Null se il compito non c'è nell'azienda. Dalla puntata 87
  * può rispondere a un aggiornamento completato dello stesso compito (`replyToReportId`, altrimenti
  * `AGENT_TASK_REPLY_NOT_ALLOWED` sul campo) e chiedere una risposta (`expectsAnswer`).
@@ -489,6 +540,19 @@ export async function addAgentTaskNote(
 // ---------------------------------------------------------------------------------------------------------------
 // Letture
 // ---------------------------------------------------------------------------------------------------------------
+
+/** Compiti scaduti: la regola `agentTaskOverdue` di core come condizione dell'elenco (il giorno stesso non è scaduto). */
+export function overdueTaskFilter(now: Date): SQL {
+  return and(inArray(agentTasks.status, [...OVERDUE_TASK_STATUSES]), lt(agentTasks.deadline, romeDate(now))) as SQL;
+}
+
+export async function countOverdueAgentTasks(db: Pick<Executor, 'select'>, organizationId: string, now: Date): Promise<number> {
+  const [row] = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(agentTasks)
+    .where(and(eq(agentTasks.organizationId, organizationId), overdueTaskFilter(now)));
+  return Number(row?.n ?? 0);
+}
 
 export async function loadAgentTask(db: Pick<Executor, 'select'>, organizationId: string, taskId: string): Promise<AgentTaskRow | null> {
   const [row] = await db

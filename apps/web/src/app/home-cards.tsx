@@ -68,6 +68,7 @@ import { isTodayEveningReport } from '../lib/evening-report-labels';
 import { skippedTurnToday } from '../lib/report-schedule-labels';
 import { PROPOSED_GROUP_ANCHOR, proposedCountText } from '../lib/task-planning-labels';
 import { CLOSURE_FILTER_HREF, homeClosuresText } from '../lib/agent-task-closure-labels';
+import { homeOverdueText, homeQuestionsText, OVERDUE_FILTER_HREF, QUESTIONS_FILTER_HREF } from '../lib/agent-task-questions-labels';
 import { homeMessagesText, WAITING_FILTER_HREF } from '../lib/agent-task-conversation-labels';
 import { DeadlineActions } from './scadenze/deadline-actions';
 import { LOOKUP_LIMIT } from '../lib/list-params';
@@ -344,6 +345,29 @@ export async function WatchCard({ className }: { className: string }) {
       detail: closuresText,
       tone: 'warning',
       meta: [<span key="who"><TaskIcon size={13} /> Chiudi il compito o rispondi che cosa manca: l’agente non chiude nulla</span>],
+    });
+  }
+  // Compiti che aspettano il proprietario (puntata 98): domande senza risposta e scadenze passate.
+  const questionsText = tasks.kind === 'ok' ? homeQuestionsText(tasks.data.questionsOpen) : null;
+  if (questionsText) {
+    items.push({
+      key: 'domande-compiti',
+      title: 'Domande degli agenti',
+      href: QUESTIONS_FILTER_HREF,
+      detail: questionsText,
+      tone: 'warning',
+      meta: [<span key="who"><TaskIcon size={13} /> Finché non rispondi o non cambi il compito, il battito aspetta</span>],
+    });
+  }
+  const overdueText = tasks.kind === 'ok' ? homeOverdueText(tasks.data.overdue) : null;
+  if (overdueText) {
+    items.push({
+      key: 'compiti-scaduti',
+      title: 'Compiti scaduti',
+      href: OVERDUE_FILTER_HREF,
+      detail: overdueText,
+      tone: 'warning',
+      meta: [<span key="when"><ClockIcon size={13} /> Sposta la data, chiudi o annulla: nulla si ferma da solo</span>],
     });
   }
   // Conversazione nei compiti (puntata 87): messaggi in attesa da oltre 24 ore o chiusi senza risposta negli ultimi 7

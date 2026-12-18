@@ -5,7 +5,7 @@ import type { AgentTaskStatus } from './agent-task-rules.js';
 // proprietario; restano aperte finché lui non scrive nel compito. Un «giro» comincia con la prima domanda fatta dopo
 // l'ultimo messaggio del proprietario e finisce col suo messaggio successivo: un giro, un solo avviso, anche se nel
 // frattempo il battito porta altri aggiornamenti con altre domande. Regola unica per l'avviso Telegram, per il segno e
-// per il filtro in `/compiti`: calcolata alla lettura, mai salvata. Guarda solo conteggi e istanti, mai il testo delle
+// per il filtro in `/compiti`, per il riquadro della scheda e per il battito, che non richiede le stesse domande (puntata 98): calcolata alla lettura, mai salvata. Guarda solo conteggi e istanti, mai il testo delle
 // domande (regole 1 e 11).
 
 /** Stati del compito in cui una domanda può aspettare il proprietario: gli stessi della chiusura proposta. */
@@ -46,4 +46,14 @@ export function openAgentTaskQuestions(input: OpenAgentTaskQuestionsInput): { ro
     .filter((update) => update.questionCount > 0 && update.requestedAt.getTime() > noteAt)
     .sort((a, b) => a.requestedAt.getTime() - b.requestedAt.getTime() || byId(a, b));
   return { roundReportId: (round[0] ?? latest).reportId, latestReportId: latest.reportId };
+}
+
+/**
+ * Il battito aspetta le risposte (puntata 98, motivo `QUESTIONS_PENDING`): ci sono domande aperte e il compito è ancora quello
+ * letto dall'aggiornamento che le fa. Chiedere di nuovo darebbe le stesse domande: si aspetta senza limite di tempo. Una
+ * modifica del compito (versione nuova) può aver già risposto nei fatti e fa ripartire il battito, mentre le domande
+ * restano segnalate. Una versione illeggibile nei dati salvati non ferma nulla.
+ */
+export function heartbeatWaitsForAnswers(open: { readTaskVersion: number | null; taskVersion: number } | null | undefined): boolean {
+  return open != null && open.readTaskVersion === open.taskVersion;
 }

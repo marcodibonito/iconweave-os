@@ -252,13 +252,13 @@ describe('domande senza risposta', () => {
     await update(A, row.id, 1, QUIET);
     expect(await openOf(A, row.id)).toBeNull();
     const first = await update(A, row.id, 2);
-    expect(await openOf(A, row.id)).toEqual({ taskId: row.id, roundReportId: first.reportId, latestReportId: first.reportId });
+    expect(await openOf(A, row.id)).toMatchObject({ taskId: row.id, roundReportId: first.reportId, latestReportId: first.reportId });
     const second = await update(A, row.id, 3);
-    expect(await openOf(A, row.id)).toEqual({ taskId: row.id, roundReportId: first.reportId, latestReportId: second.reportId });
+    expect(await openOf(A, row.id)).toMatchObject({ taskId: row.id, roundReportId: first.reportId, latestReportId: second.reportId });
     await note(A, row.id, 'Contano le prove del database.', at(4 * MIN));
     expect(await openOf(A, row.id)).toBeNull();
     const third = await update(A, row.id, 5);
-    expect(await openOf(A, row.id)).toEqual({ taskId: row.id, roundReportId: third.reportId, latestReportId: third.reportId });
+    expect(await openOf(A, row.id)).toMatchObject({ taskId: row.id, roundReportId: third.reportId, latestReportId: third.reportId });
     // Un aggiornamento senza domande le chiude; l'altra azienda non vede nulla.
     expect(await readOpenAgentTaskQuestions(db, B.org, { taskIds: [row.id] })).toEqual([]);
     await update(A, row.id, 6, QUIET);
