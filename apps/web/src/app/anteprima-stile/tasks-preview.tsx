@@ -31,6 +31,7 @@ import {
   DEMO_EMAIL_TASK_DETAIL,
   DEMO_HEARTBEAT,
   DEMO_HEARTBEAT_OFF,
+  DEMO_HEARTBEAT_FAILING_SKIPS,
   DEMO_HEARTBEAT_SPENDING_SKIPS,
   DEMO_HEARTBEAT_VERSIONS,
   DEMO_PLANNING_CHECKS,
@@ -46,6 +47,8 @@ import {
   DEMO_PROPOSED_TASK,
   DEMO_TASK_PROPOSAL_LIMITS,
   DEMO_TASK_DETAIL,
+  DEMO_TASK_FAILING,
+  DEMO_TASK_RETRYING,
   DEMO_TASK_NOTES,
   DEMO_TASKS,
   DEMO_UPDATE,
@@ -153,6 +156,15 @@ export function TasksPreview() {
       </Card>
       <Card title="Battito fermo per la spesa: che cosa è successo e che cosa fare (demo)" className="span-12">
         <HeartbeatSkipped skipped={DEMO_HEARTBEAT_SPENDING_SKIPS} />
+      </Card>
+      <Card title="Battito fermo per gli errori: elenco dei saltati (demo)" className="span-12">
+        <HeartbeatSkipped skipped={DEMO_HEARTBEAT_FAILING_SKIPS} />
+      </Card>
+      <Card title="Battito di un compito fermo per gli errori (demo)" className="span-6">
+        <AgentTaskHeartbeatView task={DEMO_TASK_FAILING} />
+      </Card>
+      <Card title="Battito di un compito in attesa dopo due errori (demo)" className="span-6">
+        <AgentTaskHeartbeatView task={DEMO_TASK_RETRYING} />
       </Card>
       <Card title="Battito mai impostato (demo)" className="span-6">
         <HeartbeatStatus heartbeat={DEMO_HEARTBEAT_OFF} />

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { reportLimitedArray, reportPlainText } from './agent-reports.js';
+import { AGENT_REPORT_OUTCOME_CODES, type AgentReportOutcomeCode, reportLimitedArray, reportPlainText } from './agent-reports.js';
 import { dateSchema, freeText, idSchema, listQueryShape, type ListResponse, optionalField, requiredText } from './common.js';
 import type { AgentTaskClosureResponse } from './agent-task-closure.js';
 import type { AgentTaskDelegationResponse } from './delegations.js';
@@ -66,9 +66,87 @@ export const HEARTBEAT_SKIP_CODE_VALUES = [
   'UPDATE_PENDING',
   // chiusura proposta dall'agente, in attesa del proprietario (puntata 91)
   'CLOSURE_PENDING',
+  // ultimi aggiornamenti non riusciti, uno di fila all'altro (puntata 96)
+  'UPDATES_FAILING',
   'NOTHING_NEW',
 ] as const;
 export type HeartbeatSkipCodeValue = (typeof HEARTBEAT_SKIP_CODE_VALUES)[number];
+
+/**
+ * Freno agli errori ripetuti (puntata 96): che cosa dice l'esito di un aggiornamento non riuscito o negato sul conto degli
+ * errori di fila del compito. `counts`: si ripeterebbe uguale al battito dopo. `neutral`: non conta e non interrompe la
+ * fila, perché è un'interruzione (il lavoro è stato fermato, non ha sbagliato), perché il battito ha già un motivo di salto
+ * che lo dice (arresto, delega, tetti, agente o modello mancante), o perché il compito è cambiato nel frattempo. I codici
+ * degli altri rapporti, che un aggiornamento non può avere, contano: se comparissero qualcosa non andrebbe. Elenco chiuso:
+ * un codice d'esito nuovo non compila finché non si classifica.
+ */
+export const AGENT_TASK_UPDATE_OUTCOME_EFFECT: Readonly<Record<AgentReportOutcomeCode, 'counts' | 'neutral'>> = Object.freeze({
+  // porta dei modelli: rifiuti prima della chiamata
+  EMERGENCY_STOP: 'neutral',
+  AGENT_INACTIVE: 'neutral',
+  TASK_UNKNOWN: 'counts',
+  TASK_NOT_OF_AGENT: 'counts',
+  MODEL_NOT_ASSIGNED: 'neutral',
+  MODEL_INACTIVE: 'counts',
+  MODEL_REGION_UNKNOWN: 'counts',
+  MODEL_CAPABILITY_MISSING: 'counts',
+  MODEL_DATA_CLASS_DENIED: 'counts',
+  // chiamata al modello
+  PROVIDER_NOT_CONFIGURED: 'counts',
+  RATE_LIMITED: 'counts',
+  OVERLOADED: 'counts',
+  TIMEOUT: 'counts',
+  CONTEXT_TOO_LONG: 'counts',
+  AUTH: 'counts',
+  INVALID_REQUEST: 'counts',
+  NETWORK: 'counts',
+  OUTPUT_INVALID: 'counts',
+  UNKNOWN: 'counts',
+  MODEL_REFUSED: 'counts',
+  // lavoro interrotto
+  LEASE_EXPIRED: 'neutral',
+  QUEUE_EXPIRED: 'neutral',
+  WORKER_STOPPED: 'neutral',
+  WORKER_LOST: 'neutral',
+  // dati inviati
+  INPUT_INVALID: 'counts',
+  INPUT_TOO_LARGE: 'counts',
+  // soggetto cambiato o sparito
+  SUBJECT_MISSING: 'neutral',
+  SUBJECT_NOT_PENDING: 'neutral',
+  SUBJECT_CLOSED: 'neutral',
+  SUBJECT_NOT_OPEN: 'neutral',
+  SUBJECT_AGENT_MISMATCH: 'neutral',
+  // di altri rapporti: un aggiornamento non li può avere
+  CATALOG_EMPTY: 'counts',
+  CATALOG_TOO_LARGE: 'counts',
+  MARGIN_NOT_AVAILABLE: 'counts',
+  NOTHING_TO_REVIEW: 'counts',
+  CHAIN_BUDGET_REACHED: 'counts',
+  CHAIN_CANCELLED: 'counts',
+  // rifiuti con il loro motivo di salto
+  DELEGATION_NOT_VALID: 'neutral',
+  TASK_BUDGET_REACHED: 'neutral',
+  BUDGET_NOT_SET: 'neutral',
+  BUDGET_CURRENCY_UNSUPPORTED: 'neutral',
+  BUDGET_COST_UNBOUNDED: 'neutral',
+  BUDGET_CALL_EXCEEDED: 'neutral',
+  BUDGET_MONTH_EXCEEDED: 'neutral',
+  BUDGET_DAY_EXCEEDED: 'neutral',
+  BUDGET_AGENT_MONTH_EXCEEDED: 'neutral',
+});
+
+/** Codici che non contano e non interrompono la fila degli errori. */
+export const NEUTRAL_AGENT_TASK_UPDATE_OUTCOMES: readonly AgentReportOutcomeCode[] = AGENT_REPORT_OUTCOME_CODES.filter(
+  (code) => AGENT_TASK_UPDATE_OUTCOME_EFFECT[code] === 'neutral',
+);
+
+/** Effetto di un codice letto dal database: uno sconosciuto (o assente) conta, per prudenza. */
+export const agentTaskUpdateOutcomeEffect = (code: string | null): 'counts' | 'neutral' =>
+  code !== null && Object.hasOwn(AGENT_TASK_UPDATE_OUTCOME_EFFECT, code) ? AGENT_TASK_UPDATE_OUTCOME_EFFECT[code as AgentReportOutcomeCode] : 'counts';
+
+/** Errori di fila letti al massimo per compito: da qui in su il conto si dice «almeno». */
+export const HEARTBEAT_FAILURES_READ_MAX = 50;
 
 /** Coda del giro del battito: ogni minuto, `stately`, MAI ritentativi (ogni giro rilegge tutto da capo). */
 export const AGENT_TASK_HEARTBEAT_QUEUE = 'agent-task-heartbeat-tick';
@@ -449,6 +527,19 @@ export interface AgentTaskNextTransition {
   reasonRequired: boolean;
 }
 
+/** Errori di fila degli aggiornamenti di un compito, calcolati alla lettura e mai salvati (puntata 96). */
+export interface AgentTaskUpdateFailures {
+  /** Errori di fila, al massimo `HEARTBEAT_FAILURES_READ_MAX`. */
+  count: number;
+  /** Il battito è fermo sul compito; altrimenti aspetta di più prima di riprovare. */
+  stopped: boolean;
+  /** Esito dell'ultimo errore contato. */
+  lastOutcomeCode: string | null;
+  lastReportId: string;
+  /** Quando è finito l'ultimo errore contato. */
+  lastAt: string;
+}
+
 /** Stato del battito per il compito, calcolato alla lettura. */
 export interface AgentTaskHeartbeatState {
   /** Battito dell'azienda acceso. */
@@ -456,10 +547,12 @@ export interface AgentTaskHeartbeatState {
   interval: HeartbeatIntervalValue | null;
   /** Il battito chiederebbe aggiornamenti su questo compito (acceso ovunque, compito aperto o in corso). */
   active: boolean;
-  /** Prossimo battito previsto (adesso se dovuto); null se non attivo. */
+  /** Prossimo battito previsto (adesso se dovuto), con l'attesa allungata dagli errori di fila; null se non attivo o fermo per gli errori. */
   nextAt: string | null;
   /** Ultimo salto col motivo; null se l'ultimo giro ha creato un aggiornamento o non è mai passato. */
   skip: { code: HeartbeatSkipCodeValue; since: string } | null;
+  /** Errori di fila degli ultimi aggiornamenti, con il battito attivo sul compito; null o assente se non ce ne sono. */
+  failures?: AgentTaskUpdateFailures | null;
 }
 
 export interface AgentTaskDetailResponse extends AgentTaskResponse {
@@ -564,6 +657,8 @@ export interface AgentTaskHeartbeatSkipItem {
   agentKey: AgentTaskAgentKey;
   code: HeartbeatSkipCodeValue;
   since: string;
+  /** Solo per `UPDATES_FAILING`: quanti errori di fila e l'ultimo. */
+  failures?: AgentTaskUpdateFailures | null;
 }
 
 export interface AgentTaskHeartbeatResponse {

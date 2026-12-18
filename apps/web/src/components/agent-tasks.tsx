@@ -3,6 +3,7 @@
 // proprietario è testo semplice, mai markup. Le tabelle seguono `.ui-card-table` (a schede con le etichette sotto
 // 56rem; l'elenco dei compiti sotto 72rem, `.task-table`).
 import type {
+  AgentTaskAgentKey,
   AgentTaskDetailResponse,
   AgentTaskHeartbeatResponse,
   AgentTaskHeartbeatVersionResponse,
@@ -10,6 +11,7 @@ import type {
   AgentTaskResponse,
   AgentTaskStatus,
   AgentTaskTransitionResponse,
+  AgentTaskUpdateFailures,
 } from '@iconweave/contracts';
 import Link from 'next/link';
 import { Fragment } from 'react';
@@ -17,6 +19,7 @@ import { childCountsText, childrenListHref, parentHref } from '../lib/agent-subt
 import { CLOSURE_ANCHOR, CLOSURE_HISTORY_TEXT, CLOSURE_PENDING_LABEL } from '../lib/agent-task-closure-labels';
 import { QUESTIONS_OPEN_LABEL, waitingMessagesText } from '../lib/agent-task-conversation-labels';
 import { reportHref } from '../lib/agent-report-labels';
+import { failuresWaitText, updateFailuresText } from '../lib/agent-task-failure-labels';
 import { permissionText } from '../lib/agent-task-action-labels';
 import {
   AGENT_TASK_AGENT,
@@ -268,20 +271,41 @@ function HeartbeatSkipLinks({ links }: { links: HeartbeatSkipText['links'] }) {
   ));
 }
 
+/** Quanti errori di fila, l'ultimo motivo in parole e il rimando al rapporto (puntata 96). */
+function UpdateFailuresView({ failures, agentKey }: { failures: AgentTaskUpdateFailures; agentKey: AgentTaskAgentKey }) {
+  const text = updateFailuresText(failures, agentKey);
+  return (
+    <>
+      <strong>{text.count}</strong>, l’ultimo il {formatDateTime(failures.lastAt)}. {text.reason}{' '}
+      <Link href={text.reportHref} className="ui-row-link">
+        Apri l’ultimo non riuscito
+      </Link>
+    </>
+  );
+}
+
 /** Battito di questo compito: acceso per l'azienda, attivo qui, prossimo giro, ultimo salto col motivo. */
 export function AgentTaskHeartbeatView({ task }: { task: AgentTaskDetailResponse }) {
   const { heartbeat } = task;
   const skip = heartbeat.skip ? skipText(heartbeat.skip.code) : null;
+  const failures = (heartbeat.active && heartbeat.failures) || null;
   let state: string;
   const hold = task.delegation?.hold ?? null;
   if (hold !== null && task.heartbeatEnabled) state = `Fermo: ${delegationHoldText(hold).text} Riparte solo se prendi in carico il compito o se la delega torna valida.`;
   else if (!heartbeat.companyEnabled) state = 'Il battito dell’azienda è spento: gli aggiornamenti partono solo se li chiedi.';
   else if (!task.heartbeatEnabled) state = `Il battito dell’azienda è acceso (${intervalText(heartbeat.interval)}), ma per questo compito è spento.`;
   else if (!heartbeat.active) state = 'Il battito non guarda questo compito: solo i compiti aperti o in corso.';
+  else if (failures?.stopped) state = `Acceso (${intervalText(heartbeat.interval)}), ma fermo su questo compito per gli errori: nessun prossimo giro finché non fai qualcosa.`;
   else state = `Acceso, ${intervalText(heartbeat.interval)}.${heartbeat.nextAt ? ` Prossimo giro dal ${formatDateTime(heartbeat.nextAt)}.` : ''}`;
   return (
     <>
       <p className="card-note">{state}</p>
+      {failures && (
+        <p className="card-note">
+          <UpdateFailuresView failures={failures} agentKey={task.agentKey} />
+          {!failures.stopped && <> {failuresWaitText(failures.count)}</>}
+        </p>
+      )}
       {skip && heartbeat.skip && heartbeat.active && (
         <p className="card-note">
           <Pill tone="warning">Saltato: {skip.label}</Pill> <span className="ui-item-detail">dal {formatDateTime(heartbeat.skip.since)}</span> {skip.text} <HeartbeatSkipLinks links={skip.links} />
@@ -426,6 +450,11 @@ export function HeartbeatSkipped({ skipped }: { skipped: AgentTaskHeartbeatRespo
             <span className="report-plain">
               {text.text} <HeartbeatSkipLinks links={text.links} />
             </span>
+            {item.failures && (
+              <span className="report-plain">
+                <UpdateFailuresView failures={item.failures} agentKey={item.agentKey} />
+              </span>
+            )}
           </li>
         );
       })}

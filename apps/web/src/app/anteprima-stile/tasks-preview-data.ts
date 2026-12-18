@@ -263,6 +263,47 @@ export const DEMO_HEARTBEAT: AgentTaskHeartbeatResponse = {
   now: '2026-11-27T12:30:00.000Z',
 };
 
+const FAILED_REPORT_ID = '00000000-0000-4000-8000-00000000f0e1';
+
+/** Fermo per gli errori: tre aggiornamenti scaduti di fila (puntata 96). */
+export const DEMO_HEARTBEAT_FAILING_SKIPS: AgentTaskHeartbeatResponse['skipped'] = [
+  {
+    taskId: '00000000-0000-4000-8000-00000000f008',
+    title: 'Confrontare due fonti sul mercato (demo)',
+    agentKey: 'rnd',
+    code: 'UPDATES_FAILING',
+    since: '2026-11-27T10:21:00.000Z',
+    failures: { count: 3, stopped: true, lastOutcomeCode: 'TIMEOUT', lastReportId: FAILED_REPORT_ID, lastAt: '2026-11-27T10:20:00.000Z' },
+  },
+];
+
+/** Scheda di un compito fermo per gli errori: nessun prossimo giro. */
+export const DEMO_TASK_FAILING: AgentTaskDetailResponse = {
+  ...DEMO_TASK_DETAIL,
+  agentKey: 'rnd',
+  heartbeat: {
+    companyEnabled: true,
+    interval: '1h',
+    active: true,
+    nextAt: null,
+    skip: { code: 'UPDATES_FAILING', since: '2026-11-27T10:21:00.000Z' },
+    failures: { count: 3, stopped: true, lastOutcomeCode: 'TIMEOUT', lastReportId: FAILED_REPORT_ID, lastAt: '2026-11-27T10:20:00.000Z' },
+  },
+};
+
+/** In attesa più lunga dopo due errori di fila. */
+export const DEMO_TASK_RETRYING: AgentTaskDetailResponse = {
+  ...DEMO_TASK_FAILING,
+  heartbeat: {
+    companyEnabled: true,
+    interval: '1h',
+    active: true,
+    nextAt: '2026-11-27T13:00:00.000Z',
+    skip: null,
+    failures: { count: 2, stopped: false, lastOutcomeCode: 'NETWORK', lastReportId: FAILED_REPORT_ID, lastAt: '2026-11-27T11:01:00.000Z' },
+  },
+};
+
 /** Compiti fermi per la spesa, un motivo per riga: i primi tre chiedono il proprietario, gli ultimi due si sciolgono da soli. */
 export const DEMO_HEARTBEAT_SPENDING_SKIPS: AgentTaskHeartbeatResponse['skipped'] = [
   { taskId: '00000000-0000-4000-8000-00000000f004', title: 'Riassumere le prove lente (demo)', agentKey: 'cto', code: 'CALL_BUDGET_EXCEEDED', since: '2026-11-27T08:01:00.000Z' },

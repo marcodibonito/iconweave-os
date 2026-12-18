@@ -9,6 +9,7 @@ import type {
   ErrorResponse,
   ListResponse,
 } from '@iconweave/contracts';
+import { and, eq, failQueuedAgentReport, insertModelBudgetVersion, requestAgentReport, runAgentTaskHeartbeatTick, schema } from '@iconweave/database';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { type Api, type Harness, missingId, NOW, startHarness } from '../testing/crm-harness.js';
 
@@ -212,5 +213,58 @@ describe('battito', () => {
     const task = await create({ heartbeatEnabled: true });
     expect(task.heartbeat).toMatchObject({ companyEnabled: true, interval: '6h', active: true });
     expect(task.heartbeat.nextAt).not.toBeNull();
+  });
+
+  it('errori di fila (puntata 96): attesa più lunga dopo due, fermo dopo tre, con l’ultimo motivo e il rapporto; riparte con un messaggio', async () => {
+    const task = await create({ heartbeatEnabled: true });
+    const start = Date.parse(NOW);
+    const at = (minutes: number) => new Date(start + minutes * 60_000);
+    const detail = async () => (await api<AgentTaskDetailResponse>(`/tasks/${task.id}`)).body.heartbeat;
+    expect((await detail()).failures).toBeNull();
+    const fail = async (minute: number, outcomeCode: string) => {
+      const report = await requestAgentReport(h.db, async () => undefined, { organizationId: h.organizationA, userId: h.userA, taskKey: 'cfo.task_update', agentTaskId: task.id, now: at(minute) });
+      await failQueuedAgentReport(h.db, { organizationId: h.organizationA, reportId: report.id, now: at(minute + 1), outcomeCode });
+      return report.id;
+    };
+    await fail(1, 'TIMEOUT');
+    expect(await detail()).toMatchObject({ nextAt: at(6 * 60 + 1).toISOString(), failures: { count: 1, stopped: false, lastOutcomeCode: 'TIMEOUT' } });
+    const second = await fail(3, 'NETWORK');
+    expect(await detail()).toMatchObject({
+      nextAt: at(12 * 60 + 3).toISOString(),
+      skip: null,
+      failures: { count: 2, stopped: false, lastOutcomeCode: 'NETWORK', lastReportId: second, lastAt: at(4).toISOString() },
+    });
+    const third = await fail(5, 'TIMEOUT');
+    // Tetto di spesa e modello ci sono da prima: senza, il giro direbbe quei motivi, che vengono prima.
+    const before = '2026-11-01T08:00:00.000Z';
+    await insertModelBudgetVersion(h.db, {
+      organizationId: h.organizationA, userId: h.userA, version: 1, monthlyLimitEur: '100.00', dailyLimitEur: '50.00', perCallLimitEur: '10.00', usdEurRate: '0.92', alertThresholds: [],
+      reason: 'Prova', now: new Date(before),
+    });
+    const [entry] = await h.db
+      .insert(schema.modelCatalogEntries)
+      .values({
+        organizationId: h.organizationA, key: 'locale', label: 'Modello locale', route: 'lmstudio', modelId: 'locale', routeConfig: {}, retention: 'zero', dpa: true,
+        inputPricePerMtok: '0', outputPricePerMtok: '0', priceCurrency: 'EUR', pricesAsOf: '2026-11-01', capabilities: { structured_output: true, max_context_tokens: 128_000 },
+        version: 1, createdBy: h.userA, createdAt: before, updatedAt: before,
+      })
+      .returning({ id: schema.modelCatalogEntries.id });
+    const [agent] = await h.db.select({ id: schema.agents.id }).from(schema.agents).where(and(eq(schema.agents.organizationId, h.organizationA), eq(schema.agents.key, 'cfo')));
+    await h.db.insert(schema.modelAssignments).values({
+      organizationId: h.organizationA, agentId: agent?.id as string, version: 1, primaryEntryId: entry?.id as string, effort: 'medium', createdBy: h.userA, createdAt: before,
+    });
+    await runAgentTaskHeartbeatTick(h.db, async () => undefined, { now: at(7) });
+    const failures = { count: 3, stopped: true, lastOutcomeCode: 'TIMEOUT', lastReportId: third, lastAt: at(6).toISOString() };
+    expect(await detail()).toMatchObject({ active: true, nextAt: null, skip: { code: 'UPDATES_FAILING', since: at(7).toISOString() }, failures });
+    const skipped = async () => (await api<AgentTaskHeartbeatResponse>('/tasks/heartbeat')).body.skipped.filter((item) => item.taskId === task.id);
+    expect(await skipped()).toMatchObject([{ code: 'UPDATES_FAILING', failures }]);
+    expect((await api<AgentTaskHeartbeatResponse>('/tasks/heartbeat', { session: h.sessionB })).body.skipped).toEqual([]);
+    // Un messaggio azzera il conto: le pagine non dicono più «fermo» nemmeno prima del giro successivo.
+    await h.setNow(at(10).toISOString());
+    expect((await api<AgentTaskNoteResponse>(`/tasks/${task.id}/notes`, { body: { body: 'Riprova adesso.' } })).status).toBe(201);
+    expect(await detail()).toMatchObject({ skip: null, failures: null });
+    expect((await detail()).nextAt).not.toBeNull();
+    expect(await skipped()).toEqual([]);
+    await h.resetNow();
   });
 });

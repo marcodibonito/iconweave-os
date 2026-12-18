@@ -18,7 +18,7 @@ import {
   findModelTask,
   FINAL_AGENT_TASK_STATUSES,
   HEARTBEAT_TASK_STATUSES,
-  heartbeatDueNow,
+  heartbeatMayRequest,
   isInterruptionCode,
   type HeartbeatInterval,
   type JsonObject,
@@ -39,6 +39,7 @@ import {
   opportunities,
 } from './generated/schema.js';
 import { latestWaitingMessages } from './agent-task-conversation.js';
+import { readAgentTaskUpdateFailures } from './agent-task-failures.js';
 import { lockAndReadTaskHold } from './delegations.js';
 import type { Database } from './index.js';
 import { readOfferReviewMarginStateIn } from './offer-review-facts.js';
@@ -516,8 +517,13 @@ export async function requestAgentReportIn(tx: Transaction, send: AgentReportSen
         .limit(1);
       // Un messaggio del proprietario in attesa di risposta scritto dopo l'ultima richiesta lo rende dovuto (puntata 87).
       const waiting = await latestWaitingMessages(tx, organizationId, [agentTaskId]);
-      if (!heartbeatDueNow(now, last ? new Date(last.requestedAt) : null, input.interval, waiting.get(agentTaskId) ?? null)) {
-        throw new AgentReportError('AGENT_REPORT_HEARTBEAT_NOT_DUE', 'L’ultimo aggiornamento del compito è recente: il battito aspetta l’intervallo.');
+      // Gli errori di fila allungano l'attesa e al terzo fermano il battito (puntata 96): stessa regola del giro.
+      const failures = (await readAgentTaskUpdateFailures(tx, organizationId, [agentTaskId])).get(agentTaskId)?.count ?? 0;
+      if (!heartbeatMayRequest(now, last ? new Date(last.requestedAt) : null, input.interval, waiting.get(agentTaskId) ?? null, failures)) {
+        throw new AgentReportError(
+          'AGENT_REPORT_HEARTBEAT_NOT_DUE',
+          'L’ultimo aggiornamento del compito è recente, o gli ultimi non sono riusciti: il battito aspetta.',
+        );
       }
       heartbeatAuthor = heartbeat.createdBy;
     }

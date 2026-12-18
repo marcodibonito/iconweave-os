@@ -9,6 +9,8 @@ import {
   heartbeatDueNow,
   type HeartbeatInterval,
   heartbeatNothingNew,
+  heartbeatSkipStillValid,
+  heartbeatStoppedByFailures,
   type HeartbeatSkipCode,
   isHeartbeatInterval,
   maxCallCostEur,
@@ -19,6 +21,7 @@ import { AgentReportError, type AgentReportSend, requestAgentReport } from './ag
 import {
   type AgentTaskHeartbeatVersionRow,
   type AgentTaskRow,
+  clearStaleHeartbeatSkips,
   countAgentTaskNotes,
   heartbeatTasks,
   lastAgentTaskUpdates,
@@ -27,6 +30,7 @@ import {
 } from './agent-tasks.js';
 import { pendingAgentTaskClosures } from './agent-task-closure.js';
 import { latestWaitingMessages } from './agent-task-conversation.js';
+import { readAgentTaskUpdateFailures } from './agent-task-failures.js';
 import { readAgentTaskDelegations, readDelegatedTaskBudgets } from './delegations.js';
 import { agentReports, agents, modelCatalogEntries, organizationControls } from './generated/schema.js';
 import type { Database } from './index.js';
@@ -40,10 +44,14 @@ import { budgetLimitsFromRow, latestModelBudget, readModelBudgetUsage } from './
 // `requestAgentReport` (stessa funzione, stessa transazione e stessa coda dei rapporti chiesti a mano). Prima controlla,
 // nell'ordine di `HEARTBEAT_SKIP_CODES`: arresto di emergenza, delega del compito non più valida (puntata 80), tetto di spesa assente, costo massimo che non si
 // calcola o che supera il tetto per chiamata, tetto del mese o del giorno che non lo regge, tetto mensile dell'agente troppo basso o consumato (`budgetSkipCode`, puntate 86 e 94), agente assente o non attivo, modello non assegnato, tetto di spesa del compito raggiunto,
-// aggiornamento già in coda o in corso, chiusura proposta dall'agente in attesa del proprietario (puntata 91), nulla di nuovo (mai per un messaggio in attesa di risposta, puntata 87); il salto si scrive una volta per compito e per motivo (la riga si
+// aggiornamento già in coda o in corso, chiusura proposta dall'agente in attesa del proprietario (puntata 91), troppi errori di fila (puntata 96), nulla di nuovo (mai per un messaggio in attesa di risposta, puntata 87); il salto si scrive una volta per compito e per motivo (la riga si
 // riscrive solo se il motivo cambia). Ripetibile e sicuro con due giri in corsa: la richiesta rilegge, sotto il lock del
 // compito, che l'aggiornamento sia ancora dovuto, e l'indice unico tiene al più un aggiornamento in corso per compito.
 // Nessuna chiamata di rete: il modello lo chiama il lavoro `agent-report`.
+//
+// Freno agli errori (puntata 96): dopo il secondo errore di fila l'attesa raddoppia, dal terzo il compito è fermo
+// (`UPDATES_FAILING`) e il giro non chiede più nulla finché il conto non si azzera (`readAgentTaskUpdateFailures`). Un
+// compito fermo si guarda a ogni giro, così il motivo si scrive subito e non dopo un altro intervallo.
 
 export type HeartbeatTaskResult =
   | { status: 'created'; reportId: string }
@@ -158,16 +166,34 @@ export async function runHeartbeatForOrganization(
   const tasks = await heartbeatTasks(db, organizationId);
   if (tasks.length === 0) return [];
   const taskIds = tasks.map((task) => task.id);
-  const [lastRequested, waiting] = await Promise.all([lastAgentTaskUpdates(db, organizationId, taskIds), latestWaitingMessages(db, organizationId, taskIds)]);
+  const [lastRequested, waiting, failures] = await Promise.all([
+    lastAgentTaskUpdates(db, organizationId, taskIds),
+    latestWaitingMessages(db, organizationId, taskIds),
+    readAgentTaskUpdateFailures(db, organizationId, taskIds),
+  ]);
+  const failuresOf = (taskId: string): number => failures.get(taskId)?.count ?? 0;
+  const isPending = (taskId: string): boolean => ['queued', 'running'].includes(lastRequested.get(taskId)?.status ?? '');
+  // Un motivo che non vale più non resta scritto finché non passa un altro intervallo: il conto degli errori si è
+  // azzerato, o l'aggiornamento che era in corso è finito.
+  await clearStaleHeartbeatSkips(db, {
+    organizationId,
+    heartbeatVersionId: heartbeat.id,
+    now,
+    stale: {
+      UPDATES_FAILING: taskIds.filter((id) => !heartbeatSkipStillValid('UPDATES_FAILING', failuresOf(id))),
+      UPDATE_PENDING: taskIds.filter((id) => !isPending(id)),
+    },
+  });
   // Dovuto: intervallo passato, oppure un messaggio del proprietario in attesa di risposta scritto dopo l'ultima
-  // richiesta (puntata 87): parte al giro successivo, sempre dentro tutti i salti qui sotto.
+  // richiesta (puntata 87): parte al giro successivo, sempre dentro tutti i salti qui sotto. Un compito fermo per gli errori
+  // passa di qui a ogni giro, solo per dirne il motivo.
   const messageDue = new Set<string>();
   const due = tasks.filter((task) => {
     const last = lastRequested.get(task.id);
     const lastAt = last ? new Date(last.requestedAt) : null;
     const waitingAt = waiting.get(task.id) ?? null;
     if (heartbeatDueForMessage(lastAt, waitingAt)) messageDue.add(task.id);
-    return heartbeatDueNow(now, lastAt, interval, waitingAt);
+    return heartbeatDueNow(now, lastAt, interval, waitingAt, failuresOf(task.id));
   });
   if (due.length === 0) return [];
   const dueIds = due.map((task) => task.id);
@@ -234,12 +260,11 @@ export async function runHeartbeatForOrganization(
       const used = spent ? parseEurAmount(spent.chargedEur) + parseEurAmount(spent.reservedEur) : 0n;
       if (used >= parseEurAmount(task.maxCostEur)) result = await skip(task, 'TASK_BUDGET_REACHED');
     }
-    if (result === null) {
-      const last = lastRequested.get(task.id);
-      if (last && (last.status === 'queued' || last.status === 'running')) result = await skip(task, 'UPDATE_PENDING');
-    }
+    if (result === null && isPending(task.id)) result = await skip(task, 'UPDATE_PENDING');
     // Una chiusura proposta aspetta il proprietario: un suo messaggio o un cambio del compito la supera, e si riparte.
     if (result === null && closurePending.has(task.id)) result = await skip(task, 'CLOSURE_PENDING');
+    // Troppi errori di fila: fermo finché il proprietario non fa qualcosa o un aggiornamento chiesto a mano non riesce.
+    if (result === null && heartbeatStoppedByFailures(failuresOf(task.id))) result = await skip(task, 'UPDATES_FAILING');
     if (
       result === null &&
       !messageDue.has(task.id) &&

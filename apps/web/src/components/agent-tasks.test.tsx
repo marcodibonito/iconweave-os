@@ -10,10 +10,13 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import {
   DEMO_HEARTBEAT,
+  DEMO_HEARTBEAT_FAILING_SKIPS,
   DEMO_HEARTBEAT_OFF,
   DEMO_HEARTBEAT_SPENDING_SKIPS,
   DEMO_TASK_DETAIL,
+  DEMO_TASK_FAILING,
   DEMO_TASK_NOTES,
+  DEMO_TASK_RETRYING,
   DEMO_TASKS,
   DEMO_UPDATE,
   DEMO_UPDATE_OUTPUT,
@@ -29,7 +32,8 @@ import {
   updateStaleness,
 } from '../lib/agent-task-labels';
 import { outcomeExplanation, REPORT_FILTER_ORDER, REPORT_TASK_ORDER, reportTask } from '../lib/agent-report-labels';
-import { AgentTaskContent, AgentTaskNotes, AgentTaskTable, HeartbeatEstimate, HeartbeatSkipped } from './agent-tasks';
+import { failuresWaitText, updateFailuresText } from '../lib/agent-task-failure-labels';
+import { AgentTaskContent, AgentTaskHeartbeatView, AgentTaskNotes, AgentTaskTable, HeartbeatEstimate, HeartbeatSkipped } from './agent-tasks';
 import { AgentTaskUpdateText } from './agent-task-update';
 
 // Compiti degli agenti e battito nell'interfaccia: testi del proprietario e del modello sempre come testo semplice,
@@ -163,6 +167,39 @@ describe('battito in parole', () => {
     }
   });
 
+  it('fermo per gli errori: che cosa è successo, che cosa fare, quanti, l’ultimo motivo in parole e il rapporto', () => {
+    const t = HEARTBEAT_SKIP_TEXT.UPDATES_FAILING;
+    expect(t.text).toMatch(/uno di fila all’altro.*non ne chiede altri.*Aspettare non basta.*LM Studio sia acceso e il Mac non in stop.*assegnane un altro.*a mano/);
+    expect(t.links.map((link) => link.href)).toEqual(['/impostazioni/modelli']);
+    const reportLink = `href="/rapporti/${DEMO_TASK_FAILING.heartbeat.failures?.lastReportId}"`;
+    const list = renderToStaticMarkup(<HeartbeatSkipped skipped={DEMO_HEARTBEAT_FAILING_SKIPS} />);
+    for (const text of [t.label, '3 aggiornamenti di fila non riusciti', 'Tempo scaduto: Il modello non ha risposto', reportLink]) expect(list).toContain(text);
+    const stopped = renderToStaticMarkup(<AgentTaskHeartbeatView task={DEMO_TASK_FAILING} />);
+    expect(stopped).toContain('fermo su questo compito per gli errori');
+    expect(stopped).toContain(reportLink);
+    expect(stopped).not.toContain('Prossimo giro');
+    expect(stopped).not.toContain('TIMEOUT');
+  });
+
+  it('dopo uno o due errori la scheda dice che cosa aspetta e quando riprova', () => {
+    const two = renderToStaticMarkup(<AgentTaskHeartbeatView task={DEMO_TASK_RETRYING} />);
+    expect(two).toContain('2 aggiornamenti di fila non riusciti');
+    expect(two).toContain('Prossimo giro dal');
+    expect(two).toContain('aspetta più del solito');
+    expect(two).not.toContain('Saltato');
+    const failures = DEMO_TASK_RETRYING.heartbeat.failures;
+    if (!failures) throw new Error('Demo senza errori');
+    expect(updateFailuresText({ ...failures, count: 1 }, 'rnd').count).toBe('L’ultimo aggiornamento non è riuscito');
+    expect(failuresWaitText(1)).toContain('riprova al giro previsto');
+    expect(updateFailuresText({ ...failures, count: 50 }, 'rnd').count).toBe('Almeno 50 aggiornamenti di fila non riusciti');
+    // codice assente o sconosciuto: mai una pagina vuota né un errore
+    expect(updateFailuresText({ ...failures, lastOutcomeCode: null }, 'rnd').reason).toBe('Motivo non registrato.');
+    expect(updateFailuresText({ ...failures, lastOutcomeCode: 'CODICE_DI_DOMANI' }, 'rnd').reason).toBeTruthy();
+    // API di prima: nessun campo, nessuna riga
+    const { failures: _, ...before } = DEMO_TASK_RETRYING.heartbeat;
+    expect(renderToStaticMarkup(<AgentTaskHeartbeatView task={{ ...DEMO_TASK_RETRYING, heartbeat: before }} />)).not.toContain('di fila');
+  });
+
   it('ogni rimando dei motivi porta a una pagina che esiste', () => {
     for (const code of HEARTBEAT_SKIP_CODE_VALUES) {
       for (const { href } of HEARTBEAT_SKIP_TEXT[code].links) {
@@ -174,6 +211,7 @@ describe('battito in parole', () => {
   it('la nota del battito dice dell’avviso Telegram e dei tetti', () => {
     expect(HEARTBEAT_NOTE).not.toContain('Nessuna notifica');
     expect(HEARTBEAT_NOTE).toMatch(/fermo da almeno un’ora.*«Compiti degli agenti».*avviso Telegram con il solo numero/);
+    expect(HEARTBEAT_NOTE).toMatch(/gli ultimi tre aggiornamenti non sono riusciti.*Dopo due errori di fila aspetta il doppio.*al terzo si ferma/);
     expect(HEARTBEAT_NOTE).toContain('per chiamata, del giorno, del mese, dell’agente, del compito');
   });
 

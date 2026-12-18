@@ -547,6 +547,13 @@
       "when": 1797600000000,
       "tag": "0077_rapporti_pianificati_spesa",
       "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "7",
+      "when": 1797610000000,
+      "tag": "0078_freno_errori_battito",
+      "breakpoints": true
     }
   ]
 }
