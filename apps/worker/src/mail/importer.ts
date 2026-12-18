@@ -60,8 +60,10 @@ const MESSAGES: Record<MailOutcomeCode, string> = {
     'e GMAIL_MAILBOX. Nessuna richiesta inviata.',
   DENIED: 'Permesso mancante.',
   UNAUTHORIZED:
-    "Google ha rifiutato le credenziali della posta: token di aggiornamento scaduto (sei mesi senza uso), revocato o " +
-    "invalidato dal cambio della password, oppure GMAIL_CLIENT_ID/GMAIL_CLIENT_SECRET errati. Ripeti pnpm mail:setup.",
+    'Google ha rifiutato le credenziali della posta: token di aggiornamento scaduto (sei mesi senza uso, oppure 7 giorni se ' +
+    'il progetto Google è «Esterno» e in prova), accesso revocato o limitato da un amministratore, password cambiata, oppure ' +
+    'GMAIL_CLIENT_ID/GMAIL_CLIENT_SECRET errati. Controlla il tipo di utenti e lo stato di pubblicazione del progetto, poi ' +
+    'ripeti pnpm mail:setup.',
   FORBIDDEN:
     "Gmail ha negato la lettura: manca il permesso di sola lettura (gmail.readonly), il consenso è più largo del " +
     "previsto oppure l'amministratore del dominio ha bloccato l'app. Ripeti pnpm mail:setup.",

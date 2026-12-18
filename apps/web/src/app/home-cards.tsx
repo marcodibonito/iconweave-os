@@ -55,6 +55,8 @@ import { clientNames } from '../lib/lookups';
 import { agentBudgetWatch } from '../lib/agent-budget-labels';
 import { AGENT_BUDGET_HREF, BUDGET_HREF, budgetWatch } from '../lib/model-budget-labels';
 import { BACKUP_HREF, backupWatch } from '../lib/backup-labels';
+import { getConnections } from '../lib/connection-data';
+import { CONNECTIONS_HREF, connectionWatch } from '../lib/connection-labels';
 import { CHAIN_WATCH_LIMIT, chainWatch } from '../lib/commercial-chain-labels';
 import { delegationsWatch } from '../lib/delegation-labels';
 import { RETENTION_HREF, retentionWatch } from '../lib/retention-labels';
@@ -223,7 +225,7 @@ interface WatchItem {
  * che c'è; il primo è in rilievo.
  */
 export async function WatchCard({ className }: { className: string }) {
-  const [approvals, latestApproval, ledger, mail, drafts, calendar, reviews, anomalies, finance, uncertainEmails, approvedEmails, notifications, models, modelConnection, modelAssignments, latestReport, tasks, backups, interrupted, retention, delegations, readyChains, stoppedChains] = await Promise.all([
+  const [approvals, latestApproval, ledger, mail, drafts, calendar, reviews, anomalies, finance, uncertainEmails, approvedEmails, notifications, models, modelConnection, modelAssignments, latestReport, tasks, backups, interrupted, retention, delegations, readyChains, stoppedChains, connections] = await Promise.all([
     apiGet<ApprovalSummaryResponse>('/approvals/summary'),
     apiGet<ListResponse<ApprovalResponse>>('/approvals?status=PENDING&presentationState=presented&limit=1'),
     apiGet<LedgerSummaryResponse>('/ledger/summary'),
@@ -261,6 +263,8 @@ export async function WatchCard({ className }: { className: string }) {
     // Catene commerciali: pronte per il consenso o ferme negli ultimi 7 giorni (le più recenti per prime).
     apiGet<ListResponse<CommercialChainListItem>>(`/commercial-chains?status=ready_for_consent&limit=${CHAIN_WATCH_LIMIT}`),
     apiGet<ListResponse<CommercialChainListItem>>(`/commercial-chains?status=stopped&limit=${CHAIN_WATCH_LIMIT}`),
+    // Collegamenti con le credenziali rifiutate: solo se c'è qualcosa da rinnovare.
+    getConnections(),
   ]);
   const items: WatchItem[] = [];
   if (approvals.kind === 'ok' && approvals.data.pending > 0) {
@@ -290,6 +294,17 @@ export async function WatchCard({ className }: { className: string }) {
         <span key="old"><ClockIcon size={13} /> {ledger.data.overdue > 0 ? `${countLabel(ledger.data.overdue, 'da oltre 24 ore', 'da oltre 24 ore')}` : 'Entro le 24 ore'}</span>,
         <span key="manual"><ShieldIcon size={13} /> {countLabel(ledger.data.manualCloseAllowed, 'chiudibile a mano', 'chiudibili a mano')}</span>,
       ],
+    });
+  }
+  const connectionIssue = connections === null ? null : connectionWatch(connections);
+  if (connectionIssue) {
+    items.push({
+      key: 'collegamenti',
+      title: connectionIssue.title,
+      href: CONNECTIONS_HREF,
+      detail: connectionIssue.detail,
+      tone: 'danger',
+      meta: [<span key="since"><ClockIcon size={13} /> {connectionIssue.meta}</span>],
     });
   }
   const emailUncertain = uncertainEmails.kind === 'ok' ? uncertainEmails.data.total : 0;

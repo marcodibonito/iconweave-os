@@ -978,9 +978,30 @@ Stato: deciso dal proprietario.
   - Quando D04 sarà decisa, `POST /actions` riceverà le richieste degli agenti con il loro token e passerà dal Governor e
     dal Tool Gateway come ogni altra azione.
 
+## Collegamenti da rinnovare (18 dicembre 2026)
+
+Stato: realizzata (puntata 97); migrazione 0079 da applicare.
+
+- **Contesto.** Dal 25 novembre al 14 dicembre Google ha rifiutato il permesso del calendario dieci volte su dieci. Sono
+  partiti dieci avvisi Telegram uguali, e la Home non diceva nulla. Il guasto era uno solo e poteva ripararlo solo il
+  proprietario.
+- **Decisione.** Lo stato di ogni collegamento si calcola dagli esiti già registrati: da rinnovare se l'ultimo esito che
+  conta è un rifiuto delle credenziali. Un avviso per guasto, uno al ritorno, una riga nel riepilogo del mattino finché
+  resta da rinnovare. La Home, le Impostazioni e la pagina del servizio dicono da quando e che cosa fare.
+- **Conseguenze.**
+  - Nessuna chiamata di prova: i tentativi pianificati continuano, ed è così che il sistema si accorge del ritorno.
+  - Errori di rete, limiti e interruzioni non contano e non chiudono un guasto.
+  - Per la scrittura su Fatture in Cloud conta solo il rifiuto del token: un permesso negato può riguardare un solo tipo di
+    documento.
+  - Invio di email e scrittura su Fatture in Cloud non hanno tentativi pianificati: dopo il rinnovo restano «da rinnovare»
+    fino al primo uso riuscito.
+  - Con gli avvisi degli errori spenti non parte nemmeno quello del ritorno.
+  - Causa probabile, non dimostrata: un progetto Google «Esterno» e in prova dà permessi che scadono dopo 7 giorni. Il
+    permesso del calendario è del 14 novembre e il 25 era già rifiutato.
+
 ## Freno agli errori del battito (18 dicembre 2026)
 
-Stato: realizzata (puntata 96); migrazione 0078 da applicare.
+Stato: realizzata (puntata 96); migrazione 0078 applicata.
 
 - **Contesto.** Tra il 13 e il 14 dicembre il battito ha chiesto undici volte di fila lo stesso aggiornamento, sempre
   scaduto, ognuno di 15–20 minuti. Nulla lo fermava e nessuno avvisava. Con un modello a pagamento ogni chiamata dall'esito

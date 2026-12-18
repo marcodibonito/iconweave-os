@@ -1,5 +1,6 @@
 import type { CalendarConnectionResponse, CalendarDeadlineStatusResponse, CalendarEventState, DeadlineResponse } from '@iconweave/contracts';
 import Link from 'next/link';
+import { ConnectionBanner } from '../../components/connections';
 import { LiveTopics } from '../../components/live-updates';
 import {
   AttentionRow,
@@ -15,6 +16,7 @@ import { ButtonLink, Card, EmptyState, List, Notice, PageHeader } from '../../co
 import { WorkPage } from '../../components/work-page';
 import { apiToday } from '../../lib/accounting-lookups';
 import { apiGet } from '../../lib/api-data';
+import { getConnections } from '../../lib/connection-data';
 import { monthGrid, monthLabel, shiftMonth } from '../../lib/calendar';
 import { calendarDeadlinesIn, calendarStates, monthDeadlines } from '../../lib/calendar-data';
 import { ATTENTION_STATES, ATTENTION_TITLE, CALENDAR_EVENT_STATE } from '../../lib/calendar-labels';
@@ -37,10 +39,11 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   const today = await apiToday();
   const month = readMonth(query, today);
   const href = monthHref(month);
-  const [deadlines, states, connection, ...attention] = await Promise.all([
+  const [deadlines, states, connection, connections, ...attention] = await Promise.all([
     monthDeadlines(month),
     calendarStates(),
     apiGet<CalendarConnectionResponse>('/calendar/connection'),
+    getConnections(),
     ...ATTENTION_STATES.map((state) => calendarDeadlinesIn(state)),
   ]);
   if (deadlines.kind === 'unreachable' || deadlines.kind === 'not-found') return <ServiceUnavailable retryHref={href} />;
@@ -66,6 +69,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
       }
     >
       <LiveTopics topics={['calendar']} />
+      <ConnectionBanner connections={connections} only={['calendar']} />
       <Notice tone="info">
         Fa fede lo scadenzario: il calendario Google dedicato ne è solo una copia, scritta dal sistema in un solo verso. Per cambiare
         una scadenza agisci qui, da <Link href="/scadenze">Scadenze</Link> o dal record d&apos;origine: uno spostamento, una modifica o una

@@ -79,6 +79,32 @@ export const DEMO_REPORT_NOTICES: NotificationResponse[] = [
   },
 ];
 
+/** Collegamenti (puntata 97): uno quando il servizio rifiuta le credenziali, uno quando torna a funzionare. */
+export const DEMO_CONNECTION_NOTICES: NotificationResponse[] = [
+  {
+    ...base,
+    id: '00000000-0000-4000-8000-0000000a9702',
+    kind: 'connection_restored',
+    group: 'failures',
+    linkPath: '/impostazioni#collegamenti',
+    maturedAt: '2026-12-15T09:20:00.000Z',
+    dueAt: '2026-12-15T09:20:00.000Z',
+    finishedAt: '2026-12-15T09:20:03.000Z',
+    message: sentMessage('00000000-0000-4000-8000-0000000a9712', '2026-12-15T09:20:03.000Z'),
+  },
+  {
+    ...base,
+    id: '00000000-0000-4000-8000-0000000a9701',
+    kind: 'connection_refused',
+    group: 'failures',
+    linkPath: '/impostazioni#collegamenti',
+    maturedAt: '2026-12-14T06:16:00.000Z',
+    dueAt: '2026-12-14T06:16:00.000Z',
+    finishedAt: '2026-12-14T06:16:03.000Z',
+    message: sentMessage('00000000-0000-4000-8000-0000000a9711', '2026-12-14T06:16:03.000Z'),
+  },
+];
+
 export const DEMO_NOTIFICATION_SETTINGS: NotificationSettingsResponse = {
   version: 2,
   isDefault: false,

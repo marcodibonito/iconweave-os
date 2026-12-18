@@ -64,8 +64,8 @@ export async function loadNotificationSettings(db: Executor, organizationId: str
 
 /** Conteggi del riepilogo salvati nell'avviso, oppure null. */
 export function digestFromRow(
-  row: Pick<NotificationRow, 'digestDueToday' | 'digestOverdue' | 'digestApprovals' | 'digestUncertain' | 'digestSignals'>,
-): DigestCounts | null {
+  row: Pick<NotificationRow, 'digestDueToday' | 'digestOverdue' | 'digestApprovals' | 'digestUncertain' | 'digestSignals' | 'digestConnections'>,
+): Required<DigestCounts> | null {
   if (row.digestDueToday === null || row.digestOverdue === null || row.digestApprovals === null || row.digestUncertain === null) return null;
   return {
     dueToday: row.digestDueToday,
@@ -73,6 +73,7 @@ export function digestFromRow(
     approvalsPending: row.digestApprovals,
     uncertainActions: row.digestUncertain,
     signals: row.digestSignals,
+    connections: row.digestConnections,
   };
 }
 

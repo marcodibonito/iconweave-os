@@ -3055,6 +3055,19 @@ a.calv-item-event:hover { text-decoration: underline; }
   .team-departments > .team-agent::before { content: ''; position: absolute; top: calc(-1 * var(--space-4)); left: 50%; height: var(--space-4); border-left: 2px solid var(--separator); }
 }
 
+/* ——— Collegamenti da rinnovare ——— */
+
+.conn-anchor { scroll-margin-top: var(--space-6); }
+.conn-list { display: grid; gap: var(--space-3); margin: var(--space-2) 0 0; padding: 0; list-style: none; }
+.conn-row { display: grid; gap: var(--space-1); min-width: 0; }
+/* Testi lunghi su un fondo chiaro: il rosso lo porta la sola pillola, così il contenuto resta leggibile */
+.conn-row-broken, .conn-banner { display: grid; gap: var(--space-2); min-width: 0; padding: var(--space-3) var(--space-4); border-radius: var(--radius-lg); background: var(--surface-soft); color: var(--text-2); font-size: var(--text-note); }
+.conn-banner { max-width: var(--detail-max); background: var(--surface); box-shadow: inset 4px 0 0 var(--danger-mark); }
+.conn-row p, .conn-banner p { margin: 0; max-width: var(--line-max); }
+.conn-banner strong { color: var(--text); }
+.conn-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); }
+.conn-steps { display: grid; gap: var(--space-1); margin: 0; padding-left: 1.25rem; max-width: var(--line-max); overflow-wrap: anywhere; }
+
 /* ——— Titoli: un solo elenco ———
  * Decisione del proprietario (17/11/2026): titoli e intestazioni in Barlow Condensed, peso 500; il resto è testo in
  * Quicksand (body). Questo è l'unico elenco di ciò che è un titolo: elementi di intestazione, titoli di pagina, schede,

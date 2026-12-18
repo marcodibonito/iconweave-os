@@ -57,6 +57,9 @@ export const NOTIFICATION_KIND_VALUES = [
   'task_heartbeat_stopped',
   // rapporti pianificati che non partono (migrazione 0077): uno per serie di turni saltati per lo stesso motivo
   'agent_report_skipped',
+  // collegamenti (migrazione 0079): credenziali rifiutate da un servizio, e il suo ritorno; uno per serie di rifiuti
+  'connection_refused',
+  'connection_restored',
 ] as const;
 export type NotificationKindValue = (typeof NOTIFICATION_KIND_VALUES)[number];
 
@@ -232,7 +235,7 @@ export interface NotificationResponse {
    * Solo per il riepilogo: i conteggi inviati (nessun testo). `signals`: segnali attivi del cruscotto (anno in corso),
    * null se il calcolo non è riuscito (il riepilogo è partito senza quella riga).
    */
-  digest: { dueToday: number; overdue: number; approvalsPending: number; uncertainActions: number; signals: number | null } | null;
+  digest: { dueToday: number; overdue: number; approvalsPending: number; uncertainActions: number; signals: number | null; connections: number | null } | null;
   /**
    * Solo per le soglie del tetto di spesa: mese di Roma (AAAA-MM), soglia superata (50, 80… o 100 = tetto raggiunto),
    * impegnato e tetto del mese in euro come inviati (quattro e due decimali) e la versione del tetto.

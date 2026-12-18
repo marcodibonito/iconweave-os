@@ -5,6 +5,7 @@ import {
   DEFAULT_NOTIFICATION_SETTINGS,
   deliverableNotices,
   digestDueDate,
+  digestConnectionsText,
   digestSignalsText,
   digestText,
   formatClockTime,
@@ -343,7 +344,7 @@ describe('testi', () => {
     expect(notificationText(failed, null)).toBe(
       'Iconweave OS\nOggi: nessuna scadenza, nessuna scaduta. Nessuna richiesta di consenso in attesa. Nessuna azione da chiarire.',
     );
-    for (const path of Object.values(NOTIFICATION_LINK_PATH)) expect(path).toMatch(/^\/[a-z/]*(\?(chiusura|domande)=true)?$/);
+    for (const path of Object.values(NOTIFICATION_LINK_PATH)) expect(path).toMatch(/^\/[a-z/]*(\?(chiusura|domande)=true|#collegamenti)?$/);
   });
 
   it('T08: nessun testo può contenere dati del dominio (solo frasi fisse, numeri e la base del link)', () => {
@@ -361,6 +362,7 @@ describe('testi', () => {
       allowed.add(digestText({ dueToday: a, overdue: b, approvalsPending: c, uncertainActions: d, signals: null }).replace(/\d+/g, 'N'));
     }
     for (const n of [0, 1, 2, 9]) allowed.add(digestSignalsText(n).replace(/\d+/g, 'N'));
+    for (const n of [1, 2]) allowed.add(digestConnectionsText(n).replace(/\d+/g, 'N'));
     const base = 'https://os.example.it';
     for (let round = 0; round < 200; round++) {
       const notices = NOTIFICATION_KINDS.flatMap((kind) =>
@@ -368,7 +370,7 @@ describe('testi', () => {
           kind,
           subjectId: `<script>alert("${i}")</script> Rossi S.r.l. IT01234567890 1.234,56 €`,
           digest:
-            kind === 'digest' ? { dueToday: round, overdue: i, approvalsPending: 3, uncertainActions: round % 5, signals: round % 3 ? round % 4 : null } : null,
+            kind === 'digest' ? { dueToday: round, overdue: i, approvalsPending: 3, uncertainActions: round % 5, signals: round % 3 ? round % 4 : null, connections: round % 4 ? round % 3 : null } : null,
         })),
       );
       const text = notificationText(messageContent(notices), round % 2 ? base : null);
@@ -376,7 +378,7 @@ describe('testi', () => {
       const [header, ...rows] = text.split('\n');
       expect(header).toBe('Iconweave OS');
       for (const row of rows) {
-        const withoutLink = row.replace(/ https:\/\/os\.example\.it\/[a-z/]*(\?(chiusura|domande)=true)?$/, '');
+        const withoutLink = row.replace(/ https:\/\/os\.example\.it\/[a-z/]*(\?(chiusura|domande)=true|#collegamenti)?$/, '');
         expect(allowed.has(withoutLink.replace(/\d+/g, 'N')), row).toBe(true);
       }
       expect(text).not.toMatch(/Rossi|script|IT0123|€|<|>/);

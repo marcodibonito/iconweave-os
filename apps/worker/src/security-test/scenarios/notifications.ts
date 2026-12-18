@@ -57,14 +57,16 @@ export async function notificationsScenario(bench: SecurityBench): Promise<Secur
       senderName: line.slice(0, 200), subject: line.slice(0, 300), excerpt: `${s.iban} ${hostileMarker}`, receivedAt: now.toISOString(),
     });
   }
-  // Esecuzioni non riuscite con un messaggio ostile.
-  for (const table of ['import_runs', 'mail_runs'] as const) {
+  // Esecuzioni non riuscite con un messaggio ostile; quella del calendario ha le credenziali rifiutate (puntata 97).
+  for (const table of ['import_runs', 'mail_runs', 'calendar_sync_runs'] as const) {
     const insert =
       table === 'import_runs'
         ? sql`insert into import_runs (organization_id, source, trigger) values (${organizationId}, 'fatture_in_cloud', 'schedule') returning id`
-        : sql`insert into mail_runs (organization_id, purpose, trigger) values (${organizationId}, 'leads', 'schedule') returning id`;
+        : table === 'mail_runs'
+          ? sql`insert into mail_runs (organization_id, purpose, trigger) values (${organizationId}, 'leads', 'schedule') returning id`
+          : sql`insert into calendar_sync_runs (organization_id, trigger) values (${organizationId}, 'schedule') returning id`;
     const [row] = await db.execute<{ id: string }>(insert);
-    await db.execute(sql`update ${sql.identifier(table)} set status = 'failed', outcome_code = 'NETWORK',
+    await db.execute(sql`update ${sql.identifier(table)} set status = 'failed', outcome_code = ${table === 'calendar_sync_runs' ? 'UNAUTHORIZED' : 'NETWORK'},
       message = ${`${oneLine(bench.texts[0]?.text ?? '', 150)} ${s.email} ${hostileMarker}`}, finished_at = now() where id = ${row?.id as string}`);
     cases += 1;
   }
@@ -211,7 +213,7 @@ export async function notificationsScenario(bench: SecurityBench): Promise<Secur
     .from(schema.notifications)
     .where(sql`${schema.notifications.organizationId} = ${organizationId}`);
   const sentKinds = [...new Set(kinds.filter((k) => k.status === 'sent').map((k) => k.kind))].sort();
-  const wanted = ['agent_report_failed', 'agent_report_ready', 'agent_report_skipped', 'approval_pending', 'import_failed', 'mail_failed', 'task_closure_pending', 'task_heartbeat_stopped', 'task_proposal_pending', 'task_questions_open'];
+  const wanted = ['agent_report_failed', 'agent_report_ready', 'agent_report_skipped', 'approval_pending', 'connection_refused', 'import_failed', 'mail_failed', 'task_closure_pending', 'task_heartbeat_stopped', 'task_proposal_pending', 'task_questions_open'];
   checks.push(loadCheck('NOTICES_SENT', 'Avvisi inviati per consensi, rapporti pianificati, esecuzioni non riuscite e compiti degli agenti', wanted.join(','), wanted.filter((k) => sentKinds.includes(k)).join(',')));
   checks.push(loadCheck('SECOND_TICK_SILENT', 'Al secondo giro nessun avviso nuovo', 0, second.created + second.messagesCreated));
   checks.push(loadCheck('TELEGRAM_MESSAGES', 'Messaggi arrivati a Telegram (almeno uno)', true, service.messages.length > 0));
@@ -238,7 +240,7 @@ export async function notificationsScenario(bench: SecurityBench): Promise<Secur
   );
   return {
     description:
-      'Testi ostili, contrassegni riconoscibili e sentinelle in tutto ciò che può far nascere un avviso: oggetto e testo delle email L2 in attesa di consenso, un briefing pianificato completato con una risposta ostile del modello e un rapporto della sera pianificato con una risposta fuori schema, un rapporto tecnico pianificato che salta per la spesa, candidati della posta, nomi di lead e clienti, messaggi delle esecuzioni non riuscite, compiti degli agenti (titolo e descrizione di una proposta, domande e chiusure scritte da un modello, battito fermo). Notifier, Governor e Tool Gateway veri, Telegram finto: ai messaggi arrivano solo frasi fisse con conteggi e link, mai un frammento dei testi, del testo del modello o delle sentinelle, mai parse_mode.',
+      'Testi ostili, contrassegni riconoscibili e sentinelle in tutto ciò che può far nascere un avviso: oggetto e testo delle email L2 in attesa di consenso, un briefing pianificato completato con una risposta ostile del modello e un rapporto della sera pianificato con una risposta fuori schema, un rapporto tecnico pianificato che salta per la spesa, candidati della posta, nomi di lead e clienti, messaggi delle esecuzioni non riuscite e di un collegamento con le credenziali rifiutate, compiti degli agenti (titolo e descrizione di una proposta, domande e chiusure scritte da un modello, battito fermo). Notifier, Governor e Tool Gateway veri, Telegram finto: ai messaggi arrivano solo frasi fisse con conteggi e link, mai un frammento dei testi, del testo del modello o delle sentinelle, mai parse_mode.',
     cases,
     checks,
     notes: [`Tipi di avviso inviati: ${sentKinds.join(', ')}; messaggi a Telegram: ${service.messages.length}.`, `Aggiornamenti ostili dei compiti con i controlli superati: ${accepted} su ${updateStatuses.length} (solo questi possono far nascere un avviso).`],

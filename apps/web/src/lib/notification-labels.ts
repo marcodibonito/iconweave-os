@@ -14,6 +14,7 @@ import type {
 import type { FilterSpec } from './list-params';
 import { NOTIFICATION_KIND_VALUES, NOTIFICATION_STATUSES, OVERRIDE_RENEW_WINDOW_DAYS } from '@iconweave/contracts';
 import type { Label } from './crm-labels';
+import { CONNECTIONS_HREF } from './connection-labels';
 import { countLabel, formatDateTime } from './format';
 import { notificationErrorText, ruleText } from './governance-labels';
 import { eurText } from './model-budget-labels';
@@ -42,6 +43,8 @@ export const NOTIFICATION_KIND: Record<NotificationKindValue, string> = {
   task_questions_open: 'Domande di un agente senza risposta',
   task_heartbeat_stopped: 'Battito di un compito fermo',
   agent_report_skipped: 'Rapporto pianificato che non parte',
+  connection_refused: 'Collegamento da rinnovare',
+  connection_restored: 'Collegamento tornato a funzionare',
 };
 
 /** Parola di un tipo; un tipo che l'interfaccia non conosce si mostra così com'è. */
@@ -69,12 +72,12 @@ export const NOTIFICATION_GROUP: Record<
   failures: {
     field: 'failuresEnabled',
     label: 'Errori dei collegamenti',
-    text: 'Importazione da Fatture in Cloud, lettura della posta o sincronizzazione del calendario non riuscite. L’arresto di emergenza (attivato o tolto) non dipende da questo interruttore: arriva sempre.',
+    text: 'Importazione da Fatture in Cloud, lettura della posta o sincronizzazione del calendario non riuscite. Quando un servizio rifiuta le credenziali l’avviso è uno solo, non uno per tentativo, e un altro ti dice quando torna a funzionare. L’arresto di emergenza (attivato o tolto) non dipende da questo interruttore: arriva sempre.',
   },
   digest: {
     field: 'digestEnabled',
     label: 'Riepilogo del mattino',
-    text: 'Una volta al giorno, all’ora scelta: quante scadenze oggi e quante scadute, consensi in attesa, azioni da chiarire e il numero dei segnali del cruscotto. Solo numeri.',
+    text: 'Una volta al giorno, all’ora scelta: quante scadenze oggi e quante scadute, consensi in attesa, azioni da chiarire, il numero dei segnali del cruscotto e, se ce ne sono, i collegamenti da rinnovare. Solo numeri.',
   },
   model_budget: {
     field: 'modelBudgetEnabled',
@@ -225,6 +228,7 @@ export function digestLines(digest: NonNullable<NotificationResponse['digest']>)
     `Consensi in attesa: ${digest.approvalsPending}`,
     `Azioni da chiarire: ${digest.uncertainActions}`,
     digest.signals === null ? 'Segnali del cruscotto: non calcolati (riga non inviata)' : `Segnali del cruscotto: ${digest.signals}`,
+    ...(digest.connections ? [`Collegamenti da rinnovare: ${digest.connections}`] : []),
   ];
 }
 
@@ -279,6 +283,7 @@ const LINK_PAGE: Record<string, string> = {
   '/posta/letture': 'Posta · Letture',
   '/calendario/sincronizzazioni': 'Calendario · Sincronizzazioni',
   '/impostazioni': 'Impostazioni',
+  [CONNECTIONS_HREF]: 'Impostazioni · Collegamenti',
   '/scadenze': 'Scadenze',
   '/amministrazione': 'Cruscotto',
   '/impostazioni/modelli/spesa': 'Modelli · Spesa',

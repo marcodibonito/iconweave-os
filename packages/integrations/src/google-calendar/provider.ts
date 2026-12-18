@@ -506,8 +506,8 @@ export class GoogleCalendarProvider implements ToolProvider {
       if (code === 'invalid_grant') {
         throw new ProviderError(
           'UNAUTHORIZED',
-          'Google ha rifiutato il token di aggiornamento del calendario (scaduto, revocato o invalidato dal cambio della ' +
-            'password): ripeti il consenso con pnpm calendar:setup.',
+          'Google ha rifiutato il token di aggiornamento del calendario (scaduto, revocato o limitato da un amministratore): ' +
+            'ripeti il consenso con pnpm calendar:setup.',
           true,
         );
       }

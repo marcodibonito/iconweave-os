@@ -124,5 +124,6 @@ Il prompt ottimizzato si scrive **prima** di eseguire l'operazione, non dopo. La
 | 94 | Quando il battito si ferma per la spesa | [it](it/puntata-94-battito-fermo-spesa.md) | [en](en/episode-94-heartbeat-stopped-by-spending.md) | Scritta |
 | 95 | I rapporti pianificati che non stanno nella spesa | [it](it/puntata-95-rapporti-pianificati-spesa.md) | [en](en/episode-95-scheduled-reports-spending.md) | Scritta |
 | 96 | Il battito che sbaglia undici volte di fila | [it](it/puntata-96-freno-errori-battito.md) | [en](en/episode-96-heartbeat-failure-brake.md) | Scritta |
+| 97 | Il calendario fermo da tre settimane | [it](it/puntata-97-collegamenti-da-rinnovare.md) | [en](en/episode-97-connections-to-renew.md) | Scritta |
 
 L'elenco delle puntate successive segue l'ordine dei passi di sviluppo e si aggiorna man mano.

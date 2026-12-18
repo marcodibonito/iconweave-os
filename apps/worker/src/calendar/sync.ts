@@ -52,14 +52,16 @@ const MESSAGES: Record<CalendarOutcomeCode, string> = {
     'GCAL_REFRESH_TOKEN e GCAL_CALENDAR_ID (pnpm calendar:setup). Nessuna richiesta inviata.',
   DENIED: 'Permesso mancante.',
   UNAUTHORIZED:
-    'Google ha rifiutato le credenziali del calendario: token di aggiornamento scaduto, revocato o invalidato dal cambio ' +
-    'della password, oppure GCAL_CLIENT_ID/GCAL_CLIENT_SECRET errati. Ripeti pnpm calendar:setup.',
+    'Google ha rifiutato le credenziali del calendario: token di aggiornamento scaduto (sei mesi senza uso, oppure 7 giorni ' +
+    'se il progetto Google è «Esterno» e in prova), accesso revocato o limitato da un amministratore, oppure ' +
+    'GCAL_CLIENT_ID/GCAL_CLIENT_SECRET errati. Controlla il tipo di utenti e lo stato di pubblicazione del progetto, poi ' +
+    'ripeti pnpm calendar:setup.',
   FORBIDDEN:
     'Il calendario ha negato l\'operazione: il consenso non è limitato a calendar.app.created o il calendario non è stato ' +
     'creato da questa app. Ripeti pnpm calendar:setup.',
   CALENDAR_NOT_FOUND:
     'Il calendario dedicato non è raggiungibile: cancellato, oppure GCAL_CALENDAR_ID non è quello creato da questa app. ' +
-    'Ripeti pnpm calendar:setup.',
+    'Se è stato cancellato, togli GCAL_CALENDAR_ID dal file .env e ripeti pnpm calendar:setup: ne crea uno nuovo.',
   RATE_LIMITED: 'Limiti di utilizzo del calendario raggiunti.',
   NETWORK: 'Calendario non raggiungibile (errore di rete). Riprova più tardi: ciò che è già stato scritto resta.',
   TIMEOUT: 'Il calendario non ha risposto in tempo. Riprova più tardi: ciò che è già stato scritto resta.',

@@ -15,8 +15,11 @@ import Link from 'next/link';
 import { ActionForm, FormActions, SubmitButton, TextAreaField } from '../../components/form';
 import { HonestStatus } from '../../components/governance';
 import { ShieldIcon } from '../../components/icons';
+import { LiveTopics } from '../../components/live-updates';
 import { Card, DataList, IconTile, Notice, Pill } from '../../components/ui';
 import { apiGet } from '../../lib/api-data';
+import { getConnections } from '../../lib/connection-data';
+import { CONNECTIONS_ANCHOR } from '../../lib/connection-labels';
 import { countLabel, formatDateTime } from '../../lib/format';
 import { getAgents, getEmergencyStop, getPolicy } from '../../lib/governance-data';
 import { modelSummaryText } from '../../lib/model-labels';
@@ -45,7 +48,7 @@ const BASE = '/impostazioni';
 export default async function SettingsPage() {
   const owner = await requireOwner();
   if (!owner) return <ServiceUnavailable retryHref={BASE} />;
-  const [stop, policy, agents, ledger, telegram, theme, models, modelConnection, gates, ficWrite, backups, interrupted, retention, delegations] = await Promise.all([
+  const [stop, policy, agents, ledger, telegram, theme, models, modelConnection, gates, ficWrite, backups, interrupted, retention, delegations, connections] = await Promise.all([
     getEmergencyStop(),
     getPolicy(),
     getAgents(),
@@ -60,6 +63,7 @@ export default async function SettingsPage() {
     apiGet<InterruptedWorkSummaryResponse>('/interrupted-work/summary'),
     apiGet<RetentionSummaryResponse>('/retention'),
     apiGet<DelegationsResponse>('/delegations'),
+    getConnections(),
   ]);
   if (stop.kind === 'unreachable' || policy.kind === 'unreachable' || agents.kind === 'unreachable') {
     return <ServiceUnavailable retryHref={BASE} />;
@@ -69,14 +73,16 @@ export default async function SettingsPage() {
 
   return (
     <SettingsFrame tab="arresto" title="Impostazioni" meta={policy.kind === 'ok' ? <span>Policy alla versione {policy.data.version}</span> : undefined}>
+      <LiveTopics topics={['calendar', 'imports']} />
       <div className="grid">
         <Card title="Arresto di emergenza" className="span-7 gov-stop-card" action={stop.kind === 'ok' ? <StopPill active={stop.data.active} /> : undefined}>
           {stop.kind === 'ok' ? <EmergencyStop state={stop.data} /> : <Notice tone="error">{stop.kind === 'error' ? stop.message : 'Stato non disponibile.'}</Notice>}
         </Card>
 
-        <Card title="Collegamenti e ciò che manca" className="span-5">
+        <Card title="Collegamenti e ciò che manca" className="span-5 conn-anchor" id={CONNECTIONS_ANCHOR}>
           <HonestStatus telegram={telegram.kind === 'ok' ? telegram.data : null} models={modelConnection.kind === 'ok' ? modelConnection.data : null}
             ficWrite={ficWrite.kind === 'ok' ? ficWrite.data : null}
+            connections={connections}
           />
         </Card>
 

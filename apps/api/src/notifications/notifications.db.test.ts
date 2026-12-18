@@ -268,7 +268,7 @@ describe('preferenze', () => {
     });
     expect(tasksKept.body).toMatchObject({ version: 11, agentTasksEnabled: false, backupsEnabled: true });
     expect((await api('/notifications/settings', { method: 'PUT', session: h.sessionB, body: settingsBody({ expectedVersion: 11, agentTasksEnabled: 'no' }) })).status).toBe(400);
-    for (const kind of ['task_proposal_pending', 'task_closure_pending', 'task_questions_open', 'task_heartbeat_stopped', 'agent_report_skipped']) {
+    for (const kind of ['task_proposal_pending', 'task_closure_pending', 'task_questions_open', 'task_heartbeat_stopped', 'agent_report_skipped', 'connection_refused', 'connection_restored']) {
       expect((await api(`/notifications?kind=${kind}`)).status, kind).toBe(200);
     }
     // L'altra azienda resta ai valori predefiniti.

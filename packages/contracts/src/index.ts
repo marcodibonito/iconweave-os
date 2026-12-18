@@ -72,3 +72,4 @@ export * from './interrupted-work.js';
 export * from './load-test.js';
 export * from './security-test.js';
 export * from './agent-overview.js';
+export * from './connections.js';

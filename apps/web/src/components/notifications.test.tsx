@@ -110,7 +110,7 @@ describe('pagina delle notifiche', () => {
       status: 'sent',
       delivery: 'sent',
       linkPath: '/scadenze',
-      digest: { dueToday: 1, overdue: 2, approvalsPending: 0, uncertainActions: 1, signals: null },
+      digest: { dueToday: 1, overdue: 2, approvalsPending: 0, uncertainActions: 1, signals: null, connections: null },
     });
     const html = renderToStaticMarkup(<NoticesTable rows={[uncertain, digest]} now={NOW} caption="Avvisi" />);
     expect(hrefs(html)).toEqual(['/impostazioni/registro', '/impostazioni/registro/11111111-2222-4333-8444-555555555555', '/scadenze']);

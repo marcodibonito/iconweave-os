@@ -1,3 +1,4 @@
+import { type ConnectionKey, connectionSeriesSubject } from './connection-rules.js';
 import { addDays, BUSINESS_TIME_ZONE, romeDate } from './deadline-rules.js';
 import { OVERRIDE_RENEW_WINDOW_DAYS } from './model-rules.js';
 
@@ -31,6 +32,8 @@ export const NOTIFICATION_KINDS = [
   'task_questions_open',
   'task_heartbeat_stopped',
   'agent_report_skipped',
+  'connection_refused',
+  'connection_restored',
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
@@ -66,6 +69,9 @@ export const NOTIFICATION_KIND_GROUP: Readonly<Record<NotificationKind, Notifica
   task_heartbeat_stopped: 'agent_tasks',
   // Rapporti pianificati che non partono e aspettano il proprietario (puntata 95).
   agent_report_skipped: 'agent_reports',
+  // Credenziali rifiutate da un servizio, e il suo ritorno (puntata 97).
+  connection_refused: 'failures',
+  connection_restored: 'failures',
 };
 
 /** Tipi che partono subito anche nel silenzio notturno e anche con il loro gruppo spento. */
@@ -102,6 +108,10 @@ export const NOTIFICATION_KEY_PREFIX: Readonly<Record<NotificationKind, string>>
   task_heartbeat_stopped: 'task-heartbeat',
   // `report-skip:<primo turno della serie>:<motivo>`: una chiave per serie, finché il motivo è lo stesso.
   agent_report_skipped: 'report-skip',
+  // `<prefisso>:<collegamento>:<primo rifiuto della serie>`: un avviso quando si ferma e uno quando torna, non uno per
+  // tentativo.
+  connection_refused: 'connection-refused',
+  connection_restored: 'connection-restored',
 };
 
 /** Soglia del secondo avviso su un'azione incerta: la stessa di `UNCERTAIN_ESCALATION_HOURS` dell'API. */
@@ -151,6 +161,9 @@ export const NOTIFICATION_LINK_PATH: Readonly<Record<NotificationKind, string>> 
   task_questions_open: '/compiti?domande=true',
   task_heartbeat_stopped: '/impostazioni/battito',
   agent_report_skipped: '/rapporti',
+  // Scheda dei collegamenti, con che cosa è fermo e che cosa fare per ciascuno.
+  connection_refused: '/impostazioni#collegamenti',
+  connection_restored: '/impostazioni#collegamenti',
 };
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -294,6 +307,11 @@ export interface DigestCounts {
    * riuscito: il riepilogo parte senza quella riga.
    */
   signals: number | null;
+  /**
+   * Collegamenti ancora da rinnovare (puntata 97), solo il numero. Assente o null se la lettura non è riuscita; la riga
+   * c'è solo se è maggiore di zero.
+   */
+  connections?: number | null;
 }
 
 /**
@@ -346,6 +364,27 @@ export interface NotificationFacts {
    * di questo tipo non è più vero.
    */
   skippedReports?: readonly SkippedReportFact[] | null;
+  /**
+   * Collegamenti con le credenziali rifiutate, o tornati a funzionare (puntata 97). Null o assente ⇒ lettura non riuscita:
+   * in questo giro nessun avviso nuovo, e quelli in attesa aspettano il giro dopo (non si sa se sono ancora veri).
+   */
+  connections?: ConnectionNoticeFacts | null;
+}
+
+/** Una serie di rifiuti di un collegamento: solo il suo nome chiuso e l'identificativo del primo rifiuto. */
+export interface ConnectionSeriesFact {
+  connection: ConnectionKey;
+  firstRefusedId: string;
+}
+
+export interface ConnectionNoticeFacts {
+  /** Collegamenti da rinnovare adesso, con la serie in corso. */
+  refused: readonly ConnectionSeriesFact[];
+  /**
+   * Collegamenti che funzionano dopo una serie di rifiuti. `notify`: può far nascere l'avviso adesso, cioè l'avviso di
+   * rifiuto di quella serie è stato inviato e il ritorno è recente; falso ⇒ tiene solo vero un avviso già nato.
+   */
+  restored: readonly (ConnectionSeriesFact & { notify: boolean })[];
 }
 
 /** Una serie aperta di turni saltati (`reportSkipSeries`). */
@@ -660,20 +699,30 @@ export function planNotifications(input: {
   }
   // Rapporti pianificati saltati (puntata 95): uno per serie, non per giorno.
   for (const series of facts.skippedReports ?? []) if (series.notify) add('agent_report_skipped', skippedReportSubject(series), series.turnId);
+  // Collegamenti (puntata 97): uno quando il servizio rifiuta le credenziali, uno quando tornano a funzionare.
+  for (const fact of facts.connections?.refused ?? []) add('connection_refused', connectionSeriesSubject(fact), fact.firstRefusedId);
+  for (const fact of facts.connections?.restored ?? []) if (fact.notify) add('connection_restored', connectionSeriesSubject(fact), fact.firstRefusedId);
   return drafts;
 }
 
 /**
  * Un avviso in attesa è ancora vero? Consenso non più in attesa, azione non più incerta, forzatura non più attiva in
  * scadenza (revocata, rinnovata, superata, già scaduta), compito o chiusura già decisi, domande a cui il proprietario ha
- * risposto, battito ripartito o fermo per un altro motivo, rapporti pianificati ripartiti o fermi per un altro motivo ⇒ no
- * (diventa `obsolete` e non parte: il messaggio direbbe una cosa falsa). Errori, arresto, riepilogo e prova restano veri.
- * Del battito e dei turni serve anche la chiave: la riga è la stessa, l'episodio o il motivo no.
+ * risposto, battito ripartito o fermo per un altro motivo, rapporti pianificati ripartiti o fermi per un altro motivo,
+ * collegamento tornato (o rotto di nuovo, per l'avviso del ritorno) ⇒ no (diventa `obsolete` e non parte: il messaggio
+ * direbbe una cosa falsa). Errori, arresto, riepilogo e prova restano veri. Del battito, dei turni e dei collegamenti
+ * serve anche la chiave: la riga è la stessa, l'episodio, il motivo o il collegamento no.
  */
 export function stillRelevant(
   notice: { kind: NotificationKind; subjectId: string | null; key?: string },
-  facts: Pick<NotificationFacts, 'pendingApprovalIds' | 'uncertainActions' | 'expiringOverrideIds' | 'agentTasks' | 'skippedReports'>,
+  facts: Pick<NotificationFacts, 'pendingApprovalIds' | 'uncertainActions' | 'expiringOverrideIds' | 'agentTasks' | 'skippedReports' | 'connections'>,
 ): boolean {
+  if (notice.kind === 'connection_refused' || notice.kind === 'connection_restored') {
+    if (!facts.connections) return true;
+    const kind = notice.kind;
+    const series: readonly ConnectionSeriesFact[] = kind === 'connection_refused' ? facts.connections.refused : facts.connections.restored;
+    return series.some((fact) => notificationKey(kind, connectionSeriesSubject(fact)) === notice.key);
+  }
   if (notice.kind === 'agent_report_skipped') {
     return (facts.skippedReports ?? []).some((series) => notificationKey('agent_report_skipped', skippedReportSubject(series)) === notice.key);
   }
@@ -759,9 +808,11 @@ const LINE_ORDER: readonly NotificationKind[] = [
   'task_questions_open',
   'task_heartbeat_stopped',
   'agent_report_skipped',
+  'connection_refused',
   'import_failed',
   'mail_failed',
   'calendar_failed',
+  'connection_restored',
   'model_budget_threshold',
   'agent_budget_threshold',
   'model_override_expiring',
@@ -898,6 +949,14 @@ export function lineText(line: NotificationLine): string {
         'Un rapporto pianificato non è partito: riparte solo con un tuo intervento.',
         (c) => `${c} rapporti pianificati non sono partiti: ripartono solo con un tuo intervento.`,
       );
+    case 'connection_refused':
+      return plural(
+        n,
+        'Un servizio collegato ha rifiutato le credenziali: resta fermo finché non le rinnovi.',
+        (c) => `${c} servizi collegati hanno rifiutato le credenziali: restano fermi finché non le rinnovi.`,
+      );
+    case 'connection_restored':
+      return plural(n, 'Un servizio collegato ha ripreso a funzionare.', (c) => `${c} servizi collegati hanno ripreso a funzionare.`);
     case 'test':
       return 'Prova di collegamento: le notifiche di Iconweave OS arrivano qui.';
   }
@@ -1001,6 +1060,11 @@ export function digestSignalsText(signals: number): string {
   return signals === 1 ? 'Un segnale nel cruscotto.' : `${signals} segnali nel cruscotto.`;
 }
 
+/** Riga dei collegamenti del riepilogo: solo il numero (maggiore di zero), mai quali. */
+export function digestConnectionsText(connections: number): string {
+  return connections === 1 ? 'Un collegamento da rinnovare.' : `${connections} collegamenti da rinnovare.`;
+}
+
 /** Intestazione fissa di ogni messaggio. */
 export const NOTIFICATION_HEADER = 'Iconweave OS';
 /** Lunghezza massima del testo di un messaggio Telegram (`sendMessage`: 1–4096 caratteri). */
@@ -1027,6 +1091,7 @@ export function notificationText(content: NotificationMessageContent, linkBase: 
     if (content.digest.signals !== null) {
       rows.push(`${digestSignalsText(content.digest.signals)}${linkBase === null ? '' : ` ${linkBase}${DIGEST_SIGNALS_LINK_PATH}`}`);
     }
+    if (content.digest.connections) rows.push(`${digestConnectionsText(content.digest.connections)}${link('connection_refused')}`);
   }
   const text = rows.join('\n');
   if (text.length > TELEGRAM_TEXT_MAX) throw new Error('Testo della notifica oltre la lunghezza ammessa');
