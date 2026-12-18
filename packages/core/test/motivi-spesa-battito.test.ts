@@ -3,9 +3,9 @@ import {
   BUDGET_DENY_CODES,
   type BudgetDenyCode,
   type BudgetLimits,
+  budgetSkipCode,
   decideBudget,
   HEARTBEAT_SKIP_RESOLVER,
-  heartbeatBudgetSkipCode,
   type HeartbeatSkipCode,
   maxCallCostEur,
   type MaxCostResult,
@@ -33,7 +33,7 @@ type Agent = { limitEur: bigint | null; committedEur: bigint } | null;
 function skipOf(input: { cost: MaxCostResult; committed?: { month: bigint; day: bigint }; agent?: Agent; limits?: BudgetLimits | null }): HeartbeatSkipCode | null {
   const agent = input.agent ?? null;
   const decision = decideBudget({ limits: input.limits === undefined ? limits : input.limits, cost: input.cost, committed: input.committed ?? none, agent });
-  return decision.allowed ? null : heartbeatBudgetSkipCode({ code: decision.code, reservationEur: decision.reservationEur, agentLimitEur: agent?.limitEur ?? null });
+  return decision.allowed ? null : budgetSkipCode({ code: decision.code, reservationEur: decision.reservationEur, agentLimitEur: agent?.limitEur ?? null });
 }
 
 describe('dal rifiuto del tetto al motivo del salto', () => {
@@ -47,7 +47,7 @@ describe('dal rifiuto del tetto al motivo del salto', () => {
       BUDGET_DAY_EXCEEDED: 'BUDGET_EXHAUSTED',
       BUDGET_AGENT_MONTH_EXCEEDED: 'AGENT_BUDGET_REACHED',
     };
-    for (const code of BUDGET_DENY_CODES) expect(heartbeatBudgetSkipCode({ code, reservationEur: null, agentLimitEur: null }), code).toBe(expected[code]);
+    for (const code of BUDGET_DENY_CODES) expect(budgetSkipCode({ code, reservationEur: null, agentLimitEur: null }), code).toBe(expected[code]);
   });
 
   it('per chiamata: uguale al tetto ci sta, un centesimo in più no', () => {

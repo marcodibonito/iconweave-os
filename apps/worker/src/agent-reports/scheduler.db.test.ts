@@ -164,6 +164,32 @@ describe('giro della pianificazione', () => {
     });
   });
 
+  it('rapporto che costerebbe più del tetto per chiamata ⇒ saltato, nessun rapporto né lavoro; alzato il tetto in tempo, parte', async () => {
+    const a = await owner('spesa', true);
+    await db.execute(sql`
+      with entry as (
+        insert into model_catalog_entries (organization_id, key, label, route, model_id, route_config, retention, dpa,
+          input_price_per_mtok, output_price_per_mtok, price_currency, prices_as_of, capabilities, version, created_by)
+        values (${a.org}, 'voce', 'Modello', 'anthropic_bedrock', 'eu.anthropic.claude-opus-5-5', '{"awsRegion": "eu-west-1"}'::jsonb,
+          'standard', true, '500', '2500', 'USD', '2026-11-17', '{"structured_output": true, "max_context_tokens": 1000000}'::jsonb, 1, ${a.user})
+        returning id)
+      insert into model_assignments (organization_id, agent_id, version, primary_entry_id, effort, created_by)
+      select ${a.org}, g.id, 1, entry.id, 'medium', ${a.user} from entry, agents g where g.organization_id = ${a.org} and g.key = 'ceo'`);
+    logs.length = 0;
+    const first = await scheduler.tick(WED_0731);
+    expect(first.results.find((r) => r.organizationId === a.org)?.result).toEqual({ status: 'skipped', code: 'CALL_BUDGET_EXCEEDED', changed: true });
+    await scheduler.tick(new Date(WED_0731.getTime() + 60_000));
+    expect(logs.filter((m) => m.includes('CALL_BUDGET_EXCEEDED'))).toHaveLength(1);
+    expect(await scheduledReports(a.org)).toEqual([]);
+    await insertModelBudgetVersion(db, {
+      organizationId: a.org, userId: a.user, version: 2, monthlyLimitEur: '100000.00', dailyLimitEur: '100000.00', perCallLimitEur: '100000.00',
+      usdEurRate: '0.92', alertThresholds: [], reason: 'Tetto alzato nella finestra', now: new Date('2026-11-18T06:40:00.000Z'),
+    });
+    const later = await scheduler.tick(new Date('2026-11-18T06:45:00.000Z'));
+    expect(later.results.find((r) => r.organizationId === a.org)?.result.status).toBe('created');
+    expect(await scheduledReports(a.org)).toHaveLength(1);
+  });
+
   it('pianificazione spenta: il giro non la vede', async () => {
     const a = await owner('quattro', true);
     await insertReportScheduleVersion(db, {

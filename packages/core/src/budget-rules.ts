@@ -436,6 +436,43 @@ export function decideBudget(input: {
   return { allowed: true, reservationEur: reservation };
 }
 
+/** Motivi per cui ciò che parte da solo (battito, rapporti pianificati) salta per la spesa. */
+export type BudgetSkipCode = 'BUDGET_NOT_SET' | 'COST_NOT_COMPUTABLE' | 'CALL_BUDGET_EXCEEDED' | 'BUDGET_EXHAUSTED' | 'AGENT_BUDGET_TOO_LOW' | 'AGENT_BUDGET_REACHED';
+
+/**
+ * Unica traduzione dal rifiuto di `decideBudget` al motivo del salto, condivisa dal battito dei compiti (puntata 94) e dai
+ * rapporti pianificati (puntata 95). Distingue ciò che si scioglie da solo (mese e giorno: il database impone mese ≥ giorno
+ * ≥ chiamata, quindi una chiamata entro il suo tetto ci sta sempre in un giorno ancora intero) da ciò che chiede il
+ * proprietario. Il tetto dell'agente è «troppo basso» solo se è maggiore di zero e la sola prenotazione lo supera: nemmeno a
+ * inizio mese la chiamata ci starebbe. A zero è una scelta del proprietario, altrimenti è consumato. Non decide nulla e non
+ * chiama nessuno. Senza `default`: un codice di rifiuto nuovo non compila finché non si classifica.
+ */
+export function budgetSkipCode(input: {
+  code: BudgetDenyCode;
+  /** Costo massimo della chiamata in decimillesimi di euro; null se il rifiuto viene prima del calcolo. */
+  reservationEur: bigint | null;
+  /** Tetto mensile dell'agente in decimillesimi; null = nessun tetto proprio. */
+  agentLimitEur: bigint | null;
+}): BudgetSkipCode {
+  switch (input.code) {
+    case 'BUDGET_NOT_SET':
+      return 'BUDGET_NOT_SET';
+    case 'BUDGET_CURRENCY_UNSUPPORTED':
+    case 'BUDGET_COST_UNBOUNDED':
+      return 'COST_NOT_COMPUTABLE';
+    case 'BUDGET_CALL_EXCEEDED':
+      return 'CALL_BUDGET_EXCEEDED';
+    case 'BUDGET_MONTH_EXCEEDED':
+    case 'BUDGET_DAY_EXCEEDED':
+      return 'BUDGET_EXHAUSTED';
+    case 'BUDGET_AGENT_MONTH_EXCEEDED': {
+      const { reservationEur, agentLimitEur } = input;
+      const tooLow = agentLimitEur !== null && agentLimitEur > 0n && reservationEur !== null && reservationEur > agentLimitEur;
+      return tooLow ? 'AGENT_BUDGET_TOO_LOW' : 'AGENT_BUDGET_REACHED';
+    }
+  }
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // Tetto mensile per agente (puntata 86)
 // ---------------------------------------------------------------------------------------------------------------

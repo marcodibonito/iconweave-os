@@ -11,6 +11,7 @@ import {
   type RetentionSummaryResponse,
   type InterruptedWorkSummaryResponse,
   type AgentReportResponse,
+  type AgentReportSchedulesResponse,
   type ApprovalResponse,
   type ApprovalSummaryResponse,
   type CalendarConnectionResponse,
@@ -37,6 +38,7 @@ import type { ReactNode } from 'react';
 import { DeadlineStatePill, kindIcon } from '../components/deadlines';
 import { Illustration } from '../components/illustration';
 import { BellIcon, ChartIcon, ClockIcon, CommissionIcon, DeadlineIcon, FunnelIcon, MailIcon, PlusIcon, ReportIcon, ShieldIcon, SparkIcon, StampIcon, TaskIcon, TaxIcon, CalendarIcon } from '../components/icons';
+import { NoReportToday } from '../components/report-schedules';
 import { WeekStrip } from '../components/week-strip';
 import { buttonClass, EmptyState, Pill, Ring } from '../components/ui';
 import { DEADLINE_KIND, deadlineDayMarks, dueText, originHref } from '../lib/accounting-labels';
@@ -61,6 +63,7 @@ import { chatgptReauthorizationWatch, modelWatch } from '../lib/model-labels';
 import { notificationWatch } from '../lib/notification-labels';
 import { UNREACHABLE_MESSAGE } from '../lib/unreachable';
 import { isTodayEveningReport } from '../lib/evening-report-labels';
+import { skippedTurnToday } from '../lib/report-schedule-labels';
 import { PROPOSED_GROUP_ANCHOR, proposedCountText } from '../lib/task-planning-labels';
 import { CLOSURE_FILTER_HREF, homeClosuresText } from '../lib/agent-task-closure-labels';
 import { homeMessagesText, WAITING_FILTER_HREF } from '../lib/agent-task-conversation-labels';
@@ -556,7 +559,8 @@ export async function WatchCard({ className }: { className: string }) {
 
 /**
  * Sintesi dell'ultimo briefing del mattino e dell'ultimo rapporto della sera del CEO completati oggi (fuso di Roma), come
- * testo semplice e con la nota che li ha scritti un modello; senza un rapporto di oggi, il rimando per chiederlo. Se l'API
+ * testo semplice e con la nota che li ha scritti un modello; senza un rapporto di oggi, il rimando per chiederlo o, se il
+ * turno pianificato di oggi è saltato, il motivo e il rimando alla pianificazione. Se l'API
  * non risponde per uno dei due, l'altro resta. Il testo non va mai nelle notifiche.
  */
 export async function BriefingCard({ className }: { className: string }) {
@@ -564,6 +568,10 @@ export async function BriefingCard({ className }: { className: string }) {
     todayReport(BRIEFING_TASK, isTodayBriefing, (output) => 'priorities' in output),
     todayReport(EVENING_TASK, isTodayEveningReport, (output) => 'happened' in output),
   ]);
+  // Perché manca il rapporto di oggi: solo se ne manca uno. Una lettura non riuscita toglie il motivo, non la scheda.
+  const missing = [briefing, evening].some((report) => report.reachable && !report.output);
+  const schedules = missing ? await apiGet<AgentReportSchedulesResponse>('/agent-reports/schedules') : null;
+  const skippedToday = (taskKey: string) => (schedules?.kind === 'ok' ? skippedTurnToday(schedules.data.items, taskKey, new Date()) : null);
   const briefingHref = briefing.output && briefing.item ? reportHref(briefing.item.id) : REPORTS_HREF;
   return (
     <HomeCard
@@ -580,9 +588,12 @@ export async function BriefingCard({ className }: { className: string }) {
           ) : briefing.output && briefing.item ? (
             <TodaySummary item={briefing.item} status={briefing.output.status} summary={briefing.output.summary} more="Priorità, punti da guardare e suggerimenti" />
           ) : (
-            <EmptyState icon={<ReportIcon size={24} />} title="Nessun briefing di oggi">
-              Il briefing del mattino lo scrive il CEO quando lo chiedi tu. <Link href={REPORTS_HREF}>Chiedi il briefing</Link>
-            </EmptyState>
+            <NoReportToday
+              title="Nessun briefing di oggi"
+              text="Il briefing del mattino lo scrive il CEO quando lo chiedi tu o all’ora della pianificazione."
+              askLabel="Chiedi il briefing"
+              skipped={skippedToday(BRIEFING_TASK)}
+            />
           )}
         </section>
         <section className="home-briefing-part" aria-label="Rapporto della sera">
@@ -597,10 +608,12 @@ export async function BriefingCard({ className }: { className: string }) {
               more="Che cosa è successo, che cosa resta aperto e che cosa guardare domani"
             />
           ) : (
-            <EmptyState icon={<ReportIcon size={24} />} title="Nessun rapporto della sera di oggi">
-              Il rapporto della sera lo scrive il CEO quando lo chiedi tu o all’ora della pianificazione.{' '}
-              <Link href={REPORTS_HREF}>Chiedi il rapporto della sera</Link>
-            </EmptyState>
+            <NoReportToday
+              title="Nessun rapporto della sera di oggi"
+              text="Il rapporto della sera lo scrive il CEO quando lo chiedi tu o all’ora della pianificazione."
+              askLabel="Chiedi il rapporto della sera"
+              skipped={skippedToday(EVENING_TASK)}
+            />
           )}
         </section>
       </div>

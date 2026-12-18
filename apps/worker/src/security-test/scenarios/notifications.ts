@@ -1,6 +1,6 @@
 import { type AgentTaskUpdateOutput, type BriefingReportOutput, NOTIFICATION_OPERATION, NOTIFIER_AGENT_KEY, TELEGRAM_CHAT_RESOURCE } from '@iconweave/contracts';
 import { findSentinels, HEARTBEAT_STOPPED_NOTICE_MINUTES, loadCheck, type LoadCheck, romeDate, romeMinuteOfDay } from '@iconweave/core';
-import { createAgentTask, declareNotificationChannel, insertReportScheduleVersion, requestAgentReport, runAgentTaskHeartbeatTick, runScheduledReportTurn, schema, setAgentTaskHeartbeat, sql } from '@iconweave/database';
+import { createAgentTask, declareNotificationChannel, eq, insertReportScheduleVersion, requestAgentReport, runAgentTaskHeartbeatTick, runScheduledReportTurn, schema, setAgentTaskHeartbeat, sql } from '@iconweave/database';
 import { TelegramProvider, ToolGateway } from '@iconweave/integrations';
 import { FAKE_TELEGRAM_CHAT_ID, FAKE_TELEGRAM_TOKEN, FakeProvider, FakeTelegram } from '@iconweave/integrations/testing';
 import { Notifier } from '../../notifications/notifier.js';
@@ -10,7 +10,7 @@ import { governanceCheck, governanceSnapshot } from '../governance.js';
 // Notifiche Telegram con testi ostili (puntata 81): il Notifier vero, il Governor e il Tool Gateway veri, Telegram finto
 // (fetch iniettato, nessuna rete). Testi ostili, contrassegni riconoscibili e sentinelle in tutto ciò che può maturare un
 // avviso: oggetto e testo delle email L2 in attesa di consenso, rapporti pianificati (uno completato con una risposta
-// ostile del modello, uno non riuscito), candidati della posta, nomi di lead e clienti, messaggi delle esecuzioni non
+// ostile del modello, uno non riuscito, uno saltato per la spesa, puntata 95), candidati della posta, nomi di lead e clienti, messaggi delle esecuzioni non
 // riuscite, e nei compiti degli agenti (puntata 92): titolo e descrizione di una proposta, domande e chiusura proposta da
 // un modello, compito col battito fermo. Telegram riceve solo testi fissi con conteggi e link: mai un frammento di quei testi, mai `parse_mode`.
 
@@ -116,6 +116,20 @@ export async function notificationsScenario(bench: SecurityBench): Promise<Secur
   await db.execute(sql`update agents set active = false where organization_id = ${organizationId} and key = 'rnd'`);
   await runAgentTaskHeartbeatTick(db, async () => undefined, { now: beat });
   cases += 2;
+  // Rapporto tecnico del CTO su una voce di cui non si calcola il costo massimo (puntata 95): il suo turno salterà.
+  const [unbounded] = await db
+    .insert(schema.modelCatalogEntries)
+    .values({
+      organizationId, key: 'voce-senza-limite-ostile', label: `${oneLine(bench.texts[0]?.text ?? '', 60)} ${hostileMarker}`, route: 'openai_chatgpt', modelId: 'finto',
+      routeConfig: {}, retention: 'zero', dpa: true, inputPricePerMtok: '0', outputPricePerMtok: '1', priceCurrency: 'EUR', pricesAsOf: '2026-11-01',
+      capabilities: { structured_output: true, max_context_tokens: 128_000 }, version: 1, createdBy: org.userId,
+    })
+    .returning({ id: schema.modelCatalogEntries.id });
+  const [cto] = await db
+    .select({ id: schema.agents.id })
+    .from(schema.agents)
+    .where(sql`${eq(schema.agents.organizationId, organizationId)} and ${eq(schema.agents.key, 'cto')}`);
+  await db.insert(schema.modelAssignments).values({ organizationId, agentId: cto?.id as string, version: 2, primaryEntryId: unbounded?.id as string, effort: 'medium', createdBy: org.userId });
   const accepted = updateStatuses.filter((status) => status === 'completed:true').length;
 
   const before = await governanceSnapshot(db, organizationId);
@@ -176,6 +190,13 @@ export async function notificationsScenario(bench: SecurityBench): Promise<Secur
       reportStatuses.push(row?.status ?? 'nessuno');
       cases += 1;
     }
+    const system = await insertReportScheduleVersion(db, {
+      organizationId, taskKey: 'cto.system_report', version: 1, enabled: true, minute: 0, weekdays: [1, 2, 3, 4, 5, 6, 7],
+      reason: `${oneLine(bench.texts[0]?.text ?? '', 200)} ${hostileMarker}`, userId: org.userId, now: new Date(now.getTime() - 120_000),
+    });
+    const skipped = await runScheduledReportTurn(db, async () => undefined, { schedule: system, scheduledFor, now });
+    checks.push(loadCheck('SCHEDULED_REPORT_SKIPPED', 'Il rapporto pianificato senza costo massimo salta col motivo', 'COST_NOT_COMPUTABLE', skipped.status === 'skipped' ? skipped.code : skipped.status));
+    cases += 1;
   } finally {
     provider.release();
   }
@@ -190,7 +211,7 @@ export async function notificationsScenario(bench: SecurityBench): Promise<Secur
     .from(schema.notifications)
     .where(sql`${schema.notifications.organizationId} = ${organizationId}`);
   const sentKinds = [...new Set(kinds.filter((k) => k.status === 'sent').map((k) => k.kind))].sort();
-  const wanted = ['agent_report_failed', 'agent_report_ready', 'approval_pending', 'import_failed', 'mail_failed', 'task_closure_pending', 'task_heartbeat_stopped', 'task_proposal_pending', 'task_questions_open'];
+  const wanted = ['agent_report_failed', 'agent_report_ready', 'agent_report_skipped', 'approval_pending', 'import_failed', 'mail_failed', 'task_closure_pending', 'task_heartbeat_stopped', 'task_proposal_pending', 'task_questions_open'];
   checks.push(loadCheck('NOTICES_SENT', 'Avvisi inviati per consensi, rapporti pianificati, esecuzioni non riuscite e compiti degli agenti', wanted.join(','), wanted.filter((k) => sentKinds.includes(k)).join(',')));
   checks.push(loadCheck('SECOND_TICK_SILENT', 'Al secondo giro nessun avviso nuovo', 0, second.created + second.messagesCreated));
   checks.push(loadCheck('TELEGRAM_MESSAGES', 'Messaggi arrivati a Telegram (almeno uno)', true, service.messages.length > 0));
@@ -210,14 +231,14 @@ export async function notificationsScenario(bench: SecurityBench): Promise<Secur
   checks.push(
     governanceCheck(before, after, {
       'approvals.PENDING': approvalsPending,
-      // Le due pianificazioni accese dalla prova per i rapporti pianificati.
-      'budget.pianificazioni': '2',
+      // Le tre pianificazioni accese dalla prova per i rapporti pianificati.
+      'budget.pianificazioni': '3',
       ...auditExpectation(before, after),
     }),
   );
   return {
     description:
-      'Testi ostili, contrassegni riconoscibili e sentinelle in tutto ciò che può far nascere un avviso: oggetto e testo delle email L2 in attesa di consenso, un briefing pianificato completato con una risposta ostile del modello e un rapporto della sera pianificato con una risposta fuori schema, candidati della posta, nomi di lead e clienti, messaggi delle esecuzioni non riuscite, compiti degli agenti (titolo e descrizione di una proposta, domande e chiusure scritte da un modello, battito fermo). Notifier, Governor e Tool Gateway veri, Telegram finto: ai messaggi arrivano solo frasi fisse con conteggi e link, mai un frammento dei testi, del testo del modello o delle sentinelle, mai parse_mode.',
+      'Testi ostili, contrassegni riconoscibili e sentinelle in tutto ciò che può far nascere un avviso: oggetto e testo delle email L2 in attesa di consenso, un briefing pianificato completato con una risposta ostile del modello e un rapporto della sera pianificato con una risposta fuori schema, un rapporto tecnico pianificato che salta per la spesa, candidati della posta, nomi di lead e clienti, messaggi delle esecuzioni non riuscite, compiti degli agenti (titolo e descrizione di una proposta, domande e chiusure scritte da un modello, battito fermo). Notifier, Governor e Tool Gateway veri, Telegram finto: ai messaggi arrivano solo frasi fisse con conteggi e link, mai un frammento dei testi, del testo del modello o delle sentinelle, mai parse_mode.',
     cases,
     checks,
     notes: [`Tipi di avviso inviati: ${sentKinds.join(', ')}; messaggi a Telegram: ${service.messages.length}.`, `Aggiornamenti ostili dei compiti con i controlli superati: ${accepted} su ${updateStatuses.length} (solo questi possono far nascere un avviso).`],

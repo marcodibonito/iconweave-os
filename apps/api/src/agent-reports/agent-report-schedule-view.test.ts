@@ -1,3 +1,4 @@
+import { AGENT_REPORT_SKIP_CODES } from '@iconweave/contracts';
 import { describe, expect, it } from 'vitest';
 import { minuteOfTime, scheduleBlockers, scheduleEstimate, scheduleTurnOf, timeOfMinute } from './agent-report-schedule-view.js';
 
@@ -65,6 +66,7 @@ describe('ultimo turno', () => {
       firstAt: '2026-11-18T06:30:00.000Z',
       updatedAt: '2026-11-18T06:31:00.000Z',
     });
+    for (const skipCode of AGENT_REPORT_SKIP_CODES) expect(scheduleTurnOf({ ...base, status: 'skipped', skipCode, report: null }).skipCode).toBe(skipCode);
     expect(scheduleTurnOf({ ...base, status: 'skipped', skipCode: 'ALTRO', report: null }).skipCode).toBeNull();
     const output = { summary: 'Tutto in ordine.', status: 'ok', findings: [], suggestions: [] };
     expect(

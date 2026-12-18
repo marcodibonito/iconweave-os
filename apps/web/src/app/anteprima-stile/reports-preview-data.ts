@@ -589,6 +589,41 @@ export const DEMO_SCHEDULE_OFF: AgentReportScheduleResponse = {
   enableBlockers: ['BUDGET_NOT_SET', 'MODEL_NOT_ASSIGNED'],
 };
 
+/** Briefing acceso, turno saltato per un motivo che toglie solo il proprietario (demo). */
+export const DEMO_SCHEDULE_SKIPPED_OWNER: AgentReportScheduleResponse = {
+  ...DEMO_SCHEDULE_ON,
+  lastTurn: {
+    scheduledFor: '2026-11-18',
+    status: 'skipped',
+    skipCode: 'CALL_BUDGET_EXCEEDED',
+    report: null,
+    firstAt: '2026-11-18T06:30:00.000Z',
+    updatedAt: '2026-11-18T06:30:00.000Z',
+  },
+  warnings: ['BUDGET_CALL_EXCEEDED'],
+};
+
+/** Rapporto della sera acceso, turno saltato per un motivo che si scioglie da solo (demo). */
+export const DEMO_SCHEDULE_SKIPPED_OTHER: AgentReportScheduleResponse = {
+  ...DEMO_SCHEDULE_ON,
+  taskKey: 'ceo.evening_report',
+  taskLabel: 'Rapporto della sera',
+  time: '19:00',
+  proposed: { enabled: true, time: '19:00', weekdays: [1, 2, 3, 4, 5] },
+  nextRun: { date: '2026-11-19', at: '2026-11-19T18:00:00.000Z' },
+  lastTurn: {
+    scheduledFor: '2026-11-18',
+    status: 'skipped',
+    skipCode: 'BUDGET_EXHAUSTED',
+    report: null,
+    firstAt: '2026-11-18T18:00:00.000Z',
+    updatedAt: '2026-11-18T18:00:00.000Z',
+  },
+};
+
+/** Adesso dimostrativo della Home con i due turni di oggi saltati (demo). */
+export const DEMO_SKIPPED_HOME_NOW = new Date('2026-11-18T20:00:00.000Z');
+
 /** Anteprima di un cambio: alle 08:00 il sabato (demo). */
 export const DEMO_SCHEDULE_PREVIEW: AgentReportSchedulePreviewResponse = {
   taskKey: 'ceo.briefing',

@@ -18,7 +18,8 @@ import { ProposalContent } from '../../components/proposal-content';
 import { EmailAttachmentFacts, ProposalPdfPreview } from '../../components/email-attachment';
 import { ProposalSendPreview } from '../../components/proposal-send';
 import { ProposalSendForm } from '../../components/proposal-send-form';
-import { ReportSchedulePanel } from '../../components/report-schedules';
+import { NoReportToday, ReportSchedulePanel } from '../../components/report-schedules';
+import { skippedTurnToday } from '../../lib/report-schedule-labels';
 import { ReportTaskCard } from '../../components/report-task-card';
 import { LatestWeeklyReviewView, WeeklyReviewMentionView } from '../../components/weekly-review';
 import { weeklyReviewMention, weeklyReviewStaleText } from '../../lib/weekly-review-labels';
@@ -116,7 +117,10 @@ import {
   DEMO_SCHEDULE_OFF,
   DEMO_SCHEDULE_ON,
   DEMO_SCHEDULE_PREVIEW,
+  DEMO_SCHEDULE_SKIPPED_OTHER,
+  DEMO_SCHEDULE_SKIPPED_OWNER,
   DEMO_SCHEDULED_BRIEFING,
+  DEMO_SKIPPED_HOME_NOW,
 } from './reports-preview-data';
 
 export function ReportsPreview() {
@@ -155,6 +159,23 @@ export function ReportsPreview() {
       <ReportSchedulePanel schedule={DEMO_SCHEDULE_ON} preflight={null} preview={DEMO_SCHEDULE_PREVIEW} previewError={null} action={previewReportSchedule} />
       <h3 className="model-subtitle">Mai pianificato, turno saltato senza tetto (demo)</h3>
       <ReportSchedulePanel schedule={DEMO_SCHEDULE_OFF} preflight={null} preview={null} previewError={null} action={previewReportSchedule} />
+      <h3 className="model-subtitle">Turno saltato per la spesa: aspettare non basta (demo)</h3>
+      <ReportSchedulePanel schedule={DEMO_SCHEDULE_SKIPPED_OWNER} preflight={DEMO_REPORT_PREFLIGHT_BUDGET} preview={null} previewError={null} action={previewReportSchedule} />
+      <h3 className="model-subtitle">Turno saltato per la spesa: riparte da solo (demo)</h3>
+      <ReportSchedulePanel schedule={DEMO_SCHEDULE_SKIPPED_OTHER} preflight={null} preview={null} previewError={null} action={previewReportSchedule} />
+      <h3 className="model-subtitle">Nella Home: i turni di oggi sono saltati (demo)</h3>
+      <div className="home-briefing-pair">
+        {(['ceo.briefing', 'ceo.evening_report'] as const).map((taskKey) => (
+          <section key={taskKey} className="home-briefing-part">
+            <NoReportToday
+              title={taskKey === 'ceo.briefing' ? 'Nessun briefing di oggi' : 'Nessun rapporto della sera di oggi'}
+              text=""
+              askLabel="Chiedi il rapporto"
+              skipped={skippedTurnToday([DEMO_SCHEDULE_SKIPPED_OWNER, DEMO_SCHEDULE_SKIPPED_OTHER], taskKey, DEMO_SKIPPED_HOME_NOW)}
+            />
+          </section>
+        ))}
+      </div>
       <h3 className="model-subtitle">Schede dei compiti comprimibili: chiusa e aperta da sola con un rapporto in preparazione (demo)</h3>
       <div className="grid">
         <ReportTaskCard

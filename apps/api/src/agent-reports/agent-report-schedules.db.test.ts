@@ -269,4 +269,18 @@ describe('origine dei rapporti e ultimo turno', () => {
     });
     expect((await api(`/agent-reports/${missingId()}`)).status).toBe(404);
   });
+
+  it('turno saltato per la spesa: il motivo com’è nella risposta, solo alla sua azienda', async () => {
+    const [schedule] = await h.db
+      .select({ id: schema.agentReportSchedules.id })
+      .from(schema.agentReportSchedules)
+      .where(and(eq(schema.agentReportSchedules.organizationId, h.organizationA), eq(schema.agentReportSchedules.version, 2)));
+    for (const [day, skipCode] of [['2026-11-14', 'CALL_BUDGET_EXCEEDED'], ['2026-11-15', 'BUDGET_EXHAUSTED'], ['2026-11-16', 'AGENT_BUDGET_TOO_LOW'], ['2026-11-17', 'COST_NOT_COMPUTABLE']] as const) {
+      await h.db.insert(schema.agentReportScheduleTurns).values({
+        organizationId: h.organizationA, taskKey: TASK, scheduledFor: day, scheduleId: schedule?.id as string, status: 'skipped', skipCode, firstAt: NOW, updatedAt: NOW,
+      });
+      expect(itemOf(await schedules())?.lastTurn).toEqual({ scheduledFor: day, status: 'skipped', skipCode, report: null, firstAt: NOW, updatedAt: NOW });
+    }
+    expect(itemOf(await schedules(h.sessionB))?.lastTurn).toBeNull();
+  });
 });

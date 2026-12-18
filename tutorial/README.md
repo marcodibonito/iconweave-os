@@ -122,5 +122,6 @@ Il prompt ottimizzato si scrive **prima** di eseguire l'operazione, non dopo. La
 | 92 | Gli avvisi dei compiti su Telegram | [it](it/puntata-92-avvisi-dei-compiti.md) | [en](en/episode-92-task-alerts.md) | Scritta |
 | 93 | L'iniziativa seguita entro una delega | [it](it/puntata-93-iniziativa-entro-delega.md) | [en](en/episode-93-initiative-within-delegation.md) | Scritta |
 | 94 | Quando il battito si ferma per la spesa | [it](it/puntata-94-battito-fermo-spesa.md) | [en](en/episode-94-heartbeat-stopped-by-spending.md) | Scritta |
+| 95 | I rapporti pianificati che non stanno nella spesa | [it](it/puntata-95-rapporti-pianificati-spesa.md) | [en](en/episode-95-scheduled-reports-spending.md) | Scritta |
 
 L'elenco delle puntate successive segue l'ordine dei passi di sviluppo e si aggiorna man mano.

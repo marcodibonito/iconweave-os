@@ -9,6 +9,8 @@ export type { AnyPgColumn } from 'drizzle-orm/pg-core';
 export * from './agent-cost.js';
 export * from './agent-report-schedules.js';
 export * from './agent-reports.js';
+export * from './agent-report-spending.js';
+export * from './report-schedule-notices.js';
 export * from './approval-queue.js';
 export * from './briefing-facts.js';
 export * from './evening-report-facts.js';

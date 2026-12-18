@@ -18,6 +18,7 @@ import {
   loadFinanceDashboard,
   recordStartedModelCall,
   runAgentTaskHeartbeatTick,
+  runScheduledReportTurn,
   schema,
   seedOwner,
   setAgentTaskHeartbeat,
@@ -1275,5 +1276,74 @@ describe('compiti degli agenti (puntata 92)', () => {
     const setup = notifierFor(bench);
     await setup.notifier.tickOrganization(org, new Date());
     expect((await noticesOf(org)).map((n) => n.kind)).toEqual(['emergency_stop_activated']);
+  });
+});
+
+describe('rapporti pianificati che non partono (puntata 95)', () => {
+  const TASK = 'ceo.briefing' as const;
+  const DAY_MS = 86_400_000;
+  const later = (days: number) => new Date(Date.now() + days * DAY_MS);
+  const plan = (org: string, user: string, taskKey: 'ceo.briefing' | 'cto.system_report' = TASK) =>
+    insertReportScheduleVersion(db, { organizationId: org, taskKey, version: 1, enabled: true, minute: 0, weekdays: [1, 2, 3, 4, 5, 6, 7], reason: 'Briefing <b>Rossi</b>', userId: user, now: new Date(Date.now() - DAY_MS) });
+  const run = (schedule: Awaited<ReturnType<typeof plan>>, at: Date) => runScheduledReportTurn(db, async () => undefined, { schedule, scheduledFor: romeDate(at), now: at });
+  const caps = (org: string, user: string) =>
+    insertModelBudgetVersion(db, { organizationId: org, userId: user, version: 1, monthlyLimitEur: '100.00', dailyLimitEur: '50.00', perCallLimitEur: '10.00', usdEurRate: '0.92', alertThresholds: [], reason: 'Prova', now: new Date() });
+
+  it('più giorni con lo stesso motivo ⇒ un solo messaggio; due compiti insieme ⇒ una riga col conteggio; altra azienda isolata', async () => {
+    const { org, user } = await company();
+    const other = await company();
+    const briefing = await plan(org, user);
+    const system = await plan(org, user, 'cto.system_report');
+    const setup = notifierFor(bench);
+    for (const day of [0, 1, 2]) {
+      for (const schedule of [briefing, system]) expect(await run(schedule, later(day))).toMatchObject({ status: 'skipped', code: 'BUDGET_NOT_SET' });
+      expect(await setup.notifier.tickOrganization(org, later(day)), String(day)).toMatchObject({ created: day === 0 ? 2 : 0, messagesCreated: day === 0 ? 1 : 0 });
+    }
+    expect(sends(setup.service).map((m) => m.text)).toEqual([
+      'Iconweave OS\n2 rapporti pianificati non sono partiti: ripartono solo con un tuo intervento. https://os.example.it/rapporti',
+    ]);
+    expect((await noticesOf(org)).map((n) => n.key).every((key) => /^report-skip:[0-9a-f-]{36}:BUDGET_NOT_SET$/.test(key))).toBe(true);
+    expect(await setup.notifier.tickOrganization(other.org, later(2))).toMatchObject({ created: 0, messagesCreated: 0 });
+  });
+
+  it('di notte aspetta; tetto fissato e rapporto creato prima del mattino ⇒ superato, nessun messaggio', async () => {
+    const today = romeDate(new Date());
+    const night = romeInstant(addDays(today, 1), 23 * 60);
+    const { org, user } = await company({ settings: { quietStart: 21 * 60, quietEnd: 7 * 60 } });
+    const schedule = await plan(org, user);
+    const setup = notifierFor(bench);
+    await run(schedule, night);
+    expect(await setup.notifier.tickOrganization(org, night)).toMatchObject({ created: 1, messagesCreated: 0 });
+    await caps(org, user);
+    expect((await run(schedule, new Date(night.getTime() + 20 * 60_000))).status).toBe('created');
+    expect(await setup.notifier.tickOrganization(org, romeInstant(addDays(today, 2), 7 * 60))).toMatchObject({ obsolete: 1, messagesCreated: 0 });
+    expect((await noticesOf(org)).map((n) => [n.kind, n.status])).toEqual([['agent_report_skipped', 'obsolete']]);
+    expect(sends(setup.service)).toEqual([]);
+  });
+
+  it('un salto che si scioglie da solo non avvisa, né fa rinascere l’avviso quando la serie riprende', async () => {
+    const { org, user } = await company();
+    const schedule = await plan(org, user);
+    const setup = notifierFor(bench);
+    await run(schedule, later(0));
+    expect(await setup.notifier.tickOrganization(org, later(0))).toMatchObject({ created: 1, messagesCreated: 1 });
+    await setEmergencyStop(db, { organizationId: org, userId: user, active: true, reason: 'Prova', now: later(1) });
+    expect(await run(schedule, later(1))).toMatchObject({ code: 'EMERGENCY_STOP' });
+    await setup.notifier.tickOrganization(org, later(1));
+    await setEmergencyStop(db, { organizationId: org, userId: user, active: false, reason: 'Prova', now: later(1) });
+    expect(await run(schedule, later(2))).toMatchObject({ code: 'BUDGET_NOT_SET' });
+    await setup.notifier.tickOrganization(org, later(2));
+    expect((await noticesOf(org)).filter((n) => n.kind === 'agent_report_skipped').map((n) => n.status)).toEqual(['sent']);
+  });
+
+  it('gruppo dei rapporti spento ⇒ saltato; un turno di prima dell’attivazione del canale non avvisa', async () => {
+    const off = await company({ settings: { agentReports: false } });
+    await run(await plan(off.org, off.user), new Date());
+    const setup = notifierFor(bench);
+    expect(await setup.notifier.tickOrganization(off.org, new Date())).toMatchObject({ created: 1, messagesCreated: 0 });
+    expect((await noticesOf(off.org)).map((n) => n.status)).toEqual(['skipped']);
+    const before = await company();
+    await run(await plan(before.org, before.user), new Date(Date.now() - 10 * 60_000));
+    expect(await setup.notifier.tickOrganization(before.org, new Date())).toMatchObject({ created: 0 });
   });
 });

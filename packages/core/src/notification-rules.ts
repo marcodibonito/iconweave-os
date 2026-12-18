@@ -30,6 +30,7 @@ export const NOTIFICATION_KINDS = [
   'task_closure_pending',
   'task_questions_open',
   'task_heartbeat_stopped',
+  'agent_report_skipped',
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
@@ -63,6 +64,8 @@ export const NOTIFICATION_KIND_GROUP: Readonly<Record<NotificationKind, Notifica
   task_closure_pending: 'agent_tasks',
   task_questions_open: 'agent_tasks',
   task_heartbeat_stopped: 'agent_tasks',
+  // Rapporti pianificati che non partono e aspettano il proprietario (puntata 95).
+  agent_report_skipped: 'agent_reports',
 };
 
 /** Tipi che partono subito anche nel silenzio notturno e anche con il loro gruppo spento. */
@@ -97,6 +100,8 @@ export const NOTIFICATION_KEY_PREFIX: Readonly<Record<NotificationKind, string>>
   task_closure_pending: 'task-closure',
   task_questions_open: 'task-questions',
   task_heartbeat_stopped: 'task-heartbeat',
+  // `report-skip:<primo turno della serie>:<motivo>`: una chiave per serie, finché il motivo è lo stesso.
+  agent_report_skipped: 'report-skip',
 };
 
 /** Soglia del secondo avviso su un'azione incerta: la stessa di `UNCERTAIN_ESCALATION_HOURS` dell'API. */
@@ -145,6 +150,7 @@ export const NOTIFICATION_LINK_PATH: Readonly<Record<NotificationKind, string>> 
   task_closure_pending: '/compiti?chiusura=true',
   task_questions_open: '/compiti?domande=true',
   task_heartbeat_stopped: '/impostazioni/battito',
+  agent_report_skipped: '/rapporti',
 };
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -334,7 +340,29 @@ export interface NotificationFacts {
    * testi. Facoltativo: assente ⇒ nessun avviso, e un avviso in attesa di questi tipi non è più vero.
    */
   agentTasks?: AgentTaskNoticeFacts | null;
+  /**
+   * Serie di turni saltati dei rapporti pianificati, con la pianificazione accesa, per un motivo che solo il proprietario
+   * può togliere (puntata 95): solo identificativi e codici. Facoltativo: assente ⇒ nessun avviso, e un avviso in attesa
+   * di questo tipo non è più vero.
+   */
+  skippedReports?: readonly SkippedReportFact[] | null;
 }
+
+/** Una serie aperta di turni saltati (`reportSkipSeries`). */
+export interface SkippedReportFact {
+  /** Primo turno della serie. */
+  turnId: string;
+  /** Motivo, un codice chiuso. */
+  code: string;
+  /**
+   * Può far nascere l'avviso adesso: l'ultimo turno è saltato per questo motivo, dopo l'attivazione del canale e nelle
+   * ultime 24 ore. Falso ⇒ tiene solo vero un avviso già nato.
+   */
+  notify: boolean;
+}
+
+/** Parte variabile della chiave di una serie: `<primo turno>:<motivo>`. */
+export const skippedReportSubject = (fact: Pick<SkippedReportFact, 'turnId' | 'code'>): string => `${fact.turnId}:${fact.code}`;
 
 /** Compiti che aspettano il proprietario, ognuno dalla regola unica del suo fatto. */
 export interface AgentTaskNoticeFacts {
@@ -630,20 +658,25 @@ export function planNotifications(input: {
     for (const id of tasks.questionReportIds) add('task_questions_open', id, id);
     for (const stopped of tasks.stoppedHeartbeats) add('task_heartbeat_stopped', stoppedHeartbeatSubject(stopped), stopped.skipId);
   }
+  // Rapporti pianificati saltati (puntata 95): uno per serie, non per giorno.
+  for (const series of facts.skippedReports ?? []) if (series.notify) add('agent_report_skipped', skippedReportSubject(series), series.turnId);
   return drafts;
 }
 
 /**
  * Un avviso in attesa è ancora vero? Consenso non più in attesa, azione non più incerta, forzatura non più attiva in
  * scadenza (revocata, rinnovata, superata, già scaduta), compito o chiusura già decisi, domande a cui il proprietario ha
- * risposto, battito ripartito o fermo per un altro motivo ⇒ no (diventa `obsolete` e non parte: il messaggio direbbe una
- * cosa falsa). Errori, arresto, riepilogo e prova restano veri. Del battito serve anche la chiave: la riga del salto è la
- * stessa, l'episodio no.
+ * risposto, battito ripartito o fermo per un altro motivo, rapporti pianificati ripartiti o fermi per un altro motivo ⇒ no
+ * (diventa `obsolete` e non parte: il messaggio direbbe una cosa falsa). Errori, arresto, riepilogo e prova restano veri.
+ * Del battito e dei turni serve anche la chiave: la riga è la stessa, l'episodio o il motivo no.
  */
 export function stillRelevant(
   notice: { kind: NotificationKind; subjectId: string | null; key?: string },
-  facts: Pick<NotificationFacts, 'pendingApprovalIds' | 'uncertainActions' | 'expiringOverrideIds' | 'agentTasks'>,
+  facts: Pick<NotificationFacts, 'pendingApprovalIds' | 'uncertainActions' | 'expiringOverrideIds' | 'agentTasks' | 'skippedReports'>,
 ): boolean {
+  if (notice.kind === 'agent_report_skipped') {
+    return (facts.skippedReports ?? []).some((series) => notificationKey('agent_report_skipped', skippedReportSubject(series)) === notice.key);
+  }
   if (notice.kind === 'task_proposal_pending') return notice.subjectId !== null && (facts.agentTasks?.proposedTaskIds ?? []).includes(notice.subjectId);
   if (notice.kind === 'task_closure_pending') return notice.subjectId !== null && (facts.agentTasks?.closureReportIds ?? []).includes(notice.subjectId);
   if (notice.kind === 'task_questions_open') return notice.subjectId !== null && (facts.agentTasks?.questionReportIds ?? []).includes(notice.subjectId);
@@ -725,6 +758,7 @@ const LINE_ORDER: readonly NotificationKind[] = [
   'task_closure_pending',
   'task_questions_open',
   'task_heartbeat_stopped',
+  'agent_report_skipped',
   'import_failed',
   'mail_failed',
   'calendar_failed',
@@ -857,6 +891,12 @@ export function lineText(line: NotificationLine): string {
         n,
         "Il battito di un compito è fermo da almeno un'ora: riparte solo con un tuo intervento.",
         (c) => `Il battito di ${c} compiti è fermo da almeno un'ora: riparte solo con un tuo intervento.`,
+      );
+    case 'agent_report_skipped':
+      return plural(
+        n,
+        'Un rapporto pianificato non è partito: riparte solo con un tuo intervento.',
+        (c) => `${c} rapporti pianificati non sono partiti: ripartono solo con un tuo intervento.`,
       );
     case 'test':
       return 'Prova di collegamento: le notifiche di Iconweave OS arrivano qui.';

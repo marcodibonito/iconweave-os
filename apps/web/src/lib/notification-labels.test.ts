@@ -118,6 +118,8 @@ describe('tipi, gruppi e filtri', () => {
     expect(kindLabel('task_proposal_pending')).toBe('Compito proposto da decidere');
     expect(kindLabel('task_closure_pending')).toBe('Chiusura di un compito da decidere');
     expect(kindLabel('task_questions_open')).toBe('Domande di un agente senza risposta');
+    expect(kindLabel('agent_report_skipped')).toBe('Rapporto pianificato che non parte');
+    expect(NOTIFICATION_GROUP.agent_reports.text).toContain('per un motivo che puoi togliere solo tu');
     expect(kindLabel('task_heartbeat_stopped')).toBe('Battito di un compito fermo');
     expect(NOTIFICATION_GROUP.agent_tasks).toMatchObject({ field: 'agentTasksEnabled', label: 'Compiti degli agenti' });
     for (const part of ['mai il titolo', 'un’ora', 'Se decidi o rispondi prima, non parte', 'silenzio notturno']) expect(NOTIFICATION_GROUP.agent_tasks.text).toContain(part);

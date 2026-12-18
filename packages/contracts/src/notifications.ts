@@ -55,6 +55,8 @@ export const NOTIFICATION_KIND_VALUES = [
   'task_closure_pending',
   'task_questions_open',
   'task_heartbeat_stopped',
+  // rapporti pianificati che non partono (migrazione 0077): uno per serie di turni saltati per lo stesso motivo
+  'agent_report_skipped',
 ] as const;
 export type NotificationKindValue = (typeof NOTIFICATION_KIND_VALUES)[number];
 

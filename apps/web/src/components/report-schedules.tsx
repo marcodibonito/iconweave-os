@@ -7,6 +7,7 @@ import type {
   AgentReportPreflightResponse,
   AgentReportSchedulePreviewResponse,
   AgentReportScheduleResponse,
+  SchedulableReportTaskKey,
 } from '@iconweave/contracts';
 import Link from 'next/link';
 import { blockerFix, reportHref, reportTask } from '../lib/agent-report-labels';
@@ -19,9 +20,11 @@ import {
   lastTurnText,
   nextRunText,
   REPORT_ORIGIN,
+  type ReportSkipText,
   scheduleAnchor,
   scheduleConfirmMessage,
   scheduleModelText,
+  warningsTitle,
   WEEKDAY_SHORT,
   WEEKDAY_TEXT,
   weekdaysText,
@@ -29,8 +32,8 @@ import {
 } from '../lib/report-schedule-labels';
 import { FixLine } from './agent-reports';
 import { ActionForm, FormActions, SubmitButton, TextAreaField } from './form';
-import { AttentionIcon } from './icons';
-import { DataList, Notice, Pill } from './ui';
+import { AttentionIcon, ReportIcon } from './icons';
+import { DataList, EmptyState, Notice, Pill } from './ui';
 
 type ScheduleAction = (form: FormData) => Promise<FormState | undefined>;
 
@@ -65,7 +68,7 @@ function Warnings({ codes, preflight }: { codes: AgentReportScheduleResponse['wa
   return (
     <div className="report-blockers" role="status">
       <p className="report-blockers-title">
-        <AttentionIcon size={16} /> Oggi il rapporto non partirebbe: il turno lo segnerà come non riuscito finché non lo sistemi.
+        <AttentionIcon size={16} /> {warningsTitle(codes)}
       </p>
       <ul className="report-blockers-list">
         {codes.map((code) => (
@@ -75,6 +78,51 @@ function Warnings({ codes, preflight }: { codes: AgentReportScheduleResponse['wa
         ))}
       </ul>
     </div>
+  );
+}
+
+/** Che cosa fare per un turno saltato, con i rimandi alle pagine dove si fa. */
+function SkipAdvice({ skip }: { skip: ReportSkipText }) {
+  return (
+    <p className="card-note report-skip-advice">
+      {skip.text}
+      {skip.links.map((link) => (
+        <span key={link.href}>
+          {' '}
+          <Link href={link.href}>{link.label}</Link>
+        </span>
+      ))}
+    </p>
+  );
+}
+
+/**
+ * Nella Home, al posto del rapporto di oggi che non c'è: se il turno pianificato di oggi è saltato lo dice col motivo e
+ * porta alla sua pianificazione; altrimenti il rimando per chiederlo.
+ */
+export function NoReportToday({
+  title,
+  text,
+  askLabel,
+  skipped,
+}: {
+  title: string;
+  text: string;
+  askLabel: string;
+  skipped: { taskKey: SchedulableReportTaskKey; skip: ReportSkipText } | null;
+}) {
+  return (
+    <EmptyState icon={skipped ? <AttentionIcon size={24} /> : <ReportIcon size={24} />} title={title}>
+      {skipped ? (
+        <>
+          Il turno pianificato di oggi è saltato: {skipped.skip.reason}. <Link href={reportTaskCardHref(skipped.taskKey)}>Guarda la pianificazione</Link>
+        </>
+      ) : (
+        <>
+          {text} <Link href="/rapporti">{askLabel}</Link>
+        </>
+      )}
+    </EmptyState>
   );
 }
 
@@ -255,6 +303,7 @@ export function ReportSchedulePanel({
           },
         ]}
       />
+      {schedule.enabled && turn.skip && <SkipAdvice skip={turn.skip} />}
       <p className="card-note">{WINDOW_NOTE(schedule.windowMinutes)}</p>
       {schedule.enabled && <p className="card-note">{ESTIMATE_NOTE}</p>}
       <EnableBlockers schedule={schedule} />

@@ -1,11 +1,10 @@
 import { type AgentReportSkipCode, type AgentReportTaskKey, isAgentReportTaskKey } from '@iconweave/contracts';
-import { agentBudgetAllows, findModelTask, isAgentBudgetAgentKey, type ReportSchedule } from '@iconweave/core';
+import type { ReportSchedule } from '@iconweave/core';
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { AgentReportError, type AgentReportSend, requestAgentReport } from './agent-reports.js';
 import { agentReportSchedules, agentReportScheduleTurns, agentReports, organizationControls } from './generated/schema.js';
 import type { Database } from './index.js';
-import { readAgentBudgetCheck } from './agent-budget.js';
-import { agentReportMaxCost } from './agent-task-heartbeat.js';
+import { checkReportSpending } from './agent-report-spending.js';
 import { budgetLimitsFromRow, latestModelBudget } from './model-budget.js';
 
 // Pianificazione dei rapporti degli agenti (migrazione 0025), condivisa da API (lettura e modifica del proprietario) e
@@ -175,8 +174,10 @@ export type ScheduledTurnResult =
 /**
  * Turno dovuto di un compito (il giorno lo dice la regola pura `dueScheduleDate`): crea il rapporto pianificato con
  * `requestAgentReport` (riga, turno e lavoro nella stessa transazione), oppure segna il turno saltato con il motivo:
- * arresto di emergenza attivo, tetto di spesa assente, rapporto dello stesso compito in coda o in corso, agente non
- * registrato. Ripetibile: due giri (o due worker) sullo stesso turno creano al più un rapporto (indice unico).
+ * arresto di emergenza attivo, tetto di spesa assente, costo massimo che non sta nei tetti con nessuna voce del modello
+ * (`checkReportSpending`), rapporto dello stesso compito in coda o in corso, agente non registrato, niente da rivedere.
+ * Dentro la finestra il turno si riprova a ogni giro: se il motivo sparisce il rapporto parte. Ripetibile: due giri (o due
+ * worker) sullo stesso turno creano al più un rapporto (indice unico).
  */
 export async function runScheduledReportTurn(
   db: Database,
@@ -195,17 +196,11 @@ export async function runScheduledReportTurn(
   if (control?.active) return skipTurn(db, { schedule, scheduledFor, now, code: 'EMERGENCY_STOP' });
   const budgetRow = await latestModelBudget(db, organizationId);
   if (!budgetRow) return skipTurn(db, { schedule, scheduledFor, now, code: 'BUDGET_NOT_SET' });
-  // Tetto mensile dell'agente del compito (puntata 86): se il costo massimo del rapporto non ci sta più (o il tetto è
-  // zero), il turno salta col motivo invece di chiamare. Costo non calcolabile ⇒ si controlla con zero (la porta dei
-  // modelli decide comunque al momento della chiamata).
-  const agentKey = findModelTask(taskKey)?.agentKey;
-  if (isAgentBudgetAgentKey(agentKey) && isAgentReportTaskKey(taskKey)) {
-    const check = await readAgentBudgetCheck(db, { organizationId, agentKey, now });
-    if (check && check.limitEur !== null) {
-      const cost = await agentReportMaxCost(db, { organizationId, agentKey, taskKey, limits: budgetLimitsFromRow(budgetRow) });
-      const reservation = cost.state === 'ok' && cost.cost?.ok ? cost.cost.reservationEur : 0n;
-      if (!agentBudgetAllows(check, reservation)) return skipTurn(db, { schedule, scheduledFor, now, code: 'AGENT_BUDGET_REACHED' });
-    }
+  // Spesa (puntate 86 e 95): se il costo massimo del rapporto non sta nei tetti con nessuna delle voci che la porta dei
+  // modelli proverebbe, il turno salta col motivo invece di creare un rapporto che sarebbe negato.
+  if (isAgentReportTaskKey(taskKey)) {
+    const spending = await checkReportSpending(db, { organizationId, taskKey, limits: budgetLimitsFromRow(budgetRow), now });
+    if (spending.status === 'blocked') return skipTurn(db, { schedule, scheduledFor, now, code: spending.code });
   }
   try {
     const row = await requestAgentReport(db, send, { organizationId, taskKey, now, origin: 'scheduled', scheduledFor, scheduleId: schedule.id });
