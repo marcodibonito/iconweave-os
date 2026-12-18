@@ -71,6 +71,6 @@ describe('stato della chiusura proposta', () => {
   });
 
   it('il salto del battito viene dopo l’aggiornamento in corso e prima di «nulla di nuovo»', () => {
-    expect(HEARTBEAT_SKIP_CODES.slice(-3)).toEqual(['UPDATE_PENDING', 'CLOSURE_PENDING', 'NOTHING_NEW']);
+    expect(HEARTBEAT_SKIP_CODES.slice(-4)).toEqual(['UPDATE_PENDING', 'CLOSURE_PENDING', 'UPDATES_FAILING', 'NOTHING_NEW']);
   });
 });

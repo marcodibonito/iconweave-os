@@ -2758,7 +2758,7 @@ solo il modello principale, quindi può fermarsi (e avvisare) anche se la riserv
 consumato ogni giorno `AGENT_BUDGET_TOO_LOW` si alterna con `BUDGET_EXHAUSTED` e può avvisare una volta al giorno; i turni
 pianificati controllano la spesa dalla puntata 95.
 Rapporti pianificati e spesa (18/12/2026, Prompt 1 della puntata 95; punto aperto della puntata 94, baseline sezioni 8 e
-26, regole 1, 3, 6 e 9; migrazione 0077 da applicare dal proprietario; nessuna pianificazione ancora accesa, nessun avviso
+26, regole 1, 3, 6 e 9; migrazione 0077 applicata; nessuna pianificazione ancora accesa, nessun avviso
 vero; pagine vere non aperte nel browser, demo provata a 375 px): `runScheduledReportTurn` guarda la spesa prima di creare
 il rapporto. `checkReportSpending` (`packages/database/src/agent-report-spending.ts`, una fotografia `repeatable read, read
 only`) prova le voci che proverebbe la porta dei modelli, principale e poi riserva (`decideModelCall`), con il costo MASSIMO
@@ -2777,8 +2777,33 @@ migrazione 0077 (nessuna tabella nuova: 98) allarga `agent_report_schedule_turns
 briefing dice se il turno di oggi è saltato e perché (`NoReportToday`); demo in `/anteprima-stile`. Punti aperti: una
 riserva che ci sta ma con la strada non configurata nel worker fa ancora nascere un rapporto negato a ogni turno; un tetto
 corretto dopo la chiusura della finestra non ferma un avviso già in attesa.
-Prove: 5021 senza database (core 1118, governor 172, contratti 604, database 70, integrations 366, API 139, worker 197,
-interfaccia 2355), 2469 su PostgreSQL reale (database 1051, integrations 206, API 889, worker 323). Tutto il resto indicato qui
+Freno agli errori del battito (18/12/2026, Prompt 1 della puntata 96; errore osservato sul vero il 13 e 14/12/2026, undici
+`TIMEOUT` di fila di `rnd.task_update` con LM Studio; baseline sezioni 6, 24 e 26, regole 1, 3, 4 e 9; migrazione 0078 da
+applicare dal proprietario; pagine vere non aperte nel browser, demo provata a 375 px): il battito conta gli errori di fila
+di un compito. Regola pura `heartbeatFailuresInARow` in `packages/core/src/agent-task-rules.ts`: `completed` azzera, contano
+solo gli aggiornamenti (del battito e a mano) chiesti dopo l'ultima cosa del proprietario che può aver tolto la causa
+(messaggio, modifica o stato del compito, assegnazione, voce del catalogo o forzatura dell'agente, versione del battito);
+ogni codice d'esito è `counts` o `neutral` in `AGENT_TASK_UPDATE_OUTCOME_EFFECT` (`packages/contracts/src/agent-tasks.ts`,
+esaustivo a compilazione; neutri: interruzioni del worker, rifiuti col loro motivo di salto, soggetto cambiato; un codice
+sconosciuto conta). Attesa `heartbeatWaitMs`: raddoppia dopo il secondo errore (al più 24 ore in più); al terzo
+(`HEARTBEAT_FAILURES_STOP` = 3, proposti) il compito è fermo, motivo `UPDATES_FAILING` (del proprietario, avviso
+`task_heartbeat_stopped` dopo 60 minuti), scritto al giro dopo. Unica lettura `readAgentTaskUpdateFailures`
+(`packages/database/src/agent-task-failures.ts`) per giro, controllo sotto il lock (`heartbeatMayRequest`), avviso e API; il
+conto non si salva. L'aggiornamento a mano resta sempre ammesso: se riesce, il battito riparte. Il giro svuota
+`UPDATES_FAILING` e `UPDATE_PENDING` quando non valgono più. La migrazione 0078 (nessuna tabella nuova: 98) allarga
+`agent_task_heartbeat_skips_code_ck` e `notifications_agent_task_guard`. API: `failures` nello stato del battito del compito e
+nei saltati. Interfaccia: quanti errori, l'ultimo in parole col rimando al rapporto, prossimo tentativo; testi in
+`lib/agent-task-failure-labels.ts`; demo. Punti aperti: rimettere in funzione un modello fuori dal sistema (LM Studio, una
+chiave) non fa ripartire il battito da solo; se la principale è scartata e la riserva non sta nei tetti l'esito è `BUDGET_*`,
+neutro, quindi nascono ancora rapporti negati, senza costo.
+Uso vero osservato nel database il 18/12/2026 (vale su ciò che i paragrafi sopra dicono «non ancora provato»): i cinque
+agenti hanno un modello locale su LM Studio (prima, in parte, ChatGPT con l'abbonamento), il battito è acceso a un'ora, 27
+rapporti completati (briefing, sera, CTO, commento del CFO, qualificazione, smistamento, bozza, stima, parere, rassegna,
+pianificazione dei compiti, aggiornamenti), avvisi Telegram veri di consenso, errore del calendario, domande e proposte dei
+compiti. Nessun rapporto pianificato, dossier, parere sull'iniziativa, valutazione del CEO sull'offerta, catena, delega o
+verbale.
+Prove: 5041 senza database (core 1133, governor 172, contratti 607, database 70, integrations 366, API 139, worker 197,
+interfaccia 2357), 2489 su PostgreSQL reale (database 1069, integrations 206, API 890, worker 324). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

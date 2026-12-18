@@ -29,6 +29,7 @@ import {
   type AgentTaskTimelineResponse,
   type AgentTaskTakeOverRequest,
   type AgentTaskTransitionRequest,
+  type AgentTaskUpdateFailures,
   type AgentTaskUpdateRequest,
   HEARTBEAT_INTERVAL_VALUES,
   type HeartbeatIntervalValue,
@@ -44,6 +45,8 @@ import {
   isFinalAgentTaskStatus,
   isHeartbeatInterval,
   MANUAL_UPDATE_STATUSES,
+  heartbeatSkipStillValid,
+  heartbeatStoppedByFailures,
   nextHeartbeatAt,
   parseEurAmount,
   REASON_REQUIRED_STATUSES,
@@ -66,7 +69,9 @@ import {
   countAgentTaskNotes,
   countWaitingMessages,
   describeAgentTaskNotes,
+  type AgentTaskUpdateFailuresRow,
   latestWaitingMessages,
+  readAgentTaskUpdateFailures,
   listAgentTaskTimeline,
   waitingMessagesTaskFilter,
   countProposedAgentTasks,
@@ -294,13 +299,14 @@ export class AgentTasksService {
   }
 
   private async detail(organizationId: string, row: AgentTaskRow): Promise<AgentTaskDetailResponse> {
-    const [[base], history, heartbeat, skips, updates, waitingAt, closure] = await Promise.all([
+    const [[base], history, heartbeat, skips, updates, waitingAt, failuresByTask, closure] = await Promise.all([
       this.responses(organizationId, [row]),
       agentTaskHistory(this.db, organizationId, row.id),
       latestHeartbeatVersion(this.db, organizationId),
       loadHeartbeatSkips(this.db, organizationId, [row.id]),
       lastAgentTaskUpdates(this.db, organizationId, [row.id]),
       latestWaitingMessages(this.db, organizationId, [row.id]),
+      readAgentTaskUpdateFailures(this.db, organizationId, [row.id]),
       readAgentTaskClosureDetail(this.db, organizationId, row.id),
     ]);
     const status = row.status as AgentTaskStatus;
@@ -309,13 +315,20 @@ export class AgentTasksService {
     const interval = heartbeat?.enabled && heartbeat.intervalCode && isHeartbeatInterval(heartbeat.intervalCode) ? heartbeat.intervalCode : null;
     const active = interval !== null && row.heartbeatEnabled && HEARTBEAT_TASK_STATUSES.includes(status);
     const last = updates.get(row.id);
+    const failures = failuresByTask.get(row.id);
     const skip = skips[0];
     const heartbeatState: AgentTaskHeartbeatState = {
       companyEnabled: interval !== null,
       interval,
       active,
-      nextAt: active && interval ? nextHeartbeatAt(this.clock.now(), last ? new Date(last.requestedAt) : null, interval, waitingAt.get(row.id) ?? null).toISOString() : null,
-      skip: skip?.skipCode ? { code: skip.skipCode as HeartbeatSkipCodeValue, since: iso(skip.since) } : null,
+      nextAt:
+        active && interval
+          ? (nextHeartbeatAt(this.clock.now(), last ? new Date(last.requestedAt) : null, interval, waitingAt.get(row.id) ?? null, failures?.count ?? 0)?.toISOString() ??
+            null)
+          : null,
+      failures: active ? failuresOf(failures) : null,
+      // Un salto per gli errori che non vale più non si dice, anche prima che il giro svuoti la riga.
+      skip: skip?.skipCode && heartbeatSkipStillValid(skip.skipCode, failures?.count ?? 0) ? { code: skip.skipCode as HeartbeatSkipCodeValue, since: iso(skip.since) } : null,
     };
     return {
       ...(base as AgentTaskResponse),
@@ -547,6 +560,11 @@ export class AgentTasksService {
       loadHeartbeatSkips(this.db, organizationId),
       latestModelBudget(this.db, organizationId),
     ]);
+    const failing = await readAgentTaskUpdateFailures(
+      this.db,
+      organizationId,
+      skips.filter((skip) => skip.skipCode === 'UPDATES_FAILING').map((skip) => skip.agentTaskId),
+    );
     const interval = current?.intervalCode && isHeartbeatInterval(current.intervalCode) ? current.intervalCode : null;
     const limits = budgetRow ? budgetLimitsFromRow(budgetRow) : null;
     // Costo massimo di un aggiornamento per agente (voce principale, stessa regola del giro del worker).
@@ -588,7 +606,18 @@ export class AgentTasksService {
       skipped: skips.flatMap((skip) => {
         const task = titles.get(skip.agentTaskId);
         if (!task || !skip.skipCode || !HEARTBEAT_TASK_STATUSES.includes(task.status as AgentTaskStatus)) return [];
-        return [{ taskId: task.id, title: task.title, agentKey: task.agentKey as AgentTaskAgentKey, code: skip.skipCode as HeartbeatSkipCodeValue, since: iso(skip.since) }];
+        const failures = failing.get(task.id);
+        if (!heartbeatSkipStillValid(skip.skipCode, failures?.count ?? 0)) return [];
+        return [
+          {
+            taskId: task.id,
+            title: task.title,
+            agentKey: task.agentKey as AgentTaskAgentKey,
+            code: skip.skipCode as HeartbeatSkipCodeValue,
+            since: iso(skip.since),
+            failures: failuresOf(failures),
+          },
+        ];
       }),
       now: now.toISOString(),
     };
@@ -615,6 +644,17 @@ export class AgentTasksService {
     const { items, total } = await listHeartbeatVersions(this.db, { organizationId: owner.organizationId, limit: query.limit, offset: query.offset });
     return { items: items.map(versionResponse), total, limit: query.limit, offset: query.offset };
   }
+}
+
+function failuresOf(row: AgentTaskUpdateFailuresRow | undefined): AgentTaskUpdateFailures | null {
+  if (!row) return null;
+  return {
+    count: row.count,
+    stopped: heartbeatStoppedByFailures(row.count),
+    lastOutcomeCode: row.lastOutcomeCode,
+    lastReportId: row.lastReportId,
+    lastAt: row.lastAt.toISOString(),
+  };
 }
 
 function versionResponse(row: AgentTaskHeartbeatVersionRow): AgentTaskHeartbeatVersionResponse {

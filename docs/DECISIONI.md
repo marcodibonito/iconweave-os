@@ -978,9 +978,27 @@ Stato: deciso dal proprietario.
   - Quando D04 sarà decisa, `POST /actions` riceverà le richieste degli agenti con il loro token e passerà dal Governor e
     dal Tool Gateway come ogni altra azione.
 
+## Freno agli errori del battito (18 dicembre 2026)
+
+Stato: realizzata (puntata 96); migrazione 0078 da applicare.
+
+- **Contesto.** Tra il 13 e il 14 dicembre il battito ha chiesto undici volte di fila lo stesso aggiornamento, sempre
+  scaduto, ognuno di 15–20 minuti. Nulla lo fermava e nessuno avvisava. Con un modello a pagamento ogni chiamata dall'esito
+  incerto avrebbe addebitato l'intera prenotazione.
+- **Decisione.** Dopo il secondo errore di fila il battito aspetta il doppio, al terzo si ferma sul compito e avvisa dopo
+  un'ora. Riparte con un aggiornamento riuscito o con un intervento del proprietario.
+- **Conseguenze.**
+  - Le interruzioni del worker non contano come errori.
+  - Un aggiornamento chiesto a mano resta sempre possibile, anche a battito fermo.
+  - Rimettere in funzione il modello fuori dal sistema non basta: serve un messaggio, una modifica o un aggiornamento a mano.
+  - Da confermare: tre errori, il raddoppio dell'attesa, al più 24 ore in più.
+  - Punto aperto: il limite di dieci minuti per i modelli locali è stato superato (15–21 minuti), probabilmente perché il Mac
+    era in stop; la causa non è dimostrata.
+  - Punto aperto: se il modello principale è scartato e la riserva non sta nei tetti nascono ancora rapporti negati.
+
 ## Rapporti pianificati e tetti di spesa (18 dicembre 2026)
 
-Stato: realizzata (puntata 95); migrazione 0077 da applicare; nessuna pianificazione ancora accesa.
+Stato: realizzata (puntata 95); migrazione 0077 applicata; nessuna pianificazione ancora accesa.
 
 - **Contesto.** Un rapporto pianificato che non stava nei tetti nasceva lo stesso, veniva negato e avvisava come non
   riuscito a ogni turno. Il salto per il tetto dell'agente, invece, non avvisava mai.

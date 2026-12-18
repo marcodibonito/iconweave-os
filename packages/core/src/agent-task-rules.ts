@@ -134,6 +134,8 @@ export const HEARTBEAT_SKIP_CODES = [
   'UPDATE_PENDING',
   // l'agente ha proposto di chiudere e il proprietario non ha ancora deciso (puntata 91)
   'CLOSURE_PENDING',
+  // gli ultimi aggiornamenti non sono riusciti, uno di fila all'altro (puntata 96)
+  'UPDATES_FAILING',
   'NOTHING_NEW',
 ] as const;
 export type HeartbeatSkipCode = (typeof HEARTBEAT_SKIP_CODES)[number];
@@ -159,6 +161,7 @@ export const HEARTBEAT_SKIP_RESOLVER: Readonly<Record<HeartbeatSkipCode, 'owner'
   TASK_BUDGET_REACHED: 'owner',
   UPDATE_PENDING: 'other',
   CLOSURE_PENDING: 'other',
+  UPDATES_FAILING: 'owner',
   NOTHING_NEW: 'other',
 });
 
@@ -171,13 +174,63 @@ export const HEARTBEAT_STOPPED_NOTICE_MINUTES = 60;
 /** Finestra di «nulla di nuovo»: un aggiornamento completato da meno di 24 ore su un compito invariato basta. */
 export const HEARTBEAT_NOTHING_NEW_HOURS = 24;
 
+// ——— Freno agli errori ripetuti (puntata 96) ———
+
+/** Errori di fila dopo i quali il battito si ferma sul compito (proposto, da confermare). */
+export const HEARTBEAT_FAILURES_STOP = 3;
+/** Attesa in più, oltre l'intervallo, che gli errori di fila possono aggiungere al massimo (proposto, da confermare). */
+export const HEARTBEAT_FAILURES_MAX_EXTRA_HOURS = 24;
+
+/**
+ * Che cosa dice un aggiornamento finito sul conto degli errori: `completed` lo azzera (anche con controlli non superati,
+ * che sono un altro problema); `counts` è un errore che si ripeterebbe uguale; `neutral` non conta e non interrompe la fila
+ * (interruzioni del worker, rifiuti che hanno già un loro motivo di salto, soggetto cambiato). La classificazione di ogni
+ * codice d'esito sta nei contratti (`AGENT_TASK_UPDATE_OUTCOME_EFFECT`).
+ */
+export type HeartbeatUpdateEffect = 'completed' | 'counts' | 'neutral';
+
+export interface HeartbeatFinishedUpdate {
+  effect: HeartbeatUpdateEffect;
+  requestedAt: Date;
+}
+
+/**
+ * Errori di fila di un compito, dagli aggiornamenti finiti (qualunque origine, in qualunque ordine): si contano dal più
+ * recente fino al primo completato, e solo quelli chiesti DOPO `resetAt`, cioè dopo l'ultima cosa fatta dal proprietario
+ * che può aver tolto la causa (messaggio, modifica o cambio di stato del compito, modello dell'agente, versione del
+ * battito). Restituisce gli errori contati, dal più recente: quanti sono è la lunghezza.
+ */
+export function heartbeatFailuresInARow<T extends HeartbeatFinishedUpdate>(updates: readonly T[], resetAt: Date | null): T[] {
+  const failures: T[] = [];
+  for (const update of [...updates].sort((a, b) => b.requestedAt.getTime() - a.requestedAt.getTime())) {
+    if (update.effect === 'completed' || (resetAt !== null && update.requestedAt.getTime() <= resetAt.getTime())) break;
+    if (update.effect === 'counts') failures.push(update);
+  }
+  return failures;
+}
+
+/** Il battito è fermo sul compito per i troppi errori di fila. */
+export const heartbeatStoppedByFailures = (failures: number): boolean => failures >= HEARTBEAT_FAILURES_STOP;
+
+/**
+ * Attesa fra l'ultima richiesta e la successiva: l'intervallo, raddoppiato a ogni errore di fila dopo il primo
+ * (`intervallo × 2^(n-1)`), con l'attesa in più mai oltre `HEARTBEAT_FAILURES_MAX_EXTRA_HOURS`.
+ * Con la fermata a tre errori conta solo il raddoppio dopo il secondo; il tetto vale se la fermata si allontana.
+ */
+export function heartbeatWaitMs(interval: HeartbeatInterval, failures: number): number {
+  const base = heartbeatIntervalMs(interval);
+  if (failures <= 1) return base;
+  return base + Math.min(base * (2 ** (failures - 1) - 1), HEARTBEAT_FAILURES_MAX_EXTRA_HOURS * 3_600_000);
+}
+
 /**
  * Aggiornamento dovuto: nessuna richiesta prima, oppure dall'ultima richiesta (qualunque sia l'esito e l'origine) è
- * passato almeno l'intervallo. Un aggiornamento chiesto a mano conta: il battito non ne chiede un altro subito dopo.
+ * passata almeno l'attesa: l'intervallo, allungato dagli errori di fila. Un aggiornamento chiesto a mano conta: il battito
+ * non ne chiede un altro subito dopo.
  */
-export function heartbeatDue(now: Date, lastRequestedAt: Date | null, interval: HeartbeatInterval): boolean {
+export function heartbeatDue(now: Date, lastRequestedAt: Date | null, interval: HeartbeatInterval, failures = 0): boolean {
   if (lastRequestedAt === null) return true;
-  return now.getTime() - lastRequestedAt.getTime() >= heartbeatIntervalMs(interval);
+  return now.getTime() - lastRequestedAt.getTime() >= heartbeatWaitMs(interval, failures);
 }
 
 /**
@@ -191,15 +244,53 @@ export function heartbeatDueForMessage(lastRequestedAt: Date | null, latestWaiti
   return lastRequestedAt === null || latestWaitingMessageAt.getTime() > lastRequestedAt.getTime();
 }
 
-/** Battito dovuto adesso: intervallo passato, oppure un messaggio in attesa scritto dopo l'ultima richiesta. */
-export function heartbeatDueNow(now: Date, lastRequestedAt: Date | null, interval: HeartbeatInterval, latestWaitingMessageAt: Date | null = null): boolean {
-  return heartbeatDue(now, lastRequestedAt, interval) || heartbeatDueForMessage(lastRequestedAt, latestWaitingMessageAt);
+/**
+ * Il giro guarda il compito adesso: attesa passata, oppure un messaggio in attesa scritto dopo l'ultima richiesta, oppure
+ * compito fermo per gli errori: in quest'ultimo caso il giro non chiede nulla (`heartbeatMayRequest`), ma scrive subito il
+ * motivo, senza aspettare un altro intervallo.
+ */
+export function heartbeatDueNow(
+  now: Date,
+  lastRequestedAt: Date | null,
+  interval: HeartbeatInterval,
+  latestWaitingMessageAt: Date | null = null,
+  failures = 0,
+): boolean {
+  return (
+    heartbeatStoppedByFailures(failures) ||
+    heartbeatDue(now, lastRequestedAt, interval, failures) ||
+    heartbeatDueForMessage(lastRequestedAt, latestWaitingMessageAt)
+  );
 }
 
-/** Prossimo battito del compito: adesso se è già dovuto, altrimenti ultima richiesta + intervallo. */
-export function nextHeartbeatAt(now: Date, lastRequestedAt: Date | null, interval: HeartbeatInterval, latestWaitingMessageAt: Date | null = null): Date {
-  if (heartbeatDueNow(now, lastRequestedAt, interval, latestWaitingMessageAt) || lastRequestedAt === null) return now;
-  return new Date(lastRequestedAt.getTime() + heartbeatIntervalMs(interval));
+/** Il battito può chiedere un aggiornamento adesso: dovuto e non fermo per gli errori (ricontrollato sotto il lock del compito). */
+export function heartbeatMayRequest(
+  now: Date,
+  lastRequestedAt: Date | null,
+  interval: HeartbeatInterval,
+  latestWaitingMessageAt: Date | null,
+  failures: number,
+): boolean {
+  return !heartbeatStoppedByFailures(failures) && heartbeatDueNow(now, lastRequestedAt, interval, latestWaitingMessageAt, failures);
+}
+
+/**
+ * Un salto già scritto vale ancora? `UPDATES_FAILING` vale finché il conto degli errori non si azzera: la riga si svuota al
+ * giro successivo, ma chi la legge prima non la deve dire.
+ */
+export const heartbeatSkipStillValid = (code: string, failures: number): boolean => code !== 'UPDATES_FAILING' || heartbeatStoppedByFailures(failures);
+
+/** Prossimo battito del compito: adesso se è già dovuto, altrimenti ultima richiesta + attesa; null se è fermo per gli errori. */
+export function nextHeartbeatAt(
+  now: Date,
+  lastRequestedAt: Date | null,
+  interval: HeartbeatInterval,
+  latestWaitingMessageAt: Date | null = null,
+  failures = 0,
+): Date | null {
+  if (heartbeatStoppedByFailures(failures)) return null;
+  if (heartbeatDueNow(now, lastRequestedAt, interval, latestWaitingMessageAt, failures) || lastRequestedAt === null) return now;
+  return new Date(lastRequestedAt.getTime() + heartbeatWaitMs(interval, failures));
 }
 
 export interface HeartbeatNothingNewInput {

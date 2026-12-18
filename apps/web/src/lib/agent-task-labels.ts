@@ -240,6 +240,14 @@ export const HEARTBEAT_SKIP_TEXT: Readonly<Record<HeartbeatSkipCodeValue, Heartb
     text: 'L’agente propone di chiudere il compito: il battito aspetta la tua decisione. Riparte se rispondi «non ancora», scrivi un messaggio o cambi il compito.',
     links: [],
   },
+  UPDATES_FAILING: {
+    label: 'Aggiornamenti non riusciti',
+    text:
+      'Gli ultimi aggiornamenti del compito non sono riusciti, uno di fila all’altro: il battito si è fermato e non ne chiede altri. Aspettare non basta: guarda l’ultimo errore e controlla che il modello ' +
+      'dell’agente risponda (se è sul Mac, che LM Studio sia acceso e il Mac non in stop), oppure assegnane un altro. Il battito riparte se cambi il modello o il compito, se scrivi un messaggio, ' +
+      'se salvi di nuovo il battito, o se riesce un aggiornamento che chiedi a mano dalla scheda del compito. Se hai sistemato altro (una chiave, il worker), chiedi un aggiornamento a mano.',
+    links: [MODELS_LINK],
+  },
   NOTHING_NEW: {
     label: 'Nulla di nuovo',
     text: 'Dall’ultimo aggiornamento il compito non è cambiato e non ci sono note nuove (oltre le 24 ore se ne chiede comunque uno).',
@@ -254,7 +262,8 @@ export const HEARTBEAT_NOTE =
   'Il battito chiede da solo un aggiornamento agli agenti sui compiti aperti o in corso che lo hanno acceso, all’intervallo scelto. ' +
   'Salta un giro, e lo dice, quando l’arresto è attivo, la delega con cui il CEO ha aperto il compito non vale, manca il tetto di spesa o il modello, ' +
   'il costo di un aggiornamento non si calcola o non sta in uno dei tetti (per chiamata, del giorno, del mese, dell’agente, del compito), c’è già ' +
-  'un aggiornamento in corso, l’agente ha proposto di chiudere e aspetta te, o non c’è nulla di nuovo. ' +
+  'un aggiornamento in corso, l’agente ha proposto di chiudere e aspetta te, gli ultimi tre aggiornamenti non sono riusciti, o non c’è nulla di nuovo. ' +
+  'Dopo due errori di fila aspetta il doppio prima di riprovare; al terzo si ferma su quel compito finché non fai qualcosa tu. ' +
   'Se resta fermo da almeno un’ora per un motivo che puoi togliere solo tu, e il gruppo «Compiti degli agenti» è acceso nelle notifiche, arriva un avviso Telegram con il solo numero dei compiti.';
 
 export const ESTIMATE_NOTE =

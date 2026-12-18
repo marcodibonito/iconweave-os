@@ -768,6 +768,40 @@ export async function writeHeartbeatSkip(
   return rows.length > 0;
 }
 
+/**
+ * Svuota i salti che non valgono più (puntata 96): per ogni motivo, i compiti indicati. Un'istruzione sola per motivo, che
+ * non tocca nulla se la riga ha già un altro motivo.
+ */
+export async function clearStaleHeartbeatSkips(
+  db: Pick<Executor, 'update'>,
+  input: {
+    organizationId: string;
+    heartbeatVersionId: string;
+    now: Date;
+    stale: Partial<Record<HeartbeatSkipCode, readonly string[]>>;
+  },
+): Promise<void> {
+  const nowIso = input.now.toISOString();
+  for (const [code, taskIds] of Object.entries(input.stale)) {
+    if (taskIds.length === 0) continue;
+    await db
+      .update(agentTaskHeartbeatSkips)
+      .set({
+        skipCode: null,
+        since: sql`greatest(${agentTaskHeartbeatSkips.since}, ${nowIso}::timestamptz)`,
+        updatedAt: sql`greatest(${agentTaskHeartbeatSkips.updatedAt}, ${nowIso}::timestamptz)`,
+        heartbeatVersionId: input.heartbeatVersionId,
+      })
+      .where(
+        and(
+          eq(agentTaskHeartbeatSkips.organizationId, input.organizationId),
+          eq(agentTaskHeartbeatSkips.skipCode, code),
+          inArray(agentTaskHeartbeatSkips.agentTaskId, [...taskIds]),
+        ),
+      );
+  }
+}
+
 /** Compiti che il battito guarda: aperti o in corso col battito acceso. */
 export async function heartbeatTasks(db: Pick<Executor, 'select'>, organizationId: string): Promise<AgentTaskRow[]> {
   return db

@@ -319,7 +319,8 @@ describe('che cosa aspetta il proprietario', () => {
     }
     for (const code of HEARTBEAT_STOPPED_CODES) {
       await sql`update agent_task_heartbeat_skips set skip_code = ${code} where id = ${skip?.id as string}`;
-      expect(await stopped(92 * MIN), code).toHaveLength(1);
+      // `UPDATES_FAILING` vale solo finché gli errori di fila ci sono davvero: qui non ce n'è nessuno (puntata 96).
+      expect(await stopped(92 * MIN), code).toHaveLength(code === 'UPDATES_FAILING' ? 0 : 1);
     }
     // Un aggiornamento chiesto a mano: il battito non è più dovuto, la riga vecchia non dice nulla.
     await sql`insert into model_assignments (organization_id, agent_id, version, primary_entry_id, effort, created_by)

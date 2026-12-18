@@ -98,7 +98,7 @@ describe('battito', () => {
       expect(heartbeatDue(now, new Date(now.getTime() - ms + 1000), interval)).toBe(false);
       expect(heartbeatDue(now, new Date(now.getTime() - ms), interval)).toBe(true);
       const last = new Date(now.getTime() - 60_000);
-      expect(nextHeartbeatAt(now, last, interval).getTime()).toBe(ms > 60_000 ? last.getTime() + ms : now.getTime());
+      expect(nextHeartbeatAt(now, last, interval)?.getTime()).toBe(ms > 60_000 ? last.getTime() + ms : now.getTime());
       expect(heartbeatBeatsInMonth(now, interval)).toBeGreaterThanOrEqual(1);
     });
   }
