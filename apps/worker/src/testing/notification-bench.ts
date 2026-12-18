@@ -1,5 +1,5 @@
 import { NOTIFICATION_OPERATION, NOTIFIER_AGENT_KEY, TELEGRAM_CHAT_RESOURCE } from '@iconweave/contracts';
-import { type Database, sql } from '@iconweave/database';
+import { type Database, type readConnectionNotices, sql } from '@iconweave/database';
 import { changePolicy, currentPolicy, TelegramProvider, ToolGateway, type ToolProvider } from '@iconweave/integrations';
 import { FAKE_TELEGRAM_CHAT_ID, FAKE_TELEGRAM_TOKEN, FakeProvider, FakeTelegram } from '@iconweave/integrations/testing';
 import { Notifier } from '../notifications/notifier.js';
@@ -72,6 +72,7 @@ export function notifierFor(
     configured?: boolean;
     timeoutMs?: number;
     countSignals?: (organizationId: string, now: Date) => Promise<number>;
+    readConnections?: typeof readConnectionNotices;
   } = {},
 ): NotificationSetup {
   const service = options.service ?? new FakeTelegram();
@@ -95,6 +96,7 @@ export function notifierFor(
     linkBase: options.linkBase === undefined ? 'https://os.example.it' : options.linkBase,
     logger: { log: (m) => void logs.push(m), warn: (m) => void logs.push(m) },
     ...(options.countSignals ? { countSignals: options.countSignals } : {}),
+    ...(options.readConnections ? { readConnections: options.readConnections } : {}),
   });
   return { service, provider, others: { gmail, calendar }, gateway, notifier, logs };
 }
@@ -149,7 +151,7 @@ export async function setSettings(
 }
 
 /** Un'esecuzione fallita (importazione, lettura della posta, sincronizzazione), come la chiude il worker. */
-export async function failedRun(db: Database, organizationId: string, kind: 'import' | 'mail' | 'calendar'): Promise<string> {
+export async function failedRun(db: Database, organizationId: string, kind: 'import' | 'mail' | 'calendar', outcomeCode = 'NETWORK'): Promise<string> {
   const insert =
     kind === 'import'
       ? sql`insert into import_runs (organization_id, source, trigger) values (${organizationId}, 'fatture_in_cloud', 'schedule') returning id`
@@ -159,7 +161,26 @@ export async function failedRun(db: Database, organizationId: string, kind: 'imp
   const [row] = await db.execute<{ id: string }>(insert);
   const id = row?.id as string;
   const table = kind === 'import' ? 'import_runs' : kind === 'mail' ? 'mail_runs' : 'calendar_sync_runs';
-  await db.execute(sql`update ${sql.identifier(table)} set status = 'failed', outcome_code = 'NETWORK',
+  await db.execute(sql`update ${sql.identifier(table)} set status = 'failed', outcome_code = ${outcomeCode},
     message = 'Servizio non raggiungibile', finished_at = now() where id = ${id}`);
+  return id;
+}
+
+/** Un'esecuzione riuscita, che prova le credenziali (la sincronizzazione ha guardato almeno una scadenza). */
+export async function completedRun(db: Database, organizationId: string, kind: 'import' | 'mail' | 'calendar'): Promise<string> {
+  const insert =
+    kind === 'import'
+      ? sql`insert into import_runs (organization_id, source, trigger) values (${organizationId}, 'fatture_in_cloud', 'schedule') returning id`
+      : kind === 'mail'
+        ? sql`insert into mail_runs (organization_id, purpose, trigger) values (${organizationId}, 'f24', 'schedule') returning id`
+        : sql`insert into calendar_sync_runs (organization_id, trigger) values (${organizationId}, 'schedule') returning id`;
+  const [row] = await db.execute<{ id: string }>(insert);
+  const id = row?.id as string;
+  const table = kind === 'import' ? 'import_runs' : kind === 'mail' ? 'mail_runs' : 'calendar_sync_runs';
+  const window =
+    kind === 'import' ? sql`, window_from = current_date` : kind === 'mail' ? sql`, window_from = now() - interval '1 day', window_to = now(), scan_before = now()` : sql``;
+  await db.execute(sql`update ${sql.identifier(table)} set status = 'running', started_at = now()${window} where id = ${id}`);
+  await db.execute(sql`update ${sql.identifier(table)} set status = 'completed', finished_at = now()
+    ${kind === 'calendar' ? sql`, deadlines_examined = 1` : sql``} where id = ${id}`);
   return id;
 }

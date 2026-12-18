@@ -1,10 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import { NOTIFICATION_OPERATION, NOTIFIER_AGENT_KEY, TELEGRAM_CHAT_RESOURCE } from '@iconweave/contracts';
+import { CONNECTION_REFUSED_CODES, NOTIFICATION_OPERATION, NOTIFIER_AGENT_KEY, TELEGRAM_CHAT_RESOURCE } from '@iconweave/contracts';
 import {
   type AgentBudgetFacts,
   agentBudgetStatus,
   BACKUP_RPO_HOURS,
   type BudgetFacts,
+  type ConnectionNoticeFacts,
   crossedThresholds,
   deliverableNotices,
   digestDueDate,
@@ -44,9 +45,11 @@ import {
   type NotificationRow,
   readAgentBudgetUsage,
   readAgentTaskNotices,
+  readConnectionNotices,
   readModelBudgetUsage,
   readSkippedReports,
   reportNoticeFromRow,
+  safeErrorLabel,
   schema,
   sql,
 } from '@iconweave/database';
@@ -93,6 +96,8 @@ export interface NotifierOptions {
    * `loadFinanceDashboard`). Sostituibile solo nelle prove.
    */
   countSignals?: (organizationId: string, now: Date) => Promise<number>;
+  /** Collegamenti da rinnovare e tornati (predefinito: `readConnectionNotices`). Sostituibile solo nelle prove. */
+  readConnections?: typeof readConnectionNotices;
 }
 
 const UNCERTAIN_STATUSES = ['UNKNOWN', 'RECONCILING'] as const;
@@ -120,10 +125,12 @@ export class Notifier {
   readonly configured: boolean;
   readonly linkBase: string | null;
   private readonly countSignals: (organizationId: string, now: Date) => Promise<number>;
+  private readonly readConnections: typeof readConnectionNotices;
 
   constructor(options: NotifierOptions) {
     this.countSignals =
       options.countSignals ?? (async (organizationId, now) => (await loadFinanceDashboard(options.db, { organizationId, now })).signals.length);
+    this.readConnections = options.readConnections ?? readConnectionNotices;
     this.db = options.db;
     this.gateway = options.gateway;
     this.logger = options.logger;
@@ -216,6 +223,7 @@ export class Notifier {
                 digestApprovals: draft.digest?.approvalsPending ?? null,
                 digestUncertain: draft.digest?.uncertainActions ?? null,
                 digestSignals: draft.digest?.signals ?? null,
+                digestConnections: draft.digest?.connections ?? null,
                 // Spesa: numeri del tetto generale, oppure di quello dell'agente (con l'agente).
                 budgetMonth: draft.budget?.month ?? draft.agentBudget?.month ?? null,
                 budgetThreshold: draft.budget?.threshold ?? draft.agentBudget?.threshold ?? null,
@@ -310,15 +318,19 @@ export class Notifier {
       .where(and(eq(ledger.organizationId, organizationId), inArray(ledger.status, [...UNCERTAIN_STATUSES])));
     const actionable = uncertain.filter((row) => row.operationType !== NOTIFICATION_OPERATION);
     const since = await uncertainSince(tx, organizationId, actionable.map((row) => row.id));
-    const runs = await tx.execute<{ source: 'import' | 'mail' | 'calendar'; id: string; finished_at: string }>(sql`
-      select 'import' as source, id, finished_at from import_runs
+    const runs = await tx.execute<{ source: 'import' | 'mail' | 'calendar'; id: string; finished_at: string; outcome_code: string | null }>(sql`
+      select 'import' as source, id, finished_at, outcome_code from import_runs
         where organization_id = ${organizationId} and status = 'failed' and source = 'fatture_in_cloud' and finished_at >= ${cutoff}::timestamptz
       union all
-      select 'mail', id, finished_at from mail_runs
+      select 'mail', id, finished_at, outcome_code from mail_runs
         where organization_id = ${organizationId} and status = 'failed' and finished_at >= ${cutoff}::timestamptz
       union all
-      select 'calendar', id, finished_at from calendar_sync_runs
+      select 'calendar', id, finished_at, outcome_code from calendar_sync_runs
         where organization_id = ${organizationId} and status = 'failed' and finished_at >= ${cutoff}::timestamptz`);
+    // Credenziali rifiutate: non un errore per tentativo, ma lo stato del collegamento (un avviso per serie, più sotto).
+    const refusedCodes = { import: CONNECTION_REFUSED_CODES.fatture_in_cloud, mail: CONNECTION_REFUSED_CODES.mail, calendar: CONNECTION_REFUSED_CODES.calendar };
+    const failed = [...runs].filter((row) => row.outcome_code === null || !refusedCodes[row.source].includes(row.outcome_code));
+    const connections = await this.connectionFacts(tx, organizationId, cutoff);
     const stops = await tx
       .select({ id: schema.auditEvents.id, kind: schema.auditEvents.kind, createdAt: schema.auditEvents.createdAt })
       .from(schema.auditEvents)
@@ -390,6 +402,7 @@ export class Notifier {
           approvalsPending: approvals.length,
           uncertainActions: uncertain.length,
           signals: await this.signalCount(organizationId, now),
+          connections: connections?.refused.length ?? null,
         };
       }
     }
@@ -401,7 +414,7 @@ export class Notifier {
         ledgerId: row.id,
         uncertainSince: new Date(since.get(row.id) ?? row.updatedAt),
       })),
-      failedRuns: [...runs].map((row) => ({ source: row.source, runId: row.id, finishedAt: new Date(row.finished_at) })),
+      failedRuns: failed.map((row) => ({ source: row.source, runId: row.id, finishedAt: new Date(row.finished_at) })),
       emergencyStopEvents: stops.map((row) => ({
         auditEventId: row.id,
         kind: row.kind === 'emergency_stop_activated' ? ('activated' as const) : ('released' as const),
@@ -421,7 +434,22 @@ export class Notifier {
       agentTasks: await readAgentTaskNotices(tx, { organizationId, now }),
       // Rapporti pianificati che non partono per un motivo che toglie solo il proprietario (migrazione 0077).
       skippedReports: await readSkippedReports(tx, { organizationId, cutoff }),
+      // Collegamenti con le credenziali rifiutate, o tornati a funzionare (migrazione 0079).
+      connections,
     };
+  }
+
+  /**
+   * Collegamenti da rinnovare e tornati, oppure null se la lettura non riesce: gli altri avvisi e il riepilogo partono lo
+   * stesso. Dentro un savepoint, così un errore SQL non rompe la transazione del giro.
+   */
+  private async connectionFacts(tx: Transaction, organizationId: string, cutoff: string): Promise<ConnectionNoticeFacts | null> {
+    try {
+      return await tx.transaction((savepoint) => this.readConnections(savepoint, { organizationId, cutoff }));
+    } catch (error) {
+      this.logger.warn(`Notifiche: stato dei collegamenti non letto (${safeErrorLabel(error)}); nessun avviso su di loro in questo giro.`);
+      return null;
+    }
   }
 
   /**

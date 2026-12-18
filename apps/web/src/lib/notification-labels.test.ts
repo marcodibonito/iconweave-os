@@ -125,6 +125,14 @@ describe('tipi, gruppi e filtri', () => {
     for (const part of ['mai il titolo', 'un’ora', 'Se decidi o rispondi prima, non parte', 'silenzio notturno']) expect(NOTIFICATION_GROUP.agent_tasks.text).toContain(part);
   });
 
+  it('collegamenti: due tipi in parole, un avviso per serie di rifiuti e uno al ritorno', () => {
+    expect(kindLabel('connection_refused')).toBe('Collegamento da rinnovare');
+    expect(kindLabel('connection_restored')).toBe('Collegamento tornato a funzionare');
+    expect(NOTIFICATION_GROUP.failures.text).toContain('non uno per tentativo');
+    expect(linkTarget('/impostazioni#collegamenti')).toEqual({ href: '/impostazioni#collegamenti', label: 'Impostazioni · Collegamenti' });
+    expect(linkTarget('/impostazioni#altro')).toBeNull();
+  });
+
   it("l'arresto di emergenza non dipende dall'interruttore degli errori: lo dice", () => {
     expect(NOTIFICATION_GROUP.failures.text).toContain('arriva sempre');
   });
@@ -203,10 +211,13 @@ describe('messaggio, riepilogo e rimandi', () => {
   });
 
   it('riepilogo: i conteggi, e i segnali «non calcolati» se mancano', () => {
-    const lines = digestLines({ dueToday: 2, overdue: 1, approvalsPending: 0, uncertainActions: 3, signals: null });
+    const lines = digestLines({ dueToday: 2, overdue: 1, approvalsPending: 0, uncertainActions: 3, signals: null, connections: null });
     expect(lines).toContain('Scadenze di oggi: 2');
     expect(lines).toContain('Segnali del cruscotto: non calcolati (riga non inviata)');
-    expect(digestLines({ dueToday: 0, overdue: 0, approvalsPending: 0, uncertainActions: 0, signals: 4 })).toContain('Segnali del cruscotto: 4');
+    expect(digestLines({ dueToday: 0, overdue: 0, approvalsPending: 0, uncertainActions: 0, signals: 4, connections: 0 })).toContain('Segnali del cruscotto: 4');
+    // collegamenti da rinnovare: la riga c'è solo se ce ne sono, come nel messaggio
+    expect(lines.join()).not.toContain('Collegamenti');
+    expect(digestLines({ dueToday: 0, overdue: 0, approvalsPending: 0, uncertainActions: 0, signals: 4, connections: 2 })).toContain('Collegamenti da rinnovare: 2');
   });
 
   it('ogni pagina a cui portano i messaggi ha un nome; niente indirizzi esterni', () => {

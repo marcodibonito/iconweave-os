@@ -1,5 +1,6 @@
 import { type ListResponse, type MailSendConnectionResponse, OUTBOUND_EMAIL_ORIGINS, OUTBOUND_EMAIL_STATE_FILTERS, type OutboundEmailResponse } from '@iconweave/contracts';
 import Link from 'next/link';
+import { ConnectionBanner } from '../../../components/connections';
 import { LiveTopics } from '../../../components/live-updates';
 import { MailIcon } from '../../../components/icons';
 import { MailTabs } from '../../../components/mail';
@@ -7,6 +8,7 @@ import { OutboundEmailsTable, SendConnectionStatus } from '../../../components/o
 import { ButtonLink, Card, EmptyState, FilterLinks, Notice, PageHeader, Pagination } from '../../../components/ui';
 import { WorkPage } from '../../../components/work-page';
 import { apiGet } from '../../../lib/api-data';
+import { getConnections } from '../../../lib/connection-data';
 import { apiListQuery, listHref, type ListParams, listPagination, readListParams, type SearchParams } from '../../../lib/list-params';
 import { COUNTERPARTY_FILTER_PARAMS, OUTBOUND_ORIGIN, OUTBOUND_STATE_FILTER, outboundFilters } from '../../../lib/outbound-email-labels';
 import { requireOwner } from '../../../lib/session';
@@ -25,9 +27,10 @@ export default async function OutboundEmailsPage({ searchParams }: { searchParam
   const params = readListParams(search, filters);
   // L'API non ha ricerca testuale.
   params.q = '';
-  const [emails, connection] = await Promise.all([
+  const [emails, connection, connections] = await Promise.all([
     apiGet<ListResponse<OutboundEmailResponse>>(`/outbound-emails${apiListQuery(params, filters)}`),
     apiGet<MailSendConnectionResponse>('/mail/send-connection'),
+    getConnections(),
   ]);
   if (emails.kind === 'unreachable' || emails.kind === 'not-found') return <ServiceUnavailable retryHref={BASE} />;
   const origin = params.filters.origine;
@@ -55,6 +58,7 @@ export default async function OutboundEmailsPage({ searchParams }: { searchParam
       }
     >
       <LiveTopics topics={['mail', 'approvals', 'ledger']} />
+      <ConnectionBanner connections={connections} only={['mail_send']} />
       <div className="grid">
         <Card title="Collegamento d'invio" className="span-12">
           {connection.kind === 'ok' ? (

@@ -2778,8 +2778,8 @@ briefing dice se il turno di oggi è saltato e perché (`NoReportToday`); demo i
 riserva che ci sta ma con la strada non configurata nel worker fa ancora nascere un rapporto negato a ogni turno; un tetto
 corretto dopo la chiusura della finestra non ferma un avviso già in attesa.
 Freno agli errori del battito (18/12/2026, Prompt 1 della puntata 96; errore osservato sul vero il 13 e 14/12/2026, undici
-`TIMEOUT` di fila di `rnd.task_update` con LM Studio; baseline sezioni 6, 24 e 26, regole 1, 3, 4 e 9; migrazione 0078 da
-applicare dal proprietario; pagine vere non aperte nel browser, demo provata a 375 px): il battito conta gli errori di fila
+`TIMEOUT` di fila di `rnd.task_update` con LM Studio; baseline sezioni 6, 24 e 26, regole 1, 3, 4 e 9; migrazione 0078
+applicata; pagine vere non aperte nel browser, demo provata a 375 px): il battito conta gli errori di fila
 di un compito. Regola pura `heartbeatFailuresInARow` in `packages/core/src/agent-task-rules.ts`: `completed` azzera, contano
 solo gli aggiornamenti (del battito e a mano) chiesti dopo l'ultima cosa del proprietario che può aver tolto la causa
 (messaggio, modifica o stato del compito, assegnazione, voce del catalogo o forzatura dell'agente, versione del battito);
@@ -2796,14 +2796,36 @@ nei saltati. Interfaccia: quanti errori, l'ultimo in parole col rimando al rappo
 `lib/agent-task-failure-labels.ts`; demo. Punti aperti: rimettere in funzione un modello fuori dal sistema (LM Studio, una
 chiave) non fa ripartire il battito da solo; se la principale è scartata e la riserva non sta nei tetti l'esito è `BUDGET_*`,
 neutro, quindi nascono ancora rapporti negati, senza costo.
+Collegamenti da rinnovare (18/12/2026, Prompt 1 della puntata 97; guasto osservato sul vero, dieci sincronizzazioni del
+calendario su dieci `UNAUTHORIZED` dal 25/11 al 14/12/2026; baseline sezioni 13, 22 e 24, regole 1, 3, 5, 8 e 9; migrazione
+0079 da applicare dal proprietario; nessun avviso vero ancora inviato; pagine vere non aperte nel browser, demo provata a 375
+px): un servizio che rifiuta le credenziali è un solo guasto, non un errore per tentativo. Regola pura `connectionHealth` in
+`packages/core/src/connection-rules.ts` per `calendar`, `mail` (lead e F24, stesso token), `fatture_in_cloud`, `mail_send` e
+`fic_write`: `to_renew` se l'ultimo esito che conta è un rifiuto (con primo rifiuto della serie, tentativi, ultimo codice,
+ultimo successo), `working`, `unknown`; mai salvato, nessuna chiamata di prova. Codici classificati `refused|neutral` in
+`packages/contracts/src/connections.ts`, esaustivi a compilazione (rifiuti: `UNAUTHORIZED`, `FORBIDDEN`, `MAILBOX_MISMATCH`,
+`CALENDAR_NOT_FOUND`; per `fic_write` solo `UNAUTHORIZED`, perché il 403 può riguardare un tipo di documento; una
+sincronizzazione del calendario senza scadenze non prova nulla). Unica lettura `readConnectionHealth`
+(`packages/database/src/connection-health.ts`) da esecuzioni e registro, usata da avvisi, riepilogo e API. Avvisi nel gruppo
+`failures`: `connection_refused` (`connection-refused:<collegamento>:<primo rifiuto>`, uno per serie, anche se iniziata prima
+delle 24 ore) e `connection_restored` (solo se il rifiuto era stato inviato); un rifiuto non genera più `import_failed`,
+`mail_failed` né `calendar_failed`; testi col solo conteggio, link `/impostazioni#collegamenti`. La migrazione 0079 (nessuna
+tabella nuova: 98) aggiunge `notifications.digest_connections` (riga del riepilogo, solo se maggiore di zero), il trigger
+`notifications_connection_guard` e l'indice parziale `external_action_ledger_connection_idx`. API `GET /connections` (sotto
+`OwnerSessionGuard`). Interfaccia: riga in «Da guardare» della Home, elenco in `/impostazioni#collegamenti`, fascia in
+`/calendario`, `/calendario/sincronizzazioni`, `/posta/letture`, `/posta/inviate` e `/fatture/importazioni`, con che cosa è
+fermo, da quando, causa possibile e comandi da lanciare nel proprio terminale; testi in `lib/connection-labels.ts`,
+componenti in `components/connections.tsx`; demo. Cause di Google corrette nei messaggi e in `.env.example`: un progetto
+«Esterno» in prova dà permessi di 7 giorni, il cambio della password vale solo per Gmail. Punti aperti: invio e scrittura non
+hanno tentativi pianificati, quindi dopo il rinnovo restano «da rinnovare» fino al primo uso riuscito.
 Uso vero osservato nel database il 18/12/2026 (vale su ciò che i paragrafi sopra dicono «non ancora provato»): i cinque
 agenti hanno un modello locale su LM Studio (prima, in parte, ChatGPT con l'abbonamento), il battito è acceso a un'ora, 27
 rapporti completati (briefing, sera, CTO, commento del CFO, qualificazione, smistamento, bozza, stima, parere, rassegna,
 pianificazione dei compiti, aggiornamenti), avvisi Telegram veri di consenso, errore del calendario, domande e proposte dei
 compiti. Nessun rapporto pianificato, dossier, parere sull'iniziativa, valutazione del CEO sull'offerta, catena, delega o
 verbale.
-Prove: 5041 senza database (core 1133, governor 172, contratti 607, database 70, integrations 366, API 139, worker 197,
-interfaccia 2357), 2489 su PostgreSQL reale (database 1069, integrations 206, API 890, worker 324). Tutto il resto indicato qui
+Prove: 5068 senza database (core 1144, governor 172, contratti 610, database 70, integrations 368, API 139, worker 197,
+interfaccia 2368), 2510 su PostgreSQL reale (database 1079, integrations 206, API 892, worker 333). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

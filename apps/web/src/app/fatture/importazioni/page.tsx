@@ -1,5 +1,6 @@
 import { type FicConnectionResponse, type FicWriteConnectionResponse, IMPORT_STATUSES, type ImportRunResponse, type ListResponse } from '@iconweave/contracts';
 import Link from 'next/link';
+import { ConnectionBanner } from '../../../components/connections';
 import { LiveTopics } from '../../../components/live-updates';
 import { FicWriteStatus } from '../../../components/fic-payments';
 import { InvoiceIcon } from '../../../components/icons';
@@ -7,6 +8,7 @@ import { ConnectionStatus, ImportButton, ImportRunsTable, ImportStatusPill, impo
 import { Card, DataList, EmptyState, FilterLinks, Notice, PageHeader, Pagination } from '../../../components/ui';
 import { WorkPage } from '../../../components/work-page';
 import { apiGet } from '../../../lib/api-data';
+import { getConnections } from '../../../lib/connection-data';
 import { formatDateTime } from '../../../lib/format';
 import { IMPORT_STATUS, IMPORT_TRIGGER } from '../../../lib/invoice-labels';
 import { apiListQuery, type FilterSpec, listHref, type ListParams, listPagination, readListParams, type SearchParams } from '../../../lib/list-params';
@@ -23,10 +25,11 @@ export default async function ImportsPage({ searchParams }: { searchParams: Prom
   const owner = await requireOwner();
   if (!owner) return <ServiceUnavailable retryHref={BASE} />;
   const params = readListParams(await searchParams, FILTERS);
-  const [runs, connection, ficWrite] = await Promise.all([
+  const [runs, connection, ficWrite, connections] = await Promise.all([
     apiGet<ListResponse<ImportRunResponse>>(`/imports${apiListQuery(params, FILTERS)}&source=fatture_in_cloud`),
     apiGet<FicConnectionResponse>('/imports/fatture-in-cloud/connection'),
     apiGet<FicWriteConnectionResponse>('/fic/write-connection'),
+    getConnections(),
   ]);
   if (runs.kind === 'unreachable' || runs.kind === 'not-found') return <ServiceUnavailable retryHref={BASE} />;
   const activeRun = connection.kind === 'ok' ? connection.data.activeRun : null;
@@ -45,7 +48,8 @@ export default async function ImportsPage({ searchParams }: { searchParams: Prom
         />
       }
     >
-      <LiveTopics topics={['imports']} />
+      <LiveTopics topics={['imports', 'ledger']} />
+      <ConnectionBanner connections={connections} only={['fatture_in_cloud', 'fic_write']} />
       <div className="grid">
         <Card title="Collegamento a Fatture in Cloud" className="span-7">
           {connection.kind === 'ok' ? (

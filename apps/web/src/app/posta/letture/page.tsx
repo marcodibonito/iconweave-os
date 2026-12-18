@@ -1,10 +1,12 @@
 import { type ListResponse, MAIL_PURPOSES, MAIL_RUN_STATUSES, type MailConnectionResponse, type MailRunResponse } from '@iconweave/contracts';
+import { ConnectionBanner } from '../../../components/connections';
 import { LiveTopics } from '../../../components/live-updates';
 import { MailIcon } from '../../../components/icons';
 import { MailRunsTable, MailTabs, ReadButton, ReadStatus } from '../../../components/mail';
 import { Card, EmptyState, FilterLinks, Notice, PageHeader, Pagination } from '../../../components/ui';
 import { WorkPage } from '../../../components/work-page';
 import { apiGet } from '../../../lib/api-data';
+import { getConnections } from '../../../lib/connection-data';
 import { apiListQuery, type FilterSpec, listHref, type ListParams, listPagination, readListParams, type SearchParams } from '../../../lib/list-params';
 import { MAIL_PURPOSE, MAIL_RUN_STATUS } from '../../../lib/mail-labels';
 import { requireOwner } from '../../../lib/session';
@@ -23,9 +25,10 @@ export default async function MailReadsPage({ searchParams }: { searchParams: Pr
   const owner = await requireOwner();
   if (!owner) return <ServiceUnavailable retryHref={BASE} />;
   const params = readListParams(await searchParams, FILTERS);
-  const [runs, connection] = await Promise.all([
+  const [runs, connection, connections] = await Promise.all([
     apiGet<ListResponse<MailRunResponse>>(`/mail/imports${apiListQuery(params, FILTERS)}`),
     apiGet<MailConnectionResponse>('/mail/connection'),
+    getConnections(),
   ]);
   if (runs.kind === 'unreachable' || runs.kind === 'not-found') return <ServiceUnavailable retryHref={BASE} />;
   const activeRuns = connection.kind === 'ok' ? connection.data.reads.flatMap((read) => (read.activeRun ? [read.activeRun] : [])) : [];
@@ -45,6 +48,7 @@ export default async function MailReadsPage({ searchParams }: { searchParams: Pr
       }
     >
       <LiveTopics topics={['mail']} />
+      <ConnectionBanner connections={connections} only={['mail']} />
       {activeRuns.length > 0 && (
         <Notice tone="info">
           {activeRuns.length === 1 ? 'Una lettura è' : 'Due letture sono'} in coda o in corso: la pagina si aggiorna da sola quando cambia qualcosa.

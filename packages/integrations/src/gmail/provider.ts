@@ -429,7 +429,7 @@ export class GmailProvider implements ToolProvider {
       if (code === 'invalid_grant') {
         throw new ProviderError(
           'UNAUTHORIZED',
-          'Google ha rifiutato il token di aggiornamento di Gmail (scaduto dopo sei mesi senza uso, revocato o ' +
+          'Google ha rifiutato il token di aggiornamento di Gmail (scaduto, revocato, limitato da un amministratore o ' +
             'invalidato dal cambio della password): ripeti il consenso con pnpm mail:setup.',
           true,
         );

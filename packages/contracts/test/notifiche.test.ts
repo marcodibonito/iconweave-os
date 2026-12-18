@@ -63,7 +63,7 @@ describe('avviso della forzatura dei modelli in scadenza', () => {
   it('tipo e gruppo nuovi; preferenza facoltativa: assente ⇒ resta il valore salvato', () => {
     expect(NOTIFICATION_KIND_VALUES).toContain('model_override_expiring');
     expect(NOTIFICATION_GROUP_VALUES).toContain('model_overrides');
-    for (const kind of ['task_proposal_pending', 'task_closure_pending', 'task_questions_open', 'task_heartbeat_stopped', 'agent_report_skipped']) expect(NOTIFICATION_KIND_VALUES).toContain(kind);
+    for (const kind of ['task_proposal_pending', 'task_closure_pending', 'task_questions_open', 'task_heartbeat_stopped', 'agent_report_skipped', 'connection_refused', 'connection_restored']) expect(NOTIFICATION_KIND_VALUES).toContain(kind);
     expect(NOTIFICATION_GROUP_VALUES).toContain('agent_tasks');
     const base = {
       expectedVersion: 1,

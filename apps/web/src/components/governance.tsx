@@ -5,6 +5,7 @@ import type {
   CapabilityResponse,
   DecisionOutcome,
   EmergencyStopResponse,
+  ConnectionsResponse,
   FicWriteConnectionResponse,
   LedgerStatus,
   ModelConnectionResponse,
@@ -26,6 +27,7 @@ import {
   ruleText,
   UNREGISTERED_OPERATION_LABEL,
 } from '../lib/governance-labels';
+import { ConnectionList } from './connections';
 import { CHATGPT_NOTE, chatgptHonestStatus, CLAUDE_PLAN_NOTE, modelRoutesSummary, ROUTE_TEXT } from '../lib/model-labels';
 import { connectionHeadline } from '../lib/notification-labels';
 import { ficWriteConnectionLines } from '../lib/fic-payment-labels';
@@ -361,16 +363,25 @@ export function HonestStatus({
   telegram,
   models,
   ficWrite,
+  connections,
 }: {
   telegram?: NotificationConnectionResponse | null;
   models?: ModelConnectionResponse | null;
   ficWrite?: FicWriteConnectionResponse | null;
+  /** Collegamenti da rinnovare (puntata 97); null se non si legge, assente nell'anteprima dello stile. */
+  connections?: ConnectionsResponse | null;
 }) {
   const headline = telegram ? connectionHeadline(telegram) : null;
   const ficLines = ficWrite ? ficWriteConnectionLines(ficWrite) : null;
   const chatgpt = chatgptHonestStatus(models);
   return (
     <ul className="gov-honest">
+      {connections !== undefined && (
+        <li>
+          <strong>Le credenziali valgono ancora?</strong> Lo dicono gli ultimi usi registrati, non una prova fatta adesso.
+          <ConnectionList connections={connections} />
+        </li>
+      )}
       <li>
         <strong>Cinque collegamenti esterni, tutti tramite il Tool Gateway.</strong> Ognuno funziona solo con le chiavi nel .env
         del worker e il permesso dell&apos;agente; se e come sono collegati lo dice la pagina di ciascuno (per le notifiche anche qui).

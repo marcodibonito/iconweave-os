@@ -1,10 +1,12 @@
 import { CALENDAR_SYNC_STATUSES, type CalendarConnectionResponse, type CalendarSyncRunResponse, type ListResponse } from '@iconweave/contracts';
+import { ConnectionBanner } from '../../../components/connections';
 import { LiveTopics } from '../../../components/live-updates';
 import { CalendarRunsTable, CalendarTabs, ConnectionStatus, SyncButton } from '../../../components/calendar';
 import { CalendarIcon } from '../../../components/icons';
 import { Card, EmptyState, FilterLinks, Notice, PageHeader, Pagination } from '../../../components/ui';
 import { WorkPage } from '../../../components/work-page';
 import { apiGet } from '../../../lib/api-data';
+import { getConnections } from '../../../lib/connection-data';
 import { CALENDAR_SYNC_STATUS } from '../../../lib/calendar-labels';
 import { apiListQuery, type FilterSpec, listHref, type ListParams, listPagination, readListParams, type SearchParams } from '../../../lib/list-params';
 import { requireOwner } from '../../../lib/session';
@@ -20,9 +22,10 @@ export default async function CalendarRunsPage({ searchParams }: { searchParams:
   const owner = await requireOwner();
   if (!owner) return <ServiceUnavailable retryHref={BASE} />;
   const params = readListParams(await searchParams, FILTERS);
-  const [runs, connection] = await Promise.all([
+  const [runs, connection, connections] = await Promise.all([
     apiGet<ListResponse<CalendarSyncRunResponse>>(`/calendar/sync-runs${apiListQuery(params, FILTERS)}`),
     apiGet<CalendarConnectionResponse>('/calendar/connection'),
+    getConnections(),
   ]);
   if (runs.kind === 'unreachable' || runs.kind === 'not-found') return <ServiceUnavailable retryHref={BASE} />;
   const activeRun = connection.kind === 'ok' ? connection.data.activeRun : null;
@@ -42,6 +45,7 @@ export default async function CalendarRunsPage({ searchParams }: { searchParams:
       }
     >
       <LiveTopics topics={['calendar']} />
+      <ConnectionBanner connections={connections} only={['calendar']} />
       {activeRun && (
         <Notice tone="info">
           Sincronizzazione {activeRun.status === 'running' ? 'in corso' : 'in coda'}: la pagina si aggiorna da sola quando cambia qualcosa.

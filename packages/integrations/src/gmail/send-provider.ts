@@ -202,8 +202,8 @@ class TokenSource {
       if (code === 'invalid_grant') {
         throw new ProviderError(
           'UNAUTHORIZED',
-          `Google ha rifiutato il token di aggiornamento (${this.kind === 'send' ? 'invio' : 'lettura'}): scaduto, revocato o ` +
-            `invalidato dal cambio della password. Ripeti il consenso con ${setup}.`,
+          `Google ha rifiutato il token di aggiornamento (${this.kind === 'send' ? 'invio' : 'lettura'}): scaduto, revocato, ` +
+            `limitato da un amministratore o invalidato dal cambio della password. Ripeti il consenso con ${setup}.`,
           true,
         );
       }
