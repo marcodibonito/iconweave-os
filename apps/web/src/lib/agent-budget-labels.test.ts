@@ -82,7 +82,7 @@ describe('parole del tetto per agente', () => {
     expect(BUDGET_DENY_TITLE.BUDGET_AGENT_MONTH_EXCEEDED).toBe('Tetto dell’agente raggiunto');
     expect(BUDGET_DENY_FIX.BUDGET_AGENT_MONTH_EXCEEDED).toMatch(/Gli altri agenti continuano/);
     expect(HEARTBEAT_SKIP_TEXT.AGENT_BUDGET_REACHED).toMatchObject({ links: [{ href: '/impostazioni/modelli/spesa#tetto-agenti' }] });
-    expect(SKIP_TEXT.AGENT_BUDGET_REACHED).toMatch(/tetto del mese dell’agente/);
+    expect(SKIP_TEXT.AGENT_BUDGET_REACHED.reason).toMatch(/tetto del mese dell’agente/);
     const reason = blockerReason('BUDGET_AGENT_MONTH_EXCEEDED', { steps: [], runningChainId: null, agentsOverBudget: ['cfo', 'rnd'] });
     expect(reason.text).toMatch(/CFO, R&D/);
     expect(reason.links[0]?.href).toBe('/impostazioni/modelli/spesa#tetto-agenti');

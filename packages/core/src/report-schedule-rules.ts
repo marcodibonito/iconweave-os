@@ -130,3 +130,86 @@ export function scheduleMonthEstimate(maxCallCostEur: bigint | null, remainingRu
   if (maxCallCostEur === null || !Number.isInteger(remainingRuns) || remainingRuns < 0) return null;
   return maxCallCostEur * BigInt(remainingRuns);
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// Motivi dei turni saltati e serie di salti (puntata 95)
+// ---------------------------------------------------------------------------------------------------------------
+
+/** Motivi di un turno saltato (gli stessi di `AGENT_REPORT_SKIP_CODES` dei contratti e del CHECK del database). */
+export const REPORT_SKIP_CODES = [
+  'BUDGET_NOT_SET',
+  'EMERGENCY_STOP',
+  'REPORT_PENDING',
+  'AGENT_MISSING',
+  'NOTHING_TO_REVIEW',
+  // tetto mensile dell'agente consumato, o a zero per scelta (puntata 86)
+  'AGENT_BUDGET_REACHED',
+  // il costo massimo del rapporto non si calcola, o supera il tetto per chiamata (puntata 95)
+  'COST_NOT_COMPUTABLE',
+  'CALL_BUDGET_EXCEEDED',
+  // tetto del mese o del giorno: si scioglie da solo al mese o al giorno dopo
+  'BUDGET_EXHAUSTED',
+  // il tetto mensile dell'agente, maggiore di zero, è più basso di un solo rapporto
+  'AGENT_BUDGET_TOO_LOW',
+] as const;
+export type ReportSkipCode = (typeof REPORT_SKIP_CODES)[number];
+
+/**
+ * Chi può far ripartire i turni, per ogni motivo. `owner`: solo il proprietario, e nessun altro avviso glielo dice ⇒ i
+ * salti avvisano. `other`: il motivo si scioglie da solo (`REPORT_PENDING`, `NOTHING_TO_REVIEW`, `BUDGET_EXHAUSTED`,
+ * `AGENT_BUDGET_REACHED` al cambio del mese), ha già il suo avviso (arresto di emergenza, soglie della spesa) o è una scelta
+ * del proprietario (tetto dell'agente a zero). Elenco chiuso: un codice nuovo non compila finché non si classifica.
+ */
+export const REPORT_SKIP_RESOLVER: Readonly<Record<ReportSkipCode, 'owner' | 'other'>> = Object.freeze({
+  BUDGET_NOT_SET: 'owner',
+  EMERGENCY_STOP: 'other',
+  REPORT_PENDING: 'other',
+  AGENT_MISSING: 'owner',
+  NOTHING_TO_REVIEW: 'other',
+  AGENT_BUDGET_REACHED: 'other',
+  COST_NOT_COMPUTABLE: 'owner',
+  CALL_BUDGET_EXCEEDED: 'owner',
+  BUDGET_EXHAUSTED: 'other',
+  AGENT_BUDGET_TOO_LOW: 'owner',
+});
+
+/** Motivi che solo il proprietario può togliere e che nessun altro avviso segnala. */
+export const REPORT_OWNER_SKIP_CODES: readonly ReportSkipCode[] = REPORT_SKIP_CODES.filter((code) => REPORT_SKIP_RESOLVER[code] === 'owner');
+
+const isOwnerSkip = (code: string | null): code is ReportSkipCode => (REPORT_OWNER_SKIP_CODES as readonly string[]).includes(code ?? '');
+
+/** Un turno come serve alla regola della serie: solo identificativi e codici. */
+export interface ReportTurnFact {
+  turnId: string;
+  scheduleId: string;
+  status: 'created' | 'skipped';
+  skipCode: string | null;
+}
+
+/** Serie di turni saltati per lo stesso motivo del proprietario. */
+export interface ReportSkipSeries {
+  /** Il primo turno della serie: con il motivo, identifica l'avviso. */
+  turnId: string;
+  code: ReportSkipCode;
+  /** Falso se sopra la serie c'è un salto che si scioglie da solo: la serie resta, ma non fa nascere un avviso. */
+  current: boolean;
+}
+
+/**
+ * Serie aperta di un compito, dai suoi turni DAL PIÙ RECENTE e dalla versione in uso della pianificazione. Il motivo è
+ * quello del proprietario più recente; la serie risale ai turni precedenti della stessa versione con lo stesso motivo. I
+ * salti che si sciolgono da soli in mezzo (o in cima) non la interrompono e non ne fanno parte; un turno creato, un altro
+ * motivo del proprietario o una versione diversa sì. Vale anche su turni compressi (solo il primo di ogni tratto di salti
+ * uguali), come li legge il database: una serie lunga un anno è una riga sola.
+ */
+export function reportSkipSeries(turns: readonly ReportTurnFact[], scheduleId: string): ReportSkipSeries | null {
+  let series: ReportSkipSeries | null = null;
+  for (const [index, turn] of turns.entries()) {
+    if (turn.scheduleId !== scheduleId || turn.status === 'created') break;
+    if (!isOwnerSkip(turn.skipCode)) continue;
+    if (series !== null && series.code !== turn.skipCode) break;
+    const current: boolean = series === null ? index === 0 : series.current;
+    series = { turnId: turn.turnId, code: turn.skipCode, current };
+  }
+  return series;
+}

@@ -2743,7 +2743,7 @@ senza battito non può soddisfarla. Un verbale di prima la vede come `added`; la
 motivi e dice di non concedere una delega né chiudere un compito per far comparire il dato.
 Battito fermo per la spesa (16/12/2026, Prompt 1 della puntata 94; punto aperto della puntata 92, baseline sezioni 6 e
 26, regole 1, 3, 6 e 9; migrazione 0076 applicata; nessun avviso vero ancora inviato; pagine vere non
-aperte nel browser, demo provata a 375 px): `heartbeatBudgetSkipCode` in `packages/core/src/agent-task-rules.ts` è l'unica
+aperte nel browser, demo provata a 375 px): `budgetSkipCode` in `packages/core/src/budget-rules.ts` (fino alla puntata 95 `heartbeatBudgetSkipCode`) è l'unica
 traduzione dal rifiuto di `decideBudget` al motivo di salto del battito (`switch` senza `default`: un codice nuovo non
 compila finché non si classifica). Tre motivi nuovi, del proprietario e quindi con l'avviso `task_heartbeat_stopped` dopo
 60 minuti: `COST_NOT_COMPUTABLE` (valuta non ammessa o strada senza tetto d'uscita con prezzo d'uscita),
@@ -2756,10 +2756,29 @@ prova confronta gli elenchi di core con CHECK e guardiano. Interfaccia: ogni mot
 con uno o più rimandi (`links` in `HEARTBEAT_SKIP_TEXT`), anche nella scheda del compito. Punti aperti: il battito guarda
 solo il modello principale, quindi può fermarsi (e avvisare) anche se la riserva ci starebbe; con il tetto del giorno
 consumato ogni giorno `AGENT_BUDGET_TOO_LOW` si alterna con `BUDGET_EXHAUSTED` e può avvisare una volta al giorno; i turni
-pianificati (`runScheduledReportTurn`) controllano solo che un tetto generale esista, così un rapporto che non ci sta nasce e
-viene negato a ogni turno, e il salto per il tetto dell'agente non avvisa.
-Prove: 5008 senza database (core 1110, governor 172, contratti 604, database 70, integrations 366, API 139, worker 197,
-interfaccia 2350), 2452 su PostgreSQL reale (database 1040, integrations 206, API 888, worker 318). Tutto il resto indicato qui
+pianificati controllano la spesa dalla puntata 95.
+Rapporti pianificati e spesa (18/12/2026, Prompt 1 della puntata 95; punto aperto della puntata 94, baseline sezioni 8 e
+26, regole 1, 3, 6 e 9; migrazione 0077 da applicare dal proprietario; nessuna pianificazione ancora accesa, nessun avviso
+vero; pagine vere non aperte nel browser, demo provata a 375 px): `runScheduledReportTurn` guarda la spesa prima di creare
+il rapporto. `checkReportSpending` (`packages/database/src/agent-report-spending.ts`, una fotografia `repeatable read, read
+only`) prova le voci che proverebbe la porta dei modelli, principale e poi riserva (`decideModelCall`), con il costo MASSIMO
+del compito (`maxCallCostEur`) e `decideBudget`: almeno una ci sta ⇒ il rapporto nasce; nessuna ⇒ turno saltato col motivo
+della prima (`budgetSkipCode`, condivisa col battito); nessuna voce ammessa ⇒ come prima, nasce e viene negato, salvo
+l'agente fermo. Tetto dell'agente a zero ⇒ sempre `AGENT_BUDGET_REACHED`. Motivi in `REPORT_SKIP_CODES` e
+`REPORT_SKIP_RESOLVER` (`packages/core/src/report-schedule-rules.ts`, esaustivo a compilazione): del proprietario
+`BUDGET_NOT_SET`, `AGENT_MISSING`, `COST_NOT_COMPUTABLE`, `CALL_BUDGET_EXCEEDED`, `AGENT_BUDGET_TOO_LOW`. Avviso
+`agent_report_skipped` (gruppo `agent_reports`, link `/rapporti`, testo fisso col solo conteggio), uno per serie: chiave
+`report-skip:<primo turno>:<motivo>`, regola pura `reportSkipSeries` (stessa versione della pianificazione, stesso motivo; i
+salti che si sciolgono da soli non la interrompono, un rapporto creato sì), lettura `readSkippedReports`
+(`packages/database/src/report-schedule-notices.ts`, turni compressi in tratti). Parte subito, col silenzio notturno. La
+migrazione 0077 (nessuna tabella nuova: 98) allarga `agent_report_schedule_turns_skip_ck`, `notifications_kind_ck` e
+`notifications_key_ck` e aggiunge `notifications_report_skip_guard`. Interfaccia: `SKIP_TEXT` in
+`lib/report-schedule-labels.ts` (motivo, che cosa fare, rimandi) nel pannello di `/rapporti`; in Home la scheda del
+briefing dice se il turno di oggi è saltato e perché (`NoReportToday`); demo in `/anteprima-stile`. Punti aperti: una
+riserva che ci sta ma con la strada non configurata nel worker fa ancora nascere un rapporto negato a ogni turno; un tetto
+corretto dopo la chiusura della finestra non ferma un avviso già in attesa.
+Prove: 5021 senza database (core 1118, governor 172, contratti 604, database 70, integrations 366, API 139, worker 197,
+interfaccia 2355), 2469 su PostgreSQL reale (database 1051, integrations 206, API 889, worker 323). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

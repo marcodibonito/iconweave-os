@@ -45,6 +45,7 @@ import {
   readAgentBudgetUsage,
   readAgentTaskNotices,
   readModelBudgetUsage,
+  readSkippedReports,
   reportNoticeFromRow,
   schema,
   sql,
@@ -418,6 +419,8 @@ export class Notifier {
       backupProblemIds: [...backups].map((row) => row.id),
       // Compiti degli agenti (migrazione 0075): proposte, chiusure, domande e battito fermo, dalle regole di chi li mostra.
       agentTasks: await readAgentTaskNotices(tx, { organizationId, now }),
+      // Rapporti pianificati che non partono per un motivo che toglie solo il proprietario (migrazione 0077).
+      skippedReports: await readSkippedReports(tx, { organizationId, cutoff }),
     };
   }
 

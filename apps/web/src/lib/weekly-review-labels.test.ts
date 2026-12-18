@@ -207,7 +207,7 @@ describe('rassegna della ricerca: compito registrato', () => {
     expect(fix.href).toBe('/iniziative');
     expect(fix.text).toContain('Nessuna iniziativa');
     expect(outcomeExplanation('NOTHING_TO_REVIEW', null, WEEKLY_REVIEW_TASK)?.title).toBe('Nessuna iniziativa da esaminare');
-    expect(SKIP_TEXT.NOTHING_TO_REVIEW).toContain('nessuna iniziativa');
+    expect(SKIP_TEXT.NOTHING_TO_REVIEW.reason).toContain('nessuna iniziativa');
     expect(WEEKLY_REVIEW_REQUEST_HREF).toBe(reportTaskCardHref(WEEKLY_REVIEW_TASK));
     expect(WEEKLY_REVIEW_REQUEST_HREF).toBe(`/rapporti?scheda=rnd.weekly_review#${scheduleAnchor(WEEKLY_REVIEW_TASK)}`);
     expect(shortOutcome(DEMO_WEEKLY_DONE)).toBe('Da guardare · 2 rischi');

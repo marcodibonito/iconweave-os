@@ -978,6 +978,24 @@ Stato: deciso dal proprietario.
   - Quando D04 sarà decisa, `POST /actions` riceverà le richieste degli agenti con il loro token e passerà dal Governor e
     dal Tool Gateway come ogni altra azione.
 
+## Rapporti pianificati e tetti di spesa (18 dicembre 2026)
+
+Stato: realizzata (puntata 95); migrazione 0077 da applicare; nessuna pianificazione ancora accesa.
+
+- **Contesto.** Un rapporto pianificato che non stava nei tetti nasceva lo stesso, veniva negato e avvisava come non
+  riuscito a ogni turno. Il salto per il tetto dell'agente, invece, non avvisava mai.
+- **Decisione.** Il turno controlla la spesa prima di creare il rapporto, con le regole della chiamata vera, modello di
+  riserva compreso, e salta solo se nessuna voce ci sta. Un avviso Telegram parte una volta per serie di salti, solo per i
+  motivi che può togliere il proprietario.
+- **Conseguenze.**
+  - Si guarda il costo massimo del rapporto, come nella richiesta a mano: con un residuo quasi finito può saltare un
+    rapporto che sarebbe costato meno.
+  - Un turno saltato per il tetto del giorno o del mese non avvisa: lo dicono `/rapporti` e la Home.
+  - Salvare di nuovo la pianificazione fa ripartire la serie, quindi anche l'avviso.
+  - Punto aperto: se la riserva ci starebbe ma la sua strada non è configurata nel worker, il rapporto nasce ancora e
+    viene negato a ogni turno.
+  - Punto aperto: un tetto corretto dopo la chiusura della finestra non ferma un avviso già in attesa.
+
 ## Battito fermo per la spesa (16 dicembre 2026)
 
 Stato: realizzata (puntata 94); migrazione 0076 applicata; nessun avviso vero ancora inviato.
@@ -991,8 +1009,7 @@ Stato: realizzata (puntata 94); migrazione 0076 applicata; nessun avviso vero an
   - Punto aperto: il battito guarda solo il modello principale e può fermarsi anche se la riserva ci starebbe.
   - Punto aperto: se il tetto del giorno si consuma ogni giorno, l'avviso del tetto dell'agente troppo basso può ripetersi
     una volta al giorno.
-  - Punto aperto: i turni pianificati dei rapporti non controllano se il rapporto sta nei tetti; nasce, viene negato e
-    avvisa come non riuscito a ogni turno.
+  - I turni pianificati dei rapporti, che non controllavano se il rapporto stesse nei tetti, lo fanno dalla puntata 95.
 
 ## Iniziativa seguita entro delega, misurata (16 dicembre 2026)
 

@@ -1,7 +1,12 @@
+import { existsSync } from 'node:fs';
+import { AGENT_REPORT_SKIP_CODES } from '@iconweave/contracts';
 import { describe, expect, it } from 'vitest';
+// Solo nella prova: chi toglie ogni motivo, dal registro vero delle regole.
+import { REPORT_SKIP_RESOLVER } from '../../../../packages/core/src/report-schedule-rules.js';
 import { prepare } from './crm-forms';
 import {
   dayText,
+  ESTIMATE_NOTE,
   estimateText,
   lastTurnText,
   nextRunText,
@@ -12,7 +17,11 @@ import {
   reportScheduleSpec,
   scheduleConfirmMessage,
   scheduleModelText,
+  SKIP_TEXT,
+  skippedTurnToday,
+  warningsTitle,
   weekdaysText,
+  WINDOW_NOTE,
 } from './report-schedule-labels';
 
 // Pianificazione dei rapporti in parole: nessun calcolo, solo i numeri dell'API tradotti.
@@ -75,12 +84,45 @@ describe('stima e modello', () => {
 
 describe('ultimo turno e origine', () => {
   it('creato con il rimando, saltato con il motivo', () => {
-    expect(lastTurnText(null)).toEqual({ text: 'Nessun turno ancora.', reportId: null });
+    expect(lastTurnText(null)).toEqual({ text: 'Nessun turno ancora.', reportId: null, skip: null });
     const base = { scheduledFor: '2026-11-18', firstAt: '2026-11-18T06:30:00.000Z', updatedAt: '2026-11-18T06:40:00.000Z' };
     expect(
       lastTurnText({ ...base, status: 'created', skipCode: null, report: { id: 'r1', status: 'queued', outcomeCode: null, reportStatus: null } }),
-    ).toEqual({ text: 'Turno di mercoledì 18 novembre: rapporto creato.', reportId: 'r1' });
+    ).toEqual({ text: 'Turno di mercoledì 18 novembre: rapporto creato.', reportId: 'r1', skip: null });
     expect(lastTurnText({ ...base, status: 'skipped', skipCode: 'EMERGENCY_STOP', report: null }).text).toContain('l’arresto di emergenza era attivo');
+  });
+
+  it('ogni motivo dice che cosa è successo e che cosa fare; chi si scioglie da solo lo dice; alzare la spesa non è mai l’unica strada', () => {
+    for (const code of AGENT_REPORT_SKIP_CODES) {
+      expect(SKIP_TEXT[code].reason, code).toBeTruthy();
+      expect(SKIP_TEXT[code].text, code).toMatch(/\.$/);
+      for (const { href } of SKIP_TEXT[code].links) expect(existsSync(new URL(`../app${href.split('#')[0]}/page.tsx`, import.meta.url)), href).toBe(true);
+    }
+    for (const code of AGENT_REPORT_SKIP_CODES) expect(/da sol[oi]/.test(SKIP_TEXT[code].text), code).toBe(REPORT_SKIP_RESOLVER[code] === 'other');
+    expect(SKIP_TEXT.CALL_BUDGET_EXCEEDED.text).toMatch(/modello meno caro, principale o di riserva/);
+    expect(SKIP_TEXT.AGENT_BUDGET_TOO_LOW.links.map((link) => link.href)).toEqual(['/impostazioni/modelli', '/impostazioni/modelli/spesa#tetto-agenti']);
+    expect(SKIP_TEXT.COST_NOT_COMPUTABLE.links.map((link) => link.href)).toEqual(['/impostazioni/modelli/catalogo', '/impostazioni/modelli']);
+  });
+
+  it('le note dicono la regola vera: costo massimo, principale o riserva, turno saltato e non rapporto negato', () => {
+    expect(ESTIMATE_NOTE).not.toContain('negato');
+    expect(ESTIMATE_NOTE).toMatch(/costo massimo, lo stesso della richiesta a mano.*principale o con la riserva.*il turno salta/);
+    expect(WINDOW_NOTE(120)).toMatch(/per 2 ore.*non sta nei tetti.*Nessun recupero/);
+    expect(warningsTitle(['BUDGET_CALL_EXCEEDED'])).toContain('salterebbe');
+    expect(warningsTitle(['EMERGENCY_STOP'])).toContain('salterebbe');
+    expect(warningsTitle(['MODEL_DATA_CLASS_DENIED'])).toContain('non riuscito');
+  });
+
+  it('turno di oggi saltato, nel giorno di Roma', () => {
+    const schedule = { taskKey: 'ceo.briefing' as const, lastTurn: { scheduledFor: '2026-11-18', status: 'skipped' as const, skipCode: 'BUDGET_NOT_SET' as const, report: null, firstAt: '', updatedAt: '' } };
+    const now = new Date('2026-11-18T09:00:00.000Z');
+    expect(skippedTurnToday([schedule], 'ceo.briefing', now)).toEqual({ taskKey: 'ceo.briefing', skip: SKIP_TEXT.BUDGET_NOT_SET });
+    // Le 23:30 UTC del 18 sono già il 19 a Roma; le 23:30 UTC del 17 sono il 18.
+    expect(skippedTurnToday([schedule], 'ceo.briefing', new Date('2026-11-18T23:30:00.000Z'))).toBeNull();
+    expect(skippedTurnToday([schedule], 'ceo.briefing', new Date('2026-11-17T23:30:00.000Z'))).not.toBeNull();
+    expect(skippedTurnToday([schedule], 'ceo.evening_report', now)).toBeNull();
+    expect(skippedTurnToday([{ ...schedule, lastTurn: { ...schedule.lastTurn, status: 'created', skipCode: null } }], 'ceo.briefing', now)).toBeNull();
+    expect(skippedTurnToday([{ ...schedule, lastTurn: null }], 'ceo.briefing', now)).toBeNull();
   });
 
   it('origine in parole', () => {

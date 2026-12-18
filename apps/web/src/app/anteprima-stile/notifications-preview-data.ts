@@ -1,5 +1,5 @@
 // Notifiche Telegram con dati dimostrativi (anteprima dello stile, solo in sviluppo): i quattro avvisi dei compiti degli
-// agenti (puntata 92) in situazioni diverse e le preferenze con il gruppo «Compiti degli agenti». Nessun dato vero.
+// agenti (puntata 92) in situazioni diverse, quello di un rapporto pianificato che non parte (puntata 95) e le preferenze con il gruppo «Compiti degli agenti». Nessun dato vero.
 import type { NotificationResponse, NotificationSettingsResponse } from '@iconweave/contracts';
 
 const sentMessage = (id: string, finishedAt: string): NotificationResponse['message'] => ({
@@ -61,6 +61,21 @@ export const DEMO_TASK_NOTICES: NotificationResponse[] = [
     maturedAt: '2026-12-14T16:00:00.000Z',
     finishedAt: '2026-12-14T16:00:03.000Z',
     message: sentMessage('00000000-0000-4000-8000-0000000a9212', '2026-12-14T16:00:03.000Z'),
+  },
+];
+
+/** Rapporti pianificati (puntata 95): un turno che non parte avvisa una volta per serie. */
+export const DEMO_REPORT_NOTICES: NotificationResponse[] = [
+  {
+    ...base,
+    id: '00000000-0000-4000-8000-0000000a9501',
+    kind: 'agent_report_skipped',
+    group: 'agent_reports',
+    linkPath: '/rapporti',
+    maturedAt: '2026-12-15T06:31:00.000Z',
+    dueAt: '2026-12-15T06:31:00.000Z',
+    finishedAt: '2026-12-15T06:31:03.000Z',
+    message: sentMessage('00000000-0000-4000-8000-0000000a9511', '2026-12-15T06:31:03.000Z'),
   },
 ];
 

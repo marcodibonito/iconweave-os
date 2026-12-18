@@ -5,11 +5,13 @@
 // report-schedule-labels.test.ts.
 import {
   AGENT_REPORT_ORIGINS,
+  type AgentReportBlocker,
   type AgentReportListItem,
   type AgentReportOrigin,
   type AgentReportScheduleEnableBlocker,
   type AgentReportScheduleEstimate,
   type AgentReportScheduleModel,
+  type AgentReportScheduleResponse,
   type AgentReportScheduleTurn,
   type AgentReportScheduleUpdate,
   agentReportSchedulePreviewQuerySchema,
@@ -17,12 +19,15 @@ import {
   type AgentReportSkipCode,
   type AgentReportTaskKey,
   isAgentReportScheduleTask,
+  MODEL_BUDGET_DENY_CODE_VALUES,
+  type SchedulableReportTaskKey,
 } from '@iconweave/contracts';
+import { isoDate, zonedParts } from './calendar';
 import { type FormSpec, text } from './crm-forms';
 import type { Label } from './crm-labels';
 import { formatDateTime } from './format';
 import type { FilterSpec } from './list-params';
-import { eurText } from './model-budget-labels';
+import { AGENT_BUDGET_HREF, eurText } from './model-budget-labels';
 import { regionPlace } from './model-labels';
 
 const TIME_ZONE = 'Europe/Rome';
@@ -106,7 +111,7 @@ export function estimateText(estimate: AgentReportScheduleEstimate): string {
 }
 
 export const ESTIMATE_NOTE =
-  'Solo informazione: nulla viene prenotato adesso. Ogni esecuzione prenota il suo costo quando parte e il tetto di spesa resta valido: se non basta, quel rapporto è negato.';
+  'Solo informazione: nulla viene prenotato adesso. Ogni esecuzione prenota il suo costo quando parte e il tetto di spesa resta valido. Prima di creare il rapporto si guarda se il suo costo massimo, lo stesso della richiesta a mano, sta nei tetti con il modello principale o con la riserva: se non ci sta con nessuno dei due, il turno salta e lo dice qui.';
 
 const MONTHS = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];
 
@@ -124,18 +129,104 @@ export function scheduleModelText(model: AgentReportScheduleModel | null): strin
 }
 
 export const WINDOW_NOTE = (minutes: number): string =>
-  `Il turno vale per ${minutes / 60} ore dall'ora scelta: se in quel tempo il rapporto non può partire (worker fermo, arresto di emergenza, tetto assente, un altro rapporto in corso), quel turno salta. Nessun recupero dei turni persi.`;
+  `Il turno vale per ${minutes / 60} ore dall'ora scelta: se in quel tempo il rapporto non può partire (worker fermo, arresto di emergenza, tetto assente, costo che non sta nei tetti, un altro rapporto in corso), quel turno salta. Se il motivo sparisce prima della fine, parte. Nessun recupero dei turni persi.`;
 
 // ——— Motivi dei salti e blocchi ———
 
-export const SKIP_TEXT: Readonly<Record<AgentReportSkipCode, string>> = {
-  BUDGET_NOT_SET: 'non c’era un tetto di spesa',
-  EMERGENCY_STOP: 'l’arresto di emergenza era attivo',
-  REPORT_PENDING: 'un altro rapporto dello stesso tipo era in coda o in preparazione',
-  AGENT_MISSING: 'l’agente non è registrato in questa azienda',
-  NOTHING_TO_REVIEW: 'non c’era nessuna iniziativa da esaminare (nessuna aperta né chiusa negli ultimi 7 giorni)',
-  AGENT_BUDGET_REACHED: 'il costo massimo del rapporto non stava più nel tetto del mese dell’agente (o il suo tetto è zero)',
+export interface ReportSkipText {
+  /** Frammento dopo «saltato,»: perché il turno è saltato. */
+  reason: string;
+  /** Che cosa fare, o come si scioglie da solo. */
+  text: string;
+  /** Pagine dove si può fare; vuoto se non c'è nulla da cambiare altrove. */
+  links: readonly { href: string; label: string }[];
+}
+
+const SPENDING_LINK = { href: '/impostazioni/modelli/spesa', label: 'Spesa dei modelli' };
+const AGENT_BUDGET_LINK = { href: AGENT_BUDGET_HREF, label: 'Tetto per agente' };
+const MODELS_LINK = { href: '/impostazioni/modelli', label: 'Modelli degli agenti' };
+const CATALOG_LINK = { href: '/impostazioni/modelli/catalogo', label: 'Catalogo dei modelli' };
+
+export const SKIP_TEXT: Readonly<Record<AgentReportSkipCode, ReportSkipText>> = {
+  BUDGET_NOT_SET: {
+    reason: 'non c’era un tetto di spesa',
+    text: 'Senza un tetto di spesa dei modelli nessun rapporto parte: salterà a ogni turno finché non ne fissi uno. Il tetto lo decidi tu.',
+    links: [SPENDING_LINK],
+  },
+  EMERGENCY_STOP: {
+    reason: 'l’arresto di emergenza era attivo',
+    text: 'Con l’arresto attivo nessun modello viene chiamato. I turni ripartono da soli quando lo rilasci.',
+    links: [{ href: '/impostazioni', label: 'Arresto di emergenza' }],
+  },
+  REPORT_PENDING: {
+    reason: 'un altro rapporto dello stesso tipo era in coda o in preparazione',
+    text: 'Non serve fare nulla: il prossimo turno parte da solo, se quel rapporto nel frattempo è finito.',
+    links: [],
+  },
+  AGENT_MISSING: {
+    reason: 'l’agente non è registrato in questa azienda',
+    text: 'Aspettare non basta: senza l’agente il rapporto non può nascere. Controlla gli agenti registrati, oppure spegni questa pianificazione.',
+    links: [{ href: '/impostazioni/agenti', label: 'Agenti e permessi' }],
+  },
+  NOTHING_TO_REVIEW: {
+    reason: 'non c’era nessuna iniziativa da esaminare (nessuna aperta né chiusa negli ultimi 7 giorni)',
+    text: 'Non serve fare nulla: il turno riparte da solo quando c’è un’iniziativa da guardare.',
+    links: [{ href: '/iniziative', label: 'Iniziative' }],
+  },
+  AGENT_BUDGET_REACHED: {
+    reason: 'il costo massimo del rapporto non stava più nel tetto del mese dell’agente (o il suo tetto è zero)',
+    text:
+      'I turni ripartono da soli il mese dopo, se non vuoi cambiare il tetto prima. Se invece il tetto dell’agente è zero, resta fermo finché non lo cambi. Gli altri agenti continuano.',
+    links: [AGENT_BUDGET_LINK],
+  },
+  COST_NOT_COMPUTABLE: {
+    reason: 'non si può dire quanto costerebbe al massimo il rapporto',
+    text:
+      'La strada del modello non accetta un limite alla risposta e la voce ha un prezzo d’uscita, oppure i prezzi non sono in euro né in dollari. ' +
+      'Aspettare non basta: correggi valuta e prezzi della voce nel catalogo (zero solo se davvero non paghi a consumo), oppure assegna all’agente un modello su un’altra strada.',
+    links: [CATALOG_LINK, MODELS_LINK],
+  },
+  CALL_BUDGET_EXCEEDED: {
+    reason: 'un solo rapporto potrebbe costare più del tetto per chiamata',
+    text: 'Aspettare non basta: scegli per l’agente un modello meno caro, principale o di riserva, oppure alza il tetto per chiamata se lo ritieni giusto.',
+    links: [MODELS_LINK, SPENDING_LINK],
+  },
+  BUDGET_EXHAUSTED: {
+    reason: 'il costo massimo del rapporto non stava in ciò che restava del tetto del giorno o del mese',
+    text: 'Non serve fare nulla: i turni ripartono da soli il giorno o il mese dopo. Se non vuoi aspettare, i tetti li decidi tu.',
+    links: [SPENDING_LINK],
+  },
+  AGENT_BUDGET_TOO_LOW: {
+    reason: 'un solo rapporto potrebbe costare più dell’intero tetto del mese dell’agente',
+    text:
+      'Nemmeno il mese nuovo basta: scegli per l’agente un modello meno caro, principale o di riserva, oppure alza il suo tetto o toglilo (resta quello generale). Gli altri agenti continuano.',
+    links: [MODELS_LINK, AGENT_BUDGET_LINK],
+  },
 };
+
+/**
+ * Ostacoli di oggi (dalla verifica preventiva) per cui il turno salterebbe senza creare il rapporto: la spesa, l'arresto e
+ * la rassegna senza iniziative. Con gli altri (modello, regione, strada) il rapporto nasce e risulta non riuscito.
+ */
+export const turnWouldSkip = (code: AgentReportBlocker): boolean =>
+  (MODEL_BUDGET_DENY_CODE_VALUES as readonly string[]).includes(code) || code === 'EMERGENCY_STOP' || code === 'NOTHING_TO_REVIEW';
+
+export const warningsTitle = (codes: readonly AgentReportBlocker[]): string =>
+  codes.some(turnWouldSkip)
+    ? 'Adesso il rapporto non partirebbe: il turno salterebbe, senza creare un rapporto.'
+    : 'Adesso il rapporto non partirebbe: il turno lo segnerebbe come non riuscito finché non lo sistemi.';
+
+/** Turno di OGGI (Roma) di un compito, solo se è saltato e il motivo si conosce; altrimenti null. */
+export function skippedTurnToday(
+  schedules: readonly Pick<AgentReportScheduleResponse, 'taskKey' | 'lastTurn'>[],
+  taskKey: string,
+  now: Date,
+): { taskKey: SchedulableReportTaskKey; skip: ReportSkipText } | null {
+  const turn = schedules.find((schedule) => schedule.taskKey === taskKey)?.lastTurn;
+  if (!isAgentReportScheduleTask(taskKey) || !turn || turn.status !== 'skipped' || turn.skipCode === null) return null;
+  if (turn.scheduledFor !== isoDate(zonedParts(now, TIME_ZONE))) return null;
+  return { taskKey, skip: SKIP_TEXT[turn.skipCode] };
+}
 
 export const ENABLE_BLOCKER_TEXT: Readonly<Record<AgentReportScheduleEnableBlocker, { text: string; href: string; linkLabel: string }>> = {
   BUDGET_NOT_SET: {
@@ -148,12 +239,13 @@ export const ENABLE_BLOCKER_TEXT: Readonly<Record<AgentReportScheduleEnableBlock
 };
 
 /** Ultimo turno in parole: creato (con il rimando al rapporto) o saltato con il motivo. */
-export function lastTurnText(turn: AgentReportScheduleTurn | null): { text: string; reportId: string | null } {
-  if (!turn) return { text: 'Nessun turno ancora.', reportId: null };
+export function lastTurnText(turn: AgentReportScheduleTurn | null): { text: string; reportId: string | null; skip: ReportSkipText | null } {
+  if (!turn) return { text: 'Nessun turno ancora.', reportId: null, skip: null };
   const day = dayText(turn.scheduledFor);
-  if (turn.status === 'created') return { text: `Turno di ${day}: rapporto creato.`, reportId: turn.report?.id ?? null };
-  const reason = turn.skipCode ? SKIP_TEXT[turn.skipCode] : 'motivo non registrato';
-  return { text: `Turno di ${day}: saltato, ${reason} (ultimo controllo ${formatDateTime(turn.updatedAt)}).`, reportId: null };
+  if (turn.status === 'created') return { text: `Turno di ${day}: rapporto creato.`, reportId: turn.report?.id ?? null, skip: null };
+  const skip = turn.skipCode ? SKIP_TEXT[turn.skipCode] : null;
+  const reason = skip?.reason ?? 'motivo non registrato';
+  return { text: `Turno di ${day}: saltato, ${reason} (motivo registrato il ${formatDateTime(turn.updatedAt)}).`, reportId: null, skip };
 }
 
 // ——— Conferma ———

@@ -41,6 +41,7 @@ export const NOTIFICATION_KIND: Record<NotificationKindValue, string> = {
   task_closure_pending: 'Chiusura di un compito da decidere',
   task_questions_open: 'Domande di un agente senza risposta',
   task_heartbeat_stopped: 'Battito di un compito fermo',
+  agent_report_skipped: 'Rapporto pianificato che non parte',
 };
 
 /** Parola di un tipo; un tipo che l'interfaccia non conosce si mostra così com'è. */
@@ -83,7 +84,7 @@ export const NOTIFICATION_GROUP: Record<
   agent_reports: {
     field: 'agentReportsEnabled',
     label: 'Rapporti pianificati',
-    text: 'Quando un rapporto partito da solo (briefing del mattino, rapporto tecnico del CTO) è pronto o non è riuscito: un avviso per rapporto, con lo stato in tre parole (nessun problema, da guardare, critico) o il motivo in un codice chiuso e il link alla sua scheda. Mai il testo scritto dal modello. I rapporti chiesti a mano non avvisano. Rispetta il silenzio notturno.',
+    text: 'Quando un rapporto partito da solo (per esempio il briefing del mattino) è pronto o non è riuscito: un avviso per rapporto, con lo stato in tre parole (nessun problema, da guardare, critico) o il motivo in un codice chiuso e il link alla sua scheda. Mai il testo scritto dal modello. Anche quando un rapporto pianificato non parte per un motivo che puoi togliere solo tu (tetto di spesa assente o troppo basso, costo non calcolabile, agente mancante): un avviso solo finché il motivo resta quello, con il solo numero. I rapporti chiesti a mano non avvisano. Rispetta il silenzio notturno.',
   },
   model_overrides: {
     field: 'modelOverridesEnabled',
