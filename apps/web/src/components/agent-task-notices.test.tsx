@@ -17,10 +17,10 @@ import { NoticesTable } from './notifications';
 // gruppo nelle preferenze.
 
 describe('domande senza risposta in /compiti', () => {
-  it('segno nella riga solo quando l’API lo dice, con il rimando alla conversazione', () => {
+  it('segno nella riga solo quando l’API lo dice, con il rimando al riquadro delle domande', () => {
     const html = renderToStaticMarkup(<AgentTaskTable items={[{ ...DEMO_TASK, questionsOpen: true }]} />);
     expect(html).toContain(QUESTIONS_OPEN_LABEL);
-    expect(html).toContain(`href="/compiti/${DEMO_TASK.id}#note"`);
+    expect(html).toContain(`href="/compiti/${DEMO_TASK.id}#domande"`);
     expect(renderToStaticMarkup(<AgentTaskTable items={[{ ...DEMO_TASK, questionsOpen: false }]} />)).not.toContain(QUESTIONS_OPEN_LABEL);
   });
 

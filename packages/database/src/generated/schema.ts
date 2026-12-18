@@ -3629,7 +3629,7 @@ export const agentTaskHeartbeatSkips = pgTable("agent_task_heartbeat_skips", {
 	unique("agent_task_heartbeat_skips_organization_id_id_uq").on(table.id, table.organizationId),
 	unique("agent_task_heartbeat_skips_task_uq").on(table.organizationId, table.agentTaskId),
 	check("agent_task_heartbeat_skips_times_ck", sql`updated_at >= since`),
-	check("agent_task_heartbeat_skips_code_ck", sql`(skip_code IS NULL) OR (skip_code = ANY (ARRAY['EMERGENCY_STOP'::text, 'DELEGATION_NOT_VALID'::text, 'BUDGET_NOT_SET'::text, 'COST_NOT_COMPUTABLE'::text, 'CALL_BUDGET_EXCEEDED'::text, 'BUDGET_EXHAUSTED'::text, 'AGENT_BUDGET_TOO_LOW'::text, 'AGENT_BUDGET_REACHED'::text, 'TASK_BUDGET_REACHED'::text, 'MODEL_NOT_ASSIGNED'::text, 'AGENT_MISSING'::text, 'UPDATE_PENDING'::text, 'CLOSURE_PENDING'::text, 'UPDATES_FAILING'::text, 'NOTHING_NEW'::text]))`),
+	check("agent_task_heartbeat_skips_code_ck", sql`(skip_code IS NULL) OR (skip_code = ANY (ARRAY['EMERGENCY_STOP'::text, 'DELEGATION_NOT_VALID'::text, 'BUDGET_NOT_SET'::text, 'COST_NOT_COMPUTABLE'::text, 'CALL_BUDGET_EXCEEDED'::text, 'BUDGET_EXHAUSTED'::text, 'AGENT_BUDGET_TOO_LOW'::text, 'AGENT_BUDGET_REACHED'::text, 'TASK_BUDGET_REACHED'::text, 'MODEL_NOT_ASSIGNED'::text, 'AGENT_MISSING'::text, 'UPDATE_PENDING'::text, 'CLOSURE_PENDING'::text, 'QUESTIONS_PENDING'::text, 'UPDATES_FAILING'::text, 'NOTHING_NEW'::text]))`),
 ]);
 
 export const commercialChains = pgTable("commercial_chains", {

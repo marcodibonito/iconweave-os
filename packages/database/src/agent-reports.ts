@@ -19,6 +19,7 @@ import {
   FINAL_AGENT_TASK_STATUSES,
   HEARTBEAT_TASK_STATUSES,
   heartbeatMayRequest,
+  heartbeatWaitsForAnswers,
   isInterruptionCode,
   type HeartbeatInterval,
   type JsonObject,
@@ -38,8 +39,9 @@ import {
   mailLeadCandidates,
   opportunities,
 } from './generated/schema.js';
-import { latestWaitingMessages } from './agent-task-conversation.js';
+import { latestHeartbeatMessages } from './agent-task-conversation.js';
 import { readAgentTaskUpdateFailures } from './agent-task-failures.js';
+import { readOpenAgentTaskQuestions } from './agent-task-questions.js';
 import { lockAndReadTaskHold } from './delegations.js';
 import type { Database } from './index.js';
 import { readOfferReviewMarginStateIn } from './offer-review-facts.js';
@@ -515,14 +517,18 @@ export async function requestAgentReportIn(tx: Transaction, send: AgentReportSen
         .where(and(eq(agentReports.organizationId, organizationId), eq(agentReports.agentTaskId, agentTaskId)))
         .orderBy(desc(agentReports.requestedAt))
         .limit(1);
-      // Un messaggio del proprietario in attesa di risposta scritto dopo l'ultima richiesta lo rende dovuto (puntata 87).
-      const waiting = await latestWaitingMessages(tx, organizationId, [agentTaskId]);
+      // Un messaggio del proprietario da leggere (in attesa di risposta, o che risponde alle domande) scritto dopo
+      // l'ultima richiesta lo rende dovuto (puntate 87 e 98).
+      const messages = await latestHeartbeatMessages(tx, organizationId, [agentTaskId]);
       // Gli errori di fila allungano l'attesa e al terzo fermano il battito (puntata 96): stessa regola del giro.
       const failures = (await readAgentTaskUpdateFailures(tx, organizationId, [agentTaskId])).get(agentTaskId)?.count ?? 0;
-      if (!heartbeatMayRequest(now, last ? new Date(last.requestedAt) : null, input.interval, waiting.get(agentTaskId) ?? null, failures)) {
+      // Domande senza risposta sullo stesso compito: si aspetta il proprietario (puntata 98), stessa regola del giro.
+      const [questions] = await readOpenAgentTaskQuestions(tx, organizationId, { taskIds: [agentTaskId] });
+      const waitsForAnswers = heartbeatWaitsForAnswers(questions);
+      if (!heartbeatMayRequest(now, last ? new Date(last.requestedAt) : null, input.interval, messages.get(agentTaskId) ?? null, failures, waitsForAnswers)) {
         throw new AgentReportError(
           'AGENT_REPORT_HEARTBEAT_NOT_DUE',
-          'L’ultimo aggiornamento del compito è recente, o gli ultimi non sono riusciti: il battito aspetta.',
+          'L’ultimo aggiornamento del compito è recente, fa domande senza risposta, o gli ultimi non sono riusciti: il battito aspetta.',
         );
       }
       heartbeatAuthor = heartbeat.createdBy;

@@ -22,6 +22,7 @@ import {
   type AgentTaskNoteListResponse,
   type AgentTaskNoteResponse,
   type AgentTaskOrigin,
+  type AgentTaskQuestionsAnswerRequest,
   type AgentTaskResponse,
   type AgentTaskStatus,
   type AgentTaskSummaryResponse,
@@ -38,6 +39,7 @@ import {
 import {
   AGENT_TASK_TRANSITIONS,
   agentTaskDaysToDeadline,
+  agentTaskOverdue,
   formatEurAmount,
   HEARTBEAT_TASK_STATUSES,
   heartbeatBeatsInMonth,
@@ -47,6 +49,7 @@ import {
   MANUAL_UPDATE_STATUSES,
   heartbeatSkipStillValid,
   heartbeatStoppedByFailures,
+  heartbeatWaitsForAnswers,
   nextHeartbeatAt,
   parseEurAmount,
   REASON_REQUIRED_STATUSES,
@@ -70,13 +73,15 @@ import {
   countWaitingMessages,
   describeAgentTaskNotes,
   type AgentTaskUpdateFailuresRow,
-  latestWaitingMessages,
+  latestHeartbeatMessages,
   readAgentTaskUpdateFailures,
   listAgentTaskTimeline,
   waitingMessagesTaskFilter,
   countProposedAgentTasks,
   countAgentTaskChildren,
   createAgentTask,
+  answerAgentTaskQuestions,
+  countOverdueAgentTasks,
   declineAgentTaskClosure,
   delegationOutcomesOfTasks,
   inArray,
@@ -93,6 +98,8 @@ import {
   loadAgentTask,
   loadHeartbeatSkips,
   pendingAgentTaskClosures,
+  overdueTaskFilter,
+  readAgentTaskQuestionTexts,
   readOpenAgentTaskQuestions,
   proposalsOfTasks,
   readAgentTaskClosureDetail,
@@ -198,6 +205,7 @@ export class AgentTasksService {
         description: row.description,
         deadline: row.deadline,
         daysToDeadline: agentTaskDaysToDeadline(row.deadline, now),
+        overdue: agentTaskOverdue(row.status as AgentTaskStatus, row.deadline, now),
         maxCostEur: row.maxCostEur,
         link: link ? { ...link, title: titles.get(link.id) ?? null } : null,
         heartbeatEnabled: row.heartbeatEnabled,
@@ -229,7 +237,7 @@ export class AgentTasksService {
   async list(owner: OwnerContext, query: AgentTaskListQuery): Promise<AgentTaskListResponse> {
     // Chiusure proposte in attesa: lo stesso insieme del riepilogo, dalla stessa regola (nessuna copia in SQL).
     const closures = query.closure === 'pending' ? await pendingAgentTaskClosures(this.db, owner.organizationId) : null;
-    // Domande senza risposta: lo stesso insieme dell'avviso Telegram.
+    // Domande senza risposta: lo stesso insieme dell'avviso Telegram e del riepilogo.
     const questions = query.questions === 'open' ? await readOpenAgentTaskQuestions(this.db, owner.organizationId) : null;
     if (closures?.length === 0 || questions?.length === 0) return { items: [], total: 0, limit: query.limit, offset: query.offset };
     const where = and(
@@ -241,6 +249,7 @@ export class AgentTasksService {
       query.parentTaskId ? eq(agentTasks.parentTaskId, query.parentTaskId) : undefined,
       closures ? inArray(agentTasks.id, closures.map((closure) => closure.taskId)) : undefined,
       questions ? inArray(agentTasks.id, questions.map((open) => open.taskId)) : undefined,
+      query.overdue === 'true' ? overdueTaskFilter(this.clock.now()) : undefined,
       query.topLevel === 'true' ? isNull(agentTasks.parentTaskId) : undefined,
     );
     const [rows, [total]] = await Promise.all([
@@ -299,16 +308,18 @@ export class AgentTasksService {
   }
 
   private async detail(organizationId: string, row: AgentTaskRow): Promise<AgentTaskDetailResponse> {
-    const [[base], history, heartbeat, skips, updates, waitingAt, failuresByTask, closure] = await Promise.all([
+    const [[base], history, heartbeat, skips, updates, messages, failuresByTask, closure, [questions]] = await Promise.all([
       this.responses(organizationId, [row]),
       agentTaskHistory(this.db, organizationId, row.id),
       latestHeartbeatVersion(this.db, organizationId),
       loadHeartbeatSkips(this.db, organizationId, [row.id]),
       lastAgentTaskUpdates(this.db, organizationId, [row.id]),
-      latestWaitingMessages(this.db, organizationId, [row.id]),
+      latestHeartbeatMessages(this.db, organizationId, [row.id]),
       readAgentTaskUpdateFailures(this.db, organizationId, [row.id]),
       readAgentTaskClosureDetail(this.db, organizationId, row.id),
+      readOpenAgentTaskQuestions(this.db, organizationId, { taskIds: [row.id] }),
     ]);
+    const questionTexts = questions ? await readAgentTaskQuestionTexts(this.db, organizationId, questions.latestReportId) : [];
     const status = row.status as AgentTaskStatus;
     const final = isFinalAgentTaskStatus(status);
     const family = await this.family(organizationId, row, (base as AgentTaskResponse).spending);
@@ -317,18 +328,26 @@ export class AgentTasksService {
     const last = updates.get(row.id);
     const failures = failuresByTask.get(row.id);
     const skip = skips[0];
+    const waitsForAnswers = heartbeatWaitsForAnswers(questions);
     const heartbeatState: AgentTaskHeartbeatState = {
       companyEnabled: interval !== null,
       interval,
       active,
       nextAt:
         active && interval
-          ? (nextHeartbeatAt(this.clock.now(), last ? new Date(last.requestedAt) : null, interval, waitingAt.get(row.id) ?? null, failures?.count ?? 0)?.toISOString() ??
-            null)
+          ? (nextHeartbeatAt(
+              this.clock.now(),
+              last ? new Date(last.requestedAt) : null,
+              interval,
+              messages.get(row.id) ?? null,
+              failures?.count ?? 0,
+              waitsForAnswers,
+            )?.toISOString() ?? null)
           : null,
       failures: active ? failuresOf(failures) : null,
-      // Un salto per gli errori che non vale più non si dice, anche prima che il giro svuoti la riga.
-      skip: skip?.skipCode && heartbeatSkipStillValid(skip.skipCode, failures?.count ?? 0) ? { code: skip.skipCode as HeartbeatSkipCodeValue, since: iso(skip.since) } : null,
+      waitsForAnswers: active && waitsForAnswers,
+      // Un salto per gli errori o per le domande che non vale più non si dice, anche prima che il giro svuoti la riga.
+      skip: skip?.skipCode && heartbeatSkipStillValid(skip.skipCode, { failures: failures?.count ?? 0, waitsForAnswers }) ? { code: skip.skipCode as HeartbeatSkipCodeValue, since: iso(skip.since) } : null,
     };
     return {
       ...(base as AgentTaskResponse),
@@ -352,6 +371,7 @@ export class AgentTasksService {
       ...family,
       canHaveChildren: row.parentTaskId === null && !final,
       closure,
+      openQuestions: questions ? { reportId: questions.latestReportId, askedAt: questions.askedAt, questions: questionTexts } : null,
     };
   }
 
@@ -490,13 +510,16 @@ export class AgentTasksService {
   /**
    * Conteggi per la voce «Compiti» e per la Home: compiti proposti dal CEO in attesa di decisione e, dalla puntata 87,
    * messaggi del proprietario in attesa di risposta (in tutto, da oltre 24 ore, e chiusi senza risposta negli ultimi 7
-   * giorni).
+   * giorni); dalla 91 le chiusure proposte, dalla 98 le domande senza risposta e i compiti scaduti.
    */
   async summary(owner: OwnerContext): Promise<AgentTaskSummaryResponse> {
-    const [proposed, messages, closures] = await Promise.all([
+    const now = this.clock.now();
+    const [proposed, messages, closures, questions, overdue] = await Promise.all([
       countProposedAgentTasks(this.db, owner.organizationId),
-      agentTaskMessageSummary(this.db, owner.organizationId, this.clock.now()),
+      agentTaskMessageSummary(this.db, owner.organizationId, now),
       pendingAgentTaskClosures(this.db, owner.organizationId),
+      readOpenAgentTaskQuestions(this.db, owner.organizationId),
+      countOverdueAgentTasks(this.db, owner.organizationId, now),
     ]);
     return {
       proposed,
@@ -504,6 +527,8 @@ export class AgentTasksService {
       waitingMessagesOverdue: messages.overdue,
       closedWithoutAnswerRecent: messages.closedRecent,
       closuresPending: closures.length,
+      questionsOpen: questions.length,
+      overdue,
     };
   }
 
@@ -547,6 +572,30 @@ export class AgentTasksService {
     }
   }
 
+  /**
+   * Risposte alle domande dell'ultimo aggiornamento (puntata 98): diventano un messaggio del proprietario. Le domande le
+   * rilegge il database, mai il client; due risposte in corsa ⇒ una sola vince, l'altra 409.
+   */
+  async answerQuestions(owner: OwnerContext, id: string, body: AgentTaskQuestionsAnswerRequest): Promise<AgentTaskNoteResponse> {
+    const task = await this.load(owner, id);
+    try {
+      const row = await answerAgentTaskQuestions(this.db, {
+        organizationId: owner.organizationId,
+        taskId: id,
+        userId: owner.userId,
+        reportId: body.reportId,
+        answers: body.answers,
+        note: body.note ?? null,
+        now: this.clock.now(),
+      });
+      if (!row) throw notFound(TASK_NOT_FOUND);
+      const [described] = await describeAgentTaskNotes(this.db, owner.organizationId, task.status as AgentTaskStatus, [row]);
+      return described as AgentTaskNoteResponse;
+    } catch (error) {
+      return mapTaskError(error);
+    }
+  }
+
   // -------------------------------------------------------------------------------------------------------------
   // Battito
   // -------------------------------------------------------------------------------------------------------------
@@ -565,6 +614,10 @@ export class AgentTasksService {
       organizationId,
       skips.filter((skip) => skip.skipCode === 'UPDATES_FAILING').map((skip) => skip.agentTaskId),
     );
+    const questions = await readOpenAgentTaskQuestions(this.db, organizationId, {
+      taskIds: skips.filter((skip) => skip.skipCode === 'QUESTIONS_PENDING').map((skip) => skip.agentTaskId),
+    });
+    const waitsForAnswers = new Set(questions.filter(heartbeatWaitsForAnswers).map((row) => row.taskId));
     const interval = current?.intervalCode && isHeartbeatInterval(current.intervalCode) ? current.intervalCode : null;
     const limits = budgetRow ? budgetLimitsFromRow(budgetRow) : null;
     // Costo massimo di un aggiornamento per agente (voce principale, stessa regola del giro del worker).
@@ -607,7 +660,7 @@ export class AgentTasksService {
         const task = titles.get(skip.agentTaskId);
         if (!task || !skip.skipCode || !HEARTBEAT_TASK_STATUSES.includes(task.status as AgentTaskStatus)) return [];
         const failures = failing.get(task.id);
-        if (!heartbeatSkipStillValid(skip.skipCode, failures?.count ?? 0)) return [];
+        if (!heartbeatSkipStillValid(skip.skipCode, { failures: failures?.count ?? 0, waitsForAnswers: waitsForAnswers.has(task.id) })) return [];
         return [
           {
             taskId: task.id,

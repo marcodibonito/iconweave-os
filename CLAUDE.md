@@ -2798,8 +2798,8 @@ chiave) non fa ripartire il battito da solo; se la principale è scartata e la r
 neutro, quindi nascono ancora rapporti negati, senza costo.
 Collegamenti da rinnovare (18/12/2026, Prompt 1 della puntata 97; guasto osservato sul vero, dieci sincronizzazioni del
 calendario su dieci `UNAUTHORIZED` dal 25/11 al 14/12/2026; baseline sezioni 13, 22 e 24, regole 1, 3, 5, 8 e 9; migrazione
-0079 da applicare dal proprietario; nessun avviso vero ancora inviato; pagine vere non aperte nel browser, demo provata a 375
-px): un servizio che rifiuta le credenziali è un solo guasto, non un errore per tentativo. Regola pura `connectionHealth` in
+0079 applicata; un avviso vero di rifiuto inviato il 18/12/2026, calendario e posta rinnovati lo stesso giorno; pagine vere
+non aperte nel browser, demo provata a 375 px): un servizio che rifiuta le credenziali è un solo guasto, non un errore per tentativo. Regola pura `connectionHealth` in
 `packages/core/src/connection-rules.ts` per `calendar`, `mail` (lead e F24, stesso token), `fatture_in_cloud`, `mail_send` e
 `fic_write`: `to_renew` se l'ultimo esito che conta è un rifiuto (con primo rifiuto della serie, tentativi, ultimo codice,
 ultimo successo), `working`, `unknown`; mai salvato, nessuna chiamata di prova. Codici classificati `refused|neutral` in
@@ -2818,14 +2818,38 @@ fermo, da quando, causa possibile e comandi da lanciare nel proprio terminale; t
 componenti in `components/connections.tsx`; demo. Cause di Google corrette nei messaggi e in `.env.example`: un progetto
 «Esterno» in prova dà permessi di 7 giorni, il cambio della password vale solo per Gmail. Punti aperti: invio e scrittura non
 hanno tentativi pianificati, quindi dopo il rinnovo restano «da rinnovare» fino al primo uso riuscito.
+Compito che aspetta il proprietario (18/12/2026, Prompt 1 della puntata 98; osservato sul vero, le stesse cinque domande di
+`rnd.task_update` in quattro aggiornamenti dal 12 al 18/12/2026; baseline sezioni 6, 16 e 26, regole 1, 3, 9 e 11;
+migrazione 0080 applicata; nessun modello vero ancora provato con le istruzioni nuove; pagine vere non
+aperte nel browser, demo provata a 375 px): con domande aperte il battito aspetta, senza limite di tempo (prima, oltre le 24
+ore di `NOTHING_NEW`, richiedeva comunque). Motivo di salto `QUESTIONS_PENDING`, dopo `CLOSURE_PENDING`, silenzioso (ha già
+l'avviso `task_questions_open`): domande aperte secondo `openAgentTaskQuestions` e compito ancora alla versione letta
+dall'aggiornamento che le fa (`heartbeatWaitsForAnswers` in `packages/core/src/agent-task-question-rules.ts`), stessa regola
+nel giro e sotto il lock (`heartbeatMayRequest`); un messaggio del proprietario o una modifica del compito fa ripartire,
+l'aggiornamento a mano resta sempre ammesso. Un messaggio che risponde a un aggiornamento con domande rende il compito dovuto
+al giro successivo, una volta sola (`latestHeartbeatMessages`). La migrazione 0080 (nessuna tabella nuova: 98) allarga solo
+`agent_task_heartbeat_skips_code_ck`. API: `POST /tasks/{id}/questions/answer` (`{reportId, answers: [{index, text}], note?}`;
+domande rilette dal rapporto salvato, un solo messaggio composto da `composeAgentTaskAnswers` in
+`packages/contracts/src/agent-task-questions.ts`, al più 4000 caratteri domande comprese; 409
+`AGENT_TASK_QUESTIONS_NOT_OPEN`, 422 `AGENT_TASK_ANSWERS_INVALID` col campo, risposte in corsa ⇒ una sola vince),
+`openQuestions`, `overdue` e `heartbeat.waitsForAnswers` nella scheda, `questionsOpen` e `overdue` nel riepilogo, filtro
+`?overdue=true`, segnale `QUESTIONS_TO_ANSWER` in `GET /agents/overview`. Dati all'agente ancora a `schemaVersion` 5: le 3
+risposte alle domande più recenti arrivano intere (prima ogni messaggio si tagliava a 800 caratteri), il totale sta in
+`AGENT_TASK_UPDATE_FACTS_MAX_BYTES` = 40000 togliendo prima gli aggiornamenti più vecchi, mai l'ultima risposta. Compito
+scaduto (`agentTaskOverdue`): attivo con la scadenza prima di oggi a Roma; è solo un segno, non ferma il battito e non
+avvisa. Interfaccia: riquadro `#domande` in cima a `/compiti/{id}` con un campo per domanda, avviso di scadenza passata,
+filtro `?scaduti=true`, due righe in «Da guardare» della Home; etichette in `lib/agent-task-questions-labels.ts`,
+componenti in `components/agent-task-questions.tsx`; demo in `/anteprima-stile`. Batteria ostile: domande e risposte ostili
+nello scenario della conversazione. Punto aperto: qualunque messaggio del proprietario chiude le domande, anche se non
+risponde.
 Uso vero osservato nel database il 18/12/2026 (vale su ciò che i paragrafi sopra dicono «non ancora provato»): i cinque
 agenti hanno un modello locale su LM Studio (prima, in parte, ChatGPT con l'abbonamento), il battito è acceso a un'ora, 27
 rapporti completati (briefing, sera, CTO, commento del CFO, qualificazione, smistamento, bozza, stima, parere, rassegna,
 pianificazione dei compiti, aggiornamenti), avvisi Telegram veri di consenso, errore del calendario, domande e proposte dei
 compiti. Nessun rapporto pianificato, dossier, parere sull'iniziativa, valutazione del CEO sull'offerta, catena, delega o
 verbale.
-Prove: 5068 senza database (core 1144, governor 172, contratti 610, database 70, integrations 368, API 139, worker 197,
-interfaccia 2368), 2510 su PostgreSQL reale (database 1079, integrations 206, API 892, worker 333). Tutto il resto indicato qui
+Prove: 5095 senza database (core 1151, governor 172, contratti 617, database 70, integrations 368, API 139, worker 199,
+interfaccia 2379), 2530 su PostgreSQL reale (database 1094, integrations 206, API 897, worker 333). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

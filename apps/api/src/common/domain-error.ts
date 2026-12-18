@@ -240,6 +240,9 @@ const statusByCode: Record<DomainErrorCode, number> = {
   AGENT_TASK_REASON_REQUIRED: 422,
   AGENT_TASK_CLOSED: 409,
   AGENT_TASK_CLOSURE_NOT_PENDING: 409,
+  // risposte alle domande (puntata 98): nessuna domanda aperta in quell'aggiornamento; risposte da correggere
+  AGENT_TASK_QUESTIONS_NOT_OPEN: 409,
+  AGENT_TASK_ANSWERS_INVALID: 422,
   AGENT_TASK_AGENT_INACTIVE: 422,
   AGENT_TASK_HEARTBEAT_VERSION_CONFLICT: 409,
   AGENT_TASK_HEARTBEAT_INVALID: 422,

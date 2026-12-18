@@ -13,7 +13,7 @@ import {
   describeAgentTaskNotes,
   finishModelCall,
   insertModelBudgetVersion,
-  latestWaitingMessages,
+  latestHeartbeatMessages,
   listAgentTaskNotes,
   listAgentTaskTimeline,
   readAgentTaskUpdateFacts,
@@ -455,10 +455,10 @@ describe('battito anticipato da un messaggio in attesa', () => {
     // Una nota senza domanda non anticipa.
     await note(org, t.id, 'Solo per sapere', at(4 * MIN));
     expect(await results(at(5 * MIN))).toEqual([]);
-    expect((await latestWaitingMessages(db, org.org, [t.id])).size).toBe(0);
+    expect((await latestHeartbeatMessages(db, org.org, [t.id])).size).toBe(0);
     // Un messaggio in attesa di risposta: dovuto al giro successivo.
     await note(org, t.id, 'Mi rispondi?', at(6 * MIN), { expectsAnswer: true });
-    expect((await latestWaitingMessages(db, org.org, [t.id])).get(t.id)).toEqual(at(6 * MIN));
+    expect((await latestHeartbeatMessages(db, org.org, [t.id])).get(t.id)).toEqual(at(6 * MIN));
     // Arresto di emergenza: il salto resta.
     await sql`insert into organization_controls ${sql({ organization_id: org.org, emergency_stop_active: true, last_change_reason: 'Prova', changed_by: org.user })}`;
     expect(await results(at(7 * MIN))).toEqual([{ status: 'skipped', code: 'EMERGENCY_STOP', changed: true }]);

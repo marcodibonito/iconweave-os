@@ -30,6 +30,7 @@ import type {
 import { sql } from 'drizzle-orm';
 import { agentBudgetLimitOf, latestAgentBudgets, readAgentBudgetUsage } from './agent-budget.js';
 import { pendingAgentTaskClosures } from './agent-task-closure.js';
+import { readOpenAgentTaskQuestions } from './agent-task-questions.js';
 import { latestHeartbeatVersion } from './agent-tasks.js';
 import { NO_DELEGATION_USAGE, readDelegationGates, readDelegationUsage } from './delegations.js';
 import { latestModelBudget } from './model-budget.js';
@@ -181,9 +182,10 @@ export async function readAgentOverviewIn(tx: Reader, input: AgentOverviewOption
   const [policyRow] = await tx.execute<{ document: unknown }>(sql`
     select document from policy_versions where organization_id = ${organizationId} order by version desc limit 1`);
 
-  const [proposals, closures, general, budgetVersions, usage, heartbeat, gates, delegationUsage] = [
+  const closures = await pendingAgentTaskClosures(tx, organizationId);
+  const [proposals, questions, general, budgetVersions, usage, heartbeat, gates, delegationUsage] = [
     await countProposedAgentTasks(tx, organizationId),
-    await pendingAgentTaskClosures(tx, organizationId),
+    await readOpenAgentTaskQuestions(tx, organizationId, { closurePendingTaskIds: new Set(closures.map((row) => row.taskId)) }),
     await latestModelBudget(tx, organizationId),
     await latestAgentBudgets(tx, organizationId),
     await readAgentBudgetUsage(tx, { organizationId, now }),
@@ -279,6 +281,7 @@ export async function readAgentOverviewIn(tx: Reader, input: AgentOverviewOption
     const primary = entry('p');
     const proposalsToDecide = isCoordinator ? proposals : 0;
     const closuresToDecide = closures.filter((row) => row.agentKey === agentKey).length;
+    const questionsToAnswer = questions.filter((row) => row.agentKey === agentKey).length;
     return {
       agentKey,
       role: isCoordinator ? 'coordinator' : 'department',
@@ -301,6 +304,7 @@ export async function readAgentOverviewIn(tx: Reader, input: AgentOverviewOption
       },
       proposalsToDecide,
       closuresToDecide,
+      questionsToAnswer,
       budget: {
         limitEur: budgetRow?.monthlyLimitEur ?? null,
         spentEur: formatEurAmount(month.spent),
@@ -329,6 +333,7 @@ export async function readAgentOverviewIn(tx: Reader, input: AgentOverviewOption
         messagesWaitingOverThreshold: Number(message?.overdue ?? 0),
         proposalsToDecide,
         closuresToDecide,
+        questionsToAnswer,
         heartbeatSkips: agentSkips,
         delegationStates: delegationItems.map((d) => d.invalid),
       }),

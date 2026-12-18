@@ -5,6 +5,7 @@
 import type { AgentOverviewAgentResponse, AgentOverviewLinkResponse, AgentOverviewResponse } from '@iconweave/contracts';
 import Link from 'next/link';
 import { agentClosuresText } from '../lib/agent-task-closure-labels';
+import { agentQuestionsText } from '../lib/agent-task-questions-labels';
 import {
   agentFigures,
   agentLinks,
@@ -80,6 +81,7 @@ function AgentCard({ agent, link }: { agent: AgentOverviewAgentResponse; link?: 
           {agent.proposalsToDecide === 1 ? '1 compito proposto dal CEO aspetta la tua decisione.' : `${agent.proposalsToDecide} compiti proposti dal CEO aspettano la tua decisione.`}
         </p>
       )}
+      {agentQuestionsText(agent.questionsToAnswer) && <p className="team-agent-line">{agentQuestionsText(agent.questionsToAnswer)}</p>}
       {agentClosuresText(agent.closuresToDecide) && <p className="team-agent-line">{agentClosuresText(agent.closuresToDecide)}</p>}
       {skips && <p className="team-agent-line">{skips}</p>}
       {delegations.map((line, index) => (

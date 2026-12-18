@@ -18,6 +18,7 @@ export const AGENT_OVERVIEW_SIGNAL_VALUES = [
   'MESSAGES_WAITING_24H',
   'PROPOSALS_TO_DECIDE',
   'CLOSURES_TO_DECIDE',
+  'QUESTIONS_TO_ANSWER',
   'HEARTBEAT_SKIPPING',
   'DELEGATION_SUSPENDED',
   'DELEGATION_EXPIRED',
@@ -110,6 +111,8 @@ export const agentOverviewAgentSchema = z.strictObject({
   proposalsToDecide: count,
   /** Chiusure proposte dall'agente sui suoi compiti, in attesa del proprietario (puntata 91). */
   closuresToDecide: count,
+  /** Compiti dell'agente con domande senza una risposta del proprietario (puntata 98). */
+  questionsToAnswer: count,
   budget: z.strictObject({
     /** Tetto proprio in vigore; null = nessun tetto proprio (vale solo quello generale). */
     limitEur: eurLimit.nullable(),

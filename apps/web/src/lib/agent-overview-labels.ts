@@ -1,6 +1,6 @@
 // Organigramma degli agenti (puntata 89): parole, toni e rimandi della pagina «Squadra». Solo presentazione dei dati di
 // `GET /agents/overview`: conteggi, spesa e segnali li calcola il server, qui non si ricalcola nulla. Ogni rimando porta a
-// una pagina vera con filtri che quella pagina legge davvero (`/compiti?agente=&stato=&attesa=&chiusura=`, spesa con l'ancora del
+// una pagina vera con filtri che quella pagina legge davvero (`/compiti?agente=&stato=&attesa=&chiusura=&domande=`, spesa con l'ancora del
 // tetto per agente, modello dell'agente, deleghe, battito, rapporti). Nessuna parola di giudizio sulla bravura degli
 // agenti: i segnali dicono un fatto e dove guardarlo.
 import type {
@@ -36,12 +36,13 @@ export const TEAM_NOTE =
   'La squadra vista dall’alto: il CEO coordina, i quattro reparti eseguono. I legami vengono dai sotto-compiti aperti che il CEO ha affidato a un reparto e dalle deleghe che gli hai concesso, mai da altro. La pagina legge e basta: non cambia nulla e non chiama nessun modello.';
 
 /** Elenco dei compiti con i filtri della pagina `/compiti` (gli stessi parametri del suo modulo). */
-export function tasksHref(filters: { agente?: string; stato?: string; attesa?: 'true'; chiusura?: 'true' }): string {
+export function tasksHref(filters: { agente?: string; stato?: string; attesa?: 'true'; chiusura?: 'true'; domande?: 'true' }): string {
   const params = new URLSearchParams();
   if (filters.stato) params.set('stato', filters.stato);
   if (filters.agente) params.set('agente', filters.agente);
   if (filters.attesa) params.set('attesa', filters.attesa);
   if (filters.chiusura) params.set('chiusura', filters.chiusura);
+  if (filters.domande) params.set('domande', filters.domande);
   const query = params.toString();
   return query ? `${AGENT_TASK_BASE}?${query}` : AGENT_TASK_BASE;
 }
@@ -102,6 +103,12 @@ export const SIGNAL_TEXT: Readonly<Record<AgentOverviewSignalValue, SignalText>>
     tone: 'accent',
     text: 'Propone di chiudere uno o più compiti: decidi tu se sono finiti o che cosa manca.',
     link: (agentKey) => ({ href: tasksHref({ agente: agentKey, chiusura: 'true' }), label: 'Compiti con una chiusura proposta' }),
+  },
+  QUESTIONS_TO_ANSWER: {
+    label: 'Domande per te',
+    tone: 'warning',
+    text: 'Ti ha fatto delle domande in uno o più compiti e non hai ancora risposto: finché non rispondi il battito non chiede altri aggiornamenti lì, salvo che modifichi il compito.',
+    link: (agentKey) => ({ href: tasksHref({ agente: agentKey, domande: 'true' }), label: 'Compiti con domande' }),
   },
   HEARTBEAT_SKIPPING: {
     label: 'Il battito salta',

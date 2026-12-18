@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { AGENT_REPORT_OUTCOME_CODES, type AgentReportOutcomeCode, reportLimitedArray, reportPlainText } from './agent-reports.js';
 import { dateSchema, freeText, idSchema, listQueryShape, type ListResponse, optionalField, requiredText } from './common.js';
 import type { AgentTaskClosureResponse } from './agent-task-closure.js';
+import type { AgentTaskOpenQuestionsResponse } from './agent-task-questions.js';
 import type { AgentTaskDelegationResponse } from './delegations.js';
 import type { TaskProposalResponse } from './task-planning.js';
 import { eveningReportActionClaims } from './evening-report.js';
@@ -66,6 +67,8 @@ export const HEARTBEAT_SKIP_CODE_VALUES = [
   'UPDATE_PENDING',
   // chiusura proposta dall'agente, in attesa del proprietario (puntata 91)
   'CLOSURE_PENDING',
+  // domande dell'agente senza una risposta del proprietario (puntata 98)
+  'QUESTIONS_PENDING',
   // ultimi aggiornamenti non riusciti, uno di fila all'altro (puntata 96)
   'UPDATES_FAILING',
   'NOTHING_NEW',
@@ -181,6 +184,9 @@ export const AGENT_TASK_ERROR_CODES = [
   'AGENT_TASK_PARENT_NOT_ALLOWED',
   // chiusura proposta (puntata 91): non è, o non è più, una proposta in attesa di questo compito
   'AGENT_TASK_CLOSURE_NOT_PENDING',
+  // risposte alle domande (puntata 98): l'aggiornamento non ha domande aperte, o le risposte non si possono comporre
+  'AGENT_TASK_QUESTIONS_NOT_OPEN',
+  'AGENT_TASK_ANSWERS_INVALID',
 ] as const;
 export type AgentTaskErrorCode = (typeof AGENT_TASK_ERROR_CODES)[number];
 
@@ -337,6 +343,8 @@ export const agentTaskListQuerySchema = z.strictObject({
   closure: z.enum(['pending'], 'Filtro delle chiusure proposte non valido: pending').optional(),
   /** Solo i compiti con domande dell'agente ancora senza una risposta del proprietario (puntata 92). */
   questions: z.enum(['open'], 'Filtro delle domande senza risposta non valido: open').optional(),
+  /** Solo i compiti attivi con la scadenza passata (puntata 98). */
+  overdue: z.enum(['true'], 'Filtro dei compiti scaduti non valido: true').optional(),
   /** Solo i sotto-compiti di questo compito (puntata 88). */
   parentTaskId: idSchema.optional(),
   /** Solo i compiti principali, senza padre (puntata 88): i figli si leggono sotto il padre. */
@@ -425,6 +433,10 @@ export interface AgentTaskSummaryResponse {
   closedWithoutAnswerRecent: number;
   /** Chiusure proposte dagli agenti in attesa del proprietario (puntata 91). */
   closuresPending: number;
+  /** Compiti con domande dell'agente senza una risposta del proprietario (puntata 98): lo stesso insieme di `?questions=open`. */
+  questionsOpen: number;
+  /** Compiti attivi con la scadenza passata (puntata 98): lo stesso insieme di `?overdue=true`. */
+  overdue: number;
 }
 
 export interface AgentTaskResponse {
@@ -436,6 +448,8 @@ export interface AgentTaskResponse {
   deadline: string | null;
   /** Giorni dalla data di oggi (Roma) alla scadenza; negativi se passata. */
   daysToDeadline: number | null;
+  /** Attivo (aperto, in corso o bloccato) e con la scadenza prima di oggi a Roma (puntata 98). */
+  overdue: boolean;
   maxCostEur: string | null;
   link: AgentTaskLinkResponse | null;
   heartbeatEnabled: boolean;
@@ -547,12 +561,14 @@ export interface AgentTaskHeartbeatState {
   interval: HeartbeatIntervalValue | null;
   /** Il battito chiederebbe aggiornamenti su questo compito (acceso ovunque, compito aperto o in corso). */
   active: boolean;
-  /** Prossimo battito previsto (adesso se dovuto), con l'attesa allungata dagli errori di fila; null se non attivo o fermo per gli errori. */
+  /** Prossimo battito previsto (adesso se dovuto), con l'attesa allungata dagli errori di fila; null se non attivo, fermo per gli errori o in attesa delle risposte. */
   nextAt: string | null;
   /** Ultimo salto col motivo; null se l'ultimo giro ha creato un aggiornamento o non è mai passato. */
   skip: { code: HeartbeatSkipCodeValue; since: string } | null;
   /** Errori di fila degli ultimi aggiornamenti, con il battito attivo sul compito; null o assente se non ce ne sono. */
   failures?: AgentTaskUpdateFailures | null;
+  /** Il battito è attivo sul compito ma aspetta le risposte del proprietario (puntata 98). */
+  waitsForAnswers: boolean;
 }
 
 export interface AgentTaskDetailResponse extends AgentTaskResponse {
@@ -576,6 +592,8 @@ export interface AgentTaskDetailResponse extends AgentTaskResponse {
   canHaveChildren: boolean;
   /** La proposta di chiusura più recente dell'agente, in qualunque stato (puntata 91); null se non ne ha mai fatte. */
   closure: AgentTaskClosureResponse | null;
+  /** Le domande dell'ultimo aggiornamento che aspettano il proprietario (puntata 98); null se non ce ne sono di aperte. */
+  openQuestions: AgentTaskOpenQuestionsResponse | null;
 }
 
 /** Risposta dell'agente a un messaggio (puntata 87): il testo l'ha scritto un modello e sta solo nel rapporto. */
@@ -730,6 +748,13 @@ export const AGENT_TASK_UPDATE_INPUT_LIMITS = Object.freeze({
   /** Note (versioni 1 e 2) e messaggi (versione 3) inviati al più: quelli in attesa di risposta hanno la precedenza. */
   notes: 10,
   note: 800,
+  /**
+   * Messaggi che rispondono a un aggiornamento con domande (puntata 98): i più recenti arrivano interi, gli altri col tetto di
+   * sempre. Il messaggio scritto è al più di 4000 caratteri; i segnaposto della ripulitura possono allungarlo fino a otto
+   * volte («1€» ⇒ «[importo omesso]»), e il tetto li comprende, così nessuna risposta si taglia.
+   */
+  answersNotes: 3,
+  answersNote: 32_000,
   updates: 5,
   updateText: 600,
   /** Domande di un aggiornamento precedente riportate nei dati (versione 3). */
@@ -864,7 +889,8 @@ const messageShape = {
   /** Identificativo del messaggio: serve solo al codice per registrare la risposta; il modello usa il riferimento. */
   noteId: z.uuid(),
   at: instant,
-  text: limitedText(IL.note),
+  /** Al più `note` caratteri; `answersNote` per le risposte del proprietario alle domande (puntata 98). */
+  text: limitedText(IL.answersNote),
   /** Aggiornamento a cui il messaggio risponde, se è tra quelli inviati («U1»…). */
   replyTo: z.string().regex(AGENT_TASK_UPDATE_REF).nullable(),
   /** Risponde a un aggiornamento che non è tra quelli inviati (più vecchio, o con errori gravi). */

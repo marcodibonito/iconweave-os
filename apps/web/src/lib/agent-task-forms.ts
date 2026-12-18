@@ -17,6 +17,8 @@ import {
   type AgentTaskLinkKind,
   type AgentTaskNoteCreateRequest,
   agentTaskNoteCreateSchema,
+  type AgentTaskQuestionsAnswerInput,
+  agentTaskQuestionsAnswerSchema,
   type AgentTaskTakeOverRequest,
   agentTaskTakeOverSchema,
   type AgentTaskTransitionInput,
@@ -25,6 +27,7 @@ import {
   agentTaskUpdateSchema,
 } from '@iconweave/contracts';
 import { LINK_FIELD } from './agent-task-labels';
+import { ANSWER_FIELD_PREFIX, answerField } from './agent-task-questions-labels';
 import { checked, type ContractSchema, type FormSpec, text } from './crm-forms';
 import { normalizeAmountInput } from './format';
 
@@ -157,6 +160,43 @@ export const agentTaskClosureDeclineSpec: FormSpec<AgentTaskClosureDeclineInput>
   read: (form) => ({ reportId: text(form, 'reportId').trim(), expectedVersion: versionOf(form), reason: text(form, 'reason') }),
 };
 
+/** Risposte compilate, in ordine di domanda: i campi vuoti non si mandano (il server scrive «Senza risposta»). */
+function answersOf(form: FormData): { index: number; text: string }[] {
+  const answers: { index: number; text: string }[] = [];
+  for (const name of new Set(form.keys())) {
+    const index = name.startsWith(ANSWER_FIELD_PREFIX) ? name.slice(ANSWER_FIELD_PREFIX.length) : '';
+    if (!/^\d{1,2}$/.test(index)) continue;
+    const value = text(form, name);
+    if (value.trim() !== '') answers.push({ index: Number(index), text: value });
+  }
+  return answers.sort((a, b) => a.index - b.index);
+}
+
+/** Campo dell'API («answers.<posizione>.text») ⇒ campo della domanda nel modulo: la posizione è quella tra le compilate. */
+function answerFieldAt(answers: readonly { index: number }[], path: string): string {
+  const position = /^answers\.(\d+)(?:\.|$)/.exec(path)?.[1];
+  const answer = position === undefined ? undefined : answers[Number(position)];
+  return answer ? answerField(answer.index) : path;
+}
+export const questionsFieldOf =
+  (form: FormData) =>
+  (path: string): string =>
+    answerFieldAt(answersOf(form), path);
+
+/** Risposte alle domande dell'aggiornamento mostrato (puntata 98): solo il numero della domanda, mai il suo testo. */
+export const agentTaskQuestionsAnswerSpec: FormSpec<AgentTaskQuestionsAnswerInput> = {
+  fields: ['answer.*', 'note'],
+  schema: {
+    safeParse(value: unknown) {
+      const result = agentTaskQuestionsAnswerSchema.safeParse(value);
+      if (result.success) return { success: true };
+      const { answers } = value as AgentTaskQuestionsAnswerInput;
+      return { success: false, error: { issues: result.error.issues.map((issue) => ({ path: [answerFieldAt(answers, issue.path.map(String).join('.'))], message: issue.message })) } };
+    },
+  },
+  read: (form) => ({ reportId: text(form, 'reportId').trim(), answers: answersOf(form), note: text(form, 'note') }),
+};
+
 /** Battito: acceso o spento, intervallo scelto (nessuno predefinito), motivo; la versione letta (0 se mai impostato). */
 export const agentTaskHeartbeatSpec: FormSpec<AgentTaskHeartbeatUpdateInput> = {
   fields: ['enabled', 'interval', 'reason'],
@@ -181,5 +221,6 @@ export const AGENT_TASK_FORM_SPECS = {
   agentTaskNote: agentTaskNoteSpec,
   agentTaskClosureAccept: agentTaskClosureAcceptSpec,
   agentTaskClosureDecline: agentTaskClosureDeclineSpec,
+  agentTaskQuestionsAnswer: agentTaskQuestionsAnswerSpec,
   agentTaskHeartbeat: agentTaskHeartbeatSpec,
 } as const;
