@@ -12,7 +12,12 @@ import {
   declineAgentTaskClosure,
   eq,
   finishModelCall,
+  claimBackupRun,
+  completeBackup,
+  failBackupRun,
   insertAgentBudgetVersion,
+  insertBackupRun,
+  insertBackupSettingsVersion,
   insertModelBudgetVersion,
   insertReportScheduleVersion,
   loadFinanceDashboard,
@@ -1345,5 +1350,159 @@ describe('rapporti pianificati che non partono (puntata 95)', () => {
     const before = await company();
     await run(await plan(before.org, before.user), new Date(Date.now() - 10 * 60_000));
     expect(await setup.notifier.tickOrganization(before.org, new Date())).toMatchObject({ created: 0 });
+  });
+});
+
+describe('copia vecchia', () => {
+  // Giorno futuro di riferimento: il turno è alle 03:00 di Roma.
+  const day = addDays(romeDate(new Date()), 3);
+  const at = (date: string, hours: number, minutes = 0) => romeInstant(date, hours * 60 + minutes);
+  const COPY_TEXT = 'Iconweave OS\nBackup: una copia o una prova di ripristino non è riuscita, oppure manca una copia recente. https://os.example.it/impostazioni/backup';
+
+  async function bed(options: { schedule?: boolean; quiet?: boolean } = {}) {
+    const { org, user } = await company(options.quiet ? { settings: { quietStart: 21 * 60, quietEnd: 7 * 60, digestAt: 7 * 60 + 30 } } : {});
+    let version = 0;
+    const schedule = async (enabled: boolean, now: Date) => {
+      version += 1;
+      const row = await insertBackupSettingsVersion(db, {
+        organizationId: org, userId: user, version, enabled, dailyTime: '03:00', keepCount: 14, restoreTestEveryDays: 90, reason: 'Prova', now,
+      });
+      return row.id;
+    };
+    const settingsId = options.schedule === false ? null : await schedule(true, at(addDays(day, -30), 12));
+    const start = async (now: Date) => {
+      const run = await insertBackupRun(db, { organizationId: org, kind: 'backup', origin: 'manual', requestedBy: user, now });
+      if ('conflict' in run) throw new Error('esecuzione già attiva');
+      await claimBackupRun(db, { organizationId: org, runId: run.row.id, now });
+      return run.row.id;
+    };
+    const finish = async (runId: string, now: Date) =>
+      completeBackup(db, {
+        organizationId: org, runId, now, fileName: `iconweave-20260101-000000-${runId.slice(0, 8)}.iwbk`, sizeBytes: 10,
+        fileSha256: 'd'.repeat(64), keyFingerprint: '0'.repeat(16), migrationsCount: 80, tablesCount: 98,
+      });
+    const copy = async (now: Date) => {
+      const id = await start(new Date(now.getTime() - 60_000));
+      await finish(id, now);
+      return id;
+    };
+    const setup = notifierFor(bench);
+    /** Giri ogni minuto da `from` per `minutes` minuti: il worker resta sveglio. */
+    const awake = async (from: Date, minutes: number) => {
+      for (let i = 0; i < minutes; i += 1) await setup.notifier.tickOrganization(org, new Date(from.getTime() + i * 60_000));
+    };
+    const notices = async () => (await noticesOf(org)).filter((n) => n.kind === 'backup_failed').map((n) => [n.key, n.status]);
+    return { org, user, schedule, settingsId, start, finish, copy, setup, awake, notices, texts: () => sends(setup.service).map((m) => m.text) };
+  }
+
+  it('intorno all’ora del turno e mentre la copia è in corso: nessun avviso', async () => {
+    const b = await bed();
+    // la copia di ieri compie 24 ore pochi secondi prima di quella nuova
+    await b.copy(new Date(at(addDays(day, -1), 3).getTime() + 5_000));
+    await b.awake(at(day, 2, 58), 4);
+    const running = await b.start(at(day, 3, 2));
+    await b.awake(at(day, 3, 2), 3);
+    await b.finish(running, at(day, 3, 5));
+    await b.awake(at(day, 3, 5), 2);
+    expect(await b.notices()).toEqual([]);
+  });
+
+  it('al risveglio la tolleranza riparte; se dopo un’ora di worker sveglio la copia non è partita, un avviso e uno solo', async () => {
+    const b = await bed();
+    const id = await b.copy(at(addDays(day, -1), 3, 1));
+    await b.awake(at(addDays(day, -1), 22), 2);
+    // il computer ha dormito: l'istanza del worker è la stessa, il conto riparte dalle nove
+    await b.awake(at(day, 9), 60);
+    expect(await b.notices()).toEqual([]);
+    await b.awake(at(day, 10), 3);
+    expect(await b.notices()).toEqual([[`backup-failed:${id}`, 'sent']]);
+    expect(b.texts()).toEqual([COPY_TEXT]);
+    // neanche il giorno dopo, con la stessa copia
+    await b.awake(at(addDays(day, 1), 12), 62);
+    expect(b.texts()).toHaveLength(1);
+  });
+
+  it('turno non riuscito: un avviso per l’esecuzione e uno per la copia oltre le 24 ore', async () => {
+    const b = await bed();
+    const id = await b.copy(at(addDays(day, -1), 3, 1));
+    const failed = await b.start(at(day, 3));
+    await failBackupRun(db, { organizationId: b.org, runId: failed, now: at(day, 3, 1), errorCode: 'DUMP_FAILED' });
+    await b.awake(at(day, 3, 2), 2);
+    // qui la copia fallita è chiesta a mano: il turno resta dovuto, quindi l'avviso sulla copia vecchia aspetta la tolleranza
+    expect(await b.notices()).toEqual([[`backup-failed:${failed}`, 'sent']]);
+    await b.awake(at(day, 3, 4), 60);
+    expect((await b.notices()).map(([key]) => key).sort()).toEqual([`backup-failed:${failed}`, `backup-failed:${id}`].sort());
+  });
+
+  it('pianificazione mai impostata: avviso oltre sette giorni esatti, una volta sola; senza copie nulla', async () => {
+    const b = await bed({ schedule: false });
+    await b.awake(at(day, 12), 1);
+    expect(await b.notices()).toEqual([]);
+    const finishedAt = at(addDays(day, -7), 12);
+    const id = await b.copy(finishedAt);
+    const week = new Date(finishedAt.getTime() + 7 * 86_400_000);
+    await b.setup.notifier.tickOrganization(b.org, week);
+    expect(await b.notices()).toEqual([]);
+    await b.setup.notifier.tickOrganization(b.org, new Date(week.getTime() + 1));
+    await b.setup.notifier.tickOrganization(b.org, new Date(week.getTime() + 60_000));
+    expect(await b.notices()).toEqual([[`backup-failed:${id}`, 'sent']]);
+    expect(b.texts()).toEqual([COPY_TEXT]);
+  });
+
+  it('pianificazione spenta ma mai una copia ⇒ nessun avviso; accesa e mai una copia ⇒ avviso sulla versione', async () => {
+    const off = await bed({ schedule: false });
+    await off.schedule(false, at(addDays(day, -30), 12));
+    await off.awake(at(day, 12), 1);
+    expect(await off.notices()).toEqual([]);
+    const on = await bed();
+    await on.awake(at(day, 12), 62);
+    expect(await on.notices()).toEqual([[`backup-failed:${on.settingsId}`, 'sent']]);
+  });
+
+  it('maturato di notte, superato da una copia più nuova ⇒ obsolete, non parte alle 07:00', async () => {
+    const b = await bed({ schedule: false, quiet: true });
+    const id = await b.copy(at(addDays(day, -9), 12));
+    await b.awake(at(day, 23), 1);
+    expect(await b.notices()).toEqual([[`backup-failed:${id}`, 'pending']]);
+    await b.copy(at(addDays(day, 1), 6));
+    await b.setup.notifier.tickOrganization(b.org, at(addDays(day, 1), 7));
+    expect(await b.notices()).toEqual([[`backup-failed:${id}`, 'obsolete']]);
+    expect(b.texts()).toEqual([]);
+  });
+
+  it('maturato di notte, alle 07:00 la copia è in corso ⇒ aspetta; se non riesce, parte', async () => {
+    const b = await bed({ schedule: false, quiet: true });
+    const id = await b.copy(at(addDays(day, -9), 12));
+    await b.awake(at(day, 23), 1);
+    const next = addDays(day, 1);
+    const running = await b.start(at(next, 6, 59));
+    await b.setup.notifier.tickOrganization(b.org, at(next, 7));
+    expect(await b.notices()).toEqual([[`backup-failed:${id}`, 'pending']]);
+    expect(b.texts()).toEqual([]);
+    await failBackupRun(db, { organizationId: b.org, runId: running, now: at(next, 7, 1), errorCode: 'DUMP_FAILED' });
+    await b.setup.notifier.tickOrganization(b.org, at(next, 7, 2));
+    expect((await b.notices()).map(([, status]) => status)).toEqual(['sent', 'sent']);
+    expect(b.texts()).toHaveLength(1);
+  });
+
+  it('un’esecuzione non riuscita resta un fatto: la copia riuscita dopo non toglie il suo avviso in attesa', async () => {
+    const b = await bed({ schedule: false, quiet: true });
+    const failed = await b.start(at(day, 23));
+    await failBackupRun(db, { organizationId: b.org, runId: failed, now: at(day, 23, 1), errorCode: 'DUMP_FAILED' });
+    await b.awake(at(day, 23, 2), 1);
+    await b.copy(at(addDays(day, 1), 6));
+    await b.setup.notifier.tickOrganization(b.org, at(addDays(day, 1), 7));
+    expect(await b.notices()).toEqual([[`backup-failed:${failed}`, 'sent']]);
+  });
+
+  it('altra azienda: la sua copia recente non copre la mia', async () => {
+    const mine = await bed({ schedule: false });
+    const id = await mine.copy(at(addDays(day, -8), 12));
+    const other = await bed({ schedule: false });
+    await other.copy(at(day, 11));
+    await mine.awake(at(day, 12), 1);
+    await other.awake(at(day, 12), 1);
+    expect(await mine.notices()).toEqual([[`backup-failed:${id}`, 'sent']]);
+    expect(await other.notices()).toEqual([]);
   });
 });

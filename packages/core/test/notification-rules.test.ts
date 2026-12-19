@@ -21,6 +21,7 @@ import {
   type NotificationSettings,
   notificationDueAt,
   notificationKey,
+  noticeOnHold,
   notificationText,
   parseClockTime,
   planNotifications,
@@ -598,9 +599,22 @@ describe('avviso dei backup (migrazione 0062)', () => {
     expect(notificationText(content, 'https://os.example.it')).toBe(
       [
         'Iconweave OS',
-        'Backup: 2 problemi (copie o prove di ripristino non riuscite, o ultima copia più vecchia di 24 ore). https://os.example.it/impostazioni/backup',
+        'Backup: 2 problemi (copie o prove di ripristino non riuscite, o nessuna copia recente). https://os.example.it/impostazioni/backup',
       ].join('\n'),
     );
     expect(lineText({ kind: 'backup_failed', count: 1 })).not.toMatch(/[0-9a-f]{8}-/);
+    // vero con la pianificazione accesa (24 ore) e spenta (7 giorni): nessuna soglia nel testo
+    expect(lineText({ kind: 'backup_failed', count: 1 })).toBe('Backup: una copia o una prova di ripristino non è riuscita, oppure manca una copia recente.');
+  });
+
+  it('superato da una copia più nuova ⇒ non più vero; copia in corso o in partenza ⇒ in attesa, non superato', () => {
+    const notice = { kind: 'backup_failed' as const, subjectId: R1 };
+    expect(stillRelevant(notice, noFacts)).toBe(true);
+    expect(stillRelevant(notice, { ...noFacts, supersededBackupIds: [R1] })).toBe(false);
+    expect(stillRelevant(notice, { ...noFacts, supersededBackupIds: [R2] })).toBe(true);
+    expect(noticeOnHold(notice, { heldBackupId: R1 })).toBe(true);
+    expect(noticeOnHold(notice, { heldBackupId: R2 })).toBe(false);
+    expect(noticeOnHold(notice, { heldBackupId: null })).toBe(false);
+    expect(noticeOnHold({ kind: 'import_failed', subjectId: R1 }, { heldBackupId: R1 })).toBe(false);
   });
 });

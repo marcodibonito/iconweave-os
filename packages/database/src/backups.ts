@@ -1,14 +1,22 @@
 import {
   BACKUP_LEASE_SECONDS,
   BACKUP_QUEUE_EXPIRY_MINUTES,
+  backupTurnState,
+  latestBackupTurn,
+  recoveredBackupTurn,
   restoreChecksPassed,
+  WORKER_LOST_AFTER_MS,
+  type BackupRunStatus,
+  type BackupStaleFacts,
+  type BackupTurn,
+  type BackupTurnState,
   type BackupConfigIssue,
   type BackupErrorCode,
   type BackupRestoreCheck,
   type BackupRunKind,
 } from '@iconweave/core';
 import type { BackupRestoreCheckResponse, BackupRunResponse } from '@iconweave/contracts';
-import { and, desc, eq, sql, type SQL } from 'drizzle-orm';
+import { and, desc, eq, inArray, sql, type SQL } from 'drizzle-orm';
 import { backupRuns, backupSettingsVersions, backupStatus } from './generated/schema.js';
 import type { Database } from './index.js';
 
@@ -381,6 +389,70 @@ export async function countPassedRestoreTests(db: Executor, organizationId: stri
 }
 
 // ---------------------------------------------------------------------------------------------------------------
+// Ultimo turno della pianificazione
+// ---------------------------------------------------------------------------------------------------------------
+
+/** Ultimo turno, copie e impostazioni dell'azienda: la stessa lettura per il giro, per gli avvisi e per il riepilogo. */
+export interface BackupScheduleFacts {
+  settings: BackupSettingsVersionRow | undefined;
+  /** Copia riuscita più recente. */
+  lastBackup: { id: string; finishedAt: Date } | null;
+  /** Copia in coda o in corso. */
+  activeBackupId: string | null;
+  /** Ultimo turno iniziato; null con la pianificazione spenta o mai impostata. */
+  turn: (BackupTurn & { state: BackupTurnState; runId: string | null }) | null;
+}
+
+export async function readBackupScheduleFacts(db: Executor, input: { organizationId: string; now: Date }): Promise<BackupScheduleFacts> {
+  const { organizationId, now } = input;
+  const settings = await latestBackupSettings(db, organizationId);
+  const turn = settings ? latestBackupTurn(now, settings) : null;
+  const rows = await db.execute<{ source: 'last' | 'active' | 'scheduled'; id: string; status: BackupRunStatus; finished_at: string | null }>(sql`
+    (select 'last' as source, id, status, finished_at::text from backup_runs
+       where organization_id = ${organizationId} and kind = 'backup' and status = 'completed'
+       order by backup_runs.finished_at desc limit 1)
+    union all
+    (select 'active', id, status, null from backup_runs
+       where organization_id = ${organizationId} and kind = 'backup' and status in ('queued', 'running') limit 1)
+    union all
+    select 'scheduled', id, status, null from backup_runs
+       where organization_id = ${organizationId} and kind = 'backup' and origin = 'scheduled' and scheduled_for = ${turn?.date ?? null}::date`);
+  const row = (source: 'last' | 'active' | 'scheduled') => [...rows].find((item) => item.source === source);
+  const last = row('last');
+  const lastBackup = last?.finished_at ? { id: last.id, finishedAt: new Date(last.finished_at) } : null;
+  const activeBackupId = row('active')?.id ?? null;
+  if (turn === null) return { settings, lastBackup, activeBackupId, turn: null };
+  const scheduled = row('scheduled');
+  const state = backupTurnState(turn, { lastBackupAt: lastBackup?.finishedAt ?? null, backupActive: activeBackupId !== null, scheduledStatus: scheduled?.status ?? null });
+  const runId = { due: null, running: activeBackupId, done: lastBackup?.id ?? null, failed: scheduled?.id ?? null }[state];
+  return { settings, lastBackup, activeBackupId, turn: { ...turn, state, runId } };
+}
+
+/** Dalla lettura ai fatti della regola `backupStaleCode`. */
+export function backupStaleFacts(facts: BackupScheduleFacts, workerAwakeSince: Date | null): BackupStaleFacts {
+  return {
+    scheduleEnabled: facts.settings?.enabled ?? false,
+    settingsSavedAt: facts.settings ? new Date(facts.settings.createdAt) : null,
+    lastBackupAt: facts.lastBackup?.finishedAt ?? null,
+    backupActive: facts.activeBackupId !== null,
+    turn: facts.turn,
+    workerAwakeSince,
+  };
+}
+
+/**
+ * Avvio dell'istanza del worker in funzione adesso (battito entro `WORKER_LOST_AFTER_MS`), oppure null. Non sa se nel
+ * frattempo il computer ha dormito: per un minuto dopo il risveglio il riepilogo può dire vecchia una copia che sta per
+ * essere rifatta. L'avviso Telegram usa invece la presenza continua misurata dal worker.
+ */
+export async function readRunningWorkerSince(db: Executor, now: Date): Promise<Date | null> {
+  const limit = new Date(now.getTime() - WORKER_LOST_AFTER_MS).toISOString();
+  const [row] = await db.execute<{ since: string | null }>(sql`
+    select min(started_at)::text as since from worker_instances where stopped_at is null and last_seen_at >= ${limit}::timestamptz`);
+  return row?.since ? new Date(row.since) : null;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
 // Vista
 // ---------------------------------------------------------------------------------------------------------------
 
@@ -396,8 +468,29 @@ function checksOf(value: unknown): BackupRestoreCheckResponse[] | null {
   }));
 }
 
+/** Segno «recuperata» di un'esecuzione pianificata, dall'ora della versione delle impostazioni di quella riga. */
+function recoveredTurnOf(row: BackupRunRow, dailyTime: string | undefined): BackupRunResponse['recoveredTurn'] {
+  if (row.scheduledFor === null || dailyTime === undefined) return null;
+  const turn = recoveredBackupTurn({ scheduledFor: row.scheduledFor, dailyTime, startedAt: new Date(row.startedAt ?? row.queuedAt) });
+  return turn ? { dailyTime, startsAt: turn.startsAt.toISOString() } : null;
+}
+
+/** Righe → risposte dell'API, nello stesso ordine: l'ora prevista dei turni si legge una volta per tutte. */
+export async function loadBackupRunViews(db: Executor, organizationId: string, rows: readonly BackupRunRow[]): Promise<BackupRunResponse[]> {
+  const ids = [...new Set(rows.flatMap((row) => (row.settingsVersionId ? [row.settingsVersionId] : [])))];
+  const versions =
+    ids.length === 0
+      ? []
+      : await db
+          .select({ id: backupSettingsVersions.id, dailyTime: backupSettingsVersions.dailyTime })
+          .from(backupSettingsVersions)
+          .where(and(eq(backupSettingsVersions.organizationId, organizationId), inArray(backupSettingsVersions.id, ids)));
+  const times = new Map(versions.map((version) => [version.id, version.dailyTime]));
+  return rows.map((row) => backupRunView(row, row.settingsVersionId ? times.get(row.settingsVersionId) : undefined));
+}
+
 /** Riga → risposta dell'API (una sola funzione per elenco, scheda e riepilogo). */
-export function backupRunView(row: BackupRunRow): BackupRunResponse {
+function backupRunView(row: BackupRunRow, dailyTime: string | undefined): BackupRunResponse {
   const startedAt = iso(row.startedAt);
   const finishedAt = iso(row.finishedAt);
   const checks = checksOf(row.checks);
@@ -407,6 +500,7 @@ export function backupRunView(row: BackupRunRow): BackupRunResponse {
     origin: row.origin as BackupRunResponse['origin'],
     status: row.status as BackupRunResponse['status'],
     scheduledFor: row.scheduledFor,
+    recoveredTurn: recoveredTurnOf(row, dailyTime),
     queuedAt: new Date(row.queuedAt).toISOString(),
     startedAt,
     finishedAt,

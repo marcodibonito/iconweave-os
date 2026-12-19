@@ -7,11 +7,11 @@ import {
   backupJobSchema,
   type BackupJob,
 } from '@iconweave/contracts';
-import { backupDueDate, restoreTestDue } from '@iconweave/core';
+import { backupCoversTurn, restoreTestDue } from '@iconweave/core';
 import {
   declareBackupStatus,
   insertBackupRun,
-  latestBackupSettings,
+  readBackupScheduleFacts,
   sql,
   type Database,
 } from '@iconweave/database';
@@ -24,8 +24,10 @@ import type { BackupRunner } from './runner.js';
 
 // Code dei backup su pg-boss: il lavoro `backup-run` (copia o prova, accodato dall'API o dal giro nella stessa
 // transazione della riga) SENZA ritentativi automatici, e il giro `backup-schedule-tick` ogni minuto (`stately`) che
-// chiude le esecuzioni rimaste a metà e accoda la copia giornaliera e la prova di ripristino quando sono dovute (una al
-// giorno, mai un recupero dei turni persi). Accendere o spegnere la pianificazione lo decide il proprietario.
+// chiude le esecuzioni rimaste a metà e accoda la copia giornaliera e la prova di ripristino quando sono dovute. L'ultimo
+// turno resta dovuto finché non c'è una copia riuscita dalla sua ora in poi o un tentativo per quel giorno: su un computer
+// che di notte dorme la copia parte al risveglio (puntata 100). Al più una copia e una prova per turno, mai un secondo
+// tentativo. Accendere o spegnere la pianificazione lo decide il proprietario.
 
 type Transaction = Parameters<Parameters<Database['transaction']>[0]>[0];
 export type BackupSend = (tx: Transaction, job: BackupJob) => Promise<void>;
@@ -82,37 +84,34 @@ export class BackupScheduler {
 
   private async organizationTick(organizationId: string, now: Date): Promise<BackupTickResult['queued'][number] | null> {
     const { db, send } = this.options;
-    const settings = await latestBackupSettings(db, organizationId);
-    if (!settings?.enabled) return null;
-    const turn = backupDueDate(now, settings);
-    if (turn === null) return null;
     return db.transaction(async (tx) => {
-      const [existing] = await tx.execute<{ id: string; status: string }>(sql`
-        select id, status from backup_runs
-          where organization_id = ${organizationId} and origin = 'scheduled' and kind = 'backup' and scheduled_for = ${turn}::date`);
-      if (!existing) {
+      const { settings, turn, lastBackup } = await readBackupScheduleFacts(tx, { organizationId, now });
+      if (!settings || turn === null) return null;
+      if (turn.state === 'due') {
         const inserted = await insertBackupRun(tx, {
           organizationId,
           kind: 'backup',
           origin: 'scheduled',
-          scheduledFor: turn,
+          scheduledFor: turn.date,
           settingsVersionId: settings.id,
           now,
         });
+        // un'altra esecuzione (anche di un'altra azienda) è in coda o in corso: il turno resta dovuto, al giro dopo
         if ('conflict' in inserted) return null;
         await send(tx, { organizationId, runId: inserted.row.id });
         return { organizationId, runId: inserted.row.id, kind: 'backup' as const };
       }
-      // Prova automatica: dopo la copia del turno riuscita, se l'ultima prova riuscita è abbastanza vecchia.
-      if (existing.status !== 'completed') return null;
-      const [state] = await tx.execute<{ last_passed: string | null; tested_today: boolean }>(sql`
+      // Prova automatica: dopo una copia riuscita dall'ora del turno in poi (anche a mano), se l'ultima prova riuscita è
+      // abbastanza vecchia. Al più una per turno, comunque sia andata.
+      if (turn.state !== 'done' || !backupCoversTurn(turn, lastBackup?.finishedAt ?? null)) return null;
+      const [state] = await tx.execute<{ last_passed: string | null; tested: boolean }>(sql`
         select (select max(finished_at)::text from backup_runs
                   where organization_id = ${organizationId} and kind = 'restore_test' and status = 'completed') as last_passed,
                exists (select 1 from backup_runs where organization_id = ${organizationId} and origin = 'scheduled'
-                         and kind = 'restore_test' and scheduled_for = ${turn}::date) as tested_today`);
-      if (state?.tested_today) return null;
+                         and kind = 'restore_test' and scheduled_for = ${turn.date}::date) as tested`);
+      if (state?.tested) return null;
       const lastPassedAt = state?.last_passed ? new Date(state.last_passed) : null;
-      if (!restoreTestDue({ turnDate: turn, lastPassedAt, everyDays: settings.restoreTestEveryDays })) return null;
+      if (!restoreTestDue({ turnDate: turn.date, lastPassedAt, everyDays: settings.restoreTestEveryDays })) return null;
       const [source] = await tx.execute<{ id: string }>(sql`
         select id from backup_runs
           where organization_id = ${organizationId} and kind = 'backup' and status = 'completed' and file_removed_at is null
@@ -122,7 +121,7 @@ export class BackupScheduler {
         organizationId,
         kind: 'restore_test',
         origin: 'scheduled',
-        scheduledFor: turn,
+        scheduledFor: turn.date,
         settingsVersionId: settings.id,
         sourceBackupId: source.id,
         now,

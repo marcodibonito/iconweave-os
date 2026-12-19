@@ -2,7 +2,6 @@ import type { BackupRestoreCheck } from '@iconweave/core';
 import postgres from 'postgres';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
-  backupRunView,
   claimBackupRun,
   completeBackup,
   createDatabase,
@@ -14,6 +13,7 @@ import {
   insertBackupSettingsVersion,
   listPresentBackupFiles,
   loadNotificationSettings,
+  loadBackupRunViews,
   markBackupFilesRemoved,
   readBackupOverview,
   readBackupStatus,
@@ -140,7 +140,7 @@ describe('esecuzioni', () => {
     expect(await markBackupFilesRemoved(db, { fileNames: [name], now: new Date(T0.getTime() + 4 * MIN) })).toBe(0);
     expect(await rejection(sql`update backup_runs set file_removed_at = now() where id = ${row.id}`)).toMatch(/finita non cambia/);
     expect(await listPresentBackupFiles(db)).not.toContain(name);
-    const view = backupRunView((await readBackupOverview(db, A.org)).lastBackup!);
+    const [view] = await loadBackupRunViews(db, A.org, [(await readBackupOverview(db, A.org)).lastBackup!]);
     expect(view).toMatchObject({ status: 'completed', durationMs: 2 * MIN, fileName: name, passed: null });
   });
 
@@ -205,7 +205,7 @@ describe('esecuzioni', () => {
     const overview = await readBackupOverview(db, A.org);
     expect(overview.lastRestorePassed?.id).toBe(passed.id);
     expect(overview.lastRestoreTest?.id).toBe(failed.id);
-    expect(backupRunView(overview.lastRestoreTest!).passed).toBe(false);
+    expect((await loadBackupRunViews(db, A.org, [overview.lastRestoreTest!]))[0]?.passed).toBe(false);
   });
 
   it('lease e coda scaduti: chiusi senza nuovi tentativi', async () => {

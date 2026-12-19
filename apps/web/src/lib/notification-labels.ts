@@ -97,7 +97,7 @@ export const NOTIFICATION_GROUP: Record<
   backups: {
     field: 'backupsEnabled',
     label: 'Backup',
-    text: 'Quando una copia del database o una prova di ripristino non riesce, e quando con la pianificazione accesa l’ultima copia riuscita ha più di 24 ore: un avviso per caso, con il solo numero e il link alla scheda Backup. Mai nomi di file, chiavi o errori del comando. Rispetta il silenzio notturno.',
+    text: 'Quando una copia del database o una prova di ripristino non riesce, e quando l’ultima copia riuscita è vecchia: più di 24 ore con la pianificazione accesa (se la copia dovuta non sta per partire), più di 7 giorni con la pianificazione spenta. Un avviso per caso, con il solo numero e il link alla scheda Backup. Mai nomi di file, chiavi o errori del comando. Rispetta il silenzio notturno.',
   },
   agent_tasks: {
     field: 'agentTasksEnabled',

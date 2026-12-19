@@ -51,8 +51,11 @@ export const BACKUP_CONFIG_ISSUE_VALUES = [
 ] as const;
 export type BackupConfigIssueValue = (typeof BACKUP_CONFIG_ISSUE_VALUES)[number];
 /** Copia di `BACKUP_ATTENTION_CODES` di core. */
-export const BACKUP_ATTENTION_VALUES = ['NOT_CONFIGURED', 'NO_BACKUP', 'BACKUP_STALE', 'RESTORE_TEST_NOT_RECENT', 'LAST_RUN_FAILED'] as const;
+export const BACKUP_ATTENTION_VALUES = ['NOT_CONFIGURED', 'NO_BACKUP', 'BACKUP_STALE', 'BACKUP_STALE_UNSCHEDULED', 'RESTORE_TEST_NOT_RECENT', 'LAST_RUN_FAILED'] as const;
 export type BackupAttentionValue = (typeof BACKUP_ATTENTION_VALUES)[number];
+/** Copia di `BACKUP_TURN_STATES` di core. */
+export const BACKUP_TURN_STATE_VALUES = ['due', 'running', 'done', 'failed'] as const;
+export type BackupTurnStateValue = (typeof BACKUP_TURN_STATE_VALUES)[number];
 
 /** Codici d'errore dell'API dei backup. */
 export const BACKUP_API_ERROR_CODES = [
@@ -88,6 +91,8 @@ export const BACKUP_PROPOSED_SETTINGS_VALUES = Object.freeze({ dailyTime: '03:00
 /** Obiettivi proposti (copie di core). */
 export const BACKUP_RPO_HOURS_VALUE = 24;
 export const BACKUP_RTO_HOURS_VALUE = 8;
+/** Copia di `BACKUP_UNSCHEDULED_STALE_DAYS` di core: valore proposto, non approvato. */
+export const BACKUP_UNSCHEDULED_STALE_DAYS_VALUE = 7;
 
 export const backupListQuerySchema = z.strictObject({
   limit: listQueryShape.limit,
@@ -138,6 +143,11 @@ export interface BackupRunResponse {
   status: BackupRunStatusValue;
   /** Giorno di Roma del turno, solo per le esecuzioni pianificate. */
   scheduledFor: string | null;
+  /**
+   * Esecuzione pianificata partita oltre due ore dopo l'ora del turno (computer che dormiva, worker spento): l'ora prevista,
+   * dalla versione delle impostazioni di quella riga. Null se in orario o chiesta a mano. Calcolato alla lettura.
+   */
+  recoveredTurn: { dailyTime: string; startsAt: string } | null;
   queuedAt: string;
   startedAt: string | null;
   finishedAt: string | null;
@@ -208,6 +218,19 @@ export interface BackupConnectionResponse {
   declaredAt: string | null;
 }
 
+/**
+ * Ultimo turno iniziato della copia giornaliera (oggi o ieri a Roma): `due` la copia parte appena il worker è sveglio,
+ * `running` una copia è in coda o in corso, `done` c'è una copia riuscita dall'ora del turno in poi (anche a mano),
+ * `failed` la copia pianificata non è riuscita e non si ritenta fino al turno dopo.
+ */
+export interface BackupTurnResponse {
+  date: string;
+  startsAt: string;
+  state: BackupTurnStateValue;
+  /** La copia a cui si riferisce lo stato; null se dovuta. */
+  runId: string | null;
+}
+
 export interface BackupSummaryResponse {
   connection: BackupConnectionResponse;
   /** La copia non è ancora esterna (D04: VPS e secret manager da scegliere). */
@@ -227,6 +250,8 @@ export interface BackupSummaryResponse {
   settings: BackupSettingsResponse;
   /** Prossima copia pianificata (null se la pianificazione è spenta). */
   nextBackupAt: string | null;
+  /** Ultimo turno iniziato (null se la pianificazione è spenta o mai impostata). */
+  lastTurn: BackupTurnResponse | null;
   attention: BackupAttentionValue[];
   /** «Copia adesso» possibile adesso, o il motivo. */
   backupAllowed: boolean;

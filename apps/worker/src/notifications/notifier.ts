@@ -3,9 +3,11 @@ import { CONNECTION_REFUSED_CODES, NOTIFICATION_OPERATION, NOTIFIER_AGENT_KEY, T
 import {
   type AgentBudgetFacts,
   agentBudgetStatus,
-  BACKUP_RPO_HOURS,
+  backupStaleCode,
   type BudgetFacts,
   type ConnectionNoticeFacts,
+  type ContinuousPresence,
+  continuePresence,
   crossedThresholds,
   deliverableNotices,
   digestDueDate,
@@ -13,6 +15,7 @@ import {
   kindDisabled,
   type DigestCounts,
   messageContent,
+  noticeOnHold,
   NOTIFICATION_EVENT_LOOKBACK_HOURS,
   OVERRIDE_RENEW_WINDOW_MS,
   type NotificationFacts,
@@ -29,6 +32,7 @@ import {
   agentBudgetLimitOf,
   agentBudgetNoticeFromRow,
   and,
+  backupStaleFacts,
   budgetLimitsFromRow,
   budgetNoticeFromRow,
   type Database,
@@ -45,6 +49,7 @@ import {
   type NotificationRow,
   readAgentBudgetUsage,
   readAgentTaskNotices,
+  readBackupScheduleFacts,
   readConnectionNotices,
   readModelBudgetUsage,
   readSkippedReports,
@@ -126,6 +131,8 @@ export class Notifier {
   readonly linkBase: string | null;
   private readonly countSignals: (organizationId: string, now: Date) => Promise<number>;
   private readonly readConnections: typeof readConnectionNotices;
+  /** Da quando questo processo vede passare i giri senza buchi (un computer che dorme ne lascia uno). */
+  private presence: ContinuousPresence | null = null;
 
   constructor(options: NotifierOptions) {
     this.countSignals =
@@ -161,6 +168,7 @@ export class Notifier {
   }
 
   async tickOrganization(organizationId: string, now: Date): Promise<NotificationTickOutcome> {
+    this.presence = continuePresence(this.presence, now);
     const planned = await this.db.transaction((tx) => this.plan(tx, organizationId, now));
     const sent: GatewayResult['status'][] = [];
     // Messaggi da portare avanti: quello appena creato e quelli rimasti in invio (worker interrotto prima dell'esito).
@@ -254,7 +262,8 @@ export class Notifier {
     }
     result.obsolete = stale.length;
     const staleIds = new Set(stale.map((row) => row.id));
-    const waiting = pending.filter((row) => !staleIds.has(row.id));
+    // Un avviso ancora valido ma da non mandare adesso (la copia dovuta è in corso o sta per partire) resta in attesa.
+    const waiting = pending.filter((row) => !staleIds.has(row.id) && !noticeOnHold({ kind: row.kind as NotificationKind, subjectId: row.subjectId }, facts));
     const due = deliverableNotices(
       waiting.map((row) => ({ ...row, kind: row.kind as NotificationKind, dueAt: new Date(row.dueAt) })),
       now,
@@ -367,21 +376,7 @@ export class Notifier {
               where n.organization_id = o.organization_id and n.agent_id = o.agent_id and n.task_key = o.task_key
                 and n.entry_id = o.entry_id and n.id <> o.id and n.revoked_at is null and n.expires_at > o.expires_at)
         order by o.expires_at, o.id`);
-    // Backup (migrazione 0062): esecuzioni non riuscite dopo il limite e, con la pianificazione accesa, la copia riuscita
-    // più recente più vecchia dell'RPO (o, mai una copia, le impostazioni accese da oltre 24 ore). Solo identificativi.
-    const rpoLimit = new Date(now.getTime() - BACKUP_RPO_HOURS * 3_600_000).toISOString();
-    const backups = await tx.execute<{ id: string }>(sql`
-      select id from backup_runs
-        where organization_id = ${organizationId} and status = 'failed' and finished_at >= ${cutoff}::timestamptz
-      union all
-      select coalesce(b.id, s.id) from (
-          select id, enabled, created_at from backup_settings_versions
-            where organization_id = ${organizationId} order by version desc limit 1) s
-        left join lateral (
-          select id, finished_at from backup_runs
-            where organization_id = ${organizationId} and kind = 'backup' and status = 'completed'
-            order by finished_at desc limit 1) b on true
-        where s.enabled and coalesce(b.finished_at, s.created_at) < ${rpoLimit}::timestamptz`);
+    const backups = await this.backupFacts(tx, organizationId, now, cutoff);
     let digest: DigestCounts | null = null;
     const digestDate = digestDueDate(now, settings);
     if (digestDate !== null) {
@@ -429,13 +424,44 @@ export class Notifier {
         outcomeCode: row.outcome_code,
       })),
       expiringOverrideIds: [...expiring].map((row) => row.id),
-      backupProblemIds: [...backups].map((row) => row.id),
+      ...backups,
       // Compiti degli agenti (migrazione 0075): proposte, chiusure, domande e battito fermo, dalle regole di chi li mostra.
       agentTasks: await readAgentTaskNotices(tx, { organizationId, now }),
       // Rapporti pianificati che non partono per un motivo che toglie solo il proprietario (migrazione 0077).
       skippedReports: await readSkippedReports(tx, { organizationId, cutoff }),
       // Collegamenti con le credenziali rifiutate, o tornati a funzionare (migrazione 0079).
       connections,
+    };
+  }
+
+  /**
+   * Backup: esecuzioni non riuscite dopo il limite e, se vecchia per `backupStaleCode`, l'ultima copia riuscita (mai una
+   * copia con la pianificazione accesa ⇒ la versione delle impostazioni). La presenza continua viene da questo processo, lo
+   * stesso che fa partire le copie: al risveglio il conto della tolleranza riparte. Un avviso «copia vecchia» già in attesa
+   * è superato se nel frattempo c'è una copia più nuova, e aspetta se la copia è in corso o sta per partire.
+   */
+  private async backupFacts(
+    tx: Transaction,
+    organizationId: string,
+    now: Date,
+    cutoff: string,
+  ): Promise<Required<Pick<NotificationFacts, 'backupProblemIds' | 'supersededBackupIds' | 'heldBackupId'>>> {
+    const failed = await tx.execute<{ id: string }>(sql`
+      select id from backup_runs
+        where organization_id = ${organizationId} and status = 'failed' and finished_at >= ${cutoff}::timestamptz`);
+    const schedule = await readBackupScheduleFacts(tx, { organizationId, now });
+    const current = schedule.lastBackup?.id ?? (schedule.settings?.enabled ? schedule.settings.id : null);
+    const stale = current !== null && backupStaleCode(backupStaleFacts(schedule, this.presence?.since ?? null), now) !== null;
+    const superseded = await tx.execute<{ id: string }>(sql`
+      select n.subject_id as id from notifications n
+        where n.organization_id = ${organizationId} and n.kind = 'backup_failed' and n.status = 'pending'
+          and n.subject_id is distinct from ${current}::uuid
+          and not exists (select 1 from backup_runs r
+                            where r.organization_id = n.organization_id and r.id = n.subject_id and r.status = 'failed')`);
+    return {
+      backupProblemIds: [...[...failed].map((row) => row.id), ...(stale ? [current] : [])],
+      supersededBackupIds: [...superseded].map((row) => row.id),
+      heldBackupId: stale ? null : current,
     };
   }
 

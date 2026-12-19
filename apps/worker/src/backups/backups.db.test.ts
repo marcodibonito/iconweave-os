@@ -11,12 +11,13 @@ import {
   findBackupRun,
   insertBackupRun,
   insertBackupSettingsVersion,
+  readBackupScheduleFacts,
   readBackupStatus,
   seedOwner,
   sql,
 } from '@iconweave/database';
 import { createTestDatabase, type TestDatabase } from '@iconweave/database/testing';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { inspectBackupConfig, readBackupConfig, type BackupWorkerConfig } from './config.js';
 import { BackupScheduler, declareBackupConfig, type BackupSend } from './queue.js';
 import { BackupRunner } from './runner.js';
@@ -241,8 +242,30 @@ describe.skipIf(realCommands === null)('copia e ripristino veri (T12)', () => {
   });
 });
 
+/** Chiude a mano un'esecuzione in coda: in queste prove non c'è un consumatore. */
+async function close(runId: string, status: 'completed' | 'failed', finishedAt: string) {
+  await db.execute(sql`update backup_runs set status = 'running', started_at = queued_at, lease_until = queued_at + interval '10 minutes' where id = ${runId}`);
+  if (status === 'failed') {
+    await db.execute(sql`update backup_runs set status = 'failed', error_code = 'DUMP_FAILED', finished_at = ${finishedAt}, lease_until = null where id = ${runId}`);
+    return;
+  }
+  await db.execute(sql`update backup_runs set status = 'completed', finished_at = ${finishedAt}, lease_until = null,
+    file_name = ${`iconweave-20260101-000000-${runId.slice(0, 8)}.iwbk`}, size_bytes = 10, file_sha256 = ${'b'.repeat(64)},
+    key_fingerprint = ${'0'.repeat(16)}, migrations_count = 80, tables_count = 98 where id = ${runId}`);
+}
+
+/** Spegne ogni pianificazione e chiude ciò che è rimasto in coda: al più un'esecuzione attiva in tutto il database. */
+async function quietAll() {
+  await db.execute(sql`update backup_runs set status = 'failed', error_code = 'QUEUE_EXPIRED', finished_at = queued_at where status = 'queued'`);
+  await db.execute(sql`insert into backup_settings_versions (organization_id, version, enabled, daily_time, keep_count, restore_test_every_days, reason, created_by)
+    select distinct on (organization_id) organization_id, version + 1, false, daily_time, keep_count, restore_test_every_days, 'Fine della prova', created_by
+      from backup_settings_versions order by organization_id, version desc`);
+}
+
 describe('giro della pianificazione', () => {
-  it('accoda la copia del turno una volta, poi la prova se dovuta; nessun recupero fuori dalla finestra', async () => {
+  afterEach(quietAll);
+
+  it('accoda la copia del turno una volta, poi la prova se dovuta; il giorno dopo recupera il turno anche fuori dalla vecchia finestra di due ore', async () => {
     const seeded = await seedOwner(db, { organizationName: 'Giro dei backup', email: 'giro-backup@example.test', fullName: 'G' });
     const org = seeded.organizationId;
     const settings = await insertBackupSettingsVersion(db, {
@@ -261,9 +284,16 @@ describe('giro della pianificazione', () => {
       jobs.push(job);
     };
     const scheduler = new BackupScheduler({ db, runner: { expire: async () => ({ leaseExpired: 0, queueExpired: 0 }) }, send, logger });
+    // la copia di ieri c'è (chiesta a mano, dopo l'ora del turno)
+    const yesterday = await insertBackupRun(db, { organizationId: org, kind: 'backup', origin: 'manual', requestedBy: seeded.userId, now: new Date('2026-11-29T02:04:00.000Z') });
+    if ('conflict' in yesterday) throw new Error('esecuzione già attiva');
+    await close(yesterday.row.id, 'completed', '2026-11-29T02:05:00.000Z');
     // 02:59 di Roma (01:59 UTC): non ancora
-    await scheduler.tick(new Date('2026-11-30T01:59:00.000Z'));
-    expect(jobs.filter((job) => job.organizationId === org)).toEqual([]);
+    const early = await scheduler.tick(new Date('2026-11-30T01:59:00.000Z'));
+    // solo la prova di ripristino dovuta dopo quella copia: il turno di oggi non è iniziato
+    expect(early.queued.map((item) => item.kind)).toEqual(['restore_test']);
+    await close(early.queued[0]?.runId as string, 'failed', '2026-11-30T01:59:30.000Z');
+    jobs.length = 0;
     // 03:01 di Roma: la copia del turno
     const first = await scheduler.tick(new Date('2026-11-30T02:01:00.000Z'));
     const queued = first.queued.filter((item) => item.organizationId === org);
@@ -285,8 +315,170 @@ describe('giro della pianificazione', () => {
     expect(third.queued.filter((item) => item.organizationId === org)).toEqual([]);
     // chiude la prova lasciata in coda (non c'è un consumatore in questa prova)
     await db.execute(sql`update backup_runs set status = 'failed', error_code = 'QUEUE_EXPIRED', finished_at = queued_at where organization_id = ${org} and status = 'queued'`);
-    // fuori dalla finestra del turno del giorno dopo: nulla
+    // il giorno dopo il computer si sveglia alle 07:00 di Roma, quattro ore dopo il turno: la copia parte (puntata 100)
     const late = await scheduler.tick(new Date('2026-12-01T06:00:00.000Z'));
-    expect(late.queued.filter((item) => item.organizationId === org)).toEqual([]);
+    const recovered = late.queued.filter((item) => item.organizationId === org);
+    expect(recovered.map((item) => item.kind)).toEqual(['backup']);
+    expect(await findBackupRun(db, org, recovered[0]?.runId as string)).toMatchObject({ origin: 'scheduled', scheduledFor: '2026-12-01' });
+    await db.execute(sql`update backup_runs set status = 'failed', error_code = 'QUEUE_EXPIRED', finished_at = queued_at where organization_id = ${org} and status = 'queued'`);
+  });
+});
+
+describe('recupero dell’ultimo turno', () => {
+  afterEach(quietAll);
+  let n = 0;
+
+  /** Un'azienda con la pianificazione indicata e un giro che non esegue nulla: le righe si chiudono a mano nella prova. */
+  async function plan(fields: { enabled?: boolean; dailyTime?: string; restoreTestEveryDays?: number } = {}) {
+    n += 1;
+    const seeded = await seedOwner(db, { organizationName: `Recupero ${n}`, email: `recupero-${n}@example.test`, fullName: 'R' });
+    const org = seeded.organizationId;
+    let version = 0;
+    const save = async (next: { enabled?: boolean; dailyTime?: string; restoreTestEveryDays?: number }, now = '2026-01-01T00:00:00.000Z') => {
+      version += 1;
+      await insertBackupSettingsVersion(db, {
+        organizationId: org,
+        userId: seeded.userId,
+        version,
+        enabled: next.enabled ?? true,
+        dailyTime: next.dailyTime ?? '03:00',
+        keepCount: 14,
+        restoreTestEveryDays: next.restoreTestEveryDays ?? 7,
+        reason: 'Prova',
+        now: new Date(now),
+      });
+    };
+    await save(fields);
+    const jobs: BackupJob[] = [];
+    const send: BackupSend = async (_tx, job) => void jobs.push(job);
+    const scheduler = () => new BackupScheduler({ db, runner: { expire: async () => ({ leaseExpired: 0, queueExpired: 0 }) }, send, logger });
+    const tick = async (iso: string) => {
+      const { queued } = await scheduler().tick(new Date(iso));
+      return queued.filter((item) => item.organizationId === org);
+    };
+    const runs = async () =>
+      [
+        ...(await db.execute<{ kind: string; origin: string; status: string; day: string | null }>(sql`
+          select kind, origin, status, scheduled_for::text as day from backup_runs where organization_id = ${org} order by queued_at, kind`)),
+      ].map((row) => `${row.kind} ${row.origin} ${row.status} ${row.day ?? '-'}`);
+    /** Copia chiesta a mano e riuscita all'istante indicato. */
+    const manualCopy = async (finishedAt: string) => {
+      const now = new Date(Date.parse(finishedAt) - 60_000);
+      const run = await insertBackupRun(db, { organizationId: org, kind: 'backup', origin: 'manual', requestedBy: seeded.userId, now });
+      if ('conflict' in run) throw new Error('esecuzione già attiva');
+      await close(run.row.id, 'completed', finishedAt);
+      return run.row.id;
+    };
+    return { org, user: seeded.userId, save, jobs, scheduler, tick, runs, manualCopy };
+  }
+
+  it('il turno della notte si recupera la mattina, poi la prova di ripristino; una volta sola', async () => {
+    const p = await plan();
+    const [copy] = await p.tick('2026-11-30T08:40:00.000Z');
+    expect(await findBackupRun(db, p.org, copy?.runId as string)).toMatchObject({ kind: 'backup', origin: 'scheduled', scheduledFor: '2026-11-30' });
+    expect(await p.tick('2026-11-30T08:41:00.000Z')).toEqual([]);
+    await close(copy?.runId as string, 'completed', '2026-11-30T08:41:30.000Z');
+    const [test] = await p.tick('2026-11-30T08:42:00.000Z');
+    expect(await findBackupRun(db, p.org, test?.runId as string)).toMatchObject({ kind: 'restore_test', scheduledFor: '2026-11-30', sourceBackupId: copy?.runId });
+    // anche non riuscita, la prova del turno non si ripete
+    await close(test?.runId as string, 'failed', '2026-11-30T08:43:00.000Z');
+    expect(await p.tick('2026-11-30T20:00:00.000Z')).toEqual([]);
+  });
+
+  it('dopo mezzanotte, prima dell’ora di oggi: si recupera il turno di ieri, poi parte quello di oggi', async () => {
+    const p = await plan();
+    const [copy] = await p.tick('2026-11-30T23:30:00.000Z');
+    expect(await findBackupRun(db, p.org, copy?.runId as string)).toMatchObject({ scheduledFor: '2026-11-30' });
+    await close(copy?.runId as string, 'completed', '2026-11-30T23:31:00.000Z');
+    const [test] = await p.tick('2026-11-30T23:32:00.000Z');
+    await close(test?.runId as string, 'failed', '2026-11-30T23:33:00.000Z');
+    expect(await p.tick('2026-12-01T01:59:00.000Z')).toEqual([]);
+    const [today] = await p.tick('2026-12-01T02:00:00.000Z');
+    expect(await findBackupRun(db, p.org, today?.runId as string)).toMatchObject({ kind: 'backup', scheduledFor: '2026-12-01' });
+    await close(today?.runId as string, 'failed', '2026-12-01T02:01:00.000Z');
+  });
+
+  it('dieci giorni persi ⇒ una copia sola, dell’ultimo turno', async () => {
+    const p = await plan({ restoreTestEveryDays: 90 });
+    await p.manualCopy('2026-11-20T02:01:00.000Z');
+    const [copy] = await p.tick('2026-11-30T09:00:00.000Z');
+    await close(copy?.runId as string, 'failed', '2026-11-30T09:01:00.000Z');
+    expect(await p.tick('2026-11-30T09:02:00.000Z')).toEqual([]);
+    expect(await p.runs()).toEqual(['backup manual completed -', 'backup scheduled failed 2026-11-30']);
+  });
+
+  it('copia a mano dopo l’ora del turno ⇒ nessuna copia, ma la prova se dovuta; prima dell’ora ⇒ la copia parte', async () => {
+    const after = await plan();
+    const manual = await after.manualCopy('2026-11-30T02:30:00.000Z');
+    const queued = await after.tick('2026-11-30T09:00:00.000Z');
+    expect(queued.map((item) => item.kind)).toEqual(['restore_test']);
+    expect(await findBackupRun(db, after.org, queued[0]?.runId as string)).toMatchObject({ sourceBackupId: manual });
+    await close(queued[0]?.runId as string, 'failed', '2026-11-30T09:01:00.000Z');
+    const before = await plan();
+    await before.manualCopy('2026-11-30T01:59:59.000Z');
+    const due = await before.tick('2026-11-30T09:00:00.000Z');
+    expect(due.map((item) => item.kind)).toEqual(['backup']);
+    await close(due[0]?.runId as string, 'failed', '2026-11-30T09:01:00.000Z');
+  });
+
+  it('turno non riuscito ⇒ nessun nuovo tentativo fino al turno dopo, e nessuna prova', async () => {
+    const p = await plan();
+    const [copy] = await p.tick('2026-11-30T02:00:00.000Z');
+    await close(copy?.runId as string, 'failed', '2026-11-30T02:01:00.000Z');
+    expect((await readBackupScheduleFacts(db, { organizationId: p.org, now: new Date('2026-11-30T12:00:00.000Z') })).turn).toMatchObject({ date: '2026-11-30', state: 'failed', runId: copy?.runId });
+    for (const iso of ['2026-11-30T02:02:00.000Z', '2026-11-30T12:00:00.000Z', '2026-12-01T01:59:00.000Z']) expect(await p.tick(iso)).toEqual([]);
+    const [next] = await p.tick('2026-12-01T02:00:00.000Z');
+    expect(next?.kind).toBe('backup');
+    await close(next?.runId as string, 'failed', '2026-12-01T02:01:00.000Z');
+  });
+
+  it('pianificazione spenta ⇒ nulla; appena accesa con una copia vecchia ⇒ parte subito', async () => {
+    const p = await plan({ enabled: false });
+    await p.manualCopy('2026-11-21T09:00:00.000Z');
+    expect(await p.tick('2026-11-30T09:00:00.000Z')).toEqual([]);
+    await p.save({ enabled: true }, '2026-11-30T09:00:30.000Z');
+    const [copy] = await p.tick('2026-11-30T09:01:00.000Z');
+    expect(copy?.kind).toBe('backup');
+    await close(copy?.runId as string, 'failed', '2026-11-30T09:02:00.000Z');
+  });
+
+  it.each([
+    ['marzo (le 02:30 non esistono)', '2026-03-29', '2026-03-29T01:29:00.000Z', '2026-03-29T01:30:00.000Z', '2026-03-28T01:31:00.000Z'],
+    ['ottobre (le 02:30 ci sono due volte)', '2026-10-25', '2026-10-25T00:29:00.000Z', '2026-10-25T00:30:00.000Z', '2026-10-24T00:31:00.000Z'],
+  ])('cambio d’ora di %s: un turno solo', async (_name, day, before, at, previousCopy) => {
+    const p = await plan({ dailyTime: '02:30', restoreTestEveryDays: 90 });
+    await p.manualCopy(previousCopy);
+    // la prova di ieri non interessa qui: la si chiude se il giro la chiede
+    for (const item of await p.tick(before)) {
+      expect(item.kind).toBe('restore_test');
+      await close(item.runId, 'failed', before);
+    }
+    const [copy] = await p.tick(at);
+    expect(await findBackupRun(db, p.org, copy?.runId as string)).toMatchObject({ kind: 'backup', scheduledFor: day });
+    await close(copy?.runId as string, 'failed', at);
+    expect(await p.tick(new Date(Date.parse(at) + 3_600_000).toISOString())).toEqual([]);
+  });
+
+  it('due giri insieme ⇒ una sola esecuzione e un solo lavoro', async () => {
+    const p = await plan();
+    const now = new Date('2026-11-30T09:00:00.000Z');
+    await Promise.all([p.scheduler().tick(now), p.scheduler().tick(now)]);
+    expect(p.jobs.filter((job) => job.organizationId === p.org)).toHaveLength(1);
+    expect(await p.runs()).toEqual(['backup scheduled queued 2026-11-30']);
+    await close(p.jobs[0]?.runId as string, 'failed', '2026-11-30T09:01:00.000Z');
+  });
+
+  it('altra azienda: la sua copia non copre il mio turno, e con la sua in corso il mio resta dovuto fino al giro dopo', async () => {
+    const mine = await plan();
+    const other = await plan({ enabled: false });
+    await other.manualCopy('2026-11-30T08:00:00.000Z');
+    const running = await insertBackupRun(db, { organizationId: other.org, kind: 'backup', origin: 'manual', requestedBy: other.user, now: new Date('2026-11-30T08:59:00.000Z') });
+    if ('conflict' in running) throw new Error('esecuzione già attiva');
+    expect(await mine.tick('2026-11-30T09:00:00.000Z')).toEqual([]);
+    expect(await mine.runs()).toEqual([]);
+    await close(running.row.id, 'failed', '2026-11-30T09:00:30.000Z');
+    const [copy] = await mine.tick('2026-11-30T09:01:00.000Z');
+    expect(copy?.kind).toBe('backup');
+    await close(copy?.runId as string, 'failed', '2026-11-30T09:02:00.000Z');
   });
 });

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { addDays, romeDate } from './deadline-rules.js';
 import { parseClockTime } from './notification-rules.js';
-import { dueScheduleDate, nextScheduledRun, type ReportSchedule } from './report-schedule-rules.js';
+import { nextScheduledRun, turnStart, type ReportSchedule } from './report-schedule-rules.js';
 
 // Regole pure dei backup cifrati e della prova di ripristino (baseline v3.2 sezione 23 «Disponibilità e ripristino»,
 // sezione 27 prova T12, sezione 28 gate G5). Nessun framework, database, rete né modello; l'orologio arriva da fuori.
@@ -269,14 +269,77 @@ function dailySchedule(settings: Pick<BackupSettings, 'enabled' | 'dailyTime'>):
   return { enabled: settings.enabled, minute, weekdays: [1, 2, 3, 4, 5, 6, 7] };
 }
 
+/** Un turno della copia giornaliera: il giorno di Roma e l'istante della sua ora. */
+export interface BackupTurn {
+  date: string;
+  startsAt: Date;
+}
+
+/** Turno di un giorno all'ora indicata, oppure null se l'ora non è valida. */
+export function backupTurnOn(date: string, dailyTime: string): BackupTurn | null {
+  const minute = parseClockTime(dailyTime);
+  return minute === null ? null : { date, startsAt: turnStart(date, minute) };
+}
+
 /**
- * Giorno di Roma della copia pianificata dovuta adesso, oppure null: pianificazione accesa e istante nella finestra del
- * turno (`REPORT_SCHEDULE_WINDOW_MINUTES` dall'ora scelta, mai oltre la mezzanotte). NESSUN recupero dei turni persi:
- * fuori dalla finestra il turno del giorno è perso. Una sola copia pianificata al giorno la garantisce il database.
+ * Ultimo turno iniziato: quello di oggi a Roma o, se l'ora di oggi non è ancora arrivata, quello di ieri. Null se la
+ * pianificazione è spenta. I turni precedenti non contano più: dieci notti perse fanno una copia sola. La finestra di due
+ * ore dei rapporti (`REPORT_SCHEDULE_WINDOW_MINUTES`) qui non vale: una copia in ritardo serve lo stesso.
  */
-export function backupDueDate(now: Date, settings: Pick<BackupSettings, 'enabled' | 'dailyTime'>): string | null {
-  const schedule = dailySchedule(settings);
-  return schedule ? dueScheduleDate(now, schedule) : null;
+export function latestBackupTurn(now: Date, settings: Pick<BackupSettings, 'enabled' | 'dailyTime'>): BackupTurn | null {
+  if (!settings.enabled) return null;
+  const today = backupTurnOn(romeDate(now), settings.dailyTime);
+  if (today === null) return null;
+  return today.startsAt.getTime() <= now.getTime() ? today : backupTurnOn(addDays(today.date, -1), settings.dailyTime);
+}
+
+/**
+ * Stato dell'ultimo turno:
+ * - `done`: una copia riuscita (pianificata o a mano) è finita dall'inizio del turno in poi, oppure la copia pianificata di
+ *   quel giorno è già riuscita prima (l'ora è stata spostata più avanti nello stesso giorno);
+ * - `running`: una copia è in coda o in corso;
+ * - `failed`: la copia pianificata del turno non è riuscita: nessun altro tentativo fino al turno dopo;
+ * - `due`: nessuna delle tre: la copia parte al prossimo giro del worker, anche molte ore dopo.
+ */
+export const BACKUP_TURN_STATES = ['due', 'running', 'done', 'failed'] as const;
+export type BackupTurnState = (typeof BACKUP_TURN_STATES)[number];
+
+export interface BackupTurnFacts {
+  /** Fine della copia riuscita più recente. */
+  lastBackupAt: Date | null;
+  /** Una copia (non una prova) è in coda o in corso. */
+  backupActive: boolean;
+  /** Stato della copia pianificata di quel giorno, se esiste. */
+  scheduledStatus: BackupRunStatus | null;
+}
+
+/** Una copia riuscita è finita dall'inizio del turno in poi. */
+export const backupCoversTurn = (turn: Pick<BackupTurn, 'startsAt'>, lastBackupAt: Date | null): boolean =>
+  lastBackupAt !== null && lastBackupAt.getTime() >= turn.startsAt.getTime();
+
+export function backupTurnState(turn: BackupTurn, facts: BackupTurnFacts): BackupTurnState {
+  if (backupCoversTurn(turn, facts.lastBackupAt)) return 'done';
+  if (facts.backupActive) return 'running';
+  switch (facts.scheduledStatus) {
+    case null:
+      return 'due';
+    case 'completed':
+      return 'done';
+    case 'failed':
+      return 'failed';
+    default:
+      return 'running';
+  }
+}
+
+/** Un'esecuzione pianificata partita oltre questi minuti dall'ora del suo turno si dice «recuperata». */
+export const BACKUP_RECOVERED_AFTER_MINUTES = 120;
+
+/** Turno recuperato da un'esecuzione pianificata, oppure null se è partita in orario (mai salvato: si calcola alla lettura). */
+export function recoveredBackupTurn(run: { scheduledFor: string; dailyTime: string; startedAt: Date }): BackupTurn | null {
+  const turn = backupTurnOn(run.scheduledFor, run.dailyTime);
+  if (turn === null) return null;
+  return run.startedAt.getTime() - turn.startsAt.getTime() > BACKUP_RECOVERED_AFTER_MINUTES * 60_000 ? turn : null;
 }
 
 /** Prossima copia pianificata (inizio del turno strettamente dopo adesso), oppure null se spenta. */
@@ -286,8 +349,9 @@ export function nextBackupAt(now: Date, settings: Pick<BackupSettings, 'enabled'
 }
 
 /**
- * Prova di ripristino automatica dovuta oggi? Nello stesso turno della copia giornaliera (`turnDate` non nullo), se
- * l'ultima prova riuscita è di almeno `everyDays` giorni di calendario fa (a Roma), oppure non c'è mai stata.
+ * Prova di ripristino automatica dovuta per il turno `turnDate` (null = nessun turno coperto da una copia riuscita)? Se
+ * l'ultima prova riuscita è di almeno `everyDays` giorni di calendario prima del turno (a Roma), oppure non c'è mai stata.
+ * Si conta dal giorno del turno, non da oggi: dopo mezzanotte il turno può essere quello di ieri.
  */
 export function restoreTestDue(input: { turnDate: string | null; lastPassedAt: Date | null; everyDays: number }): boolean {
   if (input.turnDate === null) return false;
@@ -318,6 +382,80 @@ export function restoreChecksPassed(checks: readonly BackupRestoreCheck[]): bool
 }
 
 // ---------------------------------------------------------------------------------------------------------------
+// Copia vecchia: una sola regola per l'avviso Telegram e per il riepilogo
+// ---------------------------------------------------------------------------------------------------------------
+
+/**
+ * Con la pianificazione spenta o mai impostata, la copia riuscita più recente è «vecchia» oltre questi giorni. Valore
+ * proposto, non approvato.
+ */
+export const BACKUP_UNSCHEDULED_STALE_DAYS = 7;
+
+/**
+ * Tolleranza su un turno dovuto, in minuti di worker sveglio. Il giro dei backup passa ogni minuto: se dopo un'ora di
+ * presenza continua la copia dovuta non è partita, non sta «per partire» e l'avviso non tace più.
+ */
+export const BACKUP_TURN_GRACE_MINUTES = 60;
+
+/**
+ * Presenza continua di chi osserva: da quando vede passare i giri senza buchi. Un computer che dorme lascia viva la stessa
+ * istanza del worker, quindi l'ora d'avvio non basta: un buco oltre `PRESENCE_MAX_GAP_MINUTES` fra due giri vuol dire che
+ * dormiva (o era fermo) e il conto riparte.
+ */
+export interface ContinuousPresence {
+  since: Date;
+  lastAt: Date;
+}
+export const PRESENCE_MAX_GAP_MINUTES = 5;
+
+export function continuePresence(previous: ContinuousPresence | null, now: Date): ContinuousPresence {
+  if (previous === null) return { since: now, lastAt: now };
+  const gap = now.getTime() - previous.lastAt.getTime();
+  return gap < 0 || gap > PRESENCE_MAX_GAP_MINUTES * 60_000 ? { since: now, lastAt: now } : { since: previous.since, lastAt: now };
+}
+
+export const BACKUP_STALE_CODES = ['BACKUP_STALE', 'BACKUP_STALE_UNSCHEDULED'] as const;
+export type BackupStaleCode = (typeof BACKUP_STALE_CODES)[number];
+
+export interface BackupStaleFacts {
+  scheduleEnabled: boolean;
+  /** Quando è stata salvata la versione in uso delle impostazioni; null se mai. */
+  settingsSavedAt: Date | null;
+  lastBackupAt: Date | null;
+  backupActive: boolean;
+  /** Ultimo turno e suo stato; null con la pianificazione spenta. */
+  turn: { startsAt: Date; state: BackupTurnState } | null;
+  /** Da quando il worker è sveglio senza interruzioni; null se adesso non è in funzione. */
+  workerAwakeSince: Date | null;
+}
+
+/** Il turno è dovuto e la copia può ancora partire da sola: worker sveglio da meno della tolleranza. */
+function turnAboutToStart(facts: BackupStaleFacts, now: Date): boolean {
+  if (facts.turn?.state !== 'due' || facts.workerAwakeSince === null) return false;
+  const from = Math.max(facts.turn.startsAt.getTime(), facts.workerAwakeSince.getTime(), facts.settingsSavedAt?.getTime() ?? 0);
+  return now.getTime() - from < BACKUP_TURN_GRACE_MINUTES * 60_000;
+}
+
+/**
+ * La copia riuscita più recente è vecchia?
+ * - Mai mentre una copia è in coda o in corso, né (con la pianificazione accesa) mentre quella dovuta sta per partire.
+ * - Accesa: oltre l'RPO. Una copia fatta dopo l'inizio dell'ultimo turno è in regola anche il giorno di 25 ore del cambio
+ *   d'ora. Mai una copia ⇒ si conta da quando è stata salvata la versione in uso delle impostazioni.
+ * - Spenta o mai impostata: oltre `BACKUP_UNSCHEDULED_STALE_DAYS` giorni; mai una copia ⇒ null (lo dice `NO_BACKUP`).
+ */
+export function backupStaleCode(facts: BackupStaleFacts, now: Date): BackupStaleCode | null {
+  if (facts.backupActive) return null;
+  if (!facts.scheduleEnabled) {
+    if (facts.lastBackupAt === null) return null;
+    return now.getTime() - facts.lastBackupAt.getTime() > BACKUP_UNSCHEDULED_STALE_DAYS * 86_400_000 ? 'BACKUP_STALE_UNSCHEDULED' : null;
+  }
+  const reference = facts.lastBackupAt ?? facts.settingsSavedAt;
+  if (reference === null || withinRpo(reference, now)) return null;
+  if (facts.turn && backupCoversTurn(facts.turn, facts.lastBackupAt)) return null;
+  return turnAboutToStart(facts, now) ? null : 'BACKUP_STALE';
+}
+
+// ---------------------------------------------------------------------------------------------------------------
 // Riepilogo
 // ---------------------------------------------------------------------------------------------------------------
 
@@ -325,18 +463,17 @@ export function restoreChecksPassed(checks: readonly BackupRestoreCheck[]): bool
  * Punti da guardare del riepilogo (insieme chiuso):
  * - `NOT_CONFIGURED`: il worker non ha chiave, cartella o comandi (o non ha mai dichiarato lo stato);
  * - `NO_BACKUP`: nessuna copia riuscita;
- * - `BACKUP_STALE`: con la pianificazione accesa, la copia riuscita più recente ha più di 24 ore;
+ * - `BACKUP_STALE`: con la pianificazione accesa, la copia riuscita più recente ha più di 24 ore (`backupStaleCode`);
+ * - `BACKUP_STALE_UNSCHEDULED`: con la pianificazione spenta o mai impostata, ha più di `BACKUP_UNSCHEDULED_STALE_DAYS` giorni;
  * - `RESTORE_TEST_NOT_RECENT`: nessuna prova riuscita entro i giorni impostati (7 se non impostati);
  * - `LAST_RUN_FAILED`: l'ultima esecuzione finita non è riuscita.
  */
-export const BACKUP_ATTENTION_CODES = ['NOT_CONFIGURED', 'NO_BACKUP', 'BACKUP_STALE', 'RESTORE_TEST_NOT_RECENT', 'LAST_RUN_FAILED'] as const;
+export const BACKUP_ATTENTION_CODES = ['NOT_CONFIGURED', 'NO_BACKUP', 'BACKUP_STALE', 'BACKUP_STALE_UNSCHEDULED', 'RESTORE_TEST_NOT_RECENT', 'LAST_RUN_FAILED'] as const;
 export type BackupAttentionCode = (typeof BACKUP_ATTENTION_CODES)[number];
 
-export interface BackupSummaryFacts {
+export interface BackupSummaryFacts extends BackupStaleFacts {
   configured: boolean;
-  scheduleEnabled: boolean;
   restoreTestEveryDays: number | null;
-  lastBackupAt: Date | null;
   lastRestorePassedAt: Date | null;
   lastFinishedFailed: boolean;
 }
@@ -345,8 +482,9 @@ export interface BackupSummaryFacts {
 export function backupAttention(facts: BackupSummaryFacts, now: Date): BackupAttentionCode[] {
   const out: BackupAttentionCode[] = [];
   if (!facts.configured) out.push('NOT_CONFIGURED');
+  const stale = backupStaleCode(facts, now);
   if (facts.lastBackupAt === null) out.push('NO_BACKUP');
-  else if (facts.scheduleEnabled && !withinRpo(facts.lastBackupAt, now)) out.push('BACKUP_STALE');
+  else if (stale !== null) out.push(stale);
   const days = facts.restoreTestEveryDays ?? BACKUP_PROPOSED_SETTINGS.restoreTestEveryDays;
   if (!restoreTestRecent(facts.lastRestorePassedAt, now, days)) out.push('RESTORE_TEST_NOT_RECENT');
   if (facts.lastFinishedFailed) out.push('LAST_RUN_FAILED');

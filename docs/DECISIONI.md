@@ -978,6 +978,24 @@ Stato: deciso dal proprietario.
   - Quando D04 sarà decisa, `POST /actions` riceverà le richieste degli agenti con il loro token e passerà dal Governor e
     dal Tool Gateway come ogni altra azione.
 
+## Backup recuperato al risveglio del computer (19 dicembre 2026)
+
+Stato: realizzata (puntata 100); nessuna migrazione.
+
+- **Contesto.** L'ultima copia aveva nove giorni, la pianificazione non era mai stata accesa e nulla lo segnalava. Accenderla
+  non sarebbe bastato: il turno delle 03:00 valeva due ore e non si recuperava, e il worker gira su un portatile che di notte
+  dorme.
+- **Decisione.** L'ultimo turno della copia resta dovuto finché non c'è una copia riuscita dalla sua ora in poi, o un tentativo
+  per quel giorno. Con la pianificazione spenta, una copia di oltre 7 giorni si segnala in Home, nelle Impostazioni e su Telegram.
+- **Conseguenze.**
+  - Si recupera un solo turno. Accendendo la pianificazione con una copia vecchia, la copia parte subito.
+  - Un turno non riuscito non si ritenta. Vale anche se il computer si addormenta durante la copia.
+  - L'avviso aspetta se la copia è in corso o sta per partire, ma non oltre 60 minuti di worker sveglio. Il sonno si riconosce da
+    un buco di oltre 5 minuti fra due giri; la misura è in memoria e riparte a ogni riavvio del worker.
+  - Rapporti, posta, calendario, importazioni e conservazione non recuperano i turni persi: resta la regola di prima.
+  - A computer spento non parte nulla, e la copia resta sullo stesso computer (copia esterna: D04).
+  - Da confermare: 7 giorni, 60 minuti, 5 minuti, e 2 ore di ritardo per dire «recuperata».
+
 ## Uscite da classificare a gruppi (19 dicembre 2026)
 
 Stato: realizzata (puntata 99); nessuna migrazione.

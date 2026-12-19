@@ -24,9 +24,9 @@ import {
   withinRto,
 } from '@iconweave/core';
 import {
-  backupRunView,
   type BackupRunRow,
   type BackupSettingsVersionRow,
+  backupStaleFacts,
   findActiveBackupRun,
   findBackupRun,
   insertBackupRun,
@@ -35,9 +35,12 @@ import {
   listBackupRuns,
   listBackupSettingsVersions,
   listRestoreTestsOf,
+  loadBackupRunViews,
   lockBackupSettings,
   readBackupOverview,
+  readBackupScheduleFacts,
   readBackupStatus,
+  readRunningWorkerSince,
   schema,
 } from '@iconweave/database';
 import type { OwnerContext } from '../auth/auth.service.js';
@@ -98,7 +101,7 @@ export class BackupsService {
       limit: query.limit,
       offset: query.offset,
     });
-    return { items: rows.map(backupRunView), total, limit: query.limit, offset: query.offset };
+    return { items: await loadBackupRunViews(this.db, owner.organizationId, rows), total, limit: query.limit, offset: query.offset };
   }
 
   async connection(organizationId: string): Promise<BackupConnectionResponse> {
@@ -113,22 +116,28 @@ export class BackupsService {
 
   async summary(owner: OwnerContext): Promise<BackupSummaryResponse> {
     const now = this.clock.now();
-    const [connection, overview, settingsRow] = await Promise.all([
+    const [connection, overview, schedule, workerSince] = await Promise.all([
       this.connection(owner.organizationId),
       readBackupOverview(this.db, owner.organizationId),
-      latestBackupSettings(this.db, owner.organizationId),
+      readBackupScheduleFacts(this.db, { organizationId: owner.organizationId, now }),
+      readRunningWorkerSince(this.db, now),
     ]);
+    const settingsRow = schedule.settings;
     const active = await findActiveBackupRun(this.db);
     const lastBackupAt = overview.lastBackup?.finishedAt ? new Date(overview.lastBackup.finishedAt) : null;
     const lastPassedAt = overview.lastRestorePassed?.finishedAt ? new Date(overview.lastRestorePassed.finishedAt) : null;
     const settings = settingsResponse(settingsRow);
-    const lastTest = overview.lastRestoreTest ? backupRunView(overview.lastRestoreTest) : null;
+    const shown = [overview.lastBackup, overview.lastRestoreTest, overview.lastRestorePassed, overview.lastFinished, active?.organizationId === owner.organizationId ? active : undefined];
+    const views = new Map((await loadBackupRunViews(this.db, owner.organizationId, shown.filter((row) => row !== undefined))).map((view) => [view.id, view]));
+    const viewOf = (row: BackupRunRow | undefined): BackupRunResponse | null => (row ? (views.get(row.id) ?? null) : null);
+    const lastBackup = viewOf(overview.lastBackup);
+    const lastTest = viewOf(overview.lastRestoreTest);
+    const lastPassed = viewOf(overview.lastRestorePassed);
     const attention = backupAttention(
       {
+        ...backupStaleFacts(schedule, workerSince),
         configured: connection.configured === true,
-        scheduleEnabled: settingsRow?.enabled ?? false,
         restoreTestEveryDays: settingsRow?.restoreTestEveryDays ?? null,
-        lastBackupAt,
         lastRestorePassedAt: lastPassedAt,
         lastFinishedFailed: overview.lastFinished?.status === 'failed',
       },
@@ -142,24 +151,33 @@ export class BackupsService {
       rpoHours: BACKUP_RPO_HOURS,
       rtoHours: BACKUP_RTO_HOURS,
       lastBackup:
-        overview.lastBackup && lastBackupAt
-          ? { ...backupRunView(overview.lastBackup), ageHours: Math.max(0, Math.floor((now.getTime() - lastBackupAt.getTime()) / 3_600_000)), withinRpo: withinRpo(lastBackupAt, now) }
+        lastBackup && lastBackupAt
+          ? { ...lastBackup, ageHours: Math.max(0, Math.floor((now.getTime() - lastBackupAt.getTime()) / 3_600_000)), withinRpo: withinRpo(lastBackupAt, now) }
           : null,
       lastRestoreTest: lastTest ? { ...lastTest, withinRto: lastTest.durationMs === null ? null : withinRto(lastTest.durationMs) } : null,
       lastRestorePassed:
-        overview.lastRestorePassed && lastPassedAt
-          ? { ...backupRunView(overview.lastRestorePassed), ageDays: Math.max(0, Math.floor((now.getTime() - lastPassedAt.getTime()) / 86_400_000)) }
+        lastPassed && lastPassedAt
+          ? { ...lastPassed, ageDays: Math.max(0, Math.floor((now.getTime() - lastPassedAt.getTime()) / 86_400_000)) }
           : null,
-      lastFailed: overview.lastFinished?.status === 'failed' ? backupRunView(overview.lastFinished) : null,
+      lastFailed: overview.lastFinished?.status === 'failed' ? viewOf(overview.lastFinished) : null,
       // un'esecuzione di un'altra azienda blocca comunque (una sola per tutto il database), ma non la si mostra
-      active: active && active.organizationId === owner.organizationId ? backupRunView(active) : null,
+      active: viewOf(active),
       settings,
       nextBackupAt: next ? next.toISOString() : null,
+      lastTurn: schedule.turn
+        ? { date: schedule.turn.date, startsAt: schedule.turn.startsAt.toISOString(), state: schedule.turn.state, runId: schedule.turn.runId }
+        : null,
       attention,
       backupAllowed: backupBlockedBy === null,
       backupBlockedBy,
       now: now.toISOString(),
     };
+  }
+
+  private async view(row: BackupRunRow): Promise<BackupRunResponse> {
+    const [view] = await loadBackupRunViews(this.db, row.organizationId, [row]);
+    if (!view) throw new Error('Esecuzione dei backup non letta');
+    return view;
   }
 
   private async findOwn(owner: OwnerContext, id: string): Promise<BackupRunRow> {
@@ -189,10 +207,15 @@ export class BackupsService {
               : active
                 ? 'RUN_PENDING'
                 : null;
+    const [view, sourceView, restoreTests] = await Promise.all([
+      this.view(row),
+      source ? this.view(source) : null,
+      loadBackupRunViews(this.db, owner.organizationId, tests),
+    ]);
     return {
-      ...backupRunView(row),
-      sourceBackup: source ? backupRunView(source) : null,
-      restoreTests: tests.map(backupRunView),
+      ...view,
+      sourceBackup: sourceView,
+      restoreTests,
       restoreTestAllowed: blockedBy === null,
       restoreTestBlockedBy: blockedBy,
     };
@@ -237,7 +260,7 @@ export class BackupsService {
       return inserted.row;
     });
     if (!row) return this.pendingError();
-    return backupRunView(row);
+    return this.view(row);
   }
 
   /** «Prova il ripristino» di una copia riuscita col file ancora presente (202). */
@@ -268,7 +291,7 @@ export class BackupsService {
       return inserted.row;
     });
     if (!row) return this.pendingError();
-    return backupRunView(row);
+    return this.view(row);
   }
 
   async settings(owner: OwnerContext): Promise<BackupSettingsResponse> {

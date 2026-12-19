@@ -1,5 +1,6 @@
 // Dati dimostrativi dei backup (anteprima dello stile, solo in sviluppo): backup non configurati; copie buone con una
-// prova recente riuscita; una prova fallita su una copia manomessa. Nessuna chiamata all'API, nessun file vero.
+// prova recente riuscita; una prova fallita su una copia manomessa; una copia recuperata al risveglio, un turno dovuto e una
+// copia vecchia a pianificazione spenta. Nessuna chiamata all'API, nessun file vero.
 import type { BackupRunDetailResponse, BackupRunResponse, BackupSettingsVersionResponse, BackupSummaryResponse } from '@iconweave/contracts';
 import { BACKUP_RESTORE_CHECK_VALUES } from '@iconweave/contracts';
 
@@ -11,6 +12,7 @@ const run = (overrides: Partial<BackupRunResponse> & Pick<BackupRunResponse, 'id
   origin: 'scheduled',
   status: 'completed',
   scheduledFor: '2026-11-30',
+  recoveredTurn: null,
   queuedAt: '2026-11-30T02:00:00.000Z',
   startedAt: '2026-11-30T02:00:02.000Z',
   finishedAt: '2026-11-30T02:01:14.000Z',
@@ -32,8 +34,8 @@ const run = (overrides: Partial<BackupRunResponse> & Pick<BackupRunResponse, 'id
 const passedChecks = BACKUP_RESTORE_CHECK_VALUES.map((code) => ({
   code,
   ok: true,
-  expected: code === 'MIGRATIONS' ? 63 : code === 'TABLES' ? 88 : code === 'RTO' ? 28_800_000 : null,
-  found: code === 'MIGRATIONS' ? 63 : code === 'TABLES' ? 88 : code === 'RTO' ? 96_000 : null,
+  expected: code === 'MIGRATIONS' ? 63 : code === 'TABLES' ? 88 : code === 'RTO' ? 28_800 : null,
+  found: code === 'MIGRATIONS' ? 63 : code === 'TABLES' ? 88 : code === 'RTO' ? 96 : null,
 }));
 
 export const DEMO_BACKUP_GOOD = run({ id: '5f1c2a90-0000-4000-8000-000000000001' });
@@ -101,6 +103,7 @@ export const DEMO_SUMMARY_NOT_CONFIGURED: BackupSummaryResponse = {
   active: null,
   settings: { version: 0, current: null, proposed: PROPOSED },
   nextBackupAt: null,
+  lastTurn: null,
   attention: ['NOT_CONFIGURED', 'NO_BACKUP', 'RESTORE_TEST_NOT_RECENT'],
   backupAllowed: false,
   backupBlockedBy: 'NOT_CONFIGURED',
@@ -120,6 +123,7 @@ export const DEMO_SUMMARY_GOOD: BackupSummaryResponse = {
   active: null,
   settings: settingsOn,
   nextBackupAt: '2026-12-01T02:00:00.000Z',
+  lastTurn: { date: '2026-11-30', startsAt: '2026-11-30T02:00:00.000Z', state: 'done', runId: DEMO_BACKUP_GOOD.id },
   attention: [],
   backupAllowed: true,
   backupBlockedBy: null,
@@ -134,7 +138,63 @@ export const DEMO_SUMMARY_TAMPERED: BackupSummaryResponse = {
   attention: ['LAST_RUN_FAILED'],
 };
 
-export const DEMO_BACKUP_RUNS: BackupRunResponse[] = [DEMO_RESTORE_TAMPERED, DEMO_RESTORE_PASSED, DEMO_BACKUP_GOOD, DEMO_BACKUP_OLDER];
+/** Copia recuperata: turno delle 03:00, partita alle 08:41 al risveglio del computer. */
+export const DEMO_BACKUP_RECOVERED = run({
+  id: '5f1c2a90-0000-4000-8000-000000000005',
+  recoveredTurn: { dailyTime: '03:00', startsAt: '2026-11-30T02:00:00.000Z' },
+  queuedAt: '2026-11-30T07:41:00.000Z',
+  startedAt: '2026-11-30T07:41:01.000Z',
+  finishedAt: '2026-11-30T07:42:10.000Z',
+  durationMs: 69_000,
+  fileName: 'iconweave-20261130-074101-5f1c2a90.iwbk',
+});
+
+export const DEMO_SUMMARY_RECOVERED: BackupSummaryResponse = {
+  ...DEMO_SUMMARY_GOOD,
+  lastBackup: { ...DEMO_BACKUP_RECOVERED, ageHours: 1, withinRpo: true },
+  lastTurn: { date: '2026-11-30', startsAt: '2026-11-30T02:00:00.000Z', state: 'done', runId: DEMO_BACKUP_RECOVERED.id },
+};
+
+/** Turno dovuto: il computer si è appena svegliato, la copia sta per partire. */
+export const DEMO_SUMMARY_DUE: BackupSummaryResponse = {
+  ...DEMO_SUMMARY_GOOD,
+  lastBackup: { ...DEMO_BACKUP_OLDER, ageHours: 30, withinRpo: false },
+  lastTurn: { date: '2026-11-30', startsAt: '2026-11-30T02:00:00.000Z', state: 'due', runId: null },
+  attention: [],
+};
+
+/** Copia vecchia con la pianificazione spenta: nove giorni. */
+export const DEMO_SUMMARY_STALE_UNSCHEDULED: BackupSummaryResponse = {
+  ...DEMO_SUMMARY_GOOD,
+  lastBackup: {
+    ...run({
+      id: '5f1c2a90-0000-4000-8000-000000000006',
+      origin: 'manual',
+      scheduledFor: null,
+      queuedAt: '2026-11-21T09:00:00.000Z',
+      startedAt: '2026-11-21T09:00:01.000Z',
+      finishedAt: '2026-11-21T09:01:12.000Z',
+      durationMs: 71_000,
+      fileName: 'iconweave-20261121-090001-5f1c2a90.iwbk',
+    }),
+    ageHours: 215,
+    withinRpo: false,
+  },
+  settings: { version: 1, current: DEMO_BACKUP_VERSIONS[1]!, proposed: PROPOSED },
+  nextBackupAt: null,
+  lastTurn: null,
+  attention: ['BACKUP_STALE_UNSCHEDULED'],
+};
+
+export const DEMO_RECOVERED_DETAIL: BackupRunDetailResponse = {
+  ...DEMO_BACKUP_RECOVERED,
+  sourceBackup: null,
+  restoreTests: [],
+  restoreTestAllowed: true,
+  restoreTestBlockedBy: null,
+};
+
+export const DEMO_BACKUP_RUNS: BackupRunResponse[] = [DEMO_BACKUP_RECOVERED, DEMO_RESTORE_TAMPERED, DEMO_RESTORE_PASSED, DEMO_BACKUP_GOOD, DEMO_BACKUP_OLDER];
 
 export const DEMO_TAMPERED_DETAIL: BackupRunDetailResponse = {
   ...DEMO_RESTORE_TAMPERED,
