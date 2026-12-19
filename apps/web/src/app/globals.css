@@ -1821,6 +1821,9 @@ a.cal-day.cal-today:hover { background: var(--base-hover); }
 .bank-batch-cell { display: inline-flex; align-items: center; gap: var(--space-2); }
 .bank-batch-check { flex: none; width: 1.25rem; height: 1.25rem; margin: 0; accent-color: var(--base-strong); }
 .bank-confidence-counts { overflow-wrap: anywhere; }
+/* Segnale di un'uscita (puntata 99): l'etichetta lunga va a capo tra le parole, mai oltre lo schermo */
+.expense-signal { min-width: 0; max-width: 24rem; }
+.expense-signal .ui-pill { justify-self: start; white-space: normal; text-align: left; }
 .ui-table tr.bank-row-sure > * { background: var(--success-bg); }
 .ui-table tr.bank-row-sure > :first-child { padding-left: var(--space-3); box-shadow: inset 3px 0 0 var(--success-mark); }
 .ui-table tr.bank-row-sure > :last-child { padding-right: var(--space-3); }

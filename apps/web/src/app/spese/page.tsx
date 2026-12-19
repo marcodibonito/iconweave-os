@@ -71,7 +71,7 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
           meta={<span>Fatture ricevute, uscite senza fattura e spese a mano in un solo elenco, senza doppioni. Note di credito in rosso, con il meno.</span>}
           actions={
             <>
-              <ButtonLink href="/spese/da-classificare">Da classificare</ButtonLink>
+              <ButtonLink href="/spese/da-classificare/gruppi">Da classificare</ButtonLink>
               <ButtonLink href="/spese/categorie">Aliquote presunte</ButtonLink>
               <ButtonLink href="/spese/nuova" variant="primary">
                 Nuova spesa

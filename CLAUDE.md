@@ -2842,14 +2842,35 @@ filtro `?scaduti=true`, due righe in «Da guardare» della Home; etichette in `l
 componenti in `components/agent-task-questions.tsx`; demo in `/anteprima-stile`. Batteria ostile: domande e risposte ostili
 nello scenario della conversazione. Punto aperto: qualunque messaggio del proprietario chiude le domande, anche se non
 risponde.
+Uscite a gruppi (19/12/2026, puntata 99, Prompt 1 e 2; osservato sul vero: 321 uscite da classificare, nessuna classificata;
+baseline sezione 36, regole 1 e 11; nessuna migrazione; regole provate in sola lettura sui dati veri, nessuna uscita ancora
+classificata; pagine vere non aperte nel browser, demo provata a 375 px): regole pure in
+`packages/core/src/expense-group-rules.ts`, tutto calcolato alla lettura e mai salvato. Un gruppo è il testo intero della
+controparte, altrimenti della causale, senza accenti, maiuscole, punteggiatura e parole con cifre (`expenseGroupKey`, impronta
+nell'indirizzo, mai il nome); commissioni `fee` a parte. Segnali, al più uno per uscita, calcolati sull'insieme intero prima dei
+filtri: `TRANSFER_CANDIDATE` (stessa lettura delle proposte di giroconto, `packages/database/src/internal-transfers.ts`),
+`IN_RECEIVED_INVOICE` (rata valida di una fattura ricevuta, anche pagata, stesso importo, prova del fornitore o numero citato,
+entro 15 giorni, una rata per una sola uscita; `matchedOn` `total|net`: l'imponibile per l'inversione contabile dei fornitori
+esteri), `SAME_AMOUNT_INVOICE` (entro 5 giorni, senza prova) e `SUPPLIER_HAS_INVOICES` (fatture entro 60 giorni). Soglie
+proposte. Un segnale non blocca e non classifica; la prova del fornitore usa solo parole distintive (elenco proprio,
+`PAYMENT_MATCH_NAME_STOPWORDS` invariata). Precedente del gruppo: l'ultima decisione del proprietario, solo mostrata. API:
+`GET /expenses/unclassified/groups` (filtri conto, tipo, `signal`; `truncated` oltre 5000), `GET
+/expenses/unclassified/groups/{key}` (gruppo svuotato ⇒ 200 col precedente, chiave mai vista ⇒ 404), `POST
+/internal-transfers/batch` (1–50 coppie, ognuna nella sua transazione, esito per coppia). Classificazione invariata: la Server
+Action `classifyGroup` manda fino a 200 uscite (`EXPENSE_GROUP_SELECTION_MAX`) in blocchi da 50 (`lib/expense-group-batch.ts`); un
+blocco che non risponde ferma il giro e l'esito lo dice. Interfaccia: `/spese/da-classificare/gruppi` e `/gruppi/{chiave}` (nulla
+spuntato all'apertura, «Seleziona quelle senza segnali», «Seleziona quelle già in una fattura», conferma che dice quante hanno un
+segnale), caselle sui giroconti non ambigui in `/banca/giroconti`; etichette in `lib/expense-group-labels.ts`, componenti in
+`components/expense-groups.tsx` e `internal-transfer-batch.tsx`; demo in `/anteprima-stile`. Punto aperto: `INVENTED_NUMBER`
+ammette anche le cifre degli istanti nei dati inviati (un «37%» passa se un'ora contiene 37).
 Uso vero osservato nel database il 18/12/2026 (vale su ciò che i paragrafi sopra dicono «non ancora provato»): i cinque
 agenti hanno un modello locale su LM Studio (prima, in parte, ChatGPT con l'abbonamento), il battito è acceso a un'ora, 27
 rapporti completati (briefing, sera, CTO, commento del CFO, qualificazione, smistamento, bozza, stima, parere, rassegna,
 pianificazione dei compiti, aggiornamenti), avvisi Telegram veri di consenso, errore del calendario, domande e proposte dei
 compiti. Nessun rapporto pianificato, dossier, parere sull'iniziativa, valutazione del CEO sull'offerta, catena, delega o
 verbale.
-Prove: 5095 senza database (core 1151, governor 172, contratti 617, database 70, integrations 368, API 139, worker 199,
-interfaccia 2379), 2530 su PostgreSQL reale (database 1094, integrations 206, API 897, worker 333). Tutto il resto indicato qui
+Prove: 5150 senza database (core 1177, governor 172, contratti 619, database 70, integrations 368, API 139, worker 199,
+interfaccia 2406), 2542 su PostgreSQL reale (database 1094, integrations 206, API 909, worker 333). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

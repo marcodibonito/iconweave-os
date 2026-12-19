@@ -3,12 +3,16 @@
 // conferma è sempre del proprietario. Logica pura, provata in internal-transfer-labels.test.ts.
 import {
   INTERNAL_TRANSFER_INVALID_REASONS,
+  type InternalTransferBatchResponse,
   type InternalTransferInvalidReason,
   type InternalTransferProposalResponse,
   type InternalTransferScoreReason,
   type InternalTransferStatus,
 } from '@iconweave/contracts';
 import type { PillTone } from '../components/ui';
+import type { FormResultRow, FormState } from './form-state';
+import { formatAmount, formatDate } from './format';
+import { pairValue } from './internal-transfer-forms';
 
 export const TRANSFER_STATUS: Readonly<Record<InternalTransferStatus, { label: string; tone: PillTone }>> = {
   confirmed: { label: 'Confermato', tone: 'success' },
@@ -74,4 +78,53 @@ export function transferConflictEsito(status: number, code: string | undefined):
   if (status === 409 && code === 'INTERNAL_TRANSFER_CONFLICT') return 'in-conflitto';
   if (status === 404) return 'non-trovato';
   return null;
+}
+
+// ——— Conferma in blocco (puntata 99) ———
+
+/** Una coppia proposta come la vede la scelta in blocco (dati serializzabili). */
+export interface BatchPair {
+  /** `uscita|entrata`: valore del campo e chiave. */
+  value: string;
+  amount: string;
+  currency: string;
+  /** Importo e conti con le date: nessun nome di controparte. */
+  label: string;
+}
+
+/** Le coppie della pagina che si possono scegliere insieme: mai le ambigue, che si decidono una per una. */
+export function batchPairs(proposals: readonly InternalTransferProposalResponse[]): BatchPair[] {
+  return proposals
+    .filter((proposal) => !proposal.ambiguous)
+    .map((proposal) => ({
+      value: proposalPairValue(proposal),
+      amount: proposal.amount,
+      currency: proposal.currency,
+      label: pairLabel(proposal),
+    }));
+}
+
+export const proposalPairValue = (proposal: Pick<InternalTransferProposalResponse, 'outgoing' | 'incoming'>): string =>
+  pairValue({ outgoingTransactionId: proposal.outgoing.transactionId, incomingTransactionId: proposal.incoming.transactionId });
+
+export const pairLabel = (proposal: Pick<InternalTransferProposalResponse, 'outgoing' | 'incoming' | 'amount' | 'currency'>): string =>
+  `${formatAmount(proposal.amount, proposal.currency)} · da ${proposal.outgoing.accountName} (${formatDate(proposal.outgoing.bookingDate)}) a ${proposal.incoming.accountName} (${formatDate(proposal.incoming.bookingDate)})`;
+
+/** Esito in blocco riga per riga, con il motivo in parole; almeno una riuscita ⇒ esito riuscito. */
+export function batchTransferState(response: InternalTransferBatchResponse, labels: Readonly<Record<string, string>>): FormState {
+  const rows: FormResultRow[] = response.results.map((result) => {
+    const value = pairValue(result);
+    const title = (Object.hasOwn(labels, value) ? labels[value] : undefined) ?? `Coppia ${result.index + 1}`;
+    if (result.ok) return { key: `${result.index}`, tone: 'success', title, text: 'Giroconto confermato: non è un costo né un incasso.' };
+    const why =
+      result.code === 'INTERNAL_TRANSFER_CONFLICT'
+        ? 'Nel frattempo uno dei due movimenti è entrato in un altro giroconto.'
+        : result.code === 'NOT_FOUND'
+          ? 'Uno dei due movimenti non c’è più (o non è di questa azienda).'
+          : ((result.code === 'INTERNAL_TRANSFER_INVALID' ? invalidReasonsText(result) : null) ?? result.message ?? 'La coppia è stata rifiutata.');
+    return { key: `${result.index}`, tone: 'error', title, text: `Non riuscita. ${why}` };
+  });
+  const head = `${response.succeeded === 1 ? '1 giroconto confermato' : `${response.succeeded} giroconti confermati`}, ${response.failed === 1 ? '1 coppia non riuscita' : `${response.failed} coppie non riuscite`}.`;
+  if (response.succeeded > 0) return { status: 'success', fieldErrors: {}, message: head, results: rows };
+  return { status: 'error', fieldErrors: {}, formError: head, results: rows };
 }

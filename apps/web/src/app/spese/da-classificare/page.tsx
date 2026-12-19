@@ -1,5 +1,6 @@
 import type { BankAccountResponse, ExpenseCategoriesResponse, ListResponse, UnclassifiedListResponse } from '@iconweave/contracts';
 import { ExpenseSelection } from '../../../components/expense-batch';
+import { UnclassifiedTabs } from '../../../components/expense-groups';
 import { unclassifiedColumns } from '../../../components/expenses';
 import { FilterForm } from '../../../components/governance';
 import { ExpenseIcon } from '../../../components/icons';
@@ -55,6 +56,7 @@ export default async function UnclassifiedPage({ searchParams }: { searchParams:
         />
       }
     >
+      <UnclassifiedTabs active="single" />
       {notice && <Notice tone="info">{notice}</Notice>}
       <Card>
         {result.kind === 'ok' && (

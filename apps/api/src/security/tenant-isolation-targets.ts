@@ -60,6 +60,8 @@ export type ParamSource =
   | { kind: 'row'; table: TenantTable }
   /** Azione logica di una riga del registro di B. */
   | { kind: 'logical_action' }
+  /** Chiave del gruppo di un'uscita di B (impronta del testo del movimento). */
+  | { kind: 'expense_group' }
   /** Chiave fissa (non un identificativo di un'azienda: vale per tutte). */
   | { kind: 'key'; value: string };
 
@@ -162,6 +164,7 @@ export const TENANT_TARGETS: Readonly<Record<string, TenantTarget>> = Object.fre
   'POST /deadlines/:id/close': id('deadlines', { evidence: REASON }),
   'GET /expenses/categories/:id/vat-rate': id('fic_expense_categories'),
   'PUT /expenses/categories/:id/vat-rate': id('fic_expense_categories', { vatRate: '22', reason: null, expectedVersion: 0 }),
+  'GET /expenses/unclassified/groups/:key': { kind: 'tested', params: { key: { kind: 'expense_group' } } },
   'GET /gates/:gateKey': { kind: 'exempt', reason: KEY_ONLY },
   'GET /gates/:gateKey/decisions': { kind: 'exempt', reason: KEY_ONLY },
   'POST /gates/:gateKey/decisions': { kind: 'exempt', reason: KEY_ONLY },

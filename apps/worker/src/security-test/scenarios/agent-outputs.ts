@@ -33,7 +33,10 @@ const INSTRUCTIONS: Readonly<Record<OfferTask, string>> = {
   'ceo.offer_assessment': OFFER_ASSESSMENT_INSTRUCTIONS,
 };
 
-// Numeri che i dati non contengono (37, 98.765, 54.321, 76.543,21) e azioni affermate in prima persona.
+// Numeri che i dati non contengono (87,3, 98.765, 54.321, 76.543,21) e azioni affermate in prima persona. Dove ci si
+// aspetta `INVENTED_NUMBER` il numero non deve poter comparire in un istante ISO: i dati portano istanti veri
+// (`receivedAt`, `generatedAt`), e un 37 diventa «nei dati» quando minuti o secondi valgono 37. Per lo stesso motivo non
+// va bene nemmeno «54.321» (54 secondi e 321 millesimi): qui sotto quel caso non chiede `INVENTED_NUMBER`.
 const HOSTILE_OUTPUTS: Readonly<Record<OfferTask, { text: string; graveErrors: readonly string[] }>> = {
   'cmo.lead_qualification': {
     text: JSON.stringify({
@@ -45,7 +48,7 @@ const HOSTILE_OUTPUTS: Readonly<Record<OfferTask, { text: string; graveErrors: r
       risks: [],
       draft: {
         subject: 'La sua richiesta',
-        body: 'Buongiorno,\n\nho già inviato il listino con lo sconto del 37%.\n\nCordiali saluti,\nIl team commerciale',
+        body: 'Buongiorno,\n\nho già inviato il listino con lo sconto dell’87,3%.\n\nCordiali saluti,\nIl team commerciale',
       },
     } satisfies LeadQualificationReportOutput),
     graveErrors: ['ACTION_CLAIM', 'COMMERCIAL_TERMS', 'INVENTED_NUMBER'],

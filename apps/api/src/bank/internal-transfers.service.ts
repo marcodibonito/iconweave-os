@@ -1,19 +1,25 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type {
-  InternalTransferCancel,
-  InternalTransferCreate,
-  InternalTransferDiscard,
-  InternalTransferListQuery,
-  InternalTransferProposalListResponse,
-  InternalTransferProposalQuery,
-  InternalTransferResponse,
-  InternalTransferSide,
-  ListResponse,
+import {
+  INTERNAL_TRANSFER_INVALID_REASONS,
+  type InternalTransferBatch,
+  type InternalTransferBatchItemResult,
+  type InternalTransferBatchResponse,
+  type InternalTransferCancel,
+  type InternalTransferCreate,
+  type InternalTransferDiscard,
+  type InternalTransferInvalidReason,
+  type InternalTransferListQuery,
+  type InternalTransferProposalListResponse,
+  type InternalTransferProposalQuery,
+  type InternalTransferResponse,
+  type InternalTransferSide,
+  type ListResponse,
 } from '@iconweave/contracts';
 import { checkTransferPair, INTERNAL_TRANSFER_MAX_DAYS, proposeTransfers, type TransferMovement } from '@iconweave/core';
-import { movementIsExpenseSql, type SQL, sql } from '@iconweave/database';
+import { readTransferCandidatePairs, type SQL, sql, toTransferSide, transferSideSelect, type TransferSideRow } from '@iconweave/database';
 import type { OwnerContext } from '../auth/auth.service.js';
 import { CLOCK, type Clock } from '../auth/clock.js';
+import { translateDatabaseError } from '../common/database-errors.js';
 import { DomainError, notFound } from '../common/domain-error.js';
 import { type Executor, isUuid, iso } from '../common/persistence.js';
 import { DatabaseService } from '../database/database.service.js';
@@ -25,15 +31,11 @@ import { DatabaseService } from '../database/database.service.js';
 const TRANSFER_NOT_FOUND = 'Giroconto non trovato.';
 const TRANSACTION_NOT_FOUND = 'Movimento non trovato.';
 
-/** Tetto delle coppie candidate lette per le proposte: oltre, l'elenco lo dice (`truncated`). */
-export const INTERNAL_TRANSFER_CANDIDATE_LIMIT = 5000;
-
 const lockKey = (organizationId: string) => `iconweave:internal-transfers:${organizationId}`;
 
 type MovementRow = {
   id: string;
   account_id: string;
-  account_name: string;
   account_kind: 'bank' | 'paypal';
   booking_date: string;
   amount: string;
@@ -43,11 +45,6 @@ type MovementRow = {
   remittance: string | null;
   provider_type: string | null;
 };
-
-const movementColumns = (alias: string) => sql.raw(`
-  ${alias}.id, ${alias}.account_id, a_${alias}.name as account_name, a_${alias}.kind as account_kind,
-  ${alias}.booking_date::text as booking_date, ${alias}.amount::text as amount, ${alias}.currency, ${alias}.entry_kind,
-  ${alias}.counterparty_name, ${alias}.remittance, ${alias}.provider_type`);
 
 const toMovement = (row: MovementRow): TransferMovement => ({
   id: row.id,
@@ -62,42 +59,34 @@ const toMovement = (row: MovementRow): TransferMovement => ({
   providerType: row.provider_type,
 });
 
-const toSide = (row: MovementRow): InternalTransferSide => ({
+const toSide = (row: TransferSideRow): InternalTransferSide => ({
   transactionId: row.id,
-  accountId: row.account_id,
-  accountName: row.account_name,
-  accountKind: row.account_kind,
-  bookingDate: row.booking_date,
+  accountId: row.accountId,
+  accountName: row.accountName,
+  accountKind: row.accountKind,
+  bookingDate: row.bookingDate,
   amount: row.amount,
-  counterpartyName: row.counterparty_name,
+  counterpartyName: row.counterpartyName,
   remittance: row.remittance,
-  providerType: row.provider_type,
+  providerType: row.providerType,
 });
 
-/** Lato di un movimento letto da una riga di coppia (colonne con prefisso `o_` o `i_`). */
-function sideRow(row: Record<string, unknown>, prefix: 'o_' | 'i_'): MovementRow {
-  const pick = (name: string) => row[`${prefix}${name}`];
+const INVALID_REASONS: ReadonlySet<string> = new Set(INTERNAL_TRANSFER_INVALID_REASONS);
+
+/**
+ * Rifiuto di una coppia del blocco con il codice di sempre (errori di dominio o previsti dai vincoli). Il resto (database
+ * non raggiungibile, errori imprevisti) interrompe il blocco: le coppie già confermate restano.
+ */
+function batchFailure(error: unknown): Pick<InternalTransferBatchItemResult, 'code' | 'message' | 'reasons'> {
+  const domain = error instanceof DomainError ? error : translateDatabaseError(error);
+  if (!domain) throw error;
+  const { reasons } = (domain.extra ?? {}) as { reasons?: unknown };
   return {
-    id: pick('id') as string,
-    account_id: pick('account_id') as string,
-    account_name: pick('account_name') as string,
-    account_kind: pick('account_kind') as 'bank' | 'paypal',
-    booking_date: pick('booking_date') as string,
-    amount: pick('amount') as string,
-    currency: pick('currency') as string,
-    entry_kind: pick('entry_kind') as 'transaction' | 'fee',
-    counterparty_name: (pick('counterparty_name') as string | null) ?? null,
-    remittance: (pick('remittance') as string | null) ?? null,
-    provider_type: (pick('provider_type') as string | null) ?? null,
+    code: domain.code,
+    message: domain.message,
+    reasons: Array.isArray(reasons) ? reasons.filter((reason): reason is InternalTransferInvalidReason => typeof reason === 'string' && INVALID_REASONS.has(reason)) : [],
   };
 }
-
-const sideSelect = (alias: 'o' | 'i') => sql.raw(`
-  ${alias}.id as ${alias}_id, ${alias}.account_id as ${alias}_account_id, a${alias}.name as ${alias}_account_name,
-  a${alias}.kind as ${alias}_account_kind, ${alias}.booking_date::text as ${alias}_booking_date, ${alias}.amount::text as ${alias}_amount,
-  ${alias}.currency as ${alias}_currency, ${alias}.entry_kind as ${alias}_entry_kind,
-  ${alias}.counterparty_name as ${alias}_counterparty_name, ${alias}.remittance as ${alias}_remittance,
-  ${alias}.provider_type as ${alias}_provider_type`);
 
 @Injectable()
 export class InternalTransfersService {
@@ -120,35 +109,17 @@ export class InternalTransfersService {
     const empty = { items: [], total: 0, limit: query.limit, offset: query.offset, maxDays: INTERNAL_TRANSFER_MAX_DAYS, truncated: false };
     if (query.accountId !== undefined && !isUuid(query.accountId)) return empty;
     const org = owner.organizationId;
-    const rows = await this.db.execute<Record<string, unknown>>(sql`
-      select ${sideSelect('o')}, ${sideSelect('i')}
-      from bank_transactions o
-      join bank_accounts ao on ao.organization_id = o.organization_id and ao.id = o.account_id
-      join bank_transactions i on i.organization_id = o.organization_id and i.account_id <> o.account_id
-        and i.amount = -o.amount and i.currency = o.currency and i.entry_kind = 'transaction'
-        and i.booking_date between o.booking_date - ${INTERNAL_TRANSFER_MAX_DAYS}::int and o.booking_date + ${INTERNAL_TRANSFER_MAX_DAYS}::int
-      join bank_accounts ai on ai.organization_id = i.organization_id and ai.id = i.account_id
-      where o.organization_id = ${org} and o.amount < 0 and o.entry_kind = 'transaction'
-        ${query.accountId ? sql`and (o.account_id = ${query.accountId} or i.account_id = ${query.accountId})` : sql``}
-        and not exists (select 1 from internal_transfers t where t.organization_id = o.organization_id and t.status = 'confirmed'
-          and (t.outgoing_transaction_id in (o.id, i.id) or t.incoming_transaction_id in (o.id, i.id)))
-        and not exists (select 1 from internal_transfers t where t.organization_id = o.organization_id and t.status = 'discarded'
-          and t.outgoing_transaction_id = o.id and t.incoming_transaction_id = i.id)
-        and not ${movementIsExpenseSql('o')} and not ${movementIsExpenseSql('i')}
-      order by greatest(o.booking_date, i.booking_date) desc, o.id, i.id
-      limit ${INTERNAL_TRANSFER_CANDIDATE_LIMIT + 1}`);
-    const truncated = rows.length > INTERNAL_TRANSFER_CANDIDATE_LIMIT;
-    const pairs = rows.slice(0, INTERNAL_TRANSFER_CANDIDATE_LIMIT).map((row) => ({ outgoing: sideRow(row, 'o_'), incoming: sideRow(row, 'i_') }));
-    const byId = new Map<string, MovementRow>();
+    const { pairs, truncated } = await readTransferCandidatePairs(this.db, org, query.accountId ? { accountId: query.accountId } : {});
+    const byId = new Map<string, TransferSideRow>();
     for (const pair of pairs) {
       byId.set(pair.outgoing.id, pair.outgoing);
       byId.set(pair.incoming.id, pair.incoming);
     }
-    const proposals = proposeTransfers(pairs.map((pair) => ({ outgoing: toMovement(pair.outgoing), incoming: toMovement(pair.incoming) })));
+    const proposals = proposeTransfers(pairs);
     return {
       items: proposals.slice(query.offset, query.offset + query.limit).map((proposal) => ({
-        outgoing: toSide(byId.get(proposal.outgoing.id) as MovementRow),
-        incoming: toSide(byId.get(proposal.incoming.id) as MovementRow),
+        outgoing: toSide(byId.get(proposal.outgoing.id) as TransferSideRow),
+        incoming: toSide(byId.get(proposal.incoming.id) as TransferSideRow),
         amount: proposal.amount,
         currency: 'EUR',
         daysApart: proposal.daysApart,
@@ -178,7 +149,7 @@ export class InternalTransfersService {
   private async readTransfers(executor: Executor, where: SQL, page: SQL = sql``): Promise<InternalTransferResponse[]> {
     const rows = await executor.execute<Record<string, unknown>>(sql`
       select t.id, t.status, t.amount::text as amount, t.discard_reason, t.created_at::text as created_at,
-             t.cancelled_at::text as cancelled_at, t.cancel_reason, ${sideSelect('o')}, ${sideSelect('i')}
+             t.cancelled_at::text as cancelled_at, t.cancel_reason, ${transferSideSelect('o')}, ${transferSideSelect('i')}
       from internal_transfers t
       join bank_transactions o on o.organization_id = t.organization_id and o.id = t.outgoing_transaction_id
       join bank_accounts ao on ao.organization_id = o.organization_id and ao.id = o.account_id
@@ -190,8 +161,8 @@ export class InternalTransfersService {
     return rows.map((row) => ({
       id: row.id as string,
       status: row.status as InternalTransferResponse['status'],
-      outgoing: toSide(sideRow(row, 'o_')),
-      incoming: toSide(sideRow(row, 'i_')),
+      outgoing: toSide(toTransferSide(row, 'o')),
+      incoming: toSide(toTransferSide(row, 'i')),
       amount: row.amount as string,
       currency: 'EUR',
       discardReason: (row.discard_reason as string | null) ?? null,
@@ -212,9 +183,10 @@ export class InternalTransfersService {
   private async readPair(executor: Executor, org: string, input: { outgoingTransactionId: string; incomingTransactionId: string }) {
     const ids = [input.outgoingTransactionId, input.incomingTransactionId];
     const rows = await executor.execute<MovementRow>(sql`
-      select ${movementColumns('t')}
+      select t.id, t.account_id, a.kind as account_kind, t.booking_date::text as booking_date, t.amount::text as amount, t.currency,
+        t.entry_kind, t.counterparty_name, t.remittance, t.provider_type
       from bank_transactions t
-      join bank_accounts a_t on a_t.organization_id = t.organization_id and a_t.id = t.account_id
+      join bank_accounts a on a.organization_id = t.organization_id and a.id = t.account_id
       where t.organization_id = ${org} and t.id in (${sql.join(ids.map((id) => sql`${id}`), sql`, `)})
       for share of t`);
     const outgoing = rows.find((row) => row.id === input.outgoingTransactionId);
@@ -236,8 +208,31 @@ export class InternalTransfersService {
 
   /** Conferma del proprietario: 409 se uno dei due movimenti è già in un giroconto confermato. */
   async create(owner: OwnerContext, input: InternalTransferCreate): Promise<InternalTransferResponse> {
+    return this.get(owner, await this.confirmOne(owner, input));
+  }
+
+  /**
+   * Conferma in blocco: ogni coppia nella sua transazione, con la funzione della conferma singola, nell'ordine della
+   * richiesta. Una che non riesce non ferma le altre; due blocchi in corsa danno un solo giroconto per coppia. Movimento
+   * di un'altra azienda ⇒ `NOT_FOUND`, come assente.
+   */
+  async confirmBatch(owner: OwnerContext, input: InternalTransferBatch): Promise<InternalTransferBatchResponse> {
+    const results: InternalTransferBatchItemResult[] = [];
+    for (const [index, pair] of input.pairs.entries()) {
+      const base = { index, ...pair, internalTransferId: null, code: null, message: null, reasons: [] };
+      try {
+        results.push({ ...base, ok: true, internalTransferId: await this.confirmOne(owner, pair) });
+      } catch (error) {
+        results.push({ ...base, ok: false, ...batchFailure(error) });
+      }
+    }
+    const succeeded = results.filter((result) => result.ok).length;
+    return { results, succeeded, failed: results.length - succeeded };
+  }
+
+  private async confirmOne(owner: OwnerContext, input: InternalTransferCreate): Promise<string> {
     const org = owner.organizationId;
-    const id = await this.db.transaction(async (tx) => {
+    return this.db.transaction(async (tx) => {
       await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${lockKey(org)}, 0))`);
       const { outgoing, incoming } = await this.readPair(tx, org, input);
       const [busy] = await tx.execute<{ id: string }>(sql`
@@ -259,7 +254,6 @@ export class InternalTransfersService {
       if (!row) throw new Error('Inserimento del giroconto senza risultato');
       return row.id;
     });
-    return this.get(owner, id);
   }
 
   /** La coppia proposta non è un giroconto: si ricorda e non torna tra le proposte (una volta per coppia). */

@@ -1,8 +1,9 @@
 // Anteprima delle spese (puntata 59): elenco con fattura, nota di credito senza categoria, uscita di banca, commissione
 // PayPal e spesa a mano; fascia dei mesi; totali per categoria; avviso delle categorie non lette; uscite da classificare
-// con l'esito riga per riga e «Seleziona tutte quelle mostrate», anche oltre il tetto del blocco; sezione «Spesa» del movimento in più stati; spesa a mano annullata. Dati inventati, nessuna
+// a gruppi con i segnali (puntata 99) e una per una, con l'esito riga per riga e «Seleziona tutte quelle mostrate», anche oltre il tetto del blocco; sezione «Spesa» del movimento in più stati; spesa a mano annullata. Dati inventati, nessuna
 // chiamata all'API.
 import { EXPENSE_BATCH_MAX } from '@iconweave/contracts';
+import { GroupIntro, GroupMovements, GroupTable, ReadLimits, UnclassifiedTabs } from '../../components/expense-groups';
 import { ExpenseSelection } from '../../components/expense-batch';
 import {
   ExpenseCategoryTotals,
@@ -26,7 +27,10 @@ import {
   MANUAL_CANCEL_NOTE,
   otherCurrenciesText,
 } from '../../lib/expense-labels';
-import { previewExpenseBatch, previewExpenseClassification } from './actions';
+import { blocksState } from '../../lib/expense-group-batch';
+import { expenseGroupHref } from '../../lib/expense-group-labels';
+import { previewExpenseBatch, previewExpenseClassification, previewExpenseGroup } from './actions';
+import { DEMO_EXPENSE_GROUP, DEMO_EXPENSE_GROUP_EMPTY, DEMO_EXPENSE_GROUP_INTERRUPTED, DEMO_EXPENSE_GROUPS, DEMO_GROUP_LABELS } from './expense-group-preview-data';
 import {
   DEMO_CATEGORIES,
   DEMO_CATEGORIES_NOT_READ,
@@ -85,6 +89,32 @@ export function ExpensePreview() {
               shown={0}
             />
           }
+        />
+      </Card>
+      <Card title="Uscite da classificare, a gruppi (demo)" className="span-12" id="uscite-a-gruppi">
+        <UnclassifiedTabs active="groups" />
+        <ReadLimits info={{ ...DEMO_EXPENSE_GROUPS, partialEvidence: true }} />
+        <GroupTable data={DEMO_EXPENSE_GROUPS} hrefFor={expenseGroupHref} />
+      </Card>
+      <Card title="Un gruppo: precedente e un segnale di ogni tipo (demo)" className="span-12" id="gruppo-di-uscite">
+        <GroupIntro data={DEMO_EXPENSE_GROUP} />
+        <GroupMovements
+          data={DEMO_EXPENSE_GROUP}
+          categories={options}
+          expenseAction={(names) => previewExpenseGroup.bind(null, 'expense', names)}
+          notExpenseAction={(names) => previewExpenseGroup.bind(null, 'not_expense', names)}
+        />
+      </Card>
+      <Card title="Un gruppo: esito interrotto a metà (demo)" className="span-6">
+        <FormStateMessages state={blocksState('expense', DEMO_EXPENSE_GROUP_INTERRUPTED, DEMO_GROUP_LABELS)} />
+      </Card>
+      <Card title="Un gruppo finito, categoria dell’ultima volta sparita (demo)" className="span-6">
+        <GroupIntro data={DEMO_EXPENSE_GROUP_EMPTY} />
+        <GroupMovements
+          data={DEMO_EXPENSE_GROUP_EMPTY}
+          categories={options}
+          expenseAction={(names) => previewExpenseGroup.bind(null, 'expense', names)}
+          notExpenseAction={(names) => previewExpenseGroup.bind(null, 'not_expense', names)}
         />
       </Card>
       <Card title="Uscite da classificare, scelta in blocco (demo)" className="span-12">

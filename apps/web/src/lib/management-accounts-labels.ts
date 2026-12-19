@@ -241,8 +241,8 @@ export function movementsHref(year: number, month: number | null, accountId?: st
   return href('/banca/movimenti', [['conto', accountId], ['dal', from], ['al', to]]);
 }
 
-/** Uscite da classificare (la pagina delle spese che le elenca). */
-export const UNCLASSIFIED_HREF = '/spese/da-classificare';
+/** Uscite da classificare, raccolte a gruppi (da lì si passa alla vista una per una). */
+export const UNCLASSIFIED_HREF = '/spese/da-classificare/gruppi';
 
 /** Fatture da incassare o da pagare (l'elenco mostra l'anno in corso: si cambia anno dalla fascia). */
 export const openInvoicesHref = (direction: 'issued' | 'received') => href('/fatture', [['verso', direction === 'received' ? 'received' : undefined], ['stato', 'unpaid']]);

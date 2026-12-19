@@ -2,6 +2,8 @@
 // facoltativo allo scarto) e annullamento con il motivo obbligatorio. Logica pura, provata in
 // internal-transfer-labels.test.ts; i controlli veri li fa l'API.
 import {
+  type InternalTransferBatchInput,
+  internalTransferBatchSchema,
   type InternalTransferCancel,
   internalTransferCancelSchema,
   type InternalTransferCreate,
@@ -33,7 +35,29 @@ export const internalTransferCancelSpec: FormSpec<InternalTransferCancel> = {
   read: (form) => ({ reason: text(form, 'reason') }),
 };
 
+/** Campo ripetuto delle coppie scelte in blocco (puntata 99): `uscita|entrata`. */
+export const BATCH_PAIR_FIELD = 'coppia';
+
+type PairIds = { outgoingTransactionId: string; incomingTransactionId: string };
+
+export const pairValue = (pair: PairIds): string => `${pair.outgoingTransactionId}|${pair.incomingTransactionId}`;
+
+/** Coppie scelte, nell'ordine del modulo; un valore senza la barra resta e lo rifiuta lo schema. */
+export function chosenPairs(form: FormData): PairIds[] {
+  return form.getAll(BATCH_PAIR_FIELD).map((value) => {
+    const [outgoingTransactionId = '', incomingTransactionId = ''] = String(value).split('|');
+    return { outgoingTransactionId, incomingTransactionId };
+  });
+}
+
+export const internalTransferBatchSpec: FormSpec<InternalTransferBatchInput> = {
+  fields: ['pairs'],
+  schema: internalTransferBatchSchema,
+  read: (form) => ({ pairs: chosenPairs(form) }),
+};
+
 export const INTERNAL_TRANSFER_FORM_SPECS = {
+  internalTransferBatch: internalTransferBatchSpec,
   internalTransferConfirm: internalTransferConfirmSpec,
   internalTransferDiscard: internalTransferDiscardSpec,
   internalTransferCancel: internalTransferCancelSpec,

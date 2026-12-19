@@ -48,6 +48,9 @@ import {
   type BankTransactionListResponse,
   bankTransactionListQuerySchema,
   type BankTransactionResponse,
+  type InternalTransferBatch,
+  type InternalTransferBatchResponse,
+  internalTransferBatchSchema,
   type InternalTransferCancel,
   internalTransferCancelSchema,
   type InternalTransferCreate,
@@ -336,6 +339,13 @@ export class InternalTransfersController {
     return this.transfers.create(owner, body);
   }
 
+  /** In blocco (al più 50 coppie): esito per coppia, 200 anche se qualcuna non riesce. */
+  @Post('batch')
+  @HttpCode(200)
+  confirmBatch(@CurrentOwner() owner: OwnerContext, @Body() body: unknown): Promise<InternalTransferBatchResponse> {
+    return this.transfers.confirmBatch(owner, parseTransferBatch(body));
+  }
+
   @Post('discard')
   discard(@CurrentOwner() owner: OwnerContext, @Body({ schema: internalTransferDiscardSchema }) body: InternalTransferDiscard): Promise<InternalTransferResponse> {
     return this.transfers.discard(owner, body);
@@ -355,4 +365,19 @@ export class InternalTransfersController {
   ): Promise<InternalTransferResponse> {
     return this.transfers.cancel(owner, id, body);
   }
+}
+
+/** Corpo in blocco: 400 `REQUEST_INVALID` con `field` del primo problema (per esempio `pairs`). */
+function parseTransferBatch(body: unknown): InternalTransferBatch {
+  const result = internalTransferBatchSchema.safeParse(body);
+  if (result.success) return result.data;
+  const first = result.error.issues[0];
+  const field = first ? first.path.map(String).join('.') : '';
+  throw new BadRequestException({
+    statusCode: 400,
+    code: 'REQUEST_INVALID',
+    message: first?.message ?? 'Richiesta non valida.',
+    ...(field ? { field } : {}),
+    issues: result.error.issues.map((issue) => issue.message),
+  });
 }

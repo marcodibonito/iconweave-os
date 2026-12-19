@@ -1,5 +1,5 @@
 import type { INestApplication } from '@nestjs/common';
-import { loadCheck, type LoadCheck } from '@iconweave/core';
+import { expenseGroupKey, loadCheck, type LoadCheck } from '@iconweave/core';
 import type { SecurityApiScenarioDraft } from '@iconweave/contracts';
 import { sql } from '@iconweave/database';
 import { listApiRoutes, routeKey } from './route-inventory.js';
@@ -52,6 +52,14 @@ async function resolve(ctx: SecurityContext, source: ParamSource): Promise<strin
       sql`select logical_action_id as id from external_action_ledger where organization_id = ${ctx.b.organizationId} limit 1`,
     );
     return rows[0]?.id ?? null;
+  }
+  if (source.kind === 'expense_group') {
+    const [row] = await ctx.db.execute<{ entry_kind: 'transaction' | 'fee'; counterparty_name: string | null; remittance: string | null }>(
+      sql`select t.entry_kind, t.counterparty_name, t.remittance from bank_transactions t
+          join bank_transaction_classifications c on c.organization_id = t.organization_id and c.bank_transaction_id = t.id
+          where t.organization_id = ${ctx.b.organizationId} limit 1`,
+    );
+    return row ? expenseGroupKey({ entryKind: row.entry_kind, counterpartyName: row.counterparty_name, remittance: row.remittance }) : null;
   }
   return rowId(ctx, source.table, ctx.b.organizationId);
 }

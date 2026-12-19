@@ -7,8 +7,11 @@
 // Fatture in Cloud, nota facoltativa) o «Non è una spesa» (un motivo, obbligatorio). Conteggio e somma delle scelte sono
 // solo un aiuto, in centesimi esatti; i controlli veri li fa l'API, movimento per movimento. La conferma ripete numero e
 // somma; l'esito arriva riga per riga nel modulo.
-import { EXPENSE_BATCH_MAX, EXPENSE_TEXT_LIMITS } from '@iconweave/contracts';
-import { createContext, type ReactNode, useContext, useEffect, useState } from 'react';
+// Nella pagina di un gruppo (`group`, puntata 99) il tetto è più alto, le uscite si scelgono anche per segnale, la
+// conferma dice quali segnali hanno e un clic, mai da solo, compila la categoria dell'ultima volta o il motivo.
+import { EXPENSE_BATCH_MAX, EXPENSE_GROUP_SELECTION_MAX, EXPENSE_TEXT_LIMITS } from '@iconweave/contracts';
+import { createContext, type MouseEvent, type ReactNode, useContext, useEffect, useState } from 'react';
+import { IN_INVOICE_REASON, signalConfirmLines } from '../lib/expense-group-labels';
 import { BATCH_MOVEMENT_FIELD } from '../lib/expense-forms';
 import { type BatchMovement, batchSelectionSummary, batchTotalsText, selectShownMovements, selectShownNotice } from '../lib/expense-labels';
 import { ActionForm, FieldMessage, FormActions, type Option, type ServerFormAction, SelectField, SubmitButton, TextAreaField, useFormResult } from './form';
@@ -32,31 +35,62 @@ function summaryText(chosen: readonly BatchMovement[]): string {
   return `${countText(summary.count)} per ${batchTotalsText(summary.totals)}`;
 }
 
+/** Che cosa cambia nella pagina di un gruppo. */
+export interface GroupSelection {
+  /** Categoria dell'ultima volta, solo se si può ancora scegliere; altrimenti null. */
+  lastCategory: Option | null;
+}
+
+/** Scrive un valore nel campo del modulo in cui sta il pulsante (i campi non sono controllati). */
+export function fillField(form: { elements: { namedItem(name: string): unknown } } | null, name: string, value: string): boolean {
+  const field = form?.elements.namedItem(name);
+  if (typeof field !== 'object' || field === null || !('value' in field)) return false;
+  field.value = value;
+  if ('focus' in field && typeof field.focus === 'function') field.focus();
+  return true;
+}
+
+const fill = (name: string, value: string) => (event: MouseEvent<HTMLButtonElement>) => {
+  fillField(event.currentTarget.form, name, value);
+};
+
 /** Selezione delle uscite della pagina, con i due moduli in blocco sopra l'elenco. */
 export function ExpenseSelection({
   items,
   categories,
   expenseAction,
   notExpenseAction,
+  group,
   children,
 }: {
   items: readonly BatchMovement[];
   categories: readonly Option[];
   expenseAction: ServerFormAction;
   notExpenseAction: ServerFormAction;
+  group?: GroupSelection;
   children: ReactNode;
 }) {
+  const max = group ? EXPENSE_GROUP_SELECTION_MAX : EXPENSE_BATCH_MAX;
+  const spec = group ? 'expenseGroupBatch' : 'expenseBatch';
+  // nessuna uscita all'apertura: niente moduli; se l'elenco si svuota dopo, restano per mostrare l'esito
+  const [started, setStarted] = useState(items.length > 0);
+  if (!started && items.length > 0) setStarted(true);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   // avviso del tetto dopo «Seleziona tutte quelle mostrate»; ogni altra scelta lo toglie
   const [capNotice, setCapNotice] = useState<string | null>(null);
   // le uscite che dopo un aggiornamento non ci sono più escono dalla selezione
   const chosen = items.filter((item) => selected.has(item.id));
   const summary = batchSelectionSummary(chosen);
-  const over = chosen.length > EXPENSE_BATCH_MAX;
+  const over = chosen.length > max;
 
-  const shownPick = selectShownMovements(items, EXPENSE_BATCH_MAX);
-  // spento quando le uscite che spunterebbe sono già proprio quelle scelte
-  const allShownPicked = chosen.length === shownPick.ids.length && shownPick.ids.every((id) => selected.has(id));
+  const pickOf = (rows: readonly BatchMovement[]) => {
+    const pick = selectShownMovements(rows, max);
+    // spento quando le uscite che spunterebbe sono già proprio quelle scelte
+    return { ...pick, done: chosen.length === pick.ids.length && pick.ids.every((id) => selected.has(id)) };
+  };
+  const shownPick = pickOf(items);
+  const cleanPick = pickOf(items.filter((item) => !item.signal));
+  const invoicedPick = pickOf(items.filter((item) => item.signal === 'IN_RECEIVED_INVOICE'));
 
   function toggle(id: string, on: boolean) {
     setCapNotice(null);
@@ -71,10 +105,17 @@ export function ExpenseSelection({
     setCapNotice(null);
     setSelected(new Set());
   };
-  function selectShown() {
-    setSelected(new Set(shownPick.ids));
-    setCapNotice(selectShownNotice(shownPick, EXPENSE_BATCH_MAX));
+  function select(pick: ReturnType<typeof pickOf>) {
+    setSelected(new Set(pick.ids));
+    setCapNotice(selectShownNotice(pick, max));
   }
+  const selectButton = (label: string, pick: ReturnType<typeof pickOf>) => (
+    <button type="button" className="ui-button ui-button-secondary ui-button-sm" disabled={pick.done || pick.ids.length === 0} onClick={() => select(pick)}>
+      {label} ({pick.ids.length})
+    </button>
+  );
+
+  if (!started && items.length === 0) return children;
 
   return (
     <SelectionContext.Provider value={{ selected, toggle }}>
@@ -82,18 +123,20 @@ export function ExpenseSelection({
         {items.length > 0 && (
           <>
             <div className="ui-button-row">
-              <button type="button" className="ui-button ui-button-secondary ui-button-sm" disabled={allShownPicked} onClick={selectShown}>
-                Seleziona tutte quelle mostrate ({shownPick.ids.length})
-              </button>
+              {group && selectButton('Seleziona quelle senza segnali', cleanPick)}
+              {group && invoicedPick.ids.length > 0 && selectButton('Seleziona quelle già in una fattura', invoicedPick)}
+              {selectButton(group ? 'Seleziona tutte' : 'Seleziona tutte quelle mostrate', shownPick)}
               <button type="button" className="ui-button ui-button-ghost ui-button-sm" disabled={chosen.length === 0} onClick={clear}>
                 Togli la selezione
               </button>
             </div>
             <p className="bank-batch-summary" aria-live="polite">
               {chosen.length === 0
-                ? 'Nessuna uscita scelta: spunta le caselle dell’elenco, oppure «Seleziona tutte quelle mostrate».'
+                ? group
+                  ? 'Nessuna uscita scelta: spunta le caselle dell’elenco, oppure usa i pulsanti qui sopra.'
+                  : 'Nessuna uscita scelta: spunta le caselle dell’elenco, oppure «Seleziona tutte quelle mostrate».'
                 : `Scelte: ${countText(summary.count)} per ${batchTotalsText(summary.totals)} (solo un aiuto: i controlli li fa l’API, uscita per uscita).`}
-              {over && ` Al più ${EXPENSE_BATCH_MAX} alla volta.`}
+              {over && ` Al più ${max} alla volta.`}
             </p>
             {capNotice && (
               <p className="bank-batch-summary" role="status">
@@ -105,13 +148,14 @@ export function ExpenseSelection({
         <div className="bank-batch-forms">
           <ActionForm
             action={expenseAction}
-            spec="expenseBatch"
+            spec={spec}
             label="Classifica le uscite scelte come spese"
             confirm={(data) => {
               const picked = chosenOf(data, items);
               return {
                 title: picked.length === 1 ? 'Classificare l’uscita scelta come spesa?' : `Classificare ${countText(picked.length)} come spese?`,
                 message: `Classifichi come spesa ${summaryText(picked)}, tutte con la stessa categoria. Ognuna nella sua transazione: se una non va, le altre restano. Si annulla dopo, una per una, dalla scheda del movimento.`,
+                details: group ? signalConfirmLines(picked, 'expense') : [],
                 confirmLabel: picked.length === 1 ? 'Classifica come spesa' : 'Classifica come spese',
               };
             }}
@@ -126,6 +170,13 @@ export function ExpenseSelection({
               ) : (
                 <>
                   <SelectField name="categoryId" label="Categoria (una per tutte)" required options={categories} placeholder="Scegli la categoria" />
+                  {group?.lastCategory && (
+                    <div className="ui-button-row">
+                      <button type="button" className="ui-button ui-button-ghost ui-button-sm" onClick={fill('categoryId', group.lastCategory.value)}>
+                        Usa la categoria dell’ultima volta: {group.lastCategory.label}
+                      </button>
+                    </div>
+                  )}
                   <TextAreaField name="note" label="Nota (facoltativa, una per tutte)" rows={2} maxLength={EXPENSE_TEXT_LIMITS.note} />
                   <FormActions>
                     <SubmitButton pendingLabel="Classificazione…">{chosen.length === 0 ? 'È una spesa' : `È una spesa (${chosen.length})`}</SubmitButton>
@@ -135,13 +186,14 @@ export function ExpenseSelection({
           </ActionForm>
           <ActionForm
             action={notExpenseAction}
-            spec="expenseBatch"
+            spec={spec}
             label="Classifica le uscite scelte come non spese"
             confirm={(data) => {
               const picked = chosenOf(data, items);
               return {
                 title: picked.length === 1 ? 'L’uscita scelta non è una spesa?' : `${countText(picked.length)} non sono spese?`,
                 message: `Classifichi come non spesa ${summaryText(picked)}, tutte con lo stesso motivo. Non entrano nell’elenco delle spese; si annulla dopo, una per una, dalla scheda del movimento.`,
+                details: group ? signalConfirmLines(picked, 'not_expense') : [],
                 confirmLabel: 'Non sono spese',
               };
             }}
@@ -153,6 +205,13 @@ export function ExpenseSelection({
             {items.length > 0 && (
               <>
                 <TextAreaField name="reason" label="Perché non sono spese (uno per tutte)" required rows={2} maxLength={EXPENSE_TEXT_LIMITS.reason} />
+                {group && invoicedPick.ids.length > 0 && (
+                  <div className="ui-button-row">
+                    <button type="button" className="ui-button ui-button-ghost ui-button-sm" onClick={fill('reason', IN_INVOICE_REASON)}>
+                      Scrivi «{IN_INVOICE_REASON}»
+                    </button>
+                  </div>
+                )}
                 <FormActions>
                   <SubmitButton variant="secondary" pendingLabel="Classificazione…">
                     {chosen.length === 0 ? 'Non è una spesa' : `Non è una spesa (${chosen.length})`}

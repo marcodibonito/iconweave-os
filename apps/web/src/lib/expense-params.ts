@@ -2,7 +2,7 @@
 // all'API (`GET /expenses`, `/expenses/summary`, `/expenses/unclassified`). La categoria si sceglie per nome esatto;
 // «da classificare» (`categoria=da-classificare`) diventa `uncategorized=true`, mai insieme a una categoria. Logica pura,
 // provata in expense-params.test.ts.
-import { EXPENSE_ORIGINS, EXPENSE_TEXT_LIMITS } from '@iconweave/contracts';
+import { EXPENSE_ORIGINS, EXPENSE_SIGNAL_FILTERS, EXPENSE_TEXT_LIMITS } from '@iconweave/contracts';
 import { apiListQuery, type FilterSpec, LOOKUP_LIMIT, type ListParams, type SearchParams } from './list-params';
 import { normalizeAmountInput } from './format';
 
@@ -74,6 +74,12 @@ export function unclassifiedFilters(searchParams: SearchParams): FilterSpec[] {
     { param: 'tipo', apiParam: 'entryKind', values: ['transaction', 'fee'] },
   ];
 }
+
+/** Filtri delle uscite a gruppi: come le uscite da classificare, più il segnale. */
+export const expenseGroupFilters = (searchParams: SearchParams): FilterSpec[] => [
+  ...unclassifiedFilters(searchParams),
+  { param: 'segnale', apiParam: 'signal', values: EXPENSE_SIGNAL_FILTERS },
+];
 
 /** Importo scritto (formato italiano) ⇒ importo dell'API maggiore di zero; null se non valido. */
 export function positiveAmount(value: string): string | null {

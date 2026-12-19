@@ -19,10 +19,14 @@ import { DEMO_VIOLATIONS } from './models-preview-data';
 import type { BankPreviewOutcome } from '../banca/actions';
 import { uploadSuccessState } from '../../lib/bank-labels';
 import { profileFromForm } from '../../lib/bank-profile-forms';
-import { expenseBatchSpec, expenseClassificationSpec } from '../../lib/expense-forms';
+import { blocksState, classifyInBlocks } from '../../lib/expense-group-batch';
+import { expenseBatchSpec, expenseClassificationSpec, expenseGroupBatchSpec } from '../../lib/expense-forms';
 import { batchClassificationState } from '../../lib/expense-labels';
+import { internalTransferBatchSpec } from '../../lib/internal-transfer-forms';
+import { batchTransferState } from '../../lib/internal-transfer-labels';
 import { DEMO_EXPENSE_BATCH_RESPONSE } from './expense-preview-data';
-import { DEMO_BANK_CSV_UPLOAD, DEMO_BANK_FILE_PREVIEW, DEMO_BANK_FILE_ROW_ERROR } from './bank-preview-data';
+import { demoGroupBlock } from './expense-group-preview-data';
+import { DEMO_BANK_CSV_UPLOAD, DEMO_BANK_FILE_PREVIEW, DEMO_BANK_FILE_ROW_ERROR, DEMO_TRANSFER_BATCH_RESPONSE } from './bank-preview-data';
 
 /** Come `previewSubmit`, per i moduli legati a un identificativo (compiti proposti dal CEO). */
 export async function previewTaskSubmit(_id: string, _form: FormData): Promise<FormState> {
@@ -236,6 +240,23 @@ export async function previewExpenseBatch(outcome: 'expense' | 'not_expense', la
   const prepared = prepare(expenseBatchSpec, form);
   if (!prepared.ok) return prepared.state;
   return batchClassificationState(outcome, DEMO_EXPENSE_BATCH_RESPONSE, labels);
+}
+
+/** Uscite di un gruppo dimostrative (puntata 99): i blocchi veri, con risposte inventate; nulla è stato salvato. */
+export async function previewExpenseGroup(outcome: 'expense' | 'not_expense', labels: Readonly<Record<string, string>>, form: FormData): Promise<FormState> {
+  if (process.env.NODE_ENV === 'production') notFound();
+  form.set('outcome', outcome);
+  const prepared = prepare(expenseGroupBatchSpec, form);
+  if (!prepared.ok) return prepared.state;
+  return blocksState(outcome, await classifyInBlocks(prepared.input.transactionIds, async (ids) => demoGroupBlock(ids)), labels);
+}
+
+/** Giroconti in blocco dimostrativi (puntata 99): esito misto, nulla è stato salvato. */
+export async function previewTransferBatch(labels: Readonly<Record<string, string>>, form: FormData): Promise<FormState> {
+  if (process.env.NODE_ENV === 'production') notFound();
+  const prepared = prepare(internalTransferBatchSpec, form);
+  if (!prepared.ok) return prepared.state;
+  return batchTransferState(DEMO_TRANSFER_BATCH_RESPONSE, labels);
 }
 
 /** Classificazione dimostrativa di un movimento: controlla i campi e risponde riuscita, senza salvare nulla. */

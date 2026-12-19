@@ -54,6 +54,8 @@ export * from './outbound-recipients.js';
 export * from './payment-matches.js';
 export * from './fic-payments.js';
 export * from './expenses.js';
+export * from './expense-groups.js';
+export * from './internal-transfers.js';
 export * from './management-accounts.js';
 export * from './system-report-facts.js';
 export * from './weekly-review-facts.js';

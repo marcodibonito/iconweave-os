@@ -134,7 +134,7 @@ describe('etichette lunghe dei rapporti', () => {
   it('nessun\'altra regola cambia il nowrap delle etichette in generale', () => {
     const offending = [...code.matchAll(/white-space:\s*normal/g)]
       .map((match) => selectorAt(match.index ?? 0))
-      .filter((selector) => /\.ui-pill\b/.test(selector) && selector !== '.report-level .ui-pill' && selector !== '.ui-collapsible-status .ui-pill' && selector !== '.interrupted-table .ui-pill' && selector !== '.go-no-go-table .ui-pill' && selector !== '.calls-table .ui-pill' && selector !== '.gate-guide .ui-pill' && selector !== '.team-chart .ui-pill' && !selector.startsWith('.delegation-table .ui-pill, '));
+      .filter((selector) => /\.ui-pill\b/.test(selector) && selector !== '.report-level .ui-pill' && selector !== '.ui-collapsible-status .ui-pill' && selector !== '.interrupted-table .ui-pill' && selector !== '.go-no-go-table .ui-pill' && selector !== '.calls-table .ui-pill' && selector !== '.gate-guide .ui-pill' && selector !== '.team-chart .ui-pill' && selector !== '.expense-signal .ui-pill' && !selector.startsWith('.delegation-table .ui-pill, '));
     expect(offending).toEqual([]);
   });
 
