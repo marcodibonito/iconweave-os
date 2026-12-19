@@ -31,6 +31,8 @@ describe('configurazione della posta nel worker', () => {
   it('valori non validi rifiutati senza ripeterli', () => {
     expect(() => readMailConfig({ MAIL_IMPORT_FROM: '13/11/2026' })).toThrow(MailConfigError);
     expect(() => readMailConfig({ MAIL_IMPORT_SCHEDULE: 'ogni giorno' })).toThrow(MailConfigError);
+    // cinque campi, ma un'ora che non esiste
+    expect(() => readMailConfig({ MAIL_IMPORT_SCHEDULE: '0 25 * * *' })).toThrow(MailConfigError);
     try {
       readMailConfig({ GMAIL_MAILBOX: 'non-un-indirizzo-SEGRETO' });
       throw new Error('doveva fallire');

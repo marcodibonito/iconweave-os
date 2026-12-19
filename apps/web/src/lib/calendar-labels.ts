@@ -104,7 +104,7 @@ export const CALENDAR_SYNC_STATUS: Record<CalendarSyncStatus, Label> = {
 
 export const CALENDAR_TRIGGER: Record<CalendarSyncTrigger, string> = {
   manual: 'Avviata dalla dashboard',
-  schedule: 'Pianificazione giornaliera',
+  schedule: 'Pianificazione',
   import: 'Dopo un’importazione da Fatture in Cloud',
   resume: 'Ripresa dopo il tetto di scritture',
 };

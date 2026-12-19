@@ -2,7 +2,7 @@ import { and, desc, eq, gte, or, sql } from 'drizzle-orm';
 import { importRuns } from './generated/schema.js';
 import type { Database } from './index.js';
 
-// Accodamento di un'importazione, condiviso da API (richiesta del proprietario) e worker (pianificazione giornaliera).
+// Accodamento di un'importazione, condiviso da API (richiesta del proprietario) e worker (pianificazione).
 // La riga del registro e il lavoro in coda nascono nella stessa transazione: o entrambi o nessuno. Se c'è già
 // un'importazione attiva (accodata o in corso con segni di vita) non se ne accoda un'altra.
 
@@ -43,17 +43,22 @@ export function activeImportRuns(db: Pick<Transaction, 'select'>, input: Omit<En
     .limit(1);
 }
 
+/** Mette in fila le richieste della stessa azienda fino alla fine della transazione (blocco consultivo, rientrante). */
+export async function lockImportRuns(tx: Pick<Transaction, 'execute'>, input: Pick<EnqueueImportInput, 'organizationId' | 'source'>): Promise<void> {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`import:${input.source}:${input.organizationId}`}))`);
+}
+
 /**
  * Accoda un'importazione: inserisce la riga `queued` e, nella stessa transazione, il lavoro (`send`, che riceve la
  * transazione). Le richieste concorrenti della stessa azienda si mettono in fila (blocco consultivo).
  */
 export async function enqueueImportRun(
-  db: Database,
+  db: Pick<Transaction, 'transaction'>,
   input: EnqueueImportInput,
   send: (tx: Transaction, job: { organizationId: string; runId: string }) => Promise<void>,
 ): Promise<{ run: ImportRunRow; alreadyActive: boolean }> {
   return db.transaction(async (tx) => {
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`import:${input.source}:${input.organizationId}`}))`);
+    await lockImportRuns(tx, input);
     const [active] = await activeImportRuns(tx, input);
     if (active) return { run: active, alreadyActive: true };
     const nowIso = input.now.toISOString();

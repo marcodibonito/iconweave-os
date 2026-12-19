@@ -7,6 +7,7 @@ import { Card, EmptyState, FilterLinks, Notice, PageHeader, Pagination } from '.
 import { WorkPage } from '../../../components/work-page';
 import { apiGet } from '../../../lib/api-data';
 import { getConnections } from '../../../lib/connection-data';
+import { MISSED_READ_NOTE } from '../../../lib/data-age-labels';
 import { apiListQuery, type FilterSpec, listHref, type ListParams, listPagination, readListParams, type SearchParams } from '../../../lib/list-params';
 import { MAIL_PURPOSE, MAIL_RUN_STATUS } from '../../../lib/mail-labels';
 import { requireOwner } from '../../../lib/session';
@@ -73,6 +74,7 @@ export default async function MailReadsPage({ searchParams }: { searchParams: Pr
             i permessi concessi a ciascun agente. Una casella sola, in sola lettura: nessun messaggio viene inviato, spostato o cancellato. Le
             credenziali le conosce solo il worker: qui non compaiono, e nemmeno l&apos;indirizzo della casella.
           </p>
+          <p className="card-note">{MISSED_READ_NOTE}</p>
         </Card>
 
         <Card title="Registro delle letture" className="span-12">

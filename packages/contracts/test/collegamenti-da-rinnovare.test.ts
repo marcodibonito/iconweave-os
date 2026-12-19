@@ -25,8 +25,10 @@ describe('collegamenti da rinnovare: contratti', () => {
 
   it('risposta chiusa: nessun campo in più (identificativi, messaggi)', () => {
     const row = { connection: 'calendar', state: 'unknown', since: null, lastRefusedAt: null, attempts: 0, lastCode: null, lastWorkedAt: null };
-    const body = { now: '2026-12-18T10:00:00.000Z', toRenew: 0, connections: [row] };
+    const read = { read: 'calendar', state: 'never', lastSucceededAt: null, days: null };
+    const body = { now: '2026-12-18T10:00:00.000Z', toRenew: 0, connections: [row], reads: [read] };
     expect(connectionsResponseSchema.safeParse(body).success).toBe(true);
     expect(connectionsResponseSchema.safeParse({ ...body, connections: [{ ...row, message: 'x' }] }).success).toBe(false);
+    expect(connectionsResponseSchema.safeParse({ ...body, reads: [{ ...read, runId: 'x' }] }).success).toBe(false);
   });
 });

@@ -77,8 +77,8 @@ const MESSAGES: Record<MailOutcomeCode, string> = {
   REQUEST_REJECTED: 'Gmail ha rifiutato la richiesta.',
   ALREADY_RUNNING: "Un'altra lettura della posta con lo stesso scopo è già in corso per questa azienda.",
   INTERNAL: 'Errore interno del worker durante la lettura della posta: ciò che è già stato scritto resta, riprova.',
-  WORKER_STOPPED: 'Lettura interrotta: il worker si è fermato durante il lavoro. Nessun nuovo tentativo: chiedila di nuovo.',
-  WORKER_LOST: 'Lettura interrotta: il worker ha smesso di dare segni di vita (arresto imprevisto). Chiedila di nuovo.',
+  WORKER_STOPPED: 'Lettura interrotta: il worker si è fermato durante il lavoro. Se era pianificata si riprova da sola, altrimenti chiedila di nuovo.',
+  WORKER_LOST: 'Lettura interrotta: il worker ha smesso di dare segni di vita (arresto imprevisto). Se era pianificata si riprova da sola, altrimenti chiedila di nuovo.',
 };
 
 /** Motivi di scarto in parole, al singolare e al plurale, per l'avviso riassuntivo: solo numeri, nessun dato dei messaggi. */

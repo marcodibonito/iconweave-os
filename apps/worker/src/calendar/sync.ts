@@ -73,8 +73,8 @@ const MESSAGES: Record<CalendarOutcomeCode, string> = {
     'chiarirlo (la prova resta nel registro delle azioni); intanto su quella scadenza non si scrive altro.',
   ALREADY_RUNNING: "Un'altra sincronizzazione del calendario è già in corso per questa azienda.",
   INTERNAL: 'Errore interno del worker durante la sincronizzazione: ciò che è già stato scritto resta, riprova.',
-  WORKER_STOPPED: 'Sincronizzazione interrotta: il worker si è fermato durante il lavoro. Nessun nuovo tentativo: chiedila di nuovo.',
-  WORKER_LOST: 'Sincronizzazione interrotta: il worker ha smesso di dare segni di vita (arresto imprevisto). Chiedila di nuovo.',
+  WORKER_STOPPED: 'Sincronizzazione interrotta: il worker si è fermato durante il lavoro. Se era pianificata si riprova da sola, altrimenti chiedila di nuovo.',
+  WORKER_LOST: 'Sincronizzazione interrotta: il worker ha smesso di dare segni di vita (arresto imprevisto). Se era pianificata si riprova da sola, altrimenti chiedila di nuovo.',
 };
 
 const PROVIDER_CODES = new Set<CalendarOutcomeCode>([

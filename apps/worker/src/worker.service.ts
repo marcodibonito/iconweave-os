@@ -43,6 +43,7 @@ import { BackupScheduler, declareBackupConfig, sendBackupInTransaction, startBac
 import { BackupRunner } from './backups/runner.js';
 import { RetentionScheduler, sendRetentionInTransaction, startRetentionWorkers } from './retention/queue.js';
 import { RetentionRunner } from './retention/runner.js';
+import { type ReadSchedules, retireOldSchedules, ScheduledReads, scheduledReadSenders, startScheduledReads } from './scheduled-reads/queue.js';
 import { WorkerInstanceMonitor } from './worker-instance.js';
 
 export const WORKER_OPTIONS = Symbol('WORKER_OPTIONS');
@@ -62,7 +63,7 @@ const DEFAULT_PROJECT_ROOT = fileURLToPath(new URL('../../../', import.meta.url)
 
 /**
  * Worker senza server HTTP: code pg-boss delle importazioni da Fatture in Cloud, della lettura della posta, della
- * sincronizzazione del calendario delle scadenze (con le pianificazioni giornaliere), delle azioni approvate dal
+ * sincronizzazione del calendario delle scadenze (con le letture pianificate), delle azioni approvate dal
  * proprietario (invio di email compreso, con la scadenza periodica dei consensi), della verifica delle azioni incerte e del
  * controllo periodico delle notifiche Telegram al proprietario (solo invio: il bot non legge nulla). Le credenziali di Fatture in
  * Cloud, Gmail, Google Calendar e Telegram le legge solo lui, e le passa solo ai fornitori dentro il Tool Gateway; quelle dei
@@ -221,9 +222,7 @@ export class WorkerService implements OnApplicationBootstrap, OnApplicationShutd
     await step('sincronizzazioni del calendario rimaste a metà', () => calendarSync.closeAbandoned(null));
     await startFicWorkers({
       boss,
-      db,
       importer,
-      schedule: config.schedule,
       logger: this.logger,
       // Le rate importate creano o chiudono scadenze: il calendario si riallinea, solo se configurato e già in uso.
       afterImport: async (organizationId) => {
@@ -231,15 +230,18 @@ export class WorkerService implements OnApplicationBootstrap, OnApplicationShutd
         await enqueueCalendarSync(db, boss, organizationId, 'import', new Date());
       },
     });
-    await startMailWorkers({ boss, db, importer: mailImporter, schedule: mailConfig.schedule, logger: this.logger });
-    await startCalendarWorkers({
-      boss,
-      db,
-      sync: calendarSync,
-      configured: calendar.configured,
-      schedule: calendarConfig.schedule,
-      logger: this.logger,
-    });
+    await startMailWorkers({ boss, importer: mailImporter, logger: this.logger });
+    await startCalendarWorkers({ boss, db, sync: calendarSync, logger: this.logger });
+    // Letture pianificate: un giro ogni minuto recupera l'ultimo turno rimasto indietro (computer addormentato, worker
+    // spento). Prima si tolgono le tre pianificazioni all'ora esatta di cui prende il posto.
+    await step('vecchie pianificazioni delle letture', () => retireOldSchedules(boss));
+    const schedules: ReadSchedules = {
+      fatture_in_cloud: config.schedule,
+      mail: mailConfig.schedule,
+      calendar: calendar.configured ? calendarConfig.schedule : null,
+    };
+    const reads = new ScheduledReads({ db, schedules, send: scheduledReadSenders(boss), logger: this.logger });
+    await startScheduledReads({ boss, reads, schedules, logger: this.logger });
     await startApprovalWorkers({ boss, executor: approvalExecutor, logger: this.logger });
     await startVerificationWorkers({ boss, verifier, logger: this.logger });
     // Dichiarazione per azienda (una riga alla prima volta, poi solo se cambia), poi il controllo periodico se

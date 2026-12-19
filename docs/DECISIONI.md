@@ -978,6 +978,25 @@ Stato: deciso dal proprietario.
   - Quando D04 sarà decisa, `POST /actions` riceverà le richieste degli agenti con il loro token e passerà dal Governor e
     dal Tool Gateway come ogni altra azione.
 
+## Letture del mattino recuperate (19 dicembre 2026)
+
+Stato: realizzata (puntata 101); nessuna migrazione.
+
+- **Contesto.** In trenta giorni nessuna lettura automatica di Fatture in Cloud né della posta era partita: pg-boss avvia un
+  orario solo se in quel minuto il worker è sveglio. Le fatture erano ferme da dieci giorni e nessuna pagina lo diceva.
+- **Decisione.** Un solo giro del worker ogni minuto guarda l'ultima ora prevista e accoda la lettura se da allora non ce n'è una
+  riuscita. Gli orari restano quelli del `.env`. Le pagine che usano dati letti da più di 48 ore lo dicono, senza bloccare.
+- **Conseguenze.**
+  - Si recupera un solo turno. Una lettura a mano dopo l'ora prevista lo chiude.
+  - Un errore passeggero si riprova dopo 15 minuti, al più tre tentativi per turno. Un permesso rifiutato aspetta il proprietario.
+    È ammesso perché le letture sono ripetibili e le scritture del calendario passano dal registro; i backup e gli agenti non
+    riprovano.
+  - Il calendario aspetta un'importazione attiva, non una soltanto dovuta.
+  - Di una lettura pianificata che riprova si avvisa su Telegram ogni tre errori passeggeri di fila, non a ogni tentativo.
+  - `cron-parser`, già usata da pg-boss, diventa una dipendenza diretta del worker.
+  - La conservazione dei dati e i rapporti pianificati non recuperano: per i rapporti è voluto, un briefing vecchio non serve.
+  - Da confermare: 48 ore, 15 minuti, 3 tentativi.
+
 ## Backup recuperato al risveglio del computer (19 dicembre 2026)
 
 Stato: realizzata (puntata 100); nessuna migrazione.

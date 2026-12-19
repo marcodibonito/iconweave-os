@@ -1,10 +1,12 @@
 import type { FattureInCloudCredentials } from '@iconweave/integrations';
+import { isCronSchedule } from '../scheduled-reads/cron.js';
 
 // Configurazione dell'importazione da Fatture in Cloud, letta solo dal worker (file `.env` della radice):
 // - `FIC_ACCESS_TOKEN`, `FIC_COMPANY_ID`: credenziali. Mancano ⇒ ogni importazione chiude «non configurato».
 //   Non escono mai da qui: né nei log, né nel registro, né negli errori.
 // - `FIC_IMPORT_FROM`: inizio della finestra (AAAA-MM-GG); predefinito il 1° gennaio dell'anno precedente.
-// - `FIC_IMPORT_SCHEDULE`: espressione cron della pianificazione giornaliera (fuso Europe/Rome), oppure `off`.
+// - `FIC_IMPORT_SCHEDULE`: espressione cron dell'importazione pianificata (fuso Europe/Rome), oppure `off`. All'ora prevista
+//   o, se il worker era fermo, appena riparte.
 
 export const DEFAULT_FIC_SCHEDULE = '0 6 * * *';
 export const FIC_SCHEDULE_TZ = 'Europe/Rome';
@@ -38,7 +40,7 @@ export function readFicConfig(env: NodeJS.ProcessEnv): FicWorkerConfig {
   }
   const rawSchedule = value(env, 'FIC_IMPORT_SCHEDULE');
   const schedule = rawSchedule === null ? DEFAULT_FIC_SCHEDULE : rawSchedule.toLowerCase() === 'off' ? null : rawSchedule;
-  if (schedule !== null && schedule.split(/\s+/).length !== 5) {
+  if (schedule !== null && !isCronSchedule(schedule)) {
     throw new FicConfigError('FIC_IMPORT_SCHEDULE non valida: serve un\'espressione cron a cinque campi oppure off.');
   }
   return {

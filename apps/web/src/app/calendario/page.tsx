@@ -1,6 +1,7 @@
 import type { CalendarConnectionResponse, CalendarDeadlineStatusResponse, CalendarEventState, DeadlineResponse } from '@iconweave/contracts';
 import Link from 'next/link';
 import { ConnectionBanner } from '../../components/connections';
+import { DataAgeBanner } from '../../components/data-age';
 import { LiveTopics } from '../../components/live-updates';
 import {
   AttentionRow,
@@ -70,6 +71,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
     >
       <LiveTopics topics={['calendar']} />
       <ConnectionBanner connections={connections} only={['calendar']} />
+      <DataAgeBanner connections={connections} area="calendar" renewalShown />
       <Notice tone="info">
         Fa fede lo scadenzario: il calendario Google dedicato ne è solo una copia, scritta dal sistema in un solo verso. Per cambiare
         una scadenza agisci qui, da <Link href="/scadenze">Scadenze</Link> o dal record d&apos;origine: uno spostamento, una modifica o una

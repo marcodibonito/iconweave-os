@@ -4,7 +4,7 @@ import { DEFAULT_FIC_SCHEDULE, FicConfigError, readFicConfig, romeDate, windowSt
 // Configurazione dell'importazione dal file .env del worker (nessun valore reale: solo nomi e valori di prova).
 
 describe('configurazione di Fatture in Cloud nel worker', () => {
-  it('senza variabili: non configurato, finestra predefinita, pianificazione giornaliera accesa', () => {
+  it('senza variabili: non configurato, finestra predefinita, pianificazione accesa', () => {
     expect(readFicConfig({})).toEqual({ credentials: null, importFrom: null, schedule: DEFAULT_FIC_SCHEDULE });
   });
 
@@ -19,6 +19,8 @@ describe('configurazione di Fatture in Cloud nel worker', () => {
     expect(readFicConfig({ FIC_IMPORT_SCHEDULE: 'OFF' }).schedule).toBeNull();
     expect(readFicConfig({ FIC_IMPORT_SCHEDULE: '30 7 * * 1-5' }).schedule).toBe('30 7 * * 1-5');
     expect(() => readFicConfig({ FIC_IMPORT_SCHEDULE: 'ogni giorno' })).toThrow(FicConfigError);
+    // cinque campi, ma un'ora che non esiste
+    expect(() => readFicConfig({ FIC_IMPORT_SCHEDULE: '0 25 * * *' })).toThrow(FicConfigError);
   });
 
   it('inizio della finestra: data valida o 1° gennaio dell’anno precedente (ora italiana)', () => {

@@ -169,3 +169,20 @@ describe('collegamenti da rinnovare', () => {
     expect(digest?.digestConnections).toBeNull();
   });
 });
+
+describe('letture pianificate che riprovano da sole (puntata 101)', () => {
+  it('tre errori di rete nello stesso turno ⇒ un avviso solo, al terzo; una a mano avvisa subito', async () => {
+    const { org } = await company();
+    const setup = notifierFor(bench);
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      await failedRun(db, org, 'calendar', 'NETWORK', 'schedule');
+      await pause();
+      await setup.notifier.tickOrganization(org, new Date());
+      expect(await notices(org)).toEqual(attempt < 3 ? [] : ['calendar_failed:sent']);
+    }
+    expect(texts(setup)).toEqual([NETWORK]);
+    await failedRun(db, org, 'import', 'NETWORK', 'manual');
+    await setup.notifier.tickOrganization(org, new Date());
+    expect((await notices(org)).sort()).toEqual(['calendar_failed:sent', 'import_failed:sent']);
+  });
+});

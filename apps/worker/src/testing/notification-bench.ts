@@ -151,13 +151,21 @@ export async function setSettings(
 }
 
 /** Un'esecuzione fallita (importazione, lettura della posta, sincronizzazione), come la chiude il worker. */
-export async function failedRun(db: Database, organizationId: string, kind: 'import' | 'mail' | 'calendar', outcomeCode = 'NETWORK'): Promise<string> {
+export async function failedRun(
+  db: Database,
+  organizationId: string,
+  kind: 'import' | 'mail' | 'calendar',
+  outcomeCode = 'NETWORK',
+  trigger: 'manual' | 'schedule' = 'manual',
+): Promise<string> {
+  // Chiesta a mano se non si dice altro: una pianificata con un errore passeggero avvisa solo a tentativi finiti.
+  const by = trigger === 'manual' ? sql`(select id from users where organization_id = ${organizationId} limit 1)` : sql`null`;
   const insert =
     kind === 'import'
-      ? sql`insert into import_runs (organization_id, source, trigger) values (${organizationId}, 'fatture_in_cloud', 'schedule') returning id`
+      ? sql`insert into import_runs (organization_id, source, trigger, requested_by) values (${organizationId}, 'fatture_in_cloud', ${trigger}, ${by}) returning id`
       : kind === 'mail'
-        ? sql`insert into mail_runs (organization_id, purpose, trigger) values (${organizationId}, 'leads', 'schedule') returning id`
-        : sql`insert into calendar_sync_runs (organization_id, trigger) values (${organizationId}, 'schedule') returning id`;
+        ? sql`insert into mail_runs (organization_id, purpose, trigger, requested_by) values (${organizationId}, 'leads', ${trigger}, ${by}) returning id`
+        : sql`insert into calendar_sync_runs (organization_id, trigger, requested_by) values (${organizationId}, ${trigger}, ${by}) returning id`;
   const [row] = await db.execute<{ id: string }>(insert);
   const id = row?.id as string;
   const table = kind === 'import' ? 'import_runs' : kind === 'mail' ? 'mail_runs' : 'calendar_sync_runs';

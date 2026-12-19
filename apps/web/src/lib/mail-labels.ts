@@ -42,7 +42,7 @@ export const MAIL_RUN_STATUS: Record<MailRunStatus, Label> = {
 
 export const MAIL_TRIGGER: Record<MailTrigger, string> = {
   manual: 'Avviata dalla dashboard',
-  schedule: 'Pianificazione giornaliera',
+  schedule: 'Pianificazione',
 };
 
 export const isActiveMailRun = (status: MailRunStatus): boolean => status === 'queued' || status === 'running';

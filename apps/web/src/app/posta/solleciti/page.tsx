@@ -1,5 +1,6 @@
 import { MAIL_RESOURCE, OUTBOUND_MAIL_OPERATION, type PaymentReminderCandidatesResponse } from '@iconweave/contracts';
 import Link from 'next/link';
+import { DataAgeBanner } from '../../../components/data-age';
 import { MailIcon } from '../../../components/icons';
 import { MailTabs } from '../../../components/mail';
 import { PermissionLine } from '../../../components/outbound-emails';
@@ -7,6 +8,8 @@ import { ReminderPicker } from '../../../components/payment-reminders';
 import { ButtonLink, Card, DataList, EmptyState, Notice, PageHeader, Pill } from '../../../components/ui';
 import { WorkPage } from '../../../components/work-page';
 import { apiGet } from '../../../lib/api-data';
+import { getConnections } from '../../../lib/connection-data';
+import { reminderAgeWarning } from '../../../lib/data-age-labels';
 import { countLabel, formatDate } from '../../../lib/format';
 import type { SearchParams } from '../../../lib/list-params';
 import { readReminderPageOutcome, REMINDER_PAGE_OUTCOMES } from '../../../lib/outbound-email-labels';
@@ -22,7 +25,7 @@ export default async function RemindersPage({ searchParams }: { searchParams: Pr
   const owner = await requireOwner();
   if (!owner) return <ServiceUnavailable retryHref={BASE} />;
   const outcome = readReminderPageOutcome((await searchParams).esito);
-  const result = await apiGet<PaymentReminderCandidatesResponse>('/payment-reminders/candidates');
+  const [result, connections] = await Promise.all([apiGet<PaymentReminderCandidatesResponse>('/payment-reminders/candidates'), getConnections()]);
   if (result.kind === 'unreachable' || result.kind === 'not-found') return <ServiceUnavailable retryHref={BASE} />;
   const header = (
     <PageHeader
@@ -53,6 +56,7 @@ export default async function RemindersPage({ searchParams }: { searchParams: Pr
   return (
     <WorkPage section="posta" header={header}>
       {outcome && <Notice tone={REMINDER_PAGE_OUTCOMES[outcome].tone}>{REMINDER_PAGE_OUTCOMES[outcome].text}</Notice>}
+      <DataAgeBanner connections={connections} area="reminders" />
       {paymentsWarning && (
         <div className="em-alarm" role="alert">
           <p className="em-alarm-title">Attenzione: gli incassi non risultano registrati in Fatture in Cloud</p>
@@ -138,7 +142,7 @@ export default async function RemindersPage({ searchParams }: { searchParams: Pr
               Non risultano rate emesse scadute e non pagate in euro: non c&apos;è niente da sollecitare.
             </EmptyState>
           ) : (
-            <ReminderPicker candidates={data.items} selectable={confirmed} allowSelectAll={!paymentsWarning} />
+            <ReminderPicker candidates={data.items} selectable={confirmed} allowSelectAll={!paymentsWarning} dataWarning={reminderAgeWarning(connections)} />
           )}
         </Card>
       </div>

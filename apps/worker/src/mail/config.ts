@@ -1,12 +1,13 @@
 import type { GmailCredentials } from '@iconweave/integrations';
 import { FIC_SCHEDULE_TZ } from '../fic/config.js';
+import { isCronSchedule } from '../scheduled-reads/cron.js';
 
 // Configurazione della lettura della posta, letta solo dal worker (file `.env` della radice):
 // - `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`: app OAuth interna al Workspace; `GMAIL_REFRESH_TOKEN`: scritto da
 //   `pnpm mail:setup`; `GMAIL_MAILBOX`: indirizzo della casella autorizzata. Ne manca una ⇒ ogni lettura chiude
 //   «non configurata». Non escono mai da qui: né nei log, né nel registro, né negli errori, né nel payload.
 // - `MAIL_IMPORT_FROM`: inizio della prima finestra (AAAA-MM-GG, mezzanotte a Roma); predefinito 30 giorni prima.
-// - `MAIL_IMPORT_SCHEDULE`: espressione cron della pianificazione giornaliera (fuso Europe/Rome), oppure `off`.
+// - `MAIL_IMPORT_SCHEDULE`: espressione cron della lettura pianificata (fuso Europe/Rome), oppure `off`.
 
 export const DEFAULT_MAIL_SCHEDULE = '30 6 * * *';
 /** Prima finestra quando `MAIL_IMPORT_FROM` manca. */
@@ -52,7 +53,7 @@ export function readMailConfig(env: NodeJS.ProcessEnv): MailWorkerConfig {
   }
   const rawSchedule = value(env, 'MAIL_IMPORT_SCHEDULE');
   const schedule = rawSchedule === null ? DEFAULT_MAIL_SCHEDULE : rawSchedule.toLowerCase() === 'off' ? null : rawSchedule;
-  if (schedule !== null && schedule.split(/\s+/).length !== 5) {
+  if (schedule !== null && !isCronSchedule(schedule)) {
     throw new MailConfigError("MAIL_IMPORT_SCHEDULE non valida: serve un'espressione cron a cinque campi oppure off.");
   }
   return {

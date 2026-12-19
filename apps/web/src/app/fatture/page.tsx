@@ -11,8 +11,10 @@ import { InvoiceIcon } from '../../components/icons';
 import { InvoiceMonthBand } from '../../components/invoice-month-band';
 import { CounterpartyFilterLabel, InvoiceTable } from '../../components/invoice-table';
 import { ButtonLink, Card, EmptyState, FilterLinks, Notice, PageHeader, Pagination, Pill, SearchBar } from '../../components/ui';
+import { DataAgeBanner } from '../../components/data-age';
 import { WorkPage } from '../../components/work-page';
 import { apiGet } from '../../lib/api-data';
+import { getConnections } from '../../lib/connection-data';
 import { countLabel, formatDateTime } from '../../lib/format';
 import {
   connectionIssues,
@@ -85,9 +87,10 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
   const firstPageQuery = invoiceListQuery({ ...params, page: 1 }, FILTERS, direction, view, 1);
   const summaryFor = (year: number) =>
     apiGet<InvoiceMonthlySummaryResponse>(`/invoices/monthly-summary${summaryQuery(direction, year, params)}`);
-  const [result, connection, latest, periodSummary] = await Promise.all([
+  const [result, connection, connections, latest, periodSummary] = await Promise.all([
     apiGet<InvoiceListResponse>(`/invoices${query}`),
     apiGet<FicConnectionResponse>('/imports/fatture-in-cloud/connection'),
+    getConnections(),
     view === null && params.page > 1 ? apiGet<InvoiceListResponse>(`/invoices${firstPageQuery}`) : Promise.resolve(null),
     view === null ? Promise.resolve(null) : summaryFor(view.year),
   ]);
@@ -127,6 +130,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
         />
       }
     >
+      <DataAgeBanner connections={connections} area="invoices" />
       <section className="ui-card inv-band-card" aria-label="Fatture per mese">
         {summary.kind === 'ok' ? (
           <InvoiceMonthBand summary={summary.data} selected={view} hrefFor={hrefFor} {...(party ? { allYearsHref: partyHrefs.allYears } : {})} />

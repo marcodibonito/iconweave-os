@@ -7,6 +7,7 @@ import {
   type MailTriageBatchPreflightResponse,
 } from '@iconweave/contracts';
 import Link from 'next/link';
+import { DataAgeBanner } from '../../components/data-age';
 import { LiveTopics } from '../../components/live-updates';
 import { MailIcon } from '../../components/icons';
 import { CandidateStatusPill, MailTabs } from '../../components/mail';
@@ -16,6 +17,7 @@ import { MailTriageBatchPanel } from '../../components/mail-triage-section';
 import { ButtonLink, Card, type Column, DataTable, EmptyState, FilterLinks, Notice, PageHeader, Pagination, StatTiles } from '../../components/ui';
 import { WorkPage } from '../../components/work-page';
 import { apiGet } from '../../lib/api-data';
+import { getConnections } from '../../lib/connection-data';
 import { formatDateTime } from '../../lib/format';
 import { apiListQuery, listHref, type ListParams, listPagination, readListParams, type SearchParams } from '../../lib/list-params';
 import { MAIL_CANDIDATE_STATUS } from '../../lib/mail-labels';
@@ -44,12 +46,13 @@ export default async function MailPage({ searchParams }: { searchParams: Promise
   const query = `${apiListQuery(params, [TRIAGE_FILTER])}${view === 'tutti' ? '' : `&status=${view}`}`;
   const triageFilter = params.filters.smistamento;
   const count = (status: MailCandidateStatus) => apiGet<ListResponse<MailCandidateResponse>>(`/mail/candidates?status=${status}&limit=1`);
-  const [result, pending, accepted, discarded, batch] = await Promise.all([
+  const [result, pending, accepted, discarded, batch, connections] = await Promise.all([
     apiGet<ListResponse<MailCandidateResponse>>(`/mail/candidates${query}`),
     count('pending'),
     count('accepted'),
     count('discarded'),
     apiGet<MailTriageBatchPreflightResponse>('/agent-reports/mail-triage/batch/preflight'),
+    getConnections(),
   ]);
   if (result.kind === 'unreachable' || result.kind === 'not-found') return <ServiceUnavailable retryHref={BASE} />;
   const totals = pending.kind === 'ok' && accepted.kind === 'ok' && discarded.kind === 'ok'
@@ -75,6 +78,7 @@ export default async function MailPage({ searchParams }: { searchParams: Promise
       }
     >
       <LiveTopics topics={['mail', 'reports']} />
+      <DataAgeBanner connections={connections} area="mail" />
       {totals && (
         <StatTiles
           label="Candidati per stato"

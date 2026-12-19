@@ -63,3 +63,38 @@ describe('GET /connections', () => {
     expect((await read()).connections[0]).toMatchObject({ state: 'working', since: null, lastRefusedAt: null, attempts: 0, lastCode: null });
   });
 });
+
+describe('età dei dati letti', () => {
+  /** Una lettura riuscita finita a quell'istante, per l'azienda B (che nelle prove sopra non ha esecuzioni). */
+  async function mailRead(purpose: 'leads' | 'f24', finishedAt: Date, status: 'completed' | 'failed' = 'completed'): Promise<void> {
+    const at = sql`${finishedAt.toISOString()}::timestamptz`;
+    const [row] = await h.db.execute<{ id: string }>(sql`insert into mail_runs (organization_id, purpose, trigger, requested_at)
+      values (${h.organizationB}, ${purpose}, 'schedule', ${at}) returning id`);
+    await h.db.execute(sql`update mail_runs set status = 'running', started_at = ${at}, window_from = ${at} - interval '1 day', window_to = ${at}, scan_before = ${at}
+      where id = ${row?.id}`);
+    await h.db.execute(
+      status === 'completed'
+        ? sql`update mail_runs set status = 'completed', finished_at = ${at} where id = ${row?.id}`
+        : sql`update mail_runs set status = 'failed', outcome_code = 'NETWORK', message = 'Messaggio riservato', finished_at = ${at} where id = ${row?.id}`,
+    );
+  }
+
+  it('mai letta, recente, vecchia oltre 48 ore; una lettura non riuscita non conta; l’altra azienda non vede nulla', async () => {
+    const before = await read(h.sessionB);
+    expect(before.reads.map((row) => [row.read, row.state])).toEqual([['fatture_in_cloud', 'never'], ['mail_leads', 'never'], ['mail_f24', 'never'], ['calendar', 'never']]);
+    const now = Date.parse(before.now);
+    const old = new Date(now - 49 * 3_600_000);
+    await mailRead('leads', old);
+    await mailRead('f24', new Date(now - 47 * 3_600_000));
+    await mailRead('leads', new Date(now - 60_000), 'failed');
+    const after = await read(h.sessionB);
+    expect(after.reads[1]).toEqual({ read: 'mail_leads', state: 'stale', lastSucceededAt: old.toISOString(), days: expect.any(Number) });
+    expect(after.reads[1]?.days).toBeGreaterThanOrEqual(2);
+    expect(after.reads[2]).toMatchObject({ state: 'fresh' });
+    expect(after.reads[0]).toEqual({ read: 'fatture_in_cloud', state: 'never', lastSucceededAt: null, days: null });
+    expect(JSON.stringify(after)).not.toContain('riservato');
+    const other = await read();
+    expect(other.reads.slice(0, 3).every((row) => row.state === 'never')).toBe(true);
+    expect(other.reads[3]).toMatchObject({ read: 'calendar', state: 'fresh' });
+  });
+});

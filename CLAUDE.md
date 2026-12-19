@@ -2865,7 +2865,7 @@ segnale), caselle sui giroconti non ambigui in `/banca/giroconti`; etichette in 
 ammette anche le cifre degli istanti nei dati inviati (un «37%» passa se un'ora contiene 37).
 Backup recuperato al risveglio (19/12/2026, Prompt 1 della puntata 100; osservato sul vero: ultima copia di nove giorni,
 pianificazione mai accesa, worker su un portatile che di notte dorme; baseline sezione 23; nessuna migrazione; nessun vero ciclo
-di sonno ancora osservato; demo e pagine vere non aperte nel browser): la copia giornaliera non ha più la finestra di due ore,
+di sonno ancora osservato; provata sul vero il 19/12/2026 la prova di ripristino pianificata; demo provata a 375 px): la copia giornaliera non ha più la finestra di due ore,
 che resta ai soli rapporti (sostituisce «nessun recupero dei turni persi» della puntata 64). Regole pure in
 `packages/core/src/backup-rules.ts`: `latestBackupTurn` (ultimo turno iniziato, oggi o ieri a Roma), `backupTurnState`
 (`due|running|done|failed`: fatto con una copia riuscita, anche a mano, dall'ora del turno in poi; un turno non riuscito non si
@@ -2879,16 +2879,32 @@ l'avvio dell'istanza viva. Un avviso `backup_failed` in attesa è `obsolete` se 
 se la copia è in corso o sta per partire. Unica lettura `readBackupScheduleFacts` (`packages/database/src/backups.ts`) per giro,
 avvisi e API. API: `lastTurn` nel riepilogo e `recoveredTurn` nelle esecuzioni partite oltre due ore dopo l'ora (calcolato, mai
 salvato). Interfaccia: ultimo turno, «Recuperata: turno delle …», nota sul computer che dorme, riga in Home; corretti i minuti
-dell'RTO nella scheda della prova (i controlli sono in secondi). Posta, calendario, importazioni e conservazione non recuperano
-ancora i turni persi.
+dell'RTO nella scheda della prova (i controlli sono in secondi). La conservazione non recupera i turni persi;
+posta, calendario e importazioni dalla puntata 101.
+Letture del mattino recuperate (19/12/2026, Prompt 1 della puntata 101; osservato sul vero: in trenta giorni nessuna lettura
+pianificata di Fatture in Cloud né della posta, fatture ferme da dieci giorni; baseline sezioni 13 e 22, regole 1, 4 e 9; nessuna
+migrazione; nessun recupero vero ancora osservato; demo e pagine vere non aperte nel browser): al posto delle tre pianificazioni
+pg-boss c'è un giro del worker ogni minuto, coda `scheduled-reads-tick` (`apps/worker/src/scheduled-reads/`), che accoda la
+lettura ancora dovuta. Gli orari restano le espressioni cron del `.env`, lette all'indietro da `lastPlannedTurn` (`cron-parser`,
+cambio d'ora allineato a pg-boss); le vecchie code si cancellano all'avvio. Regola pura `readTurnState` in
+`packages/core/src/scheduled-read-rules.ts`: il turno è chiuso da una lettura riuscita chiesta dopo la sua ora, anche a mano (per
+il calendario anche quella dopo un'importazione); un errore passeggero si riprova dopo `READ_TURN_RETRY_MINUTES` = 15, al più
+`READ_TURN_MAX_ATTEMPTS` = 3 tentativi per turno, ogni altro esito aspetta il turno dopo (codici `retry|stop` in
+`packages/contracts/src/scheduled-reads.ts`, esaustivi a compilazione); un solo turno, mai uno per giorno perso. Controllo e
+accodamento in una transazione sotto il lock delle richieste a mano (`enqueueDueRead`, `packages/database/src/scheduled-reads.ts`);
+posta con un turno per scopo; il calendario aspetta un'importazione attiva. Avvisi: un errore passeggero pianificato avvisa ogni
+tre di fila (`readFailedReads`), gli altri come prima. Età dei dati: `DATA_STALE_HOURS` = 48, campo `reads` in `GET /connections`
+(`never|fresh|stale`); fascia non bloccante in `/fatture`, `/amministrazione`, `/bilancio`, `/posta/solleciti` (anche nella
+conferma), `/posta` e `/calendario`, riga in «Da guardare» della Home se il collegamento non è già «da rinnovare»; etichette in
+`lib/data-age-labels.ts`, componente `components/data-age.tsx`; demo. Valori proposti, da confermare.
 Uso vero osservato nel database il 18/12/2026 (vale su ciò che i paragrafi sopra dicono «non ancora provato»): i cinque
 agenti hanno un modello locale su LM Studio (prima, in parte, ChatGPT con l'abbonamento), il battito è acceso a un'ora, 27
 rapporti completati (briefing, sera, CTO, commento del CFO, qualificazione, smistamento, bozza, stima, parere, rassegna,
 pianificazione dei compiti, aggiornamenti), avvisi Telegram veri di consenso, errore del calendario, domande e proposte dei
 compiti. Nessun rapporto pianificato, dossier, parere sull'iniziativa, valutazione del CEO sull'offerta, catena, delega o
 verbale.
-Prove: 5168 senza database (core 1188, governor 172, contratti 619, database 70, integrations 368, API 139, worker 199,
-interfaccia 2413), 2565 su PostgreSQL reale (database 1094, integrations 206, API 913, worker 352). Tutto il resto indicato qui
+Prove: 5210 senza database (core 1198, governor 172, contratti 623, database 70, integrations 368, API 139, worker 216,
+interfaccia 2424), 2593 su PostgreSQL reale (database 1094, integrations 206, API 914, worker 379). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

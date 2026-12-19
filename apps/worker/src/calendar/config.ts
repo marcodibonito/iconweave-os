@@ -1,4 +1,5 @@
 import type { GoogleCalendarCredentials } from '@iconweave/integrations';
+import { isCronSchedule } from '../scheduled-reads/cron.js';
 
 // Configurazione del calendario delle scadenze, letta solo dal worker (file `.env` della radice):
 // - `GCAL_CLIENT_ID`, `GCAL_CLIENT_SECRET`: app OAuth (può essere la stessa della posta, ma il token è distinto);
@@ -6,13 +7,13 @@ import type { GoogleCalendarCredentials } from '@iconweave/integrations';
 //   calendario dedicato creato dall'app). Ne manca una ⇒ nessuna sincronizzazione pianificata o dopo le importazioni;
 //   quella chiesta a mano chiude «non configurato» senza alcuna richiesta. I valori non escono mai da qui: né nei log,
 //   né nel registro, né negli errori, né nel payload (dove il calendario è l'alias `calendar:scadenze`).
-// - `CALENDAR_SYNC_SCHEDULE`: espressione cron della sincronizzazione giornaliera (fuso Europe/Rome), oppure `off`.
+// - `CALENDAR_SYNC_SCHEDULE`: espressione cron della sincronizzazione pianificata (fuso Europe/Rome), oppure `off`.
 
 export const DEFAULT_CALENDAR_SCHEDULE = '15 7 * * *';
 
 export interface CalendarWorkerConfig {
   credentials: GoogleCalendarCredentials | null;
-  /** Pianificazione giornaliera; null se spenta. Attiva solo con le credenziali. */
+  /** Pianificazione; null se spenta. Attiva solo con le credenziali. */
   schedule: string | null;
 }
 
@@ -41,7 +42,7 @@ export function readCalendarConfig(env: NodeJS.ProcessEnv): CalendarWorkerConfig
   }
   const rawSchedule = value(env, 'CALENDAR_SYNC_SCHEDULE');
   const schedule = rawSchedule === null ? DEFAULT_CALENDAR_SCHEDULE : rawSchedule.toLowerCase() === 'off' ? null : rawSchedule;
-  if (schedule !== null && schedule.split(/\s+/).length !== 5) {
+  if (schedule !== null && !isCronSchedule(schedule)) {
     throw new CalendarConfigError("CALENDAR_SYNC_SCHEDULE non valida: serve un'espressione cron a cinque campi oppure off.");
   }
   return {
