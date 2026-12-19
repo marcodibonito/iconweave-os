@@ -101,9 +101,9 @@ export const MAIL_OUTCOME_CODES = [
   'REQUEST_REJECTED',
   'ALREADY_RUNNING',
   'INTERNAL',
-  /** Chiusa dal worker al suo arresto ordinato (puntata 65): nessun nuovo tentativo automatico. */
+  /** Chiusa dal worker al suo arresto ordinato (puntata 65). Se era pianificata si riprova (`READ_RETRY_CODES`). */
   'WORKER_STOPPED',
-  /** L'istanza del worker che la eseguiva non dà più segni di vita (crash): nessun nuovo tentativo automatico. */
+  /** L'istanza del worker che la eseguiva non dà più segni di vita (crash). Se era pianificata si riprova. */
   'WORKER_LOST',
 ] as const;
 export type MailOutcomeCode = (typeof MAIL_OUTCOME_CODES)[number];
@@ -299,7 +299,6 @@ export interface MailCandidateAcceptResponse {
 // ---------------------------------------------------------------------------------------------------------------
 
 export const MAIL_IMPORT_QUEUE = 'mail-import';
-export const MAIL_IMPORT_SCHEDULE_QUEUE = 'mail-import-daily';
 export const MAIL_IMPORT_QUEUE_OPTIONS = { retryLimit: 2, retryDelay: 300, expireInSeconds: 3600 } as const;
 
 /** Dati del lavoro: solo identificativi. Nessuna credenziale passa dalla coda. */

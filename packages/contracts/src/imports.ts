@@ -8,7 +8,7 @@ import { idSchema, listQueryShape } from './common.js';
 export const IMPORT_SOURCES = ['fatture_in_cloud'] as const;
 export type ImportSource = (typeof IMPORT_SOURCES)[number];
 
-/** Chi l'ha avviata: il proprietario dalla dashboard o la pianificazione giornaliera del worker. */
+/** Chi l'ha avviata: il proprietario dalla dashboard o la pianificazione del worker. */
 export const IMPORT_TRIGGERS = ['manual', 'schedule'] as const;
 export type ImportTrigger = (typeof IMPORT_TRIGGERS)[number];
 
@@ -42,9 +42,9 @@ export const IMPORT_OUTCOME_CODES = [
   'REQUEST_REJECTED',
   'ALREADY_RUNNING',
   'INTERNAL',
-  /** Chiusa dal worker al suo arresto ordinato (puntata 65): nessun nuovo tentativo automatico. */
+  /** Chiusa dal worker al suo arresto ordinato (puntata 65). Se era pianificata si riprova (`READ_RETRY_CODES`). */
   'WORKER_STOPPED',
-  /** L'istanza del worker che la eseguiva non dà più segni di vita (crash): nessun nuovo tentativo automatico. */
+  /** L'istanza del worker che la eseguiva non dà più segni di vita (crash). Se era pianificata si riprova. */
   'WORKER_LOST',
 ] as const;
 export type ImportOutcomeCode = (typeof IMPORT_OUTCOME_CODES)[number];
@@ -162,8 +162,6 @@ export interface FicConnectionResponse {
 
 /** Coda delle importazioni da Fatture in Cloud. */
 export const FIC_IMPORT_QUEUE = 'fatture-in-cloud-import';
-/** Coda della pianificazione giornaliera: accoda un'importazione per ogni azienda che ne ha già fatte. */
-export const FIC_IMPORT_SCHEDULE_QUEUE = 'fatture-in-cloud-import-daily';
 
 /**
  * Opzioni delle code (uguali in API e worker). Un lavoro fallito con un'eccezione si riprova dopo 5 minuti: oltre

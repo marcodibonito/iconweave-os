@@ -40,14 +40,19 @@ export function activeMailRuns(db: Pick<Transaction, 'select'>, input: Omit<Enqu
     .limit(1);
 }
 
+/** Mette in fila le richieste della stessa azienda e dello stesso scopo fino alla fine della transazione. */
+export async function lockMailRuns(tx: Pick<Transaction, 'execute'>, input: Pick<EnqueueMailInput, 'organizationId' | 'purpose'>): Promise<void> {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`mail:${input.purpose}:${input.organizationId}`}))`);
+}
+
 /** Accoda una lettura: riga `queued` e lavoro (`send`) nella stessa transazione; richieste concorrenti in fila. */
 export async function enqueueMailRun(
-  db: Database,
+  db: Pick<Transaction, 'transaction'>,
   input: EnqueueMailInput,
   send: (tx: Transaction, job: { organizationId: string; runId: string }) => Promise<void>,
 ): Promise<{ run: MailRunRow; alreadyActive: boolean }> {
   return db.transaction(async (tx) => {
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`mail:${input.purpose}:${input.organizationId}`}))`);
+    await lockMailRuns(tx, input);
     const [active] = await activeMailRuns(tx, input);
     if (active) return { run: active, alreadyActive: true };
     const nowIso = input.now.toISOString();

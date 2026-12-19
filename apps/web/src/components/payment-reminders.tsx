@@ -218,12 +218,15 @@ export function ReminderPicker({
   candidates,
   selectable,
   allowSelectAll,
+  dataWarning = null,
 }: {
   candidates: readonly PaymentReminderCandidate[];
   /** Falso se il modello non è confermato: nessuna scelta possibile. */
   selectable: boolean;
   /** Falso quando l'avviso sugli incassi non registrati è attivo. */
   allowSelectAll: boolean;
+  /** Fatture lette da tempo: la conferma ricorda che qualcuno può aver già pagato. */
+  dataWarning?: string | null;
 }) {
   const names = Object.fromEntries(candidates.map((candidate) => [candidate.clientId, candidate.clientName]));
   return (
@@ -235,7 +238,7 @@ export function ReminderPicker({
         const chosen = data.getAll('clientIds').map((value) => names[String(value)] ?? 'Cliente');
         return {
           title: chosen.length === 1 ? 'Prepari il sollecito?' : `Prepari ${chosen.length} solleciti?`,
-          message: `Clienti scelti: ${chosen.join('; ')}. Per ciascuno nasce una richiesta di consenso con il testo esatto del modello in uso; niente parte finché non approvi, una richiesta alla volta.`,
+          message: `Clienti scelti: ${chosen.join('; ')}. Per ciascuno nasce una richiesta di consenso con il testo esatto del modello in uso; niente parte finché non approvi, una richiesta alla volta.${dataWarning === null ? '' : ` ${dataWarning}`}`,
           confirmLabel: chosen.length === 1 ? 'Prepara il sollecito' : 'Prepara i solleciti',
         };
       }}

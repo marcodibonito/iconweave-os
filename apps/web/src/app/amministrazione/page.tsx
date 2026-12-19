@@ -32,12 +32,14 @@ import {
   TrendTable,
   VatChart,
 } from '../../components/finance';
+import { DataAgeBanner } from '../../components/data-age';
 import { CommissionsBlock, CommissionsKeyFigure } from '../../components/finance-commissions';
 import { buttonClass, Notice, PageHeader, Pill } from '../../components/ui';
 import { WorkPage } from '../../components/work-page';
 import { SUBSCRIPTION_PERIOD } from '../../lib/accounting-labels';
 import { CfoCommentarySection } from '../../components/cfo-commentary-section';
 import { apiGet } from '../../lib/api-data';
+import { getConnections } from '../../lib/connection-data';
 import { comparableLabel, periodText, QUARTER_STATUS, vatBalanceWord } from '../../lib/finance-labels';
 import { countLabel, formatDate, formatDateTime } from '../../lib/format';
 import { readFinanceYear } from '../../lib/finance-links';
@@ -55,7 +57,10 @@ export default async function FinanceDashboardPage({ searchParams }: { searchPar
   const owner = await requireOwner();
   if (!owner) return <ServiceUnavailable retryHref={BASE} />;
   const year = readFinanceYear(await searchParams);
-  const result = await apiGet<FinanceDashboardResponse>(`/finance/dashboard${year === null ? '' : `?year=${year}`}`);
+  const [result, connections] = await Promise.all([
+    apiGet<FinanceDashboardResponse>(`/finance/dashboard${year === null ? '' : `?year=${year}`}`),
+    getConnections(),
+  ]);
   if (result.kind === 'unreachable' || result.kind === 'not-found') return <ServiceUnavailable retryHref={year === null ? BASE : `${BASE}?anno=${year}`} />;
   if (result.kind === 'error') {
     return (
@@ -67,6 +72,7 @@ export default async function FinanceDashboardPage({ searchParams }: { searchPar
   const data = result.data;
   return (
     <WorkPage section="amministrazione" header={<Header data={data} />}>
+      <DataAgeBanner connections={connections} area="dashboard" />
       <SignalsSection signals={data.signals} notEvaluated={data.notEvaluated} thresholds={data.thresholds} />
       <KeyFigures data={data} />
       <TrendBlock data={data} />

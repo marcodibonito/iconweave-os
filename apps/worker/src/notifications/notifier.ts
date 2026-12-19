@@ -51,6 +51,7 @@ import {
   readAgentTaskNotices,
   readBackupScheduleFacts,
   readConnectionNotices,
+  readFailedReads,
   readModelBudgetUsage,
   readSkippedReports,
   reportNoticeFromRow,
@@ -327,18 +328,11 @@ export class Notifier {
       .where(and(eq(ledger.organizationId, organizationId), inArray(ledger.status, [...UNCERTAIN_STATUSES])));
     const actionable = uncertain.filter((row) => row.operationType !== NOTIFICATION_OPERATION);
     const since = await uncertainSince(tx, organizationId, actionable.map((row) => row.id));
-    const runs = await tx.execute<{ source: 'import' | 'mail' | 'calendar'; id: string; finished_at: string; outcome_code: string | null }>(sql`
-      select 'import' as source, id, finished_at, outcome_code from import_runs
-        where organization_id = ${organizationId} and status = 'failed' and source = 'fatture_in_cloud' and finished_at >= ${cutoff}::timestamptz
-      union all
-      select 'mail', id, finished_at, outcome_code from mail_runs
-        where organization_id = ${organizationId} and status = 'failed' and finished_at >= ${cutoff}::timestamptz
-      union all
-      select 'calendar', id, finished_at, outcome_code from calendar_sync_runs
-        where organization_id = ${organizationId} and status = 'failed' and finished_at >= ${cutoff}::timestamptz`);
+    // Di una lettura pianificata che riprova da sola si avvisa solo a tentativi finiti (`readFailedReads`).
+    const runs = await readFailedReads(tx, { organizationId, cutoff });
     // Credenziali rifiutate: non un errore per tentativo, ma lo stato del collegamento (un avviso per serie, più sotto).
     const refusedCodes = { import: CONNECTION_REFUSED_CODES.fatture_in_cloud, mail: CONNECTION_REFUSED_CODES.mail, calendar: CONNECTION_REFUSED_CODES.calendar };
-    const failed = [...runs].filter((row) => row.outcome_code === null || !refusedCodes[row.source].includes(row.outcome_code));
+    const failed = runs.filter((row) => row.outcomeCode === null || !refusedCodes[row.source].includes(row.outcomeCode));
     const connections = await this.connectionFacts(tx, organizationId, cutoff);
     const stops = await tx
       .select({ id: schema.auditEvents.id, kind: schema.auditEvents.kind, createdAt: schema.auditEvents.createdAt })
@@ -409,7 +403,7 @@ export class Notifier {
         ledgerId: row.id,
         uncertainSince: new Date(since.get(row.id) ?? row.updatedAt),
       })),
-      failedRuns: failed.map((row) => ({ source: row.source, runId: row.id, finishedAt: new Date(row.finished_at) })),
+      failedRuns: failed.map((row) => ({ source: row.source, runId: row.id, finishedAt: row.finishedAt })),
       emergencyStopEvents: stops.map((row) => ({
         auditEventId: row.id,
         kind: row.kind === 'emergency_stop_activated' ? ('activated' as const) : ('released' as const),

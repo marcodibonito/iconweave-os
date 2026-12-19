@@ -9,6 +9,7 @@ import { Card, DataList, EmptyState, FilterLinks, Notice, PageHeader, Pagination
 import { WorkPage } from '../../../components/work-page';
 import { apiGet } from '../../../lib/api-data';
 import { getConnections } from '../../../lib/connection-data';
+import { MISSED_READ_NOTE } from '../../../lib/data-age-labels';
 import { formatDateTime } from '../../../lib/format';
 import { IMPORT_STATUS, IMPORT_TRIGGER } from '../../../lib/invoice-labels';
 import { apiListQuery, type FilterSpec, listHref, type ListParams, listPagination, readListParams, type SearchParams } from '../../../lib/list-params';
@@ -61,6 +62,7 @@ export default async function ImportsPage({ searchParams }: { searchParams: Prom
             &quot;Importa ora&quot; accoda soltanto: legge il worker, una pagina alla volta, passando dal Governor e dal Tool Gateway.
             Fatture e rate non si cancellano mai; i documenti che il servizio non restituisce più vengono segnalati.
           </p>
+          <p className="card-note">{MISSED_READ_NOTE}</p>
         </Card>
 
         <Card title={activeRun ? 'Importazione attiva' : 'Ultima importazione'} className="span-5">

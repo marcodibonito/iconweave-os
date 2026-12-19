@@ -43,17 +43,22 @@ export function activeCalendarSyncRuns(
     .limit(1);
 }
 
+/** Mette in fila le richieste della stessa azienda fino alla fine della transazione. */
+export async function lockCalendarRuns(tx: Pick<Transaction, 'execute'>, input: Pick<EnqueueCalendarSyncInput, 'organizationId'>): Promise<void> {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`calendar:${input.organizationId}`}))`);
+}
+
 /**
  * Accoda una sincronizzazione: riga `queued` e lavoro (`send`) nella stessa transazione; richieste concorrenti in fila
  * (lock consultivo per azienda). `send` riceve anche il ritardo facoltativo (ripresa dopo il tetto).
  */
 export async function enqueueCalendarSyncRun(
-  db: Database,
+  db: Pick<Transaction, 'transaction'>,
   input: EnqueueCalendarSyncInput,
   send: (tx: Transaction, job: { organizationId: string; runId: string }) => Promise<void>,
 ): Promise<{ run: CalendarSyncRunRow; alreadyActive: boolean }> {
   return db.transaction(async (tx) => {
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`calendar:${input.organizationId}`}))`);
+    await lockCalendarRuns(tx, input);
     const [active] = await activeCalendarSyncRuns(tx, input);
     if (active) return { run: active, alreadyActive: true };
     const nowIso = input.now.toISOString();

@@ -36,14 +36,14 @@ export interface ClosedExecutions {
 
 const MESSAGES: Record<WorkerInterruptionCode, { import: string; mail: string; calendar: string }> = {
   WORKER_STOPPED: {
-    import: 'Importazione interrotta: il worker si è fermato durante il lavoro. Nessun nuovo tentativo: chiedila di nuovo.',
-    mail: 'Lettura interrotta: il worker si è fermato durante il lavoro. Nessun nuovo tentativo: chiedila di nuovo.',
-    calendar: 'Sincronizzazione interrotta: il worker si è fermato durante il lavoro. Nessun nuovo tentativo: chiedila di nuovo.',
+    import: 'Importazione interrotta: il worker si è fermato durante il lavoro. Se era pianificata si riprova da sola, altrimenti chiedila di nuovo.',
+    mail: 'Lettura interrotta: il worker si è fermato durante il lavoro. Se era pianificata si riprova da sola, altrimenti chiedila di nuovo.',
+    calendar: 'Sincronizzazione interrotta: il worker si è fermato durante il lavoro. Se era pianificata si riprova da sola, altrimenti chiedila di nuovo.',
   },
   WORKER_LOST: {
-    import: 'Importazione interrotta: il worker ha smesso di dare segni di vita (arresto imprevisto). Chiedila di nuovo.',
-    mail: 'Lettura interrotta: il worker ha smesso di dare segni di vita (arresto imprevisto). Chiedila di nuovo.',
-    calendar: 'Sincronizzazione interrotta: il worker ha smesso di dare segni di vita (arresto imprevisto). Chiedila di nuovo.',
+    import: 'Importazione interrotta: il worker ha smesso di dare segni di vita (arresto imprevisto). Se era pianificata si riprova da sola, altrimenti chiedila di nuovo.',
+    mail: 'Lettura interrotta: il worker ha smesso di dare segni di vita (arresto imprevisto). Se era pianificata si riprova da sola, altrimenti chiedila di nuovo.',
+    calendar: 'Sincronizzazione interrotta: il worker ha smesso di dare segni di vita (arresto imprevisto). Se era pianificata si riprova da sola, altrimenti chiedila di nuovo.',
   },
 };
 

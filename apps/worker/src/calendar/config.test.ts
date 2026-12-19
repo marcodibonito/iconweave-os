@@ -29,6 +29,8 @@ describe('configurazione del calendario', () => {
     expect(readCalendarConfig({ CALENDAR_SYNC_SCHEDULE: 'OFF' }).schedule).toBeNull();
     expect(readCalendarConfig({ CALENDAR_SYNC_SCHEDULE: '0 8 * * 1-5' }).schedule).toBe('0 8 * * 1-5');
     expect(() => readCalendarConfig({ CALENDAR_SYNC_SCHEDULE: 'ogni giorno' })).toThrow(CalendarConfigError);
+    // cinque campi, ma un'ora che non esiste
+    expect(() => readCalendarConfig({ CALENDAR_SYNC_SCHEDULE: '0 25 * * *' })).toThrow(CalendarConfigError);
     try {
       readCalendarConfig({ ...FULL, GCAL_CALENDAR_ID: 'con spazio/segreto-FINTO' });
       throw new Error('atteso un errore');

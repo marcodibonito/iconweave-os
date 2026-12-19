@@ -1,12 +1,14 @@
 // Bilancio gestionale (puntata 60): competenza, cassa, saldi a fine mese, crediti e debiti aperti e confronto con l'anno
 // prima, tutto calcolato dall'API (`GET /management-accounts?year=AAAA`, codice deterministico sui dati registrati, mai
 // salvato). La pagina mostra i numeri come arrivano, con i rimandi agli elenchi da cui vengono; nessun calcolo qui.
-import type { ManagementAccountsResponse } from '@iconweave/contracts';
+import type { ConnectionsResponse, ManagementAccountsResponse } from '@iconweave/contracts';
 import Link from 'next/link';
+import { DataAgeBanner } from '../../components/data-age';
 import { ManagementSections } from '../../components/management-accounts';
 import { buttonClass, Notice, PageHeader } from '../../components/ui';
 import { WorkPage } from '../../components/work-page';
 import { apiGet } from '../../lib/api-data';
+import { getConnections } from '../../lib/connection-data';
 import { formatDate, formatDateTime } from '../../lib/format';
 import type { SearchParams } from '../../lib/list-params';
 import { MANAGEMENT_BASE, MANAGEMENT_NOTE, managementCsvHref, readManagementYear, VAT_RATES_HREF, yearInRange } from '../../lib/management-accounts-labels';
@@ -21,7 +23,10 @@ export default async function ManagementAccountsPage({ searchParams }: { searchP
   if (!owner) return <ServiceUnavailable retryHref={MANAGEMENT_BASE} />;
   const year = readManagementYear(await searchParams);
   const retry = year === null ? MANAGEMENT_BASE : `${MANAGEMENT_BASE}?anno=${year}`;
-  const result = await apiGet<ManagementAccountsResponse>(`/management-accounts${year === null ? '' : `?year=${year}`}`);
+  const [result, connections] = await Promise.all([
+    apiGet<ManagementAccountsResponse>(`/management-accounts${year === null ? '' : `?year=${year}`}`),
+    getConnections(),
+  ]);
   if (result.kind === 'unreachable' || result.kind === 'not-found') return <ServiceUnavailable retryHref={retry} />;
   if (result.kind === 'error') {
     return (
@@ -30,13 +35,14 @@ export default async function ManagementAccountsPage({ searchParams }: { searchP
       </WorkPage>
     );
   }
-  return <ManagementAccountsView data={result.data} />;
+  return <ManagementAccountsView data={result.data} connections={connections} />;
 }
 
 /** Il bilancio dell’anno: avvertenza fuori dalle schede, poi le sei sezioni comprimibili (chiuse all'apertura). */
-function ManagementAccountsView({ data }: { data: ManagementAccountsResponse }) {
+function ManagementAccountsView({ data, connections }: { data: ManagementAccountsResponse; connections: ConnectionsResponse | null }) {
   return (
     <WorkPage section="bilancio" header={<Header data={data} />}>
+      <DataAgeBanner connections={connections} area="accounts" />
       <Notice tone="info">
         {data.disclaimer}. {MANAGEMENT_NOTE}
       </Notice>

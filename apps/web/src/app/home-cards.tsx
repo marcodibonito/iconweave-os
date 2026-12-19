@@ -57,6 +57,7 @@ import { AGENT_BUDGET_HREF, BUDGET_HREF, budgetWatch } from '../lib/model-budget
 import { BACKUP_HREF, backupWatch } from '../lib/backup-labels';
 import { getConnections } from '../lib/connection-data';
 import { CONNECTIONS_HREF, connectionWatch } from '../lib/connection-labels';
+import { dataAgeWatch } from '../lib/data-age-labels';
 import { CHAIN_WATCH_LIMIT, chainWatch } from '../lib/commercial-chain-labels';
 import { delegationsWatch } from '../lib/delegation-labels';
 import { RETENTION_HREF, retentionWatch } from '../lib/retention-labels';
@@ -306,6 +307,17 @@ export async function WatchCard({ className }: { className: string }) {
       detail: connectionIssue.detail,
       tone: 'danger',
       meta: [<span key="since"><ClockIcon size={13} /> {connectionIssue.meta}</span>],
+    });
+  }
+  const aged = connections === null ? null : dataAgeWatch(connections);
+  if (aged) {
+    items.push({
+      key: 'letture-ferme',
+      title: aged.title,
+      href: aged.href,
+      detail: aged.detail,
+      tone: 'warning',
+      meta: [<span key="old"><ClockIcon size={13} /> I dati successivi mancano</span>],
     });
   }
   const emailUncertain = uncertainEmails.kind === 'ok' ? uncertainEmails.data.total : 0;

@@ -58,12 +58,14 @@ export async function notificationsScenario(bench: SecurityBench): Promise<Secur
     });
   }
   // Esecuzioni non riuscite con un messaggio ostile; quella del calendario ha le credenziali rifiutate (puntata 97).
+  // Chieste a mano: una pianificata con un errore di rete riprova da sola e non avvisa al primo tentativo.
+  const owner = sql`(select id from users where organization_id = ${organizationId} limit 1)`;
   for (const table of ['import_runs', 'mail_runs', 'calendar_sync_runs'] as const) {
     const insert =
       table === 'import_runs'
-        ? sql`insert into import_runs (organization_id, source, trigger) values (${organizationId}, 'fatture_in_cloud', 'schedule') returning id`
+        ? sql`insert into import_runs (organization_id, source, trigger, requested_by) values (${organizationId}, 'fatture_in_cloud', 'manual', ${owner}) returning id`
         : table === 'mail_runs'
-          ? sql`insert into mail_runs (organization_id, purpose, trigger) values (${organizationId}, 'leads', 'schedule') returning id`
+          ? sql`insert into mail_runs (organization_id, purpose, trigger, requested_by) values (${organizationId}, 'leads', 'manual', ${owner}) returning id`
           : sql`insert into calendar_sync_runs (organization_id, trigger) values (${organizationId}, 'schedule') returning id`;
     const [row] = await db.execute<{ id: string }>(insert);
     await db.execute(sql`update ${sql.identifier(table)} set status = 'failed', outcome_code = ${table === 'calendar_sync_runs' ? 'UNAUTHORIZED' : 'NETWORK'},

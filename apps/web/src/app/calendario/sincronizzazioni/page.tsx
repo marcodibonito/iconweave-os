@@ -7,6 +7,7 @@ import { Card, EmptyState, FilterLinks, Notice, PageHeader, Pagination } from '.
 import { WorkPage } from '../../../components/work-page';
 import { apiGet } from '../../../lib/api-data';
 import { getConnections } from '../../../lib/connection-data';
+import { MISSED_READ_NOTE } from '../../../lib/data-age-labels';
 import { CALENDAR_SYNC_STATUS } from '../../../lib/calendar-labels';
 import { apiListQuery, type FilterSpec, listHref, type ListParams, listPagination, readListParams, type SearchParams } from '../../../lib/list-params';
 import { requireOwner } from '../../../lib/session';
@@ -68,10 +69,11 @@ export default async function CalendarRunsPage({ searchParams }: { searchParams:
             in Google si ripristina e si segnala. Il sistema non legge gli appuntamenti personali.
           </p>
           <p className="card-note">
-            Oltre a quella manuale, il worker sincronizza ogni giorno e dopo ogni importazione da Fatture in Cloud. Una scrittura con esito
+            Oltre a quella manuale, il worker sincronizza agli orari pianificati e dopo ogni importazione da Fatture in Cloud. Una scrittura con esito
             incerto non si riprova: alla sincronizzazione successiva il worker legge l&apos;evento, che fa da prova, e chiude l&apos;esito. Le
             credenziali e l&apos;identificativo del calendario li conosce solo il worker: qui non compaiono.
           </p>
+          <p className="card-note">{MISSED_READ_NOTE}</p>
         </Card>
 
         <Card title="Registro delle sincronizzazioni" className="span-12">

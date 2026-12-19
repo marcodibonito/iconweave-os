@@ -3,28 +3,24 @@ import {
   CALENDAR_RUN_STALE_SECONDS,
   CALENDAR_SYNC_QUEUE,
   CALENDAR_SYNC_QUEUE_OPTIONS,
-  CALENDAR_SYNC_SCHEDULE_QUEUE,
   calendarSyncJobSchema,
 } from '@iconweave/contracts';
 import { type CalendarSyncTrigger, type Database, enqueueCalendarSyncRun, schema, sql } from '@iconweave/database';
 import { fromDrizzle, type Job, type PgBoss } from 'pg-boss';
-import { FIC_SCHEDULE_TZ } from '../fic/config.js';
 import type { QueueLogger } from '../fic/queue.js';
 import type { CalendarSync } from './sync.js';
 import { guardedHandler } from '../safe-steps.js';
 
-// Code della sincronizzazione del calendario su pg-boss: il lavoro `{organizationId, runId}` (consegna almeno una
-// volta: la sincronizzazione è ripetibile e ogni scrittura passa dal ledger), la pianificazione giornaliera (solo con il
-// calendario configurato) e la ripresa dopo il tetto di scritture. Le aziende sincronizzate in automatico sono quelle
-// che ne hanno già chiesta almeno una: la prima la chiede il proprietario.
+// Coda della sincronizzazione del calendario su pg-boss: il lavoro `{organizationId, runId}` (consegna almeno una volta:
+// la sincronizzazione è ripetibile e ogni scrittura passa dal ledger) e la ripresa dopo il tetto di scritture. Quelle
+// pianificate le accoda il giro di `scheduled-reads`, solo con il calendario configurato. Le aziende sincronizzate in
+// automatico sono quelle che ne hanno già chiesta almeno una: la prima la chiede il proprietario.
 
 /** Ritardo della ripresa dopo il tetto di scritture per esecuzione. */
 export const CALENDAR_RESUME_DELAY_SECONDS = 120;
 
 export async function createCalendarQueues(boss: PgBoss): Promise<void> {
-  for (const name of [CALENDAR_SYNC_QUEUE, CALENDAR_SYNC_SCHEDULE_QUEUE]) {
-    if (!(await boss.getQueue(name))) await boss.createQueue(name, { ...CALENDAR_SYNC_QUEUE_OPTIONS });
-  }
+  if (!(await boss.getQueue(CALENDAR_SYNC_QUEUE))) await boss.createQueue(CALENDAR_SYNC_QUEUE, { ...CALENDAR_SYNC_QUEUE_OPTIONS });
 }
 
 /** Accoda nella stessa transazione della riga del registro (con un ritardo facoltativo). */
@@ -71,21 +67,10 @@ export async function calendarSyncEnabled(db: Database, organizationId: string):
   return rows.length > 0;
 }
 
-/** Accoda le sincronizzazioni pianificate: una per azienda che ne ha già fatta almeno una, se non ne ha di attive. */
-export async function enqueueScheduledCalendar(db: Database, boss: PgBoss, now: Date): Promise<number> {
-  const organizations = await db.selectDistinct({ id: schema.calendarSyncRuns.organizationId }).from(schema.calendarSyncRuns);
-  let enqueued = 0;
-  for (const { id } of organizations) if (await enqueueCalendarSync(db, boss, id, 'schedule', now)) enqueued++;
-  return enqueued;
-}
-
 export async function startCalendarWorkers(options: {
   boss: PgBoss;
   db: Database;
   sync: CalendarSync;
-  /** Vero con tutte le variabili GCAL_*: senza, nessuna pianificazione (le richieste a mano chiudono «non configurato»). */
-  configured: boolean;
-  schedule: string | null;
   logger: QueueLogger;
   clock?: { now(): Date };
 }): Promise<void> {
@@ -116,23 +101,4 @@ export async function startCalendarWorkers(options: {
       }
     }),
   );
-  if (options.configured && options.schedule) {
-    await boss.schedule(CALENDAR_SYNC_SCHEDULE_QUEUE, options.schedule, null, { tz: FIC_SCHEDULE_TZ });
-    await boss.work<unknown>(
-      CALENDAR_SYNC_SCHEDULE_QUEUE,
-      guardedHandler(logger, CALENDAR_SYNC_SCHEDULE_QUEUE, async () => {
-        await sync.closeAbandoned(null);
-        const count = await enqueueScheduledCalendar(db, boss, clock.now());
-        logger.log(`Pianificazione giornaliera del calendario: ${count} sincronizzazioni accodate`);
-      }),
-    );
-    logger.log(`Sincronizzazione del calendario pianificata: ${options.schedule} (${FIC_SCHEDULE_TZ})`);
-  } else {
-    await boss.unschedule(CALENDAR_SYNC_SCHEDULE_QUEUE);
-    logger.log(
-      options.configured
-        ? 'Sincronizzazione del calendario pianificata spenta (CALENDAR_SYNC_SCHEDULE=off)'
-        : 'Sincronizzazione del calendario non pianificata: calendario non configurato',
-    );
-  }
 }

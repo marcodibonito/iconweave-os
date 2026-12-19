@@ -130,8 +130,8 @@ const MESSAGES: Record<ImportOutcomeCode, string> = {
   REQUEST_REJECTED: 'Fatture in Cloud ha rifiutato la richiesta.',
   ALREADY_RUNNING: "Un'altra importazione da Fatture in Cloud di questa azienda è già in corso.",
   INTERNAL: "Errore interno del worker durante l'importazione: i documenti già scritti restano, riprova.",
-  WORKER_STOPPED: 'Importazione interrotta: il worker si è fermato durante il lavoro. Nessun nuovo tentativo: chiedila di nuovo.',
-  WORKER_LOST: 'Importazione interrotta: il worker ha smesso di dare segni di vita (arresto imprevisto). Chiedila di nuovo.',
+  WORKER_STOPPED: 'Importazione interrotta: il worker si è fermato durante il lavoro. Se era pianificata si riprova da sola, altrimenti chiedila di nuovo.',
+  WORKER_LOST: 'Importazione interrotta: il worker ha smesso di dare segni di vita (arresto imprevisto). Se era pianificata si riprova da sola, altrimenti chiedila di nuovo.',
 };
 
 const PROVIDER_CODES = new Set<ImportOutcomeCode>([

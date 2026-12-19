@@ -155,7 +155,7 @@ export const IMPORT_STATUS: Record<ImportStatus, Label> = {
 
 export const IMPORT_TRIGGER: Record<ImportTrigger, string> = {
   manual: 'Avviata dalla dashboard',
-  schedule: 'Pianificazione giornaliera',
+  schedule: 'Pianificazione',
 };
 
 export const isActiveImport = (status: ImportStatus): boolean => status === 'queued' || status === 'running';

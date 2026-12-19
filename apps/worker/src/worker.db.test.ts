@@ -3,11 +3,10 @@ import { NestFactory } from '@nestjs/core';
 import {
   CALENDAR_QUEUED_EXPIRY_SECONDS,
   CALENDAR_RUN_STALE_SECONDS,
-  CALENDAR_SYNC_SCHEDULE_QUEUE,
   FIC_IMPORT_QUEUE,
-  FIC_IMPORT_SCHEDULE_QUEUE,
   FIC_QUEUED_EXPIRY_SECONDS,
   FIC_RUN_STALE_SECONDS,
+  SCHEDULED_READS_QUEUE,
 } from '@iconweave/contracts';
 import { and, createDatabase, enqueueCalendarSyncRun, enqueueImportRun, eq, schema, seedOwner, sql } from '@iconweave/database';
 import { createTestDatabase, type TestDatabase } from '@iconweave/database/testing';
@@ -186,7 +185,7 @@ describe('coda delle importazioni', () => {
     );
     await app.init();
     const [row] = await observer.db.execute<{ n: number }>(
-      sql`select count(*)::int as n from pgboss.queue where name in (${FIC_IMPORT_QUEUE}, ${FIC_IMPORT_SCHEDULE_QUEUE})`,
+      sql`select count(*)::int as n from pgboss.queue where name in (${FIC_IMPORT_QUEUE}, ${SCHEDULED_READS_QUEUE})`,
     );
     expect(row?.n).toBe(2);
     await app.close();
@@ -269,7 +268,7 @@ describe('coda del calendario', () => {
     );
     await app.init();
     const [scheduled] = await observer.db.execute<{ n: number }>(
-      sql`select count(*)::int as n from pgboss.schedule where name = ${CALENDAR_SYNC_SCHEDULE_QUEUE}`,
+      sql`select count(*)::int as n from pgboss.schedule where name = ${SCHEDULED_READS_QUEUE}`,
     );
     expect(scheduled?.n).toBe(0);
     const sender = new PgBoss({ connectionString: testDb.url, supervise: false, schedule: false, migrate: false });
@@ -320,7 +319,7 @@ describe('coda del calendario', () => {
     );
     await app.init();
     const [scheduled] = await observer.db.execute<{ n: number }>(
-      sql`select count(*)::int as n from pgboss.schedule where name = ${CALENDAR_SYNC_SCHEDULE_QUEUE}`,
+      sql`select count(*)::int as n from pgboss.schedule where name = ${SCHEDULED_READS_QUEUE}`,
     );
     expect(scheduled?.n).toBe(1);
     const sender = new PgBoss({ connectionString: testDb.url, supervise: false, schedule: false, migrate: false });
@@ -360,4 +359,62 @@ describe('coda del calendario', () => {
     await app.close();
     expect(await workerConnections()).toBe(0);
   });
+});
+
+describe('letture pianificate', () => {
+  it('turno perso: il giro del worker importa le fatture, poi il calendario si riallinea; le vecchie pianificazioni spariscono', async () => {
+    const seeded = await seedOwner(observer.db, { organizationName: 'Risveglio', email: 'risveglio@example.test', fullName: 'R' });
+    const clock = { now: () => new Date(), advance: () => undefined, set: () => undefined };
+    await grantFicReads({ db: observer.db, clock }, seeded.organizationId, seeded.userId);
+    await grantCalendar({ db: observer.db, clock }, seeded.organizationId, seeded.userId);
+    // ultime letture riuscite dieci giorni fa
+    await observer.db.execute(sql`insert into import_runs (organization_id, source, trigger, requested_by, requested_at)
+      values (${seeded.organizationId}, 'fatture_in_cloud', 'manual', ${seeded.userId}, now() - interval '10 days')`);
+    await observer.db.execute(sql`insert into calendar_sync_runs (organization_id, trigger, requested_by, requested_at)
+      values (${seeded.organizationId}, 'manual', ${seeded.userId}, now() - interval '10 days')`);
+    const sender = new PgBoss({ connectionString: testDb.url, supervise: false, schedule: false, migrate: false });
+    await sender.start();
+    await sender.createQueue('mail-import-daily');
+    await sender.schedule('mail-import-daily', '30 6 * * *', null, { tz: 'Europe/Rome' });
+    await sender.send('mail-import-daily', {});
+
+    const calendar = new FakeGoogleCalendar(CALENDAR_CREDENTIALS);
+    const fic = new FakeFattureInCloud({ token: FAKE_TOKEN, companyId: FAKE_COMPANY }).put('issued', issuedDocument({ id: 11 }));
+    const fetch = (input: string, init: RequestInit) =>
+      input.startsWith(calendar.apiBaseUrl) || (input.startsWith(calendar.tokenUrl) && String(init.body).includes(CALENDAR_CREDENTIALS.clientId))
+        ? calendar.fetch(input, init)
+        : fic.fetch(input, init);
+    const app = await NestFactory.createApplicationContext(
+      WorkerModule.register({
+        databaseUrl: testDb.url,
+        env: {
+          FIC_ACCESS_TOKEN: FAKE_TOKEN,
+          FIC_COMPANY_ID: FAKE_COMPANY,
+          GCAL_CLIENT_ID: CALENDAR_CREDENTIALS.clientId,
+          GCAL_CLIENT_SECRET: CALENDAR_CREDENTIALS.clientSecret,
+          GCAL_REFRESH_TOKEN: CALENDAR_CREDENTIALS.refreshToken,
+          GCAL_CALENDAR_ID: CALENDAR_CREDENTIALS.calendarId,
+        },
+        fetch,
+      }),
+      { logger: false },
+    );
+    await app.init();
+    const [old] = await observer.db.execute<{ n: number }>(sql`select (select count(*) from pgboss.schedule where name like '%-daily')::int
+      + (select count(*) from pgboss.queue where name like '%-daily')::int as n`);
+    expect(old?.n).toBe(0);
+    // il giro di un minuto, chiesto adesso
+    await sender.send(SCHEDULED_READS_QUEUE, {});
+    const recovered = async () => {
+      const rows = await observer.db.execute<{ trigger: string; status: string }>(sql`
+        select trigger, status from import_runs where organization_id = ${seeded.organizationId} and requested_at > now() - interval '1 day'
+        union all
+        select trigger, status from calendar_sync_runs where organization_id = ${seeded.organizationId} and requested_at > now() - interval '1 day'`);
+      return [...rows].map((row) => `${row.trigger}:${row.status}`);
+    };
+    for (let i = 0; i < 300 && (await recovered()).filter((row) => row.endsWith(':completed')).length < 2; i++) await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(await recovered()).toEqual(['schedule:completed', 'import:completed']);
+    await sender.stop({ graceful: true });
+    await app.close();
+  }, 60_000);
 });

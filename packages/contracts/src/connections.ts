@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { CALENDAR_OUTCOME_CODES, type CalendarOutcomeCode } from './calendar.js';
 import { IMPORT_OUTCOME_CODES, type ImportOutcomeCode } from './imports.js';
 import { MAIL_OUTCOME_CODES, type MailOutcomeCode } from './mail.js';
+import { DATA_READ_KEY_VALUES } from './scheduled-reads.js';
 
 // ---------------------------------------------------------------------------------------------------------------
 // Collegamenti da rinnovare (puntata 97)
@@ -154,10 +155,27 @@ export const connectionHealthResponseSchema = z.strictObject({
 });
 export type ConnectionHealthResponse = z.infer<typeof connectionHealthResponseSchema>;
 
-/** `GET /connections`: tutti i collegamenti, nell'ordine di `CONNECTION_KEY_VALUES`. */
+/**
+ * Età di una lettura (puntata 101): `stale` oltre `DATA_STALE_HOURS` di core dall'ultima riuscita, `never` se non ce n'è
+ * stata nessuna. Non è lo stato delle credenziali: con le credenziali buone i dati invecchiano lo stesso a worker spento.
+ */
+export const DATA_AGE_STATES = ['never', 'fresh', 'stale'] as const;
+export const dataReadResponseSchema = z.strictObject({
+  read: z.enum(DATA_READ_KEY_VALUES),
+  state: z.enum(DATA_AGE_STATES),
+  /** Fine dell'ultima lettura riuscita; null se mai. */
+  lastSucceededAt: instant.nullable(),
+  /** Giorni di calendario a Roma da allora; null se mai. */
+  days: z.int().nonnegative().nullable(),
+});
+export type DataReadResponse = z.infer<typeof dataReadResponseSchema>;
+
+/** `GET /connections`: tutti i collegamenti, nell'ordine di `CONNECTION_KEY_VALUES`, e l'età dei dati letti. */
 export const connectionsResponseSchema = z.strictObject({
   now: instant,
   toRenew: z.int().nonnegative(),
   connections: z.array(connectionHealthResponseSchema),
+  /** Nell'ordine di `DATA_READ_KEY_VALUES`. */
+  reads: z.array(dataReadResponseSchema),
 });
 export type ConnectionsResponse = z.infer<typeof connectionsResponseSchema>;

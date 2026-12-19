@@ -37,7 +37,8 @@ export const isInterruptedReport = (report: Pick<AgentReportResponse, 'status' |
 export const INTERRUPTED_WORK_INTRO =
   'Qui compare il lavoro che si è fermato a metà negli ultimi 30 giorni: worker fermato in ordine (riavvio, aggiornamento), ' +
   'worker perso (nessun segno di vita per oltre un minuto) o presa in carico scaduta; e ogni azione esterna con esito incerto. ' +
-  'Il sistema non riprova mai da solo: un nuovo tentativo potrebbe ripetere un effetto o una spesa. Per ognuno trovi chi lo ' +
+  'Si riprovano da sole solo le letture pianificate di fatture, posta e calendario, perché rifarle non ripete nulla; il resto ' +
+  'no, perché un nuovo tentativo potrebbe ripetere un effetto o una spesa. Per ognuno trovi chi lo ' +
   'riprende, quale effetto potrebbe essere già avvenuto e che cosa puoi fare.';
 
 export const INTERRUPTED_KIND: Readonly<Record<InterruptedWorkKindValue, string>> = {
@@ -54,12 +55,12 @@ export const INTERRUPTED_CODE: Readonly<Record<InterruptedWorkCodeValue, Label &
   WORKER_STOPPED: {
     label: 'Worker fermato',
     tone: 'warning',
-    text: 'Il worker si è fermato in ordine (riavvio o aggiornamento) e ha chiuso subito il lavoro in corso, senza un nuovo tentativo.',
+    text: 'Il worker si è fermato in ordine (riavvio o aggiornamento) e ha chiuso subito il lavoro in corso.',
   },
   WORKER_LOST: {
     label: 'Worker perso',
     tone: 'danger',
-    text: 'Il worker ha smesso di dare segni di vita per oltre un minuto (arresto imprevisto): un altro giro di controllo ha chiuso il suo lavoro, senza un nuovo tentativo.',
+    text: 'Il worker ha smesso di dare segni di vita per oltre un minuto (arresto imprevisto): un altro giro di controllo ha chiuso il suo lavoro.',
   },
   LEASE_EXPIRED: {
     label: 'Presa in carico scaduta',
@@ -161,10 +162,10 @@ const RESUME_ELSEWHERE: Readonly<Record<Exclude<InterruptedWorkKindValue, 'agent
     linkLabel: 'Apri i confronti',
   },
   backup: { text: 'Chiedi una copia nuova da Backup, oppure aspetta il prossimo turno pianificato.', href: '/impostazioni/backup', linkLabel: 'Apri Backup' },
-  import: { text: 'Chiedi un’importazione nuova, oppure aspetta quella pianificata: è ripetibile, nessun documento si duplica.', href: '/fatture/importazioni', linkLabel: 'Apri le importazioni' },
-  mail: { text: 'Chiedi una lettura nuova, oppure aspetta quella pianificata: riparte dal punto salvato.', href: '/posta/letture', linkLabel: 'Apri le letture' },
+  import: { text: 'Se era pianificata si riprova da sola dopo 15 minuti, al più tre volte; altrimenti chiedila di nuovo: è ripetibile, nessun documento si duplica.', href: '/fatture/importazioni', linkLabel: 'Apri le importazioni' },
+  mail: { text: 'Se era pianificata si riprova da sola dopo 15 minuti, al più tre volte; altrimenti chiedila di nuovo: riparte dal punto salvato.', href: '/posta/letture', linkLabel: 'Apri le letture' },
   calendar: {
-    text: 'Chiedi una sincronizzazione nuova, oppure aspetta quella pianificata. Se è rimasta un’azione incerta, prima si riconcilia.',
+    text: 'Se era pianificata si riprova da sola dopo 15 minuti, al più tre volte; altrimenti chiedila di nuovo. Se è rimasta un’azione incerta, prima si riconcilia.',
     href: '/calendario/sincronizzazioni',
     linkLabel: 'Apri le sincronizzazioni',
   },
