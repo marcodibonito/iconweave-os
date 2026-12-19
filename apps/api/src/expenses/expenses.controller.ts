@@ -9,6 +9,10 @@ import {
   expenseClassificationCancelSchema,
   type ExpenseClassificationCreate,
   expenseClassificationCreateSchema,
+  type ExpenseGroupDetailResponse,
+  type ExpenseGroupListResponse,
+  type ExpenseGroupQuery,
+  expenseGroupQuerySchema,
   type ExpenseListQuery,
   expenseListQuerySchema,
   type ExpenseListResponse,
@@ -26,6 +30,7 @@ import {
 } from '@iconweave/contracts';
 import type { OwnerContext } from '../auth/auth.service.js';
 import { CurrentOwner, OwnerSessionGuard } from '../auth/owner-session.guard.js';
+import { ExpenseGroupsService } from './expense-groups.service.js';
 import { ExpensesService } from './expenses.service.js';
 
 /**
@@ -35,7 +40,10 @@ import { ExpensesService } from './expenses.service.js';
 @Controller('expenses')
 @UseGuards(OwnerSessionGuard)
 export class ExpensesController {
-  constructor(@Inject(ExpensesService) private readonly expenses: ExpensesService) {}
+  constructor(
+    @Inject(ExpensesService) private readonly expenses: ExpensesService,
+    @Inject(ExpenseGroupsService) private readonly groupsService: ExpenseGroupsService,
+  ) {}
 
   @Get('categories')
   categories(@CurrentOwner() owner: OwnerContext): Promise<ExpenseCategoriesResponse> {
@@ -53,6 +61,21 @@ export class ExpensesController {
     @Query({ schema: expenseUnclassifiedQuerySchema }) query: ExpenseUnclassifiedQuery,
   ): Promise<UnclassifiedListResponse> {
     return this.expenses.unclassified(owner, query);
+  }
+
+  /** Uscite da classificare raccolte per testo, con i segnali e l'ultima decisione (puntata 99). */
+  @Get('unclassified/groups')
+  groups(@CurrentOwner() owner: OwnerContext, @Query({ schema: expenseGroupQuerySchema }) query: ExpenseGroupQuery): Promise<ExpenseGroupListResponse> {
+    return this.groupsService.list(owner, query);
+  }
+
+  @Get('unclassified/groups/:key')
+  group(
+    @CurrentOwner() owner: OwnerContext,
+    @Param('key') key: string,
+    @Query({ schema: expenseGroupQuerySchema }) query: ExpenseGroupQuery,
+  ): Promise<ExpenseGroupDetailResponse> {
+    return this.groupsService.get(owner, key, query);
   }
 
   @Get()

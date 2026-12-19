@@ -289,7 +289,7 @@ export function ExpenseMonthBand({
 // ——— Uscite da classificare ———
 
 /** Colonne delle uscite da classificare; con `selection` la casella accanto alla data (dentro `ExpenseSelection`). */
-export function unclassifiedColumns(selection: boolean): ReadonlyArray<Column<UnclassifiedMovementResponse>> {
+export function unclassifiedColumns<Row extends UnclassifiedMovementResponse = UnclassifiedMovementResponse>(selection: boolean): ReadonlyArray<Column<Row>> {
   return [
     {
       header: 'Data',

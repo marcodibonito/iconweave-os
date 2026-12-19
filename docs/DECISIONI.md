@@ -978,6 +978,26 @@ Stato: deciso dal proprietario.
   - Quando D04 sarà decisa, `POST /actions` riceverà le richieste degli agenti con il loro token e passerà dal Governor e
     dal Tool Gateway come ogni altra azione.
 
+## Uscite da classificare a gruppi (19 dicembre 2026)
+
+Stato: realizzata (puntata 99); nessuna migrazione.
+
+- **Contesto.** Nel database c'erano 321 uscite da classificare e nessuna classificata: una per una il lavoro non cominciava.
+  Con la stessa descrizione si riducono a 48 gruppi. Molte però risultano già contate altrove: 64 sembrano giroconti verso
+  PayPal e 55 il pagamento di una fattura ricevuta già presente. Classificarle come spesa conterebbe il costo due volte.
+- **Decisione.** Il codice raggruppa le uscite con lo stesso testo, senza modelli, e mette un segnale su quelle che sembrano
+  già contate. Il proprietario sceglie e decide per gruppo. I giroconti non ambigui si confermano anche in blocco.
+- **Conseguenze.**
+  - Gruppi e segnali si calcolano alla lettura e non si salvano. Un segnale non blocca e non classifica nulla.
+  - Resta vero che nessuna regola sceglie una categoria: la pagina ricorda l'ultima scelta, e va confermata ogni volta.
+  - I fornitori esteri (inversione contabile) si riconoscono dall'imponibile: la banca paga 90,00 e la fattura dice 109,80.
+  - Un'uscita «già in una fattura» si chiude come «non è una spesa» con il motivo, senza un legame salvato con la fattura: la
+    riconciliazione resta per le sole rate aperte (puntata 57). Nella parte di cassa del bilancio compare quindi con quel motivo.
+  - Da confermare: 15 giorni per la fattura dello stesso importo, 5 senza la prova del fornitore, 60 per le fatture cumulative,
+    somiglianza dei nomi almeno 67, al più 200 uscite alla volta.
+  - Punto aperto, trovato in una prova fallita alle 13:37: i controlli dei numeri inventati ammettono anche le cifre degli
+    istanti nei dati inviati al modello. Un «37%» inventato passa se un'ora contiene 37. La prova è corretta, la regola no.
+
 ## Il compito che aspetta il proprietario (18 dicembre 2026)
 
 Stato: realizzata (puntata 98); migrazione 0080 applicata.

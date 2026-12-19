@@ -6,9 +6,10 @@ import Link from 'next/link';
 import { cancelInternalTransfer, confirmInternalTransfer, discardInternalTransfer } from '../app/banca/giroconti/actions';
 import { BANK_ACCOUNT_KIND_LABEL } from '../lib/bank-labels';
 import { formatDate, formatDateTime } from '../lib/format';
-import { proposalWhy, TRANSFER_STATUS } from '../lib/internal-transfer-labels';
+import { pairLabel, proposalPairValue, proposalWhy, TRANSFER_STATUS } from '../lib/internal-transfer-labels';
 import { SignedAmount } from './bank';
 import { ActionForm, DialogButton, DialogCancel, FormActions, SubmitButton, TextAreaField } from './form';
+import { PairCheckbox } from './internal-transfer-batch';
 import { type Column, Pill } from './ui';
 
 /** Un lato del giroconto: conto, data e movimento, con la controparte o la causale se ci sono. */
@@ -78,7 +79,18 @@ export function proposalColumns(withCommands: boolean): ReadonlyArray<Column<Int
 }
 
 const PROPOSAL_COLUMNS: ReadonlyArray<Column<InternalTransferProposalResponse>> = [
-  { header: 'Importo', primary: true, numeric: true, cell: (proposal) => <SignedAmount amount={proposal.amount} /> },
+  {
+    header: 'Importo',
+    primary: true,
+    numeric: true,
+    cell: (proposal) => (
+      <span className="bank-batch-cell">
+        {/* le ambigue non hanno la casella: si decidono una per una */}
+        {!proposal.ambiguous && <PairCheckbox value={proposalPairValue(proposal)} label={pairLabel(proposal)} />}
+        <SignedAmount amount={proposal.amount} />
+      </span>
+    ),
+  },
   { header: 'Uscita da', cell: (proposal) => <TransferSideView side={proposal.outgoing} /> },
   { header: 'Entrata in', cell: (proposal) => <TransferSideView side={proposal.incoming} /> },
   {

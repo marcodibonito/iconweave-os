@@ -43,9 +43,12 @@ export function movementIsExpenseSql(alias: string): SQL {
  * Uscita da classificare (alias `t`): negativa, lorda o commissione, fuori dai giroconti confermati, non abbinata, non
  * pagamento di una spesa a mano, senza esito (mai classificata o con l'ultima versione annullata).
  */
-const UNCLASSIFIED_SQL = sql.raw(`(t.amount < 0 and t.entry_kind in ('transaction', 'fee')
+export const UNCLASSIFIED_SQL = sql.raw(`(t.amount < 0 and t.entry_kind in ('transaction', 'fee')
   and not ${inTransferSql('t')} and not ${matchedSql('t')} and not ${paysManualSql('t')}
   and coalesce(${latestKindSql('t')}, 'cancelled') = 'cancelled')`);
+
+/** Movimento (alias `t`) in un giroconto confermato o abbinato a una fattura: ha già la sua spiegazione. */
+export const SETTLED_ELSEWHERE_SQL = sql.raw(`(${inTransferSql('t')} or ${matchedSql('t')})`);
 
 // ---------------------------------------------------------------------------------------------------------------
 // Categorie di Fatture in Cloud

@@ -14,6 +14,7 @@ import {
   type ExpenseLineResponse,
   type ExpenseOrigin,
   type ExpenseOtherCurrencyTotal,
+  type ExpenseSignalKind,
   type ExpenseSummaryResponse,
   type ManualExpensePaymentBlocker,
   type ManualExpenseStatus,
@@ -315,6 +316,8 @@ export interface BatchMovement {
   currency: string;
   /** Data, importo e conto, per la casella e l'esito. Nessun nome di controparte, nessun IBAN. */
   label: string;
+  /** Segnale dell'uscita, solo nella pagina di un gruppo (puntata 99); null ⇒ nessun segnale. */
+  signal?: ExpenseSignalKind | null;
 }
 
 export function batchMovementLabel(movement: { bookingDate: string; amount: string; currency: string; accountName: string; entryKind: 'transaction' | 'fee' }): string {

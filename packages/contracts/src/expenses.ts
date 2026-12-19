@@ -143,6 +143,34 @@ export const expenseUnclassifiedQuerySchema = z
   .refine((value) => value.month === undefined || value.year !== undefined, { message: 'Il mese chiede anche l’anno', path: ['month'] });
 export type ExpenseUnclassifiedQuery = z.output<typeof expenseUnclassifiedQuerySchema>;
 
+// Uscite a gruppi (puntata 99): costanti copiate da `expense-group-rules.ts` di core, controllate da una prova.
+
+/** Uscite lette al più per comporre i gruppi: oltre, `truncated`. */
+export const EXPENSE_GROUP_MOVEMENT_LIMIT = 5000;
+export const EXPENSE_SIGNAL_INVOICE_MAX_DAYS = 15;
+export const EXPENSE_SIGNAL_SAME_AMOUNT_MAX_DAYS = 5;
+export const EXPENSE_SIGNAL_SUPPLIER_MAX_DAYS = 60;
+/** Segnali nell'ordine di precedenza; un'uscita ne ha al più uno. Non bloccano nulla. */
+export const EXPENSE_SIGNAL_KINDS = ['TRANSFER_CANDIDATE', 'IN_RECEIVED_INVOICE', 'SAME_AMOUNT_INVOICE', 'SUPPLIER_HAS_INVOICES'] as const;
+export type ExpenseSignalKind = (typeof EXPENSE_SIGNAL_KINDS)[number];
+/** Filtro per segnale: uno dei quattro, oppure `none` (le uscite senza segnale). */
+export const EXPENSE_SIGNAL_FILTERS = [...EXPENSE_SIGNAL_KINDS, 'none'] as const;
+export type ExpenseSignalFilter = (typeof EXPENSE_SIGNAL_FILTERS)[number];
+/** Chiave di un gruppo nell'indirizzo: un'impronta, mai il nome. */
+export const EXPENSE_GROUP_KEY_PATTERN = /^[0-9a-f]{32}$/;
+/** Uscite di un gruppo che si scelgono al più insieme: l'interfaccia le manda in blocchi da `EXPENSE_BATCH_MAX`. */
+export const EXPENSE_GROUP_SELECTION_MAX = 200;
+
+/** `GET /expenses/unclassified/groups` e `/{key}`: i segnali si calcolano su tutte le uscite, i filtri vengono dopo. */
+export const expenseGroupQuerySchema = z.strictObject({
+  limit: listQueryShape.limit,
+  offset: listQueryShape.offset,
+  accountId: idSchema.optional(),
+  entryKind: z.enum(['transaction', 'fee'], 'Tipo non valido: transaction o fee').optional(),
+  signal: z.enum(EXPENSE_SIGNAL_FILTERS, `Segnale non valido: ${EXPENSE_SIGNAL_FILTERS.join(', ')}`).optional(),
+});
+export type ExpenseGroupQuery = z.output<typeof expenseGroupQuerySchema>;
+
 const reasonText = (label: string) =>
   z.string(label).trim().min(1, label).max(EXPENSE_TEXT_LIMITS.reason, `Al massimo ${EXPENSE_TEXT_LIMITS.reason} caratteri`);
 
@@ -364,6 +392,87 @@ export interface UnclassifiedMovementResponse {
 export interface UnclassifiedListResponse extends ListResponse<UnclassifiedMovementResponse> {
   /** Conteggio e somma (negativa) delle uscite in euro da classificare; le altre valute a parte. */
   totals: { count: number; amount: string; otherCurrencies: ExpenseOtherCurrencyTotal[] };
+}
+
+/**
+ * Su che cosa combacia l'importo: `total` la rata della fattura, `net` l'imponibile di una fattura in inversione
+ * contabile (solo `IN_RECEIVED_INVOICE`: il documento ha l'IVA integrata, che dalla banca non passa).
+ */
+export const EXPENSE_SIGNAL_MATCHED_ON = ['total', 'net'] as const;
+export type ExpenseSignalMatchedOn = (typeof EXPENSE_SIGNAL_MATCHED_ON)[number];
+
+/** Perché un'uscita sembra già contata altrove. Un segnale è un avviso: non blocca e non classifica. */
+export interface ExpenseSignalResponse {
+  kind: ExpenseSignalKind;
+  /** Fattura ricevuta che sembra spiegarla (`IN_RECEIVED_INVOICE`, `SAME_AMOUNT_INVOICE`); altrimenti null. */
+  invoice: { id: string; number: string; supplierName: string | null; issueDate: string | null; daysApart: number; matchedOn: ExpenseSignalMatchedOn } | null;
+  /** Fornitore con fatture vicine (`SUPPLIER_HAS_INVOICES`); altrimenti null. */
+  supplier: { id: string; name: string; invoiceCount: number } | null;
+}
+
+export interface ExpenseGroupMovementResponse extends UnclassifiedMovementResponse {
+  signal: ExpenseSignalResponse | null;
+}
+
+/** Ultima decisione del proprietario per uscite con la stessa chiave: solo mostrata, mai applicata da sola. */
+export interface ExpenseGroupPrecedentResponse {
+  outcome: ExpenseClassificationOutcome;
+  categoryId: string | null;
+  categoryName: string | null;
+  /** `false` ⇒ categoria sparita da Fatture in Cloud: si mostra, non si usa. */
+  categorySelectable: boolean;
+  reason: string | null;
+  classifiedAt: string;
+  expenseCount: number;
+  notExpenseCount: number;
+}
+
+export interface ExpenseGroupTotalsResponse {
+  /** Tutte le uscite, altre valute comprese. */
+  count: number;
+  /** Somma in euro col segno (negativa), esatta. */
+  amount: string;
+  otherCurrencies: ExpenseOtherCurrencyTotal[];
+  bySignal: Record<ExpenseSignalKind, number>;
+  withoutSignal: number;
+}
+
+export interface ExpenseGroupResponse extends ExpenseGroupTotalsResponse {
+  key: string;
+  /** Testo originale del movimento più recente senza i codici: è un dato, testo semplice. */
+  label: string;
+  entryKind: 'transaction' | 'fee';
+  /** Le uscite non hanno un testo utile: gruppo «Senza descrizione». */
+  withoutText: boolean;
+  /** Null solo per un gruppo senza più uscite da classificare. */
+  firstDate: string | null;
+  lastDate: string | null;
+  precedent: ExpenseGroupPrecedentResponse | null;
+}
+
+/** Tetti e soglie usati nella lettura, sempre dichiarati (le soglie sono proposte). */
+export interface ExpenseGroupReadInfo {
+  /** Più di `movementLimit` uscite da classificare: gruppi e segnali sulle più recenti. */
+  truncated: boolean;
+  /** Troppe classificazioni o coppie di giroconto lette: precedenti o segnali possono mancare. */
+  partialEvidence: boolean;
+  movementLimit: number;
+  invoiceMaxDays: number;
+  sameAmountMaxDays: number;
+  supplierMaxDays: number;
+}
+
+export interface ExpenseGroupListResponse extends ListResponse<ExpenseGroupResponse>, ExpenseGroupReadInfo {
+  /** Su tutte le uscite filtrate, non solo i gruppi della pagina. */
+  totals: ExpenseGroupTotalsResponse;
+}
+
+/**
+ * Un gruppo con le sue uscite filtrate, a pagine. `group` è il gruppo intero, senza filtri. Tutto classificato ⇒ 200 con
+ * `group.count` 0, nessuna uscita e il precedente; chiave malformata o mai vista ⇒ 404.
+ */
+export interface ExpenseGroupDetailResponse extends ListResponse<ExpenseGroupMovementResponse>, ExpenseGroupReadInfo {
+  group: ExpenseGroupResponse;
 }
 
 /** Una versione della classificazione di un movimento. */

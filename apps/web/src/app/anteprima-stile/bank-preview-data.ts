@@ -8,6 +8,7 @@ import type {
   BankStatementUploadResponse,
   BankTransactionResponse,
   BankTransactionTotals,
+  InternalTransferBatchResponse,
   InternalTransferProposalListResponse,
   InternalTransferResponse,
   InternalTransferSide,
@@ -475,6 +476,22 @@ export const DEMO_TRANSFER_PROPOSALS: InternalTransferProposalListResponse = {
   total: 2,
   limit: 50,
   offset: 0,
+};
+
+/** Esito in blocco (puntata 99): una confermata, una che nel frattempo è in un altro giroconto. */
+export const DEMO_TRANSFER_BATCH_RESPONSE: InternalTransferBatchResponse = {
+  results: DEMO_TRANSFER_PROPOSALS.items.map((proposal, index) => ({
+    index,
+    outgoingTransactionId: proposal.outgoing.transactionId,
+    incomingTransactionId: proposal.incoming.transactionId,
+    ok: index === 0,
+    internalTransferId: index === 0 ? TRANSFER_ID : null,
+    code: index === 0 ? null : 'INTERNAL_TRANSFER_CONFLICT',
+    message: index === 0 ? null : 'Uno dei movimenti è già in un giroconto.',
+    reasons: [],
+  })),
+  succeeded: 1,
+  failed: 1,
 };
 
 export const DEMO_TRANSFERS: InternalTransferResponse[] = [

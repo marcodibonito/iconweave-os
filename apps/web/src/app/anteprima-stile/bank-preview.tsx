@@ -5,11 +5,12 @@ import { accountColumns, importColumns, TransactionTotalsFooter, transactionColu
 import { BankPreviewInterpretationView, BankRawRowsTable } from '../../components/bank-file-preview';
 import { BankProfileEditor } from '../../components/bank-profile-editor';
 import { BankUploadForm } from '../../components/bank-upload-form';
+import { TransferSelection } from '../../components/internal-transfer-batch';
 import { proposalColumns, transferColumns } from '../../components/internal-transfers';
 import { detailsInReferenceWarning, intesaPresetConfig, paypalPresetConfig, profileFormValues } from '../../lib/bank-profile-forms';
 import { BANK_PAYPAL_PRESET_NOTE } from '@iconweave/contracts';
-import { TRANSFER_NOTE } from '../../lib/internal-transfer-labels';
-import { previewBankFileDemo, previewBankProfileSave, previewBankUpload } from './actions';
+import { batchPairs, batchTransferState, pairLabel, proposalPairValue, TRANSFER_NOTE } from '../../lib/internal-transfer-labels';
+import { previewBankFileDemo, previewBankProfileSave, previewBankUpload, previewTransferBatch } from './actions';
 import { FormStateMessages } from '../../components/form';
 import { Card, DataTable, Notice } from '../../components/ui';
 import { BANK_UPLOAD_NOTICE, uploadErrorState, uploadSuccessState } from '../../lib/bank-labels';
@@ -38,12 +39,15 @@ import {
   DEMO_PAYPAL_RUNNING_BALANCE_ERROR,
   DEMO_PAYPAL_TRANSACTIONS,
   DEMO_PAYPAL_UPLOAD,
+  DEMO_TRANSFER_BATCH_RESPONSE,
   DEMO_TRANSFER_PROPOSALS,
   DEMO_TRANSFERS,
 } from './bank-preview-data';
 
 export function BankPreview() {
   const columns = transactionColumns(true);
+  const transferPairs = batchPairs(DEMO_TRANSFER_PROPOSALS.items);
+  const transferLabels = Object.fromEntries(DEMO_TRANSFER_PROPOSALS.items.map((proposal) => [proposalPairValue(proposal), pairLabel(proposal)]));
   return (
     <>
       <Card title="Banca: conti (demo)" className="span-12">
@@ -144,6 +148,19 @@ export function BankPreview() {
           columns={proposalColumns(false)}
           rowKey={(row) => `${row.outgoing.transactionId}|${row.incoming.transactionId}`}
         />
+      </Card>
+      <Card title="Giroconti: conferma in blocco, l’ambigua senza casella (demo)" className="span-12" id="giroconti-in-blocco">
+        <TransferSelection items={transferPairs} shown={DEMO_TRANSFER_PROPOSALS.items.length} confirmAction={previewTransferBatch.bind(null, transferLabels)}>
+          <DataTable
+            caption="Proposte di giroconto da scegliere (demo)"
+            rows={DEMO_TRANSFER_PROPOSALS.items}
+            columns={proposalColumns(false)}
+            rowKey={(row) => `${row.outgoing.transactionId}|${row.incoming.transactionId}`}
+          />
+        </TransferSelection>
+      </Card>
+      <Card title="Giroconti: esito in blocco, riga per riga (demo)" className="span-12">
+        <FormStateMessages state={batchTransferState(DEMO_TRANSFER_BATCH_RESPONSE, transferLabels)} />
       </Card>
       <Card title="Giroconti: confermati (demo, senza comandi)" className="span-12">
         <DataTable caption="Giroconti confermati (demo)" rows={DEMO_TRANSFERS} columns={transferColumns(false)} rowKey={(row) => row.id} />

@@ -2,16 +2,18 @@ import type { BankAccountResponse, InternalTransferProposalListResponse, Interna
 import Link from 'next/link';
 import { FilterForm } from '../../../components/governance';
 import { BankIcon } from '../../../components/icons';
+import { TransferSelection } from '../../../components/internal-transfer-batch';
 import { proposalColumns, transferColumns } from '../../../components/internal-transfers';
 import { ButtonLink, Card, DataTable, EmptyState, Notice, PageHeader, Pagination } from '../../../components/ui';
 import { WorkPage } from '../../../components/work-page';
 import { apiGet } from '../../../lib/api-data';
 import { accountLabel } from '../../../lib/bank-labels';
 import { proposalFilters } from '../../../lib/bank-params';
-import { TRANSFER_NOTE, TRANSFER_OUTCOMES } from '../../../lib/internal-transfer-labels';
+import { batchPairs, TRANSFER_NOTE, TRANSFER_OUTCOMES } from '../../../lib/internal-transfer-labels';
 import { apiListQuery, clearedHref, keepFields, LOOKUP_LIMIT, listPagination, type ListParams, readListParams, type SearchParams } from '../../../lib/list-params';
 import { requireOwner } from '../../../lib/session';
 import { ServiceUnavailable } from '../../service-unavailable';
+import { confirmInternalTransferBatch } from './actions';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Giroconti · Iconweave OS' };
@@ -80,11 +82,6 @@ export default async function InternalTransfersPage({ searchParams }: { searchPa
         />
         {proposals.kind === 'error' ? (
           <Notice tone="error">{proposals.message}</Notice>
-        ) : proposals.data.items.length === 0 ? (
-          <EmptyState icon={<BankIcon size={26} />} title="Nessuna proposta">
-            Nessuna coppia di movimenti con lo stesso importo in euro su due conti diversi entro {proposals.data.maxDays} giorni. Le proposte compaiono
-            dopo aver caricato gli estratti di entrambi i conti.
-          </EmptyState>
         ) : (
           <ProposalBody data={proposals.data} params={params} />
         )}
@@ -111,17 +108,29 @@ export default async function InternalTransfersPage({ searchParams }: { searchPa
 
 function ProposalBody({ data, params }: { data: InternalTransferProposalListResponse; params: ListParams }) {
   const summary = listPagination(BASE, params, data.total, data.items.length);
+  const pairs = batchPairs(data.items);
+  const labels = Object.fromEntries(pairs.map((pair) => [pair.value, pair.label]));
+  // la scelta resta montata anche quando l'elenco si svuota, così l'esito dell'ultima conferma si legge ancora
   return (
-    <>
-      <p className="ui-form-note">
-        Ordinate dalla più probabile: stessa data, un movimento della banca che nomina PayPal, un trasferimento dichiarato da PayPal. Distanza massima{' '}
-        {data.maxDays} giorni (valore proposto).
-      </p>
-      {data.truncated && (
-        <Notice tone="info">Ci sono molte coppie possibili: qui solo quelle tra i movimenti più recenti. Filtra per conto per vedere le altre.</Notice>
+    <TransferSelection items={pairs} shown={data.items.length} confirmAction={confirmInternalTransferBatch.bind(null, labels)}>
+      {data.items.length === 0 ? (
+        <EmptyState icon={<BankIcon size={26} />} title="Nessuna proposta">
+          Nessuna coppia di movimenti con lo stesso importo in euro su due conti diversi entro {data.maxDays} giorni. Le proposte compaiono dopo aver
+          caricato gli estratti di entrambi i conti.
+        </EmptyState>
+      ) : (
+        <>
+          <p className="ui-form-note">
+            Ordinate dalla più probabile: stessa data, un movimento della banca che nomina PayPal, un trasferimento dichiarato da PayPal. Distanza massima{' '}
+            {data.maxDays} giorni (valore proposto).
+          </p>
+          {data.truncated && (
+            <Notice tone="info">Ci sono molte coppie possibili: qui solo quelle tra i movimenti più recenti. Filtra per conto per vedere le altre.</Notice>
+          )}
+          <DataTable caption="Proposte di giroconto" rows={data.items} columns={proposalColumns(true)} rowKey={(row) => `${row.outgoing.transactionId}|${row.incoming.transactionId}`} />
+        </>
       )}
-      <DataTable caption="Proposte di giroconto" rows={data.items} columns={proposalColumns(true)} rowKey={(row) => `${row.outgoing.transactionId}|${row.incoming.transactionId}`} />
       <Pagination {...summary} />
-    </>
+    </TransferSelection>
   );
 }

@@ -126,5 +126,6 @@ Il prompt ottimizzato si scrive **prima** di eseguire l'operazione, non dopo. La
 | 96 | Il battito che sbaglia undici volte di fila | [it](it/puntata-96-freno-errori-battito.md) | [en](en/episode-96-heartbeat-failure-brake.md) | Scritta |
 | 97 | Il calendario fermo da tre settimane | [it](it/puntata-97-collegamenti-da-rinnovare.md) | [en](en/episode-97-connections-to-renew.md) | Scritta |
 | 98 | Le stesse cinque domande | [it](it/puntata-98-compito-che-aspetta-te.md) | [en](en/episode-98-task-waiting-for-you.md) | Scritta |
+| 99 | Trecento uscite, una decisione per gruppo | [it](it/puntata-99-uscite-a-gruppi.md) | [en](en/episode-99-payments-in-groups.md) | Scritta |
 
 L'elenco delle puntate successive segue l'ordine dei passi di sviluppo e si aggiorna man mano.

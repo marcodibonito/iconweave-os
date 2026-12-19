@@ -2,6 +2,8 @@
 // il motivo; versione attesa nascosta), annullamento con il motivo, classificazione in blocco delle uscite scelte, spesa
 // inserita a mano e suo annullamento. Logica pura, provata in expense-forms.test.ts; i controlli veri li fa l'API.
 import {
+  EXPENSE_BATCH_MAX,
+  EXPENSE_GROUP_SELECTION_MAX,
   type ExpenseClassificationBatchInput,
   expenseClassificationBatchSchema,
   type ExpenseClassificationCancel,
@@ -81,6 +83,31 @@ export const expenseBatchSpec: FormSpec<ExpenseClassificationBatchInput> = {
       : { outcome: 'expense', categoryId: text(form, 'categoryId'), note: optional(form, 'note'), transactionIds: chosenMovements(form) },
 };
 
+/**
+ * Uscite di un gruppo (puntata 99): gli stessi campi, fino a `EXPENSE_GROUP_SELECTION_MAX` movimenti. Il tetto di un
+ * blocco resta quello dell'API: la Server Action le divide, e ogni blocco ripassa dallo schema di sempre.
+ */
+export const expenseGroupBatchSpec: FormSpec<ExpenseClassificationBatchInput> = {
+  ...expenseBatchSpec,
+  read: (form) => {
+    const input = expenseBatchSpec.read(form);
+    return { ...input, transactionIds: [...new Set(input.transactionIds)] };
+  },
+  schema: {
+    safeParse(value: unknown) {
+      const ids = typeof value === 'object' && value !== null && 'transactionIds' in value && Array.isArray(value.transactionIds) ? value.transactionIds : [];
+      if (ids.length > EXPENSE_GROUP_SELECTION_MAX) {
+        return { success: false, error: { issues: [{ path: ['transactionIds'], message: `Al più ${EXPENSE_GROUP_SELECTION_MAX} uscite alla volta` }] } };
+      }
+      for (let start = EXPENSE_BATCH_MAX; start < ids.length; start += EXPENSE_BATCH_MAX) {
+        const block = expenseBatchSpec.schema.safeParse({ ...(value as object), transactionIds: ids.slice(start, start + EXPENSE_BATCH_MAX) });
+        if (!block.success) return block;
+      }
+      return expenseBatchSpec.schema.safeParse({ ...(value as object), transactionIds: ids.slice(0, EXPENSE_BATCH_MAX) });
+    },
+  },
+};
+
 export const MANUAL_EXPENSE_FIELDS = [
   'spentOn',
   'amount',
@@ -119,6 +146,7 @@ export const EXPENSE_FORM_SPECS = {
   expenseClassification: expenseClassificationSpec,
   expenseClassificationCancel: expenseClassificationCancelSpec,
   expenseBatch: expenseBatchSpec,
+  expenseGroupBatch: expenseGroupBatchSpec,
   manualExpense: manualExpenseSpec,
   manualExpenseCancel: manualExpenseCancelSpec,
 } as const;

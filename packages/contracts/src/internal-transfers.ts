@@ -30,6 +30,9 @@ export type InternalTransferScoreReason = (typeof INTERNAL_TRANSFER_SCORE_REASON
 
 export const INTERNAL_TRANSFER_REASON_MAX = 500;
 
+/** Coppie al più in una conferma in blocco. */
+export const INTERNAL_TRANSFER_BATCH_MAX = 50;
+
 export const internalTransferProposalQuerySchema = z.strictObject({
   ...listQueryShape,
   accountId: idSchema.optional(),
@@ -51,6 +54,17 @@ const pairShape = {
 /** `POST /internal-transfers`: conferma del proprietario di una coppia (proposta o scelta a mano). */
 export const internalTransferCreateSchema = z.strictObject(pairShape);
 export type InternalTransferCreate = z.output<typeof internalTransferCreateSchema>;
+
+/** `POST /internal-transfers/batch`: da 1 a 50 coppie, ognuna nella sua transazione; una che non riesce non ferma le altre. */
+export const internalTransferBatchSchema = z.strictObject({
+  pairs: z
+    .array(internalTransferCreateSchema)
+    .min(1, 'Scegli almeno una coppia')
+    .max(INTERNAL_TRANSFER_BATCH_MAX, `Al più ${INTERNAL_TRANSFER_BATCH_MAX} coppie alla volta`)
+    .refine((pairs) => new Set(pairs.map((pair) => `${pair.outgoingTransactionId}:${pair.incomingTransactionId}`)).size === pairs.length, 'Coppie ripetute'),
+});
+export type InternalTransferBatch = z.output<typeof internalTransferBatchSchema>;
+export type InternalTransferBatchInput = z.input<typeof internalTransferBatchSchema>;
 
 /** `POST /internal-transfers/discard`: la coppia proposta non è un giroconto (motivo facoltativo). */
 export const internalTransferDiscardSchema = z.strictObject({
@@ -113,4 +127,25 @@ export interface InternalTransferResponse {
   createdAt: string;
   cancelledAt: string | null;
   cancelReason: string | null;
+}
+
+/**
+ * Esito di una coppia del blocco, nell'ordine della richiesta, con i codici della conferma singola:
+ * `INTERNAL_TRANSFER_CONFLICT`, `INTERNAL_TRANSFER_INVALID` con `reasons`, `NOT_FOUND` (anche di un'altra azienda).
+ */
+export interface InternalTransferBatchItemResult {
+  index: number;
+  outgoingTransactionId: string;
+  incomingTransactionId: string;
+  ok: boolean;
+  internalTransferId: string | null;
+  code: string | null;
+  message: string | null;
+  reasons: InternalTransferInvalidReason[];
+}
+
+export interface InternalTransferBatchResponse {
+  results: InternalTransferBatchItemResult[];
+  succeeded: number;
+  failed: number;
 }
