@@ -15,10 +15,11 @@ import type {
   BackupRunResponse,
   BackupRunStatusValue,
   BackupSummaryResponse,
+  BackupTurnStateValue,
 } from '@iconweave/contracts';
-import { BACKUP_RUN_KIND_VALUES, BACKUP_RUN_STATUS_VALUES } from '@iconweave/contracts';
+import { BACKUP_RUN_KIND_VALUES, BACKUP_RUN_STATUS_VALUES, BACKUP_UNSCHEDULED_STALE_DAYS_VALUE } from '@iconweave/contracts';
 import type { Label } from './crm-labels';
-import { countLabel, formatDateTime } from './format';
+import { countLabel, formatDate, formatDateTime } from './format';
 import type { FilterSpec } from './list-params';
 
 export const BACKUP_HREF = '/impostazioni/backup';
@@ -35,6 +36,10 @@ export const RESTORE_TEST_NOTE =
 /** Nota sulla chiave: la vede solo il worker. */
 export const KEY_NOTE =
   'La chiave di cifratura la conosce solo il worker: qui compare soltanto la sua impronta. Senza la chiave le copie non si leggono: conservala anche fuori da questa macchina. L’arresto di emergenza non ferma i backup.';
+
+/** La pianificazione su un computer che dorme: che cosa succede e che cosa no. */
+export const SLEEPING_NOTE =
+  'Se all’ora scelta il computer dorme o il worker è fermo, la copia parte quando il worker torna in funzione, di solito entro un minuto. Si recupera solo l’ultimo turno e un turno non riuscito non si ritenta. A computer spento non parte nulla, e la copia resta su questo computer.';
 
 export const BACKUP_KIND: Record<BackupRunKindValue, string> = { backup: 'Copia', restore_test: 'Prova di ripristino' };
 export const BACKUP_ORIGIN: Record<BackupRunOriginValue, string> = { manual: 'Chiesta a mano', scheduled: 'Pianificata' };
@@ -82,11 +87,11 @@ export const BACKUP_CHECK_TEXT: Record<BackupRestoreCheckValue, string> = {
   RTO: 'Tempo del ripristino entro l’RTO',
 };
 
-/** Atteso e trovato di un controllo, in parole (solo numeri; per l'RTO in minuti). */
+/** Atteso e trovato di un controllo, in parole (solo numeri). Per l'RTO il worker salva secondi: qui si dicono in minuti. */
 export function backupCheckDetail(check: BackupRestoreCheckResponse): string {
   if (check.expected === null && check.found === null) return check.ok ? 'Superato' : 'Non superato';
   if (check.code === 'RTO') {
-    const minutes = (ms: number | null) => (ms === null ? '—' : `${Math.ceil(ms / 60_000)} min`);
+    const minutes = (seconds: number | null) => (seconds === null ? '—' : `${Math.ceil(seconds / 60)} min`);
     return `${minutes(check.found)} su un massimo di ${minutes(check.expected)}`;
   }
   return `Atteso ${check.expected ?? '—'}, trovato ${check.found ?? '—'}`;
@@ -106,7 +111,8 @@ export const BACKUP_CONFIG_ISSUE_TEXT: Record<BackupConfigIssueValue, string> = 
 export const BACKUP_ATTENTION_TEXT: Record<BackupAttentionValue, string> = {
   NOT_CONFIGURED: 'Backup non configurati nel worker.',
   NO_BACKUP: 'Nessuna copia riuscita finora.',
-  BACKUP_STALE: 'Con la pianificazione accesa, l’ultima copia riuscita ha più di 24 ore (oltre l’RPO).',
+  BACKUP_STALE: 'Con la pianificazione accesa, l’ultima copia riuscita ha più di 24 ore (oltre l’RPO). Controlla che il worker sia in funzione, oppure chiedi «Copia adesso».',
+  BACKUP_STALE_UNSCHEDULED: `L’ultima copia riuscita ha più di ${BACKUP_UNSCHEDULED_STALE_DAYS_VALUE} giorni (soglia proposta) e la pianificazione è spenta: chiedi «Copia adesso», oppure accendi la pianificazione nelle impostazioni dei backup.`,
   RESTORE_TEST_NOT_RECENT: 'Nessuna prova di ripristino riuscita di recente.',
   LAST_RUN_FAILED: 'L’ultima esecuzione non è riuscita.',
 };
@@ -208,6 +214,41 @@ export function rtoText(summary: Pick<BackupSummaryResponse, 'lastRestoreTest' |
     : { text: `Ultima prova riuscita in ${took}: oltre l’RTO proposto di ${summary.rtoHours} ore.`, tone: 'warning' };
 }
 
+// ——— Turni della pianificazione ———
+
+/** Segno di un'esecuzione recuperata, con l'ora prevista (dall'API); null se in orario o chiesta a mano. */
+export function recoveredText(run: Pick<BackupRunResponse, 'recoveredTurn' | 'scheduledFor'>): string | null {
+  return run.recoveredTurn ? `Recuperata: turno delle ${run.recoveredTurn.dailyTime} del ${formatDate(run.scheduledFor)}` : null;
+}
+
+export const BACKUP_TURN_STATE: Record<BackupTurnStateValue, Label> = {
+  due: { label: 'Dovuto', tone: 'warning' },
+  running: { label: 'Copia in corso', tone: 'accent' },
+  done: { label: 'Fatto', tone: 'success' },
+  failed: { label: 'Non riuscito', tone: 'danger' },
+};
+
+const TURN_TEXT: Record<BackupTurnStateValue, string> = {
+  due: 'la copia parte quando il worker è in funzione e non c’è un’altra esecuzione in corso.',
+  running: 'una copia è in coda o in corso.',
+  done: 'la copia c’è.',
+  failed: 'la copia non è riuscita e non si ritenta fino al prossimo turno. Puoi chiedere «Copia adesso».',
+};
+
+/** Ultimo turno iniziato, in parole; null con la pianificazione spenta. */
+export function lastTurnText(summary: Pick<BackupSummaryResponse, 'lastTurn'>): { label: Label; text: string } | null {
+  const turn = summary.lastTurn;
+  return turn ? { label: BACKUP_TURN_STATE[turn.state], text: `Turno del ${formatDateTime(turn.startsAt)}: ${TURN_TEXT[turn.state]}` } : null;
+}
+
+/** Nessun punto da guardare: con una copia dovuta o in corso non si dice che è già recente. */
+export function nothingToWatchText(summary: Pick<BackupSummaryResponse, 'lastTurn' | 'lastBackup'>): string {
+  const waiting = summary.lastTurn?.state === 'due' || summary.lastTurn?.state === 'running';
+  return waiting
+    ? 'Niente da guardare per ora: si aspetta la copia dell’ultimo turno.'
+    : 'Niente da guardare: copia recente e ripristino provato.';
+}
+
 // ——— Filtri dell'elenco ———
 
 export const BACKUP_STATUS_FILTER: Record<BackupRunStatusValue, string> = {
@@ -236,27 +277,35 @@ export function durationText(ms: number | null): string {
 
 /**
  * Riga di «Da guardare» in Home: solo se c'è qualcosa da guardare (dall'API, mai ricalcolato). Rosso per un'esecuzione
- * non riuscita o una copia oltre l'RPO; il resto arancione.
+ * non riuscita o una copia oltre l'RPO; il resto arancione. Una copia vecchia a pianificazione spenta si dice sempre, anche
+ * accanto alla configurazione che manca.
  */
 export function backupWatch(summary: Pick<BackupSummaryResponse, 'attention'>): { title: string; detail: string; tone: 'warning' | 'danger'; meta: string } | null {
   const attention = summary.attention;
   if (attention.length === 0) return null;
   const danger = attention.includes('LAST_RUN_FAILED') || attention.includes('BACKUP_STALE');
-  const first = attention.includes('LAST_RUN_FAILED') ? 'LAST_RUN_FAILED' : attention.includes('BACKUP_STALE') ? 'BACKUP_STALE' : attention[0];
+  const first = (['LAST_RUN_FAILED', 'BACKUP_STALE'] as const).find((code) => attention.includes(code)) ?? (attention[0] as BackupAttentionValue);
+  const shown: BackupAttentionValue[] = first !== 'BACKUP_STALE_UNSCHEDULED' && attention.includes('BACKUP_STALE_UNSCHEDULED') ? [first, 'BACKUP_STALE_UNSCHEDULED'] : [first];
   return {
     title: attention.includes('NOT_CONFIGURED') ? 'Backup da configurare' : 'Backup da guardare',
-    detail: BACKUP_ATTENTION_TEXT[first as BackupAttentionValue],
+    detail: shown.map((code) => BACKUP_ATTENTION_TEXT[code]).join(' '),
     tone: danger ? 'danger' : 'warning',
     meta: 'Copia non ancora esterna',
   };
 }
 
+const STALE_SHORT: Partial<Record<BackupAttentionValue, string>> = {
+  BACKUP_STALE: 'copia vecchia: più di 24 ore con la pianificazione accesa',
+  BACKUP_STALE_UNSCHEDULED: `copia vecchia: più di ${BACKUP_UNSCHEDULED_STALE_DAYS_VALUE} giorni con la pianificazione spenta, fanne una o accendi la pianificazione`,
+};
+
 /** Riga del riepilogo di Impostazioni. */
 export function backupSummaryText(summary: Pick<BackupSummaryResponse, 'connection' | 'lastBackup' | 'lastRestorePassed' | 'attention'>): string {
-  if (summary.connection.configured !== true) return 'Non configurati: nessuna copia del database';
+  const stale = summary.attention.map((code) => STALE_SHORT[code]).find((text) => text !== undefined);
+  if (summary.connection.configured !== true) return stale ? `Non configurati; ${stale}` : 'Non configurati: nessuna copia del database';
   const copy = summary.lastBackup ? `ultima copia il ${formatDateTime(summary.lastBackup.finishedAt)}` : 'nessuna copia riuscita';
   const test = summary.lastRestorePassed ? `ripristino provato il ${formatDateTime(summary.lastRestorePassed.finishedAt)}` : 'ripristino mai provato';
-  return `${copy[0]?.toUpperCase()}${copy.slice(1)}; ${test}; copia non ancora esterna`;
+  return `${copy[0]?.toUpperCase()}${copy.slice(1)}${stale ? ` (${stale})` : ''}; ${test}; copia non ancora esterna`;
 }
 
 // ——— Esiti dopo il ricaricamento (`?esito=`) ———
@@ -267,7 +316,7 @@ export const BACKUP_OUTCOMES = {
   'gia-in-corso': { tone: 'info', text: 'Una copia o una prova era già in coda o in corso: niente di nuovo è partito. Si fa una cosa alla volta.' },
   'non-configurati': { tone: 'error', text: 'I backup non sono configurati nel worker: niente è partito. I passi da fare sono qui sotto.' },
   'non-provabile': { tone: 'error', text: 'Questa copia non si può provare (non riuscita, o il suo file è stato tolto dalla rotazione): niente è partito.' },
-  'impostazioni-salvate': { tone: 'success', text: 'Impostazioni salvate in una versione nuova: valgono dal prossimo giro del worker, entro un minuto.' },
+  'impostazioni-salvate': { tone: 'success', text: 'Impostazioni salvate in una versione nuova: valgono dal prossimo giro del worker, entro un minuto. Se la pianificazione è accesa e manca la copia dell’ultimo turno, parte subito.' },
   'impostazioni-in-conflitto': {
     tone: 'error',
     text: 'Le impostazioni erano state cambiate da un’altra parte dopo che le avevi aperte: le tue modifiche non sono state salvate. La pagina mostra ora quelle in vigore.',
@@ -316,6 +365,6 @@ export const RESTORE_TEST_CONFIRM = {
 export const SETTINGS_CONFIRM = {
   title: 'Salvare una versione nuova delle impostazioni?',
   message:
-    'Accesa, la pianificazione fa una copia al giorno all’ora scelta (fuso di Roma) e la prova di ripristino ogni quanti giorni indichi; spenta, solo copie a mano. La versione di prima resta nella storia.',
+    'Accesa, la pianificazione fa una copia al giorno all’ora scelta (fuso di Roma) e la prova di ripristino ogni quanti giorni indichi; spenta, solo copie a mano. Se dall’ultima volta che è passata quell’ora non c’è una copia riuscita, la copia parte subito dopo il salvataggio, senza aspettare domani; poi, se è dovuta, la prova di ripristino. La versione di prima resta nella storia.',
   confirmLabel: 'Salva',
 };

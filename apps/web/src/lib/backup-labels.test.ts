@@ -4,11 +4,16 @@ import {
   BACKUP_RESTORE_CHECK_VALUES,
   BACKUP_RUN_ERROR_VALUES,
   BACKUP_RUN_STATUS_VALUES,
+  BACKUP_TURN_STATE_VALUES,
 } from '@iconweave/contracts';
 import { describe, expect, it } from 'vitest';
 import {
+  DEMO_BACKUP_GOOD,
+  DEMO_BACKUP_RECOVERED,
+  DEMO_SUMMARY_DUE,
   DEMO_SUMMARY_GOOD,
   DEMO_SUMMARY_NOT_CONFIGURED,
+  DEMO_SUMMARY_STALE_UNSCHEDULED,
   DEMO_SUMMARY_TAMPERED,
 } from '../app/anteprima-stile/backup-preview-data';
 import { prepare } from './crm-forms';
@@ -25,7 +30,13 @@ import {
   backupSteps,
   backupSummaryText,
   backupWatch,
+  BACKUP_TURN_STATE,
+  SETTINGS_CONFIRM,
+  SLEEPING_NOTE,
   durationText,
+  lastTurnText,
+  nothingToWatchText,
+  recoveredText,
   readBackupOutcome,
   rpoText,
   rtoText,
@@ -58,7 +69,8 @@ describe('T12 · backup: parole', () => {
 
   it('controlli: atteso e trovato; RTO in minuti', () => {
     expect(backupCheckDetail({ code: 'TABLES', ok: false, expected: 88, found: 87 })).toBe('Atteso 88, trovato 87');
-    expect(backupCheckDetail({ code: 'RTO', ok: true, expected: 28_800_000, found: 96_000 })).toBe('2 min su un massimo di 480 min');
+    expect(backupCheckDetail({ code: 'RTO', ok: true, expected: 28_800, found: 96 })).toBe('2 min su un massimo di 480 min');
+    expect(backupCheckDetail({ code: 'RTO', ok: true, expected: 28_800, found: 1 })).toBe('1 min su un massimo di 480 min');
     expect(backupCheckDetail({ code: 'READ_AUDIT', ok: true, expected: null, found: null })).toBe('Superato');
     expect(durationText(72_000)).toBe('1 min');
     expect(durationText(1_200)).toBe('1 s');
@@ -107,6 +119,45 @@ describe('T12 · backup: passi e obiettivi', () => {
   it('riepilogo di Impostazioni: dice sempre che la copia non è esterna', () => {
     expect(backupSummaryText(DEMO_SUMMARY_NOT_CONFIGURED)).toBe('Non configurati: nessuna copia del database');
     expect(backupSummaryText(DEMO_SUMMARY_GOOD)).toContain('copia non ancora esterna');
+  });
+});
+
+describe('T12 · backup: turni, recupero e copia vecchia', () => {
+  it('ogni stato del turno ha le sue parole; spenta ⇒ nessuna riga', () => {
+    const turn = { date: '2026-11-30', startsAt: '2026-11-30T02:00:00.000Z', runId: null };
+    for (const state of BACKUP_TURN_STATE_VALUES) {
+      const text = lastTurnText({ lastTurn: { ...turn, state } });
+      expect(text?.label).toEqual(BACKUP_TURN_STATE[state]);
+      expect(text?.text).toContain('03:00');
+    }
+    expect(lastTurnText({ lastTurn: { ...turn, state: 'failed' } })?.text).toContain('non si ritenta');
+    expect(lastTurnText({ lastTurn: null })).toBeNull();
+  });
+
+  it('recuperata: ora e giorno previsti; in orario ⇒ niente', () => {
+    expect(recoveredText(DEMO_BACKUP_RECOVERED)).toBe('Recuperata: turno delle 03:00 del 30 nov 2026');
+    expect(recoveredText(DEMO_BACKUP_GOOD)).toBeNull();
+  });
+
+  it('copia vecchia a pianificazione spenta: Home e riepilogo dicono che cosa fare, anche se manca la configurazione', () => {
+    const row = backupWatch(DEMO_SUMMARY_STALE_UNSCHEDULED);
+    expect(row).toMatchObject({ title: 'Backup da guardare', tone: 'warning' });
+    expect(row?.detail).toMatch(/più di 7 giorni \(soglia proposta\).*Copia adesso.*accendi la pianificazione/);
+    expect(backupSummaryText(DEMO_SUMMARY_STALE_UNSCHEDULED)).toContain('copia vecchia');
+    const both = backupWatch({ attention: ['NOT_CONFIGURED', 'BACKUP_STALE_UNSCHEDULED'] });
+    expect(both?.title).toBe('Backup da configurare');
+    expect(both?.detail).toContain('più di 7 giorni');
+    expect(backupWatch(DEMO_SUMMARY_DUE)).toBeNull();
+  });
+
+  it('turno dovuto: non si dice che la copia è recente', () => {
+    expect(nothingToWatchText(DEMO_SUMMARY_DUE)).not.toContain('copia recente');
+    expect(nothingToWatchText(DEMO_SUMMARY_GOOD)).toContain('copia recente');
+  });
+
+  it('i limiti sono detti: solo l’ultimo turno, niente a computer spento, stessa macchina; la conferma dice che parte subito', () => {
+    expect(SLEEPING_NOTE).toMatch(/solo l’ultimo turno.*non si ritenta.*computer spento non parte nulla.*resta su questo computer/);
+    expect(SETTINGS_CONFIRM.message).toContain('la copia parte subito');
   });
 });
 

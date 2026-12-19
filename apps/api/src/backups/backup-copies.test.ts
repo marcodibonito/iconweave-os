@@ -10,6 +10,8 @@ import {
   BACKUP_RUN_ORIGIN_VALUES,
   BACKUP_RUN_STATUS_VALUES,
   BACKUP_SETTINGS_LIMITS,
+  BACKUP_TURN_STATE_VALUES,
+  BACKUP_UNSCHEDULED_STALE_DAYS_VALUE,
   backupSettingsUpdateSchema,
 } from '@iconweave/contracts';
 import {
@@ -25,6 +27,8 @@ import {
   BACKUP_RUN_KINDS,
   BACKUP_RUN_ORIGINS,
   BACKUP_RUN_STATUSES,
+  BACKUP_TURN_STATES,
+  BACKUP_UNSCHEDULED_STALE_DAYS,
 } from '@iconweave/core';
 import { describe, expect, it } from 'vitest';
 
@@ -38,12 +42,14 @@ describe('T12 · backup: copie dei contratti', () => {
     expect([...BACKUP_RESTORE_CHECK_VALUES]).toEqual([...BACKUP_RESTORE_CHECK_CODES]);
     expect([...BACKUP_CONFIG_ISSUE_VALUES]).toEqual([...BACKUP_CONFIG_ISSUES]);
     expect([...BACKUP_ATTENTION_VALUES]).toEqual([...BACKUP_ATTENTION_CODES]);
+    expect([...BACKUP_TURN_STATE_VALUES]).toEqual([...BACKUP_TURN_STATES]);
   });
 
   it('valori proposti, obiettivi e limiti uguali a core', () => {
     expect(BACKUP_PROPOSED_SETTINGS_VALUES).toEqual(BACKUP_PROPOSED_SETTINGS);
     expect(BACKUP_RPO_HOURS_VALUE).toBe(BACKUP_RPO_HOURS);
     expect(BACKUP_RTO_HOURS_VALUE).toBe(BACKUP_RTO_HOURS);
+    expect(BACKUP_UNSCHEDULED_STALE_DAYS_VALUE).toBe(BACKUP_UNSCHEDULED_STALE_DAYS);
     expect([BACKUP_SETTINGS_LIMITS.keepMin, BACKUP_SETTINGS_LIMITS.keepMax]).toEqual([BACKUP_KEEP_COUNT_RANGE.min, BACKUP_KEEP_COUNT_RANGE.max]);
     expect([BACKUP_SETTINGS_LIMITS.everyMin, BACKUP_SETTINGS_LIMITS.everyMax]).toEqual([BACKUP_RESTORE_EVERY_RANGE.min, BACKUP_RESTORE_EVERY_RANGE.max]);
   });

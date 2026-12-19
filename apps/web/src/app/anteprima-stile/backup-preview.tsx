@@ -1,6 +1,6 @@
 // Backup con dati dimostrativi (anteprima dello stile, solo in sviluppo): non configurati (passi mancanti, «Copia adesso»
 // spento col motivo, valori proposti nei campi); copie buone con una prova recente riuscita; prova fallita su una copia
-// manomessa con la scheda. Nessuna chiamata all'API: i moduli rispondono con un esempio.
+// manomessa con la scheda; copia recuperata al risveglio, turno dovuto, copia vecchia a pianificazione spenta. Nessuna chiamata all'API: i moduli rispondono con un esempio.
 import {
   BackupObjectives,
   BackupRequestPanel,
@@ -18,8 +18,12 @@ import {
   DEMO_BACKUP_RUNS,
   DEMO_BACKUP_VERSIONS,
   DEMO_GOOD_DETAIL,
+  DEMO_RECOVERED_DETAIL,
+  DEMO_SUMMARY_DUE,
   DEMO_SUMMARY_GOOD,
   DEMO_SUMMARY_NOT_CONFIGURED,
+  DEMO_SUMMARY_RECOVERED,
+  DEMO_SUMMARY_STALE_UNSCHEDULED,
   DEMO_SUMMARY_TAMPERED,
   DEMO_TAMPERED_DETAIL,
 } from './backup-preview-data';
@@ -44,6 +48,15 @@ export function BackupPreview() {
       <Card title="Prova fallita su una copia manomessa (demo)" className="span-6">
         <BackupObjectives summary={DEMO_SUMMARY_TAMPERED} />
       </Card>
+      <Card title="Copia recuperata al risveglio (demo)" className="span-6">
+        <BackupObjectives summary={DEMO_SUMMARY_RECOVERED} />
+      </Card>
+      <Card title="Turno dovuto, la copia sta per partire (demo)" className="span-6">
+        <BackupObjectives summary={DEMO_SUMMARY_DUE} />
+      </Card>
+      <Card title="Copia vecchia con la pianificazione spenta (demo)" className="span-6">
+        <BackupObjectives summary={DEMO_SUMMARY_STALE_UNSCHEDULED} />
+      </Card>
       <Card title="Versioni delle impostazioni (demo)" className="span-12">
         <BackupSettingsVersions versions={DEMO_BACKUP_VERSIONS} />
       </Card>
@@ -53,6 +66,10 @@ export function BackupPreview() {
       <div className="span-12">
         <h2 className="ui-step-title">Scheda della prova fallita (demo)</h2>
         <BackupRunDetailView run={DEMO_TAMPERED_DETAIL} />
+      </div>
+      <div className="span-12">
+        <h2 className="ui-step-title">Scheda di una copia recuperata (demo)</h2>
+        <BackupRunDetailView run={DEMO_RECOVERED_DETAIL} />
       </div>
       <div className="span-12">
         <h2 className="ui-step-title">Scheda di una copia buona (demo)</h2>

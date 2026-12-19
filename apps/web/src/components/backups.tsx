@@ -25,12 +25,16 @@ import {
   RESTORE_TEST_CONFIRM,
   RESTORE_TEST_NOTE,
   SETTINGS_CONFIRM,
+  SLEEPING_NOTE,
   backupCheckDetail,
   backupErrorText,
   backupHref,
   backupStatusLabel,
   backupSteps,
   durationText,
+  lastTurnText,
+  nothingToWatchText,
+  recoveredText,
   rpoText,
   rtoText,
 } from '../lib/backup-labels';
@@ -93,6 +97,7 @@ export function BackupSteps({ summary }: { summary: Pick<BackupSummaryResponse, 
 export function BackupObjectives({ summary }: { summary: BackupSummaryResponse }) {
   const rpo = rpoText(summary);
   const rto = rtoText(summary);
+  const turn = lastTurnText(summary);
   return (
     <>
       <DataList
@@ -105,6 +110,27 @@ export function BackupObjectives({ summary }: { summary: BackupSummaryResponse }
               ? `${formatDateTime(summary.lastRestorePassed.finishedAt)} (${summary.lastRestorePassed.ageDays === 0 ? 'oggi' : `${summary.lastRestorePassed.ageDays} giorni fa`})`
               : 'Mai',
           },
+          ...(turn
+            ? [
+                {
+                  label: 'Ultimo turno',
+                  value: (
+                    <span className="gov-status-cell">
+                      <Pill tone={turn.label.tone}>{turn.label.label}</Pill>
+                      <span>
+                        {turn.text}
+                        {summary.lastTurn?.runId && (
+                          <>
+                            {' '}
+                            <Link href={backupHref(summary.lastTurn.runId)}>Apri la scheda</Link>
+                          </>
+                        )}
+                      </span>
+                    </span>
+                  ),
+                },
+              ]
+            : []),
           {
             label: 'Prossima copia pianificata',
             value: summary.nextBackupAt ? formatDateTime(summary.nextBackupAt) : 'Nessuna: pianificazione spenta',
@@ -124,7 +150,7 @@ export function BackupObjectives({ summary }: { summary: BackupSummaryResponse }
           ))}
         </ul>
       ) : (
-        <p className="card-note">Niente da guardare: copia recente e ripristino provato.</p>
+        <p className="card-note">{nothingToWatchText(summary)}</p>
       )}
       <p className="card-note">
         RPO ({summary.rpoHours} ore) e RTO ({summary.rtoHours} ore) sono obiettivi proposti, non approvati.
@@ -211,6 +237,7 @@ export function BackupSettingsForm({ settings, action }: { settings: BackupSetti
           ? `Versione ${settings.version}, salvata il ${formatDateTime(settings.current.createdAt)}. Pianificazione ${settings.current.enabled ? 'accesa' : 'spenta'}.`
           : 'Nessuna versione salvata: pianificazione spenta. I campi mostrano i valori proposti (copia alle 03:00, 14 copie, prova ogni 7 giorni): proposti, non approvati, valgono solo se li salvi.'}
       </p>
+      <p className="card-note">{SLEEPING_NOTE}</p>
       <ActionForm action={action} spec="backupSettings" confirm={SETTINGS_CONFIRM} label="Impostazioni dei backup">
         <input type="hidden" name="expectedVersion" value={settings.version} />
         <div className="ui-form-grid">
@@ -319,7 +346,7 @@ export function BackupRunsTable({ items, caption }: { items: readonly BackupRunR
                   {run.fileRemovedAt && <span className="gov-when-kind">file tolto</span>}
                 </span>
               </td>
-              <td data-label="Origine">{run.scheduledFor ? `${BACKUP_ORIGIN[run.origin]} (${formatDate(run.scheduledFor)})` : BACKUP_ORIGIN[run.origin]}</td>
+              <td data-label="Origine">{recoveredText(run) ?? (run.scheduledFor ? `${BACKUP_ORIGIN[run.origin]} (${formatDate(run.scheduledFor)})` : BACKUP_ORIGIN[run.origin])}</td>
               <td data-label="Durata" className="ui-num">
                 {durationText(run.durationMs)}
               </td>
@@ -367,6 +394,7 @@ export function BackupChecks({ checks }: { checks: readonly BackupRestoreCheckRe
 /** Scheda di una copia o di una prova. */
 export function BackupRunDetailView({ run }: { run: BackupRunDetailResponse }) {
   const error = backupErrorText(run.errorCode);
+  const recovered = recoveredText(run);
   return (
     <div className="grid">
       <div className="span-12">
@@ -376,6 +404,7 @@ export function BackupRunDetailView({ run }: { run: BackupRunDetailResponse }) {
             { label: 'Tipo', value: BACKUP_KIND[run.kind] },
             { label: 'Stato', value: <BackupStatusPill run={run} /> },
             { label: 'Origine', value: run.scheduledFor ? `${BACKUP_ORIGIN[run.origin]}, turno del ${formatDate(run.scheduledFor)}` : BACKUP_ORIGIN[run.origin] },
+            ...(recovered ? [{ label: 'Turno', value: `${recovered}. È partita oltre due ore dopo: il computer dormiva, il worker era fermo o occupato, oppure la pianificazione è stata cambiata dopo quell’ora.` }] : []),
             { label: 'In coda dal', value: formatDateTime(run.queuedAt) },
             { label: 'Iniziata', value: run.startedAt ? formatDateTime(run.startedAt) : 'Non ancora' },
             { label: 'Finita', value: run.finishedAt ? formatDateTime(run.finishedAt) : 'Non ancora' },

@@ -3,8 +3,11 @@ import { describe, expect, it } from 'vitest';
 import {
   DEMO_BACKUP_RUNS,
   DEMO_GOOD_DETAIL,
+  DEMO_RECOVERED_DETAIL,
+  DEMO_SUMMARY_DUE,
   DEMO_SUMMARY_GOOD,
   DEMO_SUMMARY_NOT_CONFIGURED,
+  DEMO_SUMMARY_STALE_UNSCHEDULED,
   DEMO_TAMPERED_DETAIL,
 } from '../app/anteprima-stile/backup-preview-data';
 import { BackupObjectives, BackupRequestPanel, BackupRunDetailView, BackupRunsTable, BackupSettingsForm, BackupSteps, NotExternalNotice, RestoreTestPanel } from './backups';
@@ -50,6 +53,22 @@ describe('T12 · componenti dei backup', () => {
     for (const cell of html.match(/<td[^>]*>/g) ?? []) expect(cell).toContain('data-label=');
     expect(html).toContain('gov-row-overdue');
     expect(html).toContain('FILE_TAMPERED');
+  });
+
+  it('copia recuperata in elenco e scheda; ultimo turno con il suo stato; copia vecchia a pianificazione spenta', () => {
+    expect(render(<BackupRunsTable items={DEMO_BACKUP_RUNS} caption="Prova" />)).toContain('Recuperata: turno delle 03:00 del 30 nov 2026');
+    expect(render(<BackupRunDetailView run={DEMO_RECOVERED_DETAIL} />)).toContain('Recuperata: turno delle 03:00');
+    expect(render(<BackupRunDetailView run={DEMO_GOOD_DETAIL} />)).not.toContain('Recuperata');
+    const due = render(<BackupObjectives summary={DEMO_SUMMARY_DUE} />);
+    expect(due).toContain('Ultimo turno');
+    expect(due).toContain('Dovuto');
+    const stale = render(<BackupObjectives summary={DEMO_SUMMARY_STALE_UNSCHEDULED} />);
+    expect(stale).not.toContain('Ultimo turno');
+    expect(stale).toContain('la pianificazione è spenta');
+  });
+
+  it('impostazioni: la nota sul computer che dorme è sempre visibile', () => {
+    expect(render(<BackupSettingsForm settings={DEMO_SUMMARY_GOOD.settings} action={noop} />)).toContain('A computer spento non parte nulla');
   });
 
   it('scheda della prova fallita: errore in parole e copia provata; scheda di una copia: file e impronte, mai il percorso', () => {

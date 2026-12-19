@@ -2863,14 +2863,32 @@ spuntato all'apertura, «Seleziona quelle senza segnali», «Seleziona quelle gi
 segnale), caselle sui giroconti non ambigui in `/banca/giroconti`; etichette in `lib/expense-group-labels.ts`, componenti in
 `components/expense-groups.tsx` e `internal-transfer-batch.tsx`; demo in `/anteprima-stile`. Punto aperto: `INVENTED_NUMBER`
 ammette anche le cifre degli istanti nei dati inviati (un «37%» passa se un'ora contiene 37).
+Backup recuperato al risveglio (19/12/2026, Prompt 1 della puntata 100; osservato sul vero: ultima copia di nove giorni,
+pianificazione mai accesa, worker su un portatile che di notte dorme; baseline sezione 23; nessuna migrazione; nessun vero ciclo
+di sonno ancora osservato; demo e pagine vere non aperte nel browser): la copia giornaliera non ha più la finestra di due ore,
+che resta ai soli rapporti (sostituisce «nessun recupero dei turni persi» della puntata 64). Regole pure in
+`packages/core/src/backup-rules.ts`: `latestBackupTurn` (ultimo turno iniziato, oggi o ieri a Roma), `backupTurnState`
+(`due|running|done|failed`: fatto con una copia riuscita, anche a mano, dall'ora del turno in poi; un turno non riuscito non si
+ritenta), così dieci notti perse fanno una copia e accendere la pianificazione con una copia vecchia la fa partire subito; la
+prova di ripristino segue la copia, al più una per turno. `backupStaleCode` è l'unica regola della copia vecchia per avviso e
+riepilogo: `BACKUP_STALE` (pianificazione accesa, oltre 24 ore) e `BACKUP_STALE_UNSCHEDULED` (spenta o mai impostata, oltre
+`BACKUP_UNSCHEDULED_STALE_DAYS` = 7 giorni, proposto); mai con una copia in coda o in corso, né mentre quella dovuta sta per
+partire, fino a `BACKUP_TURN_GRACE_MINUTES` = 60 minuti di worker sveglio. Il Notifier misura la presenza in memoria
+(`continuePresence`: un buco oltre 5 minuti fra due giri vuol dire che il computer dormiva, l'istanza resta la stessa); l'API usa
+l'avvio dell'istanza viva. Un avviso `backup_failed` in attesa è `obsolete` se c'è una copia più nuova, aspetta (`noticeOnHold`)
+se la copia è in corso o sta per partire. Unica lettura `readBackupScheduleFacts` (`packages/database/src/backups.ts`) per giro,
+avvisi e API. API: `lastTurn` nel riepilogo e `recoveredTurn` nelle esecuzioni partite oltre due ore dopo l'ora (calcolato, mai
+salvato). Interfaccia: ultimo turno, «Recuperata: turno delle …», nota sul computer che dorme, riga in Home; corretti i minuti
+dell'RTO nella scheda della prova (i controlli sono in secondi). Posta, calendario, importazioni e conservazione non recuperano
+ancora i turni persi.
 Uso vero osservato nel database il 18/12/2026 (vale su ciò che i paragrafi sopra dicono «non ancora provato»): i cinque
 agenti hanno un modello locale su LM Studio (prima, in parte, ChatGPT con l'abbonamento), il battito è acceso a un'ora, 27
 rapporti completati (briefing, sera, CTO, commento del CFO, qualificazione, smistamento, bozza, stima, parere, rassegna,
 pianificazione dei compiti, aggiornamenti), avvisi Telegram veri di consenso, errore del calendario, domande e proposte dei
 compiti. Nessun rapporto pianificato, dossier, parere sull'iniziativa, valutazione del CEO sull'offerta, catena, delega o
 verbale.
-Prove: 5150 senza database (core 1177, governor 172, contratti 619, database 70, integrations 368, API 139, worker 199,
-interfaccia 2406), 2542 su PostgreSQL reale (database 1094, integrations 206, API 909, worker 333). Tutto il resto indicato qui
+Prove: 5168 senza database (core 1188, governor 172, contratti 619, database 70, integrations 368, API 139, worker 199,
+interfaccia 2413), 2565 su PostgreSQL reale (database 1094, integrations 206, API 913, worker 352). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

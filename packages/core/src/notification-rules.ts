@@ -343,11 +343,18 @@ export interface NotificationFacts {
   expiringOverrideIds?: readonly string[] | null;
   /**
    * Problemi dei backup (migrazione 0062): esecuzioni non riuscite (copia o prova di ripristino) finite dopo
-   * l'attivazione del canale e nelle ultime 24 ore, e, con la pianificazione accesa, la copia riuscita più recente
-   * diventata più vecchia di 24 ore (l'identificativo è quello della copia, così l'avviso parte una volta per copia).
-   * Facoltativo: assente ⇒ nessun avviso.
+   * l'attivazione del canale e nelle ultime 24 ore, e la copia riuscita più recente diventata vecchia secondo
+   * `backupStaleCode` (l'identificativo è quello della copia, così l'avviso parte una volta per copia). Facoltativo:
+   * assente ⇒ nessun avviso.
    */
   backupProblemIds?: readonly string[] | null;
+  /** Avvisi «copia vecchia» in attesa la cui copia non è più l'ultima riuscita: superati, non partono. */
+  supersededBackupIds?: readonly string[] | null;
+  /**
+   * L'ultima copia riuscita, quando adesso non è vecchia per la regola (una copia è in corso o sta per partire): un suo
+   * avviso già in attesa aspetta, senza essere superato. Null altrimenti.
+   */
+  heldBackupId?: string | null;
   /**
    * Spesa del mese degli agenti con un tetto proprio (puntata 86): una voce per agente con le soglie raggiunte (80 e 100).
    * Facoltativo: assente ⇒ nessun avviso del tetto degli agenti.
@@ -715,8 +722,9 @@ export function planNotifications(input: {
  */
 export function stillRelevant(
   notice: { kind: NotificationKind; subjectId: string | null; key?: string },
-  facts: Pick<NotificationFacts, 'pendingApprovalIds' | 'uncertainActions' | 'expiringOverrideIds' | 'agentTasks' | 'skippedReports' | 'connections'>,
+  facts: Pick<NotificationFacts, 'pendingApprovalIds' | 'uncertainActions' | 'expiringOverrideIds' | 'agentTasks' | 'skippedReports' | 'connections' | 'supersededBackupIds'>,
 ): boolean {
+  if (notice.kind === 'backup_failed') return notice.subjectId === null || !(facts.supersededBackupIds ?? []).includes(notice.subjectId);
   if (notice.kind === 'connection_refused' || notice.kind === 'connection_restored') {
     if (!facts.connections) return true;
     const kind = notice.kind;
@@ -740,6 +748,11 @@ export function stillRelevant(
     return notice.subjectId !== null && facts.uncertainActions.some((action) => action.ledgerId === notice.subjectId);
   }
   return true;
+}
+
+/** Vero se l'avviso, ancora valido, adesso deve aspettare: la copia dovuta è in corso o sta per partire. */
+export function noticeOnHold(notice: { kind: NotificationKind; subjectId: string | null }, facts: Pick<NotificationFacts, 'heldBackupId'>): boolean {
+  return notice.kind === 'backup_failed' && notice.subjectId !== null && notice.subjectId === (facts.heldBackupId ?? null);
 }
 
 /** Avviso in attesa di consegna (stato `pending`). */
@@ -927,8 +940,8 @@ export function lineText(line: NotificationLine): string {
     case 'backup_failed':
       return plural(
         n,
-        'Backup: una copia o una prova di ripristino non è riuscita, oppure l’ultima copia ha più di 24 ore.',
-        (c) => `Backup: ${c} problemi (copie o prove di ripristino non riuscite, o ultima copia più vecchia di 24 ore).`,
+        'Backup: una copia o una prova di ripristino non è riuscita, oppure manca una copia recente.',
+        (c) => `Backup: ${c} problemi (copie o prove di ripristino non riuscite, o nessuna copia recente).`,
       );
     case 'task_proposal_pending':
       return plural(n, 'Un compito proposto aspetta la tua decisione.', (c) => `${c} compiti proposti aspettano la tua decisione.`);

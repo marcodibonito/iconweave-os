@@ -17,7 +17,10 @@ import {
   eq,
   failBackupRun,
   finishRestoreTest,
+  insertBackupRun,
+  latestBackupSettings,
   markBackupFilesRemoved,
+  registerWorkerInstance,
   schema,
   sql,
 } from '@iconweave/database';
@@ -296,5 +299,98 @@ describe('T12 · backup: impostazioni a versioni', () => {
     expect((await api<Reply<BackupSettingsVersionListResponse>>('/backups/settings/versions', { session: h.sessionB })).body.total).toBe(0);
     expect((await put({ ...base, enabled: false }, h.sessionB)).status).toBe(200);
     expect((await api<Reply<BackupSettingsResponse>>('/backups/settings')).body.version).toBe(2);
+  });
+});
+
+describe('T12 · backup: ultimo turno, copia recuperata e copia vecchia', () => {
+  // L'azienda B parte con la pianificazione spenta (versione 1) e nessuna copia: qui ha la sua storia.
+  const at = (iso: string) => new Date(iso);
+  const summaryB = async () => (await api<Reply<BackupSummaryResponse>>('/backups/summary', { session: h.sessionB })).body;
+
+  async function oldCopy(finishedAt: Date): Promise<string> {
+    const queued = new Date(finishedAt.getTime() - 60_000);
+    const run = await insertBackupRun(h.db, { organizationId: h.organizationB, kind: 'backup', origin: 'manual', requestedBy: h.userB, now: queued });
+    if ('conflict' in run) throw new Error('esecuzione già attiva');
+    await finishCopy(run.row.id, queued, finishedAt);
+    return run.row.id;
+  }
+  async function finishCopy(runId: string, startedAt: Date, finishedAt: Date) {
+    await claimBackupRun(h.db, { organizationId: h.organizationB, runId, now: startedAt });
+    await completeBackup(h.db, {
+      organizationId: h.organizationB,
+      runId,
+      now: finishedAt,
+      fileName: `iconweave-20261101-080000-${runId.slice(0, 8)}.iwbk`,
+      sizeBytes: 10,
+      fileSha256: 'c'.repeat(64),
+      keyFingerprint: FINGERPRINT,
+      migrationsCount: 80,
+      tablesCount: 98,
+    });
+  }
+
+  it('pianificazione spenta: oltre sette giorni ⇒ BACKUP_STALE_UNSCHEDULED, a sette giorni esatti no; nessun turno', async () => {
+    const week = 7 * 86_400_000;
+    await oldCopy(new Date(now().getTime() - week - 1));
+    const stale = await summaryB();
+    expect(stale.attention).toContain('BACKUP_STALE_UNSCHEDULED');
+    expect(stale.attention).not.toContain('BACKUP_STALE');
+    expect(stale.lastTurn).toBeNull();
+    await oldCopy(new Date(now().getTime() - week));
+    expect((await summaryB()).attention).not.toContain('BACKUP_STALE_UNSCHEDULED');
+  });
+
+  it('accesa con una copia vecchia: turno dovuto; col worker fermo la copia è vecchia, col worker in funzione sta per partire', async () => {
+    const settings = { expectedVersion: 1, enabled: true, dailyTime: '03:00', keepCount: 14, restoreTestEveryDays: 7 };
+    expect((await api('/backups/settings', { method: 'PUT', body: settings, session: h.sessionB })).status).toBe(200);
+    const still = await summaryB();
+    expect(still.lastTurn).toEqual({ date: '2026-11-13', startsAt: '2026-11-13T02:00:00.000Z', state: 'due', runId: null });
+    expect(still.attention).toContain('BACKUP_STALE');
+    await registerWorkerInstance(h.db, { now: now(), codeVersion: null, hostHash: null });
+    const waiting = await summaryB();
+    expect(waiting.lastTurn?.state).toBe('due');
+    expect(waiting.attention).not.toContain('BACKUP_STALE');
+  });
+
+  it('copia del turno partita ore dopo: in corso, poi fatta e «recuperata» con l’ora prevista, in elenco, scheda e riepilogo', async () => {
+    const version = await latestBackupSettings(h.db, h.organizationB);
+    const run = await insertBackupRun(h.db, {
+      organizationId: h.organizationB,
+      kind: 'backup',
+      origin: 'scheduled',
+      scheduledFor: '2026-11-13',
+      settingsVersionId: version?.id ?? null,
+      now: at('2026-11-13T07:50:00.000Z'),
+    });
+    if ('conflict' in run) throw new Error('esecuzione già attiva');
+    const id = run.row.id;
+    const running = await summaryB();
+    expect(running.lastTurn).toMatchObject({ state: 'running', runId: id });
+    expect(running.attention).not.toContain('BACKUP_STALE');
+    await finishCopy(id, at('2026-11-13T07:50:01.000Z'), at('2026-11-13T07:51:00.000Z'));
+    const recoveredTurn = { dailyTime: '03:00', startsAt: '2026-11-13T02:00:00.000Z' };
+    const done = await summaryB();
+    expect(done.lastTurn).toMatchObject({ state: 'done', runId: id });
+    expect(done.lastBackup).toMatchObject({ id, recoveredTurn });
+    expect((await api<Reply<BackupRunDetailResponse>>(`/backups/${id}`, { session: h.sessionB })).body.recoveredTurn).toEqual(recoveredTurn);
+    const list = (await api<Reply<BackupRunListResponse>>('/backups', { session: h.sessionB })).body.items;
+    expect(list.map((item) => [item.id === id, item.recoveredTurn])).toEqual([
+      [true, recoveredTurn],
+      [false, null],
+      [false, null],
+    ]);
+    // l'ora prevista è quella della versione di quella riga: cambiarla dopo non riscrive la storia
+    const later = { expectedVersion: 2, enabled: true, dailyTime: '08:00', keepCount: 14, restoreTestEveryDays: 7 };
+    expect((await api('/backups/settings', { method: 'PUT', body: later, session: h.sessionB })).status).toBe(200);
+    expect((await summaryB()).lastBackup?.recoveredTurn).toEqual(recoveredTurn);
+  });
+
+  it('ora spostata più avanti: l’ultimo turno è quello di ieri, coperto dalla copia di oggi; l’azienda A non vede nulla di B', async () => {
+    // ora spostata alle 10:00 di Roma: l'ultimo turno è quello di ieri
+    const settings = { expectedVersion: 3, enabled: true, dailyTime: '10:00', keepCount: 14, restoreTestEveryDays: 7 };
+    expect((await api('/backups/settings', { method: 'PUT', body: settings, session: h.sessionB })).status).toBe(200);
+    expect((await summaryB()).lastTurn).toMatchObject({ date: '2026-11-12', state: 'done' });
+    const listA = (await api<Reply<BackupRunListResponse>>('/backups')).body.items;
+    expect(listA.every((item) => item.recoveredTurn === null)).toBe(true);
   });
 });
