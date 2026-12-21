@@ -14,8 +14,10 @@ import {
   Pill,
   SearchBar,
 } from '../../components/ui';
+import { MissingEmailDetail } from '../../components/fic-email';
 import { WorkPage } from '../../components/work-page';
 import { apiGet } from '../../lib/api-data';
+import { MISSING_EMAIL_FILTER } from '../../lib/fic-email-labels';
 import { CLIENT_KIND, CLIENT_STATUS, CLIENT_STATUS_FILTER } from '../../lib/crm-labels';
 import { formatDay } from '../../lib/format';
 import { apiListQuery, type FilterSpec, keepFields, listHref, listPagination, readListParams, type SearchParams } from '../../lib/list-params';
@@ -26,16 +28,20 @@ export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Clienti · Iconweave OS' };
 
 const BASE = '/clienti';
-const FILTERS: readonly FilterSpec[] = [{ param: 'stato', apiParam: 'status', values: CLIENT_STATUSES }];
+const FILTERS: readonly FilterSpec[] = [{ param: 'stato', apiParam: 'status', values: CLIENT_STATUSES }, MISSING_EMAIL_FILTER];
 
-const columns: ReadonlyArray<Column<ClientResponse>> = [
+/** Con il filtro «Senza email» sotto il nome c'è il motivo. */
+const columns = (withReason: boolean): ReadonlyArray<Column<ClientResponse>> => [
   {
     header: 'Cliente',
     primary: true,
     cell: (client) => (
-      <Link href={`/clienti/${client.id}`} className="ui-row-link">
-        {client.name}
-      </Link>
+      <span className="ui-cell-stack">
+        <Link href={`/clienti/${client.id}`} className="ui-row-link">
+          {client.name}
+        </Link>
+        {withReason && <MissingEmailDetail contact={client} linked={client.ficClientId !== null} href={`/clienti/${client.id}`} />}
+      </span>
     ),
   },
   { header: 'Tipo', cell: (client) => CLIENT_KIND[client.kind] },
@@ -53,7 +59,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
   if (result.kind === 'unreachable' || result.kind === 'not-found') return <ServiceUnavailable retryHref={BASE} />;
 
   const status = params.filters.stato;
-  const filtered = Boolean(params.q || status);
+  const filtered = Boolean(params.q || status || params.filters.email);
 
   return (
     <WorkPage
@@ -72,7 +78,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
     >
       <Card>
         <div className="ui-toolbar">
-          <SearchBar action={BASE} label="Cerca tra i clienti" placeholder="Nome, partita IVA, codice fiscale o email" value={params.q} keep={keepFields(params, { stato: status })} />
+          <SearchBar action={BASE} label="Cerca tra i clienti" placeholder="Nome, partita IVA, codice fiscale o email" value={params.q} keep={keepFields(params, params.filters)} />
           <FilterLinks
             label="Filtra per stato"
             items={[
@@ -84,13 +90,20 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
               })),
             ]}
           />
+          <FilterLinks
+            label="Filtra per email"
+            items={[
+              { label: 'Con e senza email', href: listHref(BASE, params, { filters: { email: undefined } }), active: !params.filters.email },
+              { label: 'Senza email', href: listHref(BASE, params, { filters: { email: 'mancante' } }), active: Boolean(params.filters.email) },
+            ]}
+          />
         </div>
         {result.kind === 'error' ? (
           <Notice tone="error">{result.message}</Notice>
         ) : result.data.items.length === 0 ? (
           filtered ? (
             <EmptyState icon={<ClientsIcon size={26} />} title="Nessun cliente trovato">
-              Nessun cliente corrisponde alla ricerca o al filtro scelto.
+              Nessun cliente corrisponde alla ricerca o ai filtri scelti.
             </EmptyState>
           ) : (
             <>
@@ -121,7 +134,7 @@ function ListBody({ data, params }: { data: ListResponse<ClientResponse>; params
   const summary = listPagination(BASE, params, data.total, data.items.length);
   return (
     <>
-      <DataTable caption="Clienti" rows={data.items} columns={columns} rowKey={(client) => client.id} />
+      <DataTable caption="Clienti" rows={data.items} columns={columns(Boolean(params.filters.email))} rowKey={(client) => client.id} />
       <Pagination {...summary} />
     </>
   );

@@ -15,8 +15,10 @@ import {
   Pill,
   SearchBar,
 } from '../../components/ui';
+import { MissingEmailDetail } from '../../components/fic-email';
 import { WorkPage } from '../../components/work-page';
 import { apiGet } from '../../lib/api-data';
+import { MISSING_EMAIL_FILTER } from '../../lib/fic-email-labels';
 import { SUPPLIER_KIND, SUPPLIER_STATUS } from '../../lib/crm-labels';
 import { apiListQuery, type FilterSpec, keepFields, listHref, listPagination, type ListParams, readListParams, type SearchParams } from '../../lib/list-params';
 import { requireOwner } from '../../lib/session';
@@ -29,6 +31,7 @@ const BASE = '/fornitori';
 const FILTERS: readonly FilterSpec[] = [
   { param: 'tipo', apiParam: 'kind', values: SUPPLIER_KINDS },
   { param: 'stato', apiParam: 'status', values: SUPPLIER_STATUSES },
+  MISSING_EMAIL_FILTER,
 ];
 
 /** Tipo con icona: l'agente di vendita si riconosce a colpo d'occhio. */
@@ -37,7 +40,8 @@ function SupplierKindBadge({ kind }: { kind: SupplierResponse['kind'] }) {
   return <Pill tone={label.tone}>{label.label}</Pill>;
 }
 
-const columns: ReadonlyArray<Column<SupplierResponse>> = [
+/** Con il filtro «Senza email» sotto il nome c'è il motivo. */
+const columns = (withReason: boolean): ReadonlyArray<Column<SupplierResponse>> => [
   {
     header: 'Fornitore',
     primary: true,
@@ -46,9 +50,12 @@ const columns: ReadonlyArray<Column<SupplierResponse>> = [
         <IconTile tone={supplier.kind === 'sales_agent' ? 'pink' : 'blue'}>
           {supplier.kind === 'sales_agent' ? <BadgeIcon size={20} /> : <SupplierIcon size={20} />}
         </IconTile>
-        <Link href={`/fornitori/${supplier.id}`} className="ui-row-link">
-          {supplier.name}
-        </Link>
+        <span className="ui-cell-stack">
+          <Link href={`/fornitori/${supplier.id}`} className="ui-row-link">
+            {supplier.name}
+          </Link>
+          {withReason && <MissingEmailDetail contact={supplier} linked={supplier.ficSupplierId !== null} href={`/fornitori/${supplier.id}`} />}
+        </span>
       </span>
     ),
   },
@@ -65,7 +72,7 @@ export default async function SuppliersPage({ searchParams }: { searchParams: Pr
   const result = await apiGet<ListResponse<SupplierResponse>>(`/suppliers${apiListQuery(params, FILTERS)}`);
   if (result.kind === 'unreachable' || result.kind === 'not-found') return <ServiceUnavailable retryHref={BASE} />;
   const { tipo, stato } = params.filters;
-  const filtered = Boolean(params.q || tipo || stato);
+  const filtered = Boolean(params.q || tipo || stato || params.filters.email);
 
   return (
     <WorkPage
@@ -113,6 +120,13 @@ export default async function SuppliersPage({ searchParams }: { searchParams: Pr
               })),
             ]}
           />
+          <FilterLinks
+            label="Filtra per email"
+            items={[
+              { label: 'Con e senza email', href: listHref(BASE, params, { filters: { email: undefined } }), active: !params.filters.email },
+              { label: 'Senza email', href: listHref(BASE, params, { filters: { email: 'mancante' } }), active: Boolean(params.filters.email) },
+            ]}
+          />
         </div>
         {result.kind === 'error' ? (
           <Notice tone="error">{result.message}</Notice>
@@ -145,7 +159,7 @@ function ListBody({ data, params }: { data: ListResponse<SupplierResponse>; para
   const summary = listPagination(BASE, params, data.total, data.items.length);
   return (
     <>
-      <DataTable caption="Fornitori" rows={data.items} columns={columns} rowKey={(supplier) => supplier.id} />
+      <DataTable caption="Fornitori" rows={data.items} columns={columns(Boolean(params.filters.email))} rowKey={(supplier) => supplier.id} />
       <Pagination {...summary} />
     </>
   );

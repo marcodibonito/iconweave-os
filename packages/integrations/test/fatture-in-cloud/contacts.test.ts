@@ -124,4 +124,15 @@ describe('fic.clients.list e fic.suppliers.list', () => {
     const { contacts } = (await read('fic.clients.list')).result as unknown as { contacts: { email: string }[] };
     expect(contacts.map((c) => c.email.length)).toEqual([hostile.length, 1000]);
   });
+
+  it('oltre il tetto un indirizzo tagliato a metà si toglie: non deve sembrarne un altro', async () => {
+    const { service, read } = setup();
+    const long = `${'a@rossi.example;'.repeat(62)}bb@verdi.example.com; c@x.example`;
+    const exact = `${'a'.repeat(990)};b@x.it,altro@x.example`;
+    service.entities.clients.push({ id: 1, email: long }, { id: 2, email: exact });
+    const { result } = await read('fic.clients.list');
+    const [first, second] = (result as { contacts: Array<{ email: string }> }).contacts;
+    expect(first?.email).toBe('a@rossi.example;'.repeat(62));
+    expect(second?.email).toBe(`${'a'.repeat(990)};b@x.it,`);
+  });
 });

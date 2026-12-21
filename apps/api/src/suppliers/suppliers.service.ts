@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type {
+  FicEmailChoice,
   ListResponse,
   SupplierCreate,
   SupplierKind,
@@ -13,6 +14,7 @@ import { and, asc, count, countDistinct, eq, schema } from '@iconweave/database'
 import type { OwnerContext } from '../auth/auth.service.js';
 import { CLOCK, type Clock } from '../auth/clock.js';
 import { DomainError, invalidReference, notFound } from '../common/domain-error.js';
+import { chosenFicEmail, emailMissing, ficEmailReading } from '../common/fic-email.js';
 import { type Executor, iso, isUuid, textSearch } from '../common/persistence.js';
 import { DatabaseService } from '../database/database.service.js';
 
@@ -31,7 +33,7 @@ function toSupplierResponse(row: SupplierRow): SupplierResponse {
     phone: row.phone,
     status: row.status as SupplierStatus,
     ficSupplierId: row.ficSupplierId,
-    ficEmail: row.ficEmail,
+    ...ficEmailReading(row),
     createdAt: iso(row.createdAt),
     updatedAt: iso(row.updatedAt),
   };
@@ -76,6 +78,7 @@ export class SuppliersService {
       eq(suppliers.organizationId, owner.organizationId),
       query.status ? eq(suppliers.status, query.status) : undefined,
       query.kind ? eq(suppliers.kind, query.kind) : undefined,
+      query.email ? emailMissing(suppliers.email) : undefined,
       textSearch(query.q, [suppliers.name, suppliers.vatNumber, suppliers.taxCode, suppliers.email]),
     );
     const [totalRow] = await this.db.select({ n: count() }).from(suppliers).where(where);
@@ -149,6 +152,20 @@ export class SuppliersService {
         .set({ ...patch, updatedAt: this.clock.now().toISOString() })
         .where(scope)
         .returning();
+      if (!row) throw notFound(SUPPLIER_NOT_FOUND);
+      return toSupplierResponse(row);
+    });
+  }
+
+  /** Email scelta dal proprietario tra quelle trovate in Fatture in Cloud: fornitore bloccato, si scrive solo `email`. */
+  async chooseFicEmail(owner: OwnerContext, id: string, choice: FicEmailChoice): Promise<SupplierResponse> {
+    if (!isUuid(id)) throw notFound(SUPPLIER_NOT_FOUND);
+    return this.db.transaction(async (tx) => {
+      const scope = and(eq(suppliers.id, id), eq(suppliers.organizationId, owner.organizationId));
+      const [current] = await tx.select().from(suppliers).where(scope).for('update');
+      if (!current) throw notFound(SUPPLIER_NOT_FOUND);
+      const email = chosenFicEmail(current, choice.address);
+      const [row] = await tx.update(suppliers).set({ email, updatedAt: this.clock.now().toISOString() }).where(scope).returning();
       if (!row) throw notFound(SUPPLIER_NOT_FOUND);
       return toSupplierResponse(row);
     });

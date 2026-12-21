@@ -14,17 +14,19 @@ import { SummaryNote, SummaryTable } from '../../../components/commissions';
 import { CounterpartyInvoices, counterpartyInvoicesQuery } from '../../../components/invoice-table';
 import { BadgeIcon, CommissionIcon, FunnelIcon, PlusIcon, RepeatIcon, SupplierIcon } from '../../../components/icons';
 import { ButtonLink, Card, type Column, DataList, DataTable, EmptyState, IconTile, Notice, PageHeader, Pill } from '../../../components/ui';
-import { contactEmailCell } from '../../../components/fic-email';
+import { contactEmailWithReason, FicEmailChoiceCard } from '../../../components/fic-email';
 import { CounterpartyEmails } from '../../../components/outbound-emails';
 import { WorkPage } from '../../../components/work-page';
 import { type ApiRead, apiGet } from '../../../lib/api-data';
 import { OPPORTUNITY_STAGE, outcomeMessage, SUPPLIER_KIND, SUPPLIER_STATUS } from '../../../lib/crm-labels';
 import { SUBSCRIPTION_PERIOD, SUBSCRIPTION_STATUS } from '../../../lib/accounting-labels';
 import { countLabel, formatAmount, formatDate, formatDay, formatOptionalAmount } from '../../../lib/format';
+import { ficEmailOutcome } from '../../../lib/fic-email-labels';
 import type { SearchParams } from '../../../lib/list-params';
 import { clientNames } from '../../../lib/lookups';
 import { requireOwner } from '../../../lib/session';
 import { ServiceUnavailable } from '../../service-unavailable';
+import { chooseFicEmail } from '../../clienti/fic-email-actions';
 import { setSupplierStatus } from '../actions';
 
 export const dynamic = 'force-dynamic';
@@ -42,7 +44,9 @@ export default async function SupplierPage({ params, searchParams }: { params: P
   if (result.kind !== 'ok') return <ServiceUnavailable retryHref={href} />;
   const supplier = result.data;
   const agent = supplier.kind === 'sales_agent';
-  const outcome = outcomeMessage((await searchParams).esito);
+  const { esito } = await searchParams;
+  const outcome = outcomeMessage(esito);
+  const emailOutcome = ficEmailOutcome(esito);
   const target = supplier.status === 'active' ? 'inactive' : 'active';
 
   return (
@@ -74,7 +78,9 @@ export default async function SupplierPage({ params, searchParams }: { params: P
       }
     >
       {outcome && <Notice>{outcome}</Notice>}
+      {emailOutcome && <Notice tone={emailOutcome.tone}>{emailOutcome.text}</Notice>}
       <div className="grid">
+        <FicEmailChoiceCard contact={supplier} action={chooseFicEmail.bind(null, 'fornitori', supplier.id, 'scheda')} />
         <Card title="Dati" className="span-5">
           <div className="ui-card-lead">
             <IconTile tone={agent ? 'pink' : 'blue'} size="lg">
@@ -90,7 +96,7 @@ export default async function SupplierPage({ params, searchParams }: { params: P
             items={[
               { label: 'Partita IVA', value: supplier.vatNumber },
               { label: 'Codice fiscale', value: supplier.taxCode },
-              { label: 'Email', value: contactEmailCell(supplier.email, supplier.ficEmail) },
+              { label: 'Email', value: contactEmailWithReason(supplier, supplier.ficSupplierId !== null) },
               { label: 'Telefono', value: supplier.phone && <a href={`tel:${supplier.phone}`}>{supplier.phone}</a> },
               { label: 'Inserito il', value: formatDay(supplier.createdAt) },
             ]}

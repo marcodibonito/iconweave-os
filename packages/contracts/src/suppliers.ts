@@ -9,6 +9,7 @@ import {
   taxCodeSchema,
   vatNumberSchema,
 } from './common.js';
+import { emailFilterSchema, type FicEmailReadingResponse } from './fic-emails.js';
 
 /** Fornitore comune oppure agente umano di vendita (mai un agente AI). */
 export const SUPPLIER_KINDS = ['supplier', 'sales_agent'] as const;
@@ -67,6 +68,7 @@ export const supplierListQuerySchema = z.strictObject({
   ...listQueryShape,
   status: supplierStatus.optional(),
   kind: supplierKind.optional(),
+  email: emailFilterSchema,
 });
 
 export type SupplierCreate = z.output<typeof supplierCreateSchema>;
@@ -75,7 +77,7 @@ export type SupplierListQuery = z.output<typeof supplierListQuerySchema>;
 export type SupplierCreateInput = z.input<typeof supplierCreateSchema>;
 export type SupplierUpdateInput = z.input<typeof supplierUpdateSchema>;
 
-export interface SupplierResponse {
+export interface SupplierResponse extends FicEmailReadingResponse {
   id: string;
   kind: SupplierKind;
   name: string;
@@ -85,8 +87,6 @@ export interface SupplierResponse {
   phone: string | null;
   status: SupplierStatus;
   ficSupplierId: string | null;
-  /** Ultimo indirizzo valido letto da Fatture in Cloud (solo lettura: lo scrive l'importazione). */
-  ficEmail: string | null;
   createdAt: string;
   updatedAt: string;
 }

@@ -10,12 +10,14 @@ import type {
   ContactCreate,
   ContactResponse,
   ContactUpdate,
+  FicEmailChoice,
   ListResponse,
 } from '@iconweave/contracts';
 import { and, asc, count, desc, eq, ne, schema } from '@iconweave/database';
 import type { OwnerContext } from '../auth/auth.service.js';
 import { CLOCK, type Clock } from '../auth/clock.js';
 import { invalidReference, notFound } from '../common/domain-error.js';
+import { chosenFicEmail, emailMissing, ficEmailReading } from '../common/fic-email.js';
 import { type Executor, iso, isUuid, textSearch } from '../common/persistence.js';
 import { DatabaseService } from '../database/database.service.js';
 
@@ -42,7 +44,7 @@ export function toClientResponse(row: ClientRow): ClientResponse {
     country: row.country,
     status: row.status as ClientStatus,
     ficClientId: row.ficClientId,
-    ficEmail: row.ficEmail,
+    ...ficEmailReading(row),
     createdAt: iso(row.createdAt),
     updatedAt: iso(row.updatedAt),
   };
@@ -86,6 +88,7 @@ export class ClientsService {
       eq(clients.organizationId, owner.organizationId),
       query.status ? eq(clients.status, query.status) : undefined,
       query.kind ? eq(clients.kind, query.kind) : undefined,
+      query.email ? emailMissing(clients.email) : undefined,
       textSearch(query.q, [clients.name, clients.vatNumber, clients.taxCode, clients.email]),
     );
     const [totalRow] = await this.db.select({ n: count() }).from(clients).where(where);
@@ -164,6 +167,18 @@ export class ClientsService {
       .returning();
     if (!row) throw notFound(CLIENT_NOT_FOUND);
     return toClientResponse(row);
+  }
+
+  /** Email scelta dal proprietario tra quelle trovate in Fatture in Cloud: cliente bloccato, si scrive solo `email`. */
+  async chooseFicEmail(owner: OwnerContext, id: string, choice: FicEmailChoice): Promise<ClientDetailResponse> {
+    await this.db.transaction(async (tx) => {
+      const client = await this.find(tx, owner, id, true);
+      await tx
+        .update(clients)
+        .set({ email: chosenFicEmail(client, choice.address), updatedAt: this.now() })
+        .where(and(eq(clients.id, client.id), eq(clients.organizationId, owner.organizationId)));
+    });
+    return this.get(owner, id);
   }
 
   /**

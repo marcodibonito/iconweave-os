@@ -4,9 +4,10 @@ import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import * as schema from './generated/schema.js';
 import type { Database } from './index.js';
 
-// Indirizzi email di clienti e fornitori letti da Fatture in Cloud (migrazione 0081, puntata 102). L'aggancio è solo per
+// Indirizzi email di clienti e fornitori letti da Fatture in Cloud (migrazioni 0081 e 0082, puntate 102 e 103). L'aggancio è solo per
 // identificativo di Fatture in Cloud nella stessa azienda: chi non è in anagrafica si ignora, nessuno si crea. La decisione
-// è la regola pura di core; qui si scrive, solo sulle righe che cambiano. Restituisce conteggi, mai indirizzi: sono dati
+// è la regola pura di core; qui si scrive, solo sulle righe che cambiano, anche com'era il campo e gli indirizzi tra cui
+// scegliere. Restituisce conteggi, mai indirizzi: sono dati
 // personali e non finiscono in avvisi, log o errori.
 
 export type FicContactKind = 'clients' | 'suppliers';
@@ -28,6 +29,9 @@ export interface FicContactEmailCounts {
 
 const isEmail = (value: string) => emailSchema.safeParse(value).success;
 
+const sameOptions = (a: readonly string[] | null, b: readonly string[] | null) =>
+  a === null || b === null ? a === b : a.length === b.length && a.every((option, i) => option === b[i]);
+
 const { clients, suppliers } = schema;
 
 /** Applica una pagina di contatti in una sola transazione breve. Ripetibile: ripetuta uguale non scrive nulla. */
@@ -43,7 +47,7 @@ export async function applyFicContactEmails(
   return db.transaction(async (tx) => {
     // Le righe restano bloccate: una modifica del proprietario arrivata prima si legge, una dopo prevale.
     const rows = await tx
-      .select({ id: table.id, ficId, email: table.email, ficEmail: table.ficEmail })
+      .select({ id: table.id, ficId, email: table.email, ficEmail: table.ficEmail, ficEmailState: table.ficEmailState, ficEmailOptions: table.ficEmailOptions })
       .from(table)
       .where(and(eq(table.organizationId, input.organizationId), inArray(ficId, [...byFicId.keys()])))
       .orderBy(asc(table.id))
@@ -59,16 +63,17 @@ export async function applyFicContactEmails(
       if (missing && plan.outcome === 'invalid') counts.invalid++;
       if (missing && plan.outcome === 'multiple') counts.multiple++;
       if (missing && plan.outcome === 'only_certified') counts.onlyCertified++;
+      const reading = { ficEmail: plan.ficEmail, ficEmailState: plan.state, ficEmailOptions: plan.options };
       const ofRow = and(eq(table.organizationId, input.organizationId), eq(table.id, row.id));
       if (plan.fill !== null) {
         const written = await tx
           .update(table)
-          .set({ email: plan.fill, ficEmail: plan.ficEmail, updatedAt: input.now })
+          .set({ email: plan.fill, ...reading, updatedAt: input.now })
           .where(and(ofRow, sql`btrim(coalesce(${table.email}, '')) = ''`))
           .returning({ id: table.id });
         counts.filled += written.length;
-      } else if (plan.ficEmail !== row.ficEmail) {
-        await tx.update(table).set({ ficEmail: plan.ficEmail, updatedAt: input.now }).where(ofRow);
+      } else if (plan.ficEmail !== row.ficEmail || plan.state !== row.ficEmailState || !sameOptions(plan.options, row.ficEmailOptions)) {
+        await tx.update(table).set({ ...reading, updatedAt: input.now }).where(ofRow);
       }
     }
     return counts;

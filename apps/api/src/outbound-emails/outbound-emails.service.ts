@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import {
   type ApprovalStatusValue,
+  type ClientWithoutAddress,
   type FinanceDataQuality,
   type LedgerStatus,
   type ListResponse,
@@ -74,6 +75,7 @@ import {
   counterpartyAddress,
   desc,
   eq,
+  inArray,
   insertOutboundEmailAttachment,
   readOutboundEmailAttachment,
   OPEN_OPPORTUNITY_STAGE_CODES,
@@ -90,10 +92,11 @@ import { readAfterApproval } from '../approvals/approval-evaluation.js';
 import type { OwnerContext } from '../auth/auth.service.js';
 import { CLOCK, type Clock } from '../auth/clock.js';
 import { DomainError, invalidReference, notFound } from '../common/domain-error.js';
+import { ficEmailReading } from '../common/fic-email.js';
 import { iso, isoOrNull, isUuid, type Transaction } from '../common/persistence.js';
 import { DatabaseService } from '../database/database.service.js';
 
-const { emailTemplates, organizations, outboundEmails } = schema;
+const { clients, emailTemplates, organizations, outboundEmails } = schema;
 
 const NOT_FOUND = 'Email in uscita non trovata.';
 const TEMPLATE_KIND = 'payment_reminder';
@@ -1064,6 +1067,7 @@ export class OutboundEmailsService {
       };
     });
     items.sort((a, b) => b.maxDaysOverdue - a.maxDaysOverdue || a.clientName.localeCompare(b.clientName, 'it'));
+    const withoutAddress = await this.clientsWithoutAddress(org, items);
     const { inUse } = await this.templateVersions(this.db, org);
     const [read] = await this.db.execute<{ at: string | Date | null }>(sql`
       select max(finished_at) as at from import_runs
@@ -1076,10 +1080,36 @@ export class OutboundEmailsService {
       permission: await this.permission(org, 'payment_reminder'),
       excluded,
       withoutAddress: {
-        count: items.filter((item) => item.recipient === null).length,
+        count: withoutAddress.length,
         clientEmailsReadAt: read?.at ? new Date(read.at).toISOString() : null,
+        clients: withoutAddress,
       },
     };
+  }
+
+  /** Candidati senza indirizzo, dallo scaduto più alto: com'è il campo in Fatture in Cloud e tra quali indirizzi scegliere. */
+  private async clientsWithoutAddress(organizationId: string, items: readonly PaymentReminderCandidate[]): Promise<ClientWithoutAddress[]> {
+    const missing = items.filter((item) => item.recipient === null);
+    if (missing.length === 0) return [];
+    const rows = await this.db
+      .select({
+        id: clients.id,
+        ficEmail: clients.ficEmail,
+        ficEmailState: clients.ficEmailState,
+        ficEmailOptions: clients.ficEmailOptions,
+      })
+      .from(clients)
+      .where(and(eq(clients.organizationId, organizationId), inArray(clients.id, missing.map((item) => item.clientId))));
+    const readings = new Map(rows.map((row) => [row.id, ficEmailReading(row)]));
+    return missing
+      .map(({ clientId, clientName, overdueTotal, currency }) => ({
+        clientId,
+        clientName,
+        overdueTotal,
+        currency,
+        ...(readings.get(clientId) ?? { ficEmail: null, ficEmailState: null, ficEmailOptions: [] }),
+      }))
+      .sort((a, b) => Number(b.overdueTotal) - Number(a.overdueTotal) || a.clientName.localeCompare(b.clientName, 'it'));
   }
 
   /** Per cliente: il sollecito in attesa di consenso e l'ultimo inviato (dalla riga del registro). */

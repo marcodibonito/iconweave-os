@@ -12,7 +12,7 @@ import {
 } from '../../../components/form';
 import { ClientsIcon, ContractIcon, FunnelIcon, PlusIcon } from '../../../components/icons';
 import { CounterpartyInvoices, counterpartyInvoicesQuery } from '../../../components/invoice-table';
-import { contactEmailCell } from '../../../components/fic-email';
+import { contactEmailWithReason, FicEmailChoiceCard } from '../../../components/fic-email';
 import { CounterpartyEmails } from '../../../components/outbound-emails';
 import { ButtonLink, Card, type Column, DataList, DataTable, EmptyState, Notice, PageHeader, Pill } from '../../../components/ui';
 import { WorkPage } from '../../../components/work-page';
@@ -20,9 +20,11 @@ import { type ApiRead, apiGet } from '../../../lib/api-data';
 import { CONTRACT_STATUS } from '../../../lib/accounting-labels';
 import { CLIENT_KIND, CLIENT_STATUS, OPPORTUNITY_STAGE, outcomeMessage } from '../../../lib/crm-labels';
 import { formatDate, formatDay, formatOptionalAmount } from '../../../lib/format';
+import { ficEmailOutcome } from '../../../lib/fic-email-labels';
 import type { SearchParams } from '../../../lib/list-params';
 import { requireOwner } from '../../../lib/session';
 import { ServiceUnavailable } from '../../service-unavailable';
+import { chooseFicEmail } from '../fic-email-actions';
 import { addContact, makePrimaryContact, setClientStatus, updateContact } from '../actions';
 
 export const dynamic = 'force-dynamic';
@@ -46,7 +48,9 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
   if (result.kind === 'not-found') notFound();
   if (result.kind !== 'ok') return <ServiceUnavailable retryHref={href} />;
   const client = result.data;
-  const outcome = outcomeMessage((await searchParams).esito);
+  const { esito } = await searchParams;
+  const outcome = outcomeMessage(esito);
+  const emailOutcome = ficEmailOutcome(esito);
   const status = CLIENT_STATUS[client.status];
 
   return (
@@ -73,14 +77,16 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
       }
     >
       {outcome && <Notice>{outcome}</Notice>}
+      {emailOutcome && <Notice tone={emailOutcome.tone}>{emailOutcome.text}</Notice>}
       <div className="grid">
+        <FicEmailChoiceCard contact={client} action={chooseFicEmail.bind(null, 'clienti', client.id, 'scheda')} />
         <Card title="Dati" className="span-5">
           <DataList
             items={[
               { label: 'Codice fiscale', value: client.taxCode },
               { label: 'Codice SDI', value: client.sdiCode },
               { label: 'PEC', value: client.pec },
-              { label: 'Email', value: contactEmailCell(client.email, client.ficEmail) },
+              { label: 'Email', value: contactEmailWithReason(client, client.ficClientId !== null) },
               { label: 'Telefono', value: client.phone && <a href={`tel:${client.phone}`}>{client.phone}</a> },
               { label: 'Indirizzo', value: addressLine(client) },
               { label: 'Paese', value: client.country },

@@ -486,6 +486,8 @@ export const clients = pgTable("clients", {
 	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
 	importRunId: uuid("import_run_id"),
 	ficEmail: text("fic_email"),
+	ficEmailState: text("fic_email_state"),
+	ficEmailOptions: text("fic_email_options").array(),
 }, (table) => [
 	uniqueIndex("clients_fic_uq").using("btree", table.organizationId.asc().nullsLast().op("text_ops"), table.ficClientId.asc().nullsLast().op("uuid_ops")).where(sql`(fic_client_id IS NOT NULL)`),
 	uniqueIndex("clients_vat_uq").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.vatNumber.asc().nullsLast().op("uuid_ops")).where(sql`(vat_number IS NOT NULL)`),
@@ -503,6 +505,8 @@ export const clients = pgTable("clients", {
 	check("clients_kind_check", sql`kind = ANY (ARRAY['company'::text, 'person'::text])`),
 	check("clients_status_check", sql`status = ANY (ARRAY['prospect'::text, 'active'::text, 'inactive'::text])`),
 	check("clients_fic_email_ck", sql`(fic_email IS NULL) OR ((char_length(fic_email) <= 254) AND (fic_email = lower(fic_email)) AND (fic_email ~ '^[^[:space:][:cntrl:]@,;<>]+@[^[:space:][:cntrl:]@,;<>]+[.][^[:space:][:cntrl:]@,;<>.]+$'::text))`),
+	check("clients_fic_email_state_ck", sql`fic_email_state = ANY (ARRAY['valid'::text, 'multiple'::text, 'invalid'::text, 'only_certified'::text, 'none'::text])`),
+	check("clients_fic_email_options_ck", sql`((NOT (fic_email_state IS DISTINCT FROM 'multiple'::text)) = (fic_email_options IS NOT NULL)) AND ((fic_email_options IS NULL) OR fic_email_options_valid(fic_email_options))`),
 ]);
 
 export const suppliers = pgTable("suppliers", {
@@ -520,6 +524,8 @@ export const suppliers = pgTable("suppliers", {
 	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
 	importRunId: uuid("import_run_id"),
 	ficEmail: text("fic_email"),
+	ficEmailState: text("fic_email_state"),
+	ficEmailOptions: text("fic_email_options").array(),
 }, (table) => [
 	uniqueIndex("suppliers_fic_uq").using("btree", table.organizationId.asc().nullsLast().op("text_ops"), table.ficSupplierId.asc().nullsLast().op("text_ops")).where(sql`(fic_supplier_id IS NOT NULL)`),
 	uniqueIndex("suppliers_vat_uq").using("btree", table.organizationId.asc().nullsLast().op("text_ops"), table.vatNumber.asc().nullsLast().op("text_ops")).where(sql`(vat_number IS NOT NULL)`),
@@ -537,6 +543,8 @@ export const suppliers = pgTable("suppliers", {
 	check("suppliers_kind_check", sql`kind = ANY (ARRAY['supplier'::text, 'sales_agent'::text])`),
 	check("suppliers_status_check", sql`status = ANY (ARRAY['active'::text, 'inactive'::text])`),
 	check("suppliers_fic_email_ck", sql`(fic_email IS NULL) OR ((char_length(fic_email) <= 254) AND (fic_email = lower(fic_email)) AND (fic_email ~ '^[^[:space:][:cntrl:]@,;<>]+@[^[:space:][:cntrl:]@,;<>]+[.][^[:space:][:cntrl:]@,;<>.]+$'::text))`),
+	check("suppliers_fic_email_state_ck", sql`fic_email_state = ANY (ARRAY['valid'::text, 'multiple'::text, 'invalid'::text, 'only_certified'::text, 'none'::text])`),
+	check("suppliers_fic_email_options_ck", sql`((NOT (fic_email_state IS DISTINCT FROM 'multiple'::text)) = (fic_email_options IS NOT NULL)) AND ((fic_email_options IS NULL) OR fic_email_options_valid(fic_email_options))`),
 ]);
 
 export const commissionAgreements = pgTable("commission_agreements", {

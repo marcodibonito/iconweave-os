@@ -1,5 +1,7 @@
-import { Body, Controller, Get, Inject, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Inject, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import {
+  type FicEmailChoice,
+  ficEmailChoiceSchema,
   type ListResponse,
   type SupplierCreate,
   supplierCreateSchema,
@@ -47,5 +49,15 @@ export class SuppliersController {
     @Body({ schema: supplierUpdateSchema }) body: SupplierUpdate,
   ): Promise<SupplierResponse> {
     return this.suppliers.update(owner, id, body);
+  }
+
+  @Post(':id/fic-email')
+  @HttpCode(200)
+  chooseFicEmail(
+    @CurrentOwner() owner: OwnerContext,
+    @Param('id') id: string,
+    @Body({ schema: ficEmailChoiceSchema }) body: FicEmailChoice,
+  ): Promise<SupplierResponse> {
+    return this.suppliers.chooseFicEmail(owner, id, body);
   }
 }

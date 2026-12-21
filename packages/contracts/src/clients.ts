@@ -14,6 +14,7 @@ import {
   taxCodeSchema,
   vatNumberSchema,
 } from './common.js';
+import { emailFilterSchema, type FicEmailReadingResponse } from './fic-emails.js';
 
 export const CLIENT_KINDS = ['company', 'person'] as const;
 export const CLIENT_STATUSES = ['prospect', 'active', 'inactive'] as const;
@@ -63,6 +64,7 @@ export const clientListQuerySchema = z.strictObject({
   ...listQueryShape,
   status: z.enum(CLIENT_STATUSES, 'Stato del cliente non valido').optional(),
   kind: clientKind.optional(),
+  email: emailFilterSchema,
 });
 
 const contactFields = {
@@ -107,7 +109,7 @@ export interface ContactResponse {
   updatedAt: string;
 }
 
-export interface ClientResponse {
+export interface ClientResponse extends FicEmailReadingResponse {
   id: string;
   kind: ClientKind;
   name: string;
@@ -124,8 +126,6 @@ export interface ClientResponse {
   country: string;
   status: ClientStatus;
   ficClientId: string | null;
-  /** Ultimo indirizzo valido letto da Fatture in Cloud (solo lettura: lo scrive l'importazione). */
-  ficEmail: string | null;
   createdAt: string;
   updatedAt: string;
 }

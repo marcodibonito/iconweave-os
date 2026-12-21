@@ -2899,7 +2899,7 @@ conferma), `/posta` e `/calendario`, riga in «Da guardare» della Home se il co
 `lib/data-age-labels.ts`, componente `components/data-age.tsx`; demo. Valori proposti, da confermare.
 Indirizzi da Fatture in Cloud (21/12/2026, Prompt 1 della puntata 102; osservato sul vero: cinque fatture scadute per 19.794,50 €
 e nessun sollecito possibile, email assente a 29 clienti su 30 e a 23 fornitori su 23; baseline sezioni 13 e 22, regole 1, 5 e 11;
-migrazione 0081 da applicare dal proprietario; API vera dell'anagrafica mai chiamata; demo e pagine vere non aperte nel browser):
+migrazione 0081 applicata; prima lettura vera il 21/12/2026: 21 email riempite, 5 anagrafiche con più indirizzi e 2 con la sola PEC; demo provata a 375 px):
 dopo documenti, conti e categorie l'importazione legge l'anagrafica con `fic.clients.list` e `fic.suppliers.list` (L0, agente
 `cfo`, risorsa `fic:azienda-configurata`, permessi del token `entity.clients:r` ed `entity.suppliers:r`), chiedendo solo
 `fields=id,email,certified_email`; della PEC il fornitore dice solo se c'è. Regola pura `planFicContactEmail` in
@@ -2915,14 +2915,27 @@ letto per intero). API: `ficEmail` in sola lettura, `emailsFilled` e `clientEmai
 collegamento, `withoutAddress` in `GET /payment-reminders/candidates`. Interfaccia: provenienza dell'email nelle schede di cliente
 e fornitore, stato delle due letture in `/fatture/importazioni`, clienti senza indirizzo e che cosa fare in `/posta/solleciti`;
 `components/fic-email.tsx`, `lib/fic-email-labels.ts`; demo. I clienti con un indirizzo noto non diventano più candidati lead.
+Scelta dell'indirizzo (21/12/2026, Prompt 1 della puntata 103; osservato sul vero: senza email i due clienti con lo scaduto più alto;
+baseline sezioni 13 e 22, regole 1, 5 e 11; migrazione 0082 da applicare dal proprietario; demo e pagine vere non aperte nel
+browser, la scelta mai provata con un clic): la migrazione 0082 (nessuna tabella nuova: 98) aggiunge su `clients` e `suppliers`
+`fic_email_state` (`valid|multiple|invalid|only_certified|none`, null = mai letta) e `fic_email_options` (1–10 indirizzi validi e
+distinti, solo con `multiple`, funzione `fic_email_options_valid`), aggiornati a ogni lettura; la PEC non si salva. `readFicEmail`:
+lo stesso indirizzo ripetuto vale come uno solo, uno valido accanto ad altro testo resta `multiple`, nessuno valido ⇒ `invalid`.
+API: `POST /clients/{id}/fic-email` e `POST /suppliers/{id}/fic-email` (`{address}`, riga bloccata; email già presente ⇒ 409
+`FIC_EMAIL_ALREADY_SET`, indirizzo non tra quelli trovati ⇒ 422 `FIC_EMAIL_NOT_AN_OPTION`; regole in
+`apps/api/src/common/fic-email.ts`), `ficEmailState` e `ficEmailOptions` in sola lettura, filtro `email=missing` nei due elenchi,
+`withoutAddress.clients` nei solleciti. Interfaccia: scelta con conferma nella scheda (`#email`) e in `/posta/solleciti`
+(`#senza-indirizzo`), nessun indirizzo consigliato; filtro `?email=mancante` in `/clienti` e `/fornitori` con il motivo sotto il
+nome; `components/fic-email.tsx`, `app/clienti/fic-email-actions.ts`; demo. Il fornitore scarta un indirizzo tagliato dal tetto di
+1000 caratteri del campo.
 Uso vero osservato nel database il 18/12/2026 (vale su ciò che i paragrafi sopra dicono «non ancora provato»): i cinque
 agenti hanno un modello locale su LM Studio (prima, in parte, ChatGPT con l'abbonamento), il battito è acceso a un'ora, 27
 rapporti completati (briefing, sera, CTO, commento del CFO, qualificazione, smistamento, bozza, stima, parere, rassegna,
 pianificazione dei compiti, aggiornamenti), avvisi Telegram veri di consenso, errore del calendario, domande e proposte dei
 compiti. Nessun rapporto pianificato, dossier, parere sull'iniziativa, valutazione del CEO sull'offerta, catena, delega o
 verbale.
-Prove: 5229 senza database (core 1205, governor 172, contratti 623, database 70, integrations 375, API 139, worker 216,
-interfaccia 2429), 2611 su PostgreSQL reale (database 1103, integrations 206, API 915, worker 387). Tutto il resto indicato qui
+Prove: 5244 senza database (core 1210, governor 172, contratti 623, database 70, integrations 376, API 139, worker 216,
+interfaccia 2438), 2628 su PostgreSQL reale (database 1109, integrations 206, API 925, worker 388). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

@@ -3061,6 +3061,15 @@ a.calv-item-event:hover { text-decoration: underline; }
 /* ——— Collegamenti da rinnovare ——— */
 
 .conn-anchor { scroll-margin-top: var(--space-6); }
+/* Scelta tra gli indirizzi di Fatture in Cloud: un indirizzo lungo va a capo, il pulsante scende sotto se non ci sta */
+.fe-choice { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); margin-top: var(--space-2); }
+.fe-options { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.fe-option { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); background: var(--surface-soft); }
+.fe-address { flex: 1 1 min(16rem, 100%); min-width: 0; overflow-wrap: anywhere; }
+.fe-client { padding: var(--space-3) 0; border-top: 1px solid var(--divider); }
+.fe-client p { margin: 0; }
+.fe-client-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); overflow-wrap: anywhere; }
+
 .conn-list { display: grid; gap: var(--space-3); margin: var(--space-2) 0 0; padding: 0; list-style: none; }
 .conn-row { display: grid; gap: var(--space-1); min-width: 0; }
 /* Testi lunghi su un fondo chiaro: il rosso lo porta la sola pillola, così il contenuto resta leggibile */

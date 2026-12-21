@@ -7,6 +7,7 @@ import type {
   BankErrorCode,
   CommercialChainErrorCode,
   ExpenseErrorCode,
+  FicEmailErrorCode,
   GateErrorCode,
   InitiativeErrorCode,
   InitiativeJournalErrorCode,
@@ -114,6 +115,8 @@ export type DomainErrorCode =
   | PaymentMatchErrorCode
   // incassi, pagamenti e storni su Fatture in Cloud
   | FicPaymentErrorCode
+  // scelta tra gli indirizzi trovati in Fatture in Cloud
+  | FicEmailErrorCode
   // spese: classificazione delle uscite e spese a mano
   | ExpenseErrorCode
   // azioni logiche (verifica di un'azione mai arrivata al registro)
@@ -346,6 +349,9 @@ const statusByCode: Record<DomainErrorCode, number> = {
   FIC_PAYMENT_DENIED: 422,
   FIC_PAYMENT_NOT_ALLOWED: 422,
   FIC_PAYMENT_PENDING: 409,
+  // indirizzo non tra quelli trovati (`field: 'address'`); la scheda ha già un'email, non si sovrascrive
+  FIC_EMAIL_NOT_AN_OPTION: 422,
+  FIC_EMAIL_ALREADY_SET: 409,
   // spese: categoria non sceglibile, movimento non classificabile o non ammesso come pagamento, giorno nel futuro (422);
   // versione cambiata, esito già presente o assente, spesa già annullata (409)
   EXPENSE_CATEGORY_INVALID: 422,

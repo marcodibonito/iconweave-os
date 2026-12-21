@@ -1,5 +1,5 @@
-import { FIC_CONTACT_OPERATIONS } from '@iconweave/contracts';
-import { OPERATIONS } from '@iconweave/core';
+import { FIC_CONTACT_OPERATIONS, FIC_EMAIL_STATES } from '@iconweave/contracts';
+import { FIC_EMAIL_STATES as CORE_STATES, OPERATIONS } from '@iconweave/core';
 import postgres from 'postgres';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { applyFicContactEmails, createDatabase, type FicContactEmailRecord, type FicContactKind } from '../src/index.js';
@@ -40,7 +40,7 @@ const contact = (ficId: string, email: string | null, hasCertifiedEmail = false)
 const addClient = async (ficId: string | null, email: string | null = null, organizationId = org) =>
   (await sql`insert into clients (organization_id, kind, name, email, fic_client_id, updated_at)
     values (${organizationId}, 'company', 'C', ${email}, ${ficId}, '2026-01-01') returning id`)[0]!.id as string;
-const read = async (id: string) => (await sql`select email, fic_email, updated_at from clients where id = ${id}`)[0]!;
+const read = async (id: string) => (await sql`select email, fic_email, fic_email_state, fic_email_options, updated_at from clients where id = ${id}`)[0]!;
 const none = { filled: 0, invalid: 0, multiple: 0, onlyCertified: 0 };
 
 describe('vincoli della migrazione 0081', () => {
@@ -64,6 +64,71 @@ describe('vincoli della migrazione 0081', () => {
     for (const type of Object.values(FIC_CONTACT_OPERATIONS)) {
       expect(OPERATIONS.find((o) => o.type === type)).toMatchObject({ baseLevel: 'L0', effect: 'read', provider: 'fatture-in-cloud', resourceField: 'companyId', requiredFields: ['companyId'] });
     }
+  });
+});
+
+describe('vincoli della migrazione 0082', () => {
+  const insert = (table: string, state: string | null, options: Array<string | null> | null) =>
+    sql`insert into ${sql(table)} (organization_id, kind, name, fic_email_state, fic_email_options)
+      values (${org}, ${table === 'clients' ? 'company' : 'supplier'}, 'X', ${state}, ${options}::text[])`;
+
+  it.each(['clients', 'suppliers'])('%s: stato in un insieme chiuso, uguale in core, contratti e database', async (table) => {
+    expect(FIC_EMAIL_STATES).toEqual(CORE_STATES);
+    for (const state of [null, ...FIC_EMAIL_STATES.filter((s) => s !== 'multiple')]) await insert(table, state, null);
+    await expect(insert(table, 'altro', null)).rejects.toMatchObject({ code: '23514', constraint_name: `${table}_fic_email_state_ck` });
+  });
+
+  it.each(['clients', 'suppliers'])('%s: da una a dieci opzioni diverse e ben formate, solo con più indirizzi', async (table) => {
+    const many = (n: number) => Array.from({ length: n }, (_, i) => `i${i}@b.example`);
+    for (const ok of [1, 2, 10]) await insert(table, 'multiple', many(ok));
+    const bad: Array<[string | null, Array<string | null> | null]> = [
+      ['multiple', null],
+      ['multiple', []],
+      ['multiple', many(11)],
+      ['multiple', ['a@b.example', 'a@b.example']],
+      ['multiple', ['a@b.example', null]],
+      ['multiple', ['A@b.example']],
+      ['multiple', ['a@b.example\r\nBcc: x']],
+      ['multiple', ['a@b']],
+      ['multiple', [`${'x'.repeat(250)}@b.example`]],
+      ['valid', many(1)],
+      [null, many(1)],
+    ];
+    for (const [state, options] of bad) {
+      await expect(insert(table, state, options), JSON.stringify([state, options])).rejects.toMatchObject({ code: '23514', constraint_name: `${table}_fic_email_options_ck` });
+    }
+    await expect(sql`insert into ${sql(table)} (organization_id, kind, name, fic_email_state, fic_email_options)
+      values (${org}, ${table === 'clients' ? 'company' : 'supplier'}, 'X', 'multiple', array[array['a@b.example']])`).rejects.toMatchObject({ code: '23514' });
+  });
+});
+
+describe('com’era il campo e tra che cosa scegliere (puntata 103)', () => {
+  it('stato e opzioni a ogni lettura, anche con la nostra email; ripetuta uguale non scrive; chi manca nella risposta non cambia', async () => {
+    const id = await addClient('1');
+    const own = await addClient('2', 'mia@x.example');
+    const absent = await addClient('3');
+    const page = [contact('1', 'B@x.example; a@x.example, b@x.example'), contact('2', 'c@x.example d@x.example')];
+    expect(await apply(page)).toEqual({ ...none, multiple: 1 });
+    expect(await read(id)).toMatchObject({ email: null, fic_email: null, fic_email_state: 'multiple', fic_email_options: ['b@x.example', 'a@x.example'] });
+    expect(await read(own)).toMatchObject({ email: 'mia@x.example', fic_email_state: 'multiple', fic_email_options: ['c@x.example', 'd@x.example'] });
+    expect(await read(absent)).toMatchObject({ fic_email_state: null, fic_email_options: null, updated_at: new Date('2026-01-01') });
+    const before = await sql`select xmin::text, id from clients order by id`;
+    expect(await apply(page)).toEqual({ ...none, multiple: 1 });
+    expect(await sql`select xmin::text, id from clients order by id`).toEqual(before);
+    // Una sola opzione in meno è un cambio.
+    await apply([contact('1', 'b@x.example; c@x.example'), page[1]!]);
+    expect((await read(id)).fic_email_options).toEqual(['b@x.example', 'c@x.example']);
+  });
+
+  it('lo stesso indirizzo due volte riempie; da più indirizzi a uno solo, e poi solo la PEC', async () => {
+    const twice = await addClient('1');
+    const id = await addClient('2');
+    expect(await apply([contact('1', 'a@x.example, A@x.example'), contact('2', 'a@x.example; b@x.example')])).toEqual({ ...none, filled: 1, multiple: 1 });
+    expect(await read(twice)).toMatchObject({ email: 'a@x.example', fic_email_state: 'valid', fic_email_options: null });
+    expect(await apply([contact('2', 'b@x.example')])).toEqual({ ...none, filled: 1 });
+    expect(await read(id)).toMatchObject({ email: 'b@x.example', fic_email: 'b@x.example', fic_email_state: 'valid', fic_email_options: null });
+    await apply([contact('2', '', true)]);
+    expect(await read(id)).toMatchObject({ email: 'b@x.example', fic_email: null, fic_email_state: 'only_certified' });
   });
 });
 
