@@ -2864,8 +2864,8 @@ segnale), caselle sui giroconti non ambigui in `/banca/giroconti`; etichette in 
 `components/expense-groups.tsx` e `internal-transfer-batch.tsx`; demo in `/anteprima-stile`. Punto aperto: `INVENTED_NUMBER`
 ammette anche le cifre degli istanti nei dati inviati (un «37%» passa se un'ora contiene 37).
 Backup recuperato al risveglio (19/12/2026, Prompt 1 della puntata 100; osservato sul vero: ultima copia di nove giorni,
-pianificazione mai accesa, worker su un portatile che di notte dorme; baseline sezione 23; nessuna migrazione; nessun vero ciclo
-di sonno ancora osservato; provata sul vero il 19/12/2026 la prova di ripristino pianificata; demo provata a 375 px): la copia giornaliera non ha più la finestra di due ore,
+pianificazione mai accesa, worker su un portatile che di notte dorme; baseline sezione 23; nessuna migrazione; osservati sul vero
+il 20 e 21/12/2026 le copie del turno delle 03:00 e il 19/12/2026 la prova di ripristino pianificata; demo provata a 375 px): la copia giornaliera non ha più la finestra di due ore,
 che resta ai soli rapporti (sostituisce «nessun recupero dei turni persi» della puntata 64). Regole pure in
 `packages/core/src/backup-rules.ts`: `latestBackupTurn` (ultimo turno iniziato, oggi o ieri a Roma), `backupTurnState`
 (`due|running|done|failed`: fatto con una copia riuscita, anche a mano, dall'ora del turno in poi; un turno non riuscito non si
@@ -2883,7 +2883,7 @@ dell'RTO nella scheda della prova (i controlli sono in secondi). La conservazion
 posta, calendario e importazioni dalla puntata 101.
 Letture del mattino recuperate (19/12/2026, Prompt 1 della puntata 101; osservato sul vero: in trenta giorni nessuna lettura
 pianificata di Fatture in Cloud né della posta, fatture ferme da dieci giorni; baseline sezioni 13 e 22, regole 1, 4 e 9; nessuna
-migrazione; nessun recupero vero ancora osservato; demo e pagine vere non aperte nel browser): al posto delle tre pianificazioni
+migrazione; recupero osservato sul vero dal 19 al 21/12/2026, tentativi dopo un errore di rete compresi; demo provata a 375 px): al posto delle tre pianificazioni
 pg-boss c'è un giro del worker ogni minuto, coda `scheduled-reads-tick` (`apps/worker/src/scheduled-reads/`), che accoda la
 lettura ancora dovuta. Gli orari restano le espressioni cron del `.env`, lette all'indietro da `lastPlannedTurn` (`cron-parser`,
 cambio d'ora allineato a pg-boss); le vecchie code si cancellano all'avvio. Regola pura `readTurnState` in
@@ -2897,14 +2897,32 @@ tre di fila (`readFailedReads`), gli altri come prima. Età dei dati: `DATA_STAL
 (`never|fresh|stale`); fascia non bloccante in `/fatture`, `/amministrazione`, `/bilancio`, `/posta/solleciti` (anche nella
 conferma), `/posta` e `/calendario`, riga in «Da guardare» della Home se il collegamento non è già «da rinnovare»; etichette in
 `lib/data-age-labels.ts`, componente `components/data-age.tsx`; demo. Valori proposti, da confermare.
+Indirizzi da Fatture in Cloud (21/12/2026, Prompt 1 della puntata 102; osservato sul vero: cinque fatture scadute per 19.794,50 €
+e nessun sollecito possibile, email assente a 29 clienti su 30 e a 23 fornitori su 23; baseline sezioni 13 e 22, regole 1, 5 e 11;
+migrazione 0081 da applicare dal proprietario; API vera dell'anagrafica mai chiamata; demo e pagine vere non aperte nel browser):
+dopo documenti, conti e categorie l'importazione legge l'anagrafica con `fic.clients.list` e `fic.suppliers.list` (L0, agente
+`cfo`, risorsa `fic:azienda-configurata`, permessi del token `entity.clients:r` ed `entity.suppliers:r`), chiedendo solo
+`fields=id,email,certified_email`; della PEC il fornitore dice solo se c'è. Regola pura `planFicContactEmail` in
+`packages/core/src/fic-contact-rules.ts` (`fill|keep|different|invalid|multiple|only_certified|none`): si riempie solo un campo
+vuoto, un indirizzo scritto dal proprietario non cambia mai e uno tolto da lui non torna (si ricorda in `fic_email` l'ultimo
+valido letto); aggancio solo per identificativo di Fatture in Cloud, nessuna anagrafica creata. Scrittura in
+`packages/database/src/fic-contacts.ts`, solo le righe che cambiano. Letture facoltative: permesso mancante, 403 o errore ⇒ avviso
+`CLIENT_EMAILS_NOT_READ` o `SUPPLIER_EMAILS_NOT_READ` e importazione `completed`, quindi collegamento non «da rinnovare»; casi non
+utilizzabili solo contati (`CONTACT_EMAIL_INVALID`, `CONTACT_EMAIL_MULTIPLE`, `CONTACT_EMAIL_ONLY_CERTIFIED`), mai indirizzi in
+avvisi, log, audit o registro (provato con valori sentinella). La migrazione 0081 (nessuna tabella nuova: 98) aggiunge
+`clients.fic_email`, `suppliers.fic_email`, `import_runs.emails_filled` e `import_runs.client_emails_read` (elenco dei clienti
+letto per intero). API: `ficEmail` in sola lettura, `emailsFilled` e `clientEmailsRead` nelle importazioni, `optionalChecks` nel
+collegamento, `withoutAddress` in `GET /payment-reminders/candidates`. Interfaccia: provenienza dell'email nelle schede di cliente
+e fornitore, stato delle due letture in `/fatture/importazioni`, clienti senza indirizzo e che cosa fare in `/posta/solleciti`;
+`components/fic-email.tsx`, `lib/fic-email-labels.ts`; demo. I clienti con un indirizzo noto non diventano più candidati lead.
 Uso vero osservato nel database il 18/12/2026 (vale su ciò che i paragrafi sopra dicono «non ancora provato»): i cinque
 agenti hanno un modello locale su LM Studio (prima, in parte, ChatGPT con l'abbonamento), il battito è acceso a un'ora, 27
 rapporti completati (briefing, sera, CTO, commento del CFO, qualificazione, smistamento, bozza, stima, parere, rassegna,
 pianificazione dei compiti, aggiornamenti), avvisi Telegram veri di consenso, errore del calendario, domande e proposte dei
 compiti. Nessun rapporto pianificato, dossier, parere sull'iniziativa, valutazione del CEO sull'offerta, catena, delega o
 verbale.
-Prove: 5210 senza database (core 1198, governor 172, contratti 623, database 70, integrations 368, API 139, worker 216,
-interfaccia 2424), 2593 su PostgreSQL reale (database 1094, integrations 206, API 914, worker 379). Tutto il resto indicato qui
+Prove: 5229 senza database (core 1205, governor 172, contratti 623, database 70, integrations 375, API 139, worker 216,
+interfaccia 2429), 2611 su PostgreSQL reale (database 1103, integrations 206, API 915, worker 387). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

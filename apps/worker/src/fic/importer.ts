@@ -1,5 +1,7 @@
 import {
   FIC_AGENT_KEY,
+  FIC_CONTACT_OPERATIONS,
+  FIC_CONTACT_SCOPES,
   FIC_EXPENSE_CATEGORIES_OPERATION,
   FIC_PAYMENT_ACCOUNTS_OPERATION,
   FIC_QUEUED_EXPIRY_SECONDS,
@@ -14,11 +16,15 @@ import { checkIban, invoicePaymentDeadline } from '@iconweave/core';
 import { Logger } from '@nestjs/common';
 import {
   and,
+  applyFicContactEmails,
   asc,
   closeDerivedDeadlines,
   type CommissionRecalcResult,
   type Database,
   eq,
+  type FicContactEmailCounts,
+  type FicContactEmailRecord,
+  type FicContactKind,
   gte,
   inArray,
   isNull,
@@ -94,6 +100,29 @@ export function parseExpenseCategories(result: unknown): string[] | null {
   }
   return [...seen];
 }
+
+/** Ricontrolla una pagina dell'anagrafica restituita dal Gateway. Null se la forma non è quella attesa. */
+export function parseContactPage(result: unknown): { lastPage: number; contacts: FicContactEmailRecord[] } | null {
+  if (typeof result !== 'object' || result === null) return null;
+  const { lastPage, contacts } = result as Record<string, unknown>;
+  if (typeof lastPage !== 'number' || !Number.isSafeInteger(lastPage) || lastPage < 0 || !Array.isArray(contacts) || contacts.length > 100) return null;
+  const parsed: FicContactEmailRecord[] = [];
+  for (const item of contacts as unknown[]) {
+    if (typeof item !== 'object' || item === null) return null;
+    const { id, email, hasCertifiedEmail } = item as Record<string, unknown>;
+    if (typeof id !== 'string' || !/^[0-9]{1,19}$/.test(id) || (email !== null && typeof email !== 'string') || typeof hasCertifiedEmail !== 'boolean') return null;
+    parsed.push({ ficId: id, email, hasCertifiedEmail });
+  }
+  return { lastPage, contacts: parsed };
+}
+
+/** Tetto alle pagine dell'anagrafica (10.000 contatti con 100 per pagina). */
+const MAX_CONTACT_PAGES = 100;
+
+const CONTACT_READS: readonly { kind: FicContactKind; warning: 'CLIENT_EMAILS_NOT_READ' | 'SUPPLIER_EMAILS_NOT_READ'; label: string }[] = [
+  { kind: 'clients', warning: 'CLIENT_EMAILS_NOT_READ', label: 'Indirizzi dei clienti' },
+  { kind: 'suppliers', warning: 'SUPPLIER_EMAILS_NOT_READ', label: 'Indirizzi dei fornitori' },
+];
 
 type Transaction = Parameters<Parameters<Database['transaction']>[0]>[0];
 
@@ -188,6 +217,7 @@ export interface FicImporterOptions {
 interface RunState {
   counts: ImportCounts;
   warnings: WarningList;
+  clientEmailsRead: boolean;
 }
 
 type Delta = Partial<ImportCounts> & { warnings?: ImportWarning[] };
@@ -236,11 +266,12 @@ export class FicImporter {
   async run(job: FicImportJob): Promise<ImportRunRow | null> {
     const run = await this.claim(job);
     if (run) {
-      const state: RunState = { counts: emptyCounts(), warnings: new WarningList() };
+      const state: RunState = { counts: emptyCounts(), warnings: new WarningList(), clientEmailsRead: false };
       try {
         await this.execute(run, state);
         await this.readPaymentAccounts(run, state);
         await this.readExpenseCategories(run, state);
+        await this.readContactEmails(run, state);
         await this.recalculateCommissions(run);
         await this.finish(run, state, { status: 'completed' });
       } catch (error) {
@@ -348,6 +379,82 @@ export class FicImporter {
   }
 
   /**
+   * Email di clienti e fornitori dall'anagrafica di Fatture in Cloud (puntata 102), tramite il Gateway (L0, agente `cfo`),
+   * dopo i documenti: così si agganciano anche le anagrafiche appena create. Si riempie solo ciò che manca (regola pura di
+   * core) e nessuno si crea. Come i conti e le categorie non fanno mai fallire l'importazione: un avviso per elenco, e le
+   * pagine già applicate restano (la lettura è ripetibile). Gli indirizzi sono dati personali: negli avvisi e nel log solo
+   * conteggi.
+   */
+  private async readContactEmails(run: ImportRunRow, state: RunState): Promise<void> {
+    const totals: FicContactEmailCounts = { filled: 0, invalid: 0, multiple: 0, onlyCertified: 0 };
+    for (const { kind, warning, label } of CONTACT_READS) {
+      const problem = await this.readContacts(run, state, kind, totals);
+      if (problem !== null) state.warnings.add({ code: warning, message: `${label} non letti${problem}`, documentRef: null });
+      else if (kind === 'clients') state.clientEmailsRead = true;
+    }
+    const count = (n: number) => (n === 1 ? 'Un cliente o fornitore resta' : `${n} tra clienti e fornitori restano`);
+    if (totals.invalid > 0) {
+      state.warnings.add({ code: 'CONTACT_EMAIL_INVALID', message: `${count(totals.invalid)} senza email: il testo scritto in Fatture in Cloud non è un indirizzo valido. Correggilo lì o scrivi l'indirizzo nella scheda.`, documentRef: null });
+    }
+    if (totals.multiple > 0) {
+      state.warnings.add({ code: 'CONTACT_EMAIL_MULTIPLE', message: `${count(totals.multiple)} senza email: in Fatture in Cloud c'è più di un indirizzo nello stesso campo. Scegli tu quale scrivere nella scheda.`, documentRef: null });
+    }
+    if (totals.onlyCertified > 0) {
+      state.warnings.add({ code: 'CONTACT_EMAIL_ONLY_CERTIFIED', message: `${count(totals.onlyCertified)} senza email: in Fatture in Cloud c'è solo la PEC, che non si usa per scrivere. Scrivi l'indirizzo nella scheda.`, documentRef: null });
+    }
+    this.logger.log(`Anagrafica di Fatture in Cloud nell'importazione ${run.id}: ${state.counts.emailsFilled} email riempite`);
+  }
+
+  /** Tutte le pagine di un elenco. Null se è arrivato in fondo, altrimenti il motivo (mai un indirizzo). */
+  private async readContacts(run: ImportRunRow, state: RunState, kind: FicContactKind, totals: FicContactEmailCounts): Promise<string | null> {
+    const operationType = FIC_CONTACT_OPERATIONS[kind];
+    const seen = new Set<string>();
+    for (let page = 1, attempt = 1; ; ) {
+      const result = await this.gateway.execute(run.organizationId, {
+        organizationId: run.organizationId,
+        agentKey: FIC_AGENT_KEY,
+        logicalActionId: `fic-import:${run.id}:${kind}:${page}:${attempt}`,
+        operationType,
+        payload: { companyId: FIC_RESOURCE, page, limit: this.pageSize },
+        maxCostCents: 0,
+      });
+      if (result.status === 'DENIED' || result.status === 'APPROVAL_REQUIRED') {
+        const { ruleCode } = result.decision;
+        return ruleCode.startsWith('CAPABILITY_')
+          ? `: l'agente ${FIC_AGENT_KEY} non ha la capability per ${operationType} sulla risorsa ${FIC_RESOURCE} (${ruleCode}). Concedila da Impostazioni · Agenti, livello L0, per riempire le email che mancano.`
+          : `: lettura negata dal Governor (${ruleCode}).`;
+      }
+      if (result.status !== 'READ_COMPLETED') {
+        const code = result.status === 'READ_FAILED' ? result.errorCode : null;
+        if (code === 'FORBIDDEN') {
+          return `: al token di Fatture in Cloud manca il permesso ${FIC_CONTACT_SCOPES[operationType]} (403). Aggiungilo al token di sola lettura; fatture e rate si importano lo stesso.`;
+        }
+        const wait = result.status === 'READ_FAILED' ? (result.retryAfterSeconds ?? DEFAULT_RATE_LIMIT_WAIT) : 0;
+        if (code !== 'RATE_LIMITED' || wait > this.maxWaitSeconds || attempt >= this.maxAttempts) {
+          return ` (${code ?? 'errore'}): le email restano com'erano, si riprova alla prossima importazione.`;
+        }
+        attempt++;
+        await this.progress(run, state);
+        await this.sleep(wait * 1000);
+        continue;
+      }
+      const parsed = parseContactPage(result.result);
+      if (!parsed || parsed.lastPage > MAX_CONTACT_PAGES) return ': risposta di Fatture in Cloud con una forma inattesa.';
+      // Un elenco che scorre durante la lettura può ripetere un contatto: si guarda una volta sola.
+      const contacts = parsed.contacts.filter((contact) => !seen.has(contact.ficId));
+      for (const contact of contacts) seen.add(contact.ficId);
+      const counts = await applyFicContactEmails(this.db, { organizationId: run.organizationId, kind, contacts, now: this.now() });
+      for (const key of Object.keys(totals) as (keyof FicContactEmailCounts)[]) totals[key] += counts[key];
+      state.counts.emailsFilled += counts.filled;
+      await this.progress(run, state);
+      if (page >= parsed.lastPage) return null;
+      if (parsed.contacts.length === 0) return ": l'elenco di Fatture in Cloud è cambiato durante la lettura. Ripeti l'importazione.";
+      page++;
+      attempt = 1;
+    }
+  }
+
+  /**
    * Ricalcolo delle provvigioni dell'azienda sui dati appena importati. Non fa mai fallire né ripetere l'importazione:
    * un errore resta un avviso nel log del worker (solo il tipo, mai il testo, che potrebbe contenere dati) e il
    * ricalcolo si rifà alla prossima importazione o a richiesta (`POST /commissions/recalculate`).
@@ -414,7 +521,7 @@ export class FicImporter {
       const [taken] = await this.db
         .update(importRuns)
         .set({ executor: this.options.executorId,
-          workerInstanceId: this.options.workerInstanceId ?? null, heartbeatAt: nowIso, ...emptyCounts(), warnings: [] })
+          workerInstanceId: this.options.workerInstanceId ?? null, heartbeatAt: nowIso, ...emptyCounts(), clientEmailsRead: false, warnings: [] })
         .where(
           and(ofRun(organizationId, runId), eq(importRuns.status, 'running'), eq(importRuns.heartbeatAt, run.heartbeatAt)),
         )
@@ -903,6 +1010,7 @@ export class FicImporter {
       .update(importRuns)
       .set({
         ...state.counts,
+        clientEmailsRead: state.clientEmailsRead,
         warnings: state.warnings.toJson(),
         heartbeatAt: now,
         finishedAt: now,

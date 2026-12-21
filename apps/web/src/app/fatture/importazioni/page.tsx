@@ -2,6 +2,7 @@ import { type FicConnectionResponse, type FicWriteConnectionResponse, IMPORT_STA
 import Link from 'next/link';
 import { ConnectionBanner } from '../../../components/connections';
 import { LiveTopics } from '../../../components/live-updates';
+import { ContactReadsStatus } from '../../../components/fic-email';
 import { FicWriteStatus } from '../../../components/fic-payments';
 import { InvoiceIcon } from '../../../components/icons';
 import { ConnectionStatus, ImportButton, ImportRunsTable, ImportStatusPill, importOutcomeText, InvoiceTabs } from '../../../components/invoices';
@@ -58,6 +59,7 @@ export default async function ImportsPage({ searchParams }: { searchParams: Prom
           ) : (
             <Notice tone="error">Stato del collegamento non disponibile: riprova più tardi.</Notice>
           )}
+          {connection.kind === 'ok' && <ContactReadsStatus connection={connection.data} />}
           <p className="card-note">
             &quot;Importa ora&quot; accoda soltanto: legge il worker, una pagina alla volta, passando dal Governor e dal Tool Gateway.
             Fatture e rate non si cancellano mai; i documenti che il servizio non restituisce più vengono segnalati.

@@ -12,6 +12,7 @@ import {
 } from '../../../components/form';
 import { ClientsIcon, ContractIcon, FunnelIcon, PlusIcon } from '../../../components/icons';
 import { CounterpartyInvoices, counterpartyInvoicesQuery } from '../../../components/invoice-table';
+import { contactEmailCell } from '../../../components/fic-email';
 import { CounterpartyEmails } from '../../../components/outbound-emails';
 import { ButtonLink, Card, type Column, DataList, DataTable, EmptyState, Notice, PageHeader, Pill } from '../../../components/ui';
 import { WorkPage } from '../../../components/work-page';
@@ -79,7 +80,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
               { label: 'Codice fiscale', value: client.taxCode },
               { label: 'Codice SDI', value: client.sdiCode },
               { label: 'PEC', value: client.pec },
-              { label: 'Email', value: client.email && <a href={`mailto:${client.email}`}>{client.email}</a> },
+              { label: 'Email', value: contactEmailCell(client.email, client.ficEmail) },
               { label: 'Telefono', value: client.phone && <a href={`tel:${client.phone}`}>{client.phone}</a> },
               { label: 'Indirizzo', value: addressLine(client) },
               { label: 'Paese', value: client.country },

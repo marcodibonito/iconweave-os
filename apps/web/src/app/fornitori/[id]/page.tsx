@@ -14,6 +14,7 @@ import { SummaryNote, SummaryTable } from '../../../components/commissions';
 import { CounterpartyInvoices, counterpartyInvoicesQuery } from '../../../components/invoice-table';
 import { BadgeIcon, CommissionIcon, FunnelIcon, PlusIcon, RepeatIcon, SupplierIcon } from '../../../components/icons';
 import { ButtonLink, Card, type Column, DataList, DataTable, EmptyState, IconTile, Notice, PageHeader, Pill } from '../../../components/ui';
+import { contactEmailCell } from '../../../components/fic-email';
 import { CounterpartyEmails } from '../../../components/outbound-emails';
 import { WorkPage } from '../../../components/work-page';
 import { type ApiRead, apiGet } from '../../../lib/api-data';
@@ -89,7 +90,7 @@ export default async function SupplierPage({ params, searchParams }: { params: P
             items={[
               { label: 'Partita IVA', value: supplier.vatNumber },
               { label: 'Codice fiscale', value: supplier.taxCode },
-              { label: 'Email', value: supplier.email && <a href={`mailto:${supplier.email}`}>{supplier.email}</a> },
+              { label: 'Email', value: contactEmailCell(supplier.email, supplier.ficEmail) },
               { label: 'Telefono', value: supplier.phone && <a href={`tel:${supplier.phone}`}>{supplier.phone}</a> },
               { label: 'Inserito il', value: formatDay(supplier.createdAt) },
             ]}

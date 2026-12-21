@@ -42,6 +42,7 @@ export function toClientResponse(row: ClientRow): ClientResponse {
     country: row.country,
     status: row.status as ClientStatus,
     ficClientId: row.ficClientId,
+    ficEmail: row.ficEmail,
     createdAt: iso(row.createdAt),
     updatedAt: iso(row.updatedAt),
   };

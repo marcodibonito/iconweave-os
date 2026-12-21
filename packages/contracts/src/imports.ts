@@ -73,6 +73,16 @@ export const IMPORT_WARNING_CODES = [
   'PAYMENT_ACCOUNTS_NOT_READ',
   /** Categorie delle spese non lette (permesso mancante o errore): i documenti sono importati, le categorie restano quelle di prima. */
   'EXPENSE_CATEGORIES_NOT_READ',
+  /** Indirizzi dei clienti non letti (permesso mancante o errore): i documenti sono importati, l'anagrafica resta com'è. */
+  'CLIENT_EMAILS_NOT_READ',
+  /** Indirizzi dei fornitori non letti (permesso mancante o errore): i documenti sono importati, l'anagrafica resta com'è. */
+  'SUPPLIER_EMAILS_NOT_READ',
+  /** Quante anagrafiche restano senza email perché il testo in Fatture in Cloud non è un indirizzo. */
+  'CONTACT_EMAIL_INVALID',
+  /** Quante restano senza email perché in Fatture in Cloud ce n'è più di una nello stesso campo. */
+  'CONTACT_EMAIL_MULTIPLE',
+  /** Quante restano senza email perché in Fatture in Cloud c'è solo la PEC, che non si usa per scrivere. */
+  'CONTACT_EMAIL_ONLY_CERTIFIED',
 ] as const;
 export type ImportWarningCode = (typeof IMPORT_WARNING_CODES)[number];
 
@@ -95,6 +105,8 @@ export interface ImportCounts {
   deadlinesCreated: number;
   deadlinesClosed: number;
   deadlinesCancelled: number;
+  /** Email di clienti e fornitori riempite dall'anagrafica di Fatture in Cloud (solo dove mancavano). */
+  emailsFilled: number;
 }
 
 export interface ImportRunResponse {
@@ -116,6 +128,8 @@ export interface ImportRunResponse {
   startedAt: string | null;
   finishedAt: string | null;
   counts: ImportCounts;
+  /** Vero se ha letto per intero l'elenco dei clienti di Fatture in Cloud con i loro indirizzi (falso prima della puntata 102). */
+  clientEmailsRead: boolean;
   warnings: ImportWarning[];
 }
 
@@ -151,6 +165,8 @@ export interface FicConnectionResponse {
   resource: string;
   agentKey: string;
   permission: { allowed: boolean; checks: ImportPermissionCheck[] };
+  /** Letture facoltative dell'anagrafica (email di clienti e fornitori): se mancano, le fatture si importano lo stesso. */
+  optionalChecks: ImportPermissionCheck[];
   configured: 'yes' | 'no' | 'unknown';
   lastRun: ImportRunResponse | null;
   activeRun: ImportRunResponse | null;
@@ -186,6 +202,10 @@ export const FIC_RESOURCE = 'fic:azienda-configurata';
 export const FIC_AGENT_KEY = 'cfo';
 /** Letture usate dall'importazione: le capability da concedere. */
 export const FIC_IMPORT_OPERATIONS = ['fic.issued_invoices.list', 'fic.received_invoices.list'] as const;
+/** Letture facoltative dell'anagrafica (puntata 102): riempiono le email che mancano, dopo i documenti. */
+export const FIC_CONTACT_OPERATIONS = { clients: 'fic.clients.list', suppliers: 'fic.suppliers.list' } as const;
+/** Permesso che ciascuna chiede al token di Fatture in Cloud. */
+export const FIC_CONTACT_SCOPES = { 'fic.clients.list': 'entity.clients:r', 'fic.suppliers.list': 'entity.suppliers:r' } as const;
 
 /**
  * Un'esecuzione in corso senza segni di vita da questo tempo si considera abbandonata (worker fermato): il nuovo

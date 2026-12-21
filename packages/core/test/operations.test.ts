@@ -47,6 +47,8 @@ describe('registro delle operazioni', () => {
       'fic.received_invoices.list': 'L0 read',
       'fic.payment_accounts.list': 'L0 read',
       'fic.received_document_categories.list': 'L0 read',
+      'fic.clients.list': 'L0 read',
+      'fic.suppliers.list': 'L0 read',
       'fic.document.get': 'L0 read',
       'fic.issued_invoice.payment.update': 'L2 effect',
       'fic.received_invoice.payment.update': 'L2 effect',

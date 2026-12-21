@@ -25,6 +25,10 @@ export interface FakeFicRequest {
 }
 
 export type FakeFicCollection = 'issued' | 'received';
+export type FakeFicEntityKind = 'clients' | 'suppliers';
+
+/** Campi dell'elenco predefinito (`basic`): l'email e la PEC non ci sono, vanno chieste con `fields`. */
+const ENTITY_BASIC_FIELDS = ['id', 'code', 'name', 'type', 'vat_number', 'tax_code'];
 
 const ISSUED_TYPES = ['invoice', 'quote', 'proforma', 'receipt', 'delivery_note', 'credit_note', 'order', 'work_report',
   'supplier_order', 'self_own_invoice', 'self_supplier_invoice'];
@@ -43,6 +47,12 @@ export class FakeFattureInCloud {
   paymentAccounts: Array<Record<string, unknown>> = [];
   /** Categorie dei documenti ricevuti (`info/received_document_categories`): testi come li dà il servizio. */
   expenseCategories: unknown[] = [];
+  /** Anagrafica (`entities/clients`, `entities/suppliers`): elementi come li dà il servizio, con tutti i campi. */
+  readonly entities: Record<FakeFicEntityKind, unknown[]> = { clients: [], suppliers: [] };
+  /** Permessi `entity.*:r` che mancano al token: quell'elenco risponde 403. */
+  readonly missingEntityScopes = new Set<FakeFicEntityKind>();
+  /** Risposta al posto di quella normale per una pagina dell'anagrafica (null ⇒ quella normale). */
+  entityResponse: ((kind: FakeFicEntityKind, page: number) => { status: number; body?: unknown; retryAfter?: string } | null) | null = null;
   /** Corpi dei `PUT` ricevuti, come testo, in ordine. */
   readonly writes: Array<{ collection: FakeFicCollection; id: number; body: string }> = [];
   private readonly queue: FakeFicBehaviour[] = [];
@@ -159,6 +169,20 @@ export class FakeFattureInCloud {
       return json(200, { data: this.expenseCategories });
     }
     if (!readToken) return apiError(403, 'Insufficient scope');
+    const entity = /^\/c\/([^/]+)\/entities\/(clients|suppliers)$/.exec(url.pathname);
+    if (entity) {
+      if (entity[1] !== this.credentials.companyId) return apiError(401, 'Unauthorized company');
+      if (method !== 'GET') return apiError(405, 'Method not allowed');
+      const kind = entity[2] as FakeFicEntityKind;
+      if (this.missingEntityScopes.has(kind)) return apiError(403, 'Insufficient scope');
+      const forced = this.entityResponse?.(kind, Number(url.searchParams.get('page') ?? '1'));
+      if (forced) return json(forced.status, forced.body ?? { error: {} }, forced.retryAfter ? { 'retry-after': forced.retryAfter } : {});
+      const fields = url.searchParams.get('fields')?.split(',') ?? ENTITY_BASIC_FIELDS;
+      const items = this.entities[kind].map((item) =>
+        typeof item === 'object' && item !== null ? Object.fromEntries(Object.entries(item).filter(([key]) => fields.includes(key))) : item,
+      );
+      return this.paginated(url, items);
+    }
     const match = /^\/c\/([^/]+)\/(issued_documents|received_documents)$/.exec(url.pathname);
     if (!match) return apiError(404, 'Not found');
     if (match[1] !== this.credentials.companyId) return apiError(401, 'Unauthorized company');
@@ -167,11 +191,6 @@ export class FakeFattureInCloud {
     const type = url.searchParams.get('type');
     if (!type || !(collection === 'issued' ? ISSUED_TYPES : RECEIVED_TYPES).includes(type)) {
       return apiError(422, 'The type field is required');
-    }
-    const page = Number(url.searchParams.get('page') ?? '1');
-    const perPage = Number(url.searchParams.get('per_page') ?? '5');
-    if (!Number.isInteger(page) || page < 1 || !Number.isInteger(perPage) || perPage < 1 || perPage > 100) {
-      return apiError(422, 'Invalid pagination');
     }
     let items = this.documents[collection].filter((document) => document.type === type);
     const q = url.searchParams.get('q');
@@ -187,6 +206,15 @@ export class FakeFattureInCloud {
         String(a.created_at).localeCompare(String(b.created_at)) ||
         Number(a.id) - Number(b.id),
     );
+    return this.paginated(url, items);
+  }
+
+  private paginated(url: URL, items: readonly unknown[]): Response {
+    const page = Number(url.searchParams.get('page') ?? '1');
+    const perPage = Number(url.searchParams.get('per_page') ?? '5');
+    if (!Number.isInteger(page) || page < 1 || !Number.isInteger(perPage) || perPage < 1 || perPage > 100) {
+      return apiError(422, 'Invalid pagination');
+    }
     const total = items.length;
     const lastPage = Math.max(1, Math.ceil(total / perPage));
     const data = items.slice((page - 1) * perPage, page * perPage);

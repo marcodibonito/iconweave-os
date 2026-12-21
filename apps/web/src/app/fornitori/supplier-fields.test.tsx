@@ -16,6 +16,7 @@ const agent: SupplierResponse = {
   phone: null,
   status: 'active',
   ficSupplierId: null,
+  ficEmail: null,
   createdAt: '2026-11-13T08:00:00.000Z',
   updatedAt: '2026-11-13T08:00:00.000Z',
 };

@@ -1,6 +1,7 @@
 import { MAIL_RESOURCE, OUTBOUND_MAIL_OPERATION, type PaymentReminderCandidatesResponse } from '@iconweave/contracts';
 import Link from 'next/link';
 import { DataAgeBanner } from '../../../components/data-age';
+import { MissingAddressNotice } from '../../../components/fic-email';
 import { MailIcon } from '../../../components/icons';
 import { MailTabs } from '../../../components/mail';
 import { PermissionLine } from '../../../components/outbound-emails';
@@ -77,6 +78,8 @@ export default async function RemindersPage({ searchParams }: { searchParams: Pr
             {item.message}
           </Notice>
         ))}
+
+      <MissingAddressNotice withoutAddress={data.withoutAddress} />
 
       <div className="grid">
         <Card title="Prima di preparare" className="span-12">

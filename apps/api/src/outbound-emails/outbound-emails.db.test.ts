@@ -14,7 +14,7 @@ import type {
 } from '@iconweave/contracts';
 import { MAIL_RESOURCE } from '@iconweave/contracts';
 import { DEFAULT_PAYMENT_REMINDER_TEMPLATE } from '@iconweave/core';
-import { checkOutboundEmailSend, sql } from '@iconweave/database';
+import { applyFicContactEmails, checkOutboundEmailSend, sql } from '@iconweave/database';
 import { approvedActionRequest, changePolicy, currentPolicy, GMAIL_PROVIDER_NAME, GmailSendProvider, ToolGateway } from '@iconweave/integrations';
 import { FakeGmail, presentIfQueuedForTests } from '@iconweave/integrations/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -400,6 +400,7 @@ describe('solleciti di pagamento', () => {
       sentRecently: false,
     });
     expect(body.items.find((i) => i.clientId === senzaIndirizzo)).toMatchObject({ recipient: null, remindable: false, notRemindableReason: 'NO_ADDRESS' });
+    expect(body.withoutAddress).toEqual({ count: 1, clientEmailsReadAt: null });
     // l'altra azienda non vede i clienti di A
     expect((await api<PaymentReminderCandidatesResponse>('/payment-reminders/candidates', { session: h.sessionB })).body.items).toEqual([]);
   });
@@ -477,6 +478,35 @@ describe('solleciti di pagamento', () => {
     await decide(created.approvalId, 'reject', { reason: 'Aspettiamo' });
     const third = await api<PaymentReminderPrepareResponse>('/payment-reminders', { body: { clientIds: [verdi] } });
     expect(third.body.results[0]?.outcome).toBe('created');
+  });
+
+  it('indirizzo riempito da Fatture in Cloud (puntata 102): il cliente diventa sollecitabile e nasce la richiesta di consenso, senza invii', async () => {
+    const { id: runId } = await one<{ id: string }>(sql`insert into import_runs (organization_id, source, trigger, requested_at)
+      values (${h.organizationA}, 'fatture_in_cloud', 'schedule', ${NOW}) returning id`);
+    await h.db.execute(sql`update import_runs set status = 'running', started_at = ${NOW}, heartbeat_at = ${NOW}, window_from = '2025-01-01',
+      window_to = '2026-11-13', executor = 'prova' where id = ${runId}`);
+    await h.db.execute(sql`update import_runs set status = 'completed', finished_at = ${NOW}, client_emails_read = true where id = ${runId}`);
+    await h.db.execute(sql`update clients set fic_client_id = 'FIC-SP' where id = ${senzaIndirizzo}`);
+    const before = (await api<PaymentReminderCandidatesResponse>('/payment-reminders/candidates')).body;
+    expect(before.withoutAddress).toEqual({ count: 1, clientEmailsReadAt: new Date(NOW).toISOString() });
+    await applyFicContactEmails(h.db, {
+      organizationId: h.organizationA,
+      kind: 'clients',
+      contacts: [{ ficId: 'FIC-SP', email: 'Conti@SenzaPosta.example', hasCertifiedEmail: false }],
+      now: NOW,
+    });
+    const after = (await api<PaymentReminderCandidatesResponse>('/payment-reminders/candidates')).body;
+    expect(after.withoutAddress.count).toBe(0);
+    expect(after.items.find((i) => i.clientId === senzaIndirizzo)).toMatchObject({ remindable: true, recipient: { address: 'conti@senzaposta.example', source: 'client' } });
+    const [result] = (await api<PaymentReminderPrepareResponse>('/payment-reminders', { body: { clientIds: [senzaIndirizzo] } })).body.results;
+    expect(result).toMatchObject({ outcome: 'created', email: { to: 'conti@senzaposta.example', state: { code: 'awaiting_approval' } } });
+    expect(await count('external_action_ledger')).toBe(0);
+    // Scheda: provenienza in sola lettura, mai accettata dalle richieste
+    expect((await api(`/clients/${senzaIndirizzo}`)).body).toMatchObject({ email: 'conti@senzaposta.example', ficEmail: 'conti@senzaposta.example' });
+    const patch = { method: 'PATCH', body: { ficEmail: 'altro@x.example' } };
+    expect((await api(`/clients/${senzaIndirizzo}`, patch)).status).toBe(400);
+    expect((await api(`/suppliers/${supplier}`, patch)).status).toBe(400);
+    expect((await api(`/suppliers/${supplier}`)).body).toMatchObject({ ficEmail: null });
   });
 });
 

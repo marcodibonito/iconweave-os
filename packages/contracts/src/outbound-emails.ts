@@ -633,6 +633,11 @@ export interface PaymentReminderCandidatesResponse {
    * in Cloud (il cruscotto li conta; un sollecito no, finché il documento non torna).
    */
   excluded: { otherCurrencyInstallments: number; missingDocumentInstallments: number };
+  /**
+   * Candidati senza nessun indirizzo, e quando Fatture in Cloud ha dato per l'ultima volta l'elenco intero dei clienti con
+   * i loro indirizzi: null ⇒ mai letto, quindi non si sa se lì ci sono.
+   */
+  withoutAddress: { count: number; clientEmailsReadAt: string | null };
 }
 
 export interface PaymentReminderPreviewResponse {

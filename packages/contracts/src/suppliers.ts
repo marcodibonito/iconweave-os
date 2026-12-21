@@ -85,6 +85,8 @@ export interface SupplierResponse {
   phone: string | null;
   status: SupplierStatus;
   ficSupplierId: string | null;
+  /** Ultimo indirizzo valido letto da Fatture in Cloud (solo lettura: lo scrive l'importazione). */
+  ficEmail: string | null;
   createdAt: string;
   updatedAt: string;
 }

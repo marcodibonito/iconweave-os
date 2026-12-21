@@ -124,6 +124,8 @@ export interface ClientResponse {
   country: string;
   status: ClientStatus;
   ficClientId: string | null;
+  /** Ultimo indirizzo valido letto da Fatture in Cloud (solo lettura: lo scrive l'importazione). */
+  ficEmail: string | null;
   createdAt: string;
   updatedAt: string;
 }

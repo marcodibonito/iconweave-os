@@ -20,6 +20,7 @@ export const emptyCounts = (): ImportCounts => ({
   deadlinesCreated: 0,
   deadlinesClosed: 0,
   deadlinesCancelled: 0,
+  emailsFilled: 0,
 });
 
 /** Avvisi tenuti per esteso; oltre, solo contati (`WARNINGS_TRUNCATED`). */

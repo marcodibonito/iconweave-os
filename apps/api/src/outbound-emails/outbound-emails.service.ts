@@ -1065,6 +1065,9 @@ export class OutboundEmailsService {
     });
     items.sort((a, b) => b.maxDaysOverdue - a.maxDaysOverdue || a.clientName.localeCompare(b.clientName, 'it'));
     const { inUse } = await this.templateVersions(this.db, org);
+    const [read] = await this.db.execute<{ at: string | Date | null }>(sql`
+      select max(finished_at) as at from import_runs
+      where organization_id = ${org} and source = 'fatture_in_cloud' and status = 'completed' and client_emails_read`);
     return {
       today,
       items,
@@ -1072,6 +1075,10 @@ export class OutboundEmailsService {
       templateVersion: inUse?.version ?? null,
       permission: await this.permission(org, 'payment_reminder'),
       excluded,
+      withoutAddress: {
+        count: items.filter((item) => item.recipient === null).length,
+        clientEmailsReadAt: read?.at ? new Date(read.at).toISOString() : null,
+      },
     };
   }
 
