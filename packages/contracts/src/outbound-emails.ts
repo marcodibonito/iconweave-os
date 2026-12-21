@@ -586,6 +586,20 @@ export interface PaymentReminderRecipient {
   contactId: string | null;
 }
 
+/**
+ * Quanto la banca copre le scadenze di un cliente, la peggiore tra le sue rate (copia di `DueCoverage` di core): su tutti
+ * i conti attivi, dal giorno della scadenza in poi e senza buchi. Dice solo che cosa si può vedere, non se ha pagato.
+ */
+export interface ReminderBankCoverage {
+  /** `not_covered`: su almeno un conto manca il giorno della scadenza o quello dopo. */
+  state: 'no_account' | 'not_covered' | 'covered_until';
+  dueDate: string | null;
+  /** Solo con `covered_until`: ultimo giorno che si vede su tutti i conti. */
+  coveredUntil: string | null;
+  /** `coveredUntil` è lontano più della soglia degli estratti vecchi. */
+  stale: boolean;
+}
+
 export interface PaymentReminderCandidate {
   clientId: string;
   clientName: string;
@@ -606,6 +620,9 @@ export interface PaymentReminderCandidate {
   lastSentReminder: { id: string; sentAt: string } | null;
   /** Vero se l'ultimo invio è entro `PAYMENT_REMINDER_RECENT_DAYS`. */
   sentRecently: boolean;
+  bankCoverage: ReminderBankCoverage;
+  /** Proposte di abbinamento non ancora confermate che riguardano le sue rate, le stesse della riconciliazione. */
+  possiblePayments: number;
 }
 
 /** Un sollecito inviato da meno di questi giorni si segnala nell'elenco (non blocca). */
@@ -631,9 +648,12 @@ export interface PaymentReminderCandidatesResponse {
   permission: SendPermission;
   /**
    * Rate scadute escluse dai solleciti, solo contate: in altre valute, oppure di documenti non più presenti in Fatture
-   * in Cloud (il cruscotto li conta; un sollecito no, finché il documento non torna).
+   * in Cloud (il cruscotto li conta; un sollecito no, finché il documento non torna). `matchedAtBankInstallments`: quelle
+   * che si solleciterebbero ma hanno un abbinamento bancario confermato, anche parziale.
    */
-  excluded: { otherCurrencyInstallments: number; missingDocumentInstallments: number };
+  excluded: { otherCurrencyInstallments: number; missingDocumentInstallments: number; matchedAtBankInstallments: number };
+  /** La ricerca delle proposte si è fermata al tetto: `possiblePayments` a zero non vuol dire che non ce ne siano. */
+  possiblePaymentsIncomplete: boolean;
   /**
    * Candidati senza nessun indirizzo, dallo scaduto più alto, e quando Fatture in Cloud ha dato per l'ultima volta l'elenco
    * intero dei clienti con i loro indirizzi: null ⇒ mai letto, quindi non si sa se lì ci sono.

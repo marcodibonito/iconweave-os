@@ -1,9 +1,11 @@
 import type { BankAccountResponse, BankStatementFormat, ListResponse } from '@iconweave/contracts';
 import Link from 'next/link';
+import { BankUploadCoverage } from '../../../components/bank-coverage';
 import { BankUploadForm } from '../../../components/bank-upload-form';
 import { Card, Notice, PageHeader } from '../../../components/ui';
 import { WorkPage } from '../../../components/work-page';
 import { apiGet } from '../../../lib/api-data';
+import { getBankCoverage } from '../../../lib/bank-coverage-data';
 import { BANK_UPLOAD_NOTICE } from '../../../lib/bank-labels';
 import { LOOKUP_LIMIT, type SearchParams } from '../../../lib/list-params';
 import { requireOwner } from '../../../lib/session';
@@ -24,7 +26,10 @@ export default async function UploadStatementPage({ searchParams }: { searchPara
   const requestedAccount = first(query.conto);
   const owner = await requireOwner();
   if (!owner) return <ServiceUnavailable retryHref={HREF} />;
-  const accounts = await apiGet<ListResponse<BankAccountResponse>>(`/bank-accounts?active=true&limit=${LOOKUP_LIMIT}`);
+  const [accounts, coverage] = await Promise.all([
+    apiGet<ListResponse<BankAccountResponse>>(`/bank-accounts?active=true&limit=${LOOKUP_LIMIT}`),
+    getBankCoverage(),
+  ]);
   if (accounts.kind === 'unreachable' || accounts.kind === 'not-found') return <ServiceUnavailable retryHref={HREF} />;
   const active = accounts.kind === 'ok' ? accounts.data.items : [];
   const initialAccountId = active.some((account) => account.id === requestedAccount) ? (requestedAccount ?? null) : null;
@@ -38,6 +43,7 @@ export default async function UploadStatementPage({ searchParams }: { searchPara
         </Notice>
       )}
       <Card>
+        <BankUploadCoverage coverage={coverage} />
         <BankUploadForm action={uploadBankStatement} accounts={active} initialFormat={initialFormat} initialAccountId={initialAccountId} />
         <p className="ui-form-note">
           <Link href="/banca/caricamenti">Caricamenti di prima</Link>

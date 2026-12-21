@@ -53,6 +53,8 @@ export * from './opportunity-outcome.js';
 export * from './outbound-emails.js';
 export * from './outbound-recipients.js';
 export * from './payment-matches.js';
+export * from './payment-match-proposals.js';
+export * from './bank-coverage.js';
 export * from './fic-payments.js';
 export * from './fic-contacts.js';
 export * from './expenses.js';

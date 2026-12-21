@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { type ProposalMailInput, type ProposalMailUnit, proposalContentHash, proposalValidityExpired, romeDate } from '@iconweave/core';
 import { type SQL, sql } from 'drizzle-orm';
 import type { Database } from './index.js';
+import { installmentMatchedAtBankSql } from './payment-matches.js';
 
 // Email in uscita: indirizzi dell'anagrafica e controllo del destinatario prima dell'invio. Il controllo lo usa il
 // Tool Gateway (condizione dell'operazione `mail.message.send`) nella transazione della prenotazione, prima del
@@ -27,6 +28,8 @@ export const OUTBOUND_SEND_BLOCK_CODES = {
   mismatch: 'OUTBOUND_EMAIL_MISMATCH',
   recipient: 'RECIPIENT_NOT_IN_REGISTRY',
   installments: 'REMINDER_INSTALLMENTS_CHANGED',
+  // la rata è ancora aperta in Fatture in Cloud ma abbinata a un movimento: il rimedio è diverso, quindi un codice suo
+  installmentsMatched: 'REMINDER_INSTALLMENTS_MATCHED_AT_BANK',
   // email di una versione dell'offerta (migrazione 0030)
   proposalNotPending: 'PROPOSAL_NOT_PENDING',
   proposalChanged: 'PROPOSAL_CONTENT_CHANGED',
@@ -200,7 +203,8 @@ export const OPEN_OPPORTUNITY_STAGE_CODES: readonly string[] = ['open', 'proposa
 /**
  * Condizione d'invio di un'email in uscita: l'email registrata per l'azione logica esiste, il payload è il suo
  * contenuto e il destinatario è ancora l'indirizzo del record in anagrafica. Per un sollecito, anche le rate elencate
- * devono essere ancora da pagare (nessuna pagata, stornata o rimossa nel frattempo).
+ * devono essere ancora da pagare: nessuna pagata, stornata o rimossa nel frattempo, nessuna abbinata a un movimento della
+ * banca.
  */
 export async function checkOutboundEmailSend(
   executor: OutboundEmailExecutor,
@@ -258,16 +262,24 @@ export async function checkOutboundEmailSend(
     };
   }
   if (email.origin === 'payment_reminder') {
-    const changed = await executor.execute<{ n: number }>(sql`
-      select count(*)::int as n from outbound_email_items x
+    const [now] = await executor.execute<{ changed: number; matched: number }>(sql`
+      select count(*) filter (where p.status <> 'not_paid' or p.removed_at is not null)::int as changed,
+        count(*) filter (where ${installmentMatchedAtBankSql('p')})::int as matched
+      from outbound_email_items x
       join invoice_payments p on p.organization_id = x.organization_id and p.id = x.invoice_payment_id
-      where x.organization_id = ${organizationId} and x.outbound_email_id = ${email.id}
-        and (p.status <> 'not_paid' or p.removed_at is not null)`);
-    if ((changed[0]?.n ?? 0) > 0) {
+      where x.organization_id = ${organizationId} and x.outbound_email_id = ${email.id}`);
+    if ((now?.changed ?? 0) > 0) {
       return {
         ok: false,
         code: OUTBOUND_SEND_BLOCK_CODES.installments,
         reason: 'Una o più rate del sollecito risultano ora pagate, stornate o non più presenti: il sollecito non parte. Preparane uno nuovo.',
+      };
+    }
+    if ((now?.matched ?? 0) > 0) {
+      return {
+        ok: false,
+        code: OUTBOUND_SEND_BLOCK_CODES.installmentsMatched,
+        reason: 'Una o più rate del sollecito risultano ora abbinate a un movimento della banca: il sollecito non parte.',
       };
     }
   }

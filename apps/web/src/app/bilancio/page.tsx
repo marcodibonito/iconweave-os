@@ -1,13 +1,15 @@
 // Bilancio gestionale (puntata 60): competenza, cassa, saldi a fine mese, crediti e debiti aperti e confronto con l'anno
 // prima, tutto calcolato dall'API (`GET /management-accounts?year=AAAA`, codice deterministico sui dati registrati, mai
 // salvato). La pagina mostra i numeri come arrivano, con i rimandi agli elenchi da cui vengono; nessun calcolo qui.
-import type { ConnectionsResponse, ManagementAccountsResponse } from '@iconweave/contracts';
+import type { BankCoverageResponse, ConnectionsResponse, ManagementAccountsResponse } from '@iconweave/contracts';
 import Link from 'next/link';
+import { BankCoverageBanner } from '../../components/bank-coverage';
 import { DataAgeBanner } from '../../components/data-age';
 import { ManagementSections } from '../../components/management-accounts';
 import { buttonClass, Notice, PageHeader } from '../../components/ui';
 import { WorkPage } from '../../components/work-page';
 import { apiGet } from '../../lib/api-data';
+import { getBankCoverage } from '../../lib/bank-coverage-data';
 import { getConnections } from '../../lib/connection-data';
 import { formatDate, formatDateTime } from '../../lib/format';
 import type { SearchParams } from '../../lib/list-params';
@@ -23,9 +25,10 @@ export default async function ManagementAccountsPage({ searchParams }: { searchP
   if (!owner) return <ServiceUnavailable retryHref={MANAGEMENT_BASE} />;
   const year = readManagementYear(await searchParams);
   const retry = year === null ? MANAGEMENT_BASE : `${MANAGEMENT_BASE}?anno=${year}`;
-  const [result, connections] = await Promise.all([
+  const [result, connections, coverage] = await Promise.all([
     apiGet<ManagementAccountsResponse>(`/management-accounts${year === null ? '' : `?year=${year}`}`),
     getConnections(),
+    getBankCoverage(),
   ]);
   if (result.kind === 'unreachable' || result.kind === 'not-found') return <ServiceUnavailable retryHref={retry} />;
   if (result.kind === 'error') {
@@ -35,14 +38,23 @@ export default async function ManagementAccountsPage({ searchParams }: { searchP
       </WorkPage>
     );
   }
-  return <ManagementAccountsView data={result.data} connections={connections} />;
+  return <ManagementAccountsView data={result.data} connections={connections} coverage={coverage} />;
 }
 
 /** Il bilancio dell’anno: avvertenza fuori dalle schede, poi le sei sezioni comprimibili (chiuse all'apertura). */
-function ManagementAccountsView({ data, connections }: { data: ManagementAccountsResponse; connections: ConnectionsResponse | null }) {
+function ManagementAccountsView({
+  data,
+  connections,
+  coverage,
+}: {
+  data: ManagementAccountsResponse;
+  connections: ConnectionsResponse | null;
+  coverage: BankCoverageResponse | null;
+}) {
   return (
     <WorkPage section="bilancio" header={<Header data={data} />}>
       <DataAgeBanner connections={connections} area="accounts" />
+      <BankCoverageBanner coverage={coverage} area="accounts" />
       <Notice tone="info">
         {data.disclaimer}. {MANAGEMENT_NOTE}
       </Notice>

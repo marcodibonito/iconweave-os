@@ -1,4 +1,5 @@
 import type { BankAccountResponse, ListResponse, PaymentMatchProposalListResponse, PaymentMatchSummaryResponse } from '@iconweave/contracts';
+import { BankCoverageBanner } from '../../../components/bank-coverage';
 import { FilterForm } from '../../../components/governance';
 import { BankIcon } from '../../../components/icons';
 import { ProposalSelection } from '../../../components/payment-match-batch';
@@ -6,6 +7,7 @@ import { MatchSummary, matchProposalColumns, proposalRowClass } from '../../../c
 import { ButtonLink, Card, DataTable, EmptyState, Notice, PageHeader, Pagination } from '../../../components/ui';
 import { WorkPage } from '../../../components/work-page';
 import { apiGet } from '../../../lib/api-data';
+import { getBankCoverage } from '../../../lib/bank-coverage-data';
 import { accountLabel } from '../../../lib/bank-labels';
 import { paymentMatchProposalFilters } from '../../../lib/bank-params';
 import { PAYMENT_MATCH_CONFIDENCES } from '@iconweave/contracts';
@@ -33,10 +35,11 @@ export default async function PaymentMatchesPage({ searchParams }: { searchParam
   const filters = paymentMatchProposalFilters(raw);
   const params = readListParams(raw, filters);
   const { verso, conto, dal, al, grado } = params.filters;
-  const [proposals, summary, accounts] = await Promise.all([
+  const [proposals, summary, accounts, coverage] = await Promise.all([
     apiGet<PaymentMatchProposalListResponse>(`/payment-matches/proposals${apiListQuery(params, filters)}`),
     apiGet<PaymentMatchSummaryResponse>('/payment-matches/summary'),
     apiGet<ListResponse<BankAccountResponse>>(`/bank-accounts?limit=${LOOKUP_LIMIT}`),
+    getBankCoverage(),
   ]);
   if (proposals.kind === 'unreachable' || proposals.kind === 'not-found') return <ServiceUnavailable retryHref={BASE} />;
   const accountList = accounts.kind === 'ok' ? accounts.data.items : [];
@@ -62,6 +65,7 @@ export default async function PaymentMatchesPage({ searchParams }: { searchParam
       }
     >
       {outcome && <Notice tone={outcome.tone}>{outcome.text}</Notice>}
+      <BankCoverageBanner coverage={coverage} area="matches" />
       <Notice tone="info">{MATCH_NOTE}</Notice>
       <Card title="Riepilogo">
         {summary.kind === 'ok' ? <MatchSummary summary={summary.data} /> : <Notice tone="error">Il riepilogo non si legge in questo momento.</Notice>}

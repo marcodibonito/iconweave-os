@@ -7,6 +7,7 @@ import type { PaymentReminderCandidate, PaymentReminderPreviewResponse } from '@
 import Link from 'next/link';
 import { useEffect, useId, useRef, useState, useTransition } from 'react';
 import { type PreviewResult, prepareReminders, previewReminder } from '../app/posta/invio-actions';
+import { MATCHES_HREF, POSSIBLE_PAYMENTS_INCOMPLETE, possiblePaymentsText, reminderBankWarning, reminderCoverageText } from '../lib/bank-coverage-labels';
 import { countLabel, formatAmount, formatDate, formatDateTime } from '../lib/format';
 import { isUuid, RECIPIENT_SOURCE } from '../lib/outbound-email-labels';
 import { ActionForm, FieldMessage, FormActions, SubmitButton, useFormResult } from './form';
@@ -219,6 +220,7 @@ export function ReminderPicker({
   selectable,
   allowSelectAll,
   dataWarning = null,
+  matchesIncomplete = false,
 }: {
   candidates: readonly PaymentReminderCandidate[];
   /** Falso se il modello non è confermato: nessuna scelta possibile. */
@@ -227,6 +229,8 @@ export function ReminderPicker({
   allowSelectAll: boolean;
   /** Fatture lette da tempo: la conferma ricorda che qualcuno può aver già pagato. */
   dataWarning?: string | null;
+  /** La ricerca delle entrate possibili si è fermata al tetto. */
+  matchesIncomplete?: boolean;
 }) {
   const names = Object.fromEntries(candidates.map((candidate) => [candidate.clientId, candidate.clientName]));
   return (
@@ -235,15 +239,18 @@ export function ReminderPicker({
       spec="paymentReminderPrepare"
       label="Prepara i solleciti scelti"
       confirm={(data) => {
-        const chosen = data.getAll('clientIds').map((value) => names[String(value)] ?? 'Cliente');
+        const ids = data.getAll('clientIds').map(String);
+        const chosen = ids.map((id) => names[id] ?? 'Cliente');
+        const warnings = [dataWarning, reminderBankWarning(candidates.filter((candidate) => ids.includes(candidate.clientId)))].filter((text) => text !== null);
         return {
           title: chosen.length === 1 ? 'Prepari il sollecito?' : `Prepari ${chosen.length} solleciti?`,
-          message: `Clienti scelti: ${chosen.join('; ')}. Per ciascuno nasce una richiesta di consenso con il testo esatto del modello in uso; niente parte finché non approvi, una richiesta alla volta.${dataWarning === null ? '' : ` ${dataWarning}`}`,
+          message: `Clienti scelti: ${chosen.join('; ')}. Per ciascuno nasce una richiesta di consenso con il testo esatto del modello in uso; niente parte finché non approvi, una richiesta alla volta.${warnings.map((text) => ` ${text}`).join('')}`,
           confirmLabel: chosen.length === 1 ? 'Prepara il sollecito' : 'Prepara i solleciti',
         };
       }}
     >
       <PickerBody candidates={candidates} selectable={selectable} allowSelectAll={allowSelectAll} />
+      {matchesIncomplete && <p className="card-note">{POSSIBLE_PAYMENTS_INCOMPLETE}</p>}
     </ActionForm>
   );
 }
@@ -288,6 +295,7 @@ function PickerBody({ candidates, selectable, allowSelectAll }: { candidates: re
         <ul className="em-pick">
           {candidates.map((candidate) => {
             const id = `sollecito-${candidate.clientId}`;
+            const possible = possiblePaymentsText(candidate);
             const on = checked.has(candidate.clientId) && candidate.remindable;
             return (
               <li key={candidate.clientId} className={cx('em-pick-row', 'em-pick-candidate', !candidate.remindable && 'em-pick-off')} data-checked={on}>
@@ -313,6 +321,15 @@ function PickerBody({ candidates, selectable, allowSelectAll }: { candidates: re
                     {candidate.recipient
                       ? `Andrebbe a ${candidate.recipient.address} (${RECIPIENT_SOURCE[candidate.recipient.source]})`
                       : 'Nessun indirizzo a cui mandarlo'}
+                  </span>
+                  <span className="em-pick-detail">
+                    {reminderCoverageText(candidate.bankCoverage)}
+                    {possible !== null && (
+                      <>
+                        {' '}
+                        <strong>{possible}</strong> <Link href={MATCHES_HREF}>Apri la riconciliazione</Link>
+                      </>
+                    )}
                   </span>
                   <CandidateStatus candidate={candidate} />
                 </span>

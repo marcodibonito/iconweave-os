@@ -131,5 +131,6 @@ Il prompt ottimizzato si scrive **prima** di eseguire l'operazione, non dopo. La
 | 101 | Le sei del mattino non sono mai arrivate | [it](it/puntata-101-letture-recuperate.md) | [en](en/episode-101-morning-reads-caught-up.md) | Scritta |
 | 102 | Diciannovemila euro e nessun indirizzo | [it](it/puntata-102-indirizzi-dei-clienti.md) | [en](en/episode-102-client-addresses.md) | Scritta |
 | 103 | Due indirizzi, un clic | [it](it/puntata-103-scegli-l-indirizzo.md) | [en](en/episode-103-pick-the-address.md) | Scritta |
+| 104 | E se avesse già pagato? | [it](it/puntata-104-estratti-conto-vecchi.md) | [en](en/episode-104-old-bank-statements.md) | Scritta |
 
 L'elenco delle puntate successive segue l'ordine dei passi di sviluppo e si aggiorna man mano.

@@ -194,6 +194,27 @@ export interface BankAccountResponse {
   updatedAt: string;
 }
 
+/** Fino a che giorno arrivano gli estratti di un conto attivo (copia di `BankAccountCoverage` di core). */
+export interface BankAccountCoverageResponse {
+  id: string;
+  name: string;
+  kind: BankAccountKind;
+  /** `stale` oltre `staleDays` giorni dall'ultimo coperto, `never` se nessun estratto è stato caricato. */
+  state: 'never' | 'fresh' | 'stale';
+  coveredUntil: string | null;
+  /** Giorni di calendario passati da `coveredUntil`. */
+  days: number | null;
+}
+
+/** `GET /bank-accounts/coverage`: solo i conti attivi, mai IBAN né importi. */
+export interface BankCoverageResponse {
+  /** Oggi a Roma. */
+  today: string;
+  /** Soglia in giorni, proposta e non approvata (`BANK_STATEMENT_STALE_DAYS` di core). */
+  staleDays: number;
+  accounts: BankAccountCoverageResponse[];
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // Caricamenti
 // ---------------------------------------------------------------------------------------------------------------

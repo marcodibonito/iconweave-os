@@ -55,7 +55,8 @@ export const accountColumns: ReadonlyArray<Column<BankAccountResponse>> = [
     numeric: true,
     cell: (account) => (account.lastStatement ? <BalanceAmount amount={account.lastStatement.closingBalance} /> : '—'),
   },
-  { header: 'Al', cell: (account) => (account.lastStatement ? formatDate(account.lastStatement.periodTo) : 'Nessun estratto') },
+  { header: 'Saldo al', cell: (account) => (account.lastStatement ? formatDate(account.lastStatement.periodTo) : '—') },
+  { header: 'Movimenti fino al', cell: (account) => (account.lastImport ? formatDate(account.lastImport.periodTo) : 'Nessun estratto') },
   { header: 'Movimenti', numeric: true, cell: (account) => String(account.transactionCount) },
   {
     header: 'Stato',
