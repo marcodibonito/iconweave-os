@@ -176,6 +176,16 @@ export async function readPaymentMatchMovements(
   return rows.map(toMovementRow);
 }
 
+/**
+ * Rata (alias) con almeno un abbinamento bancario confermato e non annullato, anche parziale: in banca risulta pagata,
+ * tutta o in parte, quindi non si sollecita (puntata 104). Unico predicato per elenco, anteprima, preparazione e invio.
+ */
+export const installmentMatchedAtBankSql = (alias: string): SQL =>
+  sql.raw(`exists (
+    select 1 from payment_match_allocations al
+    join payment_matches m on m.organization_id = al.organization_id and m.id = al.match_id and m.status = 'confirmed'
+    where al.organization_id = ${alias}.organization_id and al.invoice_payment_id = ${alias}.id)`);
+
 /** Somma assegnata a ogni rata negli abbinamenti confermati. */
 const installmentAllocatedJoin = sql.raw(`
   left join lateral (

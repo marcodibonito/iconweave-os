@@ -978,6 +978,22 @@ Stato: deciso dal proprietario.
   - Quando D04 sarà decisa, `POST /actions` riceverà le richieste degli agenti con il loro token e passerà dal Governor e
     dal Tool Gateway come ogni altra azione.
 
+## Copertura della banca e solleciti (21 dicembre 2026)
+
+Stato: realizzata (puntata 104); nessuna migrazione.
+
+- **Contesto.** I movimenti di Intesa si fermavano al 5 novembre e quattro delle cinque rate da incassare scadevano dopo, senza che
+  una pagina lo dicesse. Una rata già abbinata a un movimento, ma ancora aperta in Fatture in Cloud, si poteva sollecitare.
+- **Decisione.** Ogni conto attivo dice fino a che giorno arrivano gli estratti; oltre 30 giorni le pagine lo segnalano, senza
+  bloccare. Una rata con un abbinamento bancario confermato, anche parziale, non si sollecita, e il controllo si ripete all'invio.
+- **Conseguenze.**
+  - Per una scadenza conta il conto che si vede meno, a partire da quel giorno e senza buchi. Un conto attivo mai caricato rende ogni
+    scadenza non coperta: se non si usa più va disattivato.
+  - Il periodo di un CSV o Excel va dal primo all'ultimo movimento: il nuovo file va scaricato dall'ultimo giorno già coperto.
+  - Le proposte di abbinamento hanno una sola lettura, usata da riconciliazione e solleciti.
+  - I testi dicono che cosa si vede, mai se un cliente ha pagato.
+  - Da confermare: 30 giorni.
+
 ## Scelta tra gli indirizzi trovati (21 dicembre 2026)
 
 Stato: realizzata (puntata 103); migrazione 0082.

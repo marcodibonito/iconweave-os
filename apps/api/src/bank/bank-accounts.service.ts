@@ -1,7 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { BankAccountCreate, BankAccountListQuery, BankAccountResponse, BankAccountUpdate, ListResponse } from '@iconweave/contracts';
-import { checkIban } from '@iconweave/core';
-import { and, asc, count, eq, schema } from '@iconweave/database';
+import type { BankAccountCreate, BankAccountListQuery, BankAccountResponse, BankAccountUpdate, BankCoverageResponse, ListResponse } from '@iconweave/contracts';
+import { BANK_STATEMENT_STALE_DAYS, checkIban, romeDate } from '@iconweave/core';
+import { and, asc, count, eq, readBankCoverage, schema } from '@iconweave/database';
 import type { OwnerContext } from '../auth/auth.service.js';
 import { CLOCK, type Clock } from '../auth/clock.js';
 import { DomainError, notFound } from '../common/domain-error.js';
@@ -57,6 +57,13 @@ export class BankAccountsService {
       limit: query.limit,
       offset: query.offset,
     };
+  }
+
+  /** Conti attivi con l'ultimo giorno coperto dagli estratti caricati. */
+  async coverage(owner: OwnerContext): Promise<BankCoverageResponse> {
+    const today = romeDate(this.clock.now());
+    const accounts = await readBankCoverage(this.db, owner.organizationId, today);
+    return { today, staleDays: BANK_STATEMENT_STALE_DAYS, accounts: accounts.map(({ periods: _periods, ...account }) => account) };
   }
 
   async get(owner: OwnerContext, id: string): Promise<BankAccountResponse> {

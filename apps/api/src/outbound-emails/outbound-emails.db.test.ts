@@ -380,7 +380,7 @@ describe('solleciti di pagamento', () => {
     expect(body.today).toBe('2026-11-13');
     expect(body.templateVersion).toBe(2);
     expect(body.permission).toMatchObject({ agentKey: 'cfo', allowed: false, ruleCode: 'CAPABILITY_MISSING' });
-    expect(body.excluded).toEqual({ otherCurrencyInstallments: 1, missingDocumentInstallments: 1 });
+    expect(body.excluded).toEqual({ otherCurrencyInstallments: 1, missingDocumentInstallments: 1, matchedAtBankInstallments: 0 });
     // una rata pagata c'è, ma fuori dagli ultimi 12 mesi? No: pagata il 30/09/2026 ⇒ i pagamenti risultano registrati
     expect(body.dataQuality).toEqual([]);
     const verdiItem = body.items.find((i) => i.clientId === verdi);

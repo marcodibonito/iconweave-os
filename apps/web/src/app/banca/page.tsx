@@ -1,9 +1,11 @@
 import { BANK_ACCOUNT_KINDS, type BankAccountResponse, type ListResponse } from '@iconweave/contracts';
 import { accountColumns } from '../../components/bank';
+import { BankCoverageBanner } from '../../components/bank-coverage';
 import { BankIcon, PlusIcon } from '../../components/icons';
 import { ButtonLink, Card, DataTable, EmptyState, FilterLinks, Notice, PageHeader, Pagination, SearchBar } from '../../components/ui';
 import { WorkPage } from '../../components/work-page';
 import { apiGet } from '../../lib/api-data';
+import { getBankCoverage } from '../../lib/bank-coverage-data';
 import { BANK_ACCOUNT_KIND_GROUP } from '../../lib/bank-labels';
 import { ACCOUNT_FILTERS } from '../../lib/bank-params';
 import { apiListQuery, keepFields, listHref, listPagination, type ListParams, readListParams, type SearchParams } from '../../lib/list-params';
@@ -19,7 +21,10 @@ export default async function BankPage({ searchParams }: { searchParams: Promise
   const owner = await requireOwner();
   if (!owner) return <ServiceUnavailable retryHref={BASE} />;
   const params = readListParams(await searchParams, ACCOUNT_FILTERS);
-  const result = await apiGet<ListResponse<BankAccountResponse>>(`/bank-accounts${apiListQuery(params, ACCOUNT_FILTERS)}`);
+  const [result, coverage] = await Promise.all([
+    apiGet<ListResponse<BankAccountResponse>>(`/bank-accounts${apiListQuery(params, ACCOUNT_FILTERS)}`),
+    getBankCoverage(),
+  ]);
   if (result.kind === 'unreachable' || result.kind === 'not-found') return <ServiceUnavailable retryHref={BASE} />;
   const { stato, tipo } = params.filters;
   const filtered = Boolean(params.q || stato || tipo);
@@ -49,6 +54,7 @@ export default async function BankPage({ searchParams }: { searchParams: Promise
         />
       }
     >
+      <BankCoverageBanner coverage={coverage} area="bank" />
       <Card title="Conti">
         <div className="ui-toolbar">
           <SearchBar action={BASE} label="Cerca tra i conti" placeholder="Nome, IBAN o codice commerciante" value={params.q} keep={keepFields(params, params.filters)} />

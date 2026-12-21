@@ -2916,8 +2916,8 @@ collegamento, `withoutAddress` in `GET /payment-reminders/candidates`. Interfacc
 e fornitore, stato delle due letture in `/fatture/importazioni`, clienti senza indirizzo e che cosa fare in `/posta/solleciti`;
 `components/fic-email.tsx`, `lib/fic-email-labels.ts`; demo. I clienti con un indirizzo noto non diventano più candidati lead.
 Scelta dell'indirizzo (21/12/2026, Prompt 1 della puntata 103; osservato sul vero: senza email i due clienti con lo scaduto più alto;
-baseline sezioni 13 e 22, regole 1, 5 e 11; migrazione 0082 da applicare dal proprietario; demo e pagine vere non aperte nel
-browser, la scelta mai provata con un clic): la migrazione 0082 (nessuna tabella nuova: 98) aggiunge su `clients` e `suppliers`
+baseline sezioni 13 e 22, regole 1, 5 e 11; migrazione 0082 applicata, motivi letti sul vero il 21/12/2026; demo provata a 375 px,
+la scelta mai provata con un clic): la migrazione 0082 (nessuna tabella nuova: 98) aggiunge su `clients` e `suppliers`
 `fic_email_state` (`valid|multiple|invalid|only_certified|none`, null = mai letta) e `fic_email_options` (1–10 indirizzi validi e
 distinti, solo con `multiple`, funzione `fic_email_options_valid`), aggiornati a ogni lettura; la PEC non si salva. `readFicEmail`:
 lo stesso indirizzo ripetuto vale come uno solo, uno valido accanto ad altro testo resta `multiple`, nessuno valido ⇒ `invalid`.
@@ -2928,14 +2928,28 @@ API: `POST /clients/{id}/fic-email` e `POST /suppliers/{id}/fic-email` (`{addres
 (`#senza-indirizzo`), nessun indirizzo consigliato; filtro `?email=mancante` in `/clienti` e `/fornitori` con il motivo sotto il
 nome; `components/fic-email.tsx`, `app/clienti/fic-email-actions.ts`; demo. Il fornitore scarta un indirizzo tagliato dal tetto di
 1000 caratteri del campo.
+Copertura della banca e solleciti (21/12/2026, Prompt 1 della puntata 104; osservato sul vero: Intesa ferma al 5/11/2026 e PayPal al
+17/11, quattro rate su cinque scadute dopo; baseline sezione 36, regole 1, 2, 3 e 11; nessuna migrazione; demo e pagine vere non
+aperte nel browser): regole pure in `packages/core/src/bank-coverage-rules.ts`: `bankAccountCoverage` (`never|fresh|stale`, ultimo
+giorno coperto dai caricamenti, vecchio oltre `BANK_STATEMENT_STALE_DAYS` = 30, proposto) e `dueDateCoverage`/`worstDueCoverage`
+(`no_account|not_covered|covered_until`: dalla scadenza in poi, senza buchi, su tutti i conti attivi). Unica lettura
+`readBankCoverage`, API `GET /bank-accounts/coverage` (prima di `:id`, mai IBAN né importi). Solleciti: una rata con un abbinamento
+bancario confermato, anche parziale, non si sollecita (`installmentMatchedAtBankSql`, unico predicato per elenco, anteprima,
+preparazione e `checkOutboundEmailSend`, che blocca con `REMINDER_INSTALLMENTS_MATCHED_AT_BANK` senza consumare il consenso;
+contate in `excluded.matchedAtBankInstallments`); ogni candidato porta `bankCoverage` e `possiblePayments`, dalle stesse proposte
+della riconciliazione (`loadPaymentMatchProposals` in `packages/database/src/payment-match-proposals.ts`). Interfaccia: fascia non
+bloccante in `/posta/solleciti`, `/bilancio`, `/banca` e `/banca/riconciliazione`, con il giorno da cui scaricare il nuovo estratto
+(anche in `/banca/carica`), riga in «Da guardare» della Home, copertura per cliente e avvertenza nella conferma; i testi non dicono
+mai se un cliente ha pagato; `lib/bank-coverage-labels.ts`, `components/bank-coverage.tsx`; demo. Cruscotto, bilancio, briefing e dati
+dei modelli contano le rate abbinate come prima.
 Uso vero osservato nel database il 18/12/2026 (vale su ciò che i paragrafi sopra dicono «non ancora provato»): i cinque
 agenti hanno un modello locale su LM Studio (prima, in parte, ChatGPT con l'abbonamento), il battito è acceso a un'ora, 27
 rapporti completati (briefing, sera, CTO, commento del CFO, qualificazione, smistamento, bozza, stima, parere, rassegna,
 pianificazione dei compiti, aggiornamenti), avvisi Telegram veri di consenso, errore del calendario, domande e proposte dei
 compiti. Nessun rapporto pianificato, dossier, parere sull'iniziativa, valutazione del CEO sull'offerta, catena, delega o
 verbale.
-Prove: 5244 senza database (core 1210, governor 172, contratti 623, database 70, integrations 376, API 139, worker 216,
-interfaccia 2438), 2628 su PostgreSQL reale (database 1109, integrations 206, API 925, worker 388). Tutto il resto indicato qui
+Prove: 5265 senza database (core 1221, governor 172, contratti 623, database 70, integrations 376, API 139, worker 216,
+interfaccia 2448), 2634 su PostgreSQL reale (database 1109, integrations 206, API 931, worker 388). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

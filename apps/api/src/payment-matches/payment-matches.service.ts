@@ -24,7 +24,6 @@ import type {
 } from '@iconweave/contracts';
 import { PAYMENT_MATCH_INVALID_REASONS } from '@iconweave/contracts';
 import {
-  addDays,
   allocationBlockers,
   amountToCents,
   centsToAmount,
@@ -40,19 +39,18 @@ import {
   paymentMatchProposalKey,
   type PaymentMatchInvalidReason,
   paymentMatchWarnings,
-  proposePaymentMatches,
 } from '@iconweave/core';
 import {
   cancelPaymentMatch,
   countPaymentMatchInstallments,
   insertPaymentMatch,
   insertPaymentMatchDiscard,
+  loadPaymentMatchProposals,
   lockPaymentMatches,
   type PaymentMatchExecutor,
   type PaymentMatchInstallmentRow,
   type PaymentMatchMovementRow,
   readPaymentMatchAllocations,
-  readPaymentMatchDiscardKeys,
   readPaymentMatchHeads,
   readPaymentMatchInstallments,
   readPaymentMatchInvoices,
@@ -90,15 +88,10 @@ export class PaymentMatchesService {
   }
 
   /**
-   * Proposte. Il grado (`confidence`) dice se una proposta è unica, quindi va calcolato su tutti i movimenti e le rate
-   * aperti, non solo su quelli del filtro: il database legge al più `PAYMENT_MATCH_CANDIDATE_LIMIT` movimenti lordi
-   * fuori dai giroconti con qualcosa ancora da assegnare e altrettante rate aperte; la regola di core le abbina, le
-   * ordina, segna le ambigue e dà il grado; conto, periodo e verso si applicano dopo. Se la lettura completa supera il
-   * tetto, si rilegge con i filtri (come prima) e nessuna proposta è sicura (`SEARCH_INCOMPLETE`); `truncated` lo dice.
-   * Il grado si filtra per ultimo; `byConfidence` conta per grado con gli altri filtri. Mai le proposte scartate.
-   * Le citazioni del movimento (puntata 57, prompt 6) si confrontano con tutte le fatture delle controparti delle rate
-   * lette, anche chiuse: una proposta che non riguarda la fattura citata, quando questa esiste, non nasce, e nemmeno una
-   * su una fattura emessa dopo il movimento senza citarla; `excludedByReason` le conta con gli stessi filtri.
+   * Proposte da `loadPaymentMatchProposals`, la lettura unica (anche dei solleciti). Conto, periodo e verso si applicano
+   * qui; il grado si filtra per ultimo e `byConfidence` conta per grado con gli altri filtri. `excludedByReason` conta, con
+   * gli stessi filtri, le proposte mai nate: il movimento cita un'altra fattura che esiste, o precede l'emissione senza
+   * citarla (puntata 57, prompt 6).
    */
   async proposals(owner: OwnerContext, query: PaymentMatchProposalQuery): Promise<PaymentMatchProposalListResponse> {
     const base = { limit: query.limit, offset: query.offset, maxDays: PAYMENT_MATCH_MAX_DAYS, nearDays: PAYMENT_MATCH_NEAR_DAYS, ambiguityMargin: PAYMENT_MATCH_AMBIGUITY_MARGIN };
@@ -106,37 +99,7 @@ export class PaymentMatchesService {
     const noExclusions: Record<PaymentMatchExclusionReason, number> = { CITES_OTHER_INVOICE: 0, BEFORE_ISSUE_DATE: 0 };
     if (query.accountId !== undefined && !isUuid(query.accountId)) return { ...base, items: [], total: 0, truncated: false, byConfidence: noCounts, excludedByReason: noExclusions };
     const org = owner.organizationId;
-    const discarded = await readPaymentMatchDiscardKeys(this.db, org);
-    const read = async (filtered: boolean) => {
-      const movements = await readPaymentMatchMovements(this.db, org, {
-        onlyOpen: true,
-        ...(filtered && query.accountId ? { accountId: query.accountId } : {}),
-        ...(filtered && query.from ? { from: query.from } : {}),
-        ...(filtered && query.to ? { to: query.to } : {}),
-        limit: PAYMENT_MATCH_CANDIDATE_LIMIT + 1,
-      });
-      const installments = await readPaymentMatchInstallments(this.db, org, {
-        onlyOpen: true,
-        ...(filtered && query.direction ? { direction: query.direction } : {}),
-        ...(filtered && query.from ? { referenceFrom: addDays(query.from, -PAYMENT_MATCH_MAX_DAYS) } : {}),
-        ...(filtered && query.to ? { referenceTo: addDays(query.to, PAYMENT_MATCH_MAX_DAYS) } : {}),
-        limit: PAYMENT_MATCH_CANDIDATE_LIMIT + 1,
-      });
-      const over = movements.length > PAYMENT_MATCH_CANDIDATE_LIMIT || installments.length > PAYMENT_MATCH_CANDIDATE_LIMIT;
-      return { movements: movements.slice(0, PAYMENT_MATCH_CANDIDATE_LIMIT), installments: installments.slice(0, PAYMENT_MATCH_CANDIDATE_LIMIT), over };
-    };
-    const filtersActive = Boolean(query.accountId || query.from || query.to || query.direction);
-    let rows = await read(false);
-    let truncatedRead = rows.over;
-    if (rows.over && filtersActive) {
-      rows = await read(true);
-      truncatedRead = true;
-    }
-    const byMovement = new Map(rows.movements.map((row) => [row.id, row]));
-    const byInstallment = new Map(rows.installments.map((row) => [row.id, row]));
-    const counterpartyIds = [...new Set(rows.installments.map((row) => row.counterpartyId).filter((id): id is string => id !== null))];
-    const invoices = counterpartyIds.length === 0 ? [] : await readPaymentMatchInvoices(this.db, org, { counterpartyIds });
-    const { proposals, exclusions, truncated } = proposePaymentMatches(rows.movements, rows.installments, { discarded, complete: !truncatedRead, invoices });
+    const { proposals, exclusions, truncated, movementRows: byMovement, installmentRows: byInstallment } = await loadPaymentMatchProposals(this.db, org, query);
     const passes = (movement: { accountId: string; bookingDate: string }, directions: ReadonlyArray<'issued' | 'received'>) =>
       (query.accountId === undefined || movement.accountId === query.accountId) &&
       (query.from === undefined || movement.bookingDate >= query.from) &&
@@ -181,7 +144,7 @@ export class PaymentMatchesService {
       total: chosen.length,
       byConfidence,
       excludedByReason,
-      truncated: truncated || truncatedRead,
+      truncated,
     };
   }
 

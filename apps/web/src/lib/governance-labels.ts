@@ -378,6 +378,8 @@ export const PRECONDITION_TEXT: Record<string, string> = {
     "Il destinatario non è più l'indirizzo del record in anagrafica (tolto o cambiato dopo la preparazione): l'email non parte. Serve una nuova email.",
   REMINDER_INSTALLMENTS_CHANGED:
     'Una o più rate del sollecito risultano ora pagate, stornate o non più presenti: il sollecito non parte. Se serve, preparane uno nuovo.',
+  REMINDER_INSTALLMENTS_MATCHED_AT_BANK:
+    'Una o più rate del sollecito sono ora abbinate a un movimento della banca, anche solo in parte: il sollecito non parte. Se l’abbinamento è giusto registra l’incasso in Fatture in Cloud; se è sbagliato annullalo dalla riconciliazione.',
   PROPOSAL_NOT_PENDING:
     "La versione dell'offerta non aspetta più questa email (è cambiata nel frattempo): l'email non parte e la versione torna in bozza.",
   PROPOSAL_CONTENT_CHANGED:

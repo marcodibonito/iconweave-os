@@ -69,6 +69,7 @@ import {
   renderPaymentReminder,
   romeDate,
   trailingPeriod,
+  worstDueCoverage,
 } from '@iconweave/core';
 import {
   and,
@@ -77,6 +78,9 @@ import {
   eq,
   inArray,
   insertOutboundEmailAttachment,
+  installmentMatchedAtBankSql,
+  loadPaymentMatchProposals,
+  readBankCoverage,
   readOutboundEmailAttachment,
   OPEN_OPPORTUNITY_STAGE_CODES,
   type ProposalForEmail,
@@ -206,6 +210,7 @@ type OverdueRow = {
   document_type: string;
   currency: string;
   missing: boolean;
+  matched_at_bank: boolean;
   installment_id: string;
   due_date: string | null;
   amount: string;
@@ -960,11 +965,12 @@ export class OutboundEmailsService {
 
   // --- solleciti di pagamento ---------------------------------------------------------------------------------------
 
-  /** Rate da pagare scadute delle fatture emesse (tutte, per i conteggi); le regole le applica `@iconweave/core`. */
+  /** Rate da pagare scadute delle fatture emesse (tutte, per i conteggi); quali si sollecitano lo dice `installmentsOf`. */
   private async overdueRows(executor: Pick<Transaction, 'execute'>, organizationId: string, today: string, clientIds?: readonly string[]) {
     const rows = await executor.execute<OverdueRow>(sql`
       select i.client_id, c.name as client_name, i.id as invoice_id, i.number as invoice_number, i.issue_date::text as issue_date,
         i.document_type, p.currency::text as currency, (i.missing_since is not null) as missing,
+        ${installmentMatchedAtBankSql('p')} as matched_at_bank,
         p.id as installment_id, p.due_date::text as due_date, p.amount::text as amount
       from invoice_payments p
       join invoices i on i.organization_id = p.organization_id and i.id = p.invoice_id
@@ -976,10 +982,11 @@ export class OutboundEmailsService {
     return [...rows];
   }
 
-  private installmentsOf(rows: readonly OverdueRow[], today: string): ReminderInstallment[] {
+  /** Rate da sollecitare. `matchedAtBank`: quelle lasciate fuori perché già abbinate a un movimento della banca. */
+  private installmentsOf(rows: readonly OverdueRow[], today: string, matchedAtBank = false): ReminderInstallment[] {
     return overdueReminderInstallments(
       rows
-        .filter((row) => !row.missing)
+        .filter((row) => !row.missing && row.matched_at_bank === matchedAtBank)
         .map((row) => ({
           invoiceId: row.invoice_id,
           installmentId: row.installment_id,
@@ -1034,6 +1041,7 @@ export class OutboundEmailsService {
     const excluded = {
       otherCurrencyInstallments: rows.filter((row) => row.document_type === 'invoice' && row.currency !== 'EUR').length,
       missingDocumentInstallments: rows.filter((row) => row.document_type === 'invoice' && row.missing).length,
+      matchedAtBankInstallments: this.installmentsOf(rows, today, true).length,
     };
     const byClient = new Map<string, OverdueRow[]>();
     for (const row of rows) byClient.set(row.client_id, [...(byClient.get(row.client_id) ?? []), row]);
@@ -1043,11 +1051,14 @@ export class OutboundEmailsService {
     const ids = eligible.map((entry) => entry.clientId);
     const recipients = await this.reminderRecipients(this.db, org, ids);
     const history = await this.reminderHistory(org, ids);
+    const coverage = (await readBankCoverage(this.db, org, today)).map((account) => account.periods);
+    const matching = ids.length === 0 ? null : await loadPaymentMatchProposals(this.db, org);
     const recentFrom = this.clock.now().getTime() - PAYMENT_REMINDER_RECENT_DAYS * 86_400_000;
     const items: PaymentReminderCandidate[] = eligible.map((entry) => {
       const total = entry.installments.reduce((sum, item) => sum + item.amountCents, 0n);
       const recipient = recipients.get(entry.clientId) ?? null;
       const past = history.get(entry.clientId) ?? { pending: null, lastSent: null };
+      const own = new Set(entry.installments.map((item) => item.installmentId));
       const reason = !recipient ? 'NO_ADDRESS' : past.pending ? 'PENDING_REMINDER' : null;
       return {
         clientId: entry.clientId,
@@ -1064,6 +1075,8 @@ export class OutboundEmailsService {
         pendingReminder: past.pending,
         lastSentReminder: past.lastSent,
         sentRecently: past.lastSent !== null && Date.parse(past.lastSent.sentAt) >= recentFrom,
+        bankCoverage: worstDueCoverage(coverage, entry.installments.map((item) => item.dueDate), today),
+        possiblePayments: matching?.proposals.filter((proposal) => proposal.lines.some((line) => own.has(line.installment.id))).length ?? 0,
       };
     });
     items.sort((a, b) => b.maxDaysOverdue - a.maxDaysOverdue || a.clientName.localeCompare(b.clientName, 'it'));
@@ -1079,6 +1092,7 @@ export class OutboundEmailsService {
       templateVersion: inUse?.version ?? null,
       permission: await this.permission(org, 'payment_reminder'),
       excluded,
+      possiblePaymentsIncomplete: matching?.truncated ?? false,
       withoutAddress: {
         count: withoutAddress.length,
         clientEmailsReadAt: read?.at ? new Date(read.at).toISOString() : null,
@@ -1154,8 +1168,9 @@ export class OutboundEmailsService {
     );
     if (!client) throw invalidReference('clientId', 'Cliente non trovato.');
     const today = romeDate(this.clock.now());
-    const installments = this.installmentsOf(await this.overdueRows(this.db, org, today, [client.id]), today);
-    if (installments.length === 0) throw new DomainError('NOTHING_OVERDUE', 'Il cliente non ha rate scadute da sollecitare.', 'clientId');
+    const rows = await this.overdueRows(this.db, org, today, [client.id]);
+    const installments = this.installmentsOf(rows, today);
+    if (installments.length === 0) throw new DomainError('NOTHING_OVERDUE', nothingOverdue(rows), 'clientId');
     const { latest, inUse } = await this.templateVersions(this.db, org);
     const template: ReminderTemplate = inUse ?? latest ?? DEFAULT_PAYMENT_REMINDER_TEMPLATE;
     const rendered = this.render(template, { clientName: client.name, companyName: await this.companyName(this.db, org), today, installments });
@@ -1232,8 +1247,9 @@ export class OutboundEmailsService {
           where e.organization_id = ${org} and e.client_id = ${clientId} and e.origin = 'payment_reminder' and ap.status = 'PENDING'`);
         if (pending) return { outcome: 'pending_exists' as const, message: 'Il cliente ha già un sollecito in attesa del tuo consenso.', emailId: pending.id };
         const today = romeDate(this.clock.now());
-        const installments = this.installmentsOf(await this.overdueRows(tx, org, today, [clientId]), today);
-        if (installments.length === 0) return { outcome: 'nothing_overdue' as const, message: 'Nessuna rata scaduta da sollecitare.' };
+        const rows = await this.overdueRows(tx, org, today, [clientId]);
+        const installments = this.installmentsOf(rows, today);
+        if (installments.length === 0) return { outcome: 'nothing_overdue' as const, message: nothingOverdue(rows) };
         const recipient = (await this.reminderRecipients(tx, org, [clientId])).get(clientId) ?? null;
         if (!recipient) {
           return { outcome: 'no_address' as const, message: 'Né il cliente né il suo referente principale hanno un indirizzo email.' };
@@ -1276,6 +1292,11 @@ export class OutboundEmailsService {
     return { results };
   }
 }
+
+const nothingOverdue = (rows: readonly OverdueRow[]): string =>
+  rows.some((row) => row.matched_at_bank)
+    ? 'Nessuna rata scaduta da sollecitare: quelle abbinate a un movimento della banca non si sollecitano.'
+    : 'Il cliente non ha rate scadute da sollecitare.';
 
 const versionConflict = () =>
   new DomainError('TEMPLATE_VERSION_CONFLICT', 'Il modello è cambiato dopo che l’hai letto: ricarica e riprova.', 'expectedVersion');

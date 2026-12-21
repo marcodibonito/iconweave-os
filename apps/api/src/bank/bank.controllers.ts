@@ -40,6 +40,7 @@ import {
   type BankAccountResponse,
   type BankAccountUpdate,
   bankAccountUpdateSchema,
+  type BankCoverageResponse,
   type BankStatementImportResponse,
   type BankStatementListQuery,
   bankStatementListQuerySchema,
@@ -92,6 +93,12 @@ export class BankAccountsController {
   @Post()
   create(@CurrentOwner() owner: OwnerContext, @Body({ schema: bankAccountCreateSchema }) body: BankAccountCreate): Promise<BankAccountResponse> {
     return this.accounts.create(owner, body);
+  }
+
+  /** Prima di `:id`, altrimenti «coverage» sarebbe letto come un identificativo. */
+  @Get('coverage')
+  coverage(@CurrentOwner() owner: OwnerContext): Promise<BankCoverageResponse> {
+    return this.accounts.coverage(owner);
   }
 
   @Get(':id')

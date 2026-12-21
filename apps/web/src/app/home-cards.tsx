@@ -55,6 +55,8 @@ import { clientNames } from '../lib/lookups';
 import { agentBudgetWatch } from '../lib/agent-budget-labels';
 import { AGENT_BUDGET_HREF, BUDGET_HREF, budgetWatch } from '../lib/model-budget-labels';
 import { BACKUP_HREF, backupWatch } from '../lib/backup-labels';
+import { getBankCoverage } from '../lib/bank-coverage-data';
+import { bankCoverageWatch } from '../lib/bank-coverage-labels';
 import { getConnections } from '../lib/connection-data';
 import { CONNECTIONS_HREF, connectionWatch } from '../lib/connection-labels';
 import { dataAgeWatch } from '../lib/data-age-labels';
@@ -227,7 +229,7 @@ interface WatchItem {
  * che c'è; il primo è in rilievo.
  */
 export async function WatchCard({ className }: { className: string }) {
-  const [approvals, latestApproval, ledger, mail, drafts, calendar, reviews, anomalies, finance, uncertainEmails, approvedEmails, notifications, models, modelConnection, modelAssignments, latestReport, tasks, backups, interrupted, retention, delegations, readyChains, stoppedChains, connections] = await Promise.all([
+  const [approvals, latestApproval, ledger, mail, drafts, calendar, reviews, anomalies, finance, uncertainEmails, approvedEmails, notifications, models, modelConnection, modelAssignments, latestReport, tasks, backups, interrupted, retention, delegations, readyChains, stoppedChains, connections, bankCoverage] = await Promise.all([
     apiGet<ApprovalSummaryResponse>('/approvals/summary'),
     apiGet<ListResponse<ApprovalResponse>>('/approvals?status=PENDING&presentationState=presented&limit=1'),
     apiGet<LedgerSummaryResponse>('/ledger/summary'),
@@ -267,6 +269,8 @@ export async function WatchCard({ className }: { className: string }) {
     apiGet<ListResponse<CommercialChainListItem>>(`/commercial-chains?status=stopped&limit=${CHAIN_WATCH_LIMIT}`),
     // Collegamenti con le credenziali rifiutate: solo se c'è qualcosa da rinnovare.
     getConnections(),
+    // Estratti conto vecchi o mai caricati: solo per i conti attivi.
+    getBankCoverage(),
   ]);
   const items: WatchItem[] = [];
   if (approvals.kind === 'ok' && approvals.data.pending > 0) {
@@ -318,6 +322,17 @@ export async function WatchCard({ className }: { className: string }) {
       detail: aged.detail,
       tone: 'warning',
       meta: [<span key="old"><ClockIcon size={13} /> I dati successivi mancano</span>],
+    });
+  }
+  const statements = bankCoverageWatch(bankCoverage);
+  if (statements) {
+    items.push({
+      key: 'estratti-conto',
+      title: statements.title,
+      href: statements.href,
+      detail: statements.detail,
+      tone: 'warning',
+      meta: [<span key="old"><ClockIcon size={13} /> I pagamenti successivi non si vedono</span>],
     });
   }
   const emailUncertain = uncertainEmails.kind === 'ok' ? uncertainEmails.data.total : 0;

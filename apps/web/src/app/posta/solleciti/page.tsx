@@ -1,5 +1,6 @@
 import { MAIL_RESOURCE, OUTBOUND_MAIL_OPERATION, type PaymentReminderCandidatesResponse } from '@iconweave/contracts';
 import Link from 'next/link';
+import { BankCoverageBanner } from '../../../components/bank-coverage';
 import { DataAgeBanner } from '../../../components/data-age';
 import { ClientsWithoutAddressCard, MissingAddressNotice } from '../../../components/fic-email';
 import { MailIcon } from '../../../components/icons';
@@ -9,6 +10,7 @@ import { ReminderPicker } from '../../../components/payment-reminders';
 import { ButtonLink, Card, DataList, EmptyState, Notice, PageHeader, Pill } from '../../../components/ui';
 import { WorkPage } from '../../../components/work-page';
 import { apiGet } from '../../../lib/api-data';
+import { getBankCoverage } from '../../../lib/bank-coverage-data';
 import { getConnections } from '../../../lib/connection-data';
 import { reminderAgeWarning } from '../../../lib/data-age-labels';
 import { ficEmailOutcome } from '../../../lib/fic-email-labels';
@@ -30,7 +32,11 @@ export default async function RemindersPage({ searchParams }: { searchParams: Pr
   const { esito } = await searchParams;
   const outcome = readReminderPageOutcome(esito);
   const emailOutcome = ficEmailOutcome(esito);
-  const [result, connections] = await Promise.all([apiGet<PaymentReminderCandidatesResponse>('/payment-reminders/candidates'), getConnections()]);
+  const [result, connections, coverage] = await Promise.all([
+    apiGet<PaymentReminderCandidatesResponse>('/payment-reminders/candidates'),
+    getConnections(),
+    getBankCoverage(),
+  ]);
   if (result.kind === 'unreachable' || result.kind === 'not-found') return <ServiceUnavailable retryHref={BASE} />;
   const header = (
     <PageHeader
@@ -56,6 +62,7 @@ export default async function RemindersPage({ searchParams }: { searchParams: Pr
   const paymentsWarning = data.dataQuality.find((item) => item.code === 'PAYMENTS_NOT_RECORDED');
   const confirmed = data.templateVersion !== null;
   const remindable = data.items.filter((item) => item.remindable).length;
+  const matched = data.excluded.matchedAtBankInstallments;
   const excludedTotal = data.excluded.otherCurrencyInstallments + data.excluded.missingDocumentInstallments;
 
   return (
@@ -63,6 +70,7 @@ export default async function RemindersPage({ searchParams }: { searchParams: Pr
       {outcome && <Notice tone={REMINDER_PAGE_OUTCOMES[outcome].tone}>{REMINDER_PAGE_OUTCOMES[outcome].text}</Notice>}
       {emailOutcome && <Notice tone={emailOutcome.tone}>{emailOutcome.text}</Notice>}
       <DataAgeBanner connections={connections} area="reminders" />
+      <BankCoverageBanner coverage={coverage} area="reminders" />
       {paymentsWarning && (
         <div className="em-alarm" role="alert">
           <p className="em-alarm-title">Attenzione: gli incassi non risultano registrati in Fatture in Cloud</p>
@@ -120,23 +128,35 @@ export default async function RemindersPage({ searchParams }: { searchParams: Pr
               {
                 label: 'Rate escluse',
                 value:
-                  excludedTotal === 0
-                    ? 'Nessuna'
-                    : [
+                  excludedTotal + matched === 0 ? (
+                    'Nessuna'
+                  ) : (
+                    <span>
+                      {[
                         data.excluded.otherCurrencyInstallments > 0 &&
                           `${countLabel(data.excluded.otherCurrencyInstallments, 'rata', 'rate')} in un'altra valuta (i solleciti sono solo in euro)`,
                         data.excluded.missingDocumentInstallments > 0 &&
                           `${countLabel(data.excluded.missingDocumentInstallments, 'rata', 'rate')} di documenti non più presenti in Fatture in Cloud`,
+                        matched > 0 &&
+                          `${countLabel(matched, 'rata già abbinata', 'rate già abbinate')} a un movimento della banca, anche solo in parte, ma ancora da pagare in Fatture in Cloud`,
                       ]
                         .filter(Boolean)
-                        .join('; '),
+                        .join('; ')}
+                      {matched > 0 && (
+                        <>
+                          : <Link href="/banca/riconciliazione/da-guardare">guardale nella riconciliazione</Link>
+                        </>
+                      )}
+                    </span>
+                  ),
               },
             ]}
           />
           <p className="card-note">
             Un sollecito per cliente, con tutte le sue rate emesse scadute e non pagate (note di credito escluse), all&apos;email del cliente o,
             se manca, a quella del referente principale. Il testo lo compone l&apos;API dal modello confermato: «Anteprima» lo mostra prima,
-            senza creare nulla. Se una rata risulta pagata prima dell&apos;invio, il sollecito non parte.
+            senza creare nulla. Se prima dell&apos;invio una rata risulta pagata o viene abbinata a un movimento della banca, il sollecito
+            non parte.
           </p>
         </Card>
 
@@ -149,10 +169,17 @@ export default async function RemindersPage({ searchParams }: { searchParams: Pr
         >
           {data.items.length === 0 ? (
             <EmptyState icon={<MailIcon size={26} />} title="Nessun cliente con rate scadute">
-              Non risultano rate emesse scadute e non pagate in euro: non c&apos;è niente da sollecitare.
+              Non risultano rate emesse scadute da sollecitare in euro.
+              {matched > 0 && ' Quelle già abbinate a un movimento della banca sono contate qui sopra.'}
             </EmptyState>
           ) : (
-            <ReminderPicker candidates={data.items} selectable={confirmed} allowSelectAll={!paymentsWarning} dataWarning={reminderAgeWarning(connections)} />
+            <ReminderPicker
+              candidates={data.items}
+              selectable={confirmed}
+              allowSelectAll={!paymentsWarning}
+              dataWarning={reminderAgeWarning(connections)}
+              matchesIncomplete={data.possiblePaymentsIncomplete}
+            />
           )}
         </Card>
       </div>
