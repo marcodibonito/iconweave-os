@@ -385,7 +385,7 @@ export function HonestStatus({
       <li>
         <strong>Cinque collegamenti esterni, tutti tramite il Tool Gateway.</strong> Ognuno funziona solo con le chiavi nel .env
         del worker e il permesso dell&apos;agente; se e come sono collegati lo dice la pagina di ciascuno (per le notifiche anche qui).
-        Fatture in Cloud in lettura (fatture, rate e conti di pagamento): <Link href="/fatture/importazioni">Fatture · Importazioni</Link>.
+        Fatture in Cloud in lettura (fatture, rate, conti di pagamento, categorie delle spese ed email di clienti e fornitori): <Link href="/fatture/importazioni">Fatture · Importazioni</Link>.
         In scrittura solo incassi, pagamenti e storni delle rate, uno alla volta e sempre con il tuo consenso, con un token
         distinto:{' '}
         {ficLines ? (

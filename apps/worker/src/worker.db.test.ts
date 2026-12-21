@@ -227,7 +227,7 @@ describe('coda delle importazioni', () => {
       status = current?.status ?? 'queued';
     }
     expect(status).toBe('completed');
-    expect(service.requests.length).toBe(6); // quattro elenchi di documenti, i conti di pagamento (puntata 58) e le categorie delle spese (puntata 59)
+    expect(service.requests.length).toBe(8); // quattro elenchi di documenti, conti di pagamento (58), categorie delle spese (59), clienti e fornitori (102)
     await sender.stop({ graceful: true });
     await app.close();
   });

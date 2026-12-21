@@ -31,6 +31,7 @@ function toSupplierResponse(row: SupplierRow): SupplierResponse {
     phone: row.phone,
     status: row.status as SupplierStatus,
     ficSupplierId: row.ficSupplierId,
+    ficEmail: row.ficEmail,
     createdAt: iso(row.createdAt),
     updatedAt: iso(row.updatedAt),
   };

@@ -129,5 +129,6 @@ Il prompt ottimizzato si scrive **prima** di eseguire l'operazione, non dopo. La
 | 99 | Trecento uscite, una decisione per gruppo | [it](it/puntata-99-uscite-a-gruppi.md) | [en](en/episode-99-payments-in-groups.md) | Scritta |
 | 100 | Il backup che dormiva con il computer | [it](it/puntata-100-backup-anche-se-il-mac-dorme.md) | [en](en/episode-100-backup-while-the-mac-sleeps.md) | Scritta |
 | 101 | Le sei del mattino non sono mai arrivate | [it](it/puntata-101-letture-recuperate.md) | [en](en/episode-101-morning-reads-caught-up.md) | Scritta |
+| 102 | Diciannovemila euro e nessun indirizzo | [it](it/puntata-102-indirizzi-dei-clienti.md) | [en](en/episode-102-client-addresses.md) | Scritta |
 
 L'elenco delle puntate successive segue l'ordine dei passi di sviluppo e si aggiorna man mano.

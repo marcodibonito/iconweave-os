@@ -111,6 +111,30 @@ export const OPERATIONS: readonly OperationDefinition[] = deepFreeze([
     escalations: [],
   },
   {
+    type: 'fic.clients.list',
+    provider: 'fatture-in-cloud',
+    // Realizzata dal fornitore di lettura (`FIC_ACCESS_TOKEN`, permesso `entity.clients:r`): `GET /c/{company_id}/entities/
+    // clients` (puntata 102). La usa l'importazione, dopo i documenti, per riempire le email che mancano in anagrafica.
+    description: 'Lettura di una pagina di clienti di Fatture in Cloud: identificativo, email e presenza della PEC',
+    baseLevel: 'L0',
+    effect: 'read',
+    requiredFields: ['companyId'],
+    resourceField: 'companyId',
+    escalations: [massiveExport],
+  },
+  {
+    type: 'fic.suppliers.list',
+    provider: 'fatture-in-cloud',
+    // Realizzata dal fornitore di lettura (`FIC_ACCESS_TOKEN`, permesso `entity.suppliers:r`): `GET /c/{company_id}/entities/
+    // suppliers` (puntata 102). La usa l'importazione, dopo i documenti, per riempire le email che mancano in anagrafica.
+    description: 'Lettura di una pagina di fornitori di Fatture in Cloud: identificativo, email e presenza della PEC',
+    baseLevel: 'L0',
+    effect: 'read',
+    requiredFields: ['companyId'],
+    resourceField: 'companyId',
+    escalations: [massiveExport],
+  },
+  {
     type: 'fic.document.get',
     provider: 'fatture-in-cloud',
     // Realizzata dal fornitore di scrittura (`FIC_WRITE_ACCESS_TOKEN`): un solo documento con le sue rate, la stessa

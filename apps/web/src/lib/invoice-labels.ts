@@ -189,6 +189,11 @@ export const IMPORT_WARNING: Record<ImportWarningCode, string> = {
   WARNINGS_TRUNCATED: 'Altri avvisi solo contati',
   PAYMENT_ACCOUNTS_NOT_READ: 'Conti di pagamento non letti',
   EXPENSE_CATEGORIES_NOT_READ: 'Categorie delle spese non lette',
+  CLIENT_EMAILS_NOT_READ: 'Indirizzi dei clienti non letti',
+  SUPPLIER_EMAILS_NOT_READ: 'Indirizzi dei fornitori non letti',
+  CONTACT_EMAIL_INVALID: 'Indirizzi non validi in Fatture in Cloud',
+  CONTACT_EMAIL_MULTIPLE: 'Più indirizzi nello stesso campo',
+  CONTACT_EMAIL_ONLY_CERTIFIED: 'Solo la PEC in Fatture in Cloud',
 };
 
 /** Conteggi dell'importazione, nell'ordine in cui si mostrano; il plurale serve al riassunto. */
@@ -204,6 +209,7 @@ export const IMPORT_COUNT_LABELS: ReadonlyArray<{ key: keyof ImportCounts; label
   { key: 'deadlinesCreated', label: 'Scadenze create', one: 'scadenza creata', many: 'scadenze create' },
   { key: 'deadlinesClosed', label: 'Scadenze chiuse', one: 'scadenza chiusa', many: 'scadenze chiuse' },
   { key: 'deadlinesCancelled', label: 'Scadenze annullate', one: 'scadenza annullata', many: 'scadenze annullate' },
+  { key: 'emailsFilled', label: 'Email riempite', one: 'email riempita', many: 'email riempite' },
 ];
 
 const number = (value: number): string => new Intl.NumberFormat('it-IT', { useGrouping: 'always' }).format(value);

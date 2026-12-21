@@ -126,6 +126,11 @@ describe('stato del collegamento', () => {
       ['fic.issued_invoices.list', 'CAPABILITY_MISSING'],
       ['fic.received_invoices.list', 'CAPABILITY_MISSING'],
     ]);
+    // Le letture dell'anagrafica sono facoltative: a parte, non tolgono nulla al permesso delle fatture (puntata 102)
+    expect(reply.body.optionalChecks.map((c) => [c.operationType, c.allowed])).toEqual([
+      ['fic.clients.list', false],
+      ['fic.suppliers.list', false],
+    ]);
     // Nessuna valutazione registrata come azione: è solo una verifica
     const audit = await h.db.select().from(schema.auditEvents).where(eq(schema.auditEvents.organizationId, h.organizationA));
     expect(audit.filter((a) => a.kind === 'governor_decision')).toEqual([]);
@@ -139,7 +144,8 @@ describe('stato del collegamento', () => {
       .set({ status: 'failed', outcomeCode: 'NOT_CONFIGURED', message: 'Collegamento non configurato', finishedAt: NOW })
       .where(eq(schema.importRuns.id, run?.id ?? ''));
     const reply = await call<FicConnectionResponse>('/imports/fatture-in-cloud/connection');
-    expect(reply.body).toMatchObject({ permission: { allowed: true }, configured: 'no', activeRun: null, lastRun: { outcomeCode: 'NOT_CONFIGURED' } });
+    expect(reply.body).toMatchObject({ permission: { allowed: true }, configured: 'no', activeRun: null, lastRun: { outcomeCode: 'NOT_CONFIGURED', clientEmailsRead: false, counts: { emailsFilled: 0 } } });
+    expect(reply.body.optionalChecks.every((c) => !c.allowed)).toBe(true);
     // Dopo, si può accodare di nuovo
     const again = await call<ImportEnqueueResponse>('/imports/fatture-in-cloud', { method: 'POST' });
     expect(again.body.alreadyActive).toBe(false);

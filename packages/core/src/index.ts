@@ -43,6 +43,7 @@ export * from './model-timing-rules.js';
 export * from './interrupted-work-rules.js';
 export * from './connection-rules.js';
 export * from './scheduled-read-rules.js';
+export * from './fic-contact-rules.js';
 export * from './notification-rules.js';
 export * from './operations.js';
 export * from './outcome-rules.js';

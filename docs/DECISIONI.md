@@ -978,6 +978,22 @@ Stato: deciso dal proprietario.
   - Quando D04 sarà decisa, `POST /actions` riceverà le richieste degli agenti con il loro token e passerà dal Governor e
     dal Tool Gateway come ogni altra azione.
 
+## Indirizzi di clienti e fornitori da Fatture in Cloud (21 dicembre 2026)
+
+Stato: realizzata (puntata 102); migrazione 0081.
+
+- **Contesto.** Cinque fatture scadute per 19.794,50 € e nessun sollecito possibile: l'email mancava a 29 clienti su 30, perché le
+  anagrafiche nascono dai documenti, che non la portano.
+- **Decisione.** L'importazione legge anche l'anagrafica di Fatture in Cloud (solo identificativo, email e presenza della PEC) e
+  riempie i campi vuoti. Un indirizzo scritto o tolto dal proprietario non cambia mai.
+- **Conseguenze.**
+  - Due operazioni di lettura nuove, facoltative: senza permesso le fatture si importano lo stesso, con un avviso, e il
+    collegamento non risulta da rinnovare.
+  - Si salva l'ultimo indirizzo valido letto, per riconoscere quello tolto dal proprietario e per dire da dove viene.
+  - Più indirizzi nello stesso campo, testi non validi e PEC non si usano: si contano, senza scriverli negli avvisi.
+  - I clienti con un indirizzo noto non diventano più candidati lead quando scrivono.
+  - Tetto di 10.000 contatti per elenco, scelta tecnica.
+
 ## Letture del mattino recuperate (19 dicembre 2026)
 
 Stato: realizzata (puntata 101); nessuna migrazione.

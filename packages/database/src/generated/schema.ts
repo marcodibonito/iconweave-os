@@ -426,6 +426,8 @@ export const importRuns = pgTable("import_runs", {
 	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
 	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
 	workerInstanceId: uuid("worker_instance_id"),
+	emailsFilled: integer("emails_filled").default(0).notNull(),
+	clientEmailsRead: boolean("client_emails_read").default(false).notNull(),
 }, (table) => [
 	index("import_runs_worker_instance_idx").using("btree", table.workerInstanceId.asc().nullsLast().op("uuid_ops")).where(sql`(status = 'running'::text)`),
 	index("import_runs_worker_instance_ref_idx").using("btree", table.workerInstanceId.asc().nullsLast().op("uuid_ops")).where(sql`(worker_instance_id IS NOT NULL)`),
@@ -459,6 +461,7 @@ export const importRuns = pgTable("import_runs", {
 	check("import_runs_counts_ck", sql`(documents_read >= 0) AND (documents_created >= 0) AND (documents_updated >= 0) AND (documents_unchanged >= 0) AND (documents_skipped >= 0) AND (documents_missing >= 0) AND (payments_removed >= 0) AND (entities_created >= 0) AND (deadlines_created >= 0) AND (deadlines_closed >= 0) AND (deadlines_cancelled >= 0)`),
 	check("import_runs_warnings_ck", sql`jsonb_typeof(warnings) = 'array'::text`),
 	check("import_runs_window_ck", sql`(window_to IS NULL) OR (window_from IS NULL) OR (window_from <= window_to)`),
+	check("import_runs_emails_filled_ck", sql`emails_filled >= 0`),
 ]);
 
 export const clients = pgTable("clients", {
@@ -482,6 +485,7 @@ export const clients = pgTable("clients", {
 	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
 	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
 	importRunId: uuid("import_run_id"),
+	ficEmail: text("fic_email"),
 }, (table) => [
 	uniqueIndex("clients_fic_uq").using("btree", table.organizationId.asc().nullsLast().op("text_ops"), table.ficClientId.asc().nullsLast().op("uuid_ops")).where(sql`(fic_client_id IS NOT NULL)`),
 	uniqueIndex("clients_vat_uq").using("btree", table.organizationId.asc().nullsLast().op("uuid_ops"), table.vatNumber.asc().nullsLast().op("uuid_ops")).where(sql`(vat_number IS NOT NULL)`),
@@ -498,6 +502,7 @@ export const clients = pgTable("clients", {
 	unique("clients_organization_id_id_uq").on(table.id, table.organizationId),
 	check("clients_kind_check", sql`kind = ANY (ARRAY['company'::text, 'person'::text])`),
 	check("clients_status_check", sql`status = ANY (ARRAY['prospect'::text, 'active'::text, 'inactive'::text])`),
+	check("clients_fic_email_ck", sql`(fic_email IS NULL) OR ((char_length(fic_email) <= 254) AND (fic_email = lower(fic_email)) AND (fic_email ~ '^[^[:space:][:cntrl:]@,;<>]+@[^[:space:][:cntrl:]@,;<>]+[.][^[:space:][:cntrl:]@,;<>.]+$'::text))`),
 ]);
 
 export const suppliers = pgTable("suppliers", {
@@ -514,6 +519,7 @@ export const suppliers = pgTable("suppliers", {
 	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
 	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
 	importRunId: uuid("import_run_id"),
+	ficEmail: text("fic_email"),
 }, (table) => [
 	uniqueIndex("suppliers_fic_uq").using("btree", table.organizationId.asc().nullsLast().op("text_ops"), table.ficSupplierId.asc().nullsLast().op("text_ops")).where(sql`(fic_supplier_id IS NOT NULL)`),
 	uniqueIndex("suppliers_vat_uq").using("btree", table.organizationId.asc().nullsLast().op("text_ops"), table.vatNumber.asc().nullsLast().op("text_ops")).where(sql`(vat_number IS NOT NULL)`),
@@ -530,6 +536,7 @@ export const suppliers = pgTable("suppliers", {
 	unique("suppliers_organization_id_id_uq").on(table.id, table.organizationId),
 	check("suppliers_kind_check", sql`kind = ANY (ARRAY['supplier'::text, 'sales_agent'::text])`),
 	check("suppliers_status_check", sql`status = ANY (ARRAY['active'::text, 'inactive'::text])`),
+	check("suppliers_fic_email_ck", sql`(fic_email IS NULL) OR ((char_length(fic_email) <= 254) AND (fic_email = lower(fic_email)) AND (fic_email ~ '^[^[:space:][:cntrl:]@,;<>]+@[^[:space:][:cntrl:]@,;<>]+[.][^[:space:][:cntrl:]@,;<>.]+$'::text))`),
 ]);
 
 export const commissionAgreements = pgTable("commission_agreements", {

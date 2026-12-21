@@ -568,6 +568,13 @@
       "when": 1797630000000,
       "tag": "0080_domande_in_attesa",
       "breakpoints": true
+    },
+    {
+      "idx": 81,
+      "version": "7",
+      "when": 1797640000000,
+      "tag": "0081_indirizzi_da_fatture_in_cloud",
+      "breakpoints": true
     }
   ]
 }

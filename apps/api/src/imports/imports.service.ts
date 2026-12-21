@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
   FIC_AGENT_KEY,
+  FIC_CONTACT_OPERATIONS,
   FIC_IMPORT_OPERATIONS,
   FIC_QUEUED_EXPIRY_SECONDS,
   FIC_RESOURCE,
@@ -29,6 +30,7 @@ import {
   or,
   schema,
 } from '@iconweave/database';
+import type { JsonObject } from '@iconweave/core';
 import { evaluate } from '@iconweave/governor';
 import { loadContext } from '@iconweave/integrations';
 import type { OwnerContext } from '../auth/auth.service.js';
@@ -67,7 +69,9 @@ export function toImportRunResponse(row: ImportRunRow): ImportRunResponse {
       deadlinesCreated: row.deadlinesCreated,
       deadlinesClosed: row.deadlinesClosed,
       deadlinesCancelled: row.deadlinesCancelled,
+      emailsFilled: row.emailsFilled,
     },
+    clientEmailsRead: row.clientEmailsRead,
     warnings: row.warnings as ImportWarning[],
   };
 }
@@ -156,20 +160,14 @@ export class ImportsService {
   async fattureInCloudConnection(owner: OwnerContext): Promise<FicConnectionResponse> {
     const now = this.clock.now();
     const context = await loadContext(this.db, owner.organizationId, FIC_AGENT_KEY);
-    const checks = FIC_IMPORT_OPERATIONS.map((operationType) => {
+    const check = (operationType: string, payload: JsonObject) => {
       const decision = evaluate({
         action: {
           organizationId: owner.organizationId,
           agentKey: FIC_AGENT_KEY,
           logicalActionId: 'fic-connection-check',
           operationType,
-          payload: {
-            companyId: FIC_RESOURCE,
-            type: operationType === 'fic.issued_invoices.list' ? 'invoice' : 'expense',
-            page: 1,
-            limit: 100,
-            from: '2025-01-01',
-          },
+          payload: { companyId: FIC_RESOURCE, page: 1, limit: 100, ...payload },
           maxCostCents: 0,
         },
         organizationId: owner.organizationId,
@@ -177,7 +175,11 @@ export class ImportsService {
         now,
       });
       return { operationType, allowed: decision.outcome === 'ALLOW', ruleCode: decision.ruleCode, reason: decision.reason };
-    });
+    };
+    const checks = FIC_IMPORT_OPERATIONS.map((operationType) =>
+      check(operationType, { type: operationType === 'fic.issued_invoices.list' ? 'invoice' : 'expense', from: '2025-01-01' }),
+    );
+    const optionalChecks = Object.values(FIC_CONTACT_OPERATIONS).map((operationType) => check(operationType, {}));
     const ofSource = and(eq(importRuns.organizationId, owner.organizationId), eq(importRuns.source, 'fatture_in_cloud'));
     const [lastRun] = await this.db.select().from(importRuns).where(ofSource).orderBy(desc(importRuns.requestedAt)).limit(1);
     const [informative] = await this.db
@@ -207,7 +209,8 @@ export class ImportsService {
     return {
       resource: FIC_RESOURCE,
       agentKey: FIC_AGENT_KEY,
-      permission: { allowed: checks.every((check) => check.allowed), checks },
+      permission: { allowed: checks.every((entry) => entry.allowed), checks },
+      optionalChecks,
       configured,
       lastRun: lastRun ? toImportRunResponse(lastRun) : null,
       activeRun: active ? toImportRunResponse(active) : null,

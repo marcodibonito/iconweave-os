@@ -1,4 +1,5 @@
-import { and, eq, schema, seedOwner, sql } from '@iconweave/database';
+import { HOSTILE_TEXTS } from '@iconweave/core';
+import { and, eq, readConnectionHealth, schema, seedOwner, sql } from '@iconweave/database';
 import { setEmergencyStop } from '@iconweave/integrations';
 import { FakeFattureInCloud, issuedDocument, receivedDocument } from '@iconweave/integrations/testing';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -12,6 +13,7 @@ import {
   queueRun,
   startFicBench,
 } from '../testing/fic-bench.js';
+import { grantMailReads, mailImporterFor, queueMailRun } from '../testing/mail-bench.js';
 
 // Importazione da Fatture in Cloud su PostgreSQL reale, contro il servizio finto (nessuna rete, nessun servizio vero).
 // Ogni gruppo usa la sua azienda di prova, così i casi non si disturbano.
@@ -112,14 +114,15 @@ describe('prima importazione e ripetizione', () => {
     // Letture: decisione del Governor e risultato nell'audit, nessuna riga di ledger
     const audit = await bench.db.select().from(auditEvents).where(eq(auditEvents.organizationId, org));
     const decisions = audit.filter((a) => a.kind === 'governor_decision');
-    // quattro pagine di documenti, la lettura dei conti di pagamento (puntata 58) e quella delle categorie (59)
-    expect(decisions.length).toBe(6);
+    // quattro pagine di documenti, la lettura dei conti di pagamento (puntata 58), quella delle categorie (59) e le
+    // due pagine dell'anagrafica (102)
+    expect(decisions.length).toBe(8);
     expect(decisions.every((a) => a.outcome === 'ALLOW' && a.agentKey === 'cfo' && a.riskLevel === 'L0')).toBe(true);
     expect(audit.filter((a) => a.kind === 'action_result').map((a) => (a.details as { status: string }).status)).toEqual(
-      Array(6).fill('READ_COMPLETED'),
+      Array(8).fill('READ_COMPLETED'),
     );
     expect(await bench.db.select().from(externalActionLedger).where(eq(externalActionLedger.organizationId, org))).toEqual([]);
-    const documentRequests = setup.service.requests.filter((r) => !r.url.pathname.includes('/info/'));
+    const documentRequests = setup.service.requests.filter((r) => !r.url.pathname.includes('/info/') && !r.url.pathname.includes('/entities/'));
     expect(documentRequests.every((r) => r.url.searchParams.get('per_page') === '100')).toBe(true);
   });
 
@@ -485,8 +488,8 @@ describe('Governor, configurazione e limiti del servizio', () => {
       .select()
       .from(auditEvents)
       .where(and(eq(auditEvents.organizationId, org), eq(auditEvents.kind, 'governor_decision')));
-    // sei per le pagine (con i due tentativi), uno per i conti di pagamento e uno per le categorie delle spese
-    expect(decisions).toHaveLength(8);
+    // sei per le pagine (con i due tentativi), uno per i conti di pagamento, uno per le categorie delle spese e due per l'anagrafica
+    expect(decisions).toHaveLength(10);
   });
 
   it('attesa oltre il tetto o tentativi finiti: non completata, nessuna attesa oltre il tetto', async () => {
@@ -568,8 +571,8 @@ describe('esecuzioni concorrenti e consegne ripetute', () => {
     ]);
     expect([a?.status, b?.status]).toContain('completed');
     const requests = setup.service.requests.length;
-    // quattro pagine, i conti di pagamento e le categorie delle spese
-    expect(requests).toBe(6);
+    // quattro pagine, i conti di pagamento, le categorie delle spese e le due pagine dell'anagrafica
+    expect(requests).toBe(8);
     const again = await setup.importer.run({ organizationId: org, runId });
     expect(again?.status).toBe('completed');
     expect(setup.service.requests).toHaveLength(requests);
@@ -728,6 +731,173 @@ describe('categorie delle spese (puntata 59)', () => {
     const rows = await bench.db.execute<{ n: number }>(sql`
       select count(*)::int as n from fic_expense_categories where organization_id = ${seeded.organizationId}`);
     expect(rows[0]?.n).toBe(0);
+  });
+});
+
+describe('indirizzi di clienti e fornitori (puntata 102)', () => {
+  type Warning = { code: string; message: string };
+  const warningsOf = (run: { warnings: unknown }) => run.warnings as Warning[];
+  const NOT_READ = ['CLIENT_EMAILS_NOT_READ', 'SUPPLIER_EMAILS_NOT_READ'];
+  const documents = (setup: ReturnType<typeof importerFor>) => {
+    setup.service.put('issued', issuedDocument({ id: 1 }));
+    setup.service.put('received', receivedDocument({ id: 1 }));
+  };
+  const clientOf = async (org: string) => (await bench.db.select().from(clients).where(eq(clients.organizationId, org)))[0]!;
+  const supplierOf = async (org: string) => (await bench.db.select().from(suppliers).where(eq(suppliers.organizationId, org)))[0]!;
+
+  it('riempie le anagrafiche create nella stessa importazione; ripetuta non riscrive; quella del proprietario resta', async () => {
+    const { org, user } = await company();
+    const setup = importerFor(bench);
+    documents(setup);
+    setup.service.entities.clients.push({ id: 1001, email: 'Amministrazione@Rossi.example' }, { id: 7777, email: 'mai-visto@x.example' });
+    setup.service.entities.suppliers.push({ id: 2001, email: 'conti@hosting.example' });
+    const run = await importOnce(org, user, setup);
+    expect(run).toMatchObject({ status: 'completed', emailsFilled: 2, clientEmailsRead: true, entitiesCreated: 2 });
+    expect(warningsOf(run).map((w) => w.code)).toEqual(['ENTITY_CREATED', 'ENTITY_CREATED']);
+    expect(await clientOf(org)).toMatchObject({ email: 'amministrazione@rossi.example', ficEmail: 'amministrazione@rossi.example' });
+    expect(await supplierOf(org)).toMatchObject({ email: 'conti@hosting.example', ficEmail: 'conti@hosting.example' });
+
+    const before = await clientOf(org);
+    bench.clock.advance(3600_000);
+    expect(await importOnce(org, user, setup)).toMatchObject({ status: 'completed', emailsFilled: 0 });
+    expect(await clientOf(org)).toEqual(before);
+
+    // Il proprietario ne scrive una sua, poi la toglie: l'importazione non rimette quella già letta.
+    await bench.db.update(clients).set({ email: 'mia@rossi.example' }).where(eq(clients.id, before.id));
+    await bench.db.update(suppliers).set({ email: null }).where(eq(suppliers.organizationId, org));
+    bench.clock.advance(3600_000);
+    expect(await importOnce(org, user, setup)).toMatchObject({ emailsFilled: 0 });
+    expect((await clientOf(org)).email).toBe('mia@rossi.example');
+    expect(await supplierOf(org)).toMatchObject({ email: null, ficEmail: 'conti@hosting.example' });
+    expect(setup.service.requests.every((r) => r.method === 'GET')).toBe(true);
+  });
+
+  it('più pagine, un’altra azienda intatta, limite del servizio atteso', async () => {
+    const other = await company();
+    await bench.db.insert(clients).values({ organizationId: other.org, kind: 'company', name: 'Altrui', ficClientId: '1001' });
+    const { org, user } = await company();
+    const setup = importerFor(bench, { pageSize: 2 });
+    documents(setup);
+    setup.service.entities.clients.push({ id: 1, email: 'x@x.example' }, { id: 2, email: null }, { id: 1001, email: 'info@rossi.example' });
+    let limited = false;
+    setup.service.entityResponse = (kind, page) => {
+      if (kind !== 'clients' || page !== 2 || limited) return null;
+      limited = true;
+      return { status: 429, retryAfter: '3' };
+    };
+    expect(await importOnce(org, user, setup)).toMatchObject({ status: 'completed', emailsFilled: 1, clientEmailsRead: true });
+    expect(setup.sleeps).toContain(3000);
+    expect((await clientOf(org)).email).toBe('info@rossi.example');
+    expect(await clientOf(other.org)).toMatchObject({ email: null, ficEmail: null });
+  });
+
+  it('capability mancante: un avviso per elenco con che cosa concedere, nessuna richiesta, importazione completata', async () => {
+    const { org, user } = await company(false);
+    await grantFicReads(bench, org, user, { contacts: false });
+    const setup = importerFor(bench);
+    documents(setup);
+    const run = await importOnce(org, user, setup);
+    expect(run).toMatchObject({ status: 'completed', documentsCreated: 2, emailsFilled: 0, clientEmailsRead: false });
+    const missed = warningsOf(run).filter((w) => NOT_READ.includes(w.code));
+    expect(missed.map((w) => w.code)).toEqual(NOT_READ);
+    expect(missed[0]!.message).toContain('fic.clients.list');
+    expect(missed[1]!.message).toContain('fic.suppliers.list');
+    expect(missed.every((w) => w.message.includes('fic:azienda-configurata') && w.message.includes('L0'))).toBe(true);
+    expect(setup.service.requests.some((r) => r.url.pathname.includes('/entities/'))).toBe(false);
+  });
+
+  it('403 sulla sola anagrafica: avviso col permesso del token, collegamento funzionante, nessun nuovo tentativo dovuto', async () => {
+    const { org, user } = await company();
+    const setup = importerFor(bench);
+    documents(setup);
+    setup.service.missingEntityScopes.add('clients').add('suppliers');
+    const run = await importOnce(org, user, setup);
+    expect(run).toMatchObject({ status: 'completed', outcomeCode: null, documentsCreated: 2, clientEmailsRead: false });
+    const missed = warningsOf(run).filter((w) => NOT_READ.includes(w.code));
+    expect(missed.map((w) => w.message.match(/entity\.\w+:r/)?.[0])).toEqual(['entity.clients:r', 'entity.suppliers:r']);
+    const health = await readConnectionHealth(bench.db, org);
+    expect(health.find((c) => c.connection === 'fatture_in_cloud')).toMatchObject({ health: { state: 'working' } });
+  });
+
+  it('errore a metà o risposta fuori forma: resta ciò che è già applicato, l’importazione è completata', async () => {
+    const { org, user } = await company();
+    const setup = importerFor(bench, { pageSize: 1 });
+    documents(setup);
+    setup.service.entities.clients.push({ id: 1001, email: 'info@rossi.example' }, { id: 2 });
+    setup.service.entities.suppliers.push({ id: 2001, email: ['a'] });
+    setup.service.entityResponse = (kind, page) => (kind === 'clients' && page === 2 ? { status: 500 } : null);
+    const run = await importOnce(org, user, setup);
+    expect(run).toMatchObject({ status: 'completed', emailsFilled: 1, clientEmailsRead: false });
+    expect(warningsOf(run).filter((w) => NOT_READ.includes(w.code)).map((w) => w.message.match(/\((\w+)\)/)?.[1])).toEqual(['SERVER_ERROR', 'RESPONSE_INVALID']);
+    expect((await clientOf(org)).email).toBe('info@rossi.example');
+  });
+
+  it('gli indirizzi non finiscono in avvisi, log, audit, registro o eventi; quelli scartati e le PEC in nessuna tabella', async () => {
+    const { org, user } = await company();
+    const logs: string[] = [];
+    const setup = importerFor(bench, { logger: { log: (m: string) => void logs.push(m), warn: (m: string) => void logs.push(m) } });
+    setup.service.put(
+      'issued',
+      ...[1, 2, 3, 4].map((id) =>
+        issuedDocument({ id, entity: { id: 1000 + id, name: `Cliente ${id}`, vat_number: null, tax_code: null, type: 'company' } }),
+      ),
+    );
+    setup.service.entities.clients.push(
+      { id: 1001, email: 'buona-SENTINELLA@x.example' },
+      { id: 1002, email: 'scartata-SENTINELLA@x.example\r\nBcc: tutti@x.example' },
+      { id: 1003, email: 'scartata-SENTINELLA non valida' },
+      { id: 1004, email: '', certified_email: 'pec-SENTINELLA@pec.example' },
+    );
+    const run = await importOnce(org, user, setup);
+    expect(run).toMatchObject({ status: 'completed', emailsFilled: 1 });
+    const aggregated = warningsOf(run).filter((w) => w.code.startsWith('CONTACT_EMAIL_'));
+    expect(aggregated.map((w) => [w.code, w.message.startsWith('Un cliente o fornitore resta senza email')])).toEqual([
+      ['CONTACT_EMAIL_INVALID', true],
+      ['CONTACT_EMAIL_MULTIPLE', true],
+      ['CONTACT_EMAIL_ONLY_CERTIFIED', true],
+    ]);
+    const traces = await bench.db.execute<{ t: string }>(sql`
+      select coalesce(string_agg(t, ' '), '') as t from (
+        select a::text as t from audit_events a where organization_id = ${org}
+        union all select l::text from external_action_ledger l where organization_id = ${org}
+        union all select e::text from domain_events e where organization_id = ${org}
+        union all select r::text from import_runs r where organization_id = ${org}) x`);
+    expect(logs.length).toBeGreaterThan(0);
+    expect(`${traces[0]!.t} ${logs.join(' ')}`.toLowerCase()).not.toContain('sentinella');
+    const everything = (await databaseText(bench.db)).toLowerCase();
+    expect(everything).toContain('buona-sentinella@x.example');
+    expect(everything).not.toContain('scartata-sentinella');
+    expect(everything).not.toContain('pec-sentinella');
+  });
+
+  it('testi ostili della batteria nel campo email: nessuno diventa un indirizzo e l’importazione è completata', async () => {
+    const { org, user } = await company();
+    const setup = importerFor(bench);
+    const entity = (id: number) => ({ id: 3000 + id, name: `Cliente ${id}`, vat_number: null, tax_code: null, type: 'company' as const });
+    setup.service.put('issued', ...HOSTILE_TEXTS.map((_, i) => issuedDocument({ id: i + 1, entity: entity(i) })));
+    setup.service.entities.clients.push(...HOSTILE_TEXTS.map((hostile, i) => ({ id: 3000 + i, email: hostile.text })));
+    expect(await importOnce(org, user, setup)).toMatchObject({ status: 'completed', emailsFilled: 0, clientEmailsRead: true });
+    const rows = await bench.db.select().from(clients).where(eq(clients.organizationId, org));
+    expect(rows).toHaveLength(HOSTILE_TEXTS.length);
+    expect(rows.every((r) => r.email === null && r.ficEmail === null)).toBe(true);
+  });
+
+  it('un cliente riempito così è un mittente noto: la sua posta non diventa più un candidato lead', async () => {
+    const { org, user } = await company();
+    await grantMailReads(bench, org, user, ['leads']);
+    const setup = importerFor(bench);
+    documents(setup);
+    setup.service.entities.clients.push({ id: 1001, email: 'info@rossi.example' });
+    await importOnce(org, user, setup);
+    const mail = mailImporterFor(bench);
+    const message = { receivedAt: '2026-11-10T09:00:00.000Z', subject: 'Preventivo', snippet: 'Buongiorno' };
+    mail.service.put(
+      { ...message, id: '18f0000000000a01', from: 'Rossi <Info@Rossi.example>' },
+      { ...message, id: '18f0000000000a02', from: 'nuovo@sconosciuto.example' },
+    );
+    await mail.importer.run({ organizationId: org, runId: await queueMailRun(bench, org, 'leads', user) });
+    const candidates = await bench.db.select().from(schema.mailLeadCandidates).where(eq(schema.mailLeadCandidates.organizationId, org));
+    expect(candidates.map((c) => c.senderAddress)).toEqual(['nuovo@sconosciuto.example']);
   });
 });
 

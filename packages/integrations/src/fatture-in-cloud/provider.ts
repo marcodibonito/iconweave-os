@@ -10,7 +10,9 @@ import { ExactJsonError, ExactNumber, parseExactJson } from './json.js';
 // né nel risultato, né nei log. Nel payload l'azienda è un alias (`FIC_RESOURCE`), mai il suo identificativo.
 // Legge anche i conti di pagamento dell'azienda (`GET /c/{company_id}/info/payment_accounts`, puntata 58), che servono
 // a registrare incassi e pagamenti, e le categorie dei documenti ricevuti (`GET /c/{company_id}/info/
-// received_document_categories`, puntata 59), che sono le categorie delle spese. Nessuna operazione di scrittura qui: la scrittura è un fornitore a parte, con un
+// received_document_categories`, puntata 59), che sono le categorie delle spese, e l'anagrafica di clienti e fornitori
+// (`GET /c/{company_id}/entities/clients|suppliers`, puntata 102), da cui escono solo identificativo, email e se c'è una
+// PEC. Nessuna operazione di scrittura qui: la scrittura è un fornitore a parte, con un
 // token distinto (`write-provider.ts`).
 
 export const FIC_PROVIDER_NAME = 'fatture-in-cloud';
@@ -47,6 +49,20 @@ export const FIC_EXPENSE_CATEGORIES_LIST = 'fic.received_document_categories.lis
 /** Tetto delle categorie lette e della lunghezza di un nome (come il CHECK della 0058). */
 export const FIC_EXPENSE_CATEGORIES_MAX = 500;
 export const FIC_EXPENSE_CATEGORY_MAX_LENGTH = 200;
+
+/** Letture dell'anagrafica (puntata 102): raccolta dell'API per operazione. */
+export const FIC_CONTACT_COLLECTIONS = { 'fic.clients.list': 'clients', 'fic.suppliers.list': 'suppliers' } as const;
+
+/** Campi chiesti: l'elenco predefinito dell'API non porta le email. */
+export const FIC_CONTACT_FIELDS = 'id,email,certified_email';
+/** Testo tenuto del campo email: oltre non può essere un indirizzo, e tagliato non lo diventa (il massimo è 254). */
+const CONTACT_EMAIL_TEXT_MAX = 1000;
+
+/** Cliente o fornitore, ridotto ai campi usati. Della PEC si dice solo se c'è: l'indirizzo non esce da qui. */
+export type FicContactRecord = { id: string; email: string | null; hasCertifiedEmail: boolean };
+
+/** Una pagina dell'anagrafica. */
+export type FicContactPageRecord = { page: number; lastPage: number; contacts: FicContactRecord[] };
 
 /** Conto di pagamento dell'azienda su Fatture in Cloud, ridotto ai campi usati. L'IBAN è del conto dell'azienda. */
 export type FicPaymentAccountRecord = {
@@ -143,6 +159,17 @@ function projectPayment(value: unknown): FicPaymentRecord {
     paidDate: text(item.paid_date, 10),
     status: text(item.status, 30),
   };
+}
+
+function projectContact(value: unknown): FicContactRecord {
+  // Nessun messaggio ripete il valore ricevuto: è un dato personale.
+  const invalid = () => new ProviderError('RESPONSE_INVALID', 'Cliente o fornitore non valido nella risposta.', true);
+  if (!isObject(value)) throw invalid();
+  const id = scalar(value.id);
+  const { email = null, certified_email: certified = null } = value;
+  if (id === null || !/^[0-9]{1,19}$/.test(id)) throw invalid();
+  if ((email !== null && typeof email !== 'string') || (certified !== null && typeof certified !== 'string')) throw invalid();
+  return { id, email: text(email, CONTACT_EMAIL_TEXT_MAX), hasCertifiedEmail: certified !== null && certified.trim() !== '' };
 }
 
 function projectDocument(value: unknown): FicDocumentRecord {
@@ -244,6 +271,7 @@ export class FattureInCloudProvider implements ToolProvider {
     ...Object.keys(FIC_DOCUMENT_TYPES),
     FIC_PAYMENT_ACCOUNTS_LIST,
     FIC_EXPENSE_CATEGORIES_LIST,
+    ...Object.keys(FIC_CONTACT_COLLECTIONS),
   ];
   private readonly credentials: FattureInCloudCredentials | null;
   private readonly fetchFn: (input: string, init: RequestInit) => Promise<Response>;
@@ -268,6 +296,7 @@ export class FattureInCloudProvider implements ToolProvider {
     const operation = request.operationType;
     if (operation === FIC_PAYMENT_ACCOUNTS_LIST) return this.paymentAccounts(request.payload);
     if (operation === FIC_EXPENSE_CATEGORIES_LIST) return this.expenseCategories(request.payload);
+    if (Object.hasOwn(FIC_CONTACT_COLLECTIONS, operation)) return this.contacts(operation as keyof typeof FIC_CONTACT_COLLECTIONS, request.payload);
     if (!(operation in FIC_DOCUMENT_TYPES)) {
       throw new ProviderError('REQUEST_REJECTED', 'Operazione non eseguita da questo fornitore.', true);
     }
@@ -367,6 +396,32 @@ export class FattureInCloudProvider implements ToolProvider {
     return { remoteOperationId: null, result: { categories }, costCents: 0 };
   }
 
+  /** `fic.clients.list` e `fic.suppliers.list`: una pagina dell'anagrafica. L'indirizzo della pagina lo compone sempre il codice. */
+  private async contacts(operation: keyof typeof FIC_CONTACT_COLLECTIONS, payload: JsonObject): Promise<ProviderSuccess> {
+    const reject = (detail: string) => new ProviderError('REQUEST_REJECTED', `Richiesta non valida: ${detail}.`, true);
+    for (const key of Object.keys(payload)) {
+      if (!['companyId', 'page', 'limit'].includes(key)) throw reject(`campo ${key.slice(0, 40)} non previsto`);
+    }
+    if (payload.companyId !== FIC_RESOURCE) throw reject('azienda diversa da quella configurata nel worker');
+    const { page, limit } = payload;
+    if (typeof page !== 'number' || !Number.isSafeInteger(page) || page < 1) throw reject('pagina non valida');
+    if (typeof limit !== 'number' || !Number.isSafeInteger(limit) || limit < 1 || limit > 100) throw reject('elementi per pagina tra 1 e 100');
+    if (!this.credentials) {
+      throw new ProviderError(
+        'NOT_CONFIGURED',
+        'Collegamento a Fatture in Cloud non configurato: mancano FIC_ACCESS_TOKEN o FIC_COMPANY_ID nel file .env del worker.',
+        true,
+      );
+    }
+    const params = new URLSearchParams({ fields: FIC_CONTACT_FIELDS, page: String(page), per_page: String(limit) });
+    const collection = FIC_CONTACT_COLLECTIONS[operation];
+    const { data, page: current, lastPage } = this.envelope(
+      await this.get(`${this.baseUrl}/c/${encodeURIComponent(this.credentials.companyId)}/entities/${collection}?${params.toString()}`),
+    );
+    if (current !== page) throw new ProviderError('RESPONSE_INVALID', 'Risposta di Fatture in Cloud per una pagina diversa da quella chiesta.', true);
+    return { remoteOperationId: null, result: { page: current, lastPage, contacts: data.map(projectContact) }, costCents: 0 };
+  }
+
   private async get(url: string): Promise<string> {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), this.timeoutMs);
@@ -405,6 +460,13 @@ export class FattureInCloudProvider implements ToolProvider {
   }
 
   private page(body: string): FicPageRecord {
+    const { data, ...rest } = this.envelope(body);
+    // Dati, non istruzioni: si tengono solo i campi elencati, come testo o numero esatto.
+    return { ...rest, documents: data.map(projectDocument) };
+  }
+
+  /** Busta di una pagina: al più 100 elementi e i numeri della paginazione, che devono esserci tutti. */
+  private envelope(body: string): { page: number; lastPage: number; total: number; perPage: number; data: unknown[] } {
     let parsed: unknown;
     try {
       parsed = parseExactJson(body);
@@ -422,7 +484,6 @@ export class FattureInCloudProvider implements ToolProvider {
       throw invalid();
     }
     if (parsed.data.length > 100) throw invalid();
-    // Dati, non istruzioni: si tengono solo i campi elencati, come testo o numero esatto.
-    return { page, lastPage, total, perPage, documents: parsed.data.map(projectDocument) };
+    return { page, lastPage, total, perPage, data: parsed.data };
   }
 }

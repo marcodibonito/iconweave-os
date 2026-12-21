@@ -46,6 +46,7 @@ const counts: ImportCounts = {
   deadlinesCreated: 0,
   deadlinesClosed: 0,
   deadlinesCancelled: 0,
+  emailsFilled: 0,
 };
 
 const run = (overrides: Partial<ImportRunResponse> = {}): ImportRunResponse => ({
@@ -63,6 +64,7 @@ const run = (overrides: Partial<ImportRunResponse> = {}): ImportRunResponse => (
   startedAt: '2026-11-13T08:00:01.000Z',
   finishedAt: '2026-11-13T08:00:09.000Z',
   counts,
+  clientEmailsRead: true,
   warnings: [],
   ...overrides,
 });
@@ -74,6 +76,7 @@ const connection = (overrides: Partial<FicConnectionResponse> = {}): FicConnecti
   resource: 'fic:azienda-configurata',
   agentKey: 'cfo',
   permission: { allowed: true, checks: [allowed, allowedReceived] },
+  optionalChecks: [],
   configured: 'yes',
   lastRun: run(),
   activeRun: null,

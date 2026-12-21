@@ -29,6 +29,7 @@ import { isoDate, zonedParts } from '../../lib/calendar';
 import { AccountingPreview } from './accounting-preview';
 import { BankPreview } from './bank-preview';
 import { PaymentMatchPreview } from './payment-match-preview';
+import { FicEmailPreview } from './fic-email-preview';
 import { FicPaymentPreview } from './fic-payment-preview';
 import { ExpensePreview } from './expense-preview';
 import { ManagementAccountsPreview } from './management-accounts-preview';
@@ -285,6 +286,7 @@ export default function StylePreviewPage() {
 
           <AccountingPreview />
           <InvoicePreview />
+          <FicEmailPreview />
           <BankPreview />
           <PaymentMatchPreview />
           <FicPaymentPreview />
