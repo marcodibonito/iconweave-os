@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { ApprovalEvaluation, ApprovalStatusValue } from './approvals.js';
 import { idSchema, listQueryShape } from './common.js';
+import type { FicEmailReadingResponse } from './fic-emails.js';
 import type { FinanceDataQuality } from './finance.js';
 import type { LedgerStatus } from './governance.js';
 import { MAIL_RESOURCE } from './mail.js';
@@ -634,10 +635,18 @@ export interface PaymentReminderCandidatesResponse {
    */
   excluded: { otherCurrencyInstallments: number; missingDocumentInstallments: number };
   /**
-   * Candidati senza nessun indirizzo, e quando Fatture in Cloud ha dato per l'ultima volta l'elenco intero dei clienti con
-   * i loro indirizzi: null ⇒ mai letto, quindi non si sa se lì ci sono.
+   * Candidati senza nessun indirizzo, dallo scaduto più alto, e quando Fatture in Cloud ha dato per l'ultima volta l'elenco
+   * intero dei clienti con i loro indirizzi: null ⇒ mai letto, quindi non si sa se lì ci sono.
    */
-  withoutAddress: { count: number; clientEmailsReadAt: string | null };
+  withoutAddress: { count: number; clientEmailsReadAt: string | null; clients: ClientWithoutAddress[] };
+}
+
+/** Cliente con rate scadute a cui non si può scrivere: com'è il campo in Fatture in Cloud e tra che cosa scegliere. */
+export interface ClientWithoutAddress extends FicEmailReadingResponse {
+  clientId: string;
+  clientName: string;
+  overdueTotal: string;
+  currency: string;
 }
 
 export interface PaymentReminderPreviewResponse {

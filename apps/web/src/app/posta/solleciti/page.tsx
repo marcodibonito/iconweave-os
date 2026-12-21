@@ -1,7 +1,7 @@
 import { MAIL_RESOURCE, OUTBOUND_MAIL_OPERATION, type PaymentReminderCandidatesResponse } from '@iconweave/contracts';
 import Link from 'next/link';
 import { DataAgeBanner } from '../../../components/data-age';
-import { MissingAddressNotice } from '../../../components/fic-email';
+import { ClientsWithoutAddressCard, MissingAddressNotice } from '../../../components/fic-email';
 import { MailIcon } from '../../../components/icons';
 import { MailTabs } from '../../../components/mail';
 import { PermissionLine } from '../../../components/outbound-emails';
@@ -11,10 +11,12 @@ import { WorkPage } from '../../../components/work-page';
 import { apiGet } from '../../../lib/api-data';
 import { getConnections } from '../../../lib/connection-data';
 import { reminderAgeWarning } from '../../../lib/data-age-labels';
+import { ficEmailOutcome } from '../../../lib/fic-email-labels';
 import { countLabel, formatDate } from '../../../lib/format';
 import type { SearchParams } from '../../../lib/list-params';
 import { readReminderPageOutcome, REMINDER_PAGE_OUTCOMES } from '../../../lib/outbound-email-labels';
 import { requireOwner } from '../../../lib/session';
+import { chooseFicEmail } from '../../clienti/fic-email-actions';
 import { ServiceUnavailable } from '../../service-unavailable';
 
 export const dynamic = 'force-dynamic';
@@ -25,7 +27,9 @@ const BASE = '/posta/solleciti';
 export default async function RemindersPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const owner = await requireOwner();
   if (!owner) return <ServiceUnavailable retryHref={BASE} />;
-  const outcome = readReminderPageOutcome((await searchParams).esito);
+  const { esito } = await searchParams;
+  const outcome = readReminderPageOutcome(esito);
+  const emailOutcome = ficEmailOutcome(esito);
   const [result, connections] = await Promise.all([apiGet<PaymentReminderCandidatesResponse>('/payment-reminders/candidates'), getConnections()]);
   if (result.kind === 'unreachable' || result.kind === 'not-found') return <ServiceUnavailable retryHref={BASE} />;
   const header = (
@@ -57,6 +61,7 @@ export default async function RemindersPage({ searchParams }: { searchParams: Pr
   return (
     <WorkPage section="posta" header={header}>
       {outcome && <Notice tone={REMINDER_PAGE_OUTCOMES[outcome].tone}>{REMINDER_PAGE_OUTCOMES[outcome].text}</Notice>}
+      {emailOutcome && <Notice tone={emailOutcome.tone}>{emailOutcome.text}</Notice>}
       <DataAgeBanner connections={connections} area="reminders" />
       {paymentsWarning && (
         <div className="em-alarm" role="alert">
@@ -134,6 +139,8 @@ export default async function RemindersPage({ searchParams }: { searchParams: Pr
             senza creare nulla. Se una rata risulta pagata prima dell&apos;invio, il sollecito non parte.
           </p>
         </Card>
+
+        <ClientsWithoutAddressCard clients={data.withoutAddress.clients} action={(clientId) => chooseFicEmail.bind(null, 'clienti', clientId, 'solleciti')} />
 
         <Card
           title="Clienti con rate scadute"

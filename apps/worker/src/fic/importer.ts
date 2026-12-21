@@ -397,7 +397,7 @@ export class FicImporter {
       state.warnings.add({ code: 'CONTACT_EMAIL_INVALID', message: `${count(totals.invalid)} senza email: il testo scritto in Fatture in Cloud non è un indirizzo valido. Correggilo lì o scrivi l'indirizzo nella scheda.`, documentRef: null });
     }
     if (totals.multiple > 0) {
-      state.warnings.add({ code: 'CONTACT_EMAIL_MULTIPLE', message: `${count(totals.multiple)} senza email: in Fatture in Cloud c'è più di un indirizzo nello stesso campo. Scegli tu quale scrivere nella scheda.`, documentRef: null });
+      state.warnings.add({ code: 'CONTACT_EMAIL_MULTIPLE', message: `${count(totals.multiple)} senza email: in Fatture in Cloud c'è più di un indirizzo nello stesso campo. Scegli tu quale usare, dalla scheda.`, documentRef: null });
     }
     if (totals.onlyCertified > 0) {
       state.warnings.add({ code: 'CONTACT_EMAIL_ONLY_CERTIFIED', message: `${count(totals.onlyCertified)} senza email: in Fatture in Cloud c'è solo la PEC, che non si usa per scrivere. Scrivi l'indirizzo nella scheda.`, documentRef: null });

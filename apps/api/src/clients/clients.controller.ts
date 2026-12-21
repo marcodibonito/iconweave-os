@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Inject, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Inject, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import {
   type ClientCreate,
   clientCreateSchema,
@@ -13,6 +13,8 @@ import {
   type ContactResponse,
   type ContactUpdate,
   contactUpdateSchema,
+  type FicEmailChoice,
+  ficEmailChoiceSchema,
   type ListResponse,
 } from '@iconweave/contracts';
 import type { OwnerContext } from '../auth/auth.service.js';
@@ -53,6 +55,16 @@ export class ClientsController {
     @Body({ schema: clientUpdateSchema }) body: ClientUpdate,
   ): Promise<ClientResponse> {
     return this.clients.update(owner, id, body);
+  }
+
+  @Post(':id/fic-email')
+  @HttpCode(200)
+  chooseFicEmail(
+    @CurrentOwner() owner: OwnerContext,
+    @Param('id') id: string,
+    @Body({ schema: ficEmailChoiceSchema }) body: FicEmailChoice,
+  ): Promise<ClientDetailResponse> {
+    return this.clients.chooseFicEmail(owner, id, body);
   }
 
   @Post(':id/contacts')

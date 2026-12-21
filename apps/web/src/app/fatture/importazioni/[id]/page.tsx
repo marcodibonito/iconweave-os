@@ -1,10 +1,12 @@
 import type { ImportRunResponse } from '@iconweave/contracts';
 import { notFound } from 'next/navigation';
 import { LiveTopics } from '../../../../components/live-updates';
+import { MissingEmailLinks } from '../../../../components/fic-email';
 import { ImportStatusPill } from '../../../../components/invoices';
 import { Card, DataList, EmptyState, ItemRow, List, Notice, PageHeader, Pill } from '../../../../components/ui';
 import { WorkPage } from '../../../../components/work-page';
 import { apiGet } from '../../../../lib/api-data';
+import { isMissingEmailWarning } from '../../../../lib/fic-email-labels';
 import { formatDate, formatDateTime } from '../../../../lib/format';
 import { ruleText } from '../../../../lib/governance-labels';
 import { documentRefLabel, IMPORT_COUNT_LABELS, IMPORT_OUTCOME, IMPORT_TRIGGER, IMPORT_WARNING, isActiveImport } from '../../../../lib/invoice-labels';
@@ -115,6 +117,7 @@ export default async function ImportRunPage({ params }: { params: Promise<{ id: 
                     <>
                       {warning.message}
                       {warning.documentRef && <> · Documento {documentRefLabel(warning.documentRef)}</>}
+                      {isMissingEmailWarning(warning.code) && <> <MissingEmailLinks /></>}
                     </>
                   }
                   trailing={<Pill tone="warning">{warning.code}</Pill>}

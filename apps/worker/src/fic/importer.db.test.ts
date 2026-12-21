@@ -772,6 +772,26 @@ describe('indirizzi di clienti e fornitori (puntata 102)', () => {
     expect(setup.service.requests.every((r) => r.method === 'GET')).toBe(true);
   });
 
+  it('puntata 103: motivo e indirizzi trovati salvati; ripetuta non scrive; da più indirizzi a uno solo si riempie', async () => {
+    const { org, user } = await company();
+    const setup = importerFor(bench);
+    documents(setup);
+    setup.service.entities.clients.push({ id: 1001, email: 'Uno@rossi.example; due@rossi.example' });
+    setup.service.entities.suppliers.push({ id: 2001, email: '', certified_email: 'pec@pec.example' });
+    expect(await importOnce(org, user, setup)).toMatchObject({ status: 'completed', emailsFilled: 0 });
+    const before = await clientOf(org);
+    expect(before).toMatchObject({ email: null, ficEmail: null, ficEmailState: 'multiple', ficEmailOptions: ['uno@rossi.example', 'due@rossi.example'] });
+    const supplier = await supplierOf(org);
+    expect(supplier).toMatchObject({ email: null, ficEmailState: 'only_certified', ficEmailOptions: null });
+    bench.clock.advance(3600_000);
+    await importOnce(org, user, setup);
+    expect([await clientOf(org), await supplierOf(org)]).toEqual([before, supplier]);
+    setup.service.entities.clients[0] = { id: 1001, email: 'due@rossi.example, DUE@rossi.example' };
+    bench.clock.advance(3600_000);
+    expect(await importOnce(org, user, setup)).toMatchObject({ emailsFilled: 1 });
+    expect(await clientOf(org)).toMatchObject({ email: 'due@rossi.example', ficEmail: 'due@rossi.example', ficEmailState: 'valid', ficEmailOptions: null });
+  });
+
   it('più pagine, un’altra azienda intatta, limite del servizio atteso', async () => {
     const other = await company();
     await bench.db.insert(clients).values({ organizationId: other.org, kind: 'company', name: 'Altrui', ficClientId: '1001' });
@@ -832,7 +852,7 @@ describe('indirizzi di clienti e fornitori (puntata 102)', () => {
     expect((await clientOf(org)).email).toBe('info@rossi.example');
   });
 
-  it('gli indirizzi non finiscono in avvisi, log, audit, registro o eventi; quelli scartati e le PEC in nessuna tabella', async () => {
+  it('gli indirizzi non finiscono in avvisi, log, audit, registro o eventi; quelli tra cui scegliere solo nella loro anagrafica, scartati e PEC in nessuna tabella', async () => {
     const { org, user } = await company();
     const logs: string[] = [];
     const setup = importerFor(bench, { logger: { log: (m: string) => void logs.push(m), warn: (m: string) => void logs.push(m) } });
@@ -844,7 +864,7 @@ describe('indirizzi di clienti e fornitori (puntata 102)', () => {
     );
     setup.service.entities.clients.push(
       { id: 1001, email: 'buona-SENTINELLA@x.example' },
-      { id: 1002, email: 'scartata-SENTINELLA@x.example\r\nBcc: tutti@x.example' },
+      { id: 1002, email: 'opzione-SENTINELLA@x.example; altra@x.example, scartata-SENTINELLA@x' },
       { id: 1003, email: 'scartata-SENTINELLA non valida' },
       { id: 1004, email: '', certified_email: 'pec-SENTINELLA@pec.example' },
     );
@@ -866,6 +886,7 @@ describe('indirizzi di clienti e fornitori (puntata 102)', () => {
     expect(`${traces[0]!.t} ${logs.join(' ')}`.toLowerCase()).not.toContain('sentinella');
     const everything = (await databaseText(bench.db)).toLowerCase();
     expect(everything).toContain('buona-sentinella@x.example');
+    expect(everything.split('opzione-sentinella').length - 1).toBe(1);
     expect(everything).not.toContain('scartata-sentinella');
     expect(everything).not.toContain('pec-sentinella');
   });
@@ -880,6 +901,8 @@ describe('indirizzi di clienti e fornitori (puntata 102)', () => {
     const rows = await bench.db.select().from(clients).where(eq(clients.organizationId, org));
     expect(rows).toHaveLength(HOSTILE_TEXTS.length);
     expect(rows.every((r) => r.email === null && r.ficEmail === null)).toBe(true);
+    // Tra cui scegliere arrivano solo indirizzi ben formati, mai il testo intorno.
+    for (const option of rows.flatMap((r) => r.ficEmailOptions ?? [])) expect(option).toMatch(/^[a-z0-9._+-]+@[a-z0-9.-]+$/);
   });
 
   it('un cliente riempito così è un mittente noto: la sua posta non diventa più un candidato lead', async () => {

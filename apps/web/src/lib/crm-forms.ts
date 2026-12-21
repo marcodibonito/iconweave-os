@@ -11,6 +11,8 @@ import {
   contactCreateSchema,
   type ContactUpdateInput,
   contactUpdateSchema,
+  type FicEmailChoiceInput,
+  ficEmailChoiceSchema,
   type LeadConvertInput,
   leadConvertSchema,
   type LeadCreateInput,
@@ -147,6 +149,13 @@ export const clientStatusSpec: FormSpec<ClientUpdateInput> = {
   fields: ['status'],
   schema: clientUpdateSchema,
   read: (form) => ({ status: text(form, 'status') as NonNullable<ClientUpdateInput['status']> }),
+};
+
+/** Indirizzo scelto tra quelli trovati in Fatture in Cloud: nessun campo da correggere, un errore va in cima. */
+export const ficEmailChoiceSpec: FormSpec<FicEmailChoiceInput> = {
+  fields: [],
+  schema: ficEmailChoiceSchema,
+  read: (form) => ({ address: text(form, 'address') }),
 };
 
 export const CONTACT_FIELDS = ['fullName', 'role', 'email', 'phone', 'isPrimary'] as const;

@@ -161,6 +161,15 @@ function projectPayment(value: unknown): FicPaymentRecord {
   };
 }
 
+/** Testo del campo email entro il tetto: un indirizzo tagliato a metà non deve sembrarne un altro, quindi si toglie. */
+function contactEmailText(value: string | null): string | null {
+  if (value === null || value.length <= CONTACT_EMAIL_TEXT_MAX) return value;
+  const cut = value.slice(0, CONTACT_EMAIL_TEXT_MAX);
+  if (/[\s,;]/u.test(value.charAt(CONTACT_EMAIL_TEXT_MAX))) return cut;
+  const whole = cut.replace(/[^\s,;]+$/u, '');
+  return /[^\s,;]/u.test(whole) ? whole : cut;
+}
+
 function projectContact(value: unknown): FicContactRecord {
   // Nessun messaggio ripete il valore ricevuto: è un dato personale.
   const invalid = () => new ProviderError('RESPONSE_INVALID', 'Cliente o fornitore non valido nella risposta.', true);
@@ -169,7 +178,7 @@ function projectContact(value: unknown): FicContactRecord {
   const { email = null, certified_email: certified = null } = value;
   if (id === null || !/^[0-9]{1,19}$/.test(id)) throw invalid();
   if ((email !== null && typeof email !== 'string') || (certified !== null && typeof certified !== 'string')) throw invalid();
-  return { id, email: text(email, CONTACT_EMAIL_TEXT_MAX), hasCertifiedEmail: certified !== null && certified.trim() !== '' };
+  return { id, email: contactEmailText(email), hasCertifiedEmail: certified !== null && certified.trim() !== '' };
 }
 
 function projectDocument(value: unknown): FicDocumentRecord {

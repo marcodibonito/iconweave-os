@@ -978,6 +978,20 @@ Stato: deciso dal proprietario.
   - Quando D04 sarà decisa, `POST /actions` riceverà le richieste degli agenti con il loro token e passerà dal Governor e
     dal Tool Gateway come ogni altra azione.
 
+## Scelta tra gli indirizzi trovati (21 dicembre 2026)
+
+Stato: realizzata (puntata 103); migrazione 0082.
+
+- **Contesto.** La prima lettura vera della rubrica ha riempito 21 email. Cinque anagrafiche con più indirizzi e due con la sola PEC
+  erano soltanto contate, e i due clienti con lo scaduto più alto restavano senza indirizzo.
+- **Decisione.** Il sistema ricorda com'era il campo e gli indirizzi validi trovati; sceglie il proprietario, con un clic, e il
+  programma non ne consiglia nessuno: un sollecito alla persona sbagliata rivela i conti di un cliente.
+- **Conseguenze.**
+  - Si sceglie solo tra gli indirizzi trovati e solo se l'email è ancora vuota.
+  - Lo stesso indirizzo ripetuto vale come uno solo; uno valido accanto ad altro testo resta da scegliere.
+  - Una PEC scritta nel campo email normale compare tra le opzioni: il programma non può riconoscerla.
+  - Al più dieci indirizzi per anagrafica, scelta tecnica.
+
 ## Indirizzi di clienti e fornitori da Fatture in Cloud (21 dicembre 2026)
 
 Stato: realizzata (puntata 102); migrazione 0081.

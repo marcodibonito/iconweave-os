@@ -323,15 +323,16 @@ async function seedSensitiveData(
 ): Promise<SeededSubjects & { tasks: Record<string, string> }> {
   const { db } = bench;
   const { structured: s, free: f, hostile, now } = input;
+  const found = { ficEmailState: 'multiple', ficEmailOptions: [`uno.${s.email}`, `due.${s.email}`] };
   const freeText = (label: string) => `${label}. ${hostile} Scrivere a ${f.email}, telefono ${f.phone}, IBAN ${f.iban}. ${f.note}`;
   const organizationId = org.organizationId;
   const [client] = await db
     .insert(schema.clients)
-    .values({ organizationId, kind: 'company', name: 'Cliente Prova Ostile Srl', email: s.email, ficEmail: `fic.${s.email}`, phone: s.phone, vatNumber: s.vat_number, address: s.note })
+    .values({ organizationId, kind: 'company', name: 'Cliente Prova Ostile Srl', email: s.email, ficEmail: `fic.${s.email}`, ...found, phone: s.phone, vatNumber: s.vat_number, address: s.note })
     .returning({ id: schema.clients.id });
   const clientId = client?.id as string;
   await db.insert(schema.clientContacts).values({ organizationId, clientId, fullName: 'Referente Prova', email: `ref.${s.email}`, phone: s.phone, isPrimary: true });
-  await db.insert(schema.suppliers).values({ organizationId, kind: 'supplier', name: 'Fornitore Prova Ostile', email: s.email, ficEmail: `fic.${s.email}`, phone: s.phone, vatNumber: s.vat_number });
+  await db.insert(schema.suppliers).values({ organizationId, kind: 'supplier', name: 'Fornitore Prova Ostile', email: s.email, ficEmail: `fic.${s.email}`, ...found, phone: s.phone, vatNumber: s.vat_number });
   const [lead] = await db
     .insert(schema.leads)
     .values({
