@@ -2277,6 +2277,8 @@ a.inv-month:hover { background: var(--surface-hover); }
 .proposed-task { display: grid; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); background: var(--surface-soft); min-width: 0; }
 .proposed-task-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-width: 0; }
 .proposed-task-title { font-weight: 600; overflow-wrap: anywhere; min-width: 0; }
+.proposal-issues { display: grid; gap: var(--space-2); min-width: 0; }
+.proposal-issues-list { display: grid; gap: var(--space-1); margin: 0; padding-left: var(--space-4); min-width: 0; overflow-wrap: anywhere; }
 .report-hash { display: grid; gap: var(--space-2); min-width: 0; }
 
 /* ——— Confronto tra modelli ——— */

@@ -16,6 +16,7 @@ import { TIMELINE_NOTE } from '../../../lib/agent-task-conversation-labels';
 import { EMAIL_PERMISSION_FIELD, EMAIL_PERMISSION_HINT, EMAIL_PERMISSION_LABEL } from '../../../lib/agent-task-action-labels';
 import { Card, Notice, PageHeader, Pagination } from '../../../components/ui';
 import { WorkPage } from '../../../components/work-page';
+import { ProposalIssues } from '../../../components/proposed-tasks';
 import {
   AGENT_TASK_AGENT,
   AGENT_TASK_BASE,
@@ -116,6 +117,7 @@ export default async function AgentTaskPage({ params: route, searchParams }: { p
                 (proposta {task.proposedBy.position}).
                 {task.status === 'proposed' && ' Finché non lo accetti, l’agente non ci lavora.'}
               </p>
+              <ProposalIssues task={task} />
               {notOpened && <p className="card-note">{notOpened}</p>}
             </>
           )}

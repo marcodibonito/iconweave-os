@@ -61,3 +61,4 @@ export * from './security-test-rules.js';
 export * from './test-database-rules.js';
 export * from './delegation-rules.js';
 export * from './commercial-chain-rules.js';
+export * from './task-proposal-rules.js';

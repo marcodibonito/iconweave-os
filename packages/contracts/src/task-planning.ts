@@ -9,6 +9,7 @@ import { OPEN_LEAD_STATUSES } from './leads.js';
 import { MAX_REPORTED_DETAILS } from './model-comparison-checks.js';
 import { inventedNumbersAgainstFacts } from './offer-review.js';
 import { DAILY_TASK_PROPOSAL_CAP_MAX, DAILY_TASK_PROPOSAL_CAP_MIN } from './task-proposal-caps.js';
+import { TASK_PROPOSAL_CONTENT_REASONS, type TaskProposalContentReason } from './task-proposal-content.js';
 import { weeklyReviewNormalize } from './weekly-review.js';
 
 // Proposte di compito del CEO (`ceo.task_planning`, agente `ceo`, dati `confidential`; puntata 62, Prompt 2, scelta del
@@ -415,7 +416,10 @@ export function parseTaskPlanningChecks(value: unknown): TaskPlanningChecks | nu
  * - `AGENT_INACTIVE`: l'agente indicato non è registrato o non è attivo nell'azienda;
  * - `AGENT_NOT_ALLOWED`: sotto-compito per il CEO stesso o per l'agente del compito padre (puntata 88);
  * - `PARENT_NOT_OPEN`: il compito padre era concluso, o non più del CEO, quando l'aggiornamento si è completato;
- * - `FORM_INVALID`: titolo che, normalizzato, resta vuoto.
+ * - `FORM_INVALID`: titolo che, normalizzato, resta vuoto;
+ * - `OWNER_ONLY_ACTION`, `REDACTED_TEXT`, `SIMILAR_TASK`: il contenuto della proposta (puntata 105,
+ *   `TASK_PROPOSAL_CONTENT_REASONS`): chiede un'azione del solo proprietario, ricopia un dato ripulito, ripete un compito
+ *   simile dello stesso agente. Valgono per la pianificazione e per i sotto-compiti.
  */
 export const TASK_PROPOSAL_DISCARD_REASONS = [
   'CAP_REACHED',
@@ -427,6 +431,8 @@ export const TASK_PROPOSAL_DISCARD_REASONS = [
   'AGENT_NOT_ALLOWED',
   'PARENT_NOT_OPEN',
   'FORM_INVALID',
+  // contenuto della proposta (puntata 105)
+  ...TASK_PROPOSAL_CONTENT_REASONS,
 ] as const;
 export type TaskProposalDiscardReason = (typeof TASK_PROPOSAL_DISCARD_REASONS)[number];
 export const TASK_PROPOSAL_OUTCOMES = ['created', 'discarded'] as const;
@@ -457,25 +463,48 @@ export interface TaskProposalResponse {
 }
 
 /**
+ * Problemi del contenuto di una proposta (puntata 105), dati da chi chiama con le regole di `@iconweave/core`
+ * (`taskProposalIssues`): riceve la proposta e le proposte precedenti della stessa risposta, per lo stesso agente, che
+ * sono nate come compiti; restituisce i codici nell'ordine di `TASK_PROPOSAL_CONTENT_REASONS`.
+ */
+export type TaskProposalContentCheck = <P extends { agentKey: string; title: string; description: string; reason: string }>(
+  proposal: P,
+  earlierSameAgent: readonly P[],
+) => readonly TaskProposalContentReason[];
+
+/** Il primo problema del contenuto nell'ordine fisso, o null. */
+export function firstContentReason(reasons: readonly TaskProposalContentReason[]): TaskProposalContentReason | null {
+  return TASK_PROPOSAL_CONTENT_REASONS.find((reason) => reasons.includes(reason)) ?? null;
+}
+
+/**
  * Esito di ogni proposta, puro: con un errore grave nessun compito nasce (la proposta col riferimento sconosciuto lo dice,
- * le altre `CHECKS_FAILED`); senza, si scarta un doppione e un agente non attivo, e le altre passano nell'ordine finché il
- * tetto lo permette (`remainingToday`), poi `CAP_REACHED`.
+ * le altre `CHECKS_FAILED`); senza, si scarta un doppione, poi una proposta con un problema del contenuto (`contentIssues`:
+ * `OWNER_ONLY_ACTION`, `REDACTED_TEXT`, `SIMILAR_TASK`, in quest'ordine), poi un agente non attivo; le altre passano
+ * nell'ordine finché il tetto lo permette (`remainingToday`), poi `CAP_REACHED`. Una proposta scartata non consuma il tetto.
  */
 export function planTaskProposals(input: {
   proposals: readonly TaskPlanningProposal[];
   checks: TaskPlanningChecks;
   activeAgents: ReadonlySet<string>;
   remainingToday: number;
+  contentIssues?: TaskProposalContentCheck;
 }): ({ outcome: 'created' } | { outcome: 'discarded'; reason: TaskProposalDiscardReason })[] {
   let remaining = Math.max(0, input.remainingToday);
+  const created: TaskPlanningProposal[] = [];
   return input.proposals.map((proposal, index) => {
     const position = index + 1;
     if (input.checks.unknownRefProposals.includes(position)) return { outcome: 'discarded', reason: 'UNKNOWN_REF' };
     if (!input.checks.passed) return { outcome: 'discarded', reason: 'CHECKS_FAILED' };
     if (input.checks.duplicateProposals.includes(position)) return { outcome: 'discarded', reason: 'DUPLICATE' };
+    const content = input.contentIssues
+      ? firstContentReason(input.contentIssues(proposal, created.filter((earlier) => earlier.agentKey === proposal.agentKey)))
+      : null;
+    if (content !== null) return { outcome: 'discarded', reason: content };
     if (!input.activeAgents.has(proposal.agentKey)) return { outcome: 'discarded', reason: 'AGENT_INACTIVE' };
     if (remaining <= 0) return { outcome: 'discarded', reason: 'CAP_REACHED' };
     remaining -= 1;
+    created.push(proposal);
     return { outcome: 'created' };
   });
 }

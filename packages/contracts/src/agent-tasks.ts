@@ -5,6 +5,7 @@ import type { AgentTaskClosureResponse } from './agent-task-closure.js';
 import type { AgentTaskOpenQuestionsResponse } from './agent-task-questions.js';
 import type { AgentTaskDelegationResponse } from './delegations.js';
 import type { TaskProposalResponse } from './task-planning.js';
+import { TASK_PROPOSAL_CONTENT_REASONS, type TaskProposalContentReason, type TaskProposalIssueResponse } from './task-proposal-content.js';
 import { eveningReportActionClaims } from './evening-report.js';
 import { MAIL_DRAFT_FORBIDDEN, MAIL_DRAFT_HTML_TAG } from './lead-qualification.js';
 import { MAX_REPORTED_DETAILS } from './model-comparison-checks.js';
@@ -480,6 +481,12 @@ export interface AgentTaskResponse {
    * Falso con una chiusura in attesa: vale quella.
    */
   questionsOpen: boolean;
+  /**
+   * Che cosa ha che non va una proposta del CEO ancora in attesa (puntata 105), calcolato alla lettura con la stessa regola
+   * che scarta le proposte nuove e mai salvato: solo per un compito `proposed` d'origine `ceo`, altrimenti null. Vuoto se
+   * non ha problemi. Il proprietario decide: si può sempre accettare o rifiutare.
+   */
+  proposalIssues: TaskProposalIssueResponse[] | null;
 }
 
 /** Sotto-compiti di un compito, contati alla lettura (puntata 88). */
@@ -1634,8 +1641,9 @@ export interface AgentTaskActionProposalResponse {
  * `CHECKS_FAILED` (nessun figlio nasce); padre non più aperto o non più del CEO ⇒ `PARENT_NOT_OPEN`; agente che è il CEO
  * stesso o quello del padre ⇒ `AGENT_NOT_ALLOWED`; agente non attivo ⇒ `AGENT_INACTIVE`; titolo che normalizzato resta
  * vuoto ⇒ `FORM_INVALID`; stesso titolo normalizzato di un figlio non concluso o di una proposta precedente della stessa
- * risposta ⇒ `DUPLICATE`; poi passano nell'ordine finché il tetto giornaliero lo permette, altrimenti `CAP_REACHED` (mai in
- * coda).
+ * risposta ⇒ `DUPLICATE`; un problema del contenuto (`contentIssues`, puntata 105: `OWNER_ONLY_ACTION`, `REDACTED_TEXT`,
+ * `SIMILAR_TASK`, in quest'ordine, con le stesse regole della pianificazione); poi passano nell'ordine finché il tetto
+ * giornaliero lo permette, altrimenti `CAP_REACHED` (mai in coda). Una proposta scartata non consuma il tetto.
  */
 export function planSubtaskProposals(input: {
   proposals: readonly AgentTaskSubtaskProposal[];
@@ -1646,9 +1654,15 @@ export function planSubtaskProposals(input: {
   /** Titoli normalizzati dei figli non conclusi del padre. */
   openChildTitles: ReadonlySet<string>;
   remainingToday: number;
+  /**
+   * Problemi del contenuto (regole di `@iconweave/core`), con le proposte precedenti della stessa risposta, per lo stesso
+   * agente, nate come compiti.
+   */
+  contentIssues?: (proposal: AgentTaskSubtaskProposal, earlierSameAgent: readonly AgentTaskSubtaskProposal[]) => readonly TaskProposalContentReason[];
 }): ({ outcome: 'created' } | { outcome: 'discarded'; reason: AgentTaskSubtaskDiscardReason })[] {
   let remaining = Math.max(0, input.remainingToday);
   const seen = new Set(input.openChildTitles);
+  const created: AgentTaskSubtaskProposal[] = [];
   return input.proposals.map((proposal) => {
     if (!input.checksPassed) return { outcome: 'discarded', reason: 'CHECKS_FAILED' };
     if (!input.parentOpen) return { outcome: 'discarded', reason: 'PARENT_NOT_OPEN' };
@@ -1658,8 +1672,14 @@ export function planSubtaskProposals(input: {
     if (title === '') return { outcome: 'discarded', reason: 'FORM_INVALID' };
     if (seen.has(title)) return { outcome: 'discarded', reason: 'DUPLICATE' };
     seen.add(title);
+    if (input.contentIssues) {
+      const reasons = input.contentIssues(proposal, created.filter((earlier) => earlier.agentKey === proposal.agentKey));
+      const content = TASK_PROPOSAL_CONTENT_REASONS.find((reason) => reasons.includes(reason));
+      if (content !== undefined) return { outcome: 'discarded', reason: content };
+    }
     if (remaining <= 0) return { outcome: 'discarded', reason: 'CAP_REACHED' };
     remaining -= 1;
+    created.push(proposal);
     return { outcome: 'created' };
   });
 }
@@ -1673,6 +1693,8 @@ export const AGENT_TASK_SUBTASK_DISCARD_REASONS = [
   'AGENT_NOT_ALLOWED',
   'PARENT_NOT_OPEN',
   'FORM_INVALID',
+  // contenuto della proposta (puntata 105)
+  ...TASK_PROPOSAL_CONTENT_REASONS,
 ] as const;
 export type AgentTaskSubtaskDiscardReason = (typeof AGENT_TASK_SUBTASK_DISCARD_REASONS)[number];
 

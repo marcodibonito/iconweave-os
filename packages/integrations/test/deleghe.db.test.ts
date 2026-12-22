@@ -20,6 +20,7 @@ import {
   eq,
   finishAgentReport,
   listDelegationUses,
+  listTaskProposals,
   readAgentTaskDelegations,
   readDelegationGates,
   readDelegationUsage,
@@ -200,6 +201,24 @@ describe('uso', () => {
     expect(reportId).toBeTruthy();
     // Il proprietario accetta a mano una proposta negata, come sempre.
     expect(await transitionAgentTask(db, { organizationId: o.org, taskId: tasks[2]!.id, userId: o.user, now: after(1000), to: 'open', expectedVersion: 1, reason: null, heartbeatEnabled: false })).toMatchObject({ status: 'open' });
+  });
+
+  it('una proposta che chiede di pagare non nasce e non usa la delega (puntata 105)', async () => {
+    const o = await newOrg();
+    await delegate(o, { maxPerDay: 2 });
+    const { reportId, tasks } = await plan(o, T0, [
+      proposal('A pagamento fornitori', { description: 'Avviare il pagamento ai fornitori in ritardo.' }),
+      proposal('B aperto'),
+    ]);
+    expect(tasks.map((t) => [t.title, t.status])).toEqual([['B aperto', 'open']]);
+    const rows = await listTaskProposals(db, o.org, reportId);
+    expect(rows.map((row) => [row.title, row.outcome, row.discardReason])).toEqual([
+      ['A pagamento fornitori', 'discarded', 'OWNER_ONLY_ACTION'],
+      ['B aperto', 'created', null],
+    ]);
+    // Un uso solo, per il compito nato: la proposta scartata non arriva alla delega né al suo conteggio del giorno.
+    expect(await codes(o)).toEqual(['DELEGATION_ALLOWED']);
+    expect((await audits(o, 'delegation_evaluated')).map((e) => e.ruleCode)).toEqual(['DELEGATION_ALLOWED']);
   });
 
   it('una proposta vecchia non si apre mai', async () => {
@@ -641,6 +660,15 @@ describe('sotto-compiti (puntata 88)', () => {
     const planned = await plan(o, after(1000), [proposal('C pianificato')]);
     expect(planned.tasks.map((t) => t.status)).toEqual(['proposed']);
     expect(await codes(o)).toEqual(['DAILY_LIMIT_REACHED', 'DAILY_LIMIT_REACHED', 'DELEGATION_ALLOWED']);
+  });
+
+  it('un sotto-compito con un dato ripulito si scarta prima della delega (puntata 105)', async () => {
+    const o = await newOrg();
+    await delegate(o, { maxPerDay: 2 });
+    const parent = await parentOf(o);
+    const tasks = await ceoUpdate(o, parent.id, T0, [sub('cfo', 'Uscite da guardare ([importo omesso])'), sub('cmo', 'Richiamo commerciale')]);
+    expect(tasks.map((t) => [t.title, t.status])).toEqual([['Richiamo commerciale', 'open']]);
+    expect(await codes(o)).toEqual(['DELEGATION_ALLOWED']);
   });
 
   it('fuori ambito o senza delega: resta proposto; il CEO stesso si scarta prima della delega', async () => {

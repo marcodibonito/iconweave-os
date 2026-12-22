@@ -47,6 +47,7 @@ const baseTask = {
   spending: { maxCostEur: null, chargedEur: '0.0000', reservedEur: '0.0000', reached: false },
   lastUpdate: null,
   proposedBy: null,
+  proposalIssues: null,
   delegation: null,
   parentTaskId: null,
   closurePending: false,
@@ -91,7 +92,7 @@ export const DEMO_TASKS: AgentTaskResponse[] = [
     questionsOpen: true,
     overdue: true,
   },
-  { ...baseTask, id: TASK_PROPOSED_ID, origin: 'ceo', agentKey: 'cmo', title: 'Preparare tre domande per i lead di dicembre (demo)', status: 'proposed' },
+  { ...baseTask, id: TASK_PROPOSED_ID, origin: 'ceo', agentKey: 'cmo', title: 'Preparare tre domande per i lead di dicembre (demo)', status: 'proposed', proposalIssues: [] },
 ];
 
 export const DEMO_TASK_DETAIL: AgentTaskDetailResponse = {
@@ -362,6 +363,7 @@ export const DEMO_PROPOSED_TASK: AgentTaskResponse = {
   createdAt: '2026-11-27T07:00:40.000Z',
   updatedAt: '2026-11-27T07:00:40.000Z',
   proposedBy: { reportId: PLANNING_ID, position: 1, reason: 'Ci sono lead nuovi senza qualificazione (demo).' },
+  proposalIssues: [],
   delegation: null,
 };
 
@@ -671,3 +673,110 @@ export const DEMO_EMAIL_TASK_DETAIL: AgentTaskDetailResponse = {
   mayProposeEmail: true,
   updateTaskKey: 'cmo.task_update',
 };
+
+// ---------------------------------------------------------------------------------------------------------------
+// Proposte del CEO pulite (puntata 105): le proposte vere del 30/11 e del 10/12/2026, in attesa e con gli avvisi
+// calcolati alla lettura, e l'esito di una risposta con i tre motivi nuovi.
+// ---------------------------------------------------------------------------------------------------------------
+
+const CLEAN_OPEN_TASK_ID = '00000000-0000-4000-8000-00000000f0b0';
+const CLEAN_PAY_ID = '00000000-0000-4000-8000-00000000f0b1';
+const CLEAN_GOOD_ID = '00000000-0000-4000-8000-00000000f0b2';
+const CLEAN_PLANNING_ID = '00000000-0000-4000-8000-00000000f0b3';
+
+/** Le due proposte vere del CFO e una buona del CTO, in attesa della decisione del proprietario. */
+export const DEMO_PROPOSED_TASKS_WITH_ISSUES: AgentTaskResponse[] = [
+  {
+    ...DEMO_PROPOSED_TASK,
+    id: CLEAN_PAY_ID,
+    agentKey: 'cfo',
+    title: 'Confermare e avviare pagamento in ritardo per fornitori ([importo omesso])',
+    description:
+      'Verificare la correttezza del pagamento in ritardo per fornitori, coordinare con il team amministrativo e procedere all’invio del pagamento previsto.',
+    link: null,
+    proposedBy: { reportId: CLEAN_PLANNING_ID, position: 1, reason: 'Ci sono pagamenti ai fornitori in ritardo.' },
+    proposalIssues: [
+      { code: 'OWNER_ONLY_ACTION', phrases: ['avviare pagamento', "procedere all'invio del pagamento"] },
+      { code: 'REDACTED_TEXT', placeholders: ['[importo omesso]'] },
+      { code: 'SIMILAR_TASK', taskId: CLEAN_OPEN_TASK_ID, title: 'Verifica e gestione pagamento in ritardo fornitori (62,34€)' },
+    ],
+  },
+  {
+    ...DEMO_PROPOSED_TASK,
+    id: CLEAN_GOOD_ID,
+    agentKey: 'cto',
+    title: 'Preparare documentazione tecnica per sviluppo portale web su pratiche di recupero crediti (O1)',
+    description: 'Raccogliere i requisiti e preparare la documentazione tecnica del portale.',
+    link: { kind: 'opportunity', id: '00000000-0000-4000-8000-00000000f031', title: 'Rinnovo del sito (demo)' },
+    proposedBy: { reportId: CLEAN_PLANNING_ID, position: 2, reason: 'La trattativa è aperta e manca la parte tecnica.' },
+    proposalIssues: [],
+  },
+];
+
+/** Risposta del CEO con le proposte vere: una nasce, tre si scartano con i motivi nuovi. */
+export const DEMO_CLEAN_PLANNING_OUTPUT: TaskPlanningOutput = {
+  summary: 'Testo dimostrativo, non scritto da un modello. Ci sono fornitori in ritardo e una trattativa aperta (demo).',
+  status: 'attention',
+  proposals: [
+    {
+      agentKey: 'cfo',
+      title: 'Confermare e avviare il saldo ai fornitori in ritardo',
+      description: 'Coordinare con il team amministrativo e procedere all’invio del pagamento previsto.',
+      reason: 'Il fornitore aspetta.',
+      linkRef: null,
+    },
+    {
+      agentKey: 'cfo',
+      title: 'Fornitori in ritardo ([importo omesso])',
+      description: 'Ricostruire lo stato delle uscite da guardare.',
+      reason: 'Ci sono uscite aperte.',
+      linkRef: null,
+    },
+    {
+      agentKey: 'cmo',
+      title: 'Seguire-up su proposta commerciale per servizi di banqueting (O2)',
+      description: 'Preparare il richiamo della trattativa.',
+      reason: 'La trattativa aspetta una risposta.',
+      linkRef: null,
+    },
+    {
+      agentKey: 'cto',
+      title: 'Preparare documentazione tecnica per sviluppo portale web su pratiche di recupero crediti (O1)',
+      description: 'Raccogliere i requisiti e preparare la documentazione tecnica del portale.',
+      reason: 'La trattativa è aperta e manca la parte tecnica.',
+      linkRef: 'O1',
+    },
+  ],
+  notes: [],
+};
+
+const cleanRow = (position: number, overrides: Partial<TaskProposalResponse>): TaskProposalResponse => {
+  const proposal = DEMO_CLEAN_PLANNING_OUTPUT.proposals[position - 1]!;
+  return {
+    id: `00000000-0000-4000-8000-00000000f0c${position}`,
+    position,
+    agentKey: proposal.agentKey,
+    title: proposal.title,
+    description: proposal.description,
+    reason: proposal.reason,
+    linkRef: proposal.linkRef,
+    link: null,
+    outcome: 'discarded',
+    discardReason: null,
+    agentTaskId: null,
+    createdAt: '2026-12-10T07:00:40.000Z',
+    parentTaskId: null,
+    openedByDelegation: null,
+    ...overrides,
+  };
+};
+
+export const DEMO_CLEAN_PLANNING_PROPOSALS: TaskProposalResponse[] = [
+  cleanRow(1, { discardReason: 'OWNER_ONLY_ACTION' }),
+  cleanRow(2, { discardReason: 'REDACTED_TEXT' }),
+  cleanRow(3, { discardReason: 'SIMILAR_TASK' }),
+  cleanRow(4, { outcome: 'created', agentTaskId: CLEAN_GOOD_ID, link: { kind: 'opportunity', id: '00000000-0000-4000-8000-00000000f031' } }),
+];
+
+/** Controlli della risposta con le proposte vere: senza errori gravi (gli scarti nuovi vengono dopo i controlli). */
+export const DEMO_CLEAN_PLANNING_CHECKS = planningChecks({});

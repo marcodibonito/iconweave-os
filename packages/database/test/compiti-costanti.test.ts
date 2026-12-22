@@ -18,6 +18,14 @@ describe('costanti dei compiti: contratti = core', () => {
     expect([...contracts.AGENT_TASK_FINAL_STATUSES]).toEqual([...core.FINAL_AGENT_TASK_STATUSES]);
   });
 
+  it('motivi del contenuto delle proposte (puntata 105): contratti = core, e tra i motivi di scarto', () => {
+    expect([...contracts.TASK_PROPOSAL_CONTENT_REASONS]).toEqual([...core.TASK_PROPOSAL_ISSUE_CODES]);
+    for (const code of core.TASK_PROPOSAL_ISSUE_CODES) {
+      expect(contracts.TASK_PROPOSAL_DISCARD_REASONS).toContain(code);
+      expect(contracts.AGENT_TASK_SUBTASK_DISCARD_REASONS).toContain(code);
+    }
+  });
+
   it('i compiti di aggiornamento sono nel registro dei modelli e tra i rapporti, mai pianificabili', () => {
     for (const taskKey of core.AGENT_TASK_UPDATE_TASK_KEYS) {
       const task = core.findModelTask(taskKey);

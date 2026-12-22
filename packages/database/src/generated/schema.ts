@@ -3545,7 +3545,7 @@ export const agentTaskProposals = pgTable("agent_task_proposals", {
 	check("agent_task_proposals_reason_ck", sql`(btrim(reason) <> ''::text) AND (char_length(reason) <= 500)`),
 	check("agent_task_proposals_link_ref_ck", sql`(link_ref IS NULL) OR ((btrim(link_ref) <> ''::text) AND (char_length(link_ref) <= 4))`),
 	check("agent_task_proposals_link_ck", sql`(((((initiative_id IS NOT NULL))::integer + ((opportunity_id IS NOT NULL))::integer) + ((lead_id IS NOT NULL))::integer) <= 1) AND ((link_ref IS NOT NULL) OR ((initiative_id IS NULL) AND (opportunity_id IS NULL) AND (lead_id IS NULL)))`),
-	check("agent_task_proposals_outcome_ck", sql`((outcome = 'created'::text) AND (agent_task_id IS NOT NULL) AND (discard_reason IS NULL)) OR ((outcome = 'discarded'::text) AND (agent_task_id IS NULL) AND (discard_reason IS NOT NULL) AND (discard_reason = ANY (ARRAY['CAP_REACHED'::text, 'DUPLICATE'::text, 'CHECKS_FAILED'::text, 'UNKNOWN_REF'::text, 'AGENT_INACTIVE'::text, 'AGENT_NOT_ALLOWED'::text, 'PARENT_NOT_OPEN'::text, 'FORM_INVALID'::text])))`),
+	check("agent_task_proposals_outcome_ck", sql`((outcome = 'created'::text) AND (agent_task_id IS NOT NULL) AND (discard_reason IS NULL)) OR ((outcome = 'discarded'::text) AND (agent_task_id IS NULL) AND (discard_reason IS NOT NULL) AND (discard_reason = ANY (ARRAY['CAP_REACHED'::text, 'DUPLICATE'::text, 'CHECKS_FAILED'::text, 'UNKNOWN_REF'::text, 'AGENT_INACTIVE'::text, 'AGENT_NOT_ALLOWED'::text, 'PARENT_NOT_OPEN'::text, 'FORM_INVALID'::text, 'OWNER_ONLY_ACTION'::text, 'REDACTED_TEXT'::text, 'SIMILAR_TASK'::text])))`),
 	check("agent_task_proposals_parent_ck", sql`(parent_task_id IS NULL) OR ((("position" >= 1) AND ("position" <= 2)) AND (link_ref IS NULL))`),
 ]);
 

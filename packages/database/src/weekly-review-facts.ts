@@ -18,6 +18,7 @@ import {
   initiativeOverdue,
   type InitiativeStatus,
   redactForModel,
+  REPORT_TEXT_PLACEHOLDERS,
   romeDate,
   spendingFromTotals,
   truncateText,
@@ -132,7 +133,7 @@ export function redactNames(text: string, names: readonly string[]): { text: str
   let redacted = false;
   const result = text.replace(pattern, () => {
     redacted = true;
-    return '[nome omesso]';
+    return REPORT_TEXT_PLACEHOLDERS.name;
   });
   return { text: result, redacted };
 }
@@ -273,7 +274,7 @@ export async function readWeeklyReviewFactsIn(tx: Transaction, input: WeeklyRevi
       return {
         kind: oneOf(INITIATIVE_JOURNAL_KINDS, entry.kind) ?? 'note',
         createdOn: romeDay(entry.created_at) ?? today,
-        text: text.text ?? '[testo omesso]',
+        text: text.text ?? REPORT_TEXT_PLACEHOLDERS.text,
         source: source.text,
         certainty: entry.kind === 'finding' ? oneOf(EVIDENCE_CERTAINTIES, entry.certainty) : null,
         amountEur: money ? entry.amount_eur : null,
@@ -288,8 +289,8 @@ export async function readWeeklyReviewFactsIn(tx: Transaction, input: WeeklyRevi
       kind: row.kind as WeeklyReviewInitiative['kind'],
       status,
       origin: row.origin as WeeklyReviewInitiative['origin'],
-      title: title.text ?? '[titolo omesso]',
-      objective: objective.text ?? '[obiettivo omesso]',
+      title: title.text ?? REPORT_TEXT_PLACEHOLDERS.title,
+      objective: objective.text ?? REPORT_TEXT_PLACEHOLDERS.objective,
       completionCriterion: criterion.text,
       stopRule: stopRule.text,
       redacted,

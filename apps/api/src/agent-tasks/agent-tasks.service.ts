@@ -101,6 +101,7 @@ import {
   overdueTaskFilter,
   readAgentTaskQuestionTexts,
   readOpenAgentTaskQuestions,
+  proposalIssuesOfTasks,
   proposalsOfTasks,
   readAgentTaskClosureDetail,
   readAgentTaskDelegations,
@@ -191,6 +192,8 @@ export class AgentTasksService {
       pendingAgentTaskClosures(this.db, organizationId, ids),
       readOpenAgentTaskQuestions(this.db, organizationId, { taskIds: ids }),
     ]);
+    // Problemi delle proposte del CEO in attesa (puntata 105): calcolati alla lettura, mai salvati.
+    const issues = await proposalIssuesOfTasks(this.db, organizationId, rows, proposals);
     const closurePending = new Set(closures.map((closure) => closure.taskId));
     const questionsOpen = new Set(openQuestions.map((open) => open.taskId));
     return rows.map((row) => {
@@ -225,6 +228,7 @@ export class AgentTasksService {
         },
         lastUpdate: lastUpdateOf(updates.get(row.id)),
         proposedBy: proposals.get(row.id) ?? null,
+        proposalIssues: issues.get(row.id) ?? null,
         delegation: delegationOf(row, delegations.get(row.id)),
         parentTaskId: row.parentTaskId,
         childCounts: childCounts.get(row.id) ?? { total: 0, open: 0, byStatus: { proposed: 0, open: 0, in_progress: 0, blocked: 0, done: 0, rejected: 0, cancelled: 0 } },

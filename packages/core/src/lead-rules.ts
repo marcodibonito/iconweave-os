@@ -146,6 +146,29 @@ const AMOUNT_IN_TEXT =
   /(?:(?:€|\$|£|(?<![\p{L}])(?:eur|euro|usd)(?![\p{L}]))\s*\d(?:[\d.,']*\d)?|\d(?:[\d.,']*\d)?\s*(?:€|\$|£|(?<![\p{L}])(?:eur|euro|usd|k€)(?![\p{L}])))/giu;
 
 /**
+ * Segnaposto con cui `redactForModel` sostituisce ciò che non esce verso un modello (indirizzi email, importi con la
+ * valuta, telefoni e codici lunghi). Esportati perché le regole delle proposte (`task-proposal-rules.ts`) li riconoscano
+ * quando un modello li ricopia, senza tenerne una copia.
+ */
+export const REDACTION_PLACEHOLDERS = Object.freeze({
+  email: '[indirizzo omesso]',
+  amount: '[importo omesso]',
+  number: '[numero omesso]',
+} as const);
+
+/**
+ * Segnaposto dei testi inviati ai modelli nei rapporti (cartella `packages/database`): un nome di utente dell'azienda
+ * tolto (`redactNames`), un testo, un titolo, un obiettivo o una fonte vuoti dopo la pulizia.
+ */
+export const REPORT_TEXT_PLACEHOLDERS = Object.freeze({
+  name: '[nome omesso]',
+  text: '[testo omesso]',
+  title: '[titolo omesso]',
+  objective: '[obiettivo omesso]',
+  source: '[fonte omessa]',
+} as const);
+
+/**
  * Toglie da un testo libero (oggetto e testo di un'offerta scritti dal proprietario) ciò che verso un modello non esce:
  * indirizzi email, telefoni e codici lunghi, importi con la valuta. Ognuno diventa un segnaposto in parole. I nomi di
  * persona non si riconoscono qui: chi scrive il testo lo sa (la scheda della trattativa lo dice).
@@ -157,8 +180,8 @@ export function redactForModel(value: string): { text: string; redacted: boolean
     return replacement;
   };
   const text = value
-    .replace(EMAIL_IN_TEXT, mark('[indirizzo omesso]'))
-    .replace(AMOUNT_IN_TEXT, mark('[importo omesso]'))
-    .replace(PHONE_IN_TEXT, mark('[numero omesso]'));
+    .replace(EMAIL_IN_TEXT, mark(REDACTION_PLACEHOLDERS.email))
+    .replace(AMOUNT_IN_TEXT, mark(REDACTION_PLACEHOLDERS.amount))
+    .replace(PHONE_IN_TEXT, mark(REDACTION_PLACEHOLDERS.number));
   return { text, redacted };
 }

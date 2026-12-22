@@ -17,7 +17,14 @@ import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import { agentReports, agents, agentTaskProposals, agentTasks, agentTaskTransitions } from './generated/schema.js';
 import { safeErrorLabel } from './database-failure.js';
 import type { Database } from './index.js';
-import { type AgentTaskProposalRow, readTaskProposalCap, type TaskDelegationStep, taskProposalCapLockKey } from './task-planning.js';
+import {
+  type AgentTaskProposalRow,
+  openTasksByAgent,
+  proposalContentCheck,
+  readTaskProposalCap,
+  type TaskDelegationStep,
+  taskProposalCapLockKey,
+} from './task-planning.js';
 import { cleanReportText } from './weekly-review-facts.js';
 
 // Sotto-compiti (migrazione 0073, puntata 88). Un compito ha al più un padre, fissato alla nascita, e un solo livello; il
@@ -218,6 +225,8 @@ export async function applySubtaskProposals(
     activeAgents: new Set(agentRows.map((row) => row.key)),
     openChildTitles: new Set(childRows.map((row) => normalizeTaskTitle(row.title)).filter((title) => title !== '')),
     remainingToday: cap.remainingToday,
+    // Stesse regole del contenuto delle proposte della pianificazione (puntata 105), prima della delega.
+    contentIssues: proposalContentCheck(await openTasksByAgent(tx, organizationId)),
   });
   const nowIso = now.toISOString();
   const saved: AgentTaskProposalRow[] = [];

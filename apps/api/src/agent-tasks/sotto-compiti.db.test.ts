@@ -171,7 +171,8 @@ describe('proposte del CEO', () => {
   it('nella scheda dell’aggiornamento e nella conversazione, con l’esito; il figlio rimanda al padre', async () => {
     const parent = await create({ title: 'Padre con proposte' });
     const reportId = await ceoUpdate(parent.id, [
-      { agentKey: 'cfo', title: 'Stimare i costi del lancio', description: 'Fare la stima.', reason: 'Serve al lancio.' },
+      // Un titolo diverso dal figlio «Stimare i costi» ancora aperto, altrimenti sarebbe simile (puntata 105).
+      { agentKey: 'cfo', title: 'Ricostruire il budget del lancio', description: 'Fare la stima.', reason: 'Serve al lancio.' },
       { agentKey: 'ceo', title: 'Per me', description: 'Fare io.', reason: 'Serve.' },
     ]);
     const report = await api<AgentReportResponse>(`/agent-reports/${reportId}`);

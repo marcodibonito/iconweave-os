@@ -10,7 +10,17 @@ import type { FormState } from '../lib/form-state';
 import { reportHref, reportTask } from '../lib/agent-report-labels';
 import { AGENT_TASK_AGENT, agentTaskHref, LINK_KIND, notOpenedText } from '../lib/agent-task-labels';
 import { formatDateTime } from '../lib/format';
-import { ACCEPT_CONFIRM, HEARTBEAT_CHOICE_HINT, HEARTBEAT_OPTIONS, PLANNING_LIMITS_NOTE, PLANNING_TASK, PROPOSED_GROUP_ANCHOR, REJECT_CONFIRM } from '../lib/task-planning-labels';
+import {
+  ACCEPT_CONFIRM,
+  HEARTBEAT_CHOICE_HINT,
+  HEARTBEAT_OPTIONS,
+  PLANNING_LIMITS_NOTE,
+  PLANNING_TASK,
+  PROPOSAL_ISSUES_NOTE,
+  PROPOSED_GROUP_ANCHOR,
+  proposalIssueText,
+  REJECT_CONFIRM,
+} from '../lib/task-planning-labels';
 import { reportTaskCardHref } from '../lib/report-task-card';
 import { taskProposalCapText } from '../lib/task-proposal-cap-labels';
 import { ReportPreflight, ReportRequestButton } from './agent-reports';
@@ -55,6 +65,46 @@ function RejectButton({ task, action }: { task: AgentTaskResponse; action: TaskA
   );
 }
 
+/**
+ * Avvisi su una proposta del CEO ancora in attesa (puntata 105), dall'API: le stesse regole che scartano le proposte nuove,
+ * calcolate adesso. Non bloccano: «Accetta» resta disponibile. Frasi e titoli sono testo semplice.
+ */
+export function ProposalIssues({ task }: { task: Pick<AgentTaskResponse, 'proposalIssues'> }) {
+  const issues = task.proposalIssues;
+  if (issues === null || issues.length === 0) return null;
+  return (
+    <div className="proposal-issues">
+      <Notice tone="info">
+        {issues.length === 1 ? 'Da guardare prima di decidere:' : `${issues.length} cose da guardare prima di decidere:`}
+      </Notice>
+      <ul className="proposal-issues-list">
+        {issues.map((issue, index) => {
+          const { text, quote, taskId } = proposalIssueText(issue);
+          return (
+            <li key={`${issue.code}-${index}`} className="report-plain">
+              {taskId !== null ? (
+                <>
+                  {text}:{' '}
+                  <Link href={agentTaskHref(taskId)} className="ui-row-link">
+                    «{quote}»
+                  </Link>
+                  .
+                </>
+              ) : (
+                <>
+                  {text}
+                  {quote !== null && <span className="ui-item-detail"> Frase trovata: «{quote}».</span>}
+                </>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      <p className="card-note">{PROPOSAL_ISSUES_NOTE}</p>
+    </div>
+  );
+}
+
 /** Un compito proposto: dati della proposta e comandi. */
 function ProposedTaskItem({ task, accept, reject }: { task: AgentTaskResponse; accept: TaskAction; reject: TaskAction }) {
   const notOpened = notOpenedText(task);
@@ -73,6 +123,7 @@ function ProposedTaskItem({ task, accept, reject }: { task: AgentTaskResponse; a
           {task.proposedBy.reason}
         </p>
       )}
+      <ProposalIssues task={task} />
       {notOpened && <p className="card-note">{notOpened}</p>}
       <p className="ui-item-detail">
         {task.parentTaskId !== null && (
