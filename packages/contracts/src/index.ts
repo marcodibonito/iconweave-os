@@ -65,6 +65,7 @@ export * from './expenses.js';
 export * from './management-accounts.js';
 export * from './actions.js';
 export * from './task-planning.js';
+export * from './task-proposal-content.js';
 export * from './task-proposal-caps.js';
 export * from './ceo-claims.js';
 export * from './domain-events.js';

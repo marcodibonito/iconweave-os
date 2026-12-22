@@ -978,6 +978,24 @@ Stato: deciso dal proprietario.
   - Quando D04 sarà decisa, `POST /actions` riceverà le richieste degli agenti con il loro token e passerà dal Governor e
     dal Tool Gateway come ogni altra azione.
 
+## Proposte del CEO pulite (22 dicembre 2026)
+
+Stato: realizzata (puntata 105); migrazione 0083.
+
+- **Contesto.** Delle quattro proposte vere del CEO, due chiedevano di avviare un pagamento, una ricopiava nel titolo il
+  segnaposto «[importo omesso]» e due riguardavano lo stesso pagamento con parole diverse. Prima di concedere una delega al
+  CEO le sue proposte devono essere pulite.
+- **Decisione.** Il codice scarta, col motivo, una proposta del CEO (pianificazione e sotto-compiti) che chiede un'azione
+  del solo proprietario (`OWNER_ONLY_ACTION`), che ricopia un dato ripulito (`REDACTED_TEXT`) o che assomiglia a un compito
+  non concluso dello stesso agente (`SIMILAR_TASK`). Regole pure in core, nessun modello; valgono prima della delega e del
+  tetto. Le proposte già in attesa non cambiano: la pagina dice che cosa hanno.
+- **Conseguenze.**
+  - Si preferisce la precisione: preparare, verificare, controllare e le frasi negate non contano; ogni pezzo di frase si
+    guarda per conto suo. Solo l'italiano.
+  - Due titoli dello stesso agente con almeno due parole significative in comune possono risultare simili anche se parlano
+    di lavori diversi.
+  - Da confermare: soglia di somiglianza 0,5 con almeno 2 parole in comune.
+
 ## Copertura della banca e solleciti (21 dicembre 2026)
 
 Stato: realizzata (puntata 104); nessuna migrazione.

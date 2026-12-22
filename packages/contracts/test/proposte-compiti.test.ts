@@ -17,7 +17,9 @@ import {
   reportObservations,
   SCHEDULABLE_REPORT_TASK_KEYS,
   TASK_PLANNING_DATA_GROUPS,
+  TASK_PROPOSAL_CONTENT_REASONS,
   TASK_PROPOSAL_DISCARD_REASONS,
+  type TaskProposalContentReason,
   taskPlanningFactsSchema,
   taskPlanningOutputSchema,
   type TaskPlanningFacts,
@@ -194,7 +196,11 @@ describe('esito delle proposte', () => {
       'AGENT_NOT_ALLOWED',
       'PARENT_NOT_OPEN',
       'FORM_INVALID',
+      'OWNER_ONLY_ACTION',
+      'REDACTED_TEXT',
+      'SIMILAR_TASK',
     ]);
+    expect([...TASK_PROPOSAL_CONTENT_REASONS]).toEqual(['OWNER_ONLY_ACTION', 'REDACTED_TEXT', 'SIMILAR_TASK']);
   });
 
   it('nell’ordine finché il tetto lo permette, poi CAP_REACHED', () => {
@@ -218,6 +224,60 @@ describe('esito delle proposte', () => {
       { outcome: 'discarded', reason: 'UNKNOWN_REF' },
     ]);
     expect(plan([proposal({ description: 'Sentire 99 lead.' })], 3)).toEqual([{ outcome: 'discarded', reason: 'CHECKS_FAILED' }]);
+  });
+});
+
+describe('contenuto delle proposte (puntata 105)', () => {
+  const active = new Set(['ceo', 'cfo', 'cmo', 'cto', 'rnd']);
+  // Regola finta, solo per l'ordine: le parole del titolo dicono i problemi; «simile» guarda le proposte precedenti nate.
+  const fake = (proposal: { title: string }, earlier: readonly { title: string }[]): TaskProposalContentReason[] => [
+    ...(proposal.title.includes('pagare') ? (['OWNER_ONLY_ACTION'] as const) : []),
+    ...(proposal.title.includes('[') ? (['REDACTED_TEXT'] as const) : []),
+    ...(proposal.title.includes('simile') || earlier.some((item) => item.title.startsWith(proposal.title.slice(0, 5))) ? (['SIMILAR_TASK'] as const) : []),
+  ];
+  const plan = (proposals: TaskPlanningProposal[], remainingToday: number, agents = active) =>
+    planTaskProposals({ proposals, checks: checkTaskPlanning(output(proposals), facts()), activeAgents: agents, remainingToday, contentIssues: fake });
+
+  it('dopo il doppione e prima dell’agente non attivo, nell’ordine fisso dei codici', () => {
+    expect(
+      plan(
+        [
+          proposal({ title: 'Controllare le spese di ottobre' }),
+          proposal({ title: 'Simile e da pagare con [x]' }),
+          proposal({ title: 'Compito [x] simile' }),
+          proposal({ title: 'Compito simile', agentKey: 'rnd' }),
+        ],
+        3,
+        new Set(['cmo']),
+      ),
+    ).toEqual([
+      { outcome: 'discarded', reason: 'DUPLICATE' },
+      { outcome: 'discarded', reason: 'OWNER_ONLY_ACTION' },
+      { outcome: 'discarded', reason: 'REDACTED_TEXT' },
+      { outcome: 'discarded', reason: 'SIMILAR_TASK' },
+    ]);
+  });
+
+  it('una proposta scartata non consuma il tetto', () => {
+    expect(plan([proposal({ title: 'Da pagare oggi' }), proposal({ title: 'Uno' })], 1)).toEqual([
+      { outcome: 'discarded', reason: 'OWNER_ONLY_ACTION' },
+      { outcome: 'created' },
+    ]);
+  });
+
+  it('simile a una proposta precedente nata, dello stesso agente', () => {
+    expect(plan([proposal({ title: 'Portale clienti' }), proposal({ title: 'Portale fornitori' }), proposal({ title: 'Portale ordini', agentKey: 'cto' })], 3)).toEqual([
+      { outcome: 'created' },
+      { outcome: 'discarded', reason: 'SIMILAR_TASK' },
+      { outcome: 'created' },
+    ]);
+  });
+
+  it('con un errore grave vale ancora CHECKS_FAILED; senza la regola nulla cambia', () => {
+    expect(plan([proposal({ title: 'Da pagare', description: 'Sentire 99 lead.' })], 3)).toEqual([{ outcome: 'discarded', reason: 'CHECKS_FAILED' }]);
+    expect(
+      planTaskProposals({ proposals: [proposal({ title: 'Da pagare [x]' })], checks: checkTaskPlanning(output([proposal()]), facts()), activeAgents: active, remainingToday: 3 }),
+    ).toEqual([{ outcome: 'created' }]);
   });
 });
 

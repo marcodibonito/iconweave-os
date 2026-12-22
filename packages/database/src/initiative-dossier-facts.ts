@@ -14,6 +14,7 @@ import {
   dossierJournalRef,
   initiativeDossierAllowed,
   initiativeOverdue,
+  REPORT_TEXT_PLACEHOLDERS,
   type InitiativeStatus,
   romeDate,
   spendingFromTotals,
@@ -179,7 +180,7 @@ export async function readInitiativeDossierFactsIn(tx: Transaction, input: Initi
     evidence.push({
       ref: dossierEvidenceRef(index),
       evidenceIndex: index,
-      source: source ?? '[fonte omessa]',
+      source: source ?? REPORT_TEXT_PLACEHOLDERS.source,
       certainty: oneOf(EVIDENCE_CERTAINTIES, value['certainty']) ?? 'hypothesis',
       note: clean(typeof value['note'] === 'string' ? value['note'] : null, L.evidenceNote),
     });
@@ -214,7 +215,7 @@ export async function readInitiativeDossierFactsIn(tx: Transaction, input: Initi
       entryId: entry.id,
       kind: finding ? 'finding' : 'note',
       createdOn: romeDate(new Date(iso(entry.created_at) ?? now.toISOString())),
-      text: clean(entry.text, L.entryText) ?? '[testo omesso]',
+      text: clean(entry.text, L.entryText) ?? REPORT_TEXT_PLACEHOLDERS.text,
       source: finding ? clean(entry.source, L.entrySource) : null,
       certainty: finding ? oneOf(EVIDENCE_CERTAINTIES, entry.certainty) : null,
     };
@@ -244,8 +245,8 @@ export async function readInitiativeDossierFactsIn(tx: Transaction, input: Initi
       kind: oneOf(INITIATIVE_KINDS, row.kind) ?? 'research',
       status,
       origin: oneOf(INITIATIVE_ORIGINS, row.origin) ?? 'owner',
-      title: title ?? '[titolo omesso]',
-      objective: objective ?? '[obiettivo omesso]',
+      title: title ?? REPORT_TEXT_PLACEHOLDERS.title,
+      objective: objective ?? REPORT_TEXT_PLACEHOLDERS.objective,
       completionCriterion,
       stopRule,
       environment,

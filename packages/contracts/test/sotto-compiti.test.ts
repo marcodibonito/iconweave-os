@@ -12,6 +12,9 @@ import {
   AGENT_TASK_UPDATE_FACTS_SCHEMA_VERSION,
   checkAgentTaskUpdate,
   planSubtaskProposals,
+  AGENT_TASK_SUBTASK_DISCARD_REASONS,
+  TASK_PROPOSAL_CONTENT_REASONS,
+  TASK_PROPOSAL_DISCARD_REASONS,
   type AgentTaskUpdateFacts,
   type AgentTaskUpdateOutput,
 } from '../src/index.js';
@@ -175,6 +178,39 @@ describe('esito delle proposte di sotto-compiti', () => {
       { outcome: 'created' },
       { outcome: 'discarded', reason: 'CAP_REACHED' },
     ]);
+  });
+});
+
+describe('contenuto delle proposte di sotto-compiti (puntata 105)', () => {
+  const base = {
+    checksPassed: true,
+    parentOpen: true,
+    parentAgentKey: 'ceo' as const,
+    activeAgents: new Set(['ceo', 'cfo', 'cmo', 'cto']),
+    openChildTitles: new Set<string>(),
+    remainingToday: 1,
+  };
+  const p = (agentKey: 'cfo' | 'cmo' | 'cto', title: string) => ({ agentKey, title, description: 'x', reason: 'y' });
+  const fake = (proposal: { title: string }) => (proposal.title.startsWith('Pagare') ? (['OWNER_ONLY_ACTION', 'SIMILAR_TASK'] as const) : []);
+
+  it('dopo il doppione, prima del tetto, che non consuma', () => {
+    expect(planSubtaskProposals({ ...base, contentIssues: fake, proposals: [p('cfo', 'Pagare il fornitore'), p('cmo', 'B')] })).toEqual([
+      { outcome: 'discarded', reason: 'OWNER_ONLY_ACTION' },
+      { outcome: 'created' },
+    ]);
+    expect(planSubtaskProposals({ ...base, contentIssues: fake, parentOpen: false, proposals: [p('cfo', 'Pagare il fornitore')] })).toEqual([
+      { outcome: 'discarded', reason: 'PARENT_NOT_OPEN' },
+    ]);
+    expect(planSubtaskProposals({ ...base, contentIssues: (q, earlier) => (earlier.length > 0 && q.title.startsWith('C') ? ['SIMILAR_TASK'] : []), remainingToday: 3, proposals: [p('cfo', 'A'), p('cmo', 'C'), p('cfo', 'Cc')] })).toEqual([
+      { outcome: 'created' },
+      { outcome: 'created' },
+      { outcome: 'discarded', reason: 'SIMILAR_TASK' },
+    ]);
+  });
+
+  it('i motivi dei sotto-compiti sono un sottoinsieme di quelli delle proposte', () => {
+    for (const reason of AGENT_TASK_SUBTASK_DISCARD_REASONS) expect(TASK_PROPOSAL_DISCARD_REASONS).toContain(reason);
+    for (const reason of TASK_PROPOSAL_CONTENT_REASONS) expect(AGENT_TASK_SUBTASK_DISCARD_REASONS).toContain(reason);
   });
 });
 

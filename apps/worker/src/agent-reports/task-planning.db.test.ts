@@ -9,6 +9,7 @@ import {
   insertModelBudgetVersion,
   listTaskProposals,
   readTaskPlanningFacts,
+  readTaskProposalCap,
   requestAgentReport,
   schema,
   seedOwner,
@@ -149,6 +150,43 @@ describe('proposte di compito del CEO', () => {
       ['discarded', 'CHECKS_FAILED', null],
       ['discarded', 'UNKNOWN_REF', null],
     ]);
+  });
+
+  it('proposte pulite (puntata 105): azione del proprietario, dato ripulito e compito simile scartati; nasce solo la buona', async () => {
+    // Il giorno dopo: il tetto riparte.
+    current = new Date(current.getTime() + 86_400_000);
+    const first = await request();
+    provider.program({
+      kind: 'complete',
+      text: JSON.stringify({
+        summary: 'Tre proposte da guardare.',
+        status: 'attention',
+        proposals: [
+          proposal('Fornitori in ritardo', { agentKey: 'cfo', description: 'Avviare il pagamento ai fornitori in ritardo.' }),
+          proposal('Richiamo del lead ([importo omesso])', { description: 'Preparare il richiamo.' }),
+          proposal('Spese di ottobre: riepilogo', { agentKey: 'cfo', description: 'Ricostruire le spese.' }),
+        ],
+        notes: [],
+      }),
+    });
+    expect((await runner.run({ organizationId: A.org, reportId: first.id }))?.status).toBe('completed');
+    expect((await listTaskProposals(db, A.org, first.id)).map((p) => [p.outcome, p.discardReason])).toEqual([
+      ['discarded', 'OWNER_ONLY_ACTION'],
+      ['discarded', 'REDACTED_TEXT'],
+      ['discarded', 'SIMILAR_TASK'],
+    ]);
+    current = new Date(current.getTime() + 60_000);
+    const second = await request();
+    provider.program({
+      kind: 'complete',
+      text: JSON.stringify({ summary: 'Una proposta.', status: 'ok', proposals: [proposal('Documentazione tecnica del portale', { agentKey: 'cto', description: 'Preparare i requisiti.' })], notes: [] }),
+    });
+    await runner.run({ organizationId: A.org, reportId: second.id });
+    expect((await listTaskProposals(db, A.org, second.id)).map((p) => [p.outcome, p.discardReason])).toEqual([['created', null]]);
+    // Le scartate non hanno consumato il tetto del giorno: un solo compito del CEO nato oggi.
+    expect(await readTaskProposalCap(db as never, A.org, current)).toMatchObject({ createdToday: 1, remainingToday: 2 });
+    // Nel log solo conteggi e codici, mai il testo delle proposte.
+    expect(logs.join('\n')).not.toContain('Avviare il pagamento');
   });
 
   it('campo in più nella risposta ⇒ failed OUTPUT_INVALID, nessuna proposta salvata', async () => {

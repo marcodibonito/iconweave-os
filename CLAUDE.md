@@ -2942,14 +2942,30 @@ bloccante in `/posta/solleciti`, `/bilancio`, `/banca` e `/banca/riconciliazione
 (anche in `/banca/carica`), riga in «Da guardare» della Home, copertura per cliente e avvertenza nella conferma; i testi non dicono
 mai se un cliente ha pagato; `lib/bank-coverage-labels.ts`, `components/bank-coverage.tsx`; demo. Cruscotto, bilancio, briefing e dati
 dei modelli contano le rate abbinate come prima.
+Proposte del CEO pulite (22/12/2026, Prompt 1 della puntata 105; osservato sul vero: due proposte su quattro chiedevano di
+avviare un pagamento, una ricopiava «[importo omesso]», due erano lo stesso compito; baseline sezioni 6 e 16, regole 1, 2, 9 e
+11; migrazione 0083 da applicare dal proprietario; pagine vere non aperte nel browser): regole pure in
+`packages/core/src/task-proposal-rules.ts`: `ownerOnlyActionClaims` (frasi che chiedono di eseguire un'azione L3: pagare,
+avviare o disporre un pagamento, firmare o disdire un contratto, emettere o inviare una fattura anche allo SDI, presentare un
+F24, rispondere a una PEC, rifiutare un cliente, cambiare policy o permessi; non contano le parti di frase negate o
+preparatorie), `redactedPlaceholders` (segnaposto noti, `REDACTION_PLACEHOLDERS` e `REPORT_TEXT_PLACEHOLDERS` in
+`lead-rules.ts`), `similarTaskTitle` (Jaccard sulle parole significative, `TASK_PROPOSAL_SIMILARITY_THRESHOLD` = 0,5 e almeno
+2 parole in comune, proposti, stesso agente) e `taskProposalIssues` (ordine fisso `OWNER_ONLY_ACTION`, `REDACTED_TEXT`,
+`SIMILAR_TASK`). Motivi di scarto nuovi di `ceo.task_planning` e dei sotto-compiti di `ceo.task_update`, dopo `DUPLICATE` e
+prima dell'agente non attivo, del tetto e della delega (una proposta scartata non usa né l'uno né l'altra); la migrazione 0083
+(nessuna tabella nuova: 98) allarga `agent_task_proposals_outcome_ck`. Istruzioni del CEO con le tre regole
+(`CEO_PROPOSAL_CONTENT_RULES`). Le proposte già in attesa non cambiano: `proposalIssues` in `GET /tasks` e `GET /tasks/{id}`,
+calcolato alla lettura, e gli avvisi non bloccanti in `/compiti` e nella scheda (`ProposalIssues`); motivi in parole in
+`/rapporti/{id}` (`lib/task-planning-labels.ts`); demo con le proposte vere; batteria ostile con una proposta che chiede di
+pagare.
 Uso vero osservato nel database il 18/12/2026 (vale su ciò che i paragrafi sopra dicono «non ancora provato»): i cinque
 agenti hanno un modello locale su LM Studio (prima, in parte, ChatGPT con l'abbonamento), il battito è acceso a un'ora, 27
 rapporti completati (briefing, sera, CTO, commento del CFO, qualificazione, smistamento, bozza, stima, parere, rassegna,
 pianificazione dei compiti, aggiornamenti), avvisi Telegram veri di consenso, errore del calendario, domande e proposte dei
 compiti. Nessun rapporto pianificato, dossier, parere sull'iniziativa, valutazione del CEO sull'offerta, catena, delega o
 verbale.
-Prove: 5265 senza database (core 1221, governor 172, contratti 623, database 70, integrations 376, API 139, worker 216,
-interfaccia 2448), 2634 su PostgreSQL reale (database 1109, integrations 206, API 931, worker 388). Tutto il resto indicato qui
+Prove: 5345 senza database (core 1288, governor 172, contratti 629, database 71, integrations 376, API 139, worker 217,
+interfaccia 2453), 2644 su PostgreSQL reale (database 1115, integrations 208, API 932, worker 389). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

@@ -16,10 +16,12 @@ import {
   taskPlanningFactsSchema,
   taskPlanningLinkables,
   type TaskPlanningOutput,
+  type TaskProposalContentReason,
   type TaskProposalDiscardReason,
+  type TaskProposalIssueResponse,
   type TaskProposalResponse,
 } from '@iconweave/contracts';
-import { daysBetween, romeDate } from '@iconweave/core';
+import { daysBetween, romeDate, taskProposalIssues } from '@iconweave/core';
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import { readBriefingFactsIn } from './briefing-facts.js';
 import { agents, agentTaskProposals, agentTasks, agentTaskTransitions, delegationUses } from './generated/schema.js';
@@ -192,6 +194,88 @@ export async function openTaskTitles(tx: Pick<Transaction, 'execute'>, organizat
   return new Set([...rows].map((row) => normalizeTaskTitle(row.title)).filter((title) => title !== ''));
 }
 
+/** Compito non concluso, per il confronto dei titoli simili (puntata 105). */
+export interface OpenTaskTitle {
+  id: string;
+  title: string;
+}
+
+/**
+ * Compiti non conclusi dell'azienda per agente (proposti, aperti, in corso, bloccati), letti adesso: i titoli con cui si
+ * riconosce una proposta simile (`SIMILAR_TASK`). Con `agentKeys` solo quegli agenti.
+ */
+export async function openTasksByAgent(
+  tx: Pick<Transaction, 'execute'>,
+  organizationId: string,
+  agentKeys?: readonly string[],
+): Promise<Map<string, OpenTaskTitle[]>> {
+  const map = new Map<string, OpenTaskTitle[]>();
+  if (agentKeys !== undefined && agentKeys.length === 0) return map;
+  const rows = await tx.execute<{ id: string; agent_key: string; title: string }>(sql`
+    select id, agent_key, title from agent_tasks
+    where organization_id = ${organizationId} and status in ('proposed', 'open', 'in_progress', 'blocked')
+    order by created_at asc, id asc`);
+  const wanted = agentKeys === undefined ? null : new Set(agentKeys);
+  for (const row of rows) {
+    if (wanted !== null && !wanted.has(row.agent_key)) continue;
+    const list = map.get(row.agent_key) ?? [];
+    list.push({ id: row.id, title: row.title });
+    map.set(row.agent_key, list);
+  }
+  return map;
+}
+
+/**
+ * Regola del contenuto delle proposte (puntata 105) per `planTaskProposals` e `planSubtaskProposals`: le regole pure di
+ * core (`taskProposalIssues`) sui compiti non conclusi dello stesso agente letti adesso e sulle proposte precedenti della
+ * stessa risposta nate come compiti. Solo i codici: frasi e titoli restano qui.
+ */
+export function proposalContentCheck(openByAgent: ReadonlyMap<string, readonly OpenTaskTitle[]>) {
+  return <P extends { agentKey: string; title: string; description: string; reason: string }>(
+    proposal: P,
+    earlierSameAgent: readonly P[],
+  ): TaskProposalContentReason[] =>
+    taskProposalIssues(proposal, {
+      sameAgentOpenTitles: (openByAgent.get(proposal.agentKey) ?? []).map((task) => task.title),
+      earlierSameAgentTitles: earlierSameAgent.map((earlier) => earlier.title),
+    }).map((issue) => issue.code);
+}
+
+/**
+ * Problemi delle proposte del CEO ancora in attesa (puntata 105), calcolati alla lettura con la stessa regola che scarta le
+ * proposte nuove e mai salvati: solo per i compiti `proposed` d'origine `ceo` (gli altri non compaiono). Il compito simile
+ * si cerca tra i compiti non conclusi dello stesso agente, esclusa la riga stessa; il motivo della proposta conta come
+ * titolo e descrizione.
+ */
+export async function proposalIssuesOfTasks(
+  tx: Pick<Transaction, 'execute'>,
+  organizationId: string,
+  rows: readonly { id: string; origin: string; status: string; agentKey: string; title: string; description: string }[],
+  reasons: ReadonlyMap<string, { reason: string }>,
+): Promise<Map<string, TaskProposalIssueResponse[]>> {
+  const map = new Map<string, TaskProposalIssueResponse[]>();
+  const pending = rows.filter((row) => row.origin === 'ceo' && row.status === 'proposed');
+  if (pending.length === 0) return map;
+  const open = await openTasksByAgent(tx, organizationId, [...new Set(pending.map((row) => row.agentKey))]);
+  for (const row of pending) {
+    const others = (open.get(row.agentKey) ?? []).filter((task) => task.id !== row.id);
+    const issues = taskProposalIssues(
+      { title: row.title, description: row.description, reason: reasons.get(row.id)?.reason ?? null },
+      { sameAgentOpenTitles: others.map((task) => task.title), earlierSameAgentTitles: [] },
+    );
+    map.set(
+      row.id,
+      issues.flatMap((issue): TaskProposalIssueResponse[] => {
+        if (issue.code === 'OWNER_ONLY_ACTION') return [{ code: issue.code, phrases: issue.phrases }];
+        if (issue.code === 'REDACTED_TEXT') return [{ code: issue.code, placeholders: issue.placeholders }];
+        const similar = others[issue.index];
+        return similar ? [{ code: issue.code, taskId: similar.id, title: similar.title }] : [];
+      }),
+    );
+  }
+  return map;
+}
+
 /**
  * Uso delle deleghe sui compiti appena nati da un rapporto (puntata 80): lo passa il worker (`useTaskDelegation` di
  * `@iconweave/integrations`). Riceve solo campi chiusi: mai titolo, descrizione o motivo scritti dal modello.
@@ -228,11 +312,14 @@ export async function applyTaskProposals(
   // I doppioni con i compiti dell'azienda di adesso (anche quelli nati dopo la lettura dei dati), più quelli già trovati.
   const current = checkTaskPlanning(input.output, input.facts, titles);
   const duplicateProposals = [...new Set([...input.checks.duplicateProposals, ...current.duplicateProposals])].sort((a, b) => a - b);
+  // Contenuto delle proposte (puntata 105): azioni del solo proprietario, dati ripuliti, compiti simili dello stesso
+  // agente letti adesso. Prima della delega: una proposta scartata non nasce, non usa la delega e non consuma il tetto.
   const plan = planTaskProposals({
     proposals: input.output.proposals,
     checks: { ...input.checks, duplicateProposals },
     activeAgents,
     remainingToday: cap.remainingToday,
+    contentIssues: proposalContentCheck(await openTasksByAgent(tx, organizationId)),
   });
   const linkables = taskPlanningLinkables(input.facts);
   const nowIso = now.toISOString();

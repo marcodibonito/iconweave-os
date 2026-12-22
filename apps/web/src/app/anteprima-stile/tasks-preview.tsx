@@ -34,6 +34,9 @@ import {
   DEMO_HEARTBEAT_FAILING_SKIPS,
   DEMO_HEARTBEAT_SPENDING_SKIPS,
   DEMO_HEARTBEAT_VERSIONS,
+  DEMO_CLEAN_PLANNING_CHECKS,
+  DEMO_CLEAN_PLANNING_OUTPUT,
+  DEMO_CLEAN_PLANNING_PROPOSALS,
   DEMO_PLANNING_CHECKS,
   DEMO_PLANNING_FACTS,
   DEMO_PLANNING_FACTS_V1,
@@ -45,6 +48,7 @@ import {
   DEMO_PLANNING_PREFLIGHT,
   DEMO_PLANNING_PROPOSALS,
   DEMO_PROPOSED_TASK,
+  DEMO_PROPOSED_TASKS_WITH_ISSUES,
   DEMO_TASK_PROPOSAL_LIMITS,
   DEMO_TASK_DETAIL,
   DEMO_TASK_FAILING,
@@ -71,6 +75,19 @@ export function TasksPreview() {
           limits={DEMO_TASK_PROPOSAL_LIMITS}
         />
       </div>
+      <div className="span-12">
+        <ProposedTasksGroup
+          tasks={DEMO_PROPOSED_TASKS_WITH_ISSUES}
+          total={2}
+          failed={false}
+          accept={previewTaskSubmit}
+          reject={previewTaskSubmit}
+          limits={null}
+        />
+      </div>
+      <Card title="Proposte del CEO vere: un’azione del proprietario, un dato ripulito, un compito simile (demo)" className="span-12">
+        <TaskPlanningText output={DEMO_CLEAN_PLANNING_OUTPUT} checks={DEMO_CLEAN_PLANNING_CHECKS} proposals={DEMO_CLEAN_PLANNING_PROPOSALS} input={DEMO_PLANNING_INPUT} />
+      </Card>
       <div className="span-12">
         <TaskPlanningRequestCard preflight={DEMO_PLANNING_PREFLIGHT} action={previewSubmit} />
       </div>

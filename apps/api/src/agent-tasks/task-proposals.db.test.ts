@@ -244,6 +244,37 @@ describe('proposte di compito del CEO', () => {
       ['discarded', 'CAP_REACHED'],
     ]);
   });
+
+  it('proposalIssues (puntata 105): calcolati alla lettura sui proposti del CEO, null per gli altri, mai salvati', async () => {
+    const proposed = (await api<AgentTaskListResponse>('/tasks?status=proposed')).body.items;
+    expect(proposed).toHaveLength(1);
+    const target = proposed[0]!;
+    expect(target.proposalIssues).toEqual([]);
+    // L'orologio dell'API dopo la nascita della proposta (a NOW + 2 minuti).
+    await h.setNow(new Date(Date.parse(NOW) + 180_000).toISOString());
+    const open = await api<AgentTaskDetailResponse>('/tasks', { body: { agentKey: 'cfo', title: 'Pagamento ai fornitori in ritardo', description: 'Ricostruire le date.' } });
+    expect(open.status).toBe(201);
+    expect(open.body.proposalIssues).toBeNull();
+    // Il proprietario cambia il testo della proposta: gli avvisi seguono il testo di adesso.
+    const edited = await api<AgentTaskDetailResponse>(`/tasks/${target.id}`, {
+      method: 'PATCH',
+      body: { expectedVersion: target.version, title: 'Avviare il pagamento ai fornitori in ritardo ([importo omesso])' },
+    });
+    expect(edited.status, JSON.stringify(edited.body)).toBe(200);
+    const expected = [
+      { code: 'OWNER_ONLY_ACTION', phrases: ['avviare il pagamento'] },
+      { code: 'REDACTED_TEXT', placeholders: ['[importo omesso]'] },
+      { code: 'SIMILAR_TASK', taskId: open.body.id, title: 'Pagamento ai fornitori in ritardo' },
+    ];
+    expect(edited.body.proposalIssues).toEqual(expected);
+    expect((await api<AgentTaskDetailResponse>(`/tasks/${target.id}`)).body.proposalIssues).toEqual(expected);
+    expect((await api<AgentTaskListResponse>('/tasks?status=proposed')).body.items[0]?.proposalIssues).toEqual(expected);
+    // Gli avvisi non bloccano: il proprietario può ancora accettarla.
+    const accepted = await move(target.id, { to: 'open', expectedVersion: edited.body.version, heartbeatEnabled: false });
+    expect(accepted.status, JSON.stringify(accepted.body)).toBe(200);
+    expect(accepted.body.proposalIssues).toBeNull();
+    await h.resetNow();
+  });
 });
 
 describe('tetto nella policy', () => {

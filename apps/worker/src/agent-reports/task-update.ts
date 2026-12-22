@@ -12,6 +12,7 @@ import {
 } from '@iconweave/contracts';
 import { canonicalJson } from '@iconweave/core';
 import type { ModelRequest } from '@iconweave/integrations';
+import { CEO_PROPOSAL_CONTENT_RULES } from './task-planning.js';
 
 // Richiesta al modello dell'aggiornamento su un compito (`<agente>.task_update`, migrazione 0060): istruzioni fisse nel
 // codice, in italiano, uguali per i cinque agenti salvo il ruolo, più i dati in JSON (forma chiusa: UN compito con i
@@ -174,6 +175,8 @@ function subtaskInstructions(taskKey: AgentTaskUpdateTaskKey): string[] {
     '  lavoro; `subtasks.proposalsRemainingToday` dice quante proposte possono ancora nascere oggi (oltre, si scartano).',
     '- Non li apri tu: il codice li registra come proposte che il proprietario accetta o rifiuta; non scrivere mai di averli',
     '  creati, aperti o assegnati. Nel titolo e nella descrizione usa solo i dati ricevuti, senza numeri nuovi.',
+    // Stesse regole del contenuto delle proposte della pianificazione (puntata 105): il sistema scarta comunque.
+    ...CEO_PROPOSAL_CONTENT_RULES,
   ];
 }
 

@@ -18,6 +18,7 @@ import {
   type TaskPlanningGraveError,
   type TaskPlanningLinkKind,
   type TaskProposalDiscardReason,
+  type TaskProposalIssueResponse,
   type TaskProposalResponse,
 } from '@iconweave/contracts';
 import { AGENT_TASK_AGENT, AGENT_TASK_ORIGIN, AGENT_TASK_STATUS, LINK_KIND } from './agent-task-labels';
@@ -199,7 +200,63 @@ export const DISCARD_REASON_TEXT: Readonly<Record<TaskProposalDiscardReason, { l
     label: 'Agente non attivo',
     text: 'L’agente indicato non è registrato o non è attivo nell’azienda.',
   },
+  OWNER_ONLY_ACTION: {
+    label: 'Azione del solo proprietario',
+    text: 'Chiede di pagare, firmare o disdire un contratto, emettere una fattura, presentare un F24, rispondere a una PEC, rifiutare un cliente o cambiare la policy: lo fa solo il proprietario. Un agente può preparare o verificare, non fare: la proposta non è nata.',
+  },
+  REDACTED_TEXT: {
+    label: 'Dato ripulito copiato',
+    text: 'Il titolo, la descrizione o il motivo ricopiano un segnaposto come «[importo omesso]»: un dato tolto apposta da ciò che riceve il modello. La proposta non è nata.',
+  },
+  SIMILAR_TASK: {
+    label: 'Simile a un compito',
+    text: 'Assomiglia a un compito non concluso dello stesso agente, o a una proposta precedente della stessa risposta, anche con parole diverse: la proposta non è nata.',
+  },
 };
+
+// ——— Problemi di una proposta in attesa (puntata 105) ———
+
+/** Che cosa chiede una frase trovata dalla regola, in parole; l'ordine conta (la prima che corrisponde vale). */
+const OWNER_ACTION_KINDS: readonly { test: RegExp; text: string }[] = [
+  { test: /f ?24/u, text: 'di presentare un F24' },
+  { test: /\bpec\b/u, text: 'di rispondere a una PEC' },
+  { test: /fattur|nota di credito|note di credito|\bsdi\b|interscambio/u, text: 'di emettere o inviare una fattura' },
+  { test: /contratt|disdett|recedere|rescind|disdir/u, text: 'di firmare o disdire un contratto' },
+  { test: /pagament|pagar|paghiamo|bonific|versament|rimbors|saldar|saldiamo|\bsaldo\b/u, text: 'di avviare un pagamento' },
+  { test: /rifiut|declin|respin/u, text: 'di rifiutare un cliente o una sua richiesta' },
+  { test: /policy|permess|capabilit|tett|budget|limit|deleg/u, text: 'di cambiare la policy o i permessi' },
+];
+
+/** Che cosa chiede una proposta, dalle frasi trovate dalla regola (minuscole, senza accenti). */
+export function ownerActionKindText(phrases: readonly string[]): string {
+  for (const phrase of phrases) {
+    const kind = OWNER_ACTION_KINDS.find((candidate) => candidate.test.test(phrase));
+    if (kind) return kind.text;
+  }
+  return 'un’azione';
+}
+
+export const PROPOSAL_ISSUES_NOTE =
+  'Avvisi calcolati adesso con le regole che scartano le proposte nuove: non bloccano nulla e non cambiano la proposta. Decidi tu.';
+
+/** Una frase per ogni problema di una proposta in attesa; per il compito simile anche il rimando. */
+export function proposalIssueText(issue: TaskProposalIssueResponse): { text: string; quote: string | null; taskId: string | null } {
+  if (issue.code === 'OWNER_ONLY_ACTION') {
+    return {
+      text: `Chiede ${ownerActionKindText(issue.phrases)}: lo fa solo il proprietario. Puoi rifiutarla, o accettarla e cambiarne il titolo e la descrizione.`,
+      quote: issue.phrases.length > 0 ? issue.phrases.join('», «') : null,
+      taskId: null,
+    };
+  }
+  if (issue.code === 'REDACTED_TEXT') {
+    return {
+      text: `Il testo contiene un dato ripulito: ${issue.placeholders.join(', ')}. Il CEO non conosce quel dato: se la accetti, scrivilo tu o toglilo.`,
+      quote: null,
+      taskId: null,
+    };
+  }
+  return { text: 'Simile al compito non concluso dello stesso agente', quote: issue.title, taskId: issue.taskId };
+}
 
 export function discardReasonText(code: string | null): { label: string; text: string } {
   if (code !== null && Object.hasOwn(DISCARD_REASON_TEXT, code)) return DISCARD_REASON_TEXT[code as TaskProposalDiscardReason];
