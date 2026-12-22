@@ -197,7 +197,7 @@ export class WorkerService implements OnApplicationBootstrap, OnApplicationShutd
         },
       },
     });
-    this.modelGateway = new ModelGateway({ db, providers: models.providers });
+    this.modelGateway = new ModelGateway({ db, providers: models.providers, logger: this.logger });
     // Rapporti degli agenti: stessa porta d'ingresso, nessun nuovo tentativo automatico.
     const agentReports = new AgentReportRunner({ db, gateway: this.modelGateway, logger: this.logger, workerInstanceId });
 

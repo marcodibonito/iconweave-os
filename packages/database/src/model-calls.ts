@@ -4,6 +4,10 @@ import {
   type DataClass,
   type DataRegion,
   isModelEffort,
+  MODEL_CALL_INTERRUPTED_CODE,
+  MODEL_CALL_MAX_DURATION_MS,
+  MODEL_CALL_ORPHAN_AFTER_MINUTES,
+  type ModelCallInterruptionReason,
   type ModelEndpoint,
   type ModelRoute,
   type ModelTiming,
@@ -357,21 +361,30 @@ export type ModelCallOutcomeRecord =
   | { status: 'refused'; refusalCategory: string | null; usage: ModelCallUsageRecord | null }
   | { status: 'failed'; errorCode: string; usage: ModelCallUsageRecord | null };
 
+export interface FinishModelCallInput {
+  organizationId: string;
+  callId: string;
+  startedAt: Date;
+  finishedAt: Date;
+  outcome: ModelCallOutcomeRecord;
+  costEur?: string | null;
+}
+
 /**
  * Chiude una volta sola la riga `started` (il database rifiuta una seconda chiusura). `costEur`: costo in euro a carico
- * del tetto (quattro decimali), obbligatorio per le chiamate partite con una prenotazione.
+ * del tetto (quattro decimali), obbligatorio per le chiamate partite con una prenotazione. Lancia se la riga non è più
+ * aperta: chi può arrivare dopo una chiusura per interruzione usa `tryFinishModelCall`.
  */
-export async function finishModelCall(
-  db: Executor,
-  input: {
-    organizationId: string;
-    callId: string;
-    startedAt: Date;
-    finishedAt: Date;
-    outcome: ModelCallOutcomeRecord;
-    costEur?: string | null;
-  },
-): Promise<void> {
+export async function finishModelCall(db: Executor, input: FinishModelCallInput): Promise<void> {
+  if ((await tryFinishModelCall(db, input)) !== 'closed') throw new Error('Riga del registro delle chiamate non chiusa');
+}
+
+/**
+ * Come `finishModelCall`, ma compare-and-set senza eccezione (puntata 106): `already_closed` se la riga non è più
+ * `started`, perché nel frattempo è stata chiusa come interrotta (rapporto o riga di confronto finiti, o chiamata senza
+ * padrone troppo vecchia). La riga non si riscrive mai.
+ */
+export async function tryFinishModelCall(db: Executor, input: FinishModelCallInput): Promise<'closed' | 'already_closed'> {
   const { outcome } = input;
   const usage = outcome.usage;
   const finishedAt = input.finishedAt.getTime() < input.startedAt.getTime() ? input.startedAt : input.finishedAt;
@@ -395,7 +408,60 @@ export async function finishModelCall(
       and(eq(modelCalls.organizationId, input.organizationId), eq(modelCalls.id, input.callId), eq(modelCalls.status, 'started')),
     )
     .returning({ id: modelCalls.id });
-  if (updated.length !== 1) throw new Error('Riga del registro delle chiamate non chiusa');
+  return updated.length === 1 ? 'closed' : 'already_closed';
+}
+
+/** Chiamata chiusa come interrotta dal giro periodico, con il perché (mai dati). */
+export interface InterruptedModelCall {
+  organizationId: string;
+  callId: string;
+  reason: ModelCallInterruptionReason;
+}
+
+/**
+ * Chiude come interrotte (`failed` `INTERRUPTED`, puntata 106, migrazione 0084) le chiamate `started` rimaste aperte:
+ * quelle il cui rapporto o riga di confronto è già finito (le righe di prima della 0084, e ogni caso sfuggito al trigger) e
+ * quelle senza padrone partite da più di `MODEL_CALL_ORPHAN_AFTER_MINUTES` minuti, sull'ora del database (la stessa del
+ * guardiano). Costo = tutta la prenotazione, token nulli, ora di chiusura = quella del padrone se finito, altrimenti
+ * adesso, mai prima della partenza. Compare-and-set `status = 'started'`: una chiamata che torna nello stesso istante la
+ * chiude chi arriva primo. Un lotto per volta, in una transazione breve dell'istruzione stessa; nessuna chiamata nuova.
+ */
+export async function closeInterruptedModelCalls(
+  db: Executor,
+  input: { organizationId?: string; limit?: number } = {},
+): Promise<InterruptedModelCall[]> {
+  const limit = Math.min(Math.max(Math.trunc(input.limit ?? 500), 1), 5000);
+  const organizationFilter = input.organizationId ? sql`and m.organization_id = ${input.organizationId}` : sql``;
+  const rows = await db.execute<{ organization_id: string; id: string; reason: ModelCallInterruptionReason }>(sql`
+    with candidates as (
+      select m.organization_id, m.id,
+        case when m.agent_report_id is not null then 'report_closed'
+             when m.comparison_item_id is not null then 'comparison_item_closed'
+             else 'orphan_expired' end as reason,
+        greatest(coalesce(r.finished_at, i.finished_at, now()), m.started_at) as ended
+      from model_calls m
+      left join agent_reports r on r.organization_id = m.organization_id and r.id = m.agent_report_id
+      left join model_comparison_items i on i.organization_id = m.organization_id and i.id = m.comparison_item_id
+      where m.status = 'started' ${organizationFilter}
+        and (
+          (m.agent_report_id is not null and r.status not in ('queued', 'running'))
+          or (m.comparison_item_id is not null and i.status not in ('pending', 'running'))
+          or (m.agent_report_id is null and m.comparison_item_id is null
+              and m.started_at < now() - make_interval(mins => ${MODEL_CALL_ORPHAN_AFTER_MINUTES}::integer))
+        )
+      order by m.started_at, m.id
+      limit ${limit}::integer
+    )
+    update model_calls m
+    set status = 'failed',
+        error_code = ${MODEL_CALL_INTERRUPTED_CODE},
+        cost_eur = m.reserved_eur,
+        finished_at = c.ended,
+        duration_ms = least(floor(extract(epoch from (c.ended - m.started_at)) * 1000), ${MODEL_CALL_MAX_DURATION_MS}::bigint)::integer
+    from candidates c
+    where m.organization_id = c.organization_id and m.id = c.id and m.status = 'started'
+    returning m.organization_id, m.id, c.reason`);
+  return [...rows].map((row) => ({ organizationId: row.organization_id, callId: row.id, reason: row.reason }));
 }
 
 // ---------------------------------------------------------------------------------------------------------------

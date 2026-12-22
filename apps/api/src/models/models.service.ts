@@ -40,7 +40,7 @@ import type {
   ModelTaskState,
   ModelViolationResponse,
 } from '@iconweave/contracts';
-import { entryConnectionState, type ModelRouteConnection, OVERRIDE_RENEW_WINDOW_DAYS } from '@iconweave/contracts';
+import { entryConnectionState, MODEL_CALL_INTERRUPTED_ERROR_CODE, type ModelRouteConnection, OVERRIDE_RENEW_WINDOW_DAYS } from '@iconweave/contracts';
 import {
   ALLOWED_REGIONS,
   type AssignmentViolation,
@@ -70,6 +70,8 @@ import {
   type ModelAssignmentRow,
   type ModelCatalogEntryRow,
   type ModelOverrideRow,
+  ne,
+  or,
   schema,
   type SQL,
   sql,
@@ -1176,7 +1178,13 @@ export class ModelsService {
       eq(calls.organizationId, owner.organizationId),
       query.agentKey ? eq(calls.agentKey, query.agentKey) : undefined,
       query.taskKey ? eq(calls.taskKey, query.taskKey) : undefined,
-      query.status ? eq(calls.status, query.status) : undefined,
+      query.status === 'interrupted'
+        ? and(eq(calls.status, 'failed'), eq(calls.errorCode, MODEL_CALL_INTERRUPTED_ERROR_CODE))
+        : query.status === 'failed'
+          ? and(eq(calls.status, 'failed'), or(isNull(calls.errorCode), ne(calls.errorCode, MODEL_CALL_INTERRUPTED_ERROR_CODE)))
+          : query.status
+            ? eq(calls.status, query.status)
+            : undefined,
       query.forced === undefined ? undefined : query.forced ? isNotNull(calls.overrideId) : isNull(calls.overrideId),
       query.attribution === 'report'
         ? isNotNull(calls.agentReportId)

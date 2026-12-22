@@ -816,6 +816,28 @@ describe('registro delle chiamate', () => {
     // la chiusura del rapporto ha preso la chiamata nel suo elenco
     const [closed] = await h.db.execute<{ model_call_ids: string[] }>(sql`select model_call_ids from agent_reports where id = ${reportId}`);
     expect(closed?.model_call_ids).toEqual([linked]);
+
+    // Chiamate interrotte (puntata 106): una chiamata aperta si chiude con il suo rapporto, filtro a parte
+    const [second] = await h.db.execute<{ id: string }>(sql`
+      insert into agent_reports (organization_id, agent_id, task_key, requested_by, requested_at)
+      values (${h.organizationA}, ${agent.id}, 'cmo.drafting', ${h.userA}, ${at(6)}) returning id`);
+    const secondId = second?.id as string;
+    await h.db.execute(sql`update agent_reports set status = 'running', started_at = ${at(6)}, lease_until = ${at(60)},
+      input = '{"schemaVersion":1}'::jsonb, input_hash = ${'a'.repeat(64)} where id = ${secondId}`);
+    const interrupted = await recordStartedModelCall(h.db, {
+      reservation: { budgetVersionId: budgetA, reservedEur: '0.0700' },
+      organizationId: h.organizationA,
+      agentKey: 'cmo',
+      taskKey: 'cmo.drafting',
+      target: { ...target, agentReportId: secondId },
+      now: new Date(at(7)),
+    });
+    await h.db.execute(sql`update agent_reports set status = 'failed', outcome_code = 'WORKER_STOPPED', finished_at = ${at(8)}, lease_until = null where id = ${secondId}`);
+    const onlyInterrupted = await api<ListResponse<ModelCallResponse>>('/models/calls?status=interrupted');
+    expect(onlyInterrupted.body.items.map((c) => c.id)).toEqual([interrupted]);
+    expect(onlyInterrupted.body.items[0]).toMatchObject({ status: 'failed', errorCode: 'INTERRUPTED', reservedEur: '0.0700', costEur: '0.0700', usage: null });
+    expect((await api<ListResponse<ModelCallResponse>>('/models/calls?status=failed')).body.items.map((c) => c.id)).not.toContain(interrupted);
+    expect((await api<ListResponse<ModelCallResponse>>('/models/calls?status=interrupted', { session: h.sessionB })).body.total).toBe(0);
   });
 });
 

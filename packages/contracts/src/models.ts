@@ -84,6 +84,27 @@ export const MODEL_CALL_STATUSES = ['started', 'completed', 'refused', 'failed',
 export type ModelCallStatus = (typeof MODEL_CALL_STATUSES)[number];
 
 /**
+ * Codice d'errore di una chiamata chiusa come interrotta (puntata 106, migrazione 0084): il lavoro a cui apparteneva si
+ * è fermato durante la chiamata. Stato `failed`, nessun token, addebitata tutta la prenotazione. Copia di
+ * `MODEL_CALL_INTERRUPTED_CODE` di @iconweave/core, confrontata da una prova (i contratti non dipendono da core).
+ */
+export const MODEL_CALL_INTERRUPTED_ERROR_CODE = 'INTERRUPTED';
+/** Copia di `MODEL_CALL_ORPHAN_AFTER_MINUTES` di core: dopo quanto una chiamata senza padrone si chiude come interrotta. */
+export const MODEL_CALL_ORPHAN_AFTER_MINUTES_VALUE = 120;
+
+/**
+ * Esiti per il filtro dell'elenco delle chiamate: gli stati del registro più `interrupted` (chiamate `failed` con il codice
+ * `INTERRUPTED`); `failed` esclude le interrotte, così i due insiemi non si sovrappongono.
+ */
+export const MODEL_CALL_OUTCOME_FILTERS = [...MODEL_CALL_STATUSES, 'interrupted'] as const;
+export type ModelCallOutcomeFilter = (typeof MODEL_CALL_OUTCOME_FILTERS)[number];
+
+/** Esito di una chiamata come lo si dice: lo stato del registro, oppure `interrupted` per le chiamate interrotte. */
+export function modelCallOutcome(call: { status: ModelCallStatus; errorCode: string | null }): ModelCallOutcomeFilter {
+  return call.status === 'failed' && call.errorCode === MODEL_CALL_INTERRUPTED_ERROR_CODE ? 'interrupted' : call.status;
+}
+
+/**
  * Stato di una forzatura, calcolato e mai salvato, in quest'ordine di precedenza:
  * - `revoked`: revocata dal proprietario;
  * - `expired`: oltre i 30 giorni;
@@ -294,7 +315,7 @@ export const modelCallListQuerySchema = z.strictObject({
   ...pageShape,
   agentKey: z.string().trim().regex(/^[a-z][a-z0-9_-]{0,39}$/, 'Agente non valido').optional(),
   taskKey: z.string().trim().regex(/^[a-z][a-z0-9_]{0,29}\.[a-z][a-z0-9_]{0,39}$/, 'Compito non valido').optional(),
-  status: z.enum(MODEL_CALL_STATUSES, 'Stato non valido').optional(),
+  status: z.enum(MODEL_CALL_OUTCOME_FILTERS, 'Stato non valido').optional(),
   forced: queryBoolean('forced').optional(),
   attribution: z.enum(MODEL_CALL_ATTRIBUTION_KINDS, 'Attribuzione non valida').optional(),
 });

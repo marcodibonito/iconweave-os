@@ -23,7 +23,7 @@ import {
   agentText,
   blockedBandText,
   blockedRows,
-  CALL_STATUS,
+  callOutcomeLabel,
   capabilitiesText,
   candidateText,
   CHATGPT_NOTE,
@@ -234,8 +234,10 @@ export function OverrideStatusPill({ status }: { status: ModelOverrideStatus }) 
   return <Pill tone={OVERRIDE_STATUS[status].tone}>{OVERRIDE_STATUS[status].label}</Pill>;
 }
 
-export function CallStatusPill({ status }: { status: ModelCallStatus }) {
-  return <Pill tone={CALL_STATUS[status].tone}>{CALL_STATUS[status].label}</Pill>;
+/** Esito della chiamata: lo stato, oppure «Interrotta» per le chiamate chiuse dal sistema (puntata 106). */
+export function CallStatusPill({ call }: { call: { status: ModelCallStatus; errorCode: string | null } }) {
+  const label = callOutcomeLabel(call);
+  return <Pill tone={label.tone}>{label.label}</Pill>;
 }
 
 /**
@@ -277,7 +279,7 @@ export function ModelCallsTable({ rows, taskLabels }: { rows: readonly ModelCall
           cell: (row) => (
             <span className="model-candidate">
               <span>
-                <CallStatusPill status={row.status} /> {row.forced && <Pill tone="orange">Forzata</Pill>}
+                <CallStatusPill call={row} /> {row.forced && <Pill tone="orange">Forzata</Pill>}
               </span>
               {row.denyCode && <span className="gov-when-kind">Negata perché {denyText(row.denyCode)}</span>}
             </span>

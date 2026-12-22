@@ -54,13 +54,13 @@ export const DEMO_OUTCOME_WON: OpportunityOutcomeResponse = {
   },
   agentCosts: {
     tasks: [
-      { taskKey: 'cmo.lead_qualification', reports: 1, calls: 1, chargedEur: '0.0450', reservedEur: '0.0000' },
-      { taskKey: 'cmo.offer_draft', reports: 1, calls: 1, chargedEur: '0.0820', reservedEur: '0.0000' },
-      { taskKey: 'cto.offer_estimate', reports: 2, calls: 3, chargedEur: '0.1300', reservedEur: '0.3000' },
-      { taskKey: 'cfo.offer_review', reports: 1, calls: 1, chargedEur: '0.0610', reservedEur: '0.0000' },
-      { taskKey: 'ceo.offer_assessment', reports: 1, calls: 1, chargedEur: '0.0700', reservedEur: '0.0000' },
+      { taskKey: 'cmo.lead_qualification', reports: 1, calls: 1, chargedEur: '0.0450', reservedEur: '0.0000', interruptedCalls: 0, interruptedEur: '0.0000' },
+      { taskKey: 'cmo.offer_draft', reports: 1, calls: 1, chargedEur: '0.0820', reservedEur: '0.0000', interruptedCalls: 0, interruptedEur: '0.0000' },
+      { taskKey: 'cto.offer_estimate', reports: 2, calls: 3, chargedEur: '0.1300', reservedEur: '0.3000', interruptedCalls: 1, interruptedEur: '0.0900' },
+      { taskKey: 'cfo.offer_review', reports: 1, calls: 1, chargedEur: '0.0610', reservedEur: '0.0000', interruptedCalls: 0, interruptedEur: '0.0000' },
+      { taskKey: 'ceo.offer_assessment', reports: 1, calls: 1, chargedEur: '0.0700', reservedEur: '0.0000', interruptedCalls: 0, interruptedEur: '0.0000' },
     ],
-    total: { reports: 6, calls: 7, chargedEur: '0.3880', reservedEur: '0.3000' },
+    total: { reports: 6, calls: 7, chargedEur: '0.3880', reservedEur: '0.3000', interruptedCalls: 1, interruptedEur: '0.0900' },
   },
   interventions: { versionsCreated: 2, approvalsApproved: 1, approvalsRejected: 0, approvalsRevoked: 0, manualReports: 6, total: 9 },
   expectedMargin: {
@@ -105,7 +105,7 @@ export const DEMO_OUTCOME_LOST_UNDATED: OpportunityOutcomeResponse = {
     toFirstSend: { value: null, reason: 'NOT_SENT', from: 'opportunity' },
     sendToClose: { value: null, reason: 'NOT_SENT' },
   },
-  agentCosts: { tasks: [], total: { reports: 0, calls: 0, chargedEur: '0.0000', reservedEur: '0.0000' } },
+  agentCosts: { tasks: [], total: { reports: 0, calls: 0, chargedEur: '0.0000', reservedEur: '0.0000', interruptedCalls: 0, interruptedEur: '0.0000' } },
   interventions: { versionsCreated: 0, approvalsApproved: 0, approvalsRejected: 0, approvalsRevoked: 0, manualReports: 0, total: 0 },
   expectedMargin: { version: null, reasons: ['NOT_SENT'], value: null },
   actualMargin: { value: null, reason: 'ACTUALS_NOT_TRACKED' },

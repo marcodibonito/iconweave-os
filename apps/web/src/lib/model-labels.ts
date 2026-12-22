@@ -6,6 +6,7 @@ import {
   MODEL_OVERRIDE_TTL_DAYS,
   type ModelAgentAssignmentResponse,
   type ModelAssignmentsResponse,
+  type ModelCallOutcomeFilter,
   type ModelCallStatus,
   type ModelCandidateRejection,
   type ModelConnectionResponse,
@@ -29,7 +30,7 @@ import {
   type ModelViolationResponse,
   OVERRIDE_RENEW_WINDOW_DAYS,
 } from '@iconweave/contracts';
-import { isModelBudgetDenyCode } from '@iconweave/contracts';
+import { isModelBudgetDenyCode, modelCallOutcome } from '@iconweave/contracts';
 import { BUDGET_DENY_TEXT } from './model-budget-labels';
 import type { Label } from './crm-labels';
 import { countLabel, formatDate, formatDateTime } from './format';
@@ -287,6 +288,28 @@ export const CALL_STATUS: Readonly<Record<ModelCallStatus, Label & { text: strin
   failed: { label: 'Fallita', tone: 'danger', text: 'Errore del fornitore o risposta che non ha passato il controllo.' },
   denied: { label: 'Negata', tone: 'neutral', text: 'Negata prima di partire dai controlli deterministici: nessuna richiesta al fornitore.' },
 };
+
+/**
+ * Esito di una chiamata in parole (puntata 106): gli stati del registro più «Interrotta», una chiamata `failed` con il
+ * codice `INTERRUPTED`, chiusa dal sistema perché il lavoro a cui apparteneva si è fermato durante la chiamata.
+ */
+export const CALL_OUTCOME: Readonly<Record<ModelCallOutcomeFilter, Label & { text: string }>> = {
+  ...CALL_STATUS,
+  failed: { label: 'Fallita', tone: 'danger', text: 'Errore del fornitore o risposta che non ha passato il controllo.' },
+  interrupted: {
+    label: 'Interrotta',
+    tone: 'orange',
+    text:
+      'Il lavoro a cui apparteneva (un rapporto o una riga di un confronto) si è fermato mentre la chiamata era in corso, per ' +
+      'esempio perché il worker è stato fermato o il tempo della presa in carico è scaduto; oppure la chiamata non apparteneva a ' +
+      'nessun lavoro ed era aperta da troppo tempo. Il sistema l’ha chiusa senza ripeterla: le si addebita tutta la prenotazione, ' +
+      'come per un esito incerto, perché non si sa se il fornitore abbia lavorato.',
+  },
+};
+
+/** Etichetta dell'esito di una chiamata: «Interrotta» per le chiamate chiuse dal sistema, altrimenti lo stato. */
+export const callOutcomeLabel = (call: { status: ModelCallStatus; errorCode: string | null }): Label & { text: string } =>
+  CALL_OUTCOME[modelCallOutcome(call)];
 
 export const CONNECTION_TEXT: Readonly<Record<'yes' | 'no' | 'unknown', Label>> = {
   yes: { label: 'Configurata', tone: 'success' },

@@ -246,12 +246,21 @@ describe('collegamento alla nascita (guardiano)', () => {
     const loose = await call(A);
     expect(await rejection(sql`update model_calls set ${sql({ ...close, agent_report_id: first })} where id = ${loose}`)).toMatch(/non cambia/);
     expect(await rejection(sql`update model_calls set ${sql({ ...close, agent_report_id: null })} where id = ${linked}`)).toMatch(/non cambia/);
-    await finishAgentReport(db, { organizationId: A.org, reportId: first, now: at(1), outcome: { status: 'failed', outcomeCode: 'UNKNOWN', modelCallIds: [] } });
-    const second = await runningReport(A);
-    expect(await rejection(sql`update model_calls set ${sql({ ...close, agent_report_id: second })} where id = ${linked}`)).toMatch(/non cambia/);
-    // chiudere la chiamata (esito) resta possibile, anche con il rapporto chiuso
+    const open = await call(A, { reportId: first });
+    // chiudere la chiamata (esito) resta possibile mentre il rapporto è in corso
     await sql`update model_calls set ${sql(close)} where id = ${linked}`;
     expect((await sql`select status, agent_report_id from model_calls where id = ${linked}`)[0]).toMatchObject({ status: 'failed', agent_report_id: first });
+    // chiuso il rapporto, la chiamata ancora aperta si chiude come interrotta (0084) e resta del suo rapporto
+    await finishAgentReport(db, { organizationId: A.org, reportId: first, now: at(1), outcome: { status: 'failed', outcomeCode: 'UNKNOWN', modelCallIds: [] } });
+    expect((await sql`select status, error_code, agent_report_id from model_calls where id = ${open}`)[0]).toMatchObject({
+      status: 'failed',
+      error_code: 'INTERRUPTED',
+      agent_report_id: first,
+    });
+    const second = await runningReport(A);
+    const moved = await call(A, { reportId: second });
+    expect(await rejection(sql`update model_calls set ${sql({ ...close, agent_report_id: first })} where id = ${moved}`)).toMatch(/non cambia/);
+    await finishAgentReport(db, { organizationId: A.org, reportId: second, now: at(1), outcome: { status: 'failed', outcomeCode: 'UNKNOWN', modelCallIds: [] } });
   });
 
   it('mai insieme a una riga di un confronto; chiave esterna composta sull\'azienda', async () => {
@@ -325,8 +334,9 @@ describe('chiusura coerente: model_call_ids dalle chiamate collegate', () => {
     await stopWorkerInstance(db, { id: stoppedInstance, now: at(0) });
     const [stoppedRow] = await sql`select status, outcome_code, model_call_ids from agent_reports where id = ${stopped}`;
     expect(stoppedRow).toMatchObject({ status: 'failed', outcome_code: 'WORKER_STOPPED', model_call_ids: [inFlight] });
-    const [callRow] = await sql`select status, agent_report_id from model_calls where id = ${inFlight}`;
-    expect(callRow).toMatchObject({ status: 'started', agent_report_id: stopped });
+    // dalla 0084 la chiamata in volo si chiude come interrotta nella stessa transazione, senza una chiamata nuova
+    const [callRow] = await sql`select status, error_code, agent_report_id from model_calls where id = ${inFlight}`;
+    expect(callRow).toMatchObject({ status: 'failed', error_code: 'INTERRUPTED', agent_report_id: stopped });
 
     const lostInstance = (await registerWorkerInstance(db, { now: at(-20), codeVersion: '0067_prova', hostHash: '0123456789ab' })).id;
     const lost = await runningReport(A, { instanceId: lostInstance });

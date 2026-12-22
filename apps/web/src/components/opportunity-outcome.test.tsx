@@ -54,3 +54,10 @@ describe('indicatori dell’anno', () => {
     expect(renderToStaticMarkup(<OutcomeItemsTable summary={{ ...DEMO_OUTCOME_SUMMARY, items: [] }} />)).toContain('Nessuna trattativa chiusa');
   });
 });
+
+describe('consuntivo: chiamate interrotte (puntata 106)', () => {
+  it('dentro l’addebitato, dette a parte per compito e nel totale', () => {
+    const html = renderToStaticMarkup(<OpportunityOutcomeView outcome={DEMO_OUTCOME_WON} />).replace(/\u00a0/g, ' ');
+    expect([...html.matchAll(/di cui 1 chiamata interrotta, 0,09 € \(tutta la prenotazione\)/g)]).toHaveLength(2);
+  });
+});

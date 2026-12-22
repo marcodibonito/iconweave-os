@@ -20,6 +20,7 @@ import {
   agentCostTotals,
   type ClosedOutcomeInput,
   elapsedMs,
+  MODEL_CALL_INTERRUPTED_CODE,
   OUTCOME_MIN_SAMPLE,
   outcomeDurations,
   outcomeIndicators,
@@ -130,10 +131,21 @@ export async function readOpportunityOutcomeIn(
   const latestSent = sent.reduce<(typeof sent)[number] | null>((best, row) => (best === null || row.version > best.version ? row : best), null);
 
   // Costi degli agenti per compito, dalle chiamate registrate nei rapporti.
-  const costs = await tx.execute<{ task_key: string; reports: number; calls: number; charged: string; reserved: string }>(sql`
+  const costs = await tx.execute<{
+    task_key: string;
+    reports: number;
+    calls: number;
+    charged: string;
+    reserved: string;
+    interrupted_calls: number;
+    interrupted: string;
+  }>(sql`
     select r.task_key, count(distinct r.id)::int as reports, count(c.id)::int as calls,
       coalesce(sum(c.cost_eur), 0)::numeric(18, 4)::text as charged,
-      coalesce(sum(c.reserved_eur) filter (where c.status = 'started'), 0)::numeric(18, 4)::text as reserved
+      coalesce(sum(c.reserved_eur) filter (where c.status = 'started'), 0)::numeric(18, 4)::text as reserved,
+      count(c.id) filter (where c.status = 'failed' and c.error_code = ${MODEL_CALL_INTERRUPTED_CODE})::int as interrupted_calls,
+      coalesce(sum(c.cost_eur) filter (where c.status = 'failed' and c.error_code = ${MODEL_CALL_INTERRUPTED_CODE}), 0)::numeric(18, 4)::text
+        as interrupted
     from agent_reports r
     left join lateral unnest(r.model_call_ids) as u(call_id) on true
     left join model_calls c on c.organization_id = r.organization_id and c.id = u.call_id and c.agent_key <> 'benchmark'
@@ -143,7 +155,19 @@ export async function readOpportunityOutcomeIn(
   const totals = agentCostTotals(
     OUTCOME_TASK_KEYS.flatMap((taskKey) => {
       const row = costByTask.get(taskKey);
-      return row ? [{ taskKey, reports: Number(row.reports), calls: Number(row.calls), chargedEur: row.charged, reservedEur: row.reserved }] : [];
+      return row
+        ? [
+            {
+              taskKey,
+              reports: Number(row.reports),
+              calls: Number(row.calls),
+              chargedEur: row.charged,
+              reservedEur: row.reserved,
+              interruptedCalls: Number(row.interrupted_calls),
+              interruptedEur: row.interrupted,
+            },
+          ]
+        : [];
     }),
   );
 

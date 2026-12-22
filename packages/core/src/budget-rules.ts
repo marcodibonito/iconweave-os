@@ -328,8 +328,10 @@ export function usageCostEur(usage: ModelUsage, entry: PricedEntry, usdEurRate: 
  * Errori dopo i quali non si sa se il fornitore abbia lavorato (e fatturato): la chiamata resta a carico per l'intera
  * prenotazione (scheda D06: «un esito incerto tiene una riserva prudenziale»). Gli altri errori sono rifiuti prima del
  * lavoro (limiti, sovraccarico, credenziali, richiesta non valida) e non costano nulla se il fornitore non dà token.
+ * `INTERRUPTED` (puntata 106) non viene dal fornitore: è la chiamata chiusa perché il lavoro si è fermato durante la
+ * chiamata, e vale come esito incerto.
  */
-export const UNCERTAIN_CHARGE_ERROR_CODES: readonly string[] = ['TIMEOUT', 'NETWORK', 'UNKNOWN'];
+export const UNCERTAIN_CHARGE_ERROR_CODES: readonly string[] = ['TIMEOUT', 'NETWORK', 'UNKNOWN', 'INTERRUPTED'];
 
 /**
  * Costo in euro di una chiamata chiusa: dai token se il fornitore li ha dati; altrimenti l'intera prenotazione dopo un

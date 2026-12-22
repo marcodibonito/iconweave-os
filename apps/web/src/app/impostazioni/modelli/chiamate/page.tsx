@@ -1,11 +1,11 @@
-import { type ListResponse, MODEL_AGENT_KEY_VALUES, MODEL_CALL_ATTRIBUTION_KINDS, MODEL_CALL_STATUSES, type ModelCallResponse, type ModelTaskResponse } from '@iconweave/contracts';
+import { type ListResponse, MODEL_AGENT_KEY_VALUES, MODEL_CALL_ATTRIBUTION_KINDS, MODEL_CALL_OUTCOME_FILTERS, type ModelCallResponse, type ModelTaskResponse } from '@iconweave/contracts';
 import { FilterForm } from '../../../../components/governance';
 import { SparkIcon } from '../../../../components/icons';
 import { ModelCallsTable, ModelsNav } from '../../../../components/models';
 import { Card, EmptyState, Notice, Pagination } from '../../../../components/ui';
 import { apiGet } from '../../../../lib/api-data';
 import { apiListQuery, clearedHref, keepFields, type ListParams, listPagination, readListParams, type SearchParams } from '../../../../lib/list-params';
-import { agentText, CALL_STATUS } from '../../../../lib/model-labels';
+import { agentText, CALL_OUTCOME } from '../../../../lib/model-labels';
 import { CALL_ATTRIBUTION_FILTER_TEXT } from '../../../../lib/model-call-attribution-labels';
 import { CALL_FILTERS } from '../../../../lib/model-forms';
 import { requireOwner } from '../../../../lib/session';
@@ -39,7 +39,8 @@ export default async function ModelCallsPage({ searchParams }: { searchParams: P
           Ogni chiamata a un modello, anche quella negata prima di partire, lascia qui una riga: agente, compito, voce, regione, esito,
           token e costo stimato dai prezzi del catalogo (non la fattura del fornitore). Il testo inviato e quello ricevuto non si
           registrano. «Attribuita a» dice il rapporto o il confronto a cui la chiamata appartiene dalla partenza; «Nessuno» è un
-          costo che non appartiene a nessun compito.
+          costo che non appartiene a nessun compito. «Interrotta» è una chiamata chiusa dal sistema perché il lavoro a cui
+          apparteneva si è fermato durante la chiamata: non è stata ripetuta e le si addebita tutta la prenotazione.
         </p>
         <FilterForm
           action={BASE}
@@ -56,7 +57,7 @@ export default async function ModelCallsPage({ searchParams }: { searchParams: P
               value: params.filters.compito ?? '',
               options: Object.entries(taskLabels).map(([value, label]) => ({ value, label })),
             },
-            { name: 'esito', label: 'Esito', allLabel: 'Tutti gli esiti', value: params.filters.esito ?? '', options: MODEL_CALL_STATUSES.map((value) => ({ value, label: CALL_STATUS[value].label })) },
+            { name: 'esito', label: 'Esito', allLabel: 'Tutti gli esiti', value: params.filters.esito ?? '', options: MODEL_CALL_OUTCOME_FILTERS.map((value) => ({ value, label: CALL_OUTCOME[value].label })) },
             {
               name: 'forzate',
               label: 'Forzate',

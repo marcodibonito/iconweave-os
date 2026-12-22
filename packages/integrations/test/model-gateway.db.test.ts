@@ -521,6 +521,57 @@ describe('rapporto della chiamata (migrazione 0067)', () => {
   });
 });
 
+describe('chiamata che torna dopo la chiusura del rapporto (puntata 106)', () => {
+  async function runningReport(): Promise<string> {
+    const [row] = await bench.db.execute<{ id: string }>(sql`
+      insert into agent_reports (organization_id, agent_id, task_key, requested_by, requested_at)
+      values (${bench.orgA}, ${await agentId(bench.orgA, 'rnd')}, 'rnd.research', ${bench.userA}, ${bench.clock.now().toISOString()})
+      returning id`);
+    const id = row?.id as string;
+    await bench.db.execute(sql`update agent_reports set status = 'running', started_at = ${bench.clock.now().toISOString()},
+      lease_until = ${new Date(bench.clock.now().getTime() + 600_000).toISOString()}, input = '{"schemaVersion":1}'::jsonb,
+      input_hash = ${'a'.repeat(64)} where id = ${id}`);
+    return id;
+  }
+  /** Il worker si ferma durante la chiamata: il rapporto si chiude `WORKER_STOPPED` mentre il fornitore lavora. */
+  const stopReport = (id: string) =>
+    bench.db.execute(sql`update agent_reports set status = 'failed', outcome_code = 'WORKER_STOPPED',
+      finished_at = ${bench.clock.now().toISOString()}, lease_until = null where id = ${id}`);
+
+  for (const [label, behaviour] of [
+    ['risposta completa', { kind: 'complete', text: 'Arrivata tardi' }],
+    ['errore transitorio (niente riserva)', { kind: 'fail', code: 'OVERLOADED' }],
+  ] as const) {
+    it(`${label}: nessuna eccezione, riga non riscritta, esito incerto, riga di registro senza dati`, async () => {
+      const report = await runningReport();
+      const api = new FakeLLMProvider('anthropic_api').program(behaviour);
+      const bedrock = new FakeLLMProvider('anthropic_bedrock');
+      api.onCall = async () => {
+        await stopReport(report);
+      };
+      await assign('rnd', await entry(), await euEntry());
+      const warnings: string[] = [];
+      const gw = new ModelGateway({ db: bench.db, providers: [api, bedrock], clock: bench.clock, logger: { warn: (message) => warnings.push(message) } });
+      const result = await gw.run({ agentReportId: report, organizationId: bench.orgA, agentKey: 'rnd', taskKey: 'rnd.research', request: request() });
+      expect(result).toMatchObject({ status: 'failed', code: 'UNKNOWN', candidate: { role: 'primary' } });
+      // nessuna riserva: il lavoro è già chiuso
+      expect(bedrock.requests).toHaveLength(0);
+      expect(result.callIds).toHaveLength(1);
+      const [row] = await callRows(result.callIds);
+      expect(row).toMatchObject({ status: 'failed', errorCode: 'INTERRUPTED', inputTokens: null, estimatedCost: null, agentReportId: report });
+      expect(row?.costEur).toBe(row?.reservedEur);
+      expect(result.attempts[0]).toMatchObject({ outcome: 'failed', code: 'UNKNOWN', costEur: row?.reservedEur });
+      expect(warnings).toHaveLength(1);
+      expect(warnings[0]).toContain(result.callIds[0]);
+      expect(warnings[0]).toContain('MODEL_CALL_ALREADY_CLOSED');
+      expect(warnings[0]).not.toContain('Arrivata tardi');
+      // il rapporto chiuso ha la chiamata nel suo elenco
+      const [closed] = await bench.db.execute<{ ids: string[] }>(sql`select model_call_ids as ids from agent_reports where id = ${report}`);
+      expect(closed?.ids).toEqual(result.callIds);
+    });
+  }
+});
+
 describe('strade compatibili OpenAI (fornitori finti)', () => {
   const openrouter = (endpoint: 'global' | 'eu') =>
     entry({ route: 'openrouter', modelId: 'qwen/qwen3-32b', routeConfig: { endpoint }, inputPricePerMtok: '2', outputPricePerMtok: '6' });

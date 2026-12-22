@@ -6,7 +6,7 @@ import {
   isModelEndpointRoute,
   MODEL_AGENT_KEY_VALUES,
   MODEL_CALL_ATTRIBUTION_KINDS,
-  MODEL_CALL_STATUSES,
+  MODEL_CALL_OUTCOME_FILTERS,
   MODEL_DATA_CLASSES,
   MODEL_DATA_REGIONS,
   MODEL_OVERRIDE_STATUSES,
@@ -400,7 +400,7 @@ export const OVERRIDE_FILTERS: readonly FilterSpec[] = [
 export const CALL_FILTERS: readonly FilterSpec[] = [
   { param: 'agente', apiParam: 'agentKey', values: MODEL_AGENT_KEY_VALUES },
   { param: 'compito', apiParam: 'taskKey', values: MODEL_TASK_KEYS },
-  { param: 'esito', apiParam: 'status', values: MODEL_CALL_STATUSES },
+  { param: 'esito', apiParam: 'status', values: MODEL_CALL_OUTCOME_FILTERS },
   { param: 'forzate', apiParam: 'forced', values: ['true', 'false'] },
   { param: 'attribuzione', apiParam: 'attribution', values: MODEL_CALL_ATTRIBUTION_KINDS },
 ];

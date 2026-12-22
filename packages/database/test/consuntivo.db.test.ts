@@ -490,10 +490,10 @@ describe('consuntivo di una trattativa', () => {
       sendToClose: { value: null, reason: 'NOT_CLOSED' },
     });
     expect(outcome.agentCosts.tasks).toEqual([
-      { taskKey: 'cmo.lead_qualification', reports: 1, calls: 1, chargedEur: '0.0450', reservedEur: '0.0000' },
-      { taskKey: 'cto.offer_estimate', reports: 2, calls: 3, chargedEur: '0.1300', reservedEur: '0.3000' },
+      { taskKey: 'cmo.lead_qualification', reports: 1, calls: 1, chargedEur: '0.0450', reservedEur: '0.0000', interruptedCalls: 0, interruptedEur: '0.0000' },
+      { taskKey: 'cto.offer_estimate', reports: 2, calls: 3, chargedEur: '0.1300', reservedEur: '0.3000', interruptedCalls: 0, interruptedEur: '0.0000' },
     ]);
-    expect(outcome.agentCosts.total).toEqual({ reports: 3, calls: 4, chargedEur: '0.1750', reservedEur: '0.3000' });
+    expect(outcome.agentCosts.total).toEqual({ reports: 3, calls: 4, chargedEur: '0.1750', reservedEur: '0.3000', interruptedCalls: 0, interruptedEur: '0.0000' });
     expect(outcome.interventions).toEqual({
       versionsCreated: 2,
       approvalsApproved: 0,
@@ -542,7 +542,7 @@ describe('consuntivo di una trattativa', () => {
     expect(outcome?.durations.qualification.reason).toBe('NO_LEAD');
     expect(outcome?.durations.toFirstSend).toEqual({ value: null, reason: 'NOT_SENT', from: 'opportunity' });
     expect(outcome?.expectedMargin).toEqual({ version: null, reasons: ['NOT_SENT'], value: null });
-    expect(outcome?.agentCosts).toEqual({ tasks: [], total: { reports: 0, calls: 0, chargedEur: '0.0000', reservedEur: '0.0000' } });
+    expect(outcome?.agentCosts).toEqual({ tasks: [], total: { reports: 0, calls: 0, chargedEur: '0.0000', reservedEur: '0.0000', interruptedCalls: 0, interruptedEur: '0.0000' } });
     expect(outcome?.interventions.total).toBe(0);
     expect(outcome?.basis.codes).toContain('CLOSED_AT_BEFORE_TRACKING');
   });

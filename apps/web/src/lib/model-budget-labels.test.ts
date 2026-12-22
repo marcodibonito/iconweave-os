@@ -13,6 +13,7 @@ import {
   budgetWatch,
   callBudgetLines,
   callEurText,
+  interruptedCallsText,
   eurText,
   monthLabelText,
   preflightBudgetLines,
@@ -168,5 +169,18 @@ describe('tetto di spesa: modulo', () => {
     expect(readOutcome(BUDGET_OUTCOMES, 'tetto-salvato')).toBe('tetto-salvato');
     expect(readOutcome(BUDGET_OUTCOMES, 'tetto-in-conflitto')).toBe('tetto-in-conflitto');
     expect(readOutcome(BUDGET_OUTCOMES, '<script>')).toBeNull();
+  });
+});
+
+describe('chiamate interrotte (puntata 106)', () => {
+  it('addebito della chiamata interrotta detto in parole; nessuna parola senza interrotte', () => {
+    expect(callEurText({ status: 'failed', reservedEur: '0.0600', costEur: '0.0600', errorCode: 'INTERRUPTED' })).toBe('0,06 € (interrotta)');
+    expect(callEurText({ status: 'failed', reservedEur: '0.0600', costEur: '0.0600', errorCode: 'TIMEOUT' })).toBe('0,06 €');
+    expect(callBudgetLines({ status: 'failed', reservedEur: '0.0600', costEur: '0.0600', budgetVersionId: 'v', errorCode: 'INTERRUPTED' }).charged).toMatch(
+      /tutta la prenotazione/,
+    );
+    expect(interruptedCallsText({ interruptedCalls: 0, interruptedEur: '0.0000' })).toBeNull();
+    expect(interruptedCallsText({ interruptedCalls: 1, interruptedEur: '0.1200' })).toBe('di cui 1 chiamata interrotta, 0,12 € (tutta la prenotazione)');
+    expect(interruptedCallsText({ interruptedCalls: 2, interruptedEur: '0.5800' })).toBe('di cui 2 chiamate interrotte, 0,58 € (tutta la prenotazione)');
   });
 });

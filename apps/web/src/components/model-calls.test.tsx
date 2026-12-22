@@ -22,3 +22,15 @@ describe('registro delle chiamate: a chi appartengono', () => {
     expect(html).toContain('class="ui-table-wrap ui-card-table calls-table"');
   });
 });
+
+describe('registro delle chiamate: chiamate interrotte (puntata 106)', () => {
+  const html = renderToStaticMarkup(<ModelCallsTable rows={DEMO_MODEL_CALLS} taskLabels={DEMO_MODEL_CALL_TASKS} />);
+
+  it('la chiamata interrotta della demo dice «Interrotta» e l’addebito di tutta la prenotazione', () => {
+    const interrupted = DEMO_MODEL_CALLS.filter((call) => call.status === 'failed' && call.errorCode === 'INTERRUPTED');
+    expect(interrupted).toHaveLength(1);
+    expect(interrupted[0]?.costEur).toBe(interrupted[0]?.reservedEur);
+    expect(html).toContain('>Interrotta<');
+    expect(html).toContain('0,06 € (interrotta)');
+  });
+});

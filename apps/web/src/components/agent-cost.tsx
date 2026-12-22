@@ -14,7 +14,7 @@ import {
 } from '../lib/agent-cost-labels';
 import { reportTask } from '../lib/agent-report-labels';
 import { formatDateTime } from '../lib/format';
-import { eurText } from '../lib/model-budget-labels';
+import { eurText, interruptedCallsText } from '../lib/model-budget-labels';
 import { Pill } from './ui';
 
 export function VerdictPill({ verdict }: { verdict: AgentReportVerdictResponse | null }) {
@@ -65,6 +65,7 @@ function Cells({ row }: { row: AgentCostIndicatorsResponse }) {
           <span className="ui-cell-detail">
             {eurText(row.reservedEur)} ancora prenotati, {row.calls} chiamate
           </span>
+          {interruptedCallsText(row) && <span className="ui-cell-detail">{interruptedCallsText(row)}</span>}
         </span>
       </td>
       <td data-label="Costo per accettato">{amountText(row.costPerAccepted)}</td>

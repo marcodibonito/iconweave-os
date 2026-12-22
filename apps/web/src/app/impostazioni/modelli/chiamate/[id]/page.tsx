@@ -1,11 +1,11 @@
-import type { ListResponse, ModelCallResponse, ModelTaskResponse } from '@iconweave/contracts';
+import { type ListResponse, type ModelCallResponse, modelCallOutcome, type ModelTaskResponse } from '@iconweave/contracts';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { CallAttribution, CallStatusPill, ModelsNav } from '../../../../../components/models';
 import { Card, DataList, Notice, Pill } from '../../../../../components/ui';
 import { apiGet } from '../../../../../lib/api-data';
 import { formatDateTime } from '../../../../../lib/format';
-import { agentText, CALL_STATUS, dataClassText, denyText, regionText, ROUTE_TEXT } from '../../../../../lib/model-labels';
+import { agentText, callOutcomeLabel, dataClassText, denyText, regionText, ROUTE_TEXT } from '../../../../../lib/model-labels';
 import { BUDGET_HREF, callBudgetLines } from '../../../../../lib/model-budget-labels';
 import { callAttributionView } from '../../../../../lib/model-call-attribution-labels';
 import { comparisonTaskText } from '../../../../../lib/model-comparison-labels';
@@ -39,6 +39,7 @@ export default async function ModelCallPage({ params }: { params: Promise<{ id: 
   }
   const call = result.data;
   const budget = callBudgetLines(call);
+  const interrupted = modelCallOutcome(call) === 'interrupted';
   const task = tasks.kind === 'ok' ? tasks.data.items.find((item) => item.key === call.taskKey) : undefined;
   const taskLabel = task?.label ?? comparisonTaskText(call.taskKey) ?? call.taskKey;
 
@@ -49,15 +50,16 @@ export default async function ModelCallPage({ params }: { params: Promise<{ id: 
       back={BACK}
       meta={
         <>
-          <CallStatusPill status={call.status} />
+          <CallStatusPill call={call} />
           {call.forced && <Pill tone="orange">Forzata</Pill>}
+          {interrupted && budget.charged !== null && <span>Addebitato {budget.charged}</span>}
           {call.attribution.kind === 'none' && <Pill tone="orange">Senza rapporto né confronto</Pill>}
           <span>{formatDateTime(call.startedAt)}</span>
         </>
       }
     >
       <ModelsNav active="chiamate" />
-      <Notice tone={call.status === 'failed' ? 'error' : 'info'}>{CALL_STATUS[call.status].text}</Notice>
+      <Notice tone={call.status === 'failed' && !interrupted ? 'error' : 'info'}>{callOutcomeLabel(call).text}</Notice>
       <Card title="Chiamata" className="span-12">
         <DataList
           items={[

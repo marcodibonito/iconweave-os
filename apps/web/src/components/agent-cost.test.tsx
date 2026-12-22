@@ -45,3 +45,11 @@ describe('giudizio', () => {
     expect(renderToStaticMarkup(<VerdictHistory history={[]} />)).toContain('Non ancora giudicato');
   });
 });
+
+describe('costo degli agenti: chiamate interrotte (puntata 106)', () => {
+  it('dette a parte sotto l’addebitato, solo dove ci sono', () => {
+    const html = renderToStaticMarkup(<AgentCostTable costs={DEMO_AGENT_COSTS} />).replace(/\u00a0/g, ' ');
+    expect(html).toContain('di cui 1 chiamata interrotta, 0,12 € (tutta la prenotazione)');
+    expect([...html.matchAll(/chiamat[ae] interrott[ae]/g)].length).toBeGreaterThan(0);
+  });
+});

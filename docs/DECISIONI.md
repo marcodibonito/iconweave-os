@@ -978,6 +978,22 @@ Stato: deciso dal proprietario.
   - Quando D04 sarà decisa, `POST /actions` riceverà le richieste degli agenti con il loro token e passerà dal Governor e
     dal Tool Gateway come ogni altra azione.
 
+## Chiamate interrotte (22 dicembre 2026)
+
+Stato: realizzata (puntata 106); migrazione 0084.
+
+- **Contesto.** Due chiamate vere ai modelli erano «in corso» da settimane: il worker si era fermato durante la chiamata e
+  nessuno chiudeva la riga. Con un modello a pagamento la loro prenotazione avrebbe occupato il tetto di spesa del mese, e
+  restavano «ancora prenotato» nel costo degli agenti e nel consuntivo.
+- **Decisione.** Una chiamata aperta si chiude `failed` `INTERRUPTED` quando il suo rapporto o la sua riga di confronto è
+  finita (nella stessa transazione, da un trigger) o, senza padrone, dopo 120 minuti (giro del worker). Le si addebita tutta
+  la prenotazione, come a ogni esito incerto. Mai una nuova chiamata né un secondo tentativo; il database lo impone.
+- **Conseguenze.**
+  - Il tetto di spesa non si allarga: speso più prenotato resta uguale.
+  - Se la chiamata vera torna dopo la chiusura, il suo esito non si registra: vale la prenotazione addebitata, che può
+    essere più alta del costo vero.
+  - Da confermare: soglia di 120 minuti per le chiamate senza padrone.
+
 ## Proposte del CEO pulite (22 dicembre 2026)
 
 Stato: realizzata (puntata 105); migrazione 0083.

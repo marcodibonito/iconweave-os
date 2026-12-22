@@ -211,3 +211,18 @@ describe('riferimento manuale e periodo', () => {
     expect(AGENT_COST_REASON_CODES).toEqual(['INSUFFICIENT_DATA', 'NO_ACCEPTED', 'BASELINE_NOT_SET', 'HOURLY_COST_NOT_SET', 'NON_POSITIVE_BASE']);
   });
 });
+
+describe('chiamate interrotte (puntata 106)', () => {
+  it('contate a parte, già dentro l’addebitato: mai sommate due volte; assenti valgono zero', () => {
+    const withInterrupted = agentCostTotal([
+      facts({ interruptedCalls: 1, interruptedEur: '0.0600' }),
+      facts({ taskKey: 'ceo.briefing', interruptedCalls: 2, interruptedEur: '0.1000' }),
+      facts({ taskKey: 'cfo.commentary' }),
+    ]);
+    expect(withInterrupted.interruptedCalls).toBe(3);
+    expect(withInterrupted.interruptedEur).toBe('0.1600');
+    expect(withInterrupted.chargedEur).toBe('0.9000');
+    const none = agentCostTotal([facts()]);
+    expect(none).toMatchObject({ interruptedCalls: 0, interruptedEur: '0.0000' });
+  });
+});

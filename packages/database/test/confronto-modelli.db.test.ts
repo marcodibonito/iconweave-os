@@ -629,11 +629,13 @@ describe('annullamento, scoperta, voti', () => {
     expect(voted?.votes).toEqual({ voted: 4, missing: 0 });
     expect(voted?.catalog.map((entry) => entry.key)).toEqual(['due', 'uno']);
     const withCalls = (await listModelComparisons(db, { organizationId: A.org, limit: 100, offset: 0 })).rows.find((row) => row.spentEur !== '0.0000');
-    expect(withCalls?.spentEur).toBe('0.2000');
+    // 0,20 della chiamata completata più 0,05 della prenotazione rimasta aperta: finita la sua riga, dalla 0084 la
+    // chiamata si chiude come interrotta e si addebita tutta la prenotazione (puntata 106); nulla resta prenotato.
+    expect(withCalls?.spentEur).toBe('0.2500');
     const detail = await readModelComparison(db, A.org, withCalls?.comparison.id as string);
     expect(detail?.entries.map((entry) => entry.label)).toEqual(['A', 'B']);
     expect(detail?.calls.length).toBeGreaterThanOrEqual(1);
-    expect(detail?.reservedEur).toBe('0.0500');
+    expect(detail?.reservedEur).toBe('0.0000');
     expect(await readModelComparison(db, B.org, withCalls?.comparison.id as string)).toBeNull();
     expect((await listModelComparisons(db, { organizationId: B.org, limit: 100, offset: 0 })).total).toBe(0);
   });
