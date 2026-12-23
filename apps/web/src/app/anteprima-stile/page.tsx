@@ -60,6 +60,7 @@ import { SubtasksPreview } from './subtasks-preview';
 import { TeamPreview } from './team-preview';
 import { BackupPreview } from './backup-preview';
 import { BankCoveragePreview } from './bank-coverage-preview';
+import { SystemSleepPreview } from './system-sleep-preview';
 import { ConnectionsPreview } from './connections-preview';
 import { NotificationsPreview } from './notifications-preview';
 import { RetentionPreview } from './retention-preview';
@@ -317,6 +318,7 @@ export default function StylePreviewPage() {
           <BackupPreview />
           <NotificationsPreview />
           <ConnectionsPreview />
+          <SystemSleepPreview />
           <BankCoveragePreview />
           <RetentionPreview />
           <InterruptedWorkPreview />

@@ -6,6 +6,7 @@ import {
   MAIL_QUEUED_EXPIRY_SECONDS,
   MAIL_RUN_STALE_SECONDS,
   type MailPurpose,
+  READ_IGNORED_CODES,
   READ_RETRY_CODES,
   type ScheduledReadService,
 } from '@iconweave/contracts';
@@ -37,6 +38,15 @@ const retryCodes = (service: ScheduledReadService): SQL =>
     sql`, `,
   );
 
+/** Esito che non conta (interrotta dal sonno del computer, puntata 107): né tentativo, né avviso, né fine della serie. */
+const notIgnored = (service: ScheduledReadService, alias?: SQL): SQL => {
+  const column = alias ? sql`${alias}.outcome_code` : sql`outcome_code`;
+  return sql`coalesce(${column} not in (${sql.join(
+    READ_IGNORED_CODES[service].map((code) => sql`${code}`),
+    sql`, `,
+  )}), true)`;
+};
+
 /** Aziende che hanno già chiesto almeno una lettura del servizio: la prima la chiede sempre il proprietario. */
 export async function scheduledReadOrganizations(db: Executor, service: ScheduledReadService): Promise<string[]> {
   const rows = await db.execute<{ id: string }>(sql`select distinct organization_id as id from ${RUN_TABLE[service].table} order by 1`);
@@ -59,7 +69,7 @@ async function readTurnFacts(tx: Executor, input: { read: ScheduledRead; organiz
   const attempts = await tx.execute<{ finished_at: string | Date; retry: boolean }>(sql`
     select coalesce(finished_at, heartbeat_at, requested_at) as finished_at,
            (status in ('queued', 'running') or coalesce(outcome_code in (${retryCodes(read.service)}), false)) as retry
-      from ${table} where ${own} and ${turn} and trigger = 'schedule' and status <> 'completed'`);
+      from ${table} where ${own} and ${turn} and trigger = 'schedule' and status <> 'completed' and ${notIgnored(read.service)}`);
   return {
     succeeded: state?.succeeded === true,
     active: state?.active === true,
@@ -119,7 +129,8 @@ export interface FailedReadRun {
 /**
  * Esecuzioni non riuscite dopo `cutoff` di cui si avvisa. Una pianificata con un errore passeggero ha altri tentativi, quindi
  * avvisa solo come dice `retryFailureNotifies`; tutte le altre (a mano, dopo un'importazione, errori che non passano da
- * soli) avvisano sempre, una per esecuzione.
+ * soli) avvisano sempre, una per esecuzione. Un'esecuzione interrotta dal sonno del computer (`SYSTEM_SLEPT`) non avvisa
+ * mai e non interrompe né allunga la serie.
  */
 export async function readFailedReads(db: Executor, input: { organizationId: string; cutoff: string }): Promise<FailedReadRun[]> {
   const failedOf = (source: FailedReadRun['source'], service: ScheduledReadService): SQL => {
@@ -134,11 +145,12 @@ export async function readFailedReads(db: Executor, input: { organizationId: str
         select count(*)::int from ${table} p where ${same(p)} and ${passing(p)} and p.requested_at <= r.requested_at
           and p.requested_at > coalesce((
             select max(k.requested_at) from ${table} k where ${same(k)} and k.requested_at < r.requested_at
-              and (k.status = 'completed' or (k.trigger = 'schedule' and k.status = 'failed' and not ${passing(k)}))
+              and (k.status = 'completed' or (k.trigger = 'schedule' and k.status = 'failed' and not ${passing(k)} and ${notIgnored(service, k)}))
           ), '-infinity'::timestamptz)
       ) end as position
       from ${table} r
-      where r.organization_id = ${input.organizationId} and r.status = 'failed' and r.finished_at >= ${input.cutoff}::timestamptz`;
+      where r.organization_id = ${input.organizationId} and r.status = 'failed' and r.finished_at >= ${input.cutoff}::timestamptz
+        and ${notIgnored(service, r)}`;
   };
   const rows = await db.execute<{ source: FailedReadRun['source']; id: string; finished_at: string | Date; outcome_code: string | null; position: number | null }>(
     sql`${failedOf('import', 'fatture_in_cloud')} union all ${failedOf('mail', 'mail')} union all ${failedOf('calendar', 'calendar')}`,

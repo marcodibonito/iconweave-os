@@ -44,6 +44,7 @@ import { BackupRunner } from './backups/runner.js';
 import { RetentionScheduler, sendRetentionInTransaction, startRetentionWorkers } from './retention/queue.js';
 import { RetentionRunner } from './retention/runner.js';
 import { type ReadSchedules, retireOldSchedules, ScheduledReads, scheduledReadSenders, startScheduledReads } from './scheduled-reads/queue.js';
+import { SystemPresence } from './system-presence.js';
 import { WorkerInstanceMonitor } from './worker-instance.js';
 
 export const WORKER_OPTIONS = Symbol('WORKER_OPTIONS');
@@ -56,6 +57,8 @@ export interface WorkerOptions {
   fetch?: (input: string, init: RequestInit) => Promise<Response>;
   /** Cartella del progetto: il file delle credenziali di ChatGPT non può starci (predefinita: la radice del repository). */
   projectRoot?: string;
+  /** Solo per le prove: minuti di veglia del computer prima dei lavori pianificati (predefinito 3, puntata 107). */
+  awakeMinMinutes?: number;
 }
 
 /** Radice del repository, da `apps/worker/dist/worker.service.js` (o da `src/` nelle prove). */
@@ -79,6 +82,8 @@ export class WorkerService implements OnApplicationBootstrap, OnApplicationShutd
   private modelGateway?: ModelGateway;
   /** Istanza del worker (migrazione 0063): battito, giro di controllo e chiusura del lavoro in corso all'arresto. */
   private instance?: WorkerInstanceMonitor;
+  /** Presenza del computer (puntata 107): una sola per tutto il worker, un campione ogni 15 s. */
+  private presence?: SystemPresence;
   private readonly executorId = `worker-${hostname().slice(0, 40)}-${process.pid}-${randomBytes(4).toString('hex')}`;
 
   constructor(@Inject(WORKER_OPTIONS) private readonly options: WorkerOptions) {}
@@ -107,6 +112,11 @@ export class WorkerService implements OnApplicationBootstrap, OnApplicationShutd
     // Istanza di questo avvio: le esecuzioni prese la portano con sé, così un arresto o un crash le chiude subito.
     this.instance = new WorkerInstanceMonitor({ db, logger: this.logger });
     const workerInstanceId = await this.instance.register();
+    // Presenza del computer: i lavori pianificati partono solo col computer sveglio da qualche minuto, e un errore
+    // passeggero durante un sonno non conta tra i tentativi (puntata 107). Il conto parte adesso.
+    const presence = new SystemPresence(this.options.awakeMinMinutes === undefined ? {} : { awakeMinMinutes: this.options.awakeMinMinutes });
+    presence.start();
+    this.presence = presence;
     const provider = new FattureInCloudProvider({
       credentials: config.credentials,
       ...(this.options.fetch ? { fetch: this.options.fetch } : {}),
@@ -153,7 +163,7 @@ export class WorkerService implements OnApplicationBootstrap, OnApplicationShutd
       timeoutMs: 60_000,
       preconditions: { ...mailSend.preconditions, ...ficWrite.preconditions },
     });
-    const importer = new FicImporter({ db, gateway, importFrom: config.importFrom, executorId: this.executorId, workerInstanceId });
+    const importer = new FicImporter({ db, gateway, importFrom: config.importFrom, executorId: this.executorId, workerInstanceId, presence });
     const mailImporter = new MailImporter({
       db,
       gateway,
@@ -162,6 +172,7 @@ export class WorkerService implements OnApplicationBootstrap, OnApplicationShutd
       executorId: this.executorId,
       workerInstanceId,
       logger: this.logger,
+      presence,
     });
     const calendarSync = new CalendarSync({
       db,
@@ -170,6 +181,7 @@ export class WorkerService implements OnApplicationBootstrap, OnApplicationShutd
       workerInstanceId,
       configured: calendar.configured,
       logger: this.logger,
+      presence,
     });
     // Azioni approvate dal proprietario: stesso Gateway e stessi fornitori. Un'operazione senza fornitore in questo
     // worker (per esempio l'invio di email senza GMAIL_SEND_REFRESH_TOKEN) non consuma il consenso: l'esito resta
@@ -178,7 +190,7 @@ export class WorkerService implements OnApplicationBootstrap, OnApplicationShutd
     // Verifica delle azioni incerte chiesta dal proprietario: stesso Gateway e stessi fornitori (una lettura presso il
     // servizio, mai una nuova esecuzione). Un'operazione senza fornitore o senza verifica ⇒ «non verificabile».
     const verifier = new LedgerVerifier({ db, gateway });
-    const notifier = new Notifier({ db, gateway, configured: telegram !== null, linkBase: notificationConfig.linkBase, logger: this.logger });
+    const notifier = new Notifier({ db, gateway, configured: telegram !== null, linkBase: notificationConfig.linkBase, logger: this.logger, presence });
     // Modelli: adattatori registrati solo per le strade configurate; li chiama solo la porta d'ingresso, per i rapporti.
     // ChatGPT con l'abbonamento: file delle credenziali controllato all'avvio (percorso, permessi, contenuto); i cambi di
     // stato osservati dopo (rinnovo terminale, nuovo accesso) si dichiarano subito, senza valori.
@@ -240,7 +252,7 @@ export class WorkerService implements OnApplicationBootstrap, OnApplicationShutd
       mail: mailConfig.schedule,
       calendar: calendar.configured ? calendarConfig.schedule : null,
     };
-    const reads = new ScheduledReads({ db, schedules, send: scheduledReadSenders(boss), logger: this.logger });
+    const reads = new ScheduledReads({ db, schedules, send: scheduledReadSenders(boss), logger: this.logger, presence });
     await startScheduledReads({ boss, reads, schedules, logger: this.logger });
     await startApprovalWorkers({ boss, executor: approvalExecutor, logger: this.logger });
     await startVerificationWorkers({ boss, verifier, logger: this.logger });
@@ -252,10 +264,10 @@ export class WorkerService implements OnApplicationBootstrap, OnApplicationShutd
     await step('rapporti degli agenti rimasti a metà', () => agentReports.expire());
     await startAgentReportWorkers({ boss, runner: agentReports, logger: this.logger });
     // Rapporti pianificati: giro ogni minuto; accendere o spegnere lo decide il proprietario dalla dashboard.
-    const scheduler = new AgentReportScheduler({ db, send: sendAgentReportInTransaction(boss), logger: this.logger });
+    const scheduler = new AgentReportScheduler({ db, send: sendAgentReportInTransaction(boss), logger: this.logger, presence });
     await startAgentReportScheduleWorkers({ boss, scheduler, logger: this.logger });
     // Battito dei compiti: giro ogni minuto; acceso o spento lo decide il proprietario dalla dashboard.
-    const heartbeat = new AgentTaskHeartbeat({ db, send: sendAgentReportInTransaction(boss), logger: this.logger });
+    const heartbeat = new AgentTaskHeartbeat({ db, send: sendAgentReportInTransaction(boss), logger: this.logger, presence });
     await startAgentTaskHeartbeatWorkers({ boss, heartbeat, logger: this.logger });
     // Confronto tra modelli (D03): stessa porta d'ingresso, la voce scelta e nessun nuovo tentativo automatico.
     const comparisons = new ModelComparisonRunner({
@@ -270,16 +282,16 @@ export class WorkerService implements OnApplicationBootstrap, OnApplicationShutd
     // Backup cifrati e prova di ripristino (T12): chiave, cartella e comandi li legge solo il worker; nel database solo
     // «configurato sì o no», i problemi a codici chiusi e l'impronta della chiave. L'arresto di emergenza non li ferma.
     const backupConfig = await inspectBackupConfig(readBackupConfig(env, this.options.projectRoot ?? DEFAULT_PROJECT_ROOT));
-    const backupRunner = new BackupRunner({ db, databaseUrl: this.options.databaseUrl, config: backupConfig, logger: this.logger, workerInstanceId });
+    const backupRunner = new BackupRunner({ db, databaseUrl: this.options.databaseUrl, config: backupConfig, logger: this.logger, workerInstanceId, presence });
     await step('dichiarazione dei backup', () => declareBackupConfig(db, backupConfig, new Date()));
     await step('backup rimasti a metà', () => backupRunner.expire());
-    const backupScheduler = new BackupScheduler({ db, runner: backupRunner, send: sendBackupInTransaction(boss), logger: this.logger });
+    const backupScheduler = new BackupScheduler({ db, runner: backupRunner, send: sendBackupInTransaction(boss), logger: this.logger, presence });
     await startBackupWorkers({ boss, runner: backupRunner, scheduler: backupScheduler, logger: this.logger });
     // Conservazione dei dati: eventi di dominio oltre i giorni scelti dal proprietario (solo con le impostazioni) e istanze
     // del worker chiuse, vecchie e non citate. Giro orario, una pulizia al giorno dopo le 03:30; l'arresto non la ferma.
     const retentionRunner = new RetentionRunner({ db, logger: this.logger, workerInstanceId });
     await step('pulizie della conservazione rimaste a metà', () => retentionRunner.expire());
-    const retentionScheduler = new RetentionScheduler({ db, runner: retentionRunner, send: sendRetentionInTransaction(boss), logger: this.logger });
+    const retentionScheduler = new RetentionScheduler({ db, runner: retentionRunner, send: sendRetentionInTransaction(boss), logger: this.logger, presence });
     await startRetentionWorkers({ boss, runner: retentionRunner, scheduler: retentionScheduler, logger: this.logger });
     // Battito ogni 15 s e giro di controllo ogni 30 s (timer che non tengono vivo il processo).
     this.instance.start(sendModelComparisonInTransaction(boss));
@@ -297,6 +309,8 @@ export class WorkerService implements OnApplicationBootstrap, OnApplicationShutd
     // transazione). Le chiamate in volo finiscono da sole; i loro esiti tardivi si scartano, mai un nuovo tentativo.
     await this.instance?.stop();
     this.instance = undefined;
+    this.presence?.stop();
+    this.presence = undefined;
     await this.boss?.stop({ graceful: true, timeout: 30_000 });
     this.boss = undefined;
     this.modelGateway = undefined;

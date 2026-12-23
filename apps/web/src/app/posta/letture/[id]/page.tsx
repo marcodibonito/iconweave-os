@@ -21,6 +21,7 @@ import {
 } from '../../../../lib/mail-labels';
 import { requireOwner } from '../../../../lib/session';
 import { ServiceUnavailable } from '../../../service-unavailable';
+import { isSystemSlept, systemSleptText } from '../../../../lib/system-sleep-labels';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Lettura della posta · Iconweave OS' };
@@ -65,11 +66,15 @@ export default async function MailRunPage({ params }: { params: Promise<{ id: st
           La pagina si aggiorna da sola.
         </Notice>
       )}
-      {outcome !== null && (
-        <Notice tone={run.status === 'skipped' ? 'info' : 'error'}>
-          {outcome}
-          {run.message && run.message !== outcome ? ` ${run.message}` : ''}
-        </Notice>
+      {outcome !== null && isSystemSlept(run.outcomeCode) ? (
+        <Notice tone="info">{systemSleptText(run.trigger)}</Notice>
+      ) : (
+        outcome !== null && (
+          <Notice tone={run.status === 'skipped' ? 'info' : 'error'}>
+            {outcome}
+            {run.message && run.message !== outcome ? ` ${run.message}` : ''}
+          </Notice>
+        )
       )}
       <div className="grid">
         <Card title="Esecuzione" className="span-5">

@@ -44,6 +44,7 @@ export * from './model-call-interruption-rules.js';
 export * from './interrupted-work-rules.js';
 export * from './connection-rules.js';
 export * from './scheduled-read-rules.js';
+export * from './system-presence-rules.js';
 export * from './bank-coverage-rules.js';
 export * from './fic-contact-rules.js';
 export * from './notification-rules.js';

@@ -9,6 +9,8 @@ import {
   type CalendarSyncJob,
   type CalendarWarning,
   type CalendarWarningCode,
+  CALENDAR_FAILURE_EFFECT,
+  sleepAwareOutcome,
 } from '@iconweave/contracts';
 import {
   ABSENT_FINGERPRINT,
@@ -28,6 +30,7 @@ import {
   romeDate,
 } from '@iconweave/core';
 import { and, type CalendarSyncRunRow, type Database, eq, isNotNull, lt, or, schema, sql } from '@iconweave/database';
+import type { SleepWitness } from '../system-presence.js';
 import { type GatewayResult, parseCalendarEventLookup, parseCalendarEventsPage, type ToolGateway } from '@iconweave/integrations';
 import { postgresCode } from '../fic/runs.js';
 
@@ -75,6 +78,9 @@ const MESSAGES: Record<CalendarOutcomeCode, string> = {
   INTERNAL: 'Errore interno del worker durante la sincronizzazione: ciò che è già stato scritto resta, riprova.',
   WORKER_STOPPED: 'Sincronizzazione interrotta: il worker si è fermato durante il lavoro. Se era pianificata si riprova da sola, altrimenti chiedila di nuovo.',
   WORKER_LOST: 'Sincronizzazione interrotta: il worker ha smesso di dare segni di vita (arresto imprevisto). Se era pianificata si riprova da sola, altrimenti chiedila di nuovo.',
+  SYSTEM_SLEPT:
+    'Sincronizzazione interrotta dal sonno del computer: se era pianificata si riprova da sola appena il computer è sveglio, ' +
+    'altrimenti chiedila di nuovo.',
 };
 
 const PROVIDER_CODES = new Set<CalendarOutcomeCode>([
@@ -169,6 +175,8 @@ export interface CalendarSyncOptions {
   writePauseMs?: number;
   pageSize?: number;
   logger?: { warn(message: string): void };
+  /** Presenza del computer (puntata 107): un errore passeggero durante un sonno diventa `SYSTEM_SLEPT`. */
+  presence?: SleepWitness;
 }
 
 interface RunState {
@@ -219,6 +227,7 @@ export class CalendarSync {
   async run(job: CalendarSyncJob): Promise<CalendarSyncRunRow | null> {
     const run = await this.claim(job);
     if (run) {
+      const mark = this.options.presence?.mark();
       const state: RunState = { counts: emptyCalendarCounts(), warnings: new WarningList(), writes: 0 };
       try {
         await this.execute(run, state);
@@ -229,7 +238,17 @@ export class CalendarSync {
           if (!(error instanceof CalendarAbort)) {
             this.options.logger?.warn(`Sincronizzazione del calendario ${run.id}: errore interno (${error instanceof Error ? error.name : 'errore'})`);
           }
-          await this.finish(run, state, { status: 'failed', outcome: abort.outcome, message: abort.message, ruleCode: abort.ruleCode }).catch(
+          // Un errore passeggero mentre il computer dormiva non dice nulla sul servizio (puntata 107). Un esito incerto di una
+          // scrittura (`UNCERTAIN`) resta tale: si chiarisce con la prova, mai riprovando.
+          const slept = mark !== undefined && this.options.presence!.sleptSince(mark);
+          const outcome = slept ? sleepAwareOutcome(abort.outcome, CALENDAR_FAILURE_EFFECT, true) : abort.outcome;
+          const same = outcome === abort.outcome;
+          await this.finish(run, state, {
+            status: 'failed',
+            outcome,
+            message: same ? abort.message : MESSAGES[outcome],
+            ruleCode: same ? abort.ruleCode : null,
+          }).catch(
             (finishError: unknown) => {
               if (!(finishError instanceof CalendarLost)) throw finishError;
             },

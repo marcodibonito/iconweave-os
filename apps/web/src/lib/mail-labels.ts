@@ -16,6 +16,7 @@ import {
 } from '@iconweave/contracts';
 import type { Label } from './crm-labels';
 import { operationLabel, ruleText } from './governance-labels';
+import { SYSTEM_SLEPT_TEXT } from './system-sleep-labels';
 
 // ——— Letture ———
 
@@ -65,6 +66,7 @@ export const MAIL_OUTCOME: Record<MailOutcomeCode, string> = {
   INTERNAL: 'Errore interno del worker.',
   WORKER_STOPPED: 'Il worker si è fermato in ordine durante la lettura: chiusa subito, senza un nuovo tentativo.',
   WORKER_LOST: 'Il worker ha smesso di dare segni di vita durante la lettura (arresto imprevisto): chiusa senza un nuovo tentativo.',
+  SYSTEM_SLEPT: SYSTEM_SLEPT_TEXT,
 };
 
 /** Avvisi della lettura: non la bloccano, vanno guardati. */
@@ -200,7 +202,7 @@ export function mailReadIssues(read: MailRead, configured: MailConnectionRespons
     });
   } else if (read.lastRun.status === 'failed' && read.lastRun.outcomeCode !== null) {
     const code = read.lastRun.outcomeCode;
-    if (code !== 'DENIED' && code !== 'ALREADY_RUNNING' && code !== 'NOT_CONFIGURED' && code !== 'WORKER_STOPPED' && code !== 'WORKER_LOST') {
+    if (code !== 'DENIED' && code !== 'ALREADY_RUNNING' && code !== 'NOT_CONFIGURED' && code !== 'WORKER_STOPPED' && code !== 'WORKER_LOST' && code !== 'SYSTEM_SLEPT') {
       issues.push({ kind: 'last-failed', text: `Ultima lettura non completata: ${MAIL_OUTCOME[code]}` });
     }
   }

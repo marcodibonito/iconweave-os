@@ -14,8 +14,11 @@ export const SCHEDULED_READS_QUEUE = 'scheduled-reads-tick';
 export const SCHEDULED_READS_CRON = '* * * * *';
 export const SCHEDULED_READS_QUEUE_OPTIONS = { policy: 'stately', retryLimit: 0, expireInSeconds: 300 } as const;
 
-/** Dopo un tentativo pianificato non riuscito: si riprova fra poco, oppure niente fino al turno dopo. */
-export type ReadFailureEffect = 'retry' | 'stop';
+/**
+ * Dopo un tentativo pianificato non riuscito: si riprova fra poco, oppure niente fino al turno dopo, oppure il tentativo
+ * non conta (`ignore`, puntata 107: interrotto dal sonno del computer; si riprova appena il computer è sveglio).
+ */
+export type ReadFailureEffect = 'retry' | 'stop' | 'ignore';
 
 // Classificazione esaustiva: un codice nuovo in uno degli elenchi non compila finché non si decide. `stop` nel dubbio.
 const RUN_EFFECT = {
@@ -40,6 +43,8 @@ const RUN_EFFECT = {
   RESPONSE_INVALID: 'stop',
   // un'altra lettura era già in corso
   ALREADY_RUNNING: 'stop',
+  // il computer dormiva: il tentativo non dice nulla sul servizio e non conta
+  SYSTEM_SLEPT: 'ignore',
 } as const satisfies Record<string, ReadFailureEffect>;
 
 export const IMPORT_FAILURE_EFFECT: Readonly<Record<ImportOutcomeCode, ReadFailureEffect>> = Object.freeze({ ...RUN_EFFECT });
@@ -56,8 +61,10 @@ export const CALENDAR_FAILURE_EFFECT: Readonly<Record<CalendarOutcomeCode, ReadF
   UNCERTAIN: 'stop',
 });
 
+const codesOf = <Code extends string>(codes: readonly Code[], effect: Readonly<Record<Code, ReadFailureEffect>>, wanted: ReadFailureEffect): readonly Code[] =>
+  Object.freeze(codes.filter((code) => effect[code] === wanted));
 const retryOf = <Code extends string>(codes: readonly Code[], effect: Readonly<Record<Code, ReadFailureEffect>>): readonly Code[] =>
-  Object.freeze(codes.filter((code) => effect[code] === 'retry'));
+  codesOf(codes, effect, 'retry');
 
 /** Servizi con una lettura pianificata. */
 export const SCHEDULED_READ_SERVICES = ['fatture_in_cloud', 'mail', 'calendar'] as const;
@@ -69,6 +76,26 @@ export const READ_RETRY_CODES: Readonly<Record<ScheduledReadService, readonly st
   mail: retryOf(MAIL_OUTCOME_CODES, MAIL_FAILURE_EFFECT),
   calendar: retryOf(CALENDAR_OUTCOME_CODES, CALENDAR_FAILURE_EFFECT),
 });
+
+/** Codici dei tentativi che non contano (né tentativo, né avviso, né fine della serie), per servizio. */
+export const READ_IGNORED_CODES: Readonly<Record<ScheduledReadService, readonly string[]>> = Object.freeze({
+  fatture_in_cloud: codesOf(IMPORT_OUTCOME_CODES, IMPORT_FAILURE_EFFECT, 'ignore'),
+  mail: codesOf(MAIL_OUTCOME_CODES, MAIL_FAILURE_EFFECT, 'ignore'),
+  calendar: codesOf(CALENDAR_OUTCOME_CODES, CALENDAR_FAILURE_EFFECT, 'ignore'),
+});
+
+/**
+ * Codice con cui chiudere un'esecuzione non riuscita sapendo se il computer ha dormito mentre girava: un errore passeggero
+ * (`retry`) con un sonno diventa `SYSTEM_SLEPT`; un errore certo resta quello che è. Vale anche per le esecuzioni chieste
+ * a mano o dopo un'importazione: il sonno non dice nulla sul servizio.
+ */
+export function sleepAwareOutcome<Code extends string>(
+  code: Code,
+  effect: Readonly<Record<Code, ReadFailureEffect>>,
+  slept: boolean,
+): Code | 'SYSTEM_SLEPT' {
+  return slept && effect[code] === 'retry' ? 'SYSTEM_SLEPT' : code;
+}
 
 /** Letture di cui si dice l'età (copia di `DATA_READ_KEYS` di `@iconweave/core`, controllata da una prova). */
 export const DATA_READ_KEY_VALUES = ['fatture_in_cloud', 'mail_leads', 'mail_f24', 'calendar'] as const;

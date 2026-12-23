@@ -14,7 +14,6 @@ import {
   backupStaleCode,
   type BackupStaleFacts,
   backupTurnState,
-  continuePresence,
   latestBackupTurn,
   recoveredBackupTurn,
   backupFileName,
@@ -249,15 +248,6 @@ describe('copia vecchia: una sola regola per avviso e riepilogo', () => {
     // pianificazione appena accesa
     expect(backupStaleCode(due({ settingsSavedAt: at(500) }), at(501))).toBeNull();
     expect(backupStaleCode(due({ workerAwakeSince: null }), at(1))).toBe('BACKUP_STALE');
-  });
-
-  it('presenza continua: un buco oltre cinque minuti (il computer dormiva) fa ripartire il conto', () => {
-    const first = continuePresence(null, at(0));
-    expect(first).toEqual({ since: at(0), lastAt: at(0) });
-    const next = continuePresence(first, at(5));
-    expect(next).toEqual({ since: at(0), lastAt: at(5) });
-    expect(continuePresence(next, new Date(at(10).getTime() + 1)).since).toEqual(new Date(at(10).getTime() + 1));
-    expect(continuePresence(next, at(4)).since).toEqual(at(4));
   });
 
   it('giorno di 25 ore: la copia del turno è in regola fino al turno dopo', () => {

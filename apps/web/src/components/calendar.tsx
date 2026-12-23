@@ -33,6 +33,7 @@ import { LEDGER_STATUS } from '../lib/governance-labels';
 import { kindIcon } from './deadlines';
 import { ActionForm, SubmitButton } from './form';
 import { Button, type Column, DataList, DataTable, Pill } from './ui';
+import { isSystemSlept, SYSTEM_SLEPT_STATUS } from '../lib/system-sleep-labels';
 
 const cx = (...names: Array<string | false | undefined>): string => names.filter(Boolean).join(' ');
 
@@ -73,8 +74,8 @@ export function EventStateLink({ deadlineId, item }: { deadlineId: string; item:
   );
 }
 
-export function SyncRunStatusPill({ run }: { run: Pick<CalendarSyncRunResponse, 'status'> }) {
-  const status = CALENDAR_SYNC_STATUS[run.status];
+export function SyncRunStatusPill({ run }: { run: Pick<CalendarSyncRunResponse, 'status'> & { outcomeCode?: string | null } }) {
+  const status = run.status === 'failed' && isSystemSlept(run.outcomeCode) ? SYSTEM_SLEPT_STATUS : CALENDAR_SYNC_STATUS[run.status];
   return <Pill tone={status.tone}>{status.label}</Pill>;
 }
 

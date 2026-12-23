@@ -11,6 +11,8 @@ import {
   type MailPurpose,
   type MailRunCounts,
   type MailWarning,
+  MAIL_FAILURE_EFFECT,
+  sleepAwareOutcome,
 } from '@iconweave/contracts';
 import {
   classifyLeadMessage,
@@ -28,6 +30,7 @@ import {
 } from '@iconweave/core';
 import { Logger } from '@nestjs/common';
 import { and, type AnyPgColumn, type Database, desc, eq, inArray, lt, or, schema, sql } from '@iconweave/database';
+import type { SleepWitness } from '../system-presence.js';
 import {
   extractPdfText,
   type GmailAttachmentRecord,
@@ -79,6 +82,9 @@ const MESSAGES: Record<MailOutcomeCode, string> = {
   INTERNAL: 'Errore interno del worker durante la lettura della posta: ciò che è già stato scritto resta, riprova.',
   WORKER_STOPPED: 'Lettura interrotta: il worker si è fermato durante il lavoro. Se era pianificata si riprova da sola, altrimenti chiedila di nuovo.',
   WORKER_LOST: 'Lettura interrotta: il worker ha smesso di dare segni di vita (arresto imprevisto). Se era pianificata si riprova da sola, altrimenti chiedila di nuovo.',
+  SYSTEM_SLEPT:
+    'Lettura interrotta dal sonno del computer: se era pianificata si riprova da sola appena il computer è sveglio, ' +
+    'altrimenti chiedila di nuovo.',
 };
 
 /** Motivi di scarto in parole, al singolare e al plurale, per l'avviso riassuntivo: solo numeri, nessun dato dei messaggi. */
@@ -158,6 +164,8 @@ export interface MailImporterOptions {
   /** Estrazione del testo dal PDF (predefinita quella isolata di `@iconweave/integrations`). */
   extractText?: (bytes: Uint8Array, limits: PdfLimits) => Promise<PdfTextResult>;
   logger?: Pick<Logger, 'warn' | 'log'>;
+  /** Presenza del computer (puntata 107): un errore passeggero durante un sonno diventa `SYSTEM_SLEPT`. */
+  presence?: SleepWitness;
 }
 
 interface RunState {
@@ -203,6 +211,7 @@ export class MailImporter {
   async run(job: MailImportJob): Promise<MailRunRow | null> {
     const run = await this.claim(job);
     if (run) {
+      const mark = this.options.presence?.mark();
       const state: RunState = { counts: emptyMailCounts(), warnings: new MailWarningList(), ignored: {} };
       try {
         const cursorBefore = await this.execute(run, state);
@@ -213,7 +222,16 @@ export class MailImporter {
           if (!(error instanceof MailAbort)) {
             this.options.logger?.warn(`Lettura della posta ${run.id}: errore interno (${error instanceof Error ? error.name : 'errore'})`);
           }
-          await this.finish(run, state, { status: 'failed', outcome: abort.outcome, message: abort.message, ruleCode: abort.ruleCode }).catch(
+          // Un errore passeggero mentre il computer dormiva non dice nulla sul servizio (puntata 107).
+          const slept = mark !== undefined && this.options.presence!.sleptSince(mark);
+          const outcome = slept ? sleepAwareOutcome(abort.outcome, MAIL_FAILURE_EFFECT, true) : abort.outcome;
+          const same = outcome === abort.outcome;
+          await this.finish(run, state, {
+            status: 'failed',
+            outcome,
+            message: same ? abort.message : MESSAGES[outcome],
+            ruleCode: same ? abort.ruleCode : null,
+          }).catch(
             (finishError: unknown) => {
               if (!(finishError instanceof MailLost)) throw finishError;
             },

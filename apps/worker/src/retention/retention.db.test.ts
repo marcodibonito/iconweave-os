@@ -12,6 +12,7 @@ import {
 } from '@iconweave/database';
 import { createTestDatabase, type TestDatabase } from '@iconweave/database/testing';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { FakePresence } from '../testing/fake-presence.js';
 import { RetentionScheduler, type RetentionSend } from './queue.js';
 import { RetentionRunner } from './runner.js';
 
@@ -128,6 +129,16 @@ describe('esecuzione', () => {
 });
 
 describe('giro orario', () => {
+  it('risveglio breve del computer: nessuna pulizia accodata (puntata 107)', async () => {
+    const sent: RetentionJob[] = [];
+    const send: RetentionSend = async (_tx, job) => void sent.push(job);
+    const presence = new FakePresence();
+    presence.awake = false;
+    const scheduler = new RetentionScheduler({ db, runner: new RetentionRunner({ db, logger }), send, logger, presence });
+    expect((await scheduler.tick(new Date('2027-01-09T02:30:00.000Z'))).queued).toEqual([]);
+    expect(sent).toEqual([]);
+  });
+
   it('prima delle 03:30 di Roma nulla; dopo, una pulizia di sistema e una per azienda con impostazioni, una volta al giorno', async () => {
     const sent: RetentionJob[] = [];
     const send: RetentionSend = async (_tx, job) => void sent.push(job);

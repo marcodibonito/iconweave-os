@@ -978,6 +978,23 @@ Stato: deciso dal proprietario.
   - Quando D04 sarà decisa, `POST /actions` riceverà le richieste degli agenti con il loro token e passerà dal Governor e
     dal Tool Gateway come ogni altra azione.
 
+## Sonno del computer (23 dicembre 2026)
+
+Stato: realizzata (puntata 107); migrazione 0085.
+
+- **Contesto.** Il worker gira sul portatile del proprietario, che a batteria dorme e si sveglia per 2–3 secondi ogni ~17
+  minuti. Il 23/12/2026 la lettura pianificata di Fatture in Cloud è finita tre volte `TIMEOUT`: il turno si è chiuso e
+  l'avviso `import_failed` era falso, il servizio funzionava.
+- **Decisione.**
+  - Il worker misura in memoria da quanto il computer è sveglio (buco fra campioni ogni 15 s oltre 60 s, o scarto fra
+    orologio e monotono). I lavori pianificati partono solo dopo 3 minuti di veglia; le richieste a mano sempre.
+  - Un errore passeggero con un sonno durante l'esecuzione diventa `SYSTEM_SLEPT`: non conta tra i tentativi, non avvisa,
+    non è un rifiuto del collegamento, e il turno si riprova da sveglio. Gli errori certi restano quelli.
+  - Nessun cambio al registro delle azioni né alla riconciliazione.
+- **Valori proposti, da confermare.** 3 minuti di veglia, 60 secondi di buco.
+- **Conseguenze.** Su un server sempre acceso non cambia nulla, salvo i 3 minuti dopo ogni avvio. Un sonno che fa scadere il
+  lease conta ancora come un tentativo.
+
 ## Chiamate interrotte (22 dicembre 2026)
 
 Stato: realizzata (puntata 106); migrazione 0084.

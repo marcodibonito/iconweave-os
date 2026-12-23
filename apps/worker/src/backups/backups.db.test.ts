@@ -20,6 +20,7 @@ import { createTestDatabase, type TestDatabase } from '@iconweave/database/testi
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { inspectBackupConfig, readBackupConfig, type BackupWorkerConfig } from './config.js';
 import { BackupScheduler, declareBackupConfig, type BackupSend } from './queue.js';
+import { FakePresence } from '../testing/fake-presence.js';
 import { BackupRunner } from './runner.js';
 
 // Backup e prova di ripristino su PostgreSQL reale (T12): `pg_dump` e `pg_restore` VERI, del container di sviluppo (o
@@ -128,6 +129,20 @@ describe('stato e configurazione', () => {
     expect(await readdir(dir)).toEqual([]);
     // un lavoro ripetuto non fa nulla
     expect(await runner().run(job)).toEqual({ status: 'skipped' });
+  });
+
+  it('sonno durante la copia: DUMP_FAILED diventa SYSTEM_SLEPT; un errore certo resta tale (puntata 107)', async () => {
+    const presence = new FakePresence();
+    presence.slept = true;
+    const job = await queue();
+    expect(await runner(config({ BACKUP_PG_DUMP_COMMAND: '["false"]' }), { presence }).run(job)).toEqual({ status: 'failed', errorCode: 'SYSTEM_SLEPT' });
+    expect((await findBackupRun(db, owner.org, job.runId))?.errorCode).toBe('SYSTEM_SLEPT');
+    expect(presence.marks).toBe(1);
+    const keyless = await queue();
+    expect(await runner(config({ BACKUP_ENCRYPTION_KEY: '' }), { presence }).run(keyless)).toEqual({ status: 'failed', errorCode: 'KEY_MISSING' });
+    presence.slept = false;
+    const awake = await queue();
+    expect(await runner(config({ BACKUP_PG_DUMP_COMMAND: '["false"]' }), { presence }).run(awake)).toEqual({ status: 'failed', errorCode: 'DUMP_FAILED' });
   });
 
   it('comando della copia che fallisce: DUMP_FAILED, nessun file né `.part`', async () => {
@@ -243,10 +258,10 @@ describe.skipIf(realCommands === null)('copia e ripristino veri (T12)', () => {
 });
 
 /** Chiude a mano un'esecuzione in coda: in queste prove non c'è un consumatore. */
-async function close(runId: string, status: 'completed' | 'failed', finishedAt: string) {
+async function close(runId: string, status: 'completed' | 'failed', finishedAt: string, errorCode = 'DUMP_FAILED') {
   await db.execute(sql`update backup_runs set status = 'running', started_at = queued_at, lease_until = queued_at + interval '10 minutes' where id = ${runId}`);
   if (status === 'failed') {
-    await db.execute(sql`update backup_runs set status = 'failed', error_code = 'DUMP_FAILED', finished_at = ${finishedAt}, lease_until = null where id = ${runId}`);
+    await db.execute(sql`update backup_runs set status = 'failed', error_code = ${errorCode}, finished_at = ${finishedAt}, lease_until = null where id = ${runId}`);
     return;
   }
   await db.execute(sql`update backup_runs set status = 'completed', finished_at = ${finishedAt}, lease_until = null,
@@ -351,7 +366,8 @@ describe('recupero dell’ultimo turno', () => {
     await save(fields);
     const jobs: BackupJob[] = [];
     const send: BackupSend = async (_tx, job) => void jobs.push(job);
-    const scheduler = () => new BackupScheduler({ db, runner: { expire: async () => ({ leaseExpired: 0, queueExpired: 0 }) }, send, logger });
+    const presence = new FakePresence();
+    const scheduler = () => new BackupScheduler({ db, runner: { expire: async () => ({ leaseExpired: 0, queueExpired: 0 }) }, send, logger, presence });
     const tick = async (iso: string) => {
       const { queued } = await scheduler().tick(new Date(iso));
       return queued.filter((item) => item.organizationId === org);
@@ -369,7 +385,7 @@ describe('recupero dell’ultimo turno', () => {
       await close(run.row.id, 'completed', finishedAt);
       return run.row.id;
     };
-    return { org, user: seeded.userId, save, jobs, scheduler, tick, runs, manualCopy };
+    return { org, user: seeded.userId, save, jobs, scheduler, tick, runs, manualCopy, presence };
   }
 
   it('il turno della notte si recupera la mattina, poi la prova di ripristino; una volta sola', async () => {
@@ -430,6 +446,40 @@ describe('recupero dell’ultimo turno', () => {
     const [next] = await p.tick('2026-12-01T02:00:00.000Z');
     expect(next?.kind).toBe('backup');
     await close(next?.runId as string, 'failed', '2026-12-01T02:01:00.000Z');
+  });
+
+  it('risveglio breve: il giro non accoda nulla; da sveglio davvero la copia parte (puntata 107)', async () => {
+    const p = await plan();
+    p.presence.awake = false;
+    for (const iso of ['2026-11-30T03:00:00.000Z', '2026-11-30T03:17:00.000Z', '2026-11-30T03:34:00.000Z']) expect(await p.tick(iso)).toEqual([]);
+    expect(await p.runs()).toEqual([]);
+    p.presence.awake = true;
+    const [copy] = await p.tick('2026-11-30T08:40:00.000Z');
+    expect(copy?.kind).toBe('backup');
+    await close(copy?.runId as string, 'failed', '2026-11-30T08:41:00.000Z');
+  });
+
+  it('copia o prova interrotte dal sonno: il turno resta dovuto e si riprova lo stesso giorno; un errore vero lo chiude', async () => {
+    const p = await plan();
+    const [first] = await p.tick('2026-11-30T08:40:00.000Z');
+    await close(first?.runId as string, 'failed', '2026-11-30T08:45:00.000Z', 'SYSTEM_SLEPT');
+    expect((await readBackupScheduleFacts(db, { organizationId: p.org, now: new Date('2026-11-30T09:00:00.000Z') })).turn).toMatchObject({ state: 'due' });
+    const [second] = await p.tick('2026-11-30T09:00:00.000Z');
+    expect(second?.kind).toBe('backup');
+    await close(second?.runId as string, 'completed', '2026-11-30T09:01:00.000Z');
+    const [test] = await p.tick('2026-11-30T09:02:00.000Z');
+    expect(test?.kind).toBe('restore_test');
+    await close(test?.runId as string, 'failed', '2026-11-30T09:03:00.000Z', 'SYSTEM_SLEPT');
+    const [again] = await p.tick('2026-11-30T09:04:00.000Z');
+    expect(again?.kind).toBe('restore_test');
+    await close(again?.runId as string, 'failed', '2026-11-30T09:05:00.000Z', 'RESTORE_FAILED');
+    expect(await p.tick('2026-11-30T12:00:00.000Z')).toEqual([]);
+    expect(await p.runs()).toEqual([
+      'backup scheduled failed 2026-11-30',
+      'backup scheduled completed 2026-11-30',
+      'restore_test scheduled failed 2026-11-30',
+      'restore_test scheduled failed 2026-11-30',
+    ]);
   });
 
   it('pianificazione spenta ⇒ nulla; appena accesa con una copia vecchia ⇒ parte subito', async () => {

@@ -16,6 +16,7 @@ import {
 import { createTestDatabase, type TestDatabase } from '@iconweave/database/testing';
 import { PgBoss } from 'pg-boss';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { FakePresence } from '../testing/fake-presence.js';
 import { sendAgentReportInTransaction } from './queue.js';
 import { AgentReportScheduler, startAgentReportScheduleWorkers } from './scheduler.js';
 
@@ -115,6 +116,18 @@ describe('giro della pianificazione', () => {
     expect(await scheduledReports(a.org)).toHaveLength(1);
     expect(await queuedJobs(reports[0]?.id as string)).toBe(1);
     expect(logs).toEqual([]);
+  });
+
+  it('risveglio breve del computer: il giro non crea nulla; da sveglio davvero sì (puntata 107)', async () => {
+    const a = await owner('sonno', true);
+    const presence = new FakePresence();
+    presence.awake = false;
+    const sleepy = new AgentReportScheduler({ db, send: sendAgentReportInTransaction(boss), logger, presence });
+    expect(await sleepy.tick(WED_0731)).toEqual({ due: 0, results: [] });
+    expect(await scheduledReports(a.org)).toEqual([]);
+    presence.awake = true;
+    const awake = await sleepy.tick(WED_0731);
+    expect(awake.results.find((r) => r.organizationId === a.org)?.result.status).toBe('created');
   });
 
   it('fuori dalla finestra, prima dell’ora o in un giorno non scelto: nulla', async () => {

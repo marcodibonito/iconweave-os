@@ -11,6 +11,7 @@ import {
 import type { PgBoss } from 'pg-boss';
 import { FIC_SCHEDULE_TZ } from '../fic/config.js';
 import type { QueueLogger } from '../fic/queue.js';
+import type { PresenceGate } from '../system-presence.js';
 
 // Giro della pianificazione dei rapporti degli agenti (coda `agent-report-schedule-tick`, ogni minuto, `stately`):
 // legge le ultime versioni ACCESE di tutte le aziende, chiede alla regola pura `dueScheduleDate` se adesso un turno è
@@ -25,6 +26,11 @@ export interface AgentReportSchedulerOptions {
   db: Database;
   send: AgentReportSend;
   logger: QueueLogger;
+  /**
+   * Presenza del computer (puntata 107): un turno parte solo col computer sveglio da abbastanza. Altrimenti nulla, nemmeno
+   * un salto: il giro dopo (dentro la finestra del turno) riprova. Il rapporto chiesto a mano parte sempre.
+   */
+  presence?: PresenceGate;
 }
 
 export interface SchedulerTickResult {
@@ -37,6 +43,7 @@ export class AgentReportScheduler {
 
   async tick(now: Date): Promise<SchedulerTickResult> {
     const { db, send, logger } = this.options;
+    if (this.options.presence && !this.options.presence.awakeEnough()) return { due: 0, results: [] };
     const schedules = await enabledReportSchedules(db);
     const results: SchedulerTickResult['results'] = [];
     for (const schedule of schedules) {

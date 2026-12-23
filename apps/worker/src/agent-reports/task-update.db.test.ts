@@ -22,6 +22,7 @@ import { createTestDatabase, type TestDatabase } from '@iconweave/database/testi
 import { ModelGateway } from '@iconweave/integrations';
 import { FakeLLMProvider } from '@iconweave/integrations/testing';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { FakePresence } from '../testing/fake-presence.js';
 import { AgentTaskHeartbeat } from './heartbeat.js';
 import { AgentReportRunner } from './runner.js';
 import { taskUpdateInstructions } from './task-update.js';
@@ -173,6 +174,19 @@ describe('giro del battito nel worker', () => {
     const skipLogs = logs.slice(before).filter((line) => line.includes(task.id));
     expect(skipLogs).toEqual([`Battito dei compiti: compito ${task.id} saltato (UPDATE_PENDING)`]);
     expect((await loadHeartbeatSkips(db, A.org, [task.id]))[0]?.skipCode).toBe('UPDATE_PENDING');
+  });
+});
+
+describe('battito e sonno del computer (puntata 107)', () => {
+  it('risveglio breve: il giro non accoda e non scrive salti', async () => {
+    const task = await newTask({ heartbeatEnabled: true });
+    const presence = new FakePresence();
+    presence.awake = false;
+    const heartbeat = new AgentTaskHeartbeat({ db, send: send as never, logger, presence });
+    const before = jobs.length;
+    expect(await heartbeat.tick(clock.now())).toEqual({ organizations: 0, results: [] });
+    expect(jobs.length).toBe(before);
+    expect(await loadHeartbeatSkips(db, A.org, [task.id])).toEqual([]);
   });
 });
 

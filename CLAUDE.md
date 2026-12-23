@@ -2874,7 +2874,7 @@ prova di ripristino segue la copia, al più una per turno. `backupStaleCode` è 
 riepilogo: `BACKUP_STALE` (pianificazione accesa, oltre 24 ore) e `BACKUP_STALE_UNSCHEDULED` (spenta o mai impostata, oltre
 `BACKUP_UNSCHEDULED_STALE_DAYS` = 7 giorni, proposto); mai con una copia in coda o in corso, né mentre quella dovuta sta per
 partire, fino a `BACKUP_TURN_GRACE_MINUTES` = 60 minuti di worker sveglio. Il Notifier misura la presenza in memoria
-(`continuePresence`: un buco oltre 5 minuti fra due giri vuol dire che il computer dormiva, l'istanza resta la stessa); l'API usa
+(dalla puntata 107 con la presenza comune `SystemPresence`, l'istanza resta la stessa); l'API usa
 l'avvio dell'istanza viva. Un avviso `backup_failed` in attesa è `obsolete` se c'è una copia più nuova, aspetta (`noticeOnHold`)
 se la copia è in corso o sta per partire. Unica lettura `readBackupScheduleFacts` (`packages/database/src/backups.ts`) per giro,
 avvisi e API. API: `lastTurn` nel riepilogo e `recoveredTurn` nelle esecuzioni partite oltre due ore dopo l'ora (calcolato, mai
@@ -2960,8 +2960,8 @@ calcolato alla lettura, e gli avvisi non bloccanti in `/compiti` e nella scheda 
 pagare.
 Chiamate interrotte (22/12/2026, Prompt 1 della puntata 106; osservato sul vero: due righe di `model_calls` `started` dal
 30/11 e dal 18/12/2026, una senza rapporto e una del rapporto chiuso `WORKER_STOPPED`, con prenotazione 0 € perché il
-modello è locale; baseline sezioni 7, 23 e 26, regole 1, 4 e 6; migrazione 0084 da applicare dal proprietario; pagine vere
-non aperte nel browser): nessuna chiamata a un modello resta `started` per sempre. Codice `INTERRUPTED` (stato `failed`,
+modello è locale; baseline sezioni 7, 23 e 26, regole 1, 4 e 6; migrazione 0084 applicata, le due righe chiuse; pagine vere
+non aperte nel browser, demo provata a 375 px): nessuna chiamata a un modello resta `started` per sempre. Codice `INTERRUPTED` (stato `failed`,
 nessuno stato nuovo): esito incerto senza token, `cost_eur` = `reserved_eur` (`UNCERTAIN_CHARGE_ERROR_CODES`), token e costo
 stimato nulli; speso più prenotato non cambia, quindi tetti generali, dell'agente, del compito, della catena e del confronto
 non si allargano e nulla si conta due volte. La migrazione 0084 (nessuna tabella nuova: 98, nessun dato riscritto) rifà
@@ -2982,14 +2982,38 @@ l'addebitato) nel costo degli agenti e nel consuntivo. Interfaccia: «Interrotta
 scheda della chiamata, «(interrotta)» nella spesa, «di cui N chiamate interrotte» in `/rapporti/costi` e nel consuntivo;
 demo in `/anteprima-stile`. Punti aperti: la pagina del confronto non dice ancora «(interrotta)»; nei dati del rapporto del
 CTO il codice finisce in `OTHER`.
+Sonno del computer (23/12/2026, Prompt 1 della puntata 107; osservato sul vero: la lettura pianificata di Fatture in Cloud
+finita tre volte `TIMEOUT` alle 07:23, 08:26 e 08:48, ognuna da 5 a 18 minuti invece di 4–8 secondi, col Mac a batteria che si
+svegliava per 2–3 secondi ogni ~17 minuti, turno chiuso e avviso `import_failed` falso; baseline sezioni 13, 22, 23 e 24, regole
+1, 3, 4 e 9; migrazione 0085 da applicare dal proprietario; demo non ancora aperta nel browser): regole pure in
+`packages/core/src/system-presence-rules.ts` (`observePresence`, `awakeSinceMs`, `awakeEnough`, `presenceMark`, `sleptSince`;
+campione ogni `SYSTEM_PRESENCE_TICK_SECONDS` = 15, scelta tecnica; sonno = buco fra due campioni, o scarto fra orologio e
+monotono, oltre `SYSTEM_SLEEP_GAP_SECONDS` = 60; partenza pianificata solo dopo `SYSTEM_AWAKE_MIN_MINUTES` = 3 di veglia,
+proposti). Su questo Mac `performance.now()` avanza anche nel sonno, quindi vale il buco fra i campioni; lo scarto resta per
+una piattaforma col monotono che si ferma. Un solo `SystemPresence` (`apps/worker/src/system-presence.ts`, in memoria, riparte
+a ogni avvio), usato dal Notifier al posto di `continuePresence` (tolta) e dai giri: letture pianificate, copia e prova di
+ripristino pianificate, conservazione, battito e rapporti pianificati escono senza scrivere nulla finché il computer non è
+sveglio da abbastanza; le richieste a mano partono sempre. Esecuzioni di importazioni, posta, calendario e backup prendono un
+segno alla presa in carico: un errore passeggero (`retry`) con un sonno di mezzo diventa `SYSTEM_SLEPT` (`sleepAwareOutcome` in
+`packages/contracts/src/scheduled-reads.ts`; per i backup solo `DUMP_FAILED` e `RESTORE_FAILED`, `backupFailureCode`); gli
+errori certi e `UNCERTAIN` restano quelli. `SYSTEM_SLEPT` ha l'effetto `ignore`: non conta tra i tre tentativi del turno
+(`readTurnState`, `READ_IGNORED_CODES`), non apre `import_failed`, `mail_failed`, `calendar_failed` né `backup_failed`, è
+`neutral` per i collegamenti; il turno si riprova da sveglio. Il registro delle azioni non cambia: un `UNKNOWN` resta
+`UNKNOWN`, nessuna chiave né tentativo nuovo. La migrazione 0085 (nessuna tabella nuova: 98, nessun dato riscritto) allarga i
+CHECK dei codici di `import_runs`, `mail_runs`, `calendar_sync_runs` e `backup_runs` e rifà `backup_runs_scheduled_uq` senza le
+righe `SYSTEM_SLEPT`, così il turno del backup si riprova. Interfaccia: pillola neutra «Interrotta dal sonno» e avviso
+«Interrotta dal sonno del computer: si riprova da sola appena il computer è sveglio» nelle quattro pagine e nelle schede
+(`lib/system-sleep-labels.ts`); demo in `/anteprima-stile`. Punti aperti: un sonno che fa scadere il lease (`INTERNAL`,
+`LEASE_EXPIRED`, `WORKER_LOST`) conta ancora come un tentativo; dopo ogni riavvio del worker si aspettano 3 minuti; un rapporto
+pianificato in DarkWake per tutta la finestra di 120 minuti perde il turno come prima.
 Uso vero osservato nel database il 18/12/2026 (vale su ciò che i paragrafi sopra dicono «non ancora provato»): i cinque
 agenti hanno un modello locale su LM Studio (prima, in parte, ChatGPT con l'abbonamento), il battito è acceso a un'ora, 27
 rapporti completati (briefing, sera, CTO, commento del CFO, qualificazione, smistamento, bozza, stima, parere, rassegna,
 pianificazione dei compiti, aggiornamenti), avvisi Telegram veri di consenso, errore del calendario, domande e proposte dei
 compiti. Nessun rapporto pianificato, dossier, parere sull'iniziativa, valutazione del CEO sull'offerta, catena, delega o
 verbale.
-Prove: 5360 senza database (core 1296, governor 172, contratti 629, database 73, integrations 376, API 139, worker 217,
-interfaccia 2458), 2659 su PostgreSQL reale (database 1126, integrations 211, API 932, worker 390). Tutto il resto indicato qui
+Prove: 5384 senza database (core 1305, governor 172, contratti 634, database 73, integrations 376, API 139, worker 223,
+interfaccia 2462), 2677 su PostgreSQL reale (database 1131, integrations 211, API 932, worker 403). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

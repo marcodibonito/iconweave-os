@@ -13,6 +13,7 @@ import { FIC_SCHEDULE_TZ } from '../fic/config.js';
 import { type QueueLogger, sendInTransaction } from '../fic/queue.js';
 import { sendMailInTransaction } from '../mail/queue.js';
 import { guardedHandler } from '../safe-steps.js';
+import type { PresenceGate } from '../system-presence.js';
 import { lastPlannedTurn } from './cron.js';
 
 // Letture pianificate di Fatture in Cloud, posta e calendario (puntata 101). Prima ognuna partiva da una pianificazione
@@ -51,12 +52,18 @@ export class ScheduledReads {
       schedules: ReadSchedules;
       send: Readonly<Record<ScheduledReadService, Send>>;
       logger: QueueLogger;
+      /**
+       * Presenza del computer (puntata 107): un turno parte solo col computer sveglio da almeno
+       * `SYSTEM_AWAKE_MIN_MINUTES`, mai in un risveglio di pochi secondi. Nessuna riga nuova: il giro dopo riprova.
+       */
+      presence?: PresenceGate;
     },
   ) {}
 
   /** Un giro. L'ordine conta: il calendario viene dopo le fatture, così vede l'importazione appena accodata e l'aspetta. */
   async tick(now: Date): Promise<ScheduledReadResult[]> {
     const results: ScheduledReadResult[] = [];
+    if (this.options.presence && !this.options.presence.awakeEnough()) return results;
     for (const service of SCHEDULED_READ_SERVICES) {
       const schedule = this.options.schedules[service];
       if (schedule === null) continue;

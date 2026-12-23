@@ -105,6 +105,11 @@ export const MAIL_OUTCOME_CODES = [
   'WORKER_STOPPED',
   /** L'istanza del worker che la eseguiva non dà più segni di vita (crash). Se era pianificata si riprova. */
   'WORKER_LOST',
+  /**
+   * Interrotta dal sonno del computer (puntata 107): l'esito sarebbe stato un errore passeggero e durante l'esecuzione il
+   * computer ha dormito. Non conta tra i tentativi del turno, non avvisa e si riprova appena il computer è sveglio.
+   */
+  'SYSTEM_SLEPT',
 ] as const;
 export type MailOutcomeCode = (typeof MAIL_OUTCOME_CODES)[number];
 

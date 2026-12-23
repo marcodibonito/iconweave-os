@@ -12,6 +12,7 @@ import { ruleText } from '../../../../lib/governance-labels';
 import { documentRefLabel, IMPORT_COUNT_LABELS, IMPORT_OUTCOME, IMPORT_TRIGGER, IMPORT_WARNING, isActiveImport } from '../../../../lib/invoice-labels';
 import { requireOwner } from '../../../../lib/session';
 import { ServiceUnavailable } from '../../../service-unavailable';
+import { isSystemSlept, systemSleptText } from '../../../../lib/system-sleep-labels';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Importazione · Iconweave OS' };
@@ -54,7 +55,8 @@ export default async function ImportRunPage({ params }: { params: Promise<{ id: 
           La pagina si aggiorna da sola.
         </Notice>
       )}
-      {run.outcomeCode !== null && (
+      {run.outcomeCode !== null && isSystemSlept(run.outcomeCode) && <Notice tone="info">{systemSleptText(run.trigger)}</Notice>}
+      {run.outcomeCode !== null && !isSystemSlept(run.outcomeCode) && (
         <Notice tone={run.status === 'skipped' ? 'info' : 'error'}>
           {IMPORT_OUTCOME[run.outcomeCode]}
           {run.message && run.message !== IMPORT_OUTCOME[run.outcomeCode] ? ` ${run.message}` : ''}

@@ -21,6 +21,7 @@ import { BACKUP_RUN_KIND_VALUES, BACKUP_RUN_STATUS_VALUES, BACKUP_UNSCHEDULED_ST
 import type { Label } from './crm-labels';
 import { countLabel, formatDate, formatDateTime } from './format';
 import type { FilterSpec } from './list-params';
+import { isSystemSlept, SYSTEM_SLEPT_STATUS, SYSTEM_SLEPT_TEXT } from './system-sleep-labels';
 
 export const BACKUP_HREF = '/impostazioni/backup';
 export const backupHref = (id: string): string => `${BACKUP_HREF}/${encodeURIComponent(id)}`;
@@ -52,7 +53,8 @@ export const BACKUP_STATUS: Record<BackupRunStatusValue, Label> = {
 };
 
 /** Stato di una prova: «riuscita» solo con tutti i controlli superati (lo dice l'API con `passed`). */
-export function backupStatusLabel(run: Pick<BackupRunResponse, 'kind' | 'status' | 'passed'>): Label {
+export function backupStatusLabel(run: Pick<BackupRunResponse, 'kind' | 'status' | 'passed'> & { errorCode?: string | null }): Label {
+  if (run.status === 'failed' && isSystemSlept(run.errorCode)) return SYSTEM_SLEPT_STATUS;
   if (run.kind === 'restore_test' && run.status === 'completed') return run.passed ? { label: 'Ripristino riuscito', tone: 'success' } : BACKUP_STATUS.failed;
   return BACKUP_STATUS[run.status];
 }
@@ -72,6 +74,7 @@ export const BACKUP_ERROR_TEXT: Record<BackupRunErrorValue, string> = {
   WORKER_STOPPED: 'Il worker si è fermato in ordine durante l’esecuzione: chiusa subito, senza un nuovo tentativo. Chiedila di nuovo.',
   WORKER_LOST: 'Il worker ha smesso di dare segni di vita durante l’esecuzione (arresto imprevisto): chiusa senza un nuovo tentativo. Chiedila di nuovo.',
   QUEUE_EXPIRED: 'Il worker non l’ha presa in carico per un’ora: chiusa senza un nuovo tentativo. Controlla che il worker sia avviato.',
+  SYSTEM_SLEPT: SYSTEM_SLEPT_TEXT,
 };
 
 export const backupErrorText = (code: string | null): string | null =>

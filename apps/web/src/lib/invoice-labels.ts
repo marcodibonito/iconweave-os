@@ -16,6 +16,7 @@ import type {
 } from '@iconweave/contracts';
 import type { Label } from './crm-labels';
 import { operationLabel, ruleText } from './governance-labels';
+import { SYSTEM_SLEPT_TEXT } from './system-sleep-labels';
 
 // ——— Documenti ———
 
@@ -175,6 +176,7 @@ export const IMPORT_OUTCOME: Record<ImportOutcomeCode, string> = {
   INTERNAL: 'Errore interno del worker.',
   WORKER_STOPPED: 'Il worker si è fermato in ordine durante la importazione: chiusa subito, senza un nuovo tentativo.',
   WORKER_LOST: 'Il worker ha smesso di dare segni di vita durante la importazione (arresto imprevisto): chiusa senza un nuovo tentativo.',
+  SYSTEM_SLEPT: SYSTEM_SLEPT_TEXT,
 };
 
 export const IMPORT_WARNING: Record<ImportWarningCode, string> = {
@@ -270,7 +272,7 @@ export function connectionIssues(connection: FicConnectionResponse): ConnectionI
   } else if (connection.lastRun?.status === 'failed' && connection.lastRun.outcomeCode !== null) {
     const code = connection.lastRun.outcomeCode;
     // Un'interruzione del worker non dice nulla del collegamento (la spiega la scheda Ripresa).
-    if (code !== 'DENIED' && code !== 'ALREADY_RUNNING' && code !== 'WORKER_STOPPED' && code !== 'WORKER_LOST') {
+    if (code !== 'DENIED' && code !== 'ALREADY_RUNNING' && code !== 'WORKER_STOPPED' && code !== 'WORKER_LOST' && code !== 'SYSTEM_SLEPT') {
       issues.push({ kind: 'last-failed', text: `Ultima importazione non completata: ${IMPORT_OUTCOME[code]}` });
     }
   }
