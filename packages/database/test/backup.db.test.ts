@@ -211,13 +211,13 @@ describe('esecuzioni', () => {
   it('lease e coda scaduti: chiusi senza nuovi tentativi', async () => {
     const running = await manual(A);
     await claimBackupRun(db, { organizationId: A.org, runId: running.id, now: T0, leaseSeconds: 60 });
-    expect(await expireBackupRuns(db, new Date(T0.getTime() + 30_000))).toEqual({ leaseExpired: 0, queueExpired: 0 });
-    expect(await expireBackupRuns(db, new Date(T0.getTime() + 61_000))).toEqual({ leaseExpired: 1, queueExpired: 0 });
+    expect(await expireBackupRuns(db, new Date(T0.getTime() + 30_000))).toEqual({ leaseExpired: 0, queueExpired: 0, systemSlept: 0 });
+    expect(await expireBackupRuns(db, new Date(T0.getTime() + 61_000))).toEqual({ leaseExpired: 1, queueExpired: 0, systemSlept: 0 });
     expect((await sql`select error_code from backup_runs where id = ${running.id}`)[0]?.error_code).toBe('LEASE_EXPIRED');
     // chiusa: il lavoro in ritardo non la completa
     expect(await completeBackup(db, { organizationId: A.org, runId: running.id, now: T0, fileName: fileName(), sizeBytes: 1, fileSha256: SHA, keyFingerprint: FP, migrationsCount: 1, tablesCount: 1 })).toBe(false);
     const queued = await manual(A);
-    expect(await expireBackupRuns(db, new Date(T0.getTime() + 61 * MIN))).toEqual({ leaseExpired: 0, queueExpired: 1 });
+    expect(await expireBackupRuns(db, new Date(T0.getTime() + 61 * MIN))).toEqual({ leaseExpired: 0, queueExpired: 1, systemSlept: 0 });
     expect((await sql`select status, error_code from backup_runs where id = ${queued.id}`)[0]).toMatchObject({ status: 'failed', error_code: 'QUEUE_EXPIRED' });
   });
 });

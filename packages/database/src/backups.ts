@@ -296,21 +296,73 @@ export async function failBackupRun(
 }
 
 /**
+ * La propria istanza del worker, per `expireBackupRuns` (puntata 109). Solo il processo che ha preso un'esecuzione sa se
+ * il computer ha dormito mentre girava: il lease scade anche perché, nel sonno, il rinnovo ogni minuto non è partito.
+ */
+export interface BackupExpiryOwnInstance {
+  /** Istanza registrata dal worker che chiama. */
+  id: string;
+  /**
+   * Il computer non è sveglio da abbastanza (`SYSTEM_AWAKE_MIN_MINUTES`): le esecuzioni della propria istanza non si
+   * chiudono ancora, perché al risveglio il rinnovo del lease riparte da solo e la copia può finire.
+   */
+  hold: boolean;
+  /** Un sonno visto dopo l'istante (`SleepWitness.sleptAfter` del worker). */
+  sleptAfter: (instant: Date) => boolean;
+  /** Durata del lease (predefinita `BACKUP_LEASE_SECONDS`): l'ultimo rinnovo è la scadenza meno questa. */
+  leaseSeconds?: number;
+}
+
+export interface BackupExpiryResult {
+  leaseExpired: number;
+  queueExpired: number;
+  /** Esecuzioni della propria istanza col lease scaduto per un sonno del computer, chiuse `SYSTEM_SLEPT` (puntata 109). */
+  systemSlept: number;
+}
+
+/**
  * Chiude le esecuzioni rimaste a metà: in corso con il lease scaduto ⇒ `LEASE_EXPIRED`, in coda da oltre
  * `BACKUP_QUEUE_EXPIRY_MINUTES` ⇒ `QUEUE_EXPIRED`. Mai un secondo tentativo. Restituisce quante ne ha chiuse.
+ *
+ * Con `own` (puntata 109) le esecuzioni della propria istanza col lease scaduto aspettano finché il computer non è sveglio
+ * da abbastanza (`hold`); poi, se un sonno visto cade dopo l'ultimo rinnovo del lease, si chiudono `SYSTEM_SLEPT` (il turno
+ * pianificato si riprova lo stesso giorno, nessun avviso), altrimenti `LEASE_EXPIRED` come prima. Quelle di un'altra
+ * istanza, o senza istanza, sempre come prima: dei sonni di un altro processo non si sa nulla.
  */
-export async function expireBackupRuns(db: Executor, now: Date): Promise<{ leaseExpired: number; queueExpired: number }> {
+export async function expireBackupRuns(db: Executor, now: Date, own: BackupExpiryOwnInstance | null = null): Promise<BackupExpiryResult> {
   const at = now.toISOString();
+  let systemSlept = 0;
+  if (own && !own.hold) {
+    const leaseMs = (own.leaseSeconds ?? BACKUP_LEASE_SECONDS) * 1000;
+    const rows = await db.execute<{ id: string; lease_until: string | Date }>(sql`
+      select id, lease_until from backup_runs
+      where status = 'running' and lease_until < ${at}::timestamptz and worker_instance_id = ${own.id}::uuid`);
+    const slept = [...rows]
+      .filter((row) => own.sleptAfter(new Date(new Date(row.lease_until).getTime() - leaseMs)))
+      .map((row) => row.id);
+    if (slept.length > 0) {
+      const closed = await db.execute<{ id: string }>(sql`
+        update backup_runs set status = 'failed', error_code = 'SYSTEM_SLEPT', finished_at = ${at}, lease_until = null
+        where status = 'running' and lease_until < ${at}::timestamptz and worker_instance_id = ${own.id}::uuid
+          and id in (${sql.join(
+            slept.map((id) => sql`${id}::uuid`),
+            sql`, `,
+          )})
+        returning id`);
+      systemSlept = closed.length;
+    }
+  }
   const lease = await db.execute<{ id: string }>(sql`
     update backup_runs set status = 'failed', error_code = 'LEASE_EXPIRED', finished_at = ${at}, lease_until = null
     where status = 'running' and lease_until < ${at}::timestamptz
+      ${own?.hold ? sql`and worker_instance_id is distinct from ${own.id}::uuid` : sql``}
     returning id`);
   const queueLimit = new Date(now.getTime() - BACKUP_QUEUE_EXPIRY_MINUTES * 60_000).toISOString();
   const queue = await db.execute<{ id: string }>(sql`
     update backup_runs set status = 'failed', error_code = 'QUEUE_EXPIRED', finished_at = ${at}
     where status = 'queued' and queued_at < ${queueLimit}::timestamptz
     returning id`);
-  return { leaseExpired: lease.length, queueExpired: queue.length };
+  return { leaseExpired: lease.length, queueExpired: queue.length, systemSlept };
 }
 
 /** Segna come tolti dalla rotazione i file indicati (copie riuscite il cui file non c'è più). */

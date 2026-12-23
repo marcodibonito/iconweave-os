@@ -978,6 +978,18 @@ Stato: deciso dal proprietario.
   - Quando D04 sarà decisa, `POST /actions` riceverà le richieste degli agenti con il loro token e passerà dal Governor e
     dal Tool Gateway come ogni altra azione.
 
+## Sonno lungo e lease (23 dicembre 2026)
+
+Stato: realizzata (puntata 109); nessuna migrazione.
+
+- **Contesto.** Dopo la 107 restava scoperto il sonno così lungo che un'esecuzione veniva chiusa come abbandonata
+  (`INTERNAL`) o a lease scaduto (`LEASE_EXPIRED`) prima di finire: contava come tentativo e avvisava.
+- **Decisione.** Solo il processo che possiede l'esecuzione sa se il computer ha dormito: se un sonno visto cade dopo
+  l'ultimo segno di vita, la chiude `SYSTEM_SLEPT`. Il backup della propria istanza aspetta 3 minuti di veglia prima di
+  essere chiuso, così il rinnovo del lease può riprendere. Le esecuzioni di altre istanze o dopo un riavvio restano come
+  prima: il sonno non si deduce dai tempi.
+- **Conseguenze.** Per al più 3 minuti dopo il risveglio un «Copia adesso» può rispondere che una copia è in corso.
+
 ## Numeri e orari nel controllo dei numeri inventati (23 dicembre 2026)
 
 Stato: realizzata (puntata 108); nessuna migrazione.

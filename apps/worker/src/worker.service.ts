@@ -252,7 +252,18 @@ export class WorkerService implements OnApplicationBootstrap, OnApplicationShutd
       mail: mailConfig.schedule,
       calendar: calendar.configured ? calendarConfig.schedule : null,
     };
-    const reads = new ScheduledReads({ db, schedules, send: scheduledReadSenders(boss), logger: this.logger, presence });
+    const reads = new ScheduledReads({
+      db,
+      schedules,
+      send: scheduledReadSenders(boss),
+      logger: this.logger,
+      presence,
+      closeSleptRuns: {
+        fatture_in_cloud: () => importer.closeSleptRuns(),
+        mail: () => mailImporter.closeSleptRuns(),
+        calendar: () => calendarSync.closeSleptRuns(),
+      },
+    });
     await startScheduledReads({ boss, reads, schedules, logger: this.logger });
     await startApprovalWorkers({ boss, executor: approvalExecutor, logger: this.logger });
     await startVerificationWorkers({ boss, verifier, logger: this.logger });

@@ -6,6 +6,7 @@ import {
   type PresenceMark,
   presenceMark,
   type PresenceSample,
+  sleptAfterInstant,
   sleptSince,
   SYSTEM_PRESENCE_TICK_SECONDS,
   type SystemPresenceState,
@@ -29,6 +30,25 @@ export interface PresenceGate {
 export interface SleepWitness {
   mark(): PresenceMark;
   sleptSince(mark: PresenceMark): boolean;
+  /**
+   * Il computer ha dormito dopo questo istante (puntata 109)? Solo per un'ora scritta da questo stesso processo (l'ultimo
+   * segno di vita di un'esecuzione della propria istanza): i sonni li conosce solo il processo che li ha visti.
+   */
+  sleptAfter(instant: Date): boolean;
+}
+
+/**
+ * Esecuzioni della propria istanza rimaste senza segni di vita perché il computer dormiva (puntata 109): quelle con un
+ * sonno visto dopo l'ultimo segno di vita. Un'esecuzione di un'altra istanza, o senza istanza, non c'è mai: di un altro
+ * processo non si conoscono i sonni, e senza prova si resta al codice di prima.
+ */
+export function sleptOwnRuns<Row extends { id: string; workerInstanceId: string | null; lastSignAt: Date | null }>(
+  rows: readonly Row[],
+  input: { instanceId: string | null | undefined; presence: SleepWitness | undefined },
+): Row[] {
+  const { instanceId, presence } = input;
+  if (!instanceId || !presence) return [];
+  return rows.filter((row) => row.workerInstanceId === instanceId && row.lastSignAt !== null && presence.sleptAfter(row.lastSignAt));
 }
 
 export interface SystemPresenceOptions {
@@ -86,6 +106,10 @@ export class SystemPresence implements PresenceGate, SleepWitness {
 
   sleptSince(mark: PresenceMark): boolean {
     return sleptSince(mark, this.state, this.sample());
+  }
+
+  sleptAfter(instant: Date): boolean {
+    return sleptAfterInstant(this.state, instant.getTime(), this.sample());
   }
 
   /** Giro ogni `SYSTEM_PRESENCE_TICK_SECONDS` (timer che non tiene vivo il processo). */

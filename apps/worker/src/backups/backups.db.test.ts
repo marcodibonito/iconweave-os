@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import type { BackupJob } from '@iconweave/contracts';
 import { backupKeyFingerprint } from '@iconweave/core';
 import {
+  claimBackupRun,
   createDatabase,
   type Database,
   findBackupRun,
@@ -13,6 +14,7 @@ import {
   insertBackupSettingsVersion,
   readBackupScheduleFacts,
   readBackupStatus,
+  registerWorkerInstance,
   seedOwner,
   sql,
 } from '@iconweave/database';
@@ -298,7 +300,7 @@ describe('giro della pianificazione', () => {
     const send: BackupSend = async (_tx, job) => {
       jobs.push(job);
     };
-    const scheduler = new BackupScheduler({ db, runner: { expire: async () => ({ leaseExpired: 0, queueExpired: 0 }) }, send, logger });
+    const scheduler = new BackupScheduler({ db, runner: { expire: async () => ({ leaseExpired: 0, queueExpired: 0, systemSlept: 0 }) }, send, logger });
     // la copia di ieri c'è (chiesta a mano, dopo l'ora del turno)
     const yesterday = await insertBackupRun(db, { organizationId: org, kind: 'backup', origin: 'manual', requestedBy: seeded.userId, now: new Date('2026-11-29T02:04:00.000Z') });
     if ('conflict' in yesterday) throw new Error('esecuzione già attiva');
@@ -367,7 +369,7 @@ describe('recupero dell’ultimo turno', () => {
     const jobs: BackupJob[] = [];
     const send: BackupSend = async (_tx, job) => void jobs.push(job);
     const presence = new FakePresence();
-    const scheduler = () => new BackupScheduler({ db, runner: { expire: async () => ({ leaseExpired: 0, queueExpired: 0 }) }, send, logger, presence });
+    const scheduler = () => new BackupScheduler({ db, runner: { expire: async () => ({ leaseExpired: 0, queueExpired: 0, systemSlept: 0 }) }, send, logger, presence });
     const tick = async (iso: string) => {
       const { queued } = await scheduler().tick(new Date(iso));
       return queued.filter((item) => item.organizationId === org);
@@ -480,6 +482,88 @@ describe('recupero dell’ultimo turno', () => {
       'restore_test scheduled failed 2026-11-30',
       'restore_test scheduled failed 2026-11-30',
     ]);
+  });
+
+  describe('lease scaduto per un sonno lungo (puntata 109)', () => {
+    const MIN = 60_000;
+    /** Giro con il runner vero (scadenze comprese), l'istanza indicata e la presenza della prova. */
+    async function sleepy() {
+      const p = await plan();
+      const register = async () => (await registerWorkerInstance(db, { now: new Date('2026-11-30T08:00:00.000Z'), codeVersion: null, hostHash: null })).id;
+      const mine = await register();
+      const other = await register();
+      const clock = { at: new Date('2026-11-30T08:40:00.000Z'), now() { return this.at; } };
+      const real = runner(config(), { clock, workerInstanceId: mine, presence: p.presence });
+      const tick = async () => {
+        const result = await new BackupScheduler({ db, runner: real, send: async (_tx, job) => void p.jobs.push(job), logger, presence: p.presence }).tick(clock.now());
+        return { expired: result.expired, queued: result.queued.filter((item) => item.organizationId === p.org) };
+      };
+      /** Copia pianificata accodata e presa in carico dall'istanza indicata (lease di 10 minuti). */
+      const start = async (instance: string) => {
+        const { queued } = await tick();
+        expect(queued.map((item) => item.kind)).toEqual(['backup']);
+        const runId = queued[0]?.runId as string;
+        await claimBackupRun(db, { organizationId: p.org, runId, now: clock.now(), workerInstanceId: instance });
+        return runId;
+      };
+      const sleepFor = (minutes: number) => {
+        const from = clock.at;
+        clock.at = new Date(from.getTime() + minutes * MIN);
+        p.presence.sleeps.push({ from: new Date(from.getTime() + 5_000), to: clock.at });
+      };
+      const errorOf = async (runId: string) => (await findBackupRun(db, p.org, runId))?.errorCode ?? null;
+      return { p, mine, other, clock, tick, start, sleepFor, errorOf };
+    }
+
+    it('propria istanza, sonno di 20 minuti: al risveglio breve aspetta, poi SYSTEM_SLEPT e la copia si riprova lo stesso giorno', async () => {
+      const s = await sleepy();
+      const first = await s.start(s.mine);
+      s.sleepFor(20);
+      s.p.presence.awake = false;
+      expect((await s.tick()).expired).toEqual({ leaseExpired: 0, queueExpired: 0, systemSlept: 0 });
+      expect((await findBackupRun(db, s.p.org, first))?.status).toBe('running');
+      s.p.presence.awake = true;
+      const { expired, queued } = await s.tick();
+      expect(expired).toEqual({ leaseExpired: 0, queueExpired: 0, systemSlept: 1 });
+      expect(await s.errorOf(first)).toBe('SYSTEM_SLEPT');
+      expect(queued.map((item) => item.kind)).toEqual(['backup']);
+      expect(await findBackupRun(db, s.p.org, queued[0]?.runId as string)).toMatchObject({ origin: 'scheduled', scheduledFor: '2026-11-30' });
+      expect(logs.some((line) => line.includes('SYSTEM_SLEPT'))).toBe(true);
+      await close(queued[0]?.runId as string, 'failed', '2026-11-30T09:01:00.000Z');
+    });
+
+    it('propria istanza senza un sonno visto ⇒ LEASE_EXPIRED come prima, e il turno è chiuso', async () => {
+      const s = await sleepy();
+      const first = await s.start(s.mine);
+      s.clock.at = new Date(s.clock.at.getTime() + 11 * MIN);
+      expect((await s.tick()).expired).toEqual({ leaseExpired: 1, queueExpired: 0, systemSlept: 0 });
+      expect(await s.errorOf(first)).toBe('LEASE_EXPIRED');
+      expect((await s.tick()).queued).toEqual([]);
+    });
+
+    it('un\'altra istanza, anche con un sonno visto e al risveglio breve ⇒ LEASE_EXPIRED come prima', async () => {
+      const s = await sleepy();
+      const first = await s.start(s.other);
+      s.sleepFor(20);
+      s.p.presence.awake = false;
+      expect((await s.tick()).expired).toEqual({ leaseExpired: 1, queueExpired: 0, systemSlept: 0 });
+      expect(await s.errorOf(first)).toBe('LEASE_EXPIRED');
+    });
+
+    it('il rinnovo dopo il risveglio salva la copia: lease di nuovo valido, nulla si chiude', async () => {
+      const s = await sleepy();
+      const first = await s.start(s.mine);
+      s.sleepFor(20);
+      s.p.presence.awake = false;
+      await s.tick();
+      // al risveglio il timer del rinnovo scatta subito (come fa `renewBackupLease` ogni minuto)
+      await db.execute(sql`update backup_runs set lease_until = ${new Date(s.clock.at.getTime() + 10 * MIN).toISOString()}::timestamptz where id = ${first}`);
+      s.clock.at = new Date(s.clock.at.getTime() + 4 * MIN);
+      s.p.presence.awake = true;
+      expect((await s.tick()).expired).toEqual({ leaseExpired: 0, queueExpired: 0, systemSlept: 0 });
+      expect((await findBackupRun(db, s.p.org, first))?.status).toBe('running');
+      await close(first, 'failed', '2026-11-30T09:10:00.000Z');
+    });
   });
 
   it('pianificazione spenta ⇒ nulla; appena accesa con una copia vecchia ⇒ parte subito', async () => {

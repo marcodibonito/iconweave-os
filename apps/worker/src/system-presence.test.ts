@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { SystemPresence } from './system-presence.js';
+import { SystemPresence, sleptOwnRuns } from './system-presence.js';
+import { FakePresence } from './testing/fake-presence.js';
 
 // Presenza del computer nel worker (puntata 107), con orologio e monotono iniettati: nessuna attesa vera.
 
@@ -92,5 +93,38 @@ describe('SystemPresence', () => {
     p.start();
     p.stop();
     p.stop();
+  });
+});
+
+describe('sonno dopo un istante (puntata 109)', () => {
+  it('un sonno di 20 minuti dopo l\'ultimo segno di vita si vede, anche prima del campione; uno prima no', () => {
+    const { p, awake, sleep } = presence();
+    p.observe();
+    awake(300);
+    const lastSign = new Date(Date.parse('2026-12-22T06:05:00.000Z'));
+    awake(30);
+    expect(p.sleptAfter(lastSign)).toBe(false);
+    sleep(20);
+    expect(p.sleptAfter(lastSign)).toBe(true);
+    p.observe();
+    awake(600);
+    expect(p.sleptAfter(lastSign)).toBe(true);
+    // un segno di vita scritto dopo il risveglio non ha sonni dopo di sé
+    expect(p.sleptAfter(new Date(Date.parse('2026-12-22T06:30:00.000Z')))).toBe(false);
+  });
+
+  it('sleptOwnRuns: solo le esecuzioni della propria istanza con un sonno dopo l\'ultimo segno di vita', () => {
+    const fake = new FakePresence();
+    fake.sleeps = [{ from: new Date('2026-12-22T06:10:00Z'), to: new Date('2026-12-22T06:30:00Z') }];
+    const rows = [
+      { id: 'a', workerInstanceId: 'mia', lastSignAt: new Date('2026-12-22T06:09:00Z') },
+      { id: 'b', workerInstanceId: 'altra', lastSignAt: new Date('2026-12-22T06:09:00Z') },
+      { id: 'c', workerInstanceId: null, lastSignAt: new Date('2026-12-22T06:09:00Z') },
+      { id: 'd', workerInstanceId: 'mia', lastSignAt: new Date('2026-12-22T06:31:00Z') },
+      { id: 'e', workerInstanceId: 'mia', lastSignAt: null },
+    ];
+    expect(sleptOwnRuns(rows, { instanceId: 'mia', presence: fake }).map((row) => row.id)).toEqual(['a']);
+    expect(sleptOwnRuns(rows, { instanceId: null, presence: fake })).toEqual([]);
+    expect(sleptOwnRuns(rows, { instanceId: 'mia', presence: undefined })).toEqual([]);
   });
 });

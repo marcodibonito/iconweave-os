@@ -9,6 +9,7 @@ import {
 } from '@iconweave/contracts';
 import { backupCoversTurn, restoreTestDue } from '@iconweave/core';
 import {
+  type BackupExpiryResult,
   declareBackupStatus,
   insertBackupRun,
   readBackupScheduleFacts,
@@ -54,7 +55,7 @@ export async function declareBackupConfig(db: Database, config: BackupWorkerConf
 
 export interface BackupTickResult {
   queued: Array<{ organizationId: string; runId: string; kind: 'backup' | 'restore_test' }>;
-  expired: { leaseExpired: number; queueExpired: number };
+  expired: BackupExpiryResult;
 }
 
 export class BackupScheduler {
@@ -74,6 +75,9 @@ export class BackupScheduler {
     const expired = await this.options.runner.expire();
     if (expired.leaseExpired + expired.queueExpired > 0) {
       logger.warn(`Backup: esecuzioni rimaste a metà chiuse (lease ${expired.leaseExpired}, coda ${expired.queueExpired})`);
+    }
+    if (expired.systemSlept > 0) {
+      logger.log(`Backup: ${expired.systemSlept} esecuzioni interrotte dal sonno del computer (SYSTEM_SLEPT): si riprovano da sole`);
     }
     const queued: BackupTickResult['queued'] = [];
     // In un risveglio di pochi secondi non si accoda nulla: il turno resta dovuto e lo prende il giro dopo.

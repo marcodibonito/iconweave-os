@@ -3003,8 +3003,8 @@ errori certi e `UNCERTAIN` restano quelli. `SYSTEM_SLEPT` ha l'effetto `ignore`:
 CHECK dei codici di `import_runs`, `mail_runs`, `calendar_sync_runs` e `backup_runs` e rifà `backup_runs_scheduled_uq` senza le
 righe `SYSTEM_SLEPT`, così il turno del backup si riprova. Interfaccia: pillola neutra «Interrotta dal sonno» e avviso
 «Interrotta dal sonno del computer: si riprova da sola appena il computer è sveglio» nelle quattro pagine e nelle schede
-(`lib/system-sleep-labels.ts`); demo in `/anteprima-stile`. Punti aperti: un sonno che fa scadere il lease (`INTERNAL`,
-`LEASE_EXPIRED`, `WORKER_LOST`) conta ancora come un tentativo; dopo ogni riavvio del worker si aspettano 3 minuti; un rapporto
+(`lib/system-sleep-labels.ts`); demo in `/anteprima-stile`. Il sonno che fa scadere il lease è coperto dalla
+puntata 109. Punti aperti: dopo ogni riavvio del worker si aspettano 3 minuti; un rapporto
 pianificato in DarkWake per tutta la finestra di 120 minuti perde il turno come prima.
 Numeri e orari (23/12/2026, Prompt 1 della puntata 108; punto aperto della puntata 99, regole 1 e 11; nessuna migrazione;
 nessun rapporto vero ricontrollato): il controllo `INVENTED_NUMBER` non prende più per ammesse le cifre delle date e degli
@@ -3023,14 +3023,30 @@ segnalate). Interi da 0 a 10 e lunghezze degli elenchi invariati; `extractNumber
 stesso insieme. I `output_checks` salvati non cambiano; si ricalcolano alla lettura il riscontro dell'audit del CEO (quindi
 `CEO_CLAIMS_CHECKED` in G4) e i controlli del confronto tra modelli, nei due sensi. Limiti: intervalli «08:00-12:00», anno a
 due cifre, mesi abbreviati o inglesi e «alle 17» senza minuti non sono riconosciuti e si leggono come numeri.
+Sonno lungo e lease (23/12/2026, Prompt 1 della puntata 109; punto aperto della puntata 107, baseline sezioni 7, 13, 22, 23 e
+24, regole 1, 3, 4 e 9; nessuna migrazione; non ancora osservato sul vero): con un sonno lungo a metà lavoro una lettura
+restava `running` con il battito fermo e la chiudeva `closeAbandoned` come `INTERNAL` (tentativo che conta; una riga ferma
+valeva già come terzo tentativo e chiudeva il turno), e un backup perdeva il lease di 600 s e, al risveglio, il giro di
+scadenza lo chiudeva `LEASE_EXPIRED` in corsa col rinnovo (copia buttata, avviso). `WorkerInstanceMonitor` non dichiarava già
+`WORKER_LOST` le proprie esecuzioni (`exceptId`), ora provato. La presenza ricorda gli ultimi sonni (`recentSleeps`, al più
+`SYSTEM_PRESENCE_MAX_SLEEPS` = 100, scelta tecnica; funzioni pure `sleptBetweenInstants` e `sleptAfterInstant`;
+`SleepWitness.sleptAfter`). Letture: `closeSleptOwnRuns`, in testa a `closeAbandoned` e nel giro pianificato prima di
+guardare il turno (`closeSleptRuns`, solo col computer sveglio da abbastanza), chiude `SYSTEM_SLEPT` le righe ferme della
+PROPRIA istanza con un sonno visto dopo l'ultimo `heartbeat_at` (compare-and-set); tutto il resto `INTERNAL` come prima.
+Backup: `expireBackupRuns(db, now, own)` non chiude le esecuzioni della propria istanza finché il computer non è sveglio da
+`SYSTEM_AWAKE_MIN_MINUTES` (il rinnovo riparte e la copia può finire; intanto `POST /backups` risponde 409), poi con un sonno
+dopo l'ultimo rinnovo le chiude `SYSTEM_SLEPT` (turno riprovato lo stesso giorno), altrimenti `LEASE_EXPIRED`. Esecuzioni di
+un'altra istanza, senza istanza o dopo un riavvio: codici di prima; il sonno non si deduce mai dai tempi nel database.
+Rapporti, confronti e conservazione invariati. Punto aperto: la riconsegna di pg-boss dopo un sonno oltre `expireInSeconds`
+può far girare due volte la stessa lettura nello stesso processo (c'era già; le letture sono ripetibili).
 Uso vero osservato nel database il 18/12/2026 (vale su ciò che i paragrafi sopra dicono «non ancora provato»): i cinque
 agenti hanno un modello locale su LM Studio (prima, in parte, ChatGPT con l'abbonamento), il battito è acceso a un'ora, 27
 rapporti completati (briefing, sera, CTO, commento del CFO, qualificazione, smistamento, bozza, stima, parere, rassegna,
 pianificazione dei compiti, aggiornamenti), avvisi Telegram veri di consenso, errore del calendario, domande e proposte dei
 compiti. Nessun rapporto pianificato, dossier, parere sull'iniziativa, valutazione del CEO sull'offerta, catena, delega o
 verbale.
-Prove: 5426 senza database (core 1305, governor 172, contratti 676, database 73, integrations 376, API 139, worker 223,
-interfaccia 2462), 2677 su PostgreSQL reale (database 1131, integrations 211, API 932, worker 403). Tutto il resto indicato qui
+Prove: 5432 senza database (core 1309, governor 172, contratti 676, database 73, integrations 376, API 139, worker 225,
+interfaccia 2462), 2689 su PostgreSQL reale (database 1131, integrations 211, API 932, worker 415). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.
