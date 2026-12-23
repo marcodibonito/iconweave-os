@@ -635,6 +635,11 @@ describe('annullamento, scoperta, voti', () => {
     const detail = await readModelComparison(db, A.org, withCalls?.comparison.id as string);
     expect(detail?.entries.map((entry) => entry.label)).toEqual(['A', 'B']);
     expect(detail?.calls.length).toBeGreaterThanOrEqual(1);
+    // il codice d'errore arriva con la chiamata: quella interrotta lo dice (puntata 110)
+    expect(detail?.calls.map((call) => [call.status, call.errorCode, call.costEur]).sort()).toEqual([
+      ['completed', null, '0.2000'],
+      ['failed', 'INTERRUPTED', '0.0500'],
+    ]);
     expect(detail?.reservedEur).toBe('0.0000');
     expect(await readModelComparison(db, B.org, withCalls?.comparison.id as string)).toBeNull();
     expect((await listModelComparisons(db, { organizationId: B.org, limit: 100, offset: 0 })).total).toBe(0);

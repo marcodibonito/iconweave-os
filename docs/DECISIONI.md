@@ -978,6 +978,19 @@ Stato: deciso dal proprietario.
   - Quando D04 sarà decisa, `POST /actions` riceverà le richieste degli agenti con il loro token e passerà dal Governor e
     dal Tool Gateway come ogni altra azione.
 
+## Chiamate interrotte nel confronto e nei dati del CTO (23 dicembre 2026)
+
+Stato: realizzata (puntata 110); nessuna migrazione.
+
+- **Contesto.** Dalla 106 una chiamata rimasta aperta si chiude `INTERRUPTED` con l'addebito della prenotazione, ma la
+  pagina del confronto tra modelli non lo diceva e nei dati del rapporto del CTO il codice diventava `OTHER`.
+- **Decisione.** `INTERRUPTED` entra nell'insieme chiuso dei codici d'errore dei modelli dei dati del CTO. Nel confronto,
+  prima della scoperta dei nomi si dice solo che la chiamata è stata interrotta (`callInterrupted`); l'importo addebitato
+  e il codice arrivano dopo la scoperta, come gli altri costi, perché la prenotazione dipende dai prezzi della voce e
+  direbbe quale modello è quale (scelta dell'assistente, da confermare).
+- **Conseguenze.** Il CTO può distinguere le interruzioni dagli altri errori; le istruzioni gli vietano di suggerire una
+  ripetizione automatica.
+
 ## Sonno lungo e lease (23 dicembre 2026)
 
 Stato: realizzata (puntata 109); nessuna migrazione.

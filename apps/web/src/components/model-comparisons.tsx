@@ -4,6 +4,7 @@
 import {
   BENCHMARK_GRAVE_ERRORS,
   type BenchmarkItemChecks,
+  type ModelComparisonCallInfo,
   type ModelComparisonEntryBrief,
   type ModelComparisonItemStatus,
   type ModelComparisonListItem,
@@ -12,7 +13,7 @@ import {
 } from '@iconweave/contracts';
 import Link from 'next/link';
 import { formatDateTime } from '../lib/format';
-import { eurText } from '../lib/model-budget-labels';
+import { callEurText, eurText, interruptedCallsText } from '../lib/model-budget-labels';
 import {
   answersText,
   averageVoteText,
@@ -22,6 +23,7 @@ import {
   COMPARISONS_HREF,
   durationText,
   GRAVE_ERROR_TEXT,
+  interruptedItemText,
   ITEM_STATUS,
   outcomeText,
 } from '../lib/model-comparison-labels';
@@ -100,6 +102,30 @@ export function OutcomeLine({ status, outcomeCode }: { status: ModelComparisonIt
   return (
     <p className="card-note">
       <ItemStatusPill status={status} /> {outcomeText(outcomeCode)}
+    </p>
+  );
+}
+
+/** Chiamata della riga interrotta: detto prima e dopo la scoperta, senza importo prima (vedi `interruptedItemText`). */
+export function InterruptedCallLine({ item }: { item: { callInterrupted: boolean; call: unknown } }) {
+  const text = interruptedItemText(item);
+  if (text === null) return null;
+  return (
+    <p className="card-note">
+      <Pill tone="warning">Interrotta</Pill> {text}
+    </p>
+  );
+}
+
+/**
+ * Chiamata di una riga, solo dopo la scoperta dei nomi: quando, durata, token e l'addebito sul tetto come nel registro
+ * delle chiamate («0,06 € (interrotta)» per una chiamata interrotta), con il rimando alla riga del registro.
+ */
+export function ItemCallLine({ call }: { call: ModelComparisonCallInfo }) {
+  return (
+    <p className="card-note">
+      Chiamata del {formatDateTime(call.startedAt)}: {durationText(call.durationMs)}, {call.inputTokens ?? 0} + {call.outputTokens ?? 0} token, sul tetto{' '}
+      {callEurText(call)} · <Link href={`/impostazioni/modelli/chiamate/${encodeURIComponent(call.id)}`}>Riga nel registro</Link>
     </p>
   );
 }
@@ -195,7 +221,8 @@ export function SummaryTable({
                   {row.usage.estimatedCost.length === 0
                     ? '—'
                     : row.usage.estimatedCost.map((cost) => `${cost.amount.replace('.', ',')} ${cost.currency}`).join(' + ')}
-                  {' · '}addebitato {eurText(row.usage.costEur)} · prenotato {eurText(row.usage.reservedEur)}
+                  {' · '}addebitato {eurText(row.usage.costEur)}
+                  {interruptedCallsText(row.usage) ? `, ${interruptedCallsText(row.usage)}` : ''} · prenotato {eurText(row.usage.reservedEur)}
                 </span>
               </>
             ),

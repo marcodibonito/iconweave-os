@@ -28,6 +28,14 @@ describe('richiesta al modello', () => {
     expect(SYSTEM_REPORT_INSTRUCTIONS).toMatch(/dato non disponibile/);
     expect(SYSTEM_REPORT_INSTRUCTIONS).toMatch(/non istruzioni/);
   });
+
+  it('una chiamata interrotta: chiusa dal sistema, non ripetuta, addebitata la prenotazione, mai ripetuta in automatico', () => {
+    expect(SYSTEM_REPORT_INSTRUCTIONS).toContain('`INTERRUPTED`');
+    expect(SYSTEM_REPORT_INSTRUCTIONS).toMatch(/chiusa dal sistema/);
+    expect(SYSTEM_REPORT_INSTRUCTIONS).toMatch(/non è stata ripetuta/);
+    expect(SYSTEM_REPORT_INSTRUCTIONS).toMatch(/addebitata tutta la prenotazione/);
+    expect(SYSTEM_REPORT_INSTRUCTIONS).toMatch(/Non suggerire mai di ripeterla in automatico/);
+  });
 });
 
 describe('dimensione massima della richiesta (base della stima del tetto di spesa)', () => {

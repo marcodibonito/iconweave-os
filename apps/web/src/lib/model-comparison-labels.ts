@@ -72,6 +72,18 @@ export function outcomeText(code: string | null): string {
   return `codice senza descrizione nell'interfaccia (${code})`;
 }
 
+/**
+ * Riga la cui chiamata è stata chiusa come interrotta (puntata 106), in parole. Prima della scoperta dei nomi l'importo
+ * non si mostra (i costi direbbero quale voce è quale): solo che la prenotazione è stata addebitata. Dopo la scoperta
+ * l'importo sta nella riga della chiamata, con la stessa forma del registro («0,06 € (interrotta)», `callEurText`).
+ * Null se la chiamata della riga non è interrotta.
+ */
+export function interruptedItemText(item: { callInterrupted: boolean; call: unknown }): string | null {
+  if (!item.callInterrupted) return null;
+  const base = 'Chiamata interrotta: chiusa dal sistema perché il lavoro si è fermato, non ripetuta; addebitata tutta la prenotazione';
+  return item.call === null ? `${base} (l’importo dopo la scoperta dei nomi).` : `${base}.`;
+}
+
 const ITEM_STATUS_KEYS: readonly string[] = ['pending', 'running', 'completed', 'failed', 'denied', 'refused', 'skipped', 'cancelled'];
 const STATUS_OF_CODE: Readonly<Record<string, ModelComparisonItemStatus>> = {
   COMPARISON_CAP_REACHED: 'skipped',
