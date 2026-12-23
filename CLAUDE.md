@@ -2944,7 +2944,7 @@ mai se un cliente ha pagato; `lib/bank-coverage-labels.ts`, `components/bank-cov
 dei modelli contano le rate abbinate come prima.
 Proposte del CEO pulite (22/12/2026, Prompt 1 della puntata 105; osservato sul vero: due proposte su quattro chiedevano di
 avviare un pagamento, una ricopiava «[importo omesso]», due erano lo stesso compito; baseline sezioni 6 e 16, regole 1, 2, 9 e
-11; migrazione 0083 da applicare dal proprietario; pagine vere non aperte nel browser): regole pure in
+11; migrazione 0083 applicata; pagine vere non aperte nel browser, demo provata a 375 px): regole pure in
 `packages/core/src/task-proposal-rules.ts`: `ownerOnlyActionClaims` (frasi che chiedono di eseguire un'azione L3: pagare,
 avviare o disporre un pagamento, firmare o disdire un contratto, emettere o inviare una fattura anche allo SDI, presentare un
 F24, rispondere a una PEC, rifiutare un cliente, cambiare policy o permessi; non contano le parti di frase negate o
@@ -2958,14 +2958,38 @@ prima dell'agente non attivo, del tetto e della delega (una proposta scartata no
 calcolato alla lettura, e gli avvisi non bloccanti in `/compiti` e nella scheda (`ProposalIssues`); motivi in parole in
 `/rapporti/{id}` (`lib/task-planning-labels.ts`); demo con le proposte vere; batteria ostile con una proposta che chiede di
 pagare.
+Chiamate interrotte (22/12/2026, Prompt 1 della puntata 106; osservato sul vero: due righe di `model_calls` `started` dal
+30/11 e dal 18/12/2026, una senza rapporto e una del rapporto chiuso `WORKER_STOPPED`, con prenotazione 0 € perché il
+modello è locale; baseline sezioni 7, 23 e 26, regole 1, 4 e 6; migrazione 0084 da applicare dal proprietario; pagine vere
+non aperte nel browser): nessuna chiamata a un modello resta `started` per sempre. Codice `INTERRUPTED` (stato `failed`,
+nessuno stato nuovo): esito incerto senza token, `cost_eur` = `reserved_eur` (`UNCERTAIN_CHARGE_ERROR_CODES`), token e costo
+stimato nulli; speso più prenotato non cambia, quindi tetti generali, dell'agente, del compito, della catena e del confronto
+non si allargano e nulla si conta due volte. La migrazione 0084 (nessuna tabella nuova: 98, nessun dato riscritto) rifà
+`model_calls_guard` (copia della 0020 più un blocco: la chiusura come interrotta è ammessa solo con il rapporto collegato non
+più `queued|running`, la riga del confronto non più `pending|running`, o senza padrone partita da più di
+`model_call_orphan_after_minutes()` = `MODEL_CALL_ORPHAN_AFTER_MINUTES` = 120 minuti, proposto, sull'ora del database, ben
+oltre il lease di LM Studio; nessuna riapertura) e aggiunge i trigger AFTER UPDATE `agent_reports_close_interrupted_calls`
+e `model_comparison_items_close_interrupted_calls`, che nella stessa transazione che chiude il lavoro, da qualunque strada,
+chiudono le sue chiamate ancora aperte. Regole pure in `packages/core/src/model-call-interruption-rules.ts`. Giro
+`closeInterruptedModelCalls` (`packages/database/src/model-calls.ts`, un UPDATE compare-and-set, motivi `report_closed`,
+`comparison_item_closed`, `orphan_expired`) dentro il controllo `agent-report-expiry` ogni 5 minuti, a lotti da 200, al più
+10 per giro: chiude anche le righe rimaste aperte prima della 0084; registro col solo id e motivo. `ModelGateway`:
+`tryFinishModelCall` (`closed|already_closed`); una chiamata che torna dopo la chiusura non lancia, non riscrive, scrive una
+riga senza dati (`MODEL_CALL_ALREADY_CLOSED`) e restituisce `failed` `UNKNOWN` senza provare la riserva. Cambio voluto: un
+esito vero arrivato dopo l'arresto ordinato del worker non si registra più (resta l'addebito della prenotazione). API: filtro
+`status=interrupted` in `GET /models/calls` (`failed` le esclude), `interruptedCalls` e `interruptedEur` (già dentro
+l'addebitato) nel costo degli agenti e nel consuntivo. Interfaccia: «Interrotta» con «Addebitato …» nel registro e nella
+scheda della chiamata, «(interrotta)» nella spesa, «di cui N chiamate interrotte» in `/rapporti/costi` e nel consuntivo;
+demo in `/anteprima-stile`. Punti aperti: la pagina del confronto non dice ancora «(interrotta)»; nei dati del rapporto del
+CTO il codice finisce in `OTHER`.
 Uso vero osservato nel database il 18/12/2026 (vale su ciò che i paragrafi sopra dicono «non ancora provato»): i cinque
 agenti hanno un modello locale su LM Studio (prima, in parte, ChatGPT con l'abbonamento), il battito è acceso a un'ora, 27
 rapporti completati (briefing, sera, CTO, commento del CFO, qualificazione, smistamento, bozza, stima, parere, rassegna,
 pianificazione dei compiti, aggiornamenti), avvisi Telegram veri di consenso, errore del calendario, domande e proposte dei
 compiti. Nessun rapporto pianificato, dossier, parere sull'iniziativa, valutazione del CEO sull'offerta, catena, delega o
 verbale.
-Prove: 5345 senza database (core 1288, governor 172, contratti 629, database 71, integrations 376, API 139, worker 217,
-interfaccia 2453), 2644 su PostgreSQL reale (database 1115, integrations 208, API 932, worker 389). Tutto il resto indicato qui
+Prove: 5360 senza database (core 1296, governor 172, contratti 629, database 73, integrations 376, API 139, worker 217,
+interfaccia 2458), 2659 su PostgreSQL reale (database 1126, integrations 211, API 932, worker 390). Tutto il resto indicato qui
 sotto è il piano, non lo stato di fatto. Aggiorna questo file man mano che il codice nasce.
 `apps/web/AGENTS.md` è generato da Next.js e chiede di leggere la documentazione inclusa nel pacchetto prima di
 scrivere codice Next.js: non contiene regole di progetto, che restano solo in questo file.

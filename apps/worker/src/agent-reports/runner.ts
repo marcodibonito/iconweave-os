@@ -16,8 +16,10 @@ import {
   agentReportTaskKey,
   claimAgentReport,
   type Database,
+  closeInterruptedModelCalls,
   type ExpiredAgentReport,
   expireStaleReports,
+  type InterruptedModelCall,
   failQueuedAgentReport,
   finishAgentReport,
   loadAgentReport,
@@ -26,6 +28,10 @@ import {
 import { type ModelGateway, modelRequestInputBytes, type ModelRequest, type ModelRunResult } from '@iconweave/integrations';
 import type { QueueLogger } from '../fic/queue.js';
 import { WORKER_REPORT_TASKS } from './tasks.js';
+
+/** Chiamate chiuse per lotto e lotti al più per giro: il resto al giro dopo. */
+export const INTERRUPTED_CALLS_BATCH = 200;
+export const INTERRUPTED_CALLS_MAX_BATCHES = 10;
 
 // Esecuzione di un rapporto degli agenti (lavoro `agent-report` `{organizationId, reportId}`): rapporto tecnico del CTO,
 // briefing del mattino del CEO, qualificazione di un lead o smistamento di un candidato della posta del CMO, con dati, schemi e istruzioni scelti dal registro dei compiti (`tasks.ts`). Il lavoro è consegnato almeno una volta: è idempotente perché tutto passa da compare-and-set sullo
@@ -106,6 +112,29 @@ export class AgentReportRunner {
   async expire(): Promise<ExpiredAgentReport[]> {
     const closed = await expireStaleReports(this.db, { now: this.clock.now() });
     for (const row of closed) this.logger.warn(`Rapporto ${row.id}: ${row.status} (${row.outcomeCode ?? '-'})`);
+    // Stesso giro (ogni 5 minuti): le chiamate rimaste aperte (puntata 106). Un errore non ferma la scadenza dei rapporti.
+    try {
+      await this.closeInterruptedCalls();
+    } catch (error) {
+      this.logger.warn(`Chiamate interrotte: giro non riuscito (${error instanceof Error ? error.name : 'errore'})`);
+    }
+    return closed;
+  }
+
+  /**
+   * Chiude come interrotte le chiamate ai modelli rimaste `started` (puntata 106): rapporto o riga di confronto già finiti
+   * (righe di prima della migrazione 0084) e chiamate senza padrone oltre `MODEL_CALL_ORPHAN_AFTER_MINUTES`. Lotti brevi,
+   * ognuno un'istruzione sola, al più `INTERRUPTED_CALLS_MAX_BATCHES` per giro; mai una chiamata nuova. Nel registro solo
+   * l'identificativo e il perché.
+   */
+  async closeInterruptedCalls(): Promise<InterruptedModelCall[]> {
+    const closed: InterruptedModelCall[] = [];
+    for (let batch = 0; batch < INTERRUPTED_CALLS_MAX_BATCHES; batch += 1) {
+      const rows = await closeInterruptedModelCalls(this.db, { limit: INTERRUPTED_CALLS_BATCH });
+      for (const row of rows) this.logger.warn(`Chiamata ${row.callId}: chiusa come interrotta (${row.reason})`);
+      closed.push(...rows);
+      if (rows.length < INTERRUPTED_CALLS_BATCH) break;
+    }
     return closed;
   }
 

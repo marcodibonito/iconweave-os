@@ -148,6 +148,9 @@ export interface OutcomeAgentCost {
   calls: number;
   chargedEur: string;
   reservedEur: string;
+  /** Chiamate chiuse come interrotte (puntata 106) e il loro addebitato, già compreso in `chargedEur`. */
+  interruptedCalls: number;
+  interruptedEur: string;
 }
 
 export interface OutcomeAgentCosts {

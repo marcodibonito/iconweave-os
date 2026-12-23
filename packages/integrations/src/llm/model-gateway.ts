@@ -21,7 +21,6 @@ import {
 } from '@iconweave/core';
 import {
   type Database,
-  finishModelCall,
   loadComparisonCallFacts,
   loadModelCallFacts,
   type ModelCallTarget,
@@ -29,6 +28,7 @@ import {
   type ModelCatalogEntryFacts,
   recordDeniedModelCall,
   reserveModelCall,
+  tryFinishModelCall,
 } from '@iconweave/database';
 import { z } from 'zod';
 import { GovernanceError } from '../errors.js';
@@ -54,6 +54,10 @@ import type { LLMErrorCode, LLMProvider, LLMProviderRequest, LLMResult, LLMUsage
 // Ogni riga (anche `denied`) nasce con il rapporto a cui appartiene (`agentReportId`, migrazione 0067): se il worker
 // cade a metà, la chiamata e il suo costo restano attribuiti, e la chiusura del rapporto la ritrova da sé.
 // Il testo di richiesta e risposta è un dato (regola 11): la porta non lo interpreta e non lo salva.
+// Chiamata che torna tardi (puntata 106): se nel frattempo il rapporto o la riga del confronto si sono chiusi (worker
+// fermato, lease scaduto) la riga è già stata chiusa come interrotta (`INTERRUPTED`, tutta la prenotazione). La chiusura
+// è un compare-and-set: la porta non la riscrive, non lancia, lo dice nel registro con il solo identificativo della
+// chiamata e restituisce un esito incerto (`failed` `UNKNOWN`) senza provare la riserva: il lavoro è già chiuso.
 
 /** Esiti dopo i quali si prova la riserva. */
 export const FALLBACK_CODES: readonly LLMErrorCode[] = ['OVERLOADED', 'RATE_LIMITED', 'TIMEOUT', 'NETWORK'];
@@ -87,7 +91,12 @@ export interface ModelGatewayOptions {
   db: Database;
   providers: readonly LLMProvider[];
   clock?: { now(): Date };
+  /** Registro del worker: solo codici e identificativi, mai dati. Predefinito: `console.warn`. */
+  logger?: { warn(message: string): void };
 }
+
+/** Codice della riga di registro di una chiamata tornata dopo la chiusura per interruzione. */
+export const LATE_MODEL_CALL_LOG_CODE = 'MODEL_CALL_ALREADY_CLOSED';
 
 export interface ModelRunInput<T> {
   organizationId: string;
@@ -187,10 +196,12 @@ export class ModelGateway {
   private readonly db: Database;
   private readonly clock: { now(): Date };
   private readonly providers = new Map<string, LLMProvider>();
+  private readonly logger: { warn(message: string): void };
 
   constructor(options: ModelGatewayOptions) {
     this.db = options.db;
     this.clock = options.clock ?? { now: () => new Date() };
+    this.logger = options.logger ?? { warn: (message) => console.warn(message) };
     for (const provider of options.providers) {
       if (this.providers.has(provider.route)) {
         throw new GovernanceError('PROVIDER_INVALID', `Due fornitori per la stessa strada: ${provider.route}.`);
@@ -320,7 +331,12 @@ export class ModelGateway {
           reservationEur: reservation.reservationEur,
         }),
       );
-      await finishModelCall(this.db, { organizationId, callId, startedAt, finishedAt, outcome, costEur });
+      if ((await tryFinishModelCall(this.db, { organizationId, callId, startedAt, finishedAt, outcome, costEur })) === 'already_closed') {
+        // Chiusa come interrotta mentre la chiamata era in volo: esito incerto, la riga resta com'è, nessuna riserva.
+        this.logLate(callId);
+        attempts.push({ callId, candidate, outcome: 'failed', code: 'UNKNOWN', reservedEur, costEur: reservedEur });
+        return { status: 'failed', code: 'UNKNOWN', candidate, forced, callIds, attempts };
+      }
 
       if (result.status === 'completed' && usageRecord) {
         attempts.push({ callId, candidate, outcome: 'completed', code: null, reservedEur, costEur });
@@ -475,7 +491,10 @@ export class ModelGateway {
         reservationEur: reservation.reservationEur,
       }),
     );
-    await finishModelCall(this.db, { organizationId, callId, startedAt, finishedAt, outcome, costEur });
+    if ((await tryFinishModelCall(this.db, { organizationId, callId, startedAt, finishedAt, outcome, costEur })) === 'already_closed') {
+      this.logLate(callId);
+      return { status: 'failed', callId, code: 'UNKNOWN', reservedEur, costEur: reservedEur };
+    }
     if (result.status === 'completed' && usageRecord) {
       return {
         status: 'completed',
@@ -491,6 +510,15 @@ export class ModelGateway {
     }
     if (result.status === 'refused') return { status: 'refused', callId, category: result.category, reservedEur, costEur };
     return { status: 'failed', callId, code: result.status === 'failed' ? result.code : 'UNKNOWN', reservedEur, costEur };
+  }
+
+  /** Chiamata tornata dopo la chiusura per interruzione: una riga senza dati, il solo identificativo. */
+  private logLate(callId: string): void {
+    try {
+      this.logger.warn(`Modelli: chiamata ${callId} tornata dopo la chiusura come interrotta (${LATE_MODEL_CALL_LOG_CODE}), esito non registrato`);
+    } catch {
+      // Il registro non deve mai far fallire la porta.
+    }
   }
 
   /** Il fornitore sa servire la configurazione del candidato? Un fornitore che lancia non la serve. */

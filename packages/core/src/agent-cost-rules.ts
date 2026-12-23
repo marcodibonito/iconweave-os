@@ -100,6 +100,12 @@ export interface AgentCostTaskFacts {
   /** Addebitato (`cost_eur`) e ancora prenotato (`reserved_eur` delle chiamate non chiuse), quattro decimali. */
   chargedEur: string;
   reservedEur: string;
+  /**
+   * Chiamate chiuse come interrotte (`INTERRUPTED`, puntata 106) e il loro addebitato, già compreso in `chargedEur`:
+   * tutta la prenotazione. Facoltativi, zero se mancano.
+   */
+  interruptedCalls?: number;
+  interruptedEur?: string;
   baseline: ManualBaselineFigures | null;
 }
 
@@ -116,6 +122,9 @@ export interface AgentCostIndicators {
   calls: number;
   chargedEur: string;
   reservedEur: string;
+  /** Chiamate interrotte e il loro addebitato (parte di `chargedEur`). */
+  interruptedCalls: number;
+  interruptedEur: string;
   /** Addebitato ÷ accettati. */
   costPerAccepted: AgentCostAmount;
   /** Minuti per risultato × accettati. */
@@ -170,6 +179,8 @@ interface CountsAndCosts {
   calls: number;
   charged: bigint;
   reserved: bigint;
+  interruptedCalls: number;
+  interrupted: bigint;
 }
 
 /** Manuale del gruppo: minuti e costo totali, oppure il motivo per cui mancano. */
@@ -228,6 +239,8 @@ function compose(counts: CountsAndCosts, manual: ManualFigures, minSample: numbe
     calls: counts.calls,
     chargedEur: formatEurAmount(counts.charged),
     reservedEur: formatEurAmount(counts.reserved),
+    interruptedCalls: counts.interruptedCalls,
+    interruptedEur: formatEurAmount(counts.interrupted),
     costPerAccepted,
     manualMinutes: manual.minutes,
     manualCostPerResult,
@@ -252,7 +265,15 @@ function countsOf(facts: AgentCostTaskFacts): CountsAndCosts {
     'calls',
   ] as const;
   for (const field of fields) nonNegative(facts[field], field);
-  return { ...facts, charged: units(facts.chargedEur), reserved: units(facts.reservedEur) };
+  const interruptedCalls = facts.interruptedCalls ?? 0;
+  nonNegative(interruptedCalls, 'interruptedCalls');
+  return {
+    ...facts,
+    interruptedCalls,
+    charged: units(facts.chargedEur),
+    reserved: units(facts.reservedEur),
+    interrupted: units(facts.interruptedEur ?? '0'),
+  };
 }
 
 /** Minuti e costo manuale di un compito, dal suo riferimento. */
@@ -305,6 +326,8 @@ export function agentCostTotal(tasks: readonly AgentCostTaskFacts[], minSample =
     calls: Number(sum('calls')),
     charged: sum('charged'),
     reserved: sum('reserved'),
+    interruptedCalls: Number(sum('interruptedCalls')),
+    interrupted: sum('interrupted'),
   };
   const withAccepted = tasks.filter((task) => task.accepted > 0);
   let manual: ManualFigures;

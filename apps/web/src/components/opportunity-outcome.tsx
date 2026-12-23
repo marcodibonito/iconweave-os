@@ -27,6 +27,7 @@ import {
   percentText,
 } from '../lib/outcome-labels';
 import { PROPOSAL_STATUS } from '../lib/crm-labels';
+import { interruptedCallsText } from '../lib/model-budget-labels';
 import { DataList, Notice, Pill } from './ui';
 
 /** Sezione della scheda della trattativa: legge il consuntivo e lo mostra, o dice che non è disponibile. */
@@ -132,7 +133,12 @@ export function OpportunityOutcomeView({ outcome }: { outcome: OpportunityOutcom
                   <td data-label="Compito">{outcomeTaskLabel(row.taskKey)}</td>
                   <td data-label="Rapporti" className="ui-num">{row.reports}</td>
                   <td data-label="Chiamate" className="ui-num">{row.calls}</td>
-                  <td data-label="Addebitato" className="ui-num">{agentCostText(row.chargedEur)}</td>
+                  <td data-label="Addebitato" className="ui-num">
+                    <span className="ui-cell-stack">
+                      <span>{agentCostText(row.chargedEur)}</span>
+                      {interruptedCallsText(row) && <span className="ui-cell-detail">{interruptedCallsText(row)}</span>}
+                    </span>
+                  </td>
                   <td data-label="Ancora prenotato" className="ui-num">{agentCostText(row.reservedEur)}</td>
                 </tr>
               ))}
@@ -143,7 +149,10 @@ export function OpportunityOutcomeView({ outcome }: { outcome: OpportunityOutcom
                 <td data-label="Rapporti" className="ui-num">{agentCosts.total.reports}</td>
                 <td data-label="Chiamate" className="ui-num">{agentCosts.total.calls}</td>
                 <td data-label="Addebitato" className="ui-num">
-                  <strong>{agentCostText(agentCosts.total.chargedEur)}</strong>
+                  <span className="ui-cell-stack">
+                    <strong>{agentCostText(agentCosts.total.chargedEur)}</strong>
+                    {interruptedCallsText(agentCosts.total) && <span className="ui-cell-detail">{interruptedCallsText(agentCosts.total)}</span>}
+                  </span>
                 </td>
                 <td data-label="Ancora prenotato" className="ui-num">{agentCostText(agentCosts.total.reservedEur)}</td>
               </tr>
@@ -153,8 +162,9 @@ export function OpportunityOutcomeView({ outcome }: { outcome: OpportunityOutcom
       )}
       <p className="card-note">
         {agentCosts.tasks.length > 0 && `In tutto ${costCountsText(agentCosts.total)}. `}
-        Addebitato: le chiamate ai modelli già chiuse; ancora prenotato: quelle non ancora chiuse. Lo smistamento della posta e i confronti
-        tra modelli non sono contati.
+        Addebitato: le chiamate ai modelli già chiuse; ancora prenotato: quelle non ancora chiuse. Una chiamata interrotta (il lavoro si è
+        fermato mentre era in corso) è chiusa dal sistema senza ripeterla e le si addebita tutta la prenotazione. Lo smistamento della
+        posta e i confronti tra modelli non sono contati.
       </p>
 
       <h3 className="report-subtitle">Interventi del proprietario</h3>

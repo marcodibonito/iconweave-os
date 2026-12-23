@@ -66,11 +66,13 @@ describe('costi degli agenti', () => {
     expect(sumEur([])).toBe('0.0000');
     expect(sumEur(['0.0001', '1234.5678'])).toBe('1234.5679');
     const totals = agentCostTotals([
-      { taskKey: 'cto.offer_estimate', reports: 2, calls: 3, chargedEur: '0.12', reservedEur: '0' },
-      { taskKey: 'cmo.lead_qualification', reports: 1, calls: 1, chargedEur: '0.0450', reservedEur: '0.30' },
+      { taskKey: 'cto.offer_estimate', reports: 2, calls: 3, chargedEur: '0.12', reservedEur: '0', interruptedCalls: 1, interruptedEur: '0.05' },
+      { taskKey: 'cmo.lead_qualification', reports: 1, calls: 1, chargedEur: '0.0450', reservedEur: '0.30', interruptedCalls: 0, interruptedEur: '0' },
     ]);
     expect(totals.rows[0]?.chargedEur).toBe('0.1200');
-    expect(totals.total).toEqual({ reports: 3, calls: 4, chargedEur: '0.1650', reservedEur: '0.3000' });
+    expect(totals.rows[0]?.interruptedEur).toBe('0.0500');
+    // le chiamate interrotte (puntata 106) sono già dentro l'addebitato: si contano a parte, mai sommate di nuovo
+    expect(totals.total).toEqual({ reports: 3, calls: 4, chargedEur: '0.1650', reservedEur: '0.3000', interruptedCalls: 1, interruptedEur: '0.0500' });
   });
 });
 

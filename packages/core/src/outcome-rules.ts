@@ -121,6 +121,9 @@ export interface AgentCostRow {
   calls: number;
   chargedEur: string;
   reservedEur: string;
+  /** Chiamate chiuse come interrotte (puntata 106) e il loro addebitato, già compreso in `chargedEur`. */
+  interruptedCalls: number;
+  interruptedEur: string;
 }
 
 /** Somma esatta di importi in euro (al più quattro decimali) ⇒ testo con quattro decimali. */
@@ -130,7 +133,12 @@ export function sumEur(amounts: readonly string[]): string {
 
 /** Totale dei costi per compito; gli importi normalizzati a quattro decimali. */
 export function agentCostTotals(rows: readonly AgentCostRow[]): { rows: AgentCostRow[]; total: Omit<AgentCostRow, 'taskKey'> } {
-  const normalized = rows.map((row) => ({ ...row, chargedEur: sumEur([row.chargedEur]), reservedEur: sumEur([row.reservedEur]) }));
+  const normalized = rows.map((row) => ({
+    ...row,
+    chargedEur: sumEur([row.chargedEur]),
+    reservedEur: sumEur([row.reservedEur]),
+    interruptedEur: sumEur([row.interruptedEur]),
+  }));
   return {
     rows: normalized,
     total: {
@@ -138,6 +146,8 @@ export function agentCostTotals(rows: readonly AgentCostRow[]): { rows: AgentCos
       calls: normalized.reduce((total, row) => total + row.calls, 0),
       chargedEur: sumEur(normalized.map((row) => row.chargedEur)),
       reservedEur: sumEur(normalized.map((row) => row.reservedEur)),
+      interruptedCalls: normalized.reduce((total, row) => total + row.interruptedCalls, 0),
+      interruptedEur: sumEur(normalized.map((row) => row.interruptedEur)),
     },
   };
 }

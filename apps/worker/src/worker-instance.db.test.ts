@@ -158,21 +158,23 @@ describe('arresto ordinato a metà del lavoro (T05, T12)', () => {
       .where(and(eq(schema.modelCalls.organizationId, bench.orgA), eq(schema.modelCalls.taskKey, 'cto.system_report')))
       .orderBy(sql`${schema.modelCalls.startedAt} desc`)
       .limit(1);
-    // la chiamata resta avviata con la sua prenotazione: non si finge che sia gratis
-    expect(call).toMatchObject({ status: 'started', costEur: null });
+    // dalla 0084 (puntata 106) la chiamata si chiude come interrotta nella stessa transazione, con tutta la
+    // prenotazione addebitata: non si finge che sia gratis, e non resta aperta per sempre
+    expect(call).toMatchObject({ status: 'failed', errorCode: 'INTERRUPTED', inputTokens: null });
     expect(Number(call?.reservedEur)).toBeGreaterThan(0);
+    expect(call?.costEur).toBe(call?.reservedEur);
     const [backup] = await bench.db.select().from(schema.backupRuns).where(eq(schema.backupRuns.id, inserted.row.id));
     expect(backup).toMatchObject({ status: 'failed', errorCode: 'WORKER_STOPPED' });
     const [run] = await bench.db.select().from(schema.importRuns).where(eq(schema.importRuns.id, runId));
     expect(run).toMatchObject({ status: 'failed', outcomeCode: 'WORKER_STOPPED' });
 
-    // La chiamata in volo chiude con il suo esito vero; il rapporto resta interrotto (esito tardivo scartato).
+    // La chiamata in volo torna dopo: il suo esito non riscrive la riga chiusa (puntata 106); il rapporto resta interrotto.
     llm.release();
     await running;
     expect(llm.requests.length).toBe(callsBefore + 1);
     expect(await loadAgentReport(bench.db, bench.orgA, report.id)).toMatchObject({ status: 'failed', outcomeCode: 'WORKER_STOPPED' });
     const [after] = await bench.db.select().from(schema.modelCalls).where(eq(schema.modelCalls.id, call?.id as string));
-    expect(after?.status).toBe('completed');
+    expect(after).toMatchObject({ status: 'failed', errorCode: 'INTERRUPTED', costEur: call?.costEur });
     // backup: la copia arrivata dopo non si registra
     expect(
       await completeBackup(bench.db, {

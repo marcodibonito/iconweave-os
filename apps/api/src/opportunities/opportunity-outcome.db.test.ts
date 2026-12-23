@@ -58,7 +58,7 @@ describe('consuntivo della trattativa', () => {
     expect(outcome.durations.toFirstSend).toEqual({ value: null, reason: 'NOT_SENT', from: 'opportunity' });
     expect(outcome.expectedMargin).toEqual({ version: null, reasons: ['NOT_SENT'], value: null });
     expect(outcome.actualMargin).toEqual({ value: null, reason: 'ACTUALS_NOT_TRACKED' });
-    expect(outcome.agentCosts.total).toEqual({ reports: 0, calls: 0, chargedEur: '0.0000', reservedEur: '0.0000' });
+    expect(outcome.agentCosts.total).toEqual({ reports: 0, calls: 0, chargedEur: '0.0000', reservedEur: '0.0000', interruptedCalls: 0, interruptedEur: '0.0000' });
   });
 });
 

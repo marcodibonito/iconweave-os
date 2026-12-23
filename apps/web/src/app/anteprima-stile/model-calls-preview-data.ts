@@ -1,6 +1,7 @@
 // Registro delle chiamate ai modelli con dati dimostrativi (anteprima dello stile, solo in sviluppo; puntata 76): una
 // chiamata di un rapporto, una di un confronto tra modelli, una negata di un rapporto, una senza padrone con un costo e
-// una senza padrone ancora in corso con la prenotazione. Inventati: nessuna chiamata all'API.
+// una senza padrone ancora in corso con la prenotazione; dalla puntata 106 una interrotta (il worker si è fermato durante la
+// chiamata: chiusa dal sistema con tutta la prenotazione addebitata). Inventati: nessuna chiamata all'API.
 import type { ModelCallResponse } from '@iconweave/contracts';
 
 const base: ModelCallResponse = {
@@ -33,6 +34,27 @@ const base: ModelCallResponse = {
 };
 
 export const DEMO_MODEL_CALLS: ModelCallResponse[] = [
+  {
+    ...base,
+    id: '00000000-0000-4000-8000-000000000706',
+    agentKey: 'rnd',
+    taskKey: 'rnd.task_update',
+    dataClass: 'confidential',
+    route: 'lmstudio',
+    modelId: 'modello-locale-prova',
+    region: 'local',
+    status: 'failed',
+    errorCode: 'INTERRUPTED',
+    usage: null,
+    estimatedCost: null,
+    currency: null,
+    reservedEur: '0.0600',
+    costEur: '0.0600',
+    startedAt: '2026-12-18T10:00:00.000Z',
+    finishedAt: '2026-12-18T10:04:00.000Z',
+    durationMs: 240_000,
+    attribution: { kind: 'report', reportId: '00000000-0000-4000-8000-000000000713', taskKey: 'rnd.task_update' },
+  },
   {
     ...base,
     id: '00000000-0000-4000-8000-000000000705',
@@ -104,4 +126,5 @@ export const DEMO_MODEL_CALLS: ModelCallResponse[] = [
 export const DEMO_MODEL_CALL_TASKS: Readonly<Record<string, string>> = {
   'cto.system_report': 'Rapporto tecnico',
   'ceo.briefing': 'Briefing del mattino',
+  'rnd.task_update': 'Aggiornamento sul compito (R&D)',
 };

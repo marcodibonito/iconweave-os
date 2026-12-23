@@ -178,6 +178,12 @@ export interface AgentCostIndicatorsResponse {
   /** Addebitato (chiamate chiuse) e ancora prenotato (chiamate aperte), quattro decimali. */
   chargedEur: string;
   reservedEur: string;
+  /**
+   * Chiamate chiuse come interrotte (il lavoro si è fermato durante la chiamata, puntata 106) e il loro addebitato, già
+   * compreso in `chargedEur`: tutta la prenotazione, quattro decimali.
+   */
+  interruptedCalls: number;
+  interruptedEur: string;
   /** Addebitato del periodo ÷ accettati. */
   costPerAccepted: AgentCostAmountResponse;
   /** Minuti per risultato × accettati. */

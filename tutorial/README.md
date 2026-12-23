@@ -133,5 +133,6 @@ Il prompt ottimizzato si scrive **prima** di eseguire l'operazione, non dopo. La
 | 103 | Due indirizzi, un clic | [it](it/puntata-103-scegli-l-indirizzo.md) | [en](en/episode-103-pick-the-address.md) | Scritta |
 | 104 | E se avesse già pagato? | [it](it/puntata-104-estratti-conto-vecchi.md) | [en](en/episode-104-old-bank-statements.md) | Scritta |
 | 105 | Il CEO chiede di pagare | [it](it/puntata-105-proposte-del-ceo.md) | [en](en/episode-105-ceo-proposals.md) | Scritta |
+| 106 | La chiamata che non finisce mai | [it](it/puntata-106-chiamate-aperte.md) | [en](en/episode-106-open-calls.md) | Scritta |
 
 L'elenco delle puntate successive segue l'ordine dei passi di sviluppo e si aggiorna man mano.

@@ -346,12 +346,17 @@ describe('rapporto tecnico del CTO', () => {
     expect(stopped).toMatchObject({ status: 'failed', outcomeCode: 'WORKER_STOPPED' });
     expect(stopped?.modelCallIds).toHaveLength(1);
     const [inFlight] = await db.select().from(schema.modelCalls).where(eq(schema.modelCalls.id, stopped?.modelCallIds[0] as string));
-    expect(inFlight).toMatchObject({ agentReportId: report.id, status: 'started' });
+    // dalla 0084 la chiamata in volo si chiude come interrotta con il rapporto, con tutta la prenotazione
+    expect(inFlight).toMatchObject({ agentReportId: report.id, status: 'failed', errorCode: 'INTERRUPTED', inputTokens: null });
+    expect(inFlight?.costEur).toBe(inFlight?.reservedEur);
     provider.release();
     // l'esito tardivo si scarta, il rapporto finito non cambia; nessuna chiamata nuova
     expect(await pending).toMatchObject({ status: 'failed', outcomeCode: 'WORKER_STOPPED' });
     expect(provider.requests.length).toBe(before + 1);
     expect((await loadAgentReport(db, A.org, report.id))?.modelCallIds).toEqual(stopped?.modelCallIds);
+    // l'esito tardivo non riscrive la chiamata
+    const [after] = await db.select().from(schema.modelCalls).where(eq(schema.modelCalls.id, stopped?.modelCallIds[0] as string));
+    expect(after).toMatchObject({ status: 'failed', errorCode: 'INTERRUPTED', inputTokens: null });
   });
 
   it('isolamento: il lavoro con l’azienda sbagliata non fa nulla', async () => {
@@ -408,5 +413,55 @@ describe('rapporto tecnico del CTO', () => {
     } finally {
       await boss.stop({ graceful: false });
     }
+  });
+});
+
+describe('chiamate rimaste aperte (puntata 106)', () => {
+  it('il controllo periodico chiude le chiamate senza padrone oltre la soglia e le righe di prima, una riga di registro ciascuna e nessun dato', async () => {
+    const [cto] = await db
+      .select({ id: schema.agents.id })
+      .from(schema.agents)
+      .where(and(eq(schema.agents.organizationId, A.org), eq(schema.agents.key, 'cto')));
+    const [assignment] = await db.execute<{ id: string }>(sql`select id from model_assignments where organization_id = ${A.org} order by version desc limit 1`);
+    const [budget] = await db.execute<{ id: string }>(sql`select id from model_budget_versions where organization_id = ${A.org} order by version desc limit 1`);
+    const insertCall = async (startedAt: Date, reportId: string | null) => {
+      const [row] = await db.execute<{ id: string }>(sql`
+        insert into model_calls (organization_id, budget_version_id, reserved_eur, agent_key, agent_id, task_key, data_class,
+          assignment_id, entry_id, route, model_id, region, attempt, status, started_at, agent_report_id)
+        values (${A.org}, ${budget?.id as string}, '0.25', 'cto', ${cto?.id as string}, 'cto.system_report', 'internal',
+          ${assignment?.id as string}, ${entryId}, 'anthropic_api', 'claude-opus-5-5', 'us', 1, 'started', ${startedAt.toISOString()}, ${reportId})
+        returning id`);
+      return row?.id as string;
+    };
+    const orphan = await insertCall(new Date(Date.now() - 3 * 60 * 60_000), null);
+    const young = await insertCall(new Date(Date.now() - 5 * 60_000), null);
+    // Riga di prima della 0084: il rapporto chiuso senza chiudere la chiamata (trigger spento solo qui).
+    const report = await request();
+    const facts = await readSystemReportFacts(db, { organizationId: A.org, now: clock.now() });
+    await claimAgentReport(db, { organizationId: A.org, reportId: report.id, input: facts as never, now: clock.now() });
+    const legacy = await insertCall(new Date(Date.now() - 60_000), report.id);
+    await db.execute(sql`alter table agent_reports disable trigger agent_reports_close_interrupted_calls`);
+    try {
+      await db.execute(sql`update agent_reports set status = 'failed', outcome_code = 'WORKER_STOPPED', finished_at = now(), lease_until = null where id = ${report.id}`);
+    } finally {
+      await db.execute(sql`alter table agent_reports enable trigger agent_reports_close_interrupted_calls`);
+    }
+    logs.length = 0;
+    await runner.expire();
+    const rows = await db.execute<{ id: string; status: string; error_code: string | null; cost_eur: string | null }>(
+      sql`select id, status, error_code, cost_eur from model_calls where id in (${orphan}, ${young}, ${legacy})`,
+    );
+    const byId = new Map(rows.map((row) => [row.id, row]));
+    expect(byId.get(orphan)).toMatchObject({ status: 'failed', error_code: 'INTERRUPTED', cost_eur: '0.2500' });
+    expect(byId.get(legacy)).toMatchObject({ status: 'failed', error_code: 'INTERRUPTED', cost_eur: '0.2500' });
+    expect(byId.get(young)).toMatchObject({ status: 'started', error_code: null });
+    expect(logs.filter((line) => line.startsWith('Chiamata ')).sort()).toEqual(
+      [`Chiamata ${orphan}: chiusa come interrotta (orphan_expired)`, `Chiamata ${legacy}: chiusa come interrotta (report_closed)`].sort(),
+    );
+    for (const secret of SECRET) expect(logs.join('\n')).not.toContain(secret);
+    // un secondo giro non trova nulla
+    logs.length = 0;
+    await runner.expire();
+    expect(logs.filter((line) => line.startsWith('Chiamata '))).toEqual([]);
   });
 });

@@ -7,6 +7,7 @@ import {
   type ModelBudgetDenyCode,
   type ModelBudgetSummary,
   type ModelBudgetWindowResponse,
+  MODEL_CALL_INTERRUPTED_ERROR_CODE,
 } from '@iconweave/contracts';
 
 export const BUDGET_HREF = '/impostazioni/modelli/spesa';
@@ -158,14 +159,30 @@ export function budgetConfirmText(
 }
 
 /** Euro di una chiamata nell'elenco: addebitati se chiusa, prenotati se in corso, altrimenti nulla. */
-export function callEurText(call: { status: string; reservedEur: string | null; costEur: string | null }): string {
-  if (call.costEur !== null) return eurText(call.costEur);
+export function callEurText(call: { status: string; reservedEur: string | null; costEur: string | null; errorCode?: string | null }): string {
+  if (call.costEur !== null) return call.errorCode === MODEL_CALL_INTERRUPTED_ERROR_CODE ? `${eurText(call.costEur)} (interrotta)` : eurText(call.costEur);
   if (call.status === 'started' && call.reservedEur !== null) return `${eurText(call.reservedEur)} prenotati`;
   return '—';
 }
 
+/**
+ * Chiamate interrotte comprese nell'addebitato (puntata 106), in parole: «di cui 2 chiamate interrotte, 0,58 € (tutta la
+ * prenotazione)». Null se non ce ne sono. Gli importi come arrivano dall'API, mai ricalcolati.
+ */
+export function interruptedCallsText(value: { interruptedCalls: number; interruptedEur: string }): string | null {
+  if (value.interruptedCalls <= 0) return null;
+  const calls = value.interruptedCalls === 1 ? '1 chiamata interrotta' : `${value.interruptedCalls} chiamate interrotte`;
+  return `di cui ${calls}, ${eurText(value.interruptedEur)} (tutta la prenotazione)`;
+}
+
 /** Euro di una chiamata nella scheda, in parole: prenotazione e addebito sul tetto. */
-export function callBudgetLines(call: { status: string; reservedEur: string | null; costEur: string | null; budgetVersionId: string | null }): {
+export function callBudgetLines(call: {
+  status: string;
+  reservedEur: string | null;
+  costEur: string | null;
+  budgetVersionId: string | null;
+  errorCode?: string | null;
+}): {
   reserved: string | null;
   charged: string | null;
 } {
@@ -180,7 +197,9 @@ export function callBudgetLines(call: { status: string; reservedEur: string | nu
       ? call.status === 'started' && call.reservedEur !== null
         ? 'Non ancora: la chiamata è in corso e conta sul tetto per la prenotazione'
         : null
-      : `${eurText(call.costEur)} (dai token, o la prenotazione intera se l'esito è incerto)`;
+      : call.status === 'failed' && call.errorCode === MODEL_CALL_INTERRUPTED_ERROR_CODE
+        ? `${eurText(call.costEur)} (tutta la prenotazione: la chiamata è stata interrotta e non ripetuta)`
+        : `${eurText(call.costEur)} (dai token, o la prenotazione intera se l'esito è incerto)`;
   return { reserved, charged };
 }
 

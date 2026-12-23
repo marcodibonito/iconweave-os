@@ -15,6 +15,7 @@ import {
   type AgentCostIndicators,
   type AgentCostTaskFacts,
   agentCostTotal,
+  MODEL_CALL_INTERRUPTED_CODE,
   romeDate,
 } from '@iconweave/core';
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
@@ -249,6 +250,8 @@ type CallCostRow = {
   calls: number;
   charged: string;
   reserved: string;
+  interrupted_calls: number;
+  interrupted: string;
 };
 
 const indicatorsResponse = (value: AgentCostIndicators): AgentCostIndicatorsResponse => value;
@@ -307,7 +310,7 @@ export async function readAgentCostsIn(
   // Una chiamata conta una volta, anche se comparisse in due rapporti; i confronti tra modelli restano fuori.
   const costs = await tx.execute<CallCostRow>(sql`
     with calls as (
-      select distinct r.task_key, c.id, c.cost_eur, c.reserved_eur, c.status
+      select distinct r.task_key, c.id, c.cost_eur, c.reserved_eur, c.status, c.error_code
       from agent_reports r
       cross join lateral unnest(r.model_call_ids) as u(call_id)
       join model_calls c on c.organization_id = r.organization_id and c.id = u.call_id and c.agent_key <> 'benchmark'
@@ -315,7 +318,10 @@ export async function readAgentCostsIn(
     )
     select task_key, count(*)::int as calls,
       coalesce(sum(cost_eur), 0)::numeric(18, 4)::text as charged,
-      coalesce(sum(reserved_eur) filter (where status = 'started'), 0)::numeric(18, 4)::text as reserved
+      coalesce(sum(reserved_eur) filter (where status = 'started'), 0)::numeric(18, 4)::text as reserved,
+      count(*) filter (where status = 'failed' and error_code = ${MODEL_CALL_INTERRUPTED_CODE})::int as interrupted_calls,
+      coalesce(sum(cost_eur) filter (where status = 'failed' and error_code = ${MODEL_CALL_INTERRUPTED_CODE}), 0)::numeric(18, 4)::text
+        as interrupted
     from calls
     group by task_key`);
 
@@ -342,6 +348,8 @@ export async function readAgentCostsIn(
       calls: Number(cost?.calls ?? 0),
       chargedEur: cost?.charged ?? '0.0000',
       reservedEur: cost?.reserved ?? '0.0000',
+      interruptedCalls: Number(cost?.interrupted_calls ?? 0),
+      interruptedEur: cost?.interrupted ?? '0.0000',
       baseline: baseline ? { minutesPerResult: baseline.minutesPerResult, hourlyCost: baseline.hourlyCost } : null,
     };
   });

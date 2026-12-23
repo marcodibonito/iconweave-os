@@ -40,6 +40,7 @@ export * from './mail-rules.js';
 export * from './margin-rules.js';
 export * from './model-rules.js';
 export * from './model-timing-rules.js';
+export * from './model-call-interruption-rules.js';
 export * from './interrupted-work-rules.js';
 export * from './connection-rules.js';
 export * from './scheduled-read-rules.js';

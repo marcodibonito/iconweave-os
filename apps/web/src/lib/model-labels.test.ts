@@ -1,4 +1,5 @@
 import {
+  MODEL_CALL_OUTCOME_FILTERS,
   MODEL_CALL_STATUSES,
   MODEL_CANDIDATE_REJECTIONS,
   MODEL_DATA_CLASSES,
@@ -23,7 +24,9 @@ import {
   agentHasForced,
   blockedBandText,
   blockedRows,
+  CALL_OUTCOME,
   CALL_STATUS,
+  callOutcomeLabel,
   candidateText,
   CHATGPT_NOTE,
   CHATGPT_PLAN_NOTES,
@@ -467,5 +470,17 @@ describe('strade compatibili OpenAI', () => {
         ]),
       ),
     ).toBe('strade dei modelli configurate nel worker: API diretta di Anthropic, API di OpenAI (solo globale), OpenRouter (aggregatore) (globale ed europeo)');
+  });
+});
+
+describe('chiamate interrotte (puntata 106)', () => {
+  it('un esito in parole per ogni filtro; «Interrotta» distinta da «Fallita» dal solo codice', () => {
+    for (const value of MODEL_CALL_OUTCOME_FILTERS) expect(CALL_OUTCOME[value].text).toBeTruthy();
+    expect(callOutcomeLabel({ status: 'failed', errorCode: 'INTERRUPTED' }).label).toBe('Interrotta');
+    expect(callOutcomeLabel({ status: 'failed', errorCode: 'TIMEOUT' }).label).toBe('Fallita');
+    expect(callOutcomeLabel({ status: 'failed', errorCode: null }).label).toBe('Fallita');
+    expect(callOutcomeLabel({ status: 'started', errorCode: null }).label).toBe(CALL_STATUS.started.label);
+    expect(CALL_OUTCOME.interrupted.text).toMatch(/prenotazione/);
+    for (const word of ['superat', 'promoss', 'pass', 'pronto per il rilascio']) expect(CALL_OUTCOME.interrupted.text).not.toContain(word);
   });
 });

@@ -38,6 +38,8 @@ const empty: AgentCostIndicatorsResponse = {
   calls: 0,
   chargedEur: '0.0000',
   reservedEur: '0.0000',
+  interruptedCalls: 0,
+  interruptedEur: '0.0000',
   costPerAccepted: { value: null, reason: 'NO_ACCEPTED' },
   manualMinutes: { value: null, reason: 'NO_ACCEPTED' },
   manualCostPerResult: { value: null, reason: 'BASELINE_NOT_SET' },
@@ -60,6 +62,9 @@ const briefing: AgentCostTaskResponse = {
   calls: 20,
   chargedEur: '2.4000',
   reservedEur: '0.0000',
+  // Una chiamata interrotta dal worker fermato: addebitata tutta la prenotazione, già compresa nei 2,40 € (puntata 106).
+  interruptedCalls: 1,
+  interruptedEur: '0.1200',
   costPerAccepted: { value: '0.2000', reason: null },
   manualMinutes: { value: 360, reason: null },
   manualCostPerResult: { value: '20.0000', reason: null },

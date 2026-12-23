@@ -156,6 +156,34 @@ describe('chiamata di una riga del confronto', () => {
     expect(await bench.db.select().from(assignmentsTable).where(eq(assignmentsTable.organizationId, bench.orgA))).toEqual(assignmentsBefore);
   });
 
+  it('riga finita durante la chiamata (puntata 106): chiamata chiusa come interrotta, esito tardivo non scritto', async () => {
+    const { comparison, item, entryId } = await claimed();
+    const api = new FakeLLMProvider().program({ kind: 'complete', text: answer });
+    api.onCall = async () => {
+      // Il worker si ferma durante la chiamata: la riga del confronto si chiude WORKER_STOPPED.
+      await bench.db.execute(sql`update model_comparison_items set status = 'failed', outcome_code = 'WORKER_STOPPED',
+        finished_at = ${bench.clock.now().toISOString()}, lease_until = null where id = ${item.id}`);
+    };
+    const warnings: string[] = [];
+    const gw = new ModelGateway({ db: bench.db, providers: [api], clock: bench.clock, logger: { warn: (message) => warnings.push(message) } });
+    const result = await gw.runComparisonCall({
+      organizationId: bench.orgA,
+      comparisonId: comparison.id,
+      itemId: item.id,
+      entryId,
+      caseKey: 'mail_triage',
+      capEur: parseEurAmount(comparison.capEur),
+      request: buildBenchmarkRequest('mail_triage', item.inputKey),
+    });
+    expect(result).toMatchObject({ status: 'failed', code: 'UNKNOWN' });
+    if (result.status !== 'failed') return;
+    const row = await callRow(result.callId);
+    expect(row).toMatchObject({ status: 'failed', errorCode: 'INTERRUPTED', inputTokens: null, comparisonItemId: item.id });
+    expect(row?.costEur).toBe(row?.reservedEur);
+    expect(result.costEur).toBe(row?.reservedEur);
+    expect(warnings).toEqual([expect.stringContaining(result.callId)]);
+  });
+
   it('nessuna riserva e nessun secondo tentativo: un errore transitorio resta l’esito della riga', async () => {
     const { comparison, item, entryId } = await claimed();
     const api = new FakeLLMProvider().program({ kind: 'fail', code: 'OVERLOADED' });
